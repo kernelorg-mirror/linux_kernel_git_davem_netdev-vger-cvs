@@ -48,8 +48,8 @@ int do_getitimer(int which, struct itimerval *value)
 	case ITIMER_REAL:
 		interval = current->it_real_incr;
 		val = 0;
-		/* bh_atomic here was full non-sense. getitimer must be
-		 * atomic wrt SIGALRM delivery, rather than wrt kernel timers.
+		/* 
+		 * FIXME! This needs to be atomic, in case the kernel timer happens!
 		 */
 		if (timer_pending(&current->real_timer)) {
 			val = current->real_timer.expires - jiffies;
