@@ -1,4 +1,4 @@
-/* $Id: viking.h,v 1.11 1996-04-17 22:45:54 davem Exp $
+/* $Id: viking.h,v 1.12 1996-04-20 10:15:46 davem Exp $
  * viking.h:  Defines specific to the GNU/Viking MBUS module.
  *            This is SRMMU stuff.
  *
@@ -98,6 +98,12 @@
  */
 #define VIKING_ACTION_MIX   0x00001000   /* Enable multiple instructions */
 
+/*
+ * GNU/Viking Cache Tags.
+ */
+#define VIKING_PTAG_VALID   0x01000000   /* Cache block is valid */
+#define VIKING_PTAG_DIRTY   0x00010000   /* Block has been modified */
+#define VIKING_PTAG_SHARED  0x00000100   /* Shared with some other cache */
 
 extern inline void viking_flush_icache(void)
 {
@@ -123,11 +129,38 @@ extern inline void viking_unlock_dcache(void)
 			     "r" (0x80000000), "i" (ASI_M_DC_FLCLEAR));
 }
 
-extern inline unsigned long viking_enable_mix(void)
+extern inline void viking_set_bpreg(unsigned long regval)
 {
 	__asm__ __volatile__("sta %0, [%%g0] %1\n\t" : :
-			     "r" (VIKING_ACTION_MIX),
+			     "r" (regval),
 			     "i" (ASI_M_ACTION));
+}
+
+extern inline unsigned long viking_get_bpreg(void)
+{
+	unsigned long regval;
+
+	__asm__ __volatile__("lda [%%g0] %1, %0\n\t" :
+			     "=r" (regval) :
+			     "i" (ASI_M_ACTION));
+	return regval;
+}
+
+extern inline void viking_get_dcache_ptag(int set, int block,
+					  unsigned long *data)
+{
+	unsigned long ptag = ((set & 0x7f) << 5) | ((block & 0x3) << 26) |
+			     0x80000000;
+	unsigned long info, page;
+
+	__asm__ __volatile__ ("ldda [%2] %3, %%g2\n\t"
+			      "or %%g0, %%g2, %0\n\t"
+			      "or %%g0, %%g3, %1\n\t" :
+			      "=r" (info), "=r" (page) :
+			      "r" (ptag), "i" (ASI_M_DATAC_TAG) :
+			      "g2", "g3");
+	data[0] = info;
+	data[1] = page;
 }
 
 #endif /* !(_SPARC_VIKING_H) */

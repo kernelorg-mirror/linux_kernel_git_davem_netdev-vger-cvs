@@ -1,8 +1,9 @@
-/* $Id: srmmu.c,v 1.56 1996-04-18 12:21:16 davem Exp $
+/* $Id: srmmu.c,v 1.57 1996-04-20 10:15:38 davem Exp $
  * srmmu.c:  SRMMU specific routines for memory management.
  *
  * Copyright (C) 1995 David S. Miller  (davem@caip.rutgers.edu)
  * Copyright (C) 1995 Peter A. Zaitcev (zaitcev@ithil.mcst.ru)
+ * Copyright (C) 1996 Eddie C. Dost    (ecd@pool.informatik.rwth-aachen.de)
  */
 
 #include <linux/config.h>
@@ -21,6 +22,7 @@
 #include <asm/sbus.h>
 #include <asm/iommu.h>
 #include <asm/asi.h>
+#include <asm/msi.h>
 
 /* Now the cpu specific definitions. */
 #include <asm/viking.h>
@@ -73,6 +75,7 @@ static struct srmmu_trans {
 } srmmu_map[SPARC_PHYS_BANKS];
 
 static int can_cache_ptables = 0;
+static int viking_mxcc_present = 0;
 
 /* Physical memory can be _very_ non-contiguous on the sun4m, especially
  * the SS10/20 class machines and with the latest openprom revisions.
@@ -795,13 +798,16 @@ static void swift_flush_tlb_page_for_cbit(unsigned long page)
  * teaming with hardware buggery.  Someday maybe we'll do direct
  * diagnostic tag accesses for page level flushes as those should
  * be painless and will increase performance due to the frequency of
- * page level flushes.
+ * page level flushes. This is a must to _really_ flush the caches,
+ * crazy hardware ;-)
  */
 
 static void viking_flush_cache_all(void)
 {
 	viking_flush_icache();
+#if 0
 	viking_flush_dcache();
+#endif
 }
 
 static void viking_flush_cache_mm(struct mm_struct *mm)
@@ -811,7 +817,9 @@ static void viking_flush_cache_mm(struct mm_struct *mm)
 #endif
 		flush_user_windows();
 		viking_flush_icache();
+#if 0
 		viking_flush_dcache();
+#endif
 #ifndef __SMP__
 	}
 #endif
@@ -824,7 +832,9 @@ static void viking_flush_cache_range(struct mm_struct *mm, unsigned long start, 
 #endif
 		flush_user_windows();
 		viking_flush_icache();
+#if 0
 		viking_flush_dcache();
+#endif
 #ifndef __SMP__
 	}
 #endif
@@ -839,7 +849,9 @@ static void viking_flush_cache_page(struct vm_area_struct *vma, unsigned long pa
 		flush_user_windows();
 		if(vma->vm_flags & VM_EXEC)
 			viking_flush_icache();
+#if 0
 		viking_flush_dcache();
+#endif
 #ifndef __SMP__
 	}
 #endif
@@ -855,9 +867,87 @@ static void viking_flush_page_for_dma(unsigned long page)
 {
 }
 
-static void viking_flush_cache_page_to_uncache(unsigned long page)
+static void viking_mxcc_flush_page(unsigned long page)
 {
-	viking_flush_dcache();
+	unsigned long ppage = srmmu_hwprobe(page);
+	unsigned long paddr0, paddr1;
+
+	if (!ppage)
+		return;
+
+	paddr0 = (ppage >> 28) | 0x10;		/* Set cacheable bit. */
+	paddr1 = (ppage << 4) & PAGE_MASK;
+
+	/* Read the page's data through the stream registers,
+	 * and write it back to memory. This will issue
+	 * coherent write invalidates to all other caches, thus
+         * should also be sufficient in an MP system.
+	 */
+	__asm__ __volatile__ ("or %%g0, %0, %%g2\n\t"
+			      "or %%g0, %1, %%g3\n"
+			      "1:\n\t"
+			      "stda %%g2, [%2] %5\n\t"
+			      "stda %%g2, [%3] %5\n\t"
+			      "add %%g3, %4, %%g3\n\t"
+			      "btst 0xfff, %%g3\n\t"
+			      "bne 1b\n\t"
+			      "nop\n\t" : :
+			      "r" (paddr0), "r" (paddr1),
+			      "r" (MXCC_SRCSTREAM),
+			      "r" (MXCC_DESSTREAM),
+			      "r" (MXCC_STREAM_SIZE),
+			      "i" (ASI_M_MXCC) : "g2", "g3");
+
+	/* This was handcoded after a look at the gcc output from
+	 *
+	 *	do {
+	 *		mxcc_set_stream_src(paddr);
+	 *		mxcc_set_stream_dst(paddr);
+	 *		paddr[1] += MXCC_STREAM_SIZE;
+	 *	} while (paddr[1] & ~PAGE_MASK);
+	 */
+}
+
+static void viking_no_mxcc_flush_page(unsigned long page)
+{
+	unsigned long ppage = srmmu_hwprobe(page) >> 8;
+	int set, block;
+	unsigned long ptag[2];
+	unsigned long vaddr;
+	int i;
+
+	if (!ppage)
+		return;
+
+	for (set = 0; set < 128; set++) {
+		for (block = 0; block < 4; block++) {
+
+			viking_get_dcache_ptag(set, block, ptag);
+
+			if (ptag[1] != ppage)
+				continue;
+			if (!(ptag[0] & VIKING_PTAG_VALID))
+				continue;
+			if (!(ptag[0] & VIKING_PTAG_DIRTY))
+				continue;
+
+			/* There was a great cache from TI
+			 * with comfort as much as vi,
+			 * 4 pages to flush,
+			 * 4 pages, no rush,
+			 * since anything else makes him die.
+			 */
+			vaddr = (KERNBASE + PAGE_SIZE) | (set << 5);
+			for (i = 0; i < 8; i++) {
+				__asm__ __volatile__ ("ld [%0], %%g2\n\t" : :
+						      "r" (vaddr) : "g2");
+				vaddr += PAGE_SIZE;
+			}
+
+			/* Continue with next set. */
+			break;
+		}
+	}
 }
 
 static void viking_flush_tlb_all(void)
@@ -1547,7 +1637,10 @@ static inline void srmmu_map_dvma_pages_for_cpu(unsigned long first, unsigned lo
 	pte_t *ptep;
 
 	start = DVMA_VADDR;
-	dvma_prot = __pgprot(SRMMU_ET_PTE | SRMMU_PRIV);
+	if (viking_mxcc_present)
+		dvma_prot = __pgprot(SRMMU_CACHE | SRMMU_ET_PTE | SRMMU_PRIV);
+	else
+		dvma_prot = __pgprot(SRMMU_ET_PTE | SRMMU_PRIV);
 	while(first <= last) {
 		pgdp = srmmu_pgd_offset(init_task.mm, start);
 		pmdp = srmmu_pmd_offset(pgdp, start);
@@ -1560,14 +1653,16 @@ static inline void srmmu_map_dvma_pages_for_cpu(unsigned long first, unsigned lo
 	}
 
 	/* Uncache DVMA pages. */
-	first = first_dvma_page;
-	last = last_dvma_page;
-	while(first <= last) {
-		pgdp = srmmu_pgd_offset(init_task.mm, first);
-		pmdp = srmmu_pmd_offset(pgdp, first);
-		ptep = srmmu_pte_offset(pmdp, first);
-		pte_val(*ptep) &= ~SRMMU_CACHE;
-		first += PAGE_SIZE;
+	if (!viking_mxcc_present) {
+		first = first_dvma_page;
+		last = last_dvma_page;
+		while(first <= last) {
+			pgdp = srmmu_pgd_offset(init_task.mm, first);
+			pmdp = srmmu_pmd_offset(pgdp, first);
+			ptep = srmmu_pte_offset(pmdp, first);
+			pte_val(*ptep) &= ~SRMMU_CACHE;
+			first += PAGE_SIZE;
+		}
 	}
 }
 
@@ -1862,6 +1957,7 @@ static void srmmu_exit_hook(void)
 	if(mm->context != NO_CONTEXT) {
 		flush_cache_mm(mm);
 		ctxd_set(&srmmu_context_table[mm->context], swapper_pg_dir);
+		flush_tlb_mm(mm);
 		ctx_old = ctx_list_pool + mm->context;
 		remove_from_ctx_list(ctx_old);
 		add_to_free_ctxlist(ctx_old);
@@ -2152,8 +2248,6 @@ void init_tsunami(void)
 	poke_srmmu = poke_tsunami;
 }
 
-static int viking_mxcc_present;
-
 void poke_viking(void)
 {
 	unsigned long mreg = srmmu_get_mmureg();
@@ -2169,23 +2263,25 @@ void poke_viking(void)
 				     "r" (MXCC_EREG), "i" (ASI_M_MXCC),
 				     "r" (MXCC_CREG) : "g2", "g3");
 		mxcc_control |= (MXCC_CTL_ECE | MXCC_CTL_PRE | MXCC_CTL_MCE);
-		mxcc_control &= ~(MXCC_CTL_RRC);
+		mxcc_control &= ~(MXCC_CTL_PARE | MXCC_CTL_RRC);
+		mreg &= ~(VIKING_PCENABLE);
 		__asm__ __volatile__("sta %0, [%1] %2\n\t" : :
 				     "r" (mxcc_control), "r" (MXCC_CREG),
 				     "i" (ASI_M_MXCC));
+		srmmu_set_mmureg(mreg);
 		mreg |= VIKING_TCENABLE;
-		mreg |= VIKING_DCENABLE;
 	} else {
 		mreg &= ~(VIKING_TCENABLE);
-		mreg &= ~(VIKING_DCENABLE);
 	}
 
 	viking_unlock_icache();
 	viking_flush_icache();
+#if 0
 	viking_unlock_dcache();
 	viking_flush_dcache();
+#endif
 	mreg |= VIKING_SPENABLE;
-	mreg |= VIKING_ICENABLE;
+	mreg |= (VIKING_ICENABLE | VIKING_DCENABLE);
 	mreg |= VIKING_SBENABLE;
 	mreg &= ~(VIKING_ACENABLE);
 #if CONFIG_AP1000
@@ -2201,13 +2297,24 @@ void init_viking(void)
 	/* Ahhh, the viking.  SRMMU VLSI abortion number two... */
 
 	if(mreg & VIKING_MMODE) {
+		unsigned long bpreg;
+
 		srmmu_name = "TI Viking";
 		viking_mxcc_present = 0;
 		can_cache_ptables = 0;
+
+		bpreg = viking_get_bpreg();
+		bpreg &= ~(VIKING_ACTION_MIX);
+		viking_set_bpreg(bpreg);
+
+		msi_set_sync();
+
+		flush_cache_page_to_uncache = viking_no_mxcc_flush_page;
 	} else {
 		srmmu_name = "TI Viking/MXCC";
 		viking_mxcc_present = 1;
 		can_cache_ptables = 1;
+		flush_cache_page_to_uncache = viking_mxcc_flush_page;
 	}
 
 	flush_cache_all = viking_flush_cache_all;
@@ -2222,7 +2329,6 @@ void init_viking(void)
 
 	flush_page_to_ram = viking_flush_page_to_ram;
 	flush_page_for_dma = viking_flush_page_for_dma;
-	flush_cache_page_to_uncache = viking_flush_cache_page_to_uncache;
 	flush_tlb_page_for_cbit = viking_flush_tlb_page_for_cbit;
 
 	poke_srmmu = poke_viking;
