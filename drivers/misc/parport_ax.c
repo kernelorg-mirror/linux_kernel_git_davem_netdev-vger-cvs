@@ -1,4 +1,4 @@
-/* $Id: parport_ax.c,v 1.17 1999-01-20 06:18:54 davem Exp $
+/* $Id: parport_ax.c,v 1.18 1999-06-03 07:11:42 davem Exp $
  * Parallel-port routines for Sun Ultra/AX architecture
  * 
  * Author: Eddie C. Dost <ecd@skynet.be>
@@ -11,6 +11,7 @@
  *          Grant Guenther <grant@torque.net>
  */
 
+#include <linux/string.h>
 #include <linux/module.h>
 #include <linux/delay.h>
 #include <linux/errno.h>
