@@ -1,5 +1,5 @@
 /*
- * $Id: setup.c,v 1.7 1997/08/11 03:57:48 cort Exp $
+ * $Id: setup.c,v 1.8 1997/08/11 05:23:07 cort Exp $
  * Common prep/pmac boot and setup code.
  */
 
@@ -23,9 +23,9 @@ int _machine;
 unsigned long identify_machine(unsigned long r3, unsigned long r4, unsigned long r5,
 			       unsigned long r6, unsigned long r7)
 {
-	extern unsigned long initrd_start,initrd_end;
-	
-#ifdef CONFIG_PMAC /* cheat for now - perhaps a check for of could tell us */
+	extern unsigned long initrd_start, initrd_end;
+	extern char cmd_line[256];
+#ifdef CONFIG_PMAC /* cheat for now - perhaps a check for OF could tell us */
 	_machine = _MACH_Pmac;
 #endif
 #ifdef CONFIG_PREP
@@ -34,15 +34,22 @@ unsigned long identify_machine(unsigned long r3, unsigned long r4, unsigned long
 	else
 		_machine = _MACH_Motorola;
 	/* make a copy of residual data */
-	/*if ( r3 )
-		memcpy( (void *)&res,(void *)(r3+KERNELBASE), sizeof(RESIDUAL) );*/
+	if ( r3 )
+		memcpy( (void *)&res,(void *)(r3+KERNELBASE), sizeof(RESIDUAL) );
 	/* take care of initrd if we have one */
-	/*if ( r4 )
+	if ( r4 )
 	{
 		initrd_start = r4 + KERNELBASE;
-		initrd_end = r5 + KERNELBASE
-	}*/
+		initrd_end = r5 + KERNELBASE;
+	}
 	/* take care of cmd line */
+	if ( r6 )
+	{
+
+		*(char *)(r7+KERNELBASE) = 0;
+		strcpy(cmd_line, (char *)(r6+KERNELBASE));
+	}
+	cmd_line[0] = 0;
 #endif	
 	return r3;
 } 

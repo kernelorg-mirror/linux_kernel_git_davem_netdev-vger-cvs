@@ -45,7 +45,6 @@
 
 #define TOPHYS(x)	(x - KERNELBASE)
 
-
 /* this is a very kludgey way of loading up the BATs on the
    prep system.  I'll kill this horrible macro and write
    something clean when I have a chance -- Cort
@@ -132,9 +131,6 @@
 	mtspr	DBAT3L,RB	; \
 200:
 	
-
-
-	
 	.text
 	.globl	_stext
 _stext:
@@ -182,17 +178,23 @@ __start:
 	mfspr	r9,PVR
 	rlwinm	r9,r9,16,16,31		/* r9 = 1 for 601, 4 for 604 */
 	cmpi	0,r9,1
-	lis	r10,KERNELBASE@h
+	lis	r11,KERNELBASE@h
 	bne	4f
-	ori	r10,r10,4			/* set up BAT registers for 601 */
-	li	r11,0x7f
+	ori	r11,r11,4			/* set up BAT registers for 601 */
+	li	r8,0x7f
 	b	5f
-4:	ori	r10,r10,0xff		/* set up BAT registers for 604 */
-	li	r11,2
-	mtspr	DBAT0U,r10
-	mtspr	DBAT0L,r11
-5:	mtspr	IBAT0U,r10
-	mtspr	IBAT0L,r11
+4:	ori	r11,r11,0xff		/* set up BAT registers for 604 */
+	oris	r9,r11,0x800000@h	/* set up BAT reg for 2nd 8M */
+	li	r8,2
+	oris	r10,r8,0x800000@h	/* set up BAT reg for 2nd 8M */
+	mtspr	DBAT0U,r11
+	mtspr	DBAT0L,r8
+	mtspr	DBAT1U,r9
+	mtspr	DBAT1L,r10
+5:	mtspr	IBAT0U,r11
+	mtspr	IBAT0L,r8
+	mtspr	IBAT1U,r9
+	mtspr	IBAT1L,r10
 	isync
 
 #if 0	
@@ -831,10 +833,10 @@ start_here:
 	rlwinm	r9,r9,16,16,31
 	cmpi	0,r9,1
 	beq	4f			/* not needed for 601 */
-	mfspr	r7,HID0
-	andi.	r0,r7,HID0_DCE
-	ori	r7,r7,HID0_ICE|HID0_DCE
-	ori	r8,r7,HID0_ICFI
+	mfspr	r11,HID0
+	andi.	r0,r11,HID0_DCE
+	ori	r11,r11,HID0_ICE|HID0_DCE
+	ori	r8,r11,HID0_ICFI
 	bne	3f			/* don't invalidate the D-cache */
 	ori	r8,r8,HID0_DCI		/* unless it wasn't enabled */
 3:
@@ -842,44 +844,44 @@ start_here:
 	/* turn on dpm for 603 */
 	cmpi	0,r9,3
 	bne	10f
-	oris	r7,r7,HID0_DPM@l
+	oris	r11,r11,HID0_DPM@l
 10:	
 	sync
 	mtspr	HID0,r8			/* enable and invalidate caches */
 	sync
-	mtspr	HID0,r7			/* enable caches */
+	mtspr	HID0,r11			/* enable caches */
 	sync
 	isync
 	cmpi	0,r9,4			/* check for 604 */
 	cmpi	1,r9,9			/* or 604e */
 	cror	2,2,6
 	bne	4f
-	ori	r7,r7,HID0_SIED|HID0_BHTE /* for 604[e], enable */
-	mtspr	HID0,r7			/* superscalar exec & br history tbl */
+	ori	r11,r11,HID0_SIED|HID0_BHTE /* for 604[e], enable */
+	mtspr	HID0,r11			/* superscalar exec & br history tbl */
 4:
 	/* ptr to current */
 	lis	r2,init_task_union@h
 	ori	r2,r2,init_task_union@l
 	/* ptr to phys current tss */
-	addis	r7,r2,-KERNELBASE@h
-	addi	r7,r7,TSS	/* init task's TSS */
-	mtspr	SPRG3,r7
+	addis	r11,r2,-KERNELBASE@h
+	addi	r11,r11,TSS	/* init task's TSS */
+	mtspr	SPRG3,r11
 	/* stack */
 	addi	r1,r2,TASK_UNION_SIZE
 	li	r0,0
 	stwu	r0,-STACK_FRAME_OVERHEAD(r1)
 
 	/* Clear out the BSS */
-	lis	r7,_end@ha
-	addi	r7,r7,_end@l
+	lis	r11,_end@ha
+	addi	r11,r11,_end@l
 	lis	r8,__bss_start@ha
 	addi	r8,r8,__bss_start@l
-	subf	r7,r8,r7
-	addi	r7,r7,3
-	rlwinm.	r7,r7,30,2,31
+	subf	r11,r8,r11
+	addi	r11,r11,3
+	rlwinm.	r11,r11,30,2,31
 	beq	2f
 	addi	r8,r8,-4
-	mtctr	r7
+	mtctr	r11
 	li	r0,0
 3:	stwu	r0,4(r8)
 	bdnz	3b
@@ -957,75 +959,6 @@ start_here:
 	mtspr	SRR1,r4
 	rfi			/* enable MMU and jump to start_kernel */
 
-#if 0	
-	.globl _prep_start
-_prep_start:	
-/* save pointer to residual data */
-	lis	r1,resptr@h
-	ori	r1,r1,resptr@l
-	addis	r1,r1,-KERNELBASE@h
-	stw	r3,0(r1)
-/* save initrd_start,end */	
-	lis	r1,orig_initrd_start@h
-	ori	r1,r1,orig_initrd_start@l
-	addis	r1,r1,-KERNELBASE@h
-	stw	r4,0(r1)
-	lis	r1,orig_initrd_end@h
-	ori	r1,r1,orig_initrd_end@l
-	addis	r1,r1,-KERNELBASE@h
-	stw	r5,0(r1)
-/* save argument string */
-	li	r0,0		/* Null terminate string */
-	stb	r0,0(r12)
-	lis	r1,cmd_line@h
-	ori	r1,r1,cmd_line@l
-	addis	r1,r1,-KERNELBASE@h
-	subi	r1,r1,1
-	subi	r11,r11,1
-00:	lbzu	r0,1(r11)
-	cmpi	0,r0,0
-	stbu	r0,1(r1)
-	bne	00b
-/* setup the msr with sane values */
-	li	r0,MSR_
-	mtmsr	r0
-/* turn on the mmu with bats covering kernel enough to get started */
-#if 0	
-	LOAD_BATS(r3,r0)
-#else
-	mfspr	r9,PVR
-	rlwinm	r9,r9,16,16,31		/* r9 = 1 for 601, 4 for 604 */
-	cmpi	0,r9,1
-	lis	r7,KERNELBASE@h
-	bne	4f
-	ori	r7,r7,4			/* set up BAT registers for 601 */
-	oris	r9,r7,0x800000@h	/* set up BAT reg for 2nd 8M */
-	li	r8,0x7f
-	oris	r10,r8,0x800000@h	/* set up BAT reg for 2nd 8M */
-	b	5f
-4:	ori	r7,r7,0xff		/* set up BAT registers for 604 */
-	oris	r9,r7,0x800000@h	/* set up BAT reg for 2nd 8M */
-	li	r8,2
-	oris	r10,r8,0x800000@h	/* set up BAT reg for 2nd 8M */
-	mtspr	DBAT0U,r7
-	mtspr	DBAT0L,r8
-	mtspr	DBAT1U,r9
-	mtspr	DBAT1L,r10
-5:	mtspr	IBAT0U,r7
-	mtspr	IBAT0L,r8
-	mtspr	IBAT1U,r9
-	mtspr	IBAT1L,r10
-	isync	
-#endif		
-	mfmsr	r0
-	ori	r0,r0,MSR_DR|MSR_IR
-	mtspr	SRR1,r0
-	lis	r0,start_here@h
-	ori	r0,r0,start_here@l
-	mtspr	SRR0,r0
-	SYNC
-	rfi				/* enables MMU */
-#endif
 /*
  * FP unavailable trap from kernel - print a message, but let
  * the task use FP in the kernel until it returns to user mode.
