@@ -1,4 +1,4 @@
-/* $Id: wd7000.c,v 1.5 1996/12/29 20:47:56 davem Exp $
+/* $Id: wd7000.c,v 1.6 1997/02/03 00:33:36 davem Exp $
  *  linux/drivers/scsi/wd7000.c
  *
  *  Copyright (C) 1992  Thomas Wuensche
@@ -1300,8 +1300,9 @@ int wd7000_detect (Scsi_Host_Template *tpnt)
 		        break;
 
 		if ((i == pass) &&
-		    !memcmp ((void *) (wd7000_biosaddr[biosaddr_ptr] +
-		             signatures[sig_ptr].ofs), signatures[sig_ptr].sig,
+		    check_signature(wd7000_biosaddr[biosaddr_ptr] +
+		             signatures[sig_ptr].ofs,
+			     signatures[sig_ptr].sig,
 		             signatures[sig_ptr].len))
 		    goto bios_matched;
 	    }
