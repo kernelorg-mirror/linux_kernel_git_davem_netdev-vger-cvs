@@ -1,4 +1,4 @@
-/*  $Id: process.c,v 1.80 1998-10-15 16:21:13 davem Exp $
+/*  $Id: process.c,v 1.81 1998-10-16 03:19:22 davem Exp $
  *  arch/sparc64/kernel/process.c
  *
  *  Copyright (C) 1995, 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -402,6 +402,8 @@ void exit_thread(void)
 
 void flush_thread(void)
 {
+	if (!(current->tss.flags & SPARC_FLAG_KTHREAD))
+		flush_user_windows();
 	current->tss.w_saved = 0;
 
 	/* Turn off performance counters if on. */
