@@ -13,6 +13,7 @@
 
 extern void dump_thread(struct pt_regs *, struct user *);
 extern int dump_fpu(elf_fpregset_t *);
+extern void __lock_kernel(void);
 
 /* platform dependent support */
 EXPORT_SYMBOL(EISA_bus);
