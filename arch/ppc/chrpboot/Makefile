@@ -59,6 +59,8 @@ zImage: $(OBJS)
 # just here to match coffboot/Makefile
 vmlinux.coff:
 
+vmlinux.coff.initrd:
+
 
 clean:
 	rm -f piggyback
