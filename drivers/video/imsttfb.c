@@ -912,7 +912,7 @@ imsttfb_get_fix (struct fb_fix_screeninfo *fix, int con, struct fb_info *info)
 
 	*fix = p->fix;
 	fix->visual = var->bits_per_pixel == 8 ? FB_VISUAL_PSEUDOCOLOR
-					       : FB_VISUAL_TRUECOLOR;
+					       : FB_VISUAL_DIRECTCOLOR;
 	fix->line_length = var->xres * (var->bits_per_pixel >> 3);
 
 	return 0;
@@ -985,7 +985,7 @@ imsttfb_set_var (struct fb_var_screeninfo *var, int con, struct fb_info *info)
 		unsigned int accel = disp->var.accel_flags & FB_ACCELF_TEXT;
 
 		disp->visual = disp->var.bits_per_pixel == 8 ? FB_VISUAL_PSEUDOCOLOR
-						 	     : FB_VISUAL_TRUECOLOR;
+						 	     : FB_VISUAL_DIRECTCOLOR;
 		disp->dispsw = &fbcon_dummy;
 		disp->dispsw_data = 0;
 		switch (disp->var.bits_per_pixel) {
