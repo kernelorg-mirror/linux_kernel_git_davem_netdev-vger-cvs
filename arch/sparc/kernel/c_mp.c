@@ -3,6 +3,8 @@
  * Copyright (C) 1995 David S. Miller
  */
 
+#include <linux/kernel.h>
+
 #include <asm/mp.h>
 #include <asm/mbus.h>
 
