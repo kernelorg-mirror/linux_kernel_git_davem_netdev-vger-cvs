@@ -1,4 +1,4 @@
-/* $Id: srmmu.c,v 1.209 2000-05-09 17:40:13 davem Exp $
+/* $Id: srmmu.c,v 1.210 2000-05-24 07:36:25 anton Exp $
  * srmmu.c:  SRMMU specific routines for memory management.
  *
  * Copyright (C) 1995 David S. Miller  (davem@caip.rutgers.edu)
@@ -1259,7 +1259,6 @@ void __init srmmu_paging_init(void)
 
 	last_valid_pfn = end_pfn = bootmem_init();
 
-	srmmu_allocate_ptable_skeleton(KERNBASE, (unsigned long)__va(end_of_phys_memory));
 #if CONFIG_SUN_IO
 	srmmu_allocate_ptable_skeleton(sparc_iomap.start, IOBASE_END);
 	srmmu_allocate_ptable_skeleton(DVMA_VADDR, DVMA_END);
