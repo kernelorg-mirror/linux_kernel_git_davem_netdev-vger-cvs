@@ -1,4 +1,4 @@
-/*  $Id: setup.c,v 1.63 1996-05-10 14:11:37 davem Exp $
+/*  $Id: setup.c,v 1.64 1996-06-26 21:56:35 ecd Exp $
  *  linux/arch/sparc/kernel/setup.c
  *
  *  Copyright (C) 1995  David S. Miller (davem@caip.rutgers.edu)
@@ -202,6 +202,27 @@ extern char cputypval;
 extern unsigned long start, end;
 extern void panic_setup(char *, int *);
 
+extern unsigned short root_flags;
+extern unsigned short root_dev;
+extern unsigned short ram_flags;
+extern unsigned ramdisk_image;
+extern unsigned ramdisk_size;
+#ifdef CONFIG_BLK_DEV_INITRD
+extern unsigned long initrd_start;
+extern unsigned long initrd_end;
+#endif
+#define RAMDISK_IMAGE_START_MASK	0x07FF
+#define RAMDISK_PROMPT_FLAG		0x8000
+#define RAMDISK_LOAD_FLAG		0x4000
+
+#ifdef CONFIG_BLK_DEV_RAM
+extern int rd_doload;
+extern int rd_prompt;
+extern int rd_size;
+extern int rd_image_start;
+#endif
+extern int root_mountflags;
+
 char saved_command_line[256];
 enum sparc_cpu sparc_cpu_model;
 
@@ -295,6 +316,25 @@ void setup_arch(char **cmdline_p,
 	*memory_end_p = (end_of_phys_memory + PAGE_OFFSET);
 	if(*memory_end_p > IOBASE_VADDR)
 		*memory_end_p = IOBASE_VADDR;
+		
+	if (!root_flags)
+		root_mountflags &= ~MS_RDONLY;
+	ROOT_DEV = to_kdev_t(root_dev);
+#ifdef CONFIG_BLK_DEV_RAM
+	rd_image_start = ram_flags & RAMDISK_IMAGE_START_MASK;
+	rd_prompt = ((ram_flags & RAMDISK_PROMPT_FLAG) != 0);
+	rd_doload = ((ram_flags & RAMDISK_LOAD_FLAG) != 0);	
+#endif
+#ifdef CONFIG_BLK_DEV_INITRD
+	initrd_start = ramdisk_image;
+	initrd_end = initrd_start + ramdisk_size;
+	if (initrd_end > *memory_end_p) {
+		printk("initrd extends beyound end of memory "
+		       "(0x%08lx > 0x%08lx)\ndisabling initrd\n",
+		       initrd_end,*memory_end_p);
+		initrd_start = 0;
+	}
+#endif	
 
 	/* Due to stack alignment restrictions and assumptions... */
 	init_task.mm->mmap->vm_page_prot = PAGE_SHARED;
@@ -321,15 +361,6 @@ void setup_arch(char **cmdline_p,
 		}
 #endif
 	}
-#if 1
-	/* XXX ROOT_DEV hack for kgdb - davem XXX */
-#if 1
-	ROOT_DEV = MKDEV(UNNAMED_MAJOR, 255); /* NFS */
-#else
-	ROOT_DEV = 0x801; /* SCSI DISK */
-#endif
-
-#endif
 }
 
 asmlinkage int sys_ioperm(unsigned long from, unsigned long num, int on)
