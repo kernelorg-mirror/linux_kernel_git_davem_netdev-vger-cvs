@@ -37,7 +37,7 @@
 
 #ifdef CONFIG_XMON
 extern void xmon(struct pt_regs *);
-extern void (*xmon_fault_handler)(void);
+extern void (*xmon_fault_handler)(struct pt_regs *);
 extern int xmon_dabr_match(struct pt_regs *);
 int xmon_kernel_faults;
 #endif
@@ -58,7 +58,7 @@ void do_page_fault(struct pt_regs *regs, unsigned long address,
 
 #ifdef CONFIG_XMON
 	if (xmon_fault_handler && regs->trap == 0x300) {
-		xmon_fault_handler();
+		xmon_fault_handler(regs);
 		return;
 	}
 	if (error_code & 0x00400000) {
