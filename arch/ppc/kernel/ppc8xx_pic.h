@@ -6,4 +6,15 @@
 
 extern struct hw_interrupt_type ppc8xx_pic;
 
+void m8xx_pic_init(void);
+void m8xx_do_IRQ(struct pt_regs *regs,
+                 int            cpu,
+                 int            isfake);
+
+#ifdef CONFIG_MBX
+#include "i8259.h"
+#include <asm/io.h>
+void mbx_i8259_action(int cpl, void *dev_id, struct pt_regs *regs);
+#endif
+
 #endif /* _PPC_KERNEL_PPC8xx_H */
