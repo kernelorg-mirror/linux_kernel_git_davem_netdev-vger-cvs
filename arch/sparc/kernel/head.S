@@ -1,44 +1,44 @@
 /* head.S: The initial boot code for the Sparc port of Linux.
-
-   Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
-
-           This file has to serve three purposes.
-
-	   1) determine the prom-version and cpu/architecture
-	   2) print enough useful info before we start to execute
-	      c-code that I can possibly begin to debug things
-	   3) Hold the vector of trap entry points
-
-   The Sparc offers many challenges to kernel design. Here I will
-   document those I have come across thus far. Upon bootup the boot
-   prom loads your a.out image into memory. This memory the prom has
-   already mapped for you in two places, however as far as I can tell
-   the virtual address cache is not turned on although the MMU is
-   translating things. You get loaded at 0x4000 exactly and you are
-   aliased to 0xf8004000 with the appropriate mmu entries. So, when
-   you link a boot-loadable object you want to do something like:
-
-        ld -e start -Ttext 4000 -o mykernel myobj1.o myobj2.o ....
-
-   to produce a proper image.
-
-   At boot time you are given (as far as I can tell at this time)
-   one key to figure out what machine you are one and what devices
-   are available. The prom when it loads you leaves a pointer to
-   the 'rom vector' in register %o0 right before it jumps to your
-   starting address. This is a pointer to a struct that is full of
-   pointer to functions (ie. printf, halt, reboot), pointers to
-   linked lists (ie. memory mappings), and pointer to empirical
-   constants (ie. stdin and stdout magic cookies + rom version).
-   Starting with this piece of information you can figure out 
-   just about anything you want about the machine you are on.
-
-   Although I don't use it now, if you are on a Multiprocessor and
-   therefore a v3 or above prom, register %o2 at boot contains a
-   function pointer you must call before you proceed to invoke the
-   other cpu's on the machine. I have no idea what kind of magic this
-   is, give me time.
-*/
+ *
+ * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
+ *
+ *         This file has to serve three purposes.
+ *
+ *	   1) determine the prom-version and cpu/architecture
+ *	   2) print enough useful info before we start to execute
+ *	      c-code that I can possibly begin to debug things
+ *	   3) Hold the vector of trap entry points
+ *
+ *  The Sparc offers many challenges to kernel design. Here I will
+ * document those I have come across thus far. Upon bootup the boot
+ * prom loads your a.out image into memory. This memory the prom has
+ * already mapped for you in two places, however as far as I can tell
+ * the virtual address cache is not turned on although the MMU is
+ * translating things. You get loaded at 0x4000 exactly and you are
+ * aliased to 0xf8004000 with the appropriate mmu entries. So, when
+ * you link a boot-loadable object you want to do something like
+ *
+ *      ld -e start -Ttext 4000 -o mykernel myobj1.o myobj2.o ....
+ *
+ * to produce a proper image.
+ *
+ * At boot time you are given (as far as I can tell at this time)
+ * one key to figure out what machine you are one and what devices
+ * are available. The prom when it loads you leaves a pointer to
+ * the 'rom vector' in register %o0 right before it jumps to your
+ * starting address. This is a pointer to a struct that is full of
+ * pointer to functions (ie. printf, halt, reboot), pointers to
+ * linked lists (ie. memory mappings), and pointer to empirical
+ * constants (ie. stdin and stdout magic cookies + rom version).
+ * Starting with this piece of information you can figure out 
+ * just about anything you want about the machine you are on.
+ *
+ * Although I don't use it now, if you are on a Multiprocessor and
+ * therefore a v3 or above prom, register %o2 at boot contains a
+ * function pointer you must call before you proceed to invoke the
+ * other cpu's on the machine. I have no idea what kind of magic this
+ * is, give me time.
+ */
 
 #include <asm/cprefix.h>
 #include <asm/head.h>
@@ -142,14 +142,6 @@ pstring2:
 	.asciz "Interface Version v%d\n"
 	.align 4
 
-	.text
-
-	.globl C_LABEL(auxio_reg_addr)
-C_LABEL(auxio_reg_addr) = (KERNBASE + (PAGE_SIZE*2))
-
-	.globl C_LABEL(clock_reg_addr)
-C_LABEL(clock_reg_addr) = (KERNBASE + (PAGE_SIZE*3))
-
 /* Ok, things start to get interesting. We get linked such that 'start'
  * is the entry symbol. However, it is real low in kernel address space
  * and as such a nifty place to place the trap table. We achieve this goal
@@ -178,6 +170,8 @@ C_LABEL(clock_reg_addr) = (KERNBASE + (PAGE_SIZE*3))
  * the %psr (processor status register) and the trap-type value in %l0
  * and %l3 respectively. Also, for IRQ's I'll put the level in %l4.
  */
+
+	.text
 
 	.globl	start
 	.globl 	_start  /* warning, solaris hack */
@@ -452,6 +446,16 @@ dbtrap2:TRAP_ENTRY(0xff, bad_trap_handler)   /* Debugger/PROM breakpoint #2   */
  *
  * XXX swapper_pg_dir is going to have to be 'per-CPU' for SMP support
  */
+
+	.globl C_LABEL(auxio_reg_addr)
+C_LABEL(auxio_reg_addr):	.skip	(PAGE_SIZE)
+
+	.globl C_LABEL(clock_reg_addr)
+C_LABEL(clock_reg_addr):	.skip	(PAGE_SIZE*5)
+
+	.globl C_LABEL(int_reg_addr)
+C_LABEL(int_reg_addr):		.skip	(PAGE_SIZE*5)
+
 	.globl C_LABEL(pg0)
 	.globl C_LABEL(empty_bad_page)
 	.globl C_LABEL(empty_bad_page_table)
@@ -1128,12 +1132,16 @@ msk_loop:
 		WRITE_PAUSE
 
 
-/* First we call init_prom() to set up romvec, then off to start_kernel() */
+/* First we call prom_init() to set up PROMLIB, then off to start_kernel() */
 /* XXX put this in setup_arch() */
 
 		sethi	%hi( C_LABEL(prom_vector_p) ), %g5
-		call	C_LABEL(init_prom)
+		call	C_LABEL(prom_init)
 		ld	[%g5 + %lo( C_LABEL(prom_vector_p) )], %o0
+
+		subcc	%o0, 0x1, %g0
+		be	halt_me			! promlib init failed
+		nop
 
 		call 	C_LABEL(start_kernel)
 		nop
