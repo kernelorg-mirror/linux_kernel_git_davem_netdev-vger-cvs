@@ -20,27 +20,23 @@
 
 #if defined(CONFIG_YM3812) || defined(MODULE)
 
-void
-attach_adlib_card(struct address_info *hw_config)
+void attach_adlib_card(struct address_info *hw_config)
 {
 	hw_config->slots[0] = opl3_init(hw_config->io_base, hw_config->osp);
 	request_region(hw_config->io_base, 4, "OPL3/OPL2");
 }
 
-int
-probe_adlib(struct address_info *hw_config)
+int probe_adlib(struct address_info *hw_config)
 {
 
-	if (check_region(hw_config->io_base, 4))
-	  {
-		  DDB(printk("opl3.c: I/O port %x already in use\n", hw_config->io_base));
-		  return 0;
-	  }
+	if (check_region(hw_config->io_base, 4)) {
+		DDB(printk("opl3.c: I/O port %x already in use\n", hw_config->io_base));
+		return 0;
+	}
 	return opl3_detect(hw_config->io_base, hw_config->osp);
 }
 
-void
-unload_adlib(struct address_info *hw_config)
+void unload_adlib(struct address_info *hw_config)
 {
 	release_region(hw_config->io_base, 4);
 	sound_unload_synthdev(hw_config->slots[0]);
@@ -48,19 +44,18 @@ unload_adlib(struct address_info *hw_config)
 
 #ifdef MODULE
 
-struct address_info cfg;
-int             io = -1;
-
+int io = -1;
 MODULE_PARM(io, "i");
 
-int
-init_module(void)
+struct address_info cfg;
+
+int init_module(void)
 {
-	if (io == -1)
-	  {
-		  printk("adlib: must specify I/O address.\n");
-		  return -EINVAL;
-	  }
+	if (io == -1) {
+		printk("adlib: must specify I/O address.\n");
+		return -EINVAL;
+	}
+	cfg.io_base = io;
 	if (probe_adlib(&cfg) == 0)
 		return -ENODEV;
 	attach_adlib_card(&cfg);
@@ -68,8 +63,7 @@ init_module(void)
 	return 0;
 }
 
-void
-cleanup_module(void)
+void cleanup_module(void)
 {
 	unload_adlib(&cfg);
 	SOUND_LOCK_END;
