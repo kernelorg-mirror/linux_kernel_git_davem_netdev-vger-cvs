@@ -1,5 +1,5 @@
 /*
- * $Id: time.c,v 1.45 1999/03/03 15:09:59 cort Exp $
+ * $Id: time.c,v 1.46 1999/03/18 04:16:33 cort Exp $
  * Common time routines among all ppc machines.
  *
  * Written by Cort Dougan (cort@cs.nmt.edu) to merge
@@ -196,10 +196,6 @@ __initfunc(void time_init(void))
                 ppc_md.calibrate_decr();
 	}
 
-        if ( (_get_PVR() >> 16) != 1 && (!smp_processor_id()) )
-        {
-                ppc_md.calibrate_decr();
-        }
         xtime.tv_sec = ppc_md.get_rtc_time();
         xtime.tv_usec = 0;
 
