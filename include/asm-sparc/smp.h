@@ -41,6 +41,7 @@ struct cpuinfo_sparc {
 };
 
 extern struct cpuinfo_sparc cpu_data[NR_CPUS];
+extern unsigned long cpu_offset[NR_CPUS];
 
 struct klock_info {
 	unsigned char kernel_flag;

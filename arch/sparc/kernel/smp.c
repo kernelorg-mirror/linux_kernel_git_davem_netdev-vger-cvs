@@ -51,6 +51,7 @@ volatile unsigned long cpu_callin_map[NR_CPUS] = {0,};
 volatile unsigned long smp_spinning[NR_CPUS] = { 0, };
 unsigned long smp_proc_in_lock[NR_CPUS] = { 0, };
 struct cpuinfo_sparc cpu_data[NR_CPUS];
+unsigned long cpu_offset[NR_CPUS];
 static unsigned char boot_cpu_id = 0;
 static int smp_activated = 0;
 volatile int cpu_number_map[NR_CPUS];
@@ -214,6 +215,9 @@ void smp_boot_cpus(void)
 	penguin_ctable.which_io = 0;
 	penguin_ctable.phys_addr = (unsigned int) srmmu_ctx_table_phys;
 	penguin_ctable.reg_size = 0;
+
+	for (i = 0; i < NR_CPUS; i++)
+		cpu_offset[i] = (char *)&cpu_data[i] - (char *)&cpu_data;
 
 	__sti();
 	cpu_present_map = 0;

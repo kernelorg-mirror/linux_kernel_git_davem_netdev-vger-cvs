@@ -22,15 +22,12 @@
 	and	%reg, 3, %reg; \
 	ldub	[%tmp + %reg], %reg;
 
-#define GET_PROCESSOR_OFFSET(reg) \
+#define GET_PROCESSOR_OFFSET(reg, tmp) \
 	GET_PROCESSOR_ID(reg) \
-	sll	%reg, 2, %reg;
-
-#define PROCESSOR_OFFSET_TO_ID(reg) \
-	srl	%reg, 2, %reg;
-
-#define PROCESSOR_ID_TO_OFFSET(reg) \
-	sll	%reg, 2, %reg;
+	sethi	C_LABEL(cpu_offset), %tmp; \
+	sll	%reg, 2, %reg; \
+	or	%tmp, %lo(C_LABEL(cpu_offset)), %tmp; \
+	ld	[%tmp + %reg], %reg;
 
 #define GET_PAGE_OFFSET(reg) \
 	sethi	BTFIXUP_SETHI_INIT(page_offset,0xf0000000), %reg;
