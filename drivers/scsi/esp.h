@@ -68,7 +68,7 @@ struct Sparc_ESP_regs {
 
 /* Various revisions of the ESP board. */
 enum esp_rev {
-  esp100     = 0x00,  /* NCR53C90  */
+  esp100     = 0x00,  /* NCR53C90 - very broken */
   esp100a    = 0x01,  /* NCR53C90A */
   esp236     = 0x02,
   fas236     = 0x03,
@@ -79,7 +79,7 @@ enum esp_rev {
 
 /* We get one of these for each ESP probed. */
 struct Sparc_ESP {
-  struct Sparc_ESP *next;           /* Next ESP on probed or NULL */
+  struct Sparc_ESP *next;                 /* Next ESP on probed or NULL */
   struct Sparc_ESP_regs *eregs;           /* All esp registers */
   struct Linux_SBus_DMA *dma;             /* Who I do transfers with. */
   struct sparc_dma_registers *dregs;      /* And his registers. */
@@ -110,9 +110,6 @@ struct Sparc_ESP {
   unsigned char *esp_scmdp;
   unsigned char esp_scmdleft;
 
-  /* To hold onto the dvma buffer ptr. */
-  char *dvma_hold;
-
   /* The following are used to determine the cause of an IRQ. Upon every
    * IRQ entry we synchronize these with the hardware registers.
    */
@@ -128,6 +125,8 @@ struct Sparc_ESP {
   unsigned int radelay;                  /* FAST chip req/ack delay */
   unsigned int neg_defp;                 /* Default negotiation period */
   unsigned int sync_defp;                /* Default sync transfer period */
+  unsigned int max_period;               /* longest our period can be */
+  unsigned int min_period;               /* shortest period we can withstand */
   /* For slow to medium speed input clock rates we shoot for 5mb/s,
    * but for high input clock rates we try to do 10mb/s although I
    * don't think a transfer can even run that fast with an ESP even
@@ -136,23 +135,21 @@ struct Sparc_ESP {
 #define SYNC_DEFP_SLOW            0x32   /* 5mb/s  */
 #define SYNC_DEFP_FAST            0x19   /* 10mb/s */
 
-  unsigned int snip;                     /* Sync. negotiation in progress */
+  unsigned int snip;                      /* Sync. negotiation in progress */
+  unsigned int targets_present;           /* targets spoken to before */
+
+  int current_transfer_size;              /* Set at beginning of data dma */
+
+  unchar espcmdlog[32];                   /* Log of current esp cmds sent. */
+  unchar espcmdent;                       /* Current entry in esp cmd log. */
 
   /* Misc. info about this ESP */
   enum esp_rev erev;                      /* ESP revision */
   int irq;                                /* SBus IRQ for this ESP */
   int scsi_id;                            /* Who am I as initiator? */
   int scsi_id_mask;                       /* Bitmask of 'me'. */
-  int diff;                               /* Differential SCSI? */
+  int diff;                               /* Differential SCSI bus? */
   int bursts;                             /* Burst sizes our DVMA supports */
-
-#if 0
-  /* stuff about targets */
-  int targ_talked_to;                     /* Yeah, I've spoken to that guy...    */
-  int targ_synced_to;                     /* Ja mon, we be synchronous...        */
-  int targ_wont_go_away;                  /* Homey don't play that disconnect... */
-  int targ_losing;                        /* Sigh...                             */
-#endif
 
   /* Our command queues, only one cmd lives in the current_SC queue. */
   Scsi_Cmnd *issue_SC;           /* Commands to be issued */
@@ -164,12 +161,19 @@ struct Sparc_ESP {
 #endif
 
   /* Message goo */
-  unsigned char cur_msgout[16];
-  unsigned char cur_msgin[16];
-  unsigned char msgout_len, msgin_len;
+  unchar cur_msgout[16];
+  unchar cur_msgin[16];
+  unchar prevmsgout, prevmsgin;
+  unchar msgout_len, msgin_len;
+  unchar msgout_ctr, msgin_ctr;
 
-  /* Abortion status */
-  int aborting, abortion_complete, abort_result;
+  /* States that we cannot keep in the per cmd structure because they
+   * cannot be assosciated with any specific command.
+   */
+  unchar being_reselected;
+  unchar resetting_bus;
+  unchar aborting_cmd;
+  unchar aborting_all;
 };
 
 /* Bitfield meanings for the above registers. */
@@ -314,7 +318,12 @@ struct Sparc_ESP {
 #define ESP_STEP_PPC          0x03             /* Early phase chg caused cmnd
                                                 * bytes to be lost
                                                 */
-#define ESP_STEP_FINI         0x04             /* Command was sent ok */
+#define ESP_STEP_FINI4        0x04             /* Command was sent ok */
+
+/* Ho hum, some ESP's set the step register to this as well... */
+#define ESP_STEP_FINI5        0x05
+#define ESP_STEP_FINI6        0x06
+#define ESP_STEP_FINI7        0x07
 
 /* ESP chip-test register read-write */
 #define ESP_TEST_TARG         0x01             /* Target test mode */
@@ -330,6 +339,7 @@ struct Sparc_ESP {
 /* ESP fifo flags register read-only */
 /* Note that the following implies a 16 byte FIFO on the ESP. */
 #define ESP_FF_FBYTES         0x1f             /* Num bytes in FIFO */
+#define ESP_FF_ONOTZERO       0x20             /* offset ctr not zero (esp100) */
 #define ESP_FF_SSTEP          0xe0             /* Sequence step */
 
 /* ESP clock conversion factor register write-only */
@@ -346,6 +356,8 @@ struct Sparc_ESP {
 #define ESP_TIMEO_CONST       8192
 #define ESP_NEG_DEFP(mhz, cfact) \
         ((ESP_BUS_TIMEOUT * ((mhz) / 1000)) / (8192 * (cfact)))
+#define ESP_MHZ_TO_CYCLE(mhertz)  ((1000000000) / ((mhertz) / 1000))
+#define ESP_TICK(ccf, cycle)  ((7682 * (ccf) * (cycle) / 1000))
 
 extern int esp_detect(struct SHT *);
 extern const char *esp_info(struct Scsi_Host *);
@@ -371,7 +383,7 @@ extern struct proc_dir_entry proc_scsi_esp;
 /* int reset(Scsi_Cmnd *, int) */                              esp_reset,              \
 /* int slave_attach(int, int) */                               NULL,                   \
 /* int bios_param(Disk *, kdev_t, int[]) */                    NULL,                   \
-/* int can_queue */                                            10,                     \
+/* int can_queue */                                            7,                      \
 /* int this_id */                                              7,                      \
 /* short unsigned int sg_tablesize */                          SG_ALL,                 \
 /* short cmd_per_lun */                                        1,                      \
