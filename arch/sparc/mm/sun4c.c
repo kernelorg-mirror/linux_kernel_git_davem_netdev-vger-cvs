@@ -1,4 +1,4 @@
-/* $Id: sun4c.c,v 1.108 1996-08-22 00:07:31 ecd Exp $
+/* $Id: sun4c.c,v 1.109 1996-08-29 06:20:08 ecd Exp $
  * sun4c.c: Doing in software what should be done in hardware.
  *
  * Copyright (C) 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -17,6 +17,9 @@
 #include <asm/memreg.h>
 #include <asm/processor.h>
 #include <asm/auxio.h>
+#include <asm/io.h>
+#include <asm/oplib.h>
+#include <asm/openprom.h>
 
 extern int num_segmaps, num_contexts;
 
@@ -381,6 +384,24 @@ static void sun4c_probe_mmu(void)
 	num_segmaps = prom_getintdefault(prom_root_node, "mmu-npmg", 128);
 	num_contexts = prom_getintdefault(prom_root_node, "mmu-nctx", 0x8);
 	patch_kernel_fault_handler();
+}
+
+volatile unsigned long *sun4c_memerr_reg = 0;
+
+void sun4c_probe_memerr_reg(void)
+{
+	int node;
+	struct linux_prom_registers regs[1];
+
+	node = prom_getchild(prom_root_node);
+	node = prom_searchsiblings(prom_root_node, "memory-error");
+	if (!node)
+		return;
+	prom_getproperty(node, "reg", (char *)regs, sizeof(regs));
+	sun4c_memerr_reg = sparc_alloc_io(regs[0].phys_addr, 0,
+					  regs[0].reg_size,
+					  "memory parity error",
+					  regs[0].which_io, 0);
 }
 
 static inline void sun4c_init_ss2_cache_bug(void)

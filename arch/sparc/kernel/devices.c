@@ -18,6 +18,7 @@ int linux_num_cpus;
 
 extern void cpu_probe(void);
 extern void clock_stop_probe(void); /* tadpole.c */
+extern void sun4c_probe_memerr_reg(void);
 
 unsigned long
 device_scan(unsigned long mem_start)
@@ -75,6 +76,9 @@ device_scan(unsigned long mem_start)
 	}
 #endif
 	clock_stop_probe();
+
+	if (sparc_cpu_model == sun4c)
+		sun4c_probe_memerr_reg();
 
 	return mem_start;
 }
