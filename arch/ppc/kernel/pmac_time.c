@@ -123,7 +123,8 @@ pmac_get_rtc_time(void)
 	struct adb_request req;
 
 	/* Get the time from the RTC */
-	cuda_request(&req, NULL, 2, CUDA_PACKET, CUDA_GET_TIME);
+	if (cuda_request(&req, NULL, 2, CUDA_PACKET, CUDA_GET_TIME) < 0)
+		return 0;
 	while (!req.complete)
 		cuda_poll();
 	if (req.reply_len != 7)

@@ -91,6 +91,10 @@ pmac_setup_arch(unsigned long *memory_start_p, unsigned long *memory_end_p)
 			loops_per_sec = 50000000;
 	}
 
+	/* this area has the CPU identification register
+	   and some registers used by smp boards */
+	ioremap(0xf8000000, 0x1000);
+
 	*memory_start_p = pmac_find_bridges(*memory_start_p, *memory_end_p);
 	gc_init("gc", 0);
 	gc_init("ohare", 1);
@@ -122,6 +126,38 @@ int boot_target;
 int boot_part;
 kdev_t boot_dev;
 
+volatile unsigned char *media_bay_addr;
+int media_bay_id = -1;
+
+#define MB_CD	3
+#define MB_FD	0
+#define MB_NO	7
+
+const char *media_bay_names[8] = {
+	"a floppy disk drive",
+	"unknown device (1)",
+	"unknown device (2)",
+	"a CD-ROM drive",
+	"unknown device (4)",
+	"unknown device (5)",
+	"unknown device (6)",
+	"nothing"
+};
+
+static void
+media_bay_init(void)
+{
+	struct device_node *np;
+
+	np = find_devices("media-bay");
+	if (np == NULL || np->n_addrs == 0)
+		return;
+	media_bay_addr = (volatile unsigned char *) np->addrs[0].address;
+	media_bay_id = (media_bay_addr[1] >> 4) & 7;
+	printk(KERN_INFO "PowerBook media bay contains %s\n",
+	       media_bay_names[media_bay_id]);
+}
+
 unsigned long
 powermac_init(unsigned long mem_start, unsigned long mem_end)
 {
@@ -129,6 +165,7 @@ powermac_init(unsigned long mem_start, unsigned long mem_end)
 	adb_init();
 	if (_machine == _MACH_Pmac) {
 		pmac_read_rtc_time();
+		media_bay_init();
 	}
 #ifdef CONFIG_PMAC_CONSOLE
 	pmac_find_display();
@@ -231,7 +268,29 @@ void pmac_ide_init_hwif_ports(ide_ioreg_t *p, ide_ioreg_t base, int *irq)
 	*p = 0;
 	*irq = 0;
 	if (!atas_valid) {
-		atas = find_devices("ATA");
+		struct device_node *p, **pp, *removables, **rp;
+		pp = &atas;
+		rp = &removables;
+		p = find_devices("ATA");
+		/* Move removable devices such as the media-bay CDROM
+		   on the PB3400 to the end of the list. */
+		for (; p != NULL; p = p->next) {
+			if (p->parent && p->parent->name
+			    && strcasecmp(p->parent->name, "media-bay") == 0) {
+				if (media_bay_id != MB_CD) {
+					printk(KERN_INFO "%s not in bay, removing it\n",
+					       p->full_name);
+				} else {
+					*rp = p;
+					rp = &p->next;
+				}
+			} else {
+				*pp = p;
+				pp = &p->next;
+			}
+		}
+		*pp = removables;
+		*rp = NULL;
 		atas_valid = 1;
 	}
 	for (i = (int)base, np = atas; i > 0 && np != NULL; --i, np = np->next)
@@ -247,7 +306,7 @@ void pmac_ide_init_hwif_ports(ide_ioreg_t *p, ide_ioreg_t base, int *irq)
 		       np->full_name);
 		*irq = 13;
 	} else {
-		*irq = np->intrs[0];
+		*irq = np->intrs[0].line;
 	}
 	base = (unsigned long) ioremap(np->addrs[0].address, 0x200);
 	for (i = 0; i < 8; ++i)
