@@ -907,8 +907,8 @@ static void hash_init(void)
 	 * out from the data cache and invalidated in the instruction
 	 * cache, on those machines with split caches.
 	 */
-	store_cache_range((unsigned long) hash_page_patch_A,
-			  (unsigned long) (hash_page_patch_C + 1));
+	flush_icache_range((unsigned long) hash_page_patch_A,
+			   (unsigned long) (hash_page_patch_C + 1));
 }
 
 

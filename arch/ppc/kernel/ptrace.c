@@ -174,7 +174,7 @@ repeat:
 	if (MAP_NR(page) < max_mapnr) {
 		unsigned long phys_addr = page + (addr & ~PAGE_MASK);
 		*(unsigned long *) phys_addr = data;
-		store_cache_range(phys_addr, phys_addr+4);
+		flush_icache_range(phys_addr, phys_addr+4);
 	}
 /* we're bypassing pagetables, so we have to set the dirty bit ourselves */
 /* this should also re-instate whatever read-only mode there was before */

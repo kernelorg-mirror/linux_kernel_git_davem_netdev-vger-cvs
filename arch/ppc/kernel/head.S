@@ -172,7 +172,7 @@ _start:
 __start:
 
 /*
- * Use the first pair of BAT registers to map the 1st 8MB
+ * Use the first pair of BAT registers to map the 1st 16MB
  * of RAM to KERNELBASE.
  */
 	mfspr	r9,PVR
@@ -180,21 +180,19 @@ __start:
 	cmpi	0,r9,1
 	lis	r11,KERNELBASE@h
 	bne	4f
-	ori	r11,r11,4			/* set up BAT registers for 601 */
+	ori	r11,r11,4		/* set up BAT registers for 601 */
 	li	r8,0x7f
-	b	5f
-4:	ori	r11,r11,0xff		/* set up BAT registers for 604 */
 	oris	r9,r11,0x800000@h	/* set up BAT reg for 2nd 8M */
-	li	r8,2
 	oris	r10,r8,0x800000@h	/* set up BAT reg for 2nd 8M */
-	mtspr	DBAT0U,r11
-	mtspr	DBAT0L,r8
-	mtspr	DBAT1U,r9
-	mtspr	DBAT1L,r10
-5:	mtspr	IBAT0U,r11
-	mtspr	IBAT0L,r8
 	mtspr	IBAT1U,r9
 	mtspr	IBAT1L,r10
+	b	5f
+4:	ori	r11,r11,0x1ff		/* set up BAT registers for 604 */
+	li	r8,2
+	mtspr	DBAT0U,r11
+	mtspr	DBAT0L,r8
+5:	mtspr	IBAT0U,r11
+	mtspr	IBAT0L,r8
 	isync
 
 #if 0	
@@ -208,7 +206,7 @@ __start:
 	blr
 #endif
 /*
- * we now have the 1st 8M of ram mapped with the bats.
+ * we now have the 1st 16M of ram mapped with the bats.
  * prep needs the mmu to be turned on here, but pmac already has it on.
  * this shouldn't bother the pmac since it just gets turned on again
  * as we jump to our code at KERNELBASE. -- Cort
@@ -691,19 +689,15 @@ Hash_msk = (((1 << Hash_bits) - 1) * 64)
 	.globl	hash_page
 hash_page:
 	/* Get PTE (linux-style) and check access */
-	/*lwz	r5,PG_TABLES(r5)*/	/* task's page tables */
-	mfspr	r5,SPRG3
-	subi	r5,r5,TSS
-	lwz	r5,MM(r5)		
+	lwz	r5,MM-TSS(r5)		
 	addis	r5,r5,-KERNELBASE@h	/* get physical current->mm */
 	lwz	r5,PGD(r5)		/* get current->mm->pgd */	
-	lis	r2,-KERNELBASE@h
-	add	r5,r5,r2		/* convert to phys addr */
+	addis	r5,r5,-KERNELBASE@h	/* convert to phys addr */
 	rlwimi	r5,r3,12,20,29		/* insert top 10 bits of address */
 	lwz	r5,0(r5)		/* get pmd entry */
 	rlwinm.	r5,r5,0,0,19		/* extract address of pte page */
 	beqlr-				/* return if no mapping */
-	add	r2,r5,r2
+	addis	r2,r5,-KERNELBASE@h
 	rlwimi	r2,r3,22,20,29		/* insert next 10 bits of address */
 	lwz	r6,0(r2)		/* get linux-style pte */
 	ori	r4,r4,1			/* set _PAGE_PRESENT bit in access */
@@ -844,12 +838,12 @@ start_here:
 	/* turn on dpm for 603 */
 	cmpi	0,r9,3
 	bne	10f
-	oris	r11,r11,HID0_DPM@l
+	oris	r11,r11,HID0_DPM@h
 10:	
 	sync
 	mtspr	HID0,r8			/* enable and invalidate caches */
 	sync
-	mtspr	HID0,r11			/* enable caches */
+	mtspr	HID0,r11		/* enable caches */
 	sync
 	isync
 	cmpi	0,r9,4			/* check for 604 */
@@ -857,7 +851,7 @@ start_here:
 	cror	2,2,6
 	bne	4f
 	ori	r11,r11,HID0_SIED|HID0_BHTE /* for 604[e], enable */
-	mtspr	HID0,r11			/* superscalar exec & br history tbl */
+	mtspr	HID0,r11		/* superscalar exec & br history tbl */
 4:
 	/* ptr to current */
 	lis	r2,init_task_union@h
@@ -921,17 +915,17 @@ start_here:
 	addis	r4,r4,0x1000	/* address of next segment */
 	bdnz	3b
 
-	lis	r0,_machine@h
-	lwz	r0,_machine@l(r0)
+	lis	r3,_machine@ha
+	lwz	r0,_machine@l(r3)
 	cmpi	0,r0,_MACH_Pmac
 	beq	99f
 	
 /* on prep reload the bats now that MMU_init() has setup them up -- Cort */
 	LOAD_BATS(r3,r14)
 	b	100f
+	
 /* on pmac clear the bats out */	
-99:
-	li	r0,0		/* zot the BATs */
+99:	li	r0,0		/* zot the BATs */
 #if 1
 	mtspr	IBAT0U,r0
 	mtspr	IBAT0L,r0
@@ -1346,11 +1340,11 @@ _GLOBAL(flush_instruction_cache)
  * and invalidate the corresponding instruction cache blocks.
  * This is a no-op on the 601.
  *
- * store_cache_range(unsigned long start, unsigned long stop)
+ * flush_icache_range(unsigned long start, unsigned long stop)
  */
 CACHE_LINE_SIZE = 32
 LG_CACHE_LINE_SIZE = 5
-_GLOBAL(store_cache_range)
+_GLOBAL(flush_icache_range)
 	mfspr	r5,PVR
 	rlwinm	r5,r5,16,16,31
 	cmpi	0,r5,1
