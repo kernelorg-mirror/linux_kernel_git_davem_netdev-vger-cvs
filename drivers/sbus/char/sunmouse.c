@@ -555,11 +555,8 @@ static struct miscdevice sun_mouse_mouse = {
 	SUN_MOUSE_MINOR, "sunmouse", &sun_mouse_fops
 };
 
-int __init sun_mouse_init(void)
+void sun_mouse_zsinit(void)
 {
-	if (!sunmouse.present)
-		return -ENODEV;
-
 	printk("Sun Mouse-Systems mouse driver version 1.00\n");
 
 	sunmouse.ready = sunmouse.active = 0;
@@ -568,11 +565,4 @@ int __init sun_mouse_init(void)
 	sunmouse.button_state = 0x80;
 	init_waitqueue_head(&sunmouse.proc_list);
 	sunmouse.byte = 69;
-	return 0;
-}
-
-void
-sun_mouse_zsinit(void)
-{
-	sunmouse.present = 1;
 }
