@@ -44,6 +44,8 @@ asmlinkage int sys_idle(void)
 	for (;;) {
 	  printk("calling schedule() aieee!\n");
 	  schedule();
+	  printk("schedule() returned, halting...\n");
+	  halt();
 	}
 }
 
@@ -203,11 +205,17 @@ void dump_thread(struct pt_regs * regs, struct user * dump)
   return; /* solaris does this enough */
 }
 
+/* #define DEBUG_SYS_FORK */
+
 asmlinkage int sys_fork(struct pt_regs *regs)
 {
+#ifdef DEBUG_SYS_FORK
   printk("calling do_fork()\n");
+#endif
   return do_fork(COPYVM | SIGCHLD, regs->u_regs[14], regs);
+#ifdef DEBUG_SYS_FORK
   printk("returning from do_fork()\n");
+#endif
 }
 
 /*
