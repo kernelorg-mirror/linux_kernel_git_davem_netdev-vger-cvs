@@ -1,10 +1,69 @@
-/* $Id: semaphore.c,v 1.6 2001-04-14 01:12:02 davem Exp $
- *  Generic semaphore code. Buyer beware. Do your own
- * specific changes in <asm/semaphore-helper.h>
+/* $Id: semaphore.c,v 1.7 2001-05-18 04:08:44 davem Exp $
+ * semaphore.c: Sparc64 semaphore implementation.
+ *
+ * (C) Copyright 1999, 2000, 2001 David S. Miller (davem@redhat.com)
+ * (C) Copyright 1999 Jakub Jelinek (jj@ultra.linux.cz)
  */
 
 #include <linux/sched.h>
-#include <asm/semaphore-helper.h>
+
+#define wake_one_more(__sem)      atomic_inc(&((__sem)->waking));
+#define waking_non_zero(__sem)				\
+({	int __ret;					\
+	__asm__ __volatile__(				\
+"1:	ldsw		[%1], %%g5\n\t"			\
+	"brlez,pt	%%g5, 2f\n\t"			\
+	" mov		0, %0\n\t"			\
+	"sub		%%g5, 1, %%g7\n\t"		\
+	"cas		[%1], %%g5, %%g7\n\t"		\
+	"cmp		%%g5, %%g7\n\t"			\
+	"bne,pn		%%icc, 1b\n\t"			\
+	" mov		1, %0\n"			\
+"2:"	: "=&r" (__ret)					\
+	: "r" (&((__sem)->waking))			\
+	: "g5", "g7", "cc", "memory");			\
+	__ret;						\
+})
+
+#define waking_non_zero_interruptible(__sem, __tsk)	\
+({	int __ret;					\
+	__asm__ __volatile__(				\
+"1:	ldsw		[%1], %%g5\n\t"			\
+	"brlez,pt	%%g5, 2f\n\t"			\
+	" mov		0, %0\n\t"			\
+	"sub		%%g5, 1, %%g7\n\t"		\
+	"cas		[%1], %%g5, %%g7\n\t"		\
+	"cmp		%%g5, %%g7\n\t"			\
+	"bne,pn		%%icc, 1b\n\t"			\
+	" mov		1, %0\n"			\
+"2:"	: "=&r" (__ret)					\
+	: "r" (&((__sem)->waking))			\
+	: "g5", "g7", "cc", "memory");			\
+	if(__ret == 0 && signal_pending(__tsk)) {	\
+		atomic_inc(&((__sem)->count));		\
+		__ret = -EINTR;				\
+	}						\
+	__ret;						\
+})
+
+#define waking_non_zero_trylock(__sem)			\
+({	int __ret;					\
+	__asm__ __volatile__(				\
+"1:	ldsw		[%1], %%g5\n\t"			\
+	"brlez,pt	%%g5, 2f\n\t"			\
+	" mov		1, %0\n\t"			\
+	"sub		%%g5, 1, %%g7\n\t"		\
+	"cas		[%1], %%g5, %%g7\n\t"		\
+	"cmp		%%g5, %%g7\n\t"			\
+	"bne,pn		%%icc, 1b\n\t"			\
+	" mov		0, %0\n"			\
+"2:"	: "=&r" (__ret)					\
+	: "r" (&((__sem)->waking))			\
+	: "g5", "g7", "cc", "memory");			\
+	if(__ret == 1)					\
+		atomic_inc(&((__sem)->count));		\
+	__ret;						\
+})
 
 /*
  * Semaphores are implemented using a two-way counter:
