@@ -27,7 +27,7 @@ void do_hw_interrupt(unsigned long type, unsigned long vector)
   return;
 }
 
-extern int sys_fork(struct pt_regs);
+extern int sys_fork(struct pt_regs *);
 extern int sys_idle(void);
 
 asmlinkage void do_sparc_syscall(struct pt_regs *regs)
