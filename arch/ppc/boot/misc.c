@@ -1,7 +1,7 @@
 /*
  * misc.c
  *
- * $Id: misc.c,v 1.46 1998/07/10 05:44:31 cort Exp $
+ * $Id: misc.c,v 1.47 1998/07/12 21:04:14 cort Exp $
  * 
  * Adapted for PowerPC by Gary Thomas
  *
@@ -14,6 +14,8 @@
 #include <elf.h>
 #include <linux/config.h>
 #include <asm/page.h>
+#include <asm/processor.h>
+#include <asm/mmu.h>
 #ifdef CONFIG_MBX
 #include <asm/mbx.h>
 bd_t	hold_board_info;
@@ -307,16 +309,27 @@ decompress_kernel(unsigned long load_addr, int num_words, unsigned long cksum, R
 	extern unsigned long start;
 	char *cp, ch;
 	unsigned long i;
+	BATU *u;
+	BATL *l;
 
 	lines = 25;
 	cols = 80;
 	orig_x = 0;
 	orig_y = 24;
-	
+
 	
 #ifndef CONFIG_MBX
+	/*
+	 * IBM's have the MMU on, so we have to disable it or
+	 * things get really unhappy in the kernel when
+	 * trying to setup the BATs with the MMU on
+	 * -- Cort
+	 */
+	flush_instruction_cache();
+	_put_HID0(_get_HID0() & ~0x0000C000);
+	_put_MSR(_get_MSR() & ~0x0030);
 	vga_init(0xC0000000);
-	/* copy the residual data */
+
 	if (residual)
 		memcpy(&hold_residual,residual,sizeof(RESIDUAL));
 #else /* CONFIG_MBX */
@@ -436,7 +449,7 @@ decompress_kernel(unsigned long load_addr, int num_words, unsigned long cksum, R
 		puts(" "); puthex(initrd_end); puts("\n");
 	}
 
-	/* this is safe, just us it */
+	/* this is safe, just use it */
 	avail_ram = (char *)0x00400000;
 	end_avail = (char *)0x00600000;
 	puts("avail ram:     "); puthex((unsigned long)avail_ram); puts(" ");
