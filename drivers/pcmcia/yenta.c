@@ -585,6 +585,7 @@ static int yenta_socket_thread(void * data)
 		add_wait_queue(&socket->wait, &wait);
 		if (!socket->events)
 			schedule_timeout(HZ);
+		current->state = TASK_RUNNING;
 		remove_wait_queue(&socket->wait, &wait);
 	} while (!signal_pending(current));
 	MOD_DEC_USE_COUNT;
