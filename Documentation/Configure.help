@@ -1928,7 +1928,7 @@ CONFIG_IPV6_NO_PB
   some problems caused by the presence of two link-local addresses on
   an interface.
 
-The IPX protocol
+IPX networking
 CONFIG_IPX
   This is support for the Novell networking protocol, IPX, commonly
   used for local networks of Windows machines. You need it if you want
@@ -1950,7 +1950,7 @@ CONFIG_IPX
   and read Documentation/modules.txt.  Unless you want to integrate
   your Linux box with a local Novell network, say N.
 
-Full internal IPX network
+IPX: Full internal IPX network
 CONFIG_IPX_INTERN
   Every IPX network has an address that identifies it. Sometimes it is
   useful to give an IPX "network" address to your Linux box as well
@@ -1974,17 +1974,13 @@ CONFIG_IPX_INTERN
   can be found on ftp.gwdg.de:/pub/linux/misc/ncpfs.  If you don't
   know what you are doing, say N.
 
-IPX Type 20 Routing
-CONFIG_IPX_PPROP_ROUTING
-  IPX Type 20 packets are special broadcast messages designed to work
-  across routers.  If you are using an internal network, have multiple
-  interfaces that route IPX, or will want to route IPX connections over
-  ppp to internal networks, setting this will allow the type 20 packets
-  to be propagated to all connected networks.  These packets are used by
-  Novell NETBIOS and the NETBIOS name functions of SMB protocols that
-  work over IPX (e.g. the "Network Neighborhood" on another popular OS
-  cum GUI).  In brief, if your Linux box needs to route IPX packets,
-  this should be set to Y.
+IPX: SPX networking (EXPERIMENTAL)
+CONFIG_SPX
+  The (SPP-derived) Sequenced Packet eXchange (SPX) protocol. Novell's
+  networking protocol which monitors transmissions to guarantee
+  successful delivery. An example server/client program (SPX-0.0x.tar.gz) 
+  is available at ftp://ftp.spacs.k12.wi.us/users/jschlst/SPX-0.0x.tar.gz.
+  It is safe to say Y/M here.
 
 Appletalk DDP
 CONFIG_ATALK
@@ -3328,6 +3324,17 @@ RadioTrack i/o port
 CONFIG_RADIO_RTRACK_PORT
   Enter either 0x30f or 0x20f here.  The card default is 0x30f, if you
   haven't changed the jumper setting on the card.
+
+Aztech/Packard Bell Radio
+CONFIG_RADIO_AZTECH
+  Choose Y here if you have one of these, and then fill in the port
+  address below.
+
+Aztech/Packard Bell radio card i/o port
+CONFIG_RADIO_AZTECH_PORT
+  Enter either 0x350 or 0x358 here.  The card default is 0x350, if you
+  haven't changed the setting of jumper JP3 on the card.  Removing the
+  jumper sets the card to 0x358.
 
 LAPB over Ethernet driver
 CONFIG_LAPBETHER
