@@ -1,4 +1,4 @@
-/* $Id: envctrl.c,v 1.5 1998-05-16 17:26:10 ecd Exp $
+/* $Id: envctrl.c,v 1.6 1998-05-17 06:35:06 ecd Exp $
  * envctrl.c: Temperature and Fan monitoring on Machines providing it.
  *
  * Copyright (C) 1998  Eddie C. Dost  (ecd@skynet.be)
@@ -70,6 +70,7 @@ struct pcf8584_reg
 static struct pcf8584_reg *i2c;
 
 
+#ifdef DEBUG_BUS_SCAN
 struct i2c_addr_map {
 	unsigned char addr;
 	unsigned char mask;
@@ -82,7 +83,7 @@ static struct i2c_addr_map devmap[] = {
 	{ 0x48, 0x78, "PCF8591" },
 };
 #define NR_DEVMAP (sizeof(devmap) / sizeof(devmap[0]))
-
+#endif
 
 static __inline__ int
 PUT_DATA(__volatile__ unsigned char *data, char *buffer, int user)
@@ -209,20 +210,20 @@ __initfunc(static int i2c_scan_bus(void))
 {
 	unsigned char dev;
 	int count = 0;
-	int i;
 
-	/* scan */
-	for (dev = 1; dev < 128; dev++)
+	for (dev = 1; dev < 128; dev++) {
 		if (i2c_write(dev, 0, 0, 0) == 0) {
+#ifdef DEBUG_BUS_SCAN
+			int i;
 			for (i = 0; i < NR_DEVMAP; i++)
 				if ((dev & devmap[i].mask) == devmap[i].addr)
 					break;
-#ifdef DEBUG_BUS_SCAN
 			printk("envctrl: i2c device at %02x: %s\n", dev,
 			       i < NR_DEVMAP ? devmap[i].name : "unknown");
 #endif
 			count++;
 		}
+	}
 	return count ? 0 : -ENODEV;
 }
 
@@ -319,6 +320,8 @@ __initfunc(int envctrl_init(void))
 	for_each_ebus(ebus) {
 		for_each_ebusdev(edev, ebus) {
 			if (!strcmp(edev->prom_name, "SUNW,envctrl"))
+				goto ebus_done;
+			if (!strcmp(edev->prom_name, "SUNW,rasctrl"))
 				goto ebus_done;
 		}
 	}
