@@ -1,8 +1,8 @@
 /* page.h:  Various defines and such for MMU operations on the Sparc for
-            the Linux kernel.
-
-   Copyright (C) 1994 David S. Miller (davem@caip.rutgers.edu)
-*/
+ *          the Linux kernel.
+ *
+ * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
+ */
 
 #ifndef _SPARC_PAGE_H
 #define _SPARC_PAGE_H
@@ -34,6 +34,8 @@ struct sparc_phys_banks {
   unsigned long base_addr;
   unsigned long num_bytes;
 };
+
+#define SPARC_PHYS_BANKS 32
 
 #define CONFIG_STRICT_MM_TYPECHECKS
 
