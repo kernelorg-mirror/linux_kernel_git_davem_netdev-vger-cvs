@@ -69,6 +69,18 @@ static void proc_put_inode(struct inode *inode)
 static void proc_delete_inode(struct inode *inode)
 {
 	struct proc_dir_entry *de = inode->u.generic_ip;
+
+#ifdef CONFIG_SUN_OPENPROMFS_MODULE
+	if ((inode->i_ino >= PROC_OPENPROM_FIRST) &&
+	    (inode->i_ino <  PROC_OPENPROM_FIRST + PROC_NOPENPROM)) {
+#if 0
+		printk("proc_delete_OPENPROM_inode %lx, generic_ip: %lx\n",
+			(unsigned long) inode, (unsigned long) inode->u.generic_ip);
+#endif
+		return;
+	}
+#endif	
+
 	if (de) {
 		/*
 		 * Call the fill_inode hook to release module counts.
