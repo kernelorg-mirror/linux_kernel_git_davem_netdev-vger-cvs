@@ -438,9 +438,9 @@ static struct device eth4_dev = {
 static struct device eth3_dev = {
     "eth3", 0,0,0,0,ETH_NOPROBE_ADDR /* I/O base*/, 0,0,0,0, &eth4_dev, ethif_probe };
 static struct device eth2_dev = {
-    "eth2", 0,0,0,0,ETH0_ADDR /* I/O base*/, 0,0,0,0, &eth3_dev, ethif_probe };
+    "eth2", 0,0,0,0,ETH_NOPROBE_ADDR /* I/O base*/, 0,0,0,0, &eth3_dev, ethif_probe };
 static struct device eth1_dev = {
-    "eth1", 0,0,0,0,ETH0_ADDR /* I/O base*/, 0,0,0,0, &eth2_dev, ethif_probe };
+    "eth1", 0,0,0,0,ETH_NOPROBE_ADDR /* I/O base*/, 0,0,0,0, &eth2_dev, ethif_probe };
 
 static struct device eth0_dev = {
     "eth0", 0, 0, 0, 0, ETH0_ADDR, ETH0_IRQ, 0, 0, 0, &eth1_dev, ethif_probe };
