@@ -239,6 +239,8 @@ asmlinkage int sys_ioperm(unsigned long from, unsigned long num, int on)
 
 /*
  * BUFFER is PAGE_SIZE bytes long.
+ *
+ * XXX Need to do better than this! XXX
  */
 int get_cpuinfo(char *buffer)
 {
