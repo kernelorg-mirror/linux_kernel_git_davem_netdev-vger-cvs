@@ -34,6 +34,7 @@
 
 #include "fbcon.h"
 #include "fbcon-cfb8.h"
+#include "macmodes.h"
 
 
 static int currcon = 0;
