@@ -1,4 +1,4 @@
-/* $Id: srmmu.c,v 1.201 2000-01-09 09:50:20 anton Exp $
+/* $Id: srmmu.c,v 1.202 2000-01-09 10:46:50 anton Exp $
  * srmmu.c:  SRMMU specific routines for memory management.
  *
  * Copyright (C) 1995 David S. Miller  (davem@caip.rutgers.edu)
@@ -64,8 +64,6 @@ extern unsigned long last_valid_pfn;
 #define FLUSH_BEGIN(mm) if((mm)->context != NO_CONTEXT) {
 #define FLUSH_END	}
 #endif
-
-BTFIXUPDEF_SETHI(page_contig_offset)
 
 BTFIXUPDEF_CALL(void, ctxd_set, ctxd_t *, pgd_t *)
 BTFIXUPDEF_CALL(void, pmd_set, pmd_t *, pte_t *)
@@ -613,7 +611,7 @@ void srmmu_unmapioaddr(unsigned long virt_addr)
 	ptep = pte_offset(pmdp, virt_addr);
 
 	/* No need to flush uncacheable page. */
-	set_pte(ptep, mk_pte((unsigned long) EMPTY_PGE, PAGE_SHARED));
+	pte_clear(ptep);
 	flush_tlb_all();
 }
 
@@ -1215,11 +1213,8 @@ static inline void map_kernel(void)
 	}
 
 	init_mm.mmap->vm_start = PAGE_OFFSET;
-	stack_top = PAGE_OFFSET - PAGE_SIZE;
-	BTFIXUPSET_SETHI(stack_top, PAGE_OFFSET - PAGE_SIZE);
 	BTFIXUPSET_SIMM13(user_ptrs_per_pgd, PAGE_OFFSET / SRMMU_PGDIR_SIZE);
 
-	BTFIXUPSET_SETHI(page_contig_offset, PAGE_OFFSET - (0xfd000000 - KERNBASE));
 	return; /* SUCCESS! */
 }
 
