@@ -15,13 +15,17 @@
         Added multiple card detection.
 
 	4/17/96: Burst sizes and tpe selection on sun4m by Eddie C. Dost
-	         (ecd@pool.informatik.rwth-aachen.de)
+	         (ecd@skynet.be)
 
 	5/15/96: auto carrier detection on sun4m by Eddie C. Dost
-	         (ecd@pool.informatik.rwth-aachen.de)
+	         (ecd@skynet.be)
 
         5/17/96: lebuffer on scsi/ether cards now work David S. Miller
 		 (davem@caip.rutgers.edu)
+
+	5/29/96: override option 'tpe-link-test?', if it is 'false', as
+		 this disables auto carrier detection on sun4m. Eddie C. Dost
+	         (ecd@skynet.be)
 */
 #undef DEBUG_DRIVER
 static char *version =
@@ -55,6 +59,7 @@ static char *lancedma = "LANCE DMA";
 #include <asm/sbus.h>
 #include <asm/openprom.h>
 #include <asm/oplib.h>
+#include <asm/auxio.h>		/* For tpe-link-test? setting */
 
 #include <linux/netdevice.h>
 #include <linux/etherdevice.h>
@@ -241,7 +246,7 @@ static void lance_init_ring (struct device *dev)
 {
 	struct lance_private *lp = (struct lance_private *) dev->priv;
 	volatile struct lance_init_block *ib = lp->init_block;
-	struct lance_init_block *aib; /* for LANCE_ADDR computations */
+	volatile struct lance_init_block *aib; /* for LANCE_ADDR computations */
 	int leptr;
 	int i;
     
@@ -860,7 +865,7 @@ int sparc_lance_init (struct device *dev, struct linux_sbus_device *sdev,
 
 	lp->burst_sizes = 0;
 	if (lp->ledma) {
-		char cable_prop[4];
+		char prop[6];
 		unsigned int sbmask;
 
 		/* Find burst-size property for ledma */
@@ -873,28 +878,42 @@ int sparc_lance_init (struct device *dev, struct linux_sbus_device *sdev,
 		lp->burst_sizes &= sbmask;
 
 		/* Get the cable-selection property */
+		memset(prop, 0, sizeof(prop));
 		prom_getstring(ledma->SBus_dev->prom_node, "cable-selection",
-			       cable_prop, sizeof(cable_prop));
-		if (cable_prop[0] == 0) {
-			/* XXX
-			 * Check (tpe-link-test? == true) here.
-			 * Is this found at /options .attributes in all
-			 * Prom versions?
-			 */
+			       prop, sizeof(prop));
+		if (prop[0] == 0) {
+			int topnd, nd;
+
 			printk("%s: using auto-carrier-detection.\n",
 			       dev->name);
-			/* XXX
-			 * Print this only, if tpe-link-test? is false.
+
+			/* Is this found at /options .attributes in all
+			 * Prom versions? XXX
 			 */
-			printk("%s: please verify tpe-link-test? is 'true'.\n",
-			       dev->name);
-			printk("%s: ok 'printenv' to check this property.\n",
-			       dev->name);
-			printk("%s: ok 'setenv tpe-link-test? true' to set.\n",
-			       dev->name);
+			topnd = prom_getchild(prom_root_node);
+
+			nd = prom_searchsiblings(topnd, "options");
+			if (!nd)
+				goto no_link_test;
+
+			if (!prom_node_has_property(nd, "tpe-link-test?"))
+				goto no_link_test;
+
+			memset(prop, 0, sizeof(prop));
+			prom_getstring(nd, "tpe-link-test?", prop,
+				       sizeof(prop));
+
+			if (strcmp(prop, "true")) {
+				printk("%s: warning: overriding option 'tpe-link-test?'\n",
+				       dev->name);
+				printk("%s: warning: mail any problems to ecd@skynet.be\n",
+				       dev->name);
+				set_auxio(AUXIO_LINK_TEST, 0);
+			}
+no_link_test:
 			lp->auto_select = 1;
 			lp->tpe = 0;
-		} else if (!strcmp(cable_prop, "aui")) {
+		} else if (!strcmp(prop, "aui")) {
 			lp->auto_select = 0;
 			lp->tpe = 0;
 		} else {
