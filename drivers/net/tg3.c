@@ -1,4 +1,4 @@
-/* $Id: tg3.c,v 1.1 2001-06-14 16:32:20 davem Exp $
+/* $Id: tg3.c,v 1.2 2001-06-14 23:41:04 jgarzik Exp $
  * tg3.c: Broadcom Tigon3 ethernet driver.
  *
  * Copyright (C) 2001 David S. Miller (davem@redhat.com)
@@ -8,15 +8,14 @@
 #include <linux/module.h>
 
 #include <linux/kernel.h>
-#include <linux/sched.h>
 #include <linux/types.h>
-#include <linux/string.h>
-#include <linux/malloc.h>
+#include <linux/slab.h>
 #include <linux/delay.h>
 #include <linux/init.h>
 #include <linux/ioport.h>
 #include <linux/pci.h>
 #include <linux/netdevice.h>
+#include <linux/etherdevice.h>
 #include <linux/skbuff.h>
 
 #include <asm/system.h>
@@ -33,8 +32,7 @@
 static char version[] __devinitdata =
 	DRV_MODULE_NAME ".c:v" DRV_MODULE_VERSION " (" DRV_MODULE_RELDATE ")\n";
 
-MODULE_AUTHOR("David S. Miller (davem@redhat.com)");
-MODULE_AUTHOR("Jeff Garzik (jgarzik@mandrakesoft.com)");
+MODULE_AUTHOR("David S. Miller (davem@redhat.com) and Jeff Garzik (jgarzik@mandrakesoft.com)");
 MODULE_DESCRIPTION("Broadcom Tigon3 ethernet driver");
 MODULE_PARM(tg3_debug, "i");
 
@@ -195,7 +193,7 @@ static int tg3_close(struct net_device *dev)
 static struct net_device_stats *tg3_get_stats(struct net_device *dev)
 {
 	struct tg3 *tp = dev->priv;
-	struct net_device_stats *stats = *tp->net_stats;
+	struct net_device_stats *stats = &tp->net_stats;
 
 	/* XXX Implement me XXX */
 
@@ -224,13 +222,20 @@ static int __devinit tg3_check_invariants(struct tg3 *tp)
 	return 0;
 }
 
-static int __devinit tg3_get_device_address(struct tg3 *tp)
+static void __devinit tg3_get_device_address(struct tg3 *tp)
 {
 	struct net_device *dev = tp->dev;
+	u32 hi, lo;
 
-	/* XXX Implement me XXX */
+	hi = readl(tp->regs + MAC_ADDR_0_HIGH);
+	lo = readl(tp->regs + MAC_ADDR_0_LOW);
 
-	return 0;
+	dev->dev_addr[5] = lo & 0xff;
+	dev->dev_addr[4] = (lo >> 8) & 0xff;
+	dev->dev_addr[3] = (lo >> 16) & 0xff;
+	dev->dev_addr[2] = (lo >> 24) & 0xff;
+	dev->dev_addr[1] = hi & 0xff;
+	dev->dev_addr[0] = (hi >> 8) & 0xff;
 }
 
 static int __devinit tg3_init_one(struct pci_dev *pdev,
@@ -247,69 +252,44 @@ static int __devinit tg3_init_one(struct pci_dev *pdev,
 
 	err = pci_enable_device(pdev);
 	if (err) {
-		printk(KERN_ERR PFX "Cannot enable MMIO operation, "
+		printk(KERN_ERR PFX "Cannot enable PCI device, "
 		       "aborting.\n");
 		return err;
 	}
+
+	if (!(pci_resource_flags(pdev, 0) & IORESOURCE_MEM)) {
+		printk(KERN_ERR PFX "Cannot find proper PCI device "
+		       "base address, aborting.\n");
+		err = -ENODEV;
+		goto err_out_disable_pdev;
+	}
+
+	err = pci_request_regions(pdev, "tg3");
+	if (err) {
+		printk(KERN_ERR PFX "Cannot obtain PCI resources, "
+		       "aborting.\n");
+		goto err_out_disable_pdev;
+	}
+
 	pci_set_master(pdev);
 
 	tg3reg_base = pci_resource_start(pdev, 0);
 	tg3reg_len = pci_resource_len(pdev, 0);
 
-	if ((pci_resource_flags(pdev, 0) & IORESOURCE_IO) != 0) {
-		printk(KERN_ERR PFX "Cannot find proper PCI device "
-		       "base address, aborting.\n");
-		return -ENODEV;
-	}
-
-	dev = init_etherdev(NULL, sizeof(*tp));
+	dev = alloc_etherdev(sizeof(*tp));
 	if (!dev) {
-		printk(KERN_ERR PFX "Etherdev init failed, aborting.\n");
-		return -ENOMEM;
+		printk(KERN_ERR PFX "Etherdev alloc failed, aborting.\n");
+		err = -ENOMEM;
+		goto err_out_free_res;
 	}
 
 	SET_MODULE_OWNER(dev);
 
-	if (!request_mem_region(tg3reg_base, tg3reg_len, dev->name)) {
-		printk(KERN_ERR PFX "MMIO resource (0x%lx@0x%lx) unavailable, "
-		       "aborting.\n", tg3reg_base, tg3reg_len);
-		goto err_out_free_netdev;
-	}
-
 	tp = dev->priv;
-	memset(tp, 0, sizeof(*tp));
-
-	tp->gdev = pdev;
-	dev->base_addr = (long) pdev;
 	tp->dev = dev;
-
+	tp->pdev = pdev;
 	spin_lock_init(&tp->lock);
-
-	tp->regs = (unsigned long) ioremap(tg3reg_base, tg3reg_len);
-	if (tp->regs == 0UL) {
-		printk(KERN_ERR PFX "Cannot map device registers, "
-		       "aborting.\n");
-		goto err_out_free_mmio_res;
-	}
-
-	/* XXX Do something like gem_check_invariants() to probe characteristics
-	 * XXX of the chip and make sure what we have we understand and can handle.
-	 */
-
-	/* XXX Allocate rx/tx descriptor ring consisten memory. XXX */
-
 	pci_set_drvdata(pdev, dev);
-
-	printk(KERN_INFO "Ts: Broadcom Tigon3 (PCI) 10/100/1000BaseT Ethernet ",
-	       dev->name);
-
-	if (tg3_get_device_address(tp))
-		goto err_out_iounmap;
-
-	for (i = 0; i < 6; i++)
-		printk("%2.2x%c", dev->dev_addr[i],
-		       i == 5 ? ' ' : ':');
-	printk("\n");
 
 	init_timer(&tp->link_timer);
 	tp->link_timer.function = tg3_link_timer;
@@ -325,24 +305,59 @@ static int __devinit tg3_init_one(struct pci_dev *pdev,
 	dev->watchdog_timeo = 5 * HZ;
 	dev->change_mtu = tg3_change_mtu;
 	dev->irq = pdev->irq;
-	dev->dma = 0;
 
+#if 0
 	/* Tigon3 can do ipv4 only... */
 	dev->features |= NET_F_SG | NETIF_F_IP_CSUM;
+#endif
+
+	tp->regs = (unsigned long) ioremap(tg3reg_base, tg3reg_len);
+	if (tp->regs == 0UL) {
+		printk(KERN_ERR PFX "Cannot map device registers, "
+		       "aborting.\n");
+		err = -ENOMEM;
+		goto err_out_free_dev;
+	}
+
+	/* XXX Do something like gem_check_invariants() to probe characteristics
+	 * XXX of the chip and make sure what we have we understand and can handle.
+	 */
+
+	/* XXX Allocate rx/tx descriptor ring consisten memory. XXX */
+
+	tg3_get_device_address(tp);
+
+	err = register_netdev(dev);
+	if (err) {
+		printk(KERN_ERR PFX "Cannot register net device, "
+		       "aborting.\n");
+		goto err_out_iounmap;
+	}
+
+	pci_set_drvdata(pdev, dev);
+
+	printk(KERN_INFO "%s: Broadcom Tigon3 (PCI) 10/100/1000BaseT Ethernet ",
+	       dev->name);
+
+	for (i = 0; i < 6; i++)
+		printk("%2.2x%c", dev->dev_addr[i],
+		       i == 5 ? '\n' : ':');
 
 	return 0;
 
 err_out_iounmap:
 	iounmap((void *) tp->regs);
 
-err_out_free_mmio_res:
-	release_mem_region(tg3reg_base, tg3reg_len);
-
-err_out_free_netdev:
-	unregister_netdev(dev);
+err_out_free_dev:
 	kfree(dev);
+	
+err_out_free_res:
+	pci_release_regions(pdev);
 
-	return -ENODEV;
+err_out_disable_pdev:
+	pci_disable_device(pdev);
+	pci_set_drvdata(pdev, NULL);
+	return err;
 }
 
 static void __devexit tg3_remove_one(struct pci_dev *pdev)
@@ -357,15 +372,15 @@ static void __devexit tg3_remove_one(struct pci_dev *pdev)
 		/* XXX free consistent dma areas etc. */
 
 		iounmap((void *) tp->regs);
-		release_mem_region(pci_resource_start(pdev, 0),
-				   pci_resource_len(pdev, 0));
 		kfree(dev);
+		pci_release_regions(pdev);
+		pci_disable_device(pdev);
 		pci_set_drvdata(pdev, NULL);
 	}
 }
 
 static struct pci_driver tg3_driver = {
-	name:		TG3_MODULE_NAME,
+	name:		DRV_MODULE_NAME,
 	id_table:	tg3_pci_tbl,
 	probe:		tg3_init_one,
 	remove:		tg3_remove_one,
@@ -373,7 +388,7 @@ static struct pci_driver tg3_driver = {
 	/* XXX suspend/resume support XXX */
 };
 
-static void __init tg3_init(void)
+static int __init tg3_init(void)
 {
 	return pci_module_init(&tg3_driver);
 }
