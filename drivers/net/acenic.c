@@ -1076,7 +1076,7 @@ static int __init ace_init(struct net_device *dev)
 	case 6:
 		printk(KERN_INFO "  Tigon II (Rev. %i), Firmware: %i.%i.%i, ",
 		       tig_ver, tigon2FwReleaseMajor, tigon2FwReleaseMinor,
-		       tigon2FwReleaseFix, tigon2FwReleaseLocal);
+		       tigon2FwReleaseFix);
 		writel(readl(&regs->CpuBCtrl) | CPU_HALT, &regs->CpuBCtrl);
 		/*
 		 * The SRAM bank size does _not_ indicate the amount
