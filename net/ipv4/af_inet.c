@@ -1057,6 +1057,7 @@ static struct proc_dir_entry proc_net_udp = {
 };
 #endif		/* CONFIG_PROC_FS */
 
+extern void tcp_init(void);
 
 /*
  *	Called by socket.c on kernel startup.  
@@ -1107,6 +1108,9 @@ void inet_proto_init(struct net_proto *pro)
   	 */
 
 	ip_init();
+
+	/* Setup TCP slab cache for open requests. */
+	tcp_init();
 
 	/*
 	 *	Set the ICMP layer up

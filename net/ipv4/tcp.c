@@ -5,7 +5,7 @@
  *
  *		Implementation of the Transmission Control Protocol(TCP).
  *
- * Version:	$Id: tcp.c,v 1.54 1997-04-12 04:32:17 davem Exp $
+ * Version:	$Id: tcp.c,v 1.55 1997-04-13 10:31:45 davem Exp $
  *
  * Authors:	Ross Biro, <bir7@leland.Stanford.Edu>
  *		Fred N. van Kempen, <waltje@uWalt.NL.Mugnet.ORG>
@@ -433,7 +433,7 @@
 unsigned long seq_offset;
 struct tcp_mib	tcp_statistics;
 
-
+kmem_cache_t *tcp_openreq_cachep;
 
 /*
  *	Find someone to 'accept'. Must be called with
@@ -442,25 +442,16 @@ struct tcp_mib	tcp_statistics;
 
 static struct open_request *tcp_find_established(struct tcp_opt *tp)
 {
-	struct open_request *req;
-
-	req = tp->syn_wait_queue;
+	struct open_request *req = tp->syn_wait_queue;
 
 	if (!req)
 		return NULL;
-	
 	do {
 		if (req->sk && 
 		    (req->sk->state == TCP_ESTABLISHED ||
 		     req->sk->state >= TCP_FIN_WAIT1))
-		{
 			return req;
-		}
-
-		req = req->dl_next;
-
-	} while (req != tp->syn_wait_queue);
-	
+	} while ((req = req->dl_next) != tp->syn_wait_queue);
 	return NULL;
 }
 
@@ -473,13 +464,10 @@ static struct open_request *tcp_find_established(struct tcp_opt *tp)
 static void tcp_close_pending (struct sock *sk)
 {
 	struct tcp_opt *tp = &(sk->tp_pinfo.af_tcp);
-	struct open_request *req;
-
-	req = tp->syn_wait_queue;
+	struct open_request *req = tp->syn_wait_queue;
 
 	if (!req)
 		return;
-	
 	do {
 		struct open_request *iter;
 		
@@ -492,12 +480,10 @@ static void tcp_close_pending (struct sock *sk)
 		(*iter->class->destructor)(iter);
 		tcp_dec_slow_timer(TCP_SLT_SYNACK);
 		sk->ack_backlog--;
-		kfree(iter);
-
+		tcp_openreq_free(iter);
 	} while (req != tp->syn_wait_queue);
 
 	tp->syn_wait_queue = NULL;
-	return;
 }
 
 /*
@@ -1731,11 +1717,9 @@ struct sock *tcp_accept(struct sock *sk, int flags)
 	struct sock *newsk = NULL;
 	int error;
 
-  /*
-   * We need to make sure that this socket is listening,
-   * and that it has something pending.
-   */
-
+	/* We need to make sure that this socket is listening,
+	 * and that it has something pending.
+	 */
 	error = EINVAL;
 	if (sk->state != TCP_LISTEN)
 		goto no_listen;
@@ -1747,7 +1731,7 @@ struct sock *tcp_accept(struct sock *sk, int flags)
 got_new_connect:
 		tcp_synq_unlink(tp, req);
 		newsk = req->sk;
-		kfree(req);
+		tcp_openreq_free(req);
 		sk->ack_backlog--;
 		error = 0;
 out:
@@ -1855,4 +1839,14 @@ void tcp_set_keepalive(struct sock *sk, int val)
 	{
 		tcp_dec_slow_timer(TCP_SLT_KEEPALIVE);
 	}
+}
+
+void tcp_init(void)
+{
+	tcp_openreq_cachep = kmem_cache_create("tcp_open_request",
+					       sizeof(struct open_request),
+					       sizeof(long)*8, SLAB_HWCACHE_ALIGN,
+					       NULL, NULL);
+	if(!tcp_openreq_cachep)
+		panic("tcp_init: Cannot alloc open_request cache.");
 }
