@@ -1,4 +1,4 @@
-/* $Id: sys_sparc32.c,v 1.59 1997-09-10 16:26:57 richard Exp $
+/* $Id: sys_sparc32.c,v 1.60 1997-09-11 01:41:36 davem Exp $
  * sys_sparc32.c: Conversion between 32bit and 64bit native syscalls.
  *
  * Copyright (C) 1997 Jakub Jelinek (jj@sunsite.mff.cuni.cz)
@@ -1081,11 +1081,14 @@ get_fd_set32(unsigned long n, unsigned long *fdset, u32 ufdset_x)
 			*fdset++ = h << 32 | l;
 			n -= 2;
 		}
-		if (odd) {
+		if (odd)
 			__get_user(*fdset, ufdset);
-		}
 	} else {
-		memset(fdset, 0, n*sizeof(u32));
+		/* Tricky, must clear full unsigned long in the
+		 * kernel fdset at the end, this makes sure that
+		 * actually happens.
+		 */
+		memset(fdset, 0, ((n + 1) & ~1)*sizeof(u32));
 	}
 	return 0;
 }
@@ -1107,12 +1110,11 @@ set_fd_set32(unsigned long n, u32 ufdset_x, unsigned long *fdset)
 		h = l >> 32;
 		__put_user(l, ufdset);
 		__put_user(h, ufdset+1);
+		ufdset += 2;
 		n -= 2;
-		p += 2;
 	}
-	if (odd) {
+	if (odd)
 		__put_user(*fdset, ufdset);
-	}
 }
 
 asmlinkage int sys32_select(int n, u32 inp, u32 outp, u32 exp, u32 tvp_x)
@@ -1148,9 +1150,9 @@ asmlinkage int sys32_select(int n, u32 inp, u32 outp, u32 exp, u32 tvp_x)
 		n = KFDS_NR;
 
 	nn = (n + 8*sizeof(u32) - 1) / (8*sizeof(u32));
-	if ((ret = get_fd_set32(nn, inp, fds->in)) ||
-	    (ret = get_fd_set32(nn, outp, fds->out)) ||
-	    (ret = get_fd_set32(nn, exp, fds->ex)))
+	if ((ret = get_fd_set32(nn, fds->in, inp)) ||
+	    (ret = get_fd_set32(nn, fds->out, outp)) ||
+	    (ret = get_fd_set32(nn, fds->ex, exp)))
 		goto out;
 	zero_fd_set(n, fds->res_in);
 	zero_fd_set(n, fds->res_out);
