@@ -1,4 +1,4 @@
-/* $Id: system.h,v 1.44 1998-09-21 03:57:22 davem Exp $ */
+/* $Id: system.h,v 1.45 1998-10-07 01:27:59 davem Exp $ */
 #ifndef __SPARC64_SYSTEM_H
 #define __SPARC64_SYSTEM_H
 
@@ -107,6 +107,12 @@ extern void __global_restore_flags(unsigned long flags);
 
 #define flushw_all()	__asm__ __volatile__("flushw")
 
+/* Performance counter register access. */
+#define read_pcr(__p)  __asm__ __volatile__("rd	%%pcr, %0" : "=r" (__p))
+#define write_pcr(__p) __asm__ __volatile__("wr	%0, 0x0, %%pcr" : : "r" (__p));
+#define read_pic(__p)  __asm__ __volatile__("rd %%pic, %0" : "=r" (__p))
+#define reset_pic()    __asm__ __volatile__("wr	%g0, 0x0, %pic");
+
 #ifndef __ASSEMBLY__
 
 extern void synchronize_user_stack(void);
@@ -123,21 +129,6 @@ extern __inline__ void flushw_user(void)
 }
 
 #define flush_user_windows flushw_user
-
-#define DEBUG_SWITCH
-
-#ifdef DEBUG_SWITCH
-#define SWITCH_CTX_CHECK(__tsk) \
-do {	unsigned short ctx_now; \
-	ctx_now = spitfire_get_secondary_context(); \
-	if(ctx_now != (__tsk)->tss.ctx) \
-		printk("[%s:%d] Bogus ctx after switch [%x:%x]\n", \
-		       (__tsk)->comm, (__tsk)->pid, \
-		       (__tsk)->tss.ctx, ctx_now); \
-} while(0)
-#else
-#define SWITCH_CTX_CHECK(__tsk)	do { } while(0)
-#endif
 
 	/* See what happens when you design the chip correctly?
 	 *
@@ -156,7 +147,19 @@ do {	unsigned short ctx_now; \
 	 *           not reference %g6.
 	 */
 #define switch_to(prev, next)							\
-do {	save_and_clear_fpu();							\
+do {	if (current->tss.flags & SPARC_FLAG_PERFCTR) {				\
+		unsigned long __tmp, __tmp2;					\
+		read_pcr(__tmp);						\
+		current->tss.pcr_reg = __tmp;					\
+		read_pic(__tmp);						\
+		__get_user(__tmp2, current->tss.user_cntd0);			\
+		__tmp2 += (unsigned int)(__tmp);				\
+		__put_user(__tmp2, current->tss.user_cntd0);			\
+		__get_user(__tmp2, current->tss.user_cntd1);			\
+		__tmp2 += (__tmp >> 32);					\
+		__put_user(__tmp2, current->tss.user_cntd1);			\
+	}									\
+	save_and_clear_fpu();							\
 	__asm__ __volatile__(							\
 	"flushw\n\t"								\
 	"wrpr	%g0, 0x94, %pstate\n\t");					\
@@ -201,7 +204,11 @@ do {	save_and_clear_fpu();							\
 	  "l2", "l3", "l4", "l5", "l6", "l7",					\
 	  "i0", "i1", "i2", "i3", "i4", "i5",					\
 	  "o0", "o1", "o2", "o3", "o4", "o5", "o7");				\
-	SWITCH_CTX_CHECK(current);						\
+	/* If you fuck with this, update ret_from_syscall code too. */		\
+	if (current->tss.flags & SPARC_FLAG_PERFCTR) {				\
+		write_pcr(current->tss.pcr_reg);				\
+		reset_pic();							\
+	}									\
 } while(0)
 
 extern __inline__ unsigned long xchg32(__volatile__ unsigned int *m, unsigned int val)

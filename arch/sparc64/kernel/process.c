@@ -1,4 +1,4 @@
-/*  $Id: process.c,v 1.75 1998-09-23 02:05:15 davem Exp $
+/*  $Id: process.c,v 1.76 1998-10-07 01:27:11 davem Exp $
  *  arch/sparc64/kernel/process.c
  *
  *  Copyright (C) 1995, 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -386,11 +386,29 @@ void exit_thread(void)
 		else
 			current->tss.utraps[0]--;
 	}
+
+	/* Turn off performance counters if on. */
+	if (current->tss.flags & SPARC_FLAG_PERFCTR) {
+		current->tss.user_cntd0 =
+			current->tss.user_cntd1 = NULL;
+		current->tss.pcr_reg = 0;
+		current->tss.flags &= ~(SPARC_FLAG_PERFCTR);
+		write_pcr(0);
+	}
 }
 
 void flush_thread(void)
 {
 	current->tss.w_saved = 0;
+
+	/* Turn off performance counters if on. */
+	if (current->tss.flags & SPARC_FLAG_PERFCTR) {
+		current->tss.user_cntd0 =
+			current->tss.user_cntd1 = NULL;
+		current->tss.pcr_reg = 0;
+		current->tss.flags &= ~(SPARC_FLAG_PERFCTR);
+		write_pcr(0);
+	}
 
 	/* No new signal delivery by default. */
 	current->tss.new_signal = 0;
@@ -553,6 +571,17 @@ int copy_thread(int nr, unsigned long clone_flags, unsigned long sp,
 	p->tss.cwp = (regs->tstate + 1) & TSTATE_CWP;
 	p->tss.fpsaved[0] = 0;
 	if(regs->tstate & TSTATE_PRIV) {
+		/* Special case, if we are spawning a kernel thread from
+		 * a userspace task (via KMOD, NFS, or similar) we must
+		 * disable performance counters in the child because the
+		 * address space and protection realm are changing.
+		 */
+		if (current->tss.flags & SPARC_FLAG_PERFCTR) {
+			p->tss.user_cntd0 =
+				p->tss.user_cntd1 = NULL;
+			p->tss.pcr_reg = 0;
+			p->tss.flags &= ~(SPARC_FLAG_PERFCTR);
+		}
 		p->tss.kregs->u_regs[UREG_FP] = p->tss.ksp;
 		p->tss.flags |= (SPARC_FLAG_KTHREAD | SPARC_FLAG_NEWCHILD);
 		p->tss.current_ds = KERNEL_DS;
