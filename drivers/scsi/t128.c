@@ -104,6 +104,9 @@
  
 /*
  * $Log: t128.c,v $
+ * Revision 1.4  1996/03/08 01:26:28  davem
+ * Missed some things during the last merge...
+ *
  */
 
 #include <asm/system.h>
@@ -204,6 +207,7 @@ int t128_detect(Scsi_Host_Template * tpnt) {
     int sig, count;
 
     tpnt->proc_dir = &proc_scsi_t128;
+    tpnt->proc_info = &t128_proc_info;
 
     for (count = 0; current_override < NO_OVERRIDES; ++current_override) {
 	base = NULL;

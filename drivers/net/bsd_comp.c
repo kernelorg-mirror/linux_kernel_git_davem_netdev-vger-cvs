@@ -37,7 +37,7 @@
  */
 
 /*
- * This version is for use with contigious buffers on Linux-derived systems.
+ * This version is for use with contiguous buffers on Linux-derived systems.
  *
  *  ==FILEVERSION 4==
  *
@@ -49,7 +49,7 @@
  *     install a new bsd_comp.c file. Don't change the format of that
  *     line otherwise, so the installation script can recognize it.
  *
- * $Id: bsd_comp.c,v 1.3 1995/11/10 23:08:59 davem Exp $
+ * $Id: bsd_comp.c,v 1.4 1996/04/04 12:44:45 davem Exp $
  */
 
 #ifndef MODULE

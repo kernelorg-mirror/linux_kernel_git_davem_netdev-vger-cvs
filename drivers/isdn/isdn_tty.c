@@ -1,4 +1,4 @@
-/* $Id: isdn_tty.c,v 1.3 1996/02/11 02:12:32 fritz Exp fritz $
+/* $Id: isdn_tty.c,v 1.1 1996/03/01 06:59:23 davem Exp $
  *
  * Linux ISDN subsystem, tty functions and AT-command emulator (linklevel).
  *
@@ -20,6 +20,9 @@
  * Foundation, Inc., 675 Mass Ave, Cambridge, MA 02139, USA. 
  *
  * $Log: isdn_tty.c,v $
+ * Revision 1.1  1996/03/01 06:59:23  davem
+ * Merge to 1.3.69
+ *
  * Revision 1.3  1996/02/11 02:12:32  fritz
  * Bugfixes according to similar fixes in standard serial.c of kernel.
  *
@@ -49,7 +52,7 @@ static void isdn_tty_modem_reset_regs(atemu *, int);
 
 static char *isdn_ttyname_ttyI = "ttyI";
 static char *isdn_ttyname_cui  = "cui";
-char *isdn_tty_revision        = "$Revision: 1.3 $";
+char *isdn_tty_revision        = "$Revision: 1.1 $";
 
 int isdn_tty_try_read(int i, u_char * buf, int len)
 {
@@ -402,7 +405,7 @@ static int isdn_tty_write(struct tty_struct *tty, int from_user, const u_char * 
 				bufptr = info->xmit_buf;
 				buflen = info->xmit_count;
 				if (dev->mdm.atmodem[i].mdmreg[13] & 2) {
-					/* Add T.70 simplyfied header */
+					/* Add T.70 simplified header */
 
 #ifdef ISDN_DEBUG_MODEM_DUMP
 					isdn_dumppkt("T70pack1:", bufptr, buflen, 40);
@@ -1208,7 +1211,7 @@ int isdn_tty_modem_init(void)
 
 /*
  * An incoming call-request has arrived.
- * Search the tty-devices for an aproppriate device and bind
+ * Search the tty-devices for an appropriate device and bind
  * it to the ISDN-Channel.
  * Return Index to dev->mdm or -1 if none found.
  */
@@ -2008,7 +2011,7 @@ void isdn_tty_modem_xmit(void)
 						bufptr = info->xmit_buf;
 						buflen = info->xmit_count;
 						if (dev->mdm.atmodem[midx].mdmreg[13] & 2) {
-							/* Add T.70 simplyfied header */
+							/* Add T.70 simplified header */
 #ifdef ISDN_DEBUG_MODEM_DUMP
 							isdn_dumppkt("T70pack3:", bufptr, buflen, 40);
 #endif
@@ -2041,7 +2044,7 @@ void isdn_tty_modem_xmit(void)
 #if FUTURE
 /*
  * A packet has been output successfully.
- * Search the tty-devices for an aproppriate device, decrement it's
+ * Search the tty-devices for an appropriate device, decrement its
  * counter for outstanding packets, and set CTS if this counter reaches 0.
  */
 void isdn_tty_bsent(int drv, int chan)

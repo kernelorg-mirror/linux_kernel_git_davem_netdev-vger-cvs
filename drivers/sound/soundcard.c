@@ -170,13 +170,13 @@ sound_ioctl (inode_handle * inode, file_handle * file,
 
       len = _IOC_SIZE (cmd);
 
-      if (_IOC_DIR (cmd) == _IOC_WRITE)
+      if (_IOC_DIR (cmd) & _IOC_WRITE)
 	{
 	  if ((err = verify_area (VERIFY_READ, (void *) arg, len)) < 0)
 	    return err;
 	}
 
-      if (_IOC_DIR (cmd) == _IOC_READ)
+      if (_IOC_DIR (cmd) & _IOC_READ)
 	{
 	  if ((err = verify_area (VERIFY_WRITE, (void *) arg, len)) < 0)
 	    return err;
@@ -726,7 +726,7 @@ sound_free_dmap (int dev, struct dma_buffparms *dmap)
 }
 
 int
-soud_map_buffer (int dev, struct dma_buffparms *dmap, buffmem_desc * info)
+sound_map_buffer (int dev, struct dma_buffparms *dmap, buffmem_desc * info)
 {
   printk ("Entered sound_map_buffer()\n");
   printk ("Exited sound_map_buffer()\n");

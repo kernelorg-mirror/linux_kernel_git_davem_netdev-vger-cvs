@@ -508,6 +508,9 @@ char * get_rock_ridge_symlink(struct inode * inode)
 	 if(!rootflag) strcat(rpnt,"/");
        };
        break;
+     case SIG('C','E'):
+       CHECK_CE; /* This tells is if there is a continuation record */
+       break;
      default:
        break;
      }

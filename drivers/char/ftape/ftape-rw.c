@@ -18,8 +18,8 @@
  $Source: /vger/u4/cvs/linux/drivers/char/ftape/ftape-rw.c,v $
  $Author: davem $
  *
- $Revision: 1.1 $
- $Date: 1996/03/14 08:35:15 $
+ $Revision: 1.2 $
+ $Date: 1996/03/16 05:25:23 $
  $State: Exp $
  *
  *      This file contains some common code for the segment read and segment
@@ -529,7 +529,7 @@ static int validate(int id)
 	 *  if off-track the error will be approximately 2 * segments_per_track.
 	 */
 	if (location.track == -1) {
-		return 1;	/* unforseen situation, don't generate error */
+		return 1;	/* unforeseen situation, don't generate error */
 	} else {
 		/*  Use margin of segments_per_track on both sides because ftape
 		 *  needs some margin and the error we're looking for is much larger !

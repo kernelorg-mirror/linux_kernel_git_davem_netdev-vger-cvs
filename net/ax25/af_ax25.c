@@ -74,7 +74,7 @@
  *						"Most Buggiest Code You've Ever Seen" (TM)
  *			HaJo(DD8NE)		Implementation of a T5 (idle) timer
  *			Joerg(DL1BKE)		Renamed T5 to IDLE and changed behaviour:
- *						the timer gets reloaded on every received or transmited
+ *						the timer gets reloaded on every received or transmitted
  *						I frame for IP or NETROM. The idle timer is not active
  *						on "vanilla AX.25" connections. Furthermore added PACLEN
  *						to provide AX.25-layer based fragmentation (like WAMPES)
@@ -85,7 +85,7 @@
  *	To do:
  *		Restructure the ax25_rcv code to be cleaner/faster and
  *		copy only when needed.
- *		Consider better arbitary protocol support.
+ *		Consider better arbitrary protocol support.
  */
  
 #include <linux/config.h>
@@ -348,7 +348,7 @@ static ax25_cb *ax25_find_cb(ax25_address *my_addr, ax25_address *dest_addr, str
 }
 
 /*
- *	Look for any matching address - RAW sockets can bind to arbitary names
+ *	Look for any matching address - RAW sockets can bind to arbitrary names
  */
 static struct sock *ax25_addr_match(ax25_address *addr)
 {
@@ -393,7 +393,7 @@ static void ax25_send_to_raw(struct sock *sk, struct sk_buff *skb, int proto)
 /*
  *	Deferred destroy.
  */
-void ax25_destory_socket(ax25_cb *);
+void ax25_destroy_socket(ax25_cb *);
 
 /*
  *	Handler for deferred kills.
@@ -447,7 +447,7 @@ void ax25_destroy_socket(ax25_cb *ax25)	/* Not static as its used by the timer *
 				ax25->digipeat = NULL;
 			}
 		
-			kfree_s(ax25->sk, sizeof(*ax25->sk));
+			sk_free(ax25->sk);
 			kfree_s(ax25, sizeof(*ax25));
 		}
 	} else {
@@ -1105,25 +1105,12 @@ static int ax25_create(struct socket *sock, int protocol)
 	sk->socket        = sock;
 	sk->type          = sock->type;
 	sk->protocol      = protocol;
-	sk->dead          = 0;
 	sk->next          = NULL;
-	sk->broadcast     = 0;
 	sk->allocation	  = GFP_KERNEL;
 	sk->rcvbuf        = SK_RMEM_MAX;
 	sk->sndbuf        = SK_WMEM_MAX;
-	sk->wmem_alloc    = 0;
-	sk->rmem_alloc    = 0;
-	sk->users         = 0;
-	sk->debug         = 0;
-	sk->destroy       = 0;
-	sk->prot          = NULL;	/* So we use default free mechanisms */
-	sk->err           = 0;
-	sk->localroute    = 0;
-	sk->send_head     = NULL;
 	sk->state         = TCP_CLOSE;
-	sk->shutdown      = 0;
 	sk->priority      = SOPRI_NORMAL;
-	sk->ack_backlog   = 0;
 	sk->mtu           = AX25_MTU;	/* 256 */
 	sk->zapped        = 1;
 
@@ -1176,26 +1163,14 @@ static struct sock *ax25_make_new(struct sock *osk, struct device *dev)
 	skb_queue_head_init(&sk->write_queue);
 	skb_queue_head_init(&sk->back_log);
 
-	sk->dead        = 0;
 	sk->next        = NULL;
 	sk->priority    = osk->priority;
-	sk->broadcast   = 0;
 	sk->protocol    = osk->protocol;
 	sk->rcvbuf      = osk->rcvbuf;
 	sk->sndbuf      = osk->sndbuf;
-	sk->wmem_alloc  = 0;
-	sk->rmem_alloc  = 0;
-	sk->users       = 0;
-	sk->ack_backlog = 0;
-	sk->destroy     = 0;
-	sk->prot        = NULL;	/* So we use default free mechanisms */
-	sk->err         = 0;
-	sk->localroute  = 0;
-	sk->send_head   = NULL;
 	sk->debug       = osk->debug;
 	sk->state       = TCP_ESTABLISHED;
 	sk->window      = osk->window;
-	sk->shutdown    = 0;
 	sk->mtu         = osk->mtu;
 	sk->sleep       = osk->sleep;
 	sk->zapped      = osk->zapped;
@@ -1695,7 +1670,7 @@ static int ax25_rcv(struct sk_buff *skb, struct device *dev, ax25_address *dev_a
 	 */
 	skb_pull(skb, size_ax25_addr(&dp));
 
-	/* For our port addreses ? */
+	/* For our port addresses ? */
 	if (ax25cmp(&dest, dev_addr) == 0)
 		mine = 1;
 

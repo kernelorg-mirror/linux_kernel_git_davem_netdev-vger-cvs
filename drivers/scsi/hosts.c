@@ -105,6 +105,10 @@
 #include "t128.h"
 #endif
 
+#ifdef CONFIG_SCSI_DTC3280
+#include "dtc.h"
+#endif
+
 #ifdef CONFIG_SCSI_NCR53C7xx
 #include "53c7,8xx.h"
 #endif
@@ -141,8 +145,9 @@
 #include "scsi_debug.h"
 #endif
 
+
 /*
-static const char RCSid[] = "$Header: /vger/u4/cvs/linux/drivers/scsi/hosts.c,v 1.8 1996/02/25 06:54:37 davem Exp $";
+static const char RCSid[] = "$Header: /vger/u4/cvs/linux/drivers/scsi/hosts.c,v 1.9 1996/03/16 05:26:01 davem Exp $";
 */
 
 /*
@@ -222,6 +227,9 @@ static Scsi_Host_Template builtin_scsi_hosts[] =
 #endif
 #ifdef CONFIG_SCSI_T128
     TRANTOR_T128,
+#endif
+#ifdef CONFIG_SCSI_DTC3280
+        DTC3x80,
 #endif
 #ifdef CONFIG_SCSI_NCR53C7xx
     NCR53c7xx,
@@ -332,6 +340,9 @@ struct Scsi_Host * scsi_register(Scsi_Host_Template * tpnt, int j){
     retval->cmd_per_lun = tpnt->cmd_per_lun;
     retval->unchecked_isa_dma = tpnt->unchecked_isa_dma;
     retval->use_clustering = tpnt->use_clustering;   
+
+    retval->select_queue_depths = NULL;
+
     if(!scsi_hostlist)
 	scsi_hostlist = retval;
     else

@@ -708,7 +708,7 @@ int esp_abort(Scsi_Cmnd *SCpnt)
 /* Reset ESP chip, reset hanging bus, then kill active and
  * disconnected commands for targets without soft reset.
  */
-int esp_reset(Scsi_Cmnd *SCptr)
+int esp_reset(Scsi_Cmnd *SCptr, int how)
 {
 	ESPLOG(("esp_reset: Not implemented yet\n"));
 	return SCSI_RESET_ERROR;

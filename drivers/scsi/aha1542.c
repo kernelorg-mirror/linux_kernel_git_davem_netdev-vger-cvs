@@ -1,4 +1,4 @@
-/* $Id: aha1542.c,v 1.3 1996/03/08 01:25:44 davem Exp $
+/* $Id: aha1542.c,v 1.4 1996/04/04 12:46:57 davem Exp $
  *  linux/kernel/aha1542.c
  *
  *  Copyright (C) 1992  Tommy Thorn
@@ -48,7 +48,7 @@ struct proc_dir_entry proc_scsi_aha1542 = {
 #define DEB(x)
 #endif
 /*
-static const char RCSid[] = "$Header: /vger/u4/cvs/linux/drivers/scsi/aha1542.c,v 1.3 1996/03/08 01:25:44 davem Exp $";
+static const char RCSid[] = "$Header: /vger/u4/cvs/linux/drivers/scsi/aha1542.c,v 1.4 1996/04/04 12:46:57 davem Exp $";
 */
 
 /* The adaptec can be configured for quite a number of addresses, but
@@ -1179,7 +1179,7 @@ int aha1542_abort(Scsi_Cmnd * SCpnt)
    For a first go, we assume that the 1542 notifies us with all of the
    pending commands (it does implement soft reset, after all). */
 
-int aha1542_reset(Scsi_Cmnd * SCpnt)
+int aha1542_reset(Scsi_Cmnd * SCpnt, unsigned int reset_flags)
 {
     unchar ahacmd = CMD_START_SCSI;
     int i;
@@ -1187,7 +1187,7 @@ int aha1542_reset(Scsi_Cmnd * SCpnt)
     /*
      * See if a bus reset was suggested.
      */
-    if( SCpnt->host->suggest_bus_reset )
+    if( reset_flags & SCSI_RESET_SUGGEST_BUS_RESET )
       {
 	/* 
 	 * This does a scsi reset for all devices on the bus.

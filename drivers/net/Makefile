@@ -8,7 +8,7 @@
 include CONFIG
 
 L_TARGET := net.a
-L_OBJS   := Space.o auto_irq.o net_init.o loopback.o
+L_OBJS   := auto_irq.o
 M_OBJS   :=
 MOD_LIST_NAME := NET_MODULES
 
@@ -29,6 +29,10 @@ else
       CONFIG_SLHC_MODULE = y
     endif
   endif
+endif
+
+ifeq ($(CONFIG_NET),y)
+L_OBJS += Space.o net_init.o loopback.o
 endif
 
 ifeq ($(CONFIG_SEEQ8005),y)
@@ -60,6 +64,14 @@ L_OBJS += hp100.o
 else
   ifeq ($(CONFIG_HP100),m)
   M_OBJS += hp100.o
+  endif
+endif
+
+ifeq ($(CONFIG_WIC),y)
+L_OBJS += wic.o
+else
+  ifeq ($(CONFIG_WIC),m)
+  M_OBJS += wic.o
   endif
 endif
 

@@ -1226,7 +1226,7 @@ static __u16 ipx_set_checksum(ipx_packet *packet,int length)
 	sum=(sum&0xffff)+(sum>>16);
 
 	/*
-	 *	It's a pitty there's no concept of carry in C 
+	 *	It's a pity there's no concept of carry in C 
 	 */
 
 	if(sum>=0x10000)
@@ -1505,7 +1505,7 @@ static int ipx_get_info(char *buffer, char **start, off_t offset,
 					s->protinfo.af_ipx.dest_addr.node[5],
 					htons(s->protinfo.af_ipx.dest_addr.sock));
 			}
-			len += sprintf (buffer+len,"%08lX  %08lX  ", 
+			len += sprintf (buffer+len,"%08X  %08X  ", 
 				s->wmem_alloc, s->rmem_alloc);
 			len += sprintf (buffer+len,"%02X     %03d\n", 
 				s->state, SOCK_INODE(s->socket)->i_uid);
@@ -2201,11 +2201,11 @@ static int ipx_ioctl(struct socket *sock,unsigned int cmd, unsigned long arg)
 				return -EPERM;
 			return(ipxrtr_ioctl(cmd,(void *)arg));
 		case SIOCSIFADDR:
-		case SIOCGIFADDR:
 		case SIOCAIPXITFCRT:
 		case SIOCAIPXPRISLT:
 			if(!suser())
 				return -EPERM;
+		case SIOCGIFADDR:
 			return(ipxitf_ioctl(cmd,(void *)arg));
 		case SIOCIPXCFGDATA: 
 		{
@@ -2378,6 +2378,9 @@ ipx_proto_finito(void)
 
 	unregister_snap_client(ipx_snap_id);
 	pSNAP_datalink = NULL;
+
+	unregister_8022tr_client(ipx_8022_type);
+	p8022tr_datalink = NULL;
 
 	unregister_8022_client(ipx_8022_type);
 	p8022_datalink = NULL;

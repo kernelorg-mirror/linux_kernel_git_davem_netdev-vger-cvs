@@ -18,8 +18,8 @@
  $Source: /vger/u4/cvs/linux/drivers/char/ftape/ftape-io.c,v $
  $Author: davem $
  *
- $Revision: 1.1 $
- $Date: 1996/03/14 08:35:10 $
+ $Revision: 1.2 $
+ $Date: 1996/03/16 05:25:19 $
  $State: Exp $
  *
  *      This file contains the general control functions
@@ -951,7 +951,7 @@ int ftape_wakeup_drive(wake_up_types method)
 	default:
 		result = -ENODEV;	/* unknown wakeup method */
 	}
-	/*  If wakeup succeeded we should't get and error here..
+	/*  If wakeup succeeded we shouldn't get an error here..
 	 */
 	if (result == 0) {
 		result = ftape_report_raw_drive_status(&status);

@@ -1,4 +1,4 @@
-/*  $Id: init.c,v 1.35 1996-03-18 12:20:45 davem Exp $
+/*  $Id: init.c,v 1.36 1996-04-16 08:02:54 davem Exp $
  *  linux/arch/sparc/mm/init.c
  *
  *  Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -64,7 +64,7 @@ void show_mem(void)
 	i = MAP_NR(high_memory);
 	while (i-- > 0) {
 		total++;
-		if (mem_map[i].reserved)
+		if (PageReserved(mem_map + i))
 			reserved++;
 		else if (!mem_map[i].count)
 			free++;
@@ -173,12 +173,12 @@ static void taint_real_pages(unsigned long start_mem, unsigned long end_mem)
 
 				if((phys_addr >= base) && (phys_addr < limit) &&
 				   ((phys_addr + PAGE_SIZE) < limit))
-					mem_map[MAP_NR(addr)].reserved = 0;
+					mem_map[MAP_NR(addr)].flags &= ~(1<<PG_reserved);
 			}
 		}
 	} else {
 		for(addr = start_mem; addr < end_mem; addr += PAGE_SIZE)
-			mem_map[MAP_NR(addr)].reserved = 0;
+			mem_map[MAP_NR(addr)].flags &= ~(1<<PG_reserved);
 	}
 }
 
@@ -199,13 +199,13 @@ void mem_init(unsigned long start_mem, unsigned long end_mem)
 
 	addr = PAGE_OFFSET;
 	while(addr < start_mem) {
-		mem_map[MAP_NR(addr)].reserved = 1;
+		mem_map[MAP_NR(addr)].flags |= (1<<PG_reserved);
 		addr += PAGE_SIZE;
 	}
 
 	taint_real_pages(start_mem, end_mem);
 	for (addr = PAGE_OFFSET; addr < end_mem; addr += PAGE_SIZE) {
-		if(mem_map[MAP_NR(addr)].reserved) {
+		if(PageReserved(mem_map + MAP_NR(addr))) {
 			if (addr < (unsigned long) &etext)
 				codepages++;
 			else if(addr < start_mem)
@@ -241,7 +241,7 @@ void si_meminfo(struct sysinfo *val)
 	val->freeram = nr_free_pages << PAGE_SHIFT;
 	val->bufferram = buffermem;
 	while (i-- > 0)  {
-		if (mem_map[i].reserved)
+		if (PageReserved(mem_map + i))
 			continue;
 		val->totalram++;
 		if (!mem_map[i].count)

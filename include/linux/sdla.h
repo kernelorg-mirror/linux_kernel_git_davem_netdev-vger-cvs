@@ -5,9 +5,14 @@
  *
  *		Global definitions for the Frame relay interface.
  *
- * Version:	@(#)if_ifrad.h	0.10	23 Mar 96
+ * Version:	@(#)if_ifrad.h	0.20	13 Apr 96
  *
  * Author:	Mike McLagan <mike.mclagan@linux.org>
+ *
+ * Changes:
+ *		0.15	Mike McLagan	Structure packing
+ *
+ *		0.20	Mike McLagan	New flags for S508 buffer handling
  *
  *		This program is free software; you can redistribute it and/or
  *		modify it under the terms of the GNU General Public License
@@ -64,12 +69,15 @@ struct sdla_mem {
 #define SDLA_CONF_ADDR			0x0010
 #define SDLA_S502A_NMIADDR		0x0066
 #define SDLA_CODE_BASEADDR		0x0100
+#define SDLA_WINDOW_SIZE		0x2000
+#define SDLA_ADDR_MASK			0x1FFF
 
-/* largest handlable block of data */
+/* largest handleable block of data */
 #define SDLA_MAX_DATA			4080
 #define SDLA_MAX_MTU			4072	/* MAX_DATA - sizeof(fradhdr) */
 #define SDLA_MAX_DLCI			24
 
+/* this should be the same as frad_conf */
 struct sdla_conf {
    short station;
    short config;
@@ -89,7 +97,8 @@ struct sdla_conf {
    short Be_bwd;
 };
 
-struct sdla_dlci {
+/* this should be the same as dlci_conf */
+struct sdla_dlci_conf {
    short config;
    short CIR_fwd;
    short Bc_fwd;
@@ -97,8 +106,6 @@ struct sdla_dlci {
    short CIR_bwd;
    short Bc_bwd;
    short Be_bwd; 
-
-/* these are part of the status READ */
    short Tc_fwd;
    short Tc_bwd;
    short Tf_max;
@@ -203,7 +210,7 @@ void sdla(void *cfg_info, char *dev, struct frad_conf *conf, int quiet);
 #define SDLA_RET_NO_DATA		0x05
 #define SDLA_RET_BUF_OVERSIZE		0x06
 #define SDLA_RET_CIR_OVERFLOW		0x07
-#define SDLA_RET_NO_BUFF		0x08
+#define SDLA_RET_NO_BUFS		0x08
 #define SDLA_RET_TIMEOUT		0x0A
 #define SDLA_RET_MODEM			0x10
 #define SDLA_RET_CHANNEL_OFF		0x11
@@ -214,6 +221,11 @@ void sdla(void *cfg_info, char *dev, struct frad_conf *conf, int quiet);
 
 /* Configuration flags */
 #define SDLA_DIRECT_RECV		0x0080
+#define SDLA_TX_NO_EXCEPT		0x0020
+#define SDLA_NO_ICF_MSGS		0x1000
+#define SDLA_TX50_RX50			0x0000
+#define SDLA_TX70_RX30			0x2000
+#define SDLA_TX30_RX70			0x4000
 
 /* IRQ selection flags */
 #define SDLA_IRQ_RECEIVE		0x01

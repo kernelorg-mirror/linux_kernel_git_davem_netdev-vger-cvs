@@ -54,6 +54,9 @@
  
 /*
  * $Log: g_NCR5380.c,v $
+ * Revision 1.6  1996/04/04 12:47:06  davem
+ * Merge to 1.3.83
+ *
  * Revision 1.5  1996/03/24 18:49:27  davem
  * Merge to 1.3.77
  *
@@ -128,13 +131,15 @@ static void internal_setup(int board, char *str, int *ints) {
     static int commandline_current = 0;
     switch (board) {
     case BOARD_NCR5380:
-	if (ints[0] != 2 && ints[0] != 3) 
+	if (ints[0] != 2 && ints[0] != 3) {
 	    printk("generic_NCR5380_setup : usage ncr5380=" STRVAL(NCR5380_map_name) ",irq,dma\n");
-	return;
+	    return;
+	}
     case BOARD_NCR53C400:
-	if (ints[0] != 2)
-	    printk("generic_NCR53C400_setup : usage ncr53c400= " STRVAL(NCR5380_map_name) ",irq\n");
-	return;
+	if (ints[0] != 2) {
+	    printk("generic_NCR53C400_setup : usage ncr53c400=" STRVAL(NCR5380_map_name) ",irq\n");
+	    return;
+	}
     }
 
     if (commandline_current < NO_OVERRIDES) {
@@ -154,7 +159,7 @@ static void internal_setup(int board, char *str, int *ints) {
  *
  * Purpose : LILO command line initialization of the overrides array,
  * 
- * Inputs : str - unused, ints - array of integer paramters with ints[0] 
+ * Inputs : str - unused, ints - array of integer parameters with ints[0] 
  * 	equal to the number of ints.
  */
 
@@ -167,7 +172,7 @@ void generic_NCR5380_setup (char *str, int *ints) {
  *
  * Purpose : LILO command line initialization of the overrides array,
  * 
- * Inputs : str - unused, ints - array of integer paramters with ints[0] 
+ * Inputs : str - unused, ints - array of integer parameters with ints[0] 
  * 	equal to the number of ints.
  */
 
@@ -266,13 +271,13 @@ int generic_NCR5380_release_resources(struct Scsi_Host * instance)
 /*
  * Function : int generic_NCR5380_biosparam(Disk * disk, kdev_t dev, int *ip)
  *
- * Purpose : Generates a BIOS / DOS compatable H-C-S mapping for 
+ * Purpose : Generates a BIOS / DOS compatible H-C-S mapping for 
  *	the specified device / size.
  * 
  * Inputs : size = size of device in sectors (512 bytes), dev = block device
  *	major / minor, ip[] = {heads, sectors, cylinders}  
  *
- * Returns : allways 0 (success), initializes ip
+ * Returns : always 0 (success), initializes ip
  *	
  */
 
@@ -381,7 +386,7 @@ static inline int NCR5380_pread (struct Scsi_Host *instance, unsigned char *dst,
 	printk("53C400r: no 53C80 gated irq after transfer");
 #if (NDEBUG & NDEBUG_C400_PREAD)
     else
-	printk("53C400r: Got 53C80 interupt and tried to clear it\n");
+	printk("53C400r: Got 53C80 interrupt and tried to clear it\n");
 #endif
 
 /* DON'T DO THIS - THEY NEVER ARRIVE!
@@ -505,7 +510,7 @@ static inline int NCR5380_pwrite (struct Scsi_Host *instance, unsigned char *src
      */
     if (i) {
 #if (NDEBUG & NDEBUG_C400_PWRITE)
-	prink("53C400w: got 53C80 gated irq (last block)\n");
+	printk("53C400w: got 53C80 gated irq (last block)\n");
 #endif
 	if (!((i=NCR5380_read(BUS_AND_STATUS_REG)) & BASR_END_DMA_TRANSFER))
 	    printk("53C400w: No END OF DMA bit - WHOOPS! BASR=%0x\n",i);

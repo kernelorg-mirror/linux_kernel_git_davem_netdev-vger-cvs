@@ -1,4 +1,4 @@
-/*	$Id: if_ppp.h,v 1.2 1995/11/17 01:05:33 davem Exp $	*/
+/*	$Id: if_ppp.h,v 1.3 1996/03/14 08:46:53 davem Exp $	*/
 
 /*
  * if_ppp.h - Point-to-Point Protocol definitions.
@@ -92,7 +92,7 @@
  */
 
 struct npioctl {
-    int		protocol;	/* PPP procotol, e.g. PPP_IP */
+    int		protocol;	/* PPP protocol, e.g. PPP_IP */
     enum NPmode	mode;
 };
 

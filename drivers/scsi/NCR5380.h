@@ -7,7 +7,7 @@
  * 	drew@colorado.edu
  *      +1 (303) 666-5836
  *
- * DISTRIBUTION RELEASE 6
+ * DISTRIBUTION RELEASE 7
  *
  * For more information, please consult 
  *
@@ -23,6 +23,9 @@
 
 /*
  * $Log: NCR5380.h,v $
+ * Revision 1.4  1996/03/24 18:49:23  davem
+ * Merge to 1.3.77
+ *
  * Revision 1.3  1996/03/08 01:25:24  davem
  * Missed some things during the last merge...
  *
@@ -31,7 +34,7 @@
 #ifndef NCR5380_H
 #define NCR5380_H
 
-#define NCR5380_PUBLIC_RELEASE 6
+#define NCR5380_PUBLIC_RELEASE 7
 #define NCR53C400_PUBLIC_RELEASE 2
 
 #define NDEBUG_ARBITRATION	0x1
@@ -273,7 +276,7 @@ struct NCR5380_hostdata {
     long time_read[8];				/* time to do reads */
     long time_write[8];				/* time to do writes */
     unsigned long bytes_read[8];		/* bytes read */
-    unsigned long bytes_write[8];		/* byytes written */
+    unsigned long bytes_write[8];		/* bytes written */
     unsigned pendingr;
     unsigned pendingw;
 #endif
@@ -287,7 +290,9 @@ static int NCR5380_probe_irq (struct Scsi_Host *instance, int possible);
 #endif
 static void NCR5380_init (struct Scsi_Host *instance, int flags);
 static void NCR5380_information_transfer (struct Scsi_Host *instance);
+#ifndef DONT_USE_INTR
 static void NCR5380_intr (int irq, void *dev_id, struct pt_regs * regs);
+#endif
 static void NCR5380_main (void);
 static void NCR5380_print_options (struct Scsi_Host *instance);
 static void NCR5380_print_phase (struct Scsi_Host *instance);

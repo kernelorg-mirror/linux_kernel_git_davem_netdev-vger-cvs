@@ -26,15 +26,13 @@
 #include <linux/config.h>
 #include <net/tcp.h>
 
-#include <linux/interrupt.h>
-
 /*
- *	Policy code extracted so its now seperate
+ *	Policy code extracted so its now separate
  */
 
 /*
  *	Called each time to estimate the delayed ack timeout. This is
- *	how it should be done so a fast link isnt impacted by ack delay.
+ *	how it should be done so a fast link isn't impacted by ack delay.
  */
  
 extern __inline__ void tcp_delack_estimator(struct sock *sk)
@@ -156,8 +154,8 @@ static inline struct sock * get_tcp_sock(u32 saddr, u16 sport, u32 daddr, u16 dp
  * React to a out-of-window TCP sequence number in an incoming packet
  */
  
-static void bad_tcp_sequence(struct sock *sk, struct tcphdr *th, short len,
-	     struct options *opt, unsigned long saddr, struct device *dev)
+static void bad_tcp_sequence(struct sock *sk, struct tcphdr *th, u32 end_seq,
+	      struct device *dev)
 {
 	if (th->rst)
 		return;
@@ -174,18 +172,15 @@ static void bad_tcp_sequence(struct sock *sk, struct tcphdr *th, short len,
 		tcp_send_reset(sk->saddr,sk->daddr,th,sk->prot,NULL,dev, sk->ip_tos,sk->ip_ttl);
 		return;
 	}
-	
+
 	/*
 	 *	4.3reno machines look for these kind of acks so they can do fast
 	 *	recovery. Three identical 'old' acks lets it know that one frame has
 	 *	been lost and should be resent. Because this is before the whole window
 	 *	of data has timed out it can take one lost frame per window without
 	 *	stalling. [See Jacobson RFC1323, Stevens TCP/IP illus vol2]
-	 *
-	 *	We also should be spotting triple bad sequences.
 	 */
-	tcp_send_ack(sk->sent_seq, sk->acked_seq, sk, th, saddr);
-	return;
+	tcp_send_ack(sk);
 }
 
 /*
@@ -438,9 +433,12 @@ static void tcp_conn_request(struct sock *sk, struct sk_buff *skb,
 	init_timer(&newsk->timer);
 	newsk->timer.data = (unsigned long)newsk;
 	newsk->timer.function = &net_timer;
+	init_timer(&newsk->delack_timer);
+	newsk->delack_timer.data = (unsigned long)newsk;
+	newsk->delack_timer.function = tcp_delack_timer;
 	init_timer(&newsk->retransmit_timer);
 	newsk->retransmit_timer.data = (unsigned long)newsk;
-	newsk->retransmit_timer.function=&tcp_retransmit_timer;
+	newsk->retransmit_timer.function = tcp_retransmit_timer;
 	newsk->dummy_th.source = skb->h.th->dest;
 	newsk->dummy_th.dest = skb->h.th->source;
 	
@@ -600,6 +598,7 @@ static int tcp_ack(struct sock *sk, struct tcphdr *th, u32 ack, int len)
 	 *     in shutdown state
 	 * 2 - data from retransmit queue was acked and removed
 	 * 4 - window shrunk or data from retransmit queue was acked and removed
+	 * 8 - we want to do a fast retransmit. One packet only.
 	 */
 
 	if(sk->zapped)
@@ -654,11 +653,6 @@ static int tcp_ack(struct sock *sk, struct tcphdr *th, u32 ack, int len)
 	}
 
 	/*
-	 *	Update the right hand window edge of the host
-	 */
-	sk->window_seq = window_seq;
-
-	/*
 	 *	Pipe has emptied
 	 */	 
 	if (sk->send_tail == NULL || sk->send_head == NULL) 
@@ -707,10 +701,30 @@ static int tcp_ack(struct sock *sk, struct tcphdr *th, u32 ack, int len)
 	}
 
 	/*
-	 *	Remember the highest ack received.
+	 *	Remember the highest ack received and update the
+	 *	right hand window edge of the host.
+	 *	We do a bit of work here to track number of times we've
+	 *	seen this ack without a change in the right edge of the
+	 *	window and no data in the packet.
+	 *	This will allow us to do fast retransmits.
 	 */
-	 
-	sk->rcv_ack_seq = ack;
+
+	if (sk->rcv_ack_seq == ack && sk->window_seq == window_seq && !(flag&1))
+	{
+		/*
+		 * We only want to short cut this once, many
+		 * ACKs may still come, we'll do a normal transmit
+		 * for these ACKs.
+		 */
+		if (++sk->rcv_ack_cnt == MAX_DUP_ACKS+1)
+			flag |= 8;	/* flag for a fast retransmit */
+	}
+	else
+	{
+		sk->window_seq = window_seq;
+		sk->rcv_ack_seq = ack;
+		sk->rcv_ack_cnt = 1;
+	}
 	
 	/*
 	 *	We passed data and got it acked, remove any soft error
@@ -733,7 +747,7 @@ static int tcp_ack(struct sock *sk, struct tcphdr *th, u32 ack, int len)
 		 *	Was it a usable window open ?
 		 */
 		 
-  		if (skb_peek(&sk->write_queue) != NULL &&   /* should always be non-null */
+  		if (!skb_queue_empty(&sk->write_queue) &&   /* should always be true */
 		    ! before (sk->window_seq, sk->write_queue.next->end_seq)) 
 		{
 			sk->backoff = 0;
@@ -891,10 +905,10 @@ static int tcp_ack(struct sock *sk, struct tcphdr *th, u32 ack, int len)
 			break;
 		default:
 			/*
-			 * 	Must check send_head, write_queue, and ack_backlog
+			 * 	Must check send_head and write_queue
 			 * 	to determine which timeout to use.
 			 */
-			if (sk->send_head || skb_peek(&sk->write_queue) != NULL || sk->ack_backlog) {
+			if (sk->send_head || !skb_queue_empty(&sk->write_queue)) {
 				tcp_reset_xmit_timer(sk, TIME_WRITE, sk->rto);
 			} else if (sk->keepopen) {
 				tcp_reset_xmit_timer(sk, TIME_KEEPOPEN, TCP_TIMEOUT_LEN);
@@ -911,8 +925,10 @@ static int tcp_ack(struct sock *sk, struct tcphdr *th, u32 ack, int len)
 	 *	packets immediately (end of Nagle rule application).
 	 */
 	 
-	if (sk->packets_out == 0 && sk->partial != NULL &&
-		skb_peek(&sk->write_queue) == NULL && sk->send_head == NULL) 
+	if (sk->packets_out == 0
+	    && sk->partial != NULL
+	    && skb_queue_empty(&sk->write_queue)
+	    && sk->send_head == NULL) 
 	{
 		flag |= 1;
 		tcp_send_partial(sk);
@@ -1030,6 +1046,7 @@ static int tcp_ack(struct sock *sk, struct tcphdr *th, u32 ack, int len)
 	
 	if (((!flag) || (flag&4)) && sk->send_head != NULL &&
 	       (((flag&2) && sk->retransmits) ||
+		(flag&8) ||
 	       (sk->send_head->when + sk->rto < jiffies))) 
 	{
 		if(sk->send_head->when + sk->rto < jiffies)
@@ -1204,67 +1221,106 @@ static inline u32 tcp_queue_ack(struct sk_buff * skb, struct sock * sk)
 	return skb->end_seq;
 }	
 
-static void tcp_queue(struct sk_buff * skb, struct sock * sk,
-	struct tcphdr *th, unsigned long saddr)
+static void tcp_queue(struct sk_buff * skb, struct sock * sk, struct tcphdr *th)
 {
 	u32 ack_seq;
 
 	tcp_insert_skb(skb, &sk->receive_queue);
+
 	/*
 	 * Did we get anything new to ack?
 	 */
 	ack_seq = sk->acked_seq;
-	if (!after(skb->seq, ack_seq) && after(skb->end_seq, ack_seq)) {
-		struct sk_buff_head * list = &sk->receive_queue;
-		struct sk_buff * next;
-		ack_seq = tcp_queue_ack(skb, sk);
 
-		/*
-		 * Do we have any old packets to ack that the above
-		 * made visible? (Go forward from skb)
-		 */
-		next = skb->next;
-		while (next != (struct sk_buff *) list) {
-			if (after(next->seq, ack_seq))
-				break;
-			if (after(next->end_seq, ack_seq))
-				ack_seq = tcp_queue_ack(next, sk);
-			next = next->next;
+
+	if (!after(skb->seq, ack_seq)) {
+		if (after(skb->end_seq, ack_seq)) {
+			/* the packet straddles our window end */
+			struct sk_buff_head * list = &sk->receive_queue;
+			struct sk_buff * next;
+			ack_seq = tcp_queue_ack(skb, sk);
+
+			/*
+			 * Do we have any old packets to ack that the above
+			 * made visible? (Go forward from skb)
+			 */
+			next = skb->next;
+			while (next != (struct sk_buff *) list) {
+				if (after(next->seq, ack_seq))
+					break;
+				if (after(next->end_seq, ack_seq))
+					ack_seq = tcp_queue_ack(next, sk);
+				next = next->next;
+			}
+
+			/*
+			 * Ok, we found new data, update acked_seq as
+			 * necessary (and possibly send the actual
+			 * ACK packet).
+			 */
+			sk->acked_seq = ack_seq;
+
+		} else {
+			if (sk->debug)
+				printk("Ack duplicate packet.\n");
+	    		tcp_send_ack(sk);
+			return;
 		}
 
-		/*
-		 * Ok, we found new data, update acked_seq as
-		 * necessary (and possibly send the actual
-		 * ACK packet).
-		 */
-		sk->acked_seq = ack_seq;
 
 		/*
-		 *      rules for delaying an ack:
-		 *      - delay time <= 0.5 HZ
-		 *      - must send at least every 2 full sized packets
-		 *      - we don't have a window update to send
-		 *
-		 * We handle the window update in the actual read
-		 * side, so we only have to worry about the first two.
+		 * Delay the ack if possible.  Send ack's to
+		 * fin frames immediately as there shouldn't be
+		 * anything more to come.
 		 */
 		if (!sk->delay_acks || th->fin) {
-			tcp_send_ack(sk->sent_seq, sk->acked_seq, sk, th, saddr);
+			tcp_send_ack(sk);
+		} else {
+			/*
+			 * If psh is set we assume it's an
+			 * interactive session that wants quick
+			 * acks to avoid nagling too much. 
+			 */
+			int delay = HZ/2;
+			if (th->psh)
+				delay = HZ/50;
+			tcp_send_delayed_ack(sk, delay);
 		}
-		else
-		{
-			int timeout = sk->ato;
-			if (timeout > HZ/2)
-				timeout = HZ/2;
-			if (sk->bytes_rcv > sk->max_unacked) {
-				timeout = 0;
-				mark_bh(TIMER_BH);
-			}
-			sk->ack_backlog++;
-			if(sk->debug)
-				printk("Ack queued.\n");
-			tcp_reset_xmit_timer(sk, TIME_WRITE, timeout);
-		}		
+
+		/*
+		 *	Tell the user we have some more data.
+		 */
+
+		if (!sk->dead)
+			sk->data_ready(sk,0);
+
+	}
+	else
+	{
+	    /*
+	     *	If we've missed a packet, send an ack.
+	     *	Also start a timer to send another.
+	     *
+	     *	4.3reno machines look for these kind of acks so
+	     *	they can do fast recovery. Three identical 'old'
+	     *	acks lets it know that one frame has been lost
+	     *      and should be resent. Because this is before the
+	     *	whole window of data has timed out it can take
+	     *	one lost frame per window without stalling.
+	     *	[See Jacobson RFC1323, Stevens TCP/IP illus vol2]
+	     *
+	     *	We also should be spotting triple bad sequences.
+	     *	[We now do this.]
+	     *
+	     */
+	     
+	    if (!skb->acked) 
+	    {
+		    if(sk->debug)
+			    printk("Ack past end of seq packet.\n");
+		    tcp_send_ack(sk);
+		    tcp_send_delayed_ack(sk,HZ/2);
+	    }
 	}
 }
 
@@ -1276,7 +1332,7 @@ static void tcp_queue(struct sk_buff * skb, struct sock * sk,
  */
 
 static int tcp_data(struct sk_buff *skb, struct sock *sk, 
-	 unsigned long saddr, unsigned short len)
+	 unsigned long saddr, unsigned int len)
 {
 	struct tcphdr *th;
 	u32 new_seq, shut_seq;
@@ -1299,7 +1355,7 @@ static int tcp_data(struct sk_buff *skb, struct sock *sk,
 		 *	(someone sent us dataless, boring frame)
 		 */
 		if (!th->ack)
-			tcp_send_ack(sk->sent_seq, sk->acked_seq,sk, th, saddr);
+			tcp_send_ack(sk);
 		kfree_skb(skb, FREE_READ);
 		return(0);
 	}
@@ -1361,30 +1417,8 @@ static int tcp_data(struct sk_buff *skb, struct sock *sk,
 
 #endif
 
-	tcp_queue(skb, sk, th, saddr);
+	tcp_queue(skb, sk, th);
 
-	/*
-	 *	If we've missed a packet, send an ack.
-	 *	Also start a timer to send another.
-	 */
-	 
-	if (!skb->acked) 
-	{
-		tcp_send_ack(sk->sent_seq, sk->acked_seq, sk, th, saddr);
-		sk->ack_backlog++;
-		tcp_reset_xmit_timer(sk, TIME_WRITE, min(sk->ato, HZ/2));
-	}
-
-	/*
-	 *	Now tell the user we may have some data. 
-	 */
-	 
-	if (!sk->dead) 
-	{
-        	if(sk->debug)
-        		printk("Data wakeup.\n");
-		sk->data_ready(sk,0);
-	} 
 	return(0);
 }
 
@@ -1701,9 +1735,9 @@ int tcp_rcv(struct sk_buff *skb, struct device *dev, struct options *opt,
 				{
 					/* A valid ack from a different connection
 					   start. Shouldn't happen but cover it */
-                 			tcp_statistics.TcpAttemptFails++;
-                                        tcp_send_reset(daddr, saddr, th,
-                                                sk->prot, opt,dev,sk->ip_tos,sk->ip_ttl);
+	         			tcp_statistics.TcpAttemptFails++;
+	                                tcp_send_reset(daddr, saddr, th,
+	                                        sk->prot, opt,dev,sk->ip_tos,sk->ip_ttl);
 					kfree_skb(skb, FREE_READ);
 					return 0;
 				}
@@ -1715,7 +1749,7 @@ int tcp_rcv(struct sk_buff *skb, struct device *dev, struct options *opt,
 				sk->acked_seq = skb->seq+1;
 				sk->lastwin_seq = skb->seq+1;
 				sk->fin_seq = skb->seq;
-				tcp_send_ack(sk->sent_seq,sk->acked_seq,sk,th,sk->daddr);
+				tcp_send_ack(sk);
 				tcp_set_state(sk, TCP_ESTABLISHED);
 				tcp_options(sk,th);
 				sk->dummy_th.dest=th->source;
@@ -1810,7 +1844,7 @@ int tcp_rcv(struct sk_buff *skb, struct device *dev, struct options *opt,
 	
 	if (!tcp_sequence(sk, skb->seq, skb->end_seq-th->syn))
 	{
-		bad_tcp_sequence(sk, th, len, opt, saddr, dev);
+		bad_tcp_sequence(sk, th, skb->end_seq-th->syn, dev);
 		kfree_skb(skb, FREE_READ);
 		return 0;
 	}

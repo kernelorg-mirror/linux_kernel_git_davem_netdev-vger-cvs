@@ -75,7 +75,7 @@
  *	Arnt Gulbrandsen	:	ip_build_xmit
  *		Alan Cox	:	Per socket routing cache
  *		Alan Cox	:	Fixed routing cache, added header cache.
- *		Alan Cox	:	Loopback didnt work right in original ip_build_xmit - fixed it.
+ *		Alan Cox	:	Loopback didn't work right in original ip_build_xmit - fixed it.
  *		Alan Cox	:	Only send ICMP_REDIRECT if src/dest are the same net.
  *		Alan Cox	:	Incoming IP option handling.
  *		Alan Cox	:	Set saddr on raw output frames as per BSD.
@@ -447,6 +447,15 @@ int ip_rcv(struct sk_buff *skb, struct device *dev, struct packet_type *pt)
 				return 0;
 			skb->dev = dev;
 			iph=skb->h.iph;
+#ifdef CONFIG_IP_MASQUERADE
+			if (ip_fw_demasquerade(&skb,dev))
+			{
+				struct iphdr *iph=skb->h.iph;
+				if (ip_forward(skb, dev, IPFWD_MASQUERADED, iph->daddr))
+					kfree_skb(skb, FREE_WRITE);
+				return 0;
+			}
+#endif
 		}
 
 		/*
@@ -563,7 +572,7 @@ int ip_rcv(struct sk_buff *skb, struct device *dev, struct packet_type *pt)
 #ifdef CONFIG_IP_MROUTE		 
 		/*
 		 *	Forward the last copy to the multicast router. If
-		 *	there is a pending raw deliery however make a copy
+		 *	there is a pending raw delivery however make a copy
 		 *	and forward that.
 		 */
 		 

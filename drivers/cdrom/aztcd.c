@@ -1,5 +1,5 @@
 #define AZT_VERSION "2.2"
-/*      $Id: aztcd.c,v 2.20 1996/03/12 18:31:23 root Exp root $
+/*      $Id: aztcd.c,v 1.7 1996/04/04 12:42:37 davem Exp $
 	linux/drivers/block/aztcd.c - AztechCD268 CDROM driver
 
 	Copyright (C) 1994,95,96 Werner Zimmermann(zimmerma@rz.fht-esslingen.de)
@@ -696,7 +696,7 @@ static int aztcd_ioctl(struct inode *ip, struct file *fp, unsigned int cmd, unsi
 			      ms.addr.msf.frame, DiskInfo.lastSession.min,
 			      DiskInfo.lastSession.sec, DiskInfo.lastSession.frame);
 		  else
-		      printk("atzcd multisession %d, lba:0x%08x [%02x:%02x.%02x])\n",
+		      printk("aztcd multisession %d, lba:0x%08x [%02x:%02x.%02x])\n",
 			      ms.xa_flag, ms.addr.lba, DiskInfo.lastSession.min,
 			      DiskInfo.lastSession.sec, DiskInfo.lastSession.frame);
 #endif

@@ -6,12 +6,12 @@
  *
  * Module         : sk_g16.c
  *
- * Version        : $Revision: 1.1 $
+ * Version        : $Revision: 1.5 $
  *
  * Author         : Patrick J.D. Weichmann
  *
  * Date Created   : 94/05/26
- * Last Updated   : $Date: 1994/06/30 16:25:15 $
+ * Last Updated   : $Date: 1996/03/07 06:33:41 $
  *
  * Description    : Schneider & Koch G16 Ethernet Device Driver for
  *                  Linux Kernel >= 1.1.22
@@ -19,7 +19,7 @@
  *
 -*/
 
-static const char *rcsid = "$Id: sk_g16.c,v 1.1 1994/06/30 16:25:15 root Exp $";
+static const char *rcsid = "$Id: sk_g16.c,v 1.5 1996/03/07 06:33:41 davem Exp $";
 
 /*
  * The Schneider & Koch (SK) G16 Network device driver is based
@@ -1722,7 +1722,7 @@ static struct enet_statistics *SK_get_stats(struct device *dev)
  * Globals        : None
  * Update History :
  *     YY/MM/DD  uid  Description
- *     95/10/18  ACox  Noew multicast calling scheme
+ *     95/10/18  ACox  New multicast calling scheme
 -*/
 
 

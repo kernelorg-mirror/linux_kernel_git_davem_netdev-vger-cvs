@@ -19,12 +19,12 @@
  the Free Software Foundation, 675 Mass Ave, Cambridge, MA 02139, USA.
 
  *
- $Source: /home/bas/distr/ftape-2.03b/RCS/qic117.h,v $
- $Author: bas $
+ $Source: /vger/u4/cvs/linux/drivers/char/ftape/qic117.h,v $
+ $Author: davem $
  *
- $Revision: 1.27 $
- $Date: 1995/05/01 19:02:20 $
- $State: Beta $
+ $Revision: 1.1 $
+ $Date: 1996/03/14 08:35:53 $
+ $State: Exp $
  *
  *      This file contains QIC-117 spec. related definitions
  *      for the QIC-40/80 floppy-tape driver for Linux.
@@ -261,7 +261,7 @@ typedef struct {
   /*27*/ { "Software Reset Occurred", 0, },\
   /*28*/ { "Diagnostic Mode 1 Error", 1, },\
   /*29*/ { "Diagnostic Mode 2 Error", 1, },\
-  /*30*/ { "Command Received During Non-Interruptable Process", 1, },\
+  /*30*/ { "Command Received During Non-Interruptible Process", 1, },\
   /*31*/ { "Rate or Format Selection Error", 1, },\
   /*32*/ { "Illegal Command While in High Speed Mode", 1, },\
   /*33*/ { "Illegal Seek Segment Value", 1, },\

@@ -1,4 +1,4 @@
-/* $Id: bitops.h,v 1.21 1996-04-03 02:17:28 davem Exp $
+/* $Id: bitops.h,v 1.22 1996-04-16 08:13:32 davem Exp $
  * bitops.h: Bit string operations on the Sparc.
  *
  * Copyright 1995, David S. Miller (davem@caip.rutgers.edu).
@@ -106,7 +106,7 @@ extern __inline__ unsigned long change_bit(unsigned long nr, SMPVOL void *addr)
 /* The following routine need not be atomic. */
 extern __inline__ unsigned long test_bit(int nr, const SMPVOL void *addr)
 {
-	return 1UL & (((const unsigned int *) addr)[nr >> 5] >> (nr & 31));
+	return ((1UL << (nr & 31)) & (((const unsigned int *) addr)[nr >> 5])) != 0;
 }
 
 /* The easy/cheese version for now. */

@@ -1,4 +1,4 @@
-/* $Id: isdn_ppp.c,v 1.4 1996/02/19 15:25:50 fritz Exp fritz $
+/* $Id: isdn_ppp.c,v 1.1 1996/03/01 06:59:18 davem Exp $
  *
  * Linux ISDN subsystem, functions for synchronous PPP (linklevel).
  *
@@ -19,6 +19,9 @@
  * Foundation, Inc., 675 Mass Ave, Cambridge, MA 02139, USA. 
  *
  * $Log: isdn_ppp.c,v $
+ * Revision 1.1  1996/03/01 06:59:18  davem
+ * Merge to 1.3.69
+ *
  * Revision 1.4  1996/02/19 15:25:50  fritz
  * Bugfix: Sync-PPP packets got compressed twice, when resent due to
  * send-queue-full reject.
@@ -68,7 +71,7 @@ static int isdn_ppp_fill_mpqueue(isdn_net_dev *, struct sk_buff **skb,
 		int BEbyte, int *sqno, int min_sqno);
 #endif
 
-char *isdn_ppp_revision              = "$Revision: 1.4 $";
+char *isdn_ppp_revision              = "$Revision: 1.1 $";
 struct ippp_struct *ippp_table = (struct ippp_struct *) 0;
 
 extern int isdn_net_force_dial_lp(isdn_net_local *);
@@ -859,7 +862,7 @@ int isdn_ppp_xmit(struct sk_buff *skb, struct device *dev)
 		} else {
 			/* skb_push(skb, 5); Done in isdn_net_header () */
 			skb->data[4] = MP_BEGIN_FRAG | MP_END_FRAG;	/* (B)egin & (E)ndbit .. */
-			skb->data[5] = (mp_seqno >> 16) & 0xff;	/* sequence nubmer: 24bit */
+			skb->data[5] = (mp_seqno >> 16) & 0xff;	/* sequence number: 24bit */
 			skb->data[6] = (mp_seqno >> 8) & 0xff;
 			skb->data[7] = (mp_seqno >> 0) & 0xff;
 			skb->data[8] = proto;	/* PID compression */
@@ -868,7 +871,7 @@ int isdn_ppp_xmit(struct sk_buff *skb, struct device *dev)
 	}
 #endif
 	skb->data[0] = 0xff;        /* All Stations */
-	skb->data[1] = 0x03;        /* Unumbered information */
+	skb->data[1] = 0x03;        /* Unnumbered information */
 	skb->data[2] = proto >> 8;
 	skb->data[3] = proto & 0xff;
 

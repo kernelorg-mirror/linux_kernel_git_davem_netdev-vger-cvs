@@ -1,5 +1,5 @@
 static char rcsid[] =
-"$Revision: 1.6 $$Date: 1996/03/14 08:42:49 $";
+"$Revision: 1.7 $$Date: 1996/04/04 12:43:30 $";
 /*
  *  linux/drivers/char/cyclades.c
  *
@@ -24,6 +24,9 @@ static char rcsid[] =
  *   int cy_open(struct tty_struct *tty, struct file *filp);
  *
  * $Log: cyclades.c,v $
+ * Revision 1.7  1996/04/04 12:43:30  davem
+ * Merge to 1.3.83
+ *
  * Revision 1.6  1996/03/14 08:42:49  davem
  * Merge to 1.3.73
  *
@@ -329,7 +332,7 @@ static unsigned char *cy_isa_addresses[] = {
 /* This is the per-card data structure containing address, irq, number of
    channels, etc. This driver supports a maximum of NR_CARDS cards. If
    you need to install more boards, change this constant in the definition
-   bellow. No other change is necesary to support more boards. */
+   bellow. No other change is necessary to support more boards. */
 
 #define NR_CARDS	4
 
@@ -2839,7 +2842,7 @@ cy_init(void)
     /* the code below is responsible to find the boards. Each different
        type of board has its own detection routine. If a board is found,
        the next cy_card structure available is set by the detection
-       routine. These funcions are responsible for checking the availability
+       routine. These functions are responsible for checking the availability
        of cy_card and cy_port data structures and updating the
        cy_next_channel. */
 

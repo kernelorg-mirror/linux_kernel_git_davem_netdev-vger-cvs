@@ -1,4 +1,4 @@
-/* $Id: scc.h,v 1.2 1996/01/03 03:54:29 davem Exp $ */
+/* $Id: scc.h,v 1.3 1996/02/25 07:02:47 davem Exp $ */
 
 #ifndef	_SCC_H
 #define	_SCC_H
@@ -163,7 +163,7 @@ struct scc_stat {
         long spints;            /* Special receiver interrupts */
 
         long txframes;          /* Packets sent */
-        long rxframes;          /* Number of Frames Actally Received */
+        long rxframes;          /* Number of Frames Actually Received */
         long rxerrs;            /* CRC Errors */
         long txerrs;		/* KISS errors */
         
@@ -192,7 +192,7 @@ struct scc_modem {
 };
 
 struct ioctl_command {
-	int  	 command;	/* one of the KISS-Commands devined above */
+	int  	 command;	/* one of the KISS-Commands defined above */
 	unsigned param;		/* KISS-Param */
 };
 

@@ -1703,6 +1703,5 @@ void ld_mmu_sun4c(void)
 
 	/* These should _never_ get called with two level tables. */
 	pgd_set = 0;
-	pgd_reuse = 0;
 	pgd_page = 0;
 }

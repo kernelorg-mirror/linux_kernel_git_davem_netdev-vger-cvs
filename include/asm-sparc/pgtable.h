@@ -1,4 +1,4 @@
-/* $Id: pgtable.h,v 1.43 1996-04-08 08:34:18 davem Exp $ */
+/* $Id: pgtable.h,v 1.44 1996-04-16 08:13:36 davem Exp $ */
 #ifndef _SPARC_PGTABLE_H
 #define _SPARC_PGTABLE_H
 
@@ -171,7 +171,6 @@ extern int (*pgd_none)(pgd_t);
 extern int (*pgd_bad)(pgd_t);
 extern int (*pgd_present)(pgd_t);
 extern void (*pgd_clear)(pgd_t *);
-extern void (*pgd_reuse)(pgd_t *);
 
 /*
  * The following only work if pte_present() is true.

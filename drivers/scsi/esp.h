@@ -316,7 +316,7 @@ extern const char *esp_info(struct Scsi_Host *);
 extern int esp_queue(Scsi_Cmnd *, void (*done)(Scsi_Cmnd *));
 extern int esp_command(Scsi_Cmnd *);
 extern int esp_abort(Scsi_Cmnd *);
-extern int esp_reset(Scsi_Cmnd *);
+extern int esp_reset(Scsi_Cmnd *, int);
 
 extern struct proc_dir_entry proc_scsi_esp;
 

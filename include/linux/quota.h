@@ -33,7 +33,7 @@
  * OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF
  * SUCH DAMAGE.
  *
- * Version: $Id: quota.h,v 1.1 1996/01/03 03:09:03 davem Exp $
+ * Version: $Id: quota.h,v 1.2 1996/02/25 07:02:41 davem Exp $
  */
 
 #ifndef _LINUX_QUOTA_
@@ -69,8 +69,6 @@
 #define MAXQUOTAS 2
 #define USRQUOTA  0		/* element used for user quotas */
 #define GRPQUOTA  1		/* element used for group quotas */
-
-#include <linux/mount.h>
 
 /*
  * Definitions for the default names of the quotas files.
@@ -150,8 +148,10 @@ struct dqstats {
 
 #ifdef __KERNEL__
 
+#include <linux/mount.h>
+
 /*
- * Maximum lenght of a message generated in the quota system,
+ * Maximum length of a message generated in the quota system,
  * that needs to be kicked onto the tty.
  */
 #define MAX_QUOTA_MESSAGE 75

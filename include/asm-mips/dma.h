@@ -1,4 +1,4 @@
-/* $Id: dma.h,v 1.2 1996/01/03 03:52:06 davem Exp $
+/* $Id: dma.h,v 1.3 1996/03/16 05:27:18 davem Exp $
  * linux/include/asm/dma.h: Defines for using and allocating dma channels.
  * Written by Hennus Bergman, 1992.
  * High DMA channel support & info by Hannu Savolainen
@@ -75,9 +75,9 @@
 
 /*
  * The maximum address that we can perform a DMA transfer to on this platform
- * This discribes only the PC style part of the DMA logic like on Deskstations
+ * This describes only the PC style part of the DMA logic like on Deskstations
  * or Acer PICA but not the much more versatile DMA logic used for the
- * local devices on Acer PICA or Mangnums.
+ * local devices on Acer PICA or Magnums.
  */
 #define MAX_DMA_ADDRESS		0x1000000
 

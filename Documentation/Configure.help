@@ -314,7 +314,7 @@ CONFIG_MIPS_MAGNUM_4000
   have access to a machine on the Internet that has one of the
   programs lynx, netscape or Mosaic).
 
-Support for Olivetty M700
+Support for Olivetti M700
 CONFIG_OLIVETTI_M700
   This is a machine with a R4000 100 MHz CPU. To compile a Linux
   kernel that runs on these, say Y here. For details about Linux
@@ -422,6 +422,12 @@ CONFIG_ALPHA_AVANTI
 ### Add info about Platform2000, EB164
 ###
 
+Is it really a true XL
+CONFIG_ALPHA_XL
+  If your Avanti Machine is of type XL (a.k.a. "Windows NT Dream
+  Machine") (as opposed to Mustang (AS200), M3 (AS250) or Avanti
+  (AS400)), say Y, otherwise N.
+
 Limit memory to low 16MB
 CONFIG_MAX_16M
   This is for some buggy motherboards which cannot properly deal with
@@ -498,7 +504,7 @@ CONFIG_PCI
 PCI bridge optimization (experimental)
 CONFIG_PCI_OPTIMIZE
   This can improve access times for some hardware devices under
-  certain BIOSes if your computer uses a PCI bussystem. This is
+  certain BIOSes if your computer uses a PCI bus system. This is
   recommended; say Y.
 
 Intel 430FX (Triton) chipset DMA support
@@ -710,13 +716,18 @@ CONFIG_IP_FORWARD
   traffic from one of the local computers and destined for an outside
   host is changed by your box so that it appears to come from you),
   you'll have to say Y here and also to IP firewalling and IP
-  masquerading below. You should say Y here also if you want to
+  masquerading below. You should also say Y here if you want to
   configure your box as a SLIP (the protocol for sending internet
   traffic over telephone lines) or PPP (a better SLIP) server for
   other people to dial into and your box is connected to a local
   network at the same time. You would then most likely use proxy-ARP
   (Address Resolution Protocol), explained in the Proxy-Arp mini howto
-  on sunsite in /pub/Linux/docs/HOWTO/mini. If unsure, say N.
+  on sunsite in /pub/Linux/docs/HOWTO/mini. You also need to say Y
+  here if you want to run mrouted in order to do multicast routing as
+  used on the MBONE (a high bandwidth network on top of the internet
+  which carries audio and video broadcasts) for example. In this case,
+  say Y to "IP: multicasting" and "IP: multicast routing" as well. If
+  unsure, say N.
 
 IP: multicasting
 CONFIG_IP_MULTICAST
@@ -842,9 +853,12 @@ CONFIG_IP_ALIAS
 IP: multicast routing(in progress)
 CONFIG_IP_MROUTE
   This is used if you want your machine to act as a router for IP
-  packets that have several destination addresses. Information about
-  the multicast capabilities of the various network cards is contained
-  in drivers/net/README.multicast. If you haven't heard about it, you
+  packets that have several destination addresses. It is needed on the
+  MBONE, a high bandwidth network on top of the internet which carries
+  audio and video broadcasts. In order to do that, you would most
+  likely run the program mrouted. Information about the multicast
+  capabilities of the various network cards is contained in
+  drivers/net/README.multicast. If you haven't heard about it, you
   don't need it.
 
 PC/TCP compatibility mode
@@ -1032,6 +1046,13 @@ CONFIG_BPQETHER
   useful if some other computer on your local network has a direct
   amateur radio connection.
 
+Bridging (test)
+CONFIG_BRIDGE
+  Enables bridge mode support in the box. This allows you to use a Linux
+  box (suitably configured) as an ethernet bridge including 802.1 spanning
+  tree support. This is in test. There are a small batch of changes before
+  final release but it should work nicely.
+
 Kernel/User network link driver(ALPHA)
 CONFIG_NETLINK
   This driver allows for two-way communication between certain parts
@@ -1132,6 +1153,9 @@ CONFIG_SCSI_AUTO_BIOSP
   determine the mapping used under the other operating systems (e.g.
   DOS), and set these parameters to the determined values, or if the
   disk has no valid partition table, to an optimal value.
+###
+### What are the advantages/disadvantages? What is a safe value?
+###
 
 AdvanSys SCSI support
 CONFIG_SCSI_ADVANSYS
@@ -1197,26 +1221,33 @@ CONFIG_SCSI_BUSLOGIC
   You might also want to read the SCSI-HOWTO, available via anonymous
   ftp from sunsite.unc.edu:/pub/Linux/docs/HOWTO.
  
-EATA-DMA (DPT,NEC&ATT for ISA,EISA,PCI) support
+DTC3180/3280 SCSI support
+CONFIG_SCSI_DTC3280
+  This is support for DTC 3180/3280 SCSI Host Adaptors.  It does not
+  use IRQ's.  It does not support parity on the SCSI bus.
+ 
+EATA-DMA (DPT, NEC, ATT, Olivetti for ISA, EISA, PCI) support
 CONFIG_SCSI_EATA_DMA
-  This is support for a SCSI host adaptor. Please read the
-  SCSI-HOWTO, available via ftp (user: anonymous) at
-  sunsite.unc.edu:/pub/Linux/docs/HOWTO. If it doesn't work out of the
-  box, you may have to change some settings in
-  drivers/scsi/eata_dma.h. This driver is also available as a module (
-  = code which can be inserted in and removed from the running kernel
-  whenever you want). If you want to compile it as a module, say M
-  here and read Documentation/modules.txt.
+  This is support for the EATA-DMA protocol compliant SCSI Host Adaptors
+  like the SmartCache III/IV, SmartRAID controller families and the DPT 
+  PM2011B and PM2012B controllers.  
+  Please read the SCSI-HOWTO, available via ftp (user: anonymous) at
+  sunsite.unc.edu:/pub/Linux/docs/HOWTO. 
+  This driver is also available as a module (= code which can be inserted 
+  in and removed from the running kernel whenever you want). If you want 
+  to compile it as a module, say M here and read Documentation/modules.txt.
 
 EATA-PIO (old DPT PM2001, PM2012A) support
 CONFIG_SCSI_EATA_PIO
-  This driver supports all EATA-PIO SCSI host adaptors. You might want
-  to have a look at the settings in drivers/scsi/eata_pio.h and at the
-  SCSI-HOWTO, available via ftp (user: anonymous) at
-  sunsite.unc.edu:/pub/Linux/docs/HOWTO.  If you want to compile this
-  as a module ( = code which can be inserted in and removed from the
-  running kernel whenever you want), say M here and read
-  Documentation/modules.txt.
+  This driver supports all EATA-PIO protocol compliant SCSI Host Adaptors
+  like the DPT PM2001 and the PM2012A. EATA-DMA compliant HBAs can also use 
+  this driver but are discuraged from doing so, since this driver only 
+  supports harddisks and lacks numerous features.
+  You might want to have a look at the SCSI-HOWTO, available via ftp 
+  (user: anonymous) at sunsite.unc.edu:/pub/Linux/docs/HOWTO.  
+  If you want to compile this as a module ( = code which can be inserted 
+  in and removed from the running kernel whenever you want), say M here 
+  and read Documentation/modules.txt.
 
 UltraStor 14F/34F support
 CONFIG_SCSI_U14_34F
@@ -1284,6 +1315,18 @@ CONFIG_SCSI_NCR53C7xx
   = code which can be inserted in and removed from the running kernel
   whenever you want). If you want to compile it as a module, say M
   here and read Documentation/modules.txt.
+
+always negotiate synchronous transfers
+CONFIG_SCSI_NCR53C7xx_sync
+  In general, this is good; however, it is a bit dangerous since there
+  are some broken SCSI devices out there. Take your chances. Safe bet
+  is N.
+
+allow FAST-SCSI [10MHz]
+CONFIG_SCSI_NCR53C7xx_FAST
+  This will enable 10MHz FAST-SCSI transfers with your host
+  adaptor. Some systems have problems with that speed, so it's safest
+  to say N here.
  
 Always IN2000 SCSI support (test release)
 CONFIG_SCSI_IN2000
@@ -1606,10 +1649,10 @@ CONFIG_DLCI
   that has one of the programs lynx, netscape or Mosaic.) To use frame
   relay, you need supporting hardware (FRAD) and certain programs from
   the net-tools package as explained in
-  Documentation/framerelay.txt. This driver is also available as a
-  module ( = code which can be inserted in and removed from the
-  running kernel whenever you want). If you want to compile it as a
-  module, say M here and read Documentation/modules.txt.
+  Documentation/networking/framerelay.txt. This driver is also
+  available as a module ( = code which can be inserted in and removed
+  from the running kernel whenever you want). If you want to compile
+  it as a module, say M here and read Documentation/modules.txt.
 
 Max open DLCI
 CONFIG_DLCI_COUNT 
@@ -1824,7 +1867,7 @@ CONFIG_VORTEX
 Other ISA cards
 CONFIG_NET_ISA
   If your network (ethernet) card hasn't been mentioned yet and its
-  bussystem (that's the way the components of the card talk to each
+  bus system (that's the way the components of the card talk to each
   other) is ISA (as opposed to EISA, VLB or PCI), say Y. Make sure you
   know the name of your card. Read the Ethernet-HOWTO, available via
   ftp (user: anonymous) in sunsite.unc.edu:/pub/Linux/docs/HOWTO. If
@@ -2579,20 +2622,17 @@ CONFIG_NFS_FS
   about 27 kB. This filesystem is also available as a module ( = code
   which can be inserted in and removed from the running kernel
   whenever you want). If you want to compile it as a module, say M
-  here and read Documentation/modules.txt. If you don't know what all
-  this is about, say N.
+  here and read Documentation/modules.txt. If you configure a diskless
+  machine which will mount its root filesystem over nfs, you cannot
+  compile this driver as a module. If you don't know what all this is
+  about, say N.
 
 Root file system on NFS
 CONFIG_ROOT_NFS
   If you want your Linux box to mount its whole root filesystem from
   some other computer over the net via NFS (presumably because your
-  box doesn't have a harddisk), say Y here. You will then have to
-  specify the directory that should be remotely mounted with the
-  "root" kernel command line option at boot time. See the
-  documentation of your boot loader (lilo or loadlin) about how to
-  pass options to the kernel. The lilo procedure is also explained in
-  the SCSI-HOWTO, available via ftp (user: anonymous) in
-  sunsite.unc.edu:/pub/Linux/docs/HOWTO.) Most people say N here.
+  box doesn't have a harddisk), say Y. Read Documentation/nfsroot.txt
+  for details. Most people say N here.
 
 BOOTP support
 CONFIG_RNFS_BOOTP
@@ -2604,7 +2644,8 @@ CONFIG_RNFS_BOOTP
   booting Linux and does BOOTP itself, providing all necessary
   information on the kernel command line, you can say N here.
   If unsure, say Y. Note that in case you want to use BOOTP, a BOOTP
-  server must be operating on your network.
+  server must be operating on your network. Read
+  Documentation/nfsroot.txt for details.
 
 RARP support
 CONFIG_RNFS_RARP
@@ -2613,7 +2654,8 @@ CONFIG_RNFS_RARP
   of your computer to be discovered automatically using the RARP
   protocol (an older protocol which is being obsoleted by BOOTP), say
   Y here. Note that in case you want to use RARP, a RARP server must be
-  operating on your network.
+  operating on your network. Read Documentation/nfsroot.txt for
+  details. 
 
 ISO9660 cdrom filesystem support
 CONFIG_ISO9660_FS
@@ -2712,6 +2754,14 @@ CONFIG_SERIAL
   other. Most people will say Y here however, so that they can use
   serial mice, modems and similar devices connecting to the standard
   serial ports.
+
+Digiboard PC/X Support
+CONFIG_DIGI
+  This is a driver for the Digiboard PC/Xe, PC/Xi, and PC/Xeve cards
+  that give you many serial ports. You would need something like this
+  to connect more than two modems to your linux box, for instance in
+  order to become a BBS. If you have a card like that, say Y here and
+  read the file Documentation/digiboard.txt.
 
 Cyclades async mux support
 CONFIG_CYCLADES
@@ -2898,7 +2948,7 @@ CONFIG_APM_IGNORE_USER_SUSPEND
   compliant APM BIOS, you want to say N.  However, on the NEC Versa M
   series notebooks, it is necessary to say Y because of a BIOS bug.
 
-Enable APM features
+Enable APM at boot time
 CONFIG_APM_DO_ENABLE
   Enable APM features at boot time.  From page 36 of the APM BIOS
   specification: "When disabled, the APM BIOS does not automatically
@@ -2985,6 +3035,20 @@ CONFIG_SOFT_WATCHDOG
   A software monitoring watchdog. This will fail to reboot your system
   from some situations that the hardware watchdog will recover
   from. Equally it's a lot cheaper to install.
+
+Enhanced Real Time Clock Support
+CONFIG_RTC
+  If you enable this option and create a character special file
+  /dev/rtc with major number 10 and minor number 135 using mknod
+  ("man mknod"), you will get access to the real time clock built
+  into your computer. It can be used to generate signals from as
+  low as 1Hz up to 8192Hz, and can also be used as a 24 hour alarm.
+  It reports status information via the file /proc/rtc and its 
+  behaviour is set by various ioctls on /dev/rtc. People running
+  SMP versions of Linux should enable this option to read and set
+  the RTC clock in a SMP compatible fashion. If you think you
+  have a use for such a device (such as periodic data sampling), then 
+  say Y here, and go read the file Documentation/rtc.txt for details.
 
 Sound card support
 CONFIG_SOUND
@@ -3090,7 +3154,7 @@ CONFIG_AP1000
 # LocalWords:  unc edu docs emu README kB BLK DEV FD Thinkpad fd MFM RLL IDE gz
 # LocalWords:  cdrom harddisk diskless netboot nfs xzvf ATAPI MB harddrives ide
 # LocalWords:  HD harddisks CDROMs IDECD NEC MITSUMI filesystem XT XD PCI bios
-# LocalWords:  ISA EISA Microchannel VESA BIOSes bussystem IPC SYSVIPC ipc Ctrl
+# LocalWords:  ISA EISA Microchannel VESA BIOSes IPC SYSVIPC ipc Ctrl
 # LocalWords:  BINFMT Linkable http ac uk jo html GCC Sparc AVANTI CABRIOLET EB
 # LocalWords:  netscape gcc LD CC toplevel MODVERSIONS insmod rmmod modprobe IP
 # LocalWords:  genksyms INET loopback gatewaying ethernet internet PPP ARP Arp
@@ -3127,12 +3191,12 @@ CONFIG_AP1000
 # LocalWords:  pppd Zilog ZS soundcards SRM bootloader ez mainmenu rarp ipfwadm
 # LocalWords:  RTNETLINK mknod xos MTU lwared Macs mac netatalk macs cs Wolff
 # LocalWords:  dartmouth flowerpt MultiMaster FlashPoint tudelft etherexpress
-# LocalWords:  ICL EtherTeam ETH IDESCSI TXC dmesg httpd hlt sjc barlow dlp mtu
+# LocalWords:  ICL EtherTeam ETH IDESCSI TXC SmartRAID SmartCache
 # LocalWords:  thesphere TwoServers BOOTP DHCP ncpfs BPQETHER BPQ chipsets MG
 # LocalWords:  bsd comp Sparcstation le SunOS ie Gracilis PackeTwin PT pt LU FX
 # LocalWords:  FX TEAC SoundBlaster CR CreativeLabs LCS mS ramdisk IDETAPE cmd
 # LocalWords:  Vertos Genoa Funai hsfs NCP NetWare tgz APM apm ioctls UltraLite
-# LocalWords:  TravelMate CDT LCD backlight VC RPC Mips Olivetty DECStation AXP
+# LocalWords:  TravelMate CDT LCD backlight VC RPC Mips DECStation AXP
 # LocalWords:  PMAX MILO Alphas Multia Tseng linuxelf endian mipsel mips drv HT
 # LocalWords:  KERNELD kerneld callouts AdvanSys advansys diskquotas Admin WDT
 # LocalWords:  wdt hdb hdc bugfix SiS vlb Acculogic CSA DTC dtc Holtek ht QDI
@@ -3146,4 +3210,6 @@ CONFIG_AP1000
 # LocalWords:  ibp md ARCnet ether encap NDIS arcether ODI Amigas AmiTCP NetBSD
 # LocalWords:  initrd tue util DES funet des OnNet BIOSP smc Travan Iomega CMS
 # LocalWords:  FC DC dc PPA IOMEGA's ppa RNFS FMV Fujitsu ARPD arpd loran layes
-# LocalWords:  FRAD indiana framerelay DLCI DCLIs Sangoma SDLA
+# LocalWords:  FRAD indiana framerelay DLCI DCLIs Sangoma SDLA mrouted sync sec
+# LocalWords:  Starmode Metricom MosquitoNet mosquitonet kbit nfsroot Digiboard
+# LocalWords:  DIGI Xe Xeve digiboard UMISC touchscreens

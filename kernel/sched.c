@@ -219,7 +219,7 @@ static void process_timeout(unsigned long __data)
 }
 
 /*
- * This is the function that decides how desireable a process is..
+ * This is the function that decides how desirable a process is..
  * You can weigh different processes against each other depending
  * on what CPU they've run on lately etc to try to handle cache
  * and TLB miss penalties.
@@ -392,18 +392,6 @@ asmlinkage void schedule(void)
 			add_timer(&timer);
 		}
 		get_mmu_context(next);
-#if 0
-		cli();
-		printk("CPU[%d]: switch %s[%d] --> %s[%d] ", smp_processor_id(),
-		       prev->comm, prev->pid,
-		       next->comm, next->pid);
-		printk("scount=%d kcount=%d nld=%d pld=%d --> "
-		       "kcount=%d scount=%d\n",
-		       syscall_count, kernel_counter,
-		       next->lock_depth, syscall_count,
-		       (kernel_counter + (next->lock_depth - syscall_count)),
-		       next->lock_depth);
-#endif
 		switch_to(prev,next);
 		if (timeout)
 			del_timer(&timer);
@@ -958,8 +946,13 @@ static void update_process_times(unsigned long ticks, unsigned long system)
 			smp_idle_count[i]++;
 #endif
 		p = current_set[i];
+#ifdef __SMP__
+#ifdef __sparc__
+		/* Need this until Alan closes the boot time window. */
 		if(!p)
 			continue;
+#endif
+#endif
 		/*
 		 * Do we have a real process?
 		 */
@@ -1112,7 +1105,7 @@ asmlinkage int sys_getegid(void)
 
 /*
  * This has been replaced by sys_setpriority.  Maybe it should be
- * moved into the arch depedent tree for those ports that require
+ * moved into the arch dependent tree for those ports that require
  * it for backward compatibility?
  */
 asmlinkage int sys_nice(int increment)

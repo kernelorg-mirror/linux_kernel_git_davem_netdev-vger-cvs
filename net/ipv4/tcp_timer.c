@@ -22,6 +22,11 @@
 
 #include <net/tcp.h>
 
+void tcp_delack_timer(unsigned long data)
+{
+	tcp_send_ack((struct sock *) data);
+}
+
 /*
  *	Reset the retransmission timer
  */
@@ -176,33 +181,6 @@ static int tcp_write_timeout(struct sock *sk)
  */
 static void tcp_time_write_timeout(struct sock * sk)
 {
-	struct sk_buff *skb;
-	unsigned long flags;
-
-	save_flags(flags);
-	cli();
-	skb = sk->send_head;
-	if (!skb) {
-		if (sk->ack_backlog)
-			tcp_read_wakeup(sk);
-		restore_flags(flags);
-		return;
-	} 
-
-	/*
-	 *	Kicked by a delayed ack. Reset timer
-	 *	correctly now
-	 */
-	if (jiffies < skb->when + sk->rto) 
-	{
-		if (sk->ack_backlog)
-			tcp_read_wakeup(sk);
-		tcp_reset_xmit_timer (sk, TIME_WRITE, skb->when + sk->rto - jiffies);
-		restore_flags(flags);
-		return;
-	}
-
-	restore_flags(flags);
 	/*
 	 *	Retransmission
 	 */

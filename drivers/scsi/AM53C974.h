@@ -10,7 +10,7 @@
  * 	drew@colorado.edu
  *	+1 (303) 666-5836
  *
- *  The AM53C974_nobios_detect code was origininally developed by
+ *  The AM53C974_nobios_detect code was originally developed by
  *   Robin Cutshaw (robin@xfree86.org) and is used here in a 
  *   modified form.
  *
@@ -22,6 +22,9 @@
 
 /*
  * $Log: AM53C974.h,v $
+ * Revision 1.2  1996/03/08 01:25:10  davem
+ * Missed some things during the last merge...
+ *
  */
 
 #ifndef AM53C974_H

@@ -117,7 +117,7 @@
 struct icmp_mib icmp_statistics;
 
 /* An array of errno for error messages from dest unreach. */
-/* RFC 1122: 3.2.2.1 States that NET_UNREACH, HOS_UNREACH and SR_FAIELD MUST be considered 'transient errrs'. */
+/* RFC 1122: 3.2.2.1 States that NET_UNREACH, HOS_UNREACH and SR_FAIELD MUST be considered 'transient errs'. */
 
 struct icmp_err icmp_err_convert[] = {
   { ENETUNREACH,	0 },	/*	ICMP_NET_UNREACH	*/
@@ -136,7 +136,7 @@ struct icmp_err icmp_err_convert[] = {
 };
 
 /*
- *	A spare long used to speed up statistics udpating
+ *	A spare long used to speed up statistics updating
  */
  
 unsigned long dummy;
@@ -495,7 +495,9 @@ static void icmp_redirect(struct icmphdr *icmph, struct sk_buff *skb, struct dev
 	/*
 	 *	We are a router. Routers should not respond to ICMP_REDIRECT messages.
 	 */
-	printk(KERN_INFO "icmp: ICMP redirect from %s on %s ignored.\n", in_ntoa(source), dev->name);
+	printk(KERN_INFO "icmp: ICMP redirect ignored. dest = %s, "
+	       "orig gw = %s, \"new\" gw = %s, device = %s.\n", in_ntoa(ip),
+		in_ntoa(source), in_ntoa(icmph->un.gateway), dev->name);
 #else	
 	switch(icmph->code & 7) 
 	{

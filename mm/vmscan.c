@@ -5,7 +5,7 @@
  *
  *  Swap reorganised 29.12.95, Stephen Tweedie.
  *  kswapd added: 7.1.96  sct
- *  Version: $Id: vmscan.c,v 1.6 1996/04/03 06:28:57 davem Exp $
+ *  Version: $Id: vmscan.c,v 1.7 1996/04/04 12:54:59 davem Exp $
  */
 
 #include <linux/mm.h>
@@ -83,11 +83,12 @@ static inline int try_to_swap_out(struct task_struct * tsk, struct vm_area_struc
 		return 0;
 
 	page_map = mem_map + MAP_NR(page);
-	if (page_map->reserved || page_map->locked ||
-	    (dma && !page_map->dma))
+	if (PageReserved(page_map)
+	    || PageLocked(page_map)
+	    || (dma && !PageDMA(page_map)))
 		return 0;
 	/* Deal with page aging.  Pages age from being unused; they
-	 * rejuvinate on being accessed.  Only swap old pages (age==0
+	 * rejuvenate on being accessed.  Only swap old pages (age==0
 	 * is oldest). */
 	if ((pte_dirty(pte) && delete_from_swap_cache(MAP_NR(page))) 
 	    || pte_young(pte))  {
@@ -361,7 +362,7 @@ int try_to_free_page(int priority, int dma, int wait)
 int kswapd(void *unused)
 {
 	int i;
-	char *revision="$Revision: 1.6 $", *s, *e;
+	char *revision="$Revision: 1.7 $", *s, *e;
 	
 	current->session = 1;
 	current->pgrp = 1;

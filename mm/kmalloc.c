@@ -345,6 +345,7 @@ void kfree(void *ptr)
 	    (p->bh_flags != MF_USED)) {
 		printk("kfree of non-kmalloced memory: %p, next= %p, order=%d\n",
 		       p, page->next, page->order);
+		panic("foo");
 		return;
 	}
 	size = p->bh_length;

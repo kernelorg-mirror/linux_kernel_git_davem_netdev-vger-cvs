@@ -1,4 +1,4 @@
-/* $Id: srmmu.c,v 1.52 1996-04-12 06:52:39 davem Exp $
+/* $Id: srmmu.c,v 1.53 1996-04-16 08:02:58 davem Exp $
  * srmmu.c:  SRMMU specific routines for memory management.
  *
  * Copyright (C) 1995 David S. Miller  (davem@caip.rutgers.edu)
@@ -164,11 +164,6 @@ static int srmmu_pgd_present(pgd_t pgd)
 { return ((pgd_val(pgd) & SRMMU_ET_MASK) == SRMMU_ET_PTD); }
 
 static void srmmu_pgd_clear(pgd_t * pgdp)     { set_pte((pte_t *)pgdp, __pte(0)); }
-static void srmmu_pgd_reuse(pgd_t *pgdp)
-{
-	if (!mem_map[MAP_NR(pgdp)].reserved)
-		mem_map[MAP_NR(pgdp)].count++;
-}
 
 static int srmmu_pte_write(pte_t pte)         { return pte_val(pte) & SRMMU_WRITE; }
 static int srmmu_pte_dirty(pte_t pte)         { return pte_val(pte) & SRMMU_DIRTY; }
@@ -2321,7 +2316,6 @@ void ld_mmu_srmmu(void)
 	pgd_bad = srmmu_pgd_bad;
 	pgd_present = srmmu_pgd_present;
 	pgd_clear = srmmu_pgd_clear;
-	pgd_reuse = srmmu_pgd_reuse;
 
 	mk_pte = srmmu_mk_pte;
 	pgd_set = srmmu_pgd_set;
