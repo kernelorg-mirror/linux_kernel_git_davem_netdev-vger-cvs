@@ -1886,7 +1886,8 @@ CONFIG_UNIX
   as a module, say M here and read Documentation/modules.txt. If you
   try building this as a module and you are running kerneld, be sure
   to add 'alias net-pf-1 unix' to your /etc/conf.module file.  If
-  unsure, say Y.
+  unsure, say Y.  (NOTE: X Windows and syslog probably won't work
+  if you say N to this or fail to configure it correctly)
 
 The IPv6 protocol
 CONFIG_IPV6
