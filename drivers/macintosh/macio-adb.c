@@ -10,6 +10,7 @@
 #include <asm/prom.h>
 #include <asm/adb.h>
 #include <asm/io.h>
+#include <asm/pgtable.h>
 #include <asm/hydra.h>
 #include <asm/irq.h>
 #include <asm/system.h>
@@ -83,7 +84,8 @@ void macio_adb_init(void)
 	printk("\n"); }
 #endif
 	
-	adb = (volatile struct adb_regs *) adbs->addrs->address;
+	adb = (volatile struct adb_regs *)
+		ioremap(adbs->addrs->address, sizeof(struct adb_regs));
 
 	if (request_irq(adbs->intrs[0].line, macio_adb_interrupt,
 			0, "ADB", (void *)0)) {

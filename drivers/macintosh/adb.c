@@ -13,6 +13,7 @@
 #include <asm/prom.h>
 #include <asm/adb.h>
 #include <asm/cuda.h>
+#include <asm/pmu.h>
 #include <asm/uaccess.h>
 #include <asm/hydra.h>
 
@@ -35,6 +36,7 @@ void adb_init(void)
 	adb_send_request = (void *) adb_nodev;
 	adb_autopoll = (void *) adb_nodev;
 	via_cuda_init();
+	via_pmu_init();
 	macio_adb_init();
 	if (adb_hardware == ADB_NONE)
 		printk(KERN_WARNING "Warning: no ADB interface detected\n");
@@ -153,7 +155,7 @@ static int adb_open(struct inode *inode, struct file *file)
 	if (state == 0)
 		return -ENOMEM;
 	file->private_data = state;
-	state->req.reply_expected = 0;
+	state->req.complete = 1;
 	return 0;
 }
 
@@ -163,7 +165,7 @@ static int adb_release(struct inode *inode, struct file *file)
 
 	if (state) {
 		file->private_data = NULL;
-		if (state->req.reply_expected && !state->req.complete)
+		if (!state->req.complete)
 			if (adb_wait_reply(state, file))
 				return 0;
 		kfree(state);
@@ -190,16 +192,12 @@ static ssize_t adb_read(struct file *file, char *buf,
 	if (ret)
 		return ret;
 
-	if (!state->req.reply_expected)
-		return 0;
-
 	ret = adb_wait_reply(state, file);
 	if (ret)
 		return ret;
 
-	state->req.reply_expected = 0;
 	ret = state->req.reply_len;
-	if (copy_to_user(buf, state->req.reply, ret))
+	if (ret && copy_to_user(buf, state->req.reply, ret))
 		return -EFAULT;
 
 	return ret;
@@ -217,7 +215,7 @@ static ssize_t adb_write(struct file *file, const char *buf,
 	if (ret)
 		return ret;
 
-	if (state->req.reply_expected && !state->req.complete) {
+	if (!state->req.complete) {
 		/* A previous request is still being processed.
 		   Wait for it to finish. */
 		ret = adb_wait_reply(state, file);
@@ -236,21 +234,26 @@ static ssize_t adb_write(struct file *file, const char *buf,
 		return -ENXIO;
 	case ADB_VIACUDA:
 		state->req.reply_expected = 1;
-		cuda_send_request(&state->req);
-		break;
+		ret = cuda_send_request(&state->req);
+		return ret? ret: count;
+	case ADB_VIAPMU:
+		if (state->req.data[0] == ADB_PACKET)
+			break;
+		ret = pmu_send_request(&state->req);
+		return ret? ret: count;
 	default:
-		if (state->req.data[0] != ADB_PACKET)
-			return -EINVAL;
-		for (i = 0; i < state->req.nbytes-1; ++i)
-			state->req.data[i] = state->req.data[i+1];
-		state->req.nbytes--;
-		state->req.reply_expected =
-			((state->req.data[0] & 0xc) == 0xc);
-		adb_send_request(&state->req, 0);
 		break;
 	}
 
-	return count;
+	if (state->req.data[0] != ADB_PACKET)
+		return -EINVAL;
+	for (i = 0; i < state->req.nbytes-1; ++i)
+		state->req.data[i] = state->req.data[i+1];
+	state->req.nbytes--;
+	state->req.reply_expected =
+		((state->req.data[0] & 0xc) == 0xc);
+	ret = adb_send_request(&state->req, 0);
+	return ret? ret: count;
 }
 
 static struct file_operations adb_fops = {

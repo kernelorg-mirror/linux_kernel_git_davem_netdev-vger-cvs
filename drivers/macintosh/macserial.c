@@ -26,6 +26,7 @@
 #endif
 
 #include <asm/io.h>
+#include <asm/pgtable.h>
 #include <asm/irq.h>
 #include <asm/prom.h>
 #include <asm/system.h>
@@ -1541,7 +1542,7 @@ probe_sccs()
 				continue;
 			}
 			zs_channels[n].control = (volatile unsigned char *)
-				ch->addrs[0].address;
+				ioremap(ch->addrs[0].address, 0x1000);
 			zs_channels[n].data = zs_channels[n].control
 				+ ch->addrs[0].size / 2;
 			zs_soft[n].zs_channel = &zs_channels[n];

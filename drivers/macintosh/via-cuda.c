@@ -18,6 +18,7 @@
 #include <asm/adb.h>
 #include <asm/cuda.h>
 #include <asm/io.h>
+#include <asm/pgtable.h>
 #include <asm/system.h>
 
 static volatile unsigned char *via;
@@ -108,7 +109,7 @@ via_cuda_init()
 	if (vias->n_addrs < 1 || vias->n_intrs < 1)
 	    return;
     }
-    via = (volatile unsigned char *) vias->addrs->address;
+    via = (volatile unsigned char *) ioremap(vias->addrs->address, 0x2000);
 
     if (!init_via()) {
 	printk(KERN_ERR "init_via failed\n");
@@ -241,6 +242,10 @@ cuda_send_request(struct adb_request *req)
     if (via == NULL) {
 	req->complete = 1;
 	return -ENXIO;
+    }
+    if (req->nbytes < 2 || req->data[0] > CUDA_PACKET) {
+	req->complete = 1;
+	return -EINVAL;
     }
     req->next = 0;
     req->sent = 0;

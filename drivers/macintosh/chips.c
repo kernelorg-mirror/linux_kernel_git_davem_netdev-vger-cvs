@@ -21,6 +21,7 @@
 #include <asm/pgtable.h>
 #include <asm/adb.h>
 #include <asm/cuda.h>
+#include <asm/pmu.h>
 #include <asm/pci-bridge.h>
 #include "pmac-cons.h"
 #include "chips.h"
@@ -57,7 +58,7 @@ map_chips_display(struct device_node *dp)
 	pcibios_write_config_word(bus, devfn, PCI_COMMAND, cmd);
 	io_space = (unsigned char *) pci_io_base(bus);
 	/* XXX really want the physical address here */
-	chips_io_phys = pci_io_base(bus);
+	chips_io_phys = (unsigned long) pci_io_base(bus);
 	printk("Chips65550 IO space at %p\n", io_space);
     }
 
@@ -192,14 +193,12 @@ chips_set_backlight(int on)
 {
     struct adb_request req;
 
-#if 0
     if (on) {
-	cuda_request(&req, NULL, 3, PMU_PACKET, 0x41, backlight_level);
-	while (!req.got_reply)
-	    cuda_poll();
+	pmu_request(&req, NULL, 2, PMU_BACKLIGHT_BRIGHT, backlight_level);
+	while (!req.complete)
+	    pmu_poll();
     }
-    cuda_request(&req, NULL, 3, PMU_PACKET, 0x11, on? 0x81: 1);
-    while (!req.got_reply)
-	cuda_poll();
-#endif
+    pmu_request(&req, NULL, 2, PMU_BACKLIGHT_CTRL, on? 0x81: 1);
+    while (!req.complete)
+	pmu_poll();
 }
