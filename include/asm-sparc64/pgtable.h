@@ -1,4 +1,4 @@
-/* $Id: pgtable.h,v 1.48 1997-06-30 04:37:24 davem Exp $
+/* $Id: pgtable.h,v 1.49 1997-06-30 09:24:12 jj Exp $
  * pgtable.h: SpitFire page table operations.
  *
  * Copyright 1996,1997 David S. Miller (davem@caip.rutgers.edu)
@@ -505,7 +505,9 @@ sun4u_get_pte (unsigned long addr)
 	pgd_t *pgdp;
 	pmd_t *pmdp;
 	pte_t *ptep;
-	
+
+	if (addr >= PAGE_OFFSET)
+		return addr & _PAGE_PADDR;
 	pgdp = pgd_offset_k (addr);
 	pmdp = pmd_offset (pgdp, addr);
 	ptep = pte_offset (pmdp, addr);
