@@ -1,4 +1,4 @@
-/* $Id: ioctl32.c,v 1.10 1997-06-14 13:54:46 davem Exp $
+/* $Id: ioctl32.c,v 1.11 1997-06-16 11:05:00 jj Exp $
  * ioctl32.c: Conversion between 32bit and 64bit native ioctls.
  *
  * Copyright (C) 1997 Jakub Jelinek (jj@sunsite.mff.cuni.cz)
@@ -21,6 +21,7 @@
 #include <linux/route.h>
 #include <linux/netlink.h>
 #include <linux/vt.h>
+#include <linux/fs.h>
 
 #include <asm/types.h>
 #include <asm/uaccess.h>
@@ -606,6 +607,10 @@ asmlinkage int sys32_ioctl(unsigned int fd, unsigned int cmd, u32 arg)
 	case FIOASYNC:
 	case FIONBIO:
 	case FIONREAD: /* This is also TIOCINQ */
+	
+	/* 0x00 */
+	case FIBMAP:
+	case FIGETBSZ:
 	
 	/* 0x12 */
 	case BLKRRPART:
