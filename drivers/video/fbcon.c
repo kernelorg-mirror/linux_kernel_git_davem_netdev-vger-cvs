@@ -340,6 +340,12 @@ static void fbcon_init(struct vc_data *conp, int init)
 	                     fb_display[unit].var.bits_per_pixel);
     fb_display[unit].conp = conp;
     fb_display[unit].fb_info = info;
+    /* clear out the cmap so we don't have dangling pointers */
+    fb_display[unit].cmap.len = 0;
+    fb_display[unit].cmap.red = 0;
+    fb_display[unit].cmap.green = 0;
+    fb_display[unit].cmap.blue = 0;
+    fb_display[unit].cmap.transp = 0;
     fbcon_setup(unit, init, !init);
     /* Must be done after fbcon_setup to prevent excess updates */
     conp->vc_display_fg = &info->display_fg;
