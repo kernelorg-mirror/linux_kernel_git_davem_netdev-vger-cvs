@@ -336,18 +336,16 @@ static inline void netif_start_queue(struct net_device *dev)
 #define ACE_STD_BUFSIZE		(ACE_STD_MTU + ETH_HLEN + 2+4+16)
 #define ACE_JUMBO_BUFSIZE	(ACE_JUMBO_MTU + ETH_HLEN + 2+4+16)
 
-#define DEF_TX_RATIO		24
-/*
- * There seems to be a magic difference in the effect between 995 and 996
- * but little difference between 900 and 995 ... no idea why.
- */
-#define DEF_TX_COAL		996
-#define DEF_TX_MAX_DESC		40
-#define DEF_RX_COAL		1000
-#define DEF_RX_MAX_DESC		25
+#define DEF_RX_COAL		30
+#define DEF_TX_COAL		20
+#define DEF_STAT		100000
+#define DEF_TX_MAX_DESC		60
+#define DEF_RX_MAX_DESC		6
+
+#define DEF_TX_RATIO		21
+
 #define TX_COAL_INTS_ONLY	0	/* seems not worth it */
 #define DEF_TRACE		0
-#define DEF_STAT		2 * TICKS_PER_SEC
 
 static int link[8] = {0, };
 static int trace[8] = {0, };
@@ -1020,6 +1018,21 @@ static int __init ace_init(struct net_device *dev, int board_idx)
 			}
 		}
 	}
+#ifdef __sparc__
+	/* On this platform, we know what the best dma settings
+	 * are.  We use 64-byte maximum bursts, because if we
+	 * burst larger than the cache line size (or even cross
+	 * a 64byte boundry in a single burst) the UltraSparc
+	 * PCI controller will disconnect at 64-byte multiples.
+	 *
+	 * Read-multiple will be properly enabled above, and when
+	 * set will give the PCI controller proper hints about
+	 * prefetching.
+	 */
+	tmp = (tmp & ~(0xfc));
+	tmp |= DMA_READ_MAX_64;
+	tmp |= DMA_WRITE_MAX_64;
+#endif
 	writel(tmp, &regs->PciState);
 
 	/*
