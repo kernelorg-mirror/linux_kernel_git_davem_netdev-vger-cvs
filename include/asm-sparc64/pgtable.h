@@ -1,4 +1,4 @@
-/* $Id: pgtable.h,v 1.101 1999-01-21 13:36:11 davem Exp $
+/* $Id: pgtable.h,v 1.102 1999-01-22 16:19:29 jj Exp $
  * pgtable.h: SpitFire page table operations.
  *
  * Copyright 1996,1997 David S. Miller (davem@caip.rutgers.edu)
@@ -14,6 +14,7 @@
 
 #ifndef __ASSEMBLY__
 #include <linux/mm.h>
+#include <linux/pagemap.h>
 #endif
 #include <asm/spitfire.h>
 #include <asm/asi.h>
