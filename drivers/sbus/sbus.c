@@ -1,4 +1,4 @@
-/* $Id: sbus.c,v 1.81 1999-09-21 14:36:58 davem Exp $
+/* $Id: sbus.c,v 1.82 1999-10-15 22:37:24 zaitcev Exp $
  * sbus.c:  SBus support routines.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -372,14 +372,16 @@ void __init sbus_init(void)
 
 	/* Loop until we find no more SBUS's */
 	while(this_sbus) {
+#ifdef __sparc_v9__						  
 		/* IOMMU hides inside SBUS/SYSIO prom node on Ultra. */
 		if(sparc_cpu_model == sun4u) {
 			extern void sbus_iommu_init(int prom_node, struct sbus_bus *sbus);
 
 			sbus_iommu_init(this_sbus, sbus);
 		}
+#endif
 #ifndef __sparc_v9__						  
-		else if (sparc_cpu_model == sun4d)
+		if (sparc_cpu_model == sun4d)
 			iounit_init(this_sbus, iommund, sbus);
 #endif						   
 		printk("sbus%d: ", num_sbus);
