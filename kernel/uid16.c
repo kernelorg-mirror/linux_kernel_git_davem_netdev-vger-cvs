@@ -15,7 +15,6 @@
 
 #include <asm/uaccess.h>
 
-#ifdef UID16_COMPAT_NEEDED
 extern asmlinkage long sys_chown(const char *, uid_t,gid_t);
 extern asmlinkage long sys_lchown(const char *, uid_t,gid_t);
 extern asmlinkage long sys_fchown(unsigned int, uid_t,gid_t);
@@ -162,5 +161,3 @@ asmlinkage long sys_getegid16(void)
 {
 	return high2lowgid(current->egid);
 }
-
-#endif /* UID16_COMPAT_NEEDED */

@@ -28,12 +28,8 @@ smb_ioctl(struct inode *inode, struct file *filp,
 	switch (cmd)
 	{
 	case SMB_IOC_GETMOUNTUID:
-		/* Optimize this out if it is the same as GETMOUNTUID32 */
-		if (_IOC_SIZE(SMB_IOC_GETMOUNTUID) != sizeof(uid_t)) {
-			result = put_user(high2lowuid(server->mnt->mounted_uid), (__kernel_uid_t *) arg);
-			break;
-		}
-		/* FALL THROUGH */
+		result = put_user(NEW_TO_OLD_UID(server->mnt->mounted_uid), (old_uid_t *) arg);
+		break;
 	case SMB_IOC_GETMOUNTUID32:
 		result = put_user(server->mnt->mounted_uid, (uid_t *) arg);
 		break;

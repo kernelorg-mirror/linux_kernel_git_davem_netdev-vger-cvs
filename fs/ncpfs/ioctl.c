@@ -129,7 +129,7 @@ int ncp_ioctl(struct inode *inode, struct file *filp,
 			return -EINVAL;
 		}
 		/* TODO: info.addr = server->m.serv_addr; */
-		SET_UID(info.mounted_uid, server->m.mounted_uid);
+		info.mounted_uid	= NEW_TO_OLD_UID(server->m.mounted_uid);
 		info.connection		= server->connection;
 		info.buffer_size	= server->buffer_size;
 		info.volume_number	= NCP_FINFO(inode)->volNumber;
@@ -140,19 +140,12 @@ int ncp_ioctl(struct inode *inode, struct file *filp,
 
 	case NCP_IOC_GETMOUNTUID:
 
-		/* Optimize this out if it is the same as GETMOUNTUID32 */
-		if (_IOC_SIZE(NCP_IOC_GETMOUNTUID) != sizeof(uid_t)) {
-
-			if ((permission(inode, MAY_READ) != 0)
-			    && (current->uid != server->m.mounted_uid)) {
-				return -EACCES;
-			}
-			if (put_user(high2lowuid(server->m.mounted_uid), (__kernel_uid_t *) arg))
-				return -EFAULT;
-			return 0;
-
+		if ((permission(inode, MAY_READ) != 0)
+		    && (current->uid != server->m.mounted_uid)) {
+			return -EACCES;
 		}
-		/* FALL THROUGH */
+		put_user(NEW_TO_OLD_UID(server->m.mounted_uid), (old_uid_t *) arg);
+		return 0;
 
 	case NCP_IOC_GETMOUNTUID32:
 
@@ -160,8 +153,7 @@ int ncp_ioctl(struct inode *inode, struct file *filp,
 		    && (current->uid != server->m.mounted_uid)) {
 			return -EACCES;
 		}
-		if (put_user(server->m.mounted_uid, (uid_t *) arg))
-			return -EFAULT;
+		put_user(server->m.mounted_uid, (uid_t *) arg);
 		return 0;
 
 #ifdef CONFIG_NCPFS_MOUNT_SUBDIR
