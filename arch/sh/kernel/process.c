@@ -1,4 +1,4 @@
-/* $Id: process.c,v 1.7 1999/09/23 00:05:41 gniibe Exp $
+/* $Id: process.c,v 1.3 1999/12/01 10:44:34 davem Exp $
  *
  *  linux/arch/sh/kernel/process.c
  *
@@ -249,8 +249,6 @@ int copy_thread(int nr, unsigned long clone_flags, unsigned long usp,
 
 	p->thread.sp = (unsigned long) childregs;
 	p->thread.pc = (unsigned long) ret_from_fork;
-	if (p->mm)
-		p->mm->context = NO_CONTEXT;
 
 	return 0;
 }

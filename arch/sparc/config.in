@@ -1,4 +1,4 @@
-# $Id: config.in,v 1.76 1999-12-09 00:40:16 davem Exp $
+# $Id: config.in,v 1.77 1999-12-09 10:27:15 davem Exp $
 # For a description of the syntax of this configuration file,
 # see the Configure script.
 #
@@ -61,6 +61,9 @@ bool 'Networking support' CONFIG_NET
 bool 'System V IPC' CONFIG_SYSVIPC
 bool 'BSD Process Accounting' CONFIG_BSD_PROCESS_ACCT
 bool 'Sysctl support' CONFIG_SYSCTL
+if [ "$CONFIG_PROC_FS" = "y" ]; then
+   define_bool CONFIG_KCORE_ELF y
+fi
 tristate 'Kernel support for a.out binaries' CONFIG_BINFMT_AOUT
 tristate 'Kernel support for ELF binaries' CONFIG_BINFMT_ELF
 tristate 'Kernel support for MISC binaries' CONFIG_BINFMT_MISC

@@ -1,4 +1,4 @@
-/* $Id: page.h,v 1.28 1999-12-01 10:47:23 davem Exp $ */
+/* $Id: page.h,v 1.29 1999-12-09 10:32:43 davem Exp $ */
 
 #ifndef _SPARC64_PAGE_H
 #define _SPARC64_PAGE_H
@@ -103,6 +103,9 @@ register unsigned long page_offset asm("g4");
 #define __pa(x)			((unsigned long)(x) - PAGE_OFFSET)
 #define __va(x)			((void *)((unsigned long) (x) + PAGE_OFFSET))
 #define MAP_NR(addr)		(__pa(addr) >> PAGE_SHIFT)
+
+#define virt_to_phys __pa
+#define phys_to_virt __va
 
 #ifndef __ASSEMBLY__
 

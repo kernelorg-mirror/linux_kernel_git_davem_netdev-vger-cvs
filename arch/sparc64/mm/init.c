@@ -1,4 +1,4 @@
-/*  $Id: init.c,v 1.139 1999-12-06 03:14:58 davem Exp $
+/*  $Id: init.c,v 1.140 1999-12-09 10:27:28 davem Exp $
  *  arch/sparc64/mm/init.c
  *
  *  Copyright (C) 1996-1999 David S. Miller (davem@caip.rutgers.edu)
@@ -1249,7 +1249,7 @@ void si_meminfo(struct sysinfo *val)
 
 	/* These are always zero on Sparc64. */
 	val->totalhigh = 0;
-	val->freehigh = nr_free_highpages;
+	val->freehigh = 0;
 
 	val->mem_unit = PAGE_SIZE;
 }

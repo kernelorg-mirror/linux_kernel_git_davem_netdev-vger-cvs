@@ -1,5 +1,5 @@
 /*
- *  $Id: init.c,v 1.195 1999/10/15 16:39:39 cort Exp $
+ *  $Id: init.c,v 1.196 1999/12/01 10:44:25 davem Exp $
  *
  *  PowerPC version 
  *    Copyright (C) 1995-1996 Gary Thomas (gdt@linuxppc.org)
@@ -1383,7 +1383,7 @@ unsigned long __init *gemini_find_end_of_memory(void)
 	set_phys_avail();
 	return ret;
 }
-#endif /* defined(CONFIG_GEMINI) || defined(CONFIG_ALL_PPC) */
+#endif /* defined(CONFIG_GEMINI) */
 
 #ifdef CONFIG_APUS
 #define HARDWARE_MAPPED_SIZE (512*1024)

@@ -1,5 +1,5 @@
 /*
- * $Id: setup.c,v 1.160 1999/10/08 01:56:38 paulus Exp $
+ * $Id: setup.c,v 1.161 1999/12/01 10:44:22 davem Exp $
  * Common prep/pmac/chrp boot and setup code.
  */
 
@@ -244,6 +244,9 @@ int get_cpuinfo(char *buffer)
 			break;
 		case 10:
 			len += sprintf(len+buffer, "604ev5 (MachV)\n");
+			break;
+		case 12:
+			len += sprintf(len+buffer, "7400 (G4)\n");
 			break;
 		case 50:
 			len += sprintf(len+buffer, "821\n");

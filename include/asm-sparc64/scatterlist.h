@@ -1,4 +1,4 @@
-/* $Id: scatterlist.h,v 1.7 1999-08-30 10:15:01 davem Exp $ */
+/* $Id: scatterlist.h,v 1.8 1999-12-09 10:32:44 davem Exp $ */
 #ifndef _SPARC64_SCATTERLIST_H
 #define _SPARC64_SCATTERLIST_H
 
@@ -14,7 +14,6 @@ struct scatterlist {
     __u32 dvma_length;
 };
 
-extern unsigned long phys_base;
-#define ISA_DMA_THRESHOLD (phys_base + (0xfe000000UL) + PAGE_OFFSET)
+#define ISA_DMA_THRESHOLD	(~0UL)
 
 #endif /* !(_SPARC64_SCATTERLIST_H) */
