@@ -1,4 +1,4 @@
-/* $Id: tg3.c,v 1.5 2001-06-17 06:23:33 jgarzik Exp $
+/* $Id: tg3.c,v 1.6 2001-06-17 08:04:43 jgarzik Exp $
  * tg3.c: Broadcom Tigon3 ethernet driver.
  *
  * Copyright (C) 2001 David S. Miller (davem@redhat.com)
@@ -17,10 +17,12 @@
 #include <linux/netdevice.h>
 #include <linux/etherdevice.h>
 #include <linux/skbuff.h>
+#include <linux/ethtool.h>
 
 #include <asm/system.h>
 #include <asm/io.h>
 #include <asm/byteorder.h>
+#include <asm/uaccess.h>
 
 #include "tg3.h"
 
@@ -46,11 +48,14 @@
 
 /* MAGIC number. */
 //#define T3_MAGIC_NUM		'KevT'
-#define T3_MAGIC_NUM		0x4B657654 
+#define T3_MAGIC_NUM		0x4B657654
 
 /* XXX stuff that should be in tg3.h XXX */
 #define RCV_BD_FLAG_END		0x0004
 #define SND_BD_FLAG_END		0x0004
+#define RCV_BD_ERR_ODD_NIBBLED_RCVD_MII             0x0010
+
+#define GRC_REG_OFS		0x6800
 
 #define PKT_BUF_SZ		1536    /* Size of each temporary Rx buffer. */
 
@@ -92,7 +97,72 @@ static void tg3_tx(struct net_device *dev, struct tg3 *tp)
 
 static void tg3_rx(struct tg3 *tp)
 {
-	/* XXX Implement me XXX */
+	unsigned long rx_std_ptr = tp->rx_std_ptr;
+	struct tg3_rx_buffer_desc *desc;
+	u16 hw_idx, sw_idx;
+	unsigned int work = 100;
+
+	wmb(); /* XXX needed? XXX */
+	hw_idx = tp->hw_status->idx[0].rx_producer;
+	sw_idx = tp->rx_std_ptr % TG3_RING_SIZE;
+
+	while (sw_idx != hw_idx) {
+		desc = &tp->rx_std[sw_idx];
+		if (desc->err_flag &&
+		    (desc->err_flag != RCV_BD_ERR_ODD_NIBBLED_RCVD_MII)) {
+			/* XXX finish me XXX */
+			tp->net_stats.rx_errors++;
+		}
+
+		else {
+			unsigned int pktlen = desc->len - 4; /* omit CRC */
+			/* Malloc up new buffer, compatible with net-2e. */
+			/* Omit the four octet CRC from the length. */
+			struct sk_buff *skb;
+
+			pci_dma_sync_single(tp->pdev, tp->rx_std_buffers[sw_idx].mapping,
+					    PKT_BUF_SZ, PCI_DMA_FROMDEVICE);
+			pci_unmap_single(tp->pdev, tp->rx_std_buffers[sw_idx].mapping,
+					 PKT_BUF_SZ, PCI_DMA_FROMDEVICE);
+			if (pktlen > PKT_BUF_SZ - 4) {
+				printk(KERN_ERR "%s: Oversized Ethernet frame, "
+					   "%d bytes.\n",
+					   tp->dev->name, pktlen);
+				pktlen = 1514;
+			}
+			/* Check if the packet is long enough to accept without copying
+			   to a minimally-sized skbuff. */
+			if (pktlen < RX_COPY_THRESHOLD
+				&& (skb = dev_alloc_skb(pktlen + 2)) != NULL) {
+				skb->dev = tp->dev;
+				skb_reserve(skb, 2);	/* 16 byte align the IP header */
+				eth_copy_and_sum(skb, tp->rx_std_buffers[sw_idx].skb->tail, pktlen, 0);
+				skb_put(skb, pktlen);
+			} else {
+				skb_put(skb = tp->rx_std_buffers[sw_idx].skb, pktlen);
+				tp->rx_std_buffers[sw_idx].skb = NULL;
+			}
+			skb->protocol = eth_type_trans(skb, tp->dev);
+			netif_rx(skb);
+			tp->dev->last_rx = jiffies;
+			tp->net_stats.rx_packets++;
+			tp->net_stats.rx_bytes += pktlen;
+		}
+
+		rx_std_ptr++;
+		wmb(); /* XXX needed? XXX */
+		hw_idx = tp->hw_status->idx[0].rx_producer;
+		sw_idx = rx_std_ptr % TG3_RING_SIZE;
+
+		work--;
+		if (work == 0) {
+			printk(KERN_WARNING "%s: rx work limit reached\n", tp->dev->name);
+			break;
+		}
+	}
+
+	tp->rx_std_ptr = rx_std_ptr;
+	tw32(MAILBOX_RCVRET_CON_IDX_0, sw_idx);
 }
 
 static void tg3_interrupt(int irq, void *dev_id, struct pt_regs *regs)
@@ -186,7 +256,7 @@ static void tg3_poll_bit(struct tg3 *tp, unsigned long ofs,
 	unsigned int i;
 	unsigned long addr = tp->regs + ofs;
 	u32 val;
-	
+
 	val = readl(addr);
 	if (set_bit) {
 		if (val & (1<<bit))
@@ -198,7 +268,7 @@ static void tg3_poll_bit(struct tg3 *tp, unsigned long ofs,
 		val &= ~(1<<bit);
 	}
 	writel(val, addr);
-	
+
 	/* wait for bit to clear */
 	for (i = 0; i < max_wait_cnt; i++) {
 		if ((readl(addr) & (1<<bit)) == 0)
@@ -312,30 +382,30 @@ static void tg3_init_hw(struct tg3 *tp)
 	cacheline_sz = tr8(TG3PCI_CACHELINESZ);
 
 	/* "global reset" (core clock reset, grc register block) */
-	tw32(0x6800 + 4, 1);
+	tw32(GRC_REG_OFS + 4, 1);
 	mdelay((10*100)/1000);
 
-	pci_write_config_word(tp->pdev, PCI_COMMAND, pci_cmd);
-	
+	tw16(TG3PCI_COMMAND, pci_cmd);
+
 	tmp = tr32(TG3PCI_X_CAPS);
 	if (tmp & (1<<17)) { /* relaxed ordering enabled, disable it */
 		tmp &= (1<<17);
 		tw32(TG3PCI_X_CAPS, tmp);
 	}
-	
+
 	/* probably want other stuff here */
 	tw32(TG3PCI_MISC_HOST_CTRL, 0);
 
 	/* handle reset bits for each register block */
 	for (i = 0; i < ARRAY_SIZE(common_block_list); i++)
 		tg3_reset_block(tp, common_block_list[i]);
-	
+
 	tw32(MAC_MODE, 0);
 	tw8(TG3PCI_CACHELINESZ, cacheline_sz);
 
 	/* Setup the timer prescalar register. */
 	/* Clock is alwasy 66Mhz. */
-	tw32(0x6800 + 4, 65 << 1);
+	tw32(GRC_REG_OFS + 4, 65 << 1);
 }
 
 static void tg3_zero_rings(struct tg3 *tp)
@@ -394,10 +464,10 @@ static void tg3_clean_rings (struct tg3 *tp)
 
 		if (!skb)
 			continue;
-			
+
 		pci_unmap_single(tp->pdev, mapping, PKT_BUF_SZ, PCI_DMA_FROMDEVICE);
 		dev_kfree_skb(skb);
-		
+
 		tp->rx_std_buffers[i].skb = NULL;
 		tp->rx_std_buffers[i].mapping = 0xdeadf00d;
 	}
@@ -446,22 +516,129 @@ static struct net_device_stats *tg3_get_stats(struct net_device *dev)
 
 	/* XXX Implement me XXX */
 
-	return &tp->net_stats;
+	return stats;
 }
 
-static void tg3_set_multicast(struct net_device *dev)
+/* copied from tigon3.c's ComputeCrc32 */
+static inline unsigned long calc_crc (unsigned char *buf, unsigned long len)
+{
+	unsigned long reg;
+	unsigned long tmp;
+	unsigned long j, k;
+
+	reg = 0xffffffff;
+
+	for (j = 0; j < len; j++) {
+		reg ^= buf[j];
+
+		for (k = 0; k < 8; k++) {
+			tmp = reg & 0x01;
+
+			reg >>= 1;
+
+			if (tmp) {
+				reg ^= 0xedb88320;
+			}
+		}
+	}
+
+	return ~reg;
+}
+
+static void tg3_set_multi (struct tg3 *tp, unsigned int accept_all)
+{
+	/* accept or reject all multicast frames */
+	tw32 (MAC_HASH_REG_0, accept_all ? 0xffffffff : 0);
+	tw32 (MAC_HASH_REG_1, accept_all ? 0xffffffff : 0);
+	tw32 (MAC_HASH_REG_2, accept_all ? 0xffffffff : 0);
+	tw32 (MAC_HASH_REG_3, accept_all ? 0xffffffff : 0);
+}
+
+static void tg3_set_rx_mode (struct net_device *dev)
 {
 	struct tg3 *tp = dev->priv;
+	unsigned long rx_mode;
 
-	netif_stop_queue(dev);
-	/* XXX Implement me XXX */
-	netif_wake_queue(dev);
+	rx_mode = tp->rx_mode & ~RX_MODE_PROMISC;
+
+	/* promiscuous mode */
+	if (dev->flags & IFF_PROMISC)
+		rx_mode |= RX_MODE_PROMISC;
+
+	/* accept all multicast */
+	else if (dev->flags & IFF_ALLMULTI)
+		tg3_set_multi (tp, 1);
+
+	/* reject all multicast */
+	else if (dev->mc_count < 1)
+		tg3_set_multi (tp, 0);
+
+	/* accept one or more multicast */
+	else {
+		struct dev_mc_list *mclist;
+		unsigned int i;
+		u32 mc_filter[4] = { 0, };
+		u32 regidx;
+		u32 bit;
+		u32 crc;
+
+		for (i = 0, mclist = dev->mc_list; mclist && i < dev->mc_count;
+		     i++, mclist = mclist->next) {
+
+			crc = calc_crc (mclist->dmi_addr, ETH_ALEN);
+			bit = ~crc & 0x7f;
+			regidx = (bit & 0x60) >> 5;
+			bit &= 0x1f;
+			mc_filter[regidx] |= (1 << bit);
+		}
+
+		tw32 (MAC_HASH_REG_0, mc_filter[0]);
+		tw32 (MAC_HASH_REG_1, mc_filter[1]);
+		tw32 (MAC_HASH_REG_2, mc_filter[2]);
+		tw32 (MAC_HASH_REG_3, mc_filter[3]);
+	}
+
+	if (rx_mode != tp->rx_mode) {
+		tp->rx_mode = rx_mode;
+		tw32 (MAC_RX_MODE, rx_mode);
+	}
+}
+
+static int tg3_ethtool_ioctl (struct net_device *dev, void *useraddr)
+{
+	struct tg3 *tp = dev->priv;
+	struct pci_dev *pci_dev = tp->pdev;
+	u32 ethcmd;
+
+	if (copy_from_user (&ethcmd, useraddr, sizeof (ethcmd)))
+		return -EFAULT;
+
+	switch (ethcmd) {
+	case ETHTOOL_GDRVINFO:{
+			struct ethtool_drvinfo info = { ETHTOOL_GDRVINFO };
+			strcpy (info.driver, DRV_MODULE_NAME);
+			strcpy (info.version, DRV_MODULE_VERSION);
+			strcpy (info.bus_info, pci_dev->slot_name);
+			if (copy_to_user (useraddr, &info, sizeof (info)))
+				return -EFAULT;
+			return 0;
+		}
+
+	}
+
+	return -EOPNOTSUPP;
 }
 
 static int tg3_ioctl(struct net_device *dev, struct ifreq *ifr, int cmd)
 {
-	/* XXX Add ethtool etc. XXX */
-	return -EINVAL;
+	switch(cmd) {
+	case SIOCETHTOOL:
+		return tg3_ethtool_ioctl(dev, (void *) ifr->ifr_data);
+	default:
+		/* do nothing */
+		break;
+	}
+	return -EOPNOTSUPP;
 }
 
 static int __devinit tg3_check_invariants(struct tg3 *tp)
@@ -487,6 +664,16 @@ static void tg3_free_consistent(struct tg3 *tp)
 			tp->tx_ring, tp->tx_desc_mapping);
 		tp->tx_ring = (void *) 0xbadf00d;
 	}
+	if (tp->hw_status) {
+		pci_free_consistent(tp->pdev, sizeof(struct tg3_hw_status),
+				    tp->hw_status, tp->status_mapping);
+		tp->hw_status = (void *) 0xfef1f0fa;
+	}
+	if (tp->hw_stats) {
+		pci_free_consistent(tp->pdev, sizeof(struct tg3_hw_stats),
+				    tp->hw_stats, tp->stats_mapping);
+		tp->hw_stats = (void *) 0xbeef0cab;
+	}
 }
 
 static int __devinit tg3_alloc_consistent(struct tg3 *tp)
@@ -499,15 +686,27 @@ static int __devinit tg3_alloc_consistent(struct tg3 *tp)
 	tp->rx_std = pci_alloc_consistent(tp->pdev, TG3_RX_RING_BYTES, &tp->rx_std_mapping);
 	if (!tp->rx_std)
 		goto err_out;
-	
+
 	tp->tx_ring = pci_alloc_consistent(tp->pdev, TG3_TX_RING_BYTES, &tp->tx_desc_mapping);
 	if (!tp->tx_ring)
 		goto err_out;
-	
+
+	tp->hw_status = pci_alloc_consistent(tp->pdev,
+		sizeof(struct tg3_hw_status), &tp->status_mapping);
+	if (!tp->hw_status)
+		goto err_out;
+
+	tp->hw_stats = pci_alloc_consistent(tp->pdev,
+		sizeof(struct tg3_hw_stats), &tp->stats_mapping);
+	if (!tp->hw_stats)
+		goto err_out;
+
 	tg3_zero_rings(tp);
+	memset(tp->hw_status, 0, sizeof(struct tg3_hw_status));
+	memset(tp->hw_stats, 0, sizeof(struct tg3_hw_stats));
 
 	return 0;
-	
+
 err_out:
 	tg3_free_consistent(tp);
 	return -ENOMEM;
@@ -598,7 +797,7 @@ static int __devinit tg3_init_one(struct pci_dev *pdev,
 	dev->stop = tg3_close;
 	dev->hard_start_xmit = tg3_start_xmit;
 	dev->get_stats = tg3_get_stats;
-	dev->set_multicast_list = tg3_set_multicast;
+	dev->set_multicast_list = tg3_set_rx_mode;
 	dev->do_ioctl = tg3_ioctl;
 	dev->tx_timeout = tg3_tx_timeout;
 	dev->watchdog_timeo = 5 * HZ;
@@ -652,7 +851,7 @@ err_out_free_cons:
 
 err_out_free_dev:
 	kfree(dev);
-	
+
 err_out_free_res:
 	pci_release_regions(pdev);
 

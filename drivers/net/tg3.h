@@ -1,4 +1,4 @@
-/* $Id: tg3.h,v 1.11 2001-06-17 06:23:33 jgarzik Exp $
+/* $Id: tg3.h,v 1.12 2001-06-17 08:04:43 jgarzik Exp $
  * tg3.h: Definitions for Broadcom Tigon3 ethernet driver.
  *
  * Copyright (C) 2001 David S. Miller (davem@redhat.com)
@@ -942,7 +942,7 @@ struct tg3_jumbo_rx_buffer_desc {
 	struct tg3_rx_buffer_desc	std;
 };
 
-struct tg3_status {
+struct tg3_hw_status {
 	u32				status;
 	u32				reserved1;
 	u16				rx_jumbo_consumer;
@@ -1077,7 +1077,7 @@ struct tg3 {
 	struct timer_list		link_timer;
 	int				timer_ticks;
 	enum link_state			lstate;
-	
+
 	/* cache h/w values, often passed straight to h/w */
 	unsigned long			rx_mode;
 	unsigned long			tx_mode;
@@ -1089,10 +1089,17 @@ struct tg3 {
 	struct tg3_rx_buffer_desc	*rx_std;
 	struct ring_info		*rx_std_buffers;
 	dma_addr_t			rx_std_mapping;
+	unsigned long			rx_std_ptr;
 
 	struct tg3_tx_buffer_desc	*tx_ring;
 	struct ring_info		*tx_buffers;
 	dma_addr_t			tx_desc_mapping;
+
+	struct tg3_hw_status		*hw_status;
+	dma_addr_t			status_mapping;
+
+	struct tg3_hw_stats		*hw_stats;
+	dma_addr_t			stats_mapping;
 };
 
 #endif /* !(_T3_H) */
