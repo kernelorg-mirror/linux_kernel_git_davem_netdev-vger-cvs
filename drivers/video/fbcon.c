@@ -1528,6 +1528,11 @@ static int fbcon_scrolldelta(struct vc_data *conp, int lines)
     return 0;
 }
 
+static inline unsigned safe_shift(unsigned d,int n)
+{
+    return n<0 ? d>>-n : d<<n;
+}
+
 __initfunc(static int fbcon_show_logo( void ))
 {
     struct display *p = &fb_display[fg_console]; /* draw to vt in foreground */
@@ -1678,19 +1683,16 @@ __initfunc(static int fbcon_show_logo( void ))
 	    greenmask = mask[p->var.green.length < 8 ? p->var.green.length : 8];
 	    bluemask  = mask[p->var.blue.length  < 8 ? p->var.blue.length  : 8];
 	    redshift   = p->var.red.offset   - (8-p->var.red.length);
-	    if (redshift < 0) redshift = -redshift;
 	    greenshift = p->var.green.offset - (8-p->var.green.length);
-	    if (greenshift < 0) greenshift = -greenshift;
 	    blueshift  = p->var.blue.offset  - (8-p->var.blue.length);
-	    if (blueshift < 0) blueshift = -blueshift;
 
 	    src = logo;
 	    for( y1 = 0; y1 < LOGO_H; y1++ ) {
 		dst = fb + y1*line + x*bdepth;
 		for( x1 = 0; x1 < LOGO_W; x1++, src++ ) {
-		    val = ((linux_logo_red[*src-32]   & redmask) << redshift) |
-		          ((linux_logo_green[*src-32] & greenmask) << greenshift) |
-		          ((linux_logo_blue[*src-32]  & bluemask) << blueshift);
+		    val = safe_shift((linux_logo_red[*src-32]   & redmask), redshift) |
+		          safe_shift((linux_logo_green[*src-32] & greenmask), greenshift) |
+		          safe_shift((linux_logo_blue[*src-32]  & bluemask), blueshift);
 #ifdef __LITTLE_ENDIAN
 		    for( i = 0; i < bdepth; ++i )
 #else
