@@ -25,6 +25,7 @@
  *		Jaume Grau	-	flush caches on AARP_PROBE
  *		Rob Newberry	-	Added proxy AARP and AARP proc fs, 
  *					moved probing from DDP module.
+ *		Arnaldo C. Melo -	don't mangle rx packets
  *
  */
 
@@ -702,6 +703,7 @@ static int aarp_rcv(struct sk_buff *skb, struct net_device *dev,
 {
 	struct elapaarp *ea = (struct elapaarp *)skb->h.raw;
 	int hash, ret = 0;
+	__u16 function;
 	struct aarp_entry *a;
 	struct at_addr sa, *ma, da;
 	struct atalk_iface *ifa;
@@ -714,10 +716,10 @@ static int aarp_rcv(struct sk_buff *skb, struct net_device *dev,
 	if (!skb_pull(skb, sizeof(*ea)))
 		goto out0;
 
-	ea->function = ntohs(ea->function);
+	function = ntohs(ea->function);
 
 	/* Sanity check fields. */
-	if (ea->function < AARP_REQUEST || ea->function > AARP_PROBE ||
+	if (function < AARP_REQUEST || function > AARP_PROBE ||
 	    ea->hw_len != ETH_ALEN || ea->pa_len != AARP_PA_ALEN ||
 	    ea->pa_src_zero || ea->pa_dst_zero)
 		goto out0;
@@ -757,7 +759,7 @@ static int aarp_rcv(struct sk_buff *skb, struct net_device *dev,
 		goto unlock;
 	}
 
-	switch (ea->function) {
+	switch (function) {
 		case AARP_REPLY:	
 			if (!unresolved_count)	/* Speed up */
 				break;
@@ -802,7 +804,7 @@ static int aarp_rcv(struct sk_buff *skb, struct net_device *dev,
 				ma = &da;
 			}
 
-			if (ea->function == AARP_PROBE) {
+			if (function == AARP_PROBE) {
 				/* A probe implies someone trying to get an
 				 * address. So as a precaution flush any
 				 * entries we have for this address. */
