@@ -1,4 +1,4 @@
-/* $Id: srmmu.c,v 1.93 1996-10-05 06:24:03 davem Exp $
+/* $Id: srmmu.c,v 1.94 1996-10-06 20:16:50 ecd Exp $
  * srmmu.c:  SRMMU specific routines for memory management.
  *
  * Copyright (C) 1995 David S. Miller  (davem@caip.rutgers.edu)
@@ -46,6 +46,8 @@ extern void smp_release(void);
 #define smp_capture()
 #define smp_release()
 #endif /* !(__SMP__) */
+
+#define USE_CHUNK_ALLOC 1
 
 static void (*ctxd_set)(ctxd_t *ctxp, pgd_t *pgdp);
 static void (*pmd_set)(pmd_t *pmdp, pte_t *ptep);
@@ -290,12 +292,131 @@ static inline void srmmu_putpage(unsigned long page)
 	free_page(page);
 }
 
-#ifdef garbage_collector_written
+#ifdef USE_CHUNK_ALLOC
+
+#define LC_HIGH_WATER	128
+#define BC_HIGH_WATER	32
 
 static unsigned long *lcnks = 0;
 static unsigned long *bcnks = 0;
 static int lcwater = 0;
 static int bcwater = 0;
+static int chunk_pages = 0;
+static int clct_pages = 0;
+
+#define RELAX_JIFFIES	16
+
+static int lcjiffies;
+static int bcjiffies;
+
+struct chunk {
+	struct chunk *next;
+	struct chunk *prev;
+	struct chunk *npage;
+	struct chunk *ppage;
+	int count;
+};
+
+static int garbage_calls = 0;
+
+#define OTHER_PAGE(p,q)	(((unsigned long)(p) ^ (unsigned long)(q)) & PAGE_MASK)
+
+static inline int garbage_collect(unsigned long **cnks, int n, int cpp)
+{
+	struct chunk *root = (struct chunk *)*cnks;
+	struct chunk *p, *q, *curr, *next;
+	int water = n;
+
+	next = root->next;
+	curr = root->prev = root->next = root->npage = root->ppage = root;
+	root->count = 1;
+
+	garbage_calls++;
+
+	while (--n) {
+		p = next;
+		next = next->next;
+
+		if (OTHER_PAGE(p, curr)) {
+
+			q = curr->npage;
+			while (q != curr) {
+				if (!OTHER_PAGE(p, q))
+					break;
+				q = q->npage;
+			}
+
+			if (q == curr) {
+
+				(p->npage = curr->npage)->ppage = p;
+				curr->npage = p;
+				p->ppage = curr;
+
+				p->next = p->prev = p;
+				p->count = 1;
+
+				curr = p;
+
+				continue;
+			}
+			curr = q;
+		}
+
+		(p->next = curr->next)->prev = p;
+		curr->next = p;
+		p->prev = curr;
+
+		if (++curr->count == cpp) {
+
+			q = curr->npage;
+			if (curr == q) {
+
+				srmmu_putpage((unsigned long)curr & PAGE_MASK);
+				water -= cpp;
+
+				clct_pages++;
+				chunk_pages--;
+
+				if (--n) {
+					p = next;
+					next = next->next;
+
+					curr = root->prev =
+						root->next = root->npage =
+						root->ppage = root = p;
+					root->count = 1;
+
+					continue;
+				}
+				return 0;
+			}
+
+			if (curr == root)
+				root = q;
+
+			curr->ppage->npage = q;
+			q->ppage = curr->ppage;
+
+			srmmu_putpage((unsigned long)curr & PAGE_MASK);
+			water -= cpp;
+
+			clct_pages++;
+			chunk_pages--;
+
+			curr = q;
+		}
+	}
+
+	p = root;
+	while (p->npage != root) {
+		p->prev->next = p->npage;
+		p = p->npage;
+	}
+
+	*cnks = (unsigned long *)root;
+	return water;
+}
+
 
 static inline unsigned long *get_small_chunk(void)
 {
@@ -317,6 +438,7 @@ static inline unsigned long *get_small_chunk(void)
 			if(!can_cache_ptables)
 				srmmu_uncache_page((unsigned long) rval);
 		}
+		chunk_pages++;
 
 		lcnks = (rval + 64);
 
@@ -338,6 +460,7 @@ static inline unsigned long *get_small_chunk(void)
 		*(rval + 960) = 0;
 		lcwater = 15;
 	}
+	lcjiffies = jiffies;
 	restore_flags(flags);
 	memset(rval, 0, 256);
 	return rval;
@@ -351,6 +474,11 @@ static inline void free_small_chunk(unsigned long *it)
 	*it = (unsigned long) lcnks;
 	lcnks = it;
 	lcwater++;
+
+	if ((lcwater > LC_HIGH_WATER) &&
+	    (jiffies > lcjiffies + RELAX_JIFFIES))
+		lcwater = garbage_collect(&lcnks, lcwater, 16);
+
 	restore_flags(flags);
 }
 
@@ -374,6 +502,7 @@ static inline unsigned long *get_big_chunk(void)
 			if(!can_cache_ptables)
 				srmmu_uncache_page((unsigned long) rval);
 		}
+		chunk_pages++;
 
 		bcnks = (rval + 256);
 
@@ -383,6 +512,7 @@ static inline unsigned long *get_big_chunk(void)
 		*(rval + 768) = 0;
 		bcwater = 3;
 	}
+	bcjiffies = jiffies;
 	restore_flags(flags);
 	memset(rval, 0, 1024);
 	return rval;
@@ -396,6 +526,11 @@ static inline void free_big_chunk(unsigned long *it)
 	*it = (unsigned long) bcnks;
 	bcnks = it;
 	bcwater++;
+
+	if ((bcwater > BC_HIGH_WATER) &&
+	    (jiffies > bcjiffies + RELAX_JIFFIES))
+		bcwater = garbage_collect(&bcnks, bcwater, 4);
+
 	restore_flags(flags);
 }
 
@@ -415,6 +550,7 @@ static inline void free_big_chunk(unsigned long *it)
 #define FREE_PGD(chunk) srmmu_putpage((unsigned long)(chunk))
 #define FREE_PMD(chunk) srmmu_putpage((unsigned long)(chunk))
 #define FREE_PTE(chunk) srmmu_putpage((unsigned long)(chunk))
+
 #endif
 
 /*
@@ -2191,18 +2327,24 @@ static char *srmmu_mmu_info(void)
 		"invrnge\t\t: %d\n"
 		"invpg\t\t: %d\n"
 		"contexts\t: %d\n"
-		"big_chunks\t: %d\n"
-		"little_chunks\t: %d\n",
-		srmmu_name,
+#ifdef USE_CHUNK_ALLOC
+		"big chunks\t: %d\n"
+		"little chunks\t: %d\n"
+		"chunk pages\t: %d\n"
+		"garbage\t\t: %d\n"
+		"garbage hits\t: %d\n"
+#endif
+		, srmmu_name,
 		module_stats.invall,
 		module_stats.invmm,
 		module_stats.invrnge,
 		module_stats.invpg,
-		num_contexts,
-#if 0
-		bcwater, lcwater
-#else
-		0, 0
+		num_contexts
+#ifdef USE_CHUNK_ALLOC
+		, bcwater, lcwater,
+		chunk_pages,
+		garbage_calls,
+		clct_pages
 #endif
 		);
 	return srmmuinfo;
