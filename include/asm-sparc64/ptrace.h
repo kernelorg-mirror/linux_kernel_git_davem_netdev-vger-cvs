@@ -1,4 +1,4 @@
-/* $Id: ptrace.h,v 1.11 1997-06-24 03:24:41 richard Exp $ */
+/* $Id: ptrace.h,v 1.12 1997-06-24 16:30:35 davem Exp $ */
 #ifndef _SPARC64_PTRACE_H
 #define _SPARC64_PTRACE_H
 
@@ -273,8 +273,9 @@ extern void show_regs(struct pt_regs *);
 
 #define PTRACE_GETREGS64	  22
 #define PTRACE_SETREGS64	  23
-#define PTRACE_GETGPREGS64	  24
-#define PTRACE_SETFPREGS64	  25
+/* PTRACE_SYSCALL is 24 */
+#define PTRACE_GETFPREGS64	  25
+#define PTRACE_SETFPREGS64	  26
 
 #define PTRACE_GETUCODE           29  /* stupid bsd-ism */
 
