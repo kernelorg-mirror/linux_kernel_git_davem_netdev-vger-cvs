@@ -17,6 +17,7 @@
 #include <asm/pgtable.h>
 #include <asm/memreg.h>
 #include <asm/openprom.h>
+#include <asm/oplib.h>
 #include <asm/kdebug.h>
 
 #define ELEMENTS(arr) (sizeof (arr)/sizeof (arr[0]))
@@ -53,120 +54,15 @@ int vac_entries_per_page;
  */
 #undef CONFIG_TEST_VERIFY_AREA
 
-/* Returns the total number of bytes */
-
-int prom_v3_probe_memory (void)
-{
-  struct mem_reg {
-    unsigned unknown;          /* P3: Zero on my Aurora */
-    unsigned base;             /* Bytes */
-    unsigned size;             /* Bytes */
-  };
-  static struct mem_reg vmem[SPARC_PHYS_BANKS];       /* Number of SIMMs supported */
-  int mem, nd, i;
-  char *str;
-  unsigned int pr_len;
-  unsigned long tally, bytes;
-
-  /* Find the node of RAM */
-  mem = 0;
-  nd = prom_nextchild(prom_node_root);
-  while((nd = prom_nextnode(nd)) != 0) {
-    str = prom_getstr(nd, "name");
-    if(strcmp(str, "memory") == 0) {
-      if(mem != 0) {
-	printk("Several memories, cannot continue.\n");
-	halt();
-      }
-      mem = nd;
-    }
-  };
-
-  if(mem == 0) {
-    printk("v3 memory not found, cannot continue.\n");
-    halt();
-  }
-
-  /* Get the list of regions (SIMMs) */
-  pr_len = prom_proplen(mem, "available");
-  if(pr_len == -1 || pr_len % sizeof(struct mem_reg) != 0) {
-    printk("v3 memory probe interface botch.\n");
-    halt();
-  }
-  if(pr_len >= sizeof(vmem)) {
-    printk("too many SIMMs.\n");
-    halt();
-  }
-  prom_getprop(mem, "available", (char *) vmem, sizeof(vmem));
-
-  /* Move SPARC-dependent data to the Linux-dependent data. */
-  tally=0;
-  for(i = 0; i < pr_len/sizeof(struct mem_reg); i++) {
-    sp_banks[i].base_addr = vmem[i].base;
-    bytes = vmem[i].size;
-    if (i >= SPARC_PHYS_BANKS-1){
-      printk ("The machine has more banks that this kernel can support\n"
-	      "Increase the SPARC_PHYS_BANKS setting (currently %d)\n",
-	      SPARC_PHYS_BANKS);
-      i = SPARC_PHYS_BANKS-1;
-      break;
-    }
-    sp_banks[i].num_bytes = bytes;
-    tally += bytes;
-  }
-
-  sp_banks[i].base_addr = 0xdeadbeef;
-  sp_banks[i].num_bytes = 0;
-
-  return tally;
-}
-
-int prom_v2_probe_memory (void)
-{
-  struct linux_prom_registers prom_meminfo [SPARC_PHYS_BANKS];
-    
-  int mem_node, len, total, entries, i;
-
-  total = 0;
-  mem_node = find_node (prom_nextchild (prom_node_root), "memory");
-
-  if (mem_node == 0){
-    printk ("Cannot find the 'memory' node\n");
-    prom_halt ();
-  }
-
-  len = prom_getprop (mem_node, "available", (void *) prom_meminfo,
-		  sizeof (prom_meminfo));
-
-  entries = len / sizeof (prom_meminfo [0]);
-  printk ("Banks = %d\n", entries);
-
-  if (entries >= SPARC_PHYS_BANKS-1){
-    printk ("The machine has more banks that this kernel can support\n"
-	    "Increase the SPARC_PHYS_BANKS setting (currently %d)\n",
-	    SPARC_PHYS_BANKS);
-    entries = SPARC_PHYS_BANKS-1;
-  }
-
-  for (i = 0; i < entries; i++){
-    sp_banks [i].base_addr = (unsigned long) prom_meminfo [i].phys_addr;
-    sp_banks [i].num_bytes = prom_meminfo [i].reg_size;
-    total += prom_meminfo [i].reg_size;
-  }
-
-  sp_banks [i].base_addr = 0xdeadbeef;
-  sp_banks [i].num_bytes = 0;
-  return total;
-}
-
-int prom_v0_probe_memory (void)
+/* Nice, simple, prom library does all the sweating for us. ;) */
+int prom_probe_memory (void)
 {
   register struct linux_mlist_v0 *mlist;
   register unsigned long bytes, base_paddr, tally;
   register int i;
 
   i = 0;
-  mlist= (*(romvec->pv_v0mem.v0_available));
+  mlist= *prom_meminfo()->v0_available;
   bytes = tally = mlist->num_bytes;
   base_paddr = (unsigned long) mlist->start_adr;
   
@@ -203,47 +99,11 @@ int prom_v0_probe_memory (void)
 unsigned long
 probe_memory(void)
 {
-	unsigned long lowest, tmpaddr, tmpsize;
-	int i, mitr, swapi;
-	int total = 0;
+	int total;
 
-	switch(romvec->pv_romvers)
-	{
-	case 0:
-		total = prom_v0_probe_memory();
-		break;
-	case 2:
-		total = prom_v2_probe_memory();
-		break;
-	case 3:
-		total = prom_v3_probe_memory();
-		break;
-	default:
-		printk("unknown prom version %d.\n", romvec->pv_romvers);
-		prom_halt();
-	}
+	total = prom_probe_memory();
 
-	/* Sort the banks for sanity of paging_init(). */
-	swapi=0;
-	for(i=0; sp_banks[i+1].num_bytes != 0; i++) {
-		lowest = sp_banks[i].base_addr;
-		for(mitr = i+1; sp_banks[mitr].num_bytes != 0; mitr++)
-			if(sp_banks[mitr].base_addr < lowest) {
-				lowest = sp_banks[mitr].base_addr;
-				swapi = mitr;
-			}
-		if(lowest == sp_banks[i].base_addr) continue;
-		tmpaddr = sp_banks[swapi].base_addr;
-		tmpsize = sp_banks[swapi].num_bytes;
-		for(mitr = swapi; mitr > i; mitr--) {
-			sp_banks[mitr].base_addr = sp_banks[mitr-1].base_addr;
-			sp_banks[mitr].num_bytes = sp_banks[mitr-1].num_bytes;
-		}
-		/* Insert the new ordered entry */
-		sp_banks[i].base_addr = tmpaddr;
-		sp_banks[i].num_bytes = tmpsize;
-	}
-
+	/* Oh man, much nicer, keep the dirt in promlib. */
 	return total;
 }
 
