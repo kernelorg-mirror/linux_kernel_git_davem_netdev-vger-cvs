@@ -1,7 +1,7 @@
-/* $Id: sungem.c,v 1.6 2001-03-21 00:31:36 davem Exp $
+/* $Id: sungem.c,v 1.7 2001-03-21 23:02:04 davem Exp $
  * sungem.c: Sun GEM ethernet driver.
  *
- * Copyright (C) 2000 David S. Miller (davem@redhat.com)
+ * Copyright (C) 2000, 2001 David S. Miller (davem@redhat.com)
  */
 
 #include <linux/module.h>
@@ -39,7 +39,7 @@
 #include "sungem.h"
 
 static char version[] __devinitdata =
-        "sungem.c:v0.01 10/Oct/00 David S. Miller (davem@redhat.com)\n";
+        "sungem.c:v0.75 21/Mar/01 David S. Miller (davem@redhat.com)\n";
 
 MODULE_AUTHOR("David S. Miller (davem@redhat.com)");
 MODULE_DESCRIPTION("Sun GEM Gbit ethernet driver");
@@ -332,6 +332,10 @@ static int gem_pci_interrupt(struct net_device *dev, struct gem *gp, u32 gem_sta
 	return 1;
 }
 
+static void gem_stop(struct gem *, unsigned long);
+static void gem_init_rings(struct gem *, int);
+static void gem_init_hw(struct gem *);
+
 /* All non-normal interrupt conditions get serviced here.
  * Returns non-zero if we should just exit the interrupt
  * handler right now (ie. if we reset the card which invalidates
@@ -348,10 +352,7 @@ static int gem_abnormal_irq(struct net_device *dev, struct gem *gp, u32 gem_stat
 		/* corrupt RX tag framing */
 		gp->net_stats.rx_errors++;
 
-		/* XXX Basically this is internal state corruption
-		 * XXX of GEM's fifos and the chip should be totally
-		 * XXX reset at this point.
-		 */
+		goto do_reset;
 	}
 
 	if (gem_status & GREG_STAT_PCS) {
@@ -387,6 +388,9 @@ static int gem_abnormal_irq(struct net_device *dev, struct gem *gp, u32 gem_stat
 	return 0;
 
 do_reset:
+	gem_stop(gp, gp->regs);
+	gem_init_rings(gp, 1);
+	gem_init_hw(gp);
 	return 1;
 }
 
@@ -901,7 +905,7 @@ static void gem_init_dma(struct gem *gp)
 {
 	u32 val;
 
-	val = (TXDMA_CFG_RINGSZ_128 | (0x4ff << 10) | TXDMA_CFG_PMODE);
+	val = (TXDMA_CFG_BASE | (0x4ff << 10) | TXDMA_CFG_PMODE);
 	writel(val, gp->regs + TXDMA_CFG);
 
 	writel(0, gp->regs + TXDMA_DBHI);
@@ -909,7 +913,7 @@ static void gem_init_dma(struct gem *gp)
 
 	writel(0, gp->regs + TXDMA_KICK);
 
-	val = (RXDMA_CFG_RINGSZ_128 | (2 << 10) |
+	val = (RXDMA_CFG_BASE | (RX_OFFSET << 10) |
 	       ((14 / 2) << 13) | RXDMA_CFG_FTHRESH_128);
 	writel(val, gp->regs + RXDMA_CFG);
 
@@ -924,10 +928,14 @@ static void gem_init_dma(struct gem *gp)
 	val |= (((gp->rx_pause_on / 64) << 12) & RXDMA_PTHRESH_ON);
 	writel(val, gp->regs + RXDMA_PTHRESH);
 
-	/* XXX For now disable RX blanking, do something more intelligent
-	 * XXX later...
-	 */
-	writel(0, gp->regs + RXDMA_BLANK);
+	if (readl(gp->regs + GREG_BIFCFG) & GREG_BIFCFG_M66EN)
+		writel(((5 & RXDMA_BLANK_IPKTS) |
+			((8 << 12) & RXDMA_BLANK_ITIME)),
+		       gp->regs + RXDMA_BLANK);
+	else
+		writel(((5 & RXDMA_BLANK_IPKTS) |
+			((4 << 12) & RXDMA_BLANK_ITIME)),
+		       gp->regs + RXDMA_BLANK);
 }
 
 #define CRC_POLYNOMIAL_LE 0xedb88320UL  /* Ethernet CRC, little endian */
@@ -1309,15 +1317,9 @@ static int __devinit gem_check_invariants(struct gem *gp)
 	{
 		u32 bifcfg = readl(gp->regs + GREG_BIFCFG);
 
-		/* XXX Might want to print out diagnostic message
-		 * XXX indicating if GREG_BIFCFG_M66EN is set or not.
-		 */
-
 		bifcfg |= GREG_BIFCFG_B64DIS;
 		writel(bifcfg, gp->regs + GREG_BIFCFG);
 	}
-
-	/* XXX Maybe do something interesting with GREG_CFG settings XXX */
 
 	return 0;
 }
