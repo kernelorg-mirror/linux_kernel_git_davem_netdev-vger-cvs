@@ -28,6 +28,7 @@
 #include <asm/openprom.h>   /* for console registration + cheese */
 #include <asm/page.h>
 #include <asm/pgtable.h>
+#include <asm/vaddrs.h>
 
 extern void get_idprom(void);
 extern unsigned long probe_devices(unsigned long);
@@ -124,6 +125,7 @@ void setup_arch(char **cmdline_p,
 	int counter;
 	char *cp, *s;
 
+	/* Initialize PROM console and command line. */
 	switch(romvec->pv_romvers) {
 	case 0:
 		register_console(sparc_console_print);
@@ -200,6 +202,13 @@ void setup_arch(char **cmdline_p,
 	    printk("n UNKNOWN!\n");
 	    break;
 	  };
+
+	memset(phys_seg_map, 0x0, sizeof(phys_seg_map[PSEG_ENTRIES]));
+
+	if(sparc_cpu_model == sun4c) {
+		put_segmap(IOBASE_VADDR, IOBASE_SUN4C_SEGMAP);
+		phys_seg_map[IOBASE_SUN4C_SEGMAP] = PSEG_RSV;
+	}
 
 	*memory_start_p = (((unsigned long) &end));
 	get_idprom();     /* probe_devices expects this to be done */
