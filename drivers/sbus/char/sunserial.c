@@ -1,6 +1,8 @@
-/* serial.c: Serial port driver for the Sparc.
+/* $Id: sunserial.c,v 1.9 1996-07-29 07:02:12 ecd Exp $
+ * serial.c: Serial port driver for the Sparc.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
+ * Copyright (C) 1996 Eddie C. Dost   (ecd@skynet.be)
  */
 
 #include <linux/errno.h>
@@ -66,7 +68,7 @@ extern void sun_mouse_inbyte(unsigned char byte, unsigned char status);
 
 static unsigned char kgdb_regs[16] = {
 	0, 0, 0,                     /* write 0, 1, 2 */
-	(Rx8 | RxENABLE),            /* write 3 */
+	(Rx8 | RxENAB),              /* write 3 */
 	(X16CLK | SB1 | PAR_EVEN),   /* write 4 */
 	(Tx8 | TxENAB),              /* write 5 */
 	0, 0, 0,                     /* write 6, 7, 8 */
@@ -74,8 +76,24 @@ static unsigned char kgdb_regs[16] = {
 	(NRZ),                       /* write 10 */
 	(TCBR | RCBR),               /* write 11 */
 	0, 0,                        /* BRG time constant, write 12 + 13 */
-	(BRSRC | BRENABL),           /* write 14 */
+	(BRSRC | BRENAB),            /* write 14 */
 	(DCDIE)                      /* write 15 */
+};
+
+static unsigned char zscons_regs[16] = {
+	0,                           /* write 0 */
+	(EXT_INT_ENAB | INT_ALL_Rx), /* write 1 */
+	0,                           /* write 2 */
+	(Rx8 | RxENAB),              /* write 3 */
+	(X16CLK),                    /* write 4 */
+	(Tx8 | TxENAB),              /* write 5 */
+	0, 0, 0,                     /* write 6, 7, 8 */
+	(NV | MIE),                  /* write 9 */
+	(NRZ),                       /* write 10 */
+	(TCBR | RCBR),               /* write 11 */
+	0, 0,                        /* BRG time constant, write 12 + 13 */
+	(BRSRC | BRENAB),            /* write 14 */
+	(DCDIE | CTSIE | TxUIE | BRKIE)
 };
 
 #define ZS_CLOCK         4915200   /* Zilog input clock rate */
@@ -160,7 +178,8 @@ static int baud_table[] = {
  * register access, other machines handle this in hardware via auxiliary
  * flip-flops which implement the settle time we do in software.
  */
-static inline unsigned char read_zsreg(struct sun_zschannel *channel, unsigned char reg)
+static inline unsigned char read_zsreg(struct sun_zschannel *channel,
+				       unsigned char reg)
 {
 	unsigned char retval;
 
@@ -171,39 +190,68 @@ static inline unsigned char read_zsreg(struct sun_zschannel *channel, unsigned c
 	return retval;
 }
 
-static inline void write_zsreg(struct sun_zschannel *channel, unsigned char reg, unsigned char value)
+static inline void write_zsreg(struct sun_zschannel *channel,
+			       unsigned char reg, unsigned char value)
 {
 	channel->control = reg;
 	udelay(5);
 	channel->control = value;
 	udelay(5);
-	return;
 }
 
-static inline void load_zsregs(struct sun_zschannel *channel, unsigned char *regs)
+static inline void load_zsregs(struct sun_serial *info, unsigned char *regs)
 {
+	unsigned long flags;
+	struct sun_zschannel *channel = info->zs_channel;
+
 	ZS_CLEARERR(channel);
 	ZS_CLEARFIFO(channel);
 	/* Load 'em up */
+	save_flags(flags); cli();
+	if (info->channelA)
+		write_zsreg(channel, R9, CHRA);
+	else
+		write_zsreg(channel, R9, CHRB);
+	udelay(20);	/* wait for some old sun4's */
 	write_zsreg(channel, R4, regs[R4]);
-	write_zsreg(channel, R10, regs[R10]);
-	write_zsreg(channel, R3, regs[R3] & ~RxENABLE);
+	write_zsreg(channel, R3, regs[R3] & ~RxENAB);
 	write_zsreg(channel, R5, regs[R5] & ~TxENAB);
-	write_zsreg(channel, R1, regs[R1]);
-	write_zsreg(channel, R9, regs[R9]);
+	write_zsreg(channel, R9, regs[R9] & ~MIE);
+	write_zsreg(channel, R10, regs[R10]);
 	write_zsreg(channel, R11, regs[R11]);
 	write_zsreg(channel, R12, regs[R12]);
 	write_zsreg(channel, R13, regs[R13]);
+	write_zsreg(channel, R14, regs[R14] & ~BRENAB);
 	write_zsreg(channel, R14, regs[R14]);
-	write_zsreg(channel, R15, regs[R15]);
+	write_zsreg(channel, R14, (regs[R14] & ~SNRZI) | BRENAB);
 	write_zsreg(channel, R3, regs[R3]);
 	write_zsreg(channel, R5, regs[R5]);
-	return;
+	write_zsreg(channel, R15, regs[R15]);
+	write_zsreg(channel, R0, RES_EXT_INT);
+	write_zsreg(channel, R0, RES_EXT_INT);
+	write_zsreg(channel, R1, regs[R1]);
+	write_zsreg(channel, R9, regs[R9]);
+	restore_flags(flags);
+}
+
+static inline void zs_put_char(struct sun_zschannel *channel, char ch)
+{
+	int loops = 0;
+
+	while((channel->control & Tx_BUF_EMP) == 0 && loops < 10000) {
+		loops++;
+		udelay(5);
+	}
+	channel->data = ch;
+	udelay(5);
 }
 
 /* Sets or clears DTR/RTS on the requested line */
 static inline void zs_rtsdtr(struct sun_serial *ss, int set)
 {
+	unsigned long flags;
+
+	save_flags(flags); cli();
 	if(set) {
 		ss->curregs[5] |= (RTS | DTR);
 		ss->pendregs[5] = ss->curregs[5];
@@ -213,6 +261,7 @@ static inline void zs_rtsdtr(struct sun_serial *ss, int set)
 		ss->pendregs[5] = ss->curregs[5];
 		write_zsreg(ss->zs_channel, 5, ss->curregs[5]);
 	}
+	restore_flags(flags);
 	return;
 }
 
@@ -230,23 +279,7 @@ static inline void kgdb_chaninit(struct sun_serial *ss, int intson, int bps)
 	brg = BPS_TO_BRG(bps, ZS_CLOCK/16);
 	kgdb_regs[R12] = (brg & 255);
 	kgdb_regs[R13] = ((brg >> 8) & 255);
-	load_zsregs(ss->zs_channel, kgdb_regs);
-}
-
-/* Utility routines for the Zilog */
-static inline int get_zsbaud(struct sun_serial *ss)
-{
-	struct sun_zschannel *channel = ss->zs_channel;
-	int brg;
-
-	/* The baud rate is split up between two 8-bit registers in
-	 * what is termed 'BRG time constant' format in my docs for
-	 * the chip, it is a function of the clk rate the chip is
-	 * receiving which happens to be constant.
-	 */
-	brg = ((read_zsreg(channel, 13)&0xff) << 8);
-	brg |= (read_zsreg(channel, 12)&0xff);
-	return BRG_TO_BPS(brg, (ZS_CLOCK/(ss->clk_divisor)));
+	load_zsregs(ss, kgdb_regs);
 }
 
 /*
@@ -268,7 +301,7 @@ static void rs_stop(struct tty_struct *tty)
 	save_flags(flags); cli();
 	if (info->curregs[5] & TxENAB) {
 		info->curregs[5] &= ~TxENAB;
-		info->pendregs[5] &= ~TxENAB;
+		info->pendregs[5] = info->curregs[5];
 		write_zsreg(info->zs_channel, 5, info->curregs[5]);
 	}
 	restore_flags(flags);
@@ -320,10 +353,14 @@ static void batten_down_hatches(void)
 /* On receive, this clears errors and the receiver interrupts */
 static inline void rs_recv_clear(struct sun_zschannel *zsc)
 {
+	unsigned long flags;
+
+	save_flags(flags); cli();
 	zsc->control = ERR_RES;
 	udelay(5);
 	zsc->control = RES_H_IUS;
 	udelay(5);
+	restore_flags(flags);
 }
 
 /*
@@ -366,7 +403,7 @@ static _INLINE_ void receive_chars(struct sun_serial *info, struct pt_regs *regs
 	struct tty_struct *tty = info->tty;
 	unsigned char ch, stat;
 
-	ch = info->zs_channel->data;
+	ch = (info->zs_channel->data) & info->parity_mask;
 	udelay(5);
 	stat = read_zsreg(info->zs_channel, R1);
 	udelay(5);
@@ -454,16 +491,9 @@ clear_and_exit:
 
 static _INLINE_ void transmit_chars(struct sun_serial *info)
 {
-	/* P3: In theory we have to test readiness here because a
-	 * serial console can clog the chip through rs_put_char().
-	 * David did not do this. I think he relies on 3-chars FIFO in 8530.
-	 * Let's watch for lost _output_ characters. XXX
-	 */
-
 	if (info->x_char) {
 		/* Send next char */
-		info->zs_channel->data = info->x_char;
-		udelay(5);
+		zs_put_char(info->zs_channel, info->x_char);
 		info->x_char = 0;
 		goto clear_and_return;
 	}
@@ -476,8 +506,7 @@ static _INLINE_ void transmit_chars(struct sun_serial *info)
 	}
 
 	/* Send char */
-	info->zs_channel->data = info->xmit_buf[info->xmit_tail++];
-	udelay(5);
+	zs_put_char(info->zs_channel, info->xmit_buf[info->xmit_tail++]);
 	info->xmit_tail = info->xmit_tail & (SERIAL_XMIT_SIZE-1);
 	info->xmit_cnt--;
 
@@ -727,7 +756,7 @@ static int startup(struct sun_serial * info)
 	 */
 	info->curregs[1] |= (info->curregs[1] & ~0x18) | (EXT_INT_ENAB|INT_ALL_Rx);
 	info->pendregs[1] = info->curregs[1];
-	info->curregs[3] |= (RxENABLE | Rx8);
+	info->curregs[3] |= (RxENAB | Rx8);
 	info->pendregs[3] = info->curregs[3];
 	/* We enable Tx interrupts as needed. */
 	info->curregs[5] |= (TxENAB | Tx8);
@@ -834,7 +863,7 @@ static void change_speed(struct sun_serial *info)
 		brg = BPS_TO_BRG(info->zs_baud, ZS_CLOCK/info->clk_divisor);
 		info->curregs[12] = (brg & 255);
 		info->curregs[13] = ((brg >> 8) & 255);
-		info->curregs[14] = BRSRC | BRENABL;
+		info->curregs[14] = BRSRC | BRENAB;
 	}
 
 	/* byte size and parity */
@@ -843,34 +872,38 @@ static void change_speed(struct sun_serial *info)
 		info->curregs[3] &= ~(0xc0);
 		info->curregs[3] |= Rx5;
 		info->pendregs[3] = info->curregs[3];
-		info->curregs[5] &= ~(0xe0);
+		info->curregs[5] &= ~(0x60);
 		info->curregs[5] |= Tx5;
 		info->pendregs[5] = info->curregs[5];
+		info->parity_mask = 0x1f;
 		break;
 	case CS6:
 		info->curregs[3] &= ~(0xc0);
 		info->curregs[3] |= Rx6;
 		info->pendregs[3] = info->curregs[3];
-		info->curregs[5] &= ~(0xe0);
+		info->curregs[5] &= ~(0x60);
 		info->curregs[5] |= Tx6;
 		info->pendregs[5] = info->curregs[5];
+		info->parity_mask = 0x3f;
 		break;
 	case CS7:
 		info->curregs[3] &= ~(0xc0);
 		info->curregs[3] |= Rx7;
 		info->pendregs[3] = info->curregs[3];
-		info->curregs[5] &= ~(0xe0);
+		info->curregs[5] &= ~(0x60);
 		info->curregs[5] |= Tx7;
 		info->pendregs[5] = info->curregs[5];
+		info->parity_mask = 0x7f;
 		break;
 	case CS8:
 	default: /* defaults to 8 bits */
 		info->curregs[3] &= ~(0xc0);
 		info->curregs[3] |= Rx8;
 		info->pendregs[3] = info->curregs[3];
-		info->curregs[5] &= ~(0xe0);
+		info->curregs[5] &= ~(0x60);
 		info->curregs[5] |= Tx8;
 		info->pendregs[5] = info->curregs[5];
+		info->parity_mask = 0xff;
 		break;
 	}
 	info->curregs[4] &= ~(0x0c);
@@ -881,11 +914,11 @@ static void change_speed(struct sun_serial *info)
 	}
 	info->pendregs[4] = info->curregs[4];
 	if (cflag & PARENB) {
-		info->curregs[4] |= PAR_ENA;
-		info->pendregs[4] |= PAR_ENA;
+		info->curregs[4] |= PAR_ENAB;
+		info->pendregs[4] |= PAR_ENAB;
 	} else {
-		info->curregs[4] &= ~PAR_ENA;
-		info->pendregs[4] &= ~PAR_ENA;
+		info->curregs[4] &= ~PAR_ENAB;
+		info->pendregs[4] &= ~PAR_ENAB;
 	}
 	if (!(cflag & PARODD)) {
 		info->curregs[4] |= PAR_EVEN;
@@ -896,7 +929,7 @@ static void change_speed(struct sun_serial *info)
 	}
 
 	/* Load up the new values */
-	load_zsregs(info->zs_channel, info->curregs);
+	load_zsregs(info, info->curregs);
 
 	return;
 }
@@ -907,38 +940,26 @@ static void change_speed(struct sun_serial *info)
 void kbd_put_char(unsigned char ch)
 {
 	struct sun_zschannel *chan = zs_kbdchan;
-	int flags, loops = 0;
+	int flags;
 
 	if(!chan)
 		return;
 
 	save_flags(flags); cli();
-	while((chan->control & Tx_BUF_EMP)==0 && loops < 10000) {
-		loops++;
-		udelay(5);
-	}
-
-	chan->data = ch;
-	udelay(5);
+	zs_put_char(chan, ch);
 	restore_flags(flags);
 }
 
 void mouse_put_char(char ch)
 {
 	struct sun_zschannel *chan = zs_mousechan;
-	int flags, loops = 0;
+	int flags;
 
 	if(!chan)
 		return;
 
 	save_flags(flags); cli();
-	while((chan->control & Tx_BUF_EMP)==0 && loops < 10000) {
-		loops++;
-		udelay(5);
-	}
-
-	chan->data = ch;
-	udelay(5);
+	zs_put_char(chan, ch);
 	restore_flags(flags);
 }
 
@@ -947,19 +968,13 @@ void mouse_put_char(char ch)
 static void rs_put_char(char ch)
 {
 	struct sun_zschannel *chan = zs_conschan;
-	int flags, loops = 0;
+	int flags;
 
 	if(!chan)
 		return;
 
 	save_flags(flags); cli();
-	while((chan->control & Tx_BUF_EMP)==0 && loops < 10000) {
-		loops++;
-		udelay(5);
-	}
-
-	chan->data = ch;
-	udelay(5);
+	zs_put_char(chan, ch);
 	restore_flags(flags);
 }
 
@@ -972,7 +987,6 @@ void putDebugChar(char kgdb_char)
 
 	while((chan->control & Tx_BUF_EMP)==0)
 		udelay(5);
-
 	chan->data = kgdb_char;
 }
 
@@ -1067,13 +1081,10 @@ static void rs_flush_chars(struct tty_struct *tty)
 	 * but resets interrupts also what we do not desire here.
 	 * XXX Discuss with David.
 	 */
-	if (info->zs_channel->control & Tx_BUF_EMP) {
-		/* Send char */
-		info->zs_channel->data = info->xmit_buf[info->xmit_tail++];
-		udelay(5);
-		info->xmit_tail = info->xmit_tail & (SERIAL_XMIT_SIZE-1);
-		info->xmit_cnt--;
-	}
+	zs_put_char(info->zs_channel, info->xmit_buf[info->xmit_tail++]);
+	info->xmit_tail = info->xmit_tail & (SERIAL_XMIT_SIZE-1);
+	info->xmit_cnt--;
+
 	restore_flags(flags);
 }
 
@@ -1087,7 +1098,7 @@ static int rs_write(struct tty_struct * tty, int from_user,
 	if (serial_paranoia_check(info, tty->device, "rs_write"))
 		return 0;
 
-	if (!tty || !info->xmit_buf)
+	if (!info || !info->xmit_buf)
 		return 0;
 
 	save_flags(flags);
@@ -1114,8 +1125,8 @@ static int rs_write(struct tty_struct * tty, int from_user,
 		count -= c;
 		total += c;
 	}
-	if (info->xmit_cnt && !tty->stopped && !tty->hw_stopped &&
-	    !(info->curregs[5] & TxENAB)) {
+
+	if (info->xmit_cnt && !tty->stopped && !tty->hw_stopped) {
 		/* Enable transmitter */
 		info->curregs[1] |= TxINT_ENAB|EXT_INT_ENAB;
 		info->pendregs[1] |= TxINT_ENAB|EXT_INT_ENAB;
@@ -1124,6 +1135,14 @@ static int rs_write(struct tty_struct * tty, int from_user,
 		info->pendregs[5] |= TxENAB;
 		write_zsreg(info->zs_channel, 5, info->curregs[5]);
 	}
+#if 1
+	if (info->xmit_cnt && !tty->stopped && !tty->hw_stopped) {
+		zs_put_char(info->zs_channel,
+			    info->xmit_buf[info->xmit_tail++]);
+		info->xmit_tail = info->xmit_tail & (SERIAL_XMIT_SIZE-1);
+		info->xmit_cnt--;
+	}
+#endif
 	restore_flags(flags);
 	return total;
 }
@@ -1501,7 +1520,7 @@ static void rs_close(struct tty_struct *tty, struct file * filp)
 	 * line status register.
 	 */
 	/** if (!info->iscons) ... **/
-	info->curregs[3] &= ~RxENABLE;
+	info->curregs[3] &= ~RxENAB;
 	info->pendregs[3] = info->curregs[3];
 	write_zsreg(info->zs_channel, 3, info->curregs[3]);
 	info->curregs[1] &= ~(0x18);
@@ -1658,8 +1677,10 @@ static int block_til_ready(struct tty_struct *tty, struct file * filp,
 #endif
 			break;
 		}
+
 		if (!(info->flags & ZILOG_CALLOUT_ACTIVE) &&
-		    !(info->flags & ZILOG_CLOSING) && do_clocal)
+		    !(info->flags & ZILOG_CLOSING) &&
+		    (do_clocal || (DCD & read_zsreg(info->zs_channel, R0))))
 			break;
 		if (current->signal & ~current->blocked) {
 			retval = -ERESTARTSYS;
@@ -1756,7 +1777,7 @@ int rs_open(struct tty_struct *tty, struct file * filp)
 
 static void show_serial_version(void)
 {
-	printk("Sparc Zilog8530 serial driver version 1.00\n");
+	printk("Sparc Zilog8530 serial driver $Revision: 1.9 $\n");
 }
 
 /* Probe the PROM for the request zs chip number. */
@@ -1842,21 +1863,31 @@ static inline struct sun_zslayout *get_zs(int chip)
 static inline void
 init_zscons_termios(struct termios *termios)
 {
-	char mode[16];
-	char *prop = "ttyX-mode";
+	char mode[16], buf[16];
+	char *mode_prop = "ttyX-mode";
+	char *cd_prop = "ttyX-ignore-cd";
+	char *dtr_prop = "ttyX-rts-dtr-off";
 	char *s;
 	int baud, bits, cflag;
 	char parity;
 	int topnd, nd;
+	int channel, stop;
+	int carrier = 0;
+	int rtsdtr = 1;
 	extern int serial_console;
 
 	if (!serial_console)
 		return;
 
-	if (serial_console == 1)
-		prop[3] = 'a';
-	else
-		prop[3] = 'b';
+	if (serial_console == 1) {
+		mode_prop[3] = 'a';
+		cd_prop[3] = 'a';
+		dtr_prop[3] = 'a';
+	} else {
+		mode_prop[3] = 'b';
+		cd_prop[3] = 'b';
+		dtr_prop[3] = 'b';
+	}
 
 	topnd = prom_getchild(prom_root_node);
 	nd = prom_searchsiblings(topnd, "options");
@@ -1865,13 +1896,31 @@ init_zscons_termios(struct termios *termios)
 		goto no_options;
 	}
 
-	if (!prom_node_has_property(nd, prop)) {
+	if (!prom_node_has_property(nd, mode_prop)) {
 		strcpy(mode, "9600,8,n,1,-");
 		goto no_options;
 	}
 
 	memset(mode, 0, sizeof(mode));
-	prom_getstring(nd, prop, mode, sizeof(mode));
+	prom_getstring(nd, mode_prop, mode, sizeof(mode));
+
+	if (prom_node_has_property(nd, cd_prop)) {
+		memset(buf, 0, sizeof(buf));
+		prom_getstring(nd, cd_prop, buf, sizeof(buf));
+		if (!strcmp(buf, "false"))
+			carrier = 1;
+
+		/* XXX this is unused below. */
+	}
+
+	if (prom_node_has_property(nd, cd_prop)) {
+		memset(buf, 0, sizeof(buf));
+		prom_getstring(nd, cd_prop, buf, sizeof(buf));
+		if (!strcmp(buf, "false"))
+			rtsdtr = 0;
+
+		/* XXX this is unused below. */
+	}
 
 no_options:
 	cflag = CREAD | HUPCL | CLOCAL;
@@ -1879,11 +1928,28 @@ no_options:
 	s = mode;
 	baud = simple_strtoul(s, 0, 0);
 	s = strchr(s, ',');
-	bits = simple_strtoul(s, 0, 0);
+	bits = simple_strtoul(++s, 0, 0);
 	s = strchr(s, ',');
-	parity = *s;
+	parity = *(++s);
+	s = strchr(s, ',');
+	stop = simple_strtoul(++s, 0, 0);
+	s = strchr(s, ',');
+	/* XXX handshake is not handled here. */
+
+	for (channel = 0; channel < NUM_CHANNELS; channel++)
+		if (zs_soft[channel].is_cons)
+			break;
 
 	switch (baud) {
+		case 150:
+			cflag |= B150;
+			break;
+		case 300:
+			cflag |= B300;
+			break;
+		case 600:
+			cflag |= B600;
+			break;
 		case 1200:
 			cflag |= B1200;
 			break;
@@ -1894,6 +1960,7 @@ no_options:
 			cflag |= B4800;
 			break;
 		default:
+			baud = 9600;
 		case 9600:
 			cflag |= B9600;
 			break;
@@ -1904,26 +1971,58 @@ no_options:
 			cflag |= B38400;
 			break;
 	}
+	zs_soft[channel].zs_baud = baud;
 
 	switch (bits) {
+		case 5:
+			zscons_regs[R3] = Rx5 | RxENAB;
+			zscons_regs[R5] = Tx5 | TxENAB;
+			zs_soft[channel].parity_mask = 0x1f;
+			cflag |= CS5;
+			break;
+		case 6:
+			zscons_regs[R3] = Rx6 | RxENAB;
+			zscons_regs[R5] = Tx6 | TxENAB;
+			zs_soft[channel].parity_mask = 0x3f;
+			cflag |= CS6;
+			break;
 		case 7:
+			zscons_regs[R3] = Rx7 | RxENAB;
+			zscons_regs[R5] = Tx7 | TxENAB;
+			zs_soft[channel].parity_mask = 0x7f;
 			cflag |= CS7;
 			break;
 		default:
 		case 8:
+			zscons_regs[R3] = Rx8 | RxENAB;
+			zscons_regs[R5] = Tx8 | TxENAB;
+			zs_soft[channel].parity_mask = 0xff;
 			cflag |= CS8;
 			break;
 	}
 
 	switch (parity) {
 		case 'o':
-			cflag |= PARODD;
+			zscons_regs[R4] |= PAR_ENAB;
+			cflag |= (PARENB | PARODD);
 			break;
 		case 'e':
+			zscons_regs[R4] |= (PAR_ENAB | PAR_EVEN);
 			cflag |= PARENB;
 			break;
 		default:
-			/* nothing */
+		case 'n':
+			break;
+	}
+
+	switch (stop) {
+		default:
+		case 1:
+			zscons_regs[R4] |= SB1;
+			break;
+		case 2:
+			cflag |= CSTOPB;
+			zscons_regs[R4] |= SB2;
 			break;
 	}
 
@@ -1984,15 +2083,14 @@ rs_cons_check(struct sun_serial *ss, int channel)
 	}
 }
 
-volatile int test_done;
 extern void keyboard_zsinit(void);
 extern void sun_mouse_zsinit(void);
 
-/* rs_init inits the driver */
 int rs_init(void)
 {
-	int chip, channel, i, flags;
+	int chip, channel, brg, i, flags;
 	struct sun_serial *info;
+	char dummy;
 
 #if CONFIG_AP1000
         printk("not doing rs_init()\n");
@@ -2021,7 +2119,7 @@ int rs_init(void)
 
 	serial_driver.init_termios.c_cflag =
 		B9600 | CS8 | CREAD | HUPCL | CLOCAL;
-	serial_driver.flags = TTY_DRIVER_REAL_RAW | TTY_DRIVER_RESET_TERMIOS;
+	serial_driver.flags = TTY_DRIVER_REAL_RAW;
 	serial_driver.refcount = &serial_refcount;
 	serial_driver.table = serial_table;
 	serial_driver.termios = serial_termios;
@@ -2067,6 +2165,7 @@ int rs_init(void)
 	zs_soft[2].zs_next = &zs_soft[3];
 	zs_soft[3].zs_next = 0;
 
+	/* Initialize Softinfo */
 	for(chip = 0; chip < NUM_SERIAL; chip++) {
 		/* If we are doing kgdb over one of the channels on
 		 * chip zero, kgdb_channel will be set to 1 by the
@@ -2080,103 +2179,201 @@ int rs_init(void)
 			zs_soft[(chip*2)].kgdb_channel = 0;
 			zs_soft[(chip*2)+1].kgdb_channel = 0;
 		}
+
 		/* First, set up channel A on this chip. */
 		channel = chip * 2;
 		zs_soft[channel].zs_channel = zs_channels[channel];
 		zs_soft[channel].change_needed = 0;
 		zs_soft[channel].clk_divisor = 16;
-		zs_soft[channel].zs_baud = get_zsbaud(&zs_soft[channel]);
+		zs_soft[channel].cons_keyb = 0;
 		zs_soft[channel].cons_mouse = 0;
-		/* If not keyboard/mouse and is console serial
-		 * line, then enable receiver interrupts.
-		 */
-		if((channel<KEYBOARD_LINE) && (zs_soft[channel].is_cons)) {
-			write_zsreg(zs_soft[channel].zs_channel, R1,
-				    (EXT_INT_ENAB | INT_ALL_Rx));
-			write_zsreg(zs_soft[channel].zs_channel, R9, (NV | MIE));
-			write_zsreg(zs_soft[channel].zs_channel, R10, (NRZ));
-			write_zsreg(zs_soft[channel].zs_channel, R3, (Rx8|RxENABLE));
-			write_zsreg(zs_soft[channel].zs_channel, R5, (Tx8 | TxENAB));
-		}
-		/* If this is the kgdb line, enable interrupts because we
-		 * now want to receive the 'control-c' character from the
-		 * client attached to us asynchronously.
-		 */
-		if(zs_soft[channel].kgdb_channel)
-			kgdb_chaninit(&zs_soft[channel], 1, zs_soft[channel].zs_baud);
-
-		if(channel == KEYBOARD_LINE) {
-			/* Tell keyboard driver about our presence. */
-			if(zs_soft[channel].zs_baud != 1200)
-				panic("Weird keyboard serial baud rate");
-			zs_soft[channel].cons_keyb = 1;
-			zs_kbdchan = zs_soft[channel].zs_channel;
-			/* Enable Rx/Tx, IRQs, and inform kbd driver */
-			write_zsreg(zs_soft[channel].zs_channel, R1,
-				    (EXT_INT_ENAB | INT_ALL_Rx));
-			write_zsreg(zs_soft[channel].zs_channel, R4,
-				    (PAR_EVEN | X16CLK | SB1));
-			write_zsreg(zs_soft[channel].zs_channel, R9, (NV|MIE));
-			write_zsreg(zs_soft[channel].zs_channel, R10, (NRZ));
-			write_zsreg(zs_soft[channel].zs_channel, R11,
-				    (TCBR | RCBR));
-			write_zsreg(zs_soft[channel].zs_channel, R14,
-				    (BRSRC | BRENABL));
-			write_zsreg(zs_soft[channel].zs_channel, R3, (Rx8|RxENABLE));
-			write_zsreg(zs_soft[channel].zs_channel, R5,
-				    (Tx8 | TxENAB | DTR | RTS));
-#if 0
-			write_zsreg(zs_soft[channel].zs_channel, R15,
-				    (DCDIE | CTSIE | TxUIE | BRKIE));
-#endif
-			ZS_CLEARERR(zs_soft[channel].zs_channel);
-			ZS_CLEARFIFO(zs_soft[channel].zs_channel);
-		}
+		zs_soft[channel].channelA = 1;
 
 		/* Now, channel B */
 		channel++;
 		zs_soft[channel].zs_channel = zs_channels[channel];
 		zs_soft[channel].change_needed = 0;
 		zs_soft[channel].clk_divisor = 16;
-		zs_soft[channel].zs_baud = get_zsbaud(&zs_soft[channel]);
 		zs_soft[channel].cons_keyb = 0;
-		/* If not keyboard/mouse and is console serial
-		 * line, then enable receiver interrupts.
-		 */
-		if(channel<KEYBOARD_LINE && zs_soft[channel].is_cons) {
+		zs_soft[channel].cons_mouse = 0;
+		zs_soft[channel].channelA = 0;
+	}
+
+	/* Initialize Hardware */
+	for(channel = 0; channel < NUM_CHANNELS; channel++) {
+
+		/* Hardware reset each chip */
+		if (!(channel & 1)) {
+			write_zsreg(zs_soft[channel].zs_channel, R9, FHWRES);
+			udelay(20);	/* wait for some old sun4's */
+			dummy = read_zsreg(zs_soft[channel].zs_channel, R0);
+		}
+
+		if(channel == KEYBOARD_LINE) {
+			zs_soft[channel].cons_keyb = 1;
+			zs_soft[channel].parity_mask = 0xff;
+			zs_kbdchan = zs_soft[channel].zs_channel;
+
+			write_zsreg(zs_soft[channel].zs_channel, R4,
+				    (PAR_EVEN | X16CLK | SB1));
+			write_zsreg(zs_soft[channel].zs_channel, R3, Rx8);
+			write_zsreg(zs_soft[channel].zs_channel, R5, Tx8);
+			write_zsreg(zs_soft[channel].zs_channel, R9, NV);
+			write_zsreg(zs_soft[channel].zs_channel, R10, NRZ);
+			write_zsreg(zs_soft[channel].zs_channel, R11,
+				    (TCBR | RCBR));
+			zs_soft[channel].zs_baud = 1200;
+			brg = BPS_TO_BRG(zs_soft[channel].zs_baud,
+					 ZS_CLOCK/zs_soft[channel].clk_divisor);
+			write_zsreg(zs_soft[channel].zs_channel, R12,
+				    (brg & 0xff));
+			write_zsreg(zs_soft[channel].zs_channel, R13,
+				    ((brg >> 8) & 0xff));
+			write_zsreg(zs_soft[channel].zs_channel, R14, BRSRC);
+
+			/* Enable Rx/Tx, IRQs, and inform kbd driver */
+			write_zsreg(zs_soft[channel].zs_channel, R14,
+				    (BRSRC | BRENAB));
+			write_zsreg(zs_soft[channel].zs_channel, R3,
+				    (Rx8 | RxENAB));
+			write_zsreg(zs_soft[channel].zs_channel, R5,
+				    (Tx8 | TxENAB | DTR | RTS));
+
+			write_zsreg(zs_soft[channel].zs_channel, R15,
+				    (DCDIE | CTSIE | TxUIE | BRKIE));
+			write_zsreg(zs_soft[channel].zs_channel, R0,
+				    RES_EXT_INT);
+			write_zsreg(zs_soft[channel].zs_channel, R0,
+				    RES_EXT_INT);
+
 			write_zsreg(zs_soft[channel].zs_channel, R1,
 				    (EXT_INT_ENAB | INT_ALL_Rx));
 			write_zsreg(zs_soft[channel].zs_channel, R9,
 				    (NV | MIE));
-			write_zsreg(zs_soft[channel].zs_channel, R10,
-				    (NRZ));
-			write_zsreg(zs_soft[channel].zs_channel, R3,
-				    (Rx8|RxENABLE));
-			write_zsreg(zs_soft[channel].zs_channel, R5,
-				    (Tx8 | TxENAB | RTS | DTR));
-		}
-		if(channel == MOUSE_LINE) {
-			/* Tell mouse driver about our presence. */
-			if(zs_soft[channel].zs_baud != 1200)
-				panic("Weird mouse serial baud rate");
+			ZS_CLEARERR(zs_soft[channel].zs_channel);
+			ZS_CLEARFIFO(zs_soft[channel].zs_channel);
+		} else if(channel == MOUSE_LINE) {
 			zs_soft[channel].cons_mouse = 1;
+			zs_soft[channel].parity_mask = 0xff;
 			zs_mousechan = zs_soft[channel].zs_channel;
+
+			write_zsreg(zs_soft[channel].zs_channel, R4,
+				    (PAR_EVEN | X16CLK | SB1));
+			write_zsreg(zs_soft[channel].zs_channel, R3, Rx8);
+			write_zsreg(zs_soft[channel].zs_channel, R5, Tx8);
+			write_zsreg(zs_soft[channel].zs_channel, R9, NV);
+			write_zsreg(zs_soft[channel].zs_channel, R10, NRZ);
+			write_zsreg(zs_soft[channel].zs_channel, R11,
+				    (TCBR | RCBR));
+
+			zs_soft[channel].zs_baud = 1200;
+			brg = BPS_TO_BRG(zs_soft[channel].zs_baud,
+					 ZS_CLOCK/zs_soft[channel].clk_divisor);
+			write_zsreg(zs_soft[channel].zs_channel, R12,
+				    (brg & 0xff));
+			write_zsreg(zs_soft[channel].zs_channel, R13,
+				    ((brg >> 8) & 0xff));
+			write_zsreg(zs_soft[channel].zs_channel, R14, BRSRC);
+
 			/* Enable Rx, IRQs, and inform mouse driver */
-			write_zsreg(zs_soft[channel].zs_channel, R1, (INT_ALL_Rx));
-			write_zsreg(zs_soft[channel].zs_channel, R9, (NV|MIE));
-			write_zsreg(zs_soft[channel].zs_channel, R3, (Rx8|RxENABLE));
-#if 0 /* XXX hangs sun4c's sometimes */
+			write_zsreg(zs_soft[channel].zs_channel, R14,
+				    (BRSRC | BRENAB));
+			write_zsreg(zs_soft[channel].zs_channel, R3,
+				    (Rx8 | RxENAB));
+			write_zsreg(zs_soft[channel].zs_channel, R5, Tx8);
+
 			write_zsreg(zs_soft[channel].zs_channel, R15,
 				    (DCDIE | CTSIE | TxUIE | BRKIE));
-#endif
+			write_zsreg(zs_soft[channel].zs_channel, R0,
+				    RES_EXT_INT);
+			write_zsreg(zs_soft[channel].zs_channel, R0,
+				    RES_EXT_INT);
+
+			write_zsreg(zs_soft[channel].zs_channel, R1,
+				    (EXT_INT_ENAB | INT_ALL_Rx));
+			write_zsreg(zs_soft[channel].zs_channel, R9,
+				    (NV | MIE));
+
 			sun_mouse_zsinit();
+		} else if (zs_soft[channel].is_cons) {
+			write_zsreg(zs_soft[channel].zs_channel, R4,
+				    zscons_regs[R4]);
+			write_zsreg(zs_soft[channel].zs_channel, R3,
+				    zscons_regs[R3] & ~RxENAB);
+			write_zsreg(zs_soft[channel].zs_channel, R5,
+				    zscons_regs[R5] & ~TxENAB);
+			write_zsreg(zs_soft[channel].zs_channel, R9, NV);
+			write_zsreg(zs_soft[channel].zs_channel, R10, NRZ);
+			write_zsreg(zs_soft[channel].zs_channel, R11,
+				    (RCBR | TCBR));
+
+			brg = BPS_TO_BRG(zs_soft[channel].zs_baud,
+					 ZS_CLOCK/zs_soft[channel].clk_divisor);
+			write_zsreg(zs_soft[channel].zs_channel, R12,
+				    (brg & 0xff));
+			write_zsreg(zs_soft[channel].zs_channel, R13,
+				    ((brg >> 8) & 0xff));
+
+			write_zsreg(zs_soft[channel].zs_channel, R14, BRSRC);
+			write_zsreg(zs_soft[channel].zs_channel, R14,
+				    (BRSRC | BRENAB));
+			write_zsreg(zs_soft[channel].zs_channel, R3,
+				    zscons_regs[R3]);
+			write_zsreg(zs_soft[channel].zs_channel, R5,
+				    zscons_regs[R5]);
+
+			write_zsreg(zs_soft[channel].zs_channel, R15,
+				    (DCDIE | CTSIE | TxUIE | BRKIE));
+			write_zsreg(zs_soft[channel].zs_channel, R0,
+				    RES_EXT_INT);
+			write_zsreg(zs_soft[channel].zs_channel, R0,
+				    RES_EXT_INT);
+
+			write_zsreg(zs_soft[channel].zs_channel, R1,
+				    zscons_regs[R1]);
+			write_zsreg(zs_soft[channel].zs_channel, R9,
+				    zscons_regs[R9]);
+			ZS_CLEARERR(zs_soft[channel].zs_channel);
+			ZS_CLEARFIFO(zs_soft[channel].zs_channel);
+		} else if (zs_soft[channel].kgdb_channel) {
+			/* If this is the kgdb line, enable interrupts because
+			 * we now want to receive the 'control-c' character
+			 * from the client attached to us asynchronously.
+			 */
+			zs_soft[channel].parity_mask = 0xff;
+        		kgdb_chaninit(&zs_soft[channel], 1,
+				      zs_soft[channel].zs_baud);
 		} else {
-			zs_soft[channel].cons_mouse = 0;
+			zs_soft[channel].parity_mask = 0xff;
+			write_zsreg(zs_soft[channel].zs_channel, R4,
+				    (PAR_EVEN | X16CLK | SB1));
+			write_zsreg(zs_soft[channel].zs_channel, R3, Rx8);
+			write_zsreg(zs_soft[channel].zs_channel, R5, Tx8);
+			write_zsreg(zs_soft[channel].zs_channel, R9, NV);
+			write_zsreg(zs_soft[channel].zs_channel, R10, NRZ);
+			write_zsreg(zs_soft[channel].zs_channel, R11,
+				    (RCBR | TCBR));
+			zs_soft[channel].zs_baud = 9600;
+			brg = BPS_TO_BRG(zs_soft[channel].zs_baud,
+					 ZS_CLOCK/zs_soft[channel].clk_divisor);
+			write_zsreg(zs_soft[channel].zs_channel, R12,
+				    (brg & 0xff));
+			write_zsreg(zs_soft[channel].zs_channel, R13,
+				    ((brg >> 8) & 0xff));
+			write_zsreg(zs_soft[channel].zs_channel, R14, BRSRC);
+			write_zsreg(zs_soft[channel].zs_channel, R14,
+				    (BRSRC | BRENAB));
+			write_zsreg(zs_soft[channel].zs_channel, R3, Rx8);
+			write_zsreg(zs_soft[channel].zs_channel, R5, Tx8);
+			write_zsreg(zs_soft[channel].zs_channel, R15, DCDIE);
+			write_zsreg(zs_soft[channel].zs_channel, R0,
+				    RES_EXT_INT);
+			write_zsreg(zs_soft[channel].zs_channel, R0,
+				    RES_EXT_INT);
 		}
 	}
 
-	for(info=zs_chain, i=0; info; info = info->zs_next, i++)
-	{
+	for (info = zs_chain, i=0; info; info = info->zs_next, i++) {
 		info->magic = SERIAL_MAGIC;
 		info->port = (int) info->zs_channel;
 		info->line = i;
@@ -2202,15 +2399,13 @@ int rs_init(void)
 		printk(" is a Zilog8530\n");
 	}
 
-	if (request_irq(zilog_irq,
-			rs_interrupt,
+	if (request_irq(zilog_irq, rs_interrupt,
 			(SA_INTERRUPT | SA_STATIC_ALLOC),
 			"Zilog8530", zs_chain))
 		panic("Unable to attach zs intr\n");
 	restore_flags(flags);
 
 	keyboard_zsinit();
-
 	return 0;
 }
 
@@ -2254,7 +2449,6 @@ rs_cons_hook(int chip, int out, int line)
 	zs_soft[channel].zs_channel = zs_channels[channel];
 	zs_soft[channel].change_needed = 0;
 	zs_soft[channel].clk_divisor = 16;
-	zs_soft[channel].zs_baud = get_zsbaud(&zs_soft[channel]);
 	rs_cons_check(&zs_soft[channel], channel);
 	if(out)
 		zs_cons_chanout = ((chip * 2) + channel);
@@ -2283,12 +2477,12 @@ rs_kgdb_hook(int tty_num)
 	zs_kgdbchan = zs_soft[tty_num].zs_channel;
 	zs_soft[tty_num].change_needed = 0;
 	zs_soft[tty_num].clk_divisor = 16;
-	zs_soft[tty_num].zs_baud = get_zsbaud(&zs_soft[tty_num]);
+	zs_soft[tty_num].zs_baud = 9600;
 	zs_soft[tty_num].kgdb_channel = 1;     /* This runs kgdb */
 	zs_soft[tty_num ^ 1].kgdb_channel = 0; /* This does not */
 	/* Turn on transmitter/receiver at 8-bits/char */
-	kgdb_chaninit(&zs_soft[tty_num], 0, 9600);
-	ZS_CLEARERR(zs_kgdbchan);
-	udelay(5);
-	ZS_CLEARFIFO(zs_kgdbchan);
+        kgdb_chaninit(&zs_soft[tty_num], 0, 9600);
+        ZS_CLEARERR(zs_kgdbchan);
+        ZS_CLEARFIFO(zs_kgdbchan);
 }
+
