@@ -1,4 +1,4 @@
-/* $Id: io.h,v 1.39 2001-11-10 09:20:21 davem Exp $ */
+/* $Id: io.h,v 1.40 2001-11-10 09:24:56 davem Exp $ */
 #ifndef __SPARC64_IO_H
 #define __SPARC64_IO_H
 
@@ -26,7 +26,7 @@ extern unsigned long pci_memspace_mask;
 
 #define bus_dvma_to_mem(__vaddr) ((__vaddr) & pci_memspace_mask)
 
-extern __inline__ u8 inb(unsigned long addr)
+static __inline__ u8 inb(unsigned long addr)
 {
 	u8 ret;
 
@@ -37,7 +37,7 @@ extern __inline__ u8 inb(unsigned long addr)
 	return ret;
 }
 
-extern __inline__ u16 inw(unsigned long addr)
+static __inline__ u16 inw(unsigned long addr)
 {
 	u16 ret;
 
@@ -48,7 +48,7 @@ extern __inline__ u16 inw(unsigned long addr)
 	return ret;
 }
 
-extern __inline__ u32 inl(unsigned long addr)
+static __inline__ u32 inl(unsigned long addr)
 {
 	u32 ret;
 
@@ -59,21 +59,21 @@ extern __inline__ u32 inl(unsigned long addr)
 	return ret;
 }
 
-extern __inline__ void outb(u8 b, unsigned long addr)
+static __inline__ void outb(u8 b, unsigned long addr)
 {
 	__asm__ __volatile__("stba\t%r0, [%1] %2\t/* pci_outb */"
 			     : /* no outputs */
 			     : "Jr" (b), "r" (addr), "i" (ASI_PHYS_BYPASS_EC_E_L));
 }
 
-extern __inline__ void outw(u16 w, unsigned long addr)
+static __inline__ void outw(u16 w, unsigned long addr)
 {
 	__asm__ __volatile__("stha\t%r0, [%1] %2\t/* pci_outw */"
 			     : /* no outputs */
 			     : "Jr" (w), "r" (addr), "i" (ASI_PHYS_BYPASS_EC_E_L));
 }
 
-extern __inline__ void outl(u32 l, unsigned long addr)
+static __inline__ void outl(u32 l, unsigned long addr)
 {
 	__asm__ __volatile__("stwa\t%r0, [%1] %2\t/* pci_outl */"
 			     : /* no outputs */
@@ -95,7 +95,7 @@ extern void insw(unsigned long addr, void *dst, unsigned long count);
 extern void insl(unsigned long addr, void *dst, unsigned long count);
 
 /* Memory functions, same as I/O accesses on Ultra. */
-extern __inline__ u8 _readb(unsigned long addr)
+static __inline__ u8 _readb(unsigned long addr)
 {
 	u8 ret;
 
@@ -106,7 +106,7 @@ extern __inline__ u8 _readb(unsigned long addr)
 	return ret;
 }
 
-extern __inline__ u16 _readw(unsigned long addr)
+static __inline__ u16 _readw(unsigned long addr)
 {
 	u16 ret;
 
@@ -117,7 +117,7 @@ extern __inline__ u16 _readw(unsigned long addr)
 	return ret;
 }
 
-extern __inline__ u32 _readl(unsigned long addr)
+static __inline__ u32 _readl(unsigned long addr)
 {
 	u32 ret;
 
@@ -128,7 +128,7 @@ extern __inline__ u32 _readl(unsigned long addr)
 	return ret;
 }
 
-extern __inline__ u64 _readq(unsigned long addr)
+static __inline__ u64 _readq(unsigned long addr)
 {
 	u64 ret;
 
@@ -139,28 +139,28 @@ extern __inline__ u64 _readq(unsigned long addr)
 	return ret;
 }
 
-extern __inline__ void _writeb(u8 b, unsigned long addr)
+static __inline__ void _writeb(u8 b, unsigned long addr)
 {
 	__asm__ __volatile__("stba\t%r0, [%1] %2\t/* pci_writeb */"
 			     : /* no outputs */
 			     : "Jr" (b), "r" (addr), "i" (ASI_PHYS_BYPASS_EC_E_L));
 }
 
-extern __inline__ void _writew(u16 w, unsigned long addr)
+static __inline__ void _writew(u16 w, unsigned long addr)
 {
 	__asm__ __volatile__("stha\t%r0, [%1] %2\t/* pci_writew */"
 			     : /* no outputs */
 			     : "Jr" (w), "r" (addr), "i" (ASI_PHYS_BYPASS_EC_E_L));
 }
 
-extern __inline__ void _writel(u32 l, unsigned long addr)
+static __inline__ void _writel(u32 l, unsigned long addr)
 {
 	__asm__ __volatile__("stwa\t%r0, [%1] %2\t/* pci_writel */"
 			     : /* no outputs */
 			     : "Jr" (l), "r" (addr), "i" (ASI_PHYS_BYPASS_EC_E_L));
 }
 
-extern __inline__ void _writeq(u64 q, unsigned long addr)
+static __inline__ void _writeq(u64 q, unsigned long addr)
 {
 	__asm__ __volatile__("stxa\t%r0, [%1] %2\t/* pci_writeq */"
 			     : /* no outputs */
@@ -177,7 +177,7 @@ extern __inline__ void _writeq(u64 q, unsigned long addr)
 #define writeq(__q, __addr)	(_writeq((u64)(__q), (unsigned long)(__addr)))
 
 /* Now versions without byte-swapping. */
-extern __inline__ u8 _raw_readb(unsigned long addr)
+static __inline__ u8 _raw_readb(unsigned long addr)
 {
 	u8 ret;
 
@@ -188,7 +188,7 @@ extern __inline__ u8 _raw_readb(unsigned long addr)
 	return ret;
 }
 
-extern __inline__ u16 _raw_readw(unsigned long addr)
+static __inline__ u16 _raw_readw(unsigned long addr)
 {
 	u16 ret;
 
@@ -199,7 +199,7 @@ extern __inline__ u16 _raw_readw(unsigned long addr)
 	return ret;
 }
 
-extern __inline__ u32 _raw_readl(unsigned long addr)
+static __inline__ u32 _raw_readl(unsigned long addr)
 {
 	u32 ret;
 
@@ -210,7 +210,7 @@ extern __inline__ u32 _raw_readl(unsigned long addr)
 	return ret;
 }
 
-extern __inline__ u64 _raw_readq(unsigned long addr)
+static __inline__ u64 _raw_readq(unsigned long addr)
 {
 	u64 ret;
 
@@ -221,28 +221,28 @@ extern __inline__ u64 _raw_readq(unsigned long addr)
 	return ret;
 }
 
-extern __inline__ void _raw_writeb(u8 b, unsigned long addr)
+static __inline__ void _raw_writeb(u8 b, unsigned long addr)
 {
 	__asm__ __volatile__("stba\t%r0, [%1] %2\t/* pci_raw_writeb */"
 			     : /* no outputs */
 			     : "Jr" (b), "r" (addr), "i" (ASI_PHYS_BYPASS_EC_E));
 }
 
-extern __inline__ void _raw_writew(u16 w, unsigned long addr)
+static __inline__ void _raw_writew(u16 w, unsigned long addr)
 {
 	__asm__ __volatile__("stha\t%r0, [%1] %2\t/* pci_raw_writew */"
 			     : /* no outputs */
 			     : "Jr" (w), "r" (addr), "i" (ASI_PHYS_BYPASS_EC_E));
 }
 
-extern __inline__ void _raw_writel(u32 l, unsigned long addr)
+static __inline__ void _raw_writel(u32 l, unsigned long addr)
 {
 	__asm__ __volatile__("stwa\t%r0, [%1] %2\t/* pci_raw_writel */"
 			     : /* no outputs */
 			     : "Jr" (l), "r" (addr), "i" (ASI_PHYS_BYPASS_EC_E));
 }
 
-extern __inline__ void _raw_writeq(u64 q, unsigned long addr)
+static __inline__ void _raw_writeq(u64 q, unsigned long addr)
 {
 	__asm__ __volatile__("stxa\t%r0, [%1] %2\t/* pci_raw_writeq */"
 			     : /* no outputs */
@@ -265,7 +265,7 @@ extern __inline__ void _raw_writeq(u64 q, unsigned long addr)
 /* Now, SBUS variants, only difference from PCI is that we do
  * not use little-endian ASIs.
  */
-extern __inline__ u8 _sbus_readb(unsigned long addr)
+static __inline__ u8 _sbus_readb(unsigned long addr)
 {
 	u8 ret;
 
@@ -276,7 +276,7 @@ extern __inline__ u8 _sbus_readb(unsigned long addr)
 	return ret;
 }
 
-extern __inline__ u16 _sbus_readw(unsigned long addr)
+static __inline__ u16 _sbus_readw(unsigned long addr)
 {
 	u16 ret;
 
@@ -287,7 +287,7 @@ extern __inline__ u16 _sbus_readw(unsigned long addr)
 	return ret;
 }
 
-extern __inline__ u32 _sbus_readl(unsigned long addr)
+static __inline__ u32 _sbus_readl(unsigned long addr)
 {
 	u32 ret;
 
@@ -298,21 +298,21 @@ extern __inline__ u32 _sbus_readl(unsigned long addr)
 	return ret;
 }
 
-extern __inline__ void _sbus_writeb(u8 b, unsigned long addr)
+static __inline__ void _sbus_writeb(u8 b, unsigned long addr)
 {
 	__asm__ __volatile__("stba\t%r0, [%1] %2\t/* sbus_writeb */"
 			     : /* no outputs */
 			     : "Jr" (b), "r" (addr), "i" (ASI_PHYS_BYPASS_EC_E));
 }
 
-extern __inline__ void _sbus_writew(u16 w, unsigned long addr)
+static __inline__ void _sbus_writew(u16 w, unsigned long addr)
 {
 	__asm__ __volatile__("stha\t%r0, [%1] %2\t/* sbus_writew */"
 			     : /* no outputs */
 			     : "Jr" (w), "r" (addr), "i" (ASI_PHYS_BYPASS_EC_E));
 }
 
-extern __inline__ void _sbus_writel(u32 l, unsigned long addr)
+static __inline__ void _sbus_writel(u32 l, unsigned long addr)
 {
 	__asm__ __volatile__("stwa\t%r0, [%1] %2\t/* sbus_writel */"
 			     : /* no outputs */
