@@ -1,4 +1,4 @@
-/* $Id: sungem.c,v 1.41 2001-11-29 21:17:21 davem Exp $
+/* $Id: sungem.c,v 1.42 2001-11-29 21:20:40 davem Exp $
  * sungem.c: Sun GEM ethernet driver.
  *
  * Copyright (C) 2000, 2001 David S. Miller (davem@redhat.com)
@@ -39,6 +39,7 @@
 #include <asm/io.h>
 #include <asm/byteorder.h>
 #include <asm/uaccess.h>
+#include <asm/irq.h>
 
 #ifdef __sparc__
 #include <asm/idprom.h>
