@@ -28,6 +28,7 @@
 #include <asm/ptrace.h>
 #include <linux/sys.h>
 #include <linux/errno.h>
+#include <linux/config.h>
 
 #ifdef CONFIG_APUS
 /* At CYBERBASEp we'll find the following sum:
@@ -824,13 +825,6 @@ Hash_msk = (((1 << Hash_bits) - 1) * 64)
 
 	.globl	hash_page
 hash_page:
-#ifdef LOCK_CACHE
-	mfspr	r0,HID0
-	ori	r0,r0,/*HID0_ILOCK|*/HID0_DLOCK
-	mtspr	HID0,r0
-	sync
-	isync
-#endif /* LOCK_CACHE */
 	/* Get PTE (linux-style) and check access */
 	lwz	r5,PG_TABLES(r5)		
 	tophys(r5,r5,r2)		/* convert to phys addr */
@@ -953,15 +947,17 @@ hash_page_patch_D:
 	/* update counter of evicted pages */
 	lis	r2,htab_evicts@h
 	ori	r2,r2,htab_evicts@l
-	addis	r2,r2,-KERNELBASE@h
+	tophys(r2,r2,r4)
 	lwz	r4,0(r2)
 	addi	r4,r4,1
 	stw	r4,0(r2)
+
 	/* Store PTE in PTEG */
 found_empty:
 	stw	r5,0(r3)
 found_slot:
 	stw	r6,4(r3)
+
 /*
  * Update the hash table miss count.  We only want misses here
  * that _are_ valid addresses and have a pte otherwise we don't
@@ -979,6 +975,7 @@ found_slot:
 	addi	r3,r3,1
 	stw	r3,0(r2)
 	SYNC
+
 	/* Return from the exception */
 	lwz	r3,_CCR(r21)
 	lwz	r4,_LINK(r21)
@@ -986,8 +983,6 @@ found_slot:
 	mtcrf	0xff,r3
 	mtlr	r4
 	mtctr	r5
-	tovirt(r1,r21,r1)
-	sync
 	REST_GPR(0, r21)
 	REST_2GPRS(1, r21)
 	REST_4GPRS(3, r21)
@@ -1477,10 +1472,10 @@ int_return:
 	beq+	7f
 	bl	schedule
 	b	0b
-7:	lwz	r3,BLOCKED(r2)	/* Check for pending unblocked signals */
-	lwz	r5,SIGNAL(r2)
-	andc.	r0,r5,r3	/* Lets thru any unblocked */
+7:	lwz	r5,SIGPENDING(r2) /* Check for pending unblocked signals */
+	cmpwi	0,r5,0
 	beq+	8f
+	li	r3,0
 	addi	r4,r1,STACK_FRAME_OVERHEAD
 	bl	do_signal
 	b	0b
@@ -1714,10 +1709,8 @@ _GLOBAL(flush_hash_page)
 3:	li	r0,0
 	stw	r0,0(r7)		/* invalidate entry */
 4:	sync
-cort_99:	
 99:	tlbie	r4			/* in hw tlb too */
 	isync
-cort_end:
 	blr
 
 /*
