@@ -1,9 +1,11 @@
-/* $Id: memory.c,v 1.5 1996-04-04 16:31:02 tridge Exp $
+/* $Id: memory.c,v 1.6 1996-04-08 09:02:27 davem Exp $
  * memory.c: Prom routine for acquiring various bits of information
  *           about RAM on the machine, both virtual and physical.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
  */
+
+#include <linux/kernel.h>
 
 #include <asm/openprom.h>
 #include <asm/oplib.h>
