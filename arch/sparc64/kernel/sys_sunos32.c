@@ -1,4 +1,4 @@
-/* $Id: sys_sunos32.c,v 1.4 1997-09-09 17:13:35 jj Exp $
+/* $Id: sys_sunos32.c,v 1.5 1997-09-10 07:03:17 davem Exp $
  * sys_sunos32.c: SunOS binary compatability layer on sparc64.
  *
  * Copyright (C) 1995, 1996, 1997 David S. Miller (davem@caip.rutgers.edu)
@@ -379,8 +379,6 @@ static int sunos_filldir(void * __buf, const char * name, int namlen,
 asmlinkage int sunos_getdents(unsigned int fd, u32 u_dirent, int cnt)
 {
 	struct file * file;
-	struct dentry * dentry;
-	struct inode * inode;
 	struct sunos_dirent * lastdirent;
 	struct sunos_dirent_callback buf;
 	int error = -EBADF;
@@ -392,14 +390,6 @@ asmlinkage int sunos_getdents(unsigned int fd, u32 u_dirent, int cnt)
 
 	file = current->files->fd[fd];
 	if(!file)
-		goto out;
-
-	dentry = file->f_dentry;
-	if(!dentry)
-		goto out;
-
-	inode = dentry->d_inode;
-	if(!inode)
 		goto out;
 
 	error = -ENOTDIR;
@@ -415,7 +405,7 @@ asmlinkage int sunos_getdents(unsigned int fd, u32 u_dirent, int cnt)
 	buf.count = cnt;
 	buf.error = 0;
 
-	error = file->f_op->readdir(inode, file, &buf, sunos_filldir);
+	error = file->f_op->readdir(file, &buf, sunos_filldir);
 	if (error < 0)
 		goto out;
 	lastdirent = buf.previous;
@@ -472,8 +462,6 @@ asmlinkage int sunos_getdirentries(unsigned int fd, u32 u_dirent,
 				   int cnt, u32 u_basep)
 {
 	struct file * file;
-	struct dentry * dentry;
-	struct inode * inode;
 	struct sunos_direntry * lastdirent;
 	struct sunos_direntry_callback buf;
 	int error = -EBADF;
@@ -486,14 +474,6 @@ asmlinkage int sunos_getdirentries(unsigned int fd, u32 u_dirent,
 
 	file = current->files->fd[fd];
 	if(!file)
-		goto out;
-
-	dentry = file->f_dentry;
-	if(!dentry)
-		goto out;
-
-	inode = dentry->d_inode;
-	if(!inode)
 		goto out;
 
 	error = -ENOTDIR;
@@ -509,7 +489,7 @@ asmlinkage int sunos_getdirentries(unsigned int fd, u32 u_dirent,
 	buf.count = cnt;
 	buf.error = 0;
 
-	error = file->f_op->readdir(inode, file, &buf, sunos_filldirentry);
+	error = file->f_op->readdir(file, &buf, sunos_filldirentry);
 	if (error < 0)
 		goto out;
 	lastdirent = buf.previous;

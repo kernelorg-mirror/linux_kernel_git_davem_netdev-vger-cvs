@@ -212,6 +212,11 @@ CONFIG_SMD_DISKLABEL=y
 # CONFIG_MAC_PARTITION is not set
 
 #
+# Watchdog
+#
+# CONFIG_SOFT_WATCHDOG is not set
+
+#
 # Kernel hacking
 #
 # CONFIG_PROFILE is not set

@@ -1,4 +1,4 @@
-/* $Id: sys_sparc.c,v 1.35 1997-04-16 05:56:09 davem Exp $
+/* $Id: sys_sparc.c,v 1.36 1997-09-10 07:02:57 davem Exp $
  * linux/arch/sparc/kernel/sys_sparc.c
  *
  * This file contains various random system calls that
@@ -293,6 +293,14 @@ sparc_sigaction (int signum, const struct sigaction *action, struct sigaction *o
 		spin_unlock_irq(&current->sig->siglock);
 	}
 	return 0;
+}
+
+/* Just in case some old old binary calls this. */
+asmlinkage int sys_pause(void)
+{
+	current->state = TASK_INTERRUPTIBLE;
+	schedule();
+	return -ERESTARTNOHAND;
 }
 
 #ifndef CONFIG_AP1000
