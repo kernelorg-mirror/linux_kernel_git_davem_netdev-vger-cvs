@@ -1,6 +1,6 @@
 /* -*- linux-c -*-
  *
- *	$Id: sysrq.c,v 1.10 1998/02/12 07:33:09 davem Exp $
+ *	$Id: sysrq.c,v 1.11 1998/04/21 07:33:36 rth Exp $
  *
  *	Linux Magic System Request Key Hacks
  *
@@ -74,12 +74,14 @@ void handle_sysrq(int key, struct pt_regs *pt_regs,
 			printk("Keyboard mode set to XLATE\n");
 		}
 		break;
+#ifdef CONFIG_VT
 	case 'k':					    /* K -- SAK */
 		printk("SAK\n");
 		if (tty)
 			do_SAK(tty);
 		reset_vc(fg_console);
 		break;
+#endif
 	case 'b':					    /* B -- boot immediately */
 		printk("Resetting\n");
 		machine_restart(NULL);
