@@ -1032,11 +1032,10 @@ __initfunc(void set_mbx_memory(void))
 
 	/*
 	 * the mbx comes with 4M, 8M or 16M.  assume 4M here even though
-	 * we could be clever with the total size and figure things out
+	 * we could be clever with the DRAM control regs and figure things out
 	 * -- Cort
 	 */
 	dimm_bank_size = (binfo->bi_memsize - 0x00400000)/2;
-
 
 	/*
 	 * The MBX does weird things with the mmaps for ram.
