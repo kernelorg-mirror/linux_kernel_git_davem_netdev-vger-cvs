@@ -103,7 +103,8 @@ int sel_loadlut(const unsigned long arg)
 /* does screen address p correspond to character at LH/RH edge of screen? */
 static inline int atedge(const int p)
 {
-	return (!(p % video_size_row) || !((p + 2) % video_size_row));
+	return (!(p % get_video_size_row(fg_console))
+		|| !((p + 2) % get_video_size_row(fg_console)));
 }
 
 /* constrain v such that v <= u */

@@ -48,6 +48,7 @@ enum root_directory_inos {
 	PROC_RTC,
 	PROC_LOCKS,
 	PROC_ZORRO,
+	PROC_HARDWARE,
 	PROC_SLABINFO,
 	PROC_PARPORT
 };
