@@ -1,4 +1,4 @@
-/* $Id: sys_sparc32.c,v 1.90 1998-07-29 16:32:30 jj Exp $
+/* $Id: sys_sparc32.c,v 1.91 1998-08-15 19:36:00 davem Exp $
  * sys_sparc32.c: Conversion between 32bit and 64bit native syscalls.
  *
  * Copyright (C) 1997,1998 Jakub Jelinek (jj@sunsite.mff.cuni.cz)
@@ -218,6 +218,256 @@ struct shmid_ds32 {
  *
  * This is really horribly ugly.
  */
+#define IPCOP_MASK(__x)	(1UL << (__x))
+static int do_sys32_semctl(int first, int second, int third, void *uptr)
+{
+	union semun fourth;
+	u32 pad;
+	int err = -EINVAL;
+
+	if (!uptr)
+		goto out;
+	err = -EFAULT;
+	if (get_user (pad, (u32 *)uptr))
+		goto out;
+	fourth.__pad = (void *)A(pad);
+	if (IPCOP_MASK (third) &
+	    (IPCOP_MASK (IPC_INFO) | IPCOP_MASK (SEM_INFO) | IPCOP_MASK (GETVAL) |
+	     IPCOP_MASK (GETPID) | IPCOP_MASK (GETNCNT) | IPCOP_MASK (GETZCNT) |
+	     IPCOP_MASK (GETALL) | IPCOP_MASK (SETALL))) {
+		err = sys_semctl (first, second, third, fourth);
+	} else {
+		struct semid_ds s;
+		struct semid_ds32 *usp = (struct semid_ds32 *)A(pad);
+		mm_segment_t old_fs;
+		int need_back_translation;
+
+		if (third == IPC_SET) {
+			err = -EFAULT;
+			if (get_user (s.sem_perm.uid, &usp->sem_perm.uid) ||
+			    __get_user (s.sem_perm.gid, &usp->sem_perm.gid) ||
+			    __get_user (s.sem_perm.mode, &usp->sem_perm.mode))
+				goto out;
+		}
+		need_back_translation =
+			(IPCOP_MASK (third) &
+			 (IPCOP_MASK (SEM_STAT) | IPCOP_MASK (IPC_STAT))) != 0;
+		if (need_back_translation)
+			fourth.__pad = &s;
+		old_fs = get_fs ();
+		set_fs (KERNEL_DS);
+		err = sys_semctl (first, second, third, fourth);
+		set_fs (old_fs);
+		if (need_back_translation) {
+			if (put_user (s.sem_perm.key, &usp->sem_perm.key) ||
+			    __put_user (s.sem_perm.uid, &usp->sem_perm.uid) ||
+			    __put_user (s.sem_perm.gid, &usp->sem_perm.gid) ||
+			    __put_user (s.sem_perm.cuid, &usp->sem_perm.cuid) ||
+			    __put_user (s.sem_perm.cgid, &usp->sem_perm.cgid) ||
+			    __put_user (s.sem_perm.mode, &usp->sem_perm.mode) ||
+			    __put_user (s.sem_perm.seq, &usp->sem_perm.seq) ||
+			    __put_user (s.sem_otime, &usp->sem_otime) ||
+			    __put_user (s.sem_ctime, &usp->sem_ctime) ||
+			    __put_user (s.sem_nsems, &usp->sem_nsems))
+				err = -EFAULT;
+		}
+	}
+out:
+	return err;
+}
+
+static int do_sys32_msgsnd (int first, int second, int third, void *uptr)
+{
+	struct msgbuf *p = kmalloc (second + sizeof (struct msgbuf) + 4, GFP_USER);
+	struct msgbuf32 *up = (struct msgbuf32 *)uptr;
+	mm_segment_t old_fs;
+	int err = -ENOMEM;
+
+	if (!p)
+		goto out;
+	err = -EFAULT;
+	if (get_user (p->mtype, &up->mtype) ||
+	    __copy_from_user (p->mtext, &up->mtext, second))
+		goto out;
+	old_fs = get_fs ();
+	set_fs (KERNEL_DS);
+	err = sys_msgsnd (first, p, second, third);
+	set_fs (old_fs);
+	kfree (p);
+out:
+	return err;
+}
+
+static int do_sys32_msgrcv (int first, int second, int msgtyp, int third,
+			    int version, void *uptr)
+{
+	struct msgbuf32 *up;
+	struct msgbuf *p;
+	mm_segment_t old_fs;
+	int err;
+
+	if (!version) {
+		struct ipc_kludge *uipck = (struct ipc_kludge *)uptr;
+		struct ipc_kludge ipck;
+
+		err = -EINVAL;
+		if (!uptr)
+			goto out;
+		err = -EFAULT;
+		if (copy_from_user (&ipck, uipck, sizeof (struct ipc_kludge)))
+			goto out;
+		uptr = (void *)A(ipck.msgp);
+		msgtyp = ipck.msgtyp;
+	}
+	err = -ENOMEM;
+	p = kmalloc (second + sizeof (struct msgbuf) + 4, GFP_USER);
+	if (!p)
+		goto out;
+	old_fs = get_fs ();
+	set_fs (KERNEL_DS);
+	err = sys_msgrcv (first, p, second + 4, msgtyp, third);
+	set_fs (old_fs);
+	if (err < 0)
+		goto free_then_out;
+	up = (struct msgbuf32 *)uptr;
+	if (put_user (p->mtype, &up->mtype) ||
+	    __copy_to_user (&up->mtext, p->mtext, err))
+		err = -EFAULT;
+free_then_out:
+	kfree (p);
+out:
+	return err;
+}
+
+static int do_sys32_msgctl (int first, int second, void *uptr)
+{
+	int err;
+
+	if (IPCOP_MASK (second) &
+	    (IPCOP_MASK (IPC_INFO) | IPCOP_MASK (MSG_INFO) |
+	     IPCOP_MASK (IPC_RMID))) {
+		err = sys_msgctl (first, second, (struct msqid_ds *)uptr);
+	} else {
+		struct msqid_ds m;
+		struct msqid_ds32 *up = (struct msqid_ds32 *)uptr;
+		mm_segment_t old_fs;
+
+		if (second == IPC_SET) {
+			err = -EFAULT;
+			if (get_user (m.msg_perm.uid, &up->msg_perm.uid) ||
+			    __get_user (m.msg_perm.gid, &up->msg_perm.gid) ||
+			    __get_user (m.msg_perm.mode, &up->msg_perm.mode) ||
+			    __get_user (m.msg_qbytes, &up->msg_qbytes))
+				goto out;
+		}
+		old_fs = get_fs ();
+		set_fs (KERNEL_DS);
+		err = sys_msgctl (first, second, &m);
+		set_fs (old_fs);
+		if (IPCOP_MASK (second) &
+		    (IPCOP_MASK (MSG_STAT) | IPCOP_MASK (IPC_STAT))) {
+			if (put_user (m.msg_perm.key, &up->msg_perm.key) ||
+			    __put_user (m.msg_perm.uid, &up->msg_perm.uid) ||
+			    __put_user (m.msg_perm.gid, &up->msg_perm.gid) ||
+			    __put_user (m.msg_perm.cuid, &up->msg_perm.cuid) ||
+			    __put_user (m.msg_perm.cgid, &up->msg_perm.cgid) ||
+			    __put_user (m.msg_perm.mode, &up->msg_perm.mode) ||
+			    __put_user (m.msg_perm.seq, &up->msg_perm.seq) ||
+			    __put_user (m.msg_stime, &up->msg_stime) ||
+			    __put_user (m.msg_rtime, &up->msg_rtime) ||
+			    __put_user (m.msg_ctime, &up->msg_ctime) ||
+			    __put_user (m.msg_cbytes, &up->msg_cbytes) ||
+			    __put_user (m.msg_qnum, &up->msg_qnum) ||
+			    __put_user (m.msg_qbytes, &up->msg_qbytes) ||
+			    __put_user (m.msg_lspid, &up->msg_lspid) ||
+			    __put_user (m.msg_lrpid, &up->msg_lrpid))
+				err = -EFAULT;
+		}
+	}
+
+out:
+	return err;
+}
+
+static int do_sys32_shmat (int first, int second, int third, int version, void *uptr)
+{
+	unsigned long raddr;
+	u32 *uaddr = (u32 *)A((u32)third);
+	int err = -EINVAL;
+
+	if (version == 1)
+		goto out;
+	err = sys_shmat (first, uptr, second, &raddr);
+	if (err)
+		goto out;
+	if (put_user (raddr, uaddr))
+		err = -EFAULT;
+out:
+	return err;
+}
+
+static int do_sys32_shmctl (int first, int second, void *uptr)
+{
+	int err;
+
+	if (IPCOP_MASK (second) &
+	    (IPCOP_MASK (IPC_INFO) | IPCOP_MASK (SHM_LOCK) | IPCOP_MASK (SHM_UNLOCK) |
+	     IPCOP_MASK (IPC_RMID))) {
+		err = sys_shmctl (first, second, (struct shmid_ds *)uptr);
+	} else {
+		struct shmid_ds s;
+		struct shmid_ds32 *up = (struct shmid_ds32 *)uptr;
+		mm_segment_t old_fs;
+
+		if (second == IPC_SET) {
+			err = -EFAULT;
+			if (get_user (s.shm_perm.uid, &up->shm_perm.uid) ||
+			    __get_user (s.shm_perm.gid, &up->shm_perm.gid) ||
+			    __get_user (s.shm_perm.mode, &up->shm_perm.mode))
+				goto out;
+		}
+		old_fs = get_fs ();
+		set_fs (KERNEL_DS);
+		err = sys_shmctl (first, second, &s);
+		set_fs (old_fs);
+
+		/* Mask it even in this case so it becomes a CSE. */
+		if (IPCOP_MASK(second) & IPCOP_MASK(SHM_INFO)) {
+			struct shm_info32 {
+				int used_ids;
+				u32 shm_tot, shm_rss, shm_swp;
+				u32 swap_attempts, swap_successes;
+			} *uip = (struct shm_info32 *)uptr;
+			struct shm_info *kp = (struct shm_info *)&s;
+			if (put_user (kp->used_ids, &uip->used_ids) ||
+			    __put_user (kp->shm_tot, &uip->shm_tot) ||
+			    __put_user (kp->shm_rss, &uip->shm_rss) ||
+			    __put_user (kp->shm_swp, &uip->shm_swp) ||
+			    __put_user (kp->swap_attempts, &uip->swap_attempts) ||
+			    __put_user (kp->swap_successes, &uip->swap_successes))
+				err = -EFAULT;
+		} else if (IPCOP_MASK (second) &
+			   (IPCOP_MASK (SHM_STAT) | IPCOP_MASK (IPC_STAT))) {
+			if (put_user (s.shm_perm.key, &up->shm_perm.key) ||
+			    __put_user (s.shm_perm.uid, &up->shm_perm.uid) ||
+			    __put_user (s.shm_perm.gid, &up->shm_perm.gid) ||
+			    __put_user (s.shm_perm.cuid, &up->shm_perm.cuid) ||
+			    __put_user (s.shm_perm.cgid, &up->shm_perm.cgid) ||
+			    __put_user (s.shm_perm.mode, &up->shm_perm.mode) ||
+			    __put_user (s.shm_perm.seq, &up->shm_perm.seq) ||
+			    __put_user (s.shm_atime, &up->shm_atime) ||
+			    __put_user (s.shm_dtime, &up->shm_dtime) ||
+			    __put_user (s.shm_ctime, &up->shm_ctime) ||
+			    __put_user (s.shm_segsz, &up->shm_segsz) ||
+			    __put_user (s.shm_nattch, &up->shm_nattch) ||
+			    __put_user (s.shm_cpid, &up->shm_cpid) ||
+			    __put_user (s.shm_lpid, &up->shm_lpid))
+				err = -EFAULT;
+		}
+	}
+out:
+	return err;
+}
 
 asmlinkage int sys32_ipc (u32 call, int first, int second, int third, u32 ptr, u32 fifth)
 {
@@ -236,185 +486,27 @@ asmlinkage int sys32_ipc (u32 call, int first, int second, int third, u32 ptr, u
 		case SEMGET:
 			err = sys_semget (first, second, third);
 			goto out;
-		case SEMCTL: {
-			union semun fourth;
-			void *pad;
-			mm_segment_t old_fs;
-			struct semid_ds s;
-			
-			err = -EINVAL;
-			if (!ptr)
-				goto out;
-			err = -EFAULT;
-			if(get_user(pad, (void **)A(ptr)))
-				goto out;
-			fourth.__pad = pad;
-			switch (third) {
-				case IPC_INFO:
-				case SEM_INFO:
-				case GETVAL:
-				case GETPID:
-				case GETNCNT:
-				case GETZCNT:
-				case GETALL:
-				case SETALL:
-				case IPC_RMID:
-					err = sys_semctl (first, second, third, fourth);
-					goto out;
-				case IPC_SET:
-					if (get_user (s.sem_perm.uid, &(((struct semid_ds32 *)A(pad))->sem_perm.uid)) ||
-					    __get_user (s.sem_perm.gid, &(((struct semid_ds32 *)A(pad))->sem_perm.gid)) ||
-					    __get_user (s.sem_perm.mode, &(((struct semid_ds32 *)A(pad))->sem_perm.mode))) {
-						err = -EFAULT;
-						goto out;
-					}
-					/* Fall through */
-				case SEM_STAT:
-				case IPC_STAT:
-					fourth.__pad = &s;
-					break;
-			}
-			old_fs = get_fs();
-			set_fs (KERNEL_DS);
-			err = sys_semctl (first, second, third, fourth);
-			set_fs (old_fs);
-			switch (third) {
-				case SEM_STAT:
-				case IPC_STAT:
-					if (put_user (s.sem_perm.key, &(((struct semid_ds32 *)A(pad))->sem_perm.key)) ||
-					    __put_user (s.sem_perm.uid, &(((struct semid_ds32 *)A(pad))->sem_perm.uid)) ||
-					    __put_user (s.sem_perm.gid, &(((struct semid_ds32 *)A(pad))->sem_perm.gid)) ||
-					    __put_user (s.sem_perm.cuid, &(((struct semid_ds32 *)A(pad))->sem_perm.cuid)) ||
-					    __put_user (s.sem_perm.cgid, &(((struct semid_ds32 *)A(pad))->sem_perm.cgid)) ||
-					    __put_user (s.sem_perm.mode, &(((struct semid_ds32 *)A(pad))->sem_perm.mode)) ||
-					    __put_user (s.sem_perm.seq, &(((struct semid_ds32 *)A(pad))->sem_perm.seq)) ||
-					    __put_user (s.sem_otime, &(((struct semid_ds32 *)A(pad))->sem_otime)) ||
-					    __put_user (s.sem_ctime, &(((struct semid_ds32 *)A(pad))->sem_ctime)) ||
-					    __put_user (s.sem_nsems, &(((struct semid_ds32 *)A(pad))->sem_nsems)))
-						err = -EFAULT;
-			}
+		case SEMCTL:
+			err = do_sys32_semctl (first, second, third, (void *)A(ptr));
 			goto out;
-			}
 		default:
 			err = -EINVAL;
 			goto out;
-		}
+		};
 	if (call <= MSGCTL) 
 		switch (call) {
 		case MSGSND:
-			{
-				struct msgbuf *p = kmalloc (second + sizeof (struct msgbuf) + 4, GFP_KERNEL);
-				
-				if (!p) err = -ENOMEM;
-				else {
-					err = 0;
-					if (get_user(p->mtype, &(((struct msgbuf32 *)A(ptr))->mtype)) ||
-					    __copy_from_user(p->mtext, &(((struct msgbuf32 *)A(ptr))->mtext), second))
-						err = -EFAULT;
-					if (!err) {
-						mm_segment_t old_fs = get_fs();
-						set_fs (KERNEL_DS);
-						err = sys_msgsnd (first, p, second, third);
-						set_fs (old_fs);
-					}
-					kfree (p);
-				}
-			}
+			err = do_sys32_msgsnd (first, second, third, (void *)A(ptr));
 			goto out;
 		case MSGRCV:
-			{
-				struct msgbuf *p;
-				mm_segment_t old_fs;
-				long msgtyp = fifth;
-				
-				if (!version) {
-					struct ipc_kludge tmp;
-					err = -EINVAL;
-					if (!ptr)
-						goto out;
-					err = -EFAULT;
-					if(copy_from_user(&tmp,(struct ipc_kludge *)A(ptr), sizeof (tmp)))
-						goto out;
-					ptr = tmp.msgp;
-					msgtyp = tmp.msgtyp;
-				}
-
-				p = kmalloc (second + sizeof (struct msgbuf) + 4, GFP_KERNEL);
-				if (!p) {
-					err = -EFAULT;
-					goto out;
-				}
-
-				old_fs = get_fs();
-				set_fs (KERNEL_DS);
-				err = sys_msgrcv (first, p, second + 4, msgtyp, third);
-				set_fs (old_fs);
-
-				if (err < 0)
-					goto out;
-
-				if (put_user (p->mtype, &(((struct msgbuf32 *)A(ptr))->mtype)) ||
-				    __copy_to_user(&(((struct msgbuf32 *)A(ptr))->mtext), p->mtext, err))
-					err = -EFAULT;
-				kfree (p);
-				goto out;
-			}
+			err = do_sys32_msgrcv (first, second, fifth, third,
+					       version, (void *)A(ptr));
+			goto out;
 		case MSGGET:
 			err = sys_msgget ((key_t) first, second);
 			goto out;
 		case MSGCTL:
-			{
-				struct msqid_ds m;
-				mm_segment_t old_fs;
-				
-				switch (second) {
-					case IPC_INFO:
-					case MSG_INFO:
-						/* struct msginfo is the same */
-					case IPC_RMID:
-						/* and this doesn't care about ptr */
-						err = sys_msgctl (first, second, (struct msqid_ds *)A(ptr));
-						goto out;
-						
-					case IPC_SET:
-						if (get_user (m.msg_perm.uid, &(((struct msqid_ds32 *)A(ptr))->msg_perm.uid)) ||
-						    __get_user (m.msg_perm.gid, &(((struct msqid_ds32 *)A(ptr))->msg_perm.gid)) ||
-						    __get_user (m.msg_perm.mode, &(((struct msqid_ds32 *)A(ptr))->msg_perm.mode)) ||
-						    __get_user (m.msg_qbytes, &(((struct msqid_ds32 *)A(ptr))->msg_qbytes))) {
-							err = -EFAULT;  
-							goto out;
-						}
-					default:
-						break;
-				}
-				old_fs = get_fs();
-				set_fs (KERNEL_DS);
-				err = sys_msgctl (first, second, &m);
-				set_fs (old_fs);
-				switch (second) {
-					case MSG_STAT:
-					case IPC_STAT:
-						if (put_user (m.msg_perm.key, &(((struct msqid_ds32 *)A(ptr))->msg_perm.key)) ||
-						    __put_user (m.msg_perm.uid, &(((struct msqid_ds32 *)A(ptr))->msg_perm.uid)) ||
-						    __put_user (m.msg_perm.gid, &(((struct msqid_ds32 *)A(ptr))->msg_perm.gid)) ||
-						    __put_user (m.msg_perm.cuid, &(((struct msqid_ds32 *)A(ptr))->msg_perm.cuid)) ||
-						    __put_user (m.msg_perm.cgid, &(((struct msqid_ds32 *)A(ptr))->msg_perm.cgid)) ||
-						    __put_user (m.msg_perm.mode, &(((struct msqid_ds32 *)A(ptr))->msg_perm.mode)) ||
-						    __put_user (m.msg_perm.seq, &(((struct msqid_ds32 *)A(ptr))->msg_perm.seq)) ||
-						    __put_user (m.msg_stime, &(((struct msqid_ds32 *)A(ptr))->msg_stime)) ||
-						    __put_user (m.msg_rtime, &(((struct msqid_ds32 *)A(ptr))->msg_rtime)) ||
-						    __put_user (m.msg_ctime, &(((struct msqid_ds32 *)A(ptr))->msg_ctime)) ||
-						    __put_user (m.msg_cbytes, &(((struct msqid_ds32 *)A(ptr))->msg_cbytes)) ||
-						    __put_user (m.msg_qnum, &(((struct msqid_ds32 *)A(ptr))->msg_qnum)) ||
-						    __put_user (m.msg_qbytes, &(((struct msqid_ds32 *)A(ptr))->msg_qbytes)) ||
-						    __put_user (m.msg_lspid, &(((struct msqid_ds32 *)A(ptr))->msg_lspid)) ||
-						    __put_user (m.msg_lrpid, &(((struct msqid_ds32 *)A(ptr))->msg_lrpid)))
-							err = -EFAULT;
-						break;
-					default:
-						break;
-				}
-			}
+			err = do_sys32_msgctl (first, second, (void *)A(ptr));
 			goto out;
 		default:
 			err = -EINVAL;
@@ -423,23 +515,9 @@ asmlinkage int sys32_ipc (u32 call, int first, int second, int third, u32 ptr, u
 	if (call <= SHMCTL) 
 		switch (call) {
 		case SHMAT:
-			switch (version) {
-			case 0: default: {
-				unsigned long raddr;
-				u32 *uptr = (u32 *) A(((u32)third));
-				err = sys_shmat (first, (char *)A(ptr), second, &raddr);
-				if (err)
-					goto out;
-				err = -EFAULT;
-				if(put_user (raddr, uptr))
-					goto out;
-				err = 0;
-				goto out;
-				}
-			case 1: /* If iBCS2 should ever run, then for sure in 64bit mode, not 32bit... */
-				err = -EINVAL;
-				goto out;
-			}
+			err = do_sys32_shmat (first, second, third,
+					      version, (void *)A(ptr));
+			goto out;
 		case SHMDT: 
 			err = sys_shmdt ((char *)A(ptr));
 			goto out;
@@ -447,71 +525,7 @@ asmlinkage int sys32_ipc (u32 call, int first, int second, int third, u32 ptr, u
 			err = sys_shmget (first, second, third);
 			goto out;
 		case SHMCTL:
-			{
-				struct shmid_ds s;
-				mm_segment_t old_fs;
-				
-				switch (second) {
-					case IPC_INFO:
-						/* struct shminfo is the same */
-					case SHM_LOCK:
-					case SHM_UNLOCK:
-					case IPC_RMID:
-						/* and these three aren't using ptr at all */
-						err = sys_shmctl (first, second, (struct shmid_ds *)A(ptr));
-						goto out;
-						
-					case IPC_SET:
-						if (get_user (s.shm_perm.uid, &(((struct shmid_ds32 *)A(ptr))->shm_perm.uid)) ||
-						    __get_user (s.shm_perm.gid, &(((struct shmid_ds32 *)A(ptr))->shm_perm.gid)) ||
-						    __get_user (s.shm_perm.mode, &(((struct shmid_ds32 *)A(ptr))->shm_perm.mode))) {
-							err = -EFAULT; 
-							goto out;
-						}
-					default:
-						break;
-				}
-				old_fs = get_fs();
-				set_fs (KERNEL_DS);
-				err = sys_shmctl (first, second, &s);
-				set_fs (old_fs);
-				switch (second) {
-					case SHM_INFO:
-						{
-							struct shm_info32 { int used_ids; u32 shm_tot; u32 shm_rss; u32 shm_swp; u32 swap_attempts; u32 swap_successes; };
-							struct shm_info *si = (struct shm_info *)&s;
-
-							if (put_user (si->used_ids, &(((struct shm_info32 *)A(ptr))->used_ids)) ||
-							    __put_user (si->shm_tot, &(((struct shm_info32 *)A(ptr))->shm_tot)) ||
-							    __put_user (si->shm_rss, &(((struct shm_info32 *)A(ptr))->shm_rss)) ||
-							    __put_user (si->shm_swp, &(((struct shm_info32 *)A(ptr))->shm_swp)) ||
-							    __put_user (si->swap_attempts, &(((struct shm_info32 *)A(ptr))->swap_attempts)) ||
-							    __put_user (si->swap_successes, &(((struct shm_info32 *)A(ptr))->swap_successes)))
-								err = -EFAULT;
-						}
-						break;
-					case SHM_STAT:
-					case IPC_STAT:
-						if (put_user (s.shm_perm.key, &(((struct shmid_ds32 *)A(ptr))->shm_perm.key)) ||
-						    __put_user (s.shm_perm.uid, &(((struct shmid_ds32 *)A(ptr))->shm_perm.uid)) ||
-						    __put_user (s.shm_perm.gid, &(((struct shmid_ds32 *)A(ptr))->shm_perm.gid)) ||
-						    __put_user (s.shm_perm.cuid, &(((struct shmid_ds32 *)A(ptr))->shm_perm.cuid)) ||
-						    __put_user (s.shm_perm.cgid, &(((struct shmid_ds32 *)A(ptr))->shm_perm.cgid)) ||
-						    __put_user (s.shm_perm.mode, &(((struct shmid_ds32 *)A(ptr))->shm_perm.mode)) ||
-						    __put_user (s.shm_perm.seq, &(((struct shmid_ds32 *)A(ptr))->shm_perm.seq)) ||
-						    __put_user (s.shm_atime, &(((struct shmid_ds32 *)A(ptr))->shm_atime)) ||
-						    __put_user (s.shm_dtime, &(((struct shmid_ds32 *)A(ptr))->shm_dtime)) ||
-						    __put_user (s.shm_ctime, &(((struct shmid_ds32 *)A(ptr))->shm_ctime)) ||
-						    __put_user (s.shm_segsz, &(((struct shmid_ds32 *)A(ptr))->shm_segsz)) ||
-						    __put_user (s.shm_nattch, &(((struct shmid_ds32 *)A(ptr))->shm_nattch)) ||
-						    __put_user (s.shm_lpid, &(((struct shmid_ds32 *)A(ptr))->shm_cpid)) ||
-						    __put_user (s.shm_cpid, &(((struct shmid_ds32 *)A(ptr))->shm_lpid)))
-							err = -EFAULT;
-						break;
-					default:
-						break;
-				}
-			}
+			err = do_sys32_shmctl (first, second, (void *)A(ptr));
 			goto out;
 		default:
 			err = -EINVAL;
