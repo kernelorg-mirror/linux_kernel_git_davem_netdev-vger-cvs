@@ -100,9 +100,7 @@ typedef dma_addr_t dma64_addr_t;
 
 #define RELOAD_FIRMWARE		1
 
-#ifndef CONFIG_SPARC64
 #define USE_NVRAM_DEFAULTS      1
-#endif
 
 #define ISP2x00_PORTDB          1
 
@@ -1868,7 +1866,9 @@ static int isp2x00_reset_hardware(struct Scsi_Host *host)
 	hostdata = (struct isp2x00_hostdata *) host->hostdata;
 
 	outw(0x01, host->io_port + ISP_CTRL_STATUS);
+	udelay(100);
 	outw(HCCR_RESET, host->io_port + HOST_HCCR);
+	udelay(100);
 	outw(HCCR_RELEASE, host->io_port + HOST_HCCR);
 	outw(HCCR_BIOS_DISABLE, host->io_port + HOST_HCCR);
 
