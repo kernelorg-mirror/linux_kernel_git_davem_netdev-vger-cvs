@@ -1,4 +1,4 @@
-/*  $Id: process.c,v 1.77 1998-10-10 20:30:15 davem Exp $
+/*  $Id: process.c,v 1.78 1998-10-13 09:07:45 davem Exp $
  *  arch/sparc64/kernel/process.c
  *
  *  Copyright (C) 1995, 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -539,7 +539,6 @@ void fault_in_user_windows(struct pt_regs *regs)
 	current->tss.w_saved = 0;
 	return;
 barf:
-	lock_kernel();
 	do_exit(SIGILL);
 }
 

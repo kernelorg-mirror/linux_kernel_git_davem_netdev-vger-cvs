@@ -1,4 +1,4 @@
-/* $Id: irq.c,v 1.63 1998-10-11 06:58:11 davem Exp $
+/* $Id: irq.c,v 1.64 1998-10-13 09:07:47 davem Exp $
  * irq.c: UltraSparc IRQ handling/init/registry.
  *
  * Copyright (C) 1997  David S. Miller  (davem@caip.rutgers.edu)
@@ -811,7 +811,7 @@ void handler_irq(int irq, struct pt_regs *regs)
 	/*
 	 * Check for TICK_INT on level 14 softint.
 	 */
-	if ((irq == 14) && get_softint() & (1UL << 0))
+	if ((irq == 14) && (get_softint() & (1UL << 0)))
 		irq = 0;
 #endif
 	clear_softint(1 << irq);
@@ -1044,7 +1044,7 @@ void distribute_irqs(void)
 				struct ino_bucket *bucket = (struct ino_bucket *)p->mask;
 				unsigned int *imap = __imap(bucket);
 				unsigned int val;
-				unsigned long tid = __cpu_logical_map[cpu] << 9;
+				unsigned long tid = __cpu_logical_map[cpu] << 26;
 
 				val = *imap;
 				*imap = SYSIO_IMAP_VALID | (tid & SYSIO_IMAP_TID);

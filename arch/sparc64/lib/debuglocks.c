@@ -1,4 +1,4 @@
-/* $Id: debuglocks.c,v 1.1 1998-10-11 06:58:04 davem Exp $
+/* $Id: debuglocks.c,v 1.2 1998-10-13 09:07:27 davem Exp $
  * debuglocks.c: Debugging versions of SMP locking primitives.
  *
  * Copyright (C) 1998 David S. Miller (davem@dm.cobaltmicro.com)
@@ -97,7 +97,8 @@ int _spin_trylock(spinlock_t *lock)
 
 void _do_spin_unlock(spinlock_t *lock)
 {
-	lock->owner_pc = lock->owner_cpu = 0;
+	lock->owner_pc = 0;
+	lock->owner_cpu = NO_PROC_ID;
 	membar("#StoreStore | #LoadStore");
 	lock->lock = 0;
 }
@@ -250,7 +251,8 @@ void _do_write_unlock(rwlock_t *rw)
 	GET_CALLER(caller);
 
 	/* Drop our identity _first_ */
-	rw->writer_pc = rw->writer_cpu = 0;
+	rw->writer_pc = 0;
+	rw->writer_cpu = NO_PROC_ID;
 wlock_again:
 	__asm__ __volatile__("
 	mov	1, %%g3

@@ -1,4 +1,4 @@
-/*  $Id: signal32.c,v 1.46 1998-10-11 06:58:19 davem Exp $
+/*  $Id: signal32.c,v 1.47 1998-10-13 09:07:40 davem Exp $
  *  arch/sparc64/kernel/signal32.c
  *
  *  Copyright (C) 1991, 1992  Linus Torvalds
@@ -1302,7 +1302,10 @@ asmlinkage int do_signal32(sigset_t *oldset, struct pt_regs * regs,
 #ifdef DEBUG_SIGNALS
 				/* Very useful to debug dynamic linker problems */
 				printk ("Sig %ld going for %s[%d]...\n", signr, current->comm, current->pid);
-				show_regs (regs);
+				/* On SMP we are only interested in the current
+				 * CPU's registers.
+				 */
+				__show_regs (regs);
 #ifdef DEBUG_SIGNALS_TLB
 				do {
 					extern void sparc_ultra_dump_itlb(void);
