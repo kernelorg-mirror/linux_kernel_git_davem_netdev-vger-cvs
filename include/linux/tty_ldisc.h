@@ -98,6 +98,7 @@
  */
 
 #include <linux/fs.h>
+#include <linux/wait.h>
 
 struct tty_ldisc {
 	int	magic;
