@@ -9,6 +9,7 @@
 #include <asm/page.h>
 #include <asm/pgtable.h>
 #include <asm/kdebug.h>
+#include <asm/oplib.h>
 
 extern unsigned long free_area_init(unsigned long, unsigned long);
 
@@ -40,7 +41,7 @@ srmmu_virt_to_phys(unsigned int vaddr)
 	}
 	/* Shit, gotta consult the MMU, this shouldn't happen... */
 	printk("srmmu_virt_to_phys: SRMMU virt to phys translation failed, halting\n");
-	SP_ENTER_DEBUGGER;
+	halt();
 }		
 
 static inline unsigned long
@@ -59,7 +60,7 @@ srmmu_phys_to_virt(unsigned long paddr)
                         offset += sp_banks[i].num_bytes;
         }
 	printk("srmmu_phys_to_virt: Could not make translation, halting...\n");
-	SP_ENTER_DEBUGGER;
+	halt();
 }
 
 unsigned long
@@ -440,18 +441,27 @@ srmmu_get_context(void)
 /* Low level IO area allocation on the SRMMU.
  *
  * I think we can get away with just using a regular page translation,
- * just making sure the cacheable bit is on.  I would like to avoid
+ * just making sure the cacheable bit is off.  I would like to avoid
  * having to mess with the IOMMU if at all possible at first.
  */
-void srmmu_mapioaddr(unsigned long physaddr, unsigned long virt_addr)
+void
+srmmu_mapioaddr(unsigned long physaddr, unsigned long virt_addr, int bus_type)
 {
-  unsigned long page_entry;
+  pgd_t *pgdp;
+  pmd_t *pmdp;
+  pte_t *ptep;
 
-  page_entry = ((physaddr << SRMMU_PTE_PPN_SHIFT) & SRMMU_PTE_PPN_MASK);
-  page_entry |= (SRMMU_ET_PTE | SRMMU_ACC_S_RDWREXEC);
-  page_entry &= (~SRMMU_PTE_C_MASK);
+  pgdp = srmmu_pgd_offset(&init_task, virt_addr);
+  pmdp = srmmu_pmd_offset(pgdp, virt_addr);
+  ptep = srmmu_pte_offset(pmdp, virt_addr);
+  pte_val(*ptep) = (physaddr >> SRMMU_PTE_PPN_PADDR_SHIFT) & SRMMU_PTE_PPN_MASK;
+  pte_val(*ptep) |= (SRMMU_ACC_S_RDWREXEC | SRMMU_ET_PTE);
+  pte_val(*ptep) |= (bus_type << 28);
+  pte_val(*ptep) &= ~(SRMMU_PTE_C_MASK); /* Make sure cacheable bit is off. */
 
-  /* Here is where we load the pte entry. */
+  printk("Mapping IO phys_addr %08lx virt_addr %08lx pte %08lx\n",
+	 physaddr, virt_addr, pte_val(*ptep));
+
   return;
 }
 
@@ -474,175 +484,94 @@ srmmu_init_alloc(unsigned long *kbrk, unsigned size)
 	return (void*) ret;
 }
 
-/* Perfom a some soft of MMU tablewalk.
- * Long contiguous mappings are not supported (yet ?).
- */
-pte_t
-srmmu_init_twalk(unsigned root,        /* Physical (high bits are cut) */
-int ctx, unsigned virt,
-int trace)                             /* TODO chop this out when stable */
-{
-	unsigned wh;
-
-	if(trace) printk("0x%x:0x%x >> ", ctx, virt);
-
-	if(trace) printk(" 0x%x :", root);
-	wh = ldw_sun4m_bypass(root + ctx*sizeof(pte_t));
-	if ((wh & SRMMU_PTE_ET_MASK) == SRMMU_ET_INVALID) return __pte(0);
-	if(trace) printk(" 0x%x .", wh);
-	wh = ldw_sun4m_bypass(
-		((wh & SRMMU_PTD_PTP_MASK) << 4)
-		+ ((virt & SRMMU_IDX1_MASK) >> SRMMU_IDX1_SHIFT)*sizeof(pte_t));
-	if ((wh & SRMMU_PTE_ET_MASK) == SRMMU_ET_INVALID) return __pte(0);
-	if(trace) printk(" 0x%x .", wh);
-	wh = ldw_sun4m_bypass(
-		((wh & SRMMU_PTD_PTP_MASK) << 4)
-		+ ((virt & SRMMU_IDX2_MASK) >> SRMMU_IDX2_SHIFT)*sizeof(pte_t));
-	if ((wh & SRMMU_PTE_ET_MASK) == SRMMU_ET_INVALID) return __pte(0);
-	if(trace) printk(" 0x%x .", wh);
-	wh = ldw_sun4m_bypass(
-		((wh & SRMMU_PTD_PTP_MASK) << 4)
-		+ ((virt & SRMMU_IDX3_MASK) >> SRMMU_IDX3_SHIFT)*sizeof(pte_t));
-	if ((wh & SRMMU_PTE_ET_MASK) == SRMMU_ET_INVALID) return __pte(0);
-	if(trace) printk(" 0x%x\n", wh);
-	return __pte(wh);
-}
-
-/* Perform a mapping for the initial debugging of the kernel.
- * Note that we map in shadow tables which will be hanged
- * at CTPR later.
- */
-
-#define KVIRT2PHY(a)  ((a)-KERNBASE)
-#define KPHY2VIRT(a)  ((a)+KERNBASE)
-
-static unsigned long
-srmmu_init_alloc_pte(pte_t *root, unsigned long start_mem,
-	int ctx, unsigned virt,        /* Where to map               */
-	pte_t pe)                      /* What to map                */
-{
-	register pgd_t *pgdp;
-	register pmd_t *pmdp;
-	register pte_t *ptep;
-	register unsigned x;
-
-	if((pte_val(root[ctx]) & SRMMU_PTE_ET_MASK) == SRMMU_ET_INVALID) {
-		register pgd_t *t1;
-		t1 = srmmu_init_alloc(&start_mem, 1024*sizeof(pgd_t));
-		pte_val(root[ctx]) = (KVIRT2PHY((unsigned)t1) >> 4) | SRMMU_ET_PTD;
-	}
-
-	pgdp = (pgd_t *) KPHY2VIRT((pte_val(root[ctx]) & SRMMU_PTD_PTP_MASK) << 4);
-	x = (virt & SRMMU_IDX1_MASK) >> SRMMU_IDX1_SHIFT;
-	if((pgd_val(pgdp[x]) & SRMMU_PTE_ET_MASK) == SRMMU_ET_INVALID) {
-		register pmd_t *t2;
-		t2 = srmmu_init_alloc(&start_mem, 256*sizeof(pmd_t));
-		pgd_val(pgdp[x]) = (KVIRT2PHY((unsigned)t2) >> 4) | SRMMU_ET_PTD;
-	}
-
-	pmdp = (pmd_t *) KPHY2VIRT((pgd_val(pgdp[x]) & SRMMU_PTD_PTP_MASK) << 4);
-	x = (virt & SRMMU_IDX2_MASK) >> SRMMU_IDX2_SHIFT;
-	if((pmd_val(pmdp[x]) & SRMMU_PTE_ET_MASK) == SRMMU_ET_INVALID) {
-		register pte_t *t3;
-		t3 = srmmu_init_alloc(&start_mem, 256*sizeof(pte_t));
-		pmd_val(pmdp[x]) = (KVIRT2PHY((unsigned)t3) >> 4) | SRMMU_ET_PTD;
-	}
-
-	ptep = (pte_t *) KPHY2VIRT((pmd_val(pmdp[x]) & SRMMU_PTD_PTP_MASK) << 4);
-	x = (virt & SRMMU_IDX3_MASK) >> SRMMU_IDX3_SHIFT;
-	if((pte_val(ptep[x]) & SRMMU_PTE_ET_MASK) != SRMMU_ET_INVALID) {
-		printk("panic: srmmu_init_alloc_pte botch 1\n");
-		prom_halt();
-	}
-	pte_val(ptep[x]) = (pte_val(pe) & (SRMMU_PTE_PPN_MASK|SRMMU_PTE_C_MASK))
-		| SRMMU_ACC_S_RDWREXEC | SRMMU_ET_PTE;
-
-	return start_mem;
-}
-
-/* Copy the PROM and possible DEBUGGER mappings for its virtual address.
- * In present it is mapped into current context only.
- *
- * Note how we lose higher four bits when converting virtual addresses
- * to physical for bypass loads. We only hope that PROM places its
- * data in lower 4GB.
- */
-static unsigned long
-srmmu_map_the_prom(unsigned long start_mem, pte_t *root)
-{
-	register unsigned pt;   /* (char *) in fact */
-	unsigned ctx = srmmu_get_context();
-	unsigned ctpr = srmmu_get_ctable_ptr();
-
-	for(pt = KADB_DEBUGGER_BEGVM; pt < LINUX_OPPROM_ENDVM; pt += PAGE_SIZE) {
-		pte_t pe;
-		pe = srmmu_init_twalk(ctpr << 4, ctx, pt, 0);
-		if((pte_val(pe) & SRMMU_PTE_ET_MASK) != SRMMU_ET_INVALID) {
-			start_mem = srmmu_init_alloc_pte(root, start_mem, ctx, pt, pe);
-		}
-	}
-
-	return start_mem;
-}
-
-/* Create the 1-to-1 mapping for the kernel itself.
- *
- * We create this mapping in the current context which will be
- * duplicated on fork().
- *
- * We reserve also 512K linear mapping after the our tail for
- * initialisation.
- */
-static unsigned long
-srmmu_map_the_kernel(unsigned long start_mem, pte_t *root)
-{
-	unsigned ctx = srmmu_get_context();
-	register unsigned pt;    /* Virtual. */
-
-	for(pt = KERNBASE; pt < start_mem + (512*1024); pt += PAGE_SIZE) {
-		pte_t pe;
-		pte_val(pe) = (KVIRT2PHY(pt) >> 4) | (1<<SRMMU_PTE_C_SHIFT)
-			| SRMMU_ACC_S_RDWREXEC | SRMMU_ET_PTE;
-		start_mem = srmmu_init_alloc_pte(root, start_mem, ctx, pt, pe);
-	}
-
-	return start_mem;
-}
-
 /* Paging initialization on the Sparc Reference MMU. */
 /* #define DEBUG_PAGING */
 unsigned long
 srmmu_paging_init(unsigned long start_mem, unsigned long end_mem)
 {
-	pte_t *root;          /* Pointer to the new root table */
+	unsigned long vaddr;  /* Virtual counter */
+	int i;
 
-	root = srmmu_init_alloc(&start_mem, num_contexts*sizeof(pte_t));
+	pte_t *ptep = 0;
+	pmd_t *pmdp = 0;
+	pgd_t *pgdp = 0;
+	pgd_t *lnx_root;      /* Pointer to the new root table */
+
+	lnx_root = srmmu_init_alloc(&start_mem, num_contexts*sizeof(pgd_t));
 
 	start_mem = PAGE_ALIGN(start_mem);
 	start_mem = free_area_init(start_mem, end_mem);
+	memset(swapper_pg_dir, 0, PAGE_SIZE);
 
-	start_mem = srmmu_map_the_prom(start_mem, root);
-	start_mem = srmmu_map_the_kernel(start_mem, root);
+	/* For every entry in the new Linux context table, put in
+	 * an entry which points to swapper_pg_dir .
+	 */
+	pmdp = (pmd_t *) swapper_pg_dir;
+	for(i = 0; i < num_contexts; i++)
+		srmmu_pgd_set(&lnx_root[i], pmdp);
 
-#if 0
-	srmmu_init_twalk(KVIRT2PHY((unsigned)root), 0, KERNBASE, 1);
-	srmmu_init_twalk(KVIRT2PHY((unsigned)root), 0, KERNBASE+PAGE_SIZE, 1);
-	srmmu_init_twalk(KVIRT2PHY((unsigned)root), 0, start_mem, 1);
-	srmmu_init_twalk(KVIRT2PHY((unsigned)root), 0, LINUX_OPPROM_BEGVM, 1);
-#endif
+	/* Make Linux physical page tables. */
+	for(vaddr = KERNBASE; vaddr < end_mem; vaddr+=PAGE_SIZE) {
+		pgdp = srmmu_pgd_offset(&init_task, vaddr);
+		if(srmmu_pgd_none(*pgdp)) {
+			pmdp = srmmu_init_alloc(&start_mem,
+						SRMMU_PTRS_PER_PMD*sizeof(pmd_t));
+			srmmu_pgd_set(pgdp, pmdp);
+		}
 
-	/* I beleive I do not need to flush VAC here since my stores  */
-        /* probably already riched the physical RAM.             --P3 */
+		pmdp = srmmu_pmd_offset(pgdp, vaddr);
+		if(srmmu_pmd_none(*pmdp)) {
+			ptep = srmmu_init_alloc(&start_mem,
+						SRMMU_PTRS_PER_PTE*sizeof(pte_t));
+			srmmu_pmd_set(pmdp, ptep);
+		}
+
+		ptep = srmmu_pte_offset(pmdp, vaddr);
+		*ptep = srmmu_mk_pte(vaddr, SRMMU_PAGE_KERNEL);
+	}
+
+	for(vaddr = KADB_DEBUGGER_BEGVM; vaddr < LINUX_OPPROM_ENDVM;
+	    vaddr += PAGE_SIZE) {
+		pte_t prom_pte;
+
+		__asm__ __volatile__("lda [%1] %2, %0\n\t" :
+				     "=r" (prom_pte) :
+				     "r" (vaddr | 0x400), "i" (ASI_M_FLUSH_PROBE));
+
+		if((pte_val(prom_pte) & SRMMU_PTE_ET_MASK) != SRMMU_ET_INVALID) {
+			pgdp = srmmu_pgd_offset(&init_task, vaddr);
+			if(srmmu_pgd_none(*pgdp)) {
+				pmdp = srmmu_init_alloc(&start_mem,
+							SRMMU_PTRS_PER_PMD*sizeof(pmd_t));
+				srmmu_pgd_set(pgdp, pmdp);
+			}
+
+			pmdp = srmmu_pmd_offset(pgdp, vaddr);
+			if(srmmu_pmd_none(*pmdp)) {
+				ptep = srmmu_init_alloc(&start_mem,
+							SRMMU_PTRS_PER_PTE*sizeof(pte_t));
+				srmmu_pmd_set(pmdp, ptep);
+			}
+
+			ptep = srmmu_pte_offset(pmdp, vaddr);
+			pte_val(*ptep) = pte_val(prom_pte);
+
+		}
+
+	}
+
+	/* I believe I do not need to flush VAC here since my stores  */
+        /* probably already reached the physical RAM.             --P3 */
 
 	/* Take the MMU over from the PROM */
-        {
+	printk("Taking over MMU from PROM.\n");
 
-		srmmu_set_ctable_ptr( KVIRT2PHY((unsigned)root) >> 4 );
+	srmmu_set_ctable_ptr(srmmu_virt_to_phys((unsigned)lnx_root));
 
-		__asm__ __volatile__("sta %%g0, [%0] %1\n\t": :
-			   "r" (0x400),        /* Flush entire TLB!! */
-			   "i" (ASI_M_FLUSH_PROBE));
-	}
+	__asm__ __volatile__("sta %%g0, [%0] %1\n\t": :
+			     "r" (0x400),        /* Flush entire TLB!! */
+			     "i" (ASI_M_FLUSH_PROBE));
+
 
 	return start_mem;
 }
