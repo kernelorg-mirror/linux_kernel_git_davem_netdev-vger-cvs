@@ -1,4 +1,4 @@
-/* $Id: sys_sparc32.c,v 1.29 1997-06-15 03:35:53 davem Exp $
+/* $Id: sys_sparc32.c,v 1.30 1997-06-16 00:03:30 davem Exp $
  * sys_sparc32.c: Conversion between 32bit and 64bit native syscalls.
  *
  * Copyright (C) 1997 Jakub Jelinek (jj@sunsite.mff.cuni.cz)
@@ -1596,6 +1596,29 @@ extern asmlinkage int sys_acct(const char *name);
 asmlinkage int sys32_acct(u32 name)
 {
 	return sys_acct((const char *)A(name));
+}
+
+extern asmlinkage int sys_setreuid(uid_t ruid, uid_t euid);
+
+asmlinkage int sys32_setreuid(u32 ruid, u32 euid)
+{
+	uid_t sruid, seuid;
+
+	sruid = (ruid == (u32)-1) ? ((uid_t)-1) : ((uid_t)ruid);
+	seuid = (euid == (u32)-1) ? ((uid_t)-1) : ((uid_t)euid);
+	return sys_setreuid(sruid, seuid);
+}
+
+extern asmlinkage int sys_setresuid(uid_t ruid, uid_t euid, uid_t suid);
+
+asmlinkage int sys32_setresuid(u32 ruid, u32 euid, u32 suid)
+{
+	uid_t sruid, seuid, ssuid;
+
+	sruid = (ruid == (u32)-1) ? ((uid_t)-1) : ((uid_t)ruid);
+	seuid = (euid == (u32)-1) ? ((uid_t)-1) : ((uid_t)euid);
+	ssuid = (suid == (u32)-1) ? ((uid_t)-1) : ((uid_t)suid);
+	return sys_setresuid(sruid, seuid, ssuid);
 }
 
 extern asmlinkage int sys_getresuid(uid_t *ruid, uid_t *euid, uid_t *suid);
