@@ -1,4 +1,4 @@
-/* $Id: processor.h,v 1.78 2001-11-15 22:37:34 kanoj Exp $
+/* $Id: processor.h,v 1.79 2001-11-15 23:20:04 kanoj Exp $
  * include/asm-sparc64/processor.h
  *
  * Copyright (C) 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -67,8 +67,12 @@ struct thread_struct {
 	unsigned long xfsr[7];
 
 #ifdef SPIN_LOCK_DEBUG
-	int smp_lock_count;	/* How many held by this thread */
-	unsigned int smp_lock_pc; /* catch tasks sleeping with locks held */
+	/* How many spinlocks held by this thread.
+	 * Used with spin lock debugging to catch tasks
+	 * sleeping illegally with locks held.
+	 */
+	int smp_lock_count;
+	unsigned int smp_lock_pc;
 #endif
 
 	struct reg_window reg_window[NSWINS];
