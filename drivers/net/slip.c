@@ -1270,7 +1270,6 @@ static int sl_ioctl(struct net_device *dev,struct ifreq *rq,int cmd)
                 } else {
                         del_timer(&sl->keepalive_timer);
 		}
-		spin_unlock_bh(&sl->lock);
 		break;
 
         case SIOCGKEEPALIVE:
