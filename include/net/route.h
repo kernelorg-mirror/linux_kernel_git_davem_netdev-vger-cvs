@@ -58,12 +58,12 @@
 
 struct rt_key
 {
-	u32			dst;
-	u32			src;
+	__u32			dst;
+	__u32			src;
 	int			iif;
 	int			oif;
-	u8			tos;
-	u8			scope;
+	__u8			tos;
+	__u8			scope;
 };
 
 struct rtable
@@ -77,22 +77,22 @@ struct rtable
 	unsigned		rt_flags;
 	unsigned		rt_type;
 
-	u32			rt_dst;	/* Path destination	*/
-	u32			rt_src;	/* Path source		*/
+	__u32			rt_dst;	/* Path destination	*/
+	__u32			rt_src;	/* Path source		*/
 	int			rt_iif;
 
 	/* Info on neighbour */
-	u32			rt_gateway;
+	__u32			rt_gateway;
 
 	/* Cache lookup keys */
 	struct rt_key		key;
 
 	/* Miscellaneous cached information */
-	u32			rt_spec_dst; /* RFC1122 specific destination */
+	__u32			rt_spec_dst; /* RFC1122 specific destination */
 
 #ifdef CONFIG_IP_ROUTE_NAT
-	u32			rt_src_map;
-	u32			rt_dst_map;
+	__u32			rt_src_map;
+	__u32			rt_dst_map;
 #endif
 
 	/* ICMP statistics */
@@ -100,6 +100,7 @@ struct rtable
 	unsigned long		errors;
 };
 
+#ifdef __KERNEL__
 extern void		ip_rt_init(void);
 extern void		ip_rt_redirect(u32 old_gw, u32 dst, u32 new_gw,
 				       u32 src, u8 tos, struct device *dev);
@@ -163,6 +164,7 @@ extern __inline__ void ip_ll_header(struct sk_buff *skb)
 		
 	skb->mac.raw = skb->data;
 }
+#endif
 
 
 #endif	/* _ROUTE_H */
