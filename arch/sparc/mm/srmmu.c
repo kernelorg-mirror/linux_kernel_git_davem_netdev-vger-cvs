@@ -1,4 +1,4 @@
-/* $Id: srmmu.c,v 1.104 1996-11-13 05:09:56 davem Exp $
+/* $Id: srmmu.c,v 1.105 1996-11-17 01:46:40 davem Exp $
  * srmmu.c:  SRMMU specific routines for memory management.
  *
  * Copyright (C) 1995 David S. Miller  (davem@caip.rutgers.edu)
@@ -1004,6 +1004,15 @@ static void tsunami_flush_page_for_dma(unsigned long page)
 	tsunami_flush_dcache();
 }
 
+/* Tsunami has harvard style split I/D caches which do not snoop each other,
+ * so we have to flush on-stack sig insns.  Only the icache need be flushed
+ * since the Tsunami has write-back style caches.
+ */
+static void tsunami_flush_sig_insns(struct mm_struct *mm, unsigned long insn_addr)
+{
+	tsunami_flush_icache();
+}
+
 static void tsunami_flush_tlb_all(void)
 {
 	module_stats.invall++;
@@ -1123,6 +1132,15 @@ static void swift_flush_page_for_dma(unsigned long page)
 	swift_flush_dcache();
 }
 
+/* Again, Swift is non-snooping split I/D cache'd just like tsunami,
+ * so have to punt the icache for on-stack signal insns.  Only the
+ * icache need be flushed since the dcache is write-through.
+ */
+static void swift_flush_sig_insns(struct mm_struct *mm, unsigned long insn_addr)
+{
+	swift_flush_icache();
+}
+
 static void swift_flush_cache_page_to_uncache(unsigned long page)
 {
 	swift_flush_dcache();
@@ -1202,6 +1220,13 @@ static void viking_flush_cache_page(struct vm_area_struct *vma, unsigned long pa
 
 /* Non-mxcc vikings are copy-back but are pure-physical so no flushing. */
 static void viking_flush_page_to_ram(unsigned long page)
+{
+}
+
+/* All vikings have an icache which snoops the processor bus and is fully
+ * coherent with the dcache, so no flush is necessary at all.
+ */
+static void viking_flush_sig_insns(struct mm_struct *mm, unsigned long insn_addr)
 {
 }
 
@@ -1553,6 +1578,14 @@ static void cypress_flush_page_for_dma(unsigned long page)
 {
 }
 
+/* Cypress has unified L2 VIPT, from which both instructions and data
+ * are stored.  It does not have an onboard icache of any sort, therefore
+ * no flush is necessary.
+ */
+static void cypress_flush_sig_insns(struct mm_struct *mm, unsigned long insn_addr)
+{
+}
+
 static void cypress_flush_page_to_uncache(unsigned long page)
 {
 	register unsigned long a, b, c, d, e, f, g;
@@ -1750,6 +1783,14 @@ static void hypersparc_flush_page_to_ram(unsigned long page)
 /* HyperSparc is IO cache coherent. */
 static void hypersparc_flush_page_for_dma(unsigned long page)
 {
+}
+
+/* HyperSparc has unified I/D L2 cache, however it posseses a small on-chip
+ * ICACHE which must be flushed for the new style signals.
+ */
+static void hypersparc_flush_sig_insns(struct mm_struct *mm, unsigned long insn_addr)
+{
+	hyper_flush_whole_icache();
 }
 
 static void hypersparc_flush_cache_page_to_uncache(unsigned long page)
@@ -2894,6 +2935,7 @@ __initfunc(static void init_hypersparc(void))
 	flush_tlb_page = hypersparc_flush_tlb_page;
 
 	flush_page_to_ram = hypersparc_flush_page_to_ram;
+	flush_sig_insns = hypersparc_flush_sig_insns;
 	flush_page_for_dma = hypersparc_flush_page_for_dma;
 	flush_cache_page_to_uncache = hypersparc_flush_cache_page_to_uncache;
 	flush_tlb_page_for_cbit = hypersparc_flush_tlb_page_for_cbit;
@@ -2947,6 +2989,7 @@ __initfunc(static void init_cypress_common(void))
 	flush_tlb_range = cypress_flush_tlb_range;
 
 	flush_page_to_ram = cypress_flush_page_to_ram;
+	flush_sig_insns = cypress_flush_sig_insns;
 	flush_page_for_dma = cypress_flush_page_for_dma;
 	flush_cache_page_to_uncache = cypress_flush_page_to_uncache;
 	flush_tlb_page_for_cbit = cypress_flush_tlb_page_for_cbit;
@@ -3058,6 +3101,7 @@ __initfunc(static void init_swift(void))
 	flush_tlb_range = swift_flush_tlb_range;
 
 	flush_page_to_ram = swift_flush_page_to_ram;
+	flush_sig_insns = swift_flush_sig_insns;
 	flush_page_for_dma = swift_flush_page_for_dma;
 	flush_cache_page_to_uncache = swift_flush_cache_page_to_uncache;
 	flush_tlb_page_for_cbit = swift_flush_tlb_page_for_cbit;
@@ -3103,6 +3147,7 @@ __initfunc(static void init_tsunami(void))
 	flush_tlb_range = tsunami_flush_tlb_range;
 
 	flush_page_to_ram = tsunami_flush_page_to_ram;
+	flush_sig_insns = tsunami_flush_sig_insns;
 	flush_page_for_dma = tsunami_flush_page_for_dma;
 	flush_cache_page_to_uncache = tsunami_flush_cache_page_to_uncache;
 	flush_tlb_page_for_cbit = tsunami_flush_tlb_page_for_cbit;
@@ -3160,6 +3205,7 @@ static void poke_viking(void)
 	/* Avoid unnecessary cross calls. */
 	flush_cache_all = local_flush_cache_all;
 	flush_page_to_ram = local_flush_page_to_ram;
+	flush_sig_insns = local_flush_sig_insns;
 	flush_page_for_dma = local_flush_page_for_dma;
 	if (viking_mxcc_present) {
 		flush_cache_page_to_uncache = local_flush_cache_page_to_uncache;
@@ -3215,6 +3261,7 @@ __initfunc(static void init_viking(void))
 	flush_tlb_range = viking_flush_tlb_range;
 
 	flush_page_to_ram = viking_flush_page_to_ram;
+	flush_sig_insns = viking_flush_sig_insns;
 	flush_tlb_page_for_cbit = viking_flush_tlb_page_for_cbit;
 
 	poke_srmmu = poke_viking;
@@ -3458,6 +3505,7 @@ __initfunc(void ld_mmu_srmmu(void))
 	local_flush_tlb_range = flush_tlb_range;
 	local_flush_tlb_page = flush_tlb_page;
 	local_flush_page_to_ram = flush_page_to_ram;
+	local_flush_sig_insns = flush_sig_insns;
 	local_flush_page_for_dma = flush_page_for_dma;
 	local_flush_cache_page_to_uncache = flush_cache_page_to_uncache;
 	local_flush_tlb_page_for_cbit = flush_tlb_page_for_cbit;
@@ -3471,6 +3519,7 @@ __initfunc(void ld_mmu_srmmu(void))
 	flush_tlb_range = smp_flush_tlb_range;
 	flush_tlb_page = smp_flush_tlb_page;
 	flush_page_to_ram = smp_flush_page_to_ram;
+	flush_sig_insns = smp_flush_sig_insns;
 	flush_page_for_dma = smp_flush_page_for_dma;
 	flush_cache_page_to_uncache = smp_flush_cache_page_to_uncache;
 	flush_tlb_page_for_cbit = smp_flush_tlb_page_for_cbit;

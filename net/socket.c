@@ -1442,6 +1442,7 @@ void proto_init(void)
 }
 
 extern void sk_init(void);
+extern void skb_init(void);
 
 void sock_init(void)
 {
@@ -1450,10 +1451,11 @@ void sock_init(void)
 	printk(KERN_INFO "Swansea University Computer Society NET3.035 for Linux 2.0\n");
 
 	/*
-	 *	Initialize the sk slab cache.
+	 *	Initialize the sk and skb slab allocation caches.
 	 */
 
 	sk_init();
+	skb_init();
 
 	/*
 	 *	Initialize all address (protocol) families. 

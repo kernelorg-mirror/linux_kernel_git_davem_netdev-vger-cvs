@@ -134,4 +134,10 @@ extern __inline__ unsigned long ffz(unsigned long word)
 	return word;
 }
 
+#define __ext2_set_bit                 set_bit
+#define __ext2_clear_bit               clear_bit
+#define __ext2_test_bit                test_bit
+#define __ext2_find_first_zero_bit     find_first_zero_bit
+#define __ext2_find_next_zero_bit      find_next_zero_bit
+
 #endif /* _I386_BITOPS_H */

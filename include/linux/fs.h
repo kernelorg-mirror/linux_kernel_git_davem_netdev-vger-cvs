@@ -703,23 +703,6 @@ extern inline struct inode * iget(struct super_block * sb,int nr)
 #include <linux/minix_fs.h>
 #include <linux/minix_fs_sb.h>
 
-/* Byte swapping 32/16-bit quantities into little endian format. */
-#ifdef __LITTLE_ENDIAN
-#define swab32(x) (x)
-#define swab16(x) (x)
-#else /* __BIG_ENDIAN */
-extern __inline__ __u32 swab32(__u32 value)
-{
-	return((value>>24) | ((value>>8)&0xff00) |
-	       ((value<<8)&0xff0000) | (value<<24));
-}     
-
-extern __inline__ __u16 swab16(__u16 value)
-{
-	return (value >> 8) | (value << 8);
-}
-#endif
-
 #endif /* __KERNEL__ */
 
 #endif

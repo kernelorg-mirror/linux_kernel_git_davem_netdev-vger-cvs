@@ -36,6 +36,7 @@
 #include <linux/ptrace.h>
 #include <linux/user.h>
 #include <linux/malloc.h>
+#include <linux/slab.h>
 #include <linux/binfmts.h>
 #include <linux/personality.h>
 #include <linux/slab.h>
@@ -48,6 +49,8 @@
 #ifdef CONFIG_KERNELD
 #include <linux/kerneld.h>
 #endif
+
+extern kmem_cache_t *vma_cachep;
 
 asmlinkage int sys_exit(int exit_code);
 asmlinkage int sys_brk(unsigned long);
@@ -299,7 +302,7 @@ unsigned long setup_arg_pages(unsigned long p, struct linux_binprm * bprm)
 		bprm->loader += stack_base;
 	bprm->exec += stack_base;
 
-	mpnt = (struct vm_area_struct *)kmalloc(sizeof(*mpnt), GFP_KERNEL);
+	mpnt = (struct vm_area_struct *)kmem_cache_alloc(vma_cachep, SLAB_KERNEL);
 	if (mpnt) {
 		mpnt->vm_mm = current->mm;
 		mpnt->vm_start = PAGE_MASK & (unsigned long) p;

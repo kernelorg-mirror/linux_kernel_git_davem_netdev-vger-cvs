@@ -1131,119 +1131,54 @@ opps:
  * This function is re-entrant - even for the same cache
  * (I hope - haven't tested XXX)
  */
+
+#define slab_magic(op, cp)  (*(unsigned long *)((op)+(cp)->c_org_size))
+
 void *
-kmem_cache_alloc(kmem_cache_t *cachep, unsigned long flags)
+kmem_cache_alloc(kmem_cache_t *cachep, unsigned long alloc_flags)
 {
 	kmem_slab_t	*slabp;
-	kmem_bufctl_t	*bufp;
-	void		*objp;
-	unsigned long	save_flags;
+	void		*objp = 0;
 
-	/* Quick sanity checks */
-	if (!cachep)
-		goto nul_ptr;
+	if(cachep && (slabp = cachep->c_freep)) {
+		unsigned long cflags = cachep->c_flags;
+		unsigned long flags;
 
-	save_flags(save_flags);
-try_again:
-	cli();
-	/* Get slab allocation is to come from */
-	slabp = cachep->c_freep;
-
-	/* sanity check */
-	if (slabp == NULL)
-		goto not_active;
-
-	if (slabp == kmem_slab_end(cachep))
-		goto alloc_new_slab;
-
-	bufp = slabp->s_freep;
-
-	/* Unlink object from freelist */
-	if (!(slabp->s_freep = bufp->buf_nextp)) {
-		/*
-		 * The current slab is empty.  It is already in the correct position in the
-		 * partially ordered list of slabs (we always allocate from the first
-		 * slab which has a free object).
-		 * If there is another slab after this one (which will be either partily
-		 * or fully free), this will set the cache's free ptr to it.  Otherwise, the ptr
-		 * will be set to kmem_slab_end(), which will be trapped on the next alloc()
-		 */
-		cachep->c_freep = slabp->s_nextp;
+		save_flags(flags);
+	again:
+		cli();
+		if(slabp != kmem_slab_end(cachep)) {
+			kmem_bufctl_t *bufp = slabp->s_freep;
+			if(!(slabp->s_freep = bufp->buf_nextp))
+				cachep->c_freep = slabp->s_nextp;
+			if(!slabp->s_inuse++) cachep->c_activeslabs++;
+			if(!(cachep->c_flags & SLAB_BUFCTL)) {
+				restore_flags(flags);
+				bufp->buf_nextp = (kmem_bufctl_t *) slabp;
+				objp = ((void*)bufp) - cachep->c_offset;
+			} else {
+				kmem_add_to_hash(cachep, bufp);
+				restore_flags(flags);
+				objp = bufp->buf_objp;
+			}
+		} else {
+			restore_flags(flags);
+			if(kmem_cache_grow(cachep, (cachep->c_flags | alloc_flags)))
+				return objp;
+			slabp = cachep->c_freep;
+			goto again;
+		}
+		if(cflags & SLAB_RED_ZONE)
+			goto check_redzone;
 	}
-
-	/* See if this slab has just become active */
-	if (slabp->s_inuse++ == 0)
-		cachep->c_activeslabs++;
-
-	if (cachep->c_flags & SLAB_BUFCTL)
-		goto hash_chain;
-
-	restore_flags(save_flags);
-
-	/* Set free ptr to point to slab data - needed for free */
-	bufp->buf_nextp = (kmem_bufctl_t *) slabp;
-
-	objp = ((void*)bufp) - cachep->c_offset;
-
-	if (cachep->c_flags & SLAB_RED_ZONE)
-		goto red_zone;
-
-	/* return address of object */
 	return objp;
-
-hash_chain:
-	/* Need to link into head of a hash chain */
-	kmem_add_to_hash(cachep, bufp);
-
-	restore_flags(save_flags);
-
-	objp = bufp->buf_objp;
-
-	if (cachep->c_flags & SLAB_RED_ZONE)
-		goto red_zone;
-
-	/* return address of object */
+check_redzone:
+	if(slab_magic(objp, cachep) != SLAB_RED_MAGIC1)
+		printk("kmem_alloc: Bad redzone obj[%p] for %s\n",
+		       objp, cachep->c_name);
+	slab_magic(objp, cachep) = SLAB_RED_MAGIC2;
 	return objp;
-
-red_zone:
-	/* Set the allocation red-zone-magic, and check the old one */
-	if (xchg((unsigned long *)(objp+cachep->c_org_size), SLAB_RED_MAGIC2) != SLAB_RED_MAGIC1)
-		printk("kmem_alloc: Bad red zone, obj %p - %s\n", objp, cachep->c_name);
-
-	/* return address of object */
-	return objp;
-
-
-alloc_new_slab:
-	/* Out of objects - need a new slab */
-	restore_flags(save_flags);
-
-	/*
-	 * We are lazy, and only check for valid flags
-	 * here (keeping it out of the critical path above)
-	 */
-	if (flags & ~(SLAB_LEVEL_MASK|SLAB_DMA|SLAB_NO_GROW))
-		goto bad_flags;
-
-	if (kmem_cache_grow(cachep, cachep->c_flags|flags))
-		return NULL;
-
-	goto try_again;
-
-bad_flags:
-	printk("cache_alloc: Illegal flgs %lX\n", flags);
-	return NULL;
-
-nul_ptr:
-	printk("cache_alloc: NULL ptr\n");
-	return NULL;
-
-not_active:
-	restore_flags(save_flags);
-	printk("cache_alloc: Cache is not active!\n");
-	return NULL;
-
-}/*kmem_cache_alloc*/
+}
 
 /*
  * Release an active object back to the cache.

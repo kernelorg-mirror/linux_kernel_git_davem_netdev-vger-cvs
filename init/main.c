@@ -70,6 +70,7 @@ extern void init_IRQ(void);
 extern void init_modules(void);
 extern long console_init(long, long);
 extern void kmalloc_init(void);
+extern void mmap_init(void);
 extern void sock_init(void);
 extern long pci_init(long, long);
 extern long sbus_init(long, long);
@@ -839,6 +840,7 @@ asmlinkage void start_kernel(void)
 	}
 #endif
 	mem_init(memory_start,memory_end);
+	mmap_init();
 	inode_init();
 	file_table_init();
 	name_cache_init();

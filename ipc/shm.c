@@ -12,10 +12,13 @@
 #include <linux/shm.h>
 #include <linux/stat.h>
 #include <linux/malloc.h>
+#include <linux/slab.h>
 #include <linux/swap.h>
 
 #include <asm/uaccess.h>
 #include <asm/pgtable.h>
+
+extern kmem_cache_t *vma_cachep;
 
 extern int ipcperms (struct ipc_perm *ipcp, short shmflg);
 extern unsigned long get_swap_page (void);
@@ -516,11 +519,11 @@ asmlinkage int sys_shmat (int shmid, char *shmaddr, int shmflg, ulong *raddr)
 	if (shp->shm_perm.seq != (unsigned int) shmid / SHMMNI)
 		return -EIDRM;
 
-	shmd = (struct vm_area_struct *) kmalloc (sizeof(*shmd), GFP_KERNEL);
+	shmd = (struct vm_area_struct *) kmem_cache_alloc (vma_cachep, SLAB_KERNEL);
 	if (!shmd)
 		return -ENOMEM;
 	if ((shp != shm_segs[id]) || (shp->shm_perm.seq != (unsigned int) shmid / SHMMNI)) {
-		kfree(shmd);
+		kmem_cache_free(vma_cachep, shmd);
 		return -EIDRM;
 	}
 
@@ -541,7 +544,7 @@ asmlinkage int sys_shmat (int shmid, char *shmaddr, int shmflg, ulong *raddr)
 	if ((err = shm_map (shmd))) {
 		if (--shp->shm_nattch <= 0 && shp->shm_perm.mode & SHM_DEST)
 			killseg(id);
-		kfree(shmd);
+		kmem_cache_free(vma_cachep, shmd);
 		return err;
 	}
 

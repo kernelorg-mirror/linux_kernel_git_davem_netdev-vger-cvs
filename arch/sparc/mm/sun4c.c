@@ -1,4 +1,4 @@
-/* $Id: sun4c.c,v 1.122 1996-11-13 05:10:01 davem Exp $
+/* $Id: sun4c.c,v 1.123 1996-11-17 01:46:42 davem Exp $
  * sun4c.c: Doing in software what should be done in hardware.
  *
  * Copyright (C) 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -1290,6 +1290,13 @@ static void sun4c_flush_page_to_ram(unsigned long page)
 {
 }
 
+/* Sun4c cache is unified, both instructions and data live there, so
+ * no need to flush the on-stack instructions for new signal handlers.
+ */
+static void sun4c_flush_sig_insns(struct mm_struct *mm, unsigned long insn_addr)
+{
+}
+
 /* TLB flushing on the sun4c.  These routines count on the cache
  * flushing code to flush the user register windows so that we need
  * not do so when we get here.
@@ -1882,6 +1889,8 @@ __initfunc(void ld_mmu_sun4c(void))
 #endif
 
 	flush_page_to_ram = sun4c_flush_page_to_ram;
+
+	flush_sig_insns = sun4c_flush_sig_insns;
 
 	set_pte = sun4c_set_pte;
 	switch_to_context = sun4c_switch_to_context;

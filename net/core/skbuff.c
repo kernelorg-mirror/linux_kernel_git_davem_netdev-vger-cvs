@@ -15,6 +15,7 @@
  *		Alan Cox	:	Added all the changed routines Linus
  *					only put in the headers
  *		Ray VanTassle	:	Fixed --skb->lock in free
+ *		David S. Miller :	Slabified the whole mess.
  *
  *	TO FIX:
  *		The __skb_ routines ought to check interrupts are disabled
@@ -41,6 +42,7 @@
 #include <linux/in.h>
 #include <linux/inet.h>
 #include <linux/malloc.h>
+#include <linux/slab.h>
 #include <linux/netdevice.h>
 #include <linux/string.h>
 #include <linux/skbuff.h>
@@ -901,4 +903,12 @@ struct sk_buff *dev_alloc_skb(unsigned int length)
 int skb_device_locked(struct sk_buff *skb)
 {
 	return skb->lock? 1 : 0;
+}
+
+void skb_init(void)
+{
+#if 0
+	sk_buff_cachep = kmem_cache_create("skb_struct", sizeof(struct sk_buff),
+					   sizeof(unsigned long)*4, 0, NULL, NULL);
+#endif
 }

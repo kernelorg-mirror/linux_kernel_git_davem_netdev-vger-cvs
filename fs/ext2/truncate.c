@@ -143,7 +143,7 @@ repeat:
 		if (i < indirect_block)
 			goto repeat;
 		ind = i + (u32 *) ind_bh->b_data;
-		tmp = swab32(*ind);
+		tmp = le32_to_cpu(*ind);
 		if (!tmp)
 			continue;
 		bh = get_hash_table (inode->i_dev, tmp,
@@ -152,12 +152,12 @@ repeat:
 			brelse (bh);
 			goto repeat;
 		}
-		if ((bh && bh->b_count != 1) || tmp != swab32(*ind)) {
+		if ((bh && bh->b_count != 1) || tmp != le32_to_cpu(*ind)) {
 			retry = 1;
 			brelse (bh);
 			continue;
 		}
-		*ind = swab32(0);
+		*ind = cpu_to_le32(0);
 		mark_buffer_dirty(ind_bh, 1);
 		bforget(bh);
 		if (free_count == 0) {
@@ -178,7 +178,7 @@ repeat:
 		ext2_free_blocks (inode, block_to_free, free_count);
 	ind = (u32 *) ind_bh->b_data;
 	for (i = 0; i < addr_per_block; i++)
-		if (swab32(*(ind++)))
+		if (le32_to_cpu(*(ind++)))
 			break;
 	if (i >= addr_per_block)
 		if (ind_bh->b_count != 1)
@@ -211,16 +211,16 @@ static int trunc_indirect_swab32 (struct inode * inode, int offset, u32 * p)
 	int blocks = inode->i_sb->s_blocksize / 512;
 	int indirect_block = INDIRECT_BLOCK;
 
-	tmp = swab32(*p);
+	tmp = le32_to_cpu(*p);
 	if (!tmp)
 		return 0;
 	ind_bh = bread (inode->i_dev, tmp, inode->i_sb->s_blocksize);
-	if (tmp != swab32(*p)) {
+	if (tmp != le32_to_cpu(*p)) {
 		brelse (ind_bh);
 		return 1;
 	}
 	if (!ind_bh) {
-		*p = swab32(0);
+		*p = cpu_to_le32(0);
 		return 0;
 	}
 repeat:
@@ -230,7 +230,7 @@ repeat:
 		if (i < indirect_block)
 			goto repeat;
 		ind = i + (u32 *) ind_bh->b_data;
-		tmp = swab32(*ind);
+		tmp = le32_to_cpu(*ind);
 		if (!tmp)
 			continue;
 		bh = get_hash_table (inode->i_dev, tmp,
@@ -239,12 +239,12 @@ repeat:
 			brelse (bh);
 			goto repeat;
 		}
-		if ((bh && bh->b_count != 1) || tmp != swab32(*ind)) {
+		if ((bh && bh->b_count != 1) || tmp != le32_to_cpu(*ind)) {
 			retry = 1;
 			brelse (bh);
 			continue;
 		}
-		*ind = swab32(0);
+		*ind = cpu_to_le32(0);
 		mark_buffer_dirty(ind_bh, 1);
 		bforget(bh);
 		if (free_count == 0) {
@@ -265,14 +265,14 @@ repeat:
 		ext2_free_blocks (inode, block_to_free, free_count);
 	ind = (u32 *) ind_bh->b_data;
 	for (i = 0; i < addr_per_block; i++)
-		if (swab32(*(ind++)))
+		if (le32_to_cpu(*(ind++)))
 			break;
 	if (i >= addr_per_block)
 		if (ind_bh->b_count != 1)
 			retry = 1;
 		else {
-			tmp = swab32(*p);
-			*p = swab32(0);
+			tmp = le32_to_cpu(*p);
+			*p = cpu_to_le32(0);
 			inode->i_blocks -= blocks;
 			inode->i_dirt = 1;
 			ext2_free_blocks (inode, tmp, 1);
@@ -316,7 +316,7 @@ repeat:
 		if (i < dindirect_block)
 			goto repeat;
 		dind = i + (u32 *) dind_bh->b_data;
-		tmp = swab32(*dind);
+		tmp = le32_to_cpu(*dind);
 		if (!tmp)
 			continue;
 		retry |= trunc_indirect_swab32 (inode, offset + (i * addr_per_block),
@@ -325,7 +325,7 @@ repeat:
 	}
 	dind = (u32 *) dind_bh->b_data;
 	for (i = 0; i < addr_per_block; i++)
-		if (swab32(*(dind++)))
+		if (le32_to_cpu(*(dind++)))
 			break;
 	if (i >= addr_per_block)
 		if (dind_bh->b_count != 1)
@@ -356,16 +356,16 @@ static int trunc_dindirect_swab32 (struct inode * inode, int offset,
 	int blocks = inode->i_sb->s_blocksize / 512;
 	int dindirect_block = DINDIRECT_BLOCK;
 
-	tmp = swab32(*p);
+	tmp = le32_to_cpu(*p);
 	if (!tmp)
 		return 0;
 	dind_bh = bread (inode->i_dev, tmp, inode->i_sb->s_blocksize);
-	if (tmp != swab32(*p)) {
+	if (tmp != le32_to_cpu(*p)) {
 		brelse (dind_bh);
 		return 1;
 	}
 	if (!dind_bh) {
-		*p = swab32(0);
+		*p = cpu_to_le32(0);
 		return 0;
 	}
 repeat:
@@ -375,7 +375,7 @@ repeat:
 		if (i < dindirect_block)
 			goto repeat;
 		dind = i + (u32 *) dind_bh->b_data;
-		tmp = swab32(*dind);
+		tmp = le32_to_cpu(*dind);
 		if (!tmp)
 			continue;
 		retry |= trunc_indirect_swab32 (inode, offset + (i * addr_per_block),
@@ -384,14 +384,14 @@ repeat:
 	}
 	dind = (u32 *) dind_bh->b_data;
 	for (i = 0; i < addr_per_block; i++)
-		if (swab32(*(dind++)))
+		if (le32_to_cpu(*(dind++)))
 			break;
 	if (i >= addr_per_block)
 		if (dind_bh->b_count != 1)
 			retry = 1;
 		else {
-			tmp = swab32(*p);
-			*p = swab32(0);
+			tmp = le32_to_cpu(*p);
+			*p = cpu_to_le32(0);
 			inode->i_blocks -= blocks;
 			inode->i_dirt = 1;
 			ext2_free_blocks (inode, tmp, 1);
@@ -443,7 +443,7 @@ repeat:
 	}
 	tind = (u32 *) tind_bh->b_data;
 	for (i = 0; i < addr_per_block; i++)
-		if (swab32(*(tind++)))
+		if (le32_to_cpu(*(tind++)))
 			break;
 	if (i >= addr_per_block)
 		if (tind_bh->b_count != 1)

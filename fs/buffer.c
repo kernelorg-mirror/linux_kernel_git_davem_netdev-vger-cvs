@@ -24,7 +24,7 @@
 #include <linux/string.h>
 #include <linux/locks.h>
 #include <linux/errno.h>
-#include <linux/malloc.h>
+#include <linux/slab.h>
 #include <linux/pagemap.h>
 #include <linux/swap.h>
 #include <linux/swapctl.h>
@@ -44,6 +44,8 @@ static short int bufferindex_size[NR_SIZES] = {512, 1024, 2048, 4096, 8192};
 
 #define BUFSIZE_INDEX(X) ((int) buffersize_index[(X)>>9])
 #define MAX_BUF_PER_PAGE (PAGE_SIZE / 512)
+
+static kmem_cache_t	*buf_cachep = NULL;
 
 static int grow_buffers(int pri, int size);
 static int shrink_specific_buffers(unsigned int priority, int size);
@@ -1002,9 +1004,17 @@ static void put_unused_buffer_head(struct buffer_head * bh)
 	wake_up(&buffer_wait);
 }
 
+static int buffer_hd_count = 0;
+
+static int constructor_buffer_heads(void *ptr, int size, unsigned long flags)
+{
+	buffer_hd_count++;
+	memset(ptr, 0, sizeof(struct buffer_head));
+	return 0;
+}
+
 static void get_more_buffer_heads(void)
 {
-	int i;
 	struct buffer_head * bh;
 
 	for (;;) {
@@ -1016,7 +1026,7 @@ static void get_more_buffer_heads(void)
 		 * more buffer heads, because the swap-out may need
 		 * more buffer-heads itself.  Thus GFP_ATOMIC.
 		 */
-		bh = (struct buffer_head *) get_free_page(GFP_ATOMIC);
+		bh = kmem_cache_alloc(buf_cachep, SLAB_ATOMIC);
 		if (bh)
 			break;
 
@@ -1029,9 +1039,20 @@ static void get_more_buffer_heads(void)
 		sleep_on(&buffer_wait);
 	}
 
-	for (nr_buffer_heads+=i=PAGE_SIZE/sizeof*bh ; i>0; i--) {
-		bh->b_next_free = unused_list;	/* only make link */
-		unused_list = bh++;
+	bh->b_next_free = unused_list;	/* only make link */
+	unused_list = bh;
+	nr_buffer_heads++;
+
+	while (--buffer_hd_count) {
+		bh = kmem_cache_alloc(buf_cachep, SLAB_ATOMIC);
+		if (!bh) {
+			printk("Mess-up with 'buffer_hd_count'!!! %d\n", buffer_hd_count);
+			buffer_hd_count = 0;
+			break;
+		}
+		nr_buffer_heads++;
+		bh->b_next_free = unused_list;
+		unused_list = bh;
 	}
 }
 
@@ -1871,9 +1892,9 @@ unsigned long generate_cluster_swab32(kdev_t dev, int b[], int size)
 	int i, offset;
 	
 	for (i = 0, offset = 0 ; offset < PAGE_SIZE ; i++, offset += size) {
-		if(i && swab32(b[i])-1 !=
-		   swab32(b[i-1])) return 0;  /* No need to cluster */
-		if(find_buffer(dev, swab32(b[i]), size)) return 0;
+		if(i && le32_to_cpu(b[i])-1 !=
+		   le32_to_cpu(b[i-1])) return 0;  /* No need to cluster */
+		if(find_buffer(dev, le32_to_cpu(b[i]), size)) return 0;
 	};
 
 	/* OK, we have a candidate for a new cluster */
@@ -1883,14 +1904,14 @@ unsigned long generate_cluster_swab32(kdev_t dev, int b[], int size)
 	if(maybe_shrink_lav_buffers(size))
 	 {
 		 int retval;
-		 retval = try_to_generate_cluster(dev, swab32(b[0]), size);
+		 retval = try_to_generate_cluster(dev, le32_to_cpu(b[0]), size);
 		 if(retval) return retval;
 	 };
 	
 	if (nr_free_pages > min_free_pages*2) 
-		 return try_to_generate_cluster(dev, swab32(b[0]), size);
+		 return try_to_generate_cluster(dev, le32_to_cpu(b[0]), size);
 	else
-		 return reassign_cluster(dev, swab32(b[0]), size);
+		 return reassign_cluster(dev, le32_to_cpu(b[0]), size);
 }
 
 /* ===================== Init ======================= */
@@ -1922,7 +1943,11 @@ void buffer_init(void)
 	
 	hash_table = (struct buffer_head **) vmalloc(nr_hash * 
 						     sizeof(struct buffer_head *));
-
+	buf_cachep = kmem_cache_create("buf_cachep", sizeof(struct buffer_head),
+				       sizeof(unsigned long)*8, 0,
+				       constructor_buffer_heads, NULL);
+	if (!buf_cachep)
+		panic("VFS: Unable to create buffer-head cache");
 
 	for (i = 0 ; i < nr_hash ; i++)
 		hash_table[i] = NULL;

@@ -11,13 +11,15 @@
 #include <linux/errno.h>
 #include <linux/mman.h>
 #include <linux/string.h>
-#include <linux/malloc.h>
 #include <linux/pagemap.h>
 #include <linux/swap.h>
+#include <linux/slab.h>
 
 #include <asm/uaccess.h>
 #include <asm/system.h>
 #include <asm/pgtable.h>
+
+kmem_cache_t *vma_cachep;
 
 /*
  * description of effects of mapping type and prot in current implementation.
@@ -215,8 +217,7 @@ unsigned long do_mmap(struct file * file, unsigned long addr, unsigned long len,
 	if (file && (!file->f_op || !file->f_op->mmap))
 		return -ENODEV;
 
-	vma = (struct vm_area_struct *)kmalloc(sizeof(struct vm_area_struct),
-		GFP_KERNEL);
+	vma = (struct vm_area_struct *)kmem_cache_alloc(vma_cachep, SLAB_KERNEL);
 	if (!vma)
 		return -ENOMEM;
 
@@ -257,7 +258,7 @@ unsigned long do_mmap(struct file * file, unsigned long addr, unsigned long len,
 	if ((vma->vm_flags & (VM_SHARED | VM_WRITE)) == VM_WRITE) {
 		if (!(flags & MAP_NORESERVE) &&
 		    !vm_enough_memory(len >> PAGE_SHIFT)) {
-			kfree(vma);
+			kmem_cache_free(vma_cachep, vma);
 			return -ENOMEM;
 		}
 	}
@@ -266,7 +267,7 @@ unsigned long do_mmap(struct file * file, unsigned long addr, unsigned long len,
 		int error = file->f_op->mmap(file->f_inode, file, vma);
 	
 		if (error) {
-			kfree(vma);
+			kmem_cache_free(vma_cachep, vma);
 			return error;
 		}
 	}
@@ -744,8 +745,7 @@ static void unmap_fixup(struct vm_area_struct *area,
 	else {
 	/* Unmapping a hole: area->vm_start < addr <= end < area->vm_end */
 		/* Add end mapping -- leave beginning for below */
-		mpnt = (struct vm_area_struct *)kmalloc(sizeof(*mpnt), GFP_KERNEL);
-
+		mpnt = (struct vm_area_struct *)kmem_cache_alloc(vma_cachep,SLAB_KERNEL);
 		if (!mpnt)
 			return;
 		*mpnt = *area;
@@ -760,7 +760,7 @@ static void unmap_fixup(struct vm_area_struct *area,
 	}
 
 	/* construct whatever mapping is needed */
-	mpnt = (struct vm_area_struct *)kmalloc(sizeof(*mpnt), GFP_KERNEL);
+	mpnt = (struct vm_area_struct *)kmem_cache_alloc(vma_cachep, SLAB_KERNEL);
 	if (!mpnt)
 		return;
 	*mpnt = *area;
@@ -841,7 +841,7 @@ int do_munmap(unsigned long addr, size_t len)
 			mpnt->vm_ops->unmap(mpnt, st, end-st);
 		zap_page_range(current->mm, st, end-st);
 		unmap_fixup(mpnt, st, end-st);
-		kfree(mpnt);
+		kmem_cache_free(vma_cachep, mpnt);
 	} while (free);
 
 	/* we could zap the page tables here too.. */
@@ -882,7 +882,7 @@ void exit_mmap(struct mm_struct * mm)
 		zap_page_range(mm, mpnt->vm_start, mpnt->vm_end-mpnt->vm_start);
 		if (mpnt->vm_inode)
 			iput(mpnt->vm_inode);
-		kfree(mpnt);
+		kmem_cache_free(vma_cachep, mpnt);
 		mpnt = next;
 	}
 }
@@ -1031,9 +1031,15 @@ void merge_segments (struct mm_struct * mm, unsigned long start_addr, unsigned l
 		remove_shared_vm_struct(mpnt);
 		if (mpnt->vm_inode)
 			mpnt->vm_inode->i_count--;
-		kfree_s(mpnt, sizeof(*mpnt));
+		kmem_cache_free(vma_cachep, mpnt);
 		mpnt = prev;
 	}
 no_vma:
 	up(&mm->mmap_sem);
+}
+
+void mmap_init(void)
+{
+	vma_cachep = kmem_cache_create("vma_cache", sizeof(struct vm_area_struct),
+				       sizeof(unsigned long)*4, 0, NULL, NULL);
 }
