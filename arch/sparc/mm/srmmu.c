@@ -1,4 +1,4 @@
-/* $Id: srmmu.c,v 1.79 1996-07-08 13:03:42 ecd Exp $
+/* $Id: srmmu.c,v 1.80 1996-07-12 05:11:35 tridge Exp $
  * srmmu.c:  SRMMU specific routines for memory management.
  *
  * Copyright (C) 1995 David S. Miller  (davem@caip.rutgers.edu)
@@ -562,9 +562,17 @@ static void srmmu_quick_kernel_fault(unsigned long address)
 #endif
 }
 
-static inline void alloc_context(struct mm_struct *mm)
+static inline void alloc_context(struct task_struct *tsk)
 {
+	struct mm_struct *mm = tsk->mm;
 	struct ctx_list *ctxp;
+
+#if CONFIG_AP1000
+        if (tsk->taskid >= MPP_TASK_BASE) {
+		mm->context = MPP_CONTEXT_BASE + (tsk->taskid - MPP_TASK_BASE);
+		return;
+	}
+#endif
 
 	ctxp = ctx_free.next;
 	if(ctxp != &ctx_free) {
@@ -588,6 +596,21 @@ static inline void alloc_context(struct mm_struct *mm)
 	mm->context = ctxp->ctx_number;
 }
 
+static inline void free_context(int context)
+{
+	struct ctx_list *ctx_old;
+
+#if CONFIG_AP1000
+	if (context >= MPP_CONTEXT_BASE)
+		return; /* nothing to do! */
+#endif
+	
+	ctx_old = ctx_list_pool + context;
+	remove_from_ctx_list(ctx_old);
+	add_to_free_ctxlist(ctx_old);
+}
+
+
 static void srmmu_switch_to_context(struct task_struct *tsk)
 {
 	/* Kernel threads can execute in any context and so can tasks
@@ -599,7 +622,7 @@ static void srmmu_switch_to_context(struct task_struct *tsk)
 	   (tsk->flags & PF_EXITING))
 		return;
 	if(tsk->mm->context == NO_CONTEXT) {
-		alloc_context(tsk->mm);
+		alloc_context(tsk);
 		flush_cache_mm(current->mm);
 		ctxd_set(&srmmu_context_table[tsk->mm->context], tsk->mm->pgd);
 		flush_tlb_mm(current->mm);
@@ -634,6 +657,34 @@ void srmmu_mapioaddr(unsigned long physaddr, unsigned long virt_addr, int bus_ty
 	srmmu_set_entry(ptep, tmp);
 	flush_tlb_all();
 }
+
+/* Low level IO area allocation on the SRMMU. */
+void srmmu_mapioaddr_priv(struct task_struct *tsk,
+			  unsigned long physaddr, unsigned long virt_addr, 
+			  int bus_type, int priv)
+{
+	pgd_t *pgdp;
+	pmd_t *pmdp;
+	pte_t *ptep;
+	unsigned long tmp;
+
+	physaddr &= PAGE_MASK;
+	pgdp = srmmu_pgd_offset(tsk->mm, virt_addr);
+	pmdp = srmmu_pmd_offset(pgdp, virt_addr);
+	ptep = srmmu_pte_offset(pmdp, virt_addr);
+	tmp = (physaddr >> 4) | SRMMU_ET_PTE;
+
+	/* I need to test whether this is consistent over all
+	 * sun4m's.  The bus_type represents the upper 4 bits of
+	 * 36-bit physical address on the I/O space lines...
+	 */
+	tmp |= (bus_type << 28);
+	tmp |= priv;
+	flush_page_to_ram(virt_addr);
+	srmmu_set_entry(ptep, tmp);
+	flush_tlb_all();
+}
+
 
 static char *srmmu_lockarea(char *vaddr, unsigned long len)
 {
@@ -1427,7 +1478,7 @@ static void hypersparc_switch_to_context(struct task_struct *tsk)
 	   (tsk->flags & PF_EXITING))
 		return;
 	if(tsk->mm->context == NO_CONTEXT) {
-		alloc_context(tsk->mm);
+		alloc_context(tsk);
 		flush_cache_mm(current->mm);
 		ctxd_set(&srmmu_context_table[tsk->mm->context], tsk->mm->pgd);
 		flush_tlb_mm(current->mm);
@@ -1920,8 +1971,7 @@ unsigned long srmmu_paging_init(unsigned long start_mem, unsigned long end_mem)
 	physmem_mapped_contig = 0; /* for init.c:taint_real_pages() */
 
 #if CONFIG_AP1000
-        printk("Forcing num_contexts to 1024\n");
-        num_contexts = 1024;
+        num_contexts = AP_NUM_CONTEXTS;
 #else
 	/* Find the number of contexts on the srmmu. */
 	cpunode = prom_getchild(prom_root_node);
@@ -1972,7 +2022,16 @@ unsigned long srmmu_paging_init(unsigned long start_mem, unsigned long end_mem)
 #if CONFIG_SUN_IO
 	srmmu_map_dvma_pages_for_cpu(first_dvma_page, last_dvma_page);
 #endif
+#if CONFIG_AP1000
+	/* the MSC wants this aligned on a 16k boundary */
+	srmmu_context_table = 
+	  srmmu_init_alloc(&mempool, 
+			   num_contexts*sizeof(ctxd_t)<0x4000?
+			   0x4000:
+			   num_contexts*sizeof(ctxd_t));
+#else
 	srmmu_context_table = srmmu_init_alloc(&mempool, num_contexts*sizeof(ctxd_t));
+#endif
 	srmmu_ctx_table_phys = (ctxd_t *) srmmu_v2p((unsigned long) srmmu_context_table);
 	for(i = 0; i < num_contexts; i++)
 		ctxd_set(&srmmu_context_table[i], swapper_pg_dir);
@@ -1999,7 +2058,13 @@ unsigned long srmmu_paging_init(unsigned long start_mem, unsigned long end_mem)
 	flush_tlb_all();
 	poke_srmmu();
 
+#if CONFIG_AP1000
+	/* on the AP we don't put the top few contexts into the free
+	   context list as these are reserved for parallel tasks */
+	start_mem = sparc_context_init(start_mem, MPP_CONTEXT_BASE);
+#else
 	start_mem = sparc_context_init(start_mem, num_contexts);
+#endif
 	start_mem = free_area_init(start_mem, end_mem);
 
 	return PAGE_ALIGN(start_mem);
@@ -2038,16 +2103,13 @@ static void srmmu_update_mmu_cache(struct vm_area_struct * vma, unsigned long ad
 
 static void srmmu_exit_hook(void)
 {
-	struct ctx_list *ctx_old;
 	struct mm_struct *mm = current->mm;
 
 	if(mm->context != NO_CONTEXT) {
 		flush_cache_mm(mm);
 		ctxd_set(&srmmu_context_table[mm->context], swapper_pg_dir);
 		flush_tlb_mm(mm);
-		ctx_old = ctx_list_pool + mm->context;
-		remove_from_ctx_list(ctx_old);
-		add_to_free_ctxlist(ctx_old);
+		free_context(mm->context);
 		mm->context = NO_CONTEXT;
 	}
 }
@@ -2055,7 +2117,7 @@ static void srmmu_exit_hook(void)
 static void srmmu_flush_hook(void)
 {
 	if(current->tss.flags & SPARC_FLAG_KTHREAD) {
-		alloc_context(current->mm);
+		alloc_context(current);
 		flush_cache_mm(current->mm);
 		ctxd_set(&srmmu_context_table[current->mm->context], current->mm->pgd);
 		flush_tlb_mm(current->mm);
@@ -2110,7 +2172,6 @@ static void srmmu_vac_update_mmu_cache(struct vm_area_struct * vma,
 
 static void hypersparc_exit_hook(void)
 {
-	struct ctx_list *ctx_old;
 	struct mm_struct *mm = current->mm;
 
 	if(mm->context != NO_CONTEXT) {
@@ -2122,9 +2183,7 @@ static void hypersparc_exit_hook(void)
 		flush_cache_mm(mm);
 		ctxd_set(&srmmu_context_table[mm->context], swapper_pg_dir);
 		flush_tlb_mm(mm);
-		ctx_old = ctx_list_pool + mm->context;
-		remove_from_ctx_list(ctx_old);
-		add_to_free_ctxlist(ctx_old);
+		free_context(mm->context);
 		mm->context = NO_CONTEXT;
 	}
 }
@@ -2132,7 +2191,7 @@ static void hypersparc_exit_hook(void)
 static void hypersparc_flush_hook(void)
 {
 	if(current->tss.flags & SPARC_FLAG_KTHREAD) {
-		alloc_context(current->mm);
+		alloc_context(current);
 		flush_cache_mm(current->mm);
 		ctxd_set(&srmmu_context_table[current->mm->context], current->mm->pgd);
 		flush_tlb_mm(current->mm);

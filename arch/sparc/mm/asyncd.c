@@ -1,4 +1,4 @@
-/*  $Id: asyncd.c,v 1.4 1996-06-01 15:19:50 ecd Exp $
+/*  $Id: asyncd.c,v 1.5 1996-07-12 05:11:31 tridge Exp $
  *  The asyncd kernel daemon. This handles paging on behalf of 
  *  processes that receive page faults due to remote (async) memory
  *  accesses. 
@@ -8,7 +8,6 @@
  *  Implemented by tridge
  */
 
-#include <linux/config.h>
 #include <linux/mm.h>
 #include <linux/malloc.h>
 #include <linux/sched.h>
@@ -52,10 +51,8 @@ static void add_to_async_queue(int taskid,
 {
 	struct async_job *a = kmalloc(sizeof(*a),GFP_ATOMIC);
 
-#if CONFIG_AP1000
 	if (!a)
-		ap_panic("out of memory in asyncd\n");
-#endif
+		panic("out of memory in asyncd\n");
 
 	a->next = NULL;
 	a->taskid = taskid;
@@ -87,9 +84,9 @@ void async_fault(unsigned long address, int write, int taskid,
 	wake_up(&asyncd_wait);  
 }
 
-static inline int fault_in_page(int taskid,
-				 struct vm_area_struct *vma,
-				 unsigned address,int write)
+static int fault_in_page(int taskid,
+			 struct vm_area_struct *vma,
+			 unsigned address,int write)
 {
 	struct task_struct *tsk = task[taskid];
 	pgd_t *pgd;
@@ -99,12 +96,11 @@ static inline int fault_in_page(int taskid,
 	if (!tsk || !tsk->mm)
 		return 1;
 
-	if (!vma || (write && !(vma->vm_flags & VM_WRITE))) {
-		tsk->tss.sig_address = address;
-		tsk->tss.sig_desc = SUBSIG_NOMAPPING;
-		send_sig(SIGSEGV, tsk, 1);
-		return 1;
-	}
+	if (!vma || (write && !(vma->vm_flags & VM_WRITE)))
+	  goto bad_area;
+	if (vma->vm_start > address)
+	  goto bad_area;
+	
 	pgd = pgd_offset(vma->vm_mm, address);
 	pmd = pmd_alloc(pgd,address);
 	if(!pmd)
@@ -135,6 +131,12 @@ finish_up:
 no_memory:
 	oom(tsk);
 	return 1;
+	
+bad_area:	  
+	tsk->tss.sig_address = address;
+	tsk->tss.sig_desc = SUBSIG_NOMAPPING;
+	send_sig(SIGSEGV, tsk, 1);
+	return 1;
 }
 
 
@@ -149,6 +151,8 @@ static void run_async_queue(void)
 		kfree_s((void *)a,sizeof(*a));
 	}
 }
+
+
 
 
 /*

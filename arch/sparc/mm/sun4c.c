@@ -515,10 +515,11 @@ static inline struct sun4c_mmu_entry *sun4c_user_strategy(void)
 	/* a simple round robin seems to do pretty well. The old
            scheme tried to grab a context from the biggest process,
            but as this is often X it can get pretty bad */
-	while (sun4c_context_ring[next_one].num_entries == 0)
-		next_one = (next_one + 1) & (num_contexts - 1);
+	while (sun4c_context_ring[next_one].num_entries == 0) {
+		if (++next_one == num_contexts) next_one = 0;
+	}
 	ctx = next_one;
-	next_one = (next_one + 1) & (num_contexts - 1);
+	if (++next_one == num_contexts) next_one = 0;
 
 	rp = &sun4c_context_ring[ctx];
 
