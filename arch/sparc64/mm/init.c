@@ -1,4 +1,4 @@
-/*  $Id: init.c,v 1.73 1998-04-15 14:58:46 jj Exp $
+/*  $Id: init.c,v 1.74 1998-04-24 15:03:52 jj Exp $
  *  arch/sparc64/mm/init.c
  *
  *  Copyright (C) 1996,1997 David S. Miller (davem@caip.rutgers.edu)
@@ -52,11 +52,6 @@ extern void __bfill64(void *, unsigned long *);
 static __inline__ void __init_pmd(pmd_t *pmdp)
 {
 	__bfill64((void *)pmdp, &two_null_pte_table);
-}
-
-static __inline__ void __init_pgd(pgd_t *pgdp)
-{
-	__bfill64((void *)pgdp, &two_null_pmd_table);
 }
 
 /*
@@ -127,6 +122,9 @@ void show_mem(void)
 	printk("%d pages shared\n",shared);
 	printk("%d pages swap cached\n",cached);
 	printk("%ld pages in page table cache\n",pgtable_cache_size);
+#ifndef __SMP__
+	printk("%ld entries in page dir cache\n",pgd_cache_size);
+#endif	
 	show_buffers();
 #ifdef CONFIG_NET
 	show_net_buffers();
