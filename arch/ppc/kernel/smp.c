@@ -1,5 +1,5 @@
 /*
- * $Id: smp.c,v 1.42 1999/01/28 04:09:28 cort Exp $
+ * $Id: smp.c,v 1.43 1999/01/29 06:21:56 cort Exp $
  *
  * Smp support for ppc.
  *
@@ -104,7 +104,12 @@ void smp_local_timer_interrupt(struct pt_regs * regs)
  * As it is now, if we're sending two message at the same time
  * we have race conditions.  The PowerSurge doesn't easily
  * allow us to send IPI messages so we put the messages in
- * smp_message[].  
+ * smp_message[].
+ *
+ * This is because don't have several IPI's on the PowerSurge even though
+ * we do on the chrp.  It would be nice to use the actual IPI's on the chrp
+ * rather than this but having two methods of doing IPI isn't a good idea
+ * right now.
  *  -- Cort
  */
 int smp_message[NR_CPUS];
@@ -193,9 +198,31 @@ void smp_message_pass(int target, int msg, unsigned long data, int wait)
 		eieio();
 		*(volatile unsigned long *)(0xf80000c0) = 0L;
 		eieio();
+		/*
+		 * Assume for now that the secondary doesn't send
+		 * IPI's -- Cort
+		 */
 		/* interrupt primary */
 		/**(volatile unsigned long *)(0xf3019000);*/
 	}
+	
+	if ( _machine == _MACH_chrp )
+	{
+		switch ( target )
+		{
+		case MSG_ALL:
+			openpic_cause_IPI(target, OPENPIC_VEC_IPI, 0xffffffff );
+			break;
+		case MSG_ALL_BUT_SELF:
+			openpic_cause_IPI(i, OPENPIC_VEC_IPI, b );
+			break;
+		default:
+			openpic_cause_IPI(target, OPENPIC_VEC_IPI,
+					  0xffffffff & ~(1 << smp_processor_id()));
+			break;
+		}
+	}
+	
 	spin_unlock(&mesg_pass_lock);
 }
 
