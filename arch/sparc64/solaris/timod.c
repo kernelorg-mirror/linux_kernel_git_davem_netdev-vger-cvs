@@ -1,4 +1,4 @@
-/* $Id: timod.c,v 1.8 2000-07-12 00:51:06 davem Exp $
+/* $Id: timod.c,v 1.9 2000-07-12 23:21:02 davem Exp $
  * timod.c: timod emulation.
  *
  * Copyright (C) 1998 Patrik Rak (prak3264@ss1000.ms.mff.cuni.cz)
@@ -620,30 +620,6 @@ int timod_putmsg(unsigned int fd, char *ctl_buf, int ctl_len,
 	return -EINVAL;
 }
 
-/* copied directly from fs/select.c */
-
-static void free_wait(struct poll_table_page * p)
-{
-	SOLD("entry");
-	while (p) {
-		struct poll_table_entry * entry;
-		struct poll_table_page *old;
-
-		entry = p->entry + p->nr;
-		while (p->nr > 0) {
-			p->nr--;
-			entry--;
-			remove_wait_queue(entry->wait_address,&entry->wait);
-			fput(entry->filp);
-		}
-		old = p;
-		p = p->next;
-		free_page((unsigned long) old);
-	}
-	SOLD("done");
-}
-
-
 int timod_getmsg(unsigned int fd, char *ctl_buf, int ctl_maxlen, s32 *ctl_len,
 			char *data_buf, int data_maxlen, s32 *data_len, int *flags_p)
 {
@@ -678,11 +654,10 @@ int timod_getmsg(unsigned int fd, char *ctl_buf, int ctl_maxlen, s32 *ctl_len,
 		SOLD("LISTEN done");
 	}
 	if (!(filp->f_flags & O_NONBLOCK)) {
-		poll_table table, *wait;
+		poll_table wait_table, *wait;
 
-		table.error = 0;
-		table.table = NULL;
-		wait = &table;
+		poll_initwait(&wait_table);
+		wait = &wait_table;
 		for(;;) {
 			SOLD("loop");
 			set_current_state(TASK_INTERRUPTIBLE);
@@ -709,14 +684,17 @@ int timod_getmsg(unsigned int fd, char *ctl_buf, int ctl_maxlen, s32 *ctl_len,
 				SOLD("avoiding lockup");
 				break ;
 			}
+			if(wait_table.error) {
+				SOLD("wait-table error");
+				poll_freewait(&wait_table);
+				return wait_table.error;
+			}
 			SOLD("scheduling");
 			schedule();
 		}
 		SOLD("loop done");
-
 		current->state = TASK_RUNNING;
-		free_wait(table.table);
-
+		poll_freewait(&wait_table);
 		if (signal_pending(current)) {
 			SOLD("signal pending");
 			return -EINTR;
