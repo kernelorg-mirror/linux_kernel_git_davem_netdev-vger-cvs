@@ -9,10 +9,12 @@
 
 .c.o:
 	$(CC) $(CFLAGS) -c $<
-.S.s:
-	$(CPP) -D__ASSEMBLY__ -ansi $< -o $*.s
 .s.o:
 	$(AS) -o $*.o $<
+.S.s:
+	$(CPP) -D__ASSEMBLY__ -ansi $< -o $*.s
+.S.o:
+	$(CC) -D__ASSEMBLY__ -ansi -c $< -o $*.o
 
 # Note that s4ctlb.o _must_ be the last object file
 
