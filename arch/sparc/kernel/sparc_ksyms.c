@@ -1,4 +1,4 @@
-/* $Id: sparc_ksyms.c,v 1.51 1997-04-07 06:54:12 davem Exp $
+/* $Id: sparc_ksyms.c,v 1.52 1997-04-11 08:19:31 davem Exp $
  * arch/sparc/kernel/ksyms.c: Sparc specific ksyms support.
  *
  * Copyright (C) 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -109,9 +109,10 @@ EXPORT_SYMBOL(global_irq_lock);
 EXPORT_SYMBOL(global_irq_mutex);
 EXPORT_SYMBOL(global_bh_lock);
 EXPORT_SYMBOL(global_irq_count);
-EXPORT_SYMBOL(global_cli);
-EXPORT_SYMBOL(global_sti);
-EXPORT_SYMBOL(global_save_flags);
+EXPORT_SYMBOL(__global_cli);
+EXPORT_SYMBOL(__global_sti);
+EXPORT_SYMBOL(__global_save_flags);
+EXPORT_SYMBOL(__global_restore_flags);
 EXPORT_SYMBOL(synchronize_irq);
 #endif
 

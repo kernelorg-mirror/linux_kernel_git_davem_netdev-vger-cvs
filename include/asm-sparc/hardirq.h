@@ -26,6 +26,7 @@ extern unsigned int local_irq_count[NR_CPUS];
 
 #include <asm/spinlock.h>
 #include <asm/system.h>
+#include <asm/smp.h>
 
 extern unsigned char global_irq_holder;
 extern spinlock_t global_irq_lock;
@@ -63,12 +64,15 @@ static inline int hardirq_trylock(int cpu)
 
 	__save_flags(flags);
 	__cli();
-	spin_lock(&global_irq_mutex);
-	if(!global_irq_count && !global_irq_lock) {
-		ret = global_irq_count = 1;
-		++local_irq_count[cpu];
+	if(spin_trylock(&global_irq_lock)) {
+		spin_lock(&global_irq_mutex);
+		if(!global_irq_count) {
+			ret = global_irq_count = 1;
+			++local_irq_count[cpu];
+		}
+		spin_unlock(&global_irq_mutex);
+		spin_unlock(&global_irq_lock);
 	}
-	spin_unlock(&global_irq_mutex);
 	if(ret)
 		__sti();
 	else

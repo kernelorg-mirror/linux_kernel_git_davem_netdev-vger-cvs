@@ -28,6 +28,7 @@
 #include <asm/sbus.h>
 #include <asm/dma.h>
 #include <asm/system.h>
+#include <asm/hardirq.h>
 #include <asm/machines.h>
 #include <asm/ptrace.h>
 #include <asm/pgtable.h>
@@ -1257,8 +1258,9 @@ static inline void esp_exec_cmd(struct Sparc_ESP *esp)
 	int lun, target;
 	int i;
 
-	/* Hold off if we've been reselected. */
-	if(esp->disconnected_SC && DMA_IRQ_P(dregs)) return;
+	/* Hold off if we've been reselected or and IRQ is showing... */
+	if(esp->disconnected_SC || DMA_IRQ_P(dregs))
+		return;
 
 	/* Grab first member of the issue queue. */
 	SCptr = esp->current_SC = remove_first_SC(&esp->issue_SC);
@@ -1668,8 +1670,10 @@ int esp_abort(Scsi_Cmnd *SCptr)
 	 * call the completion routine and report abort success.
 	 */
 	don = (dregs->cond_reg & DMA_INT_ENAB);
-	if(don)
+	if(don) {
 		DMA_INTSOFF(dregs);
+		synchronize_irq();
+	}
 	if(esp->issue_SC) {
 		Scsi_Cmnd **prev, *this;
 		for(prev = (&esp->issue_SC), this = esp->issue_SC;
@@ -1727,10 +1731,11 @@ int esp_reset(Scsi_Cmnd *SCptr, unsigned int how)
 /* Internal ESP done function. */
 static void esp_done(struct Sparc_ESP *esp, int error)
 {
-	unsigned long flags;
 	Scsi_Cmnd *done_SC;
 
+	synchronize_irq();
 	if(esp->current_SC) {
+
 		done_SC = esp->current_SC;
 		esp->current_SC = NULL;
 
@@ -1756,13 +1761,9 @@ static void esp_done(struct Sparc_ESP *esp, int error)
 		done_SC->result = error;
 		done_SC->scsi_done(done_SC);
 
-		save_and_cli(flags);
-
 		/* Bus is free, issue any commands in the queue. */
 		if(esp->issue_SC && !esp->current_SC)
 			esp_exec_cmd(esp);
-
-		restore_flags(flags);
 	} else {
 		/* Panic is safe as current_SC is null so we may still
 		 * be able to accept more commands to sync disk buffers.
@@ -1968,13 +1969,18 @@ static inline void dma_drain(struct sparc_dma_registers *dregs, enum dvma_rev dr
 
 static inline void dma_invalidate(struct sparc_dma_registers *dregs, enum dvma_rev drev)
 {
-	unsigned long tmp;
+	unsigned int tmp;
 
 	if(drev == dvmahme) {
 		/* SMCC can bite me. */
 		tmp = dregs->cond_reg;
 		dregs->cond_reg = DMA_RST_SCSI;
+#if 0
 		tmp |= (DMA_PARITY_OFF|DMA_2CLKS|DMA_SCSI_DISAB|DMA_INT_ENAB);
+#else
+		/* This would explain a lot. */
+		tmp |= (DMA_PARITY_OFF|DMA_2CLKS|DMA_SCSI_DISAB);
+#endif
 		tmp &= ~(DMA_ENABLE|DMA_ST_WRITE);
 		dregs->cond_reg = 0;
 		dregs->cond_reg = tmp;
@@ -3945,8 +3951,6 @@ again:
 		/* Tricky, we don't want to cause any more commands to
 		 * go out until we clear all the live cmds by hand.
 		 */
-		if(!DMA_ISBROKEN(esp->dma))
-			DMA_INTSOFF(dregs);
 		if(esp->current_SC) {
 			Scsi_Cmnd *SCptr = esp->current_SC;
 			if(!SCptr->use_sg)
@@ -3983,8 +3987,6 @@ again:
 			}
 		}
 		esp->resetting_bus = 0;
-		if(!DMA_ISBROKEN(esp->dma))
-			DMA_INTSON(dregs);
 
 		if(esp->current_SC) {
 			printk("esp%d: weird weird weird, current_SC not NULL after "
@@ -4031,7 +4033,12 @@ repeat:
 #endif
 			if(DMA_IRQ_P(esp->dregs)) {
 				again = 1;
+#ifdef __SMP__
+				ESPIRQ(("I[%d:%d](",
+					smp_processor_id(), esp->esp_id));
+#else
 				ESPIRQ(("I%d(", esp->esp_id));
+#endif
 				esp_handle(esp);
 				ESPIRQ((")"));
 			}

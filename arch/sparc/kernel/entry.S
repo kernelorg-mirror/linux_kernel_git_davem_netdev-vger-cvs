@@ -1,4 +1,4 @@
-/* $Id: entry.S,v 1.135 1997-04-06 09:19:34 ecd Exp $
+/* $Id: entry.S,v 1.136 1997-04-11 08:19:29 davem Exp $
  * arch/sparc/kernel/entry.S:  Sparc trap low-level entry points.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -302,7 +302,7 @@ real_irq_continue:
 	call	C_LABEL(handler_irq)
 	 add	%sp, REGWIN_SZ, %o1	! pt_regs ptr
 
-#ifndef __SMP__ /* You don't want to know... -DaveM */
+#if 1 /* ndef __SMP__ */ /* You don't want to know... -DaveM */
 	wr	%l0, PSR_ET, %psr
 	WRITE_PAUSE
 #endif

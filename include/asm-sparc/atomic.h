@@ -25,9 +25,15 @@ typedef int atomic_t;
 
 static __inline__ void atomic_add(atomic_t i, atomic_t *v)
 {
+#ifdef __SMP__
+	unsigned long flags;
+
+	save_and_cli(flags);
+	*v += i;
+	restore_flags(flags);
+#else
 	register atomic_t *ptr asm("g1");
 	register atomic_t increment asm("g2");
-
 	ptr = (atomic_t *) __atomic_fool_gcc(v);
 	increment = i;
 
@@ -38,10 +44,18 @@ static __inline__ void atomic_add(atomic_t i, atomic_t *v)
 "	: "=&r" (increment)
 	: "0" (increment), "r" (ptr)
 	: "g3", "g4", "g7", "memory", "cc");
+#endif
 }
 
 static __inline__ void atomic_sub(atomic_t i, atomic_t *v)
 {
+#ifdef __SMP__
+	unsigned long flags;
+
+	save_and_cli(flags);
+	*v -= i;
+	restore_flags(flags);
+#else
 	register atomic_t *ptr asm("g1");
 	register atomic_t increment asm("g2");
 
@@ -55,10 +69,19 @@ static __inline__ void atomic_sub(atomic_t i, atomic_t *v)
 "	: "=&r" (increment)
 	: "0" (increment), "r" (ptr)
 	: "g3", "g4", "g7", "memory", "cc");
+#endif
 }
 
 static __inline__ int atomic_add_return(atomic_t i, atomic_t *v)
 {
+#ifdef __SMP__
+	unsigned long flags;
+	atomic_t increment;
+
+	save_and_cli(flags);
+	increment = (*v += i);
+	restore_flags(flags);
+#else
 	register atomic_t *ptr asm("g1");
 	register atomic_t increment asm("g2");
 
@@ -72,12 +95,20 @@ static __inline__ int atomic_add_return(atomic_t i, atomic_t *v)
 "	: "=&r" (increment)
 	: "0" (increment), "r" (ptr)
 	: "g3", "g4", "g7", "memory", "cc");
-
+#endif
 	return increment;
 }
 
 static __inline__ int atomic_sub_return(atomic_t i, atomic_t *v)
 {
+#ifdef __SMP__
+	unsigned long flags;
+	atomic_t increment;
+
+	save_and_cli(flags);
+	increment = (*v -= i);
+	restore_flags(flags);
+#else
 	register atomic_t *ptr asm("g1");
 	register atomic_t increment asm("g2");
 
@@ -91,7 +122,7 @@ static __inline__ int atomic_sub_return(atomic_t i, atomic_t *v)
 "	: "=&r" (increment)
 	: "0" (increment), "r" (ptr)
 	: "g3", "g4", "g7", "memory", "cc");
-
+#endif
 	return increment;
 }
 

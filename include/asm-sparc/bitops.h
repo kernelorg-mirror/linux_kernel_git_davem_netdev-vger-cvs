@@ -1,4 +1,4 @@
-/* $Id: bitops.h,v 1.44 1997-04-11 00:42:18 davem Exp $
+/* $Id: bitops.h,v 1.45 1997-04-11 08:19:40 davem Exp $
  * bitops.h: Bit string operations on the Sparc.
  *
  * Copyright 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -97,9 +97,17 @@ extern __inline__ unsigned long change_bit(unsigned long nr, void *addr)
 
 extern __inline__ unsigned long set_bit(unsigned long nr, __SMPVOL void *addr)
 {
+#ifdef __SMP__
+	unsigned long *ADDR = ((unsigned long *)addr)+(nr>>5);
+	unsigned long flags, mask, bit = (1 << (nr & 31));
+
+	save_and_cli(flags);
+	mask = *ADDR & bit;
+	*ADDR |= bit;
+	restore_flags(flags);
+#else
 	register unsigned long mask asm("g2");
 	register unsigned long *ADDR asm("g1");
-
 	ADDR = ((unsigned long *) addr) + (nr >> 5);
 	mask = 1 << (nr & 31);
 	__asm__ __volatile__("
@@ -110,11 +118,21 @@ extern __inline__ unsigned long set_bit(unsigned long nr, __SMPVOL void *addr)
 	: "0" (mask), "r" (ADDR)
 	: "g3", "g4", "g5", "g7", "cc");
 
+#endif
 	return mask;
 }
 
 extern __inline__ unsigned long clear_bit(unsigned long nr, __SMPVOL void *addr)
 {
+#ifdef __SMP__
+	unsigned long *ADDR = ((unsigned long *)addr)+(nr>>5);
+	unsigned long flags, mask, bit = (1 << (nr & 31));
+
+	save_and_cli(flags);
+	mask = *ADDR & bit;
+	*ADDR &= ~(bit);
+	restore_flags(flags);
+#else
 	register unsigned long mask asm("g2");
 	register unsigned long *ADDR asm("g1");
 
@@ -127,12 +145,22 @@ extern __inline__ unsigned long clear_bit(unsigned long nr, __SMPVOL void *addr)
 "	: "=&r" (mask)
 	: "0" (mask), "r" (ADDR)
 	: "g3", "g4", "g5", "g7", "cc");
+#endif
 
 	return mask;
 }
 
 extern __inline__ unsigned long change_bit(unsigned long nr, __SMPVOL void *addr)
 {
+#ifdef __SMP__
+	unsigned long *ADDR = ((unsigned long *)addr)+(nr>>5);
+	unsigned long flags, mask, bit = (1 << (nr & 31));
+
+	save_and_cli(flags);
+	mask = *ADDR & bit;
+	*ADDR ^= bit;
+	restore_flags(flags);
+#else
 	register unsigned long mask asm("g2");
 	register unsigned long *ADDR asm("g1");
 
@@ -145,6 +173,7 @@ extern __inline__ unsigned long change_bit(unsigned long nr, __SMPVOL void *addr
 "	: "=&r" (mask)
 	: "0" (mask), "r" (ADDR)
 	: "g3", "g4", "g5", "g7", "cc");
+#endif
 
 	return mask;
 }
@@ -265,6 +294,16 @@ extern __inline__ int clear_le_bit(int nr, void *addr)
 
 extern __inline__ int set_le_bit(int nr,void * addr)
 {
+#ifdef __SMP__
+	unsigned char *ADDR = ((unsigned char *) addr) + (nr >> 3);
+	int mask, bit = (1 << (nr & 0x07));
+	unsigned long flags;
+
+	save_and_cli(flags);
+	mask = *ADDR & bit;
+	*ADDR |= bit;
+	restore_flags(flags);
+#else
 	register int mask asm("g2");
 	register unsigned char *ADDR asm("g1");
 
@@ -277,12 +316,22 @@ extern __inline__ int set_le_bit(int nr,void * addr)
 "	: "=&r" (mask)
 	: "0" (mask), "r" (ADDR)
 	: "g3", "g4", "g5", "g7", "cc");
-
+#endif
 	return mask;
 }
 
 extern __inline__ int clear_le_bit(int nr, void * addr)
 {
+#ifdef __SMP__
+	unsigned char *ADDR = ((unsigned char *) addr) + (nr >> 3);
+	int mask, bit = (1 << (nr & 0x07));
+	unsigned long flags;
+
+	save_and_cli(flags);
+	mask = *ADDR & bit;
+	*ADDR &= ~(bit);
+	restore_flags(flags);
+#else
 	register int mask asm("g2");
 	register unsigned char *ADDR asm("g1");
 
@@ -296,6 +345,7 @@ extern __inline__ int clear_le_bit(int nr, void * addr)
 	: "0" (mask), "r" (ADDR)
 	: "g3", "g4", "g5", "g7", "cc");
 
+#endif
 	return mask;
 }
 

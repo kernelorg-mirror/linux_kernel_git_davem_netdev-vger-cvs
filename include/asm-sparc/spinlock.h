@@ -25,6 +25,8 @@ typedef struct { } spinlock_t;
 
 #else /* !(__SMP__) */
 
+#include <asm/psr.h>
+
 typedef unsigned char spinlock_t;
 #define SPIN_LOCK_UNLOCKED	0
 
