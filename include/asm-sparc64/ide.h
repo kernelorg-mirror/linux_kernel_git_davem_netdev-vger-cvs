@@ -1,4 +1,4 @@
-/* $Id: ide.h,v 1.1 1997-08-27 04:59:14 davem Exp $
+/* $Id: ide.h,v 1.2 1997-08-27 09:51:32 davem Exp $
  * ide.h: Ultra/PCI specific IDE glue.
  *
  * Copyright (C) 1997 David S. Miller (davem@caip.rutgers.edu)
@@ -55,11 +55,11 @@ static __inline__ void ide_init_hwif_ports(ide_ioreg_t *p, ide_ioreg_t base, int
 typedef union {
 	unsigned int		all	: 8;	/* all of the bits together */
 	struct {
-		unsigned int	head	: 4;
-		unsigned int	unit	: 1;
-		unsigned int	bit5	: 1;
-		unsigned int	lba	: 1;
 		unsigned int	bit7	: 1;
+		unsigned int	lba	: 1;
+		unsigned int	bit5	: 1;
+		unsigned int	unit	: 1;
+		unsigned int	head	: 4;
 	} b;
 } select_t;
 
