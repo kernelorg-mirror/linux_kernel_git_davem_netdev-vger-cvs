@@ -1,4 +1,4 @@
-# $Id: Makefile,v 1.28 1998-01-30 10:58:48 jj Exp $
+# $Id: Makefile,v 1.29 1998-02-05 14:19:29 jj Exp $
 # Makefile for the linux Sparc-specific parts of the memory manager.
 #
 # Note! Dependencies are done automagically by 'make dep', which also
@@ -9,7 +9,7 @@
 
 O_TARGET := mm.o
 O_OBJS   := fault.o init.o sun4c.o  \
-	     loadmmu.o generic.o asyncd.o extable.o
+	     loadmmu.o generic.o asyncd.o extable.o btfixup.o
 ifeq ($(CONFIG_SUN4),y)
 O_OBJS	 += sun4.o
 else

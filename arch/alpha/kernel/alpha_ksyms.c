@@ -21,6 +21,7 @@
 #include <asm/checksum.h>
 #include <linux/interrupt.h>
 #include <asm/softirq.h>
+#include <asm/irq.h>
 
 #define __KERNEL_SYSCALLS__
 #include <asm/unistd.h>
@@ -42,6 +43,8 @@ extern void __remqu (void);
 
 EXPORT_SYMBOL(__alpha_bh_counter);
 EXPORT_SYMBOL(local_irq_count);
+EXPORT_SYMBOL(enable_irq);
+EXPORT_SYMBOL(disable_irq);
 
 /* platform dependent support */
 EXPORT_SYMBOL(_inb);

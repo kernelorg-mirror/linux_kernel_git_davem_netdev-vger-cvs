@@ -193,15 +193,14 @@ Version: dummy
 boot: vmlinux
 	@$(MAKE) -C arch/$(ARCH)/boot
 
+VMLINUX.OBJS =	$(HEAD) init/main.o init/version.o $(CORE_FILES)	\
+		$(FILESYSTEMS) $(NETWORKS) $(DRIVERS) $(LIBS)
+
+ifneq ($(ARCH),sparc)
 vmlinux: $(CONFIGURATION) init/main.o init/version.o linuxsubdirs
-	$(LD) $(LINKFLAGS) $(HEAD) init/main.o init/version.o \
-		$(CORE_FILES) \
-		$(FILESYSTEMS) \
-		$(NETWORKS) \
-		$(DRIVERS) \
-		$(LIBS) \
-		-o vmlinux
+	$(LD) $(LINKFLAGS) $(VMLINUX.OBJS) -o vmlinux
 	$(NM) vmlinux | grep -v '\(compiled\)\|\(\.o$$\)\|\( [aU] \)\|\(\.\.ng$$\)\|\(LASH[RL]DI\)' | sort > System.map
+endif
 
 symlinks:
 	rm -f include/asm

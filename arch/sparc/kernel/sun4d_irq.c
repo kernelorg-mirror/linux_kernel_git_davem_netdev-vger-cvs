@@ -1,8 +1,8 @@
-/*  $Id: sun4d_irq.c,v 1.4 1998-01-28 23:10:22 ecd Exp $
+/*  $Id: sun4d_irq.c,v 1.5 1998-02-05 14:18:49 jj Exp $
  *  arch/sparc/kernel/sun4d_irq.c: 
  *			SS1000/SC2000 interrupt handling.
  *
- *  Copyright (C) 1997 Jakub Jelinek (jj@sunsite.mff.cuni.cz)
+ *  Copyright (C) 1997,1998 Jakub Jelinek (jj@sunsite.mff.cuni.cz)
  *  Heavily based on arch/sparc/kernel/irq.c.
  */
 
@@ -478,16 +478,16 @@ __initfunc(void sun4d_init_IRQ(void))
 {
 	__cli();
 
-	enable_irq = sun4d_enable_irq;
-	disable_irq = sun4d_disable_irq;
-	clear_clock_irq = sun4d_clear_clock_irq;
-	clear_profile_irq = sun4d_clear_profile_irq;
-	load_profile_irq = sun4d_load_profile_irq;
+	BTFIXUPSET_CALL(enable_irq, sun4d_enable_irq, BTFIXUPCALL_NORM);
+	BTFIXUPSET_CALL(disable_irq, sun4d_disable_irq, BTFIXUPCALL_NORM);
+	BTFIXUPSET_CALL(clear_clock_irq, sun4d_clear_clock_irq, BTFIXUPCALL_NORM);
+	BTFIXUPSET_CALL(clear_profile_irq, sun4d_clear_profile_irq, BTFIXUPCALL_NORM);
+	BTFIXUPSET_CALL(load_profile_irq, sun4d_load_profile_irq, BTFIXUPCALL_NORM);
 	init_timers = sun4d_init_timers;
 #ifdef __SMP__
-	set_cpu_int = (void (*) (int, int))sun4d_send_ipi;
-	clear_cpu_int = (void (*) (int, int))sun4d_clear_ipi;
-	set_irq_udt = (void (*) (int))sun4d_set_udt;
+	BTFIXUPSET_CALL(set_cpu_int, sun4d_send_ipi, BTFIXUPCALL_NORM);
+	BTFIXUPSET_CALL(clear_cpu_int, sun4d_clear_ipi, BTFIXUPCALL_NOP);
+	BTFIXUPSET_CALL(set_irq_udt, sun4d_set_udt, BTFIXUPCALL_NOP);
 #endif
 	/* Cannot enable interrupts until OBP ticker is disabled. */
 }

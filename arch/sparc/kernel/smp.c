@@ -413,7 +413,6 @@ void smp_cross_call(smpfunc_t func, unsigned long arg1, unsigned long arg2,
 
 		/* Init receive/complete mapping, plus fire the IPI's off. */
 		{
-			register void (*send_ipi)(int,int) = set_cpu_int;
 			register unsigned long mask;
 			register int i;
 
@@ -422,7 +421,7 @@ void smp_cross_call(smpfunc_t func, unsigned long arg1, unsigned long arg2,
 				if(mask & (1 << i)) {
 					ccall_info.processors_in[i] = 0;
 					ccall_info.processors_out[i] = 0;
-					send_ipi(mid_xlate[i], IRQ_CROSS_CALL);
+					set_cpu_int(mid_xlate[i], IRQ_CROSS_CALL);
 				} else {
 					ccall_info.processors_in[i] = 1;
 					ccall_info.processors_out[i] = 1;
@@ -455,10 +454,10 @@ void smp_cross_call(smpfunc_t func, unsigned long arg1, unsigned long arg2,
 }
 
 void smp_flush_cache_all(void)
-{ xc0((smpfunc_t) local_flush_cache_all); }
+{ xc0((smpfunc_t) BTFIXUP_CALL(local_flush_cache_all)); }
 
 void smp_flush_tlb_all(void)
-{ xc0((smpfunc_t) local_flush_tlb_all); }
+{ xc0((smpfunc_t) BTFIXUP_CALL(local_flush_tlb_all)); }
 
 void smp_flush_cache_mm(struct mm_struct *mm)
 { 
@@ -466,7 +465,7 @@ void smp_flush_cache_mm(struct mm_struct *mm)
 		if(mm->cpu_vm_mask == (1 << smp_processor_id()))
 			local_flush_cache_mm(mm);
 		else
-			xc1((smpfunc_t) local_flush_cache_mm, (unsigned long) mm);
+			xc1((smpfunc_t) BTFIXUP_CALL(local_flush_cache_mm), (unsigned long) mm);
 	}
 }
 
@@ -476,7 +475,7 @@ void smp_flush_tlb_mm(struct mm_struct *mm)
 		if(mm->cpu_vm_mask == (1 << smp_processor_id())) {
 			local_flush_tlb_mm(mm);
 		} else {
-			xc1((smpfunc_t) local_flush_tlb_mm, (unsigned long) mm);
+			xc1((smpfunc_t) BTFIXUP_CALL(local_flush_tlb_mm), (unsigned long) mm);
 			if(mm->count == 1 && current->mm == mm)
 				mm->cpu_vm_mask = (1 << smp_processor_id());
 		}
@@ -490,7 +489,7 @@ void smp_flush_cache_range(struct mm_struct *mm, unsigned long start,
 		if(mm->cpu_vm_mask == (1 << smp_processor_id()))
 			local_flush_cache_range(mm, start, end);
 		else
-			xc3((smpfunc_t) local_flush_cache_range, (unsigned long) mm,
+			xc3((smpfunc_t) BTFIXUP_CALL(local_flush_cache_range), (unsigned long) mm,
 			    start, end);
 	}
 }
@@ -502,7 +501,7 @@ void smp_flush_tlb_range(struct mm_struct *mm, unsigned long start,
 		if(mm->cpu_vm_mask == (1 << smp_processor_id()))
 			local_flush_tlb_range(mm, start, end);
 		else
-			xc3((smpfunc_t) local_flush_tlb_range, (unsigned long) mm,
+			xc3((smpfunc_t) BTFIXUP_CALL(local_flush_tlb_range), (unsigned long) mm,
 			    start, end);
 	}
 }
@@ -515,7 +514,7 @@ void smp_flush_cache_page(struct vm_area_struct *vma, unsigned long page)
 		if(mm->cpu_vm_mask == (1 << smp_processor_id()))
 			local_flush_cache_page(vma, page);
 		else
-			xc2((smpfunc_t) local_flush_cache_page,
+			xc2((smpfunc_t) BTFIXUP_CALL(local_flush_cache_page),
 			    (unsigned long) vma, page);
 	}
 }
@@ -528,7 +527,7 @@ void smp_flush_tlb_page(struct vm_area_struct *vma, unsigned long page)
 		if(mm->cpu_vm_mask == (1 << smp_processor_id()))
 			local_flush_tlb_page(vma, page);
 		else
-			xc2((smpfunc_t) local_flush_tlb_page, (unsigned long) vma, page);
+			xc2((smpfunc_t) BTFIXUP_CALL(local_flush_tlb_page), (unsigned long) vma, page);
 	}
 }
 
@@ -541,7 +540,7 @@ void smp_flush_page_to_ram(unsigned long page)
 	 * XXX This experiment failed, research further... -DaveM
 	 */
 #if 1
-	xc1((smpfunc_t) local_flush_page_to_ram, page);
+	xc1((smpfunc_t) BTFIXUP_CALL(local_flush_page_to_ram), page);
 #else
 	local_flush_page_to_ram(page);
 #endif
@@ -552,7 +551,7 @@ void smp_flush_sig_insns(struct mm_struct *mm, unsigned long insn_addr)
 	if(mm->cpu_vm_mask == (1 << smp_processor_id()))
 		local_flush_sig_insns(mm, insn_addr);
 	else
-		xc2((smpfunc_t) local_flush_sig_insns, (unsigned long) mm, insn_addr);
+		xc2((smpfunc_t) BTFIXUP_CALL(local_flush_sig_insns), (unsigned long) mm, insn_addr);
 }
 
 /* Reschedule call back. */

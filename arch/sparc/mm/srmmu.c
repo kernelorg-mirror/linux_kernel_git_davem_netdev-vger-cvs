@@ -1,10 +1,10 @@
-/* $Id: srmmu.c,v 1.160 1998-02-01 11:15:52 ecd Exp $
+/* $Id: srmmu.c,v 1.161 1998-02-05 14:19:10 jj Exp $
  * srmmu.c:  SRMMU specific routines for memory management.
  *
  * Copyright (C) 1995 David S. Miller  (davem@caip.rutgers.edu)
  * Copyright (C) 1995 Peter A. Zaitcev (zaitcev@ithil.mcst.ru)
  * Copyright (C) 1996 Eddie C. Dost    (ecd@skynet.be)
- * Copyright (C) 1997 Jakub Jelinek    (jj@sunsite.mff.cuni.cz)
+ * Copyright (C) 1997,1998 Jakub Jelinek (jj@sunsite.mff.cuni.cz)
  */
 
 #include <linux/config.h>
@@ -39,6 +39,8 @@
 #include <asm/swift.h>
 #include <asm/turbosparc.h>
 
+#include <asm/btfixup.h>
+
 enum mbus_module srmmu_modtype;
 unsigned int hwbug_bitmask;
 int vac_cache_size;
@@ -60,16 +62,24 @@ extern unsigned long sun4d_dma_vbase;
 #endif
 
 static int phys_mem_contig;
-long page_contig_offset;
+BTFIXUPDEF_SETHI(page_contig_offset)
 
-static void (*ctxd_set)(ctxd_t *ctxp, pgd_t *pgdp);
-static void (*pmd_set)(pmd_t *pmdp, pte_t *ptep);
+BTFIXUPDEF_CALL(void, ctxd_set, ctxd_t *, pgd_t *)
+BTFIXUPDEF_CALL(void, pmd_set, pmd_t *, pte_t *)
 
-void (*flush_page_for_dma)(unsigned long page);
+#define ctxd_set(ctxp,pgdp) BTFIXUP_CALL(ctxd_set)(ctxp,pgdp)
+#define pmd_set(pmdp,ptep) BTFIXUP_CALL(pmd_set)(pmdp,ptep)
+
+BTFIXUPDEF_CALL(void, flush_page_for_dma, unsigned long)
+BTFIXUPDEF_CALL(void, flush_chunk, unsigned long)
+
+#define flush_page_for_dma(page) BTFIXUP_CALL(flush_page_for_dma)(page)
 int flush_page_for_dma_global = 1;
-static void (*flush_chunk)(unsigned long chunk);
+#define flush_chunk(chunk) BTFIXUP_CALL(flush_chunk)(chunk)
 #ifdef __SMP__
-static void (*local_flush_page_for_dma)(unsigned long page);
+BTFIXUPDEF_CALL(void, local_flush_page_for_dma, unsigned long)
+
+#define local_flush_page_for_dma(page) BTFIXUP_CALL(local_flush_page_for_dma)(page)
 #endif
 
 static struct srmmu_stats {
@@ -79,7 +89,7 @@ static struct srmmu_stats {
 	int invmm;
 } module_stats;
 
-static char *srmmu_name;
+char *srmmu_name;
 
 ctxd_t *srmmu_ctx_table_phys;
 ctxd_t *srmmu_context_table;
@@ -132,16 +142,35 @@ static inline unsigned long srmmu_p2v(unsigned long paddr)
 /* Physical memory on most SS1000/SC2000 can be contiguous, so we handle that case
  * as a special case to make things faster.
  */
+/* FIXME: gcc is stupid here and generates very very bad code in this
+ * heavily used routine. So we help it a bit. */
 static inline unsigned long srmmu_c_v2p(unsigned long vaddr)
 {
+#if KERNBASE != 0xf0000000
 	if (vaddr >= KERNBASE) return vaddr - KERNBASE;
-	return (vaddr - page_contig_offset);
+	return vaddr - BTFIXUP_SETHI(page_contig_offset);
+#else
+	register unsigned long kernbase;
+	
+	__asm__ ("sethi %%hi(0xf0000000), %0" : "=r"(kernbase));
+	return vaddr - ((vaddr >= kernbase) ? kernbase : BTFIXUP_SETHI(page_contig_offset));
+#endif
 }
 
 static inline unsigned long srmmu_c_p2v(unsigned long paddr)
 {
+#if KERNBASE != 0xf0000000
 	if (paddr < (0xfd000000 - KERNBASE)) return paddr + KERNBASE;
-	return (paddr + page_contig_offset);
+	return (paddr + BTFIXUP_SETHI(page_contig_offset));
+#else
+	register unsigned long kernbase;
+	register unsigned long limit;
+	
+	__asm__ ("sethi %%hi(0x0d000000), %0" : "=r"(limit));
+	__asm__ ("sethi %%hi(0xf0000000), %0" : "=r"(kernbase));
+
+	return paddr + ((paddr < limit) ? kernbase : BTFIXUP_SETHI(page_contig_offset));
+#endif
 }
 
 /* In general all page table modifications should use the V8 atomic
@@ -189,14 +218,6 @@ __initfunc(void srmmu_frob_mem_map(unsigned long start_mem))
 }
 
 /* The very generic SRMMU page table operations. */
-static unsigned int srmmu_pmd_align(unsigned int addr) { return SRMMU_PMD_ALIGN(addr); }
-static unsigned int srmmu_pgdir_align(unsigned int addr) { return SRMMU_PGDIR_ALIGN(addr); }
-
-static unsigned long srmmu_vmalloc_start(void)
-{
-	return SRMMU_VMALLOC_START;
-}
-
 static inline int srmmu_device_memory(unsigned long x) 
 {
 	return ((x & 0xF0000000) != 0);
@@ -220,44 +241,44 @@ static unsigned long srmmu_c_pmd_page(pmd_t pmd)
 static unsigned long srmmu_c_pte_page(pte_t pte)
 { return srmmu_device_memory(pte_val(pte))?~0:srmmu_c_p2v((pte_val(pte) & SRMMU_PTE_PMASK) << 4); }
 
-static int srmmu_pte_none(pte_t pte)          
+static inline int srmmu_pte_none(pte_t pte)
 { return !(pte_val(pte) & 0xFFFFFFF); }
-static int srmmu_pte_present(pte_t pte)
+static inline int srmmu_pte_present(pte_t pte)
 { return ((pte_val(pte) & SRMMU_ET_MASK) == SRMMU_ET_PTE); }
 
-static void srmmu_pte_clear(pte_t *ptep)      { set_pte(ptep, __pte(0)); }
+static inline void srmmu_pte_clear(pte_t *ptep)      { set_pte(ptep, __pte(0)); }
 
-static int srmmu_pmd_none(pmd_t pmd)          
+static inline int srmmu_pmd_none(pmd_t pmd)
 { return !(pmd_val(pmd) & 0xFFFFFFF); }
-static int srmmu_pmd_bad(pmd_t pmd)
+static inline int srmmu_pmd_bad(pmd_t pmd)
 { return (pmd_val(pmd) & SRMMU_ET_MASK) != SRMMU_ET_PTD; }
 
-static int srmmu_pmd_present(pmd_t pmd)
+static inline int srmmu_pmd_present(pmd_t pmd)
 { return ((pmd_val(pmd) & SRMMU_ET_MASK) == SRMMU_ET_PTD); }
 
-static void srmmu_pmd_clear(pmd_t *pmdp)      { set_pte((pte_t *)pmdp, __pte(0)); }
+static inline void srmmu_pmd_clear(pmd_t *pmdp)      { set_pte((pte_t *)pmdp, __pte(0)); }
 
-static int srmmu_pgd_none(pgd_t pgd)          
+static inline int srmmu_pgd_none(pgd_t pgd)          
 { return !(pgd_val(pgd) & 0xFFFFFFF); }
 
-static int srmmu_pgd_bad(pgd_t pgd)
+static inline int srmmu_pgd_bad(pgd_t pgd)
 { return (pgd_val(pgd) & SRMMU_ET_MASK) != SRMMU_ET_PTD; }
 
-static int srmmu_pgd_present(pgd_t pgd)
+static inline int srmmu_pgd_present(pgd_t pgd)
 { return ((pgd_val(pgd) & SRMMU_ET_MASK) == SRMMU_ET_PTD); }
 
-static void srmmu_pgd_clear(pgd_t * pgdp)     { set_pte((pte_t *)pgdp, __pte(0)); }
+static inline void srmmu_pgd_clear(pgd_t * pgdp)     { set_pte((pte_t *)pgdp, __pte(0)); }
 
-static int srmmu_pte_write(pte_t pte)         { return pte_val(pte) & SRMMU_WRITE; }
-static int srmmu_pte_dirty(pte_t pte)         { return pte_val(pte) & SRMMU_DIRTY; }
-static int srmmu_pte_young(pte_t pte)         { return pte_val(pte) & SRMMU_REF; }
+static inline int srmmu_pte_write(pte_t pte)         { return pte_val(pte) & SRMMU_WRITE; }
+static inline int srmmu_pte_dirty(pte_t pte)         { return pte_val(pte) & SRMMU_DIRTY; }
+static inline int srmmu_pte_young(pte_t pte)         { return pte_val(pte) & SRMMU_REF; }
 
-static pte_t srmmu_pte_wrprotect(pte_t pte)   { return __pte(pte_val(pte) & ~SRMMU_WRITE);}
-static pte_t srmmu_pte_mkclean(pte_t pte)     { return __pte(pte_val(pte) & ~SRMMU_DIRTY);}
-static pte_t srmmu_pte_mkold(pte_t pte)       { return __pte(pte_val(pte) & ~SRMMU_REF);}
-static pte_t srmmu_pte_mkwrite(pte_t pte)     { return __pte(pte_val(pte) | SRMMU_WRITE);}
-static pte_t srmmu_pte_mkdirty(pte_t pte)     { return __pte(pte_val(pte) | SRMMU_DIRTY);}
-static pte_t srmmu_pte_mkyoung(pte_t pte)     { return __pte(pte_val(pte) | SRMMU_REF);}
+static inline pte_t srmmu_pte_wrprotect(pte_t pte)   { return __pte(pte_val(pte) & ~SRMMU_WRITE);}
+static inline pte_t srmmu_pte_mkclean(pte_t pte)     { return __pte(pte_val(pte) & ~SRMMU_DIRTY);}
+static inline pte_t srmmu_pte_mkold(pte_t pte)       { return __pte(pte_val(pte) & ~SRMMU_REF);}
+static inline pte_t srmmu_pte_mkwrite(pte_t pte)     { return __pte(pte_val(pte) | SRMMU_WRITE);}
+static inline pte_t srmmu_pte_mkdirty(pte_t pte)     { return __pte(pte_val(pte) | SRMMU_DIRTY);}
+static inline pte_t srmmu_pte_mkyoung(pte_t pte)     { return __pte(pte_val(pte) | SRMMU_REF);}
 
 /*
  * Conversion functions: convert a page and protection to a page entry,
@@ -307,37 +328,37 @@ static void srmmu_c_pmd_set(pmd_t * pmdp, pte_t * ptep)
 	set_pte((pte_t *)pmdp, (SRMMU_ET_PTD | (srmmu_c_v2p((unsigned long) ptep) >> 4)));
 }
 
-static pte_t srmmu_pte_modify(pte_t pte, pgprot_t newprot)
+static inline pte_t srmmu_pte_modify(pte_t pte, pgprot_t newprot)
 {
 	return __pte((pte_val(pte) & SRMMU_CHG_MASK) | pgprot_val(newprot));
 }
 
 /* to find an entry in a top-level page table... */
-static pgd_t *srmmu_pgd_offset(struct mm_struct * mm, unsigned long address)
+static inline pgd_t *srmmu_pgd_offset(struct mm_struct * mm, unsigned long address)
 {
 	return mm->pgd + ((address >> SRMMU_PGDIR_SHIFT) & (SRMMU_PTRS_PER_PGD - 1));
 }
 
 /* Find an entry in the second-level page table.. */
-static pmd_t *srmmu_pmd_offset(pgd_t * dir, unsigned long address)
+static inline pmd_t *srmmu_pmd_offset(pgd_t * dir, unsigned long address)
 {
 	return (pmd_t *) srmmu_pgd_page(*dir) + ((address >> SRMMU_PMD_SHIFT) & (SRMMU_PTRS_PER_PMD - 1));
 }
 
 /* Find an entry in the third-level page table.. */ 
-static pte_t *srmmu_pte_offset(pmd_t * dir, unsigned long address)
+static inline pte_t *srmmu_pte_offset(pmd_t * dir, unsigned long address)
 {
 	return (pte_t *) srmmu_pmd_page(*dir) + ((address >> PAGE_SHIFT) & (SRMMU_PTRS_PER_PTE - 1));
 }
 
 /* Find an entry in the second-level page table.. */
-static pmd_t *srmmu_c_pmd_offset(pgd_t * dir, unsigned long address)
+static inline pmd_t *srmmu_c_pmd_offset(pgd_t * dir, unsigned long address)
 {
 	return (pmd_t *) srmmu_c_pgd_page(*dir) + ((address >> SRMMU_PMD_SHIFT) & (SRMMU_PTRS_PER_PMD - 1));
 }
 
 /* Find an entry in the third-level page table.. */ 
-static pte_t *srmmu_c_pte_offset(pmd_t * dir, unsigned long address)
+static inline pte_t *srmmu_c_pte_offset(pmd_t * dir, unsigned long address)
 {
 	return (pte_t *) srmmu_c_pmd_page(*dir) + ((address >> PAGE_SHIFT) & (SRMMU_PTRS_PER_PTE - 1));
 }
@@ -1221,12 +1242,10 @@ static void cypress_flush_chunk(unsigned long chunk)
 	cypress_flush_page_to_ram(chunk);
 }
 
-#if NOTUSED
 /* Cypress is also IO cache coherent. */
 static void cypress_flush_page_for_dma(unsigned long page)
 {
 }
-#endif
 
 /* Cypress has unified L2 VIPT, from which both instructions and data
  * are stored.  It does not have an onboard icache of any sort, therefore
@@ -1902,6 +1921,10 @@ check_and_return:
 	MKTRACE(("success\n"));
 	init_task.mm->mmap->vm_start = page_offset = low_base;
 	stack_top = page_offset - PAGE_SIZE;
+	BTFIXUPSET_SETHI(page_offset, low_base);
+	BTFIXUPSET_SETHI(stack_top, page_offset - PAGE_SIZE);
+	BTFIXUPSET_SIMM13(user_ptrs_per_pgd, page_offset / SRMMU_PGDIR_SIZE);
+	
 #if 1
 	for(entry = 0; srmmu_map[entry].size; entry++) {
 		printk("[%d]: v[%08lx,%08lx](%lx) p[%08lx]\n", entry,
@@ -1928,7 +1951,7 @@ check_and_return:
 			srmmu_p2v_hash[srmmu_ahashfn(addr)] = &srmmu_map[entry];
 	}
 
-	page_contig_offset = page_offset - (0xfd000000 - KERNBASE);
+	BTFIXUPSET_SETHI(page_contig_offset, page_offset - (0xfd000000 - KERNBASE));
 	phys_mem_contig = 1;
 	for(entry = 0; srmmu_map[entry].size; entry++)
 		if (srmmu_map[entry].pbase != srmmu_c_v2p (srmmu_map[entry].vbase)) {
@@ -1937,21 +1960,22 @@ check_and_return:
 		}
 	if (phys_mem_contig) {
 		printk ("SRMMU: Physical memory is contiguous, bypassing VA<->PA hashes\n");
-		pte_page = srmmu_c_pte_page;
-		pmd_page = srmmu_c_pmd_page;
-		pgd_page = srmmu_c_pgd_page;
-		mk_pte = srmmu_c_mk_pte;
-		pte_offset = srmmu_c_pte_offset;
-		pmd_offset = srmmu_c_pmd_offset;
-		if (ctxd_set == srmmu_ctxd_set)
-			ctxd_set = srmmu_c_ctxd_set;
-		pgd_set = srmmu_c_pgd_set;
-		pmd_set = srmmu_c_pmd_set;
-		mmu_v2p = srmmu_c_v2p;
-		mmu_p2v = srmmu_c_p2v;
-		if (flush_chunk == viking_flush_chunk)
-			flush_chunk = viking_c_flush_chunk;
+		BTFIXUPSET_CALL(pte_page, srmmu_c_pte_page, BTFIXUPCALL_NORM);
+		BTFIXUPSET_CALL(pmd_page, srmmu_c_pmd_page, BTFIXUPCALL_NORM);
+		BTFIXUPSET_CALL(pgd_page, srmmu_c_pgd_page, BTFIXUPCALL_NORM);
+		BTFIXUPSET_CALL(mk_pte, srmmu_c_mk_pte, BTFIXUPCALL_NORM);
+		BTFIXUPSET_CALL(pte_offset, srmmu_c_pte_offset, BTFIXUPCALL_NORM);
+		BTFIXUPSET_CALL(pmd_offset, srmmu_c_pmd_offset, BTFIXUPCALL_NORM);
+		if (BTFIXUPVAL_CALL(ctxd_set) == (unsigned long)srmmu_ctxd_set)
+			BTFIXUPSET_CALL(ctxd_set, srmmu_c_ctxd_set, BTFIXUPCALL_NORM);
+		BTFIXUPSET_CALL(pgd_set, srmmu_c_pgd_set, BTFIXUPCALL_NORM);
+		BTFIXUPSET_CALL(pmd_set, srmmu_c_pmd_set, BTFIXUPCALL_NORM);
+		BTFIXUPSET_CALL(mmu_v2p, srmmu_c_v2p, BTFIXUPCALL_NORM);
+		BTFIXUPSET_CALL(mmu_p2v, srmmu_c_p2v, BTFIXUPCALL_NORM);
+		if (BTFIXUPVAL_CALL(flush_chunk) == (unsigned long)viking_flush_chunk)
+			BTFIXUPSET_CALL(flush_chunk, viking_c_flush_chunk, BTFIXUPCALL_NORM);
 	}
+	btfixup();
 	
 	if (sparc_cpu_model == sun4d) {
 		int i, j = -1;
@@ -2005,7 +2029,7 @@ extern unsigned long sparc_context_init(unsigned long, int);
 extern int physmem_mapped_contig;
 extern int linux_num_cpus;
 
-void (*poke_srmmu)(void);
+void (*poke_srmmu)(void) __initdata = NULL;
 
 __initfunc(unsigned long srmmu_paging_init(unsigned long start_mem, unsigned long end_mem))
 {
@@ -2059,7 +2083,7 @@ __initfunc(unsigned long srmmu_paging_init(unsigned long start_mem, unsigned lon
 	start_mem = PAGE_ALIGN(mempool);
 
 	flush_cache_all();
-	if(flush_page_for_dma == viking_flush_page) {
+	if(BTFIXUPVAL_CALL(flush_page_for_dma) == (unsigned long)viking_flush_page) {
 		unsigned long start = ptables_start;
 		unsigned long end = start_mem;
 
@@ -2302,29 +2326,32 @@ __initfunc(static void init_hypersparc(void))
 
 	init_vac_layout();
 
-	set_pte = srmmu_set_pte_nocache_hyper;
-	flush_cache_all = hypersparc_flush_cache_all;
-	flush_cache_mm = hypersparc_flush_cache_mm;
-	flush_cache_range = hypersparc_flush_cache_range;
-	flush_cache_page = hypersparc_flush_cache_page;
+	BTFIXUPSET_CALL(set_pte, srmmu_set_pte_nocache_hyper, BTFIXUPCALL_NORM);
+	BTFIXUPSET_CALL(pte_clear, srmmu_pte_clear, BTFIXUPCALL_NORM);
+	BTFIXUPSET_CALL(pmd_clear, srmmu_pmd_clear, BTFIXUPCALL_NORM);
+	BTFIXUPSET_CALL(pgd_clear, srmmu_pgd_clear, BTFIXUPCALL_NORM);
+	BTFIXUPSET_CALL(flush_cache_all, hypersparc_flush_cache_all, BTFIXUPCALL_NORM);
+	BTFIXUPSET_CALL(flush_cache_mm, hypersparc_flush_cache_mm, BTFIXUPCALL_NORM);
+	BTFIXUPSET_CALL(flush_cache_range, hypersparc_flush_cache_range, BTFIXUPCALL_NORM);
+	BTFIXUPSET_CALL(flush_cache_page, hypersparc_flush_cache_page, BTFIXUPCALL_NORM);
 
-	flush_tlb_all = hypersparc_flush_tlb_all;
-	flush_tlb_mm = hypersparc_flush_tlb_mm;
-	flush_tlb_range = hypersparc_flush_tlb_range;
-	flush_tlb_page = hypersparc_flush_tlb_page;
+	BTFIXUPSET_CALL(flush_tlb_all, hypersparc_flush_tlb_all, BTFIXUPCALL_NORM);
+	BTFIXUPSET_CALL(flush_tlb_mm, hypersparc_flush_tlb_mm, BTFIXUPCALL_NORM);
+	BTFIXUPSET_CALL(flush_tlb_range, hypersparc_flush_tlb_range, BTFIXUPCALL_NORM);
+	BTFIXUPSET_CALL(flush_tlb_page, hypersparc_flush_tlb_page, BTFIXUPCALL_NORM);
 
-	flush_page_to_ram = hypersparc_flush_page_to_ram;
-	flush_sig_insns = hypersparc_flush_sig_insns;
-	flush_page_for_dma = NULL /* hypersparc_flush_page_for_dma */;
+	BTFIXUPSET_CALL(flush_page_to_ram, hypersparc_flush_page_to_ram, BTFIXUPCALL_NORM);
+	BTFIXUPSET_CALL(flush_sig_insns, hypersparc_flush_sig_insns, BTFIXUPCALL_NORM);
+	BTFIXUPSET_CALL(flush_page_for_dma, hypersparc_flush_page_for_dma, BTFIXUPCALL_NOP);
 
-	flush_chunk = hypersparc_flush_chunk; /* local flush _only_ */
+	BTFIXUPSET_CALL(flush_chunk, hypersparc_flush_chunk, BTFIXUPCALL_NORM); /* local flush _only_ */
 
-	ctxd_set = hypersparc_ctxd_set;
-	switch_to_context = hypersparc_switch_to_context;
-	init_new_context = hypersparc_init_new_context;
-	destroy_context = hypersparc_destroy_context;
-	update_mmu_cache = srmmu_vac_update_mmu_cache;
-	sparc_update_rootmmu_dir = hypersparc_update_rootmmu_dir;
+	BTFIXUPSET_CALL(ctxd_set, hypersparc_ctxd_set, BTFIXUPCALL_NORM);
+	BTFIXUPSET_CALL(switch_to_context, hypersparc_switch_to_context, BTFIXUPCALL_NORM);
+	BTFIXUPSET_CALL(init_new_context, hypersparc_init_new_context, BTFIXUPCALL_NORM);
+	BTFIXUPSET_CALL(destroy_context, hypersparc_destroy_context, BTFIXUPCALL_NORM);
+	BTFIXUPSET_CALL(update_mmu_cache, srmmu_vac_update_mmu_cache, BTFIXUPCALL_NORM);
+	BTFIXUPSET_CALL(sparc_update_rootmmu_dir, hypersparc_update_rootmmu_dir, BTFIXUPCALL_NORM);
 	poke_srmmu = poke_hypersparc;
 
 	hypersparc_setup_blockops();
@@ -2373,25 +2400,28 @@ __initfunc(static void init_cypress_common(void))
 {
 	init_vac_layout();
 
-	set_pte = srmmu_set_pte_nocache_cypress;
-	flush_cache_all = cypress_flush_cache_all;
-	flush_cache_mm = cypress_flush_cache_mm;
-	flush_cache_range = cypress_flush_cache_range;
-	flush_cache_page = cypress_flush_cache_page;
+	BTFIXUPSET_CALL(set_pte, srmmu_set_pte_nocache_cypress, BTFIXUPCALL_NORM);
+	BTFIXUPSET_CALL(pte_clear, srmmu_pte_clear, BTFIXUPCALL_NORM);
+	BTFIXUPSET_CALL(pmd_clear, srmmu_pmd_clear, BTFIXUPCALL_NORM);
+	BTFIXUPSET_CALL(pgd_clear, srmmu_pgd_clear, BTFIXUPCALL_NORM);
+	BTFIXUPSET_CALL(flush_cache_all, cypress_flush_cache_all, BTFIXUPCALL_NORM);
+	BTFIXUPSET_CALL(flush_cache_mm, cypress_flush_cache_mm, BTFIXUPCALL_NORM);
+	BTFIXUPSET_CALL(flush_cache_range, cypress_flush_cache_range, BTFIXUPCALL_NORM);
+	BTFIXUPSET_CALL(flush_cache_page, cypress_flush_cache_page, BTFIXUPCALL_NORM);
 
-	flush_tlb_all = cypress_flush_tlb_all;
-	flush_tlb_mm = cypress_flush_tlb_mm;
-	flush_tlb_page = cypress_flush_tlb_page;
-	flush_tlb_range = cypress_flush_tlb_range;
+	BTFIXUPSET_CALL(flush_tlb_all, cypress_flush_tlb_all, BTFIXUPCALL_NORM);
+	BTFIXUPSET_CALL(flush_tlb_mm, cypress_flush_tlb_mm, BTFIXUPCALL_NORM);
+	BTFIXUPSET_CALL(flush_tlb_page, cypress_flush_tlb_page, BTFIXUPCALL_NORM);
+	BTFIXUPSET_CALL(flush_tlb_range, cypress_flush_tlb_range, BTFIXUPCALL_NORM);
 
-	flush_chunk = cypress_flush_chunk; /* local flush _only_ */
+	BTFIXUPSET_CALL(flush_chunk, cypress_flush_chunk, BTFIXUPCALL_NORM); /* local flush _only_ */
 
-	flush_page_to_ram = cypress_flush_page_to_ram;
-	flush_sig_insns = cypress_flush_sig_insns;
-	flush_page_for_dma = NULL /* cypress_flush_page_for_dma */;
-	sparc_update_rootmmu_dir = cypress_update_rootmmu_dir;
+	BTFIXUPSET_CALL(flush_page_to_ram, cypress_flush_page_to_ram, BTFIXUPCALL_NORM);
+	BTFIXUPSET_CALL(flush_sig_insns, cypress_flush_sig_insns, BTFIXUPCALL_NOP);
+	BTFIXUPSET_CALL(flush_page_for_dma, cypress_flush_page_for_dma, BTFIXUPCALL_NOP);
+	BTFIXUPSET_CALL(sparc_update_rootmmu_dir, cypress_update_rootmmu_dir, BTFIXUPCALL_NORM);
 
-	update_mmu_cache = srmmu_vac_update_mmu_cache;
+	BTFIXUPSET_CALL(update_mmu_cache, srmmu_vac_update_mmu_cache, BTFIXUPCALL_NORM);
 	poke_srmmu = poke_cypress;
 }
 
@@ -2487,21 +2517,21 @@ __initfunc(static void init_swift(void))
 		break;
 	};
 
-	flush_cache_all = swift_flush_cache_all;
-	flush_cache_mm = swift_flush_cache_mm;
-	flush_cache_page = swift_flush_cache_page;
-	flush_cache_range = swift_flush_cache_range;
+	BTFIXUPSET_CALL(flush_cache_all, swift_flush_cache_all, BTFIXUPCALL_NORM);
+	BTFIXUPSET_CALL(flush_cache_mm, swift_flush_cache_mm, BTFIXUPCALL_NORM);
+	BTFIXUPSET_CALL(flush_cache_page, swift_flush_cache_page, BTFIXUPCALL_NORM);
+	BTFIXUPSET_CALL(flush_cache_range, swift_flush_cache_range, BTFIXUPCALL_NORM);
 
-	flush_chunk = swift_flush_chunk; /* local flush _only_ */
+	BTFIXUPSET_CALL(flush_chunk, swift_flush_chunk, BTFIXUPCALL_NOP); /* local flush _only_ */
 
-	flush_tlb_all = swift_flush_tlb_all;
-	flush_tlb_mm = swift_flush_tlb_mm;
-	flush_tlb_page = swift_flush_tlb_page;
-	flush_tlb_range = swift_flush_tlb_range;
+	BTFIXUPSET_CALL(flush_tlb_all, swift_flush_tlb_all, BTFIXUPCALL_NORM);
+	BTFIXUPSET_CALL(flush_tlb_mm, swift_flush_tlb_mm, BTFIXUPCALL_NORM);
+	BTFIXUPSET_CALL(flush_tlb_page, swift_flush_tlb_page, BTFIXUPCALL_NORM);
+	BTFIXUPSET_CALL(flush_tlb_range, swift_flush_tlb_range, BTFIXUPCALL_NORM);
 
-	flush_page_to_ram = swift_flush_page_to_ram;
-	flush_sig_insns = swift_flush_sig_insns;
-	flush_page_for_dma = swift_flush_page_for_dma;
+	BTFIXUPSET_CALL(flush_page_to_ram, swift_flush_page_to_ram, BTFIXUPCALL_NOP);
+	BTFIXUPSET_CALL(flush_sig_insns, swift_flush_sig_insns, BTFIXUPCALL_NORM);
+	BTFIXUPSET_CALL(flush_page_for_dma, swift_flush_page_for_dma, BTFIXUPCALL_NORM);
 
 	/* Are you now convinced that the Swift is one of the
 	 * biggest VLSI abortions of all time?  Bravo Fujitsu!
@@ -2515,6 +2545,7 @@ __initfunc(static void init_swift(void))
 /* turbosparc.S */
 extern void turbosparc_flush_cache_all(void);
 extern void turbosparc_flush_sig_insns(struct mm_struct *mm, unsigned long insn_addr);
+extern void turbosparc_flush_page_for_dma(unsigned long page);
 
 __initfunc(static void poke_turbosparc(void))
 {
@@ -2560,26 +2591,26 @@ __initfunc(static void init_turbosparc(void))
 	srmmu_name = "Fujitsu TurboSparc";
 	srmmu_modtype = TurboSparc;
 
-	flush_cache_all = turbosparc_flush_cache_all;
-	flush_cache_mm = hypersparc_flush_cache_mm;
-	flush_cache_page = hypersparc_flush_cache_page;
-	flush_cache_range = hypersparc_flush_cache_range;
+	BTFIXUPSET_CALL(flush_cache_all, turbosparc_flush_cache_all, BTFIXUPCALL_NORM);
+	BTFIXUPSET_CALL(flush_cache_mm, hypersparc_flush_cache_mm, BTFIXUPCALL_NORM);
+	BTFIXUPSET_CALL(flush_cache_page, hypersparc_flush_cache_page, BTFIXUPCALL_NORM);
+	BTFIXUPSET_CALL(flush_cache_range, hypersparc_flush_cache_range, BTFIXUPCALL_NORM);
 
-	flush_tlb_all = hypersparc_flush_tlb_all;
-	flush_tlb_mm = hypersparc_flush_tlb_mm;
-	flush_tlb_page = hypersparc_flush_tlb_page;
-	flush_tlb_range = hypersparc_flush_tlb_range;
+	BTFIXUPSET_CALL(flush_tlb_all, hypersparc_flush_tlb_all, BTFIXUPCALL_NORM);
+	BTFIXUPSET_CALL(flush_tlb_mm, hypersparc_flush_tlb_mm, BTFIXUPCALL_NORM);
+	BTFIXUPSET_CALL(flush_tlb_page, hypersparc_flush_tlb_page, BTFIXUPCALL_NORM);
+	BTFIXUPSET_CALL(flush_tlb_range, hypersparc_flush_tlb_range, BTFIXUPCALL_NORM);
 
 #ifdef TURBOSPARC_WRITEBACK
-	flush_page_to_ram = hypersparc_flush_page_to_ram;
-	flush_chunk = hypersparc_flush_chunk;
+	BTFIXUPSET_CALL(flush_page_to_ram, hypersparc_flush_page_to_ram, BTFIXUPCALL_NORM);
+	BTFIXUPSET_CALL(flush_chunk, hypersparc_flush_chunk, BTFIXUPCALL_NORM);
 #else
-	flush_page_to_ram = swift_flush_page_to_ram;
-	flush_chunk = swift_flush_chunk;
+	BTFIXUPSET_CALL(flush_page_to_ram, swift_flush_page_to_ram, BTFIXUPCALL_NOP);
+	BTFIXUPSET_CALL(flush_chunk, swift_flush_chunk, BTFIXUPCALL_NOP);
 #endif
 
-	flush_sig_insns = turbosparc_flush_sig_insns;
-	flush_page_for_dma = NULL /* turbosparc_flush_page_for_dma */;
+	BTFIXUPSET_CALL(flush_sig_insns, turbosparc_flush_sig_insns, BTFIXUPCALL_NOP);
+	BTFIXUPSET_CALL(flush_page_for_dma, turbosparc_flush_page_for_dma, BTFIXUPCALL_NOP);
 
 	poke_srmmu = poke_turbosparc;
 }
@@ -2605,21 +2636,21 @@ __initfunc(static void init_tsunami(void))
 	srmmu_name = "TI Tsunami";
 	srmmu_modtype = Tsunami;
 
-	flush_cache_all = tsunami_flush_cache_all;
-	flush_cache_mm = tsunami_flush_cache_mm;
-	flush_cache_page = tsunami_flush_cache_page;
-	flush_cache_range = tsunami_flush_cache_range;
+	BTFIXUPSET_CALL(flush_cache_all, tsunami_flush_cache_all, BTFIXUPCALL_NORM);
+	BTFIXUPSET_CALL(flush_cache_mm, tsunami_flush_cache_mm, BTFIXUPCALL_NORM);
+	BTFIXUPSET_CALL(flush_cache_page, tsunami_flush_cache_page, BTFIXUPCALL_NORM);
+	BTFIXUPSET_CALL(flush_cache_range, tsunami_flush_cache_range, BTFIXUPCALL_NORM);
 
-	flush_chunk = tsunami_flush_chunk; /* local flush _only_ */
+	BTFIXUPSET_CALL(flush_chunk, tsunami_flush_chunk, BTFIXUPCALL_NOP); /* local flush _only_ */
 
-	flush_tlb_all = tsunami_flush_tlb_all;
-	flush_tlb_mm = tsunami_flush_tlb_mm;
-	flush_tlb_page = tsunami_flush_tlb_page;
-	flush_tlb_range = tsunami_flush_tlb_range;
+	BTFIXUPSET_CALL(flush_tlb_all, tsunami_flush_tlb_all, BTFIXUPCALL_NORM);
+	BTFIXUPSET_CALL(flush_tlb_mm, tsunami_flush_tlb_mm, BTFIXUPCALL_NORM);
+	BTFIXUPSET_CALL(flush_tlb_page, tsunami_flush_tlb_page, BTFIXUPCALL_NORM);
+	BTFIXUPSET_CALL(flush_tlb_range, tsunami_flush_tlb_range, BTFIXUPCALL_NORM);
 
-	flush_page_to_ram = tsunami_flush_page_to_ram;
-	flush_sig_insns = tsunami_flush_sig_insns;
-	flush_page_for_dma = tsunami_flush_page_for_dma;
+	BTFIXUPSET_CALL(flush_page_to_ram, tsunami_flush_page_to_ram, BTFIXUPCALL_NOP);
+	BTFIXUPSET_CALL(flush_sig_insns, tsunami_flush_sig_insns, BTFIXUPCALL_NORM);
+	BTFIXUPSET_CALL(flush_page_for_dma, tsunami_flush_page_for_dma, BTFIXUPCALL_NORM);
 
 	poke_srmmu = poke_tsunami;
 }
@@ -2668,13 +2699,14 @@ __initfunc(static void poke_viking(void))
 
 #ifdef __SMP__
 	/* Avoid unnecessary cross calls. */
-	flush_cache_all = local_flush_cache_all;
-	flush_cache_mm = local_flush_cache_mm;
-	flush_cache_range = local_flush_cache_range;
-	flush_cache_page = local_flush_cache_page;
-	flush_page_to_ram = local_flush_page_to_ram;
-	flush_sig_insns = local_flush_sig_insns;
-	flush_page_for_dma = local_flush_page_for_dma;
+	BTFIXUPCOPY_CALL(flush_cache_all, local_flush_cache_all);
+	BTFIXUPCOPY_CALL(flush_cache_mm, local_flush_cache_mm);
+	BTFIXUPCOPY_CALL(flush_cache_range, local_flush_cache_range);
+	BTFIXUPCOPY_CALL(flush_cache_page, local_flush_cache_page);
+	BTFIXUPCOPY_CALL(flush_page_to_ram, local_flush_page_to_ram);
+	BTFIXUPCOPY_CALL(flush_sig_insns, local_flush_sig_insns);
+	BTFIXUPCOPY_CALL(flush_page_for_dma, local_flush_page_for_dma);
+	btfixup();
 #endif
 }
 
@@ -2695,10 +2727,13 @@ __initfunc(static void init_viking(void))
 
 		msi_set_sync();
 
-		set_pte = srmmu_set_pte_nocache_viking;
-		sparc_update_rootmmu_dir = viking_update_rootmmu_dir;
+		BTFIXUPSET_CALL(set_pte, srmmu_set_pte_nocache_viking, BTFIXUPCALL_NORM);
+		BTFIXUPSET_CALL(pte_clear, srmmu_pte_clear, BTFIXUPCALL_NORM);
+		BTFIXUPSET_CALL(pmd_clear, srmmu_pmd_clear, BTFIXUPCALL_NORM);
+		BTFIXUPSET_CALL(pgd_clear, srmmu_pgd_clear, BTFIXUPCALL_NORM);
+		BTFIXUPSET_CALL(sparc_update_rootmmu_dir, viking_update_rootmmu_dir, BTFIXUPCALL_NORM);
 
-		flush_chunk = viking_flush_chunk; /* local flush _only_ */
+		BTFIXUPSET_CALL(flush_chunk, viking_flush_chunk, BTFIXUPCALL_NORM); /* local flush _only_ */
 
 		/* We need this to make sure old viking takes no hits
 		 * on it's cache for dma snoops to workaround the
@@ -2706,7 +2741,7 @@ __initfunc(static void init_viking(void))
 		 * This is only necessary because of the new way in
 		 * which we use the IOMMU.
 		 */
-		flush_page_for_dma = viking_flush_page;
+		BTFIXUPSET_CALL(flush_page_for_dma, viking_flush_page, BTFIXUPCALL_NORM);
 		/* Also, this is so far the only chip which actually uses
 		   the page argument to flush_page_for_dma */
 		flush_page_for_dma_global = 0;
@@ -2714,24 +2749,25 @@ __initfunc(static void init_viking(void))
 		srmmu_name = "TI Viking/MXCC";
 		viking_mxcc_present = 1;
 
-		flush_chunk = viking_mxcc_flush_chunk; /* local flush _only_ */
+		BTFIXUPSET_CALL(flush_chunk, viking_mxcc_flush_chunk, BTFIXUPCALL_NOP); /* local flush _only_ */
 
 		/* MXCC vikings lack the DMA snooping bug. */
-		flush_page_for_dma = NULL /* viking_flush_page_for_dma */;
+		BTFIXUPSET_CALL(flush_page_for_dma, viking_flush_page_for_dma, BTFIXUPCALL_NOP);
 	}
 
-	flush_cache_all = viking_flush_cache_all;
-	flush_cache_mm = viking_flush_cache_mm;
-	flush_cache_page = viking_flush_cache_page;
-	flush_cache_range = viking_flush_cache_range;
+	/* flush_cache_* are nops */
+	BTFIXUPSET_CALL(flush_cache_all, viking_flush_cache_all, BTFIXUPCALL_NOP);
+	BTFIXUPSET_CALL(flush_cache_mm, viking_flush_cache_mm, BTFIXUPCALL_NOP);
+	BTFIXUPSET_CALL(flush_cache_page, viking_flush_cache_page, BTFIXUPCALL_NOP);
+	BTFIXUPSET_CALL(flush_cache_range, viking_flush_cache_range, BTFIXUPCALL_NOP);
 
-	flush_tlb_all = viking_flush_tlb_all;
-	flush_tlb_mm = viking_flush_tlb_mm;
-	flush_tlb_page = viking_flush_tlb_page;
-	flush_tlb_range = viking_flush_tlb_range;
+	BTFIXUPSET_CALL(flush_tlb_all, viking_flush_tlb_all, BTFIXUPCALL_NORM);
+	BTFIXUPSET_CALL(flush_tlb_mm, viking_flush_tlb_mm, BTFIXUPCALL_NORM);
+	BTFIXUPSET_CALL(flush_tlb_page, viking_flush_tlb_page, BTFIXUPCALL_NORM);
+	BTFIXUPSET_CALL(flush_tlb_range, viking_flush_tlb_range, BTFIXUPCALL_NORM);
 
-	flush_page_to_ram = viking_flush_page_to_ram;
-	flush_sig_insns = viking_flush_sig_insns;
+	BTFIXUPSET_CALL(flush_page_to_ram, viking_flush_page_to_ram, BTFIXUPCALL_NOP);
+	BTFIXUPSET_CALL(flush_sig_insns, viking_flush_sig_insns, BTFIXUPCALL_NOP);
 
 	poke_srmmu = poke_viking;
 }
@@ -2860,7 +2896,7 @@ __initfunc(static void patch_window_trap_handlers(void))
 /* Local cross-calls. */
 static void smp_flush_page_for_dma(unsigned long page)
 {
-	xc1((smpfunc_t) local_flush_page_for_dma, page);
+	xc1((smpfunc_t) BTFIXUP_CALL(local_flush_page_for_dma), page);
 }
 
 #endif
@@ -2872,103 +2908,101 @@ __initfunc(void ld_mmu_srmmu(void))
 	extern void ld_mmu_iounit(void);
 	
 	/* First the constants */
-	pmd_shift = SRMMU_PMD_SHIFT;
-	pmd_size = SRMMU_PMD_SIZE;
-	pmd_mask = SRMMU_PMD_MASK;
-	pgdir_shift = SRMMU_PGDIR_SHIFT;
-	pgdir_size = SRMMU_PGDIR_SIZE;
-	pgdir_mask = SRMMU_PGDIR_MASK;
+	BTFIXUPSET_SIMM13(pmd_shift, SRMMU_PMD_SHIFT);
+	BTFIXUPSET_SETHI(pmd_size, SRMMU_PMD_SIZE);
+	BTFIXUPSET_SETHI(pmd_mask, SRMMU_PMD_MASK);
+	BTFIXUPSET_SIMM13(pgdir_shift, SRMMU_PGDIR_SHIFT);
+	BTFIXUPSET_SETHI(pgdir_size, SRMMU_PGDIR_SIZE);
+	BTFIXUPSET_SETHI(pgdir_mask, SRMMU_PGDIR_MASK);
 
-	ptrs_per_pte = SRMMU_PTRS_PER_PTE;
-	ptrs_per_pmd = SRMMU_PTRS_PER_PMD;
-	ptrs_per_pgd = SRMMU_PTRS_PER_PGD;
+	BTFIXUPSET_SIMM13(ptrs_per_pte, SRMMU_PTRS_PER_PTE);
+	BTFIXUPSET_SIMM13(ptrs_per_pmd, SRMMU_PTRS_PER_PMD);
+	BTFIXUPSET_SIMM13(ptrs_per_pgd, SRMMU_PTRS_PER_PGD);
 
-	page_none = SRMMU_PAGE_NONE;
-	page_shared = SRMMU_PAGE_SHARED;
-	page_copy = SRMMU_PAGE_COPY;
-	page_readonly = SRMMU_PAGE_RDONLY;
-	page_kernel = SRMMU_PAGE_KERNEL;
+	BTFIXUPSET_INT(page_none, pgprot_val(SRMMU_PAGE_NONE));
+	BTFIXUPSET_INT(page_shared, pgprot_val(SRMMU_PAGE_SHARED));
+	BTFIXUPSET_INT(page_copy, pgprot_val(SRMMU_PAGE_COPY));
+	BTFIXUPSET_INT(page_readonly, pgprot_val(SRMMU_PAGE_RDONLY));
+	BTFIXUPSET_INT(page_kernel, pgprot_val(SRMMU_PAGE_KERNEL));
 	pg_iobits = SRMMU_VALID | SRMMU_WRITE | SRMMU_REF;
 	
-	get_pte_fast = srmmu_get_pte_fast;
-	get_pmd_fast = srmmu_get_pmd_fast;
-	get_pgd_fast = srmmu_get_pgd_fast;
-	free_pte_slow = srmmu_free_pte_slow;
-	free_pmd_slow = srmmu_free_pmd_slow;
-	free_pgd_slow = srmmu_free_pgd_slow;
-	    
 	/* Functions */
-	set_pte = srmmu_set_pte_cacheable;
-	init_new_context = srmmu_init_new_context;
-	switch_to_context = srmmu_switch_to_context;
-	pmd_align = srmmu_pmd_align;
-	pgdir_align = srmmu_pgdir_align;
-	vmalloc_start = srmmu_vmalloc_start;
+	BTFIXUPSET_CALL(get_pte_fast, srmmu_get_pte_fast, BTFIXUPCALL_RETINT(0));
+	BTFIXUPSET_CALL(get_pmd_fast, srmmu_get_pmd_fast, BTFIXUPCALL_RETINT(0));
+	BTFIXUPSET_CALL(get_pgd_fast, srmmu_get_pgd_fast, BTFIXUPCALL_RETINT(0));
+	BTFIXUPSET_CALL(free_pte_slow, srmmu_free_pte_slow, BTFIXUPCALL_NOP);
+	BTFIXUPSET_CALL(free_pmd_slow, srmmu_free_pmd_slow, BTFIXUPCALL_NOP);
+	BTFIXUPSET_CALL(free_pgd_slow, srmmu_free_pgd_slow, BTFIXUPCALL_NOP);
+	    
+	BTFIXUPSET_CALL(set_pte, srmmu_set_pte_cacheable, BTFIXUPCALL_SWAPO0O1);
+	BTFIXUPSET_CALL(init_new_context, srmmu_init_new_context, BTFIXUPCALL_NORM);
+	BTFIXUPSET_CALL(switch_to_context, srmmu_switch_to_context, BTFIXUPCALL_NORM);
 
-	pte_page = srmmu_pte_page;
-	pmd_page = srmmu_pmd_page;
-	pgd_page = srmmu_pgd_page;
+	BTFIXUPSET_CALL(pte_page, srmmu_pte_page, BTFIXUPCALL_NORM);
+	BTFIXUPSET_CALL(pmd_page, srmmu_pmd_page, BTFIXUPCALL_NORM);
+	BTFIXUPSET_CALL(pgd_page, srmmu_pgd_page, BTFIXUPCALL_NORM);
 
-	sparc_update_rootmmu_dir = srmmu_update_rootmmu_dir;
+	BTFIXUPSET_CALL(sparc_update_rootmmu_dir, srmmu_update_rootmmu_dir, BTFIXUPCALL_NORM);
 
-	pte_none = srmmu_pte_none;
-	pte_present = srmmu_pte_present;
-	pte_clear = srmmu_pte_clear;
-
-	pmd_none = srmmu_pmd_none;
-	pmd_bad = srmmu_pmd_bad;
-	pmd_present = srmmu_pmd_present;
-	pmd_clear = srmmu_pmd_clear;
-
-	pgd_none = srmmu_pgd_none;
-	pgd_bad = srmmu_pgd_bad;
-	pgd_present = srmmu_pgd_present;
-	pgd_clear = srmmu_pgd_clear;
-
-	mk_pte = srmmu_mk_pte;
-	mk_pte_phys = srmmu_mk_pte_phys;
-	pgd_set = srmmu_pgd_set;
-	mk_pte_io = srmmu_mk_pte_io;
-	pte_modify = srmmu_pte_modify;
-	pgd_offset = srmmu_pgd_offset;
-	pmd_offset = srmmu_pmd_offset;
-	pte_offset = srmmu_pte_offset;
-	pte_free_kernel = srmmu_pte_free_kernel;
-	pmd_free_kernel = srmmu_pmd_free_kernel;
-	pte_alloc_kernel = srmmu_pte_alloc_kernel;
-	pmd_alloc_kernel = srmmu_pmd_alloc_kernel;
-	pte_free = srmmu_pte_free;
-	pte_alloc = srmmu_pte_alloc;
-	pmd_free = srmmu_pmd_free;
-	pmd_alloc = srmmu_pmd_alloc;
-	pgd_free = srmmu_pgd_free;
-	pgd_alloc = srmmu_pgd_alloc;
-
-	pte_write = srmmu_pte_write;
-	pte_dirty = srmmu_pte_dirty;
-	pte_young = srmmu_pte_young;
-	pte_wrprotect = srmmu_pte_wrprotect;
-	pte_mkclean = srmmu_pte_mkclean;
-	pte_mkold = srmmu_pte_mkold;
-	pte_mkwrite = srmmu_pte_mkwrite;
-	pte_mkdirty = srmmu_pte_mkdirty;
-	pte_mkyoung = srmmu_pte_mkyoung;
-	update_mmu_cache = srmmu_update_mmu_cache;
-	destroy_context = srmmu_destroy_context;
+	BTFIXUPSET_SETHI(none_mask, 0xF0000000);
 	
-	mmu_info = srmmu_mmu_info;
-        mmu_v2p = srmmu_v2p;
-        mmu_p2v = srmmu_p2v;
+	BTFIXUPSET_CALL(pte_present, srmmu_pte_present, BTFIXUPCALL_NORM);
+	BTFIXUPSET_CALL(pte_clear, srmmu_pte_clear, BTFIXUPCALL_SWAPO0G0);
+
+	BTFIXUPSET_CALL(pmd_bad, srmmu_pmd_bad, BTFIXUPCALL_NORM);
+	BTFIXUPSET_CALL(pmd_present, srmmu_pmd_present, BTFIXUPCALL_NORM);
+	BTFIXUPSET_CALL(pmd_clear, srmmu_pmd_clear, BTFIXUPCALL_SWAPO0G0);
+
+	BTFIXUPSET_CALL(pgd_none, srmmu_pgd_none, BTFIXUPCALL_NORM);
+	BTFIXUPSET_CALL(pgd_bad, srmmu_pgd_bad, BTFIXUPCALL_NORM);
+	BTFIXUPSET_CALL(pgd_present, srmmu_pgd_present, BTFIXUPCALL_NORM);
+	BTFIXUPSET_CALL(pgd_clear, srmmu_pgd_clear, BTFIXUPCALL_SWAPO0G0);
+
+	BTFIXUPSET_CALL(mk_pte, srmmu_mk_pte, BTFIXUPCALL_NORM);
+	BTFIXUPSET_CALL(mk_pte_phys, srmmu_mk_pte_phys, BTFIXUPCALL_NORM);
+	BTFIXUPSET_CALL(mk_pte_io, srmmu_mk_pte_io, BTFIXUPCALL_NORM);
+	BTFIXUPSET_CALL(pgd_set, srmmu_pgd_set, BTFIXUPCALL_NORM);
+	
+	BTFIXUPSET_INT(pte_modify_mask, SRMMU_CHG_MASK);
+	BTFIXUPSET_CALL(pgd_offset, srmmu_pgd_offset, BTFIXUPCALL_NORM);
+	BTFIXUPSET_CALL(pmd_offset, srmmu_pmd_offset, BTFIXUPCALL_NORM);
+	BTFIXUPSET_CALL(pte_offset, srmmu_pte_offset, BTFIXUPCALL_NORM);
+	BTFIXUPSET_CALL(pte_free_kernel, srmmu_pte_free_kernel, BTFIXUPCALL_NORM);
+	BTFIXUPSET_CALL(pmd_free_kernel, srmmu_pmd_free_kernel, BTFIXUPCALL_NORM);
+	BTFIXUPSET_CALL(pte_alloc_kernel, srmmu_pte_alloc_kernel, BTFIXUPCALL_NORM);
+	BTFIXUPSET_CALL(pmd_alloc_kernel, srmmu_pmd_alloc_kernel, BTFIXUPCALL_NORM);
+	BTFIXUPSET_CALL(pte_free, srmmu_pte_free, BTFIXUPCALL_NORM);
+	BTFIXUPSET_CALL(pte_alloc, srmmu_pte_alloc, BTFIXUPCALL_NORM);
+	BTFIXUPSET_CALL(pmd_free, srmmu_pmd_free, BTFIXUPCALL_NORM);
+	BTFIXUPSET_CALL(pmd_alloc, srmmu_pmd_alloc, BTFIXUPCALL_NORM);
+	BTFIXUPSET_CALL(pgd_free, srmmu_pgd_free, BTFIXUPCALL_NORM);
+	BTFIXUPSET_CALL(pgd_alloc, srmmu_pgd_alloc, BTFIXUPCALL_NORM);
+
+	BTFIXUPSET_HALF(pte_writei, SRMMU_WRITE);
+	BTFIXUPSET_HALF(pte_dirtyi, SRMMU_DIRTY);
+	BTFIXUPSET_HALF(pte_youngi, SRMMU_REF);
+	BTFIXUPSET_HALF(pte_wrprotecti, SRMMU_WRITE);
+	BTFIXUPSET_HALF(pte_mkcleani, SRMMU_DIRTY);
+	BTFIXUPSET_HALF(pte_mkoldi, SRMMU_REF);
+	BTFIXUPSET_CALL(pte_mkwrite, srmmu_pte_mkwrite, BTFIXUPCALL_ORINT(SRMMU_WRITE));
+	BTFIXUPSET_CALL(pte_mkdirty, srmmu_pte_mkdirty, BTFIXUPCALL_ORINT(SRMMU_DIRTY));
+	BTFIXUPSET_CALL(pte_mkyoung, srmmu_pte_mkyoung, BTFIXUPCALL_ORINT(SRMMU_REF));
+	BTFIXUPSET_CALL(update_mmu_cache, srmmu_update_mmu_cache, BTFIXUPCALL_NOP);
+	BTFIXUPSET_CALL(destroy_context, srmmu_destroy_context, BTFIXUPCALL_NORM);
+	
+	BTFIXUPSET_CALL(mmu_info, srmmu_mmu_info, BTFIXUPCALL_NORM);
+        BTFIXUPSET_CALL(mmu_v2p, srmmu_v2p, BTFIXUPCALL_NORM);
+        BTFIXUPSET_CALL(mmu_p2v, srmmu_p2v, BTFIXUPCALL_NORM);
 
 	/* Task struct and kernel stack allocating/freeing. */
-	alloc_task_struct = srmmu_alloc_task_struct;
-	free_task_struct = srmmu_free_task_struct;
+	BTFIXUPSET_CALL(alloc_task_struct, srmmu_alloc_task_struct, BTFIXUPCALL_NORM);
+	BTFIXUPSET_CALL(free_task_struct, srmmu_free_task_struct, BTFIXUPCALL_NORM);
 
-	quick_kernel_fault = srmmu_quick_kernel_fault;
+	BTFIXUPSET_CALL(quick_kernel_fault, srmmu_quick_kernel_fault, BTFIXUPCALL_NORM);
 
 	/* SRMMU specific. */
-	ctxd_set = srmmu_ctxd_set;
-	pmd_set = srmmu_pmd_set;
+	BTFIXUPSET_CALL(ctxd_set, srmmu_ctxd_set, BTFIXUPCALL_NORM);
+	BTFIXUPSET_CALL(pmd_set, srmmu_pmd_set, BTFIXUPCALL_NORM);
 
 	get_srmmu_type();
 	patch_window_trap_handlers();
@@ -2976,30 +3010,29 @@ __initfunc(void ld_mmu_srmmu(void))
 #ifdef __SMP__
 	/* El switcheroo... */
 
-	local_flush_cache_all = flush_cache_all;
-	local_flush_cache_mm = flush_cache_mm;
-	local_flush_cache_range = flush_cache_range;
-	local_flush_cache_page = flush_cache_page;
-	local_flush_tlb_all = flush_tlb_all;
-	local_flush_tlb_mm = flush_tlb_mm;
-	local_flush_tlb_range = flush_tlb_range;
-	local_flush_tlb_page = flush_tlb_page;
-	local_flush_page_to_ram = flush_page_to_ram;
-	local_flush_sig_insns = flush_sig_insns;
-	local_flush_page_for_dma = flush_page_for_dma;
+	BTFIXUPCOPY_CALL(local_flush_cache_all, flush_cache_all);
+	BTFIXUPCOPY_CALL(local_flush_cache_mm, flush_cache_mm);
+	BTFIXUPCOPY_CALL(local_flush_cache_range, flush_cache_range);
+	BTFIXUPCOPY_CALL(local_flush_cache_page, flush_cache_page);
+	BTFIXUPCOPY_CALL(local_flush_tlb_all, flush_tlb_all);
+	BTFIXUPCOPY_CALL(local_flush_tlb_mm, flush_tlb_mm);
+	BTFIXUPCOPY_CALL(local_flush_tlb_range, flush_tlb_range);
+	BTFIXUPCOPY_CALL(local_flush_tlb_page, flush_tlb_page);
+	BTFIXUPCOPY_CALL(local_flush_page_to_ram, flush_page_to_ram);
+	BTFIXUPCOPY_CALL(local_flush_sig_insns, flush_sig_insns);
+	BTFIXUPCOPY_CALL(local_flush_page_for_dma, flush_page_for_dma);
 
-	flush_cache_all = smp_flush_cache_all;
-	flush_cache_mm = smp_flush_cache_mm;
-	flush_cache_range = smp_flush_cache_range;
-	flush_cache_page = smp_flush_cache_page;
-	flush_tlb_all = smp_flush_tlb_all;
-	flush_tlb_mm = smp_flush_tlb_mm;
-	flush_tlb_range = smp_flush_tlb_range;
-	flush_tlb_page = smp_flush_tlb_page;
-	flush_page_to_ram = smp_flush_page_to_ram;
-	flush_sig_insns = smp_flush_sig_insns;
-	if (flush_page_for_dma)
-		flush_page_for_dma = smp_flush_page_for_dma;
+	BTFIXUPSET_CALL(flush_cache_all, smp_flush_cache_all, BTFIXUPCALL_NORM);
+	BTFIXUPSET_CALL(flush_cache_mm, smp_flush_cache_mm, BTFIXUPCALL_NORM);
+	BTFIXUPSET_CALL(flush_cache_range, smp_flush_cache_range, BTFIXUPCALL_NORM);
+	BTFIXUPSET_CALL(flush_cache_page, smp_flush_cache_page, BTFIXUPCALL_NORM);
+	BTFIXUPSET_CALL(flush_tlb_all, smp_flush_tlb_all, BTFIXUPCALL_NORM);
+	BTFIXUPSET_CALL(flush_tlb_mm, smp_flush_tlb_mm, BTFIXUPCALL_NORM);
+	BTFIXUPSET_CALL(flush_tlb_range, smp_flush_tlb_range, BTFIXUPCALL_NORM);
+	BTFIXUPSET_CALL(flush_tlb_page, smp_flush_tlb_page, BTFIXUPCALL_NORM);
+	BTFIXUPSET_CALL(flush_page_to_ram, smp_flush_page_to_ram, BTFIXUPCALL_NORM);
+	BTFIXUPSET_CALL(flush_sig_insns, smp_flush_sig_insns, BTFIXUPCALL_NORM);
+	BTFIXUPSET_CALL(flush_page_for_dma, smp_flush_page_for_dma, BTFIXUPCALL_NORM);
 #endif
 	if (sparc_cpu_model == sun4d)
 		ld_mmu_iounit();

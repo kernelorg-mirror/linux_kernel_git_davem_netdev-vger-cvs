@@ -7,7 +7,7 @@
  *
  * Copyright (C) 1996, 1997 by Ralf Baechle
  *
- * $Id: mips_ksyms.c,v 1.3 1997/09/18 07:30:40 ralf Exp $
+ * $Id: mips_ksyms.c,v 1.4 1997/12/15 05:21:13 ralf Exp $
  */
 #include <linux/config.h>
 #include <linux/module.h>
@@ -25,6 +25,7 @@
 #include <asm/sgihpc.h>
 #include <asm/softirq.h>
 #include <asm/uaccess.h>
+#include <asm/irq.h>
 
 EXPORT_SYMBOL(EISA_bus);
 
@@ -47,6 +48,8 @@ EXPORT_SYMBOL_NOVERS(strtok);
 EXPORT_SYMBOL(clear_page);
 EXPORT_SYMBOL(__mips_bh_counter);
 EXPORT_SYMBOL(local_irq_count);
+EXPORT_SYMBOL(enable_irq);
+EXPORT_SYMBOL(disable_irq);
 
 /*
  * Userspace access stuff.

@@ -1,4 +1,4 @@
-/*  $Id: init.c,v 1.53 1998-01-30 10:58:49 jj Exp $
+/*  $Id: init.c,v 1.54 1998-02-05 14:19:27 jj Exp $
  *  linux/arch/sparc/mm/init.c
  *
  *  Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -138,17 +138,20 @@ paging_init(unsigned long start_mem, unsigned long end_mem))
 	case sun4:
 		start_mem = sun4c_paging_init(start_mem, end_mem);
 		sparc_unmapped_base = 0xe0000000;
+		BTFIXUPSET_SETHI(sparc_unmapped_base, 0xe0000000);
 		break;
 	case sun4m:
 	case sun4d:
 		start_mem = srmmu_paging_init(start_mem, end_mem);
 		sparc_unmapped_base = 0x50000000;
+		BTFIXUPSET_SETHI(sparc_unmapped_base, 0x50000000);
 		break;
 
 	case ap1000:
 #if CONFIG_AP1000
 		start_mem = apmmu_paging_init(start_mem, end_mem);
 		sparc_unmapped_base = 0x50000000;
+		BTFIXUPSET_SETHI(sparc_unmapped_base, 0x50000000);
 		break;
 #endif
 
@@ -176,6 +179,7 @@ paging_init(unsigned long start_mem, unsigned long end_mem))
 	protection_map[13] = PAGE_READONLY;
 	protection_map[14] = PAGE_SHARED;
 	protection_map[15] = PAGE_SHARED;
+	btfixup();
 	return device_scan(start_mem);
 }
 

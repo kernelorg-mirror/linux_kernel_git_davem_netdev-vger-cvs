@@ -1,4 +1,4 @@
-/* $Id: sparc64_ksyms.c,v 1.27 1997-11-19 07:57:46 jj Exp $
+/* $Id: sparc64_ksyms.c,v 1.28 1998-02-05 14:19:42 jj Exp $
  * arch/sparc64/kernel/sparc64_ksyms.c: Sparc64 specific ksyms support.
  *
  * Copyright (C) 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -112,6 +112,8 @@ EXPORT_SYMBOL_PRIVATE(global_restore_flags);
 #else
 EXPORT_SYMBOL(local_irq_count);
 #endif
+EXPORT_SYMBOL(enable_irq);
+EXPORT_SYMBOL(disable_irq);
 EXPORT_SYMBOL_PRIVATE(_lock_kernel);
 EXPORT_SYMBOL_PRIVATE(_unlock_kernel);
 

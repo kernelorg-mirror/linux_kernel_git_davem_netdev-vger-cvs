@@ -1,4 +1,4 @@
-/* $Id: page.h,v 1.38 1998-01-30 10:59:54 jj Exp $
+/* $Id: page.h,v 1.39 1998-02-05 14:19:50 jj Exp $
  * page.h:  Various defines and such for MMU operations on the Sparc for
  *          the Linux kernel.
  *
@@ -21,6 +21,7 @@
 
 #include <linux/config.h>
 #include <asm/head.h>       /* for KERNBASE */
+#include <asm/btfixup.h>
 
 #ifndef __ASSEMBLY__
 
@@ -29,11 +30,20 @@
 
 extern unsigned long page_offset;
 
-#define PAGE_OFFSET  (page_offset)
+BTFIXUPDEF_SETHI_INIT(page_offset,0xf0000000)
+
+#ifdef MODULE
+#define 	PAGE_OFFSET  (page_offset)
+#else
+#define		PAGE_OFFSET  BTFIXUP_SETHI(page_offset)
+#endif
 
 /* translate between physical and virtual addresses */
-extern unsigned long (*mmu_v2p)(unsigned long);
-extern unsigned long (*mmu_p2v)(unsigned long);
+BTFIXUPDEF_CALL_CONST(unsigned long, mmu_v2p, unsigned long)
+BTFIXUPDEF_CALL_CONST(unsigned long, mmu_p2v, unsigned long)
+
+#define mmu_v2p(vaddr) BTFIXUP_CALL(mmu_v2p)(vaddr)
+#define mmu_p2v(paddr) BTFIXUP_CALL(mmu_p2v)(paddr)
 
 #define __pa(x)    (mmu_v2p((unsigned long)(x)))
 #define __va(x)    ((void *)(mmu_p2v((unsigned long)(x))))
@@ -253,7 +263,9 @@ typedef unsigned long iopgprot_t;
 
 extern unsigned long sparc_unmapped_base;
 
-#define TASK_UNMAPPED_BASE	(sparc_unmapped_base)
+BTFIXUPDEF_SETHI(sparc_unmapped_base)
+
+#define TASK_UNMAPPED_BASE	BTFIXUP_SETHI(sparc_unmapped_base)
 
 /* to align the pointer to the (next) page boundary */
 #define PAGE_ALIGN(addr)  (((addr)+PAGE_SIZE-1)&PAGE_MASK)

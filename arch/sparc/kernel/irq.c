@@ -1,4 +1,4 @@
-/*  $Id: irq.c,v 1.81 1998-02-01 23:36:52 ecd Exp $
+/*  $Id: irq.c,v 1.82 1998-02-05 14:18:52 jj Exp $
  *  arch/sparc/kernel/irq.c:  Interrupt request handling routines. On the
  *                            Sparc the IRQ's are basically 'cast in stone'
  *                            and you are supposed to probe the prom's device
@@ -71,21 +71,8 @@ static void irq_panic(void)
     prom_halt();
 }
 
-void (*enable_irq)(unsigned int) = (void (*)(unsigned int)) irq_panic;
-void (*disable_irq)(unsigned int) = (void (*)(unsigned int)) irq_panic;
-void (*enable_pil_irq)(unsigned int) = (void (*)(unsigned int)) irq_panic;
-void (*disable_pil_irq)(unsigned int) = (void (*)(unsigned int)) irq_panic;
-void (*clear_clock_irq)(void) = irq_panic;
-void (*clear_profile_irq)(int) = (void (*)(int)) irq_panic;
-void (*load_profile_irq)(int, unsigned int) =  (void (*)(int, unsigned int)) irq_panic;
 void (*init_timers)(void (*)(int, void *,struct pt_regs *)) =
     (void (*)(void (*)(int, void *,struct pt_regs *))) irq_panic;
-
-#ifdef __SMP__
-void (*set_cpu_int)(int, int);
-void (*clear_cpu_int)(int, int);
-void (*set_irq_udt)(int);
-#endif
 
 /*
  * Dave Redman (djhr@tadpole.co.uk)
@@ -810,4 +797,5 @@ __initfunc(void init_IRQ(void))
 		prom_printf("Cannot initialize IRQ's on this Sun machine...");
 		break;
 	}
+	btfixup();
 }

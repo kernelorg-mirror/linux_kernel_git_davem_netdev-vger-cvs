@@ -1,4 +1,4 @@
-/* $Id: io-unit.c,v 1.5 1997-12-22 16:09:26 jj Exp $
+/* $Id: io-unit.c,v 1.6 1998-02-05 14:19:26 jj Exp $
  * io-unit.c:  IO-UNIT specific routines for memory management.
  *
  * Copyright (C) 1997 Jakub Jelinek    (jj@sunsite.mff.cuni.cz)
@@ -144,15 +144,15 @@ static void iounit_unlockarea(char *vaddr, unsigned long len)
 
 __initfunc(void ld_mmu_iounit(void))
 {
-	mmu_lockarea = iounit_lockarea;
-	mmu_unlockarea = iounit_unlockarea;
+	BTFIXUPSET_CALL(mmu_lockarea, iounit_lockarea, BTFIXUPCALL_ORINT(0));
+	BTFIXUPSET_CALL(mmu_unlockarea, iounit_unlockarea, BTFIXUPCALL_NOP);
 
-	mmu_get_scsi_one = iounit_get_scsi_one;
-	mmu_get_scsi_sgl = iounit_get_scsi_sgl;
-	mmu_release_scsi_one = iounit_release_scsi_one;
-	mmu_release_scsi_sgl = iounit_release_scsi_sgl;
+	BTFIXUPSET_CALL(mmu_get_scsi_one, iounit_get_scsi_one, BTFIXUPCALL_NORM);
+	BTFIXUPSET_CALL(mmu_get_scsi_sgl, iounit_get_scsi_sgl, BTFIXUPCALL_NORM);
+	BTFIXUPSET_CALL(mmu_release_scsi_one, iounit_release_scsi_one, BTFIXUPCALL_NOP);
+	BTFIXUPSET_CALL(mmu_release_scsi_sgl, iounit_release_scsi_sgl, BTFIXUPCALL_NOP);
 
 #ifdef CONFIG_SBUS
-	mmu_map_dma_area = iounit_map_dma_area;
+	BTFIXUPSET_CALL(mmu_map_dma_area, iounit_map_dma_area, BTFIXUPCALL_NORM);
 #endif
 }

@@ -1,4 +1,4 @@
-/* $Id: viking.S,v 1.6 1997-11-27 15:42:32 jj Exp $
+/* $Id: viking.S,v 1.7 1998-02-05 14:19:32 jj Exp $
  * viking.S: High speed Viking cache/mmu operations
  *
  * Copyright (C) 1997  Eddie C. Dost  (ecd@skynet.be)
@@ -13,6 +13,7 @@
 #include <asm/pgtsrmmu.h>
 #include <asm/viking.h>
 #include <asm/cprefix.h>
+#include <asm/btfixup.h>
 
 #define WINDOW_FLUSH(tmp1, tmp2)					\
 	mov	0, tmp1;						\
@@ -46,8 +47,7 @@ viking_c_flush_chunk:
 	cmp	%o0, %g2
 	bgeu	2f
 	 sub	%o0, %g2, %g3
-	sethi	%hi(C_LABEL(page_contig_offset)), %g2
-	ld	[%g2 + %lo(C_LABEL(page_contig_offset))], %g2
+	sethi	BTFIXUP_SETHI(page_contig_offset), %g2
 	ba	2f
 	 sub	%o0, %g2, %g3
 
@@ -132,8 +132,7 @@ viking_c_mxcc_flush_page:
 	cmp	%o0, %g2
 	bgeu	2f
 	 sub	%o0, %g2, %g3
-	sethi	%hi(C_LABEL(page_contig_offset)), %g2
-	ld	[%g2 + %lo(C_LABEL(page_contig_offset))], %g2
+	sethi	BTFIXUP_SETHI(page_contig_offset), %g2
 	ba	2f
 	 sub	%o0, %g2, %g3
 

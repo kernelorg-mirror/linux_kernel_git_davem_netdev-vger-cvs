@@ -1,4 +1,4 @@
-/* $Id: etrap.S,v 1.26 1997-05-01 08:53:32 davem Exp $
+/* $Id: etrap.S,v 1.27 1998-02-05 14:18:40 jj Exp $
  * etrap.S: Sparc trap window preparation for entry into the
  *          Linux kernel.
  *
@@ -13,6 +13,7 @@
 #include <asm/psr.h>
 #include <asm/ptrace.h>
 #include <asm/winmacro.h>
+#include <asm/asmmacro.h>
 
 /* Registers to not touch at all. */
 #define t_psr        l0 /* Set by caller */
@@ -269,9 +270,8 @@ tsetup_sun4c_onepage:
 	.globl	C_LABEL(tsetup_srmmu_stackchk)
 C_LABEL(tsetup_srmmu_stackchk):
 	/* Check results of callers andcc %sp, 0x7, %g0 */
-	sethi	%hi(C_LABEL(page_offset)), %glob_tmp
 	bne	trap_setup_user_stack_is_bolixed
-	 ld	[%glob_tmp + %lo(C_LABEL(page_offset))], %glob_tmp
+	 GET_PAGE_OFFSET(glob_tmp)
 
 	cmp	%glob_tmp, %sp
 	bleu,a	1f
