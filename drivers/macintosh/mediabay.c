@@ -197,6 +197,7 @@ media_bay_intr(int irq, void *devid, struct pt_regs *regs)
 int
 check_media_bay(struct device_node *which_bay, int what)
 {
+#ifdef CONFIG_BLK_DEV_IDE
 	int	i;
 	
 	for (i=0; i<media_bay_count; i++)
@@ -206,7 +207,8 @@ check_media_bay(struct device_node *which_bay, int what)
 				return 0;
 			media_bays[i].cd_index = -1;
 			return -EINVAL;
-		} 
+		}
+#endif /* CONFIG_BLK_DEV_IDE */
 	return -ENODEV;
 }
 
