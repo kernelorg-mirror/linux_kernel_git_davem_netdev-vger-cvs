@@ -5,7 +5,7 @@
  *
  *		The IP fragmentation functionality.
  *		
- * Version:	$Id: ip_fragment.c,v 1.19 1997-05-02 07:05:03 davem Exp $
+ * Version:	$Id: ip_fragment.c,v 1.20 1997-05-04 09:23:27 davem Exp $
  *
  * Authors:	Fred N. van Kempen <waltje@uWalt.NL.Mugnet.ORG>
  *		Alan Cox <Alan.Cox@linux.org>
@@ -67,7 +67,8 @@ struct ipq {
 
 struct ipq *ipq_hash[IPQ_HASHSZ];
 
-#define ipqhashfn(id, saddr, daddr, prot) (((id) >> 1) ^ (saddr) ^ (daddr) ^ (prot))
+#define ipqhashfn(id, saddr, daddr, prot) \
+	((((id) >> 1) ^ (saddr) ^ (daddr) ^ (prot)) & (IPQ_HASHSZ - 1))
 
 atomic_t ip_frag_mem = ATOMIC_INIT(0);		/* Memory used for fragments */
 
