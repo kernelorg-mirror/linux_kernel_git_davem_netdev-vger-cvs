@@ -1,5 +1,5 @@
 /*
- * $Id: setup.c,v 1.45 1997/11/24 18:20:00 cort Exp $
+ * $Id: setup.c,v 1.46 1997/12/13 09:24:52 cort Exp $
  * Common prep/pmac/chrp boot and setup code.
  */
 
@@ -178,6 +178,8 @@ int get_cpuinfo(char *buffer)
 	{
 		if ( ! ( cpu_present_map & (1<<i) ) )
 			continue;
+		if ( i )
+			len += sprintf(len+buffer,"\n");
 		len += sprintf(len+buffer,"processor\t: %lu\n",i);
 		len += sprintf(len+buffer,"cpu\t\t: ");
 	
@@ -248,12 +250,14 @@ int get_cpuinfo(char *buffer)
 			       (GET_PVR & 0xff00) >> 8, GET_PVR & 0xff);
 
 		len += sprintf(buffer+len, "bogomips\t: %lu.%02lu\n",
-			       (cpu_data[0].loops_per_sec+2500)/500000,
+			       (CD(loops_per_sec)+2500)/500000,
 			       (CD(loops_per_sec)+2500)/5000 % 100);
 		bogosum += CD(loops_per_sec);
 	}
 
 #ifdef __SMP__
+	if ( i )
+		len += sprintf(buffer+len, "\n");
 	len += sprintf(buffer+len,"total bogomips\t: %lu.%02lu\n",
 	       (bogosum+2500)/500000,
 	       (bogosum+2500)/5000 % 100);
