@@ -5,7 +5,7 @@
  *
  *		Implementation of the Transmission Control Protocol(TCP).
  *
- * Version:	$Id: tcp_ipv4.c,v 1.118 1998-03-22 14:22:16 davem Exp $
+ * Version:	$Id: tcp_ipv4.c,v 1.119 1998-03-22 19:14:47 davem Exp $
  *
  *		IPv4 specific functions
  *
@@ -565,10 +565,7 @@ int tcp_v4_connect(struct sock *sk, struct sockaddr *uaddr, int addr_len)
 
 	dst_release(xchg(&sk->dst_cache, rt));
 
-	buff = sock_wmalloc(sk,
-			    (MAX_HEADER +
-			     sk->prot->max_header +
-			     sizeof(struct sk_buff)),
+	buff = sock_wmalloc(sk, (MAX_HEADER + sk->prot->max_header),
 			    0, GFP_KERNEL);
 
 	if (buff == NULL)

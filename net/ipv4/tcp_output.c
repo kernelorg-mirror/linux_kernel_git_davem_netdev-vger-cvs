@@ -5,7 +5,7 @@
  *
  *		Implementation of the Transmission Control Protocol(TCP).
  *
- * Version:	$Id: tcp_output.c,v 1.74 1998-03-22 13:59:04 davem Exp $
+ * Version:	$Id: tcp_output.c,v 1.75 1998-03-22 19:14:45 davem Exp $
  *
  * Authors:	Ross Biro, <bir7@leland.Stanford.Edu>
  *		Fred N. van Kempen, <waltje@uWalt.NL.Mugnet.ORG>
@@ -173,8 +173,7 @@ static int tcp_fragment(struct sock *sk, struct sk_buff *skb, u32 len)
 	buff = sock_wmalloc(sk,
 			    (nsize +
 			     MAX_HEADER +
-			     sk->prot->max_header + 15 +
-			     sizeof(struct sk_buff)),
+			     sk->prot->max_header + 15),
 			    1, GFP_ATOMIC);
 	if (buff == NULL)
 		return -1; /* We'll just try again later. */
@@ -557,8 +556,7 @@ void tcp_send_fin(struct sock *sk)
 		do {
 			skb = sock_wmalloc(sk,
 					   (MAX_HEADER +
-					    sk->prot->max_header +
-					    sizeof(struct sk_buff)),
+					    sk->prot->max_header),
 					   1, GFP_KERNEL);
 		} while (skb == NULL);
 
@@ -615,10 +613,7 @@ int tcp_send_synack(struct sock *sk)
 	struct tcp_opt* tp = &(sk->tp_pinfo.af_tcp);
 	struct sk_buff* skb;	
 	
-	skb = sock_wmalloc(sk,
-			   (MAX_HEADER +
-			    sk->prot->max_header +
-			    sizeof(struct sk_buff)),
+	skb = sock_wmalloc(sk, (MAX_HEADER + sk->prot->max_header),
 			   1, GFP_ATOMIC);
 	if (skb == NULL) 
 		return -ENOMEM;
