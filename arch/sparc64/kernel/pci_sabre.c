@@ -1,4 +1,4 @@
-/* $Id: pci_sabre.c,v 1.28 2001-05-02 00:27:27 davem Exp $
+/* $Id: pci_sabre.c,v 1.29 2001-05-02 00:32:56 davem Exp $
  * pci_sabre.c: Sabre specific PCI controller support.
  *
  * Copyright (C) 1997, 1998, 1999 David S. Miller (davem@caipfs.rutgers.edu)
@@ -1479,6 +1479,14 @@ void __init sabre_init(int pnode, char *model_name)
 	hummingbird_p = 0;
 	if (!strcmp(model_name, "pci108e,a001"))
 		hummingbird_p = 1;
+	else if (!strcmp(model_name, "SUNW,sabre")) {
+		char compat[64];
+
+		if (prom_getproperty(pnode, "compatible",
+				     compat, sizeof(compat)) > 0 &&
+		    !strcmp(compat, "pci108e,a001"))
+			hummingbird_p = 1;
+	}
 
 	p = kmalloc(sizeof(*p), GFP_ATOMIC);
 	if (!p) {
