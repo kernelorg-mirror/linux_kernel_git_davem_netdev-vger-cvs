@@ -241,7 +241,7 @@ prep_setup_arch(unsigned long * memory_start_p, unsigned long * memory_end_p))
 #endif /* CONFIG_CS4232 */	
 	
 
-	print_residual_device_info();
+	/*print_residual_device_info();*/
         request_region(0x20,0x20,"pic1");
 	request_region(0xa0,0x20,"pic2");
 	request_region(0x00,0x20,"dma1");

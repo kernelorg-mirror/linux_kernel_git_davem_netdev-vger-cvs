@@ -1,12 +1,12 @@
 /*
- * $Id: residual.c,v 1.3 1997/09/21 23:31:10 cort Exp $
+ * $Id: residual.c,v 1.4 1997/10/10 08:14:07 geert Exp $
  *
  * Code to deal with the PReP residual data.
  *
  * Written by: Cort Dougan (cort@cs.nmt.edu)
  * Improved _greatly_ and rewritten by Gabriel Paubert (paubert@iram.es)
  */
-
+#if 0
 #include <linux/config.h>
 #include <linux/errno.h>
 #include <linux/sched.h>
@@ -714,8 +714,4 @@ void print_residual_device_info(void)
 }
 #endif	
 
-
-
-
-
-
+#endif /* 0 */

@@ -8,33 +8,42 @@
  * puts by Nick Holloway 1993
  *
  * Adapted for PowerPC by Gary Thomas
- * Updated and modified by Cort Dougan (cort@cs.nmt.edu)
+ * Rewritten by Cort Dougan (cort@cs.nmt.edu)
  */
 
-#include "gzip.h"
+#include "../coffboot/zlib.h"
 #include "lzw.h"
 #include "asm/residual.h"
 #include <elf.h>
+
+/* this will do for now - Cort */
+char *avail_ram = (char *) 0x00800000; /* start with 8M */
+/* assume 14M max since this is where we copy the initrd to -- Cort */
+char *end_avail = (char *) 0x00d00000; 
 
 RESIDUAL hold_residual;
 unsigned long initrd_start = 0, initrd_end = 0;
 char *zimage_start;
 int zimage_size;
-extern char input_data[];
-extern int input_len;
-void cksum_text(void);
-void verify_data(unsigned long load_addr);
 
-void dump_buf(unsigned char *p, int s);
-#define EOF -1
+void puts(const char *);
+void putc(const char c);
+void puthex(unsigned long val);
+void _bcopy(char *src, char *dst, int len);
+void * memcpy(void * __dest, __const void * __src,
+			    int __n);
 
-DECLARE(uch, inbuf, INBUFSIZ);
-DECLARE(uch, outbuf, OUTBUFSIZ+OUTBUF_EXTRA);
-DECLARE(uch, window, WSIZE);
+void pause()
+{
+	puts("pause\n");
+}
 
-unsigned outcnt;
-unsigned insize;
-unsigned inptr;
+void exit()
+{
+	puts("exit\n");
+	while(1); 
+}
+
 
 char cmd_line[256];
 
@@ -55,57 +64,9 @@ long free_mem_ptr = (long)&end;
 int to_stdout = 0;
 int hard_math = 0;
 
-void (*work)(int inf, int outf);
-void makecrc(void);
-
-local int get_method(int);
-
 char *vidmem = (char *)0xC00B8000;
 int lines, cols;
 int orig_x, orig_y;
-
-void puts(const char *);
-void putc(const char c);
-void puthex(unsigned long val);
-void _bcopy(char *src, char *dst, int len);
-
-void *malloc(int size)
-{
-	void *p;
-
-	if (size <0) error("Malloc error\n");
-	if (free_mem_ptr <= 0) error("Memory error\n");
-
-   while(1) {
-	free_mem_ptr = (free_mem_ptr + 3) & ~3;	/* Align */
-
-	p = (void *)free_mem_ptr;
-	free_mem_ptr += size;
-
-	/*
-  	 * The part of the compressed kernel which has already been expanded
-	 * is no longer needed. Therefore we can reuse it for malloc.
-	 * With bigger kernels, this is necessary.
-	 */
-          
-	if (free_mem_ptr < (long)&end) {
-		if (free_mem_ptr > (long)&zimage_start[input_ptr])
-			error("\nOut of memory\n");
-
-		return p;
-	}
-#if 0	
-	if (free_mem_ptr < 0x90000)
-#endif	
-	return p;
-	puts("large kernel, low 1M tight...");
-	free_mem_ptr = (long)zimage_start;
-	}
-}
-
-void free(void *where)
-{	/* Don't care */
-}
 
 static void clear_screen()
 {
@@ -205,16 +166,8 @@ void puts(const char *s)
 	orig_y = y;
 }
 
-__ptr_t memset(__ptr_t s, int c, size_t n)
-{
-	int i;
-	char *ss = (char*)s;
-
-	for (i=0;i<n;i++) ss[i] = c;
-}
-
-__ptr_t memcpy(__ptr_t __dest, __const __ptr_t __src,
-			    size_t __n)
+void * memcpy(void * __dest, __const void * __src,
+			    int __n)
 {
 	int i;
 	char *d = (char *)__dest, *s = (char *)__src;
@@ -222,8 +175,8 @@ __ptr_t memcpy(__ptr_t __dest, __const __ptr_t __src,
 	for (i=0;i<__n;i++) d[i] = s[i];
 }
 
-int memcmp(__const __ptr_t __dest, __const __ptr_t __src,
-			    size_t __n)
+int memcmp(__const void * __dest, __const void * __src,
+			    int __n)
 {
 	int i;
 	char *d = (char *)__dest, *s = (char *)__src;
@@ -238,128 +191,6 @@ int memcmp(__const __ptr_t __dest, __const __ptr_t __src,
 	return (0);
 }
 
-extern ulg crc_32_tab[];   /* crc table, defined below */
-
-/* ===========================================================================
- * Run a set of bytes through the crc shift register.  If s is a NULL
- * pointer, then initialize the crc shift register contents instead.
- * Return the current crc in either case.
- */
-ulg updcrc(s, n)
-    uch *s;                 /* pointer to bytes to pump through */
-    unsigned n;             /* number of bytes in s[] */
-{
-    register ulg c;         /* temporary variable */
-
-    static ulg crc = (ulg)0xffffffffL; /* shift register contents */
-
-    if (s == NULL) {
-	c = 0xffffffffL;
-    } else {
-	c = crc;
-	while (n--) {
-	    c = crc_32_tab[((int)c ^ (*s++)) & 0xff] ^ (c >> 8);
-	}
-    }
-    crc = c;
-    return c ^ 0xffffffffL;       /* (instead of ~c for 64-bit machines) */
-}
-
-/* ===========================================================================
- * Clear input and output buffers
- */
-void clear_bufs()
-{
-    outcnt = 0;
-    insize = inptr = 0;
-    bytes_in = bytes_out = 0L;
-}
-
-/* ===========================================================================
- * Fill the input buffer. This is called only when the buffer is empty
- * and at least one byte is really needed.
- */
-int fill_inbuf()
-{
-    int len, i;
-
-    /* Read as much as possible */
-puts("*");    
-    insize = 0;
-    do {
-	len = INBUFSIZ-insize;
-	if (len > (zimage_size-input_ptr+1)) len=zimage_size-input_ptr+1;
-        if (len == 0 || len == EOF) break;
-
-        for (i=0;i<len;i++) inbuf[insize+i] = zimage_start[input_ptr+i];
-	insize += len;
-	input_ptr += len;
-    } while (insize < INBUFSIZ);
-
-    if (insize == 0) {
-	error("unable to fill buffer\n");
-    }
-    bytes_in += (ulg)insize;
-    inptr = 1;
-    return inbuf[0];
-}
-
-/* ===========================================================================
- * Write the output window window[0..outcnt-1] and update crc and bytes_out.
- * (Used for the decompressed data only.)
- */
-void flush_window()
-{
-    if (outcnt == 0) return;
-    updcrc(window, outcnt);
-
-    memcpy(&output_data[output_ptr], (char *)window, outcnt);
-
-    bytes_out += (ulg)outcnt;
-    output_ptr += (ulg)outcnt;
-    outcnt = 0;
-}
-
-/*
- * Code to compute the CRC-32 table. Borrowed from 
- * gzip-1.0.3/makecrc.c.
- */
-
-ulg crc_32_tab[256];
-
-void
-makecrc(void)
-{
-/* Not copyrighted 1990 Mark Adler	*/
-
-  unsigned long c;      /* crc shift register */
-  unsigned long e;      /* polynomial exclusive-or pattern */
-  int i;                /* counter for all possible eight bit values */
-  int k;                /* byte being shifted into crc apparatus */
-
-  /* terms of polynomial defining this crc (except x^32): */
-  static int p[] = {0,1,2,4,5,7,8,10,11,12,16,22,23,26};
-
-  /* Make exclusive-or pattern from polynomial */
-  e = 0;
-  for (i = 0; i < sizeof(p)/sizeof(int); i++)
-    e |= 1L << (31 - p[i]);
-
-  crc_32_tab[0] = 0;
-
-  for (i = 1; i < 256; i++)
-  {
-    c = 0;
-    for (k = i | 256; k != 1; k >>= 1)
-    {
-      c = c & 1 ? (c >> 1) ^ e : c >> 1;
-      if (k & 1)
-        c ^= e;
-    }
-    crc_32_tab[i] = c;
-  }
-}
-
 void error(char *x)
 {
 	puts("\n\n");
@@ -367,6 +198,80 @@ void error(char *x)
 	puts("\n\n -- System halted");
 
 	while(1);	/* Halt */
+}
+
+void *zalloc(void *x, unsigned items, unsigned size)
+{
+    void *p = avail_ram;
+
+    size *= items;
+    size = (size + 7) & -8;
+    avail_ram += size;
+    if (avail_ram > end_avail) {
+	puts("oops... out of memory\n");
+	pause();
+    }
+    return p;
+}
+
+void zfree(void *x, void *addr, unsigned nb)
+{
+}
+
+#define HEAD_CRC	2
+#define EXTRA_FIELD	4
+#define ORIG_NAME	8
+#define COMMENT		0x10
+#define RESERVED	0xe0
+
+#define DEFLATED	8
+
+
+void gunzip(void *dst, int dstlen, unsigned char *src, int *lenp)
+{
+    z_stream s;
+    int r, i, flags;
+
+    /* skip header */
+    i = 10;
+    flags = src[3];
+    if (src[2] != DEFLATED || (flags & RESERVED) != 0) {
+	puts("bad gzipped data\n");
+	exit();
+    }
+    if ((flags & EXTRA_FIELD) != 0)
+	i = 12 + src[10] + (src[11] << 8);
+    if ((flags & ORIG_NAME) != 0)
+	while (src[i++] != 0)
+	    ;
+    if ((flags & COMMENT) != 0)
+	while (src[i++] != 0)
+	    ;
+    if ((flags & HEAD_CRC) != 0)
+	i += 2;
+    if (i >= *lenp) {
+	puts("gunzip: ran out of data in header\n");
+	exit();
+    }
+
+    s.zalloc = zalloc;
+    s.zfree = zfree;
+    r = inflateInit2(&s, -MAX_WBITS);
+    if (r != Z_OK) {
+	puts("inflateInit2 returned %d\n");
+	exit();
+    }
+    s.next_in = src + i;
+    s.avail_in = *lenp - i;
+    s.next_out = dst;
+    s.avail_out = dstlen;
+    r = inflate(&s, Z_FINISH);
+    if (r != Z_OK && r != Z_STREAM_END) {
+	puts("inflate returned %d\n");
+	exit();
+    }
+    *lenp = s.next_out - (unsigned char *) dst;
+    inflateEnd(&s);
 }
 
 unsigned long
@@ -379,6 +284,7 @@ decompress_kernel(unsigned long load_addr, int num_words, unsigned long cksum, R
   char *strtab;
   unsigned long i;
   /*extern unsigned long start(void);*/
+  void gunzip(void *, int, unsigned char *, int *);
 
   
   output_data = (char *)0x0;	/* Points to 0 */
@@ -403,9 +309,9 @@ decompress_kernel(unsigned long load_addr, int num_words, unsigned long cksum, R
   input_ptr = 0;
   part_nb = 0;
 
-  clear_bufs();
+  /*clear_bufs();
   makecrc();
-
+  */
   puts("Cksum: ");  puthex(cksum);  puts("\n");
   puts("Loaded at: ");  puthex(load_addr); puts(" ");  puthex(num_words+load_addr);
   puts("\n");
@@ -525,145 +431,10 @@ decompress_kernel(unsigned long load_addr, int num_words, unsigned long cksum, R
        
   
   puts("Uncompressing Linux...");
-  method = get_method(0);
-  work(0, 0);
+  gunzip(0, 0x400000, zimage_start, &zimage_size);  
   puts("done.\n");
-  
   puts("Now booting the kernel\n");
   return (unsigned long)&hold_residual;
-}
-
-show_residual_data(RESIDUAL *res)
-{
-  puts("Residual data: ");  puthex(res->ResidualLength);  puts(" bytes\n");
-#if 0
-  puts("Residual structure = ");  puthex(sizeof(*res));  puts(" bytes\n");
-  dump_buf(&hold_residual, 32);
-  dump_buf(res, 32);
-#endif
-}
-
-do_cksum(unsigned long loc)
-{
-  unsigned int ptr, cksum;
-  puts("cksum[");  puthex(loc);  puts("] = ");  
-  cksum = 0;
-  for (ptr = loc;  ptr < (loc+0x40000);  ptr += 4)
-    {
-      cksum ^= *(unsigned long *)ptr;
-    }
-  puthex(cksum);  puts("  ");
-  cksum = 0;  loc += 0x40000;
-  for (ptr = loc;  ptr < (loc+0x40000);  ptr += 4)
-    {
-      cksum ^= *(unsigned long *)ptr;
-    }
-  puthex(cksum);  puts("  ");
-  cksum = 0;  loc += 0x40000;
-  for (ptr = loc;  ptr < (loc+0x40000);  ptr += 4)
-    {
-      cksum ^= *(unsigned long *)ptr;
-    }
-  puthex(cksum);  puts("  ");
-  cksum = 0;  loc += 0x40000;
-  for (ptr = loc;  ptr < (loc+0x40000);  ptr += 4)
-    {
-      cksum ^= *(unsigned long *)ptr;
-    }
-  puthex(cksum);  puts("\n");
-}
-
-cksum_data()
-{
-  unsigned int *ptr, len, cksum, cnt;
-  cksum = cnt = 0;
-  ptr = (unsigned int *)zimage_start;
-  puts("Checksums: ");
-  for (len = 0;  len < zimage_size;  len += 4) {
-    cksum ^= *ptr++;
-    if (len && ((len & 0x0FFF) == 0)) {
-      if (cnt == 0) {
-	puts("\n  [");
-	puthex((unsigned long)ptr-1);
-	puts("] ");
-      }
-      puthex(cksum);
-      if (++cnt == 6) {
-	cnt = 0;
-      } else {
-	puts(" ");
-      }
-    }
-  }
-  puts("\n");
-  puts("Data cksum = ");  puthex(cksum);  puts("\n");
-}
-
-void cksum_text(void)
-{
-  extern int start, etext;
-  unsigned int *ptr, len, text_len, cksum, cnt;
-  cksum = cnt = 0;
-  ptr = &start;
-  text_len = (unsigned int)&etext - (unsigned int)&start;
-  puts("Checksums: ");
-  for (len = 0;  len < text_len;  len += 4) {
-    cksum ^= *ptr++;
-    if (len && ((len & 0x0FFF) == 0)) {
-      if (cnt == 0) {
-	puts("\n  [");
-	puthex((unsigned long)ptr-1);
-	puts("] ");
-      }
-      puthex(cksum);
-      if (++cnt == 6) {
-	cnt = 0;
-      } else {
-	puts(" ");
-      }
-    }
-  }
-  puts("\n");
-  puts("TEXT cksum = ");  puthex(cksum);  puts("\n");
-}
-
-void verify_data(unsigned long load_addr)
-{
-  extern int start, etext;
-  unsigned int *orig_ptr, *copy_ptr, len, errors;
-  errors = 0;
-  copy_ptr = (unsigned int *)zimage_start;
-  orig_ptr = (unsigned int *)(load_addr + ((unsigned int)zimage_start - (unsigned int)&start));
-  for (len = 0;  len < zimage_size;  len += 4) {
-    if (*copy_ptr++ != *orig_ptr++) {
-      errors++;
-    }    
-  }
-  copy_ptr = (unsigned int *)zimage_start;
-  orig_ptr = (unsigned int *)(load_addr + ((unsigned int)zimage_start - (unsigned int)&start));
-  for (len = 0;  len < zimage_size;  len += 4) {
-    if (*copy_ptr++ != *orig_ptr++) {
-      dump_buf((unsigned char *) (copy_ptr-1), 128);
-      dump_buf((unsigned char *) (orig_ptr-1), 128);
-      puts("Total errors = ");  puthex(errors*4);  puts("\n");
-      while (1) ;
-    }    
-  }
-}
-
-test_data(unsigned long load_addr)
-{
-  extern int start, etext;
-  unsigned int *orig_ptr, *copy_ptr, len, errors;
-  errors = 0;
-  copy_ptr = (unsigned int *)zimage_start;
-  orig_ptr = (unsigned int *)(load_addr + ((unsigned int)zimage_start - (unsigned int)&start));
-  for (len = 0;  len < zimage_size;  len += 4) {
-    if (*copy_ptr++ != *orig_ptr++) {
-      errors++;
-    }    
-  }
-  return (errors == 0);
 }
 
 void puthex(unsigned long val)
@@ -678,64 +449,6 @@ void puthex(unsigned long val)
   buf[8] = '\0';
   puts(buf);
 }
-
-#if 1
-void puthex2(unsigned long val)
-{
-  unsigned char buf[4];
-  int i;
-  for (i = 1;  i >= 0;  i--)
-    {
-      buf[i] = "0123456789ABCDEF"[val & 0x0F];
-      val >>= 4;
-    }
-  buf[2] = '\0';
-  puts(buf);
-}
-
-void dump_buf(unsigned char *p, int s)
-{
-   int i, c;
-   if ((unsigned int)s > (unsigned int)p)
-   {
-   	s = (unsigned int)s - (unsigned int)p;
-   }
-   while (s > 0)
-   {
-      puthex((unsigned long)p);  puts(": ");
-      for (i = 0;  i < 16;  i++)
-      {
-         if (i < s)
-         {
-            puthex2(p[i] & 0xFF);
-         } else
-         {
-            puts("  ");
-         }
-         if ((i % 2) == 1) puts(" ");
-         if ((i % 8) == 7) puts(" ");
-      }
-      puts(" |");
-      for (i = 0;  i < 16;  i++)
-      {
-	 char buf[2];
-         if (i < s)
-         {
-            c = p[i] & 0xFF;
-            if ((c < 0x20) || (c >= 0x7F)) c = '.';
-         } else
-         {
-            c = ' ';
-         }
-	 buf[0] = c;  buf[1] = '\0';
-         puts(buf);
-      }
-      puts("|\n");
-      s -= 16;
-      p += 16;
-   }
-}
-#endif
 
 /*
  * PCI/ISA I/O support
@@ -764,77 +477,6 @@ unsigned long
 local_to_PCI(unsigned long addr)
 {
 	return ((addr & 0x7FFFFFFF) | 0x80000000);
-}
-
-/* ========================================================================
- * Check the magic number of the input file and update ofname if an
- * original name was given and to_stdout is not set.
- * Return the compression method, -1 for error, -2 for warning.
- * Set inptr to the offset of the next byte to be processed.
- * This function may be called repeatedly for an input file consisting
- * of several contiguous gzip'ed members.
- * IN assertions: there is at least one remaining compressed member.
- *   If the member is a zip file, it must be the only one.
- */
-local int get_method(in)
-    int in;        /* input file descriptor */
-{
-    uch flags;
-    char magic[2]; /* magic header */
-
-    magic[0] = (char)get_byte();
-    magic[1] = (char)get_byte();
-
-    method = -1;                 /* unknown yet */
-    part_nb++;                   /* number of parts in gzip file */
-    last_member = 0;
-    /* assume multiple members in gzip file except for record oriented I/O */
-
-    if (memcmp(magic, GZIP_MAGIC, 2) == 0
-        || memcmp(magic, OLD_GZIP_MAGIC, 2) == 0) {
-
-	work = unzip;
-	method = (int)get_byte();
-	flags  = (uch)get_byte();
-	if ((flags & ENCRYPTED) != 0)
-	    error("Input is encrypted\n");
-	if ((flags & CONTINUATION) != 0)
-	       error("Multi part input\n");
-	if ((flags & RESERVED) != 0) {
-	    error("Input has invalid flags\n");
-	    exit_code = ERROR;
-	    if (force <= 1) return -1;
-	}
-	(ulg)get_byte();	/* Get timestamp */
-	((ulg)get_byte()) << 8;
-	((ulg)get_byte()) << 16;
-	((ulg)get_byte()) << 24;
-
-	(void)get_byte();  /* Ignore extra flags for the moment */
-	(void)get_byte();  /* Ignore OS type for the moment */
-
-	if ((flags & EXTRA_FIELD) != 0) {
-	    unsigned len = (unsigned)get_byte();
-	    len |= ((unsigned)get_byte())<<8;
-	    while (len--) (void)get_byte();
-	}
-
-	/* Get original file name if it was truncated */
-	if ((flags & ORIG_NAME) != 0) {
-	    if (to_stdout || part_nb > 1) {
-		/* Discard the old name */
-		while (get_byte() != 0) /* null */ ;
-	    } else {
-	    } /* to_stdout */
-	} /* orig_name */
-
-	/* Discard file comment if any */
-	if ((flags & COMMENT) != 0) {
-	    while (get_byte() != 0) /* null */ ;
-	}
-    } else
-	error("unknown compression method");
-    return method;
 }
 
 void
