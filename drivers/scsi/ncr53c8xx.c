@@ -9103,6 +9103,28 @@ __setup("ncr53c8xx=", ncr53c8xx_setup);
 #endif
 #endif
 
+/*===================================================================
+**
+**   SYM53C8XX supported device list
+**
+**===================================================================
+*/
+
+static u_short	ncr_chip_ids[]   __initdata = {
+	PCI_DEVICE_ID_NCR_53C810,
+	PCI_DEVICE_ID_NCR_53C815,
+	PCI_DEVICE_ID_NCR_53C820,
+	PCI_DEVICE_ID_NCR_53C825,
+	PCI_DEVICE_ID_NCR_53C860,
+	PCI_DEVICE_ID_NCR_53C875,
+	PCI_DEVICE_ID_NCR_53C875J,
+	PCI_DEVICE_ID_NCR_53C885,
+	PCI_DEVICE_ID_NCR_53C895,
+	PCI_DEVICE_ID_NCR_53C896,
+	PCI_DEVICE_ID_NCR_53C895A,
+	PCI_DEVICE_ID_NCR_53C1510D
+};
+
 /*==========================================================
 **
 **	Chip detection entry point.
@@ -9128,7 +9150,8 @@ if (ncr53c8xx)
 	ncr53c8xx_setup(ncr53c8xx);
 #endif
 
-	return sym53c8xx__detect(tpnt, 0);
+	return sym53c8xx__detect(tpnt, ncr_chip_ids,
+				 sizeof(ncr_chip_ids)/sizeof(ncr_chip_ids[0]));
 }
 
 /*==========================================================

@@ -2276,13 +2276,12 @@ static void __init ncr_print_driver_setup(void)
 
 /*===================================================================
 **
-**   SYM53C8XX devices description table and chip ids list.
+**   SYM53C8XX devices description table.
 **
 **===================================================================
 */
 
 static ncr_chip	ncr_chip_table[] __initdata	= SCSI_NCR_CHIP_TABLE;
-static u_short	ncr_chip_ids[]   __initdata	= SCSI_NCR_CHIP_IDS;
 
 #ifdef	SCSI_NCR_PQS_PDS_SUPPORT
 /*===================================================================
@@ -2343,8 +2342,7 @@ static void __init ncr_detect_pqs_pds(void)
 **===================================================================
 */
 static int __init
-sym53c8xx_pci_init(Scsi_Host_Template *tpnt, pcidev_t pdev, ncr_device *device,
- 		   u_int feat_min)
+sym53c8xx_pci_init(Scsi_Host_Template *tpnt, pcidev_t pdev, ncr_device *device)
 {
 	u_short vendor_id, device_id, command;
 	u_char cache_line_size, latency_timer;
@@ -2422,8 +2420,6 @@ sym53c8xx_pci_init(Scsi_Host_Template *tpnt, pcidev_t pdev, ncr_device *device,
 			continue;
 		if (revision > ncr_chip_table[i].revision_id)
 			continue;
-		if ((ncr_chip_table[i].features & feat_min) != feat_min)
-			break;
 		chip = &device->chip;
 		memcpy(chip, &ncr_chip_table[i], sizeof(*chip));
 		chip->revision_id = revision;
@@ -2697,10 +2693,11 @@ sym53c8xx_pci_init(Scsi_Host_Template *tpnt, pcidev_t pdev, ncr_device *device,
 **
 **===================================================================
 */
-static int __init sym53c8xx__detect(Scsi_Host_Template *tpnt, u_int feat_min)
+static int __init 
+sym53c8xx__detect(Scsi_Host_Template *tpnt, u_short ncr_chip_ids[], int chips)
 {
 	pcidev_t pcidev;
-	int i, j, chips, hosts, count;
+	int i, j, hosts, count;
 	int attach_count = 0;
 	ncr_device *devtbl, *devp;
 #ifdef SCSI_NCR_NVRAM_SUPPORT
@@ -2740,7 +2737,6 @@ static int __init sym53c8xx__detect(Scsi_Host_Template *tpnt, u_int feat_min)
 	**    Save the first Symbios NVRAM content if any 
 	**    for the boot order.
 	*/
-	chips	= sizeof(ncr_chip_ids)	/ sizeof(ncr_chip_ids[0]);
 	hosts	= PAGE_SIZE		/ sizeof(*devtbl);
 #ifdef SCSI_NCR_NVRAM_SUPPORT
 	nvp = (driver_setup.use_nvram & 0x1) ? &nvram0 : 0;
@@ -2772,7 +2768,7 @@ static int __init sym53c8xx__detect(Scsi_Host_Template *tpnt, u_int feat_min)
 		devp = &devtbl[count];
 		devp->host_id = driver_setup.host_id;
 		devp->attach_done = 0;
-		if (sym53c8xx_pci_init(tpnt, pcidev, devp, feat_min)) {
+		if (sym53c8xx_pci_init(tpnt, pcidev, devp)) {
 			continue;
 		}
 		++count;
