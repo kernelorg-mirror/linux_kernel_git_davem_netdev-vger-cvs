@@ -29,7 +29,7 @@ rtrap_7win_patch1:
 	srl	%t_wim, 0x6, %l5
 
 rtrap_7win_patch2:
-	and	%l5, 0xff, %l5
+	and	%l5, 0x7f, %l5
 
 rtrap_7win_patch3:
 	srl	%g1, 7, %g2
@@ -153,7 +153,7 @@ rtrap_patch1:
 	srl	%t_wim, 0x7, %l5		! patched on 7win Sparcs
 	or	%l5, %l4, %l5
 rtrap_patch2:
-	and	%l5, 0xff, %l5		! patched on 7win Sparcs
+	and	%l5, 0xff, %l5			! patched on 7win Sparcs
 
 	wr	%l5, 0x0, %wim
 	WRITE_PAUSE
