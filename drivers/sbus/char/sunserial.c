@@ -1,4 +1,4 @@
-/* $Id: sunserial.c,v 1.17 1996-10-12 13:13:03 davem Exp $
+/* $Id: sunserial.c,v 1.18 1996-10-16 13:13:36 zaitcev Exp $
  * serial.c: Serial port driver for the Sparc.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -70,7 +70,7 @@ static unsigned char kgdb_regs[16] = {
 	0, 0, 0,                     /* write 0, 1, 2 */
 	(Rx8 | RxENAB),              /* write 3 */
 	(X16CLK | SB1 | PAR_EVEN),   /* write 4 */
-	(Tx8 | TxENAB),              /* write 5 */
+	(DTR | Tx8 | TxENAB),        /* write 5 */
 	0, 0, 0,                     /* write 6, 7, 8 */
 	(NV),                        /* write 9 */
 	(NRZ),                       /* write 10 */
@@ -86,14 +86,14 @@ static unsigned char zscons_regs[16] = {
 	0,                           /* write 2 */
 	(Rx8 | RxENAB),              /* write 3 */
 	(X16CLK),                    /* write 4 */
-	(Tx8 | TxENAB),              /* write 5 */
+	(DTR | Tx8 | TxENAB),        /* write 5 */
 	0, 0, 0,                     /* write 6, 7, 8 */
 	(NV | MIE),                  /* write 9 */
 	(NRZ),                       /* write 10 */
 	(TCBR | RCBR),               /* write 11 */
 	0, 0,                        /* BRG time constant, write 12 + 13 */
 	(BRSRC | BRENAB),            /* write 14 */
-	(DCDIE | CTSIE | TxUIE | BRKIE)
+	(DCDIE | CTSIE | TxUIE | BRKIE) /* write 15 */
 };
 
 #define ZS_CLOCK         4915200   /* Zilog input clock rate */
@@ -254,11 +254,9 @@ static inline void zs_rtsdtr(struct sun_serial *ss, int set)
 	save_flags(flags); cli();
 	if(set) {
 		ss->curregs[5] |= (RTS | DTR);
-		ss->pendregs[5] = ss->curregs[5];
 		write_zsreg(ss->zs_channel, 5, ss->curregs[5]);
 	} else {
 		ss->curregs[5] &= ~(RTS | DTR);
-		ss->pendregs[5] = ss->curregs[5];
 		write_zsreg(ss->zs_channel, 5, ss->curregs[5]);
 	}
 	restore_flags(flags);
@@ -301,7 +299,6 @@ static void rs_stop(struct tty_struct *tty)
 	save_flags(flags); cli();
 	if (info->curregs[5] & TxENAB) {
 		info->curregs[5] &= ~TxENAB;
-		info->pendregs[5] = info->curregs[5];
 		write_zsreg(info->zs_channel, 5, info->curregs[5]);
 	}
 	restore_flags(flags);
@@ -318,7 +315,6 @@ static void rs_start(struct tty_struct *tty)
 	save_flags(flags); cli();
 	if (info->xmit_cnt && info->xmit_buf && !(info->curregs[5] & TxENAB)) {
 		info->curregs[5] |= TxENAB;
-		info->pendregs[5] = info->curregs[5];
 		write_zsreg(info->zs_channel, 5, info->curregs[5]);
 	}
 	restore_flags(flags);
@@ -340,7 +336,7 @@ static void batten_down_hatches(void)
 	   (((unsigned long)linux_dbvec)<=DEBUG_LASTVADDR))
 		sp_enter_debugger();
 	else
-		prom_cmdline();
+		prom_halt();
 
 	/* XXX We want to notify the keyboard driver that all
 	 * XXX keys are in the up state or else weird things
@@ -545,13 +541,11 @@ static _INLINE_ void status_handle(struct sun_serial *info)
 		if((info->tty->termios->c_cflag & CRTSCTS) &&
 		   ((info->curregs[3] & AUTO_ENAB)==0)) {
 			info->curregs[3] |= AUTO_ENAB;
-			info->pendregs[3] |= AUTO_ENAB;
 			write_zsreg(info->zs_channel, 3, info->curregs[3]);
 		}
 	} else {
 		if((info->curregs[3] & AUTO_ENAB)) {
 			info->curregs[3] &= ~AUTO_ENAB;
-			info->pendregs[3] &= ~AUTO_ENAB;
 			write_zsreg(info->zs_channel, 3, info->curregs[3]);
 		}
 	}
@@ -756,14 +750,10 @@ static int startup(struct sun_serial * info)
 	 */
 	info->curregs[1] |= (info->curregs[1] & ~(RxINT_MASK)) |
 				(EXT_INT_ENAB | INT_ALL_Rx);
-	info->pendregs[1] = info->curregs[1];
 	info->curregs[3] |= (RxENAB | Rx8);
-	info->pendregs[3] = info->curregs[3];
 	/* We enable Tx interrupts as needed. */
 	info->curregs[5] |= (TxENAB | Tx8);
-	info->pendregs[5] = info->curregs[5];
 	info->curregs[9] |= (NV | MIE);
-	info->pendregs[9] = info->curregs[9];
 	write_zsreg(info->zs_channel, 3, info->curregs[3]);
 	write_zsreg(info->zs_channel, 5, info->curregs[5]);
 	write_zsreg(info->zs_channel, 9, info->curregs[9]);
@@ -872,38 +862,30 @@ static void change_speed(struct sun_serial *info)
 	case CS5:
 		info->curregs[3] &= ~(RxN_MASK);
 		info->curregs[3] |= Rx5;
-		info->pendregs[3] = info->curregs[3];
 		info->curregs[5] &= ~(TxN_MASK);
 		info->curregs[5] |= Tx5;
-		info->pendregs[5] = info->curregs[5];
 		info->parity_mask = 0x1f;
 		break;
 	case CS6:
 		info->curregs[3] &= ~(RxN_MASK);
 		info->curregs[3] |= Rx6;
-		info->pendregs[3] = info->curregs[3];
 		info->curregs[5] &= ~(TxN_MASK);
 		info->curregs[5] |= Tx6;
-		info->pendregs[5] = info->curregs[5];
 		info->parity_mask = 0x3f;
 		break;
 	case CS7:
 		info->curregs[3] &= ~(RxN_MASK);
 		info->curregs[3] |= Rx7;
-		info->pendregs[3] = info->curregs[3];
 		info->curregs[5] &= ~(TxN_MASK);
 		info->curregs[5] |= Tx7;
-		info->pendregs[5] = info->curregs[5];
 		info->parity_mask = 0x7f;
 		break;
 	case CS8:
 	default: /* defaults to 8 bits */
 		info->curregs[3] &= ~(RxN_MASK);
 		info->curregs[3] |= Rx8;
-		info->pendregs[3] = info->curregs[3];
 		info->curregs[5] &= ~(TxN_MASK);
 		info->curregs[5] |= Tx8;
-		info->pendregs[5] = info->curregs[5];
 		info->parity_mask = 0xff;
 		break;
 	}
@@ -913,20 +895,15 @@ static void change_speed(struct sun_serial *info)
 	} else {
 		info->curregs[4] |= SB1;
 	}
-	info->pendregs[4] = info->curregs[4];
 	if (cflag & PARENB) {
 		info->curregs[4] |= PAR_ENAB;
-		info->pendregs[4] |= PAR_ENAB;
 	} else {
 		info->curregs[4] &= ~PAR_ENAB;
-		info->pendregs[4] &= ~PAR_ENAB;
 	}
 	if (!(cflag & PARODD)) {
 		info->curregs[4] |= PAR_EVEN;
-		info->pendregs[4] |= PAR_EVEN;
 	} else {
 		info->curregs[4] &= ~PAR_EVEN;
-		info->pendregs[4] &= ~PAR_EVEN;
 	}
 
 	/* Load up the new values */
@@ -1069,10 +1046,8 @@ static void rs_flush_chars(struct tty_struct *tty)
 	/* Enable transmitter */
 	save_flags(flags); cli();
 	info->curregs[1] |= TxINT_ENAB|EXT_INT_ENAB;
-	info->pendregs[1] |= TxINT_ENAB|EXT_INT_ENAB;
 	write_zsreg(info->zs_channel, 1, info->curregs[1]);
 	info->curregs[5] |= TxENAB;
-	info->pendregs[5] |= TxENAB;
 	write_zsreg(info->zs_channel, 5, info->curregs[5]);
 
 	/*
@@ -1130,10 +1105,8 @@ static int rs_write(struct tty_struct * tty, int from_user,
 	if (info->xmit_cnt && !tty->stopped && !tty->hw_stopped) {
 		/* Enable transmitter */
 		info->curregs[1] |= TxINT_ENAB|EXT_INT_ENAB;
-		info->pendregs[1] |= TxINT_ENAB|EXT_INT_ENAB;
 		write_zsreg(info->zs_channel, 1, info->curregs[1]);
 		info->curregs[5] |= TxENAB;
-		info->pendregs[5] |= TxENAB;
 		write_zsreg(info->zs_channel, 5, info->curregs[5]);
 	}
 #if 1
@@ -1212,7 +1185,6 @@ static void rs_throttle(struct tty_struct * tty)
 	/* Turn off RTS line */
 	cli();
 	info->curregs[5] &= ~RTS;
-	info->pendregs[5] &= ~RTS;
 	write_zsreg(info->zs_channel, 5, info->curregs[5]);
 	sti();
 }
@@ -1240,7 +1212,6 @@ static void rs_unthrottle(struct tty_struct * tty)
 	/* Assert RTS line */
 	cli();
 	info->curregs[5] |= RTS;
-	info->pendregs[5] |= RTS;
 	write_zsreg(info->zs_channel, 5, info->curregs[5]);
 	sti();
 }
@@ -1522,10 +1493,8 @@ static void rs_close(struct tty_struct *tty, struct file * filp)
 	 */
 	/** if (!info->iscons) ... **/
 	info->curregs[3] &= ~RxENAB;
-	info->pendregs[3] = info->curregs[3];
 	write_zsreg(info->zs_channel, 3, info->curregs[3]);
 	info->curregs[1] &= ~(RxINT_MASK);
-	info->pendregs[1] = info->curregs[1];
 	write_zsreg(info->zs_channel, 1, info->curregs[1]);
 	ZS_CLEARFIFO(info->zs_channel);
 
@@ -1778,7 +1747,7 @@ int rs_open(struct tty_struct *tty, struct file * filp)
 
 static void show_serial_version(void)
 {
-	char *revision = "$Revision: 1.17 $";
+	char *revision = "$Revision: 1.18 $";
 	char *version, *p;
 
 	version = strchr(revision, ' ');
@@ -1998,40 +1967,40 @@ no_options:
 
 	switch (bits) {
 		case 5:
-			zscons_regs[R3] = Rx5 | RxENAB;
-			zscons_regs[R5] = Tx5 | TxENAB;
+			zscons_regs[3] = Rx5 | RxENAB;
+			zscons_regs[5] = Tx5 | TxENAB;
 			zs_soft[channel].parity_mask = 0x1f;
 			cflag |= CS5;
 			break;
 		case 6:
-			zscons_regs[R3] = Rx6 | RxENAB;
-			zscons_regs[R5] = Tx6 | TxENAB;
+			zscons_regs[3] = Rx6 | RxENAB;
+			zscons_regs[5] = Tx6 | TxENAB;
 			zs_soft[channel].parity_mask = 0x3f;
 			cflag |= CS6;
 			break;
 		case 7:
-			zscons_regs[R3] = Rx7 | RxENAB;
-			zscons_regs[R5] = Tx7 | TxENAB;
+			zscons_regs[3] = Rx7 | RxENAB;
+			zscons_regs[5] = Tx7 | TxENAB;
 			zs_soft[channel].parity_mask = 0x7f;
 			cflag |= CS7;
 			break;
 		default:
 		case 8:
-			zscons_regs[R3] = Rx8 | RxENAB;
-			zscons_regs[R5] = Tx8 | TxENAB;
+			zscons_regs[3] = Rx8 | RxENAB;
+			zscons_regs[5] = Tx8 | TxENAB;
 			zs_soft[channel].parity_mask = 0xff;
 			cflag |= CS8;
 			break;
 	}
-	zscons_regs[R5] |= DTR;
+	zscons_regs[5] |= DTR;
 
 	switch (parity) {
 		case 'o':
-			zscons_regs[R4] |= PAR_ENAB;
+			zscons_regs[4] |= PAR_ENAB;
 			cflag |= (PARENB | PARODD);
 			break;
 		case 'e':
-			zscons_regs[R4] |= (PAR_ENAB | PAR_EVEN);
+			zscons_regs[4] |= (PAR_ENAB | PAR_EVEN);
 			cflag |= PARENB;
 			break;
 		default:
@@ -2042,11 +2011,11 @@ no_options:
 	switch (stop) {
 		default:
 		case 1:
-			zscons_regs[R4] |= SB1;
+			zscons_regs[4] |= SB1;
 			break;
 		case 2:
 			cflag |= CSTOPB;
-			zscons_regs[R4] |= SB2;
+			zscons_regs[4] |= SB2;
 			break;
 	}
 
@@ -2077,7 +2046,7 @@ rs_cons_check(struct sun_serial *ss, int channel)
 		/* double whee.. */
 		if(!consout_registered) {
 			extern void serial_finish_init (void (*)(const char *));
-			
+
 			serial_finish_init (zs_console_print);
 			register_console(zs_console_print);
 			consout_registered = 1;
@@ -2323,43 +2292,14 @@ int rs_init(void)
 
 			sun_mouse_zsinit();
 		} else if (zs_soft[channel].is_cons) {
-			write_zsreg(zs_soft[channel].zs_channel, R4,
-				    zscons_regs[R4]);
-			write_zsreg(zs_soft[channel].zs_channel, R3,
-				    zscons_regs[R3] & ~RxENAB);
-			write_zsreg(zs_soft[channel].zs_channel, R5,
-				    zscons_regs[R5] & ~TxENAB);
-			write_zsreg(zs_soft[channel].zs_channel, R9, NV);
-			write_zsreg(zs_soft[channel].zs_channel, R10, NRZ);
-			write_zsreg(zs_soft[channel].zs_channel, R11,
-				    (RCBR | TCBR));
-
 			brg = BPS_TO_BRG(zs_soft[channel].zs_baud,
 					 ZS_CLOCK/zs_soft[channel].clk_divisor);
-			write_zsreg(zs_soft[channel].zs_channel, R12,
-				    (brg & 0xff));
-			write_zsreg(zs_soft[channel].zs_channel, R13,
-				    ((brg >> 8) & 0xff));
+			zscons_regs[12] = brg & 0xff;
+			zscons_regs[13] = (brg >> 8) & 0xff;
 
-			write_zsreg(zs_soft[channel].zs_channel, R14, BRSRC);
-			write_zsreg(zs_soft[channel].zs_channel, R14,
-				    (BRSRC | BRENAB));
-			write_zsreg(zs_soft[channel].zs_channel, R3,
-				    zscons_regs[R3]);
-			write_zsreg(zs_soft[channel].zs_channel, R5,
-				    zscons_regs[R5]);
+			memcpy(zs_soft[channel].curregs, zscons_regs, sizeof(zscons_regs));
+			load_zsregs(&zs_soft[channel], zscons_regs);
 
-			write_zsreg(zs_soft[channel].zs_channel, R15,
-				    (DCDIE | CTSIE | TxUIE | BRKIE));
-			write_zsreg(zs_soft[channel].zs_channel, R0,
-				    RES_EXT_INT);
-			write_zsreg(zs_soft[channel].zs_channel, R0,
-				    RES_EXT_INT);
-
-			write_zsreg(zs_soft[channel].zs_channel, R1,
-				    zscons_regs[R1]);
-			write_zsreg(zs_soft[channel].zs_channel, R9,
-				    zscons_regs[R9]);
 			ZS_CLEARERR(zs_soft[channel].zs_channel);
 			ZS_CLEARFIFO(zs_soft[channel].zs_channel);
 		} else if (zs_soft[channel].kgdb_channel) {
@@ -2393,6 +2333,7 @@ int rs_init(void)
 			write_zsreg(zs_soft[channel].zs_channel, R3, Rx8);
 			write_zsreg(zs_soft[channel].zs_channel, R5, Tx8);
 			write_zsreg(zs_soft[channel].zs_channel, R15, DCDIE);
+			write_zsreg(zs_soft[channel].zs_channel, R9, NV | MIE);
 			write_zsreg(zs_soft[channel].zs_channel, R0,
 				    RES_EXT_INT);
 			write_zsreg(zs_soft[channel].zs_channel, R0,
@@ -2511,4 +2452,3 @@ rs_kgdb_hook(int tty_num)
         ZS_CLEARERR(zs_kgdbchan);
         ZS_CLEARFIFO(zs_kgdbchan);
 }
-

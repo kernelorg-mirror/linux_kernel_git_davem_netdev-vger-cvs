@@ -1,4 +1,4 @@
-/* $Id: sunserial.h,v 1.4 1996-07-29 17:15:28 ecd Exp $
+/* $Id: sunserial.h,v 1.5 1996-10-16 13:13:41 zaitcev Exp $
  * serial.h: Definitions for the Sparc Zilog serial driver.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -128,9 +128,6 @@ struct sun_serial {
 
 	/* Current write register values */
 	unsigned char curregs[NUM_ZSREGS];
-
-	/* Values we need to set next opportunity */
-	unsigned char pendregs[NUM_ZSREGS];
 
 	char change_needed;
 
