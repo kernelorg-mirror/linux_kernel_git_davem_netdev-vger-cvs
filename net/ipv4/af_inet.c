@@ -5,7 +5,7 @@
  *
  *		PF_INET protocol family socket handler.
  *
- * Version:	$Id: af_inet.c,v 1.133 2001-08-06 13:21:16 davem Exp $
+ * Version:	$Id: af_inet.c,v 1.134 2001-10-26 14:51:13 davem Exp $
  *
  * Authors:	Ross Biro, <bir7@leland.Stanford.Edu>
  *		Fred N. van Kempen, <waltje@uWalt.NL.Mugnet.ORG>
@@ -615,13 +615,6 @@ int inet_stream_connect(struct socket *sock, struct sockaddr * uaddr,
 		err = -EISCONN;
 		if (sk->state != TCP_CLOSE) 
 			goto out;
-
-		err = -EAGAIN;
-		if (sk->num == 0) {
-			if (sk->prot->get_port(sk, 0) != 0)
-				goto out;
-			sk->sport = htons(sk->num);
-		}
 
 		err = sk->prot->connect(sk, uaddr, addr_len);
 		if (err < 0)
