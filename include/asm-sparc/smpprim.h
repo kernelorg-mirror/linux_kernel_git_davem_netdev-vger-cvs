@@ -14,7 +14,7 @@
  * atomic.
  */
 
-extern inline char test_and_set(void *addr)
+extern inline volatile char test_and_set(void *addr)
 {
 	char state = 1;
 
@@ -26,7 +26,7 @@ extern inline char test_and_set(void *addr)
 }
 
 /* Initialize a spin-lock. */
-extern inline smp_initlock(void *spinlock)
+extern inline volatile smp_initlock(void *spinlock)
 {
 	/* Unset the lock. */
 	*((unsigned char *) spinlock) = 0;
@@ -35,7 +35,7 @@ extern inline smp_initlock(void *spinlock)
 }
 
 /* This routine spins until it acquires the lock at ADDR. */
-extern inline smp_lock(void *addr)
+extern inline volatile smp_lock(void *addr)
 {
 	while(test_and_set(addr) == 1)
 		;
@@ -45,7 +45,7 @@ extern inline smp_lock(void *addr)
 }
 
 /* This routine releases the lock at ADDR. */
-extern inline smp_unlock(void *addr)
+extern inline volatile smp_unlock(void *addr)
 {
 	*((unsigned char *) addr) = 0;
 }
