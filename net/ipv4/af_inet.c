@@ -5,7 +5,7 @@
  *
  *		AF_INET protocol family socket handler.
  *
- * Version:	$Id: af_inet.c,v 1.56 1997-09-26 21:08:02 freitag Exp $
+ * Version:	$Id: af_inet.c,v 1.57 1997-10-19 13:37:14 freitag Exp $
  *
  * Authors:	Ross Biro, <bir7@leland.Stanford.Edu>
  *		Fred N. van Kempen, <waltje@uWalt.NL.Mugnet.ORG>
@@ -322,7 +322,6 @@ static int inet_create(struct socket *sock, int protocol)
 	struct proto *prot;
 
 	/* Compatibility */
-
 	if (sock->type == SOCK_PACKET) {
 		static int warned; 
 		if (net_families[AF_PACKET]==NULL)
@@ -337,8 +336,9 @@ static int inet_create(struct socket *sock, int protocol)
 	if (sk == NULL) 
 		goto do_oom;
 
-	/* Note for tcp that also wiped the dummy_th block for us. */
-	if(sock->type == SOCK_STREAM || sock->type == SOCK_SEQPACKET) {
+	switch (sock->type) {
+	case SOCK_STREAM:
+		/* Note for tcp that also wiped the dummy_th block for us. */
 		if (protocol && protocol != IPPROTO_TCP)
 			goto free_and_noproto;
 		protocol = IPPROTO_TCP;
@@ -349,7 +349,10 @@ static int inet_create(struct socket *sock, int protocol)
 			sk->ip_pmtudisc = IP_PMTUDISC_WANT;
 		prot = &tcp_prot;
 		sock->ops = &inet_stream_ops;
-	} else if(sock->type == SOCK_DGRAM) {
+		break;
+	case SOCK_SEQPACKET:
+		goto free_and_badtype;
+	case SOCK_DGRAM:
 		if (protocol && protocol != IPPROTO_UDP)
 			goto free_and_noproto;
 		protocol = IPPROTO_UDP;
@@ -357,7 +360,8 @@ static int inet_create(struct socket *sock, int protocol)
 		sk->ip_pmtudisc = IP_PMTUDISC_DONT;
 		prot=&udp_prot;
 		sock->ops = &inet_dgram_ops;
-	} else if(sock->type == SOCK_RAW) {
+		break;
+	case SOCK_RAW:
 		if (!suser())
 			goto free_and_badperm;
 		if (!protocol)
@@ -367,7 +371,10 @@ static int inet_create(struct socket *sock, int protocol)
 		sk->ip_pmtudisc = IP_PMTUDISC_DONT;
 		sk->num = protocol;
 		sock->ops = &inet_dgram_ops;
-	} else {
+		if (protocol == IPPROTO_RAW)
+			sk->ip_hdrincl = 1;
+		break;
+	default:
 		goto free_and_badtype;
 	}
 
@@ -389,11 +396,6 @@ static int inet_create(struct socket *sock, int protocol)
 	sk->timer.function = &net_timer;
 
 	sk->ip_ttl=ip_statistics.IpDefaultTTL;
-
-	if(sk->type==SOCK_RAW && protocol==IPPROTO_RAW)
-		sk->ip_hdrincl=1;
-	else
-		sk->ip_hdrincl=0;
 
 	sk->ip_mc_loop=1;
 	sk->ip_mc_ttl=1;
