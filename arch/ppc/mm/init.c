@@ -1,5 +1,5 @@
 /*
- *  $Id: init.c,v 1.154 1999/03/28 11:12:28 cort Exp $
+ *  $Id: init.c,v 1.155 1999/03/28 11:28:22 cort Exp $
  *
  *  PowerPC version 
  *    Copyright (C) 1995-1996 Gary Thomas (gdt@linuxppc.org)
@@ -353,7 +353,7 @@ __ioremap(unsigned long addr, unsigned long size, unsigned long flags)
 	 */
 	if (p < virt_to_phys(high_memory))
 	{
-		printk("__ioremap(): phys addr %0lx is RAM lr %lx\n", p,
+		printk("__ioremap(): phys addr %0lx is RAM lr %p\n", p,
 		       __builtin_return_address(0));
 		return NULL;
 	}
@@ -364,17 +364,13 @@ __ioremap(unsigned long addr, unsigned long size, unsigned long flags)
 #ifndef CONFIG_8xx	
 	/*
 	 * Is it already mapped?  Perhaps overlapped by a previous
-	 * BAT mapping. -- Cort
+	 * BAT mapping.  If the whole area is mapped then we're done,
+	 * otherwise remap it. -- Cort
 	 */
-	if ( (v = p_mapped_by_bats(addr)) )
-	{
-		printk("__ioremap(): Overlap detected and handled for PA %lx VA %lx\n",
-		       p, v);
-		/* make sure the WHOLE area is mapped */
-		if ( !p_mapped_by_bats(p+size) )
-			printk("Bad ioremap overlap: BAT covers partial area!\n");
-		goto out;
-	}
+#if 0
+	if ( (v = p_mapped_by_bats(addr)) && p_mapped_by_bats(p+size) )
+			goto out;
+#endif	
 #endif /* CONFIG_8xx */
 	
 	if (mem_init_done) {
@@ -1311,7 +1307,7 @@ __initfunc(unsigned long *pmac_find_end_of_memory(void))
 	int i;
 	
 	/* max amount of RAM we allow -- Cort */
-#define RAM_LIMIT (768<<20)	
+#define RAM_LIMIT (256<<20)	
 
 	memory_node = find_devices("memory");
 	if (memory_node == NULL) {
@@ -1596,4 +1592,3 @@ __initfunc(static void hash_init(void))
 	}
 }
 #endif /* ndef CONFIG_8xx */
-
