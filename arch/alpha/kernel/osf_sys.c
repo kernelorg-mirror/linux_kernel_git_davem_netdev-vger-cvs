@@ -106,8 +106,7 @@ struct osf_dirent_callback {
 	int error;
 };
 
-static int osf_filldir(void *__buf, const char *name, int namlen,
-		       off_t offset, ino_t ino)
+static int osf_filldir(void *__buf, const char *name, int namlen, off_t offset, ino_t ino)
 {
 	struct osf_dirent *dirent;
 	struct osf_dirent_callback *buf = (struct osf_dirent_callback *) __buf;
@@ -207,24 +206,24 @@ asmlinkage unsigned long sys_madvise(void)
 /*
  * No need to acquire the kernel lock, we're local..
  */
-asmlinkage unsigned long sys_getxuid(int a0, int a1, int a2, int a3,
-				     int a4, int a5, struct pt_regs regs)
+asmlinkage unsigned long sys_getxuid(int a0, int a1, int a2, int a3, int a4,
+				     int a5, struct pt_regs regs)
 {
 	struct task_struct * tsk = current;
 	(&regs)->r20 = tsk->euid;
 	return tsk->uid;
 }
 
-asmlinkage unsigned long sys_getxgid(int a0, int a1, int a2, int a3,
-				     int a4, int a5, struct pt_regs regs)
+asmlinkage unsigned long sys_getxgid(int a0, int a1, int a2, int a3, int a4,
+				     int a5, struct pt_regs regs)
 {
 	struct task_struct * tsk = current;
 	(&regs)->r20 = tsk->egid;
 	return tsk->gid;
 }
 
-asmlinkage unsigned long sys_getxpid(int a0, int a1, int a2, int a3,
-				     int a4, int a5, struct pt_regs regs)
+asmlinkage unsigned long sys_getxpid(int a0, int a1, int a2, int a3, int a4,
+				     int a5, struct pt_regs regs)
 {
 	struct task_struct *tsk = current;
 
@@ -248,8 +247,7 @@ asmlinkage unsigned long osf_mmap(unsigned long addr, unsigned long len,
 
 	lock_kernel();
 	if (flags & (_MAP_HASSEMAPHORE | _MAP_INHERIT | _MAP_UNALIGNED))
-		printk("%s: unimplemented OSF mmap flags %04lx\n",
-		       current->comm, flags);
+		printk("%s: unimplemented OSF mmap flags %04lx\n", current->comm, flags);
 	if (!(flags & MAP_ANONYMOUS)) {
 		if (fd >= NR_OPEN || !(file = current->files->fd[fd]))
 			goto out;
@@ -279,8 +277,7 @@ struct osf_statfs {
 	__kernel_fsid_t f_fsid;
 } *osf_stat;
 
-static int linux_to_osf_statfs(struct statfs *linux_stat,
-	struct osf_statfs *osf_stat, unsigned long bufsiz)
+static int linux_to_osf_statfs(struct statfs *linux_stat, struct osf_statfs *osf_stat, unsigned long bufsiz)
 {
 	struct osf_statfs tmp_stat;
 
@@ -300,8 +297,7 @@ static int linux_to_osf_statfs(struct statfs *linux_stat,
 	return copy_to_user(osf_stat, &tmp_stat, bufsiz) ? -EFAULT : 0;
 }
 
-static int do_osf_statfs(struct dentry * dentry, struct osf_statfs *buffer,
-		         unsigned long bufsiz)
+static int do_osf_statfs(struct dentry * dentry, struct osf_statfs *buffer, unsigned long bufsiz)
 {
 	struct statfs linux_stat;
 	struct inode * inode = dentry->d_inode;
@@ -319,8 +315,7 @@ static int do_osf_statfs(struct dentry * dentry, struct osf_statfs *buffer,
 	return error;	
 }
 
-asmlinkage int osf_statfs(char *path, struct osf_statfs *buffer,
-			  unsigned long bufsiz)
+asmlinkage int osf_statfs(char *path, struct osf_statfs *buffer, unsigned long bufsiz)
 {
 	struct dentry *dentry;
 	int retval;
@@ -336,8 +331,7 @@ asmlinkage int osf_statfs(char *path, struct osf_statfs *buffer,
 	return retval;
 }
 
-asmlinkage int osf_fstatfs(unsigned long fd, struct osf_statfs *buffer,
-			   unsigned long bufsiz)
+asmlinkage int osf_fstatfs(unsigned long fd, struct osf_statfs *buffer, unsigned long bufsiz)
 {
 	struct file *file;
 	struct dentry *dentry;
@@ -456,8 +450,7 @@ static int osf_ufs_mount(char *dirname, struct ufs_args *args, int flags)
 	retval = getdev(tmp.devname, 0, &dentry);
 	if (retval)
 		return retval;
-	retval = do_mount(dentry->d_inode->i_rdev, tmp.devname, dirname,
-			  "ext2", flags, NULL);
+	retval = do_mount(dentry->d_inode->i_rdev, tmp.devname, dirname, "ext2", flags, NULL);
 	if (retval)
 		putdev(dentry);
 	dput(dentry);
@@ -477,8 +470,7 @@ static int osf_cdfs_mount(char *dirname, struct cdfs_args *args, int flags)
 	retval = getdev(tmp.devname, 1, &dentry);
 	if (retval)
 		return retval;
-	retval = do_mount(dentry->d_inode->i_rdev, tmp.devname, dirname,
-			  "iso9660", flags, NULL);
+	retval = do_mount(dentry->d_inode->i_rdev, tmp.devname, dirname, "iso9660", flags, NULL);
 	if (retval)
 		putdev(dentry);
 	dput(dentry);
@@ -517,8 +509,7 @@ asmlinkage int osf_mount(unsigned long typenr, char *path, int flag, void *data)
 		retval = osf_cdfs_mount(path, (struct cdfs_args *) data, flag);
 		break;
 	case 9:
-		retval = osf_procfs_mount(path, (struct procfs_args *) data,
-					  flag);
+		retval = osf_procfs_mount(path, (struct procfs_args *) data, flag);
 		break;
 	default:
 		printk("osf_mount(%ld, %x)\n", typenr, flag);
@@ -537,61 +528,19 @@ asmlinkage int osf_umount(char *path, int flag)
 	return ret;
 }
 
-/*
- * I don't know what the parameters are: the first one
- * seems to be a timeval pointer, and I suspect the second
- * one is the time remaining.. Ho humm.. No documentation.
- */
-asmlinkage int osf_usleep_thread(struct timeval32 *sleep, struct timeval32 *remain)
-{
-	struct timeval tmp;
-	unsigned long ticks;
-	int retval;
-
-	lock_kernel();
-	if (copy_from_user(&tmp, sleep, sizeof(*sleep))) {
-		retval = -EFAULT;
-		goto out;
-	}
-	ticks = tmp.tv_usec;
-	ticks = (ticks + (1000000 / HZ) - 1) / (1000000 / HZ);
-	ticks += tmp.tv_sec * HZ;
-	current->timeout = ticks + jiffies;
-	current->state = TASK_INTERRUPTIBLE;
-	schedule();
-	retval = 0;
-	if (!remain)
-		goto out;
-	ticks = jiffies;
-	if (ticks < current->timeout)
-		ticks = current->timeout - ticks;
-	else
-		ticks = 0;
-	current->timeout = 0;
-	tmp.tv_sec = ticks / HZ;
-	tmp.tv_usec = ticks % HZ;
-	if (copy_to_user(remain, &tmp, sizeof(*remain)))
-		retval = -EFAULT;
-out:
-	unlock_kernel();
-	return retval;
-}
-
 asmlinkage int osf_utsname(char *name)
 {
-	long error;
+	int error;
 
 	lock_kernel();
 	error = verify_area(VERIFY_WRITE, name, 5 * 32);
 	if (error)
 		goto out;
-	error = __copy_to_user(name + 0, system_utsname.sysname, 32);
-	error |= __copy_to_user(name + 32, system_utsname.nodename, 32);
-	error |= __copy_to_user(name + 64, system_utsname.release, 32);
-	error |= __copy_to_user(name + 96, system_utsname.version, 32);
-	error |= __copy_to_user(name + 128, system_utsname.machine, 32);
-	if (error)
-		error = -EFAULT;
+	copy_to_user(name + 0, system_utsname.sysname, 32);
+	copy_to_user(name + 32, system_utsname.nodename, 32);
+	copy_to_user(name + 64, system_utsname.release, 32);
+	copy_to_user(name + 96, system_utsname.version, 32);
+	copy_to_user(name + 128, system_utsname.machine, 32);
 out:
 	unlock_kernel();
 	return error;
@@ -800,9 +749,9 @@ asmlinkage long osf_proplist_syscall(enum pl_code code, union pl_args *args)
  * create_module() because it's one of the few system calls
  * that return kernel addresses (which are negative).
  */
-asmlinkage unsigned long alpha_create_module(char *module_name,
-	unsigned long size, int a3, int a4, int a5, int a6,
-	struct pt_regs regs)
+asmlinkage unsigned long alpha_create_module(char *module_name, unsigned long size,
+					  int a3, int a4, int a5, int a6,
+					     struct pt_regs regs)
 {
 	asmlinkage unsigned long sys_create_module(char *, unsigned long);
 	long retval;
@@ -976,7 +925,6 @@ extern int do_getitimer(int which, struct itimerval *value);
 extern int do_setitimer(int which, struct itimerval *, struct itimerval *);
 asmlinkage int sys_utimes(char *, struct timeval *);
 extern int sys_wait4(pid_t, int *, int, struct rusage *);
-
 
 struct timeval32
 {
@@ -1157,6 +1105,8 @@ osf_select(int n, fd_set *inp, fd_set *outp, fd_set *exp,
 
 	ret = do_select(n, fds, timeout);
 
+	/* OSF does not copy back the remaining time.  */
+
 	if (ret < 0)
 		goto out;
 	if (!ret) {
@@ -1280,4 +1230,43 @@ asmlinkage int osf_wait4(pid_t pid, int *ustatus, int options,
 			return -EFAULT;
 		return ret;
 	}
+}
+
+/*
+ * I don't know what the parameters are: the first one
+ * seems to be a timeval pointer, and I suspect the second
+ * one is the time remaining.. Ho humm.. No documentation.
+ */
+asmlinkage int osf_usleep_thread(struct timeval32 *sleep, struct timeval32 *remain)
+{
+	struct timeval tmp;
+	unsigned long ticks;
+
+	if (get_tv32(&tmp, sleep))
+		goto fault;
+
+	ticks = tmp.tv_usec;
+	ticks = (ticks + (1000000 / HZ) - 1) / (1000000 / HZ);
+	ticks += tmp.tv_sec * HZ;
+	current->timeout = ticks + jiffies;
+	current->state = TASK_INTERRUPTIBLE;
+
+	schedule();
+
+	if (remain) {
+		ticks = jiffies;
+		if (ticks < current->timeout)
+			ticks = current->timeout - ticks;
+		else
+			ticks = 0;
+		current->timeout = 0;
+		tmp.tv_sec = ticks / HZ;
+		tmp.tv_usec = ticks % HZ;
+		if (put_tv32(remain, &tmp))
+			goto fault;
+	}
+	
+	return 0;
+fault:
+	return -EFAULT;
 }
