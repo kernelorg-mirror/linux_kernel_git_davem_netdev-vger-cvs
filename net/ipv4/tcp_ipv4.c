@@ -5,7 +5,7 @@
  *
  *		Implementation of the Transmission Control Protocol(TCP).
  *
- * Version:	$Id: tcp_ipv4.c,v 1.41 1997-04-29 00:18:57 davem Exp $
+ * Version:	$Id: tcp_ipv4.c,v 1.42 1997-04-29 16:09:46 schenk Exp $
  *
  *		IPv4 specific functions
  *
@@ -941,6 +941,7 @@ int tcp_v4_conn_request(struct sock *sk, struct sk_buff *skb, void *ptr, __u32 i
 	req->rcv_isn = skb->seq;
 	req->snt_isn = isn;
 	tp.tstamp_ok = tp.sack_ok = tp.wscale_ok = tp.snd_wscale = 0;
+	tp.in_mss = 536;
 	tcp_parse_options(th,&tp);
 	if (tp.saw_tstamp)
 		req->ts_recent = tp.rcv_tsval;
@@ -1379,7 +1380,7 @@ static int tcp_v4_init_sock(struct sock *sk)
 	tp->tstamp_ok = 0;
 	tp->sack_ok = 0;
 	tp->wscale_ok = 0;
-	tp->in_mss = 0;
+	tp->in_mss = 536;
 	tp->snd_wscale = 0;
 	tp->sacks = 0;
 	tp->saw_tstamp = 0;
