@@ -1,4 +1,4 @@
-/* $Id: winfixup.S,v 1.24 1998-06-12 14:54:19 jj Exp $
+/* $Id: winfixup.S,v 1.25 1998-09-22 05:07:11 davem Exp $
  *
  * winfixup.S: Handle cases where user stack pointer is found to be bogus.
  *
@@ -27,7 +27,7 @@
 	 * These are layed out in a special way for cache reasons,
 	 * don't touch...
 	 */
-	.globl	winfix_trampoline, fill_fixup, spill_fixup
+	.globl	fill_fixup, spill_fixup
 fill_fixup:
 	rdpr		%tstate, %g1
 	andcc		%g1, TSTATE_PRIV, %g0
