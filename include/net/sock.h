@@ -187,9 +187,11 @@ struct sock {
 	 * overlap will eventually live. 
 	 */
 	void *protinfo;
-	/* slabcache this instance wass allocated from, its sk_cachep for most
+
+	/* The slabcache this instance was allocated from, it is sk_cachep for most
 	 * protocols, but a private slab for protocols such as IPv4, IPv6, SPX
-	 * and Unix */
+	 * and Unix.
+	 */
 	kmem_cache_t *slab;
 
 	/* This part is used for the timeout functions. */
