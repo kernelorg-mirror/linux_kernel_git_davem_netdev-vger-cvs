@@ -815,11 +815,9 @@ __initfunc(void aarp_proto_init(void))
 }
 
 
-#ifdef MODULE
 
 /*
  * Remove the AARP entries associated with a device.
- * Called from cleanup_module() in ddp.c.
  */
 void aarp_device_down(struct device *dev)
 {
@@ -834,6 +832,7 @@ void aarp_device_down(struct device *dev)
 	return;
 }
 
+#ifdef MODULE
 /*
  * General module cleanup. Called from cleanup_module() in ddp.c.
  */
