@@ -1,6 +1,9 @@
-/* $Id: isdnl3.c,v 1.2 1996/04/20 16:45:05 fritz Exp $
+/* $Id: isdnl3.c,v 1.3 1996/04/21 16:43:26 davem Exp $
  *
  * $Log: isdnl3.c,v $
+ * Revision 1.3  1996/04/21 16:43:26  davem
+ * No sleep for me, its 1.3.93
+ *
  * Revision 1.2  1996/04/20 16:45:05  fritz
  * Changed to report all incoming calls to Linklevel, not just those
  * with Service 7.
@@ -293,7 +296,7 @@ l3s12(struct PStack *st, byte pr, void *arg)
 
         if (bcfound) {
                 if (st->pa->info != 7) {
-                        printk(KERN_WARNING "non-dgital call: %s -> %s\n",
+                        printk(KERN_WARNING "non-digital call: %s -> %s\n",
                                st->pa->calling,
                                st->pa->called);
                 }

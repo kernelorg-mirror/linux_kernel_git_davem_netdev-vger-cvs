@@ -6,7 +6,7 @@
  * Laboratory for Computer Science Research Computing Facility
  * Rutgers, The State University of New Jersey
  *
- * $Id: ufs_dir.c,v 1.1 1996-04-21 14:41:04 davem Exp $
+ * $Id: ufs_dir.c,v 1.2 1996-04-25 06:12:15 davem Exp $
  *
  */
 
@@ -17,9 +17,9 @@ extern int ufs_lookup();
 extern int ufs_bmap();
 
 static int ufs_dir_read (struct inode * inode, struct file * filp,
-                         char * buf, int count)
+	                 char * buf, int count)
 {
-        /* XXX - probably allow this for root, EISDIR for normal users */
+	/* XXX - probably allow this for root, EISDIR for normal users */
 	return -EISDIR;
 }
 
@@ -28,7 +28,7 @@ static int ufs_dir_read (struct inode * inode, struct file * filp,
  */
 static int
 ufs_readdir (struct inode * inode, struct file * filp, void * dirent,
-             filldir_t filldir)
+	     filldir_t filldir)
 {
 	int error = 0;
 	unsigned long offset, lblk, blk;
@@ -41,11 +41,11 @@ ufs_readdir (struct inode * inode, struct file * filp, void * dirent,
 		return -EBADF;
 	sb = inode->i_sb;
 
-        if (inode->i_sb->u.ufs_sb.s_flags & UFS_DEBUG) {
-                printk("ufs_readdir: ino %lu  f_pos %lu\n",
-                       inode->i_ino, filp->f_pos);
-                ufs_print_inode(inode);
-        }
+	if (inode->i_sb->u.ufs_sb.s_flags & UFS_DEBUG) {
+	        printk("ufs_readdir: ino %lu  f_pos %lu\n",
+	               inode->i_ino, filp->f_pos);
+	        ufs_print_inode(inode);
+	}
 
 	stored = 0;
 	bh = NULL;
@@ -53,14 +53,14 @@ ufs_readdir (struct inode * inode, struct file * filp, void * dirent,
 
 	while (!error && !stored && filp->f_pos < inode->i_size) {
 		lblk = (filp->f_pos) >> sb->s_blocksize_bits;
-                blk = ufs_bmap(inode, lblk);
-                /* XXX - ufs_bmap() call needs error checking */
-                blk = ufs_bmap(inode, lblk);
+	        blk = ufs_bmap(inode, lblk);
+	        /* XXX - ufs_bmap() call needs error checking */
+	        blk = ufs_bmap(inode, lblk);
 		bh = bread (sb->s_dev, blk, sb->s_blocksize);
 		if (!bh) {
-                        /* XXX - error - skip to the next block */
-                        printk("ufs_readdir: dir inode %lu has a hole at offset %lu\n",
-                               inode->i_ino, (unsigned long int)filp->f_pos);
+	                /* XXX - error - skip to the next block */
+	                printk("ufs_readdir: dir inode %lu has a hole at offset %lu\n",
+	                       inode->i_ino, (unsigned long int)filp->f_pos);
 			filp->f_pos += sb->s_blocksize - offset;
 			continue;
 		}
@@ -93,17 +93,17 @@ revalidate:
 		while (!error && filp->f_pos < inode->i_size 
 		       && offset < sb->s_blocksize) {
 			de = (struct direct *) (bh->b_data + offset);
-                        /* XXX - put in a real ufs_check_dir_entry() */
-                        if ((de->d_reclen == 0) || (de->d_namlen == 0)) {
-                                filp->f_pos = filp->f_pos & (sb->s_blocksize - 1) + sb->s_blocksize;
-                                brelse(bh);
-                                return stored;
-                        }
+	                /* XXX - put in a real ufs_check_dir_entry() */
+	                if ((de->d_reclen == 0) || (de->d_namlen == 0)) {
+	                        filp->f_pos = filp->f_pos & (sb->s_blocksize - 1) + sb->s_blocksize;
+	                        brelse(bh);
+	                        return stored;
+	                }
 #if 0
 			if (!ext2_check_dir_entry ("ext2_readdir", inode, de,
 						   bh, offset)) {
 				/* On error, skip the f_pos to the
-                                   next block. */
+	                           next block. */
 				filp->f_pos = (filp->f_pos & (sb->s_blocksize - 1))
 					      + sb->s_blocksize;
 				brelse (bh);
@@ -120,12 +120,12 @@ revalidate:
 				 * during the copy operation. */
 				unsigned long version;
 				dcache_add(inode, de->d_name, de->d_namlen,
-                                           de->d_ino);
+	                                   de->d_ino);
 				version = inode->i_version;
-                                if (inode->i_sb->u.ufs_sb.s_flags & UFS_DEBUG) {
-                                        printk("ufs_readdir: filldir(%s,%lu)\n",
-                                               de->d_name, de->d_ino);
-                                }
+	                        if (inode->i_sb->u.ufs_sb.s_flags & UFS_DEBUG) {
+	                                printk("ufs_readdir: filldir(%s,%lu)\n",
+	                                       de->d_name, de->d_ino);
+	                        }
 				error = filldir(dirent, de->d_name, de->d_namlen, filp->f_pos, de->d_ino);
 				if (error)
 					break;
@@ -166,23 +166,23 @@ static struct file_operations ufs_dir_operations = {
 
 struct inode_operations ufs_dir_inode_operations = {
 	&ufs_dir_operations,	/* default directory file operations */
-        NULL,			/* create */
-        &ufs_lookup,		/* lookup */
-        NULL,			/* link */
-        NULL,			/* unlink */
-        NULL,			/* symlink */
-        NULL,			/* mkdir */
-        NULL,			/* rmdir */
-        NULL,			/* mknod */
-        NULL,			/* rename */
-        NULL,			/* readlink */
-        NULL,			/* follow_link */
-        NULL,			/* readpage */
-        NULL,			/* writepage */
-        NULL,			/* bmap */
-        NULL,			/* truncate */
-        NULL,			/* permission */
-        NULL,			/* smap */
+	NULL,			/* create */
+	&ufs_lookup,		/* lookup */
+	NULL,			/* link */
+	NULL,			/* unlink */
+	NULL,			/* symlink */
+	NULL,			/* mkdir */
+	NULL,			/* rmdir */
+	NULL,			/* mknod */
+	NULL,			/* rename */
+	NULL,			/* readlink */
+	NULL,			/* follow_link */
+	NULL,			/* readpage */
+	NULL,			/* writepage */
+	NULL,			/* bmap */
+	NULL,			/* truncate */
+	NULL,			/* permission */
+	NULL,			/* smap */
 };
 
 /*

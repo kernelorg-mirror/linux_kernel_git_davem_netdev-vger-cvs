@@ -1,4 +1,4 @@
-/*  $Id: process.c,v 1.50 1996-04-22 19:37:43 davem Exp $
+/*  $Id: process.c,v 1.51 1996-04-25 06:08:49 davem Exp $
  *  linux/arch/sparc/kernel/process.c
  *
  *  Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -212,7 +212,7 @@ void flush_thread(void)
  * Parent -->  %o0 == childs  pid, %o1 == 0
  * Child  -->  %o0 == parents pid, %o1 == 1
  *
- * NOTE: We have a seperate fork kpsr/kwim because
+ * NOTE: We have a separate fork kpsr/kwim because
  *       the parent could change these values between
  *       sys_fork invocation and when we reach here
  *       if the parent should sleep while trying to

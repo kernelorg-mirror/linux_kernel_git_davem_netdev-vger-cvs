@@ -1,4 +1,4 @@
-/*  $Id: init.c,v 1.36 1996-04-16 08:02:54 davem Exp $
+/*  $Id: init.c,v 1.37 1996-04-25 06:09:33 davem Exp $
  *  linux/arch/sparc/mm/init.c
  *
  *  Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -131,7 +131,7 @@ unsigned long paging_init(unsigned long start_mem, unsigned long end_mem)
 	};
 
 	/* Initialize the protection map with non-constant values
-	 * MMU dependant values.
+	 * MMU dependent values.
 	 */
 	protection_map[0] = PAGE_NONE;
 	protection_map[1] = PAGE_READONLY;

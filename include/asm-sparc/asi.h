@@ -1,4 +1,4 @@
-/* $Id: asi.h,v 1.15 1996-04-17 22:45:52 davem Exp $ */
+/* $Id: asi.h,v 1.16 1996-04-25 06:12:43 davem Exp $ */
 #ifndef _SPARC_ASI_H
 #define _SPARC_ASI_H
 
@@ -101,7 +101,7 @@
 #define ASI_M_IC_FLCLEAR   0x36
 #define ASI_M_DC_FLCLEAR   0x37
 
-#define ASI_M_DCDR         0x39   /* Data Cache Diagnostics Registerl rw, ss */
+#define ASI_M_DCDR         0x39   /* Data Cache Diagnostics Register rw, ss */
 
 #define ASI_M_ACTION       0x4c   /* Breakpoint Action Register (GNU/Viking) */
 

@@ -1,4 +1,4 @@
-/* $Id: idprom.c,v 1.18 1995-11-25 00:58:05 davem Exp $
+/* $Id: idprom.c,v 1.19 1996-04-25 06:08:41 davem Exp $
  * idprom.c: Routines to load the idprom into kernel addresses and
  *           interpret the data contained within.
  *
@@ -21,7 +21,7 @@ static struct idp_struct idprom_buff;
 
 /* Here is the master table of Sun machines which use some implementation
  * of the Sparc CPU and have a meaningful IDPROM machtype value that we
- * know about.  See asm-sparc/machines.h for imperical constants.
+ * know about.  See asm-sparc/machines.h for empirical constants.
  */
 struct Sun_Machine_Models Sun_Machines[NUM_SUN_MACHINES] = {
 /* First, Sun4's */

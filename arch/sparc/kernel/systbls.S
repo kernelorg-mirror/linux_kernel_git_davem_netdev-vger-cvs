@@ -1,5 +1,5 @@
-/* $Id: systbls.S,v 1.39 1996-04-24 09:09:32 davem Exp $
- * systbls.S: System call entry point tables for OS compatability.
+/* $Id: systbls.S,v 1.40 1996-04-25 06:09:15 davem Exp $
+ * systbls.S: System call entry point tables for OS compatibility.
  *            The native Linux system call table lives here also.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)

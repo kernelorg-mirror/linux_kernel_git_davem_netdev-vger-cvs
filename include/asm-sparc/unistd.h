@@ -1,4 +1,4 @@
-/* $Id: unistd.h,v 1.20 1996-04-20 07:54:39 davem Exp $ */
+/* $Id: unistd.h,v 1.21 1996-04-25 06:13:35 davem Exp $ */
 #ifndef _SPARC_UNISTD_H
 #define _SPARC_UNISTD_H
 
@@ -11,7 +11,7 @@
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
  *
- * SunOS compatability based upon preliminary work which is:
+ * SunOS compatibility based upon preliminary work which is:
  *
  * Copyright (C) 1995 Adrian M. Rodriguez (adrian@remus.rutgers.edu)
  */

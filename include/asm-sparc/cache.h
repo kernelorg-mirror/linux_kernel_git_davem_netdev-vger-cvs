@@ -1,4 +1,4 @@
-/* $Id: cache.h,v 1.3 1995-11-25 02:31:22 davem Exp $
+/* $Id: cache.h,v 1.4 1996-04-25 06:12:49 davem Exp $
  * cache.h:  Cache specific code for the Sparc.  These include flushing
  *           and direct tag/data line access.
  *
@@ -14,7 +14,7 @@
  * alternate address space.  The IDC bit must be off in the ICCR on
  * HyperSparcs for these accesses to work.  The code below does not do
  * any checking, the caller must do so.  These routines are for
- * diagnostics only, but coule end up being useful.  Use with care.
+ * diagnostics only, but could end up being useful.  Use with care.
  * Also, you are asking for trouble if you execute these in one of the
  * three instructions following a %asr/%psr access or modification.
  */

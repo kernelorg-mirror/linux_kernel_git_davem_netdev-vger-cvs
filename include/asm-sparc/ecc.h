@@ -1,4 +1,4 @@
-/* $Id: ecc.h,v 1.2 1995-11-25 02:31:37 davem Exp $
+/* $Id: ecc.h,v 1.3 1996-04-25 06:12:57 davem Exp $
  * ecc.h: Definitions and defines for the external cache/memory
  *        controller on the sun4m.
  *
@@ -101,7 +101,7 @@
  *  31-18  17  16    15-8    7-4   3    2    1 0
  *
  * C2E: A C2 graphics error occurred. 0=no 1=yes (SS10 only)
- * MULT: Multiple errors occurres ;-O 0=no 1=prom_panic(yes)
+ * MULT: Multiple errors occurred ;-O 0=no 1=prom_panic(yes)
  * SYNDROME: Controller is mentally unstable.
  * DWORD:
  * UNC: Uncorrectable error.  0=no 1=yes

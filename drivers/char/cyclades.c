@@ -1,5 +1,5 @@
 static char rcsid[] =
-"$Revision: 1.36.3.7 $$Date: 1996/04/19 21:06:18 $";
+"$Revision: 1.9 $$Date: 1996/04/21 07:56:12 $";
 /*
  *  linux/drivers/char/cyclades.c
  *
@@ -24,6 +24,9 @@ static char rcsid[] =
  *   int cy_open(struct tty_struct *tty, struct file *filp);
  *
  * $Log: cyclades.c,v $
+ * Revision 1.9  1996/04/21 07:56:12  davem
+ * Merge to 1.3.92
+ *
  * Revision 1.36.3.7  1996/04/19 21:06:18  bentson
  * remove unneeded boot message & fix CLOCAL hardware flow
  * control (Miquel van Smoorenburg <miquels@Q.cistron.nl>);
@@ -2784,7 +2787,7 @@ cy_init(void)
     cy_serial_driver.magic = TTY_DRIVER_MAGIC;
     cy_serial_driver.name = "ttyC";
     cy_serial_driver.major = CYCLADES_MAJOR;
-    cy_serial_driver.minor_start = 32;
+    cy_serial_driver.minor_start = 0;
     cy_serial_driver.num = NR_PORTS;
     cy_serial_driver.type = TTY_DRIVER_TYPE_SERIAL;
     cy_serial_driver.subtype = SERIAL_TYPE_NORMAL;

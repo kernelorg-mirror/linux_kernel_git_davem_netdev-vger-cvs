@@ -1,4 +1,4 @@
-/* $Id: palloc.c,v 1.3 1995-11-25 01:00:08 davem Exp $
+/* $Id: palloc.c,v 1.4 1996-04-25 06:09:48 davem Exp $
  * palloc.c:  Memory allocation from the Sun PROM.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -18,7 +18,7 @@
 
 /* Allocate a chunk of memory of size 'num_bytes' giving a suggestion
  * of virtual_hint as the preferred virtual base address of this chunk.
- * There are no guarentees that you will get the allocation, or that
+ * There are no guarantees that you will get the allocation, or that
  * the prom will abide by your "hint".  So check your return value.
  */
 char *

@@ -1,4 +1,4 @@
-/* $Id: pgtsrmmu.h,v 1.16 1996-04-04 16:31:32 tridge Exp $
+/* $Id: pgtsrmmu.h,v 1.17 1996-04-25 06:13:26 davem Exp $
  * pgtsrmmu.h:  SRMMU page table defines and code.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -165,7 +165,7 @@ extern inline unsigned int srmmu_get_faddr(void)
 	return retval;
 }
 
-/* This is guarenteed on all SRMMU's. */
+/* This is guaranteed on all SRMMU's. */
 extern inline void srmmu_flush_whole_tlb(void)
 {
 	__asm__ __volatile__("sta %%g0, [%0] %1\n\t": :

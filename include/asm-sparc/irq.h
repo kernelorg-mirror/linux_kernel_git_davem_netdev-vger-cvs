@@ -1,4 +1,4 @@
-/* $Id: irq.h,v 1.12 1996-04-03 02:17:34 davem Exp $
+/* $Id: irq.h,v 1.13 1996-04-25 06:13:09 davem Exp $
  * irq.h: IRQ registers on the Sparc.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -15,7 +15,7 @@
 
 /* Dave Redman (djhr@tadpole.co.uk)
  * changed these to function pointers.. it saves cycles and will allow
- * the irq dependancies to be split into different files at a later date
+ * the irq dependencies to be split into different files at a later date
  * sun4c_irq.c, sun4m_irq.c etc so we could reduce the kernel size.
  */
 extern void (*disable_irq)(unsigned int);

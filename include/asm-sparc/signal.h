@@ -1,4 +1,4 @@
-/* $Id: signal.h,v 1.20 1996-03-24 20:21:27 davem Exp $ */
+/* $Id: signal.h,v 1.21 1996-04-25 06:13:28 davem Exp $ */
 #ifndef _ASMSPARC_SIGNAL_H
 #define _ASMSPARC_SIGNAL_H
 
@@ -123,7 +123,7 @@ struct sigstack {
  *
  * DJHR
  * SA_STATIC_ALLOC is used for the SPARC system to indicate that this
- * interupt handler's irq structure should be statically allocated
+ * interrupt handler's irq structure should be statically allocated
  * by the request_irq routine.
  * The alternative is that arch/sparc/kernel/irq.c has carnal knowledge
  * of interrupt usage and that sucks. Also without a flag like this

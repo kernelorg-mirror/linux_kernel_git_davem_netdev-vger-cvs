@@ -1,4 +1,4 @@
-/*  $Id: setup.c,v 1.60 1996-04-04 16:30:28 tridge Exp $
+/*  $Id: setup.c,v 1.61 1996-04-25 06:08:54 davem Exp $
  *  linux/arch/sparc/kernel/setup.c
  *
  *  Copyright (C) 1995  David S. Miller (davem@caip.rutgers.edu)
@@ -55,7 +55,7 @@ unsigned long bios32_init(unsigned long memory_start, unsigned long memory_end)
 	return memory_start;
 }
 
-/* Typing sync at the prom promptcalls the function pointed to by
+/* Typing sync at the prom prompt calls the function pointed to by
  * romvec->pv_synchook which I set to the following function.
  * This should sync all filesystems and return, for now it just
  * prints out pretty messages and returns.

@@ -1,4 +1,4 @@
-/* $Id: sunos_ioctl.c,v 1.19 1996-04-24 10:39:01 davem Exp $
+/* $Id: sunos_ioctl.c,v 1.20 1996-04-25 06:09:08 davem Exp $
  * sunos_ioctl.c: The Linux Operating system: SunOS ioctl compatibility.
  * 
  * Copyright (C) 1995 Miguel de Icaza (miguel@nuclecu.unam.mx)
@@ -53,7 +53,7 @@ asmlinkage int sunos_ioctl (int fd, unsigned long cmd, unsigned long arg)
 		}
 	}
 
-	/* Binary compatability is good American knowhow fuckin' up. */
+	/* Binary compatibility is good American knowhow fuckin' up. */
 	if(cmd == TIOCNOTTY)
 		return sys_setsid();
 

@@ -1,4 +1,4 @@
-/* $Id: fault.c,v 1.61 1996-04-12 06:52:35 davem Exp $
+/* $Id: fault.c,v 1.62 1996-04-25 06:09:26 davem Exp $
  * fault.c:  Page fault handlers for the Sparc.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -86,7 +86,7 @@ int prom_probe_memory (void)
 	sp_banks[i].base_addr = 0xdeadbeef;
 	sp_banks[i].num_bytes = 0;
 
-	/* Now mask all bank sizes on a page boundry, it is all we can
+	/* Now mask all bank sizes on a page boundary, it is all we can
 	 * use anyways.
 	 */
 	for(i=0; sp_banks[i].num_bytes != 0; i++)

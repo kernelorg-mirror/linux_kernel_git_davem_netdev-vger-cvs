@@ -1,4 +1,4 @@
-/* $Id: sys_sparc.c,v 1.10 1996-04-20 08:33:55 davem Exp $
+/* $Id: sys_sparc.c,v 1.11 1996-04-25 06:09:10 davem Exp $
  * linux/arch/sparc/kernel/sys_sparc.c
  *
  * This file contains various random system calls that
@@ -27,7 +27,7 @@ asmlinkage unsigned long sys_getpagesize(void)
 
 /*
  * sys_pipe() is the normal C calling standard for creating
- * a pipe. It's not the way unix tranditionally does this, though.
+ * a pipe. It's not the way unix traditionally does this, though.
  */
 asmlinkage int sparc_pipe(struct pt_regs *regs)
 {

@@ -1,4 +1,4 @@
-/*  $Id: irq.c,v 1.43 1996-04-17 12:37:45 zaitcev Exp $
+/*  $Id: irq.c,v 1.44 1996-04-25 06:08:46 davem Exp $
  *  arch/sparc/kernel/irq.c:  Interrupt request handling routines. On the
  *                            Sparc the IRQ's are basically 'cast in stone'
  *                            and you are supposed to probe the prom's device
@@ -150,7 +150,7 @@ void free_irq(unsigned int irq, void *dev_id)
 	}
 	if (action->flags & SA_STATIC_ALLOC)
 	{
-	    /* This interrupt is marked as specially allocted
+	    /* This interrupt is marked as specially allocated
 	     * so it is a bad idea to free it.
 	     */
 	    printk("Attempt to free statically allocated IRQ%d (%s)\n",
