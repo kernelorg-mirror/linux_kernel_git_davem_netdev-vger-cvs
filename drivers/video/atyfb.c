@@ -1,4 +1,4 @@
-/*  $Id: atyfb.c,v 1.74 1998/08/23 14:20:38 mj Exp $
+/*  $Id: atyfb.c,v 1.75 1998/09/03 20:13:21 geert Exp $
  *  linux/drivers/video/atyfb.c -- Frame buffer device for ATI Mach64
  *
  *	Copyright (C) 1997-1998  Geert Uytterhoeven
@@ -1970,9 +1970,6 @@ static int atyfb_get_var(struct fb_var_screeninfo *var, int con,
 static void atyfb_set_disp(struct display *disp, struct fb_info_aty *info,
 			   int bpp, int accel)
 {
-	    unsigned long flags;
-
-	    save_flags(flags); cli();
 	    switch (bpp) {
 #ifdef FBCON_HAS_CFB8
 		case 8:
@@ -2008,7 +2005,6 @@ static void atyfb_set_disp(struct display *disp, struct fb_info_aty *info,
 		info->dispsw.cursor = atyfb_cursor;
 		info->dispsw.set_font = atyfb_set_font;
 	    }
-	    restore_flags(flags);
 }
 
 
