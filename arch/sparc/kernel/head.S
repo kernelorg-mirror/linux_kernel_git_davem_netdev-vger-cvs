@@ -691,17 +691,7 @@ sun4c_continue_boot:
 		bne	2f
 		nop
 
-
-		/* Nop out one save and one restore in the save state code
-		 * if this is a seven window Sparc.
-		 */
-		set	NOP_INSN, %g6
-		/* patch 1 */
-		set	rnop7, %g5
-		st	%g6, [%g5]
-		st	%g6, [%g5 + 0x4]
-
-		/* Now, adjust our window handling routines to
+		/* Adjust our window handling routines to
 		 * do things correctly on 7 window Sparcs.
 		 */
 

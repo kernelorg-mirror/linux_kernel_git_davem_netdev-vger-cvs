@@ -71,19 +71,19 @@ struct kgdb_frame {
         st      %reg_npc, [%reg + STACKFRAME_SZ + KGDB_NPC];
 
 #define LOAD_KGDB_GLOBALS(reg) \
-        ld      [%sp + STACKFRAME_SZ + KGDB_G1], %g1; \
-        ldd     [%sp + STACKFRAME_SZ + KGDB_G2], %g2; \
-        ldd     [%sp + STACKFRAME_SZ + KGDB_G4], %g4; \
-        ldd     [%sp + STACKFRAME_SZ + KGDB_G6], %g6;
+        ld      [%reg + STACKFRAME_SZ + KGDB_G1], %g1; \
+        ldd     [%reg + STACKFRAME_SZ + KGDB_G2], %g2; \
+        ldd     [%reg + STACKFRAME_SZ + KGDB_G4], %g4; \
+        ldd     [%reg + STACKFRAME_SZ + KGDB_G6], %g6;
 
 #define LOAD_KGDB_INS(reg) \
-        ldd     [%sp + STACKFRAME_SZ + KGDB_I0], %i0; \
-        ldd     [%sp + STACKFRAME_SZ + KGDB_I2], %i2; \
-        ldd     [%sp + STACKFRAME_SZ + KGDB_I4], %i4; \
-        ldd     [%sp + STACKFRAME_SZ + KGDB_I6], %i6;
+        ldd     [%reg + STACKFRAME_SZ + KGDB_I0], %i0; \
+        ldd     [%reg + STACKFRAME_SZ + KGDB_I2], %i2; \
+        ldd     [%reg + STACKFRAME_SZ + KGDB_I4], %i4; \
+        ldd     [%reg + STACKFRAME_SZ + KGDB_I6], %i6;
 
 #define LOAD_KGDB_SREGS(reg, reg_y_and_psr, reg_pc_and_npc) \
-        ldd     [%sp + STACKFRAME_SZ + KGDB_Y], %reg_y_and_psr; \
-        ldd     [%sp + STACKFRAME_SZ + KGDB_PC], %reg_pc_and_npc;
+        ldd     [%reg + STACKFRAME_SZ + KGDB_Y], %reg_y_and_psr; \
+        ldd     [%reg + STACKFRAME_SZ + KGDB_PC], %reg_pc_and_npc;
 
 #endif /* !(_SPARC_KGDB_H) */

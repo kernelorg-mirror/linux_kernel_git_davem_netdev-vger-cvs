@@ -55,26 +55,9 @@ struct sparc_stackf {
 	unsigned long xxargs[1];
 };	
 
-/* switch_stack is a degenerate case of sparc_stackf + minimal pt_regs */
-struct switch_stack {
-	unsigned long locals[8];
-	unsigned long ins[6];
-	struct sparc_stackf *fp;
-	unsigned long callers_pc;
-	char *structptr;
-	unsigned long xargs[6];
-	unsigned long xxargs[1];
-
-	unsigned long psr;
-	unsigned long pc;
-	unsigned long y;
-	unsigned long wim;
-};
-
 #define TRACEREG_SZ   sizeof(struct pt_regs)
 #define STACKFRAME_SZ sizeof(struct sparc_stackf)
 #define REGWIN_SZ     sizeof(struct reg_window)
-#define SWSTACK_SZ    sizeof(struct switch_stack)
 
 #ifdef __KERNEL__
 #define user_mode(regs) (!((regs)->psr & PSR_PS))
@@ -86,31 +69,33 @@ extern void show_regs(struct pt_regs *);
 #define TRACEREG_SZ       0x50
 #define STACKFRAME_SZ     0x60
 #define REGWIN_SZ         0x40
-#define SWSTACK_SZ        0x70
 #endif
 
 /* First generic task_struct offsets. */
 #define TASK_STATE        0x000
-#define TASK_PRIORITY	  0x008
-#define TASK_SIGNAL	  0x00c
-#define TASK_BLOCKED	  0x010
-#define TASK_FLAGS	  0x014
+#define TASK_PRIORITY     0x008
+#define TASK_SIGNAL       0x00c
+#define TASK_BLOCKED      0x010
+#define TASK_FLAGS        0x014
 #define TASK_SAVED_KSTACK 0x1d4
 #define TASK_KSTACK_PG    0x1d8
 
 /* Thread stuff. */
 #define THREAD_UMASK      0x354
-#define THREAD_W_SAVED    0x358
-#define THREAD_KSP        0x35c
-#define THREAD_SADDR      0x360
-#define THREAD_SDESC      0x364
-#define THREAD_TSS_FLAGS  0x368
+#define THREAD_SADDR      0x358
+#define THREAD_SDESC      0x35c
+#define THREAD_KSP        0x360
+#define THREAD_KPC        0x364
+#define THREAD_KPSR       0x368
+#define THREAD_KWIM       0x36c
 #define THREAD_REG_WINDOW 0x370
 #define THREAD_STACK_PTRS 0x570
-#define THREAD_PGD_PTR    0x590
-#define THREAD_CONTEXT    0x594
-#define THREAD_FLOAT_REGS 0x598
-#define THREAD_FSR        0x698
+#define THREAD_W_SAVED    0x590
+#define THREAD_PGD_PTR    0x594
+#define THREAD_CONTEXT    0x598
+#define THREAD_FLOAT_REGS 0x59c
+#define THREAD_FSR        0x69c
+#define THREAD_SIGSTK     0x6a0
 
 /* These are for pt_regs. */
 #define PT_PSR    0x0
@@ -135,12 +120,6 @@ extern void show_regs(struct pt_regs *);
 #define PT_I6     0x48
 #define PT_FP     PT_I6
 #define PT_I7     0x4c
-
-/* Switch_stack offsets */
-#define SS_PSR    0x00
-#define SS_PC     0x04
-#define SS_Y      0x08
-#define SS_WIM    0x0c
 
 /* Reg_window offsets */
 #define RW_L0     0x00

@@ -91,7 +91,6 @@ void flush_thread(void)
 
 	current->tss.sig_address = 0;
 	current->tss.sig_desc = 0;
-	current->tss.tss_flags = 0;
 
 	/* Signal stack state does not inherit. XXX Really? XXX */
 	current->tss.sstk_info.cur_status = 0;
@@ -113,16 +112,9 @@ void copy_thread(int nr, unsigned long clone_flags, unsigned long sp,
 		 struct task_struct *p, struct pt_regs *regs)
 {
 	struct pt_regs *childregs;
-	struct sparc_stackf *old_stack;
-	struct sparc_stackf *new_stack;
-	struct switch_stack *old_swstack;
-	struct switch_stack *new_swstack;
+	struct sparc_stackf *old_stack, *new_stack;
 	unsigned long stack_offset;
 
-	/* The user windows have been flushed to the stack
-	 * by the fork system call low level entry point, so
-	 * only a flush is necessary at this point.
-	 */
 	mmu_task_cacheflush(current);
 	p->tss.context = -1;
 
@@ -133,16 +125,8 @@ void copy_thread(int nr, unsigned long clone_flags, unsigned long sp,
 	new_stack = (((struct sparc_stackf *) childregs) - 1);
 	old_stack = (((struct sparc_stackf *) regs) - 1);
 	*new_stack = *old_stack;
-	new_swstack = (((struct switch_stack *) new_stack) - 1);
-	old_swstack = (((struct switch_stack *) old_stack) - 1);
-	*new_swstack = *old_swstack;
-	p->tss.ksp = (unsigned long) new_swstack;
-
-	/* These pc values are only used when we switch to the child for
-	 * the first time, it jumps the child to ret_sys_call in entry.S
-	 * so that the child returns from the sys_call just like parent.
-	 */
-	new_swstack->pc = (((unsigned long) ret_sys_call) - 0x8);
+	p->tss.ksp = (unsigned long) new_stack;
+	p->tss.kpc = (((unsigned long) ret_sys_call) - 0x8);
 
 	/* As a special case, if this is a kernel fork we need
 	 * to give the child a new fresh stack for when it returns
@@ -152,14 +136,11 @@ void copy_thread(int nr, unsigned long clone_flags, unsigned long sp,
 	 */
 	if(regs->psr & PSR_PS) {
 		 unsigned long n_stack = get_free_page(GFP_KERNEL);
-		 *(unsigned long *) n_stack = STACK_MAGIC;
-		 childregs->u_regs[UREG_FP] = n_stack + (sp & (~PAGE_MASK));
-		 /* Copy it over */
-		 memcpy((char *) childregs->u_regs[UREG_FP], (char *) sp,
-			(PAGE_SIZE - (sp & (~PAGE_MASK))));
+		 childregs->u_regs[UREG_FP] = (n_stack | (sp & 0xfff));
+		 memcpy((char *)n_stack,(char *)(sp & PAGE_MASK),PAGE_SIZE);
 	}
-	/* Set the return values for both the parent and the child. */
-	regs->u_regs[UREG_I0] = p->pid;
+
+	/* Set the return value for the child. */
 	childregs->u_regs[UREG_I0] = 0;
 	mmu_fork_hook(p);
 }

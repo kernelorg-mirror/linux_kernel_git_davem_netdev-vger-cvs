@@ -32,22 +32,17 @@ extern char wp_works_ok;
 
 /* The Sparc processor specific thread struct. */
 struct thread_struct {
-	unsigned long uwinmask; /* While in kernel mode, mask of live user
-				 * windows.
-				 */
-
-	unsigned long w_saved;  /* How many windows in the save buffer */
-	unsigned long ksp;      /* Saved %sp for context switch */
+	unsigned long uwinmask; /* Mask of live user windows. */
 
 	/* For signal handling */
 	unsigned long sig_address;
 	unsigned long sig_desc;
 
-	/* Architecture specific flags. */
-	unsigned long tss_flags;
-
-	/* for window/stkptr buffer 8-byte alignment */
-	unsigned long pad;
+	/* Context switch saved kernel state. */
+	unsigned long ksp;
+	unsigned long kpc;
+	unsigned long kpsr;
+	unsigned long kwim;
 
 	/* A place to store user windows and stack pointers
 	 * when the stack needs inspection.
@@ -55,6 +50,7 @@ struct thread_struct {
 #define NUM_SPARCWINS 8
 	struct reg_window reg_window[NUM_SPARCWINS];
 	unsigned long rwbuf_stkptrs[NUM_SPARCWINS];
+	unsigned long w_saved;
 
 	/* Where our page table lives. */
 	unsigned long pgd_ptr;
@@ -75,19 +71,19 @@ struct thread_struct {
 		    __pgprot(0x0) , VM_READ | VM_WRITE | VM_EXEC }
 
 #define INIT_TSS  { \
-/* uwinmask, w_saved, ksp, sig_address, sig_desc, tss_flags, pad, */  \
-   0,        0,       0,   0,           0,        0,         0, \
+/* uwinmask, sig_address, sig_desc, ksp, kpc, kpsr, kwim */ \
+   0,        0,           0,        0,   0,   0,    0, \
 /* reg_window */  \
 { { { 0, }, { 0, } }, }, \
 /* rwbuf_stkptrs */  \
 { 0, 0, 0, 0, 0, 0, 0, 0, }, \
-/* pgd_ptr,             context */  \
-(long) &swapper_pg_dir, -1, \
+/* w_saved, pgd_ptr,                context */  \
+   0,       (long) &swapper_pg_dir, -1, \
 /* FPU regs */   { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, \
                    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, \
                    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, \
                    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, }, \
-/* float status reg, sstk_info */ \
+/* FPU status,       sstk_info */ \
    0,                { 0, 0, }, \
 }
 
