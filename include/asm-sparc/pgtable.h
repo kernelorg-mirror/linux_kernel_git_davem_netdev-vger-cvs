@@ -1,4 +1,4 @@
-/* $Id: pgtable.h,v 1.49 1996-08-29 09:48:31 davem Exp $ */
+/* $Id: pgtable.h,v 1.50 1996-10-05 06:24:16 davem Exp $ */
 #ifndef _SPARC_PGTABLE_H
 #define _SPARC_PGTABLE_H
 
@@ -49,6 +49,8 @@ extern char *(*mmu_get_scsi_one)(char *, unsigned long, struct linux_sbus *sbus)
 extern void  (*mmu_get_scsi_sgl)(struct mmu_sglist *, int, struct linux_sbus *sbus);
 extern void  (*mmu_release_scsi_one)(char *, unsigned long, struct linux_sbus *sbus);
 extern void  (*mmu_release_scsi_sgl)(struct mmu_sglist *, int, struct linux_sbus *sbus);
+
+extern void  (*mmu_map_dma_area)(unsigned long addr, int len);
 
 extern unsigned int pmd_shift;
 extern unsigned int pmd_size;

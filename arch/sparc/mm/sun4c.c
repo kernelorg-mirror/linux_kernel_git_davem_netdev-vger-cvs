@@ -1,4 +1,4 @@
-/* $Id: sun4c.c,v 1.117 1996-10-04 05:19:17 davem Exp $
+/* $Id: sun4c.c,v 1.118 1996-10-05 06:24:10 davem Exp $
  * sun4c.c: Doing in software what should be done in hardware.
  *
  * Copyright (C) 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -279,8 +279,6 @@ static inline void sun4c_init_clean_mmu(unsigned long kernel_end)
 
 void sun4c_probe_vac(void)
 {
-	int propval;
-
 	sun4c_disable_vac();
 	sun4c_vacinfo.num_bytes = prom_getintdefault(prom_root_node,
 						     "vac-size", 65536);
@@ -419,18 +417,27 @@ static inline void sun4c_init_ss2_cache_bug(void)
 	}
 }
 
-static inline unsigned long sun4c_init_alloc_dvma_pages(unsigned long start_mem)
+/* Addr is always aligned on a page boundry for us already. */
+static void sun4c_map_dma_area(unsigned long addr, int len)
 {
-	unsigned long addr, pte;
+	unsigned long page, end;
 
-	for(addr = DVMA_VADDR; addr < DVMA_END; addr += PAGE_SIZE) {
-		pte = (start_mem - PAGE_OFFSET) >> PAGE_SHIFT;
-		pte |= (_SUN4C_PAGE_VALID | _SUN4C_PAGE_WRITE | _SUN4C_PAGE_NOCACHE);
-		sun4c_put_pte(addr, pte);
-		start_mem += PAGE_SIZE;
+	end = PAGE_ALIGN((addr + len));
+	while(addr < end) {
+		page = get_free_page(GFP_KERNEL);
+		if(!page) {
+			prom_printf("alloc_dvma: Cannot get a dvma page\n");
+			prom_halt();
+		}
+		sun4c_flush_page(page);
+		page -= PAGE_OFFSET;
+		page >>= PAGE_SHIFT;
+		page |= (_SUN4C_PAGE_VALID | _SUN4C_PAGE_WRITE | _SUN4C_PAGE_NOCACHE);
+		sun4c_put_pte(addr, page);
+		addr += PAGE_SIZE;
 	}
-	return start_mem;
 }
+
 
 /* TLB management. */
 struct sun4c_mmu_entry {
@@ -1800,7 +1807,7 @@ unsigned long sun4c_paging_init(unsigned long start_mem, unsigned long end_mem)
 		PGD_TABLE | (unsigned long) pg0;
 	sun4c_init_ss2_cache_bug();
 	start_mem = PAGE_ALIGN(start_mem);
-	start_mem = sun4c_init_alloc_dvma_pages(start_mem);
+	/* start_mem = sun4c_init_alloc_dvma_pages(start_mem); */
 	start_mem = sparc_context_init(start_mem, num_contexts);
 	start_mem = free_area_init(start_mem, end_mem);
 	cnt = 0;
@@ -1932,6 +1939,8 @@ void ld_mmu_sun4c(void)
 	mmu_get_scsi_sgl = sun4c_get_scsi_sgl;
 	mmu_release_scsi_one = sun4c_release_scsi_one;
 	mmu_release_scsi_sgl = sun4c_release_scsi_sgl;
+
+	mmu_map_dma_area = sun4c_map_dma_area;
 
         mmu_v2p = sun4c_v2p;
         mmu_p2v = sun4c_p2v;

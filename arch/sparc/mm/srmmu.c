@@ -1,4 +1,4 @@
-/* $Id: srmmu.c,v 1.92 1996-10-02 17:37:05 davem Exp $
+/* $Id: srmmu.c,v 1.93 1996-10-05 06:24:03 davem Exp $
  * srmmu.c:  SRMMU specific routines for memory management.
  *
  * Copyright (C) 1995 David S. Miller  (davem@caip.rutgers.edu)
@@ -1657,7 +1657,6 @@ static void hypersparc_switch_to_context(struct task_struct *tsk)
 /* IOMMU things go here. */
 
 #define LONG_ALIGN(x) (((x)+(sizeof(long))-1)&~((sizeof(long))-1))
-static unsigned long first_dvma_page, last_dvma_page;
 
 #define IOPERM        (IOPTE_CACHE | IOPTE_WRITE | IOPTE_VALID)
 #define MKIOPTE(phys) (((((phys)>>4) & IOPTE_PAGE) | IOPERM) & ~IOPTE_WAZ)
@@ -1665,19 +1664,10 @@ static unsigned long first_dvma_page, last_dvma_page;
 static inline void srmmu_map_dvma_pages_for_iommu(struct iommu_struct *iommu,
 						  unsigned long kern_end)
 {
-	unsigned long first = first_dvma_page;
-	unsigned long last = last_dvma_page;
-	iopte_t *iopte;
+	unsigned long first = KERNBASE;
+	unsigned long last = kern_end;
+	iopte_t *iopte = iommu->page_table;
 
-	iopte = iommu->page_table;
-	iopte += ((DVMA_VADDR - iommu->start) >> PAGE_SHIFT);
-	while(first <= last) {
-		iopte_val(*iopte++) = MKIOPTE(srmmu_v2p(first));
-		first += PAGE_SIZE;
-	}
-	first = KERNBASE;
-	last = kern_end;
-	iopte = iommu->page_table;
 	while(first <= last) {
 		iopte_val(*iopte++) = MKIOPTE(srmmu_v2p(first));
 		first += PAGE_SIZE;
@@ -1915,42 +1905,43 @@ void srmmu_inherit_prom_mappings(unsigned long start,unsigned long end)
 	}
 }
 
-static inline void srmmu_map_dvma_pages_for_cpu(unsigned long first, unsigned long last)
+static void srmmu_map_dma_area(unsigned long addr, int len)
 {
-	unsigned long start;
+	unsigned long page, end;
 	pgprot_t dvma_prot;
-	pgd_t *pgdp;
-	pmd_t *pmdp;
-	pte_t *ptep;
+	struct iommu_struct *iommu = SBus_chain->iommu;
+	iopte_t *iopte = iommu->page_table;
 
-	start = DVMA_VADDR;
-	if (viking_mxcc_present)
+	if(viking_mxcc_present)
 		dvma_prot = __pgprot(SRMMU_CACHE | SRMMU_ET_PTE | SRMMU_PRIV);
 	else
 		dvma_prot = __pgprot(SRMMU_ET_PTE | SRMMU_PRIV);
-	while(first <= last) {
-		pgdp = srmmu_pgd_offset(init_task.mm, start);
-		pmdp = srmmu_pmd_offset(pgdp, start);
-		ptep = srmmu_pte_offset(pmdp, start);
 
-		srmmu_set_entry(ptep, pte_val(srmmu_mk_pte(first, dvma_prot)));
+	iopte += ((addr - iommu->start) >> PAGE_SHIFT);
+	end = PAGE_ALIGN((addr + len));
+	while(addr < end) {
+		page = get_free_page(GFP_KERNEL);
+		if(!page) {
+			prom_printf("alloc_dvma: Cannot get a dvma page\n");
+			prom_halt();
+		} else {
+			pgd_t *pgdp;
+			pmd_t *pmdp;
+			pte_t *ptep;
 
-		first += PAGE_SIZE;
-		start += PAGE_SIZE;
-	}
+			flush_page_to_ram(page);
+			pgdp = srmmu_pgd_offset(init_task.mm, addr);
+			pmdp = srmmu_pmd_offset(pgdp, addr);
+			ptep = srmmu_pte_offset(pmdp, addr);
 
-	/* Uncache DVMA pages. */
-	if (!viking_mxcc_present) {
-		first = first_dvma_page;
-		last = last_dvma_page;
-		while(first <= last) {
-			pgdp = srmmu_pgd_offset(init_task.mm, first);
-			pmdp = srmmu_pmd_offset(pgdp, first);
-			ptep = srmmu_pte_offset(pmdp, first);
-			pte_val(*ptep) &= ~SRMMU_CACHE;
-			first += PAGE_SIZE;
+			srmmu_set_entry(ptep, pte_val(srmmu_mk_pte(page, dvma_prot)));
+
+			iopte_val(*iopte++) = MKIOPTE(srmmu_v2p(page));
 		}
+		addr += PAGE_SIZE;
 	}
+	flush_tlb_all();
+	iommu_invalidate(iommu->regs);
 }
 
 static void srmmu_map_kernel(unsigned long start, unsigned long end)
@@ -2015,11 +2006,6 @@ static void srmmu_map_kernel(unsigned long start, unsigned long end)
 	if(kbpage != sp_banks[phys_bank].base_addr) {
 		prom_printf("Detected PenguinPages, getting out of here.\n");
 		prom_halt();
-#if 0
-		srmmu_map[srmmu_bank].pbase = kbpage;
-		srmmu_map[srmmu_bank].size -=
-			(kbpage - sp_banks[phys_bank].base_addr);
-#endif
 	}
 	/* Prom didn't map all of this first bank, fill
 	 * in the rest by hand.
@@ -2080,22 +2066,6 @@ static void srmmu_map_kernel(unsigned long start, unsigned long end)
 	}
 	for(phys_bank = 0; sp_banks[phys_bank].num_bytes != 0; phys_bank++)
 		sp_banks[phys_bank].base_addr &= ~1;
-#if 0
-	for(i = 0; srmmu_map[i].size != 0; i++) {
-		prom_printf("srmmu_map[%d]: vbase=%08lx pbase=%08lx size=%d\n",
-			    i, srmmu_map[i].vbase,
-			    srmmu_map[i].pbase, srmmu_map[i].size);
-	}
-	prom_getchar();
-	for(i = 0; sp_banks[i].num_bytes != 0; i++) {
-		prom_printf("sp_banks[%d]: base_addr=%08lx num_bytes=%d\n",
-			    i,
-			    sp_banks[i].base_addr,
-			    sp_banks[i].num_bytes);
-	}
-	prom_getchar();
-	prom_halt();
-#endif
 }
 
 /* Paging initialization on the Sparc Reference MMU. */
@@ -2156,21 +2126,13 @@ unsigned long srmmu_paging_init(unsigned long start_mem, unsigned long end_mem)
 	srmmu_allocate_ptable_skeleton(DVMA_VADDR, DVMA_END);
 #endif
 
-	/* Steal DVMA pages now, I still don't like how we waste all this. */
 	mempool = PAGE_ALIGN(mempool);
-	first_dvma_page = mempool;
-	last_dvma_page = (mempool + (DVMA_LEN) - PAGE_SIZE);
-	mempool = last_dvma_page + PAGE_SIZE;
-
 #if CONFIG_AP1000
         ap_inherit_mappings();
 #else
         srmmu_inherit_prom_mappings(0xfe400000,(LINUX_OPPROM_ENDVM-PAGE_SIZE));
 #endif
 	srmmu_map_kernel(first_mapped_page, end_mem);
-#if CONFIG_SUN_IO
-	srmmu_map_dvma_pages_for_cpu(first_dvma_page, last_dvma_page);
-#endif
 #if CONFIG_AP1000
 	/* the MSC wants this aligned on a 16k boundary */
 	srmmu_context_table = 
@@ -2954,6 +2916,8 @@ void ld_mmu_srmmu(void)
 	mmu_get_scsi_sgl = srmmu_get_scsi_sgl;
 	mmu_release_scsi_one = srmmu_release_scsi_one;
 	mmu_release_scsi_sgl = srmmu_release_scsi_sgl;
+
+	mmu_map_dma_area = srmmu_map_dma_area;
 
 	mmu_info = srmmu_mmu_info;
         mmu_v2p = srmmu_v2p;

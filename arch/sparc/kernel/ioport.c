@@ -1,4 +1,4 @@
-/* $Id: ioport.c,v 1.20 1996-08-21 23:29:38 ecd Exp $
+/* $Id: ioport.c,v 1.21 1996-10-05 06:23:57 davem Exp $
  * ioport.c:  Simple io mapping allocator.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -126,9 +126,10 @@ void *sparc_dvma_malloc (int len, char *name)
 
 	/* Basically these can be mapped just like any old
 	 * IO pages, cacheable bit off, etc.  The physical
-	 * pages are pre-mapped in paging_init()
+	 * pages are now mapped dynamically to save space.
 	 */
 	base_address = vaddr;
+	mmu_map_dma_area(base_address, len);
 	/* Assign the memory area. */
 	dvma_next_free = PAGE_ALIGN(dvma_next_free+len);
 
