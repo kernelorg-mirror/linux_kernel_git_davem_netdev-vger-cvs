@@ -105,9 +105,6 @@ static char *version =
 #define LE_T3_RTY       0x0400  /* Error retry */
 #define LE_T3_TDR       0x03ff  /* Time Domain Reflectometry counter */
 
-extern struct device *init_etherdev(struct device *dev, int sizeof_private,
-				    unsigned long *mem_startp);
-
 #define TX_RING_SIZE			(1 << (LANCE_LOG_TX_BUFFERS))
 #define TX_RING_MOD_MASK		(TX_RING_SIZE - 1)
 #define TX_RING_LEN_BITS		((LANCE_LOG_TX_BUFFERS) << 29)
@@ -354,7 +351,7 @@ lance_rx (struct device *dev)
 	    skb->dev = dev;
 	    skb_reserve (skb, 2);               /* 16 byte align */
 	    buf = skb_put (skb, pkt_len);       /* make room */
-	    memcpy (buf, &(ib->rx_buf [i][0]), pkt_len);
+	    memcpy ((struct sk_buff *) buf, &(ib->rx_buf [i][0]), pkt_len);
 	    skb->protocol = eth_type_trans (skb, dev);
 	    netif_rx (skb);
 	    lp->stats.rx_packets++;
@@ -423,7 +420,7 @@ lance_interrupt (int irq, struct pt_regs *regs)
     ll = lp->ll;
 
     if (dev->interrupt)
-	printk ("%s: again", dev->name, dev->interrupt);
+	printk ("%s: again", dev->name);
     
     dev->interrupt = 1;
 
@@ -480,6 +477,12 @@ char  my_first_arp [] = {
 
 struct device *last_dev = 0;
 
+extern void		ip_rt_add(short flags, __u32 addr, __u32 mask, __u32 gw,
+				  struct device *dev, unsigned short mss,
+				  unsigned long window, unsigned short irtt,
+				  short metric);
+
+
 static int
 lance_open (struct device *dev)
 {
@@ -523,7 +526,7 @@ lance_open (struct device *dev)
     ip_rt_add (RTF_UP,
 	       dev->pa_addr & ip_get_mask (dev->pa_addr),
 	       ip_get_mask (dev->pa_addr),
-	       0, dev, dev->mtu, 0, 0);
+	       0, dev, dev->mtu, 0, 0, 0);
     return status;
 }
 
@@ -625,14 +628,14 @@ static int lance_start_xmit (struct sk_buff *skb, struct device *dev)
     ib->btx_ring [entry].length = (-len) | 0xf000;
     ib->btx_ring [entry].misc = 0;
 #if test_lance_send
-    memcpy (&(ib->tx_buf [entry][0]), my_first_arp, sizeof (my_first_arp));
+    memcpy ((char *) &(ib->tx_buf [entry][0]), my_first_arp, sizeof (my_first_arp));
 #endif
     
-    memcpy (&ib->tx_buf [entry][0], skb->data, skblen);
+    memcpy ((char *) &ib->tx_buf [entry][0], skb->data, skblen);
 
     /* Clear the slack of the packet, do I need this? */
     if (len != skblen){
-	memset (&ib->tx_buf [entry][skblen], 0, len - skblen);
+	memset ((char *) &ib->tx_buf [entry][skblen], 0, len - skblen);
     }
 
     
@@ -660,11 +663,11 @@ lance_get_stats (struct device *dev)
     return &lp->stats;
 }
 
-static int
+static void
 lance_set_multicast (struct device *dev, int num_addrs, void *addrs)
 {
     printk ("Ignoring set_multicast\n");
-    return 0;
+    return;
 }
 
 #if 0
@@ -719,7 +722,7 @@ int sparc_lance_probe (struct device *dev)
 
     if (dev == NULL){
 	printk ("LANCE buffer @0x0. You don't really want this\n");
-	dev = init_etherdev (0, sizeof (struct lance_private), 0);
+	dev = init_etherdev (0, sizeof (struct lance_private));
     } else {
 	dev->priv = kmalloc (sizeof (struct lance_private), GFP_KERNEL);
     }
@@ -763,7 +766,7 @@ int sparc_lance_probe (struct device *dev)
     dev->get_stats = &lance_get_stats;
     dev->set_multicast_list = &lance_set_multicast;
     
-    dev->irq = sdev->irqs [0].pri;
+    dev->irq = (unsigned char) sdev->irqs [0].pri;
     dev->dma = 0;
     ether_setup (dev);
 
@@ -790,11 +793,11 @@ int sparc_lance_probe (struct device *dev)
     /* a local route, so that icmp will be able to reply */
     ip_rt_add (RTF_UP,                /* flags */
 	       THE_NET, HOST_NETMASK,             /* dest/mask */
-	       0, dev, dev->mtu, 0, 0);
+	       0, dev, dev->mtu, 0, 0, 0);
 
     ip_rt_add (RTF_UP,
 	       0x0, 0, /* dest/mask */
-	       HOST_DEF_ROUTE, dev, 1500, 0, 1);
+	       HOST_DEF_ROUTE, dev, 1500, 0, 1, 0);
 #endif
     
     return 0;
