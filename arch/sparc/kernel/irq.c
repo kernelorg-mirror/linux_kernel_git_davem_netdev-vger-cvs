@@ -4,7 +4,7 @@
  *                            node trees to find out who's got which IRQ.
  *
  *  Copyright (C) 1994 David S. Miller (davem@caip.rutgers.edu)
- *
+ *  Copyright (C) 1995 Miguel de Icaza (miguel@nuclecu.unam.mx)
  */
 
 /*
@@ -37,43 +37,43 @@
 
 #define DEBUG_IRQ
 
+/* Pointer to the interrupt enable byte */
+unsigned char *interrupt_enable = 0;
+
 void disable_irq(unsigned int irq_nr)
 {
   unsigned long flags;
-  unsigned char *int_reg;
+  unsigned char current_mask, new_mask;
   
   save_flags(flags);
   cli();
 
-  /* We have mapped the irq enable register in head.S and all we
-   * have to do here is frob the bits.
-   */
-
-  int_reg = (unsigned char *) IRQ_ENA_ADR;
+  current_mask = *interrupt_enable;
 
   switch(irq_nr)
     {
     case 1:
-      *int_reg = ((*int_reg) & (~(0x02)));
+      new_mask = ((current_mask) & (~(0x02)));
       break;
     case 4:
-      *int_reg = ((*int_reg) & (~(0x04)));
+      new_mask = ((current_mask) & (~(0x04)));
       break;
     case 6:
-      *int_reg = ((*int_reg) & (~(0x08)));
+      new_mask = ((current_mask) & (~(0x08)));
       break;      
     case 8:
-      *int_reg = ((*int_reg) & (~(0x10)));
+      new_mask = ((current_mask) & (~(0x10)));
       break;      
     case 10:
-      *int_reg = ((*int_reg) & (~(0x20)));
+      new_mask = ((current_mask) & (~(0x20)));
       break;      
     case 14:
-      *int_reg = ((*int_reg) & (~(0x80)));
+      new_mask = ((current_mask) & (~(0x80)));
       break;      
     default:
       printk("AIEEE, Illegal interrupt disable requested irq=%d\n", 
 	     (int) irq_nr);
+      prom_halt();
       break;
     };
   
@@ -84,17 +84,13 @@ void disable_irq(unsigned int irq_nr)
 void enable_irq(unsigned int irq_nr)
 {
   unsigned long flags;
-  unsigned char *int_reg;
+  unsigned char current_mask, new_mask;
   
   save_flags(flags);
   cli();
 
-  /* We have mapped the irq enable register in head.S and all we
-   * have to do here is frob the bits.
-   */
+  current_mask = *interrupt_enable;
 
-  int_reg = (unsigned char *) IRQ_ENA_ADR;
-  
 #ifdef DEBUG_IRQ
   printk(" --- Enabling IRQ level %d ---\n", irq_nr);
 #endif
@@ -102,28 +98,31 @@ void enable_irq(unsigned int irq_nr)
   switch(irq_nr)
     {
     case 1:
-      *int_reg = ((*int_reg) | 0x02);
+      new_mask = ((current_mask) | 0x02);
       break;
     case 4:
-      *int_reg = ((*int_reg) | 0x04);
+      new_mask = ((current_mask) | 0x04);
       break;
     case 6:
-      *int_reg = ((*int_reg) | 0x08);
+      new_mask = ((current_mask) | 0x08);
       break;      
     case 8:
-      *int_reg = ((*int_reg) | 0x10);
+      new_mask = ((current_mask) | 0x10);
       break;      
     case 10:
-      *int_reg = ((*int_reg) | 0x20);
+      new_mask = ((current_mask) | 0x20);
       break;      
     case 14:
-      *int_reg = ((*int_reg) | 0x80);
+      new_mask = ((current_mask) | 0x80);
       break;      
     default:
       printk("AIEEE, Illegal interrupt enable requested irq=%d\n", 
 	     (int) irq_nr);
+      prom_halt();
       break;
     };
+
+  *interrupt_enable = new_mask;
 
   restore_flags(flags);
 
@@ -344,5 +343,12 @@ int probe_irq_off (unsigned int irqs)
 
 void init_IRQ(void)
 {
+  int ie_node;		/* Interrupt enable node */
+
+  ie_node = find_node (prom_nextchild (prom_node_root), "interrupt-enable");
+  printk ("Interrupt enable node: 0x%x\n", ie_node);
+
+  interrupt_enable = prom_getint (ie_node, "address");
+
   return;
 }

@@ -669,6 +669,7 @@ NMI_STRING:	.asciz	"NMI received, dazed and confused, halting...\n"
 
 	.align 4
 	.globl linux_trap_nmi
+	.globl C_LABEL(interrupt_enable)
 linux_trap_nmi:
 #if 0
 	sethi	%hi(NMI_STRING), %o0
@@ -757,10 +758,10 @@ stf3:
 	wr	%l0, PSR_ET, %psr
 
 	/* crap, an asynchronous error has occurred */
-	sethi	%hi(IE_reg_addr), %l5
-	ldub	[%l5 + %lo(IE_reg_addr)], %o0
+	sethi	%hi(C_LABEL(interrupt_enable)), %l5
+	ldub	[%l5 + %lo(C_LABEL(interrupt_enable))], %o0
 	andn	%o0, INTS_ENAB, %o0
-	stb	%o0, [%l5 + %lo(IE_reg_addr)]
+	stb	%o0, [%l5 + %lo(C_LABEL(interrupt_enable))]
 	wr	%l0, PSR_ET, %psr		! enable traps
 	call	C_LABEL(sparc_txtmem_error)	! call high level c-code
 	or	%g0, FAULT_ASYNC, %o0
@@ -770,9 +771,9 @@ stf3:
 	ldd	[%sp + C_STACK + PT_G2], %g2
 	ldd	[%sp + C_STACK + PT_G4], %g4
 	ldd	[%sp + C_STACK + PT_G6], %g6
-	ldub	[%l5 + %lo(IE_reg_addr)], %o1
+	ldub	[%l5 + %lo(C_LABEL(interrupt_enable))], %o1
 	or	%o1, INTS_ENAB, %o1
-	stb	%o1, [%l5 + %lo(IE_reg_addr)]
+	stb	%o1, [%l5 + %lo(C_LABEL(interrupt_enable))]
 	b	ret_trap_entry
 	wr	%l4, 0, %y
 
@@ -875,10 +876,10 @@ sdf3:
 	wr	%l0, PSR_ET, %psr
 
 	/* crap, an asynchronous error has occurred */
-	sethi	%hi(IE_reg_addr), %l5
-	ldub	[%l5 + %lo(IE_reg_addr)], %o0
+	sethi	%hi(C_LABEL(interrupt_enable)), %l5
+	ldub	[%l5 + %lo(C_LABEL(interrupt_enable))], %o0
 	andn	%o0, INTS_ENAB, %o0
-	stb	%o0, [%l5 + %lo(IE_reg_addr)]
+	stb	%o0, [%l5 + %lo(C_LABEL(interrupt_enable))]
 	wr	%l0, PSR_ET, %psr
 	call	C_LABEL(sparc_datamem_error)	! call high level c-code
 	or	%g0, FAULT_ASYNC, %o0
@@ -888,9 +889,9 @@ sdf3:
 	ldd	[%sp + C_STACK + PT_G2], %g2
 	ldd	[%sp + C_STACK + PT_G4], %g4
 	ldd	[%sp + C_STACK + PT_G6], %g6
-	ldub	[%l5 + %lo(IE_reg_addr)], %o1
+	ldub	[%l5 + %lo(C_LABEL(interrupt_enable))], %o1
 	or	%o1, INTS_ENAB, %o1
-	stb	%o1, [%l5 + %lo(IE_reg_addr)]
+	stb	%o1, [%l5 + %lo(C_LABEL(interrupt_enable))]
 	b	ret_trap_entry
 	wr	%l4, 0, %y
 

@@ -155,9 +155,6 @@ pstring4:
 
 	.text
 
-	.globl	IE_reg_addr
-IE_reg_addr = (PAGE_SIZE*2)		! this page not used; points to IEreg
-
 	.globl C_LABEL(clock_reg_addr)
 C_LABEL(clock_reg_addr) = (PAGE_SIZE*3)
 
@@ -713,28 +710,6 @@ rest_of_boot:
  * on an ix86.
  */
 
-/* Uh, oh, interrupt time. This crap is real confusing. What I want to do is
- * clear all interrupts, map the interrupt enable register which in effect
- * enables non-maskable interrupts (or NMI's). Actually we take no interrupts
- * until we frob with the %tbr (trap base register) which the prom has set 
- * to all its routines which allows some sanity during bootup.
- */
-
-		sethi	%hi(IE_reg_addr), %l0
-		or	%l0, %lo(IE_reg_addr), %l0
-
-		/* Here we form a page table entry for the IE_REG */
-		sethi	%hi(PTE_V | PTE_ACC | PTE_NC | PTE_IO), %l3
-		sethi	%hi(INT_ENABLE_REG_PHYSADR), %l2
-		or	%l2, %lo(INT_ENABLE_REG_PHYSADR), %l2
-		srl	%l2, %g5, %l2
-		or	%l2, %l3, %l1		
-
-		sta	%l1, [%l0] ASI_PTE	! Store pte we calculated.
-	
-		or	%g0, 0x1, %l1
-		stb	%l1, [%l0]
-	
 		b	sun4c_continue_boot
 		nop
 
