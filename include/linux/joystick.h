@@ -2,7 +2,7 @@
 #define _LINUX_JOYSTICK_H
 
 /*
- * /usr/include/linux/joystick.h  Version 1.0.8
+ * /usr/include/linux/joystick.h  Version 1.0.9
  *
  * Copyright (C) 1996-1998 Vojtech Pavlik
  */

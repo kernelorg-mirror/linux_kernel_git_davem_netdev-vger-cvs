@@ -1,4 +1,4 @@
-			PC Joystick driver v1.0.8
+			PC Joystick driver v1.0.9
 	(c) 1997 Vojtech Pavlik <vojtech@atrey.karlin.mff.cuni.cz>
 ----------------------------------------------------------------------------
 
@@ -64,7 +64,7 @@ the need of re-calibrating it in each program that uses it.
   For calibration, use the jscal program, contained in the joystick package
 which is available at:
 
-ftp://atrey.karlin.mff.cuni.cz/pub/linux/joystick/joystick-1.0.8.tar.gz
+ftp://atrey.karlin.mff.cuni.cz/pub/linux/joystick/joystick-1.0.9.tar.gz
 
 4. Programming Interface
 ~~~~~~~~~~~~~~~~~~~~~~~~
@@ -93,7 +93,7 @@ development:
       0.8		Hal Maney	<maney@norden.com>
       0.8		Bernd Schmidt	<crux@pool.informatik.rwth-aachen.de>
       0.9		Alan Cox	<alan@lxorguk.ukuu.org.uk>
-      0.9.0-1.0.8	Vojtech Pavlik  <vojtech@atrey.karlin.mff.cuni.cz>
+      0.9.0-1.0.9	Vojtech Pavlik  <vojtech@atrey.karlin.mff.cuni.cz>
 
 6. Change Log
 ~~~~~~~~~~~~~
@@ -195,7 +195,8 @@ Version 1.0.8	Changing the __u16 data to __s16 in event packet
 		Broken line correction needs 2 coefs less
 		Fix to report number of buttons correctly
 		Removed various trailing spaces
-		Final 1.0 release
+Version 1.0.9	Fix for compatibility mode - don't do correction
+		Fix max number of module parameters
 
 7. To do
 ~~~~~~~~
