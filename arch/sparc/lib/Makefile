@@ -1,4 +1,4 @@
-# $Id: Makefile,v 1.19 1997-01-25 02:49:48 davem Exp $
+# $Id: Makefile,v 1.20 1997-01-25 06:32:11 davem Exp $
 # Makefile for Sparc library files..
 #
 
@@ -54,9 +54,6 @@ locks.o: locks.S
 atomic.o: atomic.S
 	$(CC) -D__ASSEMBLY__ $(AFLAGS) -ansi -c -o atomic.o atomic.S
 
-bitops.o: bitops.S
-	$(CC) -D__ASSEMBLY__ $(AFLAGS) -ansi -c -o bitops.o bitops.S
-
 else
 
 locks.o: locks.S
@@ -64,6 +61,9 @@ locks.o: locks.S
 
 atomic.o: atomic.S
 	$(CC) -D__ASSEMBLY__ -ansi -c -o atomic.o atomic.S
+
+bitops.o: bitops.S
+	$(CC) -D__ASSEMBLY__ -ansi -c -o bitops.o bitops.S
 
 endif
 
