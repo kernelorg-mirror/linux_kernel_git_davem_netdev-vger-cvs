@@ -20,17 +20,17 @@
 #include "dl2k.h"
 
 
-static const char version[] =
-    "D-Link DL2000-based linux driver v1.00 2001/06/26\n";
+static char version[] __devinitdata =
+KERN_INFO "D-Link DL2000-based linux driver v1.00 2001/06/26\n";
 
 
 
 #define MAX_UNITS 8
-static int mtu[MAX_UNITS] = { 0, 0, 0, 0, 0, 0, 0, 0 };
-static int vlan[MAX_UNITS] = { 0, 0, 0, 0, 0, 0, 0, 0 };
-static int jumbo[MAX_UNITS] = { 0, 0, 0, 0, 0, 0, 0, 0 };
-static char *media[MAX_UNITS] = { 0, 0, 0, 0, 0, 0, 0, 0 };
-static int copy_thresh = 0;
+static int mtu[MAX_UNITS];
+static int vlan[MAX_UNITS];
+static int jumbo[MAX_UNITS];
+static char *media[MAX_UNITS];
+static int copy_thresh;
 
 MODULE_AUTHOR ("Edward Peng");
 MODULE_DESCRIPTION ("D-Link DL2000-based Gigabit Ethernet Adapter");
@@ -81,27 +81,39 @@ rio_probe1 (struct pci_dev *pdev, const struct pci_device_id *ent)
 	struct netdev_private *np;
 	static int card_idx;
 	int chip_idx = ent->driver_data;
-	int irq = pdev->irq;
+	int err, irq = pdev->irq;
 	long ioaddr;
+	static int version_printed;
 
-	if (pci_enable_device (pdev))
-		return -EIO;
+	if (!version_printed++)
+		printk ("%s", version);
+
+	err = pci_enable_device (pdev);
+	if (err)
+		return err;
+
+	err = pci_request_regions (pdev, "dl2k");
+	if (err)
+		goto err_out_disable;
+
 	pci_set_master (pdev);
 
-	dev = init_etherdev (NULL, sizeof (*np));
-	if (!dev)
-		return -ENOMEM;
+	dev = alloc_etherdev (sizeof (*np));
+	if (!dev) {
+		err = -ENOMEM;
+		goto err_out_res;
+	}
 	SET_MODULE_OWNER (dev);
 
 #ifdef USE_IO_OPS
 	ioaddr = pci_resource_start (pdev, 0);
 #else
 	ioaddr = pci_resource_start (pdev, 1);
-	if (!request_mem_region (ioaddr, RIO_IO_SIZE, dev->name))
-		goto err_out_netdev;
 	ioaddr = (long) ioremap (ioaddr, RIO_IO_SIZE);
-	if (!ioaddr)
-		goto err_out_iomem;
+	if (!ioaddr) {
+		err = -ENOMEM;
+		goto err_out_dev;
+	}
 #endif
 	dev->base_addr = ioaddr;
 	dev->irq = irq;
@@ -171,11 +183,11 @@ rio_probe1 (struct pci_dev *pdev, const struct pci_device_id *ent)
 
 	/* Parse eeprom data */
 	parse_eeprom (dev);
-	printk ("%s, IRQ %d\n", np->name, irq);
 
 	/* Find PHY address */
-	if (find_miiphy (dev) != 0)
-		goto err_out_netdev;
+	err = find_miiphy (dev);
+	if (err)
+		goto err_out_unmap;
 
 	/* Set media and reset PHY */
 	mii_set_media (dev);
@@ -184,17 +196,33 @@ rio_probe1 (struct pci_dev *pdev, const struct pci_device_id *ent)
 	writew (GlobalReset | DMAReset | FIFOReset | NetworkReset | HostReset,
 		ioaddr + ASICCtrl + 2);
 
+	err = register_netdev (dev);
+	if (err)
+		goto err_out_unmap;
+
 	card_idx++;
+
+	printk (KERN_INFO "%s: %s, %2x:%2x:%2x:%2x:%2x:%2x, IRQ %d\n",
+		dev->name, np->name,
+		dev->dev_addr[0], dev->dev_addr[1], dev->dev_addr[2],
+		dev->dev_addr[3], dev->dev_addr[4], dev->dev_addr[5],
+		irq);
 	return 0;
 
+err_out_unmap:
 #ifndef USE_IO_OPS
-err_out_iomem:
-	release_mem_region (pci_resource_start (pdev, 1), RIO_IO_SIZE);
+	iounmap ((void *) ioaddr);
+
+err_out_dev:
 #endif
-err_out_netdev:
-	unregister_netdev (dev);
 	kfree (dev);
-	return -ENODEV;
+
+err_out_res:
+	pci_release_regions (pdev);
+
+err_out_disable:
+	pci_disable_device (pdev);
+	return err;
 }
 
 int
@@ -216,7 +244,7 @@ find_miiphy (struct net_device *dev)
 	}
 	if (!phy_found) {
 		printk (KERN_ERR "%s: No MII PHY found!\n", dev->name);
-		return -1;
+		return -ENODEV;
 	}
 	return 0;
 }
@@ -295,7 +323,7 @@ parse_eeprom (struct net_device *dev)
 static int
 rio_open (struct net_device *dev)
 {
-	struct netdev_private *np = (struct netdev_private *) dev->priv;
+	struct netdev_private *np = dev->priv;
 	long ioaddr = dev->base_addr;
 	int i;
 
@@ -349,7 +377,7 @@ rio_open (struct net_device *dev)
 static void
 tx_timeout (struct net_device *dev)
 {
-	struct netdev_private *np = (struct netdev_private *) dev->priv;
+	struct netdev_private *np = dev->priv;
 	long ioaddr = dev->base_addr;
 
 	printk (KERN_WARNING "%s: Transmit timed out, TxStatus %4.4x.\n",
@@ -365,7 +393,7 @@ tx_timeout (struct net_device *dev)
 static void
 alloc_list (struct net_device *dev)
 {
-	struct netdev_private *np = (struct netdev_private *) dev->priv;
+	struct netdev_private *np = dev->priv;
 	int i;
 
 	np->tx_full = 0;
@@ -421,7 +449,7 @@ alloc_list (struct net_device *dev)
 static int
 start_xmit (struct sk_buff *skb, struct net_device *dev)
 {
-	struct netdev_private *np = (struct netdev_private *) dev->priv;
+	struct netdev_private *np = dev->priv;
 	struct netdev_desc *txdesc;
 	unsigned entry;
 	u32 ioaddr;
@@ -492,14 +520,14 @@ start_xmit (struct sk_buff *skb, struct net_device *dev)
 static void
 rio_interrupt (int irq, void *dev_instance, struct pt_regs *rgs)
 {
-	struct net_device *dev = (struct net_device *) dev_instance;
+	struct net_device *dev = dev_instance;
 	struct netdev_private *np;
 	unsigned int_status;
 	long ioaddr;
 	int cnt = max_intrloop;
 
 	ioaddr = dev->base_addr;
-	np = (struct netdev_private *) dev->priv;
+	np = dev->priv;
 	spin_lock (&np->lock);
 	while (1) {
 		int_status = readw (ioaddr + IntStatus);
@@ -569,7 +597,8 @@ tx_error (struct net_device *dev, int tx_status)
 	long ioaddr = dev->base_addr;
 	int frame_id;
 	int i;
-	np = (struct netdev_private *) dev->priv;
+
+	np = dev->priv;
 
 	frame_id = (tx_status & 0xffff0000) >> 16;
 	printk (KERN_ERR "%s: Transmit error, TxStatus %4.4x, FrameId %d.\n",
@@ -716,7 +745,7 @@ static void
 rio_error (struct net_device *dev, int int_status)
 {
 	long ioaddr = dev->base_addr;
-	struct netdev_private *np = (struct netdev_private *) dev->priv;
+	struct netdev_private *np = dev->priv;
 
 	/* Stop the down counter and recovery the interrupt */
 	if (int_status & IntRequested) {
@@ -764,7 +793,7 @@ static struct net_device_stats *
 get_stats (struct net_device *dev)
 {
 	long ioaddr = dev->base_addr;
-	struct netdev_private *np = (struct netdev_private *) dev->priv;
+	struct netdev_private *np = dev->priv;
 	u16 temp1;
 	u16 temp2;
 	int i;
@@ -850,7 +879,7 @@ set_multicast (struct net_device *dev)
 	u16 rx_mode = 0;
 	int i;
 	struct dev_mc_list *mclist;
-	struct netdev_private *np = (struct netdev_private *) dev->priv;
+	struct netdev_private *np = dev->priv;
 
 	/* Default: receive broadcast and unicast */
 	rx_mode = ReceiveBroadcast | ReceiveUnicast;
@@ -1333,8 +1362,9 @@ static int
 rio_close (struct net_device *dev)
 {
 	long ioaddr = dev->base_addr;
-	struct netdev_private *np = (struct netdev_private *) dev->priv;
+	struct netdev_private *np = dev->priv;
 	int i;
+
 	netif_stop_queue (dev);
 
 	/* Disable interrupts */
@@ -1342,6 +1372,7 @@ rio_close (struct net_device *dev)
 
 	/* Stop Tx and Rx logics */
 	writel (TxDisable | RxDisable | StatsDisable, ioaddr + MACCtrl);
+	synchronize_irq ();
 	free_irq (dev->irq, dev);
 
 	/* Free all the skbuffs in the queue. */
@@ -1364,16 +1395,17 @@ rio_close (struct net_device *dev)
 static void __devexit
 rio_remove1 (struct pci_dev *pdev)
 {
-	struct net_device *dev = pdev->driver_data;
+	struct net_device *dev = pci_get_drvdata (pdev);
 	if (dev) {
 		unregister_netdev (dev);
 #ifndef USE_IO_OPS
-		release_mem_region (pci_resource_start (pdev, 1), RIO_IO_SIZE);
 		iounmap ((char *) (dev->base_addr));
 #endif
 		kfree (dev);
+		pci_release_regions (pdev);
+		pci_disable_device (pdev);
 	}
-	pdev->driver_data = NULL;
+	pci_set_drvdata (pdev, NULL);
 }
 
 static struct pci_driver rio_driver = {
@@ -1386,6 +1418,10 @@ static struct pci_driver rio_driver = {
 static int __init
 rio_init (void)
 {
+#ifdef MODULE
+	printk ("%s", version);
+#endif
+
 	return pci_module_init (&rio_driver);
 }
 
