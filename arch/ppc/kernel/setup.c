@@ -1,5 +1,5 @@
 /*
- * $Id: setup.c,v 1.42 1997/11/14 01:00:04 cort Exp $
+ * $Id: setup.c,v 1.43 1997/11/15 01:05:09 cort Exp $
  * Common prep/pmac/chrp boot and setup code.
  */
 
@@ -248,7 +248,6 @@ int get_cpuinfo(char *buffer)
 		bogosum += CD(loops_per_sec);
 	}
 
-	len += sprintf(buffer+len,"\n");
 #ifdef __SMP__
 	len += sprintf(buffer+len,"total bogomips\t: %lu.%02lu\n"
 	       (bogosum+2500)/500000,
