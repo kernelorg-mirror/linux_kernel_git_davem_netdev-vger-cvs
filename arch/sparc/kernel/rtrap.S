@@ -1,4 +1,4 @@
-/* $Id: rtrap.S,v 1.38 1996-10-13 13:38:42 davem Exp $
+/* $Id: rtrap.S,v 1.39 1996-10-28 07:49:01 davem Exp $
  * rtrap.S: Return from Sparc trap low-level code.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -205,16 +205,20 @@ rtrap_patch5:	and	%g1, 0xff, %g1
 	wr	%g1, 0x0, %wim
 	WRITE_PAUSE
 
+	/* Grrr, make sure we load from the right %sp... */
+	LOAD_PT_ALL(sp, t_psr, t_pc, t_npc, g1)
+
 	restore	%g0, %g0, %g0
 	LOAD_WINDOW(sp)
-	save	%g0, %g0, %g0
+	b	2f
+	 save	%g0, %g0, %g0
 
 	/* Reload the entire frame in case this is from a
 	 * kernel system call or whatever...
 	 */
 1:
 	LOAD_PT_ALL(sp, t_psr, t_pc, t_npc, g1)
-
+2:
 	LEAVE_SYSCALL
 
 	wr	%t_psr, 0x0, %psr
