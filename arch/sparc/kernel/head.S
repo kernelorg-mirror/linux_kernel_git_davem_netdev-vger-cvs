@@ -42,7 +42,7 @@
 
 #include <asm/cprefix.h>
 #include <asm/head.h>
-#include <asm/version.h>
+#include <linux/version.h>
 #include <asm/asi.h>
 #include <asm/contregs.h>
 #include <asm/psr.h>
@@ -65,11 +65,12 @@ C_LABEL(eintstack):
  * the cpu-type 
  */
 
+	.align 4
         .globl  C_LABEL(cputyp)
-
 C_LABEL(cputyp):
         .word   1
 
+	.align 4
 C_LABEL(cputypval):
 	.asciz "sun4c"
 	.ascii "     "
@@ -92,94 +93,55 @@ C_LABEL(cputypvallen) = C_LABEL(cputypvar) - C_LABEL(cputypval)
 
 	.align 4
 	.globl 	C_LABEL(prom_iface_vers)
-
-C_LABEL(prom_iface_vers):	.skip 4
+C_LABEL(prom_iface_vers):	
+				.skip 4
 
 /* WARNING: evil messages follow */
 
 	.align 4
-
 sun4_notsup:
-	.asciz  "Sparc-Linux: sun4 support not implemented yet\n\n"
-	.align 4
-
-sun4m_notsup:
-        .asciz  "Sparc-Linux: sun4m support does not exist\n\n"
+	.asciz  "Sparc-Linux sun4 support not implemented yet\n\n"
 	.align 4
 
 sun4d_notsup:
-        .asciz  "Sparc-Linux: sun4d support does not exist\n\n"
+        .asciz  "Sparc-Linux sun4d support does not exist\n\n"
 	.align 4
 
-you_lose:
-	.asciz	"You lose..... Thanks for playing...\n"
+sun4e_notsup:
+        .asciz  "Sparc-Linux sun4e support does not exist\n\n"
 	.align 4
-
-
-	.globl boot_msg
-
-/* memory descriptor property strings, v2 = yuk yuk yuk  */
-/* XXX how to figure out vm mapped by prom? May have to scan magic addresses */
-
-mem_prop_physavail:	.asciz "available"
-	
-			.align 4
-mem_prop_phystot:	.asciz "reg"
-
-/* v2_memory descriptor struct kludged here for assembly, if it ain't broke */
-
-		.align 4
-v2_mem_struct: 	.skip 0xff
-
-			.align 4
-v2_printf_physavail:	.asciz "Physical Memory Available: 0x%x bytes"
-	
-			.align 4
-v2_printf_phystot:	.asciz "Physical Memory: 0x%x bytes"
-
-/* A place to store property strings returned from the prom 'node' funcs */
-
-			.align 4
-prop_string_buf:	.skip 32
-
-		.align 4
-prop_name:	.asciz "name"
-	
-		.align 4
-current_node:	.skip 4
-
 
 /* nice little boot message */
 
 		.align 4
 boot_msg:	
-	.ascii "Booting Sparc-Linux V0.00PRE-ALPHA "
-	.ascii WHO_COMPILED_ME 
-	.ascii "\r\n"
+	.ascii "Booting Sparc-Linux V0.00PRE-ALPHA Compiled by:	"
+	.ascii LINUX_COMPILE_BY
+	.ascii "@"
+	.ascii LINUX_COMPILE_HOST
+	.asciz "\r\n"
 	.align 4
 
 	.globl boot_msg2
-
 boot_msg2:
 	.asciz "Booting Sparclinux V0.00 PRE-ALPHA on a (SUN4C)\r\n\n"
-
 	.align 4
 
 pstring1:
-	.asciz "Prom Magic Cookie: 0x%x  \n"
+	.asciz "Prom Magic Cookie 0x%x  \n"
 	.align 4
 
 pstring2:
-	.asciz "Interface Version: v%d\n"
+	.asciz "Interface Version v%d\n"
 	.align 4
 
 pstring3:
-	.asciz "Prom Revision: V%d\n\n"
+	.asciz "Prom Revision V%d\n\n"
 	.align 4
 
 pstring4:
-	.ascii "Total Physical Memory: %d bytes\nVM mapped by Prom: %d bytes\n"
-	.asciz "Available Physical Memory: %d bytes\n"
+	.ascii "Total Physical Memory %d bytes\nVM mapped by Prom %d bytes\n"
+	.asciz "Available Physical Memory %d bytes\n"
 	.align 4
 
 
@@ -512,7 +474,8 @@ C_LABEL(empty_zero_page):		.skip 0x1000
  * a v0, v2, or v3 prom.
  */
 
-gokernel:	or	%g0, %o0, %g7
+gokernel:
+		or	%g0, %o0, %g7
 		sethi	%hi( C_LABEL(prom_vector_p) ), %g1
 		st	%o0, [%g1 + %lo( C_LABEL(prom_vector_p) )]
 		rd	%psr, %l2
@@ -532,7 +495,8 @@ gokernel:	or	%g0, %o0, %g7
  * I figure out and store nwindows and nwindowsm1 later on.
  */
 
-nosmp:		sethi	%hi( C_LABEL(boot_psr) ), %l1
+nosmp:
+		sethi	%hi( C_LABEL(boot_psr) ), %l1
 		st	%l2, [%l1 + %lo( C_LABEL(boot_psr) )]
 		sethi	%hi( C_LABEL(boot_wim) ), %l1
 		st	%l3, [%l1 + %lo( C_LABEL(boot_wim) )]
@@ -542,18 +506,18 @@ nosmp:		sethi	%hi( C_LABEL(boot_psr) ), %l1
 		st	%l5, [%l1 + %lo( C_LABEL(boot_smp_ptr) )]
 
 		ld	[%o0 + 0x4], %o3
+		and	%o3, 0x3, %o5			! store the version
+		sethi	%hi(C_LABEL(prom_iface_vers) ), %g1
+		st	%o5, [%g1 + %lo( C_LABEL(prom_iface_vers) )]
+
 		subcc	%o3, 0x2, %g0			! a v2 prom?
-		be	found_v2
+		be	found_version
 		nop
 
 		/* paul@sfe.com.au */
 		subcc	%o3, 0x3, %g0			! a v3 prom?
-		or	%g0, 0x3, %o5
-		sethi	%hi(C_LABEL(prom_iface_vers) ), %g1
-		st	%o5, [%g1 + %lo( C_LABEL(prom_iface_vers) )]
-		be	not_v2
+		be	found_version
 		nop
-
 
 /* Old sun4's pass our load address into %o0 instead of the prom
  * pointer. On sun4's you have to hard code the romvec pointer into
@@ -566,17 +530,7 @@ nosmp:		sethi	%hi( C_LABEL(boot_psr) ), %l1
 		be	no_sun4_here
 		nop
 
-		sethi	%hi( C_LABEL(prom_iface_vers) ), %g1
-		st	%g0, [%g1 + %lo( C_LABEL(prom_iface_vers) )]
-		b	not_v2
-		nop
-
-found_v2:
-		or	%g0, 0x2, %o5
-		sethi	%hi( C_LABEL(prom_iface_vers) ), %g1
-		st	%o5, [%g1 + %lo( C_LABEL(prom_iface_vers) )]
-
-not_v2:
+found_version:
 
 /* Get the machine type via the mysterious romvec node operations.
  * Here we can find out whether we are on a sun4, sun4c, sun4m, 
@@ -616,51 +570,24 @@ not_v2:
 		subcc	%o0, 'c', %g0		! We already know we are not
 		be	is_sun4c		! on a plain sun4 because of
 		nop				! the check for 0x4000 in %o0
-		subcc	%o0, 'm', %g0		! at start:
+		subcc	%o0, 'm', %g0		! at start
 		be	is_sun4m
 		nop
-		b	no_sun4d_here		! God bless the person who
+		subcc	%o0, 'd', %g0
+		be	no_sun4d_here		! God bless the person who
 		nop				! tried to run this on sun4d.
+	
+		b	no_sun4e_here		! Must be a sun4e.
+		nop
 
 is_sun4m:
 is_sun4c:					! OK, this is either a sun4c
 		or 	%g0, %g7, %g6		! or a sun4m, load up the promvec.
-		sethi	%hi(prom_magic), %g5   	! magic mushroom :>
+		sethi	%hi(prom_magic), %g5   	! magic mushroom
 		st	%g6, [%g5 + %lo(prom_magic)]
-		add	%g7, 0x4, %g6
-		sethi	%hi(prom_rom_vers), %g5
-		st	%g6, [%g5 + %lo(prom_rom_vers)]
-		add	%g7, 0x8, %g6
-		sethi	%hi(prom_pluginvers), %g5
-		st	%g6, [%g5 + %lo(prom_pluginvers)]
-		add	%g7, 0xc, %g6
-		sethi	%hi(prom_revision), %g5
-		st	%g6, [%g5 + %lo(prom_revision)]
-		add	%g7, 0x10, %g6
-		sethi	%hi(prom_v0mem_desc), %g5
-		st	%g6, [%g5 + %lo(prom_v0mem_desc)]
-		add	%g7, 0x1c, %g6
-		sethi	%hi(prom_nodefuncs), %g5
-		st	%g6, [%g5 + %lo(prom_nodefuncs)]
 		add	%g7, 0x68, %g6
 		sethi	%hi(prom_printf), %g5
 		st	%g6, [%g5 + %lo(prom_printf)]
-		add	%g7, 0x6c, %g6
-		sethi	%hi(prom_abort), %g5
-		st	%g6, [%g5 + %lo(prom_abort)]
-		add	%g7, 0x74, %g6
-		sethi	%hi(prom_halt), %g5
-		st	%g6, [%g5 + %lo(prom_halt)]
-		add	%g7, 0x78, %g6
-		sethi	%hi(prom_sync), %g5
-		st	%g6, [%g5 + %lo(prom_sync)]
-		add	%g7, 0x7c, %g6
-		sethi	%hi(prom_eval), %g5
-		st	%g6, [%g5 + %lo(prom_eval)]
-		add	%g7, 0x80, %g6
-		sethi	%hi(prom_v0bootline), %g6
-		st	%g6, [%g5 + %lo(prom_v0bootline)]
-
 
 /* That was easy, now lets try to print some message on the screen.
  * We don't have to worry about bad address translations when the prom
@@ -672,7 +599,7 @@ is_sun4c:					! OK, this is either a sun4c
 /* V3 doesn't have printf.. And I don't really feel like doing the formatting
  * myself.. So we miss out on some messages (for now).
  */
-		ld	[%g7 + 0x4], %o0
+		ld	[%g7 + 0x4], %o3
 		subcc	%o3, 0x3, %g0
 		be	v3_bootmsg
 		nop
@@ -703,7 +630,6 @@ is_sun4c:					! OK, this is either a sun4c
 		ld	[%o2], %o2
 		sethi	%hi( C_LABEL(prom_iface_vers) ), %o1
 		ld	[%o1 + %lo( C_LABEL(prom_iface_vers) )], %o1
-		ld	[%o1], %o1
 		call 	%o2
 		nop
 
@@ -733,9 +659,13 @@ v3_bootmsg:
 
 
 no_sun4_here:
-		ld	[%g7 + 0x68], %o1
+		sethi	%hi(SUN4_PROM_VECTOR+SUN4_PRINTF), %o1
+		ld	[%o1 + %lo(SUN4_PROM_VECTOR+SUN4_PRINTF)], %o1
 		set	sun4_notsup, %o0
 		call	%o1
+		nop
+1:
+		ba 1b
 		nop
 
 rest_of_boot:
@@ -762,14 +692,15 @@ rest_of_boot:
 		sethi	%hi(IE_reg_addr), %l0
 		or	%l0, %lo(IE_reg_addr), %l0
 
-		set	0xf4000000, %l3
+		/* Here we form a page table entry for the IE_REG */
+		sethi	%hi(PTE_V | PTE_ACC | PTE_NC | PTE_IO), %l3
 		sethi	%hi(INT_ENABLE_REG_PHYSADR), %l2
 		or	%l2, %lo(INT_ENABLE_REG_PHYSADR), %l2
 		srl	%l2, %g5, %l2
 		or	%l2, %l3, %l1		
 
 #ifndef CONFIG_SRMMU
-		sta	%l1, [%l0] ASI_PTE
+		sta	%l1, [%l0] ASI_PTE	! Store pte we calculated.
 #endif
 	
 		or	%g0, 0x1, %l1
@@ -788,7 +719,8 @@ rest_of_boot:
 		nop
 
 		.align 4
-1:		sethi	%hi( C_LABEL(cputyp) ), %o0
+1:
+		sethi	%hi( C_LABEL(cputyp) ), %o0
 		st	%g4, [%o0 + %lo( C_LABEL(cputyp) )]
 
 		sethi	%hi( C_LABEL(pgshift) ), %o0
@@ -802,7 +734,6 @@ rest_of_boot:
 		sub	%g5, 1, %g5
 		sethi	%hi( C_LABEL(pgofset) ), %o0
 		st	%g5, [%o0 + %lo( C_LABEL(pgofset) )]
-
 
 		rd	%psr, %g3
 		andn	%g3, PSR_ET, %g3
@@ -827,9 +758,12 @@ rest_of_boot:
 		st	%g1, [%g2 + %lo( C_LABEL(current) + THREAD_WIM)]
 
 /* I want a kernel stack NOW! */
+/* Grrr, gotta be real careful about alignment here */
 
-		set	( C_LABEL(init_user_stack) + 4092 - 96 - 96 - 80), %fp
-		set	( C_LABEL(init_user_stack) + 4092 - 96 ), %sp
+		set	( C_LABEL(init_user_stack) + 4092 - 96 - 96 - 80), %g1
+		andn	%g1, 0x7, %g1
+		or	%g1, 0x0, %fp
+		add	%fp, (96+80), %sp
 
 /* Now our stack is set up similarly to the way it is on the i386. */
 
@@ -886,7 +820,8 @@ rest_of_boot:
 
 		or	%g0, 0x0, %g3
 
-1:		srl	%g1, 0x1, %g1			! shift until highest
+1:
+		srl	%g1, 0x1, %g1			! shift until highest
 		subcc	%g1, 0x0, %g0			! bit set
 		bne	1b
 		add	%g3, 0x1, %g3
@@ -933,6 +868,14 @@ no_sun4d_here:
 		b	halt_me
 		nop
 
+no_sun4e_here:
+		ld	[%g7 + 0x68], %o1
+		set	sun4e_notsup, %o0
+		call	%o1
+		nop
+		b	halt_me
+		nop
+
 halt_me:
 		ld	[%g7 + 0x74], %o0
 		call	%o0			! Get us out of here...
@@ -951,32 +894,7 @@ halt_me:
 
 C_LABEL(prom_vector_p):	.skip 4
 prom_magic:  		.skip 4			! magic mushroom, beware...
-prom_rom_vers: 		.skip 4			! interface version (v0 or v2)
-prom_pluginvers:	.skip 4			! XXX help help help ???
-prom_revision:		.skip 4			! PROM revision (ie. 1.4)
-prom_halt:		.skip 4			! void halt(void)  Solaris friend
-prom_eval:		.skip 4			! void eval(int len, char* string)
-prom_v0bootline:	.skip 4			! boot command line
-prom_v0mem_desc:	.skip 4			! V0 memory descriptor list ptr.
-prom_nodefuncs:		.skip 4			! Magical Node functions
 prom_printf:		.skip 4			! minimal printf()
-
-/* The prom_abort pointer MUST be mapped in all contexts, because if you
- * don't then if a user process is running when you press the abort key
- * sequence, all sorts of bad things can happen.
- */
-
-prom_abort:		.skip 4		! L1-A magic cookie
-					! must be mapped in ALL contexts
-
-/* prom_sync is a place where the kernel should place a pointer to a kernel
- * function that when called will sync all pending information to the drives
- * and then promptly return. If the kernel gets aborted with 'L1-A' one can
- * give the 'sync' command to the boot prompt and this magic cookie gets
- * executed. Nice feature eh?
- */
-
-prom_sync:		.skip 4			! hook in prom for sync func
 
 	.align 4
 
@@ -1033,5 +951,6 @@ C_LABEL(floppy_track_buffer):
 	.fill 512*2*36,1,0
 
 		.align 4
-diagstr:	.asciz	"DIAG\n"
+diagstr:	
+		.asciz	"DIAG\n"
 		.align 4
