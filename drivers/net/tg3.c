@@ -1,4 +1,4 @@
-/* $Id: tg3.c,v 1.37 2001-08-07 08:16:16 davem Exp $
+/* $Id: tg3.c,v 1.38 2001-08-07 08:22:35 davem Exp $
  * tg3.c: Broadcom Tigon3 ethernet driver.
  *
  * Copyright (C) 2001 David S. Miller (davem@redhat.com)
@@ -344,7 +344,7 @@ next_pkt:
 		}
 	}
 
-	tw32(MAILBOX_RCVRET_CON_IDX_0, sw_idx);
+	tw32(MAILBOX_RCVRET_CON_IDX_0 + TG3_64BIT_REG_LOW, sw_idx);
 }
 
 static void tg3_interrupt_main_work(struct tg3 *tp)
@@ -549,10 +549,10 @@ static void tg3_stop_intr(struct tg3 *tp)
 	     tp->misc_host_ctrl | MISC_HOST_CTRL_MASK_PCI_INT);
 
 	/* Mask mailbox interrupts. */
-	tw32(MAILBOX_INTERRUPT_0, 1);
-	tw32(MAILBOX_INTERRUPT_1, 1);
-	tw32(MAILBOX_INTERRUPT_2, 1);
-	tw32(MAILBOX_INTERRUPT_3, 1);
+	tw32(MAILBOX_INTERRUPT_0 + TG3_64BIT_REG_LOW, 1);
+	tw32(MAILBOX_INTERRUPT_1 + TG3_64BIT_REG_LOW, 1);
+	tw32(MAILBOX_INTERRUPT_2 + TG3_64BIT_REG_LOW, 1);
+	tw32(MAILBOX_INTERRUPT_3 + TG3_64BIT_REG_LOW, 1);
 }
 
 static void tg3_stop_rx(struct tg3 *tp)
