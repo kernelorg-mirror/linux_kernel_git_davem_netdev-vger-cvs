@@ -1,5 +1,5 @@
 /*
- * $Id: setup.c,v 1.27 1997/09/24 03:55:50 cort Exp $
+ * $Id: setup.c,v 1.28 1997/09/24 06:17:26 cort Exp $
  * Common prep/pmac/chrp boot and setup code.
  */
 
@@ -368,6 +368,17 @@ __initfunc(void setup_arch(char **cmdline_p,
 	extern void pmac_setup_arch(char **, unsigned long *, unsigned long *);
 	extern void chrp_setup_arch(char **, unsigned long *, unsigned long *);
 	extern void prep_setup_arch(char **, unsigned long *, unsigned long *);
+	extern int panic_timeout;
+	extern char _etext[], _edata[], _end[];
+
+	/* reboot on panic */	
+	panic_timeout = 180;
+	
+	init_task.mm->start_code = PAGE_OFFSET;
+	init_task.mm->end_code = (unsigned long) _etext;
+	init_task.mm->end_data = (unsigned long) _edata;
+	init_task.mm->brk = (unsigned long) _end;	
+	
 	
 	switch (_machine)
 	{

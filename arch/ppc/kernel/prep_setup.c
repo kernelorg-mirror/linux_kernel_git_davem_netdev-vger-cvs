@@ -171,7 +171,6 @@ prep_setup_arch(char **cmdline_p, unsigned long * memory_start_p,
 {
 	extern char cmd_line[];
 	extern char _etext[], _edata[], _end[];
-	extern int panic_timeout;
 	unsigned char reg;
 	extern struct card_info snd_installed_cards[];
 	struct card_info  *snd_ptr;
@@ -185,9 +184,6 @@ prep_setup_arch(char **cmdline_p, unsigned long * memory_start_p,
 
 	/* init to some ~sane value until calibrate_delay() runs */
 	loops_per_sec = 50000000;
-	
-	/* reboot on panic */	
-	panic_timeout = 180;
 	
 	init_task.mm->start_code = PAGE_OFFSET;
 	init_task.mm->end_code = (unsigned long) _etext;

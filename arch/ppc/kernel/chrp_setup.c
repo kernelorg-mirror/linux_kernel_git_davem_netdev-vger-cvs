@@ -141,7 +141,6 @@ chrp_setup_arch(char **cmdline_p, unsigned long * memory_start_p,
 {
 	extern char cmd_line[];
 	extern char _etext[], _edata[], _end[];
-	extern int panic_timeout;
 
 	/* Save unparsed command line copy for /proc/cmdline */
 	strcpy( saved_command_line, cmd_line );
@@ -152,14 +151,6 @@ chrp_setup_arch(char **cmdline_p, unsigned long * memory_start_p,
 
 	/* init to some ~sane value until calibrate_delay() runs */
 	loops_per_sec = 50000000;
-	
-	/* reboot on panic */	
-	panic_timeout = 180;
-	
-	init_task.mm->start_code = PAGE_OFFSET;
-	init_task.mm->end_code = (unsigned long) _etext;
-	init_task.mm->end_data = (unsigned long) _edata;
-	init_task.mm->brk = (unsigned long) _end;	
 	
 	aux_device_present = 0xaa;
 
