@@ -1,4 +1,4 @@
-/* $Id: elf.h,v 1.4 1997-05-04 07:21:21 davem Exp $ */
+/* $Id: elf.h,v 1.5 1997-05-16 11:14:13 jj Exp $ */
 #ifndef __ASM_SPARC64_ELF_H
 #define __ASM_SPARC64_ELF_H
 
@@ -7,6 +7,7 @@
  */
 
 #include <asm/ptrace.h>
+#include <asm/processor.h>
 
 typedef unsigned long elf_greg_t;
 
@@ -22,6 +23,10 @@ typedef unsigned long elf_fpregset_t;
 #define ELF_ARCH	EM_SPARC64
 #define ELF_CLASS	ELFCLASS64
 #define ELF_DATA	ELFDATA2MSB;
+#endif
+
+#ifndef ELF_FLAGS_INIT
+#define ELF_FLAGS_INIT current->tss.flags &= ~SPARC_FLAG_32BIT
 #endif
 
 /*
