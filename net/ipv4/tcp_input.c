@@ -5,7 +5,7 @@
  *
  *		Implementation of the Transmission Control Protocol(TCP).
  *
- * Version:	$Id: tcp_input.c,v 1.177 2000-01-09 02:19:39 davem Exp $
+ * Version:	$Id: tcp_input.c,v 1.178 2000-01-13 06:03:56 davem Exp $
  *
  * Authors:	Ross Biro, <bir7@leland.Stanford.Edu>
  *		Fred N. van Kempen, <waltje@uWalt.NL.Mugnet.ORG>
@@ -433,6 +433,8 @@ extern __inline__ int tcp_sequence(struct tcp_opt *tp, u32 seq, u32 end_seq)
 /* When we get a reset we do this. */
 static void tcp_reset(struct sock *sk)
 {
+	unsigned char orig_state = sk->state;
+
 	sk->zapped = 1;
 
 	/* We want the right error as BSD sees it (and indeed as we do). */
@@ -448,6 +450,16 @@ static void tcp_reset(struct sock *sk)
 		default:
 			sk->err = ECONNRESET;
 	};
+	if (orig_state == TCP_SYN_SENT) {
+		/* Back out identity changes done by connect.
+		 * The move to TCP_CLOSE has unhashed us, making
+		 * this safe. -DaveM
+		 */
+		sk->dport = 0;
+		sk->daddr = 0;
+		__tcp_put_port(sk);
+		sk->num = 0;
+	}
 	tcp_set_state(sk, TCP_CLOSE);
 	tcp_clear_xmit_timers(sk);
 	tcp_done(sk);

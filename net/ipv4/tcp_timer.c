@@ -5,7 +5,7 @@
  *
  *		Implementation of the Transmission Control Protocol(TCP).
  *
- * Version:	$Id: tcp_timer.c,v 1.68 1999-09-07 02:31:43 davem Exp $
+ * Version:	$Id: tcp_timer.c,v 1.69 2000-01-13 06:04:01 davem Exp $
  *
  * Authors:	Ross Biro, <bir7@leland.Stanford.Edu>
  *		Fred N. van Kempen, <waltje@uWalt.NL.Mugnet.ORG>
@@ -155,11 +155,12 @@ static void tcp_write_err(struct sock *sk, int force)
 static void tcp_write_timeout(struct sock *sk)
 {
 	struct tcp_opt *tp = &(sk->tp_pinfo.af_tcp);
+	unsigned char orig_state = sk->state;
 
 	/* Look for a 'soft' timeout. */
-	if ((sk->state == TCP_ESTABLISHED &&
+	if ((orig_state == TCP_ESTABLISHED &&
 	     tp->retransmits && (tp->retransmits % TCP_QUICK_TRIES) == 0) ||
-	    (sk->state != TCP_ESTABLISHED && tp->retransmits > sysctl_tcp_retries1)) {
+	    (orig_state != TCP_ESTABLISHED && tp->retransmits > sysctl_tcp_retries1)) {
 		/* NOTE. draft-ietf-tcpimpl-pmtud-01.txt requires pmtu black
 		   hole detection. :-(
 
@@ -184,7 +185,7 @@ static void tcp_write_timeout(struct sock *sk)
 	}
 	
 	/* Have we tried to SYN too many times (repent repent 8)) */
-	if (sk->state == TCP_SYN_SENT && 
+	if (orig_state == TCP_SYN_SENT && 
 	    ((!tp->syn_retries && tp->retransmits > sysctl_tcp_syn_retries) ||
 	      (tp->syn_retries && tp->retransmits > tp->syn_retries))) {
 		tcp_write_err(sk, 1);
@@ -192,6 +193,21 @@ static void tcp_write_timeout(struct sock *sk)
 	} else if (tp->retransmits > sysctl_tcp_retries2) {
 		/* Has it gone just too far? */
 		tcp_write_err(sk, 0);
+	}
+
+	/* Did we timeout a connecting socket?  The check must be
+	 * like this just in case someone sets syn_retries larger
+	 * than retries2, which is silly but handle it.  -DaveM
+	 */
+	if (orig_state == TCP_SYN_SENT && sk->state == TCP_CLOSE) {
+		/* Back out identity changes done by connect.
+		 * The move to TCP_CLOSE has unhashed, making
+		 * this safe. -DaveM
+		 */
+		sk->dport = 0;
+		sk->daddr = 0;
+		__tcp_put_port(sk);
+		sk->num = 0;
 	}
 }
 

@@ -5,7 +5,7 @@
  *
  *		PF_INET protocol family socket handler.
  *
- * Version:	$Id: af_inet.c,v 1.101 2000-01-09 02:19:38 davem Exp $
+ * Version:	$Id: af_inet.c,v 1.102 2000-01-13 06:04:08 davem Exp $
  *
  * Authors:	Ross Biro, <bir7@leland.Stanford.Edu>
  *		Fred N. van Kempen, <waltje@uWalt.NL.Mugnet.ORG>
@@ -310,6 +310,7 @@ int inet_listen(struct socket *sock, int backlog)
 				((struct tcp_bind_bucket*)sk->prev)->fastreuse = 0;
 		}
 
+		sk->zapped = 0;
 		sk_dst_reset(sk);
 		sk->prot->hash(sk);
 		sk->socket->flags |= SO_ACCEPTCON;
@@ -531,6 +532,7 @@ static int inet_bind(struct socket *sock, struct sockaddr *uaddr, int addr_len)
 		goto out;
 	}
 
+	sk->zapped = 0;
 	sk->sport = htons(sk->num);
 	sk->daddr = 0;
 	sk->dport = 0;
@@ -616,6 +618,7 @@ int inet_stream_connect(struct socket *sock, struct sockaddr * uaddr,
 			goto out;
 		break;
 	case SS_UNCONNECTED:
+		sk->zapped = 0;
 		err = sk->prot->connect(sk, uaddr, addr_len);
 		if (err < 0)
 			goto out;
