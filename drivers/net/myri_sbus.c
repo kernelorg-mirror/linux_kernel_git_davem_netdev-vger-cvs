@@ -340,12 +340,6 @@ static inline void myri_tx(struct myri_eth *mp, struct device *dev)
 		dev_kfree_skb(skb);
 		mp->tx_skbs[entry] = NULL;
 		mp->enet_stats.tx_packets++;
-
-#ifdef NEED_DMA_SYNCHRONIZATION
-		mmu_sync_dma(((u32)((unsigned long)skb->data)),
-			     skb->len, mp->myri_sbus_dev->my_bus);
-#endif
-
 		entry = NEXT_TX(entry);
 	}
 	mp->tx_old = entry;
@@ -599,6 +593,12 @@ static int myri_start_xmit(struct sk_buff *skb, struct device *dev)
 		printk("%s: Transmitter access conflict.\n", dev->name);
 		return 1;
 	}
+
+
+#ifdef NEED_DMA_SYNCHRONIZATION
+	mmu_sync_dma(((u32)((unsigned long)skb->data)),
+		     skb->len, mp->myri_sbus_dev->my_bus);
+#endif
 
 	/* This is just to prevent multiple PIO reads for TX_BUFFS_AVAIL. */
 	head = sq->head;

@@ -447,10 +447,6 @@ static inline void qe_tx(struct sunqe *qep)
 		skb = qep->tx_skbs[elem];
 		qep->tx_skbs[elem] = NULL;
 		qep->net_stats.tx_bytes+=skb->len;
-#ifdef NEED_DMA_SYNCHRONIZATION
-		mmu_sync_dma(((u32)((unsigned long)skb->data)),
-			     skb->len, qep->qe_sbusdev->my_bus);
-#endif
 		dev_kfree_skb(skb);
 
 		qep->net_stats.tx_packets++;
@@ -743,6 +739,10 @@ static int qe_start_xmit(struct sk_buff *skb, struct device *dev)
 
 	len = skb->len;
 	entry = qep->tx_new;
+#ifdef NEED_DMA_SYNCHRONIZATION
+	mmu_sync_dma(((u32)((unsigned long)skb->data)),
+		     skb->len, qep->qe_sbusdev->my_bus);
+#endif
 
 	/* Avoid a race... */
 	qep->qe_block->qe_txd[entry].tx_flags = TXD_UPDATE;
