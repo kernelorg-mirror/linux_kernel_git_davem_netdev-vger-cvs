@@ -962,31 +962,31 @@ esp_handle_done:
 	return;
 }
 
-#define DEBUG_ESP_RECURSION
+#define DEBUG_BIGSTACK
 
 static void
 esp_intr(int irq, struct pt_regs *pregs)
 {
 	struct Sparc_ESP *esp;
-	unsigned long flags;
-#ifdef DEBUG_ESP_RECURSION
-	static int eirq_lvl = 0;
+#ifdef DEBUG_BIGSTACK
+	unsigned long ksp;
+#endif
+
+#ifdef DEBUG_BIGSTACK
+	ksp = pregs->u_regs[UREG_FP];
+	if(ksp >= KERNBASE) {
+		if((ksp & 0xfff) < 0x100) {
+			printk("Running out of kernel stack!\n");
+			show_regs(pregs);
+			panic("Cannot continue...");
+		}
+	}
 #endif
 
 	/* Handle all ESP interrupts showing */
-	save_flags(flags); cli();
-#ifdef DEBUG_ESP_RECURSION
-	if(++eirq_lvl > 1)
-		printk("esp: ESP recursive irq detected at PC %08lx\n",
-		       pregs->pc);
-#endif
 	for_each_esp(esp) {
 		if(DMA_IRQ_P(esp->dregs)) {
 			esp_handle(esp);
 		}
 	}
-#ifdef DEBUG_ESP_RECURSION
-	eirq_lvl -= 1;
-#endif
-	restore_flags(flags);
 }

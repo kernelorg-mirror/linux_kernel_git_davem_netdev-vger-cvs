@@ -16,7 +16,7 @@ struct ctx_list ctx_free;
 struct ctx_list ctx_used;
 
 void (*mmu_exit_hook)(void *);
-void (*mmu_fork_hook)(void *);
+void (*mmu_fork_hook)(void *, unsigned long);
 void (*mmu_release_hook)(void *);
 void (*mmu_flush_hook)(void *);
 void (*mmu_task_cacheflush)(void *);

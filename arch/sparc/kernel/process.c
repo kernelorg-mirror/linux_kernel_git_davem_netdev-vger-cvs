@@ -122,7 +122,7 @@ void copy_thread(int nr, unsigned long clone_flags, unsigned long sp,
 {
 	struct pt_regs *childregs;
 	struct sparc_stackf *old_stack, *new_stack;
-	unsigned long stack_offset;
+	unsigned long stack_offset, kthread_usp = 0;
 
 	mmu_task_cacheflush(current);
 	p->tss.context = -1;
@@ -147,6 +147,7 @@ void copy_thread(int nr, unsigned long clone_flags, unsigned long sp,
 		 unsigned long n_stack = get_free_page(GFP_KERNEL);
 		 childregs->u_regs[UREG_FP] = (n_stack | (sp & 0xfff));
 		 memcpy((char *)n_stack,(char *)(sp & PAGE_MASK),PAGE_SIZE);
+		 kthread_usp = n_stack;
 	}
 
 	/* Set the return value for the child. */
@@ -156,7 +157,7 @@ void copy_thread(int nr, unsigned long clone_flags, unsigned long sp,
 	/* Set the return value for the parent. */
 	regs->u_regs[UREG_I1] = 0;
 
-	mmu_fork_hook(p);
+	mmu_fork_hook(p, kthread_usp);
 }
 
 /*

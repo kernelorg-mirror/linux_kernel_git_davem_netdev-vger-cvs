@@ -229,17 +229,20 @@ asmlinkage void do_sparc_winfault(struct pt_regs *regs, int push)
 	int signal = 0;
 	struct thread_struct *tsp = &current->tss;
 
-#ifdef DEBUG_WINFAULT
-	int i;
-	printk("wfault<%d>: WINDOW DUMP\n", push);
-	if(push)
-		for(i = 0; i < tsp->w_saved; i++)
-			printk("window[%d] usp<%08lx>\n",
-			       i, tsp->rwbuf_stkptrs[i]);
-	else
-		printk("window[0] usp<%08lx>\n", regs->u_regs[UREG_FP]);
-#endif
 	flush_user_windows();
+#ifdef DEBUG_WINFAULT
+	{
+		int i;
+		printk("wfault<%d>: WINDOW DUMP --> ", push);
+		if(push)
+			for(i = 0; i < tsp->w_saved; i++)
+				printk("w[%d]sp<%08lx>, ",
+				       i, tsp->rwbuf_stkptrs[i]);
+		else
+			printk("w[0]sp<%08lx>", regs->u_regs[UREG_FP]);
+		printk("\n");
+	}
+#endif
 	if(push==1) {
 		/* We failed to push a window to users stack. */
 		while(wincount < tsp->w_saved) {

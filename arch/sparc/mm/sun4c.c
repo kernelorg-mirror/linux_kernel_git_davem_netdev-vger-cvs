@@ -252,7 +252,7 @@ static inline void sun4c_delete_kernel_mapping(unsigned long address)
 /* NOTE: You can only lock kernel tlb entries, attempts to lock
  *       pages in user vm will bolix the entire system.
  */
-static void sun4c_lock_tlb_entry(unsigned long address)
+static inline void sun4c_lock_tlb_entry(unsigned long address)
 {
 	unsigned long flags;
 	unsigned char pseg;
@@ -274,7 +274,7 @@ static void sun4c_lock_tlb_entry(unsigned long address)
 	restore_flags(flags);
 }
 
-static void sun4c_unlock_tlb_entry(unsigned long address)
+static inline void sun4c_unlock_tlb_entry(unsigned long address)
 {
 	unsigned long flags;
 	struct pseg_list *psegp;
@@ -472,9 +472,7 @@ pgd_t *sun4c_pgd_alloc(void)
 }
 
 /* Jumping to and fro different contexts, the modifying of the pseg lists
- * must be atomic during the switch, or else...  The flush of the current
- * context happens in the actual context code to make sure the kernel
- * stack remains sane.
+ * must be atomic during the switch, or else...
  */
 void sun4c_switch_to_context(void *new_task)
 {
@@ -542,7 +540,7 @@ void sun4c_mapioaddr(unsigned long physaddr, unsigned long virt_addr,
  * areas in the sun4c tlb.  If the pages need to be uncached the
  * caller must do that himself.
  */
-char *sun4c_lockarea(char *vaddr, unsigned long size)
+inline char *sun4c_lockarea(char *vaddr, unsigned long size)
 {
 	unsigned long flags;
 	unsigned long orig_addr = (unsigned long) vaddr;
@@ -554,20 +552,24 @@ char *sun4c_lockarea(char *vaddr, unsigned long size)
 		sun4c_lock_tlb_entry(first_seg);
 
 	restore_flags(flags);
-	return (char *) vaddr;
+	return vaddr;
 }
 
 /* Note that when calling unlockarea you pass as 'vaddr' the address that
  * was returned to you by lockarea for this pool above.
  */
-void sun4c_unlockarea(char *vaddr, unsigned long size)
+inline void sun4c_unlockarea(char *vaddr, unsigned long size)
 {
+	unsigned long flags;
 	unsigned long orig_addr = (unsigned long) vaddr;
 	unsigned long first_seg = (orig_addr & SUN4C_REAL_PGDIR_MASK);
 	unsigned long last_seg = ((orig_addr + size) & SUN4C_REAL_PGDIR_MASK);
 
+	save_flags(flags); cli();
 	for(; first_seg <= last_seg; first_seg += SUN4C_REAL_PGDIR_SIZE)
 		sun4c_unlock_tlb_entry(first_seg);
+
+	restore_flags(flags);
 }
 
 /* Getting and Releasing scsi dvma buffers. */
@@ -589,9 +591,14 @@ char *sun4c_get_scsi_buffer(char *bufptr, unsigned long len)
 
 void sun4c_release_scsi_buffer(char *bufptr, unsigned long len)
 {
-	/* We don't need to re-cache the pages, the next tlb load
-	 * of the kernel segmap will do this for us.
-	 */
+	unsigned long first_page = ((unsigned long) bufptr) & PAGE_MASK;
+	unsigned long last_page = (((unsigned long) bufptr) + len) & PAGE_MASK;
+
+
+	/* Recache all the pages. */
+	for(; first_page <= last_page; first_page += PAGE_SIZE)
+		put_pte(first_page, get_pte(first_page) & ~PTE_NC);
+
 	sun4c_unlockarea(bufptr, len);
 }
 
@@ -707,7 +714,6 @@ void sun4c_update_mmu_cache(struct vm_area_struct * vma,
 		};
 	}
 	restore_flags(flags);
-	return;
 }
 
 /* Paging initialization on the Sun4c. */
@@ -973,7 +979,7 @@ void sun4c_lock_entire_kernel(unsigned long start_mem)
 	}
 }
 
-static void sun4c_fork_hook(void *vtask)
+static void sun4c_fork_hook(void *vtask, unsigned long kthread_usp)
 {
 	struct task_struct *new_task = vtask;
 
@@ -983,12 +989,15 @@ static void sun4c_fork_hook(void *vtask)
 	 */
 	sun4c_lock_tlb_entry((unsigned long) new_task);
 	sun4c_lock_tlb_entry(new_task->kernel_stack_page);
+	if(kthread_usp)
+		sun4c_lock_tlb_entry(kthread_usp);
 }
 
 static void sun4c_release_hook(void *vtask)
 {
 	struct task_struct *old_task = vtask;
 	struct ctx_list *ctx_old;
+	struct pt_regs *regs;
 	unsigned char this_ctx = get_context();
 	unsigned long flags;
 
@@ -1008,6 +1017,10 @@ static void sun4c_release_hook(void *vtask)
 		add_to_free_ctxlist(ctx_old);
 		old_task->tss.context = -1;
 	}
+	regs = (struct pt_regs *) 
+		(((old_task->tss.ksp & ~0xfff)) + (0x1000 - TRACEREG_SZ));
+	if(regs->u_regs[UREG_FP] > KERNBASE)
+		sun4c_unlock_tlb_entry(regs->u_regs[UREG_FP] & PAGE_MASK);
 	sun4c_unlock_tlb_entry(old_task->kernel_stack_page);
 	sun4c_unlock_tlb_entry((unsigned long) old_task);
 	restore_flags(flags);

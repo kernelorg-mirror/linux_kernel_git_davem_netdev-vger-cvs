@@ -809,7 +809,7 @@ void srmmu_update_mmu_cache(struct vm_area_struct * vma,
 }
 
 void
-srmmu_fork_hook(void *vtask)
+srmmu_fork_hook(void *vtask, unsigned long kthread_usp)
 {
 	return; /* XXX */
 }

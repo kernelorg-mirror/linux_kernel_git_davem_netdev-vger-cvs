@@ -294,26 +294,25 @@ real_irq_entry:
 
 rie_checkbh:
 	sethi	%hi(C_LABEL(intr_count)), %l4
-1:
 	ld	[%l4 + %lo(C_LABEL(intr_count))], %l5
 	subcc	%l5, 0x1, %l5
-	bne,a	2f	/* IRQ within IRQ, get out of here... */
-	 st	%l5, [%l4 + %lo(C_LABEL(intr_count))]
-
+	bne	2f	/* IRQ within IRQ, get out of here... */
+	 nop
 	sethi	%hi(C_LABEL(bh_active)), %l3
 	ld	[%l3 + %lo(C_LABEL(bh_active))], %g2
 	sethi	%hi(C_LABEL(bh_mask)), %l3
 	ld	[%l3 + %lo(C_LABEL(bh_mask))], %g3
 	andcc	%g2, %g3, %g0
-	be,a	2f
-	 st	%l5, [%l4 + %lo(C_LABEL(intr_count))]
+	be	2f
+	 nop
 	call	C_LABEL(do_bottom_half)	
 	 nop
 	/* Try again... */
-	b	1b
-	 sethi	%hi(C_LABEL(intr_count)), %l4
+	b	rie_checkbh
+	 nop
 	
 2:
+	st	%l5, [%l4 + %lo(C_LABEL(intr_count))]
 	RESTORE_ALL
 
 /* Soft IRQ's are handled just like hard IRQ's except that we
@@ -607,11 +606,13 @@ linux_trap_nmi:
 	 * a very sun4c specific trap hanler...
 	 */
 	sethi	%hi(C_LABEL(interrupt_enable)), %l5
-	ldub	[%l5 + %lo(C_LABEL(interrupt_enable))], %l6
+	ld	[%l5 + %lo(C_LABEL(interrupt_enable))], %l5
+	ldub	[%l5], %l6
 	andn	%l6, INTS_ENAB, %l6
-	stb	%l6, [%l5 + %lo(C_LABEL(interrupt_enable))]
+	stb	%l6, [%l5]
 
 	/* Now it is safe to re-enable traps without recursion. */
+	or	%l0, PSR_PIL, %l0
 	wr	%l0, PSR_ET, %psr
 	WRITE_PAUSE
 
