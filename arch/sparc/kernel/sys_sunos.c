@@ -1,4 +1,4 @@
-/* $Id: sys_sunos.c,v 1.98 1999-06-09 08:23:39 davem Exp $
+/* $Id: sys_sunos.c,v 1.99 1999-06-11 11:40:39 davem Exp $
  * sys_sunos.c: SunOS specific syscall compatibility support.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -209,7 +209,7 @@ asmlinkage int sunos_brk(unsigned long brk)
 	 * Ok, we have probably got enough memory - let it rip.
 	 */
 	current->mm->brk = brk;
-	do_brk(oldbrk, newbrk-oldbrk)
+	do_brk(oldbrk, newbrk-oldbrk);
 	retval = 0;
 out:
 	up(&current->mm->mmap_sem);
