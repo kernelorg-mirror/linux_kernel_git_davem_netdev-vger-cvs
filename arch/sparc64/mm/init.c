@@ -1,8 +1,8 @@
-/*  $Id: init.c,v 1.119 1999-01-06 01:19:28 davem Exp $
+/*  $Id: init.c,v 1.120 1999-01-07 14:13:25 jj Exp $
  *  arch/sparc64/mm/init.c
  *
- *  Copyright (C) 1996,1997 David S. Miller (davem@caip.rutgers.edu)
- *  Copyright (C) 1997,1998 Jakub Jelinek (jj@sunsite.mff.cuni.cz)
+ *  Copyright (C) 1996-1999 David S. Miller (davem@caip.rutgers.edu)
+ *  Copyright (C) 1997-1999 Jakub Jelinek (jj@sunsite.mff.cuni.cz)
  */
  
 #include <linux/config.h>
@@ -34,6 +34,8 @@ extern void show_net_buffers(void);
 extern unsigned long device_scan(unsigned long);
 
 struct sparc_phys_banks sp_banks[SPARC_PHYS_BANKS];
+
+unsigned long *sparc64_valid_addr_bitmap;
 
 /* Ugly, but necessary... -DaveM */
 unsigned long phys_base;
@@ -1273,6 +1275,7 @@ __initfunc(static void taint_real_pages(unsigned long start_mem, unsigned long e
 		endaddr = sp_banks[tmp].base_addr + sp_banks[tmp].num_bytes;
 		while (paddr < endaddr) {
 			mem_map[paddr>>PAGE_SHIFT].flags &= ~(1<<PG_reserved);
+			set_bit(paddr >> 22, sparc64_valid_addr_bitmap);
 			if (paddr >= (MAX_DMA_ADDRESS - PAGE_OFFSET))
 				mem_map[paddr>>PAGE_SHIFT].flags &= ~(1<<PG_DMA);
 			paddr += PAGE_SIZE;
@@ -1293,6 +1296,12 @@ __initfunc(void mem_init(unsigned long start_mem, unsigned long end_mem))
 	end_mem &= PAGE_MASK;
 	max_mapnr = MAP_NR(end_mem);
 	high_memory = (void *) end_mem;
+	
+	sparc64_valid_addr_bitmap = (unsigned long *)start_mem;
+	i = max_mapnr >> (22 - PAGE_SIZE + 6);
+	i += 1;
+	memset(sparc64_valid_addr_bitmap, 0, i << 3);
+	start_mem += i << 3;
 
 	start_mem = PAGE_ALIGN(start_mem);
 	num_physpages = 0;
@@ -1312,6 +1321,7 @@ __initfunc(void mem_init(unsigned long start_mem, unsigned long end_mem))
 		else
 #endif	
 			mem_map[MAP_NR(addr)].flags |= (1<<PG_reserved);
+		set_bit(__pa(addr) >> 22, sparc64_valid_addr_bitmap);
 		addr += PAGE_SIZE;
 	}
 

@@ -1,4 +1,4 @@
-/* $Id: srmmu.c,v 1.176 1999-01-05 01:16:45 davem Exp $
+/* $Id: srmmu.c,v 1.177 1999-01-07 14:13:12 jj Exp $
  * srmmu.c:  SRMMU specific routines for memory management.
  *
  * Copyright (C) 1995 David S. Miller  (davem@caip.rutgers.edu)
@@ -216,7 +216,7 @@ __initfunc(void srmmu_frob_mem_map(unsigned long start_mem))
 	mem_map[MAP_NR(pg1)].flags &= ~(1<<PG_reserved);
 	mem_map[MAP_NR(pg2)].flags &= ~(1<<PG_reserved);
 	mem_map[MAP_NR(pg3)].flags &= ~(1<<PG_reserved);
-
+	
 	start_mem = PAGE_ALIGN(start_mem);
 	for(i = 0; srmmu_map[i].size; i++) {
 		bank_start = srmmu_map[i].vbase;
@@ -245,6 +245,7 @@ __initfunc(void srmmu_frob_mem_map(unsigned long start_mem))
 		
 		bank_end = bank_start + srmmu_map[i].size;
 		while(bank_start < bank_end) {
+			set_bit(MAP_NR(bank_start) >> 8, sparc_valid_addr_bitmap);
 			if((bank_start >= KERNBASE) &&
 			   (bank_start < start_mem)) {
 				bank_start += PAGE_SIZE;
