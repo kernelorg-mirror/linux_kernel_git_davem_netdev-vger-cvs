@@ -1,4 +1,4 @@
-/*  $Id: atyfb.c,v 1.101 1999/01/20 10:38:38 geert Exp $
+/*  $Id: atyfb.c,v 1.102 1999/01/21 22:44:42 geert Exp $
  *  linux/drivers/video/atyfb.c -- Frame buffer device for ATI Mach64
  *
  *	Copyright (C) 1997-1998  Geert Uytterhoeven
@@ -2323,8 +2323,6 @@ static int atyfb_mmap(struct fb_info *info, struct file *file,
 	if (!map_size)
 		return -EINVAL;
 
-	vma->vm_file = file;
-	file->f_count++;
 	vma->vm_flags |= VM_IO;
 
 	if (!fb->mmaped) {
