@@ -1,4 +1,4 @@
-/* $Id: sparc_ksyms.c,v 1.62 1998-02-05 14:18:36 jj Exp $
+/* $Id: sparc_ksyms.c,v 1.63 1998-02-19 10:25:11 jj Exp $
  * arch/sparc/kernel/ksyms.c: Sparc specific ksyms support.
  *
  * Copyright (C) 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -137,7 +137,6 @@ EXPORT_SYMBOL(page_offset);
 EXPORT_SYMBOL(stack_top);
 
 /* Atomic operations. */
-EXPORT_SYMBOL_PRIVATE(_xchg32);
 EXPORT_SYMBOL_PRIVATE(_atomic_add);
 EXPORT_SYMBOL_PRIVATE(_atomic_sub);
 
@@ -169,6 +168,9 @@ EXPORT_SYMBOL(sparc_free_io);
 EXPORT_SYMBOL(io_remap_page_range);
 
 /* Btfixup stuff cannot have versions, it would be complicated too much */
+#ifndef __SMP__
+EXPORT_SYMBOL_NOVERS(BTFIXUP_CALL(___xchg32));
+#endif
 EXPORT_SYMBOL_NOVERS(BTFIXUP_CALL(enable_irq));
 EXPORT_SYMBOL_NOVERS(BTFIXUP_CALL(disable_irq));
 EXPORT_SYMBOL_NOVERS(BTFIXUP_CALL(mmu_v2p));

@@ -1,4 +1,4 @@
-/* $Id: srmmu.c,v 1.164 1998-02-18 12:58:17 jj Exp $
+/* $Id: srmmu.c,v 1.165 1998-02-19 10:25:18 jj Exp $
  * srmmu.c:  SRMMU specific routines for memory management.
  *
  * Copyright (C) 1995 David S. Miller  (davem@caip.rutgers.edu)
@@ -2824,6 +2824,7 @@ __initfunc(void ld_mmu_srmmu(void))
 {
 	extern void ld_mmu_iommu(void);
 	extern void ld_mmu_iounit(void);
+	extern void ___xchg32_sun4md(void);
 	
 	/* First the constants */
 	BTFIXUPSET_SIMM13(pmd_shift, SRMMU_PMD_SHIFT);
@@ -2845,6 +2846,9 @@ __initfunc(void ld_mmu_srmmu(void))
 	pg_iobits = SRMMU_VALID | SRMMU_WRITE | SRMMU_REF;
 	
 	/* Functions */
+#ifndef __SMP__	
+	BTFIXUPSET_CALL(___xchg32, ___xchg32_sun4md, BTFIXUPCALL_SWAPG1G2);
+#endif
 	BTFIXUPSET_CALL(get_pte_fast, srmmu_get_pte_fast, BTFIXUPCALL_RETINT(0));
 	BTFIXUPSET_CALL(get_pgd_fast, srmmu_get_pgd_fast, BTFIXUPCALL_RETINT(0));
 	BTFIXUPSET_CALL(free_pte_slow, srmmu_free_pte_slow, BTFIXUPCALL_NOP);

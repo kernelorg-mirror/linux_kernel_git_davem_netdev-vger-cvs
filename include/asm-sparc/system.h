@@ -1,4 +1,4 @@
-/* $Id: system.h,v 1.66 1998-01-30 10:59:58 jj Exp $ */
+/* $Id: system.h,v 1.67 1998-02-19 10:25:30 jj Exp $ */
 #ifndef __SPARC_SYSTEM_H
 #define __SPARC_SYSTEM_H
 
@@ -11,6 +11,7 @@
 #include <asm/oplib.h>
 #include <asm/psr.h>
 #include <asm/ptrace.h>
+#include <asm/btfixup.h>
 
 #define EMPTY_PGT       (&empty_bad_page)
 #define EMPTY_PGE	(&empty_bad_page_table)
@@ -293,6 +294,11 @@ do {	register unsigned long bits asm("g7");				\
 
 #define nop() __asm__ __volatile__ ("nop");
 
+/* This has special calling conventions */
+#ifndef __SMP__
+BTFIXUPDEF_CALL(void, ___xchg32, void)
+#endif
+
 extern __inline__ unsigned long xchg_u32(__volatile__ unsigned long *m, unsigned long val)
 {
 #ifdef __SMP__
@@ -307,10 +313,12 @@ extern __inline__ unsigned long xchg_u32(__volatile__ unsigned long *m, unsigned
 	ptr = (unsigned long *) m;
 	ret = val;
 
+	/* Note: this is magic and the nop there is
+	   really needed. */
 	__asm__ __volatile__("
 	mov	%%o7, %%g4
-	call	___xchg32
-	 add	%%o7, 8, %%o7
+	call	___f____xchg32
+	 nop
 "	: "=&r" (ret)
 	: "0" (ret), "r" (ptr)
 	: "g3", "g4", "g7", "memory", "cc");

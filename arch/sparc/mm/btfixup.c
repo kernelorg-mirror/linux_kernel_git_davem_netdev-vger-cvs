@@ -1,4 +1,4 @@
-/* $Id: btfixup.c,v 1.5 1998-02-13 14:20:28 jj Exp $
+/* $Id: btfixup.c,v 1.6 1998-02-19 10:25:21 jj Exp $
  * btfixup.c: Boot time code fixup and relocator, so that
  * we can get rid of most indirect calls to achieve single
  * image sun4c and srmmu kernel.
@@ -19,7 +19,7 @@
 #define BTFIXUP_OPTIMIZE_OTHER
 
 extern char *srmmu_name;
-static char version[] __initdata = "Boot time fixup v1.4. 10/Feb/98 Jakub Jelinek (jj@ultra.linux.cz). Patching kernel for ";
+static char version[] __initdata = "Boot time fixup v1.5. 18/Feb/98 Jakub Jelinek (jj@ultra.linux.cz). Patching kernel for ";
 #ifdef CONFIG_SUN4
 static char str_sun4c[] __initdata = "sun4\n";
 #else
@@ -205,6 +205,11 @@ __initfunc(void btfixup(void))
 #ifndef BTFIXUP_OPTIMIZE_OTHER
 					goto norm_f;
 #else
+					if (addr[1] == 0x01000000) {	/* NOP in the delay slot */
+						q[1] = addr[1];
+						*addr = p[2];
+						break;
+					}
 					if ((addr[1] & 0xc0000000) != 0xc0000000) {
 						/* Not a memory operation */
 						if ((addr[1] & 0x30000000) == 0x10000000) {
