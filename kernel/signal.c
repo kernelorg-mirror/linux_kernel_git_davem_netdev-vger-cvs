@@ -395,13 +395,13 @@ printk(" %d -> %d\n", signal_pending(t), ret);
 int
 force_sig_info(int sig, struct siginfo *info, struct task_struct *t)
 {
- 	unsigned long int flags;
- 
- 	spin_lock_irqsave(&t->sigmask_lock, flags);
- 	if (t->sig == NULL) {
- 		spin_unlock_irqrestore(&t->sigmask_lock, flags);
+	unsigned long int flags;
+
+	spin_lock_irqsave(&t->sigmask_lock, flags);
+	if (t->sig == NULL) {
+		spin_unlock_irqrestore(&t->sigmask_lock, flags);
 		return -ESRCH;
- 	}
+	}
 
 	if (t->sig->action[sig-1].sa.sa_handler == SIG_IGN)
 		t->sig->action[sig-1].sa.sa_handler = SIG_DFL;
