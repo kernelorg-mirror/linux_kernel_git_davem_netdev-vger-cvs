@@ -1,4 +1,4 @@
-/* $Id: fault.c,v 1.56 2001-08-27 18:42:07 kanoj Exp $
+/* $Id: fault.c,v 1.57 2001-08-29 22:26:46 kanoj Exp $
  * arch/sparc64/mm/fault.c: Page fault handlers for the 64-bit Sparc.
  *
  * Copyright (C) 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -180,7 +180,7 @@ static void do_kernel_fault(struct pt_regs *regs, int si_code, int fault_code,
 	unsigned long g2;
 	unsigned char asi = ASI_P;
  
-	if (!insn)
+	if ((!insn) && (regs->tstate & TSTATE_PRIV))
 		goto cannot_handle;
 
 	/* If user insn could be read (thus insn is zero), that
