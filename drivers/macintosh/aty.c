@@ -125,7 +125,8 @@ static struct aty_regvals *aty_gx_reg_init[20] = {
 	&aty_gx_reg_init_15,
 	NULL,
 	&aty_gx_reg_init_17,
-	NULL, NULL,
+	&aty_gx_reg_init_18,
+	NULL,
 	&aty_gx_reg_init_20
 };
 
