@@ -2760,6 +2760,11 @@ __initfunc(void atyfb_init(void))
 	}
 
 	info = kmalloc(sizeof(struct fb_info_aty), GFP_ATOMIC);
+	if (!info) {
+	    printk("atyfb_init: can't alloc fb_info_aty\n");
+	    return;
+	}
+	memset(info, 0, sizeof(struct fb_info_aty));
 
 	/*
 	 *  Map the video memory (physical address given) to somewhere in the
@@ -2812,6 +2817,11 @@ __initfunc(void atyfb_of_init(struct device_node *dp))
 	}
 
 	info = kmalloc(sizeof(struct fb_info_aty), GFP_ATOMIC);
+	if (!info) {
+	    printk("atyfb_of_init: can't alloc fb_info_aty\n");
+	    return;
+	}
+	memset(info, 0, sizeof(struct fb_info_aty));
 
 	info->ati_regbase = (unsigned long)ioremap(0x7ff000+addr,
 						   0x1000)+0xc00;
