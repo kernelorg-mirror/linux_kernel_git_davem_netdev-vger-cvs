@@ -25,7 +25,7 @@
 /*
  * BlueZ symbols.
  *
- * $Id$
+ * $Id: syms.c,v 1.1 2001/07/12 19:31:24 maxk Exp $
  */
 
 #include <linux/config.h>
