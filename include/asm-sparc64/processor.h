@@ -1,4 +1,4 @@
-/* $Id: processor.h,v 1.4 1996-12-28 18:39:54 davem Exp $
+/* $Id: processor.h,v 1.5 1996-12-28 19:18:03 davem Exp $
  * include/asm-sparc64/processor.h
  *
  * Copyright (C) 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -40,33 +40,39 @@ struct exception_struct {
 	unsigned long address; /* Saved user base address for transfer */
 };
 
+#define NSWINS		8
+
 /* The Sparc processor specific thread struct. */
 struct thread_struct {
 	/* Context switch saved kernel state. */
 	unsigned long user_globals[8];		/* performance hack */
-	unsigned long ksp;
-	unsigned long kpc;
-
-	/* For signal handling */
-	unsigned long sig_address __attribute__ ((aligned (8)));
-	unsigned long sig_desc;
-
-	struct pt_regs *kregs;
+	unsigned long ksp, kpc;
 
 	/* Floating point regs */
-	unsigned long   float_regs[64] __attribute__ ((aligned (8)));
+	unsigned long   float_regs[64] __attribute__ ((aligned (64)));
 	unsigned long   fsr;
 	unsigned long   fpqdepth;
 	struct fpq {
 		unsigned long *insn_addr;
 		unsigned long insn;
 	} fpqueue[16];
+
+	/* Storage for windows when user stack is bogus. */
+	struct reg_window reg_window[NSWINS] __attribute__ ((aligned (16)));
+	unsigned long rwbuf_stkptrs[NSWINS] __attribute__ ((aligned (8)));
+	unsigned long w_saved;
+
+	/* Arch-specific task state flags, see below. */
 	unsigned long flags;
+
+	/* For signal handling */
+	unsigned long sig_address __attribute__ ((aligned (8)));
+	unsigned long sig_desc;
 
 	struct exception_struct;
 	struct sigstack sstk_info;
-	struct exec core_exec;     /* just what it says. */
 	int current_ds, new_signal;
+	struct exec core_exec;     /* just what it says. */
 };
 
 #endif /* !(__ASSEMBLY__) */
@@ -79,31 +85,33 @@ struct thread_struct {
 #define INIT_MMAP { &init_mm, 0xfffff80000000000, 0xfffffe00000, \
 		    PAGE_SHARED , VM_READ | VM_WRITE | VM_EXEC }
 
-#define INIT_TSS  { \
-/* uwinmask, kregs, sig_address, sig_desc, ksp, kpc, kpsr, kwim */ \
-   0,        0,     0,           0,        0,   0,   0,    0, \
-/* fork_kpsr, fork_kwim */ \
-   0,         0, \
-/* reg_window */  \
-{ { { 0, }, { 0, } }, }, \
-/* rwbuf_stkptrs */  \
-{ 0, 0, 0, 0, 0, 0, 0, 0, }, \
-/* w_saved */ \
-   0, \
-/* FPU regs */   { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, \
-                   0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, \
-                   0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, \
-                   0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, }, \
-/* FPU status, FPU qdepth, FPU queue */ \
-   0,          0,  { { 0, 0, }, }, \
-/* sstk_info */ \
-{ 0, 0, }, \
-/* flags,              ex,       current_ds, */ \
-   SPARC_FLAG_KTHREAD, { 0, }, USER_DS, \
-/* core_exec */ \
-{ 0, }, \
-/* new_signal */ \
-  0, \
+#define INIT_TSS  {							\
+/* user_globals */ 							\
+   { 0, 0, 0, 0, 0, 0, 0, 0, 0 }, 					\
+/* ksp, kpc */ 								\
+   0,   0, 								\
+/* FPU regs */   { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,	\
+                   0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,	\
+                   0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,	\
+                   0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, },	\
+/* FPU status, FPU qdepth, FPU queue */ 				\
+   0,          0,          { { 0, 0, }, }, 				\
+/* reg_window */							\
+{ { { 0, }, { 0, } }, }, 						\
+/* rwbuf_stkptrs */							\
+{ 0, 0, 0, 0, 0, 0, 0, 0, },						\
+/* w_saved */								\
+   0, 									\
+/* flags */								\
+   SPARC_FLAG_KTHREAD,							\
+/* sig_address, sig_desc */						\
+   0,           0,							\
+/* ex,     sstk_info, current_ds, */					\
+   { 0, }, { 0, 0, }, USER_DS,						\
+/* new_signal */							\
+  0,									\
+/* core_exec */								\
+{ 0, },									\
 }
 
 #ifndef __ASSEMBLY__
@@ -141,6 +149,34 @@ extern __inline__ void start_thread(struct pt_regs *regs, unsigned long pc,
 		stx		%%g0, [%0 + %2 + 0x78]
 		" : : "r" (regs), "r" (sp - REGWIN_SZ),
 		      "i" ((const unsigned long)(&((struct pt_regs *)0)->u_regs[0])));
+}
+
+extern __inline__ void start_thread32(struct pt_regs32 *regs, unsigned long pc,
+				      unsigned long sp)
+{
+	register unsigned int zero asm("g1");
+
+	pc &= 0x00000000ffffffffUL;
+	sp &= 0x00000000ffffffffUL;
+
+	regs->tstate = (regs->tstate & (TSTATE_CWP)) | (TSTATE_IE | TSTATE_AM);
+	regs->tpc = ((pc & (~3)) - 4);
+	regs->tnpc = regs->tpc + 4;
+	regs->y = 0;
+	zero = 0;
+	__asm__ __volatile__("
+		std		%%g0, [%0 + %2 + 0x00]
+		std		%%g0, [%0 + %2 + 0x08]
+		std		%%g0, [%0 + %2 + 0x10]
+		std		%%g0, [%0 + %2 + 0x18]
+		std		%%g0, [%0 + %2 + 0x20]
+		std		%%g0, [%0 + %2 + 0x28]
+		std		%%g0, [%0 + %2 + 0x30]
+		st		%1,   [%0 + %2 + 0x38]
+		st		%%g0, [%0 + %2 + 0x3c]
+		" : : "r" (regs), "r" (sp - REGWIN32_SZ),
+		      "i" ((const unsigned long)(&((struct pt_regs32 *)0)->u_regs[0])),
+		      "r" (zero));
 }
 
 /* Free all resources held by a thread. */
