@@ -1,4 +1,4 @@
-/* $Id: entry.S,v 1.103 1999-05-08 03:00:21 davem Exp $
+/* $Id: entry.S,v 1.104 1999-07-29 12:56:51 jj Exp $
  * arch/sparc64/kernel/entry.S:  Sparc64 trap low-level entry points.
  *
  * Copyright (C) 1995,1997 David S. Miller (davem@caip.rutgers.edu)
@@ -635,7 +635,7 @@ execve_merge:
 
 	.globl	sys_pipe, sys_execve, sys_sigpause, sys_nis_syscall
 	.globl	sys_sigsuspend, sys_rt_sigsuspend, sys32_rt_sigsuspend
-	.globl	sys_sigreturn, sys_rt_sigreturn
+	.globl	sys_rt_sigreturn
 	.globl	sys32_sigreturn, sys32_rt_sigreturn
 	.globl	sys32_execve, sys_ptrace
 	.globl	sys_sigaltstack, sys32_sigaltstack
@@ -687,10 +687,6 @@ sys32_rt_sigsuspend: /* NOTE: %o0,%o1 have a correct value already */
 		/* NOTE: %o0 has a correct value already */
 sys_sigpause:	add		%sp, STACK_BIAS + REGWIN_SZ, %o1
 		call		do_sigpause
-		 add		%o7, 1f-.-4, %o7
-		nop
-sys_sigreturn:	add		%sp, STACK_BIAS + REGWIN_SZ, %o0
-		call		do_sigreturn
 		 add		%o7, 1f-.-4, %o7
 		nop
 sys32_sigreturn:
