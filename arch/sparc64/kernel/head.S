@@ -1,4 +1,4 @@
-/* $Id: head.S,v 1.68 2001-03-08 09:55:56 davem Exp $
+/* $Id: head.S,v 1.69 2001-03-09 01:31:39 davem Exp $
  * head.S: Initial boot code for the Sparc64 port of Linux.
  *
  * Copyright (C) 1996,1997 David S. Miller (davem@caip.rutgers.edu)
@@ -395,6 +395,15 @@ cheetah_tlb_fixup:
 	flush	%g3
 	membar	#Sync
 
+	/* Set TLB type to cheetah. */
+	mov	1, %g2
+	sethi	%hi(tlb_type), %g5
+	stw	%g2, [%g5 + %lo(tlb_type)]
+
+	/* Patch copy operations to cheetah optimized versions. */
+	call	cheetah_patch_copyops
+	 nop
+
 	ba,pt	%xcc, tlb_fixup_done
 	 nop
 
@@ -413,6 +422,11 @@ spitfire_tlb_fixup:
 	/* Kill instruction prefetch queues. */
 	flush	%g3
 	membar	#Sync
+
+	/* Set TLB type to spitfire. */
+	mov	0, %g2
+	sethi	%hi(tlb_type), %g5
+	stw	%g2, [%g5 + %lo(tlb_type)]
 
 tlb_fixup_done:
 	sethi	%hi(init_task_union), %g6
