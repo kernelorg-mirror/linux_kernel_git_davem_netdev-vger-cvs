@@ -1,4 +1,4 @@
-/* $Id: tg3.c,v 1.12 2001-06-19 08:45:28 davem Exp $
+/* $Id: tg3.c,v 1.13 2001-06-19 09:04:50 davem Exp $
  * tg3.c: Broadcom Tigon3 ethernet driver.
  *
  * Copyright (C) 2001 David S. Miller (davem@redhat.com)
@@ -510,9 +510,10 @@ static void tg3_init_hw(struct tg3 *tp)
 
 	tw16(TG3PCI_COMMAND, pci_cmd);
 
+	/* If relaxed ordering enabled, disable it. */
 	tmp = tr32(TG3PCI_X_CAPS);
-	if (tmp & (1<<17)) { /* relaxed ordering enabled, disable it */
-		tmp &= ~(1<<17);
+	if (tmp & PCIX_CAPS_RELAXED_ORDERING) {
+		tmp &= ~PCIX_CAPS_RELAXED_ORDERING;
 		tw32(TG3PCI_X_CAPS, tmp);
 	}
 
