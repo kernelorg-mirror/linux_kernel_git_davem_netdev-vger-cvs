@@ -580,17 +580,12 @@ int vc_allocate(unsigned int currcons, int init)	/* return 0 on success */
  * [this is to be used together with some user program
  * like resize that changes the hardware videomode]
  */
-/* FIXME: Cursor sometimes disappears when resizing */
-/* FIXME: We could also take data from the scrollback buffer */
 int vc_resize(unsigned int lines, unsigned int cols,
 	      unsigned int first, unsigned int last)
 {
 	unsigned int cc, ll, ss, sr, todo = 0;
-	unsigned int occ, oll, oss, osr;
-	unsigned short *p;
 	unsigned int currcons = fg_console, i;
 	unsigned short *newscreens[MAX_NR_CONSOLES];
-	unsigned long ol, nl, rlth, rrem;
 
 	cc = (cols ? cols : video_num_columns);
 	ll = (lines ? lines : video_num_lines);
@@ -602,7 +597,7 @@ int vc_resize(unsigned int lines, unsigned int cols,
 		    (cc == video_num_columns && ll == video_num_lines))
 			newscreens[currcons] = NULL;
 		else {
-			p = (unsigned short *) kmalloc(ss, GFP_USER);
+			unsigned short *p = (unsigned short *) kmalloc(ss, GFP_USER);
 			if (!p) {
 				for (i = 0; i< currcons; i++)
 					if (newscreens[i])
@@ -617,6 +612,8 @@ int vc_resize(unsigned int lines, unsigned int cols,
 		return 0;
 
 	for (currcons = first; currcons <= last; currcons++) {
+		unsigned int occ, oll, oss, osr;
+		unsigned long ol, nl, nlend, rlth, rrem;
 		if (!newscreens[currcons] || !vc_cons_allocated(currcons))
 			continue;
 
@@ -634,10 +631,12 @@ int vc_resize(unsigned int lines, unsigned int cols,
 		rrem = sr - rlth;
 		ol = origin;
 		nl = (long) newscreens[currcons];
+		nlend = nl + ss;
 		if (ll < oll)
 			ol += (oll - ll) * osr;
 
 		update_attr(currcons);
+
 		while (ol < scr_end) {
 			scr_memcpyw((unsigned short *) nl, (unsigned short *) ol, rlth);
 			if (rrem)
@@ -645,16 +644,14 @@ int vc_resize(unsigned int lines, unsigned int cols,
 			ol += osr;
 			nl += sr;
 		}
-
+		if (nlend > nl)
+			scr_memsetw((void *) nl, video_erase_char, nlend - nl);
 		if (kmalloced)
 			kfree_s(screenbuf, oss);
 		screenbuf = newscreens[currcons];
 		kmalloced = 1;
 		screenbuf_size = ss;
 		set_origin(currcons);
-
-		if (scr_end > nl)
-			scr_memsetw((void *) nl, video_erase_char, scr_end - nl);
 
 		/* do part of a reset_terminal() */
 		top = 0;
@@ -1738,7 +1735,7 @@ static int do_con_write(struct tty_struct * tty, int from_user,
 		clear_selection();
 
 	disable_bh(CONSOLE_BH);
-	while (count) {
+	while (!tty->stopped && count) {
 		enable_bh(CONSOLE_BH);
 		if (from_user)
 			__get_user(c, buf);
