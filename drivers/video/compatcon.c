@@ -278,7 +278,7 @@ static void compatcon_bmove(struct vc_data *conp, int sy, int sx, int dy,
 
 static int compatcon_switch(struct vc_data *conp)
 {
-    return 0;
+    return 1;
 }
 
 
@@ -340,6 +340,12 @@ __initfunc(static int compatcon_show_logo( void ))
 }
 #endif
 
+int compat_con_dummy(struct vc_data *conp)
+{
+	return 0;
+}
+
+#define DUMMY (void *) compat_con_dummy
 
     /*
      *  The console `switch' structure for the console wrapper
@@ -349,5 +355,6 @@ struct consw compat_con = {
     compatcon_startup, compatcon_init, compatcon_deinit, compatcon_clear,
     compatcon_putc, compatcon_putcs, compatcon_cursor, compatcon_scroll,
     compatcon_bmove, compatcon_switch, compatcon_blank, compatcon_get_font,
-    compatcon_set_font, compatcon_set_palette, compatcon_scrolldelta
+    compatcon_set_font, compatcon_set_palette, compatcon_scrolldelta,
+    NULL, DUMMY, DUMMY
 };
