@@ -15,7 +15,6 @@ extern unsigned long event;
 #include <asm/system.h>
 #include <asm/semaphore.h>
 #include <asm/page.h>
-#include <asm/cache.h>
 
 #include <linux/smp.h>
 #include <linux/tty.h>

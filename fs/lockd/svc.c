@@ -82,7 +82,6 @@ lockd(struct svc_rqst *rqstp)
 	current->session = 1;
 	current->pgrp = 1;
 	sprintf(current->comm, "lockd");
-	nlmsvc_pid = current->pid;
 
 	/* kick rpciod */
 	rpciod_up();
@@ -115,7 +114,7 @@ lockd(struct svc_rqst *rqstp)
 	/*
 	 * The main request loop. We don't terminate until the last
 	 * NFS mount or NFS daemon has gone away, and we've been sent a
-	 * signal, or another process has taken over our job.
+	 * signal, or else another process has taken over our job.
 	 */
 	while ((nlmsvc_users || !signalled()) && nlmsvc_pid == current->pid)
 	{
@@ -190,11 +189,6 @@ lockd(struct svc_rqst *rqstp)
 	/* release rpciod */
 	rpciod_down();
 
-	/*
-	 * Don't clear the slot if there's a new lockd process!
-	 */
-	if (current->pid == nlmsvc_pid)
-		nlmsvc_pid = 0;
 	/* Release module */
 	MOD_DEC_USE_COUNT;
 }
@@ -216,7 +210,7 @@ lockd_makesock(struct svc_serv *serv, int protocol, unsigned short port)
 }
 
 /*
- * Bring up the lockd thread if it's not already up.
+ * Bring up the lockd process if it's not already up.
  */
 int
 lockd_up(void)
@@ -251,7 +245,7 @@ lockd_up(void)
 	}
 
 	if ((error = lockd_makesock(serv, IPPROTO_UDP, 0)) < 0 
-	    || (error = lockd_makesock(serv, IPPROTO_TCP, 0)) < 0) {
+	 || (error = lockd_makesock(serv, IPPROTO_TCP, 0)) < 0) {
 		printk("lockd_up: makesock failed, error=%d\n", error);
 		goto destroy_and_out;
 	}

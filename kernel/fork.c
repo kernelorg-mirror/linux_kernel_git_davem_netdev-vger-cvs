@@ -131,7 +131,7 @@ __initfunc(void uidcache_init(void))
 				       0,
 				       SLAB_HWCACHE_ALIGN, NULL, NULL);
 	if(!uid_cachep)
-		panic("Cannot create uid taskcount SLAB cache.");
+		panic("Cannot create uid taskcount SLAB cache\n");
 
 	for(i = 0; i < UIDHASH_SZ; i++)
 		uidhash[i] = 0;

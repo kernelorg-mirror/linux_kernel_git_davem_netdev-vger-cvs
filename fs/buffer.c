@@ -1656,7 +1656,7 @@ void buffer_init(void)
 	hash_table = (struct buffer_head **)
 		__get_free_pages(GFP_ATOMIC, HASH_PAGES_ORDER, 0);
 	if (!hash_table)
-		panic("Failed to allocate buffer hash table.\n");
+		panic("Failed to allocate buffer hash table\n");
 	memset(hash_table,0,NR_HASH*sizeof(struct buffer_head *));
 
 	bh_cachep = kmem_cache_create("buffer_head",
@@ -1664,7 +1664,7 @@ void buffer_init(void)
 				      0,
 				      SLAB_HWCACHE_ALIGN, NULL, NULL);
 	if(!bh_cachep)
-		panic("Cannot create buffer head SLAB cache.\n");
+		panic("Cannot create buffer head SLAB cache\n");
 	/*
 	 * Allocate the reserved buffer heads.
 	 */

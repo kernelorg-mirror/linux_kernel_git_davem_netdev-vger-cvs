@@ -692,7 +692,12 @@ out:
  */
 asmlinkage int sys_creat(const char * pathname, int mode)
 {
-	return sys_open(pathname, O_CREAT | O_WRONLY | O_TRUNC, mode);
+	int ret;
+
+	lock_kernel();
+	ret = sys_open(pathname, O_CREAT | O_WRONLY | O_TRUNC, mode);
+	unlock_kernel();
+	return ret;
 }
 
 #endif

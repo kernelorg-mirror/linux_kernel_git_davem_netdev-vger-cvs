@@ -20,7 +20,7 @@
 #include <linux/init.h>
 #include <linux/mount.h>
 
-/* #define DCACHE_PARANOIA 1 */
+#define DCACHE_PARANOIA 1
 /* #define DCACHE_DEBUG 1 */
 
 /* For managing the dcache */
@@ -516,7 +516,7 @@ printk("d_alloc: %d unused, pruning dcache\n", dentry_stat.nr_unused);
  * (or otherwise set) by the caller to indicate that it is now
  * in use by the dcache..
  */
-inline void d_instantiate(struct dentry *entry, struct inode * inode)
+void d_instantiate(struct dentry *entry, struct inode * inode)
 {
 	entry->d_inode = inode;
 }

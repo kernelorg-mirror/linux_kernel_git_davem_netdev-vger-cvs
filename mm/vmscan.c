@@ -495,8 +495,10 @@ void swap_tick(void)
 		want_wakeup = 1;
 
 	if (want_wakeup) { 
-		if (!kswapd_awake)
+		if (!kswapd_awake) {
 			wake_up(&kswapd_wait);
+			need_resched = 1;
+		}
 		/* Set the next wake-up time */
 		next_swap_jiffies = jiffies;
 		if (!memory_low) 

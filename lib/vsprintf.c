@@ -93,12 +93,11 @@ static char * number(char * str, long num, int base, int size, int precision
 			size--;
 		}
 	}
-	if (type & SPECIAL) {
+	if (type & SPECIAL)
 		if (base == 16)
 			size -= 2;
 		else if (base == 8)
 			size--;
-	}
 	i = 0;
 	if (num == 0)
 		tmp[i++]='0';
@@ -282,12 +281,12 @@ int vsprintf(char *buf, const char *fmt, va_list args)
 		}
 		if (qualifier == 'l')
 			num = va_arg(args, unsigned long);
-		else if (qualifier == 'h') {
+		else if (qualifier == 'h')
 			if (flags & SIGN)
 				num = va_arg(args, short);
 			else
 				num = va_arg(args, unsigned short);
-		} else if (flags & SIGN)
+		else if (flags & SIGN)
 			num = va_arg(args, int);
 		else
 			num = va_arg(args, unsigned int);

@@ -280,7 +280,6 @@ struct super_block *minix_read_super(struct super_block *s,void *data,
 		MOD_DEC_USE_COUNT;
 		return NULL;
 	}
-	s->s_root->d_op = &minix_dentry_operations;
 
 	errmsg = minix_checkroot(s, root_inode);
 	if (errmsg) {

@@ -126,7 +126,6 @@ extern int minix_sync_file(struct file *, struct dentry *);
 extern struct inode_operations minix_file_inode_operations;
 extern struct inode_operations minix_dir_inode_operations;
 extern struct inode_operations minix_symlink_inode_operations;
-extern struct dentry_operations minix_dentry_operations;
 
 #endif /* __KERNEL__ */
 
