@@ -381,7 +381,13 @@ do_load_elf_binary(struct linux_binprm * bprm, struct pt_regs * regs)
 	/* First of all, some simple consistency checks */
 	if((elf_ex.e_type != ET_EXEC &&
 	    elf_ex.e_type != ET_DYN) || 
+#if defined(__sparc__)
+	   (elf_ex.e_machine != EM_SPARC) ||
+#elif defined(__i386__)
 	   (elf_ex.e_machine != EM_386 && elf_ex.e_machine != EM_486) ||
+#else
+#error "Cannot load ELF on this machine"
+#endif
 	   (!bprm->inode->i_op || !bprm->inode->i_op->default_file_ops ||
 	    !bprm->inode->i_op->default_file_ops->mmap)){
 		return -ENOEXEC;
