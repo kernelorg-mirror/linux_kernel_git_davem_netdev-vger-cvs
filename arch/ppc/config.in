@@ -1,4 +1,4 @@
-# $Id: config.in,v 1.104 1999/09/10 07:03:09 paulus Exp $
+# $Id: config.in,v 1.105 1999/09/14 05:09:10 dmalek Exp $
 # For a description of the syntax of this configuration file,
 # see the Configure script.
 #
@@ -35,8 +35,7 @@ else
 	 CHRP		CONFIG_CHRP \
 	 PowerMac/PReP/CHRP	CONFIG_ALL_PPC \
 	 Gemini		CONFIG_GEMINI \
-  	 APUS           CONFIG_APUS \
-	 MBX		CONFIG_MBX" PowerMac
+  	 APUS           CONFIG_APUS" PowerMac
 fi
 
 bool 'Symmetric multi-processing support' CONFIG_SMP
