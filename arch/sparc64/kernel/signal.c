@@ -1,4 +1,4 @@
-/*  $Id: signal.c,v 1.35 1998-09-07 19:20:20 ecd Exp $
+/*  $Id: signal.c,v 1.36 1998-09-16 01:59:48 davem Exp $
  *  arch/sparc64/kernel/signal.c
  *
  *  Copyright (C) 1991, 1992  Linus Torvalds
@@ -36,35 +36,6 @@ asmlinkage int sys_wait4(pid_t pid, unsigned long *stat_addr,
 
 asmlinkage int do_signal(sigset_t *oldset, struct pt_regs * regs,
 			 unsigned long orig_o0, int ret_from_syscall);
-
-void checksignals(void)
-{
-	sigset_t *blocked = &current->blocked;
-	unsigned long mask;
-
-	mask = blocked->sig[0] | sigmask(SIGKILL) |
-	       sigmask(SIGINT) | sigmask(SIGQUIT);
-
-	switch (_NSIG_WORDS) {
-	case 8:
-		mask &= blocked->sig[7];
-		mask &= blocked->sig[6];
-		mask &= blocked->sig[5];
-		mask &= blocked->sig[4];
-	case 4:
-		mask &= blocked->sig[3];
-		mask &= blocked->sig[2];
-	case 2:
-		mask &= blocked->sig[1];
-	case 1:
-		break;
-	}
-
-	if (~mask) {
-		printk("Bad signal mask\n");
-		*(int *) 0 = 0;
-	}
-}
 
 /* This turned off for production... */
 /* #define DEBUG_SIGNALS 1 */
