@@ -5,7 +5,7 @@
  *
  *		Implementation of the Transmission Control Protocol(TCP).
  *
- * Version:	$Id: tcp_ipv4.c,v 1.47 1997-06-09 04:04:05 davem Exp $
+ * Version:	$Id: tcp_ipv4.c,v 1.48 1997-06-09 04:41:16 davem Exp $
  *
  *		IPv4 specific functions
  *
@@ -1178,7 +1178,7 @@ static inline struct sock *tcp_v4_check_req(struct sock *sk, struct sk_buff *skb
 #ifdef CONFIG_SYN_COOKIES
 		goto checkcookie; 
 #else
-		return NULL;
+		return sk;
 #endif
 	}
 
