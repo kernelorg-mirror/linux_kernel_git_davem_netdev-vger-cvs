@@ -378,6 +378,13 @@ srmmu_invalidate(void)
 }
 
 /* XXX Needs to be written */
+void srmmu_set_pte(pte_t *ptep, pte_t pteval)
+{
+	/* More than this is needed. */
+	*ptep = ptrval;
+}
+
+/* XXX Needs to be written */
 void
 srmmu_switch_to_context(void *vtask)
 {
@@ -859,6 +866,7 @@ ld_mmu_srmmu(void)
 	
 	/* Functions */
 	invalidate = srmmu_invalidate;
+	set_pte = srmmu_set_pte;
 	switch_to_context = srmmu_switch_to_context;
 	pmd_align = srmmu_pmd_align;
 	pgdir_align = srmmu_pgdir_align;

@@ -367,6 +367,12 @@ void sun4c_invalidate(void)
 	restore_flags(flags);
 }
 
+/* We're only updating software tables on the sun4c. */
+void sun4c_set_pte(pte_t *ptep, pte_t pteval)
+{
+	*ptep = ptrval;
+}
+
 /* Update the root mmu directory on the sun4c mmu. */
 void sun4c_update_rootmmu_dir(struct task_struct *tsk, pgd_t *pgdir)
 {
@@ -1060,6 +1066,7 @@ void ld_mmu_sun4c(void)
 	
 	/* Functions */
 	invalidate = sun4c_invalidate;
+	set_pte = sun4c_set_pte;
 	switch_to_context = sun4c_switch_to_context;
 	pmd_align = sun4c_pmd_align;
 	pgdir_align = sun4c_pgdir_align;
