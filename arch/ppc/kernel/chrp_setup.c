@@ -689,9 +689,7 @@ void chrp_progress(char *s)
 	
 	if ( (_machine != _MACH_chrp) || !rtas_data )
 		return;
-#if 0
 	call_rtas( "display-character", 1, 1, NULL, '\r' );
 	while ( *s )
 		call_rtas( "display-character", 1, 1, NULL, *s++ );
-#endif
 }
