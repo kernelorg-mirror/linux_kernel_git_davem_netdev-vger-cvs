@@ -1,4 +1,4 @@
-/* $Id: pci.c,v 1.33 2001-06-12 10:53:56 davem Exp $
+/* $Id: pci.c,v 1.34 2001-06-12 17:30:39 davem Exp $
  * pci.c: UltraSparc PCI controller support.
  *
  * Copyright (C) 1997, 1998, 1999 David S. Miller (davem@redhat.com)
@@ -334,7 +334,7 @@ static int __pci_mmap_make_offset_bus(struct pci_dev *pdev, struct vm_area_struc
 	user_size = vma->vm_end - vma->vm_start;
 
 	if (user_offset >= iospace_size ||
-	    (user_offset + user_size) >= iospace_size)
+	    (user_offset + user_size) > iospace_size)
 		return -EINVAL;
 
 	vma->vm_pgoff = (pbm->io_space.start +
@@ -361,7 +361,7 @@ static int __pci_mmap_make_offset(struct pci_dev *dev, struct vm_area_struct *vm
 	unsigned long largest_base, this_base, addr32;
 	int i;
 
-	if (dev->class == PCI_CLASS_BRIDGE_HOST)
+	if ((dev->class >> 8) == PCI_CLASS_BRIDGE_HOST)
 		return __pci_mmap_make_offset_bus(dev, vma, mmap_state);
 
 	/* Figure out which base address this is for. */
