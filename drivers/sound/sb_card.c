@@ -44,6 +44,8 @@ void unload_sb(struct address_info *hw_config)
 	sb_dsp_unload(hw_config);
 }
 
+int sb_be_quiet=0;
+
 #ifdef MODULE
 
 static struct address_info config;
@@ -149,3 +151,4 @@ EXPORT_SYMBOL(sb_dsp_disable_midi);
 EXPORT_SYMBOL(attach_sb_card);
 EXPORT_SYMBOL(probe_sb);
 EXPORT_SYMBOL(unload_sb);
+EXPORT_SYMBOL(sb_be_quiet);

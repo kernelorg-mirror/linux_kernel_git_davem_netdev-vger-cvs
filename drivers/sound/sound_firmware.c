@@ -1,3 +1,4 @@
+#include "os.h"
 #define __KERNEL_SYSCALLS__
 #include <linux/fs.h>
 #include <linux/mm.h>

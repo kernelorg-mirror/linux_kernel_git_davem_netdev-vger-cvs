@@ -18,7 +18,6 @@
 #define _DEV_TABLE_C_
 #include "sound_config.h"
 
-int sb_be_quiet = 0;
 int softoss_dev = 0;
 int sound_started = 0;
 int sndtable_get_cardcount(void);

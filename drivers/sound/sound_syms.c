@@ -87,5 +87,9 @@ EXPORT_SYMBOL(midi_synth_send_sysex);
 EXPORT_SYMBOL(midi_synth_bender);
 EXPORT_SYMBOL(midi_synth_load_patch);
 
+/* Firmware */
+
+EXPORT_SYMBOL(mod_firmware_load);
+
 MODULE_DESCRIPTION("Sound subsystem");
 MODULE_AUTHOR("Hannu Savolainen, et al.");
