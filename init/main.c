@@ -642,13 +642,6 @@ static void __init do_basic_setup(void)
 	 */
 	child_reaper = current;
 
-	/*
-	 * This cannot run until we are in a context where sleeping
-	 * is possible.  Before the init kernel thread is spawned
-	 * that is not true (try it if you do not believe me :-).
-	 */
-	kmem_cpucache_init();
-
 #if defined(CONFIG_MTRR)	/* Do this after SMP initialization */
 /*
  * We should probably create some architecture-dependent "fixup after
