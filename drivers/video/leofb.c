@@ -1,4 +1,4 @@
-/* $Id: leofb.c,v 1.9 1999-11-19 04:12:19 davem Exp $
+/* $Id: leofb.c,v 1.10 1999-11-19 09:57:05 davem Exp $
  * leofb.c: Leo (ZX) 24/8bit frame buffer driver
  *
  * Copyright (C) 1996-1999 Jakub Jelinek (jj@ultra.linux.cz)
@@ -175,10 +175,12 @@ static void leo_clear(struct vc_data *conp, struct display *p, int sy, int sx,
 {
 	struct fb_info_sbusfb *fb = (struct fb_info_sbusfb *)p->fb_info;
 	register struct leo_lc_ss0_usr *us = fb->s.leo.lc_ss0_usr;
-	register struct leo_ld *ss = fb->s.leo.ld_ss0;
+	register struct leo_ld *ss = (struct leo_ld *) fb->s.leo.ld_ss0;
+	unsigned long flags;
 	int x, y, w, h;
 	int i;
 
+	spin_lock_irqsave(&fb->lock, flags);
 	do {
 		i = sbus_readl(&us->csr);
 	} while (i & 0x20000000);
@@ -196,6 +198,7 @@ static void leo_clear(struct vc_data *conp, struct display *p, int sy, int sx,
 	sbus_writel((w - 1) | ((h - 1) << 11), &us->extent);
 	sbus_writel((x + fb->x_margin) | ((y + fb->y_margin) << 11) | 0x80000000,
 		    &us->fill);
+	spin_unlock_irqrestore(&fb->lock, flags);
 }
 
 static void leo_fill(struct fb_info_sbusfb *fb, struct display *p, int s,
@@ -203,8 +206,10 @@ static void leo_fill(struct fb_info_sbusfb *fb, struct display *p, int s,
 {
 	int i;
 	register struct leo_lc_ss0_usr *us = fb->s.leo.lc_ss0_usr;
-	register struct leo_ld *ss = fb->s.leo.ld_ss0;
+	register struct leo_ld *ss = (struct leo_ld *) fb->s.leo.ld_ss0;
+	unsigned long flags;
 	
+	spin_lock_irqsave(&fb->lock, flags);
 	sbus_writel((attr_bgcol(p,s)<<24), &ss->fg);
 	while (count-- > 0) {
 		do {
@@ -217,17 +222,20 @@ static void leo_fill(struct fb_info_sbusfb *fb, struct display *p, int s,
 			    &us->fill);
 		boxes += 4;
 	}
+	spin_unlock_irqrestore(&fb->lock, flags);
 }
 
 static void leo_putc(struct vc_data *conp, struct display *p, int c, int yy, int xx)
 {
 	struct fb_info_sbusfb *fb = (struct fb_info_sbusfb *)p->fb_info;
 	register struct leo_lc_ss0_usr *us = fb->s.leo.lc_ss0_usr;
-	register struct leo_ld *ss = fb->s.leo.ld_ss0;
+	register struct leo_ld *ss = (struct leo_ld *) fb->s.leo.ld_ss0;
+	unsigned long flags;
 	int i, x, y;
 	u8 *fd;
 	u32 *u;
 
+	spin_lock_irqsave(&fb->lock, flags);
 	if (fontheightlog(p)) {
 		y = yy << (fontheightlog(p) + 11);
 		i = (c & p->charmask) << fontheightlog(p);
@@ -265,6 +273,7 @@ static void leo_putc(struct vc_data *conp, struct display *p, int c, int yy, int
 			fd += 2;
 		}
 	}
+	spin_unlock_irqrestore(&fb->lock, flags);
 }
 
 static void leo_putcs(struct vc_data *conp, struct display *p, const unsigned short *s,
@@ -272,11 +281,13 @@ static void leo_putcs(struct vc_data *conp, struct display *p, const unsigned sh
 {
 	struct fb_info_sbusfb *fb = (struct fb_info_sbusfb *)p->fb_info;
 	register struct leo_lc_ss0_usr *us = fb->s.leo.lc_ss0_usr;
-	register struct leo_ld *ss = fb->s.leo.ld_ss0;
+	register struct leo_ld *ss = (struct leo_ld *) fb->s.leo.ld_ss0;
+	unsigned long flags;
 	int i, x, y;
 	u8 *fd1, *fd2, *fd3, *fd4;
 	u32 *u;
 
+	spin_lock_irqsave(&fb->lock, flags);
 	do {
 		i = sbus_readl(&us->csr);
 	} while (i & 0x20000000);
@@ -376,6 +387,7 @@ static void leo_putcs(struct vc_data *conp, struct display *p, const unsigned sh
 		}
 		u += x;
 	}
+	spin_unlock_irqrestore(&fb->lock, flags);
 }
 
 static void leo_revc(struct display *p, int xx, int yy)
@@ -397,13 +409,15 @@ static int leo_wait (struct leo_lx_krn *lx_krn)
 static void leo_loadcmap (struct fb_info_sbusfb *fb, struct display *p, int index, int count)
 {
         struct leo_lx_krn *lx_krn = fb->s.leo.lx_krn;
+	unsigned long flags;
 	u32 tmp;
 	int i;
 	
+	spin_lock_irqsave(&fb->lock, flags);
 	sbus_writel(LEO_KRN_TYPE_CLUT0, &lx_krn->krn_type);
 	i = leo_wait (lx_krn);
 	if (i)
-		return;
+		goto out;
 	sbus_writel(LEO_KRN_TYPE_CLUTDATA, &lx_krn->krn_type);
 	for (i = 0; i < 256; i++) {
 		u32 val;
@@ -418,14 +432,20 @@ static void leo_loadcmap (struct fb_info_sbusfb *fb, struct display *p, int inde
 	tmp = sbus_readl(&lx_krn->krn_csr);
 	tmp |= (LEO_KRN_CSR_UNK|LEO_KRN_CSR_UNK2);
 	sbus_writel(tmp, &lx_krn->krn_csr);
+out:
+	spin_unlock_irqrestore(&fb->lock, flags);
 }
 
 static void leo_restore_palette (struct fb_info_sbusfb *fb)
 {
-	u32 tmp = sbus_readl(&fb->s.leo.ld_ss1->ss1_misc);
+	u32 tmp;
+	unsigned long flags;
 
+	spin_lock_irqsave(&fb->lock, flags);
+	tmp = sbus_readl(&fb->s.leo.ld_ss1->ss1_misc);
 	tmp &= ~(LEO_SS1_MISC_ENABLE);
 	sbus_writel(tmp, &fb->s.leo.ld_ss1->ss1_misc);
+	spin_unlock_irqrestore(&fb->lock, flags);
 }
 
 static struct display_switch leo_dispsw __initdata = {
@@ -436,16 +456,20 @@ static struct display_switch leo_dispsw __initdata = {
 static void leo_setcursormap (struct fb_info_sbusfb *fb, u8 *red, u8 *green, u8 *blue)
 {
         struct leo_cursor *l = fb->s.leo.cursor;
+	unsigned long flags;
 	int i;
-                
+
+	spin_lock_irqsave(&fb->lock, flags);
 	for (i = 0; (sbus_readl(&l->cur_misc) & LEO_CUR_PROGRESS) && i < 300000; i++)
 		udelay (1); /* Busy wait at most 0.3 sec */
 	if (i == 300000)
-		return; /* Timed out - should we print some message? */
+		goto out; /* Timed out - should we print some message? */
 	sbus_writel(LEO_CUR_TYPE_CMAP, &l->cur_type);
 	sbus_writel((red[0] | (green[0]<<8) | (blue[0]<<16)), &l->cur_data);
 	sbus_writel((red[1] | (green[1]<<8) | (blue[1]<<16)), &l->cur_data);
 	sbus_writel(LEO_CUR_UPDATECMAP, &l->cur_misc);
+out:
+	spin_unlock_irqrestore(&fb->lock, flags);
 }
 
 /* Set cursor shape */
@@ -455,7 +479,9 @@ static void leo_setcurshape (struct fb_info_sbusfb *fb)
 	u32 m, n, mask;
 	struct leo_cursor *l = fb->s.leo.cursor;
 	u32 tmp;
-                        
+	unsigned long flags;
+
+	spin_lock_irqsave(&fb->lock, flags);
 	tmp = sbus_readl(&l->cur_misc);
 	tmp &= ~LEO_CUR_ENABLE;
 	sbus_writel(tmp, &l->cur_misc);
@@ -474,6 +500,7 @@ static void leo_setcurshape (struct fb_info_sbusfb *fb)
 	tmp = sbus_readl(&l->cur_misc);
 	tmp |= LEO_CUR_ENABLE;
 	sbus_writel(tmp, &l->cur_misc);
+	spin_unlock_irqrestore(&fb->lock, flags);
 }
 
 /* Load cursor information */
@@ -481,8 +508,10 @@ static void leo_setcursor (struct fb_info_sbusfb *fb)
 {
 	struct cg_cursor *c = &fb->cursor;
 	struct leo_cursor *l = fb->s.leo.cursor;
+	unsigned long flags;
 	u32 tmp;
 
+	spin_lock_irqsave(&fb->lock, flags);
 	tmp = sbus_readl(&l->cur_misc);
 	tmp &= ~LEO_CUR_ENABLE;
 	sbus_writel(tmp, &l->cur_misc);
@@ -496,23 +525,29 @@ static void leo_setcursor (struct fb_info_sbusfb *fb)
 	if (c->enable)
 		tmp |= LEO_CUR_ENABLE;
 	sbus_writel(tmp, &l->cur_misc);
+	spin_unlock_irqrestore(&fb->lock, flags);
 }
 
 static void leo_blank (struct fb_info_sbusfb *fb)
 {
+	unsigned long flags;
 	u32 tmp;
 
+	spin_lock_irqsave(&fb->lock, flags);
 	sbus_writel(LEO_KRN_TYPE_VIDEO, &fb->s.leo.lx_krn->krn_type);
 
 	tmp = sbus_readl(&fb->s.leo.lx_krn->krn_csr);
 	tmp &= ~LEO_KRN_CSR_ENABLE;
 	sbus_writel(tmp, &fb->s.leo.lx_krn->krn_csr);
+	spin_unlock_irqrestore(&fb->lock, flags);
 }
 
 static void leo_unblank (struct fb_info_sbusfb *fb)
 {
+	unsigned long flags;
 	u32 tmp;
 
+	spin_lock_irqsave(&fb->lock, flags);
 	sbus_writel(LEO_KRN_TYPE_VIDEO, &fb->s.leo.lx_krn->krn_type);
 
 	tmp = sbus_readl(&fb->s.leo.lx_krn->krn_csr);
@@ -520,6 +555,7 @@ static void leo_unblank (struct fb_info_sbusfb *fb)
 		tmp |= LEO_KRN_CSR_ENABLE;
 		sbus_writel(tmp, &fb->s.leo.lx_krn->krn_csr);
 	}
+	spin_unlock_irqrestore(&fb->lock, flags);
 }
 
 static int __init
@@ -555,8 +591,10 @@ static void leo_margins (struct fb_info_sbusfb *fb, struct display *p, int x_mar
 static void leo_switch_from_graph (struct fb_info_sbusfb *fb)
 {
 	register struct leo_lc_ss0_usr *us = fb->s.leo.lc_ss0_usr;
-	register struct leo_ld *ss = fb->s.leo.ld_ss0;
+	register struct leo_ld *ss = (struct leo_ld *) fb->s.leo.ld_ss0;
+	unsigned long flags;
 
+	spin_lock_irqsave(&fb->lock, flags);
 	sbus_writel(0xffffffff, &ss->wid);
 	sbus_writel(0xffff, &ss->wmask);
 	sbus_writel(0, &ss->vclipmin);
@@ -566,13 +604,14 @@ static void leo_switch_from_graph (struct fb_info_sbusfb *fb)
 	sbus_writel(0, &ss->widclip);
 	sbus_writel(4, &us->addrspace);
 	sbus_writel(0, &us->fontt);
+	spin_unlock_irqrestore(&fb->lock, flags);
 }
 
 static int __init leo_rasterimg (struct fb_info *info, int start)
 {
 	struct fb_info_sbusfb *fb = sbusfbinfo(info);
 	register struct leo_lc_ss0_usr *us = fb->s.leo.lc_ss0_usr;
-	register struct leo_ld *ss = fb->s.leo.ld_ss0;
+	register struct leo_ld *ss = (struct leo_ld *) fb->s.leo.ld_ss0;
 
 	if (start) {
 		sbus_writel(1, &ss->wid);
@@ -636,9 +675,10 @@ char * __init leofb_init(struct fb_info_sbusfb *fb)
 	us = fb->s.leo.lc_ss0_usr = (struct leo_lc_ss0_usr *)
 		sbus_ioremap(&sdev->resource[0], LEO_OFF_LC_SS0_USR,
 			     0x1000, "leolc ss0usr");
-	ss = fb->s.leo.ld_ss0 = (struct leo_ld_ss0 *)
+	fb->s.leo.ld_ss0 = (struct leo_ld_ss0 *)
 		sbus_ioremap(&sdev->resource[0], LEO_OFF_LD_SS0,
 			     0x1000, "leold ss0");
+	ss = (struct leo_ld *) fb->s.leo.ld_ss0;
 	fb->s.leo.ld_ss1 = (struct leo_ld_ss1 *)
 		sbus_ioremap(&sdev->resource[0], LEO_OFF_LD_SS1,
 			     0x1000, "leold ss1");

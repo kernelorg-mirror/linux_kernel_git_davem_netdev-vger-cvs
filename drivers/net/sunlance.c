@@ -1,4 +1,4 @@
-/* $Id: sunlance.c,v 1.89 1999-09-21 14:36:37 davem Exp $
+/* $Id: sunlance.c,v 1.90 1999-11-19 09:55:46 davem Exp $
  * lance.c: Linux/Sparc/Lance driver
  *
  *	Written 1995, 1996 by Miguel de Icaza
@@ -484,7 +484,7 @@ static int init_restart_lance(struct lance_private *lp)
 		barrier();
 	}
 	if (i == 100 || (regval & LE_C0_ERR)) {
-		printk("LANCE unopened after %d ticks, csr0=%4.4x.\n",
+		printk(KERN_ERR "LANCE unopened after %d ticks, csr0=%4.4x.\n",
 		       i, regval);
 		if (lp->dregs)
 			printk("dcsr=%8.8x\n", sbus_readl(lp->dregs + DMA_CSR));
@@ -536,7 +536,7 @@ static void lance_rx_dvma(struct net_device *dev)
 			skb = dev_alloc_skb(len + 2);
 
 			if (skb == NULL) {
-				printk("%s: Memory squeeze, deferring packet.\n",
+				printk(KERN_INFO "%s: Memory squeeze, deferring packet.\n",
 				       dev->name);
 				lp->stats.rx_dropped++;
 				rd->mblength = 0;
@@ -593,7 +593,7 @@ static void lance_tx_dvma(struct net_device *dev)
 				lp->stats.tx_carrier_errors++;
 				if (lp->auto_select) {
 					lp->tpe = 1 - lp->tpe;
-					printk("%s: Carrier Lost, trying %s\n",
+					printk(KERN_NOTICE "%s: Carrier Lost, trying %s\n",
 					       dev->name, lp->tpe?"TPE":"AUI");
 					STOP_LANCE(lp);
 					lp->init_ring(dev);
@@ -609,7 +609,7 @@ static void lance_tx_dvma(struct net_device *dev)
 			if (status & (LE_T3_BUF|LE_T3_UFL)) {
 				lp->stats.tx_fifo_errors++;
 
-				printk("%s: Tx: ERR_BUF|ERR_UFL, restarting\n",
+				printk(KERN_ERR "%s: Tx: ERR_BUF|ERR_UFL, restarting\n",
 				       dev->name);
 				STOP_LANCE(lp);
 				lp->init_ring(dev);
@@ -701,7 +701,7 @@ static void lance_rx_pio(struct net_device *dev)
 			skb = dev_alloc_skb(len + 2);
 
 			if (skb == NULL) {
-				printk("%s: Memory squeeze, deferring packet.\n",
+				printk(KERN_INFO "%s: Memory squeeze, deferring packet.\n",
 				       dev->name);
 				lp->stats.rx_dropped++;
 				sbus_writew(0, &rd->mblength);
@@ -756,7 +756,7 @@ static void lance_tx_pio(struct net_device *dev)
 				lp->stats.tx_carrier_errors++;
 				if (lp->auto_select) {
 					lp->tpe = 1 - lp->tpe;
-					printk("%s: Carrier Lost, trying %s\n",
+					printk(KERN_NOTICE "%s: Carrier Lost, trying %s\n",
 					       dev->name, lp->tpe?"TPE":"AUI");
 					STOP_LANCE(lp);
 					lp->init_ring(dev);
@@ -772,7 +772,7 @@ static void lance_tx_pio(struct net_device *dev)
 			if (status & (LE_T3_BUF|LE_T3_UFL)) {
 				lp->stats.tx_fifo_errors++;
 
-				printk("%s: Tx: ERR_BUF|ERR_UFL, restarting\n",
+				printk(KERN_ERR "%s: Tx: ERR_BUF|ERR_UFL, restarting\n",
 				       dev->name);
 				STOP_LANCE(lp);
 				lp->init_ring(dev);
@@ -809,7 +809,7 @@ static void lance_interrupt(int irq, void *dev_id, struct pt_regs *regs)
 	int csr0;
     
 	if (dev->interrupt)
-		printk("%s: again", dev->name);
+		printk(KERN_ERR "%s: again", dev->name);
     
 	dev->interrupt = 1;
 
@@ -848,10 +848,10 @@ static void lance_interrupt(int irq, void *dev_id, struct pt_regs *regs)
 		if (lp->dregs) {
 			u32 addr = sbus_readl(lp->dregs + DMA_ADDR);
 
-			printk("%s: Memory error, status %04x, addr %06x\n",
+			printk(KERN_ERR "%s: Memory error, status %04x, addr %06x\n",
 			       dev->name, csr0, addr & 0xffffff);
 		} else {
-			printk("%s: Memory error, status %04x\n",
+			printk(KERN_ERR "%s: Memory error, status %04x\n",
 			       dev->name, csr0);
 		}
 
@@ -919,7 +919,7 @@ static int lance_open(struct net_device *dev)
 
 	if (request_irq(dev->irq, &lance_interrupt, SA_SHIRQ,
 			lancestr, (void *) dev)) {
-		printk("Lance: Can't get irq %s\n", __irq_itoa(dev->irq));
+		printk(KERN_ERR "Lance: Can't get irq %s\n", __irq_itoa(dev->irq));
 		return -EAGAIN;
 	}
 
@@ -993,7 +993,7 @@ static int lance_reset(struct net_device *dev)
 	if (lp->dregs) {
 		u32 csr, addr;
 
-		printk("resetting ledma\n");
+		printk(KERN_ERR "resetting ledma\n");
 		csr = sbus_readl(lp->dregs + DMA_CSR);
 		sbus_writel(csr | DMA_RST_ENET, lp->dregs + DMA_CSR);
 		udelay(200);
@@ -1119,7 +1119,7 @@ static int lance_start_xmit(struct sk_buff *skb, struct net_device *dev)
 		if (tickssofar < 100)
 			return 1;
 
-		printk("%s: transmit timed out, status %04x, reset\n",
+		printk(KERN_ERR "%s: transmit timed out, status %04x, reset\n",
 		       dev->name, sbus_readw(lp->lregs + RDP));
 		lp->stats.tx_errors++;
 		lance_reset(dev);
@@ -1330,9 +1330,9 @@ static int __init sparc_lance_init(struct net_device *dev,
 		memset(dev->priv, 0, sizeof (struct lance_private) + 8);
 	}
 	if (sparc_lance_debug && version_printed++ == 0)
-		printk (version);
+		printk (KERN_INFO "%s", version);
 
-	printk("%s: LANCE ", dev->name);
+	printk(KERN_INFO "%s: LANCE ", dev->name);
 
 	/* Make certain the data structures used by the LANCE are aligned. */
 	dev->priv = (void *)(((unsigned long)dev->priv + 7) & ~7);
@@ -1351,7 +1351,7 @@ static int __init sparc_lance_init(struct net_device *dev,
 	lp->lregs = sbus_ioremap(&sdev->resource[0], 0,
 				 LANCE_REG_SIZE, lancestr);
 	if (lp->lregs == 0UL) {
-		printk("%s: Cannot map SunLance registers.\n",
+		printk(KERN_ERR "%s: Cannot map SunLance registers.\n",
 		       dev->name);
 		goto fail;
 	}
@@ -1362,7 +1362,7 @@ static int __init sparc_lance_init(struct net_device *dev,
 			sbus_ioremap(&lebuffer->resource[0], 0,
 				     sizeof(struct lance_init_block), "lebuffer");
 		if (lp->init_block == NULL) {
-			printk("%s: Cannot map SunLance PIO buffer.\n",
+			printk(KERN_ERR "%s: Cannot map SunLance PIO buffer.\n",
 			       dev->name);
 			goto fail;
 		}
@@ -1377,7 +1377,7 @@ static int __init sparc_lance_init(struct net_device *dev,
 					      &lp->init_block_dvma);
 		if (lp->init_block == NULL ||
 		    lp->init_block_dvma == 0) {
-			printk("%s: Cannot allocate consistant DMA memory.\n",
+			printk(KERN_ERR "%s: Cannot allocate consistant DMA memory.\n",
 			       dev->name);
 			goto fail;
 		}
@@ -1416,7 +1416,7 @@ static int __init sparc_lance_init(struct net_device *dev,
 		if (prop[0] == 0) {
 			int topnd, nd;
 
-			printk("%s: using auto-carrier-detection.\n",
+			printk(KERN_INFO "%s: using auto-carrier-detection.\n",
 			       dev->name);
 
 			/* Is this found at /options .attributes in all
@@ -1436,9 +1436,9 @@ static int __init sparc_lance_init(struct net_device *dev,
 				       sizeof(prop));
 
 			if (strcmp(prop, "true")) {
-				printk("%s: warning: overriding option "
+				printk(KERN_NOTICE "%s: warning: overriding option "
 				       "'tpe-link-test?'\n", dev->name);
-				printk("%s: warning: mail any problems "
+				printk(KERN_NOTICE "%s: warning: mail any problems "
 				       "to ecd@skynet.be\n", dev->name);
 				set_auxio(AUXIO_LINK_TEST, 0);
 			}
@@ -1465,7 +1465,7 @@ no_link_test:
 
 	/* This should never happen. */
 	if ((unsigned long)(lp->init_block->brx_ring) & 0x07) {
-		printk("%s: ERROR: Rx and Tx rings not on even boundary.\n",
+		printk(KERN_ERR "%s: ERROR: Rx and Tx rings not on even boundary.\n",
 		       dev->name);
 		goto fail;
 	}

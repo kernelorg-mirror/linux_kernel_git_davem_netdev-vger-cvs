@@ -91,6 +91,7 @@ struct fb_info_sbusfb {
 	struct display_switch dispsw;
 	struct fbtype type;
 	struct sbus_dev *sbdp;
+	spinlock_t lock;
 	int prom_node, prom_parent;
 	union {
 		struct fb_info_creator ffb;

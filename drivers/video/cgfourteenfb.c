@@ -1,4 +1,4 @@
-/* $Id: cgfourteenfb.c,v 1.6 1999-09-21 14:38:47 davem Exp $
+/* $Id: cgfourteenfb.c,v 1.7 1999-11-19 09:57:01 davem Exp $
  * cgfourteenfb.c: CGfourteen frame buffer driver
  *
  * Copyright (C) 1996,1998 Jakub Jelinek (jj@ultra.linux.cz)
@@ -183,7 +183,9 @@ static void cg14_loadcmap (struct fb_info_sbusfb *fb, struct display *p,
 			   int index, int count)
 {
 	struct cg14_clut *clut = fb->s.cg14.clut;
+	unsigned long flags;
 	        
+	spin_lock_irqsave(&fb->lock, flags);
 	for (; count--; index++) {
 		u32 val;
 
@@ -192,6 +194,7 @@ static void cg14_loadcmap (struct fb_info_sbusfb *fb, struct display *p,
 		       (fb->color_map CM(index,0)));
 		sbus_writel(val, &clut->c_clut[index]);
 	}
+	spin_unlock_irqrestore(&fb->lock, flags);
 }
 
 static void cg14_margins (struct fb_info_sbusfb *fb, struct display *p,
@@ -204,21 +207,27 @@ static void cg14_margins (struct fb_info_sbusfb *fb, struct display *p,
 static void cg14_setcursormap (struct fb_info_sbusfb *fb, u8 *red, u8 *green, u8 *blue)
 {
 	struct cg14_cursor *cur = fb->s.cg14.cursor;
+	unsigned long flags;
 	
+	spin_lock_irqsave(&fb->lock, flags);
 	sbus_writel(((red[0]) | (green[0] << 8) | (blue[0] << 16)), &cur->color0);
 	sbus_writel(((red[1]) | (green[1] << 8) | (blue[1] << 16)), &cur->color1);
+	spin_unlock_irqrestore(&fb->lock, flags);
 }
 
 /* Set cursor shape */
 static void cg14_setcurshape (struct fb_info_sbusfb *fb)
 {
 	struct cg14_cursor *cur = fb->s.cg14.cursor;
+	unsigned long flags;
 	int i;
 
+	spin_lock_irqsave(&fb->lock, flags);
 	for (i = 0; i < 32; i++){
 		sbus_writel(fb->cursor.bits[0][i], &cur->cpl0[i]);
 		sbus_writel(fb->cursor.bits[1][i], &cur->cpl1[i]);
 	}
+	spin_unlock_irqrestore(&fb->lock, flags);
 }
 
 /* Load cursor information */
@@ -226,7 +235,9 @@ static void cg14_setcursor (struct fb_info_sbusfb *fb)
 {
 	struct cg_cursor *c = &fb->cursor;
 	struct cg14_cursor *cur = fb->s.cg14.cursor;
+	unsigned long flags;
                 
+	spin_lock_irqsave(&fb->lock, flags);
 	if (c->enable) {
 		u8 tmp = sbus_readb(&cur->ccr);
 
@@ -235,10 +246,15 @@ static void cg14_setcursor (struct fb_info_sbusfb *fb)
 	}
 	sbus_writew(((c->cpos.fbx - c->chot.fbx) & 0xfff), &cur->cursx);
 	sbus_writew(((c->cpos.fby - c->chot.fby) & 0xfff), &cur->cursy);
+	spin_unlock_irqrestore(&fb->lock, flags);
 }
 
 static void cg14_switch_from_graph (struct fb_info_sbusfb *fb)
 {
+	unsigned long flags;
+
+	spin_lock_irqsave(&fb->lock, flags);
+
 	/* Set the 8-bpp mode */
 	if (fb->open && fb->mmaped){
 		volatile char *mcr = &fb->s.cg14.regs->mcr;
@@ -249,30 +265,37 @@ static void cg14_switch_from_graph (struct fb_info_sbusfb *fb)
 		tmp &= ~(CG14_MCR_PIXMODE_MASK);
 		sbus_writeb(tmp, mcr);
 	}
+	spin_unlock_irqrestore(&fb->lock, flags);
 }
 
 static void cg14_reset (struct fb_info_sbusfb *fb)
 {
 	volatile char *mcr = &fb->s.cg14.regs->mcr;
+	unsigned long flags;
 	char tmp;
 	        
+	spin_lock_irqsave(&fb->lock, flags);
 	tmp = sbus_readb(mcr);
 	tmp &= ~(CG14_MCR_PIXMODE_MASK);
 	sbus_writeb(tmp, mcr);
+	spin_unlock_irqrestore(&fb->lock, flags);
 }
 
 static int cg14_ioctl (struct fb_info_sbusfb *fb, unsigned int cmd, unsigned long arg)
 {
 	volatile char *mcr = &fb->s.cg14.regs->mcr;
 	struct mdi_cfginfo *mdii;
+	unsigned long flags;
+	int mode, ret = 0;
 	char tmp;
-	int mode;
 	        
 	switch (cmd) {
 	case MDI_RESET:
+		spin_lock_irqsave(&fb->lock, flags);
 		tmp = sbus_readb(mcr);
 		tmp &= ~CG14_MCR_PIXMODE_MASK;
 		sbus_writeb(tmp, mcr);
+		spin_unlock_irqrestore(&fb->lock, flags);
 		break;
 	case MDI_GET_CFGINFO:
 		mdii = (struct mdi_cfginfo *)arg;
@@ -285,6 +308,8 @@ static int cg14_ioctl (struct fb_info_sbusfb *fb, unsigned int cmd, unsigned lon
 		break;
 	case MDI_SET_PIXELMODE:
 		get_user_ret(mode, (int *)arg, -EFAULT);
+
+		spin_lock_irqsave(&fb->lock, flags);
 		tmp = sbus_readb(mcr);
 		switch (mode){
 		case MDI_32_PIX:
@@ -298,15 +323,20 @@ static int cg14_ioctl (struct fb_info_sbusfb *fb, unsigned int cmd, unsigned lon
 			tmp = (tmp & ~CG14_MCR_PIXMODE_MASK);
 			break;
 		default:
-			return -ENOSYS;
+			ret = -ENOSYS;
+			break;
 		};
-		sbus_writeb(tmp, mcr);
-		fb->s.cg14.mode = mode;
+		if (ret == 0) {
+			sbus_writeb(tmp, mcr);
+			fb->s.cg14.mode = mode;
+		}
+		spin_unlock_irqrestore(&fb->lock, flags);
 		break;
 	default:
-		return -EINVAL;
+		ret = -EINVAL;
 	};
-	return 0;
+
+	return ret;
 }
 
 static unsigned long __init get_phys(unsigned long addr)

@@ -1,4 +1,4 @@
-/* $Id: sunbmac.c,v 1.10 1999-09-21 14:36:23 davem Exp $
+/* $Id: sunbmac.c,v 1.11 1999-11-19 09:55:35 davem Exp $
  * sunbmac.c: Driver for Sparc BigMAC 100baseT ethernet adapters.
  *
  * Copyright (C) 1997, 1998, 1999 David S. Miller (davem@redhat.com)
@@ -85,7 +85,7 @@ static int qec_global_reset(unsigned long gregs)
 	}
 	if (tries)
 		return 0;
-	printk("BigMAC: Cannot reset the QEC.\n");
+	printk(KERN_ERR "BigMAC: Cannot reset the QEC.\n");
 	return -1;
 }
 
@@ -134,8 +134,8 @@ static void bigmac_tx_reset(unsigned long bregs)
 		udelay(20);
 
 	if (!tries) {
-		printk("BIGMAC: Transmitter will not reset.\n");
-		printk("BIGMAC: tx_cfg is %08x\n",
+		printk(KERN_ERR "BIGMAC: Transmitter will not reset.\n");
+		printk(KERN_ERR "BIGMAC: tx_cfg is %08x\n",
 		       sbus_readl(bregs + BMAC_TXCFG));
 	}
 }
@@ -149,8 +149,8 @@ static void bigmac_rx_reset(unsigned long bregs)
 		udelay(20);
 
 	if (!tries) {
-		printk("BIGMAC: Receiver will not reset.\n");
-		printk("BIGMAC: rx_cfg is %08x\n",
+		printk(KERN_ERR "BIGMAC: Receiver will not reset.\n");
+		printk(KERN_ERR "BIGMAC: rx_cfg is %08x\n",
 		       sbus_readl(bregs + BMAC_RXCFG));
 	}
 }
@@ -277,7 +277,7 @@ static void write_tcvr_bit(struct bigmac *bp, unsigned long tregs, int bit)
 			    tregs + TCVR_MPAL);
 		sbus_readl(tregs + TCVR_MPAL);
 	} else {
-		printk("write_tcvr_bit: No transceiver type known!\n");
+		printk(KERN_ERR "write_tcvr_bit: No transceiver type known!\n");
 	}
 }
 
@@ -299,7 +299,7 @@ static int read_tcvr_bit(struct bigmac *bp, unsigned long tregs)
 		sbus_readl(tregs + TCVR_MPAL);
 		retval = (sbus_readl(tregs + TCVR_MPAL) & MGMT_PAL_EXT_MDIO) >> 2;
 	} else {
-		printk("read_tcvr_bit: No transceiver type known!\n");
+		printk(KERN_ERR "read_tcvr_bit: No transceiver type known!\n");
 	}
 	return retval;
 }
@@ -321,7 +321,7 @@ static int read_tcvr_bit2(struct bigmac *bp, unsigned long tregs)
 		sbus_writel(MGMT_PAL_INT_MDIO | MGMT_PAL_DCLOCK, tregs + TCVR_MPAL);
 		sbus_readl(tregs + TCVR_MPAL);
 	} else {
-		printk("read_tcvr_bit2: No transceiver type known!\n");
+		printk(KERN_ERR "read_tcvr_bit2: No transceiver type known!\n");
 	}
 	return retval;
 }
@@ -351,7 +351,7 @@ static void bigmac_tcvr_write(struct bigmac *bp, unsigned long tregs,
 		break;
 
 	default:
-		printk("bigmac_tcvr_read: Whoops, no known transceiver type.\n");
+		printk(KERN_ERR "bigmac_tcvr_read: Whoops, no known transceiver type.\n");
 		return;
 	};
 
@@ -390,7 +390,7 @@ static unsigned short bigmac_tcvr_read(struct bigmac *bp,
 		break;
 
 	default:
-		printk("bigmac_tcvr_read: Whoops, no known transceiver type.\n");
+		printk(KERN_ERR "bigmac_tcvr_read: Whoops, no known transceiver type.\n");
 		return 0xffff;
 	};
 
@@ -474,9 +474,9 @@ static void bigmac_tcvr_init(struct bigmac *bp)
 			    tregs + TCVR_TPAL);
 		sbus_readl(tregs + TCVR_TPAL);
 	} else {
-		printk("BIGMAC: AIEEE, neither internal nor "
+		printk(KERN_ERR "BIGMAC: AIEEE, neither internal nor "
 		       "external MDIO available!\n");
-		printk("BIGMAC: mgmt_pal[%08x] tcvr_pal[%08x]\n",
+		printk(KERN_ERR "BIGMAC: mgmt_pal[%08x] tcvr_pal[%08x]\n",
 		       sbus_readl(tregs + TCVR_MPAL),
 		       sbus_readl(tregs + TCVR_TPAL));
 	}
@@ -503,7 +503,7 @@ static int try_next_permutation(struct bigmac *bp, unsigned long tregs)
 			udelay(20);
 		}
 		if (timeout == 0)
-			printk("%s: PHY reset failed.\n", bp->dev->name);
+			printk(KERN_ERR "%s: PHY reset failed.\n", bp->dev->name);
 
 		bp->sw_bmcr = bigmac_tcvr_read(bp, tregs, BIGMAC_BMCR);
 
@@ -528,7 +528,7 @@ static void bigmac_timer(unsigned long data)
 		bp->sw_bmsr = bigmac_tcvr_read(bp, tregs, BIGMAC_BMSR);
 		bp->sw_bmcr = bigmac_tcvr_read(bp, tregs, BIGMAC_BMCR);
 		if (bp->sw_bmsr & BMSR_LSTATUS) {
-			printk("%s: Link is now up at %s.\n",
+			printk(KERN_INFO "%s: Link is now up at %s.\n",
 			       bp->dev->name,
 			       (bp->sw_bmcr & BMCR_SPEED100) ?
 			       "100baseT" : "10baseT");
@@ -540,11 +540,11 @@ static void bigmac_timer(unsigned long data)
 
 				ret = try_next_permutation(bp, tregs);
 				if (ret == -1) {
-					printk("%s: Link down, cable problem?\n",
+					printk(KERN_ERR "%s: Link down, cable problem?\n",
 					       bp->dev->name);
 					ret = bigmac_init(bp, 0);
 					if (ret) {
-						printk("%s: Error, cannot re-init the "
+						printk(KERN_ERR "%s: Error, cannot re-init the "
 						       "BigMAC.\n", bp->dev->name);
 					}
 					return;
@@ -557,7 +557,7 @@ static void bigmac_timer(unsigned long data)
 		}
 	} else {
 		/* Can't happens.... */
-		printk("%s: Aieee, link timer is asleep but we got one anyways!\n",
+		printk(KERN_ERR "%s: Aieee, link timer is asleep but we got one anyways!\n",
 		       bp->dev->name);
 		restart_timer = 0;
 		bp->timer_ticks = 0;
@@ -596,7 +596,7 @@ static void bigmac_begin_auto_negotiation(struct bigmac *bp)
 		udelay(20);
 	}
 	if (timeout == 0)
-		printk("%s: PHY reset failed.\n", bp->dev->name);
+		printk(KERN_ERR "%s: PHY reset failed.\n", bp->dev->name);
 
 	bp->sw_bmcr = bigmac_tcvr_read(bp, tregs, BIGMAC_BMCR);
 
@@ -710,7 +710,7 @@ static int bigmac_init(struct bigmac *bp, int from_irq)
 /* Error interrupts get sent here. */
 static void bigmac_is_medium_rare(struct bigmac *bp, u32 qec_status, u32 bmac_status)
 {
-	printk("bigmac_is_medium_rare: ");
+	printk(KERN_ERR "bigmac_is_medium_rare: ");
 	if (qec_status & (GLOB_STAT_ER | GLOB_STAT_BM)) {
 		if (qec_status & GLOB_STAT_ER)
 			printk("QEC_ERROR, ");
@@ -860,7 +860,7 @@ static void bigmac_rx(struct bigmac *bp)
 	}
 	bp->rx_new = elem;
 	if (drops)
-		printk("%s: Memory squeeze, deferring packet.\n", bp->dev->name);
+		printk(KERN_NOTICE "%s: Memory squeeze, deferring packet.\n", bp->dev->name);
 }
 
 static void bigmac_interrupt(int irq, void *dev_id, struct pt_regs *regs)
@@ -902,7 +902,7 @@ static int bigmac_open(struct net_device *dev)
 
 	if (request_irq(dev->irq, &bigmac_interrupt,
 			SA_SHIRQ, "BIG MAC", (void *) bp)) {
-		printk("BIGMAC: Can't order irq %d to go.\n", dev->irq);
+		printk(KERN_ERR "BIGMAC: Can't order irq %d to go.\n", dev->irq);
 		return -EAGAIN;
 	}
 	init_timer(&bp->bigmac_timer);
@@ -940,7 +940,7 @@ static int bigmac_start_xmit(struct sk_buff *skb, struct net_device *dev)
 		if (tickssofar < 40) {
 			return 1;
 		} else {
-			printk ("%s: transmit timed out, resetting\n", dev->name);
+			printk(KERN_ERR "%s: transmit timed out, resetting\n", dev->name);
 			bp->enet_stats.tx_errors++;
 			bigmac_init(bp, 0);
 			dev->tbusy = 0;
@@ -951,7 +951,7 @@ static int bigmac_start_xmit(struct sk_buff *skb, struct net_device *dev)
 	}
 
 	if (test_and_set_bit(0, (void *) &dev->tbusy) != 0) {
-		printk("%s: Transmitter access conflict.\n", dev->name);
+		printk(KERN_ERR "%s: Transmitter access conflict.\n", dev->name);
 		return 1;
 	}
 
@@ -1069,10 +1069,10 @@ static int __init bigmac_ether_init(struct net_device *dev, struct sbus_dev *qec
 	dev = init_etherdev(0, sizeof(struct bigmac));
 
 	if (version_printed++ == 0)
-		printk(version);
+		printk(KERN_INFO "%s", version);
 
 	/* Report what we have found to the user. */
-	printk("%s: BigMAC 100baseT Ethernet ", dev->name);
+	printk(KERN_INFO "%s: BigMAC 100baseT Ethernet ", dev->name);
 	dev->base_addr = (long) qec_sdev;
 	for (i = 0; i < 6; i++)
 		printk("%2.2x%c", dev->dev_addr[i] = idprom->id_ethaddr[i],
@@ -1090,10 +1090,10 @@ static int __init bigmac_ether_init(struct net_device *dev, struct sbus_dev *qec
 	/* Verify the registers we expect, are actually there. */
 	if ((bp->bigmac_sdev->num_registers != 3) ||
 	   (bp->qec_sdev->num_registers != 2)) {
-		printk("BIGMAC: Device does not have 2 and 3 regs, it has %d and %d.\n",
+		printk(KERN_ERR "BIGMAC: Device does not have 2 and 3 regs, it has %d and %d.\n",
 		       bp->qec_sdev->num_registers,
 		       bp->bigmac_sdev->num_registers);
-		printk("BIGMAC: Would you like that for here or to go?\n");
+		printk(KERN_ERR "BIGMAC: Would you like that for here or to go?\n");
 		goto fail_and_cleanup;
 	}
 
@@ -1101,13 +1101,13 @@ static int __init bigmac_ether_init(struct net_device *dev, struct sbus_dev *qec
 	bp->gregs = sbus_ioremap(&bp->qec_sdev->resource[0], 0,
 				 GLOB_REG_SIZE, "BigMAC QEC GLobal Regs");
 	if (!bp->gregs) {
-		printk("BIGMAC: Cannot map QEC global registers.\n");
+		printk(KERN_ERR "BIGMAC: Cannot map QEC global registers.\n");
 		goto fail_and_cleanup;
 	}
 
 	/* Make sure QEC is in BigMAC mode. */
 	if ((sbus_readl(bp->gregs + GLOB_CTRL) & 0xf0000000) != GLOB_CTRL_BMODE) {
-		printk("BigMAC: AIEEE, QEC is not in BigMAC mode!\n");
+		printk(KERN_ERR "BigMAC: AIEEE, QEC is not in BigMAC mode!\n");
 		goto fail_and_cleanup;
 	}
 
@@ -1139,7 +1139,7 @@ static int __init bigmac_ether_init(struct net_device *dev, struct sbus_dev *qec
 	bp->creg = sbus_ioremap(&bp->bigmac_sdev->resource[0], 0,
 				CREG_REG_SIZE, "BigMAC QEC Channel Regs");
 	if (!bp->creg) {
-		printk("BIGMAC: Cannot map QEC channel registers.\n");
+		printk(KERN_ERR "BIGMAC: Cannot map QEC channel registers.\n");
 		goto fail_and_cleanup;
 	}
 
@@ -1147,7 +1147,7 @@ static int __init bigmac_ether_init(struct net_device *dev, struct sbus_dev *qec
 	bp->bregs = sbus_ioremap(&bp->bigmac_sdev->resource[1], 0,
 				 BMAC_REG_SIZE, "BigMAC Primary Regs");
 	if (!bp->bregs) {
-		printk("BIGMAC: Cannot map BigMAC primary registers.\n");
+		printk(KERN_ERR "BIGMAC: Cannot map BigMAC primary registers.\n");
 		goto fail_and_cleanup;
 	}
 
@@ -1157,7 +1157,7 @@ static int __init bigmac_ether_init(struct net_device *dev, struct sbus_dev *qec
 	bp->tregs = sbus_ioremap(&bp->bigmac_sdev->resource[2], 0,
 				 TCVR_REG_SIZE, "BigMAC Transceiver Regs");
 	if (!bp->tregs) {
-		printk("BIGMAC: Cannot map BigMAC transceiver registers.\n");
+		printk(KERN_ERR "BIGMAC: Cannot map BigMAC transceiver registers.\n");
 		goto fail_and_cleanup;
 	}
 
@@ -1169,7 +1169,7 @@ static int __init bigmac_ether_init(struct net_device *dev, struct sbus_dev *qec
 					       PAGE_SIZE,
 					       &bp->bblock_dvma);
 	if (bp->bmac_block == NULL || bp->bblock_dvma == 0) {
-		printk("BIGMAC: Cannot allocate consistant DMA.\n");
+		printk(KERN_ERR "BIGMAC: Cannot allocate consistant DMA.\n");
 		goto fail_and_cleanup;
 	}
 

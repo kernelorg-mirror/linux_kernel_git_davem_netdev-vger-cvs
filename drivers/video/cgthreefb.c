@@ -1,4 +1,4 @@
-/* $Id: cgthreefb.c,v 1.7 1999-11-19 04:12:17 davem Exp $
+/* $Id: cgthreefb.c,v 1.8 1999-11-19 09:57:08 davem Exp $
  * cgthreefb.c: CGthree frame buffer driver
  *
  * Copyright (C) 1996,1998 Jakub Jelinek (jj@ultra.linux.cz)
@@ -88,10 +88,13 @@ static struct sbus_mmap_map cg3_mmap_map[] = {
 static void cg3_loadcmap (struct fb_info_sbusfb *fb, struct display *p, int index, int count)
 {
 	struct bt_regs *bt = &fb->s.cg3.regs->cmap;
+	unsigned long flags;
 	u32 *i;
 	volatile u8 *regp;
 	int steps;
 	        
+	spin_lock_irqsave(&fb->lock, flags);
+
 	i = (((u32 *)fb->color_map) + D4M3(index));
 	steps = D4M3(index+count-1) - D4M3(index)+3;
 	                        
@@ -101,22 +104,32 @@ static void cg3_loadcmap (struct fb_info_sbusfb *fb, struct display *p, int inde
 		u32 val = *i++;
 		sbus_writel(val, &bt->color_map);
 	}
+
+	spin_unlock_irqrestore(&fb->lock, flags);
 }
 
 static void cg3_blank (struct fb_info_sbusfb *fb)
 {
-	u8 tmp = sbus_readl(&fb->s.cg3.regs->control);
+	unsigned long flags;
+	u8 tmp;
 
+	spin_lock_irqsave(&fb->lock, flags);
+	tmp = sbus_readl(&fb->s.cg3.regs->control);
 	tmp &= ~CG3_CR_ENABLE_VIDEO;
 	sbus_writel(tmp, &fb->s.cg3.regs->control);
+	spin_unlock_irqrestore(&fb->lock, flags);
 }
 
 static void cg3_unblank (struct fb_info_sbusfb *fb)
 {
-	u8 tmp = sbus_readl(&fb->s.cg3.regs->control);
+	unsigned long flags;
+	u8 tmp;
 
+	spin_lock_irqsave(&fb->lock, flags);
+	tmp = sbus_readl(&fb->s.cg3.regs->control);
 	tmp |= CG3_CR_ENABLE_VIDEO;
 	sbus_writel(tmp, &fb->s.cg3.regs->control);
+	spin_unlock_irqrestore(&fb->lock, flags);
 }
 
 static void cg3_margins (struct fb_info_sbusfb *fb, struct display *p,

@@ -1,4 +1,4 @@
-/* $Id: tcxfb.c,v 1.10 1999-10-18 01:47:07 zaitcev Exp $
+/* $Id: tcxfb.c,v 1.11 1999-11-19 09:57:21 davem Exp $
  * tcxfb.c: TCX 24/8bit frame buffer driver
  *
  * Copyright (C) 1996,1998 Jakub Jelinek (jj@ultra.linux.cz)
@@ -86,7 +86,7 @@ static struct sbus_mmap_map tcx_mmap_map[] = {
 	{ 0,			0,		0		    }
 };
 
-static void tcx_set_control_plane (struct fb_info_sbusfb *fb)
+static void __tcx_set_control_plane (struct fb_info_sbusfb *fb)
 {
 	u32 *p, *pend;
         
@@ -103,16 +103,24 @@ static void tcx_set_control_plane (struct fb_info_sbusfb *fb)
                                                 
 static void tcx_switch_from_graph (struct fb_info_sbusfb *fb)
 {
+	unsigned long flags;
+
+	spin_lock_irqsave(&fb->lock, flags);
+
 	/* Reset control plane to 8bit mode if necessary */
 	if (fb->open && fb->mmaped)
-		tcx_set_control_plane (fb);
+		__tcx_set_control_plane (fb);
+
+	spin_unlock_irqrestore(&fb->lock, flags);
 }
 
 static void tcx_loadcmap (struct fb_info_sbusfb *fb, struct display *p, int index, int count)
 {
 	struct bt_regs *bt = fb->s.tcx.bt;
+	unsigned long flags;
 	int i;
                 
+	spin_lock_irqsave(&fb->lock, flags);
 	sbus_writel(index << 24, &bt->addr);
 	for (i = index; count--; i++){
 		sbus_writel(fb->color_map CM(i,0) << 24, &bt->color_map);
@@ -120,21 +128,28 @@ static void tcx_loadcmap (struct fb_info_sbusfb *fb, struct display *p, int inde
 		sbus_writel(fb->color_map CM(i,2) << 24, &bt->color_map);
 	}
 	sbus_writel(0, &bt->addr);
+	spin_unlock_irqrestore(&fb->lock, flags);
 }
 
 static void tcx_restore_palette (struct fb_info_sbusfb *fb)
 {
 	struct bt_regs *bt = fb->s.tcx.bt;
+	unsigned long flags;
                 
+	spin_lock_irqsave(&fb->lock, flags);
 	sbus_writel(0, &bt->addr);
 	sbus_writel(0xffffffff, &bt->color_map);
 	sbus_writel(0xffffffff, &bt->color_map);
 	sbus_writel(0xffffffff, &bt->color_map);
+	spin_unlock_irqrestore(&fb->lock, flags);
 }
 
 static void tcx_setcursormap (struct fb_info_sbusfb *fb, u8 *red, u8 *green, u8 *blue)
 {
         struct bt_regs *bt = fb->s.tcx.bt;
+	unsigned long flags;
+
+	spin_lock_irqsave(&fb->lock, flags);
 
 	/* Note the 2 << 24 is different from cg6's 1 << 24 */
 	sbus_writel(2 << 24, &bt->addr);
@@ -146,26 +161,33 @@ static void tcx_setcursormap (struct fb_info_sbusfb *fb, u8 *red, u8 *green, u8 
 	sbus_writel(green[1] << 24, &bt->cursor);
 	sbus_writel(blue[1] << 24, &bt->cursor);
 	sbus_writel(0, &bt->addr);
+
+	spin_unlock_irqrestore(&fb->lock, flags);
 }
 
 /* Set cursor shape */
 static void tcx_setcurshape (struct fb_info_sbusfb *fb)
 {
 	struct tcx_thc *thc = fb->s.tcx.thc;
+	unsigned long flags;
 	int i;
 
+	spin_lock_irqsave(&fb->lock, flags);
 	for (i = 0; i < 32; i++){
 		sbus_writel(fb->cursor.bits[0][i], &thc->thc_cursmask[i]);
 		sbus_writel(fb->cursor.bits[1][i], &thc->thc_cursbits[i]);
 	}
+	spin_unlock_irqrestore(&fb->lock, flags);
 }
 
 /* Load cursor information */
 static void tcx_setcursor (struct fb_info_sbusfb *fb)
 {
-	unsigned int v;
 	struct cg_cursor *c = &fb->cursor;
+	unsigned long flags;
+	unsigned int v;
 
+	spin_lock_irqsave(&fb->lock, flags);
 	if (c->enable)
 		v = ((c->cpos.fbx - c->chot.fbx) << 16)
 		    |((c->cpos.fby - c->chot.fby) & 0xffff);
@@ -173,37 +195,46 @@ static void tcx_setcursor (struct fb_info_sbusfb *fb)
 		/* Magic constant to turn off the cursor */
 		v = ((65536-32) << 16) | (65536-32);
 	sbus_writel(v, &fb->s.tcx.thc->thc_cursxy);
+	spin_unlock_irqrestore(&fb->lock, flags);
 }
 
 static void tcx_blank (struct fb_info_sbusfb *fb)
 {
+	unsigned long flags;
 	u32 tmp;
 
+	spin_lock_irqsave(&fb->lock, flags);
 	tmp = sbus_readl(&fb->s.tcx.thc->thc_misc);
 	tmp &= ~TCX_THC_MISC_VIDEO;
 	/* This should put us in power-save */
 	tmp |= TCX_THC_MISC_VSYNC_DIS;
         tmp |= TCX_THC_MISC_HSYNC_DIS;
 	sbus_writel(tmp, &fb->s.tcx.thc->thc_misc);
+	spin_unlock_irqrestore(&fb->lock, flags);
 }
 
 static void tcx_unblank (struct fb_info_sbusfb *fb)
 {
+	unsigned long flags;
 	u32 tmp;
 
+	spin_lock_irqsave(&fb->lock, flags);
 	tmp = sbus_readl(&fb->s.tcx.thc->thc_misc);
 	tmp &= ~TCX_THC_MISC_VSYNC_DIS;
 	tmp &= ~TCX_THC_MISC_HSYNC_DIS;
 	tmp |= TCX_THC_MISC_VIDEO;
 	sbus_writel(tmp, &fb->s.tcx.thc->thc_misc);
+	spin_unlock_irqrestore(&fb->lock, flags);
 }
 
 static void tcx_reset (struct fb_info_sbusfb *fb)
 {
+	unsigned long flags;
 	u32 tmp;
 
+	spin_lock_irqsave(&fb->lock, flags);
 	if (fb->open && fb->mmaped)
-		tcx_set_control_plane(fb);
+		__tcx_set_control_plane(fb);
 	
 	/* Turn off stuff in the Transform Engine. */
 	sbus_writel(0, &fb->s.tcx.tec->tec_matrix);
@@ -215,6 +246,7 @@ static void tcx_reset (struct fb_info_sbusfb *fb)
 	tmp = sbus_readl(&fb->s.tcx.bt->control);
 	tmp |= 0x03 << 24;
 	sbus_writel(tmp, &fb->s.tcx.bt->control);
+	spin_unlock_irqrestore(&fb->lock, flags);
 }
 
 static void tcx_margins (struct fb_info_sbusfb *fb, struct display *p, int x_margin, int y_margin)

@@ -1,4 +1,4 @@
-/* $Id: dbri.c,v 1.15 1999-09-21 14:37:30 davem Exp $
+/* $Id: dbri.c,v 1.16 1999-11-19 09:56:05 davem Exp $
  * drivers/sbus/audio/dbri.c
  *
  * Copyright (C) 1997 Rudolf Koenig (rfkoenig@immd4.informatik.uni-erlangen.de)
@@ -216,7 +216,7 @@ static void dbri_reset(struct dbri *dbri)
                         sbus_readl(dbri->regs + REG9)));
 
 	sbus_writel(D_R, dbri->regs + REG0); /* Soft Reset */
-	for(i = 0; (sbus_readl(dbri->regs + REG0) & D_R) && i < 10; i++)
+	for(i = 0; (sbus_readl(dbri->regs + REG0) & D_R) && i < 64; i++)
 		udelay(10);
 }
 
@@ -1403,7 +1403,7 @@ static int mmcodec_setctrl(struct dbri *dbri)
         tmp |= D_C;	/* Enable CHI */
         sbus_writel(tmp, dbri->regs + REG0);
 
-	i = 10;
+	i = 64;
 	while (((dbri->mm.status & 0xe4) != 0x20) && --i)
                 udelay(125);
         if (i == 0) {

@@ -1,4 +1,4 @@
-/* $Id: bwtwofb.c,v 1.10 1999-10-10 03:54:45 anton Exp $
+/* $Id: bwtwofb.c,v 1.11 1999-11-19 09:56:54 davem Exp $
  * bwtwofb.c: BWtwo frame buffer driver
  *
  * Copyright (C) 1998 Jakub Jelinek   (jj@ultra.linux.cz)
@@ -85,18 +85,26 @@ static struct sbus_mmap_map bw2_mmap_map[] = {
 
 static void bw2_blank (struct fb_info_sbusfb *fb)
 {
-	u8 tmp = sbus_readb(&fb->s.bw2.regs->control);
+	unsigned long flags;
+	u8 tmp;
 
+	spin_lock_irqsave(&fb->lock, flags);
+	tmp = sbus_readb(&fb->s.bw2.regs->control);
 	tmp &= ~BWTWO_CTL_ENABLE_VIDEO;
 	sbus_writeb(tmp, &fb->s.bw2.regs->control);
+	spin_unlock_irqrestore(&fb->lock, flags);
 }
 
 static void bw2_unblank (struct fb_info_sbusfb *fb)
 {
-	u8 tmp = sbus_readb(&fb->s.bw2.regs->control);
+	unsigned long flags;
+	u8 tmp;
 
+	spin_lock_irqsave(&fb->lock, flags);
+	tmp = sbus_readb(&fb->s.bw2.regs->control);
 	tmp |= BWTWO_CTL_ENABLE_VIDEO;
 	sbus_writeb(tmp, &fb->s.bw2.regs->control);
+	spin_unlock_irqrestore(&fb->lock, flags);
 }
 
 static void bw2_margins (struct fb_info_sbusfb *fb, struct display *p,
