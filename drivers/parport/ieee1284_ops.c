@@ -257,8 +257,8 @@ size_t parport_ieee1284_read_byte (struct parport *port,
 		if (parport_read_status (port) & PARPORT_STATUS_ERROR) {
 			port->physport->ieee1284.phase = IEEE1284_PH_HBUSY_DNA;
 			DPRINTK (KERN_DEBUG
-				 "%s: No more byte data (%d bytes)\n",
-				 port->name, count);
+				 "%s: No more byte data (%ld bytes)\n",
+				 port->name, (long)count);
 
 			/* Go to reverse idle phase. */
 			parport_frob_control (port,
