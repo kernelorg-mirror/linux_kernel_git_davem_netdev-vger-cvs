@@ -58,7 +58,10 @@ extern void wrent(void *, unsigned long);
 extern void wrkgp(unsigned long);
 extern struct linux_romvec *romvec;
 
-#define halt() { romvec->pv_halt(); }
+#define halt() do { \
+			 printk("Entering monitor in file %s at line %d\n", __FILE__, __LINE__); \
+romvec->pv_halt(); } while(0)
+
 #define move_to_user_mode() halt()
 
 #ifndef stbar  /* store barrier Sparc insn to synchronize stores in PSO */
