@@ -704,8 +704,10 @@ C_LABEL(sys_sigreturn):
 	call	C_LABEL(do_sigreturn)
 	add	%sp, STACKFRAME_SZ, %o0
 
-	b	scall_store_args
-	nop
+	/* We don't want to muck with user registers like a
+	 * normal syscall, just return.
+	 */
+	RESTORE_ALL
 
 	/* For now vfork() just a normal fork(), I may work out the
 	 * proper semantics when I find the time...
