@@ -1,4 +1,4 @@
-/* $Id: srmmu.c,v 1.216 2000-07-07 07:33:11 anton Exp $
+/* $Id: srmmu.c,v 1.217 2000-07-10 20:56:53 anton Exp $
  * srmmu.c:  SRMMU specific routines for memory management.
  *
  * Copyright (C) 1995 David S. Miller  (davem@caip.rutgers.edu)
@@ -444,7 +444,6 @@ static pte_t *srmmu_pte_alloc(pmd_t * pmd, unsigned long address)
 	if(srmmu_pmd_none(*pmd)) {
 		pte_t *page = (pte_t *)srmmu_get_nocache(SRMMU_PTE_TABLE_SIZE, SRMMU_PTE_TABLE_SIZE);
 		if(page) {
-			spin_unlock(&pte_spinlock);
 			srmmu_pmd_set(pmd, page);
 			return page + address;
 		}
@@ -469,7 +468,6 @@ static pmd_t *srmmu_pmd_alloc(pgd_t * pgd, unsigned long address)
 	if(srmmu_pgd_none(*pgd)) {
 		pmd_t *page = (pmd_t *)srmmu_get_nocache(SRMMU_PMD_TABLE_SIZE, SRMMU_PMD_TABLE_SIZE);
 		if(page) {
-			spin_unlock(&pte_spinlock);
 			srmmu_pgd_set(pgd, page);
 			return page + address;
 		}
