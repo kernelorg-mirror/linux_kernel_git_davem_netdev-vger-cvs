@@ -662,4 +662,11 @@ void vma_init(void)
 					   NULL, NULL);
 	if(!vm_area_cachep)
 		panic("vma_init: Cannot alloc vm_area_struct cache.");
+
+	mm_cachep = kmem_cache_create("mm_struct",
+				      sizeof(struct mm_struct),
+				      sizeof(long) * 4, SLAB_HWCACHE_ALIGN,
+				      NULL, NULL);
+	if(!mm_cachep)
+		panic("vma_init: Cannot alloc mm_struct cache.");
 }
