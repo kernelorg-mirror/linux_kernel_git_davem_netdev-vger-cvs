@@ -311,6 +311,7 @@ void ace_free_descriptors(struct net_device *dev)
 		pci_free_consistent(ap->pdev, size,
 				    ap->rx_std_ring,
 				    ap->rx_ring_base_dma);
+		ap->rx_std_ring = NULL;
 		ap->rx_jumbo_ring = NULL;
 		ap->rx_mini_ring = NULL;
 		ap->rx_return_ring = NULL;
@@ -890,7 +891,7 @@ static int __init ace_init(struct net_device *dev, int board_idx)
 	info->evt_ctrl.flags = 0;
 
 	set_aceaddr(&info->evt_prd_ptr, ap->evt_prd_dma);
-	ap->evt_prd = 0;
+	*(ap->evt_prd) = 0;
 	wmb();
 	writel(0, &regs->EvtCsm);
 
@@ -974,6 +975,7 @@ static int __init ace_init(struct net_device *dev, int board_idx)
 	       RX_RETURN_RING_ENTRIES * sizeof(struct rx_desc));
 
 	set_aceaddr(&info->rx_ret_prd_ptr, ap->rx_ret_prd_dma);
+	*(ap->rx_ret_prd) = 0;
 
 	writel(TX_RING_BASE, &regs->WinBase);
 	ap->tx_ring = (struct tx_desc *)regs->Window;
@@ -1443,8 +1445,9 @@ static u32 ace_handle_event(struct net_device *dev, u32 evtcsm, u32 evtprd)
 	ap = (struct ace_private *)dev->priv;
 
 	while (evtcsm != evtprd){
-		struct event evt_local = ap->evt_ring[evtcsm];
+		struct event evt_local;
 
+		memcpy(&evt_local, &ap->evt_ring[evtcsm], sizeof(evt_local));
 		evt_local.u.word = le32_to_cpu(evt_local.u.word);
 		switch (evt_local.u.data.evt){
 		case E_FW_RUNNING:
@@ -2227,11 +2230,11 @@ static struct net_device_stats *ace_get_stats(struct net_device *dev)
 }
 
 
-void __init ace_copy(struct ace_regs *regs, void *src, u32 dest, int size)
+void __init ace_copy(struct ace_regs *regs, void *src, unsigned long dest, int size)
 {
 	unsigned long tdest;
 	u32 *wsrc;
-	short tsize, i;
+	unsigned long tsize, i;
 
 	if (size <= 0)
 		return;
@@ -2255,10 +2258,10 @@ void __init ace_copy(struct ace_regs *regs, void *src, u32 dest, int size)
 }
 
 
-void __init ace_clear(struct ace_regs *regs, u32 dest, int size)
+void __init ace_clear(struct ace_regs *regs, unsigned long dest, int size)
 {
 	unsigned long tdest;
-	short tsize = 0, i;
+	unsigned long tsize = 0, i;
 
 	if (size <= 0)
 		return;

@@ -303,9 +303,15 @@ struct event {
 	union {
 		u32 word;
 		struct {
+#if defined(__LITTLE_ENDIAN_BITFIELD)
 			u32	idx:12;
 			u32	code:12;
 			u32	evt:8;
+#else
+			u32	evt:8;
+			u32	code:12;
+			u32	idx:12;
+#endif
 		} data;
 	} u;
 	u32     pad;
@@ -556,7 +562,8 @@ struct ace_private
 {
 	struct ace_skb		*skb;
 	struct ace_regs		*regs;		/* register base */
-	int			version, fw_running, fw_up, link;
+	volatile int		fw_running;
+	int			version, fw_up, link;
 	int			promisc, mcast_all;
 	/*
 	 * The send ring is located in the shared memory window
