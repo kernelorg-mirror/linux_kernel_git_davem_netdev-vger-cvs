@@ -1518,9 +1518,6 @@ static int __block_commit_write(struct inode *inode, struct page *page,
 			if (!buffer_uptodate(bh))
 				partial = 1;
 		} else {
-		    	/* This can happen for the truncate case */
-		    	if (!buffer_mapped(bh))
-	    			continue;
 			set_bit(BH_Uptodate, &bh->b_state);
 			if (!atomic_set_buffer_dirty(bh)) {
 				__mark_dirty(bh);
@@ -1756,7 +1753,7 @@ int block_truncate_page(struct address_space *mapping, loff_t from, get_block_t 
 	bh = page->buffers;
 	pos = blocksize;
 	while (offset >= pos) {
-		bh = bh->b_next;
+		bh = bh->b_this_page;
 		iblock++;
 		pos += blocksize;
 	}
