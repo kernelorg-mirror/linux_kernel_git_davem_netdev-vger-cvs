@@ -75,8 +75,8 @@ extern char *klimit;
 char *bootpath = 0;
 char *bootdevice = 0;
 
-unsigned int rtas_data = 0;
-unsigned int rtas_entry = 0;
+unsigned int rtas_data = 0;   /* virtual pointer */
+unsigned int rtas_entry = 0;  /* physical pointer */
 unsigned int rtas_size = 0;
 char chunk[PAGE_SIZE*64];
 
@@ -259,8 +259,6 @@ prom_init(int r3, int r4, prom_entry pp)
 		}
 		prom_rtas = call_prom(RELOC("open"), 1, 1, RELOC("/rtas"));
 		RELOC(rtas_data) = ((ulong)chunk+4095)&-4096;
-		/*RELOC(rtas_data) = 0x00180000;*/
-		/*RELOC(rtas_entry) = make_rtas(prom_rtas, rtas_data);*/
 		{
 			int i, nargs;
 			struct prom_args prom_args;
@@ -270,7 +268,7 @@ prom_init(int r3, int r4, prom_entry pp)
 			prom_args.nret = 2;
 			prom_args.args[0] = RELOC("instantiate-rtas");
 			prom_args.args[1] = prom_rtas;
-			prom_args.args[2] = (void *)RELOC(rtas_data);
+			prom_args.args[2] = ((void *)RELOC(rtas_data)-KERNELBASE);
 			RELOC(prom)(&prom_args);
 			if (prom_args.args[nargs] != 0)
 				i = 0;
@@ -278,11 +276,6 @@ prom_init(int r3, int r4, prom_entry pp)
 				i = (int)prom_args.args[nargs+1];
 			RELOC(rtas_entry) = i;
 		}
-		
-		/*
-	        RELOC(rtas_entry) = (unsigned int)
-			call_prom(RELOC("instantiate-rtas"), 1, 1,
-				  RELOC(rtas_data));*/
 		if ((RELOC(rtas_entry) == -1) || (RELOC(rtas_entry) == 0))
 			prom_print(RELOC(" failed\n"));
 		else
@@ -916,14 +909,14 @@ call_rtas(const char *service, int nargs, int nret,
 		printk(KERN_ERR "No RTAS service called %s\n", service);
 		return -1;
 	}
-	u.words[0] = *tokp;
+	u.words[0] = __pa(*tokp);
 	u.words[1] = nargs;
 	u.words[2] = nret;
 	va_start(list, outputs);
 	for (i = 0; i < nargs; ++i)
 		u.words[i+3] = va_arg(list, unsigned long);
 	va_end(list);
-	enter_rtas(&u);
+	enter_rtas(__pa(&u));
 	if (nret > 1 && outputs != NULL)
 		for (i = 0; i < nret-1; ++i)
 			outputs[i] = u.words[i+nargs+4];
