@@ -21,7 +21,7 @@ struct new_stat {
 	dev_t   st_dev;
 	ino_t   st_ino;
 	mode_t  st_mode;
-	nlink_t st_nlink;
+	short   st_nlink;
 	uid_t   st_uid;
 	gid_t   st_gid;
 	dev_t   st_rdev;
@@ -31,9 +31,10 @@ struct new_stat {
 	time_t  st_mtime;
 	unsigned long  __unused2;
 	time_t  st_ctime;
+	unsigned long  __unused3;
 	off_t   st_blksize;
 	off_t   st_blocks;
-	unsigned long  __unused3[2];
+	unsigned long  __unused4[2];
 };
 
 #endif
