@@ -1,4 +1,4 @@
-/* $Id: system.h,v 1.16 1997-05-14 20:48:07 davem Exp $ */
+/* $Id: system.h,v 1.17 1997-05-16 00:55:30 davem Exp $ */
 #ifndef __SPARC64_SYSTEM_H
 #define __SPARC64_SYSTEM_H
 
@@ -93,14 +93,16 @@ extern __inline__ void flushw_user(void)
 {
 	__asm__ __volatile__("
 		rdpr		%%otherwin, %%g1
+		brz		%%g1, 2f
 1:
-		rdpr		%%otherwin, %%g2
+		 rdpr		%%otherwin, %%g2
 		brnz,pn		%%g2, 1b
 		 save		%%sp, %0, %%sp
 1:
 		subcc		%%g1, 1, %%g1
 		bne,pn		%%xcc, 1b
 		 restore	%%g0, %%g0, %%g0
+2:
 	" : : "i" (-REGWIN_SZ)
 	  : "g1", "g2", "cc");
 }
