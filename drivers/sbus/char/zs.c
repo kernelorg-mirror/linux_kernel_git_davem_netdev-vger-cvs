@@ -1,4 +1,4 @@
-/* $Id: zs.c,v 1.39 1999-02-16 17:54:18 jj Exp $
+/* $Id: zs.c,v 1.40 1999-02-23 15:14:45 jj Exp $
  * zs.c: Zilog serial port driver for the Sparc.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -1844,7 +1844,7 @@ int zs_open(struct tty_struct *tty, struct file * filp)
 
 static void show_serial_version(void)
 {
-	char *revision = "$Revision: 1.39 $";
+	char *revision = "$Revision: 1.40 $";
 	char *version, *p;
 
 	version = strchr(revision, ' ');
@@ -2012,29 +2012,27 @@ get_zs(int chip))
 		/* Can use the prom for other machine types */
 		zsnode = prom_getchild(prom_root_node);
 		if (sparc_cpu_model == sun4d) {
-			int board, node;
+			int node;
 			int no = 0;
-			int bbnode;
 			
 			tmpnode = zsnode;
+			zsnode = 0;
+			bbnode = 0;
 			while (tmpnode && (tmpnode = prom_searchsiblings(tmpnode, "cpu-unit"))) {
 				bbnode = prom_getchild(tmpnode);
-				if (bbnode && prom_searchsiblings(bbnode, "bootbus")) {
-					if (no == (chip >> 1))
+				if (bbnode && (bbnode = prom_searchsiblings(bbnode, "bootbus"))) {
+					if (no == (chip >> 1)) {
+						cpunode = tmpnode;
+						zsnode = prom_getchild(bbnode);
+						chipid = (chip & 1);
 						break;
+					}
 					no++;
 				}
 				tmpnode = prom_getsibling(tmpnode);
 			}
 			if (!tmpnode)
 				panic ("get_zs: couldn't find %dth bootbus\n", chip >> 1);
-			node = prom_getchild(tmpnode);
-			if (node && (node = prom_searchsiblings(node, "bootbus"))) {
-				cpunode = tmpnode;
-				bbnode = node;
-				zsnode = prom_getchild(node);
-				chipid = (chip & 1);
-			}
 		} else {
 			tmpnode = prom_searchsiblings(zsnode, "obio");
 			if(tmpnode)
