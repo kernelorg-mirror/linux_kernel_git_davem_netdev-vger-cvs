@@ -1,4 +1,4 @@
-/* $Id: pgtable.h,v 1.46 1996-04-21 11:01:53 davem Exp $ */
+/* $Id: pgtable.h,v 1.47 1996-05-11 20:18:46 davem Exp $ */
 #ifndef _SPARC_PGTABLE_H
 #define _SPARC_PGTABLE_H
 
@@ -36,10 +36,10 @@ extern void  (*mmu_unlockarea)(char *, unsigned long);
 
 /* Routines for getting a dvma scsi buffer. */
 struct mmu_sglist {
-	/* ick, I know... */
 	char *addr;
-	char *alt_addr;
+	char *__dont_touch;
 	unsigned int len;
+	char *dvma_addr;
 };
 extern char *(*mmu_get_scsi_one)(char *, unsigned long, struct linux_sbus *sbus);
 extern void  (*mmu_get_scsi_sgl)(struct mmu_sglist *, int, struct linux_sbus *sbus);

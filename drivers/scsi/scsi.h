@@ -227,6 +227,10 @@ struct scatterlist {
     char * alt_address; /* Location of actual if address is a 
 			 * dma indirect buffer.  NULL otherwise */
     unsigned int length;
+
+#ifdef __sparc__
+    char * dvma_address; /* A place to hang host-specific addresses at. */
+#endif
 };
 
 #ifdef __alpha__

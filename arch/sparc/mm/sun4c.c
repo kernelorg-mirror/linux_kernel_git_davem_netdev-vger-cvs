@@ -883,7 +883,7 @@ static char *sun4c_get_scsi_one(char *bufptr, unsigned long len, struct linux_sb
 static void sun4c_get_scsi_sgl(struct mmu_sglist *sg, int sz, struct linux_sbus *sbus)
 {
 	while(sz >= 0) {
-		sg[sz].alt_addr = sun4c_lockarea(sg[sz].addr, sg[sz].len);
+		sg[sz].dvma_addr = sun4c_lockarea(sg[sz].addr, sg[sz].len);
 		sz--;
 	}
 }
@@ -900,8 +900,7 @@ static void sun4c_release_scsi_one(char *bufptr, unsigned long len, struct linux
 static void sun4c_release_scsi_sgl(struct mmu_sglist *sg, int sz, struct linux_sbus *sbus)
 {
 	while(sz >= 0) {
-		sun4c_unlockarea(sg[sz].alt_addr, sg[sz].len);
-		sg[sz].alt_addr = 0;
+		sun4c_unlockarea(sg[sz].dvma_addr, sg[sz].len);
 		sz--;
 	}
 }

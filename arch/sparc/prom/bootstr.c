@@ -1,4 +1,4 @@
-/* $Id: bootstr.c,v 1.5 1996-04-04 16:30:53 tridge Exp $
+/* $Id: bootstr.c,v 1.6 1996-05-11 20:18:20 davem Exp $
  * bootstr.c:  Boot string/argument acquisition from the PROM.
  *
  * Copyright(C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -27,9 +27,6 @@ prom_getbootargs(void)
 	case PROM_V2:
 	case PROM_V3:
 		cp = barg_buf;
-		strcpy(cp, *romvec->pv_v2bootargs.bootpath);
-		cp += strlen(cp);
-		*cp++ = ' ';
 		strcpy(cp, *romvec->pv_v2bootargs.bootargs);
 		cp += strlen(cp);
 		*cp = 0;

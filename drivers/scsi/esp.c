@@ -387,9 +387,9 @@ extern inline void esp_cmd(struct Sparc_ESP *esp, struct Sparc_ESP_regs *eregs,
  *   The scsi_pointer member of a command structure is used for a few
  *   things.  We hold the scatter list, if any, here first of all.  Since
  *   we may need to virtually remap some transfers to different addresses
- *   we keep track of this in the alt_address member per scatter, before
+ *   we keep track of this in the dvma_address member per scatter, before
  *   we call the completion routine we call the mmu specific unmapping
- *   routine which is expected to set all the alt_address fields to NULL
+ *   routine which is expected to set all the dvma_address fields to NULL
  *   so that the target driver does not get confused.
  *   As expected the Status and Message members of the scsi_pointer struct
  *   hold the information few to us by the target when a command completes.
@@ -540,7 +540,8 @@ static inline void esp_reset_esp(struct Sparc_ESP *esp, struct Sparc_ESP_regs *e
 			esp->erev = fas100a;
 		else
 			esp->erev = fas236;
-		printk("esp: FAST chip is %s (family=%d, version=%d)\n",
+		printk("esp%d: FAST chip is %s (family=%d, version=%d)\n",
+		       esp->esp_id,
 		       (esp->erev == fas236) ? "fas236" : "fas100a",
 		       family_code, (version & 7));
 
@@ -630,7 +631,7 @@ int esp_detect(Scsi_Host_Template *tpnt)
 	struct Linux_SBus_DMA *dma, *dlink;
 	unsigned int fmhz;
 	unchar ccf, bsizes, bsizes_more;
-	int nesps = 0;
+	int nesps = 0, esps_in_use = 0;
 	int esp_node, i;
 
 	espchain = 0;
@@ -661,6 +662,7 @@ int esp_detect(Scsi_Host_Template *tpnt)
 				panic("No esp in hostdata");
 			esp->ehost = esp_host;
 			esp->edev = esp_dev;
+			esp->esp_id = nesps++;
 			/* Put into the chain of esp chips detected */
 			if(espchain) {
 				elink = espchain;
@@ -699,12 +701,14 @@ int esp_detect(Scsi_Host_Template *tpnt)
 			 * do not use this device.
 			 */
 			if(!dlink){
-				printk ("Cannot find dvma for ESP SCSI\n");
+				printk ("Cannot find dvma for ESP%d's SCSI\n",
+					esp->esp_id);
 				scsi_unregister (esp_host);
 				continue;
 			}
 			if (dlink->allocated){
-				printk ("esp: can't use my espdma\n");
+				printk ("esp%d: can't use my espdma\n",
+					esp->esp_id);
 				scsi_unregister (esp_host);
 				continue;
 			}
@@ -743,7 +747,7 @@ int esp_detect(Scsi_Host_Template *tpnt)
 				       "Sparc ESP SCSI", NULL))
 				panic("Cannot acquire ESP irq line");
 esp_irq_acquired:
-			printk("esp%d: IRQ %d ", nesps, esp->ehost->irq);
+			printk("esp%d: IRQ %d ", esp->esp_id, esp->ehost->irq);
 
 			/* Figure out our scsi ID on the bus */
 			esp->scsi_id = prom_getintdefault(esp->prom_node,
@@ -933,12 +937,15 @@ esp_irq_acquired:
 			/* Reset the thing before we try anything... */
 			esp_bootup_reset(esp, eregs);
 
-			nesps++;
+			esps_in_use++;
+
 #ifdef THREADED_ESP_DRIVER
 			kernel_thread(esp_kernel_thread, esp, 0);
 #endif
 		} /* for each sbusdev */
 	} /* for each sbus */
+	printk("ESP: Total of %d ESP hosts found, %d actually in use.\n", nesps,
+	       esps_in_use);
 	return nesps;
 }
 
@@ -1110,14 +1117,26 @@ static inline void esp_exec_cmd(struct Sparc_ESP *esp)
 		SDptr->sync_max_offset = 0;
 		SDptr->sync_min_period = 0;
 	} else {
+		int toshiba_cdrom_hwbug_wkaround = 0;
+
 		/* We've talked to this guy before,
 		 * but never negotiated.. lets try
 		 */
 
-		if(!SDptr->borken)
-			build_sync_nego_msg(esp, esp->sync_defp, 15);
-		else
+		if(!SDptr->borken) {
+			if((SDptr->type == TYPE_ROM) &&
+			   (!strncmp(SDptr->vendor, "TOSHIBA", 7))) {
+				/* Nice try sucker... */
+				printk("esp%d: Disabling sync for buggy "
+				       "Toshiba CDROM.\n", esp->esp_id);
+				toshiba_cdrom_hwbug_wkaround = 1;
+				build_sync_nego_msg(esp, 0, 0);
+			} else {
+				build_sync_nego_msg(esp, esp->sync_defp, 15);
+			}
+		} else {
 			build_sync_nego_msg(esp, 0, 0);
+		}
 		SDptr->sync = 1;
 		esp->snip = 1;
 
@@ -1144,7 +1163,10 @@ static inline void esp_exec_cmd(struct Sparc_ESP *esp)
 		 *           Therefore _no_ disconnects for SCSI1 targets
 		 *           thank you very much. ;-)
 		 */
-		if(SDptr->scsi_level < SCSI_2) {
+		if((SDptr->scsi_level < SCSI_2) || toshiba_cdrom_hwbug_wkaround ||
+		   SDptr->borken) {
+			printk("esp%d: Disabling DISCONNECT for target %d lun %d\n",
+			       esp->esp_id, SCptr->target, SCptr->lun);
 			SDptr->disconnect = 0;
 			*cmdp++ = IDENTIFY(0, lun);
 		} else {
@@ -1223,8 +1245,8 @@ int esp_queue(Scsi_Cmnd *SCpnt, void (*done)(Scsi_Cmnd *))
 	} else {
 		ESPQUEUE(("use_sg "));
 #ifdef DEBUG_ESP_SG
-		printk("esp: sglist at %p with %d buffers\n",
-		       SCpnt->buffer, SCpnt->use_sg);
+		printk("esp%d: sglist at %p with %d buffers\n",
+		       esp->esp_id, SCpnt->buffer, SCpnt->use_sg);
 #endif
 		SCpnt->SCp.buffer           = (struct scatterlist *) SCpnt->buffer;
 		SCpnt->SCp.buffers_residual = SCpnt->use_sg - 1;
@@ -1232,7 +1254,7 @@ int esp_queue(Scsi_Cmnd *SCpnt, void (*done)(Scsi_Cmnd *))
 		mmu_get_scsi_sgl((struct mmu_sglist *) SCpnt->SCp.buffer,
 				 SCpnt->SCp.buffers_residual,
 				 esp->edev->my_bus);
-		SCpnt->SCp.ptr              = (char *) SCpnt->SCp.buffer->alt_address;
+		SCpnt->SCp.ptr              = (char *) SCpnt->SCp.buffer->dvma_address;
 	}
 	SCpnt->SCp.Status           = CHECK_CONDITION;
 	SCpnt->SCp.Message          = 0xff;
@@ -1260,7 +1282,9 @@ int esp_queue(Scsi_Cmnd *SCpnt, void (*done)(Scsi_Cmnd *))
 /* Only queuing supported in this ESP driver. */
 int esp_command(Scsi_Cmnd *SCpnt)
 {
-	ESPLOG(("esp: esp_command() called...\n"));
+	struct Sparc_ESP *esp = (struct Sparc_ESP *) SCpnt->host->hostdata;
+
+	ESPLOG(("esp%d: esp_command() called...\n", esp->esp_id));
 	return -1;
 }
 
@@ -1278,14 +1302,19 @@ static inline void esp_dump_state(struct Sparc_ESP *esp, struct Sparc_ESP_regs *
 				  struct sparc_dma_registers *dregs)
 {
 	Scsi_Cmnd *SCptr = esp->current_SC;
+#ifdef DEBUG_ESP_CMDS
 	int i;
+#endif
 
-	ESPLOG(("esp: dumping state\n"));
-	ESPLOG(("esp: dma -- cond_reg<%08lx> addr<%p>\n",
-	       dregs->cond_reg, dregs->st_addr));
-	ESPLOG(("esp: sreg<%02x> sstep<%02x> ireg<%02x>\n",
-	       eregs->esp_status, eregs->esp_sstep, eregs->esp_intrpt));
-	printk("esp: last ESP cmds [");
+	ESPLOG(("esp%d: dumping state\n", esp->esp_id));
+	ESPLOG(("esp%d: dma -- cond_reg<%08lx> addr<%p>\n",
+		esp->esp_id, dregs->cond_reg, dregs->st_addr));
+	ESPLOG(("esp%d: SW [sreg<%02x> sstep<%02x> ireg<%02x>]\n",
+		esp->esp_id, esp->sreg, esp->seqreg, esp->ireg));
+	ESPLOG(("esp%d: HW reread [sreg<%02x> sstep<%02x> ireg<%02x>]\n",
+		esp->esp_id, eregs->esp_status, eregs->esp_sstep, eregs->esp_intrpt));
+#ifdef DEBUG_ESP_CMDS
+	printk("esp%d: last ESP cmds [", esp->esp_id);
 	i = (esp->espcmdent - 1) & 31;
 	printk("<");
 	esp_print_cmd(esp->espcmdlog[i]);
@@ -1303,14 +1332,15 @@ static inline void esp_dump_state(struct Sparc_ESP *esp, struct Sparc_ESP_regs *
 	esp_print_cmd(esp->espcmdlog[i]);
 	printk(">");
 	printk("]\n");
+#endif /* (DEBUG_ESP_CMDS) */
 
 	if(SCptr) {
-		ESPLOG(("esp: current command "));
+		ESPLOG(("esp%d: current command ", esp->esp_id));
 		esp_dump_cmd(SCptr);
 	}
 	ESPLOG(("\n"));
 	SCptr = esp->disconnected_SC;
-	ESPLOG(("esp: disconnected "));
+	ESPLOG(("esp%d: disconnected ", esp->esp_id));
 	while(SCptr) {
 		esp_dump_cmd(SCptr);
 		SCptr = (Scsi_Cmnd *) SCptr->host_scribble;
@@ -1327,7 +1357,7 @@ int esp_abort(Scsi_Cmnd *SCptr)
 	unsigned long flags;
 	int don;
 
-	ESPLOG(("esp: Aborting command\n"));
+	ESPLOG(("esp%d: Aborting command\n", esp->esp_id));
 	save_flags(flags); cli();
 
 	esp_dump_state(esp, eregs, dregs);
@@ -1405,7 +1435,7 @@ int esp_reset(Scsi_Cmnd *SCptr, unsigned int how)
 	struct Sparc_ESP *esp = (struct Sparc_ESP *) SCptr->host->hostdata;
 	struct Sparc_ESP_regs *eregs = esp->eregs;
 
-	ESPLOG(("esp: Resetting scsi bus\n"));
+	ESPLOG(("esp%d: Resetting scsi bus\n", esp->esp_id));
 	esp->resetting_bus = 1;
 	esp_cmd(esp, eregs, ESP_CMD_RS);
 	return SCSI_RESET_PENDING;
@@ -1433,7 +1463,7 @@ static inline void esp_done(struct Sparc_ESP *esp, int error)
 		} else {
 			struct scatterlist *scl = (struct scatterlist *)done_SC->buffer;
 #ifdef DEBUG_ESP_SG
-			printk("esp: unmapping sg ");
+			printk("esp%d: unmapping sg ", esp->esp_id);
 #endif
 			mmu_release_scsi_sgl((struct mmu_sglist *) scl,
 					     done_SC->use_sg - 1,
@@ -1800,8 +1830,8 @@ static inline void esp_connect(struct Sparc_ESP *esp, struct Sparc_ESP_regs *ere
 static inline void esp_reconnect(struct Sparc_ESP *esp, Scsi_Cmnd *sp)
 {
 	if(!esp->disconnected_SC)
-		printk("esp: Weird, being reselected but disconnected "
-		       "command queue is empty.\n");
+		printk("esp%d: Weird, being reselected but disconnected "
+		       "command queue is empty.\n", esp->esp_id);
 	esp->snip = 0;
 	esp->current_SC = 0;
 	sp->SCp.phase = not_issued;
@@ -1841,7 +1871,7 @@ static inline void advance_sg(Scsi_Cmnd *sp)
 	++sp->SCp.buffer;
 	--sp->SCp.buffers_residual;
 	sp->SCp.this_residual = sp->SCp.buffer->length;
-	sp->SCp.ptr = sp->SCp.buffer->alt_address;
+	sp->SCp.ptr = sp->SCp.buffer->dvma_address;
 }
 
 /* Complete a command, this is the only way to safely finish
@@ -1920,7 +1950,8 @@ static inline int esp_do_data_finale(struct Sparc_ESP *esp,
 			 * immediately and inform the target that
 			 * something bad happened.
 			 */
-			ESPLOG(("esp_do_data_finale: bad parity detected.\n"));
+			ESPLOG(("esp%d: data bad parity detected.\n",
+				esp->esp_id));
 			esp->cur_msgout[0] = INITIATOR_ERROR;
 			esp->msgout_len = 1;
 		}
@@ -1931,7 +1962,8 @@ static inline int esp_do_data_finale(struct Sparc_ESP *esp,
 	/* This could happen for the above parity error case. */
 	if(!(esp->ireg == ESP_INTR_BSERV)) {
 		/* Please go to msgout phase, please please please... */
-		ESPLOG(("esp_do_data_finale: !BSERV probably to msgout\n"));
+		ESPLOG(("esp%d: !BSERV after data, probably to msgout\n",
+			esp->esp_id));
 		return esp_do_phase_determine(esp, eregs, dregs);
 	}	
 
@@ -1963,10 +1995,12 @@ static inline int esp_do_data_finale(struct Sparc_ESP *esp,
 		 * this value to be negative caused things to
 		 * lock up.  This allows greater chance of recovery.
 		 */
-		ESPLOG(("esp_do_data_finale: yieee, bytes_sent < 0!\n"));
-		ESPLOG(("esp_do_data_finale: csz=%d fifocount=%d ecount=%d\n",
+		ESPLOG(("esp%d: yieee, bytes_sent < 0!\n", esp->esp_id));
+		ESPLOG(("esp%d: csz=%d fifocount=%d ecount=%d\n",
+			esp->esp_id,
 			esp->current_transfer_size, fifocnt, ecount));
-		ESPLOG(("esp_do_data_finale: use_sg=%d ptr=%p this_residual=%d\n",
+		ESPLOG(("esp%d: use_sg=%d ptr=%p this_residual=%d\n",
+			esp->esp_id,
 			SCptr->use_sg, SCptr->SCp.ptr, SCptr->SCp.this_residual));
 		bytes_sent = 0;
 	}
@@ -1976,7 +2010,7 @@ static inline int esp_do_data_finale(struct Sparc_ESP *esp,
 	SCptr->SCp.this_residual -= bytes_sent;
 	if(SCptr->SCp.this_residual < 0) {
 		/* shit */
-		printk("esp: Data transfer overrun.\n");
+		printk("esp%d: Data transfer overrun.\n", esp->esp_id);
 		SCptr->SCp.this_residual = 0;
 	}
 
@@ -2002,7 +2036,8 @@ static inline int esp_do_data_finale(struct Sparc_ESP *esp,
 		return esp_do_phase_determine(esp, eregs, dregs);
 	}
 	/* Bogus data, just wait for next interrupt. */
-	ESPLOG(("bogus_data\n"));
+	ESPLOG(("esp%d: bogus_data during end of data phase\n",
+		esp->esp_id));
 	return do_intr_end;
 }
 
@@ -2019,7 +2054,7 @@ static inline int esp_do_freebus(struct Sparc_ESP *esp, struct Sparc_ESP_regs *e
 	if(rval)
 		return rval;
 	if(esp->ireg != ESP_INTR_DC) {
-		ESPLOG(("esp_do_freebus: Target will not disconnect\n"));
+		ESPLOG(("esp%d: Target will not disconnect\n", esp->esp_id));
 		return do_reset_bus; /* target will not drop BSY... */
 	}
 	esp->msgout_len = 0;
@@ -2041,7 +2076,20 @@ static inline int esp_do_freebus(struct Sparc_ESP *esp, struct Sparc_ESP_regs *e
 			 */
 			ESPMISC(("esp: Status <%d> for target %d lun %d\n",
 				 SCptr->SCp.Status, SCptr->target, SCptr->lun));
-			if(SCptr->cmnd[0] != START_STOP)
+
+			/* But don't do this when spinning up a disk at
+			 * boot time while we poll for completion as it
+			 * fills up the console with messages.  Also, tapes
+			 * can report not ready many times right after
+			 * loading up a tape.
+			 */
+			if(SCptr->cmnd[0] != START_STOP &&
+			   SCptr->data_cmnd[0] != START_STOP &&
+			   !(SCptr->device->type == TYPE_TAPE &&
+			     (SCptr->cmnd[0] == TEST_UNIT_READY ||
+			      SCptr->data_cmnd[0] == TEST_UNIT_READY ||
+			      SCptr->cmnd[0] == MODE_SENSE ||
+			      SCptr->data_cmnd[0] == MODE_SENSE)))
 				SCptr->device->sync = 0;
 		}
 		ESPDISC(("F<%02x,%02x>", SCptr->target, SCptr->lun));
@@ -2061,7 +2109,8 @@ static inline int esp_do_freebus(struct Sparc_ESP *esp, struct Sparc_ESP_regs *e
 		 * and should not have advanced the state engine
 		 * to in_freeing.
 		 */
-		ESPLOG(("esp_do_freebus: last msg not disc and not cmd cmplt.\n"));
+		ESPLOG(("esp%d: last msg not disc and not cmd cmplt.\n",
+			esp->esp_id));
 		return do_reset_bus;
 	}
 	return do_intr_end;
@@ -2096,24 +2145,25 @@ static inline int esp_do_reconnect(struct Sparc_ESP *esp, struct Sparc_ESP_regs 
 	if(!SCptr) {
 		Scsi_Cmnd *sp;
 
-		ESPLOG(("esp: Eieeee, reconnecting unknown command!\n"));
+		ESPLOG(("esp%d: Eieeee, reconnecting unknown command!\n",
+			esp->esp_id));
 		ESPLOG(("QUEUE DUMP\n"));
 		sp = esp->issue_SC;
-		ESPLOG(("esp: issue_SC["));
+		ESPLOG(("esp%d: issue_SC[", esp->esp_id));
 		while(sp) {
 			ESPLOG(("<%02x,%02x>", sp->target, sp->lun));
 			sp = (Scsi_Cmnd *) sp->host_scribble;
 		}
 		ESPLOG(("]\n"));
 		sp = esp->current_SC;
-		ESPLOG(("esp: current_SC["));
+		ESPLOG(("esp%d: current_SC[", esp->esp_id));
 		while(sp) {
 			ESPLOG(("<%02x,%02x>", sp->target, sp->lun));
 			sp = (Scsi_Cmnd *) sp->host_scribble;
 		}
 		ESPLOG(("]\n"));
 		sp = esp->disconnected_SC;
-		ESPLOG(("esp: disconnected_SC["));
+		ESPLOG(("esp%d: disconnected_SC[", esp->esp_id));
 		while(sp) {
 			ESPLOG(("<%02x,%02x>", sp->target, sp->lun));
 			sp = (Scsi_Cmnd *) sp->host_scribble;
@@ -2192,7 +2242,7 @@ static int esp_do_status(struct Sparc_ESP *esp, struct Sparc_ESP_regs *eregs,
 			}
 		} else if(intr == ESP_INTR_BSERV) {
 			/* Only got status byte. */
-			ESPLOG(("got status only, "));
+			ESPLOG(("esp%d: got status only, ", esp->esp_id));
 			if(!(esp->sreg & ESP_STAT_PERR)) {
 				SCptr->SCp.Status = esp->esp_command[0];
 				SCptr->SCp.Message = 0xff;
@@ -2219,7 +2269,8 @@ static int esp_do_status(struct Sparc_ESP *esp, struct Sparc_ESP_regs *eregs,
 				esp_advance_phase(SCptr, in_freeing);
 				return esp_do_freebus(esp, eregs, dregs);
 			} else {
-				ESPLOG(("and _not_ COMMAND_COMPLETE\n"));
+				ESPLOG(("esp%d: and _not_ COMMAND_COMPLETE\n",
+					esp->esp_id));
 				esp->msgin_len = esp->msgin_ctr = 1;
 				esp_advance_phase(SCptr, in_msgindone);
 				return esp_do_msgindone(esp, eregs, dregs);
@@ -2232,7 +2283,8 @@ static int esp_do_status(struct Sparc_ESP *esp, struct Sparc_ESP_regs *eregs,
 			 * receives bad parity, I do not believe most
 			 * targets recover very well.  We'll see.
 			 */
-			ESPLOG(("bad parity somewhere mout=%2x\n", message_out));
+			ESPLOG(("esp%d: bad parity somewhere mout=%2x\n",
+				esp->esp_id, message_out));
 			esp->cur_msgout[0] = message_out;
 			esp->msgout_len = esp->msgout_ctr = 1;
 			esp_advance_phase(SCptr, in_the_dark);
@@ -2240,7 +2292,7 @@ static int esp_do_status(struct Sparc_ESP *esp, struct Sparc_ESP_regs *eregs,
 		}
 	} else {
 		/* If we disconnect now, all hell breaks loose. */
-		ESPLOG(("whoops, disconnect\n"));
+		ESPLOG(("esp%d: whoops, disconnect\n", esp->esp_id));
 		esp_advance_phase(SCptr, in_the_dark);
 		return esp_do_phase_determine(esp, eregs, dregs);
 	}
@@ -2302,7 +2354,7 @@ static int esp_do_phase_determine(struct Sparc_ESP *esp,
 		 * here.  Unless we were actually trying
 		 * to force the device to abort/reset.
 		 */
-		ESPLOG(("Disconnect amidst phases, "));
+		ESPLOG(("esp%d Disconnect amidst phases, ", esp->esp_id));
 		ESPLOG(("pphase<%s> cphase<%s>, ",
 			phase_string(SCptr->SCp.phase),
 			phase_string(SCptr->SCp.sent_command)));
@@ -2336,8 +2388,9 @@ static int esp_do_phase_determine(struct Sparc_ESP *esp,
 		return do_intr_end;
 	}
 
-	ESPLOG(("to unknown phase\n"));
-	printk("esp: Bizarre bus phase %2x.\n", esp->sreg & ESP_STAT_PMASK);
+	ESPLOG(("esp%d: to unknown phase\n", esp->esp_id));
+	printk("esp%d: Bizarre bus phase %2x.\n", esp->esp_id,
+	       esp->sreg & ESP_STAT_PMASK);
 	return do_reset_bus;
 }
 
@@ -2373,6 +2426,10 @@ static int esp_select_complete(struct Sparc_ESP *esp, struct Sparc_ESP_regs *ere
 		/* target speaks... */
 		esp->targets_present |= (1<<SCptr->target);
 
+		/* What if the target ignores the sdtr? */
+		if(esp->snip)
+			SDptr->sync = 1;
+
 		/* See how far, if at all, we got in getting
 		 * the information out to the target.
 		 */
@@ -2395,8 +2452,8 @@ static int esp_select_complete(struct Sparc_ESP *esp, struct Sparc_ESP_regs *ere
 			 * XXX spend the next second or so renegotiating
 			 * XXX for synchronous transfers.
 			 */
-			ESPLOG(("esp_select_complete: STEP_ASEL for tgt %d\n",
-				SCptr->target));
+			ESPLOG(("esp%d: STEP_ASEL for tgt %d\n",
+				esp->esp_id, SCptr->target));
 
 		case ESP_STEP_SID:
 			/* Arbitration won, target selected, went
@@ -2519,9 +2576,9 @@ static int esp_select_complete(struct Sparc_ESP *esp, struct Sparc_ESP_regs *ere
 		    SCptr->SCp.phase == in_slct_stop)) {
 			/* shit */
 			esp->snip = 0;
-			printk("esp: Failed synchronous negotiation for target %d "
+			printk("esp%d: Failed synchronous negotiation for target %d "
 			       "lun %d\n",
-			       SCptr->target, SCptr->lun);
+			       esp->esp_id, SCptr->target, SCptr->lun);
 			SDptr->sync_max_offset = 0;
 			SDptr->sync_min_period = 0;
 			SDptr->sync = 1; /* so we dont negotiate again */
@@ -2548,8 +2605,8 @@ static int esp_select_complete(struct Sparc_ESP *esp, struct Sparc_ESP_regs *ere
 		 * But first make sure that is really what is happening.
 		 */
 		if(((1<<SCptr->target) & esp->targets_present)) {
-			printk("esp: Warning, live target %d not responding to "
-			       "selection.\n", SCptr->target);
+			printk("esp%d: Warning, live target %d not responding to "
+			       "selection.\n", esp->esp_id, SCptr->target);
 
 			/* This _CAN_ happen.  The SCSI standard states that
 			 * the target is to _not_ respond to selection if
@@ -2569,15 +2626,15 @@ static int esp_select_complete(struct Sparc_ESP *esp, struct Sparc_ESP_regs *ere
 	}
 
 
-	ESPLOG(("esp: Selection failure.\n"));
-	printk("esp: Currently -- ");
+	ESPLOG(("esp%d: Selection failure.\n", esp->esp_id));
+	printk("esp%d: Currently -- ", esp->esp_id);
 	esp_print_ireg(esp->ireg);
 	printk(" ");
 	esp_print_statreg(esp->sreg);
 	printk(" ");
 	esp_print_seqreg(esp->seqreg);
 	printk("\n");
-	printk("esp: New -- ");
+	printk("esp%d: New -- ", esp->esp_id);
 	esp->sreg = eregs->esp_status;
 	esp->seqreg = eregs->esp_sstep;
 	esp->ireg = eregs->esp_intrpt;
@@ -2587,7 +2644,7 @@ static int esp_select_complete(struct Sparc_ESP *esp, struct Sparc_ESP_regs *ere
 	printk(" ");
 	esp_print_seqreg(esp->seqreg);
 	printk("\n");
-	ESPLOG(("resetting bus\n"));
+	ESPLOG(("esp%d: resetting bus\n", esp->esp_id));
 	return do_reset_bus; /* ugh... */
 }
 
@@ -2612,7 +2669,7 @@ static int esp_do_msgincont(struct Sparc_ESP *esp, struct Sparc_ESP_regs *eregs,
 		 * have miscoded something..... so, try to
 		 * recover as best we can.
 		 */
-		printk("esp: message in mis-carriage.\n");
+		printk("esp%d: message in mis-carriage.\n", esp->esp_id);
 	}
 	esp_advance_phase(esp->current_SC, in_the_dark);
 	return do_phase_determine;
@@ -2625,7 +2682,8 @@ static inline int check_singlebyte_msg(struct Sparc_ESP *esp,
 	esp->prevmsgin = esp->cur_msgin[0];
 	if(esp->cur_msgin[0] & 0x80) {
 		/* wheee... */
-		ESPLOG(("target sends identify amidst phases\n"));
+		ESPLOG(("esp%d: target sends identify amidst phases\n",
+			esp->esp_id));
 		esp_advance_phase(esp->current_SC, in_the_dark);
 		return 0;
 	} else if(((esp->cur_msgin[0] & 0xf0) == 0x20) ||
@@ -2638,11 +2696,13 @@ static inline int check_singlebyte_msg(struct Sparc_ESP *esp,
 	switch(esp->cur_msgin[0]) {
 	default:
 		/* We don't want to hear about it. */
-		ESPLOG(("msg we dont know about\n"));
+		ESPLOG(("esp%d: msg %02x which we dont know about\n", esp->esp_id,
+			esp->cur_msgin[0]));
 		return MESSAGE_REJECT;
 
 	case NOP:
-		ESPLOG(("msgnop\n"));
+		ESPLOG(("esp%d: target %d sends a nop\n", esp->esp_id,
+			esp->current_SC->target));
 		return 0;
 
 	case RESTORE_POINTERS:
@@ -2657,20 +2717,20 @@ static inline int check_singlebyte_msg(struct Sparc_ESP *esp,
 		return 0;
 
 	case MESSAGE_REJECT:
-		ESPLOG(("msg reject, "));
+		ESPMISC(("msg reject, "));
 		if(esp->prevmsgout == EXTENDED_MESSAGE) {
 			Scsi_Device *SDptr = esp->current_SC->device;
 
 			/* Doesn't look like this target can
 			 * do synchronous transfers.
 			 */
-			ESPLOG(("was trying sync nego, clearing sync\n"));
+			ESPSDTR(("got reject, was trying sync nego, clearing sync\n"));
 			SDptr->sync = 1;
 			SDptr->sync_min_period = 0;
 			SDptr->sync_max_offset = 0;
 			return 0;
 		} else {
-			ESPLOG(("not sync nego, sending ABORT\n"));
+			ESPMISC(("not sync nego, sending ABORT\n"));
 			return ABORT;
 		}
 	};
@@ -2691,7 +2751,7 @@ static inline int target_with_ants_in_pants(struct Sparc_ESP *esp,
 		build_sync_nego_msg(esp, 0, 0);
 		SDptr->sync = 1;
 		esp->snip = 1;
-		ESPLOG(("hoping for msgout\n"));
+		ESPLOG(("esp%d: hoping for msgout\n", esp->esp_id));
 		esp_advance_phase(SCptr, in_the_dark);
 		return EXTENDED_MESSAGE;
 	}
@@ -2710,16 +2770,16 @@ static inline void sync_report(struct Sparc_ESP *esp)
 		int hz = 1000000000 / (msg3 * 4);
 		int integer = hz / 1000000;
 		int fraction = (hz - (integer * 1000000)) / 10000;
-		printk("esp: target %d [period %dns offset %d %d.%02dMHz %s SCSI%s\n",
-		       esp->current_SC->target,
+		printk("esp%d: target %d [period %dns offset %d %d.%02dMHz %s SCSI%s]\n",
+		       esp->esp_id, esp->current_SC->target,
 		       (int) msg3 * 4,
 		       (int) msg4,
 		       integer, fraction,
 		       (((msg3 * 4) < 200) ? "FAST" : "synchronous"),
 		       (((msg3 * 4) < 200) ? "-II" : ""));
 	} else {
-		printk("esp: target %d asynchronous\n",
-		       esp->current_SC->target);
+		printk("esp%d: target %d asynchronous\n",
+		       esp->esp_id, esp->current_SC->target);
 	}
 }
 
@@ -2837,7 +2897,8 @@ static inline int check_multibyte_msg(struct Sparc_ESP *esp,
 		SDptr->sync = 1;
 
 		if(message_out) {
-			ESPLOG(("sending sdtr back, hoping for msgout\n"));
+			ESPLOG(("esp%d: sending sdtr back, hoping for msgout\n",
+				esp->esp_id));
 			build_sync_nego_msg(esp, period, offset);
 			esp_advance_phase(SCptr, in_the_dark);
 			return EXTENDED_MESSAGE;
@@ -2847,7 +2908,7 @@ static inline int check_multibyte_msg(struct Sparc_ESP *esp,
 		esp_advance_phase(SCptr, in_the_dark); /* ...or else! */
 		return 0;
 	} else if(esp->cur_msgin[2] == EXTENDED_MODIFY_DATA_POINTER) {
-		ESPLOG(("rejecting modify data ptr msg\n"));
+		ESPLOG(("esp%d: rejecting modify data ptr msg\n", esp->esp_id));
 		message_out = MESSAGE_REJECT;
 	}
 	esp_advance_phase(SCptr, in_the_dark);
@@ -2949,7 +3010,8 @@ static inline int esp_do_cmddone(struct Sparc_ESP *esp, struct Sparc_ESP_regs *e
 		esp_advance_phase(esp->current_SC, in_the_dark);
 		return esp_do_phase_determine(esp, eregs, dregs);
 	}
-	ESPLOG(("esp_do_cmddone: didn't get BSERV interrupt.\n"));
+	ESPLOG(("esp%d: in do_cmddone() but didn't get BSERV interrupt.\n",
+		esp->esp_id));
 	return do_reset_bus;
 }
 
@@ -2988,7 +3050,7 @@ static int esp_do_msgout(struct Sparc_ESP *esp, struct Sparc_ESP_regs *eregs,
 
 	default:
 		/* whoops */
-		ESPLOG(("bogus msgout sending NOP\n"));
+		ESPMISC(("bogus msgout sending NOP\n"));
 		eregs->esp_fdata = NOP;
 		esp->msgout_len = 1;
 		esp_cmd(esp, eregs, ESP_CMD_TI);
@@ -3012,7 +3074,8 @@ static inline int esp_do_msgoutdone(struct Sparc_ESP *esp, struct Sparc_ESP_regs
 		switch(esp->sreg & ESP_STAT_PMASK) {
 		case ESP_MOP:
 			/* whoops, parity error */
-			ESPLOG(("still in msgout, parity error assumed\n"));
+			ESPLOG(("esp%d: still in msgout, parity error assumed\n",
+				esp->esp_id));
 			if(esp->msgout_len > 1)
 				esp_cmd(esp, eregs, ESP_CMD_SATN);
 			esp_advance_phase(esp->current_SC, in_msgout);
@@ -3029,7 +3092,7 @@ static inline int esp_do_msgoutdone(struct Sparc_ESP *esp, struct Sparc_ESP_regs
 
 		};
 	} else {
-		ESPLOG(("disconnect, resetting bus\n"));
+		ESPLOG(("esp%d: disconnect, resetting bus\n", esp->esp_id));
 		return do_reset_bus;
 	}
 
@@ -3114,8 +3177,8 @@ static inline int esp_work_bus(struct Sparc_ESP *esp, struct Sparc_ESP_regs *ere
 		return esp_do_cmddone(esp, eregs, dregs);
 
 	default:
-		printk("esp: command in weird state %2x\n",
-		       esp->current_SC->SCp.phase);
+		printk("esp%d: command in weird state %2x\n",
+		       esp->esp_id, esp->current_SC->SCp.phase);
 		return do_reset_bus;
 	};
 }
@@ -3153,7 +3216,7 @@ v		 * - DMA setup to go in one direction, SCSI
 		 * - weird phase change during asynchronous
 		 *   data phase while we are initiator
 		 */
-		ESPLOG(("Gross error sreg=%2x\n", esp->sreg));
+		ESPLOG(("esp%d: Gross error sreg=%2x\n", esp->esp_id, esp->sreg));
 
 		/* If a command is live on the bus we cannot safely
 		 * reset the bus, so we'll just let the pieces fall
@@ -3162,7 +3225,8 @@ v		 * - DMA setup to go in one direction, SCSI
 		 * so we can safely reset things.
 		 */
 		if(!SCptr) {
-			ESPLOG(("No current cmd during gross error, resetting bus\n"));
+			ESPLOG(("esp%d: No current cmd during gross error, "
+				"resetting bus\n", esp->esp_id));
 			what_next = do_reset_bus;
 			goto again;
 		}
@@ -3176,7 +3240,8 @@ v		 * - DMA setup to go in one direction, SCSI
 		 * translation it did get pointed to a bogus
 		 * page.  Ho hum...
 		 */
-		ESPLOG(("DMA error\n"));
+		ESPLOG(("esp%d: DMA error %08lx\n", esp->esp_id,
+			dregs->cond_reg));
 		what_next = do_reset_bus;
 		goto again;
 	}
@@ -3188,7 +3253,7 @@ v		 * - DMA setup to go in one direction, SCSI
 	 */
 	if(!SCptr && !esp->disconnected_SC && !(esp->ireg & ESP_INTR_SR)) {
 		/* Panic is safe, since current_SC is null. */
-		ESPLOG(("no command\n"));
+		ESPLOG(("esp%d: no command in esp_handle()\n", esp->esp_id));
 		panic("esp_handle: current_SC == penguin within interrupt!");
 	}
 
@@ -3201,7 +3266,25 @@ v		 * - DMA setup to go in one direction, SCSI
 		 * for reselection.  See esp100_reconnect_hwbug()
 		 * to see how we try very hard to avoid this.
 		 */
-		ESPLOG(("illegal command\n"));
+		ESPLOG(("esp%d: illegal command\n", esp->esp_id));
+
+		esp_dump_state(esp, eregs, dregs);
+
+		if(SCptr) {
+			/* Devices with very buggy firmware can drop BSY
+			 * during a scatter list interrupt when using sync
+			 * mode transfers.  We continue the transfer as
+			 * expected, the target drops the bus, the ESP
+			 * gets confused, and we get a illegal command
+			 * interrupt because the bus is in the disconnected
+			 * state now and ESP_CMD_TI is only allowed when
+			 * a nexus is alive on the bus.
+			 */
+			ESPLOG(("esp%d: Forcing async and disabling disconnect for "
+				"target %d\n", esp->esp_id, SCptr->target));
+			SCptr->device->borken = 1; /* foo on you */
+		}
+
 		what_next = do_reset_bus;
 		goto again;
 	}
@@ -3216,19 +3299,22 @@ v		 * - DMA setup to go in one direction, SCSI
 			} else if(phase & in_slct_mask) {
 				what_next = esp_select_complete(esp, eregs, dregs);
 			} else {
-				ESPLOG(("esp: interrupt for no good reason...\n"));
+				ESPLOG(("esp%d: interrupt for no good reason...\n",
+					esp->esp_id));
 				goto esp_handle_done;
 			}
 		} else {
-			ESPLOG(("BSERV or FDONE or DC while SCptr==NULL\n"));
+			ESPLOG(("esp%d: BSERV or FDONE or DC while SCptr==NULL\n",
+				esp->esp_id));
 			what_next = do_reset_bus;
 			goto again;
 		}
 	} else if(esp->ireg & ESP_INTR_SR) {
-		ESPLOG(("SCSI bus reset interrupt\n"));
+		ESPLOG(("esp%d: SCSI bus reset interrupt\n", esp->esp_id));
 		what_next = do_reset_complete;
 	} else if(esp->ireg & (ESP_INTR_S | ESP_INTR_SATN)) {
-		ESPLOG(("AIEEE we have been selected by another initiator!\n"));
+		ESPLOG(("esp%d: AIEEE we have been selected by another initiator!\n",
+			esp->esp_id));
 		what_next = do_reset_bus;
 		goto again;
 	} else if(esp->ireg & ESP_INTR_RSEL) {
@@ -3242,7 +3328,8 @@ v		 * - DMA setup to go in one direction, SCSI
 			ESPDISC(("Reselected during selection attempt\n"));
 			what_next = esp_select_complete(esp, eregs, dregs);
 		} else {
-			ESPLOG(("Reselected while bus is busy\n"));
+			ESPLOG(("esp%d: Reselected while bus is busy\n",
+				esp->esp_id));
 			what_next = do_reset_bus;
 			goto again;
 		}
@@ -3266,7 +3353,7 @@ again:
 		break;
 
 	case do_reset_bus:
-		ESPLOG(("esp: resetting bus...\n"));
+		ESPLOG(("esp%d: resetting bus...\n", esp->esp_id));
 		esp->resetting_bus = 1;
 		esp_cmd(esp, eregs, ESP_CMD_RS);
 		goto esp_handle_done;
@@ -3317,8 +3404,8 @@ again:
 			DMA_INTSON(dregs);
 
 		if(esp->current_SC) {
-			printk("esp: weird weird weird, current_SC not NULL after "
-			       "SCSI bus reset.\n");
+			printk("esp%d: weird weird weird, current_SC not NULL after "
+			       "SCSI bus reset.\n", esp->esp_id);
 			goto esp_handle_done;
 		}
 
@@ -3329,7 +3416,8 @@ again:
 
 	default:
 		/* state is completely lost ;-( */
-		ESPLOG(("interrupt engine loses state, resetting bus\n"));
+		ESPLOG(("esp%d: interrupt engine loses state, resetting bus\n",
+			esp->esp_id));
 		what_next = do_reset_bus;
 		break;
 
@@ -3348,8 +3436,8 @@ static void esp_intr(int irq, void *dev_id, struct pt_regs *pregs)
 	int again;
 
 	if(running)
-		ESPLOG(("esp: yieee, recursive interrupt!\n"));
-	running = 1;
+		ESPLOG(("esp_intr: yieee, recursive interrupt!\n"));
+	running++;
 
 	/* Handle all ESP interrupts showing */
 repeat:
@@ -3357,12 +3445,12 @@ repeat:
 	for_each_esp(esp) {
 		if(DMA_IRQ_P(esp->dregs)) {
 			again = 1;
-			ESPIRQ(("I("));
+			ESPIRQ(("I%d(", esp->esp_id));
 			esp_handle(esp);
 			ESPIRQ((")"));
 		}
 	}
 	if(again)
 		goto repeat;
-	running = 0;
+	running--;
 }

@@ -1,4 +1,4 @@
-/* $Id: srmmu.c,v 1.70 1996-05-10 19:40:31 davem Exp $
+/* $Id: srmmu.c,v 1.71 1996-05-11 20:17:49 davem Exp $
  * srmmu.c:  SRMMU specific routines for memory management.
  *
  * Copyright (C) 1995 David S. Miller  (davem@caip.rutgers.edu)
@@ -1547,7 +1547,7 @@ static void srmmu_get_scsi_sgl(struct mmu_sglist *sg, int sz, struct linux_sbus 
 			flush_page_for_dma(page);
 			page += PAGE_SIZE;
 		}
-		sg[sz].alt_addr = (char *) (sg[sz].addr);
+		sg[sz].dvma_addr = (char *) (sg[sz].addr);
 		sz--;
 	}
 }
@@ -1558,10 +1558,6 @@ static void srmmu_release_scsi_one(char *vaddr, unsigned long len, struct linux_
 
 static void srmmu_release_scsi_sgl(struct mmu_sglist *sg, int sz, struct linux_sbus *sbus)
 {
-	while(sz >= 0) {
-		sg[sz].alt_addr = 0;
-		sz--;
-	}
 }
 
 static unsigned long mempool;
