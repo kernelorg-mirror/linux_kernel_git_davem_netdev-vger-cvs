@@ -1,4 +1,4 @@
-/* $Id: pgtable.h,v 1.6 1996-12-26 17:28:14 davem Exp $
+/* $Id: pgtable.h,v 1.7 1996-12-26 17:49:44 davem Exp $
  * pgtable.h: SpitFire page table operations.
  *
  * Copyright 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -78,7 +78,6 @@
 
 #define _PFN_MASK	_PAGE_PADDR
 
-#define _PAGE_TABLE	(_PAGE_PRESENT | __DIRTY_BITS | __ACCESS_BITS)
 #define _PAGE_CHG_MASK	(_PFN_MASK | _PAGE_MODIFIED | _PAGE_ACCESSED)
 
 #define PAGE_NONE	__pgprot(_PAGE_PRESENT | _PAGE_CACHE)
@@ -165,6 +164,9 @@ extern __inline__ void flush_cache_all(void)
 		spitfire_put_icache_tag(addr, 0x0UL);
 		membar("#Sync");
 	}
+
+	/* Kill the pipeline. */
+	flushi(PAGE_OFFSET);
 }
 
 extern __inline__ void flush_cache_mm(struct mm_struct *mm)
@@ -179,6 +181,9 @@ extern __inline__ void flush_cache_mm(struct mm_struct *mm)
 			membar("#Sync");
 		}
 	}
+
+	/* Kill the pipeline. */
+	flushi(PAGE_OFFSET);
 }
 
 extern __inline__ void flush_cache_range(struct mm_struct *mm, unsigned long start,
@@ -261,6 +266,7 @@ extern __inline__ void flush_tlb_page(struct vm_area_struct *vma, unsigned long 
 	struct mm_struct *mm = vma->vm_mm;
 
 	if(mm->context != NO_CONTEXT) {
+		page &= PAGE_MASK;
 		spitfire_set_secondary_context(mm->context);
 		if(vma->vm_flags & VM_EXEC)
 			spitfire_flush_itlb_secondary_page(page);
@@ -297,13 +303,13 @@ extern inline int pte_present(pte_t pte)	{ return pte_val(pte) & _PAGE_PRESENT; 
 extern inline void pte_clear(pte_t *pte)	{ pte_val(*pte) = 0; }
 
 extern inline int pmd_none(pmd_t pmd)		{ return !pmd_val(pmd); }
-extern inline int pmd_bad(pmd_t pmd)		{ return (pmd_val(pmd) & ~PAGE_MASK) != _PAGE_TABLE; }
-extern inline int pmd_present(pmd_t pmd)	{ return pmd_val(pmd) & _PAGE_PRESENT; }
+extern inline int pmd_bad(pmd_t pmd)		{ return (pmd_val(pmd) & ~PAGE_MASK); }
+extern inline int pmd_present(pmd_t pmd)	{ return pmd_val(pmd); }
 extern inline void pmd_clear(pmd_t *pmdp)	{ pmd_val(*pmdp) = 0; }
 
 extern inline int pgd_none(pgd_t pgd)		{ return !pgd_val(pgd); }
-extern inline int pgd_bad(pgd_t pgd)		{ return (pgd_val(pgd) & ~PAGE_MASK) != _PAGE_TABLE; }
-extern inline int pgd_present(pgd_t pgd)	{ return pgd_val(pgd) & _PAGE_PRESENT; }
+extern inline int pgd_bad(pgd_t pgd)		{ return (pgd_val(pgd) & ~PAGE_MASK); }
+extern inline int pgd_present(pgd_t pgd)	{ return pgd_val(pgd); }
 extern inline void pgd_clear(pgd_t *pgdp)	{ pgd_val(*pgdp) = 0; }
 
 /* The following only work if pte_present() is true.
@@ -371,6 +377,9 @@ extern inline void SET_PAGE_DIR(struct task_struct *tsk, pgd_t *pgdir)
 /* to find an entry in a page-table-directory. */
 extern inline pgd_t *pgd_offset(struct mm_struct *mm, unsigned long address)
 { return mm->pgd + ((address >> PGDIR_SHIFT) & (PTRS_PER_PAGE - 1)); }
+
+/* to find an entry in a kernel page-table-directory */
+#define pgd_offset_k(address) pgd_offset(&init_mm, address)
 
 /* Find an entry in the second-level page table.. */
 extern inline pmd_t *pmd_offset(pgd_t *dir, unsigned long address)
@@ -498,7 +507,60 @@ extern pgd_t swapper_pg_dir[1024];
 
 extern inline void update_mmu_cache(struct vm_area_struct * vma,
 	unsigned long address, pte_t pte)
-{ /* XXX */ }
+{
+	/* Find and fix bad virutal cache aliases. */
+	if((vma->vm_flags & (VM_WRITE|VM_SHARED)) == (VM_WRITE|VM_SHARED)) {
+		struct vm_area_struct *vmaring;
+		struct inode *inode;
+		unsigned long vaddr, offset, start;
+		pgd_t *pgdp;
+		pmd_t *pmdp;
+		pte_t *ptep;
+		int alias_found = 0;
+
+		inode = vma->vm_inode;
+		if(!inode)
+			return;
+
+		offset = (address & PAGE_MASK) - vma->vm_start;
+		vmaring = inode->i_mmap;
+		do {
+			vaddr = vmaring->vm_start + offset;
+
+			/* This conditional is misleading... */
+			if((vaddr ^ address) & PAGE_SIZE) {
+				alias_found++;
+				start = vmaring->vm_start;
+				while(start < vmaring->vm_end) {
+					pgdp = pgd_offset(vmaring->vm_mm, start);
+					if(!pgdp) goto next;
+					pmdp = pmd_offset(pgdp, start);
+					if(!pmdp) goto next;
+					ptep = pte_offset(pmdp, start);
+					if(!ptep) goto next;
+
+					if(pte_val(*ptep) & _PAGE_PRESENT) {
+						flush_cache_page(vmaring, start);
+						*ptep = __pte(pte_val(*ptep) &
+							      ~(_PAGE_CV));
+						flush_tlb_page(vmaring, start);
+					}
+				next:
+					start += PAGE_SIZE;
+				}
+			}
+		} while((vmaring = vmaring->vm_next_share) != inode->i_mmap);
+
+		if(alias_found && (pte_val(pte) & _PAGE_CV)) {
+			pgdp = pgd_offset(vma->vm_mm, address);
+			pmdp = pmd_offset(pgdp, address);
+			ptep = pte_offset(pmdp, address);
+			flush_cache_page(vma, address);
+			*ptep = __pte(pte_val(*ptep) & ~(_PAGE_CV));
+			flush_tlb_page(vma, address);
+		}
+	}
+}
 
 /* Make a non-present pseudo-TTE. */
 extern inline pte_t mk_swap_pte(unsigned long type, unsigned long offset)
