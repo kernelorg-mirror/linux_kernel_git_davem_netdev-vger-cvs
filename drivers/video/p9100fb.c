@@ -44,7 +44,6 @@ static struct sbus_mmap_map p9100_mmap_map[] = {
   enab = (struct p9100_ctrl *)fb->s.p9100.fbmem; \
   out = enab-> ## member ; \
   out = actual-> ## member ; \
-  printk("got %x\n", out); \
 }
 
 #define WRITECTL(member, val) \
