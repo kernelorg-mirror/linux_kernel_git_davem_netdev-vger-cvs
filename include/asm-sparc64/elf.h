@@ -1,4 +1,4 @@
-/* $Id: elf.h,v 1.21 1999-08-04 07:04:23 jj Exp $ */
+/* $Id: elf.h,v 1.22 1999-11-18 09:23:50 jj Exp $ */
 #ifndef __ASM_SPARC64_ELF_H
 #define __ASM_SPARC64_ELF_H
 
@@ -48,7 +48,7 @@ typedef struct {
    that it will "exec", and that there is sufficient room for the brk.  */
 
 #ifndef ELF_ET_DYN_BASE
-#define ELF_ET_DYN_BASE         0xfffff80000000000UL
+#define ELF_ET_DYN_BASE         0x0000010000000000UL
 #endif
 
 
