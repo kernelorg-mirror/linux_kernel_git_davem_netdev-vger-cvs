@@ -1,4 +1,4 @@
-/* $Id: traps.c,v 1.3 1997-03-24 17:43:51 jj Exp $
+/* $Id: traps.c,v 1.4 1997-04-01 11:44:17 jj Exp $
  * arch/sparc/kernel/traps.c
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -44,18 +44,39 @@ void syscall_trace_exit(struct pt_regs *regs)
 {
 }
 
+void sparc64_dtlb_fault_handler (void)
+{
+	printk ("sparc64_dtlb_fault_handler\n");
+	while (1);
+	/* Die for now... */
+}
+
+void sparc64_dtlb_refbit_handler (void)
+{
+	printk ("sparc64_dtlb_refbit_handler\n");
+	while (1);
+	/* Die for now... */
+}
+
+void sparc64_itlb_refbit_handler (void)
+{
+	printk ("sparc64_itlb_refbit_handler\n");
+	while (1);
+	/* Die for now... */
+}
+
 void bad_trap (struct pt_regs *regs, long lvl)
 {
+	printk ("Bad trap %d (tstate %016lx tpc %016lx tnpc %016lx)\n", lvl, regs->tstate, regs->tpc, regs->tnpc);
+	while (1);
 	/* Die for now... */
-	prom_printf ("Bad trap %d (tstate %016lx tpc %016lx tnpc %016lx)\n", lvl, regs->tstate, regs->tpc, regs->tnpc);
-	prom_halt ();
 }
 
 void bad_trap_tl1 (struct pt_regs *regs, long lvl)
 {
+	printk ("Bad trap %d at tl1+ (tstate %016lx tpc %016lx tnpc %016lx)\n", lvl, regs->tstate, regs->tpc, regs->tnpc);
+	while (1);
 	/* Die for now... */
-	prom_printf ("Bad trap %d at tl1+ (tstate %016lx tpc %016lx tnpc %016lx)\n", lvl, regs->tstate, regs->tpc, regs->tnpc);
-	prom_halt ();
 }
 
 void data_access_exception (struct pt_regs *regs)
