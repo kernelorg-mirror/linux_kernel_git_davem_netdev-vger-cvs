@@ -50,14 +50,4 @@
 #error	Add L2 cache definition for your processor.
 #endif
 #endif
-
-/*
- *	The Linux vm layer isnt capable of handling this feature
- *	without making smaller (<128Mbyte) boxes useless for many
- *	jobs. Turn it off until someone looks into it further - be this
- *	before or after 2.2
- */
-
-#undef L1_CACHE_COLOURING
-#undef L2_CACHE_COLOURING
 #endif
