@@ -22,7 +22,7 @@ struct cons {
 
 static struct cons * table[10000];
 
-DEF_SIMP_HEADER(cons,struct cons,sizeof(struct cons),0,(structor)0,(structor)0,(structor)0,1)
+DEF_SIMP_HEADER(cons,struct cons,sizeof(struct cons),0,(structor)0,(structor)0,(structor)0,0)
 
 static struct cons_simp *  cons_simp;
 static kmem_cache_t * slab;
@@ -181,6 +181,8 @@ void benchmark(void)
 		slab_plain();
 	}
 	printk("SLAB benchmark (plain): %5ld jiffies\n", jiffies - time);
+	if(cons_try_delete(cons_simp))
+		printk("deletion of cons simp failed!\n");
 }
 
 #endif
@@ -260,12 +262,13 @@ void * always_get_pages(int priority, unsigned long gfporder, int dma)
 
 struct simp * simp_create(char * name, long size, long order,
 			    structor first_ctor, 
-			    structor dtor, int free)
+			    structor dtor, int reserve)
 {
-	struct simp * simp;
+	struct simp * simp = NULL;
 	long fraction;
 	long real_size;
 	int cpu;
+	int i;
 
 	if(!global) {
 		global = (struct global_data*)always_get_pages(GFP_KERNEL,GLOBAL_ORDER, 0);
@@ -277,14 +280,21 @@ struct simp * simp_create(char * name, long size, long order,
 	}
 
 	spin_lock(&global->lock);
-	simp = &global->simps[global->nr_simps++];
+	for(i = 0; i < global->nr_simps; i++) {
+		simp = &global->simps[i];
+		if(!simp->name)
+			break;
+	}
+	if(i >= global->nr_simps) {
+		global->nr_simps = i+1;
+		simp = &global->simps[i];
+	}
 	spin_unlock(&global->lock);
 
 	if(global->nr_simps >= MAX_SIMPS) {
 		printk("SIMP: too many simps allocated\n");
 		return NULL;
 	}
-	memset(simp, 0, sizeof(struct simp));
 	spin_lock_init(&simp->lock);
 	simp->name = name;
 	simp->size = size;
@@ -302,7 +312,7 @@ struct simp * simp_create(char * name, long size, long order,
 	simp->hdr_mask = ~(CHUNK_SIZE(order)-1);
         simp->first_ctor = first_ctor;
         simp->dtor = dtor;
-	simp->do_free = free;
+	simp->reserve = reserve;
 	
 	real_size += sizeof(void*);
 	simp->max_elems = (CHUNK_SIZE(order) - HEADER_SIZE) / real_size;
@@ -513,7 +523,7 @@ long __simp_garbage(struct simp * simp)
 	}
 	
 	del = *base;
-	while(del) {
+	while(del && simp->nr_header > simp->reserve) {
 		if(del->index == del->emptypos) {
 			if(simp->dtor) {
 				void ** ptr = del->index;
@@ -549,11 +559,50 @@ long simp_garbage(void)
 	res = 0;
 	for(i = 0; i < global->nr_simps; i++) {
 		struct simp * simp = &global->simps[i];
-		if(!simp->do_free)
-			continue;
-		res += __simp_garbage(simp);
+		if(simp->name)
+			res += __simp_garbage(simp);
 	}
 	return res;
+}
+
+int __simp_statistics(struct simp * simp, long * nr_free, int * posted)
+{
+	struct simp_header * hdr;
+	long free = 0;
+	int nr_usable = 0;
+	int post = 0;
+	int j;
+
+	for(j = 0; j < NR_PROCESSORS; j++) {
+		struct per_cpu * private = &simp->private[j];
+		long len = (unsigned long)private->buffer_pos - 
+			(unsigned long)private->postbuffer;
+		post += len / sizeof(void*);
+	}
+	*posted = post;
+
+	for(hdr = simp->usable_list; hdr; hdr = hdr->next) {
+		long len = (long)CHUNK_END(hdr,simp->chunksize) -
+			(long)hdr->index;
+		free += len / sizeof(void*);
+		nr_usable++;
+	}
+	*nr_free = free;
+	return nr_usable;
+}
+
+long __try_delete(struct simp * simp)
+{
+	long nr_free;
+	int posted;
+	simp->reserve = 0;
+	__simp_garbage(simp);
+	__simp_statistics(simp, &nr_free, &posted);
+	if(!simp->nr_header) {
+		memset(simp, 0, sizeof(struct simp));
+	}
+	return simp->nr_header * simp->max_elems - nr_free - posted;
+
 }
 
 int get_simpinfo(char * buf)
@@ -563,23 +612,12 @@ int get_simpinfo(char * buf)
 	pos = buf + sprintf(buf, "  PoolName ElemSize RealSize ChnkSize El/Ch  Alloced Pstd  Hdrs Usabl FreeElms\n");
 	for(i = 0; i < global->nr_simps; i++) {
 		struct simp * simp = &global->simps[i];
-		struct simp_header * hdr;
-		int j;
-		int posted = 0;
-		int nr_usable = 0;
-		long nr_free = 0;
-		for(j = 0; j < NR_PROCESSORS; j++) {
-			struct per_cpu * private = &simp->private[j];
-			long len = (unsigned long)private->buffer_pos - 
-				(unsigned long)private->postbuffer;
-			posted += len / sizeof(void*);
-		}
-		for(hdr = simp->usable_list; hdr; hdr = hdr->next) {
-			long len = (long)CHUNK_END(hdr,simp->chunksize) -
-				(long)hdr->index;
-			nr_free += len / sizeof(void*);
-			nr_usable++;
-		}
+		int posted;
+		int nr_usable;
+		long nr_free;
+		if(!simp->name)
+			continue;
+		nr_usable = __simp_statistics(simp, &nr_free, &posted);
 		pos += sprintf(pos, "%10s %8ld %8ld %8ld %5ld %8ld %4d %5ld %5d %8ld\n",
 			       simp->name, simp->size, simp->real_size,
 			       PAGE_SIZE << simp->order, simp->max_elems,

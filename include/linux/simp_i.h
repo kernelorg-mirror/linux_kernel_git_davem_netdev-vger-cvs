@@ -72,7 +72,7 @@ struct simp {
 	long max_color;
 	long size;
 	long nr_header;
-	long do_free;
+	long reserve;
 	structor dtor;
 	char * name;
 	/* next cache lines */

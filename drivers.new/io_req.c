@@ -53,7 +53,7 @@ static inline void req_again_ctor(void * arg)
 	req->status.callback = NULL;
 }
 
-DEF_SIMP_HEADER(io_request,struct io_request,sizeof(struct io_request),0,req_first_ctor,req_again_ctor,(structor)NULL,0)
+DEF_SIMP_HEADER(io_request,struct io_request,sizeof(struct io_request),0,req_first_ctor,req_again_ctor,(structor)NULL,2)
 
 static struct io_request_simp * io_request_simp = NULL;
 
@@ -64,7 +64,7 @@ static inline void source_ctor(void * arg)
 	queuelist_init(&src->_i.queueanchor);
 }
 
-DEF_SIMP_HEADER(io_source,struct io_source,sizeof(struct io_source),0,(structor)NULL,source_ctor,(structor)NULL,0)
+DEF_SIMP_HEADER(io_source,struct io_source,sizeof(struct io_source),0,(structor)NULL,source_ctor,(structor)NULL,1)
 
 static struct io_source_simp * io_source_simp = NULL;
 

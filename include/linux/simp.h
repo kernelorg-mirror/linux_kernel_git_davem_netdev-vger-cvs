@@ -60,8 +60,8 @@ typedef void (*structor)(void *);
            already done bu AGAIN_CTOR().
    DTOR :  Destructor function, only called by simp_garbage(), to do
            optional cleanups.
-   FREE :  0 = do not reclaim chunks when simp_garbage() is called,
-           otherwise do. Setting this to 0 is useful for pools which
+   RESERVE : number of chunks that are kept allocated by simp_garbage().
+           Setting this to values greater 0 is useful for pools which
            always require reserved chunks, such as io_requests
            (where it would be quite bad if other memory can be only freed
            if a request has to be generated for transferring it to disk,
@@ -78,16 +78,16 @@ typedef void (*structor)(void *);
 #include <linux/simp_i.h>
 /********************************************************************/
 
-#define DEF_SIMP_HEADER(NAME,TYPE,SIZE,ORDER,FIRST_CTOR,AGAIN_CTOR,DTOR,FREE) \
+#define DEF_SIMP_HEADER(NAME,TYPE,SIZE,ORDER,FIRST_CTOR,AGAIN_CTOR,DTOR,RESERVE) \
                                                                               \
 /* create an object cache */                                                  \
 extern inline struct NAME##_simp * NAME##_create(void)                        \
 {                                                                             \
 	extern struct simp * simp_create(char * name, long size, long order,  \
 					 structor first_ctor, structor dtor,  \
-					 int free);                           \
+					 int reserve);                        \
 	return (struct NAME##_simp*)                                          \
-		          simp_create(#NAME,SIZE,ORDER,FIRST_CTOR,DTOR,FREE); \
+		       simp_create(#NAME,SIZE,ORDER,FIRST_CTOR,DTOR,RESERVE); \
 }                                                                             \
                                                                               \
 /* allocate an object */                                                      \
@@ -100,6 +100,24 @@ extern TYPE * NAME##_alloc_irq(struct NAME##_simp * simp);                    \
 extern void NAME##_free(TYPE * objp);                                         \
                                                                               \
 extern void NAME##_free_irq(TYPE * objp);                                     \
+                                                                              \
+/* return number of usable chunks as function result, number of usable elems  \
+ * in *nr_free, and number of postbuffer-elems in *posted.                  */\
+extern inline int NAME##_statistics(struct NAME##_simp * simp,                \
+				    long * nr_free, int * posted)             \
+{                                                                             \
+	extern int __simp_statistics(struct simp * simp,                      \
+				     long * nr_free, int * posted);           \
+	return __simp_statistics((struct simp*)simp, nr_free, posted);        \
+}                                                                             \
+                                                                              \
+/* return number of allocated elemts; if 0, deallocate everything and         \
+ * delete simp */                                                             \
+extern long NAME##_try_delete(struct NAME##_simp * simp)                      \
+{                                                                             \
+	extern long __try_delete(struct simp * simp);                         \
+	return __try_delete((struct simp*)simp);                              \
+}                                                                             \
                                                                               \
 /* Inline versions.
  * For those who want to clobber their local register set :-)
