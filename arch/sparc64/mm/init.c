@@ -1,4 +1,4 @@
-/*  $Id: init.c,v 1.168 2001-03-22 03:43:36 davem Exp $
+/*  $Id: init.c,v 1.169 2001-03-22 03:53:15 davem Exp $
  *  arch/sparc64/mm/init.c
  *
  *  Copyright (C) 1996-1999 David S. Miller (davem@caip.rutgers.edu)
@@ -769,6 +769,8 @@ void __flush_dcache_range(unsigned long start, unsigned long end)
 				break;
 		}
 	} else {
+		start = __pa(start);
+		end = __pa(end);
 		for (va = start; va < end; va += 32)
 			__asm__ __volatile__("stxa %%g0, [%0] %1"
 					     : /* no outputs */
