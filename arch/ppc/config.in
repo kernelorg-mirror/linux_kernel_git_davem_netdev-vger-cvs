@@ -1,4 +1,4 @@
-# $Id: config.in,v 1.34 1997/12/22 17:22:02 mj Exp $
+# $Id: config.in,v 1.2 1997/12/30 05:30:27 geert Exp $
 # For a description of the syntax of this configuration file,
 # see the Configure script.
 #
@@ -58,6 +58,7 @@ fi
 if [ "$CONFIG_PMAC" = "y" ]; then
   if [ "$CONFIG_ABSTRACT_CONSOLE" = "y" ]; then
     define_bool CONFIG_FB y
+    bool 'Backward compatibility mode for Xpmac' CONFIG_FB_COMPAT_XPMAC
   else
     define_bool CONFIG_PMAC_CONSOLE y
   fi
@@ -67,6 +68,7 @@ else
 # if compiling specifically for prep or chrp, or supporting all arch's
   if [ "$CONFIG_ABSTRACT_CONSOLE" = "y" ]; then
     bool 'Support for frame buffer devices' CONFIG_FB
+    bool 'Backward compatibility mode for Xpmac' CONFIG_FB_COMPAT_XPMAC
   else
     bool 'Support for PowerMac console' CONFIG_PMAC_CONSOLE
   fi

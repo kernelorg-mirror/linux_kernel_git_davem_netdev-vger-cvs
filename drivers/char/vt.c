@@ -32,7 +32,7 @@
 #include <linux/kbd_diacr.h>
 #include <linux/selection.h>
 
-#if CONFIG_PMAC_CONSOLE
+#if defined(CONFIG_PMAC_CONSOLE) || defined(CONFIG_FB_COMPAT_XPMAC)
 #include <linux/vc_ioctl.h>
 #endif /* CONFIG_PMAC_CONSOLE */
 
@@ -89,7 +89,7 @@ extern int con_get_cmap(unsigned char *cmap);
 extern void reset_palette(int currcons);
 extern void set_palette(void) ;
 extern int con_adjust_height(unsigned long fontheight);
-#ifdef CONFIG_PMAC_CONSOLE
+#if defined(CONFIG_PMAC_CONSOLE) || defined(CONFIG_FB_COMPAT_XPMAC)
 extern int console_getmode(struct vc_mode *);
 extern int console_setmode(struct vc_mode *, int);
 extern int console_powermode(int);
@@ -1098,7 +1098,7 @@ int vt_ioctl(struct tty_struct *tty, struct file * file,
 		   return -EPERM;
 		vt_dont_switch = 0;
 		return 0;
-#if CONFIG_PMAC_CONSOLE
+#if defined(CONFIG_PMAC_CONSOLE) || defined(CONFIG_FB_COMPAT_XPMAC)
 	case VC_GETMODE:
 		{
 			struct vc_mode mode;

@@ -25,6 +25,9 @@
 #include <linux/fb.h>
 #include <linux/selection.h>
 #include <linux/init.h>
+#ifdef CONFIG_FB_COMPAT_XPMAC
+#include <linux/vc_ioctl.h>
+#endif
 #include <asm/io.h>
 #include <asm/prom.h>
 
@@ -66,6 +69,14 @@ static int offb_get_cmap(struct fb_cmap *cmap, int kspc, int con, int fbidx);
 static int offb_set_cmap(struct fb_cmap *cmap, int kspc, int con, int fbidx);
 static int offb_ioctl(struct inode *inode, struct file *file, u_int cmd,
 			    u_long arg, int con, int fbidx);
+
+#ifdef CONFIG_FB_COMPAT_XPMAC
+int console_getmode(struct vc_mode *);
+int console_setmode(struct vc_mode *, int);
+int console_powermode(int);
+int (*console_setmode_ptr)(struct vc_mode *, int) = NULL;
+struct vc_mode display_info;
+#endif /* CONFIG_FB_COMPAT_XPMAC */
 
 
     /*
@@ -321,6 +332,27 @@ __initfunc(unsigned long offb_init(unsigned long mem_start))
 	    unknown_cmap_data = unknown_cmap_adr + 1;
 	}
 
+#ifdef CONFIG_FB_COMPAT_XPMAC
+	if (display_info.height == 0) {	/* Only the first display */
+	    display_info.height = var->yres;
+	    display_info.width = var->xres;
+	    display_info.depth = 8;
+	    display_info.pitch = fix->line_length;
+	    display_info.mode = 0;
+	    strncpy(display_info.name, dp->name, sizeof(display_info.name));
+	    display_info.fb_address = (unsigned long)fix->smem_start;
+	    display_info.cmap_adr_address = 0;
+	    display_info.cmap_data_address = 0;
+	    display_info.disp_reg_address = 0;
+	    /* XXX kludge for ati */
+	    if (strncmp(dp->name, "ATY,", 4) == 0) {
+		    display_info.disp_reg_address = address + 0x7ffc00;
+		    display_info.cmap_adr_address = address + 0x7ffcc0;
+		    display_info.cmap_data_address = address + 0x7ffcc1;
+	    }
+	}
+#endif /* CONFIG_FB_COMPAT_XPMAC) */
+
 	fix->visual = unknown_cmap_adr ? FB_VISUAL_PSEUDOCOLOR :
 					   FB_VISUAL_STATIC_PSEUDOCOLOR;
 
@@ -492,3 +524,38 @@ static void do_install_cmap(int con)
 	fb_set_cmap(fb_default_cmap(1<<fb_display[con].var.bits_per_pixel),
 				    &fb_display[con].var, 1, offb_setcolreg);
 }
+
+
+#ifdef CONFIG_FB_COMPAT_XPMAC
+
+    /*
+     *  Backward compatibility mode for Xpmac
+     */
+
+int console_getmode(struct vc_mode *mode)
+{
+    *mode = display_info;
+    return 0;
+}
+
+int console_setmode(struct vc_mode *mode, int doit)
+{
+    int err;
+
+    if (console_setmode_ptr == NULL)
+	return -EINVAL;
+    err = (*console_setmode_ptr)(mode, doit);
+    return err;
+}
+
+int console_powermode(int mode)
+{
+    if (mode == VC_POWERMODE_INQUIRY)
+	return 0;
+    if (mode < VESA_NO_BLANKING || mode > VESA_POWERDOWN)
+	return -EINVAL;
+    /* Not supported */
+    return -ENXIO;
+}
+
+#endif /* CONFIG_FB_COMPAT_XPMAC */
