@@ -451,13 +451,12 @@ nfs_proc_read_request(struct rpc_ioreq *req, struct nfs_server *server,
 	req->rq_addr = &server->toaddr;
 	req->rq_alen = sizeof(server->toaddr);
 
-	return 0;
+	return rpc_transmit(server->rsock, req);
 }
 
 int
-nfs_proc_read_reply(struct rpc_ioreq *req)
+nfs_proc_read_reply(struct rpc_ioreq *req, struct nfs_fattr *fattr)
 {
-	struct nfs_fattr fattr;
 	int		status;
 	__u32		*p0, *p;
 	int		count;
@@ -465,9 +464,11 @@ nfs_proc_read_reply(struct rpc_ioreq *req)
 	p0 = (__u32 *) req->rq_rvec[0].iov_base;
 
 	if (!(p = nfs_rpc_verify(p0))) {
-		status = -errno_NFSERR_IO;
+		/* Tell the upper layers to retry */
+		status = -EAGAIN;
+		/* status = -errno_NFSERR_IO; */
 	} else if ((status = ntohl(*p++)) == NFS_OK) {
-		p = xdr_decode_fattr(p, &fattr);
+		p = xdr_decode_fattr(p, fattr);
 		count = ntohl(*p++);
 		if (p != req->rq_rvec[2].iov_base) {
 			/* unexpected RPC reply header size. punt.
