@@ -41,15 +41,15 @@ static void clk_init(void)
 
 static void clk_slow(void)
 {
-	__asm__ __volatile__("mov 0xcc, %g2\n\t"
-			     "mov 0x4c, %g3\n\t"
-			     "mov 0xcf, %g4\n\t"
-			     "mov 0xdf, %g5\n\t"
-			     "stb %g2, [%0+3]\n\t"
-			     "stb %g3, [%0+3]\n\t"
-			     "stb %g4, [%0+3]\n\t"
-			     "stb %g5, [%0+3]\n\t" :
-			     "0" (clk_ctrl) :
+	__asm__ __volatile__("mov 0xcc, %%g2\n\t"
+			     "mov 0x4c, %%g3\n\t"
+			     "mov 0xcf, %%g4\n\t"
+			     "mov 0xdf, %%g5\n\t"
+			     "stb %%g2, [%0+3]\n\t"
+			     "stb %%g3, [%0+3]\n\t"
+			     "stb %%g4, [%0+3]\n\t"
+			     "stb %%g5, [%0+3]\n\t" : :
+			     "r" (clk_ctrl) :
 			     "g2", "g3", "g4", "g5");
 }
 
