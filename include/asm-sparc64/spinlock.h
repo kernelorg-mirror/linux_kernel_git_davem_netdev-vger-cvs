@@ -71,9 +71,10 @@ extern __inline__ void spin_lock(spinlock_t *lock)
 	 ldub		[%0], %%g2
 	membar		#LoadLoad | #LoadStore
 	.text		2
-2:	brnz,a,pt	2b
+2:	brnz,a,pt	%%g2, 2b
 	 ldub		[%0], %%g2
-	b,a,pt		%%xcc, 1b
+	b,pt		%%xcc, 1b
+	 nop
 	.previous
 "	: /* no outputs */
 	: "r" (lock)
@@ -104,14 +105,15 @@ extern __inline__ void spin_lock_irq(spinlock_t *lock)
 {
 	__asm__ __volatile__("
 	wrpr		%%g0, 15, %%pil
-	ldstub		[%0], %%g2
+1:	ldstub		[%0], %%g2
 	brnz,a,pn	%%g2, 2f
 	 ldub		[%0], %%g2
 	membar		#LoadLoad | #LoadStore
 	.text		2
-2:	brnz,a,pt	2b
+2:	brnz,a,pt	%%g2, 2b
 	 ldub		[%0], %%g2
-	b,a,pt		%%xcc, 1b
+	b,pt		%%xcc, 1b
+	 nop
 	.previous
 "	: /* no outputs */
 	: "r" (lock)
@@ -133,18 +135,19 @@ extern __inline__ void spin_unlock_irq(spinlock_t *lock)
 do {	register spinlock_t *lp asm("g1");			\
 	lp = lock;						\
 	__asm__ __volatile__(					\
-	"	rdpr		%%pil, %0\n\t"			\
-	"	wrpr		%%g0, 15, %%pil\n\t"		\
-	"1:	ldstub		[%1], %%g2\n\t"			\
-	"	brnz,a,pnt	%%g2, 2f\n\t"			\
-	"	 ldub		[%1], %%g2\n\t"			\
-	"	membar		#LoadLoad | #LoadStore\n\t"	\
-	"	.text		2\n\t"				\
-	"2:	brnz,a,pt	%%g2, 2b\n\t"			\
-	"	 ldub		[%1], %%g2\n\t"			\
-	"	b,a,pt		%%xcc, 1b\n\t"			\
+	"\n	rdpr		%%pil, %0\n"			\
+	"	wrpr		%%g0, 15, %%pil\n"		\
+	"1:	ldstub		[%1], %%g2\n"			\
+	"	brnz,a,pn	%%g2, 2f\n"			\
+	"	 ldub		[%1], %%g2\n"			\
+	"	membar		#LoadLoad | #LoadStore\n"	\
+	"	.text		2\n"				\
+	"2:	brnz,a,pt	%%g2, 2b\n"			\
+	"	 ldub		[%1], %%g2\n"			\
+	"	b,pt		%%xcc, 1b\n"			\
+	"	 nop\n"						\
 	"	.previous\n"					\
-	: "=r" (flags)						\
+	: "=&r" (flags)						\
 	: "r" (lp)						\
 	: "g2", "memory");					\
 } while(0)
@@ -169,19 +172,19 @@ extern __inline__ void read_lock(rwlock_t *rw)
 {
 	__asm__ __volatile__("
 	ldx		[%0], %%g2
-1:
-	brlz,pn		%%g2, 2f
-4:	 add		%%g2, 1, %%g3
-	casx		[%0], %%g2, %%g3
+1:	brlz,pn		%%g2, 2f
+	 add		%%g2, 1, %%g3
+4:	casx		[%0], %%g2, %%g3
 	cmp		%%g2, %%g3
 	bne,a,pn	%%xcc, 1b
-	 ldx		[%0],%%g2
+	 ldx		[%0], %%g2
 	membar		#LoadLoad | #LoadStore
 	.text		2
 2:	ldx		[%0], %%g2
 3:	brlz,pt		%%g2, 3b
 	 ldx		[%0], %%g2
-	b,a,pt		%%xcc, 4b
+	b,pt		%%xcc, 4b
+	 add		%%g2, 1, %%g3
 	.previous
 "	: /* no outputs */
 	: "r" (rw)
@@ -193,8 +196,7 @@ extern __inline__ void read_unlock(rwlock_t *rw)
 	__asm__ __volatile__("
 	membar		#StoreStore | #LoadStore
 	ldx		[%0], %%g2
-1:
-	sub		%%g2, 1, %%g3
+1:	sub		%%g2, 1, %%g3
 	casx		[%0], %%g2, %%g3
 	cmp		%%g2, %%g3
 	bne,a,pn	%%xcc, 1b
@@ -208,7 +210,7 @@ extern __inline__ void write_lock(rwlock_t *rw)
 {
 	__asm__ __volatile__("
 	sethi		%%uhi(0x8000000000000000), %%g5
-	ldx		[%0] %%g2
+	ldx		[%0], %%g2
 	sllx		%%g5, 32, %%g5
 1:
 	brlz,pn		%%g2, 5f

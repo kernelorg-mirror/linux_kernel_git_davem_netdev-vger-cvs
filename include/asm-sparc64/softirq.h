@@ -68,6 +68,8 @@ extern atomic_t __sparc64_bh_counter;
 
 #include <asm/spinlock.h>
 
+extern spinlock_t global_bh_lock;
+
 #define init_bh(nr, routine)				\
 do {	unsigned long flags;				\
 	int ent = nr;					\
