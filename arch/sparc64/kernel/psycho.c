@@ -1,4 +1,4 @@
-/* $Id: psycho.c,v 1.55 1998-05-08 21:01:45 davem Exp $
+/* $Id: psycho.c,v 1.56 1998-05-13 20:35:34 ecd Exp $
  * psycho.c: Ultra/AX U2P PCI controller support.
  *
  * Copyright (C) 1997 David S. Miller (davem@caipfs.rutgers.edu)
@@ -795,9 +795,10 @@ __initfunc(static int pdev_to_pnode_sibtraverse(struct linux_pbm_info *pbm,
 		}
 		err = prom_getproperty(node, "reg", (char *)&pregs[0], sizeof(pregs));
 		if(err != 0 && err != -1) {
+			u8 bus = (pregs[0].phys_hi >> 16) & 0xff;
 			u32 devfn = (pregs[0].phys_hi >> 8) & 0xff;
 
-			if(devfn == pdev->devfn)
+			if((bus == pdev->bus->number) && (devfn == pdev->devfn))
 				return node; /* Match */
 		}
 
@@ -1577,9 +1578,10 @@ __initfunc(static int pbm_intmap_match(struct linux_pbm_info *pbm,
 	}
 
 out:
-	prom_printf("pbm_intmap_match: IRQ [%08x.%08x.%08x.%08x] "
-		    "not found in interrupt-map\n", preg->phys_hi,
-		    preg->phys_mid, preg->phys_lo, *interrupt);
+	prom_printf("pbm_intmap_match: bus %02x, devfn %02x: ",
+		    pdev->bus->number, pdev->devfn);
+	prom_printf("IRQ [%08x.%08x.%08x.%08x] not found in interrupt-map\n",
+		    preg->phys_hi, preg->phys_mid, preg->phys_lo, *interrupt);
 	prom_halt();
 }
 
