@@ -5,7 +5,7 @@
  *	Authors:
  *	Pedro Roque		<roque@di.fc.ul.pt>	
  *
- *	$Id: tcp_ipv6.c,v 1.89 1998-08-28 00:27:54 davem Exp $
+ *	$Id: tcp_ipv6.c,v 1.90 1998-08-28 01:15:37 davem Exp $
  *
  *	Based on: 
  *	linux/net/ipv4/tcp.c
@@ -634,7 +634,7 @@ void tcp_v6_err(struct sk_buff *skb, struct ipv6hdr *hdr,
 		if (dst->error) {
 			sk->err_soft = dst->error;
 		} else if (tp->pmtu_cookie > dst->pmtu
-			   && !sk->sock_readers) {
+			   && !atomic_read (&sk->sock_readers)) {
 			lock_sock(sk); 
 			tcp_sync_mss(sk, dst->pmtu);
 			tcp_simple_retransmit(sk);
@@ -650,7 +650,7 @@ void tcp_v6_err(struct sk_buff *skb, struct ipv6hdr *hdr,
 		struct open_request *req, *prev;
 		struct ipv6hdr hd;
 	case TCP_LISTEN:
-		if (sk->sock_readers)
+		if (atomic_read(&sk->sock_readers))
 			return;
 
 		/* Grrrr - fix this later. */
@@ -1343,7 +1343,7 @@ int tcp_v6_rcv(struct sk_buff *skb, unsigned long len)
 	if(sk->state == TCP_TIME_WAIT)
 		goto do_time_wait;
 
-	if (!sk->sock_readers)
+	if (!atomic_read(&sk->sock_readers))
 		return tcp_v6_do_rcv(sk, skb);
 
 	__skb_queue_tail(&sk->back_log, skb);

@@ -5,7 +5,7 @@
  *
  *		Implementation of the Transmission Control Protocol(TCP).
  *
- * Version:	$Id: tcp_ipv4.c,v 1.157 1998-08-28 00:27:47 davem Exp $
+ * Version:	$Id: tcp_ipv4.c,v 1.158 1998-08-28 01:15:24 davem Exp $
  *
  *		IPv4 specific functions
  *
@@ -748,7 +748,7 @@ static inline void do_pmtu_discovery(struct sock *sk, struct iphdr *ip)
 	 */
 	if (sk->ip_pmtudisc != IP_PMTUDISC_DONT && sk->dst_cache) {
 		if (tp->pmtu_cookie > sk->dst_cache->pmtu &&
-		    !sk->sock_readers) {
+		    !atomic_read (&sk->sock_readers)) {
 			lock_sock(sk); 
 			tcp_sync_mss(sk, sk->dst_cache->pmtu);
 
@@ -847,7 +847,7 @@ void tcp_v4_err(struct sk_buff *skb, unsigned char *dp, int len)
 		/* Prevent race conditions with accept() - 
 		 * ICMP is unreliable. 
 		 */
-		if (sk->sock_readers) {
+		if (atomic_read(&sk->sock_readers)) {
 			/* XXX: add a counter here to profile this. 
 			 * If too many ICMPs get dropped on busy
 			 * servers this needs to be solved differently.
@@ -1250,7 +1250,7 @@ struct sock *tcp_create_openreq_child(struct sock *sk, struct open_request *req,
 		/* Clone the TCP header template */
 		newsk->dport = req->rmt_port;
 
-		newsk->sock_readers = 0;
+		atomic_set(&newsk->sock_readers, 0);
 		atomic_set(&newsk->rmem_alloc, 0);
 		skb_queue_head_init(&newsk->receive_queue);
 		atomic_set(&newsk->wmem_alloc, 0);
@@ -1613,7 +1613,7 @@ int tcp_v4_rcv(struct sk_buff *skb, unsigned short len)
 
 	if (sk->state == TCP_TIME_WAIT)
 		goto do_time_wait;
-	if (!sk->sock_readers)
+	if (!atomic_read(&sk->sock_readers))
 		return tcp_v4_do_rcv(sk, skb);
 
 	__skb_queue_tail(&sk->back_log, skb);
