@@ -3,7 +3,6 @@
  * Copyright(C) 1995 David S. Miller (davem@caip.rutgers.edu)
  */
 
-#include <asm/openprom.h>
 #include <asm/oplib.h>
 
 static char barg_buf[128];
