@@ -1,4 +1,4 @@
-/* $Id: sunserial.h,v 1.15 1997-09-10 07:53:06 ecd Exp $
+/* $Id: sunserial.h,v 1.16 1997-12-18 02:43:55 ecd Exp $
  * sunserial.h: SUN serial driver infrastructure (including keyboards).
  *
  * Copyright (C) 1997  Eddie C. Dost  (ecd@skynet.be)
@@ -11,6 +11,7 @@
 #include <linux/tty.h>
 #include <linux/kd.h>
 #include <linux/kbd_kern.h>
+#include <linux/console.h>
 
 struct initfunc {
 	int		(*init) (void);
@@ -19,9 +20,8 @@ struct initfunc {
 
 struct sunserial_operations {
 	struct initfunc	*rs_init;
-	void		(*rs_cons_hook) (int, int, int);
 	void		(*rs_kgdb_hook) (int);
-	unsigned long	(*rs_console_init) (unsigned long);
+	long		(*serial_console_init) (long, long);
 	void		(*rs_change_mouse_baud) (int);
 	int		(*rs_read_proc) (char *, char **, off_t, int, int *, void *);
 };
@@ -41,7 +41,8 @@ extern struct sunkbd_operations kbd_ops;
 extern void sunserial_setinitfunc(unsigned long *, int (*) (void));
 extern void sunkbd_setinitfunc(unsigned long *, int (*) (void));
 
-extern void sunserial_console_termios(struct termios *);
+extern int serial_console;
+extern void sunserial_console_termios(struct console *);
 
 #ifdef CONFIG_PCI
 extern void sunkbd_install_keymaps(unsigned long *, ushort **, unsigned int, char *,

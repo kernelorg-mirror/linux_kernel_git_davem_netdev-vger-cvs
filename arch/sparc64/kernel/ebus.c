@@ -1,4 +1,4 @@
-/* $Id: ebus.c,v 1.13 1997-10-29 07:36:11 ecd Exp $
+/* $Id: ebus.c,v 1.14 1997-12-18 02:42:48 ecd Exp $
  * ebus.c: PCI to EBus bridge device.
  *
  * Copyright (C) 1997  Eddie C. Dost  (ecd@skynet.be)
@@ -29,8 +29,8 @@
 struct linux_ebus *ebus_chain = 0;
 
 extern void prom_ebus_ranges_init(struct linux_ebus *);
-extern unsigned long rs_console_init(unsigned long memory_start);
 extern unsigned long pci_console_init(unsigned long memory_start);
+extern long sab82532_console_init(long kmem_start, long kmem_end);
 
 #ifdef CONFIG_SUN_OPENPROMIO
 extern int openprom_init(void);
@@ -328,7 +328,7 @@ __initfunc(unsigned long ebus_init(unsigned long memory_start,
 		++num_ebus;
 	}
 
-	memory_start = rs_console_init(memory_start);
+	memory_start = sab82532_console_init(memory_start, memory_end);
 	memory_start = pci_console_init(memory_start);
 
 #ifdef CONFIG_SUN_OPENPROMIO

@@ -281,10 +281,6 @@ extern void pnp_isa_setup(char *str, int *ints);
 #endif
 #endif
 
-#ifdef __sparc__
-extern int serial_console;
-#endif
-
 /*
  * Boot command-line arguments
  */

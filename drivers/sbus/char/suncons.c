@@ -1,4 +1,4 @@
-/* $Id: suncons.c,v 1.74 1997-10-06 02:17:48 davem Exp $
+/* $Id: suncons.c,v 1.75 1997-12-18 02:43:50 ecd Exp $
  * suncons.c: Sparc platform console generic layer.
  *
  * Copyright (C) 1997 David S. Miller (davem@caip.rutgers.edu)
@@ -321,12 +321,17 @@ __initfunc(static unsigned long finish_console_init(unsigned long memory_start))
 extern void pci_console_inithook(void);
 #endif
 
+__initfunc(int con_is_present(void))
+{
+	return serial_console ? 0 : 1;
+}
+
 __initfunc(unsigned long sun_console_init(unsigned long memory_start))
 {
 	int i;
 
 	/* Nothing to do in this case. */
-	if(serial_console)
+	if (!con_is_present())
 		return memory_start;
 
 	fbinfo = (fbinfo_t *)memory_start;
@@ -356,7 +361,7 @@ extern int pci_console_probe(void);
 __initfunc(unsigned long pci_console_init(unsigned long memory_start))
 {
 	/* Nothing to do in this case. */
-	if(serial_console)
+	if (!con_is_present())
 		return memory_start;
 
 	if(pci_console_probe()) {
@@ -367,8 +372,6 @@ __initfunc(unsigned long pci_console_init(unsigned long memory_start))
 	memory_start = finish_console_init(memory_start);
 
 	con_type_init_finish();
-	register_console(&vt_console_driver);
-
 	return memory_start;
 }
 #endif
