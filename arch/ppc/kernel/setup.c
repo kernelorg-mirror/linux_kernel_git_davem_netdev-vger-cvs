@@ -1,5 +1,5 @@
 /*
- * $Id: setup.c,v 1.26 1997/09/21 23:31:11 cort Exp $
+ * $Id: setup.c,v 1.27 1997/09/24 03:55:50 cort Exp $
  * Common prep/pmac/chrp boot and setup code.
  */
 
@@ -172,8 +172,12 @@ int get_cpuinfo(char *buffer)
 		case 7:
 			len += sprintf(len+buffer, "603ev\n");
 			break;
+		case 9:
+			len += sprintf(len+buffer, "604e\n");
+			break;
 		default:
-			len += sprintf(len+buffer, "unknown\n");
+			len += sprintf(len+buffer, "unknown (%d)\n",
+				       _get_PVR()>>16);
 			break;
 		}
 
