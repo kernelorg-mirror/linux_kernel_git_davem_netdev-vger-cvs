@@ -44,6 +44,7 @@
 #include <linux/sched.h>
 #include <linux/rtnetlink.h>
 #include <asm/io.h>
+#include <asm/irq.h>
 #include <asm/uaccess.h>
 
 /* These identify the driver base version and may not be removed. */
