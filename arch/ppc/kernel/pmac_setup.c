@@ -94,7 +94,7 @@ pmac_setup_arch(unsigned long *memory_start_p, unsigned long *memory_end_p)
 
 	ohare_init();
 
-#ifdef CONFIG_ABSTRACT_CONSOLE
+#ifdef CONFIG_FB
 	/* Frame buffer device based console */
 	conswitchp = &fb_con;
 #endif
