@@ -31,6 +31,12 @@
 #include "hosts.h"
 #include "mesh.h"
 
+/*
+ * To do:
+ * - handle aborts correctly
+ * - retry arbitration if lost (unless higher levels do this for us)
+ */
+
 #if 1
 #undef KERN_DEBUG
 #define KERN_DEBUG KERN_WARNING
@@ -62,7 +68,7 @@ struct proc_dir_entry proc_scsi_mesh = {
 #define N_DBG_LOG	50
 #define N_DBG_SLOG	20
 #define NUM_DBG_EVENTS	13
-#define	DBG_USE_TB		/* bombs on 601 */
+#undef	DBG_USE_TB		/* bombs on 601 */
 
 struct dbglog {
 	char	*fmt;
@@ -175,6 +181,7 @@ static void mesh_init(struct mesh_state *);
 static int mesh_notify_reboot(struct notifier_block *, unsigned long, void *);
 static void mesh_dump_regs(struct mesh_state *);
 static void mesh_start(struct mesh_state *);
+static void mesh_start_cmd(struct mesh_state *, Scsi_Cmnd *);
 static void finish_cmds(void *);
 static void add_sdtr_msg(struct mesh_state *);
 static void set_sdtr(struct mesh_state *, int, int);
@@ -189,11 +196,12 @@ static void handle_error(struct mesh_state *);
 static void handle_exception(struct mesh_state *);
 static void mesh_interrupt(int, void *, struct pt_regs *);
 static void handle_msgin(struct mesh_state *);
-static void mesh_done(struct mesh_state *);
+static void mesh_done(struct mesh_state *, int);
 static void mesh_completed(struct mesh_state *, Scsi_Cmnd *);
 static void set_dma_cmds(struct mesh_state *, Scsi_Cmnd *);
 static void halt_dma(struct mesh_state *);
 static int data_goes_out(Scsi_Cmnd *);
+static void do_abort(struct mesh_state *ms);
 
 static struct notifier_block mesh_notifier = {
 	mesh_notify_reboot,
@@ -307,16 +315,6 @@ mesh_queue(Scsi_Cmnd *cmd, void (*done)(Scsi_Cmnd *))
 {
 	unsigned long flags;
 	struct mesh_state *ms;
-
-#if 0
-	if (data_goes_out(cmd)) {
-		printk(KERN_DEBUG "mesh_queue %p: command is", cmd);
-		for (i = 0; i < cmd->cmd_len; ++i)
-			printk(" %.2x", cmd->cmnd[i]);
-		printk("\n" KERN_DEBUG "use_sg=%d request_bufflen=%d request_buffer=%p\n",
-		       cmd->use_sg, cmd->request_bufflen, cmd->request_buffer);
-	}
-#endif
 
 	cmd->scsi_done = done;
 	cmd->host_scribble = NULL;
@@ -479,26 +477,39 @@ static void
 mesh_start(struct mesh_state *ms)
 {
 	Scsi_Cmnd *cmd, *prev, *next;
-	volatile struct mesh_regs *mr = ms->mesh;
 
-	if (ms->phase != idle || ms->current_req != NULL)
-		panic("inappropriate mesh_start (ms=%p)", ms);
-
-	prev = NULL;
-	for (cmd = ms->request_q; ; cmd = (Scsi_Cmnd *) cmd->host_scribble) {
-		if (cmd == NULL)
-			return;
-		if (ms->tgts[cmd->target].current_req == NULL)
-			break;
-		prev = cmd;
+	if (ms->phase != idle || ms->current_req != NULL) {
+		printk(KERN_ERR "inappropriate mesh_start (phase=%d, ms=%p)",
+		       ms->phase, ms);
+		return;
 	}
-	next = (Scsi_Cmnd *) cmd->host_scribble;
-	if (prev == NULL)
-		ms->request_q = next;
-	else
-		prev->host_scribble = (void *) next;
-	if (next == NULL)
-		ms->request_qtail = prev;
+
+	while (ms->phase == idle) {
+		prev = NULL;
+		for (cmd = ms->request_q; ; cmd = (Scsi_Cmnd *) cmd->host_scribble) {
+			if (cmd == NULL)
+				return;
+			if (ms->tgts[cmd->target].current_req == NULL)
+				break;
+			prev = cmd;
+		}
+		next = (Scsi_Cmnd *) cmd->host_scribble;
+		if (prev == NULL)
+			ms->request_q = next;
+		else
+			prev->host_scribble = (void *) next;
+		if (next == NULL)
+			ms->request_qtail = prev;
+
+		mesh_start_cmd(ms, cmd);
+	}
+}
+
+static void
+mesh_start_cmd(struct mesh_state *ms, Scsi_Cmnd *cmd)
+{
+	volatile struct mesh_regs *mr = ms->mesh;
+	int t;
 
 	ms->current_req = cmd;
 	ms->tgts[cmd->target].data_goes_out = data_goes_out(cmd);
@@ -516,16 +527,6 @@ mesh_start(struct mesh_state *ms)
 	}
 #endif
 
-#ifdef MESH_DBG
-	ms->tgts[cmd->target].n_log = 0;
-	dlog(ms, "start cmd=%x", (int) cmd);
-	dlog(ms, "about to arb, intr/exc/err/fc=%.8x",
-	     MKWORD(mr->interrupt, mr->exception, mr->error, mr->fifo_count));
-#endif
-
-	/* Off we go */
-	out_8(&mr->sequence, SEQ_ARBITRATE);
-
 	ms->phase = arbitrating;
 	ms->msgphase = msg_none;
 	ms->data_ptr = 0;
@@ -537,6 +538,116 @@ mesh_start(struct mesh_state *ms)
 	ms->tgts[cmd->target].saved_ptr = 0;
 	ms->stat = DID_OK;
 	ms->aborting = 0;
+#ifdef MESH_DBG
+	ms->tgts[cmd->target].n_log = 0;
+	dlog(ms, "start cmd=%x", (int) cmd);
+#endif
+
+	/* Off we go */
+	dlog(ms, "about to arb, intr/exc/err/fc=%.8x",
+	     MKWORD(mr->interrupt, mr->exception, mr->error, mr->fifo_count));
+	out_8(&mr->interrupt, INT_CMDDONE);
+	out_8(&mr->sequence, SEQ_ENBRESEL);
+	udelay(1);
+
+	if (mr->bus_status1 & (BS1_BSY | BS1_SEL)) {
+		/*
+		 * Some other device has the bus or is arbitrating for it -
+		 * probably a target which is about to reselect us.
+		 */
+		dlog(ms, "busy b4 arb, intr/exc/err/fc=%.8x",
+		     MKWORD(mr->interrupt, mr->exception,
+			    mr->error, mr->fifo_count));
+		for (t = 100; t > 0; --t) {
+			if ((mr->bus_status1 & (BS1_BSY | BS1_SEL)) == 0)
+				break;
+			if (in_8(&mr->interrupt) != 0) {
+				dlog(ms, "intr b4 arb, intr/exc/err/fc=%.8x",
+				     MKWORD(mr->interrupt, mr->exception,
+					    mr->error, mr->fifo_count));
+				mesh_interrupt(0, (void *)ms, 0);
+				if (ms->phase != arbitrating)
+					return;
+			}
+			udelay(1);
+		}
+		if (mr->bus_status1 & (BS1_BSY | BS1_SEL)) {
+			/* XXX should try again in a little while */
+			ms->stat = DID_BUS_BUSY;
+			ms->phase = idle;
+			mesh_done(ms, 0);
+			return;
+		}
+	}
+
+	/*
+	 * Apparently the mesh has a bug where it will assert both its
+	 * own bit and the target's bit on the bus during arbitration.
+	 */
+	out_8(&mr->dest_id, mr->source_id);
+
+	/*
+	 * There appears to be a race with reselection sometimes,
+	 * where a target reselects us just as we issue the
+	 * arbitrate command.  It seems that then the arbitrate
+	 * command just hangs waiting for the bus to be free
+	 * without giving us a reselection exception.
+	 * The only way I have found to get it to respond correctly
+	 * is this: disable reselection before issuing the arbitrate
+	 * command, then after issuing it, if it looks like a target
+	 * is trying to reselect us, reset the mesh and then enable
+	 * reselection.
+	 */
+	out_8(&mr->sequence, SEQ_DISRESEL);
+	if (in_8(&mr->interrupt) != 0) {
+		dlog(ms, "intr after disresel, intr/exc/err/fc=%.8x",
+		     MKWORD(mr->interrupt, mr->exception,
+			    mr->error, mr->fifo_count));
+		mesh_interrupt(0, (void *)ms, 0);
+		if (ms->phase != arbitrating)
+			return;
+		dlog(ms, "after intr after disresel, intr/exc/err/fc=%.8x",
+		     MKWORD(mr->interrupt, mr->exception,
+			    mr->error, mr->fifo_count));
+	}
+
+	out_8(&mr->sequence, SEQ_ARBITRATE);
+
+	for (t = 30; t > 0; --t) {
+		if (in_8(&mr->interrupt) != 0)
+			break;
+		udelay(1);
+	}
+	dlog(ms, "after arb, intr/exc/err/fc=%.8x",
+	     MKWORD(mr->interrupt, mr->exception, mr->error, mr->fifo_count));
+	if (mr->interrupt == 0 && (mr->bus_status1 & BS1_SEL)
+	    && (mr->bus_status0 & BS0_IO)) {
+		/* looks like a reselection - try resetting the mesh */
+		dlog(ms, "resel? after arb, intr/exc/err/fc=%.8x",
+		     MKWORD(mr->interrupt, mr->exception, mr->error, mr->fifo_count));
+		out_8(&mr->sequence, SEQ_RESETMESH);
+		udelay(10);
+		out_8(&mr->interrupt, INT_ERROR | INT_EXCEPTION | INT_CMDDONE);
+		out_8(&mr->intr_mask, INT_ERROR | INT_EXCEPTION | INT_CMDDONE);
+		out_8(&mr->sequence, SEQ_ENBRESEL);
+		for (t = 10; t > 0 && mr->interrupt == 0; --t)
+			udelay(1);
+		dlog(ms, "tried reset after arb, intr/exc/err/fc=%.8x",
+		     MKWORD(mr->interrupt, mr->exception, mr->error, mr->fifo_count));
+#ifndef MESH_MULTIPLE_HOSTS
+		if (mr->interrupt == 0 && (mr->bus_status1 & BS1_SEL)
+		    && (mr->bus_status0 & BS0_IO)) {
+			printk(KERN_ERR "mesh: controller not responding"
+			       " to reselection!\n");
+			/*
+			 * If this is a target reselecting us, and the
+			 * mesh isn't responding, the higher levels of
+			 * the scsi code will eventually time out and
+			 * reset the bus.
+			 */
+		}
+#endif
+	}
 }
 
 static void
@@ -664,12 +775,25 @@ start_phase(struct mesh_state *ms)
 		out_8(&mr->count_hi, 0);
 		out_8(&mr->sequence, SEQ_FLUSHFIFO);
 		udelay(1);
-		if (ms->n_msgout == 1) {
-			out_8(&mr->count_lo, 1);
-			out_8(&mr->sequence, SEQ_MSGOUT + SEQ_ACTIVE_NEG);
+		/*
+		 * If ATN is not already asserted, we assert it, then
+		 * issue a SEQ_MSGOUT to get the mesh to drop ACK.
+		 */
+		if ((mr->bus_status0 & BS0_ATN) == 0) {
+			out_8(&mr->bus_status0, BS0_ATN); /* explicit ATN */
 			udelay(1);
-			out_8(&mr->fifo, ms->msgout[0]);
-			ms->msgphase = msg_out_last;
+			out_8(&mr->count_lo, 1);
+			out_8(&mr->sequence, SEQ_MSGOUT + seq);
+			out_8(&mr->bus_status0, 0); /* release explicit ATN */
+		}
+		if (ms->n_msgout == 1) {
+			/*
+			 * We can't issue the SEQ_MSGOUT without ATN
+			 * until the target has asserted REQ.  The logic
+			 * in cmd_complete handles both situations:
+			 * REQ already asserted or not.
+			 */
+			cmd_complete(ms);
 		} else {
 			out_8(&mr->count_lo, ms->n_msgout - 1);
 			out_8(&mr->sequence, SEQ_MSGOUT + seq);
@@ -874,6 +998,10 @@ cmd_complete(struct mesh_state *ms)
 
 	case msg_none:
 		switch (ms->phase) {
+		case idle:
+			printk(KERN_ERR "mesh: interrupt in idle phase?\n");
+			dumpslog(ms);
+			return;
 		case selecting:
 			ms->msgout[0] = IDENTIFY(ALLOW_RESEL(ms->conn_tgt),
 						 (cmd? cmd->lun: 0));
@@ -935,7 +1063,7 @@ cmd_complete(struct mesh_state *ms)
 			ms->msgphase = msg_in;
 			break;
 		case busfreeing:
-			mesh_done(ms);
+			mesh_done(ms, 1);
 			return;
 		case disconnecting:
 			ms->current_req = 0;
@@ -1005,7 +1133,9 @@ static void phase_mismatch(struct mesh_state *ms)
 	case BP_MSGOUT:
 		ms->msgphase = msg_out;
 		if (ms->n_msgout == 0) {
-			if (ms->last_n_msgout == 0) {
+			if (ms->aborting) {
+				do_abort(ms);
+			} if (ms->last_n_msgout == 0) {
 				printk(KERN_DEBUG "mesh: no msg to repeat\n");
 				ms->msgout[0] = NOP;
 				ms->last_n_msgout = 1;
@@ -1016,7 +1146,7 @@ static void phase_mismatch(struct mesh_state *ms)
 	default:
 		printk(KERN_DEBUG "mesh: unknown scsi phase %x\n", phase);
 		ms->stat = DID_ERROR;
-		mesh_done(ms);
+		mesh_done(ms, 1);
 		return;
 	}
 
@@ -1047,7 +1177,7 @@ reselected(struct mesh_state *ms)
 		break;
 	case busfreeing:
 		ms->phase = reselecting;
-		mesh_done(ms);
+		mesh_done(ms, 0);
 		break;
 	case disconnecting:
 		break;
@@ -1082,6 +1212,8 @@ reselected(struct mesh_state *ms)
 	out_8(&mr->interrupt, INT_ERROR | INT_EXCEPTION | INT_CMDDONE);
 	udelay(1);
 	out_8(&mr->sequence, SEQ_ENBRESEL);
+	udelay(1);
+	out_8(&mr->sync_params, ASYNC_PARAMS);
 
 	/*
 	 * Find out who reselected us.
@@ -1111,6 +1243,7 @@ reselected(struct mesh_state *ms)
 	 */
 	ms->conn_tgt = t;
 	tp = &ms->tgts[t];
+	out_8(&mr->sync_params, tp->sync_params);
 	if (ALLOW_DEBUG(t)) {
 		printk(KERN_DEBUG "mesh: reselected by target %d\n", t);
 		printk(KERN_DEBUG "mesh: saved_ptr=%x goes_out=%d cmd=%p\n",
@@ -1124,7 +1257,6 @@ reselected(struct mesh_state *ms)
 	ms->data_ptr = tp->saved_ptr;
 	dlog(ms, "resel prev tgt=%d", prev);
 	dlog(ms, "resel err/exc=%.4x", MKWORD(0, 0, mr->error, mr->exception));
-	out_8(&mr->sync_params, tp->sync_params);
 	start_phase(ms);
 	return;
 
@@ -1133,7 +1265,6 @@ bogus:
 	dumpslog(ms);
 	ms->data_ptr = 0;
 	ms->aborting = 1;
-	out_8(&mr->sync_params, ASYNC_PARAMS);
 	start_phase(ms);
 }
 
@@ -1176,6 +1307,7 @@ handle_reset(struct mesh_state *ms)
 	out_8(&mr->sequence, SEQ_FLUSHFIFO);
 	udelay(1);
 	out_8(&mr->sync_params, ASYNC_PARAMS);
+	out_8(&mr->sequence, SEQ_ENBRESEL);
 }
 
 static void handle_error(struct mesh_state *ms)
@@ -1211,8 +1343,9 @@ static void handle_error(struct mesh_state *ms)
 			dumplog(ms, ms->conn_tgt);
 			dumpslog(ms);
 		}
+		out_8(&mr->interrupt, INT_CMDDONE);
 		ms->stat = DID_ABORT;
-		mesh_done(ms);
+		mesh_done(ms, 1);
 		return;
 	}
 	if (err & ERR_PARITY) {
@@ -1268,7 +1401,7 @@ static void handle_error(struct mesh_state *ms)
 		return;
 	}
 	ms->stat = DID_ERROR;
-	mesh_done(ms);
+	mesh_done(ms, 1);
 }
 
 static void handle_exception(struct mesh_state *ms)
@@ -1285,11 +1418,11 @@ static void handle_exception(struct mesh_state *ms)
 	} else if (exc == EXC_ARBLOST) {
 		printk(KERN_DEBUG "mesh: lost arbitration\n");
 		ms->stat = DID_BUS_BUSY;
-		mesh_done(ms);
+		mesh_done(ms, 1);
 	} else if (exc == EXC_SELTO) {
 		/* selection timed out */
 		ms->stat = DID_BAD_TARGET;
-		mesh_done(ms);
+		mesh_done(ms, 1);
 	} else if (exc == EXC_PHASEMM) {
 		/* target wants to do something different:
 		   find out what it wants and do it. */
@@ -1318,8 +1451,8 @@ mesh_interrupt(int irq, void *dev_id, struct pt_regs *ptregs)
 		       ms->phase, ms->msgphase);
 #endif
 	while ((intr = in_8(&mr->interrupt)) != 0) {
-		dlog(ms, "interrupt intr/err/exc/fc=%.8x", 
-		     MKWORD(intr, mr->error, mr->exception, mr->fifo_count));
+		dlog(ms, "interrupt intr/err/exc/seq=%.8x", 
+		     MKWORD(intr, mr->error, mr->exception, mr->sequence));
 		if (intr & INT_ERROR) {
 			handle_error(ms);
 		} else if (intr & INT_EXCEPTION) {
@@ -1334,12 +1467,13 @@ mesh_interrupt(int irq, void *dev_id, struct pt_regs *ptregs)
 static void
 handle_msgin(struct mesh_state *ms)
 {
-	int i;
+	int i, code;
 	Scsi_Cmnd *cmd = ms->current_req;
 	struct mesh_target *tp = &ms->tgts[ms->conn_tgt];
 
 	if (ms->n_msgin == 0)
 		return;
+	code = ms->msgin[0];
 	if (ALLOW_DEBUG(ms->conn_tgt)) {
 		printk(KERN_DEBUG "got %d message bytes:", ms->n_msgin);
 		for (i = 0; i < ms->n_msgin; ++i)
@@ -1347,15 +1481,15 @@ handle_msgin(struct mesh_state *ms)
 		printk("\n");
 	}
 	dlog(ms, "msgin msg=%.8x",
-	     MKWORD(ms->n_msgin, ms->msgin[0], ms->msgin[1], ms->msgin[2]));
+	     MKWORD(ms->n_msgin, code, ms->msgin[1], ms->msgin[2]));
 
 	ms->expect_reply = 0;
 	ms->n_msgout = 0;
 	if (ms->n_msgin < msgin_length(ms))
 		goto reject;
 	if (cmd)
-		cmd->SCp.Message = ms->msgin[0];
-	switch (ms->msgin[0]) {
+		cmd->SCp.Message = code;
+	switch (code) {
 	case COMMAND_COMPLETE:
 		break;
 	case EXTENDED_MESSAGE:
@@ -1402,14 +1536,16 @@ handle_msgin(struct mesh_state *ms)
 	case NOP:
 		break;
 	default:
-		if (cmd && IDENTIFY_BASE <= ms->msgin[0]
-		    && ms->msgin[0] <= IDENTIFY_BASE + 7) {
-			i = ms->msgin[0] - IDENTIFY_BASE;
-			if (i != cmd->lun)
+		if (IDENTIFY_BASE <= code && code <= IDENTIFY_BASE + 7) {
+			if (cmd == NULL) {
+				do_abort(ms);
+				ms->msgphase = msg_out;
+			} else if (code != cmd->lun + IDENTIFY_BASE) {
 				printk(KERN_WARNING "mesh: lun mismatch "
 				       "(%d != %d) on reselection from "
 				       "target %d\n", i, cmd->lun,
 				       ms->conn_tgt);
+			}
 			break;
 		}
 		goto reject;
@@ -1428,7 +1564,7 @@ handle_msgin(struct mesh_state *ms)
 }
 
 static void
-mesh_done(struct mesh_state *ms)
+mesh_done(struct mesh_state *ms, int start_next)
 {
 	Scsi_Cmnd *cmd;
 	struct mesh_target *tp = &ms->tgts[ms->conn_tgt];
@@ -1453,7 +1589,7 @@ mesh_done(struct mesh_state *ms)
 		cmd->SCp.this_residual -= ms->data_ptr;
 		mesh_completed(ms, cmd);
 	}
-	if (ms->phase != reselecting) {
+	if (start_next) {
 		out_8(&ms->mesh->sequence, SEQ_ENBRESEL);
 		udelay(1);
 		ms->phase = idle;
@@ -1661,7 +1797,7 @@ static void dumplog(struct mesh_state *ms, int t)
 		printk(KERN_DEBUG "mesh log %d: bs=%.2x%.2x ph=%.2x ",
 		       t, lp->bs1, lp->bs0, lp->phase);
 #ifdef DBG_USE_TB
-		printk(" tb=%10u", lp->tb);
+		printk("tb=%10u ", lp->tb);
 #endif
 		printk(lp->fmt, lp->d);
 		printk("\n");
@@ -1686,7 +1822,7 @@ static void dumpslog(struct mesh_state *ms)
 		printk(KERN_DEBUG "mesh log: bs=%.2x%.2x ph=%.2x t%d ",
 		       lp->bs1, lp->bs0, lp->phase, lp->tgt);
 #ifdef DBG_USE_TB
-		printk(" tb=%10u", lp->tb);
+		printk("tb=%10u ", lp->tb);
 #endif
 		printk(lp->fmt, lp->d);
 		printk("\n");
