@@ -136,7 +136,7 @@ __asm__("mov %w0,%%" #seg: :"r" (tmp)); }
 			goto badframe;
 		restore_i387(buf);
 	}
-	res = current->eax;
+	res = context->eax;
 	unlock_kernel();
 	return res;
 badframe:

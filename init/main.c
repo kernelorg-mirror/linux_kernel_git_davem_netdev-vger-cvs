@@ -209,7 +209,9 @@ extern void ipc_init(void);
 extern void mpp_init(void);
 #endif
 
+#ifdef __sparc__
 extern int serial_console;
+#endif
 
 /*
  * Boot command-line arguments
@@ -1009,13 +1011,17 @@ static int init(void * unused)
 	}
 #endif
 
+#ifdef __sparc__
         if (serial_console == 1) {
                 (void) open("/dev/cua0", O_RDWR, 0);
         } else if (serial_console == 2) {
                 (void) open("/dev/cua1", O_RDWR, 0);
         } else {
+#endif
                 (void) open("/dev/tty1", O_RDWR, 0);
+#ifdef __sparc__
         }
+#endif
 	(void) dup(0);
 	(void) dup(0);
 	

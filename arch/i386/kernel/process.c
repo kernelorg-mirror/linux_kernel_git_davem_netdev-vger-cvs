@@ -595,7 +595,7 @@ asmlinkage int sys_fork(struct pt_regs regs)
 	int ret;
 
 	lock_kernel();
-	ret = do_fork(SIGCHLD, regs.esp, &regs);
+	ret = do_fork(SIGCHLD, regs.esp, &regs, NULL);
 	unlock_kernel();
 	return ret;
 }
@@ -611,7 +611,7 @@ asmlinkage int sys_clone(struct pt_regs regs)
 	newsp = regs.ecx;
 	if (!newsp)
 		newsp = regs.esp;
-	ret = do_fork(clone_flags, newsp, &regs);
+	ret = do_fork(clone_flags, newsp, &regs, NULL);
 	unlock_kernel();
 	return ret;
 }
