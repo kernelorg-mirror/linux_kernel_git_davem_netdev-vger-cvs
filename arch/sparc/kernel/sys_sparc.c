@@ -1,4 +1,4 @@
-/* $Id: sys_sparc.c,v 1.18 1996-07-30 08:23:30 tridge Exp $
+/* $Id: sys_sparc.c,v 1.19 1996-08-19 18:14:17 miguel Exp $
  * linux/arch/sparc/kernel/sys_sparc.c
  *
  * This file contains various random system calls that
@@ -214,7 +214,7 @@ int
 open_namei(const char * pathname, int flag, int mode,
                struct inode ** res_inode, struct inode * base)
 {
-	if (!base && (current->personality & (PER_BSD|PER_SVR4))){
+	if (!base && (current->personality & (PER_BSD|PER_SVR4)) && *pathname == '/'){
 		struct inode *emul_ino;
 		const char   *p = pathname;
 		char *emul_path = current->personality & PER_BSD ? BSD_EMUL : SOL_EMUL;
@@ -245,6 +245,8 @@ c_sys_nis_syscall (struct pt_regs *regs)
 asmlinkage void
 sparc_breakpoint (struct pt_regs *regs)
 {
+        printk ("TRAP: Entering kernel PC=%x, nPC=%x\n", regs->pc, regs->npc);
 	force_sig(SIGTRAP, current);
+	printk ("TRAP: Returning to space: PC=%x nPC=%x\n", regs->pc, regs->npc);
 }
 
