@@ -1,4 +1,4 @@
-/*	$Id: arcnet.c,v 1.31 1997/09/14 08:30:00 davem Exp $
+/*	$Id: arcnet.c,v 1.32 1997/10/28 00:59:44 davem Exp $
 
 	Written 1994-1996 by Avery Pennarun,
 	derived from skeleton.c by Donald Becker.
@@ -17,6 +17,11 @@
         modified by SRC, incorporated herein by reference.
 
 	**********************
+
+	v2.93 ALPHA (97/06/11)
+	  - irq2dev mapping removed.
+	  - Interrupt handler now checks whether dev->priv is non-null in order
+	    to avoid crashes in interrupts which come during card init. [mj]
 
 	v2.92 ALPHA (97/02/09)
 	  - Code cleanup [Martin Mares <mj@atrey.karlin.mff.cuni.cz>]
@@ -162,7 +167,7 @@
 */
 
 static const char *version =
- "arcnet.c: v2.92 97/09/02 Avery Pennarun <apenwarr@bond.net> et al.\n";
+ "arcnet.c: v2.93 97/11/06 Avery Pennarun <apenwarr@bond.net> et al.\n";
 
 #include <linux/module.h>
 #include <linux/config.h>
@@ -925,6 +930,12 @@ arcnet_interrupt(int irq,void *dev_id,struct pt_regs *regs)
 	BUGMSG(D_DURING,"in arcnet_interrupt\n");
 
 	lp=(struct arcnet_local *)dev->priv;
+	if (!lp)
+	  {
+	    BUGLVL(D_DURING)
+	      printk(KERN_DEBUG "arcnet: irq ignored.\n");
+	    return;
+	  }
 
 	/* RESET flag was enabled - if !dev->start, we must clear it right
 	 * away (but nothing else) since inthandler() is never called.
