@@ -68,8 +68,6 @@ typedef unsigned short		ushort;
 typedef unsigned int		uint;
 typedef unsigned long		ulong;
 
-#endif /* __KERNEL_STRICT_NAMES */
-
 #ifndef __BIT_TYPES_DEFINED__
 #define __BIT_TYPES_DEFINED__
 
@@ -80,17 +78,20 @@ typedef		__s16		int16_t;
 typedef		__u32		u_int32_t;
 typedef		__s32		int32_t;
 
+#endif /* !(__BIT_TYPES_DEFINED__) */
+
 typedef		__u8		uint8_t;
 typedef		__u16		uint16_t;
 typedef		__u32		uint32_t;
-#endif
 
 /* Define these unconditionally since the libc5 headers have
  * them commented out.
  */
-typedef		unsigned long long		uint64_t;
-typedef		unsigned long long		u_int64_t;
-typedef		long long		int64_t;
+typedef		__u64		uint64_t;
+typedef		__u64		u_int64_t;
+typedef		__s64		int64_t;
+
+#endif /* __KERNEL_STRICT_NAMES */
 
 /*
  * Below are truly Linux-specific types that should never collide with
