@@ -3080,6 +3080,26 @@ CONFIG_SCSI_DEBUG
   This is primarily of use to people trying to debug the middle and upper
   layers of the scsi subsystem. If unsure, say N.
 
+Fibre Channel support
+CONFIG_FC4
+  This is an experimental support for storage arrays connected to
+  the system using Fibre Optic and the "X3.269-199X Fibre Channel
+  Protocol for SCSI" specification. You'll also need the generic SCSI
+  support, as well as the drivers for the storage array itself and
+  for the interface adapter such as SOC. This subsystem could even
+  serve for IP networking, with some code extensions.
+  If unsure, say N.
+
+Sun SOC
+CONFIG_FC4_SOC
+  Serial Optical Channel is an interface card with one or two Fibre Optic
+  ports, each of which can be connected to a disk array. Only the SBus
+  incarnation of the adapter is supported at the moment.
+
+SparcSTORAGE Array 100 and 200 series
+CONFIG_SCSI_PLUTO
+  If you never bought a disk array made by Sun, go with N.  
+
 Network device support?
 CONFIG_NETDEVICES
   You can say N here in case you don't intend to connect to any other
