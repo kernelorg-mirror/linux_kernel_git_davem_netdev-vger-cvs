@@ -3,6 +3,7 @@
  *
  * Copyright (C) 1998 David S. Miller (davem@redhat.com)
  * Copyright 2001 Jeff Garzik <jgarzik@mandrakesoft.com>
+ * Portions Copyright 2001 Sun Microsystems (thockin@sun.com)
  */
 
 #ifndef _LINUX_ETHTOOL_H
@@ -25,17 +26,18 @@ struct ethtool_cmd {
 	u32	reserved[4];
 };
 
+#define ETHTOOL_BUSINFO_LEN	32
 /* these strings are set to whatever the driver author decides... */
 struct ethtool_drvinfo {
 	u32	cmd;
 	char	driver[32];	/* driver short name, "tulip", "eepro100" */
 	char	version[32];	/* driver version string */
 	char	fw_version[32];	/* firmware version string, if applicable */
-	char	bus_info[32];	/* Bus info for this interface.  For PCI
-				 * devices, use pci_dev->slot_name. */
+	char	bus_info[ETHTOOL_BUSINFO_LEN];	/* Bus info for this IF. */
+				/* For PCI devices, use pci_dev->slot_name. */
 	char	reserved1[32];
 	char	reserved2[28];
-	u32	regdump_len;	/* Amount of data from ETHTOOL_GREGS */
+	u32	regdump_len;	/* Amount of data from ETHTOOL_GREGS (u32s) */
 };
 
 #define SOPASS_MAX	6
@@ -47,10 +49,18 @@ struct ethtool_wolinfo {
 	u8	sopass[SOPASS_MAX]; /* SecureOn(tm) password */
 };
 
-/* for passing arbitrary chunks of data */
-struct ethtool_data {
+/* for passing single values */
+struct ethtool_value {
 	u32	cmd;
-	void	*data;
+	u32	data;
+};
+
+/* for passing big chunks of data */
+struct ethtool_regs {
+	u32	cmd;
+	u32	version; /* driver-specific, indicates different chips/revs */
+	u32	len; /* in u32 increments */
+	u32	data[0];
 };
 
 /* CMDs currently supported */
