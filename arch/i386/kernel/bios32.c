@@ -1,7 +1,7 @@
 /*
  * bios32.c - Low-Level PCI Access
  *
- * $Id: bios32.c,v 1.34 1998/06/10 07:20:29 davem Exp $
+ * $Id: bios32.c,v 1.35 1998/06/10 09:46:05 mj Exp $
  *
  * Copyright 1993, 1994 Drew Eckhardt
  *      Visionary Computing
@@ -543,7 +543,7 @@ __initfunc(static int check_pcibios(void))
 		pci_indirect.address = pcibios_entry + PAGE_OFFSET;
 
 		save_flags(flags); cli();
-		__asm__ __volatile__(
+		__asm__(
 			"lcall (%%edi)\n\t"
 			"jc 1f\n\t"
 			"xor %%ah, %%ah\n"
