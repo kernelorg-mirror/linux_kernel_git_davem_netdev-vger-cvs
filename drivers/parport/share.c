@@ -125,7 +125,7 @@ static void attach_driver_chain(struct parport *port)
 	spin_unlock (&driverlist_lock);
 
 	for (count = 0; count < i; count++)
-		(*attach[count])(port);
+		(*attach[count]) (port);
 
 	kfree (attach);
 }
@@ -180,6 +180,9 @@ int parport_register_driver (struct parport_driver *drv)
 	struct parport **ports;
 	int count = 0, i;
 
+	if (!portlist)
+		get_lowlevel_driver ();
+
 	/* We have to take the portlist lock for this to be sure
 	 * that port is valid for the duration of the callback. */
 
@@ -213,9 +216,6 @@ int parport_register_driver (struct parport_driver *drv)
 	drv->next = driver_chain;
 	driver_chain = drv;
 	spin_unlock (&driverlist_lock);
-
-	if (!portlist)
-		get_lowlevel_driver ();
 
 	return 0;
 }

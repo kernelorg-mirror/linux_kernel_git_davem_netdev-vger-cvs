@@ -1,4 +1,4 @@
-/* $Id$
+/* $Id: sh_bios.c,v 1.1 2000/07/26 01:03:56 davem Exp $
  *
  *  linux/arch/sh/kernel/sh_bios.c
  *  C interface for trapping into the standard LinuxSH BIOS.
@@ -7,7 +7,7 @@
  *
  */
 
-#include <config/sh/standard/bios.h>
+#include <linux/config.h>
 #include <asm/sh_bios.h>
 
 #ifdef CONFIG_SH_STANDARD_BIOS
