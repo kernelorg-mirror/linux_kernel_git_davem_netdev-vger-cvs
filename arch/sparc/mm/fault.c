@@ -1,4 +1,4 @@
-/* $Id: fault.c,v 1.81 1996-12-06 01:36:13 ecd Exp $
+/* $Id: fault.c,v 1.82 1996-12-06 06:45:30 ecd Exp $
  * fault.c:  Page fault handlers for the Sparc.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -255,7 +255,7 @@ bad_area:
 		printk(KERN_ALERT "Unable to handle kernel NULL "
 		       "pointer dereference");
 	} else {
-		printk(KERN_ALERT "Unable to handle kernel paging request ");
+		printk(KERN_ALERT "Unable to handle kernel paging request "
 		       "at virtual address %08lx\n", address);
 	}
 	printk(KERN_ALERT "tsk->mm->context = %08lx\n",
