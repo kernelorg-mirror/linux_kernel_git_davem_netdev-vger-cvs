@@ -1,6 +1,6 @@
 /* -*- linux-c -*-
  *
- *	$Id: sysrq.c,v 1.4 1997/07/17 11:54:15 mj Exp $
+ *	$Id: sysrq.c,v 1.5 1997/10/14 22:53:07 davem Exp $
  *
  *	Linux Magic System Request Key Hacks
  *
@@ -19,6 +19,7 @@
 #include <linux/reboot.h>
 #include <linux/sysrq.h>
 #include <linux/kbd_kern.h>
+#include <linux/quotaops.h>
 #include <asm/ptrace.h>
 #include <asm/smp_lock.h>
 
