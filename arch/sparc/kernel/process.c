@@ -1,4 +1,4 @@
-/*  $Id: process.c,v 1.133 1999-03-24 11:42:30 davem Exp $
+/*  $Id: process.c,v 1.134 1999-04-02 02:26:55 davem Exp $
  *  linux/arch/sparc/kernel/process.c
  *
  *  Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -379,10 +379,17 @@ void flush_thread(void)
 
 	/* Now, this task is no longer a kernel thread. */
 	current->tss.current_ds = USER_DS;
-	if (current->tss.flags & SPARC_FLAG_KTHREAD) {
+	if (current->tss.flags & SPARC_FLAG_KTHREAD)
 		current->tss.flags &= ~SPARC_FLAG_KTHREAD;
-		switch_to_context(current);
-	}
+
+	/* Exec'ing out of a vfork() shared address space is
+	 * tricky on sparc32.  exec_mmap will not set the mmu
+	 * context because it sets the new current->mm after
+	 * calling init_new_context and activate_context is
+	 * a nop on sparc32, so we gotta catch it here.  And
+	 * clone()'s had the same problem.  -DaveM
+	 */
+	switch_to_context(current);
 }
 
 static __inline__ void copy_regs(struct pt_regs *dst, struct pt_regs *src)
