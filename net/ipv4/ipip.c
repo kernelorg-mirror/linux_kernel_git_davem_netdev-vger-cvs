@@ -1,7 +1,7 @@
 /*
  *	Linux NET3:	IP/IP protocol decoder. 
  *
- *	Version: $Id: ipip.c,v 1.18 1997-11-06 19:24:25 kuznet Exp $
+ *	Version: $Id: ipip.c,v 1.19 1997-11-08 17:50:21 kuznet Exp $
  *
  *	Authors:
  *		Sam Lantinga (slouken@cs.ucdavis.edu)  02/01/95
@@ -608,8 +608,13 @@ ipip_tunnel_ioctl (struct device *dev, struct ifreq *ifr, int cmd)
 	switch (cmd) {
 	case SIOCGETTUNNEL:
 		t = NULL;
-		if (dev == &ipip_fb_tunnel_dev)
+		if (dev == &ipip_fb_tunnel_dev) {
+			if (copy_from_user(&p, ifr->ifr_ifru.ifru_data, sizeof(p))) {
+				err = -EFAULT;
+				break;
+			}
 			t = ipip_tunnel_locate(&p, 0);
+		}
 		if (t == NULL)
 			t = (struct ip_tunnel*)dev->priv;
 		memcpy(&p, &t->parms, sizeof(p));
