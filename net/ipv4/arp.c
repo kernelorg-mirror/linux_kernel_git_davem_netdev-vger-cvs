@@ -1,6 +1,6 @@
 /* linux/net/inet/arp.c
  *
- * Version:	$Id: arp.c,v 1.71 1998-10-10 19:05:39 davem Exp $
+ * Version:	$Id: arp.c,v 1.72 1998-10-21 05:31:11 davem Exp $
  *
  * Copyright (C) 1994 by Florian  La Roche
  *
@@ -1027,7 +1027,7 @@ int arp_get_info(char *buffer, char **start, off_t offset, int length, int dummy
 				"%-17s0x%-10x0x%-10x%s",
 				in_ntoa(*(u32*)n->key),
 				hatype,
-				ATF_PUBL|ATF_PERM,       
+				ATF_PUBL|ATF_PERM|ATF_COM,       
 				"00:00:00:00:00:00");
 			size += sprintf(buffer+len+size,
 				 "     %-17s %s\n",
