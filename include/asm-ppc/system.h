@@ -1,6 +1,8 @@
 #ifndef __PPC_SYSTEM_H
 #define __PPC_SYSTEM_H
 
+#include <linux/kdev_t.h>
+
 #define mb()  __asm__ __volatile__ ("sync" : : : "memory")
 
 #define __save_flags(flags)	({\
@@ -25,7 +27,7 @@ extern void _enable_interrupts(int);
 extern void flush_instruction_cache(void);
 extern void hard_reset_now(void);
 extern void poweroff_now(void);
-extern void note_bootable_part(unsigned int);
+extern void note_bootable_part(kdev_t, int);
 extern int sd_find_target(void *, int);
 extern int _get_PVR(void);
 extern void via_cuda_init(void);
