@@ -94,8 +94,6 @@ static struct adb_controller	cuda_controller = {
 	cuda_poll
 };
 
-__openfirmware
-
 void
 find_via_cuda()
 {
