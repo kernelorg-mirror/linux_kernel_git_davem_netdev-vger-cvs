@@ -93,6 +93,10 @@ __initfunc(void amiga_init_IRQ(void))
 	for (i = 0; i < AMI_IRQS; i++)
 		ami_ablecount[i] = 0;
 
+	/* turn off PCMCIA interrupts */
+	if (AMIGAHW_PRESENT(PCMCIA))
+		pcmcia_disable_irq();
+
 	/* turn off all interrupts... */
 	custom.intena = 0x7fff;
 	custom.intreq = 0x7fff;

@@ -719,6 +719,9 @@ static struct kernel_param cooked_params[] __initdata = {
 #if defined(CONFIG_GVP11_SCSI)
 	{ "gvp11=", gvp11_setup },
 #endif
+#ifdef CONFIG_MAC_SCSI
+	{ "mac5380=", mac_scsi_setup },
+#endif
 #ifdef CONFIG_CYCLADES
 	{ "cyclades=", cy_setup },
 #endif

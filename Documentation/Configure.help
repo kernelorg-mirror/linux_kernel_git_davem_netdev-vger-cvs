@@ -8820,6 +8820,35 @@ CONFIG_ZORRO
   Note that even if you say N here, you can still use your expansion
   cards. If in doubt, say Y.
 
+Amiga OCS chipset support
+CONFIG_AMIFB_OCS
+  This enables support for the original Agnus and Denise video chips,
+  found in the Amiga 1000 and most A500's and A2000's.  If you intend
+  to run Linux on any of these systems, say Y; otherwise say N.
+
+Amiga ECS chipset support
+CONFIG_AMIFB_ECS
+  This enables support for the Enhanced Chip Set, found in later
+  A500's, later A2000's, the A600, the A3000, the A3000T and CDTV.  If
+  you intend to run Linux on any of these systems, say Y; otherwise
+  say N.
+
+Amiga AGA chipset support
+CONFIG_AMIFB_AGA
+  This enables support for the Advanced Graphics Architecture (also
+  known as the AGA or AA) Chip Set, found in the A1200, A4000, A4000T
+  and CD32.  If you intend to run Linux on any of these systems, say Y;
+  otherwise say N.
+
+Amiga Cybervision support
+CONFIG_FB_CYBER
+  This enables support for the Cybervision 64 graphics card from Phase5.
+  Please note that its use is not all that intuitive (i.e. if you have
+  any questions, be sure to ask!).  Say N unless you have a Cybervision
+  64 or plan to get one before you next recompile the kernel.
+  Please note that this driver DOES NOT support the Cybervision 64 3D
+  card at present, as they use incompatible video chips.
+
 Amiga GSP (TMS340x0) support
 CONFIG_AMIGA_GSP
   Include support for Amiga graphics cards that use the Texas
@@ -8837,6 +8866,16 @@ CONFIG_GSP_A2410
   Include support in the kernel for the Commodore/University of Lowell
   A2410 graphics card.  If you have one, say Y; otherwise, say N.
 
+Amiga Zorro II ramdisk support
+CONFIG_AMIGA_Z2RAM
+  This enables support for using Chip RAM and Zorro II RAM as a
+  ramdisk or as a swap partition.  Say Y if you want to include this
+  driver in the kernel.  This driver is also available as a module ( =
+  code which can be inserted in and removed from the running kernel
+  whenever you want). The module is called z2ram.o. If you want to
+  compile it as a module, say M here and read
+  Documentation/modules.txt.
+
 Atari ST-RAM swap support
 CONFIG_STRAM_SWAP
   This enables support for using (parts of) ST-RAM as swap space,
@@ -8848,16 +8887,6 @@ CONFIG_STRAM_SWAP
   for device driver modules (e.g. floppy, ACSI, SLM printer, DMA
   sound). The probability that such allocations at module load time
   fail is drastically reduced.
-
-Amiga Zorro II ramdisk support
-CONFIG_AMIGA_Z2RAM
-  This enables support for using Chip RAM and Zorro II RAM as a
-  ramdisk or as a swap partition.  Say Y if you want to include this
-  driver in the kernel.  This driver is also available as a module ( =
-  code which can be inserted in and removed from the running kernel
-  whenever you want). The module is called z2ram.o. If you want to
-  compile it as a module, say M here and read
-  Documentation/modules.txt.
 
 Atari ACSI support
 CONFIG_ATARI_ACSI
@@ -8962,7 +8991,7 @@ CONFIG_ATARI_SCSI
   read Documentation/modules.txt.  This driver supports both styles of
   NCR integration into the system: the TT style (separate DMA), and
   the Falcon style (via ST-DMA, replacing ACSI). It does NOT support
-  other schemes.
+  other schemes, like in the Hades (without DMA).
 
 Long delays for Toshiba CD-ROMs
 CONFIG_ATARI_SCSI_TOSHIBA_DELAY

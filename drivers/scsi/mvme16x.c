@@ -53,7 +53,7 @@ int mvme16x_scsi_detect(Scsi_Host_Template *tpnt)
     clock = 66000000;	/* 66MHz SCSI Clock */
 
     ncr53c7xx_init(tpnt, 0, 710, (u32)0xfff47000,
-			0, 0x55, DMA_NONE,
+			0, MVME16x_IRQ_SCSI, DMA_NONE,
 			options, clock);
     called = 1;
     return 1;

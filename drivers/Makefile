@@ -3,13 +3,19 @@
 #
 # Note! Dependencies are done automagically by 'make dep', which also
 # removes any old dependencies. DON'T put your own dependencies here
-# unless it's something special (not a .c file)
+# unless it's something special (not a .c file).
 #
 # Note 2! The CFLAGS definitions are now in the main makefile.
 
 SUB_DIRS     := block char net misc sound
 MOD_SUB_DIRS := $(SUB_DIRS) sbus
-ALL_SUB_DIRS := $(SUB_DIRS) pci scsi sbus cdrom isdn pnp macintosh video fc4
+ALL_SUB_DIRS := $(SUB_DIRS) pci scsi sbus cdrom isdn pnp \
+				 macintosh video dio zorro fc4
+
+ifdef CONFIG_DIO
+SUB_DIRS += dio
+MOD_SUB_DIRS += dio
+endif
 
 ifdef CONFIG_PCI
 SUB_DIRS += pci

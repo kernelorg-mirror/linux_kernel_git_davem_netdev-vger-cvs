@@ -1,5 +1,5 @@
-#ifndef _ASM_M68K_AMIFD_H
-#define _ASM_M68K_AMIFD_H
+#ifndef _AMIFD_H
+#define _AMIFD_H
 
 /* Definitions for the Amiga floppy driver */
 
