@@ -1,5 +1,5 @@
 /*
- * $Id: idle.c,v 1.39 1998/06/10 13:50:22 cort Exp $
+ * $Id: idle.c,v 1.40 1998/06/10 14:31:48 cort Exp $
  *
  * Idle daemon for PowerPC.  Idle daemon will handle any action
  * that needs to be taken when the system becomes idle.
@@ -216,13 +216,16 @@ unsigned long get_zero_page_fast(void)
  * reschedule()'s in here so when we return we know we've
  * zero'd all we need to for now.
  */
+int zero_cache_water[2] = { 25, 96 }; /* high and low water marks for zero cache */
 void zero_paged(void)
 {
 	unsigned long pageptr = 0;	/* current page being zero'd */
 	unsigned long bytecount = 0;  
 	pte_t *pte;
-	
-	while ( (zero_cache_sz <= PAGE_THRESHOLD) && (!need_resched) )
+
+	if ( zero_cache_sz >= zero_cache_water[0] )
+		return;
+	while ( (zero_cache_sz < zero_cache_water[1]) && (!need_resched) )
 	{
 		/*
 		 * Mark a page as reserved so we can mess with it

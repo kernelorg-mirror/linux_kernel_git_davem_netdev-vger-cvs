@@ -402,7 +402,6 @@ extern struct pgtable_cache_struct {
 
 #define zero_quicklist (quicklists.zero_cache)
 #define zero_cache_sz  (quicklists.zero_sz)
-#define PAGE_THRESHOLD 96       /* how many pages to keep pre-zero'd */
 
 /* return a pre-zero'd page from the list, return NULL if none available -- Cort */
 extern unsigned long get_zero_page_fast(void);
