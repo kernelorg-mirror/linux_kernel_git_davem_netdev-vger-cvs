@@ -875,13 +875,9 @@ sun4c_continue_boot:
 
 /* Here we go */
 
-#ifndef CONFIG_SUN4M
-		/* paul@sfe.com.au */
-		/* Look into traps later :( */
 		set	C_LABEL(trapbase), %g3
 		wr	%g3, 0x0, %tbr
 		WRITE_PAUSE
-#endif
 
 
 /* First we call init_prom() to set up romvec, then off to start_kernel() */
