@@ -78,7 +78,8 @@ struct pseg_list {
 	unsigned long vaddr;    /* Where the pseg is mapped. */
 	unsigned char context;  /* The context in which it is mapped. */
 	unsigned char pseg;     /* The pseg itself. */
-	unsigned int ref_cnt;   /* For locked kernel psegs. */
+        unsigned ref_cnt:21,
+                 hardlock:1;
 };
 
 extern char *sun4c_lockarea(char *vaddr, unsigned long size);
