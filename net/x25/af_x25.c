@@ -409,6 +409,9 @@ static int x25_getsockopt(struct socket *sock, int level, int optname,
 
 	len = min(len, sizeof(int));
 
+	if (len < 0)
+		return -EINVAL;
+		
 	if (put_user(len, optlen))
 		return -EFAULT;
 

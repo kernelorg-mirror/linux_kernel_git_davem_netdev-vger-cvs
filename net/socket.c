@@ -1321,7 +1321,10 @@ asmlinkage long sys_setsockopt(int fd, int level, int optname, char *optval, int
 {
 	int err;
 	struct socket *sock;
-	
+
+	if (optlen < 0)
+		return -EINVAL;
+			
 	if ((sock = sockfd_lookup(fd, &err))!=NULL)
 	{
 		if (level == SOL_SOCKET)
