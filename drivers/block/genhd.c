@@ -724,10 +724,9 @@ static int mac_partition(struct gendisk *hd, kdev_t dev, unsigned long fsec)
 	int blk, blocks_in_map;
 	int dev_bsize, dev_pos, pos;
 	unsigned secsize;
-	extern kdev_t boot_dev;
+	int first_bootable = 1;
 	struct mac_partition *part;
 	struct mac_driver_desc *md;
-	char *cpu = "powerpc";		/* XXX */
 
 	dev_bsize = get_ptable_blocksize(dev);
 	dev_pos = 0;
@@ -773,30 +772,22 @@ static int mac_partition(struct gendisk *hd, kdev_t dev, unsigned long fsec)
 		if (be16_to_cpu(part->signature) != MAC_PARTITION_MAGIC)
 			break;
 		blocks_in_map = be32_to_cpu(part->map_count);
-#if 0
-		printk("mac partition %d(%d) name '%s' type '%s' bim %d\n",
-		       be32_to_cpu(part->start_block),
-		       be32_to_cpu(part->block_count),
-		       part->name, part->type, blocks_in_map);
-#endif
 		add_partition(hd, current_minor,
 			fsec + be32_to_cpu(part->start_block) * (secsize/512),
 			be32_to_cpu(part->block_count) * (secsize/512));
 
+#ifdef CONFIG_PMAC
 		/*
-		 * XXX check if this is the first bootable partition
-		 * on the boot disk, and make it the root if so.
-		 * We rely on arch/ppc/kernel/setup.c leaving boot_dev
-		 * as 0 if an explicit root was given on the command line.
+		 * If this is the first bootable partition, tell the
+		 * setup code, in case it wants to make this the root.
 		 */
-		if (be32_to_cpu(part->status) & MAC_STATUS_BOOTABLE
-		    && kdev_t_to_nr(dev) == kdev_t_to_nr(boot_dev)) {
-			if (strcasecmp(part->processor, cpu) == 0) {
-				ROOT_DEV = MKDEV(MAJOR(dev), current_minor);
-				boot_dev = MKDEV(0, 0);
-				printk(" (root)");
-			}
+		if (first_bootable
+		    && (be32_to_cpu(part->status) & MAC_STATUS_BOOTABLE)
+		    && strcasecmp(part->processor, "powerpc") == 0) {
+			note_bootable_part(MKDEV(MAJOR(dev), current_minor));
+			first_bootable = 0;
 		}
+#endif /* CONFIG_PMAC */
 
 		++current_minor;
 	}
