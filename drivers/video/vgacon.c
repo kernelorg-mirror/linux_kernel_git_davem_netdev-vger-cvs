@@ -110,6 +110,7 @@ static unsigned char   vga_hardscroll_user_enable = 1;
 static unsigned char   vga_font_is_default = 1;
 static int	       vga_vesa_blanked;
 static int	       vga_palette_blanked;
+static int	       vga_is_gfx;
 
 
 void no_scroll(char *str, int *ints)
@@ -151,6 +152,11 @@ __initfunc(static const char *vgacon_startup(void))
 	const char *display_desc = NULL;
 	u16 saved;
 	u16 *p;
+
+#if 0	/* Switch to dummycon if failed? */
+	if (ORIG_VIDEO_ISVGA == VIDEO_TYPE_VLFB)
+		return NULL;
+#endif
 
 	vga_video_num_lines = ORIG_VIDEO_LINES;
 	vga_video_num_columns = ORIG_VIDEO_COLS;
@@ -477,7 +483,8 @@ static void vga_pal_blank(void)
 
 static int vgacon_blank(struct vc_data *c, int blank)
 {
-	if (!blank) {			/* Unblank */
+	switch (blank) {
+	case 0:				/* Unblank */
 		if (vga_vesa_blanked) {
 			vga_vesa_unblank();
 			vga_vesa_blanked = 0;
@@ -487,9 +494,10 @@ static int vgacon_blank(struct vc_data *c, int blank)
 			vga_palette_blanked = 0;
 			return 0;
 		}
+		vga_is_gfx = 0;
 		/* Tell console.c that it has to restore the screen itself */
 		return 1;
-	} else if (blank == 1) {	/* Normal blanking */
+	case 1:				/* Normal blanking */
 		if (vga_video_type == VIDEO_TYPE_VGAC) {
 			vga_pal_blank();
 			vga_palette_blanked = 1;
@@ -497,7 +505,11 @@ static int vgacon_blank(struct vc_data *c, int blank)
 		}
 		scr_memsetw((void *)vga_vram_base, BLANK, vc_cons[0].d->vc_screenbuf_size);
 		return 0;
-	} else {			/* VESA blanking */
+	case -1:			/* Entering graphic mode */
+		scr_memsetw((void *)vga_vram_base, BLANK, vc_cons[0].d->vc_screenbuf_size);
+		vga_is_gfx = 1;
+		return 0;
+	default:			/* VESA blanking */
 		if (vga_video_type == VIDEO_TYPE_VGAC) {
 			vga_vesa_blank(blank-1);
 			vga_vesa_blanked = blank;
@@ -768,6 +780,8 @@ static int vgacon_scrolldelta(struct vc_data *c, int lines)
 
 static int vgacon_set_origin(struct vc_data *c)
 {
+	if (vga_is_gfx)		/* We don't play origin tricks in graphic modes */
+		return 0;
 	c->vc_origin = c->vc_visible_origin = vga_vram_base;
 	vga_set_mem_top(c);
 	return 1;
@@ -793,7 +807,7 @@ static int vgacon_scroll(struct vc_data *c, int t, int b, int dir, int lines)
 {
 	unsigned long oldo;
 	
-	if (t || b != c->vc_rows)
+	if (t || b != c->vc_rows || vga_is_gfx)
 		return 0;
 
 	if (c->vc_origin != c->vc_visible_origin)
