@@ -115,7 +115,6 @@ void show_regs(struct pt_regs * regs)
 		printk("USP: %08lx\n", rdusp());
 }
 
-
 void flush_thread(void)
 {
 	unsigned long zero = 0;

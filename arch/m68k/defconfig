@@ -12,7 +12,7 @@ CONFIG_EXPERIMENTAL=y
 #
 # CONFIG_MODULES is not set
 # CONFIG_MODVERSIONS is not set
-# CONFIG_KERNELD is not set
+# CONFIG_KMOD is not set
 
 #
 # Platform-dependent setup
@@ -49,10 +49,8 @@ CONFIG_ZORRO=y
 #
 # Block device driver configuration
 #
-
 CONFIG_AMIGA_FLOPPY=y
 CONFIG_ATARI_FLOPPY=y
-CONFIG_MAC_FLOPPY_IWM=y
 # CONFIG_BLK_DEV_LOOP is not set
 # CONFIG_BLK_DEV_IDE is not set
 # CONFIG_BLK_DEV_IDEDISK is not set
@@ -135,7 +133,6 @@ CONFIG_GVP11_SCSI=y
 # CONFIG_A4091_SCSI is not set
 # CONFIG_WARPENGINE_SCSI is not set
 CONFIG_ATARI_SCSI=y
-CONFIG_MAC_SCSI=y
 
 #
 # Network device support

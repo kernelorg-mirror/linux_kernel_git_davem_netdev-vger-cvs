@@ -1,4 +1,5 @@
 #include <linux/module.h>
+
 #include <asm/ptrace.h>
 #include <asm/traps.h>
 #include <asm/atarihw.h>
