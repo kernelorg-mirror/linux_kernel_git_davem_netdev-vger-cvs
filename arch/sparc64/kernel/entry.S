@@ -1,4 +1,4 @@
-/* $Id: entry.S,v 1.35 1997-06-28 05:40:27 davem Exp $
+/* $Id: entry.S,v 1.36 1997-06-28 10:03:53 davem Exp $
  * arch/sparc64/kernel/entry.S:  Sparc64 trap low-level entry points.
  *
  * Copyright (C) 1995,1997 David S. Miller (davem@caip.rutgers.edu)
@@ -25,7 +25,6 @@
 #define NR_SYSCALLS 256      /* Each OS is different... */
 
 	.text
-        .align  4
 	.globl	sparc64_dtlb_prot_catch, sparc64_dtlb_refbit_catch
 	.globl	sparc64_itlb_refbit_catch
 
@@ -38,6 +37,7 @@
 	 * to update the dirty bit) and since we left crap in the sfsr
 	 * it will not get updated properly.
 	 */
+	.align		32
 sparc64_dtlb_prot_catch:
 	wr		%g0, ASI_DMMU, %asi
 	rdpr		%pstate, %g1
@@ -45,14 +45,18 @@ sparc64_dtlb_prot_catch:
 	rdpr		%tl, %g3
 	ldxa		[%g0 + TLB_TAG_ACCESS] %asi, %g5
 	ldxa		[%g0 + TLB_SFSR] %asi, %g4
-	cmp		%g3, 1
 	stxa		%g0, [%g0 + TLB_SFSR] %asi
+	membar		#Sync
+
+	cmp		%g3, 1
 	bgu,a,pn	%icc, winfix_trampoline
 	 rdpr		%tpc, %g3
 	ba,pt		%xcc, etrap
 	 rd		%pc, %g7
-	b,a,pt		%xcc, 1f
+	b,pt		%xcc, 1f
+	 mov		%l5, %o4
 
+	.align		32
 sparc64_dtlb_refbit_catch:
 	srlx		%g5, 9, %g4
 	and		%g4, ((_PAGE_PRESENT | _PAGE_READ) >> 9), %g4
@@ -62,6 +66,7 @@ sparc64_dtlb_refbit_catch:
 	wr		%g0, ASI_DMMU, %asi
 	rdpr		%pstate, %g1
 	wrpr		%g1, PSTATE_AG|PSTATE_MG, %pstate
+
 	rdpr		%tl, %g3
 	ldxa		[%g0 + TLB_TAG_ACCESS] %asi, %g5
 	cmp		%g3, 1
@@ -70,18 +75,20 @@ sparc64_dtlb_refbit_catch:
 	 rdpr		%tpc, %g3
 	ba,pt		%xcc, etrap
 	 rd		%pc, %g7
-1:
+
 	mov		%l5, %o4		! raw tag access
-	mov		%l4, %o5		! raw sfsr
+1:	mov		%l4, %o5		! raw sfsr
 	srlx		%l5, PAGE_SHIFT, %o3
 	clr		%o1			! text_fault == 0
 	sllx		%o3, PAGE_SHIFT, %o3	! address
 	and		%l4, 0x4, %o2		! write == sfsr.W
 	call		do_sparc64_fault
 	 add		%sp, STACK_BIAS + REGWIN_SZ, %o0	! pt_regs ptr
-	ba,pt		%xcc, rtrap
+
+	b,pt		%xcc, rtrap
 	 clr		%l6
 
+	.align		32
 sparc64_itlb_refbit_catch:
 	srlx		%g5, 9, %g4
 	and		%g4, ((_PAGE_PRESENT | _PAGE_READ) >> 9), %g4
@@ -90,19 +97,23 @@ sparc64_itlb_refbit_catch:
 	 mov		1, %g4
 	rdpr		%pstate, %g1
 	wrpr		%g1, PSTATE_AG|PSTATE_MG, %pstate
+	nop
+
 	ba,pt		%xcc, etrap
 	 rd		%pc, %g7
-
 	ldx		[%sp + STACK_BIAS + REGWIN_SZ + PT_V9_TPC], %o3
 	mov		1, %o1					! text_fault == 1
 	clr		%o2					! write == 0
 	clr		%o4					! tag access (N/A)
 	clr		%o5					! raw sfsr (N/A)
+	nop
+
 	call		do_sparc64_fault
 	 add		%sp, STACK_BIAS + REGWIN_SZ, %o0	! pt_regs ptr
-	ba,pt		%xcc, rtrap
+	b,pt		%xcc, rtrap
 	 clr		%l6
 
+	.align		32
 2:
 	sllx		%g4, 63, %g4				! _PAGE_VALID
 	or		%g5, _PAGE_ACCESSED, %g5
@@ -111,6 +122,7 @@ sparc64_itlb_refbit_catch:
 	stxa		%g5, [%g0] ASI_DTLB_DATA_IN		! TLB load
 	retry
 
+	.align		32
 3:
 	sllx		%g4, 63, %g4				! _PAGE_VALID
 	or		%g5, _PAGE_ACCESSED, %g5
@@ -272,178 +284,143 @@ breakpoint_trap:
 	.globl	sys_pipe, sys_execve, sys_sigpause, sys_nis_syscall
 	.globl	sys_sigsuspend, sys_sigreturn
 	.globl	sys32_execve, sys_ptrace
+	.align	32
+sys_pipe:	sethi		%hi(sparc_pipe), %g1
+		add		%sp, STACK_BIAS + REGWIN_SZ, %o0
+		jmpl		%g1 + %lo(sparc_pipe), %g0
+		 nop
+sys_nis_syscall:sethi		%hi(c_sys_nis_syscall), %g1
+		add		%sp, STACK_BIAS + REGWIN_SZ, %o0
+		jmpl		%g1 + %lo(c_sys_nis_syscall), %g0
+		 nop
 
-sys_pipe:
-	sethi		%hi(sparc_pipe), %g1
-	jmpl		%g1 + %lo(sparc_pipe), %g0
-	 add		%sp, STACK_BIAS + REGWIN_SZ, %o0
+sys_execve:	sethi		%hi(sparc_execve), %g1
+		add		%sp, STACK_BIAS + REGWIN_SZ, %o0
+		jmpl		%g1 + %lo(sparc_execve), %g0
+		 nop
+sys32_execve:	sethi		%hi(sparc32_execve), %g1
+		add		%sp, STACK_BIAS + REGWIN_SZ, %o0
+		jmpl		%g1 + %lo(sparc32_execve), %g0
+		 nop
 
-sys_nis_syscall:
-	sethi		%hi(c_sys_nis_syscall), %g1
-	jmpl		%g1 + %lo(c_sys_nis_syscall), %g0
-	 add		%sp, STACK_BIAS + REGWIN_SZ, %o0
+		/* NOTE: %o0 has a correct value already */
+sys_sigpause:	call		do_sigpause
+		 add		%sp, STACK_BIAS + REGWIN_SZ, %o1
+		ldx		[%curptr + AOFF_task_flags], %l5
+		andcc		%l5, 0x20, %g0
+		be,pt		%icc, rtrap
+		 clr		%l6
+		call		syscall_trace
+		 nop
 
-sys_execve:
-	sethi		%hi(sparc_execve), %g1
-	jmpl		%g1 + %lo(sparc_execve), %g0
-	 add		%sp, STACK_BIAS + REGWIN_SZ, %o0
+		ba,pt		%xcc, rtrap
+		 clr		%l6
+linux_sparc_ni_syscall:
+		sethi		%hi(sys_ni_syscall), %l7
+		b,pt		%xcc,syscall_is_too_hard
+		 or		%l7, %lo(sys_ni_syscall), %l7
+		nop
 
-sys32_execve:
-	sethi		%hi(sparc32_execve), %g1
-	jmpl		%g1 + %lo(sparc32_execve), %g0
-	 add		%sp, STACK_BIAS + REGWIN_SZ, %o0
+		.align		32
+sys_sigsuspend:	call		do_sigsuspend
+		 add		%sp, STACK_BIAS + REGWIN_SZ, %o0
+		ldx		[%curptr + AOFF_task_flags], %l5
+		andcc		%l5, 0x20, %g0
+		be,pt		%icc, rtrap
+		 clr		%l6
+		call		syscall_trace
+		 nop
 
-sys_sigpause:
-	/* NOTE: %o0 has a correct value already */
-	call		do_sigpause
-	 add		%sp, STACK_BIAS + REGWIN_SZ, %o1
+		ba,pt		%xcc, rtrap
+		 clr		%l6
 	
-	ldx		[%curptr + AOFF_task_flags], %l5
-	andcc		%l5, 0x20, %g0
-	be,pt		%icc, rtrap
-	 clr		%l6
-	call		syscall_trace
-	 nop
-	ba,pt		%xcc, rtrap
-	 clr		%l6
+		.align		32
+sys_sigreturn:	call		do_sigreturn
+		 add		%sp, STACK_BIAS + REGWIN_SZ, %o0
+		ldx		[%curptr + AOFF_task_flags], %l5
+		andcc		%l5, 0x20, %g0
+		be,pt		%icc, rtrap
+		 clr		%l6
+		call		syscall_trace
+		 nop
 
-sys_sigsuspend:
-	call		do_sigsuspend
-	 add		%sp, STACK_BIAS + REGWIN_SZ, %o0
-	
-	ldx		[%curptr + AOFF_task_flags], %l5
-	andcc		%l5, 0x20, %g0
-	be,pt		%icc, rtrap
-	 clr		%l6
-	call		syscall_trace
-	 nop
-	ba,pt		%xcc, rtrap
-	 clr		%l6
-	
-sys_sigreturn:
-	call		do_sigreturn
-	 add		%sp, STACK_BIAS + REGWIN_SZ, %o0
-	
-	ldx		[%curptr + AOFF_task_flags], %l5
-	andcc		%l5, 0x20, %g0
-	be,pt		%icc, rtrap
-	 clr		%l6
-	call		syscall_trace
-	 nop
-	ba,pt		%xcc, rtrap
-	 clr		%l6
+		ba,pt		%xcc, rtrap
+		 clr		%l6
 
-sys_ptrace:
-	call		do_ptrace
-	 add		%sp, STACK_BIAS + REGWIN_SZ, %o0
-	
-	ldx		[%curptr + AOFF_task_flags], %l5
-	andcc		%l5, 0x20, %g0
-	be,pt		%icc, rtrap
-	 clr		%l6
-	call		syscall_trace
-	 nop
-	ba,pt		%xcc, rtrap
-	 clr		%l6
+		.align		32
+sys_ptrace:	call		do_ptrace
+		 add		%sp, STACK_BIAS + REGWIN_SZ, %o0
+		ldx		[%curptr + AOFF_task_flags], %l5
+		andcc		%l5, 0x20, %g0
+		be,pt		%icc, rtrap
+		 clr		%l6
+		call		syscall_trace
+		 nop
+
+		ba,pt		%xcc, rtrap
+		 clr		%l6
 	
 	/* This is how fork() was meant to be done, 12 instruction entry. -DaveM */
-	.globl	sys_fork, sys_vfork, sys_clone
+	.globl	sys_fork, sys_vfork, sys_clone, ret_from_syscall
+	.align	32
 sys_fork:
-sys_vfork:
-	mov		SIGCHLD, %o0
-	clr		%o1
-sys_clone:
-	mov		%o7, %l5
-	save		%sp, -REGWIN_SZ, %sp
-	flushw
-	restore		%g0, %g0, %g0
-	rdpr		%cwp, %o4
-	add		%sp, STACK_BIAS + REGWIN_SZ, %o2
-	movrz		%o1, %fp, %o1
+sys_vfork:	mov		SIGCHLD, %o0
+		clr		%o1
+sys_clone:	mov		%o7, %l5
+		save		%sp, -REGWIN_SZ, %sp
+		flushw
+		restore		%g0, %g0, %g0
+		rdpr		%cwp, %o4
+		add		%sp, STACK_BIAS + REGWIN_SZ, %o2
 
-	/* Don't try this at home. */
-	stx		%o4, [%sp + STACK_BIAS + REGWIN_SZ + PT_V9_G0]
-	call		do_fork
-	 mov		%l5, %o7
-
-linux_sparc_ni_syscall:
-	sethi		%hi(sys_ni_syscall), %l7
-	ba,pt		%xcc,syscall_is_too_hard
-	 or		%l7, %lo(sys_ni_syscall), %l7
-
-linux_fast_syscall:
-	andn		%l7, 3, %l7
-	mov		%i0, %o0
-	mov		%i1, %o1
-	mov		%i2, %o2
-	jmpl		%l7 + %g0, %g0
-	 mov		%i3, %o3
+		movrz		%o1, %fp, %o1
+		stx		%o4, [%sp + STACK_BIAS + REGWIN_SZ + PT_V9_G0]
+		call		do_fork
+		 mov		%l5, %o7
+ret_from_syscall:b,pt		%xcc, ret_sys_call
+		  ldx		[%sp + STACK_BIAS + REGWIN_SZ + PT_V9_I0], %o0
+		nop
+		nop
 
 linux_syscall_trace:
-	call		syscall_trace
-	 nop
-	mov		%i0, %o0
-	mov		%i1, %o1
-	mov		%i2, %o2
-	mov		%i3, %o3
-	ba,pt		%xcc, 2f
-	 mov		%i4, %o4
-
-	.globl	ret_from_syscall
-ret_from_syscall:
-	ba,pt		%xcc, ret_sys_call
-	 ldx		[%sp + STACK_BIAS + REGWIN_SZ + PT_V9_I0], %o0
+		call		syscall_trace
+		 nop
+		mov		%i0, %o0
+		mov		%i1, %o1
+		mov		%i2, %o2
+		mov		%i3, %o3
+		b,pt		%xcc, 2f
+		 mov		%i4, %o4
 
 	/* Linux native and SunOS system calls enter here... */
-	.align	4
-	.globl	linux_sparc_syscall
+	.align	32
+	.globl	linux_sparc_syscall, syscall_is_too_hard, ret_sys_call
 linux_sparc_syscall:
 	/* Direct access to user regs, must faster. */
-	cmp		%g1, NR_SYSCALLS
-	bgeu,pn		%xcc, linux_sparc_ni_syscall
-	 sll		%g1, 3, %l4
-	ldx		[%l7 + %l4], %l7
-	andcc		%l7, 1, %g0
-	bne,pn		%icc, linux_fast_syscall
-	 /* Just do the next insn in the delay slot */
-
-	.globl	syscall_is_too_hard
+	cmp		%g1, NR_SYSCALLS			! IEU1	Group
+	bgeu,pn		%xcc, linux_sparc_ni_syscall		! CTI
+	 mov		%i0, %o0				! IEU0
+	sll		%g1, 3, %l4				! IEU0	Group
+	mov		%i1, %o1				! IEU1
+	ldx		[%l7 + %l4], %l7			! Load
 syscall_is_too_hard:
-#ifdef SYSCALL_TRACING	/* Debugging... */
-	 mov		%g1, %o0				! o0=scall, o1=ptregs
-	call		syscall_trace_entry
-	 add		%sp, STACK_BIAS + REGWIN_SZ, %o1
-#endif
-	mov		%i0, %o0
-	mov		%i1, %o1
-	mov		%i2, %o2
+	mov		%i2, %o2				! IEU0	Group
+	ldx		[%curptr + AOFF_task_flags], %l5	! Load
 
-	ldx		[%curptr + AOFF_task_flags], %l5
-	mov		%i3, %o3
-	mov		%i4, %o4
-	andcc		%l5, 0x20, %g0
-	bne,pn		%icc, linux_syscall_trace
-	 mov		%i0, %l5
-2:
-	call		%l7
-	 mov		%i5, %o5
-
-#ifdef SYSCALL_TRACING	/* Debugging... */
-	call		syscall_trace_exit			! o0=sysret, o1=ptregs
-	 add		%sp, STACK_BIAS + REGWIN_SZ, %o1
-#endif
+	mov		%i3, %o3				! IEU1
+	mov		%i4, %o4				! IEU0	Group
+	andcc		%l5, 0x20, %g0				! IEU1	2 bubbles
+	bne,pn		%icc, linux_syscall_trace		! CTI	Group
+	 mov		%i0, %l5				! IEU0
+2:	call		%l7					! CTI	Group brk forced
+	 mov		%i5, %o5				! IEU0
 	stx		%o0, [%sp + STACK_BIAS + REGWIN_SZ + PT_V9_I0]
 
-	.globl	ret_sys_call
 ret_sys_call:
 	ldx		[%curptr + AOFF_task_flags], %l6
-	ld		[%curptr + AOFF_task_tss + AOFF_thread_flags], %l2
+	sra		%o0, 0, %o0
 	mov		%ulo(TSTATE_XCARRY | TSTATE_ICARRY), %g2
-	andcc		%l2, SPARC_FLAG_32BIT, %g0
 	ldx		[%sp + STACK_BIAS + REGWIN_SZ + PT_V9_TSTATE], %g3
-	bne,a,pn	%icc, 1f
-	 sra		%o0, 0, %o0
-1:
 	cmp		%o0, -ENOIOCTLCMD
 	sllx		%g2, 32, %g2
 	bgeu,pn		%xcc, 1f
@@ -451,13 +428,12 @@ ret_sys_call:
 
 	/* System call success, clear Carry condition code. */
 	andn		%g3, %g2, %g3
-	clr		%l6
 	stx		%g3, [%sp + STACK_BIAS + REGWIN_SZ + PT_V9_TSTATE]	
 	bne,pn		%icc, linux_syscall_trace2
 	 ldx		[%sp + STACK_BIAS + REGWIN_SZ + PT_V9_TNPC], %l1 ! pc = npc
 	add		%l1, 0x4, %l2				         !npc = npc+4
 	stx		%l1, [%sp + STACK_BIAS + REGWIN_SZ + PT_V9_TPC]
-	ba,pt		%xcc, rtrap
+	b,pt		%xcc, rtrap_clr_l6
 	 stx		%l2, [%sp + STACK_BIAS + REGWIN_SZ + PT_V9_TNPC]
 1:
 	/* System call failure, set Carry condition code.
@@ -471,10 +447,10 @@ ret_sys_call:
 	bne,pn		%icc, linux_syscall_trace2
 	 ldx		[%sp + STACK_BIAS + REGWIN_SZ + PT_V9_TNPC], %l1 ! pc = npc
 	add		%l1, 0x4, %l2				         !npc = npc+4
-	stx		%l1, [%sp + STACK_BIAS + REGWIN_SZ + PT_V9_TPC]
-	ba,pt		%xcc, rtrap
-	 stx		%l2, [%sp + STACK_BIAS + REGWIN_SZ + PT_V9_TNPC]
 
+	stx		%l1, [%sp + STACK_BIAS + REGWIN_SZ + PT_V9_TPC]
+	b,pt		%xcc, rtrap
+	 stx		%l2, [%sp + STACK_BIAS + REGWIN_SZ + PT_V9_TNPC]
 linux_syscall_trace2:
 	call		syscall_trace
 	 add		%l1, 0x4, %l2			/* npc = npc+4 */
@@ -482,4 +458,15 @@ linux_syscall_trace2:
 	ba,pt		%xcc, rtrap
 	 stx		%l2, [%sp + STACK_BIAS + REGWIN_SZ + PT_V9_TNPC]
 
-/* End of entry.S */
+	.align		32
+	.globl		__flushw_user
+__flushw_user:
+1:	save		%sp, -128, %sp
+	rdpr		%otherwin, %g1
+	brnz,pt		%g1, 1b
+	 add		%g2, 1, %g2
+1:	sub		%g2, 1, %g2
+	brnz,pt		%g2, 1b
+	 restore	%g0, %g0, %g0
+2:	retl
+	 mov		%g3, %o7

@@ -1,4 +1,4 @@
-/* $Id: ultra.S,v 1.2 1997-06-26 12:48:23 jj Exp $
+/* $Id: ultra.S,v 1.3 1997-06-28 10:03:56 davem Exp $
  * ultra.S: Don't expand these all over the place...
  *
  * Copyright (C) 1997 David S. Miller (davem@caip.rutgers.edu)
@@ -12,36 +12,45 @@
 	.align		32
 	.globl		__flush_tlb_mm, __flush_tlb_range, __flush_tlb_page
 __flush_tlb_mm:		/* %o0 == (mm->context & 0x1fff) */
-	flushw
-	rdpr		%pil, %g1
+	rdpr		%otherwin, %g1
+	brz,pt		%g1, 1f
+	 mov		%o7, %g3
+	call		__flushw_user
+	 clr		%g2
+1:	rdpr		%pil, %g1
 9:	mov		SECONDARY_CONTEXT, %g7
 	wrpr		%g0, 15, %pil
+
 	ldxa		[%g7] ASI_DMMU, %g2
 	cmp		%g2, %o0
 	be,pt		%icc, 1f
 	 mov		0x50, %g3
-
 	stxa		%o0, [%g7] ASI_DMMU
 1:	stxa		%g0, [%g3] ASI_DMMU_DEMAP
-	stxa		%g0, [%g3] ASI_IMMU_DEMAP
 	be,pt		%icc, 1f
-	 wrpr		%g1, 0x0, %pil
-	stxa		%g2, [%g7] ASI_DMMU
-1:	retl
-	 flush		%g0
+	 stxa		%g0, [%g3] ASI_IMMU_DEMAP
 
+	stxa		%g2, [%g7] ASI_DMMU
+1:	wrpr		%g1, 0x0, %pil
+	retl
+	 flush		%g0
 __flush_tlb_range:	/* %o0 == (mm->context & 0x1fff), %o1 == start, %o2 == end */
 	sethi		%hi(8192 - 1), %g5
 	or		%g5, %lo(8192 - 1), %g5
 	andn		%o1, %g5, %o1
 	andn		%o2, %g5, %o2
+
 	sub		%o2, %o1, %o3
 	add		%g5, 1, %g5
 	orcc		%o1, 0x50, %o1
 	srlx		%o3, 13, %o4
+	rdpr		%otherwin, %g1
+	brz,pt		%g1, 1f
+	 mov		%o7, %g3
+	call		__flushw_user
 
-	flushw
-	cmp		%o4, 96
+	 clr		%g2
+1:	cmp		%o4, 96
 	bgu,pn		%icc, 9b
 	 rdpr		%pil, %g1
 	mov		SECONDARY_CONTEXT, %g7
@@ -50,13 +59,13 @@ __flush_tlb_range:	/* %o0 == (mm->context & 0x1fff), %o1 == start, %o2 == end */
 	cmp		%g2, %o0
 
 	be,pt		%icc, 1f
-	 subcc		%o3, %g5, %o3
+	 sub		%o3, %g5, %o3
 	stxa		%o0, [%g7] ASI_DMMU
 1:	stxa		%g0, [%o1 + %o3] ASI_DMMU_DEMAP
 	stxa		%g0, [%o1 + %o3] ASI_IMMU_DEMAP
-	bne,pt		%icc, 1b
-	 subcc		%o3, %g5, %o3
-	cmp		%g2, %o0
+	brnz,pt		%o3, 1b
+	 sub		%o3, %g5, %o3
+	nop
 
 	be,pt		%icc, 1f
 	 wrpr		%g1, 0x0, %pil
@@ -66,22 +75,26 @@ __flush_tlb_range:	/* %o0 == (mm->context & 0x1fff), %o1 == start, %o2 == end */
 
 	.align		32
 __flush_tlb_page:	/* %o0 == (mm->context & 0x1fff), %o1 == page & PAGE_MASK */
-	flushw
-	rdpr		%pil, %g1
+	rdpr		%otherwin, %g1
+	brz,pt		%g1, 1f
+	 mov		%o7, %g3
+	call		__flushw_user
+	 clr		%g2
+1:	rdpr		%pil, %g1
 	mov		SECONDARY_CONTEXT, %g7
 	wrpr		%g0, 15, %pil
+
 	ldxa		[%g7] ASI_DMMU, %g2
 	cmp		%g2, %o0
 	be,pt		%icc, 1f
 	 or		%o1, 0x10, %g3
 	stxa		%o0, [%g7] ASI_DMMU
-
 1:	stxa		%g0, [%g3] ASI_DMMU_DEMAP
-	stxa		%g0, [%g3] ASI_IMMU_DEMAP
 	be,pt		%icc, 1f
-	 wrpr		%g1, 0x0, %pil
+	 stxa		%g0, [%g3] ASI_IMMU_DEMAP
 	stxa		%g2, [%g7] ASI_DMMU
-1:	retl
+1:	wrpr		%g1, 0x0, %pil
+	retl
 	 flush		%g0
 
 
