@@ -76,6 +76,10 @@ ifeq ($(CONFIG_FB_OPEN_FIRMWARE),y)
 L_OBJS += offb.o
 endif
 
+ifeq ($(CONFIG_FB_ATY),y)
+L_OBJS += atyfb.o
+endif
+
 ifeq ($(CONFIG_FB_MACH64),y)
 L_OBJS += mach64fb.o
 else

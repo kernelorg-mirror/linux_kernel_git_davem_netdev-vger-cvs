@@ -54,6 +54,8 @@ extern void clgenfb_setup(char *options, int *ints);
 extern unsigned long vfb_init(unsigned long mem_start);
 extern void vfb_setup(char *options, int *ints);
 extern unsigned long offb_init(unsigned long mem_start);
+extern unsigned long atyfb_init(unsigned long mem_start);
+extern void atyfb_setup(char *options, int *ints);
 extern unsigned long dnfb_init(unsigned long mem_start);
 extern unsigned long mach64fb_init(unsigned long mem_start);
 extern void mach64fb_setup(char *options, int *ints);
@@ -85,6 +87,9 @@ static struct {
 #endif
 #ifdef CONFIG_FB_OPEN_FIRMWARE
 	{ "offb", offb_init, NULL },
+#endif
+#ifdef CONFIG_FB_ATY
+	{ "atyfb", atyfb_init, atyfb_setup },
 #endif
 #ifdef CONFIG_APOLLO
 	{ "apollo", dnfb_init, NULL },

@@ -94,9 +94,9 @@ static void offbcon_blank(int blank);
      */
 
 static int offb_getcolreg(u_int regno, u_int *red, u_int *green, u_int *blue,
-                         u_int *transp);
+			 u_int *transp);
 static int offb_setcolreg(u_int regno, u_int red, u_int green, u_int blue,
-                         u_int transp);
+			 u_int transp);
 static void do_install_cmap(int con);
 
 
@@ -110,20 +110,20 @@ static struct fb_ops offb_ops = {
      *  Open/Release the frame buffer device
      */
 
-static int offb_open(int fbidx)                                       
+static int offb_open(int fbidx)
 {
-    /*                                                                     
-     *  Nothing, only a usage count for the moment                          
-     */                                                                    
+    /*
+     *  Nothing, only a usage count for the moment
+     */
 
     MOD_INC_USE_COUNT;
-    return(0);                              
+    return(0);
 }
-        
+
 static int offb_release(int fbidx)
 {
     MOD_DEC_USE_COUNT;
-    return(0);                                                    
+    return(0);
 }
 
 
@@ -158,6 +158,7 @@ static int offb_set_var(struct fb_var_screeninfo *var, int con, int fbidx)
     struct display *display;
     int oldbpp = -1, err;
     int dpy = fbidx2dpy[fbidx];
+    int activate = var->activate;
 
     if (con >= 0)
 	display = &fb_display[con];
@@ -173,7 +174,7 @@ static int offb_set_var(struct fb_var_screeninfo *var, int con, int fbidx)
 	return -EINVAL;
     memcpy(var, &fb_var[dpy], sizeof(fb_var[dpy]));
 
-    if ((var->activate & FB_ACTIVATE_MASK) == FB_ACTIVATE_NOW) {
+    if ((activate & FB_ACTIVATE_MASK) == FB_ACTIVATE_NOW) {
 	oldbpp = display->var.bits_per_pixel;
 	display->var = *var;
     }
@@ -248,10 +249,12 @@ static int offb_ioctl(struct inode *inode, struct file *file, u_int cmd,
 
 
 #ifdef CONFIG_FB_ATY
+unsigned long atyfb_of_init(unsigned long mem_start, struct device_node *dp);
+
 static const char *aty_names[] = {
-        "ATY,mach64", "ATY,XCLAIM", "ATY,264VT", "ATY,mach64ii", "ATY,264GT-B", 
-        "ATY,mach64_3D_pcc", "ATY,XCLAIM3D", "ATY,XCLAIMVR", "ATY,RAGEII_M"
-}
+    "ATY,mach64", "ATY,XCLAIM", "ATY,264VT", "ATY,mach64ii", "ATY,264GT-B", 
+    "ATY,mach64_3D_pcc", "ATY,XCLAIM3D", "ATY,XCLAIMVR", "ATY,RAGEII_M"
+};
 #endif /* CONFIG_FB_ATY */
 
 
@@ -279,14 +282,13 @@ __initfunc(unsigned long offb_init(unsigned long mem_start))
 	info = &fb_info[dpy];
 
 #ifdef CONFIG_FB_ATY
-	printk("offb: dp->name = %s\n", dp->name);
 	for (i = 0; i < sizeof(aty_names)/sizeof(*aty_names); i++)
-	    if (!strcmp(dp->name, aty_names[i])) {
-		printk("offb: calling atyfb\n");
-		mem_start = atyfb_of_init(mem_start, dp);
-		goto skip_offb;
-	    }
-	printk("offb: no better driver available\n");
+	    if (!strcmp(dp->name, aty_names[i]))
+		break;
+	if (i < sizeof(aty_names)/sizeof(*aty_names)) {
+	    mem_start = atyfb_of_init(mem_start, dp);
+	    continue;
+	}
 #endif /* CONFIG_FB_ATY */
 
 	strncat(fix->id, dp->name, sizeof(fix->id));
@@ -413,7 +415,6 @@ __initfunc(unsigned long offb_init(unsigned long mem_start))
 	fbidx2dpy[GET_FB_IDX(info->node)] = dpy;
 
 	printk("Open Firmware frame buffer device on %s\n", dp->full_name);
-skip_offb:
     }
     return mem_start;
 }
@@ -472,7 +473,7 @@ static void offbcon_blank(int blank)
      */
 
 static int offb_getcolreg(u_int regno, u_int *red, u_int *green, u_int *blue,
-                         u_int *transp)
+			 u_int *transp)
 {
     unsigned int dpy = fbidx2dpy[0];
 
@@ -492,7 +493,7 @@ static int offb_getcolreg(u_int regno, u_int *red, u_int *green, u_int *blue,
      */
 
 static int offb_setcolreg(u_int regno, u_int red, u_int green, u_int blue,
-                         u_int transp)
+			 u_int transp)
 {
     unsigned int dpy = fbidx2dpy[0];
 

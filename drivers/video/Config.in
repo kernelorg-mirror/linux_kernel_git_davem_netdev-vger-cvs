@@ -26,6 +26,15 @@ if [ "$CONFIG_FB" = "y" ]; then
   if [ "$CONFIG_CHRP" = "y" -o "$CONFIG_PMAC" = "y" ]; then
     bool 'Open Firmware frame buffer device support' CONFIG_FB_OPEN_FIRMWARE
   fi 
+  if [ "$CONFIG_FB_OPEN_FIRMWARE" = "y" ]; then
+#   bool 'Apple "control" display support' CONFIG_FB_CONTROL
+#   bool 'Apple "platinum" display support' CONFIG_FB_PLATINUM
+#   bool 'Apple "valkyrie" display support' CONFIG_FB_VALKYRIE
+    bool 'ATI Mach64 display support' CONFIG_FB_ATY
+#   bool 'IMS Twin Turbo display support' CONFIG_FB_IMSTT
+#   bool 'Chips 65550 display support' CONFIG_FB_CT65550
+#   bool 'S3 Trio display support' CONFIG_FB_S3TRIO
+  fi
   if [ "$CONFIG_TGA_CONSOLE" = "y" ]; then
     define_bool CONFIG_FB_TGA y
   fi
