@@ -1,3 +1,4 @@
+
 /* aha152x.c -- Adaptec AHA-152x driver
  * Author: Jürgen E. Fischer, fischer@et-inf.fho-emden.de
  * Copyright 1993, 1994, 1995, 1996 Jürgen E. Fischer
@@ -20,15 +21,9 @@
  * General Public License for more details.
  *
  *
- * $Id: aha152x.c,v 1.12 1996/10/27 08:44:27 davem Exp $
+ * $Id: aha152x.c,v 1.18 1996/09/07 20:10:40 fischer Exp $
  *
  * $Log: aha152x.c,v $
- * Revision 1.12  1996/10/27 08:44:27  davem
- * Merge main trunk to 2.1.5
- *
- * Revision 1.11  1996/09/14 01:57:31  davem
- * Merge to 2.0.20
- *
  * Revision 1.18  1996/09/07 20:10:40  fischer
  * - fixed can_queue handling (multiple outstanding commands working again)
  *

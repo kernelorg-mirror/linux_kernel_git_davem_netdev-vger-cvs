@@ -1,3 +1,4 @@
+
 /* AM53/79C974 (PCscsi) driver release 0.5
  *
  * The architecture and much of the code of this device
@@ -5,13 +6,13 @@
  * the NCR5380. The following copyrights apply:
  *  For the architecture and all parts similar to the NCR5380:
  *    Copyright 1993, Drew Eckhardt
- *	Visionary Computing
+ *	Visionary Computing 
  *	(Unix and Linux consulting and custom programming)
  * 	drew@colorado.edu
  *	+1 (303) 666-5836
  *
  *  The AM53C974_nobios_detect code was originally developed by
- *   Robin Cutshaw (robin@xfree86.org) and is used here in a
+ *   Robin Cutshaw (robin@xfree86.org) and is used here in a 
  *   modified form.
  *
  *  For the other parts:
@@ -22,39 +23,6 @@
 
 /*
  * $Log: AM53C974.h,v $
- * Revision 1.8  1997/04/07 06:54:30  davem
- * Merge to 2.1.32, nfsroot does not compile and extreme
- * caution should still be exercised with Sparc SMP at this
- * point.  Just some nice warnings...
- *
- * Revision 1.7  1997/01/29 11:06:43  davem
- * Minor touchups to match helsinki tree.
- *
- * Revision 1.6  1997/01/19 23:07:08  davem
- * More module fixes, essentially all of this is
- * the patch provided with the latest modutils snapshot from
- * Richard Henderson.  This new version of modutils has all the
- * fixes I made yesterday so I have deleted the Sparc snapshot
- * in /pub/linux/Sparc/tools on vger.  You need to go and get
- * the new modutils, I have left a copy of that source in the
- * tools directory on vger as a convenience to everyone.
- * Miguel and Jakub check out the comment in
- * arch/sparc/kernel/sys_solaris.c and tell me what the
- * heck was the intention of the line which is commented
- * out now, thanks.
- *
- * Revision 1.5  1996/10/27 08:43:45  davem
- * Merge main trunk to 2.1.5
- *
- * Revision 1.4  1996/05/10 19:47:02  davem
- * Merge to 1.3.100
- *
- * Revision 1.3  1996/04/16 08:08:09  davem
- * Merge to 1.3.89
- *
- * Revision 1.2  1996/03/08 01:25:10  davem
- * Missed some things during the last merge...
- *
  */
 
 #ifndef AM53C974_H

@@ -1,6 +1,7 @@
+
 #ifndef _WD7000_H
 
-/* $Id: wd7000.h,v 1.1.1.1 1995/10/27 00:46:31 davem Exp $
+/* $Id: $
  *
  * Header file for the WD-7000 driver for Linux
  *

@@ -1,3 +1,4 @@
+
 /* 
  * NCR 5380 defines
  *
@@ -23,18 +24,6 @@
 
 /*
  * $Log: NCR5380.h,v $
- * Revision 1.6  1996/04/28 02:07:48  davem
- * Merge to 1.3.96
- *
- * Revision 1.5  1996/04/16 08:08:36  davem
- * Merge to 1.3.89
- *
- * Revision 1.4  1996/03/24 18:49:23  davem
- * Merge to 1.3.77
- *
- * Revision 1.3  1996/03/08 01:25:24  davem
- * Missed some things during the last merge...
- *
  */
 
 #ifndef NCR5380_H

@@ -1,3 +1,4 @@
+
 /*
  * Generic Generic NCR5380 driver
  *	
@@ -70,35 +71,7 @@
  */
  
 /*
- * $Log: g_NCR5380.c,v $
- * Revision 1.11  1997/04/07 06:54:32  davem
- * Merge to 2.1.32, nfsroot does not compile and extreme
- * caution should still be exercised with Sparc SMP at this
- * point.  Just some nice warnings...
- *
- * Revision 1.10  1997/04/03 08:48:18  davem
- * Merge to 2.1.31, UP seems reasonably stable.
- * I will attempt to get SMP stable again after LinuxEXPO.
- * Ultra changes coming up in an hour or two.
- *
- * Revision 1.9  1996/11/25 03:29:19  ecd
- * merge to 2.1.13
- *
- * Revision 1.8  1996/04/20 07:53:35  davem
- * Merge to Greased HedgeHog(tm) and SMP fixes.
- *
- * Revision 1.7  1996/04/16 08:09:33  davem
- * Merge to 1.3.89
- *
- * Revision 1.6  1996/04/04 12:47:06  davem
- * Merge to 1.3.83
- *
- * Revision 1.5  1996/03/24 18:49:27  davem
- * Merge to 1.3.77
- *
- * Revision 1.4  1996/03/08 01:26:15  davem
- * Missed some things during the last merge...
- *
+ * $Log: generic_NCR5380.c,v $
  */
 
 #define AUTOPROBE_IRQ

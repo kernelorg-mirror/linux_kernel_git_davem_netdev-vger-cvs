@@ -1,4 +1,5 @@
-/* $Id: advansys.c,v 1.9 1996/11/19 11:25:44 davem Exp $ */
+
+/* $Id: advansys.c,v 1.29 1996/11/15 00:45:07 bobf Exp bobf $ */
 /*
  * advansys.c - Linux Host Driver for AdvanSys SCSI Adapters
  * 

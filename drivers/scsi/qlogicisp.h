@@ -1,3 +1,4 @@
+
 /*
  * QLogic ISP1020 Intelligent SCSI Processor Driver (PCI)
  * Written by Erik H. Moe, ehm@cris.com
@@ -17,19 +18,10 @@
 /* Renamed and updated to 1.3.x by Michael Griffith <grif@cs.ucr.edu> */
 
 /*
- * $Date: 1996/07/18 07:30:59 $
- * $Revision: 1.3 $
+ * $Date: 1995/09/22 02:32:56 $
+ * $Revision: 0.5 $
  *
- * $Log: qlogicisp.h,v $
- * Revision 1.3  1996/07/18 07:30:59  ecd
- * merge to 2.0.7
- *
- * Revision 1.2  1996/06/07 01:45:17  ecd
- * merge to pre-2.0.14
- *
- * Revision 1.1  1996/05/20 05:49:47  davem
- * Merge to pre206
- *
+ * $Log: isp1020.h,v $
  * Revision 0.5  1995/09/22  02:32:56  root
  * do auto request sense
  *

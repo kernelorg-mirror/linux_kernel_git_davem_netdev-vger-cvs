@@ -1,3 +1,4 @@
+
 /*
  * Generic Generic NCR5380 driver defines
  *
@@ -26,25 +27,7 @@
  */
 
 /*
- * $Log: g_NCR5380.h,v $
- * Revision 1.6  1996/04/30 00:41:07  davem
- * Merge to KILLER PENGUIN.
- *
- * Revision 1.5  1996/04/16 08:09:35  davem
- * Merge to 1.3.89
- *
- * Revision 1.4  1996/03/24 18:49:29  davem
- * Merge to 1.3.77
- *
- * Revision 1.3  1996/02/25 06:54:35  davem
- * Merge to 1.3.68
- *
- * Revision 1.2  1996/01/03 03:43:44  davem
- * merge to 1.3.53
- *
- * Revision 1.1.1.1  1995/10/27 00:46:33  davem
- * Linux 1.3.36 src without Sparc files
- *
+ * $Log: generic_NCR5380.h,v $
  */
 
 #ifndef GENERIC_NCR5380_H

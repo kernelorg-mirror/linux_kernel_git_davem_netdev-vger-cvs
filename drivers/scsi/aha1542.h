@@ -1,13 +1,11 @@
+
 #ifndef _AHA1542_H
 
-/* $Id: aha1542.h,v 1.1.1.1 1995/10/27 00:46:25 davem Exp $
+/* $Id: aha1542.h,v 1.1 1992/07/24 06:27:38 root Exp root $
  *
  * Header file for the adaptec 1542 driver for Linux
  *
  * $Log: aha1542.h,v $
- * Revision 1.1.1.1  1995/10/27 00:46:25  davem
- * Linux 1.3.36 src without Sparc files
- *
  * Revision 1.1  1992/07/24  06:27:38  root
  * Initial revision
  *

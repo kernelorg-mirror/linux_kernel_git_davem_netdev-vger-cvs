@@ -1,3 +1,4 @@
+
 #ifndef NDEBUG
 #define NDEBUG (NDEBUG_RESTART_SELECT | NDEBUG_ABORT)
 #endif
@@ -31,18 +32,6 @@
 
 /*
  * $Log: NCR5380.c,v $
- * Revision 1.9  1996/10/30  05:52:25  davem
- * Merge main trunk to 2.1.6
- *
- * Revision 1.8  1996/10/27 08:43:54  davem
- * Merge main trunk to 2.1.5
- *
- * Revision 1.7  1996/04/30 00:40:57  davem
- * Merge to KILLER PENGUIN.
- *
- * Revision 1.6  1996/04/16 08:08:30  davem
- * Merge to 1.3.89
- *
  * Revision 1.7  1996/3/2	Ray Van Tassle (rayvt@comm.mot.com)
  * added proc_info
  * added support needed for DTC 3180/3280

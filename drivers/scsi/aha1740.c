@@ -1,4 +1,5 @@
-/*  $Id: aha1740.c,v 1.5 1996/12/29 20:47:35 davem Exp $
+
+/*  $Id$
  *  1993/03/31
  *  linux/kernel/aha1740.c
  *
@@ -61,7 +62,7 @@ struct proc_dir_entry proc_scsi_aha1740 = {
 #endif
 
 /*
-static const char RCSid[] = "$Header: /vger/u4/cvs/linux/drivers/scsi/aha1740.c,v 1.5 1996/12/29 20:47:35 davem Exp $";
+static const char RCSid[] = "$Header: /usr/src/linux/kernel/blk_drv/scsi/RCS/aha1740.c,v 1.1 1992/07/24 06:27:38 root Exp root $";
 */
 
 struct aha1740_hostdata {

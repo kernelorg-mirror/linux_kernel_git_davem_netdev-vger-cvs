@@ -1,3 +1,4 @@
+
 /*
  * Trantor T128/T128F/T228 defines
  *	Note : architecturally, the T100 and T128 are different and won't work
@@ -36,15 +37,6 @@
 
 /*
  * $Log: t128.h,v $
- * Revision 1.3  1996/04/16 08:09:59  davem
- * Merge to 1.3.89
- *
- * Revision 1.2  1996/01/03 03:44:33  davem
- * merge to 1.3.53
- *
- * Revision 1.1.1.1  1995/10/27 00:46:34  davem
- * Linux 1.3.36 src without Sparc files
- *
  */
 
 #ifndef T128_H

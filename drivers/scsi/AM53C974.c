@@ -1,3 +1,4 @@
+
 #include <linux/config.h>
 #include <linux/delay.h>
 #include <linux/signal.h>
@@ -43,23 +44,6 @@
 
 /*
  * $Log: AM53C974.c,v $
- * Revision 1.6  1997/04/07 06:54:29  davem
- * Merge to 2.1.32, nfsroot does not compile and extreme
- * caution should still be exercised with Sparc SMP at this
- * point.  Just some nice warnings...
- *
- * Revision 1.5  1997/03/04 19:31:46  davem
- * Merge to 2.1.28
- *
- * Revision 1.4  1996/10/27 08:43:40  davem
- * Merge main trunk to 2.1.5
- *
- * Revision 1.3  1996/04/16 08:08:03  davem
- * Merge to 1.3.89
- *
- * Revision 1.2  1996/03/08 01:25:03  davem
- * Missed some things during the last merge...
- *
  */
 
 #ifdef AM53C974_DEBUG

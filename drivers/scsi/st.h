@@ -1,8 +1,9 @@
 
+
 #ifndef _ST_H
 	#define _ST_H
 /*
-	$Header: /vger/u4/cvs/linux/drivers/scsi/st.h,v 1.6 1996/05/10 19:49:04 davem Exp $
+	$Header: /usr/src/linux/kernel/blk_drv/scsi/RCS/st.h,v 1.1 1992/04/24 18:01:50 root Exp root $
 */
 
 #ifndef _SCSI_H

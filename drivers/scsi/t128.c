@@ -1,3 +1,4 @@
+
 #define AUTOSENSE
 #define PSEUDO_DMA
 
@@ -104,15 +105,6 @@
  
 /*
  * $Log: t128.c,v $
- * Revision 1.6  1997/03/11 01:46:25  davem
- * Merge to 2.1.29
- *
- * Revision 1.5  1996/04/16 08:09:57  davem
- * Merge to 1.3.89
- *
- * Revision 1.4  1996/03/08 01:26:28  davem
- * Missed some things during the last merge...
- *
  */
 
 #include <asm/system.h>
