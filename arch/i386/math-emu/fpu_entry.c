@@ -562,7 +562,7 @@ FPU_fwait_done:
   RE_ENTRANT_CHECK_ON;
 #endif DEBUG
 
-  if (FPU_lookahead && !need_resched)
+  if (FPU_lookahead && !resched_needed())
     {
       FPU_ORIG_EIP = FPU_EIP - code_base;
       if ( valid_prefix(&byte1, (unsigned char **)&FPU_EIP,

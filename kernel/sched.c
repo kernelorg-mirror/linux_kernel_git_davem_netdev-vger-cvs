@@ -77,7 +77,7 @@ long time_reftime = 0;		/* time at last adjustment (s) */
 long time_adjust = 0;
 long time_adjust_step = 0;
 
-int need_resched = 0;
+unsigned long need_resched = 0;
 unsigned long event = 0;
 
 extern int _setitimer(int, struct itimerval *, struct itimerval *);
@@ -104,8 +104,7 @@ struct kernel_stat kstat = { 0 };
 
 static inline void add_to_runqueue(struct task_struct * p)
 {
-	if (p->counter > current->counter + 3)
-		need_resched = 1;
+	resched_notify(p);
 	nr_running++;
 	(p->prev_run = init_task.prev_run)->next_run = p;
 	p->next_run = &init_task;
@@ -380,7 +379,7 @@ asmlinkage void schedule(void)
 	unsigned long timeout;
 	int this_cpu;
 
-	need_resched = 0;
+	resched_clear();
 	prev = current;
 	this_cpu = smp_processor_id();
 	if (in_interrupt())
@@ -1060,7 +1059,7 @@ static void update_process_times(unsigned long ticks, unsigned long system)
 		p->counter -= ticks;
 		if (p->counter < 0) {
 			p->counter = 0;
-			need_resched = 1;
+			resched_force();
 		}
 		if (p->priority < DEF_PRIORITY)
 			kstat.cpu_nice += user;
@@ -1332,7 +1331,7 @@ static int setscheduler(pid_t pid, int policy,
 		move_last_runqueue(p);
 	spin_unlock_irq(&runqueue_lock);
 	spin_unlock(&scheduler_lock);
-	need_resched = 1;
+	resched_force(); /* XXX Is this right? */
 	return 0;
 }
 
@@ -1389,7 +1388,7 @@ asmlinkage int sys_sched_yield(void)
 	move_last_runqueue(current);
 	spin_unlock_irq(&runqueue_lock);
 	spin_unlock(&scheduler_lock);
-	need_resched = 1;
+	resched_force(); /* XXX Is this right? */
 	return 0;
 }
 

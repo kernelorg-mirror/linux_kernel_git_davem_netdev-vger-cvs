@@ -427,8 +427,39 @@ extern unsigned long volatile jiffies;
 extern unsigned long itimer_ticks;
 extern unsigned long itimer_next;
 extern struct timeval xtime;
-extern int need_resched;
 extern void do_timer(struct pt_regs *);
+
+extern unsigned long need_resched;
+
+#ifdef __SMP__
+/* This is a heuristic, thus the fact that it is not strictly SMP safe
+ * is quite alright.
+ */
+extern inline void resched_notify(struct task_struct *woken_task)
+{
+	if(woken_task->processor != NO_PROC_ID)
+		set_bit(woken_task->processor, &need_resched);
+	else
+		xchg(&need_resched, (~(1UL << smp_processor_id()) & cpu_present_map));
+}
+
+#define resched_force()	 set_bit(smp_processor_id(), &need_resched)
+#define resched_clear()	 clear_bit(smp_processor_id(), &need_resched)
+#define resched_needed() test_bit(smp_processor_id(), &need_resched)
+
+#else
+extern inline void resched_notify(struct task_struct *woken_task)
+{
+	if(woken_task->counter > current->counter + 3)
+		need_resched = 1;
+}
+
+#define resched_force()		(need_resched = 1)
+#define resched_clear()		(need_resched = 0)
+#define resched_needed()	(need_resched != 0)
+
+#endif
+
 
 extern unsigned int * prof_buffer;
 extern unsigned long prof_len;

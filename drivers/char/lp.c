@@ -77,7 +77,7 @@ static inline int lp_char_polled(char lpchar, int minor)
 	do {
 		status = r_str(minor);
 		count++;
-		if (need_resched)
+		if (resched_needed())
 			schedule();
 	} while (!LP_READY(minor, status) && count < LP_CHAR(minor));
 
@@ -122,7 +122,7 @@ static inline int lp_char_interrupt(char lpchar, int minor)
 	struct lp_stats *stats;
 
 	do {
-		if(need_resched)
+		if(resched_needed())
 			schedule();
 		if ((status = r_str(minor)) & LP_PBUSY) {
 			if (!LP_CAREFUL_READY(minor, status))
@@ -398,7 +398,7 @@ static long lp_read(struct inode * inode, struct file * file,
 			status=(r_str(minor) & 0x40);
 			udelay(50);
 			counter++;
-			if (need_resched)
+			if (resched_needed())
 				schedule();
 		} while ( (status == 0x40) && (counter < 20) );
 		if ( counter == 20 ) { /* Timeout */
@@ -417,7 +417,7 @@ static long lp_read(struct inode * inode, struct file * file,
 			status=(r_str(minor) & 0x40);
 			udelay(20);
 			counter++;
-			if (need_resched)
+			if (resched_needed())
 				schedule();
 		} while ( (status == 0) && (counter < 20) );
 		if (counter == 20) { /* Timeout */

@@ -469,6 +469,7 @@ int do_fork(unsigned long clone_flags, unsigned long usp, struct pt_regs *regs)
 	} else {
 		p->state = TASK_RUNNING;
 		p->next_run = p->prev_run = p;
+		resched_notify(p);
 	}
 	++total_forks;
 	error = p->pid;

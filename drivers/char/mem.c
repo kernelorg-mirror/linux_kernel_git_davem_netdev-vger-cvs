@@ -286,7 +286,7 @@ static inline unsigned long read_zero_pagealigned(char * buf, unsigned long size
 		unsigned long unwritten = clear_user(buf, PAGE_SIZE);
 		if (unwritten)
 			return size + unwritten - PAGE_SIZE;
-		if (need_resched)
+		if (resched_needed())
 			schedule();
 		buf += PAGE_SIZE;
 		size -= PAGE_SIZE;

@@ -610,7 +610,7 @@ static inline int do_tty_write(
 		ret = -ERESTARTSYS;
 		if (current->signal & ~current->blocked)
 			break;
-		if (need_resched)
+		if (resched_needed())
 			schedule();
 	}
 	if (written) {

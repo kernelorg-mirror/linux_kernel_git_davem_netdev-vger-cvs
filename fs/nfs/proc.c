@@ -259,7 +259,7 @@ nfs_proc_readdir(struct nfs_server *server, struct nfs_fh *fhandle,
 
 	/* First get a temp buffer for the readdir reply */
 	while (!(buffer = (void *) get_free_page(GFP_USER))) {
-		need_resched = 1;
+		resched_force();
 		schedule();
 		if (signalled())
 			return -ERESTARTSYS;

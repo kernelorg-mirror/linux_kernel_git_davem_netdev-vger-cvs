@@ -1351,7 +1351,7 @@ void smp_local_timer_interrupt(struct pt_regs * regs)
 			p->counter -= 1;
 			if (p->counter < 0) {
 				p->counter = 0;
-				need_resched = 1;
+				resched_force();
 			}
 			if (p->priority < DEF_PRIORITY)
 				kstat.cpu_nice += user;
@@ -1420,7 +1420,7 @@ asmlinkage void smp_reschedule_interrupt(void)
 	 * for the global interrupt lock.
 	 */
 	irq_enter(cpu, 0);
-	need_resched=1;
+	resched_force();
 	irq_exit(cpu, 0);
 }
 
