@@ -106,6 +106,7 @@ static const char StripVersion[] = "1.2-STUART.CHESHIRE";
 #include <linux/tty.h>
 #include <linux/errno.h>
 #include <linux/netdevice.h>
+#include <linux/inetdevice.h>
 #include <linux/etherdevice.h>
 #include <linux/skbuff.h>
 #include <linux/if_arp.h>
