@@ -1,4 +1,4 @@
-/* $Id: VIScopy.S,v 1.3 1997-06-21 14:06:35 davem Exp $
+/* $Id: VIScopy.S,v 1.4 1997-06-23 06:19:50 davem Exp $
  * VIScopy.S: High speed copy operations utilizing the UltraSparc
  *            Visual Instruction Set.
  *
@@ -23,6 +23,7 @@
 #define FPU_CLEAN_RETL				\
 	wr		%g0, 0, %fprs;		\
 	sethi		%uhi(KERNBASE), %g4;	\
+	clr		%o0;			\
 	retl;					\
 	 sllx		%g4, 32, %g4;
 #define SLOW_RETL				\
@@ -177,6 +178,8 @@ memcpy_private:
 #ifndef __KERNEL__
 memcpy:		brnz,pt		%o2, VIS_in			! CTI	Group
 		 wr		%g0, ASI_BLK_P, %asi		! LSU	Group
+		retl						! CTI	Group
+		 clr		%o0				! IEU0	Group
 #else
 		.globl			__memcpy
 		.type			__memcpy,@function
@@ -184,10 +187,10 @@ __memcpy:
 memcpy:		mov		ASI_BLK_P, asi_src		! IEU0	Group
 		mov		ASI_BLK_XOR, asi_destxor_reg	! IEU1
 		brnz,pt		%o2, VIS_in			! CTI
-		 mov		ASI_BLK_P, asi_dest		! IEU1	Group
-		sethi		%uhi(KERNBASE), %g4
-		retl
-		 sllx		%g4, 32, %g4
+		 mov		ASI_BLK_P, asi_dest		! IEU0	Group
+		sethi		%uhi(KERNBASE), %g4		! IEU1
+		retl						! CTI
+		 sllx		%g4, 32, %g4			! IEU0	Group
 		nop
 
 		.globl			copy_page
@@ -198,26 +201,26 @@ copy_page:	wr		%g0, FPRS_FEF, %fprs		! FPU	Group
 		mov		ASI_XOR_SPECIAL, asi_destxor_reg! IEU0	Group
 		b,pt		%xcc, dest_is_64byte_aligned	! CTI
 		 mov		ASI_BLK_COMMIT_P, asi_dest	! IEU1
-#if 0 /* XXX Need to write exception stuff.... -DaveM XXX */
 
 		.align			32
-		.globl			copy_from_user
-		.type			copy_from_user,@function
-copy_from_user:	mov		ASI_BLK_S, asi_src		! IEU0	Group
+		.globl			__copy_from_user
+		.type			__copy_from_user,@function
+__copy_from_user:mov		ASI_BLK_S, asi_src		! IEU0	Group
 		mov		ASI_BLK_XOR, asi_destxor_reg	! IEU1	Group
 		brnz,pt		%o2, VIS_in			! CTI
 		 mov		ASI_BLK_P, asi_dest		! IEU0	Group
 
-		.globl			copy_to_user
-		.type			copy_to_user,@function
-copy_to_user:	mov		ASI_BLK_P, asi_src		! IEU0	Group
+		.globl			__copy_to_user
+		.type			__copy_to_user,@function
+__copy_to_user:	mov		ASI_BLK_P, asi_src		! IEU0	Group
 		mov		ASI_BLK_XOR, asi_destxor_reg	! IEU1	Group
 		brnz,pt		%o2, VIS_in			! CTI
 		 mov		ASI_BLK_S, asi_dest		! IEU0	Group
+		sethi		%uhi(KERNBASE), %g4		! IEU1
+		clr		%o0				! IEU0	Group
+		retl						! CTI
+		 sllx		%g4, 32, %g4			! IEU0	Group
 #endif
-#endif
-		retl						! CTI	Group
-		 nop						! IEU0	Group
 
 	.align			32
 do_dest_8byte_align:		/* First, slow stuff goes here... */
