@@ -1,4 +1,4 @@
-/* $Id: wuf.S,v 1.36 1998-02-06 14:14:23 jj Exp $
+/* $Id: wuf.S,v 1.37 1998-02-19 21:25:50 ecd Exp $
  * wuf.S: Window underflow trap handler for the Sparc.
  *
  * Copyright (C) 1995 David S. Miller
@@ -172,7 +172,7 @@ fwin_user_stack_is_bolixed:
 
 	sethi	%hi(STACK_OFFSET), %l5
 	or	%l5, %lo(STACK_OFFSET), %l5
-	add	%curptr, %sp, %sp
+	add	%curptr, %l5, %sp
 
 	/* Build rest of pt_regs. */
 	STORE_PT_INS(sp)
