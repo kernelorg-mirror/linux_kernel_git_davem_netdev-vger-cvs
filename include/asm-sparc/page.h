@@ -89,8 +89,11 @@ extern void (*invalidate)(void);
 /* to align the pointer to the (next) page boundary */
 #define PAGE_ALIGN(addr)  (((addr)+PAGE_SIZE-1)&PAGE_MASK)
 
-#define PAGE_OFFSET    0
-#define MAP_NR(addr) (((unsigned long)(addr)) >> PAGE_SHIFT)
+#define PAGE_OFFSET    0xf8000000
+/* We now put the free page pool mapped contiguously in high memory above
+ * the kernel.
+ */
+#define MAP_NR(addr) (((unsigned long)(addr - PAGE_OFFSET)) >> PAGE_SHIFT)
 #define MAP_PAGE_RESERVED (1<<15)
 
 
