@@ -289,10 +289,8 @@ __initfunc(static void add_bridges(struct device_node *dev, unsigned long *mem_p
 		bp->cfg_data = (volatile unsigned char *)
 			ioremap(addr->address + 0xc00000, 0x1000);
 		bp->io_base = (void *) ioremap(addr->address, 0x10000);
-#ifdef CONFIG_PMAC
 		if (isa_io_base == 0)
 			isa_io_base = (unsigned long) bp->io_base;
-#endif
 		bp->bus_number = bus_range[0];
 		bp->max_bus = bus_range[1];
 		bp->next = bridge_list;

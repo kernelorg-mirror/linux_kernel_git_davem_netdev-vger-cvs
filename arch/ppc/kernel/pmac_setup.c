@@ -38,6 +38,7 @@
 #include <linux/delay.h>
 #include <linux/ioport.h>
 #include <linux/major.h>
+#include <linux/vt_kern.h>
 #ifdef CONFIG_ABSTRACT_CONSOLE
 #include <linux/console.h>
 #endif
@@ -97,6 +98,15 @@ kdev_t sd_find_target(void *host, int tgt)
 }
 #endif
 
+/*
+ * Dummy mksound function that does nothing.
+ * The real one is in the dmasound driver.
+ */
+static void
+pmac_mksound(unsigned int hz, unsigned int ticks)
+{
+}
+
 __initfunc(void
 pmac_setup_arch(unsigned long *memory_start_p, unsigned long *memory_end_p))
 {
@@ -146,6 +156,8 @@ pmac_setup_arch(unsigned long *memory_start_p, unsigned long *memory_end_p))
 	/* Console wrapper */
 	conswitchp = &compat_con;
 #endif
+
+	kd_mksound = pmac_mksound;
 }
 
 static volatile u32 *feature_addr;

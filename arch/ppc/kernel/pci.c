@@ -1,5 +1,5 @@
 /*
- * $Id: pci.c,v 1.27 1998/04/24 02:46:47 cort Exp $
+ * $Id: pci.c,v 1.28 1998/05/12 13:40:54 geert Exp $
  * Common pmac/prep/chrp pci routines. -- Cort
  */
 
@@ -18,13 +18,9 @@
 #include <asm/pci-bridge.h>
 #include <asm/irq.h>
 
-#if !defined(CONFIG_MACH_SPECIFIC) || defined(CONFIG_PMAC)
 unsigned long isa_io_base;
-#endif /* CONFIG_MACH_SPECIFIC || CONFIG_PMAC */
-#if !defined(CONFIG_MACH_SPECIFIC)
 unsigned long isa_mem_base;
 unsigned long pci_dram_offset;
-#endif /* CONFIG_MACH_SPECIFIC */
 
 /*
  * It would be nice if we could create a include/asm/pci.h and have just
