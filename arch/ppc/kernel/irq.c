@@ -750,29 +750,20 @@ apus_out:
 	bits = ((immap_t *)MBX_IMAP_ADDR)->im_siu_conf.sc_sivec;
 	irq = bits >> 26;
 #endif /* CONFIG_8xx */
-asm volatile ("cort_before_ack:\n\t");
 	mask_and_ack_irq(irq);
-asm volatile ("cort_after_ack:\n\t");
 	status = 0;
 	action = irq_action[irq];
 	kstat.irqs[cpu][irq]++;
-prev_irq = irq;	
 	if (action && action->handler) {
 		if (!(action->flags & SA_INTERRUPT))
 			__sti();
 		do { 
 			status |= action->flags;
-asm volatile ("cort_before_handler:\n\t");
 			action->handler(irq, action->dev_id, regs);
-asm volatile ("cort_after_handler:\n\t");
-			/*if (status & SA_SAMPLE_RANDOM)
-				  add_interrupt_randomness(irq);*/
 			action = action->next;
 		} while ( action );
 		__cli();
-		/*		spin_lock(&irq_controller_lock);*/
 		unmask_irq(irq);
-		/*		spin_unlock(&irq_controller_lock);*/
 	} else {
 #ifndef CONFIG_8xx	  
 		if ( irq == 7 ) /* i8259 gives us irq 7 on 'short' intrs */
