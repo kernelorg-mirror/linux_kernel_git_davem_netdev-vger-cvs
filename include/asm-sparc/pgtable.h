@@ -1,4 +1,4 @@
-/* $Id: pgtable.h,v 1.67 1998-01-21 16:11:57 jj Exp $ */
+/* $Id: pgtable.h,v 1.68 1998-01-29 10:14:01 jj Exp $ */
 #ifndef _SPARC_PGTABLE_H
 #define _SPARC_PGTABLE_H
 
@@ -228,7 +228,7 @@ extern pte_t * (*pte_offset)(pmd_t *, unsigned long);
 #include <asm/smp.h>
 #define pgt_quicklists	(cpu_data[smp_processor_id()])
 #else
-extern struct {
+extern struct pgtable_cache_struct {
 	unsigned long *pgd_cache;
 	unsigned long *pmd_cache;
 	unsigned long *pte_cache;
