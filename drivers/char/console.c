@@ -1759,7 +1759,8 @@ static int do_con_write(struct tty_struct * tty, int from_user,
 		clear_selection();
 
 	/* undraw cursor first */
-	hide_cursor(currcons);
+	if (IS_FG)
+		hide_cursor(currcons);
 
 	disable_bh(CONSOLE_BH);
 	while (!tty->stopped && count) {
