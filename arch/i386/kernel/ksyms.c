@@ -3,22 +3,18 @@
 #include <linux/user.h>
 #include <linux/elfcore.h>
 
+#include <asm/semaphore.h>
+
 extern void dump_thread(struct pt_regs *, struct user *);
 extern int dump_fpu(elf_fpregset_t *);
-
-extern unsigned char aux_device_present;
-extern unsigned char kbd_read_mask;
 
 static struct symbol_table arch_symbol_table = {
 #include <linux/symtab_begin.h>
 	/* platform dependent support */
 	X(dump_thread),
 	X(dump_fpu),
-
-/* psaux mouse */
-        X(aux_device_present),
-        X(kbd_read_mask),
-
+	XNOVERS(down_failed),
+	XNOVERS(up_wakeup),
 #ifdef __SMP__
 	X(apic_reg),		/* Needed internally for the I386 inlines */
 	X(cpu_data),

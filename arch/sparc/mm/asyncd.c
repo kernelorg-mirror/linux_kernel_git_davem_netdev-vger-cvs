@@ -1,4 +1,4 @@
-/*  $Id: asyncd.c,v 1.6 1996-07-18 07:26:02 ecd Exp $
+/*  $Id: asyncd.c,v 1.7 1996-09-14 01:56:37 davem Exp $
  *  The asyncd kernel daemon. This handles paging on behalf of 
  *  processes that receive page faults due to remote (async) memory
  *  accesses. 
@@ -35,7 +35,7 @@ static struct wait_queue * asyncd_wait = NULL;
 struct async_job {
 	volatile struct async_job *next;
 	int taskid;
-	struct vm_area_struct *vma;
+	struct mm_struct *mm;
 	unsigned long address;
 	int write;
 	void (*callback)(int,unsigned long,int,int);
@@ -45,7 +45,7 @@ static volatile struct async_job *async_queue = NULL;
 static volatile struct async_job *async_queue_end = NULL;
 
 static void add_to_async_queue(int taskid,
-			       struct vm_area_struct *vma,
+			       struct mm_struct *mm,
 			       unsigned long address,
 			       int write,
 			       void (*callback)(int,unsigned long,int,int))
@@ -57,7 +57,7 @@ static void add_to_async_queue(int taskid,
 
 	a->next = NULL;
 	a->taskid = taskid;
-	a->vma = vma;
+	a->mm = mm;
 	a->address = address;
 	a->write = write;
 	a->callback = callback;
@@ -74,14 +74,13 @@ static void add_to_async_queue(int taskid,
 void async_fault(unsigned long address, int write, int taskid,
 		 void (*callback)(int,unsigned long,int,int))
 {
-	struct vm_area_struct *vma;
+	struct task_struct *tsk = task[taskid];
+	struct mm_struct *mm = tsk->mm;
 
 #if 0
 	printk("paging in %x for task=%d\n",address,taskid);
 #endif
-
-	vma = find_vma(task[taskid], address);
-	add_to_async_queue(taskid, vma, address, write, callback);
+	add_to_async_queue(taskid, mm, address, write, callback);
 	wake_up(&asyncd_wait);  
 }
 
@@ -140,15 +139,22 @@ bad_area:
 	return 1;
 }
 
-
+/* Note the semaphore operations must be done here, and _not_
+ * in async_fault().
+ */
 static void run_async_queue(void)
 {
 	int ret;
 	while (async_queue) {
 		volatile struct async_job *a = async_queue;
+		struct mm_struct *mm = a->mm;
+		struct vm_area_struct *vma;
 		async_queue = async_queue->next;
-		ret = fault_in_page(a->taskid,a->vma,a->address,a->write);
+		down(&mm->mmap_sem);
+		vma = find_vma(mm, a->address);
+		ret = fault_in_page(a->taskid,vma,a->address,a->write);
 		a->callback(a->taskid,a->address,a->write,ret);
+		up(&mm->mmap_sem);
 		kfree_s((void *)a,sizeof(*a));
 	}
 }

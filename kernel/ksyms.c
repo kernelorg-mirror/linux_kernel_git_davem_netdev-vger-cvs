@@ -118,8 +118,6 @@ struct symbol_table symbol_table = {
 	X(verify_area),
 	X(do_mmap),
 	X(do_munmap),
-	X(insert_vm_struct),
-	X(merge_segments),
 	X(exit_mm),
 
 	/* internal kernel memory management */
@@ -332,6 +330,7 @@ struct symbol_table symbol_table = {
 	X(insert_inode_hash),
 	X(event),
 	X(__down),
+	X(__up),
 	X(securelevel),
 /* all busmice */
 	X(add_mouse_randomness),

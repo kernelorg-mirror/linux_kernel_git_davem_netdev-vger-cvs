@@ -1,4 +1,4 @@
-/* $Id: fault.c,v 1.71 1996-08-29 06:20:16 ecd Exp $
+/* $Id: fault.c,v 1.72 1996-09-14 01:56:40 davem Exp $
  * fault.c:  Page fault handlers for the Sparc.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -132,14 +132,17 @@ asmlinkage void do_sparc_fault(struct pt_regs *regs, int text_fault, int write,
 			       unsigned long address)
 {
 	struct vm_area_struct *vma;
+	struct task_struct *tsk = current;
+	struct mm_struct *mm = tsk->mm;
 	int from_user = !(regs->psr & PSR_PS);
 
+	down(&mm->mmap_sem);
 	if(text_fault)
 		address = regs->pc;
 
 #if 0
 	printk(KERN_DEBUG "f<pid=%d,tf=%d,wr=%d,addr=%08lx,pc=%08lx>\n",
-	       current->pid, text_fault, write, address, regs->pc);
+	       tsk->pid, text_fault, write, address, regs->pc);
 #endif
 	/* Now actually handle the fault.  Do kernel faults special,
 	 * because on the sun4c we could have faulted trying to read
@@ -151,7 +154,7 @@ asmlinkage void do_sparc_fault(struct pt_regs *regs, int text_fault, int write,
 		return;
 	}
 
-	vma = find_vma(current, address);
+	vma = find_vma(mm, address);
 	if(!vma)
 		goto bad_area;
 	if(vma->vm_start <= address)
@@ -174,20 +177,22 @@ good_area:
 			goto bad_area;
 	}
 	handle_mm_fault(vma, address, write);
+	up(&mm->mmap_sem);
 	return;
 	/*
 	 * Something tried to access memory that isn't in our memory map..
 	 * Fix it, but check if it's kernel or user first..
 	 */
 bad_area:
+	up(&mm->mmap_sem);
 	if(from_user) {
 #if 0
 		printk(KERN_DEBUG "Fault whee %s [%d]: segfaults at %08lx pc=%08lx\n",
-		       current->comm, current->pid, address, regs->pc);
+		       tsk->comm, tsk->pid, address, regs->pc);
 #endif
-		current->tss.sig_address = address;
-		current->tss.sig_desc = SUBSIG_NOMAPPING;
-		send_sig(SIGSEGV, current, 1);
+		tsk->tss.sig_address = address;
+		tsk->tss.sig_desc = SUBSIG_NOMAPPING;
+		send_sig(SIGSEGV, tsk, 1);
 		return;
 	}
 	if((unsigned long) address < PAGE_SIZE) {
@@ -195,10 +200,10 @@ bad_area:
 	} else
 		printk(KERN_ALERT "Unable to handle kernel paging request");
 	printk(" at virtual address %08lx\n",address);
-	printk(KERN_ALERT "current->mm->context = %08lx\n",
-	       (unsigned long) current->mm->context);
-	printk(KERN_ALERT "current->mm->pgd = %08lx\n",
-	       (unsigned long) current->mm->pgd);
+	printk(KERN_ALERT "tsk->mm->context = %08lx\n",
+	       (unsigned long) tsk->mm->context);
+	printk(KERN_ALERT "tsk->mm->pgd = %08lx\n",
+	       (unsigned long) tsk->mm->pgd);
 	die_if_kernel("Oops", regs);
 }
 
@@ -206,12 +211,15 @@ bad_area:
 inline void force_user_fault(unsigned long address, int write)
 {
 	struct vm_area_struct *vma;
+	struct task_struct *tsk = current;
+	struct mm_struct *mm = tsk->mm;
 
 #if 0
 	printk(KERN_DEBUG "wf<pid=%d,wr=%d,addr=%08lx>\n",
-	       current->pid, write, address);
+	       tsk->pid, write, address);
 #endif
-	vma = find_vma(current, address);
+	down(&mm->mmap_sem);
+	vma = find_vma(mm, address);
 	if(!vma)
 		goto bad_area;
 	if(vma->vm_start <= address)
@@ -228,15 +236,17 @@ good_area:
 		if(!(vma->vm_flags & (VM_READ | VM_EXEC)))
 			goto bad_area;
 	handle_mm_fault(vma, address, write);
+	up(&mm->mmap_sem);
 	return;
 bad_area:
+	up(&mm->mmap_sem);
 #if 0
 	printk(KERN_DEBUG "Window whee %s [%d]: segfaults at %08lx\n",
-	       current->comm, current->pid, address);
+	       tsk->comm, tsk->pid, address);
 #endif
-	current->tss.sig_address = address;
-	current->tss.sig_desc = SUBSIG_NOMAPPING;
-	send_sig(SIGSEGV, current, 1);
+	tsk->tss.sig_address = address;
+	tsk->tss.sig_desc = SUBSIG_NOMAPPING;
+	send_sig(SIGSEGV, tsk, 1);
 	return;
 }
 

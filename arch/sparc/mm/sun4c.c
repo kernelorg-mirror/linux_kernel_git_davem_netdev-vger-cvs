@@ -1,4 +1,4 @@
-/* $Id: sun4c.c,v 1.110 1996-09-12 02:54:32 davem Exp $
+/* $Id: sun4c.c,v 1.111 1996-09-14 01:56:44 davem Exp $
  * sun4c.c: Doing in software what should be done in hardware.
  *
  * Copyright (C) 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -1135,7 +1135,7 @@ static unsigned long sun4c_init_lock_areas(unsigned long start_mem)
 	sun4c_kstack_vma.vm_end = sun4c_taskstack_end;
 	sun4c_kstack_vma.vm_page_prot = PAGE_SHARED;
 	sun4c_kstack_vma.vm_flags = VM_READ | VM_WRITE | VM_EXEC;
-	insert_vm_struct(&init_task, &sun4c_kstack_vma);
+	insert_vm_struct(&init_mm, &sun4c_kstack_vma);
 	return start_mem;
 }
 
