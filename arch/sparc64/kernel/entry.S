@@ -1,4 +1,4 @@
-/* $Id: entry.S,v 1.6 1997-03-25 09:47:14 davem Exp $
+/* $Id: entry.S,v 1.7 1997-03-26 12:24:17 davem Exp $
  * arch/sparc64/kernel/entry.S:  Sparc64 trap low-level entry points.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -159,6 +159,10 @@ ret_from_syscall:
 	.align	4
 	.globl	linux_sparc_syscall
 linux_sparc_syscall:
+#if 1
+	call	prom_cmdline
+	 nop
+#endif
 	/* Direct access to user regs, must faster. */
 	cmp	%g1, NR_SYSCALLS
 	add	%l7, %g4, %l7

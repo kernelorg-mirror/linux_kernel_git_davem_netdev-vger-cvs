@@ -52,11 +52,15 @@ SECTIONS
    *(.bss)
    *(COMMON)
    . = ALIGN(8192);
-   empty_bad_page_table = .;
+   empty_bad_pmd_table = .;
+   . += 8192;
+   empty_bad_pte_table = .;
    . += 8192;
    swapper_pg_dir = .;
    . += 8192;
-   empty_null_page_table = .;
+   empty_null_pmd_table = .;
+   . += 8192;
+   empty_null_pte_table = .;
    . += 8192;
    empty_bad_page = .;
    . += 8192;

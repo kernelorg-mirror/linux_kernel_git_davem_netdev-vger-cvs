@@ -1,4 +1,4 @@
-/*  $Id: init.c,v 1.12 1997-03-25 09:47:25 davem Exp $
+/*  $Id: init.c,v 1.13 1997-03-26 12:24:19 davem Exp $
  *  arch/sparc64/mm/init.c
  *
  *  Copyright (C) 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -28,9 +28,10 @@ struct ctx_list ctx_used;
 #define NUMCTX	2048
 
 /* Ugly, but necessary... -DaveM */
-unsigned long phys_base, null_page_table;
+unsigned long phys_base, null_pmd_table, null_pte_table;
 
-extern unsigned long empty_null_page_table;
+extern unsigned long empty_null_pmd_table;
+extern unsigned long empty_null_pte_table;
 
 /*
  * BAD_PAGE is the page that is used for page faults when linux
@@ -45,16 +46,25 @@ extern unsigned long empty_null_page_table;
  * ZERO_PAGE is a special page that is used for zero-initialized
  * data and COW.
  */
-pmd_t *__bad_pagetable(void)
+pmd_t *__bad_pmd(void)
 {
-	memset((void *) EMPTY_PGT, 0, PAGE_SIZE);
-	return (pmd_t *) EMPTY_PGT;
+	pmd_t *pmdp = (pmd_t *) &empty_bad_pmd_table;
+
+	__init_pmd(pmdp);
+	return pmdp;
+}
+
+pte_t *__bad_pte(void)
+{
+	memset((void *) &empty_bad_pte_table, 0, PAGE_SIZE);
+	return (pte_t *) (((unsigned long)&empty_bad_pte_table) + phys_base);
 }
 
 pte_t __bad_page(void)
 {
-	memset((void *) EMPTY_PGE, 0, PAGE_SIZE);
-	return pte_mkdirty(mk_pte((unsigned long) EMPTY_PGE, PAGE_SHARED));
+	memset((void *) &empty_bad_page, 0, PAGE_SIZE);
+	return pte_mkdirty(mk_pte((((unsigned long) &empty_bad_page)+phys_base),
+				  PAGE_SHARED));
 }
 
 void show_mem(void)
@@ -202,26 +212,37 @@ static inline void inherit_prom_mappings(void)
 __initfunc(static void
 allocate_ptable_skeleton(unsigned long start, unsigned long end))
 {
-	pgd_t *pgdp;
+	pgd_t *pgdp, *last_pgd = 0;
 	pmd_t *pmdp;
 	pte_t *ptep;
 
+	prom_printf("aps(%016lx,%016lx): ", start, end);
 	while (start < end) {
 		pgdp = pgd_offset(init_task.mm, start);
+		if(last_pgd != pgdp) {
+			last_pgd = pgdp;
+			prom_printf("pgd(%016lx,%016lx) ",
+				    (unsigned long) pgdp, pgd_val(*pgdp));
+		}
 		if (pgd_none(*pgdp)) {
 			pmdp = sparc_init_alloc(&mempool,
 						PMD_TABLE_SIZE);
 			__init_pmd(pmdp);
+			prom_printf("pmd(%016lx,%016lx) ",
+				    (unsigned long) pmdp, start);
 			pgd_set(pgdp, pmdp);
 		}
 		pmdp = pmd_offset(pgdp, start);
 		if (pmd_none(*pmdp)) {
 			ptep = sparc_init_alloc(&mempool,
 						PTE_TABLE_SIZE);
+			prom_printf("pte(%016lx,%016lx) ",
+				    (unsigned long) ptep, start);
 			pmd_set(pmdp, ptep);
 		}
 		start = (start + PMD_SIZE) & PMD_MASK;
 	}
+	prom_printf("\n");
 }
 
 /*
@@ -245,8 +266,12 @@ void sparc_ultra_mapioaddr(unsigned long physaddr, unsigned long virt_addr,
 		pte = mk_pte_phys(physaddr, __pgprot(pg_iobits | __DIRTY_BITS));
 
 #if 0
-	prom_printf("MAP(ptep[%016lx]pte[%016lx]) ",
-		    (unsigned long) ptep, pte_val(pte));
+	prom_printf("IOMAP: vaddr[%016lx]paddr[%016lx]ptep[%016lx]pte[%016lx])\n",
+		    virt_addr, physaddr, (unsigned long) ptep, pte_val(pte));
+	prom_printf("IOMAP: pgd[%016lx,%016lx]\n",
+		    (unsigned long) pgdp, pgd_val(*pgdp));
+	prom_printf("IOMAP: pmd[%016lx,%016lx]\n",
+		    (unsigned long) pmdp, pmd_val(*pmdp));
 #endif
 
 	set_pte(ptep, pte);
@@ -263,7 +288,7 @@ void sparc_ultra_unmapioaddr(unsigned long virt_addr)
 	ptep = pte_offset(pmdp, virt_addr);
 
 	/* No need to flush uncacheable page. */
-	set_pte(ptep, mk_pte((unsigned long) EMPTY_PGE, PAGE_SHARED));
+	pte_clear(ptep);
 }
 
 void sparc_ultra_dump_itlb(void)
@@ -292,7 +317,7 @@ void sparc_ultra_dump_dtlb(void)
 
 /* paging_init() sets up the page tables */
 
-#define NO_DAVEM_DEBUGGING
+extern unsigned long free_area_init(unsigned long, unsigned long);
 
 __initfunc(unsigned long 
 paging_init(unsigned long start_mem, unsigned long end_mem))
@@ -321,22 +346,18 @@ paging_init(unsigned long start_mem, unsigned long end_mem))
 		 */
 		pte  = phys_base | _PAGE_VALID | _PAGE_SZ4MB;
 		pte |= _PAGE_CP | _PAGE_CV | _PAGE_P | _PAGE_L | _PAGE_W;
-#ifndef NO_DAVEM_DEBUGGING
-		prom_printf("Doing funky mapping p[%016lx] v[%016lx] pte[%016lx]\n",
-			    phys_base, alias_base, pte);
-#endif
 		save_flags(flags); cli();
 		__asm__ __volatile__("
-		stxa	%1, [%0] %4
-		stxa	%2, [%%g0] %5
+		stxa	%1, [%0] %3
+		stxa	%2, [%5] %4
 		membar	#Sync
-		flush	%3
+		flush	%%g4
 		nop
 		nop
 		nop"
 		: /* No outputs */
-		: "r" (TLB_TAG_ACCESS), "r" (alias_base), "r" (pte), "r" (PAGE_OFFSET),
-		  "i" (ASI_DMMU), "i" (ASI_DTLB_DATA_IN)
+		: "r" (TLB_TAG_ACCESS), "r" (alias_base), "r" (pte),
+		  "i" (ASI_DMMU), "i" (ASI_DTLB_DATA_ACCESS), "r" (61 << 3)
 		: "memory");
 		restore_flags(flags);
 
@@ -344,22 +365,30 @@ paging_init(unsigned long start_mem, unsigned long end_mem))
 		 * work.
 		 */
 		init_mm.pgd += (phys_base / (sizeof(pgd_t *)));
-		start_mem += phys_base;
 	}
 
-	null_page_table = __pa(((unsigned long)&empty_null_page_table));
+	null_pmd_table = __pa(((unsigned long)&empty_null_pmd_table) + phys_base);
+	null_pte_table = __pa(((unsigned long)&empty_null_pte_table) + phys_base);
+
+	pmdp = (pmd_t *) &empty_null_pmd_table;
+	for(i = 0; i < 1024; i++)
+		pmd_val(pmdp[i]) = null_pte_table;
+
+	memset((void *) &empty_null_pte_table, 0, PAGE_SIZE);
 
 	/* Now can init the kernel/bad page tables. */
 	pgdp = &swapper_pg_dir[0];
 	for(i = 0; i < 1024; i++)
-		pgd_val(pgdp[i]) = null_page_table;
+		pgd_val(pgdp[i]) = null_pmd_table;
 
-	pgdp = (pgd_t *) &empty_bad_page_table;
+	pgdp = (pgd_t *) &empty_bad_pmd_table;
 	for(i = 0; i < 1024; i++)
-		pgd_val(pgdp[i]) = null_page_table;
+		pgd_val(pgdp[i]) = null_pte_table;
 
-	start_mem = sparc_context_init(start_mem);
-	mempool = PAGE_ALIGN(start_mem);
+	/* We use mempool to create page tables, therefore adjust it up
+	 * such that __pa() macros etc. work.
+	 */
+	mempool = PAGE_ALIGN(start_mem) + phys_base;
 
 	/* FIXME: This should be done much nicer.
 	 * Just now we allocate 64M for each.
@@ -369,53 +398,57 @@ paging_init(unsigned long start_mem, unsigned long end_mem))
 	inherit_prom_mappings();
 	allocate_ptable_skeleton(0, 0x8000 + PAGE_SIZE);
 
+	/* Before we create interface page in our page tables we must
+	 * delete the locked entry for that mapping in the TLB(s).
+	 * No PROM calls allowed between here and invoking setup_tba().
+	 */
+	spitfire_flush_dtlb_primary_page(0x8000);
+	membar("#Sync");
+	spitfire_flush_itlb_primary_page(0x8000);
+	membar("#Sync");
+
+	/* Really paranoid. */
+	flushi(KERNBASE);
+	membar("#Sync");
+
 	/* Map prom interface page. */
 	pgdp = pgd_offset(init_task.mm, 0x8000);
 	pmdp = pmd_offset(pgdp, 0x8000);
 	ptep = pte_offset(pmdp, 0x8000);
-	pte  = mk_pte((unsigned long)&__p1275_loc, PAGE_KERNEL);
+	pte  = mk_pte(((unsigned long)&__p1275_loc)+phys_base, PAGE_KERNEL);
 	set_pte(ptep, pte);
 
-#ifdef DEBUG
-	allocate_ptable_skeleton(0xe0000000, 0xe0008000);
-	pgdp = pgd_offset(init_task.mm, 0xe0000000);
-	pmdp = pmd_offset(pgdp, 0xe0000000);
-	ptep = pte_offset(pmdp, 0xe0000000);
-	pte  = mk_pte_phys(0x8000, PAGE_KERNEL);
-	set_pte(ptep, pte);
-
-	allocate_ptable_skeleton(0xfffffe00e0000000, 0xfffffe00e0008000);
-	pgdp = pgd_offset(init_task.mm, 0xfffffe00e0000000);
-	pmdp = pmd_offset(pgdp, 0xfffffe00e0000000);
-	ptep = pte_offset(pmdp, 0xfffffe00e0000000);
-	pte  = mk_pte_phys(0xe000, PAGE_KERNEL);
-	set_pte(ptep, pte);
-#endif		 
+	/* Ok, we can use our TLB miss and window trap handlers safely. */
 	setup_tba((unsigned long)init_mm.pgd);
+
+	/* Cleanup the extra locked TLB entry we created since we have the
+	 * nice TLB miss handlers of ours installed now.
+	 */
+	prom_printf("paging_init(): Made it, ");
+#if 1
+	if(phys_base >= (4 * 1024 * 1024)) {
+		prom_printf("Zapping tmp physmap, ");
+
+		/* We only created DTLB mapping of this stuff. */
+		spitfire_flush_dtlb_nucleus_page(phys_base + KERNBASE);
+		membar("#Sync");
+
+		/* Paranoid */
+		flushi(KERNBASE);
+		membar("#Sync");
+	}
+#endif
+
 	start_mem = PAGE_ALIGN(mempool);
-#ifdef DEBUG
-	prom_printf ("byte at 0xfffff80000080000 is %d\n", *(char *)(0xfffff80000080000));
-	prom_printf ("byte at 0x0000000000008000 is %d\n", *(char *)(0x0000000000008000));
-	prom_printf ("byte at 0x00000000e0000000 is %d\n", *(char *)(0x00000000e0000000));
-	prom_printf ("byte at 0xfffff80000800000 is %d\n", *(char *)(0xfffff80000800000));
-	prom_printf ("byte at 0xfffffe00e0000000 is %d\n", *(char *)(0xfffffe00e0000000));
-#endif
 
-#ifndef NO_DAVEM_DEBUGGING
-	sparc_ultra_dump_itlb();
-	(void) prom_getchar();
-	sparc_ultra_dump_dtlb();
-	(void) prom_getchar();
-#endif /* NO_DAVEM_DEBUGGING */
+	prom_printf("made it, start_mem(%016lx), ", start_mem);
 
-#ifdef DEBUG
-	prom_cmdline ();
-#endif
-	start_mem = sparc_context_init(mempool);
-#if 0
-/* FIXME: Find out what's wrong with this */
+	prom_printf("free_area_init(%016lx,%016lx) ", start_mem, end_mem);
 	start_mem = free_area_init(start_mem, end_mem);
-#endif	
+	prom_printf("Made it start_mem now %016lx\n", start_mem);
+
+	start_mem = sparc_context_init(start_mem);
+
 	return device_scan (PAGE_ALIGN (start_mem));
 }
 
@@ -449,10 +482,6 @@ __initfunc(void mem_init(unsigned long start_mem, unsigned long end_mem))
 	unsigned long tmp2, addr;
 	unsigned long data_end;
 	extern char etext;
-
-	printk("mem_init: start[%016lx] end[%016lx] halting...\n",
-	       start_mem, end_mem);
-	prom_cmdline();
 
 	end_mem &= PAGE_MASK;
 	max_mapnr = MAP_NR(end_mem);
@@ -493,7 +522,7 @@ __initfunc(void mem_init(unsigned long start_mem, unsigned long end_mem))
 
 	tmp2 = nr_free_pages << PAGE_SHIFT;
 
-	printk("Memory: %luk available (%dk kernel code, %dk data) [%08lx,%08lx]\n",
+	printk("Memory: %luk available (%dk kernel code, %dk data) [%016lx,%016lx]\n",
 	       tmp2 >> 10,
 	       codepages << (PAGE_SHIFT-10),
 	       datapages << (PAGE_SHIFT-10), PAGE_OFFSET, end_mem);
@@ -503,6 +532,9 @@ __initfunc(void mem_init(unsigned long start_mem, unsigned long end_mem))
 		min_free_pages = 16;
 	free_pages_low = min_free_pages + (min_free_pages >> 1);
 	free_pages_high = min_free_pages + min_free_pages;
+
+	printk("Done in mem_init() halting\n");
+	prom_cmdline();
 }
 
 void free_initmem (void)

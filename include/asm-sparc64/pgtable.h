@@ -1,4 +1,4 @@
-/* $Id: pgtable.h,v 1.18 1997-03-25 09:47:32 davem Exp $
+/* $Id: pgtable.h,v 1.19 1997-03-26 12:24:22 davem Exp $
  * pgtable.h: SpitFire page table operations.
  *
  * Copyright 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -125,10 +125,11 @@
 #ifndef __ASSEMBLY__
 
 extern pte_t __bad_page(void);
-extern pmd_t *__bad_pagetable(void);
-extern unsigned long __zero_page(void);
+extern pmd_t *__bad_pmd(void);
+extern pte_t *__bad_pte(void);
 
-#define BAD_PAGETABLE	__bad_pagetable()
+#define BAD_PMD		__bad_pmd()
+#define BAD_PTE		__bad_pte()
 #define BAD_PAGE	__bad_page()
 
 /* First phsical page can be anywhere, the following is needed so that
@@ -140,7 +141,8 @@ extern unsigned long phys_base;
 #define ZERO_PAGE	(PAGE_OFFSET + phys_base)
 
 /* This is for making TLB miss faster to process. */
-extern unsigned long null_page_table;
+extern unsigned long null_pmd_table;
+extern unsigned long null_pte_table;
 
 /* Allocate a block of RAM which is aligned to its size.
    This procedure can be used until the call to mem_init(). */
@@ -334,15 +336,15 @@ extern inline int pte_none(pte_t pte) 		{ return !pte_val(pte); }
 extern inline int pte_present(pte_t pte)	{ return pte_val(pte) & _PAGE_PRESENT; }
 extern inline void pte_clear(pte_t *pte)	{ pte_val(*pte) = 0; }
 
-extern inline int pmd_none(pmd_t pmd)		{ return pmd_val(pmd)==null_page_table; }
+extern inline int pmd_none(pmd_t pmd)		{ return pmd_val(pmd)==null_pte_table; }
 extern inline int pmd_bad(pmd_t pmd)		{ return (pmd_val(pmd) & ~PAGE_MASK); }
-extern inline int pmd_present(pmd_t pmd)	{ return pmd_val(pmd)!=null_page_table; }
-extern inline void pmd_clear(pmd_t *pmdp)	{ pmd_val(*pmdp) = null_page_table; }
+extern inline int pmd_present(pmd_t pmd)	{ return pmd_val(pmd)!=null_pte_table; }
+extern inline void pmd_clear(pmd_t *pmdp)	{ pmd_val(*pmdp) = null_pte_table; }
 
-extern inline int pgd_none(pgd_t pgd)		{ return pgd_val(pgd)==null_page_table; }
+extern inline int pgd_none(pgd_t pgd)		{ return pgd_val(pgd)==null_pmd_table; }
 extern inline int pgd_bad(pgd_t pgd)		{ return (pgd_val(pgd) & ~PAGE_MASK); }
-extern inline int pgd_present(pgd_t pgd)	{ return pgd_val(pgd)!=null_page_table; }
-extern inline void pgd_clear(pgd_t *pgdp)	{ pgd_val(*pgdp) = null_page_table; }
+extern inline int pgd_present(pgd_t pgd)	{ return pgd_val(pgd)!=null_pmd_table; }
+extern inline void pgd_clear(pgd_t *pgdp)	{ pgd_val(*pgdp) = null_pmd_table; }
 
 /* The following only work if pte_present() is true.
  * Undefined behaviour if not..
@@ -426,7 +428,7 @@ extern __inline__ void __init_pmd(pmd_t *pmdp)
 	int i;
 
 	for(i = 0; i < 1024; i++)
-		pmd_val(pmdp[i]) = null_page_table;
+		pmd_val(pmdp[i]) = null_pte_table;
 }
 
 /* Allocate and free page tables. The xxx_kernel() versions are
@@ -446,14 +448,14 @@ extern inline pte_t * pte_alloc_kernel(pmd_t *pmd, unsigned long address)
 				pmd_set(pmd, page);
 				return page + address;
 			}
-			pmd_set(pmd, (pte_t *) BAD_PAGETABLE);
+			pmd_set(pmd, BAD_PTE);
 			return NULL;
 		}
 		free_page((unsigned long) page);
 	}
 	if (pmd_bad(*pmd)) {
 		printk("Bad pmd in pte_alloc_kernel: %08lx\n", pmd_val(*pmd));
-		pmd_set(pmd, (pte_t *) BAD_PAGETABLE);
+		pmd_set(pmd, BAD_PTE);
 		return NULL;
 	}
 	return (pte_t *) pmd_page(*pmd) + address;
@@ -473,14 +475,14 @@ extern inline pmd_t * pmd_alloc_kernel(pgd_t *pgd, unsigned long address)
 				pgd_set(pgd, page);
 				return page + address;
 			}
-			pgd_set(pgd, BAD_PAGETABLE);
+			pgd_set(pgd, BAD_PMD);
 			return NULL;
 		}
 		free_page((unsigned long) page);
 	}
 	if (pgd_bad(*pgd)) {
 		printk("Bad pgd in pmd_alloc_kernel: %08lx\n", pgd_val(*pgd));
-		pgd_set(pgd, BAD_PAGETABLE);
+		pgd_set(pgd, BAD_PMD);
 		return NULL;
 	}
 	return (pmd_t *) pgd_page(*pgd) + address;
@@ -499,14 +501,14 @@ extern inline pte_t * pte_alloc(pmd_t *pmd, unsigned long address)
 				pmd_set(pmd, page);
 				return page + address;
 			}
-			pmd_set(pmd, (pte_t *) BAD_PAGETABLE);
+			pmd_set(pmd, BAD_PTE);
 			return NULL;
 		}
 		free_page((unsigned long) page);
 	}
 	if (pmd_bad(*pmd)) {
 		printk("Bad pmd in pte_alloc: %08lx\n", pmd_val(*pmd));
-		pmd_set(pmd, (pte_t *) BAD_PAGETABLE);
+		pmd_set(pmd, BAD_PTE);
 		return NULL;
 	}
 	return (pte_t *) pmd_page(*pmd) + address;
@@ -526,14 +528,14 @@ extern inline pmd_t * pmd_alloc(pgd_t *pgd, unsigned long address)
 				pgd_set(pgd, page);
 				return page + address;
 			}
-			pgd_set(pgd, BAD_PAGETABLE);
+			pgd_set(pgd, BAD_PMD);
 			return NULL;
 		}
 		free_page((unsigned long) page);
 	}
 	if (pgd_bad(*pgd)) {
 		printk("Bad pgd in pmd_alloc: %08lx\n", pgd_val(*pgd));
-		pgd_set(pgd, BAD_PAGETABLE);
+		pgd_set(pgd, BAD_PMD);
 		return NULL;
 	}
 	return (pmd_t *) pgd_page(*pgd) + address;
@@ -546,7 +548,7 @@ extern inline void pgd_free(pgd_t * pgd)
 extern inline pgd_t * pgd_alloc(void)
 {
 	pgd_t *pgd = (pgd_t *) __get_free_page(GFP_KERNEL);
-	unsigned long val = null_page_table;
+	unsigned long val = null_pmd_table;
 	int i;
 
 	for(i = 0; i < 1024; i += 8) {

@@ -1,4 +1,4 @@
-/* $Id: vaddrs.h,v 1.4 1997-03-25 09:47:35 davem Exp $ */
+/* $Id: vaddrs.h,v 1.5 1997-03-26 12:24:23 davem Exp $ */
 #ifndef _SPARC64_VADDRS_H
 #define _SPARC64_VADDRS_H
 
@@ -16,12 +16,12 @@
  * mappings for devices and is the speedup improvements of not loading
  * a pointer and then the value in the assembly code
  */
-#define  IOBASE_VADDR   0xfffffe0000000000ULL  /* Base for mapping pages */
-#define  IOBASE_LEN     0x00000e8000000000ULL  /* Length of the IO area */
-#define  IOBASE_END     0xfffffe8000000000ULL
-#define  DVMA_VADDR     0xfffffe8000000000ULL  /* Base area of the DVMA on suns */
+#define  IOBASE_VADDR   0xfffffd0000000000ULL  /* Base for mapping pages */
+#define  IOBASE_LEN     0x0000008000000000ULL  /* Length of the IO area */
+#define  IOBASE_END     0xfffffd8000000000ULL
+#define  DVMA_VADDR     0xfffffd8000000000ULL  /* Base area of the DVMA on suns */
 #define  DVMA_LEN       0x0000004000000000ULL  /* Size of the DVMA address space */
-#define  DVMA_END       0xfffffec000000000ULL
+#define  DVMA_END       0xfffffdc000000000ULL
 
 #endif /* !(_SPARC_VADDRS_H) */
 

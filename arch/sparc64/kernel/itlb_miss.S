@@ -1,4 +1,4 @@
-/* $Id: itlb_miss.S,v 1.9 1997-03-25 09:47:19 davem Exp $
+/* $Id: itlb_miss.S,v 1.10 1997-03-26 12:24:18 davem Exp $
  * itlb_miss.S:	Instruction TLB miss code, this is included directly
  *              into the trap table.
  *
@@ -13,7 +13,7 @@
   /*0x04*/	srlx		%g1, 8, %g3			! Position PGD offset
   /*0x08*/	srlx		%g1, 48, %g5			! Shift down CONTEXT bits
   /*0x0c*/	and		%g3, %g2, %g3			! Mask PGD offset
-  /*0x10*/	srlx		%g1, 2, %g4			! Position PMD offset
+  /*0x10*/	sllx		%g1, 2, %g4			! Position PMD offset
   /*0x14*/	ldxa		[%g0] ASI_IMMU_TSB_8KB_PTR, %g1	! For PTE offset
   /*0x18*/	brz,pn		%g5, 3f				! Context 0 == kernel
   /*0x1c*/	 and		%g4, %g2, %g4			! Mask PMD offset
@@ -26,7 +26,7 @@
   /*0x30*/	brlz,a,pt	%g5, 1f					! Valid set?
   /*0x34*/	 stxa		%g5, [%g0] ASI_ITLB_DATA_IN		! TLB load
   /*0x38*/	ba,a,pt		%xcc, sparc64_itlb_refbit_catch		! Nope...
-  /*0x3c*/	retry							! Trap return
+1:/*0x3c*/	retry							! Trap return
 
 3:				/* ICACHE line 3 */
   /*0x40*/	ldxa		[%g6 + %g3] ASI_PHYS_USE_EC, %g5	! Load kern PGD

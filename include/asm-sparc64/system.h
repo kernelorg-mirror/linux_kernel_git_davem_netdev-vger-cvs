@@ -1,4 +1,4 @@
-/* $Id: system.h,v 1.9 1997-03-24 17:44:33 jj Exp $ */
+/* $Id: system.h,v 1.10 1997-03-26 12:24:23 davem Exp $ */
 #ifndef __SPARC64_SYSTEM_H
 #define __SPARC64_SYSTEM_H
 
@@ -7,9 +7,6 @@
 #include <asm/asm_offsets.h>
 
 #define NCPUS	4	/* No SMP yet */
-
-#define EMPTY_PGT       (&empty_bad_page)
-#define EMPTY_PGE       (&empty_bad_page_table)
 
 #ifndef __ASSEMBLY__
 /*
@@ -30,7 +27,8 @@ enum sparc_cpu {
                   
 
 extern unsigned long empty_bad_page;
-extern unsigned long empty_bad_page_table;
+extern unsigned long empty_bad_pmd_table;
+extern unsigned long empty_bad_pte_table;
 extern unsigned long empty_zero_page;
 #endif
 

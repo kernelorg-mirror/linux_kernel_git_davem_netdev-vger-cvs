@@ -1,4 +1,4 @@
-/* $Id: dtlb_miss.S,v 1.9 1997-03-25 09:47:12 davem Exp $
+/* $Id: dtlb_miss.S,v 1.10 1997-03-26 12:24:16 davem Exp $
  * dtlb_miss.S:	Data TLB miss code, this is included directly
  *              into the trap table.
  *
@@ -56,11 +56,11 @@
 1:/*0x3c*/	retry							! Trap return
 
 3:				/* ICACHE line 3 */
-  /*0x40*/	sllx		%g1, 23, %g5		! This gets >= VMALLOC_START...
+  /*0x40*/	sllx		%g1, 43, %g5		! This gets >= VMALLOC_START...
   /*0x44*/	brlz,pn		%g5, 4f			! ...if now less than zero.
   /*0x48*/	 andncc		%g1, 0x3ff, %g0		! Slick trick...
-  /*0x4c*/	be,pn		%icc, 4f		! Yes, %icc is what we want
-  /*0x50*/	 srlx		%g5, 25, %g5		! This is now physical page
+  /*0x4c*/	be,pn		%xcc, 4f		! Yes, it is some PROM mapping
+  /*0x50*/	 srlx		%g5, 21, %g5		! This is now physical page
   /*0x54*/	sethi		%uhi(KERN_HIGHBITS), %g1	! Construct PTE
   /*0x58*/	sllx		%g1, 32, %g1			! Move priv bits up
   /*0x5c*/	or		%g1, %g5, %g1			! Or in the page
