@@ -117,8 +117,8 @@ EXPORT_SYMBOL(skb_realloc_headroom);
 EXPORT_SYMBOL(datagram_poll);
 EXPORT_SYMBOL(put_cmsg);
 EXPORT_SYMBOL(net_families);
-EXPORT_SYMBOL(sock_kmalloc);
-EXPORT_SYMBOL(sock_kfree_s);
+/* EXPORT_SYMBOL(sock_kmalloc); */
+/* EXPORT_SYMBOL(sock_kfree_s); */
 
 EXPORT_SYMBOL(neigh_table_init);
 /* Declared in <net/neighbour.h> but not defined?
