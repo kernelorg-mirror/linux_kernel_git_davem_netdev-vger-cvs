@@ -1,4 +1,4 @@
-/* $Id: processor.h,v 1.33 1997-08-19 14:18:36 jj Exp $
+/* $Id: processor.h,v 1.34 1997-09-18 10:42:11 rth Exp $
  * include/asm-sparc64/processor.h
  *
  * Copyright (C) 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -30,6 +30,10 @@
 
 #define NSWINS		8
 
+typedef struct {
+	unsigned long seg;
+} mm_segment_t;
+
 /* The Sparc processor specific thread struct. */
 struct thread_struct {
 /*DC1*/	unsigned long ksp __attribute__ ((aligned(16)));
@@ -40,7 +44,7 @@ struct thread_struct {
 
 /*DC3*/	unsigned int flags;
 	unsigned int new_signal;
-	unsigned long current_ds;
+	mm_segment_t current_ds;
 /*DC4*/	unsigned long w_saved;
 	struct pt_regs *kregs;
 
@@ -70,7 +74,7 @@ struct thread_struct {
 /* ksp, kpc, wstate, cwp, secctx */ 					\
    0,   0,   0,	     0,	  0,						\
 /* flags,              new_signal, current_ds, */			\
-   SPARC_FLAG_KTHREAD, 0,          USER_DS,				\
+   SPARC_FLAG_KTHREAD, 0,          KERNEL_DS,				\
 /* w_saved, kregs, */							\
    0,       0,								\
 /* reg_window */							\

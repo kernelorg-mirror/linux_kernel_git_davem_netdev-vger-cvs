@@ -310,7 +310,9 @@ static inline void internal_add_timer(struct timer_list *timer)
 	}
 }
 
+#ifdef __SMP__
 static spinlock_t timerlist_lock = SPIN_LOCK_UNLOCKED;
+#endif
 
 void add_timer(struct timer_list *timer)
 {

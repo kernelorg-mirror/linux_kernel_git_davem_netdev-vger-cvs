@@ -27,6 +27,7 @@
 #include <asm/dma.h>
 
 #define vulp	volatile unsigned long *
+#define vuip	volatile unsigned int *
 
 #define RTC_IRQ    8
 #ifdef CONFIG_RTC

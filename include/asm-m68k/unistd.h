@@ -318,7 +318,7 @@ static inline pid_t kernel_thread(int (*fn)(void *), void * arg, unsigned long f
 {
 	register long retval __asm__ ("d0") = __NR_clone;
 	register long clone_arg __asm__ ("d1") = flags | CLONE_VM;
-	unsigned long fs;
+	mm_segment_t fs;
 
 	fs = get_fs();
 	set_fs (KERNEL_DS);

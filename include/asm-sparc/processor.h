@@ -1,4 +1,4 @@
-/* $Id: processor.h,v 1.59 1997-05-01 01:42:03 davem Exp $
+/* $Id: processor.h,v 1.60 1997-09-18 10:41:59 rth Exp $
  * include/asm-sparc/processor.h
  *
  * Copyright (C) 1994 David S. Miller (davem@caip.rutgers.edu)
@@ -40,6 +40,10 @@ struct fpq {
 	unsigned long insn;
 };
 
+typedef struct {
+	int seg;
+} mm_segment_t;
+
 /* The Sparc processor specific thread struct. */
 struct thread_struct {
 	unsigned long uwinmask __attribute__ ((aligned (8)));
@@ -74,7 +78,7 @@ struct thread_struct {
 	struct fpq	fpqueue[16];
 	struct sigstack sstk_info;
 	unsigned long flags;
-	int current_ds;
+	mm_segment_t current_ds;
 	struct exec core_exec;     /* just what it says. */
 	int new_signal;
 };
@@ -103,7 +107,7 @@ struct thread_struct {
 /* sstk_info */ \
 { 0, 0, }, \
 /* flags,              current_ds, */ \
-   SPARC_FLAG_KTHREAD, USER_DS, \
+   SPARC_FLAG_KTHREAD, KERNEL_DS, \
 /* core_exec */ \
 { 0, }, \
 /* new_signal */ \

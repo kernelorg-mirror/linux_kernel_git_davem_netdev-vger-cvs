@@ -80,6 +80,10 @@ union mips_fpu_union {
 /*
  * If you change thread_struct remember to change the #defines below too!
  */
+typedef struct {
+	int seg;
+} mm_segment_t;
+
 struct thread_struct {
         /* Saved main processor registers. */
         unsigned long reg16 __attribute__ ((aligned (8)));
@@ -101,7 +105,7 @@ struct thread_struct {
 #define MF_FIXADE 1			/* Fix address errors in software */
 #define MF_LOGADE 2			/* Log address errors to syslog */
 	unsigned long mflags;
-	int current_ds;
+	mm_segment_t current_ds;
 	unsigned long irix_trampoline;  /* Wheee... */
 	unsigned long irix_oldctx;
 };
@@ -133,7 +137,7 @@ struct thread_struct {
 	/* \
 	 * For now the default is to fix address errors \
 	 */ \
-	MF_FIXADE, 0, 0, 0 \
+	MF_FIXADE, KERNEL_DS, 0, 0 \
 }
 
 #ifdef __KERNEL__

@@ -7,7 +7,7 @@
  *
  * Copyright (C) 1996, 1997 by Ralf Baechle
  *
- * $Id: uaccess.h,v 1.3 1997/06/30 14:54:16 ralf Exp $
+ * $Id: uaccess.h,v 1.4 1997/07/01 08:23:56 ralf Exp $
  */
 #ifndef __ASM_MIPS_UACCESS_H
 #define __ASM_MIPS_UACCESS_H
@@ -26,21 +26,22 @@
  *
  * For historical reasons, these macros are grossly misnamed.
  */
-#define KERNEL_DS 0
-#define USER_DS 1
+
+#define KERNEL_DS	((mm_segment_t) { 0 })
+#define USER_DS		((mm_segment_t) { 1 })
 
 #define VERIFY_READ    0
 #define VERIFY_WRITE   1
 
+/* FIXME -- why isn't this part of the task_struct?  -- r~ */
 extern int active_ds;
 
-#define get_fs()        active_ds
-#define set_fs(x)       (active_ds=(x))
+#define get_ds()	(KERNEL_DS)
+#define get_fs()        ((mm_segment_t) { active_ds })
+#define set_fs(x)       (active_ds = (x).seg)
 
-static inline unsigned long get_ds(void)
-{
-	return KERNEL_DS;
-}
+#define segment_eq(a,b)	((a).seg == ((b).seg))
+
 
 /*
  * Is a address valid? This does a straighforward calculation rather

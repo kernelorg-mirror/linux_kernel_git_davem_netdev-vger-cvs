@@ -349,7 +349,7 @@ static unsigned long mm_vtop_fallback (unsigned long vaddr)
 	/* no match, too, so get the actual physical address from the MMU. */
 
 	if (CPU_IS_060) {
-	  unsigned long fs = get_fs();
+	  mm_segment_t fs = get_fs();
 	  unsigned long  paddr;
 
 	  set_fs (SUPER_DATA);
@@ -368,7 +368,7 @@ static unsigned long mm_vtop_fallback (unsigned long vaddr)
 
 	} else if (CPU_IS_040) {
 	  unsigned long mmusr;
-	  unsigned long fs = get_fs();
+	  mm_segment_t fs = get_fs();
 
 	  set_fs (SUPER_DATA);
 

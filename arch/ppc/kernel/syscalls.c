@@ -151,7 +151,7 @@ sys_ipc (uint call, int first, int second, int third, void *ptr, long fifth)
 			break;
 			}
 		case 1:	/* iBCS2 emulator entry point */
-			if (get_fs() != get_ds())
+			if (!segment_eq(get_fs(), get_ds()))
 				break;
 			ret = sys_shmat (first, (char *) ptr, second,
 					 (ulong *) third);

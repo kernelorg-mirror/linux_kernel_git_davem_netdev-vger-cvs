@@ -1102,7 +1102,7 @@ asmlinkage int osf_utimes(const char *filename, struct timeval32 *tvs)
 {
 	char *kfilename;
 	struct timeval ktvs[2];
-	unsigned long old_fs;
+	mm_segment_t old_fs;
 	int ret;
 
 	kfilename = getname(filename);
@@ -1258,7 +1258,7 @@ asmlinkage int osf_wait4(pid_t pid, int *ustatus, int options,
 	} else {
 		struct rusage r;
 		int ret, status;
-		unsigned long old_fs = get_fs();
+		mm_segment_t old_fs = get_fs();
 		
 		set_fs (KERNEL_DS);
 		ret = sys_wait4(pid, &status, options, &r);

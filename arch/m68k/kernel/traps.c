@@ -231,10 +231,11 @@ static inline void access_error060 (struct frame *fp)
 #endif /* CONFIG_M68060 */
 
 #if defined (CONFIG_M68040)
-static inline unsigned long probe040 (int iswrite, int fc, unsigned long addr)
+static inline unsigned long probe040 (int iswrite, mm_segment_t fc,
+				      unsigned long addr)
 {
 	unsigned long mmusr;
-	unsigned long fs = get_fs();
+	mm_segment_t fs = get_fs();
 
 	set_fs (fc);
 
@@ -251,6 +252,7 @@ static inline unsigned long probe040 (int iswrite, int fc, unsigned long addr)
 			      "ptestr (%1)\n\t"
 			      "movec %%mmusr,%0\n\t"
 			      ".chip 68k"
+
 			      : "=r" (mmusr)
 			      : "a" (addr));
 
@@ -265,7 +267,7 @@ static inline void do_040writeback (unsigned short ssw,
 			     unsigned long wbd,
 			     struct frame *fp)
 {
-	unsigned long fs = get_fs ();
+	mm_segment_t fs = get_fs ();
 	unsigned long mmusr;
 	unsigned long errorcode;
 

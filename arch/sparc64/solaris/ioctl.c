@@ -1,4 +1,4 @@
-/* $Id: ioctl.c,v 1.3 1997-09-08 11:29:34 jj Exp $
+/* $Id: ioctl.c,v 1.4 1997-09-18 10:38:24 rth Exp $
  * ioctl.c: Solaris ioctl emulation.
  *
  * Copyright (C) 1997 Jakub Jelinek (jj@sunsite.mff.cuni.cz)
@@ -123,7 +123,7 @@ static int solaris_to_linux_termio(unsigned int fd, unsigned int cmd, u32 arg)
 {
 	int ret;
 	struct solaris_termio s;
-	unsigned long old_fs = get_fs();
+	mm_segment_t old_fs = get_fs();
 	
 	if (copy_from_user (&s, (struct solaris_termio *)A(arg), sizeof(struct solaris_termio)))
 		return -EFAULT;
@@ -138,7 +138,7 @@ static inline int linux_to_solaris_termios(unsigned int fd, unsigned int cmd, u3
 {
 	int ret;
 	struct solaris_termios s;
-	unsigned long old_fs = get_fs();
+	mm_segment_t old_fs = get_fs();
 
 	set_fs(KERNEL_DS);	
 	ret = sys_ioctl(fd, cmd, (unsigned long)&s);
@@ -159,7 +159,7 @@ static int solaris_to_linux_termios(unsigned int fd, unsigned int cmd, u32 arg)
 {
 	int ret;
 	struct solaris_termios s;
-	unsigned long old_fs = get_fs();
+	mm_segment_t old_fs = get_fs();
 
 	set_fs(KERNEL_DS);
 	ret = sys_ioctl(fd, TCGETS, (unsigned long)&s);
@@ -235,7 +235,7 @@ static inline int solaris_S(unsigned int fd, unsigned int cmd, u32 arg)
 {
 	char *p;
 	int ret;
-	unsigned long old_fs;
+	mm_segment_t old_fs;
 	struct strioctl si;
 	
 	switch (cmd & 0xff) {
@@ -359,7 +359,7 @@ static inline int solaris_i(unsigned int fd, unsigned int cmd, u32 arg)
 			struct sockaddr uaddr;
 			int uaddr_len = sizeof(struct sockaddr), ret;
 			long args[3];
-			unsigned long old_fs = get_fs();
+			mm_segment_t old_fs = get_fs();
 			int (*sys_socketcall)(int, unsigned long *) =
 				(int (*)(int, unsigned long *))SYS(socketcall);
 			

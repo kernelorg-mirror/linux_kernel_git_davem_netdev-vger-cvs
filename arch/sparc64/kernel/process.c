@@ -1,4 +1,4 @@
-/*  $Id: process.c,v 1.42 1997-08-19 14:17:55 jj Exp $
+/*  $Id: process.c,v 1.43 1997-09-18 10:37:52 rth Exp $
  *  arch/sparc64/kernel/process.c
  *
  *  Copyright (C) 1995, 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -166,7 +166,7 @@ static void show_regwindow32(struct pt_regs *regs)
 {
 	struct reg_window32 *rw;
 	struct reg_window32 r_w;
-	unsigned long old_fs;
+	mm_segment_t old_fs;
 	
 	__asm__ __volatile__ ("flushw");
 	rw = (struct reg_window32 *)((long)(unsigned)regs->u_regs[14]);
@@ -192,7 +192,7 @@ static void show_regwindow(struct pt_regs *regs)
 {
 	struct reg_window *rw;
 	struct reg_window r_w;
-	unsigned long old_fs;
+	mm_segment_t old_fs;
 
 	if ((regs->tstate & TSTATE_PRIV) || !(current->tss.flags & SPARC_FLAG_32BIT)) {
 		__asm__ __volatile__ ("flushw");
@@ -367,7 +367,7 @@ void show_thread(struct thread_struct *tss)
 	printk("sstk_info.status:  0x%016lx\n",
 	        (unsigned long)tss->sstk_info.cur_status);
 	printk("flags:             0x%08x\n", tss->flags);
-	printk("current_ds:        0x%016lx\n", tss->current_ds);
+	printk("current_ds:        0x%016lx\n", tss->current_ds.seg);
 
 	/* XXX missing: core_exec */
 }

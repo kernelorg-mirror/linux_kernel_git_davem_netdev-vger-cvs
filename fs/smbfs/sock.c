@@ -87,7 +87,7 @@ smb_data_callback(struct sock *sk, int len)
 	{
 		unsigned char peek_buf[4];
 		int result;
-		unsigned long fs;
+		mm_segment_t fs;
 
 		fs = get_fs();
 		set_fs(get_ds());
@@ -277,7 +277,7 @@ smb_get_length(struct socket *sock, unsigned char *header)
 {
 	int result;
 	unsigned char peek_buf[4];
-	unsigned long fs;
+	mm_segment_t fs;
 
       re_recv:
 	fs = get_fs();
@@ -501,7 +501,7 @@ int
 smb_request(struct smb_sb_info *server)
 {
 	unsigned long old_mask;
-	unsigned long fs;
+	mm_segment_t fs;
 	int len, result;
 
 	unsigned char *buffer = (server == NULL) ? NULL : server->packet;
@@ -650,7 +650,7 @@ smb_trans2_request(struct smb_sb_info *server, __u16 trans2_command,
 		   int *lrparam, unsigned char **rparam)
 {
 	unsigned long old_mask;
-	unsigned long fs;
+	mm_segment_t fs;
 	int result;
 
 	pr_debug("smb_trans2_request: com=%d, ld=%d, lp=%d\n",

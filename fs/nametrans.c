@@ -1,5 +1,5 @@
 /*
- * $Id: nametrans.c,v 1.2 1997-06-04 23:45:44 davem Exp $
+ * $Id: nametrans.c,v 1.3 1997-09-18 10:39:19 rth Exp $
  *
  * linux/fs/nametrans.c - context-dependend filename suffixes.
  * Copyright (C) 1997, Thomas Schoebel-Theuer,
@@ -168,7 +168,7 @@ char* env_transl(void)
 	int i;
 
 	if(current && current->mm && (env = (char*)current->mm->env_start)
-	   && get_ds() != get_fs()
+	   && !segment_eq(get_ds(), get_fs())
 	   && current->mm->env_end>=current->mm->env_start+10
 	   && !verify_area(VERIFY_READ,env,10)) {
 		for(i=0; i<10; i++) {

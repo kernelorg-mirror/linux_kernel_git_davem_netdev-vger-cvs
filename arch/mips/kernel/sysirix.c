@@ -1,4 +1,4 @@
-/* $Id: sysirix.c,v 1.7 1997/09/13 23:49:30 shaver Exp $
+/* $Id: sysirix.c,v 1.5 1997/09/18 07:31:04 ralf Exp $
  * sysirix.c: IRIX system call emulation.
  *
  * Copyright (C) 1996 David S. Miller
@@ -703,7 +703,8 @@ asmlinkage int irix_statfs(const char *path, struct irix_statfs *buf,
 	struct dentry *dentry;
 	struct inode *inode;
 	struct statfs kbuf;
-	int error, old_fs, i;
+	mm_segment_t old_fs;
+	int error, i;
 
 	/* We don't support this feature yet. */
 	if(fs_type) {
@@ -752,7 +753,8 @@ asmlinkage int irix_fstatfs(unsigned int fd, struct irix_statfs *buf)
 	struct inode *inode;
 	struct statfs kbuf;
 	struct file *file;
-	int error, old_fs, i;
+	mm_segment_t old_fs;
+	int error, i;
 
 	lock_kernel();
 	error = verify_area(VERIFY_WRITE, buf, sizeof(struct irix_statfs));
@@ -1034,7 +1036,8 @@ extern asmlinkage int sys_llseek(unsigned int fd, unsigned long offset_high,
 asmlinkage int irix_lseek64(int fd, int _unused, int offhi, int offlow, int base)
 {
 	loff_t junk;
-	int old_fs, error;
+	mm_segment_t old_fs;
+	int error;
 
 	lock_kernel();
 	old_fs = get_fs(); set_fs(get_ds());
@@ -1264,7 +1267,7 @@ asmlinkage int irix_xstat(int version, char *filename, struct stat *statbuf)
 	switch(version) {
 	case 2: {
 		struct stat kb;
-		int old_fs;
+		mm_segment_t old_fs;
 
 		old_fs = get_fs(); set_fs(get_ds());
 		retval = sys_newstat(filename, &kb);
@@ -1315,7 +1318,7 @@ asmlinkage int irix_lxstat(int version, char *filename, struct stat *statbuf)
 	switch(version) {
 	case 2: {
 		struct stat kb;
-		int old_fs;
+		mm_segment_t old_fs;
 
 		old_fs = get_fs(); set_fs(get_ds());
 		error = sys_newlstat(filename, &kb);
@@ -1366,7 +1369,7 @@ asmlinkage int irix_fxstat(int version, int fd, struct stat *statbuf)
 	switch(version) {
 	case 2: {
 		struct stat kb;
-		int old_fs;
+		mm_segment_t old_fs;
 
 		old_fs = get_fs(); set_fs(get_ds());
 		error = sys_newfstat(fd, &kb);
@@ -1449,7 +1452,8 @@ asmlinkage int irix_statvfs(char *fname, struct irix_statvfs *buf)
 	struct dentry *dentry;
 	struct inode *inode;
 	struct statfs kbuf;
-	int error, old_fs, i;
+	mm_segment_t old_fs;
+	int error, i;
 
 	lock_kernel();
 	printk("[%s:%d] Wheee.. irix_statvfs(%s,%p)\n",
@@ -1509,7 +1513,8 @@ asmlinkage int irix_fstatvfs(int fd, struct irix_statvfs *buf)
 	struct inode *inode;
 	struct statfs kbuf;
 	struct file *file;
-	int error, old_fs, i;
+	mm_segment_t old_fs;
+	int error, i;
 
 	lock_kernel();
 	printk("[%s:%d] Wheee.. irix_fstatvfs(%d,%p)\n",
@@ -1816,7 +1821,8 @@ asmlinkage int irix_statvfs64(char *fname, struct irix_statvfs64 *buf)
 	struct dentry *dentry;
 	struct inode *inode;
 	struct statfs kbuf;
-	int error, old_fs, i;
+	mm_segment_t old_fs;
+	int error, i;
 
 	printk("[%s:%d] Wheee.. irix_statvfs(%s,%p)\n",
 	       current->comm, current->pid, fname, buf);
@@ -1874,7 +1880,8 @@ asmlinkage int irix_fstatvfs64(int fd, struct irix_statvfs *buf)
 	struct inode *inode;
 	struct statfs kbuf;
 	struct file *file;
-	int error, old_fs, i;
+	mm_segment_t old_fs;
+	int error, i;
 
 	lock_kernel();
 	printk("[%s:%d] Wheee.. irix_fstatvfs(%d,%p)\n",
