@@ -1,4 +1,4 @@
-/* $Id: sys_sparc32.c,v 1.78 1998-04-13 07:26:43 davem Exp $
+/* $Id: sys_sparc32.c,v 1.79 1998-04-19 15:33:48 davem Exp $
  * sys_sparc32.c: Conversion between 32bit and 64bit native syscalls.
  *
  * Copyright (C) 1997,1998 Jakub Jelinek (jj@sunsite.mff.cuni.cz)
@@ -1142,6 +1142,7 @@ asmlinkage int sys32_select(int n, u32 inp, u32 outp, u32 exp, u32 tvp_x)
 		put_user(sec, &tvp->tv_sec);
 		put_user(usec, &tvp->tv_usec);
 	}
+	current->timeout = 0;
 
 	if (ret < 0)
 		goto out;
