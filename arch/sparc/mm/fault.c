@@ -141,8 +141,15 @@ asmlinkage void do_sparc_fault(struct pt_regs *regs, unsigned long tbr)
 	} else if(trap_type != SP_TRAP_DFLT)
 		panic("Bad sparc trap, trap_type not data or text fault...");
 
-	/* Now actually handle the fault. */
-	vma = find_vma(current, address);
+	/* Now actually handle the fault.  Do kernel faults special,
+	 * because on the sun4c we could have faulted trying to read
+	 * the vma area of the task and without the following code
+	 * we'd fault recursively until all out stack is gone. ;-(
+	 */
+	if(from_user || address < KERNBASE)
+		vma = find_vma(current, address);
+	else
+		vma = find_vma(&init_task, address);
 	if(!vma)
 		goto bad_area;
 	if(vma->vm_start <= address)
