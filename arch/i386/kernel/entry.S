@@ -137,12 +137,10 @@ ENOSYS = 38
 #define CHECK_SOFTIRQ \
 	movl processor(%ebx),%eax; \
 	shll $CONFIG_X86_L1_CACHE_SHIFT,%eax; \
-	movl SYMBOL_NAME(irq_stat)(,%eax),%ecx; \
-	testl SYMBOL_NAME(irq_stat)+4(,%eax),%ecx
+	cmpl $0,SYMBOL_NAME(irq_stat)(,%eax)
 #else
 #define CHECK_SOFTIRQ \
-	movl SYMBOL_NAME(irq_stat),%ecx; \
-	testl SYMBOL_NAME(irq_stat)+4,%ecx
+	cmpl $0,SYMBOL_NAME(irq_stat)
 #endif
 
 ENTRY(lcall7)
