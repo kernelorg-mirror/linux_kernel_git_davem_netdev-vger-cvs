@@ -463,7 +463,7 @@ struct speedo_private {
 	struct descriptor *mc_setup_frm; 	/* ..multicast setup frame. */
 	int mc_setup_busy;					/* Avoid double-use of setup frame. */
 	dma_addr_t mc_setup_dma;
-	int in_interrupt;					/* Word-aligned dev->interrupt */
+	unsigned long in_interrupt;			/* Word-aligned dev->interrupt */
 	char rx_mode;						/* Current PROMISC/ALLMULTI setting. */
 	unsigned int tx_full:1;				/* The Tx queue is full. */
 	unsigned int full_duplex:1;			/* Full-duplex operation requested. */
@@ -542,7 +542,6 @@ int eepro100_init(void)
 
 	for (; pci_index < 8; pci_index++) {
 		unsigned char pci_bus, pci_device_fn, pci_latency;
-		u32 pciaddr;
 		long ioaddr;
 		int irq;
 
@@ -557,14 +556,15 @@ int eepro100_init(void)
 		{
 			struct pci_dev *pdev = pci_find_slot(pci_bus, pci_device_fn);
 #ifdef USE_IO
-			pciaddr = pdev->resource[1].start;
+			ioaddr = pdev->resource[1].start;
 #else
-			pciaddr = pdev->resource[0].start;
+			ioaddr = pdev->resource[0].start;
 #endif
 			irq = pdev->irq;
 		}
 #else
 		{
+			u32 pciaddr;
 			u8 pci_irq_line;
 			pcibios_read_config_byte(pci_bus, pci_device_fn,
 									 PCI_INTERRUPT_LINE, &pci_irq_line);
@@ -576,18 +576,23 @@ int eepro100_init(void)
 			pcibios_read_config_dword(pci_bus, pci_device_fn,
 									  PCI_BASE_ADDRESS_0, &pciaddr);
 #endif
+			ioaddr = pciaddr;
 			irq = pci_irq_line;
 		}
 #endif
 		/* Remove I/O space marker in bit 0. */
-		if (pciaddr & 1) {
-			ioaddr = pciaddr & ~3UL;
+		if (ioaddr & 1) {
+			ioaddr = ioaddr & ~3UL;
 			if (check_region(ioaddr, 32))
 				continue;
-		} else if ((ioaddr = (long)ioremap(pciaddr & ~0xfUL, 0x1000)) == 0) {
-			printk(KERN_INFO "Failed to map PCI address %#x.\n",
-				   pciaddr);
-			continue;
+		} else {
+			unsigned long orig_ioaddr = ioaddr;
+
+			if ((ioaddr = (long)ioremap(ioaddr & ~0xfUL, 0x1000)) == 0) {
+				printk(KERN_INFO "Failed to map PCI address %#lx.\n",
+					   orig_ioaddr);
+				continue;
+			}
 		}
 		if (speedo_debug > 2)
 			printk("Found Intel i82557 PCI Speedo at I/O %#lx, IRQ %d.\n",
@@ -931,7 +936,7 @@ speedo_open(struct net_device *dev)
 	sp->dirty_tx = 0;
 	sp->last_cmd = 0;
 	sp->tx_full = 0;
-	sp->lock = (spinlock_t) SPIN_LOCK_UNLOCKED;
+	spin_lock_init(&sp->lock);
 	sp->in_interrupt = 0;
 
 	/* .. we can safely take handler calls during init. */
@@ -1160,8 +1165,7 @@ speedo_init_rx_ring(struct net_device *dev)
 		rxf = (struct RxFD *)skb->tail;
 		sp->rx_ringp[i] = rxf;
 		sp->rx_ring_dma[i] =
-			pci_map_single(sp->pdev, rxf, PKT_BUF_SZ
-						      + sizeof(struct RxFD));
+			pci_map_single(sp->pdev, rxf, PKT_BUF_SZ + sizeof(struct RxFD));
 		skb_reserve(skb, sizeof(struct RxFD));
 		if (last_rxf)
 			last_rxf->link = cpu_to_le32(sp->rx_ring_dma[i]);
@@ -1586,12 +1590,14 @@ speedo_close(struct net_device *dev)
 	for (i = 0; i < TX_RING_SIZE; i++) {
 		struct sk_buff *skb = sp->tx_skbuff[i];
 		sp->tx_skbuff[i] = 0;
-		pci_unmap_single(sp->pdev,
-				 le32_to_cpu(sp->tx_ring[i].tx_buf_addr0),
-				 skb->len);
+
 		/* Clear the Tx descriptors. */
-		if (skb)
+		if (skb) {
+			pci_unmap_single(sp->pdev,
+							 le32_to_cpu(sp->tx_ring[i].tx_buf_addr0),
+							 skb->len);
 			dev_free_skb(skb);
+		}
 	}
 	if (sp->mc_setup_frm) {
 		kfree(sp->mc_setup_frm);
