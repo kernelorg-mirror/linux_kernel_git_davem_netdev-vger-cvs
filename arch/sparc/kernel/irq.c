@@ -1,4 +1,4 @@
-/*  $Id: irq.c,v 1.50 1996-08-27 23:30:33 davem Exp $
+/*  $Id: irq.c,v 1.51 1996-08-28 00:40:47 ecd Exp $
  *  arch/sparc/kernel/irq.c:  Interrupt request handling routines. On the
  *                            Sparc the IRQ's are basically 'cast in stone'
  *                            and you are supposed to probe the prom's device
@@ -227,7 +227,7 @@ int request_fast_irq(unsigned int irq,
 	unsigned int cpu_irq;
 #ifdef __SMP__
 	struct tt_entry *trap_table;
-	extern tt_entry trapbase_cpu1, trapbase_cpu2, trapbase_cpu3;
+	extern struct tt_entry trapbase_cpu1, trapbase_cpu2, trapbase_cpu3;
 #endif
 	
 	cpu_irq = irq & NR_IRQS;
