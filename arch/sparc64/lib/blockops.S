@@ -1,4 +1,4 @@
-/* $Id: blockops.S,v 1.8 1997-06-21 19:24:33 davem Exp $
+/* $Id: blockops.S,v 1.9 1997-06-21 19:49:38 davem Exp $
  * arch/sparc64/lib/blockops.S: UltraSparc block zero optimized routines.
  *
  * Copyright (C) 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -11,10 +11,9 @@
 	.align		32
 
 	.globl		__bfill64
-__bfill64:		/* %o0 = buf, %o1=patt */
-	stx		%o1, [%sp + 0x7ff + 128]	! Store	Group
+__bfill64:		/* %o0 = buf, %o1= ptr to pattern */
 	wr		%g0, FPRS_FEF, %fprs		! FPU	Group
-	ldd		[%sp + 0x7ff + 128], %f48	! Load	Group
+	ldd		[%o1], %f48			! Load	Group
 	wr		%g0, ASI_BLK_P, %asi		! LSU	Group
 	membar		#StoreStore | #LoadStore	! LSU	Group
 	mov		32, %g2				! IEU0	Group
