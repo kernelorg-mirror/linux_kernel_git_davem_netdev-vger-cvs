@@ -1,4 +1,4 @@
-/*  $Id: process.c,v 1.18 1997-06-13 14:02:42 davem Exp $
+/*  $Id: process.c,v 1.19 1997-06-17 09:06:18 davem Exp $
  *  arch/sparc64/kernel/process.c
  *
  *  Copyright (C) 1995, 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -318,12 +318,8 @@ void exit_thread(void)
 	if(current->flags & PF_USEDFPU) {
 #endif
 		fprs_write(FPRS_FEF);
-		if(current->tss.flags & SPARC_FLAG_32BIT)
-			fpsave32((unsigned long *)&current->tss.float_regs[0],
-				 &current->tss.fsr);
-		else
-			fpsave((unsigned long *)&current->tss.float_regs[0],
-			       &current->tss.fsr);
+		fpsave((unsigned long *)&current->tss.float_regs[0],
+		       &current->tss.fsr, &current->tss.gsr);
 #ifndef __SMP__
 		last_task_used_math = NULL;
 #else
@@ -346,12 +342,8 @@ void flush_thread(void)
 	if(current->flags & PF_USEDFPU) {
 #endif
 		fprs_write(FPRS_FEF);
-		if(current->tss.flags & SPARC_FLAG_32BIT)
-			fpsave32((unsigned long *)&current->tss.float_regs[0],
-				 &current->tss.fsr);
-		else
-			fpsave((unsigned long *)&current->tss.float_regs[0],
-			       &current->tss.fsr);
+		fpsave((unsigned long *)&current->tss.float_regs[0],
+		       &current->tss.fsr, &current->tss.gsr);
 #ifndef __SMP__
 		last_task_used_math = NULL;
 #else
@@ -541,7 +533,8 @@ int copy_thread(int nr, unsigned long clone_flags, unsigned long sp,
 	if(current->flags & PF_USEDFPU) {
 #endif
 		fprs_write(FPRS_FEF);
-		fpsave((unsigned long *)&p->tss.float_regs[0], &p->tss.fsr);
+		fpsave((unsigned long *)&p->tss.float_regs[0],
+		       &p->tss.fsr, &p->tss.gsr);
 #ifdef __SMP__
 		current->flags &= ~PF_USEDFPU;
 #endif

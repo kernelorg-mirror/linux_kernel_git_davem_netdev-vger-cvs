@@ -1,4 +1,4 @@
-/* $Id: traps.c,v 1.19 1997-06-05 06:22:49 davem Exp $
+/* $Id: traps.c,v 1.20 1997-06-17 09:06:18 davem Exp $
  * arch/sparc/kernel/traps.c
  *
  * Copyright (C) 1995,1997 David S. Miller (davem@caip.rutgers.edu)
@@ -256,7 +256,6 @@ void do_iae(struct pt_regs *regs)
 		barrier();
 }
 
-static unsigned long init_fsr = 0x0UL;
 static unsigned int init_fregs[64] __attribute__ ((aligned (64))) =
                 { ~0U, ~0U, ~0U, ~0U, ~0U, ~0U, ~0U, ~0U,
 		  ~0U, ~0U, ~0U, ~0U, ~0U, ~0U, ~0U, ~0U,
@@ -266,6 +265,8 @@ static unsigned int init_fregs[64] __attribute__ ((aligned (64))) =
 		  ~0U, ~0U, ~0U, ~0U, ~0U, ~0U, ~0U, ~0U,
 		  ~0U, ~0U, ~0U, ~0U, ~0U, ~0U, ~0U, ~0U,
 		  ~0U, ~0U, ~0U, ~0U, ~0U, ~0U, ~0U, ~0U };
+static unsigned long init_fsr = 0x0UL;
+static unsigned long init_gsr = 0x0UL;
 
 void do_fpdis(struct pt_regs *regs)
 {
@@ -290,37 +291,25 @@ void do_fpdis(struct pt_regs *regs)
 	if(last_task_used_math) {
 		struct task_struct *fptask = last_task_used_math;
 
-		if(fptask->tss.flags & SPARC_FLAG_32BIT)
-			fpsave32((unsigned long *)&fptask->tss.float_regs[0],
-				 &fptask->tss.fsr);
-		else
-			fpsave((unsigned long *)&fptask->tss.float_regs[0],
-			       &fptask->tss.fsr);
+		fpsave((unsigned long *)&fptask->tss.float_regs[0],
+		       &fptask->tss.fsr, &fptask->tss.gsr);
 	}
 	last_task_used_math = current;
 	if(current->used_math) {
-		if(current->tss.flags & SPARC_FLAG_32BIT)
-			fpload32(&current->tss.float_regs[0],
-				 &current->tss.fsr);
-		else
-			fpload(&current->tss.float_regs[0],
-			       &current->tss.fsr);
+		fpload((unsigned long *)&current->tss.float_regs[0],
+		       &current->tss.fsr, &current->tss.gsr);
 	} else {
 		/* Set inital sane state. */
-		fpload(&init_fregs[0], &init_fsr);
+		fpload((unsigned long *)&init_fregs[0], &init_fsr, &init_gsr);
 		current->used_math = 1;
 	}
 #else
 	if(!current->used_math) {
-		fpload(&init_fregs[0], &init_fsr);
+		fpload(&init_fregs[0], &init_fsr, &init_gsr);
 		current->used_math = 1;
 	} else {
-		if(current->tss.flags & SPARC_FLAG_32BIT)
-			fpload32(&current->tss.float_regs[0],
-				 &current->tss.fsr);
-		else
-			fpload(&current->tss.float_regs[0],
-			       &current->tss.fsr);
+		fpload(&current->tss.float_regs[0],
+		       &current->tss.fsr, &current->tss.gsr);
 	}
 	current->flags |= PF_USEDFPU;
 #endif
@@ -331,7 +320,7 @@ out:
 }
 
 static unsigned long fake_regs[32] __attribute__ ((aligned (8)));
-static unsigned long fake_fsr;
+static unsigned long fake_fsr, fake_gsr;
 
 void do_fpe_common(struct pt_regs *regs)
 {
@@ -350,14 +339,12 @@ void do_fpe_common(struct pt_regs *regs)
 #else
 	if(!(fpt->flags & PF_USEDFPU)) {
 #endif
-		fpsave(&fake_regs[0], &fake_fsr);
+		fpsave(&fake_regs[0], &fake_fsr, &fake_gsr);
 		regs->tstate &= ~(TSTATE_PEF);
 		goto out;
 	}
-	if(fpt->tss.flags & SPARC_FLAG_32BIT)
-		fpsave32((unsigned long *)&fpt->tss.float_regs[0], &fpt->tss.fsr);
-	else
-		fpsave((unsigned long *)&fpt->tss.float_regs[0], &fpt->tss.fsr);
+	fpsave((unsigned long *)&fpt->tss.float_regs[0],
+	       &fpt->tss.fsr, &fpt->tss.gsr);
 	fpt->tss.sig_address = regs->tpc;
 	fpt->tss.sig_desc = SUBSIG_FPERROR;
 #ifdef __SMP__

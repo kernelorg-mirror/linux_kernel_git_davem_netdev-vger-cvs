@@ -1,4 +1,4 @@
-/* $Id: processor.h,v 1.29 1997-06-16 04:45:05 davem Exp $
+/* $Id: processor.h,v 1.30 1997-06-17 09:06:23 davem Exp $
  * include/asm-sparc64/processor.h
  *
  * Copyright (C) 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -38,7 +38,7 @@ struct thread_struct {
 	   is better in this structure. Remember every byte of alignment
 	   is multiplied by 512 to get the amount of wasted kernel memory. */
 	unsigned int    float_regs[64] __attribute__ ((aligned (64)));
-	unsigned long   fsr;
+	unsigned long   fsr, gsr;
 	
 	/* Context switch saved kernel state. */
 	unsigned long ksp, kpc, wstate, cwp, ctx;
@@ -79,8 +79,8 @@ struct thread_struct {
                    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,	\
                    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,	\
                    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, },	\
-/* FPU status */ 							\
-   0, 									\
+/* FPU status, Graphics status */ 					\
+   0,          0,							\
 /* ksp, kpc, wstate, cwp, secctx */ 					\
    0,   0,   0,	     0,	  0,						\
 /* reg_window */							\

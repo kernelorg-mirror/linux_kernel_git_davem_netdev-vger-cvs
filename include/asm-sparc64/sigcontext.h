@@ -1,4 +1,4 @@
-/* $Id: sigcontext.h,v 1.6 1997-06-16 00:29:25 richard Exp $ */
+/* $Id: sigcontext.h,v 1.7 1997-06-17 09:06:22 davem Exp $ */
 #ifndef __SPARC64_SIGCONTEXT_H
 #define __SPARC64_SIGCONTEXT_H
 
@@ -67,7 +67,7 @@ typedef struct {
 } __siginfo32_t;
 
 typedef struct {
-	unsigned int si_float_regs [32];
+	unsigned int si_float_regs [64];
 	unsigned int si_fsr;
 	unsigned int si_fpqdepth;
 	struct {

@@ -1,4 +1,4 @@
-/*  $Id: signal.c,v 1.7 1997-06-16 06:49:59 davem Exp $
+/*  $Id: signal.c,v 1.8 1997-06-17 09:06:17 davem Exp $
  *  arch/sparc64/kernel/signal.c
  *
  *  Copyright (C) 1991, 1992  Linus Torvalds
@@ -197,7 +197,7 @@ save_fpu_state(struct pt_regs *regs, __siginfo_fpu_t *fpu)
 	if (current->flags & PF_USEDFPU) {
 		fprs_write(FPRS_FEF);
 		fpsave((unsigned long *)&current->tss.float_regs[0],
-		       &current->tss.fsr);
+		       &current->tss.fsr, &current->tss.gsr);
 		regs->tstate &= ~(TSTATE_PEF);
 		current->flags &= ~(PF_USEDFPU);
 	}
@@ -205,7 +205,7 @@ save_fpu_state(struct pt_regs *regs, __siginfo_fpu_t *fpu)
 	if (current == last_task_used_math) {
 		fprs_write(FPRS_FEF);
 		fpsave((unsigned long *)&current->tss.float_regs[0],
-		       &current->tss.fsr);
+		       &current->tss.fsr, &current->tss.gsr);
 		last_task_used_math = 0;
 		regs->tstate &= ~(TSTATE_PEF);
 	}

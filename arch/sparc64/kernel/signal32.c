@@ -1,4 +1,4 @@
-/*  $Id: signal32.c,v 1.13 1997-06-01 05:46:09 davem Exp $
+/*  $Id: signal32.c,v 1.14 1997-06-17 09:06:16 davem Exp $
  *  arch/sparc64/kernel/signal32.c
  *
  *  Copyright (C) 1991, 1992  Linus Torvalds
@@ -132,7 +132,7 @@ restore_fpu_state32(struct pt_regs *regs, __siginfo_fpu32_t *fpu)
 
 	copy_from_user(&current->tss.float_regs[0],
 		       &fpu->si_float_regs[0],
-		       (sizeof(unsigned int) * 32));
+		       (sizeof(unsigned int) * 64));
 	__get_user(current->tss.fsr, &fpu->si_fsr);
 }
 
@@ -335,22 +335,22 @@ save_fpu_state32(struct pt_regs *regs, __siginfo_fpu32_t *fpu)
 #ifdef __SMP__
 	if (current->flags & PF_USEDFPU) {
 		fprs_write(FPRS_FEF);
-		fpsave32((unsigned long *)&current->tss.float_regs[0],
-			 &current->tss.fsr);
+		fpsave((unsigned long *)&current->tss.float_regs[0],
+		       &current->tss.fsr, &current->tss.gsr);
 		regs->tstate &= ~(TSTATE_PEF);
 		current->flags &= ~(PF_USEDFPU);
 	}
 #else
 	if (current == last_task_used_math) {
 		fprs_write(FPRS_FEF);
-		fpsave32((unsigned long *)&current->tss.float_regs[0],
-			 &current->tss.fsr);
+		fpsave((unsigned long *)&current->tss.float_regs[0],
+		       &current->tss.fsr, &current->tss.gsr);
 		last_task_used_math = 0;
 		regs->tstate &= ~(TSTATE_PEF);
 	}
 #endif
 	copy_to_user(&fpu->si_float_regs[0], &current->tss.float_regs[0],
-		     (sizeof(unsigned int) * 32));
+		     (sizeof(unsigned int) * 64));
 	__put_user(current->tss.fsr, &fpu->si_fsr);
 	current->used_math = 0;
 }
