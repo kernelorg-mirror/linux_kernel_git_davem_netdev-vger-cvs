@@ -1,4 +1,4 @@
-/* $Id: ioctl32.c,v 1.9 1997-06-06 10:56:18 jj Exp $
+/* $Id: ioctl32.c,v 1.10 1997-06-14 13:54:46 davem Exp $
  * ioctl32.c: Conversion between 32bit and 64bit native ioctls.
  *
  * Copyright (C) 1997 Jakub Jelinek (jj@sunsite.mff.cuni.cz)
@@ -27,6 +27,7 @@
 #include <asm/fbio.h>
 #include <asm/kbio.h>
 #include <asm/vuid_event.h>
+#include <asm/rtc.h>
 
 /* As gcc will warn about casting u32 to some ptr, we have to cast it to
  * unsigned long first, and that's what is A() for.
@@ -671,6 +672,10 @@ asmlinkage int sys32_ioctl(unsigned int fd, unsigned int cmd, u32 arg)
 	/* Little v */
 	case VUIDSFORMAT:
 	case VUIDGFORMAT:
+
+	/* Little p (/dev/rtc etc.) */
+	case RTCGET:
+	case RTCSET:
 
 	/* Socket level stuff */
 	case FIOSETOWN:
