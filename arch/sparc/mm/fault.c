@@ -124,11 +124,28 @@ asmlinkage void sparc_lvl15_nmi(struct pt_regs *regs, unsigned long serr,
 }
 
 /* Whee, looks like an i386 to me ;-) */
+#define DEBUG_RECURSIVE_FAULTING
 asmlinkage void do_sparc_fault(struct pt_regs *regs, unsigned long tbr)
 {
 	struct vm_area_struct *vma;
 	unsigned long address, error_code, trap_type;
 	unsigned long from_user;
+#ifdef DEBUG_RECURSIVE_FAULTING
+#define MAX_FAULT_PCS 8
+	static int rflt_lvl = 0; unsigned long fault_pc[MAX_FAULT_PCS];
+
+	rflt_lvl++;
+	fault_pc[(rflt_lvl - 1)] = regs->pc;
+	if(rflt_lvl > 2) {
+		int i;
+		printk("do_sparc_fault: Real deep fault recursion. backtrace..\n");
+		i = rflt_lvl - 1;
+		while(i-- >= 0)
+			printk("Fault[%d]: at PC %08lx\n", i, fault_pc[i]);
+		if(rflt_lvl > MAX_FAULT_PCS)
+			panic("Fault recursion too deeply nested.");
+	}
+#endif
 
 	from_user = (((regs->psr & PSR_PS) >> 4) ^ FAULT_CODE_USER);
 	if(get_fault_info(&address, &error_code, from_user))
@@ -145,9 +162,14 @@ asmlinkage void do_sparc_fault(struct pt_regs *regs, unsigned long tbr)
 	 * because on the sun4c we could have faulted trying to read
 	 * the vma area of the task and without the following code
 	 * we'd fault recursively until all our stack is gone. ;-(
+	 *
+	 * XXX I think there are races with this maneuver. XXX
 	 */
 	if(!from_user && address > KERNBASE) {
 		update_mmu_cache(0, address, __pte(0));
+#ifdef DEBUG_RECURSIVE_FAULTING
+		rflt_lvl--;
+#endif
 		return;
 	}
 
@@ -176,6 +198,9 @@ good_area:
 			goto bad_area;
 	}
 	handle_mm_fault(vma, address, error_code & FAULT_CODE_WRITE);
+#ifdef DEBUG_RECURSIVE_FAULTING
+	rflt_lvl--;
+#endif
 	return;
 	/*
 	 * Something tried to access memory that isn't in our memory map..
@@ -186,6 +211,9 @@ bad_area:
 		current->tss.sig_address = address;
 		current->tss.sig_desc = SUBSIG_NOMAPPING;
 		send_sig(SIGSEGV, current, 1);
+#ifdef DEBUG_RECURSIVE_FAULTING
+		rflt_lvl--;
+#endif
 		return;
 	}
 	/* Uh oh, a kernel fault.  Check for bootup wp_test... */
@@ -196,6 +224,9 @@ bad_area:
 		/* Advance program counter over the store. */
 		regs->pc = regs->npc;
 		regs->npc += 4;
+#ifdef DEBUG_RECURSIVE_FAULTING
+		rflt_lvl--;
+#endif
 		return;
 	}
 	if((unsigned long) address < PAGE_SIZE) {
