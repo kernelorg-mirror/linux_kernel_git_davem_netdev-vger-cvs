@@ -644,6 +644,7 @@ __initfunc(void smp_callin(void))
 static int cpucount = 0;
 
 extern int cpu_idle(void * unused);
+extern struct f00fbug_idt_struct idt_d;
 
 /*
  *	Activate a secondary processor.
@@ -651,6 +652,9 @@ extern int cpu_idle(void * unused);
 __initfunc(int start_secondary(void *unused))
 {
 	smp_callin();
+	if (boot_cpu_data.f00f_bug) {
+		__asm__ __volatile__("\tlidt %0": "=m" (idt_d));
+ 	}
 	while (!smp_commenced)
 		barrier();
 	return cpu_idle(NULL);

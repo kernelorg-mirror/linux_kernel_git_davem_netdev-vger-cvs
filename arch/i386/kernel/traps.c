@@ -411,13 +411,7 @@ asmlinkage void math_emulate(long arg)
 
 #endif /* CONFIG_MATH_EMULATION */
 
-static struct
-{
-	short limit __attribute__((packed));
-	void * addr __attribute__((packed));
-	short __pad __attribute__((packed));
-} idt_d;
-
+struct f00fbug_idt_struct idt_d;
 void * idt2;
 
 __initfunc(void trap_init_f00f_bug(void))

@@ -177,18 +177,15 @@ __initfunc(static void check_pentium_f00f(void))
 	/*
 	 * Pentium and Pentium MMX
 	 */
-	printk("checking for F00F bug ...");
+        boot_cpu_data.f00f_bug = 0;
 	if(boot_cpu_data.x86 == 5 &&
 	   !memcmp(boot_cpu_data.x86_vendor_id, "GenuineIntel", 12))
 	{
 		extern void trap_init_f00f_bug(void);
 
-		printk(KERN_INFO "\nIntel Pentium/[MMX] F0 0F bug detected - turning on workaround.\n");
+		printk(KERN_INFO "Intel Pentium with F0 0F bug - workaround enabled.\n");
 		boot_cpu_data.f00f_bug = 1;
 		trap_init_f00f_bug();
-	} else {
-		printk(KERN_INFO " no F0 0F bug in this CPU, great!\n");
-		boot_cpu_data.f00f_bug = 0;
 	}
 }
 
