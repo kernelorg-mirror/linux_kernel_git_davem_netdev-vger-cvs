@@ -227,10 +227,8 @@ void setup_arch(char **cmdline_p,
 	prom_setsync(prom_sync_me);
 
 	/* Due to stack alignment restrictions and assumptions... */
-	init_task.kernel_stack_page = (unsigned long) &bootup_kstack;
-	bootup_kstack = STACK_MAGIC;
-	bootup_stack = STACK_MAGIC;
 	init_task.mm[0].mmap->vm_page_prot = PAGE_SHARED;
+
 	*memory_end_p = (end_of_phys_memory + PAGE_OFFSET);
 }
 

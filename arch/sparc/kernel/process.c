@@ -39,8 +39,9 @@ asmlinkage int sys_idle(void)
 
 	/* endless idle loop with no priority at all */
 	current->counter = -100;
-	for (;;)
+	for (;;) {
 		schedule();
+	}
 }
 
 void hard_reset_now(void)
@@ -97,9 +98,9 @@ void flush_thread(void)
 	current->tss.sstk_info.the_stack = 0;
 
 	memset(&current->tss.reg_window[0], 0,
-	       (sizeof(struct reg_window) * NUM_SPARCWINS));
+	       (sizeof(struct reg_window) * NSWINS));
 	memset(&current->tss.rwbuf_stkptrs[0], 0,
-	       (sizeof(unsigned long) * NUM_SPARCWINS));
+	       (sizeof(unsigned long) * NSWINS));
 }
 
 /*
@@ -176,7 +177,7 @@ void start_thread(struct pt_regs * regs, unsigned long pc, unsigned long sp)
 {
 	unsigned long saved_psr = (regs->psr & (PSR_CWP)) | PSR_S;
 
-	memset(regs, 0x0, sizeof(struct pt_regs));
+	memset(regs, 0, sizeof(struct pt_regs));
 	regs->pc = ((pc & (~3)) - 4); /* whee borken a.out header fields... */
 	regs->npc = regs->pc + 4;
 	regs->psr = saved_psr;
