@@ -58,7 +58,11 @@ static long read_polled(struct parport *port, char *buf,
 	for (i=0; ; i++) {
 		parport_write_control(port, parport_read_control(port) | 2); /* AutoFeed high */
 		if (parport_wait_peripheral(port, 0x40, 0)) {
+#ifdef DEBUG_PROBE
+			/* Some peripherals just time out when they've sent
+			   all their data.  */
 			printk("%s: read1 timeout.\n", port->name);
+#endif
 			parport_write_control(port, parport_read_control(port) & ~2);
 			break;
 		}
@@ -68,16 +72,18 @@ static long read_polled(struct parport *port, char *buf,
 			printk("%s: read2 timeout.\n", port->name);
 			break;
 		}
-		if (( i & 1) != 0) {
-			Byte= (Byte | z<<4);
+		if ((i & 1) != 0) {
+			Byte |= (z<<4);
 			if (temp) 
 				*(temp++) = Byte; 
 			if (count++ == length)
 				temp = NULL;
 			/* Does the error line indicate end of data? */
-			if ((parport_read_status(port) & LP_PERRORP) == LP_PERRORP) 
+			if ((parport_read_status(port) & LP_PERRORP) == 
+			    LP_PERRORP) 
 				break;
-		} else Byte=z;
+		} else 
+			Byte=z;
 	}
 	read_terminate(port);
 	return count; 
