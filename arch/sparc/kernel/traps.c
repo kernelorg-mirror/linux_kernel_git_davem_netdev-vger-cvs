@@ -1,4 +1,4 @@
-/* $Id: traps.c,v 1.51 1997-01-06 06:52:40 davem Exp $
+/* $Id: traps.c,v 1.52 1997-01-12 09:07:05 davem Exp $
  * arch/sparc/kernel/traps.c
  *
  * Copyright 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -23,7 +23,6 @@
 #include <asm/kdebug.h>
 #include <asm/unistd.h>
 #include <asm/traps.h>
-#include <asm/smp.h>
 
 /* #define TRAP_DEBUG */
 

@@ -1,4 +1,4 @@
-/* $Id: rtrap.S,v 1.42 1997-01-06 06:52:25 davem Exp $
+/* $Id: rtrap.S,v 1.43 1997-01-12 09:07:00 davem Exp $
  * rtrap.S: Return from Sparc trap low-level code.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -46,6 +46,7 @@ rtrap_7win_patch5:	and	%g1, 0x7f, %g1
 
 	.globl	ret_trap_entry, rtrap_patch1, rtrap_patch2
 	.globl	rtrap_patch3, rtrap_patch4, rtrap_patch5
+	.globl	ret_trap_lockless_ipi
 ret_trap_entry:
 	sethi	%hi(C_LABEL(bh_active)), %l3
 	sethi	%hi(C_LABEL(bh_mask)), %l4
@@ -53,14 +54,15 @@ ret_trap_entry:
 	ld	[%l4 + %lo(C_LABEL(bh_mask))], %g5
 	ld	[%l3 + %lo(C_LABEL(bh_active))], %g4
 	andcc	%g4, %g5, %g0
-	be	0f
+	be	C_LABEL(ret_trap_lockless_ipi)
 	 nop
 	call	C_LABEL(do_bottom_half)
 	 nop
 	cmp	%o0, -1
 	bne	9b
 	 nop
-0:
+
+ret_trap_lockless_ipi:
 	andcc	%t_psr, PSR_PS, %g0
 	be	1f
 	 sethi	%hi(C_LABEL(need_resched)), %twin_tmp1

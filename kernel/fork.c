@@ -311,8 +311,8 @@ int do_fork(unsigned long clone_flags, unsigned long usp, struct pt_regs *regs,
 	p->cutime = p->cstime = 0;
 #ifdef __SMP__
 	p->processor = NO_PROC_ID;
-	p->lock_depth = 0;
 #endif
+	p->lock_depth = 0;
 	p->start_time = jiffies;
 	task[nr] = p;
 	SET_LINKS(p);
@@ -337,7 +337,12 @@ int do_fork(unsigned long clone_flags, unsigned long usp, struct pt_regs *regs,
 	p->swappable = 1;
 	p->exit_signal = clone_flags & CSIGNAL;
 	p->counter = current->counter >> 1;
-	wake_up_process(p);			/* do this last, just in case */
+	if(p->pid) {
+		wake_up_process(p);		/* do this last, just in case */
+	} else {
+		p->state = TASK_RUNNING;
+		p->next_run = p->prev_run = p;
+	}
 	++total_forks;
 	error = p->pid;
 	goto fork_out;

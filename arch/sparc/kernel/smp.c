@@ -149,31 +149,32 @@ void smp_callin(void)
 {
 	int cpuid = smp_processor_id();
 
-	sti();
 	local_flush_cache_all();
 	local_flush_tlb_all();
+	set_irq_udt(mid_xlate[boot_cpu_id]);
 	calibrate_delay();
 	smp_store_cpu_info(cpuid);
 	local_flush_cache_all();
 	local_flush_tlb_all();
-	cli();
 
 	/* Allow master to continue. */
 	swap((unsigned long *)&cpu_callin_map[cpuid], 1);
 	local_flush_cache_all();
 	local_flush_tlb_all();
-	while(!smp_commenced)
+
+	while(!task[cpuid] || current_set[cpuid] != task[cpuid])
 		barrier();
-	local_flush_cache_all();
-	local_flush_tlb_all();
 
 	/* Fix idle thread fields. */
 	__asm__ __volatile__("ld [%0], %%g6\n\t"
-			     : : "r" (&current_set[smp_processor_id()])
+			     : : "r" (&current_set[cpuid])
 			     : "memory" /* paranoid */);
 	current->mm->mmap->vm_page_prot = PAGE_SHARED;
 	current->mm->mmap->vm_start = PAGE_OFFSET;
 	current->mm->mmap->vm_end = init_task.mm->mmap->vm_end;
+	
+	while(!smp_commenced)
+		barrier();
 
 	local_flush_cache_all();
 	local_flush_tlb_all();
@@ -206,7 +207,6 @@ void smp_boot_cpus(void)
 	penguin_ctable.reg_size = 0;
 
 	sti();
-	cpu_present_map |= (1 << smp_processor_id());
 	cpu_present_map = 0;
 	for(i=0; i < linux_num_cpus; i++)
 		cpu_present_map |= (1<<i);
@@ -219,7 +219,7 @@ void smp_boot_cpus(void)
 	cpu_logical_map[0] = boot_cpu_id;
 	klock_info.akp = klock_info.irq_udt = boot_cpu_id;
 	smp_store_cpu_info(boot_cpu_id);
-	set_irq_udt(0);
+	set_irq_udt(mid_xlate[boot_cpu_id]);
 	local_flush_cache_all();
 	if(linux_num_cpus == 1)
 		return;  /* Not an MP box. */
@@ -324,6 +324,8 @@ void smp_message_pass(int target, int msg, unsigned long data, int wait)
 	 * but is not critical.
 	 */
 	if(msg == MSG_RESCHEDULE) {
+		if(!smp_commenced)
+			return;
 		irq = 13;
 		if(smp_cpu_in_msg[p])
 			return;
@@ -513,7 +515,8 @@ procs_time_out:
 	return;
 
 cross_call_not_master:
-	printk("Cross call initiated by non master cpu\n");
+	printk("Cross call initiated by non master cpu from [%p]\n",
+	       __builtin_return_address(0));
 	printk("akp=%x me=%08lx\n", klock_info.akp, me);
 	restore_flags(flags);
 	panic("penguin cross call");
@@ -570,9 +573,10 @@ void smp_reschedule_irq(void)
 {
 	lock_kernel();
 	intr_count++;
-	if(smp_processor_id() != klock_info.akp)
+	if(smp_processor_id() != klock_info.akp) {
 		panic("SMP Reschedule on CPU #%d, but #%d is active.\n",
 		      smp_processor_id(), klock_info.akp);
+	}
 	need_resched=1;
 	intr_count--;
 	unlock_kernel();
