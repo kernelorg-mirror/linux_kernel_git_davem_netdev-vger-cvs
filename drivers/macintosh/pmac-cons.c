@@ -738,7 +738,14 @@ con_type_init_finish(void)
 	xy[1] = (LINUX_LOGO_HEIGHT + 16) / 16;
 	putconsxy(0, xy);
 
-	p = "PowerMac/Linux " UTS_RELEASE;
+	switch (_machine) {
+	    case _MACH_Pmac:
+		p = "PowerMac/Linux " UTS_RELEASE;
+		break;
+	    default:
+		p = "Linux/PPC " UTS_RELEASE;
+		break;
+	}
 	addr = (unsigned short *) video_mem_base + 2 * video_num_columns
 		+ LINUX_LOGO_WIDTH / 8 + 8;
 	for (; *p; ++p) {
