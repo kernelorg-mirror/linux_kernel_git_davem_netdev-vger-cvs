@@ -82,8 +82,8 @@ void keyboard_wait_for_keypress(void)
 /* shift state counters.. */
 static unsigned char k_down[NR_SHIFT] = {0, };
 /* keyboard key bitmap */
-#define BITS_PER_LONG (8*sizeof(unsigned long))
-static unsigned long key_down[256/BITS_PER_LONG] = { 0, };
+#define BITS_PER_INT (8*sizeof(unsigned int))
+static unsigned int key_down[256/BITS_PER_INT] = { 0, };
 
 void push_kbd (int scan);
 int kbd_redirected = 0;
@@ -961,8 +961,8 @@ void compute_shiftstate(void)
 
 	for(i=0; i < SIZE(key_down); i++)
 	  if(key_down[i]) {	/* skip this word if not a single bit on */
-	    k = i*BITS_PER_LONG;
-	    for(j=0; j<BITS_PER_LONG; j++,k++)
+	    k = i*BITS_PER_INT;
+	    for(j=0; j<BITS_PER_INT; j++,k++)
 	      if(test_bit(k, key_down)) {
 		sym = U(plain_map[k]);
 		if(KTYP(sym) == KT_SHIFT) {

@@ -1,4 +1,4 @@
-/* $Id: irq.c,v 1.14 1997-06-24 17:30:26 davem Exp $
+/* $Id: irq.c,v 1.15 1997-07-07 12:30:50 davem Exp $
  * irq.c: UltraSparc IRQ handling/init/registry.
  *
  * Copyright (C) 1997 David S. Miller (davem@caip.rutgers.edu)
@@ -496,27 +496,31 @@ static unsigned long tick_offset;
 /* XXX This doesn't belong here, just do this cruft in the timer.c handler code. */
 static void timer_handler(int irq, void *dev_id, struct pt_regs *regs)
 {
-	extern void timer_interrupt(int, void *, struct pt_regs *);
-	unsigned long compare;
-	
 	if (!(get_softint () & 1)) {
 		/* Just to be sure... */
 		clear_softint(1 << 14);
 		printk("Spurious level14 at %016lx\n", regs->tpc);
 		return;
+	} else {
+		unsigned long compare, tick;
+
+		do {
+			extern void timer_interrupt(int, void *, struct pt_regs *);
+
+			timer_interrupt(irq, dev_id, regs);
+
+			/* Acknowledge INT_TIMER */
+			clear_softint(1 << 0);
+
+			/* Set up for next timer tick. */
+			__asm__ __volatile__("rd	%%tick_cmpr, %0\n\t"
+					     "add	%0, %2, %0\n\t"
+					     "wr	%0, 0x0, %%tick_cmpr\n\t"
+					     "rd	%%tick, %1"
+					     : "=&r" (compare), "=r" (tick)
+					     : "r" (tick_offset));
+		} while(tick >= compare);
 	}
-
-	timer_interrupt(irq, dev_id, regs);
-
-	/* Acknowledge INT_TIMER */
-	clear_softint(1 << 0);
-
-	/* Set up for next timer tick. */
-	__asm__ __volatile__("rd	%%tick_cmpr, %0\n\t"
-			     "add	%0, %1, %0\n\t"
-			     "wr	%0, 0x0, %%tick_cmpr"
-			     : "=r" (compare)
-			     : "r" (tick_offset));
 }
 
 /* This is called from time_init() to get the jiffies timer going. */

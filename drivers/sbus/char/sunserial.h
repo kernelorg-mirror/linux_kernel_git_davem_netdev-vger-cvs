@@ -1,4 +1,4 @@
-/* $Id: sunserial.h,v 1.9 1997-04-12 23:33:12 ecd Exp $
+/* $Id: sunserial.h,v 1.10 1997-07-07 12:31:15 davem Exp $
  * serial.h: Definitions for the Sparc Zilog serial driver.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -145,7 +145,7 @@ struct sun_serial {
 	int			close_delay;
 	unsigned short		closing_wait;
 	unsigned short		closing_wait2;
-	unsigned long		event;
+	unsigned int		event;
 	unsigned long		last_active;
 	int			line;
 	int			count;	    /* # of fd on device */
