@@ -227,6 +227,7 @@ static void vesafb_set_disp(int con)
 		break;
 #endif
 	default:
+		sw = &fbcon_dummy;
 		return;
 	}
 	memcpy(&vesafb_sw, sw, sizeof(*sw));

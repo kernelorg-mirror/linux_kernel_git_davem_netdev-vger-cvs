@@ -350,7 +350,7 @@ static void chips_set_bitdepth(struct fb_info_chips *p, struct display* disp, in
 		disp->dispsw = &fbcon_cfb16;
 		disp->dispsw_data = p->fbcon_cfb16_cmap;
 #else
-		disp->dispsw = NULL;
+		disp->dispsw = &fbcon_dummy;
 #endif
     } else if (bpp == 8) {
 		if (con == currcon) {
@@ -369,7 +369,7 @@ static void chips_set_bitdepth(struct fb_info_chips *p, struct display* disp, in
 #ifdef FBCON_HAS_CFB8
 		disp->dispsw = &fbcon_cfb8;
 #else
-		disp->dispsw = NULL;
+		disp->dispsw = &fbcon_dummy;
 #endif
 	}
 

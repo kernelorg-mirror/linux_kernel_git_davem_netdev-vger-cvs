@@ -236,7 +236,7 @@ static void macfb_set_disp(int con)
 		break;
 #endif
 	    default:
-		display->dispsw = NULL;
+		display->dispsw = &fbcon_dummy;
 		break;
 	}
 }

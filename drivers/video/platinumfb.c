@@ -284,7 +284,7 @@ static int platinum_set_var(struct fb_var_screeninfo *var, int con,
 		break;
 #endif
 	     default:
-		display->dispsw = NULL;
+		display->dispsw = &fbcon_dummy;
 		break;
 	    }
 	    

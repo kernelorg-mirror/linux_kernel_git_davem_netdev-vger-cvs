@@ -903,7 +903,7 @@ imsttfb_set_var (struct fb_var_screeninfo *var, int con, struct fb_info *info)
 	if (oldbpp != disp->var.bits_per_pixel) {
 		disp->visual = disp->var.bits_per_pixel == 8 ? FB_VISUAL_PSEUDOCOLOR
 						 	     : FB_VISUAL_TRUECOLOR;
-		disp->dispsw = 0;
+		disp->dispsw = &fbcon_dummy;
 		disp->dispsw_data = 0;
 		switch (disp->var.bits_per_pixel) {
 			case 8:
@@ -1262,7 +1262,7 @@ __initfunc(static void init_imstt(struct fb_info_imstt *p))
 	p->disp.var.left_margin = p->disp.var.right_margin = 16;
 	p->disp.var.upper_margin = p->disp.var.lower_margin = 16;
 	p->disp.var.hsync_len = p->disp.var.vsync_len = 8;
-	p->disp.dispsw = 0;
+	p->disp.dispsw = &fbcon_dummy;
 	p->disp.dispsw_data = 0;
 	switch (p->disp.var.bits_per_pixel) {
 		case 8:

@@ -825,7 +825,7 @@ static void valkyrie_par_to_display(struct fb_par_valkyrie *par,
                         break;
 #endif
                 default:
-                        disp->dispsw = NULL;
+                        disp->dispsw = &fbcon_dummy;
                         break;
         }
 }

@@ -1302,7 +1302,7 @@ static void retz3fb_set_disp(int con, struct fb_info *info)
 		break;
 #endif
 	default:
-		display->dispsw = NULL;
+		display->dispsw = &fbcon_dummy;
 		break;
 	}
 }
@@ -1373,7 +1373,7 @@ static int retz3fb_set_var(struct fb_var_screeninfo *var, int con,
 				break;
 #endif
 			default:
-				display->dispsw = NULL;
+				display->dispsw = &fbcon_dummy;
 				break;
 			}
 /*

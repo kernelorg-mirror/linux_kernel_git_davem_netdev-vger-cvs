@@ -22,6 +22,7 @@
 #include <linux/fb.h>
 #include <linux/init.h>
 
+#include <video/fbcon.h>
 #include <video/fbcon-mfb.h>
 #include <video/fbcon-cfb2.h>
 #include <video/fbcon-cfb4.h>
@@ -309,7 +310,7 @@ static int vfb_set_var(struct fb_var_screeninfo *var, int con,
 		    break;
 #endif
 		default:
-		    display->dispsw = NULL;
+		    display->dispsw = &fbcon_dummy;
 		    break;
 	    }
 	    if (fb_info.changevar)

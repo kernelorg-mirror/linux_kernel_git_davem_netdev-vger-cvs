@@ -867,7 +867,7 @@ static void virgefb_set_disp(int con, struct fb_info *info)
 		break;
 #endif
 	    default:
-		display->dispsw = NULL;
+		display->dispsw = &fbcon_dummy;
 		break;
 	}
 }

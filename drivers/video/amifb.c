@@ -1503,7 +1503,7 @@ static int amifb_set_var(struct fb_var_screeninfo *var, int con,
 				break;
 #endif
 			    default:
-				display->dispsw = NULL;
+				display->dispsw = &fbcon_dummy;
 			}
 			if (fb_info.changevar)
 				(*fb_info.changevar)(con);

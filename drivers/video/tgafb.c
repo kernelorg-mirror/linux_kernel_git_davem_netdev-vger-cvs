@@ -750,7 +750,7 @@ __initfunc(void tgafb_init(void))
 	    break;
 #endif
 	default:
-	    disp.dispsw = NULL;
+	    disp.dispsw = &fbcon_dummy;
     }
     disp.scrollmode = SCROLL_YREDRAW;
 

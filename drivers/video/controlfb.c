@@ -977,7 +977,7 @@ if(disp->scrollmode != SCROLL_YREDRAW) {
 			break;
 #endif
 		default:
-			disp->dispsw = NULL;
+			disp->dispsw = &fbcon_dummy;
 			break;
 	}
 }

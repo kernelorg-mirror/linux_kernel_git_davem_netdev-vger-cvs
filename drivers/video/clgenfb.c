@@ -1413,7 +1413,7 @@ static void clgen_set_dispsw(const void *par, struct display *disp,
 
     default:
 	printk("unsupported color depth\n");
-	disp->dispsw = NULL;
+	disp->dispsw = &fbcon_dummy;
 	break;
     }
 }

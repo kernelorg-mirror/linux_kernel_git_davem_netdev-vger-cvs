@@ -456,7 +456,7 @@ __initfunc(void offb_init(void))
 #ifdef FBCON_HAS_CFB8
 	disp->dispsw = &fbcon_cfb8;
 #else
-	disp->dispsw = NULL;
+	disp->dispsw = &fbcon_dummy;
 #endif
 	disp->scrollmode = SCROLL_YREDRAW;
 
