@@ -124,6 +124,9 @@ struct net_device_stats
 	unsigned long	tx_heartbeat_errors;
 	unsigned long	tx_window_errors;
 	
+	/* for cslip etc */
+	unsigned long	rx_compressed;
+	unsigned long	tx_compressed;
 };
 
 #ifdef CONFIG_NET_FASTROUTE

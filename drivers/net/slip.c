@@ -778,8 +778,8 @@ sl_get_stats(struct device *dev)
 	stats.rx_errors      = sl->rx_errors;
 	stats.rx_over_errors = sl->rx_over_errors;
 #ifdef SL_INCLUDE_CSLIP
-	stats.rx_fifo_errors = sl->rx_compressed;
-	stats.tx_fifo_errors = sl->tx_compressed;
+	stats.rx_compressed  = sl->rx_compressed;
+	stats.tx_compressed  = sl->tx_compressed;
 	stats.collisions     = sl->tx_misses;
 	comp = sl->slcomp;
 	if (comp) {
