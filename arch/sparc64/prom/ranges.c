@@ -1,4 +1,4 @@
-/* $Id: ranges.c,v 1.6 1997-08-12 04:12:45 ecd Exp $
+/* $Id: ranges.c,v 1.7 1997-08-15 06:44:29 davem Exp $
  * ranges.c: Handle ranges in newer proms for obio/sbus.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -95,14 +95,6 @@ void prom_apply_ebus_ranges(struct linux_ebus *ebus,
 		prom_adjust_regs(regs, nregs, ebus->ebus_ranges,
 				 ebus->num_ebus_ranges);
 }
-
-void prom_apply_pbm_ranges(struct linux_pbm_info *pbm,
-			   struct linux_prom_registers *regs, int nregs)
-{
-	if(pbm->num_pbm_ranges)
-		prom_adjust_regs(regs, nregs, pbm->pbm_ranges,
-				 pbm->num_pbm_ranges);
-}
 #endif
 
 __initfunc(void prom_ranges_init(void))
@@ -178,34 +170,14 @@ __initfunc(void prom_ebus_ranges_init(struct linux_ebus *ebus))
 
 __initfunc(void prom_pbm_ranges_init(int pnode, struct linux_pbm_info *pbm))
 {
-	struct pbm_range {
-		unsigned int	cld_space;
-		unsigned int	cld_base_hi;
-		unsigned int	cld_base_lo;
-		unsigned int	prn_space;
-		unsigned int	prn_base;
-		unsigned int	size_hi;
-		unsigned int	size_lo;
-	} ranges[PROMREG_MAX];
-	int i, success;
+	int success;
 
 	pbm->num_pbm_ranges = 0;
 	success = prom_getproperty(pbm->prom_node, "ranges",
-				   (char *)ranges, sizeof(ranges));
+				   (char *)&pbm->pbm_ranges,
+				   sizeof(pbm->pbm_ranges));
 	if(success != -1)
-		pbm->num_pbm_ranges = (success/sizeof(struct pbm_range));
-
-	for (i = 0; i < pbm->num_pbm_ranges; i++) {
-		pbm->pbm_ranges[i].ot_child_space = ranges[i].cld_space;
-		if (ranges[i].cld_base_hi)
-			prom_printf("WARNING: %s: ot_child_base high lost\n");
-		pbm->pbm_ranges[i].ot_child_base = ranges[i].cld_base_lo;
-		pbm->pbm_ranges[i].ot_parent_space = ranges[i].prn_space;
-		pbm->pbm_ranges[i].ot_parent_base = ranges[i].prn_base;
-		if (ranges[i].size_hi)
-			prom_printf("WARNING: %s: or_size high lost\n");
-		pbm->pbm_ranges[i].or_size = ranges[i].size_lo;
-	}
+		pbm->num_pbm_ranges = (success/sizeof(struct linux_prom_pci_ranges));
 }
 #endif
 

@@ -1,4 +1,4 @@
-/* $Id: entry.S,v 1.60 1997-08-09 18:33:18 jj Exp $
+/* $Id: entry.S,v 1.61 1997-08-15 06:44:16 davem Exp $
  * arch/sparc64/kernel/entry.S:  Sparc64 trap low-level entry points.
  *
  * Copyright (C) 1995,1997 David S. Miller (davem@caip.rutgers.edu)
@@ -208,6 +208,12 @@ fpdis_exit:
 	 * With this method we can do most of the cross-call tlb/cache
 	 * flushing very quickly.
 	 */
+	.data
+	.align  8
+	.globl	ivec_spurious_cookie
+ivec_spurious_cookie:	.xword	0
+
+	.text
 	.align	32
 	.globl	do_ivec
 do_ivec:
@@ -248,6 +254,9 @@ do_ivec_xcall:
 	jmpl		%g3, %g0
 	 membar		#Sync
 do_ivec_spurious:
+	srl		%g3, 3, %g3
+	sethi		%hi(ivec_spurious_cookie), %g2
+	stx		%g3, [%g2 + %lo(ivec_spurious_cookie)]
 	stxa		%g0, [%g0] ASI_INTR_RECEIVE
 	membar		#Sync
 	rdpr		%pstate, %g5

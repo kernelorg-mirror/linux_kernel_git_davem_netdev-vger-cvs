@@ -1,4 +1,4 @@
-/* $Id: sysio.h,v 1.5 1997-08-08 08:32:07 davem Exp $
+/* $Id: sysio.h,v 1.6 1997-08-15 06:44:53 davem Exp $
  * sysio.h: UltraSparc sun5 specific SBUS definitions.
  *
  * Copyright (C) 1997 David S. Miller (davem@caip.rutgers.edu)
@@ -114,7 +114,7 @@ struct sysio_regs {
 		u64	__pad6[0x6c];
 
 		/* Interrupt Clear Registers */
-/*0x3400*/	u64	iclr_unused0;
+/*0x3400*/	u32	__ucu0, iclr_unused0;
 /*0x3408*/	u32	_ucs0, iclr_slot0;
 		u64	__pad7[0x7];
 /*0x3448*/	u32	_ucs1, iclr_slot1;
@@ -169,11 +169,13 @@ struct sysio_regs {
 /*0x4580*/	u64	iommu_tag[16];	/* IOMMU TLB Tag Diagnostic Access	*/
 /*0x4600*/	u64	iommu_data[32];	/* IOMMU TLB Data RAM Diagnostic Access	*/
 
+		u64	__pad15[0x20];
+
 		/* Interrupt State Diagnostics */
 /*0x4800*/	u64	sbus_istate;
 /*0x4808*/	u64	obio_istate;
 
-		u64	__pad15[0xfe];
+		u64	__pad16[0xfe];
 
 		/* Streaming Buffer Diagnostic Area */
 /*0x5000*/	u64	sbuf_data[128];	/* StrBuffer Data Ram Diagnostic	*/

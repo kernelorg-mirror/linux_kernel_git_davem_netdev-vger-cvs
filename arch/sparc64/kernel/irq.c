@@ -1,4 +1,4 @@
-/* $Id: irq.c,v 1.33 1997-08-11 14:35:32 davem Exp $
+/* $Id: irq.c,v 1.34 1997-08-15 06:44:18 davem Exp $
  * irq.c: UltraSparc IRQ handling/init/registry.
  *
  * Copyright (C) 1997 David S. Miller (davem@caip.rutgers.edu)
@@ -117,10 +117,10 @@ int get_irq_list(char *buf)
 
 /* SBUS SYSIO INO number to Sparc PIL level. */
 unsigned char sysio_ino_to_pil[] = {
-	0, 1, 2, 3, 5, 7, 8, 9,		/* SBUS slot 0 */
-	0, 1, 2, 3, 5, 7, 8, 9,		/* SBUS slot 1 */
-	0, 1, 2, 3, 5, 7, 8, 9,		/* SBUS slot 2 */
-	0, 1, 2, 3, 5, 7, 8, 9,		/* SBUS slot 3 */
+	0, 1, 2, 7, 5, 7, 8, 9,		/* SBUS slot 0 */
+	0, 1, 2, 7, 5, 7, 8, 9,		/* SBUS slot 1 */
+	0, 1, 2, 7, 5, 7, 8, 9,		/* SBUS slot 2 */
+	0, 1, 2, 7, 5, 7, 8, 9,		/* SBUS slot 3 */
 	3, /* Onboard SCSI */
 	5, /* Onboard Ethernet */
 /*XXX*/	8, /* Onboard BPP */
@@ -297,7 +297,7 @@ void disable_irq(unsigned int ino)
 	*imap &= ~(SYSIO_IMAP_VALID);
 }
 
-static void get_irq_translations(int *cpu_irq,
+static void get_irq_translations(int *cpu_irq, int *ivindex_fixup,
 				 unsigned int **imap, unsigned int **iclr,
 				 void *busp, unsigned long flags,
 				 unsigned int irq)
@@ -330,7 +330,47 @@ static void get_irq_translations(int *cpu_irq,
 		}
 		offset += ((unsigned long)sregs);
 		*imap = ((unsigned int *)offset);
-		*iclr = sysio_imap_to_iclr(*imap);
+
+		/* SYSIO inconsistancy.  For external SLOTS, we have to select
+		 * the right ICLR register based upon the lower SBUS irq level
+		 * bits.
+		 */
+		if(irq >= 0x20) {
+			*iclr = sysio_imap_to_iclr(*imap);
+		} else {
+			unsigned long iclraddr;
+			int sbus_slot = (irq & 0x18)>>3;
+			int sbus_level = irq & 0x7;
+
+			switch(sbus_slot) {
+			case 0:
+				*iclr = &sregs->iclr_slot0;
+				break;
+			case 1:
+				*iclr = &sregs->iclr_slot1;
+				break;
+			case 2:
+				*iclr = &sregs->iclr_slot2;
+				break;
+			case 3:
+				*iclr = &sregs->iclr_slot3;
+				break;
+			};
+
+			iclraddr = (unsigned long) *iclr;
+			iclraddr += ((sbus_level - 1) * 8);
+			*iclr = (unsigned int *) iclraddr;
+
+#if 0 /* DEBUGGING */
+			printk("SYSIO_FIXUP: slot[%x] level[%x] iclr[%p] ",
+			       sbus_slot, sbus_level, *iclr);
+#endif
+
+			/* Also, make sure this is accounted for in ivindex
+			 * computations done by the caller.
+			 */
+			*ivindex_fixup = sbus_level;
+		}
 		return;
 	}
 #ifdef CONFIG_PCI
@@ -427,13 +467,14 @@ int request_irq(unsigned int irq, void (*handler)(int, void *, struct pt_regs *)
 	unsigned long flags;
 	unsigned int *imap, *iclr;
 	void *bus_id = NULL;
-	int ivindex, cpu_irq = -1;
+	int ivindex, ivindex_fixup, cpu_irq = -1;
 	
 	if(!handler)
 	    return -EINVAL;
 
 	imap = iclr = NULL;
 
+	ivindex_fixup = 0;
 	if(irqflags & SA_DCOOKIE) {
 		if(!dev_id) {
 			printk("request_irq: SA_DCOOKIE but dev_id is NULL!\n");
@@ -445,7 +486,8 @@ int request_irq(unsigned int irq, void (*handler)(int, void *, struct pt_regs *)
 		imap		= dcookie->imap;
 		iclr		= dcookie->iclr;
 		bus_id		= dcookie->bus_cookie;
-		get_irq_translations(&cpu_irq, &imap, &iclr, bus_id, irqflags, irq);
+		get_irq_translations(&cpu_irq, &ivindex_fixup, &imap,
+				     &iclr, bus_id, irqflags, irq);
 	} else {
 		/* XXX NOTE: This code is maintained for compatability until I can
 		 * XXX       verify that all drivers sparc64 will use are updated
@@ -464,6 +506,7 @@ int request_irq(unsigned int irq, void (*handler)(int, void *, struct pt_regs *)
 		iclr = sysio_imap_to_iclr(imap);
 	}
 	ivindex = (*imap & (SYSIO_IMAP_IGN | SYSIO_IMAP_INO));
+	ivindex += ivindex_fixup;
 
 	action = *(cpu_irq + irq_action);
 	if(action) {
@@ -586,7 +629,7 @@ void free_irq(unsigned int irq, void *dev_id)
 		unsigned int *imap = bucket->imap;
 
 		if(imap != NULL) {
-			ivindex = (*imap & (SYSIO_IMAP_IGN | SYSIO_IMAP_INO));
+			ivindex = bucket->ino;
 			ivector_to_mask[ivindex] = 0;
 		}
 		else
@@ -760,8 +803,10 @@ void synchronize_irq(void)
 
 void report_spurious_ivec(struct pt_regs *regs)
 {
-	printk("IVEC: Spurious interrupt vector received at (%016lx)\n",
-	       regs->tpc);
+	extern unsigned long ivec_spurious_cookie;
+
+	printk("IVEC: Spurious interrupt vector (%016lx) received at (%016lx)\n",
+	       ivec_spurious_cookie, regs->tpc);
 	return;
 }
 

@@ -1,4 +1,4 @@
-/* $Id: ebus.c,v 1.1 1997-08-12 04:12:38 ecd Exp $
+/* $Id: ebus.c,v 1.2 1997-08-15 06:44:13 davem Exp $
  * ebus.c: PCI to EBus bridge device.
  *
  * Copyright (C) 1997  Eddie C. Dost  (ecd@skynet.be)
@@ -54,8 +54,10 @@ __initfunc(void fill_ebus_device(int node, struct linux_ebus_device *dev))
 	dev->num_registers = len / sizeof(struct linux_prom_registers);
 
 	prom_apply_ebus_ranges(dev->parent, dev->regs, dev->num_registers);
+#if 0 /* XXX No longer exists/needed in new framework... */
 	prom_apply_pbm_ranges(dev->parent->parent, dev->regs,
 			      dev->num_registers);
+#endif
 
 	len = prom_getproperty(node, "interrupts", (char *)&irqs, sizeof(irqs));
 	if ((len == -1) || (len == 0)) {

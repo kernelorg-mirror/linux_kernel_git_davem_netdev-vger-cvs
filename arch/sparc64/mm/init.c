@@ -1,4 +1,4 @@
-/*  $Id: init.c,v 1.53 1997-08-13 16:42:59 davem Exp $
+/*  $Id: init.c,v 1.54 1997-08-15 06:44:23 davem Exp $
  *  arch/sparc64/mm/init.c
  *
  *  Copyright (C) 1996,1997 David S. Miller (davem@caip.rutgers.edu)
@@ -245,6 +245,9 @@ __initfunc(unsigned long iommu_init(int iommu_node, unsigned long memory_start,
 	prom_printf("done, returning %016lx\n", memory_start);
 #endif
 	printk("ENABLED\n");
+
+	/* Finally enable DVMA arbitration for all devices, just in case. */
+	sregs->sbus_control |= SYSIO_SBCNTRL_AEN;
 
 	return memory_start;
 }

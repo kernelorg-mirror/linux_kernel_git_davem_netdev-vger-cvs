@@ -1,4 +1,4 @@
-/* $Id: psycho.c,v 1.4 1997-08-12 19:54:59 davem Exp $
+/* $Id: psycho.c,v 1.5 1997-08-15 06:44:18 davem Exp $
  * psycho.c: Ultra/AX U2P PCI controller support.
  *
  * Copyright (C) 1997 David S. Miller (davem@caipfs.rutgers.edu)
@@ -9,6 +9,7 @@
 #include <linux/types.h>
 
 #include <asm/ebus.h>
+#include <asm/sbus.h> /* for sanity check... */
 
 #ifndef CONFIG_PCI
 
@@ -80,7 +81,7 @@ unsigned long pcibios_init(unsigned long memory_start, unsigned long memory_end)
 		struct linux_psycho *search;
 		struct linux_pbm_info *pbm = NULL;
 		u32 busrange[2];
-		int err, is_pbm_a, num_busses_this_pbm;
+		int err, is_pbm_a;
 
 		portid = prom_getintdefault(node, "upa-portid", 0xff);
 		for(search = psycho_root; search; search = search->next) {
@@ -143,34 +144,25 @@ unsigned long pcibios_init(unsigned long memory_start, unsigned long memory_end)
 
 		/* Finally map in I/O space for both PBM's.  This is essentially
 		 * backwards compatability for non-conformant PCI cards which
-		 * do not map themselves into the PCI memory space.  Note, things
-		 * are in reverse order, PBM B is at the lower address.
+		 * do not map themselves into the PCI memory space.
 		 */
-		psycho->pbm_B.pbm_IO =
-			sparc_alloc_io(((pr_regs[2].phys_addr & 0xffffffff)+0x02000000),
-				       NULL, 0x00010000,
-				       "PBM B I/O Space",
-				       (pr_regs[2].phys_addr >> 32), 0);
-		if(psycho->pbm_B.pbm_IO == NULL) {
-			prom_printf("PSYCHO: Error, cannot map PBM B I/O space.\n");
-			prom_halt();
-		}
+		psycho->pbm_B.pbm_IO = __va(pr_regs[2].phys_addr + 0x02000000UL);
+		psycho->pbm_A.pbm_IO = __va(pr_regs[2].phys_addr + 0x02010000UL);
 
-		psycho->pbm_A.pbm_IO =
-			sparc_alloc_io(((pr_regs[2].phys_addr & 0xffffffff)+0x02010000),
-				       NULL, 0x00010000,
-				       "PBM A I/O Space",
-				       (pr_regs[2].phys_addr >> 32), 0);
-		if(psycho->pbm_A.pbm_IO == NULL) {
-			prom_printf("PSYCHO: Error, cannot map PBM A I/O space.\n");
-			prom_halt();
-		}
+		/* Now record MEM space for both PBM's.
+		 *
+		 * XXX Eddie, these can be reversed if BOOT_BUS pin is clear, is
+		 * XXX there some way to find out what value of BOOT_BUS pin is?
+		 */
+		psycho->pbm_B.pbm_mem = __va(pr_regs[2].phys_addr + 0x180000000UL);
+		psycho->pbm_A.pbm_mem = __va(pr_regs[2].phys_addr + 0x100000000UL);
 
 		/* Report some more info. */
 		prom_printf("PSYCHO: PCI config space at %p\n",
 			    psycho->pci_config_space);
 		prom_printf("PSYCHO: PBM A I/O space at %p, PBM B I/O at %p\n",
 			    psycho->pbm_A.pbm_IO, psycho->pbm_B.pbm_IO);
+		prom_printf("PSYCHO: PBM A MEM at %p, PBM B MEM at %p\n");
 
 		printk("PSYCHO: PCI config space at %p\n", psycho->pci_config_space);
 		printk("PSYCHO: PBM A I/O space at %p, PBM B I/O at %p\n",
@@ -204,17 +196,19 @@ unsigned long pcibios_init(unsigned long memory_start, unsigned long memory_end)
 		}
 		pbm->pci_first_busno = busrange[0];
 		pbm->pci_last_busno = busrange[1];
-		num_busses_this_pbm = ((busrange[1] - busrange[0]) + 1);
-		pbm->pci_bus_array = (struct pci_bus *)memory_start;
-		memory_start = long_align(memory_start +
-					  (sizeof(struct pci_bus)*num_busses_this_pbm));
-		memset(pbm->pci_bus_array, 0,
-		       sizeof(struct pci_bus) * num_busses_this_pbm);
+		memset(&pbm->pci_bus, 0, sizeof(struct pci_bus));
 
 		node = prom_getsibling(node);
 		if(!node)
 			break;
 	}
+
+	/* Last minute sanity check. */
+	if(psycho_root == NULL && SBus_chain == NULL) {
+		prom_printf("Fatal error, neither SBUS nor PCI bus found.\n");
+		prom_halt();
+	}
+
 	return memory_start;
 }
 
@@ -262,11 +256,109 @@ int pcibios_find_class (unsigned int class_code, unsigned short index,
 	return PCIBIOS_DEVICE_NOT_FOUND;
 }
 
+static void pbm_probe(struct linux_pbm_info *pbm, unsigned long *mstart)
+{
+	struct pci_bus *pbus = &pbm->pci_bus;
+
+	/* PSYCHO PBM's include child PCI bridges in bus-range property,
+	 * but we don't scan each of those ourselves, Linux generic PCI
+	 * probing code will find child bridges and link them into this
+	 * pbm's root PCI device hierarchy.
+	 */
+	pbus->number = pbm->pci_first_busno;
+	pbus->sysdata = pbm;
+	pbus->subordinate = pci_scan_bus(pbus, mstart);
+}
+
+static void fill_in_pbm_cookies(struct linux_pbm_info *pbm)
+{
+	struct pci_bus *pbtmp, *pbus = &pbm->pci_bus;
+	struct pci_dev *pdev;
+
+	for(pbtmp = pbus->children; pbtmp; pbtmp = pbtmp->children)
+		pbtmp->sysdata = pbm;
+
+	for( ; pbus; pbus = pbus->children)
+		for(pdev = pbus->devices; pdev; pdev = pdev->sibling)
+			pdev->sysdata = pbm;
+}
+
+static void fixup_pci_dev(struct pci_dev *pdev,
+			  struct pci_bus *pbus,
+			  struct linux_pbm_info *pbm)
+{
+	struct linux_prom_pci_registers pregs[PROMREG_MAX];
+	int node;
+#if 0
+	int nregs, busno = pbus->number;
+#endif
+
+	node = prom_getchild(pbm->prom_node);
+	while(node) {
+		u32 devfn;
+		int err, nregs;
+
+		err = prom_getproperty(node, "reg", (char *)&pregs[0], sizeof(pregs));
+		if(err == 0 || err == -1) {
+			prom_printf("fixup_pci_dev: No PCI device reg property?!?!\n");
+			prom_halt();
+		}
+		nregs = (err / sizeof(struct linux_prom_pci_registers));
+
+		devfn = (pregs[0].phys_hi >> 8) & 0xff;
+		if(devfn == pdev->devfn) {
+
+			return;
+		}
+
+		node = prom_getsibling(node);
+	}
+
+	prom_printf("fixup_pci_dev: Cannot find prom node for PCI device\n");
+	prom_halt();
+}
+
+static void fixup_pci_bus(struct pci_bus *pbus, struct linux_pbm_info *pbm)
+{
+	struct pci_dev *pdev;
+
+	for(pdev = pbus->devices; pdev; pdev = pdev->sibling)
+		fixup_pci_dev(pdev, pbus, pbm);
+
+	for(pbus = pbus->children; pbus; pbus = pbus->children)
+		fixup_pci_bus(pbus, pbm);
+}
+
+static void fixup_addr_irq(struct linux_pbm_info *pbm)
+{
+	struct pci_bus *pbus = &pbm->pci_bus;
+
+	/* Work through top level devices (not bridges, those and their
+	 * devices are handled specially in the next loop).
+	 */
+	fixup_pci_bus(pbus, pbm);
+}
+
+/* Walk all PCI devices probes, fixing up base registers and IRQ registers.
+ * We use OBP for most of this work.
+ */
+static void psycho_final_fixup(struct linux_psycho *psycho)
+{
+	/* First, walk all PCI devices found.  For each device, and
+	 * PCI bridge which is not one of the PSYCHO PBM's, fill in the
+	 * sysdata with a pointer to the PBM.
+	 */
+	fill_in_pbm_cookies(&psycho->pbm_A);
+	fill_in_pbm_cookies(&psycho->pbm_B);
+
+	/* Second, fixup base address registers and IRQ lines... */
+	fixup_addr_irq(&psycho->pbm_A);
+	fixup_addr_irq(&psycho->pbm_B);
+}
+
 unsigned long pcibios_fixup(unsigned long memory_start, unsigned long memory_end)
 {
 	struct linux_psycho *psycho = psycho_root;
-	struct linux_pbm_info *pbm;
-	int bus;
 
 	pci_probe_enable = 1;
 
@@ -283,30 +375,13 @@ unsigned long pcibios_fixup(unsigned long memory_start, unsigned long memory_end
 	 */
 
 	/* Probe busses under PBM A. */
-	pbm = &psycho->pbm_A;
-	for(bus = pbm->pci_first_busno;
-	    bus <= pbm->pci_last_busno; bus++) {
-		struct pci_bus *pbus;
-		int real_bus = (bus - pbm->pci_first_busno);
-
-		pbus = &pbm->pci_bus_array[real_bus];
-		pbus->number = bus;
-		pbus->sysdata = pbm;
-		pbus->subordinate = pci_scan_bus(pbus, &memory_start);
-	}
+	pbm_probe(&psycho->pbm_A, &memory_start);
 
 	/* Probe busses under PBM B. */
-	pbm = &psycho->pbm_B;
-	for(bus = pbm->pci_first_busno;
-	    bus <= pbm->pci_last_busno; bus++) {
-		struct pci_bus *pbus;
-		int real_bus = (bus - pbm->pci_first_busno);
+	pbm_probe(&psycho->pbm_B, &memory_start);
 
-		pbus = &pbm->pci_bus_array[real_bus];
-		pbus->number = bus;
-		pbus->sysdata = pbm;
-		pbus->subordinate = pci_scan_bus(pbus, &memory_start);
-	}
+
+	psycho_final_fixup(psycho);
 
 	return ebus_init(memory_start, memory_end);
 }
