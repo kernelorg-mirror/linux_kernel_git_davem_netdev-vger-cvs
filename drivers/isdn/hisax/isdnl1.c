@@ -781,7 +781,7 @@ release_irq(int cardnr)
 {
 	struct IsdnCard *card = cards + cardnr;
 
-	free_irq(card->sp->irq, NULL);
+	free_irq(card->sp->irq, card->sp);
 }
 
 void

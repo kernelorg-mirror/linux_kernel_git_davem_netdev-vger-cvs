@@ -798,7 +798,7 @@ initavm_a1(struct IsdnCardState *sp)
 			printk(KERN_WARNING
 			       "AVM A1: IRQ(%d) getting no interrupts during init\n",
 			       sp->irq);
-			free_irq(sp->irq, NULL);
+			free_irq(sp->irq, sp);
 			return (0);
 		}
 	}

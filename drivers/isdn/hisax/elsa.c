@@ -1219,7 +1219,7 @@ initelsa(struct IsdnCardState *sp)
 			       "Elsa: IRQ(%d) getting no interrupts during init %d\n",
 			       sp->irq, 4 - cnt);
 			if (cnt == 1) {
-				free_irq(sp->irq, NULL);
+				free_irq(sp->irq, sp);
 				return (0);
 			} else {
 				reset_elsa(sp);
