@@ -199,30 +199,44 @@
 	sc\n\
 	bns 1f\n\
 	mr 0,3\n\
-	lis 3,errno@ha\n\
-	stw 0,errno@l(3)\n\
+	lis 3,res@ha\n\
+	stw 0,res@l(3)\n\
 	li 3,-1\n\
 1:" : : "i" (n) : "r0", "r3")
 
+#define __syscall_return(type, res) \
+do { \
+	if ((unsigned long)(res) >= (unsigned long)(-125)) { \
+		errno = -(res); \
+		res = -1; \
+	} \
+	return (type) (res); \
+} while (0)
+     
 #define _syscall0(type,name) \
 type name(void) \
-{ __do_syscall(__NR_##name); }
+{ type res; __do_syscall(__NR_##name); __syscall_return(type,res); }
+
 #define _syscall1(type,name,type1,arg1) \
 type name(type1 arg1) \
-{ __do_syscall(__NR_##name); }
+{ type res; __do_syscall(__NR_##name); __syscall_return(type,res); }
+
 #define _syscall2(type,name,type1,arg1,type2,arg2) \
 type name(type1 arg1,type2 arg2) \
-{ __do_syscall(__NR_##name); }
+{ type1 res; __do_syscall(__NR_##name); __syscall_return(type,res); }
+
 #define _syscall3(type,name,type1,arg1,type2,arg2,type3,arg3) \
 type name(type1 arg1,type2 arg2,type3 arg3) \
-{ __do_syscall(__NR_##name); }
+{ type res; __do_syscall(__NR_##name); __syscall_return(type,res); }
+
 #define _syscall4(type,name,type1,arg1,type2,arg2,type3,arg3,type4,arg4) \
 type name (type1 arg1, type2 arg2, type3 arg3, type4 arg4) \
-{ __do_syscall(__NR_##name); }
+{ type res; __do_syscall(__NR_##name); __syscall_return(type,res); }
+
 #define _syscall5(type,name,type1,arg1,type2,arg2,type3,arg3,type4,arg4, \
 	  type5,arg5) \
 type name (type1 arg1,type2 arg2,type3 arg3,type4 arg4,type5 arg5) \
-{ __do_syscall(__NR_##name); }
+{ type1 res; __do_syscall(__NR_##name); __syscall_return(type,res); }
 
 #ifdef __KERNEL_SYSCALLS__
 
@@ -247,6 +261,23 @@ static inline long kernel_thread(int (*fn)(void *), void * arg, unsigned long fl
 /*
  * System call prototypes.
  */
+#define __NR__exit __NR_exit
+/*static inline _syscall0(int,idle)
+static inline _syscall0(int,pause)
+static inline _syscall1(int,setup,int,magic)
+static inline _syscall0(int,sync)
+static inline _syscall0(pid_t,setsid)
+static inline _syscall3(int,write,int,fd,const char *,buf,off_t,count)
+static inline _syscall3(int,read,int,fd,char *,buf,off_t,count)
+static inline _syscall3(off_t,lseek,int,fd,off_t,offset,int,count)
+static inline _syscall1(int,dup,int,fd)
+static inline _syscall3(int,execve,const char *,file,char **,argv,char **,envp)
+static inline _syscall3(int,open,const char *,file,int,flag,int,mode)
+static inline _syscall1(int,close,int,fd)
+static inline _syscall1(int,_exit,int,exitcode)
+static inline _syscall3(pid_t,waitpid,pid_t,pid,int *,wait_stat,int,options)
+static inline _syscall1(int,delete_module,const char *,name)
+*/
 int idle(void);
 int setup(int);
 int sync(void);

@@ -413,7 +413,8 @@ SYSCALL(waitpid)
 SYSCALL(fork)
 SYSCALL(delete_module)
 SYSCALL(_exit)
-
+SYSCALL(lseek)
+SYSCALL(read)
 
 /* Why isn't this a) automatic, b) written in 'C'? */	
 	.data
