@@ -1,4 +1,4 @@
-/*  $Id: init.c,v 1.103 1998-10-20 03:09:12 jj Exp $
+/*  $Id: init.c,v 1.104 1998-11-21 07:37:22 davem Exp $
  *  arch/sparc64/mm/init.c
  *
  *  Copyright (C) 1996,1997 David S. Miller (davem@caip.rutgers.edu)
@@ -160,8 +160,6 @@ static int dvma_pages_current_index;
 static unsigned long dvmaiobase = 0;
 static unsigned long dvmaiosz __initdata = 0;
 
-/* #define E3000_DEBUG */
-
 __initfunc(void dvmaio_init(void))
 {
 	int i;
@@ -191,10 +189,6 @@ __initfunc(void iommu_init(int iommu_node, struct linux_sbus *sbus))
 	int err, i, j;
 	
 	dvmaio_init();
-#ifdef E3000_DEBUG
-	prom_printf("\niommu_init: [%x:%p] ",
-		    iommu_node, sbus);
-#endif
 	err = prom_getproperty(iommu_node, "reg", (char *)&rprop,
 			       sizeof(rprop));
 	if(err == -1) {
@@ -203,19 +197,12 @@ __initfunc(void iommu_init(int iommu_node, struct linux_sbus *sbus))
 	}
 	sregs = (struct sysio_regs *) __va(rprop.phys_addr);
 
-#ifdef E3000_DEBUG
-	prom_printf("sregs[%p]\n");
-#endif
 	if(!sregs) {
 		prom_printf("iommu_init: Fatal error, sysio regs not mapped\n");
 		prom_halt();
 	}
 
 	iommu = kmalloc(sizeof(struct iommu_struct), GFP_ATOMIC);
-
-#ifdef E3000_DEBUG
-	prom_printf("iommu_init: iommu[%p] ", iommu);
-#endif
 
 	spin_lock_init(&iommu->iommu_lock);
 	iommu->sysio_regs = sregs;
@@ -224,11 +211,6 @@ __initfunc(void iommu_init(int iommu_node, struct linux_sbus *sbus))
 	control = sregs->iommu_control;
 	impl = (control & IOMMU_CTRL_IMPL) >> 60;
 	vers = (control & IOMMU_CTRL_VERS) >> 56;
-#ifdef E3000_DEBUG
-	prom_printf("sreg_control[%08x]\n", control);
-	prom_printf("IOMMU: IMPL[%x] VERS[%x] SYSIO mapped at %016lx\n",
-		    (unsigned int) impl, (unsigned int)vers, (unsigned long) sregs);
-#endif
 	printk("IOMMU(SBUS): IMPL[%x] VERS[%x] SYSIO mapped at %016lx\n",
 	       (unsigned int) impl, (unsigned int)vers, (unsigned long) sregs);
 	
@@ -291,34 +273,18 @@ __initfunc(void iommu_init(int iommu_node, struct linux_sbus *sbus))
 	for( ; i < ((dvmaiobase + DVMAIO_SIZE) >> 16); i++)
 		*iopte++ = 0;
 
-#ifdef E3000_DEBUG
-	prom_printf("IOMMU: pte's mapped, enabling IOMMU... ");
-#endif
 	sregs->iommu_tsbbase = __pa(tsbbase);
 	sregs->iommu_control = control;
 
-#ifdef E3000_DEBUG
-	prom_printf("done\n");
-#endif
 	/* Get the streaming buffer going. */
 	control = sregs->sbuf_control;
 	impl = (control & SYSIO_SBUFCTRL_IMPL) >> 60;
 	vers = (control & SYSIO_SBUFCTRL_REV) >> 56;
-#ifdef E3000_DEBUG
-	prom_printf("IOMMU: enabling streaming buffer, control[%08x]... ",
-		    control);
-#endif
-	printk("IOMMU: Streaming Buffer IMPL[%x] REV[%x] ",
+	printk("IOMMU: Streaming Buffer IMPL[%x] REV[%x] ... ",
 	       (unsigned int)impl, (unsigned int)vers);
-	iommu->sbuf_flushflag_va = kmalloc(sizeof(unsigned long), GFP_DMA);
-	printk("FlushFLAG[%016lx] ... ", (iommu->sbuf_flushflag_pa = __pa(iommu->sbuf_flushflag_va)));
-	*(iommu->sbuf_flushflag_va) = 0;
-
+	iommu->flushflag = 0;
 	sregs->sbuf_control = (control | SYSIO_SBUFCTRL_SB_EN);
 
-#ifdef E3000_DEBUG
-	prom_printf("done, returning\n");
-#endif
 	printk("ENABLED\n");
 
 	/* Finally enable DVMA arbitration for all devices, just in case. */
@@ -397,19 +363,27 @@ void mmu_map_dma_area(unsigned long addr, int len, __u32 *dvma_addr,
 
 __u32 mmu_get_scsi_one(char *vaddr, unsigned long len, struct linux_sbus *sbus)
 {
-	__u32 sbus_addr = (__u32) __pa(vaddr);
+	struct iommu_struct *iommu = sbus->iommu;
+	struct sysio_regs *sregs = iommu->sysio_regs;
+	unsigned long start = (unsigned long) vaddr;
+	unsigned long end = PAGE_ALIGN(start + len);
+	unsigned long flags, tmp;
+	volatile u64 *sbctrl = (volatile u64 *) &sregs->sbus_control;
 
-#ifndef DEBUG_IOMMU
-	return sbus_addr;
-#else
-	if((sbus_addr < dvmaiobase) &&
-	   ((sbus_addr + len) < dvmaiobase))
-		return sbus_addr;
+	start &= PAGE_MASK;
+	spin_lock_irqsave(&iommu->iommu_lock, flags);
+	iommu->flushflag = 0;
+	while(start < end) {
+		sregs->sbuf_pflush = start;
+		start += PAGE_SIZE;
+	}
+	sregs->sbuf_fsync = __pa(&(iommu->flushflag));
+	tmp = *sbctrl;
+	while(iommu->flushflag == 0)
+		membar("#LoadLoad");
+	spin_unlock_irqrestore(&iommu->iommu_lock, flags);
 
-	/* "can't happen"... GFP_DMA assures this. */
-	panic("Very high scsi_one mappings should never happen.");
-        return (__u32)0;
-#endif        
+	return (__u32) __pa(vaddr);
 }
 
 void mmu_release_scsi_one(u32 vaddr, unsigned long len, struct linux_sbus *sbus)
@@ -418,55 +392,83 @@ void mmu_release_scsi_one(u32 vaddr, unsigned long len, struct linux_sbus *sbus)
 	struct sysio_regs *sregs = iommu->sysio_regs;
 	unsigned long start = (unsigned long) vaddr;
 	unsigned long end = PAGE_ALIGN(start + len);
-	unsigned long flags;
-	unsigned int *sync_word;
+	unsigned long flags, tmp;
+	volatile u64 *sbctrl = (volatile u64 *) &sregs->sbus_control;
 
 	start &= PAGE_MASK;
 
 	spin_lock_irqsave(&iommu->iommu_lock, flags);
 
+	/* 1) Clear the flush flag word */
+	iommu->flushflag = 0;
+
+	/* 2) Tell the streaming buffer which entries
+	 *    we want flushed.
+	 */
 	while(start < end) {
 		sregs->sbuf_pflush = start;
 		start += PAGE_SIZE;
 	}
-	sync_word = iommu->sbuf_flushflag_va;
-	sregs->sbuf_fsync = iommu->sbuf_flushflag_pa;
-	membar("#StoreLoad | #MemIssue");
-	while((*sync_word & 0x1) == 0)
+
+	/* 3) Initiate flush sequence. */
+	sregs->sbuf_fsync = __pa(&(iommu->flushflag));
+
+	/* 4) Guarentee completion of all previous writes
+	 *    by reading SYSIO's SBUS control register.
+	 */
+	tmp = *sbctrl;
+
+	/* 5) Wait for flush flag to get set. */
+	while(iommu->flushflag == 0)
 		membar("#LoadLoad");
-	*sync_word = 0;
 
 	spin_unlock_irqrestore(&iommu->iommu_lock, flags);
 }
 
 void mmu_get_scsi_sgl(struct mmu_sglist *sg, int sz, struct linux_sbus *sbus)
 {
+	struct iommu_struct *iommu = sbus->iommu;
+	struct sysio_regs *sregs = iommu->sysio_regs;
+	unsigned long flags, tmp;
+	volatile u64 *sbctrl = (volatile u64 *) &sregs->sbus_control;
+
+	spin_lock_irqsave(&iommu->iommu_lock, flags);
+	iommu->flushflag = 0;
+
 	while(sz >= 0) {
-		__u32 page = (__u32) __pa(((unsigned long) sg[sz].addr));
-#ifndef DEBUG_IOMMU
-		sg[sz].dvma_addr = page;
-#else		
-		if((page < dvmaiobase) &&
-		   (page + sg[sz].len) < dvmaiobase) {
-			sg[sz].dvma_addr = page;
-		} else {
-			/* "can't happen"... GFP_DMA assures this. */
-			panic("scsi_sgl high mappings should never happen.");
+		unsigned long start = (unsigned long)sg[sz].addr;
+		unsigned long end = PAGE_ALIGN(start + sg[sz].len);
+
+		sg[sz--].dvma_addr = __pa(start);
+		start &= PAGE_MASK;
+		while(start < end) {
+			sregs->sbuf_pflush = start;
+			start += PAGE_SIZE;
 		}
-#endif
-		sz--;
 	}
+
+	sregs->sbuf_fsync = __pa(&(iommu->flushflag));
+	tmp = *sbctrl;
+	while(iommu->flushflag == 0)
+		membar("#LoadLoad");
+	spin_unlock_irqrestore(&iommu->iommu_lock, flags);
 }
 
 void mmu_release_scsi_sgl(struct mmu_sglist *sg, int sz, struct linux_sbus *sbus)
 {
 	struct iommu_struct *iommu = sbus->iommu;
 	struct sysio_regs *sregs = iommu->sysio_regs;
-	unsigned long flags;
-	unsigned int *sync_word;
+	volatile u64 *sbctrl = (volatile u64 *) &sregs->sbus_control;
+	unsigned long flags, tmp;
 
 	spin_lock_irqsave(&iommu->iommu_lock, flags);
 
+	/* 1) Clear the flush flag word */
+	iommu->flushflag = 0;
+
+	/* 2) Tell the streaming buffer which entries
+	 *    we want flushed.
+	 */
 	while(sz >= 0) {
 		unsigned long start = sg[sz].dvma_addr;
 		unsigned long end = PAGE_ALIGN(start + sg[sz].len);
@@ -478,12 +480,18 @@ void mmu_release_scsi_sgl(struct mmu_sglist *sg, int sz, struct linux_sbus *sbus
 		}
 		sz--;
 	}
-	sync_word = iommu->sbuf_flushflag_va;
-	sregs->sbuf_fsync = iommu->sbuf_flushflag_pa;
-	membar("#StoreLoad | #MemIssue");
-	while((*sync_word & 0x1) == 0)
+
+	/* 3) Initiate flush sequence. */
+	sregs->sbuf_fsync = __pa(&(iommu->flushflag));
+
+	/* 4) Guarentee completion of previous writes
+	 *    by reading SYSIO's SBUS control register.
+	 */
+	tmp = *sbctrl;
+
+	/* 5) Wait for flush flag to get set. */
+	while(iommu->flushflag == 0)
 		membar("#LoadLoad");
-	*sync_word = 0;
 
 	spin_unlock_irqrestore(&iommu->iommu_lock, flags);
 }

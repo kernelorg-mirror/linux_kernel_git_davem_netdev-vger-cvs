@@ -45,15 +45,9 @@
 
 struct iommu_struct {
 	struct sysio_regs	*sysio_regs;
-	unsigned int		*sbuf_flushflag_va;
-	unsigned long		sbuf_flushflag_pa;
-	spinlock_t		iommu_lock;
-
 	iopte_t			*page_table;
-
-	/* For convenience */
-	unsigned long start; /* First managed virtual address */
-	unsigned long end;   /* Last managed virtual address */
+	volatile unsigned int	flushflag;
+	spinlock_t		iommu_lock;
 };
 
 #endif /* !(_SPARC_IOMMU_H) */
