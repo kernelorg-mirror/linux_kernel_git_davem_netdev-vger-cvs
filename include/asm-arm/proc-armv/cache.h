@@ -67,6 +67,9 @@ static __inline__ void flush_page_to_ram(struct page *page)
 	cpu_flush_ram_page(page_address(page));
 }
 
+/* You guys might need to do something here. -DaveM */
+#define flush_dcache_page(page)			do { } while (0)
+
 /*
  * TLB flushing:
  *

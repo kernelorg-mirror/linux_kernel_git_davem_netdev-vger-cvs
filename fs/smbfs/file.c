@@ -83,6 +83,7 @@ dentry->d_parent->d_name.name, dentry->d_name.name, result);
 	} while (count);
 
 	memset(buffer, 0, count);
+	flush_dcache_page(page_address(page));
 	SetPageUptodate(page);
 	result = 0;
 

@@ -297,6 +297,8 @@ extern inline void __flush_page_to_ram(unsigned long address)
 	}
 }
 
+#define flush_dcache_page(page)			do { } while (0)
+
 /* Push n pages at kernel virtual address and clear the icache */
 extern inline void flush_icache_range (unsigned long address,
 				       unsigned long endaddr)

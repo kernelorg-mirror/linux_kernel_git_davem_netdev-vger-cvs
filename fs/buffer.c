@@ -1453,6 +1453,8 @@ static int __block_prepare_write(struct inode *inode, struct page *page,
 					memset(kaddr+to, 0, block_end-to);
 				if (block_start < from)
 					memset(kaddr+block_start, 0, from-block_start);
+				if (block_end > to || block_start < from)
+					flush_dcache_page((unsigned long) page);
 				continue;
 			}
 		}
@@ -1556,6 +1558,7 @@ int block_read_full_page(struct page *page, get_block_t *get_block)
 				if (!kaddr)
 					kaddr = kmap(page);
 				memset((char *)(kaddr + i*blocksize), 0, blocksize);
+				flush_dcache_page((unsigned long) kaddr);
 				set_bit(BH_Uptodate, &bh->b_state);
 				continue;
 			}
@@ -1622,6 +1625,7 @@ int cont_prepare_write(struct page *page, unsigned offset, unsigned to, get_bloc
 			goto out_unmap;
 		kaddr = (char*)page_address(page);
 		memset(kaddr+zerofrom, 0, PAGE_CACHE_SIZE-zerofrom);
+		flush_dcache_page((unsigned long) kaddr);
 		__block_commit_write(inode, new_page, zerofrom, to);
 		kunmap(new_page);
 		UnlockPage(new_page);
@@ -1651,6 +1655,7 @@ int cont_prepare_write(struct page *page, unsigned offset, unsigned to, get_bloc
 	kaddr = (char*)page_address(page);
 	if (zerofrom < offset) {
 		memset(kaddr+zerofrom, 0, offset-zerofrom);
+		flush_dcache_page((unsigned long) kaddr);
 		__block_commit_write(inode, page, zerofrom, offset);
 	}
 	return 0;
@@ -1712,6 +1717,7 @@ int block_write_full_page(struct page *page, get_block_t *get_block)
 	err = __block_prepare_write(inode, page, 0, offset, get_block);
 	if (!err) {
 		memset((char *)page_address(page)+offset, 0, PAGE_CACHE_SIZE-offset);
+		flush_dcache_page(page_address(page));
 		__block_commit_write(inode,page,0,offset);
 done:
 		kunmap(page);
