@@ -17,8 +17,16 @@ struct Qdisc_ops
 	int			(*control)(struct Qdisc *, void *);
 };
 
+struct Qdisc_head
+{
+	struct Qdisc_head *forw;
+};
+
+extern struct Qdisc_head qdisc_head;
+
 struct Qdisc
 {
+	struct Qdisc_head	h;
 	int 			(*enqueue)(struct sk_buff *skb, struct Qdisc *dev);
 	struct sk_buff *	(*dequeue)(struct Qdisc *dev);
 	struct Qdisc_ops	*ops;
@@ -26,6 +34,10 @@ struct Qdisc
 	struct Qdisc		*parent;
 	struct sk_buff_head	q;
 	struct device 		*dev;
+	struct sk_buff_head	failure_q;
+	unsigned long		dropped;
+	unsigned long		tx_last;
+	unsigned long		tx_timeo;
 
 	char			data[0];
 };
@@ -123,20 +135,28 @@ typedef u64 psched_time_t;
 #define PSCHED_IS_PASTPERFECT(t)	((t).tv_sec == 0)
 
 
-extern unsigned dev_activemap;
-extern unsigned dev_activemask;
-extern struct device *dev_active[32];
 extern struct Qdisc noop_qdisc;
 
 int register_qdisc(struct Qdisc_ops *qops);
 int unregister_qdisc(struct Qdisc_ops *qops);
-
 void dev_init_scheduler(struct device *dev);
 void dev_shutdown(struct device *dev);
 void dev_activate(struct device *dev);
 void dev_deactivate(struct device *dev);
 void qdisc_reset(struct Qdisc *qdisc);
 void qdisc_destroy(struct Qdisc *qdisc);
-
 int pktsched_init(void);
+
+void qdisc_run_queues(void);
+int qdisc_restart(struct Qdisc *q);
+
+extern __inline__ void qdisc_wakeup(struct Qdisc *q)
+{
+	if (!q->dev->tbusy && qdisc_restart(q) && q->h.forw == NULL) {
+		q->h.forw = qdisc_head.forw;
+		qdisc_head.forw = &q->h;
+	}
+}
+
+
 #endif

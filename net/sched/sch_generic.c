@@ -30,9 +30,7 @@
 #include <net/sock.h>
 #include <net/pkt_sched.h>
 
-unsigned dev_activemap;
-unsigned dev_activemask;
-struct device *dev_active[32];
+struct Qdisc_head qdisc_head = { &qdisc_head };
 
 static struct Qdisc_ops *qdisc_base = NULL;
 
@@ -107,10 +105,17 @@ noop_dequeue(struct Qdisc * qdisc)
 
 struct Qdisc noop_qdisc =
 {
+        { NULL }, 
 	noop_enqueue,
 	noop_dequeue,
 };
 
+struct Qdisc noqueue_qdisc =
+{
+        { NULL }, 
+	NULL,
+	NULL,
+};
 
 
 /* 3-band FIFO queue: old style, but should be a bit faster (several CPU insns) */
@@ -127,6 +132,7 @@ pfifo_fast_enqueue(struct sk_buff *skb, struct Qdisc* qdisc)
 		skb_queue_tail(list, skb);
 		return 1;
 	}
+	qdisc->dropped++;
 	kfree_skb(skb, FREE_WRITE);
 	return 0;
 }
@@ -150,13 +156,10 @@ static void
 pfifo_fast_reset(struct Qdisc* qdisc)
 {
 	int prio;
-	struct sk_buff *skb;
 	struct sk_buff_head *list = ((struct sk_buff_head*)qdisc->data);
 
-	for (prio=0; prio < 3; prio++)	{
-		while((skb=skb_dequeue(list+prio))!=NULL)
-			kfree_skb(skb,FREE_WRITE);
-	}
+	for (prio=0; prio < 3; prio++)
+		skb_queue_purge(list+prio);
 }
 
 static int pfifo_fast_init(struct Qdisc *qdisc, void *arg)
@@ -197,6 +200,7 @@ qdisc_alloc(struct device *dev, struct Qdisc_ops *ops, void *arg)
 	memset(sch, 0, size);
 
 	skb_queue_head_init(&sch->q);
+	skb_queue_head_init(&sch->failure_q);
 	sch->ops = ops;
 	sch->enqueue = ops->enqueue;
 	sch->dequeue = ops->dequeue;
@@ -210,10 +214,11 @@ qdisc_alloc(struct device *dev, struct Qdisc_ops *ops, void *arg)
 void qdisc_reset(struct Qdisc *qdisc)
 {
 	struct Qdisc_ops *ops = qdisc->ops;
-	if (ops && ops->reset) {
+	if (ops) {
 		start_bh_atomic();
 		if (ops->reset)
 			ops->reset(qdisc);
+		skb_queue_purge(&qdisc->failure_q);
 		end_bh_atomic();
 	}
 }
@@ -227,6 +232,7 @@ void qdisc_destroy(struct Qdisc *qdisc)
 			ops->reset(qdisc);
 		if (ops->destroy)
 			ops->destroy(qdisc);
+		skb_queue_purge(&qdisc->failure_q);
 		ops->refcnt--;
 		end_bh_atomic();
 		kfree(qdisc);
@@ -240,17 +246,15 @@ static struct timer_list dev_watchdog =
 
 static void dev_do_watchdog(unsigned long dummy)
 {
-	struct device *dev;
-	unsigned active = dev_activemask;
+	struct Qdisc_head *h;
 
-	while (active) {
-		int idx = ffz(~active);
-		dev = dev_active[idx];
-		if (dev->tbusy && jiffies - dev->tx_last > dev->tx_timeo) {
+	for (h = qdisc_head.forw; h != &qdisc_head; h = h->forw) {
+		struct Qdisc *q = (struct Qdisc*)h;
+		struct device *dev = q->dev;
+		if (dev->tbusy && jiffies - q->tx_last > q->tx_timeo) {
 			printk(KERN_DEBUG "dev_watchdog: transmit on %s timed out, kicking...\n", dev->name);
-			dev_restart(dev);
+			qdisc_restart(q);
 		}
-		active &= ~(1<<idx);
 	}
 	dev_watchdog.expires = jiffies + 5*HZ;
 	add_timer(&dev_watchdog);
@@ -259,22 +263,27 @@ static void dev_do_watchdog(unsigned long dummy)
 
 void dev_activate(struct device *dev)
 {
+	/* No queueing discipline is attached to device;
+	   create default one i.e. pfifo_fast for devices,
+	   which need queueing and noqueue_qdisc for
+	   virtual intrfaces
+	 */
+
 	if (dev->qdisc_sleeping == &noop_qdisc) {
-		struct Qdisc *qdisc;
-		qdisc = qdisc_alloc(dev, &pfifo_fast_ops, NULL);
-		if (qdisc == NULL)
-			return;
-		dev->qdisc_sleeping = qdisc;
+		if (dev->tx_queue_len) {
+			struct Qdisc *qdisc;
+			qdisc = qdisc_alloc(dev, &pfifo_fast_ops, NULL);
+			if (qdisc == NULL)
+				return;
+			dev->qdisc_sleeping = qdisc;
+		} else
+			dev->qdisc_sleeping = &noqueue_qdisc;
 	}
+
 	start_bh_atomic();
-	dev->qdisc = dev->qdisc_sleeping;
-	if (dev->tx_queue_len && ~dev_activemap) {
-		int aidx = ffz(dev_activemap);
-		dev->active_idx = aidx;
-		dev->active_bit = (1<<aidx);
-		dev_active[aidx] = dev;
-		dev_activemap |= (1<<aidx);
-		dev_activemask |= (1<<aidx);
+	if ((dev->qdisc = dev->qdisc_sleeping) != &noqueue_qdisc) {
+		dev->qdisc->tx_timeo = 5*HZ;
+		dev->qdisc->tx_last = jiffies - dev->qdisc->tx_timeo;
 		if (!dev_watchdog.expires) {
 			dev_watchdog.expires = jiffies + 5*HZ;
 			add_timer(&dev_watchdog);
@@ -285,35 +294,33 @@ void dev_activate(struct device *dev)
 
 void dev_deactivate(struct device *dev)
 {
-	struct sk_buff *skb;
 	struct Qdisc *qdisc;
 
 	start_bh_atomic();
-	if (dev->active_idx >= 0) {
-		dev_activemap &= ~dev->active_bit;
-		dev_activemask &= ~dev->active_bit;
-		dev->active_bit = 0;
-		dev_active[dev->active_idx] = NULL;
-		dev->active_idx = -1;
-	}
+
 	qdisc = dev->qdisc;
 	dev->qdisc = &noop_qdisc;
-	qdisc_reset(qdisc);
-	end_bh_atomic();
 
-	while((skb=skb_dequeue(&dev->failure_q))!=NULL)
-		kfree_skb(skb,FREE_WRITE);
+	qdisc_reset(qdisc);
+
+	if (qdisc->h.forw) {
+		struct Qdisc_head **hp, *h;
+
+		for (hp = &qdisc_head.forw; (h = *hp) != &qdisc_head; hp = &h->forw) {
+			if (h == &qdisc->h) {
+				*hp = h->forw;
+				break;
+			}
+		}
+	}
+
+	end_bh_atomic();
 }
 
 void dev_init_scheduler(struct device *dev)
 {
-	skb_queue_head_init(&dev->failure_q);
 	dev->qdisc = &noop_qdisc;
 	dev->qdisc_sleeping = &noop_qdisc;
-	dev->tx_timeo = 5*HZ;
-	dev->tx_last = jiffies - dev->tx_timeo;
-	dev->active_idx = -1;
-	dev->active_bit = 0;
 }
 
 void dev_shutdown(struct device *dev)
@@ -349,6 +356,74 @@ void dev_set_scheduler(struct device *dev, struct Qdisc *qdisc)
 	if (dev->flags & IFF_UP)
 		dev_activate(dev);
 }
+
+/* Kick the queue "q".
+   Note, that this procedure is called by watchdog timer, so that
+   we do not check dev->tbusy flag here.
+
+   Returns:  0  - queue is empty.
+            >0  - queue is not empty, but throttled.
+	    <0  - queue is not empty. Device is throttled, if dev->tbusy != 0.
+
+   NOTE: Called only from NET BH
+*/
+
+
+int qdisc_restart(struct Qdisc *q)
+{
+	struct device *dev = q->dev;
+	struct sk_buff *skb;
+
+	skb = skb_dequeue(&q->failure_q);
+	if (!skb) {
+		skb = q->dequeue(q);
+		if (netdev_nit && skb)
+			dev_queue_xmit_nit(skb,dev);
+	}
+	if (skb) {
+		if (dev->hard_start_xmit(skb, dev) == 0) {
+			q->tx_last = jiffies;
+			return -1;
+		}
+		if (net_ratelimit())
+			printk(KERN_DEBUG "netdevice %s defers output.\n", dev->name);
+		skb_queue_head(&q->failure_q, skb);
+		return -1;
+	}
+	return q->q.qlen;
+}
+
+void qdisc_run_queues(void)
+{
+	struct Qdisc_head **hp, *h;
+
+	hp = &qdisc_head.forw;
+	while ((h = *hp) != &qdisc_head) {
+		int res = -1;
+		struct Qdisc *q = (struct Qdisc*)h;
+		struct device *dev = q->dev;
+
+		while (!dev->tbusy && (res = qdisc_restart(q)) < 0)
+			/* NOTHING */;
+
+		/* The explanation is necessary here.
+		   qdisc_restart called dev->hard_start_xmit,
+		   if device is virtual, it could trigger one more
+		   dev_queue_xmit and new device could appear
+		   in active chain. In this case we cannot unlink
+		   empty queue, because we lost back pointer.
+		   No problem, we will unlink it during the next round.
+		 */
+
+		if (res == 0 && *hp == h) {
+			*hp = h->forw;
+			h->forw = NULL;
+			continue;
+		}
+		hp = &h->forw;
+	}
+}
+
 
 int tc_init(struct pschedctl *pctl)
 {
@@ -434,6 +509,9 @@ __initfunc(int pktsched_init(void))
           extern struct Qdisc_ops name##_ops; \
           register_qdisc(&##name##_ops); \
 	}
+
+	skb_queue_head_init(&noop_qdisc.failure_q);
+	skb_queue_head_init(&noqueue_qdisc.failure_q);
 
 	register_qdisc(&pfifo_fast_ops);
 #ifdef CONFIG_NET_SCH_CBQ

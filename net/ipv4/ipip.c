@@ -1,7 +1,7 @@
 /*
  *	Linux NET3:	IP/IP protocol decoder. 
  *
- *	Version: $Id: ipip.c,v 1.16 1997-10-29 20:27:15 kuznet Exp $
+ *	Version: $Id: ipip.c,v 1.17 1997-11-05 20:20:36 kuznet Exp $
  *
  *	Authors:
  *		Sam Lantinga (slouken@cs.ucdavis.edu)  02/01/95
@@ -436,6 +436,7 @@ int ipip_rcv(struct sk_buff *skb, unsigned short len)
 	struct ip_tunnel *tunnel;
 
 	iph = skb->nh.iph;
+	skb->mac.raw = skb->nh.raw;
 	skb->nh.raw = skb_pull(skb, skb->h.raw - skb->data);
 	memset(&(IPCB(skb)->opt), 0, sizeof(struct ip_options));
 	skb->protocol = __constant_htons(ETH_P_IP);
@@ -756,7 +757,7 @@ __initfunc(int ipip_fb_tunnel_init(struct device *dev))
 	ipip_tunnel_init_gen(dev);
 #ifdef MODULE
 	dev->open		= ipip_fb_tunnel_open;
-	dev->close		= ipip_fb_tunnel_close;
+	dev->stop		= ipip_fb_tunnel_close;
 #endif
 
 	iph = &ipip_fb_tunnel.parms.iph;

@@ -151,7 +151,7 @@ static struct sk_buff_head backlog;
  *	For efficiency
  */
 
-static int dev_nit=0;
+int netdev_nit=0;
 
 /*
  *	Add a protocol ID to the list. Now that the input handler is
@@ -164,7 +164,7 @@ void dev_add_pack(struct packet_type *pt)
 	int hash;
 	if(pt->type==htons(ETH_P_ALL))
 	{
-		dev_nit++;
+		netdev_nit++;
 		pt->next=ptype_all;
 		ptype_all=pt;
 	}
@@ -186,7 +186,7 @@ void dev_remove_pack(struct packet_type *pt)
 	struct packet_type **pt1;
 	if(pt->type==htons(ETH_P_ALL))
 	{
-		dev_nit--;
+		netdev_nit--;
 		pt1=&ptype_all;
 	}
 	else
@@ -431,7 +431,7 @@ int unregister_netdevice_notifier(struct notifier_block *nb)
  *	taps currently in use.
  */
 
-static void queue_xmit_nit(struct sk_buff *skb, struct device *dev)
+void dev_queue_xmit_nit(struct sk_buff *skb, struct device *dev)
 {
 	struct packet_type *ptype;
 	get_fast_time(&skb->stamp);
@@ -453,15 +453,29 @@ static void queue_xmit_nit(struct sk_buff *skb, struct device *dev)
 			   The only reason, why it does work is that
 			   ONLY packet sockets receive outgoing
 			   packets. If such a packet will be (occasionally)
-			   received by normal packet handler, wich expects
+			   received by normal packet handler, which expects
 			   that mac header is pulled...
 			 */
 
-			skb2->mac.raw = skb->nh.raw = skb2->data;
+			/* More sensible variant. skb->nh should be correctly
+			   set by sender, so that the second statement is
+			   just protection against buggy protocols.
+			 */
+			skb2->mac.raw = skb2->data;
 
-			/* See comments in packet/af_packet.c */
-			if (dev->hard_header)
-				skb->nh.raw += dev->hard_header_len;
+			if (skb2->nh.raw < skb2->data || skb2->nh.raw >= skb2->tail) {
+				if (net_ratelimit())
+					printk(KERN_DEBUG "protocol %04x is buggy, dev %s\n", skb2->protocol, dev->name);
+				skb2->nh.raw = skb2->data;
+				if (dev->hard_header)
+					skb2->nh.raw += dev->hard_header_len;
+			}
+#if 1
+			if ((unsigned long)skb2->nh.raw & 3) {
+				if (net_ratelimit())
+					printk(KERN_DEBUG "dev_queue_xmit_nit: protocol %04x handed us unaligned packet, %s\n", skb->protocol, skb->dev->name);
+			}
+#endif
 
 			skb2->h.raw = skb2->nh.raw;
 			skb2->pkt_type = PACKET_OUTGOING;
@@ -499,33 +513,10 @@ void dev_tint(struct device *dev)
 	printk("Obsolete dev_tint from %s\n", dev->name);
 }
 
-/* Called only from NET BH */
-
-int dev_restart(struct device *dev)
-{
-	struct sk_buff *skb;
-
-	skb = skb_dequeue(&dev->failure_q);
-	if (!skb) {
-		skb = dev->qdisc->dequeue(dev->qdisc);
-		if (dev_nit && skb) 
-			queue_xmit_nit(skb,dev);
-	}
-	if (skb) {
-		if (dev->hard_start_xmit(skb, dev) == 0) {
-			dev->tx_last = jiffies;
-			return 0;
-		}
-		skb_queue_head(&dev->failure_q, skb);
-		return 1;
-	}
-	dev_activemask &= ~dev->active_bit;
-	return 1;
-}
-
 int dev_queue_xmit(struct sk_buff *skb)
 {
 	struct device *dev = skb->dev;
+	struct Qdisc  *q;
 
 	/*
 	 *	If the address has not been resolved. Call the device header rebuilder.
@@ -539,32 +530,44 @@ int dev_queue_xmit(struct sk_buff *skb)
 	if (!skb->arp && dev->rebuild_header(skb))
 		return 0;
 
-	start_bh_atomic();
-
-	dev->qdisc->enqueue(skb, dev->qdisc);
-	dev_activemask |= dev->active_bit;
-
-	if (!dev->tbusy)
-		dev_restart(dev);
-
-	end_bh_atomic();
-	return 0;
-}
-
-/* Called only from NET BH */
-
-static void __inline__ dev_transmit(void)
-{
-	struct device *dev;
-	unsigned active = dev_activemask;
-
-	while (active) {
-		int idx = ffz(~active);
-		dev = dev_active[idx];
-		while (!dev->tbusy && dev_restart(dev) == 0)
-			/* NOTHING */;
-		active &= ~(1<<idx);
+#if 1
+	if ((unsigned long)skb->nh.raw & 3) {
+		if (net_ratelimit())
+			printk(KERN_DEBUG "dev_queue_xmit: protocol %04x handed us unaligned packet, %s\n", skb->protocol, dev->name);
 	}
+#endif
+
+	q = dev->qdisc;
+	if (q->enqueue) {
+		start_bh_atomic();
+		q->enqueue(skb, q);
+		qdisc_wakeup(q);
+		end_bh_atomic();
+		return 0;
+	}
+
+	/* The device has no queue. Common case for software devices:
+	   loopback, all the sorts of tunnels...
+
+	   Really, it is unlikely that bh protection is necessary here:
+	   virtual devices do not generate EOI events.
+	   However, it is possible, that they rely on bh protection
+	   made by us here.
+	 */
+	if (dev->flags&IFF_UP) {
+		start_bh_atomic();
+		if (netdev_nit) 
+			dev_queue_xmit_nit(skb,dev);
+		if (dev->hard_start_xmit(skb, dev) == 0) {
+			end_bh_atomic();
+			return 0;
+		}
+		if (net_ratelimit())
+			printk(KERN_DEBUG "Virtual device %s asks to queue packet!\n", dev->name);
+		end_bh_atomic();
+	}
+	kfree_skb(skb, FREE_WRITE);
+	return 0;
 }
 
 
@@ -573,6 +576,7 @@ static void __inline__ dev_transmit(void)
   =======================================================================*/
 
 int netdev_dropping = 0;
+atomic_t netdev_rx_dropped;
 
 /*
  *	Receive a packet from a device driver and queue it for the upper
@@ -595,6 +599,7 @@ void netif_rx(struct sk_buff *skb)
 
 	if (netdev_dropping)
 	{
+		atomic_inc(&netdev_rx_dropped);
 		kfree_skb(skb, FREE_READ);
 		return;
 	}
@@ -676,7 +681,8 @@ void net_bh(void)
 	 *	latency on a transmit interrupt bh.
 	 */
 
-	dev_transmit();
+	if (qdisc_head.forw != &qdisc_head)
+		qdisc_run_queues();
   
 	/*
 	 *	Any data left to process. This may occur because a
@@ -744,6 +750,12 @@ void net_bh(void)
 
 		/* XXX until we figure out every place to modify.. */
 		skb->h.raw = skb->nh.raw = skb->data;
+#if 1
+		if ((unsigned long)skb->nh.raw & 3) {
+			if (net_ratelimit())
+				printk(KERN_DEBUG "net_bh: dev %s (protocol %04x) handed us unaligned packet\n", skb->dev->name, skb->protocol);
+		}
+#endif
 
 		/*
 		 *	We got a packet ID.  Now loop over the "known protocols"
@@ -815,7 +827,8 @@ void net_bh(void)
 	 *	One last output flush.
 	 */
 
-	dev_transmit();
+	if (qdisc_head.forw != &qdisc_head)
+		qdisc_run_queues();
 
 #ifdef  CONFIG_CPU_IS_SLOW
 {

@@ -232,14 +232,9 @@ struct device
 	void 			*atalk_ptr;	/* Appletalk link 	*/
 	void			*ip_ptr;	/* IPv4 specific data	*/  
 
-	int			active_idx;
-	unsigned long		active_bit;
 	struct Qdisc		*qdisc;
 	struct Qdisc		*qdisc_sleeping;
 	unsigned long		tx_queue_len;	/* Max frames per queue allowed */
-	unsigned long		tx_last;
-	unsigned long		tx_timeo;
-	struct sk_buff_head	failure_q;
 
 	/* Pointers to interface service routines.	*/
 	int			(*open)(struct device *dev);
@@ -325,8 +320,11 @@ extern void		dev_tint(struct device *dev);
 extern int		dev_get_info(char *buffer, char **start, off_t offset, int length, int dummy);
 extern int		dev_ioctl(unsigned int cmd, void *);
 extern int		dev_change_flags(struct device *, unsigned);
+extern void		dev_queue_xmit_nit(struct sk_buff *skb, struct device *dev);
 
 extern void		dev_init(void);
+
+extern int		netdev_nit;
 
 /* Locking protection for page faults during outputs to devices unloaded during the fault */
 

@@ -5,7 +5,7 @@
  *	Authors:
  *	Pedro Roque		<roque@di.fc.ul.pt>	
  *
- *	$Id: addrconf.c,v 1.27 1997-10-30 00:43:23 davem Exp $
+ *	$Id: addrconf.c,v 1.28 1997-11-05 20:20:43 kuznet Exp $
  *
  *	This program is free software; you can redistribute it and/or
  *      modify it under the terms of the GNU General Public License
@@ -827,6 +827,7 @@ static void sit_add_v4_addrs(struct inet6_dev *idev)
 	int scope;
 
 	memset(&addr, 0, sizeof(struct in6_addr));
+	memcpy(&addr.s6_addr32[3], idev->dev->dev_addr, 4);
 
 	if (idev->dev->flags&IFF_POINTOPOINT) {
 		addr.s6_addr32[0] = __constant_htonl(0xfe800000);
@@ -835,17 +836,29 @@ static void sit_add_v4_addrs(struct inet6_dev *idev)
 		scope = IPV6_ADDR_COMPATv4;
 	}
 
+	if (addr.s6_addr32[3]) {
+		ifp = ipv6_add_addr(idev, &addr, scope);
+		if (ifp) {
+			ifp->flags |= ADDR_PERMANENT;
+			ifp->prefix_len = 128;
+			ip6_rt_addr_add(&ifp->addr, idev->dev);
+		}
+		return;
+	}
+
         for (dev = dev_base; dev != NULL; dev = dev->next) {
 		if (dev->ip_ptr && (dev->flags & IFF_UP)) {
 			struct in_device * in_dev = dev->ip_ptr;
 			struct in_ifaddr * ifa;
 
 			int flag = scope;
-			
+
 			for (ifa = in_dev->ifa_list; ifa; ifa = ifa->ifa_next) {
 				addr.s6_addr32[3] = ifa->ifa_local;
 				
-				if (dev->flags & IFF_LOOPBACK) {
+				if (ifa->ifa_scope == RT_SCOPE_LINK)
+					continue;
+				if (ifa->ifa_scope >= RT_SCOPE_HOST) {
 					if (idev->dev->flags&IFF_POINTOPOINT)
 						continue;
 					flag |= IFA_HOST;
@@ -856,6 +869,10 @@ static void sit_add_v4_addrs(struct inet6_dev *idev)
 				if (ifp == NULL)
 					continue;
 
+				if (idev->dev->flags&IFF_POINTOPOINT)
+					ifp->prefix_len = 10;
+				else
+					ifp->prefix_len = 96;
 				ifp->flags |= ADDR_PERMANENT;
 				ip6_rt_addr_add(&ifp->addr, dev);
 			}

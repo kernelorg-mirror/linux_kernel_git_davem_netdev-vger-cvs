@@ -318,14 +318,19 @@ static int packet_sendmsg_spkt(struct socket *sock, struct msghdr *msg, int len,
 	 * notable one here. This should really be fixed at the driver level.
 	 */
 	skb_reserve(skb,(dev->hard_header_len+15)&~15);
+	skb->mac.raw = skb->nh.raw = skb->data;
+
+	/* Try to align data part correctly */
+	if (dev->hard_header) {
+		skb->data -= dev->hard_header_len;
+		skb->tail -= dev->hard_header_len;
+		skb->mac.raw = skb->data;
+	}
 	err = memcpy_fromiovec(skb_put(skb,len), msg->msg_iov, len);
 	skb->arp = 1;	/* No ARP needs doing on this (complete) frame */
 	skb->protocol = proto;
 	skb->dev = dev;
 	skb->priority = sk->priority;
-	skb->mac.raw = skb->nh.raw = skb->data;
-	if (dev->hard_header)
-		skb->nh.raw += dev->hard_header_len;
 	dev_unlock_list();
 
 	/*
@@ -383,11 +388,20 @@ static int packet_rcv(struct sk_buff *skb, struct device *dev,  struct packet_ty
 	if (dev->hard_header_parse)
 		sll->sll_halen = dev->hard_header_parse(skb, sll->sll_addr);
 
-	if (sk->type != SOCK_DGRAM)
-		skb_push(skb, skb->data - skb->mac.raw);
-	else if (dev->hard_header && skb->pkt_type == PACKET_OUTGOING) {
-		/* Special case: outgoing packets have ll header at head */
-		skb_pull(skb, dev->hard_header_len);
+	if (dev->hard_header) {
+		/* The device has an explicit notion of ll header,
+		   exported to higher levels.
+
+		   Otherwise, the device hides datails of it frame
+		   structure, so that corresponding packet head
+		   never delivered to user.
+		 */
+		if (sk->type != SOCK_DGRAM)
+			skb_push(skb, skb->data - skb->mac.raw);
+		else if (skb->pkt_type == PACKET_OUTGOING) {
+			/* Special case: outgoing packets have ll header at head */
+			skb_pull(skb, skb->nh.raw - skb->data);
+		}
 	}
 
 	/*
@@ -458,17 +472,19 @@ static int packet_sendmsg(struct socket *sock, struct msghdr *msg, int len,
 	skb->mac.raw = skb->nh.raw = skb->data;
 
 	if (dev->hard_header) {
-		if (sock->type == SOCK_DGRAM) {
-			if (dev->hard_header(skb, dev, ntohs(proto),
-					     saddr ? saddr->sll_addr : NULL,
-					     NULL, len)<0) {
-				kfree_skb(skb, FREE_WRITE);
-				dev_unlock_list();
-				return -EINVAL;
-			}
-			skb->mac.raw = skb->data;
-		} else
-			skb->nh.raw += dev->hard_header_len;
+		if (dev->hard_header(skb, dev, ntohs(proto),
+				     saddr ? saddr->sll_addr : NULL,
+				     NULL, len) < 0
+		    && sock->type == SOCK_DGRAM) {
+			kfree_skb(skb, FREE_WRITE);
+			dev_unlock_list();
+			return -EINVAL;
+		}
+		skb->mac.raw = skb->data;
+		if (sock->type != SOCK_DGRAM) {
+			skb->tail = skb->data;
+			skb->len = 0;
+		}
 	}
 
 	err = memcpy_fromiovec(skb_put(skb,len), msg->msg_iov, len);

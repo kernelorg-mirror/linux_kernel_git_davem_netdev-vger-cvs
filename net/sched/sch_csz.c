@@ -529,8 +529,7 @@ static void csz_watchdog(unsigned long arg)
 	q->wd_timer.expires = 0;
 	q->wd_timer.function = NULL;
 
-	if (!sch->dev->tbusy)
-		dev_restart(sch->dev);
+	qdisc_wakeup(sch);
 }
 
 static __inline__ void

@@ -27,18 +27,17 @@ struct in_device
 
 #define IN_DEV_RPFILTER(in_dev)	(ipv4_config.rfc1812_filter && ((in_dev)->flags&IFF_IP_RPFILTER))
 #define IN_DEV_MFORWARD(in_dev)	(ipv4_config.multicast_route && ((in_dev)->flags&IFF_IP_MFORWARD))
+#define IN_DEV_PROXY_ARP(in_dev)	((in_dev)->flags&IFF_IP_PROXYARP)
 
 #if 1
 #define IN_DEV_FORWARD(in_dev)		(IS_ROUTER)
 #define IN_DEV_RX_REDIRECTS(in_dev)	(ipv4_config.accept_redirects)
 #define IN_DEV_TX_REDIRECTS(in_dev)	(1)
-#define IN_DEV_PROXY_ARP(in_dev)	(1)
 #define IN_DEV_SHARED_MEDIA(in_dev)	(ipv4_config.rfc1620_redirects)
 #else
 #define IN_DEV_FORWARD(in_dev)	(ipv4_config.ip_forwarding==1 && ((in_dev)->flags&IFF_IP_FORWARD))
 #define IN_DEV_RX_REDIRECTS(in_dev)	((in_dev)->flags&IFF_IP_RXREDIRECTS)
 #define IN_DEV_TX_REDIRECTS(in_dev)	((in_dev)->flags&IFF_IP_TXREDIRECTS)
-#define IN_DEV_PROXY_ARP(in_dev)	((in_dev)->flags&IFF_IP_PROXYARP)
 #define IN_DEV_SHARED_MEDIA(in_dev)	((in_dev)->flags&IFF_IP_SHAREDMEDIA)
 #endif
 

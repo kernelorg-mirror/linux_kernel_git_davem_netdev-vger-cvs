@@ -1,6 +1,6 @@
 /* linux/net/inet/arp.c
  *
- * Version:	$Id: arp.c,v 1.53 1997-10-29 20:27:27 kuznet Exp $
+ * Version:	$Id: arp.c,v 1.54 1997-11-05 20:20:35 kuznet Exp $
  *
  * Copyright (C) 1994 by Florian  La Roche
  *
@@ -1246,14 +1246,15 @@ void arp_send(int type, int ptype, u32 dest_ip,
 	 */
 	
 	skb = alloc_skb(sizeof(struct arphdr)+ 2*(dev->addr_len+4)
-				+ dev->hard_header_len, GFP_ATOMIC);
+				+ dev->hard_header_len + 15, GFP_ATOMIC);
 	if (skb == NULL)
 	{
 		printk(KERN_DEBUG "ARP: no memory to send an arp packet\n");
 		return;
 	}
 
-	skb_reserve(skb, dev->hard_header_len);
+	skb_reserve(skb, (dev->hard_header_len+15)&~15);
+	skb->nh.raw = skb->data;
 	arp = (struct arphdr *) skb_put(skb,sizeof(struct arphdr) + 2*(dev->addr_len+4));
 	skb->arp = 1;
 	skb->dev = dev;

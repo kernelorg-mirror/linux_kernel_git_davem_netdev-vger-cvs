@@ -126,12 +126,10 @@ static void tbf_watchdog(unsigned long arg)
 {
 	struct Qdisc *sch = (struct Qdisc*)arg;
 	struct tbf_sched_data *q = (struct tbf_sched_data *)sch->data;
-	struct device *dev = sch->dev;
 
 	q->wd_timer.function = NULL;
 
-	if (!dev->tbusy)
-		dev_restart(dev);
+	qdisc_wakeup(sch);
 }
 
 
