@@ -33,7 +33,7 @@
 #include <asm/system.h>
 #include <asm/psr.h>
 #include <asm/vaddrs.h>
-#include <asm/clock.h>
+#include <asm/timer.h>
 #include <asm/openprom.h>
 #include <asm/irq.h>
 
@@ -241,21 +241,6 @@ asmlinkage void do_IRQ(int irq, struct pt_regs * regs)
 	struct irqaction *action = irq + irq_action;
 
 	kstat.interrupts[irq]++;
-	action->handler(irq, regs);
-	return;
-}
-
-/*
- * Since we need to special things to clear up the clock chip around
- * the do_timer() call we have a special version of do_IRQ for the
- * level 10 interrupt which does these things.
- */
-asmlinkage void do_sparc_timer(int irq, struct pt_regs * regs)
-{
-	struct irqaction *action = irq + irq_action;
-
-	kstat.interrupts[irq]++;
-
 	action->handler(irq, regs);
 	return;
 }
