@@ -32,6 +32,10 @@
         Stole multicast code from depca.c, fixed lance_tx.
 1.9:
         Fixed the multicast code (Pedro Roque)
+1.10:
+	8/28/96: Send fake packet in lance_open() if auto_select is true,
+		 so we can detect the carrier loss condition in time.
+		 Eddie C. Dost (ecd@skynet.be)
 */
 #undef DEBUG_DRIVER
 static char *version =
@@ -630,6 +634,34 @@ static int lance_open (struct device *dev)
 		ip_get_mask (dev->pa_addr),
 		0, dev, dev->mtu, 0, 0);
 #endif
+	if (!status && lp->auto_select) {
+		/*
+		 * Build a fake network packet and send it to ourselfs.
+		 */
+		volatile struct lance_init_block *ib = lp->init_block;
+		volatile unsigned long flush;
+		unsigned char packet[ETH_ZLEN];
+		struct ethhdr *eth = (struct ethhdr *)packet;
+		int i, entry;
+
+		memset(packet, 0, ETH_ZLEN);
+		for (i = 0; i < 6; i++) {
+			eth->h_dest[i] = dev->dev_addr[i];
+			eth->h_source[i] = dev->dev_addr[i];
+		}
+
+		entry = lp->tx_new & TX_RING_MOD_MASK;
+		ib->btx_ring[entry].length = (-ETH_ZLEN) | 0xf000;
+		ib->btx_ring[entry].misc = 0;
+
+		memcpy((char *)&ib->tx_buf[entry][0], packet, ETH_ZLEN);
+		ib->btx_ring[entry].tmd1_bits = (LE_T1_POK|LE_T1_OWN);
+		lp->tx_new = (lp->tx_new + 1) & TX_RING_MOD_MASK;
+
+		ll->rdp = LE_C0_INEA | LE_C0_TDMD;
+		flush = ll->rdp;
+	}
+
 	return status;
 }
 
