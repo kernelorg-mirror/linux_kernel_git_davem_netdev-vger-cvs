@@ -1,4 +1,4 @@
-/* $Id: creatorfb.c,v 1.25 1999-03-09 14:01:54 davem Exp $
+/* $Id: creatorfb.c,v 1.26 1999-03-11 00:29:54 davem Exp $
  * creatorfb.c: Creator/Creator3D frame buffer driver
  *
  * Copyright (C) 1997,1998,1999 Jakub Jelinek (jj@ultra.linux.cz)
@@ -433,8 +433,8 @@ static void ffb_putcs(struct vc_data *conp, struct display *p, const unsigned sh
 	u8 *fd1, *fd2, *fd3, *fd4;
 	u64 fgbg;
 
-	fgbg = (((u64)(((u32 *)p->dispsw_data)[attr_fgcol(p,*s)])) << 32) |
-	       ((u32 *)p->dispsw_data)[attr_bgcol(p,*s)];
+	fgbg = (((u64)(((u32 *)p->dispsw_data)[attr_fgcol(p,scr_readw(s))])) << 32) |
+	       ((u32 *)p->dispsw_data)[attr_bgcol(p,scr_readw(s))];
 	if (fgbg != *(u64 *)&fb->s.ffb.fg_cache) {
 		FFBFifo(fb, 2);
 		*(volatile u64 *)&fbc->fg = fgbg;

@@ -290,8 +290,8 @@ void fbcon_afb_putcs(struct vc_data *conp, struct display *p,
     int fg0, bg0, fg, bg;
 
     dest0 = p->screen_base+yy*fontheight(p)*p->next_line+xx;
-    fg0 = attr_fgcol(p,scr_readw(s));
-    bg0 = attr_bgcol(p,scr_readw(s));
+    fg0 = attr_fgcol(p, scr_readw(s));
+    bg0 = attr_bgcol(p, scr_readw(s));
 
     while (count--)
 	if (xx&3 || count < 3) {	/* Slow version */
@@ -325,7 +325,7 @@ void fbcon_afb_putcs(struct vc_data *conp, struct display *p,
 	    c1 = scr_readw(&s[0]) & p->charmask;
 	    c2 = scr_readw(&s[1]) & p->charmask;
 	    c3 = scr_readw(&s[2]) & p->charmask;
-	    c4 = s[3] & p->charmask;
+	    c4 = scr_readw(&s[3]) & p->charmask;
 
 	    dest1 = dest0;
 	    cdat10 = p->fontdata+c1*fontheight(p);

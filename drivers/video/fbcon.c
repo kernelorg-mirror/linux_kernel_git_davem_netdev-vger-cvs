@@ -1874,7 +1874,7 @@ static int fbcon_scrolldelta(struct vc_data *conp, int lines)
     		if (logo_shown == unit) {
     		    unsigned long p, q;
     		    int i;
-
+    		    
     		    p = softback_in;
     		    q = conp->vc_origin + logo_lines * conp->vc_size_row;
     		    for (i = 0; i < logo_lines; i++) {
