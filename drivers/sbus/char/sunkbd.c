@@ -1269,9 +1269,13 @@ kbd_ioctl (struct inode *i, struct file *f, unsigned int cmd, unsigned long arg)
 		switch (c) {
 			case SKBDCMD_CLICK:
 			case SKBDCMD_NOCLICK:
+				send_cmd(c);
+				return 0;
 			case SKBDCMD_BELLON:
+				kd_mksound(1,0);
+				return 0;
 			case SKBDCMD_BELLOFF:
-				send_cmd (c);
+				kd_mksound(0,0);
 				return 0;
 			default:
 				return -EINVAL;
@@ -1285,7 +1289,7 @@ kbd_ioctl (struct inode *i, struct file *f, unsigned int cmd, unsigned long arg)
 		if (c & LED_NLOCK) leds |= (1 << VC_NUMLOCK);
 		if (c & LED_CLOCK) leds |= (1 << VC_CAPSLOCK);
 		compose_led_on = !!(c & LED_CMPOSE);
-		setledstate(kbd_table + fg_console, 0xf0 | leds);
+		setledstate(kbd_table + fg_console, leds);
 		break;
 	case KIOCGLED:
 		if (verify_area (VERIFY_WRITE, (void *) arg, sizeof (unsigned char)))
