@@ -6784,6 +6784,13 @@ CONFIG_VIDEO_BT848
   Support for BT848 based frame grabber/overlay boards. This includes the 
   Miro, Hauppauge and STB boards.
 
+Unified console driver (EXPERIMENTAL)
+CONFIG_ABSTRACT_CONSOLE
+  Say Y if you want to use the unified console driver that supports all kinds
+  of consoles: VGA text, frame buffer based graphics, ...
+  Please read http://www.cs.kuleuven.ac.be/~geert/Console/ first before saying
+  Y here. Normal users say N.
+
 # need an empty line after last entry, for sed script in Configure.
 
 #
