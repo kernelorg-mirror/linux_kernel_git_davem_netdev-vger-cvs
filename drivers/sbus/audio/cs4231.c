@@ -1009,7 +1009,7 @@ static void cs4231_playintr(struct sparcaudio_driver *drv)
 
   if (cs4231_chip->output_dma_handle) {
       mmu_release_scsi_one((char *)cs4231_chip->output_dma_handle, 
-                           PAGE_SIZE, drv->dev->my_bus);
+                           4096, drv->dev->my_bus);
       cs4231_chip->output_dma_handle = 0;
   }
   if (cs4231_chip->output_next_dma_handle) {
@@ -1019,7 +1019,7 @@ static void cs4231_playintr(struct sparcaudio_driver *drv)
 
   if (cs4231_chip->output_ptr && cs4231_chip->output_size > 0) {
       cs4231_chip->output_next_dma_handle = 
-          mmu_get_scsi_one((char *) cs4231_chip->output_ptr, PAGE_SIZE, 
+          mmu_get_scsi_one((char *) cs4231_chip->output_ptr, 4096, 
                            drv->dev->my_bus);
       cs4231_chip->regs->dmapnva = cs4231_chip->output_next_dma_handle;
       cs4231_chip->regs->dmapnc = cs4231_chip->output_size;
@@ -1109,12 +1109,12 @@ static void cs4231_stop_output(struct sparcaudio_driver *drv)
   cs4231_chip->output_size = 0;
   if (cs4231_chip->output_dma_handle) {
       mmu_release_scsi_one((char *)cs4231_chip->output_dma_handle,
-                           PAGE_SIZE, drv->dev->my_bus);
+                           4096, drv->dev->my_bus);
       cs4231_chip->output_dma_handle = 0;
   }
   if (cs4231_chip->output_next_dma_handle) {
       mmu_release_scsi_one((char *)cs4231_chip->output_next_dma_handle,
-                           PAGE_SIZE, drv->dev->my_bus);
+                           4096, drv->dev->my_bus);
       cs4231_chip->output_next_dma_handle = 0;
   }
   cs4231_chip->perchip_info.play.active = 0;

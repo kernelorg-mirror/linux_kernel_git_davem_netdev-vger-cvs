@@ -1,4 +1,4 @@
-/* $Id: ioctl32.c,v 1.38 1998-05-16 17:26:15 ecd Exp $
+/* $Id: ioctl32.c,v 1.39 1998-05-20 16:49:13 jj Exp $
  * ioctl32.c: Conversion between 32bit and 64bit native ioctls.
  *
  * Copyright (C) 1997 Jakub Jelinek (jj@sunsite.mff.cuni.cz)
@@ -45,6 +45,7 @@
 #include <asm/rtc.h>
 #include <asm/openpromio.h>
 #include <asm/envctrl.h>
+#include <asm/audioio.h>
 
 /* As gcc will warn about casting u32 to some ptr, we have to cast it to
  * unsigned long first, and that's what is A() for.
@@ -1540,6 +1541,14 @@ asmlinkage int sys32_ioctl(unsigned int fd, unsigned int cmd, u32 arg)
 	/* Big L */
 	case LOOP_SET_FD:
 	case LOOP_CLR_FD:
+	
+	/* Big A */
+	case AUDIO_GETINFO:
+	case AUDIO_SETINFO:
+	case AUDIO_DRAIN:
+	case AUDIO_GETDEV:
+	case AUDIO_GETDEV_SUNOS:
+	case AUDIO_FLUSH:
 
 	/* AUTOFS */
 	case AUTOFS_IOC_READY:

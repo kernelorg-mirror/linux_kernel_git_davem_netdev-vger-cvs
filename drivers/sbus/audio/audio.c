@@ -54,11 +54,11 @@ int register_sparcaudio_driver(struct sparcaudio_driver *drv)
 	/* Setup the circular queues of output and input buffers
 	 *
 	 * Each buffer is a single page, but output buffers might
-	 * be partially filled (by a write with count < PAGE_SIZE),
+	 * be partially filled (by a write with count < 4096),
 	 * so each output buffer also has a paired output size.
 	 *
 	 * Input buffers, on the other hand, always fill completely,
-	 * so we don't need input counts - each contains PAGE_SIZE
+	 * so we don't need input counts - each contains 4096
 	 * bytes of audio data.
 	 *
 	 * TODO: Make number of input/output buffers tunable parameters
@@ -206,7 +206,7 @@ void sparcaudio_input_done(struct sparcaudio_driver * drv)
 	} else {
 		/* Otherwise, give the driver the next buffer. */
 		drv->ops->start_input(drv, drv->input_buffers[drv->input_front],
-				      PAGE_SIZE);
+				      4096);
 	}
 
 	/* Wake up any tasks that are waiting. */
@@ -238,7 +238,7 @@ static ssize_t sparcaudio_read(struct file * file,
 			return -EINTR;
 	}
 
-	bytes_to_copy = PAGE_SIZE - driver->input_offset;
+	bytes_to_copy = 4096 - driver->input_offset;
 	if (bytes_to_copy > count)
 		bytes_to_copy = count;
 
@@ -246,7 +246,7 @@ static ssize_t sparcaudio_read(struct file * file,
 			 bytes_to_copy, -EFAULT);
 	driver->input_offset += bytes_to_copy;
 
-	if (driver->input_offset >= PAGE_SIZE) {
+	if (driver->input_offset >= 4096) {
 		driver->input_rear = (driver->input_rear + 1) % driver->num_input_buffers;
 		driver->input_count--;
 		driver->input_offset = 0;
@@ -308,8 +308,8 @@ static ssize_t sparcaudio_write(struct file * file, const char *buf,
 
             /* Determine how much we can copy in this iteration. */
             bytes_to_copy = count;
-            if (bytes_to_copy > PAGE_SIZE)
-                bytes_to_copy = PAGE_SIZE;
+            if (bytes_to_copy > 4096)
+                bytes_to_copy = 4096;
 
             copy_from_user_ret(driver->output_buffers[driver->output_rear],
 			       buf, bytes_to_copy, -EFAULT);
@@ -492,7 +492,7 @@ static int sparcaudio_ioctl(struct inode * inode, struct file * file,
                     !(driver->flags & SDF_OPEN_READ)) {
                     driver->ops->start_input(driver, 
                                              driver->input_buffers[driver->input_front],
-                                             PAGE_SIZE);
+                                             4096);
                     driver->input_active = 1;
                     }
                 if ((file->f_mode & FMODE_WRITE) && 
@@ -518,7 +518,8 @@ static int sparcaudio_ioctl(struct inode * inode, struct file * file,
 		if (driver->ops->sunaudio_getdev_sunos) {
 			int tmp=driver->ops->sunaudio_getdev_sunos(driver);
 
-			copy_to_user_ret((int *)arg, &tmp, sizeof(tmp), -EFAULT);
+			if (put_user(tmp, (int *)arg))
+				retval = -EFAULT;
 		} else
 			retval = -EINVAL;
 
@@ -549,7 +550,7 @@ static int sparcaudio_ioctl(struct inode * inode, struct file * file,
 		if (driver->ops->get_input_ports)
 		  ainfo.record.avail_ports =
 		    driver->ops->get_input_ports(driver);
-		ainfo.record.buffer_size = PAGE_SIZE;
+		ainfo.record.buffer_size = 4096;
 		ainfo.record.samples = 0;
 		ainfo.record.eof = 0;
 		ainfo.record.pause = 0;
@@ -936,7 +937,7 @@ static int sparcaudio_open(struct inode * inode, struct file * file)
             driver->input_count = 0;
             driver->recording_count = 0;
             driver->ops->start_input(driver, driver->input_buffers[driver->input_front],
-                                     PAGE_SIZE);
+                                     4096);
             driver->input_active = 1;
             driver->flags |= SDF_OPEN_READ;
 	}
