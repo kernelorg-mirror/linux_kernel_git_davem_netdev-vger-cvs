@@ -1,4 +1,4 @@
-/* $Id: ioctl32.c,v 1.93 2000-07-24 22:43:15 anton Exp $
+/* $Id: ioctl32.c,v 1.94 2000-07-30 23:12:24 davem Exp $
  * ioctl32.c: Conversion between 32bit and 64bit native ioctls.
  *
  * Copyright (C) 1997-2000  Jakub Jelinek  (jakub@redhat.com)
@@ -3773,7 +3773,6 @@ asmlinkage int sys32_ioctl(unsigned int fd, unsigned int cmd, unsigned long arg)
 	int (*handler)(unsigned int, unsigned int, unsigned long, struct file * filp);
 	struct ioctl_trans *t;
 
-	lock_kernel();
 	filp = fget(fd);
 	if(!filp)
 		goto out2;
@@ -3801,6 +3800,5 @@ asmlinkage int sys32_ioctl(unsigned int fd, unsigned int cmd, unsigned long arg)
 out:
 	fput(filp);
 out2:
-	unlock_kernel();
 	return error;
 }
