@@ -30,6 +30,8 @@
 ! Extended memory detection scheme retwiddled by orc@pell.chi.il.us (david
 ! parsons) to avoid loadlin confusion, July 1997
 !
+! Add support for PnP boot config info
+!
 
 #define __ASSEMBLY__
 #include <linux/config.h>
@@ -114,6 +116,10 @@ ramdisk_image:	.long	0	! address of loaded ramdisk image
 				! the 32-bit address were it loaded the image.
 				! This only will be interpreted by the kernel.
 ramdisk_size:	.long	0	! its size in bytes
+
+pnpboot_image:	.long	0	! address of loaded PnP data
+pnpboot_size:	.long	0	! size in bytes
+
 bootsect_kludge:
 		.word   bootsect_helper,SETUPSEG
 heap_end_ptr:	.word	modelist+1024	! space from here (exclusive) down to
@@ -343,7 +349,7 @@ is_disk1:
 	mov ds,ax
 	mov ds,ax
 	xor ax,ax
-	mov [0x220], ax		! set table length to 0
+	mov [0x228], ax		! set table length to 0
 	mov ah, #0xc0
 	stc
 	int 0x15		! puts feature table at es:bx
@@ -355,7 +361,7 @@ is_disk1:
 	sub ax, #DELTA_INITSEG	! aka #INITSEG
 	mov es,ax
 	mov si,bx
-	mov di,#0x220
+	mov di,#0x228
 	mov cx,(si)
 	add cx,#2		! table length is a short
 	rep

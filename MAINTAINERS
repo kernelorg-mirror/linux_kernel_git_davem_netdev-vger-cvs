@@ -478,6 +478,14 @@ W:	http://www.cyberelk.demon.co.uk/parport.html
 W:	http://www.cage.curtin.edu.au/~campbell/parbus/
 S:	Maintained
 
+PNP SUPPORT
+P:	Tom Lees
+M:	tom@lpsg.demon.co.uk
+L:	pnp-list@lpsg.demon.co.uk
+L:	pnp-list@redhat.com (maybe)
+W:	http://www.lpsg.demon.co.uk/pnp-linux.html
+S:	Maintained
+
 LINUX FOR POWERPC (PREP)
 P:	Cort Dougan
 M:	cort@cs.nmt.edu

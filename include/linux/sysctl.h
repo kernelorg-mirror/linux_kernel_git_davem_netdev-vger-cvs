@@ -40,6 +40,7 @@ enum
 	CTL_FS,			/* Filesystems */
 	CTL_DEBUG,		/* Debugging */
 	CTL_DEV,		/* Devices */
+	CTL_PNP,		/* Plug'n'Play */
 };
 
 

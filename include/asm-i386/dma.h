@@ -1,4 +1,3 @@
-
 /* $Id: dma.h,v 1.7 1992/12/14 00:29:34 root Exp root $
  * linux/include/asm/dma.h: Defines for using and allocating dma channels.
  * Written by Hennus Bergman, 1992.
@@ -264,9 +263,12 @@ static __inline__ int get_dma_residue(unsigned int dmanr)
 }
 
 
+#ifndef CONFIG_KERNEL_PNP_RESOURCE
 /* These are in kernel/dma.c: */
 extern int request_dma(unsigned int dmanr, const char * device_id);	/* reserve a DMA channel */
 extern void free_dma(unsigned int dmanr);	/* release it again */
-
+#define KERNEL_HAVE_CHECK_DMA
+extern int check_dma(unsigned int dmanr);
+#endif
 
 #endif /* _ASM_DMA_H */
