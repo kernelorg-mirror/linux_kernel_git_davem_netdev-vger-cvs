@@ -30,26 +30,18 @@ else
   endif
 endif
 
-ifeq ($(CONFIG_PNP_DRV),y)
-  LX_OBJS += main.o misc.o registry.o resource.o config.o
+ifeq ($(CONFIG_PNP_ISA),y)
+  LX_OBJS += main.o misc.o registry.o #resource.o
   ifeq ($(CONFIG_PNP_SYSCTL),y)
     LX_OBJS += sysctl.o
   endif
 else
-  ifeq ($(CONFIG_PNP_DRV),m)
+  ifeq ($(CONFIG_PNP_ISA),m)
     M_OBJS += pnp_mod.o
-    PNP_OBJS := main.o misc.o registry.o resource.o
+    PNP_OBJS := main.o misc.o registry.o #resource.o
     ifeq ($(CONFIG_PNP_SYSCTL),y)
       PNP_OBJS += sysctl.o 
     endif
-  endif
-endif
-
-ifeq ($(CONFIG_PNP_LEGACY),y)
-  LX_OBJS += pnp_legacy.o
-else
-  ifeq ($(CONFIG_PNP_LEGACY),m)
-    MX_OBJS += pnp_legacy.o
   endif
 endif
 

@@ -16,7 +16,7 @@
  *   along with this program; if not, write to the Free Software
  *   Foundation, Inc., 59 Temple Place, Suite 330, Boston, MA  02111-1307  USA
  *
- * $Id: isa_hdl.c,v 1.2 1998-03-29 16:27:05 alan Exp $
+ * $Id: isa_hdl.c,v 1.3 1998-04-03 20:42:24 alan Exp $
  */
 
 #include <linux/config.h>
@@ -28,35 +28,6 @@
 #include <linux/delay.h>
 #include <asm/pnp-isa.h>
 
-#include <linux/version.h>
-#if LINUX_VERSION_CODE >= 0x20112
-#define HAS_EXPORT_SYMBOL
-#endif
-
-#ifdef CONFIG_PNP_ISA_COMPAT
-#ifdef HAS_EXPORT_SYMBOL
-EXPORT_SYMBOL(pnp_isa_getdevice);
-EXPORT_SYMBOL(pnp_isa_freedevice);
-#else
-static struct symbol_table pnp_isa_syms = {
-#include <linux/symtab_begin.h>
-	X(pnp_isa_getdevice),
-	X(pnp_isa_freedevice),
-#include <linux/symtab_end.h>
-};
-#endif
-#endif
-
-static struct pnp_resource r1, r2;
-
-int isa_event (struct pnp_device *d, struct pnp_hdl_event *e);
-
-struct pnp_handler pnp_isa_hdl =
-{
-	0, NULL,
-	PNP_HDL_ISA, &isa_event, 4, 8,
-	"PnP ISA"
-};
 
 void pnp_isa_init (void)
 {
@@ -64,29 +35,20 @@ void pnp_isa_init (void)
 	struct pnp_isa_card *c;
 	struct pnp_isa_device *dev;
 	
-	r1.start = r1.end = ISA_ADDRPORT;
-	r2.start = r2.end = ISA_WRITEPORT;
-	r1.type = r2.type = PNP_RES_IO;
-	r1.mask = r2.mask = 0xffff;
-	if (pnp_check_resource (&r1, 1))
+	if (check_region(ISA_ADDRPORT, 1))
 		i = 1;
-	else
-	{
-		if (pnp_check_resource (&r2, 1))
-			i = 1;
-	}
+	if (check_region(ISA_WRITEPORT, 1))
+		i = 1;
 	if (i != 0)
 	{
-		printk ("PnP ISA: writeport or addressport in use.\n");
+		printk (KERN_WARNING "isapnp: writeport or addressport in use.\n");
 		return;
 	}
 	
-	r1.owner = r2.owner = "PnP ISA";
-	
-	register_resource (&r1);
-	register_resource (&r2);
-	
-	pnp_register_handler (&pnp_isa_hdl, 1);
+	request_region(ISA_ADDRPORT,1,"isapnp");
+	request_region(ISA_WRITEPORT,1,"isapnp");
+
+	/* Perform ISAPnP initialisation Cycles */	
 	
 	pnp_isa_initkey ();
 	ISASEL (ISA_REG_CC);
@@ -114,15 +76,9 @@ void pnp_isa_init (void)
 	for (c = pnp_isa_cardlist; c != NULL; c = c->next)
 		for (dev = c->devices; dev != NULL; dev = dev->next)
 			pnp_isa_activate (dev, 0, NULL);
-
-#ifdef CONFIG_PNP_ISA_COMPAT
-#ifndef HAS_EXPORT_SYMBOL
-	register_symtab(&pnp_isa_syms);
-#endif
-#endif
 }
 
-int isa_event (struct pnp_device *d, struct pnp_hdl_event *e)
+static struct pnp_isa_device *pnp_isa_find(struct pnp_device *d)
 {
 	struct pnp_isa_card *card;
 	struct pnp_isa_device *dev = NULL;
@@ -139,37 +95,54 @@ int isa_event (struct pnp_device *d, struct pnp_hdl_event *e)
 	}
 	if (dev == NULL)
 	{
-		printk ("Warning: no such device in isa_hdl\n");
-		return -ENODEV;
+		printk (KERN_ERR "Warning: no such device in isa_hdl\n");
+		return NULL;
 	}
+	return dev;
+}
+
+int pnp_isa_config(struct pnp_device *d, struct pnp_res_config *c)
+{
+	struct pnp_isa_device *dev = pnp_isa_find(d);
 	
-	switch (e->type)
-	{
-		case PNP_HDL_DISABLE:
-		pnp_isa_activate (dev, 0, NULL);
-		break;
-		
-		case PNP_HDL_CONFIG:
-		pnp_isa_write_config (dev, e->data.config.res);
-		pnp_isa_activate (dev, 1, e->data.config.res);
-		break;
-		
-		case PNP_HDL_GETCONFIG:
-		e->data.getconfig = dev->config_l;
-		break;
-	}
+	if(dev==NULL)
+		return -ENODEV;
+
+	*c=*dev->config_l;
 	return 0;
 }
 
-/* Module stuff */
+EXPORT_SYMBOL(pnp_isa_config);
+
+int pnp_isa_set_config(struct pnp_device *d , int i, struct pnp_resource *rk)
+{
+	struct pnp_isa_device *dev = pnp_isa_find(d);
+	
+	if(dev==NULL)
+		return -ENODEV;
+
+	pnp_isa_write_config (dev, rk);
+	pnp_isa_activate (dev, 1, rk);
+	return 0;
+}
+
+EXPORT_SYMBOL(pnp_isa_set_config);
+
+int pnp_isa_deconfigure(struct pnp_device *d , int i, struct pnp_resource *rk)
+{
+	return -EINVAL;
+}
+
+EXPORT_SYMBOL(pnp_isa_deconfigure);
+
 #ifdef MODULE
 void pnp_isa_uninit (void)
 {
 	struct pnp_isa_card *c, *q;
 	struct pnp_isa_device *d;
 	
-	unregister_resource (&r1);
-	unregister_resource (&r2);
+	release_region(ISA_ADDRPORT,1);
+	release_region(ISA_WRITEPORT,1);
 	
 	for (c = pnp_isa_cardlist; c != NULL; c = q)
 	{
@@ -180,7 +153,6 @@ void pnp_isa_uninit (void)
 		}
 		pnp_isa_freechunk (c);
 	}
-	pnp_unregister_handler (&pnp_isa_hdl);
 }
 #endif
 

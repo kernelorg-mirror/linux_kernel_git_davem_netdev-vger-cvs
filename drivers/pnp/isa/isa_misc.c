@@ -16,7 +16,7 @@
  *   along with this program; if not, write to the Free Software
  *   Foundation, Inc., 59 Temple Place, Suite 330, Boston, MA  02111-1307  USA
  *
- * $Id: isa_misc.c,v 1.3 1998-03-29 16:27:09 alan Exp $
+ * $Id: isa_misc.c,v 1.4 1998-04-03 20:42:26 alan Exp $
  */
 
 #include <linux/config.h>
@@ -47,17 +47,9 @@ unsigned char pnp_isa_disable = 0;
 /* The current value of the LFSR */
 unsigned char pnp_isa_lfsr;
 
-/*extern inline unsigned char resread (void)
-{
-	ISASEL (ISA_REG_STATUS);
-	while (!(ISAIN () & ISA_REG_STATUS_DATA_AVAIL))
-		;
-	ISASEL (ISA_REG_DATA);
-	return ISAIN ();
-}*/
-
 /* This function finds a valid read port. It returns the readport it found,
  * or 0 if none could be found. */
+ 
 unsigned short pnp_isa_find_readport (void)
 {
 	int i;
@@ -70,8 +62,7 @@ unsigned short pnp_isa_find_readport (void)
 	r.flags = 0;
 	if (pnp_isa_readport_fixed)
 	{
-		r.start = r.end = pnp_isa_readport_fixed;
-		if (pnp_check_resource (&r, 1))
+		if (check_region(pnp_isa_readport_fixed, 1))
 			return 0;
 		
 		/* Now, let's test this port. */
@@ -100,8 +91,7 @@ unsigned short pnp_isa_find_readport (void)
 	
 	for (i = 0x203; i <= 0x3ff; i += 4)
 	{
-		r.start = r.end = i;
-		if (pnp_check_resource (&r, 1))
+		if (check_region(i, 1))
 			continue;
 		
 		/* Now, let's test this port. */

@@ -12,23 +12,9 @@ if [ "$CONFIG_PNP" = "y" ]; then
     dep_tristate '  Auto-probe for parallel devices' CONFIG_PNP_PARPORT $CONFIG_PARPORT
   fi
   if [ "$CONFIG_EXPERIMENTAL" = "y" ]; then
-    tristate '  Plug and Play subsystem (EXPERIMENTAL)' CONFIG_PNP_DRV
-    if [ "$CONFIG_PNP_DRV" = "y" ]; then
-#      bool '    PnP resource management' CONFIG_KERNEL_PNP_RESOURCE
-      if [ "$ARCH" = "i386" ]; then
-        bool '    Support for boot-loaded PnP configuration (RECOMMENDED)' CONFIG_PNP_BLDCONFIG
-      fi
-    fi
-    if [ "$CONFIG_PNP_DRV" = "y" -o "$CONFIG_PNP_DRV" = "m" ]; then
-      dep_tristate '    PnP ISA device support' CONFIG_PNP_ISA $CONFIG_PNP_DRV
-      if [ "$CONFIG_PNP_ISA" = "y" -o "$CONFIG_PNP_ISA" = "m" ]; then
-        bool '      PnP ISA backwards-compatibility support' CONFIG_PNP_ISA_COMPAT
-      fi
-      dep_tristate '    PnP legacy device support' CONFIG_PNP_LEGACY $CONFIG_PNP_DRV
-      if [ "$CONFIG_SYSCTL" = "y" ]; then
-        bool '    PnP sysctl support (RECOMMENDED)' CONFIG_PNP_SYSCTL
-      fi
-      bool '    PnP auto-configures all devices on startup' CONFIG_PNP_BOOTINIT
+    tristate '    PnP ISA device support' CONFIG_PNP_ISA
+    if [ "$CONFIG_SYSCTL" = "y" ]; then
+      bool '    PnP sysctl support (RECOMMENDED)' CONFIG_PNP_SYSCTL
     fi
   fi
 fi

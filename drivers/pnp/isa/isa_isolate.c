@@ -16,17 +16,25 @@
  *   along with this program; if not, write to the Free Software
  *   Foundation, Inc., 59 Temple Place, Suite 330, Boston, MA  02111-1307  USA
  *
- * $Id: isa_isolate.c,v 1.3 1998-03-29 16:27:07 alan Exp $
+ * $Id: isa_isolate.c,v 1.4 1998-04-03 20:42:25 alan Exp $
  */
 
 #include <linux/config.h>
 #include <linux/pnp.h>
 #include <linux/types.h>
+#include <linux/ioport.h>
 #include <linux/errno.h>
 #include <linux/malloc.h>
 #include <asm/pnp-isa.h>
 #include <linux/delay.h>
 
+
+/*
+ *	Read all the crap out of the ISAPnP configuration table for
+ *	a card and stuff it somewhere hopefully useful.
+ */
+ 
+ 
 static struct id_equiv_tbl
 {
 	__u32 id;
@@ -595,7 +603,6 @@ int pnp_isa_isolate_card (void)
 		}
 		
 		dev->pnp.name_up = card_name;
-		dev->pnp.l.k.handler = &pnp_isa_hdl;
 		dev->pnp.flags = 0;
 		
 		/* Check for equivalent IDs */

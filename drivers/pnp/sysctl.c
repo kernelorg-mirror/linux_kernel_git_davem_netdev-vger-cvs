@@ -16,7 +16,7 @@
  *   along with this program; if not, write to the Free Software
  *   Foundation, Inc., 59 Temple Place, Suite 330, Boston, MA  02111-1307  USA
  *
- * $Id: sysctl.c,v 1.3 1998-03-29 16:26:57 alan Exp $
+ * $Id: sysctl.c,v 1.4 1998-04-03 20:42:20 alan Exp $
  */
 
 #include <stdarg.h>
@@ -83,15 +83,9 @@ int pnp_sysctl_strategy (ctl_table *table, int *name, int nlen,
 	int len, max, i, j;
 	static struct pnp_sysctl_info in;
 	struct pnp_device *d;
-	struct pnp_driver *dr;
-	struct pnp_handler *h;
-	struct pnp_drv_event de;
 	struct pnp_resource *r, *q, *r_tmp, *rk = NULL;
 	pnp_dev_t *dt;
-	struct pnp_hdl_event hdl_e;
 	struct pnp_res_config *rc;
-	
-	pnp_check_devices ();
 	
 	/*if (!newval || !newlen || !oldval || !oldlenp)
 		return -EINVAL;*/
@@ -111,10 +105,8 @@ int pnp_sysctl_strategy (ctl_table *table, int *name, int nlen,
 			case PNP_SYSCTL_GETSTATUS:
 			for (d = pnp_devices, i = 0; d != NULL; d = d->l.k.next, i++) ;
 			in.d.stat.num_devices = i;
-			for (dr = pnp_drivers, i = 0; dr != NULL; dr = dr->next, i++) ;
-			in.d.stat.num_drivers = i;
-			for (h = pnp_handlers, i = 0; h != NULL; h = h->next, i++) ;
-			in.d.stat.num_handlers = i;
+			in.d.stat.num_drivers = 0;
+			in.d.stat.num_handlers = 0;
 			break;
 			
 			case PNP_SYSCTL_GETDEVICES:
@@ -127,62 +119,29 @@ int pnp_sysctl_strategy (ctl_table *table, int *name, int nlen,
 					break;
 				}
 				usercpto (&in.d.devl.devs[i], d, sizeof (struct pnp_device));
-				if (d->l.k.driver != NULL)
-					userput (&d->l.k.driver->struct_serial, &in.d.devl.devs[i].l.u.driver_num);
-				else
-				{
-					j = -1;
-					userput (j, &in.d.devl.devs[i].l.u.driver_num);
-				}
-				if (d->l.k.handler != NULL)
-					userput (d->l.k.handler->struct_serial, &in.d.devl.devs[i].l.u.handler_num);
-				else
-				{
-					j = -1;
-					userput (j, &in.d.devl.devs[i].l.u.handler_num);
-				}
+				j = -1;
+				userput (j, &in.d.devl.devs[i].l.u.driver_num);
+				j = -1;
+				userput (j, &in.d.devl.devs[i].l.u.handler_num);
 			}
 			in.d.devl.num_devs = i;
 			break;
 	
 			case PNP_SYSCTL_GETDRIVERS:
-			max = in.d.drvl.num_drvs;
-			for (dr = pnp_drivers, i = 0; dr != NULL; dr = dr->next, i++)
-			{
-				if (i >= max)
-				{
-					i = max;
-					break;
-				}
-				usercpto (&in.d.drvl.drvs[i], dr, sizeof (struct pnp_driver));
-			}
-			in.d.drvl.num_drvs = i;
+			in.d.drvl.num_drvs = 0;
 			break;
 			
 			case PNP_SYSCTL_GETHANDLERS:
-			max = in.d.hdll.num_hdls;
-			for (h = pnp_handlers, i = 0; h != NULL; h = h->next, i++)
-			{
-				if (i >= max)
-				{
-					i = max;
-					break;
-				}
-				usercpto (&in.d.hdll.hdls[i], h, sizeof (struct pnp_handler));
-			}
-			in.d.hdll.num_hdls = i;
+			in.d.hdll.num_hdls = 0;
 			break;
 			
 			case PNP_SYSCTL_GETCONFIG:
-			hdl_e.type = PNP_HDL_GETCONFIG;
-			hdl_e.data.getconfig = NULL;
 			for (d = pnp_devices; d != NULL; d = d->l.k.next)
 				if (d->struct_serial == in.d.dev_num)
 					break;
-			if (d == NULL || d->l.k.handler == NULL)
+			if (d == NULL)
 				return PNP_ERR;
-			d->l.k.handler->event (d, &hdl_e);
-			in.d.getconfig.c = hdl_e.data.getconfig;
+			pnp_isa_config(d, &in.d.getconfig.c);
 			break;
 			
 			case PNP_SYSCTL_GETCLIST_LEN:
@@ -281,12 +240,6 @@ int pnp_sysctl_strategy (ctl_table *table, int *name, int nlen,
 				return PNP_ERR;
 			if (d->flags & PNP_DEV_WAITING)
 				return PNP_ERR;
-			if (d->l.k.driver != NULL)
-			{
-				de.type = PNP_DRV_RECONFIG;
-				if (d->l.k.driver->event (d, &de))
-					return 1;
-			}
 			d->flags |= PNP_DEV_WAITING;
 			return PNP_OK;
 			
@@ -296,11 +249,6 @@ int pnp_sysctl_strategy (ctl_table *table, int *name, int nlen,
 					break;
 			if (d == NULL)
 				return PNP_ERR;
-			if (d->flags & PNP_DEV_WAITING && d->l.k.driver != NULL)
-			{
-				de.type = PNP_DRV_CONFIG;
-				d->l.k.driver->event (d, &de);
-			}
 			d->flags &= ~PNP_DEV_WAITING;
 			return PNP_OK;
 			
@@ -311,8 +259,6 @@ int pnp_sysctl_strategy (ctl_table *table, int *name, int nlen,
 			if (d == NULL)
 				return PNP_ERR;
 			if (d->flags & PNP_DEV_LOCK)
-				return PNP_ERR;
-			if (d->l.k.driver && d->l.k.driver->flags & PNP_DRV_LOCK)
 				return PNP_ERR;
 			r_tmp = NULL;
 			for (r = in.d.config.r, i = 0; r != NULL; r = q, i++)
@@ -325,10 +271,7 @@ int pnp_sysctl_strategy (ctl_table *table, int *name, int nlen,
 				q = r_tmp->next;
 			}
 			r_tmp->next = NULL;
-			hdl_e.type = PNP_HDL_CONFIG;
-			hdl_e.data.config.num_res = i;
-			hdl_e.data.config.res = rk;
-			d->l.k.handler->event (d, &hdl_e);
+			pnp_isa_set_config(d, i, rk);
 			for (r = d->res; r != NULL; r = q)
 			{
 				q = r->next;
@@ -336,11 +279,6 @@ int pnp_sysctl_strategy (ctl_table *table, int *name, int nlen,
 			}
 			d->res = rk;
 			d->config_num = in.d.config.config_num;
-			if (d->l.k.driver != NULL)
-			{
-				de.type = PNP_DRV_CONFIG;
-				d->l.k.driver->event (d, &de);
-			}
 			break;
 			
 			case PNP_SYSCTL_DECONFIG:
@@ -349,63 +287,11 @@ int pnp_sysctl_strategy (ctl_table *table, int *name, int nlen,
 					break;
 			if (d == NULL)
 				return PNP_ERR;
-			if (d->flags & PNP_DEV_LOCK)
-				return PNP_ERR;
-			if (d->l.k.driver && d->l.k.driver->flags & PNP_DRV_LOCK)
-				return PNP_ERR;
-			pnp_device_deconfig (d);
+			pnp_isa_deconfigure(d);
 			break;
 			
 			case PNP_SYSCTL_AUTOCONFIG:
-			for (d = pnp_devices; d != NULL; d = d->l.k.next)
-				if (d->struct_serial == in.d.config.dev_num)
-					break;
-			if (d == NULL)
-				return PNP_ERR;
-			if (d->flags & PNP_DEV_LOCK)
-				return PNP_ERR;
-			if (d->l.k.driver && d->l.k.driver->flags & PNP_DRV_LOCK)
-				return PNP_ERR;
-			pnp_device_config (d);
-			break;
-			
 			case PNP_SYSCTL_SETDRIVER:
-			for (d = pnp_devices; d != NULL; d = d->l.k.next)
-				if (d->struct_serial == in.d.setdriver.dev_num)
-					break;
-			if (d == NULL)
-				return PNP_ERR;
-			if (d->flags & PNP_DEV_LOCK)
-				return PNP_ERR;
-			if (d->l.k.driver && d->l.k.driver->flags & PNP_DRV_LOCK)
-				return PNP_ERR;
-			
-			if (in.d.setdriver.drv_num == -1)
-				dr = NULL;
-			else if (in.d.setdriver.drv_num == -2)
-			{
-				d->flags &= ~PNP_DEV_NOAUTO;
-				return 0;
-			}
-			else
-			{
-				for (dr = pnp_drivers; dr != NULL; dr = dr->next)
-					if (dr->struct_serial == in.d.setdriver.drv_num)
-						break;
-				if (dr == NULL || dr->flags & PNP_DRV_INUSE)
-					return PNP_ERR;
-			}
-			
-			if (d->l.k.driver)
-			{
-				de.type = PNP_DRV_DISABLE;
-				if (d->l.k.driver->event (d, &de))
-					return PNP_ERR;
-			}
-			
-			pnp_set_driver (d, dr);
-			break;
-			
 			default:
 			return -EINVAL;
 		}
@@ -450,11 +336,8 @@ int pnp_sysctl_prochandler (ctl_table *ctl, int write, struct file *filp,
 {
 	int len;
 	struct pnp_device *d;
-	struct pnp_resource *r;
 	char *b;
 	char buff[4096];
-	
-	pnp_check_devices ();
 	
 	if (write)
 		return -EPERM;
@@ -476,33 +359,6 @@ int pnp_sysctl_prochandler (ctl_table *ctl, int write, struct file *filp,
 			do_print (b, len, " [waiting]");
 		if (d->flags & PNP_DEV_LOCK)
 			do_print (b, len, " [locked]");
-		if (d->flags & PNP_DEV_INUSE)
-			do_print (b, len, " [in use by legacy]");
-		if (d->flags & PNP_DEV_NOAUTO)
-			do_print (b, len, " [no auto driver-assign]");
-		if (d->flags != 0)
-			do_print (b, len, "\n");
-		if (d->l.k.driver != NULL)
-			do_print1 (b, len, " Driver: %s\n", d->l.k.driver->name);
-		if (d->res != NULL)
-		{
-			for (r = d->res; r != NULL; r = r->next)
-				if (r->type == PNP_RES_IO)
-					do_print3 (b, len, "  IO 0x%x-0x%x, 0x%x\n",
-						r->start, r->end, r->mask);
-			for (r = d->res; r != NULL; r = r->next)
-				if (r->type == PNP_RES_MEM)
-					do_print3 (b, len, "  mem 0x%x-0x%x, 0x%x\n",
-						r->start, r->end, r->mask);
-			for (r = d->res; r != NULL; r = r->next)
-				if (r->type == PNP_RES_IRQ)
-					do_print1 (b, len, "  IRQ %d\n",
-						r->start);
-			for (r = d->res; r != NULL; r = r->next)
-				if (r->type == PNP_RES_DMA)
-					do_print1 (b, len, "  DMA %d\n",
-						r->start);
-		}
 	}
 	usercpto (buffer, buff, b-buff);
 	*lenp = b-buff;

@@ -16,7 +16,7 @@
  *   along with this program; if not, write to the Free Software
  *   Foundation, Inc., 59 Temple Place, Suite 330, Boston, MA  02111-1307  USA
  *
- * $Id: isa_config.c,v 1.3 1998-03-29 16:27:04 alan Exp $
+ * $Id: isa_config.c,v 1.4 1998-04-03 20:42:23 alan Exp $
  */
 
 #include <linux/config.h>
@@ -27,6 +27,11 @@
 #include <asm/pnp-isa.h>
 #include <asm/io.h>
 
+/*
+ *	Set the ISA bus configuration for a PnP card. We know nothing
+ *	about drivers, we just program the board up.
+ */
+ 
 int pnp_isa_write_config (struct pnp_isa_device *dev, struct pnp_resource *res)
 {
 	int i, j, k;
@@ -145,6 +150,10 @@ int pnp_isa_write_config (struct pnp_isa_device *dev, struct pnp_resource *res)
 	
 	return 0;
 }
+
+/*
+ *	Enable a PnP device
+ */
 
 void pnp_isa_activate (struct pnp_isa_device *dev, int active, struct pnp_resource *res)
 {

@@ -16,7 +16,7 @@
  *   along with this program; if not, write to the Free Software
  *   Foundation, Inc., 59 Temple Place, Suite 330, Boston, MA  02111-1307  USA
  *
- * $Id: misc.c,v 1.3 1998-03-29 16:26:50 alan Exp $
+ * $Id: misc.c,v 1.4 1998-04-03 20:42:17 alan Exp $
  */
 
 #include <linux/config.h>
@@ -29,21 +29,14 @@ int pnp_cmp_devt (pnp_dev_t *t1, pnp_dev_t *t2)
 {
 	struct pnp_dev_id *i, *j;
 	int n;
-	struct pnp_handler *h;
 	
 	for (i = t1; i != NULL; i = i->next)
 	{
-		/* FIXME some automagic lookup of hdl-id to hdl-structure */
-		for (h = pnp_handlers; h != NULL; h = h->next)
-			if (h->type == i->type)
-				break;
-		if (h == NULL)
-			continue;
 		for (j = t2; j != NULL; j = j->next)
 		{
 			if (i->type != j->type)
 				continue;
-			n = memcmp (&i->t, &j->t, h->significant_id);
+			n = memcmp (&i->t, &j->t, 4);
 			if (n == 0)
 				return 0;
 		}
@@ -56,21 +49,14 @@ int pnp_cmp_devi (pnp_dev_t *t1, pnp_dev_t *t2)
 {
 	struct pnp_dev_id *i, *j;
 	int n;
-	struct pnp_handler *h;
 	
 	for (i = t1; i != NULL; i = i->next)
 	{
-		/* FIXME some automagic lookup of hdl-id to hdl-structure */
-		for (h = pnp_handlers; h != NULL; h = h->next)
-			if (h->type == i->type)
-				break;
-		if (h == NULL)
-			continue;
 		for (j = t2; j != NULL; j = j->next)
 		{
 			if (i->type != j->type)
 				continue;
-			n = memcmp (&i->t, &j->t, h->size_id);
+			n = memcmp (&i->t, &j->t, 8);
 			if (n == 0)
 				return 0;
 		}
