@@ -1,4 +1,4 @@
-/* $Id: tg3.h,v 1.18 2001-06-19 11:03:59 davem Exp $
+/* $Id: tg3.h,v 1.19 2001-06-19 11:36:44 davem Exp $
  * tg3.h: Definitions for Broadcom Tigon3 ethernet driver.
  *
  * Copyright (C) 2001 David S. Miller (davem@redhat.com)
@@ -1260,6 +1260,17 @@ struct tg3 {
 
 	struct net_device_stats		net_stats;
 
+	unsigned long			tg3_flags;
+#define TG3_FLAG_PCIX_MODE		0x00000001UL
+#define TG3_FLAG_PCI_66MHZ		0x00000002UL
+#define TG3_FLAG_PCI_32BIT		0x00000004UL
+#define TG3_FLAG_TX_PSEUDO_CSUM		0x00000008UL
+#define TG3_FLAG_RX_PSEUDO_CSUM		0x00000010UL
+#define TG3_FLAG_NIC_SEND_BD		0x00000020UL
+#define TG3_FLAG_AUTONEG_DISABLE	0x00000040UL
+#define TG3_FLAG_USE_PHY_IRQ		0x00000080UL
+#define TG3_FLAG_PHY_RESET_ON_INIT	0x00000100UL
+
 	struct timer_list		link_timer;
 	int				timer_ticks;
 	enum link_state			lstate;
@@ -1268,6 +1279,15 @@ struct tg3 {
 	u32				rx_mode;
 	u32				tx_mode;
 	u32				mac_mode;
+
+	/* PCI block */
+	u16				pci_chip_rev_id;
+	u16				pci_subsys_ven_id;
+	u16				pci_subsys_id;
+	u8				pci_cacheline_sz;
+	u8				pci_lat_timer;
+	u8				pci_hdr_type;
+	u8				pci_bist;
 
 	struct pci_dev			*pdev;
 	struct net_device		*dev;

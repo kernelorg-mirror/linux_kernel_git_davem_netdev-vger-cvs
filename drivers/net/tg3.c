@@ -1,4 +1,4 @@
-/* $Id: tg3.c,v 1.14 2001-06-19 09:10:14 davem Exp $
+/* $Id: tg3.c,v 1.15 2001-06-19 11:36:44 davem Exp $
  * tg3.c: Broadcom Tigon3 ethernet driver.
  *
  * Copyright (C) 2001 David S. Miller (davem@redhat.com)
@@ -747,11 +747,41 @@ static int tg3_ioctl(struct net_device *dev, struct ifreq *ifr, int cmd)
 	return -EOPNOTSUPP;
 }
 
-static int __devinit tg3_check_invariants(struct tg3 *tp)
+static void __devinit tg3_get_invariants(struct tg3 *tp)
 {
-	/* XXX Implement me XXX */
+	u32 misc_ctrl_reg;
+	u32 subsys_vend_id_reg, cacheline_sz_reg;
+	u32 pci_state_reg;
 
-	return 0;
+	pci_read_config_dword(tp->pdev, TG3PCI_MISC_HOST_CTRL,
+			      &misc_ctrl_reg);
+
+	tp->pci_chip_rev_id = (misc_ctrl_reg >>
+			       MISC_HOST_CTRL_CHIPREV_SHIFT);
+
+	pci_read_config_dword(tp->pdev, TG3PCI_SUBSYSVENID,
+			      &subsys_vend_id_reg);
+
+	tp->pci_subsys_ven_id = (subsys_vend_id_reg & 0xffff);
+	tp->pci_subsys_id = (subsys_vend_id_reg >> 16);
+
+	pci_read_config_dword(tp->pdev, TG3PCI_CACHELINESZ,
+			      &cacheline_sz_reg);
+
+	tp->pci_cacheline_sz = (cacheline_sz_reg >> 24) & 0xff;
+	tp->pci_lat_timer    = (cacheline_sz_reg >> 16) & 0xff;
+	tp->pci_hdr_type     = (cacheline_sz_reg >>  8) & 0xff;
+	tp->pci_bist         = (cacheline_sz_reg >>  0) & 0xff;
+
+	pci_read_config_dword(tp->pdev, TG3PCI_PCISTATE,
+			      &pci_state_reg);
+
+	if ((pci_state_reg & PCISTATE_CONV_PCI_MODE) == 0)
+		tp->tg3_flags |= TG3_FLAG_PCIX_MODE;
+	if ((pci_state_reg & PCISTATE_BUS_SPEED_HIGH) != 0)
+		tp->tg3_flags |= TG3_FLAG_PCI_66MHZ;
+	if ((pci_state_reg & PCISTATE_BUS_32BIT) != 0)
+		tp->tg3_flags |= TG3_FLAG_PCI_32BIT;
 }
 
 static void tg3_free_consistent(struct tg3 *tp)
@@ -889,6 +919,8 @@ static int __devinit tg3_init_one(struct pci_dev *pdev,
 	tp->tx_mode = TG3_DEF_TX_MODE;
 	spin_lock_init(&tp->lock);
 
+	tg3_get_invariants(tp);
+
 	err = tg3_alloc_consistent(tp);
 	if (err) {
 		printk(KERN_ERR PFX "Descriptor alloc failed, aborting.\n");
@@ -923,12 +955,6 @@ static int __devinit tg3_init_one(struct pci_dev *pdev,
 		goto err_out_free_cons;
 	}
 
-	/* XXX Do something like gem_check_invariants() to probe characteristics
-	 * XXX of the chip and make sure what we have we understand and can handle.
-	 */
-
-	/* XXX Allocate rx/tx descriptor ring consisten memory. XXX */
-
 	tg3_get_device_address(tp);
 
 	err = register_netdev(dev);
@@ -940,8 +966,12 @@ static int __devinit tg3_init_one(struct pci_dev *pdev,
 
 	pci_set_drvdata(pdev, dev);
 
-	printk(KERN_INFO "%s: Broadcom Tigon3 (PCI) 10/100/1000BaseT Ethernet ",
-	       dev->name);
+	printk(KERN_INFO "%s: Broadcom Tigon3 [rev %04x] (PCI%s:%s:%s) 10/100/1000BaseT Ethernet ",
+	       dev->name,
+	       tp->pci_chip_rev_id,
+	       ((tp->tg3_flags & TG3_FLAG_PCIX_MODE) ? "X" : ""),
+	       ((tp->tg3_flags & TG3_FLAG_PCI_66MHZ) ? "66MHz" : "33MHz"),
+	       ((tp->tg3_flags & TG3_FLAG_PCI_32BIT) ? "32-bit" : "64-bit"));
 
 	for (i = 0; i < 6; i++)
 		printk("%2.2x%c", dev->dev_addr[i],
