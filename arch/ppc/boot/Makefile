@@ -25,7 +25,6 @@
 ZLINKFLAGS = -T ../vmlinux.lds -Ttext 0x00800000
 GZIP_FLAGS = -v9
 
-SYSTEM = $(TOPDIR)/vmlinux
 OBJECTS := head.o inflate.o unzip.o misc.o vreset.o kbd.o
 CFLAGS = -O2 -DSTDC_HEADERS -I$(TOPDIR)/include
 OBJCOPY = $(CROSS_COMPILE)objcopy
@@ -52,9 +51,9 @@ znetboot : zImage mkprep
 znetboot.initrd : zImage.initrd mkprep
 	cp zImage.initrd /tftpboot/vmlinux
 
-zvmlinux: $(OBJECTS) $(SYSTEM) mkprep  find_name vmlinux.gz
+zvmlinux: $(OBJECTS) mkprep find_name
 	$(LD) $(ZLINKFLAGS) -o zvmlinux.tmp $(OBJECTS)
-	$(OBJCOPY) $(OBJCOPY_ARGS) --add-section=image=vmlinux.gz \
+	$(OBJCOPY) $(OBJCOPY_ARGS) --add-section=image=../coffboot/vmlinux.gz \
 		zvmlinux.tmp $@
 	rm zvmlinux.tmp
 
@@ -63,9 +62,6 @@ zImage: zvmlinux mkprep
 
 zImage.initrd: zvmlinux.initrd mkprep
 	./mkprep -pbp zvmlinux.initrd zImage.initrd
-
-vmlinux.gz: $(TOPDIR)/vmlinux
-	../coffboot/elfextract $(TOPDIR)/vmlinux | gzip -vf9 - > vmlinux.gz
 
 # just here to match coffboot/Makefile
 vmlinux.coff:

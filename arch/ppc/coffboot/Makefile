@@ -39,8 +39,10 @@ vmlinux.coff: coffboot hack-coff zImage
 coffboot: $(OBJS) ld.script
 	$(LD) -o coffboot $(LD_ARGS) $(OBJS) $(LIBS)
 
-zImage: $(TOPDIR)/vmlinux elfextract
-	./elfextract $(TOPDIR)/vmlinux | $(GZ) >zImage
+zImage: $(TOPDIR)/vmlinux
+	cp $(TOPDIR)/vmlinux vmlinux
+	$(OBJCOPY) -R -S -O binary vmlinux
+	gzip -vf9 vmlinux
 
 vmlinux.coff.initrd: coffboot hack-coff zImage ramdisk.image.gz
 	$(OBJCOPY) $(OBJCOPY_ARGS) --add-section=initrd=ramdisk.image.gz \
@@ -50,10 +52,7 @@ vmlinux.coff.initrd: coffboot hack-coff zImage ramdisk.image.gz
 hack-coff: hack-coff.c
 	$(HOSTCC) $(HOSTCFLAGS) -o hack-coff hack-coff.c
 
-elfextract: elfextract.c
-	$(HOSTCC) $(HOSTCFLAGS) -o elfextract elfextract.c
-
 clean:
-	rm -f elfextract hack-coff coffboot zImage vmlinux.coff
+	rm -f hack-coff coffboot zImage vmlinux.coff
 
 fastdep:

@@ -18,7 +18,7 @@
 
 CFLAGS	= -O -fno-builtin -DSTDC_HEADERS -I$(TOPDIR)/include
 LD_ARGS = -T ../vmlinux.lds -Ttext 0x00800000
-SYSTEM = $(TOPDIR)/vmlinux
+OBJCOPY = $(CROSS_COMPILE)objcopy
 
 OBJS = crt0.o start.o main.o misc.o string.o zlib.o image.o # initrd.o
 LIBS = $(TOPDIR)/lib/lib.a
@@ -41,11 +41,8 @@ floppy.initrd:
 piggyback: piggyback.c
 	$(HOSTCC) -DKERNELBASE=$(KERNELBASE) -o piggyback piggyback.c
 
-vmlinux.gz: $(SYSTEM) ../coffboot/elfextract
-	../coffboot/elfextract $(SYSTEM) | gzip -vf9 > vmlinux.gz
-
-image.o: vmlinux.gz piggyback
-	./piggyback image < vmlinux.gz | $(AS) -o image.o
+image.o: piggyback
+	./piggyback image < ../coffboot/vmlinux.gz | $(AS) -o image.o
 
 #initrd.o: ramdisk.image.gz piggyback
 #	./piggyback initrd < ramdisk.image.gz | $(AS) -o initrd.o
@@ -61,7 +58,7 @@ vmlinux.coff.initrd:
 
 clean:
 	rm -f piggyback
-	rm -f $(OBJS) elfextract vmlinux.gz zImage
+	rm -f $(OBJS) zImage
 
 fastdep:
 	$(TOPDIR)/scripts/mkdep *.[Sch] > .depend
