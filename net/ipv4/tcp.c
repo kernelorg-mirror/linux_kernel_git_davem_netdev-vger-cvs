@@ -5,7 +5,7 @@
  *
  *		Implementation of the Transmission Control Protocol(TCP).
  *
- * Version:	$Id: tcp.c,v 1.118 1998-08-15 02:08:45 freitag Exp $
+ * Version:	$Id: tcp.c,v 1.119 1998-08-26 12:04:14 davem Exp $
  *
  * Authors:	Ross Biro, <bir7@leland.Stanford.Edu>
  *		Fred N. van Kempen, <waltje@uWalt.NL.Mugnet.ORG>
@@ -541,13 +541,11 @@ static unsigned int tcp_listen_poll(struct sock *sk, poll_table *wait)
 /*
  *	Compute minimal free write space needed to queue new packets. 
  */
-static inline int tcp_min_write_space(struct sock *sk)
+static inline int tcp_min_write_space(struct sock *sk, struct tcp_opt *tp)
 {
 	int space;
 #if 1 /* This needs benchmarking and real world tests */
-	space = (sk->dst_cache ? sk->dst_cache->pmtu : sk->mss) + 128;
-	if (space < MIN_WRITE_SPACE) /* XXX */
-		space = MIN_WRITE_SPACE;
+	space = max(tp->mss_cache + 128, MIN_WRITE_SPACE);
 #else /* 2.0 way */
 	/* More than half of the socket queue free? */
 	space = atomic_read(&sk->wmem_alloc) / 2;
@@ -587,7 +585,7 @@ unsigned int tcp_poll(struct file * file, struct socket *sock, poll_table *wait)
 			mask |= POLLIN | POLLRDNORM;
 
 		/* Always wake the user up when an error occurred */
-		if (sock_wspace(sk) >= tcp_min_write_space(sk) || sk->err)
+		if (sock_wspace(sk) >= tcp_min_write_space(sk, tp) || sk->err)
 			mask |= POLLOUT | POLLWRNORM;
 		if (tp->urg_data & URG_VALID)
 			mask |= POLLPRI;
@@ -605,7 +603,8 @@ void tcp_write_space(struct sock *sk)
 		return; 
 
 	wake_up_interruptible(sk->sleep);
-	if (sock_wspace(sk) >= tcp_min_write_space(sk))
+	if (sock_wspace(sk) >=
+	    tcp_min_write_space(sk, &(sk->tp_pinfo.af_tcp)))
 		sock_wake_async(sk->socket, 2);
 }
 
@@ -1049,7 +1048,7 @@ static void cleanup_rbuf(struct sock *sk, int copied)
 		 * which don't advertize a larger window.
 		 */
 		if((copied >= rcv_window_now) &&
-		   ((rcv_window_now + sk->mss) <= tp->window_clamp))
+		   ((rcv_window_now + tp->mss_cache) <= tp->window_clamp))
 			tcp_read_wakeup(sk);
 	}
 }
@@ -1567,6 +1566,7 @@ struct sock *tcp_accept(struct sock *sk, int flags)
 
 	tcp_synq_unlink(tp, req, prev);
 	newsk = req->sk;
+	req->class->destructor(req);
 	tcp_openreq_free(req);
 	sk->ack_backlog--; 
 
@@ -1611,7 +1611,7 @@ int tcp_setsockopt(struct sock *sk, int level, int optname, char *optval,
  */
 	  		if(val<1||val>MAX_WINDOW)
 				return -EINVAL;
-			sk->user_mss=val;
+			tp->user_mss=val;
 			return 0;
 		case TCP_NODELAY:
 			sk->nonagle=(val==0)?0:1;
@@ -1639,7 +1639,7 @@ int tcp_getsockopt(struct sock *sk, int level, int optname, char *optval,
 
 	switch(optname) {
 		case TCP_MAXSEG:
-			val=sk->user_mss;
+			val=tp->user_mss;
 			break;
 		case TCP_NODELAY:
 			val=sk->nonagle;

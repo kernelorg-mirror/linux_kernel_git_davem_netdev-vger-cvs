@@ -423,7 +423,6 @@ static int unix_create1(struct socket *sock, struct sock **skp, int protocol)
 	sk->protinfo.af_unix.dentry=NULL;
 	sk->sock_readers=1;			/* Us */
 	sk->protinfo.af_unix.readsem=MUTEX;	/* single task reading lock */
-	sk->mtu=4096;
 	sk->protinfo.af_unix.list=&unix_sockets_unbound;
 	if (stream)
 		sk->write_space = unix_stream_write_space;
