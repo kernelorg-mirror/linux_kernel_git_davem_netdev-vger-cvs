@@ -216,3 +216,55 @@ bad_area:
 	show_regs(regs);
 	panic("KERNAL FAULT");
 }
+
+/* When the user does not have a mapped stack and we either
+ * need to read the users register window from that stack or
+ * we need to save a window to that stack, control flow
+ * ends up here to investigate the situation.  This is a
+ * very odd situation where a 'user fault' happens from
+ * kernel space.
+ */
+asmlinkage do_sparc_winfault(struct pt_regs *regs, int push)
+{
+	int wincount = 0;
+	int signal = 0;
+	struct thread_struct *tsp = &current->tss;
+
+	if(push) {
+		/* We failed to push a window to users stack. */
+		flush_user_windows();
+		while(wincount < tsp->w_saved) {
+			if ((tsp->rwbuf_stkptrs[wincount] & 7) ||
+			    (tsp->rwbuf_stkpyts[wincount] > KERNBASE) ||
+			    verify_area(VERIFY_WRITE,
+					(char *) tsp->rwbuf_stkptrs[wincount],
+					sizeof(struct reg_window))) {
+				signal = SIGILL;
+				break;
+			}			
+			/* Do it! */
+			memcpy((char *) tsp->rwbuf_stkptrs[wincount],
+			       (char *)&tsp->reg_window[wincount],
+			       sizeof(struct reg_window));
+			wincount++;
+		}
+	} else {
+		/* We failed to pull a window from users stack. */
+		if((regs->u_regs[UREG_FP] & 7) ||
+		   (regs->u_regs[UREG_FP] > KERNBASE) ||
+		   verify_area(VERIFY_READ,
+			       (char *) regs->u_regs[UREG_FP],
+			       sizeof(struct reg_window)))
+			signal = SIGILL;
+		else
+			memcpy((char *)&tsp->reg_window[0],
+			       (char *) regs->u_regs[UREG_FP],
+			       sizeof(struct reg_window));
+	}
+	if(signal) {
+		tsp->sig_address = regs->pc;
+		tsp->sig_desc = SUBSIG_STACK;
+		send_sig(signal, current, 1);
+	} else
+		tsp->w_saved = 0;
+}
