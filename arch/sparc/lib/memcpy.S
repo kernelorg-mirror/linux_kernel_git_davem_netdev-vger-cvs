@@ -10,6 +10,7 @@
  */
 
 #include <asm/cprefix.h>
+#include <asm/ptrace.h>
 
 /* Both these macros have to start with exactly the same insn */
 #define MOVE_BIGCHUNK(src, dst, offset, t0, t1, t2, t3, t4, t5, t6, t7) \
@@ -65,6 +66,10 @@
 
 	.globl	C_LABEL(__memcpy), C_LABEL(memcpy), C_LABEL(bcopy)
 	.globl	C_LABEL(amemmove), C_LABEL(memmove)
+C_LABEL(bcopy):
+	mov	%o0, %o3
+	mov	%o1, %o0
+	mov	%o3, %o1
 C_LABEL(amemmove):
 C_LABEL(memmove):
 /* This should be kept as optimized as possible */
@@ -125,10 +130,6 @@ dword_align:
 	b	3f
 	 add	%o0, 2, %o0
 
-C_LABEL(bcopy):
-	mov	%o0, %o3
-	mov	%o1, %o0
-	mov	%o3, %o1
 C_LABEL(__memcpy):
 C_LABEL(memcpy):	/* %o0=dst %o1=src %o2=len */
 	xor	%o0, %o1, %o4
@@ -224,6 +225,36 @@ memcpy_last7:
 1:
 	retl
  	 nop
+
+	/* Placed here for cache reasons. */
+	.globl	C_LABEL(__copy_to_user), C_LABEL(__copy_from_user)
+C_LABEL(__copy_to_user):
+	b	copy_user_common
+	 st	%o0, [%g6 + THREAD_EX_ADDR]
+
+C_LABEL(__copy_from_user):
+	st	%o1, [%g6 + THREAD_EX_ADDR]
+
+copy_user_common:
+	ld	[%g6 + THREAD_EX_COUNT], %g1
+	set	copy_user_failure, %g2
+	add	%g1, 1, %g1
+	st	%o7, [%g6 + THREAD_EX_PC]
+	st	%g1, [%g6 + THREAD_EX_COUNT]
+	call	C_LABEL(__memcpy)
+	 st	%g2, [%g6 + THREAD_EX_EXPC]
+
+copy_user_success:
+	ldd	[%g6 + THREAD_EX_COUNT], %g2
+	mov	0, %o0
+	sub	%g2, 1, %g1
+	jmpl	%g3 + 0x8, %g0
+	 st	%g1, [%g6 + THREAD_EX_COUNT]
+
+copy_user_failure:
+	jmpl	%g3 + 0x8, %g0
+	 mov	%g2, %o0
+
 ldd_std:
 	MOVE_BIGALIGNCHUNK(o1, o0, 0x00, o2, o3, o4, o5, g2, g3, g4, g5)
 	MOVE_BIGALIGNCHUNK(o1, o0, 0x20, o2, o3, o4, o5, g2, g3, g4, g5)

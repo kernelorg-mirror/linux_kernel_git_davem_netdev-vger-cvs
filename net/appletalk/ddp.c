@@ -744,7 +744,7 @@ int atif_ioctl(int cmd, void *arg)
 	if(err)
 		return err;
 	
-	memcpy_fromfs(&atreq,arg,sizeof(atreq));
+	copy_from_user(&atreq,arg,sizeof(atreq));
 	
 	if((dev=dev_get(atreq.ifr_name))==NULL)
 		return -ENODEV;
@@ -855,7 +855,7 @@ int atif_ioctl(int cmd, void *arg)
 			((struct sockaddr_at *)(&atreq.ifr_addr))->sat_addr.s_node=ATADDR_BCAST;
 			break;
 	}
-	memcpy_tofs(arg,&atreq,sizeof(atreq));
+	copy_to_user(arg,&atreq,sizeof(atreq));
 	return 0;
 }
 
@@ -871,7 +871,7 @@ static int atrtr_ioctl(unsigned int cmd, void *arg)
 	err=verify_area(VERIFY_READ, arg, sizeof(rt));
 	if(err)
 		return err;
-	memcpy_fromfs(&rt,arg,sizeof(rt));
+	copy_from_user(&rt,arg,sizeof(rt));
 	
 	switch(cmd)
 	{
@@ -1027,7 +1027,7 @@ static int atalk_setsockopt(struct socket *sock, int level, int optname, char *o
 	err=verify_area(VERIFY_READ,optval,sizeof(int));
 	if(err)
 		return err;
-	opt=get_fs_long((unsigned long *)optval);
+	get_user(opt, (unsigned long *)optval);
 	
 	switch(level)
 	{
@@ -1904,7 +1904,7 @@ static int atalk_ioctl(struct socket *sock,unsigned int cmd, unsigned long arg)
 				err=verify_area(VERIFY_WRITE,(void *)arg,sizeof(struct timeval));
 				if(err)
 					return err;
-					memcpy_tofs((void *)arg,&sk->stamp,sizeof(struct timeval));
+					copy_to_user((void *)arg,&sk->stamp,sizeof(struct timeval));
 				return 0;
 			}
 			return -EINVAL;
@@ -1951,10 +1951,10 @@ static int atalk_ioctl(struct socket *sock,unsigned int cmd, unsigned long arg)
 		default:
 			return -EINVAL;
 	}
-	err=verify_area(VERIFY_WRITE,(void *)arg,sizeof(unsigned long));
+	err=verify_area(VERIFY_WRITE,(void *)arg,sizeof(int));
 	if(err)
 		return err;
-	put_fs_long(amount,(unsigned long *)arg);
+	put_user(amount, (int *)arg);
 	return(0);
 }
 
@@ -2006,6 +2006,26 @@ struct packet_type ppptalk_packet_type=
 
 static char ddp_snap_id[]={0x08,0x00,0x07,0x80,0x9B};
 
+#ifdef CONFIG_PROC_FS
+static struct proc_dir_entry proc_appletalk = {
+	PROC_NET_ATALK, 9, "appletalk",
+	S_IFREG | S_IRUGO, 1, 0, 0,
+	0, &proc_net_inode_operations,
+	atalk_get_info
+};
+static struct proc_dir_entry proc_atalk_route = {
+	PROC_NET_AT_ROUTE, 11,"atalk_route",
+	S_IFREG | S_IRUGO, 1, 0, 0,
+	0, &proc_net_inode_operations,
+	atalk_rt_get_info
+};
+static struct proc_dir_entry proc_atalk_iface = {
+	PROC_NET_ATIF, 11,"atalk_iface",
+	S_IFREG | S_IRUGO, 1, 0, 0,
+	0, &proc_net_inode_operations,
+	atalk_if_get_info
+};
+#endif
 
 /* Called by proto.c on kernel start up */
 
@@ -2025,24 +2045,9 @@ void atalk_proto_init(struct net_proto *pro)
 	aarp_proto_init();
 
 #ifdef CONFIG_PROC_FS
-	proc_net_register(&(struct proc_dir_entry) {
-		PROC_NET_ATALK, 9, "appletalk",
-		S_IFREG | S_IRUGO, 1, 0, 0,
-		0, &proc_net_inode_operations,
-		atalk_get_info
-	});
-	proc_net_register(&(struct proc_dir_entry) {
-		PROC_NET_AT_ROUTE, 11,"atalk_route",
-		S_IFREG | S_IRUGO, 1, 0, 0,
-		0, &proc_net_inode_operations,
-		atalk_rt_get_info
-	});
-	proc_net_register(&(struct proc_dir_entry) {
-		PROC_NET_ATIF, 11,"atalk_iface",
-		S_IFREG | S_IRUGO, 1, 0, 0,
-		0, &proc_net_inode_operations,
-		atalk_if_get_info
-	});
+	proc_net_register(&proc_appletalk);
+	proc_net_register(&proc_atalk_route);
+	proc_net_register(&proc_atalk_iface);
 #endif	
 
 	printk(KERN_INFO "Appletalk 0.17 for Linux NET3.035\n");

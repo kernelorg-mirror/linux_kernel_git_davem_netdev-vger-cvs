@@ -1,4 +1,4 @@
-/* $Id: isdn_net.c,v 1.20 1996/08/29 20:06:03 fritz Exp $
+/* $Id: isdn_net.c,v 1.9 1996/09/01 07:44:18 davem Exp $
  *
  * Linux ISDN subsystem, network interfaces and related functions (linklevel).
  *
@@ -21,6 +21,9 @@
  * Foundation, Inc., 675 Mass Ave, Cambridge, MA 02139, USA. 
  *
  * $Log: isdn_net.c,v $
+ * Revision 1.9  1996/09/01 07:44:18  davem
+ * Merge to real 2.0.16, plus fixes for ppp/slip bitstring members.
+ *
  * Revision 1.8  1996/07/24 22:57:40  ecd
  * merge to 2.0.8
  *
@@ -136,7 +139,7 @@ static int isdn_net_xmit(struct device *, isdn_net_local *, struct sk_buff *);
  
 extern void dev_purge_queues(struct device *dev);	/* move this to net/core/dev.c */
 
-char *isdn_net_revision = "$Revision: 1.8 $";
+char *isdn_net_revision = "$Revision: 1.9 $";
 
  /*
   * Code for raw-networking over ISDN
@@ -2201,7 +2204,7 @@ int isdn_net_getphones(isdn_net_ioctl_phone * phone, char *phones)
 			restore_flags(flags);
 			return ret;
 		}
-		memcpy_tofs(phones, n->num, strlen(n->num) + 1);
+		copy_to_user(phones, n->num, strlen(n->num) + 1);
 		phones += strlen(n->num);
 		count += strlen(n->num);
 		more = 1;

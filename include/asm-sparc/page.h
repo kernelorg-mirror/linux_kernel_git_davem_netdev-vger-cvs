@@ -1,4 +1,4 @@
-/* $Id: page.h,v 1.29 1996-10-11 01:00:36 davem Exp $
+/* $Id: page.h,v 1.30 1996-10-27 08:55:30 davem Exp $
  * page.h:  Various defines and such for MMU operations on the Sparc for
  *          the Linux kernel.
  *
@@ -17,9 +17,19 @@
 #ifdef __KERNEL__
 #ifndef __ASSEMBLY__
 
+#define clear_page(page)	memset((void *)(page), 0, PAGE_SIZE)
+#define copy_page(to,from)	memcpy((void *)(to), (void *)(from), PAGE_SIZE)
+
 extern unsigned long page_offset;
 
 #define PAGE_OFFSET  (page_offset)
+
+/* translate between physical and virtual addresses */
+extern unsigned long (*mmu_v2p)(unsigned long);
+extern unsigned long (*mmu_p2v)(unsigned long);
+
+#define __pa(x)    mmu_v2p(x)
+#define __va(x)    mmu_p2v(x)
 
 /* The following structure is used to hold the physical
  * memory configuration of the machine.  This is filled in
@@ -118,13 +128,7 @@ extern unsigned long sparc_unmapped_base;
 /* Now, to allow for very large physical memory configurations we
  * place the page pool both above the kernel and below the kernel.
  */
-#if 0
-#define MAP_NR(addr) ((((int)(((unsigned long) addr) - KERNBASE) >= 0) ? \
-		       (((unsigned long) addr) - KERNBASE) : \
-			(KERNBASE - ((unsigned long) addr) + 0x0e000000UL))>>PAGE_SHIFT)
-#else
 #define MAP_NR(addr) ((((unsigned long) (addr)) - PAGE_OFFSET) >> PAGE_SHIFT)
-#endif
 
 #endif /* !(__ASSEMBLY__) */
 

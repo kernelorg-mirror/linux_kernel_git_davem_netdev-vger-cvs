@@ -6,7 +6,7 @@
  * Laboratory for Computer Science Research Computing Facility
  * Rutgers, The State University of New Jersey
  *
- * $Id: ufs_super.c,v 1.17 1996-09-03 07:15:53 ecd Exp $
+ * $Id: ufs_super.c,v 1.18 1996-10-27 08:51:26 davem Exp $
  *
  */
 
@@ -307,7 +307,7 @@ void ufs_statfs(struct super_block * sb, struct statfs * buf, int bufsiz)
 	tmp.f_fsid.val[1] = ufs_swab32(sb->u.ufs_sb.s_raw_sb->fs_id[1]);
 	tmp.f_namelen = UFS_MAXNAMLEN;
 
-	memcpy_tofs(buf, &tmp, bufsiz);
+	copy_to_user(buf, &tmp, bufsiz);
 	return;
 }
 

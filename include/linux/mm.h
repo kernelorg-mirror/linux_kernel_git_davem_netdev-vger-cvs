@@ -9,15 +9,20 @@
 
 #include <linux/string.h>
 
-extern unsigned long high_memory;
+extern unsigned long max_mapnr;
+extern void * high_memory;
 
 #include <asm/page.h>
 #include <asm/atomic.h>
+#include <asm/segment.h>
 
 #define VERIFY_READ 0
 #define VERIFY_WRITE 1
 
-extern int verify_area(int, const void *, unsigned long);
+extern inline int verify_area(int type, const void * addr, unsigned long size)
+{
+	return access_ok(type,addr,size)?0:-EFAULT;
+}
 
 /*
  * Linux kernel virtual memory manager primitives.
@@ -240,7 +245,7 @@ extern inline unsigned long get_free_page(int priority)
 
 	page = __get_free_page(priority);
 	if (page)
-		memset((void *) page, 0, PAGE_SIZE);
+		clear_page(page);
 	return page;
 }
 
@@ -274,13 +279,6 @@ extern void mem_init(unsigned long start_mem, unsigned long end_mem);
 extern void show_mem(void);
 extern void oom(struct task_struct * tsk);
 extern void si_meminfo(struct sysinfo * val);
-
-/* vmalloc.c */
-
-extern void * vmalloc(unsigned long size);
-extern void * vremap(unsigned long offset, unsigned long size);
-extern void vfree(void * addr);
-extern int vread(char *buf, char *addr, int count);
 
 /* mmap.c */
 extern unsigned long do_mmap(struct file * file, unsigned long addr, unsigned long len,
@@ -339,17 +337,18 @@ static inline struct vm_area_struct * find_vma(struct mm_struct * mm, unsigned l
 	struct vm_area_struct * result = NULL;
 
 	if (mm) {
-		struct vm_area_struct * tree = mm->mmap_avl;
+		struct vm_area_struct ** next = &mm->mmap_avl;
 		for (;;) {
+			struct vm_area_struct *tree = *next;
 			if (tree == avl_empty)
 				break;
-			if (tree->vm_end > addr) {
-				result = tree;
-				if (tree->vm_start <= addr)
-					break;
-				tree = tree->vm_avl_left;
-			} else
-				tree = tree->vm_avl_right;
+			next = &tree->vm_avl_right;
+			if (tree->vm_end <= addr)
+				continue;
+			next = &tree->vm_avl_left;
+			result = tree;
+			if (tree->vm_start <= addr)
+				break;
 		}
 	}
 	return result;

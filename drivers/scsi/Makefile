@@ -6,11 +6,6 @@
 # unless it's something special (ie not a .c file).
 #
 
-ifdef CONFIG_KERNEL_ELF
-# This is used for ELF - it needs to migrate or be moved.
-LD_RFLAG = -m elf_i386
-endif
-
 L_TARGET := scsi.a
 L_OBJS   := 
 M_OBJS   := 
@@ -179,6 +174,10 @@ endif
 
 ifeq ($(CONFIG_SCSI_AM53C974),y)
 L_OBJS += AM53C974.o
+else
+  ifeq ($(CONFIG_SCSI_AM53C974),m)
+  M_OBJS += AM53C974.o
+  endif
 endif
 
 ifeq ($(CONFIG_SCSI_BUSLOGIC),y)

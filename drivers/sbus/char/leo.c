@@ -1,4 +1,4 @@
-/* $Id: leo.c,v 1.4 1996-10-12 12:37:56 davem Exp $
+/* $Id: leo.c,v 1.5 1996-10-27 08:43:10 davem Exp $
  * leo.c: SUNW,leo 24/8bit frame buffer driver
  *
  * Copyright (C) 1996 Jakub Jelinek (jj@sunsite.mff.cuni.cz)
@@ -98,15 +98,15 @@ struct leo_lc_ss1_usr {
 
 struct leo_ld_ss0 {
 	u8		xxx0[0xe00];
-	u8		xxx1[0x008];
+	u32		xxx1[2];
 	volatile u32	unk;
-	u8		xxx2[0x001];
+	u32		xxx2[1];
 	volatile u32	unk2;
 	volatile u32	unk3;
-	u8		xxx3[0x002];
-	volatile u32	bg;
+	u32		xxx3[2];
 	volatile u32	fg;
-	u8		xxx4[0x060];
+	volatile u32	bg;
+	u8		xxx4[0x05c];
 	volatile u32	planemask;
 	volatile u32	rop;
 };
@@ -583,7 +583,6 @@ leo_setup (fbinfo_t *fb, int slot, uint leo, int leo_io)
 	
 	leoinfo->ld_ss1->ss1_misc |= LEO_SS1_MISC_ENABLE;
 	
-	leoinfo->ld_ss0->bg = 0;
 	leoinfo->ld_ss0->fg = 0;
 	leoinfo->ld_ss0->planemask = 0xff000000;
 	leoinfo->ld_ss0->rop = 0x00310040;
@@ -602,7 +601,7 @@ leo_setup (fbinfo_t *fb, int slot, uint leo, int leo_io)
 	
 	/* Reset the leo */
 	leo_reset(fb);
-
+	
 	if (!slot)	
 	/* Enable Video */
 		leo_unblank (fb);
@@ -621,7 +620,6 @@ extern unsigned char vga_font [];
 			i = us->csr; \
 		} while (i & 0x20000000); \
 		ss->fg = (attr >> 4)<<24; \
-		ss->bg = (attr >> 4)<<24; \
 		ss->planemask = 0xff000000; \
 		ss->rop = 0x00310040; \
 		us->extent = (count*8-1) | (15<<11); \
@@ -689,7 +687,7 @@ static void leo_fill(int attrib, int count, int *boxes)
 	do {
 		i = us->csr;
 	} while (i & 0x20000000);
-	ss->bg = (attrib & 0xf)<<24;
+	ss->fg = (attrib & 0xf)<<24;
 	ss->planemask = 0xff000000;
 	ss->rop = 0x00310040;
 	while (count-- > 0) {

@@ -1,4 +1,4 @@
-/* $Id: generic.c,v 1.3 1996-07-24 20:25:43 ecd Exp $
+/* $Id: generic.c,v 1.4 1996-10-27 08:36:41 davem Exp $
  * generic.c: Generic Sparc mm routines that are not dependent upon
  *            MMU type but are Sparc specific.
  *
@@ -39,7 +39,7 @@ static inline void forget_pte(pte_t page)
 		return;
 	if (pte_present(page)) {
 		unsigned long addr = pte_page(page);
-		if (addr >= high_memory || PageReserved(mem_map+MAP_NR(addr)))
+		if (MAP_NR(addr) >= max_mapnr || PageReserved(mem_map+MAP_NR(addr)))
 			return;
 		free_page(addr);
 		if (current->mm->rss <= 0)

@@ -21,8 +21,8 @@
  $Source: /vger/u4/cvs/linux/drivers/char/ftape/ftape-write.c,v $
  $Author: davem $
  *
- $Revision: 1.1 $
- $Date: 1996/03/14 08:35:18 $
+ $Revision: 1.2 $
+ $Date: 1996/03/16 05:25:26 $
  $State: Exp $
  *
  *      This file contains the writing code
@@ -639,7 +639,7 @@ int _ftape_write(const char *buff, int req_len)
 				TRACE_EXIT;
 				return result;
 			}
-			memcpy_fromfs(deblock_buffer + buf_pos_wr, buff, cnt);
+			copy_from_user(deblock_buffer + buf_pos_wr, buff, cnt);
 			buff += cnt;
 			req_len -= cnt;
 			buf_pos_wr += cnt;

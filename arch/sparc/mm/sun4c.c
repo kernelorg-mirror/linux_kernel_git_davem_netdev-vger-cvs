@@ -1,4 +1,4 @@
-/* $Id: sun4c.c,v 1.119 1996-10-07 02:13:10 davem Exp $
+/* $Id: sun4c.c,v 1.120 1996-10-27 08:36:56 davem Exp $
  * sun4c.c: Doing in software what should be done in hardware.
  *
  * Copyright (C) 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -1067,7 +1067,7 @@ static char *sun4c_get_scsi_one(char *bufptr, unsigned long len, struct linux_sb
 	unsigned long page;
 
 	page = ((unsigned long) bufptr) & PAGE_MASK;
-	if(page > high_memory)
+	if(MAP_NR(page) > max_mapnr)
 		return bufptr; /* already locked */
 	return sun4c_lockarea(bufptr, len);
 }
@@ -1589,7 +1589,8 @@ static void sun4c_pte_clear(pte_t *ptep)	{ pte_val(*ptep) = 0; }
 static int sun4c_pmd_none(pmd_t pmd)		{ return !pmd_val(pmd); }
 static int sun4c_pmd_bad(pmd_t pmd)
 {
-	return (pmd_val(pmd) & ~PAGE_MASK) != PGD_TABLE || pmd_val(pmd) > high_memory;
+	return (pmd_val(pmd) & ~PAGE_MASK) != PGD_TABLE ||
+		MAP_NR(pmd_val(pmd)) > max_mapnr;
 }
 
 static int sun4c_pmd_present(pmd_t pmd)	        { return pmd_val(pmd) & PGD_PRESENT; }
@@ -1622,6 +1623,11 @@ static pte_t sun4c_pte_mkyoung(pte_t pte)	{ pte_val(pte) |= _SUN4C_PAGE_REF; ret
 static pte_t sun4c_mk_pte(unsigned long page, pgprot_t pgprot)
 {
 	return __pte(((page - PAGE_OFFSET) >> PAGE_SHIFT) | pgprot_val(pgprot));
+}
+
+static pte_t sun4c_mk_pte_phys(unsigned long phys_page, pgprot_t pgprot)
+{
+	return __pte((phys_page >> PAGE_SHIFT) | pgprot_val(pgprot));
 }
 
 static pte_t sun4c_mk_pte_io(unsigned long page, pgprot_t pgprot, int space)
@@ -1895,6 +1901,7 @@ void ld_mmu_sun4c(void)
 	pgd_clear = sun4c_pgd_clear;
 
 	mk_pte = sun4c_mk_pte;
+	mk_pte_phys = sun4c_mk_pte_phys;
 	mk_pte_io = sun4c_mk_pte_io;
 	pte_modify = sun4c_pte_modify;
 	pgd_offset = sun4c_pgd_offset;

@@ -13,7 +13,7 @@
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
  * General Public License for more details.
  *
- * $Id: apm_bios.c,v 1.8 1996/05/10 19:43:37 davem Exp $
+ * $Id: apm_bios.c,v 1.9 1996/05/19 03:43:27 davem Exp $
  *
  * October 1995, Rik Faith (faith@cs.unc.edu):
  *    Minor enhancements and updates (to the patch set) for 1.3.x
@@ -305,7 +305,7 @@ static void	do_apm_timer(unsigned long);
 
 static int	do_open(struct inode *, struct file *);
 static void	do_release(struct inode *, struct file *);
-static int	do_read(struct inode *, struct file *, char *, int);
+static long	do_read(struct inode *, struct file *, char *, unsigned long);
 static int	do_select(struct inode *, struct file *, int,
 			  select_table *);
 static int	do_ioctl(struct inode *, struct file *, u_int, u_long);
@@ -817,7 +817,8 @@ static int check_apm_bios_struct(struct apm_bios_struct *as, const char *func)
 	return 0;
 }
 
-static int do_read(struct inode *inode, struct file *fp, char *buf, int count)
+static long do_read(struct inode *inode, struct file *fp,
+	char *buf, unsigned long count)
 {
 	struct apm_bios_struct *	as;
 	int			i;
@@ -846,7 +847,7 @@ repeat:
 	i = count;
 	while ((i >= sizeof(event)) && !queue_empty(as)) {
 		event = get_queued_event(as);
-		memcpy_tofs(buf, &event, sizeof(event));
+		copy_to_user(buf, &event, sizeof(event));
 		switch (event) {
 		case APM_SYS_SUSPEND:
 		case APM_USER_SUSPEND:

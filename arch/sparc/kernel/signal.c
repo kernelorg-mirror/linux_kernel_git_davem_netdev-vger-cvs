@@ -1,4 +1,4 @@
-/*  $Id: signal.c,v 1.54 1996-10-20 14:00:09 ecd Exp $
+/*  $Id: signal.c,v 1.55 1996-10-27 08:36:05 davem Exp $
  *  linux/arch/sparc/kernel/signal.c
  *
  *  Copyright (C) 1991, 1992  Linus Torvalds
@@ -79,15 +79,16 @@ asmlinkage void do_sigsuspend (struct pt_regs *regs)
 
 asmlinkage void do_sigreturn(struct pt_regs *regs)
 {
-	struct sigcontext_struct *scptr =
-		(struct sigcontext_struct *) regs->u_regs[UREG_I0];
+	struct sigcontext *u_scptr =
+		(struct sigcontext *) regs->u_regs[UREG_I0];
+	struct sigcontext k_sigctx;
+	struct sigcontext *scptr = &k_sigctx;
 
 	synchronize_user_stack();
 
 	/* Check sanity of the user arg. */
-	if(verify_area(VERIFY_READ, scptr, ((unsigned char *)scptr->sigc_spbuf
-					    - (unsigned char *)scptr)) ||
-	   ((((unsigned long) scptr)) & 0x3)) {
+	if(((((unsigned long) u_scptr)) & 0x3) ||
+	   copy_from_user(scptr, u_scptr, sizeof(struct sigcontext))) {
 		printk("%s [%d]: do_sigreturn, scptr is invalid at "
 		       "pc<%08lx> scptr<%p>\n",
 		       current->comm, current->pid, regs->pc, scptr);
@@ -113,8 +114,7 @@ asmlinkage void do_sigreturn(struct pt_regs *regs)
 /* Checks if the fp is valid */
 int invalid_frame_pointer (void *fp, int fplen)
 {
-	if (verify_area (VERIFY_WRITE, fp, fplen) ||
-	   (((unsigned long) fp) & 7) ||
+	if ((((unsigned long) fp) & 7) ||
 	   (((unsigned long) fp) >= PAGE_OFFSET) ||
 	   ((sparc_cpu_model == sun4 || sparc_cpu_model == sun4c) &&
 	    ((unsigned long) fp < 0xe0000000 && (unsigned long) fp >= 0x20000000)))
@@ -140,9 +140,9 @@ struct signal_sframe {
 	struct reg_window sig_window;
 	int sig_num;
 	int sig_code;
-	struct sigcontext_struct *sig_scptr;
+	struct sigcontext *sig_scptr;
 	int sig_address;
-	struct sigcontext_struct sig_context;
+	struct sigcontext sig_context;
 };
 /* To align the structure properly. */
 #define SF_ALIGNEDSZ  (((sizeof(struct signal_sframe) + 7) & (~7)))
@@ -152,7 +152,7 @@ setup_frame(struct sigaction *sa, unsigned long pc, unsigned long npc,
 	    struct pt_regs *regs, int signr, unsigned long oldmask)
 {
 	struct signal_sframe *sframep;
-	struct sigcontext_struct *sc;
+	struct sigcontext *sc;
 	int window = 0;
 	int old_status = current->tss.sstk_info.cur_status;
 
@@ -175,41 +175,41 @@ setup_frame(struct sigaction *sa, unsigned long pc, unsigned long npc,
 
 	sc = &sframep->sig_context;
 
-	sc->sigc_onstack = old_status;
-	sc->sigc_mask = oldmask;
-	sc->sigc_sp = regs->u_regs[UREG_FP];
-	sc->sigc_pc = pc;
-	sc->sigc_npc = npc;
-	sc->sigc_psr = regs->psr;
-	sc->sigc_g1 = regs->u_regs[UREG_G1];
-	sc->sigc_o0 = regs->u_regs[UREG_I0];
-	sc->sigc_oswins = current->tss.w_saved;
+	put_user(old_status, &sc->sigc_onstack);
+	put_user(oldmask, &sc->sigc_mask);
+	put_user(regs->u_regs[UREG_FP], &sc->sigc_sp);
+	put_user(pc, &sc->sigc_pc);
+	put_user(npc, &sc->sigc_npc);
+	put_user(regs->psr, &sc->sigc_psr);
+	put_user(regs->u_regs[UREG_G1], &sc->sigc_g1);
+	put_user(regs->u_regs[UREG_I0], &sc->sigc_o0);
+	put_user(current->tss.w_saved, &sc->sigc_oswins);
 	if(current->tss.w_saved)
 		for(window = 0; window < current->tss.w_saved; window++) {
 			sc->sigc_spbuf[window] =
 				(char *)current->tss.rwbuf_stkptrs[window];
-			memcpy(&sc->sigc_wbuf[window],
+			copy_to_user(&sc->sigc_wbuf[window],
 			       &current->tss.reg_window[window],
 			       sizeof(struct reg_window));
 		}
 	else
-		memcpy(sframep, (char *)regs->u_regs[UREG_FP],
+		copy_to_user(sframep, (char *)regs->u_regs[UREG_FP],
 		       sizeof(struct reg_window));
 
 	current->tss.w_saved = 0; /* So process is allowed to execute. */
-	sframep->sig_num = signr;
+	put_user(signr, &sframep->sig_num);
 	if(signr == SIGSEGV ||
 	   signr == SIGILL ||
 	   signr == SIGFPE ||
 	   signr == SIGBUS ||
 	   signr == SIGEMT) {
-		sframep->sig_code = current->tss.sig_desc;
-		sframep->sig_address = current->tss.sig_address;
+		put_user(current->tss.sig_desc, &sframep->sig_code);
+		put_user(current->tss.sig_address, &sframep->sig_address);
 	} else {
-		sframep->sig_code = 0;
-		sframep->sig_address = 0;
+		put_user(0, &sframep->sig_code);
+		put_user(0, &sframep->sig_address);
 	}
-	sframep->sig_scptr = sc;
+	put_user(sc, &sframep->sig_scptr);
 	regs->u_regs[UREG_FP] = (unsigned long) sframep;
 	regs->pc = (unsigned long) sa->sa_handler;
 	regs->npc = (regs->pc + 4);
@@ -241,7 +241,7 @@ setup_svr4_frame(struct sigaction *sa, unsigned long pc, unsigned long npc,
 	}
 
 	/* Start with a clean frame pointer and fill it */
-	memset (sfp, 0, sizeof (*sfp));
+	clear_user(sfp, sizeof (*sfp));
 
 	/* Setup convenience variables */
 	si = &sfp->si;
@@ -254,30 +254,30 @@ setup_svr4_frame(struct sigaction *sa, unsigned long pc, unsigned long npc,
 	 * sc->sigc_onstack = old_status;
 	 * anyways, it does not look like it is used for anything at all.
 	 */
-	uc->sigmask.sigbits [0] = oldmask;
+	put_user(oldmask, &uc->sigmask.sigbits [0]);
 
 	/* Store registers */
-	(*gr) [SVR4_PC]  = regs->pc;
-	(*gr) [SVR4_NPC] = regs->npc;
-	(*gr) [SVR4_PSR] = regs->psr;
-	(*gr) [SVR4_Y]   = regs->y;
+	put_user(regs->pc, &((*gr) [SVR4_PC]));
+	put_user(regs->npc, &((*gr) [SVR4_NPC]));
+	put_user(regs->psr, &((*gr) [SVR4_PSR]));
+	put_user(regs->y, &((*gr) [SVR4_Y]));
 	
 	/* Copy g [1..7] and o [0..7] registers */
-	memcpy (&(*gr)[SVR4_G1], &regs->u_regs [UREG_G1], sizeof (uint) * 7);
-	memcpy (&(*gr)[SVR4_O0], &regs->u_regs [UREG_I0], sizeof (uint) * 8);
+	copy_to_user(&(*gr)[SVR4_G1], &regs->u_regs [UREG_G1], sizeof (uint) * 7);
+	copy_to_user(&(*gr)[SVR4_O0], &regs->u_regs [UREG_I0], sizeof (uint) * 8);
 
 	/* Setup sigaltstack, FIXME */
-	uc->stack.sp   = (void *) 0xdeadbeef;
-	uc->stack.size = 0;
-	uc->stack.flags = 0;	/* Possible: ONSTACK, DISABLE */
+	put_user(0xdeadbeef, &uc->stack.sp);
+	put_user(0, &uc->stack.size);
+	put_user(0, &uc->stack.flags);	/* Possible: ONSTACK, DISABLE */
 
 	/* Save the currently window file: */
 
 	/* 1. Link sfp->uc->gwins to our windows */
-	mc->gwin = gw;
+	put_user(gw, &mc->gwin);
 	    
 	/* 2. Number of windows to restore at setcontext (): */
-	gw->count = current->tss.w_saved;
+	put_user(current->tss.w_saved, &gw->count);
 
 	/* 3. Save each valid window
 	 *    Currently, it makes a copy of the windows from the kernel copy.
@@ -291,9 +291,9 @@ setup_svr4_frame(struct sigaction *sa, unsigned long pc, unsigned long npc,
 	 *    to flush the user windows.
 	 */
 	for(window = 0; window < current->tss.w_saved; window++) {
-		gw->winptr [window] = (int *) &(gw->win [window]);
-		memcpy (&gw->win [window], &current->tss.reg_window [window], sizeof (svr4_rwindow_t));
-		gw->winptr [window] = 0;
+		put_user((int *) &(gw->win [window]), &gw->winptr [window]);
+		copy_to_user(&gw->win [window], &current->tss.reg_window [window], sizeof (svr4_rwindow_t));
+		put_user(0, gw->winptr [window]);
 	}
 
 	/* 4. We just pay attention to the gw->count field on setcontext */
@@ -304,8 +304,8 @@ setup_svr4_frame(struct sigaction *sa, unsigned long pc, unsigned long npc,
 	 * that much currently, should use those that David already
 	 * is providing with tss.sig_desc
 	 */
-	si->siginfo.signo = signr;
-	si->siginfo.code  = SVR4_SINOINFO;
+	put_user(signr, &si->siginfo.signo);
+	put_user(SVR4_SINOINFO, &si->siginfo.code);
 
 	regs->u_regs[UREG_FP] = (unsigned long) sfp;
 	regs->pc = (unsigned long) sa->sa_handler;
@@ -315,10 +315,10 @@ setup_svr4_frame(struct sigaction *sa, unsigned long pc, unsigned long npc,
 	if (regs->u_regs [14]){
 		struct reg_window *rw = (struct reg_window *) regs->u_regs [14];
 
-		rw->ins [0] = signr;
-		rw->ins [1] = (uint) si;
-		rw->ins [2] = (uint) uc;
-		rw->ins [6] = (uint) sfp;	/* frame pointer */
+		put_user(signr, &rw->ins [0]);
+		put_user(si, &rw->ins [1]);
+		put_user(uc, &rw->ins [2]);
+		put_user(sfp, &rw->ins [6]);	/* frame pointer */
 #if 0
 		regs->u_regs[UREG_I0] = signr;
 		regs->u_regs[UREG_I1] = (uint) si;
@@ -332,39 +332,36 @@ svr4_getcontext (svr4_ucontext_t *uc, struct pt_regs *regs)
 {
 	svr4_gregset_t  *gr;
 	svr4_mcontext_t *mc;
-	int error;
 
-	error = verify_area (VERIFY_WRITE, uc, sizeof (svr4_ucontext_t));
-	if (error)
-		return error;
-	synchronize_user_stack ();
+	synchronize_user_stack();
 	if (current->tss.w_saved){
 		printk ("Uh oh, w_saved is not zero (%ld)\n", current->tss.w_saved);
 		do_exit (SIGSEGV);
 	}
-	memset (uc, 0, sizeof (*uc));
+	if(clear_user(uc, sizeof (*uc)))
+		return -EFAULT;
 
 	/* Setup convenience variables */
 	mc = &uc->mcontext;
 	gr = &mc->greg;
 	
 	/* We only have < 32 signals, fill the first slot only */
-	uc->sigmask.sigbits [0] = current->sig->action->sa_mask;
+	put_user(current->sig->action->sa_mask, &uc->sigmask.sigbits [0]);
 
 	/* Store registers */
-	uc->mcontext.greg [SVR4_PC]  = regs->pc;
-	uc->mcontext.greg [SVR4_NPC] = regs->npc;
-	uc->mcontext.greg [SVR4_PSR] = regs->psr;
-        uc->mcontext.greg [SVR4_Y]   = regs->y;
+	put_user(regs->pc, &uc->mcontext.greg [SVR4_PC]);
+	put_user(regs->npc, &uc->mcontext.greg [SVR4_NPC]);
+	put_user(regs->psr, &uc->mcontext.greg [SVR4_PSR]);
+        put_user(regs->y, &uc->mcontext.greg [SVR4_Y]);
 	
 	/* Copy g [1..7] and o [0..7] registers */
-	memcpy (&(*gr)[SVR4_G1], &regs->u_regs [UREG_G1], sizeof (uint) * 7);
-	memcpy (&(*gr)[SVR4_O0], &regs->u_regs [UREG_I0], sizeof (uint) * 8);
+	copy_to_user(&(*gr)[SVR4_G1], &regs->u_regs [UREG_G1], sizeof (uint) * 7);
+	copy_to_user(&(*gr)[SVR4_O0], &regs->u_regs [UREG_I0], sizeof (uint) * 8);
 
 	/* Setup sigaltstack, FIXME */
-	uc->stack.sp   = (void *) 0xdeadbeef;
-	uc->stack.size = 0;
-	uc->stack.flags = 0;	/* Possible: ONSTACK, DISABLE */
+	put_user(0xdeadbeef, &uc->stack.sp);
+	put_user(0, &uc->stack.size);
+	put_user(0, &uc->stack.flags);	/* Possible: ONSTACK, DISABLE */
 
 	/* The register file is not saved
 	 * we have already stuffed all of it with sync_user_stack
@@ -378,19 +375,16 @@ asmlinkage int svr4_setcontext (svr4_ucontext_t *c, struct pt_regs *regs)
 {
 	struct thread_struct *tp = &current->tss;
 	svr4_gregset_t  *gr;
+	unsigned long pc, npc, psr;
 	
 	/* Fixme: restore windows, or is this already taken care of in
 	 * svr4_setup_frame when sync_user_windows is done?
 	 */
-	flush_user_windows ();
+	flush_user_windows();
 	
 	if (tp->w_saved){
 		printk ("Uh oh, w_saved is: 0x%lx\n", tp->w_saved);
 		do_exit(SIGSEGV);
-	}
-	if (verify_area (VERIFY_READ, c, sizeof (svr4_ucontext_t))){
-		printk ("setcontext: invalid parameter passed\n");
-		do_exit (SIGSEGV);
 	}
 	if (((uint) c) & 3){
 		printk ("Unaligned structure passed\n");
@@ -399,21 +393,25 @@ asmlinkage int svr4_setcontext (svr4_ucontext_t *c, struct pt_regs *regs)
 
 	/* Check for valid PC and nPC */
 	gr = &c->mcontext.greg;
-	if (((*gr)[SVR4_PC] | ((*gr)[SVR4_NPC])) & 3){
+	get_user(pc, &((*gr)[SVR4_PC]));
+	get_user(npc, &((*gr)[SVR4_NPC]));
+	if((pc | npc) & 3) {
 	        printk ("setcontext, PC or nPC were bogus\n");
 		do_exit (SIGSEGV);
 	}
 	/* Retrieve information from passed ucontext */
-	current->blocked = c->sigmask.sigbits [0] & _BLOCKABLE;
-	regs->pc  = (*gr) [SVR4_PC];
-	regs->npc = (*gr) [SVR4_NPC];
-	regs->y   = (*gr) [SVR4_Y];
+	get_user(current->blocked, &c->sigmask.sigbits [0]);
+	current->blocked &= _BLOCKABLE;
+	get_user(regs->pc, &((*gr) [SVR4_PC]));
+	get_user(regs->npc, &((*gr) [SVR4_NPC]));
+	get_user(regs->y, &((*gr) [SVR4_Y]));
+	get_user(psr, &((*gr) [SVR4_PSR]));
 	regs->psr &= ~(PSR_ICC);
-	regs->psr |= ((*gr) [SVR4_PSR] & PSR_ICC);
+	regs->psr |= (psr & PSR_ICC);
 
 	/* Restore g[1..7] and o[0..7] registers */
-	memcpy (&regs->u_regs [UREG_G1], &(*gr)[SVR4_G1], sizeof (uint) * 7);
-	memcpy (&regs->u_regs [UREG_I0], &(*gr)[SVR4_O0], sizeof (uint) * 8);
+	copy_from_user(&regs->u_regs [UREG_G1], &(*gr)[SVR4_G1], sizeof (uint) * 7);
+	copy_from_user(&regs->u_regs [UREG_I0], &(*gr)[SVR4_O0], sizeof (uint) * 8);
 
 	printk ("Setting PC=%lx nPC=%lx\n", regs->pc, regs->npc);
 	return -EINTR;
@@ -549,16 +547,14 @@ sys_sigstack(struct sigstack *ssptr, struct sigstack *ossptr)
 {
 	/* First see if old state is wanted. */
 	if(ossptr) {
-		if(verify_area(VERIFY_WRITE, ossptr, sizeof(struct sigstack)))
+		if(copy_to_user(ossptr, &current->tss.sstk_info, sizeof(struct sigstack)))
 			return -EFAULT;
-		memcpy(ossptr, &current->tss.sstk_info, sizeof(struct sigstack));
 	}
 
 	/* Now see if we want to update the new state. */
 	if(ssptr) {
-		if(verify_area(VERIFY_READ, ssptr, sizeof(struct sigstack)))
+		if(copy_from_user(&current->tss.sstk_info, ssptr, sizeof(struct sigstack)))
 			return -EFAULT;
-		memcpy(&current->tss.sstk_info, ssptr, sizeof(struct sigstack));
 	}
 	return 0;
 }

@@ -290,7 +290,7 @@ static int rarp_req_set(struct arpreq *req)
 	struct rtable *rt;
 	struct device * dev;
   
-	memcpy_fromfs(&r, req, sizeof(r));
+	copy_from_user(&r, req, sizeof(r));
   
 	/*
 	 *	We only understand about IP addresses... 
@@ -395,7 +395,7 @@ static int rarp_req_get(struct arpreq *req)
  *	We only understand about IP addresses...
  */
         
-	memcpy_fromfs(&r, req, sizeof(r));
+	copy_from_user(&r, req, sizeof(r));
   
 	if (r.arp_pa.sa_family != AF_INET)
 		return -EPFNOSUPPORT;
@@ -430,7 +430,7 @@ static int rarp_req_get(struct arpreq *req)
  *        Copy the information back
  */
   
-	memcpy_tofs(req, &r, sizeof(r));
+	copy_to_user(req, &r, sizeof(r));
 	return 0;
 }
 
@@ -453,7 +453,7 @@ int rarp_ioctl(unsigned int cmd, void *arg)
 			err = verify_area(VERIFY_READ, arg, sizeof(struct arpreq));
 			if(err)
 				return err;
-			memcpy_fromfs(&r, arg, sizeof(r));
+			copy_from_user(&r, arg, sizeof(r));
 			if (r.arp_pa.sa_family != AF_INET)
 				return -EPFNOSUPPORT;
 			si = (struct sockaddr_in *) &r.arp_pa;
@@ -544,15 +544,17 @@ int rarp_get_info(char *buffer, char **start, off_t offset, int length, int dumm
 	return len;
 }
 
+struct proc_dir_entry proc_net_rarp = {
+	PROC_NET_RARP, 4, "rarp",
+	S_IFREG | S_IRUGO, 1, 0, 0,
+	0, &proc_net_inode_operations,
+	rarp_get_info
+};
+
 void
 rarp_init(void)
 {
-	proc_net_register(&(struct proc_dir_entry) {
-		PROC_NET_RARP, 4, "rarp",
-		S_IFREG | S_IRUGO, 1, 0, 0,
-		0, &proc_net_inode_operations,
-		rarp_get_info
-	});
+	proc_net_register(&proc_net_rarp);
 	rarp_ioctl_hook = rarp_ioctl;
 }
 

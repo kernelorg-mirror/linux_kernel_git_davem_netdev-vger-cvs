@@ -18,8 +18,8 @@ struct semaphore {
 #define MUTEX ((struct semaphore) { 1, 0, NULL })
 #define MUTEX_LOCKED ((struct semaphore) { 0, 0, NULL })
 
-asmlinkage void down_failed(void /* special register calling convention */);
-asmlinkage void up_wakeup(void /* special register calling convention */);
+asmlinkage void __down_failed(void /* special register calling convention */);
+asmlinkage void __up_wakeup(void /* special register calling convention */);
 
 extern void __down(struct semaphore * sem);
 extern void __up(struct semaphore * sem);
@@ -29,20 +29,20 @@ extern void __up(struct semaphore * sem);
  * "down_failed" is a special asm handler that calls the C
  * routine that actually waits. See arch/i386/lib/semaphore.S
  */
-extern inline void down(struct semaphore * sem)
+extern __inline__ void down(struct semaphore * sem)
 {
 	__asm__ __volatile__(
-		"# atomic down operation\n"
-		"1:\n\t"
-		"movl $1b,%%eax\n\t"
+		"# atomic down operation\n\t"
 #ifdef __SMP__
 		"lock ; "
 #endif
-		"decl 0(%0)\n\t"
-		"js " SYMBOL_NAME_STR(down_failed)
+		"decl %0\n\t"
+		"movl $1f,%%eax\n\t"
+		"js " SYMBOL_NAME_STR(__down_failed)
+		"\n1:"
 		:/* no outputs */
-		:"c" (sem)
-		:"ax","dx","memory");
+		:"m" (sem->count), "c" (sem)
+		:"ax", "memory");
 }
 
 /*
@@ -51,20 +51,20 @@ extern inline void down(struct semaphore * sem)
  * The default case (no contention) will result in NO
  * jumps for both down() and up().
  */
-extern inline void up(struct semaphore * sem)
+extern __inline__ void up(struct semaphore * sem)
 {
 	__asm__ __volatile__(
 		"# atomic up operation\n\t"
-		"movl $1f,%%eax\n\t"
 #ifdef __SMP__
 		"lock ; "
 #endif
-		"incl 0(%0)\n\t"
-		"jle " SYMBOL_NAME_STR(up_wakeup)
+		"incl %0\n\t"
+		"movl $1f,%%eax\n\t"
+		"jle " SYMBOL_NAME_STR(__up_wakeup)
 		"\n1:"
 		:/* no outputs */
-		:"c" (sem)
-		:"ax", "dx", "memory");
+		:"m" (sem->count), "c" (sem)
+		:"ax", "memory");
 }
 
 #endif

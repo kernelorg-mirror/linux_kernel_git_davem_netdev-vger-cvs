@@ -432,32 +432,39 @@ set_scrmem(int currcons, long offset)
 int
 set_get_font(char * arg, int set, int ch512)
 {
-	int error, i, line;
+	int i, line;
 
 	if (!arg)
 		return -EINVAL;
-	error = verify_area (set ? VERIFY_READ : VERIFY_WRITE, (void *) arg,
-			     ch512 ? 2* cmapsz : cmapsz);
-	if (error)
-		return error;
 
 	/* download the current font */
 	if (!set){
-		memset (arg, 0, cmapsz);
-		for (i = 0; i < 256; i++)
-		    for (line = 0; line < CHAR_HEIGHT; line++)
-			put_user ((con_depth == 1) ? ~vga_font [i] : vga_font [i], arg+(i*32+line));
+		if(clear_user(arg, cmapsz))
+			return -EFAULT;
+		for (i = 0; i < 256; i++) {
+			for (line = 0; line < CHAR_HEIGHT; line++) {
+				unsigned char value = vga_font[i];
+
+				if(con_depth == 1)
+					value = ~value;
+				if(put_user(value, (arg+(i*32+line))))
+					return -EFAULT;
+			}
+		}
 		return 0;
 	}
 	
         /* set the font */
-	for (i = 0; i < 256; i++)
+	for (i = 0; i < 256; i++) {
 		for (line = 0; line < CHAR_HEIGHT; line++){
-			if (con_depth == 1)
-				vga_font [i*CHAR_HEIGHT + line] = (get_user (arg + (i * 32 + line)));
-			else
-				vga_font [i*CHAR_HEIGHT + line] = ~(get_user (arg + (i * 32 + line)));
+			unsigned char value;
+			if(get_user(value, (arg + (i * 32 + line))))
+				return -EFAULT;
+			if (con_depth != 1)
+				value = ~value;
+			vga_font [i*CHAR_HEIGHT + line] = value;
 		}
+	}
 	return 0;
 }
 
@@ -480,20 +487,23 @@ set_get_cmap(unsigned char * arg, int set)
 {
 	int i;
 
-	i = verify_area(set ? VERIFY_READ : VERIFY_WRITE, (void *)arg, 16*3);
-	if (i)
-		return i;
-
 	for (i=0; i<16; i++) {
 		if (set) {
-			default_red[i] = get_user(arg++) ;
-			default_grn[i] = get_user(arg++) ;
-			default_blu[i] = get_user(arg++) ;
+			if(get_user(default_red[i], arg))
+				return -EFAULT;
+			if(get_user(default_grn[i], (arg+1)))
+				return -EFAULT;
+			if(get_user(default_blu[i], (arg+2)))
+				return -EFAULT;
 		} else {
-			put_user (default_red[i], arg++) ;
-			put_user (default_grn[i], arg++) ;
-			put_user (default_blu[i], arg++) ;
+			if(put_user(default_red[i], arg))
+				return -EFAULT;
+			if(put_user(default_grn[i], (arg+1)))
+				return -EFAULT;
+			if(put_user(default_blu[i], (arg+2)))
+				return -EFAULT;
 		}
+		arg += 3;
 	}
 	if (set) {
 		for (i=0; i<MAX_NR_CONSOLES; i++)
@@ -714,6 +724,7 @@ static struct {
 	{ 8, 1152, 1024, 64, 80 },
 	{ 8, 1280, 1024, 96, 80 },
 	{ 8, 1024, 768,  0,  0 },
+	{ 8, 640, 480, 0, 0 },
 	{ 0 },
 };
 
@@ -785,6 +796,23 @@ sparc_framebuffer_setup(int primary, int con_node, int type, struct linux_sbus_d
 	fbinfo [n].unblank = 0;
 	fbinfo [n].setcursor = 0;
 	fbinfo [n].base_depth = fbinfo [n].type.fb_depth;
+	
+	if (sbdp && strstr (sbdp->prom_name, "cgRDI")) {
+		char buffer[40];
+		int w, h;
+		
+		prom_getstring (con_node, "params", buffer, sizeof(buffer));
+		if (*buffer) {
+			w = simple_strtoul (buffer, &p, 10);
+			if (w && *p == 'x') {
+				h = simple_strtoul (p + 1, &p, 10);
+				if (h && *p == '-') {
+					fbinfo [n].type.fb_width = w;
+					fbinfo [n].type.fb_height = h;
+				}
+			}
+		}
+	}
 	
 	if (!n) {
 		con_type = type;

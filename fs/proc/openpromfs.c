@@ -1,4 +1,4 @@
-/* $Id: openpromfs.c,v 1.3 1996-10-12 12:38:09 davem Exp $
+/* $Id: openpromfs.c,v 1.4 1996-10-27 08:50:36 davem Exp $
  * openpromfs.c: /proc/openprom handling routines
  *
  * Copyright (C) 1996 Jakub Jelinek (jj@sunsite.mff.cuni.cz)
@@ -58,7 +58,7 @@ static int openpromfs_readdir(struct inode *, struct file *, void *, filldir_t);
 static int openpromfs_lookup(struct inode *, const char *, int, struct inode **);
 static int openpromfs_unlink (struct inode *, const char *, int);
 
-static int nodenum_read(struct inode *inode, struct file *file, char *buf, int count)
+static long nodenum_read(struct inode *inode, struct file *file, char *buf, unsigned long count)
 {
 	char buffer[10];
 	
@@ -66,12 +66,12 @@ static int nodenum_read(struct inode *inode, struct file *file, char *buf, int c
 	sprintf (buffer, "%8.8x\n", (u32)(inode->u.generic_ip));
 	if (file->f_pos >= 9) return 0;
 	if (count > 9 - file->f_pos) count = 9 - file->f_pos;
-	memcpy_tofs (buf, buffer + file->f_pos, count);
+	copy_to_user(buf, buffer + file->f_pos, count);
 	file->f_pos += count;
 	return count;
 }
 
-static int property_read(struct inode *inode, struct file *filp, char *buf, int count)
+static long property_read(struct inode *inode, struct file *filp, char *buf, unsigned long count)
 {
 	int i, j, k;
 	u32 node;
@@ -148,7 +148,7 @@ static int property_read(struct inode *inode, struct file *filp, char *buf, int 
 		else
 			j = count;
 		if (j >= 0) {
-			memcpy_tofs (buf + k - filp->f_pos, op->value + k - 1, j);
+			copy_to_user(buf + k - filp->f_pos, op->value + k - 1, j);
 			count -= j;
 			k += j;
 		}
@@ -195,7 +195,7 @@ static int property_read(struct inode *inode, struct file *filp, char *buf, int 
 	return count;
 }
 
-static int property_write(struct inode *inode, struct file *filp, const char *buf, int count)
+static long property_write(struct inode *inode, struct file *filp, const char *buf, unsigned long count)
 {
 	int i, j, k;
 	char *p;
@@ -953,24 +953,22 @@ void openpromfs_use (struct inode *inode, int inc)
 #endif
 
 #ifndef MODULE
+#define RET(x)
 void openpromfs_init (void)
 #else
+#define RET(x) -x
 int init_module (void)
 #endif
 {
+	if (!romvec->pv_romvers)
+		return RET(ENODEV);
 	if (get_nodes (0xffff, prom_root_node) == 0xffff) {
 		printk (KERN_WARNING "/proc/openprom: couldn't setup tree\n");
-#ifndef MODULE		
-		return;
-#else
-		return -EIO;
-#endif		
+		return RET(EIO);
 	}
 	nodes[last_node].first_prop = first_prop;
 	proc_openprom_iops = proc_openprom_register (openpromfs_readdir, openpromfs_lookup, openpromfs_use, &devices);
-#ifdef MODULE
-	return 0;
-#endif	
+	return RET(0);
 }
 
 #ifdef MODULE

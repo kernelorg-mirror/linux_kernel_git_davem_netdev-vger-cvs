@@ -1,4 +1,4 @@
-/* $Id: rtc.c,v 1.2 1996-08-21 23:15:43 ecd Exp $
+/* $Id: rtc.c,v 1.3 1996-10-27 08:43:15 davem Exp $
  *
  * Linux/SPARC Real Time Clock Driver
  * Copyright (C) 1996 Thomas K. Dyas (tdyas@eden.rutgers.edu)
@@ -67,8 +67,8 @@ void set_rtc_time(struct rtc_time *t)
 	restore_flags(flags);
 }
 
-static int rtc_lseek(struct inode *inode, struct file *file, off_t offset,
-	int origin)
+static long long rtc_lseek(struct inode *inode, struct file *file,
+	long long offset, int origin)
 {
 	return -ESPIPE;
 }
@@ -77,18 +77,14 @@ static int rtc_ioctl(struct inode *inode, struct file *file, unsigned int cmd,
 	unsigned long arg)
 {
 	struct rtc_time rtc_tm;
-	int error;
 
 	switch (cmd)
 	{
 	case RTCGET:
-		error = verify_area(VERIFY_WRITE, (struct rtc_time*)arg, sizeof(struct rtc_time));
-		if (error)
-			return error;
-
 		get_rtc_time(&rtc_tm);
 
-		memcpy_tofs((struct rtc_time*)arg, &rtc_tm, sizeof(struct rtc_time));
+		if(copy_to_user((struct rtc_time*)arg, &rtc_tm, sizeof(struct rtc_time)))
+			return -EFAULT;
 
 		return 0;
 
@@ -97,11 +93,8 @@ static int rtc_ioctl(struct inode *inode, struct file *file, unsigned int cmd,
 		if (!suser())
 			return -EPERM;
 
-		error = verify_area(VERIFY_READ, (struct rtc_time*)arg, sizeof(struct rtc_time));
-		if (error)
-			return error;
-
-		memcpy_fromfs(&rtc_tm, (struct rtc_time*)arg, sizeof(struct rtc_time));
+		if(copy_from_user(&rtc_tm, (struct rtc_time*)arg, sizeof(struct rtc_time)))
+			return -EFAULT;
 
 		set_rtc_time(&rtc_tm);
 

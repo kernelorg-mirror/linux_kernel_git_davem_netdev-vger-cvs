@@ -49,7 +49,7 @@
  *     install a new bsd_comp.c file. Don't change the format of that
  *     line otherwise, so the installation script can recognize it.
  *
- * $Id: bsd_comp.c,v 1.6 1996/07/18 07:28:59 ecd Exp $
+ * $Id: bsd_comp.c,v 1.7 1996/07/27 15:22:25 ecd Exp $
  */
 
 #ifndef MODULE
@@ -67,6 +67,7 @@
 #include <linux/ioport.h>
 #include <linux/in.h>
 #include <linux/malloc.h>
+#include <linux/vmalloc.h>
 #include <linux/tty.h>
 #include <linux/errno.h>
 #include <linux/sched.h>	/* to get the struct task_struct */

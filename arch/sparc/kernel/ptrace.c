@@ -75,7 +75,7 @@ repeat:
 	}
 	page = pte_page(*pgtable);
 /* this is a hack for non-kernel-mapped video buffers and similar */
-	if (page >= high_memory)
+	if (MAP_NR(page) >= max_mapnr)
 		return 0;
 	page += addr & ~PAGE_MASK;
 	retval = *(unsigned long *) page;
@@ -133,7 +133,7 @@ repeat:
 	}
 /* this is a hack for non-kernel-mapped video buffers and similar */
 	flush_cache_page(vma, addr);
-	if (page < high_memory) {
+	if (MAP_NR(page) < max_mapnr) {
 		*(unsigned long *) (page + (addr & ~PAGE_MASK)) = data;
 		flush_page_to_ram(page);
 	}
@@ -276,11 +276,8 @@ pt_succ_return(struct pt_regs *regs, unsigned long value)
 static void
 pt_succ_return_linux(struct pt_regs *regs, unsigned long value, long *addr)
 {
-	int v;
-
-	if ((v = verify_area (VERIFY_WRITE, addr, sizeof (long))))
-		pt_error_return (regs, v);
-	*addr = value;
+	if(put_user(value, addr))
+		pt_error_return(regs, EFAULT);
 	regs->u_regs[UREG_I0] = 0;
 	regs->psr &= ~PSR_C;
 	regs->pc = regs->npc;
@@ -636,17 +633,28 @@ asmlinkage void do_ptrace(struct pt_regs *regs)
 		struct pt_regs *cregs = child->tss.kregs;
 		int rval;
 
-		rval = verify_area(VERIFY_WRITE, pregs, sizeof(struct pt_regs) - 4);
-		if(rval) {
-			pt_error_return(regs, rval);
+		if(put_user(cregs->psr, (&pregs->psr))) {
+			pt_error_return(regs, EFAULT);
 			return;
 		}
-		pregs->psr = cregs->psr;
-		pregs->pc = cregs->pc;
-		pregs->npc = cregs->npc;
-		pregs->y = cregs->y;
-		for(rval = 1; rval < 16; rval++)
-			pregs->u_regs[rval - 1] = cregs->u_regs[rval];
+		if(put_user(cregs->pc, (&pregs->pc))) {
+			pt_error_return(regs, EFAULT);
+			return;
+		}
+		if(put_user(cregs->npc, (&pregs->npc))) {
+			pt_error_return(regs, EFAULT);
+			return;
+		}
+		if(put_user(cregs->y, (&pregs->y))) {
+			pt_error_return(regs, EFAULT);
+			return;
+		}
+		for(rval = 1; rval < 16; rval++) {
+			if(put_user(cregs->u_regs[rval], (&pregs->u_regs[rval - 1]))) {
+				pt_error_return(regs, EFAULT);
+				return;
+			}
+		}
 		pt_succ_return(regs, 0);
 #ifdef DEBUG_PTRACE
 		printk ("PC=%x nPC=%x o7=%x\n", cregs->pc, cregs->npc, cregs->u_regs [15]);
@@ -657,27 +665,42 @@ asmlinkage void do_ptrace(struct pt_regs *regs)
 	case PTRACE_SETREGS: {
 		struct pt_regs *pregs = (struct pt_regs *) addr;
 		struct pt_regs *cregs = child->tss.kregs;
-		unsigned long psr;
-		int rval, i;
+		unsigned long psr, pc, npc, y;
+		int i;
 
-		rval = verify_area(VERIFY_READ, pregs, sizeof(struct pt_regs) - 4);
-		if(rval) {
-			pt_error_return(regs, rval);
-			return;
-		}
 		/* Must be careful, tracing process can only set certain
 		 * bits in the psr.
 		 */
-		psr = (pregs->psr) & PSR_ICC;
+		if(get_user(psr, (&pregs->psr))) {
+			pt_error_return(regs, EFAULT);
+			return;
+		}
+		if(get_user(pc, (&pregs->pc))) {
+			pt_error_return(regs, EFAULT);
+			return;
+		}
+		if(get_user(npc, (&pregs->npc))) {
+			pt_error_return(regs, EFAULT);
+			return;
+		}
+		if(get_user(y, (&pregs->y))) {
+			pt_error_return(regs, EFAULT);
+			return;
+		}
+		psr &= PSR_ICC;
 		cregs->psr &= ~PSR_ICC;
 		cregs->psr |= psr;
-		if(!((pregs->pc | pregs->npc) & 3)) {
-			cregs->pc = pregs->pc;
-			cregs->npc = pregs->npc;
+		if(!((pc | npc) & 3)) {
+			cregs->pc = pc;
+			cregs->npc =npc;
 		}
-		cregs->y = pregs->y;
-		for(i = 1; i < 16; i++)
-			cregs->u_regs[i] = pregs->u_regs[i-1];
+		cregs->y = y;
+		for(i = 1; i < 16; i++) {
+			if(get_user(cregs->u_regs[i], (&pregs->u_regs[i-1]))) {
+				pt_error_return(regs, EFAULT);
+				return;
+			}
+		}
 		pt_succ_return(regs, 0);
 		return;
 	}
@@ -694,18 +717,32 @@ asmlinkage void do_ptrace(struct pt_regs *regs)
 				unsigned long insn;
 			} fpq[16];
 		} *fps = (struct fps *) addr;
-		int rval, i;
+		int i;
 
-		rval = verify_area(VERIFY_WRITE, fps, sizeof(struct fps));
-		if(rval) { pt_error_return(regs, rval); return; }
-		for(i = 0; i < 32; i++)
-			fps->regs[i] = child->tss.float_regs[i];
-		fps->fsr = child->tss.fsr;
-		fps->fpqd = child->tss.fpqdepth;
-		fps->flags = fps->extra = 0;
+		for(i = 0; i < 32; i++) {
+			if(put_user(child->tss.float_regs[i], (&fps->regs[i]))) {
+				pt_error_return(regs, EFAULT);
+				return;
+			}
+		}
+		if(put_user(child->tss.fsr, (&fps->fsr))) {
+			pt_error_return(regs, EFAULT);
+			return;
+		}
+		if(put_user(child->tss.fpqdepth, (&fps->fpqd))) {
+			pt_error_return(regs, EFAULT);
+			return;
+		}
+		if(put_user(0, (&fps->flags)) || put_user(0, (&fps->extra))) {
+			pt_error_return(regs, EFAULT);
+			return;
+		}
 		for(i = 0; i < 16; i++) {
-			fps->fpq[i].insnaddr = child->tss.fpqueue[i].insn_addr;
-			fps->fpq[i].insn = child->tss.fpqueue[i].insn;
+			if(put_user(child->tss.fpqueue[i].insn_addr, (&fps->fpq[i].insnaddr)) ||
+			   put_user(child->tss.fpqueue[i].insn, (&fps->fpq[i].insn))) {
+				pt_error_return(regs, EFAULT);
+				return;
+			}
 		}
 		pt_succ_return(regs, 0);
 		return;
@@ -723,17 +760,23 @@ asmlinkage void do_ptrace(struct pt_regs *regs)
 				unsigned long insn;
 			} fpq[16];
 		} *fps = (struct fps *) addr;
-		int rval, i;
+		int i;
 
-		rval = verify_area(VERIFY_READ, fps, sizeof(struct fps));
-		if(rval) { pt_error_return(regs, rval); return; }
-		for(i = 0; i < 32; i++)
-			child->tss.float_regs[i] = fps->regs[i];
-		child->tss.fsr = fps->fsr;
-		child->tss.fpqdepth = fps->fpqd;
+		if(copy_from_user(&child->tss.float_regs[0], &fps->regs[0], (32 * 4))) {
+			pt_error_return(regs, EFAULT);
+			return;
+		}
+		if(get_user(child->tss.fsr, (&fps->fsr)) ||
+		   get_user(child->tss.fpqdepth, (&fps->fpqd))) {
+			pt_error_return(regs, EFAULT);
+			return;
+		}
 		for(i = 0; i < 16; i++) {
-			child->tss.fpqueue[i].insn_addr = fps->fpq[i].insnaddr;
-			child->tss.fpqueue[i].insn = fps->fpq[i].insn;
+			if(get_user(child->tss.fpqueue[i].insn_addr, (&fps->fpq[i].insnaddr)) ||
+			   get_user(child->tss.fpqueue[i].insn, (&fps->fpq[i].insn))) {
+				pt_error_return(regs, EFAULT);
+				return;
+			}
 		}
 		pt_succ_return(regs, 0);
 		return;
@@ -746,18 +789,16 @@ asmlinkage void do_ptrace(struct pt_regs *regs)
 		unsigned char tmp;
 		int res, len = data;
 
-		res = verify_area(VERIFY_WRITE, (void *) dest, len);
-		if(res) {
-			pt_error_return(regs, -res);
-			return;
-		}
 		while(len) {
 			res = read_byte(child, src, &tmp);
 			if(res < 0) {
 				pt_error_return(regs, -res);
 				return;
 			}
-			*dest = tmp;
+			if(put_user(tmp, dest)) {
+				pt_error_return(regs, EFAULT);
+				return;
+			}
 			src++; dest++; len--;
 		}
 		pt_succ_return(regs, 0);
@@ -770,13 +811,14 @@ asmlinkage void do_ptrace(struct pt_regs *regs)
 		unsigned long dest = addr;
 		int res, len = data;
 
-		res = verify_area(VERIFY_READ, (void *) src, len);
-		if(res) {
-			pt_error_return(regs, -res);
-			return;
-		}
 		while(len) {
-			res = write_byte(child, dest, *src);
+			unsigned long tmp;
+
+			if(get_user(tmp, src)) {
+				pt_error_return(regs, EFAULT);
+				return;
+			}
+			res = write_byte(child, dest, tmp);
 			if(res < 0) {
 				pt_error_return(regs, -res);
 				return;

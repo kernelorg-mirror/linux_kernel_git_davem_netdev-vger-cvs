@@ -1,4 +1,4 @@
-/* $Id: fault.c,v 1.75 1996-10-12 05:47:40 davem Exp $
+/* $Id: fault.c,v 1.76 1996-10-27 08:36:37 davem Exp $
  * fault.c:  Page fault handlers for the Sparc.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -135,14 +135,32 @@ asmlinkage void do_sparc_fault(struct pt_regs *regs, int text_fault, int write,
 	struct task_struct *tsk = current;
 	struct mm_struct *mm = tsk->mm;
 	int from_user = !(regs->psr & PSR_PS);
+#if 0
+	static unsigned long last_one;
+#endif
 
 	down(&mm->mmap_sem);
 	if(text_fault)
 		address = regs->pc;
 
 #if 0
-	printk(KERN_DEBUG "f<pid=%d,tf=%d,wr=%d,addr=%08lx,pc=%08lx>\n",
-	       tsk->pid, text_fault, write, address, regs->pc);
+	if(current->tss.ex.count) {
+		printk("f<pid=%d,tf=%d,wr=%d,addr=%08lx,pc=%08lx>\n",
+		       tsk->pid, text_fault, write, address, regs->pc);
+		printk("EX: count<%d> pc<%08lx> expc<%08lx> address<%08lx>\n",
+		       (int) current->tss.ex.count, current->tss.ex.pc,
+		       current->tss.ex.expc, current->tss.ex.address);
+#if 0
+		if(last_one == address) {
+			printk("Twice in a row, AIEEE.  Spinning so you can see the dump.\n");
+			show_regs(regs);
+			sti();
+			while(1)
+				barrier();
+		}
+		last_one = address;
+#endif
+	}
 #endif
 	/* Now actually handle the fault.  Do kernel faults special,
 	 * because on the sun4c we could have faulted trying to read
@@ -185,9 +203,28 @@ good_area:
 	 */
 bad_area:
 	up(&mm->mmap_sem);
+	/* Did we have an exception handler installed? */
+	if(current->tss.ex.count == 1) {
+		if(from_user) {
+			printk("Yieee, exception signalled from user mode.\n");
+		} else {
+			/* Set pc to %g1, set %g1 to -EFAULT and %g2 to
+			 * the faulting address so we can cleanup.
+			 */
+			printk("Exception at PC<%08lx> address<%08lx> NEW_PC<%08lx>\n",
+			       regs->pc, address, regs->u_regs[UREG_G1]);
+			current->tss.ex.count = 0;
+			regs->pc = current->tss.ex.expc;
+			regs->npc = regs->pc + 4;
+			regs->u_regs[UREG_G1] = -EFAULT;
+			regs->u_regs[UREG_G2] = address - current->tss.ex.address;
+			regs->u_regs[UREG_G3] = current->tss.ex.pc;
+			return;
+		}
+	}
 	if(from_user) {
 #if 0
-		printk(KERN_DEBUG "Fault whee %s [%d]: segfaults at %08lx pc=%08lx\n",
+		printk("Fault whee %s [%d]: segfaults at %08lx pc=%08lx\n",
 		       tsk->comm, tsk->pid, address, regs->pc);
 #endif
 		tsk->tss.sig_address = address;
@@ -199,7 +236,7 @@ bad_area:
 		printk(KERN_ALERT "Unable to handle kernel NULL pointer dereference");
 	} else
 		printk(KERN_ALERT "Unable to handle kernel paging request");
-	printk(" at virtual address %08lx\n",address);
+	printk(KERN_ALERT " at virtual address %08lx\n",address);
 	printk(KERN_ALERT "tsk->mm->context = %08lx\n",
 	       (unsigned long) tsk->mm->context);
 	printk(KERN_ALERT "tsk->mm->pgd = %08lx\n",
@@ -243,7 +280,7 @@ inline void force_user_fault(unsigned long address, int write)
 	struct mm_struct *mm = tsk->mm;
 
 #if 0
-	printk(KERN_DEBUG "wf<pid=%d,wr=%d,addr=%08lx>\n",
+	printk("wf<pid=%d,wr=%d,addr=%08lx>\n",
 	       tsk->pid, write, address);
 #endif
 	down(&mm->mmap_sem);
@@ -269,7 +306,7 @@ good_area:
 bad_area:
 	up(&mm->mmap_sem);
 #if 0
-	printk(KERN_DEBUG "Window whee %s [%d]: segfaults at %08lx\n",
+	printk("Window whee %s [%d]: segfaults at %08lx\n",
 	       tsk->comm, tsk->pid, address);
 #endif
 	tsk->tss.sig_address = address;

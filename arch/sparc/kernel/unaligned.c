@@ -1,4 +1,4 @@
-/* $Id: unaligned.c,v 1.7 1996-10-05 23:40:45 davem Exp $
+/* $Id: unaligned.c,v 1.8 1996-10-27 08:36:20 davem Exp $
  * unaligned.c: Unaligned load/store trap handling with special
  *              cases for the kernel to do them more quickly.
  *
@@ -256,7 +256,8 @@ asmlinkage void kernel_unaligned_trap(struct pt_regs *regs, unsigned int insn)
 	int size = decode_access_size(insn);
 
 	if(!ok_for_kernel(insn) || dir == both) {
-		printk("Unsupported unaligned load/store trap for kernel.\n");
+		printk("Unsupported unaligned load/store trap for kernel at <%08lx>.\n",
+		       regs->pc);
 		panic("Wheee. Kernel does fpu/atomic unaligned load/store.");
 		/* Not reached... */
 	} else {

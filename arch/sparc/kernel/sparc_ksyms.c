@@ -1,4 +1,4 @@
-/* $Id: sparc_ksyms.c,v 1.23 1996-10-15 03:45:10 miguel Exp $
+/* $Id: sparc_ksyms.c,v 1.24 1996-10-27 08:36:08 davem Exp $
  * arch/sparc/kernel/ksyms.c: Sparc specific ksyms support.
  *
  * Copyright (C) 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -49,6 +49,11 @@ extern void *__memscan_zero(void *, size_t);
 extern void *__memscan_generic(void *, int, size_t);
 extern int __memcmp(const void *, const void *, __kernel_size_t);
 extern int __strncmp(const char *, const char *, __kernel_size_t);
+
+extern int __copy_to_user(unsigned long to, unsigned long from, int size);
+extern int __copy_from_user(unsigned long to, unsigned long from, int size);
+extern int __clear_user(unsigned long addr, int size);
+extern int __strncpy_from_user(unsigned long dest, unsigned long src, int count);
 
 extern void bcopy (const char *, char *, int);
 extern int __ashrdi3(int, int);
@@ -120,6 +125,7 @@ static struct symbol_table arch_symbol_table = {
 	X(prom_apply_obio_ranges),
 	X(prom_getname),
 	X(prom_feval),
+	X(romvec),
 
 	/* sparc library symbols */
 	X(bcopy),
@@ -150,6 +156,12 @@ static struct symbol_table arch_symbol_table = {
 	X(__memscan_generic),
 	X(__memcmp),
 	X(__strncmp),
+
+	/* Moving data to/from userspace. */
+	X(__copy_to_user),
+	X(__copy_from_user),
+	X(__clear_user),
+	X(__strncpy_from_user),
 
 	/* No version information on these, as gcc produces such symbols. */
 	XNOVERS(memcmp),

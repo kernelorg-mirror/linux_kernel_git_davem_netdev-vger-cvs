@@ -65,18 +65,17 @@ void synchronize_user_stack(void)
 	for(window = tp->w_saved - 1; window >= 0; window--) {
 		unsigned long sp = tp->rwbuf_stkptrs[window];
 
-		/* See if %sp is reasonable at all. */
-		if(verify_area(VERIFY_WRITE, (char *) sp, sizeof(struct reg_window)))
-			continue;
-
 		/* Ok, let it rip. */
-		memcpy((char *) sp, &tp->reg_window[window], sizeof(struct reg_window));
+		if(copy_to_user((char *) sp, &tp->reg_window[window],
+				sizeof(struct reg_window)))
+			continue;
 
 		shift_window_buffer(window, tp->w_saved - 1, tp);
 		tp->w_saved--;
 	}
 }
 
+#if 0
 /* An optimization. */
 static inline void copy_aligned_window(void *dest, const void *src)
 {
@@ -99,13 +98,11 @@ static inline void copy_aligned_window(void *dest, const void *src)
 			     "r" (dest), "r" (src) :
 			     "g2", "g3", "g4", "g5");
 }
+#endif
 
 /* Try to push the windows in a threads window buffer to the
  * user stack.  Unaligned %sp's are not allowed here.
  */
-
-#define stack_is_bad(sp, rw) \
-  (((sp) & 7) || verify_area(rw, (char *) (sp), sizeof(struct reg_window)))
 
 void try_to_clear_window_buffer(struct pt_regs *regs, int who)
 {
@@ -117,10 +114,9 @@ void try_to_clear_window_buffer(struct pt_regs *regs, int who)
 	for(window = 0; window < tp->w_saved; window++) {
 		unsigned long sp = tp->rwbuf_stkptrs[window];
 
-		if(stack_is_bad(sp, VERIFY_WRITE))
+		if((sp & 7) ||
+		   copy_to_user((char *) sp, &tp->reg_window[window], REGWIN_SZ))
 			do_exit(SIGILL);
-		else
-			copy_aligned_window((char *) sp, &tp->reg_window[window]);
 	}
 	tp->w_saved = 0;
 }

@@ -1,4 +1,4 @@
-/* $Id: entry.S,v 1.115 1996-10-19 14:18:47 ecd Exp $
+/* $Id: entry.S,v 1.116 1996-10-27 08:35:47 davem Exp $
  * arch/sparc/kernel/entry.S:  Sparc trap low-level entry points.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -1618,5 +1618,14 @@ breakpoint_trap:
 	 add	%sp, REGWIN_SZ, %o0
 
 	RESTORE_ALL
+
+	.align	4
+	.globl	C_LABEL(__handle_exception), flush_patch_exception
+C_LABEL(__handle_exception):
+flush_patch_exception:
+	FLUSH_ALL_KERNEL_WINDOWS;
+	ldd	[%o0], %o6
+	jmpl	%o7 + 0xc, %g0			! see asm-sparc/processor.h
+	 mov	1, %g1				! signal EFAULT condition
 
 /* End of entry.S */

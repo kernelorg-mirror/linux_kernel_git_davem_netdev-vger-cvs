@@ -19,7 +19,7 @@
  *
  */
 
-static char *version = "$Id: dgrs.c,v 1.2 1996/04/21 16:44:14 davem Exp $";
+static char *version = "$Id: dgrs.c,v 1.3 1996/05/10 19:45:34 davem Exp $";
 
 #include <linux/module.h>
 
@@ -225,10 +225,10 @@ check_board_dma(struct device *dev)
 	/*
 	 *	Now map the DMA registers into our virtual space
 	 */
-	priv->vplxdma = (ulong *) vremap (priv->plxdma, 256);
+	priv->vplxdma = (ulong *) ioremap (priv->plxdma, 256);
 	if (!priv->vplxdma)
 	{
-		printk("%s: can't vremap() the DMA regs", dev->name);
+		printk("%s: can't ioremap() the DMA regs", dev->name);
 		return (0);
 	}
 
@@ -693,7 +693,7 @@ dgrs_ioctl(struct device *dev, struct ifreq *ifr, int cmd)
 	if (rc) return (rc);
 	if (cmd != DGRSIOCTL) return -EINVAL;
 
-	memcpy_fromfs(&ioc, ifr->ifr_data, sizeof(DGRS_IOCTL));
+	copy_from_user(&ioc, ifr->ifr_data, sizeof(DGRS_IOCTL));
 
 	switch (ioc.cmd)
 	{
@@ -702,7 +702,7 @@ dgrs_ioctl(struct device *dev, struct ifreq *ifr, int cmd)
 			return -EINVAL;
 		rc = verify_area(VERIFY_WRITE, (void *) ioc.data, ioc.len);
 		if (rc) return (rc);
-		memcpy_tofs(ioc.data, &dev->mem_start, ioc.len);
+		copy_to_user(ioc.data, &dev->mem_start, ioc.len);
 		return (0);
 	case DGRS_SETFILTER:
 		rc = verify_area(VERIFY_READ, (void *) ioc.data, ioc.len);
@@ -730,7 +730,7 @@ dgrs_ioctl(struct device *dev, struct ifreq *ifr, int cmd)
 		
 		if (ioc.len)
 		{
-			memcpy_fromfs(S2H(priv->bcomm->bc_filter_area),
+			copy_from_user(S2H(priv->bcomm->bc_filter_area),
 					ioc.data, ioc.len);
 			priv->bcomm->bc_filter_cmd = BC_FILTER_SET;
 		}
@@ -835,7 +835,7 @@ dgrs_download(struct device *dev)
 	/*
 	 * Map in the dual port memory
 	 */
-	priv->vmem = vremap(dev->mem_start, 2048*1024);
+	priv->vmem = ioremap(dev->mem_start, 2048*1024);
 	if (!priv->vmem)
 	{
 		printk("%s: cannot map in board memory\n", dev->name);
@@ -882,7 +882,7 @@ dgrs_download(struct device *dev)
 	memcpy(priv->vmem, dgrs_code, dgrs_ncode);	/* Load code */
 	if (memcmp(priv->vmem, dgrs_code, dgrs_ncode))
 	{
-		vfree(priv->vmem);
+		iounmap(priv->vmem);
 		priv->vmem = NULL;
 		printk("%s: download compare failed\n", dev->name);
 		return -ENXIO;
@@ -1330,9 +1330,9 @@ cleanup_module(void)
 		proc_reset(dgrs_root_dev, 1);
 
 		if (priv->vmem)
-			vfree(priv->vmem);
+			iounmap(priv->vmem);
 		if (priv->vplxdma)
-			vfree((uchar *) priv->vplxdma);
+			iounmap((uchar *) priv->vplxdma);
 
 		release_region(dgrs_root_dev->base_addr, 256);
 

@@ -31,6 +31,9 @@
 
 /*
  * $Log: NCR5380.c,v $
+ * Revision 1.7  1996/04/30 00:40:57  davem
+ * Merge to KILLER PENGUIN.
+ *
  * Revision 1.6  1996/04/16 08:08:30  davem
  * Merge to 1.3.89
  *
@@ -199,7 +202,7 @@
 /*
  * Using this file :
  * This file a skeleton Linux SCSI driver for the NCR 5380 series
- * of chips.  To use it, you write a architecture specific functions 
+ * of chips.  To use it, you write an architecture specific functions 
  * and macros and include this file in your driver.
  *
  * These macros control options : 

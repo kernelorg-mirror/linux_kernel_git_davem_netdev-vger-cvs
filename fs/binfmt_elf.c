@@ -88,22 +88,24 @@ static void set_brk(unsigned long start, unsigned long end)
 static void padzero(unsigned long elf_bss)
 {
 	unsigned long nbyte;
-	char * fpnt;
   
 	nbyte = elf_bss & (PAGE_SIZE-1);
+#if 0
+	printk("[%s:%d]: padzero at %08lx (%d)\n",
+	       current->comm, current->pid, elf_bss, (int)nbyte);
+#endif
 	if (nbyte) {
-		nbyte = PAGE_SIZE - nbyte;
-		/* FIXME: someone should investigate, why a bad binary
-		   is allowed to bring a wrong elf_bss until here,
-		   and how to react. Suffice the plain return?
-		   rossius@hrz.tu-chemnitz.de */
-		if (verify_area(VERIFY_WRITE, (void *) elf_bss, nbyte)) {
+#if 0
+		struct vm_area_struct *vma;
+		vma = find_vma(current->mm, elf_bss);
+		if(!vma || !(vma->vm_flags & VM_WRITE)) {
+			printk("padzero: Handling corner case for [%s:%d] at %08lx\n",
+			       current->comm, current->pid, elf_bss);
 			return;
 		}
-		fpnt = (char *) elf_bss;
-		do {
-			put_user(0, fpnt++);
-		} while (--nbyte);
+#endif
+		nbyte = PAGE_SIZE - nbyte;
+		clear_user((void *) elf_bss, nbyte);
 	}
 }
 
@@ -112,7 +114,8 @@ unsigned long * create_elf_tables(char *p, int argc, int envc,
 				  unsigned long load_addr,
 				  unsigned long interp_load_addr, int ibcs)
 {
-	unsigned long *argv, *envp, *dlinfo;
+	char **argv, **envp;
+	unsigned long *dlinfo;
 	unsigned long *sp;
 	unsigned long *csp;
 
@@ -131,12 +134,12 @@ unsigned long * create_elf_tables(char *p, int argc, int envc,
 	sp -= exec ? DLINFO_ITEMS*2 : 2;
 	dlinfo = sp;
 	sp -= envc+1;
-	envp = sp;
+	envp = (char **) sp;
 	sp -= argc+1;
-	argv = sp;
+	argv = (char **) sp;
 	if (!ibcs) {
-		put_user(envp,--sp);
-		put_user(argv,--sp);
+		put_user((unsigned long) envp,--sp);
+		put_user((unsigned long) argv,--sp);
 	}
 
 #define NEW_AUX_ENT(id, val) \
@@ -164,16 +167,22 @@ unsigned long * create_elf_tables(char *p, int argc, int envc,
 	put_user((unsigned long)argc,--sp);
 	current->mm->arg_start = (unsigned long) p;
 	while (argc-->0) {
+		char c;
 		put_user(p,argv++);
-		while (get_user(p++)) /* nothing */ ;
+		do {
+			get_user(c,p++);
+		} while (c);
 	}
-	put_user(0,argv);
+	put_user(NULL, argv);
 	current->mm->arg_end = current->mm->env_start = (unsigned long) p;
 	while (envc-->0) {
+		char c;
 		put_user(p,envp++);
-		while (get_user(p++)) /* nothing */ ;
+		do {
+			get_user(c,p++);
+		} while (c);
 	}
-	put_user(0,envp);
+	put_user(NULL, envp);
 	current->mm->env_end = (unsigned long) p;
 	return sp;
 }
@@ -772,8 +781,8 @@ do_load_elf_library(int fd){
 		return -EACCES;
 
 	/* seek to the beginning of the file */
-	if (file->f_op->lseek) {
-		if ((error = file->f_op->lseek(inode, file, 0, 0)) != 0)
+	if (file->f_op->llseek) {
+		if ((error = file->f_op->llseek(inode, file, 0, 0)) != 0)
 			return -ENOEXEC;
 	} else
 		file->f_pos = 0;
@@ -881,8 +890,8 @@ static int dump_write(struct file *file, const void *addr, int nr)
 
 static int dump_seek(struct file *file, off_t off)
 {
-	if (file->f_op->lseek) {
-		if (file->f_op->lseek(file->f_inode, file, off, 0) != off)
+	if (file->f_op->llseek) {
+		if (file->f_op->llseek(file->f_inode, file, off, 0) != off)
 			return 0;
 	} else
 		file->f_pos = off;
@@ -1159,7 +1168,7 @@ static int elf_core_dump(long signr, struct pt_regs * regs)
 		
 		len = current->mm->arg_end - current->mm->arg_start;
 		len = len >= ELF_PRARGSZ ? ELF_PRARGSZ : len;
-		memcpy_fromfs(&psinfo.pr_psargs,
+		copy_from_user(&psinfo.pr_psargs,
 			      (const char *)current->mm->arg_start, len);
 		for(i = 0; i < len; i++)
 			if (psinfo.pr_psargs[i] == 0)

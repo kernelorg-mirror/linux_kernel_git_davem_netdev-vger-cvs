@@ -65,9 +65,8 @@ static int copyin(struct openpromio *info, struct openpromio **opp_p)
 	if (!info || !opp_p)
 		return -EFAULT;
 
-	if (verify_area(VERIFY_READ, info, sizeof(int)))
+	if(copy_from_user(&bufsize, &info->oprom_size, sizeof(int)));
 		return -EFAULT;
-	memcpy_fromfs(&bufsize, &info->oprom_size, sizeof(int));
 
 	if (bufsize == 0 || bufsize > OPROMMAXPARAM)
 		return -EINVAL;
@@ -81,7 +80,7 @@ static int copyin(struct openpromio *info, struct openpromio **opp_p)
 		return -EFAULT;
 	}
 
-	memcpy_fromfs(&(*opp_p)->oprom_array, &info->oprom_array, bufsize);
+	copy_from_user(&(*opp_p)->oprom_array, &info->oprom_array, bufsize);
 	return bufsize;
 }
 
@@ -105,7 +104,11 @@ static int getstrings(struct openpromio *info, struct openpromio **opp_p)
 			kfree(*opp_p);
 			return -EFAULT;
 		}
-		if ((c = get_user(&info->oprom_array[bufsize])) == '\0')
+		if(get_user(c, &info->oprom_array[bufsize])) {
+			kfree(*opp_p);
+			return -EFAULT;
+		}
+		if (c == '\0')
 			n++;
 		(*opp_p)->oprom_array[bufsize++] = c;
 	}
@@ -127,7 +130,7 @@ static int copyout(void *info, struct openpromio *opp, int len)
 	if (error)
 		return error;
 
-	memcpy_tofs(info, (void *)opp, len);
+	copy_to_user(info, (void *)opp, len);
 	return 0;
 }
 
@@ -291,18 +294,16 @@ static int goodnode(int n, DATA *data)
 /* Copy in a whole string from userspace into kernelspace. */
 static int copyin_string(char *user, size_t len, char **ptr)
 {
-	int error;
 	char *tmp;
-
-	error = verify_area(VERIFY_READ, user, len);
-	if (error)
-		return error;
 
 	tmp = kmalloc(len + 1, GFP_KERNEL);
 	if (!tmp)
 		return -ENOMEM;
 
-	memcpy_fromfs(tmp, user, len);
+	if(copy_from_user(tmp, user, len)) {
+		kfree(tmp);
+		return -EFAULT;
+	}
 
 	tmp[len] = '\0';
 
@@ -325,11 +326,8 @@ static int openprom_bsd_ioctl(struct inode * inode, struct file * file,
 
 	switch (cmd) {
 	case OPIOCGET:
-		error = verify_area(VERIFY_READ, (void *)arg, sizeof(op));
-		if (error)
-			return error;
-
-		memcpy_fromfs(&op, (void *)arg, sizeof(op));
+		if(copy_from_user(&op, (void *)arg, sizeof(op)))
+			return -EFAULT;
 
 		if (!goodnode(op.op_nodeid,data))
 			return -EINVAL;
@@ -351,10 +349,8 @@ static int openprom_bsd_ioctl(struct inode * inode, struct file * file,
 
 		if (len <= 0) {
 			kfree(str);
-			error = verify_area(VERIFY_WRITE, (void *)arg, sizeof(op));
-			if (error)
-				return error;
-			memcpy_tofs((void *)arg, &op, sizeof(op));
+			if(copy_to_user((void *)arg, &op, sizeof(op)))
+				return -EFAULT;
 			return 0;
 		}
 
@@ -384,8 +380,8 @@ static int openprom_bsd_ioctl(struct inode * inode, struct file * file,
 			return error;
 		}
 
-		memcpy_tofs((void *)arg, &op, sizeof(op));
-		memcpy_tofs(op.op_buf, tmp, len);
+		copy_to_user((void *)arg, &op, sizeof(op));
+		copy_to_user(op.op_buf, tmp, len);
 
 		kfree(tmp);
 		kfree(str);
@@ -393,11 +389,8 @@ static int openprom_bsd_ioctl(struct inode * inode, struct file * file,
 		return 0;
 
 	case OPIOCNEXTPROP:
-		error = verify_area(VERIFY_READ, (void *)arg, sizeof(op));
-		if (error)
-			return error;
-
-		memcpy_fromfs(&op, (void *)arg, sizeof(op));
+		if(copy_from_user(&op, (void *)arg, sizeof(op)))
+			return -EFAULT;
 
 		if (!goodnode(op.op_nodeid,data))
 			return -EINVAL;
@@ -432,19 +425,16 @@ static int openprom_bsd_ioctl(struct inode * inode, struct file * file,
 			return error;
 		}
 
-		memcpy_tofs((void *)arg, &op, sizeof(op));
-		memcpy_tofs(op.op_buf, tmp, len);
+		copy_to_user((void *)arg, &op, sizeof(op));
+		copy_to_user(op.op_buf, tmp, len);
 
 		kfree(str);
 
 		return 0;
 
 	case OPIOCSET:
-		error = verify_area(VERIFY_READ, (void *)arg, sizeof(op));
-		if (error)
-			return error;
-
-		memcpy_fromfs(&op, (void *)arg, sizeof(op));
+		if(copy_from_user(&op, (void *)arg, sizeof(op)))
+			return -EFAULT;
 
 		if (!goodnode(op.op_nodeid,data))
 			return -EINVAL;
@@ -472,21 +462,15 @@ static int openprom_bsd_ioctl(struct inode * inode, struct file * file,
 		return 0;
 
 	case OPIOCGETOPTNODE:
-		error = verify_area(VERIFY_WRITE, (void *)arg, sizeof(int));
-		if (error)
-			return error;
-
-		memcpy_tofs((void *)arg, &options_node, sizeof(int));
+		if(copy_to_user((void *)arg, &options_node, sizeof(int)))
+			return -EFAULT;
 
 		return 0;
 
 	case OPIOCGETNEXT:
 	case OPIOCGETCHILD:
-		error = verify_area(VERIFY_READ, (void *)arg, sizeof(int));
-		if (error)
-			return error;
-
-		memcpy_fromfs(&node, (void *)arg, sizeof(int));
+		if(copy_from_user(&node, (void *)arg, sizeof(int)))
+			return -EFAULT;
 
 		save_and_cli(flags);
 		if (cmd == OPIOCGETNEXT)
@@ -495,11 +479,8 @@ static int openprom_bsd_ioctl(struct inode * inode, struct file * file,
 			node = prom_nodeops->no_child(node);
 		restore_flags(flags);
 
-		error = verify_area(VERIFY_WRITE, (void *)arg, sizeof(int));
-		if (error)
-			return error;
-
-		memcpy_tofs((void *)arg, &node, sizeof(int));
+		if(copy_to_user((void *)arg, &node, sizeof(int)))
+			return -EFAULT;
 
 		return 0;
 
@@ -571,8 +552,8 @@ static int openprom_ioctl(struct inode * inode, struct file * file,
 	}
 }
 
-static int openprom_lseek(struct inode * inode, struct file * file,
-			  off_t offset, int origin)
+static long long openprom_lseek(struct inode * inode, struct file * file,
+			  long long offset, int origin)
 {
 	return -ESPIPE;
 }

@@ -1,4 +1,4 @@
-/* $Id: isdn_tty.c,v 1.21 1996/06/24 17:40:28 fritz Exp $
+/* $Id: isdn_tty.c,v 1.10 1996/07/18 07:27:51 ecd Exp $
  *
  * Linux ISDN subsystem, tty functions and AT-command emulator (linklevel).
  *
@@ -20,6 +20,9 @@
  * Foundation, Inc., 675 Mass Ave, Cambridge, MA 02139, USA. 
  *
  * $Log: isdn_tty.c,v $
+ * Revision 1.10  1996/07/18 07:27:51  ecd
+ * merge to 2.0.7
+ *
  * Revision 1.9  1996/06/09 14:12:46  ecd
  * merge to 2.0
  *
@@ -151,7 +154,7 @@ static char *isdn_ttyname_cui  = "cui";
 static int bit2si[8] = {1,5,7,7,7,7,7,7};
 static int si2bit[8] = {4,1,4,4,4,4,4,4};
                                 
-char *isdn_tty_revision        = "$Revision: 1.9 $";
+char *isdn_tty_revision        = "$Revision: 1.10 $";
 
 #define DLE 0x10
 #define ETX 0x03
@@ -387,7 +390,7 @@ static int isdn_tty_end_vrx(const char *buf, int c, int from_user)
                 return 1;
         }
 	if (from_user) {
-		memcpy_fromfs(tmpbuf, buf, c);
+		copy_from_user(tmpbuf, buf, c);
                 p = tmpbuf;
         } else
                 p = (char *)buf;
@@ -848,7 +851,7 @@ static int isdn_tty_write(struct tty_struct *tty, int from_user, const u_char * 
                                                    &(m->lastplus),
                                                    from_user);
                         if (from_user)
-                                memcpy_fromfs(&(info->xmit_buf[info->xmit_count]), buf, c);
+                                copy_from_user(&(info->xmit_buf[info->xmit_count]), buf, c);
                         else
                                 memcpy(&(info->xmit_buf[info->xmit_count]), buf, c);
 #ifdef CONFIG_ISDN_AUDIO
@@ -1852,7 +1855,7 @@ static void isdn_tty_check_esc(const u_char * p, u_char plus, int count, int *pl
 		*pluscount = 0;
 	}
 	if (from_user) {
-		memcpy_fromfs(cbuf, p, count);
+		copy_from_user(cbuf, p, count);
 		p = cbuf;
 	}
 	while (count > 0) {

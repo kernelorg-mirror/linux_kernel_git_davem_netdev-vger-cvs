@@ -36,7 +36,7 @@
 #include <linux/fs.h>
 #include <linux/ext2_fs.h>
 
-static int ext2_file_write (struct inode *, struct file *, const char *, int);
+static long ext2_file_write (struct inode *, struct file *, const char *, unsigned long);
 static void ext2_release_file (struct inode *, struct file *);
 
 /*
@@ -80,8 +80,23 @@ struct inode_operations ext2_file_inode_operations = {
 	NULL			/* smap */
 };
 
-static int ext2_file_write (struct inode * inode, struct file * filp,
-			    const char * buf, int count)
+static inline void remove_suid(struct inode *inode)
+{
+	unsigned int mode;
+
+	/* set S_IGID if S_IXGRP is set, and always set S_ISUID */
+	mode = (inode->i_mode & S_IXGRP)*(S_ISGID/S_IXGRP) | S_ISUID;
+
+	/* was any of the uid bits set? */
+	mode &= inode->i_mode;
+	if (mode && suser()) {
+		inode->i_mode &= ~mode;
+		inode->i_dirt = 1;
+	}
+}
+
+static long ext2_file_write (struct inode * inode, struct file * filp,
+			    const char * buf, unsigned long count)
 {
 	const loff_t two_gb = 2147483647;
 	loff_t pos;
@@ -111,6 +126,7 @@ static int ext2_file_write (struct inode * inode, struct file * filp,
 			      inode->i_mode);
 		return -EINVAL;
 	}
+	remove_suid(inode);
 	if (filp->f_flags & O_APPEND)
 		pos = inode->i_size;
 	else
@@ -140,9 +156,9 @@ static int ext2_file_write (struct inode * inode, struct file * filp,
 				written = err;
 			break;
 		}
+		if (c > count)
+			c = count;
 		count -= c;
-		if (count < 0)
-			c += count;
 		if (c != sb->s_blocksize && !buffer_uptodate(bh)) {
 			ll_rw_block (READ, 1, &bh);
 			wait_on_buffer (bh);
@@ -153,7 +169,13 @@ static int ext2_file_write (struct inode * inode, struct file * filp,
 				break;
 			}
 		}
-		memcpy_fromfs (bh->b_data + offset, buf, c);
+		c -= copy_from_user (bh->b_data + offset, buf, c);
+		if (!c) {
+			brelse(bh);
+			if (!written)
+				written = -EFAULT;
+			break;
+		}
 		update_vm_cache(inode, pos, bh->b_data + offset, c);
 		pos2 += c;
 		pos += c;
@@ -201,7 +223,7 @@ static int ext2_file_write (struct inode * inode, struct file * filp,
 }
 
 /*
- * Called when a inode is released. Note that this is different
+ * Called when an inode is released. Note that this is different
  * from ext2_open: open gets called at every open, but release
  * gets called only when /all/ the files are closed.
  */

@@ -388,23 +388,26 @@ static int open_qp(struct inode * inode, struct file * file)
  * Write to the aux device.
  */
 
-static int write_aux(struct inode * inode, struct file * file, const char * buffer, int count)
+static long write_aux(struct inode * inode, struct file * file,
+	const char * buffer, unsigned long count)
 {
 	int retval = 0;
 
-	if (count > 0) {
+	if (count) {
 		int written = 0;
 
 		/* disable kbd bh to avoid mixing of cmd bytes */
 		disable_bh(KEYBOARD_BH);
 
 		do {
+			char c;
 			if (!poll_aux_status())
 				break;
 			outb_p(AUX_MAGIC_WRITE,AUX_COMMAND);
 			if (!poll_aux_status())
 				break;
-			outb_p(get_user(buffer++),AUX_OUTPUT_PORT);
+			get_user(c, buffer++);
+			outb_p(c, AUX_OUTPUT_PORT);
 			written++;
 		} while (--count);
 		/* reenable kbd bh */
@@ -425,14 +428,17 @@ static int write_aux(struct inode * inode, struct file * file, const char * buff
  * Write to the 82C710 mouse device.
  */
 
-static int write_qp(struct inode * inode, struct file * file, const char * buffer, int count)
+static long write_qp(struct inode * inode, struct file * file,
+	const char * buffer, unsigned long count)
 {
 	int i = count;
 
 	while (i--) {
+		char c;
 		if (!poll_qp_status())
 			return -EIO;
-		outb_p(get_user(buffer++), qp_data);
+		get_user(c, buffer++);
+		outb_p(c, qp_data);
 	}
 	inode->i_mtime = CURRENT_TIME;
 	return count;
@@ -444,7 +450,8 @@ static int write_qp(struct inode * inode, struct file * file, const char * buffe
  * Put bytes from input queue to buffer.
  */
 
-static int read_aux(struct inode * inode, struct file * file, char * buffer, int count)
+static long read_aux(struct inode * inode, struct file * file,
+	char * buffer, unsigned long count)
 {
 	struct wait_queue wait = { current, NULL };
 	int i = count;

@@ -1,4 +1,4 @@
-/* $Id: sunos_ioctl.c,v 1.23 1996-07-30 08:23:27 tridge Exp $
+/* $Id: sunos_ioctl.c,v 1.24 1996-10-27 08:36:10 davem Exp $
  * sunos_ioctl.c: The Linux Operating system: SunOS ioctl compatibility.
  * 
  * Copyright (C) 1995 Miguel de Icaza (miguel@nuclecu.unam.mx)
@@ -40,11 +40,12 @@ asmlinkage int sunos_ioctl (int fd, unsigned long cmd, unsigned long arg)
 	/* First handle an easy compat. case for tty ldisc. */
 	if(cmd == TIOCSETD) {
 		int *p, ntty = N_TTY;
+		int tmp;
 
 		p = (int *) arg;
-		foo = verify_area(VERIFY_WRITE, p, sizeof(int));
-		if(foo) return foo;
-		if(*p == 2) {
+		if(get_user(tmp, p))
+			return -EFAULT;
+		if(tmp == 2) {
 			foo = sys_ioctl(fd, cmd, (int) &ntty);
 			return (foo == -EINVAL ? -EOPNOTSUPP : foo);
 		}
@@ -137,17 +138,16 @@ asmlinkage int sunos_ioctl (int fd, unsigned long cmd, unsigned long arg)
 		return 0;
 	/* Non posix grp */
 	case _IOW('t', 118, int): {
-		int oldval, *ptr;
+		int oldval, newval, *ptr;
 
 		cmd = TIOCSPGRP;
 		ptr = (int *) arg;
-		oldval = verify_area(VERIFY_WRITE, ptr, sizeof(int));
-		if(oldval)
-			return oldval;
-		oldval = *ptr;
+		if(get_user(oldval, ptr))
+			return -EFAULT;
 		foo = sys_ioctl(fd, cmd, arg);
-		if(*ptr == -1) {
-			*ptr = oldval;
+		get_user(newval, ptr);
+		if(newval == -1) {
+			put_user(oldval, ptr);
 			foo = -EIO;
 		}
 		if(foo == -ENOTTY)
@@ -156,17 +156,15 @@ asmlinkage int sunos_ioctl (int fd, unsigned long cmd, unsigned long arg)
 	}
 
 	case _IOR('t', 119, int): {
-		int oldval, *ptr;
+		int oldval, newval, *ptr;
 
 		cmd = TIOCGPGRP;
 		ptr = (int *) arg;
-		oldval = verify_area(VERIFY_WRITE, ptr, sizeof(int));
-		if(oldval)
-			return oldval;
-		oldval = *ptr;
+		get_user(oldval, ptr);
 		foo = sys_ioctl(fd, cmd, arg);
-		if(*ptr == -1) {
-			*ptr = oldval;
+		get_user(newval, ptr);
+		if(newval == -1) {
+			put_user(oldval, ptr);
 			foo = -EIO;
 		}
 		if(foo == -ENOTTY)

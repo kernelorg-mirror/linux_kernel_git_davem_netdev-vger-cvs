@@ -1,4 +1,4 @@
-/* $Id: srmmu.c,v 1.99 1996-10-12 12:37:33 davem Exp $
+/* $Id: srmmu.c,v 1.100 1996-10-27 08:36:49 davem Exp $
  * srmmu.c:  SRMMU specific routines for memory management.
  *
  * Copyright (C) 1995 David S. Miller  (davem@caip.rutgers.edu)
@@ -90,7 +90,7 @@ void srmmu_frob_mem_map(unsigned long start_mem)
 	int i;
 
 	/* First, mark all pages as invalid. */
-	for(addr = PAGE_OFFSET; addr < high_memory; addr += PAGE_SIZE)
+	for(addr = PAGE_OFFSET; MAP_NR(addr) < max_mapnr; addr += PAGE_SIZE)
 		mem_map[MAP_NR(addr)].flags |= (1<<PG_reserved);
 
 	start_mem = PAGE_ALIGN(start_mem);
@@ -225,6 +225,9 @@ static pte_t srmmu_pte_mkyoung(pte_t pte)     { pte_val(pte) |= SRMMU_REF; retur
  */
 static pte_t srmmu_mk_pte(unsigned long page, pgprot_t pgprot)
 { pte_t pte; pte_val(pte) = ((srmmu_v2p(page)) >> 4) | pgprot_val(pgprot); return pte; }
+
+static pte_t srmmu_mk_pte_phys(unsigned long page, pgprot_t pgprot)
+{ pte_t pte; pte_val(pte) = ((page) >> 4) | pgprot_val(pgprot); return pte; }
 
 static pte_t srmmu_mk_pte_io(unsigned long page, pgprot_t pgprot, int space)
 {
@@ -3335,6 +3338,7 @@ void ld_mmu_srmmu(void)
 	pgd_clear = srmmu_pgd_clear;
 
 	mk_pte = srmmu_mk_pte;
+	mk_pte_phys = srmmu_mk_pte_phys;
 	pgd_set = srmmu_pgd_set;
 	mk_pte_io = srmmu_mk_pte_io;
 	pte_modify = srmmu_pte_modify;

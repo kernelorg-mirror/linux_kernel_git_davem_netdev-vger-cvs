@@ -1,4 +1,4 @@
-/* $Id: processor.h,v 1.47 1996-10-11 01:00:38 davem Exp $
+/* $Id: processor.h,v 1.48 1996-10-27 08:55:36 davem Exp $
  * include/asm-sparc/processor.h
  *
  * Copyright (C) 1994 David S. Miller (davem@caip.rutgers.edu)
@@ -31,6 +31,14 @@
 
 /* Whee, this is STACK_TOP and the lowest kernel address too... */
 #define TASK_SIZE	(page_offset)
+
+/* Ok this is hot.  Sparc exception save area. */
+struct exception_struct {
+	unsigned long count;   /* Exception count */
+	unsigned long pc;      /* Callers PC for copy/clear user */
+	unsigned long expc;    /* Where to jump when exception signaled */
+	unsigned long address; /* Saved user base address for transfer */
+};
 
 /* The Sparc processor specific thread struct. */
 struct thread_struct {
@@ -69,6 +77,7 @@ struct thread_struct {
 	} fpqueue[16];
 	struct sigstack sstk_info;
 	unsigned long flags;
+	struct exception_struct ex __attribute__ ((aligned (8)));
 	int current_ds;
 	struct exec core_exec;     /* just what it says. */
 };
@@ -98,8 +107,8 @@ struct thread_struct {
    0,          0,  { { 0, 0, }, }, \
 /* sstk_info */ \
 { 0, 0, }, \
-/* flags,              current_ds, */ \
-   SPARC_FLAG_KTHREAD, USER_DS, \
+/* flags,              ex,       current_ds, */ \
+   SPARC_FLAG_KTHREAD, { 0, }, USER_DS, \
 /* core_exec */ \
 { 0, }, \
 }

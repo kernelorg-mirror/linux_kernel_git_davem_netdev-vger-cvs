@@ -1,4 +1,4 @@
-/*  $Id: process.c,v 1.71 1996-10-22 00:28:46 ecd Exp $
+/*  $Id: process.c,v 1.72 1996-10-27 08:35:56 davem Exp $
  *  linux/arch/sparc/kernel/process.c
  *
  *  Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -352,8 +352,7 @@ clone_stackframe(struct sparc_stackf *dst, struct sparc_stackf *src)
 	size = ((unsigned long)src->fp) - ((unsigned long)src);
 	sp = (struct sparc_stackf *)(((unsigned long)dst) - size); 
 
-	if (verify_area(VERIFY_WRITE, sp, size))
-		return 0;
+	/* XXX Need to do exception stuff here... */
 
 	__asm__ __volatile__("ldd\t[%1 + 0x00], %%g2\n\t"
 			     "ldd\t[%1 + 0x08], %%g4\n\t"

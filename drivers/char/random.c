@@ -328,14 +328,14 @@ static struct timer_rand_state *irq_timer_state[NR_IRQS];
 static struct timer_rand_state *blkdev_timer_state[MAX_BLKDEV];
 static struct wait_queue *random_wait;
 
-static int random_read(struct inode * inode, struct file * file,
-		       char * buf, int nbytes);
-static int random_read_unlimited(struct inode * inode, struct file * file,
-				 char * buf, int nbytes);
+static long random_read(struct inode * inode, struct file * file,
+		       char * buf, unsigned long nbytes);
+static long random_read_unlimited(struct inode * inode, struct file * file,
+				 char * buf, unsigned long nbytes);
 static int random_select(struct inode *inode, struct file *file,
 			 int sel_type, select_table * wait);
-static int random_write(struct inode * inode, struct file * file,
-			const char * buffer, int count);
+static long random_write(struct inode * inode, struct file * file,
+			const char * buffer, unsigned long count);
 static int random_ioctl(struct inode * inode, struct file * file,
 			unsigned int cmd, unsigned long arg);
 
@@ -996,7 +996,7 @@ static int extract_entropy(struct random_bucket *r, char * buf,
 		/* Copy data to destination buffer */
 		i = MIN(nbytes, HASH_BUFFER_SIZE*sizeof(__u32)/2);
 		if (to_user)
-			memcpy_tofs(buf, (__u8 const *)tmp, i);
+			copy_to_user(buf, (__u8 const *)tmp, i);
 		else
 			memcpy(buf, (__u8 const *)tmp, i);
 		nbytes -= i;
@@ -1022,8 +1022,8 @@ void get_random_bytes(void *buf, int nbytes)
 	extract_entropy(&random_state, (char *) buf, nbytes, 0);
 }
 
-static int
-random_read(struct inode * inode, struct file * file, char * buf, int nbytes)
+static long
+random_read(struct inode * inode, struct file * file, char * buf, unsigned long nbytes)
 {
 	struct wait_queue 	wait = { current, NULL };
 	int			n;
@@ -1079,9 +1079,9 @@ random_read(struct inode * inode, struct file * file, char * buf, int nbytes)
 	return (count ? count : retval);
 }
 
-static int
+static long
 random_read_unlimited(struct inode * inode, struct file * file,
-		      char * buf, int nbytes)
+		      char * buf, unsigned long nbytes)
 {
 	return extract_entropy(&random_state, buf, nbytes, 1);
 }
@@ -1105,29 +1105,22 @@ random_select(struct inode *inode, struct file *file,
 	return 0;
 }
 
-static int
+static long
 random_write(struct inode * inode, struct file * file,
-	     const char * buffer, int count)
+	     const char * buffer, unsigned long count)
 {
 	int i;
 	__u32 word, *p;
 
-	if (count < 0)
-		return -EINVAL;
-
-	i = verify_area(VERIFY_READ, (void *) buffer, count);
-	if (i)
-		return i;
-
 	for (i = count, p = (__u32 *)buffer;
 	     i >= sizeof(__u32);
 	     i-= sizeof(__u32), p++) {
-		memcpy_fromfs(&word, p, sizeof(__u32));
+		copy_from_user(&word, p, sizeof(__u32));
 		add_entropy_word(&random_state, word);
 	}
 	if (i) {
 		word = 0;
-		memcpy_fromfs(&word, p, i);
+		copy_from_user(&word, p, i);
 		add_entropy_word(&random_state, word);
 	}
 	if (inode) {
@@ -1172,7 +1165,7 @@ random_ioctl(struct inode * inode, struct file * file,
 		retval = verify_area(VERIFY_READ, (void *) arg, sizeof(int));
 		if (retval)
 			return(retval);
-		ent_count = get_user((int *) arg);
+		get_user(ent_count, (int *) arg);
 		/*
 		 * Add i to entropy_count, limiting the result to be
 		 * between 0 and POOLBITS.
@@ -1207,7 +1200,7 @@ random_ioctl(struct inode * inode, struct file * file,
 		retval = verify_area(VERIFY_WRITE, (void *) p, sizeof(int));
 		if (retval)
 			return(retval);
-		size = get_user(p);
+		get_user(size, p);
 		put_user(POOLWORDS, p++);
 		if (size < 0)
 			return -EINVAL;
@@ -1217,7 +1210,7 @@ random_ioctl(struct inode * inode, struct file * file,
 				     size * sizeof(__u32));
 		if (retval)
 			return retval;
-		memcpy_tofs(p, random_state.pool, size*sizeof(__u32));
+		copy_to_user(p, random_state.pool, size*sizeof(__u32));
 		return 0;
 	case RNDADDENTROPY:
 		if (!suser())
@@ -1226,10 +1219,13 @@ random_ioctl(struct inode * inode, struct file * file,
 		retval = verify_area(VERIFY_READ, (void *) p, 2*sizeof(int));
 		if (retval)
 			return(retval);
-		ent_count = get_user(p++);
+		get_user(ent_count, p++);
 		if (ent_count < 0)
 			return -EINVAL;
-		size = get_user(p++);
+		get_user(size, p++);
+		retval = verify_area(VERIFY_READ, (void *) p, size);
+		if (retval)
+			return retval;
 		retval = random_write(0, file, (const char *) p, size);
 		if (retval < 0)
 			return retval;

@@ -1,4 +1,4 @@
-/* $Id: traps.c,v 1.46 1996-06-07 02:55:41 ecd Exp $
+/* $Id: traps.c,v 1.47 1996-10-27 08:36:17 davem Exp $
  * arch/sparc/kernel/traps.c
  *
  * Copyright 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -66,8 +66,7 @@ void instruction_dump (unsigned long *pc)
 {
 	int i;
 	
-	if (verify_area(VERIFY_WRITE, &pc[-3], 36)
-            || (((unsigned long) pc) & 3))
+	if((((unsigned long) pc) & 3))
                 return;
 
 	for(i = -3; i < 6; i++)

@@ -13,7 +13,7 @@
  * diskquota system. This implementation is not based on any BSD
  * kernel sourcecode.
  * 
- * Version: $Id: dquot.c,v 1.4 1996/04/17 05:47:11 davem Exp $
+ * Version: $Id: dquot.c,v 1.5 1996/05/14 04:26:55 davem Exp $
  * 
  * Author:  Marco van Wieringen <mvw@mcs.ow.nl> <mvw@tnix.net>
  * 
@@ -222,8 +222,8 @@ static void write_dquot(struct dquot *dquot)
 		return;
 	lock_dquot(dquot);
 	down(&dquot->dq_mnt->mnt_sem);
-	if (filp->f_op->lseek) {
-		if (filp->f_op->lseek(filp->f_inode, filp,
+	if (filp->f_op->llseek) {
+		if (filp->f_op->llseek(filp->f_inode, filp,
 		    dqoff(dquot->dq_id), 0) != dqoff(dquot->dq_id)) {
 			up(&dquot->dq_mnt->mnt_sem);
 			unlock_dquot(dquot);
@@ -252,8 +252,8 @@ static void read_dquot(struct dquot *dquot)
 		return;
 	lock_dquot(dquot);
 	down(&dquot->dq_mnt->mnt_sem);
-	if (filp->f_op->lseek) {
-		if (filp->f_op->lseek(filp->f_inode, filp,
+	if (filp->f_op->llseek) {
+		if (filp->f_op->llseek(filp->f_inode, filp,
 		    dqoff(dquot->dq_id), 0) != dqoff(dquot->dq_id)) {
 			up(&dquot->dq_mnt->mnt_sem);
 			unlock_dquot(dquot);
@@ -593,7 +593,7 @@ static int set_dqblk(kdev_t dev, int id, short type, int flags, struct dqblk *dq
 	if (flags & QUOTA_SYSCALL) {
 		if ((error = verify_area(VERIFY_READ, dqblk, sizeof(struct dqblk))) != 0)
 			return(error);
-		memcpy_fromfs(&dq_dqblk, dqblk, sizeof(struct dqblk));
+		copy_from_user(&dq_dqblk, dqblk, sizeof(struct dqblk));
 	} else {
 		memcpy(&dq_dqblk, dqblk, sizeof(struct dqblk));
 	}
@@ -653,7 +653,7 @@ static int get_quota(kdev_t dev, int id, short type, struct dqblk *dqblk)
 			return(error);
 
 		if ((dquot = dqget(dev, id, type)) != NODQUOT) {
-			memcpy_tofs(dqblk, (char *)&dquot->dq_dqb, sizeof(struct dqblk));
+			copy_to_user(dqblk, (char *)&dquot->dq_dqb, sizeof(struct dqblk));
 			dqput(dquot);
 			return(0);
 		}
@@ -670,12 +670,12 @@ static int get_stats(caddr_t addr)
 
 	dqstats.allocated_dquots = nr_dquots;
 	dqstats.free_dquots = nr_free_dquots;
-	memcpy_tofs(addr, (caddr_t)&dqstats, sizeof(struct dqstats));
+	copy_to_user(addr, (caddr_t)&dqstats, sizeof(struct dqstats));
 	return(0);
 }
 
 /*
- * Initialize pointer in a inode to the right dquots.
+ * Initialize pointer in an inode to the right dquots.
  */
 void dquot_initialize(struct inode *inode, short type)
 {
@@ -734,7 +734,7 @@ void dquot_drop(struct inode *inode)
 
 /*
  * This is a simple algorithm that calculates the size of a file in blocks.
- * This is only used on filesystems that do not have a i_blocks count.
+ * This is only used on filesystems that do not have an i_blocks count.
  */
 static u_long isize_to_blocks(size_t isize, size_t blksize)
 {

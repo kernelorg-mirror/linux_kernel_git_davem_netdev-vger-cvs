@@ -35,7 +35,8 @@ asmlinkage int sys_sigprocmask(int how, sigset_t *set, sigset_t *oset)
 		error = verify_area(VERIFY_READ, set, sizeof(sigset_t));
 		if (error)
 			return error;
-		new_set = get_user(set) & _BLOCKABLE;
+		get_user(new_set, set);
+		new_set &= _BLOCKABLE;
 		switch (how) {
 		case SIG_BLOCK:
 			current->blocked |= new_set;
@@ -161,13 +162,12 @@ asmlinkage int sys_sigaction(int signum, const struct sigaction * action,
 		return -EINVAL;
 	p = signum - 1 + current->sig->action;
 	if (action) {
-		int err = verify_area(VERIFY_READ,action,sigaction_size);
+		int err = verify_area(VERIFY_READ, action,sigaction_size);
 		if (err)
 			return err;
 		if (signum==SIGKILL || signum==SIGSTOP)
 			return -EINVAL;
-		memset((char *)&new_sa,0,sizeof(new_sa));
-		memcpy_fromfs(&new_sa,action,sigaction_size);
+		copy_from_user(&new_sa, action, sigaction_size);
 		if (new_sa.sa_handler != SIG_DFL && new_sa.sa_handler != SIG_IGN) {
 			err = verify_area(VERIFY_READ, new_sa.sa_handler, 1);
 			if (err)
@@ -175,10 +175,10 @@ asmlinkage int sys_sigaction(int signum, const struct sigaction * action,
 		}
 	}
 	if (oldaction) {
-		int err = verify_area(VERIFY_WRITE,oldaction,sigaction_size);
+		int err = verify_area(VERIFY_WRITE, oldaction,sigaction_size);
 		if (err)
 			return err;
-		memcpy_tofs(oldaction,p,sigaction_size);
+		copy_to_user(oldaction, p, sigaction_size);
 	}
 	if (action) {
 		*p = new_sa;

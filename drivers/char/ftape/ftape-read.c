@@ -18,8 +18,8 @@
  $Source: /vger/u4/cvs/linux/drivers/char/ftape/ftape-read.c,v $
  $Author: davem $
  *
- $Revision: 1.2 $
- $Date: 1996/03/16 05:25:21 $
+ $Revision: 1.3 $
+ $Date: 1996/05/10 19:44:43 $
  $State: Exp $
  *
  *      This file contains the reading code
@@ -656,7 +656,7 @@ int _ftape_read(char *buff, int req_len)
 				TRACE_EXIT;
 				return -EIO;
 			}
-			memcpy_tofs(buff, deblock_buffer + buf_pos_rd, cnt);
+			copy_to_user(buff, deblock_buffer + buf_pos_rd, cnt);
 			buff += cnt;
 			to_do -= cnt;	/* what's left from req_len */
 			remaining -= cnt;	/* what remains on this tape */

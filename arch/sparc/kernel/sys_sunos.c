@@ -1,4 +1,4 @@
-/* $Id: sys_sunos.c,v 1.57 1996-10-13 20:29:17 ecd Exp $
+/* $Id: sys_sunos.c,v 1.58 1996-10-27 08:36:14 davem Exp $
  * sys_sunos.c: SunOS specific syscall compatibility support.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -173,7 +173,7 @@ asmlinkage int sunos_brk(unsigned long brk)
 	freepages >>= 1;
 	freepages += nr_free_pages;
 	freepages += nr_swap_pages;
-	freepages -= MAP_NR(high_memory) >> 4;
+	freepages -= max_mapnr >> 4;
 	freepages -= (newbrk-oldbrk) >> PAGE_SHIFT;
 	if (freepages < 0)
 		return -ENOMEM;
@@ -284,8 +284,6 @@ asmlinkage int sunos_mincore(unsigned long addr, unsigned long len, char *array)
 		return -EINVAL;
 
 	num_pages = (len / PAGE_SIZE);
-	if(verify_area(VERIFY_WRITE, array, num_pages))
-		return -EFAULT; /* bum array, you lose... */
 	if((addr >= PAGE_OFFSET) || ((addr + len) > PAGE_OFFSET))
 		return -ENOMEM; /* I'm sure you're curious about kernel mappings.. */
 
@@ -302,7 +300,8 @@ asmlinkage int sunos_mincore(unsigned long addr, unsigned long len, char *array)
 		if(pte_none(*ptep))
 			return -ENOMEM; /* As per SunOS manpage */
 		/* Page in core or Swapped page? */
-		array[pnum] = pte_present(*ptep) ? 1 : 0;
+		if(put_user((pte_present(*ptep) ? 1 : 0), &array[pnum]))
+			return -EFAULT;
 	}
 	return 0; /* Success... I think... */
 }
@@ -382,7 +381,7 @@ static int sunos_filldir(void * __buf, const char * name, int namlen,
 	put_user(ino, &dirent->d_ino);
 	put_user(namlen, &dirent->d_namlen);
 	put_user(reclen, &dirent->d_reclen);
-	memcpy_tofs(dirent->d_name, name, namlen);
+	copy_to_user(dirent->d_name, name, namlen);
 	put_user(0, dirent->d_name + namlen);
 	((char *) dirent) += reclen;
 	buf->curr = dirent;
@@ -401,8 +400,6 @@ asmlinkage int sunos_getdents(unsigned int fd, void * dirent, int cnt)
 		return -EBADF;
 	if (!file->f_op || !file->f_op->readdir)
 		return -ENOTDIR;
-	if(verify_area(VERIFY_WRITE, dirent, cnt))
-		return -EFAULT;
 	if(cnt < (sizeof(struct sunos_dirent) + 255))
 		return -EINVAL;
 
@@ -451,7 +448,7 @@ static int sunos_filldirentry(void * __buf, const char * name, int namlen,
 	put_user(ino, &dirent->d_ino);
 	put_user(namlen, &dirent->d_namlen);
 	put_user(reclen, &dirent->d_reclen);
-	memcpy_tofs(dirent->d_name, name, namlen);
+	copy_to_user(dirent->d_name, name, namlen);
 	put_user(0, dirent->d_name + namlen);
 	((char *) dirent) += reclen;
 	buf->curr = dirent;
@@ -470,9 +467,6 @@ asmlinkage int sunos_getdirentries(unsigned int fd, void * dirent, int cnt, unsi
 		return -EBADF;
 	if (!file->f_op || !file->f_op->readdir)
 		return -ENOTDIR;
-	if(verify_area(VERIFY_WRITE, dirent, cnt) ||
-	   verify_area(VERIFY_WRITE, basep, sizeof(unsigned int)))
-		return -EFAULT;
 	if(cnt < (sizeof(struct sunos_direntry) + 255))
 		return -EINVAL;
 
@@ -492,7 +486,6 @@ asmlinkage int sunos_getdirentries(unsigned int fd, void * dirent, int cnt, unsi
 
 asmlinkage int sunos_getdomainname(char *name, int len)
 {
-	int error;
         int nlen = strlen(system_utsname.domainname);
 
         if (nlen < len)
@@ -500,10 +493,8 @@ asmlinkage int sunos_getdomainname(char *name, int len)
 
 	if(len > __NEW_UTS_LEN)
 		return -EFAULT;
-	error = verify_area(VERIFY_WRITE, name, len);
-	if(error)
+	if(copy_to_user(name, system_utsname.domainname, len))
 		return -EFAULT;
-	memcpy_tofs(name, system_utsname.domainname, len);
 	return 0;
 }
 
@@ -518,23 +509,15 @@ struct sunos_utsname {
 
 asmlinkage int sunos_uname(struct sunos_utsname *name)
 {
-	int error;
 	if(!name)
 		return -EFAULT;
-	error = verify_area(VERIFY_WRITE, name, sizeof *name);
-	if(error)
-		return error;
-	memcpy_tofs(&name->sname[0], &system_utsname.sysname[0],
-		    sizeof(name->sname) - 1);
-	memcpy_tofs(&name->nname[0], &system_utsname.nodename[0],
-		    sizeof(name->nname) - 1);
-	name->nname[8] = '\0';
-	memcpy_tofs(&name->rel[0], &system_utsname.release[0],
-		    sizeof(name->rel) - 1);
-	memcpy_tofs(&name->ver[0], &system_utsname.version[0],
-		    sizeof(name->ver) - 1);
-	memcpy_tofs(&name->mach[0], &system_utsname.machine[0],
-		    sizeof(name->mach) - 1);
+	if(copy_to_user(&name->sname[0], &system_utsname.sysname[0], sizeof(name->sname) - 1))
+		return -EFAULT;
+	copy_to_user(&name->nname[0], &system_utsname.nodename[0], sizeof(name->nname) - 1);
+	put_user('\0', &name->nname[8]);
+	copy_to_user(&name->rel[0], &system_utsname.release[0], sizeof(name->rel) - 1);
+	copy_to_user(&name->ver[0], &system_utsname.version[0], sizeof(name->ver) - 1);
+	copy_to_user(&name->mach[0], &system_utsname.machine[0], sizeof(name->mach) - 1);
 	return 0;
 }
 
@@ -700,16 +683,13 @@ static int get_default (int value, int def_value)
 
 asmlinkage int sunos_nfs_mount(char *dir_name, int linux_flags, void *data)
 {
-	int  ret = -ENODEV, error;
+	int  ret = -ENODEV;
 	int  server_fd;
 	char *the_name;
 	struct nfs_mount_data linux_nfs_mount;
 	struct sunos_nfs_mount_args *sunos_mount = data;
 	dev_t dev;
 
-	error = verify_area(VERIFY_READ, data, sizeof (struct sunos_nfs_mount_args));
-	if (error)
-		return error;
 	/* Ok, here comes the fun part: Linux's nfs mount needs a
 	 * socket connection to the server, but SunOS mount does not
 	 * require this, so we use the information on the destination
@@ -762,7 +742,6 @@ asmlinkage int
 sunos_mount(char *type, char *dir, int flags, void *data)
 {
 	int linux_flags = MS_MGC_MSK; /* new semantics */
-	int error;
 	char *dev_fname = 0;
 
 	/* We don't handle the integer fs type */
@@ -779,9 +758,6 @@ sunos_mount(char *type, char *dir, int flags, void *data)
 		linux_flags |= MS_RDONLY;
 	if(flags & SMNT_NOSUID)
 		linux_flags |= MS_NOSUID;
-	error = verify_area(VERIFY_READ, type, 16);
-	if(error)
-		return error;
 	if(strcmp(type, "ext2") == 0) {
 		dev_fname = (char *) data;
 	} else if(strcmp(type, "iso9660") == 0) {
@@ -793,18 +769,14 @@ sunos_mount(char *type, char *dir, int flags, void *data)
 	} else if(strcmp(type, "xiafs") == 0) {
 		dev_fname = (char *) data;
 	} else if(strcmp(type, "nfs") == 0) {
-		error = sunos_nfs_mount (dir, flags, data);
-		return error;
+		return sunos_nfs_mount (dir, flags, data);
         } else if(strcmp(type, "ufs") == 0) {
 		printk("Warning: UFS filesystem mounts unsupported.\n");
 		return -ENODEV;
 	} else if(strcmp(type, "proc")) {
 		return -ENODEV;
 	}
-	if(error)
-		return error;
-	error = sys_mount(dev_fname, dir, type, linux_flags, NULL);
-	return error;
+	return sys_mount(dev_fname, dir, type, linux_flags, NULL);
 }
 
 extern asmlinkage int sys_setsid(void);
@@ -930,14 +902,11 @@ struct poll {
 
 int sunos_poll(struct poll * ufds, size_t nfds, int timeout)
 {
-        int i,j, count, fdcount, error, retflag;
+        int i,j, count, fdcount, retflag;
 	struct poll * fdpnt;
 	struct poll * fds, *fds1;
 	select_table wait_table, *wait;
 	struct select_table_entry *entry;
-
-	if ((error = verify_area(VERIFY_READ, ufds, nfds*sizeof(struct poll))))
-		return error;
 
 	if (nfds > NR_OPEN)
 		return -EINVAL;
@@ -946,7 +915,11 @@ int sunos_poll(struct poll * ufds, size_t nfds, int timeout)
 	|| !(fds = (struct poll *)kmalloc(nfds*sizeof(struct poll), GFP_KERNEL)))
 		return -ENOMEM;
 
-	memcpy_fromfs(fds, ufds, nfds*sizeof(struct poll));
+	if(copy_from_user(fds, ufds, nfds*sizeof(struct poll))) {
+		free_page((unsigned long)entry);
+		kfree(fds);
+		return -EFAULT;
+	}
 
 	if (timeout < 0)
 		current->timeout = 0x7fffffff;
@@ -1020,7 +993,7 @@ repeat:
 		if (fds->revents) {
 			fdcount++;
 		}
-		put_fs_word(fds->revents, &ufds->revents);
+		put_user(fds->revents, &ufds->revents);
 	}
 	kfree(fds1);
 	current->timeout = 0;
@@ -1180,10 +1153,8 @@ asmlinkage int sunos_sigaction(int signum, const struct sigaction *action,
 	int err;
 	int old_fs;
 	
-	err = verify_area (VERIFY_READ,action,sigaction_size);
-	if (err)
-		return err;
-	memcpy_fromfs (&tmp_sa, action, sigaction_size);
+	if(copy_from_user(&tmp_sa, action, sigaction_size))
+		return -EFAULT;
 	if (tmp_sa.sa_flags & SUNOS_SV_INTERRUPT)
 		tmp_sa.sa_flags &= ~SUNOS_SV_INTERRUPT;
 	else

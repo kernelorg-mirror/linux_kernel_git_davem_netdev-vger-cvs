@@ -47,6 +47,14 @@ static char *version =
 #define HMD(x)
 #endif
 
+#define AUTO_SWITCH_DEBUG
+
+#ifdef AUTO_SWITCH_DEBUG
+#define ASD(x)  printk x
+#else
+#define ASD(x)
+#endif
+
 #define DEFAULT_IPG0      32 /* For lance-mode only */
 #define DEFAULT_IPG1       8 /* For all modes */
 #define DEFAULT_IPG2       4 /* For all modes */
@@ -587,7 +595,7 @@ static void happy_meal_transceiver_check(struct happy_meal *hp,
  * us with a nicely aligned ip header once we pass things up to the
  * protocol layers.
  *
- * Then numbers work out to:
+ * The numbers work out to:
  *
  *         Max ethernet frame size         1518
  *         Ethernet header size              14

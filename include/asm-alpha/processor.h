@@ -8,7 +8,7 @@
 #define __ASM_ALPHA_PROCESSOR_H
 
 /*
- * We have a 41-bit user address space: 2TB user VM...
+ * We have a 42-bit user address space: 4TB user VM...
  */
 #define TASK_SIZE (0x40000000000UL)
 
@@ -21,10 +21,13 @@
 #define MCA_bus__is_a_macro /* for versions in ksyms.c */
 
 /*
- * The alpha has no problems with write protection
+ * The VM exception save area. We need to save only the
+ * exception count, so that the exception handling can know
+ * whether the system is set up to handle exceptions..
  */
-#define wp_works_ok 1
-#define wp_works_ok__is_a_macro /* for versions in ksyms.c */
+struct exception_struct {
+	unsigned long count;
+};
 
 struct thread_struct {
 	/* the fields below are used by PALcode and must match struct pcb: */
@@ -47,6 +50,7 @@ struct thread_struct {
 	 * bit 1..5: IEEE_TRAP_ENABLE bits (see fpu.h)
 	 */
 	unsigned long flags;
+	struct exception_struct ex;
 };
 
 #define INIT_MMAP { &init_mm, 0xfffffc0000000000,  0xfffffc0010000000, \
@@ -56,7 +60,8 @@ struct thread_struct {
 	0, 0, 0, \
 	0, 0, 0, \
 	0, 0, 0, \
-	0 \
+	0, \
+	{ 0 } \
 }
 
 #define alloc_kernel_stack()    __get_free_page(GFP_KERNEL)

@@ -1,4 +1,4 @@
-/* $Id: pgtable.h,v 1.50 1996-10-05 06:24:16 davem Exp $ */
+/* $Id: pgtable.h,v 1.51 1996-10-27 08:55:32 davem Exp $ */
 #ifndef _SPARC_PGTABLE_H
 #define _SPARC_PGTABLE_H
 
@@ -172,8 +172,6 @@ extern void (*sparc_update_rootmmu_dir)(struct task_struct *, pgd_t *pgdir);
 #define PAGE_PTR(address) \
 ((unsigned long)(address)>>(PAGE_SHIFT-SIZEOF_PTR_LOG2)&PTR_MASK&~PAGE_MASK)
 
-extern unsigned long high_memory;
-
 extern int (*pte_none)(pte_t);
 extern int (*pte_present)(pte_t);
 extern void (*pte_clear)(pte_t *);
@@ -208,6 +206,7 @@ extern pte_t (*pte_mkyoung)(pte_t);
  * and a page entry and page directory to the page they refer to.
  */
 extern pte_t (*mk_pte)(unsigned long, pgprot_t);
+extern pte_t (*mk_pte_phys)(unsigned long, pgprot_t);
 extern pte_t (*mk_pte_io)(unsigned long, pgprot_t, int);
 
 extern void (*pgd_set)(pgd_t *, pmd_t *);

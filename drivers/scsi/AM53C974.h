@@ -22,6 +22,9 @@
 
 /*
  * $Log: AM53C974.h,v $
+ * Revision 1.4  1996/05/10 19:47:02  davem
+ * Merge to 1.3.100
+ *
  * Revision 1.3  1996/04/16 08:08:09  davem
  * Merge to 1.3.89
  *
@@ -53,6 +56,12 @@
 #define DEFAULT_RATE			 5 /* MHz, min: 3; max: 10 */
 #define DEFAULT_SYNC_OFFSET		 0 /* bytes, min: 0; max: 15; use 0 for async. mode */
 
+/***************************************************************************************
+* If defined, don't allow targets to disconnect during commands.  This will reduce     *
+* performance, but may be worthwhile if you suspect the driver of corrupting data when *
+* a disconnect happens.                                                                *
+***************************************************************************************/
+#define AM53C974_PROHIBIT_DISCONNECT
 
 /* --------------------- don't edit below here  --------------------- */
 
@@ -264,14 +273,16 @@ struct AM53C974_hostdata {
     unsigned  char max_offset[8];       /* max. sync. offset (setup), only valid if corresponding sync_en is nonzero */
     };
 
+extern struct proc_dir_entry proc_scsi_am53c974;
+
 #define AM53C974 { \
     NULL,              		/* pointer to next in list                      */  \
     NULL,			/* long * usage_count				*/  \
-    NULL,                       /* struct proc_dir_entry *proc_dir              */ \
+    &proc_scsi_am53c974,        /* struct proc_dir_entry *proc_dir              */ \
     NULL,                       /* int (*proc_info)(char *, char **, off_t, int, int, int); */ \
     "AM53C974",        		/* name                                         */  \
     AM53C974_detect,   		/* int (* detect)(struct SHT *)                 */  \
-    NULL,              		/* int (*release)(struct Scsi_Host *)           */  \
+    AM53C974_release,		/* int (*release)(struct Scsi_Host *)           */  \
     AM53C974_info,     		/* const char *(* info)(struct Scsi_Host *)     */  \
     AM53C974_command,  		/* int (* command)(Scsi_Cmnd *)                 */  \
     AM53C974_queue_command,	/* int (* queuecommand)(Scsi_Cmnd *,                \
@@ -291,6 +302,7 @@ struct AM53C974_hostdata {
 
 void AM53C974_setup(char *str, int *ints);
 int AM53C974_detect(Scsi_Host_Template *tpnt);
+int AM53C974_release(struct Scsi_Host *shp);
 int AM53C974_biosparm(Disk *disk, int dev, int *info_array);
 const char *AM53C974_info(struct Scsi_Host *);
 int AM53C974_command(Scsi_Cmnd *SCpnt);
