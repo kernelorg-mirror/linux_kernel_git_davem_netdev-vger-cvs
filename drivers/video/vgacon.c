@@ -312,7 +312,7 @@ __initfunc(static unsigned long vgacon_startup(unsigned long kmem_start,
 	 *	Find out if there is a graphics card present.
 	 *	Are there smarter methods around?
 	 */
-	p = (unsigned short *)video_mem_base;
+	p = (unsigned short *)vga_video_mem_base;
 	saved = vga_readw(p);
 	vga_writew(0xAA55, p);
 	if (vga_readw(p) != 0xAA55) {
