@@ -1,4 +1,4 @@
-/*  $Id: irq.c,v 1.68 1997-04-16 05:55:58 davem Exp $
+/*  $Id: irq.c,v 1.69 1997-04-17 07:29:05 davem Exp $
  *  arch/sparc/kernel/irq.c:  Interrupt request handling routines. On the
  *                            Sparc the IRQ's are basically 'cast in stone'
  *                            and you are supposed to probe the prom's device
@@ -312,32 +312,14 @@ atomic_t global_irq_count = ATOMIC_INIT(0);
 #define irq_active(cpu) \
 	(atomic_read(&global_irq_count) != local_irq_count[cpu])
 
-static unsigned long previous_irqholder;
-
-#define INIT_STUCK 10000000
-
-#define STUCK \
-if (!--stuck) { \
-	printk("wait_on_irq CPU#%d stuck at %08lx, waiting for [%08lx:%x] " \
-	       "(local=[%d(%x:%x:%x:%x)], global=[%d:%x]) ", \
-	       cpu, where, previous_irqholder, global_irq_holder, \
-	       local_count, local_irq_count[0], local_irq_count[1], \
-	       local_irq_count[2], local_irq_count[3], \
-	       atomic_read(&global_irq_count), global_irq_lock); \
-	printk("g[%d:%x]\n", atomic_read(&global_irq_count), global_irq_lock); \
-	stuck = INIT_STUCK; \
-}
-
-static inline void wait_on_irq(int cpu, unsigned long where)
+static inline void wait_on_irq(int cpu)
 {
-	int stuck = INIT_STUCK;
 	int local_count = local_irq_count[cpu];
 
 	while(local_count != atomic_read(&global_irq_count)) {
 		atomic_sub(local_count, &global_irq_count);
 		spin_unlock(&global_irq_lock);
 		while(1) {
-			STUCK;
 			if(atomic_read(&global_irq_count))
 				continue;
 			if(global_irq_lock)
@@ -366,40 +348,27 @@ void synchronize_irq(void)
 	}
 }
 
-#undef INIT_STUCK
-#define INIT_STUCK 10000000
-
-#undef STUCK
-#define STUCK \
-if (!--stuck) {printk("get_irqlock stuck at %08lx, waiting for %08lx\n", where, previous_irqholder); stuck = INIT_STUCK;}
-
-static inline void get_irqlock(int cpu, unsigned long where)
+static inline void get_irqlock(int cpu)
 {
-	int stuck = INIT_STUCK;
-
 	if(!spin_trylock(&global_irq_lock)) {
 		if((unsigned char) cpu == global_irq_holder)
 			return;
 		do {
 			do {
-				STUCK;
 				barrier();
 			} while(global_irq_lock);
 		} while(!spin_trylock(&global_irq_lock));
 	}
-	wait_on_irq(cpu, where);
+	wait_on_irq(cpu);
 	global_irq_holder = cpu;
-	previous_irqholder = where;
 }
 
 void __global_cli(void)
 {
 	int cpu = smp_processor_id();
-	unsigned long where;
 
-	__asm__ __volatile__("mov %%i7, %0\n\t" : "=r" (where));
 	__cli();
-	get_irqlock(cpu, where);
+	get_irqlock(cpu);
 }
 
 void __global_sti(void)
@@ -443,34 +412,22 @@ void __global_restore_flags(unsigned long flags)
 	}
 }
 
-#undef INIT_STUCK
-#define INIT_STUCK 200000000
-
-#undef STUCK
-#define STUCK \
-if (!--stuck) { \
-	printk("irq_enter stuck (irq=%d, cpu=%d, global=%d)\n", \
-	       irq, cpu, global_irq_holder); \
-	stuck = INIT_STUCK; \
-}
-
 static void irq_enter(int cpu, int irq)
 {
 	extern void smp_irq_rotate(int cpu);
-	int stuck = INIT_STUCK;
 
 #ifdef __SMP_PROF__
 	int_count[cpu][irq]++;
 #endif
-
-	smp_irq_rotate(cpu);
+	/* Only rotate on lower priority IRQ's (scsi, ethernet, etc.). */
+	if(irq < 10)
+		smp_irq_rotate(cpu);
 	hardirq_enter(cpu);
 	while(global_irq_lock) {
 		if((unsigned char) cpu == global_irq_holder) {
 			printk("YEEEE Local interrupts enabled, global disabled\n");
 			break;
 		}
-		STUCK;
 		barrier();
 	}
 }
@@ -707,12 +664,12 @@ int request_irq(unsigned int irq,
  */
 unsigned long probe_irq_on(void)
 {
-  return 0;
+	return 0;
 }
 
 int probe_irq_off(unsigned long mask)
 {
-  return 0;
+	return 0;
 }
 
 /* djhr
