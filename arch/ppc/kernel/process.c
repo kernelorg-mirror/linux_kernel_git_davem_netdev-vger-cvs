@@ -155,10 +155,10 @@ switch_to(struct task_struct *prev, struct task_struct *new)
 #endif
 
 #ifdef SHOW_TASK_SWITCHES
-	printk("%s/%d -> %s/%d NIP %08lx cpu %d depth %d/%d\n",
+	printk("%s/%d -> %s/%d NIP %08lx cpu %d sfr %d lock %x\n",
 	       prev->comm,prev->pid,
 	       new->comm,new->pid,new->tss.regs->nip,new->processor,
-	       prev->lock_depth,new->lock_depth);
+	       new->tss.smp_fork_ret,scheduler_lock.lock);
 #endif
 #ifdef __SMP__
 	/* avoid complexity of lazy save/restore of fpu
@@ -166,7 +166,10 @@ switch_to(struct task_struct *prev, struct task_struct *new)
 	 */
 	if ( prev->tss.regs->msr & MSR_FP )
 		smp_giveup_fpu(prev);
-	
+
+	if ( new->tss.smp_fork_ret )
+		printk("%s/%d will clear scheduler lock (now %d)\n",
+		       current->comm,current->pid,scheduler_lock.lock);
 	/* be noisy about processor changes for debugging -- Cort */
 	if ( (new->last_processor != NO_PROC_ID) &&
 	     (new->last_processor != new->processor) )
@@ -272,39 +275,22 @@ copy_thread(int nr, unsigned long clone_flags, unsigned long usp,
 	 * copy fpu info - assume lazy fpu switch now always
 	 *  -- Cort
 	 */
+#ifdef __SMP__
+	if ( regs->msr & MSR_FP )
+		smp_giveup_fpu(current);
+#else	
 	if ( last_task_used_math == current )
 		giveup_fpu();
+#endif	  
 
 	memcpy(&p->tss.fpr, &current->tss.fpr, sizeof(p->tss.fpr));
 	p->tss.fpscr = current->tss.fpscr;
 	childregs->msr &= ~MSR_FP;
 
 #ifdef __SMP__
-	p->tss.smp_fork_ret = 1;
-#endif /* __SMP__ */
-	
-	/*
-	 * I haven't completely debugged this yet so I'm using
-	 * a long in the TSS struct to see if we need to drop the
-	 * scheduler_lock in _switch() -- Cort
-	 */
-#if 0/*def __SMP__*/
-	/*
-	 * On return from fork to user mode in SMP we return to ret_from_smpfork()
-	 * first, which gives up our scheduler_lock and returns normally
-	 * after that. -- Cort
-	 */
-	if ( 0 /*user_mode(regs)*/ )
-	{
-		extern unsigned long ret_from_smpfork[];
-		       
-		p->tss.regs = (ulong)p->tss.ksp - sizeof(struct pt_regs);
-		p->tss.ksp = (ulong)p->tss.regs - STACK_FRAME_OVERHEAD;
-		*p->tss.regs = *childregs;
-		p->tss.regs->nip = (ulong) ret_from_smpfork;
-		p->tss.regs->msr = MSR_KERNEL;
-		p->tss.regs->gpr[1] = (ulong)childregs - STACK_FRAME_OVERHEAD;
-	}
+	if ( (p->pid != 0) || !(clone_flags & CLONE_PID) )
+		p->tss.smp_fork_ret = 1;
+	p->last_processor = NO_PROC_ID;
 #endif /* __SMP__ */
 	return 0;
 }
