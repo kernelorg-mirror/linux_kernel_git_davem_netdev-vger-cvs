@@ -8,6 +8,9 @@
 ** for more details.
 **
 ** History:
+**	11 Jun 1997 Fix for unpadded gzipped ramdisks with bootinfo interface
+**		    version 1.0 (Geert, Roman)
+**	31 May 1997 restrict ST-RAM with parameter -S (Juergen)
 **	01 Feb 1997 Implemented kernel decompression (Roman)
 **	28 Nov 1996 Fixed and tested previous change (James)
 **	27 Nov 1996 Compatibility with bootinfo interface version 1.0 (Geert)
@@ -45,7 +48,6 @@
 #include <ctype.h>
 #include "sysvars.h"
 #include <osbind.h>
-#include <sys/types.h>
 #include <sys/file.h>
 
 /* linux specific include files */
@@ -91,6 +93,7 @@ struct bi_record record;
 
 u_long *cookiejar;
 u_long userstk;
+u_long maxSTram = 0;
 
 /* getcookie -- function to get the value of the given cookie. */
 static int getcookie(char *cookie, u_long *value)
@@ -110,7 +113,7 @@ static int getcookie(char *cookie, u_long *value)
 static void usage(void)
 {
     fprintf(stderr, "Usage:\n"
-	    "\tbootstrap [-dst] [-k kernel_executable] [-r ramdisk_file]"
+	    "\tbootstrap [-dst] [-k kernel_executable] [-r ramdisk_file] [-S max_STRAM (kByte)]"
 	    " [option...]\n");
     exit(EXIT_FAILURE);
 }
@@ -416,7 +419,7 @@ int main(int argc, char *argv[])
     kernel_name = "vmlinux";
 
     /* print the startup message */
-    puts("\fLinux/68k Atari Bootstrap version 2.2"
+    puts("\fLinux/68k Atari Bootstrap version 2.4"
 #ifdef USE_BOOTP
 	 " (with BOOTP)"
 #endif
@@ -432,7 +435,7 @@ int main(int argc, char *argv[])
     bi.machtype = MACH_ATARI;
 
     /* check arguments */
-    while ((ch = getopt(argc, argv, "bdtsk:r:")) != EOF)
+    while ((ch = getopt(argc, argv, "bdtsk:r:S:")) != EOF)
 	switch (ch) {
 	  case 'd':
 	    debugflag = 1;
@@ -452,6 +455,12 @@ int main(int argc, char *argv[])
 	    break;
 	  case 'b':
 	    prefer_bootp = 0;
+	    break;
+	  case 'S':
+	    maxSTram = atol(optarg);
+	    if (maxSTram < 256)
+		maxSTram = 256;
+	    maxSTram *= 1024;
 	    break;
 	  case '?':
 	  default:
@@ -616,7 +625,7 @@ int main(int argc, char *argv[])
 	}
 
         bi.memory[i].addr = 0;
-        bi.memory[i].size = *phystop & ~(MB - 1);
+        bi.memory[i].size = maxSTram ? maxSTram : *phystop & ~(MB - 1);
         ST_ramsize = bi.memory[i].size / MB;
         i++;
         printf("ST-RAM: %ld Mb\n", ST_ramsize );
@@ -1055,7 +1064,7 @@ int main(int argc, char *argv[])
 	  {
 	    for (i = 0; i < kexec_elf.e_phnum; i++)
 	      {
-		printf ("Kernel segment %d at %#lx, size %ld\n", i,
+		printf ("Kernel segment %d at %#lx, size %d\n", i,
 			start_mem + kernel_phdrs[i].p_vaddr - PAGE_SIZE,
 			kernel_phdrs[i].p_memsz);
 	      }
@@ -1071,7 +1080,7 @@ int main(int argc, char *argv[])
 	  }
 	printf ("\nboot_info is at %#lx\n",
 		start_mem + kernel_size);
-	printf ("\nKernel entry is %#lx\n",
+	printf ("\nKernel entry is %#x\n",
 		elf_kernel ? kexec_elf.e_entry : kexec.a_entry);
 	printf ("ramdisk dest top is %#lx\n", bi.ramdisk.addr + rd_size);
 	printf ("ramdisk lower limit is %#lx\n",
@@ -1299,7 +1308,7 @@ static int create_compat_bootinfo(void)
 	compat_bootinfo.cputype |= COMPAT_FPU_68040;
     else if (bi.fputype & FPU_68060)
 	compat_bootinfo.cputype |= COMPAT_FPU_68060;
-    else {
+    else if (bi.fputype) {
 	printf("FPU type 0x%08lx not supported by kernel\n", bi.fputype);
 	return(0);
     }
@@ -1314,6 +1323,7 @@ static int create_compat_bootinfo(void)
 	compat_bootinfo.memory[i].size = bi.memory[i].size;
     }
     if (bi.ramdisk.size) {
+	bi.ramdisk.addr &= 0xfffffc00;
 	compat_bootinfo.ramdisk_size = (bi.ramdisk.size+1023)/1024;
 	compat_bootinfo.ramdisk_addr = bi.ramdisk.addr;
     } else {

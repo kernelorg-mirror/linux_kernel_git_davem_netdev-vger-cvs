@@ -27,23 +27,18 @@
 /* MS-DOS "device special files" */
 
 static const char *reserved_names[] = {
-#ifndef CONFIG_ATARI /* GEMDOS is less stupid */
     "CON     ","PRN     ","NUL     ","AUX     ",
     "LPT1    ","LPT2    ","LPT3    ","LPT4    ",
     "COM1    ","COM2    ","COM3    ","COM4    ",
-#endif
     NULL };
 
 
 /* Characters that are undesirable in an MS-DOS file name */
   
 static char bad_chars[] = "*?<>|\"";
-#ifdef CONFIG_ATARI
-/* GEMDOS is less restrictive */
-static char bad_if_strict[] = " ";
-#else
-static char bad_if_strict[] = "+=,; ";
-#endif
+static char bad_if_strict_pc[] = "+=,; ";
+static char bad_if_strict_atari[] = " "; /* GEMDOS is less restrictive */
+#define	bad_if_strict (atari ? bad_if_strict_atari : bad_if_strict_pc)
 
 void msdos_put_super(struct super_block *sb)
 {
@@ -81,7 +76,7 @@ struct super_block *msdos_read_super(struct super_block *sb,void *data, int sile
 
 
 /***** Formats an MS-DOS file name. Rejects invalid names. */
-static int msdos_format_name(char conv,const char *name,int len,
+static int msdos_format_name(int atari,char conv,const char *name,int len,
 	char *res,int dot_dirs,char dotsOK)
 	/* conv is relaxed/normal/strict, name is proposed name,
 	 * len is the length of the proposed name, res is the result name,
@@ -100,15 +95,15 @@ static int msdos_format_name(char conv,const char *name,int len,
 		return 0;
 	}
 	if (name[0] == '.') {  /* dotfile because . and .. already done */
-		if (!dotsOK) return -EINVAL;
+		if (dotsOK) {
+			name++; len--;
+		}
+		else if (!atari) return -EINVAL;
 		/* Get rid of dot - test for it elsewhere */
-		name++; len--;
 	}
-#ifndef CONFIG_ATARI
-	space = 1; /* disallow names that _really_ start with a dot */
-#else
-	space = 0; /* GEMDOS does not care */
-#endif
+	/* disallow names that _really_ start with a dot for MS-DOS, GEMDOS does
+	 * not care */
+	space = !atari;
 	c = 0;
 	for (walk = res; len && walk-res < 8; walk++) {
 	    	c = *name++;
@@ -156,8 +151,10 @@ static int msdos_format_name(char conv,const char *name,int len,
 		if (conv == 's' && len) return -EINVAL;
 	}
 	while (walk-res < MSDOS_NAME) *walk++ = ' ';
-	for (reserved = reserved_names; *reserved; reserved++)
-		if (!strncmp(res,*reserved,8)) return -EINVAL;
+	if (!atari)
+		/* GEMDOS is less stupid and has no reserved names */
+		for (reserved = reserved_names; *reserved; reserved++)
+			if (!strncmp(res,*reserved,8)) return -EINVAL;
 	return 0;
 }
 
@@ -172,7 +169,8 @@ static int msdos_find(struct inode *dir,const char *name,int len,
 	char scantype;
 
 	dotsOK = MSDOS_SB(dir->i_sb)->options.dotsOK;
-	res = msdos_format_name(MSDOS_SB(dir->i_sb)->options.name_check,
+	res = msdos_format_name(MSDOS_SB(dir->i_sb)->options.atari,
+				MSDOS_SB(dir->i_sb)->options.name_check,
 				name,len, msdos_name,1,dotsOK);
 	if (res < 0)
 		return -ENOENT;
@@ -310,7 +308,8 @@ int msdos_create(struct inode *dir,const char *name,int len,int mode,
 	int ino,res,is_hid;
 
 	if (!dir) return -ENOENT;
-	if ((res = msdos_format_name(MSDOS_SB(dir->i_sb)->options.name_check,
+	if ((res = msdos_format_name(MSDOS_SB(dir->i_sb)->options.atari,
+				     MSDOS_SB(dir->i_sb)->options.name_check,
 				     name,len,msdos_name,0,
 				     MSDOS_SB(dir->i_sb)->options.dotsOK)) < 0) {
 		iput(dir);
@@ -437,7 +436,8 @@ int msdos_mkdir(struct inode *dir,const char *name,int len,int mode)
 	char msdos_name[MSDOS_NAME];
 	int ino,res,is_hid;
 
-	if ((res = msdos_format_name(MSDOS_SB(dir->i_sb)->options.name_check,
+	if ((res = msdos_format_name(MSDOS_SB(dir->i_sb)->options.atari,
+				     MSDOS_SB(dir->i_sb)->options.name_check,
 				     name,len,msdos_name,0,
 				     MSDOS_SB(dir->i_sb)->options.dotsOK)) < 0) {
 		iput(dir);
@@ -755,11 +755,13 @@ int msdos_rename(struct inode *old_dir,const char *old_name,int old_len,
 	int old_ino,error;
 	int is_hid,old_hid; /* if new file and old file are hidden */
 
-	if ((error = msdos_format_name(MSDOS_SB(old_dir->i_sb)->options.name_check,
+	if ((error = msdos_format_name(MSDOS_SB(old_dir->i_sb)->options.atari,
+				       MSDOS_SB(old_dir->i_sb)->options.name_check,
 				       old_name,old_len,old_msdos_name,1,
 				       MSDOS_SB(old_dir->i_sb)->options.dotsOK))
 	    < 0) goto rename_done;
-	if ((error = msdos_format_name(MSDOS_SB(new_dir->i_sb)->options.name_check,
+	if ((error = msdos_format_name(MSDOS_SB(new_dir->i_sb)->options.atari,
+				       MSDOS_SB(new_dir->i_sb)->options.name_check,
 				       new_name,new_len,new_msdos_name,0,
 				       MSDOS_SB(new_dir->i_sb)->options.dotsOK))
 	    < 0) goto rename_done;
