@@ -65,7 +65,6 @@ extern void zs_kgdb_hook(int tty_num);
 static void ohare_init(void);
 
 __pmac
-
 int
 pmac_get_cpuinfo(char *buffer)
 {
@@ -146,6 +145,7 @@ pmac_get_cpuinfo(char *buffer)
 #include "../../../drivers/scsi/sd.h"
 #include "../../../drivers/scsi/hosts.h"
 
+__init
 kdev_t sd_find_target(void *host, int tgt)
 {
     Scsi_Disk *dp;
@@ -163,6 +163,7 @@ kdev_t sd_find_target(void *host, int tgt)
  * Dummy mksound function that does nothing.
  * The real one is in the dmasound driver.
  */
+__pmac
 static void
 pmac_mksound(unsigned int hz, unsigned int ticks)
 {
@@ -341,6 +342,7 @@ __initfunc(void find_boot_device(void))
 }
 
 /* can't be initfunc - can be called whenever a disk is first accessed */
+__pmac
 void note_bootable_part(kdev_t dev, int part)
 {
 	static int found_boot = 0;

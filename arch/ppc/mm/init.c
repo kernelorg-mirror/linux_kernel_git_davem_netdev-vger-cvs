@@ -1,5 +1,5 @@
 /*
- *  $Id: init.c,v 1.126 1998/10/10 12:16:10 geert Exp $
+ *  $Id: init.c,v 1.127 1998/10/11 06:09:11 paulus Exp $
  *
  *  PowerPC version 
  *    Copyright (C) 1995-1996 Gary Thomas (gdt@linuxppc.org)
@@ -904,7 +904,10 @@ __initfunc(void free_initmem(void))
 	switch (_machine)
 	{
 	case _MACH_Pmac:
+		FREESEC(__prep_begin,__prep_end,num_prep_pages);
+		break;
 	case _MACH_chrp:
+		FREESEC(__pmac_begin,__pmac_end,num_pmac_pages);
 		FREESEC(__prep_begin,__prep_end,num_prep_pages);
 		break;
 	case _MACH_prep:
