@@ -620,7 +620,7 @@ __initfunc(static void smp_setup_percpu_timer(void))
 			wrpr	%%g0, 15, %%pil
 			b,pt	%%xcc, etrap_irq
 			 rd	%%pc, %%g7
-			call	cmp_percpu_timer_interrupt
+			call	smp_percpu_timer_interrupt
 			 add	%%sp, %0, %%o0
 			b,pt	%%xcc, rtrap
 			 clr	%%l6
