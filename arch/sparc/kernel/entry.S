@@ -685,6 +685,15 @@ C_LABEL(sys_execve):
 	 nop
 
 	.align	4
+	.globl	C_LABEL(sys_pipe)
+C_LABEL(sys_pipe):
+	call	C_LABEL(sparc_pipe)
+	 add	%sp, STACKFRAME_SZ, %o0		! pt_regs *regs arg
+
+	b	C_LABEL(ret_sys_call)
+	 nop
+
+	.align	4
 	.globl	C_LABEL(sys_sigreturn)
 C_LABEL(sys_sigreturn):
 	call	C_LABEL(do_sigreturn)
@@ -759,7 +768,7 @@ linux_sparc_syscall:
 	wr	%l0, PSR_ET, %psr	/* Turn on traps + interrupts */
 	WRITE_PAUSE
 
-#if 1 /* Trace all system calls... */
+#if 0 /* Trace all system calls... */
 	add	%sp, STACKFRAME_SZ, %o0
 	call	C_LABEL(syscall_trace_entry)
 	 nop
@@ -822,7 +831,7 @@ C_LABEL(ret_sys_call):
 	st	%l1, [%sp + STACKFRAME_SZ + PT_PC]
 	st	%l2, [%sp + STACKFRAME_SZ + PT_NPC]
 
-#if 1 /* Trace all system calls... */
+#if 0 /* Trace all system calls... */
 	add	%sp, STACKFRAME_SZ, %o0
 	call	C_LABEL(syscall_trace_exit)
 	 nop

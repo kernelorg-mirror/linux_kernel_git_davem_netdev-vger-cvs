@@ -30,20 +30,18 @@ asmlinkage unsigned long sys_getpagesize(void)
  * sys_pipe() is the normal C calling standard for creating
  * a pipe. It's not the way unix tranditionally does this, though.
  */
-asmlinkage int sys_pipe(unsigned long * fildes)
+asmlinkage void sparc_pipe(struct pt_regs *regs)
 {
 	int fd[2];
 	int error;
 
-	error = verify_area(VERIFY_WRITE,fildes,8);
-	if (error)
-		return error;
 	error = do_pipe(fd);
-	if (error)
-		return error;
-	put_fs_long(fd[0],0+fildes);
-	put_fs_long(fd[1],1+fildes);
-	return 0;
+	if (error) {
+		regs->u_regs[UREG_I0] = error;
+	} else {
+		regs->u_regs[UREG_I0] = fd[0];
+		regs->u_regs[UREG_I1] = fd[1];
+	}
 }
 
 /*
