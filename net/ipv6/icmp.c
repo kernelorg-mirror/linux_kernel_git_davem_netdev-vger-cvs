@@ -5,7 +5,7 @@
  *	Authors:
  *	Pedro Roque		<roque@di.fc.ul.pt>
  *
- *	$Id: icmp.c,v 1.16 1998-04-30 16:24:22 freitag Exp $
+ *	$Id: icmp.c,v 1.17 1998-05-01 10:31:41 davem Exp $
  *
  *	Based on net/ipv4/icmp.c
  *
@@ -161,9 +161,10 @@ int sysctl_icmpv6_time = 1*HZ;
 static inline int icmpv6_xrlim_allow(struct sock *sk, int type,
 				     struct flowi *fl)
 {
+#if 0
 	struct dst_entry *dst; 
 	int allow = 0;
-
+#endif
 	/* Informational messages are not limited. */
 	if (type & 0x80)
 		return 1; 
