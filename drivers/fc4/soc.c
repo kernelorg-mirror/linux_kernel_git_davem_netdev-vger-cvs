@@ -606,7 +606,7 @@ static inline void soc_init(struct linux_sbus_device *sdev, int no)
 		return;
 	}
 
-	SOD(("SOC uses IRQ%d\n", __irq_itoa(irq)))
+	SOD(("SOC uses IRQ%s\n", __irq_itoa(irq)))
 	
 	s->port[0].fc.irq = irq;
 	s->port[1].fc.irq = irq;

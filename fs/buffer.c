@@ -24,10 +24,6 @@
  * - RMK
  */
 
-/* Added 32k buffer block sizes - these are required older ARM systems.
- * - RMK
- */
-
 #include <linux/sched.h>
 #include <linux/kernel.h>
 #include <linux/major.h>
