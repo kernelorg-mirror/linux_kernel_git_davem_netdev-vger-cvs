@@ -547,7 +547,7 @@ static void mace_interrupt(int irq, void *dev_id, struct pt_regs *regs)
     mace_handle_misc_intrs(mp, intr);
 
     i = mp->tx_empty;
-    while (intr & XMTINT) {	/* was mb->pr & XMTSV */
+    while (mb->pr & XMTSV) {
 	del_timer(&mp->tx_timeout);
 	mp->timeout_active = 0;
 	/*
