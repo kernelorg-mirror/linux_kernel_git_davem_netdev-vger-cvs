@@ -1,4 +1,4 @@
-/* $Id: memscan.S,v 1.3 1996-09-07 21:55:46 davem Exp $
+/* $Id: memscan.S,v 1.4 1996-09-08 02:01:20 davem Exp $
  * memscan.S: Optimized memscan for the Sparc.
  *
  * Copyright (C) 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -14,6 +14,7 @@
 	.text
 	.align	4
 	.globl	C_LABEL(__memscan_zero), C_LABEL(__memscan_generic)
+	.globl	C_LABEL(memscan)
 C_LABEL(__memscan_zero):
 	/* %o0 = addr, %o1 = size */
 	cmp	%o1, 0
@@ -113,6 +114,7 @@ mzero_found_it:
 	retl
 	 sub	%o0, 2, %o0
 
+C_LABEL(memscan):
 C_LABEL(__memscan_generic):
 	/* %o0 = addr, %o1 = c, %o2 = size */
 	cmp	%o2, 0
