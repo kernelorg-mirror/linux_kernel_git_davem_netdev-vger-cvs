@@ -224,7 +224,6 @@ scrdown(int currcons, unsigned int t, unsigned int b, int nr)
 		nr = b - t - 1;
 	if (b > video_num_lines || t >= b || nr < 1)
 		return;
-	has_scrolled = 1;
 	if (IS_FG && sw->con_scroll(vc_cons[currcons].d, t, b, SM_DOWN, nr))
 		return;
 	s = (unsigned short *) (origin+video_size_row*(b-nr-1));
@@ -2343,7 +2342,6 @@ void do_blank_screen(int nopowersave)
 
 	currcons = fg_console;
 	save_screen();
-	has_scrolled = 0;
 	sw->con_blank(1);
 	console_blanked = fg_console + 1;
 

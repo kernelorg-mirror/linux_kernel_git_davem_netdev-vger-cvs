@@ -38,7 +38,6 @@
 #define decim		(vc_cons[currcons].d->vc_decim)
 #define deccolm		(vc_cons[currcons].d->vc_deccolm)
 #define need_wrap	(vc_cons[currcons].d->vc_need_wrap)
-#define has_scrolled	(vc_cons[currcons].d->vc_has_scrolled)
 #define kmalloced	(vc_cons[currcons].d->vc_kmalloced)
 #define report_mouse	(vc_cons[currcons].d->vc_report_mouse)
 #define color		(vc_cons[currcons].d->vc_color)
