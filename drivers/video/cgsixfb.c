@@ -1,4 +1,4 @@
-/* $Id: cgsixfb.c,v 1.4 1998-07-21 10:36:53 jj Exp $
+/* $Id: cgsixfb.c,v 1.5 1998-07-21 14:50:42 jj Exp $
  * cgsixfb.c: CGsix (GX,GXplus) frame buffer driver
  *
  * Copyright (C) 1996,1998 Jakub Jelinek (jj@ultra.linux.cz)
@@ -592,10 +592,7 @@ __initfunc(char *cgsixfb_init(struct fb_info_sbusfb *fb))
 	strcpy(fb->info.modename, "CGsix");
 		
 	strcpy(fix->id, "CGsix");
-	fix->smem_start = (char *)phys + CG6_RAM_OFFSET;
 	fix->line_length = fb->var.xres_virtual;
-	fix->mmio_start = (char *)phys + CG6_FBC_OFFSET;
-	fix->mmio_len = PAGE_SIZE;
 	fix->accel = FB_ACCEL_SUN_CGSIX;
 	
 	var->accel_flags = FB_ACCELF_TEXT;
@@ -648,7 +645,12 @@ __initfunc(char *cgsixfb_init(struct fb_info_sbusfb *fb))
 	default: p = "i386"; break;
 	}
 	                                                                        
-	sprintf(idstring, "cgsix at %02x.%08lx TEC Rev %x CPU %s Rev %x", fb->iospace, phys, 
+	sprintf(idstring, 
+#ifdef __sparc_v9__
+		    "cgsix at %016lx TEC Rev %x CPU %s Rev %x", phys, 
+#else	
+		    "cgsix at %x.%08lx TEC Rev %x CPU %s Rev %x", fb->iospace, phys, 
+#endif
 		    (fb->s.cg6.thc->thc_misc >> CG6_THC_MISC_REV_SHIFT) & CG6_THC_MISC_REV_MASK,
 		    p, conf >> CG6_FHC_REV_SHIFT & CG6_FHC_REV_MASK);
 		    

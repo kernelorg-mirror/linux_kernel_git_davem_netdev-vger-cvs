@@ -942,6 +942,7 @@ __initfunc(static void sbusfb_init_fb(int node, int parent, int fbtype,
 	
 	type->fb_height = h = prom_getintdefault(node, "height", 900);
 	type->fb_width  = w = prom_getintdefault(node, "width", 1152);
+sizechange:
 	type->fb_depth  = depth = (fbtype == FBTYPE_SUN2BW) ? 1 : 8;
 	linebytes = prom_getintdefault(node, "linebytes", w * depth / 8);
 	type->fb_size   = PAGE_ALIGN((linebytes) * h);
@@ -990,7 +991,7 @@ __initfunc(static void sbusfb_init_fb(int node, int parent, int fbtype,
 	fb->cursor.hwsize.fbx = 32;
 	fb->cursor.hwsize.fby = 32;
 	
-	if (depth > 1)
+	if (depth > 1 && !fb->color_map)
 		fb->color_map = kmalloc(256 * 3, GFP_ATOMIC);
 		
 	switch(fbtype) {
@@ -1028,6 +1029,9 @@ __initfunc(static void sbusfb_init_fb(int node, int parent, int fbtype,
 		kfree(fb);
 		return;
 	}
+	
+	if (p == SBUSFBINIT_SIZECHANGE)
+		goto sizechange;
 
 	disp->dispsw = &fb->dispsw;
 	if (fb->setcursor)

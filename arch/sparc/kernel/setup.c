@@ -1,4 +1,4 @@
-/*  $Id: setup.c,v 1.96 1998-07-21 10:36:17 jj Exp $
+/*  $Id: setup.c,v 1.97 1998-07-21 14:50:36 jj Exp $
  *  linux/arch/sparc/kernel/setup.c
  *
  *  Copyright (C) 1995  David S. Miller (davem@caip.rutgers.edu)
@@ -47,7 +47,7 @@
 
 struct screen_info screen_info = {
 	0, 0,			/* orig-x, orig-y */
-	{ 0, 0, },		/* unused */
+	0,			/* unused */
 	0,			/* orig-video-page */
 	0,			/* orig-video-mode */
 	128,			/* orig-video-cols */

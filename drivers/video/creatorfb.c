@@ -1,4 +1,4 @@
-/* $Id: creatorfb.c,v 1.7 1998-07-21 10:36:48 jj Exp $
+/* $Id: creatorfb.c,v 1.8 1998-07-21 14:50:43 jj Exp $
  * creatorfb.c: Creator/Creator3D frame buffer driver
  *
  * Copyright (C) 1997,1998 Jakub Jelinek (jj@ultra.linux.cz)
@@ -471,11 +471,8 @@ __initfunc(char *creatorfb_init(struct fb_info_sbusfb *fb))
 	strcpy(fb->info.modename, "Creator");
 		
 	strcpy(fix->id, "Creator");
-	fix->smem_start = (char *)(regs[0].phys_addr) + FFB_DFB24_POFF;
 	fix->visual = FB_VISUAL_DIRECTCOLOR;
 	fix->line_length = 8192;
-	fix->mmio_start = (char *)(regs[0].phys_addr) + FFB_FBC_REGS_POFF;
-	fix->mmio_len = PAGE_SIZE;
 	fix->accel = FB_ACCEL_SUN_CREATOR;
 	
 	var->bits_per_pixel = 32;

@@ -24,6 +24,18 @@ struct fb_info_cgsix {
 	struct cg6_tec *tec;
 	volatile u32 *fhc;
 };
+struct fb_info_bwtwo {
+	struct bw2_regs *regs;
+};
+struct fb_info_cgthree {
+	struct cg3_regs *regs;
+};
+struct fb_info_tcx {
+	struct bt_regs *bt;
+	struct tcx_thc *thc;
+	struct tcx_tec *tec;
+	u32 *cplane;
+};
 
 struct cg_cursor {
 	short	enable;         /* cursor is enabled */
@@ -56,6 +68,9 @@ struct fb_info_sbusfb {
 	union {
 		struct fb_info_creator ffb;
 		struct fb_info_cgsix cg6;
+		struct fb_info_bwtwo bw2;
+		struct fb_info_cgthree cg3;
+		struct fb_info_tcx tcx;
 	} s;
 	unsigned char *color_map;
 	struct cg_cursor cursor;
@@ -104,3 +119,5 @@ extern char *cgfourteenfb_init(struct fb_info_sbusfb *);
 #define sbusfbinfod(disp) ((struct fb_info_sbusfb *)(disp->fb_info))
 #define sbusfbinfo(info) ((struct fb_info_sbusfb *)(info))
 #define CM(i, j) [3*(i)+(j)]
+
+#define SBUSFBINIT_SIZECHANGE ((char *)-1)
