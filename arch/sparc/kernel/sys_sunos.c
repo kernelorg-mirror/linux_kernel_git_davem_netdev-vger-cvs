@@ -13,6 +13,7 @@
 #include <linux/mman.h>
 #include <linux/errno.h>
 #include <linux/mm.h>
+#include <linux/fs.h>
 #include <linux/resource.h>
 #include <linux/signal.h>
 #include <linux/uio.h>
@@ -433,4 +434,88 @@ asmlinkage int sunos_pathconf(char *path, int name)
 asmlinkage void sunos_nop(void)
 {
 	return;
+}
+
+/* SunOS mount/umount. */
+#define SMNT_RDONLY       1
+#define SMNT_NOSUID       2
+#define SMNT_NEWTYPE      4
+#define SMNT_GRPID        8
+#define SMNT_REMOUNT      16
+#define SMNT_NOSUB        32
+#define SMNT_MULTI        64
+#define SMNT_SYS5         128
+
+struct ufs_mntargs {
+	char *dev_name;
+};
+
+struct lo_mntargs {
+	char *dev_name;
+};
+
+struct ext2_mntargs {
+	char *dev_name;
+};
+
+struct iso9660_mntargs {
+	char *dev_name;
+};
+
+struct minix_mntargs {
+	char *dev_name;
+};
+
+struct ext_mntargs {
+	char *dev_name;
+};
+
+struct msdos_mntargs {
+	char *dev_name;
+};
+
+struct xiafs_mntargs {
+	char *dev_name;
+};
+
+extern asmlinkage int sys_mount(char *, char *, char *, unsigned long, void *);
+
+asmlinkage int
+sunos_mount(char *type, char *dir, int flags, void *data)
+{
+	int linux_flags = MS_MGC_MSK; /* new semantics */
+	int error;
+	char *dev_fname = 0;
+
+	if(flags & SMNT_REMOUNT)
+		linux_flags |= MS_REMOUNT;
+	if(flags & SMNT_RDONLY)
+		linux_flags |= MS_RDONLY;
+	if(flags & SMNT_NOSUID)
+		linux_flags |= MS_NOSUID;
+	error = verify_area(VERIFY_READ, type, 16);
+	if(error)
+		return error;
+	if(strcmp(type, "ext2") == 0) {
+		dev_fname = (((struct ext2_mntargs *) data)->dev_name);
+	} else if(strcmp(type, "iso9660") == 0) {
+		dev_fname = (((struct iso9660_mntargs *) data)->dev_name);
+	} else if(strcmp(type, "minix") == 0) {
+		dev_fname = (((struct minix_mntargs *) data)->dev_name);
+	} else if(strcmp(type, "ext") == 0) {
+		dev_fname = (((struct ext_mntargs *) data)->dev_name);
+	} else if(strcmp(type, "xiafs") == 0) {
+		dev_fname = (((struct xiafs_mntargs *) data)->dev_name);
+	} else if(strcmp(type, "ufs") == 0) {
+		printk("Warning: UFS filesystem mounts unsupported.\n");
+		return -ENODEV;
+	} else if(strcmp(type, "proc")) {
+		return -ENODEV;
+	}
+	if(error)
+		return error;
+	error = sys_mount(dev_fname, dir, type, linux_flags, NULL);
+	printk("sys_mount(type<%s>, device<%s>) returns %d\n",
+	       type, dev_fname, error);
+	return error;
 }
