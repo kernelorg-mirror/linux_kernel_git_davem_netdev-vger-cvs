@@ -1,5 +1,5 @@
 /*
- * $Id: prom.c,v 1.37 1998/09/07 09:53:12 geert Exp $
+ * $Id: prom.c,v 1.38 1998/09/16 23:26:34 paulus Exp $
  *
  * Procedures for interfacing to the Open Firmware PROM on
  * Power Macintosh computers.
@@ -97,7 +97,7 @@ static unsigned long inspect_node(phandle, struct device_node *, unsigned long,
 				  unsigned long, struct device_node ***);
 static unsigned long finish_node(struct device_node *, unsigned long,
 				 interpret_func *);
-static void relocate_nodes(unsigned long base);
+static void relocate_nodes(void);
 static unsigned long check_display(unsigned long);
 static int prom_next_node(phandle *);
 
@@ -226,12 +226,13 @@ prom_init(int r3, int r4, prom_entry pp)
 	if ( r3 == 0x61707573 )
 		return;
 
-	/* If we came here from BootX, copy the command line
-	 * and device tree and return. */
+	/* If we came here from BootX, clear the screen,
+	 * set up some pointers and return. */
 	if (r3 == 0x426f6f58 && pp == NULL) {
 		boot_infos_t *bi = (boot_infos_t *) r4;
 		unsigned int *screen;
 		int nw, ln;
+		unsigned long space;
 
 		/* first clear the screen */
 		for (ln = 0; ln < bi->dispDeviceRect[3]; ++ln) {
@@ -242,26 +243,11 @@ prom_init(int r3, int r4, prom_entry pp)
 				*screen++ = 0;
 		}
 
-		/* copy the kernel command line */
-		if (bi->kernelParamsOffset != 0) {
-			strncpy(RELOC(cmd_line),
-				(char *)(r4 + bi->kernelParamsOffset),
-				sizeof(cmd_line));
-		}
-
-		/* append the boot_infos to the kernel image */
-		mem = (unsigned long) RELOC(klimit) + offset;
-		memmove((void *)mem, bi, sizeof(boot_infos_t));
-		RELOC(boot_infos) = (boot_infos_t *) (mem - offset);
-		mem += sizeof(boot_infos_t);
-
-		/* append the device tree copy to the kernel image */
-		memmove((void *)mem, (void *)(r4 + bi->deviceTreeOffset),
-			bi->deviceTreeSize);
-		RELOC(allnodes) = (struct device_node *) (mem + 4 - offset);
-		relocate_nodes(mem - offset);
-		mem += bi->deviceTreeSize;
-		RELOC(klimit) = (char *) (mem - offset);
+		RELOC(boot_infos) = PTRUNRELOC(bi);
+		space = bi->deviceTreeOffset + bi->deviceTreeSize;
+		if (bi->ramDisk)
+			space = bi->ramDisk + bi->ramDiskSize;
+		RELOC(klimit) = PTRUNRELOC((char *) bi + space);
 		return;
 	}
 
@@ -541,6 +527,8 @@ finish_device_tree(void)
 {
 	unsigned long mem = (unsigned long) klimit;
 
+	if (boot_infos)
+		relocate_nodes();
 	mem = finish_node(allnodes, mem, NULL);
 	printk(KERN_INFO "device tree used %lu bytes\n",
 	       mem - (unsigned long) allnodes);
@@ -605,20 +593,19 @@ finish_node(struct device_node *np, unsigned long mem_start,
  * Name Registry, it is in the format we use but all of the pointers
  * are offsets from the start of the tree.
  * This procedure updates the pointers.
- * It is called early on, before we are copied to the final location.
  */
 __openfirmware
-static void relocate_nodes(unsigned long base)
+static void relocate_nodes(void)
 {
-	unsigned long offset = reloc_offset();
+	unsigned long base;
 	struct device_node *np;
 	struct property *pp;
 
 #define ADDBASE(x)	(x = (x)? ((typeof (x))((unsigned long)(x) + base)): 0)
 
-	for (np = (struct device_node *) (base + 4);
-	     np != 0; np = np->allnext) {
-		np = PTRRELOC(np);
+	base = (unsigned long) boot_infos + boot_infos->deviceTreeOffset;
+	allnodes = (struct device_node *)(base + 4);
+	for (np = allnodes; np != 0; np = np->allnext) {
 		ADDBASE(np->full_name);
 		ADDBASE(np->properties);
 		ADDBASE(np->parent);
@@ -626,7 +613,6 @@ static void relocate_nodes(unsigned long base)
 		ADDBASE(np->sibling);
 		ADDBASE(np->allnext);
 		for (pp = np->properties; pp != 0; pp = pp->next) {
-			pp = PTRRELOC(pp);
 			ADDBASE(pp->name);
 			ADDBASE(pp->value);
 			ADDBASE(pp->next);

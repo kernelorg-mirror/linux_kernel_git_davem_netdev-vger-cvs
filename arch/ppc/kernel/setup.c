@@ -1,5 +1,5 @@
 /*
- * $Id: setup.c,v 1.101 1998/09/02 17:31:55 geert Exp $
+ * $Id: setup.c,v 1.102 1998/09/16 23:26:39 paulus Exp $
  * Common prep/pmac/chrp boot and setup code.
  */
 
@@ -552,17 +552,22 @@ identify_machine(unsigned long r3, unsigned long r4, unsigned long r5,
 		 * are used for initrd_start and initrd_size,
 		 * otherwise they contain 0xdeadbeef.  
 		 */
+		cmd_line[0] = 0;
 		if (r3 >= 0x4000 && r3 < 0x800000 && r4 == 0) {
-			cmd_line[0] = 0;
 			strncpy(cmd_line, (char *)r3 + KERNELBASE,
 				sizeof(cmd_line));
 		} else if (boot_infos != 0) {
 			/* booted by BootX - check for ramdisk */
+			if (boot_infos->kernelParamsOffset != 0)
+				strncpy(cmd_line, (char *) boot_infos
+					+ boot_infos->kernelParamsOffset,
+					sizeof(cmd_line));
 #ifdef CONFIG_BLK_DEV_INITRD
 			if (boot_infos->ramDisk) {
-				initrd_start = KERNELBASE
-					+ (unsigned long) boot_infos->ramDisk;
+				initrd_start = (unsigned long) boot_infos
+					+ boot_infos->ramDisk;
 				initrd_end = initrd_start + boot_infos->ramDiskSize;
+				initrd_below_start_ok = 1;
 			}
 #endif
 		} else {
@@ -783,7 +788,7 @@ __initfunc(void setup_arch(char **cmdline_p,
 		m68k_machtype = MACH_AMIGA;
 		apus_setup_arch(memory_start_p,memory_end_p);
 		break;
-#endif		
+#endif
 	default:
 		printk("Unknown machine %d in setup_arch()\n", _machine);
 	}

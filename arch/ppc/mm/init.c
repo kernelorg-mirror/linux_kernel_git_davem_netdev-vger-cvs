@@ -1,5 +1,5 @@
 /*
- *  $Id: init.c,v 1.120 1998/09/02 17:32:02 geert Exp $
+ *  $Id: init.c,v 1.121 1998/09/13 04:30:26 davem Exp $
  *
  *  PowerPC version 
  *    Copyright (C) 1995-1996 Gary Thomas (gdt@linuxppc.org)
@@ -48,6 +48,7 @@
 #include <asm/8xx_immap.h>
 #include <asm/mbx.h>
 #include <asm/smp.h>
+#include <asm/bootx.h>
 /* APUS includes */
 #include <asm/setup.h>
 #include <asm/amigahw.h>
@@ -71,6 +72,7 @@ unsigned long ioremap_bot;
 unsigned long avail_start;
 struct pgtable_cache_struct quicklists;
 struct mem_info memory[NUM_MEMINFO];
+extern boot_infos_t *boot_infos;
 
 void MMU_init(void);
 static void *MMU_get_page(void);
@@ -998,17 +1000,16 @@ __initfunc(void MMU_init(void))
 
 /*
  * Find some memory for setup_arch to return.
- * We use the last chunk of available memory as the area
+ * We use the largest chunk of available memory as the area
  * that setup_arch returns, making sure that there are at
  * least 32 pages unused before this for MMU_get_page to use.
  */
 __initfunc(unsigned long find_available_memory(void))
 {
-	int i;
+	int i, rn;
 	unsigned long a, free;
 	unsigned long start, end;
 
-	free = 0;
 	if (_machine == _MACH_mbx) {
 		/* Return the first, not the last region, because we
                  * may not yet have properly initialized the additonal
@@ -1019,12 +1020,17 @@ __initfunc(unsigned long find_available_memory(void))
                 return avail_start;
         }
 	
-	for (i = 0; i < phys_avail.n_regions - 1; ++i) {
+	rn = 0;
+	for (i = 1; i < phys_avail.n_regions; ++i)
+		if (phys_avail.regions[i].size > phys_avail.regions[rn].size)
+			rn = i;
+	free = 0;
+	for (i = 0; i < rn; ++i) {
 		start = phys_avail.regions[i].address;
 		end = start + phys_avail.regions[i].size;
 		free += (end & PAGE_MASK) - PAGE_ALIGN(start);
 	}
-	a = PAGE_ALIGN(phys_avail.regions[i].address);
+	a = PAGE_ALIGN(phys_avail.regions[rn].address);
 	if (free < 32 * PAGE_SIZE)
 		a += 32 * PAGE_SIZE - free;
 	avail_start = (unsigned long) __va(a);
@@ -1082,6 +1088,13 @@ __initfunc(void mem_init(unsigned long start_mem, unsigned long end_mem))
 			clear_bit(PG_reserved, &mem_map[MAP_NR(a)].flags);
 	}
 	phys_avail.n_regions = 0;
+
+	/* if we are booted from BootX with an initial ramdisk,
+	   make sure the ramdisk pages aren't reserved. */
+	if (initrd_start) {
+		for (a = initrd_start; a < initrd_end; a += PAGE_SIZE)
+			clear_bit(PG_reserved, &mem_map[MAP_NR(a)].flags);
+	}
 
 	/* free the prom's memory - no-op on prep */
 	for (i = 0; i < prom_mem.n_regions; ++i) {
@@ -1217,8 +1230,13 @@ __initfunc(unsigned long *pmac_find_end_of_memory(void))
 		phys_mem.n_regions = 1;
 	}
 
-	/* record which bits the prom is using */
-	get_mem_prop("available", &phys_avail);
+	if (boot_infos == 0) {
+		/* record which bits the prom is using */
+		get_mem_prop("available", &phys_avail);
+	} else {
+		/* booted from BootX - it's all available (after klimit) */
+		phys_avail = phys_mem;
+	}
 	prom_mem = phys_mem;
 	for (i = 0; i < phys_avail.n_regions; ++i)
 		remove_mem_piece(&prom_mem, phys_avail.regions[i].address,
