@@ -99,6 +99,7 @@ struct vesafb_par current_par;
 #define USE_MEMMOVE  2
   
 static vesafb_scroll = USE_REDRAW;
+static struct display_switch vesafb_sw;
 
 /* --------------------------------------------------------------------- */
 
@@ -209,6 +210,7 @@ static void vesafb_set_disp(int con)
 	display->next_line = fix.line_length;
 	display->can_soft_blank = 0;
 	display->inverse = inverse;
+	vesafb_get_var(&display->var, -1, &fb_info);
 
 	switch (video_bpp) {
 #ifdef CONFIG_FBCON_CFB8
@@ -288,7 +290,7 @@ static int vesa_setcolreg(unsigned regno, unsigned red, unsigned green,
 	switch (video_bpp) {
 #ifdef CONFIG_FBCON_CFB8
 	case 8:
-		/* Hmm, can we do it _allways_ this way ??? */
+		/* Hmm, can we do it _always_ this way ??? */
 		outb_p(regno, dac_reg);
 		outb_p(red, dac_val);
 		outb_p(green, dac_val);
@@ -507,8 +509,6 @@ __initfunc(void vesafb_init(void))
 	fb_info.updatevar=&fb_update_var;
 	fb_info.blank=&vesafb_blank;
 	do_fb_set_var(&vesafb_defined,1);
-
-	vesafb_get_var(&disp.var, -1, &fb_info);
 	vesafb_set_disp(-1);
 
 	if (register_framebuffer(&fb_info)<0)
