@@ -739,18 +739,6 @@ unsigned long *prep_find_end_of_memory(void)
 	      h *= 2 )
 		BAT2.batu.bl = (BAT2.batu.bl << 1) | BAT2.batu.bl;
 	/*
-	 * Allow 64k of hash table for every 16MB of memory,
-	 * up to a maximum of 2MB.
-	 */
-	for (h = 64<<10; h < res.TotalMemory / 256 && h < 2<<20; h *= 2)
-		;
-	Hash_size = h;
-	Hash_mask = (h >> 6) - 1;
-	
-	/* align htab on a Hash_size boundry above _end[] */
-	Hash = (PTE *)_ALIGN( (unsigned long)&_end, Hash_size);
-	memset(Hash, Hash_size, 0 );
-	/*
 	 * let ibm get to the device mem from user mode since
 	 * the X for them needs it right now -- Cort
 	 */
@@ -795,6 +783,19 @@ unsigned long *prep_find_end_of_memory(void)
 				 _PAGE_PRESENT| _PAGE_RW|_PAGE_DIRTY|_PAGE_ACCESSED);
 	}
 #endif /* MAP_RAM_WITH_SEGREGS */
+	
+	/*
+	 * Allow 64k of hash table for every 16MB of memory,
+	 * up to a maximum of 2MB.
+	 */
+	for (h = 64<<10; h < res.TotalMemory / 256 && h < 2<<20; h *= 2)
+		;
+	Hash_size = h;
+	Hash_mask = (h >> 6) - 1;
+	
+	/* align htab on a Hash_size boundry above _end[] */
+	Hash = (PTE *)_ALIGN( (unsigned long)&_end, Hash_size);
+	memset(Hash, Hash_size, 0 );
 	
 	printk("Total memory = %ldMB; using %ldkB for hash table (at %p)\n",
 	       res.TotalMemory >> 20, Hash_size >> 10, Hash);

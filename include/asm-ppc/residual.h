@@ -313,5 +313,6 @@ typedef struct _RESIDUAL {
 
 
 extern RESIDUAL res;
+void print_residual_device_info(void);
 #endif  /* ndef _RESIDUAL_ */
 
