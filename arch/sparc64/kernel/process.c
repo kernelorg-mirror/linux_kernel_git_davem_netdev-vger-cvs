@@ -1,4 +1,4 @@
-/*  $Id: process.c,v 1.132 2002-02-10 15:08:08 ecd Exp $
+/*  $Id: process.c,v 1.133 2002-02-11 04:47:29 davem Exp $
  *  arch/sparc64/kernel/process.c
  *
  *  Copyright (C) 1995, 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -367,9 +367,9 @@ void show_regs32(struct pt_regs32 *regs)
 	       regs->u_regs[15]);
 }
 
-unsigned long thread_saved_pc(struct task_struct *t)
+unsigned long thread_saved_pc(struct task_struct *tsk)
 {
-	struct thread_info *ti = t->thread_info;
+	struct thread_info *ti = tsk->thread_info;
 	unsigned long ret = 0xdeadbeefUL;
 
 	if (ti && ti->ksp) {
