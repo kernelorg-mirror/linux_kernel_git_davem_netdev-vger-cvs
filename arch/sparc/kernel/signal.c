@@ -1,6 +1,7 @@
-/*  $Id: signal.c,v 1.39 1996-07-18 07:25:52 ecd Exp $
+/*  $Id: signal.c,v 1.40 1996-07-29 20:55:07 miguel Exp $
  *  linux/arch/sparc/kernel/signal.c
  *
+ *  Copyright (C) 1991, 1992  Linus Torvalds
  *  Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
  *  Copyright (C) 1996 Miguel de Icaza (miguel@nuclecu.unam.mx)
  */
