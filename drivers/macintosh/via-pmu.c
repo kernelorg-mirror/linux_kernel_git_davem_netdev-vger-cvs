@@ -100,7 +100,7 @@ static int pmu_queue_request(struct adb_request *req);
 static void pmu_start(void);
 static void via_pmu_interrupt(int irq, void *arg, struct pt_regs *regs);
 static int pmu_adb_send_request(struct adb_request *req, int sync);
-static int pmu_adb_autopoll(int on);
+static int pmu_adb_autopoll(int devs);
 static int pmu_reset_bus(void);
 static void send_byte(int x);
 static void recv_byte(void);
@@ -286,11 +286,12 @@ pmu_adb_send_request(struct adb_request *req, int sync)
 
 /* Enable/disable autopolling */
 static int
-pmu_adb_autopoll(int on)
+pmu_adb_autopoll(int devs)
 {
 	struct adb_request req;
 
-	if (on) {
+	if (devs) {
+		adb_dev_map = devs;
 		pmu_request(&req, NULL, 5, PMU_ADB_CMD, 0, 0x86,
 			    adb_dev_map >> 8, adb_dev_map);
 		pmu_adb_flags = 2;
@@ -309,7 +310,7 @@ pmu_reset_bus(void)
 {
 	struct adb_request req;
 	long timeout;
-	int save_autopoll = pmu_adb_flags;
+	int save_autopoll = adb_dev_map;
 
 	/* anyone got a better idea?? */
 	pmu_adb_autopoll(0);
@@ -328,7 +329,6 @@ pmu_reset_bus(void)
 		printk(KERN_ERR "pmu_reset_bus: pmu_queue_request failed\n");
 		return 0;
 	}
-//	pmu_request(&req, NULL, 5, PMU_ADB_CMD, 0, 3, 0, 0);
 	while (!req.complete)
 		pmu_poll();
 	timeout = 100000;
@@ -342,7 +342,7 @@ pmu_reset_bus(void)
 	}
 
 	if (save_autopoll != 0)
-		pmu_adb_autopoll(1);
+		pmu_adb_autopoll(save_autopoll);
 		
 	return 1;
 }
@@ -415,7 +415,10 @@ pmu_send_request(struct adb_request *req)
 			req->nbytes = 5;
 			for (i = 1; i <= 4; ++i)
 				req->data[i] = req->data[i+1];
-			req->reply_len = 0;
+			req->reply_len = 3;
+			req->reply[0] = CUDA_PACKET;
+			req->reply[1] = 0;
+			req->reply[2] = CUDA_SET_TIME;
 			return pmu_queue_request(req);
 		}
 		break;
@@ -942,7 +945,7 @@ int powerbook_sleep(void)
 	notifier_call_chain(&sleep_notifier_list, PBOOK_WAKE, NULL);
 
 	/* reenable ADB autopoll */
-	pmu_adb_autopoll(1);
+	pmu_adb_autopoll(adb_dev_map);
 
 	/* Turn on the screen backlight, if it was on before */
 	if (save_backlight)
