@@ -19,6 +19,9 @@
  * Maintainers:
  *   CG    Christoph Goos (cgoos@syskonnect.de)
  *
+ * Contributors:
+ *   DM    David S. Miller
+ *
  * Address all question to:
  *   linux@syskonnect.de
  *
@@ -52,20 +55,20 @@
  *		26-Oct-99	CG	Fixed compilation error on 2.2.13
  *		12-Nov-99	CG	Source code release
  *		22-Nov-99	CG	Included in kernel source.
+ *		07-May-00	DM	64 bit fixes, new dma interface
  *
  * Compilation options (-Dxxx):
  *              DRIVERDEBUG     print lots of messages to log file
  *              DUMPPACKETS     print received/transmitted packets to logfile
  * 
- * Limitations:
- *	I changed the driver to support memory mapped I/O, so it
- *	might run on non-x86 architectures (not tested).
- *	But the hardware module does not yet support 64 bit OS'es.
+ * Tested cpu architectures:
+ *	- i386
+ *	- sparc64
  */
 
 /* Version information string - should be updated prior to */
 /* each new release!!! */
-#define VERSION		"2.05"
+#define VERSION		"2.06"
 
 static const char *boot_msg = 
 	"SysKonnect FDDI PCI Adapter driver v" VERSION " for\n"
@@ -1472,7 +1475,7 @@ static void send_queued_packets(struct s_smc *smc)
 					     skb->len, PCI_DMA_TODEVICE);
 		if (frame_status & LAN_TX) {
 			txd->txd_os.skb = skb;			// save skb
-			txd->txd_os.dummy = (long) dma_address;	// save dma mapping
+			txd->txd_os.dma_addr = dma_address;	// save dma mapping
 		}
 		hwm_tx_frag(smc, skb->data, dma_address, skb->len,
                       frame_status | FIRST_FRAG | LAST_FRAG | EN_IRQ_EOF);
@@ -1757,12 +1760,12 @@ void dma_complete(struct s_smc *smc, volatile union s_fp_descr *descr, int flag)
 		volatile struct s_smt_fp_rxd *r = &descr->r;
 
 		/* If SKB is NULL, we used the local buffer. */
-		if (r->rxd_os.skb && r->rxd_os.dummy) {
+		if (r->rxd_os.skb && r->rxd_os.dma_addr) {
 			int MaxFrameSize = bp->MaxFrameSize;
 
-			pci_unmap_single(&bp->pdev, (dma_addr_t) r->rxd_os.dummy,
+			pci_unmap_single(&bp->pdev, r->rxd_os.dma_addr,
 					 MaxFrameSize, PCI_DMA_FROMDEVICE);
-			r->rxd_os.dummy = 0;
+			r->rxd_os.dma_addr = 0;
 		}
 	}
 }				// dma_complete
@@ -1796,9 +1799,9 @@ void mac_drv_tx_complete(struct s_smc *smc, volatile struct s_smt_fp_txd *txd)
 	txd->txd_os.skb = NULL;
 
 	// release the DMA mapping
-	pci_unmap_single(&smc->os.pdev, (dma_addr_t) txd->txd_os.dummy,
+	pci_unmap_single(&smc->os.pdev, txd->txd_os.dma_addr,
 			 skb->len, PCI_DMA_TODEVICE);
-	txd->txd_os.dummy = 0;
+	txd->txd_os.dma_addr = 0;
 
 	smc->os.MacStat.tx_packets++;	// Count transmitted packets.
 	smc->os.MacStat.tx_bytes+=skb->len;	// Count bytes
@@ -2017,7 +2020,7 @@ void mac_drv_requeue_rxd(struct s_smc *smc, volatile struct s_smt_fp_rxd *rxd,
 							v_addr,
 							MaxFrameSize,
 							PCI_DMA_FROMDEVICE);
-				rxd->rxd_os.dummy = (long) b_addr;
+				rxd->rxd_os.dma_addr = b_addr;
 			} else {
 				// no skb available, use local buffer
 				PRINTK("Queueing invalid buffer!\n");
@@ -2033,7 +2036,7 @@ void mac_drv_requeue_rxd(struct s_smc *smc, volatile struct s_smt_fp_rxd *rxd,
 						v_addr,
 						MaxFrameSize,
 						PCI_DMA_FROMDEVICE);
-			rxd->rxd_os.dummy = (long) b_addr;
+			rxd->rxd_os.dma_addr = b_addr;
 		}
 		hwm_rx_frag(smc, v_addr, b_addr, MaxFrameSize,
 			    FIRST_FRAG | LAST_FRAG);
@@ -2088,7 +2091,7 @@ void mac_drv_fill_rxd(struct s_smc *smc)
 						v_addr,
 						MaxFrameSize,
 						PCI_DMA_FROMDEVICE);
-			rxd->rxd_os.dummy = (long) b_addr;
+			rxd->rxd_os.dma_addr = b_addr;
 		} else {
 			// no skb available, use local buffer
 			// System has run out of buffer memory, but we want to
@@ -2144,7 +2147,7 @@ void mac_drv_clear_rxd(struct s_smc *smc, volatile struct s_smt_fp_rxd *rxd,
 			skfddi_priv *bp = (skfddi_priv *) & smc->os;
 			int MaxFrameSize = bp->MaxFrameSize;
 
-			pci_unmap_single(&bp->pdev, (dma_addr_t) rxd->rxd_os.dummy,
+			pci_unmap_single(&bp->pdev, rxd->rxd_os.dma_addr,
 					 MaxFrameSize, PCI_DMA_FROMDEVICE);
 
 			dev_kfree_skb(skb);
