@@ -1,4 +1,4 @@
-/* $Id: zs.c,v 1.48 1999-10-13 11:48:27 jj Exp $
+/* $Id: zs.c,v 1.49 1999-10-18 00:50:05 zaitcev Exp $
  * zs.c: Zilog serial port driver for the Sparc.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -1923,7 +1923,7 @@ int zs_open(struct tty_struct *tty, struct file * filp)
 
 static void show_serial_version(void)
 {
-	char *revision = "$Revision: 1.48 $";
+	char *revision = "$Revision: 1.49 $";
 	char *version, *p;
 
 	version = strchr(revision, ' ');
@@ -2171,9 +2171,9 @@ static struct sun_zslayout * __init get_zs(int chip)
 					prom_printf(
 					      "WHOOPS:  proplen for %s "
 					      "was %d, need multiple of "
-					      "%d\n", "address", len,
+					      "%d\n", "intr", len,
 					      sizeof(struct linux_prom_irqs));
-					panic("zilog: address property");
+					panic("zilog: intr property");
 				}
 				if(!irq) {
 					irq = zilog_irq = tmp_irq[0].pri;
