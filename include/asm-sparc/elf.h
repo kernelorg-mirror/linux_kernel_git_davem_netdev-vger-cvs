@@ -1,4 +1,4 @@
-/* $Id: elf.h,v 1.10 1997-09-25 02:21:17 davem Exp $ */
+/* $Id: elf.h,v 1.11 1997-09-26 18:37:32 tdyas Exp $ */
 #ifndef __ASMSPARC_ELF_H
 #define __ASMSPARC_ELF_H
 
@@ -26,7 +26,7 @@ typedef unsigned long elf_fpregset_t;
  */
 #define ELF_ARCH	EM_SPARC
 #define ELF_CLASS	ELFCLASS32
-#define ELF_DATA	ELFDATA2MSB;
+#define ELF_DATA	ELFDATA2MSB
 
 #define USE_ELF_CORE_DUMP
 #define ELF_EXEC_PAGESIZE	4096

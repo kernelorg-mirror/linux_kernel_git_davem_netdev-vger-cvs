@@ -1,4 +1,4 @@
-/* $Id: elf.h,v 1.11 1997-09-25 02:21:28 davem Exp $ */
+/* $Id: elf.h,v 1.12 1997-09-26 18:37:36 tdyas Exp $ */
 #ifndef __ASM_SPARC64_ELF_H
 #define __ASM_SPARC64_ELF_H
 
@@ -22,7 +22,7 @@ typedef unsigned long elf_fpregset_t;
 #ifndef ELF_ARCH
 #define ELF_ARCH		EM_SPARC64
 #define ELF_CLASS		ELFCLASS64
-#define ELF_DATA		ELFDATA2MSB;
+#define ELF_DATA		ELFDATA2MSB
 #endif
 
 #ifndef ELF_FLAGS_INIT
