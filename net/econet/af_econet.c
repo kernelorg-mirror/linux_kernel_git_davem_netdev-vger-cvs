@@ -892,7 +892,7 @@ foundit:
 	tx_result(skb->sk, eb->cookie, result);
 	skb_unlink(skb);
 	spin_unlock_irqrestore(&aun_queue_lock, flags);
-	skb_free(skb);
+	kfree_skb(skb);
 }
 
 /*
@@ -969,7 +969,7 @@ static void ab_cleanup(unsigned long h)
 			tx_result(skb->sk, eb->cookie, 
 				  ECTYPE_TRANSMIT_NOT_PRESENT);
 			skb_unlink(skb);
-			skb_free(skb);
+			kfree_skb(skb);
 		}
 		skb = newskb;
 	}
