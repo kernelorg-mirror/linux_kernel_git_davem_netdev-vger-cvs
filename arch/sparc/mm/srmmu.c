@@ -1,4 +1,4 @@
-/* $Id: srmmu.c,v 1.112 1996-12-03 08:44:48 jj Exp $
+/* $Id: srmmu.c,v 1.113 1996-12-06 05:54:58 davem Exp $
  * srmmu.c:  SRMMU specific routines for memory management.
  *
  * Copyright (C) 1995 David S. Miller  (davem@caip.rutgers.edu)
@@ -933,7 +933,12 @@ struct task_struct *srmmu_alloc_task_struct(void)
 
 unsigned long srmmu_alloc_kernel_stack(struct task_struct *tsk)
 {
-	return __get_free_pages(GFP_KERNEL, 1, 0);
+	unsigned long kstk = __get_free_pages(GFP_KERNEL, 1, 0);
+
+	if(!kstk)
+		kstk = (unsigned long) vmalloc(PAGE_SIZE << 1);
+
+	return kstk;
 }
 
 static void srmmu_free_task_struct(struct task_struct *tsk)
@@ -943,7 +948,10 @@ static void srmmu_free_task_struct(struct task_struct *tsk)
 
 static void srmmu_free_kernel_stack(unsigned long stack)
 {
-	free_pages(stack, 1);
+	if(stack < VMALLOC_START)
+		free_pages(stack, 1);
+	else
+		vfree((char *)stack);
 }
 
 /* Tsunami flushes.  It's page level tlb invalidation is not very
