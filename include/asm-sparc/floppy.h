@@ -205,7 +205,11 @@ static void sun_82077_fd_outb(unsigned char value, int port)
  */
 char *pdma_vaddr;
 unsigned long pdma_size;
-int doing_pdma = 0;
+volatile int doing_pdma = 0;
+
+/* This is software state */
+char *pdma_base = 0;
+unsigned long pdma_areasize;
 
 /* Common routines to all controller types on the Sparc. */
 static inline void virtual_dma_init(void)
@@ -216,6 +220,10 @@ static inline void virtual_dma_init(void)
 static inline void sun_fd_disable_dma(void)
 {
 	doing_pdma = 0;
+	if (pdma_base) {
+		mmu_unlockarea(pdma_base, pdma_areasize);
+		pdma_base = 0;
+	}
 }
 
 static inline void sun_fd_set_dma_mode(int mode)
@@ -245,8 +253,9 @@ static inline void sun_fd_set_dma_count(int length)
 
 static inline void sun_fd_enable_dma(void)
 {
-	/* We're about to let it rip, lock any tlb entries necessary. */
 	pdma_vaddr = mmu_lockarea(pdma_vaddr, pdma_size);
+	pdma_base = pdma_vaddr;
+	pdma_areasize = pdma_size;
 }
 
 /* Our low-level entry point in arch/sparc/kernel/entry.S */
