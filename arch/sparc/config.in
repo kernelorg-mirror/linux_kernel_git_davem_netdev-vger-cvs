@@ -1,4 +1,4 @@
-# $Id: config.in,v 1.27 1996-11-26 10:59:26 davem Exp $
+# $Id: config.in,v 1.28 1996-12-07 21:38:42 miguel Exp $
 # For a description of the syntax of this configuration file,
 # see the Configure script.
 #
@@ -62,6 +62,7 @@ bool 'Multiple devices driver support' CONFIG_BLK_DEV_MD
 if [ "$CONFIG_BLK_DEV_MD" = "y" ]; then
   tristate '   Linear (append) mode' CONFIG_MD_LINEAR
   tristate '   RAID-0 (striping) mode' CONFIG_MD_STRIPED
+  tristate '   RAID-1 (mirroring) mode' CONFIG_MD_MIRRORING
 fi
 
 tristate 'RAM disk support' CONFIG_BLK_DEV_RAM
