@@ -52,6 +52,147 @@
 
 unsigned long high_memory = 0;
 
+#ifdef __sparc__
+
+/* You can't get much faster than these routines without
+ * some kind of hardware assisted operation.
+ */
+static inline void zero_aligned_page(unsigned long page)
+{
+	int tmp = 16;
+
+	__asm__ __volatile__("mov 0, %%g2\n\t"
+			     "mov 0, %%g3\n\t"
+			     "1:\n\t"
+			     "std %%g2, [%0]\n\t"
+			     "std %%g2, [%0 + 0x8]\n\t"
+			     "std %%g2, [%0 + 0x10]\n\t"
+			     "std %%g2, [%0 + 0x18]\n\t"
+			     "std %%g2, [%0 + 0x20]\n\t"
+			     "std %%g2, [%0 + 0x28]\n\t"
+			     "std %%g2, [%0 + 0x30]\n\t"
+			     "std %%g2, [%0 + 0x38]\n\t"
+			     "std %%g2, [%0 + 0x40]\n\t"
+			     "std %%g2, [%0 + 0x48]\n\t"
+			     "std %%g2, [%0 + 0x50]\n\t"
+			     "std %%g2, [%0 + 0x58]\n\t"
+			     "std %%g2, [%0 + 0x60]\n\t"
+			     "std %%g2, [%0 + 0x68]\n\t"
+			     "std %%g2, [%0 + 0x70]\n\t"
+			     "std %%g2, [%0 + 0x78]\n\t"
+			     "std %%g2, [%0 + 0x80]\n\t"
+			     "std %%g2, [%0 + 0x88]\n\t"
+			     "std %%g2, [%0 + 0x90]\n\t"
+			     "std %%g2, [%0 + 0x98]\n\t"
+			     "std %%g2, [%0 + 0xa0]\n\t"
+			     "std %%g2, [%0 + 0xa8]\n\t"
+			     "std %%g2, [%0 + 0xb0]\n\t"
+			     "std %%g2, [%0 + 0xb8]\n\t"
+			     "std %%g2, [%0 + 0xc0]\n\t"
+			     "std %%g2, [%0 + 0xc8]\n\t"
+			     "std %%g2, [%0 + 0xd0]\n\t"
+			     "std %%g2, [%0 + 0xd8]\n\t"
+			     "std %%g2, [%0 + 0xe0]\n\t"
+			     "std %%g2, [%0 + 0xe8]\n\t"
+			     "std %%g2, [%0 + 0xf0]\n\t"
+			     "std %%g2, [%0 + 0xf8]\n\t"
+			     "subcc %1, 1, %1\n\t"
+			     "bne 1b\n\t"
+			     " add %0, 0x100, %0\n\t" :
+			     "=&r" (page), "=&r" (tmp) :
+			     "0" (page), "1" (tmp) :
+			     "g2", "g3");
+}
+
+static inline void copy_aligned_pages(unsigned long dst, unsigned long src)
+{
+	int tmp = 16;
+
+	__asm__ __volatile__("1:\n\t"
+			     "ldd [%1], %%g2\n\t"
+			     "ldd [%1 + 0x8], %%g4\n\t"
+			     "ldd [%1 + 0x10], %%g6\n\t"
+			     "std %%g2, [%0]\n\t"
+			     "std %%g4, [%0 + 0x8]\n\t"
+			     "std %%g6, [%0 + 0x10]\n\t"
+			     "ldd [%1 + 0x18], %%g2\n\t"
+			     "ldd [%1 + 0x20], %%g4\n\t"
+			     "ldd [%1 + 0x28], %%g6\n\t"
+			     "std %%g2, [%0 + 0x18]\n\t"
+			     "std %%g4, [%0 + 0x20]\n\t"
+			     "std %%g6, [%0 + 0x28]\n\t"
+			     "ldd [%1 + 0x30], %%g2\n\t"
+			     "ldd [%1 + 0x38], %%g4\n\t"
+			     "ldd [%1 + 0x40], %%g6\n\t"
+			     "std %%g2, [%0 + 0x30]\n\t"
+			     "std %%g4, [%0 + 0x38]\n\t"
+			     "std %%g6, [%0 + 0x40]\n\t"
+			     "ldd [%1 + 0x48], %%g2\n\t"
+			     "ldd [%1 + 0x50], %%g4\n\t"
+			     "ldd [%1 + 0x58], %%g6\n\t"
+			     "std %%g2, [%0 + 0x48]\n\t"
+			     "std %%g4, [%0 + 0x50]\n\t"
+			     "std %%g6, [%0 + 0x58]\n\t"
+			     "ldd [%1 + 0x60], %%g2\n\t"
+			     "ldd [%1 + 0x68], %%g4\n\t"
+			     "ldd [%1 + 0x70], %%g6\n\t"
+			     "std %%g2, [%0 + 0x60]\n\t"
+			     "std %%g4, [%0 + 0x68]\n\t"
+			     "std %%g6, [%0 + 0x70]\n\t"
+			     "ldd [%1 + 0x78], %%g2\n\t"
+			     "ldd [%1 + 0x80], %%g4\n\t"
+			     "ldd [%1 + 0x88], %%g6\n\t"
+			     "std %%g2, [%0 + 0x78]\n\t"
+			     "std %%g4, [%0 + 0x80]\n\t"
+			     "std %%g6, [%0 + 0x88]\n\t"
+			     "ldd [%1 + 0x90], %%g2\n\t"
+			     "ldd [%1 + 0x98], %%g4\n\t"
+			     "ldd [%1 + 0xa0], %%g6\n\t"
+			     "std %%g2, [%0 + 0x90]\n\t"
+			     "std %%g4, [%0 + 0x98]\n\t"
+			     "std %%g6, [%0 + 0xa0]\n\t"
+			     "ldd [%1 + 0xa8], %%g2\n\t"
+			     "ldd [%1 + 0xb0], %%g4\n\t"
+			     "ldd [%1 + 0xb8], %%g6\n\t"
+			     "std %%g2, [%0 + 0xa8]\n\t"
+			     "std %%g4, [%0 + 0xb0]\n\t"
+			     "std %%g6, [%0 + 0xb8]\n\t"
+			     "ldd [%1 + 0xc0], %%g2\n\t"
+			     "ldd [%1 + 0xc8], %%g4\n\t"
+			     "ldd [%1 + 0xd0], %%g6\n\t"
+			     "std %%g2, [%0 + 0xc0]\n\t"
+			     "std %%g4, [%0 + 0xc8]\n\t"
+			     "std %%g6, [%0 + 0xd0]\n\t"
+			     "ldd [%1 + 0xd8], %%g2\n\t"
+			     "ldd [%1 + 0xe0], %%g4\n\t"
+			     "ldd [%1 + 0xe8], %%g6\n\t"
+			     "std %%g2, [%0 + 0xd8]\n\t"
+			     "std %%g4, [%0 + 0xe0]\n\t"
+			     "std %%g6, [%0 + 0xe8]\n\t"
+			     "ldd [%1 + 0xf0], %%g2\n\t"
+			     "ldd [%1 + 0xf8], %%g4\n\t"
+			     "std %%g2, [%0 + 0xf0]\n\t"
+			     "std %%g4, [%0 + 0xf8]\n\t"
+			     "subcc %2, 1, %2\n\t"
+			     "add %0, 0x100, %0\n\t"
+			     "bne 1b\n\t"
+			     "add %1, 0x100, %1\n\t" :
+			     "=&r" (dst), "=&r" (src), "=&r" (tmp) :
+			     "0" (dst), "1" (src), "2" (tmp) :
+			     "g2", "g3", "g4", "g5", "g6", "g7");
+}
+
+static inline void copy_page(unsigned long from, unsigned long to)
+{
+	if (from == ZERO_PAGE) {
+		zero_aligned_page(to);
+		return;
+	}
+	copy_aligned_pages(to, from);
+}
+
+#else
+
 /*
  * We special-case the C-O-W ZERO_PAGE, because it's such
  * a common occurrence (no need to read the page to know
@@ -65,6 +206,8 @@ static inline void copy_page(unsigned long from, unsigned long to)
 	}
 	memcpy((void *) to, (void *) from, PAGE_SIZE);
 }
+
+#endif
 
 #define USER_PTRS_PER_PGD (TASK_SIZE / PGDIR_SIZE)
 

@@ -1,4 +1,4 @@
-/* $Id: string.h,v 1.17 1995-12-10 06:25:48 davem Exp $
+/* $Id: string.h,v 1.18 1996-03-17 07:36:41 davem Exp $
  * string.h: External definitions for optimized assembly string
  *           routines for the Linux Kernel.
  *
@@ -11,5 +11,6 @@
 #define __HAVE_ARCH_BCOPY
 #define __HAVE_ARCH_MEMMOVE
 #define __HAVE_ARCH_MEMCPY
+#define __HAVE_ARCH_MEMSET
 
 #endif /* !(__SPARC_STRING_H__) */
