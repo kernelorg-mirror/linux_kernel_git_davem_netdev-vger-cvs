@@ -188,10 +188,10 @@ sun4c_mk_pte(unsigned long page, pgprot_t pgprot)
 }
 
 void
-sun4c_pgd_set(pgd_t * pgdp, pte_t * ptep)
+sun4c_pgd_set(pgd_t * pgdp, pmd_t * pmdp)
 {
 	pgd_val(*pgdp) = (_SUN4C_PAGE_TABLE & _SUN4C_PGD_MMU_MASK);
-	pgd_val(*pgdp) |= (((((unsigned long) ptep)) >>
+	pgd_val(*pgdp) |= (((((unsigned long) pmdp)) >>
 			    (_SUN4C_PGD_PAGE_SHIFT)) & _SUN4C_PGD_PFN_MASK);
 }
 
