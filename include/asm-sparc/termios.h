@@ -1,4 +1,4 @@
-/* $Id: termios.h,v 1.17 1996-05-27 20:55:12 ecd Exp $ */
+/* $Id: termios.h,v 1.18 1996-06-09 16:32:31 miguel Exp $ */
 #ifndef _SPARC_TERMIOS_H
 #define _SPARC_TERMIOS_H
 
@@ -62,14 +62,27 @@ struct winsize {
 
 #ifdef __KERNEL__
 
+/*
+ * c_cc characters in the termio structure.  Oh, how I love being
+ * backwardly compatible.  Notice that character 4 and 5 are
+ * interpreted differently depending on whether ICANON is set in
+ * c_lflag.  If it's set, they are used as _VEOF and _VEOL, otherwise
+ * as _VMIN and V_TIME.  This is for compatibility with OSF/1 (which
+ * is compatible with sysV)...
+ */
+#define _VMIN	4
+#define _VTIME	5
+
+
 #include <linux/string.h>
 
 /*	intr=^C		quit=^\		erase=del	kill=^U
-	eof/vmin=\1	eol/vtime=\0	eol2=\0		sxtc=\0
+	eof=^D		eol=\0		eol2=\0		sxtc=\0
 	start=^Q	stop=^S		susp=^Z		dsusp=^Y
 	reprint=^R	discard=^U	werase=^W	lnext=^V
+	vmin=\1         vtime=\0
 */
-#define INIT_C_CC "\003\034\177\025\001\000\000\000\021\023\032\031\022\025\027\026"
+#define INIT_C_CC "\003\034\177\025\004\000\000\000\021\023\032\031\022\025\027\026\001\000"
 
 /*
  * Translate a "termio" structure into a "termios". Ugh.
@@ -83,11 +96,13 @@ extern inline void trans_from_termio(struct termio * termio,
 	SET_LOW_BITS(termios->c_cflag, termio->c_cflag);
 	SET_LOW_BITS(termios->c_lflag, termio->c_lflag);
 #undef SET_LOW_BITS
-	memcpy(termios->c_cc, termio->c_cc, NCC);
+	memcpy (termios->c_cc, termio->c_cc, NCC);
 }
 
 /*
  * Translate a "termios" structure into a "termio". Ugh.
+ *
+ * Note the "fun" _VMIN overloading.
  */
 extern inline void trans_to_termio(struct termios * termios,
 	struct termio * termio)
@@ -98,6 +113,48 @@ extern inline void trans_to_termio(struct termios * termios,
 	termio->c_lflag = termios->c_lflag;
 	termio->c_line	= termios->c_line;
 	memcpy(termio->c_cc, termios->c_cc, NCC);
+	if (!(termios->c_lflag & ICANON)) {
+		termio->c_cc[_VMIN]  = termios->c_cc[VMIN];
+		termio->c_cc[_VTIME] = termios->c_cc[VTIME];
+	}
+}
+
+extern inline void termios_to_userland(struct termios *dest, struct termios *source)
+{
+	dest->c_iflag = source->c_iflag;
+	dest->c_oflag = source->c_oflag;
+	dest->c_cflag = source->c_cflag;
+	dest->c_lflag = source->c_lflag;
+	dest->c_line  = source->c_line;
+	memcpy(dest->c_cc, source->c_cc, NCCS);
+	if (!(source->c_lflag & ICANON)){
+		dest->c_cc [_VMIN] = source->c_cc [VMIN];
+		dest->c_cc [_VTIME] = source->c_cc [VTIME];
+	} else {
+		dest->c_cc [VEOF]  = source->c_cc [VEOF];
+		dest->c_cc [VEOL]  = source->c_cc [VEOL];
+	}
+}
+
+/*
+ * termios to termios handling SunOS overloading of eof,eol/vmin,vtime
+ */
+extern inline void termios_from_userland(struct termios * source,
+	struct termios * dest)
+{
+	dest->c_iflag = source->c_iflag;
+	dest->c_oflag = source->c_oflag;
+	dest->c_cflag = source->c_cflag;
+	dest->c_lflag = source->c_lflag;
+	dest->c_line  = source->c_line;
+	memcpy (dest->c_cc, source->c_cc, NCCS);
+	if (dest->c_lflag & ICANON){
+		dest->c_cc [VEOF] = source->c_cc [VEOF];
+		dest->c_cc [VEOL] = source->c_cc [VEOL];
+	} else {
+		dest->c_cc[VMIN]  = source->c_cc[_VMIN];
+		dest->c_cc[VTIME] = source->c_cc[_VTIME];
+	}
 }
 
 #endif	/* __KERNEL__ */
