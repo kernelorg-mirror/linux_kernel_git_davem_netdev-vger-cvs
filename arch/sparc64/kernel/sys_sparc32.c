@@ -1,4 +1,4 @@
-/* $Id: sys_sparc32.c,v 1.14 1997-05-21 12:02:49 jj Exp $
+/* $Id: sys_sparc32.c,v 1.15 1997-05-23 09:35:37 jj Exp $
  * sys_sparc32.c: Conversion between 32bit and 64bit native syscalls.
  *
  * Copyright (C) 1997 Jakub Jelinek (jj@sunsite.mff.cuni.cz)
@@ -48,7 +48,6 @@ extern asmlinkage unsigned long sys_mmap(unsigned long addr, unsigned long len, 
 extern asmlinkage int sys_bdflush(int func, long data);
 extern asmlinkage int sys_uselib(const char * library);
 extern asmlinkage long sys_fcntl(unsigned int fd, unsigned int cmd, unsigned long arg);
-extern asmlinkage int sys_ioctl(unsigned int fd, unsigned int cmd, unsigned long arg);
 extern asmlinkage int sys_mknod(const char * filename, int mode, dev_t dev);
 extern asmlinkage int sys_mkdir(const char * pathname, int mode);
 extern asmlinkage int sys_rmdir(const char * pathname);
@@ -556,13 +555,6 @@ asmlinkage long sys32_fcntl(unsigned int fd, unsigned int cmd, u32 arg)
 	default:
 		return sys_fcntl(fd, cmd, (unsigned long)arg);
 	}
-}
-
-/* Conversion of args should be probably done in all the locations where it is handled,
-   using if (current->tss.flags & SPARC_FLAG_32BIT */
-asmlinkage int sys32_ioctl(unsigned int fd, unsigned int cmd, u32 arg)
-{
-	return sys_ioctl(fd, cmd, (unsigned long)arg);
 }
 
 asmlinkage int sys32_mknod(u32 filename, int mode, __kernel_dev_t32 dev)
@@ -1988,17 +1980,128 @@ asmlinkage int sys32_nfsservctl(int cmd, u32 argp, u32 resp)
 }
 
 /*
+ * count32() counts the number of arguments/envelopes
+ */
+static int count32(u32 * argv)
+{
+	int i = 0;
+
+	if (argv != NULL) {
+		for (;;) {
+			u32 p; int error;
+
+			error = get_user(p,argv);
+			if (error) return error;
+			if (!p) break;
+			argv++; i++;
+		}
+	}
+	return i;
+}
+
+/*
+ * 'copy_string32()' copies argument/envelope strings from user
+ * memory to free pages in kernel mem. These are in a format ready
+ * to be put directly into the top of new user memory.
+ */
+static unsigned long
+copy_strings32(int argc,u32 * argv,unsigned long *page,
+	       unsigned long p)
+{
+	u32 str;
+
+	if (!p) return 0;	/* bullet-proofing */
+	while (argc-- > 0) {
+		int len;
+		unsigned long pos;
+
+		get_user(str, argv+argc);
+		if (!str) panic("VFS: argc is wrong");
+		len = strlen_user((char *)A(str));	/* includes the '\0' */
+		if (p < len)	/* this shouldn't happen - 128kB */
+			return 0;
+		p -= len; pos = p;
+		while (len) {
+			char *pag;
+			int offset, bytes_to_copy;
+
+			offset = pos % PAGE_SIZE;
+			if (!(pag = (char *) page[pos/PAGE_SIZE]) &&
+			    !(pag = (char *) page[pos/PAGE_SIZE] =
+			      (unsigned long *) get_free_page(GFP_USER)))
+				return 0;
+			bytes_to_copy = PAGE_SIZE - offset;
+			if (bytes_to_copy > len)
+				bytes_to_copy = len;
+			copy_from_user(pag + offset, (char *)A(str), bytes_to_copy);
+			pos += bytes_to_copy;
+			str += bytes_to_copy;
+			len -= bytes_to_copy;
+		}
+	}
+	return p;
+}
+
+/*
+ * sys32_execve() executes a new program.
+ */
+static inline int 
+do_execve32(char * filename, u32 * argv, u32 * envp, struct pt_regs * regs)
+{
+	struct linux_binprm bprm;
+	int retval;
+	int i;
+
+	bprm.p = PAGE_SIZE*MAX_ARG_PAGES-sizeof(void *);
+	for (i=0 ; i<MAX_ARG_PAGES ; i++)	/* clear page-table */
+		bprm.page[i] = 0;
+	retval = open_namei(filename, 0, 0, &bprm.inode, NULL);
+	if (retval)
+		return retval;
+	bprm.filename = filename;
+	bprm.sh_bang = 0;
+	bprm.java = 0;
+	bprm.loader = 0;
+	bprm.exec = 0;
+	bprm.dont_iput = 0;
+	if ((bprm.argc = count32(argv)) < 0)
+		return bprm.argc;
+	if ((bprm.envc = count32(envp)) < 0)
+		return bprm.envc;
+
+	retval = prepare_binprm(&bprm);
+	
+	if(retval>=0) {
+		bprm.p = copy_strings(1, &bprm.filename, bprm.page, bprm.p, 2);
+		bprm.exec = bprm.p;
+		bprm.p = copy_strings32(bprm.envc,envp,bprm.page,bprm.p);
+		bprm.p = copy_strings32(bprm.argc,argv,bprm.page,bprm.p);
+		if (!bprm.p)
+			retval = -E2BIG;
+	}
+
+	if(retval>=0)
+		retval = search_binary_handler(&bprm,regs);
+	if(retval>=0)
+		/* execve success */
+		return retval;
+
+	/* Something went wrong, return the inode and free the argument pages*/
+	if(!bprm.dont_iput)
+		iput(bprm.inode);
+	for (i=0 ; i<MAX_ARG_PAGES ; i++)
+		free_page(bprm.page[i]);
+	return(retval);
+}
+
+/*
  * sparc32_execve() executes a new program after the asm stub has set
  * things up for us.  This should basically do what I want it to.
  */
 asmlinkage int sparc32_execve(struct pt_regs *regs)
 {
         int error, base = 0;
-	int narg, nenv, n;
-	char *argb[10], *envb[10];
         char *filename;
-	char **args, **envp;
-	u32 *x;
 
         /* Check for indirect call. */
         if((u32)regs->u_regs[UREG_G1] == 0)
@@ -2007,60 +2110,12 @@ asmlinkage int sparc32_execve(struct pt_regs *regs)
         error = getname((char *)(unsigned long)(u32)regs->u_regs[base + UREG_I0], &filename);
         if(error)
                 return error;
-	for (narg = 0, x = (u32 *)(unsigned long)(u32)(regs->u_regs[base + UREG_I1]); narg < 10; narg++) {
-		get_user ((unsigned long)argb[narg], x++);
-		if (!argb[narg]) break;
-	}
-	if (narg == 10) {
-		u32 tmp;
-
-		for (;;) {
-			get_user (tmp, x++);
-			if (!tmp) break;
-			narg++;
-		}
-		lock_kernel ();
-		args = (char **)kmalloc ((narg + 1) * sizeof(char *), GFP_KERNEL);
-		if (!args) {
-			unlock_kernel ();
-			return -ENOMEM;
-		}
-		for (n = 0, x = (u32 *)(unsigned long)(u32)(regs->u_regs[base + UREG_I1]); n <= narg; n++)
-			get_user ((unsigned long)args[n], x++);
-	} else
-		args = argb;
-	for (nenv = 0, x = (u32 *)(unsigned long)(u32)(regs->u_regs[base + UREG_I2]); nenv < 10; nenv++) {
-		get_user ((unsigned long)envb[nenv], x++);
-		if (!envb[nenv]) break;
-	}
-	if (nenv == 10) {
-		u32 tmp;
-
-		for (;;) {
-			get_user (tmp, x++);
-			if (!tmp) break;
-			nenv++;
-		}
-		if (narg < 10) lock_kernel ();
-		envp = (char **)kmalloc ((nenv + 1) * sizeof(char *), GFP_KERNEL);
-		if (!envp) {
-			if (narg >= 10)
-				kfree (args);
-			unlock_kernel ();
-			return -ENOMEM;
-		}
-		for (n = 0, x = (u32 *)(unsigned long)(u32)(regs->u_regs[base + UREG_I2]); n <= nenv; n++)
-			get_user ((unsigned long)envp[n], x++);
-	} else
-		envp = envb;
-        error = do_execve(filename, args, envp, regs);
-	if (narg >= 10) kfree (args);
-	if (nenv >= 10) kfree (envp);
-	if (narg >= 10 || nenv >= 10) unlock_kernel ();
+        error = do_execve32(filename,
+        	(u32 *)A((u32)regs->u_regs[base + UREG_I1]),
+        	(u32 *)A((u32)regs->u_regs[base + UREG_I2]), regs);
         putname(filename);
         return error;
 }
-
 
 struct ncp_mount_data32 {
         int version;

@@ -1,4 +1,4 @@
-/* $Id: rtrap.S,v 1.15 1997-05-19 05:58:52 davem Exp $
+/* $Id: rtrap.S,v 1.16 1997-05-23 09:35:41 jj Exp $
  * rtrap.S: Preparing for return from trap on Sparc V9.
  *
  * Copyright (C) 1997 Jakub Jelinek (jj@sunsite.mff.cuni.cz)
@@ -42,10 +42,11 @@ rtrap:
 	andn	%l1, %l4, %l1
 	be,pt	%icc, to_user
 	 andn	%l7, PSTATE_IE, %l7
-3:	ldx	[%sp + STACK_BIAS + REGWIN_SZ + PT_V9_G1], %g1
+3:	ldx	[%g6 + AOFF_task_tss + AOFF_thread_ctx], %l6
+	ldx	[%sp + STACK_BIAS + REGWIN_SZ + PT_V9_G1], %g1
 	ldx	[%sp + STACK_BIAS + REGWIN_SZ + PT_V9_G2], %g2
-	ldx	[%sp + STACK_BIAS + REGWIN_SZ + PT_V9_G3], %g3
 
+	ldx	[%sp + STACK_BIAS + REGWIN_SZ + PT_V9_G3], %g3
 	ldx	[%sp + STACK_BIAS + REGWIN_SZ + PT_V9_G4], %g4
 	ldx	[%sp + STACK_BIAS + REGWIN_SZ + PT_V9_G5], %g5
 	ldx	[%sp + STACK_BIAS + REGWIN_SZ + PT_V9_G6], %g6
@@ -53,8 +54,8 @@ rtrap:
 	ldx	[%sp + STACK_BIAS + REGWIN_SZ + PT_V9_I0], %i0
 	ldx	[%sp + STACK_BIAS + REGWIN_SZ + PT_V9_I1], %i1
 	ldx	[%sp + STACK_BIAS + REGWIN_SZ + PT_V9_I2], %i2
-	ldx	[%sp + STACK_BIAS + REGWIN_SZ + PT_V9_I3], %i3
 
+	ldx	[%sp + STACK_BIAS + REGWIN_SZ + PT_V9_I3], %i3
 	ldx	[%sp + STACK_BIAS + REGWIN_SZ + PT_V9_I4], %i4
 	ldx	[%sp + STACK_BIAS + REGWIN_SZ + PT_V9_I5], %i5
 	ldx	[%sp + STACK_BIAS + REGWIN_SZ + PT_V9_I6], %i6
@@ -62,8 +63,8 @@ rtrap:
 	ldx	[%sp + STACK_BIAS + REGWIN_SZ + PT_V9_Y], %o3
 	ldx	[%sp + STACK_BIAS + REGWIN_SZ + PT_V9_TNPC], %o2
 	wr	%o3, %g0, %y
-	srl	%l4, 20, %l4
 
+	srl	%l4, 20, %l4
 	wrpr	%l7, %g0, %pstate
 	wrpr	%l4, 0x0, %pil
 	wrpr	%g0, 0x1, %tl
@@ -71,18 +72,16 @@ rtrap:
 	wrpr	%l2, %g0, %tpc
 	brnz,pn	%l3, 1f
 	 wrpr	%o2, %g0, %tnpc
-	mov	SECONDARY_CONTEXT, %l6
 
 	mov	PRIMARY_CONTEXT, %l7
 	sethi	%uhi(KERNBASE), %l5
-	ldxa	[%l6] ASI_DMMU, %l4
 	sllx	%l5, 32, %l5
-	stxa	%l4, [%l7] ASI_DMMU
+	stxa	%l6, [%l7] ASI_DMMU
 	flush	%l5
 	rdpr	%wstate, %l1
 	rdpr	%otherwin, %l2
-
 	srl	%l1, 3, %l1
+
 	wrpr	%l2, %g0, %canrestore
 	wrpr	%l1, %g0, %wstate
 	wrpr	%g0, %g0, %otherwin
@@ -91,8 +90,8 @@ rtrap:
 to_user:
 	sethi	%hi(need_resched), %l0
 	or	%l0, %lo(need_resched), %l0
-
 	ld	[%l0 + %g4], %l0
+
 	wrpr	%l7, PSTATE_IE, %pstate
 	brz,pt	%l0, check_signal
 	 ldx	[%g6 + AOFF_task_signal], %l0
@@ -102,6 +101,7 @@ to_user:
 	nop
 check_signal:
 	ldx	[%g6 + AOFF_task_blocked], %o0
+
 	or	%l7, PSTATE_AG, %l7		! Will need this for setting back wstate
 	andncc	%l0, %o0, %g0
 	be,pt	%xcc, check_user_wins
