@@ -1,4 +1,4 @@
-/* $Id: itlb_base.S,v 1.5 1998-06-15 16:59:32 jj Exp $
+/* $Id: itlb_base.S,v 1.6 1998-12-16 04:33:30 davem Exp $
  * itlb_base.S:	Front end to ITLB miss replacement strategy.
  *              This is included directly into the trap table.
  *
@@ -17,8 +17,6 @@
  * All real page faults merge their code paths to the
  * sparc64_realfault_* labels below.
  */
-
-	.globl		sparc64_vpte_patchme
 
 /* ITLB ** ICACHE line 1: Quick user TLB misses		*/
 	ldxa		[%g1 + %g1] ASI_IMMU, %g4	! Get TAG_ACCESS
@@ -60,10 +58,8 @@ winfix_trampoline:
 	or		%g3, 0x7c, %g3			! Compute offset to branch
 	wrpr		%g3, %tnpc			! Write it into TNPC
 	done						! Do it to it
-sparc64_vpte_nucleus:
-	ba,pt		%xcc, sparc64_vpte_continue	! Part of dtlb_backend
-sparc64_vpte_patchme:
-	 sethi		%hi(0), %g5			! This has to be patched
+	nop
+	nop
 
 #undef TAG_CONTEXT_BITS
 #undef VPTE_SHIFT

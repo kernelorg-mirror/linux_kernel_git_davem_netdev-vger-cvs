@@ -636,7 +636,7 @@ extern inline u32 kva_to_hva(struct happy_meal *hp, char *addr)
 			panic("DMA address too large, tell DaveM");
 		}
 #endif
-		return (u32) ((unsigned long)addr);
+		return sbus_dvma_addr(addr);
 	}
 }
 

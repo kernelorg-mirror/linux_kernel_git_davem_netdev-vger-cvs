@@ -1,4 +1,4 @@
-/* $Id: sparc64_ksyms.c,v 1.52 1998-12-06 03:04:51 davem Exp $
+/* $Id: sparc64_ksyms.c,v 1.53 1998-12-16 04:33:33 davem Exp $
  * arch/sparc64/kernel/sparc64_ksyms.c: Sparc64 specific ksyms support.
  *
  * Copyright (C) 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -102,6 +102,8 @@ extern void _do_write_lock(rwlock_t *rw, char *str);
 extern void _do_write_unlock(rwlock_t *rw);
 #endif
 #endif
+
+extern unsigned long phys_base;
 
 /* One thing to note is that the way the symbols of the mul/div
  * support routines are named is a mess, they all start with
@@ -286,6 +288,9 @@ EXPORT_SYMBOL(__copy_to_user);
 EXPORT_SYMBOL(__copy_from_user);
 EXPORT_SYMBOL(__strncpy_from_user);
 EXPORT_SYMBOL(__bzero_noasi);
+
+/* Various address conversion macros use this. */
+EXPORT_SYMBOL(phys_base);
 
 /* No version information on this, heavily used in inline asm,
  * and will always be 'void __ret_efault(void)'.

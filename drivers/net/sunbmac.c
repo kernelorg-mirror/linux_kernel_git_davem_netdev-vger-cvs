@@ -226,8 +226,7 @@ static void bigmac_init_rings(struct bigmac *bp, int from_irq)
 		skb_put(skb, ETH_FRAME_LEN);
 		skb_reserve(skb, 34);
 
-		bb->be_rxd[i].rx_addr =
-			(unsigned int) ((unsigned long)skb->data);
+		bb->be_rxd[i].rx_addr = sbus_dvma_addr(skb->data);
 		bb->be_rxd[i].rx_flags =
 			(RXD_OWN | ((RX_BUF_ALLOC_SIZE - 34) & RXD_LENGTH));
 	}
@@ -830,8 +829,7 @@ static inline void bigmac_rx(struct bigmac *bp)
 	drop_it:
 			/* Return it to the BigMAC. */
 			bp->enet_stats.rx_dropped++;
-			this->rx_addr =
-				(unsigned int) ((unsigned long)bp->rx_skbs[elem]->data);
+			this->rx_addr = sbus_dvma_addr(bp->rx_skbs[elem]->data);
 			this->rx_flags =
 				(RXD_OWN | (RX_BUF_ALLOC_SIZE & RXD_LENGTH));
 			goto next;
@@ -845,7 +843,7 @@ static inline void bigmac_rx(struct bigmac *bp)
 			panic("DMA address too large, tell DaveM");
 		}
 #endif
-		mmu_sync_dma(((u32)((unsigned long)skb->data)),
+		mmu_sync_dma(sbus_dvma_addr(skb->data),
 			     skb->len, bp->bigmac_sbus_dev->my_bus);
 #endif
 		if(len > RX_COPY_THRESHOLD) {
@@ -861,8 +859,7 @@ static inline void bigmac_rx(struct bigmac *bp)
 			new_skb->dev = bp->dev;
 			skb_put(new_skb, ETH_FRAME_LEN);
 			skb_reserve(new_skb, 34);
-			rxbase[elem].rx_addr =
-				(unsigned int) ((unsigned long)new_skb->data);
+			rxbase[elem].rx_addr = sbus_dvma_addr(new_skb->data);
 			rxbase[elem].rx_flags =
 				(RXD_OWN | ((RX_BUF_ALLOC_SIZE - 34) & RXD_LENGTH));
 
@@ -881,8 +878,7 @@ static inline void bigmac_rx(struct bigmac *bp)
 			eth_copy_and_sum(copy_skb, (unsigned char *)skb->data, len, 0);
 
 			/* Reuse otiginal ring buffer. */
-			rxbase[elem].rx_addr =
-				(unsigned int) ((unsigned long)skb->data);
+			rxbase[elem].rx_addr = sbus_dvma_addr(skb->data);
 			rxbase[elem].rx_flags =
 				(RXD_OWN | ((RX_BUF_ALLOC_SIZE - 34) & RXD_LENGTH));
 
@@ -1101,7 +1097,7 @@ static int bigmac_start_xmit(struct sk_buff *skb, struct device *dev)
 		skb = new_skb;
 	}
 #endif
-	mmu_sync_dma(((u32)((unsigned long)skb->data)),
+	mmu_sync_dma(sbus_dvma_addr(skb->data),
 		     skb->len, bp->bigmac_sbus_dev->my_bus);
 #endif
 	len = skb->len;
@@ -1112,7 +1108,7 @@ static int bigmac_start_xmit(struct sk_buff *skb, struct device *dev)
 	bp->bmac_block->be_txd[entry].tx_flags = TXD_UPDATE;
 
 	bp->tx_skbs[entry] = skb;
-	bp->bmac_block->be_txd[entry].tx_addr = (unsigned long) skb->data;
+	bp->bmac_block->be_txd[entry].tx_addr = sbus_dvma_addr(skb->data);
 	bp->bmac_block->be_txd[entry].tx_flags =
 		(TXD_OWN | TXD_SOP | TXD_EOP | (len & TXD_LENGTH));
 	dev->trans_start = jiffies;

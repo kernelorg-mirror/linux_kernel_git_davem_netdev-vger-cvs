@@ -1,4 +1,4 @@
-/* $Id: mmu_context.h,v 1.32 1998-10-13 14:03:52 davem Exp $ */
+/* $Id: mmu_context.h,v 1.33 1998-12-16 04:34:01 davem Exp $ */
 #ifndef __SPARC64_MMU_CONTEXT_H
 #define __SPARC64_MMU_CONTEXT_H
 
@@ -89,7 +89,7 @@ extern __inline__ void __get_mmu_context(struct task_struct *tsk)
 	paddr = __pa(mm->pgd);
 	if((tsk->tss.flags & (SPARC_FLAG_32BIT|SPARC_FLAG_KTHREAD)) ==
 	   (SPARC_FLAG_32BIT))
-		pgd_cache = (unsigned long) mm->pgd[0];
+		pgd_cache = ((unsigned long) mm->pgd[0]) << 11UL;
 	else
 		pgd_cache = 0;
 	__asm__ __volatile__("

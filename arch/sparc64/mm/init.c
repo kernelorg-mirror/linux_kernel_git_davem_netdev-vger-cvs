@@ -1,4 +1,4 @@
-/*  $Id: init.c,v 1.114 1998-12-15 14:09:19 jj Exp $
+/*  $Id: init.c,v 1.115 1998-12-16 04:33:36 davem Exp $
  *  arch/sparc64/mm/init.c
  *
  *  Copyright (C) 1996,1997 David S. Miller (davem@caip.rutgers.edu)
@@ -169,6 +169,10 @@ __initfunc(void dvmaio_init(void))
 		for (i = 0; sp_banks[i].num_bytes != 0; i++)
 			if (sp_banks[i].base_addr + sp_banks[i].num_bytes > dvmaiobase)
 				dvmaiobase = sp_banks[i].base_addr + sp_banks[i].num_bytes;
+
+		/* We map directly phys_base to phys_base+(4GB-DVMAIO_SIZE). */
+		dvmaiobase -= phys_base;
+
 		dvmaiobase = (dvmaiobase + DVMAIO_SIZE + 0x400000 - 1) & ~(0x400000 - 1);
 		for (i = 0; i < 6; i++)
 			if (dvmaiobase <= ((1024L * 64 * 1024) << i))
@@ -276,7 +280,7 @@ __initfunc(void iommu_init(int iommu_node, struct linux_sbus *sbus))
 
 	/* Setup aliased mappings... */
 	for(i = 0; i < (dvmaiobase >> 16); i++) {
-		unsigned long val = (((unsigned long)i) << 16UL);
+		unsigned long val = ((((unsigned long)i) << 16UL) + phys_base);
 
 		val |= IOPTE_VALID | IOPTE_64K | IOPTE_WRITE;
 		if (iommu->strbuf_enabled)
@@ -421,7 +425,7 @@ __u32 mmu_get_scsi_one(char *vaddr, unsigned long len, struct linux_sbus *sbus)
 		spin_unlock_irqrestore(&iommu->iommu_lock, flags);
 	}
 
-	return (__u32) __pa(vaddr);
+	return sbus_dvma_addr(vaddr);
 }
 
 void mmu_release_scsi_one(u32 vaddr, unsigned long len, struct linux_sbus *sbus)
@@ -486,7 +490,7 @@ void mmu_get_scsi_sgl(struct mmu_sglist *sg, int sz, struct linux_sbus *sbus)
 				panic("DMA address too large, tell DaveM");
 			}
 
-			sg[sz--].dvma_addr = __pa(start);
+			sg[sz--].dvma_addr = sbus_dvma_addr(start);
 			start &= PAGE_MASK;
 			while(start < end) {
 				sregs->sbuf_pflush = start;
@@ -511,7 +515,7 @@ void mmu_get_scsi_sgl(struct mmu_sglist *sg, int sz, struct linux_sbus *sbus)
 				       "[%016lx:%d]\n", start, (int) sg[sz].len);
 				panic("DMA address too large, tell DaveM");
 			}
-			sg[sz--].dvma_addr = __pa(start);
+			sg[sz--].dvma_addr = sbus_dvma_addr(start);
 		}
 	}
 }
@@ -993,15 +997,11 @@ out:
 struct pgtable_cache_struct pgt_quicklists;
 #endif
 
-/* XXX Add __GFP_HIGH to these calls to "fool" page allocator
- * XXX so we don't go to swap so quickly... then do the same
- * XXX for get_user_page as well -DaveM
- */
 pmd_t *get_pmd_slow(pgd_t *pgd, unsigned long offset)
 {
 	pmd_t *pmd;
 
-	pmd = (pmd_t *) __get_free_page(GFP_DMA|GFP_KERNEL);
+	pmd = (pmd_t *) __get_free_page(GFP_KERNEL);
 	if(pmd) {
 		memset(pmd, 0, PAGE_SIZE);
 		pgd_set(pgd, pmd);
@@ -1014,7 +1014,7 @@ pte_t *get_pte_slow(pmd_t *pmd, unsigned long offset)
 {
 	pte_t *pte;
 
-	pte = (pte_t *) __get_free_page(GFP_DMA|GFP_KERNEL);
+	pte = (pte_t *) __get_free_page(GFP_KERNEL);
 	if(pte) {
 		memset(pte, 0, PAGE_SIZE);
 		pmd_set(pmd, pte);
@@ -1125,7 +1125,8 @@ paging_init(unsigned long start_mem, unsigned long end_mem))
 {
 	extern void setup_tba(void);
 	extern pmd_t swapper_pmd_dir[1024];
-	extern unsigned int sparc64_vpte_patchme[1];
+	extern unsigned int sparc64_vpte_patchme1[1];
+	extern unsigned int sparc64_vpte_patchme2[1];
 	unsigned long alias_base = phys_base + PAGE_OFFSET;
 	unsigned long second_alias_page = 0;
 	unsigned long pt;
@@ -1179,7 +1180,9 @@ paging_init(unsigned long start_mem, unsigned long end_mem))
 	/* Now can init the kernel/bad page tables. */
 	pgd_set(&swapper_pg_dir[0], swapper_pmd_dir + (shift / sizeof(pgd_t)));
 	
-	sparc64_vpte_patchme[0] |= (init_mm.pgd[0] >> 10);
+	sparc64_vpte_patchme1[0] |= (init_mm.pgd[0] >> 10);
+	sparc64_vpte_patchme2[0] |= (init_mm.pgd[0] & 0x3ff);
+	flushi((long)&sparc64_vpte_patchme1[0]);
 	
 	/* We use mempool to create page tables, therefore adjust it up
 	 * such that __pa() macros etc. work.
@@ -1252,7 +1255,7 @@ __initfunc(static void taint_real_pages(unsigned long start_mem, unsigned long e
 		endaddr = sp_banks[tmp].base_addr + sp_banks[tmp].num_bytes;
 		while (paddr < endaddr) {
 			mem_map[paddr>>PAGE_SHIFT].flags &= ~(1<<PG_reserved);
-			if (paddr >= dvmaiobase)
+			if (paddr >= (MAX_DMA_ADDRESS - PAGE_OFFSET))
 				mem_map[paddr>>PAGE_SHIFT].flags &= ~(1<<PG_DMA);
 			paddr += PAGE_SIZE;
 		}

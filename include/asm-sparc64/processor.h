@@ -1,4 +1,4 @@
-/* $Id: processor.h,v 1.51 1998-10-21 03:21:19 davem Exp $
+/* $Id: processor.h,v 1.52 1998-12-16 04:34:03 davem Exp $
  * include/asm-sparc64/processor.h
  *
  * Copyright (C) 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -200,7 +200,8 @@ do { \
 	: \
 	: "r" (regs), "r" (sp - REGWIN32_SZ), \
 	  "i" ((const unsigned long)(&((struct pt_regs *)0)->u_regs[0])), \
-	  "r" (current->mm->pgd[0]), "r" (TSB_REG), "i" (ASI_DMMU)); \
+	  "r" (((unsigned long)current->mm->pgd[0])<<11UL), \
+	  "r" (TSB_REG), "i" (ASI_DMMU)); \
 } while(0)
 
 /* Free all resources held by a thread. */
