@@ -123,6 +123,7 @@ preproc:
 	CASE(' ',preproc);
 	CASE('\t',preproc);
 	CASE('i',i_preproc);
+	CASE('e',e_preproc);
 	GETNEXT
 
 skippreproc:
@@ -135,6 +136,12 @@ skippreprocslash:
 	GETNEXT;
 	GETNEXT;
 	goto skippreproc;
+
+e_preproc:
+	GETNEXT
+	NOTCASE('l',skippreproc);
+	GETNEXT
+	NOTCASE('i',skippreproc);
 
 i_preproc:
 	GETNEXT
