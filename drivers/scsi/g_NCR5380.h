@@ -27,6 +27,9 @@
 
 /*
  * $Log: g_NCR5380.h,v $
+ * Revision 1.6  1996/04/30 00:41:07  davem
+ * Merge to KILLER PENGUIN.
+ *
  * Revision 1.5  1996/04/16 08:09:35  davem
  * Merge to 1.3.89
  *
@@ -46,6 +49,8 @@
 
 #ifndef GENERIC_NCR5380_H
 #define GENERIC_NCR5380_H
+
+#include <linux/config.h>
 
 #define GENERIC_NCR5380_PUBLIC_RELEASE 1
 

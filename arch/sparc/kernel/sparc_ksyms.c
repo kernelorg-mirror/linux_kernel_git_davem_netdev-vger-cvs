@@ -1,4 +1,4 @@
-/* $Id: sparc_ksyms.c,v 1.16 1996-09-20 14:57:11 miguel Exp $
+/* $Id: sparc_ksyms.c,v 1.17 1996-09-21 09:10:28 davem Exp $
  * arch/sparc/kernel/ksyms.c: Sparc specific ksyms support.
  *
  * Copyright (C) 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -27,8 +27,6 @@
 #ifdef CONFIG_SBUS
 #include <asm/sbus.h>
 #endif
-
-extern int active_ds; /* from process.c */
 
 extern int svr4_getcontext (svr4_ucontext_t *, struct pt_regs *);
 extern int svr4_setcontext (svr4_ucontext_t *, struct pt_regs *);
@@ -70,7 +68,6 @@ static struct symbol_table arch_symbol_table = {
 
 	/* used by various drivers */
 	X(sparc_cpu_model),
-	X(active_ds),
 #ifdef __SMP__
 	X(kernel_flag),
 	X(kernel_counter),
