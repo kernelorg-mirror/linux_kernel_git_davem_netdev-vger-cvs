@@ -1,4 +1,4 @@
-/* $Id: sys_sunos.c,v 1.31 1996-01-24 02:32:59 davem Exp $
+/* $Id: sys_sunos.c,v 1.32 1996-02-09 23:51:34 davem Exp $
  * sys_sunos.c: SunOS specific syscall compatability support.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -366,7 +366,7 @@ static int sunos_filldir(void * __buf, const char * name, int namlen,
 	dirent = buf->curr;
 	buf->previous = dirent;
 	put_user(ino, &dirent->d_ino);
-	put_user((strlen(name)), &dirent->d_namlen);
+	put_user(namlen, &dirent->d_namlen);
 	put_user(reclen, &dirent->d_reclen);
 	memcpy_tofs(dirent->d_name, name, namlen);
 	put_user(0, dirent->d_name + namlen);
@@ -435,7 +435,7 @@ static int sunos_filldirentry(void * __buf, const char * name, int namlen,
 	dirent = buf->curr;
 	buf->previous = dirent;
 	put_user(ino, &dirent->d_ino);
-	put_user((strlen(name)), &dirent->d_namlen);
+	put_user(namlen, &dirent->d_namlen);
 	put_user(reclen, &dirent->d_reclen);
 	memcpy_tofs(dirent->d_name, name, namlen);
 	put_user(0, dirent->d_name + namlen);
