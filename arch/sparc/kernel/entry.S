@@ -1,4 +1,4 @@
-/* $Id: entry.S,v 1.121 1996-12-03 08:44:42 jj Exp $
+/* $Id: entry.S,v 1.122 1996-12-05 17:10:04 ecd Exp $
  * arch/sparc/kernel/entry.S:  Sparc trap low-level entry points.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -866,13 +866,8 @@ C_LABEL(invalid_segment_patch2_ff):	mov	0xff, %l4
 C_LABEL(num_context_patch1_16):		mov	0x10, %l7
 C_LABEL(num_context_patch2_16):		mov	0x10, %l7
 
-	.align	4
-	.globl	C_LABEL(sun4c_kernel_buckets_patch_32)
-C_LABEL(sun4c_kernel_buckets_patch_32):	andn	%l7, 256, %l3
-
 	.globl	C_LABEL(invalid_segment_patch1), C_LABEL(invalid_segment_patch2)
 	.globl	C_LABEL(num_context_patch1), C_LABEL(num_context_patch2)
-	.globl	C_LABEL(sun4c_kernel_buckets_patch)
 
 	.align	4
 	.globl	sun4c_fault
@@ -910,17 +905,64 @@ sun4c_fault:
 C_LABEL(invalid_segment_patch1):
 	cmp	%l4, 0x7f
 	bne	1f
-	 sethi	%hi(C_LABEL(sun4c_kernel_next)), %l4
+	 sethi	%hi(C_LABEL(sun4c_kfree_ring)), %l4
+	or	%l4, %lo(C_LABEL(sun4c_kfree_ring)), %l4
+	ld	[%l4 + 0x10], %l3
+	deccc	%l3			! do we have a free entry?
+	bcs,a	2f			! no, unmap one.
+	 sethi	%hi(C_LABEL(sun4c_kernel_ring)), %l4
 
-	ld	[%l4 + %lo(C_LABEL(sun4c_kernel_next))], %l6	! entry
+	st	%l3, [%l4 + 0x10]	! sun4c_kfree_ring.num_entries--
 
-	ld	[%l6], %l3		! entry->vaddr
-	cmp	%l3, 0			! is this segment available?
-	be	4f			! Yes, use it.
-	 st	%l5, [%l6]		! entry->vaddr = address
+	ld	[%l4 + 0x00], %l6	! entry = sun4c_kfree_ring.ringhd.next
+	st	%l5, [%l6 + 0x08]	! entry->vaddr = address
 
-	! use entry->vaddr to unmap the old segment
-	mov	%l3, %l5
+	ld	[%l6 + 0x00], %l3	! next = entry->next
+	ld	[%l6 + 0x04], %l7	! entry->prev
+
+	st	%l7, [%l3 + 0x04]	! next->prev = entry->prev
+	st	%l3, [%l7 + 0x00]	! entry->prev->next = next
+
+	sethi	%hi(C_LABEL(sun4c_kernel_ring)), %l4
+	or	%l4, %lo(C_LABEL(sun4c_kernel_ring)), %l4
+					! head = &sun4c_kernel_ring.ringhd
+
+	ld	[%l4 + 0x00], %l7	! head->next
+
+	st	%l4, [%l6 + 0x04]	! entry->prev = head
+	st	%l7, [%l6 + 0x00]	! entry->next = head->next
+	st	%l6, [%l7 + 0x04]	! head->next->prev = entry
+
+	st	%l6, [%l4 + 0x00]	! head->next = entry
+
+	ld	[%l4 + 0x10], %l3
+	inc	%l3			! sun4c_kernel_ring.num_entries++
+	b	4f
+	 st	%l3, [%l4 + 0x10]
+
+2:
+	or	%l4, %lo(C_LABEL(sun4c_kernel_ring)), %l4
+					! head = &sun4c_kernel_ring.ringhd
+
+	ld	[%l4 + 0x04], %l6	! entry = head->prev
+
+	ld	[%l6 + 0x08], %l3	! tmp = entry->vaddr
+	st	%l5, [%l6 + 0x08]	! entry->vaddr = address
+
+	ld	[%l6 + 0x00], %l5	! next = entry->next
+	ld	[%l6 + 0x04], %l7	! entry->prev
+
+	st	%l7, [%l5 + 0x04]	! next->prev = entry->prev
+	st	%l5, [%l7 + 0x00]	! entry->prev->next = next
+	st	%l4, [%l6 + 0x04]	! entry->prev = head
+
+	ld	[%l4 + 0x00], %l7	! head->next
+
+	st	%l7, [%l6 + 0x00]	! entry->next = head->next
+	st	%l6, [%l7 + 0x04]	! head->next->prev = entry
+	st	%l6, [%l4 + 0x00]	! head->next = entry
+
+	mov	%l3, %l5		! address = tmp
 
 C_LABEL(num_context_patch1):
 	mov	0x08, %l7
@@ -941,22 +983,16 @@ C_LABEL(invalid_segment_patch2):
 
 	! reload the entry
 
-	sethi	%hi(C_LABEL(sun4c_kernel_next)), %l4
-	ld	[%l4 + %lo(C_LABEL(sun4c_kernel_next))], %l6
+	sethi	%hi(C_LABEL(sun4c_kernel_ring)), %l4
+	ld	[%l4 + %lo(C_LABEL(sun4c_kernel_ring))], %l6
 
-	ld	[%l6], %l5	! restore address from entry->vaddr
+	ld	[%l6 + 0x08], %l5	! restore address from entry->vaddr
 
 4:
-	! advance sun4c_kernel_next
-	add	%l6, 8, %l7
-C_LABEL(sun4c_kernel_buckets_patch):
-	andn	%l7, 128, %l3
-	st	%l3, [%l4 + %lo(C_LABEL(sun4c_kernel_next))]
-
 C_LABEL(num_context_patch2):
 	mov	0x08, %l7
 
-	ldub	[%l6 + 0x4], %l4	! entry->pseg
+	ldub	[%l6 + 0x0c], %l4	! entry->pseg
 
 	sethi	%hi(AC_CONTEXT), %l3
 	lduba	[%l3] ASI_CONTROL, %l6
@@ -992,11 +1028,8 @@ C_LABEL(num_context_patch2):
 	bne	2b
 	 add	%l5, %l4, %l5
 
-	/* Restore condition codes */
-	wr	%l0, 0x0, %psr
-	WRITE_PAUSE
-	jmp	%l1
-	 rett	%l2
+	b	7f
+	 sethi	%hi(C_LABEL(sun4c_kernel_faults)), %l4
 
 1:
 	srl	%l5, SUN4C_PGDIR_SHIFT, %l3
@@ -1019,6 +1052,12 @@ C_LABEL(num_context_patch2):
 	add	%l6, 0x4, %l6
 	bne	2b
 	 add	%l5, %l4, %l5
+
+	sethi	%hi(C_LABEL(sun4c_kernel_faults)), %l4
+7:
+	ld	[%l4 + %lo(C_LABEL(sun4c_kernel_faults))], %l3
+	inc	%l3
+	st	%l3, [%l4 + %lo(C_LABEL(sun4c_kernel_faults))]
 
 	/* Restore condition codes */
 	wr	%l0, 0x0, %psr
