@@ -72,6 +72,7 @@
 
 #define CONSOLE_DEV MKDEV(TTY_MAJOR,0)
 #define TTY_DEV MKDEV(TTYAUX_MAJOR,0)
+#define SYSTTY_DEV MKDEV(TTYAUX_MAJOR,255)
 
 #undef TTY_DEBUG_HANGUP
 
@@ -738,7 +739,8 @@ static int tty_write(struct inode * inode, struct file * file, const char * buf,
 	int i, is_console;
 	struct tty_struct * tty;
 
-	is_console = (inode->i_rdev == CONSOLE_DEV);
+	is_console = (inode->i_rdev == CONSOLE_DEV ||
+		      inode->i_rdev == SYSTTY_DEV);
 
 	if (is_console && redirect)
 		tty = redirect;
@@ -1150,6 +1152,8 @@ static int tty_open(struct inode * inode, struct file * filp)
 	int noctty, retval;
 	kdev_t device;
 
+	extern int serial_console;
+
 retry_open:
 	noctty = filp->f_flags & O_NOCTTY;
 	device = inode->i_rdev;
@@ -1161,6 +1165,13 @@ retry_open:
 	}
 	if (device == CONSOLE_DEV) {
 		device = MKDEV(TTY_MAJOR, fg_console+1);
+		noctty = 1;
+	}
+	if (device == SYSTTY_DEV) {
+		if (serial_console)
+			device = MKDEV(TTY_MAJOR, serial_console);
+		else
+			device = MKDEV(TTY_MAJOR, fg_console+1);
 		noctty = 1;
 	}
 	minor = MINOR(device);

@@ -39,6 +39,7 @@
 #include <asm/bitops.h>
 
 #define CONSOLE_DEV MKDEV(TTY_MAJOR,0)
+#define SYSTTY_DEV MKDEV(TTYAUX_MAJOR, 255)
 
 #ifndef MIN
 #define MIN(a,b)	((a) < (b) ? (a) : (b))
@@ -771,6 +772,7 @@ do_it_again:
 	   check of the logic of this change. -- jlc */
 	/* don't stop on /dev/console */
 	if (file->f_inode->i_rdev != CONSOLE_DEV &&
+	    file->f_inode->i_rdev != SYSTTY_DEV &&
 	    current->tty == tty) {
 		if (tty->pgrp <= 0)
 			printk("read_chan: tty->pgrp <= 0!\n");
@@ -929,7 +931,9 @@ static int write_chan(struct tty_struct * tty, struct file * file,
 	int retval = 0;
 
 	/* Job control check -- must be done at start (POSIX.1 7.1.1.4). */
-	if (L_TOSTOP(tty) && file->f_inode->i_rdev != CONSOLE_DEV) {
+	if (L_TOSTOP(tty) &&
+	    file->f_inode->i_rdev != SYSTTY_DEV &&
+	    file->f_inode->i_rdev != CONSOLE_DEV) {
 		retval = tty_check_change(tty);
 		if (retval)
 			return retval;
