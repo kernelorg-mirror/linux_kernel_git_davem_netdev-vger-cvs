@@ -3935,9 +3935,7 @@ __initfunc(int floppy_init(void))
 {
 	int i,unit,drive;
 
-#ifdef __sparc__
-	return -EIO;
-#endif
+
 	raw_cmd = 0;
 
 	if (register_blkdev(MAJOR_NR,"fd",&floppy_fops)) {
