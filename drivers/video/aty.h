@@ -695,24 +695,57 @@
 #define PCI_MACH64_CX		0x4358
 #define PCI_MACH64_CT		0x4354
 #define PCI_MACH64_ET		0x4554
-#define PCI_MACH64_VT		0x5654
-#define PCI_MACH64_GT		0x4754
+#define PCI_MACH64_GB		0x4742	/* RAGE PRO, BGA, AGP 1x and 2x */
+#define PCI_MACH64_GD		0x4744	/* RAGE PRO, BGA, AGP 1x only */
+#define PCI_MACH64_GI		0x4749	/* RAGE PRO, BGA, PCI33 only */
+#define PCI_MACH64_GP		0x4750	/* RAGE PRO, PQFP, PCI33, full 3D */
+#define PCI_MACH64_GQ		0x4751	/* RAGE PRO, PQFP, PCI33, limited 3D */
+#define PCI_MACH64_GT		0x4754	/* 3D RAGE II/II+ */
+#define PCI_MACH64_LG		0x4c47	/* 3D RAGE LT */
+#define PCI_MACH64_VT		0x5654	/* 264VT */
 
 /* CONFIG_CHIP_ID register constants */
 #define CFG_CHIP_TYPE		0x0000FFFF
 #define CFG_CHIP_CLASS		0x00FF0000
 #define CFG_CHIP_REV		0xFF000000
-#define CFG_CHIP_VERSION	0x07000000
-#define CFG_CHIP_FOUNDRY	0x38000000
-#define CFG_CHIP_REVISION	0xC0000000
+#define CFG_CHIP_MAJOR		0x07000000
+#define CFG_CHIP_FND_ID		0x38000000
+#define CFG_CHIP_MINOR		0xC0000000
 
 /* Chip IDs read from CONFIG_CHIP_ID */
 #define MACH64_GX_ID		0xD7
 #define MACH64_CX_ID		0x57
 #define MACH64_CT_ID		0x4354
 #define MACH64_ET_ID		0x4554
-#define MACH64_VT_ID		0x5654
-#define MACH64_GT_ID		0x4754
+#define MACH64_GB_ID		0x4742	/* RAGE PRO, BGA, AGP 1x and 2x */
+#define MACH64_GD_ID		0x4744	/* RAGE PRO, BGA, AGP 1x only */
+#define MACH64_GI_ID		0x4749	/* RAGE PRO, BGA, PCI33 only */
+#define MACH64_GP_ID		0x4750	/* RAGE PRO, PQFP, PCI33, full 3D */
+#define MACH64_GQ_ID		0x4751	/* RAGE PRO, PQFP, PCI33, limited 3D */
+#define MACH64_GT_ID		0x4754	/* 3D RAGE II/II+ */
+#define MACH64_LG_ID		0x4c47	/* 3D RAGE LT */
+#define MACH64_VT_ID		0x5654	/* 264VT */
+
+/* Mach64 major ASIC revisions */
+#define MACH64_ASIC_NEC_VT_A3		0x08
+#define MACH64_ASIC_NEC_VT_A4		0x48
+#define MACH64_ASIC_SGS_VT_A4		0x40
+#define MACH64_ASIC_SGS_VT_B1S1		0x01
+#define MACH64_ASIC_SGS_GT_B1S1		0x01
+#define MACH64_ASIC_SGS_GT_B1S2		0x41
+#define MACH64_ASIC_UMC_GT_B2U1		0x1a
+#define MACH64_ASIC_UMC_GT_B2U2		0x5a
+#define MACH64_ASIC_UMC_VT_B2U3		0x9a
+#define MACH64_ASIC_UMC_GT_B2U3		0x9a
+#define MACH64_ASIC_UMC_R3B_D_P_A1	0x1b
+#define MACH64_ASIC_UMC_R3B_D_P_A2	0x5b
+#define MACH64_ASIC_UMC_R3B_D_P_A3	0x1c
+#define MACH64_ASIC_UMC_R3B_D_P_A4	0x5c
+
+/* Mach64 foundries */
+#define MACH64_FND_SGS		0
+#define MACH64_FND_NEC		1
+#define MACH64_FND_UMC		3
 
 /* Mach64 chip types */
 #define MACH64_UNKNOWN		0

@@ -28,12 +28,7 @@
 
     - support arbitrary video modes
 
-    - use the alternative MMIO area, so we can access the full 8 MB of video
-      RAM on 8 MB boards
-
     - fix acceleration on PPC
-
-    - merge with Bernd Harries' ISA Mach64 driver on Atari
 
 ******************************************************************************/
 
@@ -57,7 +52,7 @@
 #include <linux/vc_ioctl.h>
 #endif
 #include <asm/io.h>
-#ifdef __powerpc__
+#if defined(CONFIG_PMAC) || defined(CONFIG_CHRP)
 #include <asm/prom.h>
 #include <asm/pci-bridge.h>
 #endif
@@ -139,13 +134,13 @@ static struct atyfb_par default_par;
 static struct atyfb_par current_par;
 
 
-#ifdef __powerpc__
+#if defined(CONFIG_PMAC) || defined(CONFIG_CHRP)
 /*
  * Addresses in NVRAM where video mode and pixel size are stored.
  */
 #define NV_VMODE	0x140f
 #define NV_CMODE	0x1410
-#endif /* __powerpc__ */
+#endif /* CONFIG_PMAC || CONFIG_CHRP */
 
 
 /*
@@ -262,7 +257,7 @@ struct fb_info_aty {
 };
 
 #ifdef __mc68000__
-static unsigned int mach64_count;
+static unsigned int mach64_count __initdata = 0;
 static unsigned long phys_vmembase[FB_MAX] __initdata = { 0, };
 static unsigned long phys_size[FB_MAX] __initdata = { 0, };
 static unsigned long phys_guiregbase[FB_MAX] __initdata = { 0, };
@@ -380,7 +375,7 @@ extern int (*console_setmode_ptr)(struct vc_mode *, int);
 extern int (*console_set_cmap_ptr)(struct fb_cmap *, int, int,
 				   struct fb_info *);
 static int atyfb_console_setmode(struct vc_mode *, int);
-#endif
+#endif /* CONFIG_FB_COMPAT_XPMAC */
 
 
     /*
@@ -861,7 +856,7 @@ static void atyfb_set_par(struct atyfb_par *par, struct fb_info_aty *info)
 	display_info.cmap_data_address = iopa(info->aty_cmap_regs->lut);
 	display_info.disp_reg_address = iopa(info->ati_regbase);
     }
-#endif /* CONFIG_FB_COMPAT_XPMAC) */
+#endif /* CONFIG_FB_COMPAT_XPMAC */
 }
 
 
@@ -904,10 +899,22 @@ static int encode_fix(struct fb_fix_screeninfo *fix,
     if (info->chip_type == MACH64_VT_ID)
 	fix->smem_start += init->offset[par->hw.gx.cmode];
     fix->smem_len = (u32)info->total_vram;
-    if (fix->smem_len > 0x7ff000)
-	fix->smem_len = 0x7ff000;	/* last page is MMIO */
-    fix->mmio_start = (char *)(info->ati_regbase & ~0xfff);
-    fix->mmio_len = 4096;
+
+#ifdef __LITTLE_ENDIAN
+    /*
+     *  Last page of 8 MB little-endian aperture is MMIO
+     *  FIXME: we should use the auxillary aperture instead so we can acces the
+     *  full 8 MB of video RAM on 8 MB boards
+     */
+    if (fix->smem_len > 0x800000-PAGE_SIZE)
+	fix->smem_len = 0x800000-PAGE_SIZE;
+#endif
+    /*
+     *  Reg Block 0 (CT-compatible block) is at ati_regbase
+     *  Reg Block 1 (multimedia extensions) is at ati_regbase-0x400
+     */
+    fix->mmio_start = (char *)(info->ati_regbase-0x400);
+    fix->mmio_len = 0x800;
     fix->type = FB_TYPE_PACKED_PIXELS;
     fix->type_aux = 0;
     fix->line_length = par->vxres<<par->hw.gx.cmode;
@@ -1179,7 +1186,12 @@ static void init_par(struct atyfb_par *par, int vmode, int cmode)
     par->vyres = vmode_attrs[vmode-1].vres;
     par->xoffset = 0;
     par->yoffset = 0;
+#ifdef __mc68000__
+    par->accel = FB_ACCELF_TEXT;
+#else
+    /* FIXME: accel doesn't work yet on PPC */
     par->accel = 0;
+#endif
 }
 
 
@@ -1390,9 +1402,113 @@ __initfunc(static int aty_init(struct fb_info_aty *info, const char *name))
     int j, k, err, sense;
     struct fb_var_screeninfo var;
     struct aty_regvals *init;
+    u8 asic, fnd;
 
     info->aty_cmap_regs = (struct aty_cmap_regs *)(info->ati_regbase+0xc0);
     info->chip_type = (aty_ld_le32(CONFIG_CHIP_ID, info) & CFG_CHIP_TYPE);
+    asic = (aty_ld_le32(CONFIG_CHIP_ID, info) & CFG_CHIP_MAJOR)>>24;
+    fnd = (aty_ld_le32(CONFIG_CHIP_ID, info) & CFG_CHIP_FND_ID)>>27;
+    printk("atyfb: ");
+    switch (fnd) {
+	case MACH64_FND_SGS:
+	    printk("SGS ");
+	    break;
+	case MACH64_FND_NEC:
+	    printk("NEC ");
+	    break;
+	case MACH64_FND_UMC:
+	    printk("UMC ");
+	    break;
+    }
+    switch (info->chip_type) {
+	case MACH64_GX_ID:
+	    printk("Mach64 GX");
+	    break;
+	case MACH64_CX_ID:
+	    printk("Mach64 CX");
+	    break;
+	case MACH64_CT_ID:
+	    printk("Mach64 CT");
+	    break;
+	case MACH64_ET_ID:
+	    printk("Mach64 ET");
+	    break;
+	case MACH64_GB_ID:
+	    printk("3D RAGE PRO AGP 1x/2x");
+	    goto RAGE_PRO;
+	case MACH64_GD_ID:
+	    printk("3D RAGE PRO AGP 1x");
+	    goto RAGE_PRO;
+	case MACH64_GI_ID:
+	case MACH64_GP_ID:
+	    printk("3D RAGE PRO PCI");
+	    goto RAGE_PRO;
+	case MACH64_GQ_ID:
+	    printk("RAGE PRO PCI");
+RAGE_PRO:   switch (asic) {
+		case MACH64_ASIC_UMC_R3B_D_P_A1:
+		    i = 1;
+		    goto UMC_R3B;
+		case MACH64_ASIC_UMC_R3B_D_P_A2:
+		    i = 2;
+		    goto UMC_R3B;
+		case MACH64_ASIC_UMC_R3B_D_P_A3:
+		    i = 3;
+		    goto UMC_R3B;
+		case MACH64_ASIC_UMC_R3B_D_P_A4:
+		    i = 4;
+UMC_R3B:	    printk(" UMC R3B/D/P-A%d", i);
+		    break;
+	    }
+	    break;
+	case MACH64_GT_ID:
+	    printk("3D RAGE II/II+");
+	    switch (asic) {
+		case MACH64_ASIC_SGS_GT_B1S1:
+		    printk(" SGS GT-B1S1");
+		    break;
+		case MACH64_ASIC_SGS_GT_B1S2:
+		    printk(" SGS GT-B1S2");
+		    break;
+		case MACH64_ASIC_UMC_GT_B2U1:
+		    printk(" UMC GT-B2U1");
+		    break;
+		case MACH64_ASIC_UMC_GT_B2U2:
+		    printk(" UMC GT-B2U2");
+		    break;
+		case MACH64_ASIC_UMC_GT_B2U3:
+		    printk(" UMC GT-B2U3");
+		    break;
+	    }
+	    break;
+	case MACH64_LG_ID:
+	    printk("3D RAGE LT");
+	    break;
+	case MACH64_VT_ID:
+	    printk("Mach64 VT");
+	    switch (asic) {
+		case MACH64_ASIC_NEC_VT_A3:
+		    printk(" NEC VT-A3");
+		    break;
+		case MACH64_ASIC_NEC_VT_A4:
+		    printk(" NEC VT-A4");
+		    break;
+		case MACH64_ASIC_SGS_VT_A4:
+		    printk(" SGS VT-A4");
+		    break;
+		case MACH64_ASIC_SGS_VT_B1S1:
+		    printk(" SGS VT-B1S1");
+		    break;
+		case MACH64_ASIC_UMC_VT_B2U3:
+		    printk(" UMC VT-B2U3");
+		    break;
+	    }
+	    break;
+	default:
+	    printk("Unknown Mach64");
+	    break;
+    }
+    printk("\n");
 
     i = aty_ld_le32(MEM_CNTL, info);
     if (info->chip_type != MACH64_GT_ID)
@@ -1452,7 +1568,7 @@ __initfunc(static int aty_init(struct fb_info_aty *info, const char *name))
 
     sense = read_aty_sense(info);
     printk("monitor sense = %x\n", sense);
-#ifdef __powerpc__
+#if defined(CONFIG_PMAC) || defined(CONFIG_CHRP)
     if (default_vmode == VMODE_NVRAM) {
 	default_vmode = nvram_read_byte(NV_VMODE);
 	init = get_aty_struct(default_vmode, info);
@@ -1460,21 +1576,25 @@ __initfunc(static int aty_init(struct fb_info_aty *info, const char *name))
 	    default_vmode = VMODE_CHOOSE;
     }
     if (default_vmode == VMODE_CHOOSE)
-#endif
 	default_vmode = map_monitor_sense(sense);
+#else /* !CONFIG_PMAC && !CONFIG_CHRP */
+    if (default_vmode == VMODE_NVRAM)
+	default_vmode = map_monitor_sense(sense);
+#endif /* !CONFIG_PMAC && !CONFIG_CHRP */
 
-    init = get_aty_struct(default_vmode, info);
-    if (!init)
+    if (!(init = get_aty_struct(default_vmode, info)))
 	default_vmode = VMODE_640_480_60;
 
     /*
      * Reduce the pixel size if we don't have enough VRAM.
      */
 
-#ifdef __powerpc__
     if (default_cmode == CMODE_NVRAM)
+#if defined(CONFIG_PMAC) || defined(CONFIG_CHRP)
 	default_cmode = nvram_read_byte(NV_CMODE);
-#endif
+#else /* !CONFIG_PMAC && !CONFIG_CHRP */
+	default_cmode = CMODE_8;
+#endif /* !CONFIG_PMAC && !CONFIG_CHRP */
     if (default_cmode < CMODE_8 || default_cmode > CMODE_32)
 	default_cmode = CMODE_8;
 
@@ -1557,14 +1677,18 @@ __initfunc(void atyfb_init(void))
     /* We don't want to be called like this. */
     /* We rely on Open Firmware (offb) instead. */
 #elif defined(CONFIG_PCI)
-    /* Anyone who wants to probe for a PCI ATI chip? */
+    /* Anyone who wants to do a PCI probe for an ATI chip? */
 #elif defined(__mc68000__)
     int m64_num;
     struct fb_info_aty *info;
 
     for (m64_num = 0; m64_num < mach64_count; m64_num++) {
-	if (!phys_vmembase[m64_num] || !phys_size || !phys_guiregbase[m64_num])
+	if (!phys_vmembase[m64_num] || !phys_size[m64_num] ||
+	    !phys_guiregbase[m64_num]) {
+	    printk(" phys_*[%d] parameters not set => returning early. \n",
+		   m64_num);
 	    continue;
+	}
 
 	info = kmalloc(sizeof(struct fb_info_aty), GFP_ATOMIC);
 
@@ -1580,6 +1704,7 @@ __initfunc(void atyfb_init(void))
 
 	if (!aty_init(info, "ISA bus")) {
 	    kfree(info);
+	    /* This is insufficient! kernel_map has added two large chunks!! */
 	    return;
 	}
     }
@@ -1601,9 +1726,9 @@ __initfunc(void atyfb_of_init(struct device_node *dp))
 
 	info = kmalloc(sizeof(struct fb_info_aty), GFP_ATOMIC);
 
-	info->ati_regbase = (unsigned long)ioremap(0x7ffc00+
+	info->ati_regbase = (unsigned long)ioremap(0x7ff000+
 						   dp->addrs[0].address,
-						   0x1000);
+						   0x1000)+0xc00;
 
 	/* enable memory-space accesses using config-space command register */
 	if (pci_device_loc(dp, &bus, &devfn) == 0) {
@@ -1616,8 +1741,10 @@ __initfunc(void atyfb_of_init(struct device_node *dp))
 	/* Map in frame buffer */
 	addr = dp->addrs[0].address;
 
-	/* use the big-endian aperture (??) */
+#ifdef __BIG_ENDIAN
+	/* Use the big-endian aperture */
 	addr += 0x800000;
+#endif
 	info->frame_buffer = (unsigned long)__ioremap(addr, 0x800000,
 						      _PAGE_WRITETHRU);
 
@@ -1632,7 +1759,7 @@ __initfunc(void atyfb_of_init(struct device_node *dp))
 	    console_setmode_ptr = atyfb_console_setmode;
 	    console_set_cmap_ptr = atyfb_set_cmap;
 	}
-#endif /* CONFIG_FB_COMPAT_XPMAC) */
+#endif /* CONFIG_FB_COMPAT_XPMAC */
     }
 }
 #endif /* CONFIG_FB_OF */
@@ -1688,19 +1815,23 @@ __initfunc(static int store_video_par(char *video_str, unsigned char m64_num))
     char *p;
     unsigned long vmembase, size, guiregbase;
 
+    printk("store_video_par() '%s' \n", video_str);
+
     if (!(p = strtoke(video_str, ";")) || !*p)
 	goto mach64_invalid;
-    vmembase = simple_strtoul(p, NULL, 10);
+    vmembase = simple_strtoul(p, NULL, 0);
     if (!(p = strtoke(NULL, ";")) || !*p)
 	goto mach64_invalid;
-    size = simple_strtoul(p, NULL, 10);
+    size = simple_strtoul(p, NULL, 0);
     if (!(p = strtoke(NULL, ";")) || !*p)
 	goto mach64_invalid;
-    guiregbase = simple_strtoul(p, NULL, 10);
+    guiregbase = simple_strtoul(p, NULL, 0);
 
     phys_vmembase[m64_num] = vmembase;
     phys_size[m64_num] = size;
     phys_guiregbase[m64_num] = guiregbase;
+    printk(" stored them all: $%08lX $%08lX $%08lX \n", vmembase, size,
+	   guiregbase);
     return 0;
 
 mach64_invalid:
