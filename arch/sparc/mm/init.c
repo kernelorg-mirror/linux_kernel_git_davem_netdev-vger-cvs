@@ -166,20 +166,22 @@ void mem_init(unsigned long start_mem, unsigned long end_mem)
 	int reservedpages = 0;
 	int datapages = 0;
 	int i = 0;
-	unsigned long tmp, limit, tmp2, addr;
+	unsigned long tmp, limit, tmp2, addr, low_start_mem;
+	unsigned long low_etext;
 	extern char etext;
 
 	end_mem &= PAGE_MASK;
 	high_memory = end_mem;
 
 	start_mem = PAGE_ALIGN(start_mem);
+	low_start_mem = (start_mem - 0xf8000000);
 
 	for(i = 0; sp_banks[i].num_bytes != 0; i++) {
 		tmp = sp_banks[i].base_addr;
 		limit = (sp_banks[i].base_addr + sp_banks[i].num_bytes);
 
 		while(tmp<limit) {
-			if(tmp<start_mem) {
+			if(tmp<low_start_mem) {
 				mem_map[MAP_NR(tmp)] = MAP_PAGE_RESERVED;
 			} else {
 				mem_map[MAP_NR(tmp)] = 0;
@@ -192,11 +194,12 @@ void mem_init(unsigned long start_mem, unsigned long end_mem)
 	scsi_mem_init(high_memory);
 #endif
 
+	low_etext = (((unsigned long) &etext) - 0xf8000000);
 	for (addr = PAGE_SIZE; addr < high_memory; addr += PAGE_SIZE) {
 		if(mem_map[MAP_NR(addr)]) {
-			if (addr < (unsigned long) &etext)
+			if (addr < low_etext)
 				codepages++;
-			else if(addr < start_mem)
+			else if(addr < low_start_mem)
 				datapages++;
 			else
 				reservedpages++;
