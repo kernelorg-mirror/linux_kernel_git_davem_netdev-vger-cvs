@@ -23,7 +23,6 @@
 #include <linux/vmalloc.h>
 #include <linux/pagemap.h>
 #include <linux/shm.h>
-#include <linux/config.h>
 
 #include <asm/bitops.h>
 #include <asm/pgtable.h>
@@ -333,9 +332,7 @@ static int try_to_unuse(unsigned int type)
 		for_each_task(p)
 			unuse_process(p->mm, entry, page);
 		read_unlock(&tasklist_lock);
-#ifdef CONFIG_SYSVIPC
 		shm_unuse(entry, page);
-#endif
 		/* Now get rid of the extra reference to the temporary
                    page we've been using. */
 		if (PageSwapCache(page_map))
