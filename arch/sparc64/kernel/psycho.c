@@ -1,4 +1,4 @@
-/* $Id: psycho.c,v 1.76 1999-02-08 07:01:32 ecd Exp $
+/* $Id: psycho.c,v 1.77 1999-03-14 18:12:59 davem Exp $
  * psycho.c: Ultra/AX U2P PCI controller support.
  *
  * Copyright (C) 1997 David S. Miller (davem@caipfs.rutgers.edu)
@@ -156,8 +156,14 @@ static void __init psycho_iommu_init(struct linux_psycho *psycho, int tsbsize)
 	mlist = *prom_meminfo()->p1275_totphys;
 	while (mlist) {
 		unsigned long paddr = mlist->start_adr;
+		unsigned long num_bytes = mlist->num_bytes;
 
-		for (i = 0; i < (mlist->num_bytes >> 16); i++) {
+		if(paddr >= (((unsigned long) high_memory) - PAGE_OFFSET))
+			goto next;
+
+		if((paddr + num_bytes) >= (((unsigned long) high_memory) - PAGE_OFFSET))
+			num_bytes = (((unsigned long) high_memory) - PAGE_OFFSET) - paddr;
+		for (i = 0; i < (num_bytes >> 16); i++) {
 
 			*iopte = (IOPTE_VALID | IOPTE_64K |
 				  IOPTE_CACHE | IOPTE_WRITE);
@@ -165,19 +171,22 @@ static void __init psycho_iommu_init(struct linux_psycho *psycho, int tsbsize)
 
 			if (!(n & 0xff))
 				set_dvma_hash(paddr, (n << 16));
-						  
+
 			if (++n > (tsbsize * 1024))
 				goto out;
 
 			paddr += (1 << 16);
 			iopte++;
 		}
-
+	next:
 		mlist = mlist->theres_more;
 	}
 out:
-	if (mlist)
-		printk("WARNING: not all physical memory mapped in IOMMU\n");
+	if (mlist) {
+		prom_printf("WARNING: not all physical memory mapped in IOMMU\n");
+		prom_printf("Try booting with mem=xxxM or similar\n");
+		prom_halt();
+	}
 
 	psycho->psycho_regs->iommu_tsbbase = __pa(tsbbase);
 
@@ -914,7 +923,7 @@ static void __init sabre_cookie_fillin(struct linux_psycho *sabre)
  */
 static int __init gimme_ebus_assignments(int node, struct linux_prom_pci_registers *aregs)
 {
-	struct linux_prom_ebus_ranges erng[PROMREG_MAX];
+	struct linux_prom_ebus_ranges erng[PROM_PCIRNG_MAX];
 	int err, iter;
 
 	err = prom_getproperty(node, "ranges", (char *)&erng[0], sizeof(erng));
@@ -1583,9 +1592,17 @@ static int __init pbm_intmap_match(struct linux_pbm_info *pbm,
 	unsigned int hi, mid, lo, irq;
 	int i;
 
-	if (!pbm->num_pbm_intmap)
+#ifdef FIXUP_IRQ_DEBUG
+	dprintf("pbm_intmap_match: ");
+#endif
+	if (!pbm->num_pbm_intmap) {
+#ifdef FIXUP_IRQ_DEBUG
+		dprintf("No intmap UPA[%x:%c]\n",
+			pbm->parent->upa_portid,
+			(pbm == &pbm->parent->pbm_A) ? 'A' : 'B');
+#endif
 		return 0;
-
+	}
 	/*
 	 * Underneath a bridge, use register of parent bridge.
 	 */
@@ -1594,16 +1611,25 @@ static int __init pbm_intmap_match(struct linux_pbm_info *pbm,
 		int node, offset;
 		char prom_name[64];
 
+#ifdef FIXUP_IRQ_DEBUG
+		dprintf("UnderBridge, ");
+#endif
 		pcp = pdev->bus->self->sysdata;
-		if (!pcp)
+		if (!pcp) {
+#ifdef FIXUP_IRQ_DEBUG
+			dprintf("No bus PCP\n");
+#endif
 			goto out;
-
+		}
 		node = pcp->prom_node;
 
 		i = prom_getproperty(node, "reg", (char*)&ppreg, sizeof(ppreg));
-		if(i == 0 || i == -1)
+		if(i == 0 || i == -1) {
+#ifdef FIXUP_IRQ_DEBUG
+			dprintf("No reg property.\n");
+#endif
 			goto out;
-
+		}
 		/*
 		 * Did PROM know better and assign an interrupt different
 		 * to #INTA to the device? - We test here for presence of
@@ -1611,9 +1637,12 @@ static int __init pbm_intmap_match(struct linux_pbm_info *pbm,
 		 * correct 'interrupts' property, unless it is quadhme.
 		 */
 		pcp = pdev->sysdata;
-		if (!pcp)
+		if (!pcp) {
+#ifdef FIXUP_IRQ_DEBUG
+			dprintf("No dev PCP\n");
+#endif
 			goto out;
-
+		}
 		node = pcp->prom_node;
 
 		offset = prom_getint(node, "fcode-rom-offset");
@@ -1806,7 +1835,9 @@ static void __init fixup_pci_dev(struct pci_dev *pdev,
 		/* Now, set cache line size to 64-bytes.
 		 * NOTE: Cache line size is in 32-bit word units.
 		 */
-		pci_write_config_byte(pdev, PCI_CACHE_LINE_SIZE, 64);
+		pci_write_config_byte(pdev,
+				      PCI_CACHE_LINE_SIZE,
+				      (64 / sizeof(u32)));
 	}
 
 	/* Ignore if this is one of the PBM's, EBUS, or a
@@ -1930,9 +1961,9 @@ void __init pcibios_fixup(void)
 
 	for (psycho = psycho_root; psycho; psycho = psycho->next) {
 		/* Probe bus on builtin PCI. */
-		if (apb_present(psycho))
+		if (apb_present(psycho)) {
 			sabre_probe(psycho);
-		else {
+		} else {
 			/* Probe busses under PBM B. */
 			pbm_probe(&psycho->pbm_B);
 
@@ -1964,7 +1995,7 @@ void __init pcibios_fixup(void)
 		/* Now, fix it all up. */
 		psycho_final_fixup(psycho);
 	}
-	
+
 	if (psycho_reorder & PSYCHO_REORDER_ONBOARDFIRST)
 		psycho_reorder_devs();
 
