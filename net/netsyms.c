@@ -329,8 +329,12 @@ EXPORT_SYMBOL(arp_rcv);
 
 #include<linux/if_ltalk.h>
 EXPORT_SYMBOL(ltalk_setup);
+
+#ifdef CONFIG_DLCI_MODULE
 extern int (*dlci_ioctl_hook)(unsigned int, void *);
 EXPORT_SYMBOL(dlci_ioctl_hook);
+#endif
+
 #endif  /* CONFIG_NET */
 
 #ifdef CONFIG_NETLINK
