@@ -62,6 +62,7 @@
 #define ARPHRD_IPDDP	777		/* IP over DDP tunneller	*/
 #define ARPHRD_IPGRE	778		/* GRE over IP			*/
 #define ARPHRD_PIMREG	779		/* PIMSM register interface	*/
+#define ARPHRD_HIPPI	780		/* High Performance Parallel Interface */
 
 /* ARP protocol opcodes. */
 #define	ARPOP_REQUEST	1		/* ARP request			*/
