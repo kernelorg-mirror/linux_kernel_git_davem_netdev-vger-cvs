@@ -1,5 +1,5 @@
 /*
- *	$Id: pci.c,v 1.55 1997/12/27 12:17:54 mj Exp $
+ *	$Id: pci.c,v 1.56 1998/01/04 12:49:26 philip Exp $
  *
  *	PCI services that are built on top of the BIOS32 service.
  *
@@ -269,11 +269,6 @@ __initfunc(unsigned long pci_init (unsigned long mem_start, unsigned long mem_en
 #ifdef CONFIG_PCI_OPTIMIZE
 	pci_quirks_init();
 #endif
-
-#ifdef CONFIG_PCI_OPTIMIZE
-	pci_quirks_init();
-#endif
-
 
 	return mem_start;
 }
