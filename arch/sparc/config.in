@@ -1,0 +1,50 @@
+#
+# For a description of the syntax of this configuration file,
+# see the Configure script.
+#
+mainmenu_name "Kernel configuration of Linux for SparcStations"
+
+mainmenu_option next_comment
+comment 'General setup'
+
+bool 'Suppoer for SBUS based devices' CONFIG_SBUS
+bool 'Networking support' CONFIG_NET
+bool 'System V IPC' CONFIG_SYSVIPC
+tristate 'Kernel support for ELF binaries' CONFIG_BINFMT_ELF
+
+source drivers/block/Config.in.Sparc
+
+if [ "$CONFIG_NET" = "y" ]; then
+	source net/Config.in
+fi
+
+mainmenu_option next_comment
+comment 'SCSI support'
+
+tristate 'SCSI support' CONFIG_SCSI
+
+if [ "$CONFIG_SCSI" != "n" ]; then
+	source drivers/scsi/Config.in.Sparc
+fi
+
+if [ "$CONFIG_NET" = "y" ]; then
+	mainmenu_option next_comment
+	comment 'Network device support'
+
+	bool 'Network device support' CONFIG_NETDEVICES
+	if [ "$CONFIG_NETDEVICES" = "y" ]; then
+		source drivers/net/Config.in.Sparc
+	fi
+fi
+
+source fs/Config.in
+
+source drivers/char/Config.in.Sparc
+
+mainmenu_option next_comment
+comment 'Kernel hacking'
+
+bool 'Kernel profiling support' CONFIG_PROFILE
+if [ "$CONFIG_PROFILE" = "y" ]; then
+	int ' Profile shift count' CONFIG_PROFILE_SHIFT 2
+fi
