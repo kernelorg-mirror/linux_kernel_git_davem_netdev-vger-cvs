@@ -1,4 +1,4 @@
-/* $Id: processor.h,v 1.44 1996-08-29 09:48:36 davem Exp $
+/* $Id: processor.h,v 1.45 1996-09-12 06:00:57 davem Exp $
  * include/asm-sparc/processor.h
  *
  * Copyright (C) 1994 David S. Miller (davem@caip.rutgers.edu)
@@ -74,6 +74,7 @@ struct thread_struct {
 };
 
 #define SPARC_FLAG_KTHREAD      0x1    /* task is a kernel thread */
+#define SPARC_FLAG_UNALIGNED    0x2    /* is allowed to do unaligned accesses */
 
 #define INIT_MMAP { &init_mm, (0), (0), \
 		    __pgprot(0x0) , VM_READ | VM_WRITE | VM_EXEC }
