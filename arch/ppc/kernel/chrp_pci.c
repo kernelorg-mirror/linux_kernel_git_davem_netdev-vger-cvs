@@ -241,16 +241,14 @@ chrp_pcibios_fixup(void)
 			if ( dev->base_address[1] < isa_mem_base )
 				dev->base_address[1] += isa_mem_base;
 		}
-#if 0		
 		/* the F50 identifies the amd as a trident */
-		if ( (dev->vendor == PCI_VENDOR_ID_TRIDENT) /*&&
-		      (dev->class == PCI_CLASS_NETWORK_ETHERNET)*/ )
+		if ( (dev->vendor == PCI_VENDOR_ID_TRIDENT) &&
+		      (dev->class == PCI_CLASS_NETWORK_ETHERNET) )
 		{
 			dev->vendor = PCI_VENDOR_ID_AMD;
 			pcibios_write_config_word(dev->bus->number, dev->devfn,
 						   PCI_VENDOR_ID, PCI_VENDOR_ID_AMD);
 		}
-#endif		
 	}
 }
 
@@ -274,7 +272,7 @@ chrp_setup_pci_ptrs(void)
 		{
 			/*
 			 * We assume these values but should someday get them
-			 * from the device tree instead -- Cort
+			 * from the device tree or python itself instead -- Cort
 			 */
 			pci_dram_offset = 0x80000000;
 			isa_mem_base = 0xa0000000;
