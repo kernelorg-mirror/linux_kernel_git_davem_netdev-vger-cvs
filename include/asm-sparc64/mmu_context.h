@@ -1,4 +1,4 @@
-/* $Id: mmu_context.h,v 1.8 1997-05-18 20:44:23 davem Exp $ */
+/* $Id: mmu_context.h,v 1.9 1997-05-19 05:58:56 davem Exp $ */
 #ifndef __SPARC64_MMU_CONTEXT_H
 #define __SPARC64_MMU_CONTEXT_H
 
@@ -20,8 +20,6 @@
 
 extern unsigned long tlb_context_cache;
 
-#define MAX_CTX			PAGE_SIZE
-
 #define CTX_VERSION_SHIFT	PAGE_SHIFT
 #define CTX_VERSION_MASK	((~0UL) << CTX_VERSION_SHIFT)
 #define CTX_FIRST_VERSION	((1UL << CTX_VERSION_SHIFT) + 1UL)
@@ -29,7 +27,7 @@ extern unsigned long tlb_context_cache;
 extern __inline__ void get_new_mmu_context(struct mm_struct *mm,
 					   unsigned long ctx)
 {
-	if((ctx & ~CTX_VERSION_MASK) > MAX_CTX) {
+	if((ctx & ~(CTX_VERSION_MASK)) == 0) {
 		unsigned long flags;
 		int entry;
 

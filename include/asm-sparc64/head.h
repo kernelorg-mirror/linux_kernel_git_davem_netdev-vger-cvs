@@ -1,4 +1,4 @@
-/* $Id: head.h,v 1.19 1997-05-18 08:42:18 davem Exp $ */
+/* $Id: head.h,v 1.20 1997-05-19 05:58:56 davem Exp $ */
 #ifndef _SPARC64_HEAD_H
 #define _SPARC64_HEAD_H
 
@@ -143,9 +143,13 @@
 
 #define BTRAPTL1(lvl) TRAPTL1_ARG(bad_trap_tl1, lvl)
 
-#define FLUSH_WINDOW_TRAP					\
-	flushw;							\
-	done; nop; nop; nop; nop; nop; nop;
+#define FLUSH_WINDOW_TRAP	\
+	ba,pt	%xcc, etrap;	\
+	 rd	%pc, %g7;	\
+	flushw;			\
+	ba,pt	%xcc, rtrap;	\
+	 nop;			\
+	nop; nop; nop;
 	        
 /* Before touching these macros, you owe it to yourself to go and
  * see how arch/sparc64/kernel/winfixup.S works... -DaveM
