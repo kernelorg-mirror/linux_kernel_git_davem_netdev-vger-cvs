@@ -206,80 +206,102 @@ set_recsrc(sb_devc * devc, int src)
 	sb_setmixer(devc, RECORD_SRC, (sb_getmixer(devc, RECORD_SRC) & ~7) | (src & 0x7));
 }
 
-static int
-set_recmask(sb_devc * devc, int mask)
+static int set_recmask(sb_devc * devc, int mask)
 {
-	int             devmask, i;
-	unsigned char   regimageL, regimageR;
+	int devmask, i;
+	unsigned char  regimageL, regimageR;
 
 	devmask = mask & devc->supported_rec_devices;
 
 	switch (devc->model)
-	  {
-	  case MDL_SBPRO:
-	  case MDL_ESS:
-	  case MDL_JAZZ:
-	  case MDL_SMW:
+	{
+		case MDL_SBPRO:
+		case MDL_ESS:
+		case MDL_JAZZ:
+		case MDL_SMW:
 
-		  if (devmask != SOUND_MASK_MIC &&
-		      devmask != SOUND_MASK_LINE &&
-		      devmask != SOUND_MASK_CD)
-		    {		/*
-				 * More than one devices selected. Drop the *
+			if (devmask != SOUND_MASK_MIC &&
+				devmask != SOUND_MASK_LINE &&
+				devmask != SOUND_MASK_CD)
+			{
+				/*
+				 * More than one device selected. Drop the
 				 * previous selection
 				 */
-			    devmask &= ~devc->recmask;
-		    }
-		  if (devmask != SOUND_MASK_MIC &&
-		      devmask != SOUND_MASK_LINE &&
-		      devmask != SOUND_MASK_CD)
-		    {		/*
-				 * More than one devices selected. Default to
-				 * * mic
+				devmask &= ~devc->recmask;
+			}
+			if (devmask != SOUND_MASK_MIC &&
+				devmask != SOUND_MASK_LINE &&
+				devmask != SOUND_MASK_CD)
+			{
+				/*
+				 * More than one device selected. Default to
+				 * mic
 				 */
-			    devmask = SOUND_MASK_MIC;
-		    }
-		  if (devmask ^ devc->recmask)	/*
-						   * Input source changed
-						 */
-		    {
-			    switch (devmask)
-			      {
+				devmask = SOUND_MASK_MIC;
+			}
+			if (devmask ^ devc->recmask)	/*
+							 *	Input source changed
+							 */
+			{
+				switch (devmask)
+				{
+					case SOUND_MASK_MIC:
+						set_recsrc(devc, SRC__MIC);
+						break;
 
-			      case SOUND_MASK_MIC:
-				      set_recsrc(devc, SRC__MIC);
-				      break;
+					case SOUND_MASK_LINE:
+						set_recsrc(devc, SRC__LINE);
+						break;
 
-			      case SOUND_MASK_LINE:
-				      set_recsrc(devc, SRC__LINE);
-				      break;
+					case SOUND_MASK_CD:
+						set_recsrc(devc, SRC__CD);
+						break;
 
-			      case SOUND_MASK_CD:
-				      set_recsrc(devc, SRC__CD);
-				      break;
+					default:
+						set_recsrc(devc, SRC__MIC);
+				}
+			}
+			break;
 
-			      default:
-				      set_recsrc(devc, SRC__MIC);
-			      }
-		    }
-		  break;
+		case MDL_SB16:
+			if (!devmask)
+				devmask = SOUND_MASK_MIC;
 
-	  case MDL_SB16:
-		  if (!devmask)
-			  devmask = SOUND_MASK_MIC;
-
-		  regimageL = regimageR = 0;
-		  for (i = 0; i < SOUND_MIXER_NRDEVICES; i++)
-			  if ((1 << i) & devmask)
-			    {
-				    regimageL |= sb16_recmasks_L[i];
-				    regimageR |= sb16_recmasks_R[i];
-			    }
-		  sb_setmixer(devc, SB16_IMASK_L, regimageL);
-		  sb_setmixer(devc, SB16_IMASK_R, regimageR);
-		  break;
-	  }
-
+			if (devc->submodel == SUBMDL_ALS007) 
+			{
+				switch (devmask) 
+				{
+					case SOUND_MASK_LINE:
+						sb_setmixer(devc, ALS007_RECORD_SRC, ALS007_LINE);
+						break;
+					case SOUND_MASK_CD:
+						sb_setmixer(devc, ALS007_RECORD_SRC, ALS007_CD);
+						break;
+					case SOUND_MASK_SYNTH:
+						sb_setmixer(devc, ALS007_RECORD_SRC, ALS007_SYNTH);
+						break;
+					default:           /* Also takes care of SOUND_MASK_MIC case */
+						sb_setmixer(devc, ALS007_RECORD_SRC, ALS007_MIC);
+						break;
+				}
+			}
+			else
+			{
+				regimageL = regimageR = 0;
+				for (i = 0; i < SOUND_MIXER_NRDEVICES; i++)
+				{
+					if ((1 << i) & devmask)
+					{
+						regimageL |= sb16_recmasks_L[i];
+						regimageR |= sb16_recmasks_R[i];
+					}
+					sb_setmixer (devc, SB16_IMASK_L, regimageL);
+					sb_setmixer (devc, SB16_IMASK_R, regimageR);
+				}
+			}
+			break;
+	}
 	devc->recmask = devmask;
 	return devc->recmask;
 }
@@ -350,6 +372,13 @@ static struct mixer_operations sb_mixer_operations =
 	sb_mixer_ioctl
 };
 
+static struct mixer_operations als007_mixer_operations =
+{
+  "ALS007",
+  "Avance ALS-007",
+  sb_mixer_ioctl
+};
+
 static void
 sb_mixer_reset(sb_devc * devc)
 {
@@ -385,64 +414,69 @@ sb_mixer_init(sb_devc * devc)
 		return 0;	/* No mixer. Why? */
 
 	switch (devc->model)
-	  {
-	  case MDL_SBPRO:
-	  case MDL_AZTECH:
-	  case MDL_JAZZ:
-		  devc->mixer_caps = SOUND_CAP_EXCL_INPUT;
-		  devc->supported_devices = SBPRO_MIXER_DEVICES;
-		  devc->supported_rec_devices = SBPRO_RECORDING_DEVICES;
-		  devc->iomap = &sbpro_mix;
-		  break;
+	{
+		case MDL_SBPRO:
+		case MDL_AZTECH:
+		case MDL_JAZZ:
+			devc->mixer_caps = SOUND_CAP_EXCL_INPUT;
+			devc->supported_devices = SBPRO_MIXER_DEVICES;
+			devc->supported_rec_devices = SBPRO_RECORDING_DEVICES;
+			devc->iomap = &sbpro_mix;
+			break;
 
-	  case MDL_ESS:
-		  devc->mixer_caps = SOUND_CAP_EXCL_INPUT;
-		  devc->supported_devices = ES688_MIXER_DEVICES;
-		  devc->supported_rec_devices = ES688_RECORDING_DEVICES;
-		  devc->iomap = &es688_mix;
-		  break;
+		case MDL_ESS:
+			devc->mixer_caps = SOUND_CAP_EXCL_INPUT;
+			devc->supported_devices = ES688_MIXER_DEVICES;
+			devc->supported_rec_devices = ES688_RECORDING_DEVICES;
+			devc->iomap = &es688_mix;
+			break;
 
-	  case MDL_SMW:
-		  devc->mixer_caps = SOUND_CAP_EXCL_INPUT;
-		  devc->supported_devices = 0;
-		  devc->supported_rec_devices = 0;
-		  devc->iomap = &sbpro_mix;
-		  smw_mixer_init(devc);
-		  break;
+		case MDL_SMW:
+			devc->mixer_caps = SOUND_CAP_EXCL_INPUT;
+			devc->supported_devices = 0;
+			devc->supported_rec_devices = 0;
+			devc->iomap = &sbpro_mix;
+			smw_mixer_init(devc);
+			break;
 
-	  case MDL_SB16:
-		  devc->mixer_caps = 0;
-		  devc->supported_devices = SB16_MIXER_DEVICES;
-		  devc->supported_rec_devices = SB16_RECORDING_DEVICES;
-		  devc->iomap = &sb16_mix;
-		  break;
+		case MDL_SB16:
+			devc->mixer_caps = 0;
+			devc->supported_rec_devices = SB16_RECORDING_DEVICES;
+			if (devc->submodel != SUBMDL_ALS007)
+			{
+				devc->supported_devices = SB16_MIXER_DEVICES;
+				devc->iomap = &sb16_mix;
+			}
+			else
+			{
+				devc->supported_devices = ALS007_MIXER_DEVICES;
+				devc->iomap = &als007_mix;
+			}
+			break;
 
-	  default:
-		  printk("SB Warning: Unsupported mixer type %d\n", devc->model);
-		  return 0;
-	  }
+		default:
+			printk(KERN_WARNING "sb_mixer: Unsupported mixer type %d\n", devc->model);
+			return 0;
+	}
 
 	m = sound_alloc_mixerdev();
 	if (m == -1)
 		return 0;
 
-
-	mixer_devs[m] = (struct mixer_operations *) (sound_mem_blocks[sound_nblocks] = vmalloc(sizeof(struct mixer_operations)));
-	sound_mem_sizes[sound_nblocks] = sizeof(struct mixer_operations);
-
-	if (sound_nblocks < 1024)
-		sound_nblocks++;;
+	mixer_devs[m] = (struct mixer_operations *)kmalloc(sizeof(struct mixer_operations), GFP_KERNEL);
 	if (mixer_devs[m] == NULL)
-	  {
-		  printk(KERN_ERR "sb_mixer: Can't allocate memory\n");
-		  sound_unload_mixerdev(m);
-		  return 0;
-	  }
-	memcpy((char *) mixer_devs[m], (char *) &sb_mixer_operations,
-	       sizeof(struct mixer_operations));
+	{
+		printk(KERN_ERR "sb_mixer: Can't allocate memory\n");
+		sound_unload_mixerdev(m);
+		return 0;
+	}
+
+	if (devc->submodel != SUBMDL_ALS007)
+		memcpy ((char *) mixer_devs[num_mixers], (char *) &sb_mixer_operations, sizeof (struct mixer_operations));
+	else
+		memcpy ((char *) mixer_devs[num_mixers], (char *) &als007_mixer_operations, sizeof (struct mixer_operations));
 
 	mixer_devs[m]->devc = devc;
-
 	devc->my_mixerdev = m;
 	sb_mixer_reset(devc);
 	return 1;

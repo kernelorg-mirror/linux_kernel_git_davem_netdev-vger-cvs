@@ -2,8 +2,8 @@
  * sound/sb_common.c
  *
  * Common routines for Sound Blaster compatible cards.
- */
-/*
+ *
+ *
  * Copyright (C) by Hannu Savolainen 1993-1997
  *
  * OSS/Free for Linux is distributed under the GNU GENERAL PUBLIC LICENSE (GPL)
@@ -703,8 +703,8 @@ void sb_dsp_init(struct address_info *hw_config)
 	sb_devc *devc;
 	char name[100];
 	extern int sb_be_quiet;
-	extern int mwave_bug;
-
+	int	mixer3c, mixer4c;
+	
 /*
  * Check if we had detected a SB device earlier
  */
@@ -769,7 +769,7 @@ void sb_dsp_init(struct address_info *hw_config)
 		/* Skip IRQ detection if SMP (doesn't work) */
 		devc->irq_ok = 1;
 #else
-		if ((devc->major == 4 && devc->minor <= 11 ) || mwave_bug )	/* Won't work */
+		if (devc->major == 4 && devc->minor <= 11 )	/* Won't work */
 			devc->irq_ok = 1;
 		else
 		{
@@ -819,7 +819,23 @@ void sb_dsp_init(struct address_info *hw_config)
 
 		case 4:
 			devc->model = hw_config->card_subtype = MDL_SB16;
-			if (hw_config->name == NULL)
+			/*
+			 *	The ALS007 seems to return DSP version 4.2.  In addition it has 2
+			 *	output control registers (at 0x3c and 0x4c).  Both of these should
+			 *	be !=0 after a reset which forms the basis of the ALS007 test
+			 *	since a "standard" SoundBlaster does not have a register at 0x4c.
+			 */
+			mixer3c = sb_getmixer(devc,0x3c);
+			mixer4c = sb_getmixer(devc,0x4c);
+			if ((devc->minor == 2) && (mixer3c != 0) && (mixer4c != 0)) 
+			{
+				sb_setmixer(devc,0x3c,0x1f);   /* Enable all inputs */
+				sb_setmixer(devc,0x4c,0x1f);
+				devc->submodel = SUBMDL_ALS007;
+				if (hw_config->name == NULL)
+					hw_config->name = "Sound Blaster (ALS-007)";
+			}
+			else if (hw_config->name == NULL)
 				hw_config->name = "Sound Blaster 16";
 
 			if (hw_config->dma2 == -1)
