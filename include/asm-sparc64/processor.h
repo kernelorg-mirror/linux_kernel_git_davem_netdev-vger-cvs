@@ -1,4 +1,4 @@
-/* $Id: processor.h,v 1.27 1997-05-23 09:35:52 jj Exp $
+/* $Id: processor.h,v 1.28 1997-06-13 14:03:09 davem Exp $
  * include/asm-sparc64/processor.h
  *
  * Copyright (C) 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -56,7 +56,8 @@ struct thread_struct {
 	unsigned long sig_desc;
 
 	struct sigstack sstk_info;
-	int current_ds, new_signal;
+	unsigned long current_ds;
+	unsigned long new_signal;
 	
 	struct pt_regs *kregs;
 	

@@ -1,4 +1,4 @@
-/* $Id: pgtable.h,v 1.36 1997-06-06 12:59:30 jj Exp $
+/* $Id: pgtable.h,v 1.37 1997-06-13 14:03:06 davem Exp $
  * pgtable.h: SpitFire page table operations.
  *
  * Copyright 1996,1997 David S. Miller (davem@caip.rutgers.edu)
@@ -243,7 +243,7 @@ extern __inline__ void flush_tlb_mm(struct mm_struct *mm)
 1:
 	stxa		%%g0, [%%g3] %3
 	stxa		%%g0, [%%g3] %4
-	be,a,pt		%%icc, 1f
+	be,pt		%%icc, 1f
 	 nop
 	stxa		%%g2, [%%g7] %2
 1:
@@ -267,7 +267,7 @@ extern __inline__ void flush_tlb_range(struct mm_struct *mm, unsigned long start
 		start &= PAGE_MASK;
 		save_and_cli(flags);
 		if(new_ctx != old_ctx)
-			spitfire_set_secondary_context(mm->context);
+			spitfire_set_secondary_context(new_ctx);
 		while(start < end) {
 			spitfire_flush_dtlb_secondary_page(start);
 			spitfire_flush_itlb_secondary_page(start);
@@ -298,7 +298,7 @@ extern __inline__ void flush_tlb_page(struct vm_area_struct *vma, unsigned long 
 1:
 	stxa		%%g0, [%%g3] %3
 	stxa		%%g0, [%%g3] %4
-	be,a,pt		%%icc, 1f
+	be,pt		%%icc, 1f
 	 nop
 	stxa		%%g2, [%%g7] %2
 1:
