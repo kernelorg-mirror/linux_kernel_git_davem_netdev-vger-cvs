@@ -1,4 +1,4 @@
-/* $Id: pgtable.h,v 1.108 1999-08-02 08:39:55 davem Exp $
+/* $Id: pgtable.h,v 1.109 1999-08-02 08:57:46 jj Exp $
  * pgtable.h: SpitFire page table operations.
  *
  * Copyright 1996,1997 David S. Miller (davem@caip.rutgers.edu)
@@ -195,7 +195,7 @@ extern void __flush_tlb_page(unsigned long context, unsigned long page, unsigned
 #define flush_tlb_all()		__flush_tlb_all()
 
 #define flush_tlb_mm(__mm) \
-do { if(CTX_VALID((__mm)->context) \
+do { if(CTX_VALID((__mm)->context)) \
 	__flush_tlb_mm(CTX_HWBITS((__mm)->context), SECONDARY_CONTEXT); \
 } while(0)
 
