@@ -410,7 +410,7 @@ asmlinkage int sys_pause(void)
 
 #endif
 
-rwlock_t waitqueue_lock;
+rwlock_t waitqueue_lock = RW_LOCK_UNLOCKED;
 
 /*
  * wake_up doesn't wake up stopped processes - they have to be awakened

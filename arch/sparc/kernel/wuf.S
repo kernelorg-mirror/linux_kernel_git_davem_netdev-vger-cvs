@@ -1,4 +1,4 @@
-/* $Id: wuf.S,v 1.33 1997-05-01 05:15:33 davem Exp $
+/* $Id: wuf.S,v 1.34 1997-05-01 08:53:36 davem Exp $
  * wuf.S: Window underflow trap handler for the Sparc.
  *
  * Copyright (C) 1995 David S. Miller
@@ -147,7 +147,7 @@ fwin_user_stack_is_bolixed:
 	LOAD_CURRENT(l4, l5)
 
 	mov	1, %l5
-	sll	%l5, (PAGE_SHIFT + 2), %l5
+	sll	%l5, (PAGE_SHIFT + 1), %l5
 	sub	%l5, (TRACEREG_SZ + REGWIN_SZ), %l5
 	add	%l4, %l5, %l5
 
@@ -170,7 +170,7 @@ fwin_user_stack_is_bolixed:
 	/* LOCATION: Window 'T' */
 
 	mov	1, %sp
-	sll	%sp, (PAGE_SHIFT + 2), %sp
+	sll	%sp, (PAGE_SHIFT + 1), %sp
 	sub	%sp, (TRACEREG_SZ + REGWIN_SZ), %sp
 	add	%curptr, %sp, %sp
 

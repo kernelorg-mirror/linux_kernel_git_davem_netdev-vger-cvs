@@ -1,4 +1,4 @@
-/* $Id: wof.S,v 1.35 1997-05-01 05:15:32 davem Exp $
+/* $Id: wof.S,v 1.36 1997-05-01 08:53:35 davem Exp $
  * wof.S: Sparc window overflow handler.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -235,7 +235,7 @@ spnwin_patch3:	and	%twin_tmp, 0xff, %twin_tmp	! patched on 7win Sparcs
 		st	%twin_tmp, [%curptr + AOFF_task_tss + AOFF_thread_uwinmask]
 
 	mov	1, %sp
-	sll	%sp, (PAGE_SHIFT + 2), %sp
+	sll	%sp, (PAGE_SHIFT + 1), %sp
 	sub	%sp, (TRACEREG_SZ + REGWIN_SZ), %sp
 	add	%curptr, %sp, %sp
 
@@ -245,7 +245,7 @@ spnwin_patch3:	and	%twin_tmp, 0xff, %twin_tmp	! patched on 7win Sparcs
 	STORE_PT_ALL(sp, t_psr, t_pc, t_npc, g1)
 
 	mov	1, %g6
-	sll	%g6, (PAGE_SHIFT + 2), %g6
+	sll	%g6, (PAGE_SHIFT + 1), %g6
 	sub	%g6, (TRACEREG_SZ + REGWIN_SZ), %g6
 	sub	%sp, %g6, %g6
 

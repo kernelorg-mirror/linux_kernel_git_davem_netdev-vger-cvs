@@ -1,4 +1,4 @@
-/* $Id: sun4c.c,v 1.146 1997-05-01 05:23:40 davem Exp $
+/* $Id: sun4c.c,v 1.147 1997-05-01 08:53:42 davem Exp $
  * sun4c.c: Doing in software what should be done in hardware.
  *
  * Copyright (C) 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -1093,7 +1093,7 @@ static void sun4c_quick_kernel_fault(unsigned long address)
         panic("sun4c kernel fault handler bolixed...");
 }
 
-/* 4 page buckets for task struct and kernel stack allocation.
+/* 2 page buckets for task struct and kernel stack allocation.
  *
  * TASK_STACK_BEGIN
  * bucket[0]
@@ -1104,18 +1104,16 @@ static void sun4c_quick_kernel_fault(unsigned long address)
  *
  * Each slot looks like:
  *
- *  page 1     --  task struct + beginning of kernel stack
- *  page 2,3,4 --  rest of kernel stack
+ *  page 1 --  task struct + beginning of kernel stack
+ *  page 2 --  rest of kernel stack
  */
 
-union task_bucket {
-	char bucket_contents[PAGE_SIZE << 2];
-} *sun4c_bucket[NR_TASKS];
+union task_union *sun4c_bucket[NR_TASKS];
 
 static int sun4c_lowbucket_avail;
 
-#define BUCKET_EMPTY     ((struct task_bucket *) 0)
-#define BUCKET_SHIFT     (PAGE_SHIFT + 2)        /* log2(sizeof(struct task_bucket)) */
+#define BUCKET_EMPTY     ((union task_union *) 0)
+#define BUCKET_SHIFT     (PAGE_SHIFT + 1)        /* log2(sizeof(struct task_bucket)) */
 #define BUCKET_SIZE      (1 << BUCKET_SHIFT)
 #define BUCKET_NUM(addr) ((((addr) - SUN4C_LOCK_VADDR) >> BUCKET_SHIFT))
 #define BUCKET_ADDR(num) (((num) << BUCKET_SHIFT) + SUN4C_LOCK_VADDR)
@@ -1187,7 +1185,7 @@ static struct task_struct *sun4c_alloc_task_struct(void)
 	unsigned long addr, pages;
 	int entry;
 
-	pages = __get_free_pages(GFP_KERNEL, 2, 0);
+	pages = __get_free_pages(GFP_KERNEL, 1, 0);
 	if(!pages)
 		return (struct task_struct *) 0;
 
@@ -1195,20 +1193,18 @@ static struct task_struct *sun4c_alloc_task_struct(void)
 		if(sun4c_bucket[entry] == BUCKET_EMPTY)
 			break;
 	if(entry == NR_TASKS) {
-		free_pages(pages, 2);
+		free_pages(pages, 1);
 		return (struct task_struct *) 0;
 	}
 	if(entry >= sun4c_lowbucket_avail)
 		sun4c_lowbucket_avail = entry + 1;
 
 	addr = BUCKET_ADDR(entry);
-	sun4c_bucket[entry] = (struct task_bucket *) addr;
+	sun4c_bucket[entry] = (union task_union *) addr;
 	if(sun4c_get_segmap(addr) == invalid_segment)
 		get_locked_segment(addr);
 	sun4c_put_pte(addr, BUCKET_PTE(pages));
 	sun4c_put_pte(addr + PAGE_SIZE, BUCKET_PTE(pages + PAGE_SIZE));
-	sun4c_put_pte(addr + (PAGE_SIZE*2), BUCKET_PTE(pages + (PAGE_SIZE*2)));
-	sun4c_put_pte(addr + (PAGE_SIZE*3), BUCKET_PTE(pages + (PAGE_SIZE*3)));
 
 	return (struct task_struct *) addr;
 }
@@ -1222,18 +1218,14 @@ static void sun4c_free_task_struct_hw(struct task_struct *tsk)
 	/* We are deleting a mapping, so the flush here is mandatory. */
 	sun4c_flush_page_hw(tsaddr);
 	sun4c_flush_page_hw(tsaddr + PAGE_SIZE);
-	sun4c_flush_page_hw(tsaddr + (PAGE_SIZE*2));
-	sun4c_flush_page_hw(tsaddr + (PAGE_SIZE*3));
 
 	sun4c_put_pte(tsaddr, 0);
 	sun4c_put_pte(tsaddr + PAGE_SIZE, 0);
-	sun4c_put_pte(tsaddr + (PAGE_SIZE*2), 0);
-	sun4c_put_pte(tsaddr + (PAGE_SIZE*3), 0);
 	sun4c_bucket[entry] = BUCKET_EMPTY;
 	if(entry < sun4c_lowbucket_avail)
 		sun4c_lowbucket_avail = entry;
 
-	free_pages(pages, 2);
+	free_pages(pages, 1);
 	garbage_collect(entry);
 }
 
@@ -1246,18 +1238,14 @@ static void sun4c_free_task_struct_sw(struct task_struct *tsk)
 	/* We are deleting a mapping, so the flush here is mandatory. */
 	sun4c_flush_page_sw(tsaddr);
 	sun4c_flush_page_sw(tsaddr + PAGE_SIZE);
-	sun4c_flush_page_sw(tsaddr + (PAGE_SIZE*2));
-	sun4c_flush_page_sw(tsaddr + (PAGE_SIZE*3));
 
 	sun4c_put_pte(tsaddr, 0);
 	sun4c_put_pte(tsaddr + PAGE_SIZE, 0);
-	sun4c_put_pte(tsaddr + (PAGE_SIZE*2), 0);
-	sun4c_put_pte(tsaddr + (PAGE_SIZE*3), 0);
 	sun4c_bucket[entry] = BUCKET_EMPTY;
 	if(entry < sun4c_lowbucket_avail)
 		sun4c_lowbucket_avail = entry;
 
-	free_pages(pages, 2);
+	free_pages(pages, 1);
 	garbage_collect(entry);
 }
 
@@ -1265,8 +1253,8 @@ __initfunc(static void sun4c_init_buckets(void))
 {
 	int entry;
 
-	if(sizeof(struct task_bucket) != (PAGE_SIZE << 2)) {
-		prom_printf("task bucket not 2 pages!\n");
+	if(sizeof(union task_union) != (PAGE_SIZE << 1)) {
+		prom_printf("task union not 2 pages!\n");
 		prom_halt();
 	}
 	for(entry = 0; entry < NR_TASKS; entry++)

@@ -1,4 +1,4 @@
-/* $Id: etrap.S,v 1.25 1997-05-01 05:15:30 davem Exp $
+/* $Id: etrap.S,v 1.26 1997-05-01 08:53:32 davem Exp $
  * etrap.S: Sparc trap window preparation for entry into the
  *          Linux kernel.
  *
@@ -131,7 +131,7 @@ trap_setup_from_user:
 	LOAD_CURRENT(t_kstack, t_twinmask)
 
 	mov	1, %t_twinmask
-	sll	%t_twinmask, (PAGE_SHIFT + 2), %t_twinmask
+	sll	%t_twinmask, (PAGE_SHIFT + 1), %t_twinmask
 	sub	%t_twinmask, (TRACEREG_SZ + REGWIN_SZ), %t_twinmask
 	add	%t_kstack, %t_twinmask, %t_kstack
 
@@ -143,7 +143,7 @@ trap_setup_from_user:
 
 	/* Clear current->tss.w_saved */
 	mov	1, %curptr
-	sll	%curptr, (PAGE_SHIFT + 2), %curptr
+	sll	%curptr, (PAGE_SHIFT + 1), %curptr
 	sub	%curptr, (TRACEREG_SZ + REGWIN_SZ), %curptr
 	sub	%t_kstack, %curptr, %curptr
 	st	%g0, [%curptr + AOFF_task_tss + AOFF_thread_w_saved]
