@@ -97,7 +97,7 @@ if [ "$CONFIG_ATARI" = "y" ]; then
   tristate 'Atari floppy support' CONFIG_ATARI_FLOPPY
 fi
 if [ "$CONFIG_MAC" = "y" ]; then
-  tristate 'Macintosh IWM floppy support' CONFIG_MAC_FLOPPY
+  tristate 'Macintosh IWM floppy support' CONFIG_MAC_FLOPPY_IWM
 fi
 #Normal floppy disk support' CONFIG_BLK_DEV_FD
 
