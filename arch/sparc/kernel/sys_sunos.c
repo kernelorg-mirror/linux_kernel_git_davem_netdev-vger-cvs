@@ -38,37 +38,6 @@ asmlinkage unsigned long sunos_mmap(unsigned long addr, unsigned long len,
 	return do_mmap(file, addr, len, prot, flags, off);
 }
 
-/* XXX The SunOS readv/writev system calls uses these weird iovec[] things,
- * XXX implement this later.  Also, investigation into providing pseudo
- * XXX streams should be looked into, yeech! ;( Basically these iovec[]
- * XXX things do scatter-gather in userland, this kind of makes sense
- * XXX because the process knows better about it's I/O patterns and
- * XXX buffer layout than the kernel does.
- */
-asmlinkage int sunos_readv(int fd, struct iovec *ivptr, int num_iovec)
-{
-	/* Basically we want to:
-	 * 1) verify_area(ivptr, (sizeof(struct iovec) * num_iovec))
-	 * 2) for each iovec, call read keeping a running tally
-	 *    and if any errors occur along the way stop right there
-	 *    and then.  sys_read() will verify each user buffer along
-	 *    the way so we do not need to do this explicitly.
-	 *
-	 * But for now... same for sunos_writev() too...
-	 */
-
-	printk("%s: Call to sunos_readv(fd<%d>, ivptr<%p>, num_iovec<%d>) "
-	       "is unsupported\n", current->comm, fd, ivptr, num_iovec);
-	return -EINVAL;
-};
-
-asmlinkage int sunos_writev(int fd, struct iovec *ivptr, int num_iovec)
-{
-	printk("%s: Call to sunos_writev(fd<%d>, ivptr<%p>, num_iovec<%d>) "
-	       "is unsupported\n", current->comm, fd, ivptr, num_iovec);
-	return -EINVAL;
-};
-
 /* Weird SunOS mm control function.. */
 asmlinkage int sunos_mctl(unsigned long addr, unsigned long len, int function, char *arg)
 {
