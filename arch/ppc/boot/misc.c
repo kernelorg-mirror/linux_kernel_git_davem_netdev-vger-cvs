@@ -1,7 +1,7 @@
 /*
  * misc.c
  *
- * $Id: misc.c,v 1.60 1999/03/08 23:46:25 cort Exp $
+ * $Id: misc.c,v 1.61 1999/03/08 23:51:02 cort Exp $
  * 
  * Adapted for PowerPC by Gary Thomas
  *
@@ -188,6 +188,8 @@ void puts(const char *s)
 		}
 	}
 
+	cursor(x, y);
+
 	orig_x = x;
 	orig_y = y;
 }
@@ -333,11 +335,11 @@ decompress_kernel(unsigned long load_addr, int num_words, unsigned long cksum,
 	flush_instruction_cache();
 	_put_HID0(_get_HID0() & ~0x0000C000);
 	_put_MSR((orig_MSR = _get_MSR()) & ~0x0030);
-	vga_init(0xC0000000);
 
 #if defined(CONFIG_SERIAL_CONSOLE)
 	com_port = (struct NS16550 *)NS16550_init(1);
 #endif /* CONFIG_SERIAL_CONSOLE */
+	vga_init(0xC0000000);
 
 	if (residual)
 	{
