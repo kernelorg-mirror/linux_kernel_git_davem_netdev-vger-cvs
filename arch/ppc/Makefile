@@ -73,6 +73,10 @@ prep_config:
 	rm -f .config arch/ppc/defconfig
 	ln -s prep_defconfig arch/ppc/defconfig
 
+chrp_config:
+	rm -f .config arch/ppc/defconfig
+	ln -s chrp_defconfig arch/ppc/defconfig
+
 common_config:
 	rm -f .config arch/ppc/common_defconfig
 	ln -s prep_defconfig arch/ppc/common_defconfig
