@@ -1,4 +1,4 @@
-/*  $Id: atyfb.c,v 1.123 1999/09/10 07:03:59 paulus Exp $
+/*  $Id: atyfb.c,v 1.124 1999/09/16 10:00:43 geert Exp $
  *  linux/drivers/video/atyfb.c -- Frame buffer device for ATI Mach64
  *
  *	Copyright (C) 1997-1998  Geert Uytterhoeven
@@ -569,6 +569,8 @@ static inline u32 aty_ld_le32(unsigned int regindex,
     temp = info->ati_regbase;
     asm volatile("lwbrx %0,%1,%2" : "=r"(val) : "b" (regindex), "r" (temp));
     return val;
+#elif defined(__mc68000__)
+    return le32_to_cpu(*((volatile u32 *)(info->ati_regbase+regindex)));
 #else
     return readl (info->ati_regbase + regindex);
 #endif
@@ -583,6 +585,8 @@ static inline void aty_st_le32(unsigned int regindex, u32 val,
     temp = info->ati_regbase;
     asm volatile("stwbrx %0,%1,%2" : : "r" (val), "b" (regindex), "r" (temp) :
 	"memory");
+#elif defined(__mc68000__)
+    *((volatile u32 *)(info->ati_regbase+regindex)) = cpu_to_le32(val);
 #else
     writel (val, info->ati_regbase + regindex);
 #endif
@@ -899,16 +903,16 @@ aty_set_cursor_shape(struct fb_info_aty *fb)
 		for (x = 0; x < c->size.x >> 2; x++) {
 			m = c->mask[x][y];
 			b = c->bits[x][y];
-			writeb (cursor_mask_lookup[m >> 4] |
-				cursor_bits_lookup[(b & m) >> 4],
-				ram++);
-			writeb (cursor_mask_lookup[m & 0x0f] |
-				cursor_bits_lookup[(b & m) & 0x0f],
-				ram++);
+			fb_writeb (cursor_mask_lookup[m >> 4] |
+				   cursor_bits_lookup[(b & m) >> 4],
+				   ram++);
+			fb_writeb (cursor_mask_lookup[m & 0x0f] |
+				   cursor_bits_lookup[(b & m) & 0x0f],
+				   ram++);
 		}
 		for ( ; x < 8; x++) {
-			writeb (0xaa, ram++);
-			writeb (0xaa, ram++);
+			fb_writeb (0xaa, ram++);
+			fb_writeb (0xaa, ram++);
 		}
 	}
 	fb_memset (ram, 0xaa, (64 - c->size.y) * 16);
