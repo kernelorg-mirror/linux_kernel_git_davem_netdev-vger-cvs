@@ -1,4 +1,4 @@
-/* $Id: sys_sunos.c,v 1.34 1996-03-04 18:29:44 miguel Exp $
+/* $Id: sys_sunos.c,v 1.35 1996-03-25 14:35:49 miguel Exp $
  * sys_sunos.c: SunOS specific syscall compatability support.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -42,6 +42,7 @@
 #include <linux/major.h>
 #include <linux/stat.h>
 #include <linux/malloc.h>
+#include <linux/pagemap.h>
 
 #include <asm/segment.h>
 #ifndef KERNEL_DS
@@ -178,6 +179,7 @@ asmlinkage int sunos_brk(unsigned long brk)
 	freepages = buffermem >> 12;
 	freepages += nr_free_pages;
 	freepages += nr_swap_pages;
+        freepages += page_cache_size;
 	freepages -= MAP_NR(high_memory) >> 4;
 	freepages -= (newbrk-oldbrk) >> 12;
 	if (freepages < 0)
