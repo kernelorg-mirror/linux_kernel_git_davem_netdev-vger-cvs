@@ -41,15 +41,11 @@
 #define SUN4C_PTRS_PER_PMD    1
 #define SUN4C_PTRS_PER_PGD    1024
 
-/* Just any arbitrary offset to the start of the vmalloc VM area: the
- * current 8MB value just means that there will be a 8MB "hole" after the
- * physical memory until the kernel virtual memory starts.  That means that
- * any out-of-bounds memory accesses will hopefully be caught.
- * The vmalloc() routines leaves a hole of 4kB between each vmalloced
- * area for the same reason. ;)
+/* On the sun4c the physical ram limit is 128MB.  We set up our I/O
+ * translations at KERNBASE + 128MB for 1MB, then we begin the VMALLOC
+ * area, makes sense.  This works out to the value below.
  */
-#define SUN4C_VMALLOC_OFFSET  (8*1024*1024)
-#define SUN4C_VMALLOC_START ((high_memory + SUN4C_VMALLOC_OFFSET) & ~(SUN4C_VMALLOC_OFFSET-1))
+#define SUN4C_VMALLOC_START   (0xfe100000)
 
 /*
  * Sparc SUN4C page table fields. (for now, basically the same as the i386)
@@ -99,35 +95,38 @@
 
 /* The Sun4c mmu physical segment map allocation data structure.
  * For each physical segmap available on the mmu we have one entry,
- * 127 on the sun4c (except SparcStation 2's which seem to have 255)
- * and 512 on the sun4.  Each segmap can be in various stages of
- * allocation.
+ * 127 on the sun4c (except SparcStation 2's which seem to have 255).
+ * Each segmap can be in various stages of allocation.
  */
-#define PSEG_ENTRIES  513     /* We allocate 513 entries for simplicity */
-extern unsigned int phys_seg_map[PSEG_ENTRIES];
-extern unsigned int phys_seg_life[PSEG_ENTRIES];
+#define PSEG_ENTRIES  256     /* We allocate 256 entries for simplicity */
+extern unsigned short tlb_vmmap[PSEG_ENTRIES];
+extern unsigned char psegused[PSEG_ENTRIES];
+extern unsigned char psegfree[PSEG_ENTRIES];
+extern unsigned char pseglock[PSEG_ENTRIES];
+extern unsigned int pseg_maps[PSEG_ENTRIES];
+extern unsigned int psegu_oldest;
 
-struct pseg_mapping {
-	struct pseg_mapping *next;  /* next vaddr if any */
-	unsigned long vaddr;        /* base vaddr this pseg maps */
-	int context;                /* Context this is mapped in */
+#define PSMAP_VADDR_MASK      0xfffc0000
+#define PSMAP_CTX_MASK        0x0000000f
+
+/* This keeps track of all mappings for all physical pages if
+ * they are mapped within the same context.  At some point
+ * this will be used to detect and deal with bad cache
+ * aliases.
+ */
+struct palias_list {
+	struct palias_list *next;
+	unsigned long vaddr;
+	unsigned char context;
 };
 
-extern struct pseg_mapping pseg_maps[PSEG_ENTRIES];
-
-/* for phys_seg_map entries */
-#define PSEG_AVL      0x0     /* Physical segment is available/free */
-#define PSEG_USED     0x1     /* A segmap currently being used */
-#define PSEG_RSV      0x2     /* This segmap is reserved (used for proms addr space) */
-#define PSEG_KERNEL   0x3     /* This is a kernel hard segment, cannot deallocate */
-
-/* for phys_seg_life entries */
-/* The idea is, every call to update_mmu_cache we increment all the life
- * counters.  When we re-allocate or allocate a physical segment for the
- * first time we set the phys_seg_life entry to PSEG_BORN.  Also, when we
- * fill a pte for a segment already loaded we *decrease* the life count
- * by two for that segment.  We'll see how this works.
+/* This table keeps track of how many owners there are for locked tlb
+ * pseg entries.  It is incremented on every lock, and decremented on
+ * every unlock of a pseg.  Acts kind of like a semaphore actually.
  */
-#define PSEG_BORN     0x00     /* Just allocated */
+extern unsigned char pseglock_owners[PSEG_ENTRIES];
+
+extern void sun4c_lockarea(char *vaddr, unsigned long size);
+extern void sun4c_unlockarea(char *vaddr, unsigned long size);
 
 #endif /* !(_SPARC_PGTSUN4C_H) */
