@@ -833,7 +833,6 @@ esp_handle(struct Sparc_ESP *esp)
 			 * lives at this target or it didn't respond.
 			 */
 			ETRACE(("DISCONNECT\n"));
-			ESPLOG(("ESPIRQ: <%2x,%2x,%2x> lf=%2x,ls=%2x,lm=%2x Expect I/O error...\n", esp->ireg, esp->sreg, esp->seqreg, last_fflags, last_status, last_msg));
 			esp_done(esp, (DID_NO_CONNECT << 16));
 			goto esp_handle_done;
 		} else if((esp->ireg & (ESP_INTR_FDONE | ESP_INTR_BSERV)) ==
