@@ -5,7 +5,7 @@
  *
  *		IPv4 FIB: lookup engine and maintenance routines.
  *
- * Version:	$Id: fib_trie.c,v 1.2 1997-10-10 22:40:53 davem Exp $
+ * Version:	$Id: fib_hash.c,v 1.1 1997-11-09 19:53:13 kuznet Exp $
  *
  * Authors:	Alexey Kuznetsov, <kuznet@ms2.inr.ac.ru>
  *
@@ -78,7 +78,7 @@ struct fib_node
 #define FN_S_ZOMBIE	1
 #define FN_S_ACCESSED	2
 
-static int fib_trie_zombies;
+static int fib_hash_zombies;
 
 struct fn_zone
 {
@@ -99,7 +99,7 @@ struct fn_zone
    can be cheaper than memory lookup, so that FZ_* macros are used.
  */
 
-struct fn_trie
+struct fn_hash
 {
 	struct fn_zone	*fn_zones[33];
 	struct fn_zone	*fn_zone_list;
@@ -212,7 +212,7 @@ static void fn_free_node(struct fib_node * f)
 
 
 static struct fn_zone *
-fn_new_zone(struct fn_trie *table, int z)
+fn_new_zone(struct fn_hash *table, int z)
 {
 	int i;
 	struct fn_zone *fz = kmalloc(sizeof(struct fn_zone), GFP_KERNEL);
@@ -256,11 +256,11 @@ FTprint("NEW ZONE: order %d mask %08x hash %d/%08x\n", fz->fz_order, fz->fz_mask
 }
 
 static int
-fn_trie_lookup(struct fib_table *tb, const struct rt_key *key, struct fib_result *res)
+fn_hash_lookup(struct fib_table *tb, const struct rt_key *key, struct fib_result *res)
 {
 	int err;
 	struct fn_zone *fz;
-	struct fn_trie *t = (struct fn_trie*)tb->tb_data;
+	struct fn_hash *t = (struct fn_hash*)tb->tb_data;
 
 	for (fz = t->fn_zone_list; fz; fz = fz->fz_next) {
 		struct fib_node *f;
@@ -322,10 +322,10 @@ static void rtmsg_fib(int, struct fib_node*, int, int,
 
 
 static int
-fn_trie_insert(struct fib_table *tb, struct rtmsg *r, struct kern_rta *rta,
+fn_hash_insert(struct fib_table *tb, struct rtmsg *r, struct kern_rta *rta,
 		struct nlmsghdr *n, struct netlink_skb_parms *req)
 {
-	struct fn_trie *table = (struct fn_trie*)tb->tb_data;
+	struct fn_hash *table = (struct fn_hash*)tb->tb_data;
 	struct fib_node *new_f, *f, **fp;
 	struct fn_zone *fz;
 	struct fib_info *fi;
@@ -472,10 +472,10 @@ FTprint("fib_create_info err=%d\n", err);
 
 
 static int
-fn_trie_delete(struct fib_table *tb, struct rtmsg *r, struct kern_rta *rta,
+fn_hash_delete(struct fib_table *tb, struct rtmsg *r, struct kern_rta *rta,
 		struct nlmsghdr *n, struct netlink_skb_parms *req)
 {
-	struct fn_trie *table = (struct fn_trie*)tb->tb_data;
+	struct fn_hash *table = (struct fn_hash*)tb->tb_data;
 	struct fib_node **fp, *f;
 	int z = r->rtm_dst_len;
 	struct fn_zone *fz;
@@ -543,14 +543,14 @@ FTprint("tb(%d)_delete: %d %08x/%d %d\n", tb->tb_id, r->rtm_type, rta->rta_dst ?
 		f->fn_state &= ~FN_S_ACCESSED;
 		rt_cache_flush(RT_FLUSH_DELAY);
 	}
-	if (++fib_trie_zombies > 128)
+	if (++fib_hash_zombies > 128)
 		fib_flush();
 #endif
 	return 0;
 }
 
 extern __inline__ int
-fn_flush_list(struct fib_node ** fp, int z, struct fn_trie *table)
+fn_flush_list(struct fib_node ** fp, int z, struct fn_hash *table)
 {
 	int found = 0;
 	struct fib_node *f;
@@ -569,13 +569,13 @@ fn_flush_list(struct fib_node ** fp, int z, struct fn_trie *table)
 	return found;
 }
 
-static int fn_trie_flush(struct fib_table *tb)
+static int fn_hash_flush(struct fib_table *tb)
 {
-	struct fn_trie *table = (struct fn_trie*)tb->tb_data;
+	struct fn_hash *table = (struct fn_hash*)tb->tb_data;
 	struct fn_zone *fz;
 	int found = 0;
 
-	fib_trie_zombies = 0;
+	fib_hash_zombies = 0;
 	for (fz = table->fn_zone_list; fz; fz = fz->fz_next) {
 		int i;
 		int tmp = 0;
@@ -590,9 +590,9 @@ static int fn_trie_flush(struct fib_table *tb)
 
 #ifdef CONFIG_PROC_FS
 
-static int fn_trie_get_info(struct fib_table *tb, char *buffer, int first, int count)
+static int fn_hash_get_info(struct fib_table *tb, char *buffer, int first, int count)
 {
-	struct fn_trie *table = (struct fn_trie*)tb->tb_data;
+	struct fn_hash *table = (struct fn_hash*)tb->tb_data;
 	struct fn_zone *fz;
 	int pos = 0;
 	int n = 0;
@@ -634,7 +634,7 @@ static int fn_trie_get_info(struct fib_table *tb, char *buffer, int first, int c
 #ifdef CONFIG_RTNETLINK
 
 extern __inline__ int
-fn_trie_dump_bucket(struct sk_buff *skb, struct netlink_callback *cb,
+fn_hash_dump_bucket(struct sk_buff *skb, struct netlink_callback *cb,
 		     struct fib_table *tb,
 		     struct fn_zone *fz,
 		     struct fib_node *f)
@@ -659,7 +659,7 @@ fn_trie_dump_bucket(struct sk_buff *skb, struct netlink_callback *cb,
 }
 
 extern __inline__ int
-fn_trie_dump_zone(struct sk_buff *skb, struct netlink_callback *cb,
+fn_hash_dump_zone(struct sk_buff *skb, struct netlink_callback *cb,
 		   struct fib_table *tb,
 		   struct fn_zone *fz)
 {
@@ -672,7 +672,7 @@ fn_trie_dump_zone(struct sk_buff *skb, struct netlink_callback *cb,
 			memset(&cb->args[3], 0, sizeof(cb->args) - 3*sizeof(int));
 		if (fz->fz_hash == NULL || fz->fz_hash[h] == NULL)
 			continue;
-		if (fn_trie_dump_bucket(skb, cb, tb, fz, fz->fz_hash[h]) < 0) {
+		if (fn_hash_dump_bucket(skb, cb, tb, fz, fz->fz_hash[h]) < 0) {
 			cb->args[2] = h;
 			return -1;
 		}
@@ -681,18 +681,18 @@ fn_trie_dump_zone(struct sk_buff *skb, struct netlink_callback *cb,
 	return skb->len;
 }
 
-static int fn_trie_dump(struct fib_table *tb, struct sk_buff *skb, struct netlink_callback *cb)
+static int fn_hash_dump(struct fib_table *tb, struct sk_buff *skb, struct netlink_callback *cb)
 {
 	int m, s_m;
 	struct fn_zone *fz;
-	struct fn_trie *table = (struct fn_trie*)tb->tb_data;
+	struct fn_hash *table = (struct fn_hash*)tb->tb_data;
 
 	s_m = cb->args[1];
 	for (fz = table->fn_zone_list, m=0; fz; fz = fz->fz_next, m++) {
 		if (m < s_m) continue;
 		if (m > s_m)
 			memset(&cb->args[2], 0, sizeof(cb->args) - 2*sizeof(int));
-		if (fn_trie_dump_zone(skb, cb, tb, fz) < 0) {
+		if (fn_hash_dump_zone(skb, cb, tb, fz) < 0) {
 			cb->args[1] = m;
 			return -1;
 		}
@@ -729,26 +729,26 @@ static void rtmsg_fib(int event, struct fib_node* f, int z, int tb_id,
 #endif /* CONFIG_RTNETLINK */
 
 #ifdef CONFIG_IP_MULTIPLE_TABLES
-struct fib_table * fib_trie_init(int id)
+struct fib_table * fib_hash_init(int id)
 #else
-__initfunc(struct fib_table * fib_trie_init(int id))
+__initfunc(struct fib_table * fib_hash_init(int id))
 #endif
 {
 	struct fib_table *tb;
-	tb = kmalloc(sizeof(struct fib_table) + sizeof(struct fn_trie), GFP_KERNEL);
+	tb = kmalloc(sizeof(struct fib_table) + sizeof(struct fn_hash), GFP_KERNEL);
 	if (tb == NULL)
 		return NULL;
 	tb->tb_id = id;
-	tb->tb_lookup = fn_trie_lookup;
-	tb->tb_insert = fn_trie_insert;
-	tb->tb_delete = fn_trie_delete;
-	tb->tb_flush = fn_trie_flush;
+	tb->tb_lookup = fn_hash_lookup;
+	tb->tb_insert = fn_hash_insert;
+	tb->tb_delete = fn_hash_delete;
+	tb->tb_flush = fn_hash_flush;
 #ifdef CONFIG_RTNETLINK
-	tb->tb_dump = fn_trie_dump;
+	tb->tb_dump = fn_hash_dump;
 #endif
 #ifdef CONFIG_PROC_FS
-	tb->tb_get_info = fn_trie_get_info;
+	tb->tb_get_info = fn_hash_get_info;
 #endif
-	memset(tb->tb_data, 0, sizeof(struct fn_trie));
+	memset(tb->tb_data, 0, sizeof(struct fn_hash));
 	return tb;
 }
