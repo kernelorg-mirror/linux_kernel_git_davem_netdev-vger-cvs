@@ -5,7 +5,7 @@
  *
  *		Implementation of the Transmission Control Protocol(TCP).
  *
- * Version:	$Id: tcp_input.c,v 1.105 1998-04-10 23:44:21 davem Exp $
+ * Version:	$Id: tcp_input.c,v 1.106 1998-04-10 23:56:19 davem Exp $
  *
  * Authors:	Ross Biro, <bir7@leland.Stanford.Edu>
  *		Fred N. van Kempen, <waltje@uWalt.NL.Mugnet.ORG>
@@ -44,6 +44,9 @@
  *		Andi Kleen	:	Better prune_queue, and other fixes.
  *		Andrey Savochkin:	Fix RTT measurements in the presnce of
  *					timestamps.
+ *		Andrey Savochkin:	Check sequence numbers correctly when
+ *					removing SACKs due to in sequence incoming
+ *					data segments.
  */
 
 #include <linux/config.h>
@@ -1238,7 +1241,8 @@ static void tcp_sack_remove_skb(struct tcp_opt *tp, struct sk_buff *skb)
 	 * from the front of a SACK.
 	 */
 	for(this_sack = 0; this_sack < num_sacks; this_sack++, sp++) {
-		if(!after(sp->start_seq, TCP_SKB_CB(skb)->seq) &&
+		/* Check if the start of the sack is covered by skb. */
+		if(!before(sp->start_seq, TCP_SKB_CB(skb)->seq) &&
 		   before(sp->start_seq, TCP_SKB_CB(skb)->end_seq))
 			break;
 	}
