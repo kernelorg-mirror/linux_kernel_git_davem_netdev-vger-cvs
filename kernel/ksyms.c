@@ -464,6 +464,7 @@ EXPORT_SYMBOL(get_random_bytes);
 EXPORT_SYMBOL(securebits);
 EXPORT_SYMBOL(cap_bset);
 EXPORT_SYMBOL(daemonize);
+EXPORT_SYMBOL(csum_partial); /* for networking and md */
 
 /* Program loader interfaces */
 EXPORT_SYMBOL(setup_arg_pages);
