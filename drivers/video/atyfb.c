@@ -435,13 +435,13 @@ static void atyfbcon_blank(int blank, struct fb_info *info);
      *  Text console acceleration
      */
 
-#ifdef CONFIG_FBCON_CFB8
+#ifdef FBCON_HAS_CFB8
 static struct display_switch fbcon_aty8;
 #endif
-#ifdef CONFIG_FBCON_CFB16
+#ifdef FBCON_HAS_CFB16
 static struct display_switch fbcon_aty16;
 #endif
-#ifdef CONFIG_FBCON_CFB32
+#ifdef FBCON_HAS_CFB32
 static struct display_switch fbcon_aty32;
 #endif
 
@@ -665,7 +665,7 @@ static void init_engine(const struct atyfb_par *par, struct fb_info_aty *info)
     /* set pixel depth */
     wait_for_fifo(2, info);
     switch(par->hw.gx.cmode) {
-#ifdef CONFIG_FBCON_CFB8
+#ifdef FBCON_HAS_CFB8
 	case CMODE_8:
 	    aty_st_le32(DP_PIX_WIDTH, HOST_8BPP | SRC_8BPP | DST_8BPP |
 				      BYTE_ORDER_LSB_TO_MSB,
@@ -673,7 +673,7 @@ static void init_engine(const struct atyfb_par *par, struct fb_info_aty *info)
 	    aty_st_le32(DP_CHAIN_MASK, 0x8080, info);
 	    break;
 #endif
-#ifdef CONFIG_FBCON_CFB16
+#ifdef FBCON_HAS_CFB16
 	case CMODE_16:
 	    aty_st_le32(DP_PIX_WIDTH, HOST_15BPP | SRC_15BPP | DST_15BPP |
 				      BYTE_ORDER_LSB_TO_MSB,
@@ -689,7 +689,7 @@ static void init_engine(const struct atyfb_par *par, struct fb_info_aty *info)
 	    aty_st_le32(DP_CHAIN_MASK, 0x8080, info);
 	    break;
 #endif
-#ifdef CONFIG_FBCON_CFB32
+#ifdef FBCON_HAS_CFB32
 	case CMODE_32:
 	    aty_st_le32(DP_PIX_WIDTH, HOST_32BPP | SRC_32BPP | DST_32BPP |
 				      BYTE_ORDER_LSB_TO_MSB, info);
@@ -1720,17 +1720,17 @@ static int atyfb_set_var(struct fb_var_screeninfo *var, int con,
 	    display->inverse = 0;
 	    accel = var->accel_flags & FB_ACCELF_TEXT;
 	    switch (par.hw.gx.cmode) {
-#ifdef CONFIG_FBCON_CFB8
+#ifdef FBCON_HAS_CFB8
 		case CMODE_8:
 		    display->dispsw = accel ? &fbcon_aty8 : &fbcon_cfb8;
 		    break;
 #endif
-#ifdef CONFIG_FBCON_CFB16
+#ifdef FBCON_HAS_CFB16
 		case CMODE_16:
 		    display->dispsw = accel ? &fbcon_aty16 : &fbcon_cfb16;
 		    break;
 #endif
-#ifdef CONFIG_FBCON_CFB32
+#ifdef FBCON_HAS_CFB32
 		case CMODE_32:
 		    display->dispsw = accel ? &fbcon_aty32 : &fbcon_cfb32;
 		    break;
@@ -2686,10 +2686,10 @@ static int atyfb_setcolreg(u_int regno, u_int red, u_int green, u_int blue,
     info2->aty_cmap_regs->lut = blue << scale;
     eieio();
     if (regno < 16) {
-#ifdef CONFIG_FBCON_CFB16
+#ifdef FBCON_HAS_CFB16
 	fbcon_cfb16_cmap[regno] = (regno << 10) | (regno << 5) | regno;
 #endif
-#ifdef CONFIG_FBCON_CFB32
+#ifdef FBCON_HAS_CFB32
 	fbcon_cfb32_cmap[regno] = (regno << 24) | (regno << 16) |
 				  (regno << 8) | regno;
 #endif
@@ -2821,7 +2821,7 @@ static void fbcon_aty_clear(struct vc_data *conp, struct display *p, int sy,
 		 (struct fb_info_aty *)p->fb_info);
 }
 
-#ifdef CONFIG_FBCON_CFB8
+#ifdef FBCON_HAS_CFB8
 static void fbcon_aty8_putc(struct vc_data *conp, struct display *p, int c,
 			    int yy, int xx)
 {
@@ -2843,7 +2843,7 @@ static struct display_switch fbcon_aty8 = {
 };
 #endif
 
-#ifdef CONFIG_FBCON_CFB16
+#ifdef FBCON_HAS_CFB16
 static void fbcon_aty16_putc(struct vc_data *conp, struct display *p, int c,
 			     int yy, int xx)
 {
@@ -2864,7 +2864,7 @@ static struct display_switch fbcon_aty16 = {
 };
 #endif
 
-#ifdef CONFIG_FBCON_CFB32
+#ifdef FBCON_HAS_CFB32
 static void fbcon_aty32_putc(struct vc_data *conp, struct display *p, int c,
 			     int yy, int xx)
 {

@@ -270,7 +270,7 @@ static void Cyberfb_blank(int blank, struct fb_info *info);
  *    Text console acceleration
  */
 
-#ifdef CONFIG_FBCON_CFB8
+#ifdef FBCON_HAS_CFB8
 static struct display_switch fbcon_virge8;
 #endif
 
@@ -847,7 +847,7 @@ static void virgefb_set_disp(int con, struct fb_info *info)
 	display->can_soft_blank = 1;
 	display->inverse = Cyberfb_inverse;
 	switch (display->var.bits_per_pixel) {
-#ifdef CONFIG_FBCON_CFB8
+#ifdef FBCON_HAS_CFB8
 	    case 8:
 		if (display->var.accel_flags & FB_ACCELF_TEXT) {
 		    display->dispsw = &fbcon_virge8;
@@ -856,7 +856,7 @@ static void virgefb_set_disp(int con, struct fb_info *info)
 		    display->dispsw = &fbcon_virge8;
 		break;
 #endif
-#ifdef CONFIG_FBCON_CFB16
+#ifdef FBCON_HAS_CFB16
 	    case 16:
 		display->dispsw = &fbcon_cfb16;
 		break;
@@ -1139,7 +1139,7 @@ __initfunc(static int get_video_mode(const char *name))
  *    Text console acceleration
  */
 
-#ifdef CONFIG_FBCON_CFB8
+#ifdef FBCON_HAS_CFB8
 static void fbcon_virge8_bmove(struct display *p, int sy, int sx, int dy,
 			       int dx, int height, int width)
 {
