@@ -80,10 +80,12 @@
 /*#define DEBUG_DDIR_COUNT*/
 
 /* use this for comparative benchmarks... */
+/*#define BENCHMARK*/
 #define ALLOCATOR SIMP /* one of {KMALLOC,SLAB,SIMP} */
 #define KMALLOC 0
 #define SLAB 1
 #define SIMP 2
+static char * allocname[] = {"kmalloc", "slab", "simp"};
 
 #define D_HASHSIZE   64
 
@@ -104,14 +106,18 @@
  * where necessary.
  */
 struct ddir {
-	struct dentry * dd_hashtable[D_HASHSIZE];
-	struct dentry * dd_neglist;
-	struct dentry * dd_basketlist;
-	struct dentry * dd_zombielist;
+	/* 1st cacheline */
 	unsigned short dd_hashed;  /* # of entries in hashtable */
 	unsigned short dd_true_hashed; /* # non-preliminaries in hashtable */
 	unsigned short dd_negs; /* # of negative entries */
 	unsigned short dd_fill;
+	struct dentry * dd_neglist;
+	struct dentry * dd_basketlist;
+	/* 2nd */
+	struct dentry * dd_zombielist;
+	void * fill[3];
+	/* rest */
+	struct dentry * dd_hashtable[D_HASHSIZE];
 };
 
 DEF_INSERT(alias,struct dentry,d_next,d_prev)
@@ -292,9 +298,11 @@ static inline struct ddir * d_dir(struct dentry * entry)
 
 struct dentry * d_alloc(struct dentry * parent, int len, int isdir)
 {
-	struct dentry *res;
-	int size = sizeof(struct dentry);
+	struct dentry * res;
 	int flag = 0;
+#if ALLOCATOR == KMALLOC
+	int size = sizeof(struct dentry);
+#endif
 #if ALLOCATOR == SLAB
 	kmem_cache_t * cache = normal_pool;
 	if(!cache) {
@@ -322,10 +330,11 @@ struct dentry * d_alloc(struct dentry * parent, int len, int isdir)
 	}
 #endif
 	if (isdir) {
-		size += sizeof(struct ddir);
 		flag = D_DIR;
 #if (ALLOCATOR == SLAB) || (ALLOCATOR == SIMP)
 		cache = dir_pool;
+#else
+		size += sizeof(struct ddir);
 #endif
 	}
 #if ALLOCATOR == KMALLOC
@@ -339,7 +348,13 @@ struct dentry * d_alloc(struct dentry * parent, int len, int isdir)
 #endif
 	if (!res)
 		return NULL;
+#if 0 /* not neccessary to clear all */
 	memset(res, 0, size);
+#else
+	res->u.d_inode = 0;
+	if(isdir)
+		memset(res+1, 0, sizeof(struct ddir));
+#endif
 	res->d_flag = flag;
 
 #if ALLOCATOR == KMALLOC
@@ -390,6 +405,29 @@ extern blocking struct dentry * d_alloc_root(struct inode * root_inode)
 	root_inode->i_dent_count++;
 	root_inode->i_ddir_count++;
 	res->u.d_inode = root_inode;
+#ifdef BENCHMARK
+#define TABMAX 2048
+	{
+		int start = jiffies;
+		int diff;
+		int i, j;
+		static struct dentry * ntable[TABMAX];
+		static struct dentry * dtable[TABMAX];
+		for(i=0; i<1000; i++) {
+			for(j=0; j<TABMAX; j++) {
+				ntable[j] = d_alloc(the_root, j/4+1, 0);
+				dtable[j] = d_alloc(the_root, j/4+1, 1);
+			}
+			for(j=0; j<TABMAX; j++) {
+				d_del(ntable[j], 0);
+				d_del(dtable[j], 0);
+			}
+		}
+		diff = jiffies - start;
+		printk("ALLOC benchmark: %d jiffies (%s)\n",
+		       diff, allocname[ALLOCATOR]);
+	}
+#endif
 	return res;
 }
 

@@ -1,7 +1,7 @@
 #ifndef DALLOC_H
 #define DALLOC_H
 /*
- * $Id: dalloc.h,v 1.5 1997-06-25 16:35:12 schoebel Exp $
+ * $Id: dalloc.h,v 1.6 1997-06-27 15:05:24 schoebel Exp $
  *
  * include/linux/dalloc.h - alloc routines for dcache
  * alloc / free space for pathname strings
@@ -36,19 +36,23 @@ struct qstr {
 };
 
 struct dentry {
+	/* 1st cacheline */
 	union {
 		struct inode  * d_inode;  /* Where the name belongs to */
 		unsigned long d_ino;      /* for preliminary entries */
 	} u;
 	struct dentry * d_parent; /* parent directory */
-	struct dentry * d_next;   /* hardlink aliasname / empty list */
-	struct dentry * d_prev;   /* hardlink aliasname */
+	unsigned int d_flag;
+	int fill;
+	/* 2nd */
+	struct qstr d_name;
 	struct dentry * d_hash_next;
 	struct dentry * d_hash_prev;
+	/* 3rd */
+	struct dentry * d_next;   /* hardlink aliasname / empty list */
+	struct dentry * d_prev;   /* hardlink aliasname */
 	struct dentry * d_basket_next;
 	struct dentry * d_basket_prev;
-	struct qstr d_name;
-	unsigned int d_flag;
 };
 
 extern struct dentry * the_root;

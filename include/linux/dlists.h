@@ -32,8 +32,8 @@ static inline void PREFIX##NAME(TYPE ** anchor, TYPE * elem)\
 	if(!oldfirst) {\
 		elem->NEXT = elem->PREV = *anchor = elem;\
 	} else {\
-		elem->PREV = oldfirst->PREV;\
 		elem->NEXT = oldfirst;\
+		elem->PREV = oldfirst->PREV;\
 		oldfirst->PREV->NEXT = elem;\
 		oldfirst->PREV = elem;\
 		if(CHANGE)\
@@ -75,6 +75,24 @@ static inline void remove_##NAME(TYPE ** anchor, TYPE * elem)\
 		if(*anchor == elem)\
 			*anchor = next;\
 	}\
+}
+
+/* remfirst removes the first element of the list; be sure it exists! */
+#define DEF_REMFIRST(NAME,TYPE,NEXT,PREV) \
+static inline TYPE * remfirst_##NAME(TYPE ** anchor)\
+{\
+	TYPE * elem = *anchor;\
+	TYPE * next = elem->NEXT;\
+	if(next == elem) {\
+		*anchor = NULL;\
+	} else {\
+		TYPE * prev = elem->PREV;\
+	        *anchor = next;\
+		prev->NEXT = next;\
+		next->PREV = prev;\
+		__OPTIONAL(elem->NEXT = elem->PREV = NULL);/*leave this during debugging*/\
+	}\
+        return elem;\
 }
 
 
