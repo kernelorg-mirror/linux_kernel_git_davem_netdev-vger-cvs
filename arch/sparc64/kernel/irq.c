@@ -1,4 +1,4 @@
-/* $Id: irq.c,v 1.103 2001-11-08 04:51:33 davem Exp $
+/* $Id: irq.c,v 1.104 2001-11-08 04:59:36 kanoj Exp $
  * irq.c: UltraSparc IRQ handling/init/registry.
  *
  * Copyright (C) 1997  David S. Miller  (davem@caip.rutgers.edu)
@@ -14,7 +14,7 @@
 #include <linux/mm.h>
 #include <linux/interrupt.h>
 #include <linux/slab.h>
-#include <linux/random.h> /* XXX ADD add_foo_randomness() calls... -DaveM */
+#include <linux/random.h>
 #include <linux/init.h>
 #include <linux/delay.h>
 
@@ -283,8 +283,21 @@ int request_irq(unsigned int irq, void (*handler)(int, void *, struct pt_regs *)
 
 	if (!bucket->pil)
 		irqflags &= ~SA_IMAP_MASKED;
-	else
+	else {
 		irqflags |= SA_IMAP_MASKED;
+		if (irqflags & SA_SAMPLE_RANDOM) {
+			/*
+		 	 * This function might sleep, we want to call it first,
+		 	 * outside of the atomic block.
+		 	 * Yes, this might clear the entropy pool if the wrong
+		 	 * driver is attempted to be loaded, without actually
+		 	 * installing a new handler, but is this really a problem,
+		 	 * only the sysadmin is able to do this.
+		 	 */
+			rand_initialize_irq(irq);
+		}
+
+	}
 
 	save_and_cli(flags);
 
@@ -756,6 +769,7 @@ void handler_irq(int irq, struct pt_regs *regs)
 #endif
 	for ( ; bp != NULL; bp = nbp) {
 		unsigned char flags = bp->flags;
+		unsigned char random = 0;
 
 		nbp = __bucket(bp->irq_chain);
 		bp->irq_chain = 0;
@@ -770,13 +784,16 @@ void handler_irq(int irq, struct pt_regs *regs)
 			if ((flags & IBF_MULTI) == 0) {
 				struct irqaction *ap = bp->irq_info;
 				ap->handler(__irq(bp), ap->dev_id, regs);
+				random |= ap->flags & SA_SAMPLE_RANDOM;
 			} else {
 				void **vector = (void **)bp->irq_info;
 				int ent;
 				for (ent = 0; ent < 4; ent++) {
 					struct irqaction *ap = vector[ent];
-					if (ap != NULL)
+					if (ap != NULL) {
 						ap->handler(__irq(bp), ap->dev_id, regs);
+						random |= ap->flags & SA_SAMPLE_RANDOM;
+					}
 				}
 			}
 			/* Only the dummy bucket lacks IMAP/ICLR. */
@@ -798,6 +815,9 @@ void handler_irq(int irq, struct pt_regs *regs)
 				}
 #endif
 				upa_writel(ICLR_IDLE, bp->iclr);
+				/* Test and add entropy */
+				if (random)
+					add_interrupt_randomness(irq);
 			}
 		} else
 			bp->pending = 1;
