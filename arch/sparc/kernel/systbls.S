@@ -362,7 +362,7 @@ C_LABEL(sunos_sys_table):
 	.long C_LABEL(sys_getgroups)
 	.long C_LABEL(sys_setgroups)		/* 80 */
 	.long C_LABEL(sys_getpgrp)
-	.long C_LABEL(sys_setpgid)
+	.long C_LABEL(sunos_setpgrp)
 	.long C_LABEL(sys_setitimer)
 	.long C_LABEL(sunos_nosys)
 	.long C_LABEL(sys_swapon)		/* 85 */
