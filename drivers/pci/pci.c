@@ -1,5 +1,5 @@
 /*
- *	$Id: pci.c,v 1.64 1998/02/12 13:05:34 mj Exp $
+ *	$Id: pci.c,v 1.65 1998/02/16 10:35:54 mj Exp $
  *
  *	PCI Bus Services
  *
@@ -155,8 +155,13 @@ unsigned int pci_scan_bus(struct pci_bus *bus, unsigned long *mem_startp)
 		case PCI_HEADER_TYPE_NORMAL:		    /* standard header */
 			if (class >> 8 == PCI_CLASS_BRIDGE_PCI)
 				goto bad;
-			/* read irq level (may be changed during pcibios_fixup()): */
-			pcibios_read_config_byte(bus->number, dev->devfn, PCI_INTERRUPT_LINE, &irq);
+			/*
+			 * If the card generates interrupts, read IRQ number
+			 * (some architectures change it during pcibios_fixup())
+			 */
+			pcibios_read_config_byte(bus->number, dev->devfn, PCI_INTERRUPT_PIN, &irq);
+			if (irq)
+				pcibios_read_config_byte(bus->number, dev->devfn, PCI_INTERRUPT_LINE, &irq);
 			dev->irq = irq;
 			/*
 			 * read base address registers, again pcibios_fixup() can
