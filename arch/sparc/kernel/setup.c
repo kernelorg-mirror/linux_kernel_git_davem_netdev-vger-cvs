@@ -219,7 +219,7 @@ void setup_arch(char **cmdline_p,
 	}
 
 	if((boot_flags & BOOTME_KGDB)) {
-		prom_printf("Entering KGDB debugger session...");
+		prom_printf("Entering KGDB debugger session...\n");
 		set_debug_traps();
 		breakpoint();
 	}
