@@ -1,4 +1,4 @@
-/* $Id: unistd.h,v 1.52 1999-02-10 22:24:30 jj Exp $ */
+/* $Id: unistd.h,v 1.53 1999-02-21 02:34:54 anton Exp $ */
 #ifndef _SPARC_UNISTD_H
 #define _SPARC_UNISTD_H
 
@@ -179,7 +179,7 @@
 /* #define __NR_getfh           161    SunOS Specific                              */
 #define __NR_getdomainname      162 /* SunOS Specific                              */
 #define __NR_setdomainname      163 /* Common                                      */
-/* #define __NR_ni_syscall	164 /* ENOSYS under SunOS			   */
+/* #define __NR_ni_syscall	164    ENOSYS under SunOS			   */
 #define __NR_quotactl           165 /* Common                                      */
 /* #define __NR_exportfs        166    SunOS Specific                              */
 #define __NR_mount              167 /* Common                                      */
