@@ -743,9 +743,9 @@ static int spx_sendmsg(struct socket *sock, struct msghdr *msg, int len,
 
 	cli();
         skb  	= sock_alloc_send_skb(sk, size, 0, flags&MSG_DONTWAIT, &err);
+	sti();
         if(skb == NULL)
                 return (err);
-	sti();
 
 	skb->sk = sk;
         skb_reserve(skb, offset);
