@@ -1,4 +1,4 @@
-/* $Id: sungem.c,v 1.14 2001-06-13 07:06:24 davem Exp $
+/* $Id: sungem.c,v 1.15 2001-06-14 16:31:58 davem Exp $
  * sungem.c: Sun GEM ethernet driver.
  *
  * Copyright (C) 2000, 2001 David S. Miller (davem@redhat.com)
@@ -1615,12 +1615,17 @@ static int __devinit gem_init_one(struct pci_dev *pdev,
 	unsigned long gemreg_base, gemreg_len;
 	struct net_device *dev;
 	struct gem *gp;
-	int i;
+	int i, err;
 
 	if (gem_version_printed++ == 0)
 		printk(KERN_INFO "%s", version);
 
-	pci_enable_device(pdev);
+	err = pci_enable_device(pdev);
+	if (err) {
+		printk(KERN_ERR PFX "Cannot enable MMIO operation, "
+		       "aborting.\n");
+		return err;
+	}
 	pci_set_master(pdev);
 
 	gemreg_base = pci_resource_start(pdev, 0);
@@ -1644,14 +1649,6 @@ static int __devinit gem_init_one(struct pci_dev *pdev,
 		       "aborting.\n", gemreg_base, gemreg_len);
 		goto err_out_free_netdev;
 	}
-
-	if (pci_enable_device(pdev)) {
-		printk(KERN_ERR PFX "Cannot enable MMIO operation, "
-		       "aborting.\n");
-		goto err_out_free_mmio_res;
-	}
-
-	pci_set_master(pdev);
 
 	gp = dev->priv;
 	memset(gp, 0, sizeof(*gp));
