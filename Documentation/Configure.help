@@ -1761,21 +1761,21 @@ CONFIG_FB_COMPAT_XPMAC
 
 Matrox unified accelerated driver
 CONFIG_FB_MATROX
-  Say Y here if you have Matrox Millenium, Matrox Millenium II, Matrox
-  Mystique, Matrox Mystique 220 or Matrox Productiva G100 in your box.
-  At this time,  G100 support  is untested and  G200 support  does not
-  exist at all.  If you want,  you can select  M, in this  case module
-  matroxfb.o will be created.
-  You can pass parameters into driver if it is compiled into kernel by 
-  specifying "video=matrox:XXX", where meaning of XXX you can found at 
-  the end of main source file  (drivers/video/matroxfb.c) at boottime.
-  Same  parameters can  be passed  into insmod  if driver  is used  as 
-  module.
+  Say Y here  if you have  Matrox Millennium,  Matrox Milleinnium  II, 
+  Matrox Mystique, Matrox Mystique 220, Matrox Productiva G100, Matrox
+  Mystique G200, Matrox Millennium G200  or Matrox Marvel G200 in your 
+  box.  At this time, G100,  Mystique G200 and  Marvel G200 support is
+  untested.  If  you  want,  you  can  select M,  in this  case module
+  matroxfb.o will  be created.  You can pass parameters into driver if 
+  it is compiled  into kernel by  specifying "video=matrox:XXX", where 
+  meaning of XXX you can found at the end of main source file
+  (drivers/video/matroxfb.c)  at  boottime.  Same  parameters  can  be 
+  passed into insmod if driver is used as module.
 
-Matrox Millenium support
+Matrox Millennium support
 CONFIG_FB_MATROX_MILLENIUM
-  Say Y here if you have Matrox Millenium or Matrox Millenium II in the
-  box. If you  select "Advanced  lowlevel driver  options", you  should 
+  Say Y here if you have Matrox Millennium  or Matrox Milleninium II in 
+  the box. If you select "Advanced lowlevel driver options", you should 
   check 4 bpp packed pixel, 8 bpp packed pixel, 16 bpp packed pixel, 24
   bpp  packed pixel  and 32  bpp packed  pixel. You  can also  use font 
   widths different from 8.
