@@ -16,7 +16,7 @@
 
 all: mm.o
 O_TARGET := mm.o
-O_OBJS   := fault.o vac-flush.o init.o sun4c.o srmmu.o loadmmu.o mbus.o \
+O_OBJS   := fault.o sun4c_vac.o init.o sun4c.o srmmu.o loadmmu.o mbus.o \
             s4cflush.o
 
 #s4cflush.o: s4cflush.s
