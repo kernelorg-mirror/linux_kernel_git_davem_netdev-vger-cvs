@@ -95,6 +95,7 @@
 
 #include <linux/kernel.h>
 #include <linux/string.h>
+#include <linux/mm.h>
 
 #include <asm/system.h>
 #include <asm/signal.h>
@@ -315,12 +316,8 @@ mem2hex(char *mem, char *buf, int count)
 	unsigned char ch;
 
 	while (count-- > 0) {
-		/* We make a futile attempt to catch writes into PROM/KADB
-		 * address space and below KERNBASE.
-		 */
-		if((((unsigned long) mem) >= KADB_DEBUGGER_BEGVM &&
-		   ((unsigned long) mem) <= LINUX_OPPROM_ENDVM) ||
-		   (((unsigned long) mem) < KERNBASE))
+		/* Verify the area before trying to read it. */
+		if(verify_area(VERIFY_READ, mem, count))
 			return 0;
 
 		ch = *mem++;
@@ -343,12 +340,8 @@ hex2mem(char *buf, char *mem, int count)
 	unsigned char ch;
 
 	for (i=0; i<count; i++) {
-		/* We make a futile attempt to catch writes into PROM/KADB
-		 * address space and below KERNBASE.
-		 */
-		if((((unsigned long) mem) >= KADB_DEBUGGER_BEGVM &&
-		   ((unsigned long) mem) <= LINUX_OPPROM_ENDVM) ||
-		   (((unsigned long) mem) < KERNBASE))
+		/* Verify the area before trying to write to it. */
+		if(verify_area(VERIFY_WRITE, mem, count))
 			return 0;
 
 		ch = hex(*buf++) << 4;
