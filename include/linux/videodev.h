@@ -105,6 +105,7 @@ struct video_picture
 #define VIDEO_PALETTE_RGB24	4	/* 24bit RGB */
 #define VIDEO_PALETTE_RGB32	5	/* 32bit RGB */	
 #define VIDEO_PALETTE_RGB555	6	/* 555 15bit RGB */
+#define VIDEO_PALETTE_YUV422	7	/* YUV422 capture */
 };
 
 struct video_audio
@@ -197,6 +198,7 @@ struct video_key
 #define VID_HARDWARE_SAA5249	6
 #define VID_HARDWARE_AZTECH	7
 #define VID_HARDWARE_SF16MI	8
+#define VID_HARDWARE_RTRACK	9
 
 /*
  *	Initialiser list
