@@ -119,18 +119,10 @@
  * emulate it if it did. This is going to be a pain. 
  */
 
-/* Some of the insns here are actually V9 only. We #ifdef them
- * out because there's no point putting them in a sparc32 kernel.
- * (gas won't assemble them at all, neither will the Sun assembler)
- * #define V9_MATHEMU  if you want to emulate them anyway 
- * and you'll need to edit the Makefile too.
- */
-
-#include <linux/module.h>
 #include <linux/types.h>
 #include <linux/sched.h>
-#include <linux/mm.h>                             /* for verify_area() */
-#include <asm/segment.h>                          /* for get_user() */
+#include <linux/mm.h>
+#include <asm/uaccess.h>
 
 
 #define FLOATFUNC(x) extern int x(void *,void *,void *)
@@ -157,13 +149,6 @@
  * each insn is. This is from the binutils source :-> 
  */
 /* quadword instructions */
-#ifdef V9_MATHEMU
-FLOATFUNC(FMOVQ);                                 /* v9 */
-FLOATFUNC(FNEGQ);                                 /* v9 */
-FLOATFUNC(FABSQ);                                 /* v9 */
-FLOATFUNC(FQTOX);                                 /* v9 */
-FLOATFUNC(FXTOQ);                                 /* v9 */
-#endif /* V9_MATHEMU */
 FLOATFUNC(FSQRTQ);                                /* v8 NYI */
 FLOATFUNC(FADDQ);                                 /* v8 */
 FLOATFUNC(FSUBQ);                                 /* v8 */
@@ -190,24 +175,10 @@ FLOATFUNC(FMULD);                                 /* v6 */
 FLOATFUNC(FDIVS);                                 /* v6 */
 FLOATFUNC(FDIVD);                                 /* v6 */
 FLOATFUNC(FSMULD);                                /* v8 */
-#ifdef V9_MATHEMU
-FLOATFUNC(FSTOX);                                 /* v9 */
-FLOATFUNC(FDTOX);                                 /* v9 */
-#endif
 FLOATFUNC(FDTOS);                                 /* v6 */
 FLOATFUNC(FSTOD);                                 /* v6 */
 FLOATFUNC(FSTOI);                                 /* v6 */
 FLOATFUNC(FDTOI);                                 /* v6 */
-/* other stuff V9 doesn't need but V8 might? 
- * (ie, the FPops below here were not in the sparc64 emulation code)
- */
-#ifdef V9_MATHEMU
-FLOATFUNC(FABSD);                                 /* v9 */
-FLOATFUNC(FMOVD);                                 /* v9 */
-FLOATFUNC(FNEGD);                                 /* v9 */
-FLOATFUNC(FXTOS);                                 /* v9 */
-FLOATFUNC(FXTOD);                                 /* v9 */
-#endif /* V9_MATHEMU */
 FLOATFUNC(FABSS);                                 /* v6 */
 FLOATFUNC(FCMPS);                                 /* v6 */
 FLOATFUNC(FCMPES);                                /* v6 */
@@ -217,24 +188,8 @@ FLOATFUNC(FMOVS);                                 /* v6 */
 FLOATFUNC(FNEGS);                                 /* v6 */
 FLOATFUNC(FITOS);                                 /* v6 */
 FLOATFUNC(FITOD);                                 /* v6 */
-/*
- * These are the only FP-related insns we don't actually emulate.
- * I list them here for convenience in case anybody wants to convert
- * this code to work with no FPU enabled at all (as opposed to assisting
- * a partial hardware implementation).
-FBfcc
-LDF/LDDF/LDQF/LDFSR
-STF/STDF/STQF/STFSR
-FBPfcc                  : added for V9
-FMOVs,d,qCC             : added for V9
-FMOVs,d,qR              : added for V9
-MOVFcc                  : added for V9
-RDPR %fq [priv. inst]   : added for V9
-RDFPRS                  : no FPRS reg. on V8
-WRFPRS                  : no FPRS reg. on V8
-*/
 
-int do_one_mathemu(u32 insn, unsigned long *fsr, unsigned long *fregs);   
+static int do_one_mathemu(u32 insn, unsigned long *fsr, unsigned long *fregs);   
 
 /* Unlike the Sparc64 version (which has a struct fpustate), we
  * pass the taskstruct corresponding to the task which currently owns the
@@ -269,28 +224,25 @@ int do_mathemu(struct pt_regs *regs, struct task_struct *fpt)
    int retcode = 0;                               /* assume all succeed */
    unsigned long insn;
    
-   
-   MOD_INC_USE_COUNT;
+#ifdef DEBUG_MATHEMU   
    printk("In do_mathemu()... pc is %08lx\n", regs->pc);
    printk("fpqdepth is %ld\n",fpt->tss.fpqdepth);
    for (i = 0; i < fpt->tss.fpqdepth; i++)
       printk("%d: %08lx at %08lx\n",i,fpt->tss.fpqueue[i].insn, (unsigned long)fpt->tss.fpqueue[i].insn_addr);
+#endif      
 
-   if (fpt->tss.fpqdepth == 0)                    /* no queue, guilty insn is at regs->pc */
-   {  
+   if (fpt->tss.fpqdepth == 0) {                   /* no queue, guilty insn is at regs->pc */
+#ifdef DEBUG_MATHEMU   
       printk("precise trap at %08lx\n", regs->pc);
-      if (!verify_area(VERIFY_READ, (u32 *)regs->pc, sizeof(u32)))
-      {
-         insn = get_user((u32 *)regs->pc);
+#endif
+      if (!get_user(insn, (u32 *)regs->pc)) {
          retcode = do_one_mathemu(insn, &fpt->tss.fsr, fpt->tss.float_regs);
-         if (retcode)
-         {
+         if (retcode) {
             /* in this case we need to fix up PC & nPC */
             regs->pc = regs->npc;
             regs->npc += 4;
          }
       }
-      MOD_DEC_USE_COUNT;
       return retcode;
    }
 
@@ -305,13 +257,10 @@ int do_mathemu(struct pt_regs *regs, struct task_struct *fpt)
    fpt->tss.fsr &= ~0x3000;
    fpt->tss.fpqdepth = 0;
    
-   MOD_DEC_USE_COUNT;
    return retcode;
 }
 
-
-
-int do_one_mathemu(u32 insn, unsigned long *fsr, unsigned long *fregs)
+static int do_one_mathemu(u32 insn, unsigned long *fsr, unsigned long *fregs)
 {
    /* Emulate the given insn, updating fsr and fregs appropriately. */
    int type = 0; 
@@ -325,7 +274,9 @@ int do_one_mathemu(u32 insn, unsigned long *fsr, unsigned long *fregs)
    int (*func)(void *,void *,void *) = NULL;
    void *rs1 = NULL, *rs2 = NULL, *rd = NULL;   
 
+#ifdef DEBUG_MATHEMU
    printk("In do_mathemu(), emulating %08lx\n", insn);
+#endif   
       
    if ((insn & 0xc1f80000) == 0x81a00000) /* FPOP1 */ {
       switch ((insn >> 5) & 0x1ff) {
@@ -333,24 +284,12 @@ int do_one_mathemu(u32 insn, unsigned long *fsr, unsigned long *fregs)
          case 0x001: type = 0x314; func = FMOVS; break;
          case 0x005: type = 0x314; func = FNEGS; break;
          case 0x009: type = 0x314; func = FABSS; break;
-#ifdef V9_MATHEMU
-         case 0x002: type = 0x328; func = FMOVD; break;
-         case 0x003: type = 0x33c; func = FMOVQ; break;
-         case 0x006: type = 0x328; func = FNEGD; break;
-         case 0x007: type = 0x33c; func = FNEGQ; break;
-         case 0x00a: type = 0x328; func = FABSD; break;
-         case 0x00b: type = 0x33c; func = FABSQ; break;
-#endif
          case 0x02b: type = 0x33c; func = FSQRTQ; break;
          case 0x043: type = 0x33f; func = FADDQ; break;
          case 0x047: type = 0x33f; func = FSUBQ; break;
          case 0x04b: type = 0x33f; func = FMULQ; break;
          case 0x04f: type = 0x33f; func = FDIVQ; break;
          case 0x06e: type = 0x33a; func = FDMULQ; break;
-#ifdef V9_MATHEMU
-         case 0x083: type = 0x32c; func = FQTOX; break;
-         case 0x08c: type = 0x338; func = FXTOQ; break;
-#endif
          case 0x0c7: type = 0x31c; func = FQTOS; break;
          case 0x0cb: type = 0x32c; func = FQTOD; break;
          case 0x0cc: type = 0x334; func = FITOQ; break;
@@ -369,16 +308,14 @@ int do_one_mathemu(u32 insn, unsigned long *fsr, unsigned long *fregs)
          case 0x04d: type = 0x215; func = FDIVS; break;
          case 0x04e: type = 0x22a; func = FDIVD; break;
          case 0x069: type = 0x225; func = FSMULD; break;
-#ifdef V9_MATHEMU
-         case 0x081: type = 0x224; func = FSTOX; break;
-         case 0x082: type = 0x228; func = FDTOX; break;
-            /* FXTOS and FXTOD should be in here too! */
-#endif
          case 0x0c6: type = 0x218; func = FDTOS; break;
          case 0x0c9: type = 0x224; func = FSTOD; break;
          case 0x0d1: type = 0x214; func = FSTOI; break;
          case 0x0d2: type = 0x218; func = FDTOI; break;
-         default: printk("unknown FPop1: %03lx\n",(insn>>5)&0x1ff);
+         default: 
+#ifdef DEBUG_MATHEMU         
+         	printk("unknown FPop1: %03lx\n",(insn>>5)&0x1ff);
+#endif         
       }
    }
    else if ((insn & 0xc1f80000) == 0x81a80000) /* FPOP2 */ {
@@ -389,25 +326,21 @@ int do_one_mathemu(u32 insn, unsigned long *fsr, unsigned long *fregs)
          case 0x055: type = 0x305; func = FCMPES; break;
          case 0x056: type = 0x30a; func = FCMPED; break;
          case 0x057: type = 0x30f; func = FCMPEQ; break;
-         default: printk("unknown FPop2: %03lx\n",(insn>>5)&0x1ff);
+         default: 
+#ifdef DEBUG_MATHEMU         
+         	printk("unknown FPop2: %03lx\n",(insn>>5)&0x1ff);
+#endif         	
       }
    }
    
-   if (!type)                                     /* oops, didn't recognise that FPop */
-   {
+   if (!type) { /* oops, didn't recognise that FPop */
       printk("attempt to emulate unrecognised FPop!\n");
       return 0;
    }
    
    /* Decode the registers to be used */
    freg = (*fsr >> 14) & 0xf;
-#ifdef UNDEF 
-   /* this test is pretty pointless. It's not even possible for anything other than
-    * the first insn in the queue...
-    */
-   if (freg != (type >> 8))                       /* Do the insn and trap type agree? */
-      return 0;
-#endif
+
    *fsr &= ~0x1c000;                              /* clear the traptype bits */
     
    freg = ((insn >> 14) & 0x1f);
@@ -428,7 +361,6 @@ int do_one_mathemu(u32 insn, unsigned long *fsr, unsigned long *fregs)
          }
    }
    rs1 = (void *)&fregs[freg];
-   /* SPARC v8 has no USEDFPU[LU] flags */
    freg = (insn & 0x1f);
    switch ((type >> 2) & 0x3)
    {                                              /* same again for rs2 */
@@ -476,29 +408,9 @@ int do_one_mathemu(u32 insn, unsigned long *fsr, unsigned long *fregs)
          rd = (void *)&fregs[freg];
          break;
    }
+#ifdef DEBUG_MATHEMU   
    printk("executing insn...\n");
+#endif   
    func(rd, rs2, rs1);                            /* do the Right Thing */
    return 1;                                      /* success! */
 }
-
-#ifdef MODULE
-
-/* 2.0.32 doesn't have these macros. No great loss -- PMM 
- * MODULE_AUTHOR("Jakub Jelinek (jj@sunsite.mff.cuni.cz), \
- * Richard Henderson (rth@cygnus.com), \
- * Peter Maydell (pmaydell@chiark.greenend.org.uk)");
- * MODULE_DESCRIPTION("FPU emulation module");
- */
-extern int (*handle_mathemu)(struct pt_regs *, struct task_struct *);
-
-int init_module(void)
-{
-	handle_mathemu = do_mathemu;
-	return 0;
-}
-
-void cleanup_module(void)
-{
-	handle_mathemu = NULL;
-}
-#endif /* MODULE */

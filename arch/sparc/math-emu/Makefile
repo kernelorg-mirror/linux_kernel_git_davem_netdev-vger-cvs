@@ -1,5 +1,5 @@
 #
-# Makefile for FPU emulation
+# Makefile for the FPU instruction emulation.
 #
 # Note! Dependencies are done automagically by 'make dep', which also
 # removes any old dependencies. DON'T put your own dependencies here
@@ -8,27 +8,30 @@
 # Note 2! The CFLAGS definition is now in the main makefile...
 
 O_TARGET := math-emu.o
-O_OBJS   := math.o fsqrtq.o faddq.o fsubq.o fmulq.o fdivq.o fdmulq.o	\
-	fqtos.o fqtod.o fitoq.o fstoq.o fdtoq.o fqtoi.o fcmpq.o		\
-	fcmpeq.o fsqrts.o fsqrtd.o fadds.o faddd.o fsubs.o fsubd.o	\
-	fmuls.o fmuld.o fdivs.o fdivd.o fsmuld.o fdtos.o fstod.o	\
-	fstoi.o fdtoi.o	fabss.o fcmps.o fcmpes.o fcmpd.o fcmped.o 	\
-	fmovs.o	fnegs.o fitos.o fitod.o	udivmodti4.o ashldi3.o
+O_OBJS   := math.o ashldi3.o fabss.o faddd.o faddq.o fadds.o 		\
+		fcmpd.o fcmped.o fcmpeq.o fcmpes.o fcmpq.o fcmps.o	\
+		fdivd.o fdivq.o fdivs.o fdmulq.o fdtoi.o fdtoq.o	\
+		fdtos.o fitoq.o fmovs.o fmuld.o fmulq.o fmuls.o		\
+		fnegs.o fqtod.o fqtoi.o fqtos.o fsmuld.o fsqrtd.o	\
+		fsqrtq.o fsqrts.o fstod.o fstoi.o fstoq.o fsubd.o 	\
+		fsubq.o	fsubs.o udivmodti4.o
 
-# if V9_MATHEMU is defined in math.c you should add these to O_OBJS:
-#	fmovq.o fnegq.o fabsq.o fqtox.o fxtoq.o fstox.o fdtox.o
-#	fabsd.o fmovd.o fnegd.o fxtos.o fxtod.o
-ifeq ($(CONFIG_MATHEMU),m)
-M_OBJS   := $(O_TARGET)
-endif
+LINKS	 := double.h faddd.c faddq.c fadds.c fdivd.c fdivq.c fdivs.c	\
+		fdtoi.c fitoq.c fmuld.c fmulq.c fmuls.c fqtoi.c		\
+		fsqrtd.c fsqrtq.c fsqrts.c fstoi.c fsubd.c 		\
+		fsubq.c	fsubs.c op-1.h op-2.h op-4.h op-common.h quad.h	\
+		single.h soft-fp.h udivmodti4.c
+
 .S.s:
 	$(CPP) -D__ASSEMBLY__ -ansi $< -o $*.s
 
 .S.o:
 	$(CC) -D__ASSEMBLY__ -ansi -c $< -o $*.o
 
-ifneq ($(CONFIG_MATHEMU),y)
-do_it_all:
-endif
-
 include $(TOPDIR)/Rules.make
+
+symlinks:
+	ln -sf $(patsubst %,../../sparc64/math-emu/%,$(LINKS)) .
+
+cleansymlinks:
+	rm -f $(LINKS)
