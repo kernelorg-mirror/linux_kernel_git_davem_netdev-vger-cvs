@@ -135,7 +135,6 @@ _start:
 	
 	.globl	__start
 __start:
-
 /*
  * We have to do any OF calls before we map ourselves to KERNELBASE,
  * because OF may have I/O devices mapped in in that area
@@ -146,8 +145,9 @@ __start:
 	mr	r29,r5
 	mr	r28,r6
 	mr	r29,r7
+#ifndef CONFIG_PREP	
 	bl	prom_init
-
+#endif /* CONFIG_PREP */
 /*
  * Use the first pair of BAT registers to map the 1st 16MB
  * of RAM to KERNELBASE.
@@ -1141,7 +1141,6 @@ start_here:
 	mr	r7,r27
 	bl	identify_machine
 	bl	MMU_init
-
 /*
  * Go back to running unmapped so we can load up new values
  * for SDR1 (hash table pointer) and the segment registers
