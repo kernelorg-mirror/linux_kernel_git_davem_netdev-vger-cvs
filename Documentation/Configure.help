@@ -1521,6 +1521,13 @@ CONFIG_VGA_CONSOLE
   display that complies with the generic VGA standard. Virtually
   everyone wants that. Say Y.
 
+Use 64KB of VGA video RAM (aka: Maximum VGA Scrollback)
+CONFIG_VGA_GET_64KB
+  Use 64K rather than 32K of video RAM. This doesn't actually work
+  on all "VGA" controllers. If your vga card can do it, then you 
+  can say Y here to get more scrollback buffer (shift-pgup) on VGA
+  consoles.
+
 Video mode selection support
 CONFIG_VIDEO_SELECT
   This enables support for text mode selection on kernel startup. If
