@@ -340,9 +340,6 @@ void openpic_eoi(void)
 void openpic_eoi(u_int cpu)
 #endif
 {
-#if 0
-printk("++openpic_eoi:\n");
-#endif
     check_arg_cpu(cpu);
     openpic_write(&OpenPIC->THIS_CPU.EOI, 0);
 }

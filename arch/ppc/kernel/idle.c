@@ -1,5 +1,5 @@
 /*
- * $Id: idle.c,v 1.4 1997/08/23 22:46:01 cort Exp $
+ * $Id: idle.c,v 1.5 1997/09/10 20:23:26 cort Exp $
  *
  * Idle daemon for PowerPC.  Idle daemon will handle any action
  * that needs to be taken when the system becomes idle.
@@ -35,23 +35,6 @@
 int zero_paged(void *unused);
 int power_saved(void *unused);
 
-
-asmlinkage int sys_idle(void)
-{
-	if(current->pid != 0)
-		return -EPERM;
-
-	idled(NULL);
-	return 0;
-}
-
-#ifdef __SMP__
-int cpu_idle(void *unused)
-{
-	idled(unused);
-}
-#endif /* __SMP__ */
-
 int idled(void *unused)
 {
 	int ret = -EPERM;
@@ -75,9 +58,24 @@ int idled(void *unused)
 		schedule();
 	}
 	ret = 0;
-out:
 	return ret;
 }
+
+asmlinkage int sys_idle(void)
+{
+	if(current->pid != 0)
+		return -EPERM;
+
+	idled(NULL);
+	return 0;
+}
+
+#ifdef __SMP__
+int cpu_idle(void *unused)
+{
+	idled(unused);
+}
+#endif /* __SMP__ */
 
 /*
  * vars for idle task zero'ing out pages

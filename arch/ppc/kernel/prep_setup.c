@@ -29,6 +29,8 @@
 #include <linux/blk.h>
 #include <linux/ioport.h>
 
+#include "../../../drivers/char/pc_keyb.h"
+
 #include <asm/mmu.h>
 #include <asm/processor.h>
 #include <asm/residual.h>
@@ -223,7 +225,6 @@ prep_setup_arch(char **cmdline_p, unsigned long * memory_start_p,
 	extern char _etext[], _edata[], _end[];
 	extern int panic_timeout;
 	unsigned char reg;
-ll_printk("prep_setup_arch() enter\n");
 	/* Save unparsed command line copy for /proc/cmdline */
 	strcpy( saved_command_line, cmd_line );
 	*cmdline_p = cmd_line;
@@ -249,7 +250,7 @@ ll_printk("prep_setup_arch() enter\n");
 	reg = (reg & 0x3F) | 0x40;
 	outb(reg, SIO_CONFIG_RD);
 	outb(reg, SIO_CONFIG_RD);	/* Have to write twice to change! */
-	
+
 	switch ( _machine )
 	{
 	case _MACH_IBM:
@@ -274,17 +275,13 @@ ll_printk("prep_setup_arch() enter\n");
 	}
 #endif
 
-ll_printk("prep_setup_arch() before printk\n");
 	printk("Boot arguments: %s\n", cmd_line);
 
-ll_printk("prep_setup_arch() mid\n");
 	print_residual_device_info();
-ll_printk("prep_setup_arch() before request\n");
         request_region(0x20,0x20,"pic1");
 	request_region(0xa0,0x20,"pic2");
 	request_region(0x00,0x20,"dma1");
 	request_region(0x40,0x20,"timer");
 	request_region(0x80,0x10,"dma page reg");
 	request_region(0xc0,0x20,"dma2");
-ll_printk("prep_setup_arch() exit\n");
 }

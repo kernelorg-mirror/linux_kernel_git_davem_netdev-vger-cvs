@@ -309,7 +309,6 @@ void synchronize_irq(void)
 static inline void get_irqlock(int cpu, unsigned long where)
 {
 	int stuck = INIT_STUCK;
-ll_printk("get_irqlock() enter\n");
 	if (!spin_trylock(&global_irq_lock)) {
 		/* do we already hold the lock? */
 		if ((unsigned char) cpu == global_irq_holder)
@@ -335,19 +334,15 @@ ll_printk("get_irqlock() enter\n");
 	 */
 	global_irq_holder = cpu;
 	previous_irqholder = where;
-ll_printk("get_irqlock() exit\n");
 }
 
 void __global_cli(void)
 {
 	int cpu = smp_processor_id();
 	unsigned long where;
-ll_printk("global cli\n");
 	__asm__("mr %0,31" : "=r" (where)); /* get lr */
 	__cli();
-ll_printk("global cli getting irq lock\n");	
 	get_irqlock(cpu, where);
-ll_printk("global cli got irq lock\n");		
 }
 
 void __global_sti(void)
@@ -426,14 +421,19 @@ asmlinkage void do_IRQ(struct pt_regs *regs)
 #ifdef OPENPIC_DEBUG
 			printk("OpenPIC interrupt %d\n", irq);
 #endif
-			if (irq==99)
+			if (irq==99) {
+				/*
+				 * Spurious interrupts should never be
+				 * acknowledged
+				 */
 				spurious_interrupts++;
-		}
-		else {
-			/*
-			 *  Here we should process IPI timer
-			 *  for now the interrupt is dismissed.
-			 */
+			} else {
+				/*
+				 *  Here we should process IPI timer
+				 *  for now the interrupt is dismissed.
+				 */
+				openpic_eoi(0);	
+			}
 			goto out;
 		}
 		break;

@@ -1,5 +1,5 @@
 /*
- * $Id: setup.c,v 1.18 1997/09/09 04:08:34 cort Exp $
+ * $Id: setup.c,v 1.19 1997/09/10 20:23:38 cort Exp $
  * Common prep/pmac boot and setup code.
  */
 
@@ -130,7 +130,7 @@ void ide_init_hwif_ports (ide_ioreg_t *p, ide_ioreg_t base, int *irq)
 {
 	if ( _machine == _MACH_Pmac )
 		pmac_ide_init_hwif_ports(p,base,irq);
-	else /* prep */
+	else /* prep or chrp */
 		prep_ide_init_hwif_ports(p,base,irq);
 	
 }
@@ -256,7 +256,7 @@ __initfunc(void setup_arch(char **cmdline_p,
 	extern void pmac_setup_arch(char **, unsigned long *, unsigned long *);
 	extern void chrp_setup_arch(char **, unsigned long *, unsigned long *);
 	extern void prep_setup_arch(char **, unsigned long *, unsigned long *);
-ll_printk("setup_arch() enter\n");	
+	
 	switch (_machine)
 	{
 	case _MACH_Pmac:
@@ -272,7 +272,6 @@ ll_printk("setup_arch() enter\n");
 	default:
 		printk("Unknown machine %d in setup_arch()\n",_machine);
 	}
-ll_printk("setup_arch() done\n");	
 }
 
 

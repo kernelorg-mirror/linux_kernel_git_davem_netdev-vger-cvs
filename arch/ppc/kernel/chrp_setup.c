@@ -34,6 +34,13 @@
 #include <asm/io.h>
 #include <asm/pgtable.h>
 
+/*
+ * this should go away: we need it for res.TotalMemory, for which the value is
+ * hardcoded in arch/ppc/mm/init.c
+ * -- Geert
+ */
+#include <asm/residual.h>
+
 /* for the mac fs */
 kdev_t boot_dev;
 
@@ -53,8 +60,6 @@ extern int rd_image_start;	/* starting block # of image */
 
 
 extern char saved_command_line[256];
-
-long TotalMemory;
 
 int
 chrp_get_cpuinfo(char *buffer)
@@ -127,7 +132,7 @@ chrp_setup_arch(char **cmdline_p, unsigned long * memory_start_p,
 	*cmdline_p = cmd_line;
 
 	*memory_start_p = (unsigned long) Hash+Hash_size;
-	(unsigned long *)*memory_end_p = (unsigned long *)(TotalMemory+KERNELBASE);
+	(unsigned long *)*memory_end_p = (unsigned long *)(res.TotalMemory+KERNELBASE);
 
 	/* init to some ~sane value until calibrate_delay() runs */
 	loops_per_sec = 50000000;
@@ -142,12 +147,7 @@ chrp_setup_arch(char **cmdline_p, unsigned long * memory_start_p,
 	
 	aux_device_present = 0xaa;
 	
-	switch ( _machine )
-	{
-	case _MACH_chrp:
-		ROOT_DEV = to_kdev_t(0x0801); /* sda1 */
-		break;
-	}
+	ROOT_DEV = to_kdev_t(0x0801); /* sda1 */
 	
 #ifdef CONFIG_BLK_DEV_RAM
 #if 0

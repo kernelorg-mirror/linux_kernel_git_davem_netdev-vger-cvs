@@ -458,7 +458,7 @@ void mem_init(unsigned long start_mem, unsigned long end_mem)
 		}
 		prom_trashed = 1;
 	}
-	else /* prep */
+	else /* prep or chrp */
 	{
 		/* mark mem used by kernel as reserved, mark other unreserved */
 		for (addr = PAGE_OFFSET ; addr < end_mem; addr += PAGE_SIZE)
@@ -785,7 +785,7 @@ static void mapin_ram()
 		    }
 	    }
     }
-    else /* prep */
+    else /* prep or chrp */
     {
 	    /* setup the bat2 mapping to cover physical ram */
 	    BAT2.batu.bl = 0x1; /* 256k mapping */
@@ -870,7 +870,7 @@ static void hash_init(void)
 	Hash_mask = (h >> 6) - 1;
 
 	/* Find some memory for the hash table. */
-	if ( is_prep )
+	if ( is_prep || (_machine == _MACH_chrp) )
 		/* align htab on a Hash_size boundry above _end[] */
 		Hash = (PTE *)_ALIGN( (unsigned long)&_end, Hash_size);
 	else /* pmac */
