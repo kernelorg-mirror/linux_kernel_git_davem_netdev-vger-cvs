@@ -444,15 +444,15 @@ static inline pid_t kernel_thread(int (*fn)(void *), void * arg, unsigned long f
 			   "mov %2, %%o0\n\t"    /* Clone flags. */
 			   "mov 0, %%o1\n\t"     /* usp arg == 0 */
 			   "t 0x10\n\t"          /* Linux/Sparc clone(). */
-			   "orcc %%g0, %%o0, %0\n\t"
-			   "bne 1f\n\t"          /* The parent, just return. */
+			   "cmp %%o1, 0\n\t"
+			   "be 1f\n\t"           /* The parent, just return. */
 			   " nop\n\t"            /* Delay slot. */
 			   "jmpl %%g2, %%o7\n\t" /* Call the function. */
 			   " mov %%g3, %%o0\n\t" /* Get back the arg in delay. */
 			   "mov %3, %%g1\n\t"
 			   "t 0x10\n\t"          /* Linux/Sparc exit(). */
 			   /* Notreached by child. */
-			   "1:\n\t" :
+			   "1: mov %%o0, %0\n\t" :
 			   "=r" (retval) :
 			   "i" (__NR_clone), "r" (flags | CLONE_VM),
 			   "i" (__NR_exit),  "r" (fn), "r" (arg) :
