@@ -100,7 +100,7 @@ get_pte_slow (pmd_t *pmd, unsigned long offset)
 	if (pmd_none(*pmd)) {
 		if (pte) {
 			/* everything A-OK */
-			clear_page(pte, 0);
+			clear_page(pte);
 			pmd_set(pmd, pte);
 			return pte + offset;
 		}
@@ -337,14 +337,14 @@ create_mem_map_page_table (u64 start, u64 end, void *arg)
 		pgd = pgd_offset_k(address);
 		if (pgd_none(*pgd)) {
 			pmd = alloc_bootmem_pages(PAGE_SIZE);
-			clear_page(pmd, 0);
+			clear_page(pmd);
 			pgd_set(pgd, pmd);
 			pmd += (address >> PMD_SHIFT) & (PTRS_PER_PMD - 1);
 		} else
 			pmd = pmd_offset(pgd, address);
 		if (pmd_none(*pmd)) {
 			pte = alloc_bootmem_pages(PAGE_SIZE);
-			clear_page(pte, 0);
+			clear_page(pte);
 			pmd_set(pmd, pte);
 			pte += (address >> PAGE_SHIFT) & (PTRS_PER_PTE - 1);
 		} else
@@ -352,7 +352,7 @@ create_mem_map_page_table (u64 start, u64 end, void *arg)
 
 		if (pte_none(*pte)) {
 			page = alloc_bootmem_pages(PAGE_SIZE);
-			clear_page(page, 0);
+			clear_page(page);
 			set_pte(pte, mk_pte_phys(__pa(page), PAGE_KERNEL));
 		}
 	}
@@ -369,7 +369,7 @@ paging_init (void)
 {
 	unsigned long max_dma, zones_size[MAX_NR_ZONES];
 
-	clear_page((void *) ZERO_PAGE_ADDR, 0);
+	clear_page((void *) ZERO_PAGE_ADDR);
 
 	ia64_rid_init();
 	__flush_tlb_all();

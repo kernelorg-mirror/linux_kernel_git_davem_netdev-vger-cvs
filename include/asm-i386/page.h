@@ -15,8 +15,8 @@
 
 #include <asm/mmx.h>
 
-#define clear_page(page,vaddr)	 mmx_clear_page(page)
-#define copy_page(to,from,vaddr) mmx_copy_page(to,from)
+#define clear_page(page)	mmx_clear_page(page)
+#define copy_page(to,from)	mmx_copy_page(to,from)
 
 #else
 
@@ -25,10 +25,13 @@
  *	Maybe the K6-III ?
  */
  
-#define clear_page(page,vaddr)	 memset((void *)(page), 0, PAGE_SIZE)
-#define copy_page(to,from,vaddr) memcpy((void *)(to), (void *)(from), PAGE_SIZE)
+#define clear_page(page)	memset((void *)(page), 0, PAGE_SIZE)
+#define copy_page(to,from)	memcpy((void *)(to), (void *)(from), PAGE_SIZE)
 
 #endif
+
+#define clear_user_page(page, vaddr)	clear_page(page)
+#define copy_user_page(to, from, vaddr)	copy_page(to, from)
 
 /*
  * These are used to make use of C type-checking..

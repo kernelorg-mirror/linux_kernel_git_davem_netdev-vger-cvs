@@ -19,7 +19,7 @@
  * results in clearer kernel profiles as we see _who_ is
  * doing page clearing or copying.
  */
-static inline void clear_page(void * page, unsigned long vaddr)
+static inline void clear_page(void * page)
 {
 	unsigned long count = PAGE_SIZE/64;
 	unsigned long *ptr = (unsigned long *)page;
@@ -38,7 +38,9 @@ static inline void clear_page(void * page, unsigned long vaddr)
 	} while (count);
 }
 
-static inline void copy_page(void * _to, void * _from, unsigned long vaddr)
+#define clear_user_page(page, vaddr)	clear_page(page)
+
+static inline void copy_page(void * _to, void * _from)
 {
 	unsigned long count = PAGE_SIZE/64;
 	unsigned long *to = (unsigned long *)_to;
@@ -67,6 +69,8 @@ static inline void copy_page(void * _to, void * _from, unsigned long vaddr)
 		to += 8;
 	} while (count);
 }
+
+#define copy_user_page(to, from, vaddr)	copy_page(to, from)
 
 #ifdef STRICT_MM_TYPECHECKS
 /*

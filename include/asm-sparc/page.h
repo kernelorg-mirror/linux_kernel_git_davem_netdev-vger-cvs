@@ -1,4 +1,4 @@
-/* $Id: page.h,v 1.50 2000-03-14 04:44:45 davem Exp $
+/* $Id: page.h,v 1.51 2000-03-15 07:19:25 davem Exp $
  * page.h:  Various defines and such for MMU operations on the Sparc for
  *          the Linux kernel.
  *
@@ -38,8 +38,10 @@
 	BUG(); \
 } while (0)
 
-#define clear_page(page,vaddr)	 memset((void *)(page), 0, PAGE_SIZE)
-#define copy_page(to,from,vaddr) memcpy((void *)(to), (void *)(from), PAGE_SIZE)
+#define clear_page(page)	 memset((void *)(page), 0, PAGE_SIZE)
+#define copy_page(to,from) 	memcpy((void *)(to), (void *)(from), PAGE_SIZE)
+#define clear_user_page(page, vaddr)	clear_page(page)
+#define copy_user_page(to, from, vaddr)	copy_page(to, from)
 
 /* The following structure is used to hold the physical
  * memory configuration of the machine.  This is filled in

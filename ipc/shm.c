@@ -1232,7 +1232,7 @@ static struct page * shm_nopage_core(struct shmid_kernel *shp, unsigned int idx,
 			page = alloc_page(GFP_HIGHUSER);
 			if (!page)
 				goto oom;
-			clear_highpage(page, address);
+			clear_user_highpage(page, address);
 			if ((shp != shm_lock(shp->id)) && (shp->id != zero_id))
 				BUG();
 		} else {

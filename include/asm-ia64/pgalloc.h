@@ -37,7 +37,7 @@ get_pgd_slow (void)
 {
 	pgd_t *ret = (pgd_t *)__get_free_page(GFP_KERNEL);
 	if (ret)
-		clear_page(ret, 0);
+		clear_page(ret);
 	return ret;
 }
 
@@ -79,7 +79,7 @@ get_pmd_slow (void)
 	pmd_t *pmd = (pmd_t *) __get_free_page(GFP_KERNEL);
 
 	if (pmd)
-		clear_page(pmd, 0);
+		clear_page(pmd);
 	return pmd;
 }
 

@@ -63,7 +63,7 @@ get_pmd_slow(pgd_t *pgd, unsigned long offset)
 	pmd = (pmd_t *) __get_free_page(GFP_KERNEL);
 	if (pgd_none(*pgd)) {
 		if (pmd) {
-			clear_page((void *)pmd, 0);
+			clear_page((void *)pmd);
 			pgd_set(pgd, pmd);
 			return pmd + offset;
 		}
@@ -86,7 +86,7 @@ get_pte_slow(pmd_t *pmd, unsigned long offset)
 	pte = (pte_t *) __get_free_page(GFP_KERNEL);
 	if (pmd_none(*pmd)) {
 		if (pte) {
-			clear_page((void *)pte, 0);
+			clear_page((void *)pte);
 			pmd_set(pmd, pte);
 			return pte + offset;
 		}

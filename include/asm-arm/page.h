@@ -11,8 +11,11 @@
 
 #define STRICT_MM_TYPECHECKS
 
-#define clear_page(page,vaddr)	memzero((void *)(page), PAGE_SIZE)
-extern void copy_page(void *to, void *from, unsigned long vaddr);
+#define clear_page(page)	memzero((void *)(page), PAGE_SIZE)
+extern void copy_page(void *to, void *from);
+
+#define clear_user_page(page, vaddr)	clear_page(page)
+#define copy_user_page(to, from, vaddr)	copy_page(to, from)
 
 #ifdef STRICT_MM_TYPECHECKS
 /*

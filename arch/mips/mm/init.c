@@ -64,7 +64,7 @@ pte_t *get_pte_kernel_slow(pmd_t *pmd, unsigned long offset)
 	page = (pte_t *) __get_free_page(GFP_USER);
 	if (pmd_none(*pmd)) {
 		if (page) {
-			clear_page(page, 0);
+			clear_page(page);
 			pmd_val(*pmd) = (unsigned long)page;
 			return page + offset;
 		}
@@ -86,7 +86,7 @@ pte_t *get_pte_slow(pmd_t *pmd, unsigned long offset)
 	page = (pte_t *) __get_free_page(GFP_KERNEL);
 	if (pmd_none(*pmd)) {
 		if (page) {
-			clear_page(page, 0);
+			clear_page(page);
 			pmd_val(*pmd) = (unsigned long)page;
 			return page + offset;
 		}
@@ -206,7 +206,7 @@ pte_t __bad_page(void)
 	extern char empty_bad_page[PAGE_SIZE];
 	unsigned long page = (unsigned long) empty_bad_page;
 
-	clear_page((void *)page, 0);
+	clear_page((void *)page);
 	return pte_mkdirty(mk_pte_phys(__pa(page), PAGE_SHARED));
 }
 

@@ -32,7 +32,7 @@
  * We don't need to check for alignment etc.
  */
 #ifdef CPU_M68040_OR_M68060_ONLY
-static inline void copy_page(void *to, void *from, unsigned long vaddr)
+static inline void copy_page(void *to, void *from)
 {
   unsigned long tmp;
 
@@ -47,7 +47,7 @@ static inline void copy_page(void *to, void *from, unsigned long vaddr)
 		       );
 }
 
-static inline void clear_page(void *page, unsigned long vaddr)
+static inline void clear_page(void *page)
 {
 	unsigned long data, tmp;
 	void *sp = page;
@@ -72,9 +72,12 @@ static inline void clear_page(void *page, unsigned long vaddr)
 }
 
 #else
-#define clear_page(page,vaddr)	 memset((page), 0, PAGE_SIZE)
-#define copy_page(to,from,vaddr) memcpy((to), (from), PAGE_SIZE)
+#define clear_page(page)	memset((page), 0, PAGE_SIZE)
+#define copy_page(to,from)	memcpy((to), (from), PAGE_SIZE)
 #endif
+
+#define clear_user_page(page, vaddr)	clear_page(page)
+#define copy_user_page(to, from, vaddr)	copy_page(to, from)
 
 /*
  * These are used to make use of C type-checking..
