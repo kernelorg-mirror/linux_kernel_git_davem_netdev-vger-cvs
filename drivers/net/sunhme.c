@@ -6,7 +6,7 @@
  */
 
 static char *version =
-        "sunhme.c:v1.9 8/Dec/98 David S. Miller (davem@caipfs.rutgers.edu)\n";
+        "sunhme.c:v1.10 27/Jan/99 David S. Miller (davem@caipfs.rutgers.edu)\n";
 
 #include <linux/module.h>
 
@@ -2900,7 +2900,7 @@ static int happy_meal_ioctl(struct device *dev,
 		return -EOPNOTSUPP;
 }
 
-__initfunc(void quattro_get_ranges(struct quattro *qp))
+void __init quattro_get_ranges(struct quattro *qp)
 {
 	int err;
 
@@ -2915,7 +2915,7 @@ __initfunc(void quattro_get_ranges(struct quattro *qp))
 	qp->nranges = (err / sizeof(struct linux_prom_ranges));
 }
 
-__initfunc(static void quattro_apply_ranges(struct quattro *qp, struct happy_meal *hp))
+static void __init quattro_apply_ranges(struct quattro *qp, struct happy_meal *hp)
 {
 	struct linux_sbus_device *sdev = hp->happy_sbus_dev;
 	int rng;
@@ -2942,7 +2942,7 @@ __initfunc(static void quattro_apply_ranges(struct quattro *qp, struct happy_mea
  *
  * Return NULL on failure.
  */
-__initfunc(static struct quattro *quattro_sbus_find(struct linux_sbus_device *goal_sdev))
+static struct quattro * __init quattro_sbus_find(struct linux_sbus_device *goal_sdev)
 {
 	struct linux_sbus *sbus;
 	struct linux_sbus_device *sdev;
@@ -2993,32 +2993,31 @@ found:
 }
 
 #ifdef CONFIG_PCI
-__initfunc(static struct pci_dev *bridge_of_pdev(struct pci_dev *pdev,
-						 struct pci_bus *pbus))
+static struct quattro * __init quattro_pci_find(int node)
 {
-	struct pci_bus *biter;
-
-	for(biter = pbus; biter != NULL; biter = biter->next) {
-		struct pci_dev *diter;
-
-		for(diter = biter->devices; diter != NULL; diter = diter->sibling)
-			if(diter == pdev)
-				return biter->self;
-	}
-	return NULL;
-}
-
-__initfunc(static struct quattro *quattro_pci_find(struct pci_dev *goal_pdev))
-{
-	struct pci_dev *bridge_pcidev;
+	struct pci_dev *pdev = NULL;
 	struct quattro *qp;
 
-	bridge_pcidev = bridge_of_pdev(goal_pdev, &pci_root);
-	if(bridge_pcidev == NULL)
+	while ((pdev = pci_find_class (PCI_CLASS_BRIDGE_PCI << 8, pdev))) {
+		struct pcidev_cookie *pcp = pdev->sysdata;
+		int tmpnode;
+		
+		if (pcp == NULL) continue;
+		tmpnode = pcp->prom_node;
+		if (!tmpnode || tmpnode == -1) continue;
+		tmpnode = prom_getchild(tmpnode);
+		while (tmpnode && tmpnode != node)
+			tmpnode = prom_getsibling(tmpnode);
+		if (tmpnode == node)
+			break;
+	}
+	if(pdev == NULL) {
+		printk("Could not find Quattro PCI HME bridge\n");
 		return NULL;
+	}
 
 	for(qp = qfe_pci_list; qp != NULL; qp = qp->next) {
-		if(qp->quattro_pci_dev == bridge_pcidev)
+		if(qp->quattro_pci_dev == pdev)
 			return qp;
 	}
 	qp = kmalloc(sizeof(struct quattro), GFP_KERNEL);
@@ -3031,12 +3030,20 @@ __initfunc(static struct quattro *quattro_pci_find(struct pci_dev *goal_pdev))
 		}
 		qp->handler = NULL;
 		qp->quattro_sbus_dev = NULL;
-		qp->quattro_pci_dev = bridge_pcidev;
+		qp->quattro_pci_dev = pdev;
 		qp->next = qfe_pci_list;
 		qfe_pci_list = qp;
 
 		/* No range tricks necessary on PCI. */
 		qp->nranges = 0;
+		
+		printk("sunhme: Quattro HME (PCI/CheerIO) 10/100baseT Ethernet ");
+		if (pdev->vendor == PCI_VENDOR_ID_DEC &&
+		    pdev->device == PCI_DEVICE_ID_DEC_21153)
+			printk("DEC 21153 PCI Bridge\n");
+		else
+			printk("unknown bridge %04x.%04x\n", 
+				pdev->vendor, pdev->device);
 	}
 	return qp;
 }
@@ -3045,7 +3052,7 @@ __initfunc(static struct quattro *quattro_pci_find(struct pci_dev *goal_pdev))
 /* After all quattro cards have been probed, we call these functions
  * to register the IRQ handlers.
  */
-__initfunc(static void quattro_sbus_register_irqs(void))
+static void __init quattro_sbus_register_irqs(void)
 {
 	struct quattro *qp;
 
@@ -3080,7 +3087,7 @@ __initfunc(static void quattro_sbus_register_irqs(void))
 
 static unsigned hme_version_printed = 0;
 
-__initfunc(static int happy_meal_ether_init(struct device *dev, struct linux_sbus_device *sdev, int is_qfe))
+static int __init happy_meal_ether_init(struct device *dev, struct linux_sbus_device *sdev, int is_qfe)
 {
 	struct quattro *qp = NULL;
 	struct happy_meal *hp;
@@ -3269,7 +3276,7 @@ __initfunc(static int happy_meal_ether_init(struct device *dev, struct linux_sbu
 }
 
 #ifdef CONFIG_PCI
-__initfunc(static int happy_meal_pci_init(struct device *dev, struct pci_dev *pdev))
+static int __init happy_meal_pci_init(struct device *dev, struct pci_dev *pdev)
 {
 	struct quattro *qp = NULL;
 	struct pcidev_cookie *pcp;
@@ -3289,7 +3296,7 @@ __initfunc(static int happy_meal_pci_init(struct device *dev, struct pci_dev *pd
 	
 	prom_getstring(node, "name", prom_name, sizeof(prom_name));
 	if (!strcmp(prom_name, "SUNW,qfe") || !strcmp(prom_name, "qfe")) {
-		qp = quattro_pci_find(pdev);
+		qp = quattro_pci_find(node);
 		if(qp == NULL)
 			return ENODEV;
 		for(qfe_slot = 0; qfe_slot < 4; qfe_slot++)
@@ -3309,7 +3316,7 @@ __initfunc(static int happy_meal_pci_init(struct device *dev, struct pci_dev *pd
 		printk(version);
 
 	if(qfe_slot != -1)
-		printk("%s: Quattro HME slot %d (PCI/Cheerio) 10/100baseT Ethernet ",
+		printk("%s: Quattro HME slot %d (PCI/CheerIO) 10/100baseT Ethernet ",
 		       dev->name, qfe_slot);
 	else
 		printk("%s: HAPPY MEAL (PCI/CheerIO) 10/100BaseT Ethernet ",
@@ -3429,7 +3436,7 @@ __initfunc(static int happy_meal_pci_init(struct device *dev, struct pci_dev *pd
 }
 #endif
 
-__initfunc(int happy_meal_probe(struct device *dev))
+int __init happy_meal_probe(struct device *dev)
 {
 	struct linux_sbus *bus;
 	struct linux_sbus_device *sdev = 0;
