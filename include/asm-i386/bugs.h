@@ -178,8 +178,7 @@ __initfunc(static void check_pentium_f00f(void))
 	 * Pentium and Pentium MMX
 	 */
         boot_cpu_data.f00f_bug = 0;
-	if(boot_cpu_data.x86 == 5 &&
-	   !memcmp(boot_cpu_data.x86_vendor_id, "GenuineIntel", 12))
+	if (boot_cpu_data.x86 == 5 && boot_cpu_data.x86_vendor == X86_VENDOR_INTEL)
 	{
 		extern void trap_init_f00f_bug(void);
 
@@ -191,6 +190,11 @@ __initfunc(static void check_pentium_f00f(void))
 
 __initfunc(static void check_bugs(void))
 {
+#ifndef __SMP__
+	identify_cpu(&boot_cpu_data);
+	printk("CPU: ");
+	print_cpu_info(&boot_cpu_data);
+#endif
 	check_tlb();
 	check_fpu();
 	check_hlt();
@@ -198,9 +202,4 @@ __initfunc(static void check_bugs(void))
 	check_amd_k6();
 	check_pentium_f00f();
 	system_utsname.machine[1] = '0' + boot_cpu_data.x86;
-#ifndef __SMP__
-	identify_cpu(&boot_cpu_data);
-	printk("CPU: ");
-	print_cpu_info(&boot_cpu_data);
-#endif
 }
