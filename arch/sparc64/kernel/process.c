@@ -1,4 +1,4 @@
-/*  $Id: process.c,v 1.12 1997-05-23 09:35:43 jj Exp $
+/*  $Id: process.c,v 1.13 1997-05-28 14:31:36 davem Exp $
  *  arch/sparc64/kernel/process.c
  *
  *  Copyright (C) 1995, 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -317,6 +317,20 @@ void exit_thread(void)
 #else
 	if(current->flags & PF_USEDFPU) {
 #endif
+		__asm__ __volatile__("
+		rdpr	%%pstate, %%g1
+		or	%%g1, %0, %%g1
+		wrpr	%%g1, 0x0, %%pstate
+"		: /* no outputs */
+		: "i" (PSTATE_PEF)
+		: "g1");
+		fprs_write(FPRS_FEF);
+		if(current->tss.flags & SPARC_FLAG_32BIT)
+			fpsave32((unsigned long *)&current->tss.float_regs[0],
+				 &current->tss.fsr);
+		else
+			fpsave((unsigned long *)&current->tss.float_regs[0],
+			       &current->tss.fsr);
 #ifndef __SMP__
 		last_task_used_math = NULL;
 #else
@@ -338,6 +352,20 @@ void flush_thread(void)
 #else
 	if(current->flags & PF_USEDFPU) {
 #endif
+		__asm__ __volatile__("
+		rdpr	%%pstate, %%g1
+		or	%%g1, %0, %%g1
+		wrpr	%%g1, 0x0, %%pstate
+"		: /* no outputs */
+		: "i" (PSTATE_PEF)
+		: "g1");
+		fprs_write(FPRS_FEF);
+		if(current->tss.flags & SPARC_FLAG_32BIT)
+			fpsave32((unsigned long *)&current->tss.float_regs[0],
+				 &current->tss.fsr);
+		else
+			fpsave((unsigned long *)&current->tss.float_regs[0],
+			       &current->tss.fsr);
 #ifndef __SMP__
 		last_task_used_math = NULL;
 #else
@@ -504,19 +532,24 @@ int copy_thread(int nr, unsigned long clone_flags, unsigned long sp,
 	struct reg_window *new_stack, *old_stack;
 	unsigned long stack_offset;
 
-#if 0
 #ifndef __SMP__
 	if(last_task_used_math == current) {
 #else
 	if(current->flags & PF_USEDFPU) {
 #endif
-		put_psr(get_psr() | PSR_EF);
-		fpsave(&p->tss.float_regs[0], &p->tss.fsr);
+		__asm__ __volatile__("
+		rdpr	%%pstate, %%g1
+		or	%%g1, %0, %%g1
+		wrpr	%%g1, 0x0, %%pstate
+"		: /* no outputs */
+		: "i" (PSTATE_PEF)
+		: "g1");
+		fprs_write(FPRS_FEF);
+		fpsave((unsigned long *)&p->tss.float_regs[0], &p->tss.fsr);
 #ifdef __SMP__
 		current->flags &= ~PF_USEDFPU;
 #endif
 	}
-#endif	
 
 	/* Calculate offset to stack_frame & pt_regs */
 	stack_offset = ((PAGE_SIZE<<1) - TRACEREG_SZ);

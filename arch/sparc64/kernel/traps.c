@@ -1,4 +1,4 @@
-/* $Id: traps.c,v 1.13 1997-05-27 19:30:08 jj Exp $
+/* $Id: traps.c,v 1.14 1997-05-28 14:31:38 davem Exp $
  * arch/sparc/kernel/traps.c
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -23,6 +23,7 @@
 #include <asm/pgtable.h>
 #include <asm/unistd.h>
 #include <asm/uaccess.h>
+#include <asm/fpumacro.h>
 
 /* #define SYSCALL_TRACING */
 /* #define VERBOSE_SYSCALL_TRACING */
@@ -254,25 +255,158 @@ void do_iae(struct pt_regs *regs)
 		barrier();
 }
 
+static unsigned long init_fsr = 0x0UL;
+static unsigned int init_fregs[64] __attribute__ ((aligned (64))) =
+                { ~0U, ~0U, ~0U, ~0U, ~0U, ~0U, ~0U, ~0U,
+		  ~0U, ~0U, ~0U, ~0U, ~0U, ~0U, ~0U, ~0U,
+		  ~0U, ~0U, ~0U, ~0U, ~0U, ~0U, ~0U, ~0U,
+		  ~0U, ~0U, ~0U, ~0U, ~0U, ~0U, ~0U, ~0U,
+		  ~0U, ~0U, ~0U, ~0U, ~0U, ~0U, ~0U, ~0U,
+		  ~0U, ~0U, ~0U, ~0U, ~0U, ~0U, ~0U, ~0U,
+		  ~0U, ~0U, ~0U, ~0U, ~0U, ~0U, ~0U, ~0U,
+		  ~0U, ~0U, ~0U, ~0U, ~0U, ~0U, ~0U, ~0U };
+
 void do_fpdis(struct pt_regs *regs)
 {
-	printk("FPDIS: at %016lx\n", regs->tpc);
-	while(1)
-		barrier();
+	lock_kernel();
+
+	regs->tstate |= TSTATE_PEF;
+	fprs_write(FPRS_FEF);
+
+	/* This is allowed now because the V9 ABI varargs passes floating
+	 * point args in floating point registers, so vsprintf() and sprintf()
+	 * cause problems.  Luckily we never actually pass floating point values
+	 * to those routines in the kernel and the code generated just does
+	 * stores of them to the stack.  Therefore, for the moment this fix
+	 * is sufficient. -DaveM
+	 */
+	if(regs->tstate & TSTATE_PRIV)
+		goto out;
+
+	__asm__ __volatile__("
+	rdpr	%%pstate, %%g1
+	or	%%g1, %0, %%g1
+	wrpr	%%g1, 0x0, %%pstate
+"	: /* no outputs */
+	: "i" (PSTATE_PEF)
+	: "g1");
+
+#ifndef __SMP__
+	if(last_task_used_math == current)
+		goto out;
+	if(last_task_used_math) {
+		struct task_struct *fptask = last_task_used_math;
+
+		if(fptask->tss.flags & SPARC_FLAG_32BIT)
+			fpsave32((unsigned long *)&fptask->tss.float_regs[0],
+				 &fptask->tss.fsr);
+		else
+			fpsave((unsigned long *)&fptask->tss.float_regs[0],
+			       &fptask->tss.fsr);
+	}
+	last_task_used_math = current;
+	if(current->used_math) {
+		if(current->tss.flags & SPARC_FLAG_32BIT)
+			fpload32((unsigned long *)&current->tss.float_regs[0],
+				 &current->tss.fsr);
+		else
+			fpload((unsigned long *)&current->tss.float_regs[0],
+			       &current->tss.fsr);
+	} else {
+		/* Set inital sane state. */
+		fpload((unsigned long *)&init_fregs[0], &init_fsr);
+		current->used_math = 1;
+	}
+#else
+	if(!current->used_math) {
+		fpload((unsigned long *)&init_fregs[0], &init_fsr);
+		current->used_math = 1;
+	} else {
+		if(current->tss.flags & SPARC_FLAG_32BIT)
+			fpload32((unsigned long *)&current->tss.float_regs[0],
+				 &current->tss.fsr);
+		else
+			fpload((unsigned long *)&current->tss.float_regs[0],
+			       &current->tss.fsr);
+	}
+	current->flags |= PF_USEDFPU;
+#endif
+#ifndef __SMP__
+out:
+#endif
+	unlock_kernel();
+}
+
+static unsigned long fake_regs[32] __attribute__ ((aligned (8)));
+static unsigned long fake_fsr;
+
+void do_fpe_common(struct pt_regs *regs)
+{
+	static int calls = 0;
+#ifndef __SMP__
+	struct task_struct *fpt = last_task_used_math;
+#else
+	struct task_struct *fpt = current;
+#endif
+
+	lock_kernel();
+	__asm__ __volatile__("
+	rdpr	%%pstate, %%g1
+	or	%%g1, %0, %%g1
+	wrpr	%%g1, 0x0, %%pstate
+"	: /* no outputs */
+	: "i" (PSTATE_PEF)
+	: "g1");
+	fprs_write(FPRS_FEF);
+
+#ifndef __SMP__
+	if(!fpt) {
+#else
+	if(!(fpt->flags & PF_USEDFPU)) {
+#endif
+		fpsave(&fake_regs[0], &fake_fsr);
+		regs->tstate &= ~(TSTATE_PEF);
+		goto out;
+	}
+	if(fpt->tss.flags & SPARC_FLAG_32BIT)
+		fpsave32((unsigned long *)&fpt->tss.float_regs[0], &fpt->tss.fsr);
+	else
+		fpsave((unsigned long *)&fpt->tss.float_regs[0], &fpt->tss.fsr);
+	fpt->tss.sig_address = regs->tpc;
+	fpt->tss.sig_desc = SUBSIG_FPERROR;
+#ifdef __SMP__
+	fpt->flags &= ~PF_USEDFPU;
+#endif
+	if(regs->tstate & TSTATE_PRIV) {
+		printk("WARNING: FPU exception from kernel mode. at pc=%016lx\n",
+		       regs->tpc);
+		regs->tpc = regs->tnpc;
+		regs->tnpc += 4;
+		calls++;
+		if(calls > 2)
+			die_if_kernel("Too many Penguin-FPU traps from kernel mode",
+				      regs);
+		goto out;
+	}
+	send_sig(SIGFPE, fpt, 1);
+#ifndef __SMP__
+	last_task_used_math = NULL;
+#endif
+	regs->tstate &= ~TSTATE_PEF;
+	if(calls > 0)
+		calls = 0;
+out:
+	unlock_kernel();
 }
 
 void do_fpieee(struct pt_regs *regs)
 {
-	printk("FPIEEE: at %016lx\n", regs->tpc);
-	while(1)
-		barrier();
+	do_fpe_common(regs);
 }
 
 void do_fpother(struct pt_regs *regs)
 {
-	printk("FPOTHER: at %016lx\n", regs->tpc);
-	while(1)
-		barrier();
+	do_fpe_common(regs);
 }
 
 void do_tof(struct pt_regs *regs)

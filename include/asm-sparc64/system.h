@@ -1,4 +1,4 @@
-/* $Id: system.h,v 1.19 1997-05-18 22:52:32 davem Exp $ */
+/* $Id: system.h,v 1.20 1997-05-28 14:31:51 davem Exp $ */
 #ifndef __SPARC64_SYSTEM_H
 #define __SPARC64_SYSTEM_H
 
@@ -114,16 +114,30 @@ extern __inline__ void flushw_user(void)
 #define flush_user_windows flushw_user
 
 #ifdef __SMP__
-#error SMP not supported on sparc64
+
+#include <asm/fpumacro.h>
+
+#define SWITCH_ENTER(prev)						\
+	if((prev)->flags & PF_USEDFPU) { 				\
+		__asm__ __volatile__("rdpr	%%pstate, %%g1\n\t"	\
+				     "or	%%g1, %0, %%g1\n\t"	\
+				     "wrpr	%%g1, 0x0, %%pstate\n\t"\
+				     : /* no outputs */			\
+				     : "i" (PSTATE_PEF)			\
+				     : "g1");				\
+		fprs_write(FPRS_FEF);					\
+		fpsave((unsigned long *) &(prev)->tss.float_regs[0],	\
+		       &(prev)->tss.fsr);				\
+		(prev)->flags &= ~PF_USEDFPU;				\
+		(prev)->tss.kregs->tstate &= ~TSTATE_PEF;		\
+	}
+
+#define SWITCH_DO_LAZY_FPU(next)
 #else
-#if 0
+#define SWITCH_ENTER(prev)
 #define SWITCH_DO_LAZY_FPU(next)			\
 	if(last_task_used_math != (next))		\
-		(next)->tss.kregs->tstate&=~TSTATE_PEF
-#else
-/* XXX FIX ME BIG TIME XXX -DaveM */
-#define SWITCH_DO_LAZY_FPU(next)	do { } while(0)
-#endif
+		(next)->tss.kregs->tstate &= ~TSTATE_PEF
 #endif
 
 	/* See what happens when you design the chip correctly?
@@ -138,6 +152,7 @@ extern __inline__ void flushw_user(void)
 do {											\
 	__label__ switch_continue;							\
 	register unsigned long task_pc asm("o7");					\
+	SWITCH_ENTER(prev)								\
 	SWITCH_DO_LAZY_FPU(next);							\
 	task_pc = ((unsigned long) &&switch_continue) - 0x8;				\
 	__asm__ __volatile__(								\
