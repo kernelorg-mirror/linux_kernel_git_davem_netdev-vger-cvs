@@ -184,6 +184,8 @@
 #define ASIZ_mm_pgd	0x00000008
 #define AOFF_mm_count	0x00000018
 #define ASIZ_mm_count	0x00000004
+#define AOFF_mm_map_count	0x0000001c
+#define ASIZ_mm_map_count	0x00000004
 #define AOFF_mm_mmap_sem	0x00000020
 #define ASIZ_mm_mmap_sem	0x00000010
 #define AOFF_mm_context	0x00000030

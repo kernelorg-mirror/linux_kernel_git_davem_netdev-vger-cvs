@@ -1,5 +1,5 @@
 /*
- * $Id: idle.c,v 1.13 1998/01/06 06:44:55 cort Exp $
+ * $Id: idle.c,v 1.14 1998/01/21 16:11:05 jj Exp $
  *
  * Idle daemon for PowerPC.  Idle daemon will handle any action
  * that needs to be taken when the system becomes idle.
@@ -238,7 +238,7 @@ int zero_paged(void *unused)
 		 * If we're interrupted we keep this page and our place in it
 		 * since we validly hold it and it's reserved for us.
 		 */
-		pageptr = __get_free_pages(GFP_ATOMIC, 0, 0 );
+		pageptr = __get_free_pages(GFP_ATOMIC, 0);
 		if ( !pageptr )
 			goto retry;
 		

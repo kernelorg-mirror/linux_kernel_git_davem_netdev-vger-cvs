@@ -62,7 +62,7 @@
 #define HOST_RESET_SETTLE_TIME  10*HZ
 
 
-static const char RCSid[] = "$Header: /vger/u4/cvs/linux/drivers/scsi/scsi_error.c,v 1.1 1998/01/04 12:52:30 philip Exp $";
+static const char RCSid[] = "$Header: /vger/u4/cvs/linux/drivers/scsi/scsi_error.c,v 1.2 1998/01/18 15:39:21 ecd Exp $";
 
 STATIC int         scsi_check_sense (Scsi_Cmnd * SCpnt);
 STATIC int         scsi_request_sense(Scsi_Cmnd *);
@@ -1785,7 +1785,7 @@ scsi_error_handler(void * data)
          * This needs to be attached to task[0] instead.
          */
 
-	siginitsetinv(&current->blocked, SHUTDOWN_SIGS);
+	sigfillset(&current->blocked);
         current->fs->umask = 0;
 
 	/*

@@ -1,4 +1,4 @@
-/* $Id: srmmu.c,v 1.157 1998-01-21 16:11:25 jj Exp $
+/* $Id: srmmu.c,v 1.158 1998-01-28 09:52:25 ecd Exp $
  * srmmu.c:  SRMMU specific routines for memory management.
  *
  * Copyright (C) 1995 David S. Miller  (davem@caip.rutgers.edu)
@@ -934,7 +934,7 @@ void srmmu_unmapioaddr(unsigned long virt_addr)
  */
 struct task_struct *srmmu_alloc_task_struct(void)
 {
-	return (struct task_struct *) __get_free_pages(GFP_KERNEL, 1, 0);
+	return (struct task_struct *) __get_free_pages(GFP_KERNEL, 1);
 }
 
 static void srmmu_free_task_struct(struct task_struct *tsk)

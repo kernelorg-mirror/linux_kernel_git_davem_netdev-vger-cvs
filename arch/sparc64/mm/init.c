@@ -1,4 +1,4 @@
-/*  $Id: init.c,v 1.63 1998-01-21 16:11:34 jj Exp $
+/*  $Id: init.c,v 1.64 1998-01-28 09:52:41 ecd Exp $
  *  arch/sparc64/mm/init.c
  *
  *  Copyright (C) 1996,1997 David S. Miller (davem@caip.rutgers.edu)
@@ -282,7 +282,7 @@ void mmu_map_dma_area(unsigned long addr, int len, __u32 *dvma_addr,
 	   ((dvma_pages_current_offset + len) > (1 << 16))) {
 		struct linux_sbus *sbus;
 		unsigned long *iopte;
-		unsigned long newpages = __get_free_pages(GFP_KERNEL, 3, 0);
+		unsigned long newpages = __get_free_pages(GFP_KERNEL, 3);
 		int i;
 
 		if(!newpages)

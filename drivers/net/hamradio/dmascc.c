@@ -1,5 +1,5 @@
 /*
- * $Id: dmascc.c,v 1.2.1.3 1997/12/19 13:40:15 oe1kib Exp $
+ * $Id: dmascc.c,v 1.2 1998/01/15 16:15:21 ecd Exp $
  *
  * Driver for high-speed SCC boards (those with DMA support)
  * Copyright (C) 1997 Klaus Kudielka
@@ -41,7 +41,6 @@
 #include <asm/irq.h>
 #include <asm/segment.h>
 #include <net/ax25.h>
-#include <stdio.h>
 #include "z8530.h"
 
 

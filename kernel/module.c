@@ -629,6 +629,8 @@ qm_info(struct module *mod, char *buf, size_t bufsize, size_t *ret)
 
 		if (copy_to_user(buf, &info, sizeof(struct module_info)))
 			return -EFAULT;
+		if (!strcmp(mod->name, "solaris"))
+			mod->usecount = 0;
 	} else
 		error = -ENOSPC;
 

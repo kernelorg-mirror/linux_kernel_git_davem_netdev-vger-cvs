@@ -1,4 +1,4 @@
-/*  $Id: irq.c,v 1.77 1997-11-19 15:33:05 jj Exp $
+/*  $Id: irq.c,v 1.78 1998-01-28 09:52:19 ecd Exp $
  *  arch/sparc/kernel/irq.c:  Interrupt request handling routines. On the
  *                            Sparc the IRQ's are basically 'cast in stone'
  *                            and you are supposed to probe the prom's device
@@ -113,6 +113,9 @@ int get_irq_list(char *buf)
 {
 	int i, len = 0;
 	struct irqaction * action;
+#ifdef __SMP__
+	int j;
+#endif
 
 	if (sparc_cpu_model == sun4d) {
 		extern int sun4d_get_irq_list(char *);
@@ -123,8 +126,15 @@ int get_irq_list(char *buf)
 	        action = *(i + irq_action);
 		if (!action) 
 		        continue;
-		len += sprintf(buf+len, "%2d: %8d %c %s",
-			i, kstat.interrupts[i],
+		len += sprintf(buf+len, "%3d: ", i);
+#ifndef __SMP__
+		len += sprintf(buf+len, "%10u ", kstat.interrupts[0][i]);
+#else
+		for (j = 0; j < smp_num_cpus; j++)
+			len += sprintf(buf+len, "%10u ",
+				kstat.interrupts[cpu_logical_map[j]][i]);
+#endif
+		len += sprintf(buf+len, " %c %s",
 			(action->flags & SA_INTERRUPT) ? '+' : ' ',
 			action->name);
 		for (action=action->next; action; action = action->next) {
@@ -138,8 +148,6 @@ int get_irq_list(char *buf)
 }
 
 #ifdef __SMP_PROF__
-
-static unsigned int int_count[NR_CPUS][NR_IRQS] = {{0},};
 
 extern unsigned int prof_multiplier[NR_CPUS];
 extern unsigned int prof_counter[NR_CPUS];
@@ -171,11 +179,14 @@ int get_smp_prof_list(char *buf) {
 		action = *(i + irq_action);
 		if (!action || !action->handler)
 			continue;
-		len += sprintf(buf+len, "%3d: %10d ",
-			i, kstat.interrupts[i]);
-		for (j=0;j<smp_num_cpus;j++)
-			len+=sprintf(buf+len, "%10d ",
-				int_count[cpu_logical_map[j]][i]);
+		len += sprintf(buf+len, "%3d: ", i);
+#ifndef __SMP__
+		len += sprintf(buf+len, "%10u ", kstat.interrupts[0][i]);
+#else
+		for (j = 0; j < smp_num_cpus; j++)
+			len += sprintf(buf+len, "%10u ",
+				kstat.interrupts[cpu_logical_map[j]][i]);
+#endif
 		len += sprintf(buf+len, "%c %s",
 			(action->flags & SA_INTERRUPT) ? '+' : ' ',
 			action->name);
@@ -554,7 +565,7 @@ void handler_irq(int irq, struct pt_regs * regs)
 #endif
 	irq_enter(cpu, irq, regs);
 	action = *(irq + irq_action);
-	kstat.interrupts[irq]++;
+	kstat.interrupts[cpu][irq]++;
 	do {
 		if (!action || !action->handler)
 			unexpected_irq(irq, 0, regs);
@@ -574,6 +585,7 @@ void sparc_floppy_irq(int irq, void *dev_id, struct pt_regs *regs)
 
 	disable_pil_irq(irq);
 	irq_enter(cpu, irq, regs);
+	kstat.interrupts[cpu][irq]++;
 	floppy_interrupt(irq, dev_id, regs);
 	irq_exit(cpu, irq);
 	enable_pil_irq(irq);

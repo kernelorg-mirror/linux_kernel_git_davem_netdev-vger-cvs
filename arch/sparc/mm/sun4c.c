@@ -1,4 +1,4 @@
-/* $Id: sun4c.c,v 1.150 1998-01-21 16:11:18 jj Exp $
+/* $Id: sun4c.c,v 1.151 1998-01-28 09:52:30 ecd Exp $
  * sun4c.c: Doing in software what should be done in hardware.
  *
  * Copyright (C) 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -1185,7 +1185,7 @@ static struct task_struct *sun4c_alloc_task_struct(void)
 	unsigned long addr, pages;
 	int entry;
 
-	pages = __get_free_pages(GFP_KERNEL, 1, 0);
+	pages = __get_free_pages(GFP_KERNEL, 1);
 	if(!pages)
 		return (struct task_struct *) 0;
 

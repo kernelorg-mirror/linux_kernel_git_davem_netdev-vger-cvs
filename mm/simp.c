@@ -239,7 +239,7 @@ void * always_get_pages(int priority, unsigned long gfporder, int dma)
 	void * res;
 	for(;;) {
 		int flags;
-		res = (void*)__get_free_pages(priority, gfporder, dma);
+		res = (void*)__get_free_pages(priority, gfporder);
 		if(res)
 			break;
 		if(simp_garbage())
