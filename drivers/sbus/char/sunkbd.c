@@ -245,7 +245,16 @@ static unsigned char sunkbd_clickp;
 #define KEY_ALT         0x86
 #define KEY_L1          0x87
 
-static void (*kbd_put_char)(unsigned char);
+/* Due to sun_kbd_init() being called before rs_init(), and sun_kbd_init() doing:
+ *
+ *	tasklet_enable(&keyboard_tasklet);
+ *	tasklet_schedule(&keyboard_tasklet);
+ *
+ * this might well be called before some driver has claimed interest in
+ * handling the keyboard input/output. So we need to assign an initial nop.
+ */
+static void nop_kbd_put_char(unsigned char c) { }
+static void (*kbd_put_char)(unsigned char) = nop_kbd_put_char;
 
 /* Must be invoked under sunkbd_lock. */
 static inline void send_cmd(unsigned char c)
@@ -449,6 +458,10 @@ keyboard_timer (unsigned long ignored)
 
 	spin_unlock_irqrestore(&sunkbd_lock, flags);
 }
+
+#ifndef CONFIG_PCI
+DECLARE_TASKLET_DISABLED(keyboard_tasklet, sun_kbd_bh, 0);
+#endif
 
 /* #define SKBD_DEBUG */
 /* This is our keyboard 'interrupt' routine.
@@ -1169,37 +1182,24 @@ static inline unsigned char getleds(void){
  * prevention later on.
  */
 static unsigned char sunkbd_ledstate = 0xff; /* undefined */
-
-#ifndef CONFIG_PCI
-int keyboard_hardware_ready;
-#else
-extern int keyboard_hardware_ready;
-#endif
-
 void sun_kbd_bh(unsigned long dummy)
 {
-	if (keyboard_hardware_ready) {
-		unsigned long flags;
-		unsigned char leds, kbd_leds;
+	unsigned long flags;
+	unsigned char leds, kbd_leds;
 
-		spin_lock_irqsave(&sunkbd_lock, flags);
+	spin_lock_irqsave(&sunkbd_lock, flags);
 
-		leds = getleds();
-		kbd_leds = vcleds_to_sunkbd(leds);
-		if (kbd_leds != sunkbd_ledstate) {
-			ledstate = leds;
-			sunkbd_ledstate = kbd_leds;
-			send_cmd(SKBDCMD_SETLED);
-			send_cmd(kbd_leds);
-		}
-
-		spin_unlock_irqrestore(&sunkbd_lock, flags);
+	leds = getleds();
+	kbd_leds = vcleds_to_sunkbd(leds);
+	if (kbd_leds != sunkbd_ledstate) {
+		ledstate = leds;
+		sunkbd_ledstate = kbd_leds;
+		send_cmd(SKBDCMD_SETLED);
+		send_cmd(kbd_leds);
 	}
-}
 
-#ifndef CONFIG_PCI
-DECLARE_TASKLET(keyboard_tasklet, sun_kbd_bh, 0);
-#endif
+	spin_unlock_irqrestore(&sunkbd_lock, flags);
+}
 
 /* Support for keyboard "beeps". */ 
 
@@ -1277,8 +1277,7 @@ int __init sun_kbd_init(void)
 
 	keyboard_tasklet.func = sun_kbd_bh;
 
-	keyboard_hardware_ready = 1;
-
+	tasklet_enable(&keyboard_tasklet);
 	tasklet_schedule(&keyboard_tasklet);
 
 	return 0;
