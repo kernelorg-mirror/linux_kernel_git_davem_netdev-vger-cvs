@@ -942,7 +942,7 @@ extern __inline__ void tcp_select_initial_window(__u32 space, __u16 mss,
 }
 
 /* Do new listen semantics */
-#define NEW_LISTEN 1
+#define TCP_NEW_LISTEN
 
 extern __inline__ void tcp_synq_unlink(struct tcp_opt *tp, struct open_request *req, struct open_request *prev)
 {

@@ -5,7 +5,7 @@
  *
  *		Implementation of the Transmission Control Protocol(TCP).
  *
- * Version:	$Id: tcp_ipv4.c,v 1.130 1998-04-03 09:49:55 freitag Exp $
+ * Version:	$Id: tcp_ipv4.c,v 1.131 1998-04-03 10:52:04 davem Exp $
  *
  *		IPv4 specific functions
  *
@@ -39,12 +39,12 @@
  *					most of it into the af independent code.
  *					Added tail drop and some other bugfixes.
  *					Added new listen sematics (ifdefed by
- *					NEW_LISTEN for now)
+ *					TCP_NEW_LISTEN for now)
  *		Mike McLagan	:	Routing by source
  *	Juan Jose Ciarlante:		ip_dynaddr bits
  *		Andi Kleen:		various fixes.
  *	Vitaly E. Lavrov	:	Transparent proxy revived after year coma.
- *	Andi Kleen		:	Fix NEW_LISTEN and make it the default.
+ *	Andi Kleen		:	Fix TCP_NEW_LISTEN and make it the default.
  */
 
 #include <linux/config.h>
@@ -66,8 +66,6 @@ extern int sysctl_tcp_window_scaling;
 extern int sysctl_tcp_sack;
 extern int sysctl_tcp_syncookies;
 extern int sysctl_ip_dynaddr;
-
-#define NEW_LISTEN 1
 
 /* Check TCP sequence numbers in ICMP packets. */
 #define ICMP_MIN_LENGTH 8
@@ -815,7 +813,7 @@ void tcp_v4_err(struct sk_buff *skb, unsigned char *dp, int len)
 		if (req->sk) {	/* not yet accept()ed */
 			sk = req->sk; /* report error in accept */
 		} else {
-#ifdef NEW_LISTEN
+#ifdef TCP_NEW_LISTEN
 			tp->syn_backlog--;
 #else
 			sk->ack_backlog--;
@@ -1032,7 +1030,7 @@ struct or_calltable or_ipv4 = {
 	tcp_v4_send_reset
 };
 
-#ifdef NEW_LISTEN
+#ifdef TCP_NEW_LISTEN
 #define BACKLOG(sk) ((sk)->tp_pinfo.af_tcp.syn_backlog) /* lvalue! */
 #define BACKLOGMAX(sk) sysctl_max_syn_backlog
 #else
@@ -1291,7 +1289,7 @@ struct sock * tcp_v4_syn_recv_sock(struct sock *sk, struct sk_buff *skb,
 	int snd_mss;
 	int mtu;
 
-#ifdef NEW_LISTEN
+#ifdef TCP_NEW_LISTEN
 	if (sk->ack_backlog > sk->max_ack_backlog)
 		goto exit; /* head drop */
 #endif
@@ -1305,7 +1303,7 @@ struct sock * tcp_v4_syn_recv_sock(struct sock *sk, struct sk_buff *skb,
 	        dst = &rt->u.dst;
 	}
 
-#ifdef NEW_LISTEN
+#ifdef TCP_NEW_LISTEN
 	sk->tp_pinfo.af_tcp.syn_backlog--;
 	sk->ack_backlog++;
 #endif
@@ -1355,7 +1353,7 @@ static void tcp_v4_rst_req(struct sock *sk, struct sk_buff *skb)
 	    after(TCP_SKB_CB(skb)->seq, req->snt_isn+1))
 		return;
 	tcp_synq_unlink(tp, req, prev);
-#ifdef NEW_LISTEN
+#ifdef TCP_NEW_LISTEN
 	(req->sk ? sk->ack_backlog : tp->syn_backlog)--;
 #else
 	sk->ack_backlog--;
