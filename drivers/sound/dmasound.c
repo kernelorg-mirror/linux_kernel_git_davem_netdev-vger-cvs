@@ -4,6 +4,7 @@
 /*
 
 OSS/Free compatible Atari TT/Falcon and Amiga DMA sound driver for Linux/m68k
+Extended to support Power Macintosh for Linux/ppc by Paul Mackerras
 
 (c) 1995 by Michael Schlueter & Michael Marte
 
@@ -85,7 +86,9 @@ History:
 #include <linux/mm.h>
 #include <linux/malloc.h>
 
+#ifdef __m68k__
 #include <asm/setup.h>
+#endif
 #include <asm/system.h>
 #include <asm/irq.h>
 #include <asm/pgtable.h>
@@ -100,6 +103,12 @@ History:
 #include <asm/amigahw.h>
 #include <asm/amigaints.h>
 #endif /* CONFIG_AMIGA */
+#ifdef CONFIG_PMAC
+#include <asm/prom.h>
+#include <asm/io.h>
+#include <asm/dbdma.h>
+#include "awacs_defs.h"
+#endif /* CONFIG_PMAC */
 
 #include "dmasound.h"
 #include <linux/soundcard.h>
@@ -143,6 +152,23 @@ extern u_short amiga_audio_period;
 
 #endif /* CONFIG_AMIGA */
 
+#ifdef CONFIG_PMAC
+/*
+ * Interrupt numbers and addresses, obtained from the device tree.
+ */
+static int awacs_irq, awacs_tx_irq, awacs_rx_irq;
+static volatile struct awacs_regs *awacs;
+static volatile struct dbdma_regs *awacs_txdma, *awacs_rxdma;
+
+/*
+ * Space for the DBDMA command blocks.
+ */
+static void *awacs_tx_cmd_space;
+static volatile struct dbdma_cmd *awacs_tx_cmds;
+
+#define HAS_16BIT_TABLES
+
+#endif /* CONFIG_PMAC */
 
 /*** Some declarations *******************************************************/
 
@@ -150,6 +176,7 @@ extern u_short amiga_audio_period;
 #define DMASND_TT		1
 #define DMASND_FALCON		2
 #define DMASND_AMIGA		3
+#define DMASND_AWACS		4
 
 #define MAX_CATCH_RADIUS	10
 #define MIN_BUFFERS		4
@@ -253,7 +280,7 @@ static char alaw2dma8[] = {
 
 /* 16 bit mu-law */
 
-static char ulaw2dma16[] = {
+static short ulaw2dma16[] = {
     -32124, -31100, -30076, -29052, -28028, -27004, -25980, -24956,
     -23932, -22908, -21884, -20860, -19836, -18812, -17788, -16764,
     -15996, -15484, -14972, -14460, -13948, -13436, -12924, -12412,
@@ -290,7 +317,7 @@ static char ulaw2dma16[] = {
 
 /* 16 bit A-law */
 
-static char alaw2dma16[] = {
+static short alaw2dma16[] = {
      -5504,  -5248,  -6016,  -5760,  -4480,  -4224,  -4992,  -4736,
      -7552,  -7296,  -8064,  -7808,  -6528,  -6272,  -7040,  -6784,
      -2752,  -2624,  -3008,  -2880,  -2240,  -2112,  -2496,  -2368,
@@ -331,7 +358,7 @@ static char alaw2dma16[] = {
 
 /* 14 bit mu-law (LSB) */
 
-static char alaw2dma14l[] = {
+static short alaw2dma14l[] = {
         33,     33,     33,     33,     33,     33,     33,     33,
         33,     33,     33,     33,     33,     33,     33,     33,
         33,     33,     33,     33,     33,     33,     33,     33,
@@ -368,7 +395,7 @@ static char alaw2dma14l[] = {
 
 /* 14 bit A-law (LSB) */
 
-static char alaw2dma14l[] = {
+static short alaw2dma14l[] = {
         32,     32,     32,     32,     32,     32,     32,     32,
         32,     32,     32,     32,     32,     32,     32,     32,
         16,     48,     16,     48,     16,     48,     16,     48,
@@ -456,6 +483,28 @@ static long ami_ct_u16le(const u_char *userPtr, unsigned long userCount,
 			 u_char frame[], long *frameUsed, long frameLeft);
 #endif /* CONFIG_AMIGA */
 
+#ifdef CONFIG_PMAC
+static long pmac_ct_law(const u_char *userPtr, unsigned long userCount,
+			u_char frame[], long *frameUsed, long frameLeft);
+static long pmac_ct_s8(const u_char *userPtr, unsigned long userCount,
+		       u_char frame[], long *frameUsed, long frameLeft);
+static long pmac_ct_u8(const u_char *userPtr, unsigned long userCount,
+		       u_char frame[], long *frameUsed, long frameLeft);
+static long pmac_ct_s16(const u_char *userPtr, unsigned long userCount,
+			u_char frame[], long *frameUsed, long frameLeft);
+static long pmac_ct_u16(const u_char *userPtr, unsigned long userCount,
+			u_char frame[], long *frameUsed, long frameLeft);
+static long pmac_ctx_law(const u_char *userPtr, unsigned long userCount,
+			 u_char frame[], long *frameUsed, long frameLeft);
+static long pmac_ctx_s8(const u_char *userPtr, unsigned long userCount,
+			u_char frame[], long *frameUsed, long frameLeft);
+static long pmac_ctx_u8(const u_char *userPtr, unsigned long userCount,
+			u_char frame[], long *frameUsed, long frameLeft);
+static long pmac_ctx_s16(const u_char *userPtr, unsigned long userCount,
+			 u_char frame[], long *frameUsed, long frameLeft);
+static long pmac_ctx_u16(const u_char *userPtr, unsigned long userCount,
+			 u_char frame[], long *frameUsed, long frameLeft);
+#endif /* CONFIG_PMAC */
 
 /*** Machine definitions *****************************************************/
 
@@ -512,7 +561,7 @@ struct sound_settings {
     int treble;
     int gain;
     int minDev;		/* minor device number currently open */
-#ifdef CONFIG_ATARI
+#if defined(CONFIG_ATARI) || defined(CONFIG_PMAC)
     int bal;		/* balance factor for expanding (not volume!) */
     u_long data;	/* data for expanding */
 #endif /* CONFIG_ATARI */
@@ -561,6 +610,22 @@ static void AmiPlay(void);
 static void ami_sq_interrupt(int irq, void *dummy, struct pt_regs *fp);
 #endif /* CONFIG_AMIGA */
 
+#ifdef CONFIG_PMAC
+static void *PMacAlloc(unsigned int size, int flags);
+static void PMacFree(void *ptr, unsigned int size);
+static int PMacIrqInit(void);
+#ifdef MODULE
+static void PMacIrqCleanup(void);
+#endif /* MODULE */
+static void PMacSilence(void);
+static void PMacInit(void);
+static void PMacPlay(void);
+static int PMacSetFormat(int format);
+static int PMacSetVolume(int volume);
+static void pmac_awacs_tx_intr(int irq, void *devid, struct pt_regs *regs);
+static void pmac_awacs_intr(int irq, void *devid, struct pt_regs *regs);
+static void awacs_write(int val);
+#endif /* CONFIG_PMAC */
 
 /*** Mid level stuff *********************************************************/
 
@@ -574,7 +639,9 @@ static int sound_set_volume(int volume);
 #ifdef CONFIG_ATARI
 static int sound_set_bass(int bass);
 #endif /* CONFIG_ATARI */
+#if defined(CONFIG_ATARI) || defined(CONFIG_AMIGA)
 static int sound_set_treble(int treble);
+#endif /* CONFIG_ATARI || CONFIG_AMIGA */
 static long sound_copy_translate(const u_char *userPtr,
 				 unsigned long userCount,
 				 u_char frame[], long *frameUsed,
@@ -605,6 +672,7 @@ static int mixer_ioctl(struct inode *inode, struct file *file, u_int cmd,
 struct sound_queue {
     int max_count, block_size;
     char **buffers;
+    int max_active;
 
     /* it shouldn't be necessary to declare any of these volatile */
     int front, rear, count;
@@ -648,6 +716,7 @@ static int sq_open(int open_mode);
 static void sq_reset(void);
 static int sq_sync(void);
 static int sq_release(void);
+static void init_settings(void);
 
 
 /*
@@ -684,7 +753,7 @@ static inline int ioctl_return(int *addr, int value)
     if (value < 0)
 	return(value);
 
-    return put_user(value, addr);
+    return put_user(value, addr)? -EFAULT: 0;
 }
 static int unknown_minor_dev(char *fname, int dev);
 static int sound_ioctl(struct inode *inode, struct file *file, u_int cmd,
@@ -740,7 +809,8 @@ static long ata_ct_law(const u_char *userPtr, unsigned long userCount,
     used = count;
     while (count > 0) {
 	u_char data;
-	get_user(data, userPtr++);
+	if (get_user(data, userPtr++))
+	    return -EFAULT;
 	*p++ = table[data];
 	count--;
     }
@@ -759,7 +829,8 @@ static long ata_ct_s8(const u_char *userPtr, unsigned long userCount,
     if (sound.soft.stereo)
 	count &= ~1;
     used = count;
-    copy_from_user(p, userPtr, count);
+    if (copy_from_user(p, userPtr, count))
+	return -EFAULT;
     *frameUsed += used;
     return(used);
 }
@@ -776,7 +847,8 @@ static long ata_ct_u8(const u_char *userPtr, unsigned long userCount,
 	used = count;
 	while (count > 0) {
 	    u_char data;
-	    get_user(data, userPtr++);
+	    if (get_user(data, userPtr++))
+		return -EFAULT;
 	    *p++ = data ^ 0x80;
 	    count--;
 	}
@@ -786,7 +858,8 @@ static long ata_ct_u8(const u_char *userPtr, unsigned long userCount,
 	used = count*2;
 	while (count > 0) {
 	    u_short data;
-	    get_user(data, ((u_short *)userPtr)++);
+	    if (get_user(data, ((u_short *)userPtr)++))
+		return -EFAULT;
 	    *p++ = data ^ 0x8080;
 	    count--;
 	}
@@ -807,7 +880,8 @@ static long ata_ct_s16be(const u_char *userPtr, unsigned long userCount,
 	count = min(userCount, frameLeft)>>1;
 	used = count*2;
 	while (count > 0) {
-	    get_user(data, ((u_short *)userPtr)++);
+	    if (get_user(data, ((u_short *)userPtr)++))
+		return -EFAULT;
 	    *p++ = data;
 	    *p++ = data;
 	    count--;
@@ -817,7 +891,8 @@ static long ata_ct_s16be(const u_char *userPtr, unsigned long userCount,
 	void *p = (u_short *)&frame[*frameUsed];
 	count = min(userCount, frameLeft) & ~3;
 	used = count;
-	copy_from_user(p, userPtr, count);
+	if (copy_from_user(p, userPtr, count))
+	    return -EFAULT;
 	*frameUsed += used;
     }
     return(used);
@@ -835,7 +910,8 @@ static long ata_ct_u16be(const u_char *userPtr, unsigned long userCount,
 	count = min(userCount, frameLeft)>>1;
 	used = count*2;
 	while (count > 0) {
-	    get_user(data, ((u_short *)userPtr)++);
+	    if (get_user(data, ((u_short *)userPtr)++))
+		return -EFAULT;
 	    data ^= 0x8000;
 	    *p++ = data;
 	    *p++ = data;
@@ -847,7 +923,8 @@ static long ata_ct_u16be(const u_char *userPtr, unsigned long userCount,
 	count = min(userCount, frameLeft)>>2;
 	used = count*4;
 	while (count > 0) {
-	    get_user(data, ((u_int *)userPtr)++);
+	    if (get_user(data, ((u_int *)userPtr)++))
+		return -EFAULT;
 	    *p++ = data ^ 0x80008000;
 	    count--;
 	}
@@ -869,7 +946,8 @@ static long ata_ct_s16le(const u_char *userPtr, unsigned long userCount,
 	count = min(userCount, frameLeft)>>1;
 	used = count*2;
 	while (count > 0) {
-	    get_user(data, ((u_short *)userPtr)++);
+	    if (get_user(data, ((u_short *)userPtr)++))
+		return -EFAULT;
 	    data = le2be16(data);
 	    *p++ = data;
 	    *p++ = data;
@@ -881,7 +959,8 @@ static long ata_ct_s16le(const u_char *userPtr, unsigned long userCount,
 	count = min(userCount, frameLeft)>>2;
 	used = count*4;
 	while (count > 0) {
-	    get_user(data, ((u_int *)userPtr)++);
+	    if (get_user(data, ((u_int *)userPtr)++))
+		return -EFAULT;
 	    data = le2be16dbl(data);
 	    *p++ = data;
 	    count--;
@@ -904,7 +983,8 @@ static long ata_ct_u16le(const u_char *userPtr, unsigned long userCount,
 	count = min(userCount, frameLeft)>>1;
 	used = count*2;
 	while (count > 0) {
-	    get_user(data, ((u_short *)userPtr)++);
+	    if (get_user(data, ((u_short *)userPtr)++))
+		return -EFAULT;
 	    data = le2be16(data) ^ 0x8000;
 	    *p++ = data;
 	    *p++ = data;
@@ -915,7 +995,8 @@ static long ata_ct_u16le(const u_char *userPtr, unsigned long userCount,
 	count = min(userCount, frameLeft)>>2;
 	used = count;
 	while (count > 0) {
-	    get_user(data, ((u_int *)userPtr)++);
+	    if (get_user(data, ((u_int *)userPtr)++))
+		return -EFAULT;
 	    data = le2be16dbl(data) ^ 0x80008000;
 	    *p++ = data;
 	    count--;
@@ -945,7 +1026,8 @@ static long ata_ctx_law(const u_char *userPtr, unsigned long userCount,
 	    if (bal < 0) {
 		if (!userCount)
 		    break;
-		get_user(c, userPtr++);
+		if (get_user(c, userPtr++))
+		    return -EFAULT;
 		data = table[c];
 		userCount--;
 		bal += hSpeed;
@@ -961,9 +1043,11 @@ static long ata_ctx_law(const u_char *userPtr, unsigned long userCount,
 	    if (bal < 0) {
 		if (userCount < 2)
 		    break;
-		get_user(c, userPtr++);
+		if (get_user(c, userPtr++))
+		    return -EFAULT;
 		data = table[c] << 8;
-		get_user(c, userPtr++);
+		if (get_user(c, userPtr++))
+		    return -EFAULT;
 		data |= table[c];
 		userCount -= 2;
 		bal += hSpeed;
@@ -998,7 +1082,8 @@ static long ata_ctx_s8(const u_char *userPtr, unsigned long userCount,
 	    if (bal < 0) {
 		if (!userCount)
 		    break;
-		get_user(data, userPtr++);
+		if (get_user(data, userPtr++))
+		    return -EFAULT;
 		userCount--;
 		bal += hSpeed;
 	    }
@@ -1012,7 +1097,8 @@ static long ata_ctx_s8(const u_char *userPtr, unsigned long userCount,
 	    if (bal < 0) {
 		if (userCount < 2)
 		    break;
-		get_user(data, ((u_short *)userPtr)++);
+		if (get_user(data, ((u_short *)userPtr)++))
+		    return -EFAULT;
 		userCount -= 2;
 		bal += hSpeed;
 	    }
@@ -1046,7 +1132,8 @@ static long ata_ctx_u8(const u_char *userPtr, unsigned long userCount,
 	    if (bal < 0) {
 		if (!userCount)
 		    break;
-		get_user(data, userPtr++);
+		if (get_user(data, userPtr++))
+		    return -EFAULT;
 		data ^= 0x80;
 		userCount--;
 		bal += hSpeed;
@@ -1061,7 +1148,8 @@ static long ata_ctx_u8(const u_char *userPtr, unsigned long userCount,
 	    if (bal < 0) {
 		if (userCount < 2)
 		    break;
-		get_user(data, ((u_short *)userPtr)++);
+		if (get_user(data, ((u_short *)userPtr)++))
+		    return -EFAULT;
 		data ^= 0x8080;
 		userCount -= 2;
 		bal += hSpeed;
@@ -1096,7 +1184,8 @@ static long ata_ctx_s16be(const u_char *userPtr, unsigned long userCount,
 	    if (bal < 0) {
 		if (userCount < 2)
 		    break;
-		get_user(data, ((u_short *)userPtr)++);
+		if (get_user(data, ((u_short *)userPtr)++))
+		    return -EFAULT;
 		userCount -= 2;
 		bal += hSpeed;
 	    }
@@ -1111,7 +1200,8 @@ static long ata_ctx_s16be(const u_char *userPtr, unsigned long userCount,
 	    if (bal < 0) {
 		if (userCount < 4)
 		    break;
-		get_user(data, ((u_int *)userPtr)++);
+		if (get_user(data, ((u_int *)userPtr)++))
+		    return -EFAULT;
 		userCount -= 4;
 		bal += hSpeed;
 	    }
@@ -1145,7 +1235,8 @@ static long ata_ctx_u16be(const u_char *userPtr, unsigned long userCount,
 	    if (bal < 0) {
 		if (userCount < 2)
 		    break;
-		get_user(data, ((u_short *)userPtr)++);
+		if (get_user(data, ((u_short *)userPtr)++))
+		    return -EFAULT;
 		data ^= 0x8000;
 		userCount -= 2;
 		bal += hSpeed;
@@ -1161,7 +1252,8 @@ static long ata_ctx_u16be(const u_char *userPtr, unsigned long userCount,
 	    if (bal < 0) {
 		if (userCount < 4)
 		    break;
-		get_user(data, ((u_int *)userPtr)++);
+		if (get_user(data, ((u_int *)userPtr)++))
+		    return -EFAULT;
 		data ^= 0x80008000;
 		userCount -= 4;
 		bal += hSpeed;
@@ -1196,7 +1288,8 @@ static long ata_ctx_s16le(const u_char *userPtr, unsigned long userCount,
 	    if (bal < 0) {
 		if (userCount < 2)
 		    break;
-		get_user(data, ((u_short *)userPtr)++);
+		if (get_user(data, ((u_short *)userPtr)++))
+		    return -EFAULT;
 		data = le2be16(data);
 		userCount -= 2;
 		bal += hSpeed;
@@ -1212,7 +1305,8 @@ static long ata_ctx_s16le(const u_char *userPtr, unsigned long userCount,
 	    if (bal < 0) {
 		if (userCount < 4)
 		    break;
-		get_user(data, ((u_int *)userPtr)++);
+		if (get_user(data, ((u_int *)userPtr)++))
+		    return -EFAULT;
 		data = le2be16dbl(data);
 		userCount -= 4;
 		bal += hSpeed;
@@ -1247,7 +1341,8 @@ static long ata_ctx_u16le(const u_char *userPtr, unsigned long userCount,
 	    if (bal < 0) {
 		if (userCount < 2)
 		    break;
-		get_user(data, ((u_short *)userPtr)++);
+		if (get_user(data, ((u_short *)userPtr)++))
+		    return -EFAULT;
 		data = le2be16(data) ^ 0x8000;
 		userCount -= 2;
 		bal += hSpeed;
@@ -1263,7 +1358,8 @@ static long ata_ctx_u16le(const u_char *userPtr, unsigned long userCount,
 	    if (bal < 0) {
 		if (userCount < 4)
 		    break;
-		get_user(data, ((u_int *)userPtr)++);
+		if (get_user(data, ((u_int *)userPtr)++))
+		    return -EFAULT;
 		data = le2be16dbl(data) ^ 0x80008000;
 		userCount -= 4;
 		bal += hSpeed;
@@ -1295,7 +1391,8 @@ static long ami_ct_law(const u_char *userPtr, unsigned long userCount,
 	used = count;
 	while (count > 0) {
 	    u_char data;
-	    get_user(data, userPtr++);
+	    if (get_user(data, userPtr++))
+		return -EFAULT;
 	    *p++ = table[data];
 	    count--;
 	}
@@ -1306,9 +1403,11 @@ static long ami_ct_law(const u_char *userPtr, unsigned long userCount,
 	used = count*2;
 	while (count > 0) {
 	    u_char data;
-	    get_user(data, userPtr++);
+	    if (get_user(data, userPtr++))
+		return -EFAULT;
 	    *left++ = table[data];
-	    get_user(data, userPtr++);
+	    if (get_user(data, userPtr++))
+		return -EFAULT;
 	    *right++ = table[data];
 	    count--;
 	}
@@ -1327,15 +1426,17 @@ static long ami_ct_s8(const u_char *userPtr, unsigned long userCount,
 	void *p = &frame[*frameUsed];
 	count = min(userCount, frameLeft) & ~1;
 	used = count;
-	copy_from_user(p, userPtr, count);
+	if (copy_from_user(p, userPtr, count))
+	    return -EFAULT;
     } else {
 	u_char *left = &frame[*frameUsed>>1];
 	u_char *right = left+sq.block_size_half;
 	count = min(userCount, frameLeft)>>1 & ~1;
 	used = count*2;
 	while (count > 0) {
-	    get_user(*left++, userPtr++);
-	    get_user(*right++, userPtr++);
+	    if (get_user(*left++, userPtr++)
+		|| get_user(*right++, userPtr++))
+		return -EFAULT;
 	    count--;
 	}
     }
@@ -1355,7 +1456,8 @@ static long ami_ct_u8(const u_char *userPtr, unsigned long userCount,
 	used = count;
 	while (count > 0) {
 	    u_char data;
-	    get_user(data, userPtr++);
+	    if (get_user(data, userPtr++))
+		return -EFAULT;
 	    *p++ = data ^ 0x80;
 	    count--;
 	}
@@ -1366,9 +1468,11 @@ static long ami_ct_u8(const u_char *userPtr, unsigned long userCount,
 	used = count*2;
 	while (count > 0) {
 	    u_char data;
-	    get_user(data, userPtr++);
+	    if (get_user(data, userPtr++))
+		return -EFAULT;
 	    *left++ = data ^ 0x80;
-	    get_user(data, userPtr++);
+	    if (get_user(data, userPtr++))
+		return -EFAULT;
 	    *right++ = data ^ 0x80;
 	    count--;
         }
@@ -1390,7 +1494,8 @@ static long ami_ct_s16be(const u_char *userPtr, unsigned long userCount,
 	count = min(userCount, frameLeft)>>1 & ~1;
 	used = count*2;
 	while (count > 0) {
-	    get_user(data, ((u_short *)userPtr)++);
+	    if (get_user(data, ((u_short *)userPtr)++))
+		return -EFAULT;
 	    *high++ = data>>8;
 	    *low++ = (data>>2) & 0x3f;
 	    count--;
@@ -1403,10 +1508,12 @@ static long ami_ct_s16be(const u_char *userPtr, unsigned long userCount,
 	count = min(userCount, frameLeft)>>2 & ~1;
 	used = count*4;
 	while (count > 0) {
-	    get_user(data, ((u_short *)userPtr)++);
+	    if (get_user(data, ((u_short *)userPtr)++))
+		return -EFAULT;
 	    *lefth++ = data>>8;
 	    *leftl++ = (data>>2) & 0x3f;
-	    get_user(data, ((u_short *)userPtr)++);
+	    if (get_user(data, ((u_short *)userPtr)++))
+		return -EFAULT;
 	    *righth++ = data>>8;
 	    *rightl++ = (data>>2) & 0x3f;
 	    count--;
@@ -1429,7 +1536,8 @@ static long ami_ct_u16be(const u_char *userPtr, unsigned long userCount,
 	count = min(userCount, frameLeft)>>1 & ~1;
 	used = count*2;
 	while (count > 0) {
-	    get_user(data, ((u_short *)userPtr)++);
+	    if (get_user(data, ((u_short *)userPtr)++))
+		return -EFAULT;
 	    data ^= 0x8000;
 	    *high++ = data>>8;
 	    *low++ = (data>>2) & 0x3f;
@@ -1443,11 +1551,13 @@ static long ami_ct_u16be(const u_char *userPtr, unsigned long userCount,
 	count = min(userCount, frameLeft)>>2 & ~1;
 	used = count*4;
 	while (count > 0) {
-	    get_user(data, ((u_short *)userPtr)++);
+	    if (get_user(data, ((u_short *)userPtr)++))
+		return -EFAULT;
 	    data ^= 0x8000;
 	    *lefth++ = data>>8;
 	    *leftl++ = (data>>2) & 0x3f;
-	    get_user(data, ((u_short *)userPtr)++);
+	    if (get_user(data, ((u_short *)userPtr)++))
+		return -EFAULT;
 	    data ^= 0x8000;
 	    *righth++ = data>>8;
 	    *rightl++ = (data>>2) & 0x3f;
@@ -1471,7 +1581,8 @@ static long ami_ct_s16le(const u_char *userPtr, unsigned long userCount,
 	count = min(userCount, frameLeft)>>1 & ~1;
 	used = count*2;
 	while (count > 0) {
-	    get_user(data, ((u_short *)userPtr)++);
+	    if (get_user(data, ((u_short *)userPtr)++))
+		return -EFAULT;
 	    data = le2be16(data);
 	    *high++ = data>>8;
 	    *low++ = (data>>2) & 0x3f;
@@ -1485,11 +1596,13 @@ static long ami_ct_s16le(const u_char *userPtr, unsigned long userCount,
 	count = min(userCount, frameLeft)>>2 & ~1;
 	used = count*4;
 	while (count > 0) {
-	    get_user(data, ((u_short *)userPtr)++);
+	    if (get_user(data, ((u_short *)userPtr)++))
+		return -EFAULT;
 	    data = le2be16(data);
 	    *lefth++ = data>>8;
 	    *leftl++ = (data>>2) & 0x3f;
-	    get_user(data, ((u_short *)userPtr)++);
+	    if (get_user(data, ((u_short *)userPtr)++))
+		return -EFAULT;
 	    data = le2be16(data);
 	    *righth++ = data>>8;
 	    *rightl++ = (data>>2) & 0x3f;
@@ -1513,7 +1626,8 @@ static long ami_ct_u16le(const u_char *userPtr, unsigned long userCount,
 	count = min(userCount, frameLeft)>>1 & ~1;
 	used = count*2;
 	while (count > 0) {
-	    get_user(data, ((u_short *)userPtr)++);
+	    if (get_user(data, ((u_short *)userPtr)++))
+		return -EFAULT;
 	    data = le2be16(data) ^ 0x8000;
 	    *high++ = data>>8;
 	    *low++ = (data>>2) & 0x3f;
@@ -1527,11 +1641,13 @@ static long ami_ct_u16le(const u_char *userPtr, unsigned long userCount,
 	count = min(userCount, frameLeft)>>2 & ~1;
 	used = count*4;
 	while (count > 0) {
-	    get_user(data, ((u_short *)userPtr)++);
+	    if (get_user(data, ((u_short *)userPtr)++))
+		return -EFAULT;
 	    data = le2be16(data) ^ 0x8000;
 	    *lefth++ = data>>8;
 	    *leftl++ = (data>>2) & 0x3f;
-	    get_user(data, ((u_short *)userPtr)++);
+	    if (get_user(data, ((u_short *)userPtr)++))
+		return -EFAULT;
 	    data = le2be16(data) ^ 0x8000;
 	    *righth++ = data>>8;
 	    *rightl++ = (data>>2) & 0x3f;
@@ -1542,6 +1658,382 @@ static long ami_ct_u16le(const u_char *userPtr, unsigned long userCount,
     return(used);
 }
 #endif /* CONFIG_AMIGA */
+
+#ifdef CONFIG_PMAC
+static long pmac_ct_law(const u_char *userPtr, unsigned long userCount,
+			u_char frame[], long *frameUsed, long frameLeft)
+{
+    short *table = sound.soft.format == AFMT_MU_LAW ? ulaw2dma16: alaw2dma16;
+    long count, used;
+    short *p = (short *) &frame[*frameUsed];
+    int val, stereo = sound.soft.stereo;
+
+    frameLeft >>= 2;
+    if (stereo)
+	userCount >>= 1;
+    used = count = min(userCount, frameLeft);
+    while (count > 0) {
+	u_char data;
+	if (get_user(data, userPtr++))
+	    return -EFAULT;
+	val = table[data];
+	*p++ = val;
+	if (stereo) {
+	    if (get_user(data, userPtr++))
+		return -EFAULT;
+	    val = table[data];
+	}
+	*p++ = val;
+	count--;
+    }
+    *frameUsed += used * 4;
+    return stereo? used * 2: used;
+}
+
+
+static long pmac_ct_s8(const u_char *userPtr, unsigned long userCount,
+		       u_char frame[], long *frameUsed, long frameLeft)
+{
+    long count, used;
+    short *p = (short *) &frame[*frameUsed];
+    int val, stereo = sound.soft.stereo;
+
+    frameLeft >>= 2;
+    if (stereo)
+	userCount >>= 1;
+    used = count = min(userCount, frameLeft);
+    while (count > 0) {
+	u_char data;
+	if (get_user(data, userPtr++))
+	    return -EFAULT;
+	val = data << 8;
+	*p++ = val;
+	if (stereo) {
+	    if (get_user(data, userPtr++))
+		return -EFAULT;
+	    val = data << 8;
+	}
+	*p++ = val;
+	count--;
+    }
+    *frameUsed += used * 4;
+    return stereo? used * 2: used;
+}
+
+
+static long pmac_ct_u8(const u_char *userPtr, unsigned long userCount,
+		       u_char frame[], long *frameUsed, long frameLeft)
+{
+    long count, used;
+    short *p = (short *) &frame[*frameUsed];
+    int val, stereo = sound.soft.stereo;
+
+    frameLeft >>= 2;
+    if (stereo)
+	userCount >>= 1;
+    used = count = min(userCount, frameLeft);
+    while (count > 0) {
+	u_char data;
+	if (get_user(data, userPtr++))
+	    return -EFAULT;
+	val = (data ^ 0x80) << 8;
+	*p++ = val;
+	if (stereo) {
+	    if (get_user(data, userPtr++))
+		return -EFAULT;
+	    val = (data ^ 0x80) << 8;
+	}
+	*p++ = val;
+	count--;
+    }
+    *frameUsed += used * 4;
+    return stereo? used * 2: used;
+}
+
+
+static long pmac_ct_s16(const u_char *userPtr, unsigned long userCount,
+			u_char frame[], long *frameUsed, long frameLeft)
+{
+    long count, used;
+    int stereo = sound.soft.stereo;
+    short *fp = (short *) &frame[*frameUsed];
+
+    frameLeft >>= 2;
+    userCount >>= (stereo? 2: 1);
+    used = count = min(userCount, frameLeft);
+    if (!stereo) {
+	short *up = (short *) userPtr;
+	while (count > 0) {
+	    short data;
+	    if (get_user(data, up++))
+		return -EFAULT;
+	    *fp++ = data;
+	    *fp++ = data;
+	    count--;
+	}
+    } else {
+	if (copy_from_user(fp, userPtr, count * 4))
+	    return -EFAULT;
+    }
+    *frameUsed += used * 4;
+    return stereo? used * 4: used * 2;
+}
+
+static long pmac_ct_u16(const u_char *userPtr, unsigned long userCount,
+			u_char frame[], long *frameUsed, long frameLeft)
+{
+    long count, used;
+    int mask = (sound.soft.format == AFMT_U16_LE? 0x0080: 0x8000);
+    int stereo = sound.soft.stereo;
+    short *fp = (short *) &frame[*frameUsed];
+    short *up = (short *) userPtr;
+
+    frameLeft >>= 2;
+    userCount >>= (stereo? 2: 1);
+    used = count = min(userCount, frameLeft);
+    while (count > 0) {
+	int data;
+	if (get_user(data, up++))
+	    return -EFAULT;
+	data ^= mask;
+	*fp++ = data;
+	if (stereo) {
+	    if (get_user(data, up++))
+		return -EFAULT;
+	    data ^= mask;
+	}
+	*fp++ = data;
+	count--;
+    }
+    *frameUsed += used * 4;
+    return stereo? used * 4: used * 2;
+}
+
+
+static long pmac_ctx_law(const u_char *userPtr, unsigned long userCount,
+			 u_char frame[], long *frameUsed, long frameLeft)
+{
+    unsigned short *table = (unsigned short *)
+	(sound.soft.format == AFMT_MU_LAW ? ulaw2dma16: alaw2dma16);
+    unsigned int data = sound.data;
+    unsigned int *p = (unsigned int *) &frame[*frameUsed];
+    int bal = sound.bal;
+    int hSpeed = sound.hard.speed, sSpeed = sound.soft.speed;
+    int utotal, ftotal;
+    int stereo = sound.soft.stereo;
+ 
+    frameLeft >>= 2;
+    if (stereo)
+	userCount >>= 1;
+    ftotal = frameLeft;
+    utotal = userCount;
+    while (frameLeft) {
+	u_char c;
+	if (bal < 0) {
+	    if (userCount == 0)
+		break;
+	    if (get_user(c, userPtr++))
+		return -EFAULT;
+	    data = table[c];
+	    if (stereo) {
+		if (get_user(c, userPtr++))
+		    return -EFAULT;
+		data = (data << 16) + table[c];
+	    } else
+		data = (data << 16) + data;
+	    userCount--;
+	    bal += hSpeed;
+	}
+	*p++ = data;
+	frameLeft--;
+	bal -= sSpeed;
+    }
+    sound.bal = bal;
+    sound.data = data;
+    *frameUsed += (ftotal - frameLeft) * 4;
+    utotal -= userCount;
+    return stereo? utotal * 2: utotal;
+}
+
+
+static long pmac_ctx_s8(const u_char *userPtr, unsigned long userCount,
+			u_char frame[], long *frameUsed, long frameLeft)
+{
+    unsigned int *p = (unsigned int *) &frame[*frameUsed];
+    unsigned int data = sound.data;
+    int bal = sound.bal;
+    int hSpeed = sound.hard.speed, sSpeed = sound.soft.speed;
+    int stereo = sound.soft.stereo;
+    int utotal, ftotal;
+
+    frameLeft >>= 2;
+    if (stereo)
+	userCount >>= 1;
+    ftotal = frameLeft;
+    utotal = userCount;
+    while (frameLeft) {
+	u_char c;
+	if (bal < 0) {
+	    if (userCount == 0)
+		break;
+	    if (get_user(c, userPtr++))
+		return -EFAULT;
+	    data = c << 8;
+	    if (stereo) {
+		if (get_user(c, userPtr++))
+		    return -EFAULT;
+		data = (data << 16) + (c << 8);
+	    } else
+		data = (data << 16) + data;
+	    userCount--;
+	    bal += hSpeed;
+	}
+	*p++ = data;
+	frameLeft--;
+	bal -= sSpeed;
+    }
+    sound.bal = bal;
+    sound.data = data;
+    *frameUsed += (ftotal - frameLeft) * 4;
+    utotal -= userCount;
+    return stereo? utotal * 2: utotal;
+}
+
+
+static long pmac_ctx_u8(const u_char *userPtr, unsigned long userCount,
+		       u_char frame[], long *frameUsed, long frameLeft)
+{
+    unsigned int *p = (unsigned int *) &frame[*frameUsed];
+    unsigned int data = sound.data;
+    int bal = sound.bal;
+    int hSpeed = sound.hard.speed, sSpeed = sound.soft.speed;
+    int stereo = sound.soft.stereo;
+    int utotal, ftotal;
+
+    frameLeft >>= 2;
+    if (stereo)
+	userCount >>= 1;
+    ftotal = frameLeft;
+    utotal = userCount;
+    while (frameLeft) {
+	u_char c;
+	if (bal < 0) {
+	    if (userCount == 0)
+		break;
+	    if (get_user(c, userPtr++))
+		return -EFAULT;
+	    data = (c ^ 0x80) << 8;
+	    if (stereo) {
+		if (get_user(c, userPtr++))
+		    return -EFAULT;
+		data = (data << 16) + ((c ^ 0x80) << 8);
+	    } else
+		data = (data << 16) + data;
+	    userCount--;
+	    bal += hSpeed;
+	}
+	*p++ = data;
+	frameLeft--;
+	bal -= sSpeed;
+    }
+    sound.bal = bal;
+    sound.data = data;
+    *frameUsed += (ftotal - frameLeft) * 4;
+    utotal -= userCount;
+    return stereo? utotal * 2: utotal;
+}
+
+
+static long pmac_ctx_s16(const u_char *userPtr, unsigned long userCount,
+			 u_char frame[], long *frameUsed, long frameLeft)
+{
+    unsigned int *p = (unsigned int *) &frame[*frameUsed];
+    unsigned int data = sound.data;
+    unsigned short *up = (unsigned short *) userPtr;
+    int bal = sound.bal;
+    int hSpeed = sound.hard.speed, sSpeed = sound.soft.speed;
+    int stereo = sound.soft.stereo;
+    int utotal, ftotal;
+
+    frameLeft >>= 2;
+    if (stereo)
+	userCount >>= 1;
+    ftotal = frameLeft;
+    utotal = userCount;
+    while (frameLeft) {
+	unsigned short c;
+	if (bal < 0) {
+	    if (userCount == 0)
+		break;
+	    if (get_user(data, up++))
+		return -EFAULT;
+	    if (stereo) {
+		if (get_user(c, up++))
+		    return -EFAULT;
+		data = (data << 16) + c;
+	    } else
+		data = (data << 16) + data;
+	    userCount--;
+	    bal += hSpeed;
+	}
+	*p++ = data;
+	frameLeft--;
+	bal -= sSpeed;
+    }
+    sound.bal = bal;
+    sound.data = data;
+    *frameUsed += (ftotal - frameLeft) * 4;
+    utotal -= userCount;
+    return stereo? utotal * 4: utotal * 2;
+}
+
+
+static long pmac_ctx_u16(const u_char *userPtr, unsigned long userCount,
+			 u_char frame[], long *frameUsed, long frameLeft)
+{
+    int mask = (sound.soft.format == AFMT_U16_LE? 0x0080: 0x8000);
+    unsigned int *p = (unsigned int *) &frame[*frameUsed];
+    unsigned int data = sound.data;
+    unsigned short *up = (unsigned short *) userPtr;
+    int bal = sound.bal;
+    int hSpeed = sound.hard.speed, sSpeed = sound.soft.speed;
+    int stereo = sound.soft.stereo;
+    int utotal, ftotal;
+
+    frameLeft >>= 2;
+    if (stereo)
+	userCount >>= 1;
+    ftotal = frameLeft;
+    utotal = userCount;
+    while (frameLeft) {
+	unsigned short c;
+	if (bal < 0) {
+	    if (userCount == 0)
+		break;
+	    if (get_user(data, up++))
+		return -EFAULT;
+	    data ^= mask;
+	    if (stereo) {
+		if (get_user(c, up++))
+		    return -EFAULT;
+		data = (data << 16) + (c ^ mask);
+	    } else
+		data = (data << 16) + data;
+	    userCount--;
+	    bal += hSpeed;
+	}
+	*p++ = data;
+	frameLeft--;
+	bal -= sSpeed;
+    }
+    sound.bal = bal;
+    sound.data = data;
+    *frameUsed += (ftotal - frameLeft) * 4;
+    utotal -= userCount;
+    return stereo? utotal * 4: utotal * 2;
+}
+
+#endif /* CONFIG_PMAC */
 
 
 #ifdef CONFIG_ATARI
@@ -1571,6 +2063,17 @@ static TRANS transAmiga = {
 };
 #endif /* CONFIG_AMIGA */
 
+#ifdef CONFIG_PMAC
+static TRANS transAwacsNormal = {
+    pmac_ct_law, pmac_ct_law, pmac_ct_s8, pmac_ct_u8,
+    pmac_ct_s16, pmac_ct_u16, pmac_ct_s16, pmac_ct_u16
+};
+
+static TRANS transAwacsExpand = {
+    pmac_ctx_law, pmac_ctx_law, pmac_ctx_s8, pmac_ctx_u8,
+    pmac_ctx_s16, pmac_ctx_u16, pmac_ctx_s16, pmac_ctx_u16
+};
+#endif /* CONFIG_PMAC */
 
 /*** Low level stuff *********************************************************/
 
@@ -2340,6 +2843,204 @@ static void ami_sq_interrupt(int irq, void *dummy, struct pt_regs *fp)
 }
 #endif /* CONFIG_AMIGA */
 
+#ifdef CONFIG_PMAC
+
+/*
+ * PCI PowerMac, with AWACS and DBDMA.
+ */
+
+static void *PMacAlloc(unsigned int size, int flags)
+{
+    return kmalloc(size, flags);
+}
+
+static void PMacFree(void *ptr, unsigned int size)
+{
+    kfree(ptr);
+}
+
+static int PMacIrqInit(void)
+{
+    if (request_irq(awacs_irq, pmac_awacs_intr, 0, "AWACS", 0)
+	|| request_irq(awacs_tx_irq, pmac_awacs_tx_intr, 0, "AWACS out", 0))
+	return 0;
+    return 1;
+}
+
+#ifdef MODULE
+static void PMacIrqCleanup(void)
+{
+    /* turn off output dma */
+    out_le32(&awacs_txdma->control, RUN<<16);
+    free_irq(awacs_irq, pmac_awacs_intr);
+    free_irq(awacs_tx_irq, pmac_awacs_tx_intr);
+}
+#endif /* MODULE */
+
+static void PMacSilence(void)
+{
+    /* turn off output dma */
+    out_le32(&awacs_txdma->control, RUN<<16);
+}
+
+static int awacs_freqs[8] = {
+    44100, 29400, 22050, 17640, 14700, 11025, 8820, 7350
+};
+
+static void PMacInit(void)
+{
+    int i, tolerance;
+
+    switch (sound.soft.format) {
+    case AFMT_S16_LE:
+    case AFMT_U16_LE:
+	sound.hard.format = AFMT_S16_LE;
+	break;
+    default:
+	sound.hard.format = AFMT_S16_BE;
+	break;
+    }
+    sound.hard.stereo = 1;
+    sound.hard.size = 16;
+
+    /*
+     * If we have a sample rate which is within catchRadius percent
+     * of the requested value, we don't have to expand the samples.
+     * Otherwise choose the next higher rate.
+     */
+    i = 8;
+    do {
+	tolerance = catchRadius * awacs_freqs[--i] / 100;
+    } while (sound.soft.speed > awacs_freqs[i] + tolerance && i > 0);
+    if (sound.soft.speed >= awacs_freqs[i] - tolerance)
+	sound.trans = &transAwacsNormal;
+    else
+	sound.trans = &transAwacsExpand;
+    sound.hard.speed = awacs_freqs[i];
+
+    PMacSilence();
+    out_le32(&awacs->control, MASK_IEPC | MASK_IEE | (i << 8) | 0x11);
+    awacs_write(MASK_ADDR_RATE | (i << 3)
+		| (ld_le32(&awacs->codec_stat) & 8? MASK_SPKMUTE: 0));
+    out_le32(&awacs->byteswap, sound.hard.format != AFMT_S16_BE);
+
+    sound.bal = -sound.soft.speed;
+}
+
+static int PMacSetFormat(int format)
+{
+    int size;
+
+    switch (format) {
+    case AFMT_QUERY:
+	return sound.soft.format;
+    case AFMT_MU_LAW:
+    case AFMT_A_LAW:
+    case AFMT_U8:
+    case AFMT_S8:
+	size = 8;
+	break;
+    case AFMT_S16_BE:
+    case AFMT_U16_BE:
+    case AFMT_S16_LE:
+    case AFMT_U16_LE:
+	size = 16;
+	break;
+    default: /* :-) */
+	printk(KERN_ERR "dmasound: unknown format 0x%x, using AFMT_U8\n",
+	       format);
+	size = 8;
+	format = AFMT_U8;
+    }
+
+    sound.soft.format = format;
+    sound.soft.size = size;
+    if (sound.minDev == SND_DEV_DSP) {
+	sound.dsp.format = format;
+	sound.dsp.size = size;
+    }
+
+    PMacInit();
+
+    return format;
+}
+
+static int PMacSetVolume(int volume)
+{
+    return volume;
+}
+
+static void PMacPlay(void)
+{
+    volatile struct dbdma_cmd *cp;
+    int i, count;
+    unsigned long flags;
+
+    save_flags(flags); cli();
+    i = sq.front + sq.playing;
+    if (i >= sq.max_count)
+	i -= sq.max_count;
+    while (sq.playing < 2 && sq.playing < sq.count) {
+	count = (sq.count == sq.playing + 1)? sq.rear_size: sq.block_size;
+	if (count < sq.block_size && !sq.syncing)
+	    /* last block not yet filled, and we're not syncing. */
+	    break;
+	cp = &awacs_tx_cmds[i];
+	st_le16(&cp->req_count, count);
+	st_le16(&cp->xfer_status, 0);
+	if (++i >= sq.max_count)
+	    i = 0;
+	out_le16(&awacs_tx_cmds[i].command, DBDMA_STOP);
+	out_le16(&cp->command, OUTPUT_MORE + INTR_ALWAYS);
+	if (sq.playing == 0)
+	        out_le32(&awacs_txdma->cmdptr, virt_to_bus(cp));
+	out_le32(&awacs_txdma->control, ((RUN|WAKE) << 16) + (RUN|WAKE));
+	++sq.playing;
+    }
+    restore_flags(flags);
+}
+
+static void
+pmac_awacs_tx_intr(int irq, void *devid, struct pt_regs *regs)
+{
+    int i = sq.front;
+    int stat;
+    volatile struct dbdma_cmd *cp;
+
+    while (sq.playing > 0) {
+	cp = &awacs_tx_cmds[i];
+	stat = ld_le16(&cp->xfer_status);
+	if ((stat & ACTIVE) == 0)
+	    break;	/* this frame is still going */
+	--sq.count;
+	--sq.playing;
+	if (++i >= sq.max_count)
+	    i = 0;
+    }
+    if (i != sq.front)
+	WAKE_UP(sq.write_queue);
+    sq.front = i;
+
+    PMacPlay();
+
+    if (!sq.playing)
+	WAKE_UP(sq.sync_queue);
+}
+
+static void
+pmac_awacs_intr(int irq, void *devid, struct pt_regs *regs)
+{
+}
+
+static void
+awacs_write(int val)
+{
+    while (in_le32(&awacs->codec_ctrl) & MASK_NEWECMD)
+	;	/* XXX should have timeout */
+    out_le32(&awacs->codec_ctrl, val);
+}
+
+#endif /* CONFIG_PMAC */
 
 /*** Machine definitions *****************************************************/
 
@@ -2374,6 +3075,18 @@ static MACHINE machAmiga = {
     AmiInit, AmiSilence, AmiSetFormat, AmiSetVolume, NULL, AmiSetTreble,
     NULL,
     AmiPlay
+};
+#endif /* CONFIG_AMIGA */
+
+#ifdef CONFIG_PMAC
+static MACHINE machPMac = {
+    DMASND_AWACS, PMacAlloc, PMacFree, PMacIrqInit,
+#ifdef MODULE
+    PMacIrqCleanup,
+#endif /* MODULE */
+    PMacInit, PMacSilence, PMacSetFormat, PMacSetVolume,
+    NULL, NULL, NULL,	/* bass, treble, gain */
+    PMacPlay
 };
 #endif /* CONFIG_AMIGA */
 
@@ -2450,11 +3163,12 @@ static int sound_set_gain(int gain)
 }
 #endif /* CONFIG_ATARI */
 
-
+#if defined(CONFIG_ATARI) || defined(CONFIG_AMIGA)
 static int sound_set_treble(int treble)
 {
     return(sound.mach.setTreble ? (*sound.mach.setTreble)(treble) : 50);
 }
+#endif /* CONFIG_ATARI || CONFIG_AMIGA */
 
 
 static long sound_copy_translate(const u_char *userPtr,
@@ -2701,6 +3415,28 @@ static int mixer_ioctl(struct inode *inode, struct file *file, u_int cmd,
 	    }
 	    break;
 #endif /* CONFIG_AMIGA */
+
+#ifdef CONFIG_PMAC
+    case DMASND_AWACS:
+	switch (cmd) {
+	case SOUND_MIXER_READ_DEVMASK:
+	    return IOCTL_OUT(arg, SOUND_MASK_VOLUME);
+	case SOUND_MIXER_READ_RECMASK:
+	    return IOCTL_OUT(arg, SOUND_MASK_MIC);
+	case SOUND_MIXER_READ_RECSRC:
+	    return IOCTL_OUT(arg, SOUND_MASK_MIC);
+	case SOUND_MIXER_READ_STEREODEVS:
+	    return IOCTL_OUT(arg, SOUND_MASK_VOLUME);
+	case SOUND_MIXER_READ_CAPS:
+	    return IOCTL_OUT(arg, 0);
+	case SOUND_MIXER_READ_VOLUME:
+	    return IOCTL_OUT(arg, 0);
+	case SOUND_MIXER_WRITE_VOLUME:
+	    IOCTL_IN(arg, data);
+	    return IOCTL_OUT(arg, sound_set_volume(data));
+	}
+	break;
+#endif
     }
 
     return(-EINVAL);
@@ -2715,7 +3451,13 @@ static int mixer_ioctl(struct inode *inode, struct file *file, u_int cmd,
 
 static void sq_init(int numBufs, int bufSize, char **buffers)
 {
+#ifdef CONFIG_PMAC
+    int i;
+    volatile struct dbdma_cmd *cp;
+#endif /* CONFIG_PMAC */
+
     sq.max_count = numBufs;
+    sq.max_active = numBufs;
     sq.block_size = bufSize;
     sq.buffers = buffers;
 
@@ -2734,14 +3476,29 @@ static void sq_init(int numBufs, int bufSize, char **buffers)
     sq.block_size_half = sq.block_size>>1;
     sq.block_size_quarter = sq.block_size_half>>1;
 #endif /* CONFIG_AMIGA */
+#ifdef CONFIG_PMAC
+    cp = awacs_tx_cmds;
+    memset((void *) cp, 0, (numBufs + 1) * sizeof(struct dbdma_cmd));
+    for (i = 0; i < numBufs; ++i, ++cp) {
+	st_le32(&cp->phy_addr, virt_to_bus(buffers[i]));
+    }
+    st_le16(&cp->command, DBDMA_NOP + BR_ALWAYS);
+    st_le32(&cp->cmd_dep, virt_to_bus(awacs_tx_cmds));
+    out_le32(&awacs_txdma->control, (RUN|PAUSE|FLUSH|WAKE) << 16);
+    out_le32(&awacs_txdma->cmdptr, virt_to_bus(awacs_tx_cmds));
+#endif /* CONFIG_PMAC */
+}
 
+static void
+init_settings(void)
+{
     sound_silence();
 
     /* whatever you like as startup mode for /dev/dsp,
      * (/dev/audio hasn't got a startup mode). note that
      * once changed a new open() will *not* restore these!
      */
-    sound.dsp.format = AFMT_S8;
+    sound.dsp.format = AFMT_U8;
     sound.dsp.stereo = 0;
     sound.dsp.size = 8;
 
@@ -2760,6 +3517,11 @@ static void sq_init(int numBufs, int bufSize, char **buffers)
 	    sound.dsp.speed = 8000;
 	    break;
 #endif /* CONFIG_AMIGA */
+#ifdef CONFIG_PMAC
+	case DMASND_AWACS:
+	    sound.dsp.speed = 8000;
+	    break;
+#endif /* CONFIG_PMAC */
     }
 
     /* before the first open to /dev/dsp this wouldn't be set */
@@ -2798,6 +3560,8 @@ static long sq_write(const char *src, unsigned long uLeft)
 	dest = sq_block_address(sq.rear);
 	bUsed = sq.rear_size;
 	uUsed = sound_copy_translate(src, uLeft, dest, &bUsed, bLeft);
+	if (uUsed <= 0)
+	    return uUsed;
 	src += uUsed;
 	uWritten += uUsed;
 	uLeft -= uUsed;
@@ -2805,7 +3569,7 @@ static long sq_write(const char *src, unsigned long uLeft)
     }
 
     do {
-	while (sq.count == sq.max_count) {
+	while (sq.count == sq.max_active) {
 	    sq_play();
 	    if (NON_BLOCKING(sq.open_mode))
 		return(uWritten > 0 ? uWritten : -EAGAIN);
@@ -2825,6 +3589,8 @@ static long sq_write(const char *src, unsigned long uLeft)
 	bUsed = 0;
 	bLeft = sq.block_size;
 	uUsed = sound_copy_translate(src, uLeft, dest, &bUsed, bLeft);
+	if (uUsed <= 0)
+	    break;
 	src += uUsed;
 	uWritten += uUsed;
 	uLeft -= uUsed;
@@ -2837,7 +3603,7 @@ static long sq_write(const char *src, unsigned long uLeft)
 
     sq_play();
 
-    return(uWritten);
+    return(uUsed < 0? uUsed: uWritten);
 }
 
 
@@ -2852,6 +3618,7 @@ static int sq_open(int open_mode)
 		return(-EINTR);
 	}
     }
+    sq_init(numBufs, bufSize << 10, sound_buffers);
     sq.open_mode = open_mode;
     sq.busy = 1;
 #ifdef CONFIG_ATARI
@@ -2945,6 +3712,11 @@ static int state_open(int open_mode)
 	    mach = "Amiga ";
 	    break;
 #endif /* CONFIG_AMIGA */
+#ifdef CONFIG_PMAC
+	case DMASND_AWACS:
+	    mach = "PowerMac ";
+	    break;
+#endif /* CONFIG_PMAC */
     }
     len += sprintf(buffer+len, "%sDMA sound driver:\n", mach);
 
@@ -3008,8 +3780,9 @@ static int state_open(int open_mode)
 	    break;
 #endif /* CONFIG_AMIGA */
     }
-    len += sprintf(buffer+len, "\tsq.block_size = %d sq.max_count = %d\n",
-		   sq.block_size, sq.max_count);
+    len += sprintf(buffer+len, "\tsq.block_size = %d sq.max_count = %d"
+		   " sq.max_active = %d\n",
+		   sq.block_size, sq.max_count, sq.max_active);
     len += sprintf(buffer+len, "\tsq.count = %d sq.rear_size = %d\n", sq.count,
 		   sq.rear_size);
     len += sprintf(buffer+len, "\tsq.playing = %d sq.syncing = %d\n",
@@ -3033,7 +3806,8 @@ static long state_read(char *dest, unsigned long count)
 	n = count;
     if (n <= 0)
 	return(0);
-    copy_to_user(dest, &state.buf[state.ptr], n);
+    if (copy_to_user(dest, &state.buf[state.ptr], n))
+	return -EFAULT;
     state.ptr += n;
     return(n);
 }
@@ -3183,6 +3957,7 @@ static int sound_ioctl(struct inode *inode, struct file *file, u_int cmd,
     int dev = MINOR(inode->i_rdev);
     u_long fmt;
     int data;
+    int size, nbufs;
 
     switch (dev & 0x0f) {
 	case SND_DEV_STATUS:
@@ -3240,9 +4015,30 @@ static int sound_ioctl(struct inode *inode, struct file *file, u_int cmd,
 		    }
 		    return(IOCTL_OUT(arg, fmt));
 		case SNDCTL_DSP_GETBLKSIZE:
-		    return(IOCTL_OUT(arg, 10240));
+		    size = sq.block_size
+			* sound.soft.size * (sound.soft.stereo + 1)
+			/ (sound.hard.size * (sound.hard.stereo + 1));
+		    return(IOCTL_OUT(arg, size));
 		case SNDCTL_DSP_SUBDIVIDE:
+		    break;
 		case SNDCTL_DSP_SETFRAGMENT:
+		    if (sq.count || sq.playing || sq.syncing)
+			return -EINVAL;
+		    IOCTL_IN(arg, size);
+		    nbufs = size >> 16;
+		    if (nbufs < 2 || nbufs > numBufs)
+			nbufs = numBufs;
+		    size &= 0xffff;
+		    if (size >= 8 && size <= 30) {
+			size = 1 << size;
+			size *= sound.hard.size * (sound.hard.stereo + 1);
+			size /= sound.soft.size * (sound.soft.stereo + 1);
+			if (size > (bufSize << 10))
+			    size = bufSize << 10;
+		    } else
+			size = bufSize << 10;
+		    sq_init(numBufs, size, sound_buffers);
+		    sq.max_active = nbufs;
 		    break;
 
 		default:
@@ -3281,6 +4077,7 @@ void soundcard_init(void)
     int has_sound = 0;
     int i;
 
+#ifdef __m68k__
     switch (m68k_machtype) {
 #ifdef CONFIG_ATARI
 	case MACH_ATARI:
@@ -3308,6 +4105,33 @@ void soundcard_init(void)
 	    break;
 #endif /* CONFIG_AMIGA */
     }
+#endif /* __m68k__ */
+
+#ifdef CONFIG_PMAC
+    struct device_node *np;
+
+    np = find_devices("awacs");
+    if (np != NULL && np->n_addrs >= 3 && np->n_intrs >= 3) {
+	sound.mach = machPMac;
+	has_sound = 1;
+	awacs = (volatile struct awacs_regs *)
+	    ioremap(np->addrs[0].address, 0x80);
+	awacs_txdma = (volatile struct dbdma_regs *)
+	    ioremap(np->addrs[1].address, 0x100);
+	awacs_rxdma = (volatile struct dbdma_regs *)
+	    ioremap(np->addrs[2].address, 0x100);
+	awacs_irq = np->intrs[0].line;
+	awacs_tx_irq = np->intrs[1].line;
+	awacs_rx_irq = np->intrs[2].line;
+	awacs_tx_cmd_space = kmalloc((numBufs + 2) * sizeof(struct dbdma_cmd),
+				     GFP_KERNEL);
+	if (awacs_tx_cmd_space == NULL)
+	    goto out_of_memory;
+	awacs_tx_cmds = (volatile struct dbdma_cmd *)
+	    DBDMA_ALIGN(awacs_tx_cmd_space);
+    }
+#endif /* CONFIG_PMAC */
+
     if (!has_sound)
 	return;
 
@@ -3335,6 +4159,9 @@ out_of_memory:
 #endif
 
     sq_init(numBufs, bufSize << 10, sound_buffers);
+
+    /* Set default settings. */
+    init_settings();
 
     /* Set up /dev/sndstat. */
     state_init();
