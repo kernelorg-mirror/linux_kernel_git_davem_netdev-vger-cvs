@@ -1,10 +1,10 @@
-/* $Id: head.h,v 1.25 1997-07-05 09:54:31 davem Exp $ */
+/* $Id: head.h,v 1.26 1997-07-07 03:05:23 davem Exp $ */
 #ifndef _SPARC64_HEAD_H
 #define _SPARC64_HEAD_H
 
 #include <asm/pstate.h>
 
-#define KERNBASE    0
+#define KERNBASE    0x400000
 #define BOOT_KERNEL b sparc64_boot; nop; nop; nop; nop; nop; nop; nop;
 
 /* We need a "cleaned" instruction... */

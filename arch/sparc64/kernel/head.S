@@ -1,4 +1,4 @@
-/* $Id: head.S,v 1.42 1997-07-07 02:50:55 davem Exp $
+/* $Id: head.S,v 1.43 1997-07-07 03:05:25 davem Exp $
  * head.S: Initial boot code for the Sparc64 port of Linux.
  *
  * Copyright (C) 1996,1997 David S. Miller (davem@caip.rutgers.edu)
@@ -143,8 +143,8 @@ got_tlbentry:
 	or	%g5, %g1, %g5		/* Or it into TAG being built.        */
 
 	clr	%l0			/* TLB entry walker. */
-	sethi	%hi(0x400000), %g3	/* 4M lower limit */
-	sethi	%hi(0x800000), %g7	/* 8M upper limit */
+	sethi	%hi(KERNBASE), %g3	/* 4M lower limit */
+	sethi	%hi(KERNBASE<<1), %g7	/* 8M upper limit */
 	mov	TLB_TAG_ACCESS, %l7
 1:
 	/* Yes, the nops seem to be necessary for now, don't ask me why. -DaveM */
@@ -194,7 +194,7 @@ got_tlbentry:
 	 * set.  So we gladly use tlb entry 63 for KERNBASE.
 	 */
 
-	sethi	%hi(empty_zero_page), %g3
+	sethi	%hi(KERNBASE), %g3
 	mov	(63 << 3), %g7
 	stxa	%g3, [%l7] ASI_DMMU		/* KERNBASE into TLB TAG	*/
 	stxa	%g5, [%g7] ASI_DTLB_DATA_ACCESS	/* TTE into TLB DATA		*/
