@@ -23,10 +23,10 @@
 #define  INTREG_VADDR (TIMER_VADDR+0x5000)
 
 #define  IOBASE_VADDR   0xfe000000  /* Base for mapping pages */
-#define  IOBASE_LEN     0x00400000  /* Length of the IO area */
+#define  IOBASE_LEN     0x00100000  /* Length of the IO area */
 #define  IOBASE_SUN4C_SEGMAP 100
 #define  DVMA_VADDR     0xfff00000  /* Base area of the DVMA on the 4c */
-#define  DVMA_LEN       0x000c0000  /* Size of the DVMA address space */
+#define  DVMA_LEN       0x00010000  /* Size of the DVMA address space */
 
 /* On sun4m machines we need per-cpu virtual areas */
 #define  PERCPU_VADDR   0xff000000  /* Base for per-cpu virtual mappings */
