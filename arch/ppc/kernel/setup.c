@@ -1,5 +1,5 @@
 /*
- * $Id: setup.c,v 1.73 1998/04/24 04:04:15 cort Exp $
+ * $Id: setup.c,v 1.74 1998/04/24 09:16:41 cort Exp $
  * Common prep/pmac/chrp boot and setup code.
  */
 
@@ -402,8 +402,8 @@ int get_cpuinfo(char *buffer)
 		case 10:
 			len += sprintf(len+buffer, "604ev5 (MachV)\n");
 			break;
-		/* dan has 50, but I have 80 -- Cort */
 		case 50:
+			len += sprintf(len+buffer, "821\n");
 		case 80:
 			len += sprintf(len+buffer, "860\n");
 			break;
@@ -451,11 +451,10 @@ int get_cpuinfo(char *buffer)
 			
 			bp = (bd_t *)&res;
 			
-			len = sprintf(buffer,"clock\t\t: %d MHz\n"
-				      "bus clock\t: %d MHz\n",
-				      bp->bi_intfreq / 1000000,
-				      bp->bi_busfreq / 1000000
-				);
+			len += sprintf(len+buffer,"clock\t\t: %dMHz\n"
+				      "bus clock\t: %dMHz\n",
+				      bp->bi_intfreq /*/ 1000000*/,
+				      bp->bi_busfreq /*/ 1000000*/);
 		}
 #endif /* CONFIG_MBX */		
 		
