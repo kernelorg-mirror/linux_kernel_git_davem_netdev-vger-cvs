@@ -1,4 +1,4 @@
-/* $Id: elf.h,v 1.6 1997-08-21 18:08:59 richard Exp $ */
+/* $Id: elf.h,v 1.7 1997-08-29 17:04:34 richard Exp $ */
 #ifndef __ASMSPARC_ELF_H
 #define __ASMSPARC_ELF_H
 
@@ -35,7 +35,7 @@ typedef unsigned long elf_fpregset_t;
    the loader.  We need to make sure that it is out of the way of the program
    that it will "exec", and that there is sufficient room for the brk.  */
 
-#define ELF_ET_DYN_BASE         (TASK_UNMAPPED_BASE - 0x10000000)
+#define ELF_ET_DYN_BASE         (TASK_UNMAPPED_BASE + 0x1000000)
 
 
 #endif /* !(__ASMSPARC_ELF_H) */
