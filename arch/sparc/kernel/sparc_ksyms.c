@@ -1,4 +1,4 @@
-/* $Id: sparc_ksyms.c,v 1.12 1996-08-14 07:46:07 zaitcev Exp $
+/* $Id: sparc_ksyms.c,v 1.13 1996-09-04 22:51:11 davem Exp $
  * arch/sparc/kernel/ksyms.c: Sparc specific ksyms support.
  *
  * Copyright (C) 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -22,6 +22,8 @@
 #include <asm/head.h>
 #include <asm/smp.h>
 #include <asm/mostek.h>
+#include <asm/ptrace.h>
+#include <asm/user.h>
 #ifdef CONFIG_SBUS
 #include <asm/sbus.h>
 #endif
@@ -34,6 +36,8 @@ extern unsigned long sunos_mmap(unsigned long, unsigned long, unsigned long,
 
 extern void bcopy (const char *, char *, int);
 extern int __ashrdi3(int, int);
+
+extern void dump_thread(struct pt_regs *, struct user *);
 
 /* One thing to note is that the way the symbols of the mul/div
  * support routines are named is a mess, they all start with
@@ -77,6 +81,9 @@ static struct symbol_table arch_symbol_table = {
 	/* Solaris/SunOS binary compatibility */
 	X(svr4_setcontext),
 	X(sunos_mmap),
+
+	/* Should really be in linux/kernel/ksyms.c */
+	X(dump_thread),
 
 	/* prom symbols */
 	X(idprom),
