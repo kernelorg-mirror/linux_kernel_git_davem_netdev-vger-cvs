@@ -1,4 +1,4 @@
-/* $Id: bitops.h,v 1.1 1996-11-20 14:28:56 davem Exp $
+/* $Id: bitops.h,v 1.2 1996-11-21 19:44:13 davem Exp $
  * bitops.h: Bit string operations on the V9.
  *
  * Copyright 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -25,21 +25,19 @@ extern __inline__ unsigned long set_bit(unsigned long nr, void *addr)
 	unsigned long temp0, temp1;
 	unsigned int * m = ((unsigned int *) addr) + (nr >> 5);
 
-	__asm__ __volatile__("ld		[%2], %0\n\t"
-			     "1:\n\t"
-			     "andcc		%0, %4, %3\n\t"
-			     "bne,pnt		%icc, 2f\n\t"
-			     "xor		%0, %4, %1\n\t"
-			     "cas 		[%2], %0, %1\n\t"
-			     "cmp		%0, %1\n\t"
-			     "bne,a,pnt		%icc, 1b\n\t"
-			     "ld		[%2], %0\n\t"
-			     "2:"
-			     : "=&r" (temp0), "=&r" (temp1),
-			       "=r" (m),
-			       "=&r" (oldbit)
-			     : "ir" (1UL << (nr & 31)),
-			       "r" (m));
+	__asm__ __volatile__("
+	ld		[%2], %0
+1:
+	andcc		%0, %4, %3
+	bne,pn		%%icc, 2f
+	xor		%0, %4, %1
+	cas 		[%2], %0, %1
+	cmp		%0, %1
+	bne,a,pn	%%icc, 1b
+	ld		[%2], %0
+2:
+"	: "=&r" (temp0), "=&r" (temp1), "=r" (m), "=&r" (oldbit)
+	: "ir" (1UL << (nr & 31)), "r" (m));
 	return oldbit != 0;
 }
 
@@ -49,21 +47,19 @@ extern __inline__ unsigned long clear_bit(unsigned long nr, void *addr)
 	unsigned long temp0, temp1;
 	unsigned int * m = ((unsigned int *) addr) + (nr >> 5);
 
-	__asm__ __volatile__("ld		[%2], %0\n\t"
-			     "1:\n\t"
-			     "andcc		%0, %4, %3\n\t"
-			     "be,pnt		%icc, 2f\n\t"
-			     "xor		%0, %4, %1\n\t"
-			     "cas 		[%2], %0, %1\n\t"
-			     "cmp		%0, %1\n\t"
-			     "bne,a,pnt		%icc, 1b\n\t"
-			     "ld		[%2], %0\n\t"
-			     "2:"
-			     : "=&r" (temp0), "=&r" (temp1),
-			       "=r" (m),
-			       "=&r" (oldbit)
-			     : "ir" (1UL << (nr & 31)),
-			       "r" (m));
+	__asm__ __volatile__("
+	ld		[%2], %0
+1:
+	andcc		%0, %4, %3
+	be,pn		%%icc, 2f
+	xor		%0, %4, %1
+	cas 		[%2], %0, %1
+	cmp		%0, %1
+	bne,a,pn	%%icc, 1b
+	ld		[%2], %0
+2:
+"	: "=&r" (temp0), "=&r" (temp1), "=r" (m), "=&r" (oldbit)
+	: "ir" (1UL << (nr & 31)), "r" (m));
 	return oldbit != 0;
 }
 
@@ -73,19 +69,17 @@ extern __inline__ unsigned long change_bit(unsigned long nr, void *addr)
 	unsigned long temp0, temp1;
 	unsigned int * m = ((unsigned int *) addr) + (nr >> 5);
 
-	__asm__ __volatile__("ld		[%2], %0\n\t"
-			     "1:\n\t"
-			     "andcc		%0, %4, %3\n\t"
-			     "xor		%0, %4, %1\n\t"
-			     "cas 		[%2], %0, %1\n\t"
-			     "cmp		%0, %1\n\t"
-			     "bne,a,pnt		%icc, 1b\n\t"
-			     "ld		[%2], %0\n\t"
-			     : "=&r" (temp0), "=&r" (temp1),
-			       "=r" (m),
-			       "=&r" (oldbit)
-			     : "ir" (1UL << (nr & 31)),
-			       "r" (m));
+	__asm__ __volatile__("
+	ld		[%2], %0
+1:
+	andcc		%0, %4, %3
+	xor		%0, %4, %1
+	cas 		[%2], %0, %1
+	cmp		%0, %1
+	bne,a,pn	%%icc, 1b
+	ld		[%2], %0
+"	: "=&r" (temp0), "=&r" (temp1), "=r" (m), "=&r" (oldbit)
+	: "ir" (1UL << (nr & 31)), "r" (m));
 	return oldbit != 0;
 }
 
@@ -159,21 +153,19 @@ extern __inline__ int set_le_bit(int nr,void * addr)
 	unsigned long temp0, temp1;
 	unsigned int * m = ((unsigned int *) addr) + (nr >> 5);
 
-	__asm__ __volatile__("lda		[%2] %5, %0\n\t"
-			     "1:\n\t"
-			     "andcc		%0, %4, %3\n\t"
-			     "bne,pnt		%icc, 2f\n\t"
-			     "xor		%0, %4, %1\n\t"
-			     "casa 		[%2] %5, %0, %1\n\t"
-			     "cmp		%0, %1\n\t"
-			     "bne,a,pnt		%icc, 1b\n\t"
-			     "lda		[%2] %5, %0\n\t"
-			     "2:"
-			     : "=&r" (temp0), "=&r" (temp1),
-			       "=r" (m),
-			       "=&r" (oldbit)
-			     : "ir" (1UL << (nr & 31)),
-			       "r" (m), "i" (ASI_PL));
+	__asm__ __volatile__("
+	lda		[%2] %5, %0
+1:
+	andcc		%0, %4, %3
+	bne,pn		%%icc, 2f
+	xor		%0, %4, %1
+	casa 		[%2] %5, %0, %1
+	cmp		%0, %1
+	bne,a,pn	%%icc, 1b
+	lda		[%2] %5, %0
+2:
+"	: "=&r" (temp0), "=&r" (temp1), "=r" (m), "=&r" (oldbit)
+	: "ir" (1UL << (nr & 31)), "r" (m), "i" (ASI_PL));
 	return oldbit != 0;
 }
 
@@ -183,21 +175,19 @@ extern __inline__ int clear_le_bit(int nr, void * addr)
 	unsigned long temp0, temp1;
 	unsigned int * m = ((unsigned int *) addr) + (nr >> 5);
 
-	__asm__ __volatile__("lda		[%2] %5, %0\n\t"
-			     "1:\n\t"
-			     "andcc		%0, %4, %3\n\t"
-			     "be,pnt		%icc, 2f\n\t"
-			     "xor		%0, %4, %1\n\t"
-			     "casa 		[%2] %5, %0, %1\n\t"
-			     "cmp		%0, %1\n\t"
-			     "bne,a,pnt		%icc, 1b\n\t"
-			     "lda		[%2] %5, %0\n\t"
-			     "2:"
-			     : "=&r" (temp0), "=&r" (temp1),
-			       "=r" (m),
-			       "=&r" (oldbit)
-			     : "ir" (1UL << (nr & 31)),
-			       "r" (m), "i" (ASI_PL));
+	__asm__ __volatile__("
+	lda		[%2] %5, %0
+1:
+	andcc		%0, %4, %3
+	be,pn		%%icc, 2f
+	xor		%0, %4, %1
+	casa 		[%2] %5, %0, %1
+	cmp		%0, %1
+	bne,a,pn	%%icc, 1b
+	lda		[%2] %5, %0
+2:
+"	: "=&r" (temp0), "=&r" (temp1), "=r" (m), "=&r" (oldbit)
+	: "ir" (1UL << (nr & 31)), "r" (m), "i" (ASI_PL));
 	return oldbit != 0;
 }
 
