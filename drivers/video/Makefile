@@ -186,8 +186,10 @@ endif
 
 # VGA Console
 
+ifdef CONFIG_ABSTRACT_CONSOLE
 ifdef CONFIG_VGA_CONSOLE
 L_OBJS := $(L_OBJS) vgacon.o
+endif
 endif
 
 include $(TOPDIR)/Rules.make
