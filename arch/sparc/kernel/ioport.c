@@ -1,4 +1,4 @@
-/* $Id: ioport.c,v 1.26 1999-10-18 01:46:42 zaitcev Exp $
+/* $Id: ioport.c,v 1.27 1999-11-14 06:23:04 zaitcev Exp $
  * ioport.c:  Simple io mapping allocator.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -211,7 +211,7 @@ static void *_sparc_alloc_io(unsigned int busno, unsigned long phys,
 	res->name = tack;
 
 	va = _sparc_ioremap(res, busno, phys, size);
-	printk("ioremap(0x%x:%08lx[0x%lx])=%p\n", busno, phys, size, va); /* P3 diag */
+	/* printk("ioremap(0x%x:%08lx[0x%lx])=%p\n", busno, phys, size, va); */ /* P3 diag */
 	return va;
 }
 
