@@ -5,7 +5,7 @@
  *
  *		Implementation of the Transmission Control Protocol(TCP).
  *
- * Version:	$Id: tcp_output.c,v 1.40 1997-04-21 20:20:37 schenk Exp $
+ * Version:	$Id: tcp_output.c,v 1.41 1997-04-21 21:08:16 schenk Exp $
  *
  * Authors:	Ross Biro, <bir7@leland.Stanford.Edu>
  *		Fred N. van Kempen, <waltje@uWalt.NL.Mugnet.ORG>
@@ -607,11 +607,11 @@ static int tcp_retrans_try_collapse(struct sock *sk, struct sk_buff *skb)
 	 *  size of tcp payload
 	 */
 
-	size1 = skb->tail - (u8 *) (th1)+(th1->doff<<2);
+	size1 = skb->tail - ((u8 *) (th1)+(th1->doff<<2));
 	
 	th2 = buff->h.th;
 
-	size2 = buff->tail - (u8 *) (th2)+(th2->doff<<2); 
+	size2 = buff->tail - ((u8 *) (th2)+(th2->doff<<2)); 
 
 	if (size2 > avail || size1 + size2 > sk->mss )
 		return -1;
