@@ -108,7 +108,7 @@ static inline void __FD_ZERO(fd_set *p)
 	unsigned long *tmp = p->fds_bits;
 	int i;
 
-	if (__builtin_constant_p(__FDSET_LONGS)) {
+	if (__builtin_constant_p(__FDSET_INTS)) {
 		switch (__FDSET_LONGS) {
 			case 8:
 				tmp[0] = 0; tmp[1] = 0; tmp[2] = 0; tmp[3] = 0;
@@ -119,7 +119,7 @@ static inline void __FD_ZERO(fd_set *p)
 				return;
 		}
 	}
-	i = __FDSET_LONGS;
+	i = __FDSET_INTS;
 	while (i) {
 		i--;
 		*tmp = 0;
