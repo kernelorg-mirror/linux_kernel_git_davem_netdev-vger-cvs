@@ -1,4 +1,4 @@
-# $Id: config.in,v 1.73 1999-08-06 12:11:47 davem Exp $
+# $Id: config.in,v 1.74 1999-08-18 20:39:55 shadow Exp $
 # For a description of the syntax of this configuration file,
 # see the Configure script.
 #
@@ -67,10 +67,9 @@ tristate 'Kernel support for MISC binaries' CONFIG_BINFMT_MISC
 if [ "$CONFIG_EXPERIMENTAL" = "y" ]; then
   tristate 'Solaris binary emulation' CONFIG_SOLARIS_EMUL
 fi
-
+source drivers/parport/Config.in
+dep_tristate '  Parallel printer support' CONFIG_PRINTER $CONFIG_PARPORT
 if [ "$CONFIG_PCI" = "y" ]; then
-  source drivers/parport/Config.in
-  dep_tristate '  Parallel printer support' CONFIG_PRINTER $CONFIG_PARPORT
   tristate 'SUNW,envctrl support' CONFIG_ENVCTRL
 fi
 endmenu
