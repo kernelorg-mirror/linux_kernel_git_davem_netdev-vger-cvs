@@ -409,13 +409,14 @@ extern struct pgtable_cache_struct {
 	unsigned long *pte_cache;
 	unsigned long pgtable_cache_sz;
 } quicklists;
+#else
+#include <asm/smp.h>
+#define quicklists cpu_data[smp_processor_id()]
+#endif
 #define pgd_quicklist (quicklists.pgd_cache)
 #define pmd_quicklist ((unsigned long *)0)
 #define pte_quicklist (quicklists.pte_cache)
 #define pgtable_cache_size (quicklists.pgtable_cache_sz)
-#else
-#error Pgtable caches have to be per-CPU, so that no locking is needed.
-#endif
 
 extern __inline__ pgd_t *get_pgd_slow(void)
 {

@@ -28,7 +28,9 @@ extern void show_net_buffers(void);
 
 struct thread_struct * original_pcb_ptr;
 
+#ifndef __SMP__
 struct pgtable_cache_struct quicklists;
+#endif
 
 void __bad_pmd(pgd_t *pgd)
 {

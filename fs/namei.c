@@ -27,6 +27,7 @@
 #include <asm/uaccess.h>
 #include <asm/unaligned.h>
 #include <asm/semaphore.h>
+#include <asm/spinlock.h>
 #include <asm/namei.h>
 #include <asm/xstat.h>
 
@@ -81,7 +82,7 @@
 
 char * getname_quicklist = NULL;
 int getname_quickcount = 0;
-struct semaphore getname_quicklock = MUTEX;
+spinlock_t getname_quicklock = SPIN_LOCK_UNLOCKED;
 
 /* Tuning: increase locality by reusing same pages again...
  * if getname_quicklist becomes too long on low memory machines, either a limit
@@ -91,7 +92,7 @@ struct semaphore getname_quicklock = MUTEX;
 static inline char * get_page(void)
 {
 	char * res;
-	down(&getname_quicklock);
+	spin_lock(&getname_quicklock);
 	res = getname_quicklist;
 	if (res) {
 #ifdef DEBUG
@@ -105,20 +106,20 @@ static inline char * get_page(void)
 		getname_quicklist = *(char**)res;
 		getname_quickcount--;
 	}
-	else
+	spin_unlock(&getname_quicklock);
+	if (!res)
 		res = (char*)__get_free_page(GFP_KERNEL);
-	up(&getname_quicklock);
 	return res;
 }
 
 inline void putname(char * name)
 {
 	if (name) {
-		down(&getname_quicklock);
+		spin_lock(&getname_quicklock);
 		*(char**)name = getname_quicklist;
 		getname_quicklist = name;
 		getname_quickcount++;
-		up(&getname_quicklock);
+		spin_unlock(&getname_quicklock);
 	}
 	/* if a getname_quicklist limit is necessary to introduce, call
 	 * free_page((unsigned long) name);
