@@ -88,7 +88,7 @@ C_LABEL(cputypvar):
 
 C_LABEL(cputypvallen) = C_LABEL(cputypvar) - C_LABEL(cputypval)
 
-/* This hold the prom-interface-version number for either v0 or v2. */
+/* This hold the prom-interface-version number for v0, v2, or v3. */
 
 	.align 4
 	.globl 	C_LABEL(prom_iface_vers)
@@ -492,6 +492,10 @@ C_LABEL(trapbase):
 
 	.skip 4096
 
+/* This was the only reasonable way I could think of to properly align
+ * these page-table data structures.
+ */
+
 	.globl C_LABEL(pg0)
 	.globl C_LABEL(empty_bad_page)
 	.globl C_LABEL(empty_bad_page_table)
@@ -505,13 +509,13 @@ C_LABEL(empty_zero_page):		.skip 0x1000
 
 
 /* Cool, here we go. Pick up the romvec pointer in %o0 and stash it in
-   %g7 and at _prom_vector_p. And also quickly check whether we are on
-   a v0 or v2 prom.
+   %g7 and at prom_vector_p. And also quickly check whether we are on
+   a v0, v2, or v3 prom.
 */
 
 gokernel:	or	%g0, %o0, %g7
 		sethi	%hi( C_LABEL(prom_vector_p) ), %g1
-		st	%o0, [%g1 + %lo( C_LABEL(prom_vector_p) )]   ! we will need it later
+		st	%o0, [%g1 + %lo( C_LABEL(prom_vector_p) )]
 		rd	%psr, %l2
 		rd	%wim, %l3
 		rd	%tbr, %l4
@@ -526,7 +530,7 @@ gokernel:	or	%g0, %o0, %g7
 #endif /* I will be soon... */
 
 /* Acquire boot time privileged register values, this will help debugging.
- * I figure out and store nwindows later on.
+ * I figure out and store nwindows and nwindowsm1 later on.
  */
 
 nosmp:		sethi	%hi( C_LABEL(boot_psr) ), %l1
@@ -538,11 +542,7 @@ nosmp:		sethi	%hi( C_LABEL(boot_psr) ), %l1
 		sethi	%hi( C_LABEL(boot_smp_ptr) ), %l1
 		st	%l5, [%l1 + %lo( C_LABEL(boot_smp_ptr) )]
 
-		or	%g0, %o0, %g7
-		sethi	%hi( C_LABEL(prom_vector_p) ), %g5
-		st	%o0, [%g5 + %lo( C_LABEL(prom_vector_p) )]   ! we will need it later
-
-		ld	[%g7 + 0x4], %o3
+		ld	[%o0 + 0x4], %o3
 		subcc	%o3, 0x2, %g0			! a v2 prom?
 		be	found_v2
 		nop
@@ -580,13 +580,13 @@ found_v2:
 not_v2:
 
 /* Get the machine type via the mysterious romvec node operations.
- * Here we can find out whether we are on a sun4 sun4c, sun4m, or
- * a sun4m. The "nodes" are set up as a bunch of n-ary trees which
- * you can traverse to get information about devices and such. The
- * information acquisition happens via the node-ops which are defined
- * in the linux_openprom.h header file. Of particular interest is the
- * 'nextnode(int node)' function as it does the smart thing when
- * presented with a value of '0', it gives you the first node in the
+ * Here we can find out whether we are on a sun4, sun4c, sun4m, 
+ * sun4d, or a sun4e. The "nodes" are set up as a bunch of n-ary trees 
+ * which you can traverse to get information about devices and such.
+ * The information acquisition happens via the node-ops which are
+ * defined in the openprom.h header file. Of particular interest
+ * is the 'nextnode(int node)' function as it does the smart thing when
+ * presented with a value of '0', it gives you the root node in the
  * tree. These node integers probably offset into some internal prom
  * pointer table the openboot has. It's completely undocumented, so
  * I'm not about to go sifting through the prom address space, but may
@@ -600,7 +600,7 @@ not_v2:
 		call 	%l0
 		or	%g0, %g0, %o0		! next_node(0) = first_node
 
-		sethi	%hi( C_LABEL(cputypvar) ), %o1	! first node has cpu-arch
+		sethi	%hi( C_LABEL(cputypvar) ), %o1	! First node has cpu-arch
 		or	%o1, %lo( C_LABEL(cputypvar) ), %o1
 		sethi	%hi( C_LABEL(cputypval) ), %o2	! information, the string
 		or	%o2, %lo( C_LABEL(cputypval) ), %o2
@@ -611,21 +611,21 @@ not_v2:
 						! to a buf where above string
 						! will get stored by the prom.
 
-		sethi	%hi( C_LABEL(cputypval) ), %o2	! better safe than sorry
+		sethi	%hi( C_LABEL(cputypval) ), %o2	! Better safe than sorry
 		or	%o2, %lo( C_LABEL(cputypval) ), %o2
 		ldub	[%o2 + 0x4], %o0
-		subcc	%o0, 'c', %g0		! we already know we are not
+		subcc	%o0, 'c', %g0		! We already know we are not
 		be	is_sun4c		! on a plain sun4 because of
 		nop				! the check for 0x4000 in %o0
 		subcc	%o0, 'm', %g0		! at start:
 		be	is_sun4m
 		nop
-		b	no_sun4d_here		! god bless the person who
-		nop				! tried to run this on sun4d
+		b	no_sun4d_here		! God bless the person who
+		nop				! tried to run this on sun4d.
 
 is_sun4m:
-is_sun4c:					! OK, this is a sun4c, yippie
-		or 	%g0, %g7, %g6		! load up the promvec offsets
+is_sun4c:					! OK, this is either a sun4c
+		or 	%g0, %g7, %g6		! or a sun4m, load up the promvec.
 		sethi	%hi(prom_magic), %g5   	! magic mushroom :>
 		st	%g6, [%g5 + %lo(prom_magic)]
 		add	%g7, 0x4, %g6
@@ -781,6 +781,8 @@ rest_of_boot:
  * show-time!
  */
 
+/* I think this song and dance is only necessary on Sparc V8's and above. */
+
 		sethi	%hi(1f), %g1
 		or	%g1, %lo(1f), %g1
 		jmp	%g1
@@ -805,9 +807,9 @@ rest_of_boot:
 
 		rd	%psr, %g3
 		andn	%g3, PSR_ET, %g3
-		wr	%g3, 0x0, %psr		! make sure traps are off
-						! before we play around
-		WRITE_PAUSE			! no guarantees until 3 insns
+		wr	%g3, 0x0, %psr		! Make sure traps are off
+						! before we play around.
+		WRITE_PAUSE			! No guarantees until 3 insns.
 
 
 		wr	%g0, 0x0, %wim		! magical invalid window reg
@@ -818,7 +820,7 @@ rest_of_boot:
 		wr	%g2, 0x0, %psr
 		WRITE_PAUSE
 
-		wr	%g0, 0x2, %wim		! window 1 invalid
+		wr	%g0, 0x2, %wim		! Make window 1 invalid.
 		WRITE_PAUSE
 
 		or	%g0, 0x1, %g1
@@ -830,7 +832,7 @@ rest_of_boot:
 		set	( C_LABEL(init_user_stack) + 4092 - 96 - 96 - 80), %fp
 		set	( C_LABEL(init_user_stack) + 4092 - 96 ), %sp
 
-/* now our stack is set up similarly to the way it is on the i386 */
+/* Now our stack is set up similarly to the way it is on the i386. */
 
 		rd	%psr, %l0
 		wr	%l0, PSR_ET, %psr
@@ -862,6 +864,8 @@ rest_of_boot:
 		st	%g2, [%g3 + %lo( C_LABEL(kernel_data_len) )]
 		or	%g0, %g0, %g1
 
+/* Friggin' bzero() kludge. */
+
 1:	
 		st	%g0, [%o0]
 		add	%o0, 0x4, %o0
@@ -870,7 +874,7 @@ rest_of_boot:
 		nop
 
 /* Compute NWINDOWS and stash it away. Now uses %wim trick explained
- * in the V8 manual. Ok, this method seems to work, sparc is cool...
+ * in the V8 manual. Ok, this method seems to work, Sparc is cool...
  */
 
 		sethi	%hi(0xffffffff), %g1
@@ -910,15 +914,17 @@ rest_of_boot:
 
 		sethi	%hi( C_LABEL(prom_vector_p) ), %g5
 		call	C_LABEL(init_prom)
-		ld	[%g5 + %lo( C_LABEL(prom_vector_p) )], %o0   /* delay slot */
+		ld	[%g5 + %lo( C_LABEL(prom_vector_p) )], %o0
 
 		call 	C_LABEL(start_kernel)
 		nop
 	
+/* We should not get here. */
+
 		call	halt_me
 		nop
 
-/* There, happy now adrian? */
+/* There, happy now Adrian? */
 
 no_sun4d_here:
 		ld	[%g7 + 0x68], %o1
@@ -930,8 +936,8 @@ no_sun4d_here:
 
 halt_me:
 		ld	[%g7 + 0x74], %o0
-		call	%o0			! get us out of here...
-		nop				! apparently solaris is better
+		call	%o0			! Get us out of here...
+		nop				! Apparently Solaris is better.
 
 	.data
 	.align 4
@@ -949,7 +955,7 @@ prom_magic:  		.skip 4			! magic mushroom, beware...
 prom_rom_vers: 		.skip 4			! interface version (v0 or v2)
 prom_pluginvers:	.skip 4			! XXX help help help ???
 prom_revision:		.skip 4			! PROM revision (ie. 1.4)
-prom_halt:		.skip 4			! void halt(void)  solaris friend
+prom_halt:		.skip 4			! void halt(void)  Solaris friend
 prom_eval:		.skip 4			! void eval(int len, char* string)
 prom_v0bootline:	.skip 4			! boot command line
 prom_v0mem_desc:	.skip 4			! V0 memory descriptor list ptr.
@@ -958,7 +964,7 @@ prom_printf:		.skip 4			! minimal printf()
 
 /* The prom_abort pointer MUST be mapped in all contexts, because if you
  * don't then if a user process is running when you press the abort key
- * sequence, all sorts of bad things can happen
+ * sequence, all sorts of bad things can happen.
  */
 
 prom_abort:		.skip 4		! L1-A magic cookie
