@@ -57,6 +57,10 @@ IPV4_OBJS += syncookies.o
 # module not supported, because it would be too messy.
 endif
 
+ifeq ($(CONFIG_IP_PNP),y)
+IPV4_OBJS += ipconfig.o
+endif
+
 ifdef CONFIG_INET
 O_OBJS := $(IPV4_OBJS)
 OX_OBJS := $(IPV4X_OBJS)
