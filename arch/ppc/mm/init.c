@@ -33,16 +33,18 @@
 #include <linux/swap.h>
 #include <linux/stddef.h>
 #include <linux/vmalloc.h>
+#include <linux/init.h>
+#ifdef CONFIG_BLK_DEV_INITRD
+#include <linux/blk.h>		/* for initrd_* */
+#endif
+
 #include <asm/prom.h>
 #include <asm/io.h>
 #include <asm/mmu_context.h>
 #include <asm/pgtable.h>
 #include <asm/mmu.h>
 #include <asm/residual.h>
-#include <linux/init.h>
-#ifdef CONFIG_BLK_DEV_INITRD
-#include <linux/blk.h>		/* for initrd_* */
-#endif
+#include <asm/uaccess.h>
 #ifdef CONFIG_8xx
 #include <asm/8xx_immap.h>
 #endif
@@ -149,7 +151,8 @@ unsigned long empty_bad_page_table;
 
 pte_t * __bad_pagetable(void)
 {
-	memset((void *)empty_bad_page_table, 0, PAGE_SIZE);
+	/*memset((void *)empty_bad_page_table, 0, PAGE_SIZE);*/
+	__clear_user(empty_bad_page_table, PAGE_SIZE);
 	return (pte_t *) empty_bad_page_table;
 }
 
@@ -157,7 +160,8 @@ unsigned long empty_bad_page;
 
 pte_t __bad_page(void)
 {
-	memset((void *)empty_bad_page, 0, PAGE_SIZE);
+	/*memset((void *)empty_bad_page, 0, PAGE_SIZE);*/
+	__clear_user(empty_bad_page, PAGE_SIZE);
 	return pte_mkdirty(mk_pte(empty_bad_page, PAGE_SHARED));
 }
 
@@ -749,7 +753,8 @@ void
 local_flush_tlb_all(void)
 {
 #ifndef CONFIG_8xx
-	memset(Hash, 0, Hash_size);
+	__clear_user(Hash, Hash_size);
+	/*memset(Hash, 0, Hash_size);*/
 	_tlbia();
 #else
 	asm volatile ("tlbia" : : );
@@ -915,7 +920,8 @@ __initfunc(static void *MMU_get_page(void))
 	} else {
 		p = find_mem_piece(PAGE_SIZE, PAGE_SIZE);
 	}
-	memset(p, 0, PAGE_SIZE);
+	/*memset(p, 0, PAGE_SIZE);*/
+	__clear_user(p, PAGE_SIZE);
 	return p;
 }
 
@@ -1398,7 +1404,9 @@ __initfunc(static void hash_init(void))
 	       ramsize >> 20, Hash_size >> 10, Hash);
 	if ( Hash_size )
 	{
-		memset(Hash, 0, Hash_size);
+		/*memset(Hash, 0, Hash_size);*/
+		__clear_user(Hash, Hash_size);
+		
 		Hash_end = (PTE *) ((unsigned long)Hash + Hash_size);
 
 		/*
