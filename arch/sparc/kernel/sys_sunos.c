@@ -1,4 +1,4 @@
-/* $Id: sys_sunos.c,v 1.54 1996-10-11 20:37:09 ecd Exp $
+/* $Id: sys_sunos.c,v 1.55 1996-10-11 21:16:29 davem Exp $
  * sys_sunos.c: SunOS specific syscall compatibility support.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -1167,6 +1167,8 @@ asmlinkage int sunos_accept(int fd, struct sockaddr *sa, int *addrlen)
 }
 
 #define SUNOS_SV_INTERRUPT 2
+
+extern asmlinkage int sys_sigaction(int, const struct sigaction *, struct sigaction *);
 
 asmlinkage int sunos_sigaction(int signum, const struct sigaction *action,
 	struct sigaction *oldaction)
