@@ -17,9 +17,9 @@
  the Free Software Foundation, 675 Mass Ave, Cambridge, MA 02139, USA.
 
  *
- * $Source: /vger/u4/cvs/linux/drivers/char/ftape/lowlevel/ftape-rw.c,v $
- * $Revision: 1.1 $
- * $Date: 1997/11/30 04:14:37 $
+ * $Source: /homes/cvs/ftape-stacked/ftape/lowlevel/ftape-rw.c,v $
+ * $Revision: 1.7 $
+ * $Date: 1997/10/28 14:26:49 $
  *
  *      This file contains some common code for the segment read and
  *      segment write routines for the QIC-117 floppy-tape driver for

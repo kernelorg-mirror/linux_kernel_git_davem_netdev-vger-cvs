@@ -16,9 +16,9 @@
  the Free Software Foundation, 675 Mass Ave, Cambridge, MA 02139, USA.
 
  *
- * $Source: /vger/u4/cvs/linux/drivers/char/ftape/zftape/zftape-read.c,v $
- * $Revision: 1.1 $
- * $Date: 1997/11/30 04:14:47 $
+ * $Source: /homes/cvs/ftape-stacked/ftape/zftape/zftape-read.c,v $
+ * $Revision: 1.2 $
+ * $Date: 1997/10/05 19:19:06 $
  *
  *      This file contains the high level reading code
  *      for the QIC-117 floppy-tape driver for Linux.

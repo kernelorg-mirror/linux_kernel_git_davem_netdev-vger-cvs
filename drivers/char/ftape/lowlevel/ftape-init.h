@@ -20,9 +20,9 @@
  the Free Software Foundation, 675 Mass Ave, Cambridge, MA 02139, USA.
 
  *
- * $Source: /vger/u4/cvs/linux/drivers/char/ftape/lowlevel/ftape-init.h,v $
- * $Revision: 1.1 $
- * $Date: 1997/11/30 04:14:34 $
+ * $Source: /homes/cvs/ftape-stacked/ftape/lowlevel/ftape-init.h,v $
+ * $Revision: 1.2 $
+ * $Date: 1997/10/05 19:18:16 $
  *
  * This file contains the definitions for the interface to 
  * the Linux kernel for floppy tape driver ftape.
