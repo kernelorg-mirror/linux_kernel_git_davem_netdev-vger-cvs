@@ -23,7 +23,7 @@
 	/* SunOS getpid() returns pid in %o0 and ppid in %o1 */
 	.globl	C_LABEL(sunos_getpid)
 C_LABEL(sunos_getpid):
-	save	%sp, STACKFRAME_SZ, %sp
+	save	%sp, -STACKFRAME_SZ, %sp
 	call	C_LABEL(sys_getpid)
 	nop
 
