@@ -446,6 +446,7 @@ extern struct sparc_phys_banks sp_banks[SPARC_PHYS_BANKS];
 extern unsigned long eintstack, intstack;
 
 /* This code was soooo krufty, I have to rewrite this now! XXX */
+extern unsigned long start;
 
 #define DEBUG_PAGING
 unsigned long
@@ -592,6 +593,10 @@ sun4c_paging_init(unsigned long start_mem, unsigned long end_mem)
 		if(((unsigned long) pg_table) == start_mem)
 			start_mem += SUN4C_PAGE_TABLE_SIZE;
 		/* Make text pages not writable */
+		if((addr >= (unsigned long) (&start)) && 
+		   (addr < (unsigned long) (&swapper_pg_dir)))
+			put_pte(addr, (get_pte(addr) & (~(PTE_W | PTE_NC))));
+
 		if((addr > (unsigned long) (&empty_zero_page)) &&
 		   (addr < (unsigned long) (&etext)))
 			put_pte(addr, (get_pte(addr) & (~(PTE_W | PTE_NC))));
