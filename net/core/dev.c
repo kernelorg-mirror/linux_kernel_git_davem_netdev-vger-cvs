@@ -453,11 +453,8 @@ void dev_clear_fastroute(struct device *dev)
 		dev_do_clear_fastroute(dev);
 	} else {
 		read_lock_bh(&dev_base_lock);
-		for (dev = dev_base; dev; dev = dev->next) {
-			read_unlock_bh(&dev_base_lock);
+		for (dev = dev_base; dev; dev = dev->next)
 			dev_do_clear_fastroute(dev);
-			read_lock_bh(&dev_base_lock);
-		}
 		read_unlock_bh(&dev_base_lock);
 	}
 }
@@ -2016,7 +2013,6 @@ __initfunc(int net_dev_init(void))
 	 */
 
 	dp = &dev_base;
-	write_lock_bh(&dev_base_lock);
 	while ((dev = *dp) != NULL) {
 		dev->iflink = -1;
 		if (dev->init && dev->init(dev)) {
@@ -2026,15 +2022,12 @@ __initfunc(int net_dev_init(void))
 			*dp = dev->next;
 		} else {
 			dp = &dev->next;
-			write_unlock_bh(&dev_base_lock);
 			dev->ifindex = dev_new_index();
-			write_lock_bh(&dev_base_lock);
 			if (dev->iflink == -1)
 				dev->iflink = dev->ifindex;
 			dev_init_scheduler(dev);
 		}
 	}
-	write_unlock_bh(&dev_base_lock);
 
 #ifdef CONFIG_PROC_FS
 	proc_net_register(&proc_net_dev);
