@@ -1,10 +1,10 @@
 /*
  *
- * Hardware accelerated Matrox Millenium I, II, Mystique
+ * Hardware accelerated Matrox Millenium I, II, Mystique and G200
  *
  * (c) 1998 Petr Vandrovec <vandrove@vc.cvut.cz>
  *
- * Version: 0.01 1998/10/21 
+ * Version: 1.3 1998/10/28 
  *
  * MTRR stuff: 1998 Tom Rini <tmrini@ntplx.net>
  *
@@ -32,13 +32,18 @@
  *               "Paul Womar" <Paul@pwomar.demon.co.uk>
  *               "Ryuichi Oikawa" <roikawa@rr.iiij4u.or.jp>
  *               "Owen Waller" <O.Waller@ee.qub.ac.uk>
- *                     PPC betatesting (still unsuccessful :-( )
- *
+ *                     PPC betatesting 
+ *                     
  * (following author is not in any relation with this code, but his code
  *  is included in this driver)
  *
  * Based on framebuffer driver for VBE 2.0 compliant graphic boards
  *     (c) 1998 Gerd Knorr <kraxel@cs.tu-berlin.de>
+ *
+ * (following author is not in any relation with this code, but his ideas
+ *  were used when writting this driver)
+ *
+ *		 FreeVBE/AF (Matrox), "Shawn Hargreaves" <shawn@talula.demon.co.uk>
  *
  */ 
 #include <linux/config.h>
@@ -81,8 +86,14 @@
 #define dprintk(X...)
 #endif
 
-#ifndef PCI_DEVICE_ID_MATROX_G200
-#define PCI_DEVICE_ID_MATROX_G200	0x0521
+#ifndef PCI_SS_VENDOR_ID_SIEMENS_NIXDORF
+#define PCI_SS_VENDOR_ID_SIEMENS_NIXDORF	0x110A
+#endif
+#ifndef PCI_SS_VENDOR_ID_MATROX
+#define PCI_SS_VENDOR_ID_MATROX		PCI_VENDOR_ID_MATROX
+#endif
+#ifndef PCI_DEVICE_ID_MATROX_G200_AGP
+#define PCI_DEVICE_ID_MATROX_G200_AGP	0x0521
 #endif
 #ifndef PCI_DEVICE_ID_MATROX_G100
 #define PCI_DEVICE_ID_MATROX_G100	0x1000
@@ -91,13 +102,25 @@
 #define PCI_DEVICE_ID_MATROX_G100_AGP	0x1001
 #endif
 
+#ifndef PCI_SS_ID_MATROX_PRODUCTIVA_G100_AGP
+#define PCI_SS_ID_MATROX_UNSPECIFIED		0xFF00
+#define PCI_SS_ID_MATROX_PRODUCTIVA_G100_AGP	0xFF01
+#define PCI_SS_ID_MATROX_MYSTIQUE_G200_AGP	0xFF02
+#define PCI_SS_ID_MATROX_MILLENIUM_G200_AGP	0xFF03
+#define PCI_SS_ID_MATROX_MARVEL_G200_AGP	0xFF04
+#define PCI_SS_ID_MATROX_MGA_G100_PCI		0xFF05
+#define PCI_SS_ID_MATROX_MGA_G100_AGP		0x1001
+#define PCI_SS_ID_SIEMENS_MGA_G100_AGP		0x001E /* 30 */
+#define PCI_SS_ID_SIEMENS_MGA_G200_AGP		0x0032 /* 50 */
+#endif
+
 #define MX_VISUAL_TRUECOLOR	FB_VISUAL_DIRECTCOLOR
 #define MX_VISUAL_DIRECTCOLOR	FB_VISUAL_TRUECOLOR
 #define MX_VISUAL_PSEUDOCOLOR	FB_VISUAL_PSEUDOCOLOR
 
 #define CNVT_TOHW(val,width) ((((val)<<(width))+0x7FFF-(val))>>16)
 
-/* G100 and Mystique have (almost) same DAC */
+/* G100, G200 and Mystique have (almost) same DAC */
 #undef NEED_DAC1064
 #if defined(CONFIG_FB_MATROX_MYSTIQUE) || defined(CONFIG_FB_MATROX_G100)
 #define NEED_DAC1064 1
@@ -132,7 +155,7 @@ struct matrox_fb_info;
 
 #define MATROX_2MB_WITH_4MB_ADDON
 
-struct matrox_DAC1064_limit {
+struct matrox_pll_features {
 	unsigned int	vco_freq_min;	
 	unsigned int	ref_freq;
 	unsigned int	feed_div_min;
@@ -140,6 +163,14 @@ struct matrox_DAC1064_limit {
 	unsigned int	in_div_min;
 	unsigned int	in_div_max;
 	unsigned int	post_shift_max;
+};
+
+struct matrox_DAC1064_features {
+	u_int8_t	xvrefctrl;
+};
+
+struct matrox_accel_features {
+	int		has_cacheflush;
 };
 
 /* current hardware status */
@@ -211,7 +242,7 @@ struct matrox_switch {
 	int	(*preinit)(WPMINFO struct matrox_hw_state*);
 	void	(*reset)(WPMINFO struct matrox_hw_state*);
 	int	(*init)(CPMINFO struct matrox_hw_state*, struct my_timming*);
-	void	(*restore)(CPMINFO struct matrox_hw_state*, struct matrox_hw_state*);
+	void	(*restore)(WPMINFO struct matrox_hw_state*, struct matrox_hw_state*, struct display*);
 };
 
 struct matrox_fb_info {
@@ -248,14 +279,15 @@ struct matrox_fb_info {
 	struct matrox_switch*	hw_switch;
 	int		currcon;
 
-	union {
-		struct matrox_DAC1064_limit DAC1064;
-		} limits;
+	struct {
+		struct matrox_pll_features pll;
+		struct matrox_DAC1064_features DAC1064;
+		struct matrox_accel_features accel;
+		} features;
 
 	int			interleave;
 	int			millenium;
 	int			milleniumII;
-	int			mystique;
 	struct {
 		int		cfb4;
 		const int*	vxres;
@@ -273,8 +305,21 @@ struct matrox_fb_info {
 		int		nobios;
 		int		nopciretry;
 		int		inverse;
+		int		hwcursor;
+
 		int		accelerator;
+		int		video64bits;
 			      } devflags;
+	struct display_switch	dispsw;
+#ifdef CONFIG_FB_MATROX_MILLENIUM
+	struct {
+		unsigned int x;
+		unsigned int y;
+		unsigned int w;
+		unsigned int h;
+		volatile unsigned int mode;
+			      } cursor;
+#endif
 #if defined(FBCON_HAS_CFB16) || defined(FBCON_HAS_CFB24) || defined(FBCON_HAS_CFB32)
 	union {
 #ifdef FBCON_HAS_CFB16
@@ -606,6 +651,7 @@ struct matrox_fb_info {
 #define DAC1064_XVREFCTRL	0x18
 #define      DAC1064_XVREFCTRL_INTERNAL		0x3F
 #define      DAC1064_XVREFCTRL_EXTERNAL		0x00
+#define      DAC1064_XVREFCTRL_G100_DEFAULT	0x03
 #define M1064_XMULCTRL		0x19
 #define      M1064_XMULCTRL_DEPTH_8BPP		0x00	/* 8 bpp paletized */
 #define      M1064_XMULCTRL_DEPTH_15BPP_1BPP	0x01	/* 15 bpp paletized + 1 bpp overlay */
@@ -697,7 +743,7 @@ struct matrox_fb_info {
 #define M_OPMODE_4BPP	(M_OPMODE_DMA_LE | M_OPMODE_DIR_LE | M_OPMODE_DMA_BLIT)	/* TODO */
 #define M_OPMODE_8BPP	(M_OPMODE_DMA_BE_8BPP  | M_OPMODE_DIR_BE_8BPP  | M_OPMODE_DMA_BLIT)
 #define M_OPMODE_16BPP	(M_OPMODE_DMA_BE_16BPP | M_OPMODE_DIR_BE_16BPP | M_OPMODE_DMA_BLIT)
-#define M_OPMODE_24BPP	(M_OPMODE_DMA_BE_32BPP | M_OPMODE_DIR_BE_32BPP | M_OPMODE_DMA_BLIT)	/* TODO, ?32 */
+#define M_OPMODE_24BPP	(M_OPMODE_DMA_BE_8BPP | M_OPMODE_DIR_BE_8BPP | M_OPMODE_DMA_BLIT)	/* TODO, ?32 */
 #define M_OPMODE_32BPP	(M_OPMODE_DMA_BE_32BPP | M_OPMODE_DIR_BE_32BPP | M_OPMODE_DMA_BLIT)
 #else
 #error "Byte ordering have to be defined. Cannot continue."
@@ -737,15 +783,6 @@ static void WaitTillIdle(const struct matrox_fb_info* minfo) {
 #define isInterleave(x)  (0)
 #define isMillenium(x)	 (0)
 #define isMilleniumII(x) (0)
-#endif
-#ifdef CONFIG_FB_MATROX_MYSTIQUE
-#if !defined(CONFIG_FB_MATROX_MILLENIUM) && !defined(CONFIG_FB_MATROX_G100)
-#define isMystique(x)	 (1)	/* mystique is always mystique */
-#else
-#define isMystique(x)	 (x->mystique)
-#endif
-#else
-#define isMystique(x)	 (0)
 #endif
 
 static void matrox_cfbX_init(struct matrox_fb_info* minfo) {
@@ -1322,6 +1359,75 @@ static void matrox_cfbX_clear_margins(struct vc_data* conp, struct display* p, i
 	}
 }
 
+#ifdef CONFIG_FB_MATROX_MILLENIUM
+static void outTi3026(CPMINFO int reg, int val) {
+	mga_outb(M_RAMDAC_BASE+TVP3026_INDEX, reg);
+	mga_outb(M_RAMDAC_BASE+TVP3026_X_DATAREG, val);
+}
+
+static int inTi3026(CPMINFO int reg) {
+	mga_outb(M_RAMDAC_BASE+TVP3026_INDEX, reg);
+	return mga_inb(M_RAMDAC_BASE+TVP3026_X_DATAREG);
+}
+
+#define POS3026_XCURCTRL	20
+
+static void matroxfb_ti3026_cursor(struct display* p, int mode, int x, int y) {
+	MINFO_FROM_DISP(p);
+
+	if (mode == CM_ERASE) {
+		outTi3026(PMINFO TVP3026_XCURCTRL, ACCESS_FBINFO(currenthw->DACreg[POS3026_XCURCTRL]) & ~3);
+		return;
+	}
+	x *= fontwidth(p);
+	y *= fontheight(p);
+	y -= p->var.yoffset;
+	if ((x != ACCESS_FBINFO(cursor.x)) || (y != ACCESS_FBINFO(cursor.y))) {
+		ACCESS_FBINFO(cursor.x) = x;
+		ACCESS_FBINFO(cursor.y) = y;
+		x += 64;
+		y += 64;
+		outTi3026(PMINFO TVP3026_XCURCTRL, ACCESS_FBINFO(currenthw->DACreg[POS3026_XCURCTRL]) & ~3);
+		mga_outb(M_RAMDAC_BASE+TVP3026_CURPOSXL, x);
+		mga_outb(M_RAMDAC_BASE+TVP3026_CURPOSXH, x >> 8);
+		mga_outb(M_RAMDAC_BASE+TVP3026_CURPOSYL, y);
+		mga_outb(M_RAMDAC_BASE+TVP3026_CURPOSYH, y >> 8);
+	}
+	outTi3026(PMINFO TVP3026_XCURCTRL, ACCESS_FBINFO(currenthw->DACreg[POS3026_XCURCTRL]) | 2);
+}
+#undef POS3026_XCURCTRL
+
+static void matroxfb_ti3026_createcursor(WPMINFO int w, int h) {
+	u_int32_t xline;
+	int i;
+
+	ACCESS_FBINFO(cursor.w) = w;
+	ACCESS_FBINFO(cursor.h) = h;
+	xline = (~0) << (32 - ACCESS_FBINFO(cursor.w));
+	mga_outb(M_RAMDAC_BASE+TVP3026_INDEX, 0);
+	for (i = 0; i < ACCESS_FBINFO(cursor.h); i++) {
+		mga_outb(M_RAMDAC_BASE+TVP3026_CURRAMDATA, xline >> 24);
+		mga_outb(M_RAMDAC_BASE+TVP3026_CURRAMDATA, xline >> 16);
+		mga_outb(M_RAMDAC_BASE+TVP3026_CURRAMDATA, xline >> 8);
+		mga_outb(M_RAMDAC_BASE+TVP3026_CURRAMDATA, xline);
+		mga_outb(M_RAMDAC_BASE+TVP3026_CURRAMDATA, 0);
+		mga_outb(M_RAMDAC_BASE+TVP3026_CURRAMDATA, 0);
+		mga_outb(M_RAMDAC_BASE+TVP3026_CURRAMDATA, 0);
+		mga_outb(M_RAMDAC_BASE+TVP3026_CURRAMDATA, 0);
+	}
+	i *= 8;
+	for (; i < 512; i++)
+		mga_outb(M_RAMDAC_BASE+TVP3026_CURRAMDATA, 0);
+	for (i = 0; i < 512; i++) 
+		mga_outb(M_RAMDAC_BASE+TVP3026_CURRAMDATA, 0xFF);
+}
+	
+static int matroxfb_ti3026_setfont(struct display* p, int width, int height) {
+	matroxfb_ti3026_createcursor(PMXINFO(p) width, height);
+	return 0;
+}
+#endif
+
 #define matrox_cfb16_revc matrox_cfbX_revc
 #define matrox_cfb24_revc matrox_cfbX_revc
 #define matrox_cfb32_revc matrox_cfbX_revc
@@ -1456,7 +1562,14 @@ static void initMatrox(WPMINFO int con, struct display* p) {
 		}
 		dprintk(KERN_INFO "matroxfb: now accelerated\n");
 	}
-	p->dispsw = swtmp;
+	memcpy(&ACCESS_FBINFO(dispsw), swtmp, sizeof(ACCESS_FBINFO(dispsw)));
+	p->dispsw = &ACCESS_FBINFO(dispsw);
+#ifdef CONFIG_FB_MATROX_MILLENIUM
+	if (isMillenium(MINFO) && ACCESS_FBINFO(devflags.hwcursor)) {
+		ACCESS_FBINFO(dispsw.cursor) = matroxfb_ti3026_cursor;
+		ACCESS_FBINFO(dispsw.set_font) = matroxfb_ti3026_setfont;
+	}
+#endif
 }
 
 /* --------------------------------------------------------------------- */
@@ -1572,7 +1685,7 @@ static int matroxfb_get_final_bppShift(CPMINFO int bpp) {
 	bppshft2 = bpp;
 	if (isInterleave(MINFO))
 		bppshft2 >>= 1;
-	if (isMystique(MINFO))
+	if (ACCESS_FBINFO(devflags.video64bits))
 		bppshft2 >>= 1;
 	return bppshft2;
 }
@@ -1639,16 +1752,6 @@ static int inDAC1064(CPMINFO int reg) {
 #endif
 
 #ifdef CONFIG_FB_MATROX_MILLENIUM
-static void outTi3026(CPMINFO int reg, int val) {
-	mga_outb(M_RAMDAC_BASE+TVP3026_INDEX, reg);
-	mga_outb(M_RAMDAC_BASE+TVP3026_X_DATAREG, val);
-}
-
-static int inTi3026(CPMINFO int reg) {
-	mga_outb(M_RAMDAC_BASE+TVP3026_INDEX, reg);
-	return mga_inb(M_RAMDAC_BASE+TVP3026_X_DATAREG);
-}
-
 static const unsigned char DACseq[] =
 { TVP3026_XLATCHCTRL, TVP3026_XTRUECOLORCTRL, 
   TVP3026_XMUXCTRL, TVP3026_XCLKCTRL, 
@@ -1683,112 +1786,129 @@ static const unsigned char MGADACbpp32[] =
   0xFF, 0xFF, 0xFF, 0xFF,
   TVP3026_XCOLKEYCTRL_ZOOM1, 
   0x00, 0x00, TVP3026_XCURCTRL_DIS };
+#endif	/* CONFIG_FB_MATROX_MILLENIUM */
 
-#define TI_MIN_VCO_FREQ	110000
-#define TI_MAX_VCO_FREQ 220000
-#define TI_REF_FREQ     114545
-#define TI_MAX_MCLK_FREQ 70000
+static int PLL_calcclock(CPMINFO unsigned int freq, unsigned int fmax, unsigned int* in, unsigned int* feed, unsigned int* post) {
+	unsigned int bestdiff = ~0;
+	unsigned int bestvco = 0;
+	unsigned int fxtal = ACCESS_FBINFO(features.pll.ref_freq);
+	unsigned int fwant;
+	int p;
 
-static unsigned int Ti3026_calcclock(unsigned int f_out, unsigned int f_max, unsigned int* m, unsigned int* n, unsigned int* p) {
-	unsigned int inc_m;
-	unsigned int calc_m;
-	unsigned int m_err;
-	int best_m;
-	int best_n = 3;
+	fwant = freq;
 
-	if (f_out < TI_MIN_VCO_FREQ/8)
-		f_out = TI_MIN_VCO_FREQ/8;
-	if (f_out > f_max)
-		f_out = f_max;
-	for (*p = 0; *p < 3 && f_out < TI_MIN_VCO_FREQ; (*p)++)
-		f_out *= 2;
-	inc_m = (f_out*8192) / TI_REF_FREQ;
-	best_m = calc_m = 3*inc_m;
-	m_err = 16384;
-	for (*n = 3; *n <= 25; (*n)++, calc_m += inc_m) {
-		int frac;
+#ifdef DEBUG
+	printk(KERN_ERR "post_shift_max: %d\n", ACCESS_FBINFO(features.pll.post_shift_max));
+	printk(KERN_ERR "ref_freq: %d\n", ACCESS_FBINFO(features.pll.ref_freq));
+	printk(KERN_ERR "freq: %d\n", freq);
+	printk(KERN_ERR "vco_freq_min: %d\n", ACCESS_FBINFO(features.pll.vco_freq_min));
+	printk(KERN_ERR "in_div_min: %d\n", ACCESS_FBINFO(features.pll.in_div_min));
+	printk(KERN_ERR "in_div_max: %d\n", ACCESS_FBINFO(features.pll.in_div_max));
+	printk(KERN_ERR "feed_div_min: %d\n", ACCESS_FBINFO(features.pll.feed_div_min));
+	printk(KERN_ERR "feed_div_max: %d\n", ACCESS_FBINFO(features.pll.feed_div_max));
+	printk(KERN_ERR "fmax: %d\n", fmax);
+#endif
+	for (p = 0; p < ACCESS_FBINFO(features.pll.post_shift_max); p++) {
+		if (fwant * 2 > fmax)
+			break;
+		fwant *= 2;
+	}
+	if (fwant < ACCESS_FBINFO(features.pll.vco_freq_min)) fwant = ACCESS_FBINFO(features.pll.vco_freq_min);
+	if (fwant > fmax) fwant = fmax;
+	for (; p >= 0; fwant >>= 1, bestdiff >>= 1, --p) {
+		int m;
 
-		if ((calc_m < 3*8192) || (calc_m > 64*8192))
-			continue;
-		frac = calc_m % 8192;
-		if (frac < m_err) {
-			m_err = frac;
-			best_m = calc_m;
-			best_n = *n;
-		}
-		frac = 8192-frac;
-		if (frac < m_err) {
-			m_err = frac;
-			best_m = calc_m+8192;
-			best_n = *n;
+		if (fwant < ACCESS_FBINFO(features.pll.vco_freq_min)) break;
+		for (m = ACCESS_FBINFO(features.pll.in_div_min); m <= ACCESS_FBINFO(features.pll.in_div_max); m++) {
+			unsigned int diff, fvco;
+			int n;
+
+			n = (fwant * (m + 1) + (fxtal >> 1)) / fxtal - 1;
+			if (n > ACCESS_FBINFO(features.pll.feed_div_max)) 
+				break;
+			if (n < ACCESS_FBINFO(features.pll.feed_div_min))
+				n = ACCESS_FBINFO(features.pll.feed_div_min);
+			fvco = (fxtal * (n + 1)) / (m + 1);
+			if (fvco < fwant)
+				diff = fwant - fvco;
+			else
+				diff = fvco - fwant;
+			if (diff < bestdiff) {
+				bestdiff = diff;
+				*post = p;
+				*in = m;
+				*feed = n;
+				bestvco = fvco;
+			}
 		}
 	}
-	*m = 65 - (best_m / 8192);
-	*n = 65 - best_n;
-	f_out = TI_REF_FREQ * (best_m / 8192) / best_n;
-	f_out = f_out / (1 << *p);
-	dprintk(KERN_INFO "Out freq = %d, m = %d, n = %d, p = %d\n",
-		f_out, *m, *n, *p);
-	return f_out;
+	dprintk(KERN_ERR "clk: %02X %02X %02X %d %d %d\n", *in, *feed, *post, fxtal, bestvco, fwant);
+	return bestvco;
+}
+
+#ifdef NEED_DAC1064
+static void DAC1064_calcclock(CPMINFO unsigned int freq, unsigned int fmax, unsigned int* in, unsigned int* feed, unsigned int* post) {
+	unsigned int fvco;
+	unsigned int p;
+
+	fvco = PLL_calcclock(PMINFO freq, fmax, in, feed, &p);
+	p = (1 << p) - 1;
+	if (fvco <= 100000)
+		;
+	else if (fvco <= 140000)
+		p |= 0x08;
+	else if (fvco <= 180000)
+		p |= 0x10;
+	else
+		p |= 0x18;
+	*post = p;
+}
+#endif
+
+#ifdef CONFIG_FB_MATROX_MILLENIUM
+static int Ti3026_calcclock(CPMINFO unsigned int freq, unsigned int fmax, int* in, int* feed, int* post) {
+	unsigned int fvco;
+	unsigned int lin, lfeed, lpost;
+
+	fvco = PLL_calcclock(PMINFO freq, fmax, &lin, &lfeed, &lpost);
+	fvco >>= (*post = lpost);
+	*in = 64 - lin;
+	*feed = 64 - lfeed;
+	return fvco;
 }
 
 static int Ti3026_setpclk(CPMINFO struct matrox_hw_state* hw, int clk, int Bpp) {
 	unsigned int f_pll;
-	unsigned int m, n, p;
-	unsigned int lm, ln, z, lq, lp;
-
-	f_pll = Ti3026_calcclock(clk, ACCESS_FBINFO(max_pixel_clock), &m, &n, &p);
-	hw->DACclk[0] = (n & 0x3F) | 0xC0;
-	hw->DACclk[1] = (m & 0x3F);
-	hw->DACclk[2] = (p & 0x03) | 0xB0;
+	unsigned int pixfeed, pixin, pixpost;
+	unsigned int loopfeed, loopin, looppost, loopdiv, z;
+	
+	f_pll = Ti3026_calcclock(PMINFO clk, ACCESS_FBINFO(max_pixel_clock), &pixin, &pixfeed, &pixpost);
+	
+	hw->DACclk[0] = pixin | 0xC0;
+	hw->DACclk[1] = pixfeed;
+	hw->DACclk[2] = pixpost | 0xB0;
 	if (ACCESS_FBINFO(curr.var.bits_per_pixel) == 24) {
-		lm = 3;
-		if (isInterleave(MINFO))	/* interleaved mode */
-			ln = 8;
-		else
-			ln = 4;
+		loopfeed = 3;		/* set lm to any possible value */
+		loopin = 3 * 32 / Bpp;
 	} else {
-		lm = 4;
-		ln = 4 * 32 / Bpp;
+		loopfeed = 4;
+		loopin = 4 * 32 / Bpp;
 	}
-	z = (11000 * ln) / ((f_pll / 1000) * lm);
-	lq = 0; /* div 2 */
-	if (z <= 200)
-		lp = 0;
-	else if (z <= 400)
-		lp = 1;
-	else if (z <= 800)
-		lp = 2;
-	else if (z <= 1600)
-		lp = 3;
+	z = (110000 * loopin) / (f_pll * loopfeed);
+	loopdiv = 0; /* div 2 */
+	if (z < 2)
+		looppost = 0;
+	else if (z < 4)
+		looppost = 1;
+	else if (z < 8)
+		looppost = 2;
 	else {
-		lp = 3;
-		lq = z/1600; 
+		looppost = 3;
+		loopdiv = z/16; 
 	}
 	if (ACCESS_FBINFO(curr.var.bits_per_pixel) == 24) {
-#ifdef OLD
-		int setbits;
-
-		hw->DACclk[3] = ((65 - ln) & 0x3F) | 0x80;
-		if ((!isInterleave(MINFO)) && (ACCESS_FBINFO(accel.ramdac_rev) > 0x20)) {
-			hw->DACclk[4] = ((65 - lm) & 0x3F) | 0x00;
-			/* TVP3026B has different timming than TVP3026A for 4:3 */
-			hw->DACreg[POS3026_XLATCHCTRL] = TVP3026B_XLATCHCTRL_4_3;
-		} else
-			hw->DACclk[4] = ((65 - lm) & 0x3F) | 0x80;
-		if (isMilleniumII(MINFO) && (ACCESS_FBINFO(video_len) > 0x400000))
-			setbits = 0xB8;
-		else
-			setbits = 0xF8;
-		if (ACCESS_FBINFO(devflags.mga_24bpp_fix))
-			setbits ^= 0x40;
-		if ((isInterleave(MINFO)) && (f_pll > 100000))
-			hw->DACclk[5] = (lp & 0x03) | setbits;
-		else
-			hw->DACclk[5] = (lp & 0x03) | 0xF8;
-#else
-		hw->DACclk[3] = ((65 - ln) & 0x3F) | 0xC0;
-		hw->DACclk[4] = ((65 - lm) & 0x3F) | 0x80;
+		hw->DACclk[3] = ((65 - loopin) & 0x3F) | 0xC0;
+		hw->DACclk[4] = (65 - loopfeed) | 0x80;
 		if (ACCESS_FBINFO(accel.ramdac_rev) > 0x20) {
 			if (isInterleave(MINFO))
 				hw->DACreg[POS3026_XLATCHCTRL] = TVP3026B_XLATCHCTRL_8_3;
@@ -1797,16 +1917,15 @@ static int Ti3026_setpclk(CPMINFO struct matrox_hw_state* hw, int clk, int Bpp) 
 				hw->DACreg[POS3026_XLATCHCTRL] = TVP3026B_XLATCHCTRL_4_3;
 			}
 		}
-		hw->DACclk[5] = (lp & 0x03) | 0xF8;
+		hw->DACclk[5] = looppost | 0xF8;
 		if (ACCESS_FBINFO(devflags.mga_24bpp_fix))
 			hw->DACclk[5] ^= 0x40;
-#endif
 	} else {
-		hw->DACclk[3] = ((65 - ln) & 0x3F) | 0xC0;
-		hw->DACclk[4] = (65 - lm) & 0x3F;
-		hw->DACclk[5] = (lp & 0x03) | 0xF0;
+		hw->DACclk[3] = ((65 - loopin) & 0x3F) | 0xC0;
+		hw->DACclk[4] = 65 - loopfeed;
+		hw->DACclk[5] = looppost | 0xF0;
 	}
-	hw->DACreg[POS3026_XMEMPLLCTRL] = lq | TVP3026_XMEMPLLCTRL_STROBEMKC4 | TVP3026_XMEMPLLCTRL_MCLK_MCLKPLL | TVP3026_XMEMPLLCTRL_RCLK_LOOPPLL;
+	hw->DACreg[POS3026_XMEMPLLCTRL] = loopdiv | TVP3026_XMEMPLLCTRL_STROBEMKC4 | TVP3026_XMEMPLLCTRL_MCLK_MCLKPLL | TVP3026_XMEMPLLCTRL_RCLK_LOOPPLL;
 	return 0;
 }
 #endif
@@ -1922,13 +2041,13 @@ static int vgaHWinit(CPMINFO struct matrox_hw_state* hw, struct my_timming* m) {
 	}
 	hw->CRTCEXT[0] |=  (wd & 0x300) >> 4;
 	hw->CRTCEXT[1] = (((ht - 4) & 0x100) >> 8) |
-					((hd      & 0x100) >> 7) | /* blanking */
-					((hs      & 0x100) >> 6) | /* sync start */
-					 (ht      & 0x040);	 /* end hor. blanking */
+			  ((hd      & 0x100) >> 7) | /* blanking */
+			  ((hs      & 0x100) >> 6) | /* sync start */
+			   (ht      & 0x040);	 /* end hor. blanking */
 	hw->CRTCEXT[2] =  ((vt & 0xC00) >> 10) |
-					((vd & 0x400) >>  8) |	/* disp end */
-					((vd & 0xC00) >>  7) |	/* vblanking start */
-					((vs & 0xC00) >>  5);
+			  ((vd & 0x400) >>  8) |	/* disp end */
+			  ((vd & 0xC00) >>  7) |	/* vblanking start */
+			  ((vs & 0xC00) >>  5);
 	hw->CRTCEXT[3] = (divider - 1) | 0x80;
 	hw->CRTCEXT[4] = 0;
 
@@ -1940,26 +2059,26 @@ static int vgaHWinit(CPMINFO struct matrox_hw_state* hw, struct my_timming* m) {
 	hw->CRTC[5] = ((ht & 0x20) << 2) | (he & 0x1F);
 	hw->CRTC[6] = vt & 0xFF;
 	hw->CRTC[7] = ((vt & 0x100) >> 8) |
-				    ((vd & 0x100) >> 7) |
-				    ((vs & 0x100) >> 6) |
-				    ((vd & 0x100) >> 5) |
-				    0x10                |
-				    ((vt & 0x200) >> 4) |
-				    ((vd & 0x200) >> 3) |
-				    ((vs & 0x200) >> 2);
+		      ((vd & 0x100) >> 7) |
+		      ((vs & 0x100) >> 6) |
+		      ((vd & 0x100) >> 5) |
+		      0x10                |
+		      ((vt & 0x200) >> 4) |
+		      ((vd & 0x200) >> 3) |
+		      ((vs & 0x200) >> 2);
 	hw->CRTC[8] = 0x00;
 	hw->CRTC[9] = ((vd & 0x200) >> 4) | 0x40;
 	if (m->dblscan && !m->interlaced)
 		hw->CRTC[9] |= 0x80;
 	for (i = 10; i < 16; i++)
 		hw->CRTC[i] = 0x00;
-	hw->CRTC[16] = vs & 0xFF;
+	hw->CRTC[16] = vs /* & 0xFF */;
 	hw->CRTC[17] = (ve & 0x0F) | 0x20;
-	hw->CRTC[18] = vd & 0xFF;
-	hw->CRTC[19] = wd & 0xFF;
+	hw->CRTC[18] = vd /* & 0xFF */;
+	hw->CRTC[19] = wd /* & 0xFF */;
 	hw->CRTC[20] = 0x00;
-	hw->CRTC[21] = vd & 0xFF;
-	hw->CRTC[22] = (vt + 1) & 0xFF;
+	hw->CRTC[21] = vd /* & 0xFF */;
+	hw->CRTC[22] = (vt + 1) /* & 0xFF */;
 	hw->CRTC[23] = 0xC3;
 	hw->CRTC[24] = 0xFF;
 	return 0;
@@ -1978,6 +2097,7 @@ static const unsigned char MGA1064_DAC_regs[] = {
 		M1064_XCRCBITSEL,
 		M1064_XCOLKEYMASKL, M1064_XCOLKEYMASKH, M1064_XCOLKEYL, M1064_XCOLKEYH };
 
+#define POS1064_XVREFCTRL		12
 #define POS1064_XMULCTRL		13
 #define POS1064_XGENCTRL		15
 
@@ -1986,8 +2106,7 @@ static const unsigned char MGA1064_DAC[] = {
 		0x00, 0x00, 0x00, 	/* black */
 		0xFF, 0xFF, 0xFF,	/* white */
 		0xFF, 0x00, 0x00,	/* red */ 
-		DAC1064_XVREFCTRL_EXTERNAL, 0,  
-/*		DAC1064_XVREFCTRL_INTERNAL, 0, */
+		0x00, 0,  
 		M1064_XPIXCLKCTRL_PLL_UP | M1064_XPIXCLKCTRL_EN | M1064_XPIXCLKCTRL_SRC_PLL, 
 		M1064_XGENCTRL_VS_0 | M1064_XGENCTRL_ALPHA_DIS | M1064_XGENCTRL_BLACK_0IRE | M1064_XGENCTRL_NO_SYNC_ON_GREEN, 
 		M1064_XMISCCTRL_DAC_EN | M1064_XMISCCTRL_MFC_VGA | M1064_XMISCCTRL_DAC_8BIT | M1064_XMISCCTRL_LUT_EN,
@@ -1995,56 +2114,8 @@ static const unsigned char MGA1064_DAC[] = {
 		0x00,
 		0x00, 0x00, 0xFF, 0xFF};
 
-static void DAC1064_calcclock(CPMINFO unsigned int freq, unsigned int fmax, int* om, int* on, int* op) {
-	unsigned int bestdiff = ~0;
-	unsigned int bestvco = 0;
-	unsigned int fxtal = ACCESS_FBINFO(limits.DAC1064.ref_freq);
-	unsigned int fwant;
-	int m, n, p, bp = 0;
-
-	fwant = freq;
-	for (p = 0; p < ACCESS_FBINFO(limits.DAC1064.post_shift_max); p++) {
-		if (fwant * 2 > fmax)
-			break;
-		fwant *= 2;
-	}
-	if (fwant < ACCESS_FBINFO(limits.DAC1064.vco_freq_min)) fwant = ACCESS_FBINFO(limits.DAC1064.vco_freq_min);
-	if (fwant > fmax) fwant = fmax;
-	for (; p >= 0; fwant >>= 1, bestdiff >>= 1, --p) {
-		if (fwant < ACCESS_FBINFO(limits.DAC1064.vco_freq_min)) break;
-		for (m = ACCESS_FBINFO(limits.DAC1064.in_div_min); m <= ACCESS_FBINFO(limits.DAC1064.in_div_max); m++) {
-			for (n = ACCESS_FBINFO(limits.DAC1064.feed_div_min); n <= ACCESS_FBINFO(limits.DAC1064.feed_div_max); n++) {
-				unsigned int diff;
-				unsigned int fvco;
-				fvco = (fxtal * (n+1)) / (m+1);
-				if (fvco > fmax) break;
-				if (fvco < ACCESS_FBINFO(limits.DAC1064.vco_freq_min)) continue;
-				if (fvco < fwant)
-					diff = fwant - fvco;
-				else
-					diff = fvco - fwant;
-				if (diff < bestdiff) {
-					bestdiff = diff;
-					bp = (1 << p) - 1;
-					*om = m;
-					*on = n;
-					bestvco = fvco;
-				}
-			}
-		}
-	}
-	if (bestvco <= 100000)
-		*op = bp;
-	else if (bestvco <= 140000)
-		*op = bp | 0x08;
-	else if (bestvco <= 180000)
-		*op = bp | 0x10;
-	else
-		*op = bp | 0x18;
-}
-
 static void DAC1064_setpclk(CPMINFO struct matrox_hw_state* hw, unsigned long fout) {
-	int m, n, p;
+	unsigned int m, n, p;
 
 	DAC1064_calcclock(PMINFO fout, ACCESS_FBINFO(max_pixel_clock), &m, &n, &p);
 	hw->DACclk[0] = m;
@@ -2067,7 +2138,7 @@ static void DAC1064_setmclk(CPMINFO struct matrox_hw_state* hw, int oscinfo, uns
 	if ((oscinfo & DAC1064_OPT_SCLK_MASK) == DAC1064_OPT_SCLK_PLL) {
 		/* select PCI clock until we have setup oscilator... */
 		int clk;
-		int m, n, p;
+		unsigned int m, n, p;
 
 		/* powerup system PLL, select PCI clock */
 		mx |= 0x00000020;
@@ -2126,6 +2197,7 @@ static int DAC1064_init_1(CPMINFO struct matrox_hw_state* hw, struct my_timming*
 		default:
 			return 1;	/* unsupported depth */
 	}
+	hw->DACreg[POS1064_XVREFCTRL] = ACCESS_FBINFO(features.DAC1064.xvrefctrl);
 	hw->DACreg[POS1064_XGENCTRL] &= ~M1064_XGENCTRL_SYNC_ON_GREEN_MASK;
 	hw->DACreg[POS1064_XGENCTRL] |= (m->sync & FB_SYNC_ON_GREEN)?M1064_XGENCTRL_SYNC_ON_GREEN:M1064_XGENCTRL_NO_SYNC_ON_GREEN;
 	return 0;
@@ -2482,7 +2554,7 @@ __initfunc(static void ti3026_setMCLK(CPMINFO struct matrox_hw_state* hw, int fo
 	unsigned int rfhcnt, mclk_ctl;
 	int tmout;
 
-	f_pll = Ti3026_calcclock(fout, TI_MAX_MCLK_FREQ, &mclk_m, &mclk_n, &mclk_p);
+	f_pll = Ti3026_calcclock(PMINFO fout, ACCESS_FBINFO(max_pixel_clock), &mclk_n, &mclk_m, &mclk_p);
 
 	/* save pclk */
 	outTi3026(PMINFO TVP3026_XPLLADDR, 0xFC);
@@ -2498,12 +2570,18 @@ __initfunc(static void ti3026_setMCLK(CPMINFO struct matrox_hw_state* hw, int fo
 
 	/* set pclk to new mclk */
 	outTi3026(PMINFO TVP3026_XPLLADDR, 0xFC);
-	outTi3026(PMINFO TVP3026_XPIXPLLDATA, (mclk_n & 0x3F) | 0xC0);
-	outTi3026(PMINFO TVP3026_XPIXPLLDATA, mclk_m & 0x3F);
-	outTi3026(PMINFO TVP3026_XPIXPLLDATA, (mclk_p & 0x03) | 0xB0);
+	outTi3026(PMINFO TVP3026_XPIXPLLDATA, mclk_n | 0xC0);
+	outTi3026(PMINFO TVP3026_XPIXPLLDATA, mclk_m);
+	outTi3026(PMINFO TVP3026_XPIXPLLDATA, mclk_p | 0xB0);
 	
 	/* wait for PLL to lock */
-	while ((inTi3026(PMINFO TVP3026_XPIXPLLDATA) & 0x40) == 0) ;
+	for (tmout = 500000; tmout; tmout--) {
+		if (inTi3026(PMINFO TVP3026_XPIXPLLDATA) & 0x40)
+			break;
+		udelay(10);
+	};
+	if (!tmout)
+		printk(KERN_ERR "matroxfb: Temporary pixel PLL not locked after 5 secs\n");
 
 	/* output pclk on mclk pin */
 	mclk_ctl = inTi3026(PMINFO TVP3026_XMEMPLLCTRL);
@@ -2516,19 +2594,26 @@ __initfunc(static void ti3026_setMCLK(CPMINFO struct matrox_hw_state* hw, int fo
 
 	/* set mclk to new freq */
 	outTi3026(PMINFO TVP3026_XPLLADDR, 0xF3);
-	outTi3026(PMINFO TVP3026_XMEMPLLDATA, (mclk_n & 0x3F) | 0xC0);
-	outTi3026(PMINFO TVP3026_XMEMPLLDATA, mclk_m & 0x3F);
-	outTi3026(PMINFO TVP3026_XMEMPLLDATA, (mclk_p & 0x03) | 0xB0);
+	outTi3026(PMINFO TVP3026_XMEMPLLDATA, mclk_n | 0xC0);
+	outTi3026(PMINFO TVP3026_XMEMPLLDATA, mclk_m);
+	outTi3026(PMINFO TVP3026_XMEMPLLDATA, mclk_p | 0xB0);
 
 	/* wait for PLL to lock */
-	while ((inTi3026(PMINFO TVP3026_XMEMPLLDATA) & 0x40) == 0) ;
+	for (tmout = 500000; tmout; tmout--) {
+		if (inTi3026(PMINFO TVP3026_XMEMPLLDATA) & 0x40) 
+			break;
+		udelay(10);
+	}
+	if (!tmout)
+		printk(KERN_ERR "matroxfb: Memory PLL not locked after 5 secs\n");
 
+	f_pll = f_pll * 333 / (10000 << mclk_p);	
 	if (isMilleniumII(MINFO)) {
-		rfhcnt = (((333 * f_pll) / 10000 ) - 128) / 256;
+		rfhcnt = (f_pll - 128) / 256;
 		if (rfhcnt > 15)
 			rfhcnt = 15;
 	} else {
-		rfhcnt = ((((333 * f_pll) / 10000 ) - 64) / 128);
+		rfhcnt = (f_pll - 64) / 128;
 		if (rfhcnt > 15)
 			rfhcnt = 0;
 	}
@@ -2550,33 +2635,25 @@ __initfunc(static void ti3026_setMCLK(CPMINFO struct matrox_hw_state* hw, int fo
 	outTi3026(PMINFO TVP3026_XPIXPLLDATA, pclk_p);
 
 	/* wait for PLL to lock */
-	for (tmout = 100000; tmout; tmout--) {
+	for (tmout = 500000; tmout; tmout--) {
 		if (inTi3026(PMINFO TVP3026_XPIXPLLDATA) & 0x40)
 			break;
 		udelay(10);
 	}
 	if (!tmout)
-		printk(KERN_ERR "matroxfb: Memory PLL timeout (too fast CPU or too slow MGA?)\n");
+		printk(KERN_ERR "matroxfb: Pixel PLL not locked after 5 secs\n");
 }
 
 __initfunc(static void ti3026_ramdac_init(WPMINFO struct matrox_hw_state* hw)) {
-	int MemoryClock;
-	int maxPixClock;
-
-#define RamDacType	1
-	switch (RamDacType) {
-		case 1: maxPixClock = 220000; break;
-		case 2: maxPixClock = 250000; break;
-		default:maxPixClock = 175000; break;
-	}
-	MemoryClock = 60000;
-
-	ACCESS_FBINFO(max_pixel_clock) = maxPixClock;
-
-	/* < 40000... problems with 32bpp/250MHz, > 70000... overheating */
-	if ((MemoryClock < 40000) || (MemoryClock > 70000))
-		MemoryClock = 50000;
-	ti3026_setMCLK(PMINFO hw, MemoryClock);
+	ACCESS_FBINFO(features.pll.vco_freq_min) = 110000; 
+	ACCESS_FBINFO(features.pll.ref_freq)     = 114545;
+	ACCESS_FBINFO(features.pll.feed_div_min) = 2;
+	ACCESS_FBINFO(features.pll.feed_div_max) = 24;
+	ACCESS_FBINFO(features.pll.in_div_min)   = 2;
+	ACCESS_FBINFO(features.pll.in_div_max)   = 63;
+	ACCESS_FBINFO(features.pll.post_shift_max) = 3;
+	ACCESS_FBINFO(max_pixel_clock) = 220000;
+	ti3026_setMCLK(PMINFO hw, 60000);
 }
 #endif
 
@@ -2584,25 +2661,21 @@ __initfunc(static void ti3026_ramdac_init(WPMINFO struct matrox_hw_state* hw)) {
 __initfunc(static void MGA1064_ramdac_init(WPMINFO struct matrox_hw_state* hw)) {
 	unsigned char rev;
 
-	/* ACCESS_FBINFO(limits.DAC1064.vco_freq_min) = 120000; */
-	ACCESS_FBINFO(limits.DAC1064.vco_freq_min) = 50000; 
-	ACCESS_FBINFO(limits.DAC1064.ref_freq)     = 14318;
-	ACCESS_FBINFO(limits.DAC1064.feed_div_min) = 100;
-	ACCESS_FBINFO(limits.DAC1064.feed_div_max) = 127;
-	ACCESS_FBINFO(limits.DAC1064.in_div_min)   = 1;
-	ACCESS_FBINFO(limits.DAC1064.in_div_max)   = 31;
-	ACCESS_FBINFO(limits.DAC1064.post_shift_max) = 3;
-
+	/* ACCESS_FBINFO(features.DAC1064.vco_freq_min) = 120000; */
+	ACCESS_FBINFO(features.pll.vco_freq_min) = 50000; 
+	ACCESS_FBINFO(features.pll.ref_freq)     = 14318;
+	ACCESS_FBINFO(features.pll.feed_div_min) = 100;
+	ACCESS_FBINFO(features.pll.feed_div_max) = 127;
+	ACCESS_FBINFO(features.pll.in_div_min)   = 1;
+	ACCESS_FBINFO(features.pll.in_div_max)   = 31;
+	ACCESS_FBINFO(features.pll.post_shift_max) = 3;
+	ACCESS_FBINFO(features.DAC1064.xvrefctrl) = DAC1064_XVREFCTRL_EXTERNAL;
 	/* I hope */
 	pci_read_config_byte(ACCESS_FBINFO(pcidev), PCI_REVISION_ID, &rev);
 	if (rev < 3)
 		ACCESS_FBINFO(max_pixel_clock) = 170000;
 	else
 		ACCESS_FBINFO(max_pixel_clock) = 220000;
-#if 0
-	outDAC1064(PMINFO DAC1064_XVREFCTRL, DAC1064_XVREFCTRL_EXTERNAL);
-#endif
-
 	/* maybe cmdline MCLK= ?, doc says gclk=44MHz, mclk=66MHz... it was 55/83 with old values */
 	DAC1064_setmclk(PMINFO hw, DAC1064_OPT_MDIV2 | DAC1064_OPT_GDIV3 | DAC1064_OPT_SCLK_PLL, 133333);
 }
@@ -2613,6 +2686,7 @@ __initfunc(static int MGA1064_preinit(WPMINFO struct matrox_hw_state* hw)) {
 					     2048,    0};
 	/* ACCESS_FBINFO(capable.cfb4) = 0; ... preinitialized by 0 */
 	ACCESS_FBINFO(capable.vxres) = vxres_mystique;
+	ACCESS_FBINFO(features.accel.has_cacheflush) = 1;
 
 	hw->MXoptionReg &= 0xC0000100;
 	hw->MXoptionReg |= 0x00094E20;
@@ -2640,7 +2714,9 @@ __initfunc(static void MGA1064_reset(WPMINFO struct matrox_hw_state* hw)) {
 #ifdef CONFIG_FB_MATROX_G100
 /* BIOS environ */
 static int x7AF4 = 0;    /* flags */
+#if 0
 static int def50 = 0;	/* reg50, & 0x0F, & 0x3000 (only 0x0000, 0x1000, 0x2000 (0x3000 disallowed and treated as 0) */
+#endif
 
 #if 0
 __initfunc(static int G100_ReadFeatureConn(const struct matrox_fb_info* minfo)) {
@@ -2664,16 +2740,16 @@ __initfunc(static void MGAG100_progPixClock(CPMINFO int flags, int m, int n, int
 		case 1:		reg = M1064_XPIXPLLBM; break;
 		default:	reg = M1064_XPIXPLLCM; break;
 	}
-	outDAC1064(PMINFO reg++, n);
 	outDAC1064(PMINFO reg++, m);
+	outDAC1064(PMINFO reg++, n);
 	outDAC1064(PMINFO reg, p);
 	selClk = mga_inb(M_MISC_REG_READ) & ~0xC;
 	/* there should be flags & 0x03 & case 0/1/else */
 	/* and we should first select source and after that we should wait for PLL */
 	/* and we are waiting for PLL with oscilator disabled... Is it right? */
-	switch (flags & 0x0C) {
+	switch (flags & 0x03) {
 		case 0x00:	break;
-		case 0x04:	selClk |= 4; break;
+		case 0x01:	selClk |= 4; break;
 		default:	selClk |= 0x0C; break;
 	}
 	mga_outb(M_MISC_REG, selClk);
@@ -2681,7 +2757,7 @@ __initfunc(static void MGAG100_progPixClock(CPMINFO int flags, int m, int n, int
 		if (inDAC1064(PMINFO M1064_XPIXPLLSTAT) & 0x40)
 			break;
 	if (!clk)
-		printk(KERN_ERR "matroxfb: Cannot set pixclock %X, timeout\n", reg-2);
+		printk(KERN_ERR "matroxfb: Pixel PLL%c not locked after usual time\n", (reg-M1064_XPIXPLLAM-2)/4 + 'A');
 	selClk = inDAC1064(PMINFO M1064_XPIXCLKCTRL) & ~M1064_XPIXCLKCTRL_SRC_MASK;
 	switch (flags & 0x0C) {
 		case 0x00:	selClk |= M1064_XPIXCLKCTRL_SRC_PCI; break;
@@ -2693,7 +2769,7 @@ __initfunc(static void MGAG100_progPixClock(CPMINFO int flags, int m, int n, int
 }
 
 __initfunc(static void MGAG100_setPixClock(CPMINFO int flags, int freq)) {
-	int m, n, p;
+	unsigned int m, n, p;
 
 	DAC1064_calcclock(PMINFO freq, ACCESS_FBINFO(max_pixel_clock), &m, &n, &p);
 	MGAG100_progPixClock(PMINFO flags, m, n, p);
@@ -2703,17 +2779,17 @@ __initfunc(static int MGAG100_preinit(WPMINFO struct matrox_hw_state* hw)) {
 	static const int vxres_g100[] = {  512,        640, 768,  800,  832,  960, 
                                           1024, 1152, 1280,      1600, 1664, 1920, 
                                           2048, 0};
+#if 0
 	u_int32_t reg50;
 	u_int32_t q;
+#endif
 
 	/* ACCESS_FBINFO(capable.cfb4) = 0; ... preinitialized by 0 */
 	ACCESS_FBINFO(capable.vxres) = vxres_g100;
-	/* we know nothing about accelerator... unfortunately */
-	vesafb_defined.accel_flags = 0;
-	if (pci_find_device(PCI_VENDOR_ID_INTEL, PCI_DEVICE_ID_INTEL_82437, NULL))
-		ACCESS_FBINFO(devflags.nopciretry) = 1;
+	ACCESS_FBINFO(features.accel.has_cacheflush) = 1;
+	
 	hw->MXoptionReg &= 0xC0000100;
-	hw->MXoptionReg |= 0x00094E20;
+	hw->MXoptionReg |= 0x00078C20;
 	if (ACCESS_FBINFO(devflags.novga))
 		hw->MXoptionReg &= ~0x00000100;
 	if (ACCESS_FBINFO(devflags.nobios))
@@ -2723,6 +2799,7 @@ __initfunc(static int MGAG100_preinit(WPMINFO struct matrox_hw_state* hw)) {
 	pci_write_config_dword(ACCESS_FBINFO(pcidev), PCI_OPTION_REG, hw->MXoptionReg);
 
 	mga_outl(M_CTLWTST, 0x03258A31);	/* 03258A31 is x7AF0, default is 0x02032521 */
+#if 0
 	hw->MXoptionReg |= 0x1000;
 	pci_write_config_dword(ACCESS_FBINFO(pcidev), PCI_OPTION_REG, hw->MXoptionReg);
 	pci_read_config_dword(ACCESS_FBINFO(pcidev), 0x50, &reg50);
@@ -2748,9 +2825,12 @@ __initfunc(static int MGAG100_preinit(WPMINFO struct matrox_hw_state* hw)) {
 			hw->MXoptionReg &= ~0x1000;
 		}
 	}
+#endif
 	hw->MXoptionReg = (hw->MXoptionReg & ~0x1F8000) | 0x78000;
+#if 0
 	if (!(x7AF4 & 0x10))
 		hw->MXoptionReg |= 0x4000;
+#endif
 	pci_write_config_dword(ACCESS_FBINFO(pcidev), PCI_OPTION_REG, hw->MXoptionReg);
 	return 0;
 }
@@ -2758,13 +2838,15 @@ __initfunc(static int MGAG100_preinit(WPMINFO struct matrox_hw_state* hw)) {
 __initfunc(static void MGAG100_reset(WPMINFO struct matrox_hw_state* hw)) {
 	u_int8_t b;
 
-	ACCESS_FBINFO(limits.DAC1064.vco_freq_min) = 50000;
-	ACCESS_FBINFO(limits.DAC1064.ref_freq)     = 27000;
-	ACCESS_FBINFO(limits.DAC1064.feed_div_min) = 7;
-	ACCESS_FBINFO(limits.DAC1064.feed_div_max) = 127;
-	ACCESS_FBINFO(limits.DAC1064.in_div_min)   = 1;
-	ACCESS_FBINFO(limits.DAC1064.in_div_max)   = 31;
-	ACCESS_FBINFO(limits.DAC1064.post_shift_max) = 3;
+	ACCESS_FBINFO(features.pll.vco_freq_min) = 50000;
+	ACCESS_FBINFO(features.pll.ref_freq)     = 27000;
+	ACCESS_FBINFO(features.pll.feed_div_min) = 7;
+	ACCESS_FBINFO(features.pll.feed_div_max) = 127;
+	ACCESS_FBINFO(features.pll.in_div_min)   = 1;
+	ACCESS_FBINFO(features.pll.in_div_max)   = 31;
+	ACCESS_FBINFO(features.pll.post_shift_max) = 3;
+	ACCESS_FBINFO(features.DAC1064.xvrefctrl) = DAC1064_XVREFCTRL_G100_DEFAULT;
+	ACCESS_FBINFO(max_pixel_clock) = 220000;
 
 	{
 #ifdef G100_BROKEN_IBM_82351
@@ -2930,7 +3012,7 @@ static void do_install_cmap(WPMINFO int con)
 }
 
 #ifdef CONFIG_FB_MATROX_MYSTIQUE
-static void MGA1064_restore(CPMINFO struct matrox_hw_state* hw, struct matrox_hw_state* oldhw) {
+static void MGA1064_restore(WPMINFO struct matrox_hw_state* hw, struct matrox_hw_state* oldhw, struct display* p) {
 	int i;
 
 	pci_write_config_dword(ACCESS_FBINFO(pcidev), PCI_OPTION_REG, hw->MXoptionReg);
@@ -2940,14 +3022,12 @@ static void MGA1064_restore(CPMINFO struct matrox_hw_state* hw, struct matrox_hw
 	for (i = 0; i < 6; i++)
 		mga_setr(M_EXTVGA_INDEX, i, hw->CRTCEXT[i]);
 	vgaHWrestore(PMINFO hw, oldhw);
-	mga_outb(M_MISC_REG, hw->MiscOutReg);	/* why, vgaHWrestore did it */
-	mga_setr(M_EXTVGA_INDEX, 0x00, hw->CRTCEXT[0]);	/* why? */
 	DAC1064_restore_2(PMINFO hw, oldhw);
 }
 #endif
 
 #ifdef CONFIG_FB_MATROX_G100
-static void MGAG100_restore(CPMINFO struct matrox_hw_state* hw, struct matrox_hw_state* oldhw) {
+static void MGAG100_restore(WPMINFO struct matrox_hw_state* hw, struct matrox_hw_state* oldhw, struct display* p) {
 	int i;
 
 	pci_write_config_dword(ACCESS_FBINFO(pcidev), PCI_OPTION_REG, hw->MXoptionReg);
@@ -2955,14 +3035,12 @@ static void MGAG100_restore(CPMINFO struct matrox_hw_state* hw, struct matrox_hw
 	for (i = 0; i < 6; i++)
 		mga_setr(M_EXTVGA_INDEX, i, hw->CRTCEXT[i]);
 	vgaHWrestore(PMINFO hw, oldhw);
-	mga_outb(M_MISC_REG, hw->MiscOutReg);	/* why, vgaHWrestore did it */
-	mga_setr(M_EXTVGA_INDEX, 0x00, hw->CRTCEXT[0]);	/* why? */
 	DAC1064_restore_2(PMINFO hw, oldhw);
 }
 #endif
 
 #ifdef CONFIG_FB_MATROX_MILLENIUM
-static void Ti3026_restore(CPMINFO struct matrox_hw_state* hw, struct matrox_hw_state* oldhw) {
+static void Ti3026_restore(WPMINFO struct matrox_hw_state* hw, struct matrox_hw_state* oldhw, struct display* p) {
 	int i;
 
 	dprintk(KERN_INFO "EXTVGA regs: ");
@@ -2976,7 +3054,6 @@ static void Ti3026_restore(CPMINFO struct matrox_hw_state* hw, struct matrox_hw_
 	pci_write_config_dword(ACCESS_FBINFO(pcidev), PCI_OPTION_REG, hw->MXoptionReg);
 
 	vgaHWrestore(PMINFO hw, oldhw);
-	mga_setr(M_EXTVGA_INDEX, 0x00, hw->CRTCEXT[0]);
 
 	for (i = 0; i < 21; i++) {
 		outTi3026(PMINFO DACseq[i], hw->DACreg[i]);
@@ -2994,17 +3071,19 @@ static void Ti3026_restore(CPMINFO struct matrox_hw_state* hw, struct matrox_hw_
 		outTi3026(PMINFO TVP3026_XPLLADDR, 0x00);
 		for (i = 0; i < 3; i++)
 			outTi3026(PMINFO TVP3026_XPIXPLLDATA, hw->DACclk[i]);
-		/* wait for PLL only if PLL clock requested (always) */
+		/* wait for PLL only if PLL clock requested (always for PowerMode) */
 		if (hw->MiscOutReg & 0x08) {
 			int tmout;
 			outTi3026(PMINFO TVP3026_XPLLADDR, 0x3F);
-			for (tmout = 100000; tmout; --tmout) {
+			for (tmout = 500000; tmout; --tmout) {
 				if (inTi3026(PMINFO TVP3026_XPIXPLLDATA) & 0x40) 
 					break;
 				udelay(10);
 			}
 			if (!tmout)
-				printk(KERN_ERR "matroxfb: Pixel PLL not locked (too fast CPU or too slow MGA)\n");
+				printk(KERN_ERR "matroxfb: Pixel PLL not locked after 5 secs\n");
+			else
+				dprintk(KERN_INFO "PixelPLL: %d\n", 500000-tmout);
 		}
 		outTi3026(PMINFO TVP3026_XMEMPLLCTRL, hw->DACreg[POS3026_XMEMPLLCTRL]);
 		outTi3026(PMINFO TVP3026_XPLLADDR, 0x00);
@@ -3014,15 +3093,18 @@ static void Ti3026_restore(CPMINFO struct matrox_hw_state* hw, struct matrox_hw_
 			int tmout;
 
 			outTi3026(PMINFO TVP3026_XPLLADDR, 0x3F);
-			for (tmout = 100000; tmout; --tmout) {
+			for (tmout = 500000; tmout; --tmout) {
 				if (inTi3026(PMINFO TVP3026_XLOOPPLLDATA) & 0x40) 
 					break;
 				udelay(10);
 			}
 			if (!tmout)
-				printk(KERN_ERR "matroxfb: Loop PLL not locked (too fast CPU or too slow MGA)\n");
+				printk(KERN_ERR "matroxfb: Loop PLL not locked after 5 secs\n");
+			else
+				dprintk(KERN_INFO "LoopPLL: %d\n", 500000-tmout);
 		}
 	}
+	matroxfb_ti3026_createcursor(PMINFO fontwidth(p), fontheight(p));
 
 	dprintk(KERN_DEBUG "3026DACregs ");
 	for (i = 0; i < 21; i++) {
@@ -3164,7 +3246,7 @@ static int matroxfb_set_var(struct fb_var_screeninfo *var, int con,
 			hw->CRTC[0x0D] = pos & 0xFF;
 			hw->CRTC[0x0C] = (pos & 0xFF00) >> 8;
 			hw->CRTCEXT[0] = (hw->CRTCEXT[0] & 0xF0) | ((pos >> 16) & 0x0F);
-			ACCESS_FBINFO(hw_switch->restore(PMINFO hw, ohw));
+			ACCESS_FBINFO(hw_switch->restore(PMINFO hw, ohw, display));
 			ACCESS_FBINFO(currenthw) = hw;
 			ACCESS_FBINFO(newhw) = ohw;
 			matrox_cfbX_init(MINFO);
@@ -3428,6 +3510,7 @@ static int no_pci_retry = 0;		/* "matrox:nopciretry" */
 static int novga = 0;			/* "matrox:novga" */
 static int nobios = 0;			/* "matrox:nobios" */
 static int inverse = 0;			/* "matrox:inverse" */
+static int hwcursor = 0;		/* "matrox:hwcursor" */
 static int dev = -1;			/* "matrox:dev:xxxxx" */
 static unsigned int vesa = 0x101;	/* "matrox:vesa:xxxxx" */
 static unsigned int depth = 0;		/* "matrox:depth:xxxxx" */
@@ -3476,6 +3559,8 @@ __initfunc(void matroxfb_setup(char *options, int *ints)) {
 			nobios = 1;
 		else if (!strcmp(this_opt, "inv24"))
 			inv24 = 1;
+		else if (!strcmp(this_opt, "hwcursor"))
+			hwcursor = 1;
 		else if (!strncmp(this_opt, "dev:", 4))
 			dev = simple_strtoul(this_opt+4, NULL, 0);
 		else if (!strncmp(this_opt, "depth:", 6)) {
@@ -3555,7 +3640,7 @@ __initfunc(static int matroxfb_getmemory(WPMINFO int maxSize, unsigned int* real
 		*tmp++ = vm[offs];			
 	for (offs = 0x100000; offs < maxSize; offs += 0x200000)
 		vm[offs] = 0x02;
-	if (isMystique(MINFO))
+	if (ACCESS_FBINFO(features.accel.has_cacheflush))
 		mga_outb(M_CACHEFLUSH, 0x00);
 	else
 		vm[0x1234] = 0x99;
@@ -3606,6 +3691,8 @@ __initfunc(static int Ti3026_preinit(WPMINFO struct matrox_hw_state* hw)) {
 	static const int vxres_mill1[] = {             640, 768,  800,        960, 
 					  1024, 1152, 1280,      1600,       1920, 
 					  2048, 0};
+	ACCESS_FBINFO(millenium) = 1;
+	ACCESS_FBINFO(milleniumII) = (ACCESS_FBINFO(pcidev)->device != PCI_DEVICE_ID_MATROX_MIL);
 	ACCESS_FBINFO(capable.cfb4) = 1;
 	ACCESS_FBINFO(capable.vxres) = isMilleniumII(MINFO)?vxres_mill2:vxres_mill1;
 	/* preserve VGA I/O, BIOS and PPC */
@@ -3644,7 +3731,7 @@ __initfunc(static void Ti3026_reset(WPMINFO struct matrox_hw_state* hw)) {
 	udelay(250);
 	mga_outl(M_RESET, 0);
 	udelay(250);
-	/* wait for retrace */
+	/* wait for retrace, draw black square and so on... */
 }
 #endif
 
@@ -3666,116 +3753,156 @@ static struct matrox_switch matrox_G100 = {
 };
 #endif
 
-static struct pci_board {
-	unsigned short vendor, device;
+struct video_board {
 	int maxvram;
+	int accelID;
 	struct matrox_switch* lowlevel;
-		 } known_devs[] __initdata = {
+		 };
 #ifdef CONFIG_FB_MATROX_MILLENIUM
-	{PCI_VENDOR_ID_MATROX,	PCI_DEVICE_ID_MATROX_MIL,
-		0x0800000,	&matrox_millenium},
-	{PCI_VENDOR_ID_MATROX,	PCI_DEVICE_ID_MATROX_MIL_2,
-		0x1000000,	&matrox_millenium},
-	{PCI_VENDOR_ID_MATROX,	PCI_DEVICE_ID_MATROX_MIL_2_AGP,
-		0x1000000,	&matrox_millenium},
+static struct video_board vbMillenium __initdata	= {0x0800000,	FB_ACCEL_MATROX_MGA2064W,	&matrox_millenium};
+static struct video_board vbMillenium2 __initdata	= {0x1000000,	FB_ACCEL_MATROX_MGA2164W,	&matrox_millenium};
+static struct video_board vbMillenium2A __initdata	= {0x1000000,	FB_ACCEL_MATROX_MGA2164W_AGP,	&matrox_millenium};
 #endif	/* CONFIG_FB_MATROX_MILLENIUM */
 #ifdef CONFIG_FB_MATROX_MYSTIQUE
-	{PCI_VENDOR_ID_MATROX,	PCI_DEVICE_ID_MATROX_MYS,
-		0x0800000,	&matrox_mystique},
+static struct video_board vbMystique __initdata		= {0x0800000,	FB_ACCEL_MATROX_MGA1064SG,	&matrox_mystique};
 #endif	/* CONFIG_FB_MATROX_MYSTIQUE */
 #ifdef CONFIG_FB_MATROX_G100
-	{PCI_VENDOR_ID_MATROX,	PCI_DEVICE_ID_MATROX_G100,
-		0x0800000,	&matrox_G100},
-	{PCI_VENDOR_ID_MATROX,	PCI_DEVICE_ID_MATROX_G100_AGP,
-		0x0800000,	&matrox_G100},
+static struct video_board vbG100 __initdata		= {0x0800000,	FB_ACCEL_MATROX_MGAG100,	&matrox_G100};
+static struct video_board vbG200 __initdata		= {0x1000000,	FB_ACCEL_MATROX_MGAG200,	&matrox_G100};
 #endif
-	{0,			0,
-		0,		NULL}};
 
-__initfunc(static int initMatrox2(struct pci_dev* dev, struct matrox_fb_info* minfo, struct display* d, int i)) {
-	unsigned char rev;
+#define DEVF_VIDEO64BIT	0x01
+#define	DEVF_SWAPS	0x02
+#define DEVF_MILLENIUM	0x04
+#define	DEVF_MILLENIUM2	0x08
+static struct board {
+	unsigned short vendor, device, rev, svid, sid;
+	unsigned flags;
+	struct video_board* base;
+	const char* name;
+		} dev_list[] __initdata = {
+#ifdef CONFIG_FB_MATROX_MILLENIUM
+	{PCI_VENDOR_ID_MATROX,	PCI_DEVICE_ID_MATROX_MIL,	0xFF,
+		0,			0,
+		DEVF_MILLENIUM,
+		&vbMillenium,
+		"Millenium (PCI)"},
+	{PCI_VENDOR_ID_MATROX,	PCI_DEVICE_ID_MATROX_MIL_2,	0xFF,
+		0,			0,
+		DEVF_MILLENIUM | DEVF_MILLENIUM2 | DEVF_SWAPS,
+		&vbMillenium2,
+		"Millenium II (PCI)"},
+	{PCI_VENDOR_ID_MATROX,	PCI_DEVICE_ID_MATROX_MIL_2_AGP,	0xFF,
+		0,			0,
+		DEVF_MILLENIUM | DEVF_MILLENIUM2 | DEVF_SWAPS,
+		&vbMillenium2A,
+		"Millenium II (AGP)"},
+#endif
+#ifdef CONFIG_FB_MATROX_MYSTIQUE
+	{PCI_VENDOR_ID_MATROX,	PCI_DEVICE_ID_MATROX_MYS,	0x02,
+		0,			0,
+		DEVF_VIDEO64BIT,
+		&vbMystique,
+		"Mystique (PCI)"},
+	{PCI_VENDOR_ID_MATROX,	PCI_DEVICE_ID_MATROX_MYS,	0xFF,
+		0,			0,
+		DEVF_VIDEO64BIT | DEVF_SWAPS,
+		&vbMystique,
+		"Mystique 220 (PCI)"},
+#endif
+#ifdef CONFIG_FB_MATROX_G100
+	{PCI_VENDOR_ID_MATROX,	PCI_DEVICE_ID_MATROX_G100,	0xFF,
+		PCI_SS_VENDOR_ID_MATROX,	PCI_SS_ID_MATROX_MGA_G100_PCI,
+		DEVF_VIDEO64BIT | DEVF_SWAPS,
+		&vbG100,
+		"MGA-G100 (PCI)"},
+	{PCI_VENDOR_ID_MATROX,	PCI_DEVICE_ID_MATROX_G100,	0xFF,
+		0,			0,
+		DEVF_VIDEO64BIT | DEVF_SWAPS,
+		&vbG100,
+		"unknown G100 (PCI)"},
+	{PCI_VENDOR_ID_MATROX,	PCI_DEVICE_ID_MATROX_G100_AGP,	0xFF,
+		PCI_SS_VENDOR_ID_MATROX,	PCI_SS_ID_MATROX_UNSPECIFIED,
+		DEVF_VIDEO64BIT | DEVF_SWAPS,
+		&vbG100,
+		"MGA-G100 (AGP)"},
+	{PCI_VENDOR_ID_MATROX,	PCI_DEVICE_ID_MATROX_G100_AGP,	0xFF,
+		PCI_SS_VENDOR_ID_MATROX,	PCI_SS_ID_MATROX_MGA_G100_AGP,
+		DEVF_VIDEO64BIT | DEVF_SWAPS,
+		&vbG100,
+		"MGA-G100 (AGP)"},
+	{PCI_VENDOR_ID_MATROX,	PCI_DEVICE_ID_MATROX_G100_AGP,	0xFF,
+		PCI_SS_VENDOR_ID_SIEMENS_NIXDORF,	PCI_SS_ID_SIEMENS_MGA_G100_AGP,
+		DEVF_VIDEO64BIT | DEVF_SWAPS,
+		&vbG100,
+		"MGA-G100 (AGP)"},
+	{PCI_VENDOR_ID_MATROX,	PCI_DEVICE_ID_MATROX_G100_AGP,	0xFF,
+		PCI_SS_VENDOR_ID_MATROX,	PCI_SS_ID_MATROX_PRODUCTIVA_G100_AGP,
+		DEVF_VIDEO64BIT | DEVF_SWAPS,
+		&vbG100,
+		"Productiva G100 (AGP)"},
+	{PCI_VENDOR_ID_MATROX,	PCI_DEVICE_ID_MATROX_G100_AGP,	0xFF,
+		0,			0,
+		DEVF_VIDEO64BIT | DEVF_SWAPS,
+		&vbG100,
+		"unknown G100 (AGP)"},
+	{PCI_VENDOR_ID_MATROX,	PCI_DEVICE_ID_MATROX_G200_AGP,	0xFF,
+		PCI_SS_VENDOR_ID_MATROX,	PCI_SS_ID_MATROX_UNSPECIFIED,
+		DEVF_VIDEO64BIT | DEVF_SWAPS,
+		&vbG200,
+		"MGA-G200 (AGP)"},
+	{PCI_VENDOR_ID_MATROX,	PCI_DEVICE_ID_MATROX_G200_AGP,	0xFF,
+		PCI_SS_VENDOR_ID_MATROX,	PCI_SS_ID_MATROX_MYSTIQUE_G200_AGP,
+		DEVF_VIDEO64BIT | DEVF_SWAPS,
+		&vbG200,
+		"Mystique G200 (AGP)"},
+	{PCI_VENDOR_ID_MATROX,	PCI_DEVICE_ID_MATROX_G200_AGP,	0xFF,
+		PCI_SS_VENDOR_ID_MATROX,	PCI_SS_ID_MATROX_MILLENIUM_G200_AGP,
+		DEVF_VIDEO64BIT | DEVF_SWAPS,
+		&vbG200,
+		"Millenium G200 (AGP)"},
+	{PCI_VENDOR_ID_MATROX,	PCI_DEVICE_ID_MATROX_G200_AGP,	0xFF,
+		PCI_SS_VENDOR_ID_MATROX,	PCI_SS_ID_MATROX_MARVEL_G200_AGP,
+		DEVF_VIDEO64BIT | DEVF_SWAPS,
+		&vbG200,
+		"Marvel G200 (AGP)"},
+	{PCI_VENDOR_ID_MATROX,	PCI_DEVICE_ID_MATROX_G200_AGP,	0xFF,
+		PCI_SS_VENDOR_ID_SIEMENS_NIXDORF,	PCI_SS_ID_SIEMENS_MGA_G200_AGP,
+		DEVF_VIDEO64BIT | DEVF_SWAPS,
+		&vbG200,
+		"MGA-G200 (AGP)"},
+	{PCI_VENDOR_ID_MATROX,	PCI_DEVICE_ID_MATROX_G200_AGP,	0xFF,
+		0,			0,
+		DEVF_VIDEO64BIT | DEVF_SWAPS,
+		&vbG200,
+		"unknown G200 (AGP)"},
+#endif
+	{0,			0,				0xFF,
+		0,			0,
+		0,
+		NULL,
+		NULL}};
+	
+__initfunc(static int initMatrox2(WPMINFO struct display* d, struct board* b)) {
 	unsigned long ctrlptr_phys = 0;
 	unsigned long video_base_phys = 0;
 	int memsize;
 	struct matrox_hw_state* hw = ACCESS_FBINFO(currenthw);
-	int swaps;
 
 	/* set default values... */
 	vesafb_defined.accel_flags = FB_ACCELF_TEXT;
 
-	ACCESS_FBINFO(pcidev) = dev;
-	ACCESS_FBINFO(hw_switch) = known_devs[i].lowlevel;
-	/* ACCESS_FBINFO(milleniumII) = 0 */
-	/* ACCESS_FBINFO(mystique) = 0 */
-	pci_read_config_byte(dev, PCI_REVISION_ID, &rev);
+	ACCESS_FBINFO(hw_switch) = b->base->lowlevel;
+	ACCESS_FBINFO(devflags.accelerator) = b->base->accelID;
 
-	{
-		char* dname;
-
-#ifdef CONFIG_FB_MATROX_MILLENIUM
-		if (dev->device == PCI_DEVICE_ID_MATROX_MIL) {
-			dname = "Millenium";
-			swaps = 0;
-			ACCESS_FBINFO(devflags.accelerator) = FB_ACCEL_MATROX_MGA2064W;
-			ACCESS_FBINFO(millenium) = 1;
-		} else 
-		if (dev->device == PCI_DEVICE_ID_MATROX_MIL_2) {
-			dname = "Millenium II";
-			ACCESS_FBINFO(devflags.accelerator) = FB_ACCEL_MATROX_MGA2164W;
-			ACCESS_FBINFO(millenium) = 1;
-			ACCESS_FBINFO(milleniumII) = 1;
-			swaps = 1;
-		} else 
-		if (dev->device == PCI_DEVICE_ID_MATROX_MIL_2_AGP) {
-			dname = "Millenium II (AGP)";
-			ACCESS_FBINFO(devflags.accelerator) = FB_ACCEL_MATROX_MGA2164W_AGP;
-			ACCESS_FBINFO(millenium) = 1;
-			ACCESS_FBINFO(milleniumII) = 1;
-			swaps = 1;
-		} else 
-#endif
-#ifdef CONFIG_FB_MATROX_MYSTIQUE
-		if (dev->device == PCI_DEVICE_ID_MATROX_MYS) {
-			ACCESS_FBINFO(devflags.accelerator) = FB_ACCEL_MATROX_MGA1064SG;
-			ACCESS_FBINFO(mystique) = 1;
-			if (rev < 3) {
-				dname = "Mystique";
-				swaps = 0;
-			} else {
-				dname = "Mystique 220";
-				swaps = 1;
-			}
-		}
-		else 
-#endif
-#ifdef CONFIG_FB_MATROX_G100
-		if (dev->device == PCI_DEVICE_ID_MATROX_G100) {
-			dname = "Productiva G100";
-			ACCESS_FBINFO(devflags.accelerator) = FB_ACCEL_MATROX_MGAG100;
-			swaps = 1;
-		} else 
-		if (dev->device == PCI_DEVICE_ID_MATROX_G100_AGP) {
-			dname = "Productiva G100 (AGP)";
-			ACCESS_FBINFO(devflags.accelerator) = FB_ACCEL_MATROX_MGAG100;
-			swaps = 1;
-		} else
-#endif
-		{
-			dname = "unknown";
-			swaps = 1;
-		}
-		printk(KERN_INFO "Matrox %s detected\n", dname);
-	}
-	if (swaps) {
-		if (dev->base_address[1])
-			ctrlptr_phys = dev->base_address[1] & ~0x3FFF;
-		if (dev->base_address[0])
-			video_base_phys = dev->base_address[0] & ~0x7FFFFF;	/* aligned at 8MB (or 16 for Mill 2) */
+	printk(KERN_INFO "matroxfb: Matrox %s detected\n", b->name);
+	ACCESS_FBINFO(devflags.video64bits) = b->flags & DEVF_VIDEO64BIT;
+	if (b->flags & DEVF_SWAPS) {
+		ctrlptr_phys = ACCESS_FBINFO(pcidev)->base_address[1] & ~0x3FFF;
+		video_base_phys = ACCESS_FBINFO(pcidev)->base_address[0] & ~0x7FFFFF;	/* aligned at 8MB (or 16 for Mill 2) */
 	} else {
-		if (dev->base_address[0])
-			ctrlptr_phys = dev->base_address[0] & ~0x3FFF;
-		if (dev->base_address[1])
-			video_base_phys = dev->base_address[1] & ~0x7FFFFF;	/* aligned at 8MB */
+		ctrlptr_phys = ACCESS_FBINFO(pcidev)->base_address[0] & ~0x3FFF;
+		video_base_phys = ACCESS_FBINFO(pcidev)->base_address[1] & ~0x7FFFFF;	/* aligned at 8MB */
 	}
 	if (!ctrlptr_phys) {
 		printk(KERN_ERR "matroxfb: control registers are not available, matroxfb disabled\n");
@@ -3792,11 +3919,18 @@ __initfunc(static int initMatrox2(struct pci_dev* dev, struct matrox_fb_info* mi
 	}
 	ACCESS_FBINFO(mmio_base) = ctrlptr_phys;
 	ACCESS_FBINFO(mmio_len) = 16384;
-	ACCESS_FBINFO(video_vbase) = ioremap(video_base_phys, known_devs[i].maxvram);
+	memsize = b->base->maxvram;
+/* convert mem (autodetect k, M) */
+	if (mem < 1024) mem *= 1024;
+	if (mem < 0x00100000) mem *= 1024;
+
+	if (mem && (mem < memsize))
+		memsize = mem;
+	ACCESS_FBINFO(video_vbase) = ioremap(video_base_phys, memsize);
 	ACCESS_FBINFO(video_base) = video_base_phys;
 	if (!ACCESS_FBINFO(video_vbase)) {
 		printk(KERN_ERR "matroxfb: cannot ioremap(%lX, %d), matroxfb disabled\n", 
-			video_base_phys, known_devs[i].maxvram);
+			video_base_phys, memsize);
 		iounmap(ACCESS_FBINFO(mmio));
 		return -ENOMEM;
 	}
@@ -3806,8 +3940,8 @@ __initfunc(static int initMatrox2(struct pci_dev* dev, struct matrox_fb_info* mi
 
 		/* Matrox MilleniumII is deactivated on bootup, but address
 		   regions are assigned to board. So we have to enable it */
-		pci_read_config_dword(dev, PCI_OPTION_REG, &mga_option);
-		pci_read_config_dword(dev, PCI_COMMAND, &cmd);
+		pci_read_config_dword(ACCESS_FBINFO(pcidev), PCI_OPTION_REG, &mga_option);
+		pci_read_config_dword(ACCESS_FBINFO(pcidev), PCI_COMMAND, &cmd);
 		mga_option &= 0x7FFFFFFF; /* clear BIG_ENDIAN */
 		if ((cmd & PCI_COMMAND_MEMORY) !=
 			   PCI_COMMAND_MEMORY) {
@@ -3816,14 +3950,24 @@ __initfunc(static int initMatrox2(struct pci_dev* dev, struct matrox_fb_info* mi
 			dprintk(KERN_WARNING "matroxfb: PCI BIOS did not enable device!\n");
 			cmd = (cmd | PCI_COMMAND_MEMORY) & ~PCI_COMMAND_VGA_PALETTE;
 			mga_option &=  0xBFFFFEFF; 
+			ACCESS_FBINFO(devflags.novga) = 1;
+			ACCESS_FBINFO(devflags.nobios) = 1;
 		}
 		mga_option |= MX_OPTION_BSWAP;
-		pci_write_config_dword(dev, PCI_COMMAND, cmd);
-		pci_write_config_dword(dev, PCI_OPTION_REG, mga_option);
+		if (pci_find_device(PCI_VENDOR_ID_INTEL, PCI_DEVICE_ID_INTEL_82437, NULL)) {
+			if (!(mga_option & 0x20000000) && !ACCESS_FBINFO(devflags.nopciretry)) {
+				printk(KERN_WARNING "matroxfb: Disabling PCI retries due to i82437 present\n");
+			}
+			mga_option |= 0x20000000;
+			ACCESS_FBINFO(devflags.nopciretry) = 1;
+		}
+		pci_write_config_dword(ACCESS_FBINFO(pcidev), PCI_COMMAND, cmd);
+		pci_write_config_dword(ACCESS_FBINFO(pcidev), PCI_OPTION_REG, mga_option);
+		hw->MXoptionReg = mga_option;
+
 		/* select non-DMA memory for PCI_MGA_DATA, otherwise dump of PCI cfg space can lock PCI bus */
 		/* maybe preinit() candidate, but it is same... for all devices... at this time... */
-		pci_write_config_dword(dev, PCI_MGA_INDEX, 0x00003C00);
-		hw->MXoptionReg = mga_option;
+		pci_write_config_dword(ACCESS_FBINFO(pcidev), PCI_MGA_INDEX, 0x00003C00);
 	}
 
 	if (ACCESS_FBINFO(hw_switch)->preinit(PMINFO hw)) {
@@ -3832,13 +3976,6 @@ __initfunc(static int initMatrox2(struct pci_dev* dev, struct matrox_fb_info* mi
 		return -ENXIO;
 	}
 
-	memsize = known_devs[i].maxvram;
-/* convert mem (autodetect k, M) */
-	if (mem < 1024) mem *= 1024;
-	if (mem < 0x00100000) mem *= 1024;
-
-	if (mem && (mem < memsize))
-		memsize = mem;
 	{
 		unsigned int offs;
 
@@ -3993,7 +4130,7 @@ __initfunc(static int initMatrox2(struct pci_dev* dev, struct matrox_fb_info* mi
 	vesafb_defined.vmode = 0;
 
 	if (!ACCESS_FBINFO(devflags.novga))
-		request_region(0x3c0, 32, "matrox");
+		request_region(0x3C0, 32, "matrox");
 	if (noaccel)
 		vesafb_defined.accel_flags &= ~FB_ACCELF_TEXT;
 
@@ -4039,34 +4176,43 @@ __initfunc(static int initMatrox2(struct pci_dev* dev, struct matrox_fb_info* mi
 static struct matrox_fb_info* fb_list = NULL;
 
 __initfunc(static int matrox_init(void)) {
-  struct pci_dev* pdev = NULL;
+	struct pci_dev* pdev = NULL;
 
-  if (disabled)
-	return -ENXIO; 
-  while ((pdev = pci_find(pdev)) != NULL) {
-    int i;
+	if (disabled)
+		return -ENXIO; 
+	while ((pdev = pci_find(pdev)) != NULL) {
+		struct board* b;
+		u_int8_t rev;
+		u_int16_t svid;
+		u_int16_t sid;
 
-    for (i=0; known_devs[i].vendor; i++) {
-      if ((pdev->vendor == known_devs[i].vendor) && (pdev->device == known_devs[i].device)) {
-	if (dev <= 0) {
-		struct matrox_fb_info* minfo;
-		struct display* d;
-		int err;
+		pci_read_config_byte(pdev, PCI_REVISION_ID, &rev);
+		pci_read_config_word(pdev, PCI_SUBSYSTEM_VENDOR_ID, &svid);
+		pci_read_config_word(pdev, PCI_SUBSYSTEM_ID, &sid);
+		for (b = dev_list; b->vendor; b++) {
+			if ((b->vendor != pdev->vendor) || (b->device != pdev->device) || (b->rev < rev)) continue;
+			if (b->svid)
+				if ((b->svid != svid) || (b->sid != sid)) continue;
+			if (dev <= 0) {
+				struct matrox_fb_info* minfo;
+				struct display* d;
+				int err;
 
 #ifdef CONFIG_FB_MATROX_MULTIHEAD
-		minfo = (struct matrox_fb_info*)kmalloc(sizeof(*minfo), GFP_KERNEL);
-		if (minfo) {
-			d = (struct display*)kmalloc(sizeof(*d), GFP_KERNEL);
-			if (d) {
+				minfo = (struct matrox_fb_info*)kmalloc(sizeof(*minfo), GFP_KERNEL);
+				if (minfo) {
+					d = (struct display*)kmalloc(sizeof(*d), GFP_KERNEL);
+					if (d) {
 #else
-		minfo = &global_mxinfo;
-		d = &global_disp;
+				minfo = &global_mxinfo;
+				d = &global_disp;
 #endif
 				memset(MINFO, 0, sizeof(*MINFO));
 				memset(d, 0, sizeof(*d));
 
 				ACCESS_FBINFO(currenthw) = &ACCESS_FBINFO(hw1);
 				ACCESS_FBINFO(newhw) = &ACCESS_FBINFO(hw2);
+				ACCESS_FBINFO(pcidev) = pdev;
 				/* CMDLINE */
 				memcpy(ACCESS_FBINFO(fbcon.fontname), fontname, sizeof(ACCESS_FBINFO(fbcon.fontname)));
 				/* DEVFLAGS */
@@ -4076,8 +4222,9 @@ __initfunc(static int matrox_init(void)) {
 				ACCESS_FBINFO(devflags.nopciretry) = no_pci_retry;
 				ACCESS_FBINFO(devflags.mga_24bpp_fix) = inv24;
 				ACCESS_FBINFO(devflags.precise_width) = option_precise_width;
+				ACCESS_FBINFO(devflags.hwcursor) = hwcursor;
 
-        			err = initMatrox2(pdev, MINFO, d, i);
+        			err = initMatrox2(PMINFO d, b);
 				if (!err) {
 					ACCESS_FBINFO(next_fb) = fb_list;
 					fb_list = MINFO;
@@ -4088,21 +4235,21 @@ __initfunc(static int matrox_init(void)) {
 #endif
 				}
 #ifdef CONFIG_FB_MATROX_MULTIHEAD
-				kfree(d);
-			}
-			kfree(minfo);
-		}
+						kfree(d);
+					}
+					kfree(minfo);
+				}
 #endif
-	}
+			}
 #ifdef CONFIG_FB_MATROX_MULTIHEAD
 leave:;
 #endif
-	if (dev == 0) return 0;
-	if (dev > 0) dev--;
-      }
-    }
-  }
-  return 0;
+			if (dev == 0) return 0;
+			if (dev > 0) dev--;
+			break;
+		}
+	}
+	return 0;
 }
 
 #ifndef MODULE
