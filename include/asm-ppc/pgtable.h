@@ -229,12 +229,12 @@ extern unsigned long empty_zero_page[1024];
 /* tsk is a task_struct and pgdir is a pte_t */
 #ifndef CONFIG_8xx
 #define SET_PAGE_DIR(tsk,pgdir)  \
-	((tsk)->tss.pg_tables = (unsigned long *)(pgdir))
+	((tsk)->thread.pg_tables = (unsigned long *)(pgdir))
 #else /* CONFIG_8xx */     
 #define SET_PAGE_DIR(tsk,pgdir)  \
  do { \
 	unsigned long __pgdir = (unsigned long)pgdir; \
-	((tsk)->tss.pg_tables = (unsigned long *)(__pgdir)); \
+	((tsk)->thread.pg_tables = (unsigned long *)(__pgdir)); \
 	asm("mtspr %0,%1 \n\t" : : "i"(M_TWB), "r"(__pa(__pgdir))); \
  } while (0)
 #endif /* CONFIG_8xx */

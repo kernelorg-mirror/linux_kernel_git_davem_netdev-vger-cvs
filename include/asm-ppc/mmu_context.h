@@ -50,9 +50,8 @@ extern void set_context(int context);
 /*
  * Get a new mmu context for task tsk if necessary.
  */
-#define get_mmu_context(tsk)					\
+#define get_mmu_context(mm)					\
 do { 								\
-	struct mm_struct *mm = (tsk)->mm;			\
 	if (mm->context == NO_CONTEXT) {			\
 		if (atomic_read(&next_mmu_context) == LAST_CONTEXT)		\
 			mmu_context_overflow();			\
@@ -63,21 +62,23 @@ do { 								\
 /*
  * Set up the context for a new address space.
  */
-#define init_new_context(mm)	((mm)->context = NO_CONTEXT)
+#define init_new_context(tsk,mm)	((mm)->context = NO_CONTEXT)
 
 /*
  * We're finished using the context for an address space.
  */
 #define destroy_context(mm)     do { } while (0)
 
+#define switch_mm(prev,next,tsk,cpu) set_context((next)->context)
+
 /*
  * After we have set current->mm to a new value, this activates
  * the context for the new mm so we see the new mappings.
  */
-extern inline void activate_context(struct task_struct *tsk)
+static inline void activate_mm(struct mm_struct *active_mm, struct mm_struct *mm)
 {
-	get_mmu_context(tsk);
-	set_context(tsk->mm->context);
+	get_mmu_context(mm);
+	set_context(mm->context);
 }
 
 /*
