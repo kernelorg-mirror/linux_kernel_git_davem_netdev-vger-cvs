@@ -307,8 +307,7 @@ pmu_reset_bus(void)
 	struct adb_request req;
 
 	/* anyone got a better idea?? */
-	pmu_request(&req, NULL, 1, PMU_ADB_POLL_OFF);
-	pmu_adb_flags = 0;
+	pmu_request(&req, NULL, 5, PMU_ADB_CMD, 0, 3, 0, 0);
 	while (!req.complete)
 		pmu_poll();
 	return 0;
