@@ -1,4 +1,4 @@
-/* $Id: system.h,v 1.34 1997-08-01 08:13:30 davem Exp $ */
+/* $Id: system.h,v 1.35 1997-08-07 03:53:00 davem Exp $ */
 #ifndef __SPARC64_SYSTEM_H
 #define __SPARC64_SYSTEM_H
 
@@ -186,35 +186,33 @@ switch_continue: } while(0)
 
 extern __inline__ unsigned long xchg32(__volatile__ unsigned int *m, unsigned int val)
 {
-	unsigned int temp;
 	__asm__ __volatile__("
-	mov		%0, %%g1
-1:	lduw		[%3], %1
-	cas		[%3], %1, %0
-	cmp		%1, %0
+	mov		%0, %%g5
+1:	lduw		[%2], %%g7
+	cas		[%2], %%g7, %0
+	cmp		%%g7, %0
 	bne,a,pn	%%icc, 1b
-	 mov		%%g1, %0
+	 mov		%%g5, %0
 	membar		#StoreLoad | #StoreStore
-"	: "=&r" (val), "=&r" (temp)
+"	: "=&r" (val)
 	: "0" (val), "r" (m)
-	: "g1", "cc", "memory");
+	: "g5", "g7", "cc", "memory");
 	return val;
 }
 
 extern __inline__ unsigned long xchg64(__volatile__ unsigned long *m, unsigned long val)
 {
-	unsigned long temp;
 	__asm__ __volatile__("
-	mov		%0, %%g1
-1:	ldx		[%3], %1
-	casx		[%3], %1, %0
-	cmp		%1, %0
+	mov		%0, %%g5
+1:	ldx		[%2], %%g7
+	casx		[%2], %%g7, %0
+	cmp		%%g7, %0
 	bne,a,pn	%%xcc, 1b
-	 mov		%%g1, %0
+	 mov		%%g5, %0
 	membar		#StoreLoad | #StoreStore
-"	: "=&r" (val), "=&r" (temp)
+"	: "=&r" (val)
 	: "0" (val), "r" (m)
-	: "g1", "cc", "memory");
+	: "g5", "g7", "cc", "memory");
 	return val;
 }
 
