@@ -1,4 +1,4 @@
-/* $Id: sungem.c,v 1.3 2000-11-02 07:03:41 davem Exp $
+/* $Id: sungem.c,v 1.4 2001-03-14 04:25:33 davem Exp $
  * sungem.c: Sun GEM ethernet driver.
  *
  * Copyright (C) 2000 David S. Miller (davem@redhat.com)
@@ -52,11 +52,6 @@ MODULE_PARM(gem_debug, "i");
 int gem_debug = GEM_DEBUG;
 #else
 int gem_debug = 1;
-#endif
-
-#ifndef PCI_DEVICE_ID_SUN_GEM
-#warning Dave, add GEM device ID to drivers/pci/pci.ids
-#define PCI_DEVICE_ID_SUN_GEM	0x2BAD
 #endif
 
 static struct pci_device_id gem_pci_tbl[] __devinitdata = {
