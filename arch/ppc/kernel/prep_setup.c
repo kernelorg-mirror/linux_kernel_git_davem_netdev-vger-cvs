@@ -278,7 +278,7 @@ setup_arch(char **cmdline_p, unsigned long * memory_start_p,
 	loops_per_sec = 50000000;
 	
 	/* reboot on panic */	
-	panic_timeout = 180;
+	panic_timeout = 30;
 	
 	init_task.mm->start_code = PAGE_OFFSET;
 	init_task.mm->end_code = (unsigned long) _etext;
@@ -305,7 +305,7 @@ setup_arch(char **cmdline_p, unsigned long * memory_start_p,
 	rd_image_start = 0;
 #endif
 	/* initrd_start and size are setup by boot/head.S and kernel/head.S */
-	if ( initrd_start )
+	if ( orig_initrd_start )
 	{
 		initrd_start = orig_initrd_start + KERNELBASE;
 		initrd_end = orig_initrd_end + KERNELBASE;

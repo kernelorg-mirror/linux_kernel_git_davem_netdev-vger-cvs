@@ -66,7 +66,7 @@ static void inherit_prom_translations(void);
 
 static void hash_init(void);
 static void *MMU_get_page(void);
-void map_page(struct thread_struct *, unsigned long va,
+void map_page(struct task_struct *, unsigned long va,
 		     unsigned long pa, int flags);
 
 PTE *Hash, *Hash_end;
@@ -804,7 +804,7 @@ unsigned long *find_end_of_memory(void)
 		{
 			for (i = KERNELBASE+0x01000000;
 			     i < KERNELBASE+_TotalMemory;  i += PAGE_SIZE)
-				map_page(&init_task.tss, i, __pa(i),
+				map_page(&init_task, i, __pa(i),
 					 _PAGE_PRESENT| _PAGE_RW|_PAGE_DIRTY|_PAGE_ACCESSED);
 		}
 	}
@@ -819,10 +819,10 @@ unsigned long *find_end_of_memory(void)
 	for (i = KERNELBASE;  i < KERNELBASE+_TotalMemory;  i += PAGE_SIZE)
 	{
 		if ( i < (unsigned long)etext )
-			map_page(&init_task.tss, i, __pa(i),
+			map_page(&init_task, i, __pa(i),
 				 _PAGE_PRESENT/*| _PAGE_RW*/|_PAGE_DIRTY|_PAGE_ACCESSED);
 		else
-			map_page(&init_task.tss, i, __pa(i),
+			map_page(&init_task, i, __pa(i),
 				 _PAGE_PRESENT| _PAGE_RW|_PAGE_DIRTY|_PAGE_ACCESSED);
 	}
 #endif /* MAP_RAM_WITH_SEGREGS */
@@ -858,7 +858,7 @@ static void mapin_ram()
 	    else
 		/* On the powerpc, no user access forces R/W kernel access */
 		f |= _PAGE_USER;
-	    map_page(&init_task.tss, v, p, f);
+	    map_page(&init_task, v, p, f);
 	    v += PAGE_SIZE;
 	    p += PAGE_SIZE;
 	}
@@ -904,7 +904,7 @@ static void inherit_prom_translations()
 		p = tp->phys;
 		n = tp->size;
 		for (; n != 0; n -= PAGE_SIZE) {
-			map_page(&init_task.tss, v, p, f);
+			map_page(&init_task, v, p, f);
 			v += PAGE_SIZE;
 			p += PAGE_SIZE;
 		}
@@ -1006,24 +1006,25 @@ ioremap(unsigned long addr, unsigned long size)
 	unsigned long p, end = addr + size;
 
 	for (p = addr & PAGE_MASK; p < end; p += PAGE_SIZE)
-		map_page(&init_task.tss, p, p, pgprot_val(PAGE_KERNEL_CI) | _PAGE_GUARDED);
+		map_page(&init_task, p, p, pgprot_val(PAGE_KERNEL_CI) | _PAGE_GUARDED);
 	return (void *) addr;
 }
 #endif
 
 void
-map_page(struct thread_struct *tss, unsigned long va,
+map_page(struct task_struct *tsk, unsigned long va,
 	 unsigned long pa, int flags)
 {
 	pmd_t *pd;
 	pte_t *pg;
+	
 
-	if (tss->pg_tables == NULL) {
+	if (tsk->mm->pgd == NULL) {
 		/* Allocate upper level page map */
-		tss->pg_tables = (unsigned long *) MMU_get_page();
+		tsk->mm->pgd = (pgd_t *) MMU_get_page();
 	}
 	/* Use upper 10 bits of VA to index the first level map */
-	pd = (pmd_t *) (tss->pg_tables + (va >> PGDIR_SHIFT));
+	pd = (pmd_t *) (tsk->mm->pgd + (va >> PGDIR_SHIFT));
 	if (pmd_none(*pd)) {
 		/* Need to allocate second-level table */
 		pg = (pte_t *) MMU_get_page();

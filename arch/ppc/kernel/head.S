@@ -668,7 +668,12 @@ Hash_msk = (((1 << Hash_bits) - 1) * 64)
 	.globl	hash_page
 hash_page:
 	/* Get PTE (linux-style) and check access */
-	lwz	r5,PG_TABLES(r5)	/* task's page tables */
+	/*lwz	r5,PG_TABLES(r5)*/	/* task's page tables */
+	mfspr	r5,SPRG3
+	subi	r5,r5,TSS
+	lwz	r5,MM(r5)		
+	addis	r5,r5,-KERNELBASE@h	/* get physical current->mm */
+	lwz	r5,PGD(r5)		/* get current->mm->pgd */	
 	lis	r2,-KERNELBASE@h
 	add	r5,r5,r2		/* convert to phys addr */
 	rlwimi	r5,r3,12,20,29		/* insert top 10 bits of address */
