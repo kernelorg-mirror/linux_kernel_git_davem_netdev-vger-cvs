@@ -314,7 +314,7 @@ typedef struct _RESIDUAL {
   } RESIDUAL;
 
 
-extern RESIDUAL res;
+extern RESIDUAL *res;
 void print_residual_device_info(void);
 #endif /* __ASSEMBLY__ */
 #endif  /* ndef _RESIDUAL_ */
