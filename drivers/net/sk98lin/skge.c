@@ -276,8 +276,8 @@ static const char SysKonnectBuildNumber[] =
 // #define RLMT_MODE	{"CheckLink", }
 
 
-#define DEV_KFREE_SKB(skb) dev_kfree_skb(skb);
-#define DEV_KFREE_SKB_IRQ(skb) dev_kfree_skb_irq(skb);
+#define DEV_KFREE_SKB(skb) dev_kfree_skb(skb)
+#define DEV_KFREE_SKB_IRQ(skb) dev_kfree_skb_irq(skb)
 
 /* function prototypes ******************************************************/
 static void	FreeResources(struct net_device *dev);
@@ -1685,7 +1685,11 @@ SK_U64	PhysAddr;	/* address of DMA mapping */
 		pci_unmap_single(&pAC->PciDev, PhysAddr,
 				 pTxd->pMBuf->len);
 
-		DEV_KFREE_SKB(pTxd->pMBuf); /* free message */
+		/* free message */
+		if (in_irq())
+			DEV_KFREE_SKB_IRQ(pTxd->pMBuf);
+		else
+			DEV_KFREE_SKB(pTxd->pMBuf); /* free message */
 		pTxPort->TxdRingFree++;
 		pTxd->TBControl &= ~TX_CTRL_SOFTWARE;
 		pTxd = pTxd->pNextTxd; /* point behind fragment with EOF */
