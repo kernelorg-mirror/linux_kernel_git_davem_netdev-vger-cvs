@@ -4,6 +4,13 @@
 #ifndef __ARCH_I386_CACHE_H
 #define __ARCH_I386_CACHE_H
 
+/*
+ *	Dont screw up user programs that happen to pull these in. In fact
+ *	keep them right out of namespace
+ */
+
+
+#ifdef __KERNEL__
 /* bytes per L1 cache line */
 #if    CPU==586 || CPU==686
 #define        L1_CACHE_BYTES  32
@@ -42,5 +49,5 @@
 #else
 #error	Add L2 cache definition for your processor.
 #endif
-
+#endif
 #endif
