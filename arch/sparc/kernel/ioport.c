@@ -17,10 +17,13 @@
 #include <linux/errno.h>
 #include <linux/types.h>
 #include <linux/ioport.h>
+#include <linux/mm.h>
 
 #include <asm/io.h>
 #include <asm/vaddrs.h>
 #include <asm/oplib.h>
+#include <asm/page.h>
+#include <asm/pgtable.h>
 
 /* This points to the next to use virtual memory for io mappings */
 static long next_free_region = IOBASE_VADDR;
@@ -80,11 +83,20 @@ void *sparc_alloc_io (void *address, void *virtual, int len, char *name,
 	return (void *) base_address;
 }
 
-/* Does DVMA allocations with PAGE_SIZE granulatity */
+/* Does DVMA allocations with PAGE_SIZE granulatity.  How this basically
+ * works is that the ESP chip can do DVMA transfers at ANY address with
+ * certain size and boundry restrictions.  But other devices that are
+ * attached to it and would like to do DVMA have to set things up in
+ * a special way, if the DVMA see's a device attached to it transfer data
+ * at addresses above DVMA_VADDR it will grab them, this way it does not
+ * now have to know the peculiarities of where to read the Lance data
+ * from. (for example)
+ */
 void *sparc_dvma_malloc (int len, char *name)
 {
-	unsigned long vaddr, base_address;
+	unsigned long vaddr, base_address, phys_addr;
 
+	printk("dvma_malloc: len<%d> name<%s> ", len, name);
 	vaddr = dvma_next_free;
 	if (check_region (vaddr, len)){
 		printk ("alloc_dma: 0x%lx is already in use\n", vaddr);
@@ -95,17 +107,17 @@ void *sparc_dvma_malloc (int len, char *name)
 		prom_halt ();
 	}
 
-	/* Tell Linux resource manager about the mapping */
-	request_region (vaddr, len, name);
-
+	/* Basically these can be mapped just like any old
+	 * IO pages, cacheable bit off, etc.  The physical
+	 * pages are pre-mapped in paging_init()
+	 */
 	base_address = vaddr;
-	/* Assign the memory area and remove the cache bit */
-	/* XXX EWWWWEE!!  Sun4c specific, fix now! XXX */
-	for (; len > 0; len -= PAGE_SIZE){
-		printk ("Len=%d\n", len);
-		put_pte (vaddr, get_pte (vaddr) | PTE_NC);
-		vaddr += PAGE_SIZE;
-		dvma_next_free += PAGE_SIZE;
-	}
+	/* Assign the memory area. */
+	dvma_next_free = PAGE_ALIGN(dvma_next_free+len);
+
+	request_region(base_address, len, name);
+
+	printk("returning<%08lx> pte<%08lx>\n", base_address,
+	       get_pte(base_address));
 	return (void *) base_address;
 }
