@@ -1,4 +1,4 @@
-/*  $Id: process.c,v 1.134 1999-04-02 02:26:55 davem Exp $
+/*  $Id: process.c,v 1.135 1999-04-12 08:08:12 davem Exp $
  *  linux/arch/sparc/kernel/process.c
  *
  *  Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -379,8 +379,14 @@ void flush_thread(void)
 
 	/* Now, this task is no longer a kernel thread. */
 	current->tss.current_ds = USER_DS;
-	if (current->tss.flags & SPARC_FLAG_KTHREAD)
+	if (current->tss.flags & SPARC_FLAG_KTHREAD) {
 		current->tss.flags &= ~SPARC_FLAG_KTHREAD;
+
+		/* We must fixup kregs as well. */
+		current->tss.kregs = (struct pt_regs *)
+			(((unsigned long)current) +
+			 (TASK_UNION_SIZE - TRACEREG_SZ));
+	}
 
 	/* Exec'ing out of a vfork() shared address space is
 	 * tricky on sparc32.  exec_mmap will not set the mmu
@@ -521,9 +527,11 @@ int copy_thread(int nr, unsigned long clone_flags, unsigned long sp,
 	p->tss.kpsr = current->tss.fork_kpsr;
 #endif
 	p->tss.kwim = current->tss.fork_kwim;
-	p->tss.kregs = childregs;
 
 	if(regs->psr & PSR_PS) {
+		extern struct pt_regs fake_swapper_regs;
+
+		p->tss.kregs = &fake_swapper_regs;
 		new_stack = (struct reg_window *)
 			((((unsigned long)p) +
 			  (TASK_UNION_SIZE)) -
@@ -536,6 +544,7 @@ int copy_thread(int nr, unsigned long clone_flags, unsigned long sp,
 		       sizeof(struct reg_window));
 		childregs->u_regs[UREG_G6] = (unsigned long) p;
 	} else {
+		p->tss.kregs = childregs;
 		childregs->u_regs[UREG_FP] = sp;
 		p->tss.flags &= ~SPARC_FLAG_KTHREAD;
 		p->tss.current_ds = USER_DS;
