@@ -28,7 +28,7 @@
 #define GLOBAL_SIZE PAGE_SIZE
 #endif
 
-#define POSTBUFFER_SIZE 31
+#define POSTBUFFER_SIZE 63
 #define ORDER 2
 #define CHUNK_SIZE (PAGE_SIZE*(1<<ORDER))
 #define CHUNK_BASE(ptr) (struct header*)(((unsigned long)(ptr)) & ~(CHUNK_SIZE-1))
@@ -46,9 +46,9 @@ struct header { /* this is at the beginning of each memory region */
 	/* 1st cache line */
 	void ** index;
 	void ** fresh;
+	struct simp * father;
 	void ** emptypos;
 	struct header * next;
-	struct simp * father;
 	structor again_ctor;
 	structor first_ctor;
 	void * fill[1];
@@ -75,12 +75,13 @@ struct simp {
 	structor again_ctor;
 	structor first_ctor;
 	structor dtor;
-	long create_offset;
+	long fill2;
 	/* next cache line */
+	long create_offset;
 	long color;
 	long max_color;
 	long size;
-	long fill2[5];
+	long fill3[4];
 	/* next cache line */
 	char name[32];
 };
@@ -101,8 +102,10 @@ static struct global_data * global = NULL;
 static char global_magic[32] = "SIMP header SdC581oi9rY20051962\n";
 #endif
 
-struct simp * simp_create(char * name, long size, long clearable_offset,
-			  structor first_ctor, structor again_ctor, structor dtor)
+struct simp * simp_create(char * name, long size,
+			  structor first_ctor, 
+			  structor again_ctor, 
+			  structor dtor)
 {
 	struct simp * simp;
 	long fraction;
@@ -204,17 +207,13 @@ static void alloc_header(struct simp * simp)
 	simp->usable_list = hdr;
 }
 
+
 /* current x86 memcpy() is horribly moving around registers for nothing,
  * is doing unnecessary work if the size is dividable by a power-of-two,
- * and it horribly clobbers way too many registers.
- * This results in nealy any other register being transfered to stack.
+ * and it clobbers way too many registers.
+ * This results in nearly any other register being transfered to stack.
  * Fixing this would be a major win for the whole kernel!
  */
-static void _memcpy(void * to, const void * from, long size)
-{
-	memcpy(to, from, size);
-}
-
 static void ** bunch_alloc(struct simp * simp, void ** buffer)
 {
 	struct header * hdr;
@@ -231,7 +230,6 @@ static void ** bunch_alloc(struct simp * simp, void ** buffer)
 		hdr = simp->usable_list;
 		if(!hdr) {
 			spin_unlock(&simp->lock);
-printk("Scheisse\n");
 			*buffer = NULL;
 			return buffer+1;
 		}
@@ -257,11 +255,9 @@ printk("Scheisse\n");
 	hdr->index = to;
 	length = ((unsigned long)to) - (unsigned long)index;
 	to = buffer + (length/sizeof(void**));
-#if 1
+
 	memcpy(buffer, index, length);
-#else
-	_memcpy(buffer, index, length);
-#endif
+
 	spin_unlock(&simp->lock);
 
 	if(todo) {
@@ -276,18 +272,20 @@ void * simp_alloc(struct simp * simp)
 {
 #ifdef __SMP__
 	const long cpu = smp_processor_id();
+	struct per_processor * priv = &simp->private[cpu];
 #else
-	const long cpu = 0;
+#define priv (&simp->private[0]) /*fool gcc to use no extra register*/
 #endif
-	struct per_processor * private = &simp->private[cpu];
-	void ** buffer_pos = private->buffer_pos;
+	void ** buffer_pos = priv->buffer_pos;
+	void * res;
 
-	if(buffer_pos == private->postbuffer) {
+	if(buffer_pos == priv->postbuffer) {
 		buffer_pos = bunch_alloc(simp, buffer_pos);
 	}
 	buffer_pos--;
-	private->buffer_pos = buffer_pos;
-	return *buffer_pos;
+	res = *buffer_pos;
+	priv->buffer_pos = buffer_pos;
+	return res;
 }
 
 #ifdef DEBUG
@@ -321,12 +319,11 @@ static void ** bunch_free(struct simp * simp, void ** buffer)
 {
 	void ** stop;
 
-	global->changed_flag = 0;
-	stop = buffer - POSTBUFFER_SIZE/2;
+	stop = buffer - POSTBUFFER_SIZE/3;
 
 	spin_lock(&simp->lock);
 	while(buffer > stop) {
-		void * elem = *--buffer;
+		void * elem = buffer[-1];
 		struct header * hdr = CHUNK_BASE(elem);
 		void ** index = hdr->index;
 		index--;
@@ -336,16 +333,29 @@ static void ** bunch_free(struct simp * simp, void ** buffer)
 			hdr->next = simp->usable_list;
 			simp->usable_list = hdr;
 		}
+
+		buffer -= 2;
+		elem = *buffer;
+		hdr = CHUNK_BASE(elem);
+		index = hdr->index;
+		index--;
+		hdr->index = index;
+		*index = elem;
+		if(!hdr->next) {
+			hdr->next = simp->usable_list;
+			simp->usable_list = hdr;
+		}
 	}
 	spin_unlock(&simp->lock);
+	global->changed_flag = 1;
 	return buffer;
 }
 
 void simp_free(void * objp)
 {
 	struct header * hdr;
-	struct per_processor * private;
 	void ** buffer_pos;
+	struct per_processor * private;
 #ifdef __SMP__
 	const long cpu = smp_processor_id();
 #else
@@ -357,6 +367,7 @@ void simp_free(void * objp)
 	if(check_header(hdr, objp))
 		return;
 #endif
+
 	private = &hdr->father->private[cpu];
 	buffer_pos = private->buffer_pos;
 	if(buffer_pos >= private->postbuffer+POSTBUFFER_SIZE) {

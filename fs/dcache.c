@@ -320,12 +320,12 @@ struct dentry * d_alloc(struct dentry * parent, int len, int isdir)
 	struct simp * cache = normal_pool;
 	if(!cache) {
 		int i;
-		normal_pool = cache = simp_create("dcache", sizeof(struct dentry), 0, NULL, NULL, NULL);
-		dir_pool = simp_create("dcache_dirs", sizeof(struct dentry)+sizeof(struct ddir), 0, NULL, NULL, NULL);
+		normal_pool = cache = simp_create("dcache", sizeof(struct dentry), NULL, NULL, NULL);
+		dir_pool = simp_create("dcache_dirs", sizeof(struct dentry)+sizeof(struct ddir), NULL, NULL, NULL);
 		for(i = 0; i < NR_STR_SIZES; i++) {
 			static char name[16];
 			sprintf(name, "ds%d", size_table[i]);
-			str_pool[i] = simp_create(name, size_table[i], 0, NULL, NULL, NULL);
+			str_pool[i] = simp_create(name, size_table[i], NULL, NULL, NULL);
 		}
 	}
 #endif
