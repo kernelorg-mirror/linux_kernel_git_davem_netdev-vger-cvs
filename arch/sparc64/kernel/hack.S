@@ -106,10 +106,6 @@ sunos_syscall:	retl;nop
 svr4_getcontext:	retl;nop
 	.globl	svr4_setcontext
 svr4_setcontext:	retl;nop
-	.globl	sparc_brk
-sparc_brk:	retl;nop
-	.globl	sparc_sigaction
-sparc_sigaction:	retl;nop
 	.globl	sunos_accept
 sunos_accept:	retl;nop
 	.globl	sunos_audit
@@ -202,24 +198,8 @@ sunos_wait4:	retl;nop
 sunos_write:	retl;nop
 	.globl	sunos_writev
 sunos_writev:	retl;nop
-	.globl	sys_aplib
-sys_aplib:	retl;nop
-	.globl	sys_execve
-sys_execve:	retl;nop
-	.globl	sys_getpagesize
-sys_getpagesize:	retl;nop
-	.globl	sys_ipc
-sys_ipc:	retl;nop
-	.globl	sys_mmap
-sys_mmap:	retl;nop
-	.globl	sys_nis_syscall
-sys_nis_syscall:	retl;nop
-	.globl	sys_pipe
-sys_pipe:	retl;nop
 	.globl	sys_ptrace
 sys_ptrace:	retl;nop
-	.globl	sys_sigpause
-sys_sigpause:	retl;nop
 	.globl	sys_sigreturn
 sys_sigreturn:	retl;nop
 	.globl	sys_sigstack
@@ -230,3 +210,5 @@ sys_sigsuspend:	retl;nop
 syscall_trace:	retl;nop
 	.globl	sys32_ptrace
 sys32_ptrace:	retl;nop
+	.globl	do_sigpause
+do_sigpause:	retl;nop

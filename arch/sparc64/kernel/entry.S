@@ -1,4 +1,4 @@
-/* $Id: entry.S,v 1.12 1997-04-03 22:08:16 davem Exp $
+/* $Id: entry.S,v 1.13 1997-04-09 08:25:19 jj Exp $
  * arch/sparc64/kernel/entry.S:  Sparc64 trap low-level entry points.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -28,25 +28,26 @@
 	.globl	sparc64_dtlb_fault, sparc64_dtlb_refbit_catch, sparc64_itlb_refbit_catch
 sparc64_dtlb_fault:
 	rdpr	%pstate, %g1
-	wrpr	%g1, PSTATE_MG, %pstate
-	sethi	%uhi(KERNBASE), %g4
-	sllx	%g4, 32, %g4
-	call	prom_cmdline
+	wrpr	%g1, PSTATE_AG|PSTATE_MG, %pstate
+	ba,pt	%xcc, etrap
+	 rd	%pc, %g7
+	call	sparc64_dtlb_fault_handler
 	 nop
+
 sparc64_dtlb_refbit_catch:
 	rdpr	%pstate, %g1
-	wrpr	%g1, PSTATE_MG, %pstate
-	sethi	%uhi(KERNBASE), %g4
-	sllx	%g4, 32, %g4
-	call	prom_cmdline
+	wrpr	%g1, PSTATE_AG|PSTATE_MG, %pstate
+	ba,pt	%xcc, etrap
+	 rd	%pc, %g7
+	call	sparc64_dtlb_refbit_handler
 	 nop
 
 sparc64_itlb_refbit_catch:
 	rdpr	%pstate, %g1
-	wrpr	%g1, PSTATE_MG, %pstate
-	sethi	%uhi(KERNBASE), %g4
-	sllx	%g4, 32, %g4
-	call	prom_cmdline
+	wrpr	%g1, PSTATE_AG|PSTATE_MG, %pstate
+	ba,pt	%xcc, etrap
+	 rd	%pc, %g7
+	call	sparc64_dtlb_refbit_handler
 	 nop
 
 	/* Note check out head.h, this code isn't even used for UP,
@@ -118,6 +119,40 @@ breakpoint_trap:
 	call	prom_cmdline
 	 nop
 	ba,a,pt	%xcc, rtrap
+
+	.globl	sys_pipe, sys_execve, sys_sigpause, sys_nis_syscall
+
+sys_pipe:
+	sethi	%hi(sparc_pipe), %g1
+	add	%g1, %g4, %g1
+	jmpl	%g1 + %lo(sparc_pipe), %g0
+	 add	%sp, STACK_BIAS + REGWIN_SZ, %o0
+
+sys_nis_syscall:
+	sethi	%hi(c_sys_nis_syscall), %g1
+	add	%g1, %g4, %g1
+	jmpl	%g1 + %lo(c_sys_nis_syscall), %g0
+	 add	%sp, STACK_BIAS + REGWIN_SZ, %o0
+
+sys_execve:
+	sethi	%hi(sparc_execve), %g1
+	add	%g1, %g4, %g1
+	jmpl	%g1 + %lo(sparc_execve), %g0
+	 add	%sp, STACK_BIAS + REGWIN_SZ, %o0
+
+sys_sigpause:
+	/* NOTE: %o0 has a correct value already */
+	call	do_sigpause
+	 add	%sp, STACK_BIAS + REGWIN_SZ, %o1
+	
+	ld	[%curptr + AOFF_task_flags], %l5
+	andcc	%l5, 0x20, %g0
+	be,pt	%icc, ret_sys_call
+	 clr	%o0
+	call	syscall_trace
+	 nop
+	ba,pt	%xcc, ret_sys_call
+	 clr	%o0
 
 	/* This is how fork() was meant to be done, 11 instruction entry. -DaveM */
 	.globl	sys_fork, sys_vfork, sys_clone

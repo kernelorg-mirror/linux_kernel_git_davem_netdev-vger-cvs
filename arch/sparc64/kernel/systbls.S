@@ -1,4 +1,4 @@
-/* $Id: systbls.S,v 1.4 1997-03-26 18:34:40 jj Exp $
+/* $Id: systbls.S,v 1.5 1997-04-09 08:25:16 jj Exp $
  * systbls.S: System call entry point tables for OS compatibility.
  *            The native Linux system call table lives here also.
  *
@@ -19,7 +19,7 @@ sys_call_table32:
 /*0*/	.xword sys_setup, sys_exit, sys_fork, sys32_read, sys32_write
 /*5*/	.xword sys32_open, sys_close, sys32_wait4, sys32_creat, sys32_link
 /*10*/  .xword sys32_unlink, sunos_execv, sys32_chdir, sys_nis_syscall, sys32_mknod
-/*15*/	.xword sys32_chmod, sys32_chown, sparc_brk, sys_nis_syscall, sys32_lseek
+/*15*/	.xword sys32_chmod, sys32_chown, sparc32_brk, sys_nis_syscall, sys32_lseek
 /*20*/	.xword sys_getpid, sys_nis_syscall, sys_nis_syscall, sys_setuid, sys_getuid
 /*25*/	.xword sys32_time, sys32_ptrace, sys_alarm, sys_nis_syscall, sys_pause
 /*30*/	.xword sys32_utime, sys_stty, sys_gtty, sys32_access, sys_nice
@@ -55,7 +55,7 @@ sys_call_table32:
 /*180*/	.xword sys_nis_syscall, sys_nis_syscall, sys_nis_syscall, sys32_sigpending, sys_nis_syscall
 	.xword sys_setpgid, sys_nis_syscall, sys_nis_syscall, sys_nis_syscall, sys32_newuname
 /*190*/	.xword sys_nis_syscall, sys32_personality, sys_prof, sys_break, sys_lock
-	.xword sys_mpx, sys_ulimit, sys_getppid, sparc_sigaction, sys_sgetmask
+	.xword sys_mpx, sys_ulimit, sys_getppid, sparc32_sigaction, sys_sgetmask
 /*200*/	.xword sys_ssetmask, sys_sigsuspend, sys32_newlstat, sys32_uselib, old_readdir
 	.xword sys_nis_syscall, sys32_socketcall, sys32_syslog, sys32_olduname, sys_nis_syscall
 /*210*/	.xword sys_idle, sys_nis_syscall, sys32_waitpid, sys32_swapoff, sys32_sysinfo

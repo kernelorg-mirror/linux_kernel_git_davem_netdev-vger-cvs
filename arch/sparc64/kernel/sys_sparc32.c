@@ -1,4 +1,4 @@
-/* $Id: sys_sparc32.c,v 1.2 1997-04-07 18:57:09 jj Exp $
+/* $Id: sys_sparc32.c,v 1.3 1997-04-09 08:25:17 jj Exp $
  * sys_sparc32.c: Conversion between 32bit and 64bit native syscalls.
  *
  * Copyright (C) 1997 Jakub Jelinek (jj@sunsite.mff.cuni.cz)
@@ -16,9 +16,16 @@
 #include <linux/times.h>
 #include <linux/utsname.h>
 #include <linux/timex.h>
+#include <linux/smp.h>
+#include <linux/smp_lock.h>
+#include <linux/sem.h>
+#include <linux/msg.h>
+#include <linux/shm.h>
 
 #include <asm/types.h>
 #include <asm/poll.h>
+#include <asm/ipc.h>
+#include <asm/uaccess.h>
 
 /* As gcc will warn about casting u32 to some ptr, we have to cast it to unsigned long first, and that's what is A() for.
  * You just do (void *)A(x), instead of having to type (void *)((unsigned long)x) or instead of just (void *)x, which will
@@ -29,7 +36,7 @@
  * added ASAP -JJ */
 
 extern asmlinkage int sys_ioperm(unsigned long from, unsigned long num, int on);
-extern asmlinkage int sys_ipc (uint call, int first, int second, int third, void *ptr, long fifth);
+extern asmlinkage unsigned long sys_brk(unsigned long brk);
 extern asmlinkage unsigned long sys_mmap(unsigned long addr, unsigned long len, unsigned long prot, unsigned long flags, unsigned long fd, unsigned long off);
 extern asmlinkage int sys_bdflush(int func, long data);
 extern asmlinkage int sys_uselib(const char * library);
@@ -110,7 +117,6 @@ extern asmlinkage int sys_adjtimex(struct timex *txc_p);
 extern asmlinkage int sys_msync(unsigned long start, size_t len, int flags);
 extern asmlinkage int sys_mlock(unsigned long start, size_t len);
 extern asmlinkage int sys_munlock(unsigned long start, size_t len);
-extern asmlinkage unsigned long sys_brk(unsigned long brk);
 extern asmlinkage int sys_munmap(unsigned long addr, size_t len);
 extern asmlinkage int sys_mprotect(unsigned long start, size_t len, unsigned long prot);
 extern asmlinkage unsigned long sys_mremap(unsigned long addr, unsigned long old_len, unsigned long new_len, unsigned long flags);
@@ -136,9 +142,116 @@ asmlinkage int sys32_ioperm(u32 from, u32 num, int on)
 	return sys_ioperm((unsigned long)from, (unsigned long)num, on);
 }
 
-asmlinkage int sys32_ipc (uint call, int first, int second, int third, u32 ptr, s32 fifth)
+/*
+ * sys32_ipc() is the de-multiplexer for the SysV IPC calls in 32bit emulation..
+ *
+ * This is really horribly ugly.
+ */
+
+asmlinkage int sys32_ipc (u32 call, int first, int second, int third, u32 ptr, u32 fifth)
 {
-	return sys_ipc (call, first, second, third, (void *)A(ptr), (long)fifth);
+	int version, err;
+
+	lock_kernel();
+	version = call >> 16; /* hack for backward compatibility */
+	call &= 0xffff;
+
+	if (call <= SEMCTL)
+		switch (call) {
+		case SEMOP:
+			/* struct sembuf is the same on 32 and 64bit :)) */
+			err = sys_semop (first, (struct sembuf *)A(ptr), second);
+			goto out;
+		case SEMGET:
+			err = sys_semget (first, second, third);
+			goto out;
+		case SEMCTL: {
+			/* XXX union semun32 to union semun64 and back conversion */
+			union semun fourth;
+			err = -EINVAL;
+			if (!ptr)
+				goto out;
+			err = -EFAULT;
+			if(get_user(fourth.__pad, (void **)A(ptr)))
+				goto out;
+			err = sys_semctl (first, second, third, fourth);
+			goto out;
+			}
+		default:
+			err = -EINVAL;
+			goto out;
+		}
+	if (call <= MSGCTL) 
+		switch (call) {
+		case MSGSND:
+			/* XXX struct msgbuf has a long first :(( */
+			err = sys_msgsnd (first, (struct msgbuf *) A(ptr), 
+					  second, third);
+			goto out;
+		case MSGRCV:
+			switch (version) {
+			case 0: {
+				struct ipc_kludge tmp;
+				err = -EINVAL;
+				if (!ptr)
+					goto out;
+				err = -EFAULT;
+				if(copy_from_user(&tmp,(struct ipc_kludge *) ptr, sizeof (tmp)))
+					goto out;
+				err = sys_msgrcv (first, tmp.msgp, second, tmp.msgtyp, third);
+				goto out;
+				}
+			case 1: default:
+				err = sys_msgrcv (first, (struct msgbuf *) ptr, second, fifth, third);
+				goto out;
+			}
+		case MSGGET:
+			err = sys_msgget ((key_t) first, second);
+			goto out;
+		case MSGCTL:
+			err = sys_msgctl (first, second, (struct msqid_ds *) ptr);
+			goto out;
+		default:
+			err = -EINVAL;
+			goto out;
+		}
+	if (call <= SHMCTL) 
+		switch (call) {
+		case SHMAT:
+			switch (version) {
+			case 0: default: {
+				ulong raddr;
+				err = sys_shmat (first, (char *) ptr, second, &raddr);
+				if (err)
+					goto out;
+				err = -EFAULT;
+				if(put_user (raddr, (ulong *) third))
+					goto out;
+				err = 0;
+				goto out;
+				}
+			case 1:	/* iBCS2 emulator entry point */
+				err = sys_shmat (first, (char *) ptr, second, (ulong *) third);
+				goto out;
+			}
+		case SHMDT: 
+			err = sys_shmdt ((char *)ptr);
+			goto out;
+		case SHMGET:
+			err = sys_shmget (first, second, third);
+			goto out;
+		case SHMCTL:
+			err = sys_shmctl (first, second, (struct shmid_ds *) ptr);
+			goto out;
+		default:
+			err = -EINVAL;
+			goto out;
+		}
+	else
+		err = -EINVAL;
+out:
+	unlock_kernel();
+	return err;
 }
 
 asmlinkage unsigned long sys32_mmap(u32 addr, u32 len, u32 prot, u32 flags, u32 fd, u32 off)
@@ -561,7 +674,7 @@ asmlinkage int sys32_munlock(u32 start, u32 len)
 	return sys_munlock((unsigned long)start, (size_t)len);
 }
 
-asmlinkage unsigned long sys32_brk(u32 brk)
+asmlinkage unsigned long sparc32_brk(u32 brk)
 {
 	return sys_brk((unsigned long)brk);
 }
@@ -659,4 +772,60 @@ asmlinkage int sys32_recvmsg(int fd, u32 msg, unsigned int flags)
 asmlinkage int sys32_socketcall(int call, u32 args)
 {
 	return sys_socketcall(call, (unsigned long *)A(args));
+}
+
+extern void check_pending(int signum);
+
+asmlinkage int sparc32_sigaction (int signum, u32 action, u32 oldaction)
+{
+	struct sigaction32 new_sa, old_sa;
+	struct sigaction *p;
+	int err = -EINVAL;
+
+	lock_kernel();
+	if(signum < 0) {
+		current->tss.new_signal = 1;
+		signum = -signum;
+	}
+
+	if (signum<1 || signum>32)
+		goto out;
+	p = signum - 1 + current->sig->action;
+	if (action) {
+		err = -EINVAL;
+		if (signum==SIGKILL || signum==SIGSTOP)
+			goto out;
+		err = -EFAULT;
+		if(copy_from_user(&new_sa, A(action), sizeof(struct sigaction32)))
+			goto out;
+		if (((__sighandler_t)A(new_sa.sa_handler)) != SIG_DFL && 
+		    ((__sighandler_t)A(new_sa.sa_handler)) != SIG_IGN) {
+			err = verify_area(VERIFY_READ, (__sighandler_t)A(new_sa.sa_handler), 1);
+			if (err)
+				goto out;
+		}
+	}
+
+	if (oldaction) {
+		err = -EFAULT;
+		old_sa.sa_handler = (unsigned)(u64)(p->sa_handler);
+		old_sa.sa_mask = (sigset32_t)(p->sa_mask);
+		old_sa.sa_flags = (unsigned)(p->sa_flags);
+		old_sa.sa_restorer = (unsigned)(u64)(p->sa_restorer);
+		if (copy_to_user(A(oldaction), p, sizeof(struct sigaction32)))
+			goto out;	
+	}
+
+	if (action) {
+		p->sa_handler = (__sighandler_t)A(new_sa.sa_handler);
+		p->sa_mask = (sigset_t)(new_sa.sa_mask);
+		p->sa_flags = new_sa.sa_flags;
+		p->sa_restorer = (void (*)(void))A(new_sa.sa_restorer);
+		check_pending(signum);
+	}
+
+	err = 0;
+out:
+	unlock_kernel();
+	return err;
 }
