@@ -1,4 +1,4 @@
-/* $Id: sunos_ioctl.c,v 1.12 1995-12-28 20:17:40 miguel Exp $
+/* $Id: sunos_ioctl.c,v 1.13 1996-01-01 02:03:52 davem Exp $
  * sunos_ioctl.c: The Linux Operating system: SunOS ioctl compatibility.
  * 
  * Copyright (C) 1995 Miguel de Icaza (miguel@nuclecu.unam.mx)
@@ -102,7 +102,7 @@ asmlinkage int sunos_ioctl (int fd, unsigned long cmd, unsigned long arg)
 	/* keyboard ioctls */
 	
 	case _IOR('k', 9, int):	          /* KIOCTYPE - return keyboard type */
-		if (verify_area (VERIFY_WRITE, arg, sizeof (int)))
+		if (verify_area (VERIFY_WRITE, (char *) arg, sizeof (int)))
 			return -EFAULT;
 	        *(int *) arg = sunkbd_type;
 		printk ("Got CTYPE: %d\n", sunkbd_type);
@@ -111,14 +111,14 @@ asmlinkage int sunos_ioctl (int fd, unsigned long cmd, unsigned long arg)
 		/* KIOCGTRANS - we only accept TR_UNTRANS */
 		/* Linux supports a bunch of other options, maybe we could do a better emulation? */
 	case _IOR('k', 5, int):
-		if (verify_area (VERIFY_WRITE, arg, sizeof (int)))
+		if (verify_area (VERIFY_WRITE, (char *) arg, sizeof (int)))
 			return -EFAULT;
 	        *(int *) arg = 3;
 	        return 0;
 
 		/* KIOCTRANS */
 	case _IOW('k', 0, int):
-		if (verify_area (VERIFY_READ, arg, sizeof (int)))
+		if (verify_area (VERIFY_READ, (char *) arg, sizeof (int)))
 			return -EFAULT;
 	        if (*(int *) arg != 3)
 			return -EINVAL;
@@ -126,7 +126,7 @@ asmlinkage int sunos_ioctl (int fd, unsigned long cmd, unsigned long arg)
 
 		/* KIOCLAYOUT */
 	case _IOR('k', 20, int):
-		if (verify_area (VERIFY_WRITE, arg, sizeof (int)))
+		if (verify_area (VERIFY_WRITE, (char *) arg, sizeof (int)))
 			return -EFAULT;
 	        *(int *) arg = sunkbd_layout;
 	        return 0;
@@ -162,7 +162,7 @@ asmlinkage int sunos_ioctl (int fd, unsigned long cmd, unsigned long arg)
 	}
 
 	if (cmd & 0xff00 == ('k' << 8)){
-		printk ("[[KBIO: %8.8x\n", cmd);
+		printk ("[[KBIO: %8.8x\n", (unsigned int) cmd);
 	}
 	foo = sys_ioctl(fd, cmd, arg);
 #if 0
