@@ -450,7 +450,7 @@ void show_mem(void)
 	printk("%d reserved pages\n",reserved);
 	printk("%d pages shared\n",shared);
 	printk("%d pages swap cached\n",cached);
-	printk("%d pages in page table cache\n",pgtable_cache_size);
+	printk("%d pages in page table cache\n",(int)pgtable_cache_size);
 	show_buffers();
 #ifdef CONFIG_NET
 	show_net_buffers();
@@ -998,7 +998,6 @@ local_flush_tlb_all(void)
 	_tlbia();
 }
 
-
 /*
  * Flush all the (user) entries for the address space described
  * by mm.  We can't rely on mm->mmap describing all the entries
@@ -1025,12 +1024,13 @@ local_flush_tlb_page(struct vm_area_struct *vma, unsigned long vmaddr)
 }
 
 
-/* for each page addr in the range, call MMU_invalidate_page()
-   if the range is very large and the hash table is small it might be faster to
-   do a search of the hash table and just invalidate pages that are in the range
-   but that's for study later.
-        -- Cort
-   */
+/*
+ * for each page addr in the range, call MMU_invalidate_page()
+ * if the range is very large and the hash table is small it might be
+ * faster to do a search of the hash table and just invalidate pages
+ * that are in the range but that's for study later.
+ * -- Cort
+ */
 void
 local_flush_tlb_range(struct mm_struct *mm, unsigned long start, unsigned long end)
 {

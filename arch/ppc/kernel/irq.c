@@ -416,6 +416,18 @@ asmlinkage void do_IRQ(struct pt_regs *regs)
 	{
 	case _MACH_Pmac:
 		bits = ld_le32(IRQ_FLAG) | lost_interrupts;
+#ifdef __SMP__		
+		/*
+		 * If no interrupt is pending in the intr controller
+		 * then we've received a smp message. -- Cort
+		 */
+		if ( !bits )
+		{
+			extern smp_message_recv(void);
+			smp_message_recv();
+			goto out;
+		}
+#endif /* __SMP__ */			
 		for (irq = NR_IRQS - 1; irq >= 0; --irq)
 			if (bits & (1U << irq))
 				break;

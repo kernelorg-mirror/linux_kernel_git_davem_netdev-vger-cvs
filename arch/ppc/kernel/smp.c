@@ -1,5 +1,5 @@
 /*
- * $Id: smp.c,v 1.7 1997/12/17 09:50:20 cort Exp $
+ * $Id: smp.c,v 1.8 1998/01/06 06:44:57 cort Exp $
  *
  * Smp support for ppc.
  *
@@ -36,6 +36,7 @@ int smp_num_cpus = 1;
 unsigned long cpu_present_map = 0;
 volatile int cpu_number_map[NR_CPUS];
 volatile unsigned long cpu_callin_map[NR_CPUS] = {0,};
+volatile int cpu_logical_map[NR_CPUS];
 static unsigned char boot_cpu_id = 0;
 struct cpuinfo_PPC cpu_data[NR_CPUS];
 struct klock_info klock_info = { KLOCK_CLEAR, 0 };
@@ -59,6 +60,8 @@ void smp_boot_cpus(void)
 	cpu_present_map = 0;
 	for(i=0; i < NR_CPUS; i++)
 		cpu_number_map[i] = -1;
+	for(i=0; i < NR_CPUS; i++)
+		cpu_logical_map[i] = -1;
 
         smp_store_cpu_info(boot_cpu_id);
         active_kernel_processor = boot_cpu_id;
@@ -69,6 +72,7 @@ void smp_boot_cpus(void)
         cpu_present_map |= (1 << 1); 
 	smp_num_cpus = 2;
         cpu_number_map[boot_cpu_id] = 0;
+	cpu_logical_map[0] = boot_cpu_id;
 	
 	/* create a process for second processor */
         kernel_thread(start_secondary, NULL, CLONE_PID);
@@ -78,26 +82,36 @@ void smp_boot_cpus(void)
 		panic("No idle task for secondary processor\n");
 	p->processor = 1;
 	current_set[1] = p;
+printk("entry point reg: %08lx\n", *(volatile unsigned long *)(0xf2800000));
 	/* setup entry point of secondary processor */
 	*(volatile unsigned long *)(0xf2800000)
 		= (unsigned long)secondary_entry-KERNELBASE;
+	eieio();
+printk("entry point reg: %08lx\n", *(volatile unsigned long *)(0xf2800000));
 	/* interrupt secondary to begin executing code */
+printk("reg: %08lx\n", *(volatile unsigned long *)(0xf80000c0));
+	*(volatile unsigned long *)(0xf80000c0) = 0L;
 	eieio();
-	*(volatile unsigned long *)(0xf80000c0) = 0;
-	eieio();
+printk("reg: %08lx\n", *(volatile unsigned long *)(0xf80000c0));
 	/* wait to see if the secondary made a callin (is actually up) */
-	for ( timeout = 0; timeout < 1500 ; timeout++ )
+	for ( timeout = 0; timeout < 15000 ; timeout++ )
+	{
+		if(cpu_callin_map[1])
+			break;
 		udelay(100);
+	}
 	if(cpu_callin_map[1]) {
 		cpu_number_map[1] = 1;
+		cpu_logical_map[i] = 1;
 		printk("Processor 1 found.\n");
 	} else {
 		smp_num_cpus--;
 		printk("Processor %d is stuck.\n", 1);
 	}
 {
-  extern unsigned long amhere;
-  printk("amhere: %x\n", amhere);
+  extern volatile unsigned long amhere;
+  dcbf((void *)&amhere);
+  printk("amhere: %lx\n", amhere);
 }
 }
 
@@ -149,17 +163,66 @@ void smp_setup(char *str, int *ints)
 	printk("SMP %d: smp_setup()\n",current->processor);
 }
 
+
+/*
+ * Dirty hack to get smp message passing working.
+ * Right now it only works for stop cpu's but will be setup
+ * later for more general message passing.
+ *
+ * As it is now, if we're sending two message as the same time
+ * we have race conditions.  I avoided doing locks here since
+ * all that works right now is the stop cpu message.
+ *
+ *  -- Cort
+ */
+int smp_message[NR_CPUS];
+void smp_message_recv(void)
+{
+	int msg = smp_message[smp_processor_id()];
+	printk("SMP %d: smp_message_recv()\n", smp_processor_id());
+
+	/* make sure msg is for us */
+	if ( msg == -1 ) return;
+	
+	/* reset message */
+	smp_message[smp_processor_id()] = -1;
+	
+	switch( msg )
+	{
+	case MSG_STOP_CPU:
+		__cli();
+		while (1) ;
+		break;
+	default:
+		printk("SMP %d: smp_message_recv(): unknown msg %d\n",
+		       smp_processor_id(), msg);
+		break;
+	}
+}
+
 void smp_message_pass(int target, int msg, unsigned long data, int wait)
 {
-	printk("SMP %d: sending smp message\n",current->processor);
-#if 0	
+	printk("SMP %d: sending smp message\n", current->processor);
+	
 	if ( smp_processor_id() == 0 )
 	{
+		if ( target == MSG_ALL_BUT_SELF )
+		{
+			smp_message[1] = msg;
+		}
+		else if ( target == MSG_ALL )
+		{
+			smp_message[1] = msg;
+			smp_message[0] = msg;
+		} else
+			smp_message[target] = msg;
 		/* interrupt secondary */
 		*(volatile unsigned long *)(0xf80000c0) = 0;
 	}
+#if 0	
 	else
 	{
+		smp_message[0] = msg;
 		/* interrupt primary */
 		*(volatile unsigned long *)(0xf3019000);
 	}

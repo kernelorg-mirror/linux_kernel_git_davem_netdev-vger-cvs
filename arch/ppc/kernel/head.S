@@ -1860,21 +1860,12 @@ enter_rtas:
 	rfi			/* return to caller */
 
 	
-	.globl amhere
-amhere:	.long 0
-	
 #ifdef __SMP__
 /*
  * Secondary processor begins executing here.
  */
 	.globl	secondary_entry
 secondary_entry:
-	lis	r0,amhere@h
-	ori	r0,r0,amhere@l
-	addis	r0,r0,-KERNELBASE@h
-	stw	r0,0(r0)
-	sync
-	isync	
 	/* just like __start() with a few changes -- Cort */
 	mfspr	r9,PVR
 	rlwinm	r9,r9,16,16,31		/* r9 = 1 for 601, 4 for 604 */
@@ -1910,6 +1901,7 @@ secondary_entry:
 	SYNC
 	rfi				/* enables MMU */
 100:
+/* cort:	works here */	
 	/*
 	 * Enable caches and 604-specific features if necessary.
 	 */
@@ -1946,6 +1938,15 @@ secondary_entry:
 	ori	r11,r11,HID0_BTCD
 5:	mtspr	HID0,r11		/* superscalar exec & br history tbl */
 4:
+	lis	r1,amhere@h
+	ori	r1,r1,amhere@l
+	/*addis	r1,r1,-KERNELBASE@h*/
+	stw	r1,0(r1)
+	li	r2,0
+	dcbf	r2,r1
+	sync
+	isync	
+		
 	/* get ptr to current */
 	lis	r2,current_set@h
 	ori	r2,r2,current_set@l
@@ -1956,6 +1957,14 @@ secondary_entry:
 	li	r0,0
 	stwu	r0,-STACK_FRAME_OVERHEAD(r1)
 		
+	lis	r10,amhere1@h
+	ori	r10,r10,amhere1@l
+	/*addis	r10,r10,-KERNELBASE@h*/
+	stw	r10,0(r10)
+	li	r20,0
+	dcbf	r20,r10
+	sync
+	isync	
 /*
  * init_MMU on the first processor has setup the variables
  * for us - all we need to do is load them -- Cort 
@@ -2057,3 +2066,8 @@ swapper_pg_dir:
 	.globl	cmd_line
 cmd_line:
 	.space	512
+
+	.globl amhere
+amhere:	.long 0
+	.globl amhere1
+amhere1:.long 0
