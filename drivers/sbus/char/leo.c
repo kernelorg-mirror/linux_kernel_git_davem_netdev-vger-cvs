@@ -1,4 +1,4 @@
-/* $Id: leo.c,v 1.23 1997-08-20 07:38:38 davem Exp $
+/* $Id: leo.c,v 1.24 1997-08-22 15:55:12 jj Exp $
  * leo.c: SUNW,leo 24/8bit frame buffer driver
  *
  * Copyright (C) 1996,1997 Jakub Jelinek (jj@sunsite.mff.cuni.cz)
@@ -496,7 +496,7 @@ leo_ioctl (struct inode *inode, struct file *file, unsigned cmd, unsigned long a
 static void
 leo_reset (fbinfo_t *fb)
 {
-	if (fb->setcursor)
+	if (fb == &fbinfo[0])
 		sbus_hw_hide_cursor ();
 }
 

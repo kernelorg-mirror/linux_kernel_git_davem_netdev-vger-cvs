@@ -1,4 +1,4 @@
-/* $Id: sbuscons.c,v 1.1 1997-08-20 07:38:30 davem Exp $
+/* $Id: sbuscons.c,v 1.2 1997-08-22 15:55:05 jj Exp $
  * sbuscons.c: Routines specific to SBUS frame buffer consoles.
  *
  * Copyright (C) 1995 Peter Zaitcev (zaitcev@lab.ipmce.su)
@@ -399,7 +399,7 @@ __initfunc(static void sbus_con_type_init_finish(void))
 
 	if (serial_console)
 		return;
-	if (con_type == FBTYPE_SUNLEO) {
+	if (con_type == FBTYPE_SUNLEO || con_type == FBTYPE_CREATOR) {
 		int rects [4];
 		
 		rects [0] = 0;
@@ -407,7 +407,7 @@ __initfunc(static void sbus_con_type_init_finish(void))
 		rects [2] = con_width;
 		rects [3] = con_height;
 		(*fbinfo[0].fill)(reverse_color_table[0], 1, rects);
-		return; /* Dunno how to display logo on leo/zx yet */
+		return; /* Dunno how to display logo on leo/ffb yet */
 	}
 	if (con_depth == 8 && fbinfo[0].loadcmap) {
 		for (i = 0; i < LINUX_LOGO_COLORS; i++) {
@@ -595,9 +595,11 @@ static void sbus_clear_margin(void)
 	if (fbinfo[0].fill) {
 		int rects [16];
 
-		memset (rects, 0, sizeof (rects));
+		rects [0] = 0;
+		rects [1] = 0;
 		rects [2] = con_width;
 		rects [3] = y_margin;
+		rects [4] = 0;
 		rects [5] = y_margin;
 		rects [6] = x_margin;
 		rects [7] = con_height;
@@ -1391,7 +1393,7 @@ static void sbus_memsetw(void * s, unsigned short c, unsigned int count)
 {
 	unsigned short * addr = (unsigned short *) s;
 
-	count /= 2;
+	count >>= 1;
 	if (vt_cons[fg_console]->vc_mode == KD_GRAPHICS) {
 		while (count) {
 			count--;
@@ -1416,8 +1418,8 @@ static void sbus_memsetw(void * s, unsigned short c, unsigned int count)
 		}
 #define GX_SETW (*fbinfo[0].setw)(x_margin + ((xoff - (addr - last)) << 3), y_margin + CHAR_HEIGHT * yoff, c, addr - last);
 	} else if (do_accel) {
-		int yoff = (addr - (unsigned short *)video_mem_base) / video_num_columns;
-		int xoff = (addr - (unsigned short *)video_mem_base) % video_num_columns;
+		int yoff = (((long)addr - (long)video_mem_base) >> 1) / video_num_columns;
+		int xoff = (((long)addr - (long)video_mem_base) >> 1) % video_num_columns;
 		unsigned short * last = addr;
 		
 		while (count) {
@@ -1470,7 +1472,7 @@ static void sbus_memcpyw(unsigned short *to, unsigned short *from, unsigned int 
 	    	    (unsigned long) to > video_mem_base)
 	    	    	memcpy(to, from, count);
 	    	else {
-	    		count /= 2;
+	    		count >>= 1;
 			while (count) {
 				count--;
 				scr_writew(scr_readw(from++), to++);
@@ -1478,11 +1480,11 @@ static void sbus_memcpyw(unsigned short *to, unsigned short *from, unsigned int 
 		}
 #define GX_CPYW (*fbinfo[0].cpyw)(x_margin + ((xoff - (to - last)) << 3), y_margin + CHAR_HEIGHT * yoff, last, to - last);
 	} else if (do_accel) {
-		int yoff = (to - (unsigned short *)video_mem_base) / video_num_columns;
-		int xoff = (to - (unsigned short *)video_mem_base) % video_num_columns;
+		int yoff = (((long)to - (long)video_mem_base) >> 1) / video_num_columns;
+		int xoff = (((long)to - (long)video_mem_base) >> 1) % video_num_columns;
 		unsigned short * last = to;
 		
-		count /= 2;
+		count >>=1;
 		while (count) {
 			count--;
 			if (*to != *from) {
@@ -1514,7 +1516,7 @@ static void sbus_memcpyw(unsigned short *to, unsigned short *from, unsigned int 
 		if (last != to)
 			GX_CPYW
 	} else {
-		count /= 2;
+		count >>= 1;
 		while (count) {
 			count--;
 			if (*to != *from) {
@@ -1626,7 +1628,7 @@ void sbus_hw_set_cursor (int xoff, int yoff)
 	(*fbinfo[0].setcursor)(&fbinfo[0]);
 }
 
-static void sbus_install_consops(void)
+__initfunc(static void sbus_install_consops(void))
 {
 	suncons_ops.memsetw = sbus_memsetw;
 	suncons_ops.memcpyw = sbus_memcpyw;

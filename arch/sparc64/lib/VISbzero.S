@@ -1,4 +1,4 @@
-/* $Id: VISbzero.S,v 1.7 1997-08-19 15:25:29 jj Exp $
+/* $Id: VISbzero.S,v 1.8 1997-08-22 15:54:50 jj Exp $
  * VISbzero.S: High speed clear operations utilizing the UltraSparc
  *        Visual Instruction Set.
  *
@@ -180,6 +180,10 @@ bzero:
 #ifdef __KERNEL__
 	wr		%g0, 0, %fprs
 	wr		%g7, 0x0, %asi
+#else
+#ifndef REGS_64BIT
+	wr		%g0, FPRS_FEF, %fprs
+#endif
 #endif
 	membar		#StoreLoad | #StoreStore
 9:	andcc		%o1, 0xf8, %o2

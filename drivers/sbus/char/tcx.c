@@ -1,4 +1,4 @@
-/* $Id: tcx.c,v 1.19 1997-08-20 07:38:38 davem Exp $
+/* $Id: tcx.c,v 1.20 1997-08-22 15:55:14 jj Exp $
  * tcx.c: SUNW,tcx 24/8bit frame buffer driver
  *
  * Copyright (C) 1996 Jakub Jelinek (jj@sunsite.mff.cuni.cz)
@@ -259,7 +259,7 @@ tcx_reset (fbinfo_t *fb)
 {
 	struct tcx_info *tcx = &(fb->info.tcx);
 
-	if (fb->setcursor)
+	if (fb->setcursor && fb == &fbinfo[0])
 		sbus_hw_hide_cursor ();
 	/* Reset control plane to 8bit mode if necessary */
 	if (fb->open && fb->mmaped)

@@ -1,4 +1,4 @@
-/* $Id: cgsix.c,v 1.36 1997-08-20 07:38:36 davem Exp $
+/* $Id: cgsix.c,v 1.37 1997-08-22 15:55:20 jj Exp $
  * cgsix.c: cgsix frame buffer driver
  *
  * Copyright (C) 1996 Miguel de Icaza (miguel@nuclecu.unam.mx)
@@ -409,7 +409,7 @@ cg6_reset (fbinfo_t *fb)
 	struct cg6_info *cg6 = &(fb->info.cg6);
 	unsigned int rev, conf;
 
-	if (fb->setcursor)
+	if (fb == &fbinfo[0])
 		sbus_hw_hide_cursor ();
 	/* Turn off stuff in the Transform Engine. */
 	cg6->tec->tec_matrix = 0;

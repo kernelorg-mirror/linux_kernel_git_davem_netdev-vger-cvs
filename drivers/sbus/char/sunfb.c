@@ -1,4 +1,4 @@
-/* $Id: sunfb.c,v 1.27 1997-08-20 07:38:35 davem Exp $
+/* $Id: sunfb.c,v 1.28 1997-08-22 15:55:23 jj Exp $
  * sunfb.c: Sun generic frame buffer support.
  *
  * Copyright (C) 1995, 1996 Miguel de Icaza (miguel@nuclecu.unam.mx)
@@ -241,8 +241,11 @@ fb_close (struct inode * inode, struct file *filp)
 		vt_cons [fb->vtconsole]->vc_mode = KD_TEXT;
 
 	/* Leaving graphics mode, turn off the cursor */
-	if (fb->mmaped)
+	if (fb->mmaped) {
 		fb->clear_fb (minor);
+		if (!minor && suncons_ops.clear_margin)
+			suncons_ops.clear_margin();
+	}
 	cursor.set    = FB_CUR_SETCUR;
 	cursor.enable = 0;
 	

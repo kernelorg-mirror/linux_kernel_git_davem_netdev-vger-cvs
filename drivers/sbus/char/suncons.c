@@ -1,4 +1,4 @@
-/* $Id: suncons.c,v 1.69 1997-08-21 09:19:07 davem Exp $
+/* $Id: suncons.c,v 1.70 1997-08-22 15:55:18 jj Exp $
  * suncons.c: Sparc platform console generic layer.
  *
  * Copyright (C) 1997 David S. Miller (davem@caip.rutgers.edu)
@@ -282,22 +282,22 @@ __initfunc(static unsigned long finish_console_init(unsigned long memory_start))
 		printk("finish_console_init: Someone tries to run me twice.\n");
 		return memory_start;
 	}
-	suncons_ops.clear_screen();
 	for(i = FRAME_BUFFERS; i > 1; i--)
 		if(fbinfo[i - 1].type.fb_type != FBTYPE_NOTYPE)
 			break;
 	fbinfos = i;
 
-	for(j = 0; j < i; j++) {
+	for(j = 0; j < i; j++)
 		if (fbinfo[j].postsetup)
 			memory_start = (*fbinfo[j].postsetup)(fbinfo+j, memory_start);
-		if(j > 0) {
-			if(fbinfo[j].type.fb_type != FBTYPE_NOTYPE) {
-				fbinfo[j].clear_fb(j);
-				fbinfo[j].set_other_palette(j);
-			}
+
+	suncons_ops.clear_screen();
+
+	for(j = 1; j < i; j++)
+		if(fbinfo[j].type.fb_type != FBTYPE_NOTYPE) {
+			fbinfo[j].clear_fb(j);
+			fbinfo[j].set_other_palette(j);
 		}
-	}
 #if defined(CONFIG_PROC_FS) && \
     ( defined(CONFIG_SUN_OPENPROMFS) || defined(CONFIG_SUN_OPENPROMFS_MODULE) )
 	for (j = 0; j < i; j++)
