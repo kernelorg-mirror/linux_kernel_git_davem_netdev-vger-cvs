@@ -1,4 +1,4 @@
-/* $Id: signal.h,v 1.18 1996-03-07 06:38:01 davem Exp $ */
+/* $Id: signal.h,v 1.19 1996-03-08 01:19:40 miguel Exp $ */
 #ifndef _ASMSPARC_SIGNAL_H
 #define _ASMSPARC_SIGNAL_H
 
@@ -126,7 +126,11 @@ struct sigstack {
 #endif
 
 /* Type of a signal handler.  */
+#ifdef __KERNEL__
 typedef void (*__sighandler_t)(int, int, struct sigcontext_struct *, char *);
+#else
+typedef void (*__sighandler_t)(int);
+#endif
 
 #define SIG_DFL	((__sighandler_t)0)	/* default signal handling */
 #define SIG_IGN	((__sighandler_t)1)	/* ignore signal */

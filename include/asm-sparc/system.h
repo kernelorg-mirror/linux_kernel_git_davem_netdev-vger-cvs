@@ -1,13 +1,15 @@
-/* $Id: system.h,v 1.25 1996-03-07 06:38:06 davem Exp $ */
+/* $Id: system.h,v 1.26 1996-03-08 01:19:41 miguel Exp $ */
 #ifndef __SPARC_SYSTEM_H
 #define __SPARC_SYSTEM_H
 
 #include <linux/kernel.h>
 
 #include <asm/segment.h>
+#ifdef __KERNEL__
 #include <asm/page.h>
 #include <asm/oplib.h>
 #include <asm/psr.h>
+#endif
 
 #define EMPTY_PGT       (&empty_bad_page)
 #define EMPTY_PGE	(&empty_bad_page_table)
