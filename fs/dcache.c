@@ -76,6 +76,7 @@
 /* #define DEBUG */
 /*#undef DEBUG*/
 /* #define DEBUG_DDIR_COUNT */
+#define DEBUG_ALIASES
 
 #define D_HASHSIZE   64
 
@@ -85,6 +86,7 @@
 #define D_ZOMBIE       64
 #define D_PRELIMINARY 128
 #define D_INC_DDIR    256
+#define D_ALIASED     512
 
 /* local flags for d_del() */
 #define D_RECURSIVE 4
@@ -444,7 +446,12 @@ extern blocking struct dentry * d_alloc_root(struct inode * root_inode)
 		ddir = d_dir(res);
 		ddir->dd_alloced = 999; /* protect from deletion */
 	}
+#ifdef DEBUG_ALIASES
+	if(res->d_flag & D_ALIASED)
+		printk("dcache: Aliasing a dentry twice!\n");
+#endif
 	insert_alias(&root_inode->i_dentry, res);
+	res->d_flag |= D_ALIASED;
 	root_inode->i_dent_count++;
 	root_inode->i_ddir_count++;
 	res->u.d_inode = root_inode;
@@ -528,7 +535,7 @@ static /*inline*/ blocking void _d_remove_from_parent(struct dentry * entry,
 		pdir->dd_hashed--;
 		if(!(entry->d_flag & D_PRELIMINARY)) {
 			pdir->dd_true_hashed--;
-			if(!inode) {
+			if(!inode && (entry->d_flag & D_ALIASED)) {
 #ifdef DEBUG
 				if(!entry->d_next || !entry->d_prev) {
 					printpath(entry);
@@ -538,6 +545,7 @@ static /*inline*/ blocking void _d_remove_from_parent(struct dentry * entry,
 				}
 #endif
 				remove_alias(&pdir->dd_neglist, entry);
+				entry->d_flag &= ~(D_ALIASED);
 				pdir->dd_negs--;
 			}
 		}
@@ -642,16 +650,21 @@ static /*inline*/ blocking void _d_del(struct dentry * entry,
 	if(flags & D_NO_FREE) {
 		/* Make it re-d_add()able */
 		pdir->dd_alloced++;
-		entry->d_flag &= D_DIR;
+		entry->d_flag &= (D_DIR | D_ALIASED);
 	} else
 		_d_handle_zombie(entry, ddir, pdir);
 	entry->u.d_inode = NULL;
 	if(inode) {
+#ifdef DEBUG_ALIASES
+		if(!(entry->d_flag & D_ALIASED))
+			printk("dcache: Unaliasing a dentry twice!\n");
+#endif
 		remove_alias(&inode->i_dentry, entry);
+		entry->d_flag &= ~(D_ALIASED);
 		inode->i_dent_count--;
-		if (entry->d_flag & D_DIR) {
+		if (entry->d_flag & D_DIR)
 			dec_ddir(entry, inode);
-		}
+
 		if(!(flags & D_NO_CLEAR_INODE) &&
 		   !(atomic_read(&inode->i_count) +
 		     inode->i_ddir_count +
@@ -772,9 +785,9 @@ static /*inline*/ blocking void _d_insert_to_parent(struct dentry * entry,
 	insert_hash(base, entry);
 	entry->d_flag |= D_HASHED;
 	pdir->dd_alloced--;
-	if(flags & D_BASKET) {
+	if(flags & D_BASKET)
 		insert_basket(&pdir->dd_basketlist, entry);
-	}
+
 #ifdef DEBUG
 	if(inode && inode->i_dentry && (entry->d_flag & D_DIR)) {
 		struct dentry * tmp = inode->i_dentry;
@@ -792,11 +805,23 @@ static /*inline*/ blocking void _d_insert_to_parent(struct dentry * entry,
 	if(has_true_sons(pdir))
 		inc_ddir(parent, parent->u.d_inode);
 	if(!inode && !(flags & D_PRELIMINARY)) {
+#ifdef DEBUG_ALIASES
+		if(entry->d_flag & D_ALIASED)
+			printk("dcache: Aliasing a dentry twice!\n");
+#endif
 		insert_alias(&pdir->dd_neglist, entry);
+		entry->d_flag |= D_ALIASED;
 		pdir->dd_negs++;
 		/* Don't allow the negative list to grow too much ... */
 		while(pdir->dd_negs > (pdir->dd_true_hashed >> 1) + 5) {
-			remove_alias(&pdir->dd_neglist, pdir->dd_neglist->d_prev);
+			struct dentry *removal = pdir->dd_neglist->d_prev;
+
+#ifdef DEBUG_ALIASES
+			if(!(removal->d_flag & D_ALIASED))
+				printk("dcache: Unaliasing a dentry twice!\n");
+#endif
+			remove_alias(&pdir->dd_neglist, removal);
+			removal->d_flag &= ~(D_ALIASED);
 			pdir->dd_negs--;
 		}
 	}
@@ -837,9 +862,9 @@ blocking void d_add(struct dentry * entry, struct inode * inode,
 		dummy.len = entry->d_len;
 		ininame = &dummy;
 	}
-        if(entry->d_flag & D_HASHED) {
+        if(entry->d_flag & D_HASHED)
 		printk("VFS: d_add of already added dcache entry\n");
-	}
+
 	pdir = d_dir(parent);
 	_d_insert_to_parent(entry, pdir, inode, ininame, flags);
 	entry->d_flag |= flags;
@@ -850,7 +875,12 @@ blocking void d_add(struct dentry * entry, struct inode * inode,
 				return;
 			}
 		}
+#ifdef DEBUG_ALIASES
+		if(entry->d_flag & D_ALIASED)
+			printk("dcache: Aliasing a dentry twice!\n");
+#endif
 		insert_alias(&inode->i_dentry, entry);
+		entry->d_flag |= D_ALIASED;
 		inode->i_dent_count++;
 	}
 	entry->u.d_inode = inode;
