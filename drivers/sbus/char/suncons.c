@@ -897,6 +897,7 @@ sparc_console_probe(void)
 	int propl, con_node, default_node = 0, i;
 	char prop[16];
 	struct linux_sbus_device *sbdp, *sbdprom;
+	struct linux_sbus *sbus;
 	int cg14 = 0;
 	char prom_name[40];	
 	int type;
@@ -974,7 +975,7 @@ sparc_console_probe(void)
 				     " (not \"display\")\n", prop);
 			prom_halt ();
 		}
-		for_each_sbusdev(sbdp, SBus_chain) {
+		for_all_sbusdev(sbdp, sbus) {
 			if ((sbdp->prom_node == default_node)
 			    && known_card (sbdp->prom_name, known_cards)) {
 			    	sbdprom = sbdp;
@@ -991,10 +992,10 @@ sparc_console_probe(void)
 			prom_halt ();
 		}
 		
-		for_each_sbusdev(sbdp, SBus_chain) {
+		for_all_sbusdev(sbdp, sbus) {
 			if (!known_card (sbdp->prom_name, known_cards)) continue;
 			con_node = sbdp->prom_node;
-			prom_apply_sbus_ranges (&sbdp->reg_addrs [0], sbdp->num_registers);
+			prom_apply_sbus_ranges (sbdp->my_bus, &sbdp->reg_addrs [0], sbdp->num_registers);
 
 			propl = prom_getproperty(con_node, "address", (char *) &con_base, 4);
 			if (propl != 4) con_base = 0;

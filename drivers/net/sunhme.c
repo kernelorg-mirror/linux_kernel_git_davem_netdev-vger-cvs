@@ -1334,7 +1334,7 @@ static int happy_meal_ether_init(struct device *dev, struct linux_sbus_device *s
 		return ENODEV;
 	}
 
-	prom_apply_sbus_ranges(&sdev->reg_addrs[0], sdev->num_registers);
+	prom_apply_sbus_ranges(sdev->my_bus, &sdev->reg_addrs[0], sdev->num_registers);
 	hp->gregs = sparc_alloc_io(sdev->reg_addrs[0].phys_addr, 0,
 				   sizeof(struct hmeal_gregs),
 				   "Happy Meal Global Regs",

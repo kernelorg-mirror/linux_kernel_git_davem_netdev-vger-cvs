@@ -1,4 +1,4 @@
-/* $Id: head.S,v 1.69 1996-10-27 08:35:52 davem Exp $
+/* $Id: head.S,v 1.70 1996-10-31 06:28:29 davem Exp $
  * head.S: The initial boot code for the Sparc port of Linux.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -59,10 +59,6 @@ C_LABEL(cputypvar_sun4m):
 	.align 4
 sun4_notsup:
 	.asciz  "Sparc-Linux sun4 support not implemented yet\n\n"
-	.align 4
-
-sun4d_notsup:
-        .asciz  "Sparc-Linux sun4d support does not exist\n\n"
 	.align 4
 
 sun4e_notsup:
@@ -831,10 +827,6 @@ got_prop:
 		be	1f
 		 nop
 
-		cmp	%l1, 'd'
-		be	no_sun4d_here		! God bless the person who
-		 nop				! tried to run this on sun4d.
-	
 		cmp	%l1, 'e'
 		be	no_sun4e_here		! Could be a sun4e.
 		 nop
@@ -847,6 +839,8 @@ got_prop:
 		set	C_LABEL(cputypval), %l1
 		ldub	[%l1 + 0x4], %l1
 		cmp	%l1, 'm'		! Test for sun4d, sun4e ?
+		be	sun4m_init
+		 cmp	%l1, 'd'		! Let us see how the beast will die
 		be	sun4m_init
 		 nop
 
@@ -1112,14 +1106,6 @@ no_sun4_here:
 		 nop
 1:
 		ba	1b			! Cannot exit into KMON
-		 nop
-
-no_sun4d_here:
-		ld	[%g7 + 0x68], %o1
-		set	sun4d_notsup, %o0
-		call	%o1
-		 nop
-		b	halt_me
 		 nop
 
 no_sun4e_here:

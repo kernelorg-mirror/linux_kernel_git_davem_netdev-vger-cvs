@@ -929,7 +929,7 @@ int sparc_lance_init (struct device *dev, struct linux_sbus_device *sdev,
 	printk("\n");
 
 	/* Get the IO region */
-	prom_apply_sbus_ranges (&sdev->reg_addrs [0], sdev->num_registers);
+	prom_apply_sbus_ranges (sdev->my_bus, &sdev->reg_addrs [0], sdev->num_registers);
 	ll = sparc_alloc_io (sdev->reg_addrs [0].phys_addr, 0,
 			     sizeof (struct lance_regs), lancestr,
 			     sdev->reg_addrs[0].which_io, 0x0);
@@ -940,7 +940,7 @@ int sparc_lance_init (struct device *dev, struct linux_sbus_device *sdev,
 	memset ((char *)dev->priv, 0, sizeof (struct lance_private));
 
 	if (lebuffer){
-		prom_apply_sbus_ranges (&lebuffer->reg_addrs [0],
+		prom_apply_sbus_ranges (lebuffer->my_bus, &lebuffer->reg_addrs [0],
 					lebuffer->num_registers);
 		lp->init_block = (void *)
 			sparc_alloc_io (lebuffer->reg_addrs [0].phys_addr, 0,

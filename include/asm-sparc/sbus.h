@@ -1,4 +1,4 @@
-/* $Id: sbus.h,v 1.10 1996-08-29 09:48:42 davem Exp $
+/* $Id: sbus.h,v 1.11 1996-10-31 06:29:12 davem Exp $
  * sbus.h:  Defines for the Sun SBus.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -69,8 +69,10 @@ struct linux_sbus {
 	struct linux_sbus_device *devices;   /* Link to devices on this SBus */
 	struct iommu_struct *iommu;          /* IOMMU for this sbus if applicable */
 	int prom_node;                       /* PROM device tree node for this SBus */
-	char prom_name[64];                  /* Usually "sbus" */
+	char prom_name[64];                  /* Usually "sbus" or "sbi" */
 	int clock_freq;
+	struct linux_prom_ranges sbus_ranges[PROMREG_MAX];
+	int num_sbus_ranges;
 };
 
 extern struct linux_sbus *SBus_chain;
@@ -88,5 +90,12 @@ sbus_is_slave(struct linux_sbus_device *dev)
 
 #define for_each_sbusdev(device, bus) \
         for((device) = (bus)->devices; (device); (device)=(device)->next)
+        
+#define for_all_sbusdev(device, bus) \
+	for((bus) = SBus_chain, (device) = (bus)->devices; (bus); (device)=((device)->next ? (device)->next : ((bus) = (bus)->next, (bus) ? (bus)->devices : 0)))
+
+/* Apply promlib probed SBUS ranges to registers. */
+extern void prom_apply_sbus_ranges(struct linux_sbus *sbus, 
+				   struct linux_prom_registers *sbusregs, int nregs);
 
 #endif /* !(_SPARC_SBUS_H) */

@@ -1,4 +1,4 @@
-/* $Id: time.c,v 1.18 1996-10-12 13:12:50 davem Exp $
+/* $Id: time.c,v 1.19 1996-10-31 06:28:26 davem Exp $
  * linux/arch/sparc/kernel/time.c
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -159,7 +159,7 @@ static void clock_probe(void)
 {
 	struct linux_prom_registers clk_reg[2];
 	char model[128];
-	register int node;
+	register int node, cpuunit, bootbus;
 
 	/* Determine the correct starting PROM node for the probe. */
 	node = prom_getchild(prom_root_node);
@@ -168,6 +168,9 @@ static void clock_probe(void)
 		break;
 	case sun4m:
 		node = prom_getchild(prom_searchsiblings(node, "obio"));
+		break;
+	case sun4d:
+		node = prom_getchild(bootbus = prom_searchsiblings(prom_getchild(cpuunit = prom_searchsiblings(node, "cpu-unit")), "bootbus"));
 		break;
 	default:
 		prom_printf("CLOCK: Unsupported architecture!\n");
@@ -191,7 +194,10 @@ static void clock_probe(void)
 			prom_printf("clock_probe: FAILED!\n");
 			prom_halt();
 		}
-		prom_apply_obio_ranges(clk_reg, 1);
+		if (sparc_cpu_model == sun4d)
+			prom_apply_generic_ranges (bootbus, cpuunit, clk_reg, 1);
+		else
+			prom_apply_obio_ranges(clk_reg, 1);
 		/* Map the clock register io area read-only */
 		mstk48t02_regs = (struct mostek48t02 *) 
 			sparc_alloc_io((void *) clk_reg[0].phys_addr,
@@ -205,7 +211,10 @@ static void clock_probe(void)
 			prom_printf("clock_probe: FAILED!\n");
 			prom_halt();
 		}
-		prom_apply_obio_ranges(clk_reg, 1);
+		if (sparc_cpu_model == sun4d)
+			prom_apply_generic_ranges (bootbus, cpuunit, clk_reg, 1);
+		else
+			prom_apply_obio_ranges(clk_reg, 1);
 		/* Map the clock register io area read-only */
 		mstk48t08_regs = (struct mostek48t08 *)
 			sparc_alloc_io((void *) clk_reg[0].phys_addr,

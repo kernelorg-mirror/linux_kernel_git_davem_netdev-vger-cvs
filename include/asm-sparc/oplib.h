@@ -1,4 +1,4 @@
-/* $Id: oplib.h,v 1.11 1996-10-12 13:13:10 davem Exp $
+/* $Id: oplib.h,v 1.12 1996-10-31 06:29:13 davem Exp $
  * oplib.h:  Describes the interface and available routines in the
  *           Linux Prom library.
  *
@@ -289,7 +289,9 @@ extern void prom_adjust_ranges(struct linux_prom_ranges *cranges, int ncranges,
 /* Apply promlib probed OBIO ranges to registers. */
 extern void prom_apply_obio_ranges(struct linux_prom_registers *obioregs, int nregs);
 
-/* Apply promlib probed SBUS ranges to registers. */
-extern void prom_apply_sbus_ranges(struct linux_prom_registers *sbusregs, int nregs);
+/* Apply ranges of any prom node (and optionally parent node as well) to registers. */
+extern void prom_apply_generic_ranges(int node, int parent, 
+				      struct linux_prom_registers *sbusregs, int nregs);
+				   
 
 #endif /* !(__SPARC_OPLIB_H) */
