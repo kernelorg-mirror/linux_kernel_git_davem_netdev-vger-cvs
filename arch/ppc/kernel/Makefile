@@ -16,7 +16,7 @@ O_OBJS := misc.o traps.o process.o signal.o syscalls.o \
 	  time.o prep_time.o pmac_time.o chrp_time.o \
 	  setup.o prep_setup.o pmac_setup.o pmac_support.o chrp_setup.o \
 	  pci.o prep_pci.o pmac_pci.o chrp_pci.o \
-	  residual.o prom.o config.o
+	  residual.o prom.o #config.o
 OX_OBJS := ppc_ksyms.o
 
 ifdef SMP
@@ -36,6 +36,12 @@ ppc_defs.h: mk_defs.c ppc_defs.head \
 	cp ppc_defs.head ppc_defs.h
 	grep '^#define' mk_defs.s >>ppc_defs.h
 	rm mk_defs.s
+
+config.h :
+	rm -f config.h
+	echo 'char config_string[] = {"' >> config.h
+	cat $(TOPDIR)/.config >> config.h
+	echo '"}' >> config.h
 
 checks: checks.c
 	$(HOSTCC) -DKERNELBASE=$(KERNELBASE) -fno-builtin -I$(TOPDIR)/include -D__KERNEL__ -o checks checks.c
