@@ -11,53 +11,60 @@
 #include <asm/ptrace.h>
 #include <asm/winmacro.h>
 
-/* Context switch code.  I don't feel like playing around with
- * inline gcc-assembly to do this right (this may change some day),
- * so here it is.  The new process's task_struct ptr is passed in
- * %o0.
+#define sw_ntask     g1
+#define sw_sp        g2
+#define sw_pc        g3
+#define sw_psr       g4
+#define sw_wim       g5
+#define sw_tmp       g6
+#define sw_ctx       g7
+
+/* Context switch code.  The new process's task_struct
+ * ptr is passed as the first parameter.
  *
  * First successful task switch 05/13/95 21:52:37
  */
 	.align 4
-	.globl	C_LABEL(sparc_switch_to), rnop7
+	.globl	C_LABEL(sparc_switch_to), C_LABEL(mmu_switch_lowlevel)
 C_LABEL(sparc_switch_to):
-	save	%sp, -SWSTACK_SZ, %sp
-	mov	%i0, %g1
+	mov	%o0, %sw_ntask
 
 	/* Save kernel state. */
-	_SV; _SV; _SV; _SV; _SV; _SV;
-rnop7:
-	_SV; _RS;
-	_RS; _RS; _RS; _RS; _RS; _RS;
-	STORE_SWITCH_STACK(sp, i7)
-	LOAD_CURRENT(g3)
-	st	%sp, [%g3 + THREAD_KSP]
+	FLUSH_ALL_KERNEL_WINDOWS; 
+	STORE_WINDOW(sp)
+	sethi	%hi(C_LABEL(current)), %sw_tmp
+	rd	%psr, %sw_psr
+	ld	[%sw_tmp + %lo(C_LABEL(current))], %sw_tmp
+	rd	%wim, %sw_wim
+	std	%sw_psr, [%sw_tmp + THREAD_KPSR]
+	std	%sp, [%sw_tmp + THREAD_KSP]
 
 	/* Load new kernel state. */
-	wr	%g2, PSR_ET, %psr
-	sethi	%hi(C_LABEL(current)), %g6
-	st	%g1, [%g6 + %lo(C_LABEL(current))]
-	ld	[%g1 + THREAD_KSP], %g6
-	ldd	[%g6 + STACKFRAME_SZ + SS_PSR], %g2
-	ldd	[%g6 + STACKFRAME_SZ + SS_Y], %g4
-	wr	%g5, 0x0, %wim;    WRITE_PAUSE;
-	wr	%g2, PSR_ET, %psr; WRITE_PAUSE;
-	wr	%g4, 0x0, %y
-	LOAD_WINDOW(g6)
+	wr	%sw_psr, PSR_ET, %psr
+	sethi	%hi(C_LABEL(current)), %sw_tmp
+	st	%sw_ntask, [%sw_tmp + %lo(C_LABEL(current))]
+	ldd	[%sw_ntask + THREAD_KPSR], %sw_psr
+	ldd	[%sw_ntask + THREAD_KSP], %sw_sp
+	wr	%sw_psr, PSR_ET, %psr
+	WRITE_PAUSE
+	wr	%sw_wim, 0x0, %wim
+	WRITE_PAUSE
+	mov	%sw_sp, %sp
+	LOAD_WINDOW(sp)
+	mov	%sw_pc, %o7
 
-	/* Get new context. */
-	ld	[%g1 + THREAD_CONTEXT], %g7
-	tst	%g7
+	/* Jump into the proper context. */
+	ld	[%sw_ntask + THREAD_CONTEXT], %sw_ctx
+	tst	%sw_ctx
 	bneg	1f			! this must be swapper
-	sethi	%hi(AC_CONTEXT), %g4	! else set new context
-	stba	%g7, [%g4] ASI_CONTROL
+	nop
 
-	/* cross fingers, return %pc is in %g3 from
-	 * the switch stack unload.
-	 */
+C_LABEL(mmu_switch_lowlevel):
+	sethi	%hi(AC_CONTEXT), %sw_tmp	! else set new context
+	stba	%sw_ctx, [%sw_tmp] ASI_CONTROL
 1:
-	wr	%g2, 0x0, %psr		! traps on
+	wr	%sw_psr, 0x0, %psr		! traps back on
 	WRITE_PAUSE
 
-	jmp	%g3 + 0x8
-	restore	%g0, %g0, %g0		! relinquish switch stack
+	retl
+	nop
