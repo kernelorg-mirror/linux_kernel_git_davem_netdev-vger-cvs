@@ -1131,7 +1131,9 @@ int arp_find_1(unsigned char *haddr, struct dst_entry *dst,
 	if (!neigh)
 	{
 		if (rt->rt_type == RTN_MULTICAST &&
-		    (dev->type==ARPHRD_ETHER || dev->type==ARPHRD_IEEE802))
+ 		    (dev->type == ARPHRD_ETHER ||
+		     dev->type == ARPHRD_IEEE802 ||
+		     dev->type == ARPHRD_FDDI))
 		{
 			u32 taddr;
 			haddr[0]=0x01;
@@ -1261,11 +1263,12 @@ void arp_send(int type, int ptype, u32 dest_ip,
 		printk(KERN_DEBUG "ARP: no memory to send an arp packet\n");
 		return;
 	}
+
 	skb_reserve(skb, dev->hard_header_len);
 	arp = (struct arphdr *) skb_put(skb,sizeof(struct arphdr) + 2*(dev->addr_len+4));
 	skb->arp = 1;
 	skb->dev = dev;
-	skb->protocol = htons (ETH_P_IP);
+	skb->protocol = __constant_htons (ETH_P_IP);
 
 	/*
 	 *	Fill the device header for the ARP frame
@@ -1294,7 +1297,7 @@ void arp_send(int type, int ptype, u32 dest_ip,
 	arp->ar_pro = (dev->type != ARPHRD_AX25) ? htons(ETH_P_IP) : htons(AX25_P_IP);
 #endif
 #else
-	arp->ar_pro = htons(ETH_P_IP);
+	arp->ar_pro = __constant_htons(ETH_P_IP);
 #endif
 	arp->ar_hln = dev->addr_len;
 	arp->ar_pln = 4;
@@ -1330,6 +1333,7 @@ int arp_rcv(struct sk_buff *skb, struct device *dev, struct packet_type *pt)
 	struct rtable *rt;
 	unsigned char *sha, *tha;
 	u32 sip, tip;
+	u16 dev_type = dev->type;
 
 /*
  *	The hardware length of the packet should match the hardware length
@@ -1339,13 +1343,14 @@ int arp_rcv(struct sk_buff *skb, struct device *dev, struct packet_type *pt)
  *	it. 
  */  
 #if defined(CONFIG_FDDI) || defined(CONFIG_AP1000)
-	if (dev->type == ARPHRD_FDDI)
+	if (dev_type == ARPHRD_FDDI)
 	{
 		/*
 		 * According to RFC 1390, FDDI devices should accept ARP hardware types
 		 * of 1 (Ethernet).  However, to be more robust, we'll accept hardware
 		 * types of either 1 (Ethernet) or 6 (IEEE 802.2).
 		 */
+
 		if (arp->ar_hln != dev->addr_len    || 
 		    ((ntohs(arp->ar_hrd) != ARPHRD_ETHER) && (ntohs(arp->ar_hrd) != ARPHRD_IEEE802)) ||
 		    dev->flags & IFF_NOARP          ||
@@ -1359,24 +1364,19 @@ int arp_rcv(struct sk_buff *skb, struct device *dev, struct packet_type *pt)
 	else
 	{
 		if (arp->ar_hln != dev->addr_len    || 
-		    dev->type != ntohs(arp->ar_hrd) ||
+		    dev_type != ntohs(arp->ar_hrd) ||
 		    dev->flags & IFF_NOARP          ||
 		    skb->pkt_type == PACKET_OTHERHOST ||
 		    arp->ar_pln != 4)
-		{
-			kfree_skb(skb, FREE_READ);
-			return 0;
-		}
+			goto out;
 	}
 #else
 	if (arp->ar_hln != dev->addr_len    || 
-	    dev->type != ntohs(arp->ar_hrd) || 
+	    dev_type != ntohs(arp->ar_hrd) || 
 		dev->flags & IFF_NOARP          ||
 	        skb->pkt_type == PACKET_OTHERHOST ||
-		arp->ar_pln != 4) {
-		kfree_skb(skb, FREE_READ);
-		return 0;
-	}
+		arp->ar_pln != 4)
+		goto out;
 #endif
 
 /*
@@ -1386,24 +1386,18 @@ int arp_rcv(struct sk_buff *skb, struct device *dev, struct packet_type *pt)
  *	problem, so toss the packet.
  */
 
-  	switch (dev->type)
+  	switch (dev_type)
   	{
 #if defined(CONFIG_AX25) || defined(CONFIG_AX25_MODULE)
 		case ARPHRD_AX25:
 			if(arp->ar_pro != htons(AX25_P_IP))
-			{
-				kfree_skb(skb, FREE_READ);
-				return 0;
-			}
+				goto out;
 			break;
 #endif
 #if defined(CONFIG_NETROM) || defined(CONFIG_NETROM_MODULE)
 		case ARPHRD_NETROM:
 			if(arp->ar_pro != htons(AX25_P_IP))
-			{
-				kfree_skb(skb, FREE_READ);
-				return 0;
-			}
+				goto out;
 			break;
 #endif
 		case ARPHRD_ETHER:
@@ -1412,22 +1406,17 @@ int arp_rcv(struct sk_buff *skb, struct device *dev, struct packet_type *pt)
 		case ARPHRD_IEEE802:
 		case ARPHRD_FDDI:
 			if(arp->ar_pro != htons(ETH_P_IP))
-			{
-				kfree_skb(skb, FREE_READ);
-				return 0;
-			}
+				goto out;
 			break;
 
 		default:
 			printk(KERN_ERR "ARP: dev->type mangled!\n");
-			kfree_skb(skb, FREE_READ);
-			return 0;
+			goto out;
 	}
 
 /*
  *	Extract fields
  */
-
 	sha=arp_ptr;
 	arp_ptr += dev->addr_len;
 	memcpy(&sip, arp_ptr, 4);
@@ -1439,10 +1428,8 @@ int arp_rcv(struct sk_buff *skb, struct device *dev, struct packet_type *pt)
  *	Check for bad requests for 127.x.x.x and requests for multicast
  *	addresses.  If this is one such, delete it.
  */
-	if (LOOPBACK(tip) || MULTICAST(tip)) {
-		kfree_skb(skb, FREE_READ);
-		return 0;
-	}
+	if (LOOPBACK(tip) || MULTICAST(tip))
+		goto out;
 
 /*
  *  Process entry.  The idea here is we want to send a reply if it is a
@@ -1460,7 +1447,6 @@ int arp_rcv(struct sk_buff *skb, struct device *dev, struct packet_type *pt)
  *  and in the case of requests for us we add the requester to the arp 
  *  cache.
  */
-
 	if (arp->ar_op == htons(ARPOP_REQUEST)) {
 		int addr_type;
 #ifdef is_it_obsolete__not_sure
@@ -1477,17 +1463,13 @@ int arp_rcv(struct sk_buff *skb, struct device *dev, struct packet_type *pt)
 		if (entry && !(entry->flags & ATF_DONTPUB)) {
 			char *ha = (entry->flags & ATF_COM) ? entry->u.neigh.ha : dev->dev_addr;
 
-			if (ip_route_input(skb, tip, sip, 0, dev)) {
-				kfree_skb(skb, FREE_READ);
-				return 0;
-			}
+			if (ip_route_input(skb, tip, sip, 0, dev))
+				goto out;
 			rt = (struct rtable*)skb->dst;
 			addr_type = rt->rt_type;
 
-			if (addr_type == RTN_BROADCAST) {
-				kfree_skb(skb, FREE_READ);
-				return 0;
-			}
+			if (addr_type == RTN_BROADCAST)
+				goto out;
 
 			if (addr_type == RTN_LOCAL || addr_type == RTN_NAT ||
 			    (!(rt->rt_flags&RTCF_DOREDIRECT) &&
@@ -1495,17 +1477,13 @@ int arp_rcv(struct sk_buff *skb, struct device *dev, struct packet_type *pt)
 				arp_send(ARPOP_REPLY,ETH_P_ARP,sip,dev,tip,sha,ha,sha);
 		}
 #else
-		if (ip_route_input(skb, tip, sip, 0, dev)) {
-			kfree_skb(skb, FREE_READ);
-			return 0;
-		}
+		if (ip_route_input(skb, tip, sip, 0, dev))
+			goto out;
 		rt = (struct rtable*)skb->dst;
 		addr_type = rt->rt_type;
 
-		if (addr_type == RTN_BROADCAST) {
-			kfree_skb(skb, FREE_READ);
-			return 0;
-		}
+		if (addr_type == RTN_BROADCAST)
+			goto out;
 
 		if (addr_type == RTN_LOCAL || (rt->rt_flags&RTCF_DNAT) ||
 		    (addr_type == RTN_UNICAST && dev->ip_ptr &&
@@ -1515,15 +1493,16 @@ int arp_rcv(struct sk_buff *skb, struct device *dev, struct packet_type *pt)
 			arp_send(ARPOP_REPLY,ETH_P_ARP,sip,dev,tip,sha,dev->dev_addr,sha);
 #endif
 	} else {
-		if (arp->ar_op != htons(ARPOP_REPLY) || inet_addr_type(sip) != RTN_UNICAST) {
-			kfree_skb(skb, FREE_READ);
-			return 0;
-		}
+		if (arp->ar_op != htons(ARPOP_REPLY) ||
+		    inet_addr_type(sip) != RTN_UNICAST)
+			goto out;
 	}
 
 	start_bh_atomic();
 	arp_update(sip, sha, dev, 0, arp->ar_op == htons(ARPOP_REPLY));
 	end_bh_atomic();
+
+out:
 	kfree_skb(skb, FREE_READ);
 	return 0;
 }
