@@ -31,7 +31,7 @@ if [ "$CONFIG_NET_ETHERNET" = "y" ]; then
       source drivers/acorn/net/Config.in
     fi
   fi
-  if [ "$CONFIG_PMAC" = "y" ]; then
+  if [ "$CONFIG_PPC" = "y" ]; then
     bool 'MACE (Power Mac ethernet) support' CONFIG_MACE
     bool 'BMAC (G3 ethernet) support' CONFIG_BMAC
   fi
