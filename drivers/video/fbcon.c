@@ -88,6 +88,7 @@
 #include <asm/machdep.h>
 #include <asm/setup.h>
 #endif
+#define INCLUDE_LINUX_LOGO_DATA
 #include <asm/linux_logo.h>
 
 #include "fbcon.h"
@@ -331,14 +332,6 @@ static const char *fbcon_startup(void)
 	add_timer(&cursor_timer);
     }
 
-#if 0
-#warning I want a Penguin logo!
-#endif
-#if 0
-    if (!console_show_logo)
-	console_show_logo = fbcon_show_logo;
-#endif
-
     return display_desc;
 }
 
@@ -402,6 +395,7 @@ static void fbcon_setup(int con, int init, int logo)
     struct display *p = &fb_display[con];
     struct vc_data *conp = p->conp;
     int nr_rows, nr_cols;
+    int old_rows, old_cols;
     /* Only if not module */
     extern int initmem_freed;
     
@@ -457,6 +451,9 @@ static void fbcon_setup(int con, int init, int logo)
     		conp->vc_size_row * logo_lines);
     }
     
+    old_cols = conp->vc_cols;
+    old_rows = conp->vc_rows;
+    
     nr_cols = p->var.xres/p->fontwidth;
     nr_rows = p->var.yres/p->fontheight;
     /*
@@ -481,8 +478,12 @@ static void fbcon_setup(int con, int init, int logo)
     p->fgcol = p->var.bits_per_pixel > 2 ? 7 : (1<<p->var.bits_per_pixel)-1;
     p->bgcol = 0;
 
-    if (!init)
+    if (!init) {
 	vc_resize_con(nr_rows, nr_cols, con);
+	if (con == fg_console &&
+	    old_rows == nr_rows && old_cols == nr_cols)
+	    update_screen(con); /* So that we set origin correctly */
+    }
 	
     if (logo)
     	fbcon_show_logo(); /* This is protected above by initmem_freed */
@@ -1686,7 +1687,7 @@ struct consw fb_con = {
     (void *)dummycon_dummy,	/* con_set_palette */
     (void *)dummycon_dummy,	/* con_scrolldelta */
     NULL,			/* con_set_origin */
-    (void *)dummycon_dummy,	/* con_save_screen */
+    NULL,			/* con_save_screen */
     (void *)dummycon_dummy,	/* con_vram_scroll */
 };
 

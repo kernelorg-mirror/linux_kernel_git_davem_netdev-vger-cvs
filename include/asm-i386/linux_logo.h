@@ -1,4 +1,4 @@
-/* $Id: linux_logo.h,v 1.4 1998/06/29 19:36:24 geert Exp $
+/* $Id: linux_logo.h,v 1.5 1998/07/06 21:30:23 mj Exp $
  * include/asm-i386/linux_logo.h: This is a linux logo
  *                                to be displayed on boot.
  *
@@ -24,11 +24,6 @@
 #define linux_logo_banner "Linux/ia32 version " UTS_RELEASE
 
 #define LINUX_LOGO_COLORS 221
-
-#ifndef CONFIG_FB
-/* Currently only fbcon shows the logo. */
-#undef INCLUDE_LINUX_LOGO_DATA
-#endif
 
 #ifdef INCLUDE_LINUX_LOGO_DATA
 

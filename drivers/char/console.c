@@ -100,17 +100,12 @@
 #include <asm/system.h>
 #include <asm/uaccess.h>
 
-#ifndef CONFIG_ABSCON_COMPAT
-#define INCLUDE_LINUX_LOGO_DATA
-#endif
 #include <asm/linux_logo.h>
 
 #include "console_macros.h"
 
 
 struct consw *conswitchp = NULL;
-
-int (*console_show_logo)(void) __initdata = NULL;
 
 static int vesa_blank_mode = 0; /* 0:none 1:suspendV 2:suspendH 3:powerdown */
 
@@ -556,6 +551,9 @@ int vc_allocate(unsigned int currcons, int init)	/* return 0 on success */
 	    screenbuf = (unsigned short *) q;
 	    kmalloced = 1;
 	    screenbuf_size = video_screen_size;
+	    if (!sw->con_save_screen)
+	    	init = 0; /* If console does not have save_screen routine,
+	    		     we should clear the screen */
 	    vc_init(currcons, video_num_lines, video_num_columns, !init);
 	}
 	return 0;
@@ -1682,7 +1680,8 @@ static int do_con_write(struct tty_struct * tty, int from_user,
 #endif
 
 	int c, tc, ok, n = 0, draw_x = -1;
-	unsigned int currcons, draw_from = 0, draw_to = 0;
+	unsigned int currcons;
+	unsigned long draw_from = 0, draw_to = 0;
 	struct vt_struct *vt = (struct vt_struct *)tty->driver_data;
 
 #if CONFIG_AP1000
@@ -2171,11 +2170,16 @@ static void vc_init(unsigned int currcons, unsigned int rows, unsigned int cols,
 struct tty_driver console_driver;
 static int console_refcount;
 
+#define VGER_CONINIT
+
+#ifdef VGER_CONINIT
 __initfunc(void con_init(void))
+#else
+__initfunc(void con_init(unsigned long kmem_start))
+#endif
 {
 	const char *display_desc = NULL;
 	unsigned int currcons = 0;
-	int i;
 
 	if (conswitchp)
 		display_desc = conswitchp->con_startup();
@@ -2215,7 +2219,11 @@ __initfunc(void con_init(void))
 		panic("Couldn't register console driver\n");
 
 #if CONFIG_AP1000
+#ifdef VGER_CONINIT
+	return kmem_start;
+#else
         return;
+#endif
 #endif
 
 	timer_table[BLANK_TIMER].fn = blank_screen;
@@ -2225,9 +2233,10 @@ __initfunc(void con_init(void))
 		timer_active |= 1<<BLANK_TIMER;
 	}
 
-#if 1	/* Unfortunately, kmalloc is not running yet */
+#ifdef VGER_CONINIT
 	vc_allocate(0, 1);
 #else
+	/* Unfortunately, kmalloc is not running yet */
 	/* Due to kmalloc roundup allocating statically is more efficient -
 	   so provide MIN_NR_CONSOLES for people with very little memory */
 	for (currcons = 0; currcons < MIN_NR_CONSOLES; currcons++) {
@@ -2237,11 +2246,13 @@ __initfunc(void con_init(void))
 		kmem_start += sizeof(struct vc_data);
 		vt_cons[currcons] = (struct vt_struct *) kmem_start;
 		kmem_start += sizeof(struct vt_struct);
+		visual_init(currcons);
 		screenbuf = (unsigned short *) kmem_start;
 		kmem_start += video_screen_size;
 		kmalloced = 0;
 		screenbuf_size = video_screen_size;
-		vc_init(currcons, video_num_lines, video_num_columns, currcons);
+		vc_init(currcons, video_num_lines, video_num_columns, 
+			currcons || !sw->con_save_screen);
 		for (j=k=0; j<16; j++) {
 			vc_cons[currcons].d->vc_palette[k++] = default_red[j] ;
 			vc_cons[currcons].d->vc_palette[k++] = default_grn[j] ;
@@ -2254,15 +2265,6 @@ __initfunc(void con_init(void))
 	gotoxy(currcons,x,y);
 	csi_J(currcons, 0);
 	update_screen(fg_console);
-	if (console_show_logo) {
-		gotoxy(currcons, x, y + console_show_logo() - 1);
-		for (i = 0; i < sizeof(linux_logo_banner)-1; i++, pos += 2)
-			scr_writew((attr << 8) | linux_logo_banner[i], (ushort *)pos);
-		conswitchp->con_putcs(vc_cons[fg_console].d, (unsigned short *)
-				      (pos - ((sizeof(linux_logo_banner)-1) << 1)),
-				      sizeof(linux_logo_banner)-1, y-1, x);
-		gotoxy(currcons,x,y+1);
-	}
 	set_cursor(currcons);
 	printk("Console: %s %s %dx%d",
 		can_do_color ? "colour" : "mono",
@@ -2275,13 +2277,17 @@ __initfunc(void con_init(void))
 #endif
 
 	init_bh(CONSOLE_BH, console_bh);
+	
+#ifndef VGER_CONINIT
+	return kmem_start;
+#endif
 }
 
 /*
  *	Screen blanking
  */
 
-void set_vesa_blanking(unsigned int arg)
+void set_vesa_blanking(unsigned long arg)
 {
     char *argp = (char *)arg + 1;
     unsigned int mode;

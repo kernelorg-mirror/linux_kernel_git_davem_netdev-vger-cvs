@@ -480,6 +480,9 @@ static inline void take_over_console(struct consw *sw)
     for (i = 0; i < MAX_NR_CONSOLES; i++) {
 	if (!vc_cons[i].d || !vc_cons[i].d->vc_sw)
 	    continue;
+	if (i == fg_console &&
+	    vc_cons[i].d->vc_sw->con_save_screen)
+		vc_cons[i].d->vc_sw->con_save_screen(vc_cons[i].d);
 	vc_cons[i].d->vc_sw->con_deinit(vc_cons[i].d);
 	vc_cons[i].d->vc_sw = conswitchp;
 	vc_cons[i].d->vc_sw->con_init(vc_cons[i].d, 0);

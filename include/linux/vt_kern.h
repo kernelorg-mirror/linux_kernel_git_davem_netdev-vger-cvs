@@ -44,7 +44,7 @@ int vc_resize(unsigned int lines, unsigned int cols,
 #define vc_resize_con(l, c, x) vc_resize(l, c, x, x)
 void vc_disallocate(unsigned int console);
 void poke_blanked_console(void);
-void set_vesa_blanking(unsigned int arg);
+void set_vesa_blanking(unsigned long arg);
 void vesa_blank(void);
 void vesa_powerdown(void);
 void reset_palette(int currcons);

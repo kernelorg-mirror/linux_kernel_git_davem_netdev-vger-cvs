@@ -62,10 +62,6 @@ static int compatcon_scrolldelta(struct vc_data *conp, int lines);
      *  Internal routines
      */
 
-#if 0
-static int compatcon_show_logo(void);
-#endif
-
 unsigned long video_num_columns;
 unsigned long video_num_lines;
 unsigned long video_size_row;
@@ -100,10 +96,6 @@ __initfunc(static const char *compatcon_startup(void))
     video_screen_size = video_num_lines*video_size_row;
 
     con_type_init(&display_desc);
-#if 0
-    if (!console_show_logo)
-	console_show_logo = compatcon_show_logo;
-#endif
     return display_desc;
 }
 
@@ -326,20 +318,6 @@ static int compatcon_scrolldelta(struct vc_data *conp, int lines)
     return -ENOSYS;
 }
 
-#if 0
-__initfunc(static int compatcon_show_logo( void ))
-{
-    int height = 0;
-    char *p;
-
-    printk(linux_serial_image);
-    for (p = linux_serial_image; *p; p++)
-	if (*p == '\n')
-	    height++;
-    return height;
-}
-#endif
-
 int compat_con_dummy(struct vc_data *conp)
 {
 	return 0;
@@ -356,5 +334,5 @@ struct consw compat_con = {
     compatcon_putc, compatcon_putcs, compatcon_cursor, compatcon_scroll,
     compatcon_bmove, compatcon_switch, compatcon_blank, compatcon_get_font,
     compatcon_set_font, compatcon_set_palette, compatcon_scrolldelta,
-    NULL, DUMMY, DUMMY
+    NULL, NULL, DUMMY
 };
