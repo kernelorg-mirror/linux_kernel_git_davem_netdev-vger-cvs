@@ -1,4 +1,4 @@
-/* $Id: scatterlist.h,v 1.8 1999-12-09 10:32:44 davem Exp $ */
+/* $Id: scatterlist.h,v 1.9 1999-12-17 12:32:15 jj Exp $ */
 #ifndef _SPARC64_SCATTERLIST_H
 #define _SPARC64_SCATTERLIST_H
 
@@ -13,6 +13,9 @@ struct scatterlist {
     __u32 dvma_address; /* A place to hang host-specific addresses at. */
     __u32 dvma_length;
 };
+
+#define sg_dma_address(sg) ((sg)->dvma_address)
+#define sg_dma_len(sg)     ((sg)->dvma_length)
 
 #define ISA_DMA_THRESHOLD	(~0UL)
 

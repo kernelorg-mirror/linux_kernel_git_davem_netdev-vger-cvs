@@ -1,4 +1,4 @@
-# $Id: Makefile,v 1.48 1999-10-13 11:48:12 jj Exp $
+# $Id: Makefile,v 1.49 1999-12-17 12:32:06 jj Exp $
 # Makefile for the linux kernel.
 #
 # Note! Dependencies are done automagically by 'make dep', which also
@@ -21,7 +21,7 @@ O_OBJS   := process.o setup.o cpu.o idprom.o \
 	    irq.o ptrace.o time.o sys_sparc.o signal.o \
 	    unaligned.o central.o pci.o pci_common.o pci_iommu.o \
 	    pci_psycho.o pci_sabre.o starfire.o semaphore.o \
-	    power.o sbus.o
+	    power.o sbus.o iommu_common.o
 OX_OBJS  := sparc64_ksyms.o
 
 ifdef CONFIG_PCI
