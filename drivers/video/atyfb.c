@@ -2117,7 +2117,7 @@ static void fbcon_aty8_putcs(struct vc_data *conp, struct display *p,
 
 static struct display_switch fbcon_aty8 = {
     fbcon_cfb8_setup, fbcon_aty8_bmove, fbcon_aty8_clear, fbcon_aty8_putc,
-    fbcon_aty8_putcs, fbcon_cfb8_revc
+    fbcon_aty8_putcs, fbcon_cfb8_revc, NULL
 };
 
 
