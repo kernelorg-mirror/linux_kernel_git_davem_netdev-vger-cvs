@@ -22,6 +22,8 @@ char *zimage_start;
 int zimage_size;
 extern char input_data[];
 extern int input_len;
+void cksum_text(void);
+void verify_data(unsigned long load_addr);
 
 void dump_buf(unsigned char *p, int s);
 #define EOF -1
@@ -372,7 +374,6 @@ decompress_kernel(unsigned long load_addr, int num_words, unsigned long cksum, R
 {
   int timer;
   char *cp, ch;
-  extern unsigned long start;
   Elf32_Ehdr *eh;
   Elf32_Shdr *sh, *strtab_shdr;
   char *strtab;
@@ -413,7 +414,7 @@ decompress_kernel(unsigned long load_addr, int num_words, unsigned long cksum, R
   if (residual) {
     _bcopy((char *)residual, (char *)&hold_residual, sizeof(hold_residual));
     puts("Residual data at: ");  puthex((unsigned long)residual); puts(" ");
-    puthex(residual->ResidualLength + residual);  puts("\n");
+    puthex((unsigned long)(residual->ResidualLength + residual));  puts("\n");
   }
 
   /*
@@ -464,8 +465,8 @@ decompress_kernel(unsigned long load_addr, int num_words, unsigned long cksum, R
 		  {
 			  zimage_start = (char *)((unsigned long)eh + sh->sh_offset);
 			  zimage_size =  sh->sh_size;
-			  puts("Found zimage at: "); puthex(zimage_start);
-			  puts(" "); puthex(zimage_size+zimage_start);
+			  puts("Found zimage at: "); puthex((unsigned long)zimage_start);
+			  puts(" "); puthex((unsigned long)(zimage_size+zimage_start));
 			  puts("\n");
 		  }
 	  }
@@ -591,7 +592,7 @@ cksum_data()
   puts("Data cksum = ");  puthex(cksum);  puts("\n");
 }
 
-cksum_text()
+void cksum_text(void)
 {
   extern int start, etext;
   unsigned int *ptr, len, text_len, cksum, cnt;
@@ -619,7 +620,7 @@ cksum_text()
   puts("TEXT cksum = ");  puthex(cksum);  puts("\n");
 }
 
-verify_data(unsigned long load_addr)
+void verify_data(unsigned long load_addr)
 {
   extern int start, etext;
   unsigned int *orig_ptr, *copy_ptr, len, errors;

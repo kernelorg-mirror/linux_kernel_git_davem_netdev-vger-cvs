@@ -43,10 +43,6 @@ struct pt_regs {
 #define instruction_pointer(regs) ((regs)->nip)
 #define user_mode(regs) ((regs)->msr & 0x4000)
 
-#if defined(__KERNEL__) && !defined(__ASSEMBLY__)
-extern void show_regs(struct pt_regs *);
-#endif
-
 /*
  * Offsets used by 'ptrace' system call interface.
  * These can't be changed without breaking binary compatibility

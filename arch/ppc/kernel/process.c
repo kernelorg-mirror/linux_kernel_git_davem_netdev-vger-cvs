@@ -41,9 +41,6 @@
 
 int dump_fpu(struct pt_regs *regs, elf_fpregset_t *fpregs);
 void switch_to(struct task_struct *, struct task_struct *);
-void print_backtrace(unsigned long *);
-void sho_regs(struct pt_regs * regs);
-void inline zero_paged(void);
 extern unsigned long _get_SP(void);
 
 

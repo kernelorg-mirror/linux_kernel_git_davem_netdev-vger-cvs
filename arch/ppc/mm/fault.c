@@ -125,9 +125,7 @@ bad_area:
 void
 bad_page_fault(struct pt_regs *regs, unsigned long address)
 {
-	extern unsigned int probingmem;
 	unsigned long fixup;
-	unsigned long page;
 
 	if (user_mode(regs)) {
 		force_sig(SIGSEGV, current);
@@ -140,16 +138,9 @@ bad_page_fault(struct pt_regs *regs, unsigned long address)
 		return;
 	}
 
-#ifdef CONFIG_PREP
-	/* make sure it's not a bootup probe test */
-	if (probingmem) {
-		probingmem = 0;
-		return;
-	}
-#endif
 	/* kernel has accessed a bad area */
 	show_regs(regs);
-	print_backtrace( regs->gpr[1] );
+	print_backtrace( (unsigned long *)regs->gpr[1] );
 #ifdef CONFIG_XMON
 	if (xmon_kernel_faults)
 		xmon(regs);
@@ -186,6 +177,10 @@ unsigned long va_to_phys(unsigned long address)
 	return (0);
 }
 
+#if 0
+/*
+ * Misc debugging functions.  Please leave them here. -- Cort
+ */
 void print_pte(struct _PTE p)
 {
 	printk(
@@ -207,7 +202,8 @@ unsigned long htab_phys_to_va(unsigned long address)
 	for ( ptr = Hash ; ptr < Hash_end ; ptr++ )
 	{
 		if ( ptr->rpn == (address>>12) )
-			printk("phys %08X -> va ???\n",
+			printk("phys %08lX -> va ???\n",
 			       address);
 	}
 }
+#endif

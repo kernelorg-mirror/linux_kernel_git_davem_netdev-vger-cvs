@@ -27,6 +27,7 @@
 #include <linux/reboot.h>
 #include <linux/init.h>
 #include <linux/blk.h>
+#include <linux/ioport.h>
 
 #include <asm/mmu.h>
 #include <asm/processor.h>
@@ -74,19 +75,12 @@ int pmac_display_supported(char *name)
 {
 	return 0;
 }
-
 int sd_find_target(void *a, int b)
 {
 	return 0;
 }
-
 void pmac_find_display(void)
 {
-}
-
-unsigned long pmac_find_bridges(unsigned long mem_start, unsigned long mem_end)
-{
-	return 0;
 }
 
 int
@@ -205,8 +199,6 @@ prep_get_cpuinfo(char *buffer)
 	/* L2 */
 	if ( (inb(IBM_EQUIP_PRESENT) & 1) == 0) /* l2 present */
 	{
-		int size;
-    
 		len += sprintf(buffer+len,"l2\t\t: %dkB %s\n",
 			       ((inb(IBM_L2_STATUS) >> 5) & 1) ? 512 : 256,
 			       (inb(IBM_SYS_CTL) & 64) ? "enabled" : "disabled");
@@ -227,7 +219,7 @@ prep_get_cpuinfo(char *buffer)
 	{
 		extern unsigned int zerocount, zerototal, zeropage_hits,zeropage_calls;
 		len += sprintf(buffer+len,"zero pages\t: total %u (%uKb) "
-			       "current: %u (%uKb) hits: %u/%u (%u%%)\n",
+			       "current: %u (%uKb) hits: %u/%u (%lu%%)\n",
 			       zerototal, (zerototal*PAGE_SIZE)>>10,
 			       zerocount, (zerocount*PAGE_SIZE)>>10,
 			       zeropage_hits,zeropage_calls,
@@ -244,7 +236,6 @@ prep_setup_arch(char **cmdline_p, unsigned long * memory_start_p,
 {
 	extern char cmd_line[];
 	extern char _etext[], _edata[], _end[];
-	unsigned char reg;
 	extern int panic_timeout;
 
 	/* Save unparsed command line copy for /proc/cmdline */
@@ -258,7 +249,7 @@ prep_setup_arch(char **cmdline_p, unsigned long * memory_start_p,
 	loops_per_sec = 50000000;
 	
 	/* reboot on panic */	
-	panic_timeout = 30;
+	panic_timeout = 180;
 	
 	init_task.mm->start_code = PAGE_OFFSET;
 	init_task.mm->end_code = (unsigned long) _etext;

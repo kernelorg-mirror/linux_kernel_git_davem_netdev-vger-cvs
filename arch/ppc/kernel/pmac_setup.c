@@ -43,6 +43,7 @@
 #include <asm/io.h>
 #include <asm/ide.h>
 #include <asm/pci-bridge.h>
+#include "time.h"
 
 /*
  * A magic address and value to put into it on machines with the
@@ -160,7 +161,7 @@ note_scsi_host(struct device_node *node, void *host)
 	}
 }
 
-void find_boot_device()
+void find_boot_device(void)
 {
 	int dev;
 

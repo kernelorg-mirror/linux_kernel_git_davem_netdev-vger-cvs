@@ -36,47 +36,43 @@
 #include <asm/mmu_context.h>
 #include <asm/pgtable.h>
 #include <asm/mmu.h>
-#ifdef CONFIG_PREP
 #include <asm/residual.h>
-#endif
 #ifdef CONFIG_BLK_DEV_INITRD
 #include <linux/blk.h>		/* for initrd_* */
 #endif
 
 int prom_trashed;
 int next_mmu_context;
-extern pgd_t swapper_pg_dir[];
-extern char _start[], _end[];
-extern char etext[], _stext[];
-/* References to section boundaries */
-extern char __init_begin, __init_end;
-
-extern void die_if_kernel(char *,struct pt_regs *,long);
-extern void show_net_buffers(void);
-extern unsigned long *find_end_of_memory(void);
-
-#undef MAP_RAM_WITH_SEGREGS 1
-
-extern RESIDUAL res;
-
-void *find_mem_piece(unsigned, unsigned);
-static void mapin_ram(void);
-static void inherit_prom_translations(void);
-
-static void hash_init(void);
-static void *MMU_get_page(void);
-void map_page(struct task_struct *, unsigned long va,
-		     unsigned long pa, int flags);
-
+unsigned long _SDR1;
 PTE *Hash, *Hash_end;
 unsigned long Hash_size, Hash_mask;
 unsigned long *end_of_DRAM;
 int mem_init_done;
+extern pgd_t swapper_pg_dir[];
+extern char _start[], _end[];
+extern char etext[], _stext[];
+extern char __init_begin, __init_end;
+extern RESIDUAL res;
 
-#ifdef CONFIG_PREP
-#ifdef HASHSTATS
-extern unsigned long evicts;
-#endif /* HASHSTATS */
+
+void *find_mem_piece(unsigned, unsigned);
+static void mapin_ram(void);
+static void inherit_prom_translations(void);
+static void hash_init(void);
+static void *MMU_get_page(void);
+void map_page(struct task_struct *, unsigned long va,
+		     unsigned long pa, int flags);
+extern void die_if_kernel(char *,struct pt_regs *,long);
+extern void show_net_buffers(void);
+extern unsigned long *find_end_of_memory(void);
+
+/*
+ * this tells the prep system to map all of ram with the segregs
+ * instead of the bats.  I'd like to get this to apply to the
+ * pmac as well then have everything use the bats -- Cort
+ */
+#undef MAP_RAM_WITH_SEGREGS 1 
+
 /*
  * these are used to setup the initial page tables
  * They can waste up to an entire page since the
@@ -86,7 +82,6 @@ extern unsigned long evicts;
 unsigned int probingmem = 0;
 unsigned int mmu_pages_count = 0;
 char mmu_pages[(MAX_MMU_PAGES+1)*PAGE_SIZE];
-#endif /* CONFIG_PREP */
 
 /*
  * BAD_PAGE is the page that is used for page faults when linux
@@ -127,7 +122,6 @@ struct mem_pieces {
 struct mem_pieces phys_mem;
 struct mem_pieces phys_avail;
 struct mem_pieces prom_mem;
-
 
 static void get_mem_prop(char *, struct mem_pieces *);
 static void remove_mem_piece(struct mem_pieces *, unsigned, unsigned, int);
@@ -261,22 +255,19 @@ find_mem_piece(unsigned size, unsigned align)
 	return NULL;
 }
 
-#ifdef CONFIG_PMAC
 /*
  * Collect information about RAM and which pieces are already in use.
  * At this point, we have the first 8MB mapped with a BAT.
  * Our text, data, bss use something over 1MB, starting at 0.
  * Open Firmware may be using 1MB at the 4MB point.
  */
-unsigned long *find_end_of_memory(void)
+unsigned long *pmac_find_end_of_memory(void)
 {
 	unsigned long a, total;
 	unsigned long h, kstart, ksize;
 	extern char _stext[], _end[];
 	int i;
 
-	identify_machine(0);
-	
 	memory_pkg = call_prom("finddevice", 1, 1, "/memory");
 	if (memory_pkg == (void *) -1)
 		panic("can't find memory package");
@@ -339,7 +330,6 @@ unsigned long *find_end_of_memory(void)
 
 	return __va(total);
 }
-#endif /* CONFIG_PMAC */
 
 /*
  * Find some memory for setup_arch to return.
@@ -442,10 +432,8 @@ unsigned long paging_init(unsigned long start_mem, unsigned long end_mem)
 void mem_init(unsigned long start_mem, unsigned long end_mem)
 {
 	unsigned long addr;
-#ifdef CONFIG_PMAC
 	int i;
 	unsigned long a, lim;
-#endif
 	int codepages = 0;
 	int datapages = 0;
 	int initpages = 0;
@@ -458,46 +446,47 @@ void mem_init(unsigned long start_mem, unsigned long end_mem)
 	/* mark usable pages in the mem_map[] */
 	start_mem = PAGE_ALIGN(start_mem);
 
-#ifdef CONFIG_PMAC
-	remove_mem_piece(&phys_avail, __pa(avail_start),
-			 start_mem - avail_start, 1);
-
-	for (addr = KERNELBASE ; addr < end_mem; addr += PAGE_SIZE)
-		set_bit(PG_reserved, &mem_map[MAP_NR(addr)].flags);
-
-	for (i = 0; i < phys_avail.n_regions; ++i) {
-		a = (unsigned long) __va(phys_avail.regions[i].address);
-		lim = a + phys_avail.regions[i].size;
-		a = PAGE_ALIGN(a);
-		for (; a < lim; a += PAGE_SIZE)
-			clear_bit(PG_reserved, &mem_map[MAP_NR(a)].flags);
-	}
-	phys_avail.n_regions = 0;
-
-	/* free the prom's memory */
-	for (i = 0; i < prom_mem.n_regions; ++i) {
-		a = (unsigned long) __va(prom_mem.regions[i].address);
-		lim = a + prom_mem.regions[i].size;
-		a = PAGE_ALIGN(a);
-		for (; a < lim; a += PAGE_SIZE)
-			clear_bit(PG_reserved, &mem_map[MAP_NR(a)].flags);
-	}
-	prom_trashed = 1;
-#endif /* CONFIG_PMAC */
-
-#ifdef CONFIG_PREP
-	/* mark mem used by kernel as reserved, mark other unreserved */
-	for (addr = PAGE_OFFSET ; addr < end_mem; addr += PAGE_SIZE)
+	if ( _machine == _MACH_Pmac )
 	{
-		/* skip hash table gap */
-		if ( (addr > (ulong)_end) && (addr < (ulong)Hash))
-			continue;
-		if ( addr < (ulong) /*Hash_end*/ start_mem )
+		remove_mem_piece(&phys_avail, __pa(avail_start),
+				 start_mem - avail_start, 1);
+		
+		for (addr = KERNELBASE ; addr < end_mem; addr += PAGE_SIZE)
 			set_bit(PG_reserved, &mem_map[MAP_NR(addr)].flags);
-		else
-			clear_bit(PG_reserved, &mem_map[MAP_NR(addr)].flags);
+		
+		for (i = 0; i < phys_avail.n_regions; ++i) {
+			a = (unsigned long) __va(phys_avail.regions[i].address);
+			lim = a + phys_avail.regions[i].size;
+			a = PAGE_ALIGN(a);
+			for (; a < lim; a += PAGE_SIZE)
+				clear_bit(PG_reserved, &mem_map[MAP_NR(a)].flags);
+		}
+		phys_avail.n_regions = 0;
+		
+		/* free the prom's memory */
+		for (i = 0; i < prom_mem.n_regions; ++i) {
+			a = (unsigned long) __va(prom_mem.regions[i].address);
+			lim = a + prom_mem.regions[i].size;
+			a = PAGE_ALIGN(a);
+			for (; a < lim; a += PAGE_SIZE)
+				clear_bit(PG_reserved, &mem_map[MAP_NR(a)].flags);
+		}
+		prom_trashed = 1;
 	}
-#endif /* CONFIG_PREP */
+	else /* prep */
+	{
+		/* mark mem used by kernel as reserved, mark other unreserved */
+		for (addr = PAGE_OFFSET ; addr < end_mem; addr += PAGE_SIZE)
+		{
+			/* skip hash table gap */
+			if ( (addr > (ulong)_end) && (addr < (ulong)Hash))
+				continue;
+			if ( addr < (ulong) /*Hash_end*/ start_mem )
+				set_bit(PG_reserved, &mem_map[MAP_NR(addr)].flags);
+			else
+				clear_bit(PG_reserved, &mem_map[MAP_NR(addr)].flags);
+		}
+	}
 
 	for (addr = PAGE_OFFSET; addr < end_mem; addr += PAGE_SIZE) {
 		if (PageReserved(mem_map + MAP_NR(addr))) {
@@ -537,7 +526,6 @@ void free_initmem(void)
 	unsigned long a;
 	unsigned long num_freed_pages = 0;
 
-#ifdef CONFIG_PREP
 	/* free unused mmu_pages[] */
 	a = PAGE_ALIGN( (unsigned long) mmu_pages) + (mmu_pages_count*PAGE_SIZE);
 	for ( ; a < PAGE_ALIGN((unsigned long)mmu_pages)+(MAX_MMU_PAGES*PAGE_SIZE); a += PAGE_SIZE )
@@ -547,7 +535,6 @@ void free_initmem(void)
 		free_page(a);
 		num_freed_pages++;
 	}
-#endif /* CONFIG_PREP */
 
 	a = (unsigned long)(&__init_begin);
 	for (; a < (unsigned long)(&__init_end); a += PAGE_SIZE) {
@@ -581,12 +568,6 @@ void si_meminfo(struct sysinfo *val)
 	val->sharedram <<= PAGE_SHIFT;
 	return;
 }
-
-/* Kernel MMU setup & lowest level hardware support */
-
-unsigned long _SDR1;		/* Hardware SDR1 image */
-
-#ifdef CONFIG_PREP
 
 BAT BAT0 =
 {
@@ -727,7 +708,7 @@ P601_BAT BAT3_601 =
  * this will likely stay seperate from the pmac.
  * -- Cort
  */
-unsigned long *find_end_of_memory(void)
+unsigned long *prep_find_end_of_memory(void)
 {
 	int i;
 	unsigned long h;
@@ -813,10 +794,8 @@ unsigned long *find_end_of_memory(void)
 	       res.TotalMemory >> 20, Hash_size >> 10, Hash);
 	return ((unsigned long *)res.TotalMemory);
 }
-#endif /* CONFIG_PREP */
 
 
-#ifdef CONFIG_PMAC
 /*
  * Map in all of physical memory starting at KERNELBASE.
  */
@@ -892,7 +871,6 @@ static void inherit_prom_translations()
 		}
 	}
 }
-#endif
 
 /*
  * Initialize the hash table and patch the instructions in head.S.
@@ -944,15 +922,21 @@ static void hash_init(void)
 void
 MMU_init(void)
 {
-        end_of_DRAM = find_end_of_memory();
+	if ( _machine == _MACH_Pmac )
+		end_of_DRAM = pmac_find_end_of_memory();
+	else /* prep */
+		end_of_DRAM = prep_find_end_of_memory();
+		
         hash_init();
         _SDR1 = __pa(Hash) | (Hash_mask >> 10);
-#ifdef CONFIG_PMAC
-	/* Map in all of RAM starting at KERNELBASE */
-	mapin_ram();
-	/* Copy mappings from the prom */
-	inherit_prom_translations();
-#endif /* CONFIG_PMAC */
+
+	if ( _machine == _MACH_Pmac )
+	{
+		/* Map in all of RAM starting at KERNELBASE */
+		mapin_ram();
+		/* Copy mappings from the prom */
+		inherit_prom_translations();
+	}
 }
 
 static void *
@@ -965,16 +949,18 @@ MMU_get_page()
 		if (p == 0)
 			panic("couldn't get a page in MMU_get_page");
 	} else {
-#ifdef CONFIG_PREP
-		mmu_pages_count++;
-		if ( mmu_pages_count > MAX_MMU_PAGES )
-			printk("out of mmu pages!\n");
-		p = (pte *)(PAGE_ALIGN((unsigned long)mmu_pages)+
-			    (mmu_pages_count+PAGE_SIZE));
-#endif
-#ifdef CONFIG_PMAC
-		p = find_mem_piece(PAGE_SIZE, PAGE_SIZE);
-#endif
+		if ( is_prep )
+		{
+			mmu_pages_count++;
+			if ( mmu_pages_count > MAX_MMU_PAGES )
+				printk("out of mmu pages!\n");
+			p = (pte *)(PAGE_ALIGN((unsigned long)mmu_pages)+
+				    (mmu_pages_count+PAGE_SIZE));
+		}
+		else /* pmac */
+		{
+			p = find_mem_piece(PAGE_SIZE, PAGE_SIZE);
+		}
 	}
 	memset(p, 0, PAGE_SIZE);
 	return p;
@@ -1104,27 +1090,4 @@ mmu_context_overflow(void)
 	/* make sure current always has a context */
 	current->mm->context = MUNGE_CONTEXT(++next_mmu_context);
 	set_context(current->mm->context);
-}
-
-#include <asm/mmu.h>
-void print_mm_info(void)
-{
-	struct _SEGREG s;
-	long a;
-	struct _BATU bu;
-	struct _BATL bl;
-	unsigned long i;
-	extern long get_SR(long);
-
-	for ( i = 0x70000000 ; i <= 0x90000000 ; i+= 0x10000000 )
-	{
-		a = get_SR(i);
-		memcpy(&s,&a,4);
-		printk("sr %2ld t:%1d ks:%d kp:%d n:%d vsid:%x  %lx\n",
-		       i>>28, s.t, s.ks, s.kp, s.n, s.vsid, a);
-	}
-
-	asm("mfspr %0,532; mfspr %1, 533\n" : "=r" (bu), "=r" (bl));
-	printk("bat2 bepi: %0x vs: %1x vp: %1x wimg: %x%x%x%x pp: %1x\n",
-       	       bu.bepi<<17, bu.vs, bu.vp, bl.w, bl.i, bl.m, bl.g, bl.pp);
 }

@@ -1,6 +1,7 @@
 /*
  * I/O 'port' access routines
  */
+#include <linux/string.h>
 #include <asm/byteorder.h>
 #include <asm/io.h>
 

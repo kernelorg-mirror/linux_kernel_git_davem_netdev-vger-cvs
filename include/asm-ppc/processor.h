@@ -1,6 +1,7 @@
 #ifndef __ASM_PPC_PROCESSOR_H
 #define __ASM_PPC_PROCESSOR_H
 
+#include <asm/ptrace.h>
 
 /* Bit encodings for Machine State Register (MSR) */
 #define MSR_POW		(1<<18)		/* Enable Power Management */
@@ -55,8 +56,8 @@
 /*
  * PowerPC machine specifics
  */
-void start_thread(struct pt_regs *regs, unsigned long nip, unsigned long sp);
 struct task_struct;
+void start_thread(struct pt_regs *regs, unsigned long nip, unsigned long sp);
 void release_thread(struct task_struct *);
 
 /*

@@ -83,6 +83,9 @@ tags:
 archclean:
 	rm -f arch/ppc/kernel/mk_defs arch/ppc/kernel/ppc_defs.h
 	rm -f arch/ppc/kernel/checks
+	find arch/ppc/ -name '*.o' -exec /bin/rm -f '{}' \;
+	find arch/ppc/ -name '*~' -exec /bin/rm -f '{}' \;
+	find arch/ppc/ -name '*.a' -exec /bin/rm -f '{}' \;
 	@$(MAKEBOOT) clean
 
 archdep:

@@ -13,12 +13,10 @@
 #include <asm/atomic.h>
 #include <asm/bitops.h>
 #include <asm/checksum.h>
-#ifdef CONFIG_PMAC
 #include <asm/cuda.h>
 #include <asm/prom.h>
 #include <asm/system.h>
 #include <asm/pci-bridge.h>
-#endif
 
 void transfer_to_handler();
 void int_return();
@@ -93,7 +91,6 @@ EXPORT_SYMBOL(__clear_user);
 EXPORT_SYMBOL(__strncpy_from_user);
 EXPORT_SYMBOL(strlen_user);
 
-#ifdef CONFIG_PREP
 EXPORT_SYMBOL(inb);
 EXPORT_SYMBOL(inw);
 EXPORT_SYMBOL(inl);
@@ -101,15 +98,12 @@ EXPORT_SYMBOL(outb);
 EXPORT_SYMBOL(outw);
 EXPORT_SYMBOL(outl);
 EXPORT_SYMBOL(outsl);
-#endif /* CONFIG PREP */
 
-#ifdef CONFIG_PMAC
 EXPORT_SYMBOL(_insw);
 EXPORT_SYMBOL(_outsw);
 EXPORT_SYMBOL(_insl);
 EXPORT_SYMBOL(_outsl);
 EXPORT_SYMBOL(ioremap);
-#endif /* CONFIG_PMAC */
 
 EXPORT_SYMBOL(start_thread);
 
@@ -117,7 +111,7 @@ EXPORT_SYMBOL(__down_interruptible);
 
 EXPORT_SYMBOL(__cli);
 EXPORT_SYMBOL(__sti);
-EXPORT_SYMBOL(__restore_flags);
+/*EXPORT_SYMBOL(__restore_flags);*/
 EXPORT_SYMBOL(_disable_interrupts);
 EXPORT_SYMBOL(_enable_interrupts);
 EXPORT_SYMBOL(flush_instruction_cache);
@@ -126,7 +120,6 @@ EXPORT_SYMBOL(giveup_fpu);
 EXPORT_SYMBOL(store_cache_range);
 EXPORT_SYMBOL(xchg_u32);
 
-#ifdef CONFIG_PMAC
 EXPORT_SYMBOL(cuda_request);
 EXPORT_SYMBOL(cuda_send_request);
 EXPORT_SYMBOL(adb_register);
@@ -139,4 +132,3 @@ EXPORT_SYMBOL(get_property);
 EXPORT_SYMBOL(pci_io_base);
 EXPORT_SYMBOL(pci_device_loc);
 EXPORT_SYMBOL(note_scsi_host);
-#endif

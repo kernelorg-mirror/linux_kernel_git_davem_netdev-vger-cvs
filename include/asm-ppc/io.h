@@ -77,14 +77,14 @@ __inline__ unsigned long inl(int port);
 #define insl(port, buf, nl)	_insl((unsigned long *)(port), (buf), (nl))
 #define outsl(port, buf, nl)	_outsl((unsigned long *)(port), (buf), (nl))
 
+#endif /* CONFIG_PMAC */
+
 extern void _insb(volatile unsigned char *port, void *buf, int ns);
 extern void _outsb(volatile unsigned char *port, const void *buf, int ns);
 extern void _insw(volatile unsigned short *port, void *buf, int ns);
 extern void _outsw(volatile unsigned short *port, const void *buf, int ns);
 extern void _insl(volatile unsigned long *port, void *buf, int nl);
 extern void _outsl(volatile unsigned long *port, const void *buf, int nl);
-
-#endif /* CONFIG_PMAC */
 
 #ifdef __KERNEL__
 

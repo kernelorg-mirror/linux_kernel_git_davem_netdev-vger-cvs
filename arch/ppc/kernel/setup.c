@@ -1,5 +1,5 @@
 /*
- * $Id: setup.c,v 1.9 1997/08/11 07:33:20 cort Exp $
+ * $Id: setup.c,v 1.10 1997/08/11 09:46:10 cort Exp $
  * Common prep/pmac boot and setup code.
  */
 
@@ -7,17 +7,17 @@
 #include <linux/string.h>
 #include <linux/sched.h>
 #include <linux/init.h>
+#include <linux/reboot.h>
 
 #include <asm/cuda.h>
 #include <asm/residual.h>
+#include <asm/io.h>
 
 char saved_command_line[256];
 unsigned char aux_device_present;
 
 /* copy of the residual data */
 RESIDUAL res;
-/* ptr to residual data from hw, must be initialized so not in bss (gets cleared )*/
-unsigned long resptr = 0;
 int _machine;
 
 /*
@@ -90,21 +90,6 @@ void machine_restart(char *cmd)
 
 }
 
-void machine_halt(void)
-{
-	if ( _machine == _MACH_Pmac )
-	{
-#if 0
-		prom_exit();		/* doesn't work because prom is trashed */
-#else
-		machine_power_off();	/* for now */
-#endif
-	}
-	else /* prep */
-		machine_restart(NULL);
-
-}
-
 void machine_power_off(void)
 {
 	struct cuda_request req;
@@ -121,6 +106,21 @@ void machine_power_off(void)
 	}
 }
 
+void machine_halt(void)
+{
+	if ( _machine == _MACH_Pmac )
+	{
+#if 0
+		prom_exit();		/* doesn't work because prom is trashed */
+#else
+		machine_power_off();	/* for now */
+#endif
+	}
+	else /* prep */
+		machine_restart(NULL);
+
+}
+
 
 __initfunc(unsigned long
 bios32_init(unsigned long memory_start, unsigned long memory_end))
@@ -128,13 +128,14 @@ bios32_init(unsigned long memory_start, unsigned long memory_end))
 	return memory_start;
 }
 
-
 /*
  * Will merge more into here later  -- Cort
  */
-__initfunc(
-int get_cpuinfo(char *buffer))
+int get_cpuinfo(char *buffer)
 {
+	extern int pmac_get_cpuinfo(char *);	
+	extern int prep_get_cpuinfo(char *);
+	
 	if ( _machine == _MACH_Pmac )
 		return pmac_get_cpuinfo(buffer);
 #ifdef CONFIG_PREP
@@ -143,9 +144,12 @@ int get_cpuinfo(char *buffer))
 #endif /* CONFIG_PREP */
 }
 
-void setup_arch(char **cmdline_p,
-	unsigned long * memory_start_p, unsigned long * memory_end_p)
+__initfunc(void setup_arch(char **cmdline_p,
+	unsigned long * memory_start_p, unsigned long * memory_end_p))
 {
+	extern void pmac_setup_arch(char **, unsigned long *, unsigned long *);
+	extern void prep_setup_arch(char **, unsigned long *, unsigned long *);
+	
 	if ( _machine == _MACH_Pmac )
 		pmac_setup_arch(cmdline_p,memory_start_p,memory_end_p);
 #ifdef CONFIG_PREP
