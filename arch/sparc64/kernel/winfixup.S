@@ -1,4 +1,4 @@
-/* $Id: winfixup.S,v 1.4 1997-05-30 00:27:52 davem Exp $
+/* $Id: winfixup.S,v 1.5 1997-05-30 22:35:36 davem Exp $
  *
  * winfixup.S: Handle cases where user stack pointer is found to be bogus.
  *
@@ -28,24 +28,33 @@
 	 */
 	.globl	winfix_trampoline, fill_fixup, spill_fixup
 fill_fixup:
+	rdpr	%tstate, %g1
+	and	%g1, TSTATE_CWP, %g1
+	wrpr	%g1, %cwp
 	ba,pt	%xcc, etrap
 	 rd	%pc, %g7
 	mov	%l5, %o4
 	mov	%l4, %o5
 	srlx	%l5, PAGE_SHIFT, %o3
+
 	clr	%o1
 	sllx	%o3, PAGE_SHIFT, %o3
 	and	%l4, 0x4, %o2
-
 	call	do_sparc64_fault
 	 add	%sp, STACK_BIAS + REGWIN_SZ, %o0
 	ba,a,pt	%xcc, rtrap
 	nop
+	nop
+
 winfix_trampoline:
 	andn		%g3, 0x7f, %g3
 	add		%g3, 0x7c, %g3
 	wrpr		%g3, %tnpc
 	done
+	nop
+	nop
+	nop
+	nop
 
 spill_fixup:
 	rd	%pic, %g1
@@ -79,8 +88,7 @@ spill_fixup:
 	stx	%i7, [%g3 + AOFF_task_tss + AOFF_thread_reg_window + 0x78]
 	b,a,pt	%xcc, 2f
 	 add	%g2, 1, %g2
-1:
-	std	%l0, [%g3 + AOFF_task_tss + AOFF_thread_reg_window + 0x00]
+1:	std	%l0, [%g3 + AOFF_task_tss + AOFF_thread_reg_window + 0x00]
 	std	%l2, [%g3 + AOFF_task_tss + AOFF_thread_reg_window + 0x08]
 	std	%l4, [%g3 + AOFF_task_tss + AOFF_thread_reg_window + 0x10]
 	std	%l6, [%g3 + AOFF_task_tss + AOFF_thread_reg_window + 0x18]
@@ -90,8 +98,7 @@ spill_fixup:
 	std	%i4, [%g3 + AOFF_task_tss + AOFF_thread_reg_window + 0x30]
 	std	%i6, [%g3 + AOFF_task_tss + AOFF_thread_reg_window + 0x38]
 	add	%g2, 1, %g2
-2:
-	stx	%g2, [%g1 + AOFF_task_tss + AOFF_thread_w_saved]
+2:	stx	%g2, [%g1 + AOFF_task_tss + AOFF_thread_w_saved]
 	rdpr	%tstate, %g1
 	nop
 
@@ -99,3 +106,7 @@ spill_fixup:
 	be,pn	%xcc, fill_fixup
 	 saved
 	retry
+	nop
+	nop
+	nop
+	nop
