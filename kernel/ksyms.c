@@ -49,9 +49,11 @@
 #include <linux/swap.h>
 #include <linux/ctype.h>
 
-#ifdef __i386__
+#if defined(CONFIG_BLK_DEV_IDE) || defined(CONFIG_BLK_DEV_HD)
 extern struct drive_info_struct drive_info;
 #endif
+
+extern unsigned char aux_device_present, kbd_read_mask;
 
 #ifdef CONFIG_PCI
 #include <linux/bios32.h>
@@ -201,7 +203,8 @@ EXPORT_SYMBOL(blkdev_release);
 EXPORT_SYMBOL(gendisk_head);
 EXPORT_SYMBOL(resetup_one_dev);
 EXPORT_SYMBOL(unplug_device);
-#ifdef __i386__
+
+#if defined(CONFIG_BLK_DEV_IDE) || defined(CONFIG_BLK_DEV_HD)
 EXPORT_SYMBOL(drive_info);
 #endif
 
@@ -346,11 +349,9 @@ EXPORT_SYMBOL(securelevel);
 EXPORT_SYMBOL(add_mouse_randomness);
 EXPORT_SYMBOL(fasync_helper);
 
-#ifndef __sparc__
 /* psaux mouse */
 EXPORT_SYMBOL(aux_device_present);
 EXPORT_SYMBOL(kbd_read_mask);
-#endif
 
 #ifdef CONFIG_BLK_DEV_MD
 EXPORT_SYMBOL(disk_name);	/* for md.c */
