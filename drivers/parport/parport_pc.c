@@ -2335,7 +2335,7 @@ static struct pci_driver parport_pc_pci_driver = {
 	probe:		parport_pc_pci_probe,
 };
 
-static int __devinit parport_pc_init_superio (void)
+static int __init parport_pc_init_superio (void)
 {
 #ifdef CONFIG_PCI
 	const struct pci_device_id *id;
@@ -2353,10 +2353,8 @@ static int __devinit parport_pc_init_superio (void)
 	return 0; /* zero devices found */
 }
 
-/* This, if needed, is called by parport_pc_find_nonpci_ports
- * (in asm/parport.h)
- */
-static int __devinit __attribute__((unused))
+/* This is called by parport_pc_find_nonpci_ports (in asm/parport.h) */
+static int __init __attribute__((unused))
 parport_pc_find_isa_ports (int autoirq, int autodma)
 {
 	int count = 0;
@@ -2381,7 +2379,7 @@ parport_pc_find_isa_ports (int autoirq, int autodma)
  * autoirq is PARPORT_IRQ_NONE, PARPORT_IRQ_AUTO, or PARPORT_IRQ_PROBEONLY
  * autodma is PARPORT_DMA_NONE or PARPORT_DMA_AUTO
  */
-static int __devinit parport_pc_find_ports (int autoirq, int autodma)
+static int __init parport_pc_find_ports (int autoirq, int autodma)
 {
 	int count = 0, r;
 
@@ -2403,7 +2401,7 @@ static int __devinit parport_pc_find_ports (int autoirq, int autodma)
 	return count;
 }
 
-static int __devinit parport_pc_init (int *io, int *io_hi, int *irq, int *dma)
+int __init parport_pc_init (int *io, int *io_hi, int *irq, int *dma)
 {
 	int count = 0, i = 0;
 
