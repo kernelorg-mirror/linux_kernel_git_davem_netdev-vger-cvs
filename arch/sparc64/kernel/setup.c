@@ -1,4 +1,4 @@
-/*  $Id: setup.c,v 1.32 1998-09-24 03:21:37 davem Exp $
+/*  $Id: setup.c,v 1.33 1998-10-06 20:55:40 ecd Exp $
  *  linux/arch/sparc64/kernel/setup.c
  *
  *  Copyright (C) 1995,1996  David S. Miller (davem@caip.rutgers.edu)
@@ -69,31 +69,30 @@ void (*prom_palette)(int);
 asmlinkage void sys_sync(void);	/* it's really int */
 
 /* Pretty sick eh? */
-void prom_sync_me(long *args)
+int prom_callback(long *args)
 {
-	unsigned long prom_tba, flags;
+	unsigned long flags;
+	char *cmd;
+
+	if (!args)
+		return -1;
+	if (!(cmd = (char *)args[0]))
+		return -1;
 
 	save_and_cli(flags);
-	__asm__ __volatile__("flushw; rdpr %%tba, %0\n\t" : "=r" (prom_tba));
-	__asm__ __volatile__("wrpr %0, 0x0, %%tba\n\t" : : "r" (&sparc64_ttable_tl0));
-
-#ifdef CONFIG_SUN_CONSOLE
-	if (prom_palette)
-        	prom_palette (1);
-#endif
-	prom_printf("PROM SYNC COMMAND...\n");
-	show_free_areas();
-	if(current->pid != 0) {
-		sti();
-		sys_sync();
-		cli();
+	prom_printf("PROM `%s' command...\n", cmd);
+	if (!strcmp(cmd, "sync")) {
+		show_free_areas();
+		if(current->pid != 0) {
+			sti();
+			sys_sync();
+			cli();
+		}
 	}
-	prom_printf("Returning to prom\n");
-
-	__asm__ __volatile__("flushw; wrpr %0, 0x0, %%tba\n\t" : : "r" (prom_tba));
+	prom_printf("Returning to PROM\n");
 	restore_flags(flags);
 
-	return;
+	return 0;
 }
 
 extern void rs_kgdb_hook(int tty_num); /* sparc/serial.c */
@@ -316,7 +315,7 @@ __initfunc(void setup_arch(char **cmdline_p,
 			}
 		}
 	}
-	prom_setsync(prom_sync_me);
+	prom_setcallback(prom_callback);
 
 	/* In paging_init() we tip off this value to see if we need
 	 * to change init_mm.pgd to point to the real alias mapping.

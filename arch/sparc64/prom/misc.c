@@ -1,4 +1,4 @@
-/* $Id: misc.c,v 1.10 1998-07-21 10:36:29 jj Exp $
+/* $Id: misc.c,v 1.11 1998-10-06 20:55:50 ecd Exp $
  * misc.c:  Miscellaneous prom functions that don't belong
  *          anywhere else.
  *
@@ -44,21 +44,15 @@ extern int serial_console;
 void
 prom_cmdline(void)
 {
-	extern void kernel_enter_debugger(void);
-	/* extern void install_obp_ticker(void); */
-	/* extern void install_linux_ticker(void); */
 	unsigned long flags;
     
-	/* kernel_enter_debugger(); */
 #ifdef CONFIG_SUN_CONSOLE
 	if(!serial_console && prom_palette)
 		prom_palette (1);
 #endif
-	/* install_obp_ticker(); */
 	save_flags(flags); cli();
 	p1275_cmd ("enter", P1275_INOUT(0,0));
 	restore_flags(flags);
-	/* install_linux_ticker(); */
 #ifdef CONFIG_SUN_CONSOLE
 	if(!serial_console && prom_palette)
 		prom_palette (0);
@@ -78,7 +72,7 @@ again:
 
 /* Set prom sync handler to call function 'funcp'. */
 void
-prom_setsync(sync_func_t funcp)
+prom_setcallback(callback_func_t funcp)
 {
 	if(!funcp) return;
 	p1275_cmd ("set-callback", P1275_ARG(0,P1275_ARG_IN_FUNCTION)|
