@@ -1,4 +1,4 @@
-/*  $Id: signal.c,v 1.89 1998-10-12 06:15:15 jj Exp $
+/*  $Id: signal.c,v 1.90 1998-10-18 03:31:05 davem Exp $
  *  linux/arch/sparc/kernel/signal.c
  *
  *  Copyright (C) 1991, 1992  Linus Torvalds
@@ -620,7 +620,7 @@ new_setup_rt_frame(struct k_sigaction *ka, struct pt_regs *regs,
 	struct rt_signal_frame *sf;
 	int sigframe_size;
 	unsigned int psr;
-	int i, err;
+	int err;
 
 	synchronize_user_stack();
 	sigframe_size = RT_ALIGNEDSZ;
