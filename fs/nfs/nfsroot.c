@@ -1,5 +1,5 @@
 /*
- *  $Id: nfsroot.c,v 1.41 1997/10/09 22:10:33 mj Exp $
+ *  $Id: nfsroot.c,v 1.42 1997/10/10 22:17:23 davem Exp $
  *
  *  Copyright (C) 1995, 1996  Gero Kuhlmann <gero@gkminix.han.de>
  *
@@ -77,7 +77,7 @@
 #include <net/ipconfig.h>
 
 /* Define this to allow debugging output */
-#define NFSROOT_DEBUG
+#undef NFSROOT_DEBUG
 #define NFSDBG_FACILITY NFSDBG_ROOT
 
 /* Default path we try to mount. "%s" gets replaced by our IP address */
@@ -274,7 +274,7 @@ __initfunc(int root_nfs_init(void))
 	 * be able to use the client IP address for the remote root
 	 * directory (necessary for pure RARP booting).
 	 */
-	if (root_nfs_name(nfs_path) < 0)
+	if (root_nfs_name(nfs_root_name) < 0)
 		return -1;
 
 #ifdef NFSROOT_DEBUG

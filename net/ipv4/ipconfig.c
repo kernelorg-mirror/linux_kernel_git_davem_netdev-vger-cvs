@@ -1,5 +1,5 @@
 /*
- *  $Id: ipconfig.c,v 1.1 1997-10-09 22:07:16 mj Exp $
+ *  $Id: ipconfig.c,v 1.2 1997-10-16 19:55:30 mj Exp $
  *
  *  Automatic Configuration of IP -- use BOOTP or RARP or user-supplied
  *  information to configure own IP address and routes.
@@ -9,12 +9,8 @@
  *  Derived from network configuration code in fs/nfs/nfsroot.c,
  *  originally Copyright (C) 1995, 1996 Gero Kuhlmann and me.
  *
- *  FIXME:	- Documentation/nfsroot.txt
- *		- Configure.help
- *		- Is there any reason for AX25 support?
- *		- turn off debugging
- *		- better timeout logic
- *		- address of root server: bootp options?
+ *  FIXME:	- Is there any reason for AX25 support?
+ *		- netmasks when configuring from the PROM
  */
 
 #include <linux/config.h>
@@ -48,11 +44,12 @@
 #include <asm/segment.h>
 #include <asm/uaccess.h>
 
-//#undef CONFIG_IP_PNP_BOOTP
-//#undef CONFIG_IP_PNP_RARP
+#ifdef __sparc_v9__
+#include <asm/oplib.h>
+#endif
 
 /* Define this to allow debugging output */
-#define IPCONFIG_DEBUG
+#undef IPCONFIG_DEBUG
 
 #ifdef IPCONFIG_DEBUG
 #define DBG(x) printk x
@@ -77,6 +74,7 @@ static int bootp_flag __initdata = 1;			/* Use BOOTP */
 static int rarp_flag __initdata = 1;			/* Use RARP */
 static int ic_enable __initdata = 1;			/* Automatic IP configuration enabled */
 static int host_name_set __initdata = 0;		/* Host name configured manually */
+static int ic_set_manually __initdata = 0;		/* IPconfig parameters set manually */
 
 u32 root_server_addr __initdata = INADDR_NONE;		/* Address of boot server */
 u8 root_server_path[256] __initdata = { 0, };		/* Path to mount as root */
@@ -280,6 +278,31 @@ __initfunc(int ic_defaults(void))
 	}
 
 	return 0;
+}
+
+/*
+ *	Fill in default values supplied by firmware.
+ */
+
+static inline void ic_prom_defaults(void)
+{
+#ifdef __sparc_v9__
+	int chosen = prom_finddevice ("/chosen");
+	u32 cl, sv, gw;
+	char *p = nfs_root_addrs;
+		
+	cl = prom_getintdefault (chosen, "client-ip", 0);
+	sv = prom_getintdefault (chosen, "server-ip", 0);
+	gw = prom_getintdefault (chosen, "gateway-ip", 0);
+	if (cl && sv) {
+		DBG(("Read cl=%08x sv=%08x gw=%08x from the PROM\n", cl, sv, gw));
+		ic_myaddr = cl;
+		ic_server = sv;
+		if (gw)
+			ic_gateway = gw;
+		ic_bootp = ic_rarp = 0;
+	}
+#endif
 }
 
 /*
@@ -834,8 +857,7 @@ __initfunc(static void ic_bootp_recv(void))
 	/* Check consistency of incoming packet */
 	if (len < 300 ||			/* See RFC 1542:2.1 */
 	    b->op != BOOTP_REPLY ||
-	    b->xid != ic_xmit_bootp->xid ||
-	    (ic_servaddr != INADDR_NONE && ic_servaddr != b->server_ip)) {
+	    b->xid != ic_xmit_bootp->xid) {
 		printk("?");
 		return;
 		}
@@ -1034,9 +1056,11 @@ __initfunc(int ip_auto_config(void))
 
 	DBG(("IP-Config: Entered.\n"));
 
-	/*
-	 * Setup all network devices
-	 */
+	/* Use defaults provided by firmware if not overriden by the user */
+	if (!ic_set_manually)
+		ic_prom_defaults();
+
+	/* Setup all network devices */
 	if (ic_open_devs() < 0)
 		return -1;
 
@@ -1109,6 +1133,8 @@ __initfunc(void ip_auto_config_setup(char *addrs, int *ints))
 {
 	char *cp, *ip, *dp;
 	int num = 0;
+
+	ic_set_manually = 1;
 
 	if (!strcmp(addrs, "bootp")) {
 		rarp_flag = 0;

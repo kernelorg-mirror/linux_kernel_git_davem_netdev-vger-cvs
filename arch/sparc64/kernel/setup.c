@@ -1,4 +1,4 @@
-/*  $Id: setup.c,v 1.13 1997-10-10 20:58:02 davem Exp $
+/*  $Id: setup.c,v 1.14 1997-10-16 19:55:25 mj Exp $
  *  linux/arch/sparc64/kernel/setup.c
  *
  *  Copyright (C) 1995,1996  David S. Miller (davem@caip.rutgers.edu)
@@ -236,12 +236,6 @@ extern int root_mountflags;
 char saved_command_line[256];
 char reboot_command[256];
 
-#if 0 /* XXX Need to fix this */
-#ifdef CONFIG_ROOT_NFS
-extern char nfs_root_addrs[];
-#endif
-#endif
-
 unsigned long phys_base;
 
 static struct pt_regs fake_swapper_regs = { { 0, }, 0, 0, 0, 0 };
@@ -331,33 +325,6 @@ __initfunc(void setup_arch(char **cmdline_p,
 	init_task.mm->mmap->vm_end = *memory_end_p;
 	init_task.mm->context = (unsigned long) NO_CONTEXT;
 	init_task.tss.kregs = &fake_swapper_regs;
-
-#if 0 /* XXX Need to fix this */
-#ifdef CONFIG_ROOT_NFS	
-	if (!*nfs_root_addrs) {
-		int chosen = prom_finddevice ("/chosen");
-		u32 cl, sv, gw;
-		char *p = nfs_root_addrs;
-		
-		cl = prom_getintdefault (chosen, "client-ip", 0);
-		sv = prom_getintdefault (chosen, "server-ip", 0);
-		gw = prom_getintdefault (chosen, "gateway-ip", 0);
-		if (cl && sv) {
-			strcpy (p, in_ntoa (cl));
-			p += strlen (p);
-			*p++ = ':';
-			strcpy (p, in_ntoa (sv));
-			p += strlen (p);
-			*p++ = ':';
-			if (gw) {
-				strcpy (p, in_ntoa (gw));
-				p += strlen (p);
-			}
-			strcpy (p, "::::none");
-		}
-	}
-#endif
-#endif
 
 #ifdef CONFIG_SUN_SERIAL
 	*memory_start_p = sun_serial_setup(*memory_start_p); /* set this up ASAP */
