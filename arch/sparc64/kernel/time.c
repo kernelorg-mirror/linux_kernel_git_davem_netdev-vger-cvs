@@ -1,4 +1,4 @@
-/* $Id: time.c,v 1.14 1998-05-10 16:42:51 ecd Exp $
+/* $Id: time.c,v 1.15 1998-05-12 22:38:29 ecd Exp $
  * time.c: UltraSparc timer and TOD clock support.
  *
  * Copyright (C) 1997 David S. Miller (davem@caip.rutgers.edu)
@@ -288,7 +288,7 @@ __initfunc(void clock_probe(void))
 		else if (ebus_chain) {
 			struct linux_ebus_device *edev;
 
-			for_each_ebusdev(edev, ebus_chain)
+			for_each_ebusdev(edev, ebus)
 				if (edev->prom_node == node)
 					break;
 			if (!edev) {
