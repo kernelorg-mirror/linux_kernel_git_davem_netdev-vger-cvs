@@ -1,7 +1,7 @@
 /*
- * drivers/block/io_req.c  -- new io_request handling layer
+ * drivers/io_req.c  -- new io_request handling layer
  *
- * Prototype (C) 1997 Thomas Schoebel-Theuer
+ * (C) 1997 Thomas Schoebel-Theuer
  */
 
 #include <linux/io_req.h>
@@ -30,7 +30,7 @@ static /*inline*/ int hashfn(unsigned long pos)
 #define STDCMP(x,y) ((x) > (y))
 #define STDEQ(x,y) ((x) == (y))
 
-DEF_HASH_FUZZY(static, req, MAX_IO_HASH, struct io_request, _i.ptrs,
+DEF_HASH_FUZZY(extern inline, req, MAX_IO_HASH, struct io_request, _i.ptrs,
 	       loff_t, offset, STDCMP, STDEQ, hashfn)
 
 /*************************************************************************/
@@ -40,14 +40,13 @@ extern inline int devhash(kdev_t x)
 	return ((int)x ^ ((int)x >> 8)) & (MAX_DEV_HASH-1);
 }
 
-DEF_HASH(extern /*inline*/,dev,struct io_device,_i.ptrs,
+DEF_HASH(extern inline,dev,struct io_device,_i.ptrs,
 	 kdev_t,dev,STDEQ,devhash)
 
 static struct dev_table dev_table;
 
 int register_io_device(struct io_device * new_dev)
 {
-	spin_lock_init(new_dev->lock);
 	insert_dev_hash(&dev_table, new_dev);
 	return 1;
 }
@@ -178,9 +177,17 @@ static void unsequence_point(struct io_queue * q)
 
 void free_io_source(struct io_source * source)
 {
+	struct io_target * targ = source->target;
 	struct io_queue * left;
 	int count = 0;
-	/* FIXME: locking is missing */
+	int flags;
+
+	save_flags(flags);
+	sti();
+	spin_lock(targ->_i.lock);
+	(void)targ; /* inhibit compiler warning if macro is defined empty.
+		     * better would be to define the macro as voiding the
+		     * argument */
 	for(;;) {
 		left = queuelist_base(source->_i.queueanchor.next);
 		if(left->queuelink.next == &source->_i.queueanchor)
@@ -189,7 +196,11 @@ void free_io_source(struct io_source * source)
 			printk("io_req: free_io_source() with busy sequence points\n");
 		}
 		unsequence_point(left);
+		spin_unlock(targ->_i.lock);
+		restore_flags(flags);
 		schedule(); /* or what else can I do??? */
+		sti();
+		spin_lock(targ->_i.lock);
 	}
 	count = 0;
 	while(!enterlist_empty(&left->enteranchor)) {
@@ -198,8 +209,14 @@ void free_io_source(struct io_source * source)
 		if(!count++) {
 			printk("io_req: free_io_source with busy requests\n");
 		}
+		spin_unlock(targ->_i.lock);
+		restore_flags(flags);
 		wait_completion(&elem, 1);
+		sti();
+		spin_lock(targ->_i.lock);
 	}
+	spin_unlock(targ->_i.lock);
+	restore_flags(flags);
 	simp_free(left);
 	simp_free(source);
 }
@@ -230,9 +247,10 @@ void add_requests(struct io_source * source, struct io_request * list[], int nr)
 	spin_lock(targ->_i.lock);
 	for(i = 0; i< nr; i++) {
 		struct io_request * elem = list[i];
-		elem->iodev = iodev;
 		elem->source = source;
-		elem->offset += iodev->hd->start_offset;
+		elem->iodev = iodev;
+		if(iodev->hd)
+			elem->offset += iodev->hd->start_offset;
 		add_request(source, targ, elem);
 	}
 	spin_unlock(targ->_i.lock);
@@ -283,7 +301,7 @@ void retract_requests(struct io_request * list[], int nr)
 	int i;
 	int flags = 0;
 	struct io_target * oldtarget = NULL;
-	for(i = 0; i< nr; i++) {
+	for(i = 0; i < nr; i++) {
 		struct io_request * elem = list[i];
 		if(elem->state == iost_submitted || elem->state == iost_entered) {
 			struct io_target * target = elem->iodev->target;
@@ -325,19 +343,14 @@ void wait_completion(struct io_request * list[], int nr)
 /*************************************************************************/
 
 /* change this to allow short gaps in "adjacent" blocks */
-static int adjacent(struct io_request * req1, struct io_request * req2)
+static inline
+int adjacent(struct io_request * req1, struct io_request * req2)
 {
 	return req1->offset + req1->region.len == req2->offset;
 }
 
-struct query_state {
-	struct io_request * res;
-	struct io_request * ptr;
-	struct io_constraint status;
-	int done;
-};
-
-static struct io_request * strategy(struct io_query * query, int dev,
+static inline
+struct io_request * strategy(struct io_query * query, int dev,
 				    io_prio_t prio, struct io_target * target)
 {
 	struct io_request * req;
@@ -345,7 +358,7 @@ static struct io_request * strategy(struct io_query * query, int dev,
 
 	switch(query->strategy) {
 	case query_as_entered:
-		return priolist_base(target->_i.prioanchor[prio].next);
+		return priolist_base(target->_i.prioanchor[prio].prev);
 
 	case query_sawtooth:
 	default:
@@ -372,6 +385,13 @@ static struct io_request * strategy(struct io_query * query, int dev,
 	return req;
 
 }
+
+struct query_state {
+	struct io_request * res;
+	struct io_request * ptr;
+	struct io_constraint status;
+	int done;
+};
 
 static void retrieve(struct io_query * query, int dev, io_prio_t prio,
 		     struct io_target * target,
@@ -443,8 +463,9 @@ static void retrieve(struct io_query * query, int dev, io_prio_t prio,
 		qstate->done = 1;
 }
 
-static inline struct io_request * simple_query(struct io_query * query,
-					       struct query_state * qstate)
+static inline
+struct io_request * simple_query(struct io_query * query,
+				 struct query_state * qstate)
 {
 	struct io_target * targ = query->targets[0];
 	io_prio_t prio;
@@ -465,13 +486,15 @@ static inline struct io_request * simple_query(struct io_query * query,
 	return qstate->res;
 }
 
-static /*inline*/ int next_target(struct io_query * query)
+static inline
+int next_target(struct io_query * query)
 {
 	if(++query->_i.lasttarget >= query->nr_targets)
 		query->_i.lasttarget = 0;
 	return query->_i.lasttarget;
 }
 
+/* This is assumed to be called with interrupts disabled */
 struct io_request * query_requests(struct io_query * query)
 {
 	int targno;
@@ -503,17 +526,21 @@ struct io_request * query_requests(struct io_query * query)
 	return qstate.res;
 }
 
-static /*inline*/ void end_request(struct io_request * elem)
+static inline
+void end_request(struct io_request * elem)
 {
 	if(elem->state == iost_done)
 		return;
 	if(elem->state != iost_delivered) {
 		printk("io_req: end_requests() with bad state\n");
 	}
-	if(elem->region.len > 0) {
-		/* request is only partially completed */
+	if(elem->region.len > 0) { /* request is only partially completed */
+		int flags;
+		save_flags(flags);
+		sti(); /* we have have been called with interrupts enabled */
 		add_request(elem->source /*??*/, elem->iodev->target, elem);
 		/* race against sequence_point() not yet removed */
+		restore_flags(flags);
 		return;
 	}
 	
@@ -573,6 +600,7 @@ void io_target_init(struct io_target * ini, struct io_group * grp)
 	targlist_append(&grp->targanchor, ini);
 	devlist_init(&ini->devanchor);
 	sema_init(&ini->busy_mutex, 1);
+	spin_lock_init(&ini->_i.lock);
 	for(i = 0; i< MAX_IO_PRIO; i++) {
 		priolist_init(&ini->_i.prioanchor[i]);
 	}
@@ -663,6 +691,7 @@ static void req_again_ctor(void * arg)
 	struct io_request * req = arg;
 	atomic_set(&req->front_count, 1);
 	req->state = iost_unused;
+	req->status.errors = 0;
 #if 1
 	req->status.callback = NULL;
 #endif
@@ -685,7 +714,7 @@ static void queue_ctor(void * arg)
 __initfunc(void io_init(void))
 {
 	io_req_simp = simp_create("io_req", sizeof(struct io_request),
-				  req_first_ctor, /*req_again_ctor*/req_first_ctor, NULL);
+				  req_first_ctor, req_again_ctor, NULL);
 	io_source_simp = simp_create("io_source", sizeof(struct io_source),
 				     source_ctor, source_ctor, NULL);
 	io_queue_simp = simp_create("io_queue", sizeof(struct io_queue),

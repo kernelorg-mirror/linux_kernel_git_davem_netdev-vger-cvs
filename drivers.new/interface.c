@@ -73,7 +73,7 @@ void new_ll_rw_block(struct io_device * dev, int rw, struct buffer_head * bh)
 		req->operation = rw;
 		req->status.data = bh;
 		req->status.callback = bh_handler;
-		req->prio = IOPRIO_FOREGROUND;
+		req->prio = prio_foreground;
 
 		add_requests(dev->default_source, &req, 1);
 		if(!b_size)

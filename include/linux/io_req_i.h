@@ -1,12 +1,10 @@
-/* internal representation of the ADT */
+/* Internal representation of the ADT.
+ * Please don't use this in any other file than io_req.c.
+ */
 
 #define MAX_IO_HASH 32 /* leave this at 32, it's optimal for our load */
-#define MAX_IO_PRIO 5
+#define MAX_IO_PRIO 3
 #define MAX_DEV_HASH 64
-
-#ifndef NULL
-#define NULL 0
-#endif
 
 #include <linux/ghash.h>
 #include <asm/spinlock.h>

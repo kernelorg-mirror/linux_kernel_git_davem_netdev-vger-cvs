@@ -214,13 +214,12 @@
  * For example, a RAID driver doing query_requests() gets an
  * original request, and it can allocate two new sub-requests (e.g. from
  * req_alloc()), copy over the neccessary data to it, assign a callback
- * to their status, establish a parent-son relationship between the
- * original request and the two new ones via the sub_requests chain,
+ * to their status, establish a son-parent relationship between the
+ * original request and the two new ones via the local pointer,
  * and re-submit the sub-requests for independent completion.
  * The device interrupt that completes the first subrequest will call the
- * callback routine which in turn should remove the subrequest from the
- * sub_next chain; the next callback will do the same but finally notice
- * that the sub_requests list is empty, so it signals the completion of the
+ * callback routine which in turn should decrement the parent's back_count
+ * until it goes to 0, then it signals the completion of the
  * original (parent) request. Note that this is independent from the
  * completion order, and independent from which interrupt does the execution
  * of the callback routine.
@@ -292,10 +291,12 @@
 #include <asm/atomic.h>
 #include <asm/semaphore.h>
 
-typedef int io_prio_t;
-#define IOPRIO_BACKGROUND  0
-#define IOPRIO_FOREGROUND  2
-#define IOPRIO_REALTIME    4
+typedef enum {
+	prio_background,
+	prio_foreground,
+	prio_realtime
+} io_prio_t;
+
 /* intermediate values are for starvation resolvement */
 
 #include <linux/io_req_i.h>
@@ -513,8 +514,8 @@ extern void free_io_source(struct io_source * source);
 
 
 struct return_status {
-	int status;
 	int errors;
+	int err_no;
 	/* callback */
 #if 1
 	void (*callback)(void*);
@@ -553,10 +554,6 @@ struct io_request {
 	struct io_device * iodev;
 	io_prio_t prio;
 
-        /* read-write for backend, hidden to the frontend */
-	struct io_request * sub_requests; /* anchor of the list of sons */
-	struct io_request * sub_next;     /* next pointer for that */
-
 	/* read-write for both front- and backend */
 	struct return_status status;
 
@@ -566,6 +563,12 @@ struct io_request {
 						     next cluster */
 	struct io_request * backend_cluster_next; /* next request within
 						     same cluster */
+
+	/* for use by the backend solely */
+	void * local;
+	/* local data of each driver; using a union here would blow up the
+	   #include chains and move virtually everything from implementation
+	   files to a global level */
 
 	/* private */
 	struct io_request_i _i;
@@ -643,7 +646,7 @@ extern struct io_request * query_requests(struct io_query * query);
 /* Mark a prefix of the request as completed, return whether complete */
 extern inline int io_done(struct io_request * req, long len)
 {
-	req->status.status = req->status.errors = 0;
+	req->status.errors = 0;
 	if(len > req->req_len)
 		len = req->req_len;
 	req->req_len -= len;
