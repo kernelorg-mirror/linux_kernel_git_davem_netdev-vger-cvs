@@ -367,19 +367,160 @@ void srmmu_mapioaddr(unsigned long physaddr, unsigned long virt_addr)
   return;
 }
 
+/* Allocate a block of RAM which is aligned to its size.
+ */
+void *
+srmmu_init_alloc(unsigned long *kbrk, unsigned size)
+{
+	register unsigned mask = size - 1;
+	register unsigned long ret;
+
+	if(size & mask) {
+		printk("panic: srmmu_init_alloc botch\n");
+		prom_halt();
+	}
+	ret = (*kbrk + mask) & ~mask;
+	*kbrk = ret + size;
+	memset((void*) ret, 0, size);
+	return (void*) ret;
+}
+
+/* Perfom a some soft of MMU tablewalk.
+ * Long contiguous mappings are not supported (yet ?).
+ */
+pte_t
+srmmu_init_twalk(unsigned root,        /* Physical (high bits are cut) */
+int ctx, unsigned virt,
+int trace)                             /* TODO chop this out when stable */
+{
+	unsigned wh;
+
+	if(trace) printk("0x%x:0x%x >> ", ctx, virt);
+
+	if(trace) printk(" 0x%x :", root);
+	wh = ldw_sun4m_bypass(root + ctx*sizeof(pte_t));
+	if ((wh & SRMMU_PTE_ET_MASK) == SRMMU_ET_INVALID) return __pte(0);
+	if(trace) printk(" 0x%x .", wh);
+	wh = ldw_sun4m_bypass(
+		((wh & SRMMU_PTD_PTP_MASK) << 4)
+		+ ((virt & SRMMU_IDX1_MASK) >> SRMMU_IDX1_SHIFT)*sizeof(pte_t));
+	if ((wh & SRMMU_PTE_ET_MASK) == SRMMU_ET_INVALID) return __pte(0);
+	if(trace) printk(" 0x%x .", wh);
+	wh = ldw_sun4m_bypass(
+		((wh & SRMMU_PTD_PTP_MASK) << 4)
+		+ ((virt & SRMMU_IDX2_MASK) >> SRMMU_IDX2_SHIFT)*sizeof(pte_t));
+	if ((wh & SRMMU_PTE_ET_MASK) == SRMMU_ET_INVALID) return __pte(0);
+	if(trace) printk(" 0x%x .", wh);
+	wh = ldw_sun4m_bypass(
+		((wh & SRMMU_PTD_PTP_MASK) << 4)
+		+ ((virt & SRMMU_IDX3_MASK) >> SRMMU_IDX3_SHIFT)*sizeof(pte_t));
+	if ((wh & SRMMU_PTE_ET_MASK) == SRMMU_ET_INVALID) return __pte(0);
+	if(trace) printk(" 0x%x\n", wh);
+	return __pte(wh);
+}
+
+/* Perform a mapping for the initial debugging of the kernel.
+ * I beleive it is needed to register the allocated pages
+ * somewhere in the MM. Can I call srmmu_pmd_alloc() at boot?
+ * Also note that I map in shadow tables which will be hanged
+ * at CTPR later.      --P3
+ */
+
+#define KVIRT2PHY(a)  ((a)-0xf8000000)
+#define KPHY2VIRT(a)  ((a)+0xf8000000)
+
+unsigned long
+srmmu_init_alloc_pte(pte_t *root, unsigned long start_mem,
+	int ctx, unsigned virt,        /* Where to map               */
+	pte_t pe)                      /* What to map                */
+{
+	register pte_t *g;
+	register unsigned x;
+
+	if((pte_val(root[ctx]) & SRMMU_PTE_ET_MASK) == SRMMU_ET_INVALID) {
+		register pte_t *t1;
+		t1 = srmmu_init_alloc(&start_mem, 1024*sizeof(pte_t));
+		pte_val(root[ctx]) = (KVIRT2PHY((unsigned)t1) >> 4) | SRMMU_ET_PTD;
+	}
+
+	g = (pte_t *) KPHY2VIRT((pte_val(root[ctx]) & SRMMU_PTD_PTP_MASK) << 4);
+	x = (virt & SRMMU_IDX1_MASK) >> SRMMU_IDX1_SHIFT;
+	if((pte_val(g[x]) & SRMMU_PTE_ET_MASK) == SRMMU_ET_INVALID) {
+		register pte_t *t2;
+		t2 = srmmu_init_alloc(&start_mem, 256*sizeof(pte_t));
+		pte_val(g[x]) = (KVIRT2PHY((unsigned)t2) >> 4) | SRMMU_ET_PTD;
+	}
+
+	g = (pte_t *) KPHY2VIRT((pte_val(g[x]) & SRMMU_PTD_PTP_MASK) << 4);
+	x = (virt & SRMMU_IDX2_MASK) >> SRMMU_IDX2_SHIFT;
+	if((pte_val(g[x]) & SRMMU_PTE_ET_MASK) == SRMMU_ET_INVALID) {
+		register pte_t *t3;
+		t3 = srmmu_init_alloc(&start_mem, 256*sizeof(pte_t));
+		pte_val(g[x]) = (KVIRT2PHY((unsigned)t3) >> 4) | SRMMU_ET_PTD;
+	}
+
+	g = (pte_t *) KPHY2VIRT((pte_val(g[x]) & SRMMU_PTD_PTP_MASK) << 4);
+	x = (virt & SRMMU_IDX3_MASK) >> SRMMU_IDX3_SHIFT;
+	if((pte_val(g[x]) & SRMMU_PTE_ET_MASK) != SRMMU_ET_INVALID) {
+		printk("panic: srmmu_init_alloc_pte botch1\n");
+		prom_halt();
+	}
+	pte_val(g[x]) = (pte_val(pe) & SRMMU_PTE_PPN_MASK) | SRMMU_ACC_S_RDWREXEC | SRMMU_ET_PTE;
+
+	return start_mem;
+}
+
+/* Copy the PROM mappings for its virtual address.
+ * In present it is mapped into current context only.
+ *
+ * Note how we lose higher four bits when converting virtual addresses
+ * to physical for bypass loads. We only hope that PROM places its
+ * data in lower 4GB.
+ */
+unsigned long
+srmmu_map_the_prom(unsigned long start_mem, pte_t *root)
+{
+	register unsigned pt;
+	unsigned ctx = srmmu_get_context();
+	unsigned ctpr = srmmu_get_ctable_ptr();
+
+#if 1
+	for(pt = LINUX_OPPROM_BEGVM; pt < LINUX_OPPROM_ENDVM; pt += PAGE_SIZE) {
+		pte_t pe;
+		pe = srmmu_init_twalk(ctpr << 4, ctx, pt, 0);
+		if((pte_val(pe) & SRMMU_PTE_ET_MASK) != SRMMU_ET_INVALID) {
+			start_mem = srmmu_init_alloc_pte(root, start_mem, ctx, pt, pe);
+		}
+	}
+#else
+	pte_t pe = srmmu_init_twalk(ctpr << 4, ctx, LINUX_OPPROM_BEGVM, 1);
+	start_mem = srmmu_init_alloc_pte(root, start_mem, ctx, LINUX_OPPROM_BEGVM, pe);
+	srmmu_init_twalk(KVIRT2PHY((unsigned)root), ctx, LINUX_OPPROM_BEGVM, 1);
+	prom_halt();
+#endif
+
+	return start_mem;
+}
+
 /* Paging initialization on the Sparc Reference MMU. */
 /* #define DEBUG_PAGING */
 unsigned long
 srmmu_paging_init(unsigned long start_mem, unsigned long end_mem)
 {
-	pgd_t *pg_dir;
-	pte_t *pg_table;
-	int i;
+	pte_t *root;          /* Pointer to the new root table */
 
-	pg_dir = swapper_pg_dir;
-	for(i=0; i<=SUN4C_PTRS_PER_PGD; i++) {
-		/* foo */
-	}
+	root = srmmu_init_alloc(&start_mem, num_contexts*sizeof(pte_t));
+
+	/****/
+	/* memset(swapper_pg_dir, 0, PAGE_SIZE); */
+	/* memset(pg0, 0, PAGE_SIZE);            */
+	/* start_mem = PAGE_ALIGN(start_mem);    */
+	/* start_mem = free_area_init(start_mem, end_mem); */
+
+	start_mem = srmmu_map_the_prom(start_mem, root);
+
+	printk("Don't know where to go further yet, halting\n");
+	prom_halt();
 
 	return start_mem;
 }
