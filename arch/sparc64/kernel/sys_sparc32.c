@@ -1,4 +1,4 @@
-/* $Id: sys_sparc32.c,v 1.96 1998-10-07 16:04:09 davem Exp $
+/* $Id: sys_sparc32.c,v 1.97 1998-10-21 05:04:12 davem Exp $
  * sys_sparc32.c: Conversion between 32bit and 64bit native syscalls.
  *
  * Copyright (C) 1997,1998 Jakub Jelinek (jj@sunsite.mff.cuni.cz)
@@ -1394,7 +1394,7 @@ asmlinkage int sys32_mount(char *dev_name, char *dir_name, char *type, unsigned 
 		else if(is_smb)
 			do_smb_super_data_conv((void *)data_page);
 		else
-			panic("Tell DaveM he fucked up...");
+			panic("The problem is here...");
 		old_fs = get_fs();
 		set_fs(KERNEL_DS);
 		err = sys_mount((char *)dev_page, (char *)dir_page,
