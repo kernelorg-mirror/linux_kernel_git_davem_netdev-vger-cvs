@@ -1,4 +1,4 @@
-/* $Id: zs.c,v 1.7 1997-09-20 22:59:17 rth Exp $
+/* $Id: zs.c,v 1.8 1997-09-25 00:50:19 davem Exp $
  * zs.c: Zilog serial port driver for the Sparc.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -1878,7 +1878,7 @@ int zs_open(struct tty_struct *tty, struct file * filp)
 
 static void show_serial_version(void)
 {
-	char *revision = "$Revision: 1.7 $";
+	char *revision = "$Revision: 1.8 $";
 	char *version, *p;
 
 	version = strchr(revision, ' ');
@@ -2253,30 +2253,39 @@ __initfunc(int zs_probe (unsigned long *memory_start))
 			node = prom_getsibling(node);
 		}
 		goto no_probe;
-	} else if (sparc_cpu_model == sun4u) {
-		node = prom_searchsiblings(node, "sbus");
-		if(!node) {
-			/* On Enterprise, zilogs live under the 'central'
-			 * FireHose controller.
-			 */
-			node = prom_searchsiblings(prom_getchild(prom_root_node),
-						   "central");
-			if(node)
-				node = prom_searchsiblings(prom_getchild(node),
-							   "fhc");
-		}
-		if(node)
+	}
+#ifdef __sparc_v9__
+	else if (sparc_cpu_model == sun4u) {
+		int central_node;
+
+		/* Central bus zilogs must be checked for first,
+		 * since Enterprise boxes have SBUS as well.
+		 */
+		central_node = prom_finddevice("/central");
+		if(central_node != 0 && central_node != -1)
+			node = prom_searchsiblings(prom_getchild(central_node), "fhc");
+		else
+			node = prom_searchsiblings(node, "sbus");
+		if(node != 0 && node != -1)
 			node = prom_getchild(node);
-		if(!node)
+		if(node == 0 || node == -1)
 			return -ENODEV;
-	} else {
+	}
+#endif /* __sparc_v9__ */
+	else {
 		node = prom_searchsiblings(node, "obio");
 		if(node)
 			node = prom_getchild(node);
 		goto no_probe;
 	}
 
+#if 1
+	prom_printf("zs_probe(): Look for zs node... ");
+#endif
 	node = prom_searchsiblings(node, "zs");
+#if 1
+	prom_printf("got(%d)\n", node);
+#endif
 	if (!node)
 		return -ENODEV;
 
