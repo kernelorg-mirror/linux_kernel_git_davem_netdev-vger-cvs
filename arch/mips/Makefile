@@ -13,7 +13,7 @@
 # Copyright (C) 1994, 1995, 1996 by Ralf Baechle
 # DECStation modifications by Paul M. Antoine, 1996
 #
-# $Id: Makefile,v 1.11 1997/12/16 03:29:13 ralf Exp $
+# $Id: Makefile,v 1.12 1998/03/08 05:49:16 davem Exp $
 #
 
 #
@@ -169,6 +169,8 @@ archclean:
 	@$(MAKEBOOT) clean
 	$(MAKE) -C arch/$(ARCH)/kernel clean
 	$(MAKE) -C arch/$(ARCH)/tools clean
+
+archmrproper:
 
 archdep:
 	@$(MAKEBOOT) dep

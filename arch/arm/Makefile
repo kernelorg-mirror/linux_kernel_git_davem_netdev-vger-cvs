@@ -193,6 +193,8 @@ archclean:
 	@$(MAKEBOOT) clean
 	@$(MAKE) -C arch/arm/lib clean
 
+archmrproper:
+
 archdep:
 	@$(MAKEBOOT) dep
 sed -e /^MACHINE..*=/s,= .*,= rpc,;/^PROCESSOR..*=/s,= .*,= armv, linux/arch/arm/Makefile.normal
