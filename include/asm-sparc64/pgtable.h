@@ -1,4 +1,4 @@
-/* $Id: pgtable.h,v 1.3 1996-12-26 11:24:15 davem Exp $
+/* $Id: pgtable.h,v 1.4 1996-12-26 13:25:25 davem Exp $
  * pgtable.h: SpitFire page table operations.
  *
  * Copyright 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -372,7 +372,8 @@ extern inline void SET_PAGE_DIR(struct task_struct *tsk, pgd_t *pgdir)
 		wrpr		%g2, %2, %pstate
 		mov		%0, %g7
 		wrpr		%g1, 0x0, %pstate
-	" : : "r" (paddr), "i" (PSTATE_MG), "i" (PSTATE_IE));
+	" : : "r" (paddr), "i" (PSTATE_MG), "i" (PSTATE_IE)
+	  : "g1", "g2");
 }
 
 /* to find an entry in a page-table-directory. */
