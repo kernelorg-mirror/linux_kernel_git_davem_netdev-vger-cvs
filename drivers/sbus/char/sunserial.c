@@ -1,4 +1,4 @@
-/* $Id: sunserial.c,v 1.33 1997-04-03 22:08:20 davem Exp $
+/* $Id: sunserial.c,v 1.34 1997-04-06 08:59:15 ecd Exp $
  * serial.c: Serial port driver for the Sparc.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -175,7 +175,7 @@ static inline int serial_paranoia_check(struct sun_serial *info,
  */
 static int baud_table[] = {
 	0, 50, 75, 110, 134, 150, 200, 300, 600, 1200, 1800, 2400, 4800,
-	9600, 19200, 38400, 57600, 115200, 0 };
+	9600, 19200, 38400, 76800, 0 };
 
 /* 
  * Reading and writing Zilog8530 registers.  The delays are to make this
@@ -392,7 +392,7 @@ static _INLINE_ void rs_sched_event(struct sun_serial *info,
 				  int event)
 {
 	info->event |= 1 << event;
-	queue_task(&info->tqueue, &tq_serial);
+	queue_task_irq_off(&info->tqueue, &tq_serial);
 	mark_bh(SERIAL_BH);
 }
 
@@ -482,7 +482,7 @@ static _INLINE_ void receive_chars(struct sun_serial *info, struct pt_regs *regs
 		stat = read_zsreg(info->zs_channel, R1);
 	} while (!(stat & (PAR_ERR | Rx_OVR | CRC_ERR)));
 
-	queue_task(&tty->flip.tqueue, &tq_timer);
+	queue_task_irq_off(&tty->flip.tqueue, &tq_timer);
 }
 
 static _INLINE_ void transmit_chars(struct sun_serial *info)
@@ -581,7 +581,7 @@ static _INLINE_ void special_receive(struct sun_serial *info)
 		*tty->flip.flag_buf_ptr++ = TTY_FRAME;
 
 done:
-	queue_task(&tty->flip.tqueue, &tq_timer);
+	queue_task_irq_off(&tty->flip.tqueue, &tq_timer);
 clear:
 	info->zs_channel->control = ERR_RES;
 	udelay(5);
@@ -593,10 +593,11 @@ clear:
  */
 void rs_interrupt(int irq, void *dev_id, struct pt_regs * regs)
 {
-	struct sun_serial * info = (struct sun_serial *)dev_id;
+	struct sun_serial *info;
 	unsigned char zs_intreg;
 	int i;
 
+	info = (struct sun_serial *)dev_id;
 	for (i = 0; i < NUM_SERIAL; i++) {
 		zs_intreg = read_zsreg(info->zs_next->zs_channel, 2);
 		zs_intreg &= STATUS_MASK;
@@ -610,12 +611,12 @@ void rs_interrupt(int irq, void *dev_id, struct pt_regs * regs)
 		 */
 
 		/* Channel A -- /dev/ttya or /dev/kbd, could be the console */
-		if(zs_intreg == CHA_Tx_EMPTY) {
-			transmit_chars(info);
-			return;
-		}
 		if (zs_intreg == CHA_Rx_AVAIL) {
 			receive_chars(info, regs);
+			return;
+		}
+		if(zs_intreg == CHA_Tx_EMPTY) {
+			transmit_chars(info);
 			return;
 		}
 		if (zs_intreg == CHA_EXT_STAT) {
@@ -628,12 +629,12 @@ void rs_interrupt(int irq, void *dev_id, struct pt_regs * regs)
 		}
 
 		/* Channel B -- /dev/ttyb or /dev/mouse, could be the console */
-		if(zs_intreg == CHB_Tx_EMPTY) {
-			transmit_chars(info->zs_next);
-			return;
-		}
 		if(zs_intreg == CHB_Rx_AVAIL) {
 			receive_chars(info->zs_next, regs);
+			return;
+		}
+		if(zs_intreg == CHB_Tx_EMPTY) {
+			transmit_chars(info->zs_next);
 			return;
 		}
 		if (zs_intreg == CHB_EXT_STAT) {
@@ -853,6 +854,7 @@ static void change_speed(struct sun_serial *info)
 {
 	unsigned short port;
 	unsigned cflag;
+	int	quot = 0;
 	int	i;
 	int	brg;
 
@@ -863,13 +865,30 @@ static void change_speed(struct sun_serial *info)
 		return;
 	i = cflag & CBAUD;
 	if (cflag & CBAUDEX) {
-		/* XXX CBAUDEX is not obeyed.
-		 * It is impossible at a 32bits SPARC.
-		 * But we have to report this to user ... someday.
-		 */
-		i = B9600;
+		i &= ~CBAUDEX;
+		if (i != 1)
+			info->tty->termios->c_cflag &= ~CBAUDEX;
+		else
+			i += 15;
 	}
-	if (baud_table[i]) {
+	if (i == 15) {
+		if ((info->flags & ZILOG_SPD_MASK) == ZILOG_SPD_HI)
+			i += 1;
+		if ((info->flags & ZILOG_SPD_MASK) == ZILOG_SPD_CUST)
+			quot = info->custom_divisor;
+	}
+	if (quot) {
+		info->zs_baud = info->baud_base / quot;
+		info->clk_divisor = 16;
+
+		info->curregs[4] = X16CLK;
+		info->curregs[11] = TCBR | RCBR;
+		brg = BPS_TO_BRG(info->zs_baud, ZS_CLOCK/info->clk_divisor);
+		info->curregs[12] = (brg & 255);
+		info->curregs[13] = ((brg >> 8) & 255);
+		info->curregs[14] = BRSRC | BRENAB;
+		zs_rtsdtr(info, 1);
+	} else if (baud_table[i]) {
 		info->zs_baud = baud_table[i];
 		info->clk_divisor = 16;
 
@@ -879,8 +898,10 @@ static void change_speed(struct sun_serial *info)
 		info->curregs[12] = (brg & 255);
 		info->curregs[13] = ((brg >> 8) & 255);
 		info->curregs[14] = BRSRC | BRENAB;
-	/* } else { */
-	/* XXX */
+		zs_rtsdtr(info, 1);
+	} else {
+		zs_rtsdtr(info, 0);
+		return;
 	}
 
 	/* byte size and parity */
@@ -944,7 +965,7 @@ static void change_speed(struct sun_serial *info)
 void kbd_put_char(unsigned char ch)
 {
 	struct sun_zschannel *chan = zs_kbdchan;
-	int flags;
+	unsigned long flags;
 
 	if(!chan)
 		return;
@@ -957,7 +978,7 @@ void kbd_put_char(unsigned char ch)
 void mouse_put_char(char ch)
 {
 	struct sun_zschannel *chan = zs_mousechan;
-	int flags;
+	unsigned long flags;
 
 	if(!chan)
 		return;
@@ -972,7 +993,7 @@ void mouse_put_char(char ch)
 static void rs_put_char(char ch)
 {
 	struct sun_zschannel *chan = zs_conschan;
-	int flags;
+	unsigned long flags;
 
 	if(!chan)
 		return;
@@ -1304,6 +1325,7 @@ static int set_serial_info(struct sun_serial * info,
 	info->baud_base = new_serial.baud_base;
 	info->flags = ((info->flags & ~ZILOG_FLAGS) |
 			(new_serial.flags & ZILOG_FLAGS));
+	info->custom_divisor = new_serial.custom_divisor;
 	info->type = new_serial.type;
 	info->close_delay = new_serial.close_delay;
 	info->closing_wait = new_serial.closing_wait;
@@ -1778,7 +1800,7 @@ int rs_open(struct tty_struct *tty, struct file * filp)
 
 static void show_serial_version(void)
 {
-	char *revision = "$Revision: 1.33 $";
+	char *revision = "$Revision: 1.34 $";
 	char *version, *p;
 
 	version = strchr(revision, ' ');
@@ -2198,7 +2220,8 @@ __initfunc(unsigned long sun_serial_setup (unsigned long memory_start))
 
 __initfunc(int rs_init(void))
 {
-	int chip, channel, brg, i, flags;
+	int chip, channel, brg, i;
+	unsigned long flags;
 	struct sun_serial *info;
 	char dummy;
 
@@ -2206,6 +2229,7 @@ __initfunc(int rs_init(void))
         printk("not doing rs_init()\n");
         return 0;
 #endif
+
 	/* Setup base handler, and timer table. */
 	init_bh(SERIAL_BH, do_serial_bh);
 	timer_table[RS_TIMER].fn = rs_timer;
