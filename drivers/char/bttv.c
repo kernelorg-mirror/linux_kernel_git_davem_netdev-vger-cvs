@@ -1414,6 +1414,7 @@ static int bttv_ioctl(struct video_device *dev, unsigned int cmd, void *arg)
 			v.rangehigh=0xFFFFFFFF;
 			v.flags=VIDEO_TUNER_PAL|VIDEO_TUNER_NTSC;
 			v.mode = btv->win.norm;
+			v.signal=0x8000;		/* Unknown for now */
 			if(copy_to_user(arg,&v,sizeof(v)))
 				return -EFAULT;
 			return 0;
@@ -1903,7 +1904,7 @@ static int radio_ioctl(struct video_device *dev, unsigned int cmd, void *arg)
 			return -EFAULT;
 		if(v.tuner||lastchan)	/* Only tuner 0 */
 			return -EINVAL;
-		strcpy(v.name, "Radio");
+		strcpy(v.name, "FM Radio");
 		v.rangelow=(int)(87.5*16);
 		v.rangehigh=(int)(108.0*16);
 		v.flags= 0; /* XXX */
