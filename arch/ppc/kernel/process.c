@@ -398,6 +398,7 @@ int orig_x = 0, orig_y = 0;
 
 void ll_puts(const char *s)
 {
+	extern long mem_init_done;
 	int x,y;
 	char *vidmem = (char *)0xC00B8000;
 	char c;

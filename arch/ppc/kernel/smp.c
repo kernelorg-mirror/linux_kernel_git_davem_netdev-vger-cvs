@@ -1,5 +1,5 @@
 /*
- * $Id$
+ * $Id: smp.c,v 1.1 1997/09/10 20:23:40 cort Exp $
  *
  * Smp support for ppc.
  *
@@ -27,7 +27,6 @@
 #include <asm/hardirq.h>
 #include <asm/softirq.h>
 
-
 int smp_threads_ready = 0;
 volatile int smp_commenced = 0;
 int smp_num_cpus = 1;
@@ -46,6 +45,7 @@ void smp_boot_cpus(void)
 
 void smp_commence(void)
 {
+	printk("smp_commence()\n");
 	/*
 	 *	Lets the callin's below out of their loop.
 	 */
@@ -54,16 +54,15 @@ void smp_commence(void)
 	local_flush_tlb_all();
 }
 
-/*
- * Only intel needs this.
- */
 void initialize_secondary(void)
 {
+	printk("initialize_secondary()\n");
 }
 
 /* Activate a secondary processor. */
 int start_secondary(void *unused)
 {
+	printk("start_secondary()\n");
 	trap_init();
 	init_IRQ();
 	smp_callin();
@@ -73,12 +72,13 @@ int start_secondary(void *unused)
 /* Not supported on ppc yet */
 void smp_setup(char *str, int *ints)
 {
+	printk("smp_setup()\n");
 }
 
 void smp_callin(void)
 {
 	int cpuid = hard_smp_processor_id();
-
+	printk("smp_callin()\n");
 	calibrate_delay();
 	current->mm->mmap->vm_page_prot = PAGE_SHARED;
 	current->mm->mmap->vm_start = PAGE_OFFSET;
@@ -89,10 +89,6 @@ void smp_callin(void)
 	__sti();
 }
 
-/* Cross calls, in order to work efficiently and atomically do all
- * the message passing work themselves, only stopcpu and reschedule
- * messages come through here.
- */
 void smp_message_pass(int target, int msg, unsigned long data, int wait)
 {
 	printk("sending smp message\n");

@@ -242,16 +242,13 @@ unsigned char global_irq_holder = NO_PROC_ID;
 
 /* This protects IRQ's. */
 spinlock_t global_irq_lock = SPIN_LOCK_UNLOCKED;
+unsigned long previous_irqholder;
 
 /* This protects BH software state (masks, things like that). */
 spinlock_t global_bh_lock = SPIN_LOCK_UNLOCKED;
 
 /* Global IRQ locking depth. */
 atomic_t global_irq_count = ATOMIC_INIT(0);
-
-spinlock_t volatile global_irq_lock;
-atomic_t global_irq_count;
-static unsigned long previous_irqholder;
 
 #undef INIT_STUCK
 #define INIT_STUCK 100000000
@@ -260,7 +257,7 @@ static unsigned long previous_irqholder;
 #define STUCK \
 if (!--stuck) {printk("wait_on_irq CPU#%d stuck at %08lx, waiting for %08lx (local=%d, global=%d)\n", cpu, where, previous_irqholder, local_count, atomic_read(&global_irq_count)); stuck = INIT_STUCK; }
 
-static inline void wait_on_irq(int cpu, unsigned long where)
+void wait_on_irq(int cpu, unsigned long where)
 {
 	int stuck = INIT_STUCK;
 	int local_count = local_irq_count[cpu];
@@ -293,16 +290,8 @@ static inline void wait_on_irq(int cpu, unsigned long where)
 	}
 }
 
-#undef INIT_STUCK
-#define INIT_STUCK 10000000
-
-#undef STUCK
-#define STUCK \
-if (!--stuck) {ll_printk("get_irqlock stuck at %08lx, waiting for %08lx\n", where, previous_irqholder); stuck = INIT_STUCK;}
-
 #define irq_active(cpu) \
 	(global_irq_count != local_irq_count[cpu])
-
 
 /*
  * This is called when we want to synchronize with
@@ -326,7 +315,16 @@ void synchronize_irq(void)
 	}
 }
 
-static inline void get_irqlock(int cpu, unsigned long where)
+#undef INIT_STUCK
+#define INIT_STUCK 10000000
+
+#undef STUCK
+#define STUCK \
+if (!--stuck) {\
+ll_printk("get_irqlock stuck at %08lx, waiting for %08lx\n", where, previous_irqholder); \
+ll_printk(" global: lock %x holder %x cpu %x\n",global_irq_lock.lock,global_irq_holder,cpu); stuck = INIT_STUCK;}
+
+void get_irqlock(int cpu, unsigned long where)
 {
 	int stuck = INIT_STUCK;
 	if (!spin_trylock(&global_irq_lock)) {
@@ -347,9 +345,7 @@ static inline void get_irqlock(int cpu, unsigned long where)
 	 * we need to make sure that nobody else is running
 	 * in an interrupt context. 
 	 */
-ll_printk("get_irqlock() calling wait_on_irq\n");	
 	wait_on_irq(cpu, where);
-ll_printk("get_irqlock() wait_on_irq done\n");	
 	/*
 	 * Finally.
 	 */

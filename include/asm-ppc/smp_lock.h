@@ -42,16 +42,18 @@ do { if (depth) \
  * as time goes on, to the point where they are no longer needed at all
  * and can thus disappear.
  */
+extern void __lock_kernel(void);
+extern void __unlock_kernel(void);
 
 extern __inline__ void lock_kernel(void)
 {
-	printk("lock_kernel()\n");
+	__lock_kernel();
 }
 
 /* Release kernel global lock. */
 extern __inline__ void unlock_kernel(void)
 {
-	printk("unlock_kernel()\n");
+	__unlock_kernel();
 }
 
 
