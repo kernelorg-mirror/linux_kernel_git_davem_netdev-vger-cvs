@@ -153,7 +153,7 @@ extern void probe_vac(void);
 extern void get_idprom(void);
 extern unsigned int end_of_phys_memory;
 extern char cputypval;
-extern unsigned long start, end, bootup_kstack;
+extern unsigned long start, end, bootup stack, bootup_kstack;
 
 
 char sparc_command_line[256];  /* Should be enough */
@@ -248,6 +248,8 @@ void setup_arch(char **cmdline_p,
 
 	/* Due to stack alignment restrictions and assumptions... */
 	init_task.kernel_stack_page = (unsigned long) &bootup_kstack;
+	bootup_kstack = STACK_MAGIC;
+	bootup_stack = STACK_MAGIC;
 
 	*memory_end_p = (end_of_phys_memory + PAGE_OFFSET);
 
