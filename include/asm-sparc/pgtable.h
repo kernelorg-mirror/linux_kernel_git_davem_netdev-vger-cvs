@@ -8,6 +8,7 @@
  */
 
 #include <linux/mm.h>
+#include <asm/asi.h>
 #include <asm/pgtsun4c.h>
 #include <asm/pgtsrmmu.h>
 
@@ -33,11 +34,6 @@ extern unsigned long (*(vmalloc_start))(void);
 
 #define VMALLOC_VMADDR(x) ((unsigned long)(x))
 #define VMALLOC_START vmalloc_start()
-
-extern inline unsigned long vmalloc_vmaddr(unsigned long x)
-{
-	return (TASK_SIZE + (unsigned long) x);
-}
 
 extern pgprot_t page_none;
 extern pgprot_t page_shared;
