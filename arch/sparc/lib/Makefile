@@ -1,4 +1,4 @@
-# $Id: Makefile,v 1.17 1997-01-12 11:36:43 davem Exp $
+# $Id: Makefile,v 1.18 1997-01-24 04:29:23 davem Exp $
 # Makefile for Sparc library files..
 #
 
@@ -7,7 +7,7 @@ CFLAGS := $(CFLAGS) -ansi
 OBJS  = mul.o rem.o sdiv.o udiv.o umul.o urem.o ashrdi3.o memcpy.o memset.o \
         strlen.o checksum.o blockops.o memscan.o memcmp.o strncmp.o \
 	strncpy_from_user.o divdi3.o udivdi3.o strlen_user.o \
-	copy_user.o clear_user.o locks.o
+	copy_user.o clear_user.o locks.o atomic.o
 
 lib.a: $(OBJS)
 	$(AR) rcs lib.a $(OBJS)
@@ -51,10 +51,16 @@ ifdef SMP
 locks.o: locks.S
 	$(CC) -D__ASSEMBLY__ $(AFLAGS) -ansi -c -o locks.o locks.S
 
+atomic.o: atomic.S
+	$(CC) -D__ASSEMBLY__ $(AFLAGS) -ansi -c -o atomic.o atomic.S
+
 else
 
 locks.o: locks.S
 	$(CC) -D__ASSEMBLY__ -ansi -c -o locks.o locks.S
+
+atomic.o: atomic.S
+	$(CC) -D__ASSEMBLY__ -ansi -c -o atomic.o atomic.S
 
 endif
 

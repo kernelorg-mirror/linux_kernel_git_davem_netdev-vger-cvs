@@ -1,4 +1,4 @@
-/* $Id: sparc_ksyms.c,v 1.38 1997-01-23 05:22:16 mvachhar Exp $
+/* $Id: sparc_ksyms.c,v 1.39 1997-01-24 04:29:17 davem Exp $
  * arch/sparc/kernel/ksyms.c: Sparc specific ksyms support.
  *
  * Copyright (C) 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -86,6 +86,11 @@ EXPORT_SYMBOL_PRIVATE(_lock_kernel);
 EXPORT_SYMBOL_PRIVATE(_unlock_kernel);
 EXPORT_SYMBOL(page_offset);
 EXPORT_SYMBOL(stack_top);
+
+/* Atomic operations. */
+EXPORT_SYMBOL_PRIVATE(_xchg32);
+EXPORT_SYMBOL_PRIVATE(_atomic_add);
+EXPORT_SYMBOL_PRIVATE(_atomic_sub);
 
 EXPORT_SYMBOL(udelay);
 EXPORT_SYMBOL(mstk48t02_regs);
