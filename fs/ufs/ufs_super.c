@@ -6,7 +6,7 @@
  * Laboratory for Computer Science Research Computing Facility
  * Rutgers, The State University of New Jersey
  *
- * $Id: ufs_super.c,v 1.14 1996-07-18 07:36:41 ecd Exp $
+ * $Id: ufs_super.c,v 1.15 1996-08-13 19:20:00 ecd Exp $
  *
  */
 
@@ -26,6 +26,8 @@
 #include <linux/locks.h>
 
 #include <asm/segment.h>
+
+int ufs_need_swab = 0;
 
 struct super_block * ufs_read_super(struct super_block * sb, void * data, int silent);
 void ufs_put_super (struct super_block * sb);
@@ -155,30 +157,27 @@ ufs_read_super(struct super_block * sb, void * data, int silent)
 	brelse(bh1);
 	brelse(bh2);
 
+	ufs_need_swab = 0;
 	sb->s_magic = ufs_swab32(usb->fs_magic);
 	if (sb->s_magic != UFS_MAGIC) {
-	        /* XXX - replace hard-coded constant with a byte-swap macro */
-		/* KRR - Should be OK now */
-	        if (usb->fs_magic == 0x54190100) {
-	                printk ("ufs_read_super: can't grok byteswapped fs on dev %d/%d\n",
-	                        MAJOR(sb->s_dev), MINOR(sb->s_dev));
-	                silent = 1;
-	        }
-	        sb->s_dev = 0;
-	        unlock_super (sb);
-	        if (!silent)
-	                printk ("ufs_read_super: bad magic number 0x%8.8x on dev %d/%d\n",
-	                        usb->fs_magic, MAJOR(sb->s_dev),
-	                        MINOR(sb->s_dev));
-		MOD_DEC_USE_COUNT;
-	        return(NULL);
+		ufs_need_swab = 1;
+		sb->s_magic = ufs_swab32(usb->fs_magic);
+		if (sb->s_magic != UFS_MAGIC) {
+	        	sb->s_dev = 0;
+	        	unlock_super (sb);
+	                printk ("ufs_read_super: bad magic number 0x%8.8x "
+				"on dev %d/%d\n", sb->s_magic,
+				MAJOR(sb->s_dev), MINOR(sb->s_dev));
+			MOD_DEC_USE_COUNT;
+	        	return(NULL);
+		}
 	}
 
 	/* We found a UFS filesystem on this device. */
 
 	/* XXX - parse args */
 
-	if ( ufs_swab32(usb->fs_bsize) != UFS_BSIZE) {
+	if (ufs_swab32(usb->fs_bsize) != UFS_BSIZE) {
 	        printk("ufs_read_super: fs_bsize %d != %d\n", ufs_swab32(usb->fs_bsize),
 	               UFS_BSIZE);
 	        goto ufs_read_super_lose;
