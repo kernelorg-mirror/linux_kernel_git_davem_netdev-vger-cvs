@@ -664,7 +664,6 @@ extern inline void pcihme_write_rxd(struct happy_meal_rxd *rp,
 {
 	rp->rx_addr = flip_dword(addr);
 	rp->rx_flags = flip_dword(flags);
-        flush_cache_all();
 }
 	
 extern inline void pcihme_write_txd(struct happy_meal_txd *tp,
@@ -673,7 +672,6 @@ extern inline void pcihme_write_txd(struct happy_meal_txd *tp,
 {
 	tp->tx_addr = flip_dword(addr);
 	tp->tx_flags = flip_dword(flags);
-        flush_cache_all();
 }
 	
 #endif  /* def __sparc_v9__ */

@@ -1681,7 +1681,6 @@ static inline void pci_happy_meal_tx(struct happy_meal *hp)
 				     : "=r" (flags)
 				     : "r" (&this->tx_flags), "i" (ASI_PL));
 #else
-		flush_cache_all();
 		flags = flip_dword(this->tx_flags);
 #endif
 		if(flags & TXFLAG_OWN)
@@ -1855,7 +1854,6 @@ static inline void pci_happy_meal_rx(struct happy_meal *hp, struct device *dev,
 			     : "=r" (flags)
 			     : "r" (&this->rx_flags), "i" (ASI_PL));
 #else
-	flush_cache_all();
 	flags = flip_dword(this->rx_flags); /* FIXME */
 #endif
 	while(!(flags & RXFLAG_OWN)) {
@@ -1949,7 +1947,6 @@ static inline void pci_happy_meal_rx(struct happy_meal *hp, struct device *dev,
 				     : "=r" (flags)
 				     : "r" (&this->rx_flags), "i" (ASI_PL));
 #else
-		flush_cache_all();
 		flags = flip_dword(this->rx_flags); /* FIXME */
 #endif
 	}
@@ -2684,6 +2681,11 @@ __initfunc(int happy_meal_pci_init(struct device *dev, struct pci_dev *pdev))
 	}
 
 	hp->hblock_dvma = (u32) virt_to_bus(hp->happy_block);
+#ifndef __sparc_v9__
+	/* This case we currently need to use 'sparc_alloc_io' */
+	hp->happy_block = sparc_alloc_io (hp->hblock_dvma, NULL, 
+					  PAGE_SIZE, "sunhme", 0, 0);
+#endif
 	hp->sun4c_buffers = 0;
 
 	hp->linkcheck = 0;
