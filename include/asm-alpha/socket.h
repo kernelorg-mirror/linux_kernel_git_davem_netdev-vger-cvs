@@ -37,8 +37,11 @@
 
 #define SO_PASSCRED	17
 #define SO_PEERCRED	18
+#define SO_BINDTODEVICE 25
 
-#define SO_BINDTODEVICE	25
+/* Socket filtering */
+#define SO_ATTACH_FILTER        26
+#define SO_DETACH_FILTER        27
 
 /* Security levels - as per NRL IPv6 - don't actually do anything */
 #define SO_SECURITY_AUTHENTICATION		19
