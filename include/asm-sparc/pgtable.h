@@ -23,6 +23,14 @@ extern void (*mmu_release_hook)(void *);
 extern void (*mmu_flush_hook)(void *);
 extern void (*mmu_task_cacheflush)(void *);
 
+/* Routines for data transfer buffers. */
+extern char *(*mmu_lockarea)(char *, unsigned long);
+extern void  (*mmu_unlockarea)(char *, unsigned long);
+
+/* Routines for getting a dvma scsi buffer. */
+extern char *(*mmu_get_scsi_buffer)(char *, unsigned long);
+extern void  (*mmu_release_scsi_buffer)(char *, unsigned long);
+
 extern unsigned int pmd_shift;
 extern unsigned int pmd_size;
 extern unsigned int pmd_mask;
