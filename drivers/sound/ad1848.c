@@ -1845,7 +1845,6 @@ int ad1848_init(char *name, int io_base, int irq, int dma_playback, int dma_capt
 	{
 		audio_devs[my_dev]->mixer_dev = e;
 	}
-	MOD_INC_USE_COUNT;
 	return my_dev;
 }
 
@@ -1934,7 +1933,6 @@ void ad1848_unload(int io_base, int irq, int dma_playback, int dma_capture, int 
 	}
 	else
 		printk(KERN_ERR "ad1848: Can't find device to be unloaded. Base=%x\n", io_base);
-	MOD_DEC_USE_COUNT;
 }
 
 void adintr(int irq, void *dev_id, struct pt_regs *dummy)

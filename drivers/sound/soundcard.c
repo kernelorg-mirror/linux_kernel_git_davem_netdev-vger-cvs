@@ -796,8 +796,6 @@ soundcard_init(void)
 
 }
 
-static unsigned int irqs = 0;
-
 static int      sound[20] = {
 	0
 };
