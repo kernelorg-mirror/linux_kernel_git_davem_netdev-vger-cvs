@@ -12,9 +12,10 @@
 
 O_TARGET := kernel.o
 O_OBJS := misc.o traps.o process.o signal.o syscalls.o \
-	  align.o ptrace.o irq.o bitops.o ppc_htab.o idle.o \
-	  time.o prom.o setup.o pmac_time.o pmac_setup.o pmac_support.o \
-	  pmac_pci.o pci.o prep_pci.o
+	  align.o ptrace.o irq.o bitops.o ppc_htab.o idle.o prom.o \
+	  time.o prep_time.o pmac_time.o \
+	  setup.o prep_setup.o pmac_support.o \
+	  pci.o prep_pci.o pmac_pci.o
 OX_OBJS := ppc_ksyms.o
 
 all: head.o kernel.o
@@ -22,7 +23,7 @@ all: head.o kernel.o
 head.o: head.S $(TOPDIR)/include/linux/tasks.h ppc_defs.h
 
 ifeq ($(CONFIG_PREP),y)
-O_OBJS += prep_setup.o prep_time.o port_io.o
+O_OBJS += prep_setup.o prep_time.o# port_io.o
 endif
 
 ppc_defs.h: mk_defs.c ppc_defs.head \

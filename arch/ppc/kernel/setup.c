@@ -1,5 +1,5 @@
 /*
- * $Id: setup.c,v 1.10 1997/08/11 09:46:10 cort Exp $
+ * $Id: setup.c,v 1.11 1997/08/12 08:22:13 cort Exp $
  * Common prep/pmac boot and setup code.
  */
 
@@ -31,31 +31,43 @@ unsigned long identify_machine(unsigned long r3, unsigned long r4, unsigned long
 	extern char cmd_line[256];
 #ifdef CONFIG_PMAC /* cheat for now - perhaps a check for OF could tell us */
 	_machine = _MACH_Pmac;
-#endif
+#endif /* CONFIG_PMAC */
 #ifdef CONFIG_PREP
 	if (!strncmp(res.VitalProductData.PrintableModel,"IBM",3))
 		_machine = _MACH_IBM;
 	else
 		_machine = _MACH_Motorola;
-	/* make a copy of residual data */
-	if ( r3 )
-		memcpy( (void *)&res,(void *)(r3+KERNELBASE), sizeof(RESIDUAL) );
-	/* take care of initrd if we have one */
-	if ( r4 )
+#endif /* CONFIG_PREP */
+	
+	if ( _machine == _MACH_Pmac )
 	{
-		initrd_start = r4 + KERNELBASE;
-		initrd_end = r5 + KERNELBASE;
+		io_base = 0;
 	}
-	/* take care of cmd line */
-	if ( r6 )
+	else if ( is_prep ) /* prep */
 	{
-
-		*(char *)(r7+KERNELBASE) = 0;
-		strcpy(cmd_line, (char *)(r6+KERNELBASE));
+		io_base = 0x80000000;
+		/* make a copy of residual data */
+		if ( r3 )
+			memcpy( (void *)&res,(void *)(r3+KERNELBASE), sizeof(RESIDUAL) );
+		/* take care of initrd if we have one */
+		if ( r4 )
+		{
+			initrd_start = r4 + KERNELBASE;
+			initrd_end = r5 + KERNELBASE;
+		}
+		/* take care of cmd line */
+		if ( r6 )
+		{
+			
+			*(char *)(r7+KERNELBASE) = 0;
+			strcpy(cmd_line, (char *)(r6+KERNELBASE));
+		}
 	}
-	cmd_line[0] = 0;
-#endif	
-	return r3;
+	else
+	{
+		printk("Unknown machine type in identify_machine!\n");
+	}
+	return 0;
 }
 
 /* cmd is ignored for now... */

@@ -1,5 +1,5 @@
 /*
- * $Id$
+ * $Id: pci.c,v 1.10 1997/08/12 08:21:59 cort Exp $
  * Common pmac/prep pci routines. -- Cort
  */
 
@@ -14,6 +14,8 @@
 #include <asm/io.h>
 #include <asm/prom.h>
 #include <asm/pci-bridge.h>
+
+unsigned long io_base;
 
 /*
  * It would be nice if we could create a include/asm/pci.h and have just

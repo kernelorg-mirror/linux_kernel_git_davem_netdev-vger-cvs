@@ -487,6 +487,8 @@ decompress_kernel(unsigned long load_addr, int num_words, unsigned long cksum, R
 	  puts(" "); puthex(initrd_end); puts("\n");
   }
 
+  /* make the moto firmware print something */
+  
   puts("Uncompressing Linux...");
   method = get_method(0);
   work(0, 0);

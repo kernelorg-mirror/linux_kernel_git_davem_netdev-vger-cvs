@@ -73,20 +73,23 @@ int prep_cmos_clock_read(int addr)
 	return -1;
 }
 
-int prep_cmos_clock_write(unsigned long val, int addr)
+void prep_cmos_clock_write(unsigned long val, int addr)
 {
 	if ( _machine == _MACH_IBM )
-		return CMOS_WRITE(val,addr);
+	{
+		CMOS_WRITE(val,addr);
+		return;
+	}
 	else if ( _machine == _MACH_Motorola )
 	{
 		outb(clock_transl[addr]>>8, NVRAM_AS1);
 		outb(clock_transl[addr], NVRAM_AS0);
-		return (outb(val,NVRAM_DATA));
+		outb(val,NVRAM_DATA);
+		return;
 	}
-	
 	printk("Unknown machine in prep_cmos_clock_write()!\n");
-	return -1;
 }
+
 #define TICK_SIZE tick
 #define FEBRUARY	2
 #define	STARTOFTIME	1970

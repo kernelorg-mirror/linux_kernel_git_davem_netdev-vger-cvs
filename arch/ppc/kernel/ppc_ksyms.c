@@ -91,13 +91,14 @@ EXPORT_SYMBOL(__clear_user);
 EXPORT_SYMBOL(__strncpy_from_user);
 EXPORT_SYMBOL(strlen_user);
 
+/*
 EXPORT_SYMBOL(inb);
 EXPORT_SYMBOL(inw);
 EXPORT_SYMBOL(inl);
 EXPORT_SYMBOL(outb);
 EXPORT_SYMBOL(outw);
 EXPORT_SYMBOL(outl);
-EXPORT_SYMBOL(outsl);
+EXPORT_SYMBOL(outsl);*/
 
 EXPORT_SYMBOL(_insw);
 EXPORT_SYMBOL(_outsw);

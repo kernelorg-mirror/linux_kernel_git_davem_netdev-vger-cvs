@@ -377,7 +377,7 @@ print_backtrace(unsigned long *sp)
 	printk("\n");
 }
 
-#ifdef CONFIG_PREP
+#if 0
 /*
  * Low level print for debugging - Cort
  */
