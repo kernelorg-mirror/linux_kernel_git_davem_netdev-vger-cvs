@@ -4204,8 +4204,10 @@ test_bad_enet(struct device *dev, int status)
 		if (dev->dev_addr[i] != 0) break;
 	    }
 	    for (i=0; i<ETH_ALEN; i++) last.addr[i] = dev->dev_addr[i];
-	    dev->irq = last.irq;
-
+	    if (!((*(u_short *)lp->srom.sub_vendor_id == 0x00c0) && 
+	          (*(u_short *)lp->srom.sub_system_id == 0x95e0))) {
+	        dev->irq = last.irq;
+	    }
 	    status = 0;
 	}
     } else if (!status) {
