@@ -1032,8 +1032,8 @@ C_LABEL(copy_user_window):
 	st	%o5, [%o4 + THREAD_FJMP]
 	
 #define COPY_2REGS(offset) \
-	ldd	[%o0 + offset], %o5; \
-	std	%o5, [%o1 + offset];
+	ldd	[%o0 + offset], %o2; \
+	std	%o2, [%o1 + offset];
 
 	/* The code in wintrap.c guarentees proper alignment. */
 window_copy:
