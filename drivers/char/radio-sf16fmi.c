@@ -229,7 +229,8 @@ __initfunc(int fmi_init(struct video_init *v))
 		return -EINVAL;
 		
 	request_region(io, 2, "fmi");
-	printk(KERN_INFO "Aztech radio card driver v0.30/19980407 rkroll@exploits.org\n");
+	printk(KERN_INFO "SF16FMI radio card driver.\n");
+	printk(KERN_INFO "(c) 1998 Petr Vandrovec, vandrove@vc.cvut.cz.\n");
 	/* mute card - prevents noisy bootups */
 	fmi_mute(io);
 	return 0;

@@ -403,6 +403,14 @@ else
   endif
 endif                                             
 
+ifeq ($(CONFIG_RADIO_RTRACK),y)
+L_OBJS += radio-rtrack.o
+else
+  ifeq ($(CONFIG_RADIO_RTRACK),m)
+  M_OBJS += radio-rtrack.o
+  endif
+endif                                             
+
 ifeq ($(CONFIG_MISC_RADIO),y)
 L_OBJS += radio.o
   ifeq ($(CONFIG_RADIO_RTRACK),y)

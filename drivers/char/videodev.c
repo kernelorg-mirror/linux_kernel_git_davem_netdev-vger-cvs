@@ -51,6 +51,12 @@ extern int init_bw_qcams(struct video_init *);
 #ifdef CONFIG_RADIO_AZTECH
 extern int aztech_init(struct video_init *);
 #endif
+#ifdef CONFIG_RADIO_RTRACK
+extern int rtrack_init(struct video_init *);
+#endif
+#ifdef CONFIG_RADIO_SF16FMI
+extern int fmi_init(struct video_init *);
+#endif
 
 static struct video_init video_init_list[]={
 #ifdef CONFIG_VIDEO_BT848
@@ -70,6 +76,12 @@ static struct video_init video_init_list[]={
 #endif	
 #ifdef CONFIG_RADIO_AZTECH
 	{"Aztech", aztech_init}, 
+#endif	
+#ifdef CONFIG_RADIO_RTRACK
+	{"RTrack", rtrack_init}, 
+#endif	
+#ifdef CONFIG_RADIO_SF16FMI
+	{"SF16FMI", fmi_init}, 
 #endif	
 	{"end", NULL}
 };

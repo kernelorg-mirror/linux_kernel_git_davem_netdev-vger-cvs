@@ -49,8 +49,8 @@ struct az_device
 
 static int volconvert(int level)
 {
-	level>>=14;		/* Map 16bits down to 2 bit */
-	level&=3;
+	level>>=14;	 	/* Map 16bits down to 2 bit */
+ 	level&=3;
 	
 	/* convert to card-friendly values */
 	switch (level) 
@@ -81,9 +81,6 @@ static void send_1_byte (struct az_device *dev)
 	outb_p(128+64+2+volconvert(dev->curvol), io);
 }
 
-
-
-
 static int az_setvol(struct az_device *dev, int vol)
 {
 	outb (volconvert(vol), io);
@@ -107,7 +104,7 @@ static int az_getsigstr(struct az_device *dev)
 
 static int az_getstereo(struct az_device *dev)
 {
-	if (inb(io) & 1)	/* bit set = mono */
+	if (inb(io) & 1) 	/* bit set = mono */
 		return 0;
 	return 1;		/* stereo */
 }
@@ -116,6 +113,8 @@ static int az_setfreq(struct az_device *dev, unsigned long frequency)
 {
 	int  i;
 
+	frequency = (frequency / 16.0) * 100;	/* massage data a bit */
+  
 	frequency += 1070;		/* tuning needs 24 data bits  */
 	frequency /= 5;
 					
@@ -174,9 +173,9 @@ static int az_ioctl(struct video_device *dev, unsigned int cmd, void *arg)
 		case VIDIOCGTUNER:
 		{
 			struct video_tuner v;
-			if(copy_from_user(&v, arg,sizeof(v))!=0)
+			if(copy_from_user(&v, arg,sizeof(v))!=0) 
 				return -EFAULT;
-			if(v.tuner)	/* Only 1 tuner */
+			if(v.tuner)	/* Only 1 tuner */ 
 				return -EINVAL;
 			v.rangelow=(int)(87.9*16);
 			v.rangehigh=(int)(107.8*16);
@@ -226,16 +225,18 @@ static int az_ioctl(struct video_device *dev, unsigned int cmd, void *arg)
 		case VIDIOCSAUDIO:
 		{
 			struct video_audio v;
-			if(copy_from_user(&v, arg, sizeof(v)))
-				return -EFAULT;
-			if(v.audio)
+			if(copy_from_user(&v, arg, sizeof(v))) 
+				return -EFAULT;	
+			if(v.audio) 
 				return -EINVAL;
 			az->curvol=v.volume;
+
 			az->stereo=(v.mode&VIDEO_SOUND_STEREO)?1:0;
-			if(v.flags&VIDEO_AUDIO_MUTE)
+			if(v.flags&VIDEO_AUDIO_MUTE) 
 				az_setvol(az,0);
 			else
 				az_setvol(az,az->curvol);								
+			return 0;
 		}
 		default:
 			return -ENOIOCTLCMD;
@@ -287,7 +288,7 @@ __initfunc(int aztech_init(struct video_init *v))
 		return -EINVAL;
 		
 	request_region(io, 2, "aztech");
-	printk(KERN_INFO "Aztech radio card driver v0.30/19980407 rkroll@exploits.org\n");
+	printk(KERN_INFO "Aztech radio card driver v0.40/19980422 rkroll@exploits.org\n");
 	/* mute card - prevents noisy bootups */
 	outb (0, io);
 	return 0;
