@@ -5,7 +5,7 @@
  *
  *		The User Datagram Protocol (UDP).
  *
- * Version:	$Id: udp.c,v 1.63 1998-10-03 09:38:16 davem Exp $
+ * Version:	$Id: udp.c,v 1.64 1998-11-08 11:17:07 davem Exp $
  *
  * Authors:	Ross Biro, <bir7@leland.Stanford.Edu>
  *		Fred N. van Kempen, <waltje@uWalt.NL.Mugnet.ORG>
@@ -1015,7 +1015,7 @@ int udp_connect(struct sock *sk, struct sockaddr *uaddr, int addr_len)
 }
 
 
-static void udp_close(struct sock *sk, unsigned long timeout)
+static void udp_close(struct sock *sk, long timeout)
 {
 	/* See for explanation: raw_close in ipv4/raw.c */
 	sk->state = TCP_CLOSE;

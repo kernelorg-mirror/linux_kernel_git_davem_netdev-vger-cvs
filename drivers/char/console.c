@@ -2564,7 +2564,7 @@ void poke_blanked_console(void)
 		return;
 	if (console_blanked) {
 		timer_table[BLANK_TIMER].fn = unblank_screen;
-		timer_table[BLANK_TIMER].expires = 0;
+		timer_table[BLANK_TIMER].expires = jiffies;	/* Now */
 		timer_active |= 1<<BLANK_TIMER;
 	} else if (blankinterval) {
 		timer_table[BLANK_TIMER].expires = jiffies + blankinterval;

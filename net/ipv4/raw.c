@@ -5,7 +5,7 @@
  *
  *		RAW - implementation of IP "raw" sockets.
  *
- * Version:	$Id: raw.c,v 1.38 1998-10-03 09:37:45 davem Exp $
+ * Version:	$Id: raw.c,v 1.39 1998-11-08 11:17:04 davem Exp $
  *
  * Authors:	Ross Biro, <bir7@leland.Stanford.Edu>
  *		Fred N. van Kempen, <waltje@uWalt.NL.Mugnet.ORG>
@@ -400,7 +400,7 @@ done:
 	return err<0 ? err : len;
 }
 
-static void raw_close(struct sock *sk, unsigned long timeout)
+static void raw_close(struct sock *sk, long timeout)
 {
 	/* Observation: when raw_close is called, processes have
 	   no access to socket anymore. But net still has.

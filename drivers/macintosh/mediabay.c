@@ -307,8 +307,7 @@ media_bay_task(void *x)
 
 		bay->previous_id = bay->content_id;
 		current->state = TASK_INTERRUPTIBLE;
-		current->timeout = jiffies + 1;
-		schedule();
+		schedule_timeout(1);
 		if (signal_pending(current))
 			return 0;
 		i = (i+1)%media_bay_count;

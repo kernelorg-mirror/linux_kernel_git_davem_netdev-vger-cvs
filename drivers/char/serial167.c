@@ -9,7 +9,7 @@
  * ==============================================================
  *
  * static char rcsid[] =
- * "$Revision: 1.36.1.4 $$Date: 1995/03/29 06:14:14 $";
+ * "$Revision: 1.1 $$Date: 1998/10/06 04:47:18 $";
  *
  *  linux/kernel/cyclades.c
  *
@@ -27,7 +27,10 @@
  *   int cy_init(void);
  *   int  cy_open(struct tty_struct *tty, struct file *filp);
  *
- * $Log: cyclades.c,v $
+ * $Log: serial167.c,v $
+ * Revision 1.1  1998/10/06 04:47:18  davem
+ * Merge to 2.1.pre125-1
+ *
  * Revision 1.36.1.4  1995/03/29  06:14:14  bentson
  * disambiguate between Cyclom-16Y and Cyclom-32Ye;
  *
@@ -1952,8 +1955,7 @@ cy_close(struct tty_struct * tty, struct file * filp)
     if (info->blocked_open) {
 	if (info->close_delay) {
 	    current->state = TASK_INTERRUPTIBLE;
-	    current->timeout = jiffies + info->close_delay;
-	    schedule();
+	    schedule_timeout(info->close_delay);
 	}
 	wake_up_interruptible(&info->open_wait);
     }
