@@ -351,9 +351,15 @@ struct event {
 #define CMD_RING_ENTRIES	64
 
 struct cmd {
+#if defined(__LITTLE_ENDIAN_BITFIELD)
 	u32	idx:12;
 	u32	code:12;
 	u32	evt:8;
+#else
+	u32	evt:8;
+	u32	code:12;
+	u32	idx:12;
+#endif
 };
 
 

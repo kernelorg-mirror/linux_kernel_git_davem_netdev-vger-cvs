@@ -1269,8 +1269,8 @@ static void ace_load_std_rx_ring(struct ace_private *ap, int nr_bufs)
 
 		rd = &ap->rx_std_ring[idx];
 		set_aceaddr(&rd->addr, mapping);
-		rd->size = ACE_STD_MTU + ETH_HLEN + 4;
-		rd->idx = idx;
+		rd->size = cpu_to_le16(ACE_STD_MTU + ETH_HLEN + 4);
+		rd->idx = cpu_to_le16(idx);
 		idx = (idx + 1) % RX_STD_RING_ENTRIES;
 	}
 
@@ -1318,8 +1318,8 @@ static void ace_load_mini_rx_ring(struct ace_private *ap, int nr_bufs)
 
 		rd = &ap->rx_mini_ring[idx];
 		set_aceaddr(&rd->addr, mapping);
-		rd->size = ACE_MINI_SIZE;
-		rd->idx = idx;
+		rd->size = cpu_to_le16(ACE_MINI_SIZE);
+		rd->idx = cpu_to_le16(idx);
 		idx = (idx + 1) % RX_MINI_RING_ENTRIES;
 	}
 
@@ -1365,8 +1365,8 @@ static void ace_load_jumbo_rx_ring(struct ace_private *ap, int nr_bufs)
 
 		rd = &ap->rx_jumbo_ring[idx];
 		set_aceaddr(&rd->addr, mapping);
-		rd->size = ACE_JUMBO_MTU + ETH_HLEN + 4;
-		rd->idx = idx;
+		rd->size = cpu_to_le16(ACE_JUMBO_MTU + ETH_HLEN + 4);
+		rd->idx = cpu_to_le16(idx);
 		idx = (idx + 1) % RX_JUMBO_RING_ENTRIES;
 	}
 
@@ -1521,8 +1521,8 @@ static void ace_rx_int(struct net_device *dev, u32 rxretprd, u32 rxretcsm)
 		int desc_type, mapsize;
 		u16 csum;
 
-		skbidx = ap->rx_return_ring[idx].idx;
-		desc_type = ap->rx_return_ring[idx].flags &
+		skbidx = le16_to_cpu(ap->rx_return_ring[idx].idx);
+		desc_type = le16_to_cpu(ap->rx_return_ring[idx].flags) &
 			(BD_FLG_JUMBO | BD_FLG_MINI);
 
 		switch(desc_type) {
@@ -1554,7 +1554,7 @@ static void ace_rx_int(struct net_device *dev, u32 rxretprd, u32 rxretcsm)
 		default:
 			printk(KERN_INFO "%s: unknown frame type (0x%02x) "
 			       "returned by NIC\n", dev->name,
-			       ap->rx_return_ring[idx].flags);
+			       le16_to_cpu(ap->rx_return_ring[idx].flags));
 			goto error;
 		}
 
@@ -1568,13 +1568,13 @@ static void ace_rx_int(struct net_device *dev, u32 rxretprd, u32 rxretcsm)
 #endif
 		rip->skb = NULL;
 		pci_unmap_single(ap->pdev, mapping, mapsize);
-		skb_put(skb, rxdesc->size);
+		skb_put(skb, le16_to_cpu(rxdesc->size));
 		rxdesc->size = 0;
 
 		/*
 		 * Fly baby, fly!
 		 */
-		csum = ap->rx_return_ring[idx].tcp_udp_csum;
+		csum = le16_to_cpu(ap->rx_return_ring[idx].tcp_udp_csum);
 
 		skb->dev = dev;
 		skb->protocol = eth_type_trans(skb, dev);
