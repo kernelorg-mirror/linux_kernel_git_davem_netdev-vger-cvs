@@ -1,5 +1,5 @@
 /*
- *  $Id: init.c,v 1.160 1999/04/02 21:49:00 cort Exp $
+ *  $Id: init.c,v 1.161 1999/04/02 21:49:48 cort Exp $
  *
  *  PowerPC version 
  *    Copyright (C) 1995-1996 Gary Thomas (gdt@linuxppc.org)
@@ -327,7 +327,12 @@ ioremap(unsigned long addr, unsigned long size)
 	 * do a lot of fixups in the pcibios fixup routine.
 	 * -- Cort
 	 */
-	if ( addr < isa_mem_base ) addr += isa_mem_base;
+	if ( addr < isa_mem_base )
+	{
+		printk("IOREMAP: addr %08x from %p\n",
+		       addr, __builtin_return_address(0));
+		addr += isa_mem_base;
+	}
 
 	return __ioremap(addr, size, _PAGE_NO_CACHE);
 }
