@@ -1,5 +1,5 @@
  /*
- *  $Id: init.c,v 1.146 1999/02/21 02:23:04 cort Exp $
+ *  $Id: init.c,v 1.147 1999/02/22 18:43:09 cort Exp $
  *
  *  PowerPC version 
  *    Copyright (C) 1995-1996 Gary Thomas (gdt@linuxppc.org)
@@ -1242,6 +1242,8 @@ __initfunc(unsigned long *pmac_find_end_of_memory(void))
 	unsigned long a, total;
 	unsigned long kstart, ksize;
 	int i;
+/* max amount of RAM we allow -- Cort */
+#define RAM_LIMIT (256<<20)	
 
 	memory_node = find_devices("memory");
 	if (memory_node == NULL) {
@@ -1274,8 +1276,8 @@ __initfunc(unsigned long *pmac_find_end_of_memory(void))
 	 * to our nearest IO area.
 	 * -- Cort
 	 */
-	if ( phys_mem.regions[0].size >= (256<<20) )
-		phys_mem.regions[0].size = 256<<20;
+	if ( phys_mem.regions[0].size >= RAM_LIMIT )
+		phys_mem.regions[0].size = RAM_LIMIT;
 	total = phys_mem.regions[0].size;
 	
 	if (phys_mem.n_regions > 1) {
@@ -1294,8 +1296,15 @@ __initfunc(unsigned long *pmac_find_end_of_memory(void))
 	}
 	prom_mem = phys_mem;
 	for (i = 0; i < phys_avail.n_regions; ++i)
+	{
+		if ( phys_avail.regions[i].address >= RAM_LIMIT )
+			continue;
+		if ( (phys_avail.regions[i].address+phys_avail.regions[i].size)
+		     >= RAM_LIMIT )
+			phys_avail.regions[i].size = RAM_LIMIT - phys_avail.regions[i].address;
 		remove_mem_piece(&prom_mem, phys_avail.regions[i].address,
 				 phys_avail.regions[i].size, 1);
+	}
 
 	/*
 	 * phys_avail records memory we can use now.
@@ -1309,7 +1318,7 @@ __initfunc(unsigned long *pmac_find_end_of_memory(void))
 	remove_mem_piece(&prom_mem, kstart, ksize, 0);
 	remove_mem_piece(&phys_avail, 0, 0x4000, 0);
 	remove_mem_piece(&prom_mem, 0, 0x4000, 0);
-
+#undef RAM_LIMIT
 	return __va(total);
 }
 
