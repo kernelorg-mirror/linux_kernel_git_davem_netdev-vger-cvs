@@ -1,4 +1,4 @@
-/* $Id: srmmu.c,v 1.197 1999-10-18 01:46:56 zaitcev Exp $
+/* $Id: srmmu.c,v 1.198 1999-11-14 06:15:14 zaitcev Exp $
  * srmmu.c:  SRMMU specific routines for memory management.
  *
  * Copyright (C) 1995 David S. Miller  (davem@caip.rutgers.edu)
@@ -818,27 +818,6 @@ static void srmmu_switch_mm(struct mm_struct *old_mm, struct mm_struct *mm,
 	srmmu_set_context(mm->context);
 }
 
-#if 0
-/* P3: this is the old init_new_context... */
-static void srmmu_init_new_context(struct task_struct *tsk, struct mm_struct *mm)
-{
-	spin_lock(&srmmu_context_spinlock);
-	if (current->active_mm == mm) {
-		/* P3: We are initializing ourselves?! */
-		panic("current->active_mm == mm == %p", mm);
-	}
-	alloc_context(current->active_mm, mm);
-	spin_unlock(&srmmu_context_spinlock);
-
-	flush_cache_mm(mm);
-	ctxd_set(&srmmu_context_table[mm->context], mm->pgd);
-	flush_tlb_mm(mm);
-
-	if(mm == tsk->mm)
-		srmmu_set_context(mm->context);
-}
-#endif
-
 /* Low level IO area allocation on the SRMMU. */
 void srmmu_mapioaddr(unsigned long physaddr, unsigned long virt_addr, int bus_type, int rdonly)
 {
@@ -915,31 +894,34 @@ extern void tsunami_flush_tlb_range(struct mm_struct *mm, unsigned long start, u
 extern void tsunami_flush_tlb_page(struct vm_area_struct *vma, unsigned long page);
 extern void tsunami_setup_blockops(void);
 
-/* Workaround, until we find what's going on with Swift. When low on memory, it sometimes
- * loops in fault/handle_mm_fault incl. flush_tlb_page to find out it is already in page tables/
- * fault again on the same instruction. I really don't understand it, have checked it and contexts
- * are right, flush_tlb_all is done as well, and it faults again... Strange. -jj
+/* Workaround, until we find what's going on with Swift. When low on memory,
+ * it sometimes loops in fault/handle_mm_fault incl. flush_tlb_page to find
+ * out it is already in page tables/ fault again on the same instruction.
+ * I really don't understand it, have checked it and contexts
+ * are right, flush_tlb_all is done as well, and it faults again...
+ * Strange. -jj
+ *
+ * The following code is a deadwood that may be necessary when
+ * we start to make precise page flushes again. --zaitcev
  */
 static void swift_update_mmu_cache(struct vm_area_struct * vma, unsigned long address, pte_t pte)
 {
-#if 1
-	{
-	unsigned int val;
-
-	val = srmmu_hwprobe(address);
-	if (pte_val(pte) != val) {
-		printk("swift_update_mmu_cache: put %08x probed %08x\n",
-		    pte_val(pte), val);
-	}
-	}
-#endif
-#if 1  /* P3 XXX Investigate if srmmu_probe is sufficient */
-	{
+#if 0
 	static unsigned long last;
+	unsigned int val;
+	/* unsigned int n; */
 
-	if (last == address) viking_hwprobe(address);
-	last = address;
+	if (address == last) {
+		val = srmmu_hwprobe(address);
+		if (val != 0 && pte_val(pte) != val) {
+			printk("swift_update_mmu_cache: "
+			    "addr %lx put %08x probed %08x from %p\n",
+			    address, pte_val(pte), val,
+			    __builtin_return_address(0));
+			srmmu_flush_whole_tlb();
+		}
 	}
+	last = address;
 #endif
 }
 
@@ -959,23 +941,34 @@ extern void swift_flush_tlb_range(struct mm_struct *mm,
 				  unsigned long start, unsigned long end);
 extern void swift_flush_tlb_page(struct vm_area_struct *vma, unsigned long page);
 
-#if 0
- /* Little bit of deadwood to remind us that zaitcev changed
-    this, tested, it works. davem made this obsolete with swift.S,
-    check if swift.S flushes page or whole. */
-
-static void swift_flush_tlb_page(struct vm_area_struct *vma, unsigned long page)
+#if 0  /* P3: deadwood to debug precise flushes on Swift. */
+void swift_flush_tlb_page(struct vm_area_struct *vma, unsigned long page)
 {
-	FLUSH_BEGIN(vma->vm_mm)
+	int cctx, ctx1;
+
 	page &= PAGE_MASK;
-#if 1	/* P3: Flush only page, not whole; works fine on JS-E, but watch out */
-	__asm__ __volatile__("sta %%g0, [%0] %1\n\t" : :
-			"r" (page), "i" (ASI_M_FLUSH_PROBE));
-#else
-	srmmu_flush_whole_tlb();
-#endif
+	if ((ctx1 = vma->vm_mm->context) != -1) {
+		cctx = srmmu_get_context();
+/* Is context # ever different from current context? P3 */
+		if (cctx != ctx1) {
+			printk("flush ctx %02x curr %02x\n", ctx1, cctx);
+			srmmu_set_context(ctx1);
+			swift_flush_page(page);
+			__asm__ __volatile__("sta %%g0, [%0] %1\n\t" : :
+					"r" (page), "i" (ASI_M_FLUSH_PROBE));
+			srmmu_set_context(cctx);
+		} else {
+			 /* Rm. prot. bits from virt. c. */
+			/* swift_flush_cache_all(); */
+			/* swift_flush_cache_page(vma, page); */
+			swift_flush_page(page);
+
+			__asm__ __volatile__("sta %%g0, [%0] %1\n\t" : :
+				"r" (page), "i" (ASI_M_FLUSH_PROBE));
+			/* same as above: srmmu_flush_tlb_page() */
+		}
+	}
 	module_stats.invpg++;
-	FLUSH_END
 }
 #endif
 
@@ -1304,26 +1297,6 @@ static void hypersparc_switch_mm(struct mm_struct *old_mm,
 	hyper_flush_whole_icache();
 	srmmu_set_context(mm->context);
 }
-
-#if 0 /* P3 currently unused */
-static void hypersparc_init_new_context(struct task_struct *tsk, struct mm_struct *mm)
-{
-	ctxd_t *ctxp;
-
-	spin_lock(&srmmu_context_spinlock);
-	alloc_context(current->active_mm, mm);
-	spin_unlock(&srmmu_context_spinlock);
-
-	ctxp = &srmmu_context_table[mm->context];
-	srmmu_set_entry((pte_t *)ctxp, __pte((SRMMU_ET_PTD | (srmmu_v2p((unsigned long) mm->pgd) >> 4))));
-	hypersparc_flush_page_to_ram((unsigned long)ctxp);
-
-	if(mm == tsk->mm) {
-		hyper_flush_whole_icache();
-		srmmu_set_context(mm->context);
-	}
-}
-#endif
 
 static unsigned long mempool;
 
@@ -2261,7 +2234,7 @@ static void __init init_cypress_605(unsigned long mrev)
 
 static void __init poke_swift(void)
 {
-	unsigned long mreg = srmmu_get_mmureg();
+	unsigned long mreg;
 
 	/* Clear any crap from the cache or else... */
 	swift_flush_cache_all();
