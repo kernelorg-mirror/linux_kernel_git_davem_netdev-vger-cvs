@@ -1,4 +1,4 @@
-/* $Id: traps.c,v 1.56 1999-01-04 11:53:43 jj Exp $
+/* $Id: traps.c,v 1.57 1999-03-02 15:42:18 jj Exp $
  * arch/sparc64/kernel/traps.c
  *
  * Copyright (C) 1995,1997 David S. Miller (davem@caip.rutgers.edu)
@@ -505,7 +505,7 @@ void die_if_kernel(char *str, struct pt_regs *regs)
 }
 
 extern int handle_popc(u32 insn, struct pt_regs *regs);
-extern int handle_ldq_stq(u32 insn, struct pt_regs *regs);
+extern int handle_ldf_stq(u32 insn, struct pt_regs *regs);
 
 void do_illegal_instruction(struct pt_regs *regs)
 {
@@ -522,7 +522,7 @@ void do_illegal_instruction(struct pt_regs *regs)
 			if (handle_popc(insn, regs))
 				return;
 		} else if ((insn & 0xc1580000) == 0xc1100000) /* LDQ/STQ */ {
-			if (handle_ldq_stq(insn, regs))
+			if (handle_ldf_stq(insn, regs))
 				return;
 		}
 	}
