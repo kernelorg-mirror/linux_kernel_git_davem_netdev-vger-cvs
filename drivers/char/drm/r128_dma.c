@@ -68,6 +68,7 @@ int R128_READ_PLL(drm_device_t *dev, int addr)
 	return R128_READ(R128_CLOCK_CNTL_DATA);
 }
 
+#ifdef __i386__
 static void r128_flush_write_combine(void)
 {
 	int xchangeDummy;
@@ -86,6 +87,11 @@ static void r128_flush_write_combine(void)
 			 "pop %%ebx ;"
 			 "pop %%eax" : /* no outputs */ :  /* no inputs */ );
 }
+#else
+static void r128_flush_write_combine(void)
+{
+}
+#endif
 
 static void r128_status(drm_device_t *dev)
 {

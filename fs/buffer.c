@@ -1514,6 +1514,9 @@ static int __block_commit_write(struct inode *inode, struct page *page,
 	    bh != head || !block_start;
 	    block_start=block_end, bh = bh->b_this_page) {
 		block_end = block_start + blocksize;
+	    	/* This can happen for the truncate case */
+	    	if (!buffer_mapped(bh))
+	    		continue;
 		if (block_end <= from || block_start >= to) {
 			if (!buffer_uptodate(bh))
 				partial = 1;
@@ -1719,6 +1722,40 @@ int generic_commit_write(struct file *file, struct page *page,
 		mark_inode_dirty(inode);
 	}
 	return 0;
+}
+
+int block_zero_page(struct address_space *mapping, loff_t from, unsigned length)
+{
+	unsigned long index = from >> PAGE_CACHE_SHIFT;
+	unsigned offset = from & (PAGE_CACHE_SIZE-1);
+	struct inode *inode = (struct inode *)mapping->host;
+	struct page *page;
+	int err;
+
+	if (!length)
+		return 0;
+
+	page = read_cache_page(mapping, index,
+				(filler_t *)mapping->a_ops->readpage, NULL);
+	err = PTR_ERR(page);
+	if (IS_ERR(page))
+		goto out;
+	lock_page(page);
+	err = -EIO;
+	if (!Page_Uptodate(page))
+		goto unlock;
+
+	memset((char *) kmap(page) + offset, 0, length);
+	flush_dcache_page(page);
+	__block_commit_write(inode, page, offset, offset+length);
+	kunmap(page);
+	err = 0;
+
+unlock:
+	UnlockPage(page);
+	page_cache_release(page);
+out:
+	return err;
 }
 
 int block_write_full_page(struct page *page, get_block_t *get_block)
@@ -2606,8 +2643,8 @@ int kupdate(void *sem)
 		if (signal_pending(tsk)) {
 			int stopped = 0;
 			spin_lock_irq(&tsk->sigmask_lock);
-			if (sigismember(&tsk->signal, SIGSTOP)) {
-				sigdelset(&tsk->signal, SIGSTOP);
+			if (sigismember(&tsk->pending.signal, SIGSTOP)) {
+				sigdelset(&tsk->pending.signal, SIGSTOP);
 				stopped = 1;
 			}
 			recalc_sigpending(tsk);
@@ -2625,9 +2662,9 @@ int kupdate(void *sem)
 static int __init bdflush_init(void)
 {
 	DECLARE_MUTEX_LOCKED(sem);
-	kernel_thread(bdflush, &sem, CLONE_FS | CLONE_FILES | CLONE_SIGHAND);
+	kernel_thread(bdflush, &sem, CLONE_FS | CLONE_FILES | CLONE_SIGNAL);
 	down(&sem);
-	kernel_thread(kupdate, &sem, CLONE_FS | CLONE_FILES | CLONE_SIGHAND);
+	kernel_thread(kupdate, &sem, CLONE_FS | CLONE_FILES | CLONE_SIGNAL);
 	down(&sem);
 	return 0;
 }

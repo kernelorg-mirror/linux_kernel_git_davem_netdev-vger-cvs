@@ -201,7 +201,7 @@ static ssize_t proc_mpc_write(struct file *file, const char *buff,
         *ppos += incoming;
 
         page[incoming] = '\0';
-	retval = parse_qos(buff, incoming);
+	retval = parse_qos(page, incoming);
         if (retval == 0)
                 printk("mpoa: proc_mpc_write: could not parse '%s'\n", page);
 

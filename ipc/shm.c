@@ -1257,8 +1257,8 @@ asmlinkage long sys_shmat (int shmid, char *shmaddr, int shmflg, ulong *raddr)
 	*raddr = do_mmap (file, addr, file->f_dentry->d_inode->i_size,
 			  prot, flags, 0);
 	up(&current->mm->mmap_sem);
-	if (IS_ERR(*raddr))
-		err = PTR_ERR(*raddr);
+	if (IS_ERR((const void *) *raddr))
+		err = PTR_ERR((const void *) *raddr);
 	else
 		err = 0;
 	fput (file);
