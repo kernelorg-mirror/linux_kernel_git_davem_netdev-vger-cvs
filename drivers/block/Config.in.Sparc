@@ -1,7 +1,0 @@
-#
-# Block device driver configuration
-#
-mainmenu_option next_comment
-comment 'block devices'
-
-tristate 'Normal Sun floppy disk support' CONFIG_BLK_DEV_FD
