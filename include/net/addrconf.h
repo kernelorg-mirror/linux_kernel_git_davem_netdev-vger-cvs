@@ -105,6 +105,11 @@ static __inline__ u8 ipv6_addr_hash(struct in6_addr *addr)
 	return ((tmp ^ (tmp >> 4)) & 0x0f);
 }
 
+static __inline__ int ipv6_devindex_hash(int ifindex)
+{
+	return ifindex & (IN6_ADDR_HSIZE - 1);
+}
+
 /*
  *	compute link-local solicited-node multicast address
  */

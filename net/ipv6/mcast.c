@@ -151,7 +151,7 @@ int ipv6_dev_mc_inc(struct device *dev, struct in6_addr *addr)
 	char buf[6];
 	int hash;
 
-	hash = dev->ifindex % IN6_ADDR_HSIZE;
+	hash = ipv6_devindex_hash(dev->ifindex);
 
 	for (idev = inet6_dev_lst[hash]; idev; idev=idev->next)
 		if (idev->dev == dev)

@@ -165,7 +165,7 @@ static struct inet6_dev * ipv6_add_dev(struct device *dev)
 		memset(ndev, 0, sizeof(struct inet6_dev));
 		ndev->dev = dev;
 
-		hash = dev->ifindex % IN6_ADDR_HSIZE;
+		hash = ipv6_devindex_hash(dev->ifindex);
 		bptr = &inet6_dev_lst[hash];
 		iter = *bptr;
 
@@ -210,7 +210,7 @@ struct inet6_dev * ipv6_get_idev(struct device *dev)
 	struct inet6_dev *idev;
 	int hash;
 
-	hash = dev->ifindex % IN6_ADDR_HSIZE;
+	hash = ipv6_devindex_hash(dev->ifindex);
 
 	for (idev = inet6_dev_lst[hash]; idev; idev = idev->next)
 	{
@@ -359,7 +359,7 @@ struct inet6_ifaddr * ipv6_get_saddr(struct dst_entry *dst,
 			scope = IFA_HOST;
 		}
 
-		hash = dev->ifindex % IN6_ADDR_HSIZE;
+		hash = ipv6_devindex_hash(dev->ifindex);
 		for (idev = inet6_dev_lst[hash]; idev; idev=idev->next)
 		{
 			if (idev->dev == dev)
@@ -426,7 +426,7 @@ struct inet6_ifaddr * ipv6_get_lladdr(struct device *dev)
 	struct inet6_dev *idev;
 	int hash;
 
-	hash = dev->ifindex % IN6_ADDR_HSIZE;
+	hash = ipv6_devindex_hash(dev->ifindex);
 
 	for (idev = inet6_dev_lst[hash]; idev; idev=idev->next)
 	{
@@ -1024,7 +1024,7 @@ static int addrconf_ifdown(struct device *dev)
 
 	start_bh_atomic();
 
-	hash = dev->ifindex % IN6_ADDR_HSIZE;
+	hash = ipv6_devindex_hash(dev->ifindex);
 	bidev = &inet6_dev_lst[hash];
 
 	for (idev = inet6_dev_lst[hash]; idev; idev = idev->next)
