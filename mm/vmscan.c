@@ -7,7 +7,7 @@
  *  kswapd added: 7.1.96  sct
  *  Removed kswapd_ctl limits, and swap out as many pages as needed
  *  to bring the system back to free_pages_high: 2.4.97, Rik van Riel.
- *  Version: $Id: vmscan.c,v 1.22 1997/04/11 08:56:28 davem Exp $
+ *  Version: $Id: vmscan.c,v 1.23 1997/04/12 04:31:05 davem Exp $
  */
 
 #include <linux/mm.h>
@@ -271,54 +271,72 @@ static int swap_out_process(struct task_struct * p, int dma, int wait)
 
 static int swap_out(unsigned int priority, int dma, int wait)
 {
-	static int swap_task;
-	int loop, counter;
+	static int skip_factor = 0;
+	int limit = nr_tasks - 1;
+	int loop, counter, i;
 	struct task_struct *p;
 
 	counter = ((PAGEOUT_WEIGHT * nr_tasks) >> 10) >> priority;
+	if(skip_factor > nr_tasks)
+		skip_factor = 0;
+
+	read_lock(&tasklist_lock);
+	p = init_task.next_task;
+	i = skip_factor;
+	while(i--)
+		p = p->next_task;
 	for(; counter >= 0; counter--) {
-		/*
-		 * Check that swap_task is suitable for swapping.  If not, look for
-		 * the next suitable process.
-		 */
+		/* Check if task is suitable for swapping. */
 		loop = 0;
 		while(1) {
-			if (swap_task >= NR_TASKS) {
-				swap_task = 1;
+			if(!--limit) {
+				limit = nr_tasks - 1;
+				/* See if all processes are unswappable or
+				 * already swapped out.
+				 */
 				if (loop)
-					/* all processes are unswappable or already swapped out */
-					return 0;
+					goto out;
 				loop = 1;
 			}
-
-			p = task[swap_task];
-			if (p && p->swappable && p->mm->rss)
+			if (p->swappable && p->mm->rss)
 				break;
-
-			swap_task++;
+			if((p = p->next_task) == &init_task)
+				p = p->next_task;
 		}
+		skip_factor++;
 
-		/*
-		 * Determine the number of pages to swap from this process.
-		 */
+		/* Determine the number of pages to swap from this process. */
 		if (!p->swap_cnt) {
- 			/* Normalise the number of pages swapped by
+			/* Normalise the number of pages swapped by
 			   multiplying by (RSS / 1MB) */
 			p->swap_cnt = AGE_CLUSTER_SIZE(p->mm->rss);
 		}
 		if (!--p->swap_cnt)
-			swap_task++;
+			skip_factor++;
+		read_unlock(&tasklist_lock);
+
 		switch (swap_out_process(p, dma, wait)) {
-			case 0:
-				if (p->swap_cnt)
-					swap_task++;
-				break;
-			case 1:
-				return 1;
-			default:
-				break;
-		}
+		case 0:
+			if (p->swap_cnt)
+				skip_factor++;
+			break;
+		case 1:
+			return 1;
+		default:
+			break;
+		};
+
+		/* Whoever we swapped may not even exist now, in fact we cannot
+		 * assume anything about the list we were searching previously.
+		 */
+		read_lock(&tasklist_lock);
+		p = init_task.next_task;
+		i = skip_factor;
+		while(i--)
+			p = p->next_task;
 	}
+out:
+	read_unlock(&tasklist_lock);
 	return 0;
 }
 
@@ -369,7 +387,7 @@ int try_to_free_page(int priority, int dma, int wait)
 int kswapd(void *unused)
 {
 	int i;
-	char *revision="$Revision: 1.22 $", *s, *e;
+	char *revision="$Revision: 1.23 $", *s, *e;
 	
 	current->session = 1;
 	current->pgrp = 1;

@@ -36,9 +36,15 @@ int last_pid=0;
 /* SLAB cache for mm_struct's. */
 kmem_cache_t *mm_cachep;
 
+struct task_struct *pidhash[PIDHASH_SZ];
+spinlock_t pidhash_lock = SPIN_LOCK_UNLOCKED;
+
+struct task_struct **tarray_freelist = NULL;
+spinlock_t taskslot_lock = SPIN_LOCK_UNLOCKED;
+
 static inline int find_empty_process(void)
 {
-	int i;
+	struct task_struct **tslot;
 
 	if (nr_tasks >= NR_TASKS - MIN_TASKS_LEFT_FOR_ROOT) {
 		if (current->uid)
@@ -50,6 +56,7 @@ static inline int find_empty_process(void)
 		max_tasks--;	/* count the new process.. */
 		if (max_tasks < nr_tasks) {
 			struct task_struct *p;
+
 			read_lock(&tasklist_lock);
 			for_each_task (p) {
 				if (p->uid == current->uid)
@@ -61,10 +68,9 @@ static inline int find_empty_process(void)
 			read_unlock(&tasklist_lock);
 		}
 	}
-	for (i = 0 ; i < NR_TASKS ; i++) {
-		if (!task[i])
-			return i;
-	}
+	tslot = get_free_taskslot();
+	if(tslot)
+		return tslot - &task[0];
 	return -EAGAIN;
 }
 
@@ -297,8 +303,10 @@ int do_fork(unsigned long clone_flags, unsigned long usp, struct pt_regs *regs)
 #endif
 	p->lock_depth = 0;
 	p->start_time = jiffies;
-	task[nr] = p;
+	p->tarray_ptr = &task[nr];
+	*p->tarray_ptr = p;
 	SET_LINKS(p);
+	hash_pid(p);
 	nr_tasks++;
 
 	error = -ENOMEM;
@@ -350,7 +358,8 @@ bad_fork_cleanup:
 		__MOD_DEC_USE_COUNT(p->exec_domain->module);
 	if (p->binfmt && p->binfmt->module)
 		__MOD_DEC_USE_COUNT(p->binfmt->module);
-	task[nr] = NULL;
+	add_free_taskslot(p->tarray_ptr);
+	unhash_pid(p);
 	REMOVE_LINKS(p);
 	nr_tasks--;
 bad_fork_free_stack:
