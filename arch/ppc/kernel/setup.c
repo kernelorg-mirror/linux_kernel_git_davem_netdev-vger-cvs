@@ -1,5 +1,5 @@
 /*
- * $Id: setup.c,v 1.91 1998/07/02 23:20:40 cort Exp $
+ * $Id: setup.c,v 1.92 1998/07/08 21:05:57 geert Exp $
  * Common prep/pmac/chrp boot and setup code.
  */
 
@@ -597,7 +597,7 @@ identify_machine(unsigned long r3, unsigned long r4, unsigned long r5,
 	case _MACH_prep:
 		/* make a copy of residual data */
 		if ( r3 )
-			memcpy((void *)&res,(void *)(r3+KERNELBASE),
+			memcpy((void *)res,(void *)(r3+KERNELBASE),
 			       sizeof(RESIDUAL));
 		setup_pci_ptrs();
 		isa_io_base = PREP_ISA_IO_BASE;
