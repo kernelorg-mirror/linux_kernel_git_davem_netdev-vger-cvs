@@ -1,4 +1,4 @@
-/*  $Id: signal.c,v 1.62 1996-12-03 02:40:04 davem Exp $
+/*  $Id: signal.c,v 1.63 1996-12-03 06:27:28 miguel Exp $
  *  linux/arch/sparc/kernel/signal.c
  *
  *  Copyright (C) 1991, 1992  Linus Torvalds
@@ -67,6 +67,7 @@ struct signal_sframe {
  */
 
 struct new_signal_frame {
+	struct      sparc_stackf ss;
 	struct      reg_window sig_window;
 	__siginfo_t info;
 	unsigned    long __pad;
@@ -123,7 +124,7 @@ void do_new_sigreturn (struct pt_regs *regs)
 {
 	struct new_signal_frame *sf;
 	unsigned long up_psr;
-
+	
 	sf = (struct new_signal_frame *) regs->u_regs [UREG_FP];
 	/* 1. Make sure we are not getting garbage from the user */
 	if (verify_area (VERIFY_READ, sf, sizeof (*sf))){
