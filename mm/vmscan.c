@@ -5,7 +5,7 @@
  *
  *  Swap reorganised 29.12.95, Stephen Tweedie.
  *  kswapd added: 7.1.96  sct
- *  Version: $Id: vmscan.c,v 1.4.2.2 1996/01/20 18:22:47 linux Exp $
+ *  Version: $Id: vmscan.c,v 1.2 1996/02/25 07:04:33 davem Exp $
  */
 
 #include <linux/mm.h>
@@ -346,7 +346,7 @@ int try_to_free_page(int priority, unsigned long limit, int wait)
 			if (swap_out(i, limit, wait))
 				return 1;
 			state = 0;
-		} while(i--);
+		} while (i--);
 	}
 	return 0;
 }
@@ -359,7 +359,7 @@ int try_to_free_page(int priority, unsigned long limit, int wait)
 int kswapd(void *unused)
 {
 	int i;
-	char *revision="$Revision: 1.4.2.2 $", *s, *e;
+	char *revision="$Revision: 1.2 $", *s, *e;
 	
 	current->session = 1;
 	current->pgrp = 1;

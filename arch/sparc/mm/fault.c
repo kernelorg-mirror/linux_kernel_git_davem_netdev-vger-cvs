@@ -1,4 +1,4 @@
-/* $Id: fault.c,v 1.52 1996-01-28 02:09:09 davem Exp $
+/* $Id: fault.c,v 1.53 1996-03-01 07:16:17 davem Exp $
  * fault.c:  Page fault handlers for the Sparc.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -28,7 +28,7 @@
 extern struct sparc_phys_banks sp_banks[SPARC_PHYS_BANKS];
 extern int prom_node_root;
 
-extern void die_if_kernel(char *,struct pt_regs *,long);
+extern void die_if_kernel(char *,struct pt_regs *);
 
 struct linux_romvec *romvec;
 
@@ -185,12 +185,11 @@ bad_area:
 	} else
 		printk(KERN_ALERT "Unable to handle kernel paging request");
 	printk(" at virtual address %08lx\n",address);
-	printk("At PC %08lx nPC %08lx\n", (unsigned long) regs->pc,
-	       (unsigned long) regs->npc);
+	printk(KERN_ALERT "current->mm->context = %08lx\n",
+	       (unsigned long) current->mm->context);
 	printk(KERN_ALERT "current->mm->pgd = %08lx\n",
 	       (unsigned long) current->mm->pgd);
-	show_regs(regs);
-	panic("KERNAL FAULT");
+	die_if_kernel("Oops", regs);
 }
 
 /* This always deals with user addresses. */

@@ -427,6 +427,10 @@ static inline void exit_mm(void)
 	current->swappable = 0;
 	if (mm) {
 		if (!--mm->count) {
+			/* exit_mmap() cleans the mmu/cache, free_page_tables()
+			 * places us on the kernel page tables in case we
+			 * sleep before we are truly done with this task.
+			 */
 			exit_mmap(mm);
 			free_page_tables(current);
 			kfree(mm);

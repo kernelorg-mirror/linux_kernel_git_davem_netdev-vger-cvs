@@ -1,4 +1,4 @@
-/* $Id: entry.S,v 1.78 1996-02-20 07:44:58 davem Exp $
+/* $Id: entry.S,v 1.79 1996-03-01 07:15:54 davem Exp $
  * arch/sparc/kernel/entry.S:  Sparc trap low-level entry points.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -867,39 +867,57 @@ C_LABEL(sys_clone):
 	.align	4
 	.globl	linux_sparc_syscall
 linux_sparc_syscall:
-	/* Don't dork with %l7, it holds the pointer to the
-	 * system call vector table.  SAVE_ALL does not
-	 * modify its value.
+	/* While we are here trying to optimize our lives
+	 * away, handle the easy bogus cases like a
+	 * ni_syscall or sysnum > NR_SYSCALLS etc.
+	 * In the cases where we cannot optimize the
+	 * call inline we don't really lose anything
+	 * performance wise because we are doing here
+	 * things which we did anyway in the original
+	 * routine.  The only added complexity is a
+	 * bit test, compare, and branch to decide
+	 * if we need to save process state or not.
 	 */
+
+	/* XXX TODO: When we have ptrace working test
+	 * XXX       test for PF_TRACESYS in task flags.
+	 */
+
+	/* Direct access to user regs, must faster. */
+	cmp	%g1, NR_SYSCALLS
+	blu,a	1f
+	 sll	%g1, 2, %l4
+
+	b	syscall_is_too_hard
+	 set	C_LABEL(sys_ni_syscall), %l7
+
+1:
+	ld	[%l7 + %l4], %l7
+
+	/* If bit-1 is set, this is a "fast" syscall.
+	 * This is the _complete_ overhead of this optimization,
+	 * and we save ourselves a load, so it evens out to nothing.
+	 */
+	andcc	%l7, 0x1, %g0
+	be	syscall_is_too_hard
+	 andn	%l7, 0x1, %l7
+
+	jmpl	%l7, %g0
+	 nop
+
+	.globl	syscall_is_too_hard
+syscall_is_too_hard:
 	rd	%wim, %l3
 	SAVE_ALL
 
 	wr	%l0, PSR_ET, %psr
 	WRITE_PAUSE
 
-#if 0
-	call	C_LABEL(syscall_trace_entry)
-	add	%sp, REGWIN_SZ, %o0
-#endif
-
-	ld	[%sp + REGWIN_SZ + PT_G1], %g1
-	cmp	%g1, NR_SYSCALLS
-	blu,a	1f
-	 sll	%g1, 0x2, %g1
-
-	set	C_LABEL(sys_ni_syscall), %l6
-	b	2f
-	 nop
-
-1:
-	/* Syscall table ptr is in %l7. */
-	ld	[%l7 + %g1], %l6	! load up ptr to syscall handler
-
 2:
 	ldd	[%sp + REGWIN_SZ + PT_I0], %o0
 	st	%o0, [%sp + REGWIN_SZ + PT_G0]	! for restarting syscalls
 	ldd	[%sp + REGWIN_SZ + PT_I2], %o2
-	call	%l6
+	call	%l7
 	 ldd	[%sp + REGWIN_SZ + PT_I4], %o4
 
 scall_store_args:

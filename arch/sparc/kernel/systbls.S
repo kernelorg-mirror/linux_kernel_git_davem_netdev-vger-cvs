@@ -1,4 +1,4 @@
-/* $Id: systbls.S,v 1.28 1996-01-24 02:33:02 davem Exp $
+/* $Id: systbls.S,v 1.29 1996-03-01 07:16:02 davem Exp $
  * systbls.S: System call entry point tables for OS compatability.
  *            The native Linux system call table lives here also.
  *
@@ -10,6 +10,30 @@
  */
 
 #include <asm/cprefix.h>
+
+	/* READ THIS BEFORE DICKING WITH THIS TABLE...
+	 *
+	 * The format of these entries is kind of peculiar
+	 * to optimize non-blocking easy syscalls.  If
+	 * it is a difficult call or it will sleep the entry
+	 * is just to word aligned address of the function
+	 * routine to call.  If the lowest bit of the entry
+	 * is set then (entry & ~1) is the address of the low
+	 * in-trap-window assembler routine which will handle
+	 * the system call at the lowest possible level.  For
+	 * these low level optimized routines no state is saved
+	 * at all and the usual restrictions reply.  Act as
+	 * if you got called directly from the trap table.
+	 * Some of these optimized routines try really hard
+	 * to get around a state save, if you run into trouble
+	 * you can still survive by branching to the label
+	 * syscall_is_too_hard which is in entry.S  If you
+	 * have to back out like this you _must_ preserve the
+	 * value of %l0, %l1, %l2, and %l7 when you were called
+	 * so be _careful_.
+	 */
+
+#define LOWSYS(func) (CONCAT(func, _low) + 1)
 
 	.data
 	.align 4
@@ -114,27 +138,27 @@ C_LABEL(sys_call_table):
 	.globl C_LABEL(sunos_sys_table)
 C_LABEL(sunos_sys_table):
 /*0*/	.long C_LABEL(sunos_indir), C_LABEL(sys_exit), C_LABEL(sys_fork)
-	.long C_LABEL(sys_read), C_LABEL(sys_write), C_LABEL(sys_open)
+	.long C_LABEL(sys_read), LOWSYS(write), C_LABEL(sys_open)
 	.long C_LABEL(sys_close), C_LABEL(sunos_wait4), C_LABEL(sys_creat)
 	.long C_LABEL(sys_link), C_LABEL(sys_unlink), C_LABEL(sunos_execv)
 	.long C_LABEL(sys_chdir), C_LABEL(sunos_nosys), C_LABEL(sys_mknod)
 	.long C_LABEL(sys_chmod), C_LABEL(sys_chown), C_LABEL(sunos_brk)
-	.long C_LABEL(sunos_nosys), C_LABEL(sys_lseek), C_LABEL(sunos_getpid)
+	.long C_LABEL(sunos_nosys), C_LABEL(sys_lseek), LOWSYS(sunosgetpid)
 	.long C_LABEL(sunos_nosys), C_LABEL(sunos_nosys), C_LABEL(sunos_nosys)
-	.long C_LABEL(sunos_getuid), C_LABEL(sunos_nosys), C_LABEL(sunos_nosys)
+	.long LOWSYS(sunosgetuid), C_LABEL(sunos_nosys), C_LABEL(sunos_nosys)
 	.long C_LABEL(sunos_nosys), C_LABEL(sunos_nosys), C_LABEL(sunos_nosys)
 	.long C_LABEL(sunos_nosys), C_LABEL(sunos_nosys), C_LABEL(sunos_nosys)
 	.long C_LABEL(sys_access), C_LABEL(sunos_nosys), C_LABEL(sunos_nosys)
 	.long C_LABEL(sys_sync), C_LABEL(sys_kill), C_LABEL(sys_newstat)
 	.long C_LABEL(sunos_nosys), C_LABEL(sys_newlstat), C_LABEL(sys_dup)
 	.long C_LABEL(sys_pipe), C_LABEL(sunos_nosys), C_LABEL(sys_profil)
-	.long C_LABEL(sunos_nosys), C_LABEL(sunos_nosys), C_LABEL(sunos_getgid)
+	.long C_LABEL(sunos_nosys), C_LABEL(sunos_nosys), LOWSYS(sunosgetgid)
 	.long C_LABEL(sunos_nosys), C_LABEL(sunos_nosys)
 /*50*/	.long C_LABEL(sunos_nosys), C_LABEL(sys_acct), C_LABEL(sunos_nosys)
-	.long C_LABEL(sunos_mctl), C_LABEL(sunos_ioctl), C_LABEL(sys_reboot)
+	.long LOWSYS(sunosmctl), C_LABEL(sunos_ioctl), C_LABEL(sys_reboot)
 	.long C_LABEL(sunos_nosys), C_LABEL(sys_symlink), C_LABEL(sys_readlink)
-	.long C_LABEL(sys_execve), C_LABEL(sys_umask), C_LABEL(sys_chroot)
-	.long C_LABEL(sys_newfstat), C_LABEL(sunos_nosys), C_LABEL(sys_getpagesize)
+	.long C_LABEL(sys_execve), LOWSYS(umask), C_LABEL(sys_chroot)
+	.long C_LABEL(sys_newfstat), C_LABEL(sunos_nosys), LOWSYS(getpagesize)
 	.long C_LABEL(sys_msync), C_LABEL(sys_vfork), C_LABEL(sunos_nosys)
 	.long C_LABEL(sunos_nosys), C_LABEL(sunos_sbrk), C_LABEL(sunos_sstk)
 	.long C_LABEL(sunos_mmap), C_LABEL(sunos_vadvise), C_LABEL(sys_munmap)
@@ -143,14 +167,14 @@ C_LABEL(sunos_sys_table):
 	.long C_LABEL(sys_setgroups), C_LABEL(sys_getpgrp), C_LABEL(sunos_setpgrp)
 	.long C_LABEL(sys_setitimer), C_LABEL(sunos_nosys), C_LABEL(sys_swapon)
 	.long C_LABEL(sys_getitimer), C_LABEL(sys_gethostname), C_LABEL(sys_sethostname)
-	.long C_LABEL(sunos_getdtablesize), C_LABEL(sys_dup2), C_LABEL(sunos_nop)
-	.long C_LABEL(sys_fcntl), C_LABEL(sunos_select), C_LABEL(sunos_nop)
+	.long LOWSYS(sunosgdtsize), C_LABEL(sys_dup2), LOWSYS(sunosnop)
+	.long C_LABEL(sys_fcntl), C_LABEL(sunos_select), LOWSYS(sunosnop)
 	.long C_LABEL(sys_fsync), C_LABEL(sys_setpriority), C_LABEL(sys_socket)
 	.long C_LABEL(sys_connect), C_LABEL(sys_accept)
 /*100*/	.long C_LABEL(sys_getpriority), C_LABEL(sys_send), C_LABEL(sys_recv)
 	.long C_LABEL(sunos_nosys), C_LABEL(sys_bind), C_LABEL(sys_setsockopt)
 	.long C_LABEL(sys_listen), C_LABEL(sunos_nosys), C_LABEL(sys_sigaction)
-	.long C_LABEL(sunos_sigblock), C_LABEL(sunos_sigsetmask), C_LABEL(sys_sigpause)
+	.long LOWSYS(sunossblock), LOWSYS(sunossmask), C_LABEL(sys_sigpause)
 	.long C_LABEL(sys_sigstack), C_LABEL(sys_recvmsg), C_LABEL(sys_sendmsg)
 	.long C_LABEL(sunos_nosys), C_LABEL(sys_gettimeofday), C_LABEL(sys_getrusage)
 	.long C_LABEL(sys_getsockopt), C_LABEL(sunos_nosys), C_LABEL(sys_readv)

@@ -1,4 +1,4 @@
-/* $Id: psr.h,v 1.9 1996-01-10 21:00:09 davem Exp $
+/* $Id: psr.h,v 1.10 1996-03-01 07:20:57 davem Exp $
  * psr.h: This file holds the macros for masking off various parts of
  *        the processor status register on the Sparc. This is valid
  *        for Version 8. On the V9 this is renamed to the PSTATE
@@ -33,6 +33,8 @@
 #define PSR_N       0x00800000         /* negative bit               */
 #define PSR_VERS    0x0f000000         /* cpu-version field          */
 #define PSR_IMPL    0xf0000000         /* cpu-implementation field   */
+
+#ifdef __KERNEL__
 
 #ifndef __ASSEMBLY__
 /* Get the %psr register. */
@@ -70,5 +72,7 @@ extern inline unsigned int get_fsr(void)
 }
 
 #endif /* !(__ASSEMBLY__) */
+
+#endif /* (__KERNEL__) */
 
 #endif /* !(__LINUX_SPARC_PSR_H) */

@@ -1,4 +1,4 @@
-/* $Id: asi.h,v 1.12 1996-01-10 20:59:53 davem Exp $ */
+/* $Id: asi.h,v 1.13 1996-03-01 07:20:51 davem Exp $ */
 #ifndef _SPARC_ASI_H
 #define _SPARC_ASI_H
 
@@ -97,7 +97,7 @@
 /* This is ROSS HyperSparc only. */
 #define ASI_M_FLUSH_IWHOLE 0x31   /* Flush entire ICACHE; wo, ss */
 
-/* Tsunami i/d cache flash clear. */
+/* Tsunami/Viking i/d cache flash clear. */
 #define ASI_M_IC_FLCLEAR   0x36
 #define ASI_M_DC_FLCLEAR   0x37
 

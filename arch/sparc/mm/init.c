@@ -1,4 +1,4 @@
-/*  $Id: init.c,v 1.32 1996-02-11 00:42:22 davem Exp $
+/*  $Id: init.c,v 1.33 1996-03-01 07:16:20 davem Exp $
  *  linux/arch/sparc/mm/init.c
  *
  *  Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -157,6 +157,10 @@ extern void srmmu_test_wp(void);
 
 struct cache_palias *sparc_aliases;
 
+extern int min_free_pages;
+extern int free_pages_low;
+extern int free_pages_high;
+
 void mem_init(unsigned long start_mem, unsigned long end_mem)
 {
 	int codepages = 0;
@@ -207,6 +211,12 @@ void mem_init(unsigned long start_mem, unsigned long end_mem)
 	       tmp2 >> 10,
 	       codepages << (PAGE_SHIFT-10),
 	       datapages << (PAGE_SHIFT-10));
+
+	min_free_pages = nr_free_pages >> 7;
+	if(min_free_pages < 16)
+		min_free_pages = 16;
+	free_pages_low = min_free_pages + (min_free_pages >> 1);
+	free_pages_high = min_free_pages + min_free_pages;
 
 	switch(sparc_cpu_model) {
 	case sun4c:

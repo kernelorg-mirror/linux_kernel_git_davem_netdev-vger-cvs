@@ -74,7 +74,8 @@ dvma_init(struct linux_sbus *sbus, unsigned long memory_start)
 		prom_apply_sbus_ranges(dma->SBus_dev->reg_addrs, 0x1);
 		dma->regs = (struct sparc_dma_registers *)
 			sparc_alloc_io (dma->SBus_dev->reg_addrs[0].phys_addr, 0,
-					PAGE_SIZE, "dma", 0x0, 0x0);
+					PAGE_SIZE, "dma",
+					dma->SBus_dev->reg_addrs[0].which_io, 0x0);
 
 		dma->node = dma->SBus_dev->prom_node;
 		dma->running=0;      /* No tranfers going on as of yet */

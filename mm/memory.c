@@ -184,7 +184,6 @@ int new_page_tables(struct task_struct * tsk)
 	page_dir = pgd_offset(&init_mm, 0);
 	memcpy(new_pg + USER_PTRS_PER_PGD, page_dir + USER_PTRS_PER_PGD,
 	       (PTRS_PER_PGD - USER_PTRS_PER_PGD) * sizeof (pgd_t));
-	invalidate_mm(tsk->mm);
 	SET_PAGE_DIR(tsk, new_pg);
 	tsk->mm->pgd = new_pg;
 	return 0;
@@ -300,9 +299,6 @@ int copy_page_range(struct mm_struct *dst, struct mm_struct *src,
 			break;
 		address = (address + PGDIR_SIZE) & PGDIR_MASK;
 	}
-	/* Note that the src ptes get c-o-w treatment, so they change too. */
-	invalidate_range(src, vma->vm_start, vma->vm_end);
-	invalidate_range(dst, vma->vm_start, vma->vm_end);
 	return error;
 }
 
@@ -431,6 +427,7 @@ int zeromap_page_range(unsigned long address, unsigned long size, pgprot_t prot)
 {
 	int error = 0;
 	pgd_t * dir;
+	unsigned long beg = address;
 	unsigned long end = address + size;
 	pte_t zero_pte;
 
@@ -447,7 +444,7 @@ int zeromap_page_range(unsigned long address, unsigned long size, pgprot_t prot)
 		address = (address + PGDIR_SIZE) & PGDIR_MASK;
 		dir++;
 	}
-	invalidate_range(current->mm, end - size, end);
+	invalidate_range(current->mm, beg, end);
 	return error;
 }
 
@@ -503,6 +500,7 @@ int remap_page_range(unsigned long from, unsigned long offset, unsigned long siz
 {
 	int error = 0;
 	pgd_t * dir;
+	unsigned long beg = from;
 	unsigned long end = from + size;
 
 	offset -= from;
@@ -518,7 +516,7 @@ int remap_page_range(unsigned long from, unsigned long offset, unsigned long siz
 		from = (from + PGDIR_SIZE) & PGDIR_MASK;
 		dir++;
 	}
-	invalidate_range(current->mm, from - size, from);
+	invalidate_range(current->mm, beg, from);
 	return error;
 }
 
@@ -572,6 +570,7 @@ int io_remap_page_range(unsigned long from, unsigned long offset, unsigned long 
 {
 	int error = 0;
 	pgd_t * dir;
+	unsigned long beg = from;
 	unsigned long end = from + size;
 
 	pgprot_val(prot) = pg_iobits;
@@ -588,7 +587,7 @@ int io_remap_page_range(unsigned long from, unsigned long offset, unsigned long 
 		from = (from + PGDIR_SIZE) & PGDIR_MASK;
 		dir++;
 	}
-	invalidate_range(current->mm, from - size, from);
+	invalidate_range(current->mm, beg, from);
 	return error;
 }
 #endif /* __sparc__ */
@@ -885,6 +884,7 @@ void vmtruncate(struct inode * inode, unsigned long offset)
 		/* mapping wholly truncated? */
 		if (mpnt->vm_offset >= offset) {
 			zap_page_range(mpnt->vm_mm, start, len);
+			invalidate_range(mpnt->vm_mm, start, mpnt->vm_end);
 			continue;
 		}
 		/* mapping wholly unaffected? */
@@ -899,6 +899,7 @@ void vmtruncate(struct inode * inode, unsigned long offset)
 			start = (start + ~PAGE_MASK) & PAGE_MASK;
 		}
 		zap_page_range(mpnt->vm_mm, start, len);
+		invalidate_range(mpnt->vm_mm, start, mpnt->vm_end);
 	} while ((mpnt = mpnt->vm_next_share) != inode->i_mmap);
 }
 

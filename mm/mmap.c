@@ -208,18 +208,13 @@ unsigned long get_unmapped_area(unsigned long addr, unsigned long len)
 		addr = TASK_SIZE / 3;
 	addr = PAGE_ALIGN(addr);
 
-	for (vmm = current->mm->mmap; ; vmm = vmm->vm_next) {
+	for (vmm = find_vma(current, addr); ; vmm = vmm->vm_next) {
+		/* At this point:  (!vmm || addr < vmm->vm_end). */
 		if (TASK_SIZE - len < addr)
 			return 0;
-		if (!vmm)
+		if (!vmm || addr + len <= vmm->vm_start)
 			return addr;
-		if (addr > vmm->vm_end)
-			continue;
-		if (addr + len > vmm->vm_start) {
-			addr = vmm->vm_end;
-			continue;
-		}
-		return addr;
+		addr = vmm->vm_end;
 	}
 }
 
@@ -747,11 +742,13 @@ int do_munmap(unsigned long addr, size_t len)
 		if (mpnt->vm_ops && mpnt->vm_ops->unmap)
 			mpnt->vm_ops->unmap(mpnt, st, end-st);
 		zap_page_range(current->mm, st, end-st);
+		invalidate_range(current->mm, st, end);
 		unmap_fixup(mpnt, st, end-st);
 		kfree(mpnt);
 	}
 
 	zap_page_range(current->mm, addr, len);
+	invalidate_range(current->mm, addr, addr + len);
 	return 0;
 }
 
@@ -791,6 +788,8 @@ void exit_mmap(struct mm_struct * mm)
 		kfree(mpnt);
 		mpnt = next;
 	}
+	/* Flush mm instance. */
+	invalidate_mm(mm);
 }
 
 /*

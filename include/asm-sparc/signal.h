@@ -1,6 +1,8 @@
-/* $Id: signal.h,v 1.16 1995-11-27 03:21:42 davem Exp $ */
+/* $Id: signal.h,v 1.17 1996-03-01 07:21:02 davem Exp $ */
 #ifndef _ASMSPARC_SIGNAL_H
 #define _ASMSPARC_SIGNAL_H
+
+#include <asm/sigcontext.h>
 
 /* On the Sparc the signal handlers get passed a 'sub-signal' code
  * for certain signal types, which we document here.

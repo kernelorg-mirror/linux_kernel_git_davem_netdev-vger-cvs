@@ -1,4 +1,4 @@
-/* $Id: time.c,v 1.6 1996-02-15 09:12:11 davem Exp $
+/* $Id: time.c,v 1.7 1996-03-01 07:16:05 davem Exp $
  * linux/arch/sparc/kernel/time.c
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -124,7 +124,7 @@ static void clock_probe(void)
 			mstk48t02_regs = (struct mostek48t02 *) 
 				sparc_alloc_io((void *) clk_reg[0].phys_addr,
 					       (void *) 0, sizeof(*mstk48t02_regs),
-					       "clock", 0x0, 0x0);
+					       "clock", clk_reg[0].which_io, 0x0);
 			mstk48t08_regs = 0;  /* To catch weirdness */
 			break;
 		}
@@ -141,7 +141,7 @@ static void clock_probe(void)
 			mstk48t08_regs = (struct mostek48t08 *)
 				sparc_alloc_io((void *) clk_reg[0].phys_addr,
 					       (void *) 0, sizeof(*mstk48t08_regs),
-					       "clock", 0x0, 0x0);
+					       "clock", clk_reg[0].which_io, 0x0);
 
 			mstk48t02_regs = &mstk48t08_regs->regs;
 			break;
@@ -170,6 +170,11 @@ static void clock_probe(void)
 		master_l10_limit = &(sun4c_timers->timer_limit10);
 		master_l10_counter = &(sun4c_timers->cur_count10);
 	} else {
+		/* XXX FIx this SHIT... UP and MP sun4m configurations
+		 * XXX have completely different layouts for the counter
+		 * XXX registers. AIEEE!!!
+		 */
+
 		int reg_count;
 		struct linux_prom_registers cnt_regs[PROMREG_MAX];
 		volatile unsigned long *real_limit;

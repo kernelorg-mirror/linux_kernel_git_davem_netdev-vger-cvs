@@ -1,4 +1,4 @@
-/* $Id: srmmu.c,v 1.33 1996-02-24 04:17:43 davem Exp $
+/* $Id: srmmu.c,v 1.34 1996-03-01 07:16:23 davem Exp $
  * srmmu.c:  SRMMU specific routines for memory management.
  *
  * Copyright (C) 1995 David S. Miller  (davem@caip.rutgers.edu)
@@ -24,6 +24,7 @@
 #include <asm/viking.h>
 #include <asm/ross.h>
 #include <asm/tsunami.h>
+#include <asm/swift.h>
 
 enum mbus_module srmmu_modtype;
 unsigned int hwbug_bitmask;
@@ -368,23 +369,187 @@ static pgd_t *srmmu_pgd_alloc(void)
 	srmmu_flush_whole_tlb();
 }
 static void tsunami_invalidate_mm(struct mm_struct *mm)
-{ tsunami_invalidate_all(); }
+{
+	tsunami_invalidate_all();
+}
+
 static void tsunami_invalidate_range(struct mm_struct *mm, unsigned long start, unsigned long end)
-{ tsunami_invalidate_all(); }
+{
+	tsunami_invalidate_all();
+}
+
 static void tsunami_invalidate_page(struct vm_area_struct *vmp, unsigned long page)
-{ tsunami_invalidate_all(); }
+{
+	tsunami_invalidate_all();
+}
 
-/* Swift invalidates. */
-static inline void swift_invalidate_all(void) { }
-static void swift_invalidate_mm(struct mm_struct *mm) { }
-static void swift_invalidate_range(struct mm_struct *mm, unsigned long start, unsigned long end) { }
-static void swift_invalidate_page(struct vm_area_struct *vmp, unsigned long page) { }
+/* Swift invalidates.  It has the recommended SRMMU specification flushing
+ * facilities, so we can do things in a more fine grained fashion than we
+ * could on the tsunami.  Let's watch out for HARDWARE BUGS...
+ */
+static inline void swift_invalidate_all(void)
+{
+	unsigned long addr = 0;
 
-/* Viking invalidates. */
-static inline void viking_invalidate_all(void) { }
-static void viking_invalidate_mm(struct mm_struct *mm) { }
-static void viking_invalidate_range(struct mm_struct *mm, unsigned long start, unsigned long end) { }
-static void viking_invalidate_page(struct vm_area_struct *vmp, unsigned long page) { }
+	/* Invalidate all cache tags */
+	for(addr = 0; addr < (PAGE_SIZE << 2); addr += 16) {
+		swift_inv_insn_tag(addr); /* whiz- */
+		swift_inv_data_tag(addr); /* bang */
+	}
+	srmmu_flush_whole_tlb();
+}
+
+static void swift_invalidate_mm(struct mm_struct *mm)
+{
+	unsigned long flags;
+	int cc, ncc = mm->context;
+
+	if(ncc == NO_CONTEXT)
+		return;
+
+	/* have context will travel... */
+	save_flags(flags); cli();
+	cc = srmmu_get_context();
+	if(cc != ncc)
+		srmmu_set_context(ncc);
+
+	swift_flush_context(); /* POOF! */
+	srmmu_flush_tlb_ctx(); /* POW! */
+
+	if(cc != ncc)
+		srmmu_set_context(cc);
+	restore_flags(flags);
+}
+
+static void swift_invalidate_range(struct mm_struct *mm, unsigned long start, unsigned long end)
+{
+	unsigned long flags, addr;
+	int cc, ncc = mm->context;
+
+	if(ncc == NO_CONTEXT)
+		return;
+
+	save_flags(flags); cli();
+	cc = srmmu_get_context();
+	if(cc != ncc)
+		srmmu_set_context(ncc);
+
+	/* XXX Inefficient, we don't do the best we can... XXX */
+	addr = start & SRMMU_PGDIR_MASK;
+	while(addr < end) {
+		swift_flush_region(addr);
+		srmmu_flush_tlb_region(addr);
+		addr += SRMMU_PGDIR_SIZE;
+	}
+
+	if(cc != ncc)
+		srmmu_set_context(cc);
+	restore_flags(flags);
+}
+
+static void swift_invalidate_page(struct vm_area_struct *vmp, unsigned long page)
+{
+	unsigned long flags;
+	int cc, ncc = vmp->vm_mm->context;
+
+	if(ncc == NO_CONTEXT)
+		return;
+
+	save_flags(flags); cli();
+	cc = srmmu_get_context();
+	if(cc != ncc)
+		srmmu_set_context(ncc);
+
+	swift_flush_page(page);
+	srmmu_flush_tlb_page(page);
+
+	if(cc != ncc)
+		srmmu_set_context(cc);
+	restore_flags(flags);
+}
+
+/* Viking invalidates.  For Sun's mainline MBUS processor it is pretty much
+ * a crappy mmu.  The on-chip I&D caches only have full flushes, no fine
+ * grained cache invalidations.  It only has these "flash clear" things
+ * just like the MicroSparcI.
+ *
+ * XXX need to handle SMP broadcast invalidations! XXX
+ */
+static inline void viking_invalidate_all(void)
+{
+	viking_flush_icache();
+	viking_flush_dcache();
+	srmmu_flush_whole_tlb();
+}
+static void viking_invalidate_mm(struct mm_struct *mm)
+{
+	unsigned long flags;
+	int cc, ncc = mm->context;
+
+	if(ncc == NO_CONTEXT)
+		return;
+
+	save_flags(flags); cli();
+	cc = srmmu_get_context();
+	if(cc != ncc)
+		srmmu_set_context(ncc);
+
+	viking_flush_icache();
+	viking_flush_dcache();
+	srmmu_flush_tlb_ctx();
+
+	if(cc != ncc)
+		srmmu_set_context(cc);
+	restore_flags(flags);
+}
+
+static void viking_invalidate_range(struct mm_struct *mm, unsigned long start, unsigned long end)
+{
+	unsigned long flags, addr;
+	int cc, ncc = mm->context;
+
+	if(ncc == NO_CONTEXT)
+		return;
+
+	save_flags(flags); cli();
+	cc = srmmu_get_context();
+	if(cc != ncc)
+		srmmu_set_context(ncc);
+
+	/* XXX Inefficient, we don't do the best we can... XXX */
+	viking_flush_icache();
+	viking_flush_dcache();
+	addr = start & SRMMU_PGDIR_MASK;
+	while(addr < end) {
+		srmmu_flush_tlb_region(addr);
+		addr += SRMMU_PGDIR_SIZE;
+	}
+
+	if(cc != ncc)
+		srmmu_set_context(cc);
+	restore_flags(flags);
+}
+static void viking_invalidate_page(struct vm_area_struct *vmp, unsigned long page)
+{
+	unsigned long flags;
+	int cc, ncc = vmp->vm_mm->context;
+
+	if(ncc == NO_CONTEXT)
+		return;
+
+	save_flags(flags); cli();
+	cc = srmmu_get_context();
+	if(cc != ncc)
+		srmmu_set_context(ncc);
+
+	viking_flush_icache();
+	viking_flush_dcache();
+	srmmu_flush_tlb_page(page);
+
+	if(cc != ncc)
+		srmmu_set_context(cc);
+	restore_flags(flags);
+}
 
 /* Cypress invalidates. */
 static inline void cypress_invalidate_all(void) { }
@@ -401,7 +566,6 @@ static void hypersparc_invalidate_page(struct vm_area_struct *vmp, unsigned long
 static void srmmu_set_pte(pte_t *ptep, pte_t pteval)
 {
 	srmmu_set_entry(ptep, pte_val(pteval));
-	srmmu_flush_whole_tlb();
 }
 
 static void srmmu_quick_kernel_fault(unsigned long address)
@@ -447,7 +611,6 @@ static void srmmu_switch_to_context(struct task_struct *tsk)
 	if(tsk->mm->context == NO_CONTEXT) {
 		alloc_context(tsk->mm);
 		srmmu_ctxd_set(&srmmu_context_table[tsk->mm->context], tsk->mm->pgd);
-		srmmu_flush_whole_tlb();
 	}
 	srmmu_set_context(tsk->mm->context);
 }
@@ -465,6 +628,12 @@ void srmmu_mapioaddr(unsigned long physaddr, unsigned long virt_addr, int bus_ty
 	pmdp = srmmu_pmd_offset(pgdp, virt_addr);
 	ptep = srmmu_pte_offset(pmdp, virt_addr);
 	tmp = (physaddr >> 4) | SRMMU_ET_PTE;
+
+	/* I need to test whether this is consistant over all
+	 * sun4m's.  The bus_type represents the upper 4 bits of
+	 * 36-bit physical address on the I/O space lines...
+	 */
+	tmp |= (bus_type << 28);
 	if(rdonly)
 		tmp |= SRMMU_PRIV_RDONLY;
 	else
@@ -532,7 +701,7 @@ unsigned long iommu_init(int iommund, unsigned long memory_start,
 	prom_getproperty(iommund, "reg", (void *) iommu_promregs, sizeof(iommu_promregs));
 	iommu->regs = (struct iommu_regs *)
 		sparc_alloc_io(iommu_promregs[0].phys_addr, 0, (PAGE_SIZE * 3),
-			       "IOMMU registers", 0x0, 0x0);
+			       "IOMMU registers", iommu_promregs[0].which_io, 0x0);
 	if(!iommu->regs)
 		panic("Cannot map IOMMU registers.");
 	impl = (iommu->regs->control & IOMMU_CTRL_IMPL) >> 28;
@@ -873,7 +1042,6 @@ static void srmmu_exit_hook(void)
 
 	if(mm->context != NO_CONTEXT) {
 		srmmu_ctxd_set(&srmmu_context_table[mm->context], swapper_pg_dir);
-		srmmu_flush_whole_tlb();
 		ctx_old = ctx_list_pool + mm->context;
 		remove_from_ctx_list(ctx_old);
 		add_to_free_ctxlist(ctx_old);
@@ -888,7 +1056,6 @@ srmmu_flush_hook(void)
 		alloc_context(current->mm);
 		srmmu_ctxd_set(&srmmu_context_table[current->mm->context], current->mm->pgd);
 		srmmu_set_context(current->mm->context);
-		invalidate_all();
 	}
 }
 
@@ -957,7 +1124,8 @@ void init_cypress_605(unsigned long mrev)
 #define SWIFT_REVISION_ADDR  0x10003000
 void init_swift(void)
 {
-	unsigned long swift_rev;
+	unsigned long swift_rev, addr;
+	unsigned long mreg = srmmu_get_mmureg();
 
 	prom_printf("Swift MMU detected.\n");
 	__asm__ __volatile__("lda [%1] %2, %0\n\t"
@@ -971,25 +1139,71 @@ void init_swift(void)
 	case 0x30:
 		srmmu_modtype = Swift_lots_o_bugs;
 		hwbug_bitmask |= (HWBUG_KERN_ACCBROKEN | HWBUG_KERN_CBITBROKEN);
+		/* Gee george, I wonder why Sun is so hush hush about
+		 * this hardware bug... really braindamage stuff going
+		 * on here.  However I think we can find a way to avoid
+		 * all of the workaround overhead under Linux.  Basically,
+		 * any page fault can cause kernel pages to become user
+		 * accessible (the mmu gets confused and clears some of
+		 * the ACC bits in kernel ptes).  Aha, sounds pretty
+		 * horrible eh?  But wait, after extensive testing it appears
+		 * that if you use pgd_t level large kernel pte's (like the
+		 * 4MB pages on the Pentium) the bug does not get tripped
+		 * at all.  This avoids almost all of the major overhead.
+		 * Welcome to a world where your vendor tells you to,
+		 * "apply this kernel patch" instead of "sorry for the
+		 * broken hardware, send it back and we'll give you
+		 * properly functioning parts"
+		 */
 		break;
 	case 0x25:
 	case 0x31:
 		srmmu_modtype = Swift_bad_c;
 		hwbug_bitmask |= HWBUG_KERN_CBITBROKEN;
+		/* You see Sun allude to this hardware bug but never
+		 * admit things directly, they'll say things like,
+		 * "the Swift chip cache problems" or similar.
+		 */
 		break;
 	default:
 		srmmu_modtype = Swift_ok;
 		break;
 	};
-	/* We leave the mmu-reg alone on the swift. */
+	/* Clear any crap from the cache or else... */
+	for(addr = 0; addr < (PAGE_SIZE * 4); addr += 16) {
+		swift_inv_insn_tag(addr); /* whiz- */
+		swift_inv_data_tag(addr); /* bang */
+	}
+	mreg |= (SWIFT_IE | SWIFT_DE); /* I & D caches on */
+
+	/* The Swift branch folding logic is completely broken.  At
+	 * trap time, if things are just right, if can mistakedly
+	 * thing that a trap is coming from kernel mode when in fact
+	 * it is coming from user mode (it misexecutes the branch in
+	 * the trap code).  So you see things like crashme completely
+	 * hosing your machine which is completely unacceptable.  Turn
+	 * this crap off... nice job Fujitsu.
+	 */
+	mreg &= ~(SWIFT_BF);
+	srmmu_set_mmureg(mreg);
+
 	invalidate_all = swift_invalidate_all;
 	invalidate_mm = swift_invalidate_mm;
 	invalidate_page = swift_invalidate_page;
 	invalidate_range = swift_invalidate_range;
+
+	/* Are you now convinced that the Swift is one of the
+	 * biggest VLSI abortions of all time?  Bravo Fujitsu!
+	 */
 }
 
 void init_tsunami(unsigned long mreg)
 {
+	/* Tsunami's pretty sane, Sun and TI actually got it
+	 * somewhat right this time.  Fujitsu should have
+	 * taken some lessons from them.
+	 */
+
 	prom_printf("Tsunami MMU detected.\n");
 	srmmu_modtype = Tsunami;
 	tsunami_invalidate_icache();
@@ -1007,18 +1221,33 @@ void init_viking(unsigned long psr_vers, unsigned long mod_rev)
 {
 	unsigned long mreg = srmmu_get_mmureg();
 
+	/* Ahhh, the viking.  SRMMU VLSI abortion number two... */
+
 	prom_printf("Viking MMU detected.\n");
 	if(!psr_vers && ! mod_rev) {
 		srmmu_modtype = Viking_12;
 		hwbug_bitmask |= (HWBUG_MODIFIED_BITROT | HWBUG_PC_BADFAULT_ADDR);
+
+		/* On a fault, the chip gets entirely confused.  It will
+		 * do one of two things.  Either it will set the modified
+		 * bit for a read-only page (!!!) or it will improperly
+		 * report a fault when a dcti/loadstore sequence is the
+		 * last two instructions on a page.  Oh baby...
+		 */
 	} else {
 		if(psr_vers) {
 			srmmu_modtype = Viking_2x;
-			hwbug_bitmask |= HWBUG_PC_BADFAULT_ADDR;
+			hwbug_bitmask |= HWBUG_PC_BADFAULT_ADDR; /* see above */
 		} else {
 			if(mod_rev == 1) {
 				srmmu_modtype = Viking_30;
 				hwbug_bitmask |= HWBUG_PACINIT_BITROT;
+
+				/* At boot time the physical cache
+				 * has cherry bombs in it, so you
+				 * have to scrape it by hand before
+				 * enabling it.  Nice CAD tools guys.
+				 */
 			} else {
 				if(mod_rev < 8)
 					srmmu_modtype = Viking_35;
@@ -1027,6 +1256,9 @@ void init_viking(unsigned long psr_vers, unsigned long mod_rev)
 			}
 		}
 	}
+	/* XXX Dave, play with the MXCC you pinhead XXX */
+	viking_flush_icache();
+	viking_flush_dcache();
 	mreg |= (VIKING_DCENABLE | VIKING_ICENABLE | VIKING_SBENABLE |
 		 VIKING_TCENABLE | VIKING_DPENABLE);
 	srmmu_set_mmureg(mreg);

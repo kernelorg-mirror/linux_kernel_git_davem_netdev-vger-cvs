@@ -1,4 +1,4 @@
-/* $Id: sys_sunos.c,v 1.32 1996-02-09 23:51:34 davem Exp $
+/* $Id: sys_sunos.c,v 1.33 1996-03-01 07:16:00 davem Exp $
  * sys_sunos.c: SunOS specific syscall compatability support.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -42,24 +42,18 @@
 
 static unsigned long get_sparc_unmapped_area(unsigned long len)
 {
-	unsigned long addr;
+	unsigned long addr = 0xE8000000UL;
 	struct vm_area_struct * vmm;
 
 	if (len > TASK_SIZE)
 		return 0;
-	addr = 0xE8000000UL;    /* To make it work on a sun4c. */
-	for (vmm = current->mm->mmap; ; vmm = vmm->vm_next) {
+	for (vmm = find_vma(current, addr); ; vmm = vmm->vm_next) {
+		/* At this point:  (!vmm || addr < vmm->vm_end). */
 		if (TASK_SIZE - len < addr)
 			return 0;
-		if (!vmm)
+		if (!vmm || addr + len <= vmm->vm_start)
 			return addr;
-		if (addr > vmm->vm_end)
-			continue;
-		if (addr + len > vmm->vm_start) {
-			addr = vmm->vm_end;
-			continue;
-		}
-		return addr;
+		addr = vmm->vm_end;
 	}
 }
 
