@@ -552,14 +552,14 @@ void sun4c_mapioaddr(unsigned long physaddr, unsigned long virt_addr,
  */
 char *sun4c_lockarea(char *vaddr, unsigned long size)
 {
-	unsigned long addr, flags;
+	unsigned long flags;
 	unsigned long orig_addr = (unsigned long) vaddr;
 	unsigned long first_seg = (orig_addr & SUN4C_REAL_PGDIR_MASK);
 	unsigned long last_page = ((orig_addr + size) & PAGE_MASK);
 	unsigned long last_seg = (last_page & SUN4C_REAL_PGDIR_MASK);
 
 	save_flags(flags); cli();
-	for(; first_seg <= last_seg; first_page += SUN4C_REAL_PGDIR_SIZE)
+	for(; first_seg <= last_seg; first_seg += SUN4C_REAL_PGDIR_SIZE)
 		sun4c_lock_tlb_entry(first_seg);
 
 	restore_flags(flags);
