@@ -1,4 +1,4 @@
-/* $Id: blockops.S,v 1.4 1996-09-12 05:47:04 davem Exp $
+/* $Id: blockops.S,v 1.5 1996-09-24 05:22:56 davem Exp $
  * blockops.S: Common block zero optimized routines.
  *
  * Copyright (C) 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -22,19 +22,15 @@
 	/* Copy 32 bytes of memory at (src + offset) to
 	 * (dst + offset).
 	 */
-#define MIRROR_BLOCK(dst, src, offset, t0, t1, t2, t3, t4, t5) \
+#define MIRROR_BLOCK(dst, src, offset, t0, t1, t2, t3, t4, t5, t6, t7) \
 	ldd	[src + offset + 0x18], t0; \
-	st	t0, [dst + offset + 0x18]; \
 	ldd	[src + offset + 0x10], t2; \
-	st	t1, [dst + offset + 0x1c]; \
 	ldd	[src + offset + 0x08], t4; \
-	st	t2, [dst + offset + 0x10]; \
-	ldd	[src + offset + 0x00], t0; \
-	st	t3, [dst + offset + 0x14]; \
-	st	t0, [dst + offset + 0x00]; \
-	st	t1, [dst + offset + 0x04]; \
-	st	t4, [dst + offset + 0x08]; \
-	st	t5, [dst + offset + 0x0c]; \
+	ldd	[src + offset + 0x00], t6; \
+	std	t0, [dst + offset + 0x18]; \
+	std	t2, [dst + offset + 0x10]; \
+	std	t4, [dst + offset + 0x08]; \
+	std	t6, [dst + offset + 0x00];
 
 	/* Profiling evidence indicates that memset() is
 	 * commonly called for blocks of size PAGE_SIZE,
@@ -60,8 +56,8 @@ C_LABEL(bzero_2page):
 	BLAST_BLOCK(%o0, 0x00)
 	BLAST_BLOCK(%o0, 0x40)
 	BLAST_BLOCK(%o0, 0x80)
-	subcc	%g2, 1, %g2
 	BLAST_BLOCK(%o0, 0xc0)
+	subcc	%g2, 1, %g2
 	bne	1b
 	 add	%o0, 0x100, %o0
 
@@ -77,8 +73,8 @@ C_LABEL(bzero_1page):
 	BLAST_BLOCK(%o0, 0x00)
 	BLAST_BLOCK(%o0, 0x40)
 	BLAST_BLOCK(%o0, 0x80)
-	subcc	%g2, 1, %g2
 	BLAST_BLOCK(%o0, 0xc0)
+	subcc	%g2, 1, %g2
 	bne	1b
 	 add	%o0, 0x100, %o0
 
@@ -90,15 +86,15 @@ C_LABEL(__copy_1page):
 	/* %o0 = dst, %o1 = src */
 	or	%g0, 0x10, %g1
 1:
-	MIRROR_BLOCK(%o0, %o1, 0x00, %o2, %o3, %o4, %o5, %g2, %g3)
-	MIRROR_BLOCK(%o0, %o1, 0x20, %o2, %o3, %o4, %o5, %g2, %g3)
-	MIRROR_BLOCK(%o0, %o1, 0x40, %o2, %o3, %o4, %o5, %g2, %g3)
-	MIRROR_BLOCK(%o0, %o1, 0x60, %o2, %o3, %o4, %o5, %g2, %g3)
-	MIRROR_BLOCK(%o0, %o1, 0x80, %o2, %o3, %o4, %o5, %g2, %g3)
-	MIRROR_BLOCK(%o0, %o1, 0xa0, %o2, %o3, %o4, %o5, %g2, %g3)
+	MIRROR_BLOCK(%o0, %o1, 0x00, %o2, %o3, %o4, %o5, %g2, %g3, %g4, %g5)
+	MIRROR_BLOCK(%o0, %o1, 0x20, %o2, %o3, %o4, %o5, %g2, %g3, %g4, %g5)
+	MIRROR_BLOCK(%o0, %o1, 0x40, %o2, %o3, %o4, %o5, %g2, %g3, %g4, %g5)
+	MIRROR_BLOCK(%o0, %o1, 0x60, %o2, %o3, %o4, %o5, %g2, %g3, %g4, %g5)
+	MIRROR_BLOCK(%o0, %o1, 0x80, %o2, %o3, %o4, %o5, %g2, %g3, %g4, %g5)
+	MIRROR_BLOCK(%o0, %o1, 0xa0, %o2, %o3, %o4, %o5, %g2, %g3, %g4, %g5)
+	MIRROR_BLOCK(%o0, %o1, 0xc0, %o2, %o3, %o4, %o5, %g2, %g3, %g4, %g5)
+	MIRROR_BLOCK(%o0, %o1, 0xe0, %o2, %o3, %o4, %o5, %g2, %g3, %g4, %g5)
 	subcc	%g1, 1, %g1
-	MIRROR_BLOCK(%o0, %o1, 0xc0, %o2, %o3, %o4, %o5, %g2, %g3)
-	MIRROR_BLOCK(%o0, %o1, 0xe0, %o2, %o3, %o4, %o5, %g2, %g3)
 	add	%o0, 0x100, %o0
 	bne	1b
 	 add	%o1, 0x100, %o1

@@ -1,160 +1,105 @@
-/* linux/arch/sparc/lib/memset.S: Sparc optimized memset and bzero code
- * Hand optimized from GNU libc's memset
- * Copyright (C) 1991,1996 Free Software Foundation
- * Copyright (C) 1996 Jakub Jelinek <jj@sunsite.mff.cuni.cz>
- * Copyright (C) 1996 David S> Miller (davem@caip.rutgers.edu)
+/* $Id: memset.S,v 1.3 1996-09-24 05:23:00 davem Exp $
+ * memset.S: I doubt you can do this much more efficiently.
+ *
+ * Copyright (C) 1996 David S. Miller (davem@caip.rutgers.edu)
  */
 
 #include <asm/cprefix.h>
 
-	/* Store 16 bytes at (BASE + OFFSET) using value SOURCE. */
-#define ZERO_SMALL_BLOCK(base, offset, source)  \
-	st	source, [base + offset + 0x00]; \
-	st	source, [base + offset + 0x04]; \
-	st	source, [base + offset + 0x08]; \
-	st	source, [base + offset + 0x0c];
-
 	/* Store 32 bytes at (BASE + OFFSET) using value SOURCE. */
-#define ZERO_MED_BLOCK(base, offset, source)  \
-	st	source, [base + offset + 0x00]; \
-	st	source, [base + offset + 0x04]; \
-	st	source, [base + offset + 0x08]; \
-	st	source, [base + offset + 0x0c]; \
-	st	source, [base + offset + 0x10]; \
-	st	source, [base + offset + 0x14]; \
-	st	source, [base + offset + 0x18]; \
-	st	source, [base + offset + 0x1c];
+#define ZERO_BLOCK_FIRST(base, offset, source)	\
+	std	source, [base + offset + 0x08]; \
+	std	source, [base + offset + 0x10]; \
+	std	source, [base + offset + 0x18]; \
 
-	/* Store 64 bytes at (BASE + OFFSET) using value SOURCE. */
-#define ZERO_BIG_BLOCK(base, offset, source)    \
-	st	source, [base + offset + 0x00]; \
-	st	source, [base + offset + 0x04]; \
-	st	source, [base + offset + 0x08]; \
-	st	source, [base + offset + 0x0c]; \
-	st	source, [base + offset + 0x10]; \
-	st	source, [base + offset + 0x14]; \
-	st	source, [base + offset + 0x18]; \
-	st	source, [base + offset + 0x1c]; \
-	st	source, [base + offset + 0x20]; \
-	st	source, [base + offset + 0x24]; \
-	st	source, [base + offset + 0x28]; \
-	st	source, [base + offset + 0x2c]; \
-	st	source, [base + offset + 0x30]; \
-	st	source, [base + offset + 0x34]; \
-	st	source, [base + offset + 0x38]; \
-	st	source, [base + offset + 0x3c];
+#define ZERO_BLOCK(base, offset, source)	\
+	std	source, [base + offset + 0x00]; \
+	std	source, [base + offset + 0x08]; \
+	std	source, [base + offset + 0x10]; \
+	std	source, [base + offset + 0x18]; \
+
+	/* Note: The ordering here is to get better insn pairing. */
+#define MEMSET_DO_END_WORDS(base, nwords, source)	\
+	st	source, [base + 0x00];			\
+memset_end_word_loop:					\
+	subcc	nwords, 1, nwords;			\
+	add	base, 4, base;				\
+	bne,a	memset_end_word_loop;			\
+	 st	source, [base + 0x00];
 
 	.text
-	.align 4
-	.globl	C_LABEL(kernel_bzero), C_LABEL(memset), C_LABEL(__memset)
+	.align	4
+
+	.globl	C_LABEL(__memset), C_LABEL(memset), C_LABEL(__bzero)
 C_LABEL(memset):
 C_LABEL(__memset):
-	and	%o1, 0xff, %g3
-	sll	%g3, 8, %g2
-	or	%g3, %g2, %g3
-	sll	%g3, 0x10, %g2
-	or	%g3, %g2, %g3
-	b	memset_body
-	 mov	%o2, %o1
-
-C_LABEL(kernel_bzero):
-	mov	%g0, %g3
-
-memset_body:
-	mov	%o0, %g2
-	cmp	%o1, 7
-	bleu	memset_rest
-	 andcc	%o0, 3, %o2
-	
-	be	1f
-	 srl	%o1, 2, %o3
-
-	cmp	%o2, 3
-	be	2f
-	 stb	%g3, [%o0]
-
-	cmp	%o2, 2
-	be	2f
-	 stb	%g3, [%o0 + 0x01]
-
-	stb	%g3, [%o0 + 0x02]
-2:
-	sub	%o2, 0x04, %o2
-	sub	%o0, %o2, %o0
-	add	%o1, %o2, %o1	! Now everything is 4 aligned and o1 is len to run
-	srl	%o1, 2, %o3
+	sll	%o1, 24, %g2			! get 8 bits
+	srl	%g2, 8, %g3			! get 8 more
+	or	%g2, %g3, %g2			! merge
+	srl	%g2, 16, %g3			! get 16 more
+	b	1f				! go inside main code
+	 or	%g3, %g2, %g3			! merge
+C_LABEL(__bzero):
+	clr	%g3				! get all 32 bits, as zero
 1:
-	andcc	%o3, 7, %o2	! o2 = (len >> 2) & 0x7
-	be	6f
-	 srl	%o1, 5, %o3
-
-	cmp	%o2, 3
-	bleu	2f
-	 and	%o2, 3, %o2
-
-	ZERO_SMALL_BLOCK(%o0, 0x00, %g3)
-	cmp	%o2, 0
-	be	6f
-	 add	%o0, 16, %o0
-	
+	andcc	%o0, 0x2, %g0			! word aligned?
+	mov	%g3, %g2			! another copy in %g2
+	mov	%o0, %g4			! for return value later
+	be,a	0f				! yep, word aligned
+	 andcc	%o0, 4, %g0			! dword aligned?
+	add	%o0, 2, %o0			! add now, so store can pair
+	sub	%o2, 2, %o2			! detract from len
+	sth	%g2, [%o0 - 0x02]		! send the hword
+	andcc	%o0, 4, %g0			! dword aligned?
+0:
+	be,a	0f				! yep, dword aligned
+	 cmp	%o2, 0x20			! enough left to optimize?
+	add	%o0, 4, %o0			! add now, so store can pair
+	sub	%o2, 4, %o2			! detract from len
+	st	%g2, [%o0 - 0x04]		! send the word
+	cmp	%o2, 0x20			! enough left to optimize?
+0:
+	bge	1f				! yep, can optimize
+	 subcc	%o2, 0x80, %o2			! can we do full 128 bytes?
+	b	3f				! small buffer, handled below
+	 andcc	%o2, 0x1c, %g1			! any words left?
+1:
+	bge,a	memset_do_it_all		! yep, can do full 128 bytes
+	 std	%g2, [%o0 + 0x00]		! get ahead of ourselves
+	addcc	%o2, 0x40, %o2			! maybe can do 64 bytes more?
+	bcc	2f				! if sign didnt change, we cant
+	 sub	%o0, 0x60, %o0			! adjust dest ptr anyways
+	b	memset_do_half			! yes, can do 64 bytes
+	 add	%o0, 0x20, %o0			! re-adjust dest ptr up
 2:
-	cmp	%o2, 1
-	be	7f
-	 st	%g3, [%o0 + 0x00]
-
-	add	%o0, 4, %o0
-
-	cmp	%o2, 2
-	be	7f
-	 st	%g3, [%o0 + 0x00]
-
-	add	%o0, 4, %o0
-	st	%g3, [%o0 + 0x00]
-7:
-	add	%o0, 4, %o0
-6:
-	andcc	%o3, 3, %o2
-	be	3f
-	 andcc	%o3, -4, %o3
-5:
-	ZERO_MED_BLOCK(%o0, 0x00, %g3)
-	subcc	%o2, 1, %o2
-	bne	5b
-	 add	%o0, 32, %o0
-
-	andcc	%o3, -4, %o3
+	b	memset_do_quarter		! can only do 32 bytes more
+	 add	%o2, 0x20, %o2			! re-adjust len
+memset_do_it_all:	ZERO_BLOCK_FIRST(%o0, 0x00, %g2)
+			ZERO_BLOCK(%o0, 0x20, %g2)
+memset_do_half:		ZERO_BLOCK(%o0, 0x40, %g2)
+memset_do_quarter:	ZERO_BLOCK(%o0, 0x60, %g2)
+	subcc	%o2, 0x80, %o2			! can we do full 128 bytes again?
+	add	%o0, 0x80, %o0			! adjust dest ptr forward
+	bge,a	memset_do_it_all		! yep, can do full 128 bytes
+	 std	%g2, [%o0 + 0x00]		! get ahead of ourselves
+	andcc	%o2, 0x7c, %g1			! any words left?
 3:
-	be	9f
-	 and	%o1, 3, %o1
-4:
-	ZERO_BIG_BLOCK(%o0, 0x00, %g3)
-	ZERO_BIG_BLOCK(%o0, 0x40, %g3)
-	subcc	%o3, 4, %o3
-	bne	4b
-	 add	%o0, 128, %o0
-9:
-	orcc	%g0, %o1, %g0
-8:
-	be	memset_return
-	 sub	%o1, 1, %o1
-
-	stb	%g3, [%o0 + 0x00]
-	b	9b
-	 add	%o0, 1, %o0
-
-memset_rest:
-	bne	9b
-	 cmp	%o1, 3
-
-	bleu	8b
-	 orcc	%g0, %o1, %g0
-
-	st	%g3, [%o0 + 0x00]
-	add	%o0, 4, %o0
-
-	b	8b
-	 subcc	%o1, 4, %o1
-
-memset_return:
-	retl
-	 mov	%g3, %o0
+	be	5f				! less than 4 bytes to go
+	 srl	%g1, 2, %g1			! compute nwords either way
+	MEMSET_DO_END_WORDS(%o0, %g1, %g2)
+5:
+	andcc	%o2, 3, %o2			! anything left at all?
+	be	6f				! nope, get out of here
+	 addcc	%o2, -1, %g0			! one byte left?
+	bne	2f				! nope, at least 2 bytes left
+	 subcc	%o2, 2, %g0			! exactly two left?
+	stb	%g2, [%o0 + 0x00]		! just one byte, do it to it
+	retl					! return
+	 mov	%g4, %o0			! give back orig dest ptr
+2:
+	sth	%g2, [%o0 + 0x00]		! do the one hword
+	bne,a	6f				! there is still a trailing byte
+	 stb	%g2, [%o0 + 0x02]		! do it to it
+6:
+	retl					! return
+	 mov	%g4, %o0			! give back orig dest ptr
