@@ -1,4 +1,4 @@
-/*  $Id: init.c,v 1.186 2001-08-23 05:14:57 kanoj Exp $
+/*  $Id: init.c,v 1.187 2001-08-29 19:34:23 kanoj Exp $
  *  arch/sparc64/mm/init.c
  *
  *  Copyright (C) 1996-1999 David S. Miller (davem@caip.rutgers.edu)
@@ -127,28 +127,6 @@ void flush_icache_range(unsigned long start, unsigned long end)
 		for (kaddr = start; kaddr < end; kaddr += PAGE_SIZE)
 			__flush_icache_page(__get_phys(kaddr));
 	}
-}
-
-/*
- * BAD_PAGE is the page that is used for page faults when linux
- * is out-of-memory. Older versions of linux just did a
- * do_exit(), but using this instead means there is less risk
- * for a process dying in kernel mode, possibly leaving an inode
- * unused etc..
- *
- * BAD_PAGETABLE is the accompanying page-table: it is initialized
- * to point to BAD_PAGE entries.
- *
- * ZERO_PAGE is a special page that is used for zero-initialized
- * data and COW.
- */
-pte_t __bad_page(void)
-{
-	memset((void *) &empty_bad_page, 0, PAGE_SIZE);
-	return pte_mkdirty(mk_pte_phys((((unsigned long) &empty_bad_page) 
-					- ((unsigned long)&empty_zero_page)
-					+ phys_base),
-				       PAGE_SHARED));
 }
 
 void show_mem(void)
