@@ -1,5 +1,5 @@
 /*
- * $Id: residual.c,v 1.7 1998/03/08 05:49:20 davem Exp $
+ * $Id: residual.c,v 1.8 1998/06/28 05:35:38 cort Exp $
  *
  * Code to deal with the PReP residual data.
  *
@@ -790,6 +790,7 @@ PPC_DEVICE *residual_find_device(unsigned long BusMask,
 			 int n)
 {
 	int i;
+	if ( !res ) return NULL;
 	for (i=0; i<res->ActualNumDevices; i++) {
 #define Dev res->Devices[i].DeviceId
 		if ( (Dev.BusId&BusMask)                                  &&

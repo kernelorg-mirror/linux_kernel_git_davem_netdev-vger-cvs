@@ -1,5 +1,5 @@
 /*
- * $Id: setup.c,v 1.89 1998/06/17 22:50:59 cort Exp $
+ * $Id: setup.c,v 1.90 1998/06/23 20:06:18 cort Exp $
  * Common prep/pmac/chrp boot and setup code.
  */
 
@@ -580,14 +580,11 @@ identify_machine(unsigned long r3, unsigned long r4, unsigned long r5,
 		cmd_line[sizeof(cmd_line) - 1] = 0;
 	}
 
-#ifdef CONFIG_PCI
-	/* so that pmac/chrp can use pci to find its console -- Cort */
-	setup_pci_ptrs();
-#endif
 
 	switch (_machine)
 	{
 	case _MACH_Pmac:
+		setup_pci_ptrs();
 		/* isa_io_base gets set in pmac_find_bridges */
 		isa_mem_base = PMAC_ISA_MEM_BASE;
 		pci_dram_offset = PMAC_PCI_DRAM_OFFSET;
@@ -602,6 +599,7 @@ identify_machine(unsigned long r3, unsigned long r4, unsigned long r5,
 		if ( r3 )
 			memcpy((void *)&res,(void *)(r3+KERNELBASE),
 			       sizeof(RESIDUAL));
+		setup_pci_ptrs();
 		isa_io_base = PREP_ISA_IO_BASE;
 		isa_mem_base = PREP_ISA_MEM_BASE;
 		pci_dram_offset = PREP_PCI_DRAM_OFFSET;
@@ -636,6 +634,7 @@ identify_machine(unsigned long r3, unsigned long r4, unsigned long r5,
 		}
 		break;
 	case _MACH_chrp:
+		setup_pci_ptrs();
 #ifdef CONFIG_BLK_DEV_INITRD
 		/* take care of initrd if we have one */
 		if ( r3 )
@@ -655,6 +654,7 @@ identify_machine(unsigned long r3, unsigned long r4, unsigned long r5,
 		break;
 #ifdef CONFIG_APUS		
 	case _MACH_apus:
+		setup_pci_ptrs();
 		/* Parse bootinfo. The bootinfo is located right after
                    the kernel bss */
 		parse_bootinfo((const struct bi_record *)&_end);
@@ -683,7 +683,7 @@ identify_machine(unsigned long r3, unsigned long r4, unsigned long r5,
 
 	if ( r3 )
 		memcpy( (void *)&res,(void *)(r3+KERNELBASE), sizeof(bd_t) );
-
+	
 #ifdef CONFIG_PCI
 	setup_pci_ptrs();
 #endif
