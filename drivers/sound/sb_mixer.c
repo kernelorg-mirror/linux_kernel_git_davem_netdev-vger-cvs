@@ -462,9 +462,9 @@ int sb_mixer_init(sb_devc * devc)
 	}
 
 	if (devc->submodel != SUBMDL_ALS007)
-		memcpy ((char *) mixer_devs[num_mixers], (char *) &sb_mixer_operations, sizeof (struct mixer_operations));
+		memcpy ((char *) mixer_devs[m], (char *) &sb_mixer_operations, sizeof (struct mixer_operations));
 	else
-		memcpy ((char *) mixer_devs[num_mixers], (char *) &als007_mixer_operations, sizeof (struct mixer_operations));
+		memcpy ((char *) mixer_devs[m], (char *) &als007_mixer_operations, sizeof (struct mixer_operations));
 
 	mixer_devs[m]->devc = devc;
 	devc->my_mixerdev = m;
