@@ -173,7 +173,11 @@ unsigned long get_unmapped_area(unsigned long addr, unsigned long len)
 	if (len > TASK_SIZE)
 		return 0;
 	if (!addr)
+#ifndef __sparc__
 		addr = TASK_SIZE / 3;
+#else
+	        addr = 0xE0000000UL;
+#endif
 	addr = PAGE_ALIGN(addr);
 
 	for (vmm = current->mm->mmap; ; vmm = vmm->vm_next) {
