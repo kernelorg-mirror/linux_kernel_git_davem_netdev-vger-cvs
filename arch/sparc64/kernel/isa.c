@@ -58,10 +58,10 @@ static struct {
 	int	obp_irq;
 	int	pci_ino;
 } grover_irq_table[] = {
-	{ 1, 0x00 },	/* DMA controller, INT_NUM=0x2c but not hooked up */
+	{ 1, 0x00 },	/* dma, unknown ino at this point */
 	{ 2, 0x27 },	/* floppy */
-	{ 3, 0x21 },	/* parallel */
-	{ 4, 0x26 },	/* serial */
+	{ 3, 0x22 },	/* parallel */
+	{ 4, 0x2b },	/* serial */
 	{ 5, 0x25 },	/* acpi power management */
 
 	{ 0, 0x00 }	/* end of table */
@@ -82,7 +82,6 @@ static void __init isa_dev_get_irq(struct isa_device *isa_dev)
 			if (grover_irq_table[i].obp_irq == irq_prop) {
 				struct pci_controller_info *pcic;
 				struct pci_pbm_info *pbm;
-				struct pci_dev *pdev;
 				int ino = grover_irq_table[i].pci_ino;
 
 				if (ino == 0) {
@@ -90,8 +89,7 @@ static void __init isa_dev_get_irq(struct isa_device *isa_dev)
 				} else {
 					pbm = isa_dev->bus->parent;
 					pcic = pbm->parent;
-					pdev = isa_dev->bus->self;
-					isa_dev->irq = pcic->irq_build(pbm, pdev, ino);
+					isa_dev->irq = pcic->irq_build(pbm, NULL, ino);
 				}
 			}
 		}
