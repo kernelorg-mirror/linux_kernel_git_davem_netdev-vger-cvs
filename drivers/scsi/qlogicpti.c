@@ -145,9 +145,7 @@ static inline void qlogicpti_disable_irqs(struct qlogicpti_regs *qregs)
 
 static inline void set_sbus_cfg1(struct qlogicpti_regs *qregs, unsigned char bursts)
 {
-	if(bursts & DMA_BURST64) {
-		qregs->sbus_cfg1 = (SBUS_CFG1_BENAB | SBUS_CFG1_B64);
-	} else if(bursts & DMA_BURST32) {
+	if(bursts & DMA_BURST32) {
 		qregs->sbus_cfg1 = (SBUS_CFG1_BENAB | SBUS_CFG1_B32);
 	} else if(bursts & DMA_BURST16) {
 		qregs->sbus_cfg1 = (SBUS_CFG1_BENAB | SBUS_CFG1_B16);
@@ -735,8 +733,7 @@ const char *qlogicpti_info(struct Scsi_Host *host)
 	static char buf[80];
 	struct qlogicpti *qpti = (struct qlogicpti *) host->hostdata;
 
-	sprintf(buf,
-		"PTI Qlogic,ISP SBUS SCSI irq %d regs at %08lx\n",
+	sprintf(buf, "PTI Qlogic,ISP SBUS SCSI irq %d regs at %08lx",
 		host->irq, (unsigned long) qpti->qregs);
 	return buf;
 }
