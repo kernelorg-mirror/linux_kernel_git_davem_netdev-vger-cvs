@@ -171,12 +171,12 @@ boot: vmlinux
 	@$(MAKE) -C arch/$(ARCH)/boot
 
 vmlinux: $(CONFIGURATION) init/main.o init/version.o linuxsubdirs
-	$(LD) $(LINKFLAGS) $(HEAD) $(INITOBJ) init/main.o init/version.o \
+	$(LD) $(LINKFLAGS) $(HEAD) init/main.o init/version.o \
 		$(ARCHIVES) \
 		$(FILESYSTEMS) \
 		$(DRIVERS) \
 		$(LIBS) \
-		$(FINITOBJ) -o vmlinux
+		-o vmlinux
 	$(NM) vmlinux | grep -v '\(compiled\)\|\(\.o$$\)\|\( a \)\|\(\.\.ng$$\)' | sort > System.map
 
 symlinks:
