@@ -53,7 +53,7 @@ extern void prom_con_init(void);
 #ifdef CONFIG_MDA_CONSOLE
 extern void mda_console_init(void);
 #endif
-#if defined(CONFIG_PMAC) || defined(CONFIG_CHRP) || defined(CONFIG_MAC)
+#if defined(CONFIG_PPC) || defined(CONFIG_MAC)
 extern void adbdev_init(void);
 #endif
 
@@ -512,7 +512,7 @@ static int memory_open(struct inode * inode, struct file * filp)
 		case 3:
 			filp->f_op = &null_fops;
 			break;
-#ifndef CONFIG_PMAC
+#ifndef CONFIG_PPC
 		case 4:
 			filp->f_op = &port_fops;
 			break;
@@ -604,7 +604,7 @@ __initfunc(int chr_dev_init(void))
 #ifdef CONFIG_VIDEO_BT848
 	i2c_init();
 #endif
-#if defined(CONFIG_PMAC) || defined(CONFIG_CHRP) || defined(CONFIG_MAC)
+#if defined(CONFIG_PPC) || defined(CONFIG_MAC)
 	adbdev_init();
 #endif
 #if defined(CONFIG_VIDEO_DEV)
