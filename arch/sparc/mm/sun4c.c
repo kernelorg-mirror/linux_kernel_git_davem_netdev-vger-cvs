@@ -571,6 +571,7 @@ try_lock_again:
 			goto try_lock_again;
 	/* Whee, load it up, but first flush cache at orig mapping */
 	retval = addr | (orig_addr & ~PAGE_MASK);
+	saddr = first_page;
 	while(saddr <= last_page) {
 		/* Kernel addresses need only be flushed in one ctx. */
 		sun4c_flush_page(saddr);
