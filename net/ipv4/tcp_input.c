@@ -5,7 +5,7 @@
  *
  *		Implementation of the Transmission Control Protocol(TCP).
  *
- * Version:	$Id: tcp_input.c,v 1.239 2001-11-06 23:48:01 davem Exp $
+ * Version:	$Id: tcp_input.c,v 1.240 2001-11-08 05:37:39 davem Exp $
  *
  * Authors:	Ross Biro, <bir7@leland.Stanford.Edu>
  *		Fred N. van Kempen, <waltje@uWalt.NL.Mugnet.ORG>
@@ -1987,18 +1987,6 @@ uninteresting_ack:
 	return 0;
 }
 
-static __inline__ __u16 tcp_options_get16(unsigned char *p)
-{
-	return ((__u16) p[0] << 8) | (__u16) p[1];
-}
-
-static __inline__ __u32 tcp_options_get32(unsigned char *p)
-{
-	return (((__u32) p[0] << 24) |
-		((__u32) p[1] << 16) |
-		((__u32) p[2] <<  8) |
-		((__u32) p[3] <<  0));
-}
 
 /* Look for tcp options. Normally only called on SYN and SYNACK packets.
  * But, this can also be called on packets in the established flow when
@@ -2032,7 +2020,7 @@ void tcp_parse_options(struct sk_buff *skb, struct tcp_opt *tp, int estab)
 	  			switch(opcode) {
 				case TCPOPT_MSS:
 					if(opsize==TCPOLEN_MSS && th->syn && !estab) {
-						u16 in_mss = tcp_options_get16(ptr);
+						u16 in_mss = ntohs(*(__u16 *)ptr);
 						if (in_mss) {
 							if (tp->user_mss && tp->user_mss < in_mss)
 								in_mss = tp->user_mss;
@@ -2059,8 +2047,8 @@ void tcp_parse_options(struct sk_buff *skb, struct tcp_opt *tp, int estab)
 						if ((estab && tp->tstamp_ok) ||
 						    (!estab && sysctl_tcp_timestamps)) {
 							tp->saw_tstamp = 1;
-							tp->rcv_tsval = tcp_options_get32(ptr);
-							tp->rcv_tsecr = tcp_options_get32(ptr + 4);
+							tp->rcv_tsval = ntohl(*(__u32 *)ptr);
+							tp->rcv_tsecr = ntohl(*(__u32 *)(ptr+4));
 						}
 					}
 					break;
