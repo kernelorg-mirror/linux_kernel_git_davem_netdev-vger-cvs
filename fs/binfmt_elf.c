@@ -184,7 +184,7 @@ static unsigned int load_elf_interp(struct elfhdr * interp_elf_ex,
 	/* First of all, some simple consistency checks */
 	if((interp_elf_ex->e_type != ET_EXEC && 
 	    interp_elf_ex->e_type != ET_DYN) ||
-	   !elf_check_arch (interp_elf_ex->e_machine) ||
+	   (!elf_check_arch (interp_elf_ex->e_machine)) ||
 	   (!interpreter_inode->i_op ||
 	    !interpreter_inode->i_op->default_file_ops->mmap)){
 		return 0xffffffff;
@@ -249,7 +249,6 @@ static unsigned int load_elf_interp(struct elfhdr * interp_elf_ex,
 	    
 	    if(error < 0 && error > -1024) break;  /* Real error */
 
-	    printk ("Mapped at: %x\n", error);
 	    if(!load_addr && interp_elf_ex->e_type == ET_DYN)
 	      load_addr = error;
 
