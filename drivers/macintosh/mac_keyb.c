@@ -118,6 +118,10 @@ input_keycode(int keycode, int repeat)
 	up_flag = (keycode & 0x80);
 	keycode &= 0x7f;
 
+	/* on the powerbook 3400, the power key gives code 0x7e */
+	if (keycode == 0x7e)
+		keycode = 0x7f;
+
 	if (!repeat)
 		del_timer(&repeat_timer);
 

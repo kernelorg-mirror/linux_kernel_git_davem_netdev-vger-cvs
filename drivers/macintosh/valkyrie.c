@@ -166,7 +166,7 @@ read_valkyrie_sense()
 	__delay(20000);
 	sense |= (in_8(&disp_regs->msense) & 0x60) >> 5;
 
-	out_8(&disp_regs->msense, 7);
+	out_8(&disp_regs->msense, 0);
 	return sense;
 }
 
