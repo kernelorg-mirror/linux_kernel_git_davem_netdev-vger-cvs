@@ -1,8 +1,10 @@
-/* $Id: head.S,v 1.11 1997-03-06 09:20:22 jj Exp $
+/* $Id: head.S,v 1.12 1997-03-08 19:03:29 miguel Exp $
  * head.S: Initial boot code for the Sparc64 port of Linux.
  *
  * Copyright (C) 1996 David S. Miller (davem@caip.rutgers.edu)
+ * Copyright (C) 1996 David Sitsky (David.Sitsky@anu.edu.au)
  * Copyright (C) 1997 Jakub Jelinek (jj@sunsite.mff.cuni.cz)
+ * Copyright (C) 1997 Miguel de Icaza (miguel@nuclecu.unam.mx)
  */
 
 #include <linux/version.h>
@@ -13,12 +15,22 @@
 #include <asm/pgtable.h>
 #include <asm/errno.h>
 #include <asm/lsu.h>
+	
+/*                                                                                                 
+ * Values to set AG %g7 to when we do a spill or fill trap.  This allows for                       
+ * quick detection if an MMU-related trap occured from a spill or fill                             
+ * handler, which must be handled specially.                                                       
+ */                                                                                                
+#define TRAP_SPILLFILL_CLEAR 0                                                                     
+#define TRAP_IN_SPILL        1                                                                     
+#define TRAP_IN_FILL         2                                                                     
 
 /* This section from from _start to sparc64_boot_end should fit into
-   0xfffff80000004000 to 0xfffff80000008000 and will be sharing space
-   with bootup_user_stack, which is from 0xfffff80000004000 to
-   0xfffff80000006000 and bootup_kernel_stack, which is from
-   0xfffff80000006000 to 0xfffff80000008000. */
+ * 0xffff.f800.0000.4000 to 0xffff.f800.0000.8000 and will be sharing space
+ * with bootup_user_stack, which is from 0xffff.f800.0000.4000 to
+ * 0xffff.f800.0000.6000 and bootup_kernel_stack, which is from
+ * 0xffff.f800.0000.6000 to 0xffff.f800.0000.8000. 
+ */
 
 	.text
 	.globl	start, _start
@@ -27,7 +39,7 @@ start:
 bootup_user_stack:
 ! 0xfffff80000004000
 	b	sparc64_boot
-	 rdpr	%ver, %g1			/* Get VERSION register.	*/
+	 nop
 
 /* This stuff has to be in sync with SILO and other potential boot loaders
  * Fields should be kept upward compatible and whenever any change is made,
@@ -48,61 +60,120 @@ ramdisk_size:
         .word   0
         .word   reboot_command
 
-sparc64_boot:
 	/* We must be careful, 32-bit OpenBOOT will get confused if it
 	 * tries to save away a register window to a 64-bit kernel
 	 * stack address.  Flush all windows, disable interrupts,
 	 * remap if necessary, jump onto kernel trap table, then kernel
 	 * stack, or else we die.
+	 *
+	 * PROM entry point is on %o4
 	 */
+sparc64_boot:
 	flushw					/* Flush register file.      */
-	wrpr	%g0, 0xf, %pil			/* Interrupts off.           */
-
+	
 	mov	(LSU_CONTROL_IC|LSU_CONTROL_DC|LSU_CONTROL_IM|LSU_CONTROL_DM), %g1
 	stxa	%g1, [%g0] ASI_LSU_CONTROL
 
-	/* Remap ourselves to upper 64-bit addresses if necessary.
+	/*
+	 * Make sure there is no corruption, do a retry.  There
+	 * is probably a much better way to do this, but this seems
+	 * to work.
 	 */
-	sethi	%uhi(PAGE_OFFSET), %g4
+	wrpr	%g0, 1, %tl
+	set	go_continue, %g1
+	set	KERNBASE, %g2
+	sub	%g1, %g2, %g1
+	wrpr	%g1, %tpc
+	add	%g1, 4, %g1
+	wrpr	%g1, %tnpc
+	retry
+
+go_continue:
+	/*
+	 * Make sure we are in privileged mode, have address masking,
+         * using the ordinary globals and have enabled floating
+         * point.
+         */                                                                                
+
+	wrpr	%g0, 0xf, %pil			/* Interrupts off.           */
+	wrpr    %g0, (PSTATE_PRIV|PSTATE_PEF), %pstate
+
+        /*
+	 * Set the alternate global %g7 to TRAP_SPILLFILL_CLEAR
+	 * so the spill/fill window handlers will work.
+	 */
+	rdpr    %pstate, %l1
+	wrpr    %l1, PSTATE_AG, %pstate
+	mov     TRAP_SPILLFILL_CLEAR, %g7
+	wrpr    %l1, 0x0, %pstate                                                          
+	
+        mov     %o4, %l0                ! copy prom entry point
+        mov     %o4, %g7                ! put it here as well
+
+
+	/* Check if we are mapped where we expect to be in virtual
+	 * memory.  The Solaris /boot elf format bootloader
+	 * will peek into our elf header and load us where
+	 * we want to be, otherwise we have to re-map.
+	 *
+	 * Some boot loaders don't place the jmp'rs address
+	 * in %o7, so we do a pc-relative call to a local
+	 * label, then see what %o7 has.
+	 */
+	mov	%o7, %g4		! save %o7
 current_pc:
-	rd	%pc, %g2
-	sllx	%g4, 32, %g4
-	sethi	%hi(current_pc), %g3
-	or	%g3, %lo(current_pc), %g3
-	add	%g4, %g3, %g3
-	cmp	%g3, %g2
-	be,pn	%xcc, go_to_highmem
+	call	1f
+	 nop
+1:
+	mov	%o7, %g3
+got_pc:
+	mov	%g4, %o7		! previous %o7
+
+	/* Check the run time program counter. */
+
+	setx	current_pc, %g4, %g5
+	cmp	%g3, %g5
+	be	%xcc,sun4u_init
 	 nop
 
-	/* Remap ourselves into high addresses. */
-	sethi	%uhi(_PAGE_VALID | _PAGE_SZ4MB), %g5
-	sllx	%g5, 32, %g5
-	or	%g5, (_PAGE_CP | _PAGE_CV | _PAGE_P | _PAGE_W | _PAGE_G | _PAGE_L), %g5
+create_mappings:
+	/* %g5 holds the tlb data */
+        sethi   %uhi(_PAGE_VALID | _PAGE_SZ4MB), %g5
+        sllx    %g5, 32, %g5
+        or      %g5, (_PAGE_CP | _PAGE_CV | _PAGE_P | _PAGE_L | _PAGE_W | _PAGE_G), %g5
 
-	/* Be real fucking anal... */
-	stxa	%g0, [%g4] ASI_IMMU_DEMAP
-	stxa	%g0, [%g4] ASI_DMMU_DEMAP
-	membar	#Sync
-	mov	TLB_TAG_ACCESS, %g6
-	stxa	%g4, [%g6] ASI_IMMU
-	stxa	%g5, [%g0] ASI_ITLB_DATA_IN
-	membar	#Sync
-	stxa	%g4, [%g6] ASI_DMMU
-	stxa	%g5, [%g0] ASI_DTLB_DATA_IN
-	membar	#Sync
-	nop
-	nop
-	nop
-	nop
+	/* We aren't mapped in at KERNBASE, so we need to create
+	 * an I and D tlb entry to map KERNBASE to 0.  Both entries
+	 * are 4 Megs mappings and are locked in.
+	 */
+	setx	KERNBASE, %g4, %g1	! Tag value
+	mov     %g0, %g4
+	set	TLB_TAG_ACCESS, %g3           /* 0x30 */
 
-/* FIXME: Should clean here the page @ phys. 0 and map one page @ */
+	stxa	%g1, [%g3] ASI_IMMU           /* 0x50 */
+	stxa	%g5, [%g4] ASI_ITLB_DATA_IN   /* 0x54 */
+	MEMBAR  #Sync
 
+	/* Put KERNBASE into the I/D Tag Access Register (TAR) */
+	stxa	%g1, [%g3] ASI_DMMU           /* 0x58 */
+	stxa    %g5, [%g4] ASI_DTLB_DATA_IN
+	MEMBAR  #Sync
+
+	nop
+	nop	
+	MEMBAR	#Sync
+	
+	b	go_to_highmem
+	 nop
+
+/* Now do a non-relative jump so that PC is in high-memory */
 go_to_highmem:
-	jmpl	%g3 + (execute_in_high_mem - current_pc), %g0
+	setx	sun4u_init, %g3, %g1
+	jmpl     %g1,%g0
 	 nop
 
-execute_in_high_mem:
-
+sun4u_init:
+#if 0
 	/* Remap our prom interface code */
 	sethi	%hi(__p1275_loc), %g7
 	or	%g7, (_PAGE_CP | _PAGE_CV | _PAGE_P | _PAGE_W | _PAGE_G | _PAGE_L), %g7
@@ -114,29 +185,54 @@ execute_in_high_mem:
 	sllx	%g5, 32, %g5
 	mov	TLB_TAG_ACCESS, %g6
 	or	%g5, %g7, %g5
-	stxa	%g0, [%g3] ASI_IMMU_DEMAP
-	stxa	%g0, [%g3] ASI_DMMU_DEMAP
 	stxa	%g3, [%g6] ASI_IMMU
-	stxa	%g5, [%g0] ASI_ITLB_DATA_IN
-	membar	#Sync
-	stxa	%g3, [%g6] ASI_DMMU
-	stxa	%g5, [%g0] ASI_DTLB_DATA_IN
+	stxa	%g5, [%g6] ASI_ITLB_DATA_IN
 	membar	#Sync
 	flush	%g3
+	stxa	%g3, [%g6] ASI_DMMU
+	stxa	%g5, [%g6] ASI_DTLB_DATA_IN
+	membar	#Sync
+	flush	%g3
+#endif
+	
+	/* we put on %g4 the base address */
+	sethi	%uhi(sun4u_init),%g4
+	or      %g4,%ulo(sun4u_init),%g4
 
-	sethi	%hi(nwindows), %g7
-	and	%g1, VERS_MAXWIN, %g5
-	add	%g7, %lo(nwindows), %g7
+	/* make sure %o0 is clean */
+	mov	%g0, %o0
+	
+	/* Save %o6 into prom_sp, which is what the %sp should
+	 * be set to whenever we call a prom routine.  See the 
+	 * goto_prom routine below.  
+	 */
+	sethi %hi(prom_sp), %o0
+	or    %o0,%lo(prom_sp),%o0
+	stx   %o6, [%o0 + %g4]
+	
+	/*
+	 * Save %g7 into prom_entry, which is the entry point 
+	 * to all the prom routines.
+	 */
+	sethi %hi(prom_entry), %o0
+	or    %o0,%lo (prom_entry), %o0
+	stx   %g7, [%o0 + %g4]
+
+	/* Compute the number of windows in this machine
+	 * store this in nwindows and nwindowsm1
+	 */
+	rdpr	%ver, %g1			/* Get VERSION register.	*/
+	sethi   %hi(nwindows), %g2
+	and     %g1, VERS_MAXWIN, %g5
+	or	%g2,%lo(nwindows),%g2
 	add	%g5, 1, %g6
 	add	%g7, (nwindows - nwindowsm1), %g3
-	stx	%g6, [%g7 + %g4]
-	stx	%g5, [%g3 + %g4]
-	mov	%sp, %o1			! second argument to prom_init
+	stx     %g6, [%g7 + %g4]
+	stx     %g5, [%g3 + %g4]
+
 	sethi	%hi(init_task), %g6
 	or	%g6, %lo(init_task), %g6
 	add	%g6, %g4, %g6			! g6 usage is fixed as well
-
-/* FIXME: Initialize MMU globals??? */
 
 	sethi	%hi(sparc64_ttable_tl0), %g5
 	add	%g5, %g4, %g5
@@ -180,7 +276,9 @@ bootup_kernel_stack:
 	.globl	nwindows, nwindowsm1 
 nwindows:	.xword	0
 nwindowsm1:	.xword	0
-
+	.globl  prom_sp, prom_entry
+prom_sp:	.xword 0
+prom_entry:	.xword 0
 	.section	".fixup",#alloc,#execinstr
 	.globl	__ret_efault
 __ret_efault:
