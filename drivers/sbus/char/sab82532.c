@@ -1,4 +1,4 @@
-/* $Id: sab82532.c,v 1.38 1999-12-01 10:45:55 davem Exp $
+/* $Id: sab82532.c,v 1.39 1999-12-02 09:55:18 davem Exp $
  * sab82532.c: ASYNC Driver for the SIEMENS SAB82532 DUSCC.
  *
  * Copyright (C) 1997  Eddie C. Dost  (ecd@skynet.be)
@@ -15,6 +15,7 @@
 #include <linux/tty.h>
 #include <linux/tty_flip.h>
 #include <linux/serial.h>
+#include <linux/serialP.h>
 #include <linux/serial_reg.h>
 #include <linux/console.h>
 #include <linux/major.h>
@@ -2162,7 +2163,7 @@ static void __init sab82532_kgdb_hook(int line)
 
 static inline void __init show_serial_version(void)
 {
-	char *revision = "$Revision: 1.38 $";
+	char *revision = "$Revision: 1.39 $";
 	char *version, *p;
 
 	version = strchr(revision, ' ');

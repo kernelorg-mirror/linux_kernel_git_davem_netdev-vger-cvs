@@ -114,8 +114,7 @@
 #define IDE7_MAJOR	89
 #define IDE8_MAJOR	90
 #define IDE9_MAJOR	91
-#define RTF_MAJOR 150
-#define AURORA_MAJOR 79
+#define AURORA_MAJOR	79
 
 #define RTF_MAJOR	150
 #define RAW_MAJOR	162

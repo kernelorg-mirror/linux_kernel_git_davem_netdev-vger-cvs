@@ -1,4 +1,4 @@
-/*	$Id: aurora.h,v 1.4 1999-09-21 14:37:50 davem Exp $
+/*	$Id: aurora.h,v 1.5 1999-12-02 09:55:16 davem Exp $
  *	linux/drivers/sbus/char/aurora.h -- Aurora multiport driver
  *
  *	Copyright (c) 1999 by Oliver Aldulea (oli@bv.ro)
@@ -63,6 +63,7 @@
 #define __LINUX_AURORA_H
 
 #include <linux/serial.h>
+#include <linux/serialP.h>
 
 #ifdef __KERNEL__
 

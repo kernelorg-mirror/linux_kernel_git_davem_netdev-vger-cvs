@@ -1,4 +1,4 @@
-/* $Id: sunserial.c,v 1.72 1999-12-01 10:45:58 davem Exp $
+/* $Id: sunserial.c,v 1.73 1999-12-02 09:55:26 davem Exp $
  * serial.c: Serial port driver infrastructure for the Sparc.
  *
  * Copyright (C) 1997  Eddie C. Dost  (ecd@skynet.be)
@@ -9,6 +9,7 @@
 #include <linux/errno.h>
 #include <linux/tty.h>
 #include <linux/serial.h>
+#include <linux/serialP.h>
 #include <linux/string.h>
 #include <linux/kbd_diacr.h>
 #include <linux/version.h>
