@@ -1,4 +1,4 @@
-/* $Id: irq.c,v 1.110 2001-11-14 13:17:56 davem Exp $
+/* $Id: irq.c,v 1.111 2001-11-14 13:20:24 davem Exp $
  * irq.c: UltraSparc IRQ handling/init/registry.
  *
  * Copyright (C) 1997  David S. Miller  (davem@caip.rutgers.edu)
@@ -822,8 +822,11 @@ void handler_irq(int irq, struct pt_regs *regs)
 
 	irq_enter(cpu, irq);
 	kstat.irqs[cpu][irq]++;
+
+#ifdef CONFIG_PCI
 	if (irq == 9)
 		kbd_pt_regs = regs;
+#endif
 
 	/* Sliiiick... */
 #ifndef CONFIG_SMP
