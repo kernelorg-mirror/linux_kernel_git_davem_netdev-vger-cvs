@@ -128,6 +128,9 @@ struct thread_struct
 #define free_kernel_stack(page) free_page((page))
 #endif
 
+/* Free all resources held by a thread. */
+extern void release_thread(struct task_struct *);
+
 /*
  * Return saved PC of a blocked thread. For now, this is the "user" PC
  */

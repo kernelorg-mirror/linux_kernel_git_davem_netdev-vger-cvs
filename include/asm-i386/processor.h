@@ -155,6 +155,9 @@ struct thread_struct {
 	regs->esp = new_esp; \
 } while (0)
 
+/* Free all resources held by a thread. */
+extern void release_thread(struct task_struct *);
+
 /*
  * Return saved PC of a blocked thread.
  */

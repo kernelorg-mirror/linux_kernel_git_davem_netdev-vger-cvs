@@ -84,4 +84,7 @@ extern inline unsigned long thread_saved_pc(struct thread_struct *t)
  */
 extern void start_thread(struct pt_regs *, unsigned long, unsigned long);
 
+/* Free all resources held by a thread. */
+extern void release_thread(struct task_struct *);
+
 #endif /* __ASM_ALPHA_PROCESSOR_H */
