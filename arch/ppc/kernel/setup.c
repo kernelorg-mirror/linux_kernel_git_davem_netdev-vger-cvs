@@ -1,5 +1,5 @@
 /*
- * $Id: setup.c,v 1.52 1998/01/23 05:56:29 cort Exp $
+ * $Id: setup.c,v 1.54 1998/02/10 05:35:53 paulus Exp $
  * Common prep/pmac/chrp boot and setup code.
  */
 
@@ -373,26 +373,26 @@ identify_machine(unsigned long r3, unsigned long r4, unsigned long r5,
 	 */
 	cmd_line[0] = 0;
 	if (r3 >= 0x4000 && r3 < 0x800000 && r4 == 0) {
-	  strncpy(cmd_line, (char *)r3 + KERNELBASE,
-		  sizeof(cmd_line));
+		strncpy(cmd_line, (char *)r3 + KERNELBASE,
+			sizeof(cmd_line));
 	} else {
-	  struct device_node *chosen;
-	  char *p;
+		struct device_node *chosen;
+		char *p;
 	  
 #ifdef CONFIG_BLK_DEV_INITRD
-	  if (r3 - KERNELBASE < 0x800000
-	      && r4 != 0 && r4 != 0xdeadbeef) {
-	    initrd_start = r3;
-	    initrd_end = r3 + r4;
-	    ROOT_DEV = MKDEV(RAMDISK_MAJOR, 0);
-	  }
+		if (r3 - KERNELBASE < 0x800000
+		    && r4 != 0 && r4 != 0xdeadbeef) {
+			initrd_start = r3;
+			initrd_end = r3 + r4;
+			ROOT_DEV = MKDEV(RAMDISK_MAJOR, 0);
+		}
 #endif
-	  chosen = find_path_device("/chosen");
-	  if (chosen != NULL) {
-	    p = get_property(chosen, "bootargs", NULL);
-	    if (p != NULL)
-	      strncpy(cmd_line, p, sizeof(cmd_line));
-	  }
+		chosen = find_devices("chosen");
+		if (chosen != NULL) {
+			p = get_property(chosen, "bootargs", NULL);
+			if (p != NULL)
+				strncpy(cmd_line, p, sizeof(cmd_line));
+		}
 	}
 	cmd_line[sizeof(cmd_line) - 1] = 0;
 #endif /* CONFIG_PREP */
