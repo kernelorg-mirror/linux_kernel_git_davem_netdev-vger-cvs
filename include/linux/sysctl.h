@@ -104,7 +104,7 @@ enum
 	KERN_SYSRQ=38,		/* int: Sysreq enable */
 	KERN_MAX_THREADS=39,    /* int: Maximum nr of threads in the system */
  	KERN_RANDOM=40,		/* Random driver */
-	KERN_SPARC_STOP_A=42,	/* int: Sparc Stop-A enable */
+	KERN_SPARC_STOP_A=44,	/* int: Sparc Stop-A enable */
 };
 
 
