@@ -28,8 +28,8 @@
  */
 
 #define DRV_NAME		"de2104x"
-#define DRV_VERSION		"0.5.1"
-#define DRV_RELDATE		"Nov 20, 2001"
+#define DRV_VERSION		"0.5.2"
+#define DRV_RELDATE		"Dec 11, 2001"
 
 #include <linux/config.h>
 #include <linux/module.h>
@@ -44,6 +44,7 @@
 #include <linux/sched.h>
 #include <linux/rtnetlink.h>
 #include <asm/io.h>
+#include <asm/irq.h>
 #include <asm/uaccess.h>
 
 /* These identify the driver base version and may not be removed. */
