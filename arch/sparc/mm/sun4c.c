@@ -1,4 +1,4 @@
-/* $Id: sun4c.c,v 1.64 1995-12-20 21:24:15 davem Exp $
+/* $Id: sun4c.c,v 1.65 1995-12-25 23:31:33 davem Exp $
  * sun4c.c:  Sun4C specific mm routines.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -408,6 +408,69 @@ static inline void sun4c_unload_context_from_tlb(unsigned char ctx)
 	}
 }
 
+/* Delete alias entry in current context at PAGE. */
+static inline void sun4c_delete_alias(unsigned long page)
+{
+	unsigned long pte = get_pte(page);
+
+	if(pte & _SUN4C_PAGE_VALID)
+		sparc_aliases[MAP_NR(sun4c_pte_page(__pte(pte)))].context = -1;
+}
+
+/* Delete all alias entries in context CTX. */
+static inline void sun4c_delete_context_alias(int ctx)
+{
+	int i;
+
+	for(i=0; i < MAP_NR(high_memory); i++)
+		if(sparc_aliases[i].context == ctx)
+			sparc_aliases[i].context = -1;
+}
+
+/* Delete all alias entries in context CTX from START to END. */
+static inline void sun4c_delete_range_alias(int ctx, unsigned long start, unsigned long end)
+{
+	int i;
+
+	for(i=0; i < MAP_NR(high_memory); i++)
+		if(sparc_aliases[i].context == ctx &&
+		   (sparc_aliases[i].vaddr >= start &&
+		    sparc_aliases[i].vaddr < end))
+			sparc_aliases[i].context = -1;
+}
+
+/* Add alias entry in current context for PAGE using PTE. */
+static inline void sun4c_add_alias(unsigned long page, pte_t pte)
+{
+	int entry = MAP_NR(sun4c_pte_page(pte));
+
+	sparc_aliases[entry].context = get_context();
+	sparc_aliases[entry].vaddr = page;
+}
+
+/* Check for alias against PAGE using PTE.  Get rid of other aliased 
+ * mapping if found.
+ */
+static inline void sun4c_check_alias(unsigned long page, pte_t pte)
+{
+	unsigned long ovaddr;
+	int entry = MAP_NR(sun4c_pte_page(pte));
+	int actx, cur_ctx;
+
+	actx = sparc_aliases[entry].context;
+	if(actx != -1) {
+		cur_ctx = get_context();
+		ovaddr = sparc_aliases[entry].vaddr;
+
+		/* For now we just eradicate the other mapping anyways. */
+		flush_user_windows();
+		set_context(actx);
+		sun4c_flush_page(ovaddr);
+		put_pte(ovaddr, 0);
+		set_context(cur_ctx);
+	}
+}
+
 /* TLB invalidation on the sun4c. */
 static void sun4c_invalidate_all(void)
 {
@@ -444,6 +507,7 @@ static void sun4c_invalidate_mm(void *opaque)
 	if(mm->context != -1) {
 		int orig_ctx = get_context();
 
+		sun4c_delete_context_alias(mm->context);
 		flush_user_windows();
 		set_context(mm->context);
 		sun4c_unload_context_from_tlb(mm->context);
@@ -462,6 +526,7 @@ static void sun4c_invalidate_page(void *opaque, unsigned long page)
 
 		flush_user_windows();
 		set_context(mm->context);
+		sun4c_delete_alias(page);
 		sun4c_flush_page(page);
 		put_pte(page, 0);
 		set_context(save_ctx);
@@ -487,6 +552,7 @@ static void sun4c_invalidate_range(void *opaque, unsigned long start, unsigned l
 
 	save_flags(flags); cli();
 	set_context(mm->context);
+	sun4c_delete_range_alias(mm->context, start, end);
 	while(start < end) {
 		unsigned char pseg = get_segmap(start);
 
@@ -693,6 +759,7 @@ static inline void sun4c_alloc_context(struct mm_struct *mm)
 	ctxp->ctx_mm->context = -1;
 	ctxp->ctx_mm = mm;
 	mm->context = ctxp->ctx_number;
+	sun4c_delete_context_alias(mm->context);
 	flush_user_windows();
 	set_context(ctxp->ctx_number);
 	sun4c_unload_context_from_tlb(ctxp->ctx_number);
@@ -881,10 +948,9 @@ static void sun4c_update_mmu_cache(struct vm_area_struct * vma,
 	 * in the tlb.  handle_pte_fault() causes this to work.
 	 */
 	if(address < TASK_SIZE) {
-		if(pte_val(pte) & _SUN4C_PAGE_WRITE)
-			put_pte(address, pte_val(pte) | _SUN4C_PAGE_NOCACHE);
-		else
-			put_pte(address, pte_val(pte));
+		sun4c_check_alias(address, pte);
+		put_pte(address, pte_val(pte));
+		sun4c_add_alias(address, pte);
 	} else {
 		/* We have a kernel fault here, load entire segment. */
 		pgd_t *pgdp;
@@ -1139,7 +1205,16 @@ unsigned long sun4c_paging_init(unsigned long start_mem, unsigned long end_mem)
 	ctx_used.next = ctx_used.prev = &ctx_used;
 	for(ctx = 0; ctx < num_contexts; ctx++)
 		add_to_free_ctxlist(ctx_list_pool + ctx);
+
 	start_mem = PAGE_ALIGN(start_mem);
+	/* Allocate alias structure. */
+	sparc_aliases = (struct cache_palias *) start_mem;
+	start_mem += (MAP_NR(end_mem) * sizeof(struct cache_palias));
+	start_mem = PAGE_ALIGN(start_mem);
+	memset(sparc_aliases, 0, (MAP_NR(end_mem) * sizeof(struct cache_palias)));
+	for(i=0; i < MAP_NR(end_mem); i++)
+		sparc_aliases[i].context = -1;
+
 	start_mem = free_area_init(start_mem, end_mem);
 	start_mem = PAGE_ALIGN(start_mem);
 	return start_mem;
@@ -1255,6 +1330,7 @@ static void sun4c_exit_hook(void *vtask)
 	sun4c_flush_context();
 	if(mm->context != -1) {
 		/* Clear from the mmu, all notions of this dead task. */
+		sun4c_delete_context_alias(mm->context);
 		set_context(mm->context);
 
 		save_flags(flags); cli();

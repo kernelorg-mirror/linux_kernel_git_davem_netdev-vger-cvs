@@ -1,4 +1,4 @@
-/* $Id: page.h,v 1.24 1995-12-02 20:05:28 davem Exp $
+/* $Id: page.h,v 1.25 1995-12-25 23:31:40 davem Exp $
  * page.h:  Various defines and such for MMU operations on the Sparc for
  *          the Linux kernel.
  *
@@ -40,6 +40,14 @@ struct sparc_phys_banks {
 #define SPARC_PHYS_BANKS 32
 
 extern struct sparc_phys_banks sp_banks[SPARC_PHYS_BANKS];
+
+/* Cache alias structure.  Entry is valid if context != -1. */
+struct cache_palias {
+	unsigned long vaddr;
+	int context;
+};
+
+extern struct cache_palias *sparc_aliases;
 
 #define STRICT_MM_TYPECHECKS
 

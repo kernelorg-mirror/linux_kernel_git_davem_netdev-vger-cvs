@@ -1,4 +1,4 @@
-/* $Id: traps.c,v 1.26 1995-12-20 21:24:05 davem Exp $
+/* $Id: traps.c,v 1.27 1995-12-25 23:31:24 davem Exp $
  * arch/sparc/kernel/traps.c
  *
  * Copyright 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -21,63 +21,36 @@
 #include <asm/mp.h>
 #include <asm/kdebug.h>
 
-char spdeb_buf[256];
+struct trap_trace_entry {
+	unsigned long pc;
+	unsigned long type;
+};
+
+int trap_curbuf = 0;
+struct trap_trace_entry trapbuf[1024];
 
 void
 syscall_trace_entry(struct pt_regs *regs)
 {
-	if(!strcmp(current->comm, "ls") ||
-	   !strcmp(current->comm, "bash")) {
-#if 0
+#if 1
+	if(!strcmp(current->comm, "sh")) {
 		printk("%s[%d]: sys[%d](%d, %d, %d, %d) ",
 		       current->comm, current->pid,
 		       (int) regs->u_regs[UREG_G1], (int) regs->u_regs[UREG_I0],
 		       (int) regs->u_regs[UREG_I1], (int) regs->u_regs[UREG_I2],
 		       (int) regs->u_regs[UREG_I3]);
-#else
-		printk("%s:%d<%d> ", current->comm, current->pid,
-		       (int) regs->u_regs[UREG_G1]);
-#endif
 	}
+#endif
 }
 
 void
 syscall_trace_exit(struct pt_regs *regs)
 {
-	if(!strcmp(current->comm, "ls") ||
-	   !strcmp(current->comm, "bash")) {
+	if(!strcmp(current->comm, "sh")) {
 		printk("retvals[%d,%d] at pc<%08lx>\n",
 		       (int) regs->u_regs[UREG_I0], (int) regs->u_regs[UREG_I1],
 		       regs->pc);
 	}
-}
-
-void log_umask(unsigned long mask, struct pt_regs *regs)
-{
-	printk("UMASKLOG: %08lx at pc<%08lx> npc<%08lx>\n",
-	       mask, regs->pc, regs->npc);
-}
-
-void
-kstack_bolixed(void)
-{
-	struct task_struct *tsk = current;
-	struct pt_regs *regs;
-
-	printk("Kernel stack corruption! sp < current->kernel_stack_page\n");
-	printk("%s [%d]: kstack_page<%08lx>\n", tsk->comm, tsk->pid,
-	       tsk->kernel_stack_page);
-	prom_halt();
-	/* Possibly do a backtrace here... */
-}
-
-void
-do_cwp_assertion_failure(struct pt_regs *regs, unsigned long psr)
-{
-	printk("CWP return from trap assertion fails:\n");
-	printk("Current psr %08lx, new psr %08lx\n", psr, regs->psr);
-	show_regs(regs);
-	panic("bogus CWP");
 }
 
 void
