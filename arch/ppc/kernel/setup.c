@@ -1,5 +1,5 @@
 /*
- * $Id: setup.c,v 1.96 1998/08/07 09:28:23 cort Exp $
+ * $Id: setup.c,v 1.97 1998/08/10 08:52:21 geert Exp $
  * Common prep/pmac/chrp boot and setup code.
  */
 
@@ -376,14 +376,6 @@ int get_cpuinfo(char *buffer)
 			break;
 		case 8:
 			len += sprintf(len+buffer, "750\n");
-			cr = _get_L2CR();
-			if ( cr & (0x1<<28)) cr = 256;
-			else if ( cr & (0x2<<28)) cr = 512;
-			else if ( cr & (0x3<<28)) cr = 1024;
-			else cr = 0;
-			len += sprintf(len+buffer, "on-chip l2\t: "
-				       "%ld KB (%s)\n",
-				       cr,(_get_L2CR()&0x80000000) ? "on" : "off");
 			len += sprintf(len+buffer, "temperature \t: %lu C\n",
 				       cpu_temp());
 			break;
