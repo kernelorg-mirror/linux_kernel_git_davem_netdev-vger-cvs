@@ -1,7 +1,7 @@
 /*
  * misc.c
  *
- * $Id: misc.c,v 1.58 1999/03/06 21:06:22 cort Exp $
+ * $Id: misc.c,v 1.59 1999/03/08 23:41:22 cort Exp $
  * 
  * Adapted for PowerPC by Gary Thomas
  *
@@ -93,9 +93,11 @@ static void scroll()
 
 tstc(void)
 {
+	return (
 #if defined(CONFIG_SERIAL_CONSOLE)
-	return (NS16550_tstc(com_port));
+		NS16550_tstc(com_port) ||
 #endif /* CONFIG_SERIAL_CONSOLE */
+		CRT_tstc());
 }
 
 getc(void)
@@ -307,8 +309,7 @@ decompress_kernel(unsigned long load_addr, int num_words, unsigned long cksum,
 	int timer;
 	extern unsigned long start;
 	char *cp, ch;
-	unsigned long i, motorola_id = 0;
-	char needs_reloc = 0;
+	unsigned long i;
 	BATU *u;
 	BATL *l;
 	unsigned long TotalMemory;
