@@ -1,4 +1,4 @@
-/* $Id: promcon.c,v 1.11 1998/08/03 15:29:35 davem Exp $
+/* $Id: promcon.c,v 1.12 1998/08/23 20:19:01 mj Exp $
  * Console driver utilizing PROM sun terminal emulation
  *
  * Copyright (C) 1998  Eddie C. Dost  (ecd@skynet.be)
@@ -591,8 +591,11 @@ struct consw prom_con = {
 
 __initfunc(void prom_con_init(void))
 {
+#ifdef CONFIG_DUMMY_CONSOLE
 	if (conswitchp == &dummy_con)
 		take_over_console(&prom_con, 0, MAX_NR_CONSOLES-1, 1);
-	else if (conswitchp == &prom_con)
+	else
+#endif
+	if (conswitchp == &prom_con)
 		promcon_init_unimap(vc_cons[fg_console].d);
 }
