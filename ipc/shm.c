@@ -774,7 +774,7 @@ int shm_swap (int prio, int dma)
 			continue;
 		}
 		if (pte_page(pte) != pte_page(page))
-			printk("shm_swap_out: page and pte mismatch %x %x\n",
+			printk("shm_swap_out: page and pte mismatch %lx %lx\n",
 			       pte_page(pte),pte_page(page));
 		flush_cache_page(shmd, tmp);
 		set_pte(page_table,

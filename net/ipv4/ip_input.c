@@ -423,8 +423,9 @@ int ip_rcv(struct sk_buff *skb, struct device *dev, struct packet_type *pt)
 		if (opt->srr) {
 			if (!ipv4_config.source_route) {
 				if (ipv4_config.log_martians)
-					printk(KERN_INFO "source route option %08lx -> %08lx\n",
-				       ntohl(iph->saddr), ntohl(iph->daddr));
+					printk(KERN_INFO "source route option %08lx -> "
+					       "%08lx\n", (unsigned long)ntohl(iph->saddr),
+					       (unsigned long) ntohl(iph->daddr));
 				goto drop;
 			}
 			if (RT_LOCALADDR(((struct rtable*)skb->dst)->rt_flags) &&

@@ -17,7 +17,7 @@
  */
 
 #ifndef lint
-static char rcsid[] = "$Id: unzip.c,v 1.1 1996-05-27 20:03:32 ecd Exp $";
+static char rcsid[] = "$Id: unzip.c,v 0.9 1993/02/10 16:07:22 jloup Exp $";
 #endif
 
 #include "gzip.h"
@@ -97,6 +97,7 @@ void unzip(in, out)
 {
     ulg orig_crc = 0;       /* original crc */
     ulg orig_len = 0;       /* original uncompressed length */
+    ulg _crc, _len;
     int n;
     uch buf[EXTHDR];        /* extended local header */
 
@@ -165,7 +166,8 @@ void unzip(in, out)
     }
 
     /* Validate decompression */
-    if (orig_crc != updcrc(outbuf, 0)) {
+    if (orig_crc != (_crc = updcrc(outbuf, 0))) {
+      extern char input_data[];
 	error("crc error");
     }
     if (orig_len != bytes_out) {

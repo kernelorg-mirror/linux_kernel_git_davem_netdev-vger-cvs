@@ -17,7 +17,7 @@
  */
 
 static const char *version = 
-	"Equalizer1996: $Revision: 1.11 $ $Date: 1996/11/05 23:21:42 $ Simon Janes (simon@ncm.com)\n";
+	"Equalizer1996: $Revision: 1.12 $ $Date: 1996/12/12 19:18:10 $ Simon Janes (simon@ncm.com)\n";
 
 /*
  * Sources:
@@ -31,6 +31,9 @@ static const char *version =
 
 /*
  * $Log: eql.c,v $
+ * Revision 1.12  1996/12/12 19:18:10  davem
+ * Merge to 2.1.15
+ *
  * Revision 1.11  1996/11/05 23:21:42  davem
  * Merge to 2.1.7
  *
@@ -383,7 +386,7 @@ static int eql_slave_xmit(struct sk_buff *skb, struct device *dev)
 	{
 #ifdef EQL_DEBUG
 		if (eql_debug >= 100)
-			printk ("%s: %d slaves xmitng %ld B %s\n", 
+			printk ("%s: %d slaves xmitng %d B %s\n", 
 				dev->name, eql_number_slaves (eql->queue), skb->len,
 				slave_dev->name);
 #endif

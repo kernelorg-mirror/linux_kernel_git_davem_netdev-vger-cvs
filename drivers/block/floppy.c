@@ -4061,7 +4061,9 @@ static int floppy_grab_irq_and_dma(void)
 static void floppy_release_irq_and_dma(void)
 {
 #ifdef FLOPPY_SANITY_CHECK
+#ifndef __sparc__
 	int drive;
+#endif
 #endif
 	long tmpsize;
 	unsigned long tmpaddr;

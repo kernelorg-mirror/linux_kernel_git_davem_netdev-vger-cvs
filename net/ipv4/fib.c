@@ -566,7 +566,7 @@ static int fib_autopublish(int op, struct fib_node *f, int logmask)
 	if (op)
 		return arp_req_set(&r, NULL);
 	
-	fz = &local_class.fib_zone_list[logmask];
+	fz = local_class.fib_zones[logmask];
 
 	for (f1 = fz_hash(f->fib_key, fz); f1; f1=f1->fib_next)	{
 		if (f->fib_key != f1->fib_key || f1->fib_flag ||
@@ -838,7 +838,7 @@ static int fib_create(struct in_rtmsg *r, struct device *dev,
 	struct fib_zone * fz;
 	struct fib_info * fi;
 
-	int logmask = 32 - r->rtmsg_prefixlen;
+	long logmask = 32L - r->rtmsg_prefixlen;	/* gcc bug work-around: must be "L" and "long" */
 	u32 dst = ntohl(r->rtmsg_prefix.s_addr);
 	u32 gw  = r->rtmsg_gateway.s_addr;
 	short metric = r->rtmsg_metric;
@@ -1175,10 +1175,16 @@ static int fib_get_info(char *buffer, char **start, off_t offset, int length, in
 
 				if (fi)
 					flags |= fi->fib_flags;
-				sprintf(temp, "%s\t%08lX\t%08X\t%04X\t%d\t%u\t%d\t%08lX\t%d\t%lu\t%u\t%02x\t%02x",
-					fi && fi->fib_dev ? fi->fib_dev->name : "*", htonl(f->fib_key<<fz->fz_logmask), fi ? fi->fib_gateway : 0,
-					flags, 0, 0, f->fib_metric,
-					htonl(fz->fz_mask), fi ? (int)fi->fib_mtu : 0, fi ? fi->fib_window : 0, fi ? (int)fi->fib_irtt : 0, f->fib_tos, class->cl_id);
+				sprintf(temp, "%s\t%08lX\t%08X\t%04X\t%d\t%u\t%d\t%08lX"
+					"\t%d\t%lu\t%u\t%02x\t%02x",
+					fi && fi->fib_dev ? fi->fib_dev->name : "*",
+					(unsigned long)htonl(f->fib_key<<fz->fz_logmask),
+					fi ? fi->fib_gateway : 0, flags, 0, 0,
+					f->fib_metric, (unsigned long)htonl(fz->fz_mask),
+					fi ? (int)fi->fib_mtu : 0,
+					fi ? fi->fib_window : 0,
+					fi ? (int)fi->fib_irtt : 0,
+					f->fib_tos, class->cl_id);
 				sprintf(buffer+len,"%-127s\n",temp);
 
 				len += 128;
@@ -1260,12 +1266,17 @@ static int fib_local_get_info(char *buffer, char **start, off_t offset, int leng
 
 				if (fi)
 					flags |= fi->fib_flags;
-				sprintf(temp, "%s\t%08lX\t%08X\t%X\t%d\t%u\t%d\t%08lX\t%d\t%lu\t%u\t%02x\t%02x",
+				sprintf(temp, "%s\t%08lX\t%08X\t%X\t%d\t%u\t%d\t%08lX"
+					"\t%d\t%lu\t%u\t%02x\t%02x",
 					fi && fi->fib_dev ? fi->fib_dev->name : "*",
-					htonl(f->fib_key<<fz->fz_logmask),
+					(unsigned long)htonl(f->fib_key<<fz->fz_logmask),
 					fi ? fi->fib_gateway : 0,
 					flags, 0, 0, f->fib_metric,
-					htonl(fz->fz_mask), fi ? (int)fi->fib_mtu : 0, fi ? fi->fib_window : 0, fi ? (int)fi->fib_irtt : 0, f->fib_tos, RT_CLASS_LOCAL);
+					(unsigned long)htonl(fz->fz_mask),
+					fi ? (int)fi->fib_mtu : 0,
+					fi ? fi->fib_window : 0,
+					fi ? (int)fi->fib_irtt : 0,
+					f->fib_tos, RT_CLASS_LOCAL);
 				sprintf(buffer+len,"%-127s\n",temp);
 
 				len += 128;

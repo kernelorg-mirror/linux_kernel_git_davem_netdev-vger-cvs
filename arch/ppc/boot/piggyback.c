@@ -5,6 +5,7 @@ extern long ce_exec_config[];
 main(int argc, char *argv[])
 {
 	int i, cnt, pos, len;
+	unsigned int cksum, val;
 	unsigned char *lp;
 	unsigned char buf[8192];
 	if (argc != 1)
@@ -21,6 +22,7 @@ main(int argc, char *argv[])
 	fprintf(stdout, "\t.globl input_data\n");
 	fprintf(stdout, "input_data:\n");
 	pos = 0;
+	cksum = 0;
 	while ((len = read(0, buf, sizeof(buf))) > 0)
 	{
 		cnt = 0;
@@ -33,6 +35,8 @@ main(int argc, char *argv[])
 				fprintf(stdout, "\t.long\t");
 			}
 			fprintf(stdout, "0x%02X%02X%02X%02X", lp[0], lp[1], lp[2], lp[3]);
+			val = *(unsigned long *)lp;
+			cksum ^= val;
 			lp += 4;
 			if (++cnt == 4)
 			{
@@ -54,6 +58,7 @@ main(int argc, char *argv[])
 	fprintf(stdout, "input_len:\t.long\t0x%x\n", pos);
 	fflush(stdout);
 	fclose(stdout);
+	fprintf(stderr, "cksum = %x\n", cksum);
 	exit(0);
 }
 

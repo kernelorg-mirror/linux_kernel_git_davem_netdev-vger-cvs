@@ -85,6 +85,8 @@
 
 extern void do_blank_screen(int nopowersave);
 extern void set_vesa_blanking(const unsigned long arg);
+extern void set_cursor(int currcons);
+extern void hide_cursor(void);
 
 struct termios tty_std_termios;		/* for the benefit of tty drivers  */
 struct tty_driver *tty_drivers = NULL;	/* linked list of tty drivers */

@@ -1,4 +1,4 @@
-/*  $Id: setup.c,v 1.77 1996-12-18 06:33:44 tridge Exp $
+/*  $Id: setup.c,v 1.78 1996-12-19 08:06:30 davem Exp $
  *  linux/arch/sparc/kernel/setup.c
  *
  *  Copyright (C) 1995  David S. Miller (davem@caip.rutgers.edu)
@@ -247,6 +247,8 @@ extern unsigned ramdisk_size;
 #define RAMDISK_LOAD_FLAG		0x4000
 
 extern int root_mountflags;
+
+extern void register_console(void (*proc)(char *));
 
 char saved_command_line[256];
 char reboot_command[256];

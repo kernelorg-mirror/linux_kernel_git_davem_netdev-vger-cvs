@@ -1,4 +1,4 @@
-/* $Id: page.h,v 1.34 1996-12-18 06:56:05 tridge Exp $
+/* $Id: page.h,v 1.35 1996-12-19 08:08:22 davem Exp $
  * page.h:  Various defines and such for MMU operations on the Sparc for
  *          the Linux kernel.
  *
@@ -29,8 +29,8 @@ extern unsigned long page_offset;
 extern unsigned long (*mmu_v2p)(unsigned long);
 extern unsigned long (*mmu_p2v)(unsigned long);
 
-#define __pa(x)    mmu_v2p(x)
-#define __va(x)    mmu_p2v(x)
+#define __pa(x)    mmu_v2p((unsigned long)(x))
+#define __va(x)    mmu_p2v((unsigned long)(x))
 
 /* The following structure is used to hold the physical
  * memory configuration of the machine.  This is filled in

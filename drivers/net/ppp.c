@@ -51,7 +51,7 @@
 #define PPP_MAX_DEV	256
 #endif
 
-/* $Id: ppp.c,v 1.19 1996/11/10 21:27:21 davem Exp $
+/* $Id: ppp.c,v 1.20 1996/12/12 19:18:15 davem Exp $
  * Added dynamic allocation of channels to eliminate
  *   compiled-in limits on the number of channels.
  *
@@ -2170,12 +2170,11 @@ ppp_set_compression (struct ppp *ppp, struct ppp_option_data *odp)
 			nb = CCP_MAX_OPTION_LENGTH;
 	
 		error = verify_area (VERIFY_READ, ptr, nb);
+		if(!error)
+			copy_from_user (ccp_option, ptr, nb);
 	}
-
 	if (error != 0)
 		return error;
-
-	copy_from_user (ccp_option, ptr, nb);
 
 	if (ccp_option[1] < 2)	/* preliminary check on the length byte */
 		return (-EINVAL);

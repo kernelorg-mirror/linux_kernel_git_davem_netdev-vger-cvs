@@ -1,4 +1,4 @@
-/* $Id: dma.h,v 1.1 1995/12/17 08:55:31 davem Exp $
+/* $Id: dma.h,v 1.2 1996/05/27 20:07:29 ecd Exp $
  * linux/include/asm/dma.h: Defines for using and allocating dma channels.
  * Written by Hennus Bergman, 1992.
  * High DMA channel support & info by Hannu Savolainen
@@ -7,6 +7,7 @@
 
 /*
  * Note: Adapted for PowerPC by Gary Thomas
+ * Modified by Cort Dougan <cort@cs.nmt.edu>
  *
  * There may be some comments or restrictions made here which are
  * not valid for the PowerPC (PreP) platform.  Take what you read
@@ -292,7 +293,6 @@ static __inline__ int get_dma_residue(unsigned int dmanr)
 
 
 /* These are in kernel/dma.c: */
-/*extern int request_dma(unsigned int dmanr, char * device_id);*/	/* reserve a DMA channel */
 extern void free_dma(unsigned int dmanr);	/* release it again */
 
 

@@ -83,7 +83,9 @@ unsigned long get_swap_page(void)
 
 	type = swap_list.next;
 	if (type < 0)
-	  return 0;
+		return 0;
+	if (nr_swap_pages == 0)
+		return 0;
 
 	while (1) {
 		p = &swap_info[type];
@@ -317,7 +319,7 @@ static int try_to_unuse(unsigned int type)
 
 asmlinkage int sys_swapoff(const char * specialfile)
 {
-	struct swap_info_struct * p;
+	struct swap_info_struct * p = NULL;
 	struct inode * inode;
 	struct file filp;
 	int i, type, prev;

@@ -109,7 +109,7 @@ static void sl_outfill(unsigned long sls);
 static inline struct slip *
 sl_alloc(void)
 {
-	slip_ctrl_t *slp;
+	slip_ctrl_t *slp = NULL;
 	int i;
 
 	if (slip_ctrls == NULL) return NULL;	/* Master array missing ! */

@@ -113,7 +113,9 @@ CONFIG_IPX=m
 # CONFIG_IPX_PPROP_ROUTING is not set
 CONFIG_ATALK=m
 # CONFIG_AX25 is not set
+CONFIG_X25=m
 # CONFIG_BRIDGE is not set
+# CONFIG_LLC is not set
 
 #
 # SCSI support

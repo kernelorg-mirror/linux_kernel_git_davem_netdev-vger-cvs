@@ -1,4 +1,4 @@
-/* $Id: time.c,v 1.21 1996-12-18 06:33:48 tridge Exp $
+/* $Id: time.c,v 1.22 1996-12-19 08:06:32 davem Exp $
  * linux/arch/sparc/kernel/time.c
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -156,6 +156,8 @@ __initfunc(static void clock_probe(void))
 	struct linux_prom_registers clk_reg[2];
 	char model[128];
 	register int node, cpuunit, bootbus;
+
+	cpuunit = bootbus = 0;
 
 	/* Determine the correct starting PROM node for the probe. */
 	node = prom_getchild(prom_root_node);
