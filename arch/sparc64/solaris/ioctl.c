@@ -1,4 +1,4 @@
-/* $Id: ioctl.c,v 1.1 1997-09-03 12:29:25 jj Exp $
+/* $Id: ioctl.c,v 1.2 1997-09-04 00:59:22 davem Exp $
  * ioctl.c: Solaris ioctl emulation.
  *
  * Copyright (C) 1997 Jakub Jelinek (jj@sunsite.mff.cuni.cz)
@@ -92,7 +92,7 @@ static u32 linux_to_solaris_cflag(u32 cflag)
 		case B460800: baud = 6; break;
 		case B614400: baud = 7; break;
 		case B921600: baud = 8; break;
-		case B1843200: baud = 9; break;
+		/* case B1843200: baud = 9; break; */
 		}
 		cflag |= 0x200000 | baud;
 	}
