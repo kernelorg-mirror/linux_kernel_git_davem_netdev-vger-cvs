@@ -74,7 +74,8 @@
 unsigned ldb_sun4m_bypass(unsigned addr);
 unsigned ldw_sun4m_bypass(unsigned addr);
 
-extern __inline__ unsigned int ldb_sun4m_bypass(unsigned int addr)
+extern __inline__ unsigned int
+ldb_sun4m_bypass(unsigned int addr)
 {
   unsigned int retval;
 
@@ -85,7 +86,8 @@ extern __inline__ unsigned int ldb_sun4m_bypass(unsigned int addr)
   return retval;
 }
 
-extern __inline__ unsigned int ldw_sun4m_bypass(unsigned int addr)
+extern __inline__ unsigned int
+ldw_sun4m_bypass(unsigned int addr)
 {
   unsigned int retval;
 
@@ -94,6 +96,22 @@ extern __inline__ unsigned int ldw_sun4m_bypass(unsigned int addr)
           "i" (ASI_M_BYPASS), "r" (addr));
 
   return retval;
+}
+
+extern __inline__ void
+stb_sun4m_bypass(unsigned char value, unsigned int addr)
+{
+  __asm__("stba %0, [%2] %1\n\t" : :
+          "r" (value), "i" (ASI_M_BYPASS), "r" (addr) :
+	  "memory");
+}
+
+extern __inline__ void
+stw_sun4m_bypass(unsigned int value, unsigned int addr)
+{
+  __asm__("sta %0, [%2] %1\n\t" :
+          "r" (value), "i" (ASI_M_BYPASS), "r" (addr) :
+	  "memory");
 }
 
 #endif /* !(__ASSEMBLY__) */
