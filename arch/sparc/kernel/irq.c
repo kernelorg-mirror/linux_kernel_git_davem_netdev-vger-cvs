@@ -296,9 +296,6 @@ request_irq(unsigned int irq, void (*handler)(int, struct pt_regs *),
 	if(irq > 14)  /* Only levels 1-14 are valid on the Sparc. */
 		return -EINVAL;
 
-	/* i386 keyboard interrupt request, just return */
-	if(irq == 1) return 0;
-
 	/* sched_init() requesting the timer IRQ */
 	if(irq == 0) {
 		irq = 10;
@@ -351,9 +348,8 @@ sun4c_init_IRQ(void)
 	interrupt_enable = (char *) INTREG_VADDR;
 
 	/* Default value, accept interrupts, but no one is actually active */
-	/* We also turn on level14 interrupts so PROM can run the console. */
-	*interrupt_enable = (SUN4C_INT_ENABLE | SUN4C_INT_E14);
-	sti(); /* As of NOW, L1-A works.  Turn irq's on full-blast. */
+	*interrupt_enable = (SUN4C_INT_ENABLE);
+	sti(); /* Turn irq's on full-blast. */
 	return;
 }
 
