@@ -1,4 +1,4 @@
-/* $Id: loadmmu.c,v 1.54 2000-01-29 01:09:07 anton Exp $
+/* $Id: loadmmu.c,v 1.55 2000-02-06 22:55:46 zaitcev Exp $
  * loadmmu.c:  This code loads up all the mm function pointers once the
  *             machine type has been determined.  It also sets the static
  *             mmu values such as PAGE_NONE, etc.
@@ -27,6 +27,7 @@ unsigned int pg_iobits;
 
 extern void ld_mmu_sun4c(void);
 extern void ld_mmu_srmmu(void);
+extern void ioport_init(void);
 
 void __init load_mmu(void)
 {
@@ -44,4 +45,5 @@ void __init load_mmu(void)
 		prom_halt();
 	}
 	btfixup();
+	ioport_init();
 }
