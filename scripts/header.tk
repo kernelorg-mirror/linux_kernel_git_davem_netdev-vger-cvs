@@ -14,7 +14,7 @@ proc cget { w option } {
 proc vfix { var } {
 	global $var
 	if [ catch {eval concat $$var} ] {
-#		puts stdout "WARNING - broken Config.in!  $var was not declared!"
+		puts stdout "WARNING - broken Config.in!  $var was not declared!"
 		set $var 0
 	}
 }
