@@ -651,7 +651,7 @@ scrdown(int currcons, unsigned int t, unsigned int b)
 
 	if (b > video_num_lines || t >= b)
 		return;
-	if (t >= b + 1) {
+	if (b >= t + 1) {
 		s = (unsigned short *) (origin+video_size_row*(b-2));
 		count = b - t - 1;
 		while (count) {
