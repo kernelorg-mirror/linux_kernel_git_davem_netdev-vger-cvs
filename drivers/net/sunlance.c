@@ -852,7 +852,7 @@ static void lance_set_multicast (struct device *dev)
 	if (dev->flags & IFF_PROMISC) {
 		ib->mode |= LE_MO_PROM;
 	} else {
-		ib->mode &= LE_MO_PROM;
+		ib->mode &= ~LE_MO_PROM;
 		lance_load_multicast (dev);
 	}
 	load_csrs (lp);
@@ -889,7 +889,7 @@ int sparc_lance_init (struct device *dev, struct linux_sbus_device *sdev,
 	 */
 	for (i = 0; i < 6; i++)
 		printk ("%2.2x%c",
-			dev->dev_addr [i] = idprom->id_eaddr [i], i == 5 ? ' ': ':');
+			dev->dev_addr[i] = idprom->id_ethaddr[i], i == 5 ? ' ': ':');
 	printk("\n");
 
 	/* Get the IO region */
