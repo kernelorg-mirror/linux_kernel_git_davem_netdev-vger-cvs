@@ -29,6 +29,8 @@
  *  added by 
  *                         Jakub Jelinek (jj@ultra.linux.cz)
  *
+ *  Random hacking by Martin Mares <mj@ucw.cz>
+ *
  *
  *  The low level operations for the various display memory organizations are
  *  now in separate source files.
@@ -53,8 +55,6 @@
  */
 
 #undef FBCONDEBUG
-
-#define FLASHING_CURSOR		1
 
 #include <linux/config.h>
 #include <linux/module.h>
@@ -128,10 +128,9 @@ static void fbcon_free_font(struct display *p);
  * if dispsw->cursor is NULL, use Atari alike software cursor
  */
 
-#if FLASHING_CURSOR
 static int cursor_drawn = 0;
 
-#define CURSOR_DRAW_DELAY		(2)
+#define CURSOR_DRAW_DELAY		(1)
 
 /* # VBL ints between cursor state changes */
 #define AMIGA_CURSOR_BLINK_RATE		(20)
@@ -143,16 +142,12 @@ static int vbl_cursor_cnt = 0;
 static int cursor_on = 0;
 static int cursor_blink_rate;
 
-static __inline__ void CURSOR_UNDRAWN(void)
+static inline void cursor_undrawn(void)
 {
     vbl_cursor_cnt = 0;
     cursor_drawn = 0;
 }
-#endif
 
-/*
- *  Scroll Method
- */
 
 #define divides(a, b)	((!(a) || (b)%(a)) ? 0 : 1)
 
@@ -188,9 +183,7 @@ static int fbcon_scrolldelta(struct vc_data *conp, int lines);
 
 static void fbcon_setup(int con, int init, int logo);
 static __inline__ int real_y(struct display *p, int ypos);
-#if FLASHING_CURSOR
 static void fbcon_vbl_handler(int irq, void *dummy, struct pt_regs *fp);
-#endif
 static __inline__ void updatescrollmode(struct display *p);
 static __inline__ void ywrap_up(int unit, struct vc_data *conp,
 				struct display *p, int count);
@@ -204,8 +197,6 @@ static void fbcon_bmove_rec(struct display *p, int sy, int sx, int dy, int dx,
 			    int height, int width, u_int y_break);
 
 static int fbcon_show_logo(void);
-
-#if FLASHING_CURSOR
 
 #ifdef CONFIG_MAC
 /*
@@ -233,7 +224,6 @@ static void cursor_timer_handler(unsigned long dev_addr)
       cursor_timer.next = cursor_timer.next = NULL;
       add_timer(&cursor_timer);
 }
-#endif
 
 /*
  *  Low Level Operations
@@ -622,7 +612,7 @@ static void fbcon_clear(struct vc_data *conp, int sy, int sx, int height,
 
     if ((sy <= p->cursor_y) && (p->cursor_y < sy+height) &&
 	(sx <= p->cursor_x) && (p->cursor_x < sx+width)) {
-	CURSOR_UNDRAWN();
+	cursor_undrawn();
 	redraw_cursor = 1;
     }
 
@@ -654,7 +644,7 @@ static void fbcon_putc(struct vc_data *conp, int c, int ypos, int xpos)
     	    return;
 
     if ((p->cursor_x == xpos) && (p->cursor_y == ypos)) {
-	    CURSOR_UNDRAWN();
+	    cursor_undrawn();
 	    redraw_cursor = 1;
     }
 
@@ -680,7 +670,7 @@ static void fbcon_putcs(struct vc_data *conp, const unsigned short *s, int count
 
     if ((p->cursor_y == ypos) && (xpos <= p->cursor_x) &&
 	(p->cursor_x < (xpos + count))) {
-	    CURSOR_UNDRAWN();
+	    cursor_undrawn();
 	    redraw_cursor = 1;
     }
     p->dispsw->putcs(conp, p, s, count, real_y(p, ypos), xpos);
@@ -707,29 +697,28 @@ static void fbcon_cursor(struct vc_data *conp, int mode)
 	(mode == CM_ERASE) == !cursor_on)
 	return;
 
-	cursor_on = 0;
-	if (cursor_drawn)
-	    p->dispsw->revc(p, p->cursor_x, real_y(p, p->cursor_y));
+    cursor_on = 0;
+    if (cursor_drawn)
+        p->dispsw->revc(p, p->cursor_x, real_y(p, p->cursor_y));
 
-	p->cursor_x = conp->vc_x;
-	p->cursor_y = conp->vc_y;
+    p->cursor_x = conp->vc_x;
+    p->cursor_y = conp->vc_y;
 
-	switch (mode) {
-	    case CM_ERASE:
-	        cursor_drawn = 0;
-	        break;
-	    case CM_MOVE:
-	    case CM_DRAW:
-		if (cursor_drawn)
-		    p->dispsw->revc(p, p->cursor_x, real_y(p, p->cursor_y));
-		vbl_cursor_cnt = CURSOR_DRAW_DELAY;
-		cursor_on = 1;
-		break;
-	}
+    switch (mode) {
+        case CM_ERASE:
+            cursor_drawn = 0;
+            break;
+        case CM_MOVE:
+        case CM_DRAW:
+            if (cursor_drawn)
+	        p->dispsw->revc(p, p->cursor_x, real_y(p, p->cursor_y));
+            vbl_cursor_cnt = CURSOR_DRAW_DELAY;
+            cursor_on = 1;
+            break;
+        }
 }
 
 
-#if FLASHING_CURSOR
 static void fbcon_vbl_handler(int irq, void *dummy, struct pt_regs *fp)
 {
     struct display *p;
@@ -745,7 +734,6 @@ static void fbcon_vbl_handler(int irq, void *dummy, struct pt_regs *fp)
 	vbl_cursor_cnt = cursor_blink_rate;
     }
 }
-#endif
 
 static int scrollback_phys_max = 0;
 static int scrollback_max = 0;
