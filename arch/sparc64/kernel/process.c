@@ -1,4 +1,4 @@
-/*  $Id: process.c,v 1.43 1997-09-18 10:37:52 rth Exp $
+/*  $Id: process.c,v 1.44 1997-10-14 16:21:26 jj Exp $
  *  arch/sparc64/kernel/process.c
  *
  *  Copyright (C) 1995, 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -375,6 +375,12 @@ void show_thread(struct thread_struct *tss)
 /* Free current thread data structures etc.. */
 void exit_thread(void)
 {
+	if (current->tss.utraps) {
+		if (current->tss.utraps[0] < 2)
+			kfree (current->tss.utraps);
+		else
+			current->tss.utraps[0]--;
+	}
 }
 
 void flush_thread(void)
@@ -569,6 +575,8 @@ int copy_thread(int nr, unsigned long clone_flags, unsigned long sp,
 				return -EFAULT;
 			p->tss.kregs->u_regs[UREG_FP] = csp;
 		}
+		if (p->tss.utraps)
+			p->tss.utraps[0]++;
 	}
 
 	/* Set the return value for the child. */

@@ -1,4 +1,4 @@
-/* $Id: traps.c,v 1.40 1997-10-12 22:00:37 davem Exp $
+/* $Id: traps.c,v 1.41 1997-10-14 16:21:24 jj Exp $
  * arch/sparc64/kernel/traps.c
  *
  * Copyright (C) 1995,1997 David S. Miller (davem@caip.rutgers.edu)
@@ -408,13 +408,14 @@ void do_illegal_instruction(struct pt_regs *regs)
 	send_sig(SIGILL, current, 1);
 }
 
-void mem_address_unaligned(struct pt_regs *regs)
+void mem_address_unaligned(struct pt_regs *regs, unsigned long sfar, unsigned long sfsr)
 {
 	if(regs->tstate & TSTATE_PRIV) {
 		extern void kernel_unaligned_trap(struct pt_regs *regs,
-						  unsigned int insn);
+						  unsigned int insn, 
+						  unsigned long sfar, unsigned long sfsr);
 
-		return kernel_unaligned_trap(regs, *((unsigned int *)regs->tpc));
+		return kernel_unaligned_trap(regs, *((unsigned int *)regs->tpc), sfar, sfsr);
 	} else {
 		current->tss.sig_address = regs->tpc;
 		current->tss.sig_desc = SUBSIG_PRIVINST;
@@ -503,21 +504,9 @@ void do_irq_tl1(struct pt_regs *regs)
 	die_if_kernel("TL1: IRQ Exception", regs);
 }
 
-void do_lddfmna(struct pt_regs *regs)
-{
-	send_sig(SIGSEGV, current, 1);
-	/* die_if_kernel("TL0: LDDF Exception", regs); */
-}
-
 void do_lddfmna_tl1(struct pt_regs *regs)
 {
 	die_if_kernel("TL1: LDDF Exception", regs);
-}
-
-void do_stdfmna(struct pt_regs *regs)
-{
-	send_sig(SIGSEGV, current, 1);
-	/* die_if_kernel("TL0: STDF Exception", regs); */
 }
 
 void do_stdfmna_tl1(struct pt_regs *regs)

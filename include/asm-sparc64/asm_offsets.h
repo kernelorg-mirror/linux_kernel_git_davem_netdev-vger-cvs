@@ -149,24 +149,24 @@
 #define AOFF_task_ldt	0x00000388
 #define ASIZ_task_ldt	0x00000008
 #define AOFF_task_tss	0x00000390
-#define ASIZ_task_tss	0x000004c0
-#define AOFF_task_fs	0x00000850
+#define ASIZ_task_tss	0x000004d0
+#define AOFF_task_fs	0x00000860
 #define ASIZ_task_fs	0x00000008
-#define AOFF_task_files	0x00000858
+#define AOFF_task_files	0x00000868
 #define ASIZ_task_files	0x00000008
-#define AOFF_task_mm	0x00000860
+#define AOFF_task_mm	0x00000870
 #define ASIZ_task_mm	0x00000008
-#define AOFF_task_sig	0x00000868
+#define AOFF_task_sig	0x00000878
 #define ASIZ_task_sig	0x00000008
-#define AOFF_task_has_cpu	0x00000870
+#define AOFF_task_has_cpu	0x00000880
 #define ASIZ_task_has_cpu	0x00000004
-#define AOFF_task_processor	0x00000874
+#define AOFF_task_processor	0x00000884
 #define ASIZ_task_processor	0x00000004
-#define AOFF_task_last_processor	0x00000878
+#define AOFF_task_last_processor	0x00000888
 #define ASIZ_task_last_processor	0x00000004
-#define AOFF_task_lock_depth	0x0000087c
+#define AOFF_task_lock_depth	0x0000088c
 #define ASIZ_task_lock_depth	0x00000004
-#define AOFF_task_sigmask_lock	0x00000880
+#define AOFF_task_sigmask_lock	0x00000890
 #define ASIZ_task_sigmask_lock	0x00000000
 #define AOFF_mm_mmap	0x00000000
 #define ASIZ_mm_mmap	0x00000008
@@ -246,5 +246,7 @@
 #define ASIZ_thread_sstk_info	0x00000010
 #define AOFF_thread_core_exec	0x000004a0
 #define ASIZ_thread_core_exec	0x00000020
+#define AOFF_thread_utraps	0x000004c0
+#define ASIZ_thread_utraps	0x00000008
 
 #endif /* __ASM_OFFSETS_H__ */
