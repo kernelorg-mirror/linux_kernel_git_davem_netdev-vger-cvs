@@ -7,7 +7,7 @@
  *
  *	Based on linux/ipv4/udp.c
  *
- *	$Id: udp.c,v 1.29 1998-05-15 15:21:39 davem Exp $
+ *	$Id: udp.c,v 1.30 1998-06-17 11:17:26 freitag Exp $
  *
  *	This program is free software; you can redistribute it and/or
  *      modify it under the terms of the GNU General Public License
@@ -702,6 +702,7 @@ static int udpv6_sendmsg(struct sock *sk, struct msghdr *msg, int ulen)
 		
 		sin.sin_family = AF_INET;
 		sin.sin_addr.s_addr = daddr->s6_addr32[3];
+		msg->msg_name = (struct sockaddr *)(&sin);
 
 		return udp_sendmsg(sk, msg, len);
 	}
