@@ -753,7 +753,7 @@ C_LABEL(sunos_vfork):
 C_LABEL(sys_fork):
 	save	%sp, -SWSTACK_SZ, %sp
 
-	_SZ; _SZ; _SZ; _SZ; _SZ; _SZ; _SZ;
+	_SV; _SV; _SV; _SV; _SV; _SV; _SV;
 	_RS; _RS; _RS; _RS; _RS; _RS; _RS;
 
 	STORE_SWITCH_STACK(sp, g0)
