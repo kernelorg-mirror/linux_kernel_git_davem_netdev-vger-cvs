@@ -173,6 +173,13 @@ M:	jreuter@lykos.oche.de
 L:	linux-hams@vger.rutgers.edu
 S:	Maintained
 
+BAYCOM/HDLCDRV/SOUNDMODEM DRIVERS FOR AX.25
+P:	Thomas Sailer
+M:	sailer@ife.ee.ethz.ch
+L:	linux-hams@vger.rutgers.edu
+W:	http://www.ife.ee.ethz.ch/~sailer/ham/ham.html
+S:	Maintained
+
 BUSLOGIC SCSI DRIVER
 P:	Leonard N. Zubkoff
 M:	Leonard N. Zubkoff <lnz@dandelion.com>
