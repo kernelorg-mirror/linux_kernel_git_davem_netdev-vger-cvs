@@ -114,48 +114,70 @@ static __inline__ int tcp_lport_inuse(int num)
 {
 	struct sock *sk = tcp_bound_hash[tcp_bhashfn(num)];
 
-	for(; sk != NULL; sk = sk->next) {
+	for(; sk != NULL; sk = sk->prev) {
 		if(sk->num == num)
 			return 1;
 	}
 	return 0;
 }
 
-/* Find a "good" local port, this is family independant. */
+/* Find a "good" local port, this is family independant.
+ * There are several strategies working in unison here to
+ * get the best possible performance.  The current socket
+ * load is kept track of, if it is zero there is a strong
+ * likely hood that there is a zero length chain we will
+ * find with a small amount of searching, else the load is
+ * what we shoot for for when the chains all have at least
+ * one entry.  The base helps us walk the chains in an
+ * order such that a good chain is found as quickly as possible.  -DaveM
+ */
 unsigned short tcp_good_socknum(unsigned short base)
 {
 	static int start = 0;
+	static int binding_contour = 0;
 	int best = 0;
 	int size = 32767; /* a big num. */
-	int retval = 0, i;
+	int retval = 0, i, end, bc;
 
 	if(base == 0)
-		base  = PROT_SOCK + (start & 32767) + 1;
+		base  = PROT_SOCK + start + 1;
 	else if(base <= PROT_SOCK)
-		base += PROT_SOCK + (start & 32767);
+		base += PROT_SOCK + start;
+
+	/* Setup wrap-around search for best match. */
+	end = i = tcp_bhashfn(base);
 
 	SOCKHASH_LOCK();
-	for(i = 0; i < TCP_BHTABLE_SIZE; i++) {
+	bc = binding_contour;
+	do {
 		struct sock *sk = tcp_bound_hash[i];
 		if(!sk) {
-			start = ((i + 1 + start) & 32767);
 			retval = (i + base + 1);
+			start  = (retval & 32767);
+
+			/* Check for decreasing load. */
+			if(bc != 0)
+				binding_contour = 0;
 			goto done;
 		} else {
 			int j = 0;
-
-			while(1) {
-				if(++j >= size)
-					break;
-				sk = sk->next;
-				if(!sk) {
-					best = i;
-					size = j;
-					break;
-				}
+			do { sk = sk->prev; } while(++j < size && sk);
+			if(j < size) {
+				best = i;
+				size = j;
+				if(bc && best <= bc)
+					goto verify;
 			}
 		}
-	}
+		i = ((i + 1) & (TCP_BHTABLE_SIZE - 1));
+	} while(i != end);
+
+	/* Socket load is increasing, adjust our load average. */
+	binding_contour = best;
+verify:
+	if(best < binding_contour)
+		binding_contour = best;
+
 	while(tcp_lport_inuse(base + best + 1))
 		best += TCP_BHTABLE_SIZE;
 	retval = (best + base + 1);
@@ -171,7 +193,7 @@ static void tcp_v4_hash(struct sock *sk)
 
 	SOCKHASH_LOCK();
 	state = sk->state;
-	if(state != TCP_CLOSE) {
+	if(state != TCP_CLOSE || !sk->dead) {
 		struct sock **htable;
 
 		if(state == TCP_LISTEN) {
@@ -205,8 +227,8 @@ static void tcp_v4_unhash(struct sock *sk)
 			skp = &((*skp)->next);
 		}
 		sk->hashtable = NULL;
-		tcp_sk_unbindify(sk);
 	}
+	tcp_sk_unbindify(sk);
 	SOCKHASH_UNLOCK();
 }
 
@@ -228,7 +250,7 @@ static void tcp_v4_rehash(struct sock *sk)
 		}
 	}
 	htable = NULL;
-	if(state != TCP_CLOSE) {
+	if(state != TCP_CLOSE || !sk->dead) {
 		if(state == TCP_LISTEN) {
 			sk->hashent = tcp_sk_listen_hashfn(sk);
 			htable = &tcp_listening_hash[0];
@@ -238,8 +260,6 @@ static void tcp_v4_rehash(struct sock *sk)
 		}
 		sk->next = htable[sk->hashent];
 		htable[sk->hashent] = sk;
-	} else {
-		tcp_sk_unbindify(sk);
 	}
 	sk->hashtable = htable;
 	SOCKHASH_UNLOCK();
