@@ -55,7 +55,7 @@
 */
 
 /*
-**	March 6 2000, sym53c8xx 1.5k
+**	April 24 2000, sym53c8xx 1.5m
 **
 **	Supported SCSI features:
 **	    Synchronous data transfers
@@ -84,7 +84,7 @@
 /*
 **	Name and version of the driver
 */
-#define SCSI_NCR_DRIVER_NAME	"sym53c8xx - version 1.5l"
+#define SCSI_NCR_DRIVER_NAME	"sym53c8xx - version 1.5m"
 
 /* #define DEBUG_896R1 */
 #define SCSI_NCR_OPTIMIZE_896
@@ -11845,7 +11845,7 @@ int __init sym53c8xx_setup(char *str)
 			++cur;
 	}
 #endif /* SCSI_NCR_BOOT_COMMAND_LINE_SUPPORT */
-	return 0;
+	return 1;
 }
 
 #if LINUX_VERSION_CODE >= LinuxVersionCode(2,3,13)

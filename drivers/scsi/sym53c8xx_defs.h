@@ -175,18 +175,18 @@
 #endif
 
 /*
- * Should we enable DAC cycles on this platform?
- * Until further investigation we do not enable it
- * anywhere at the moment.
- */
-#undef SCSI_NCR_USE_64BIT_DAC
-
-/*
  * Immediate arbitration
  */
 #if defined(CONFIG_SCSI_NCR53C8XX_IARB)
 #define SCSI_NCR_IARB_SUPPORT
 #endif
+
+/*
+ * Should we enable DAC cycles on sparc64 platforms?
+ * Until further investigation we do not enable it
+ * anywhere at the moment.
+ */
+#undef SCSI_NCR_USE_64BIT_DAC
 
 /*
  * Sync transfer frequency at startup.
