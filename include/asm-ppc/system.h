@@ -25,15 +25,11 @@ extern void _enable_interrupts(int);
 extern void flush_instruction_cache(void);
 extern void hard_reset_now(void);
 extern void poweroff_now(void);
-extern void find_scsi_boot(void);
+extern void find_boot_device(void);
 extern int sd_find_target(void *, int);
 extern int _get_PVR(void);
 extern void via_cuda_init(void);
-/*
- * Paul, I removed this due to a conflict with
- * drivers/char/misc.c -- Cort
- */
-/*extern void nvram_init(void);*/
+extern void pmac_nvram_init(void);
 extern void read_rtc_time(void);
 extern void pmac_find_display(void);
 extern void giveup_fpu(void);

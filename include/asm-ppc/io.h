@@ -52,14 +52,6 @@ __inline__ unsigned long inl(int port);
 
 #ifdef CONFIG_PMAC
 
-#ifdef __KERNEL__
-/*
- * Read and write the non-volatile RAM.
- */
-extern int nvram_readb(int addr);
-extern void nvram_writeb(int addr, int val);
-#endif /* __KERNEL */
-
 #ifndef PCI_DRAM_OFFSET
 #define PCI_DRAM_OFFSET  0
 #endif

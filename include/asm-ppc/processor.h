@@ -56,6 +56,7 @@
  * PowerPC machine specifics
  */
 void start_thread(struct pt_regs *regs, unsigned long nip, unsigned long sp);
+void release_thread(struct task_struct *);
 
 /*
  * Bus types
