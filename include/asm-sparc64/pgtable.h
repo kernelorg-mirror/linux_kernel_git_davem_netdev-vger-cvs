@@ -1,4 +1,4 @@
-/* $Id: pgtable.h,v 1.57 1997-08-13 04:44:20 paulus Exp $
+/* $Id: pgtable.h,v 1.58 1997-10-11 01:05:32 davem Exp $
  * pgtable.h: SpitFire page table operations.
  *
  * Copyright 1996,1997 David S. Miller (davem@caip.rutgers.edu)
@@ -198,7 +198,7 @@ extern __inline__ void flush_tlb_page(struct vm_area_struct *vma, unsigned long 
 	struct mm_struct *mm = vma->vm_mm;
 
 	if(mm->context != NO_CONTEXT)
-		__flush_tlb_page(mm->context & 0x1fff, page & PAGE_MASK);
+		__flush_tlb_page(mm->context & 0x1fff, page);
 }
 
 #else /* __SMP__ */
@@ -231,7 +231,7 @@ extern __inline__ void flush_tlb_page(struct vm_area_struct *vma, unsigned long 
 	struct mm_struct *mm = vma->vm_mm;
 
 	if(mm->context != NO_CONTEXT)
-		smp_flush_tlb_page(mm, page & PAGE_MASK);
+		smp_flush_tlb_page(mm, page);
 }
 
 #endif
