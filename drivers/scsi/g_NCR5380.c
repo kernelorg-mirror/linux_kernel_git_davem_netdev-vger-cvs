@@ -71,6 +71,11 @@
  
 /*
  * $Log: g_NCR5380.c,v $
+ * Revision 1.10  1997/04/03 08:48:18  davem
+ * Merge to 2.1.31, UP seems reasonably stable.
+ * I will attempt to get SMP stable again after LinuxEXPO.
+ * Ultra changes coming up in an hour or two.
+ *
  * Revision 1.9  1996/11/25 03:29:19  ecd
  * merge to 2.1.13
  *
@@ -349,6 +354,10 @@ static inline int NCR5380_pread (struct Scsi_Host *instance, unsigned char *dst,
     int blocks = len / 128;
     int start = 0;
     int bl;
+#ifdef CONFIG_SCSI_G_NCR5380_PORT
+    int i;
+#endif 
+
     NCR5380_local_declare();
 
     NCR5380_setup(instance);
@@ -623,21 +632,6 @@ static int sprint_Scsi_Cmnd (char* buffer, int len, Scsi_Cmnd *cmd) {
     return len-start;
 }
 
-const char *const private_scsi_device_types[] =
-{
-    "Direct-Access    ",
-    "Sequential-Access",
-    "Printer          ",
-    "Processor        ",
-    "WORM             ",
-    "CD-ROM           ",
-    "Scanner          ",
-    "Optical Device   ",
-    "Medium Changer   ",
-    "Communications   "
-};
-#define MAX_SCSI_DEVICE_CODE sizeof(private_scsi_device_types)/sizeof(char*)
-
 int generic_NCR5380_proc_info(char* buffer, char** start, off_t offset, int length, int hostno, int inout)
 {
     int len = 0;
@@ -648,7 +642,8 @@ int generic_NCR5380_proc_info(char* buffer, char** start, off_t offset, int leng
 	Scsi_Device *dev;
     Scsi_Cmnd *ptr;
     struct NCR5380_hostdata *hostdata;
-
+    extern const char *const scsi_device_types[MAX_SCSI_DEVICE_CODE];
+    
     cli();
 
     for (scsi_ptr = first_instance; scsi_ptr; scsi_ptr=scsi_ptr->next)
@@ -691,7 +686,7 @@ int generic_NCR5380_proc_info(char* buffer, char** start, off_t offset, int leng
 	    long tr = hostdata->time_read[dev->id] / HZ;
 	    long tw = hostdata->time_write[dev->id] / HZ;
 
-	    PRINTP("  T:%d %s " ANDP dev->id ANDP (dev->type < MAX_SCSI_DEVICE_CODE) ? private_scsi_device_types[(int)dev->type] : "Unknown");
+	    PRINTP("  T:%d %s " ANDP dev->id ANDP (dev->type < MAX_SCSI_DEVICE_CODE) ? scsi_device_types[(int)dev->type] : "Unknown");
 	    for (i=0; i<8; i++)
 		if (dev->vendor[i] >= 0x20)
 		    *(buffer+(len++)) = dev->vendor[i];

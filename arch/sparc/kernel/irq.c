@@ -1,4 +1,4 @@
-/*  $Id: irq.c,v 1.62 1997-04-03 08:44:51 davem Exp $
+/*  $Id: irq.c,v 1.63 1997-04-07 06:54:11 davem Exp $
  *  arch/sparc/kernel/irq.c:  Interrupt request handling routines. On the
  *                            Sparc the IRQ's are basically 'cast in stone'
  *                            and you are supposed to probe the prom's device
@@ -326,6 +326,14 @@ void __global_restore_flags(unsigned long flags)
 	else
 		printk("global_restore_flags: %08lx (%p)\n",
 		       flags, __builtin_return_address(0));
+}
+
+void synchronize_irq(void)
+{
+	if(local_irq_count[smp_processor_id()] != global_irq_count) {
+		__global_cli();
+		__global_sti();
+	}
 }
 
 #undef INIT_STUCK

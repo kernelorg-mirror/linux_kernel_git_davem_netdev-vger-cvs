@@ -1,4 +1,4 @@
-/* $Id: sparc_ksyms.c,v 1.50 1997-03-23 00:19:16 davem Exp $
+/* $Id: sparc_ksyms.c,v 1.51 1997-04-07 06:54:12 davem Exp $
  * arch/sparc/kernel/ksyms.c: Sparc specific ksyms support.
  *
  * Copyright (C) 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -11,6 +11,7 @@
 #include <linux/module.h>
 #include <linux/types.h>
 #include <linux/string.h>
+#include <linux/interrupt.h>
 #include <linux/in6.h>
 
 #include <asm/oplib.h>
@@ -26,6 +27,9 @@
 #include <asm/smp.h>
 #include <asm/mostek.h>
 #include <asm/ptrace.h>
+#include <asm/spinlock.h>
+#include <asm/softirq.h>
+#include <asm/hardirq.h>
 #include <asm/user.h>
 #include <asm/uaccess.h>
 #include <asm/checksum.h>
@@ -96,6 +100,20 @@ EXPORT_SYMBOL_PRIVATE(_clear_bit);
 EXPORT_SYMBOL_PRIVATE(_change_bit);
 EXPORT_SYMBOL_PRIVATE(_set_le_bit);
 EXPORT_SYMBOL_PRIVATE(_clear_le_bit);
+
+/* IRQ implementation. */
+EXPORT_SYMBOL(local_irq_count);
+#ifdef __SMP__
+EXPORT_SYMBOL(global_irq_holder);
+EXPORT_SYMBOL(global_irq_lock);
+EXPORT_SYMBOL(global_irq_mutex);
+EXPORT_SYMBOL(global_bh_lock);
+EXPORT_SYMBOL(global_irq_count);
+EXPORT_SYMBOL(global_cli);
+EXPORT_SYMBOL(global_sti);
+EXPORT_SYMBOL(global_save_flags);
+EXPORT_SYMBOL(synchronize_irq);
+#endif
 
 EXPORT_SYMBOL(udelay);
 EXPORT_SYMBOL(mstk48t02_regs);

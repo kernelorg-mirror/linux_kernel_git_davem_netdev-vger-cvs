@@ -41,15 +41,23 @@ extern inline void enable_bh(int nr)
  */
 extern inline void start_bh_atomic(void)
 {
-	cli();
+#ifdef __SMP__
 	atomic_inc(&intr_count);
-	sti();
+	synchronize_irq();
+#else
+	intr_count++;
+	barrier();
+#endif
 }
 
 extern inline void end_bh_atomic(void)
 {
-	barrier();
+#ifdef __SMP__
 	atomic_dec(&intr_count);
+#else
+	barrier();
+	intr_count--;
+#endif
 }
 
 #ifdef __SMP__
@@ -72,7 +80,6 @@ static inline int softirq_trylock(void)
 /* These are for the irq's testing the lock */
 #define softirq_trylock()	(intr_count ? 0 : ((intr_count=1),1))
 #define softirq_endlock()	(intr_count = 0)
-
 
 #endif
 

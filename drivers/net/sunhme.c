@@ -34,6 +34,7 @@ static char *version =
 #include <asm/auxio.h>
 #include <asm/system.h>
 #include <asm/pgtable.h>
+#include <asm/hardirq.h>
 
 #include <linux/netdevice.h>
 #include <linux/etherdevice.h>

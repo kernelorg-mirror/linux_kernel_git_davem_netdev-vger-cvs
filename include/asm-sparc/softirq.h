@@ -67,11 +67,10 @@ extern inline void enable_bh(int nr)
  */
 extern inline void start_bh_atomic(void)
 {
-	cli();
-	spin_lock(&global_bh_lock);
+	spin_lock_irq(&global_bh_lock);
 	intr_count++;
-	spin_unlock(&global_bh_lock);
-	sti();
+	spin_unlock_irq(&global_bh_lock);
+	synchronize_irq();
 }
 
 extern inline void end_bh_atomic(void)
