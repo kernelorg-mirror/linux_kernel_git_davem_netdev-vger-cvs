@@ -17,7 +17,8 @@ extern unsigned long cpu_present_map;
 
 /* per processor PPC parameters we need. */
 struct cpuinfo_PPC {
-	unsigned long udelay_val;
+	unsigned long loops_per_sec;
+	unsigned long pvr;
 };
 
 extern struct cpuinfo_PPC cpu_data[NR_CPUS];

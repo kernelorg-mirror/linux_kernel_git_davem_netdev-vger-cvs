@@ -1,5 +1,5 @@
 /*
- * $Id: smp.c,v 1.2 1997/09/19 07:17:40 cort Exp $
+ * $Id: smp.c,v 1.3 1997/09/21 23:31:11 cort Exp $
  *
  * Smp support for ppc.
  *
@@ -32,6 +32,7 @@ volatile int smp_commenced = 0;
 int smp_num_cpus = 1;
 unsigned long cpu_present_map = 0;
 volatile int cpu_number_map[NR_CPUS];
+static unsigned char boot_cpu_id = 0;
 struct cpuinfo_PPC cpu_data[NR_CPUS];
 struct klock_info klock_info = { KLOCK_CLEAR, 0 };
 
@@ -40,7 +41,14 @@ extern int cpu_idle(void *unused);
 
 void smp_boot_cpus(void)
 {
-	printk("Entering SMP Mode...\n");
+        printk("Entering SMP Mode...\n");
+
+        /* setup boot cpu info */
+        smp_store_cpu_info(boot_cpu_id);
+        
+        cpu_present_map |= (1 << hard_smp_processor_id());
+        cpu_number_map[boot_cpu_id] = 0;
+        active_kernel_processor=boot_cpu_id;
 }
 
 void smp_commence(void)
@@ -69,7 +77,6 @@ int start_secondary(void *unused)
 	return cpu_idle(NULL);
 }
 
-/* Not supported on ppc yet */
 void smp_setup(char *str, int *ints)
 {
 	printk("smp_setup()\n");
@@ -99,4 +106,13 @@ void smp_message_pass(int target, int msg, unsigned long data, int wait)
 int setup_profiling_timer(unsigned int multiplier)
 {
 	return 0;
+}
+
+
+__initfunc(void smp_store_cpu_info(int id))
+{
+        struct cpuinfo_PPC *c = &cpu_data[id];
+        
+        cpu_data[id].loops_per_sec = loops_per_sec;
+        cpu_data[id].pvr = _get_PVR();
 }

@@ -1,5 +1,5 @@
 /*
- * $Id: setup.c,v 1.28 1997/09/24 06:17:26 cort Exp $
+ * $Id: setup.c,v 1.29 1997/09/24 08:11:15 cort Exp $
  * Common prep/pmac/chrp boot and setup code.
  */
 
@@ -139,23 +139,27 @@ int get_cpuinfo(char *buffer)
 	extern int chrp_get_cpuinfo(char *);	
 	extern int prep_get_cpuinfo(char *);
 	unsigned long len = 0;
+	unsigned long bogosum = 0;
 	unsigned long i;
-#ifndef __SMP__
-#define smp_num_cpus 1	
+	extern unsigned long cpu_present_map;	
+#ifdef __SMP__
+	extern struct cpuinfo_PPC cpu_data[NR_CPUS];
+#define PVR (cpu_data[i].pvr)
+#define CD(x) (cpu_data[i].(x))	
+#else
+#define smp_num_cpus 1
+#define PVR (_get_PVR())
+#define CD(x) (x)
 #endif	
 
-	/*
-	 * For now just print info about the currently
-	 * active cpu until we actually load up data about
-	 * the cpus on boot
-	 * -- Cort
-	 */
 	for ( i = 0; i < smp_num_cpus ; i++ )
-	{		
+	{
+		if ( ! ( cpu_present_map & (1<<i) ) )
+			continue;
 		len += sprintf(len+buffer,"processor\t: %lu\n",i);
 		len += sprintf(len+buffer,"cpu\t\t: ");
 	
-		switch (_get_PVR()>>16)
+		switch (PVR >> 16)
 		{
 		case 1:
 			len += sprintf(len+buffer, "601\n");
@@ -202,12 +206,18 @@ int get_cpuinfo(char *buffer)
 		len += sprintf(len+buffer, "revision\t: %d.%d\n",
 			       (_get_PVR() & 0xff00) >> 8, _get_PVR() & 0xff);
 
+		len += sprintf(buffer+len, "bogomips\t: %lu.%02lu\n",
+			       (CD(loops_per_sec)+2500)/500000,
+			       (CD(loops_per_sec)+2500)/5000 % 100);
+		bogosum += CD(loops_per_sec);
 	}
 
-	len += sprintf(buffer+len, "bogomips\t: %lu.%02lu\n",
-		       (loops_per_sec+2500)/500000,
-		       (loops_per_sec+2500)/5000 % 100);
-  
+	printk("\n");
+#ifdef __SMP__
+	printk("total bogomips\t: %lu.%02lu\n"
+	       (bogosum+2500)/500000,
+	       (bogosum+2500)/5000 % 100);
+#endif /* __SMP__ */
 
 	/*
 	 * Ooh's and aah's info about zero'd pages in idle task
