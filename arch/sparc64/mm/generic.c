@@ -1,4 +1,4 @@
-/* $Id: generic.c,v 1.4 1999-02-23 23:03:34 davem Exp $
+/* $Id: generic.c,v 1.5 1999-02-24 00:10:36 davem Exp $
  * generic.c: Generic Sparc mm routines that are not dependent upon
  *            MMU type but are Sparc specific.
  *
@@ -75,8 +75,8 @@ static inline void io_remap_pte_range(pte_t * pte, unsigned long address, unsign
 		pte_t entry;
 		unsigned long curend = address + PAGE_SIZE;
 		
-		entry = mk_pte_io(offset, prot, space);
-		if(offset & 0x1)
+		entry = mk_pte_io((offset & ~(0x1UL)), prot, space);
+		if(offset & 0x1UL)
 			pte_val(entry) &= ~(_PAGE_E);
 		offset += PAGE_SIZE;
 		if (!(address & 0xffff)) {
