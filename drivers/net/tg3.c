@@ -1,4 +1,4 @@
-/* $Id: tg3.c,v 1.35 2001-08-07 07:54:15 davem Exp $
+/* $Id: tg3.c,v 1.36 2001-08-07 08:10:07 davem Exp $
  * tg3.c: Broadcom Tigon3 ethernet driver.
  *
  * Copyright (C) 2001 David S. Miller (davem@redhat.com)
@@ -722,6 +722,7 @@ static int tg3_open(struct net_device *dev)
 	struct tg3 *tp = dev->priv;
 	int err;
 
+	tp->hw_status->status |= SD_STATUS_UPDATED;
 	if (tp->tg3_flags & TG3_FLAG_TAGGED_IRQ_STATUS)
 		err = request_irq(dev->irq, tg3_interrupt_tagged,
 				  SA_SHIRQ, dev->name, dev);
