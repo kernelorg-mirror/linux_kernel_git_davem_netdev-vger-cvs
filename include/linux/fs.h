@@ -179,7 +179,7 @@ struct buffer_head {
 	unsigned long b_lru_time;       /* Time when this buffer was 
 					 * last used. */
 	struct wait_queue * b_wait;
-	struct buffer_head * b_prev;		/* doubly linked list of hash-queue */
+	struct buffer_head ** b_pprev;		/* doubly linked list of hash-queue */
 	struct buffer_head * b_prev_free;	/* doubly linked list of buffers */
 	struct buffer_head * b_reqnext;		/* request queue */
 };
@@ -294,7 +294,7 @@ struct inode {
 	struct page *i_pages;
 	struct dquot *i_dquot[MAXQUOTAS];
 	struct inode *i_next, *i_prev;
-	struct inode *i_hash_next, *i_hash_prev;
+	struct inode *i_hash_next, **i_hash_pprev;
 	struct inode *i_bound_to, *i_bound_by;
 	struct inode *i_mount;
 	unsigned short i_count;

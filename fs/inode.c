@@ -77,28 +77,22 @@ static inline void remove_inode_free(struct inode *inode)
 
 void insert_inode_hash(struct inode *inode)
 {
-	struct inode_hash_entry *h;
-	h = hash(inode->i_dev, inode->i_ino);
+	struct inode_hash_entry *h = hash(inode->i_dev, inode->i_ino);
 
-	inode->i_hash_next = h->inode;
-	inode->i_hash_prev = NULL;
-	if (inode->i_hash_next)
-		inode->i_hash_next->i_hash_prev = inode;
+	if((inode->i_hash_next = h->inode) != NULL)
+		h->inode->i_hash_pprev = &inode->i_hash_next;
 	h->inode = inode;
+	inode->i_hash_pprev = &h->inode;
 }
 
 static inline void remove_inode_hash(struct inode *inode)
 {
-	struct inode_hash_entry *h;
-	h = hash(inode->i_dev, inode->i_ino);
-
-	if (h->inode == inode)
-		h->inode = inode->i_hash_next;
-	if (inode->i_hash_next)
-		inode->i_hash_next->i_hash_prev = inode->i_hash_prev;
-	if (inode->i_hash_prev)
-		inode->i_hash_prev->i_hash_next = inode->i_hash_next;
-	inode->i_hash_prev = inode->i_hash_next = NULL;
+	if(inode->i_hash_pprev) {
+		if(inode->i_hash_next)
+			inode->i_hash_next->i_hash_pprev = inode->i_hash_pprev;
+		*inode->i_hash_pprev = inode->i_hash_next;
+		inode->i_hash_pprev = NULL;
+	}
 }
 
 static inline void put_last_free(struct inode *inode)
