@@ -1,4 +1,4 @@
-/*  $Id: irq.c,v 1.80 1998-02-01 11:15:48 ecd Exp $
+/*  $Id: irq.c,v 1.81 1998-02-01 23:36:52 ecd Exp $
  *  arch/sparc/kernel/irq.c:  Interrupt request handling routines. On the
  *                            Sparc the IRQ's are basically 'cast in stone'
  *                            and you are supposed to probe the prom's device
@@ -556,12 +556,14 @@ void handler_irq(int irq, struct pt_regs * regs)
 #ifdef __SMP__
 	extern void smp_irq_rotate(int cpu);
 #endif
-	
+
 	disable_pil_irq(irq);
+#if 0 /* FIXME: rotating IRQs halts the machine during SCSI probe. -ecd */
 #ifdef __SMP__
 	/* Only rotate on lower priority IRQ's (scsi, ethernet, etc.). */
 	if(irq < 10)
 		smp_irq_rotate(cpu);
+#endif
 #endif
 	irq_enter(cpu, irq, regs);
 	action = *(irq + irq_action);

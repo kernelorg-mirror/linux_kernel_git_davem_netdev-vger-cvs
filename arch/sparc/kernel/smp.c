@@ -317,7 +317,7 @@ void smp_boot_cpus(void)
 			if(first == -1)
 				first = i;
 			if(prev != -1)
-				cpu_data[i].next = i;
+				cpu_data[prev].next = i;
 			cpu_data[i].mid = mid_xlate[i];
 			prev = i;
 		}

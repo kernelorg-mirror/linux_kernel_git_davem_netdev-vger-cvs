@@ -83,9 +83,9 @@ inline unsigned long sun4m_get_irqmask(unsigned int irq)
 		if (!mask)
 			printk("sun4m_get_irqmask: IRQ%d has no valid mask!\n",irq);
 	} else {
-		/* Soft Interrupts will come here
-		 * Currently there is no way to trigger them but I'm sure something
-		 * could be cooked up.
+		/* Soft Interrupts will come here.
+		 * Currently there is no way to trigger them but I'm sure
+		 * something could be cooked up.
 		 */
 		irq &= 0xf;
 		mask = SUN4M_SOFT_INT(irq);
