@@ -1,4 +1,4 @@
-/*  $Id: setup.c,v 1.16 1997-10-29 07:40:14 ecd Exp $
+/*  $Id: setup.c,v 1.17 1997-12-14 23:37:21 ecd Exp $
  *  linux/arch/sparc64/kernel/setup.c
  *
  *  Copyright (C) 1995,1996  David S. Miller (davem@caip.rutgers.edu)
@@ -341,10 +341,10 @@ __initfunc(void setup_arch(char **cmdline_p,
 		gw = prom_getintdefault (chosen, "gateway-ip", 0);
 		if (cl && sv) {
 			ic_myaddr = cl;
-			ic_server = sv;
+			ic_servaddr = sv;
 			if (gw)
 				ic_gateway = gw;
-			ic_bootp = ic_rarp = 0;
+			ic_bootp_flag = ic_rarp_flag = 0;
 		}
 	}
 #endif
