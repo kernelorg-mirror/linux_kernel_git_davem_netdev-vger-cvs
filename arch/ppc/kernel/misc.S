@@ -41,7 +41,7 @@ _GLOBAL(reloc_offset)
 1:	mflr	r3
 	lis	r4,1b@ha
 	addi	r4,r4,1b@l
-	subf	r3,r4,r3
+	sub	r3,r4,r3
 	mtlr	r0
 	blr
 
