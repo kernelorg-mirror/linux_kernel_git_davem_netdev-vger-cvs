@@ -137,7 +137,6 @@ static void vc_init(unsigned int console, unsigned int rows,
 		    unsigned int cols, int do_clear);
 static void blank_screen(void);
 static void unblank_screen(void);
-static void update_attr(int currcons);
 static void gotoxy(int currcons, int new_x, int new_y);
 static void save_cur(int currcons);
 static void reset_terminal(int currcons, int do_clear);
@@ -220,7 +219,6 @@ static void
 scrdown(int currcons, unsigned int t, unsigned int b, int nr)
 {
 	unsigned short *s;
-	unsigned int count;
 	unsigned int step;
 
 	if (t+nr >= b)
@@ -235,8 +233,62 @@ scrdown(int currcons, unsigned int t, unsigned int b, int nr)
 	scr_memsetw(s, video_erase_char, 2*step);
 }
 
-static void update_attr(int currcons)
+static void do_update_region(int currcons, unsigned long start, int count)
 {
+#ifndef VT_BUF_VRAM_ONLY
+	unsigned int xx, yy, offset;
+	u16 *p;
+
+	if (start < origin) {
+		count -= origin - start;
+		start = origin;
+	}
+	if (count <= 0)
+		return;
+	offset = (start - origin) / 2;
+	xx = offset % video_num_columns;
+	yy = offset / video_num_columns;
+	p = (u16 *) start;
+	for(;;) {
+		u16 attrib = scr_readw(p) & 0xff00;
+		int startx = xx;
+		u16 *q = p;
+		while (xx < video_num_columns && count) {
+			if (attrib != (scr_readw(p) & 0xff00)) {
+				if (p > q)
+					sw->con_putcs(vc_cons[currcons].d, q, p-q, yy, startx);
+				startx = xx;
+				q = p;
+				attrib = scr_readw(p) & 0xff00;
+			}
+			p++;
+			xx++;
+			count--;
+		}
+		if (p > q)
+			sw->con_putcs(vc_cons[currcons].d, q, p-q, yy, startx);
+		if (!count)
+			break;
+		xx = 0;
+		yy++;
+	}
+#endif
+}
+
+void update_region(int currcons, unsigned long start, int count)
+{
+	if (DO_UPDATE)
+		do_update_region(currcons, start, count);
+}
+
+/* Structure of attributes is hardware-dependent */
+
+static u8 build_attr(int currcons, u8 _color, u8 _intensity, u8 _blink, u8 _underline, u8 _reverse)
+{
+	if (sw->con_build_attr)
+		return sw->con_build_attr(vc_cons[currcons].d, _color, _intensity, _blink, _underline, _reverse);
+
+#ifndef VT_BUF_VRAM_ONLY
 /*
  * ++roman: I completely changed the attribute format for monochrome
  * mode (!can_do_color). The formerly used MDA (monochrome display
@@ -246,74 +298,64 @@ static void update_attr(int currcons)
  *  Bit 2   : underline
  *  Bit 3   : reverse
  *  Bit 7   : blink
- *
- * ++Geert: TODO: Because the attributes have different meanings
- * for monochrome and color, they should really be converted if
- * can_do_color changes...
- *
- * FIXME: Monochrome attributes on MDA/HGC/etc
  */
-	if (!can_do_color) {
-		/* Special treatment for monochrome */
-		attr = intensity |
-			(underline ? 4 : 0) |
-			((reverse ^ decscnm) ? 8 : 0) |
-			(blink ? 0x80 : 0);
-		video_erase_char = ' ' | ((reverse ^ decscnm) ? 0x800 : 0);
-		return;
+	{
+	u8 a = color;
+	if (!can_do_color)
+		return _intensity |
+		       (_underline ? 4 : 0) |
+		       (_reverse ? 8 : 0) |
+		       (_blink ? 0x80 : 0);
+	if (_underline)
+		a = (a & 0xf0) | ulcolor;
+	else if (_intensity == 0)
+		a = (a & 0xf0) | halfcolor;
+	if (_reverse)
+		a = ((a) & 0x88) | ((((a) >> 4) | ((a) << 4)) & 0x77);
+	if (_blink)
+		a ^= 0x80;
+	if (_intensity == 2)
+		a ^= 0x08;
+	return a;
 	}
-	attr = color;
-	if (can_do_color) {
-		if (underline)
-			attr = (attr & 0xf0) | ulcolor;
-		else if (intensity == 0)
-			attr = (attr & 0xf0) | halfcolor;
-	}
-	if (reverse ^ decscnm)
-		attr = reverse_video_char(attr);
-	if (blink)
-		attr ^= 0x80;
-	if (intensity == 2)
-		attr ^= 0x08;
-	if (decscnm)
-		video_erase_char = (reverse_video_char(color) << 8) | ' ';
-	else
-		video_erase_char = (color << 8) | ' ';
+#else
+	return 0;
+#endif
+}
+
+static void update_attr(int currcons)
+{
+	attr = build_attr(currcons, color, intensity, blink, underline, reverse ^ decscnm);
+	video_erase_char = (build_attr(currcons, color, 1, 0, 0, decscnm) << 8) | ' ';
 }
 
 /* Note: inverting the screen twice should revert to the original state */
+
 void invert_screen(int currcons, int offset, int count, int viewed)
 {
 	unsigned short *p;
-	int xx = (offset >> 1) % video_num_columns;
-	int yy = (offset >> 1) / video_num_columns;
 
 	count /= 2;
 	p = screenpos(currcons, offset, viewed);
-	if (can_do_color)
-		while (count--) {
-			unsigned short old = scr_readw(p);
-			unsigned short new = reverse_video_short(old);
-			scr_writew(new, p);
-			p++;
-			if (DO_UPDATE) {
-				sw->con_putc(vc_cons[currcons].d, new, yy, xx);
-				if (++xx == video_num_columns)
-					xx = 0, ++yy;
-			}
+	if (sw->con_invert_region)
+		sw->con_invert_region(vc_cons[currcons].d, p, count);
+#ifndef VT_BUF_VRAM_ONLY
+	else {
+		int col = can_do_color;
+		u16 *q = p;
+		int cnt = count;
+
+		while (cnt--) {
+			u16 a = *q;
+			if (col)
+				a = ((a) & 0x88ff) | (((a) & 0x7000) >> 4) | (((a) & 0x0700) << 4);
+			else
+				a ^= 0x0800;
+			*q++ = a;
 		}
-	else
-		while (count--) {
-			unsigned short old = scr_readw(p);
-			unsigned short new = reverse_video_short_mono(old);
-			scr_writew(new, p);
-			p++;
-			if (DO_UPDATE) {
-				sw->con_putc(vc_cons[currcons].d, new, yy, xx);
-				if (++xx == video_num_columns)
-					xx = 0, ++yy;
-			}
-		}
+	}
+#endif
+	update_region(currcons, (unsigned long) p, count);
 }
 
 /* used by selection: complement pointer position */
@@ -334,12 +376,13 @@ void complement_pos(int currcons, int offset)
 		unsigned short new;
 		p = screenpos(currcons, offset, 1);
 		old = scr_readw(p);
-		oldx = (offset >> 1) % video_num_columns;
-		oldy = (offset >> 1) / video_num_columns;
-		new = complement_video_short(old);
+		new = old ^ complement_mask;
 		scr_writew(new, p);
-		if (DO_UPDATE)
+		if (DO_UPDATE) {
+			oldx = (offset >> 1) % video_num_columns;
+			oldy = (offset >> 1) / video_num_columns;
 			sw->con_putc(vc_cons[currcons].d, new, oldy, oldx);
+		}
 	}
 }
 
@@ -437,8 +480,7 @@ void update_screen(int new_console)
 {
 	int currcons = fg_console;
 	int redraw = 1;
-	int xx, yy, startx, attrib, old_console;
-	unsigned short *p, *q;
+	int old_console;
 	static int lock = 0;
 	struct vc_data **display;
 
@@ -468,28 +510,9 @@ void update_screen(int new_console)
 	}
 	if (redraw) {
 		set_origin(currcons);
-		if (sw->con_switch (vc_cons[currcons].d)) {
+		if (sw->con_switch (vc_cons[currcons].d))
 			/* Update the screen contents */
-			p = (unsigned short *)origin;
-			attrib = scr_readw(p) & 0xff00;
-			for (yy = 0; yy < video_num_lines; yy++) {
-				q = p;
-				for (startx = xx = 0; xx < video_num_columns; xx++) {
-					if (attrib != (scr_readw(p) & 0xff00)) {
-						if (p > q)
-							sw->con_putcs (vc_cons[currcons].d, q,
-								       p - q, yy, startx);
-						startx = xx;
-						q = p;
-						attrib = (scr_readw(p) & 0xff00);
-					}
-					p++;
-				}
-				if (p > q)
-					sw->con_putcs (vc_cons[currcons].d, q,
-						       p - q, yy, startx);
-			}
-		}
+			do_update_region(currcons, origin, screenbuf_size/2);
 	}
 	set_cursor (currcons);
 	set_leds();
@@ -512,7 +535,11 @@ void visual_init(int currcons)
     sw = conswitchp;
     cons_num = currcons;
     display_fg = &master_display_fg;
+    hi_font_mask = 0;
+    complement_mask = 0;
     sw->con_init(vc_cons[currcons].d, 1);
+    if (!complement_mask)
+        complement_mask = can_do_color ? 0x7700 : 0x0800;
     video_size_row = video_num_columns<<1;
     video_screen_size = video_num_lines*video_size_row;
 }

@@ -51,6 +51,7 @@ int con_set_cmap(unsigned char *cmap);
 int con_get_cmap(unsigned char *cmap);
 void scrollback(int);
 void scrollfront(int);
+void update_region(int currcons, unsigned long start, int count);
 
 struct tty_struct;
 int tioclinux(struct tty_struct *tty, unsigned long arg);
