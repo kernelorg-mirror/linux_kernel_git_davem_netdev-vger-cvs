@@ -122,6 +122,13 @@ DRIVERS		=drivers/block/block.a \
 	         drivers/misc/misc.a
 LIBS		=$(TOPDIR)/lib/lib.a
 SUBDIRS		=kernel drivers mm fs net ipc lib
+LIBGCC  	=`$(CC) -print-libgcc-file-name` # needed for / and % on loff_t
+
+ifeq ($(CONFIG_IO_REQUEST),y)
+DRIVERS := $(DRIVERS) drivers.new/drivers.a drivers.new/block/ide/ide.a
+SUBDIRS := drivers.new $(SUBDIRS)
+LIBS    := $(LIBS) $(LIBGCC)
+endif
 
 ifeq ($(CONFIG_ISDN),y)
 DRIVERS := $(DRIVERS) drivers/isdn/isdn.a

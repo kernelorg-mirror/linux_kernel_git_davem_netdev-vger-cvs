@@ -17,6 +17,9 @@
 #include <linux/locks.h>
 #include <linux/mm.h>
 #include <linux/init.h>
+#ifdef CONFIG_IO_REQUEST
+#include <linux/io_req.h>
+#endif
 
 #include <asm/system.h>
 #include <asm/io.h>
@@ -471,6 +474,10 @@ void ll_rw_block(int rw, int nr, struct buffer_head * bh[])
 	int correct_size;
 	struct blk_dev_struct * dev;
 	int i;
+#ifdef CONFIG_IO_REQUEST
+	struct io_device * newdev;
+	extern void new_ll_rw_block(struct io_device * dev, int rw, struct buffer_head * bh);
+#endif
 
 	/* Make sure that the first block contains something reasonable */
 	while (!*bh) {
@@ -479,6 +486,15 @@ void ll_rw_block(int rw, int nr, struct buffer_head * bh[])
 			return;
 	}
 
+#ifdef CONFIG_IO_REQUEST
+	/* check whether new io_request layer is to be used */
+	newdev = lookup_io_device(bh[0]->b_dev);
+	if(newdev) {
+		for(i = 0; i < nr; i++)
+			new_ll_rw_block(newdev, rw, bh[i]);
+		return;
+	}
+#endif
 	dev = NULL;
 	if ((major = MAJOR(bh[0]->b_dev)) < MAX_BLKDEV)
 		dev = blk_dev + major;
@@ -666,7 +682,7 @@ __initfunc(int blk_dev_init(void))
 #ifdef CONFIG_CDI_INIT
 	cdi_init();		/* this MUST precede ide_init */
 #endif CONFIG_CDI_INIT
-#ifdef CONFIG_BLK_DEV_IDE
+#if defined(CONFIG_BLK_DEV_IDE) || defined(CONFIG_NEW_BLK_DEV_IDE)
 	ide_init();		/* this MUST precede hd_init */
 #endif
 #ifdef CONFIG_BLK_DEV_HD

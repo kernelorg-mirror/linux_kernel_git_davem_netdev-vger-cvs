@@ -10,12 +10,15 @@ comment 'NEW devices (io_request, all ALPHA and dangerous)'
 # because what driver/subsystem runs under what arch is becoming a mess
 # very soon. Please mail me ideas.
 
-bool 'Old harddisk (MFM/RLL/IDE) driver' CONFIG_NEW_BLK_DEV_HD_ONLY
+bool 'Use io_request code (dangerous)' CONFIG_IO_REQUEST
+if [ "$CONFIG_IO_REQUEST" = "y" ]; then
+  bool 'Old harddisk (MFM/RLL/IDE) driver' CONFIG_NEW_BLK_DEV_HD_ONLY
 
-if [ "$CONFIG_NEW_BLK_DEV_HD_IDE" = "y" -o "$CONFIG_NEW_BLK_DEV_HD_ONLY" = "y" ]; then
-  define_bool CONFIG_NEW_BLK_DEV_HD y
-else
-  define_bool CONFIG_NEW_BLK_DEV_HD n
+  if [ "$CONFIG_NEW_BLK_DEV_HD_IDE" = "y" -o "$CONFIG_NEW_BLK_DEV_HD_ONLY" = "y" ]; then
+    define_bool CONFIG_NEW_BLK_DEV_HD y
+  else
+    define_bool CONFIG_NEW_BLK_DEV_HD n
+  fi
 fi
 
 endmenu

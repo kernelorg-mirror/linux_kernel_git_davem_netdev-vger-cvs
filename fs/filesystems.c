@@ -37,10 +37,17 @@
 extern void device_setup(void);
 extern void binfmt_setup(void);
 extern void free_initmem(void);
+#ifdef CONFIG_IO_REQUEST
+extern void hd_device_setup(void);
+#endif
 
 __initfunc(static void do_sys_setup(void))
 {
 	device_setup();
+#ifdef CONFIG_IO_REQUEST
+	/* provisionary */
+	hd_device_setup();
+#endif
 
 	binfmt_setup();
 

@@ -27,6 +27,9 @@
 #include <linux/major.h>
 #include <linux/blkdev.h>
 #include <linux/init.h>
+#ifdef CONFIG_IO_REQUEST
+#include <linux/io_req.h>
+#endif
 #include <asm/system.h>
 #include <asm/uaccess.h>
 
@@ -306,6 +309,9 @@ affs_read_super(struct super_block *s,void *data, int silent)
 	int			 az_no;
 	unsigned long		 mount_flags;
 	unsigned long		 offset;
+#ifdef CONFIG_IO_REQUEST
+	struct io_device        *iodev;
+#endif
 
 	pr_debug("affs_read_super(%s)\n",data ? (const char *)data : "no options");
 
@@ -325,8 +331,19 @@ affs_read_super(struct super_block *s,void *data, int silent)
 	 * blocks, we will have to change it.
 	 */
 
+#ifdef CONFIG_IO_REQUEST
+	/* Non-permanent hack for io_request interface [T.S.-T.] */
+	iodev =  lookup_io_device(dev);
+	if(iodev) {
+		size = iodev->hd->max_size >> 9;
+	} else {
+		size = blksize_size[MAJOR(dev)][MINOR(dev)];
+		size = (size ? size : BLOCK_SIZE) / 512 * blk_size[MAJOR(dev)][MINOR(dev)];
+	}
+#else
 	size = blksize_size[MAJOR(dev)][MINOR(dev)];
 	size = (size ? size : BLOCK_SIZE) / 512 * blk_size[MAJOR(dev)][MINOR(dev)];
+#endif
 
 	s->u.affs_sb.s_bitmap  = NULL;
 	s->u.affs_sb.s_root_bh = NULL;
