@@ -5,7 +5,7 @@
  *
  *		The Internet Protocol (IP) output module.
  *
- * Version:	$Id: ip_output.c,v 1.42 1997-12-13 21:52:54 kuznet Exp $
+ * Version:	$Id: ip_output.c,v 1.43 1997-12-18 17:01:12 kuznet Exp $
  *
  * Authors:	Ross Biro, <bir7@leland.Stanford.Edu>
  *		Fred N. van Kempen, <waltje@uWalt.NL.Mugnet.ORG>
@@ -98,7 +98,7 @@ int ip_build_pkt(struct sk_buff *skb, struct sock *sk, u32 saddr, u32 daddr,
 		return err;
 	}
 
-	if (opt && opt->is_strictroute && rt->rt_flags&RTF_GATEWAY) {
+	if (opt && opt->is_strictroute && rt->rt_dst != rt->rt_gateway) {
 		ip_rt_put(rt);
 		ip_statistics.IpOutNoRoutes++;
 		return -ENETUNREACH;
@@ -173,7 +173,7 @@ int ip_build_header(struct sk_buff *skb, struct sock *sk)
 		sk->dst_cache = &rt->u.dst;
 	}
 
-	if (opt && opt->is_strictroute && rt->rt_flags&RTF_GATEWAY) {
+	if (opt && opt->is_strictroute && rt->rt_dst != rt->rt_gateway) {
 		sk->dst_cache = NULL;
 		ip_rt_put(rt);
 		ip_statistics.IpOutNoRoutes++;

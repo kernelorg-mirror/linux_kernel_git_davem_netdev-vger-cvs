@@ -5,7 +5,7 @@
  *
  *		The IP forwarding functionality.
  *		
- * Version:	$Id: ip_forward.c,v 1.36 1997-12-18 16:24:54 freitag Exp $
+ * Version:	$Id: ip_forward.c,v 1.37 1997-12-18 17:01:11 kuznet Exp $
  *
  * Authors:	see ip.c
  *
@@ -112,7 +112,7 @@ int ip_forward(struct sk_buff *skb)
 	if (ip_decrease_ttl(iph) <= 0)
                 goto too_many_hops;
 
-	if (opt->is_strictroute && (rt->rt_flags&RTF_GATEWAY))
+	if (opt->is_strictroute && rt->rt_dst != rt->rt_gateway)
                 goto sr_failed;
 
 	/*
