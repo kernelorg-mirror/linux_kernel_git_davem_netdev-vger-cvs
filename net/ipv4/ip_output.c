@@ -5,7 +5,7 @@
  *
  *		The Internet Protocol (IP) output module.
  *
- * Version:	$Id: ip_output.c,v 1.49 1998-03-18 06:01:00 davem Exp $
+ * Version:	$Id: ip_output.c,v 1.50 1998-03-20 09:12:08 davem Exp $
  *
  * Authors:	Ross Biro, <bir7@leland.Stanford.Edu>
  *		Fred N. van Kempen, <waltje@uWalt.NL.Mugnet.ORG>
@@ -124,7 +124,6 @@ void ip_build_and_send_pkt(struct sk_buff *skb, struct sock *sk,
 
 	/* Send it out. */
 	skb->dst->output(skb);
-	ip_rt_put(rt);
 }
 
 int __ip_finish_output(struct sk_buff *skb)

@@ -5,7 +5,7 @@
  *	Authors:
  *	Pedro Roque		<roque@di.fc.ul.pt>	
  *
- *	$Id: tcp_ipv6.c,v 1.64 1998-03-19 09:19:46 davem Exp $
+ *	$Id: tcp_ipv6.c,v 1.65 1998-03-20 09:12:21 davem Exp $
  *
  *	Based on: 
  *	linux/net/ipv4/tcp.c
@@ -52,7 +52,6 @@ static void	tcp_v6_send_check(struct sock *sk, struct tcphdr *th, int len,
 				  struct sk_buff *skb);
 
 static int	tcp_v6_backlog_rcv(struct sock *sk, struct sk_buff *skb);
-static int	tcp_v6_build_header(struct sock *sk, struct sk_buff *skb);
 static void	tcp_v6_xmit(struct sk_buff *skb);
 static struct open_request *tcp_v6_search_req(struct tcp_opt *tp,
 					      struct ipv6hdr *ip6h,
@@ -344,11 +343,9 @@ static int tcp_v6_connect(struct sock *sk, struct sockaddr *uaddr,
 	struct in6_addr *saddr = NULL;
 	struct flowi fl;
 	struct dst_entry *dst;
-	struct tcphdr *th;
 	struct sk_buff *buff;
-	struct sk_buff *skb1;
-	int tmp;
 	int addr_type;
+	int mss;
 
 	if (sk->state != TCP_CLOSE) 
 		return(-EISCONN);
@@ -421,7 +418,7 @@ static int tcp_v6_connect(struct sock *sk, struct sockaddr *uaddr,
 	fl.proto = IPPROTO_TCP;
 	fl.nl_u.ip6_u.daddr = &np->daddr;
 	fl.nl_u.ip6_u.saddr = saddr;
-	fl.dev = NULL;
+	fl.oif = sk->bound_dev_if;
 	fl.uli_u.ports.dport = usin->sin6_port;
 	fl.uli_u.ports.sport = sk->sport;
 
@@ -431,11 +428,23 @@ static int tcp_v6_connect(struct sock *sk, struct sockaddr *uaddr,
 		dst_release(dst);
 		return dst->error;
 	}
-	
+
+	if (dst->pmtu < 576) {
+		dst_release(dst);
+		return -EINVAL;
+	}
+
+	if (fl.oif == 0 && addr_type&IPV6_ADDR_LINKLOCAL) {
+		/* Ough! This guy tries to connect to link local
+		 * address and did not specify interface.
+		 * Actually we should kick him out, but
+		 * we will be patient :) --ANK
+		 */
+		sk->bound_dev_if = dst->dev->ifindex;
+	}
+
 	ip6_dst_store(sk, dst);
 
-	np->oif = dst->dev;
-	
 	if (saddr == NULL) {
 		ifa = ipv6_get_saddr(dst, &np->daddr);
 	
@@ -449,114 +458,41 @@ static int tcp_v6_connect(struct sock *sk, struct sockaddr *uaddr,
 		ipv6_addr_copy(&np->saddr, saddr);
 	}
 
+	buff = sock_wmalloc(sk,
+			    (MAX_HEADER +
+			     sk->prot->max_header +
+			     sizeof(struct sk_buff)),
+			    0, GFP_KERNEL);
+
+	if (buff == NULL)
+		return -ENOBUFS;
+
 	sk->dport = usin->sin6_port;
-	if (!tcp_v6_unique_address(sk))
+
+	if (!tcp_v6_unique_address(sk)) {
+		kfree_skb(buff);
 		return -EADDRNOTAVAIL;
+	}
 
 	/*
 	 *	Init variables
 	 */
 
-	lock_sock(sk);
-
 	tp->write_seq = secure_tcp_sequence_number(np->saddr.s6_addr32[3],
 						   np->daddr.s6_addr32[3],
 						   sk->sport, sk->dport);
 
-	tp->snd_wnd = 0;
-	tp->snd_wl1 = 0;
-	tp->snd_wl2 = tp->write_seq;
-	tp->snd_una = tp->write_seq;
-
-	tp->rcv_nxt = 0;
-
-	sk->err = 0;
-
-	release_sock(sk);
-
-	buff = sock_wmalloc(sk, (MAX_SYN_SIZE + sizeof(struct sk_buff)),
-			    0, GFP_KERNEL);
-	if (buff == NULL) {
-		/* FIXME: Free route references etc??? */
-		return(-ENOMEM);
-	}
-
-	lock_sock(sk);
-
-	tcp_v6_build_header(sk, buff);
-
-	tp->tcp_header_len = sizeof(struct tcphdr) +
-		(sysctl_tcp_timestamps ? TCPOLEN_TSTAMP_ALIGNED : 0);
-
-	/* build the tcp header */
-	th = (struct tcphdr *) skb_put(buff,sizeof(struct tcphdr));
-	buff->h.th = th;
-	buff->seq = tp->write_seq++;
-	th->seq = htonl(buff->seq);
-	tp->snd_nxt = tp->write_seq;
-	buff->end_seq = tp->write_seq;
-	th->ack = 0;
-	th->syn = 1;
-
-
 	sk->mtu = dst->pmtu;
-	sk->mss = (sk->mtu - sizeof(struct ipv6hdr) - tp->tcp_header_len);
-
-        if (sk->mss < 1) {
-                printk(KERN_DEBUG "intial ipv6 sk->mss below 1\n");
-                sk->mss = 1;    /* Sanity limit */
-        }
-
-	tp->window_clamp = 0;	/* FIXME: shouldn't ipv6 dst cache have this? */
-	tcp_select_initial_window(sock_rspace(sk)/2,sk->mss,
-		&tp->rcv_wnd,
-		&tp->window_clamp,
-		sysctl_tcp_window_scaling,
-		&tp->rcv_wscale);
-	th->window = htons(tp->rcv_wnd);
-
-	/*
-	 *	Put in the TCP options to say MTU.
-	 */
-
-        tmp = tcp_syn_build_options(buff, sk->mss, sysctl_tcp_timestamps,
-                sysctl_tcp_window_scaling,tp->rcv_wscale);
-        th->doff = sizeof(*th)/4 + (tmp>>2);
-	buff->csum = 0;
-	tcp_v6_send_check(sk, th, sizeof(struct tcphdr) + tmp, buff);
-
-	tcp_set_state(sk, TCP_SYN_SENT);
-
-	/* Socket identity change complete, no longer
-	 * in TCP_CLOSE, so enter ourselves into the
-	 * hash tables.
-	 */
-	sk->prot->hash(sk);
-
-	/* FIXME: should use dcache->rtt if availiable */
-	tp->rto = TCP_TIMEOUT_INIT;
-
-	tcp_init_xmit_timers(sk);
-
-	tp->retransmits = 0;
-
-	skb_queue_tail(&sk->write_queue, buff);
-	tp->packets_out++;
-	buff->when = jiffies;
-	skb1 = skb_clone(buff, GFP_KERNEL);
-	if(skb1 != NULL) {
-		skb_set_owner_w(skb1, sk);
-		tcp_v6_xmit(skb1);
+	mss = sk->mtu - sizeof(struct ipv6hdr);
+#if 0
+	if (np->opt) {
+		/* Adjust mss */
 	}
+#endif
 
-	/* Timer for repeating the SYN until an answer  */
-	tcp_reset_xmit_timer(sk, TIME_RETRANS, tp->rto);
-	tcp_statistics.TcpActiveOpens++;
-	tcp_statistics.TcpOutSegs++;
+	tcp_connect(sk, buff, mss);
 
-	release_sock(sk);
-
-	return(0);
+	return 0;
 }
 
 static int tcp_v6_sendmsg(struct sock *sk, struct msghdr *msg, int len)
@@ -653,7 +589,7 @@ void tcp_v6_err(int type, int code, unsigned char *header, __u32 info,
 			fl.proto = IPPROTO_TCP;
 			fl.nl_u.ip6_u.daddr = &np->daddr;
 			fl.nl_u.ip6_u.saddr = &np->saddr;
-			fl.dev = np->oif;
+			fl.oif = sk->bound_dev_if;
 			fl.uli_u.ports.dport = sk->dport;
 			fl.uli_u.ports.sport = sk->sport;
 
@@ -736,88 +672,42 @@ void tcp_v6_err(int type, int code, unsigned char *header, __u32 info,
 static void tcp_v6_send_synack(struct sock *sk, struct open_request *req)
 {
 	struct sk_buff * skb;
-	struct tcphdr *th;
 	struct dst_entry *dst;
 	struct flowi fl;
-	int tmp;
-
-	skb = sock_wmalloc(sk, MAX_SYN_SIZE, 1, GFP_ATOMIC);
-	if (skb == NULL)
-		return;
+	int mss;
 
 	fl.proto = IPPROTO_TCP;
 	fl.nl_u.ip6_u.daddr = &req->af.v6_req.rmt_addr;
 	fl.nl_u.ip6_u.saddr = &req->af.v6_req.loc_addr;
-	fl.dev = req->af.v6_req.dev;
+	fl.oif = req->af.v6_req.iif;
 	fl.uli_u.ports.dport = req->rmt_port;
 	fl.uli_u.ports.sport = sk->sport;
 
 	dst = ip6_route_output(sk, &fl);
 	if (dst->error) {
-		kfree_skb(skb);
 		dst_release(dst);
 		return;
 	}
 
-	skb->dev = dst->dev;
-	skb_reserve(skb, (skb->dev->hard_header_len + 15) & ~15);
-	skb->nh.ipv6h = (struct ipv6hdr *) skb_put(skb,sizeof(struct ipv6hdr));
-
-	skb->h.th = th = (struct tcphdr *) skb_put(skb, sizeof(struct tcphdr));
-
-	/* Yuck, make this header setup more efficient... -DaveM */
-	memset(th, 0, sizeof(struct tcphdr));
-	th->syn = 1;
-	th->ack = 1;
-	th->source = sk->sport;
-	th->dest = req->rmt_port;
-	skb->seq = req->snt_isn;
-	skb->end_seq = skb->seq + 1;
-	th->seq = ntohl(skb->seq);
-	th->ack_seq = htonl(req->rcv_isn + 1);
-
-	/* Don't offer more than they did.
-	 * This way we don't have to memorize who said what.
-	 * FIXME: the selection of initial mss here doesn't quite
-	 * match what happens under IPV4. Figure out the right thing to do.
-	 */
-        req->mss = min(sk->mss, req->mss);
-	if(sk->user_mss)
-		req->mss = min(req->mss, sk->user_mss);
-	if(req->tstamp_ok == 0)
-		req->mss += TCPOLEN_TSTAMP_ALIGNED;
-
-	if (req->rcv_wnd == 0) {
-		__u8 rcv_wscale;
-		/* Set this up on the first call only */
-		req->window_clamp = 0; /* FIXME: should be in dst cache */
-		tcp_select_initial_window(sock_rspace(sk)/2,req->mss,
-			&req->rcv_wnd,
-			&req->window_clamp,
-			req->wscale_ok,
-			&rcv_wscale);
-		req->rcv_wscale = rcv_wscale; 
+	mss = dst->pmtu - sizeof(struct ipv6hdr) - sizeof(struct tcphdr);
+#if 0
+	/* Subtract option length... */
+	if (opt) {
+		mss -= opt->optlen;
 	}
-	th->window = htons(req->rcv_wnd);
+#endif
 
-	tmp = tcp_syn_build_options(skb, req->mss, req->tstamp_ok, req->sack_ok,
-				    req->wscale_ok, req->rcv_wscale);
-	skb->csum = 0;
-	th->doff = (sizeof(*th) + tmp)>>2;
-	th->check = tcp_v6_check(th, sizeof(*th) + tmp,
-				 &req->af.v6_req.loc_addr, &req->af.v6_req.rmt_addr,
-				 csum_partial((char *)th, sizeof(*th)+tmp, skb->csum));
+	skb = tcp_make_synack(sk, dst, req, mss);
+	if (skb) {
+		struct tcphdr *th = skb->h.th;
 
-	/* Actually we should not attach dst to socket in state LISTEN,
-	   it results in stale destination per listen socket and
-	   overflow of routing cache. -ANK
-	   (IPv4 used to have the same flaw, but it is fixed in new
-	    TCP send engine. -DaveM)
-	 */
-	ip6_dst_store(sk, dst);
-	ip6_xmit(sk, skb, &fl, req->af.v6_req.opt);
+		th->check = tcp_v6_check(th, skb->len,
+					 &req->af.v6_req.loc_addr, &req->af.v6_req.rmt_addr,
+					 csum_partial((char *)th, skb->len, skb->csum));
 
-	tcp_statistics.TcpOutSegs++;
+		ip6_xmit(sk, skb, &fl, req->af.v6_req.opt);
+	}
+	dst_release(dst);
 }
 
 static void tcp_v6_or_free(struct open_request *req)
@@ -862,10 +752,16 @@ static int tcp_v6_conn_request(struct sock *sk, struct sk_buff *skb, void *ptr,
 		goto exit;
 	}
 
-	req = tcp_openreq_alloc();
-	if (req == NULL) {
+#if 1
+	/* For now device binding is not implemented for IPv6, so that... */
+	if (sk->bound_dev_if && sk->bound_dev_if != skb->dev->ifindex) {
 		tcp_statistics.TcpAttemptFails++;
 		goto exit;		
+	}
+#endif
+
+	req = tcp_openreq_alloc();
+	if (req == NULL) {
 	}
 
 	sk->ack_backlog++;
@@ -890,7 +786,11 @@ static int tcp_v6_conn_request(struct sock *sk, struct sk_buff *skb, void *ptr,
 	ipv6_addr_copy(&req->af.v6_req.rmt_addr, &skb->nh.ipv6h->saddr);
 	ipv6_addr_copy(&req->af.v6_req.loc_addr, &skb->nh.ipv6h->daddr);
 	req->af.v6_req.opt = NULL;	/* FIXME: options */
-	req->af.v6_req.dev = skb->dev;  /* So that link locals have meaning */
+	req->af.v6_req.iif = sk->bound_dev_if;
+
+	/* So that link locals have meaning */
+	if (ipv6_addr_type(&req->af.v6_req.rmt_addr)&IPV6_ADDR_LINKLOCAL)
+		req->af.v6_req.iif = skb->dev->ifindex;
 
 	req->class = &or_ipv6;
 	req->retrans = 0;
@@ -968,21 +868,26 @@ static struct sock * tcp_v6_syn_recv_sock(struct sock *sk, struct sk_buff *skb,
 	ipv6_addr_copy(&np->daddr, &req->af.v6_req.rmt_addr);
 	ipv6_addr_copy(&np->saddr, &req->af.v6_req.loc_addr);
 	ipv6_addr_copy(&np->rcv_saddr, &req->af.v6_req.loc_addr);
-	np->oif = req->af.v6_req.dev;
+	sk->bound_dev_if = req->af.v6_req.iif;
 
 	if (dst == NULL) {
-	    /*
-	     *	options / mss / route cache
-	     */
+		/*
+		 *	options / mss / route cache
+		 */
 	    
-	    fl.proto = IPPROTO_TCP;
-	    fl.nl_u.ip6_u.daddr = &np->daddr;
-	    fl.nl_u.ip6_u.saddr = &np->saddr;
-	    fl.dev = np->oif;
-	    fl.uli_u.ports.dport = newsk->dport;
-	    fl.uli_u.ports.sport = newsk->sport;
-	    
-	    dst = ip6_route_output(newsk, &fl);
+		fl.proto = IPPROTO_TCP;
+		fl.nl_u.ip6_u.daddr = &np->daddr;
+		fl.nl_u.ip6_u.saddr = &np->saddr;
+		fl.oif = sk->bound_dev_if;
+		fl.uli_u.ports.dport = newsk->dport;
+		fl.uli_u.ports.sport = newsk->sport;
+
+		dst = ip6_route_output(newsk, &fl);
+	}
+	if (dst->error) {
+		dst_release(dst);
+		sk_free(newsk);
+		return NULL;
 	}
 
 	ip6_dst_store(newsk, dst);
@@ -1007,11 +912,8 @@ static struct sock * tcp_v6_syn_recv_sock(struct sock *sk, struct sk_buff *skb,
         } else {
                 newtp->tcp_header_len = sizeof(struct tcphdr);
         }
-  
-	if (dst->error)
-		newsk->mtu = req->af.v6_req.dev->mtu;
-	else
-		newsk->mtu = dst->pmtu;
+
+	newsk->mtu = dst->pmtu;
 
 	newsk->mss = min(req->mss+sizeof(struct tcphdr)-newtp->tcp_header_len,
 		(newsk->mtu - sizeof(struct ipv6hdr) - newtp->tcp_header_len));
@@ -1031,7 +933,7 @@ static void tcp_v6_send_reset(struct sk_buff *skb)
 	struct sk_buff *buff;
 	struct flowi fl;
 
-	if(th->rst)
+	if (th->rst)
 		return;
 
 	/*
@@ -1039,21 +941,16 @@ static void tcp_v6_send_reset(struct sk_buff *skb)
 	 * and then put it into the queue to be sent.
 	 */
 
-	buff = alloc_skb(MAX_RESET_SIZE, GFP_ATOMIC);
+	buff = alloc_skb(MAX_HEADER + sizeof(struct ipv6hdr), GFP_ATOMIC);
 	if (buff == NULL) 
 	  	return;
 
-	buff->dev = skb->dev;
+	skb_reserve(buff, MAX_HEADER + sizeof(struct ipv6hdr));
 
-	tcp_v6_build_header(NULL, buff);
+	t1 = (struct tcphdr *) skb_push(buff,sizeof(struct tcphdr));
 
-	t1 = (struct tcphdr *) skb_put(buff,sizeof(struct tcphdr));
+	/* Swap the send and the receive. */
 	memset(t1, 0, sizeof(*t1));
-
-	/*
-	 *	Swap the send and the receive. 
-	 */
-
 	t1->dest = th->source;
 	t1->source = th->dest;
 	t1->doff = sizeof(*t1)/4;
@@ -1080,13 +977,21 @@ static void tcp_v6_send_reset(struct sk_buff *skb)
 				    buff->csum);
 
 	fl.proto = IPPROTO_TCP;
-	fl.dev = skb->dev;
+	fl.oif = skb->dev->ifindex;
 	fl.uli_u.ports.dport = t1->dest;
 	fl.uli_u.ports.sport = t1->source;
 
-	ip6_xmit(NULL, buff, &fl, NULL);
-	tcp_statistics.TcpOutSegs++;
-	tcp_statistics.TcpOutRsts++;
+	/* sk = NULL, but it is safe for now. RST socket required. */
+	buff->dst = ip6_route_output(NULL, &fl);
+
+	if (buff->dst->error == 0) {
+		ip6_xmit(NULL, buff, &fl, NULL);
+		tcp_statistics.TcpOutSegs++;
+		tcp_statistics.TcpOutRsts++;
+		return;
+	}
+
+	kfree_skb(buff);
 }
 
 static struct open_request *tcp_v6_search_req(struct tcp_opt *tp,
@@ -1267,37 +1172,35 @@ do_time_wait:
 	goto discard_it;
 }
 
-static int tcp_v6_rebuild_header(struct sock *sk, struct sk_buff *skb)
+static int tcp_v6_rebuild_header(struct sock *sk)
 {
+	struct dst_entry *dst = NULL;
 	struct ipv6_pinfo *np = &sk->net_pinfo.af_inet6;
 
 	if (sk->dst_cache)
-		dst_check(&sk->dst_cache, np->dst_cookie);
+		dst = dst_check(&sk->dst_cache, np->dst_cookie);
 
-	if (sk->dst_cache == NULL) {
+	if (dst == NULL) {
 		struct flowi fl;
-		struct dst_entry *dst;
 
 		fl.proto = IPPROTO_TCP;
 		fl.nl_u.ip6_u.daddr = &np->daddr;
 		fl.nl_u.ip6_u.saddr = &np->saddr;
-		fl.dev = np->oif;
+		fl.oif = sk->bound_dev_if;
 		fl.uli_u.ports.dport = sk->dport;
 		fl.uli_u.ports.sport = sk->sport;
 
 		dst = ip6_route_output(sk, &fl);
+
+		if (dst->error) {
+			dst_release(dst);
+			return dst->error;
+		}
+
 		ip6_dst_store(sk, dst);
 	}
 
-	if (sk->dst_cache->error) {
-		/*
-		 *	lost route to destination
-		 */
-		return -EHOSTUNREACH;
-	}
-
-	skb_pull(skb, skb->nh.raw - skb->data);
-	return 0;
+	return dst->error;
 }
 
 static int tcp_v6_backlog_rcv(struct sock *sk, struct sk_buff *skb)
@@ -1322,40 +1225,38 @@ static struct sock * tcp_v6_get_sock(struct sk_buff *skb, struct tcphdr *th)
 	return tcp_v6_lookup(saddr, th->source, daddr, th->dest);
 }
 
-static int tcp_v6_build_header(struct sock *sk, struct sk_buff *skb)
-{
-	skb_reserve(skb, (MAX_HEADER + 15) & ~15);
-	skb->nh.raw = skb_put(skb, sizeof(struct ipv6hdr));
-
-	/*
-	 *	FIXME: reserve space for option headers
-	 *	length member of np->opt
-	 */
-
-	return 0;
-}
-
 static void tcp_v6_xmit(struct sk_buff *skb)
 {
 	struct sock *sk = skb->sk;
 	struct ipv6_pinfo * np = &sk->net_pinfo.af_inet6;
 	struct flowi fl;
-	int err;
+	struct dst_entry *dst = sk->dst_cache;
 
 	fl.proto = IPPROTO_TCP;
 	fl.nl_u.ip6_u.daddr = &np->daddr;
 	fl.nl_u.ip6_u.saddr = &np->saddr;
-	fl.dev = np->oif;
+	fl.oif = sk->bound_dev_if;
 	fl.uli_u.ports.sport = sk->sport;
 	fl.uli_u.ports.dport = sk->dport;
 
-	err = ip6_xmit(sk, skb, &fl, np->opt);
+	if (sk->dst_cache)
+		dst = dst_check(&sk->dst_cache, np->dst_cookie);
 
-	/*
-	 *	FIXME: check error handling.
-	 */
+	if (dst == NULL) {
+		dst = ip6_route_output(sk, &fl);
 
-	sk->err_soft = err;
+		if (dst->error) {
+			sk->err_soft = dst->error;
+			dst_release(dst);
+			return;
+		}
+
+		ip6_dst_store(sk, dst);
+	}
+
+	skb->dst = dst_clone(dst);
+
+	ip6_xmit(sk, skb, &fl, np->opt);
 }
 
 static void v6_addr2sockaddr(struct sock *sk, struct sockaddr * uaddr)

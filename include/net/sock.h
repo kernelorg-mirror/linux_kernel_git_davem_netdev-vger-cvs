@@ -150,6 +150,7 @@ struct ipv6_pinfo
 	__u32			flow_lbl;
 	int			hop_limit;
 	int			mcast_hops;
+	int			mcast_oif;
 	__u8			priority;
 
 
@@ -162,10 +163,6 @@ struct ipv6_pinfo
 				dstopts:1,
 				mc_loop:1,
                                 unused:2;
-
-	/* device for outgoing packets */
-
-	struct device		*oif;
 
 	struct ipv6_mc_socklist	*ipv6_mc_list;
 	__u32			dst_cookie;
