@@ -1,4 +1,4 @@
-/* $Id: math.c,v 1.1 1997-10-02 16:03:20 jj Exp $
+/* $Id: math.c,v 1.2 1997-10-02 19:32:18 davem Exp $
  * arch/sparc64/math-emu/math.c
  *
  * Copyright (C) 1997 Jakub Jelinek (jj@sunsite.mff.cuni.cz)
