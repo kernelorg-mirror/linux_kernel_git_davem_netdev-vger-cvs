@@ -16,7 +16,7 @@
  *   along with this program; if not, write to the Free Software
  *   Foundation, Inc., 59 Temple Place, Suite 330, Boston, MA  02111-1307  USA
  *
- * $Id: pnp-isa.h,v 1.1 1997-11-19 22:39:33 alan Exp $
+ * $Id: pnp-isa.h,v 1.2 1998-04-03 20:47:10 alan Exp $
  */
 
 #ifndef _ASMI386_PNP_ISA_H_
@@ -140,6 +140,9 @@ extern void pnp_isa_activate (struct pnp_isa_device *dev, int active, struct pnp
 /* isa_hdl.c */
 extern void pnp_isa_init (void);
 extern void pnp_isa_uninit (void);
+extern int pnp_isa_config(struct pnp_device *, struct pnp_res_config *);
+extern int pnp_isa_set_config(struct pnp_device *, int, struct pnp_resource *);
+extern int pnp_isa_deconfigure(struct pnp_device *, int, struct pnp_resource *);
 /* isa_isolate.c */
 extern int pnp_isa_isolate_card (void);
 /* isa_misc.c */
