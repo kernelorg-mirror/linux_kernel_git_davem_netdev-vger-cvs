@@ -2038,7 +2038,8 @@ static ssize_t pmac_ctx_u8(const u_char *userPtr, size_t userCount,
 	int utotal, ftotal;
 
 	frameLeft >>= 2;
-	userCount >>= (stereo? 2: 1);
+	if (stereo)
+		userCount >>= 1;
 	ftotal = frameLeft;
 	utotal = userCount;
 	while (frameLeft) {
@@ -3893,42 +3894,6 @@ static void __init mixer_init(void)
 /*
  * Sound queue stuff, the heart of the driver
  */
-
-
-static int sq_allocate_buffers(void)
-{
-	int i;
-
-	if (sound_buffers)
-		return 0;
-	sound_buffers = kmalloc (numBufs * sizeof(char *), GFP_KERNEL);
-	if (!sound_buffers)
-		return -ENOMEM;
-	for (i = 0; i < numBufs; i++) {
-		sound_buffers[i] = sound.mach.dma_alloc (bufSize << 10, GFP_KERNEL);
-		if (!sound_buffers[i]) {
-			while (i--)
-				sound.mach.dma_free (sound_buffers[i], bufSize << 10);
-			kfree (sound_buffers);
-			sound_buffers = 0;
-			return -ENOMEM;
-		}
-	}
-	return 0;
-}
-
-
-static void sq_release_buffers(void)
-{
-	int i;
-
-	if (sound_buffers) {
-		for (i = 0; i < numBufs; i++)
-			sound.mach.dma_free (sound_buffers[i], bufSize << 10);
-		kfree (sound_buffers);
-		sound_buffers = 0;
-	}
-}
 
 
 static int sq_allocate_buffers(void)
