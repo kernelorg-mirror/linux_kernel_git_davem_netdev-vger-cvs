@@ -35,29 +35,29 @@ extern __inline__ int strcmp(const char* str1, const char* str2)
   register unsigned int tmp1=0, tmp2=0;
   register int retval=0;
 
-  __asm__("b 1f\n\t"
-          "     ldsb [%1],%3\n\t"
-          "3:   ldsb [%2],%4\n\t"
-          "     cmp %4,0\n\t"
-          "     be 2f\n\t"
-          "     cmp %3,%4\n\t"
-          "     be 4f\n\t"
-          "     add %1,1,%1\n\t"
-          "     b 5f\n\t"
-          "     sub %3,%4,%0\n\t"
-          "4:   ldsb [%1],%3\n\t"
-          "     add %2,1,%2\n\t"
-          "1:   cmp %3,0\n\t"
-          "     bne 3b\n\t"
-          "     ldsb [%1],%3\n\t"
-          "2:   ldsb [%1],%3\n\t"
-          "     ldsb [%2],%1\n\t"
-          "     sub %3,%1,%0\n\t"
-          "5:\n\t" :
-          "=r" (retval), "=r" (str1), "=r" (str2), "=r" (tmp1), "=r" (tmp2)
-:
-          "0" (retval), "1" (str1), "2" (str2),
-          "3" (tmp1), "4" (tmp2));
+  __asm__ __volatile__("b 1f\n\t"
+		       "     ldsb [%1],%3\n\t"
+		       "3:   ldsb [%2],%4\n\t"
+		       "     cmp %4,0\n\t"
+		       "     be 2f\n\t"
+		       "     cmp %3,%4\n\t"
+		       "     be 4f\n\t"
+		       "     add %1,1,%1\n\t"
+		       "     b 5f\n\t"
+		       "     sub %3,%4,%0\n\t"
+		       "4:   ldsb [%1],%3\n\t"
+		       "     add %2,1,%2\n\t"
+		       "1:   cmp %3,0\n\t"
+		       "     bne 3b\n\t"
+		       "     ldsb [%1],%3\n\t"
+		       "2:   ldsb [%1],%3\n\t"
+		       "     ldsb [%2],%1\n\t"
+		       "     sub %3,%1,%0\n\t"
+		       "5:\n\t" :
+		       "=r" (retval), "=r" (str1), "=r" (str2),
+		       "=r" (tmp1), "=r" (tmp2) :
+		       "0" (retval), "1" (str1), "2" (str2),
+		       "3" (tmp1), "4" (tmp2));
 
   return retval;
 }
@@ -286,7 +286,7 @@ extern __inline__ void *memset(void *src, int c, size_t count)
 {
   register void *retval = 0;
 
-  __asm__ __volatile__("b 2f                    ! I am memset hear me roar\n\t"
+  __asm__ __volatile__("b 2f\n\t"
 		       "or %%g0, %1, %0\n\t"
 		       "1: add %1, 0x1, %1\n\t"
 		       "2: add %3, -1, %3\n\t"
