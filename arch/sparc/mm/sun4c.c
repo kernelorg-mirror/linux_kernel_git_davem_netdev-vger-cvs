@@ -1,4 +1,4 @@
-/* $Id: sun4c.c,v 1.125 1996-11-27 23:58:25 davem Exp $
+/* $Id: sun4c.c,v 1.126 1996-11-30 12:52:46 ecd Exp $
  * sun4c.c: Doing in software what should be done in hardware.
  *
  * Copyright (C) 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -438,7 +438,8 @@ static void sun4c_map_dma_area(unsigned long addr, int len)
 		sun4c_flush_page(page);
 		page -= PAGE_OFFSET;
 		page >>= PAGE_SHIFT;
-		page |= (_SUN4C_PAGE_VALID | _SUN4C_PAGE_WRITE | _SUN4C_PAGE_NOCACHE);
+		page |= (_SUN4C_PAGE_VALID | _SUN4C_PAGE_DIRTY |
+			 _SUN4C_PAGE_NOCACHE | _SUN4C_PAGE_PRIV);
 		sun4c_put_pte(addr, page);
 		addr += PAGE_SIZE;
 	}
@@ -781,8 +782,9 @@ void sun4c_update_mmu_cache(struct vm_area_struct *vma, unsigned long address, p
 				ptep = pte_offset(pmdp, start);
 
 				if (sun4c_get_pte(start) & _SUN4C_PAGE_VALID)
-				sun4c_put_pte(start, sun4c_get_pte(start) |
-						     _SUN4C_PAGE_NOCACHE);
+					sun4c_put_pte(start,
+						      (sun4c_get_pte(start) |
+						      _SUN4C_PAGE_NOCACHE));
 
 				start += PAGE_SIZE;
 			}
@@ -798,7 +800,7 @@ done:
 /* This is now a fast in-window trap handler to avoid any and all races. */
 static void sun4c_quick_kernel_fault(unsigned long address)
 {
-        printk("Kernel faults at addr=0x%08lx\n", address);
+        printk("Kernel faults at addr=%08lx\n", address);
         panic("sun4c fault handler bolixed...");
 }
 
@@ -926,7 +928,7 @@ static unsigned long sun4c_alloc_kernel_stack(struct task_struct *tsk)
 		free_page(page[0]);
 		return 0;
 	}
-	saddr += (PAGE_SIZE << 1);
+	saddr += PAGE_SIZE << 1;
 	sun4c_put_pte(saddr, BUCKET_PTE(page[0]));
 	sun4c_put_pte(saddr + PAGE_SIZE, BUCKET_PTE(page[1]));
 	return saddr;
@@ -1080,8 +1082,10 @@ static char *sun4c_get_scsi_one(char *bufptr, unsigned long len, struct linux_sb
 	unsigned long page;
 
 	page = ((unsigned long) bufptr) & PAGE_MASK;
-	if(MAP_NR(page) > max_mapnr)
+	if(MAP_NR(page) > max_mapnr) {
+		sun4c_flush_page((unsigned long)bufptr);
 		return bufptr; /* already locked */
+	}
 	return sun4c_lockarea(bufptr, len);
 }
 
@@ -1207,10 +1211,11 @@ static void sun4c_flush_cache_range(struct mm_struct *mm, unsigned long start, u
 {
 	int size, size2, octx, i;
 	unsigned long start2,end2;
-	struct sun4c_mmu_entry *entry,*entry2;
+	struct sun4c_mmu_entry *entry, *entry2;
 	
-	/* don't flush kernel memory as its always valid in
-	   all contexts */
+	/* Don't flush kernel memory as its always valid in
+	 * all contexts.
+	 */
 	if (start >= PAGE_OFFSET)
 		return;
 
@@ -1247,8 +1252,10 @@ static void sun4c_flush_cache_range(struct mm_struct *mm, unsigned long start, u
 			} else {
 				start2 &= SUN4C_REAL_PGDIR_MASK;
 				sun4c_flush_segment(start2);
-				/* we are betting that the entry will not be 
-				   needed for a while */
+
+				/* We are betting that the entry will not be 
+				 * needed for a while.
+				 */
 				sun4c_user_unmap(entry);
 				free_user_entry(mm->context, entry);
 			}
@@ -1359,7 +1366,7 @@ static void sun4c_flush_tlb_mm(struct mm_struct *mm)
 
 static void sun4c_flush_tlb_range(struct mm_struct *mm, unsigned long start, unsigned long end)
 {
-	struct sun4c_mmu_entry *entry,*entry2;
+	struct sun4c_mmu_entry *entry, *entry2;
 	unsigned char savectx;
 	int i;
 
@@ -1373,6 +1380,7 @@ static void sun4c_flush_tlb_range(struct mm_struct *mm, unsigned long start, uns
 #endif
 
 	savectx = sun4c_get_context();
+	flush_user_windows();
 	sun4c_set_context(mm->context);
 	start &= SUN4C_REAL_PGDIR_MASK;
 
@@ -1400,6 +1408,7 @@ static void sun4c_flush_tlb_page(struct vm_area_struct *vma, unsigned long page)
 	if(mm->context != NO_CONTEXT) {
 #endif
 		savectx = sun4c_get_context();
+		flush_user_windows();
 		sun4c_set_context(mm->context);
 		page &= PAGE_MASK;
 		if(sun4c_get_pte(page) & _SUN4C_PAGE_VALID)
@@ -1410,16 +1419,8 @@ static void sun4c_flush_tlb_page(struct vm_area_struct *vma, unsigned long page)
 #endif
 }
 
-/* Sun4c mmu hardware doesn't update the dirty bit in the pte's
- * for us, so we do it in software.
- */
 static void sun4c_set_pte(pte_t *ptep, pte_t pte)
 {
-
-	if((pte_val(pte) & (_SUN4C_PAGE_WRITE|_SUN4C_PAGE_DIRTY)) ==
-	   _SUN4C_PAGE_WRITE)
-		pte_val(pte) |= _SUN4C_PAGE_DIRTY;
-
 	*ptep = pte;
 }
 
@@ -1429,10 +1430,9 @@ void sun4c_mapioaddr(unsigned long physaddr, unsigned long virt_addr,
 	unsigned long page_entry;
 
 	page_entry = ((physaddr >> PAGE_SHIFT) & 0xffff);
-	page_entry |= (_SUN4C_PAGE_VALID | _SUN4C_PAGE_WRITE |
-		       _SUN4C_PAGE_NOCACHE | _SUN4C_PAGE_IO);
+	page_entry |= ((pg_iobits | _SUN4C_PAGE_PRIV) & ~(_SUN4C_PAGE_PRESENT));
 	if(rdonly)
-		page_entry &= (~_SUN4C_PAGE_WRITE);
+		page_entry &= ~_SUN4C_WRITEABLE;
 	sun4c_flush_page(virt_addr);
 	sun4c_put_pte(virt_addr, page_entry);
 }
@@ -1603,17 +1603,23 @@ static unsigned long sun4c_vmalloc_start(void)
 }
 
 static int sun4c_pte_none(pte_t pte)		{ return !pte_val(pte); }
-static int sun4c_pte_present(pte_t pte)	        { return pte_val(pte) & _SUN4C_PAGE_VALID; }
+static int sun4c_pte_present(pte_t pte)
+{
+	return ((pte_val(pte) & (_SUN4C_PAGE_PRESENT | _SUN4C_PAGE_PRIV)) != 0);
+}
 static void sun4c_pte_clear(pte_t *ptep)	{ pte_val(*ptep) = 0; }
 
 static int sun4c_pmd_none(pmd_t pmd)		{ return !pmd_val(pmd); }
 static int sun4c_pmd_bad(pmd_t pmd)
 {
-	return (pmd_val(pmd) & ~PAGE_MASK) != PGD_TABLE ||
-		MAP_NR(pmd_val(pmd)) > max_mapnr;
+	return (((pmd_val(pmd) & ~PAGE_MASK) != PGD_TABLE) ||
+		(MAP_NR(pmd_val(pmd)) > max_mapnr));
 }
 
-static int sun4c_pmd_present(pmd_t pmd)	        { return pmd_val(pmd) & PGD_PRESENT; }
+static int sun4c_pmd_present(pmd_t pmd)
+{
+	return ((pmd_val(pmd) & PGD_PRESENT) != 0);
+}
 static void sun4c_pmd_clear(pmd_t *pmdp)	{ pmd_val(*pmdp) = 0; }
 
 static int sun4c_pgd_none(pgd_t pgd)		{ return 0; }
@@ -1625,16 +1631,62 @@ static void sun4c_pgd_clear(pgd_t * pgdp)	{ }
  * The following only work if pte_present() is true.
  * Undefined behaviour if not..
  */
-static int sun4c_pte_write(pte_t pte)		{ return pte_val(pte) & _SUN4C_PAGE_WRITE; }
-static int sun4c_pte_dirty(pte_t pte)		{ return pte_val(pte) & _SUN4C_PAGE_DIRTY; }
-static int sun4c_pte_young(pte_t pte)		{ return pte_val(pte) & _SUN4C_PAGE_REF; }
+static int sun4c_pte_write(pte_t pte)
+{
+	return pte_val(pte) & _SUN4C_PAGE_WRITE;
+}
 
-static pte_t sun4c_pte_wrprotect(pte_t pte)	{ pte_val(pte) &= ~_SUN4C_PAGE_WRITE; return pte; }
-static pte_t sun4c_pte_mkclean(pte_t pte)	{ pte_val(pte) &= ~_SUN4C_PAGE_DIRTY; return pte; }
-static pte_t sun4c_pte_mkold(pte_t pte)	        { pte_val(pte) &= ~_SUN4C_PAGE_REF; return pte; }
-static pte_t sun4c_pte_mkwrite(pte_t pte)	{ pte_val(pte) |= _SUN4C_PAGE_WRITE; return pte; }
-static pte_t sun4c_pte_mkdirty(pte_t pte)	{ pte_val(pte) |= _SUN4C_PAGE_DIRTY; return pte; }
-static pte_t sun4c_pte_mkyoung(pte_t pte)	{ pte_val(pte) |= _SUN4C_PAGE_REF; return pte; }
+static int sun4c_pte_dirty(pte_t pte)
+{
+	return pte_val(pte) & _SUN4C_PAGE_MODIFIED;
+}
+
+static int sun4c_pte_young(pte_t pte)
+{
+	return pte_val(pte) & _SUN4C_PAGE_ACCESSED;
+}
+
+static pte_t sun4c_pte_wrprotect(pte_t pte)
+{
+	pte_val(pte) &= ~(_SUN4C_PAGE_WRITE | _SUN4C_PAGE_SILENT_WRITE);
+	return pte;
+}
+
+static pte_t sun4c_pte_mkclean(pte_t pte)
+{
+	pte_val(pte) &= ~(_SUN4C_PAGE_MODIFIED | _SUN4C_PAGE_SILENT_WRITE);
+	return pte;
+}
+
+static pte_t sun4c_pte_mkold(pte_t pte)
+{
+	pte_val(pte) &= ~(_SUN4C_PAGE_ACCESSED | _SUN4C_PAGE_SILENT_READ);
+	return pte;
+}
+
+static pte_t sun4c_pte_mkwrite(pte_t pte)
+{
+	pte_val(pte) |= _SUN4C_PAGE_WRITE;
+	if (pte_val(pte) & _SUN4C_PAGE_MODIFIED)
+		pte_val(pte) |= _SUN4C_PAGE_SILENT_WRITE;
+	return pte;
+}
+
+static pte_t sun4c_pte_mkdirty(pte_t pte)
+{
+	pte_val(pte) |= _SUN4C_PAGE_MODIFIED;
+	if (pte_val(pte) & _SUN4C_PAGE_WRITE)
+		pte_val(pte) |= _SUN4C_PAGE_SILENT_WRITE;
+	return pte;
+}
+
+static pte_t sun4c_pte_mkyoung(pte_t pte)
+{
+	pte_val(pte) |= _SUN4C_PAGE_ACCESSED;
+	if (pte_val(pte) & _SUN4C_PAGE_READ)
+		pte_val(pte) |= _SUN4C_PAGE_SILENT_READ;
+	return pte;
+}
 
 /*
  * Conversion functions: convert a page and protection to a page entry,
@@ -1657,7 +1709,9 @@ static pte_t sun4c_mk_pte_io(unsigned long page, pgprot_t pgprot, int space)
 
 static pte_t sun4c_pte_modify(pte_t pte, pgprot_t newprot)
 {
-	return __pte((pte_val(pte) & _SUN4C_PAGE_CHG_MASK) | pgprot_val(newprot));
+	pte_val(pte) = (pte_val(pte) & _SUN4C_PAGE_CHG_MASK) |
+			pgprot_val(newprot);
+	return pte;
 }
 
 static unsigned long sun4c_pte_page(pte_t pte)
@@ -1791,7 +1845,7 @@ static pgd_t *sun4c_pgd_alloc(void)
 	return (pgd_t *) get_free_page(GFP_KERNEL);
 }
 
-static void sun4c_pgd_flush(pgd_t *pgd)
+static void sun4c_pgd_flush(pgd_t *pgdp)
 {
 }
 
@@ -1861,8 +1915,8 @@ __initfunc(void ld_mmu_sun4c(void))
 	page_copy = SUN4C_PAGE_COPY;
 	page_readonly = SUN4C_PAGE_READONLY;
 	page_kernel = SUN4C_PAGE_KERNEL;
-	pg_iobits = _SUN4C_PAGE_NOCACHE | _SUN4C_PAGE_IO | _SUN4C_PAGE_VALID
-	    | _SUN4C_PAGE_WRITE | _SUN4C_PAGE_DIRTY;
+	pg_iobits = _SUN4C_PAGE_PRESENT | _SUN4C_READABLE | _SUN4C_WRITEABLE |
+		    _SUN4C_PAGE_IO | _SUN4C_PAGE_NOCACHE;
 	
 	/* Functions */
 #ifndef __SMP__
