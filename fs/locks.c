@@ -362,7 +362,6 @@ int fcntl_setlk(unsigned int fd, unsigned int cmd, struct flock *l)
 		       current->pid, current->comm);
 	}
 }
-#endif
 		if (!(filp->f_mode & 3))
 			return (-EBADF);
 		break;
