@@ -118,7 +118,6 @@ EXPORT_SYMBOL(_enable_interrupts);
 EXPORT_SYMBOL(flush_instruction_cache);
 EXPORT_SYMBOL(_get_PVR);
 EXPORT_SYMBOL(giveup_fpu);
-EXPORT_SYMBOL(store_cache_range);
 EXPORT_SYMBOL(xchg_u32);
 
 EXPORT_SYMBOL(cuda_request);
