@@ -313,6 +313,11 @@ asmlinkage void sparc_text_access_fault(int type, unsigned long sync_err_reg,
   unsigned long address;
   unsigned long page;
 
+#if 0
+  printk("Text FAULT: address = %08lx  code = %08lx\n",
+	 (unsigned long) address, (unsigned long) sync_err_reg);
+  printk("PC = %08lx\n", (unsigned long) regs->pc);
+#endif
   address = sync_vaddr;
   vma = find_vma(current, address);
   if(!vma) {
@@ -340,12 +345,13 @@ bad_area:
   } else
     printk(KERN_ALERT "Unable to handle kernel paging request");
   printk(" at virtual address %08lx\n",address);
-  printk(KERN_ALERT "curren->tss.pgd_ptr = %08lx\n",
+  printk(KERN_ALERT "current->tss.pgd_ptr = %08lx\n",
 	 (unsigned long) current->tss.pgd_ptr);
+#if 0
   page = current->tss.pgd_ptr;
   page = ((unsigned long *) page)[address >> PGDIR_SHIFT];
   printk(KERN_ALERT "*pde = %08lx\n", page);
-
+#endif
 }
 
 asmlinkage void sparc_datamem_error(int type, unsigned long sync_err_reg,
@@ -463,9 +469,12 @@ bad_area:
   printk(" at virtual address %08lx\n",address);
   printk(KERN_ALERT "current->tss.pgd_ptr = %08lx\n",
 	 (unsigned long) current->tss.pgd_ptr);
+#if 0
   page = current->tss.pgd_ptr;
   page = ((unsigned long *) page)[address >> PGDIR_SHIFT];
   printk(KERN_ALERT "*pde = %08lx\n", page);
+#endif
+
   halt();
 
 }
