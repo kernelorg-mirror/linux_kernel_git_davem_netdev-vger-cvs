@@ -385,6 +385,11 @@ __initfunc(void identify_cpu(struct cpuinfo_x86 *c))
 	c->loops_per_sec = loops_per_sec;
 
 	get_cpu_vendor(c);
+
+	if (c->x86_vendor == X86_VENDOR_INTEL &&
+	    c->cpuid_level < 0)
+		return;
+
 	if ((c->x86_vendor == X86_VENDOR_AMD && amd_model(c)) ||
 	    (c->x86_vendor == X86_VENDOR_CYRIX && cyrix_model(c)))
 		return;
@@ -407,12 +412,19 @@ static char *cpu_vendor_names[] __initdata = {
 
 __initfunc(void print_cpu_info(struct cpuinfo_x86 *c))
 {
-	printk("%s %d86 %s\n",
-	       ((c->x86_vendor < sizeof(cpu_vendor_names)/sizeof(char *)) ?
-		cpu_vendor_names[c->x86_vendor] :
-		(c->cpuid_level >= 0) ? c->x86_vendor_id : "Unknown"),
-	       c->x86,
-	       c->x86_model_id);
+	char *vendor;
+
+	if (c->x86_vendor < sizeof(cpu_vendor_names)/sizeof(char *))
+		vendor = cpu_vendor_names[c->x86_vendor];
+	else if (c->cpuid_level >= 0)
+		vendor = c->x86_vendor_id;
+	else
+		vendor = "Unknown";
+
+	if (c->x86 != 4 || strstr(c->x86_model_id, "86"))
+		printk("%s %s\n", vendor, c->x86_model_id);
+	else
+		printk("%s %d86 %s\n", vendor, c->x86, c->x86_model_id);
 }
 
 /*
@@ -443,8 +455,8 @@ int get_cpuinfo(char * buffer)
 			       "vendor_id\t: %s\n",
 			       n,
 			       c->x86 + '0',
-			       c->x86_model_id,
-			       c->x86_vendor_id);
+			       c->x86_model_id[0] ? c->x86_model_id : "unknown",
+			       c->x86_vendor_id[0] ? c->x86_vendor_id : "unknown");
 		if (c->x86_mask) {
 			if (c->x86_vendor == X86_VENDOR_CYRIX)
 				p += sprintf(p, "stepping\t: %d rev %d\n",
