@@ -508,6 +508,8 @@ static int lance_tx (struct device *dev)
 				init_restart_lance (lp);
 				return 0;
 			}
+
+			lp->tx_old = (lp->tx_old + 1) & TX_RING_MOD_MASK;
 		} else if ((td->tmd1_bits & LE_T1_POK) == LE_T1_POK) {
 			/*
 			 * So we don't count the packet more than once.
@@ -527,11 +529,11 @@ static int lance_tx (struct device *dev)
 				/* EMPTY */ ;
 
 			lp->stats.tx_packets++;
+			lp->tx_old = (lp->tx_old + 1) & TX_RING_MOD_MASK;
 		}
 	
 		j = (j + 1) & TX_RING_MOD_MASK;
 	}
-	lp->tx_old = (lp->tx_old+1) & TX_RING_MOD_MASK;
 
 	ll->rdp = LE_C0_TINT | LE_C0_INEA;
 	return 0;
@@ -837,7 +839,7 @@ static void lance_set_multicast (struct device *dev)
 	struct lance_private *lp = (struct lance_private *) dev->priv;
 	volatile struct lance_init_block *ib = lp->init_block;
 	volatile struct lance_regs *ll = lp->ll;
-	char shown;
+	int shown;
 
 	shown = 0;
 	while (dev->tbusy)
