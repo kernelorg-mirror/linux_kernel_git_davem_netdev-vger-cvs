@@ -572,7 +572,7 @@ sun4c_paging_init(unsigned long start_mem, unsigned long end_mem)
 	memset(pg0, 0, PAGE_SIZE);
 
 	kern_begin = KERNBASE;
-	kern_end = ((unsigned long) &end);
+	kern_end = (((unsigned long) &end) + SUN4C_REAL_PGDIR_SIZE);
 	prom_begin = LINUX_OPPROM_BEGVM;
 	prom_end = LINUX_OPPROM_ENDVM;
 
@@ -596,12 +596,11 @@ sun4c_paging_init(unsigned long start_mem, unsigned long end_mem)
 	 */
 	addr = kern_begin;
 	while(addr <= kern_end) {
-		if(get_segmap(addr) == invalid_segment)
-			panic("paging_init() AIEEE, Kernel has invalid "
-			      "mapping, halting...");
+		phys_seg = get_segmap(addr);
+		if(phys_seg == invalid_segment)
+			phys_seg = (get_segmep(addr - SUN4C_REAL_PGDIR_SIZE) + 1);
 
 		/* Lock it. */
-		phys_seg = get_segmap(addr);
 		sun4c_psegadd_locked(phys_seg, addr);
 
 		/* Now fix all the pte's in here */
