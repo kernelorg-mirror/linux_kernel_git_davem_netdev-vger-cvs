@@ -90,7 +90,7 @@ do_aout_core_dump(long signr, struct pt_regs * regs)
 #       define START_DATA(u)	(u.start_data)
 #elif defined(__sparc__)
 #       define START_DATA(u)    (u.u_tsize)
-#elif defined(__i386__)
+#elif defined(__i386__) || defined(__mc68000__)
 #       define START_DATA(u)	(u.u_tsize << PAGE_SHIFT)
 #endif
 #ifdef __sparc__
