@@ -88,8 +88,8 @@ int gg_pcibios_write_config_dword(unsigned char bus, unsigned char dev_fn,
     return PCIBIOS_SUCCESSFUL;
 }
 
-volatile unsigned int *pci_config_address=(volatile unsigned int *)0xfec00cf8;
-volatile unsigned char *pci_config_data=(volatile unsigned char *)0xfee00cfc;
+extern volatile unsigned int *pci_config_address;
+extern volatile unsigned char *pci_config_data;
 
 #define DEV_FN_MAX (31<<3)
 

@@ -1,5 +1,5 @@
 /*
- * $Id: pci.c,v 1.30 1998/06/16 23:34:03 cort Exp $
+ * $Id: pci.c,v 1.32 1998/06/28 05:35:37 cort Exp $
  * Common pmac/prep/chrp pci routines. -- Cort
  */
 
@@ -19,6 +19,7 @@
 #include <asm/residual.h>
 #include <asm/byteorder.h>
 #include <asm/irq.h>
+#include <asm/gg2.h>
 
 unsigned long isa_io_base;
 unsigned long isa_mem_base;
@@ -202,10 +203,12 @@ __initfunc(void
 		if ( !strncmp("MOT",
 			      get_property(find_path_device("/"), "model", NULL),3) )
 		{
+			isa_io_base = 0xfe000000;
 			set_config_access_method(raven);
 		}
 		else
 		{
+			isa_io_base = GG2_ISA_IO_BASE;
 			set_config_access_method(gg);
 		}
 		break;
