@@ -436,6 +436,7 @@ retry:
 						     "membar	#Sync\n\t"
 						     : /* no outputs */
 						     : "r" (target), "i" (ASI_INTR_W));
+				ncpus--;
 			}
 		}
 	}
