@@ -1,5 +1,5 @@
 /*
- *	$Id: pci.c,v 1.72 1998/04/10 12:29:50 ecd Exp $
+ *	$Id: pci.c,v 1.73 1998/04/12 06:23:00 davem Exp $
  *
  *	PCI Bus Services
  *
@@ -218,9 +218,11 @@ __initfunc(unsigned int pci_scan_bus(struct pci_bus *bus))
 		 * Note that we don't check if the device is a bus-master:
 		 * if it isn't, write to the latency timer should be ignored.
 		 */
+#ifndef __sparc_v9__
 		pcibios_read_config_byte(bus->number, dev->devfn, PCI_LATENCY_TIMER, &tmp);
 		if (tmp < 32)
 			pcibios_write_config_byte(bus->number, dev->devfn, PCI_LATENCY_TIMER, 32);
+#endif
 
 		/*
 		 * If it's a bridge, scan the bus behind it.
