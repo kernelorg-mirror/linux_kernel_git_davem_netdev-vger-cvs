@@ -145,7 +145,7 @@ static inline void sync_one(struct list_head *head, struct list_head *clean,
 			    struct list_head *placement, struct inode *inode)
 {
 	list_del(placement);
-	if(test_bit(I_LOCK, &inode->i_state)) {
+	if (test_bit(I_LOCK, &inode->i_state)) {
 		list_add(placement, head);
 		spin_unlock(&inode_lock);
 		__wait_on_inode(inode);
@@ -180,8 +180,8 @@ void sync_inodes(kdev_t dev)
 	spin_unlock(&inode_lock);
 }
 
-/* Another kludge^H^H^H^H^H^H generic routine that happens to be used
- * only by NFSD.
+/*
+ * Needed by knfsd
  */
 void write_inode_now(struct inode *inode)
 {

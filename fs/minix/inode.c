@@ -24,7 +24,7 @@
 #include <asm/uaccess.h>
 #include <asm/bitops.h>
 
-void minix_delete_inode(struct inode *inode)
+static void minix_delete_inode(struct inode *inode)
 {
 	inode->i_size = 0;
 	minix_truncate(inode);
