@@ -1,9 +1,9 @@
 /*
  *  linux/drivers/video/atyfb.c -- Frame buffer device for ATI Mach64
  *
- *	Copyright (C) 1997-1998 Geert Uytterhoeven
- *	Copyright (C) 1998 Bernd Harries
- *	Copyright (C) 1998 Eddie C. Dost
+ *	Copyright (C) 1997-1998  Geert Uytterhoeven
+ *	Copyright (C) 1998  Bernd Harries
+ *	Copyright (C) 1998  Eddie C. Dost  (ecd@skynet.be)
  *
  *  This driver is partly based on the PowerMac console driver:
  *
@@ -26,15 +26,10 @@
 
   TODO:
 
-  (ecd):
+    - cursor support on all cards and all ramdacs.
+    - cursor parameters controlable via ioctl()s.
 
-    - fix initialization of cursor timer.
-
-    - add code to support cursor on all cards and all ramdacs.
-
-    - make cursor parameters controllable via ioctl()s.
-
-						(Anyone to help with all this?)
+						(Anyone to help with this?)
 
 ******************************************************************************/
 
@@ -179,6 +174,7 @@ struct aty_cursor {
     u32 color[2];
     u8 bits[8][64];
     u8 mask[8][64];
+    u8 *ram;
     struct timer_list *timer;
 };
 
@@ -299,6 +295,7 @@ static void fbcon_aty32_putcs(struct vc_data *conp, struct display *p,
      */
 
 static int aty_init(struct fb_info_aty *info, const char *name);
+static struct aty_cursor *aty_init_cursor(struct fb_info_aty *fb);
 #ifdef CONFIG_ATARI
 static int store_video_par(char *videopar, unsigned char m64_num);
 static char *strtoke(char *s, const char *ct);
@@ -643,21 +640,6 @@ static void aty_st_pll(int offset, u8 val, const struct fb_info_aty *info)
     aty_st_8(CLOCK_CNTL + 1, (offset << 2) & ~PLL_WR_EN, info);
 }
 
-#if 0 /* ecd debug */
-static u8 aty_ld_pll(int offset, const struct fb_info_aty *info)
-{
-    u8 val;
-
-    /* write addr byte */
-    aty_st_8(CLOCK_CNTL + 1, (offset << 2), info);
-    eieio();
-    /* read the register value */
-    val = aty_ld_8(CLOCK_CNTL + 2, info);
-    eieio();
-    return val;
-}
-#endif /* ecd debug */
-
 #if defined(CONFIG_PMAC) || defined(CONFIG_CHRP)
 
     /*
@@ -763,8 +745,7 @@ aty_set_cursor_shape(struct fb_info_aty *fb)
 		return;
 #endif
 
-	ram = (u8 *)(fb->frame_buffer + c->offset);
-
+	ram = c->ram;
 	for (y = 0; y < c->size.y; y++) {
 		for (x = 0; x < c->size.x >> 2; x++) {
 			m = c->mask[x][y];
@@ -885,24 +866,53 @@ atyfb_cursor(struct display *d, int mode, int x, int y)
 		c->on = 1;
 		aty_set_cursor(fb);
 
-		if (!c->timer) {
-			c->timer = kmalloc(sizeof(*c->timer), GFP_KERNEL);
-			if (!c->timer)
-				return;
-
-			c->blink_rate = DEFAULT_CURSOR_BLINK_RATE;
-
-			init_timer(c->timer);
-			c->timer->expires = jiffies + (HZ / 50);
-			c->timer->data = (unsigned long)fb;
-			c->timer->function = aty_cursor_timer_handler;
-			add_timer(c->timer);
-		}
-
 		c->vbl_cnt = c->blink_rate;
 		c->enable = 1;
 		break;
 	}
+}
+
+static struct aty_cursor *
+aty_init_cursor(struct fb_info_aty *fb)
+{
+	struct aty_cursor *cursor;
+	unsigned long addr;
+
+	cursor = kmalloc(sizeof(struct aty_cursor), GFP_ATOMIC);
+	if (!cursor)
+		return 0;
+
+	memset(cursor, 0, sizeof(*cursor));
+
+	cursor->timer = kmalloc(sizeof(*cursor->timer), GFP_KERNEL);
+	if (!cursor->timer) {
+		kfree(cursor);
+		return 0;
+	}
+
+	cursor->blink_rate = DEFAULT_CURSOR_BLINK_RATE;
+	cursor->offset = fb->total_vram - 0x1000;
+
+#ifdef __sparc__
+	addr = fb->frame_buffer - 0x800000 + cursor->offset;
+	cursor->ram = (u8 *)addr;
+#else
+#ifdef __BIG_ENDIAN
+	addr = fb->frame_buffer_phys - 0x800000 + cursor->offset;
+	cursor->ram = (u8 *)ioremap(addr, 1024);
+#else
+	addr = fb->frame_buffer + cursor->offset;
+	cursor->ram = (u8 *)addr;
+#endif
+#endif
+
+	init_timer(cursor->timer);
+	cursor->timer->expires = jiffies + (HZ / 50);
+	cursor->timer->data = (unsigned long)fb;
+	cursor->timer->function = aty_cursor_timer_handler;
+	add_timer(cursor->timer);
+
+	return cursor;
 }
 
 static int
@@ -918,7 +928,6 @@ atyfb_set_font(struct display *d, int width, int height)
 	    height = 16;
 	}
 
-	c->offset = fb->total_vram - 0x1000;
 	c->hot.x = 0;
 	c->hot.y = 0;
 	c->size.x = width;
@@ -1384,22 +1393,6 @@ static int aty_pll_gx_to_var(const struct pll_gx *pll, u32 *vclk_per)
 static void aty_set_pll_ct(const struct fb_info_aty *info,
 			   const struct pll_ct *pll)
 {
-#if 0 /* ecd debug */
-printk("PLL_REF_DIV:   %02x (%02x)\n",
-	pll->pll_ref_div, aty_ld_pll(PLL_REF_DIV, info));
-printk("PLL_GEN_CNTL:  %02x (%02x)\n",
-	pll->pll_gen_cntl, aty_ld_pll(PLL_GEN_CNTL, info));
-printk("MCLK_FB_DIV:   %02x (%02x)\n",
-	pll->mclk_fb_div, aty_ld_pll(MCLK_FB_DIV, info));
-printk("PLL_VCLK_CNTL: %02x (%02x)\n",
-	pll->pll_vclk_cntl, aty_ld_pll(PLL_VCLK_CNTL, info));
-printk("VCLK_POST_DIV: %02x (%02x)\n",
-	pll->vclk_post_div, aty_ld_pll(VCLK_POST_DIV, info));
-printk("VCLK0_FB_DIV:  %02x (%02x)\n",
-	pll->vclk_fb_div, aty_ld_pll(VCLK0_FB_DIV, info));
-printk("PLL_EXT_CNTL:  %02x (%02x)\n",
-	pll->pll_ext_cntl, aty_ld_pll(PLL_EXT_CNTL, info));
-#endif /* ecd debug */
     aty_st_pll(PLL_REF_DIV, pll->pll_ref_div, info);
     aty_st_pll(PLL_GEN_CNTL, pll->pll_gen_cntl, info);
     aty_st_pll(MCLK_FB_DIV, pll->mclk_fb_div, info);
@@ -2017,12 +2010,12 @@ static int atyfb_set_var(struct fb_var_screeninfo *var, int con,
 		    break;
 	    }
 	    display->scrollmode = accel ? 0 : SCROLL_YREDRAW;
-	    if (info->fb_info.changevar)
-		(*info->fb_info.changevar)(con);
 	    if (info->cursor) {
 		display->dispsw->cursor = atyfb_cursor;
 		display->dispsw->set_font = atyfb_set_font;
 	    }
+	    if (info->fb_info.changevar)
+		(*info->fb_info.changevar)(con);
 	}
 	if (con == currcon)
 	    atyfb_set_par(&par, info);
@@ -2453,9 +2446,7 @@ __initfunc(static int aty_init(struct fb_info_aty *info, const char *name))
 	(Gx == LG_CHIP_ID) || (Gx == GB_CHIP_ID) || (Gx == GD_CHIP_ID) ||
 	(Gx == GI_CHIP_ID) || (Gx == GP_CHIP_ID) || (Gx == GQ_CHIP_ID) ||
 	(Gx == VU_CHIP_ID)) {
-	info->cursor = kmalloc(sizeof(struct aty_cursor), GFP_ATOMIC);
-	if (info->cursor)
-	    memset(info->cursor, 0, sizeof(*info->cursor));
+	info->cursor = aty_init_cursor(info);
     }
 
     disp->dispsw = &info->dispsw;
@@ -2480,7 +2471,7 @@ __initfunc(void atyfb_init(void))
     unsigned long addr;
 #ifdef __sparc__
     extern int con_is_present(void);
-    u32 chip_id;
+    u32 mem, chip_id;
     int i, j;
 
     /* Do not attach when we have a serial console. */
@@ -2576,9 +2567,9 @@ __initfunc(void atyfb_init(void))
 	    /*
 	     * Fix PROMs idea of MEM_CNTL settings...
 	     */
+	    mem = aty_ld_le32(MEM_CNTL, info);
 	    chip_id = aty_ld_le32(CONFIG_CHIP_ID, info) & CFG_CHIP_TYPE;
 	    if ((chip_id & 0xffff) == VT_CHIP_ID && !((chip_id >> 24) & 1)) {
-		u32 mem = aty_ld_le32(MEM_CNTL, info);
 		switch (mem & 0x0f) {
 		    case 3:
 			mem = (mem & ~(0x0f)) | 2;
@@ -2596,9 +2587,10 @@ __initfunc(void atyfb_init(void))
 			break;
 		}
 		if ((aty_ld_le32(CONFIG_STAT0, info) & 7) >= SDRAM)
-			mem &= ~(0x00f00000);
-		aty_st_le32(MEM_CNTL, mem, info);
+			mem &= ~(0x00700000);
 	    }
+	    mem &= ~(0xcf80e000);	/* Turn off all undocumented bits. */
+	    aty_st_le32(MEM_CNTL, mem, info);
 
 	    /*
 	     * Set default vmode and cmode from PROM properties.
