@@ -35,6 +35,7 @@
 #include <linux/locks.h>
 #include <linux/mm.h>
 #include <linux/pagemap.h>
+#include <linux/smp_lock.h>
 
 /*
  * Make sure the offset never goes beyond the 32-bit mark..
@@ -46,6 +47,8 @@ static long long ufs_file_lseek(
 {
 	long long retval;
 	struct inode *inode = file->f_dentry->d_inode;
+
+	lock_kernel();
 
 	switch (origin) {
 		case 2:
@@ -64,6 +67,7 @@ static long long ufs_file_lseek(
 		}
 		retval = offset;
 	}
+	unlock_kernel();
 	return retval;
 }
 

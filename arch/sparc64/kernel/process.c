@@ -1,4 +1,4 @@
-/*  $Id: process.c,v 1.129 2002-01-23 11:27:32 davem Exp $
+/*  $Id: process.c,v 1.130 2002-01-31 03:30:06 davem Exp $
  *  arch/sparc64/kernel/process.c
  *
  *  Copyright (C) 1995, 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -54,7 +54,7 @@ int cpu_idle(void)
 
 	/* endless idle loop with no priority at all */
 	for (;;) {
-		/* If current->need_resched is zero we should really
+		/* If current->work.need_resched is zero we should really
 		 * setup for a system wakup event and execute a shutdown
 		 * instruction.
 		 *
