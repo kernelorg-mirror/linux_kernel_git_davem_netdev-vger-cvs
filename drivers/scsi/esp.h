@@ -335,7 +335,7 @@ extern struct proc_dir_entry proc_scsi_esp;
 /* int reset(Scsi_Cmnd *, int) */                              esp_reset,              \
 /* int slave_attach(int, int) */                               NULL,                   \
 /* int bios_param(Disk *, kdev_t, int[]) */                    NULL,                   \
-/* int can_queue */                                            10,                      \
+/* int can_queue */                                            10,                     \
 /* int this_id */                                              7,                      \
 /* short unsigned int sg_tablesize */                          SG_ALL,                 \
 /* short cmd_per_lun */                                        1,                      \

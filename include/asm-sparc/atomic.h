@@ -8,11 +8,6 @@
 
 #include <asm/system.h>
 
-#ifdef __SMP__
-#include <asm/smp.h>
-#include <asm/smp_lock.h>
-#endif
-
 typedef int atomic_t;
 
 static __inline__ void atomic_add(atomic_t i, atomic_t *v)

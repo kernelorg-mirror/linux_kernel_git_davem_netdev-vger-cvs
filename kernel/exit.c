@@ -546,7 +546,6 @@ NORET_TYPE void do_exit(long code)
 {
 	if (intr_count) {
 		printk("Aiee, killing interrupt handler\n");
-		prom_halt();
 		intr_count = 0;
 	}
 fake_volatile:
@@ -681,6 +680,8 @@ end_wait4:
 	return retval;
 }
 
+#ifndef __alpha__
+
 /*
  * sys_waitpid() remains for compatibility. waitpid() should be
  * implemented by calling sys_wait4() from libc.a.
@@ -689,3 +690,5 @@ asmlinkage int sys_waitpid(pid_t pid,unsigned int * stat_addr, int options)
 {
 	return sys_wait4(pid, stat_addr, options, NULL);
 }
+
+#endif

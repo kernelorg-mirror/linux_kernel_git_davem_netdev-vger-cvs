@@ -291,6 +291,7 @@ asmlinkage void schedule(void)
 	int this_cpu=smp_processor_id();
 
 /* check alarm, wake up any interruptible tasks that have got a signal */
+
 	if (intr_count)
 		goto scheduling_in_interrupt;
 
@@ -333,7 +334,10 @@ asmlinkage void schedule(void)
 	/*
 	 *	This is safe as we do not permit re-entry of schedule()
 	 */
-	prev->processor = NO_PROC_ID;	
+	prev->processor = NO_PROC_ID;
+#define idle_task (task[this_cpu])
+#else
+#define idle_task (&init_task)
 #endif	
 
 /*
@@ -356,7 +360,7 @@ asmlinkage void schedule(void)
 		for_each_task(p)
 			p->counter = (p->counter >> 1) + p->priority;
 	}
-#ifdef __SMP__	
+#ifdef __SMP__
 	/*
 	 *	Allocate process to CPU
 	 */

@@ -875,9 +875,7 @@ static inline void do_swap_page(struct task_struct * tsk,
 	pte_t page;
 
 	if (!vma->vm_ops || !vma->vm_ops->swapin) {
-		flush_cache_page(vma, address);
 		swap_in(tsk, vma, page_table, pte_val(entry), write_access);
-		flush_tlb_page(vma, address);
 		flush_page_to_ram(pte_page(*page_table));
 		return;
 	}
@@ -890,10 +888,8 @@ static inline void do_swap_page(struct task_struct * tsk,
 		page = pte_wrprotect(page);
 	++vma->vm_mm->rss;
 	++tsk->maj_flt;
-	flush_cache_page(vma, address);
-	set_pte(page_table, page);
-	flush_tlb_page(vma, address);
 	flush_page_to_ram(pte_page(page));
+	set_pte(page_table, page);
 	return;
 }
 

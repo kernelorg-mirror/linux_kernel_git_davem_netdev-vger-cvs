@@ -6,7 +6,7 @@
  * Laboratory for Computer Science Research Computing Facility
  * Rutgers, The State University of New Jersey
  *
- * $Id: ufs_super.c,v 1.6 1996-04-30 00:41:36 davem Exp $
+ * $Id: ufs_super.c,v 1.7 1996-04-30 22:57:59 davem Exp $
  *
  */
 
@@ -119,7 +119,7 @@ ufs_read_super(struct super_block * sb, void * data, int silent)
 	                brelse(bh1);
 	        }
 	        printk ("ufs_read_super: unable to read superblock\n");
- 
+
 		MOD_DEC_USE_COUNT;
 	        return(NULL);
 	}

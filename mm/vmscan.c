@@ -5,7 +5,7 @@
  *
  *  Swap reorganised 29.12.95, Stephen Tweedie.
  *  kswapd added: 7.1.96  sct
- *  Version: $Id: vmscan.c,v 1.4.2.2 1996/01/20 18:22:47 linux Exp $
+ *  Version: $Id: vmscan.c,v 1.9 1996/04/28 02:12:04 davem Exp $
  */
 
 #include <linux/mm.h>
@@ -92,9 +92,7 @@ static inline int try_to_swap_out(struct task_struct * tsk, struct vm_area_struc
 	 * is oldest). */
 	if ((pte_dirty(pte) && delete_from_swap_cache(MAP_NR(page))) 
 	    || pte_young(pte))  {
-		flush_cache_page(vma, address);
 		set_pte(page_table, pte_mkold(pte));
-		flush_tlb_page(vma, address);
 		touch_page(page_map);
 		return 0;
 	}
@@ -364,7 +362,7 @@ int try_to_free_page(int priority, int dma, int wait)
 int kswapd(void *unused)
 {
 	int i;
-	char *revision="$Revision: 1.4.2.2 $", *s, *e;
+	char *revision="$Revision: 1.9 $", *s, *e;
 	
 	current->session = 1;
 	current->pgrp = 1;
