@@ -1,4 +1,4 @@
-/* $Id: viking.S,v 1.8 1998-02-12 15:49:13 jj Exp $
+/* $Id: viking.S,v 1.9 1998-02-13 15:35:05 jj Exp $
  * viking.S: High speed Viking cache/mmu operations
  *
  * Copyright (C) 1997  Eddie C. Dost  (ecd@skynet.be)
@@ -191,13 +191,12 @@ viking_flush_tlb_range:
 	cmp	%o3, -1
 	be	2f
 #endif
-	srl	%o1, SRMMU_PGDIR_SHIFT, %o1
+	sethi	%hi(~((1 << SRMMU_PGDIR_SHIFT) - 1)), %o4
 	sta	%o3, [%g1] ASI_M_MMUREGS
-	sll	%o1, SRMMU_PGDIR_SHIFT, %o1
-	sethi	%hi(1 << SRMMU_PGDIR_SHIFT), %o4
+	and	%o1, %o4, %o1
 	add	%o1, 0x200, %o1
 	sta	%g0, [%o1] ASI_M_FLUSH_PROBE
-1:	add	%o1, %o4, %o1
+1:	sub	%o1, %o4, %o1
 	cmp	%o1, %o2
 	blu,a	1b
 	 sta	%g0, [%o1] ASI_M_FLUSH_PROBE
