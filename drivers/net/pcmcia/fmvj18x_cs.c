@@ -593,7 +593,7 @@ static int fmvj18x_event(event_t event, int priority,
     case CS_EVENT_CARD_REMOVAL:
 	link->state &= ~DEV_PRESENT;
 	if (link->state & DEV_CONFIG) {
-	    netif_stop_queue (dev);
+	    netif_device_detach(dev);
 	    link->release.expires = jiffies + HZ/20;
 	    add_timer(&link->release);
 	}
@@ -608,7 +608,7 @@ static int fmvj18x_event(event_t event, int priority,
     case CS_EVENT_RESET_PHYSICAL:
 	if (link->state & DEV_CONFIG) {
 	    if (link->open)
-	    	netif_stop_queue (dev);
+	    	netif_device_detach(dev);
 
 	    CardServices(ReleaseConfiguration, link->handle);
 	}
@@ -621,7 +621,7 @@ static int fmvj18x_event(event_t event, int priority,
 	    CardServices(RequestConfiguration, link->handle, &link->conf);
 	    if (link->open) {
 		fjn_reset(dev);
-		netif_wake_queue (dev);
+		netif_device_attach(dev);
 	    }
 	}
 	break;

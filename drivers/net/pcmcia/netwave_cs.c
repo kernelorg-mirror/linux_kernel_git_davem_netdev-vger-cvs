@@ -1019,7 +1019,7 @@ static int netwave_event(event_t event, int priority,
     case CS_EVENT_CARD_REMOVAL:
 	link->state &= ~DEV_PRESENT;
 	if (link->state & DEV_CONFIG) {
-	    netif_stop_queue (dev);
+	    netif_device_detach(dev);
 	    link->release.expires = jiffies + 5;
 	    add_timer(&link->release);
 	}
@@ -1034,7 +1034,7 @@ static int netwave_event(event_t event, int priority,
     case CS_EVENT_RESET_PHYSICAL:
 	if (link->state & DEV_CONFIG) {
 	    if (link->open)
-		netif_stop_queue (dev);
+		netif_device_detach(dev);
 
 	    CardServices(ReleaseConfiguration, link->handle);
 	}
@@ -1047,7 +1047,7 @@ static int netwave_event(event_t event, int priority,
 	    CardServices(RequestConfiguration, link->handle, &link->conf);
 	    if (link->open) {
 		netwave_reset(dev);
-		netif_wake_queue(dev);
+		netif_device_attach(dev);
 	    }
 	}
 	break;
@@ -1296,7 +1296,7 @@ static void netwave_interrupt(int irq, void* dev_id, struct pt_regs *regs) {
     dev_link_t *link = &priv->link;
     int i;
     
-    if ((dev == NULL) || !netif_running(dev))
+    if ((dev == NULL) || !netif_device_present(dev))
 	return;
     
     spin_lock (&priv->lock);

@@ -1112,7 +1112,7 @@ static int smc91c92_event(event_t event, int priority,
     case CS_EVENT_CARD_REMOVAL:
 	link->state &= ~DEV_PRESENT;
 	if (link->state & DEV_CONFIG) {
-	    netif_stop_queue (dev);
+	    netif_device_detach(dev);
 	    link->release.expires = jiffies + HZ/20;
 	    link->state |= DEV_RELEASE_PENDING;
 	    add_timer(&link->release);
@@ -1128,7 +1128,7 @@ static int smc91c92_event(event_t event, int priority,
     case CS_EVENT_RESET_PHYSICAL:
 	if (link->state & DEV_CONFIG) {
 	    if (link->open)
-		netif_stop_queue (dev);
+		netif_device_detach(dev);
 
 	    CardServices(ReleaseConfiguration, link->handle);
 	}
@@ -1152,7 +1152,7 @@ static int smc91c92_event(event_t event, int priority,
 	    }
 	    if (link->open) {
 		smc_reset(dev);
-		netif_wake_queue(dev);
+		netif_device_attach(dev);
 	    }
 	}
 	break;
@@ -1503,7 +1503,7 @@ static void smc_interrupt(int irq, void *dev_id, struct pt_regs *regs)
     u_short saved_bank, saved_pointer, mask, status;
     char bogus_cnt = INTR_WORK;		/* Work we are willing to do. */
 
-    if ((smc == NULL) || !netif_running(dev))
+    if ((smc == NULL) || !netif_device_present(dev))
 	return;
     ioaddr = dev->base_addr;
     
@@ -1907,7 +1907,7 @@ static void media_check(u_long arg)
     ioaddr_t ioaddr = dev->base_addr;
     u_short i, media, saved_bank;
 
-    if (!netif_running(dev))
+    if (!netif_device_present(dev))
 	goto reschedule;
 
     saved_bank = inw(ioaddr + BANK_SELECT);

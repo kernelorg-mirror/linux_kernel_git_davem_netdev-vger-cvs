@@ -486,13 +486,15 @@ extern __inline__ int netif_device_present(struct net_device *dev)
 
 extern __inline__ void netif_device_detach(struct net_device *dev)
 {
-	if (test_and_clear_bit(__LINK_STATE_PRESENT, &dev->state))
+	if (test_and_clear_bit(__LINK_STATE_PRESENT, &dev->state) &&
+	    netif_running(dev))
 		netif_stop_queue(dev);
 }
 
 extern __inline__ void netif_device_attach(struct net_device *dev)
 {
-	if (test_and_set_bit(__LINK_STATE_PRESENT, &dev->state))
+	if (test_and_set_bit(__LINK_STATE_PRESENT, &dev->state) &&
+	    netif_running(dev))
 		netif_wake_queue(dev);
 }
 

@@ -627,7 +627,7 @@ static int tc574_event(event_t event, int priority,
 	case CS_EVENT_CARD_REMOVAL:
 		link->state &= ~DEV_PRESENT;
 		if (link->state & DEV_CONFIG) {
-			netif_stop_queue (dev);
+			netif_device_detach(dev);
 			link->release.expires = jiffies + HZ/20;
 			add_timer(&link->release);
 		}
@@ -642,7 +642,7 @@ static int tc574_event(event_t event, int priority,
 	case CS_EVENT_RESET_PHYSICAL:
 		if (link->state & DEV_CONFIG) {
 			if (link->open)
-				netif_stop_queue (dev);
+				netif_device_detach(dev);
 
 			CardServices(ReleaseConfiguration, link->handle);
 		}
@@ -655,7 +655,7 @@ static int tc574_event(event_t event, int priority,
 			CardServices(RequestConfiguration, link->handle, &link->conf);
 			if (link->open) {
 				tc574_reset(dev);
-				netif_wake_queue(dev);
+				netif_device_attach(dev);
 			}
 		}
 		break;
@@ -950,7 +950,7 @@ static void el3_interrupt(int irq, void *dev_id, struct pt_regs *regs)
 	ioaddr_t ioaddr, status;
 	int work_budget = max_interrupt_work;
 
-    if (!netif_running(dev))
+    if (!netif_device_present(dev))
 		return;
 
 	spin_lock (&lp->lock);
@@ -963,7 +963,7 @@ static void el3_interrupt(int irq, void *dev_id, struct pt_regs *regs)
 	while ((status = inw(ioaddr + EL3_STATUS)) &
 		   (IntLatch | RxComplete | RxEarly | StatsFull)) {
 
-		if (!netif_running(dev) || ((status & 0xe000) != 0x2000)) {
+		if (!netif_device_present(dev) || ((status & 0xe000) != 0x2000)) {
 			DEBUG(1, "%s: Interrupt from dead card\n", dev->name);
 			break;
 		}
@@ -1043,7 +1043,7 @@ static void media_check(u_long arg)
     u_long flags;
 	u_short /* cable, */ media, partner;
 	
-    if (!netif_running(dev))
+    if (!netif_device_present(dev))
 		goto reschedule;
 	
     /* Check for pending interrupt with expired latency timer: with
@@ -1114,7 +1114,7 @@ static struct net_device_stats *el3_get_stats(struct net_device *dev)
 {
 	struct el3_private *lp = (struct el3_private *)dev->priv;
 
-	if (netif_running(dev))
+	if (netif_device_present(dev))
 		update_stats(dev);
 	return &lp->stats;
 }
