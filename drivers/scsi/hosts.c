@@ -184,7 +184,7 @@
 
 
 /*
-static const char RCSid[] = "$Header: /vger/u4/cvs/linux/drivers/scsi/hosts.c,v 1.21 1996/12/23 05:54:18 davem Exp $";
+static const char RCSid[] = "$Header: /vger/u4/cvs/linux/drivers/scsi/hosts.c,v 1.22 1997/04/19 10:26:16 jj Exp $";
 */
 
 /*
@@ -434,7 +434,7 @@ scsi_register_device(struct Scsi_Device_Template * sdpnt)
     return 0;
 }
 
-__initfunc(unsigned int scsi_init())
+__initfunc(unsigned int scsi_init(void))
 {
     static int called = 0;
     int i, pcount;
