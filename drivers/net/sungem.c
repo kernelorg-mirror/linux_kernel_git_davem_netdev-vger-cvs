@@ -1,4 +1,4 @@
-/* $Id: sungem.c,v 1.13 2001-04-20 08:16:28 davem Exp $
+/* $Id: sungem.c,v 1.14 2001-06-13 07:06:24 davem Exp $
  * sungem.c: Sun GEM ethernet driver.
  *
  * Copyright (C) 2000, 2001 David S. Miller (davem@redhat.com)
@@ -1732,14 +1732,6 @@ err_out_free_netdev:
 
 }
 
-static void gem_suspend(struct pci_dev *pdev)
-{
-}
-
-static void gem_resume(struct pci_dev *pdev)
-{
-}
-
 static void __devexit gem_remove_one(struct pci_dev *pdev)
 {
 	struct net_device *dev = pci_get_drvdata(pdev);
@@ -1767,8 +1759,6 @@ static struct pci_driver gem_driver = {
 	id_table:	gem_pci_tbl,
 	probe:		gem_init_one,
 	remove:		gem_remove_one,
-	suspend:	gem_suspend,
-	resume:		gem_resume,
 };
 
 static int __init gem_init(void)
