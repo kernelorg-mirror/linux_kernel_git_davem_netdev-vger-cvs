@@ -13,27 +13,27 @@
 
 #include <linux/config.h>
 
-#define ASI_NULL1        0x0
-#define ASI_NULL2        0x1
+#define ASI_NULL1           0x00
+#define ASI_NULL2           0x01
 
 /* sun4c and sun4 control registers and mmu/vac ops */
-#define ASI_CONTROL          0x2
-#define ASI_SEGMAP           0x3
-#define ASI_PTE              0x4
-#define ASI_HWFLUSHSEG       0x5
-#define ASI_HWFLUSHPAGE      0x6
-#define ASI_REGMAP           0x6
-#define ASI_HWFLUSHCONTEXT   0x7
+#define ASI_CONTROL         0x02
+#define ASI_SEGMAP          0x03
+#define ASI_PTE             0x04
+#define ASI_HWFLUSHSEG      0x05
+#define ASI_HWFLUSHPAGE     0x06
+#define ASI_REGMAP          0x06
+#define ASI_HWFLUSHCONTEXT  0x07
 
-#define ASI_USERTXT      0x8
-#define ASI_KERNELTXT    0x9
-#define ASI_USERDATA     0xa
-#define ASI_KERNELDATA   0xb
+#define ASI_USERTXT         0x08
+#define ASI_KERNELTXT       0x09
+#define ASI_USERDATA        0x0a
+#define ASI_KERNELDATA      0x0b
 
 /* VAC Cache flushing on sun4c and sun4 */
-#define ASI_FLUSHSEG     0xc
-#define ASI_FLUSHPG      0xd
-#define ASI_FLUSHCTX     0xe
+#define ASI_FLUSHSEG        0x0c
+#define ASI_FLUSHPG         0x0d
+#define ASI_FLUSHCTX        0x0e
 
 /* SPARCstation-5: only 6 bits are decoded. */
 /* wo = Write Only, rw = Read Write;        */
