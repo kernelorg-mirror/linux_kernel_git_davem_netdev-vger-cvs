@@ -1,4 +1,4 @@
-/* $Id: srmmu.c,v 1.38 1996-03-16 05:24:23 davem Exp $
+/* $Id: srmmu.c,v 1.39 1996-03-16 06:46:45 davem Exp $
  * srmmu.c:  SRMMU specific routines for memory management.
  *
  * Copyright (C) 1995 David S. Miller  (davem@caip.rutgers.edu)
@@ -1587,7 +1587,7 @@ void poke_viking(void)
 				     "lda [%3] %2, %0\n\t" :
 				     "=r" (mxcc_control) :
 				     "r" (MXCC_EREG), "i" (ASI_M_MXCC),
-				     "r" (MXCC_CREG));
+				     "r" (MXCC_CREG), "g2", "g3");
 		mxcc_control |= MXCC_CTL_ECE;
 		mxcc_control &= ~(MXCC_CTL_PRE | MXCC_CTL_MCE);
 		__asm__ __volatile__("sta %0, [%1] %2\n\t" : :
