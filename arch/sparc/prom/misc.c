@@ -1,4 +1,4 @@
-/* $Id: misc.c,v 1.8 1996-04-17 23:03:23 davem Exp $
+/* $Id: misc.c,v 1.9 1996-08-04 08:45:44 ecd Exp $
  * misc.c:  Miscellaneous prom functions that don't belong
  *          anywhere else.
  *
@@ -8,6 +8,7 @@
 #include <linux/config.h>
 #include <asm/openprom.h>
 #include <asm/oplib.h>
+#include <asm/auxio.h>
 
 /* Reset and reboot the machine with the command 'bcommand'. */
 void
@@ -55,6 +56,9 @@ prom_halt(void)
 	install_obp_ticker();
 	(*(romvec->pv_abort))();
 	install_linux_ticker();
+#if CONFIG_SUN_AUXIO
+	TURN_ON_LED;
+#endif
 #if CONFIG_SUN_CONSOLE
 	if(!serial_console)
 		set_palette ();
