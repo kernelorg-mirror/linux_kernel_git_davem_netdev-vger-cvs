@@ -5,7 +5,7 @@
  *
  *		Implementation of the Transmission Control Protocol(TCP).
  *
- * Version:	$Id: tcp.c,v 1.126 1998-10-04 06:51:12 davem Exp $
+ * Version:	$Id: tcp.c,v 1.127 1998-10-04 07:04:32 davem Exp $
  *
  * Authors:	Ross Biro, <bir7@leland.Stanford.Edu>
  *		Fred N. van Kempen, <waltje@uWalt.NL.Mugnet.ORG>
@@ -591,18 +591,18 @@ unsigned int tcp_poll(struct file * file, struct socket *sock, poll_table *wait)
 		mask |= POLLHUP;
 
 	/* Connected? */
-	if ((1 << sk->state) & ~(TCPF_SYN_SENT|TCPF_SYN_RECV)) { 
+	if ((1 << sk->state) & ~(TCPF_SYN_SENT|TCPF_SYN_RECV)) {
 		if ((tp->rcv_nxt != tp->copied_seq) &&
 		    (tp->urg_seq != tp->copied_seq ||
 		     tp->rcv_nxt != tp->copied_seq+1 ||
 		     sk->urginline || !tp->urg_data))
 			mask |= POLLIN | POLLRDNORM;
 
-		if (!(sk->shutdown & SEND_SHUTDOWN)) { 
-			if (sock_wspace(sk) >= tcp_min_write_space(sk, tp)) { 
+		if (!(sk->shutdown & SEND_SHUTDOWN)) {
+			if (sock_wspace(sk) >= tcp_min_write_space(sk, tp)) {
 				mask |= POLLOUT | POLLWRNORM;
 			} else {  /* send SIGIO later */
-				sk->socket->flags |= SO_NOSPACE;  
+				sk->socket->flags |= SO_NOSPACE;
 			}
 		}
 
@@ -734,8 +734,8 @@ static void wait_for_tcp_memory(struct sock * sk)
 	lock_sock(sk);
 }
 
-/* When all user supplied data has been queued set the PSH bit */ 
-#define PSH_NEEDED (seglen == 0 && iovlen == 0) 
+/* When all user supplied data has been queued set the PSH bit */
+#define PSH_NEEDED (seglen == 0 && iovlen == 0)
 
 /*
  *	This routine copies from a user buffer into a socket,
@@ -772,7 +772,7 @@ int tcp_do_sendmsg(struct sock *sk, int iovlen, struct iovec *iov, int flags)
 		while(seglen > 0) {
 			int copy, tmp, queue_it;
 
-			if (err) 
+			if (err)
 				goto do_fault2;
 
 			/* Stop on errors. */
@@ -823,12 +823,12 @@ int tcp_do_sendmsg(struct sock *sk, int iovlen, struct iovec *iov, int flags)
 					 *	  copied before the fault
 					 *	  occured and then a partial
 					 *	  packet with this data should
-					 *	  be sent.  Unfortunately 
+					 *	  be sent.  Unfortunately
 					 *	  csum_and_copy_from_user doesn't
-					 *	  return this information. 
+					 *	  return this information.
 					 *	  ATM it might send partly zeroed
 					 *	  data in this case.
-					 */ 
+					 */
 					tp->write_seq += copy;
 					TCP_SKB_CB(skb)->end_seq += copy;
 					from += copy;
@@ -850,7 +850,7 @@ int tcp_do_sendmsg(struct sock *sk, int iovlen, struct iovec *iov, int flags)
 			 * actually do is use the whole MSS.  Since
 			 * the results in the right edge of the packet
 			 * being outside the window, it will be queued
-			 * for later rather than sent.  
+			 * for later rather than sent.
 			 */
 			copy = tp->snd_wnd - (tp->snd_nxt - tp->snd_una);
 			if(copy >= (tp->max_window >> 1))
@@ -920,7 +920,7 @@ int tcp_do_sendmsg(struct sock *sk, int iovlen, struct iovec *iov, int flags)
 			skb->csum = csum_and_copy_from_user(from,
 					skb_put(skb, copy), copy, 0, &err);
 
-			if (err) 
+			if (err)
 				goto do_fault;
 
 			from += copy;
@@ -952,7 +952,7 @@ do_interrupted:
 	return err;
 do_fault:
 	kfree_skb(skb);
-do_fault2: 
+do_fault2:
 	return -EFAULT;
 }
 
@@ -1627,7 +1627,7 @@ struct sock *tcp_accept(struct sock *sk, int flags)
 	 *
 	 * Once linux gets a multithreaded net_bh or equivalent there will be a race
 	 * here - you'll have to check for sk->zapped as set by the ICMP handler then.
-	 */ 
+	 */
 
 	error = 0;
 out:
