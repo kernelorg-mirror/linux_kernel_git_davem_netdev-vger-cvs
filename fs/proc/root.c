@@ -557,11 +557,13 @@ static struct proc_dir_entry proc_root_swaps = {
 	S_IFREG | S_IRUGO, 1, 0, 0,
 	0, &proc_array_inode_operations
 };
+#ifdef CONFIG_PROFILE
 static struct proc_dir_entry proc_root_profile = {
 	PROC_PROFILE, 7, "profile",
 	S_IFREG | S_IRUGO | S_IWUSR, 1, 0, 0,
 	0, &proc_profile_inode_operations
 };
+#endif
 static struct proc_dir_entry proc_root_slab = {
 	PROC_SLABINFO, 8, "slabinfo",
 	S_IFREG | S_IRUGO, 1, 0, 0,
@@ -650,10 +652,12 @@ void proc_root_init(void)
 	proc_register(&proc_root, &proc_root_slab);
 	proc_register(&proc_root, &proc_root_colour);
 
+#ifdef CONFIG_PROFILE
 	if (prof_shift) {
 		proc_register(&proc_root, &proc_root_profile);
 		proc_root_profile.size = (1+prof_len) * sizeof(unsigned long);
 	}
+#endif
 
 	proc_tty_init();
 #ifdef __powerpc__

@@ -56,8 +56,10 @@ static void timer_interrupt(int irq, void *dummy, struct pt_regs * regs)
 
 	do_timer(regs);
 
+#ifdef CONFIG_PROFILE
 	if (!user_mode(regs))
 		do_profile(regs->pc);
+#endif
 
 	/*
 	 * If we have an externally synchronized Linux clock, then update

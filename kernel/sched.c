@@ -81,9 +81,16 @@ unsigned long need_resched = 0;
 unsigned long event = 0;
 
 extern int do_setitimer(int which, struct itimerval *value, struct itimerval *ovalue);
+
+#ifdef CONFIG_PROFILE
 unsigned int * prof_buffer = NULL;
 unsigned long prof_len = 0;
-unsigned long prof_shift = 0;
+#ifdef CONFIG_PROFILE_SHIFT
+unsigned long prof_shift = CONFIG_PROFILE_SHIFT;
+#else
+unsigned long prof_shift = 2;
+#endif
+#endif
 
 #define _S(nr) (1<<((nr)-1))
 

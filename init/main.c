@@ -302,6 +302,7 @@ char *get_options(char *str, int *ints)
 	return(cur);
 }
 
+#ifdef CONFIG_PROFILE
 __initfunc(static void profile_setup(char *str, int *ints))
 {
 	if (ints[0] > 0)
@@ -313,6 +314,7 @@ __initfunc(static void profile_setup(char *str, int *ints))
 		prof_shift = 2;
 #endif
 }
+#endif
 
 
 static struct dev_name_struct {
@@ -423,7 +425,9 @@ struct kernel_param {
 
 static struct kernel_param cooked_params[] __initdata = {
 	{ "reserve=", reserve_setup },
+#ifdef CONFIG_PROFILE
 	{ "profile=", profile_setup },
+#endif
 #ifdef __SMP__
 	{ "nosmp", smp_setup },
 	{ "maxcpus=", smp_setup },
@@ -931,13 +935,6 @@ __initfunc(asmlinkage void start_kernel(void))
 	init_modules();
 #endif
 #ifdef CONFIG_PROFILE
-	if (!prof_shift)
-#ifdef CONFIG_PROFILE_SHIFT
-		prof_shift = CONFIG_PROFILE_SHIFT;
-#else
-		prof_shift = 2;
-#endif
-#endif
 	if (prof_shift) {
 		prof_buffer = (unsigned int *) memory_start;
 		/* only text is profiled */
@@ -946,6 +943,7 @@ __initfunc(asmlinkage void start_kernel(void))
 		memory_start += prof_len * sizeof(unsigned int);
 		memset(prof_buffer, 0, prof_len * sizeof(unsigned int));
 	}
+#endif
 #ifdef CONFIG_SBUS
 	memory_start = sbus_init(memory_start,memory_end);
 #endif
