@@ -1,4 +1,4 @@
-/* $Id: entry.S,v 1.96 1996-05-02 09:02:27 zaitcev Exp $
+/* $Id: entry.S,v 1.97 1996-05-05 03:21:52 zaitcev Exp $
  * arch/sparc/kernel/entry.S:  Sparc trap low-level entry points.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -114,7 +114,9 @@ C_LABEL(trap_low):
 C_LABEL(floppy_hardint):
 	/*
 	 * This code cannot touch registers %l0 %l1 and %l2
-	 * because SAVE_ALL depends on their values. Others are:
+	 * because SAVE_ALL depends on their values. It depends
+	 * on %l3 also, but we regenerate it before a call.
+	 * Other registers are:
 	 * %l3 -- base address of fdc registers
 	 * %l4 -- pdma_vaddr
 	 * %l5 -- scratch for ld/st address
@@ -245,9 +247,10 @@ floppy_dosoftint:
 	wr	%l4, PSR_ET, %psr
 	WRITE_PAUSE
 
-	mov	11, %o0			! floppy irq level
+	mov	11, %o0			! floppy irq level (unused anyway)
+	mov	%g0, %o1		! devid is not used in fast interrupts
 	call	C_LABEL(floppy_interrupt)
-	 add	%sp, REGWIN_SZ, %o1	! struct pt_regs *regs
+	 add	%sp, REGWIN_SZ, %o2	! struct pt_regs *regs
 
 	LEAVE_IRQ
 	RESTORE_ALL
