@@ -1,6 +1,8 @@
 #ifndef _SPARC_STAT_H
 #define _SPARC_STAT_H
 
+#include <linux/types.h>
+
 struct old_stat {
 	unsigned short st_dev;
 	unsigned short st_ino;
