@@ -155,8 +155,8 @@ static inline int copy_mm(unsigned long clone_flags, struct task_struct * tsk)
 		}
 		return 0;
 	}
-	SET_PAGE_DIR(tsk, current->mm->pgd);
 	current->mm->count++;
+	SET_PAGE_DIR(tsk, current->mm->pgd);
 	return 0;
 }
 

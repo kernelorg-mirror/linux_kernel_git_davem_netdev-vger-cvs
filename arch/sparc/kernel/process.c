@@ -1,4 +1,4 @@
-/*  $Id: process.c,v 1.86 1996-12-30 00:31:10 davem Exp $
+/*  $Id: process.c,v 1.87 1996-12-30 06:16:21 davem Exp $
  *  linux/arch/sparc/kernel/process.c
  *
  *  Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -296,7 +296,6 @@ void exit_thread(void)
 		current->flags &= ~PF_USEDFPU;
 #endif
 	}
-	mmu_exit_hook();
 }
 
 void flush_thread(void)
@@ -325,7 +324,6 @@ void flush_thread(void)
 #endif
 	}
 
-	mmu_flush_hook();
 	/* Now, this task is no longer a kernel thread. */
 	current->tss.flags &= ~SPARC_FLAG_KTHREAD;
 	current->tss.current_ds = USER_DS;

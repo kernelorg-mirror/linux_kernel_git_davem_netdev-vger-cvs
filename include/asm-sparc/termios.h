@@ -1,4 +1,4 @@
-/* $Id: termios.h,v 1.22 1996-12-30 03:31:10 davem Exp $ */
+/* $Id: termios.h,v 1.23 1996-12-30 06:17:03 davem Exp $ */
 #ifndef _SPARC_TERMIOS_H
 #define _SPARC_TERMIOS_H
 
@@ -100,6 +100,8 @@ do { \
 	(termios)->c_lflag = (0xffff0000 & ((skeleton)->c_lflag)) | tmp; \
 	(termios)->c_line = (skeleton)->c_line; \
 	copy_from_user((termios)->c_cc, (termio)->c_cc, NCC); \
+	for(tmp = NCC; tmp < NCCS; tmp++) \
+		(termios)->c_cc[tmp] = (skeleton)->c_cc[tmp]; \
 	(termios)->_x_cc[0] = (skeleton)->_x_cc[0]; \
 	(termios)->_x_cc[1] = (skeleton)->_x_cc[1]; \
 } while(0)

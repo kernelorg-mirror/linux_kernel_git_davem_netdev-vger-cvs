@@ -14,7 +14,6 @@
 #include <linux/kernel.h>
 #include <linux/resource.h>
 #include <linux/mm.h>
-#include <linux/smp.h>
 #include <linux/tty.h>
 #include <linux/malloc.h>
 #include <linux/interrupt.h>
@@ -478,7 +477,7 @@ static inline void __exit_mm(struct task_struct * tsk)
 	if (mm != &init_mm) {
 		flush_cache_mm(mm);
 		flush_tlb_mm(mm);
-		init_new_context(mm);
+		destroy_context(mm);
 		tsk->mm = &init_mm;
 		tsk->swappable = 0;
 		SET_PAGE_DIR(tsk, swapper_pg_dir);
@@ -576,7 +575,6 @@ fake_volatile:
 	del_timer(&current->real_timer);
 	sem_exit();
 	kerneld_exit();
-	exit_thread();
 	__exit_mm(current);
 #if CONFIG_AP1000
 	exit_msc(current);
@@ -584,6 +582,7 @@ fake_volatile:
 	__exit_files(current);
 	__exit_fs(current);
 	__exit_sighand(current);
+	exit_thread();
 	current->state = TASK_ZOMBIE;
 	current->exit_code = code;
 	exit_notify();
