@@ -20,6 +20,7 @@
  * space during mmap's.
  */
 #define TASK_UNMAPPED_BASE	0xC0000000UL
+#define TASK_UNMAPPED_ALIGN(addr, off)	PAGE_ALIGN(addr)
 
 /*
  * Bus types

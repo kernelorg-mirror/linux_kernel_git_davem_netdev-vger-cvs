@@ -5,7 +5,7 @@
  * written by Ralf Baechle
  * Modified further for R[236]000 compatibility by Paul M. Antoine
  *
- * $Id: processor.h,v 1.9 1998/04/05 11:25:07 ralf Exp $
+ * $Id: processor.h,v 1.17 1998/05/01 01:36:02 ralf Exp $
  */
 #ifndef __ASM_MIPS_PROCESSOR_H
 #define __ASM_MIPS_PROCESSOR_H
@@ -52,6 +52,7 @@ extern int EISA_bus;
  * space during mmap's.
  */
 #define TASK_UNMAPPED_BASE	(TASK_SIZE / 3)
+#define TASK_UNMAPPED_ALIGN(addr, off)	PAGE_ALIGN(addr)
 
 /*
  * Size of io_bitmap in longwords: 32 is ports 0-0x3ff.

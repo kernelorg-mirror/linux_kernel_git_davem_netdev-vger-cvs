@@ -218,7 +218,7 @@ unsigned long do_mmap(struct file * file, unsigned long addr, unsigned long len,
 		if (addr & ~PAGE_MASK)
 			return -EINVAL;
 	} else {
-		addr = get_unmapped_area(addr, len);
+		addr = get_unmapped_area(addr, len, !file ? 0 : off);
 		if (!addr)
 			return -ENOMEM;
 	}
@@ -338,15 +338,16 @@ free_vma:
  * For mmap() without MAP_FIXED and shmat() with addr=0.
  * Return value 0 means ENOMEM.
  */
-unsigned long get_unmapped_area(unsigned long addr, unsigned long len)
+unsigned long get_unmapped_area(unsigned long addr, unsigned long len, unsigned long off)
 {
 	struct vm_area_struct * vmm;
 
 	if (len > TASK_SIZE)
 		return 0;
 	if (!addr)
-		addr = TASK_UNMAPPED_BASE;
-	addr = PAGE_ALIGN(addr);
+		addr = TASK_UNMAPPED_BASE(off);
+	else
+		addr = TASK_UNMAPPED_ALIGN(addr, off);
 
 	for (vmm = find_vma(current->mm, addr); ; vmm = vmm->vm_next) {
 		/* At this point:  (!vmm || addr < vmm->vm_end). */
@@ -354,7 +355,7 @@ unsigned long get_unmapped_area(unsigned long addr, unsigned long len)
 			return 0;
 		if (!vmm || addr + len <= vmm->vm_start)
 			return addr;
-		addr = vmm->vm_end;
+		addr = TASK_UNMAPPED_ALIGN(vmm->vm_end, off);
 	}
 }
 

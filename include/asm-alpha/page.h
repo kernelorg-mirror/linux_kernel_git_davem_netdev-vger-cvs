@@ -10,6 +10,9 @@
 
 #define STRICT_MM_TYPECHECKS
 
+#define get_user_page(vaddr)		__get_free_page(GFP_KERNEL)
+#define free_user_page(page, addr)	free_page(addr)
+
 /*
  * A _lot_ of the kernel time is spent clearing pages, so
  * do this as fast as we possibly can. Also, doing this

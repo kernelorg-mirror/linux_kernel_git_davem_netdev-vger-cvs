@@ -1,4 +1,4 @@
-/* $Id: sys_sunos32.c,v 1.11 1998-03-29 10:10:55 davem Exp $
+/* $Id: sys_sunos32.c,v 1.12 1998-05-01 09:32:38 davem Exp $
  * sys_sunos32.c: SunOS binary compatability layer on sparc64.
  *
  * Copyright (C) 1995, 1996, 1997 David S. Miller (davem@caip.rutgers.edu)
@@ -56,8 +56,6 @@
 
 #define SUNOS_NR_OPEN	256
 
-extern unsigned long get_unmapped_area(unsigned long addr, unsigned long len);
-
 asmlinkage u32 sunos_mmap(u32 addr, u32 len, u32 prot, u32 flags, u32 fd, u32 off)
 {
 	struct file *file = NULL;
@@ -89,8 +87,8 @@ asmlinkage u32 sunos_mmap(u32 addr, u32 len, u32 prot, u32 flags, u32 fd, u32 of
 	}
 
 	retval = -ENOMEM;
-	if(!(flags & MAP_FIXED) && !addr) {
-		unsigned long attempt = get_unmapped_area(addr, len);
+	if(!(flags & MAP_FIXED)) {
+		unsigned long attempt = get_unmapped_area(addr, len, !file ? 0 : off);
 		if(!attempt || (attempt >= 0xf0000000UL))
 			goto out_putf;
 		addr = (u32) attempt;

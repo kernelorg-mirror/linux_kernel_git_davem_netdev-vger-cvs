@@ -323,7 +323,7 @@ static int try_to_unuse(unsigned int type)
 		/* Get a page for the entry, using the existing swap
                    cache page if there is one.  Otherwise, get a clean
                    page and read the swap into it. */
-		page_map = read_swap_cache(entry);
+		page_map = read_swap_cache(entry, 0);
 		if (!page_map)
 			return -ENOMEM;
 		page = page_address(page_map);
