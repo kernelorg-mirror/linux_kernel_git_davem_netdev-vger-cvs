@@ -133,6 +133,7 @@ static int cursor_drawn = 0;
 #define CURSOR_DRAW_DELAY		(1)
 
 /* # VBL ints between cursor state changes */
+#define ARM_CURSOR_BLINK_RATE		(10)
 #define AMIGA_CURSOR_BLINK_RATE		(20)
 #define ATARI_CURSOR_BLINK_RATE		(42)
 #define MAC_CURSOR_BLINK_RATE		(32)
@@ -305,6 +306,7 @@ static const char *fbcon_startup(void)
 #endif /* CONFIG_MAC */
 
 #if defined(__arm__) && defined(IRQ_VSYNCPULSE)
+    cursor_blink_rate = ARM_CURSOR_BLINK_RATE;
     irqres = request_irq(IRQ_VSYNCPULSE, fbcon_vbl_handler, SA_SHIRQ,
 			 "console/cursor", fbcon_vbl_handler);
 #endif
