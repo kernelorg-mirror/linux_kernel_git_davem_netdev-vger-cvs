@@ -1,4 +1,4 @@
-/* $Id: systbls.S,v 1.38 1998-02-06 12:49:33 jj Exp $
+/* $Id: systbls.S,v 1.39 1998-02-08 22:47:05 ecd Exp $
  * systbls.S: System call entry point tables for OS compatibility.
  *            The native Linux system call table lives here also.
  *
@@ -166,7 +166,7 @@ sunos_sys_table:
 	.word sys32_getitimer, sys_gethostname, sys_sethostname
 	.word sunos_getdtablesize, sys_dup2, sunos_nop
 	.word sys32_fcntl, sunos_select, sunos_nop
-	.word sys_fsync, sys_setpriority, sys_socket
+	.word sys_fsync, sys_setpriority, sunos_socket
 	.word sys_connect, sunos_accept
 /*100*/	.word sys_getpriority, sunos_send, sunos_recv
 	.word sunos_nosys, sys_bind, sunos_setsockopt
