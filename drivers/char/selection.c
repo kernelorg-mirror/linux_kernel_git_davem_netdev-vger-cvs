@@ -92,12 +92,7 @@ static inline int inword(const unsigned char c) {
 /* set inwordLut contents. Invoked by ioctl(). */
 int sel_loadlut(const unsigned long arg)
 {
-	int err;
-
-	err = copy_from_user(inwordLut, (u32 *)(arg+4), 32);
-	if (err)
-		return -EFAULT;
-	return 0;
+	return copy_from_user(inwordLut, (u32 *)(arg+4), 32) ? -EFAULT : 0;
 }
 
 /* does screen address p correspond to character at LH/RH edge of screen? */
@@ -115,40 +110,35 @@ static inline unsigned short limit(const unsigned short v, const unsigned short 
 	return v;
 }
 
+struct userargs {
+	short xs,ys,xe,ye;
+	int sel_mode;
+}; 
+#define xs ua.xs
+#define ys ua.ys
+#define xe ua.xe
+#define ye ua.ye
+#define sel_mode ua.sel_mode
+
 /* set the current selection. Invoked by ioctl() or by kernel code. */
 int set_selection(const unsigned long arg, struct tty_struct *tty, int user)
 {
-	int sel_mode, new_sel_start, new_sel_end, spc;
+	struct userargs ua; 
+	int new_sel_start, new_sel_end, spc;
 	char *bp, *obp;
 	int i, ps, pe;
-	unsigned long num_lines, num_columns, size_row;
 
 	do_unblank_screen();
 	poke_blanked_console();
 
-	num_lines = get_video_num_lines(fg_console);
-	num_columns = get_video_num_columns(fg_console);
-	size_row = get_video_size_row(fg_console);
-
-	{ unsigned short *args, xs, ys, xe, ye;
+	{ unsigned short *args;
 
 	  args = (unsigned short *)(arg + 1);
 	  if (user) {
-	  	  int err;
-		  err = verify_area(VERIFY_READ, args, sizeof(short) * 5);
-		  if (err)
-		  	return err;
-		  get_user(xs, args++);
-		  get_user(ys, args++);
-		  get_user(xe, args++);
-		  get_user(ye, args++);
-		  get_user(sel_mode, args);
+		  if (copy_from_user(&ua, args, sizeof ua))
+			  return -EFAULT;
 	  } else {
-		  xs = *(args++); /* set selection from kernel */
-		  ys = *(args++);
-		  xe = *(args++);
-		  ye = *(args++);
-		  sel_mode = *args;
+		  memcpy(&ua, args, sizeof ua); /* set selection from kernel */
 	  }
 	  xs--; ys--; xe--; ye--;
 	  xs = limit(xs, num_columns - 1);
@@ -287,6 +277,11 @@ int set_selection(const unsigned long arg, struct tty_struct *tty, int user)
 	sel_buffer_lth = bp - sel_buffer;
 	return 0;
 }
+#undef xy
+#undef ys
+#undef xe
+#undef ye
+#undef sel_mode
 
 /* Insert the contents of the selection buffer into the queue of the
    tty associated with the current console. Invoked by ioctl(). */
