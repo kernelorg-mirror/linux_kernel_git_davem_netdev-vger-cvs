@@ -448,7 +448,7 @@ extern unsigned long eintstack, intstack;
 /* This code was soooo krufty, I have to rewrite this now! XXX */
 extern unsigned long start;
 
-#define DEBUG_PAGING
+/* #define DEBUG_PAGING */
 unsigned long
 sun4c_paging_init(unsigned long start_mem, unsigned long end_mem)
 {
@@ -569,7 +569,9 @@ sun4c_paging_init(unsigned long start_mem, unsigned long end_mem)
 		halt();
 	}
 
+#ifdef DEBUG_PAGING
 	printk("Mapping the kernel\n");
+#endif
 	/* Mark the segmaps so that our phys_seg allocator doesn't try to
 	 * use them for TLB misses.
 	 */
@@ -616,7 +618,9 @@ sun4c_paging_init(unsigned long start_mem, unsigned long end_mem)
 		halt();
 	}
 
+#ifdef DEBUG_PAGING
 	printk("Mapping the boot PROM\n");
+#endif
 	min_prom_segmap = 254;
 	for(addr=prom_begin; addr < prom_end; addr += SUN4C_PGDIR_SIZE) {
 		if(get_segmap(addr) == invalid_segment)
@@ -646,7 +650,9 @@ sun4c_paging_init(unsigned long start_mem, unsigned long end_mem)
 	invalidate();
 
 	/* Hard pin down the IO area segmaps */
+#ifdef DEBUG_PAGING
 	printk("Allocating IO space segmaps\n");
+#endif
 	phys_seg = (min_prom_segmap - 1);
 	for(addr = (IOBASE_VADDR + SUN4C_PGDIR_SIZE); addr < (IOBASE_VADDR + IOBASE_LEN);
 	    addr += SUN4C_PGDIR_SIZE) {
@@ -658,15 +664,6 @@ sun4c_paging_init(unsigned long start_mem, unsigned long end_mem)
 		put_segmap(addr, phys_seg--);
 	}
 	phys_seg_map[IOBASE_SUN4C_SEGMAP] = PSEG_RSV;
-
-#if 0
-	printk("Interrupt stack pte dump:\n");
-	for(addr = ((unsigned long) &intstack); addr < ((unsigned long) &eintstack);
-	    addr += PAGE_SIZE) {
-		printk("addr<%08lx> pte<%08lx>\n", addr, get_pte(addr));
-	}
-	halt();
-#endif
 
 	/* That should be it. */
 	return start_mem;
