@@ -1,4 +1,4 @@
-/* $Id: signal.h,v 1.21 1996-04-25 06:13:28 davem Exp $ */
+/* $Id: signal.h,v 1.22 1996-05-24 06:05:31 miguel Exp $ */
 #ifndef _ASMSPARC_SIGNAL_H
 #define _ASMSPARC_SIGNAL_H
 
@@ -49,7 +49,7 @@
 #define    SUBSIG_PROTECTION    4
 #define    SUBSIG_SEGERROR      5
 
-#define SIGSYS          12
+#define __SIGSYS        12
 #define SIGPIPE		13
 #define SIGALRM		14
 #define SIGTERM		15
