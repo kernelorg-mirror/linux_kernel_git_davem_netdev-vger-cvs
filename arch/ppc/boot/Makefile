@@ -40,37 +40,40 @@ mkprep : mkprep.c
 find_name : find_name.c
 	$(HOSTCC) $(CFLAGSINC) -o find_name find_name.c
 
-piggyback: piggyback.c
-	$(HOSTCC) $(CFLAGS) -o piggyback piggyback.c
-
 floppy: $(TOPDIR)/vmlinux zImage 
 	dd if=$(TOPDIR)/zImage of=/dev/fd0H1440 bs=64b
 
-znetboot : zvmlinux mkprep
-#	mkprep zvmlinux $(TOPDIR)/znetboot
-	cp zvmlinux $(TOPDIR)/znetboot
-	cp $(TOPDIR)/znetboot /usr/local/tftpboot/vmlinux
+floppy.initrd: $(TOPDIR)/vmlinux zImage 
+	dd if=$(TOPDIR)/zImage.initrd of=/dev/fd0H1440 bs=64b
 
-znetboot.initrd : zvmlinux.initrd mkprep
-#	mkprep zvmlinux.initrd $(TOPDIR)/znetboot.initrd
-	cp zvmlinux.initrd $(TOPDIR)/znetboot.initrd
-	cp $(TOPDIR)/znetboot.initrd /usr/local/tftpboot/vmlinux
+znetboot : zImage mkprep
+	cp $(TOPDIR)/zImage /usr/local/tftpboot/vmlinux
+
+znetboot.initrd : zImage.initrd mkprep
+	cp $(TOPDIR)/zImage.initrd /usr/local/tftpboot/vmlinux
 
 zImage: zvmlinux mkprep
 	mkprep -pbp zvmlinux $(TOPDIR)/zImage
 
-zvmlinux: $(OBJECTS) $(SYSTEM) mkprep  find_name
-	mkprep $(TOPDIR)/vmlinux -|gzip ${GZIP_FLAGS}|mkprep -asm - -|$(AS) -o piggy.o
-	$(LD) $(ZLINKFLAGS) -o zvmlinux $(OBJECTS) piggy.o
-	rm -f piggy.o
+zImage.initrd: zvmlinux.initrd mkprep
+	mkprep -pbp zvmlinux.initrd $(TOPDIR)/zImage.initrd
+
+zvmlinux: $(OBJECTS) $(SYSTEM) mkprep  find_name vmlinux.gz
+	$(LD) $(ZLINKFLAGS) -o zvmlinux.tmp $(OBJECTS)
+	$(OBJCOPY) $(OBJCOPY_ARGS) --add-section=image=vmlinux.gz \
+		zvmlinux.tmp $@
+	rm zvmlinux.tmp
+
+vmlinux.gz: $(TOPDIR)/vmlinux
+	dd bs=64k skip=1 if=$(TOPDIR)/vmlinux | gzip -vf9 - > vmlinux.gz
 
 zvmlinux.initrd: zvmlinux
 	$(OBJCOPY) $(OBJCOPY_ARGS) --add-section=initrd=ramdisk.image.gz \
 		zvmlinux $@
 
 clean:
-	rm -f piggyback zvmlinux* mkprep find_name
-	rm -f $(TOPDIR)/{zImage*,znetboot*,zvmlinux*}
+	rm -f vmlinux* znetboot* zImage* zvmlinux* mkprep find_name
+	rm -f $(TOPDIR)/{zImage*,znetboot*,zvmlinux*,vmlinux*}
 
 fastdep:
 	$(TOPDIR)/scripts/mkdep *.[Sch] > .depend

@@ -18,8 +18,10 @@
 
 RESIDUAL hold_residual;
 unsigned long initrd_start = 0, initrd_end = 0;
-Elf32_Ehdr *eh;
-Elf32_Shdr *sh;
+char *zimage_start;
+int zimage_size;
+extern char input_data[];
+extern int input_len;
 
 void dump_buf(unsigned char *p, int s);
 #define EOF -1
@@ -33,8 +35,6 @@ unsigned insize;
 unsigned inptr;
 
 char cmd_line[256];
-extern char input_data[];
-extern int input_len;
 
 int input_ptr;
 
@@ -87,7 +87,7 @@ void *malloc(int size)
 	 */
           
 	if (free_mem_ptr < (long)&end) {
-		if (free_mem_ptr > (long)&input_data[input_ptr])
+		if (free_mem_ptr > (long)&zimage_start[input_ptr])
 			error("\nOut of memory\n");
 
 		return p;
@@ -97,7 +97,7 @@ void *malloc(int size)
 #endif	
 	return p;
 	puts("large kernel, low 1M tight...");
-	free_mem_ptr = (long)input_data;
+	free_mem_ptr = (long)zimage_start;
 	}
 }
 
@@ -286,10 +286,10 @@ puts("*");
     insize = 0;
     do {
 	len = INBUFSIZ-insize;
-	if (len > (input_len-input_ptr+1)) len=input_len-input_ptr+1;
+	if (len > (zimage_size-input_ptr+1)) len=zimage_size-input_ptr+1;
         if (len == 0 || len == EOF) break;
 
-        for (i=0;i<len;i++) inbuf[insize+i] = input_data[input_ptr+i];
+        for (i=0;i<len;i++) inbuf[insize+i] = zimage_start[input_ptr+i];
 	insize += len;
 	input_ptr += len;
     } while (insize < INBUFSIZ);
@@ -372,6 +372,13 @@ decompress_kernel(unsigned long load_addr, int num_words, unsigned long cksum, R
 {
   int timer;
   char *cp, ch;
+  extern unsigned long start;
+  Elf32_Ehdr *eh;
+  Elf32_Shdr *sh, *strtab_shdr;
+  char *strtab;
+  unsigned long i;
+
+  
   output_data = (char *)0x0;	/* Points to 0 */
   lines = 25;
   cols = 80;
@@ -397,36 +404,91 @@ decompress_kernel(unsigned long load_addr, int num_words, unsigned long cksum, R
   clear_bufs();
   makecrc();
 
-  puts("Loaded at ");  puthex(load_addr);  puts(", ");  puthex(num_words);  puts(" words");
-  puts(", cksum = ");  puthex(cksum);  puts("\n");
+  puts("Loaded at: ");  puthex(load_addr); puts(" ");  puthex(num_words+load_addr);
+  puts("\n");
+  /*puts("Relocated to start: ");  puthex(start); puts(" ");
+  puthex(num_words+start);
+  puts("\n");*/
+  puts("Cksum: ");  puthex(cksum);  puts("\n");
   if (residual) {
     _bcopy((char *)residual, (char *)&hold_residual, sizeof(hold_residual));
-    puts("Residual data at ");  puthex((unsigned long)residual);  puts("\n");
-    show_residual_data(residual);
+    puts("Residual data at: ");  puthex((unsigned long)residual); puts(" ");
+    puthex(residual->ResidualLength + residual);  puts("\n");
   }
 
   /*
    * Take care of initrd if we have one
    */
+  /*
+   * the _actual_ load addr is 64k (elf hdr size) lower but the
+   * firmware gives us the starting exec point not the load ptr
+   * -- Cort
+   */
+  eh = (Elf32_Ehdr *)(load_addr - 65536);
+  sh = (Elf32_Shdr *)((unsigned long)eh + eh->e_shoff );
+
   /* find string table */
-#if 0  
-  eh = (Elf32_Ehdr *)load_addr;
-  sh = (Elf32_Shdr *)eh->e_shoff;
-  while ( sh->sh_type != SHT_STRTAB )
+  for ( i = 0 ; i <= eh->e_shnum ; i++,sh++)
   {
-	  puts("Next section at: "); puthex((unsigned long)sh);
-	  puts(" type: "); puthex((unsigned long)sh->sh_type); puts("\n");
-	  sh = (Elf32_Shdr *)sh->sh_link;
-	  if ( !sh ) break;
+	  /*puts("Section: "); puthex(i);
+	  puts(" type: "); puthex(sh->sh_type);
+	  puts(" offset: "); puthex(sh->sh_offset);
+	  puts("\n");*/
+
+	  if ( sh->sh_type == SHT_STRTAB )
+	  {
+		  strtab_shdr = sh;
+		  strtab = (char *)(sh->sh_offset + (unsigned long)eh);
+		  /*puts("Found strtab at: "); puthex((unsigned long)strtab);
+		  puts("\n");*/
+		  break;
+	  }
+  }  
+
+  /* find the initrd and image sections */
+  if ( strtab_shdr )
+  {
+	  sh = (Elf32_Shdr *)((unsigned long)eh + eh->e_shoff );
+	  for ( i = 0 ; i <= eh->e_shnum ; i++,sh++)
+	  {
+		  if ( !memcmp("initrd", (char *)(strtab+sh->sh_name), 6 ) )
+		  {
+			  initrd_start = (unsigned long)eh + sh->sh_offset;
+			  initrd_end =  initrd_start + sh->sh_size;
+			  puts("Found initrd at: "); puthex(initrd_start);
+			  puts(" "); puthex(initrd_end);
+			  puts("\n");
+		  }
+		  if ( !memcmp("image", (char *)(strtab+sh->sh_name), 5 ) )
+		  {
+			  zimage_start = (char *)((unsigned long)eh + sh->sh_offset);
+			  zimage_size =  sh->sh_size;
+			  puts("Found zimage at: "); puthex(zimage_start);
+			  puts(" "); puthex(zimage_size+zimage_start);
+			  puts("\n");
+		  }
+	  }
   }
-#endif  
-  puts("String table at: "); puthex((unsigned long)eh); puts("\n");
+  else
+  {
+	  puts("Couldn't find string table for boot image!\n");
+  }
   
+  /* relocate initrd */
+  if ( initrd_start )
+  {
+	  memcpy ((void *)0x00D00000,(void *)initrd_start,
+		  initrd_end - initrd_start );
+	  initrd_end = 0x00D00000 + initrd_end - initrd_start;
+	  initrd_start = 0x00D00000;
+	  puts("Moved initrd to: "); puthex(initrd_start);
+	  puts(" "); puthex(initrd_end); puts("\n");
+  }
 
   /*
    * This from gary thomas. -- Cort
+   * Display current 'command line' and let the person edit it
    */
-  /* Display current 'command line' and let the person edit it */
   CRT_tstc();  /* Forces keyboard to be initialized */
   puts("\nload: ");
   /* See if he/she wants to change it */
@@ -506,9 +568,9 @@ cksum_data()
 {
   unsigned int *ptr, len, cksum, cnt;
   cksum = cnt = 0;
-  ptr = (unsigned int *)input_data;
+  ptr = (unsigned int *)zimage_start;
   puts("Checksums: ");
-  for (len = 0;  len < input_len;  len += 4) {
+  for (len = 0;  len < zimage_size;  len += 4) {
     cksum ^= *ptr++;
     if (len && ((len & 0x0FFF) == 0)) {
       if (cnt == 0) {
@@ -561,16 +623,16 @@ verify_data(unsigned long load_addr)
   extern int start, etext;
   unsigned int *orig_ptr, *copy_ptr, len, errors;
   errors = 0;
-  copy_ptr = (unsigned int *)input_data;
-  orig_ptr = (unsigned int *)(load_addr + ((unsigned int)input_data - (unsigned int)&start));
-  for (len = 0;  len < input_len;  len += 4) {
+  copy_ptr = (unsigned int *)zimage_start;
+  orig_ptr = (unsigned int *)(load_addr + ((unsigned int)zimage_start - (unsigned int)&start));
+  for (len = 0;  len < zimage_size;  len += 4) {
     if (*copy_ptr++ != *orig_ptr++) {
       errors++;
     }    
   }
-  copy_ptr = (unsigned int *)input_data;
-  orig_ptr = (unsigned int *)(load_addr + ((unsigned int)input_data - (unsigned int)&start));
-  for (len = 0;  len < input_len;  len += 4) {
+  copy_ptr = (unsigned int *)zimage_start;
+  orig_ptr = (unsigned int *)(load_addr + ((unsigned int)zimage_start - (unsigned int)&start));
+  for (len = 0;  len < zimage_size;  len += 4) {
     if (*copy_ptr++ != *orig_ptr++) {
       dump_buf((unsigned char *) (copy_ptr-1), 128);
       dump_buf((unsigned char *) (orig_ptr-1), 128);
@@ -585,9 +647,9 @@ test_data(unsigned long load_addr)
   extern int start, etext;
   unsigned int *orig_ptr, *copy_ptr, len, errors;
   errors = 0;
-  copy_ptr = (unsigned int *)input_data;
-  orig_ptr = (unsigned int *)(load_addr + ((unsigned int)input_data - (unsigned int)&start));
-  for (len = 0;  len < input_len;  len += 4) {
+  copy_ptr = (unsigned int *)zimage_start;
+  orig_ptr = (unsigned int *)(load_addr + ((unsigned int)zimage_start - (unsigned int)&start));
+  for (len = 0;  len < zimage_size;  len += 4) {
     if (*copy_ptr++ != *orig_ptr++) {
       errors++;
     }    

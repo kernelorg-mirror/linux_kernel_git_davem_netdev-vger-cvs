@@ -953,12 +953,12 @@ _start:
 	addis	r1,r1,-KERNELBASE@h
 	stw	r3,0(r1)
 /* save initrd_start,end */	
-	lis	r1,initrd_start@h
-	ori	r1,r1,initrd_start@l
+	lis	r1,orig_initrd_start@h
+	ori	r1,r1,orig_initrd_start@l
 	addis	r1,r1,-KERNELBASE@h
 	stw	r4,0(r1)
-	lis	r1,initrd_end@h
-	ori	r1,r1,initrd_end@l
+	lis	r1,orig_initrd_end@h
+	ori	r1,r1,orig_initrd_end@l
 	addis	r1,r1,-KERNELBASE@h
 	stw	r5,0(r1)
 /* save argument string */

@@ -55,6 +55,7 @@ extern int rd_image_start;	/* starting block # of image */
 RESIDUAL res;
 /* ptr to residual data from hw, must be initialized so not in bss (gets cleared )*/
 unsigned long resptr = 0;
+unsigned long orig_initrd_start = 0, orig_initrd_end = 0;
 extern unsigned long _TotalMemory;
 
 #define COMMAND_LINE_SIZE 256
@@ -277,7 +278,7 @@ setup_arch(char **cmdline_p, unsigned long * memory_start_p,
 	loops_per_sec = 50000000;
 	
 	/* reboot on panic */	
-	/*panic_timeout = 180;*/
+	panic_timeout = 180;
 	
 	init_task.mm->start_code = PAGE_OFFSET;
 	init_task.mm->end_code = (unsigned long) _etext;
@@ -295,25 +296,6 @@ setup_arch(char **cmdline_p, unsigned long * memory_start_p,
 		ROOT_DEV = to_kdev_t(0x0801); /* sda1 */
 		break;
 	}
-	/*ROOT_DEV = to_kdev_t(0x0811);*/ /* sdb1 */
-#if 0
-	strcpy(cmd_line+strlen(cmd_line),"console=1,9600,n8");
-#endif
-	
-#if 0  
-	if ( _machine == _MACH_Motorola )
-	{
-		/* get root via nfs from gordito -- only used for testing */
-		ROOT_DEV = MKDEV(UNNAMED_MAJOR, 255);	/* nfs */
-		/*nfsaddrs=myip:serverip:gateip:netmaskip:clientname*/
-		strcpy(cmd_line+strlen(cmd_line),
-		       "nfsaddrs=129.138.6.13:129.138.6.101:129.138.6.1:255.255.255.0:"
-		       "pandora nfsroot=/usr/src/root/");
-	}
-#endif
-
-	/*strcpy(cmd_line+strlen(cmd_line),"init=/sbin/init.new");*/
-
 	
 #ifdef CONFIG_BLK_DEV_RAM
 #if 0
@@ -323,13 +305,17 @@ setup_arch(char **cmdline_p, unsigned long * memory_start_p,
 	rd_image_start = 0;
 #endif
 	/* initrd_start and size are setup by boot/head.S and kernel/head.S */
-	printk("initrd_start %x end %d\n", initrd_start,initrd_end);
-	if (initrd_end > *memory_end_p)
+	if ( initrd_start )
 	{
-		printk("initrd extends beyond end of memory "
-		       "(0x%08lx > 0x%08lx)\ndisabling initrd\n",
-		       initrd_end,*memory_end_p);
+		initrd_start = orig_initrd_start + KERNELBASE;
+		initrd_end = orig_initrd_end + KERNELBASE;
+		if (initrd_end > *memory_end_p)
+		{
+			printk("initrd extends beyond end of memory "
+			       "(0x%08lx > 0x%08lx)\ndisabling initrd\n",
+			       initrd_end,*memory_end_p);
 			initrd_start = 0;
+		}
 	}
 #endif
 

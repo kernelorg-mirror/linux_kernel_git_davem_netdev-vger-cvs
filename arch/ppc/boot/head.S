@@ -37,7 +37,9 @@ start_:
 	mtlr	r21
 	mtctr	r22
 	bctr			/* Jump to code */
-/* Relocate code to final resting spot */
+/* 
+ * no matter where we're loaded, move ourselves to -Ttext address
+ */
 relocate:
 	mflr	r3		/* Compute code bias */
 	subi	r3,r3,4
@@ -106,8 +108,8 @@ start_ldr:
 	ori	r2,r2,initrd_end@l
 	lwz	r5,0(r2)
 		
-	li	r5,0x100		/* Kernel code starts here */
-	mtlr	r5
+	li	r9,0x100		/* Kernel code starts here */
+	mtlr	r9
 	blr	
 hang:
 	b	hang	
