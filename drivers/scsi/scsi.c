@@ -63,7 +63,7 @@
 #undef USE_STATIC_SCSI_MEMORY
 
 /*
-static const char RCSid[] = "$Header: /vger/u4/cvs/linux/drivers/scsi/scsi.c,v 1.25 1996/07/27 15:22:56 ecd Exp $";
+static const char RCSid[] = "$Header: /vger/u4/cvs/linux/drivers/scsi/scsi.c,v 1.26 1996/08/08 00:04:24 ecd Exp $";
 */
 
 
@@ -3073,6 +3073,11 @@ static int scsi_register_host(Scsi_Host_Template * tpnt)
 	    if(sdtpnt->finish && sdtpnt->nr_dev)
 		(*sdtpnt->finish)();
     }
+#ifdef __sparc__
+    else {
+            return -1;
+    }
+#endif
     
 #if defined(USE_STATIC_SCSI_MEMORY)
     printk ("SCSI memory: total %ldKb, used %ldKb, free %ldKb.\n",
