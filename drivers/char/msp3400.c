@@ -796,6 +796,7 @@ static int msp3400c_attach(struct i2c_device *device)
 	printk(KERN_INFO "msp3400: init: chip=%s%s\n",
 		device->name, msp->nicam ? ", can decode nicam" : "");
 
+	MOD_INC_USE_COUNT;
 	/* startup control thread */
 	msp->notify = &sem;
 	kernel_thread(msp3400c_thread, (void *)msp, 0);
@@ -825,6 +826,7 @@ static int msp3400c_detach(struct i2c_device *device)
 	UNLOCK_I2C_BUS(msp->bus);
 
 	kfree(msp);
+	MOD_DEC_USE_COUNT;
 	return 0;
 }
 
