@@ -1,5 +1,5 @@
 /*
- * $Id: pci.c,v 1.36 1998/08/02 23:22:11 paulus Exp $
+ * $Id: pci.c,v 1.37 1998/08/05 08:39:15 cort Exp $
  * Common pmac/prep/chrp pci routines. -- Cort
  */
 
@@ -188,7 +188,6 @@ __initfunc(void pcibios_fixup(void))
 	extern struct bridge_data **bridges;
 	extern unsigned char *Motherboard_map;
 	extern unsigned char *Motherboard_routes;
-	PPC_DEVICE *ppcd;
 	
 	/*
 	 * FIXME: This is broken: We should not assign IRQ's to IRQless
