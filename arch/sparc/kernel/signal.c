@@ -1,4 +1,4 @@
-/*  $Id: signal.c,v 1.59 1996-11-28 07:37:47 davem Exp $
+/*  $Id: signal.c,v 1.60 1996-12-01 01:54:44 davem Exp $
  *  linux/arch/sparc/kernel/signal.c
  *
  *  Copyright (C) 1991, 1992  Linus Torvalds
@@ -146,7 +146,7 @@ void do_new_sigreturn (struct pt_regs *regs)
 	
 	if (regs->psr & PSR_EF)
 		fpload (&sf->info.si_float_regs [0], &sf->info.si_fsr);
-	current->blocked = sf->info.si_mask * _BLOCKABLE;
+	current->blocked = sf->info.si_mask & _BLOCKABLE;
 }
 
 asmlinkage void do_sigreturn(struct pt_regs *regs)
