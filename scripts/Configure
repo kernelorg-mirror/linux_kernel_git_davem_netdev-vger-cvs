@@ -168,7 +168,7 @@ function define_bool () {
 #	bool question define
 #
 function bool () {
-	old=$(eval echo "\${$2}")
+	eval old="\${$2}"
 	def=${old:-'n'}
 	case "$def" in
 	 "y" | "m") defprompt="Y/n/?"
@@ -199,7 +199,7 @@ function tristate () {
 	if [ "$CONFIG_MODULES" != "y" ]; then
 	  bool "$1" "$2"
 	else 
-	  old=$(eval echo "\${$2}")
+	  eval old="\${$2}"
 	  def=${old:-'n'}
 	  case "$def" in
 	   "y") defprompt="Y/m/n/?"
@@ -236,7 +236,7 @@ function tristate () {
 #	tristate question define default ...
 #
 function dep_tristate () {
-	old=$(eval echo "\${$2}")
+	eval old="\${$2}"
 	def=${old:-'n'}
 	ques=$1
 	var=$2
@@ -306,7 +306,7 @@ function define_int () {
 #	int question define default [min max]
 #
 function int () {
-	old=$(eval echo "\${$2}")
+	eval old="\${$2}"
 	def=${old:-$3}
 	if [ $# -gt 3 ]; then
 	  min=$4
@@ -346,7 +346,7 @@ function define_hex () {
 #	hex question define default
 #
 function hex () {
-	old=$(eval echo "\${$2}")
+	eval old="\${$2}"
 	def=${old:-$3}
 	def=${def#*[x,X]}
 	while :; do
@@ -378,7 +378,7 @@ function define_string () {
 #	string question define default
 #
 function string () {
-	old=$(eval echo "\${$2}")
+	eval old="\${$2}"
 	def=${old:-$3}
 	readln "$1 ($2) [$def] " "$def" "$old"
 	define_string "$2" "$ans"
@@ -413,7 +413,7 @@ function choice () {
 		else
 			names="$1"
 		fi
-		if [ "$(eval echo \"\${$2}\")" = "y" ]; then
+		if eval [ \"\${$2}\" = "y" ]; then
 			old=$1
 			def=$1
 		fi

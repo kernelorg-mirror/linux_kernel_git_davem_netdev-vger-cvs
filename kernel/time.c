@@ -270,7 +270,7 @@ asmlinkage int sys_adjtimex(struct timex *txc_p)
 	    if (txc.modes & ADJ_TIMECONST)
 		time_constant = txc.constant;
 
-	    if (txc.modes & ADJ_OFFSET)
+	    if (txc.modes & ADJ_OFFSET) {
 	      if ((txc.modes == ADJ_OFFSET_SINGLESHOT)
 		  || !(time_status & STA_PLL))
 		{
@@ -335,6 +335,7 @@ asmlinkage int sys_adjtimex(struct timex *txc_p)
 		  else if (time_freq < -time_tolerance)
 		    time_freq = -time_tolerance;
 		} /* STA_PLL || STA_PPSTIME */
+	    }
 	    if (txc.modes & ADJ_TICK)
 	      tick = txc.tick;
 

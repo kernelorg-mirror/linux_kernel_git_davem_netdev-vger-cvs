@@ -106,12 +106,12 @@ static void clear_mfb(struct vc_data *conp, struct display *p, int sy, int sx,
 
     dest = p->screen_base+sy*p->fontheight*p->next_line+sx;
 
-    if (sx == 0 && width == p->next_line)
+    if (sx == 0 && width == p->next_line) {
 	if (attr_reverse(p,conp))
 	    mymemset(dest, height*p->fontheight*width);
 	else
 	    mymemclear(dest, height*p->fontheight*width);
-    else
+    } else
 	for (rows = height*p->fontheight; rows--; dest += p->next_line)
 	    if (attr_reverse(p,conp))
 		mymemset(dest, width);

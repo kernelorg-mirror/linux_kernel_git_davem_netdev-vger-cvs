@@ -371,7 +371,7 @@ static __inline__ void rs_check_cts( struct async_struct *info, int cts )
 	info->icount.cts++;
 	wake_up_interruptible(&info->delta_msr_wait);
 	
-	if ((info->flags & ASYNC_CTS_FLOW) && info->tty)
+	if ((info->flags & ASYNC_CTS_FLOW) && info->tty) {
 		if (info->tty->hw_stopped) {
 			if (cts) {
 #if (defined(SERIAL_DEBUG_INTR) || defined(SERIAL_DEBUG_FLOW))
@@ -388,7 +388,7 @@ static __inline__ void rs_check_cts( struct async_struct *info, int cts )
 				rs_stop( info->tty );
 			}
 		}
-		
+	}
 }
 
 

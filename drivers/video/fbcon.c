@@ -817,7 +817,7 @@ static int fbcon_blank(int blank)
 
     fbcon_cursor(p->conp, blank ? CM_ERASE : CM_DRAW);
 
-    if (!p->can_soft_blank)
+    if (!p->can_soft_blank) {
 	if (blank) {
 	    if (p->visual == FB_VISUAL_MONO01)
 		mymemset(p->screen_base,
@@ -832,6 +832,7 @@ static int fbcon_blank(int blank)
 	    /* Tell console.c that it has to restore the screen itself */
 	    return(1);
 	}
+    }
     (*p->fb_info->blank)(blank);
     return(0);
 }
