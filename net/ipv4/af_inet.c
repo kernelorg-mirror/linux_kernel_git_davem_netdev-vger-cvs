@@ -5,7 +5,7 @@
  *
  *		AF_INET protocol family socket handler.
  *
- * Version:	@(#)af_inet.c	(from sock.c) 1.0.17	06/02/93
+ * Version:	$Id: af_inet.c,v 1.54 1997-09-17 17:08:34 davem Exp $
  *
  * Authors:	Ross Biro, <bir7@leland.Stanford.Edu>
  *		Fred N. van Kempen, <waltje@uWalt.NL.Mugnet.ORG>
@@ -408,7 +408,7 @@ static int inet_create(struct socket *sock, int protocol)
 		 * creation time automatically
 		 * shares.
 		 */
-		sk->dummy_th.source = ntohs(sk->num);
+		sk->dummy_th.source = htons(sk->num);
 
 		/* Add to protocol hash chains. */
 		sk->prot->hash(sk);
@@ -538,7 +538,7 @@ static int inet_bind(struct socket *sock, struct sockaddr *uaddr, int addr_len)
 		return -EADDRINUSE;
 
 	sk->num = snum;
-	sk->dummy_th.source = ntohs(snum);
+	sk->dummy_th.source = htons(snum);
 	sk->daddr = 0;
 	sk->dummy_th.dest = 0;
 	sk->prot->rehash(sk);
