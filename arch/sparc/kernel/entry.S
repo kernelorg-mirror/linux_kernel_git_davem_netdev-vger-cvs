@@ -12,6 +12,7 @@
 #include <asm/head.h>
 #include <asm/asi.h>
 #include <asm/contregs.h>
+#include <asm/ptrace.h>
 #include <asm/psr.h>
 #include <asm/cprefix.h>
 #include <asm/vaddrs.h>
@@ -71,7 +72,11 @@
  */
 
 /* I will document how this works real soon. TODO */
-
+/* XXX This is sun4c specific for the user level stuff when
+ * XXX we check the page permissions for where we want to throw
+ * XXX the register window, need to provide a hook for multi-
+ * XXX architecture support.   -- 7/7/95 davem@caip.rutgers.edu
+ */
 #define TRAP_WIN_CLEAN \
 	or	%g0, %g5, %l5;    /* we need the globals to do our work */ \
 	or	%g0, %g6, %l6;    /* and %l0 to %l4 are loaded with important */ \
@@ -82,14 +87,14 @@
 	subcc	%g7, 0x0, %g0; \
 	bne	2f;                            /* If there are any, branch. */ \
 	save	%g0, %g0, %g0;                 /* Save into that window either way. */ \
-	std	%l0, [%sp];                    /* If above shows only kernel windows */ \
-1:	std	%l2, [%sp + 0x8];              /* then we get here. */ \
-	std	%l4, [%sp + 0x10]; \
-	std	%l6, [%sp + 0x18]; \
-	std	%i0, [%sp + 0x20]; \
-	std	%i2, [%sp + 0x28]; \
-	std	%i4, [%sp + 0x30]; \
-	std	%i6, [%sp + 0x38]; \
+	std	%l0, [%sp + RW_L0];            /* If above shows only kernel windows */ \
+1:	std	%l2, [%sp + RW_L2];            /* then we get here. */ \
+	std	%l4, [%sp + RW_L4]; \
+	std	%l6, [%sp + RW_L6]; \
+	std	%i0, [%sp + RW_I0]; \
+	std	%i2, [%sp + RW_I2]; \
+	std	%i4, [%sp + RW_I4]; \
+	std	%i6, [%sp + RW_I6]; \
 	or	%g0, 0x1, %g5; \
 	rd	%psr, %g7; \
 	sll	%g5, %g7, %g5; \
@@ -139,14 +144,14 @@
 	std	%l0, [%sp]; \
 5:	ld	[%g6 + THREAD_UWINDOWS], %g7;   /* This is due to either bad page perms */ \
 	add	%g6, THREAD_REG_WINDOW, %g5;    /* for the users stack area, or the stack */ \
-6:	std	%l0, [%g5];                     /* pointer is misaligned. See above. */ \
-	std	%l2, [%g5 + 0x8]; \
-	std	%l4, [%g5 + 0x10]; \
-	std	%l6, [%g5 + 0x18]; \
-	std	%i0, [%g5 + 0x20]; \
-	std	%i2, [%g5 + 0x28]; \
-	std	%i4, [%g5 + 0x30]; \
-	std	%i6, [%g5 + 0x38]; \
+6:	std	%l0, [%g5 + RW_L0];             /* pointer is misaligned. See above. */ \
+	std	%l2, [%g5 + RW_L2]; \
+	std	%l4, [%g5 + RW_L4]; \
+	std	%l6, [%g5 + RW_L6]; \
+	std	%i0, [%g5 + RW_I0]; \
+	std	%i2, [%g5 + RW_I2]; \
+	std	%i4, [%g5 + RW_I4]; \
+	std	%i6, [%g5 + RW_I6]; \
 	subcc	%g7, 0x1, %g7; \
 	bge,a	6b;                             /* while(uwindows>=0) { write_win(); */ \
 	save	%g5, 0x40, %g5;                 /*     uwindows--; } */ \
@@ -192,10 +197,10 @@
 	bz	CONCAT1(label, 1); \
 	andcc	%l4, %l5, %g0; \
 	bz,a	CONCAT1(label, 3); \
-	sub	%fp, 0xb0, %sp; \
+	sub	%fp, (TRACEREG_SZ + STACKFRAME_SZ), %sp; \
 	TRAP_WIN_CLEAN \
 	b	CONCAT1(label, 3); \
-	sub	%fp, 0xb0, %sp; \
+	sub	%fp, (TRACEREG_SZ + STACKFRAME_SZ), %sp; \
 CONCAT1(label, 1): \
 	sethi	%hi( C_LABEL(current) ), %l6; \
 	ld	[%l6 + %lo( C_LABEL(current) )], %l6; \
@@ -220,7 +225,7 @@ CONCAT1(label, 5): \
 CONCAT1(label, 2): \
 	ld	[%l6 + %lo(C_LABEL(current))], %l6; \
 	ld	[%l6 + TASK_KSTACK_PG], %l6; \
-	add	%l6, (PAGE_SIZE - 96 - 80), %l6; \
+	add	%l6, (PAGE_SIZE - STACKFRAME_SZ - TRACEREG_SZ), %l6; \
 	andn	%l6, 0x7, %l6; \
 	or	%g0, %l6, %sp; \
 CONCAT1(label, 3):
@@ -262,7 +267,7 @@ CONCAT1(label, 5): \
 CONCAT1(label, 2): \
 	ld	[%l6 + %lo(C_LABEL(current))], %l6; \
 	ld	[%l6 + TASK_KSTACK_PG], %l6; \
-	add	%l6, (PAGE_SIZE - 96 - 80), %l6; \
+	add	%l6, (PAGE_SIZE - STACKFRAME_SZ - TRACEREG_SZ), %l6; \
 	andn	%l6, 0x7, %l6; \
 	or	%g0, %l6, %sp; \
 
@@ -285,9 +290,9 @@ CONCAT1(label, 2): \
 CONCAT1(label, 0): \
 	subcc	%fp, %l7, %g0; \
 	bge,a	CONCAT1(label, 3); \
-	sub	%l7, 0xb0, %sp; \
+	sub	%l7, (TRACEREG_SZ + STACKFRAME_SZ), %sp; \
 	b	CONCAT1(label, 3); \
-	sub	%fp, 0xb0, %sp; \
+	sub	%fp, (TRACEREG_SZ + STACKFRAME_SZ), %sp; \
 CONCAT1(label, 1): \
 	sethi	%hi( C_LABEL(current) ), %l6; \
 	ld	[%l6 + %lo( C_LABEL(current) )], %l6; \
@@ -310,7 +315,7 @@ CONCAT1(label, 5): \
 	TRAP_WIN_CLEAN \
 	sethi	%hi( C_LABEL(eintstack) ), %l7; \
 CONCAT1(label, 2): \
-	sub	%l7, 0xb0, %sp; \
+	sub	%l7, (TRACEREG_SZ + STACKFRAME_SZ), %sp; \
 CONCAT1(label, 3):
 
 
@@ -351,35 +356,58 @@ bad_trap_handler:
 sparc_timer:
 	ENTER_IRQ(sparc_timer)
 
+	/* start atomic operation with respect to software interrupts */
+	sethi	%hi(C_LABEL(intr_count)), %l4
+	ld	[%l4 + %lo(C_LABEL(intr_count))], %l5
+	add	%l5, 0x1, %l5
+	st	%l5, [%l4 + %lo(C_LABEL(intr_count))]
+
 	sethi	%hi(C_LABEL(master_l10_limit)), %l4
 	ld	[%l4 + %lo(C_LABEL(master_l10_limit))], %l4
 	ld	[%l4], %g0			! read the limit register
 
-	std	%g2, [%sp + C_STACK + PT_G2]
+	std	%g2, [%sp + STACKFRAME_SZ + PT_G2]
 	or	%g0, %g1, %l7
 	rd	%y, %l6
-	std	%g4, [%sp + C_STACK + PT_G4]
+	std	%g4, [%sp + STACKFRAME_SZ + PT_G4]
 	andn	%l0, PSR_PIL, %l4
-/*	sll	%l3, 0x8, %l5 */
-	std	%g6, [%sp + C_STACK + PT_G6]
-/*	or	%l5, %l4, %l4 */
+	std	%g6, [%sp + STACKFRAME_SZ + PT_G6]
 
 	/* Magic, we can't increase PIL and set ET at the same
 	 * time or the chip calls prom_panic().
 	 */
-/*	wr	%l4, 0x0, %psr */
 	wr	%l4, PSR_ET, %psr
 
 	or	%g0, 10, %o0
-	add	%sp, C_STACK, %o1
+	add	%sp, STACKFRAME_SZ, %o1
 	call	C_LABEL(do_IRQ)
 	nop
 
+	sethi	%hi(C_LABEL(intr_count)), %l4
+1:	ld	[%l4 + %lo(C_LABEL(intr_count))], %l5
+	subcc	%l5, 0x1, %l5
+	bne,a	2f	/* IRQ within IRQ, get out of here... */
+	st	%l5, [%l4 + %lo(C_LABEL(intr_count))]
+
+	sethi	%hi(C_LABEL(bh_active)), %l3
+	ld	[%l3 + %lo(C_LABEL(bh_active))], %g2
+	sethi	%hi(C_LABEL(bh_mask)), %l3
+	ld	[%l3 + %lo(C_LABEL(bh_mask))], %g3
+	andcc	%g2, %g3, %g0
+	be,a	2f
+	st	%l5, [%l4 + %lo(C_LABEL(intr_count))]
+	call	C_LABEL(do_bottom_half)	
+	nop
+	/* Try again... */
+	b	1b
+	nop
+	
+2:
 	or	%g0, %l7, %g1
 	wr	%l6, 0x0, %y
-	ldd	[%sp + C_STACK + PT_G2], %g2
-	ldd	[%sp + C_STACK + PT_G4], %g4
-	ldd	[%sp + C_STACK + PT_G6], %g6
+	ldd	[%sp + STACKFRAME_SZ + PT_G2], %g2
+	ldd	[%sp + STACKFRAME_SZ + PT_G4], %g4
+	ldd	[%sp + STACKFRAME_SZ + PT_G6], %g6
 
 	b	ret_trap_entry
 	wr	%l0, 0x0, %psr
@@ -393,31 +421,58 @@ sparc_timer:
 	.globl real_irq_entry
 real_irq_entry:
 	ENTER_IRQ(real_irq_entry)
-	std	%g2, [%sp + C_STACK + PT_G2]
+
+	/* start atomic operation with respect to software interrupts */
+	sethi	%hi(C_LABEL(intr_count)), %l4
+	ld	[%l4 + %lo(C_LABEL(intr_count))], %l5
+	add	%l5, 0x1, %l5
+	st	%l5, [%l4 + %lo(C_LABEL(intr_count))]
+
+	std	%g2, [%sp + STACKFRAME_SZ + PT_G2]
 	or	%g0, %g1, %l7
 	rd	%y, %l6
-	std	%g4, [%sp + C_STACK + PT_G4]
+	std	%g4, [%sp + STACKFRAME_SZ + PT_G4]
 	andn	%l0, PSR_PIL, %l4
 	sll	%l3, 0x8, %l5
-	std	%g6, [%sp + C_STACK + PT_G6]
+	std	%g6, [%sp + STACKFRAME_SZ + PT_G6]
 	or	%l5, %l4, %l4
 
 	wr	%l4, 0x0, %psr
 	wr	%l4, PSR_ET, %psr
 
-	std	%l0, [%sp + C_STACK + PT_PSR]
-	std	%l2, [%sp + C_STACK + PT_NPC]
+	std	%l0, [%sp + STACKFRAME_SZ + PT_PSR]
+	std	%l2, [%sp + STACKFRAME_SZ + PT_NPC]
 	
 	or	%g0, %l3, %o0	
-	add	%sp, C_STACK, %o1
+	add	%sp, STACKFRAME_SZ, %o1
 	call	C_LABEL(handler_irq)
 	nop
 
+	sethi	%hi(C_LABEL(intr_count)), %l4
+1:	ld	[%l4 + %lo(C_LABEL(intr_count))], %l5
+	subcc	%l5, 0x1, %l5
+	bne,a	2f	/* IRQ within IRQ, get out of here... */
+	st	%l5, [%l4 + %lo(C_LABEL(intr_count))]
+
+	sethi	%hi(C_LABEL(bh_active)), %l3
+	ld	[%l3 + %lo(C_LABEL(bh_active))], %g2
+	sethi	%hi(C_LABEL(bh_mask)), %l3
+	ld	[%l3 + %lo(C_LABEL(bh_mask))], %g3
+	andcc	%g2, %g3, %g0
+	be,a	2f
+	st	%l5, [%l4 + %lo(C_LABEL(intr_count))]
+	call	C_LABEL(do_bottom_half)	
+	nop
+	/* Try again... */
+	b	1b
+	nop
+	
+2:
 	or	%g0, %l7, %g1
 	wr	%l6, 0x0, %y
-	ldd	[%sp + C_STACK + PT_G2], %g2
-	ldd	[%sp + C_STACK + PT_G4], %g4
-	ldd	[%sp + C_STACK + PT_G6], %g6
+	ldd	[%sp + STACKFRAME_SZ + PT_G2], %g2
+	ldd	[%sp + STACKFRAME_SZ + PT_G4], %g4
+	ldd	[%sp + STACKFRAME_SZ + PT_G6], %g6
 	b	ret_trap_entry
 	wr	%l0, 0x0, %psr
 
@@ -508,14 +563,14 @@ fill_window_entry:
 	ld	[%l1 + %lo( C_LABEL(current) )], %l1
 	st	%l0, [%l1 + THREAD_WIM]
 	save	%g0, %g0, %g0		! back to invalid register
-	ldd	[%sp], %l0		! load the window from stack
-	ldd	[%sp + 8], %l2
-	ldd	[%sp + 16], %l4
-	ldd	[%sp + 24], %l6
-	ldd	[%sp + 32], %i0
-	ldd	[%sp + 40], %i2
-	ldd	[%sp + 48], %i4
-	ldd	[%sp + 56], %i6
+	ldd	[%sp + RW_L0], %l0	! load the window from stack
+	ldd	[%sp + RW_L2], %l2
+	ldd	[%sp + RW_L4], %l4
+	ldd	[%sp + RW_L6], %l6
+	ldd	[%sp + RW_I0], %i0
+	ldd	[%sp + RW_I2], %i2
+	ldd	[%sp + RW_I4], %i4
+	ldd	[%sp + RW_I6], %i6
 	save	%g0, %g0, %g0		! to window where trap happened
 	save	%g0, %g0, %g0		! back to trap window, so rett works
 	wr	%l0, 0x0, %psr		! load condition codes
@@ -570,35 +625,35 @@ fill_bad_stack:
 	wr	%l4, 0x0, %wim
 	ld	[%l6 + THREAD_KSP], %sp		! set to kernel stack pointer
 	wr	%l0, PSR_ET, %psr		! turn off traps
-	std	%l0, [%sp + C_STACK]		! set up thread_frame XXX
+	std	%l0, [%sp + STACKFRAME_SZ + PT_PSR]
 	rd	%y, %l3
-	std	%l2, [%sp + C_STACK + 0x8]
-	or	%g0, 0x6, %o0			! so _sparc_trap knows what to do
-	st	%g1, [%sp + C_STACK + 0x14]	! no need to save %g0, always zero
+	std	%l2, [%sp + STACKFRAME_SZ + PT_NPC]
+	or	%g0, 0x6, %o0				! so _sparc_trap knows what to do
+	st	%g1, [%sp + STACKFRAME_SZ + PT_G1]	! no need to save %g0, always 0
 	or	%g0, %l0, %o1
-	std	%g2, [%sp + C_STACK + 0x18]
+	std	%g2, [%sp + STACKFRAME_SZ + PT_G2]
 	or	%g0, %l1, %o2
-	std	%g4, [%sp + C_STACK + 0x20]
-	add	%sp, C_STACK, %o3
-	std	%g6, [%sp + C_STACK + 0x28]
-	std	%i0, [%sp + C_STACK + 0x30]
-	std	%i2, [%sp + C_STACK + 0x38]
-	std	%i4, [%sp + C_STACK + 0x40]
-	nop					/* SHould trap here */
-	std	%i6, [%sp + C_STACK + 0x48]
+	std	%g4, [%sp + STACKFRAME_SZ + PT_G4]
+	add	%sp, STACKFRAME_SZ, %o3
+	std	%g6, [%sp + STACKFRAME_SZ + PT_G6]
+	std	%i0, [%sp + STACKFRAME_SZ + PT_I0]
+	std	%i2, [%sp + STACKFRAME_SZ + PT_I2]
+	std	%i4, [%sp + STACKFRAME_SZ + PT_I4]
+	nop					/* Gun down user process here, TODO*/
+	std	%i6, [%sp + STACKFRAME_SZ + PT_I6]
 	
-	ldd	[%sp + C_STACK], %l0
-	ldd	[%sp + C_STACK + 0x8], %l2
+	ldd	[%sp + STACKFRAME_SZ + PT_PSR], %l0
+	ldd	[%sp + STACKFRAME_SZ + PT_NPC], %l2
 	wr	%l3, 0, %y
-	ld	[%sp + C_STACK + 0x14], %g1
-	ldd	[%sp + C_STACK + 0x18], %g2
-	ldd	[%sp + C_STACK + 0x20], %g4
-	ldd	[%sp + C_STACK + 0x28], %g6
-	ldd	[%sp + C_STACK + 0x30], %i0
-	ldd	[%sp + C_STACK + 0x38], %i2
-	ldd	[%sp + C_STACK + 0x40], %i4
+	ld	[%sp + STACKFRAME_SZ + PT_G1], %g1
+	ldd	[%sp + STACKFRAME_SZ + PT_G2], %g2
+	ldd	[%sp + STACKFRAME_SZ + PT_G4], %g4
+	ldd	[%sp + STACKFRAME_SZ + PT_G6], %g6
+	ldd	[%sp + STACKFRAME_SZ + PT_I0], %i0
+	ldd	[%sp + STACKFRAME_SZ + PT_I2], %i2
+	ldd	[%sp + STACKFRAME_SZ + PT_I4], %i4
 	wr	%l0, 0, %psr			! disable traps again
-	ldd	[%sp + C_STACK + 0x48], %i6
+	ldd	[%sp + STACKFRAME_SZ + PT_I6], %i6
 	sethi	%hi( C_LABEL(current) ), %l6
 	ld	[%l6 + %lo( C_LABEL(current) )], %l6
 	ld	[%l6 + THREAD_W_SAVED], %l7
@@ -621,23 +676,23 @@ fill_bad_stack:
 	st	%l0, [%g6 + THREAD_WIM]
 	nop
 	save	%g0, %g0, %g0
-	ldd	[%sp], %l0			! load number one
-	ldd	[%sp + 0x8], %l2
-	ldd	[%sp + 0x10], %l4
-	ldd	[%sp + 0x18], %l6
-	ldd	[%sp + 0x20], %i0
-	ldd	[%sp + 0x28], %i2
-	ldd	[%sp + 0x30], %i4
-	ldd	[%sp + 0x38], %i6
+	ldd	[%sp + RW_L0], %l0		! load number one
+	ldd	[%sp + RW_L2], %l2
+	ldd	[%sp + RW_L4], %l4
+	ldd	[%sp + RW_L6], %l6
+	ldd	[%sp + RW_I0], %i0
+	ldd	[%sp + RW_I2], %i2
+	ldd	[%sp + RW_I4], %i4
+	ldd	[%sp + RW_I6], %i6
 	save	%g0, %g0, %g0
-	ldd	[%sp], %l0			! load number two
-	ldd	[%sp + 0x8], %l2	
-	ldd	[%sp + 0x10], %l4
-	ldd	[%sp + 0x18], %l6
-	ldd	[%sp + 0x20], %i0
-	ldd	[%sp + 0x28], %i2
-	ldd	[%sp + 0x30], %i4
-	ldd	[%sp + 0x38], %i6
+	ldd	[%sp + RW_L0], %l0		! load number two
+	ldd	[%sp + RW_L2], %l2	
+	ldd	[%sp + RW_L4], %l4
+	ldd	[%sp + RW_L6], %l6
+	ldd	[%sp + RW_I0], %i0
+	ldd	[%sp + RW_I2], %i2
+	ldd	[%sp + RW_I4], %i4
+	ldd	[%sp + RW_I6], %i6
 	save	%g0, %g0, %g0			! re-enter trap window
 	wr	%l0, 0x0, %psr			! restore condition codes
 	or	%g0, %l3, %g6			! restore scratch register
@@ -653,14 +708,14 @@ fill_stack_ok:
 	and	%l0, 0x1f, %l0
 	st	%l0, [%l2 + THREAD_WIM]
 	save	%g0, %g0, %g0
-	ldd	[%sp], %l0			! only one load necessary
-	ldd	[%sp + 0x8], %l2
-	ldd	[%sp + 0x10], %l4
-	ldd	[%sp + 0x18], %l6
-	ldd	[%sp + 0x20], %i0
-	ldd	[%sp + 0x28], %i2
-	ldd	[%sp + 0x30], %i4
-	ldd	[%sp + 0x38], %i6
+	ldd	[%sp + RW_L0], %l0		! only one load necessary
+	ldd	[%sp + RW_L2], %l2
+	ldd	[%sp + RW_L4], %l4
+	ldd	[%sp + RW_L6], %l6
+	ldd	[%sp + RW_I0], %i0
+	ldd	[%sp + RW_I2], %i2
+	ldd	[%sp + RW_I4], %i4
+	ldd	[%sp + RW_I6], %i6
 	save	%g0, %g0, %g0
 	save	%g0, %g0, %g0			! save into trap window
 	wr	%l0, 0x0, %psr			! local number 0 here has cond codes
@@ -675,13 +730,13 @@ fill_stack_ok:
 	.globl bad_instruction
 bad_instruction:
 	ENTER_TRAP(bad_instruction)
-	st	%g1, [%sp + C_STACK + PT_G1]
+	st	%g1, [%sp + STACKFRAME_SZ + PT_G1]
 	rd	%y, %l4
-	std	%g2, [%sp + C_STACK + PT_G2]
-	std	%g4, [%sp + C_STACK + PT_G4]
-	std	%g6, [%sp + C_STACK + PT_G6]
+	std	%g2, [%sp + STACKFRAME_SZ + PT_G2]
+	std	%g4, [%sp + STACKFRAME_SZ + PT_G4]
+	std	%g6, [%sp + STACKFRAME_SZ + PT_G6]
 	wr	%l0, PSR_ET, %psr		! re-enable traps
-	add	%sp, C_STACK, %o0
+	add	%sp, STACKFRAME_SZ, %o0
 	mov	%l1, %o1
 	mov	%l2, %o2
 	cmp	%l3, 0x2
@@ -689,17 +744,17 @@ bad_instruction:
 	call	C_LABEL(do_illegal_instruction)
 	mov	%l0, %o3
 	b	2f
-	ld	[%sp + C_STACK + PT_G1], %g1
+	ld	[%sp + STACKFRAME_SZ + PT_G1], %g1
 
 1:
 	call	C_LABEL(do_priv_instruction)
 	mov	%l0, %o3
-	ld	[%sp + C_STACK + PT_G1], %g1
+	ld	[%sp + STACKFRAME_SZ + PT_G1], %g1
 2:
 	wr	%l0, 0x0, %psr
-	ldd	[%sp + C_STACK + PT_G2], %g2
-	ldd	[%sp + C_STACK + PT_G4], %g4
-	ldd	[%sp + C_STACK + PT_G6], %g6
+	ldd	[%sp + STACKFRAME_SZ + PT_G2], %g2
+	ldd	[%sp + STACKFRAME_SZ + PT_G4], %g4
+	ldd	[%sp + STACKFRAME_SZ + PT_G6], %g6
 	b	ret_trap_entry
 	wr	%l4, 0, %y
 
@@ -709,23 +764,23 @@ bad_instruction:
 	.globl mna_handler
 mna_handler:
 	ENTER_TRAP(mna_handler)
-	st	%g1, [%sp + C_STACK + PT_G1]
+	st	%g1, [%sp + STACKFRAME_SZ + PT_G1]
 	rd	%y, %l4
-	std	%g2, [%sp + C_STACK + PT_G2]
-	std	%g4, [%sp + C_STACK + PT_G4]
-	std	%g6, [%sp + C_STACK + PT_G6]
+	std	%g2, [%sp + STACKFRAME_SZ + PT_G2]
+	std	%g4, [%sp + STACKFRAME_SZ + PT_G4]
+	std	%g6, [%sp + STACKFRAME_SZ + PT_G6]
 	wr	%l0, PSR_ET, %psr		! re-enable traps
-	add	%sp, C_STACK, %o0
+	add	%sp, STACKFRAME_SZ, %o0
 	mov	%l1, %o1
 	mov	%l2, %o2
 	call	C_LABEL(do_memaccess_unaligned)
 	mov	%l0, %o3
 
-	ld	[%sp + C_STACK + PT_G1], %g1
+	ld	[%sp + STACKFRAME_SZ + PT_G1], %g1
 	wr	%l0, 0x0, %psr
-	ldd	[%sp + C_STACK + PT_G2], %g2
-	ldd	[%sp + C_STACK + PT_G4], %g4
-	ldd	[%sp + C_STACK + PT_G6], %g6
+	ldd	[%sp + STACKFRAME_SZ + PT_G2], %g2
+	ldd	[%sp + STACKFRAME_SZ + PT_G4], %g4
+	ldd	[%sp + STACKFRAME_SZ + PT_G6], %g6
 	b	ret_trap_entry
 	wr	%l4, 0, %y
 
@@ -735,23 +790,23 @@ mna_handler:
 	.globl fpd_trap_handler
 fpd_trap_handler:
 	ENTER_TRAP(fpd_trap_handler)
-	st	%g1, [%sp + C_STACK + PT_G1]
+	st	%g1, [%sp + STACKFRAME_SZ + PT_G1]
 	rd	%y, %l4
-	std	%g2, [%sp + C_STACK + PT_G2]
-	std	%g4, [%sp + C_STACK + PT_G4]
-	std	%g6, [%sp + C_STACK + PT_G6]
+	std	%g2, [%sp + STACKFRAME_SZ + PT_G2]
+	std	%g4, [%sp + STACKFRAME_SZ + PT_G4]
+	std	%g6, [%sp + STACKFRAME_SZ + PT_G6]
 	wr	%l0, PSR_ET, %psr		! re-enable traps
-	add	%sp, C_STACK, %o0
+	add	%sp, STACKFRAME_SZ, %o0
 	mov	%l1, %o1
 	mov	%l2, %o2
 	call	C_LABEL(do_fpd_trap)
 	mov	%l0, %o3
 
-	ld	[%sp + C_STACK + PT_G1], %g1
+	ld	[%sp + STACKFRAME_SZ + PT_G1], %g1
 	wr	%l0, 0x0, %psr
-	ldd	[%sp + C_STACK + PT_G2], %g2
-	ldd	[%sp + C_STACK + PT_G4], %g4
-	ldd	[%sp + C_STACK + PT_G6], %g6
+	ldd	[%sp + STACKFRAME_SZ + PT_G2], %g2
+	ldd	[%sp + STACKFRAME_SZ + PT_G4], %g4
+	ldd	[%sp + STACKFRAME_SZ + PT_G6], %g6
 	b	ret_trap_entry
 	wr	%l4, 0, %y
 
@@ -761,23 +816,23 @@ fpd_trap_handler:
 	.globl fpe_trap_handler
 fpe_trap_handler:
 	ENTER_TRAP(fpe_trap_handler)
-	st	%g1, [%sp + C_STACK + PT_G1]
+	st	%g1, [%sp + STACKFRAME_SZ + PT_G1]
 	rd	%y, %l4
-	std	%g2, [%sp + C_STACK + PT_G2]
-	std	%g4, [%sp + C_STACK + PT_G4]
-	std	%g6, [%sp + C_STACK + PT_G6]
+	std	%g2, [%sp + STACKFRAME_SZ + PT_G2]
+	std	%g4, [%sp + STACKFRAME_SZ + PT_G4]
+	std	%g6, [%sp + STACKFRAME_SZ + PT_G6]
 	wr	%l0, PSR_ET, %psr		! re-enable traps
-	add	%sp, C_STACK, %o0
+	add	%sp, STACKFRAME_SZ, %o0
 	mov	%l1, %o1
 	mov	%l2, %o2
 	call	C_LABEL(do_fpe_trap)
 	mov	%l0, %o3
 
-	ld	[%sp + C_STACK + PT_G1], %g1
+	ld	[%sp + STACKFRAME_SZ + PT_G1], %g1
 	wr	%l0, 0x0, %psr
-	ldd	[%sp + C_STACK + PT_G2], %g2
-	ldd	[%sp + C_STACK + PT_G4], %g4
-	ldd	[%sp + C_STACK + PT_G6], %g6
+	ldd	[%sp + STACKFRAME_SZ + PT_G2], %g2
+	ldd	[%sp + STACKFRAME_SZ + PT_G4], %g4
+	ldd	[%sp + STACKFRAME_SZ + PT_G6], %g6
 	b	ret_trap_entry
 	wr	%l4, 0, %y
 
@@ -787,23 +842,23 @@ fpe_trap_handler:
 	.globl do_tag_overflow
 do_tag_overflow:
 	ENTER_TRAP(do_tag_overflow)
-	st	%g1, [%sp + C_STACK + PT_G1]
+	st	%g1, [%sp + STACKFRAME_SZ + PT_G1]
 	rd	%y, %l4
-	std	%g2, [%sp + C_STACK + PT_G2]
-	std	%g4, [%sp + C_STACK + PT_G4]
-	std	%g6, [%sp + C_STACK + PT_G6]
+	std	%g2, [%sp + STACKFRAME_SZ + PT_G2]
+	std	%g4, [%sp + STACKFRAME_SZ + PT_G4]
+	std	%g6, [%sp + STACKFRAME_SZ + PT_G6]
 	wr	%l0, PSR_ET, %psr		! re-enable traps
-	add	%sp, C_STACK, %o0
+	add	%sp, STACKFRAME_SZ, %o0
 	mov	%l1, %o1
 	mov	%l2, %o2
 	call	C_LABEL(handle_tag_overflow)
 	mov	%l0, %o3
 
-	ld	[%sp + C_STACK + PT_G1], %g1
+	ld	[%sp + STACKFRAME_SZ + PT_G1], %g1
 	wr	%l0, 0x0, %psr
-	ldd	[%sp + C_STACK + PT_G2], %g2
-	ldd	[%sp + C_STACK + PT_G4], %g4
-	ldd	[%sp + C_STACK + PT_G6], %g6
+	ldd	[%sp + STACKFRAME_SZ + PT_G2], %g2
+	ldd	[%sp + STACKFRAME_SZ + PT_G4], %g4
+	ldd	[%sp + STACKFRAME_SZ + PT_G6], %g6
 	b	ret_trap_entry
 	wr	%l4, 0, %y
 
@@ -813,23 +868,23 @@ do_tag_overflow:
 	.globl do_watchpoint
 do_watchpoint:
 	ENTER_TRAP(do_watchpoint)
-	st	%g1, [%sp + C_STACK + PT_G1]
+	st	%g1, [%sp + STACKFRAME_SZ + PT_G1]
 	rd	%y, %l4
-	std	%g2, [%sp + C_STACK + PT_G2]
-	std	%g4, [%sp + C_STACK + PT_G4]
-	std	%g6, [%sp + C_STACK + PT_G6]
+	std	%g2, [%sp + STACKFRAME_SZ + PT_G2]
+	std	%g4, [%sp + STACKFRAME_SZ + PT_G4]
+	std	%g6, [%sp + STACKFRAME_SZ + PT_G6]
 	wr	%l0, PSR_ET, %psr		! re-enable traps
-	add	%sp, C_STACK, %o0
+	add	%sp, STACKFRAME_SZ, %o0
 	mov	%l1, %o1
 	mov	%l2, %o2
 	call	C_LABEL(handle_watchpoint)
 	mov	%l0, %o3
 
-	ld	[%sp + C_STACK + PT_G1], %g1
+	ld	[%sp + STACKFRAME_SZ + PT_G1], %g1
 	wr	%l0, 0x0, %psr
-	ldd	[%sp + C_STACK + PT_G2], %g2
-	ldd	[%sp + C_STACK + PT_G4], %g4
-	ldd	[%sp + C_STACK + PT_G6], %g6
+	ldd	[%sp + STACKFRAME_SZ + PT_G2], %g2
+	ldd	[%sp + STACKFRAME_SZ + PT_G4], %g4
+	ldd	[%sp + STACKFRAME_SZ + PT_G6], %g6
 	b	ret_trap_entry
 	wr	%l4, 0, %y
 
@@ -839,23 +894,23 @@ do_watchpoint:
 	.globl do_reg_access
 do_reg_access:
 	ENTER_TRAP(do_reg_access)
-	st	%g1, [%sp + C_STACK + PT_G1]
+	st	%g1, [%sp + STACKFRAME_SZ + PT_G1]
 	rd	%y, %l4
-	std	%g2, [%sp + C_STACK + PT_G2]
-	std	%g4, [%sp + C_STACK + PT_G4]
-	std	%g6, [%sp + C_STACK + PT_G6]
+	std	%g2, [%sp + STACKFRAME_SZ + PT_G2]
+	std	%g4, [%sp + STACKFRAME_SZ + PT_G4]
+	std	%g6, [%sp + STACKFRAME_SZ + PT_G6]
 	wr	%l0, PSR_ET, %psr		! re-enable traps
-	add	%sp, C_STACK, %o0
+	add	%sp, STACKFRAME_SZ, %o0
 	mov	%l1, %o1
 	mov	%l2, %o2
 	call	C_LABEL(handle_reg_access)
 	mov	%l0, %o3
 
-	ld	[%sp + C_STACK + PT_G1], %g1
+	ld	[%sp + STACKFRAME_SZ + PT_G1], %g1
 	wr	%l0, 0x0, %psr
-	ldd	[%sp + C_STACK + PT_G2], %g2
-	ldd	[%sp + C_STACK + PT_G4], %g4
-	ldd	[%sp + C_STACK + PT_G6], %g6
+	ldd	[%sp + STACKFRAME_SZ + PT_G2], %g2
+	ldd	[%sp + STACKFRAME_SZ + PT_G4], %g4
+	ldd	[%sp + STACKFRAME_SZ + PT_G6], %g6
 	b	ret_trap_entry
 	wr	%l4, 0, %y
 
@@ -865,23 +920,23 @@ do_reg_access:
 	.globl do_iacc_error
 do_iacc_error:
 	ENTER_TRAP(do_iacc_error)
-	st	%g1, [%sp + C_STACK + PT_G1]
+	st	%g1, [%sp + STACKFRAME_SZ + PT_G1]
 	rd	%y, %l4
-	std	%g2, [%sp + C_STACK + PT_G2]
-	std	%g4, [%sp + C_STACK + PT_G4]
-	std	%g6, [%sp + C_STACK + PT_G6]
+	std	%g2, [%sp + STACKFRAME_SZ + PT_G2]
+	std	%g4, [%sp + STACKFRAME_SZ + PT_G4]
+	std	%g6, [%sp + STACKFRAME_SZ + PT_G6]
 	wr	%l0, PSR_ET, %psr		! re-enable traps
-	add	%sp, C_STACK, %o0
+	add	%sp, STACKFRAME_SZ, %o0
 	mov	%l1, %o1
 	mov	%l2, %o2
 	call	C_LABEL(handle_iacc_error)
 	mov	%l0, %o3
 
-	ld	[%sp + C_STACK + PT_G1], %g1
+	ld	[%sp + STACKFRAME_SZ + PT_G1], %g1
 	wr	%l0, 0x0, %psr
-	ldd	[%sp + C_STACK + PT_G2], %g2
-	ldd	[%sp + C_STACK + PT_G4], %g4
-	ldd	[%sp + C_STACK + PT_G6], %g6
+	ldd	[%sp + STACKFRAME_SZ + PT_G2], %g2
+	ldd	[%sp + STACKFRAME_SZ + PT_G4], %g4
+	ldd	[%sp + STACKFRAME_SZ + PT_G6], %g6
 	b	ret_trap_entry
 	wr	%l4, 0, %y
 
@@ -891,23 +946,23 @@ do_iacc_error:
 	.globl do_cp_disabled
 do_cp_disabled:
 	ENTER_TRAP(do_cp_disabled)
-	st	%g1, [%sp + C_STACK + PT_G1]
+	st	%g1, [%sp + STACKFRAME_SZ + PT_G1]
 	rd	%y, %l4
-	std	%g2, [%sp + C_STACK + PT_G2]
-	std	%g4, [%sp + C_STACK + PT_G4]
-	std	%g6, [%sp + C_STACK + PT_G6]
+	std	%g2, [%sp + STACKFRAME_SZ + PT_G2]
+	std	%g4, [%sp + STACKFRAME_SZ + PT_G4]
+	std	%g6, [%sp + STACKFRAME_SZ + PT_G6]
 	wr	%l0, PSR_ET, %psr		! re-enable traps
-	add	%sp, C_STACK, %o0
+	add	%sp, STACKFRAME_SZ, %o0
 	mov	%l1, %o1
 	mov	%l2, %o2
 	call	C_LABEL(handle_cp_disabled)
 	mov	%l0, %o3
 
-	ld	[%sp + C_STACK + PT_G1], %g1
+	ld	[%sp + STACKFRAME_SZ + PT_G1], %g1
 	wr	%l0, 0x0, %psr
-	ldd	[%sp + C_STACK + PT_G2], %g2
-	ldd	[%sp + C_STACK + PT_G4], %g4
-	ldd	[%sp + C_STACK + PT_G6], %g6
+	ldd	[%sp + STACKFRAME_SZ + PT_G2], %g2
+	ldd	[%sp + STACKFRAME_SZ + PT_G4], %g4
+	ldd	[%sp + STACKFRAME_SZ + PT_G6], %g6
 	b	ret_trap_entry
 	wr	%l4, 0, %y
 
@@ -917,23 +972,23 @@ do_cp_disabled:
 	.globl do_bad_flush
 do_bad_flush:
 	ENTER_TRAP(do_bad_flush)
-	st	%g1, [%sp + C_STACK + PT_G1]
+	st	%g1, [%sp + STACKFRAME_SZ + PT_G1]
 	rd	%y, %l4
-	std	%g2, [%sp + C_STACK + PT_G2]
-	std	%g4, [%sp + C_STACK + PT_G4]
-	std	%g6, [%sp + C_STACK + PT_G6]
+	std	%g2, [%sp + STACKFRAME_SZ + PT_G2]
+	std	%g4, [%sp + STACKFRAME_SZ + PT_G4]
+	std	%g6, [%sp + STACKFRAME_SZ + PT_G6]
 	wr	%l0, PSR_ET, %psr		! re-enable traps
-	add	%sp, C_STACK, %o0
+	add	%sp, STACKFRAME_SZ, %o0
 	mov	%l1, %o1
 	mov	%l2, %o2
 	call	C_LABEL(handle_bad_flush)
 	mov	%l0, %o3
 
-	ld	[%sp + C_STACK + PT_G1], %g1
+	ld	[%sp + STACKFRAME_SZ + PT_G1], %g1
 	wr	%l0, 0x0, %psr
-	ldd	[%sp + C_STACK + PT_G2], %g2
-	ldd	[%sp + C_STACK + PT_G4], %g4
-	ldd	[%sp + C_STACK + PT_G6], %g6
+	ldd	[%sp + STACKFRAME_SZ + PT_G2], %g2
+	ldd	[%sp + STACKFRAME_SZ + PT_G4], %g4
+	ldd	[%sp + STACKFRAME_SZ + PT_G6], %g6
 	b	ret_trap_entry
 	wr	%l4, 0, %y
 
@@ -943,23 +998,23 @@ do_bad_flush:
 	.globl do_cp_exception
 do_cp_exception:
 	ENTER_TRAP(do_cp_exception)
-	st	%g1, [%sp + C_STACK + PT_G1]
+	st	%g1, [%sp + STACKFRAME_SZ + PT_G1]
 	rd	%y, %l4
-	std	%g2, [%sp + C_STACK + PT_G2]
-	std	%g4, [%sp + C_STACK + PT_G4]
-	std	%g6, [%sp + C_STACK + PT_G6]
+	std	%g2, [%sp + STACKFRAME_SZ + PT_G2]
+	std	%g4, [%sp + STACKFRAME_SZ + PT_G4]
+	std	%g6, [%sp + STACKFRAME_SZ + PT_G6]
 	wr	%l0, PSR_ET, %psr		! re-enable traps
-	add	%sp, C_STACK, %o0
+	add	%sp, STACKFRAME_SZ, %o0
 	mov	%l1, %o1
 	mov	%l2, %o2
 	call	C_LABEL(handle_cp_exception)
 	mov	%l0, %o3
 
-	ld	[%sp + C_STACK + PT_G1], %g1
+	ld	[%sp + STACKFRAME_SZ + PT_G1], %g1
 	wr	%l0, 0x0, %psr
-	ldd	[%sp + C_STACK + PT_G2], %g2
-	ldd	[%sp + C_STACK + PT_G4], %g4
-	ldd	[%sp + C_STACK + PT_G6], %g6
+	ldd	[%sp + STACKFRAME_SZ + PT_G2], %g2
+	ldd	[%sp + STACKFRAME_SZ + PT_G4], %g4
+	ldd	[%sp + STACKFRAME_SZ + PT_G6], %g6
 	b	ret_trap_entry
 	wr	%l4, 0, %y
 
@@ -969,23 +1024,23 @@ do_cp_exception:
 	.globl do_dacc_error
 do_dacc_error:
 	ENTER_TRAP(do_dacc_error)
-	st	%g1, [%sp + C_STACK + PT_G1]
+	st	%g1, [%sp + STACKFRAME_SZ + PT_G1]
 	rd	%y, %l4
-	std	%g2, [%sp + C_STACK + PT_G2]
-	std	%g4, [%sp + C_STACK + PT_G4]
-	std	%g6, [%sp + C_STACK + PT_G6]
+	std	%g2, [%sp + STACKFRAME_SZ + PT_G2]
+	std	%g4, [%sp + STACKFRAME_SZ + PT_G4]
+	std	%g6, [%sp + STACKFRAME_SZ + PT_G6]
 	wr	%l0, PSR_ET, %psr		! re-enable traps
-	add	%sp, C_STACK, %o0
+	add	%sp, STACKFRAME_SZ, %o0
 	mov	%l1, %o1
 	mov	%l2, %o2
 	call	C_LABEL(handle_dacc_error)
 	mov	%l0, %o3
 
-	ld	[%sp + C_STACK + PT_G1], %g1
+	ld	[%sp + STACKFRAME_SZ + PT_G1], %g1
 	wr	%l0, 0x0, %psr
-	ldd	[%sp + C_STACK + PT_G2], %g2
-	ldd	[%sp + C_STACK + PT_G4], %g4
-	ldd	[%sp + C_STACK + PT_G6], %g6
+	ldd	[%sp + STACKFRAME_SZ + PT_G2], %g2
+	ldd	[%sp + STACKFRAME_SZ + PT_G4], %g4
+	ldd	[%sp + STACKFRAME_SZ + PT_G6], %g6
 	b	ret_trap_entry
 	wr	%l4, 0, %y
 
@@ -995,23 +1050,23 @@ do_dacc_error:
 	.globl do_hw_divzero
 do_hw_divzero:
 	ENTER_TRAP(do_hw_divzero)
-	st	%g1, [%sp + C_STACK + PT_G1]
+	st	%g1, [%sp + STACKFRAME_SZ + PT_G1]
 	rd	%y, %l4
-	std	%g2, [%sp + C_STACK + PT_G2]
-	std	%g4, [%sp + C_STACK + PT_G4]
-	std	%g6, [%sp + C_STACK + PT_G6]
+	std	%g2, [%sp + STACKFRAME_SZ + PT_G2]
+	std	%g4, [%sp + STACKFRAME_SZ + PT_G4]
+	std	%g6, [%sp + STACKFRAME_SZ + PT_G6]
 	wr	%l0, PSR_ET, %psr		! re-enable traps
-	add	%sp, C_STACK, %o0
+	add	%sp, STACKFRAME_SZ, %o0
 	mov	%l1, %o1
 	mov	%l2, %o2
 	call	C_LABEL(handle_hw_divzero)
 	mov	%l0, %o3
 
-	ld	[%sp + C_STACK + PT_G1], %g1
+	ld	[%sp + STACKFRAME_SZ + PT_G1], %g1
 	wr	%l0, 0x0, %psr
-	ldd	[%sp + C_STACK + PT_G2], %g2
-	ldd	[%sp + C_STACK + PT_G4], %g4
-	ldd	[%sp + C_STACK + PT_G6], %g6
+	ldd	[%sp + STACKFRAME_SZ + PT_G2], %g2
+	ldd	[%sp + STACKFRAME_SZ + PT_G4], %g4
+	ldd	[%sp + STACKFRAME_SZ + PT_G6], %g6
 	b	ret_trap_entry
 	wr	%l4, 0, %y
 
@@ -1021,23 +1076,23 @@ do_hw_divzero:
 	.globl do_dstore_err
 do_dstore_err:
 	ENTER_TRAP(do_dstore_err)
-	st	%g1, [%sp + C_STACK + PT_G1]
+	st	%g1, [%sp + STACKFRAME_SZ + PT_G1]
 	rd	%y, %l4
-	std	%g2, [%sp + C_STACK + PT_G2]
-	std	%g4, [%sp + C_STACK + PT_G4]
-	std	%g6, [%sp + C_STACK + PT_G6]
+	std	%g2, [%sp + STACKFRAME_SZ + PT_G2]
+	std	%g4, [%sp + STACKFRAME_SZ + PT_G4]
+	std	%g6, [%sp + STACKFRAME_SZ + PT_G6]
 	wr	%l0, PSR_ET, %psr		! re-enable traps
-	add	%sp, C_STACK, %o0
+	add	%sp, STACKFRAME_SZ, %o0
 	mov	%l1, %o1
 	mov	%l2, %o2
 	call	C_LABEL(handle_dstore_error)
 	mov	%l0, %o3
 
-	ld	[%sp + C_STACK + PT_G1], %g1
+	ld	[%sp + STACKFRAME_SZ + PT_G1], %g1
 	wr	%l0, 0x0, %psr
-	ldd	[%sp + C_STACK + PT_G2], %g2
-	ldd	[%sp + C_STACK + PT_G4], %g4
-	ldd	[%sp + C_STACK + PT_G6], %g6
+	ldd	[%sp + STACKFRAME_SZ + PT_G2], %g2
+	ldd	[%sp + STACKFRAME_SZ + PT_G4], %g4
+	ldd	[%sp + STACKFRAME_SZ + PT_G6], %g6
 	b	ret_trap_entry
 	wr	%l4, 0, %y
 
@@ -1047,23 +1102,23 @@ do_dstore_err:
 	.globl do_dacc_mmu_miss
 do_dacc_mmu_miss:
 	ENTER_TRAP(do_dacc_mmu_miss)
-	st	%g1, [%sp + C_STACK + PT_G1]
+	st	%g1, [%sp + STACKFRAME_SZ + PT_G1]
 	rd	%y, %l4
-	std	%g2, [%sp + C_STACK + PT_G2]
-	std	%g4, [%sp + C_STACK + PT_G4]
-	std	%g6, [%sp + C_STACK + PT_G6]
+	std	%g2, [%sp + STACKFRAME_SZ + PT_G2]
+	std	%g4, [%sp + STACKFRAME_SZ + PT_G4]
+	std	%g6, [%sp + STACKFRAME_SZ + PT_G6]
 	wr	%l0, PSR_ET, %psr		! re-enable traps
-	add	%sp, C_STACK, %o0
+	add	%sp, STACKFRAME_SZ, %o0
 	mov	%l1, %o1
 	mov	%l2, %o2
 	call	C_LABEL(handle_dacc_mmu_miss)
 	mov	%l0, %o3
 
-	ld	[%sp + C_STACK + PT_G1], %g1
+	ld	[%sp + STACKFRAME_SZ + PT_G1], %g1
 	wr	%l0, 0x0, %psr
-	ldd	[%sp + C_STACK + PT_G2], %g2
-	ldd	[%sp + C_STACK + PT_G4], %g4
-	ldd	[%sp + C_STACK + PT_G6], %g6
+	ldd	[%sp + STACKFRAME_SZ + PT_G2], %g2
+	ldd	[%sp + STACKFRAME_SZ + PT_G4], %g4
+	ldd	[%sp + STACKFRAME_SZ + PT_G6], %g6
 	b	ret_trap_entry
 	wr	%l4, 0, %y
 
@@ -1073,23 +1128,23 @@ do_dacc_mmu_miss:
 	.globl do_iacc_mmu_miss
 do_iacc_mmu_miss:
 	ENTER_TRAP(do_iacc_mmu_miss)
-	st	%g1, [%sp + C_STACK + PT_G1]
+	st	%g1, [%sp + STACKFRAME_SZ + PT_G1]
 	rd	%y, %l4
-	std	%g2, [%sp + C_STACK + PT_G2]
-	std	%g4, [%sp + C_STACK + PT_G4]
-	std	%g6, [%sp + C_STACK + PT_G6]
+	std	%g2, [%sp + STACKFRAME_SZ + PT_G2]
+	std	%g4, [%sp + STACKFRAME_SZ + PT_G4]
+	std	%g6, [%sp + STACKFRAME_SZ + PT_G6]
 	wr	%l0, PSR_ET, %psr		! re-enable traps
-	add	%sp, C_STACK, %o0
+	add	%sp, STACKFRAME_SZ, %o0
 	mov	%l1, %o1
 	mov	%l2, %o2
 	call	C_LABEL(handle_iacc_mmu_miss)
 	mov	%l0, %o3
 
-	ld	[%sp + C_STACK + PT_G1], %g1
+	ld	[%sp + STACKFRAME_SZ + PT_G1], %g1
 	wr	%l0, 0x0, %psr
-	ldd	[%sp + C_STACK + PT_G2], %g2
-	ldd	[%sp + C_STACK + PT_G4], %g4
-	ldd	[%sp + C_STACK + PT_G6], %g6
+	ldd	[%sp + STACKFRAME_SZ + PT_G2], %g2
+	ldd	[%sp + STACKFRAME_SZ + PT_G4], %g4
+	ldd	[%sp + STACKFRAME_SZ + PT_G6], %g6
 	b	ret_trap_entry
 	wr	%l4, 0, %y
 
@@ -1141,10 +1196,10 @@ linux_trap_nmi:
 	.globl sparc_text_fault
 sparc_text_fault:
 	ENTER_TRAP(sparc_text_fault)
-	st	%g1, [%sp + C_STACK + PT_G1]
-	std	%g2, [%sp + C_STACK + PT_G2]
-	std	%g4, [%sp + C_STACK + PT_G4]
-	std	%g6, [%sp + C_STACK + PT_G6]
+	st	%g1, [%sp + STACKFRAME_SZ + PT_G1]
+	std	%g2, [%sp + STACKFRAME_SZ + PT_G2]
+	std	%g4, [%sp + STACKFRAME_SZ + PT_G4]
+	std	%g6, [%sp + STACKFRAME_SZ + PT_G6]
 	rd	%y, %l4
 	sethi	%hi(AC_SYNC_ERR), %o0
 	lda	[%o0] ASI_CONTROL, %o1
@@ -1170,11 +1225,11 @@ sparc_text_fault:
 	call	C_LABEL(sparc_txtmem_error)	! call high level c-code
 	or	%g0, FAULT_ASYNC, %o0
 
-	ld	[%sp + C_STACK + PT_G1], %g1
+	ld	[%sp + STACKFRAME_SZ + PT_G1], %g1
 	wr	%l0, 0x0, %psr
-	ldd	[%sp + C_STACK + PT_G2], %g2
-	ldd	[%sp + C_STACK + PT_G4], %g4
-	ldd	[%sp + C_STACK + PT_G6], %g6
+	ldd	[%sp + STACKFRAME_SZ + PT_G2], %g2
+	ldd	[%sp + STACKFRAME_SZ + PT_G4], %g4
+	ldd	[%sp + STACKFRAME_SZ + PT_G6], %g6
 	ldub	[%l5 + %lo(C_LABEL(interrupt_enable))], %o1
 	or	%o1, INTS_ENAB, %o1
 	stb	%o1, [%l5 + %lo(C_LABEL(interrupt_enable))]
@@ -1185,39 +1240,39 @@ is_sync_fault:
 	call	C_LABEL(sparc_txtmem_error)	! call high level c-code
 	or	%g0, FAULT_SYNC, %o0
 
-	ld	[%sp + C_STACK + PT_G1], %g1
-	ld	[%sp + C_STACK + PT_G2], %g2
-	ld	[%sp + C_STACK + PT_G4], %g4
-	ld	[%sp + C_STACK + PT_G6], %g6
+	ld	[%sp + STACKFRAME_SZ + PT_G1], %g1
+	ld	[%sp + STACKFRAME_SZ + PT_G2], %g2
+	ld	[%sp + STACKFRAME_SZ + PT_G4], %g4
+	ld	[%sp + STACKFRAME_SZ + PT_G6], %g6
 	wr	%l4, 0x0, %y
 	b	ret_trap_entry
 	wr	%l0, 0x0, %psr
 
 normal_page_fault:
-	std	%l0, [%sp + C_STACK + PT_PSR]
+	std	%l0, [%sp + STACKFRAME_SZ + PT_PSR]
 	or	%g0, %l3, %o0
-	st	%l2, [%sp + C_STACK + PT_NPC]
-	st	%l4, [%sp + C_STACK + PT_Y]
+	st	%l2, [%sp + STACKFRAME_SZ + PT_NPC]
+	st	%l4, [%sp + STACKFRAME_SZ + PT_Y]
 	or	%g0, %l1, %o3
-	std	%i0, [%sp + C_STACK + PT_I0]
-	std	%i2, [%sp + C_STACK + PT_I2]
+	std	%i0, [%sp + STACKFRAME_SZ + PT_I0]
+	std	%i2, [%sp + STACKFRAME_SZ + PT_I2]
 	or	%g0, %l0, %o4
-	std	%i4, [%sp + C_STACK + PT_I4]
-	std	%i6, [%sp + C_STACK + PT_I6]
+	std	%i4, [%sp + STACKFRAME_SZ + PT_I4]
+	std	%i6, [%sp + STACKFRAME_SZ + PT_I6]
 	call	C_LABEL(sparc_text_access_fault)
-	add	%sp, C_STACK, %o5
+	add	%sp, STACKFRAME_SZ, %o5
 
-	ldd	[%sp + C_STACK + PT_PSR], %l0
-	ldd	[%sp + C_STACK + PT_NPC], %l2
+	ldd	[%sp + STACKFRAME_SZ + PT_PSR], %l0
+	ldd	[%sp + STACKFRAME_SZ + PT_NPC], %l2
 	wr	%l3, 0x0, %y
-	ld	[%sp + C_STACK + PT_G1], %g1
-	ldd	[%sp + C_STACK + PT_G2], %g2
-	ldd	[%sp + C_STACK + PT_G4], %g4
-	ldd	[%sp + C_STACK + PT_G6], %g6
-	ldd	[%sp + C_STACK + PT_I0], %i0
-	ldd	[%sp + C_STACK + PT_I2], %i2
-	ldd	[%sp + C_STACK + PT_I4], %i4
-	ldd	[%sp + C_STACK + PT_I6], %i6
+	ld	[%sp + STACKFRAME_SZ + PT_G1], %g1
+	ldd	[%sp + STACKFRAME_SZ + PT_G2], %g2
+	ldd	[%sp + STACKFRAME_SZ + PT_G4], %g4
+	ldd	[%sp + STACKFRAME_SZ + PT_G6], %g6
+	ldd	[%sp + STACKFRAME_SZ + PT_I0], %i0
+	ldd	[%sp + STACKFRAME_SZ + PT_I2], %i2
+	ldd	[%sp + STACKFRAME_SZ + PT_I4], %i4
+	ldd	[%sp + STACKFRAME_SZ + PT_I6], %i6
 
 	b	ret_trap_entry
 	wr	%l0, 0x0, %psr
@@ -1226,10 +1281,10 @@ normal_page_fault:
 	.globl sparc_data_fault
 sparc_data_fault:
 	ENTER_TRAP(sparc_data_fault)
-	st	%g1, [%sp + C_STACK + PT_G1]
-	std	%g2, [%sp + C_STACK + PT_G2]
-	std	%g4, [%sp + C_STACK + PT_G4]
-	std	%g6, [%sp + C_STACK + PT_G6]
+	st	%g1, [%sp + STACKFRAME_SZ + PT_G1]
+	std	%g2, [%sp + STACKFRAME_SZ + PT_G2]
+	std	%g4, [%sp + STACKFRAME_SZ + PT_G4]
+	std	%g6, [%sp + STACKFRAME_SZ + PT_G6]
 	rd	%y, %l4
 	sethi	%hi(AC_SYNC_ERR), %o0
 	lda	[%o0] ASI_CONTROL, %o1
@@ -1255,11 +1310,11 @@ sparc_data_fault:
 	call	C_LABEL(sparc_datamem_error)	! call high level c-code
 	or	%g0, FAULT_ASYNC, %o0
 
-	ld	[%sp + C_STACK + PT_G1], %g1
+	ld	[%sp + STACKFRAME_SZ + PT_G1], %g1
 	wr	%l0, 0x0, %psr
-	ldd	[%sp + C_STACK + PT_G2], %g2
-	ldd	[%sp + C_STACK + PT_G4], %g4
-	ldd	[%sp + C_STACK + PT_G6], %g6
+	ldd	[%sp + STACKFRAME_SZ + PT_G2], %g2
+	ldd	[%sp + STACKFRAME_SZ + PT_G4], %g4
+	ldd	[%sp + STACKFRAME_SZ + PT_G6], %g6
 	ldub	[%l5 + %lo(C_LABEL(interrupt_enable))], %o1
 	or	%o1, INTS_ENAB, %o1
 	stb	%o1, [%l5 + %lo(C_LABEL(interrupt_enable))]
@@ -1270,41 +1325,41 @@ is_data_sync_fault:
 	call	C_LABEL(sparc_datamem_error)	! call high level c-code
 	or	%g0, FAULT_SYNC, %o0
 
-	ld	[%sp + C_STACK + PT_G1], %g1
-	ldd	[%sp + C_STACK + PT_G2], %g2
-	ldd	[%sp + C_STACK + PT_G4], %g4
-	ldd	[%sp + C_STACK + PT_G6], %g6
+	ld	[%sp + STACKFRAME_SZ + PT_G1], %g1
+	ldd	[%sp + STACKFRAME_SZ + PT_G2], %g2
+	ldd	[%sp + STACKFRAME_SZ + PT_G4], %g4
+	ldd	[%sp + STACKFRAME_SZ + PT_G6], %g6
 	wr	%l4, 0x0, %y
 	b	ret_trap_entry
 	wr	%l0, 0x0, %psr
 
 normal_data_page_fault:
-	std	%l0, [%sp + C_STACK + PT_PSR]	! store %psr and pc
+	std	%l0, [%sp + STACKFRAME_SZ + PT_PSR]	! store %psr and pc
 	or	%g0, %l3, %o0
-	st	%l2, [%sp + C_STACK + PT_NPC]	! store npc
-	st	%l4, [%sp + C_STACK + PT_Y]	! store %y
+	st	%l2, [%sp + STACKFRAME_SZ + PT_NPC]	! store npc
+	st	%l4, [%sp + STACKFRAME_SZ + PT_Y]	! store %y
 	or	%g0, %l1, %o3
 
 	/* The globals have already been placed on the stack */
-	std	%i0, [%sp + C_STACK + PT_I0]	! store ins
-	std	%i2, [%sp + C_STACK + PT_I2]
+	std	%i0, [%sp + STACKFRAME_SZ + PT_I0]	! store ins
+	std	%i2, [%sp + STACKFRAME_SZ + PT_I2]
 	or	%g0, %l0, %o4
-	std	%i4, [%sp + C_STACK + PT_I4]
-	std	%i6, [%sp + C_STACK + PT_I6]
+	std	%i4, [%sp + STACKFRAME_SZ + PT_I4]
+	std	%i6, [%sp + STACKFRAME_SZ + PT_I6]
 	call	C_LABEL(sparc_data_access_fault)
-	add	%sp, C_STACK, %o5
+	add	%sp, STACKFRAME_SZ, %o5
 
-	ldd	[%sp + C_STACK + PT_PSR], %l0
-	ldd	[%sp + C_STACK + PT_NPC], %l2
+	ldd	[%sp + STACKFRAME_SZ + PT_PSR], %l0
+	ldd	[%sp + STACKFRAME_SZ + PT_NPC], %l2
 	wr	%l3, 0x0, %y
-	ld	[%sp + C_STACK + PT_G1], %g1
-	ldd	[%sp + C_STACK + PT_G2], %g2
-	ldd	[%sp + C_STACK + PT_G4], %g4
-	ldd	[%sp + C_STACK + PT_G6], %g6
-	ldd	[%sp + C_STACK + PT_I0], %i0
-	ldd	[%sp + C_STACK + PT_I2], %i2
-	ldd	[%sp + C_STACK + PT_I4], %i4
-	ldd	[%sp + C_STACK + PT_I6], %i6
+	ld	[%sp + STACKFRAME_SZ + PT_G1], %g1
+	ldd	[%sp + STACKFRAME_SZ + PT_G2], %g2
+	ldd	[%sp + STACKFRAME_SZ + PT_G4], %g4
+	ldd	[%sp + STACKFRAME_SZ + PT_G6], %g6
+	ldd	[%sp + STACKFRAME_SZ + PT_I0], %i0
+	ldd	[%sp + STACKFRAME_SZ + PT_I2], %i2
+	ldd	[%sp + STACKFRAME_SZ + PT_I4], %i4
+	ldd	[%sp + STACKFRAME_SZ + PT_I6], %i6
 
 	b	ret_trap_entry
 	wr	%l0, 0x0, %psr
@@ -1314,41 +1369,50 @@ normal_data_page_fault:
 	.globl C_LABEL(srmmu_text_fault)
 C_LABEL(srmmu_text_fault):
 	ENTER_TRAP(srmmu_text_fault)
-	st	%g1, [%sp + C_STACK + PT_G1]
-	std	%g2, [%sp + C_STACK + PT_G2]
-	std	%g4, [%sp + C_STACK + PT_G4]
-	std	%g6, [%sp + C_STACK + PT_G6]
+	st	%g1, [%sp + STACKFRAME_SZ + PT_G1]
+	std	%g2, [%sp + STACKFRAME_SZ + PT_G2]
+	std	%g4, [%sp + STACKFRAME_SZ + PT_G4]
+	std	%g6, [%sp + STACKFRAME_SZ + PT_G6]
 	rd	%y, %l4
+
+	/* Have to do function calls here because some
+	 * SRMMU's have different semantics as to which
+	 * register needs to be read first and last.
+	 * Ie. on some reading the fsr clears the
+	 * fault status regs, so we want to read it last
+	 * in that case.  Same for async fault regs.
+	 * XXX Need to do this... XXX
+	 */
 	set	0x300, %o0
 	lda	[%o0] ASI_M_MMUREGS, %o1	! fault status
 	set	0x400, %o0
 	lda	[%o0] ASI_M_MMUREGS, %o2	! fault address
 	wr	%l0, PSR_ET, %psr		! traps back on
 	WRITE_PAUSE
-	std	%l0, [%sp + C_STACK + PT_PSR]
+	std	%l0, [%sp + STACKFRAME_SZ + PT_PSR]
 	or	%g0, %l3, %o0
-	st	%l2, [%sp + C_STACK + PT_NPC]
-	st	%l4, [%sp + C_STACK + PT_Y]
+	st	%l2, [%sp + STACKFRAME_SZ + PT_NPC]
+	st	%l4, [%sp + STACKFRAME_SZ + PT_Y]
 	or	%g0, %l1, %o3
-	std	%i0, [%sp + C_STACK + PT_I0]
-	std	%i2, [%sp + C_STACK + PT_I2]
+	std	%i0, [%sp + STACKFRAME_SZ + PT_I0]
+	std	%i2, [%sp + STACKFRAME_SZ + PT_I2]
 	or	%g0, %l0, %o4
-	std	%i4, [%sp + C_STACK + PT_I4]
-	std	%i6, [%sp + C_STACK + PT_I6]
+	std	%i4, [%sp + STACKFRAME_SZ + PT_I4]
+	std	%i6, [%sp + STACKFRAME_SZ + PT_I6]
 	call	C_LABEL(srmmu_text_access_fault)
-	add	%sp, C_STACK, %o5
+	add	%sp, STACKFRAME_SZ, %o5
 
-	ldd	[%sp + C_STACK + PT_PSR], %l0
-	ldd	[%sp + C_STACK + PT_NPC], %l2
+	ldd	[%sp + STACKFRAME_SZ + PT_PSR], %l0
+	ldd	[%sp + STACKFRAME_SZ + PT_NPC], %l2
 	wr	%l3, 0x0, %y
-	ld	[%sp + C_STACK + PT_G1], %g1
-	ldd	[%sp + C_STACK + PT_G2], %g2
-	ldd	[%sp + C_STACK + PT_G4], %g4
-	ldd	[%sp + C_STACK + PT_G6], %g6
-	ldd	[%sp + C_STACK + PT_I0], %i0
-	ldd	[%sp + C_STACK + PT_I2], %i2
-	ldd	[%sp + C_STACK + PT_I4], %i4
-	ldd	[%sp + C_STACK + PT_I6], %i6
+	ld	[%sp + STACKFRAME_SZ + PT_G1], %g1
+	ldd	[%sp + STACKFRAME_SZ + PT_G2], %g2
+	ldd	[%sp + STACKFRAME_SZ + PT_G4], %g4
+	ldd	[%sp + STACKFRAME_SZ + PT_G6], %g6
+	ldd	[%sp + STACKFRAME_SZ + PT_I0], %i0
+	ldd	[%sp + STACKFRAME_SZ + PT_I2], %i2
+	ldd	[%sp + STACKFRAME_SZ + PT_I4], %i4
+	ldd	[%sp + STACKFRAME_SZ + PT_I6], %i6
 
 	b	ret_trap_entry
 	wr	%l0, 0x0, %psr
@@ -1357,12 +1421,20 @@ C_LABEL(srmmu_text_fault):
 	.globl C_LABEL(srmmu_data_fault)
 C_LABEL(srmmu_data_fault):
 	ENTER_TRAP(srmmu_data_fault)
-	st	%g1, [%sp + C_STACK + PT_G1]
-	std	%g2, [%sp + C_STACK + PT_G2]
-	std	%g4, [%sp + C_STACK + PT_G4]
-	std	%g6, [%sp + C_STACK + PT_G6]
+	st	%g1, [%sp + STACKFRAME_SZ + PT_G1]
+	std	%g2, [%sp + STACKFRAME_SZ + PT_G2]
+	std	%g4, [%sp + STACKFRAME_SZ + PT_G4]
+	std	%g6, [%sp + STACKFRAME_SZ + PT_G6]
 	rd	%y, %l4
 
+	/* Have to do function calls here because some
+	 * SRMMU's have different semantics as to which
+	 * register needs to be read first and last.
+	 * Ie. on some reading the fsr clears the
+	 * fault status regs, so we want to read it last
+	 * in that case.  Same for async fault regs.
+	 * XXX Need to do this... XXX
+	 */
 	set	AC_M_SFSR, %o0
 	lda	[%o0] ASI_M_MMUREGS, %o1	! fault status
 	set	AC_M_SFAR, %o0
@@ -1373,31 +1445,123 @@ C_LABEL(srmmu_data_fault):
 	lda	[%o0] ASI_M_MMUREGS, %o4
 	wr	%l0, PSR_ET, %psr		! traps back on
 	WRITE_PAUSE
-	std	%l0, [%sp + C_STACK + PT_PSR]
+	std	%l0, [%sp + STACKFRAME_SZ + PT_PSR]
 	or	%g0, %l3, %o0
-	st	%l2, [%sp + C_STACK + PT_NPC]
-	st	%l4, [%sp + C_STACK + PT_Y]
-	std	%i0, [%sp + C_STACK + PT_I0]
-	std	%i2, [%sp + C_STACK + PT_I2]
-	std	%i4, [%sp + C_STACK + PT_I4]
-	std	%i6, [%sp + C_STACK + PT_I6]
+	st	%l2, [%sp + STACKFRAME_SZ + PT_NPC]
+	st	%l4, [%sp + STACKFRAME_SZ + PT_Y]
+	std	%i0, [%sp + STACKFRAME_SZ + PT_I0]
+	std	%i2, [%sp + STACKFRAME_SZ + PT_I2]
+	std	%i4, [%sp + STACKFRAME_SZ + PT_I4]
+	std	%i6, [%sp + STACKFRAME_SZ + PT_I6]
 	call	C_LABEL(srmmu_data_access_fault)
-	add	%sp, C_STACK, %o5
+	add	%sp, STACKFRAME_SZ, %o5
 
-	ldd	[%sp + C_STACK + PT_PSR], %l0
-	ldd	[%sp + C_STACK + PT_NPC], %l2
+	ldd	[%sp + STACKFRAME_SZ + PT_PSR], %l0
+	ldd	[%sp + STACKFRAME_SZ + PT_NPC], %l2
 	wr	%l3, 0x0, %y
-	ld	[%sp + C_STACK + PT_G1], %g1
-	ldd	[%sp + C_STACK + PT_G2], %g2
-	ldd	[%sp + C_STACK + PT_G4], %g4
-	ldd	[%sp + C_STACK + PT_G6], %g6
-	ldd	[%sp + C_STACK + PT_I0], %i0
-	ldd	[%sp + C_STACK + PT_I2], %i2
-	ldd	[%sp + C_STACK + PT_I4], %i4
-	ldd	[%sp + C_STACK + PT_I6], %i6
+	ld	[%sp + STACKFRAME_SZ + PT_G1], %g1
+	ldd	[%sp + STACKFRAME_SZ + PT_G2], %g2
+	ldd	[%sp + STACKFRAME_SZ + PT_G4], %g4
+	ldd	[%sp + STACKFRAME_SZ + PT_G6], %g6
+	ldd	[%sp + STACKFRAME_SZ + PT_I0], %i0
+	ldd	[%sp + STACKFRAME_SZ + PT_I2], %i2
+	ldd	[%sp + STACKFRAME_SZ + PT_I4], %i4
+	ldd	[%sp + STACKFRAME_SZ + PT_I6], %i6
 
 	b	ret_trap_entry
 	wr	%l0, 0x0, %psr
+
+/* Build a switch stack, used by sys_fork below and the Sparc
+ * context switch code later on.  This routine is called
+ * with the return address in %g7 since we do not mess with the
+ * globals.  You also must pass the following values in the
+ * corresponding global registers for this to work correctly:
+ *
+ * %psr  -- %g2
+ * %pc   -- %g3
+ * %y    -- %g4
+ * %wim  -- %g5
+ */
+do_switch_stack:
+	/* Allocate... */
+	sub	%sp, SWSTACK_SZ, %sp
+
+	/* First load up the stack frame locals and ins */
+	std	%l0, [%sp + RW_L0]	/* locals... */
+	std	%l2, [%sp + RW_L2]
+	std	%l4, [%sp + RW_L4]
+	std	%l6, [%sp + RW_L6]
+	std	%i0, [%sp + RW_I0]	/* ins... */
+	std	%i2, [%sp + RW_I2]
+	std	%i4, [%sp + RW_I4]
+	std	%i6, [%sp + RW_I6]
+
+	/* Now, switch_stack */
+	std	%g2, [%sp + STACKFRAME_SZ + SS_PSR]	! save %psr, %pc
+	jmp	%g7 + 0x8
+	std	%g4, [%sp + STACKFRAME_SZ + SS_Y]	! save %y, %wim
+
+/* Unload and destroy a switch stack, used by sys_fork below
+ * and the Sparc context switch code later on.  This routine
+ * is called with the return address in %g7 since we do not
+ * mess with the globals.   You will receive back the following
+ * values in the corresponding global registers from this
+ * routine:
+ *
+ * %psr  -- %g2
+ * %pc   -- %g3
+ * %y    -- %g4
+ * %wim  -- %g5
+ */
+undo_switch_stack:
+	/* First unload the ins and locals */
+	ldd	[%sp + RW_L0], %l0	/* locals... */
+	ldd	[%sp + RW_L2], %l2
+	ldd	[%sp + RW_L4], %l4
+	ldd	[%sp + RW_L6], %l6
+	ldd	[%sp + RW_I0], %i0	/* ins... */
+	ldd	[%sp + RW_I2], %i2
+	ldd	[%sp + RW_I4], %i4
+	ldd	[%sp + RW_I6], %i6
+
+	/* Now the switch_stack stuff */
+	ldd	[%sp + STACKFRAME_SZ + SS_PSR], %g2	! load %psr, %pc
+	ldd	[%sp + STACKFRAME_SZ + SS_Y], %g4	! load %y, %wim
+
+	/* Deallocate... */
+	jmp	%g7 + 0x8
+	add	%sp, SWSTACK_SZ, %sp
+
+/* Better to do sys_fork here for simplicity.  Take note that when we are
+ * called from linux_sparc_syscall we reside in the same window in which
+ * the trap was taken, this is why %fp is the user stack ptr.
+ */
+	.align 4
+	.globl C_LABEL(sys_fork)
+C_LABEL(sys_fork):
+	/* Load up pt_regs arg to do_fork before we change %sp */
+	add	%sp, STACKFRAME_SZ, %o2	/* arg3: pt_regs ptr */
+
+	/* Build up fake switch stack... */
+	or	%g0, %g0, %g3	/* Catch nasty bugs... */
+	rd	%psr, %g2
+	sethi	%hi(do_switch_stack), %g6
+	rd	%y, %g4
+	jmpl	%g6 + %lo(do_switch_stack), %g7
+	rd	%wim, %g5
+	
+	/* Ugh, magic numbers go away ;-( */
+	or	%g0, 0x111, %o0	/* arg1: (COPYVM | SIGCHLD) */
+	call	C_LABEL(do_fork)
+	or	%g0, %fp, %o1	/* arg2: User Stack Ptr */
+
+	/* Destroy parents fake switch stack... */
+	sethi	%hi(undo_switch_stack), %g6
+	jmpl	%g6 + %lo(undo_switch_stack), %g7
+	nop
+
+	b	C_LABEL(ret_sys_call)
+	nop
 
 /* Normal Linux system calls enter here... */
 /* Trying to make this as generic and simple as possible. */
@@ -1406,7 +1570,7 @@ C_LABEL(srmmu_data_fault):
 	.globl linux_sparc_syscall
 linux_sparc_syscall:
 	/* Don't dork with %l7, it holds the pointer to the
-	 * system call vector table.  ENTER_TRAP does not
+	 * system call vector table.  ENTER_SYSCALL does not
 	 * modify its value.
 	 */
 	ENTER_SYSCALL(linux_sparc_syscall)
@@ -1414,6 +1578,9 @@ linux_sparc_syscall:
 	/* setup pt_regs stack frame, leave ints off...
 	 * First save all but the current window onto the stack.
 	 * This means nwindows-2 saves and nwindows-2 restores.
+	 * At boot time, the two instructions at nop7 and
+	 * nop7+0x4 will get nop'd out if a 7-window Sparc
+	 * is detected.
 	 */
 	andn	%l0, PSR_PIL, %l5
 	wr	%l5, 0xf00, %psr
@@ -1422,12 +1589,12 @@ linux_sparc_syscall:
 	
 	.globl nop7
 	/* Flush windows */
-	save	%sp, -C_STACK, %sp
-	save	%sp, -C_STACK, %sp
-	save	%sp, -C_STACK, %sp
-	save	%sp, -C_STACK, %sp
-	save	%sp, -C_STACK, %sp
-nop7:	save	%sp, -C_STACK, %sp
+	save	%sp, -STACKFRAME_SZ, %sp
+	save	%sp, -STACKFRAME_SZ, %sp
+	save	%sp, -STACKFRAME_SZ, %sp
+	save	%sp, -STACKFRAME_SZ, %sp
+	save	%sp, -STACKFRAME_SZ, %sp
+nop7:	save	%sp, -STACKFRAME_SZ, %sp
 	restore
 	restore
 	restore
@@ -1435,46 +1602,50 @@ nop7:	save	%sp, -C_STACK, %sp
 	restore
 	restore
 
+	/* XXX The following is really bogus, the above sequence
+	 * XXX when finished should leave us in the same window
+	 * XXX we entered in.  This code below should go away.
+	 *     -- davem@caip.rutgers.edu 7/6/95
+	 */
 	rd	%psr, %l6
 	and	%l6, PSR_CWP, %l6		! only care about CWP
 	andn	%l0, PSR_CWP, %l0
 	or	%l0, %l6, %l0			! %l0 is now the new %psr
 	
-	std	%l0, [%sp + C_STACK + PT_PSR]	! save it away
+	/* XXX How should we _really_ use pt_regs?  Must investigate.
+	 * XXX Should we have a seperate switch stack just like the
+	 * XXX Alpha does and will it affect ptrace() in the future?
+	 */
+	std	%l0, [%sp + STACKFRAME_SZ + PT_PSR]	! save it away
 	rd	%y, %l3
-	std	%l2, [%sp + C_STACK + PT_NPC]
+	std	%l2, [%sp + STACKFRAME_SZ + PT_NPC]
 
 	/* Put %wim in %g0 slot, a hack.  This way we ensure that %wim
 	 * sits right behind the current window in %psr, which is what
 	 * we want.
+	 * XXX Again, what should we really be doing here???
 	 */
 	rd	%wim, %l4
-	st	%l4, [%sp + C_STACK + PT_G0]
-	st	%g1, [%sp + C_STACK + PT_G1]
-	std	%g2, [%sp + C_STACK + PT_G2]
-	std	%g4, [%sp + C_STACK + PT_G4]
-	std	%g6, [%sp + C_STACK + PT_G6]
-	std	%i0, [%sp + C_STACK + PT_I0]
-	std	%i2, [%sp + C_STACK + PT_I2]
-	std	%i4, [%sp + C_STACK + PT_I4]
-	std	%i6, [%sp + C_STACK + PT_I6]
+	st	%l4, [%sp + STACKFRAME_SZ + PT_G0]
+	st	%g1, [%sp + STACKFRAME_SZ + PT_G1]
+	std	%g2, [%sp + STACKFRAME_SZ + PT_G2]
+	std	%g4, [%sp + STACKFRAME_SZ + PT_G4]
+	std	%g6, [%sp + STACKFRAME_SZ + PT_G6]
+	std	%i0, [%sp + STACKFRAME_SZ + PT_I0]
+	std	%i2, [%sp + STACKFRAME_SZ + PT_I2]
+	std	%i4, [%sp + STACKFRAME_SZ + PT_I4]
+	std	%i6, [%sp + STACKFRAME_SZ + PT_I6]
 
-	wr	%l0, PSR_ET, %psr /* Turn on traps + interrupts */
+	wr	%l0, PSR_ET, %psr     /* Turn on traps + interrupts */
 	WRITE_PAUSE
 
 	cmp	%i0, NR_SYSCALLS
 	bgu,a	C_LABEL(ret_sys_call)
-	or	%g0, -1, %i0
+	orn	%g0, 0x0, %i0
 
-	cmp	%i0, 0x2		! fork? Same number for all OSs
-	bne	not_fork
-	nop
-	call	C_LABEL(sys_fork)	! yep, load pt_regs into first arg
-	add	%sp, C_STACK, %o0
-	b	C_LABEL(ret_sys_call)
-	nop
-not_fork:
-	/* Remember, trap table entry loaded syscall table ptr in %l7 */
+	/* Remember, trap table entry loaded the syscall table
+	 * ptr in %l7
+	 */
 	sll	%i0, 0x2, %o0
 	add	%l7, %o0, %l7
 	ld	[%l7], %o5		! load up ptr to syscall handler
@@ -1488,19 +1659,24 @@ not_fork:
 
 	.globl C_LABEL(ret_sys_call)  /* exported for copy_process() */
 C_LABEL(ret_sys_call):	 /* Child of a fork returns here */
+
+	/* XXX Need to do signal recognition and possible
+	 * XXX rescheduling here. TODO
+	 */
+
 	/* dump the pt_regs back into their rightful places */
-	ldd	[%sp + C_STACK + PT_PSR], %l0
-	ldd	[%sp + C_STACK + PT_NPC], %l2
+	ldd	[%sp + STACKFRAME_SZ + PT_PSR], %l0
+	ldd	[%sp + STACKFRAME_SZ + PT_NPC], %l2
 	wr	%l3, 0x0, %y
 
-	ld	[%sp + C_STACK + PT_G1], %g1
-	ldd	[%sp + C_STACK + PT_G2], %g2
-	ldd	[%sp + C_STACK + PT_G4], %g4
-	ldd	[%sp + C_STACK + PT_G6], %g6
-	ldd	[%sp + C_STACK + PT_I0], %i0
-	ldd	[%sp + C_STACK + PT_I2], %i2
-	ldd	[%sp + C_STACK + PT_I4], %i4
-	ldd	[%sp + C_STACK + PT_I6], %i6
+	ld	[%sp + STACKFRAME_SZ + PT_G1], %g1
+	ldd	[%sp + STACKFRAME_SZ + PT_G2], %g2
+	ldd	[%sp + STACKFRAME_SZ + PT_G4], %g4
+	ldd	[%sp + STACKFRAME_SZ + PT_G6], %g6
+	ldd	[%sp + STACKFRAME_SZ + PT_I0], %i0
+	ldd	[%sp + STACKFRAME_SZ + PT_I2], %i2
+	ldd	[%sp + STACKFRAME_SZ + PT_I4], %i4
+	ldd	[%sp + STACKFRAME_SZ + PT_I6], %i6
 
 	/* %i6 is our frame pointer, the restore done by the rett
 	 * instruction will automatically put us back on the users
@@ -1552,14 +1728,14 @@ ret_trap_entry:
 	nop
 	save	%g0, %g0, %g0
 	add	%g6, THREAD_REG_WINDOW, %g6
-	ldd	[%g6], %l0
-	ldd	[%g6 + 0x8], %l2
-	ldd	[%g6 + 0x10], %l4
-	ldd	[%g6 + 0x18], %l6
-	ldd	[%g6 + 0x20], %i0
-	ldd	[%g6 + 0x28], %i2
-	ldd	[%g6 + 0x30], %i4
-	ldd	[%g6 + 0x38], %i6
+	ldd	[%g6 + RW_L0], %l0
+	ldd	[%g6 + RW_L2], %l2
+	ldd	[%g6 + RW_L4], %l4
+	ldd	[%g6 + RW_L6], %l6
+	ldd	[%g6 + RW_I0], %i0
+	ldd	[%g6 + RW_I2], %i2
+	ldd	[%g6 + RW_I4], %i4
+	ldd	[%g6 + RW_I6], %i6
 
 	save	%g0, %g0, %g0
 	wr	%l0, 0x0, %psr
@@ -1588,14 +1764,14 @@ ret_trap_kernel:
 	ld	[%l1 + %lo(C_LABEL(current))], %l1
 	st	%l0, [%l1 + THREAD_WIM]
 	save	%g0, %g0, %g0
-	ldd	[%sp], %l0
-	ldd	[%sp + 0x8], %l2
-	ldd	[%sp + 0x10], %l4
-	ldd	[%sp + 0x18], %l6
-	ldd	[%sp + 0x20], %i0
-	ldd	[%sp + 0x28], %i2
-	ldd	[%sp + 0x30], %i4
-	ldd	[%sp + 0x38], %i6
+	ldd	[%sp + RW_L0], %l0
+	ldd	[%sp + RW_L2], %l2
+	ldd	[%sp + RW_L4], %l4
+	ldd	[%sp + RW_L6], %l6
+	ldd	[%sp + RW_I0], %i0
+	ldd	[%sp + RW_I2], %i2
+	ldd	[%sp + RW_I4], %i4
+	ldd	[%sp + RW_I6], %i6
 
 	save	%g0, %g0, %g0
 	jmp	%l1
@@ -1623,14 +1799,14 @@ ret_trap_user:
 	and	%l0, 0x1f, %l0
 	st	%l0, [%l1 + THREAD_WIM]
 	save	%g0, %g0, %g0
-	ldd	[%sp], %l0
-	ldd	[%sp + 0x8], %l2
-	ldd	[%sp + 0x10], %l4
-	ldd	[%sp + 0x18], %l6
-	ldd	[%sp + 0x20], %i0
-	ldd	[%sp + 0x28], %i2
-	ldd	[%sp + 0x30], %i4
-	ldd	[%sp + 0x38], %i6
+	ldd	[%sp + RW_L0], %l0
+	ldd	[%sp + RW_L2], %l2
+	ldd	[%sp + RW_L4], %l4
+	ldd	[%sp + RW_L6], %l6
+	ldd	[%sp + RW_I0], %i0
+	ldd	[%sp + RW_I2], %i2
+	ldd	[%sp + RW_I4], %i4
+	ldd	[%sp + RW_I6], %i6
 	save	%g0, %g0, %g0
 	jmp	%l1
 	rett	%l2
@@ -1645,28 +1821,32 @@ ret_trap_user:
  * First successful task switch 05/13/95 21:52:37
  *
  */
+
+/* XXX Lots of problems fixed, but my my my very complicated and
+ * XXX contorted, fix dave fix, go linux go
+ */
 	.align 4
 	.globl C_LABEL(sparc_switch_to)
 C_LABEL(sparc_switch_to):
-	or	%g0, %o0, %l5
-	sethi	%hi(C_LABEL(current)), %l6
-	ld	[%l6 + %lo(C_LABEL(current))], %l6
-	rd	%psr, %l0
+	/* Globals are volatile across function calls, use them only
+	 * until we save the locals etc.
+	 */
+	or	%g0, %o0, %g1       /* Save away new proc, used below */
+	rd	%psr, %g2
 
-	or	%g0, %l0, %l4
-	andn	%l0, PSR_PIL, %l0   /* turn off IRQ level bits leave PSR_ET on */
+	andn	%g2, PSR_PIL, %g2   /* turn off IRQ levels, leave PSR_ET on */
 
-	wr	%l0, 0xf00, %psr    /* NO interrupts */
+	wr	%g2, 0xf00, %psr    /* NO interrupts */
 	WRITE_PAUSE
 
 	/* Save state of old process */
 	.globl rnop7
-	save	%sp, -C_STACK, %sp
-	save	%sp, -C_STACK, %sp
-	save	%sp, -C_STACK, %sp
-	save	%sp, -C_STACK, %sp
-	save	%sp, -C_STACK, %sp
-rnop7:	save	%sp, -C_STACK, %sp
+	save	%sp, -STACKFRAME_SZ, %sp
+	save	%sp, -STACKFRAME_SZ, %sp
+	save	%sp, -STACKFRAME_SZ, %sp
+	save	%sp, -STACKFRAME_SZ, %sp
+	save	%sp, -STACKFRAME_SZ, %sp
+rnop7:	save	%sp, -STACKFRAME_SZ, %sp
 	restore
 	restore
 	restore
@@ -1674,68 +1854,45 @@ rnop7:	save	%sp, -C_STACK, %sp
 	restore
 	restore
 
-	rd	%psr, %l3
-	and	%l3, PSR_CWP, %l3		! only care about CWP bits now
-	andn	%l0, PSR_CWP, %l0		! integrate with old %psr
-	or	%l3, %l0, %l0
+	/* BOGUS: CWP should not change at all... tsk tsk tsk */
+	rd	%psr, %g3
+	andn	%g2, PSR_CWP, %g2		! integrate with old %psr
+	and	%g3, PSR_CWP, %g3		! only care about CWP bits now
+	or	%g3, %g2, %g2			! switch saved %psr
+	or	%g0, %o7, %g3			! switch saved %pc
+	rd	%y, %g4				! switch saved %y
 	
-	st	%l0, [%sp + C_STACK + PT_PSR]	! save new %psr
-	/* ??? We backtrack the PC two instructions due to retl's semantics ??? */
-	/*sub	%o7, 0x8, %o7 */
-	st	%o7, [%sp + C_STACK + PT_PC]	! save return PC
+	/* Build switch stack */
+	sethi	%hi(do_switch_stack), %g6
+	jmpl	%g6 + %lo(do_switch_stack), %g7
+	rd	%wim, %g5			! switch saved %wim
 
-	sethi	%hi(C_LABEL(current)), %l3
-	ld	[%l3 + %lo(C_LABEL(current))], %l3
-	st	%o7, [%l3 + THREAD_PC]		! save it here too
-	st	%sp, [%l3 + THREAD_KSP]		! save the ksp
+	/* Save stack ptr we have now... */
+	sethi	%hi(C_LABEL(current)), %g3
+	ld	[%g3 + %lo(C_LABEL(current))], %g3
+	st	%sp, [%g3 + THREAD_KSP]		! save the ksp
 
-	add	%o7, 0x4, %l3
-	st	%l3, [%sp + C_STACK + PT_NPC]   ! and NPC
-
-	rd	%y, %l3
-	st	%l3, [%sp + C_STACK + PT_Y]	! save %y
-
-	/* Save the %wim into %g0 slot, ensures that it sits behind CWP */
-	rd	%wim, %l3
-	st	%l3, [%sp + C_STACK + PT_G0]	! save new %wim
-	st	%g1, [%sp + C_STACK + PT_G1]
-	std	%g2, [%sp + C_STACK + PT_G2]
-	std	%g4, [%sp + C_STACK + PT_G4]
-	std	%g6, [%sp + C_STACK + PT_G6]
-	std	%i0, [%sp + C_STACK + PT_I0]
-	std	%i2, [%sp + C_STACK + PT_I2]
-	std	%i4, [%sp + C_STACK + PT_I4]
-	std	%i6, [%sp + C_STACK + PT_I6]
-
-	wr	%l0, (0xf20), %psr		! no traps, no intrs
+	wr	%g2, (0xf20), %psr		! no traps, no intrs
 	WRITE_PAUSE
 
-	/* TRAPS ARE OFF, NO PROM CALLS WHATSOEVER FOR DEBUGGING!!! */
-	/* SO what we do is we put an imperical constant in %g2 and
-	 * a 'counter' in %g1 which we increment after every instruction
-	 * so we can figure out where the thing prom panics.  Then at the
-	 * prom prompt we print out the saved registers.  To drop into the
-	 * prom and look at the registers just execute 7 saves since that
-	 * will induce a window trap before the last one and traps are off,
-	 * thus a watchdog reset will occur.
-	 */
-
-	/* Grrr, this is hairy... be careful, again NO PROM CALLS YET! */
 	/* Load up the new 'current' */
-	sethi	%hi(C_LABEL(current)), %g1
-	st	%l5, [%g1 + %lo(C_LABEL(current))]
+	sethi	%hi(C_LABEL(current)), %g6
+	st	%g1, [%g6 + %lo(C_LABEL(current))]
 	
-	/* Load up new processes stack, we always switch onto the kernel stack */
+	/* Load up new processes stack, we always switch to the kernel stack */
+
 	/* Be CAREFUL, use globals for temporaries, because after we change the
 	 * %psr the window could change and you will most likely be accessing
 	 * different outs, ins, and locals than you origionally were.
 	 */
-	or	%g0, %l5, %g6
-	ld	[%l5 + THREAD_KSP], %g3
+
+	/* %g1 holds new proc's ptr from switch entry. */
+	ld	[%g1 + THREAD_KSP], %g3
 
 	/* New procs %psr */
-	ld	[%g3 + C_STACK + PT_PSR], %g4
-	wr	%g4, 0xf00, %psr         /* No ints, no traps */
+	ld	[%g3 + STACKFRAME_SZ + SS_PSR], %g2
+	andn	%g2, 0xf20, %g2
+	wr	%g2, 0xf00, %psr         /* No ints, no traps */
 	WRITE_PAUSE
 
 	/* We could be in a different window NOW. Assume nothing about the
@@ -1743,29 +1900,25 @@ rnop7:	save	%sp, -C_STACK, %sp
 	 */
 
 	/* New procs %wim */
-	ld	[%g3 + C_STACK + PT_G0], %l4 /* %wim is here */
-	st	%l4, [%g6 + THREAD_WIM]      /* Update tss */
+	ld	[%g3 + STACKFRAME_SZ + SS_WIM], %l4
 	wr	%l4, 0x0, %wim               /* Use it */
-	WRITE_PAUSE
-
-	/* Finally, load the stack */
-	or	%g0, %g3, %sp
+	st	%l4, [%g1 + THREAD_WIM]      /* Update tss */
 
 	/* We are now sane, we have a good stack and our state is reflected
-	 * properly in 'current'.  Let it rip.
+	 * properly in 'current'.  Let it rip. Do the rest of the switch
+	 * stack stuff.
 	 */
-	/* Remember, you can't increase PIL and turn on traps at the
-	 * same time.
-	 */
-	wr	%g4, 0xf00, %psr  /* Traps on, no interrupts. */
-	wr	%g4, 0xf20, %psr
-	WRITE_PAUSE
-	
-	sethi	%hi(C_LABEL(current)), %o0
-	ld	[%o0 + %lo(C_LABEL(current))], %o0
-	ld	[%o0 + THREAD_PC], %o7 /* Setup return address */
+	sethi	%hi(undo_switch_stack), %g6
+	jmpl	%g6 + %lo(undo_switch_stack), %g7
+	or	%g0, %g3, %sp		! new procs switch stack
 
-	/* cross fingers */
+	andn	%g2, 0xf20, %g2
+	wr	%g2, 0xf00, %psr  /* Traps on, no interrupts. */
+	wr	%g2, 0xf20, %psr
+	or	%g0, %g3, %o7		! return %pc
+	wr	%g4, 0x0, %y		! saved %y reg
+	
+	/* cross fingers, return %pc is in %o7 from switch stack unload */
 	retl
 	nop
 
@@ -1778,7 +1931,7 @@ rnop7:	save	%sp, -C_STACK, %sp
 
 /* For now these are static tables geared for a 7 window sparc.
  * But in head.S after we calculate this table based upon the
- * nwindows value.  This table is big enough for a 16 window sparc.
+ * nwindows value.  This table is big enough for a 32 window sparc.
  */
 
 
@@ -1788,7 +1941,9 @@ rnop7:	save	%sp, -C_STACK, %sp
 lnx_winmask:
 		.byte	2, 4, 8, 16, 32, 64, 1, 0
 		.byte	0, 0, 0, 0, 0, 0, 0, 0
-	
+		.byte   0, 0, 0, 0, 0, 0, 0, 0
+		.byte   0, 0, 0, 0, 0, 0, 0, 0
+
 		.align 4
 		.globl C_LABEL(sys_call_table)
 C_LABEL(sys_call_table):
