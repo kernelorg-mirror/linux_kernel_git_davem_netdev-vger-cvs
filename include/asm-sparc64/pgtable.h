@@ -1,4 +1,4 @@
-/* $Id: pgtable.h,v 1.67 1998-05-01 09:33:53 davem Exp $
+/* $Id: pgtable.h,v 1.68 1998-05-09 05:25:56 davem Exp $
  * pgtable.h: SpitFire page table operations.
  *
  * Copyright 1996,1997 David S. Miller (davem@caip.rutgers.edu)
@@ -173,10 +173,11 @@ extern void *sparc_init_alloc(unsigned long *kbrk, unsigned long size);
 extern void __flush_cache_all(void);
 
 extern void __flush_tlb_all(void);
-extern void __flush_tlb_mm(unsigned long context);
+extern void __flush_tlb_mm(unsigned long context, unsigned long r);
 extern void __flush_tlb_range(unsigned long context, unsigned long start,
-			      unsigned long end);
-extern void __flush_tlb_page(unsigned long context, unsigned long page);
+			      unsigned long r, unsigned long end,
+			      unsigned long pgsz, unsigned long size);
+extern void __flush_tlb_page(unsigned long context, unsigned long page, unsigned long r);
 
 #ifndef __SMP__
 
@@ -186,14 +187,18 @@ extern void __flush_tlb_page(unsigned long context, unsigned long page);
 extern __inline__ void flush_tlb_mm(struct mm_struct *mm)
 {
 	if(mm->context != NO_CONTEXT)
-		__flush_tlb_mm(mm->context & 0x3ff);
+		__flush_tlb_mm(mm->context & 0x3ff, SECONDARY_CONTEXT);
 }
 
 extern __inline__ void flush_tlb_range(struct mm_struct *mm, unsigned long start,
 				       unsigned long end)
 {
-	if(mm->context != NO_CONTEXT)
-		__flush_tlb_range(mm->context & 0x3ff, start, end);
+	if(mm->context != NO_CONTEXT) {
+		start &= PAGE_MASK;
+		end &= PAGE_MASK;
+		__flush_tlb_range(mm->context & 0x3ff, start, SECONDARY_CONTEXT,
+				  end, PAGE_SIZE, (end - start));
+	}
 }
 
 extern __inline__ void flush_tlb_page(struct vm_area_struct *vma, unsigned long page)
@@ -201,7 +206,7 @@ extern __inline__ void flush_tlb_page(struct vm_area_struct *vma, unsigned long 
 	struct mm_struct *mm = vma->vm_mm;
 
 	if(mm->context != NO_CONTEXT)
-		__flush_tlb_page(mm->context & 0x3ff, page & PAGE_MASK);
+		__flush_tlb_page(mm->context & 0x3ff, page&PAGE_MASK, SECONDARY_CONTEXT);
 }
 
 #else /* __SMP__ */
