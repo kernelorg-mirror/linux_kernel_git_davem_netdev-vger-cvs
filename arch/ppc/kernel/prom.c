@@ -1,5 +1,5 @@
 /*
- * $Id: prom.c,v 1.41 1998/10/11 06:09:04 paulus Exp $
+ * $Id: prom.c,v 1.42 1998/10/11 19:15:11 cort Exp $
  *
  * Procedures for interfacing to the Open Firmware PROM on
  * Power Macintosh computers.
@@ -846,7 +846,7 @@ interpret_root_props(struct device_node *np, unsigned long mem_start)
 /*
  * Construct and return a list of the device_nodes with a given name.
  */
-__init
+__openfirmware
 struct device_node *
 find_devices(const char *name)
 {
@@ -866,7 +866,7 @@ find_devices(const char *name)
 /*
  * Construct and return a list of the device_nodes with a given type.
  */
-__init
+__openfirmware
 struct device_node *
 find_type_devices(const char *type)
 {
@@ -887,7 +887,7 @@ find_type_devices(const char *type)
  * Construct and return a list of the device_nodes with a given type
  * and compatible property.
  */
-__init
+__openfirmware
 struct device_node *
 find_compatible_devices(const char *type, const char *compat)
 {
@@ -922,7 +922,7 @@ find_compatible_devices(const char *type, const char *compat)
 /*
  * Find the device_node with a given full_name.
  */
-__init
+__openfirmware
 struct device_node *
 find_path_device(const char *path)
 {
@@ -937,7 +937,7 @@ find_path_device(const char *path)
 /*
  * Find the device_node with a given phandle.
  */
-__init
+__openfirmware
 struct device_node *
 find_phandle(phandle ph)
 {
@@ -953,7 +953,7 @@ find_phandle(phandle ph)
  * Find a property with a given name for a given node
  * and return the value.
  */
-__init
+__openfirmware
 unsigned char *
 get_property(struct device_node *np, const char *name, int *lenp)
 {
@@ -968,7 +968,8 @@ get_property(struct device_node *np, const char *name, int *lenp)
 	return 0;
 }
 
-__init
+#if 0
+__openfirmware
 void
 print_properties(struct device_node *np)
 {
@@ -1018,6 +1019,7 @@ print_properties(struct device_node *np)
 		}
 	}
 }
+#endif
 
 /* this can be called after setup -- Cort */
 __openfirmware
