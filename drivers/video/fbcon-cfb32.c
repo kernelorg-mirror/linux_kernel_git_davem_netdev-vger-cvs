@@ -114,11 +114,14 @@ void fbcon_cfb32_putc(struct vc_data *conp, struct display *p, int c, int yy,
     u32 eorx, fgx, bgx;
 
     dest = p->screen_base + yy * p->fontheight * bytes + xx * p->fontwidth * 4;
+#ifdef CONFIG_FBCON_FONTWIDTH8_ONLY
+    cdat = p->fontdata + (c & p->charmask) * p->fontheight;
+#else
     if (p->fontwidth <= 8)
-	cdat = p->fontdata + (c & 0xff) * p->fontheight;
+	cdat = p->fontdata + (c & p->charmask) * p->fontheight;
     else
-	cdat = p->fontdata + ((c & 0xff) * p->fontheight << 1);
-
+	cdat = p->fontdata + ((c & p->charmask) * p->fontheight << 1);
+#endif
     fgx = fbcon_cfb32_cmap[attr_fgcol(p, c)];
     bgx = fbcon_cfb32_cmap[attr_bgcol(p, c)];
     eorx = fgx ^ bgx;
@@ -129,12 +132,15 @@ void fbcon_cfb32_putc(struct vc_data *conp, struct display *p, int c, int yy,
 	((u32 *)dest)[1] = (-(bits >> 6 & 1) & eorx) ^ bgx;
 	((u32 *)dest)[2] = (-(bits >> 5 & 1) & eorx) ^ bgx;
 	((u32 *)dest)[3] = (-(bits >> 4 & 1) & eorx) ^ bgx;
+#ifndef CONFIG_FBCON_FONTWIDTH8_ONLY
 	if (p->fontwidth < 8)
 	    continue;
+#endif
 	((u32 *)dest)[4] = (-(bits >> 3 & 1) & eorx) ^ bgx;
 	((u32 *)dest)[5] = (-(bits >> 2 & 1) & eorx) ^ bgx;
 	((u32 *)dest)[6] = (-(bits >> 1 & 1) & eorx) ^ bgx;
 	((u32 *)dest)[7] = (-(bits & 1) & eorx) ^ bgx;
+#ifndef CONFIG_FBCON_FONTWIDTH8_ONLY
 	if (p->fontwidth < 12)
 	    continue;
 	bits = *cdat++;
@@ -148,13 +154,15 @@ void fbcon_cfb32_putc(struct vc_data *conp, struct display *p, int c, int yy,
 	((u32 *)dest)[13] = (-(bits >> 2 & 1) & eorx) ^ bgx;
 	((u32 *)dest)[14] = (-(bits >> 1 & 1) & eorx) ^ bgx;
 	((u32 *)dest)[15] = (-(bits & 1) & eorx) ^ bgx;
+#endif
     }
 }
 
 void fbcon_cfb32_putcs(struct vc_data *conp, struct display *p,
 		       const unsigned short *s, int count, int yy, int xx)
 {
-    u8 *cdat, c, *dest, *dest0, bits;
+    u8 *cdat, *dest, *dest0, bits;
+    u16 c;
     int rows, bytes = p->next_line;
     u32 eorx, fgx, bgx;
 
@@ -163,23 +171,30 @@ void fbcon_cfb32_putcs(struct vc_data *conp, struct display *p,
     bgx = fbcon_cfb32_cmap[attr_bgcol(p, *s)];
     eorx = fgx ^ bgx;
     while (count--) {
-	c = *s++;
+	c = *s++ & p->charmask;
+#ifdef CONFIG_FBCON_FONTWIDTH8_ONLY
+	cdat = p->fontdata + c * p->fontheight;
+#else
 	if (p->fontwidth <= 8)
-	    cdat = p->fontdata + (c & 0xff) * p->fontheight;
+	    cdat = p->fontdata + c * p->fontheight;
 	else
-	    cdat = p->fontdata + ((c & 0xff) * p->fontheight << 1);
+	    cdat = p->fontdata + (c * p->fontheight << 1);
+#endif
 	for (rows = p->fontheight, dest = dest0; rows--; dest += bytes) {
 	    bits = *cdat++;
 	    ((u32 *)dest)[0] = (-(bits >> 7) & eorx) ^ bgx;
 	    ((u32 *)dest)[1] = (-(bits >> 6 & 1) & eorx) ^ bgx;
 	    ((u32 *)dest)[2] = (-(bits >> 5 & 1) & eorx) ^ bgx;
 	    ((u32 *)dest)[3] = (-(bits >> 4 & 1) & eorx) ^ bgx;
+#ifndef CONFIG_FBCON_FONTWIDTH8_ONLY
 	    if (p->fontwidth < 8)
 		continue;
+#endif
 	    ((u32 *)dest)[4] = (-(bits >> 3 & 1) & eorx) ^ bgx;
 	    ((u32 *)dest)[5] = (-(bits >> 2 & 1) & eorx) ^ bgx;
 	    ((u32 *)dest)[6] = (-(bits >> 1 & 1) & eorx) ^ bgx;
 	    ((u32 *)dest)[7] = (-(bits & 1) & eorx) ^ bgx;
+#ifndef CONFIG_FBCON_FONTWIDTH8_ONLY
 	    if (p->fontwidth < 12)
 		continue;
 	    bits = *cdat++;
@@ -193,6 +208,7 @@ void fbcon_cfb32_putcs(struct vc_data *conp, struct display *p,
 	    ((u32 *)dest)[13] = (-(bits >> 2 & 1) & eorx) ^ bgx;
 	    ((u32 *)dest)[14] = (-(bits >> 1 & 1) & eorx) ^ bgx;
 	    ((u32 *)dest)[15] = (-(bits & 1) & eorx) ^ bgx;
+#endif
 	}
 	dest0 += p->fontwidth*4;
     }
@@ -205,6 +221,12 @@ void fbcon_cfb32_revc(struct display *p, int xx, int yy)
 
     dest = p->screen_base + yy * p->fontheight * bytes + xx * p->fontwidth * 4;
     for (rows = p->fontheight; rows--; dest += bytes) {
+#ifdef CONFIG_FBCON_FONTWIDTH8_ONLY
+	((u32 *)dest)[4] ^= 0xffffffff; ((u32 *)dest)[5] ^= 0xffffffff;
+	((u32 *)dest)[6] ^= 0xffffffff; ((u32 *)dest)[7] ^= 0xffffffff;
+	((u32 *)dest)[0] ^= 0xffffffff; ((u32 *)dest)[1] ^= 0xffffffff;
+	((u32 *)dest)[2] ^= 0xffffffff; ((u32 *)dest)[3] ^= 0xffffffff;
+#else
 	switch (p->fontwidth) {
 	case 16:
 	    ((u32 *)dest)[12] ^= 0xffffffff; ((u32 *)dest)[13] ^= 0xffffffff;
@@ -223,6 +245,7 @@ void fbcon_cfb32_revc(struct display *p, int xx, int yy)
 	    ((u32 *)dest)[2] ^= 0xffffffff; ((u32 *)dest)[3] ^= 0xffffffff;
 	    /* FALL THROUGH */
 	}
+#endif
     }
 }
 

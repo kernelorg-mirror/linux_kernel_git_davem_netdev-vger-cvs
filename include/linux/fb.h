@@ -272,6 +272,8 @@ struct display {
    struct display_switch *dispsw;   /* low level operations */
    u_short scrollmode;              /* Scroll Method */
    short yscroll;                   /* Hardware scrolling */
+   unsigned char fgshift, bgshift;
+   unsigned short charmask;	    /* 0xff or 0x1ff */
 };
 
 

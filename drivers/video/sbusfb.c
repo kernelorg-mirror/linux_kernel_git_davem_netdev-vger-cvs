@@ -277,7 +277,7 @@ static void sbusfb_clear_margin(struct display *p, int s)
 		rects [13] = fb->var.yres_virtual - fb->y_margin;
 		rects [14] = fb->var.xres_virtual - fb->x_margin;
 		rects [15] = fb->var.yres_virtual;
-		(*fb->fill)(fb, s, 4, rects);
+		(*fb->fill)(fb, p, s, 4, rects);
 	} else {
 		unsigned char *fb_base = p->screen_base, *q;
 		int skip_bytes = fb->y_margin * fb->var.xres_virtual;
@@ -298,13 +298,13 @@ static void sbusfb_clear_margin(struct display *p, int s)
 				memset (q, ~0, size);
 		} else {
 			fb_base -= (skip_bytes + fb->x_margin);
-			memset (fb_base, attr_bg_col(s), skip_bytes - fb->x_margin);
-			memset (fb_base + scr_size - skip_bytes + fb->x_margin, attr_bg_col(s), skip_bytes - fb->x_margin);
+			memset (fb_base, attr_bgcol(p,s), skip_bytes - fb->x_margin);
+			memset (fb_base + scr_size - skip_bytes + fb->x_margin, attr_bgcol(p,s), skip_bytes - fb->x_margin);
 			incr = fb->var.xres_virtual;
 			size = fb->x_margin * 2;
 			for (q = fb_base + skip_bytes - fb->x_margin, h = 0;
 			     h <= he; q += incr, h++)
-				memset (q, attr_bg_col(s), size);
+				memset (q, attr_bgcol(p,s), size);
 		}
 	}
 	if (fb->switch_from_graph)

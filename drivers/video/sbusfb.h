@@ -96,7 +96,7 @@ struct fb_info_sbusfb {
 	void (*unblank)(struct fb_info_sbusfb *);
 	void (*margins)(struct fb_info_sbusfb *, struct display *, int, int);
 	void (*reset)(struct fb_info_sbusfb *);
-	void (*fill)(struct fb_info_sbusfb *, int, int, unsigned short *);
+	void (*fill)(struct fb_info_sbusfb *, struct display *, int, int, unsigned short *);
 	void (*switch_from_graph)(struct fb_info_sbusfb *);
 	void (*restore_palette)(struct fb_info_sbusfb *);
 };
@@ -108,13 +108,6 @@ extern char *tcxfb_init(struct fb_info_sbusfb *);
 extern char *leofb_init(struct fb_info_sbusfb *);
 extern char *bwtwofb_init(struct fb_info_sbusfb *);
 extern char *cgfourteenfb_init(struct fb_info_sbusfb *);
-
-#define attr_fg_col(s)    \
-	(((s) >> 8) & 0x0f)
-#define attr_bg_col(s)    \
-	(((s) >> 12) & 0x0f)
-#define attr_bg_col_ec(conp) \
-	(((conp)->vc_video_erase_char >> 12) & 0x0f)
 
 #define sbusfbinfod(disp) ((struct fb_info_sbusfb *)(disp->fb_info))
 #define sbusfbinfo(info) ((struct fb_info_sbusfb *)(info))

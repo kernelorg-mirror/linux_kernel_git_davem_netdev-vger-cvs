@@ -128,23 +128,29 @@ void fbcon_cfb16_putc(struct vc_data *conp, struct display *p, int c, int yy,
     bgx |= (bgx << 16);
     eorx = fgx ^ bgx;
 
+#ifndef CONFIG_FBCON_FONTWIDTH8_ONLY
     switch (p->fontwidth) {
     case 4:
     case 8:
-	cdat = p->fontdata + (c & 0xff) * p->fontheight;
+#endif
+	cdat = p->fontdata + (c & p->charmask) * p->fontheight;
 	for (rows = p->fontheight; rows--; dest += bytes) {
 	    bits = *cdat++;
 	    ((u32 *)dest)[0] = (tab_cfb16[bits >> 6] & eorx) ^ bgx;
 	    ((u32 *)dest)[1] = (tab_cfb16[bits >> 4 & 3] & eorx) ^ bgx;
-	    if (p->fontwidth == 8) {
+#ifndef CONFIG_FBCON_FONTWIDTH8_ONLY
+	    if (p->fontwidth == 8)
+#endif
+	    {
 		((u32 *)dest)[2] = (tab_cfb16[bits >> 2 & 3] & eorx) ^ bgx;
 		((u32 *)dest)[3] = (tab_cfb16[bits & 3] & eorx) ^ bgx;
 	    }
 	}
+#ifndef CONFIG_FBCON_FONTWIDTH8_ONLY
 	break;
     case 12:
     case 16:
-	cdat = p->fontdata + ((c & 0xff) * p->fontheight << 1);
+	cdat = p->fontdata + ((c & p->charmask) * p->fontheight << 1);
 	for (rows = p->fontheight; rows--; dest += bytes) {
 	    bits = *cdat++;
 	    ((u32 *)dest)[0] = (tab_cfb16[bits >> 6] & eorx) ^ bgx;
@@ -161,12 +167,14 @@ void fbcon_cfb16_putc(struct vc_data *conp, struct display *p, int c, int yy,
 	}
 	break;
     }
+#endif
 }
 
 void fbcon_cfb16_putcs(struct vc_data *conp, struct display *p,
 		       const unsigned short *s, int count, int yy, int xx)
 {
-    u8 *cdat, c, *dest, *dest0;
+    u8 *cdat, *dest, *dest0;
+    u16 c;
     int rows, bytes = p->next_line;
     u32 eorx, fgx, bgx;
 
@@ -177,28 +185,35 @@ void fbcon_cfb16_putcs(struct vc_data *conp, struct display *p,
     bgx |= (bgx << 16);
     eorx = fgx ^ bgx;
 
+#ifndef CONFIG_FBCON_FONTWIDTH8_ONLY
     switch (p->fontwidth) {
     case 4:
     case 8:
+#endif
 	while (count--) {
-	    c = *s++;
+	    c = *s++ & p->charmask;
 	    cdat = p->fontdata + c * p->fontheight;
 	    for (rows = p->fontheight, dest = dest0; rows--; dest += bytes) {
 		u8 bits = *cdat++;
 		((u32 *)dest)[0] = (tab_cfb16[bits >> 6] & eorx) ^ bgx;
 		((u32 *)dest)[1] = (tab_cfb16[bits >> 4 & 3] & eorx) ^ bgx;
-		if (p->fontwidth == 8) {
+#ifndef CONFIG_FBCON_FONTWIDTH8_ONLY
+		if (p->fontwidth == 8)
+#endif
+		{
+		
 		    ((u32 *)dest)[2] = (tab_cfb16[bits >> 2 & 3] & eorx) ^ bgx;
 		    ((u32 *)dest)[3] = (tab_cfb16[bits & 3] & eorx) ^ bgx;
 		}
 	    }
 	    dest0 += p->fontwidth*2;;
 	}
+#ifndef CONFIG_FBCON_FONTWIDTH8_ONLY
 	break;
     case 12:
     case 16:
 	while (count--) {
-	    c = *s++;
+	    c = *s++ & p->charmask;
 	    cdat = p->fontdata + (c * p->fontheight << 1);
 	    for (rows = p->fontheight, dest = dest0; rows--; dest += bytes) {
 		u8 bits = *cdat++;
@@ -218,6 +233,7 @@ void fbcon_cfb16_putcs(struct vc_data *conp, struct display *p,
 	}
 	break;
     }
+#endif
 }
 
 void fbcon_cfb16_revc(struct display *p, int xx, int yy)
@@ -227,6 +243,10 @@ void fbcon_cfb16_revc(struct display *p, int xx, int yy)
 
     dest = p->screen_base + yy * p->fontheight * bytes + xx * p->fontwidth*2;
     for (rows = p->fontheight; rows--; dest += bytes) {
+#ifdef CONFIG_FBCON_FONTWIDTH8_ONLY
+	((u32 *)dest)[2] ^= 0xffffffff; ((u32 *)dest)[3] ^= 0xffffffff;
+	((u32 *)dest)[0] ^= 0xffffffff; ((u32 *)dest)[1] ^= 0xffffffff;
+#else
 	switch (p->fontwidth) {
 	case 16:
 	    ((u32 *)dest)[6] ^= 0xffffffff; ((u32 *)dest)[7] ^= 0xffffffff;
@@ -240,6 +260,7 @@ void fbcon_cfb16_revc(struct display *p, int xx, int yy)
 	case 4:
 	    ((u32 *)dest)[0] ^= 0xffffffff; ((u32 *)dest)[1] ^= 0xffffffff;
 	}
+#endif
     }
 }
 

@@ -485,6 +485,10 @@ static void fbcon_setup(int con, int init, int logo)
     }
     p->vrows = p->var.yres_virtual/p->fontheight;
     conp->vc_can_do_color = p->var.bits_per_pixel != 1;
+    p->fgshift = 8;
+    p->bgshift = 12;
+    p->charmask = 0xff;
+    conp->vc_hi_font_mask = 0;
 
     if (!p->dispsw) {
 	printk(KERN_WARNING "fbcon_setup: type %d (aux %d, depth %d) not "
@@ -1170,6 +1174,7 @@ static inline int fbcon_get_font(int unit, struct console_font_op *op)
 
 #define REFCOUNT(fd)	(((int *)(fd))[-1])
 #define FNTSIZE(fd)	(((int *)(fd))[-2])
+#define FNTCHARCNT(fd)	(((int *)(fd))[-3])
 
 static int fbcon_do_set_font(int unit, struct console_font_op *op, u8 *data, int userfont)
 {
@@ -1177,6 +1182,7 @@ static int fbcon_do_set_font(int unit, struct console_font_op *op, u8 *data, int
     int resize;
     int w = op->width;
     int h = op->height;
+    int cnt;
     char *old_data = NULL;
 
     if (!fontwidthvalid(p,w)) {
@@ -1188,11 +1194,28 @@ static int fbcon_do_set_font(int unit, struct console_font_op *op, u8 *data, int
     resize = (w != p->fontwidth) || (h != p->fontheight);
     if (p->userfont)
         old_data = p->fontdata;
+    if (userfont)
+        cnt = FNTCHARCNT(data);
+    else
+    	cnt = 256;
     p->fontdata = data;
     if ((p->userfont = userfont))
         REFCOUNT(data)++;
     p->fontwidth = w;
     p->fontheight = h;
+    if (p->conp->vc_hi_font_mask && cnt == 256) {
+    	p->conp->vc_hi_font_mask = 0;
+    	p->conp->vc_complement_mask >>= 1;
+    	p->fgshift--;
+    	p->bgshift--;
+    	p->charmask = 0xff;
+    } else if (!p->conp->vc_hi_font_mask && cnt == 512) {
+    	p->conp->vc_hi_font_mask = 1;
+    	p->conp->vc_complement_mask <<= 1;
+    	p->fgshift++;
+    	p->bgshift++;
+    	p->charmask = 0x1ff;
+    }
     fbcon_font_widths(p);
 
     if (resize) {
@@ -1210,7 +1233,7 @@ static int fbcon_do_set_font(int unit, struct console_font_op *op, u8 *data, int
 	update_screen( unit );
 
     if (old_data && (--REFCOUNT(old_data) == 0))
-	kfree( old_data - 2*sizeof(int) );
+	kfree( old_data - 3*sizeof(int) );
 
     return 0;
 }
@@ -1227,6 +1250,8 @@ static inline int fbcon_copy_font(int unit, struct console_font_op *op)
     od = &fb_display[h];
     if (od->fontdata == p->fontdata)
         return 0; /* already the same font... */
+    op->width = od->fontwidth;
+    op->height = od->fontheight;
     return fbcon_do_set_font(unit, op, od->fontdata, od->userfont);
 }
 
@@ -1234,19 +1259,22 @@ static inline int fbcon_set_font(int unit, struct console_font_op *op)
 {
     int w = op->width;
     int h = op->height;
-    int size = (w+7)/8 * h * 256;
+    int size = (w+7)/8 * h;
     int i, j;
     u8 *new_data, *data = op->data;
 
-    if (w != 8 || op->charcount != 256)
+    if (w != 8 || (op->charcount != 256 && op->charcount != 512))
         return -EINVAL;
+    
+    size *= op->charcount;
        
-    if (!(new_data = kmalloc( 2*sizeof(int)+size, GFP_USER )))
+    if (!(new_data = kmalloc( 3*sizeof(int)+size, GFP_USER )))
         return -ENOMEM;
-    new_data += 2*sizeof(int);
+    new_data += 3*sizeof(int);
     FNTSIZE(new_data) = size;
+    FNTCHARCNT(new_data) = op->charcount;
     REFCOUNT(new_data) = 0; /* usage counter */
-    for (i = 0; i < 256; i++)
+    for (i = 0; i < op->charcount; i++)
 	for (j = 0; j < h; j++)
 	    new_data[i*h+j] = data[i*32+j];
     return fbcon_do_set_font(unit, op, new_data, 1);
@@ -1269,7 +1297,6 @@ static inline int fbcon_set_def_font(int unit, struct console_font_op *op)
     }
     op->width = f->width;
     op->height = f->height;
-    op->charcount = 256;
     return fbcon_do_set_font(unit, op, f->data, 0);
 }
 
@@ -1372,6 +1399,58 @@ static int fbcon_scrolldelta(struct vc_data *conp, int lines)
     return 0;
 }
 
+static u8 fbcon_build_attr(struct vc_data *conp, u8 _color, u8 _intensity, u8 _blink, u8 _underline, u8 _reverse)
+{
+	/*
+	 * ++roman: I completely changed the attribute format for monochrome
+	 * mode (!can_do_color). The formerly used MDA (monochrome display
+	 * adapter) format didn't allow the combination of certain effects.
+	 * Now the attribute is just a bit vector:
+	 *  Bit 0..1: intensity (0..2)
+	 *  Bit 2   : underline
+	 *  Bit 3   : reverse
+	 *  Bit 7   : blink
+	 */
+	u8 a = _color;
+	if (!conp->vc_can_do_color)
+		return _intensity |
+			(_underline ? 4 : 0) |
+			(_reverse ? 8 : 0) |
+			(_blink ? 0x80 : 0);
+	if (_underline)
+		a = (a & 0xf0) | conp->vc_ulcolor;
+	else if (_intensity == 0)
+		a = (a & 0xf0) | conp->vc_halfcolor;
+	if (_reverse)
+		a = ((a) & 0x88) | ((((a) >> 4) | ((a) << 4)) & 0x77);
+	if (_blink)
+		a ^= 0x80;
+	if (_intensity == 2)
+		a ^= 0x08;
+	if (conp->vc_hi_font_mask)
+		a <<= 1;
+	return a;
+}
+
+static void fbcon_invert_region(struct vc_data *conp, u16 *p, int count)
+{
+	if (!conp->vc_can_do_color) {
+		while (count--)
+			*p++ ^= 0x0800;
+	} else if (conp->vc_hi_font_mask) {
+		while (count--) {
+			u16 a = *p;
+			a = ((a) & 0x11ff) | (((a) & 0xe000) >> 4) | (((a) & 0x0e00) << 4);
+			*p++ = a;
+		}
+	} else {
+		while (count--) {
+			u16 a = *p;
+			a = ((a) & 0x88ff) | (((a) & 0x7000) >> 4) | (((a) & 0x0700) << 4);
+			*p++ = a;
+		}
+	}
+}
 
 __initfunc(static int fbcon_show_logo( void ))
 {
@@ -1647,8 +1726,8 @@ struct consw fb_con = {
     con_scrolldelta: 	fbcon_scrolldelta,
     con_set_origin: 	NULL,
     con_save_screen: 	NULL,
-    con_build_attr:	NULL,
-    con_invert_region:	NULL,
+    con_build_attr:	fbcon_build_attr,
+    con_invert_region:	fbcon_invert_region,
 };
 
 
