@@ -78,18 +78,18 @@ do {	membar("#LoadLoad");	\
 extern __inline__ void spin_lock(spinlock_t *lock)
 {
 	__asm__ __volatile__("
-1:	ldstub		[%0], %%g2
-	brnz,pn		%%g2, 2f
+1:	ldstub		[%0], %%g7
+	brnz,pn		%%g7, 2f
 	 membar		#StoreLoad | #StoreStore
 	.subsection	2
-2:	ldub		[%0], %%g2
-	brnz,pt		%%g2, 2b
+2:	ldub		[%0], %%g7
+	brnz,pt		%%g7, 2b
 	 membar		#LoadLoad
 	b,a,pt		%%xcc, 1b
 	.previous
 "	: /* no outputs */
 	: "r" (lock)
-	: "g2", "memory");
+	: "g7", "memory");
 }
 
 extern __inline__ int spin_trylock(spinlock_t *lock)
@@ -116,18 +116,18 @@ extern __inline__ void spin_lock_irq(spinlock_t *lock)
 {
 	__asm__ __volatile__("
 	wrpr		%%g0, 15, %%pil
-1:	ldstub		[%0], %%g2
-	brnz,pn		%%g2, 2f
+1:	ldstub		[%0], %%g7
+	brnz,pn		%%g7, 2f
 	 membar		#StoreLoad | #StoreStore
 	.subsection	2
-2:	ldub		[%0], %%g2
-	brnz,pt		%%g2, 2b
+2:	ldub		[%0], %%g7
+	brnz,pt		%%g7, 2b
 	 membar		#LoadLoad
 	b,a,pt		%%xcc, 1b
 	.previous
 "	: /* no outputs */
 	: "r" (lock)
-	: "g2", "memory");
+	: "g7", "memory");
 }
 
 extern __inline__ void spin_unlock_irq(spinlock_t *lock)
@@ -147,18 +147,18 @@ do {	register spinlock_t *lp asm("g1");			\
 	__asm__ __volatile__(					\
 	"\n	rdpr		%%pil, %0\n"			\
 	"	wrpr		%%g0, 15, %%pil\n"		\
-	"1:	ldstub		[%1], %%g2\n"			\
-	"	brnz,pn		%%g2, 2f\n"			\
+	"1:	ldstub		[%1], %%g7\n"			\
+	"	brnz,pn		%%g7, 2f\n"			\
 	"	 membar		#StoreLoad | #StoreStore\n"	\
 	"	.subsection	2\n"				\
-	"2:	ldub		[%1], %%g2\n"			\
-	"	brnz,pt		%%g2, 2b\n"			\
+	"2:	ldub		[%1], %%g7\n"			\
+	"	brnz,pt		%%g7, 2b\n"			\
 	"	 membar		#LoadLoad\n"			\
 	"	b,a,pt		%%xcc, 1b\n"			\
 	"	.previous\n"					\
 	: "=&r" (flags)						\
 	: "r" (lp)						\
-	: "g2", "memory");					\
+	: "g7", "memory");					\
 } while(0)
 
 extern __inline__ void spin_unlock_irqrestore(spinlock_t *lock, unsigned long flags)
@@ -180,83 +180,83 @@ typedef unsigned long rwlock_t;
 extern __inline__ void read_lock(rwlock_t *rw)
 {
 	__asm__ __volatile__("
-1:	ldx		[%0], %%g2
-	brlz,pn		%%g2, 2f
-4:	 add		%%g2, 1, %%g3
-	casx		[%0], %%g2, %%g3
-	cmp		%%g2, %%g3
+1:	ldx		[%0], %%g5
+	brlz,pn		%%g5, 2f
+4:	 add		%%g5, 1, %%g7
+	casx		[%0], %%g5, %%g7
+	cmp		%%g5, %%g7
 	bne,pn		%%xcc, 1b
 	 membar		#StoreLoad | #StoreStore
 	.subsection	2
-2:	ldx		[%0], %%g2
-	brlz,pt		%%g2, 2b
+2:	ldx		[%0], %%g5
+	brlz,pt		%%g5, 2b
 	 membar		#LoadLoad
 	b,a,pt		%%xcc, 4b
 	.previous
 "	: /* no outputs */
 	: "r" (rw)
-	: "g2", "g3", "cc", "memory");
+	: "g5", "g7", "cc", "memory");
 }
 
 extern __inline__ void read_unlock(rwlock_t *rw)
 {
 	__asm__ __volatile__("
-1:	ldx		[%0], %%g2
-	sub		%%g2, 1, %%g3
-	casx		[%0], %%g2, %%g3
-	cmp		%%g2, %%g3
+1:	ldx		[%0], %%g5
+	sub		%%g5, 1, %%g7
+	casx		[%0], %%g5, %%g7
+	cmp		%%g5, %%g7
 	bne,pn		%%xcc, 1b
 	 membar		#StoreLoad | #StoreStore
 "	: /* no outputs */
 	: "r" (rw)
-	: "g2", "g3", "cc", "memory");
+	: "g5", "g7", "cc", "memory");
 }
 
 extern __inline__ void write_lock(rwlock_t *rw)
 {
 	__asm__ __volatile__("
-	sethi		%%uhi(0x8000000000000000), %%g5
-	sllx		%%g5, 32, %%g5
-1:	ldx		[%0], %%g2
-	brlz,pn		%%g2, 5f
-4:	 or		%%g2, %%g5, %%g3
-	casx		[%0], %%g2, %%g3
-	cmp		%%g2, %%g3
+	sethi		%%uhi(0x8000000000000000), %%g3
+	sllx		%%g3, 32, %%g3
+1:	ldx		[%0], %%g5
+	brlz,pn		%%g5, 5f
+4:	 or		%%g5, %%g3, %%g7
+	casx		[%0], %%g5, %%g7
+	cmp		%%g5, %%g7
 	bne,pn		%%xcc, 1b
-	 andncc		%%g3, %%g5, %%g0
+	 andncc		%%g7, %%g3, %%g0
 	bne,pn		%%xcc, 7f
 	 membar		#StoreLoad | #StoreStore
 	.subsection	2
-7:	ldx		[%0], %%g2
-	andn		%%g2, %%g5, %%g3
-	casx		[%0], %%g2, %%g3
-	cmp		%%g2, %%g3
+7:	ldx		[%0], %%g5
+	andn		%%g5, %%g3, %%g7
+	casx		[%0], %%g5, %%g7
+	cmp		%%g5, %%g7
 	bne,pn		%%xcc, 7b
 	 membar		#StoreLoad | #StoreStore
-5:	ldx		[%0], %%g2
-	brnz,pt		%%g2, 5b
+5:	ldx		[%0], %%g5
+	brnz,pt		%%g5, 5b
 	 membar		#LoadLoad
 	b,a,pt		%%xcc, 4b
 	.previous
 "	: /* no outputs */
 	: "r" (rw)
-	: "g2", "g3", "g5", "memory", "cc");
+	: "g3", "g5", "g7", "memory", "cc");
 }
 
 extern __inline__ void write_unlock(rwlock_t *rw)
 {
 	__asm__ __volatile__("
-	sethi		%%uhi(0x8000000000000000), %%g5
-	sllx		%%g5, 32, %%g5
-1:	ldx		[%0], %%g2
-	andn		%%g2, %%g5, %%g3
-	casx		[%0], %%g2, %%g3
-	cmp		%%g2, %%g3
+	sethi		%%uhi(0x8000000000000000), %%g3
+	sllx		%%g3, 32, %%g3
+1:	ldx		[%0], %%g5
+	andn		%%g5, %%g3, %%g7
+	casx		[%0], %%g5, %%g7
+	cmp		%%g5, %%g7
 	bne,pn		%%xcc, 1b
 	 membar		#StoreLoad | #StoreStore
 "	: /* no outputs */
 	: "r" (rw)
-	: "g2", "g3", "g5", "memory", "cc");
+	: "g3", "g5", "g7", "memory", "cc");
 }
 
 #define read_lock_irq(lock)	do { __cli(); read_lock(lock); } while (0)
