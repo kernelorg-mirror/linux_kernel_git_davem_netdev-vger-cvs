@@ -1,5 +1,5 @@
 /*
- * $Id: pci.c,v 1.29 1998/05/17 23:07:24 paulus Exp $
+ * $Id: pci.c,v 1.30 1998/06/16 23:34:03 cort Exp $
  * Common pmac/prep/chrp pci routines. -- Cort
  */
 
@@ -176,6 +176,7 @@ __initfunc(void
 		if ( !strncmp("MOT",
 			      get_property(find_path_device("/"), "model", NULL),3) )
 		{
+			isa_io_base = 0xfe000000;
 			ptr_pcibios_read_config_byte = raven_pcibios_read_config_byte;
 			ptr_pcibios_read_config_word = raven_pcibios_read_config_word;
 			ptr_pcibios_read_config_dword = raven_pcibios_read_config_dword;
@@ -185,6 +186,7 @@ __initfunc(void
 		}
 		else
 		{
+			isa_io_base = 0xf7000000;
 			ptr_pcibios_read_config_byte = gg_pcibios_read_config_byte;
 			ptr_pcibios_read_config_word = gg_pcibios_read_config_word;
 			ptr_pcibios_read_config_dword = gg_pcibios_read_config_dword;
