@@ -77,10 +77,16 @@ asmlinkage int sys_ioctl(unsigned int fd, unsigned int cmd, unsigned long arg)
 			if(on)	
 				return on;
 			on = get_user((unsigned int *) arg);
-			if (on)
-				filp->f_flags |= O_NONBLOCK;
-			else
-				filp->f_flags &= ~O_NONBLOCK;
+			{
+				unsigned flag = O_NONBLOCK;
+				/* this is needed for sunos compatability */
+				if (O_NONBLOCK != O_NDELAY)
+					flag |= O_NDELAY;
+				if (on)
+					filp->f_flags |= flag;
+				else
+					filp->f_flags &= ~flag;
+			}
 			return 0;
 
 		case FIOASYNC: /* O_SYNC is not yet implemented,
