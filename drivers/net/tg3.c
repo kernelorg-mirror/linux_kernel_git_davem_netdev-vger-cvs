@@ -1,4 +1,4 @@
-/* $Id: tg3.c,v 1.36 2001-08-07 08:10:07 davem Exp $
+/* $Id: tg3.c,v 1.37 2001-08-07 08:16:16 davem Exp $
  * tg3.c: Broadcom Tigon3 ethernet driver.
  *
  * Copyright (C) 2001 David S. Miller (davem@redhat.com)
@@ -1171,7 +1171,7 @@ static int __devinit tg3_get_invariants(struct tg3 *tp)
 {
 	u32 misc_ctrl_reg;
 	u32 subsys_vend_id_reg, cacheline_sz_reg;
-	u32 pci_state_reg;
+	u32 pci_state_reg, grc_misc_cfg;
 	int err;
 
 	pci_read_config_dword(tp->pdev, TG3PCI_MISC_HOST_CTRL,
@@ -1257,6 +1257,15 @@ static int __devinit tg3_get_invariants(struct tg3 *tp)
 
 	/* Initialize data/descriptor byte/word swapping. */
 	tw32(GRC_MODE, tp->grc_mode);
+
+	/* Quick sanity check.  Make sure we see an expected
+	 * value here.
+	 */
+	grc_misc_cfg = tr32(GRC_MISC_CFG);
+	grc_misc_cfg &= GRC_MISC_CFG_BOARD_ID_MASK;
+	if (grc_misc_cfg != GRC_MISC_CFG_BOARD_ID_5700 &&
+	    grc_misc_cfg != GRC_MISC_CFG_BOARD_ID_5701)
+		return -ENODEV;
 
 	err = tg3_phy_probe(tp);
 	if (!err)
