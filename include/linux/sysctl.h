@@ -104,6 +104,9 @@ enum
 	KERN_SYSRQ=38,		/* int: Sysreq enable */
 	KERN_MAX_THREADS=39,    /* int: Maximum nr of threads in the system */
  	KERN_RANDOM=40,		/* Random driver */
+ 	KERN_SHMALL=41,		/* int: Maximum size of shared memory */
+ 	KERN_MSGMNI=42,		/* int: msg queue identifiers */
+ 	KERN_SEM=43,		/* int: sysv semaphore limits */
 	KERN_SPARC_STOP_A=44	/* int: Sparc Stop-A enable */
 };
 

@@ -1,4 +1,4 @@
-/* $Id: pgtable.h,v 1.114 1999-12-09 00:49:37 davem Exp $
+/* $Id: pgtable.h,v 1.115 1999-12-15 14:19:11 davem Exp $
  * pgtable.h: SpitFire page table operations.
  *
  * Copyright 1996,1997 David S. Miller (davem@caip.rutgers.edu)
@@ -251,13 +251,21 @@ extern __inline__ void flush_tlb_page(struct vm_area_struct *vma, unsigned long 
 
 /* Warning: These take pointers to page structs now... */
 #define mk_pte(page, pgprot)		\
-	(((page - mem_map) << PAGE_SHIFT) | pgprot_val(pgprot))
+	__pte(((page - mem_map) << PAGE_SHIFT) | pgprot_val(pgprot))
 #define page_pte_prot(page, prot)	mk_pte(page, prot)
 #define page_pte(page)			page_pte_prot(page, __pgprot(0))
 
 #define mk_pte_phys(physpage, pgprot)	(__pte((physpage) | pgprot_val(pgprot)))
-#define pte_modify(_pte, newprot) \
-	(pte_val(_pte) = ((pte_val(_pte) & _PAGE_CHG_MASK) | pgprot_val(newprot)))
+
+extern inline pte_t pte_modify(pte_t orig_pte, pgprot_t new_prot)
+{
+	pte_t __pte;
+
+	pte_val(__pte) = (pte_val(orig_pte) & _PAGE_CHG_MASK) |
+		pgprot_val(new_prot);
+
+	return __pte;
+}
 #define pmd_set(pmdp, ptep)	\
 	(pmd_val(*(pmdp)) = (__pa((unsigned long) (ptep)) >> 11UL))
 #define pgd_set(pgdp, pmdp)	\
@@ -451,10 +459,11 @@ extern __inline__ pmd_t *get_pmd_fast(void)
 	return (pmd_t *)ret;
 }
 
-extern __inline__ void free_pmd_fast(pgd_t *pmd)
+extern __inline__ void free_pmd_fast(pmd_t *pmd)
 {
-	int color = (int) (((long)pmd >> PAGE_SHIFT) & 0x1);
+	unsigned long color;
 
+	color = (((unsigned long)pmd >> PAGE_SHIFT) & 0x1UL);
 	*(unsigned long *)pmd = (unsigned long) pte_quicklist[color];
 	pte_quicklist[color] = (unsigned long *) pmd;
 	pgtable_cache_size++;

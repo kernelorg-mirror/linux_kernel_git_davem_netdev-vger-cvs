@@ -133,11 +133,6 @@ const u_char mbox_param[] = {
 						    QLOGICPTI_REQ_QUEUE_LEN)
 #define RES_QUEUE_DEPTH(in, out)	QUEUE_DEPTH(in, out, RES_QUEUE_LEN)
 
-static struct proc_dir_entry proc_scsi_qlogicpti = {
-	PROC_SCSI_QLOGICPTI, 9, "qlogicpti",
-	S_IFDIR | S_IRUGO | S_IXUGO, 2
-};
-
 static inline void qlogicpti_enable_irqs(struct qlogicpti *qpti)
 {
 	sbus_writew(SBUS_CTRL_ERIRQ | SBUS_CTRL_GENAB,
@@ -819,7 +814,7 @@ int __init qlogicpti_detect(Scsi_Host_Template *tpnt)
 	struct sbus_dev *sdev;
 	int nqptis = 0, nqptis_in_use = 0;
 
-	tpnt->proc_dir = &proc_scsi_qlogicpti;
+	tpnt->proc_name = "qlogicpti";
 	for_each_sbus(sbus) {
 		for_each_sbusdev(sdev, sbus) {
 			/* Is this a red snapper? */

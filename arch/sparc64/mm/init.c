@@ -1,4 +1,4 @@
-/*  $Id: init.c,v 1.140 1999-12-09 10:27:28 davem Exp $
+/*  $Id: init.c,v 1.141 1999-12-15 14:24:33 davem Exp $
  *  arch/sparc64/mm/init.c
  *
  *  Copyright (C) 1996-1999 David S. Miller (davem@caip.rutgers.edu)
@@ -123,7 +123,7 @@ void show_mem(void)
 	printk("Free swap:       %6dkB\n",
 	       nr_swap_pages << (PAGE_SHIFT-10));
 	printk("%ld pages of RAM\n", totalram_pages);
-	printk("%d free pages\n", nr_free_pages);
+	printk("%d free pages\n", nr_free_pages());
 	printk("%d pages in page table cache\n",pgtable_cache_size);
 #ifndef __SMP__
 	printk("%d entries in page dir cache\n",pgd_cache_size);
@@ -882,8 +882,8 @@ void __init paging_init(void)
 	/* Now can init the kernel/bad page tables. */
 	pgd_set(&swapper_pg_dir[0], swapper_pmd_dir + (shift / sizeof(pgd_t)));
 	
-	sparc64_vpte_patchme1[0] |= (init_mm.pgd[0] >> 10);
-	sparc64_vpte_patchme2[0] |= (init_mm.pgd[0] & 0x3ff);
+	sparc64_vpte_patchme1[0] |= (pgd_val(init_mm.pgd[0]) >> 10);
+	sparc64_vpte_patchme2[0] |= (pgd_val(init_mm.pgd[0]) & 0x3ff);
 	flushi((long)&sparc64_vpte_patchme1[0]);
 	
 	/* Setup bootmem... */
@@ -924,7 +924,13 @@ void __init paging_init(void)
 
 	flush_tlb_all();
 
-	free_area_init(end_pfn);
+	{
+		unsigned int zones_size[2];
+
+		zones_size[0] = (1 << 24) >> PAGE_SHIFT;
+		zones_size[1] = (end_pfn - zones_size[0]);
+		free_area_init(zones_size);
+	}
 
 	device_scan();
 }
@@ -1170,9 +1176,9 @@ void __init mem_init(void)
 	prom_printf("mem_init: Calling free_all_bootmem().\n");
 #endif
 	num_physpages = totalram_pages = free_all_bootmem();
-
+#if 0
 	free_unused_mem_map();
-
+#endif
 	max_mapnr = last_valid_pfn;
 	high_memory = __va(last_valid_pfn << PAGE_SHIFT);
 
@@ -1200,7 +1206,7 @@ void __init mem_init(void)
 #endif
 
 	printk("Memory: %uk available (%ldk kernel code, %ldk data, %ldk init) [%016lx,%016lx]\n",
-	       nr_free_pages << (PAGE_SHIFT-10),
+	       nr_free_pages() << (PAGE_SHIFT-10),
 	       codepages << (PAGE_SHIFT-10),
 	       datapages << (PAGE_SHIFT-10), 
 	       initpages << (PAGE_SHIFT-10), 
@@ -1210,7 +1216,7 @@ void __init mem_init(void)
 	 * Please keep track of things and make sure this
 	 * always matches the code in mm/page_alloc.c -DaveM
 	 */
-	i = nr_free_pages >> 7;
+	i = nr_free_pages() >> 7;
 	if (i < 48)
 		i = 48;
 	if (i > 256)
@@ -1227,14 +1233,16 @@ void free_initmem (void)
 	addr = (unsigned long)(&__init_begin);
 	for (; addr < (unsigned long)(&__init_end); addr += PAGE_SIZE) {
 		unsigned long page;
+		struct page *p;
 
 		page = (addr +
 			((unsigned long) __va(phys_base)) -
 			((unsigned long) &empty_zero_page));
+		p = mem_map + MAP_NR(page);
 
-		ClearPageReserved(mem_map + MAP_NR(page));
-		set_page_count(mem_map + MAP_NR(page), 1);
-		free_page(page);
+		ClearPageReserved(p);
+		set_page_count(p, 1);
+		__free_page(p);
 		totalram_pages++;
 		num_physpages++;
 	}
@@ -1244,7 +1252,7 @@ void si_meminfo(struct sysinfo *val)
 {
 	val->totalram = totalram_pages;
 	val->sharedram = 0;
-	val->freeram = nr_free_pages;
+	val->freeram = nr_free_pages();
 	val->bufferram = atomic_read(&buffermem_pages);
 
 	/* These are always zero on Sparc64. */

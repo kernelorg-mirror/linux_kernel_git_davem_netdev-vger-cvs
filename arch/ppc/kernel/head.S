@@ -1,7 +1,7 @@
 /*
  *  arch/ppc/kernel/head.S
  *
- *  $Id: head.S,v 1.154 1999/10/12 00:33:31 cort Exp $
+ *  $Id: head.S,v 1.155 1999/12/09 10:26:44 davem Exp $
  *
  *  PowerPC version 
  *    Copyright (C) 1995-1996 Gary Thomas (gdt@linuxppc.org)
@@ -817,6 +817,15 @@ giveup_altivec:
 	srwi	r4,r4,16
 	cmpi	0,r4,12
 	bnelr
+	
+	/* enable altivec so we can save */
+	mfmsr	r4
+	oris	r4,r4,MSR_VEC@h
+	mtmsr	r4
+
+	/* make sure our tsk pointer is valid */
+	cmpi	0,r3,0
+	beqlr
 
 	/* save altivec regs */
 	addi	r4,r3,THREAD+THREAD_VRSAVE
@@ -830,6 +839,11 @@ giveup_altivec:
 	lis	r6,MSR_VEC@h
 	andi.	r5,r5,r6
 	stw	r5,_MSR(r4)
+
+	/* we've given up the altivec - clear the pointer */
+	li	r3,0
+	lis	r4,last_task_used_altivec@h
+	stw	r3,last_task_used_altivec@l(r4)
 #endif /* CONFIG_ALTIVEC */
 	blr
 	

@@ -1,4 +1,4 @@
-/* $Id: sys_sparc32.c,v 1.122 1999-12-09 00:40:47 davem Exp $
+/* $Id: sys_sparc32.c,v 1.123 1999-12-15 14:24:19 davem Exp $
  * sys_sparc32.c: Conversion between 32bit and 64bit native syscalls.
  *
  * Copyright (C) 1997,1998 Jakub Jelinek (jj@sunsite.mff.cuni.cz)
@@ -2881,13 +2881,13 @@ static int copy_strings32(int argc, u32 * argv, struct linux_binprm *bprm)
 			page = bprm->page[pos / PAGE_SIZE];
 			new = 0;
 			if (!page) {
-				page = __get_pages(GFP_USER, 0);
+				page = alloc_page(GFP_USER);
 				bprm->page[pos / PAGE_SIZE] = page;
 				if (!page)
 					return -ENOMEM;
 				new = 1;
 			}
-			kaddr = (char *)kmap(page, KM_WRITE);
+			kaddr = (char *)kmap(page);
 
 			if (new && offset)
 				memset(kaddr, 0, offset);
@@ -2902,7 +2902,7 @@ static int copy_strings32(int argc, u32 * argv, struct linux_binprm *bprm)
 			err = copy_from_user(kaddr + offset, (char *)A(str),
 					     bytes_to_copy);
 			flush_page_to_ram(page);
-			kunmap((unsigned long)kaddr, KM_WRITE);
+			kunmap((unsigned long)kaddr);
 
 			if (err)
 				return -EFAULT;

@@ -1,5 +1,5 @@
 /*
- *  $Id: init.c,v 1.196 1999/12/01 10:44:25 davem Exp $
+ *  $Id: init.c,v 1.197 1999/12/09 10:27:00 davem Exp $
  *
  *  PowerPC version 
  *    Copyright (C) 1995-1996 Gary Thomas (gdt@linuxppc.org)
@@ -349,7 +349,7 @@ void si_meminfo(struct sysinfo *val)
 	i = max_mapnr;
 	val->totalram = 0;
 	val->sharedram = 0;
-	val->freeram = nr_free_pages << PAGE_SHIFT;
+	val->freeram = nr_free_pages();
 	val->bufferram = atomic_read(&buffermem_pages);
 	while (i-- > 0)  {
 		if (PageReserved(mem_map+i))
@@ -1217,8 +1217,6 @@ void __init paging_init(void)
 	 */
 	empty_bad_page = alloc_bootmem_pages(PAGE_SIZE);
 	empty_bad_page_table = alloc_bootmem_pages(PAGE_SIZE);
-
-	free_area_init(max_low_pfn);
 }
 
 void __init mem_init(void)

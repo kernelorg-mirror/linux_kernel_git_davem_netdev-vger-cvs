@@ -1,4 +1,4 @@
-/* $Id: zs.c,v 1.51 1999-12-01 10:46:01 davem Exp $
+/* $Id: zs.c,v 1.52 1999-12-15 14:29:20 davem Exp $
  * zs.c: Zilog serial port driver for the Sparc.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -1928,7 +1928,7 @@ int zs_open(struct tty_struct *tty, struct file * filp)
 
 static void show_serial_version(void)
 {
-	char *revision = "$Revision: 1.51 $";
+	char *revision = "$Revision: 1.52 $";
 	char *version, *p;
 
 	version = strchr(revision, ' ');
@@ -2053,7 +2053,8 @@ static struct sun_zslayout * __init get_zs(int chip)
 	if (mapped_addr != 0) {
 		return (struct sun_zslayout *) mapped_addr;
 	} else {
-		pmd_t *pmd = pgd_offset_k((unsigned long)vaddr[0]);
+		pgd_t *pgd = pgd_offset_k((unsigned long)vaddr[0]);
+		pmd_t *pmd = pmd_offset(pgd, (unsigned long)vaddr[0]);
 		pte_t *pte = pte_offset(pmd, (unsigned long)vaddr[0]);
 		unsigned long base = pte_val(*pte) & _PAGE_PADDR;
 

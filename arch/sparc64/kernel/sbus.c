@@ -1,4 +1,4 @@
-/* $Id: sbus.c,v 1.2 1999-11-23 02:10:36 davem Exp $
+/* $Id: sbus.c,v 1.3 1999-12-15 14:24:15 davem Exp $
  * sbus.c: UltraSparc SBUS controller support.
  *
  * Copyright (C) 1999 David S. Miller (davem@redhat.com)
@@ -281,8 +281,8 @@ void *sbus_alloc_consistant(struct sbus_dev *sdev, long size, u32 *dvma_addr)
 	ret = (void *) first_page;
 	npages = size >> PAGE_SHIFT;
 	while (npages--) {
-		*iopte++ = (IOPTE_VALID | IOPTE_CACHE | IOPTE_WRITE |
-			    (__pa(first_page) & IOPTE_PAGE));
+		*iopte++ = __iopte(IOPTE_VALID | IOPTE_CACHE | IOPTE_WRITE |
+				   (__pa(first_page) & IOPTE_PAGE));
 		first_page += PAGE_SIZE;
 	}
 	iommu_flush(iommu, *dvma_addr, size >> PAGE_SHIFT);
@@ -435,11 +435,11 @@ static int verify_one_map(struct scatterlist *dma_sg, struct scatterlist **__sg,
 		}
 
 		/* Verify the IOPTE points to the right page. */
-		paddr = *iopte & IOPTE_PAGE;
+		paddr = iopte_val(*iopte) & IOPTE_PAGE;
 		if ((paddr + PAGE_OFFSET) != (sgaddr & PAGE_MASK)) {
 			printk("verify_one_map: IOPTE[%08lx] maps the "
 			       "wrong page, should be [%08lx]\n",
-			       *iopte, (sgaddr & PAGE_MASK) - PAGE_OFFSET);
+			       iopte_val(*iopte), (sgaddr & PAGE_MASK) - PAGE_OFFSET);
 			retval = -nents;
 			goto out;
 		}
