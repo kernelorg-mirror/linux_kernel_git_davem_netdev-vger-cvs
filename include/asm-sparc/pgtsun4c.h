@@ -26,7 +26,7 @@
 
 #define SUN4C_PTRS_PER_PTE    64
 #define SUN4C_PTRS_PER_PMD    1
-#define SUN4C_PTRS_PER_PGD    4096
+#define SUN4C_PTRS_PER_PGD    (16*1024)
 
 /* Just any arbitrary offset to the start of the vmalloc VM area: the
  * current 8MB value just means that there will be a 8MB "hole" after the
@@ -63,15 +63,15 @@
 #define _SUN4C_MMU_MASK       0xffff0000    /* just the non-page pte bits */
 
 /* The following are for pgd/pmd's */
-#define _SUN4C_PGD_PFN_MASK   0x000fffff    /* bits to hold page tables address */
-#define _SUN4C_PGD_MMU_MASK   0xfff00000    /* pgd/pfn protection bits          */
+#define _SUN4C_PGD_PFN_MASK   0x00ffffff    /* bits to hold page tables address */
+#define _SUN4C_PGD_MMU_MASK   0xff000000    /* pgd/pfn protection bits          */
 #define _SUN4C_PGD_PAGE_SHIFT 8             /* bits to shift to obtain address  */
 
 /* We want the swapper not to swap out page tables, thus dirty and writable
  * so that the kernel can change the entries as needed. Also valid for
  * obvious reasons.
  */
-#define _SUN4C_PAGE_TABLE     (_SUN4C_PAGE_VALID | _SUN4C_PAGE_WRITE | _SUN4C_PAGE_REF | _SUN4C_PAGE_DIRTY | _SUN4C_PAGE_PRIV)
+#define _SUN4C_PAGE_TABLE     (_SUN4C_PAGE_VALID | _SUN4C_PAGE_WRITE | _SUN4C_PAGE_REF | _SUN4C_PAGE_DIRTY | _SUN4C_PAGE_PRIV | _SUN4C_PAGE_NOCACHE) /* No cache for now */
 #define _SUN4C_PAGE_CHG_MASK  (_SUN4C_PAGE_REF | _SUN4C_PAGE_DIRTY | _SUN4C_PFN_MASK)
 #define _SUN4C_PGD_CHG_MASK   (_SUN4C_PAGE_REF | _SUN4C_PAGE_DIRTY | _SUN4C_PGD_PFN_MASK)
 
@@ -79,7 +79,7 @@
 #define SUN4C_PAGE_SHARED     __pgprot(_SUN4C_PAGE_VALID | _SUN4C_PAGE_WRITE | _SUN4C_PAGE_REF)
 #define SUN4C_PAGE_COPY       __pgprot(_SUN4C_PAGE_VALID | _SUN4C_PAGE_REF | _SUN4C_PAGE_COW)
 #define SUN4C_PAGE_READONLY   __pgprot(_SUN4C_PAGE_VALID | _SUN4C_PAGE_REF)
-#define SUN4C_PAGE_KERNEL     __pgprot(_SUN4C_PAGE_VALID | _SUN4C_PAGE_WRITE | _SUN4C_PAGE_PRIV | _SUN4C_PAGE_REF | _SUN4C_PAGE_DIRTY)
+#define SUN4C_PAGE_KERNEL     __pgprot(_SUN4C_PAGE_VALID | _SUN4C_PAGE_WRITE | _SUN4C_PAGE_PRIV | _SUN4C_PAGE_REF | _SUN4C_PAGE_DIRTY | _SUN4C_PAGE_NOCACHE)
 #define SUN4C_PAGE_INVALID    __pgprot(0)
 
 #define _SUN4C_PAGE_NORMAL(x) __pgprot(_SUN4C_PAGE_VALID | _SUN4C_PAGE_REF | (x))
