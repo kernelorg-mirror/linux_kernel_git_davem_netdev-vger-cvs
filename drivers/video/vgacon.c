@@ -36,9 +36,11 @@
 
 /* KNOWN PROBLEMS/TO DO ===================================================== *
  *
- *	- monochrome attribute encoding (convert abscons <-> VGA style)
+ *	- monochrome attribute encoding (convert abscon <-> VGA style)
  *
  *	- speed up scrolling by changing the screen origin
+ *
+ *	- add support for palette, loadable fonts and VESA blanking
  *
  * KNOWN PROBLEMS/TO DO ==================================================== */
 

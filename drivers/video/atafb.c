@@ -26,8 +26,15 @@
  *                Video mode switch on Falcon now done at next VBL interrupt
  *                to avoid the annoying right shift of the screen.
  *   - 23 Sep 97: Juergen: added xres_virtual for cards like ProMST
- *                The external-part is legacy, therefore hardware-specific functions
- *                like panning/hardwarescrolling/blanking isn't supported.
+ *                The external-part is legacy, therefore hardware-specific
+ *                functions like panning/hardwarescrolling/blanking isn't
+ *				  supported.
+ *   - 29 Sep 97: Juergen: added Romans suggestion for pan_display
+ *				  (var->xoffset was changed even if no set_screen_base avail.)
+ *	 - 05 Oct 97: Juergen: extfb (PACKED_PIXEL) is FB_PSEUDOCOLOR 'cause
+ *				  we know how to set the colors
+ *				  ext_*palette: read from ext_colors (former MV300_colors)
+ *							    write to ext_colors and RAMDAC
  *
  * To do:
  *   - For the Falcon it is not possible to set random video modes on
@@ -218,7 +225,7 @@ And on the MV300 it's difficult to read out the hardware palette. So we
 just keep track of the set colors in our own array here, and use that!
 */
 
-static struct { unsigned char red,green,blue,pad; } MV300_color[256];
+static struct { unsigned char red,green,blue,pad; } ext_color[256];
 #endif /* ATAFB_EXT */
 
 
@@ -508,7 +515,7 @@ static int tt_encode_fix( struct fb_fix_screeninfo *fix,
 						  struct atari_fb_par *par )
 
 {
-	int mode, i;
+	int mode;
 
 	strcpy(fix->id,"Atari Builtin");
 	fix->smem_start = (char *)real_screen_base;
@@ -527,8 +534,6 @@ static int tt_encode_fix( struct fb_fix_screeninfo *fix,
 	fix->ypanstep=1;
 	fix->ywrapstep=0;
 	fix->line_length = 0;
-	for (i=0; i<arraysize(fix->reserved); i++)
-		fix->reserved[i]=0;
 	return 0;
 }
 
@@ -834,8 +839,6 @@ static inline int hxx_prescale(struct falcon_hw *hw)
 static int falcon_encode_fix( struct fb_fix_screeninfo *fix,
 							  struct atari_fb_par *par )
 {
-	int i;
-
 	strcpy(fix->id, "Atari Builtin");
 	fix->smem_start = (char *)real_screen_base;
 	fix->smem_len = screen_len;
@@ -859,8 +862,6 @@ static int falcon_encode_fix( struct fb_fix_screeninfo *fix,
 		fix->xpanstep = 2;
 	}
 	fix->line_length = 0;
-	for (i=0; i<arraysize(fix->reserved); i++)
-		fix->reserved[i]=0;
 	return 0;
 }
 
@@ -1784,7 +1785,7 @@ static int stste_encode_fix( struct fb_fix_screeninfo *fix,
 							 struct atari_fb_par *par )
 
 {
-	int mode, i;
+	int mode;
 
 	strcpy(fix->id,"Atari Builtin");
 	fix->smem_start = (char *)real_screen_base;
@@ -1807,8 +1808,6 @@ static int stste_encode_fix( struct fb_fix_screeninfo *fix,
 	}
 	fix->ywrapstep = 0;
 	fix->line_length = 0;
-	for (i=0; i<arraysize(fix->reserved); i++)
-		fix->reserved[i]=0;
 	return 0;
 }
 
@@ -2111,8 +2110,6 @@ static int ext_encode_fix( struct fb_fix_screeninfo *fix,
 						   struct atari_fb_par *par )
 
 {
-	int i;
-
 	strcpy(fix->id,"Unknown Extern");
 	fix->smem_start=(char *)external_addr;
 	fix->smem_len=(external_len + PAGE_SIZE -1) & PAGE_MASK;
@@ -2155,8 +2152,6 @@ static int ext_encode_fix( struct fb_fix_screeninfo *fix,
 	fix->ypanstep = 0;
 	fix->ywrapstep = 0;
 	fix->line_length = 0;
-	for (i=0; i<arraysize(fix->reserved); i++)
-		fix->reserved[i]=0;
 	return 0;
 }
 
@@ -2250,28 +2245,11 @@ static int ext_getcolreg( unsigned regno, unsigned *red,
 	if (! external_vgaiobase)
 		return 1;
 
-	switch (external_card_type) {
-	  case IS_VGA:
-	    OUTB(0x3c7, regno);
-	    DACDelay;
-	    *red=INB(0x3c9) & colmask;
-	    DACDelay;
-	    *green=INB(0x3c9) & colmask;
-	    DACDelay;
-	    *blue=INB(0x3c9) & colmask;
-	    DACDelay;
-	    return 0;
-	    
-	  case IS_MV300:
-	    *red = MV300_color[regno].red;
-	    *green = MV300_color[regno].green;
-	    *blue = MV300_color[regno].blue;
+	    *red   = ext_color[regno].red;
+	    *green = ext_color[regno].green;
+	    *blue  = ext_color[regno].blue;
 	    *transp=0;
 	    return 0;
-
-	  default:
-	    return 1;
-	  }
 }
 	
 static int ext_setcolreg( unsigned regno, unsigned red,
@@ -2282,6 +2260,10 @@ static int ext_setcolreg( unsigned regno, unsigned red,
 
 	if (! external_vgaiobase)
 		return 1;
+
+	ext_color[regno].red = red;
+	ext_color[regno].green = green;
+	ext_color[regno].blue = blue;
 
 	switch (external_card_type) {
 	  case IS_VGA:
@@ -2296,9 +2278,6 @@ static int ext_setcolreg( unsigned regno, unsigned red,
 	    return 0;
 
 	  case IS_MV300:
-	    MV300_color[regno].red = red;
-	    MV300_color[regno].green = green;
-	    MV300_color[regno].blue = blue;
 	    OUTB((MV300_reg[regno] << 2)+1, red);
 	    OUTB((MV300_reg[regno] << 2)+1, green);
 	    OUTB((MV300_reg[regno] << 2)+1, blue);
@@ -2342,17 +2321,14 @@ static void set_screen_base(unsigned long s_base)
 static int pan_display( struct fb_var_screeninfo *var,
                         struct atari_fb_par *par )
 {
-	if (!ATARIHW_PRESENT(EXTD_SHIFTER) && var->xoffset)
+	if (!fbhw->set_screen_base ||
+		(!ATARIHW_PRESENT(EXTD_SHIFTER) && var->xoffset))
 		return -EINVAL;
-	else
-		var->xoffset = up(var->xoffset, 16);
+	var->xoffset = up(var->xoffset, 16);
 	par->screen_base = screen_base +
 	        (var->yoffset * fb_display[currcon].var.xres_virtual + var->xoffset)
 	        * fb_display[currcon].var.bits_per_pixel / 8;
-	if (fbhw->set_screen_base)
-		fbhw->set_screen_base (par->screen_base);
-	else
-		return -EINVAL;
+	fbhw->set_screen_base (par->screen_base);
 	return 0;
 }
 
@@ -2493,6 +2469,7 @@ atari_fb_get_fix(struct fb_fix_screeninfo *fix, int con)
 		atari_fb_get_par(&par);
 	else
 		fbhw->decode_var(&fb_display[con].var,&par);
+	memset(fix, 0, sizeof(struct fb_fix_screeninfo));
 	return fbhw->encode_fix(fix, &par);
 }
 	

@@ -59,7 +59,6 @@
 #include <asm/amigahw.h>
 #include <asm/amigaints.h>
 #include <asm/setup.h>
-#include <asm/linux_logo.h>
 
 #define DEBUG
 
@@ -92,6 +91,12 @@
 #else
 #  define CONFIG_FB_AMIGA_AGA_ONLY
 #  define IS_AGA (1)
+#endif
+
+#ifdef DEBUG
+#  define DPRINTK(fmt, args...)	printk(KERN_DEBUG "%s: " fmt, __FUNCTION__ , ## args)
+#else
+#  define DPRINTK(fmt, args...)
 #endif
 
 /*******************************************************************************
@@ -1710,72 +1715,6 @@ static int amiga_fb_set_cursorstate(struct fb_cursorstate *state, int con)
 }
 
 
-#ifndef MODULE
-__initfunc(static int amifb_show_logo(void))
-{
-    struct amiga_fb_par *par = &currentpar;
-    int x1, x2, y, i, m, colorshift;
-    u_char *fb = (u_char *)videomemory, *p, s, t;
-
-    if (IS_AGA)
-	colorshift = 0;
-    else if (par->clk_shift == TAG_SHRES)
-	colorshift = 6;
-    else
-	colorshift = 4;
-    if (par->bpp == 8) {
-	/* 256 colors */
-	for (i = 0; i < LINUX_LOGO_COLORS; i++)
-	    ami_setcolreg(32+i, linux_logo_red[i]>>colorshift,
-	    		  linux_logo_green[i]>>colorshift,
-	    		  linux_logo_blue[i]>>colorshift, 0);
-	for (y = 0; y < 80; y++)
-	    for (x1 = 0; x1 < 10; x1++) {
-		p = fb+y*par->next_line+x1;
-		for (m = 1; m < 256; m <<= 1, p += par->next_plane) {
-		    t = 0;
-		    for (s = 0x80, x2 = 0; s; s >>= 1, x2++)
-			if (linux_logo[(y*10+x1)*8+x2] & m)
-			    t |= s;
-		    *p = t;
-		}
-	    }
-    } else if (par->bpp >= 4) {
-	/* 16 colors */
-	for (i = 0; i < 16; i++)
-	    ami_setcolreg(par->bpp == 4 ? i : 16+i,
-	    		  linux_logo16_red[i]>>colorshift,
-	    		  linux_logo16_green[i]>>colorshift,
-	    		  linux_logo16_blue[i]>>colorshift, 0);
-	for (y = 0; y < 80; y++) {
-	    for (x1 = 0; x1 < 10; x1++) {
-		p = fb+y*par->next_line+x1;
-		for (m = 1; m < 16; m <<= 1, p += par->next_plane) {
-		    t = 0;
-		    for (s = 0x80, x2 = 0; s; s >>= 1, x2++) {
-			if ((linux_logo16[(y*10+x1)*4+x2]>>4) & m)
-			    t |= s;
-			s >>= 1;
-			if (linux_logo16[(y*10+x1)*4+x2] & m)
-			    t |= s;
-		    }
-		    *p = t;
-		}
-	    }
-	    for (i = 4; i < par->bpp; i++)
-		memset(&fb[y*par->next_line+i*par->next_plane],
-		       i == 4 ? 0xff : 0x00, 10);
-	}
-    } else {
-	/* monochrome */
-	for (y = 0; y < 80; y++)
-	    memcpy(&fb[y*par->next_line], &linux_logo_bw[y*10], 10);
-    }
-    return(80/fb_display[0].fontheight+1);
-}
-#endif /* MODULE */
-
-
 	/*
 	 * Initialisation
 	 */
@@ -1957,11 +1896,6 @@ default_chipset:
 
 	/* TODO: This driver cannot be unloaded yet */
 	MOD_INC_USE_COUNT;
-
-#ifndef MODULE
-	if (!console_show_logo)
-	    console_show_logo = amifb_show_logo;
-#endif
 
 	return mem_start;
 }
@@ -2209,8 +2143,7 @@ __initfunc(static char *strtoke(char *s,const char *ct))
 static int ami_encode_fix(struct fb_fix_screeninfo *fix,
                           struct amiga_fb_par *par)
 {
-	int i;
-
+	memset(fix, 0, sizeof(struct fb_fix_screeninfo));
 	strcpy(fix->id, amiga_fb_name);
 	fix->smem_start = (char *)videomemory;
 	fix->smem_len = videomemorysize;
@@ -2236,10 +2169,6 @@ static int ami_encode_fix(struct fb_fix_screeninfo *fix,
 			fix->xpanstep = 16<<maxfmode;
 		fix->ypanstep = 1;
 	}
-
-	for (i = 0; i < arraysize(fix->reserved); i++)
-		fix->reserved[i] = 0;
-
 	return 0;
 }
 
@@ -2259,11 +2188,13 @@ static int ami_decode_var(struct fb_var_screeninfo *var,
 	 * Find a matching Pixel Clock
 	 */
 
-	for (clk_shift = TAG_SHRES; clk_shift < TAG_LORES; clk_shift++)
+	for (clk_shift = TAG_SHRES; clk_shift <= TAG_LORES; clk_shift++)
 		if (var->pixclock <= pixclock[clk_shift])
 			break;
-	if (clk_shift >= TAG_LORES)
+	if (clk_shift > TAG_LORES) {
+		DPRINTK("pixclock too high\n");
 		return -EINVAL;
+	}
 	par->clk_shift = clk_shift;
 
 	/*
@@ -2281,14 +2212,27 @@ static int ami_decode_var(struct fb_var_screeninfo *var,
 
 	par->bpp = var->bits_per_pixel;
 	if (!var->nonstd) {
-		if (par->bpp <= 0 || par->bpp > maxdepth[clk_shift])
+		if (par->bpp < 1)
+			par->bpp = 1;
+		if (par->bpp > maxdepth[clk_shift]) {
+			DPRINTK("invalid bpp\n");
 			return -EINVAL;
+		}
 	} else if (var->nonstd == FB_NONSTD_HAM) {
-		if (par->bpp != 6)
-			if (par->bpp != 8 || !IS_AGA)
+		if (par->bpp < 6)
+			par->bpp = 6;
+		if (par->bpp != 6) {
+			if (par->bpp < 8)
+				par->bpp = 8;
+			if (par->bpp != 8 || !IS_AGA) {
+				DPRINTK("invalid bpp for ham mode\n");
 				return -EINVAL;
-	} else
+			}
+		}
+	} else {
+		DPRINTK("unknown nonstd mode\n");
 		return -EINVAL;
+	}
 
 	/*
 	 * FB_VMODE_SMOOTH_XPAN will be cleared, if one of the folloing
@@ -2304,11 +2248,14 @@ static int ami_decode_var(struct fb_var_screeninfo *var,
 			line_shift = 1;
 			break;
 		case FB_VMODE_DOUBLE:
-			if (!IS_AGA)
+			if (!IS_AGA) {
+				DPRINTK("double mode only possible with aga\n");
 				return -EINVAL;
+			}
 			line_shift = 2;
 			break;
 		default:
+			DPRINTK("unknown video mode\n");
 			return -EINVAL;
 			break;
 	}
@@ -2333,11 +2280,19 @@ static int ami_decode_var(struct fb_var_screeninfo *var,
 			par->diwstop_h += mod4(var->hsync_len);
 		else
 			par->diwstop_h = down4(par->diwstop_h);
+
 		par->diwstrt_h = par->diwstop_h - xres_n;
 		par->diwstop_v = par->vtotal-((var->lower_margin-var->vsync_len)<<line_shift);
 		par->diwstrt_v = par->diwstop_v - yres_n;
-		if (par->diwstop_h >= par->htotal+8 || par->diwstop_v > par->vtotal)
+		if (par->diwstop_h >= par->htotal+8) {
+			DPRINTK("invalid diwstop_h\n");
 			return -EINVAL;
+		}
+		if (par->diwstop_v > par->vtotal) {
+			DPRINTK("invaild diwstop_v\n");
+			return -EINVAL;
+		}
+
 		if (!IS_OCS) {
 			/* Initialize sync with some reasonable values for pwrsave */
 			par->hsstrt = 160;
@@ -2352,12 +2307,18 @@ static int ami_decode_var(struct fb_var_screeninfo *var,
 		}
 		if (par->vtotal > (PAL_VTOTAL+NTSC_VTOTAL)/2) {
 			/* PAL video mode */
-			if (par->htotal != PAL_HTOTAL)
+			if (par->htotal != PAL_HTOTAL) {
+				DPRINTK("htotal invalid for pal\n");
 				return -EINVAL;
-			if (par->diwstrt_h < PAL_DIWSTRT_H)
+			}
+			if (par->diwstrt_h < PAL_DIWSTRT_H) {
+				DPRINTK("diwstrt_h too low for pal\n");
 				return -EINVAL;
-			if (par->diwstrt_v < PAL_DIWSTRT_V)
+			}
+			if (par->diwstrt_v < PAL_DIWSTRT_V) {
+				DPRINTK("diwstrt_v too low for pal\n");
 				return -EINVAL;
+			}
 			hrate = 15625;
 			vrate = 50;
 			if (!IS_OCS) {
@@ -2367,19 +2328,27 @@ static int ami_decode_var(struct fb_var_screeninfo *var,
 			           AMIGAHW_PRESENT(AGNUS_HR_NTSC)) {
 				par->beamcon0 = BMC0_PAL;
 				par->hsstop = 1;
-			} else if (amiga_vblank != 50)
+			} else if (amiga_vblank != 50) {
+				DPRINTK("pal not supported by this chipset\n");
 				return -EINVAL;
+			}
 		} else {
 			/* NTSC video mode
 			 * In the AGA chipset seems to be hardware bug with BPC3_BRDRBLNK
 			 * and NTSC activated, so than better let diwstop_h <= 1812
 			 */
-			if (par->htotal != NTSC_HTOTAL)
+			if (par->htotal != NTSC_HTOTAL) {
+				DPRINTK("htotal invalid for ntsc\n");
 				return -EINVAL;
-			if (par->diwstrt_h < NTSC_DIWSTRT_H)
+			}
+			if (par->diwstrt_h < NTSC_DIWSTRT_H) {
+				DPRINTK("diwstrt_h too low for ntsc\n");
 				return -EINVAL;
-			if (par->diwstrt_v < NTSC_DIWSTRT_V)
+			}
+			if (par->diwstrt_v < NTSC_DIWSTRT_V) {
+				DPRINTK("diwstrt_v too low for ntsc\n");
 				return -EINVAL;
+			}
 			hrate = 15750;
 			vrate = 60;
 			if (!IS_OCS) {
@@ -2389,13 +2358,17 @@ static int ami_decode_var(struct fb_var_screeninfo *var,
 			           AMIGAHW_PRESENT(AGNUS_HR_NTSC)) {
 				par->beamcon0 = 0;
 				par->hsstop = 1;
-			} else if (amiga_vblank != 60)
+			} else if (amiga_vblank != 60) {
+				DPRINTK("ntsc not supported by this chipset\n");
 				return -EINVAL;
+			}
 		}
 		if (IS_OCS) {
 			if (par->diwstrt_h >= 1024 || par->diwstop_h < 1024 ||
-			    par->diwstrt_v >=  512 || par->diwstop_v <  256)
+			    par->diwstrt_v >=  512 || par->diwstop_v <  256) {
+				DPRINTK("invalid position for display on ocs\n");
 				return -EINVAL;
+			}
 		}
 	} else if (!IS_OCS) {
 		/* Programmable video mode */
@@ -2418,8 +2391,14 @@ static int ami_decode_var(struct fb_var_screeninfo *var,
 		par->diwstrt_v = par->diwstop_v - yres_n;
 		par->vbstop = par->diwstrt_v - 2;
 		par->vbstrt = par->diwstop_v - 2;
-		if (par->vtotal > 2048 || par->htotal > 2048)
+		if (par->vtotal > 2048) {
+			DPRINTK("vtotal too high\n");
 			return -EINVAL;
+		}
+		if (par->htotal > 2048) {
+			DPRINTK("htotal too high\n");
+			return -EINVAL;
+		}
 		par->bplcon3 |= BPC3_EXTBLKEN;
 		par->beamcon0 = BMC0_HARDDIS | BMC0_VARVBEN | BMC0_LOLDIS |
 		                BMC0_VARVSYEN | BMC0_VARHSYEN | BMC0_VARBEAMEN |
@@ -2433,8 +2412,10 @@ static int ami_decode_var(struct fb_var_screeninfo *var,
 		hrate = (amiga_masterclock+par->htotal/2)/par->htotal;
 		vrate = div2(par->vtotal) * par->htotal;
 		vrate = (amiga_masterclock+vrate/2)/vrate;
-	} else
+	} else {
+		DPRINTK("only broadcast modes possible for ocs\n");
 		return -EINVAL;
+	}
 
 	/*
 	 * Checking the DMA timing
@@ -2450,8 +2431,10 @@ static int ami_decode_var(struct fb_var_screeninfo *var,
 
 	fsize = ((maxfmode+clk_shift <= 1) ? fconst : 64);
 	fstrt = downx(fconst, par->diwstrt_h-4) - fsize;
-	if (fstrt < min_fstrt)
+	if (fstrt < min_fstrt) {
+		DPRINTK("fetch start too low\n");
 		return -EINVAL;
+	}
 
 	/*
 	 * smallest window start value where smooth scrolling is possible
@@ -2469,8 +2452,10 @@ static int ami_decode_var(struct fb_var_screeninfo *var,
 		par->vmode &= ~FB_VMODE_SMOOTH_XPAN;
 
 	fsize = upx(fconst, xres_n);
-	if (fstrt + fsize > maxfetchstop)
+	if (fstrt + fsize > maxfetchstop) {
+		DPRINTK("fetch stop too high\n");
 		return -EINVAL;
+	}
 
 	if (maxfmode + clk_shift <= 1) {
 		fsize = up64(xres_n + fconst - 1);
@@ -2478,8 +2463,10 @@ static int ami_decode_var(struct fb_var_screeninfo *var,
 			par->vmode &= ~FB_VMODE_SMOOTH_XPAN;
 
 		fsize = up64(xres_n);
-		if (min_fstrt + fsize - 64 > maxfetchstop)
+		if (min_fstrt + fsize - 64 > maxfetchstop) {
+			DPRINTK("fetch size too high\n");
 			return -EINVAL;
+		}
 
 		fsize -= 64;
 	} else
@@ -2499,13 +2486,17 @@ static int ami_decode_var(struct fb_var_screeninfo *var,
 	if (amifb_ilbm) {
 		par->next_plane = div8(upx(16<<maxfmode, par->vxres));
 		par->next_line = par->bpp*par->next_plane;
-		if (par->next_line * par->vyres > videomemorysize)
+		if (par->next_line * par->vyres > videomemorysize) {
+			DPRINTK("too few video mem\n");
 			return -EINVAL;
+		}
 	} else {
 		par->next_line = div8(upx(16<<maxfmode, par->vxres));
 		par->next_plane = par->vyres*par->next_line;
-		if (par->next_plane * par->bpp > videomemorysize)
+		if (par->next_plane * par->bpp > videomemorysize) {
+			DPRINTK("too few video mem\n");
 			return -EINVAL;
+		}
 	}
 
 	/*
@@ -2555,8 +2546,10 @@ static int ami_decode_var(struct fb_var_screeninfo *var,
 	par->crsr.spot_x = par->crsr.spot_y = 0;
 	par->crsr.height = par->crsr.width = 0;
 
-	if (hrate < hfmin || hrate > hfmax || vrate < vfmin || vrate > vfmax)
+	if (hrate < hfmin || hrate > hfmax || vrate < vfmin || vrate > vfmax) {
+		DPRINTK("mode doesn't fit for monitor\n");
 		return -EINVAL;
+	}
 
 	return 0;
 }

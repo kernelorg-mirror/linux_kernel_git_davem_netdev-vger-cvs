@@ -1,5 +1,5 @@
 /*
- *  linux/drivers/fb/vfb.c -- Virtual frame buffer device
+ *  linux/drivers/video/vfb.c -- Virtual frame buffer device
  *
  *	Copyright (C) 1997 Geert Uytterhoeven
  *
@@ -461,6 +461,7 @@ static u_long get_line_length(int xres_virtual, int bpp)
 static void vfb_encode_fix(struct fb_fix_screeninfo *fix,
 			   struct fb_var_screeninfo *var)
 {
+    memset(fix, 0, sizeof(struct fb_fix_screeninfo));
     strcpy(fix->id, virtual_fb_name);
     fix->smem_start = (caddr_t)videomemory;
     fix->smem_len = videomemorysize;
@@ -483,7 +484,6 @@ static void vfb_encode_fix(struct fb_fix_screeninfo *fix,
     fix->xpanstep = 1;
     fix->ypanstep = 1;
     fix->line_length = get_line_length(var->xres_virtual, var->bits_per_pixel);
-    memset(fix->reserved, 0, sizeof(fix->reserved));
 }
 
 static void set_color_bitfields(struct fb_var_screeninfo *var)

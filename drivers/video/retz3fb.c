@@ -37,7 +37,6 @@
 #include <asm/system.h>
 #include <asm/irq.h>
 #include <asm/pgtable.h>
-#include <asm/linux_logo.h>
 
 #include "retz3fb.h"
 
@@ -1481,36 +1480,6 @@ __initfunc(void retz3_video_setup(char *options, int *ints))
 }
 
 
-#ifndef MODULE
-__initfunc(static int retz3_show_logo(void))
-{
-	struct retz3_fb_par *par = &current_par;
-	short i;
-	unsigned int next_line;
-	unsigned char *p = (unsigned char *)z3_fbmem;
-
-	next_line = (par->xres_vir * par->bpp / 8);
-
-	if (par->bpp == 8) {
-		for (i = 0; i < LINUX_LOGO_COLORS; i++) {
-			retz3_setcolreg(32 + i,
-					linux_logo_red[i],
-					linux_logo_green[i],
-					linux_logo_blue[i],
-					0);
-		}
-#if 0
-		(*fbinfo [0].loadcmap)(&fbinfo [0], 0, linux_logo_colors + 32);
-#endif
-		for (i = 0; i < 80; i++, p += next_line){
-			memcpy (p, linux_logo + 80 * i, 80);
-		}
-	}
-
-	return(80/fb_display[0].fontheight + 1);
-}
-#endif
-
 /*
  *    Initialization
  */
@@ -1583,10 +1552,6 @@ __initfunc(unsigned long retz3_fb_init(unsigned long mem_start))
 	/* TODO: This driver cannot be unloaded yet */
 	MOD_INC_USE_COUNT;
 
-#ifndef MODULE
-	if (!console_show_logo)
-		console_show_logo = retz3_show_logo;
-#endif
 	return mem_start;
 }
 

@@ -19,11 +19,17 @@ LX_OBJS  :=
 MX_OBJS  :=
 MOD_LIST_NAME := VIDEO_MODULES
 
-# Frame buffer devices
+# Frame Buffer Console
 
 ifeq ($(CONFIG_FB),y)
   L_OBJS += fonts.o font_8x8.o font_8x16.o pearl_8x8.o
   LX_OBJS += fbcon.o fbcmap.o
+endif
+
+# Frame buffer devices
+
+ifeq ($(CONFIG_APOLLO),y)
+L_OBJS += dn_fb.o
 endif
 
 ifeq ($(CONFIG_FB_AMIGA),y)
@@ -66,12 +72,20 @@ else
   endif
 endif
 
+ifeq ($(CONFIG_FB_OPEN_FIRMWARE),y)
+L_OBJS += offb.o
+endif
+
 ifeq ($(CONFIG_FB_MACH64),y)
 L_OBJS += mach64fb.o
 else
   ifeq ($(CONFIG_FB_MACH64),m)
   M_OBJS += mach64fb.o
   endif
+endif
+
+ifeq ($(CONFIG_FB_TGA),y)
+L_OBJS += tgafb.o
 endif
 
 # Low level drivers
@@ -164,8 +178,16 @@ else
   endif
 endif
 
+# GSP Console
+
 ifdef CONFIG_AMIGA_GSP
 L_OBJS := $(L_OBJS) gspcon.o gspcore.o
+endif
+
+# VGA Console
+
+ifdef CONFIG_VGA_CONSOLE
+L_OBJS := $(L_OBJS) vgacon.o
 endif
 
 include $(TOPDIR)/Rules.make

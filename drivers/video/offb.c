@@ -39,7 +39,7 @@ static char offb_name[16] = "OFfb ";
 static volatile unsigned char *unknown_cmap_adr = NULL;
 static volatile unsigned char *unknown_cmap_data = NULL;
 
-static struct fb_fix_screeninfo fb_fix;
+static struct fb_fix_screeninfo fb_fix = { 0, };
 static struct fb_var_screeninfo fb_var = { 0, };
 
 
@@ -66,10 +66,10 @@ static int offb_ioctl(struct inode *inode, struct file *file, u_int cmd,
      */
 
 unsigned long offb_init(unsigned long mem_start);
-static int vfbcon_switch(int con);
-static int vfbcon_updatevar(int con);
-static void vfbcon_blank(int blank);
-static int vfbcon_setcmap(struct fb_cmap *cmap, int con);
+static int offbcon_switch(int con);
+static int offbcon_updatevar(int con);
+static void offbcon_blank(int blank);
+static int offbcon_setcmap(struct fb_cmap *cmap, int con);
 
 
     /*
@@ -138,13 +138,32 @@ static int offb_get_var(struct fb_var_screeninfo *var, int con)
 
 static int offb_set_var(struct fb_var_screeninfo *var, int con)
 {
+    struct display *display;
+    int oldbpp = -1, err;
+
+    if (con >= 0)
+	display = &fb_display[con];
+    else
+	display = &disp;	/* used during initialization */
+
     if (var->xres > fb_var.xres || var->yres > fb_var.yres ||
 	var->xres_virtual > fb_var.xres_virtual ||
 	var->yres_virtual > fb_var.yres_virtual ||
 	var->bits_per_pixel > fb_var.bits_per_pixel ||
-	var->nonstd || var->vmode != FB_VMODE_NONINTERLACED)
+	var->nonstd ||
+	(var->vmode & FB_VMODE_MASK) != FB_VMODE_NONINTERLACED)
 	return -EINVAL;
     memcpy(var, &fb_var, sizeof(fb_var));
+
+    if ((var->activate & FB_ACTIVATE_MASK) == FB_ACTIVATE_NOW) {
+	oldbpp = display->var.bits_per_pixel;
+	display->var = *var;
+    }
+    if (oldbpp != var->bits_per_pixel) {
+	if ((err = fb_alloc_cmap(&display->cmap, 0, 0)))
+	    return err;
+	do_install_cmap(con);
+    }
     return 0;
 }
 
@@ -283,10 +302,10 @@ __initfunc(unsigned long offb_init(unsigned long mem_start))
     fb_var.activate = 0;
     fb_var.height = fb_var.width = -1;
     fb_var.accel = FB_ACCEL_NONE;
-    fb_var.pixclock = 1;
-    fb_var.left_margin = fb_var.right_margin = 0;
-    fb_var.upper_margin = fb_var.lower_margin = 0;
-    fb_var.hsync_len = fb_var.vsync_len = 0;
+    fb_var.pixclock = 10000;
+    fb_var.left_margin = fb_var.right_margin = 16;
+    fb_var.upper_margin = fb_var.lower_margin = 16;
+    fb_var.hsync_len = fb_var.vsync_len = 8;
     fb_var.sync = 0;
     fb_var.vmode = FB_VMODE_NONINTERLACED;
 
@@ -313,21 +332,23 @@ __initfunc(unsigned long offb_init(unsigned long mem_start))
     fb_info.disp = &disp;
     fb_info.fontname[0] = '\0';
     fb_info.changevar = NULL;
-    fb_info.switch_con = &vfbcon_switch;
-    fb_info.updatevar = &vfbcon_updatevar;
-    fb_info.blank = &vfbcon_blank;
-    fb_info.setcmap = &vfbcon_setcmap;
+    fb_info.switch_con = &offbcon_switch;
+    fb_info.updatevar = &offbcon_updatevar;
+    fb_info.blank = &offbcon_blank;
+    fb_info.setcmap = &offbcon_setcmap;
 
     err = register_framebuffer(&fb_info);
     if (err < 0)
 	return mem_start;
+
+    offb_set_var(&fb_var, -1);
 
     printk("Open Firmware frame buffer device on %s\n", dp->full_name);
     return mem_start;
 }
 
 
-static int vfbcon_switch(int con)
+static int offbcon_switch(int con)
 {
     /* Do we have to save the colormap? */
     if (fb_display[currcon].cmap.len)
@@ -344,7 +365,7 @@ static int vfbcon_switch(int con)
      *  Update the `var' structure (called by fbcon.c)
      */
 
-static int vfbcon_updatevar(int con)
+static int offbcon_updatevar(int con)
 {
     /* Nothing */
     return 0;
@@ -354,7 +375,7 @@ static int vfbcon_updatevar(int con)
      *  Blank the display.
      */
 
-static void vfbcon_blank(int blank)
+static void offbcon_blank(int blank)
 {
     /* Nothing */
 }
@@ -363,7 +384,7 @@ static void vfbcon_blank(int blank)
      *  Set the colormap
      */
 
-static int vfbcon_setcmap(struct fb_cmap *cmap, int con)
+static int offbcon_setcmap(struct fb_cmap *cmap, int con)
 {
     return(offb_set_cmap(cmap, 1, con));
 }

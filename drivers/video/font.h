@@ -1,5 +1,5 @@
 /*
- *  asm-m68k/font.h -- `Soft' font definitions
+ *  font.h -- `Soft' font definitions
  *
  *  Created 1995 by Geert Uytterhoeven
  *
@@ -8,8 +8,8 @@
  *  for more details.
  */
 
-#ifndef _ASM_M68K_FONT_H_
-#define _ASM_M68K_FONT_H_
+#ifndef _FONT_H_
+#define _FONT_H_
 
 #include <linux/types.h>
 
@@ -32,4 +32,4 @@ extern void getdefaultfont(int xres, int yres, char *name[], int *width,
 /* Max. length for the name of a predefined font */
 #define MAX_FONT_NAME	32
 
-#endif /* _ASM_M68K_FONT_H_ */
+#endif /* _FONT_H_ */

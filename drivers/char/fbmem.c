@@ -27,7 +27,9 @@
 #include <linux/kerneld.h>
 #endif
 
+#ifdef __mc68000__
 #include <asm/setup.h>
+#endif
 #include <asm/uaccess.h>
 #include <asm/page.h>
 #include <asm/pgtable.h>
@@ -51,6 +53,7 @@ extern unsigned long clgen_fb_init(unsigned long mem_start);
 extern void clgen_video_setup(char *options, int *ints);
 extern unsigned long virtual_fb_init(unsigned long mem_start);
 extern void vfb_video_setup(char *options, int *ints);
+extern unsigned long offb_init(unsigned long mem_start);
 extern unsigned long Mach64_fb_init(unsigned long mem_start);
 extern void Mach64_video_setup(char *options, int *ints);
 extern void resolver_video_setup(char *options, int *ints);
@@ -79,6 +82,9 @@ static struct {
 #endif
 #ifdef CONFIG_FB_VIRTUAL
 	{ "vfb", virtual_fb_init, vfb_video_setup },
+#endif
+#ifdef CONFIG_FB_OPEN_FIRMWARE
+	{ "offb", offb_init, NULL },
 #endif
 #ifdef CONFIG_GSP_RESOLVER
 	/* Not a real frame buffer device... */
@@ -233,7 +239,7 @@ fb_ioctl(struct inode *inode, struct file *file, unsigned int cmd,
 	case FBIOGET_VSCREENINFO:
 		fbidx=GET_FB_IDX(inode->i_rdev);
 		vidx=GET_FB_VAR_IDX(inode->i_rdev);
-		if (! vidx) /* ask device driver for current */ {
+		if (! vidx) {	/* ask device driver for current */
 			if ((i = fb->fb_get_var(&var, PROC_CONSOLE())))
 				return i;
 		} else
@@ -333,10 +339,13 @@ fb_mmap(struct file *file, struct vm_area_struct * vma)
 	}
 	if ((vma->vm_end - vma->vm_start + vma->vm_offset) > len)
 		return -EINVAL;
-	vma->vm_offset += __pa(start);
+#ifndef __powerpc__
+	start = (unsigned char *)__pa(start);
+#endif
+	vma->vm_offset += (unsigned long)start;
 	if (vma->vm_offset & ~PAGE_MASK)
 		return -ENXIO;
-#ifdef __mc68000__
+#if defined(__mc68000__)
 	if (CPU_IS_020_OR_030)
 		pgprot_val(vma->vm_page_prot) |= _PAGE_NOCACHE030;
 	if (CPU_IS_040_OR_060) {
@@ -344,6 +353,8 @@ fb_mmap(struct file *file, struct vm_area_struct * vma)
 		/* Use no-cache mode, serialized */
 		pgprot_val(vma->vm_page_prot) |= _PAGE_NOCACHE_S;
 	}
+#elif defined(__powerpc__)
+	pgprot_val(vma->vm_page_prot) |= _PAGE_NO_CACHE|_PAGE_GUARDED;
 #else
 #warning What do we have to do here??
 #endif

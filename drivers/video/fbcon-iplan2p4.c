@@ -207,7 +207,7 @@ static int open_iplan2p4(struct display *p)
 	return -EINVAL;
 
     p->next_line = p->var.xres_virtual>>1;
-    p->next_plane = 0;
+    p->next_plane = 2;
     MOD_INC_USE_COUNT;
     return 0;
 }

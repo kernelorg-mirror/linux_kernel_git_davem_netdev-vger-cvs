@@ -1,6 +1,5 @@
-
 /*
- * arch/m68k/console/fonts.c -- `Soft' font definitions
+ * linux/drivers/video/fonts.c -- `Soft' font definitions
  *
  *    Created 1995 by Geert Uytterhoeven
  *
@@ -12,8 +11,10 @@
 
 #include <linux/types.h>
 #include <linux/string.h>
+#ifdef __mc68000__
 #include <asm/setup.h>
-#include <asm/font.h>
+#endif
+#include "font.h"
 
 
    /*
@@ -92,9 +93,13 @@ void getdefaultfont(int xres, int yres, char *name[], int *width, int *height,
 {
     int i;
     
-    if (yres < 400)
-	i = MACH_IS_AMIGA ? PEARL8x8_IDX : VGA8x8_IDX;
-    else
+    if (yres < 400) {
+	i = VGA8x8_IDX;
+#ifdef CONFIG_AMIGA
+	if (MACH_IS_AMIGA)
+	    i = PEARL8x8_IDX;
+#endif
+    } else
 	i = VGA8x16_IDX;
 
     if (name)
