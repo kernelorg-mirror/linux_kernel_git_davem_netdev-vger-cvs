@@ -166,9 +166,8 @@ static __inline__ void kill_sk_now(struct sock *sk)
 	/* No longer exists. */
 	del_from_prot_sklist(sk);
 
-	/* This is gross, but needed for SOCK_PACKET -DaveM */
-	if(sk->prot->unhash)
-		sk->prot->unhash(sk);
+	/* Remove from protocol hash chains. */
+	sk->prot->unhash(sk);
 
 	if(sk->opt)
 		kfree(sk->opt);
@@ -411,9 +410,8 @@ static int inet_create(struct socket *sock, int protocol)
 		 */
 		sk->dummy_th.source = ntohs(sk->num);
 
-		/* This is gross, but needed for SOCK_PACKET -DaveM */
-		if(sk->prot->hash)
-			sk->prot->hash(sk);
+		/* Add to protocol hash chains. */
+		sk->prot->hash(sk);
 		add_to_prot_sklist(sk);
 	}
 
@@ -493,7 +491,7 @@ static int inet_bind(struct socket *sock, struct sockaddr *uaddr, int addr_len)
 	unsigned short snum;
 	int chk_addr_ret;
 
-	/* If the socket has its own bind function then use it. (RAW and PACKET) */
+	/* If the socket has its own bind function then use it. (RAW) */
 	if(sk->prot->bind)
 		return sk->prot->bind(sk, uaddr, addr_len);
 		
