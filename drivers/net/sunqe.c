@@ -1,4 +1,4 @@
-/* $Id: sunqe.c,v 1.42 2000-02-09 11:15:42 davem Exp $
+/* $Id: sunqe.c,v 1.43 2000-02-09 21:11:19 davem Exp $
  * sunqe.c: Sparc QuadEthernet 10baseT SBUS card driver.
  *          Once again I am out to prove that every ethernet
  *          controller out there can be most efficiently programmed
@@ -455,6 +455,8 @@ static void qe_rx(struct sunqe *qep)
 		printk(KERN_NOTICE "%s: Memory squeeze, deferring packet.\n", qep->dev->name);
 }
 
+static void qe_tx_reclaim(struct sunqe *qep);
+
 /* Interrupts for all QE's get filtered out via the QEC master controller,
  * so we just run through each qe and check to see who is signaling
  * and thus needs to be serviced.
@@ -479,6 +481,19 @@ static void qec_interrupt(int irq, void *dev_id, struct pt_regs *regs)
 			}
 			if (qe_status & CREG_STAT_RXIRQ)
 				qe_rx(qep);
+			if (test_bit(LINK_STATE_XOFF, &qep->dev->state) &&
+			    (qe_status & CREG_STAT_TXIRQ)) {
+				spin_lock(&qep->lock);
+				qe_tx_reclaim(qep);
+				if (TX_BUFFS_AVAIL(qep) > 0) {
+					/* Wake net queue and return to
+					 * lazy tx reclaim.
+					 */
+					netif_wake_queue(qep->dev);
+					sbus_writel(1, qep->qcregs + CREG_TIMASK);
+				}
+				spin_unlock(&qep->lock);
+			}
 	next:
 		}
 		qec_status >>= 4;
@@ -510,7 +525,9 @@ static int qe_close(struct net_device *dev)
 	return 0;
 }
 
-/* Reclaim TX'd frames from the ring. */
+/* Reclaim TX'd frames from the ring.  This must always run under
+ * the IRQ protected qep->lock.
+ */
 static void qe_tx_reclaim(struct sunqe *qep)
 {
 	struct qe_txd *txbase = &qep->qe_block->qe_txd[0];
@@ -529,12 +546,19 @@ static void qe_tx_reclaim(struct sunqe *qep)
 static void qe_tx_timeout(struct net_device *dev)
 {
 	struct sunqe *qep = (struct sunqe *) dev->priv;
+	int tx_full;
+
+	spin_lock_irq(&qep->lock);
 
 	/* Try to reclaim, if that frees up some tx
 	 * entries, we're fine.
 	 */
 	qe_tx_reclaim(qep);
-	if (TX_BUFFS_AVAIL(qep) > 0)
+	tx_full = TX_BUFFS_AVAIL(qep) <= 0;
+
+	spin_unlock_irq(&qep->lock);
+
+	if (! tx_full)
 		goto out;
 
 	printk(KERN_ERR "%s: transmit timed out, resetting\n", dev->name);
@@ -552,6 +576,8 @@ static int qe_start_xmit(struct sk_buff *skb, struct net_device *dev)
 	__u32 txbuf_dvma, qbufs_dvma = qep->buffers_dvma;
 	unsigned char *txbuf;
 	int len, entry;
+
+	spin_lock_irq(&qep->lock);
 
 	qe_tx_reclaim(qep);
 
@@ -579,16 +605,18 @@ static int qe_start_xmit(struct sk_buff *skb, struct net_device *dev)
 	qep->net_stats.tx_packets++;
 	qep->net_stats.tx_bytes += len;
 
-	dev_kfree_skb(skb);
-
-	/* XXX This desperately needs to be fixed.  What we should
-	 * XXX do here is reprogram the xmitter to interrupt us
-	 * XXX on any tx completion event, then once such an
-	 * XXX event gets the queue going again we can disable
-	 * XXX that interrupt and go back to the lazy reclaim scheme. -DaveM
-	 */
-	if (TX_BUFFS_AVAIL(qep) <= 0)
+	if (TX_BUFFS_AVAIL(qep) <= 0) {
+		/* Halt the net queue and enable tx interrupts.
+		 * When the tx queue empties the tx irq handler
+		 * will wake up the queue and return us back to
+		 * the lazy tx reclaim scheme.
+		 */
 		netif_stop_queue(dev);
+		sbus_writel(0, qep->qcregs + CREG_TIMASK);
+	}
+	spin_unlock_irq(&qep->lock);
+
+	dev_kfree_skb(skb);
 
 	return 0;
 }
@@ -724,6 +752,7 @@ static int __init qec_ether_init(struct net_device *dev, struct sbus_dev *sdev)
 	qe_devs[0] = dev;
 	qeps[0] = (struct sunqe *) dev->priv;
 	qeps[0]->channel = 0;
+	spin_lock_init(&qeps[0]->lock);
 	for (j = 0; j < 6; j++)
 		qe_devs[0]->dev_addr[j] = idprom->id_ethaddr[j];
 

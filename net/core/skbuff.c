@@ -4,7 +4,7 @@
  *	Authors:	Alan Cox <iiitac@pyr.swan.ac.uk>
  *			Florian La Roche <rzsfl@rz.uni-sb.de>
  *
- *	Version:	$Id: skbuff.c,v 1.65 2000-02-09 11:16:34 davem Exp $
+ *	Version:	$Id: skbuff.c,v 1.66 2000-02-09 21:11:30 davem Exp $
  *
  *	Fixes:	
  *		Alan Cox	:	Fixed the worst of the load balancer bugs.
@@ -61,16 +61,6 @@
 #include <asm/uaccess.h>
 #include <asm/system.h>
 
-/*
- *	Resource tracking variables
- */
-
-static atomic_t net_skbcount = ATOMIC_INIT(0);
-static atomic_t net_allocs = ATOMIC_INIT(0);
-static atomic_t net_fails  = ATOMIC_INIT(0);
-
-extern atomic_t ip_frag_mem;
-
 int sysctl_hot_list_len = 128;
 
 static kmem_cache_t *skbuff_head_cache;
@@ -98,20 +88,6 @@ void skb_under_panic(struct sk_buff *skb, int sz, void *here)
         printk("skput:under: %p:%d put:%d dev:%s",
                 here, skb->len, sz, skb->dev ? skb->dev->name : "<NULL>");
 	*(int*)0 = 0;
-}
-
-void show_net_buffers(void)
-{
-	printk("Networking buffers in use          : %u\n",
-	       atomic_read(&net_skbcount));
-	printk("Total network buffer allocations   : %u\n",
-	       atomic_read(&net_allocs));
-	printk("Total failed network buffer allocs : %u\n",
-	       atomic_read(&net_fails));
-#ifdef CONFIG_INET
-	printk("IP fragment buffer size            : %u\n",
-	       atomic_read(&ip_frag_mem));
-#endif	
 }
 
 static __inline__ struct sk_buff *skb_head_from_pool(void)
@@ -182,16 +158,8 @@ struct sk_buff *alloc_skb(unsigned int size,int gfp_mask)
 	if (data == NULL)
 		goto nodata;
 
-	/* Note that this counter is useless now - you can just look in the
-	 * skbuff_head entry in /proc/slabinfo. We keep it only for emergency
-	 * cases.
-	 */
-	atomic_inc(&net_allocs);
-
 	/* XXX: does not include slab overhead */ 
 	skb->truesize = size + sizeof(struct sk_buff);
-
-	atomic_inc(&net_skbcount);
 
 	/* Load the data pointers. */
 	skb->head = data;
@@ -211,7 +179,6 @@ struct sk_buff *alloc_skb(unsigned int size,int gfp_mask)
 nodata:
 	skb_head_to_pool(skb);
 nohead:
-	atomic_inc(&net_fails);
 	return NULL;
 }
 
@@ -257,7 +224,6 @@ void kfree_skbmem(struct sk_buff *skb)
 		kfree(skb->head);
 
 	skb_head_to_pool(skb);
-	atomic_dec(&net_skbcount);
 }
 
 /*
@@ -307,8 +273,6 @@ struct sk_buff *skb_clone(struct sk_buff *skb, int gfp_mask)
 	atomic_inc(skb_datarefp(skb));
 	skb->cloned = 1;
        
-	atomic_inc(&net_allocs);
-	atomic_inc(&net_skbcount);
 	dst_clone(n->dst);
 	n->rx_dev = NULL;
 	n->cloned = 1;

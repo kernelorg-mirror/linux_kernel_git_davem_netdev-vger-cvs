@@ -245,17 +245,11 @@ static unsigned char sunkbd_clickp;
 
 /* Due to sun_kbd_init() being called before rs_init(), and sun_kbd_init() doing:
  *
- *	init_bh(KEYBOARD_BH, kbd_bh);
- *	mark_bh(KEYBOARD_BH);
+ *	tasklet_enable(&keyboard_tasklet);
+ *	tasklet_schedule(&keyboard_tasklet);
  *
  * this might well be called before some driver has claimed interest in
  * handling the keyboard input/output. So we need to assign an initial nop.
- *
- * Otherwise this would lead to the following (DaveM might want to look at):
- *
- *	sparc64_dtlb_refbit_catch(),
- *	do_sparc64_fault(),
- *	kernel NULL pointer dereference at do_sparc64_fault + 0x2c0 ;-(
  */
 static void nop_kbd_put_char(unsigned char c) { }
 static void (*kbd_put_char)(unsigned char) = nop_kbd_put_char;
@@ -461,7 +455,7 @@ keyboard_timer (unsigned long ignored)
 }
 
 #ifndef CONFIG_PCI
-DECLARE_TASKLET(keyboard_tasklet, sun_kbd_bh, 0);
+DECLARE_TASKLET_DISABLED(keyboard_tasklet, sun_kbd_bh, 0);
 #endif
 
 /* #define SKBD_DEBUG */
@@ -1252,6 +1246,9 @@ int __init sun_kbd_init(void)
 		sunkbd_clickp = 0;
 	}
 
+	keyboard_tasklet.func = sun_kbd_bh;
+
+	tasklet_enable(&keyboard_tasklet);
 	tasklet_schedule(&keyboard_tasklet);
 
 	return 0;
