@@ -55,6 +55,8 @@ unsigned int clock_transl[] = { MOTO_RTC_SECONDS,0 /* alarm */,
 		       MOTO_RTC_CONTROLA, MOTO_RTC_CONTROLB /* 10,11 */
 };
 
+__prep
+
 int prep_cmos_clock_read(int addr)
 {
 	if ( _prep_type == _PREP_IBM )

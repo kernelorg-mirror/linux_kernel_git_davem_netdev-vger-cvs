@@ -1,5 +1,5 @@
 /*
- * $Id: prep_pci.c,v 1.15 1998/02/19 05:45:49 cort Exp $
+ * $Id: prep_pci.c,v 1.16 1998/02/23 02:47:32 davem Exp $
  * PReP pci functions.
  * Originally by Gary Thomas
  * rewritten and updated by Cort Dougan (cort@cs.nmt.edu)
@@ -270,11 +270,8 @@ static char Nobis_pci_IRQ_routes[] = {
 #define CAROLINA_IRQ_EDGE_MASK_LO   0x00  /* IRQ's 0-7  */
 #define CAROLINA_IRQ_EDGE_MASK_HI   0xA4  /* IRQ's 8-15 [10,13,15] */
 
-/*
- * FIXME: This code incorrectly assumes there's only bus #0, breaking all
- *	  PCI-to-PCI bridges. Also multi-function devices are not supported
- *	  at all. [mj]
- */
+
+__prep
 
 int
 prep_pcibios_read_config_dword (unsigned char bus,
