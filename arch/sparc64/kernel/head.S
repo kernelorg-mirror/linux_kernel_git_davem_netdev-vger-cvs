@@ -1,4 +1,4 @@
-/* $Id: head.S,v 1.2 1996-12-26 17:54:16 davem Exp $
+/* $Id: head.S,v 1.3 1996-12-26 18:13:38 davem Exp $
  * head.S: Initial boot code for the Sparc64 port of Linux.
  *
  * Copyright (C) 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -36,7 +36,28 @@ current_pc:
 	be	go_to_highmem
 	 nop
 
-	/* XXX Do remapping here. */
+	/* Remap ourselves into high addresses. */
+	set	PAGE_OFFSET, %g4
+	sethi	%uhi(_PAGE_VALID | _PAGE_SZ4MB), %g5
+	sllx	%g5, 32, %g5
+	or	%g5, (_PAGE_CP | _PAGE_CV | _PAGE_P | _PAGE_W | _PAGE_G | _PAGE_L), %g5
+
+	/* Be real fucking anal... */
+	stxa	%g0, [%g4] ASI_IMMU_DEMAP
+	stxa	%g0, [%g4] ASI_DMMU_DEMAP
+	membar	#Sync
+	flush	%g4
+
+	mov	0x30, %g6
+	stxa	%g4, [%g6] ASI_IMMU
+	stxa	%g5, [%g0] ASI_ITLB_DATA_IN
+	membar	#Sync
+	flush	%g4
+
+	stxa	%g4, [%g6] ASI_DMMU
+	stxa	%g5, [%g0] ASI_DTLB_DATA_IN
+	membar	#Sync
+	flush	%g4
 
 go_to_highmem:
 	set	execute_in_high_mem, %g7
@@ -55,8 +76,14 @@ execute_in_high_mem:
 	stx	%g2, [%g7]
 	set	prom_sp, %g7
 	stx	%sp, [%g7]
+	set	swapper_pg_dir, %g6
+	set	PAGE_OFFSET, %g4		! this stays here for a long time
+	sub	%g6, %g4, %g5
+	set	init_task, %g6			! g6 usage is fixed as well
+
 	set	sparc64_ttable_tl0, %g5
 	wrpr	%g5, %tba
+
 	set	bootup_kernel_stack, %sp
 	mov	0, %fp
 	wrpr	%g0, PSTATE_KERNEL, %pstate
