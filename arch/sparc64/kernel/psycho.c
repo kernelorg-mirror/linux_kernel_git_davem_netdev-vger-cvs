@@ -1,4 +1,4 @@
-/* $Id: psycho.c,v 1.41 1998-04-05 09:25:04 ecd Exp $
+/* $Id: psycho.c,v 1.42 1998-04-05 09:41:31 ecd Exp $
  * psycho.c: Ultra/AX U2P PCI controller support.
  *
  * Copyright (C) 1997 David S. Miller (davem@caipfs.rutgers.edu)
@@ -992,7 +992,7 @@ static inline void record_assignments(struct linux_pbm_info *pbm)
 				vp = pci_vma_alloc();
 				vp->start = (bit << 21);
 				vp->end = vp->start + (1 << 21);
-				vp->base_reg = APB_IO_ADDRESS_MAP;
+				vp->base_reg = 0;
 				pci_add_vma(pbm, vp, 1);
 #ifdef FIXUP_VMA_DEBUG
 				dprintf("%s: IO   prealloc vma [%08x,%08x]\n",
@@ -1009,7 +1009,7 @@ static inline void record_assignments(struct linux_pbm_info *pbm)
 				vp = pci_vma_alloc();
 				vp->start = (bit << 29);
 				vp->end = vp->start + (1 << 29);
-				vp->base_reg = APB_MEM_ADDRESS_MAP;
+				vp->base_reg = 0;
 				pci_add_vma(pbm, vp, 0);
 #ifdef FIXUP_VMA_DEBUG
 				dprintf("%s: MEM  prealloc vma [%08x,%08x]\n",
@@ -1147,7 +1147,7 @@ __initfunc(static void fixup_regs(struct pci_dev *pdev,
 				   PCI_BASE_ADDRESS_IO_MASK :
 				   PCI_BASE_ADDRESS_MEM_MASK));
 			vp = pci_find_vma(pbm, base, io);
-			if(!vp || vp->start > base) {
+			if(!vp || !vp->base_reg || vp->start > base) {
 				unsigned int size, new_base;
 
 				pci_read_config_dword(pdev, breg, &rtmp);
