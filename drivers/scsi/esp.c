@@ -164,7 +164,8 @@ struct proc_dir_entry proc_scsi_esp = {
 	S_IFDIR | S_IRUGO | S_IXUGO, 2
 };
 
-struct Sparc_ESP *espchain;
+static struct Sparc_ESP *espchain;
+static int esps_running = 0;
 
 static void esp_intr(int irq, void *dev_id, struct pt_regs *pregs);
 static void esp_done(struct Sparc_ESP *esp, int error);
@@ -502,9 +503,11 @@ static inline void esp_reset_dma(struct Sparc_ESP *esp)
 		break;
 	case dvmaesc1:
 		dregs->cond_reg |= DMA_ADD_ENABLE;
+		dregs->cond_reg &= ~DMA_BCNT_ENAB;
 		if(!can_do_burst32 && can_do_burst16) {
-			dregs->cond_reg &= ~(DMA_BRST_SZ);
-			dregs->cond_reg |= DMA_BRST16;
+			dregs->cond_reg |= DMA_ESC_BURST;
+		} else {
+			dregs->cond_reg &= ~(DMA_ESC_BURST);
 		}
 		break;
 	default:
@@ -646,7 +649,8 @@ int esp_detect(Scsi_Host_Template *tpnt)
 			if(strcmp(esp_dev->prom_name, "esp") &&
 			   strcmp(esp_dev->prom_name, "SUNW,esp")) {
 				if(!esp_dev->child ||
-				   strcmp(esp_dev->prom_name, "espdma"))
+				   (strcmp(esp_dev->prom_name, "espdma") &&
+				    strcmp(esp_dev->prom_name, "dma")))
 					continue; /* nope... */
 				espdma = esp_dev;
 				esp_dev = esp_dev->child;
@@ -946,7 +950,8 @@ esp_irq_acquired:
 	} /* for each sbus */
 	printk("ESP: Total of %d ESP hosts found, %d actually in use.\n", nesps,
 	       esps_in_use);
-	return nesps;
+	esps_running = esps_in_use;
+	return esps_in_use;
 }
 
 /*
@@ -1201,6 +1206,9 @@ static inline void esp_exec_cmd(struct Sparc_ESP *esp)
 	eregs->esp_tcmed = 0;
 	dregs->cond_reg &= ~(DMA_ST_WRITE);
 	dregs->cond_reg |= DMA_ENABLE;
+	if(esp->dma->revision == dvmaesc1)
+		if(i)
+			dregs->cnt = (PAGE_SIZE);
 	dregs->st_addr = esp->esp_command;
 
 	/* Tell ESP to "go". */
@@ -1614,8 +1622,15 @@ static inline void dma_setup(struct sparc_dma_registers *dregs, enum dvma_rev dr
 		nreg &= ~(DMA_ST_WRITE);
 	nreg |= DMA_ENABLE;
 	dregs->cond_reg = nreg;
-	if(drev == dvmaesc1)
+	if(drev == dvmaesc1) {
+		/* This chip sucks! */
+		unsigned long src = ((unsigned long) addr);
+		unsigned long dest = src + count;
+
+		if(dest & (PAGE_SIZE - 1))
+			count = PAGE_ALIGN(count);
 		dregs->cnt = count;
+	}
 	dregs->st_addr = addr;
 }
 
@@ -1642,7 +1657,7 @@ static inline void dma_invalidate(struct sparc_dma_registers *dregs)
 		barrier();
 
 	/* XXX Wheee, fix this too, we're flooding the bus here. */
-	dregs->cond_reg &= ~(DMA_ENABLE | DMA_ST_WRITE);
+	dregs->cond_reg &= ~(DMA_ENABLE | DMA_ST_WRITE | DMA_BCNT_ENAB);
 	dregs->cond_reg |= DMA_FIFO_INV;
 	dregs->cond_reg &= ~(DMA_FIFO_INV);
 }
@@ -2085,6 +2100,8 @@ static inline int esp_do_freebus(struct Sparc_ESP *esp, struct Sparc_ESP_regs *e
 			 */
 			if(SCptr->cmnd[0] != START_STOP &&
 			   SCptr->data_cmnd[0] != START_STOP &&
+			   SCptr->cmnd[0] != TEST_UNIT_READY &&
+			   SCptr->data_cmnd[0] != TEST_UNIT_READY &&
 			   !(SCptr->device->type == TYPE_TAPE &&
 			     (SCptr->cmnd[0] == TEST_UNIT_READY ||
 			      SCptr->data_cmnd[0] == TEST_UNIT_READY ||
@@ -2324,6 +2341,8 @@ static int esp_do_phase_determine(struct Sparc_ESP *esp,
 			eregs->esp_tclow = 2;
 			eregs->esp_tcmed = 0;
 			dregs->cond_reg |= (DMA_ST_WRITE | DMA_ENABLE);
+			if(esp->dma->revision == dvmaesc1)
+				dregs->cnt = 0x1000;
 			dregs->st_addr = esp->esp_command;
 			esp_advance_phase(SCptr, in_status);
 			esp_cmd(esp, eregs, ESP_CMD_DMA | ESP_CMD_ICCSEQ);
@@ -3242,6 +3261,12 @@ v		 * - DMA setup to go in one direction, SCSI
 		 */
 		ESPLOG(("esp%d: DMA error %08lx\n", esp->esp_id,
 			dregs->cond_reg));
+
+		/* DMA gate array itself must be reset to clear the
+		 * error condition.
+		 */
+		esp_reset_dma(esp);
+
 		what_next = do_reset_bus;
 		goto again;
 	}
@@ -3435,9 +3460,12 @@ static void esp_intr(int irq, void *dev_id, struct pt_regs *pregs)
 	static int running = 0;
 	int again;
 
-	if(running)
-		ESPLOG(("esp_intr: yieee, recursive interrupt!\n"));
+	/* It is ok to take irq's on one esp while the other
+	 * is amidst the processing of a reset.
+	 */
 	running++;
+	if(running > esps_running)
+		ESPLOG(("esp_intr: yieee, recursive interrupt!\n"));
 
 	/* Handle all ESP interrupts showing */
 repeat:

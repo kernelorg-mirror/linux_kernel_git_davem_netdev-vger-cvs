@@ -196,8 +196,9 @@ sbus_init(unsigned long memory_start, unsigned long memory_end)
 		this_dev->my_bus = sbus;
 
 		/* Should we traverse for children? */
-		if(strcmp(this_dev->prom_name, "espdma")==0 ||
-		   strcmp(this_dev->prom_name, "ledma")==0) {
+		if((strcmp(this_dev->prom_name, "espdma")==0 ||
+		   strcmp(this_dev->prom_name, "ledma")==0) ||
+		   (!strcmp(this_dev->prom_name, "dma") && prom_getchild(sbus_devs))) {
 			/* Allocate device node */
 			this_dev->child = (struct linux_sbus_device *) memory_start;
 			memory_start += sizeof(struct linux_sbus_device);
@@ -220,8 +221,10 @@ sbus_init(unsigned long memory_start, unsigned long memory_end)
 			this_dev->my_bus = sbus;
 
 			/* Is there a child node hanging off of us? */
-			if(strcmp(this_dev->prom_name, "espdma")==0 ||
-			   strcmp(this_dev->prom_name, "ledma")==0) {
+			if((strcmp(this_dev->prom_name, "espdma")==0 ||
+			   strcmp(this_dev->prom_name, "ledma")==0) ||
+			   (!strcmp(this_dev->prom_name, "dma") &&
+			    prom_getchild(sbus_devs))) {
 				/* Get new device struct */
 				this_dev->child =
 					(struct linux_sbus_device *) memory_start;

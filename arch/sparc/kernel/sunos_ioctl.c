@@ -1,4 +1,4 @@
-/* $Id: sunos_ioctl.c,v 1.20 1996-04-25 06:09:08 davem Exp $
+/* $Id: sunos_ioctl.c,v 1.21 1996-05-17 03:30:50 davem Exp $
  * sunos_ioctl.c: The Linux Operating system: SunOS ioctl compatibility.
  * 
  * Copyright (C) 1995 Miguel de Icaza (miguel@nuclecu.unam.mx)
@@ -65,36 +65,36 @@ asmlinkage int sunos_ioctl (int fd, unsigned long cmd, unsigned long arg)
 		return sys_ioctl(fd, SIOCDELRT, arg);
 	case _IOW('i', 12, struct ifreq):
 		return sys_ioctl(fd, SIOCSIFADDR, arg);
-	case _IORW('i', 13, struct ifreq):
+	case _IOWR('i', 13, struct ifreq):
 		return sys_ioctl(fd, SIOCGIFADDR, arg);
 	case _IOW('i', 14, struct ifreq):
 		return sys_ioctl(fd, SIOCSIFDSTADDR, arg);
-	case _IORW('i', 15, struct ifreq):
+	case _IOWR('i', 15, struct ifreq):
 		return sys_ioctl(fd, SIOCGIFDSTADDR, arg);
 	case _IOW('i', 16, struct ifreq):
 		return sys_ioctl(fd, SIOCSIFFLAGS, arg);
-	case _IORW('i', 17, struct ifreq):
+	case _IOWR('i', 17, struct ifreq):
 		return sys_ioctl(fd, SIOCGIFFLAGS, arg);
 	case _IOW('i', 18, struct ifreq):
 		return sys_ioctl(fd, SIOCSIFMEM, arg);
-	case _IORW('i', 19, struct ifreq):
+	case _IOWR('i', 19, struct ifreq):
 		return sys_ioctl(fd, SIOCGIFMEM, arg);
-	case _IORW('i', 20, struct ifconf):
+	case _IOWR('i', 20, struct ifconf):
 		return sys_ioctl(fd, SIOCGIFCONF, arg);
 	case _IOW('i', 21, struct ifreq): /* SIOCSIFMTU */
 		return sys_ioctl(fd, SIOCSIFMTU, arg);
-	case _IORW('i', 22, struct ifreq): /* SIOCGIFMTU */
+	case _IOWR('i', 22, struct ifreq): /* SIOCGIFMTU */
 		return sys_ioctl(fd, SIOCGIFMTU, arg);
 
-	case _IORW('i', 23, struct ifreq):
+	case _IOWR('i', 23, struct ifreq):
 		return sys_ioctl(fd, SIOCGIFBRDADDR, arg);
 	case _IOW('i', 24, struct ifreq):
 		return sys_ioctl(fd, SIOCGIFBRDADDR, arg);
-	case _IORW('i', 25, struct ifreq):
+	case _IOWR('i', 25, struct ifreq):
 		return sys_ioctl(fd, SIOCGIFNETMASK, arg);
 	case _IOW('i', 26, struct ifreq):
 		return sys_ioctl(fd, SIOCSIFNETMASK, arg);
-	case _IORW('i', 27, struct ifreq):
+	case _IOWR('i', 27, struct ifreq):
 		return sys_ioctl(fd, SIOCGIFMETRIC, arg);
 	case _IOW('i', 28, struct ifreq):
 		return sys_ioctl(fd, SIOCSIFMETRIC, arg);
