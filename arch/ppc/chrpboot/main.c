@@ -27,10 +27,9 @@ char *end_avail;
 
 extern char image_data[];
 extern int image_len;
-#if 0
 extern char initrd_data[];
 extern int initrd_len;
-#endif
+
 
 chrpboot(int a1, int a2, void *prom)
 {
@@ -40,9 +39,6 @@ chrpboot(int a1, int a2, void *prom)
     unsigned char *im;
     unsigned initrd_start, initrd_size;
     
-    extern unsigned long initrd_len;
-    extern unsigned char initrd_data[];
-
     printf("chrpboot starting\n\r");
     setup_bats();
 

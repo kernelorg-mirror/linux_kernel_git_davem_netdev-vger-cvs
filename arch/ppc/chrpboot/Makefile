@@ -47,8 +47,8 @@ image.o: piggyback ../coffboot/vmlinux.gz
 initrd.o: ramdisk.image.gz piggyback
 	./piggyback initrd < ramdisk.image.gz | $(AS) -o initrd.o
 
-zImage: $(OBJS)
-	$(LD) $(LD_ARGS) -o $@ $(OBJS) $(LIBS)
+zImage: $(OBJS) no_initrd.o
+	$(LD) $(LD_ARGS) -o $@ $(OBJS) no_initrd.o $(LIBS)
 
 zImage.initrd: $(OBJS) initrd.o
 	$(LD) $(LD_ARGS) -o $@ $(OBJS) initrd.o $(LIBS)
