@@ -268,7 +268,7 @@ extern int fb_get_cmap(struct fb_cmap *cmap, struct fb_var_screeninfo *var,
 extern int fb_set_cmap(struct fb_cmap *cmap, struct fb_var_screeninfo *var,
 		       int kspc, int (*setcolreg)(u_int, u_int, u_int, u_int,
 						  u_int));
-extern struct fb_cmap *fb_default_cmap(int bpp);
+extern struct fb_cmap *fb_default_cmap(int len);
 extern void fb_invert_cmaps(void);
 
 #endif /* __KERNEL__ */

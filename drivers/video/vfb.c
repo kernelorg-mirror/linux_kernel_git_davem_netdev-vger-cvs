@@ -304,7 +304,7 @@ static int vfb_get_cmap(struct fb_cmap *cmap, int kspc, int con,
     else if (fb_display[con].cmap.len) /* non default colormap? */
 	fb_copy_cmap(&fb_display[con].cmap, cmap, kspc ? 0 : 2);
     else
-	fb_copy_cmap(fb_default_cmap(fb_display[con].var.bits_per_pixel),
+	fb_copy_cmap(fb_default_cmap(1<<fb_display[con].var.bits_per_pixel),
 		     cmap, kspc ? 0 : 2);
     return 0;
 }
@@ -562,7 +562,7 @@ static void do_install_cmap(int con)
 	fb_set_cmap(&fb_display[con].cmap, &fb_display[con].var, 1,
 		    vfb_setcolreg);
     else
-	fb_set_cmap(fb_default_cmap(fb_display[con].var.bits_per_pixel),
+	fb_set_cmap(fb_default_cmap(1<<fb_display[con].var.bits_per_pixel),
 				    &fb_display[con].var, 1, vfb_setcolreg);
 }
 
