@@ -17,10 +17,6 @@
 #include <linux/locks.h>
 #include <linux/mm.h>
 #include <linux/init.h>
-#ifdef CONFIG_IO_REQUEST
-#include <linux/io_req.h>
-extern int hd_init(void);
-#endif
 
 #include <asm/system.h>
 #include <asm/io.h>
@@ -499,10 +495,6 @@ void ll_rw_block(int rw, int nr, struct buffer_head * bh[])
 	int correct_size;
 	struct blk_dev_struct * dev;
 	int i;
-#ifdef CONFIG_IO_REQUEST
-	struct io_device * newdev;
-	extern void new_ll_rw_block(struct io_device * dev, int rw, struct buffer_head ** bh, int nr);
-#endif
 
 	/* Make sure that the first block contains something reasonable */
 	while (!*bh) {
@@ -511,14 +503,6 @@ void ll_rw_block(int rw, int nr, struct buffer_head * bh[])
 			return;
 	}
 
-#ifdef CONFIG_IO_REQUEST
-	/* check whether new io_request layer is to be used */
-	newdev = lookup_io_device(bh[0]->b_dev);
-	if(newdev) {
-		new_ll_rw_block(newdev, rw, bh, nr);
-		return;
-	}
-#endif
 	dev = NULL;
 	if ((major = MAJOR(bh[0]->b_dev)) < MAX_BLKDEV)
 		dev = blk_dev + major;
@@ -670,61 +654,12 @@ void ll_rw_swap_file(int rw, kdev_t dev, unsigned int *b, int nb, char *buf)
 		}
 	}
 }
-
 #ifdef CONFIG_BLK_DEV_EZ
 extern void ez_init( void );
 #endif
 #ifdef CONFIG_BPCD
 extern void bpcd_init( void );
 #endif
-
-/*
- * First step of what used to be end_request
- * 
- * 0 means continue with end_that_request_last, 
- * 1 means we are done
- */
-
-int end_that_request_first( struct request *req, int uptodate, char *name ) {
-	struct buffer_head * bh;
- 	int nsect;
-
-	req->errors = 0;
-	if (!uptodate) {
-		printk("end_request: I/O error, dev %s (%s), sector %lu\n",
-		       kdevname(req->rq_dev), name, req->sector);
- 		if ((bh = req->bh) != NULL) {
- 			nsect = bh->b_size >> 9;
- 			req->nr_sectors--;
- 			req->nr_sectors &= ~(nsect - 1);
- 			req->sector += nsect;
- 			req->sector &= ~(nsect - 1);
- 		}
-	}
-
-	if ((bh = req->bh) != NULL) {
-		req->bh = bh->b_reqnext;
-		bh->b_reqnext = NULL;
-		bh->b_end_io(bh, uptodate);
-		if ((bh = req->bh) != NULL) {
-			req->current_nr_sectors = bh->b_size >> 9;
-			if (req->nr_sectors < req->current_nr_sectors) {
-				req->nr_sectors = req->current_nr_sectors;
-				printk("end_request: buffer-list destroyed\n");
-			}
-			req->buffer = bh->b_data;
-			return 1;
-		}
-	}
-	return 0;
-}
-
-void end_that_request_last( struct request *req ) {
-	if (req->sem != NULL)
-		up(req->sem);
-	req->rq_status = RQ_INACTIVE;
-	wake_up(&wait_for_request);
-}
 
 __initfunc(int blk_dev_init(void))
 {
@@ -758,13 +693,16 @@ __initfunc(int blk_dev_init(void))
 #ifdef CONFIG_BLK_DEV_LOOP
 	loop_init();
 #endif
-#ifdef CONFIG_CDI_INIT
-	cdi_init();		/* this MUST precede ide_init */
-#endif CONFIG_CDI_INIT
-#if defined(CONFIG_BLK_DEV_IDE) || defined(CONFIG_NEW_BLK_DEV_IDE)
+#ifdef CONFIG_CDROM		/* this must precede all CD-ROM drivers */
+	cdrom_init();
+#endif CONFIG_CDROM
+#ifdef CONFIG_ISP16_CDI
+	isp16_init();
+#endif CONFIG_ISP16_CDI
+#ifdef CONFIG_BLK_DEV_IDE
 	ide_init();		/* this MUST precede hd_init */
 #endif
-#if defined(CONFIG_BLK_DEV_HD) || defined(CONFIG_NEW_BLK_DEV_HD)
+#ifdef CONFIG_BLK_DEV_HD
 	hd_init();
 #endif
 #ifdef CONFIG_BLK_DEV_PS2

@@ -415,7 +415,7 @@ static int probing = 0;
 
 static volatile int command_status = FD_COMMAND_NONE, fdc_busy = 0;
 static struct wait_queue *fdc_wait = NULL, *command_done = NULL;
-#define NO_SIGNAL (!signal_pending(current) || !interruptible)
+#define NO_SIGNAL (!interruptible || !signal_pending(current))
 #define CALL(x) if ((x) == -EINTR) return -EINTR
 #define ECALL(x) if ((ret = (x))) return ret;
 #define _WAIT(x,i) CALL(ret=wait_til_done((x),i))
@@ -4067,7 +4067,7 @@ static int floppy_grab_irq_and_dma(void)
 		if (FDCS->address != -1){
 			if (check_region(FDCS->address, 6) < 0 ||
 			    check_region(FDCS->address+7, 1) < 0) {
-				DPRINT("Floppy io-port 0x%04x in use\n", FDCS->address);
+				DPRINT("Floppy io-port 0x%04lx in use\n", FDCS->address);
 				fd_free_irq();
 				fd_free_dma();
 				while(--fdc >= 0) {
