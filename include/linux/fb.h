@@ -281,6 +281,7 @@ struct fb_info {
    struct fb_ops *fbops;
    struct fb_monspecs monspecs;
    struct display *disp;		/* initial display variable */
+   struct vc_data *display_fg;		/* Console visible on this display */
    char fontname[40];			/* default font name */
    int (*changevar)(int);		/* tell console var has changed */
    int (*switch_con)(int, struct fb_info*);

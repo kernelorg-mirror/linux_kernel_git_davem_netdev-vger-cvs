@@ -328,6 +328,7 @@ static void fbcon_init(struct vc_data *conp, int init)
     info = registered_fb[(int)con2fb_map[unit]];
 
     info->changevar = &fbcon_changevar;
+    conp->vc_display_fg = &info->display_fg;
     fb_display[unit] = *(info->disp);	/* copy from default */
     DPRINTK("mode:   %s\n",info->modename);
     DPRINTK("visual: %d\n",fb_display[unit].visual);
@@ -1107,6 +1108,9 @@ static int fbcon_blank(struct vc_data *conp, int blank)
 {
     struct display *p = &fb_display[conp->vc_num];
     struct fb_info *info = p->fb_info;
+
+    if (blank < 0)	/* Entering graphics mode */
+	return 0;
 
     fbcon_cursor(p->conp, blank ? CM_ERASE : CM_DRAW);
 
