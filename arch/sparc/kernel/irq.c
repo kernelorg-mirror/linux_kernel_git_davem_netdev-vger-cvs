@@ -74,14 +74,12 @@ disable_irq(unsigned int irq_nr)
 		new_mask = ((current_mask) & (~(SUN4C_INT_E14)));
 		break;
 	default:
-#if 0 /* Actually this is safe, as the floppy driver needs this */
-		printk("AIEEE, Illegal interrupt disable requested irq=%d\n", 
-		       (int) irq_nr);
-		prom_halt();
-#endif
-		break;
+		restore_flags(flags);
+		return;
 	};
   
+	*interrupt_enable = new_mask;
+
 	restore_flags(flags);
 	return;
 }
