@@ -1,4 +1,4 @@
-/* $Id: irq.c,v 1.98 2001-03-15 02:08:46 davem Exp $
+/* $Id: irq.c,v 1.99 2001-03-22 02:19:23 davem Exp $
  * irq.c: UltraSparc IRQ handling/init/registry.
  *
  * Copyright (C) 1997  David S. Miller  (davem@caip.rutgers.edu)
@@ -738,6 +738,10 @@ void handler_irq(int irq, struct pt_regs *regs)
 		/* Voo-doo programming. */
 		if (cpu_data[buddy].idle_volume < FORWARD_VOLUME)
 			should_forward = 0;
+
+		/* This just so happens to be correct on Cheetah
+		 * at the moment.
+		 */
 		buddy <<= 26;
 	}
 #endif
