@@ -23,8 +23,6 @@ struct console_font_op;
 #define VT100ID "\033[?1;2c"
 #define VT102ID "\033[?6c"
 
-/* DPC: 1994-04-13 !!! con_putcs is new entry !!! */
-
 struct consw {
 	const char *(*con_startup)(void);
 	void	(*con_init)(struct vc_data *, int);
