@@ -1,4 +1,4 @@
-/*  $Id: signal32.c,v 1.54 1999-12-15 22:24:56 davem Exp $
+/*  $Id: signal32.c,v 1.55 1999-12-19 23:53:16 davem Exp $
  *  arch/sparc64/kernel/signal32.c
  *
  *  Copyright (C) 1991, 1992  Linus Torvalds
@@ -1032,6 +1032,26 @@ static inline void setup_rt_frame32(struct k_sigaction *ka, struct pt_regs *regs
 		err |= __put_user((u64)&sf->fpu_state, &sf->fpu_save);
 	} else {
 		err |= __put_user(0, &sf->fpu_save);
+	}
+
+	/* Update the siginfo structure.  Is this good?  */
+	if (info->si_code == 0) {
+		info->si_signo = signr;
+		info->si_errno = 0;
+
+		switch (signr) {
+		case SIGSEGV:
+		case SIGILL:
+		case SIGFPE:
+		case SIGBUS:
+		case SIGEMT:
+			info->si_code = current->thread.sig_desc;
+			info->si_addr = (void *)current->thread.sig_address;
+			info->si_trapno = 0;
+			break;
+		default:
+			break;
+		}
 	}
 
 	err = __put_user (info->si_signo, &sf->info.si_signo);
