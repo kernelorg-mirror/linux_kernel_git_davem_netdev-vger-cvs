@@ -2391,6 +2391,7 @@ void vesa_powerdown_screen(void)
 void do_blank_screen(int nopowersave)
 {
 	int currcons = fg_console;
+	int i;
 
 	if (console_blanked)
 		return;
@@ -2422,8 +2423,11 @@ void do_blank_screen(int nopowersave)
 	}
 
 	save_screen();
-	sw->con_blank(vc_cons[currcons].d, 1);
+	/* In case we need to reset origin, blanking hook returns 1 */
+	i = sw->con_blank(vc_cons[currcons].d, 1);
 	console_blanked = fg_console + 1;
+	if (i)
+		set_origin(currcons);
 
 	if(!nopowersave)
 	{

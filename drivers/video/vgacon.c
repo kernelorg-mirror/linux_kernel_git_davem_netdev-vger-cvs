@@ -552,11 +552,11 @@ static int vgacon_blank(struct vc_data *c, int blank)
 			return 0;
 		}
 		scr_memsetw((void *)vga_vram_base, BLANK, vc_cons[0].d->vc_screenbuf_size);
-		return 0;
+		return 1;
 	case -1:			/* Entering graphic mode */
 		scr_memsetw((void *)vga_vram_base, BLANK, vc_cons[0].d->vc_screenbuf_size);
 		vga_is_gfx = 1;
-		return 0;
+		return 1;
 	default:			/* VESA blanking */
 		if (vga_video_type == VIDEO_TYPE_VGAC) {
 			vga_vesa_blank(blank-1);
@@ -837,7 +837,8 @@ static int vgacon_scrolldelta(struct vc_data *c, int lines)
 
 static int vgacon_set_origin(struct vc_data *c)
 {
-	if (vga_is_gfx)		/* We don't play origin tricks in graphic modes */
+	if (vga_is_gfx ||	/* We don't play origin tricks in graphic modes */
+	    console_blanked && !vga_palette_blanked)	/* Nor we write to blanked screens */
 		return 0;
 	c->vc_origin = c->vc_visible_origin = vga_vram_base;
 	vga_set_mem_top(c);
