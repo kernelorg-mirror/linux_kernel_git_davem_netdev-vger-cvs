@@ -1,4 +1,4 @@
-/* $Id: sunserial.c,v 1.25 1996-12-30 07:50:26 davem Exp $
+/* $Id: sunserial.c,v 1.26 1997-02-14 04:59:30 davem Exp $
  * serial.c: Serial port driver for the Sparc.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -1736,7 +1736,7 @@ int rs_open(struct tty_struct *tty, struct file * filp)
 
 static void show_serial_version(void)
 {
-	char *revision = "$Revision: 1.25 $";
+	char *revision = "$Revision: 1.26 $";
 	char *version, *p;
 
 	version = strchr(revision, ' ');
@@ -2091,6 +2091,19 @@ rs_cons_check(struct sun_serial *ss, int channel)
 extern void keyboard_zsinit(void);
 extern void sun_mouse_zsinit(void);
 
+/* This is for the auto baud rate detection in the mouse driver. */
+void zs_change_mouse_baud(int newbaud)
+{
+	int channel = MOUSE_LINE;
+	int brg;
+
+	zs_soft[channel].zs_baud = newbaud;
+	brg = BPS_TO_BRG(zs_soft[channel].zs_baud,
+			 (ZS_CLOCK / zs_soft[channel].clk_divisor));
+	write_zsreg(zs_soft[channel].zs_channel, R12, (brg & 0xff));
+	write_zsreg(zs_soft[channel].zs_channel, R13, ((brg >> 8) & 0xff));
+}
+
 __initfunc(unsigned long sun_serial_setup (unsigned long memory_start))
 {
 	char *p;
@@ -2308,7 +2321,7 @@ __initfunc(int rs_init(void))
 			write_zsreg(zs_soft[channel].zs_channel, R11,
 				    (TCBR | RCBR));
 
-			zs_soft[channel].zs_baud = 1200;
+			zs_soft[channel].zs_baud = 4800;
 			brg = BPS_TO_BRG(zs_soft[channel].zs_baud,
 					 ZS_CLOCK/zs_soft[channel].clk_divisor);
 			write_zsreg(zs_soft[channel].zs_channel, R12,
