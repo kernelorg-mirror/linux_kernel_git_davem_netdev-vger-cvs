@@ -1194,6 +1194,7 @@ static ipx_interface *ipxitf_auto_create(struct net_device *dev,
 		atomic_set(&intrfc->refcnt, 1);
 		MOD_INC_USE_COUNT;
 		ipxitf_insert(intrfc);
+		dev_hold(dev);
 	}
 
 	return intrfc;
