@@ -873,18 +873,13 @@ static void lance_set_multicast (struct device *dev)
 	struct lance_private *lp = (struct lance_private *) dev->priv;
 	volatile struct lance_init_block *ib = lp->init_block;
 	volatile struct lance_regs *ll = lp->ll;
-	char shown;
 
-	shown = 0;
 	while (dev->tbusy)
-		if (!shown++)
-			printk ("Waiting for tbusy to go down\n");
+		schedule();
 	set_bit (0, (void *) &dev->tbusy);
 
-	shown = 0;
 	while (lp->tx_old != lp->tx_new)
-		if (!shown)
-			printk ("Waiting for buffer to empty\n");
+		schedule();
 
 	ll->rap = LE_CSR0;
 	ll->rdp = LE_C0_STOP;
