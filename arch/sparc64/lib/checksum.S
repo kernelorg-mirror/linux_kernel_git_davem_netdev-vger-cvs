@@ -298,9 +298,7 @@ cc_end_cruft:
 cc_fixit:
 	bl,a,pn		%icc, ccte		! CTI
 	 andcc		%len, 0xf, %g7		! IEU1	Group
-	andcc		%src, 1, %g0		! IEU1	Group
-	bne,pn		%icc, ccslow		! CTI
-	 andcc		%src, 2, %g0		! IEU1	Group
+	andcc		%src, 2, %g0		! IEU1	Group
 	be,pn		%icc, 1f		! CTI
 	 andcc		%src, 0x4, %g0		! IEU1	Group
 	lduha		[%src + 0x00] %asi, %g4	! Load
@@ -339,6 +337,10 @@ csum_partial_copy_sparc64:			/* %o0=src, %o1=dest, %o2=len, %o3=sum */
 	andcc		%o4, 3, %g0		! IEU1	Group
 	srl		%len, 0, %len		! IEU0
 	bne,pn		%icc, ccslow		! CTI
+	 andcc		%src, 1, %g0		! IEU1	Group
+	bne,pn		%icc, ccslow		! CTI
+	 cmp		%len, 256		! IEU1	Group
+	bgeu,pt		%icc, csum_partial_copy_vis ! CTI
 	 andcc		%src, 7, %g0		! IEU1	Group
 	be,pt		%icc, cc_dword_aligned	! CTI
 	 andn		%len, 0xff, %g2		! IEU0
