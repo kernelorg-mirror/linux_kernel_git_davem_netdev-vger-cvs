@@ -1,4 +1,4 @@
-/* $Id: pgtable.h,v 1.30 1997-05-18 04:16:55 davem Exp $
+/* $Id: pgtable.h,v 1.31 1997-05-18 21:11:42 davem Exp $
  * pgtable.h: SpitFire page table operations.
  *
  * Copyright 1996,1997 David S. Miller (davem@caip.rutgers.edu)
@@ -660,7 +660,7 @@ extern inline void update_mmu_cache(struct vm_area_struct * vma,
 					start += PAGE_SIZE;
 				}
 			}
-		} while((vmaring = vmaring->vm_next_share) != inode->i_mmap);
+		} while((vmaring = vmaring->vm_next_share) != NULL);
 
 		if(alias_found && (pte_val(pte) & _PAGE_CV)) {
 			pgdp = pgd_offset(vma->vm_mm, address);
