@@ -1,7 +1,7 @@
 /*
  * bios32.c - Low-Level PCI Access
  *
- * $Id: bios32.c,v 1.22 1998/02/13 12:45:22 mj Exp $
+ * $Id: bios32.c,v 1.23 1998/02/13 14:15:48 mj Exp $
  *
  * Sponsored by
  *	iX Multiuser Multitasking Magazine
@@ -849,7 +849,7 @@ __initfunc(unsigned long pcibios_fixup(unsigned long mem_start, unsigned long me
 		if (!pin)
 			continue;
 		pin--;		/* interrupt pins are numbered starting from 1 */
-		irq = IO_APIC_get_PCI_irq_vector (dev->bus, PCI_SLOT(dev->devfn), pin);
+		irq = IO_APIC_get_PCI_irq_vector (dev->bus->number, PCI_SLOT(dev->devfn), pin);
 		if (irq == -1)
 			continue;
 		printk("PCI->APIC IRQ transform: (B%d,I%d,P%d) -> %d\n",
