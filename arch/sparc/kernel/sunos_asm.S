@@ -1,4 +1,4 @@
-/* $Id: sunos_asm.S,v 1.13 1996-12-03 08:44:39 jj Exp $
+/* $Id: sunos_asm.S,v 1.14 1996-12-04 18:25:48 jj Exp $
  * sunos_asm.S: SunOS system calls which must have a low-level
  *              entry point to operate correctly.
  *
@@ -37,6 +37,10 @@ C_LABEL(sunos_getuid):
 	 nop
 
 	call	C_LABEL(sys_getuid)
+	 st	%o0, [%sp + REGWIN_SZ + PT_I1]
+
+	b	C_LABEL(ret_sys_call)
+	 st	%o0, [%sp + REGWIN_SZ + PT_I0]
 
 	/* SunOS getgid() returns gid in %o0 and egid in %o1 */
 	.globl	C_LABEL(sunos_getgid)
