@@ -97,12 +97,3 @@ void free_dma(unsigned int dmanr)
 	}	
 
 } /* free_dma */
-
-
-int check_dma(unsigned int dmanr)
-{
-	if (dma_chan_busy[dmanr].lock)
-		return -EBUSY;
-	return 0;
-} /* check_dma */
-
