@@ -593,7 +593,11 @@ static void lance_interrupt (int irq, void *dev_id, struct pt_regs *regs)
 		lp->stats.rx_errors++;
 
 	if (csr0 & LE_C0_MERR) {
-		printk ("%s: Memory error, status %04x\n", dev->name, csr0);
+		struct sparc_dma_registers *dregs = lp->ledma->regs;
+		unsigned long tst = (unsigned long)dregs->st_addr;
+
+		printk ("%s: Memory error, status %04x, addr %06lx\n",
+			dev->name, csr0, tst & 0xffffff);
 
 		ll->rdp = LE_C0_STOP;
 
