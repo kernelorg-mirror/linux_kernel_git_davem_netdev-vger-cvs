@@ -1,4 +1,4 @@
-/* $Id: suncons.c,v 1.71 1997-08-24 12:13:14 ecd Exp $
+/* $Id: suncons.c,v 1.72 1997-08-24 14:04:10 ecd Exp $
  * suncons.c: Sparc platform console generic layer.
  *
  * Copyright (C) 1997 David S. Miller (davem@caip.rutgers.edu)
@@ -24,6 +24,8 @@
 
 fbinfo_t *fbinfo;
 int fbinfos;
+
+extern struct console vt_console_driver;
 
 /* Infrastructure. */
 
@@ -363,6 +365,8 @@ __initfunc(unsigned long pci_console_init(unsigned long memory_start))
 	memory_start = finish_console_init(memory_start);
 
 	con_type_init_finish();
+	register_console(&vt_console_driver);
+
 	return memory_start;
 }
 #endif

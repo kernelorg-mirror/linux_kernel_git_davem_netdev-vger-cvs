@@ -1,4 +1,4 @@
-/* $Id: pcicons.c,v 1.3 1997-08-24 12:13:08 ecd Exp $
+/* $Id: pcicons.c,v 1.4 1997-08-24 14:04:08 ecd Exp $
  * pcicons.c: PCI specific probing and console operations layer.
  *
  * Copyright (C) 1997 David S. Miller (davem@caip.rutgers.edu)
@@ -37,9 +37,23 @@ static int y_margin = 0;
 static int skip_bytes;
 
 extern int serial_console;
-extern struct console vt_console_driver;
 
 static void pci_install_consops(void);
+static int (*fbuf_offset)(int);
+
+static int color_fbuf_offset_1152_128(int cindex)
+{
+	register int i = (cindex >> 7);
+	/* (1152 * CHAR_HEIGHT) == 100.1000.0000.0000 */
+	return skip_bytes + (i << 14) + (i << 11) + ((cindex & 127) << 3);
+}
+
+static int color_fbuf_offset_1024_128(int cindex)
+{
+	register int i = (cindex >> 7);
+	/* (1024 * CHAR_HEIGHT) == 100.0000.0000.0000 */
+	return skip_bytes + (i << 14) + ((cindex & 127) << 3);
+}
 
 static __u32 expand_bits_8[16] = {
 	0x00000000,
@@ -62,35 +76,35 @@ static __u32 expand_bits_8[16] = {
 
 static void pci_blitc(unsigned int charattr, unsigned long addr)
 {
+	static int cached_attr = -1;
+	static __u32 fg, bg;
 	fbinfo_t *fb = &fbinfo[0];
 	__u32 *screen;
-	unsigned int fg, bg;
 	unsigned char attrib;
 	unsigned char *fp;
 	int i, idx;
 
-	attrib = CHARATTR_TO_SUNCOLOR(charattr);
-	fg = attrib & 0x0f;
-	fg |= fg << 8;
-	fg |= fg << 16;
-	bg = attrib >> 4;
-	bg |= bg << 8;
-	bg |= bg << 16;
+	if ((charattr & 0xff00) != cached_attr) {
+		cached_attr = charattr;
+		attrib = CHARATTR_TO_SUNCOLOR(charattr);
+		fg = attrib & 0x0f;
+		fg |= fg << 8;
+		fg |= fg << 16;
+		bg = attrib >> 4;
+		bg |= bg << 8;
+		bg |= bg << 16;
+		fg ^= bg;
+	}
 
 	idx = (addr - video_mem_base) >> 1;
-	screen = (__u32 *)(fb->base + skip_bytes
-		           + (idx / video_num_columns) * 16 * fb->linebytes
-			   + (idx % video_num_columns) * 8);
+	screen = (__u32 *)(fb->base + fbuf_offset(idx));
 
 	fp = &vga_font[(charattr & 0xff) << 4];
 	for(i = 0; i < 16; i++) {
 		int bits = *fp++;
-		__u32 data;
 
-		data = expand_bits_8[bits >> 4];
-		screen[0] = (data & fg) | (~data & bg);
-		data = expand_bits_8[bits & 0x0f];
-		screen[1] = (data & fg) | (~data & bg);
+		screen[0] = (expand_bits_8[bits >> 4] & fg) ^ bg;
+		screen[1] = (expand_bits_8[bits & 0x0f] & fg) ^ bg;
 		screen = (__u32 *) (((unsigned long)screen) + fb->linebytes);
 	}
 }
@@ -288,25 +302,26 @@ static void pci_render_screen(void)
 static void pci_clear_margin(void)
 {
 	fbinfo_t *fb = &fbinfo[0];
-	unsigned char *p;
+	unsigned long p;
 	int h, he;
 
-	memset(fb->base,
+	memset((void *)fb->base,
 	       (fb->type.fb_depth == 1) ? ~(0) : reverse_color_table[0],
 	       skip_bytes - (x_margin << 1));
-	memset(fb->base + fb->linebytes * fb->type.fb_height
-	       - skip_bytes + (x_margin << 1),
+	memset((void *)(fb->base + fb->linebytes * fb->type.fb_height
+	       - skip_bytes + (x_margin << 1)),
 	       (fb->type.fb_depth == 1) ? ~(0) : reverse_color_table[0],
 	       skip_bytes - (x_margin << 1));
 	he = fb->type.fb_height - 2 * y_margin;
 	if (fb->type.fb_depth == 1) {
 		for (p = fb->base + skip_bytes - (x_margin << 1), h = 0;
 		     h < he; p += fb->linebytes, h++)
-			memset(p, ~(0), (x_margin << 1));
+			memset((void *)p, ~(0), (x_margin << 1));
 	} else {
 		for (p = fb->base + skip_bytes - (x_margin << 1), h = 0;
 		     h < he; p += fb->linebytes, h++)
-			memset(p, reverse_color_table[0], (x_margin << 1));
+			memset((void *)p, reverse_color_table[0],
+			       (x_margin << 1));
 	}
 
 	if (fb->switch_from_graph)
@@ -423,7 +438,7 @@ __initfunc(int pci_console_probe(void))
 {
 	fbinfo_t *fb = &fbinfo[0];
 	char *p;
-	int i, ret;
+	int i;
 
 	if (1
 #if 1
@@ -459,13 +474,22 @@ __initfunc(int pci_console_probe(void))
 		x_margin = scr_def[i].x_margin;
 		y_margin = scr_def[i].y_margin;
 		skip_bytes = y_margin * fb->linebytes + x_margin;
+		switch (fb->type.fb_width) {
+			case 1152:
+				fbuf_offset = color_fbuf_offset_1152_128;
+				break;
+			case 1024:
+				fbuf_offset = color_fbuf_offset_1024_128;
+				break;
+			default:
+				prom_printf("can't handle console width %d\n",
+					    fb->type.fb_width);
+				prom_halt();
+		}
 	}
 
 	pci_install_consops();
-	ret = fb_init();
-	if (!ret)
-		register_console(&vt_console_driver);
-	return ret;
+	return fb_init();
 }
 
 __initfunc(void pci_console_inithook(void))
