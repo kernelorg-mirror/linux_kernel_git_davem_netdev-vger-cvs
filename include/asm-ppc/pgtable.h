@@ -395,14 +395,12 @@ extern pgd_t swapper_pg_dir[1024];
 extern void flush_hash_segments(unsigned low_vsid, unsigned high_vsid);
 extern void flush_hash_page(unsigned context, unsigned long va);
 
-#ifdef prep_doesnt_need_mmu_invalidate_page
 extern inline void
 flush_tlb_page(struct vm_area_struct *vma, unsigned long vmaddr)
 {
 	if (vmaddr < TASK_SIZE)
 		flush_hash_page(vma->vm_mm->context, vmaddr);
 }
-#endif
 
 #define SWP_TYPE(entry) (((entry) >> 1) & 0x7f)
 #define SWP_OFFSET(entry) ((entry) >> 8)
