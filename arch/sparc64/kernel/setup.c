@@ -1,4 +1,4 @@
-/*  $Id: setup.c,v 1.47 1999-08-31 06:54:55 davem Exp $
+/*  $Id: setup.c,v 1.48 1999-09-21 14:35:21 davem Exp $
  *  linux/arch/sparc64/kernel/setup.c
  *
  *  Copyright (C) 1995,1996  David S. Miller (davem@caip.rutgers.edu)
@@ -642,6 +642,13 @@ int get_cpuinfo(char *buffer)
 	len += mmu_info(buffer + len);
 #ifdef __SMP__
 	len += smp_info(buffer + len);
+#endif
+#undef ZS_LOG
+#ifdef ZS_LOG
+	{
+		extern int zs_dumplog(char *);
+		len += zs_dumplog(buffer + len);
+	}
 #endif
 	return len;
 }

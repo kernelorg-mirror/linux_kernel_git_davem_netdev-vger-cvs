@@ -90,7 +90,7 @@ struct fb_info_sbusfb {
 	struct display disp;
 	struct display_switch dispsw;
 	struct fbtype type;
-	struct linux_sbus_device *sbdp;
+	struct sbus_dev *sbdp;
 	int prom_node, prom_parent;
 	union {
 		struct fb_info_creator ffb;

@@ -1,4 +1,4 @@
-# $Id: Makefile,v 1.2 1997-02-25 12:40:25 jj Exp $
+# $Id: Makefile,v 1.3 1999-09-21 14:35:57 davem Exp $
 # Makefile for the Sun Boot PROM interface library under
 # Linux.
 #
@@ -9,7 +9,7 @@
 # Note 2! The CFLAGS definitions are now in the main makefile...
 
 OBJS  = bootstr.o devops.o init.o memory.o misc.o \
-        ranges.o tree.o console.o printf.o p1275.o
+        tree.o console.o printf.o p1275.o
 
 all: promlib.a
 

@@ -1,4 +1,4 @@
-/* $Id: ptifddi.c,v 1.9 1999-08-20 00:31:07 davem Exp $
+/* $Id: ptifddi.c,v 1.10 1999-09-21 14:36:21 davem Exp $
  * ptifddi.c: Network driver for Performance Technologies single-attach
  *            and dual-attach FDDI sbus cards.
  *
@@ -149,7 +149,7 @@ static void pti_set_multicast(struct net_device *dev)
 {
 }
 
-static inline int pti_fddi_init(struct net_device *dev, struct linux_sbus_device *sdev, int num)
+static inline int pti_fddi_init(struct net_device *dev, struct sbus_dev *sdev, int num)
 {
 	static unsigned version_printed = 0;
 	struct ptifddi *pp;
@@ -215,8 +215,8 @@ static inline int pti_fddi_init(struct net_device *dev, struct linux_sbus_device
 
 int __init ptifddi_sbus_probe(struct net_device *dev)
 {
-	struct linux_sbus *bus;
-	struct linux_sbus_device *sdev = 0;
+	struct sbus_bus *bus;
+	struct sbus_dev *sdev = 0;
 	static int called = 0;
 	int cards = 0, v;
 

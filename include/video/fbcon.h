@@ -514,15 +514,19 @@ static __inline__ void fast_memmove(char *dst, const char *src, size_t size)
 #endif
 
 
-#if defined(__sparc_v9__)
+#if defined(__sparc__)
 
-#define fb_readb readb
-#define fb_readw readw
-#define fb_readl readl
-#define fb_writeb writeb
-#define fb_writew writew
-#define fb_writel writel
-#define fb_memset memset_io
+/* We map all of our framebuffers such that big-endian accesses
+ * are what we want, so the following is sufficient.
+ */
+
+#define fb_readb sbus_readb
+#define fb_readw sbus_readw
+#define fb_readl sbus_readl
+#define fb_writeb sbus_writeb
+#define fb_writew sbus_writew
+#define fb_writel sbus_writel
+#define fb_memset sbus_memset_io
 
 #elif defined(__i386__) || defined(__alpha__)
 

@@ -33,7 +33,7 @@
 # include <linux/delay.h>         /* udelay() */
 
 # include <asm/oplib.h>           /* OpenProm Library */
-# include <asm/sbus.h>            /* struct linux_sbus *SBus_chain */
+# include <asm/sbus.h>
 #endif
 
 #include <asm/bpp.h>
@@ -940,7 +940,7 @@ static inline void freeLptPort(int idx)
 
 #if defined(__sparc__)
 
-static volatile struct bpp_regs *map_bpp(struct linux_sbus_device *dev, int idx)
+static volatile struct bpp_regs *map_bpp(struct sbus_dev *dev, int idx)
 {
       volatile struct bpp_regs *regs;
 
@@ -966,8 +966,8 @@ static volatile struct bpp_regs *map_bpp(struct linux_sbus_device *dev, int idx)
 
 static int collectLptPorts(void)
 {
-	struct linux_sbus *bus;
-	struct linux_sbus_device *dev;
+	struct sbus_bus *bus;
+	struct sbus_dev *dev;
 	int count;
 
 	count = 0;

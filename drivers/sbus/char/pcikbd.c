@@ -1,4 +1,4 @@
-/* $Id: pcikbd.c,v 1.35 1999-09-01 08:09:26 davem Exp $
+/* $Id: pcikbd.c,v 1.36 1999-09-21 14:38:02 davem Exp $
  * pcikbd.c: Ultra/AX PC keyboard support.
  *
  * Copyright (C) 1997  Eddie C. Dost  (ecd@skynet.be)
@@ -487,11 +487,13 @@ void __init pcikbd_init_hw(void)
 	char *msg;
 
 	if (pcikbd_mrcoffee) {
+#if 0 /* XXX sparc_alloc_io now deprecated, needs to be fixed XXX */
 		if ((pcikbd_iobase = (unsigned long) sparc_alloc_io(0x71300060,
 		    0, 8, "ps2kbd-regs", 0x0, 0)) == 0) {
 			prom_printf("pcikbd_init_hw: cannot map\n");
 			return;
 		}
+#endif
 		pcikbd_irq = 13 | 0x20;
 		if (request_irq(pcikbd_irq, &pcikbd_interrupt,
 				SA_SHIRQ, "keyboard", (void *)pcikbd_iobase)) {

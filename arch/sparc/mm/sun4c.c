@@ -1,4 +1,4 @@
-/* $Id: sun4c.c,v 1.177 1999-09-11 16:43:33 anton Exp $
+/* $Id: sun4c.c,v 1.178 1999-09-21 14:35:42 davem Exp $
  * sun4c.c: Doing in software what should be done in hardware.
  *
  * Copyright (C) 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -1498,7 +1498,7 @@ static void sun4c_unlockarea(char *vaddr, unsigned long size)
  * by implication and fool the page locking code above
  * if passed to by mistake.
  */
-static __u32 sun4c_get_scsi_one(char *bufptr, unsigned long len, struct linux_sbus *sbus)
+static __u32 sun4c_get_scsi_one(char *bufptr, unsigned long len, struct sbus_bus *sbus)
 {
 	unsigned long page;
 
@@ -1510,7 +1510,7 @@ static __u32 sun4c_get_scsi_one(char *bufptr, unsigned long len, struct linux_sb
 	return (__u32)sun4c_lockarea(bufptr, len);
 }
 
-static void sun4c_get_scsi_sgl(struct mmu_sglist *sg, int sz, struct linux_sbus *sbus)
+static void sun4c_get_scsi_sgl(struct mmu_sglist *sg, int sz, struct sbus_bus *sbus)
 {
 	while(sz >= 0) {
 		sg[sz].dvma_addr = (__u32)sun4c_lockarea(sg[sz].addr, sg[sz].len);
@@ -1518,14 +1518,14 @@ static void sun4c_get_scsi_sgl(struct mmu_sglist *sg, int sz, struct linux_sbus 
 	}
 }
 
-static void sun4c_release_scsi_one(__u32 bufptr, unsigned long len, struct linux_sbus *sbus)
+static void sun4c_release_scsi_one(__u32 bufptr, unsigned long len, struct sbus_bus *sbus)
 {
 	if(bufptr < sun4c_iobuffer_start)
 		return; /* On kernel stack or similar, see above */
 	sun4c_unlockarea((char *)bufptr, len);
 }
 
-static void sun4c_release_scsi_sgl(struct mmu_sglist *sg, int sz, struct linux_sbus *sbus)
+static void sun4c_release_scsi_sgl(struct mmu_sglist *sg, int sz, struct sbus_bus *sbus)
 {
 	while(sz >= 0) {
 		sun4c_unlockarea((char *)sg[sz].dvma_addr, sg[sz].len);
