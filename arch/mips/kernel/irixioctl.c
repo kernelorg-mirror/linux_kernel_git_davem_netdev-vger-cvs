@@ -1,4 +1,4 @@
-/* $Id: irixioctl.c,v 1.4 1996/07/14 09:36:16 dm Exp $
+/* $Id: irixioctl.c,v 1.1.1.1 1997/06/01 03:16:43 ralf Exp $
  * irixioctl.c: A fucking mess...
  *
  * Copyright (C) 1996 David S. Miller (dm@engr.sgi.com)
