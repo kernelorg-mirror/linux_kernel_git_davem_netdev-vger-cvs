@@ -1,4 +1,4 @@
-/* $Id: bbc_envctrl.c,v 1.3 2001-04-02 18:14:55 davem Exp $
+/* $Id: bbc_envctrl.c,v 1.4 2001-04-06 16:48:08 davem Exp $
  * bbc_envctrl.c: UltraSPARC-III environment control driver.
  *
  * Copyright (C) 2001 David S. Miller (davem@redhat.com)
@@ -436,6 +436,21 @@ static void maybe_new_fan_speeds(struct bbc_fan_control *fp)
 		set_fan_speeds(fp);
 }
 
+static void fans_full_blast(void)
+{
+	struct bbc_fan_control *fp;
+
+	/* Since we will not be monitoring things anymore, put
+	 * the fans on full blast.
+	 */
+	for (fp = all_bbc_fans; fp; fp = fp->next) {
+		fp->cpu_fan_speed = FAN_SPEED_MAX;
+		fp->system_fan_speed = FAN_SPEED_MAX;
+		fp->psupply_fan_on = 1;
+		set_fan_speeds(fp);
+	}
+}
+
 #define POLL_INTERVAL	(5 * HZ)
 static unsigned long last_warning_jiffies;
 static struct task_struct *kenvctrld_task;
@@ -466,6 +481,8 @@ static int kenvctrld(void *__unused)
 			maybe_new_fan_speeds(fp);
 	}
 	printk(KERN_INFO "bbc_envctrl: kenvctrld exiting...\n");
+
+	fans_full_blast();
 
 	return 0;
 }
@@ -579,14 +596,6 @@ static void destroy_one_temp(struct bbc_cpu_temperature *tp)
 
 static void destroy_one_fan(struct bbc_fan_control *fp)
 {
-	/* Since we will not be monitoring things anymore, put
-	 * the fans on full blast.
-	 */
-	fp->cpu_fan_speed = FAN_SPEED_MAX;
-	fp->system_fan_speed = FAN_SPEED_MAX;
-	fp->psupply_fan_on = 1;
-	set_fan_speeds(fp);
-
 	bbc_i2c_detach(fp->client);
 	kfree(fp);
 }
