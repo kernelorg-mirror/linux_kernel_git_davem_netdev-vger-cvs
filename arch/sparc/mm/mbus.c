@@ -5,7 +5,7 @@
 
 #include <linux/kernel.h>
 
-#include <asm/openprom.h>
+#include <asm/oplib.h>
 #include <asm/cache.h>
 #include <asm/page.h>
 #include <asm/pgtable.h>
