@@ -1173,9 +1173,9 @@ static void cleanup_rbuf(struct sock *sk)
 			break;
 		tcp_eat_skb(sk, skb);
 	}
-       
+
 	SOCK_DEBUG(sk, "sk->rspace = %lu\n", sock_rspace(sk));
-	
+
 	/*
 	 *  We send a ACK if the sender is blocked
 	 *  else let tcp_data deal with the acking policy.

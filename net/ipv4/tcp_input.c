@@ -363,6 +363,7 @@ static void tcp_fast_retrans(struct sock *sk, u32 seq, u32 ack, int not_dup)
 			sk->cong_window = sk->ssthresh;
 			sk->retransmits = 0;
 		}
+		sk->dup_acks = 0;
 		tp->high_seq = 0;
 	}
 }
@@ -773,7 +774,7 @@ static int tcp_ack(struct sock *sk, struct tcphdr *th,
 
 uninteresting_ack:
 
-	SOCK_DEBUG(sk, "Ack ignored %u %u\n",ack,tp->snd_nxt);
+	SOCK_DEBUG(sk, "Ack ignored %u %u\n", ack, tp->snd_nxt);
 	return 0;
 }
 
@@ -892,17 +893,20 @@ static void  tcp_ofo_queue(struct sock *sk)
 			break;
 
 		if (!after(skb->end_seq, tp->rcv_nxt)) {
-			SOCK_DEBUG(sk, "ofo packet was allready received \n");
+			SOCK_DEBUG(sk, "ofo packet already received \n");
 			skb_unlink(skb);
 			kfree_skb(skb, FREE_READ);
 			
 			continue;
 		}
-		SOCK_DEBUG(sk, "ofo requeuing : rcv_next %X seq %X - %X\n", tp->rcv_nxt, skb->seq, skb->end_seq);
-
+		SOCK_DEBUG(sk, "ofo requeuing : rcv_next %X seq %X - %X\n",
+			       tp->rcv_nxt, skb->seq, skb->end_seq);
+		
 		skb_unlink(skb);
+
 		 
 		skb_queue_tail(&sk->receive_queue, skb);
+
 
 		tp->rcv_nxt = skb->end_seq;
 	}
@@ -966,7 +970,8 @@ static void tcp_data_queue(struct sock *sk, struct sk_buff *skb)
 		 * Partial packet
 		 * seq < rcv_next < end_seq
 		 */
-		SOCK_DEBUG(sk, "partial packet: rcv_next %X seq %X - %X\n", tp->rcv_nxt, skb->seq, skb->end_seq);
+		SOCK_DEBUG(sk, "partial packet: rcv_next %X seq %X - %X\n",
+			       tp->rcv_nxt, skb->seq, skb->end_seq);
 
 		skb_queue_tail(&sk->receive_queue, skb);
 
@@ -994,7 +999,8 @@ static void tcp_data_queue(struct sock *sk, struct sk_buff *skb)
 
 	tp->pred_flags = 0;
 
-	SOCK_DEBUG(sk, "out of order segment: rcv_next %X seq %X - %X\n", tp->rcv_nxt, skb->seq, skb->end_seq);
+	SOCK_DEBUG(sk, "out of order segment: rcv_next %X seq %X - %X\n",
+		       tp->rcv_nxt, skb->seq, skb->end_seq);
 
 	if (skb_peek(&sk->out_of_order_queue) == NULL) {
 		skb_queue_head(&sk->out_of_order_queue,skb);
@@ -1079,7 +1085,7 @@ static int tcp_data(struct sk_buff *skb, struct sock *sk, unsigned int len)
 
 	if (!sk->dead)
 	{
-		SOCK_DEBUG(sk, "Data wakeup.\n");
+		SOCK_DEBUG(sk, "Data Wakeup.\n");
 		sk->data_ready(sk,0);
 	}
 	return(1);
@@ -1133,7 +1139,7 @@ static __inline__ void tcp_ack_snd_check(struct sock *sk)
 		return;
 	}
 
-	if (sk->delayed_acks >= MAX_DELAY_ACK || tcp_raise_window(sk)) 
+	if (sk->delayed_acks >= MAX_DELAY_ACK || tcp_raise_window(sk))
 	{
 		tcp_send_ack(sk);
 	}
@@ -1705,7 +1711,7 @@ int tcp_rcv_state_process(struct sock *sk, struct sk_buff *skb,
 			}
 			break;
 
-		case TCP_CLOSING:
+		case TCP_CLOSING:	
 
 			if (tp->snd_una == sk->write_seq)
 			{

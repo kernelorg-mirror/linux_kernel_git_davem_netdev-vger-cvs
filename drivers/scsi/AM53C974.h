@@ -22,6 +22,19 @@
 
 /*
  * $Log: AM53C974.h,v $
+ * Revision 1.6  1997/01/19 23:07:08  davem
+ * More module fixes, essentially all of this is
+ * the patch provided with the latest modutils snapshot from
+ * Richard Henderson.  This new version of modutils has all the
+ * fixes I made yesterday so I have deleted the Sparc snapshot
+ * in /pub/linux/Sparc/tools on vger.  You need to go and get
+ * the new modutils, I have left a copy of that source in the
+ * tools directory on vger as a convenience to everyone.
+ * Miguel and Jakub check out the comment in
+ * arch/sparc/kernel/sys_solaris.c and tell me what the
+ * heck was the intention of the line which is commented
+ * out now, thanks.
+ *
  * Revision 1.5  1996/10/27 08:43:45  davem
  * Merge main trunk to 2.1.5
  *
@@ -280,7 +293,7 @@ extern struct proc_dir_entry proc_scsi_am53c974;
 
 #define AM53C974 { \
     NULL,              		/* pointer to next in list                      */  \
-    NULL,			/* struct module *module				*/  \
+    NULL,			/* struct module *module			*/  \
     &proc_scsi_am53c974,        /* struct proc_dir_entry *proc_dir              */ \
     NULL,                       /* int (*proc_info)(char *, char **, off_t, int, int, int); */ \
     "AM53C974",        		/* name                                         */  \

@@ -622,9 +622,7 @@ static struct sock *nr_make_new(struct sock *osk)
 	sk->protocol    = osk->protocol;
 	sk->rcvbuf      = osk->rcvbuf;
 	sk->sndbuf      = osk->sndbuf;
-#ifdef SOCK_DEBUGGING
 	sk->debug       = osk->debug;
-#endif
 	sk->state       = TCP_ESTABLISHED;
 	sk->mtu         = osk->mtu;
 	sk->sleep       = osk->sleep;

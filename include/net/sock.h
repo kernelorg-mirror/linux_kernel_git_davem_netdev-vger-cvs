@@ -416,9 +416,7 @@ struct sock
 	unsigned char		ack_backlog;
 	unsigned char		max_ack_backlog;
 	unsigned char		priority;
-#ifdef SOCK_DEBUGGING
 	unsigned char		debug;
-#endif
 	int			rcvbuf;
 	int			sndbuf;
 	unsigned short		type;
