@@ -20,7 +20,7 @@
 #define _HOSTS_H
 
 /*
-    $Header: /vger/u4/cvs/linux/drivers/scsi/hosts.h,v 1.5 1996/07/18 07:30:39 ecd Exp $
+    $Header: /vger/u4/cvs/linux/drivers/scsi/hosts.h,v 1.6 1997/01/19 23:07:13 davem Exp $
 */
 
 #include <linux/proc_fs.h>
@@ -271,8 +271,8 @@ struct Scsi_Host
     unsigned char *base;
     unsigned int  io_port;
     unsigned char n_io_port;
-    unsigned char irq;
     unsigned char dma_channel;
+    unsigned int  irq;
 
     /*
      * This is a unique identifier that must be assigned so that we
