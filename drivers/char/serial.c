@@ -51,8 +51,8 @@
 #include <linux/init.h>
 #ifdef CONFIG_SERIAL_CONSOLE
 #include <linux/console.h>
-#include <linux/sysrq.h>
 #endif
+#include <linux/sysrq.h>
 
 #include <asm/system.h>
 #include <asm/io.h>
