@@ -19,21 +19,28 @@ prom_printf(char *fmt, ...)
 {
 	va_list args;
 	unsigned int ui_val;
-	int i_val;
+	int i_val, n_ctr;
 	char c_val;
+	char nstr_buf[32];
 	char *s_val;
 	
+	va_start(args, fmt);
 	while(*fmt) {
 		if(*fmt != '%') {
-			prom_putchar(*fmt);
+			if(*fmt == '\n')
+				prom_putchar('\r');
+			prom_putchar(*fmt++);
 			continue;
 		}
 
 		fmt++;
 		if(!*fmt) break;
+		n_ctr = 0;
 		switch(*fmt) {
 		case 'c':
 			c_val = va_arg(args, char);
+			if(c_val == '\n')
+				prom_putchar('\r');
 			prom_putchar(c_val);
 			fmt++;
 			break;
@@ -52,36 +59,41 @@ prom_printf(char *fmt, ...)
 				prom_putchar('0');
 			else
 				while(i_val != 0x0) {
-					prom_putchar(hexstring[i_val%0xa]);
-					((unsigned long)i_val) /= (unsigned long) 0xa;
+					nstr_buf[n_ctr] = hexstring[i_val%0xa];
+					i_val = ((unsigned long)i_val) / (unsigned) 0xa;
+					n_ctr++;
 				};
-
+			while(--n_ctr >= 0)
+				prom_putchar(nstr_buf[n_ctr]);
 			fmt++;
 			break;
 		case 'x':
 			/* Base 16 */
-			ui_val = va_args(args, unsigned int);
+			ui_val = va_arg(args, unsigned int);
 			if(ui_val==0x0)
 				prom_putchar('0');
 			else
 				while(ui_val != 0x0) {
-					prom_putchar(hexstring[ui_val%0x10]);
-					((unsigned long) ui_val) /= (unsigned long) 0x10;
+					nstr_buf[n_ctr] = hexstring[ui_val%0x10];
+					ui_val = ((unsigned long) ui_val) / (unsigned) 0x10;
+					n_ctr++;
 				};
-
+			while(--n_ctr >= 0)
+				prom_putchar(nstr_buf[n_ctr]);
 			fmt++;
 			break;
 		case 'o':
 			/* Base 8 */
-			ui_val = va_args(args, unsigned int);
+			ui_val = va_arg(args, unsigned int);
 			if(ui_val==0x0)
 				prom_putchar('0');
 			else
 				while(ui_val != 0x0) {
-					prom_putchar(hexstring[ui_val%0x8]);
-					((unsigned long) ui_val) /= (unsigned long) 0x8;
+					nstr_buf[n_ctr] = hexstring[ui_val%0x8];
+					ui_val = ((unsigned long) ui_val) / (unsigned) 0x8;
 				};
-
+			while(--n_ctr >= 0)
+				prom_putchar(nstr_buf[n_ctr]);
 			fmt++;
 			break;
 		default:
