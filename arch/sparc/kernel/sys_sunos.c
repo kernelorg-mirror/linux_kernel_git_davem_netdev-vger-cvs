@@ -1,4 +1,4 @@
-/* $Id: sys_sunos.c,v 1.53 1996-10-11 01:00:01 davem Exp $
+/* $Id: sys_sunos.c,v 1.54 1996-10-11 20:37:09 ecd Exp $
  * sys_sunos.c: SunOS specific syscall compatibility support.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -844,7 +844,8 @@ extern asmlinkage unsigned long sunos_gethostid(void)
 #if CONFIG_AP1000
 	return mpp_cid();
 #else
-	return (unsigned long) idprom->id_sernum;
+	return ((unsigned long)idprom->id_machtype << 24) |
+	       (unsigned long)idprom->id_sernum;
 #endif
 }
 
