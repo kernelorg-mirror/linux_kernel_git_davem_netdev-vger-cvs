@@ -320,6 +320,8 @@ static int sun_floppy_init(void)
 								"floppy",
 								fd_regs[0].which_io,
 								0x0);
+	release_region((long)sun_fds & PAGE_MASK, 
+		       (((long)sun_fds & ~PAGE_MASK) + fd_regs[0].reg_size + PAGE_SIZE - 1) & PAGE_MASK);
 	/* Last minute sanity check... */
 	if(sun_fdc->status_82072 == 0xff) {
 		sun_fdc = NULL;

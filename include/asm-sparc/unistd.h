@@ -1,4 +1,4 @@
-/* $Id: unistd.h,v 1.42 1998-07-28 13:08:35 jj Exp $ */
+/* $Id: unistd.h,v 1.43 1998-09-11 10:39:56 jj Exp $ */
 #ifndef _SPARC_UNISTD_H
 #define _SPARC_UNISTD_H
 
@@ -29,10 +29,10 @@
 #define __NR_unlink              10 /* Common                                      */
 #define __NR_execv               11 /* SunOS Specific                              */
 #define __NR_chdir               12 /* Common                                      */
-/* #define __NR_ni_syscall       13    ENOSYS under SunOS                          */
+#define __NR_chown               13 /* Common                                      */
 #define __NR_mknod               14 /* Common                                      */
 #define __NR_chmod               15 /* Common                                      */
-#define __NR_chown               16 /* Common                                      */
+#define __NR_lchown              16 /* Common                                      */
 #define __NR_brk                 17 /* Common                                      */
 /* #define __NR_ni_syscall       18    ENOSYS under SunOS                          */
 #define __NR_lseek               19 /* Common                                      */
