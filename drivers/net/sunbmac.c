@@ -41,9 +41,9 @@ static char *version =
 
 #include "sunbmac.h"
 
-#define DEBUG_PROBE
-#define DEBUG_TX
-#define DEBUG_IRQ
+#undef DEBUG_PROBE
+#undef DEBUG_TX
+#undef DEBUG_IRQ
 
 #ifdef DEBUG_PROBE
 #define DP(x)  printk x
@@ -94,17 +94,17 @@ static void qec_init(struct bigmac *bp)
 	struct qe_globreg *gregs = bp->gregs;
 	struct linux_sbus_device *qec_sdev = bp->qec_sbus_dev;
 	unsigned char bsizes = bp->bigmac_bursts;
+	unsigned int regval;
 
-#ifdef __sparc_v9__
-	/* XXX Can sun4d do these too? */
-	if(bsizes & DMA_BURST64)
-		gregs->ctrl = GLOB_CTRL_B64;
-	else
-#endif
+	/* 64byte bursts do not work at the moment, do
+	 * not even try to enable them.  -DaveM
+	 */
 	if(bsizes & DMA_BURST32)
-		gregs->ctrl = GLOB_CTRL_B32;
+		regval = GLOB_CTRL_B32;
 	else
-		gregs->ctrl = GLOB_CTRL_B16;
+		regval = GLOB_CTRL_B16;
+
+	gregs->ctrl = regval | GLOB_CTRL_BMODE;
 
 	/* XXX Packetsize, how is it used on the bmac as opposed to
 	 * XXX the quad-ethers?
@@ -128,11 +128,18 @@ static inline void bigmac_tx_reset(struct BIG_MAC_regs *bregs)
 	int tries = TX_RESET_TRIES;
 
 	bregs->tx_cfg = 0;
-	while((bregs->tx_cfg) && --tries)
+
+	/* The fifo threshold bit is read-only and does
+	 * not clear.  -DaveM
+	 */
+	while((bregs->tx_cfg & ~(BIGMAC_TXCFG_FIFO)) != 0 &&
+	      --tries != 0)
 		udelay(20);
 
-	if(!tries)
-		printk("BIGMAC: Transmitter will not reset.");
+	if(!tries) {
+		printk("BIGMAC: Transmitter will not reset.\n");
+		printk("BIGMAC: tx_cfg is %08x\n", bregs->tx_cfg);
+	}
 }
 
 static inline void bigmac_rx_reset(struct BIG_MAC_regs *bregs)
@@ -143,8 +150,10 @@ static inline void bigmac_rx_reset(struct BIG_MAC_regs *bregs)
 	while((bregs->rx_cfg) && --tries)
 		udelay(20);
 
-	if(!tries)
-		printk("BIGMAC: Receiver will not reset.");
+	if(!tries) {
+		printk("BIGMAC: Receiver will not reset.\n");
+		printk("BIGMAC: rx_cfg is %08x\n", bregs->rx_cfg);
+	}
 }
 
 /* Reset the transmitter and receiver. */
@@ -428,10 +437,6 @@ static unsigned short bigmac_tcvr_read(struct bigmac *bp,
 			int tmp;
 
 			tmp = read_tcvr_bit2(bp, tregs);
-			if(tmp & 1)
-				printk("1");
-			else
-				printk("0");
 			retval |= ((tmp & 1) << shift);
 			shift -= 1;
 		} while(shift >= 0);
@@ -465,11 +470,8 @@ static void bigmac_tcvr_init(struct bigmac *bp)
 	volatile unsigned int garbage;
 	struct bmac_tcvr *tregs = bp->tregs;
 
-	printk("bigmac_tcvr_init: idle, ");
 	idle_transceiver(tregs);
 	if(bp->board_rev == 1) {
-		printk("brev=1 cool, ");
-		printk("SET[IMDIO|EMDIO|DCLOCK], ");
 		tregs->mgmt_pal = (MGMT_PAL_INT_MDIO |
 				   MGMT_PAL_EXT_MDIO |
 				   MGMT_PAL_DCLOCK);
@@ -478,35 +480,28 @@ static void bigmac_tcvr_init(struct bigmac *bp)
 		/* Only the bit for the present transceiver (internal or
 		 * external) will stick, set them both and see what stays.
 		 */
-		printk("SET[IMDIO|EMDIO], ");
 		tregs->mgmt_pal = (MGMT_PAL_INT_MDIO |
 				   MGMT_PAL_EXT_MDIO);
 		garbage = tregs->mgmt_pal;
 		udelay(20);
-		printk("bigmac_tcvr_init: (mgmt_pal[%08x] tcvr_pal[%08x]) ",
-		       tregs->mgmt_pal, tregs->tcvr_pal);
 
 		if(tregs->mgmt_pal & MGMT_PAL_EXT_MDIO) {
-			printk("EXTERNAL ");
 			bp->tcvr_type = external;
 			tregs->tcvr_pal = ~(TCVR_PAL_EXTLBACK |
 					    TCVR_PAL_MSENSE |
 					    TCVR_PAL_LTENABLE);
 			garbage = tregs->tcvr_pal;
-			printk("tcvr_pal now %08x\n", tregs->tcvr_pal);
 		} else if(tregs->mgmt_pal & MGMT_PAL_INT_MDIO) {
-			printk("INTERNAL ");
 			bp->tcvr_type = internal;
 			tregs->tcvr_pal = ~(TCVR_PAL_SERIAL |
 					    TCVR_PAL_EXTLBACK |
 					    TCVR_PAL_MSENSE |
 					    TCVR_PAL_LTENABLE);
 			garbage = tregs->tcvr_pal;
-			printk("tcvr_pal now %08x\n", tregs->tcvr_pal);
 		} else {
-			printk("AIEEE, neither internal nor external MDIO "
-			       "available!\n");
-			printk("mgmt_pal[%08x] tcvr_pal[%08x]\n",
+			printk("BIGMAC: AIEEE, neither internal nor "
+			       "external MDIO available!\n");
+			printk("BIGMAC: mgmt_pal[%08x] tcvr_pal[%08x]\n",
 			       tregs->mgmt_pal, tregs->tcvr_pal);
 		}
 	} else {
@@ -521,9 +516,7 @@ static void bigmac_tcvr_setspeed(struct bigmac *bp)
 	/* Set 10mb/s speed. */
 	bigmac_tcvr_write(bp, bp->tregs, BIGMAC_PHYREG_CTRL, 0);
 	bp->sw_pstat = bigmac_tcvr_read(bp, bp->tregs, BIGMAC_PHYREG_STAT);
-	bp->sw_pstat = bigmac_tcvr_read(bp, bp->tregs, BIGMAC_PHYREG_STAT);
-	printk("bigmac_tcvr_setspeed: pstat[%04x] pctrl[%04x]\n",
-	       bp->sw_pstat, bp->sw_pctrl);
+	bp->sw_pctrl = bigmac_tcvr_read(bp, bp->tregs, BIGMAC_PHYREG_CTRL);
 	if(!(bp->sw_pstat & PHY_STAT_LINK))
 		printk("bigmac_tcvr_setspeed: Link won't come up [%04x]\n",
 		       bp->sw_pstat);
@@ -594,11 +587,7 @@ static int bigmac_init(struct bigmac *bp, int from_irq)
 	cregs->txwbufptr = cregs->txrbufptr = gregs->rsize;
 
 	/* Tell bigmac what interrupts we don't want to hear about. */
-#if 0
 	bregs->imask = (BIGMAC_IMASK_GOTFRAME | BIGMAC_IMASK_SENTFRAME);
-#else
-	bregs->imask = 0;
-#endif
 
 	/* Enable the various other irq's. */
 	cregs->rimask = 0;
@@ -615,23 +604,6 @@ static int bigmac_init(struct bigmac *bp, int from_irq)
 	/* Enable transmitter and receiver. */
 	bregs->tx_cfg |= BIGMAC_TXCFG_ENABLE;
 	bregs->rx_cfg |= BIGMAC_RXCFG_ENABLE;
-
-#if 1 /* XXX Debugging */
-	printk("REGDUMP: TCVR[tpal(%08x)mpal(%08x)]\n", bp->tregs->tcvr_pal,
-	       bp->tregs->mgmt_pal);
-	printk("REGDUMP: QGLOBAL[ctrl(%08x)stat(%08x)psize(%08x)msize(%08x)"
-	       "rsize(%08x)tsize(%08x)]\n", gregs->ctrl, gregs->stat, gregs->psize,
-	       gregs->msize, gregs->rsize, gregs->tsize);
-	printk("REGDUMP: QCREG[ctrl(%08x)stat(%08x)rxds(%08x)txds(%08x)rimask(%08x)"
-	       "timask(%08x)qmask(%08x)bmask(%08x)]\n",
-	       cregs->ctrl, cregs->stat, cregs->rxds, cregs->txds, cregs->rimask,
-	       cregs->timask, cregs->qmask, cregs->bmask);
-	printk("REGDUMP: BMREGS[xif_cfg(%08x)status(%08x)imask(%08x)tx_cfg(%08x)"
-	       "tx_pmax(%08x)tx_pmin(%08x)rx_cfg(%08x)rx_pmax(%08x)rx_pmin(%08x)]\n",
-	       bregs->xif_cfg, bregs->status, bregs->imask, bregs->tx_cfg,
-	       bregs->tx_pkt_max, bregs->tx_pkt_min, bregs->rx_cfg,
-	       bregs->rx_pkt_max, bregs->rx_pkt_min);
-#endif
 
 	/* Success. */
 	return 0;
@@ -673,10 +645,9 @@ static void bigmac_is_medium_rare(struct bigmac *bp,
 		if(bmac_status & CREG_STAT_RXSERR)
 			printk("RX_SBUS_ERROR, ");
 	}
-#if 0
+
 	printk(" RESET\n");
 	bigmac_init(bp, 1);
-#endif
 }
 
 /* BigMAC transmit complete service routines. */
@@ -738,9 +709,7 @@ static inline void bigmac_rx(struct bigmac *bp)
 	while(!(this->rx_flags & RXD_OWN)) {
 		struct sk_buff *skb;
 		unsigned int flags = this->rx_flags;
-
-		/* XXX Does BIGMAC add FCS size to len? */
-		int len = (flags & RXD_LENGTH) - 4;
+		int len = (flags & RXD_LENGTH); /* FCS not included */
 
 		/* Check for errors. */
 		if(len < ETH_ZLEN) {
@@ -841,9 +810,7 @@ static inline void sun4c_bigmac_rx(struct bigmac *bp)
 		struct be_rxd *end_rxd =
 			&rxbase[(elem+SUN4C_RX_RING_SIZE)&(RX_RING_SIZE-1)];
 		unsigned int flags = this->rx_flags;
-
-		/* XXX Does BIGMAC add FCS size to len? */
-		int len = (flags & RXD_LENGTH) - 4;
+		int len = (flags & RXD_LENGTH) - 4; /* FCS not included */
 
 		/* Check for errors. */
 		if(len < ETH_ZLEN) {
