@@ -114,6 +114,16 @@ extern __inline__ unsigned long get_tbr(void)
 #define SP_TRAP_NETBSD  0x89         /* NetBSD System Call */
 #define SP_TRAP_LINUX   0x90         /* Linux System Call */
 
+/* Names used for compatibility with SunOS */
+#define ST_SYSCALL              0x00
+#define ST_BREAKPOINT           0x01
+#define ST_DIV0                 0x02
+#define ST_FLUSH_WINDOWS        0x03
+#define ST_CLEAN_WINDOWS        0x04
+#define ST_RANGE_CHECK          0x05
+#define ST_FIX_ALIGN            0x06
+#define ST_INT_OVERFLOW         0x07
+
 /* Special traps... */
 #define SP_TRAP_KBPT1   0xfe         /* KADB/PROM Breakpoint one */
 #define SP_TRAP_KBPT2   0xff         /* KADB/PROM Breakpoint two */
