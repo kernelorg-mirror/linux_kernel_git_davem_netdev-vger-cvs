@@ -93,37 +93,6 @@ static void hash_init(void);
 #endif /* CONFIG_8xx */
 #ifdef CONFIG_MBX
 void set_mbx_memory(void);
-
-/* This is a big hack that may not yet work correctly.
- * The MBX8xx boards have a single DIMM socket for additional memory.
- * Although it appears you can set magical locations in the serial
- * EEPROM to get EPPC-Bug to configure this memory, there are no tools
- * (i.e. commands) to make this easy.  If you screw up, you will most
- * likely end up with a board that will not boot until you find a
- * way to program the EEPROM correctly.  I decided to simply program
- * the memory controller here to add the additional memory.
- * The reason this may not work correctly is that depending upon the
- * on-board and DIMM memory size, there may be holes in the physical
- * address space.  This is the case for me, I have a 4 MB local memory
- * and a 32 MB DIMM.
- * The DIMM is 64 bits wide, and we see it as two banks of 32 bit
- * memory.  The holes are caused by the requirement to map the
- * memory on a natural alignment, that is a 16 MB bank must begin on
- * a 16 MB boundary.  The DIMM_SIZE below represents the size of the
- * bank, which is the total size divided by two.
- * Although I may not have all of this working, the intention is to
- * mark all of the page maps in the "hole" as reserved, and adjust
- * num_physpages accordingly.  In the current implementation, this
- * seems to work, but there are some assumptions about contiguous
- * memory.  The correct solution is to modify the memory allocators
- * to know about holes, but that will have to wait for another day.
- *
- * define DIMM_8xx to enable this feature.
- * define DIMM_SIZE to reflect the bank size (DIMM size divided by two).
- */
-/*#define DIMM_8xx      1*/
-/* I have a 32M dimm in this critter - Cort */
-#define DIMM_SIZE       (16<<20)
 #endif /* CONFIG_MBX */
 
 /*
@@ -1057,60 +1026,58 @@ __initfunc(void set_mbx_memory(void))
 	unsigned long kstart, ksize;
 	bd_t	*binfo;
 	unsigned long dimm_bank_size;
-#ifdef DIMM_8xx
 	volatile memctl8xx_t	*mcp;
-#endif
 
 	binfo = (bd_t *)&res;
 
-	/* The MBX can have up to three memory regions, the on-board
-	 * DRAM plus two more banks of DIMM socket memory.  The DIMM is
-	 * 64 bits, seen from the processor as two 32 bit banks.
-	 * The on-board DRAM is reflected in the board information
-	 * structure, and is either 4 Mbytes or 16 Mbytes.
-	 * I think there is a way to program the serial EEPROM information
-	 * so EPPC-Bug will initialize this memory, but I have not
-	 * done that and it may not be a wise thing to do.  If you
-	 * remove the DIMM without reprogramming the EEPROM, bad things
-	 * could happen since EPPC-Bug tries to use the upper 128K of
-	 * memory.
-	 */
-	phys_mem.n_regions = 1;
-	phys_mem.regions[0].address = 0;
 	/*
-	 * bi_memsize will give us TOTAL ram which is not what we want here, but
-	 * it will be useful to autosize the DIMM.
-	 * -- Cort
-	 */
-	/*phys_mem.regions[0].size = binfo->bi_memsize;*/
-	/*
-	 * the mbx comes with 4M and 8M.  assume 4M here even though
+	 * the mbx comes with 4M, 8M or 16M.  assume 4M here even though
 	 * we could be clever with the total size and figure things out
 	 * -- Cort
 	 */
-	phys_mem.regions[0].size = 0x00400000;
-	end_of_DRAM = __va(phys_mem.regions[0].size);
-
 	dimm_bank_size = (binfo->bi_memsize - 0x00400000)/2;
 
+
+	/*
+	 * The MBX does weird things with the mmaps for ram.
+	 * If there's no DIMM, it puts the onboard DRAM at
+	 * 0, if there is a DIMM it sticks it at 0 and puts
+	 * the DRAM at the end of the DIMM.
+	 *
+	 * In fact, it might be the best idea to just read the DRAM
+	 * config registers and set the mem areas accordingly.
+	 * -- Cort
+	 */
+	mcp = (memctl8xx_t *)(&(((immap_t *)MBX_IMAP_ADDR)->im_memctl));
+#if 0	
+	printk("orc1 %x br1 %x\n",
+	       mcp->memc_or1,mcp->memc_br1);
+	printk("orc2 %x br2 %x\n",
+	       mcp->memc_or2,mcp->memc_br2);
+	printk("orc3 %x br3 %x\n",
+	       mcp->memc_or3,mcp->memc_br3);
+#endif /* 0 */
+	/* found a DIMM */
 	if ( dimm_bank_size )
 	{
 		printk("DIMM detected: %dk\n", (dimm_bank_size*2)>>10);
-#ifdef DIMM_8xx
-		mcp = (memctl8xx_t *)(&(((immap_t *)MBX_IMAP_ADDR)->im_memctl));
-
-		mcp->memc_or2 = (~(dimm_bank_size-1) | 0x00000400);
-		mcp->memc_br2 = dimm_bank_size | 0x00000081;
-		mcp->memc_or3 = (~((2*dimm_bank_size)-1) | 0x00000400);
-		mcp->memc_br3 = 2*dimm_bank_size | 0x00000081;
-		
+		phys_mem.regions[phys_mem.n_regions].address = 0;
+		phys_mem.regions[phys_mem.n_regions++].size = dimm_bank_size;
 		phys_mem.regions[phys_mem.n_regions].address = dimm_bank_size;
 		phys_mem.regions[phys_mem.n_regions++].size = dimm_bank_size;
-		phys_mem.regions[phys_mem.n_regions].address = 2 * dimm_bank_size;
-		phys_mem.regions[phys_mem.n_regions++].size = dimm_bank_size;
+		phys_mem.regions[phys_mem.n_regions].address = 2*dimm_bank_size;
+		phys_mem.regions[phys_mem.n_regions++].size = 0x00400000;
 
-		end_of_DRAM = __va(3 * dimm_bank_size);
-#endif		
+		end_of_DRAM = __va(phys_mem.regions[phys_mem.n_regions-1].address+
+			phys_mem.regions[phys_mem.n_regions-1].size);
+	}
+	/* no DIMM */
+	else
+	{
+		phys_mem.n_regions = 1;
+		phys_mem.regions[0].address = 0;
+		phys_mem.regions[0].size = 0x00400000;
+		end_of_DRAM = __va(phys_mem.regions[0].size);
 	}
 
 	phys_avail = phys_mem;
