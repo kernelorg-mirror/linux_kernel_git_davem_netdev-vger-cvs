@@ -149,8 +149,9 @@ asmlinkage void do_sparc_fault(struct pt_regs *regs, unsigned long tbr)
 	if(!from_user && address > KERNBASE) {
 		update_mmu_cache(0, address, __pte(0));
 		return;
-	} else
-		vma = find_vma(current, address);
+	}
+
+	vma = find_vma(current, address);
 	if(!vma)
 		goto bad_area;
 	if(vma->vm_start <= address)
@@ -255,6 +256,8 @@ asmlinkage void do_sparc_winfault(struct pt_regs *regs, int push)
 			       sizeof(struct reg_window));
 	}
 	if(signal) {
+		printk("%s[%d]: User has trashed stack pointer pc<%08lx>\n",
+		       current->comm, current->pid, regs->pc);
 		tsp->sig_address = regs->pc;
 		tsp->sig_desc = SUBSIG_STACK;
 		send_sig(signal, current, 1);
