@@ -1,4 +1,4 @@
-/* $Id: ebus.c,v 1.5 1997-08-25 06:01:05 davem Exp $
+/* $Id: ebus.c,v 1.6 1997-08-26 07:12:59 jj Exp $
  * ebus.c: PCI to EBus bridge device.
  *
  * Copyright (C) 1997  Eddie C. Dost  (ecd@skynet.be)
@@ -46,6 +46,9 @@ __initfunc(void fill_ebus_device(int node, struct linux_ebus_device *dev))
 	char lbuf[128];
 	int i, n, len;
 
+#ifndef CONFIG_PCI
+	return;
+#endif
 	dev->prom_node = node;
 	prom_getstring(node, "name", lbuf, sizeof(lbuf));
 	strcpy(dev->prom_name, lbuf);
