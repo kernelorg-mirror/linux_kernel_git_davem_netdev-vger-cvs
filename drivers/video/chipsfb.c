@@ -35,6 +35,8 @@
 #include <asm/io.h>
 #include <asm/prom.h>
 #include <asm/pci-bridge.h>
+#include <asm/adb.h>
+#include <asm/pmu.h>
 
 #include "fbcon.h"
 #include "fbcon-cfb8.h"
@@ -55,7 +57,20 @@ struct fb_info_chips {
 	__u8 *io_base;
 	unsigned long chips_base_phys;
 	unsigned long chips_io_phys;
+	struct fb_info_chips *next;
+#ifdef CONFIG_PMAC_PBOOK
+	unsigned char *save_framebuffer;
+#endif
 };
+
+static struct fb_info_chips *all_chips;
+
+#ifdef CONFIG_PMAC_PBOOK
+int chips_sleep_notify(struct notifier_block *, unsigned long, void *);
+static struct notifier_block chips_sleep_notifier = {
+	chips_sleep_notify, NULL, 0
+};
+#endif
 
 /*
  * Exported functions
@@ -217,7 +232,9 @@ static void chipsfb_blank(int blank, struct fb_info *info)
 	struct fb_info_chips *p = (struct fb_info_chips *) info;
 	int i;
 
-	if (blank) {
+	if (blank > 1) {
+		pmu_enable_backlight(0);
+	} else if (blank) {
 		for (i = 0; i < 256; ++i) {
 			out_8(p->io_base + 0x3c8, i);
 			udelay(1);
@@ -226,6 +243,7 @@ static void chipsfb_blank(int blank, struct fb_info *info)
 			out_8(p->io_base + 0x3c9, 0);
 		}
 	} else {
+		pmu_enable_backlight(1);
 		do_install_cmap(currcon, info);
 	}
 }
@@ -322,6 +340,7 @@ __initfunc(static void init_chips(struct fb_info_chips *p))
 	p->disp.line_length = p->fix.line_length;
 	p->disp.can_soft_blank = 1;
 	p->disp.dispsw = &fbcon_cfb8;
+	p->disp.scrollmode = SCROLL_YREDRAW;
 
 	strcpy(p->info.modename, p->fix.id);
 	p->info.node = -1;
@@ -364,6 +383,14 @@ __initfunc(static void init_chips(struct fb_info_chips *p))
 		console_set_cmap_ptr = chips_set_cmap;
 	}
 #endif /* CONFIG_FB_COMPAT_XPMAC */
+
+#ifdef CONFIG_PMAC_PBOOK
+	if (all_chips == NULL)
+		notifier_chain_register(&sleep_notifier_list,
+					&chips_sleep_notifier);
+#endif /* CONFIG_PMAC_PBOOK */
+	p->next = all_chips;
+	all_chips = p;
 }
 
 __initfunc(void chips_init(void))
@@ -391,7 +418,7 @@ __initfunc(void chips_of_init(struct device_node *dp))
 		return;
 	addr = dp->addrs[0].address;
 	p->chips_base_phys = addr;
-	p->frame_buffer = __ioremap(addr+0x800000, 0x100000, _PAGE_WRITETHRU);
+	p->frame_buffer = __ioremap(addr+0x800000, 0x100000, _PAGE_NO_CACHE);
 	p->blitter_regs = ioremap(addr + 0xC00000, 0x1000);
 
 	if (pci_device_loc(dp, &bus, &devfn) == 0) {
@@ -403,5 +430,45 @@ __initfunc(void chips_of_init(struct device_node *dp))
 		p->chips_io_phys = (unsigned long) pci_io_base(bus);
 	}
 
+	/* Clear the entire framebuffer */
+	memset(p->frame_buffer, 0, 0x100000);
+
+	/* turn on the backlight */
+	pmu_enable_backlight(1);
+
 	init_chips(p);
 }
+
+#ifdef CONFIG_PMAC_PBOOK
+/*
+ * Save the contents of the frame buffer when we go to sleep,
+ * and restore it when we wake up again.
+ */
+int
+chips_sleep_notify(struct notifier_block *this, unsigned long code, void *x)
+{
+	struct fb_info_chips *p;
+
+	for (p = all_chips; p != NULL; p = p->next) {
+		int nb = p->var.yres * p->fix.line_length;
+
+		switch (code) {
+		case PBOOK_SLEEP:
+			p->save_framebuffer = vmalloc(nb);
+			if (p->save_framebuffer)
+				memcpy(p->save_framebuffer,
+				       p->frame_buffer, nb);
+			break;
+		case PBOOK_WAKE:
+			if (p->save_framebuffer) {
+				memcpy(p->frame_buffer,
+				       p->save_framebuffer, nb);
+				vfree(p->save_framebuffer);
+				p->save_framebuffer = 0;
+			}
+			break;
+		}
+	}
+	return NOTIFY_DONE;
+}
+#endif /* CONFIG_PMAC_PBOOK */
