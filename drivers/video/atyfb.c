@@ -241,9 +241,13 @@ struct rage_regvals {
 
 struct fb_info_aty {
     struct fb_info fb_info;
+    unsigned long ati_regbase_phys;
     unsigned long ati_regbase;
+    unsigned long frame_buffer_phys;
     unsigned long frame_buffer;
-    u32 chip_type;
+    u8 chip_class;
+    u8 pixclock_lim_8;	/* ps, <= 8 bpp */
+    u8 pixclock_lim_hi;	/* ps, > 8 bpp */
     u32 total_vram;
     struct aty_cmap_regs *aty_cmap_regs;
     struct { u8 red, green, blue, pad; } palette[256];
@@ -316,6 +320,46 @@ static struct aty_regvals *aty_vt_reg_init[21] = {
 	&aty_vt_reg_init_19,
 	&aty_vt_reg_init_20
 };
+
+
+#define CLASS_GX	1
+#define CLASS_CT	2
+#define CLASS_VT	3
+#define CLASS_GT	4
+
+struct aty_features {
+    u16 pci_id;
+    u16 chip_type;
+    const char *name;
+    u8 chip_class;
+    u8 pixclock_lim_8;	/* MHz, <= 8 bpp (not sure about these limits!) */
+    u8 pixclock_lim_hi;	/* MHz, > 8 bpp (not sure about these limits!) */
+} aty_features[] __initdata = {
+    /* mach64GX family */
+    { 0x4758, 0x00d7, "mach64GX (ATI888GX00)", CLASS_GX, 135, 80 },
+    { 0x4358, 0x0057, "mach64CX (ATI888CX00)", CLASS_GX, 135, 80 },
+
+    /* mach64CT family */
+    { 0x4354, 0x4354, "mach64CT (ATI264CT)", CLASS_CT, 135, 80 },
+    { 0x4554, 0x4554, "mach64ET (ATI264ET)", CLASS_CT, 135, 80 },
+
+    /* mach64CT family / mach64VT class */
+    { 0x5654, 0x5654, "mach64VT (ATI264VT)", CLASS_VT, 160, 135 },
+    { 0x5655, 0x5655, "mach64VTB (ATI264VTB)", CLASS_VT, 160, 135 },
+    { 0x5656, 0x5656, "mach64VT4 (ATI264VT4)", CLASS_VT, 160, 135 },
+
+    /* mach64CT family / mach64GT (3D RAGE) class */
+    { 0x4742, 0x4742, "3D RAGE PRO (BGA, AGP)", CLASS_GT, 240, 240 },
+    { 0x4744, 0x4744, "3D RAGE PRO (BGA, AGP, 1x only)", CLASS_GT, 240, 240 },
+    { 0x4749, 0x4749, "3D RAGE PRO (BGA, PCI)", CLASS_GT, 240, 240 },
+    { 0x4750, 0x4750, "3D RAGE PRO (PQFP, PCI)", CLASS_GT, 240, 240 },
+    { 0x4751, 0x4751, "3D RAGE PRO (PQFP, PCI, limited 3D)", CLASS_GT, 240, 240 },
+    { 0x4754, 0x4754, "3D RAGE (GT)", CLASS_GT, 200, 200 },
+    { 0x4755, 0x4755, "3D RAGE II+ (GTB)", CLASS_GT, 200, 200 },
+    { 0x4756, 0x4756, "3D RAGE IIC", CLASS_GT, 200, 200 },
+    { 0x4c47, 0x4c47, "3D RAGE LT", CLASS_GT, 200, 200 },
+};
+
 
     /*
      *  Interface used by the world
@@ -647,16 +691,20 @@ static struct aty_regvals *get_aty_struct(int vmode, struct fb_info_aty *info)
 {
     int v = vmode - 1;
 
-    switch (info->chip_type) {
-	case MACH64_GT_ID:
-	    return aty_gt_reg_init[v];
-	    break;
-	case MACH64_VT_ID:
-	    return aty_vt_reg_init[v];
-	    break;
-	default: /* default to MACH64_GX_ID */
+    switch (info->chip_class) {
+	case CLASS_GX:
 	    return aty_gx_reg_init[v];
 	    break;
+	case CLASS_CT:
+	case CLASS_VT:
+	    return aty_vt_reg_init[v];
+	    break;
+	case CLASS_GT:
+	    return aty_gt_reg_init[v];
+	    break;
+	default:
+	    /* should NOT happen */
+	    return NULL;
     }
 }
 
@@ -737,7 +785,7 @@ static void set_off_pitch(const struct atyfb_par *par,
 
 static void atyfb_set_par(struct atyfb_par *par, struct fb_info_aty *info)
 {
-    int i, hres;
+    int i, j, hres;
     struct aty_regvals *init = get_aty_struct(par->hw.gx.vmode, info);
     int vram_type = aty_ld_le32(CONFIG_STAT0, info) & 7;
 
@@ -747,18 +795,31 @@ static void atyfb_set_par(struct atyfb_par *par, struct fb_info_aty *info)
     info->current_par = *par;
     hres = vmode_attrs[par->hw.gx.vmode-1].hres;
 
-    if (info->chip_type != MACH64_GT_ID) {
+    if (info->chip_class != CLASS_GT) {
 	i = aty_ld_le32(CRTC_GEN_CNTL, info);
 	aty_st_le32(CRTC_GEN_CNTL, i | CRTC_EXT_DISP_EN, info);
     }
 
-    if (info->chip_type == MACH64_GX_ID) {
+    if (info->chip_class == CLASS_GX) {
 	i = aty_ld_le32(GEN_TEST_CNTL, info);
 	aty_st_le32(GEN_TEST_CNTL, i | GEN_OVR_OUTPUT_EN, info);
     }
 
-    switch (info->chip_type) {
-	case MACH64_VT_ID:
+    switch (info->chip_class) {
+	case CLASS_GX:
+	    RGB514_Program(par->hw.gx.cmode, info);
+	    wait_for_idle(info);
+	    aty_st_514(0x06, 0x02, info);
+	    aty_st_514(0x10, 0x01, info);
+	    aty_st_514(0x70, 0x01, info);
+	    aty_st_514(0x8f, 0x1f, info);
+	    aty_st_514(0x03, 0x00, info);
+	    aty_st_514(0x05, 0x00, info);
+	    aty_st_514(0x20, init->clock_val[0], info);
+	    aty_st_514(0x21, init->clock_val[1], info);
+	    break;
+	case CLASS_CT:
+	case CLASS_VT:
 	    aty_st_pll(VPLL_CNTL, 0xb5, info);
 	    aty_st_pll(PLL_REF_DIV, 0x2d, info);
 	    aty_st_pll(PLL_GEN_CNTL, 0x14, info);
@@ -773,7 +834,7 @@ static void atyfb_set_par(struct atyfb_par *par, struct fb_info_aty *info)
 	    aty_st_pll(PLL_TEST_CTRL, 0x0, info);
 	    aty_st_pll(PLL_TEST_COUNT, 0x0, info);
 	    break;
-	case MACH64_GT_ID:
+	case CLASS_GT:
 	    if (vram_type == 5) {
 		aty_st_pll(MPLL_CNTL, 0xcd, info);
 		aty_st_pll(VPLL_CNTL,
@@ -810,18 +871,6 @@ static void atyfb_set_par(struct atyfb_par *par, struct fb_info_aty *info)
 		aty_st_pll(VFC_CNTL, 0x1b, info);
 	    }
 	    break;
-	default:
-	    RGB514_Program(par->hw.gx.cmode, info);
-	    wait_for_idle(info);
-	    aty_st_514(0x06, 0x02, info);
-	    aty_st_514(0x10, 0x01, info);
-	    aty_st_514(0x70, 0x01, info);
-	    aty_st_514(0x8f, 0x1f, info);
-	    aty_st_514(0x03, 0x00, info);
-	    aty_st_514(0x05, 0x00, info);
-	    aty_st_514(0x20, init->clock_val[0], info);
-	    aty_st_514(0x21, init->clock_val[1], info);
-	    break;
     }
 
     aty_ld_8(DAC_REGS, info);	/* clear counter */
@@ -840,90 +889,92 @@ static void atyfb_set_par(struct atyfb_par *par, struct fb_info_aty *info)
 
     set_off_pitch(par, info);
 
-    if (info->chip_type == MACH64_GT_ID) {
-	aty_st_le32(BUS_CNTL, 0x7b23a040, info);
-
-	/* need to set DSP values !! assume sdram */
-	i = init->crtc_gen_cntl[0] - (0x100000 * par->hw.gx.cmode);
-	if ( vram_type == 5 )
-	    i = init->crtc_gen_cntl[1] - (0x100000 * par->hw.gx.cmode);
-	aty_st_le32(DSP_CONFIG, i, info);
-
-	i = aty_ld_le32(MEM_CNTL, info) & MEM_SIZE_ALIAS;
-	if ( vram_type == 5 ) {
-	    i |= ((1 * par->hw.gx.cmode) << 26) | 0x4215b0;
-	    aty_st_le32(DSP_ON_OFF,
-			sgram_dsp[par->hw.gx.vmode-1][par->hw.gx.cmode], info);
-
-	    /* aty_st_le32(CLOCK_CNTL, 8192, info); */
-	} else {
-	    i |= ((1 * par->hw.gx.cmode) << 26) | 0x300090;
-	    aty_st_le32(DSP_ON_OFF, init->mem_cntl[par->hw.gx.cmode], info);
-	}
-
-	aty_st_le32(MEM_CNTL, i, info);
-	aty_st_le32(EXT_MEM_CNTL, 0x5000001, info);
-
-	/* if (info->total_vram > 0x400000)	
-	    i |= 0x538; this not been verified on > 4Megs!! */
-    } else if (info->chip_type == MACH64_VT_ID) {
-	aty_st_le32(BUS_CNTL, 0x680000f9, info);
-	switch (info->total_vram) {
-	    case 0x00100000:
-		aty_st_le32(MEM_CNTL, vt_mem_cntl[0][par->hw.gx.cmode],
-			    info);
-		break;
-	    case 0x00200000:
-		aty_st_le32(MEM_CNTL, vt_mem_cntl[1][par->hw.gx.cmode],
-			    info);
-		break;
-	    case 0x00400000:
-		aty_st_le32(MEM_CNTL, vt_mem_cntl[2][par->hw.gx.cmode],
-			    info);
-		break;
-	    default:
-		i = aty_ld_le32(MEM_CNTL, info) & 0x000F;
-		aty_st_le32(MEM_CNTL,
-			    (init->mem_cntl[par->hw.gx.cmode] &
-			     0xFFFFFFF0) | i,
-			    info);
-	}
-    } else /* not GT/VT => GX */ {
-	/* The magic constant below translates into:
-	 * 5  = No RDY delay, 1 wait st for mem write, increment during burst
-	 *	transfer
-	 * 9  = DAC access delayed, 1 wait state for DAC
-	 * 0  = Disables interupts for FIFO errors
-	 * e  = Allows FIFO to generate 14 wait states before generating error
-	 * 1  = DAC snooping disabled, ROM disabled
-	 * 0  = ROM page at 0 (disabled so doesn't matter)
-	 * f  = 15 ROM wait states (disabled so doesn't matter)
-	 * f  = 15 BUS wait states (I'm not sure this applies to PCI bus types)
-	 * at some point it would be good to experiment with bench marks to see
-	 * if we can gain some speed by fooling with the wait states etc.
-	 */
-	aty_st_le32(BUS_CNTL, 0x890e20f1 /* 0x590e10ff */, info);
-    }
-
-/* These magic constants are harder to figure out
-* on the vt chipset bit 2 set makes the screen brighter
-* and bit 15 makes the screen black! But nothing else
-* seems to matter for the vt DAC_CNTL
-*/
-    switch (info->chip_type) {
-	case MACH64_GT_ID:
-	    i = 0x86010102;
+    switch (info->chip_class) {
+	case CLASS_GX:
+	    /* The magic constant below translates into:
+	     * 5  = No RDY delay, 1 wait st for mem write, increment during
+	     *      burst transfer
+	     * 9  = DAC access delayed, 1 wait state for DAC
+	     * 0  = Disables interupts for FIFO errors
+	     * e  = Allows FIFO to generate 14 wait states before generating
+	     *      error
+	     * 1  = DAC snooping disabled, ROM disabled
+	     * 0  = ROM page at 0 (disabled so doesn't matter)
+	     * f  = 15 ROM wait states (disabled so doesn't matter)
+	     * f  = 15 BUS wait states (I'm not sure this applies to PCI bus
+	     *      types)
+	     * at some point it would be good to experiment with bench marks to
+	     * if we can gain some speed by fooling with the wait states etc.
+	     */
+	    aty_st_le32(BUS_CNTL, 0x890e20f1 /* 0x590e10ff */, info);
+	    j = 0x47012100;
+	    j = 0x47052100;
 	    break;
-	case MACH64_VT_ID:
-	    i = 0x87010184;
+
+	case CLASS_CT:
+	case CLASS_VT:
+	    aty_st_le32(BUS_CNTL, 0x680000f9, info);
+	    switch (info->total_vram) {
+		case 0x00100000:
+		    aty_st_le32(MEM_CNTL, vt_mem_cntl[0][par->hw.gx.cmode],
+				info);
+		    break;
+		case 0x00200000:
+		    aty_st_le32(MEM_CNTL, vt_mem_cntl[1][par->hw.gx.cmode],
+				info);
+		    break;
+		case 0x00400000:
+		    aty_st_le32(MEM_CNTL, vt_mem_cntl[2][par->hw.gx.cmode],
+				info);
+		    break;
+		default:
+		    i = aty_ld_le32(MEM_CNTL, info) & 0x000F;
+		    aty_st_le32(MEM_CNTL,
+				(init->mem_cntl[par->hw.gx.cmode] &
+				 0xFFFFFFF0) | i,
+				info);
+	    }
+	    j = 0x87010184;
 	    break;
-	default:
-	    i = 0x47012100;
-	    i = 0x47052100;
+
+	case CLASS_GT:
+	    aty_st_le32(BUS_CNTL, 0x7b23a040, info);
+
+	    /* need to set DSP values !! assume sdram */
+	    i = init->crtc_gen_cntl[0] - (0x100000 * par->hw.gx.cmode);
+	    if ( vram_type == 5 )
+		i = init->crtc_gen_cntl[1] - (0x100000 * par->hw.gx.cmode);
+	    aty_st_le32(DSP_CONFIG, i, info);
+
+	    i = aty_ld_le32(MEM_CNTL, info) & MEM_SIZE_ALIAS;
+	    if ( vram_type == 5 ) {
+		i |= ((1 * par->hw.gx.cmode) << 26) | 0x4215b0;
+		aty_st_le32(DSP_ON_OFF,
+			    sgram_dsp[par->hw.gx.vmode-1][par->hw.gx.cmode],
+			    info);
+
+		/* aty_st_le32(CLOCK_CNTL, 8192, info); */
+	    } else {
+		i |= ((1 * par->hw.gx.cmode) << 26) | 0x300090;
+		aty_st_le32(DSP_ON_OFF, init->mem_cntl[par->hw.gx.cmode],
+			    info);
+	    }
+	    aty_st_le32(MEM_CNTL, i, info);
+	    aty_st_le32(EXT_MEM_CNTL, 0x5000001, info);
+
+	    /* if (info->total_vram > 0x400000)	
+		i |= 0x538; this not been verified on > 4Megs!! */
+
+	    j = 0x86010102;
 	    break;
     }
 
-    aty_st_le32(DAC_CNTL, i, info);
+    /* These magic constants (variable j) are harder to figure out
+    * on the vt chipset bit 2 set makes the screen brighter
+    * and bit 15 makes the screen black! But nothing else
+    * seems to matter for the vt DAC_CNTL
+    */
+    aty_st_le32(DAC_CNTL, j, info);
     aty_st_8(DAC_MASK, 0xff, info);
 
     switch (par->hw.gx.cmode) {
@@ -937,7 +988,7 @@ static void atyfb_set_par(struct atyfb_par *par, struct fb_info_aty *info)
 	    i = CRTC_PIX_WIDTH_8BPP; break;
     }
 
-    if (info->chip_type != MACH64_GT_ID) {
+    if (info->chip_class != CLASS_GT) {
 	aty_st_le32(CRTC_INT_CNTL, 0x00000002, info);
 	aty_st_le32(GEN_TEST_CNTL, GUI_ENGINE_ENABLE | BLOCK_WRITE_ENABLE,
 		    info);	/* gui_en block_en */
@@ -958,12 +1009,12 @@ static void atyfb_set_par(struct atyfb_par *par, struct fb_info_aty *info)
 	display_info.pitch = par->vxres<<par->hw.gx.cmode;
 	display_info.mode = par->hw.gx.vmode;
 	strcpy(display_info.name, atyfb_name);
-	display_info.fb_address = info->frame_buffer;
-	if (info->chip_type == MACH64_VT_ID)
+	display_info.fb_address = info->frame_buffer_phys;
+	if (info->chip_class == CLASS_VT)
 	    display_info.fb_address += init->offset[par->hw.gx.cmode];
-	display_info.cmap_adr_address = iopa(info->aty_cmap_regs->windex);
-	display_info.cmap_data_address = iopa(info->aty_cmap_regs->lut);
-	display_info.disp_reg_address = iopa(info->ati_regbase);
+	display_info.cmap_adr_address = info->ati_regbase_phys+0xc0;
+	display_info.cmap_data_address = info->ati_regbase_phys+0xc1;
+	display_info.disp_reg_address = info->ati_regbase_phys;
     }
 #endif /* CONFIG_FB_COMPAT_XPMAC */
 }
@@ -1004,8 +1055,8 @@ static int encode_fix(struct fb_fix_screeninfo *fix,
      *  FIXME: This will cause problems on non-GT chips, because the frame
      *  buffer must be aligned to a page
      */
-    fix->smem_start = (char *)info->frame_buffer;
-    if (info->chip_type == MACH64_VT_ID)
+    fix->smem_start = (char *)info->frame_buffer_phys;
+    if (info->chip_class == CLASS_VT)
 	fix->smem_start += init->offset[par->hw.gx.cmode];
     fix->smem_len = (u32)info->total_vram;
 
@@ -1019,11 +1070,35 @@ static int encode_fix(struct fb_fix_screeninfo *fix,
 	fix->smem_len = 0x800000-PAGE_SIZE;
 #endif
     /*
-     *  Reg Block 0 (CT-compatible block) is at ati_regbase
-     *  Reg Block 1 (multimedia extensions) is at ati_regbase-0x400
+     *  Reg Block 0 (CT-compatible block) is at ati_regbase_phys
+     *  Reg Block 1 (multimedia extensions) is at ati_regbase_phys-0x400
      */
-    fix->mmio_start = (char *)(info->ati_regbase-0x400);
-    fix->mmio_len = 0x800;
+    switch (info->chip_class) {
+	case CLASS_GX:
+	    fix->mmio_start = (char *)info->ati_regbase_phys;
+	    fix->mmio_len = 0x400;
+	    fix->accel = FB_ACCEL_ATI_MACH64GX;
+	    break;
+	case CLASS_CT:
+	    fix->mmio_start = (char *)info->ati_regbase_phys;
+	    fix->mmio_len = 0x400;
+	    fix->accel = FB_ACCEL_ATI_MACH64CT;
+	    break;
+	case CLASS_VT:
+	    fix->mmio_start = (char *)(info->ati_regbase_phys-0x400);
+	    fix->mmio_len = 0x800;
+	    fix->accel = FB_ACCEL_ATI_MACH64VT;
+	    break;
+	case CLASS_GT:
+	    fix->mmio_start = (char *)(info->ati_regbase_phys-0x400);
+	    fix->mmio_len = 0x800;
+	    fix->accel = FB_ACCEL_ATI_MACH64GT;
+	    break;
+	default:
+	    fix->mmio_start = NULL;
+	    fix->mmio_len = 0;
+	    fix->accel = 0;
+    }
     fix->type = FB_TYPE_PACKED_PIXELS;
     fix->type_aux = 0;
     fix->line_length = par->vxres<<par->hw.gx.cmode;
@@ -1032,7 +1107,6 @@ static int encode_fix(struct fb_fix_screeninfo *fix,
     fix->ywrapstep = 0;
     fix->xpanstep = 8;
     fix->ypanstep = 1;
-    fix->accel = FB_ACCEL_ATI_MACH64;
 
     return 0;
 }
@@ -1108,9 +1182,9 @@ static int decode_var(struct fb_var_screeninfo *var,
     /* Check if we know about the wanted video mode */
     init = get_aty_struct(par->hw.gx.vmode, info);
     if (init == NULL || init->crtc_h_sync_strt_wid[par->hw.gx.cmode] == 0 ||
-	(info->chip_type != MACH64_GT_ID &&
+	(info->chip_class != CLASS_GT &&
 	 init->crtc_gen_cntl[par->hw.gx.cmode] == 0) ||
-	(info->chip_type == MACH64_GT_ID &&
+	(info->chip_class == CLASS_GT &&
 	 (aty_ld_le32(CONFIG_STAT0, info) & 7) == 5 &&
 	 init->crtc_gen_cntl[1] == 0))
 	return -EINVAL;
@@ -1218,10 +1292,39 @@ static int encode_var(struct fb_var_screeninfo *var,
 		(v_sync_pol ? 0 : FB_SYNC_VERT_HIGH_ACT);
 
     xtalin = 69841;	/* 14.31818 MHz */
-    switch (info->chip_type) {
-	case MACH64_GT_ID:
-	case MACH64_VT_ID:
-	    if (info->chip_type == MACH64_GT_ID) {
+    switch (info->chip_class) {
+	case CLASS_GX:
+	    {
+		/* haven't read the IBM RGB514 PDF yet, so just guesses */
+		static u32 gx_vclk[VMODE_MAX] = {
+		        0,	/* vmode  1 */	
+		        0,	/* vmode  2 */	
+		        0,	/* vmode  3 */	
+		        0,	/* vmode  4 */	
+		    39722,	/* vmode  5 (25.175 MHz) */
+		    33333,	/* vmode  6 (30 MHz) */
+		        0,	/* vmode  7 */	
+		        0,	/* vmode  8 */	
+		    27778,	/* vmode  9 (36 MHz) */
+		    25000,	/* vmode 10 (40 MHz) */
+		    20000,	/* vmode 11 (50 MHz) */
+		    20000,	/* vmode 12 (50 MHz) */
+		    17544,	/* vmode 13 (57 MHz) */
+		    15385,	/* vmode 14 (65 MHz) */
+		    13333,	/* vmode 15 (75 MHz) */
+		        0,	/* vmode 16 */	
+		    12821,	/* vmode 17 (78 MHz) */
+		    10000,	/* vmode 18 (100 MHz) */
+		     7937,	/* vmode 19 (126 MHz) */
+		     7407	/* vmode 20 (135 MHz) */
+		};
+		vclk = gx_vclk[vmode-1];
+	    }
+	    break;
+	case CLASS_CT:
+	case CLASS_GT:
+	case CLASS_VT:
+	    if (info->chip_class == CLASS_GT) {
 		pll_ref_div = 0x21;
 		vclk_post_div = init->offset[0];
 		vclk_fb_div = init->offset[1];
@@ -1250,34 +1353,6 @@ static int encode_var(struct fb_var_screeninfo *var,
 		    break;
 	    }
 	    vclk /= 2*vclk_fb_div;
-	    break;
-	default: /* MACH64_GX_ID */
-	    {
-		/* haven't read the IBM RGB514 PDF yet, so just guesses */
-		static u32 gx_vclk[VMODE_MAX] = {
-		        0,	/* vmode  1 */	
-		        0,	/* vmode  2 */	
-		        0,	/* vmode  3 */	
-		        0,	/* vmode  4 */	
-		    39722,	/* vmode  5 (25.175 MHz) */
-		    33333,	/* vmode  6 (30 MHz) */
-		        0,	/* vmode  7 */	
-		        0,	/* vmode  8 */	
-		    27778,	/* vmode  9 (36 MHz) */
-		    25000,	/* vmode 10 (40 MHz) */
-		    20000,	/* vmode 11 (50 MHz) */
-		    20000,	/* vmode 12 (50 MHz) */
-		    17544,	/* vmode 13 (57 MHz) */
-		    15385,	/* vmode 14 (65 MHz) */
-		    13333,	/* vmode 15 (75 MHz) */
-		        0,	/* vmode 16 */	
-		    12821,	/* vmode 17 (78 MHz) */
-		    10000,	/* vmode 18 (100 MHz) */
-		     7937,	/* vmode 19 (126 MHz) */
-		     7407	/* vmode 20 (135 MHz) */
-		};
-		vclk = gx_vclk[vmode-1];
-	    }
 	    break;
     }
     var->pixclock = vclk;
@@ -1371,7 +1446,7 @@ static int atyfb_set_var(struct fb_var_screeninfo *var, int con,
 	    struct fb_fix_screeninfo fix;
 
 	    encode_fix(&fix, &par, info2);
-	    display->screen_base = fix.smem_start;
+	    display->screen_base = (char *)info2->frame_buffer;
 	    display->visual = fix.visual;
 	    display->type = fix.type;
 	    display->type_aux = fix.type_aux;
@@ -1496,120 +1571,44 @@ static int atyfb_ioctl(struct inode *inode, struct file *file, u_int cmd,
 
 __initfunc(static int aty_init(struct fb_info_aty *info, const char *name))
 {
+    u32 chip_id;
     u32 i;
     int j, k, err, sense;
     struct fb_var_screeninfo var;
     struct aty_regvals *init;
-    u8 asic, fnd;
+    const char *chipname = NULL;
+    u8 rev;
 
     info->aty_cmap_regs = (struct aty_cmap_regs *)(info->ati_regbase+0xc0);
-    info->chip_type = (aty_ld_le32(CONFIG_CHIP_ID, info) & CFG_CHIP_TYPE);
-    asic = (aty_ld_le32(CONFIG_CHIP_ID, info) & CFG_CHIP_MAJOR)>>24;
-    fnd = (aty_ld_le32(CONFIG_CHIP_ID, info) & CFG_CHIP_FND_ID)>>27;
-    printk("atyfb: ");
-    switch (fnd) {
+    chip_id = aty_ld_le32(CONFIG_CHIP_ID, info);
+    for (j = 0; j < (sizeof(aty_features)/sizeof(*aty_features)); j++)
+	if (aty_features[j].chip_type == (chip_id & CFG_CHIP_TYPE)) {
+	    chipname = aty_features[j].name;
+	    info->chip_class = aty_features[j].chip_class;
+	    info->pixclock_lim_8 = 1000000/aty_features[j].pixclock_lim_8;
+	    info->pixclock_lim_hi = 1000000/aty_features[j].pixclock_lim_hi;
+	}
+    if (!chipname) {
+	printk("atyfb: Unknown Mach64 0x%04x\n", chip_id & CFG_CHIP_TYPE);
+	return 0;
+    } else
+	printk("atyfb: %s [", chipname);
+    rev = (chip_id & CFG_CHIP_REV)>>24;
+    switch ((rev>>3) & 7) {
 	case MACH64_FND_SGS:
-	    printk("SGS ");
+	    printk("SGS");
 	    break;
 	case MACH64_FND_NEC:
-	    printk("NEC ");
+	    printk("NEC");
 	    break;
 	case MACH64_FND_UMC:
-	    printk("UMC ");
+	    printk("UMC");
 	    break;
     }
-    switch (info->chip_type) {
-	case MACH64_GX_ID:
-	    printk("Mach64 GX");
-	    break;
-	case MACH64_CX_ID:
-	    printk("Mach64 CX");
-	    break;
-	case MACH64_CT_ID:
-	    printk("Mach64 CT");
-	    break;
-	case MACH64_ET_ID:
-	    printk("Mach64 ET");
-	    break;
-	case MACH64_GB_ID:
-	    printk("3D RAGE PRO AGP 1x/2x");
-	    goto RAGE_PRO;
-	case MACH64_GD_ID:
-	    printk("3D RAGE PRO AGP 1x");
-	    goto RAGE_PRO;
-	case MACH64_GI_ID:
-	case MACH64_GP_ID:
-	    printk("3D RAGE PRO PCI");
-	    goto RAGE_PRO;
-	case MACH64_GQ_ID:
-	    printk("RAGE PRO PCI");
-RAGE_PRO:   switch (asic) {
-		case MACH64_ASIC_UMC_R3B_D_P_A1:
-		    i = 1;
-		    goto UMC_R3B;
-		case MACH64_ASIC_UMC_R3B_D_P_A2:
-		    i = 2;
-		    goto UMC_R3B;
-		case MACH64_ASIC_UMC_R3B_D_P_A3:
-		    i = 3;
-		    goto UMC_R3B;
-		case MACH64_ASIC_UMC_R3B_D_P_A4:
-		    i = 4;
-UMC_R3B:	    printk(" UMC R3B/D/P-A%d", i);
-		    break;
-	    }
-	    break;
-	case MACH64_GT_ID:
-	    printk("3D RAGE II/II+");
-	    switch (asic) {
-		case MACH64_ASIC_SGS_GT_B1S1:
-		    printk(" SGS GT-B1S1");
-		    break;
-		case MACH64_ASIC_SGS_GT_B1S2:
-		    printk(" SGS GT-B1S2");
-		    break;
-		case MACH64_ASIC_UMC_GT_B2U1:
-		    printk(" UMC GT-B2U1");
-		    break;
-		case MACH64_ASIC_UMC_GT_B2U2:
-		    printk(" UMC GT-B2U2");
-		    break;
-		case MACH64_ASIC_UMC_GT_B2U3:
-		    printk(" UMC GT-B2U3");
-		    break;
-	    }
-	    break;
-	case MACH64_LG_ID:
-	    printk("3D RAGE LT");
-	    break;
-	case MACH64_VT_ID:
-	    printk("Mach64 VT");
-	    switch (asic) {
-		case MACH64_ASIC_NEC_VT_A3:
-		    printk(" NEC VT-A3");
-		    break;
-		case MACH64_ASIC_NEC_VT_A4:
-		    printk(" NEC VT-A4");
-		    break;
-		case MACH64_ASIC_SGS_VT_A4:
-		    printk(" SGS VT-A4");
-		    break;
-		case MACH64_ASIC_SGS_VT_B1S1:
-		    printk(" SGS VT-B1S1");
-		    break;
-		case MACH64_ASIC_UMC_VT_B2U3:
-		    printk(" UMC VT-B2U3");
-		    break;
-	    }
-	    break;
-	default:
-	    printk("Unknown Mach64");
-	    break;
-    }
-    printk("\n");
+    printk(" %c%d]\n", 'A'+(rev & 7), rev>>6);
 
     i = aty_ld_le32(MEM_CNTL, info);
-    if (info->chip_type != MACH64_GT_ID)
+    if (info->chip_class != CLASS_GT)
 	switch (i & MEM_SIZE_ALIAS) {
 	    case MEM_SIZE_512K:
 		info->total_vram = 0x80000;
@@ -1718,7 +1717,7 @@ UMC_R3B:	    printk(" UMC R3B/D/P-A%d", i);
 		     (default_vmode > VMODE_640_480_60));
     }
 
-    if (info->chip_type == MACH64_GT_ID &&
+    if (info->chip_class == CLASS_GT &&
 	(aty_ld_le32(CONFIG_STAT0, info) & 7) == 5
 	&& init->crtc_gen_cntl[1] == 0) {
 	    default_vmode = VMODE_640_480_67;
@@ -1726,17 +1725,18 @@ UMC_R3B:	    printk(" UMC R3B/D/P-A%d", i);
 	    init_par(&info->default_par, default_vmode, default_cmode);
     }
 
-    switch (info->chip_type) {
-	case MACH64_GX_ID:
+    switch (info->chip_class) {
+	case CLASS_GX:
 	    strcat(atyfb_name, "GX");
 	    break;
-	case MACH64_VT_ID:
+	case CLASS_CT:
+	    strcat(atyfb_name, "CT");
+	    break;
+	case CLASS_VT:
 	    strcat(atyfb_name, "VT");
 	    break;
-	case MACH64_GT_ID:
+	case CLASS_GT:
 	    strcat(atyfb_name, "GT");
-	    break;
-	default:
 	    break;
     }
     strcpy(info->fb_info.modename, atyfb_name);
@@ -1796,8 +1796,10 @@ __initfunc(void atyfb_init(void))
 	info->frame_buffer = kernel_map(phys_vmembase[m64_num],
 					phys_size[m64_num],
 					KERNELMAP_NOCACHE_SER, NULL);
+	info->frame_buffer_phys = info->frame_buffer;
 	info->ati_regbase = kernel_map(phys_guiregbase[m64_num], 0x10000,
 				       KERNELMAP_NOCACHE_SER, NULL)+0xFC00ul;
+	info->ati_regbase_phys = info->ati_regbase;
 
 	if (!aty_init(info, "ISA bus")) {
 	    kfree(info);
@@ -1826,6 +1828,11 @@ __initfunc(void atyfb_of_init(struct device_node *dp))
 	info->ati_regbase = (unsigned long)ioremap(0x7ff000+
 						   dp->addrs[0].address,
 						   0x1000)+0xc00;
+	info->ati_regbase_phys = 0x7ff000+dp->addrs[0].address;
+	info->ati_regbase = (unsigned long)ioremap(info->ati_regbase_phys,
+						   0x1000);
+	info->ati_regbase_phys += 0xc00;
+	info->ati_regbase += 0xc00;
 
 	/* enable memory-space accesses using config-space command register */
 	if (pci_device_loc(dp, &bus, &devfn) == 0) {
@@ -1842,8 +1849,8 @@ __initfunc(void atyfb_of_init(struct device_node *dp))
 	/* Use the big-endian aperture */
 	addr += 0x800000;
 #endif
-	info->frame_buffer = (unsigned long)__ioremap(addr, 0x800000,
-						      _PAGE_WRITETHRU);
+	info->frame_buffer_phys = addr;
+	info->frame_buffer = (unsigned long)ioremap(addr, 0x800000);
 
 	if (!aty_init(info, dp->full_name)) {
 	    kfree(info);
@@ -2049,12 +2056,12 @@ static int atyfb_setcolreg(u_int regno, u_int red, u_int green, u_int blue,
     info2->palette[regno].green = green;
     info2->palette[regno].blue = blue;
     i = aty_ld_8(DAC_CNTL, info2) & 0xfc;
-    if (info2->chip_type == MACH64_GT_ID)
+    if (info2->chip_class == CLASS_GT)
 	i |= 0x2;	/*DAC_CNTL|0x2 turns off the extra brightness for gt*/
     aty_st_8(DAC_CNTL, i, info2);
     aty_st_8(DAC_REGS + DAC_MASK, 0xff, info2);
     eieio();
-    scale = ((info2->chip_type != MACH64_GX_ID) &&
+    scale = ((info2->chip_class != CLASS_GX) &&
 	     (info2->current_par.hw.gx.cmode == CMODE_16)) ? 3 : 0;
     info2->aty_cmap_regs->windex = regno << scale;
     eieio();
