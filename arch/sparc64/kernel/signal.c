@@ -1,4 +1,4 @@
-/*  $Id: signal.c,v 1.11 1997-06-23 05:20:19 davem Exp $
+/*  $Id: signal.c,v 1.12 1997-06-24 17:44:16 davem Exp $
  *  arch/sparc64/kernel/signal.c
  *
  *  Copyright (C) 1991, 1992  Linus Torvalds
@@ -373,7 +373,13 @@ new_setup_frame(struct sigaction *sa, struct pt_regs *regs,
 	/* Flush instruction space. */
 	__asm__ __volatile__("
 	membar		#StoreStore
-	flush		%g4");
+	stxa		%%g0, [%0] %2
+	stxa		%%g0, [%1] %2
+	flush		%%g4
+"	: /* no outputs */
+	: "r" (((unsigned long)&(sf->insns[0])) & ~(PAGE_MASK)),
+	  "r" ((((unsigned long)&(sf->insns[0])) & ~(PAGE_MASK)) + PAGE_SIZE),
+	  "i" (ASI_IC_TAG));
 }
 
 static inline void handle_signal(unsigned long signr, struct sigaction *sa,
