@@ -35,6 +35,7 @@ int elevator_linus_merge(request_queue_t *q, struct request **req,
 	struct list_head *entry = &q->queue_head;
 	unsigned int count = bh->b_size >> 9, ret = ELEVATOR_NO_MERGE;
 
+	*req = NULL;
 	while ((entry = entry->prev) != head) {
 		struct request *__rq = blkdev_entry_to_request(entry);
 
@@ -46,6 +47,8 @@ int elevator_linus_merge(request_queue_t *q, struct request **req,
 			break;
 		}
 
+		if (!*req && BHRQ_IN_ORDER(bh, __rq))
+			*req = __rq;
 		if (__rq->sem)
 			continue;
 		if (__rq->cmd != rw)
@@ -65,8 +68,7 @@ int elevator_linus_merge(request_queue_t *q, struct request **req,
 			__rq->elevator_sequence -= count;
 			*req = __rq;
 			break;
-		} else if (!*req && BHRQ_IN_ORDER(bh, __rq))
-			*req = __rq;
+		}
 	}
 
 	return ret;
@@ -102,6 +104,7 @@ int elevator_noop_merge(request_queue_t *q, struct request **req,
 	struct list_head *entry;
 	unsigned int count = bh->b_size >> 9;
 
+	*req = NULL;
 	if (list_empty(&q->queue_head))
 		return ELEVATOR_NO_MERGE;
 
