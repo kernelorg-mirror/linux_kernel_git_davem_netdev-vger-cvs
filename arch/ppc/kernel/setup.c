@@ -1,5 +1,5 @@
 /*
- * $Id: setup.c,v 1.82 1998/06/01 01:57:49 paulus Exp $
+ * $Id: setup.c,v 1.83 1998/06/07 21:41:56 geert Exp $
  * Common prep/pmac/chrp boot and setup code.
  */
 
@@ -19,11 +19,10 @@
 #include <asm/ide.h>
 #include <asm/prom.h>
 #include <asm/processor.h>
-/* APUS includes */
+#include <asm/pgtable.h>
 #include <asm/bootinfo.h>
 #include <asm/setup.h>
 #include <asm/amigappc.h>
-/* END APUS includes */
 #ifdef CONFIG_MBX
 #include <asm/mbx.h>
 #endif
@@ -48,9 +47,9 @@ unsigned long have_of;
 #endif /* ! CONFIG_MACH_SPECIFIC */
 
 /* copy of the residual data */
-
 unsigned char __res[sizeof(RESIDUAL)] __prepdata = {0,};
-RESIDUAL *res = &__res;
+RESIDUAL *res = (RESIDUAL *)&__res;
+
 int _prep_type;
 
 /*
@@ -472,15 +471,16 @@ int get_cpuinfo(char *buffer)
 	 * Ooh's and aah's info about zero'd pages in idle task
 	 */ 
 	{
-		extern unsigned int zerocount, zerototal, zeropage_hits,zeropage_calls;
-		len += sprintf(buffer+len,"zero pages\t: total %u (%luKb) "
-			       "current: %u (%luKb) hits: %u/%u (%u%%)\n",
-			       zerototal, (zerototal*PAGE_SIZE)>>10,
-			       zerocount, (zerocount*PAGE_SIZE)>>10,
-			       zeropage_hits,zeropage_calls,
+		len += sprintf(buffer+len,"zero pages\t: total %lu (%luKb) "
+			       "current: %lu (%luKb) hits: %lu/%lu (%lu%%)\n",
+			       quicklists.zerototal,
+			       (quicklists.zerototal*PAGE_SIZE)>>10,
+			       quicklists.zero_sz,
+			       (quicklists.zero_sz*PAGE_SIZE)>>10,
+			       quicklists.zeropage_hits,quicklists.zeropage_calls,
 			       /* : 1 below is so we don't div by zero */
-			       (zeropage_hits*100) /
-			            ((zeropage_calls)?zeropage_calls:1));
+			       (quicklists.zeropage_hits*100) /
+			            ((quicklists.zeropage_calls)?quicklists.zeropage_calls:1));
 	}
 
 #ifndef CONFIG_MBX
