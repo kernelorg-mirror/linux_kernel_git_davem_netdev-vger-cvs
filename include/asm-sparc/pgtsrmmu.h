@@ -1,4 +1,4 @@
-/* $Id: pgtsrmmu.h,v 1.20 1996-04-30 08:00:51 davem Exp $
+/* $Id: pgtsrmmu.h,v 1.21 1996-07-12 05:28:47 tridge Exp $
  * pgtsrmmu.h:  SRMMU page table defines and code.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -9,6 +9,10 @@
 
 #include <linux/config.h>
 #include <asm/page.h>
+
+#if CONFIG_AP1000
+#include <asm/ap1000/apreg.h>
+#endif
 
 /* PMD_SHIFT determines the size of the area a second-level page table can map */
 #define SRMMU_PMD_SHIFT         18
@@ -147,6 +151,11 @@ extern inline void srmmu_set_context(int context)
 	__asm__ __volatile__("sta %0, [%1] %2\n\t" : :
 			     "r" (context), "r" (SRMMU_CTX_REG),
 			     "i" (ASI_M_MMUREGS) : "memory");
+#if CONFIG_AP1000
+	/* The AP1000+ message controller also needs to know
+	   the current task's context. */
+	MSC_OUT(MSC_PID, context);
+#endif
 }
 
 extern inline int srmmu_get_context(void)
@@ -182,6 +191,10 @@ extern inline unsigned int srmmu_get_faddr(void)
 /* This is guaranteed on all SRMMU's. */
 extern inline void srmmu_flush_whole_tlb(void)
 {
+#if CONFIG_AP1000
+  extern void mc_tlb_flush_all(void);
+  mc_tlb_flush_all();
+#endif
 	__asm__ __volatile__("sta %%g0, [%0] %1\n\t": :
 			     "r" (0x400),        /* Flush entire TLB!! */
 			     "i" (ASI_M_FLUSH_PROBE) : "memory");
@@ -191,6 +204,9 @@ extern inline void srmmu_flush_whole_tlb(void)
 /* These flush types are not available on all chips... */
 extern inline void srmmu_flush_tlb_ctx(void)
 {
+#if CONFIG_AP1000
+  mc_tlb_flush_ctx();
+#endif
 	__asm__ __volatile__("sta %%g0, [%0] %1\n\t": :
 			     "r" (0x300),        /* Flush TLB ctx.. */
 			     "i" (ASI_M_FLUSH_PROBE) : "memory");
@@ -199,6 +215,9 @@ extern inline void srmmu_flush_tlb_ctx(void)
 
 extern inline void srmmu_flush_tlb_region(unsigned long addr)
 {
+#if CONFIG_AP1000
+  mc_tlb_flush_region();
+#endif
 	addr &= SRMMU_PGDIR_MASK;
 	__asm__ __volatile__("sta %%g0, [%0] %1\n\t": :
 			     "r" (addr | 0x200), /* Flush TLB region.. */
@@ -209,6 +228,9 @@ extern inline void srmmu_flush_tlb_region(unsigned long addr)
 
 extern inline void srmmu_flush_tlb_segment(unsigned long addr)
 {
+#if CONFIG_AP1000
+  mc_tlb_flush_segment();
+#endif
 	addr &= SRMMU_PMD_MASK;
 	__asm__ __volatile__("sta %%g0, [%0] %1\n\t": :
 			     "r" (addr | 0x100), /* Flush TLB segment.. */
@@ -218,6 +240,9 @@ extern inline void srmmu_flush_tlb_segment(unsigned long addr)
 
 extern inline void srmmu_flush_tlb_page(unsigned long page)
 {
+#if CONFIG_AP1000
+  mc_tlb_flush_page(page);
+#endif
 	page &= PAGE_MASK;
 	__asm__ __volatile__("sta %%g0, [%0] %1\n\t": :
 			     "r" (page),        /* Flush TLB page.. */
