@@ -1,4 +1,4 @@
-/*  $Id: init.c,v 1.171 2001-03-22 11:59:57 davem Exp $
+/*  $Id: init.c,v 1.172 2001-03-24 09:36:01 davem Exp $
  *  arch/sparc64/mm/init.c
  *
  *  Copyright (C) 1996-1999 David S. Miller (davem@caip.rutgers.edu)
@@ -66,9 +66,9 @@ int do_check_pgt_cache(int low, int high)
 				free_pgd_slow(get_pgd_fast()), freed++;
 #endif
 			if (pte_quicklist[0])
-				free_pte_slow(get_pte_fast(0)), freed++;
+				free_pte_slow(pte_alloc_one_fast(0)), freed++;
 			if (pte_quicklist[1])
-				free_pte_slow(get_pte_fast(1)), freed++;
+				free_pte_slow(pte_alloc_one_fast(1 << (PAGE_SHIFT + 10))), freed++;
 		} while (pgtable_cache_size > low);
 	}
 #ifndef CONFIG_SMP 
@@ -890,23 +890,6 @@ out:
 struct pgtable_cache_struct pgt_quicklists;
 #endif
 
-/* For PMDs we don't care about the color, writes are
- * only done via Dcache which is write-thru, so non-Dcache
- * reads will always see correct data.
- */
-pmd_t *get_pmd_slow(pgd_t *pgd, unsigned long offset)
-{
-	pmd_t *pmd;
-
-	pmd = (pmd_t *) __get_free_page(GFP_KERNEL);
-	if (pmd) {
-		memset(pmd, 0, PAGE_SIZE);
-		pgd_set(pgd, pmd);
-		return pmd + offset;
-	}
-	return NULL;
-}
-
 /* OK, we have to color these pages because during DTLB
  * protection faults we set the dirty bit via a non-Dcache
  * enabled mapping in the VPTE area.  The kernel can end
@@ -921,9 +904,10 @@ pmd_t *get_pmd_slow(pgd_t *pgd, unsigned long offset)
  *	3) Process faults back in the page, the old pre-dirtied copy
  *	   is provided and here is the corruption.
  */
-pte_t *get_pte_slow(pmd_t *pmd, unsigned long offset, unsigned long color)
+pte_t *pte_alloc_one(unsigned long address)
 {
 	struct page *page = alloc_pages(GFP_KERNEL, 1);
+	unsigned long color = ((address >> (PAGE_SHIFT + 10)) & 1UL);
 
 	if (page) {
 		unsigned long *to_free;
@@ -947,8 +931,7 @@ pte_t *get_pte_slow(pmd_t *pmd, unsigned long offset, unsigned long color)
 		pte_quicklist[color ^ 0x1] = to_free;
 		pgtable_cache_size++;
 
-		pmd_set(pmd, pte);
-		return pte + offset;
+		return pte;
 	}
 	return NULL;
 }
