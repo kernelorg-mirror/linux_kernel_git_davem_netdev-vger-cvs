@@ -753,6 +753,15 @@ static int msp3400c_attach(struct i2c_device *device)
 	struct semaphore sem = MUTEX_LOCKED;
 	struct msp3400c *msp;
 	int rev1,rev2;
+	
+	/*
+	 *	MSP3400's are for now only assumed to live on busses
+	 *	connected to a BT848. Adjust as and when you get new
+	 *	funky cards using these components.
+	 */
+	
+	if(device->bus->id != I2C_BUSID_BT848)
+		return -EINVAL;
 
 	device->data = msp = kmalloc(sizeof(struct msp3400c),GFP_KERNEL);
 	if (NULL == msp)

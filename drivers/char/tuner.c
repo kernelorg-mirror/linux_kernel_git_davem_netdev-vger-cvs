@@ -162,6 +162,16 @@ static int tuner_attach(struct i2c_device *device)
 {
 	struct tuner *t;
 
+	/*
+	 *	For now we only try and attach these tuners to the BT848
+	 *	bus. This same module will however work different species
+	 *	of card using these chips. Just change the constraints
+	 *	(i2c doesn't have a totally clash free 'address' space)
+	 */
+	 
+	if(device->bus->id!=I2C_BUSID_BT848)
+		return -EINVAL;
+		
 	device->data = t = kmalloc(sizeof(struct tuner),GFP_KERNEL);
 	if (NULL == t)
 		return -ENOMEM;
