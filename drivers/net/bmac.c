@@ -375,8 +375,6 @@ bmac_init_registers(struct device *dev)
 	//bmwrite(dev, TXCFG, TxMACEnable);	       	/* TxNeverGiveUp maybe later */
 	bmread(dev, STATUS);		/* read it just to clear it */
 
-	bmwrite(dev, INTDISABLE, EnableNormal);
-
 	/* zero out the chip Hash Filter registers */
 	for (i=0; i<4; i++) bp->hash_table_mask[i] = 0;
 	bmwrite(dev, BHASH3, bp->hash_table_mask[0]); 	/* bits 15 - 0 */
@@ -388,10 +386,11 @@ bmac_init_registers(struct device *dev)
 	bmwrite(dev, MADD0, *pWord16++);
 	bmwrite(dev, MADD1, *pWord16++);
 	bmwrite(dev, MADD2, *pWord16);
-    
 
 	bmwrite(dev, RXCFG, RxCRCNoStrip | RxHashFilterEnable | RxRejectOwnPackets);
-    
+
+	bmwrite(dev, INTDISABLE, EnableNormal);
+
 	return;
 }
 
@@ -621,6 +620,8 @@ static int bmac_transmit_packet(struct sk_buff *skb, struct device *dev)
 	bp->tx_bufs[bp->tx_fill] = skb;
 	bp->tx_fill = i;
 
+	bp->stats.tx_bytes += skb->len;
+
 	dbdma_continue(td);
 
 	return 0;
@@ -670,6 +671,7 @@ static void bmac_rxdma_intr(int irq, void *dev_id, struct pt_regs *regs)
 			skb_reserve(bp->rx_bufs[i], 2);
 			bmac_construct_rxbuff(bp->rx_bufs[i]->data, &bp->rx_cmds[i]);
 			++bp->stats.rx_packets;
+			bp->stats.rx_bytes += nb;
 		} else {
 			++bp->stats.rx_dropped;
 		}
