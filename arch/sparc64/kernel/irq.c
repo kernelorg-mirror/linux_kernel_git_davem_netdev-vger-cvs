@@ -1,4 +1,4 @@
-/* $Id: irq.c,v 1.29 1997-08-08 05:50:14 davem Exp $
+/* $Id: irq.c,v 1.30 1997-08-09 09:03:25 davem Exp $
  * irq.c: UltraSparc IRQ handling/init/registry.
  *
  * Copyright (C) 1997 David S. Miller (davem@caip.rutgers.edu)
@@ -752,16 +752,19 @@ void handler_irq(int irq, struct pt_regs *regs)
 	irq_enter(cpu, irq);
 	action = *(irq + irq_action);
 	kstat.interrupts[irq]++;
-	do {
-		if(!action || !action->handler)
-			unexpected_irq(irq, 0, regs);
-		action->handler(irq, action->dev_id, regs);
-		if(action->flags & SA_IMAP_MASKED) {
-			struct ino_bucket *bucket = (struct ino_bucket *)action->mask;
+	if(!action) {
+		unexpected_irq(irq, 0, regs);
+	} else {
+		do {
+			action->handler(irq, action->dev_id, regs);
+			if(action->flags & SA_IMAP_MASKED) {
+				struct ino_bucket *bucket =
+					(struct ino_bucket *)action->mask;
 
-			*(bucket->iclr) = SYSIO_ICLR_IDLE;
-		}
-	} while((action = action->next) != NULL);
+				*(bucket->iclr) = SYSIO_ICLR_IDLE;
+			}
+		} while((action = action->next) != NULL);
+	}
 	irq_exit(cpu, irq);
 }
 

@@ -52,12 +52,13 @@ SECTIONS
    . += 8192;
    empty_bad_pte_table = .;
    . += 8192;
-   empty_null_pmd_table = .;
-   . += 8192;
-   empty_null_pte_table = .;
-   . += 8192;
    empty_bad_page = .;
    . += 8192;
+   empty_null_pmd_table = .;
+   . += 8256;
+   . = ALIGN(8192);
+   empty_null_pte_table = .;
+   . += 8320;
   }
   _end = . ;
   PROVIDE (end = .);

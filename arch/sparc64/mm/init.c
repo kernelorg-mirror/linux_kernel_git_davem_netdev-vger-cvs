@@ -1,4 +1,4 @@
-/*  $Id: init.c,v 1.48 1997-08-09 04:36:31 davem Exp $
+/*  $Id: init.c,v 1.49 1997-08-09 09:03:30 davem Exp $
  *  arch/sparc64/mm/init.c
  *
  *  Copyright (C) 1996,1997 David S. Miller (davem@caip.rutgers.edu)
@@ -36,6 +36,18 @@ unsigned long tlb_context_cache = CTX_FIRST_VERSION;
 
 /* References to section boundaries */
 extern char __init_begin, __init_end, etext, __bss_start;
+
+extern void __bfill64(void *, unsigned long *);
+
+static __inline__ void __init_pmd(pmd_t *pmdp)
+{
+	__bfill64((void *)pmdp, &null_pte_table);
+}
+
+static __inline__ void __init_pgd(pgd_t *pgdp)
+{
+	__bfill64((void *)pgdp, &null_pmd_table);
+}
 
 /*
  * BAD_PAGE is the page that is used for page faults when linux
@@ -575,6 +587,47 @@ void get_new_mmu_context(struct mm_struct *mm, unsigned long *ctx)
 	(*ctx)++;
 }
 
+pgd_t *pgd_quicklist = NULL;
+pmd_t *pmd_quicklist = NULL;
+pte_t *pte_quicklist = NULL;
+
+pgd_t *get_pgd_slow(void)
+{
+	pgd_t *pgd;
+
+again:
+	pgd = (pgd_t *) __get_free_page(GFP_KERNEL);
+	if(!pgd)
+		goto again;
+	__init_pgd(pgd);
+	return pgd;
+}
+
+pmd_t *get_pmd_slow(pgd_t *pgd, unsigned long offset)
+{
+	pmd_t *pmd;
+
+again:
+	pmd = (pmd_t *) __get_free_page(GFP_KERNEL);
+	if(!pmd)
+		goto again;
+	__init_pmd(pmd);
+	pgd_set(pgd, pmd);
+	return pmd + offset;
+}
+
+pte_t *get_pte_slow(pmd_t *pmd, unsigned long offset)
+{
+	pte_t *pte;
+
+again:
+	pte = (pte_t *) get_free_page(GFP_KERNEL);
+	if(!pte)
+		goto again;
+	pmd_set(pmd, pte);
+	return pte + offset;
+}
+
 __initfunc(static void
 allocate_ptable_skeleton(unsigned long start, unsigned long end))
 {
@@ -710,8 +763,11 @@ paging_init(unsigned long start_mem, unsigned long end_mem))
 	 */
 	init_mm.pgd += ((shift) / (sizeof(pgd_t *)));
 
-	null_pmd_table = __pa(((unsigned long)&empty_null_pmd_table) + shift);
-	null_pte_table = __pa(((unsigned long)&empty_null_pte_table) + shift);
+	/* The funny offsets are to make page table operations much quicker and
+	 * requite less state, see pgtable.h for gory details.
+	 */
+	null_pmd_table=__pa(((unsigned long)&empty_null_pmd_table)+shift+PGD_NONE_MAGIC);
+	null_pte_table=__pa(((unsigned long)&empty_null_pte_table)+shift+PMD_NONE_MAGIC);
 
 	pmdp = (pmd_t *) &empty_null_pmd_table;
 	for(i = 0; i < 1024; i++)

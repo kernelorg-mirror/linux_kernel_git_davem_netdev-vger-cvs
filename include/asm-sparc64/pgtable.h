@@ -1,4 +1,4 @@
-/* $Id: pgtable.h,v 1.54 1997-08-08 08:32:12 davem Exp $
+/* $Id: pgtable.h,v 1.55 1997-08-09 09:03:35 davem Exp $
  * pgtable.h: SpitFire page table operations.
  *
  * Copyright 1996,1997 David S. Miller (davem@caip.rutgers.edu)
@@ -259,18 +259,21 @@ extern inline unsigned long pmd_page(pmd_t pmd)
 extern inline unsigned long pgd_page(pgd_t pgd)
 { return (unsigned long) __va(pgd_val(pgd)); }
 
+#define PMD_NONE_MAGIC		0x80
+#define PGD_NONE_MAGIC		0x40
+
 extern inline int pte_none(pte_t pte) 		{ return !pte_val(pte); }
 extern inline int pte_present(pte_t pte)	{ return pte_val(pte) & _PAGE_PRESENT; }
 extern inline void pte_clear(pte_t *pte)	{ pte_val(*pte) = 0; }
 
-extern inline int pmd_none(pmd_t pmd)		{ return pmd_val(pmd)==null_pte_table; }
-extern inline int pmd_bad(pmd_t pmd)		{ return (pmd_val(pmd) & ~PAGE_MASK); }
-extern inline int pmd_present(pmd_t pmd)	{ return pmd_val(pmd)!=null_pte_table; }
+extern inline int pmd_none(pmd_t pmd)		{ return pmd_val(pmd)&PMD_NONE_MAGIC; }
+extern inline int pmd_bad(pmd_t pmd)		{ return 0; }
+extern inline int pmd_present(pmd_t pmd)	{ return !(pmd_val(pmd)&PMD_NONE_MAGIC);}
 extern inline void pmd_clear(pmd_t *pmdp)	{ pmd_val(*pmdp) = null_pte_table; }
 
-extern inline int pgd_none(pgd_t pgd)		{ return pgd_val(pgd)==null_pmd_table; }
-extern inline int pgd_bad(pgd_t pgd)		{ return (pgd_val(pgd) & ~PAGE_MASK); }
-extern inline int pgd_present(pgd_t pgd)	{ return pgd_val(pgd)!=null_pmd_table; }
+extern inline int pgd_none(pgd_t pgd)		{ return pgd_val(pgd) & PGD_NONE_MAGIC; }
+extern inline int pgd_bad(pgd_t pgd)		{ return 0; }
+extern inline int pgd_present(pgd_t pgd)	{ return !(pgd_val(pgd)&PGD_NONE_MAGIC);}
 extern inline void pgd_clear(pgd_t *pgdp)	{ pgd_val(*pgdp) = null_pmd_table; }
 
 /* The following only work if pte_present() is true.
@@ -332,148 +335,171 @@ extern inline pmd_t *pmd_offset(pgd_t *dir, unsigned long address)
 extern inline pte_t *pte_offset(pmd_t *dir, unsigned long address)
 { return (pte_t *) pmd_page(*dir) + ((address >> PAGE_SHIFT) & (PTRS_PER_PAGE - 1)); }
 
-extern __inline__ void __init_pmd(pmd_t *pmdp)
-{
-	extern void __bfill64(void *, unsigned long *);
-	
-	__bfill64((void *)pmdp, &null_pte_table);
-}
-
-/* Turning this off makes things much faster, but eliminates some
- * sanity checking as well.
+/* Very stupidly, we used to get new pgd's and pmd's, init their contents
+ * to point to the NULL versions of the next level page table, later on
+ * completely re-init them the same way, then free them up.  This wasted
+ * a lot of work and caused unnecessary memory traffic.  How broken...
+ * We fix this by caching them.
+ *
+ * CAS is your friend.
  */
-/* #define PGTABLE_SANITY_CHECKS */
+extern pgd_t *pgd_quicklist;
+extern pmd_t *pmd_quicklist;
+extern pte_t *pte_quicklist;
 
-/* Allocate and free page tables. The xxx_kernel() versions are
- * used to allocate a kernel page table - this turns on supervisor
- * bits if any.
- */
-extern inline void pte_free_kernel(pte_t *pte)
-{ free_page((unsigned long)pte); }
+extern pgd_t *get_pgd_slow(void);
 
-extern inline pte_t * pte_alloc_kernel(pmd_t *pmd, unsigned long address)
+extern __inline__ pgd_t *get_pgd_fast(void)
 {
-	address = (address >> PAGE_SHIFT) & (PTRS_PER_PTE - 1);
-	if (pmd_none(*pmd)) {
-		pte_t *page = (pte_t *) get_free_page(GFP_KERNEL);
-		if (pmd_none(*pmd)) {
-			if (page) {
-				pmd_set(pmd, page);
-				return page + address;
-			}
-			pmd_set(pmd, BAD_PTE);
-			return NULL;
-		}
-		free_page((unsigned long) page);
-	}
-#ifdef PGTABLE_SANITY_CHECKS
-	if (pmd_bad(*pmd)) {
-		printk("Bad pmd in pte_alloc_kernel: %08lx\n", pmd_val(*pmd));
-		pmd_set(pmd, BAD_PTE);
-		return NULL;
-	}
-#endif
-	return (pte_t *) pmd_page(*pmd) + address;
+	pgd_t *ret;
+
+	__asm__ __volatile__("
+1:	ldx	[%1], %0
+	brz,pn	%0, 2f
+	 nop
+	ldx	[%0], %%g7
+	casx	[%1], %0, %%g7
+	cmp	%0, %%g7
+	bne,pn	%%xcc, 1b
+	 ldx	[%0 + 0x8], %%g7
+	stx	%%g7, [%0]
+2:"	: "=&r" (ret)
+	: "r" (&pgd_quicklist)
+	: "g7", "cc");
+
+	if(!ret)
+		ret = get_pgd_slow();
+	return ret;
 }
 
-extern inline void pmd_free_kernel(pmd_t *pmd)
-{ free_page((unsigned long) pmd); }
-
-extern inline pmd_t * pmd_alloc_kernel(pgd_t *pgd, unsigned long address)
+extern __inline__ void free_pgd_fast(pgd_t *pgd)
 {
-	address = (address >> PMD_SHIFT) & (PTRS_PER_PMD - 1);
-	if (pgd_none(*pgd)) {
-		pmd_t *page = (pmd_t *) get_free_page(GFP_KERNEL);
-		if (pgd_none(*pgd)) {
-			if (page) {
-				__init_pmd(page);
-				pgd_set(pgd, page);
-				return page + address;
-			}
-			pgd_set(pgd, BAD_PMD);
-			return NULL;
-		}
-		free_page((unsigned long) page);
-	}
-#ifdef PGTABLE_SANITY_CHECKS
-	if (pgd_bad(*pgd)) {
-		printk("Bad pgd in pmd_alloc_kernel: %08lx\n", pgd_val(*pgd));
-		pgd_set(pgd, BAD_PMD);
-		return NULL;
-	}
-#endif
-	return (pmd_t *) pgd_page(*pgd) + address;
+	__asm__ __volatile__("
+1:	ldx	[%0], %%g7
+	stx	%%g7, [%1]
+	mov	%1, %%g5
+	casx	[%0], %%g7, %%g5
+	cmp	%%g7, %%g5
+	bne,pn	%%xcc, 1b
+	 nop
+"	: /* no outputs */
+	: "r" (&pgd_quicklist), "r" (pgd)
+	: "g5", "g7", "cc");
 }
 
-extern inline void pte_free(pte_t * pte)
-{ free_page((unsigned long)pte); }
+extern pmd_t *get_pmd_slow(pgd_t *pgd, unsigned long address_premasked);
+
+extern __inline__ pmd_t *get_pmd_fast(void)
+{
+	pmd_t *ret;
+
+	__asm__ __volatile__("
+1:	ldx	[%1], %0
+	brz,pn	%0, 2f
+	 nop
+	ldx	[%0], %%g7
+	casx	[%1], %0, %%g7
+	cmp	%0, %%g7
+	bne,pn	%%xcc, 1b
+	 ldx	[%0 + 0x8], %%g7
+	stx	%%g7, [%0]
+2:"	: "=&r" (ret)
+	: "r" (&pmd_quicklist)
+	: "g7", "cc");
+
+	return ret;
+}
+
+extern __inline__ void free_pmd_fast(pgd_t *pmd)
+{
+	__asm__ __volatile__("
+1:	ldx	[%0], %%g7
+	stx	%%g7, [%1]
+	mov	%1, %%g5
+	casx	[%0], %%g7, %%g5
+	cmp	%%g7, %%g5
+	bne,pn	%%xcc, 1b
+	 nop
+"	: /* no outputs */
+	: "r" (&pmd_quicklist), "r" (pmd)
+	: "g5", "g7", "cc");
+}
+
+extern pte_t *get_pte_slow(pmd_t *pmd, unsigned long address_preadjusted);
+
+extern __inline__ pte_t *get_pte_fast(void)
+{
+	pte_t *ret;
+
+	__asm__ __volatile__("
+1:	ldx	[%1], %0
+	brz,pn	%0, 2f
+	 nop
+	ldx	[%0], %%g7
+	casx	[%1], %0, %%g7
+	cmp	%0, %%g7
+	bne,pn	%%xcc, 1b
+	 ldx	[%0 + 0x8], %%g7
+	stx	%%g7, [%0]
+2:"	: "=&r" (ret)
+	: "r" (&pte_quicklist)
+	: "g7", "cc");
+
+	return ret;
+}
+
+extern __inline__ void free_pte_fast(pte_t *pte)
+{
+	__asm__ __volatile__("
+1:	ldx	[%0], %%g7
+	stx	%%g7, [%1]
+	mov	%1, %%g5
+	casx	[%0], %%g7, %%g5
+	cmp	%%g7, %%g5
+	bne,pn	%%xcc, 1b
+	 nop
+"	: /* no outputs */
+	: "r" (&pte_quicklist), "r" (pte)
+	: "g5", "g7", "cc");
+}
+
+#define pte_free_kernel(pte)	free_pte_fast(pte)
+#define pte_free(pte)		free_pte_fast(pte)
+#define pmd_free_kernel(pmd)	free_pmd_fast(pmd)
+#define pmd_free(pmd)		free_pmd_fast(pmd)
+#define pgd_free(pgd)		free_pgd_fast(pgd)
+#define pgd_alloc()		get_pgd_fast()
 
 extern inline pte_t * pte_alloc(pmd_t *pmd, unsigned long address)
 {
 	address = (address >> PAGE_SHIFT) & (PTRS_PER_PTE - 1);
 	if (pmd_none(*pmd)) {
-		pte_t *page = (pte_t *) get_free_page(GFP_KERNEL);
-		if (pmd_none(*pmd)) {
-			if (page) {
-				pmd_set(pmd, page);
-				return page + address;
-			}
-			pmd_set(pmd, BAD_PTE);
-			return NULL;
-		}
-		free_page((unsigned long) page);
+		pte_t *page = get_pte_fast();
+
+		if (!page)
+			return get_pte_slow(pmd, address);
+		pmd_set(pmd, page);
+		return page + address;
 	}
-#ifdef PGTABLE_SANITY_CHECKS
-	if (pmd_bad(*pmd)) {
-		printk("Bad pmd in pte_alloc: %08lx\n", pmd_val(*pmd));
-		pmd_set(pmd, BAD_PTE);
-		return NULL;
-	}
-#endif
 	return (pte_t *) pmd_page(*pmd) + address;
 }
-
-extern inline void pmd_free(pmd_t * pmd)
-{ free_page((unsigned long) pmd); }
 
 extern inline pmd_t * pmd_alloc(pgd_t *pgd, unsigned long address)
 {
 	address = (address >> PMD_SHIFT) & (PTRS_PER_PMD - 1);
 	if (pgd_none(*pgd)) {
-		pmd_t *page = (pmd_t *) get_free_page(GFP_KERNEL);
-		if (pgd_none(*pgd)) {
-			if (page) {
-				__init_pmd(page);
-				pgd_set(pgd, page);
-				return page + address;
-			}
-			pgd_set(pgd, BAD_PMD);
-			return NULL;
-		}
-		free_page((unsigned long) page);
+		pmd_t *page = get_pmd_fast();
+
+		if (!page)
+			return get_pmd_slow(pgd, address);
+		pgd_set(pgd, page);
+		return page + address;
 	}
-#ifdef PGTABLE_SANITY_CHECKS
-	if (pgd_bad(*pgd)) {
-		printk("Bad pgd in pmd_alloc: %08lx\n", pgd_val(*pgd));
-		pgd_set(pgd, BAD_PMD);
-		return NULL;
-	}
-#endif
 	return (pmd_t *) pgd_page(*pgd) + address;
 }
 
-extern inline void pgd_free(pgd_t * pgd)
-{ free_page((unsigned long)pgd); }
-
-extern inline pgd_t * pgd_alloc(void)
-{
-	extern void __bfill64(void *, unsigned long *);
-	pgd_t *pgd = (pgd_t *) __get_free_page(GFP_KERNEL);
-	
-	if (pgd)
-		__bfill64((void *)pgd, &null_pmd_table);
-	return pgd;
-}
+#define pte_alloc_kernel(pmd, addr)	pte_alloc(pmd, addr)
+#define pmd_alloc_kernel(pgd, addr)	pmd_alloc(pgd, addr)
 
 extern pgd_t swapper_pg_dir[1024];
 

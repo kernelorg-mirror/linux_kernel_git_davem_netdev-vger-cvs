@@ -1,4 +1,4 @@
-/* $Id: ttable.h,v 1.1 1997-08-08 08:34:30 jj Exp $ */
+/* $Id: ttable.h,v 1.2 1997-08-09 09:03:36 davem Exp $ */
 #ifndef _SPARC64_TTABLE_H
 #define _SPARC64_TTABLE_H
 
@@ -123,22 +123,7 @@
 #define TRAP_TICK	TRAP_IRQ(handler_irq, 14)
 #endif
 
-/* On UP this is ok, and worth the effort, for SMP we need
- * a different mechanism and thus cannot do it all in trap table. -DaveM
- */
-#ifndef __SMP__
-#define TRAP_IVEC				\
-	ldxa	[%g2] ASI_UDB_INTR_R, %g3;	\
-	and	%g3, 0x7ff, %g3;		\
-	sllx	%g3, 3, %g3;			\
-	ldx	[%g1 + %g3], %g5;		\
-	wr	%g5, 0x0, %set_softint;		\
-	stxa	%g0, [%g0] ASI_INTR_RECEIVE;	\
-	membar	#Sync;				\
-	retry;
-#else
 #define TRAP_IVEC TRAP_NOSAVE(do_ivec)
-#endif
 
 #define BTRAP(lvl) TRAP_ARG(bad_trap, lvl)
 
