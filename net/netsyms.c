@@ -64,13 +64,14 @@ extern struct datalink_proto   *make_EII_client(void);
 extern struct datalink_proto   *make_8023_client(void);
 extern void destroy_EII_client(struct datalink_proto *);
 extern void destroy_8023_client(struct datalink_proto *);
-#ifdef CONFIG_SYSCTL
-extern int sysctl_max_syn_backlog;
-#endif
 #endif
 
 #ifdef CONFIG_ATALK_MODULE
 #include <net/sock.h>
+#endif
+
+#ifdef CONFIG_SYSCTL
+extern int sysctl_max_syn_backlog;
 #endif
 
 EXPORT_SYMBOL(dev_lockct);
