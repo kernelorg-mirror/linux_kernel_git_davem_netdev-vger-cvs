@@ -1,4 +1,4 @@
-/* $Id: srmmu.c,v 1.94 1996-10-06 20:16:50 ecd Exp $
+/* $Id: srmmu.c,v 1.95 1996-10-07 02:41:05 davem Exp $
  * srmmu.c:  SRMMU specific routines for memory management.
  *
  * Copyright (C) 1995 David S. Miller  (davem@caip.rutgers.edu)
@@ -429,7 +429,7 @@ static inline unsigned long *get_small_chunk(void)
 		rval = lcnks;
 		lcnks = (unsigned long *) *rval;
 	} else {
-		rval = (unsigned long *) __get_free_pages(GFP_KERNEL, 1, 0);
+		rval = (unsigned long *) __get_free_page(GFP_KERNEL);
 
 		if(!rval) {
 			restore_flags(flags);
@@ -493,7 +493,7 @@ static inline unsigned long *get_big_chunk(void)
 		rval = bcnks;
 		bcnks = (unsigned long *) *rval;
 	} else {
-		rval = (unsigned long *) __get_free_pages(GFP_KERNEL, 1, 0);
+		rval = (unsigned long *) __get_free_page(GFP_KERNEL);
 
 		if(!rval) {
 			restore_flags(flags);
