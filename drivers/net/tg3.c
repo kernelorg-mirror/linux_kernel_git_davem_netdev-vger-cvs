@@ -1,4 +1,4 @@
-/* $Id: tg3.c,v 1.17 2001-06-19 11:54:28 davem Exp $
+/* $Id: tg3.c,v 1.18 2001-06-19 12:15:34 davem Exp $
  * tg3.c: Broadcom Tigon3 ethernet driver.
  *
  * Copyright (C) 2001 David S. Miller (davem@redhat.com)
@@ -622,8 +622,38 @@ static struct net_device_stats *tg3_get_stats(struct net_device *dev)
 {
 	struct tg3 *tp = dev->priv;
 	struct net_device_stats *stats = &tp->net_stats;
+	struct tg3_hw_stats *hw_stats = tp->hw_stats;
 
-	/* XXX Implement me XXX */
+	stats->rx_packets =
+		hw_stats->rx_ucast_packets +
+		hw_stats->rx_mcast_packets +
+		hw_stats->rx_bcast_packets;
+		
+	stats->tx_packets =
+		hw_stats->COS_out_packets[0];
+
+	stats->rx_bytes = hw_stats->rx_octets;
+	stats->tx_bytes = hw_stats->tx_out_octets;
+
+	stats->rx_errors = hw_stats->rx_errors;
+	stats->tx_errors =
+		hw_stats->tx_errors +
+		hw_stats->tx_mac_errors +
+		hw_stats->tx_carrier_sense_errors +
+		hw_stats->tx_discards;
+
+	stats->multicast = hw_stats->rx_mcast_packets;
+	stats->collisions = hw_stats->tx_collisions;
+
+	stats->rx_length_errors =
+		hw_stats->rx_frame_too_long_errors +
+		hw_stats->rx_undersize_packets;
+
+	stats->rx_over_errors = hw_stats->rxbds_empty;
+	stats->rx_crc_errors = hw_stats->rx_fcs_errors;
+	stats->rx_frame_errors = hw_stats->rx_align_errors;
+	stats->tx_aborted_errors = hw_stats->tx_discards;
+	stats->tx_carrier_errors = hw_stats->tx_carrier_sense_errors;
 
 	return stats;
 }
