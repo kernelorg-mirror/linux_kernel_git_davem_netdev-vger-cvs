@@ -39,8 +39,6 @@ fi
 
 source fs/Config.in
 
-source drivers/char/Config.in.Sparc
-
 mainmenu_option next_comment
 comment 'Kernel hacking'
 
