@@ -2,7 +2,7 @@
  *  ncplib_kernel.c
  *
  *  Copyright (C) 1995, 1996 by Volker Lendecke
- *  Modified for sparc by J.F. Chadima
+ *  Modified for big endian by J.F. Chadima and David S. Miller
  *
  */
 
@@ -30,11 +30,7 @@ static void
 ncp_add_byte(struct ncp_server *server, byte x)
 {
 	assert_server_locked(server);
-#ifdef __sparc__
-        memcpy (&(server->packet[server->current_size]), &x, 1);
-#else
 	*(byte *)(&(server->packet[server->current_size])) = x;
-#endif
 	server->current_size += 1;
 	return;
 }
@@ -43,11 +39,7 @@ static void
 ncp_add_word(struct ncp_server *server, word x)
 {
 	assert_server_locked(server);
-#ifdef __sparc__
-        memcpy (&(server->packet[server->current_size]), &x, 2);
-#else
-	*(word *)(&(server->packet[server->current_size])) = x;
-#endif
+	put_unaligned(x, (word *)(&(server->packet[server->current_size])));
 	server->current_size += 2;
 	return;
 }
@@ -56,11 +48,7 @@ static void
 ncp_add_dword(struct ncp_server *server, dword x)
 {
 	assert_server_locked(server);
-#ifdef __sparc__
-        memcpy (&(server->packet[server->current_size]), &x, 4);
-#else
-	*(dword *)(&(server->packet[server->current_size])) = x;
-#endif
+	put_unaligned(x, (dword *)(&(server->packet[server->current_size])));
 	server->current_size += 4;
 	return;
 }
@@ -418,14 +406,9 @@ ncp_del_file_or_subdir(struct ncp_server *server,
 static inline void
 ConvertToNWfromDWORD ( __u32 sfd , __u8 ret[6] )
 {
-#ifdef __sparc__
-    memcpy (ret + 2, &sfd, 4);
-    ret[1] = (ret[3] + ((ret[0] = (ret[2] + 1) & 0xFF) == 0) ? 1 : 0) & 0xFF;
-#else
     __u16 *dest = (__u16 *) ret;
-    memcpy(&(dest[1]), &sfd, 4);
-    dest[0] = dest[1] + 1;
-#endif
+    memcpy (ret + 2, &sfd, 4);
+    dest[0] = cpu_to_le16((le16_to_cpu(dest[1]) + le16_to_cpu(1)));
     return;
 }
 
