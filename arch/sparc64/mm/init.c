@@ -1,4 +1,4 @@
-/*  $Id: init.c,v 1.185 2001-08-22 19:20:12 kanoj Exp $
+/*  $Id: init.c,v 1.186 2001-08-23 05:14:57 kanoj Exp $
  *  arch/sparc64/mm/init.c
  *
  *  Copyright (C) 1996-1999 David S. Miller (davem@caip.rutgers.edu)
@@ -269,7 +269,7 @@ static void inherit_prom_mappings(void)
 					val &= ~0x0003fe0000000000UL;
 
 				set_pte (ptep, __pte(val | _PAGE_MODIFIED));
-				trans[i].data += PAGE_SIZE;
+				trans[i].data += BASE_PAGE_SIZE;
 			}
 		}
 	}
