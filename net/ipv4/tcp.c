@@ -5,7 +5,7 @@
  *
  *		Implementation of the Transmission Control Protocol(TCP).
  *
- * Version:	$Id: tcp.c,v 1.191 2001-02-18 23:27:03 davem Exp $
+ * Version:	$Id: tcp.c,v 1.192 2001-02-21 01:12:40 davem Exp $
  *
  * Authors:	Ross Biro, <bir7@leland.Stanford.Edu>
  *		Fred N. van Kempen, <waltje@uWalt.NL.Mugnet.ORG>
@@ -888,6 +888,7 @@ new_segment:
 
 		if (forced_push(tp))
 			tcp_mark_push(tp, skb);
+
 		__tcp_push_pending_frames(sk, tp, mss_now, 1);
 		continue;
 
@@ -1132,10 +1133,10 @@ new_segment:
 			if (skb->len != mss_now || (flags&MSG_OOB))
 				continue;
 
-			if (forced_push(tp) && copied != size) {
+			if (forced_push(tp) && copied != size)
 				tcp_mark_push(tp, skb);
-				__tcp_push_pending_frames(sk, tp, mss_now, 1);
-			}
+
+			__tcp_push_pending_frames(sk, tp, mss_now, 1);
 			continue;
 
 wait_for_sndbuf:
