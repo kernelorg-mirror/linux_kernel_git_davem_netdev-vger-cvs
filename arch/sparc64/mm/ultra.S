@@ -1,4 +1,4 @@
-/* $Id: ultra.S,v 1.3 1997-06-28 10:03:56 davem Exp $
+/* $Id: ultra.S,v 1.4 1997-06-28 20:26:48 jj Exp $
  * ultra.S: Don't expand these all over the place...
  *
  * Copyright (C) 1997 David S. Miller (davem@caip.rutgers.edu)
@@ -33,7 +33,7 @@ __flush_tlb_mm:		/* %o0 == (mm->context & 0x1fff) */
 	stxa		%g2, [%g7] ASI_DMMU
 1:	wrpr		%g1, 0x0, %pil
 	retl
-	 flush		%g0
+	 flush		%g6
 __flush_tlb_range:	/* %o0 == (mm->context & 0x1fff), %o1 == start, %o2 == end */
 	sethi		%hi(8192 - 1), %g5
 	or		%g5, %lo(8192 - 1), %g5
@@ -71,7 +71,7 @@ __flush_tlb_range:	/* %o0 == (mm->context & 0x1fff), %o1 == start, %o2 == end */
 	 wrpr		%g1, 0x0, %pil
 	stxa		%g2, [%g7] ASI_DMMU
 1:	retl
-	 flush		%g0
+	 flush		%g6
 
 	.align		32
 __flush_tlb_page:	/* %o0 == (mm->context & 0x1fff), %o1 == page & PAGE_MASK */
@@ -95,7 +95,7 @@ __flush_tlb_page:	/* %o0 == (mm->context & 0x1fff), %o1 == page & PAGE_MASK */
 	stxa		%g2, [%g7] ASI_DMMU
 1:	wrpr		%g1, 0x0, %pil
 	retl
-	 flush		%g0
+	 flush		%g6
 
 
 	

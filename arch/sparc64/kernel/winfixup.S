@@ -1,4 +1,4 @@
-/* $Id: winfixup.S,v 1.11 1997-06-28 05:40:30 davem Exp $
+/* $Id: winfixup.S,v 1.12 1997-06-28 20:26:29 jj Exp $
  *
  * winfixup.S: Handle cases where user stack pointer is found to be bogus.
  *
@@ -60,7 +60,7 @@ fill_fixup:
 	wrpr		%g0, 0x0, %otherwin		! We know this.
 	mov		PRIMARY_CONTEXT, %g1		! Change contexts...
 	stxa		%g0, [%g1] ASI_DMMU		! Back into the nucleus.
-	flush		%g0				! Flush instruction buffers
+	flush		%g6				! Flush instruction buffers
 	rdpr		%pstate, %l1			! Prepare to change globals.
 	mov		%g4, %o5			! Setup args for
 
@@ -175,7 +175,7 @@ fill_fixup_mna:
 	wrpr		%g0, 0x0, %otherwin		! We know this.
 	mov		PRIMARY_CONTEXT, %g1		! Change contexts...
 	stxa		%g0, [%g1] ASI_DMMU		! Back into the nucleus.
-	flush		%g0				! Flush instruction buffers
+	flush		%g6				! Flush instruction buffers
 	rdpr		%pstate, %l1			! Prepare to change globals.
 	mov		%g4, %o5			! Setup args for
 	mov		%g5, %o4			! final call to do_sparc64_fault.

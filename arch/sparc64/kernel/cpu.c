@@ -6,7 +6,9 @@
 
 #include <linux/kernel.h>
 #include <linux/init.h>
+#include <asm/asi.h>
 #include <asm/system.h>
+#include <asm/fpumacro.h>
 
 struct cpu_iu_info {
   short manuf;
@@ -50,11 +52,15 @@ __initfunc(void cpu_probe(void))
 	int manuf, impl;
 	unsigned i, cpuid;
 	long ver, fpu_vers;
-
-	cpuid = get_cpuid();
+	long fprs;
 	
-	__asm__ __volatile__ ("rdpr %%ver, %0; stx %%fsr, [%1]" : "=r" (ver) : "r" (&fpu_vers));
+	cpuid = get_cpuid();
 
+	fprs = fprs_read ();
+	fprs_write (FPRS_FEF);
+	__asm__ __volatile__ ("rdpr %%ver, %0; stx %%fsr, [%1]" : "=r" (ver) : "r" (&fpu_vers));
+	fprs_write (fprs);
+	
 	manuf = ((ver >> 48)&0xffff);
 	impl = ((ver >> 32)&0xffff);
 

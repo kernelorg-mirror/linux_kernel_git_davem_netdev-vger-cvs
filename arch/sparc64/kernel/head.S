@@ -1,4 +1,4 @@
-/* $Id: head.S,v 1.38 1997-06-28 05:40:29 davem Exp $
+/* $Id: head.S,v 1.39 1997-06-28 20:26:18 jj Exp $
  * head.S: Initial boot code for the Sparc64 port of Linux.
  *
  * Copyright (C) 1996,1997 David S. Miller (davem@caip.rutgers.edu)
@@ -24,10 +24,10 @@
 #include <asm/head.h>
 	
 /* This section from from _start to sparc64_boot_end should fit into
- * 0x0000.0000.0000.4000 to 0x0000.0000.0000.8000 and will be sharing space
- * with bootup_user_stack, which is from 0x0000.0000.0000.4000 to
- * 0x0000.0000.0000.6000 and bootup_kernel_stack, which is from
- * 0x0000.0000.0000.6000 to 0x0000.0000.0000.8000. 
+ * 0x0000.0000.0040.4000 to 0x0000.0000.0040.8000 and will be sharing space
+ * with bootup_user_stack, which is from 0x0000.0000.0040.4000 to
+ * 0x0000.0000.0040.6000 and bootup_kernel_stack, which is from
+ * 0x0000.0000.0040.6000 to 0x0000.0000.0040.8000. 
  */
 
 	.text
@@ -37,7 +37,7 @@ start:
 _stext:
 stext:
 bootup_user_stack:
-! 0x0000000000004000
+! 0x0000000000404000
 	b	sparc64_boot
 	 flushw					/* Flush register file.      */
 
@@ -144,7 +144,8 @@ got_tlbentry:
 	or	%g5, %g1, %g5		/* Or it into TAG being built.        */
 
 	clr	%l0			/* TLB entry walker. */
-	sethi	%hi(0x400000), %g3	/* 4M limit */
+	sethi	%hi(0x400000), %g3	/* 4M lower limit */
+	sethi	%hi(0x800000), %g7	/* 8M upper limit */
 	mov	TLB_TAG_ACCESS, %l7
 1:
 	/* Yes, the nops seem to be necessary for now, don't ask me why. -DaveM */
@@ -154,10 +155,10 @@ got_tlbentry:
 	nop
 	andn	%g1, %l2, %g1		/* Get vaddr */
 	cmp	%g1, %g3
+	blu,pn	%xcc, 2f
+	 cmp	%g1, %g7
 	bgeu,pn	%xcc, 2f
-	 cmp	%g1, %g2
-	be,a,pn	%xcc, 2f
-	 mov	%l0, %g4
+	 nop
 	stxa	%g0, [%l7] ASI_IMMU
 	stxa	%g0, [%l0] ASI_ITLB_DATA_ACCESS
 2:
@@ -176,6 +177,8 @@ got_tlbentry:
 	nop
 	andn	%g1, %l2, %g1		/* Get vaddr */
 	cmp	%g1, %g3
+	blu,pn	%xcc, 2f
+	 cmp	%g1, %g7
 	bgeu,pn	%xcc, 2f
 	 nop
 	stxa	%g0, [%l7] ASI_DMMU
@@ -192,16 +195,15 @@ got_tlbentry:
 	 * set.  So we gladly use tlb entry 63 for KERNBASE.
 	 */
 
+	sethi	%hi(empty_zero_page), %g3
 	mov	(63 << 3), %g7
-	stxa	%g0, [%l7] ASI_DMMU		/* KERNBASE into TLB TAG	*/
+	stxa	%g3, [%l7] ASI_DMMU		/* KERNBASE into TLB TAG	*/
 	stxa	%g5, [%g7] ASI_DTLB_DATA_ACCESS	/* TTE into TLB DATA		*/
 	membar	#Sync
-	stxa	%g0, [%l7] ASI_IMMU		/* KERNBASE into TLB TAG	*/
+	stxa	%g3, [%l7] ASI_IMMU		/* KERNBASE into TLB TAG	*/
 	stxa	%g5, [%g7] ASI_ITLB_DATA_ACCESS	/* TTE into TLB DATA		*/
-	stxa	%g0, [%l7] ASI_IMMU
-	stxa	%g0, [%g4] ASI_ITLB_DATA_ACCESS
 	membar	#Sync
-	flush	%g0
+	flush	%g3
 	membar	#Sync
 	ba,pt	%xcc, 1f
 	 nop
@@ -228,8 +230,8 @@ sun4u_init:
 	 * Don't forget to setup TAG_ACCESS first 8-)
 	 */
 	mov	TLB_TAG_ACCESS, %g2
-	stxa	%g0, [%g2] ASI_IMMU
-	stxa	%g0, [%g2] ASI_DMMU
+	stxa	%g3, [%g2] ASI_IMMU
+	stxa	%g3, [%g2] ASI_DMMU
 
 	mov	(63 << 3), %g7
 	ldxa	[%g7] ASI_ITLB_DATA_ACCESS, %g1
@@ -243,20 +245,8 @@ sun4u_init:
 	membar	#Sync
 
 	/* Kill instruction prefetch queues. */
-	flush	%g0
+	flush	%g3
 	membar	#Sync
-
-	/* Compute the number of windows in this machine
-	 * store this in nwindows and nwindowsm1
-	 */
-	rdpr	%ver, %g1			/* Get VERSION register.	*/
-	sethi   %hi(nwindows), %g2
-	and     %g1, VERS_MAXWIN, %g5
-	or	%g2,%lo(nwindows),%g2
-	add	%g5, 1, %g6
-	add	%g2, (nwindows - nwindowsm1), %g3
-	stx     %g6, [%g2]
-	stx     %g5, [%g3]
 
 	sethi	%hi(init_task_union), %g6
 	or	%g6, %lo(init_task_union), %g6
@@ -293,21 +283,17 @@ sun4u_init:
 	add	%l2, 1, %l2
 	add	%l0, %g0, %o0
 1:
-	clr	%o1
-	sethi	%hi(PAGE_SIZE), %o2
-	or	%o2, %lo(PAGE_SIZE), %o2
-	call	__memset
+	mov	%l2, %o1
+	call	__bzero
 	 add	%l0, %l2, %l0
 	cmp	%l0, %l1
 	blu,pt	%xcc, 1b
 	 add	%l0, %g0, %o0
 
 	/* Now clear empty_zero_page */
-	clr	%o1
-	sethi	%hi(PAGE_SIZE), %o2
-	or	%o2, %lo(PAGE_SIZE), %o2
-	call	__memset
-	 mov	%g0, %o0
+	mov	%l2, %o1
+	call	__bzero
+	 mov	%g3, %o0
 
 	mov	%l6, %o1			! OpenPROM stack
 	call	prom_init
@@ -399,9 +385,7 @@ bootup_kernel_stack:
 
 	.data
 	.align	8
-	.globl	nwindows, nwindowsm1, prom_tba
-nwindows:	.xword	0
-nwindowsm1:	.xword	0
+	.globl	prom_tba
 prom_tba:	.xword	0
 	.section	".fixup",#alloc,#execinstr
 	.globl	__ret_efault

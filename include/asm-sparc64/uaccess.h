@@ -1,4 +1,4 @@
-/* $Id: uaccess.h,v 1.16 1997-06-26 12:48:51 jj Exp $ */
+/* $Id: uaccess.h,v 1.17 1997-06-28 20:27:08 jj Exp $ */
 #ifndef _ASM_UACCESS_H
 #define _ASM_UACCESS_H
 
@@ -40,7 +40,7 @@ do {						\
 		current->tss.ctx = (current->mm->context & 0x1fff); \
 	}					\
 	spitfire_set_secondary_context(current->tss.ctx); \
-	__asm__ __volatile__("flush %g0");	\
+	__asm__ __volatile__("flush %g6");	\
 } while(0)
 
 #define __user_ok(addr,size) 1

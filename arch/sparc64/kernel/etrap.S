@@ -1,4 +1,4 @@
-/* $Id: etrap.S,v 1.27 1997-06-28 05:40:28 davem Exp $
+/* $Id: etrap.S,v 1.28 1997-06-28 20:26:23 jj Exp $
  * etrap.S: Preparing for entry into the kernel on Sparc V9.
  *
  * Copyright (C) 1996, 1997 David S. Miller (davem@caip.rutgers.edu)
@@ -58,7 +58,7 @@ etrap_after_fpu:rdpr			%tpc, %g3
 
 		stxa			%g0, [%g0 + PRIMARY_CONTEXT] %asi
 		stxa			%g2, [%g0 + SECONDARY_CONTEXT] %asi
-		flush			%g0
+		flush			%g6
 2:		wrpr			%g0, 0x0, %tl
 		or			%g1, 0, %l1
 		add			%g4, 0, %l4

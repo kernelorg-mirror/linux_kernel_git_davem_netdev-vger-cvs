@@ -1,4 +1,4 @@
-/* $Id: pgtable.h,v 1.44 1997-06-28 05:40:33 davem Exp $
+/* $Id: pgtable.h,v 1.45 1997-06-28 20:27:06 jj Exp $
  * pgtable.h: SpitFire page table operations.
  *
  * Copyright 1996,1997 David S. Miller (davem@caip.rutgers.edu)
@@ -191,7 +191,7 @@ extern __inline__ void flush_tlb_all(void)
 	}
 	spitfire_put_itlb_data(61, 0x0UL);
 	membar("#Sync");
-	__asm__ __volatile__("flush %g0");
+	__asm__ __volatile__("flush %g6");
 	restore_flags(flags);
 }
 

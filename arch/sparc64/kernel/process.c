@@ -1,4 +1,4 @@
-/*  $Id: process.c,v 1.23 1997-06-27 04:18:27 davem Exp $
+/*  $Id: process.c,v 1.24 1997-06-28 20:26:21 jj Exp $
  *  arch/sparc64/kernel/process.c
  *
  *  Copyright (C) 1995, 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -331,7 +331,7 @@ void flush_thread(void)
 	}
 	current->tss.ctx = current->mm->context & 0x1fff;
 	spitfire_set_secondary_context (current->tss.ctx);
-	__asm__ __volatile__("flush %g0");
+	__asm__ __volatile__("flush %g6");
 }
 
 static __inline__ void copy_regs(struct pt_regs *dst, struct pt_regs *src)
