@@ -1,5 +1,5 @@
 /*
- * $Id: process.c,v 1.71 1999/01/15 20:48:33 cort Exp $
+ * $Id: process.c,v 1.72 1999/01/15 20:51:25 cort Exp $
  *
  *  linux/arch/ppc/kernel/process.c
  *
@@ -410,18 +410,13 @@ asmlinkage int sys_fork(int p1, int p2, int p3, int p4, int p5, int p6,
 	return res;
 }
 
-asmlinkage int sys_vfork(struct pt_regs *regs)
+/* XXX I am not a PPC hacker and could not figure out why the "p[123456]" was
+ * XXX originally left out here... -DaveM
+ */
+asmlinkage int sys_vfork(int p1, int p2, int p3, int p4, int p5, int p6,
+			 struct pt_regs *regs)
 {
-	int child;
-	struct semaphore sem = MUTEX_LOCKED;
-
-	current->vfork_sem = &sem;
-	child = do_fork(CLONE_VFORK | CLONE_VM | SIGCHLD, regs->gpr[1], regs);
-
-	if (child > 0)
-		down(&sem);
-
-	return child;
+	return do_fork(CLONE_VFORK | CLONE_VM | SIGCHLD, regs->gpr[1], regs);
 }
 
 asmlinkage int sys_execve(unsigned long a0, unsigned long a1, unsigned long a2,

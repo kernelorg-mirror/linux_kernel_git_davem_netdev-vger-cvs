@@ -50,8 +50,8 @@ extern inline void remove_bh(int nr)
 {
 	unsigned long flags;
 	spin_lock_irqsave(&sparc_bh_lock, flags);
-	bh_base[nr] = NULL;
 	bh_mask &= ~(1 << nr);
+	bh_base[nr] = NULL;
 	spin_unlock_irqrestore(&sparc_bh_lock, flags);
 }
 
@@ -152,8 +152,8 @@ extern inline void init_bh(int nr, void (*routine)(void))
 
 extern inline void remove_bh(int nr)
 {
-	bh_base[nr] = NULL;
 	bh_mask &= ~(1 << nr);
+	bh_base[nr] = NULL;
 }
 
 extern inline void start_bh_atomic(void)

@@ -1,4 +1,4 @@
-/* $Id: entry.S,v 1.100 1999-01-14 05:02:03 davem Exp $
+/* $Id: entry.S,v 1.101 1999-01-19 07:54:38 davem Exp $
  * arch/sparc64/kernel/entry.S:  Sparc64 trap low-level entry points.
  *
  * Copyright (C) 1995,1997 David S. Miller (davem@caip.rutgers.edu)
@@ -716,21 +716,17 @@ sys_ptrace:	add		%sp, STACK_BIAS + REGWIN_SZ, %o0
 	.globl	sys_fork, sys_vfork, sys_clone, sparc_exit
 	.globl	ret_from_syscall
 	.align	32
-sys_vfork:	/* vfork() must be done specially... */
-		flushw
-		sethi		%hi(do_vfork), %o1
-		jmpl		%o1 + %lo(do_vfork), %g0
-		 add		%sp, STACK_BIAS + REGWIN_SZ, %o0
-sys_fork:	mov		SIGCHLD, %o0
-		clr		%o1
+sys_vfork:	/* Under Linux, vfork and fork are just special cases of clone. */
+		sethi		%hi(0x4000 | 0x0100 | SIGCHLD), %o0
+		or		%o0, %lo(0x4000 | 0x0100 | SIGCHLD), %o0
+		ba,pt		%xcc, sys_clone
+sys_fork:	 clr		%o1
+		mov		SIGCHLD, %o0
 sys_clone:	flushw
-		sethi		%hi(0x4000), %l2		! == CLONE_VFORK
-		mov		%o7, %l5
-		andn		%o0, %l2, %o0
-		add		%sp, STACK_BIAS + REGWIN_SZ, %o2
 		movrz		%o1, %fp, %o1
-		call		do_fork
-		 mov		%l5, %o7
+		nop
+		ba,pt		%xcc, do_fork
+		 add		%sp, STACK_BIAS + REGWIN_SZ, %o2
 ret_from_syscall:
 		/* Clear SPARC_FLAG_NEWCHILD, switch_to leaves tss.flags in
 		 * %o7 for us.  Check performance counter stuff too.

@@ -1,4 +1,4 @@
-/* $Id: entry.S,v 1.156 1999-01-14 05:02:00 davem Exp $
+/* $Id: entry.S,v 1.157 1999-01-19 07:54:32 davem Exp $
  * arch/sparc/kernel/entry.S:  Sparc trap low-level entry points.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -1381,6 +1381,9 @@ C_LABEL(sys_rt_sigreturn):
 	/* Now that we have a real sys_clone, sys_fork() is
 	 * implemented in terms of it.  Our _real_ implementation
 	 * of SunOS vfork() will use sys_vfork().
+	 *
+	 * XXX These three should be consolidated into mostly shared
+	 * XXX code just like on sparc64... -DaveM
 	 */
 	.align	4
 	.globl	C_LABEL(sys_fork), flush_patch_two
@@ -1431,9 +1434,12 @@ flush_patch_four:
 	rd	%wim, %g5
 	WRITE_PAUSE
 	std	%g4, [%curptr + AOFF_task_tss + AOFF_thread_fork_kpsr]
-	sethi	%hi(C_LABEL(do_vfork)), %l1
-	jmpl	%l1 + %lo(C_LABEL(do_vfork)), %g0
-	 add	%sp, REGWIN_SZ, %o0
+	sethi	%hi(0x4000 | 0x0100 | SIGCHLD), %o0
+	mov	%fp, %o1
+	or	%o0, %lo(0x4000 | 0x0100 | SIGCHLD), %o0
+	sethi	%hi(C_LABEL(do_fork)), %l1
+	jmpl	%l1 + %lo(C_LABEL(do_fork)), %g0
+	 add	%sp, REGWIN_SZ, %o2
 
         .align  4
 linux_sparc_ni_syscall:
