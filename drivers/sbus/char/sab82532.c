@@ -1,4 +1,4 @@
-/* $Id: sab82532.c,v 1.1 1997-08-12 04:13:04 ecd Exp $
+/* $Id: sab82532.c,v 1.2 1997-08-28 02:23:28 ecd Exp $
  * sab82532.c: ASYNC Driver for the SIEMENS SAB82532 DUSCC.
  *
  * Copyright (C) 1997  Eddie C. Dost  (ecd@skynet.be)
@@ -27,7 +27,6 @@
 #include <linux/delay.h>
 
 #include <asm/sab82532.h>
-#include <asm/oplib.h>
 #include <asm/uaccess.h>
 #include <asm/ebus.h>
 
@@ -1622,10 +1621,35 @@ static int block_til_ready(struct tty_struct *tty, struct file * filp,
 	return 0;
 }
 
+#include <linux/console.h>
+
+static union sab82532_async_regs *sab82532_regs;
+
+static void sab82532_out_char(unsigned char c)
+{
+	while (sab82532_regs->r.star & SAB82532_STAR_TEC)
+		udelay(1);
+	sab82532_regs->w.tic = c;
+}
+
+static void sab82532_out_string(const char *s, unsigned n)
+{
+	while (n--) {
+		if (*s == '\n')
+			sab82532_out_char('\r');
+		sab82532_out_char(*s++);
+	}
+}
+
+static struct console sab82532_console = {
+	sab82532_out_string, 0, 0, 0, 0
+};
+
 static struct sab82532 *get_sab82532(void)
 {
 	struct linux_ebus *ebus;
 	struct linux_ebus_device *edev;
+	struct sab82532 *sab82532;
 
 	for_all_ebusdev(edev, ebus)
 		if (!strcmp(edev->prom_name, "se"))
@@ -1633,8 +1657,25 @@ static struct sab82532 *get_sab82532(void)
 	if (!edev)
 		return 0;
 
-	printk("%s: sab node at %08x\n", __FUNCTION__, edev->prom_node);
+	sab82532_regs = (union sab82532_async_regs *)edev->base_address[0];
+#if 1
+	register_console(&sab82532_console);
+#endif
+	printk("%s: SAB82532 at 0x%lx IRQ %x\n", __FUNCTION__,
+	       edev->base_address[0], edev->irqs[0]);
+
 	return 0;
+
+	sab82532 = (struct sab82532 *)kmalloc(sizeof(struct sab82532),
+					      GFP_KERNEL);
+	if (!sab82532)
+		return 0;
+	memset(sab82532, 0, sizeof(struct sab82532));
+
+	sab82532->regs = sab82532_regs;
+	sab82532->irq = edev->irqs[0];
+
+	return sab82532;
 }
 
 /*
@@ -1753,7 +1794,7 @@ int sab82532_read_proc(char *page, char **start, off_t off, int count,
 	int i, len = 0;
 	off_t	begin = 0;
 
-	len += sprintf(page, "serinfo:1.0 driver:%s\n", "$Revision: 1.1 $");
+	len += sprintf(page, "serinfo:1.0 driver:%s\n", "$Revision: 1.2 $");
 	for (i = 0; i < NR_PORTS && len < 4000; i++) {
 		len += line_info(page + len, sab82532_table[i]);
 		if (len+begin > off+count)
@@ -1780,7 +1821,7 @@ done:
  */
 static void show_serial_version(void)
 {
-	char *revision = "$Revision: 1.1 $";
+	char *revision = "$Revision: 1.2 $";
 	char *version, *p;
 
 	version = strchr(revision, ' ');
@@ -1864,7 +1905,6 @@ __initfunc(int sab82532_init(void))
 		info->magic = SERIAL_MAGIC;
 		info->line = i;
 		info->tty = 0;
-		info->irq = 0;	/* XXX */
 		info->type = 0; /* XXX */
 		info->custom_divisor = 16;
 		info->close_delay = 5*HZ/10;

@@ -1,4 +1,4 @@
-/* $Id: pcicons.c,v 1.8 1997-08-26 16:57:21 ecd Exp $
+/* $Id: pcicons.c,v 1.9 1997-08-28 02:23:24 ecd Exp $
  * pcicons.c: PCI specific probing and console operations layer.
  *
  * Copyright (C) 1997 David S. Miller (davem@caip.rutgers.edu)
@@ -41,6 +41,7 @@ static void pci_cursor_blink(unsigned long);
 static __u32 *cursor_screen_pos;
 static __u32 cursor_bits;
 static int cursor_pos = -1;
+static int cursor_off = 1;
 static struct timer_list pci_cursor_timer = {
 	NULL, NULL, 0, 0, pci_cursor_blink
 };
@@ -91,6 +92,7 @@ static void pci_blitc(unsigned int charattr, unsigned long addr)
 	__u32 *screen;
 	unsigned char attrib;
 	unsigned char *fp;
+	unsigned long flags;
 	int i, idx;
 
 	if ((charattr & 0xff00) != cached_attr) {
@@ -106,8 +108,10 @@ static void pci_blitc(unsigned int charattr, unsigned long addr)
 	}
 
 	idx = (addr - video_mem_base) >> 1;
+	save_flags(flags); cli();
 	if (cursor_pos == idx)
 		cursor_pos = -1;
+	restore_flags(flags);
 
 	screen = (__u32 *)(fb->base + fbuf_offset(idx));
 	fp = &vga_font[(charattr & 0xff) << 4];
@@ -126,7 +130,14 @@ static void pci_memsetw(void *s, unsigned short c, unsigned int count)
 {
 	unsigned short *p = (unsigned short *)s;
 
-	count /= 2;
+	count >>= 1;
+	if (vt_cons[fg_console]->vc_mode == KD_GRAPHICS) {
+		while (count) {
+			--count;
+			*p++ = c;
+		}
+		return;
+	}
 	if ((unsigned long)(p + count) > video_mem_base &&
 	    (unsigned long)p < video_mem_term) {
 		for (; p < (unsigned short *)video_mem_base && count; count--)
@@ -148,7 +159,7 @@ static void pci_memcpyw(unsigned short *dst, unsigned short *src,
 {
 	unsigned short c;
 
-	count /= 2;
+	count >>= 1;
 	if ((unsigned long)(dst + count) > video_mem_base &&
 	    (unsigned long)dst < video_mem_term) {
 		for (; dst < (unsigned short *)video_mem_base && count; count--)
@@ -171,8 +182,8 @@ static void pci_scr_writew(unsigned short val, unsigned short *addr)
 {
 	if (*addr != val) {
 		*addr = val;
-		if (addr < (unsigned short *)video_mem_term &&
-                    addr >= (unsigned short *)video_mem_base &&
+		if ((unsigned long)addr < video_mem_term &&
+                    (unsigned long)addr >= video_mem_base &&
                     vt_cons[fg_console]->vc_mode == KD_TEXT)
                         pci_blitc(val, (unsigned long) addr);
 	}
@@ -215,6 +226,8 @@ static void pci_invert_cursor(int cpos)
 	del_timer(&pci_cursor_timer);
 
 	if (cpos == -1) {
+		if (cursor_off)
+			return;
 		screen = cursor_screen_pos;
 		mask = cursor_bits;
 	} else {
@@ -247,8 +260,10 @@ static void pci_cursor_blink(unsigned long ignored)
 	unsigned long flags;
 
 	save_flags(flags); cli();
-	if (cursor_pos != -1)
+	if (cursor_pos != -1) {
 		pci_invert_cursor(cursor_pos);
+		cursor_off = 1 - cursor_off;
+	}
 	restore_flags(flags);
 }
 
@@ -256,11 +271,15 @@ static void pci_hide_cursor(void)
 {
 	unsigned long flags;
 
+	if (vt_cons[fg_console]->vc_mode == KD_GRAPHICS)
+		return;
+
 	save_flags(flags); cli();
 	if (cursor_pos != -1) {
 		pci_invert_cursor(-1);
 		cursor_pos = -1;
 	}
+	cursor_off = 1;
 	restore_flags(flags);
 }
 
@@ -268,6 +287,9 @@ static void pci_set_cursor(int currcons)
 {
 	unsigned long flags;
 	int old_cursor;
+
+	if (currcons != fg_console || console_blanked || vcmode == KD_GRAPHICS)
+		return;
 
 	save_flags(flags); cli();
 	if (!deccm) {
@@ -278,6 +300,7 @@ static void pci_set_cursor(int currcons)
 		if (old_cursor != -1)
 			pci_invert_cursor(-1);
 		pci_invert_cursor(cursor_pos);
+		cursor_off = 0;
 	}
 	restore_flags(flags);
 }

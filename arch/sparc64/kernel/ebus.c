@@ -1,4 +1,4 @@
-/* $Id: ebus.c,v 1.6 1997-08-26 07:12:59 jj Exp $
+/* $Id: ebus.c,v 1.7 1997-08-28 02:23:17 ecd Exp $
  * ebus.c: PCI to EBus bridge device.
  *
  * Copyright (C) 1997  Eddie C. Dost  (ecd@skynet.be)
@@ -17,7 +17,7 @@
 #include <asm/oplib.h>
 #include <asm/bpp.h>
 
-/* #define DEBUG_FILL_EBUS_DEV */
+#undef DEBUG_FILL_EBUS_DEV
 
 struct linux_ebus *ebus_chain = 0;
 
@@ -82,11 +82,11 @@ __initfunc(void fill_ebus_device(int node, struct linux_ebus_device *dev))
 	printk("'%s': address%s\n", dev->prom_name,
 	       dev->num_addrs > 1 ? "es" : "");
 	for (i = 0; i < dev->num_addrs; i++)
-		printk("\t%016lx\n", dev->base_address[i]);
+		printk("  %016lx\n", dev->base_address[i]);
 	if (dev->num_irqs) {
-		printk("\tIRQ%s", dev->num_irqs > 1 ? "s" : "");
+		printk("  IRQ%s", dev->num_irqs > 1 ? "s" : "");
 		for (i = 0; i < dev->num_irqs; i++)
-			printk(" %03x", dev->irqs[i]);
+			printk(" %08x", dev->irqs[i]);
 		printk("\n");
 	}
 #endif
