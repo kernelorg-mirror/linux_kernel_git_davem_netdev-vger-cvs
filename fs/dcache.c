@@ -80,11 +80,11 @@
 #define D_HASHSIZE   64
 
 /* local flags for d_flag */
-#define D_DIR          16
-#define D_HASHED       32
-#define D_ZOMBIE       64
-#define D_PRELIMINARY 128
-#define D_INC_DDIR    256
+#define D_DIR          32
+#define D_HASHED       64
+#define D_ZOMBIE      128
+#define D_PRELIMINARY 256
+#define D_INC_DDIR    512
 
 /* local flags for d_del() */
 #define D_RECURSIVE 4
@@ -204,13 +204,6 @@ void LOG(char * txt, struct dentry * entry)
 	}
 }
 
-void printpath(struct dentry * entry)
-{
-	if(!IS_ROOT(entry))
-		printpath(entry->d_parent);
-	printk("/%s", entry->d_name);
-}
-
 #ifdef DEBUG_DDIR_COUNT
 static struct ddir * d_dir(struct dentry * entry);
 void recursive_test(struct dentry * entry)
@@ -262,6 +255,13 @@ void recursive_test(struct dentry * entry)
 #define recursive_test(e) /*nothing*/
 /*****************************************************************************/
 #endif
+
+void printpath(struct dentry * entry)
+{
+	if(!IS_ROOT(entry))
+		printpath(entry->d_parent);
+	printk("/%s", entry->d_name);
+}
 
 static inline long has_sons(struct ddir * ddir)
 {
@@ -491,6 +491,7 @@ again:
 
 	if(!ddir->dd_hashed)
 		return; /* shortcut */
+
 	for(i=0; i < D_HASHSIZE; i++) {
 		struct dentry ** base = &ddir->dd_hashtable[i];
 		struct dentry * tmp;
@@ -637,13 +638,24 @@ static /*inline*/ blocking void _d_del(struct dentry * entry,
 
 	/* This may block, be careful! _d_remove_from_parent() is
 	 * thus called before.
+	 *
+	 * And there is also another problem, for FS_NO_DCACHE filesystems,
+	 * when a recursive_clear hits a directory and performs a dec_ddir()
+	 * on that parent (what 'entry' is right now) this could call __iput().
+	 * This is ok for the most part, but FS_NO_DCACHE will cause a
+	 * redundant call to d_del() for what is now 'entry'.  We do not want
+	 * this because this disturbs our state.  So we use a special flag
+	 * to notify __iput() of this situation.  -DaveM
 	 */
 	if(entry->d_flag & D_DIR) {
+		entry->d_flag |= D_DDELIP;
 		ddir = d_dir(entry);
 		recursive_clear(ddir, flags);
+		entry->d_flag &= ~D_DDELIP;
 	}
 	if(IS_ROOT(entry))
 		return;
+
 	if(!has_true_sons(pdir))
 		dec_ddir(entry->d_parent, entry->d_parent->u.d_inode);
 

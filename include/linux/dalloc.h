@@ -1,7 +1,7 @@
 #ifndef DALLOC_H
 #define DALLOC_H
 /*
- * $Id: dalloc.h,v 1.1 1997-06-04 08:26:54 davem Exp $
+ * $Id: dalloc.h,v 1.2 1997-06-12 08:02:42 davem Exp $
  *
  * include/linux/dalloc.h - alloc routines for dcache
  * alloc / free space for pathname strings
@@ -17,8 +17,9 @@
 #define D_DUPLICATE  2 /* allow duplicate entries */
 #define D_NOCHECKDUP 4 /* no not check for duplicates */
 
-/* public flag for d_flag */
+/* public flags for d_flag */
 #define D_PRELOADED 8
+#define D_DDELIP    16	/* d_del() in progress, see __iput() for details... */
 
 /* public flags for d_del() */
 #define D_REMOVE         0
