@@ -1357,6 +1357,8 @@ void ld_mmu_sun4c(void)
 	page_copy = SUN4C_PAGE_COPY;
 	page_readonly = SUN4C_PAGE_READONLY;
 	page_kernel = SUN4C_PAGE_KERNEL;
+	pg_iobits = _SUN4C_PAGE_NOCACHE | _SUN4C_PAGE_IO | _SUN4C_PAGE_VALID
+	    | _SUN4C_PAGE_WRITE | _SUN4C_PAGE_DIRTY;
 	
 	/* Functions */
 	invalidate_all = sun4c_invalidate_all;
@@ -1426,7 +1428,7 @@ void ld_mmu_sun4c(void)
 	mmu_unlockarea = sun4c_unlockpage;
 	mmu_get_scsi_buffer = sun4c_get_scsi_buffer;
 	mmu_release_scsi_buffer = sun4c_release_scsi_buffer;
-
+	
 	/* Task struct and kernel stack allocating/freeing. */
 	alloc_kernel_stack = sun4c_alloc_kernel_stack;
 	alloc_task_struct = sun4c_alloc_task_struct;
