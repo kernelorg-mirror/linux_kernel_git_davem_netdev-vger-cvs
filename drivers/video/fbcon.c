@@ -1632,6 +1632,8 @@ struct consw fb_con = {
     con_scrolldelta: 	fbcon_scrolldelta,
     con_set_origin: 	NULL,
     con_save_screen: 	NULL,
+    con_build_attr:	NULL,
+    con_invert_region:	NULL,
 };
 
 

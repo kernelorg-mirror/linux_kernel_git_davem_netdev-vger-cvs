@@ -1,4 +1,4 @@
-/* $Id: promcon.c,v 1.3 1998/07/13 01:06:19 ecd Exp $
+/* $Id: promcon.c,v 1.4 1998/07/17 04:41:42 ecd Exp $
  * Console driver utilizing PROM sun terminal emulation
  *
  * Copyright (C) 1998  Eddie C. Dost  (ecd@skynet.be)
@@ -518,4 +518,6 @@ struct consw prom_con = {
 	con_scrolldelta:	DUMMY,
 	con_set_origin:		NULL,
 	con_save_screen:	NULL,
+	con_build_attr:		NULL,
+	con_invert_region:	NULL,
 };
