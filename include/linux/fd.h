@@ -374,9 +374,4 @@ struct floppy_raw_cmd {
 void floppy_eject(void);
 #endif
 
-#ifdef __KERNEL__
-/* eject the boot floppy (if we need the drive for a different root floppy) */
-void floppy_eject(void);
-#endif
-
 #endif
