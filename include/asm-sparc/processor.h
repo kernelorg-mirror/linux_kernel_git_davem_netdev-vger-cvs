@@ -42,7 +42,8 @@ extern char wp_works_ok;
  * User space process size: 3GB. This is hardcoded into a few places,
  * so don't change it unless you know what you are doing.
  *
- * "this is gonna have to change to 1gig for the sparc" - David S. Miller
+ * With the way identity mapping works on the sun4c, this is the best
+ * value to use.
  */
 #define TASK_SIZE	(0xC000000UL)
 
@@ -51,7 +52,7 @@ extern char wp_works_ok;
  */
 #define IO_BITMAP_SIZE	32
 
-/* The first five entries here MUST be the first four. This allows me to
+/* The first four entries here MUST be the first four. This allows me to
  * do %lo(offset) loads and stores in entry.S. See TRAP_WIN_CLEAN to see
  * why.
  */
@@ -66,18 +67,13 @@ struct thread_struct {
 	unsigned long pc;           /* program counter */
 	unsigned long npc;          /* next program counter */
 	unsigned long yreg;
-	unsigned long align;        /* to get 8-byte alignment */
+	unsigned long align;        /* to get 8-byte alignment  XXX  */
 	unsigned long reg_window[16];
 	unsigned long pgd_ptr;          /* why changed from ptbr? */
 	unsigned int context;           /* The context allocated to this thread */
-	unsigned int pcc;
-	unsigned int asn;
-	unsigned long unique;
-	unsigned long flags;
-	unsigned long res1, res2;
 
 /* 8 local registers + 8 in registers * 24 register windows.
- * Most sparcs I know of only have 8 windows implemented,
+ * Most sparcs I know of only have 7 or 8 windows implemented,
  * we determine how many at boot time and store that value
  * in nwindows.
  */
@@ -90,7 +86,7 @@ struct thread_struct {
 #define INIT_TSS  { \
 	0, 0, 0, 0, 0, 0, 0, 0, 0, 0, \
         { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, }, \
-	(long) &swapper_pg_dir, 0, 0, 0, 0, 0, 0, 0, \
+	(long) &swapper_pg_dir, 0,  \
         { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, \
         0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, \
         0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, \
@@ -102,18 +98,25 @@ struct thread_struct {
  * spill if things don't go right (bad user stack pointer). In reality
  * it is not per-process per se, it just sits in the kernel stack while
  * the current process is in a handler then it is basically forgotten
- * about.
+ * about the next time flow control goes back to that process.
  */
 
-/* This will disappear real soon */
-struct thread_frame {
-  unsigned int thr_psr;
-  unsigned int thr_pc;
-  unsigned int thr_npc;
-  unsigned int thr_y;
-  unsigned int thr_globals[8];
-  unsigned int thr_ins[8];
+/* Sparc stack save area allocated for each save, not very exciting. */
+struct sparc_save_stack {
+  unsigned int locals[8];
+  unsigned int ins[8];
+  unsigned int padd[8];
 };
+
+/* Magic fork state saving information, this is *special*. */
+struct magic_sparc_state {
+	unsigned long wim;
+	unsigned long uwindows;
+	unsigned long w_saved;
+	unsigned long psr;
+};
+
+extern struct magic_sparc_state sparc_mss;
 
 /*
  * These are the "cli()" and "sti()" for software interrupts
@@ -122,28 +125,26 @@ struct thread_frame {
  */
 extern inline void start_bh_atomic(void)
 {
-	unsigned long dummy, psr;
-	__asm__ __volatile__("rd %%psr, %2\n\t"
-			     "wr %2, 0x20, %%psr\n\t"  /* disable traps */
-			     "ld %1,%0\n\t"
-			     "add %0,1,%0\n\t"
-			     "st %0,%1\n\t"
-			     "wr %2, 0x0, %%psr\n\t"   /* enable traps */
-			     : "=r" (dummy), "=m" (intr_count)
-			     : "0" (0), "r" (psr=0));
+	__asm__ __volatile__("rd %%psr, %%g2\n\t"
+			     "wr %%g2, 0x20, %%psr\n\t"  /* disable traps */
+			     "ld %0,%%g3\n\t"
+			     "add %%g3,1,%%g3\n\t"
+			     "st %%g3,%0\n\t"
+			     "wr %%g2, 0x0, %%psr\n\t"   /* enable traps */
+			     : "=m" (intr_count)
+			     : : "g2", "g3", "memory");
 }
 
 extern inline void end_bh_atomic(void)
 {
-	unsigned long dummy, psr;
-	__asm__ __volatile__("rd %%psr, %2\n\t"
-			     "wr %2, 0x20, %%psr\n\t"
-			     "ld %1,%0\n\t"
-			     "sub %0,1,%0\n\t"
-			     "st %0,%1\n\t"
-			     "wr %2, 0x0, %%psr\n\t"
-			     : "=r" (dummy), "=m" (intr_count)
-			     : "0" (0), "r" (psr=0));
+	__asm__ __volatile__("rd %%psr, %%g2\n\t"
+			     "wr %%g2, 0x20, %%psr\n\t"
+			     "ld %0,%%g3\n\t"
+			     "sub %%g3,1,%%g3\n\t"
+			     "st %%g3,%0\n\t"
+			     "wr %%g2, 0x0, %%psr\n\t"
+			     : "=m" (intr_count)
+			     : : "g2", "g3", "memory");
 }
 
 /*
@@ -158,6 +159,7 @@ static inline void start_thread(struct pt_regs * regs, unsigned long sp,
   foo_sp = sp;
   foo_fp = fp;
   
+  printk("start_thread called, halting..n");
   halt();
 }
 
