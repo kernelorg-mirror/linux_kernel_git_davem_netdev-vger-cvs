@@ -1,4 +1,4 @@
-/* $Id: irq.c,v 1.108 2001-11-10 07:26:01 davem Exp $
+/* $Id: irq.c,v 1.109 2001-11-12 22:22:37 davem Exp $
  * irq.c: UltraSparc IRQ handling/init/registry.
  *
  * Copyright (C) 1997  David S. Miller  (davem@caip.rutgers.edu)
@@ -1281,6 +1281,8 @@ void __init init_IRQ(void)
 static struct proc_dir_entry * root_irq_dir;
 static struct proc_dir_entry * irq_dir [NUM_IVECS];
 
+#ifdef CONFIG_SMP
+
 #define HEX_DIGITS 16
 
 static unsigned int parse_hex_value (const char *buffer,
@@ -1319,8 +1321,6 @@ out:
 	*ret = value;
 	return 0;
 }
-
-#ifdef CONFIG_SMP
 
 static unsigned long hw_to_logical(unsigned long mask)
 {
