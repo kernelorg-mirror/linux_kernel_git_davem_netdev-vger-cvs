@@ -2225,13 +2225,7 @@ static void vc_init(unsigned int currcons, unsigned int rows, unsigned int cols,
 struct tty_driver console_driver;
 static int console_refcount;
 
-#define VGER_CONINIT
-
-#ifdef VGER_CONINIT
-__initfunc(void con_init(void))
-#else
 __initfunc(unsigned long con_init(unsigned long kmem_start))
-#endif
 {
 	const char *display_desc = NULL;
 	unsigned int currcons = 0;
@@ -2240,11 +2234,7 @@ __initfunc(unsigned long con_init(unsigned long kmem_start))
 		display_desc = conswitchp->con_startup();
 	if (!display_desc) {
 		fg_console = 0;
-#ifndef VGER_CONINIT
 		return kmem_start;
-#else
-		return;
-#endif
 	}
 
 	memset(&console_driver, 0, sizeof(struct tty_driver));
@@ -2284,9 +2274,6 @@ __initfunc(unsigned long con_init(unsigned long kmem_start))
 		timer_active |= 1<<BLANK_TIMER;
 	}
 
-#ifdef VGER_CONINIT
-	vc_allocate(0, 1);
-#else
 	/* Unfortunately, kmalloc is not running yet */
 	/* Due to kmalloc roundup allocating statically is more efficient -
 	   so provide MIN_NR_CONSOLES for people with very little memory */
@@ -2309,7 +2296,6 @@ __initfunc(unsigned long con_init(unsigned long kmem_start))
 			vc_cons[currcons].d->vc_palette[k++] = default_blu[j] ;
 		}
 	}
-#endif
 	currcons = fg_console = 0;
 	master_display_fg = vc_cons[currcons].d;
 	set_origin(currcons);
@@ -2329,9 +2315,7 @@ __initfunc(unsigned long con_init(unsigned long kmem_start))
 
 	init_bh(CONSOLE_BH, console_bh);
 	
-#ifndef VGER_CONINIT
 	return kmem_start;
-#endif
 }
 
 /*

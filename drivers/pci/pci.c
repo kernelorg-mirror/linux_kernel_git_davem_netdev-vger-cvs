@@ -1,5 +1,5 @@
 /*
- *	$Id: pci.c,v 1.87 1998/07/18 07:07:42 davem Exp $
+ *	$Id: pci.c,v 1.88 1998/08/15 10:37:12 mj Exp $
  *
  *	PCI Bus Services, see include/linux/pci.h for further explanation.
  *
@@ -387,6 +387,10 @@ __initfunc(void pci_init(void))
 
 #ifdef CONFIG_PCI_QUIRKS
 	pci_quirks_init();
+#endif
+
+#ifdef CONFIG_PROC_FS
+	pci_proc_init();
 #endif
 }
 

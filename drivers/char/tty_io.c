@@ -130,7 +130,7 @@ int tty_ioctl(struct inode * inode, struct file * file,
 	      unsigned int cmd, unsigned long arg);
 static int tty_fasync(int fd, struct file * filp, int on);
 #ifdef CONFIG_8xx
-extern long console_8xx_init(void);
+extern long console_8xx_init(long, long);
 extern int rs_8xx_init(void);
 #endif /* CONFIG_8xx */
 
@@ -1973,9 +1973,12 @@ int tty_unregister_driver(struct tty_driver *driver)
 
 
 /*
- * Initialize the console device.
+ * Initialize the console device. This is called *early*, so
+ * we can't necessarily depend on lots of kernel help here.
+ * Just do some early initializations, and do the complex setup
+ * later.
  */
-void __init console_init(void)
+long __init console_init(long kmem_start, long kmem_end)
 {
 	/* Setup the default TTY line discipline. */
 	memset(ldiscs, 0, sizeof(ldiscs));
@@ -1998,15 +2001,16 @@ void __init console_init(void)
 	 * inform about problems etc..
 	 */
 #ifdef CONFIG_VT
-	con_init();
+	kmem_start = con_init(kmem_start);
 #endif
 #ifdef CONFIG_SERIAL_CONSOLE
 #ifdef CONFIG_8xx
-	console_8xx_init();
+	kmem_start = console_8xx_init(kmem_start, kmem_end);
 #else 	
-	serial_console_init();
+	kmem_start = serial_console_init(kmem_start, kmem_end);
 #endif /* CONFIG_8xx */
 #endif
+	return kmem_start;
 }
 
 static struct tty_driver dev_tty_driver, dev_syscons_driver, dev_ptmx_driver;
