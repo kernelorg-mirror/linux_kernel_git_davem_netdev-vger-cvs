@@ -1,9 +1,10 @@
-/*  $Id: signal.c,v 1.70 1997-01-19 16:51:59 ecd Exp $
+/*  $Id: signal.c,v 1.71 1997-01-19 22:32:21 ecd Exp $
  *  linux/arch/sparc/kernel/signal.c
  *
  *  Copyright (C) 1991, 1992  Linus Torvalds
  *  Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
  *  Copyright (C) 1996 Miguel de Icaza (miguel@nuclecu.unam.mx)
+ *  Copyright (C) 1997 Eddie C. Dost   (ecd@skynet.be)
  */
 
 #include <linux/sched.h>
@@ -69,10 +70,11 @@ struct signal_sframe {
  */
 
 struct new_signal_frame {
-	struct      sparc_stackf ss;
-	__siginfo_t info;
-	unsigned    long __pad;
-	unsigned    long insns [2];
+	struct sparc_stackf	ss;
+	__siginfo_t		info;
+	__siginfo_fpu_t		*fpu_save;
+	unsigned long		insns [2] __attribute__ ((aligned (8)));
+	__siginfo_fpu_t		fpu_state;
 };
 
 /* Align macros */
@@ -127,7 +129,7 @@ asmlinkage void do_sigsuspend (struct pt_regs *regs)
 
 
 static inline void
-restore_fpu_state(struct pt_regs *regs, struct new_signal_frame *sf)
+restore_fpu_state(struct pt_regs *regs, __siginfo_fpu_t *fpu)
 {
 #ifdef __SMP__
 	if (current->flags & PF_USEDFPU)
@@ -141,14 +143,13 @@ restore_fpu_state(struct pt_regs *regs, struct new_signal_frame *sf)
 	current->used_math = 1;
 	current->flags &= ~PF_USEDFPU;
 
-	copy_from_user(&current->tss.float_regs[0], &sf->info.si_float_regs[0],
+	copy_from_user(&current->tss.float_regs[0], &fpu->si_float_regs[0],
 		       (sizeof(unsigned long) * 64));
-	__get_user(current->tss.fsr, &sf->info.si_fsr);
-	__get_user(current->tss.fpqdepth, &sf->info.si_fpqdepth);
-	current->tss.fpqdepth &= ~0x80000000;
+	__get_user(current->tss.fsr, &fpu->si_fsr);
+	__get_user(current->tss.fpqdepth, &fpu->si_fpqdepth);
 	if (current->tss.fpqdepth != 0)
 		copy_from_user(&current->tss.fpqueue[0],
-			       &sf->info.si_fpqueue[0],
+			       &fpu->si_fpqueue[0],
 			       ((sizeof(unsigned long) +
 			       (sizeof(unsigned long *)))*16));
 }
@@ -187,8 +188,8 @@ void do_new_sigreturn (struct pt_regs *regs)
 	regs->psr = (up_psr & ~(PSR_ICC | PSR_EF))
 		  | (regs->psr & (PSR_ICC | PSR_EF));
 	
-	if (sf->info.si_fpqdepth & 0x80000000)
-		restore_fpu_state(regs, sf);
+	if (sf->fpu_save)
+		restore_fpu_state(regs, sf->fpu_save);
 
 	__get_user(mask, &sf->info.si_mask);
 	current->blocked = (mask & _BLOCKABLE);
@@ -322,7 +323,7 @@ setup_frame(struct sigaction *sa, unsigned long pc, unsigned long npc,
 
 
 static inline void
-save_fpu_state(struct pt_regs *regs, struct new_signal_frame *sf)
+save_fpu_state(struct pt_regs *regs, __siginfo_fpu_t *fpu)
 {
 #ifdef __SMP__
 	if (current->flags & PF_USEDFPU) {
@@ -341,12 +342,12 @@ save_fpu_state(struct pt_regs *regs, struct new_signal_frame *sf)
 		regs->psr &= ~(PSR_EF);
 	}
 #endif
-	copy_to_user(&sf->info.si_float_regs[0], &current->tss.float_regs[0],
+	copy_to_user(&fpu->si_float_regs[0], &current->tss.float_regs[0],
 		     (sizeof(unsigned long) * 64));
-	__put_user(current->tss.fsr, &sf->info.si_fsr);
-	__put_user(current->tss.fpqdepth | 0x80000000, &sf->info.si_fpqdepth);
+	__put_user(current->tss.fsr, &fpu->si_fsr);
+	__put_user(current->tss.fpqdepth, &fpu->si_fpqdepth);
 	if (current->tss.fpqdepth != 0)
-		copy_to_user(&sf->info.si_fpqueue[0], &current->tss.fpqueue[0],
+		copy_to_user(&fpu->si_fpqueue[0], &current->tss.fpqueue[0],
 			     ((sizeof(unsigned long) +
 			     (sizeof(unsigned long *)))*16));
 	current->used_math = 0;
@@ -357,13 +358,18 @@ static inline void
 new_setup_frame(struct sigaction *sa, struct pt_regs *regs, int signo, unsigned long oldmask)
 {
 	struct new_signal_frame *sf;
+	int sigframe_size;
 
 	/* 1. Make sure everything is clean */
 	synchronize_user_stack();
-	sf = (struct new_signal_frame *) regs->u_regs[UREG_FP];
-	sf = (struct new_signal_frame *) (((unsigned long) sf)-NF_ALIGNEDSZ);
-	
-	if (invalid_frame_pointer (sf, sizeof(struct new_signal_frame))){
+
+	sigframe_size = NF_ALIGNEDSZ;
+	if (!current->used_math)
+		sigframe_size -= sizeof(__siginfo_fpu_t);
+
+	sf = (struct new_signal_frame *)(regs->u_regs[UREG_FP] - sigframe_size);
+
+	if (invalid_frame_pointer (sf, sigframe_size)){
 		do_exit(SIGILL);
 		return;
 	}
@@ -378,15 +384,19 @@ new_setup_frame(struct sigaction *sa, struct pt_regs *regs, int signo, unsigned 
 	/* 2. Save the current process state */
 	copy_to_user(&sf->info.si_regs, regs, sizeof (struct pt_regs));
 
-	if (current->used_math)
-		save_fpu_state(regs, sf);
+	if (current->used_math) {
+		save_fpu_state(regs, &sf->fpu_state);
+		sf->fpu_save = &sf->fpu_state;
+	} else {
+		sf->fpu_save = NULL;
+	}
 
 	__put_user(oldmask, &sf->info.si_mask);
 	copy_to_user(sf, (char *) regs->u_regs [UREG_FP],
 		     sizeof (struct reg_window));
 	
 	/* 3. return to kernel instructions */
-	__put_user(0x821020d8, &sf->insns [0]); /* mov __NR_sigreturn,%g1 */
+	__put_user(0x821020d8, &sf->insns [0]); /* mov __NR_sigreturn, %g1 */
 	__put_user(0x91d02010, &sf->insns [1]); /* t 0x10 */
 
 	/* 4. signal handler back-trampoline and parameters */
