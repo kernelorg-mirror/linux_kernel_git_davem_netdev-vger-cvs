@@ -1,4 +1,4 @@
-/* $Id: pgtable.h,v 1.10 1997-03-03 16:51:54 jj Exp $
+/* $Id: pgtable.h,v 1.11 1997-03-08 19:16:01 miguel Exp $
  * pgtable.h: SpitFire page table operations.
  *
  * Copyright 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -86,14 +86,6 @@
 #define _PFN_MASK	_PAGE_PADDR
 
 #define _PAGE_CHG_MASK	(_PFN_MASK | _PAGE_MODIFIED | _PAGE_ACCESSED)
-
-#define PAGE_NONE	__pgprot(_PAGE_PRESENT | _PAGE_CACHE)
-#define PAGE_SHARED	__pgprot(_PAGE_PRESENT | __ACCESS_BITS | \
-				 _PAGE_WRITE | _PAGE_CACHE)
-#define PAGE_COPY	__pgprot(_PAGE_PRESENT | __ACCESS_BITS | _PAGE_CACHE)
-#define PAGE_READONLY	__pgprot(_PAGE_PRESENT | __ACCESS_BITS | _PAGE_CACHE)
-#define PAGE_KERNEL	__pgprot(_PAGE_PRESENT | _PAGE_VALID | _PAGE_W| \
-				 _PAGE_CACHE | _PAGE_P | _PAGE_G)
 
 #define __P000	PAGE_NONE
 #define __P001	PAGE_READONLY
