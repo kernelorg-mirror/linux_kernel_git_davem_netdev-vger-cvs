@@ -1,10 +1,11 @@
-/* $Id: termios.h,v 1.15 1996-05-18 05:15:57 ecd Exp $ */
+/* $Id: termios.h,v 1.16 1996-05-24 05:48:05 miguel Exp $ */
 #ifndef _SPARC_TERMIOS_H
 #define _SPARC_TERMIOS_H
 
 #include <asm/ioctls.h>
 #include <asm/termbits.h>
 
+#if defined(__KERNEL__) || defined(_DEFINE_BSD_TERMIOS)
 struct sgttyb {
 	char	sg_ispeed;
 	char	sg_ospeed;
@@ -30,6 +31,7 @@ struct ltchars {
 	char	t_werasc;
 	char	t_lnextc;
 };
+#endif /* __KERNEL__ */
 
 struct sunos_ttysize {
 	int st_lines;   /* Lines on the terminal */
