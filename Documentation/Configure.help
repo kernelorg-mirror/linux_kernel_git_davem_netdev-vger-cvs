@@ -6961,6 +6961,15 @@ CONFIG_MAD16
   manufacturers such as Turtle Beach (Tropez), Reveal (some models)
   and Diamond (latest ones).
 
+Support MIDI in older MAD16 based cards (requires SB)
+CONFIG_MAD16_OLDCARD
+  Answer Y (or M) if you have an older card based on the C928
+  or Mozart chipset and you want to have  MIDI support. If you
+  enable this option you also need to enable support for SoundBlaster.
+
+ If you answer Y here you will
+  also need to enable the SoundBlaster driver.
+
 Support for Crystal CS4232 based (PnP) cards
 CONFIG_CS4232
   Say Y here if you have a card based on the Crystal CS4232 chip set,
