@@ -58,10 +58,11 @@ extern struct Sun_Machine_Models Sun_Machines[NUM_SUN_MACHINES];
  * 2) You have to consult OpenBoot to determine which machine this is.
  */
 #define SM_4M_SS60    0x01    /* Sun4m SparcSystem 600                  */
-#define SM_4M_SS50    0x02    /* ??? Probably Campus-2 chip machine ??? */
-#define SM_4M_SS40    0x03    /* ??? Could be a Galaxy              ??? */
+#define SM_4M_SS50    0x02    /* Sun4m SparcStation 10                  */
+#define SM_4M_SS40    0x03    /* Sun4m SparcStation 5                   */
 
 /* Sun4d machines -- N/A */
-/* sun4e machines -- N/A */
+/* Sun4e machines -- N/A */
+/* Sun4u machines -- N/A */
 
 #endif /* !(_SPARC_MACHINES_H) */
