@@ -1,4 +1,4 @@
-/* $Id: head.S,v 1.45 1996-01-10 20:59:18 davem Exp $
+/* $Id: head.S,v 1.46 1996-01-31 04:58:40 zaitcev Exp $
  * head.S: The initial boot code for the Sparc port of Linux.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -49,7 +49,7 @@ C_LABEL(cputypvallen) = C_LABEL(cputypvar) - C_LABEL(cputypval)
 C_LABEL(cputypvar):
 	.asciz "compatability"
 
-/* Tested on SS-5, SS-10. Probably someone at Sun applied a spell-checker. --P3 */
+/* Tested on SS-5, SS-10. Probably someone at Sun applied a spell-checker. */
 	.align 4
 C_LABEL(cputypvar_sun4m):
 	.asciz "compatible"

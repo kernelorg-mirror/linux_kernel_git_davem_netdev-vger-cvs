@@ -2053,7 +2053,7 @@ static void setup_format_params(int track)
 
 	raw_cmd->flags = FD_RAW_WRITE | FD_RAW_INTR | FD_RAW_SPIN |
 			/*FD_RAW_NEED_DISK |*/ FD_RAW_NEED_SEEK;
-	/* XXX  I have no 8272 manual. What does 0x40 means? --P3 */
+	/* XXX  0x40 means perpendicular mode. Probably harmless. */
 #if 0
 	raw_cmd->rate = floppy->rate & 0x3;
 #else
