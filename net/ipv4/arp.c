@@ -1,6 +1,6 @@
 /* linux/net/inet/arp.c
  *
- * Version:	$Id: arp.c,v 1.67 1998-06-19 13:22:31 davem Exp $
+ * Version:	$Id: arp.c,v 1.68 1998-08-23 01:08:48 freitag Exp $
  *
  * Copyright (C) 1994 by Florian  La Roche
  *
@@ -901,7 +901,6 @@ int arp_ioctl(unsigned int cmd, void *arg)
 			goto out;
 	} else if (cmd != SIOCSARP) {
 		/* dev has not been set ... */
-		printk(KERN_ERR "arp_ioctl: invalid, null device\n");
 		err = -EINVAL;
 		goto out;
 	}
