@@ -260,12 +260,8 @@ probe_vac(void)
 
 
 	sun4c_flush_all();
-#if 0
 	sun4c_enable_vac();
 	printk("enabled\n");
-#else
-	printk("Left disabled for debugging...\n");
-#endif
 
 	return;
 }
