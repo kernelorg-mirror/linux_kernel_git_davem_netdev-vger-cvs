@@ -1,4 +1,4 @@
-/* $Id: sparc-stub.c,v 1.11 1996-03-07 06:26:56 davem Exp $
+/* $Id: sparc-stub.c,v 1.12 1996-03-20 02:23:54 miguel Exp $
  * sparc-stub.c:  KGDB support for the Linux kernel.
  *
  * Modifications to run under Linux
@@ -106,7 +106,7 @@
 #include <asm/system.h>
 #include <asm/vac-ops.h>
 #include <asm/kgdb.h>
-
+#include <asm/pgtable.h>
 /*
  *
  * external low-level support routines
@@ -647,7 +647,7 @@ handle_exception (unsigned long *registers)
 			/* XXX SRMMU and on-chip v8 instruction cache
 			 * XXX flushing goes here!
 			 */
-
+			invalidate_all ();
 			return;
 
 			/* kill the program */
