@@ -1,4 +1,4 @@
-/* $Id: su.c,v 1.16 1998-11-14 23:02:54 ecd Exp $
+/* $Id: su.c,v 1.17 1998-11-28 19:56:22 ecd Exp $
  * su.c: Small serial driver for keyboard/mouse interface on sparc32/PCI
  *
  * Copyright (C) 1997  Eddie C. Dost  (ecd@skynet.be)
@@ -1303,6 +1303,9 @@ su_send_xchar(struct tty_struct *tty, char ch)
 	if (serial_paranoia_check(info, tty->device, "su_send_char"))
 		return;
 
+	if (!(info->flags & ASYNC_INITIALIZED))
+		return;
+
 	info->x_char = ch;
 	if (ch) {
 		/* Make sure transmit interrupts are on */
@@ -2193,7 +2196,7 @@ done:
  */
 __initfunc(static __inline__ void show_su_version(void))
 {
-	char *revision = "$Revision: 1.16 $";
+	char *revision = "$Revision: 1.17 $";
 	char *version, *p;
 
 	version = strchr(revision, ' ');
