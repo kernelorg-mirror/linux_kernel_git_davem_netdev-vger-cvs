@@ -911,7 +911,7 @@ __initfunc(int fec_enet_init(void))
 
 	/* Make it uncached.
 	*/
-	pte = va_to_pte(&init_task, (int)mem_addr);
+	pte = find_pte(&init_mm, (int)mem_addr);
 	pte_val(*pte) |= _PAGE_NO_CACHE;
 	flush_tlb_page(current->mm->mmap, mem_addr);
 
@@ -938,7 +938,7 @@ __initfunc(int fec_enet_init(void))
 
 		/* Make it uncached.
 		*/
-		pte = va_to_pte(&init_task, mem_addr);
+		pte = find_pte(&init_mm, mem_addr);
 		pte_val(*pte) |= _PAGE_NO_CACHE;
 		flush_tlb_page(current->mm->mmap, mem_addr);
 
