@@ -227,12 +227,15 @@ static long long nvram_llseek(struct file *file,loff_t offset, int origin )
 	return( (offset >= 0) ? (file->f_pos = offset) : -EINVAL );
 }
 
-static long nvram_read( struct inode * inode, struct file * file,
-						char * buf, unsigned long count )
+static ssize_t nvram_read(struct file * file,
+	char * buf, size_t count, loff_t *ppos )
 {
 	unsigned long flags;
-	unsigned i = file->f_pos;
+	unsigned i = *ppos;
 	char *tmp = buf;
+	
+	if(i!=*ppos)
+		return -EINVAL;
 
 	save_flags(flags);
 	cli();
@@ -250,13 +253,16 @@ static long nvram_read( struct inode * inode, struct file * file,
 	return( tmp - buf );
 }
 
-static long nvram_write( struct inode * inode, struct file * file,
-						 const char * buf, unsigned long count )
+static ssize_t nvram_write(struct file * file,
+		const char * buf, size_t count, loff_t *ppos )
 {
 	unsigned long flags;
-	unsigned i = file->f_pos;
+	unsigned i = *ppos;
 	const char *tmp = buf;
 	char c;
+	
+	if(i!=*ppos)
+		return -EINVAL;
 
 	save_flags(flags);
 	cli();

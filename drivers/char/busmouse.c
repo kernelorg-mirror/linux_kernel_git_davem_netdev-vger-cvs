@@ -169,8 +169,7 @@ static long write_mouse(struct inode * inode, struct file * file,
  * read mouse data.  Currently never blocks.
  */
 
-static long read_mouse(struct inode * inode, struct file * file,
-	char * buffer, unsigned long count)
+static ssize_t read_mouse(struct file * file, char * buffer, size_t count, loff_t *ppos)
 {
 	int r;
 	int dx;
@@ -222,6 +221,7 @@ static long read_mouse(struct inode * inode, struct file * file,
 /*
  * poll for mouse input
  */
+
 static unsigned int mouse_poll(struct file *file, poll_table * wait)
 {
 	poll_wait(&mouse.wait, wait);

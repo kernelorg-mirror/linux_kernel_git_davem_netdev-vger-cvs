@@ -136,8 +136,7 @@ static long write_mouse(struct inode * inode, struct file * file,
 	return -EINVAL;
 }
 
-static long read_mouse(struct inode * inode, struct file * file,
-	char * buffer, unsigned long count)
+static ssize_t read_mouse(struct file * file,char * buffer, size_t count, loff_t *ptr)
 {
 	int i, dx, dy;
 

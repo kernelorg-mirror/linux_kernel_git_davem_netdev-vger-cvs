@@ -60,11 +60,11 @@ static struct video_init video_init_list[]={
  *	Read will do some smarts later on. Buffer pin etc.
  */
  
-static long video_read(struct inode *inode, struct file *file,
-	char *buf, unsigned long count)
+static ssize_t video_read(struct file *file,
+	char *buf, size_t count, loff_t *ppos)
 {
 	int err;
-	struct video_device *vfl=video_device[MINOR(inode->i_rdev)];
+	struct video_device *vfl=video_device[MINOR(file->f_dentry->d_inode->i_rdev)];
 	return vfl->read(vfl, buf, count, file->f_flags&O_NONBLOCK);
 }
 
@@ -73,11 +73,11 @@ static long video_read(struct inode *inode, struct file *file,
  *	for some boards I guess..
  */
 
-static long video_write(struct inode *inode, struct file *file, 
-	const char *buf, unsigned long count)
+static ssize_t video_write(struct file *file, const char *buf, 
+	size_t count, loff_t *ppos)
 {
 	int err;
-	struct video_device *vfl=video_device[MINOR(inode->i_rdev)];
+	struct video_device *vfl=video_device[MINOR(file->f_dentry->d_inode->i_rdev)];
 	return vfl->write(vfl, buf, count, file->f_flags&O_NONBLOCK);
 }
 
