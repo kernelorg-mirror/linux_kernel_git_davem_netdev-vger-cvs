@@ -5,7 +5,7 @@
  *
  *		Implementation of the Transmission Control Protocol(TCP).
  *
- * Version:	$Id: tcp_ipv4.c,v 1.57 1997-08-24 08:00:14 freitag Exp $
+ * Version:	$Id: tcp_ipv4.c,v 1.58 1997-08-24 16:22:27 freitag Exp $
  *
  *		IPv4 specific functions
  *
@@ -720,8 +720,7 @@ static struct open_request *tcp_v4_search_req(struct tcp_opt *tp,
  */
 static inline void do_pmtu_discovery(struct sock *sk,
 				    struct iphdr *ip,
-				    struct tcphdr *th,
-				    struct sk_buff *skb)
+				    struct tcphdr *th)
 {
 	int new_mtu; 
 	struct tcp_opt *tp = &sk->tp_pinfo.af_tcp;
@@ -736,12 +735,11 @@ static inline void do_pmtu_discovery(struct sock *sk,
 	/* We don't check in the destentry if pmtu discovery is forbidden
 	 * on this route. We just assume that no packet_to_big packets
 	 * are send back when pmtu discovery is not active.
-         * I hope this won't allow any DOD attacks..
-	 * There is a small race when the user changes this flag in the
+     	 * There is a small race when the user changes this flag in the
 	 * route, but I think that's acceptable.
 	 */
-	if (sk->ip_pmtudisc != IP_PMTUDISC_DONT) {
-		new_mtu = ntohs(skb->h.icmph->un.frag.mtu) - 
+	if (sk->ip_pmtudisc != IP_PMTUDISC_DONT && sk->dst_cache) {
+		new_mtu = sk->dst_cache->pmtu - 
 			(ip->ihl<<2) - tp->tcp_header_len; 
 		if (new_mtu < sk->mss && new_mtu > 0) {
 			sk->mss = new_mtu;
@@ -821,7 +819,7 @@ void tcp_v4_err(struct sk_buff *skb, unsigned char *dp)
 		break; 
 	case ICMP_DEST_UNREACH:
 		if (code == ICMP_FRAG_NEEDED) { /* PMTU discovery (RFC1191) */
-			do_pmtu_discovery(sk, iph, th, skb); 
+			do_pmtu_discovery(sk, iph, th); 
 			goto out; 
 		}
 		break; 
