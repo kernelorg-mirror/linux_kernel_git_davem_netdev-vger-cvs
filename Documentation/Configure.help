@@ -7440,24 +7440,6 @@ CONFIG_PCMCIA_WAVELAN
   a module, say M here and read Documentation/modules.txt. If unsure,
   say N.
 
-WaveLAN/IEEE 802.11 wireless support
-CONFIG_PCMCIA_WVLAN
-  Say Y here if you intend to attach a Lucent WaveLAN/IEEE 802.11 (or
-  compatible) wireless Ethernet networking card to your computer. This
-  driver is for the IEEE 802.11 compliant WaveLAN cards.
-
-  The NCR WaveLAN/IEEE 802.11, the Cabletron RoamAbout 802.11 and the
-  Melco WLI-PCM-L11 are also known to work with this driver. Say Y to
-  CONFIG_NET_RADIO also, if you plan to use the kernels wireless
-  extensions. See Documentation/networking/wavelan-ieee.txt for a
-  detailed description.
-
-  This driver is also available as a module ( = code which can be
-  inserted in and removed from the running kernel whenever you want).
-  The module will be called wvlan_cs.o. If you want to compile it as a
-  module, say M here and read Documentation/modules.txt. If unsure,
-  say N.
-
 PLIP (parallel port) support
 CONFIG_PLIP
   PLIP (Parallel Line Internet Protocol) is used to create a
