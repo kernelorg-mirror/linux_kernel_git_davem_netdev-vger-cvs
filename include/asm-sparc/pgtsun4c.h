@@ -1,4 +1,4 @@
-/* $Id: pgtsun4c.h,v 1.25 1996-08-21 23:44:17 ecd Exp $
+/* $Id: pgtsun4c.h,v 1.26 1996-10-07 03:03:04 davem Exp $
  * pgtsun4c.h:  Sun4c specific pgtable.h defines and code.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -37,7 +37,7 @@
  * translations at KERNBASE + 128MB for 1MB, then we begin the VMALLOC
  * area, makes sense.  This works out to the value below.
  */
-#define SUN4C_VMALLOC_START   (0xfe200000)
+#define SUN4C_VMALLOC_START   (0xfe300000)
 
 /*
  * Sparc SUN4C pte fields.
