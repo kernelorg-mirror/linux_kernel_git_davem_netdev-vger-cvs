@@ -1150,6 +1150,14 @@ static void show_task(struct task_struct * p)
 		printk(" %5d\n", p->p_osptr->pid);
 	else
 		printk("\n");
+
+#ifdef CONFIG_X86
+/* This is very useful, but only works on x86 right now */
+	{
+		extern void show_trace(unsigned long);
+		show_trace(p->thread.esp);
+	}
+#endif
 }
 
 char * render_sigset_t(sigset_t *set, char *buffer)
