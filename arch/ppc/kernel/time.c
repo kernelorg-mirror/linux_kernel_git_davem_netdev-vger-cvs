@@ -1,5 +1,5 @@
 /*
- * $Id: time.c,v 1.20 1998/02/23 02:47:34 davem Exp $
+ * $Id: time.c,v 1.21 1998/03/04 08:07:23 cort Exp $
  * Common time routines among all ppc machines.
  *
  * Written by Cort Dougan (cort@cs.nmt.edu) to merge
@@ -49,7 +49,6 @@ unsigned count_period_den;	/* count_period_num / count_period_den us */
 void timer_interrupt(struct pt_regs * regs)
 {
 	int dval, d;
-	unsigned long saved_hid0;
 	unsigned long cpu = smp_processor_id();
 	/* save the HID0 in case dcache was off - see idle.c
 	 * this hack should leave for a better solution -- Cort */
