@@ -1517,11 +1517,20 @@ _GLOBAL(flush_page_to_ram)
  * given.
  */
 _GLOBAL(flush_hash_segments)
-#ifdef NO_RELOAD_HTABxxx	/* pvr & 0x20000 is the wrong test */
+#ifdef NO_RELOAD_HTAB
+/* 
+ * If bit 2 and bits 1or3 are set it's a 603 based
+ * chip.  So the last 3 bits must be 0x3 or 0x6.
+ * Note that this doesn't work for the 750/740.
+ * -- Cort
+ */
 	mfspr	r0,PVR
 	rlwinm	r0,r0,16,16,31
-	andi.	r0,r0,0x2	/* if bit 2 is set - it's a 603(e)(ev) -- Cort */
-	bne	99f
+	andi.	r0,r0,0x7	/* just need the last 3 bits */
+	cmpi	0,0,r0,3
+	beq	99f
+	cmpi	0,0,r0,6
+	beq	99f
 #endif /* NO_RELOAD_HTAB */		
 	rlwinm	r3,r3,7,1,24		/* put VSID lower limit in position */
 	oris	r3,r3,0x8000		/* set V bit */
@@ -1554,11 +1563,20 @@ _GLOBAL(flush_hash_segments)
  * flush_hash_page(unsigned context, unsigned long va)
  */
 _GLOBAL(flush_hash_page)
-#ifdef NO_RELOAD_HTABxxx	/* pvr & 0x20000 is the wrong test */
+#ifdef NO_RELOAD_HTAB	/* pvr & 0x20000 is the wrong test */
+/* 
+ * If bit 2 and bits 1or3 are set it's a 603 based
+ * chip.  So the last 3 bits must be 0x3 or 0x6
+ * Note that this doesn't work for the 750/740.
+ * -- Cort
+ */
 	mfspr	r0,PVR
 	rlwinm	r0,r0,16,16,31
-	andi.	r0,r0,0x2    /* if bit 2 is set - it's a 603(e)(ev) -- Cort */
-	bne	99f
+	andi.	r0,r0,0x7	/* just need the last 3 bits */
+	cmpi	0,0,r0,3
+	beq	99f
+	cmpi	0,0,r0,6
+	beq	99f
 #endif /* NO_RELOAD_HTAB */		
 	rlwinm	r3,r3,11,1,20		/* put context into vsid */
 	rlwimi	r3,r4,11,21,24		/* put top 4 bits of va into vsid */
@@ -1592,8 +1610,10 @@ _GLOBAL(flush_hash_page)
 3:	li	r0,0
 	stw	r0,0(r7)		/* invalidate entry */
 4:	sync
+cort_99:	
 99:	tlbie	r4			/* in hw tlb too */
 	isync
+cort_end:
 	blr
 
 /*

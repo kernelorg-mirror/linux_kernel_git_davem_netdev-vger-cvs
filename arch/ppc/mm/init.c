@@ -753,6 +753,8 @@ static void hash_init(void)
 	case 7: /* 603ev */
 		Hash_size = HASH_TABLE_SIZE_64K;
 		Hash_mask = HASH_TABLE_MASK_64K;
+		Hash_size = 0;
+		Hash_mask = 0;
 		break;
 	default:
 	        /* on 601/4 let things be */
@@ -760,37 +762,45 @@ static void hash_init(void)
  	}
 #endif /* NO_RELOAD_HTAB */
 	/* Find some memory for the hash table. */
-	Hash = find_mem_piece(Hash_size, Hash_size);
+	if ( Hash_size )
+		Hash = find_mem_piece(Hash_size, Hash_size);
+	else
+		Hash = 0;
 
 	printk("Total memory = %ldMB; using %ldkB for hash table (at %p)\n",
 	       __pa(end_of_DRAM) >> 20, Hash_size >> 10, Hash);
-	memset(Hash, 0, Hash_size);
-	Hash_end = (PTE *) ((unsigned long)Hash + Hash_size);
+	if ( Hash_size )
+	{
+		memset(Hash, 0, Hash_size);
+		Hash_end = (PTE *) ((unsigned long)Hash + Hash_size);
 
-	/*
-	 * Patch up the instructions in head.S:hash_page
-	 */
-	Hash_bits = ffz(~Hash_size) - 6;
-	hash_page_patch_A[0] = (hash_page_patch_A[0] & ~0xffff)
-		| (__pa(Hash) >> 16);
-	hash_page_patch_A[1] = (hash_page_patch_A[1] & ~0x7c0)
-		| ((26 - Hash_bits) << 6);
-	if (Hash_bits > 16)
-		Hash_bits = 16;
-	hash_page_patch_A[2] = (hash_page_patch_A[2] & ~0x7c0)
-		| ((26 - Hash_bits) << 6);
-	hash_page_patch_B[0] = (hash_page_patch_B[0] & ~0xffff)
-		| (Hash_mask >> 10);
-	hash_page_patch_C[0] = (hash_page_patch_C[0] & ~0xffff)
-		| (Hash_mask >> 10);
+		/*
+		 * Patch up the instructions in head.S:hash_page
+		 */
+		Hash_bits = ffz(~Hash_size) - 6;
+		hash_page_patch_A[0] = (hash_page_patch_A[0] & ~0xffff)
+			| (__pa(Hash) >> 16);
+		hash_page_patch_A[1] = (hash_page_patch_A[1] & ~0x7c0)
+			| ((26 - Hash_bits) << 6);
+		if (Hash_bits > 16)
+			Hash_bits = 16;
+		hash_page_patch_A[2] = (hash_page_patch_A[2] & ~0x7c0)
+			| ((26 - Hash_bits) << 6);
+		hash_page_patch_B[0] = (hash_page_patch_B[0] & ~0xffff)
+			| (Hash_mask >> 10);
+		hash_page_patch_C[0] = (hash_page_patch_C[0] & ~0xffff)
+			| (Hash_mask >> 10);
+		/*
+		 * Ensure that the locations we've patched have been written
+		 * out from the data cache and invalidated in the instruction
+		 * cache, on those machines with split caches.
+		 */
+		flush_icache_range((unsigned long) hash_page_patch_A,
+				   (unsigned long) (hash_page_patch_C + 1));
+	}
+	else
+		Hash_end = 0;
 
-	/*
-	 * Ensure that the locations we've patched have been written
-	 * out from the data cache and invalidated in the instruction
-	 * cache, on those machines with split caches.
-	 */
-	flush_icache_range((unsigned long) hash_page_patch_A,
-			   (unsigned long) (hash_page_patch_C + 1));
 }
 
 

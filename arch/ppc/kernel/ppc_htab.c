@@ -1,5 +1,5 @@
 /*
- * $Id: ppc_htab.c,v 1.8 1997/10/10 08:14:04 geert Exp $
+ * $Id: ppc_htab.c,v 1.9 1997/10/14 02:28:08 paulus Exp $
  *
  * PowerPC hash table management proc entry.  Will show information
  * about the current hash table and will allow changes to it.
@@ -85,10 +85,17 @@ static long ppc_htab_read(struct inode * inode, struct file * file,
 	PTE *ptr;
 	struct task_struct *p;
 	char buffer[128];
-	
+
 	if (nbytes < 0)
 		return -EINVAL;
 
+	/* if we don't have a htab */
+	if ( Hash_size == 0 )
+	{
+		n += sprintf( buffer, "No Hash Table used\n");
+		goto return_string;
+	}
+	
 	/*
 	 * compute user/kernel pte's table this info can be
 	 * misleading since there can be valid (v bit set) entries
@@ -139,7 +146,7 @@ static long ppc_htab_read(struct inode * inode, struct file * file,
 		      overflow,
 		      ((kptes+uptes)*100) / (Hash_size/sizeof(PTE))
 		);
-
+return_string:
 	if (file->f_pos >= strlen(buffer))
 		return 0;
 	if (n > strlen(buffer) - file->f_pos)
