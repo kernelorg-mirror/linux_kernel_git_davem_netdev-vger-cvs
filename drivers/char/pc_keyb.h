@@ -10,7 +10,9 @@
  *	Configuration Switches
  */
 
+#if 0
 #define KBD_REPORT_ERR			/* Report keyboard errors */
+#endif
 #define KBD_REPORT_UNKN			/* Report unknown scan codes */
 #define KBD_REPORT_TIMEOUTS		/* Report keyboard timeouts */
 #undef KBD_IS_FOCUS_9000		/* We have the brain-damaged FOCUS-9000 keyboard */
