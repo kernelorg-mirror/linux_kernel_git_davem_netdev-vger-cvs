@@ -259,9 +259,8 @@ L:	linux-m68k@phil.uni-sb.de
 S:	Maintained
 
 MODULE SUPPORT [GENERAL], KERNELD
-P:	Bjorn Ekwall
-M:	bj0rn@blox.se
-W:	http://www.pi.se/blox/modules/
+P:	Richard Henderson
+M:	richard@gnu.ai.mit.edu
 L:	linux-kernel@vger.rutgers.edu
 S:	Maintained
 
