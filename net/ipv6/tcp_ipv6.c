@@ -5,7 +5,7 @@
  *	Authors:
  *	Pedro Roque		<roque@di.fc.ul.pt>	
  *
- *	$Id: tcp_ipv6.c,v 1.63 1998-03-18 13:47:52 davem Exp $
+ *	$Id: tcp_ipv6.c,v 1.64 1998-03-19 09:19:46 davem Exp $
  *
  *	Based on: 
  *	linux/net/ipv4/tcp.c
@@ -1369,7 +1369,6 @@ static void v6_addr2sockaddr(struct sock *sk, struct sockaddr * uaddr)
 }
 
 static struct tcp_func ipv6_specific = {
-	tcp_v6_build_header,
 	tcp_v6_xmit,
 	tcp_v6_send_check,
 	tcp_v6_rebuild_header,
@@ -1387,7 +1386,6 @@ static struct tcp_func ipv6_specific = {
  */
 
 static struct tcp_func ipv6_mapped = {
-	tcp_v4_build_header,
 	ip_queue_xmit,
 	tcp_v4_send_check,
 	tcp_v4_rebuild_header,

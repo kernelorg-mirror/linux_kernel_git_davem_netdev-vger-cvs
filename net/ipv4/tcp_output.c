@@ -5,7 +5,7 @@
  *
  *		Implementation of the Transmission Control Protocol(TCP).
  *
- * Version:	$Id: tcp_output.c,v 1.69 1998-03-19 08:34:11 davem Exp $
+ * Version:	$Id: tcp_output.c,v 1.70 1998-03-19 09:19:45 davem Exp $
  *
  * Authors:	Ross Biro, <bir7@leland.Stanford.Edu>
  *		Fred N. van Kempen, <waltje@uWalt.NL.Mugnet.ORG>
@@ -487,6 +487,9 @@ void tcp_do_retransmit(struct sock *sk, int all)
 		    skb->next != tp->send_head &&
 		    skb->next != (struct sk_buff *)&sk->write_queue)
 			tcp_retrans_try_collapse(sk, skb, mss_now);
+
+		if(tp->af_specific->rebuild_header(sk))
+			break;
 
 		/* We must be careful.  Normally we can just clone the
 		 * SKB again, but if whoever we passed it down to is

@@ -285,7 +285,6 @@ struct ip_masq_mod * ip_masq_mod_getbyname(const char *mmod_name)
 
 /*
  *	Module control entry
- *	no need to lock (already locked in ip_masq.c)
  */
 int ip_masq_mod_ctl(int optname, struct ip_fw_masqctl *mctl, int optlen)
 {
