@@ -501,7 +501,7 @@ compute_imstt_regvals (struct fb_info_imstt *p, int xres, int yres)
 static void
 set_imstt_regvals_ibm (struct fb_info_imstt *p, struct imstt_regvals *init, int bpp)
 {
-	__u8 pformat = ((bpp == 15 ? 16 : bpp) >> 3) + 2;
+	__u8 pformat = (bpp >> 3) + 2;
 
 	p->cmap_regs[PIDXHI] = 0;		eieio();
 	p->cmap_regs[PIDXLO] = PM0;		eieio();
@@ -533,8 +533,6 @@ set_imstt_regvals_tvp (struct fb_info_imstt *p, struct imstt_regvals *init, int 
 			mlc = init->mlc[0];
 			lckl_p = init->lckl_p[0];
 			break;
-		case 15:
-			 /* ?!? */
 		case 16:
 			tcc = 0x44;
 			mxc = 0x55;
@@ -613,7 +611,6 @@ set_imstt_regvals (struct fb_info_imstt *p, struct imstt_regvals *init, int bpp)
 			pitch = init->pitch / 4;
 			byteswap = 0x0;
 			break;
-		case 15:
 		case 16:
 			ctl = 0x17b3;
 			pitch = init->pitch / 2;
@@ -680,7 +677,6 @@ set_imstt_regvals (struct fb_info_imstt *p, struct imstt_regvals *init, int bpp)
 	out_le32(&p->dc_regs[STGCTL], ctl);
 }
 
-/* 15 is good for 555, 224 is good for 565 with Xpmac */
 void
 set_16 (struct fb_info_imstt *p, __u8 x)
 {
@@ -693,6 +689,9 @@ set_16 (struct fb_info_imstt *p, __u8 x)
 	}
 }
 
+#define set_555(_p)	set_16(_p, 15)	/* need 220 or 224 for X */
+#define set_565(_p)	set_16(_p, 0)	/* 220, 224 is darker in X */
+
 #ifdef CONFIG_FB_COMPAT_XPMAC
 #include <asm/vc_ioctl.h>
 
@@ -704,7 +703,7 @@ set_display_info (struct display *disp)
 {
 	display_info.width = disp->var.xres;
 	display_info.height = disp->var.yres;
-	display_info.depth = disp->var.bits_per_pixel == 15 ? 16 : disp->var.bits_per_pixel;
+	display_info.depth = disp->var.bits_per_pixel;
 	display_info.pitch = disp->line_length;
 
 	switch (disp->var.xres) {
@@ -771,7 +770,7 @@ imsttfb_setcolreg (u_int regno, u_int red, u_int green, u_int blue,
 	p->palette[regno].blue = blue;
 
 	/* PADDRW/PDATA are the same as TVPPADDRW/TVPPDATA */
-	if (bpp == 15 || bpp == 16) {
+	if (bpp == 16) {
 		p->cmap_regs[PADDRW] = regno << 3;	eieio();
 	} else {
 		p->cmap_regs[PADDRW] = regno;		eieio();
@@ -783,9 +782,8 @@ imsttfb_setcolreg (u_int regno, u_int red, u_int green, u_int blue,
 	if (regno < 16)
 		switch (bpp) {
 #ifdef FBCON_HAS_CFB16
-			case 15:
 			case 16:
-				p->fbcon_cmap.cfb16[regno] = (regno << (bpp - 5)) | (regno << 5) | regno;
+				p->fbcon_cmap.cfb16[regno] = (regno << 10) | (regno << 5) | regno;
 				break;
 #endif
 #ifdef FBCON_HAS_CFB24
@@ -838,7 +836,7 @@ imsttfb_get_fix (struct fb_fix_screeninfo *fix, int con, struct fb_info *info)
 	*fix = p->fix;
 	fix->visual = var->bits_per_pixel == 8 ? FB_VISUAL_PSEUDOCOLOR
 					       : FB_VISUAL_DIRECTCOLOR;
-	fix->line_length = var->xres * ((var->bits_per_pixel == 15 ? 16 : var->bits_per_pixel) >> 3);
+	fix->line_length = var->xres * (var->bits_per_pixel >> 3);
 
 	return 0;
 }
@@ -856,20 +854,20 @@ imsttfb_set_var (struct fb_var_screeninfo *var, int con, struct fb_info *info)
 {
 	struct fb_info_imstt *p = (struct fb_info_imstt *)info;
 	struct display *disp;
-	unsigned int oldbpp, oldxres, oldyres;
+	unsigned int oldbpp, oldxres, oldyres, oldgreenlen;
 	struct imstt_regvals *init;
 
 	disp = &fb_display[con];
 
 	if (var->xres > MAX_XRES || var->yres > MAX_YRES
 	    || var->xres_virtual > MAX_XRES || var->yres_virtual > MAX_YRES
-	    || (var->bits_per_pixel != 8 && var->bits_per_pixel != 15 && var->bits_per_pixel != 16
+	    || (var->bits_per_pixel != 8 && var->bits_per_pixel != 16
 	        && var->bits_per_pixel != 24 && var->bits_per_pixel != 32)
 	    || var->nonstd
 	    || (var->vmode & FB_VMODE_MASK) != FB_VMODE_NONINTERLACED)
 		return -EINVAL;
 
-	if ((var->xres * var->yres) * ((var->bits_per_pixel == 15 ? 16 : var->bits_per_pixel) >> 3) > p->total_vram)
+	if ((var->xres * var->yres) * (var->bits_per_pixel >> 3) > p->total_vram)
 		return -EINVAL;
 
 	if (!((var->activate & FB_ACTIVATE_MASK) == FB_ACTIVATE_NOW))
@@ -882,6 +880,7 @@ imsttfb_set_var (struct fb_var_screeninfo *var, int con, struct fb_info *info)
 	oldbpp = disp->var.bits_per_pixel;
 	oldxres = disp->var.xres;
 	oldyres = disp->var.yres;
+	oldgreenlen = disp->var.green.length;
 
 	disp->var = *var;
 
@@ -922,25 +921,13 @@ imsttfb_set_var (struct fb_var_screeninfo *var, int con, struct fb_info *info)
 				disp->dispsw = &fbcon_cfb8;
 #endif
 				break;
-			case 15:	/* RGB 555 */
-				disp->var.red.offset = 10;
-				disp->var.red.length = 5;
-				disp->var.green.offset = 5;
-				disp->var.green.length = 5;
-				disp->var.blue.offset = 0;
-				disp->var.blue.length = 5;
-				disp->var.transp.offset = 0;
-				disp->var.transp.length = 0;
-#ifdef FBCON_HAS_CFB16
-				disp->dispsw = &fbcon_cfb16;
-#endif
-				set_16(p, 15);
-				break;
 			case 16:	/* RGB 565 */
-				disp->var.red.offset = 11;
+				if (disp->var.red.offset != 10 && disp->var.red.offset != 11)
+					disp->var.red.offset = 11;
 				disp->var.red.length = 5;
 				disp->var.green.offset = 5;
-				disp->var.green.length = 6;
+				if (disp->var.green.length != 5 && disp->var.green.length != 6)
+					disp->var.green.length = 6;
 				disp->var.blue.offset = 0;
 				disp->var.blue.length = 5;
 				disp->var.transp.offset = 0;
@@ -949,7 +936,6 @@ imsttfb_set_var (struct fb_var_screeninfo *var, int con, struct fb_info *info)
 				disp->dispsw = &fbcon_cfb16;
 				disp->dispsw_data = p->fbcon_cmap.cfb16;
 #endif
-				set_16(p, 224);
 				break;
 			case 24:	/* RGB 888 */
 				disp->var.red.offset = 16;
@@ -983,7 +969,7 @@ imsttfb_set_var (struct fb_var_screeninfo *var, int con, struct fb_info *info)
 	}
 
 	if (oldxres != disp->var.xres || oldbpp != disp->var.bits_per_pixel)
-		disp->line_length = disp->var.xres * ((disp->var.bits_per_pixel == 15 ? 16 : disp->var.bits_per_pixel) >> 3);
+		disp->line_length = disp->var.xres * (disp->var.bits_per_pixel >> 3);
 
 #ifdef CONFIG_FB_COMPAT_XPMAC
 	set_display_info(disp);
@@ -993,8 +979,15 @@ imsttfb_set_var (struct fb_var_screeninfo *var, int con, struct fb_info *info)
 		(*info->changevar)(con);
 
 	if (con == currcon) {
+		if (oldgreenlen != disp->var.green.length) {
+			if (disp->var.green.length == 6)
+				set_565(p);
+			else
+				set_555(p);
+		}
 		if (oldxres != disp->var.xres || oldyres != disp->var.yres || oldbpp != disp->var.bits_per_pixel)
 			set_imstt_regvals(p, init, disp->var.bits_per_pixel);
+			
 	}
 	if (oldbpp != disp->var.bits_per_pixel) {
 		int err = fb_alloc_cmap(&disp->cmap, 0, 0);
@@ -1101,8 +1094,12 @@ imsttfb_switch (int con, struct fb_info *info)
 		struct fb_info_imstt *p = (struct fb_info_imstt *)info;
 		struct imstt_regvals *init = compute_imstt_regvals(p, new->var.xres, new->var.yres);
 		if (!init) /* ?!? */ return -1;
-		if (new->var.bits_per_pixel == 16 || new->var.bits_per_pixel == 15)
-			set_16(p, new->var.green.length == 6 ? 224 : 15);
+		if (new->var.bits_per_pixel == 16) {
+			if (new->var.green.length == 6)
+				set_565(p);
+			else
+				set_555(p);
+		}
 		set_imstt_regvals(p, init, new->var.bits_per_pixel);
 #ifdef CONFIG_FB_COMPAT_XPMAC
 		set_display_info(new);
@@ -1231,25 +1228,13 @@ __initfunc(static void init_imstt(struct fb_info_imstt *p))
 			p->disp.dispsw = &fbcon_cfb8;
 #endif
 			break;
-		case 15:	/* RGB 555 */
-			p->disp.var.red.offset = 10;
-			p->disp.var.red.length = 5;
-			p->disp.var.green.offset = 5;
-			p->disp.var.green.length = 5;
-			p->disp.var.blue.offset = 0;
-			p->disp.var.blue.length = 5;
-			p->disp.var.transp.offset = 0;
-			p->disp.var.transp.length = 0;
-#ifdef FBCON_HAS_CFB16
-			p->disp.dispsw = &fbcon_cfb16;
-#endif
-			set_16(p, 15);
-			break;
 		case 16:	/* RGB 565 */
-			p->disp.var.red.offset = 11;
+			if (p->disp.var.red.offset != 10 && p->disp.var.red.offset != 11)
+				p->disp.var.red.offset = 11;
 			p->disp.var.red.length = 5;
 			p->disp.var.green.offset = 5;
-			p->disp.var.green.length = 6;
+			if (p->disp.var.green.length != 5 && p->disp.var.green.length != 6)
+				p->disp.var.green.length = 6;
 			p->disp.var.blue.offset = 0;
 			p->disp.var.blue.length = 5;
 			p->disp.var.transp.offset = 0;
@@ -1258,7 +1243,6 @@ __initfunc(static void init_imstt(struct fb_info_imstt *p))
 			p->disp.dispsw = &fbcon_cfb16;
 			p->disp.dispsw_data = p->fbcon_cmap.cfb16;
 #endif
-			set_16(p, 224);
 			break;
 		case 24:	/* RGB 888 */
 			p->disp.var.red.offset = 16;
@@ -1290,7 +1274,12 @@ __initfunc(static void init_imstt(struct fb_info_imstt *p))
 			break;
 	}
 
-	if ((p->disp.var.xres * p->disp.var.yres) * ((p->disp.var.bits_per_pixel == 15 ? 16 : p->disp.var.bits_per_pixel) >> 3) > p->total_vram
+	if (p->disp.var.green.length == 6)
+		set_565(p);
+	else
+		set_555(p);
+
+	if ((p->disp.var.xres * p->disp.var.yres) * (p->disp.var.bits_per_pixel >> 3) > p->total_vram
 	    || !(init = compute_imstt_regvals(p, p->disp.var.xres, p->disp.var.yres))) {
 		printk("imsttfb: %dx%dx%d not supported\n", p->disp.var.xres, p->disp.var.yres, p->disp.var.bits_per_pixel);
 		kfree(p);
@@ -1299,8 +1288,7 @@ __initfunc(static void init_imstt(struct fb_info_imstt *p))
 
 	set_imstt_regvals(p, init, p->disp.var.bits_per_pixel);
 
-	/* IMS/ixMicro ommited because fix.id is only 16 bytes */
-	sprintf(p->fix.id, "TwinTurbo (%s)", p->ramdac == IBM ? "IBM" : "TVP");
+	sprintf(p->fix.id, "IMS TT (%s)", p->ramdac == IBM ? "IBM" : "TVP");
 	p->fix.smem_start = (__u8 *)p->frame_buffer_phys;
 	p->fix.smem_len = p->total_vram;
 	p->fix.mmio_start = (__u8 *)p->dc_regs_phys;
@@ -1308,7 +1296,7 @@ __initfunc(static void init_imstt(struct fb_info_imstt *p))
 	p->fix.type = FB_TYPE_PACKED_PIXELS;
 	p->fix.visual = p->disp.var.bits_per_pixel == 8 ? FB_VISUAL_PSEUDOCOLOR
 							: FB_VISUAL_DIRECTCOLOR;
-	p->fix.line_length = p->disp.var.xres * ((p->disp.var.bits_per_pixel == 15 ? 16 : p->disp.var.bits_per_pixel) >> 3);
+	p->fix.line_length = p->disp.var.xres * (p->disp.var.bits_per_pixel >> 3);
 
 	p->disp.screen_base = p->frame_buffer;
 	p->disp.visual = p->fix.visual;
