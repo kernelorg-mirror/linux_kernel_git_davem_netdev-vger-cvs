@@ -1,4 +1,4 @@
-/* $Id: pgtable.h,v 1.152 2001-11-12 09:43:39 davem Exp $
+/* $Id: pgtable.h,v 1.153 2001-12-05 01:24:54 davem Exp $
  * pgtable.h: SpitFire page table operations.
  *
  * Copyright 1996,1997 David S. Miller (davem@caip.rutgers.edu)
@@ -77,7 +77,11 @@
 				 (1) : (PTRS_PER_PGD)))
 #define FIRST_USER_PGD_NR	0
 
-/* NOTE: TLB miss handlers depend heavily upon where this is. */
+/* NOTE: TLB miss handlers depend heavily upon where this is.  In fact,
+ *       please read the comment above MODULES_VADDR in
+ *       arch/sparc64/mm/modutil.c before making modifications
+ *       to these values.
+ */
 #define VMALLOC_START		0x0000000140000000UL
 #define VMALLOC_VMADDR(x)	((unsigned long)(x))
 #define VMALLOC_END		0x0000000200000000UL

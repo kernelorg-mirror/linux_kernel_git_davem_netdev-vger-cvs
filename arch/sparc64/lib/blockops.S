@@ -1,4 +1,4 @@
-/* $Id: blockops.S,v 1.39 2001-11-30 06:40:24 davem Exp $
+/* $Id: blockops.S,v 1.40 2001-12-05 01:24:54 davem Exp $
  * blockops.S: UltraSparc block zero optimized routines.
  *
  * Copyright (C) 1996, 1998, 1999, 2000 David S. Miller (davem@redhat.com)
@@ -17,6 +17,9 @@
 	fmovd	%reg4, %f56; 	fmovd	%reg5, %f58;		\
 	fmovd	%reg6, %f60; 	fmovd	%reg7, %f62;
 
+/* Please read the comment above MODULES_VADDR in arch/sparc64/mm/modutil.c
+ * before making modifications to TLBTEMP_BASE.
+ */
 #define	TLBTEMP_BASE	(16 * 1024 * 1024)
 #define	DCACHE_SIZE	(PAGE_SIZE * 2)
 #define TLBTEMP_ENT1	(60 << 3)
@@ -76,6 +79,7 @@ cheetah_patch_1:
 	stxa		%g0, [%o5] ASI_DMMU
 	membar		#Sync
 
+	ldxa		[%o3] ASI_DTLB_DATA_ACCESS, %g0
 	ldxa		[%o3] ASI_DTLB_DATA_ACCESS, %o5
 	stxa		%o0, [%o2] ASI_DMMU
 	stxa		%g1, [%o3] ASI_DTLB_DATA_ACCESS
@@ -94,6 +98,7 @@ cheetah_patch_1:
 	stxa		%g0, [%g7] ASI_DMMU
 	membar		#Sync
 
+	ldxa		[%o3] ASI_DTLB_DATA_ACCESS, %g0
 	ldxa		[%o3] ASI_DTLB_DATA_ACCESS, %g7
 	stxa		%o1, [%o2] ASI_DMMU
 	stxa		%g2, [%o3] ASI_DTLB_DATA_ACCESS
@@ -363,6 +368,7 @@ cheetah_patch_2:
 	stxa		%g0, [%g7] ASI_DMMU
 	membar		#Sync
 
+	ldxa		[%o3] ASI_DTLB_DATA_ACCESS, %g0
 	ldxa		[%o3] ASI_DTLB_DATA_ACCESS, %g7
 	stxa		%o0, [%o2] ASI_DMMU
 	stxa		%g1, [%o3] ASI_DTLB_DATA_ACCESS
