@@ -1,5 +1,5 @@
 /*
- * $Id: setup.c,v 1.54 1998/02/10 05:35:53 paulus Exp $
+ * $Id: setup.c,v 1.55 1998/02/13 05:36:35 paulus Exp $
  * Common prep/pmac/chrp boot and setup code.
  */
 
@@ -461,12 +461,6 @@ identify_machine(unsigned long r3, unsigned long r4, unsigned long r5,
 		printk("Unknown machine type in identify_machine!\n");
 	}
 	return 0;
-}
-
-__initfunc(unsigned long
-bios32_init(unsigned long memory_start, unsigned long memory_end))
-{
-	return memory_start;
 }
 
 __initfunc(void setup_arch(char **cmdline_p,
