@@ -10,15 +10,20 @@
 struct semaphore {
 	atomic_t count;
 	atomic_t waking;
+	int owner;
+	int depth;
 	struct wait_queue * wait;
 };
 
-#define MUTEX ((struct semaphore) { ATOMIC_INIT(1), ATOMIC_INIT(0), NULL })
-#define MUTEX_LOCKED ((struct semaphore) { ATOMIC_INIT(0), ATOMIC_INIT(0), NULL })
+#define MUTEX ((struct semaphore) { ATOMIC_INIT(1), ATOMIC_INIT(0), 0, 0, NULL })
+#define MUTEX_LOCKED ((struct semaphore) { ATOMIC_INIT(0), ATOMIC_INIT(0), 0, 1, NULL })
 
 extern void __down(struct semaphore * sem);
 extern int  __down_interruptible(struct semaphore * sem);
 extern void __up(struct semaphore * sem);
+
+/* Sliiiick... */
+#define semaphore_owner(sem)	((struct task_struct *)(((long)sem->owner)<<13L))
 
 #define sema_init(sem, val)	atomic_set(&((sem)->count), val)
 
@@ -27,6 +32,7 @@ extern void __up(struct semaphore * sem);
 static __inline__ int waking_non_zero(struct semaphore *sem, struct task_struct *tsk)
 {
 	int ret;
+	int depth = sem->depth;
 
 	__asm__ __volatile__("
 1:	ldsw		[%1], %%g5
@@ -40,35 +46,99 @@ static __inline__ int waking_non_zero(struct semaphore *sem, struct task_struct 
 2:"	: "=r" (ret)
 	: "r" (&((sem)->waking))
 	: "g5", "g7", "cc", "memory");
+	if(ret || (depth != 0 && semaphore_owner(sem) == tsk)) {
+		sem->owner = (int)(((long)tsk)>>13L);
+		membar("#StoreLoad | #StoreStore");
+		sem->depth++;
+		ret = 1;
+	}
 	return ret;
 }
 
 extern __inline__ void down(struct semaphore * sem)
 {
-	int result;
-
-	result = atomic_dec_return(&sem->count);
-	membar("#StoreLoad | #StoreStore");
-	if (result < 0)
-		__down(sem);
+        __asm__ __volatile__("
+	1:	lduw	[%0], %%g5
+		sub	%%g5, 1, %%g7
+		cas	[%0], %%g5, %%g7
+		cmp	%%g5, %%g7
+		bne,pn	%%icc, 1b
+		 cmp	%%g7, 1
+		bl,pn	%%icc, 3f
+		 srax	%%g6, 13, %%g7
+		mov	1, %%g5
+		stw	%%g7, [%0 + 8]
+		membar	#StoreStore
+		stw	%%g5, [%0 + 12]
+	2:
+		.subsection 2
+	3:	mov	%0, %%g5
+		save	%%sp, -160, %%sp
+		call	__down
+		 mov	%%g5, %%o0
+		ba,pt	%%xcc, 2b
+		 restore %%g0, %%g0, %%g0
+		.previous"
+	: : "r" (__atomic_fool_gcc(sem))
+	: "g1", "g2", "g3", "g5", "g7", "memory", "cc");
 }
 
 extern __inline__ int down_interruptible(struct semaphore *sem)
 {
-	int result, ret = 0;
-
-	result = atomic_dec_return(&sem->count);
-	membar("#StoreLoad | #StoreStore");
-	if (result < 0)
-		ret = __down_interruptible(sem);
+	int ret = 0;
+	
+        __asm__ __volatile__("
+	1:	lduw	[%2], %%g5
+		sub	%%g5, 1, %%g7
+		cas	[%2], %%g5, %%g7
+		cmp	%%g5, %%g7
+		bne,pn	%%icc, 1b
+		 cmp	%%g7, 1
+		bl,pn	%%icc, 3f
+		 srax	%%g6, 13, %%g7
+		mov	1, %%g5
+		stw	%%g7, [%2 + 8]
+		membar	#StoreStore
+		stw	%%g5, [%2 + 12]
+	2:
+		.subsection 2
+	3:	mov	%2, %%g5
+		save	%%sp, -160, %%sp
+		call	__down_interruptible
+		 mov	%%g5, %%o0
+		ba,pt	%%xcc, 2b
+		 restore %%o0, %%g0, %0
+		.previous"
+	: "=r" (ret)
+	: "0" (ret), "r" (__atomic_fool_gcc(sem))
+	: "g1", "g2", "g3", "g5", "g7", "memory", "cc");
 	return ret;
 }
 
 extern __inline__ void up(struct semaphore * sem)
 {
-	membar("#StoreStore | #LoadStore");
-	if (atomic_inc_return(&sem->count) <= 0)
-		__up(sem);
+	__asm__ __volatile__("
+		membar	#StoreLoad | #LoadLoad
+	1:	lduw	[%0], %%g5
+		add	%%g5, 1, %%g7
+		cas	[%0], %%g5, %%g7
+		cmp	%%g5, %%g7
+		bne,pn	%%icc, 1b
+		 addcc	%%g7, 1, %%g0
+		ble,pn	%%icc, 3f
+		 nop
+	2:
+		.subsection 2
+	3:	brgz,pt %1, 2b
+		 mov	%0, %%g5
+		save	%%sp, -160, %%sp
+		call	__up
+		 mov	%%g5, %%o0
+		ba,pt	%%xcc, 2b
+		 restore %%g0, %%g0, %%g0
+		.previous"
+	: : "r" (__atomic_fool_gcc(sem)), "r" (--sem->depth)
+	: "g1", "g2", "g3", "g5", "g7", "memory", "cc");
 }	
 
 #endif /* __KERNEL__ */
