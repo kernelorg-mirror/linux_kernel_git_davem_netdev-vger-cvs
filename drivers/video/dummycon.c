@@ -48,9 +48,9 @@ static int dummycon_dummy(void)
 }
 
 /*
- *  The console `switch' structure for the frame buffer based console
+ *  The console `switch' structure for the dummy console
  *
- *  Most of the operations are dummies. They are replaced by fbcon_startup().
+ *  Most of the operations are dummies.
  */
 
 struct consw dummy_con = {
