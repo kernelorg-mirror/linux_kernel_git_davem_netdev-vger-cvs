@@ -2,6 +2,7 @@
  *
  * Copyright (C) 1996 David S. Miller (davem@caip.rutgers.edu)
  * Copyright (C) 1996 Eddie C. Dost (ecd@skynet.be)
+ * Copyright (C) 1996 Andrew Tridgell (Andrew.Tridgell@anu.edu.au)
  */
 
 #include <linux/kernel.h>
@@ -31,10 +32,18 @@ struct sun4c_segment_info *sun4c_kernel_next;
 #define SUN4C_KERNEL_BSIZE (sizeof(struct sun4c_segment_info) \
 			    * SUN4C_KERNEL_BUCKETS)
 
+#ifndef MAX
+#define MAX(a,b) ((a)<(b)?(b):(a))
+#endif
+#ifndef MIN
+#define MIN(a,b) ((a)<(b)?(a):(b))
+#endif
+
+
 
 #define KGPROF_PROFILING 0
 #if KGPROF_PROFILING
-#define KGPROF_DEPTH 2 /* this needs to match the code below */
+#define KGPROF_DEPTH 3 /* this needs to match the code below */
 #define KGPROF_SIZE 100
 static struct {
 	unsigned addr[KGPROF_DEPTH];
@@ -44,12 +53,15 @@ static struct {
 /* just call this function from whatever function you think needs it then
    look at /proc/cpuinfo to see where the function is being called from
    and how often. This gives a type of "kernel gprof" */
+#define NEXT_PROF(prev,lvl) (prev>PAGE_OFFSET?__builtin_return_address(lvl):0)
 static inline void kgprof_profile(void)
 {
 	unsigned ret[KGPROF_DEPTH];
 	int i,j;
+	/* you can't use a variable argument to __builtin_return_address() */
 	ret[0] = (unsigned)__builtin_return_address(0);
-	ret[1] = (unsigned)__builtin_return_address(1);
+	ret[1] = (unsigned)NEXT_PROF(ret[0],1);
+	ret[2] = (unsigned)NEXT_PROF(ret[1],2);
 
 	for (i=0;i<KGPROF_SIZE && kgprof_counters[i].addr[0];i++) {
 		for (j=0;j<KGPROF_DEPTH;j++) 
@@ -1092,10 +1104,13 @@ static void sun4c_flush_cache_mm(struct mm_struct *mm)
 #endif
 }
 
+
 static void sun4c_flush_cache_range(struct mm_struct *mm, unsigned long start, unsigned long end)
 {
-	int size, octx;
-
+	int size, size2, octx, i;
+	unsigned long start2,end2;
+	struct sun4c_mmu_entry *entry,*entry2;
+	
 	/* don't flush kernel memory as its always valid in
 	   all contexts */
 	if (start >= PAGE_OFFSET)
@@ -1114,22 +1129,35 @@ static void sun4c_flush_cache_range(struct mm_struct *mm, unsigned long start, u
 		flush_user_windows();
 		sun4c_set_context(mm->context);
 
-		if (size <= (PAGE_SIZE << 3)) {
-			start &= PAGE_MASK;
-			while(start < end) {
-				sun4c_flush_page(start);
-				start += PAGE_SIZE;
-			}
-		} else if (size <= (SUN4C_REAL_PGDIR_SIZE<<1)) {
-			start &= SUN4C_REAL_PGDIR_MASK;
-			while(start < end) {
-				sun4c_flush_segment(start);
-				start += SUN4C_REAL_PGDIR_SIZE;
-			}
-		} else {
-			sun4c_flush_context();
-		}
+		entry = sun4c_context_ring[mm->context].ringhd.next;
+		i = sun4c_context_ring[mm->context].num_entries;
+		while (i--) {
+			entry2 = entry->next;
+			if (entry->vaddr < start || entry->vaddr >= end) 
+				goto next_entry;
 
+			start2 = MAX(start,entry->vaddr);
+			end2 = MIN(end,entry->vaddr+SUN4C_REAL_PGDIR_SIZE);
+			size2 = end2 - start2;
+
+			if (size2 <= (PAGE_SIZE << 3)) {
+				start2 &= PAGE_MASK;
+				while(start2 < end2) {
+					sun4c_flush_page(start2);
+					start2 += PAGE_SIZE;
+				}
+			} else {
+				start2 &= SUN4C_REAL_PGDIR_MASK;
+				sun4c_flush_segment(start2);
+				/* we are betting that the entry will not be 
+				   needed for a while */
+				sun4c_user_unmap(entry);
+				free_user_entry(mm->context, entry);
+			}
+
+		next_entry:
+			entry = entry2;
+		}
 		sun4c_set_context(octx);
 #ifndef __SMP__
 	}
@@ -1229,36 +1257,37 @@ static void sun4c_flush_tlb_mm(struct mm_struct *mm)
 
 static void sun4c_flush_tlb_range(struct mm_struct *mm, unsigned long start, unsigned long end)
 {
-	struct sun4c_mmu_entry *this_entry;
-	unsigned char pseg, savectx;
-
-	/* use a context flush instead if we are going to flush lots of
-	   segments */
-	int context_flush = ((end - start) > (SUN4C_REAL_PGDIR_SIZE<<1));
+	struct sun4c_mmu_entry *entry,*entry2;
+	unsigned char savectx;
+	int i;
 
 #ifndef __SMP__
 	if(mm->context == NO_CONTEXT)
 		return;
 #endif
+
+#if KGPROF_PROFILING
+	kgprof_profile();
+#endif
+
 	savectx = sun4c_get_context();
 	sun4c_set_context(mm->context);
 	start &= SUN4C_REAL_PGDIR_MASK;
-	if (context_flush)
-		sun4c_flush_context();
-	while(start < end) {
-		pseg = sun4c_get_segmap(start);
-		if(pseg == invalid_segment)
-			goto next_one;
-		this_entry = &mmu_entry_pool[pseg];
-		if (!context_flush)
-			sun4c_flush_segment(this_entry->vaddr);
-		sun4c_user_unmap(this_entry);
-		free_user_entry(mm->context, this_entry);
-	next_one:
-		start += SUN4C_REAL_PGDIR_SIZE;
+
+	entry = sun4c_context_ring[mm->context].ringhd.next;
+	i = sun4c_context_ring[mm->context].num_entries;
+	while (i--) {
+		entry2 = entry->next;
+		if (entry->vaddr >= start && entry->vaddr < end) {
+			sun4c_flush_segment(entry->vaddr);
+			sun4c_user_unmap(entry);
+			free_user_entry(mm->context, entry);
+		}
+		entry = entry2;
 	}
 	sun4c_set_context(savectx);
 }
+
 
 static void sun4c_flush_tlb_page(struct vm_area_struct *vma, unsigned long page)
 {
