@@ -1,4 +1,4 @@
-/* $Id: system.h,v 1.62 1997-05-05 07:04:53 davem Exp $ */
+/* $Id: system.h,v 1.63 1997-05-05 08:17:25 davem Exp $ */
 #ifndef __SPARC_SYSTEM_H
 #define __SPARC_SYSTEM_H
 
@@ -137,6 +137,7 @@ extern __inline__ void __cli(void)
 
 	__asm__ __volatile__("
 		rd	%%psr, %0
+		nop; nop; nop;
 		or	%0, %1, %0
 		wr	%0, 0x0, %%psr
 		nop; nop; nop
@@ -150,7 +151,8 @@ extern __inline__ void __sti(void)
 	unsigned long tmp;
 
 	__asm__ __volatile__("
-		rd	%%psr, %0
+		rd	%%psr, %0	
+		nop; nop; nop;
 		andn	%0, %1, %0
 		wr	%0, 0x0, %%psr
 		nop; nop; nop
@@ -169,23 +171,22 @@ extern __inline__ unsigned long getipl(void)
 
 extern __inline__ unsigned long swap_pil(unsigned long __new_psr)
 {
-	unsigned long retval, tmp1, tmp2;
+	unsigned long retval;
 
 	__asm__ __volatile__("
 		rd	%%psr, %0
-		and	%0, %4, %1
-		and	%3, %4, %2
-		xorcc	%1, %2, %%g0
+		nop; nop; nop;
+		and	%0, %2, %%g1
+		and	%1, %2, %%g2
+		xorcc	%%g1, %%g2, %%g0
 		be	1f
 		 nop
-		wr	%0, %4, %%psr
-		nop
-		nop
-		nop
+		wr	%0, %2, %%psr
+		nop; nop; nop;
 1:
-"		: "=r" (retval), "=r" (tmp1), "=r" (tmp2)
+"		: "=r" (retval)
 		: "r" (__new_psr), "i" (PSR_PIL)
-		: "memory", "cc");
+		: "g1", "g2", "memory", "cc");
 
 	return retval;
 }
@@ -196,6 +197,7 @@ extern __inline__ unsigned long read_psr_and_cli(void)
 
 	__asm__ __volatile__("
 		rd	%%psr, %0
+		nop; nop; nop;
 		or	%0, %1, %%g1
 		wr	%%g1, 0x0, %%psr
 		nop; nop; nop
