@@ -157,7 +157,7 @@ pstring4:
 	.text
 
 	.globl C_LABEL(clock_reg_addr)
-C_LABEL(clock_reg_addr) = (PAGE_SIZE*3)
+C_LABEL(clock_reg_addr) = (0xf8000000 + (PAGE_SIZE*3))
 
 /* Ok, things start to get interesting. We get linked such that 'start'
  * is the entry symbol. However, it is real low in kernel address space
@@ -194,6 +194,7 @@ C_LABEL(clock_reg_addr) = (PAGE_SIZE*3)
 _start:   /* danger danger */
 start:
 C_LABEL(trapbase):
+	/* Grrr, this table is basically sun4c specific XXX */
 	b gokernel; nop; nop; nop;	! we never get trap #0 it is special 
 
 	TRAP_ENTRY(0x1, sparc_text_fault) /* Instruction Access Exception */
@@ -461,13 +462,15 @@ C_LABEL(trapbase):
 
 /* This was the only reasonable way I could think of to properly align
  * these page-table data structures.
+ *
+ * XXX swapper_pg_dir is going to have to be 'per-CPU' for SMP support
  */
 	.globl C_LABEL(pg0)
 	.globl C_LABEL(empty_bad_page)
 	.globl C_LABEL(empty_bad_page_table)
 	.globl C_LABEL(empty_zero_page)
 	.globl C_LABEL(swapper_pg_dir)
-C_LABEL(swapper_pg_dir):		.skip 0x4000
+C_LABEL(swapper_pg_dir):		.skip 0x10000
 C_LABEL(pg0):				.skip 0x4000
 C_LABEL(empty_bad_page):		.skip 0x1000
 C_LABEL(empty_bad_page_table):		.skip 0x1000
@@ -478,29 +481,117 @@ C_LABEL(empty_zero_page):		.skip 0x1000
  * %g7 and at prom_vector_p. And also quickly check whether we are on
  * a v0, v2, or v3 prom.
  */
-
+/* Grrr, in order to be Sparc ABI complient, the kernel has to live in
+ * an address space above 0xe0000000  ;(  Must remain position independant
+ * until we 'remap' ourselves from low to high addresses.
+ */
 gokernel:
-		or	%g0, %o0, %g7
-		sethi	%hi( C_LABEL(prom_vector_p) ), %g1
-		st	%o0, [%g1 + %lo( C_LABEL(prom_vector_p) )]
-		rd	%psr, %l2
-		rd	%wim, %l3
-		rd	%tbr, %l4
-		or	%g0, %o2, %l5		! could be prom magic value...
+		or	%g0, %o0, %l0		! stash away romvec
+		or	%g0, %o0, %g7		! put it here too
+		or	%g0, %o1, %l1		! stash away debug_vec too
+		rd	%psr, %l2		! Save psr
+		rd	%wim, %l3		! wim
+		rd	%tbr, %l4		! tbr
+		or	%g0, %o2, %l5		! and the possible magic func
 	
-#if 0 /* You think I'm nutz? */
-		subcc	%l5, 0x0, %g0		! check for magic SMP pointer
-		bne	nosmp	
+		ld	[%o0 + 0x4], %g1
+		and	%g1, 0x3, %g1
+		subcc	%g1, 0x0, %g0
+		be	1f			! Not on v0 proms
 		nop
-		call    %o2			! call smp prom setup 
+
+		subcc	%o2, 0x0, %g0		! check for boot routine pointer
+		be	1f
 		nop
-#endif /* I will be soon... */
+		jmpl    %o2, %o7		! call boot setup func
+		add	%o7, 0x8, %o0
+
+1:
+/* Must determine whether we are on a sun4c MMU, SRMMU, or SUN4/400 MUTANT
+ * MMU so we can remap ourselves properly.
+ */
+		sethi	%hi(LOAD_ADDR), %g6
+		subcc	%g7, %g6, %g0
+		bne	no_sun4_remap		! Not a SUN4
+		nop
+
+		or	%g0, 0x1, %g1
+		lduba	[%g1] ASI_CONTROL, %g1	! Only safe to try on Sun4
+		subcc	%g1, 0x24, %g0		! A mutant sun4/400???
+		be	sun4_mutant_remap
+		nop
+
+no_sun4_remap:
+		lda	[%g0] ASI_M_MMUREGS, %g1 ! same as ASI_PTE on sun4c
+		and	%g1, 0x1, %g1		! Test SRMMU enable bit ;-)
+		subcc	%g1, 0x0, %g0
+		be	sun4c_remap		! A sun4c MMU or normal Sun4
+		nop
+srmmu_remap:
+		set	AC_M_CTPR, %g1
+		lda	[%g1] ASI_M_MMUREGS, %g1	! get ctx table ptr
+		sll	%g1, 0x4, %g1			! make physical addr
+		lda	[%g1] ASI_M_BYPASS, %g1		! ptr to level 1 pg_table
+		srl	%g1, 0x4, %g1
+		sll	%g1, 0x8, %g1			! make phys addr for l1 tbl
+
+		lda	[%g1] ASI_M_BYPASS, %g2		! get level1 entry for 0x0
+		add	%g1, SRMMU_L1_KBASE_OFFSET, %g3
+		sta	%g2, [%g3] ASI_M_BYPASS		! place at 0xf8000000 entry
+		b	go_to_highmem
+		nop					! wheee....
+
+sun4_mutant_remap:
+		or	%g0, %g0, %g3		! source base
+		sethi	%hi(0xf8000000), %g4	! destination base
+		or	%g4, %lo(0xf8000000), %g4
+		sethi	%hi(0x300000), %g5
+		or	%g5, %lo(0x300000), %g5	! upper bound 3MB
+		or	%g0, 0x1, %l6
+		sll	%l6, 24, %l6
+		add	%g3, 0x2, %g3
+		add	%g4, 0x2, %g4
+sun4_mutant_loop:
+		lduha	[%g3] ASI_REGMAP, %g2
+		stha	%g2, [%g4] ASI_REGMAP
+		add	%g4, %l6, %g4
+		subcc	%g3, %g5, %g0
+		blu	sun4_mutant_loop
+		add	%g3, %l6, %g3
+		b	go_to_highmem
+		nop
+
+/* The following works for normal (ie. non Sun4/400) Sun4 MMU's */
+sun4c_remap:
+		or	%g0, %g0, %g3		! source base
+		sethi	%hi(0xf8000000), %g4	! destination base
+		or	%g4, %lo(0xf8000000), %g4
+		sethi	%hi(0x300000), %g5
+		or	%g5, %lo(0x300000), %g5	! upper bound 3MB
+		or	%g0, 0x1, %l6
+		sll	%l6, 18, %l6		! sun4c mmu segmap size
+sun4c_remap_loop:
+		lda	[%g3] ASI_SEGMAP, %g6	! load phys_seg
+		sta	%g6, [%g4] ASI_SEGMAP   ! store new virt mapping
+		add	%g3, %l6, %g3
+		subcc	%g3, %g5, %g0
+		bl	sun4c_remap_loop	! loop
+		add	%g4, %l6, %g4
+
+/* Now do a non-relative jump so that PC is in high-memory */
+go_to_highmem:
+		set	execute_in_high_mem, %g1
+		jmp	%g1
+		nop
 
 /* Acquire boot time privileged register values, this will help debugging.
  * I figure out and store nwindows and nwindowsm1 later on.
  */
-
-nosmp:
+execute_in_high_mem:
+		or	%g0, %l0, %o0		! put back romvec
+		or	%g0, %l1, %o1		! and debug_vec
+		sethi	%hi( C_LABEL(prom_vector_p) ), %g1
+		st	%o0, [%g1 + %lo( C_LABEL(prom_vector_p) )]
 		sethi	%hi( C_LABEL(boot_psr) ), %l1
 		st	%l2, [%l1 + %lo( C_LABEL(boot_psr) )]
 		sethi	%hi( C_LABEL(boot_wim) ), %l1
