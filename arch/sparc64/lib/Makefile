@@ -1,4 +1,4 @@
-# $Id: Makefile,v 1.1 1996-12-27 17:28:35 davem Exp $
+# $Id: Makefile,v 1.2 1997-03-10 05:22:18 davem Exp $
 # Makefile for Sparc library files..
 #
 
@@ -15,6 +15,9 @@ blockops.o: blockops.S
 
 memset.o: memset.S
 	$(CC) -D__ASSEMBLY__ -ansi -c -o memset.o memset.S
+
+locks.o: locks.S
+	$(CC) -D__ASSEMBLY__ -ansi -c -o locks.o locks.S
 
 dep:
 
