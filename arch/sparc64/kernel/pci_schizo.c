@@ -1,4 +1,4 @@
-/* $Id: pci_schizo.c,v 1.7 2001-03-01 05:42:34 davem Exp $
+/* $Id: pci_schizo.c,v 1.8 2001-03-01 08:05:32 davem Exp $
  * pci_schizo.c: SCHIZO specific PCI controller support.
  *
  * Copyright (C) 2001 David S. Miller (davem@redhat.com)
@@ -396,7 +396,7 @@ static unsigned int __init schizo_irq_build(struct pci_pbm_info *pbm,
 
 /* SCHIZO error handling support. */
 enum schizo_error_type {
-	UE_ERR, CE_ERR, PCI_ERR
+	UE_ERR, CE_ERR, PCI_ERR, SAFARI_ERR
 };
 
 static spinlock_t stc_buf_lock = SPIN_LOCK_UNLOCKED;
@@ -424,7 +424,6 @@ static unsigned long stc_line_buf[16];
 #define SCHIZO_STCLINE_FOFN	0x0000000000180000UL
 
 static void __schizo_check_stc_error_pbm(struct pci_pbm_info *pbm,
-					 unsigned long afsr, unsigned long afar,
 					 enum schizo_error_type type)
 {
 	struct pci_controller_info *p = pbm->parent;
@@ -540,8 +539,6 @@ static void __schizo_check_stc_error_pbm(struct pci_pbm_info *pbm,
 #define SCHIZO_IOMMU_DATA_PPAGE	0x000000003fffffffUL
 
 static void schizo_check_iommu_error_pbm(struct pci_pbm_info *pbm,
-					 unsigned long afsr,
-					 unsigned long afar,
 					 enum schizo_error_type type)
 {
 	struct pci_controller_info *p = pbm->parent;
@@ -652,17 +649,15 @@ static void schizo_check_iommu_error_pbm(struct pci_pbm_info *pbm,
 			       (data & SCHIZO_IOMMU_DATA_PPAGE) << PAGE_SHIFT);
 		}
 	}
-	__schizo_check_stc_error_pbm(pbm, afsr, afar, type);
+	__schizo_check_stc_error_pbm(pbm, type);
 	spin_unlock_irqrestore(&iommu->lock, flags);
 }
 
 static void schizo_check_iommu_error(struct pci_controller_info *p,
-				     unsigned long afsr,
-				     unsigned long afar,
 				     enum schizo_error_type type)
 {
-	schizo_check_iommu_error_pbm(&p->pbm_A, afsr, afar, type);
-	schizo_check_iommu_error_pbm(&p->pbm_B, afsr, afar, type);
+	schizo_check_iommu_error_pbm(&p->pbm_A, type);
+	schizo_check_iommu_error_pbm(&p->pbm_B, type);
 }
 
 /* Uncorrectable ECC error status gathering. */
@@ -747,7 +742,7 @@ static void schizo_ue_intr(int irq, void *dev_id, struct pt_regs *regs)
 	printk("]\n");
 
 	/* Interrogate IOMMU for error status. */
-	schizo_check_iommu_error(p, afsr, afar, UE_ERR);
+	schizo_check_iommu_error(p, UE_ERR);
 }
 
 #define SCHIZO_CE_AFSR	0x10040UL
@@ -835,14 +830,191 @@ static void schizo_ce_intr(int irq, void *dev_id, struct pt_regs *regs)
 	printk("]\n");
 }
 
+#define SCHIZO_PCI_AFSR	0x2010UL
+#define SCHIZO_PCI_AFAR	0x2018UL
+
+#define SCHIZO_PCIAFSR_PMA	0x8000000000000000UL
+#define SCHIZO_PCIAFSR_PTA	0x4000000000000000UL
+#define SCHIZO_PCIAFSR_PRTRY	0x2000000000000000UL
+#define SCHIZO_PCIAFSR_PPERR	0x1000000000000000UL
+#define SCHIZO_PCIAFSR_PTTO	0x0800000000000000UL
+#define SCHIZO_PCIAFSR_PUNUS	0x0400000000000000UL
+#define SCHIZO_PCIAFSR_SMA	0x0200000000000000UL
+#define SCHIZO_PCIAFSR_STA	0x0100000000000000UL
+#define SCHIZO_PCIAFSR_SRTRY	0x0080000000000000UL
+#define SCHIZO_PCIAFSR_SPERR	0x0040000000000000UL
+#define SCHIZO_PCIAFSR_STTO	0x0020000000000000UL
+#define SCHIZO_PCIAFSR_SUNUS	0x0010000000000000UL
+#define SCHIZO_PCIAFSR_BMSK	0x000003ff00000000UL
+#define SCHIZO_PCIAFSR_BLK	0x0000000080000000UL
+#define SCHIZO_PCIAFSR_CFG	0x0000000040000000UL
+#define SCHIZO_PCIAFSR_MEM	0x0000000020000000UL
+#define SCHIZO_PCIAFSR_IO	0x0000000010000000UL
+
 static void schizo_pcierr_intr(int irq, void *dev_id, struct pt_regs *regs)
 {
-	/* Implement me */
+	struct pci_pbm_info *pbm = dev_id;
+	struct pci_controller_info *p = pbm->parent;
+	unsigned long afsr_reg, afar_reg, base;
+	unsigned long afsr, afar, error_bits;
+	int reported;
+	char pbm_name;
+
+	base = p->controller_regs;
+	if (pbm == &pbm->parent->pbm_A) {
+		base += SCHIZO_PBM_A_REGS_OFF;
+		pbm_name = 'A';
+	} else {
+		base += SCHIZO_PBM_B_REGS_OFF;
+		pbm_name = 'B';
+	}
+
+	afsr_reg = base + SCHIZO_PCI_AFSR;
+	afar_reg = base + SCHIZO_PCI_AFAR;
+
+	/* Latch error status. */
+	afar = schizo_read(afar_reg);
+	afsr = schizo_read(afsr_reg);
+
+	/* Clear primary/secondary error status bits. */
+	error_bits = afsr &
+		(SCHIZO_PCIAFSR_PMA | SCHIZO_PCIAFSR_PTA |
+		 SCHIZO_PCIAFSR_PRTRY | SCHIZO_PCIAFSR_PPERR |
+		 SCHIZO_PCIAFSR_PTTO | SCHIZO_PCIAFSR_PUNUS |
+		 SCHIZO_PCIAFSR_SMA | SCHIZO_PCIAFSR_STA |
+		 SCHIZO_PCIAFSR_SRTRY | SCHIZO_PCIAFSR_SPERR |
+		 SCHIZO_PCIAFSR_STTO | SCHIZO_PCIAFSR_SUNUS);
+	schizo_write(afsr_reg, error_bits);
+
+	/* Log the error. */
+	printk("SCHIZO%d: PBM-%c PCI Error, primary error type[%s]\n",
+	       p->index, pbm_name,
+	       (((error_bits & SCHIZO_PCIAFSR_PMA) ?
+		 "Master Abort" :
+		 ((error_bits & SCHIZO_PCIAFSR_PTA) ?
+		  "Target Abort" :
+		  ((error_bits & SCHIZO_PCIAFSR_PRTRY) ?
+		   "Excessive Retries" :
+		   ((error_bits & SCHIZO_PCIAFSR_PPERR) ?
+		    "Parity Error" :
+		    ((error_bits & SCHIZO_PCIAFSR_PTTO) ?
+		     "Timeout" :
+		     ((error_bits & SCHIZO_PCIAFSR_PUNUS) ?
+		      "Bus Unusable" : "???"))))))));
+	printk("SCHIZO%d: PBM-%c bytemask[%04lx] was_block(%d) space(%s)\n",
+	       p->index, pbm_name,
+	       (afsr & SCHIZO_PCIAFSR_BMSK) >> 32UL,
+	       (afsr & SCHIZO_PCIAFSR_BLK) ? 1 : 0,
+	       ((afsr & SCHIZO_PCIAFSR_CFG) ?
+		"Config" :
+		((afsr & SCHIZO_PCIAFSR_MEM) ?
+		 "Memory" :
+		 ((afsr & SCHIZO_PCIAFSR_IO) ?
+		  "I/O" : "???"))));
+	printk("SCHIZO%d: PBM-%c PCI AFAR [%016lx]\n",
+	       p->index, pbm_name, afar);
+	printk("SCHIZO%d: PBM-%c PCI Secondary errors [",
+	       p->index, pbm_name);
+	reported = 0;
+	if (afsr & SCHIZO_PCIAFSR_SMA) {
+		reported++;
+		printk("(Master Abort)");
+	}
+	if (afsr & SCHIZO_PCIAFSR_STA) {
+		reported++;
+		printk("(Target Abort)");
+	}
+	if (afsr & SCHIZO_PCIAFSR_SRTRY) {
+		reported++;
+		printk("(Excessive Retries)");
+	}
+	if (afsr & SCHIZO_PCIAFSR_SPERR) {
+		reported++;
+		printk("(Parity Error)");
+	}
+	if (afsr & SCHIZO_PCIAFSR_STTO) {
+		reported++;
+		printk("(Timeout)");
+	}
+	if (afsr & SCHIZO_PCIAFSR_SUNUS) {
+		reported++;
+		printk("(Bus Unusable)");
+	}
+	if (!reported)
+		printk("(none)");
+	printk("]\n");
+
+	/* For the error types shown, scan PBM's PCI bus for devices
+	 * which have logged that error type.
+	 */
+
+	/* If we see a Target Abort, this could be the result of an
+	 * IOMMU translation error of some sort.  It is extremely
+	 * useful to log this information as usually it indicates
+	 * a bug in the IOMMU support code or a PCI device driver.
+	 */
+	if (error_bits & (SCHIZO_PCIAFSR_PTA | SCHIZO_PCIAFSR_STA)) {
+		schizo_check_iommu_error(p, PCI_ERR);
+		pci_scan_for_target_abort(p, pbm, pbm->pci_bus);
+	}
+	if (error_bits & (SCHIZO_PCIAFSR_PMA | SCHIZO_PCIAFSR_SMA))
+		pci_scan_for_master_abort(p, pbm, pbm->pci_bus);
+
+	/* For excessive retries, PSYCHO/PBM will abort the device
+	 * and there is no way to specifically check for excessive
+	 * retries in the config space status registers.  So what
+	 * we hope is that we'll catch it via the master/target
+	 * abort events.
+	 */
+
+	if (error_bits & (SCHIZO_PCIAFSR_PPERR | SCHIZO_PCIAFSR_SPERR))
+		pci_scan_for_parity_error(p, pbm, pbm->pci_bus);
 }
 
+#define SCHIZO_SAFARI_ERRLOG	0x10018UL
+
+#define SAFARI_ERRLOG_ERROUT	0x8000000000000000UL
+
+#define SAFARI_ERROR_BADCMD	0x4000000000000000UL
+#define SAFARI_ERROR_SSMDIS	0x2000000000000000UL
+#define SAFARI_ERROR_BADMA	0x1000000000000000UL
+#define SAFARI_ERROR_BADMB	0x0800000000000000UL
+#define SAFARI_ERROR_BADMC	0x0400000000000000UL
+#define SAFARI_ERROR_CPU1PS	0x0000000000002000UL
+#define SAFARI_ERROR_CPU1PB	0x0000000000001000UL
+#define SAFARI_ERROR_CPU0PS	0x0000000000000800UL
+#define SAFARI_ERROR_CPU0PB	0x0000000000000400UL
+#define SAFARI_ERROR_CIQTO	0x0000000000000200UL
+#define SAFARI_ERROR_LPQTO	0x0000000000000100UL
+#define SAFARI_ERROR_SFPQTO	0x0000000000000080UL
+#define SAFARI_ERROR_UFPQTO	0x0000000000000040UL
+#define SAFARI_ERROR_APERR	0x0000000000000020UL
+#define SAFARI_ERROR_UNMAP	0x0000000000000010UL
+#define SAFARI_ERROR_BUSERR	0x0000000000000004UL
+#define SAFARI_ERROR_TIMEOUT	0x0000000000000002UL
+#define SAFARI_ERROR_ILL	0x0000000000000001UL
+
+/* We only expect UNMAP errors here.  The rest of the Safari errors
+ * are marked fatal and thus cause a system reset.
+ */
 static void schizo_safarierr_intr(int irq, void *dev_id, struct pt_regs *regs)
 {
-	/* Implement me */
+	struct pci_controller_info *p = dev_id;
+	u64 errlog;
+
+	errlog = schizo_read(p->controller_regs + SCHIZO_SAFARI_ERRLOG);
+	schizo_write(p->controller_regs + SCHIZO_SAFARI_ERRLOG,
+		     errlog & ~(SAFARI_ERRLOG_ERROUT));
+
+	if (!(errlog & SAFARI_ERROR_UNMAP)) {
+		printk("SCHIZO%d: Unexpected Safari error interrupt, errlog[%016lx]\n",
+		       p->index, errlog);
+		return;
+	}
+
+	printk("SCHIZO%d: Safari interrupt, UNMAPPED error, interrogating IOMMUs.\n",
+	       p->index);
+	schizo_check_iommu_error(p, SAFARI_ERR);
 }
 
 /* Nearly identical to PSYCHO equivalents... */
@@ -850,6 +1022,12 @@ static void schizo_safarierr_intr(int irq, void *dev_id, struct pt_regs *regs)
 #define  SCHIZO_ECCCTRL_EE	 0x8000000000000000 /* Enable ECC Checking */
 #define  SCHIZO_ECCCTRL_UE	 0x4000000000000000 /* Enable UE Interrupts */
 #define  SCHIZO_ECCCTRL_CE	 0x2000000000000000 /* Enable CE INterrupts */
+
+#define SCHIZO_SAFARI_ERRCTRL	0x10008UL
+#define  SCHIZO_SAFERRCTRL_EN	 0x8000000000000000UL
+#define SCHIZO_SAFARI_IRQCTRL	0x10010UL
+#define  SCHIZO_SAFIRQCTRL_EN	 0x8000000000000000UL
+
 #define SCHIZO_UE_INO		0x30 /* Uncorrectable ECC error */
 #define SCHIZO_CE_INO		0x31 /* Correctable ECC error */
 #define SCHIZO_PCIERR_A_INO	0x32 /* PBM A PCI bus error */
@@ -940,6 +1118,24 @@ static void __init schizo_register_error_handlers(struct pci_controller_info *p)
 		SCHIZO_PCICTRL_SBH_INT |
 		SCHIZO_PCICTRL_EEN);
 	schizo_write(base + SCHIZO_PCIB_CTRL, tmp);
+
+	/* Make all Safari error conditions fatal except unmapped errors
+	 * which we make generate interrupts.
+	 */
+	schizo_write(base + SCHIZO_SAFARI_ERRCTRL,
+		     (SCHIZO_SAFERRCTRL_EN |
+		      (SAFARI_ERROR_BADCMD | SAFARI_ERROR_SSMDIS |
+		       SAFARI_ERROR_BADMA | SAFARI_ERROR_BADMB |
+		       SAFARI_ERROR_BADMC | SAFARI_ERROR_CPU1PS |
+		       SAFARI_ERROR_CPU1PB | SAFARI_ERROR_CPU0PS |
+		       SAFARI_ERROR_CPU0PB | SAFARI_ERROR_CIQTO |
+		       SAFARI_ERROR_LPQTO | SAFARI_ERROR_SFPQTO |
+		       SAFARI_ERROR_UFPQTO | SAFARI_ERROR_APERR |
+		       SAFARI_ERROR_BUSERR | SAFARI_ERROR_TIMEOUT |
+		       SAFARI_ERROR_ILL)));
+
+	schizo_write(base + SCHIZO_SAFARI_IRQCTRL,
+		     (SCHIZO_SAFIRQCTRL_EN | (SAFARI_ERROR_UNMAP)));
 }
 
 /* We have to do the config space accesses by hand, thus... */
