@@ -241,11 +241,12 @@ static ssize_t adb_write(struct file *file, const char *buf,
 	default:
 		if (state->req.data[0] != ADB_PACKET)
 			return -EINVAL;
-		for (i = 1; i < state->req.nbytes; ++i)
+		for (i = 0; i < state->req.nbytes; ++i)
 			state->req.data[i] = state->req.data[i+1];
+		state->req.nbytes--;
 		state->req.reply_expected =
 			((state->req.data[0] & 0xc) == 0xc);
-		adb_send_request(&state->req, 0);
+		adb_send_request(&state->req, 1);
 		break;
 	}
 
