@@ -5,6 +5,7 @@
  *  Swap reorganised 29.12.95, Stephen Tweedie
  */
 
+#include <linux/mm.h>
 #include <linux/slab.h>
 #include <linux/smp_lock.h>
 #include <linux/kernel_stat.h>
@@ -773,7 +774,7 @@ asmlinkage long sys_swapoff(const char * specialfile)
 		swap_list_unlock();
 		goto out_dput;
 	}
-	if (p->swap_device)
+	if (!kdev_none(p->swap_device))
 		blkdev_put(p->swap_file->d_inode->i_bdev, BDEV_SWAP);
 	path_release(&nd);
 
@@ -783,7 +784,7 @@ asmlinkage long sys_swapoff(const char * specialfile)
 	nd.dentry = p->swap_file;
 	p->swap_vfsmnt = NULL;
 	p->swap_file = NULL;
-	p->swap_device = 0;
+	p->swap_device = NODEV;
 	p->max = 0;
 	swap_map = p->swap_map;
 	p->swap_map = NULL;
@@ -825,7 +826,7 @@ int get_swaparea_info(char *buf)
 				}
 			len += sprintf(buf + len, "%-39s %s\t%d\t%d\t%d\n",
 				       path,
-				       ptr->swap_device ? "partition" : "file\t",
+				       kdev_none(ptr->swap_device) ? "file\t" : "partition",
 				       ptr->pages << (PAGE_SHIFT - 10),
 				       usedswap << (PAGE_SHIFT - 10),
 				       ptr->prio);
@@ -841,7 +842,7 @@ int is_swap_partition(kdev_t dev) {
 
 	for (i = 0 ; i < nr_swapfiles ; i++, ptr++) {
 		if (ptr->flags & SWP_USED)
-			if (ptr->swap_device == dev)
+			if (kdev_same(ptr->swap_device, dev))
 				return 1;
 	}
 	return 0;
@@ -887,7 +888,7 @@ asmlinkage long sys_swapon(const char * specialfile, int swap_flags)
 	p->flags = SWP_USED;
 	p->swap_file = NULL;
 	p->swap_vfsmnt = NULL;
-	p->swap_device = 0;
+	p->swap_device = NODEV;
 	p->swap_map = NULL;
 	p->lowest_bit = 0;
 	p->highest_bit = 0;
@@ -913,26 +914,29 @@ asmlinkage long sys_swapon(const char * specialfile, int swap_flags)
 	if (S_ISBLK(swap_inode->i_mode)) {
 		kdev_t dev = swap_inode->i_rdev;
 		struct block_device_operations *bdops;
+		devfs_handle_t de;
 
 		p->swap_device = dev;
 		set_blocksize(dev, PAGE_SIZE);
 		
 		bd_acquire(swap_inode);
 		bdev = swap_inode->i_bdev;
-		bdops = devfs_get_ops(devfs_get_handle_from_inode(swap_inode));
+		de = devfs_get_handle_from_inode(swap_inode);
+		bdops = devfs_get_ops(de);  /*  Increments module use count  */
 		if (bdops) bdev->bd_op = bdops;
 
 		error = blkdev_get(bdev, FMODE_READ|FMODE_WRITE, 0, BDEV_SWAP);
+		devfs_put_ops(de);/*Decrement module use count now we're safe*/
 		if (error)
 			goto bad_swap_2;
 		set_blocksize(dev, PAGE_SIZE);
 		error = -ENODEV;
-		if (!dev || (blk_size[MAJOR(dev)] &&
-		     !blk_size[MAJOR(dev)][MINOR(dev)]))
+		if (kdev_none(dev) || (blk_size[major(dev)] &&
+		     !blk_size[major(dev)][minor(dev)]))
 			goto bad_swap;
 		swapfilesize = 0;
-		if (blk_size[MAJOR(dev)])
-			swapfilesize = blk_size[MAJOR(dev)][MINOR(dev)]
+		if (blk_size[major(dev)])
+			swapfilesize = blk_size[major(dev)][minor(dev)]
 				>> (PAGE_SHIFT - 10);
 	} else if (S_ISREG(swap_inode->i_mode))
 		swapfilesize = swap_inode->i_size >> PAGE_SHIFT;
@@ -1088,7 +1092,7 @@ bad_swap_2:
 	swap_map = p->swap_map;
 	nd.mnt = p->swap_vfsmnt;
 	nd.dentry = p->swap_file;
-	p->swap_device = 0;
+	p->swap_device = NODEV;
 	p->swap_file = NULL;
 	p->swap_vfsmnt = NULL;
 	p->swap_map = NULL;
@@ -1241,7 +1245,7 @@ void get_swaphandle_info(swp_entry_t entry, unsigned long *offset,
 		return;
 	}
 
-	if (p->swap_device) {
+	if (!kdev_none(p->swap_device)) {
 		*dev = p->swap_device;
 	} else if (p->swap_file) {
 		*swapf = p->swap_file->d_inode;

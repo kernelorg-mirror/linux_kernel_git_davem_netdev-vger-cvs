@@ -2947,7 +2947,7 @@ static int sbp2_module_init(void)
 	 * least one host, so we "nest" the registrations by calling
 	 * sbp2_init from the detect function.
 	 */
-	if (scsi_register_module(MODULE_SCSI_HA, &scsi_driver_template) ||
+	if (scsi_register_host(&scsi_driver_template) ||
 	    !scsi_driver_template.present) {
 		SBP2_ERR("Please load the lower level IEEE-1394 driver "
 			 "(e.g. ohci1394) before sbp2...");
@@ -2970,7 +2970,7 @@ static void __exit sbp2_module_exit(void)
 	 */
 	sbp2_cleanup();
 
-	if (scsi_unregister_module(MODULE_SCSI_HA, &scsi_driver_template))
+	if (scsi_unregister_host(&scsi_driver_template))
 		SBP2_ERR("sbp2_module_exit: couldn't unregister scsi driver");
 }
 

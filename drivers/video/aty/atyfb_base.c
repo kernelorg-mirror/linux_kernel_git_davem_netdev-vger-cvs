@@ -2014,7 +2014,7 @@ found:
     disp = &info->disp;
 
     strcpy(info->fb_info.modename, atyfb_name);
-    info->fb_info.node = -1;
+    info->fb_info.node = NODEV;
     info->fb_info.fbops = &atyfb_ops;
     info->fb_info.disp = disp;
     strcpy(info->fb_info.fontname, fontname);
@@ -2927,3 +2927,4 @@ void cleanup_module(void)
 }
 
 #endif
+MODULE_LICENSE("GPL");

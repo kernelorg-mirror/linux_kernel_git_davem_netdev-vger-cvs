@@ -1,4 +1,4 @@
-/* $Id: zs.c,v 1.69 2002-01-04 21:12:44 davem Exp $
+/* $Id: zs.c,v 1.70 2002-01-08 16:00:16 davem Exp $
  * zs.c: Zilog serial port driver for the Sparc.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -224,7 +224,7 @@ static unsigned char *tmp_buf = 0;
 static DECLARE_MUTEX(tmp_buf_sem);
 
 static inline int serial_paranoia_check(struct sun_serial *info,
-					dev_t device, const char *routine)
+					kdev_t device, const char *routine)
 {
 #ifdef SERIAL_PARANOIA_CHECK
 	static const char *badmagic =
@@ -233,11 +233,11 @@ static inline int serial_paranoia_check(struct sun_serial *info,
 		"Warning: null sun_serial for (%d, %d) in %s\n";
 
 	if (!info) {
-		printk(badinfo, MAJOR(device), MINOR(device), routine);
+		printk(badinfo, major(device), minor(device), routine);
 		return 1;
 	}
 	if (info->magic != SERIAL_MAGIC) {
-		printk(badmagic, MAJOR(device), MINOR(device), routine);
+		printk(badmagic, major(device), minor(device), routine);
 		return 1;
 	}
 #endif
@@ -539,8 +539,6 @@ static void receive_chars(struct sun_serial *info, struct pt_regs *regs)
 				/* Continue execution... */
 				return;
 			}
-			/* It is a 'keyboard interrupt' ;-) */
-			wake_up(&keypress_wait);
 		}
 #ifndef __sparc_v9__
 		/* Look for kgdb 'stop' character, consult the gdb
@@ -1805,7 +1803,7 @@ int zs_open(struct tty_struct *tty, struct file * filp)
 	struct sun_serial *info;
 	int retval, line;
 
-	line = MINOR(tty->device) - tty->driver.minor_start;
+	line = minor(tty->device) - tty->driver.minor_start;
 
 	/* The zilog lines for the mouse/keyboard must be
 	 * opened using their respective drivers.
@@ -1889,7 +1887,7 @@ int zs_open(struct tty_struct *tty, struct file * filp)
 
 static void show_serial_version(void)
 {
-	char *revision = "$Revision: 1.69 $";
+	char *revision = "$Revision: 1.70 $";
 	char *version, *p;
 
 	version = strchr(revision, ' ');
@@ -2716,16 +2714,9 @@ zs_console_write(struct console *con, const char *s, unsigned count)
 #endif
 }
 
-static int
-zs_console_wait_key(struct console *con)
-{
-	sleep_on(&keypress_wait);
-	return 0;
-}
-
 static kdev_t zs_console_device(struct console *con)
 {
-	return MKDEV(TTY_MAJOR, 64 + con->index);
+	return mk_kdev(TTY_MAJOR, 64 + con->index);
 }
 
 static int __init zs_console_setup(struct console *con, char *options)
@@ -2800,7 +2791,6 @@ static struct console zs_console = {
 	name:		"ttyS",
 	write:		zs_console_write,
 	device:		zs_console_device,
-	wait_key:	zs_console_wait_key,
 	setup:		zs_console_setup,
 	flags:		CON_PRINTBUFFER,
 	index:		-1,

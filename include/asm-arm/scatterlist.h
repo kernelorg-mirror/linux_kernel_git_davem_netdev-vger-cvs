@@ -4,10 +4,11 @@
 #include <asm/types.h>
 
 struct scatterlist {
-	struct page	*page;
-	unsigned int	offset;
+	struct page	*page;		/* buffer page			 */
+	unsigned int	offset;		/* buffer offset		 */
 	dma_addr_t	dma_address;	/* dma address			 */
 	unsigned int	length;		/* length			 */
+	char		*__address;	/* for set_dma_addr		 */
 };
 
 /*

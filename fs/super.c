@@ -418,7 +418,7 @@ static inline struct super_block * find_super(kdev_t dev)
 
 	list_for_each(p, &super_blocks) {
 		struct super_block * s = sb_entry(p);
-		if (s->s_dev == dev) {
+		if (kdev_same(s->s_dev, dev)) {
 			s->s_count++;
 			return s;
 		}
@@ -450,7 +450,7 @@ void sync_supers(kdev_t dev)
 {
 	struct super_block * sb;
 
-	if (dev) {
+	if (!kdev_none(dev)) {
 		sb = get_super(dev);
 		if (sb) {
 			if (sb->s_dirt)
@@ -487,7 +487,7 @@ struct super_block * get_super(kdev_t dev)
 {
 	struct super_block * s;
 
-	if (!dev)
+	if (kdev_none(dev))
 		return NULL;
 
 	while (1) {
@@ -540,11 +540,11 @@ int do_remount_sb(struct super_block *sb, int flags, void *data)
 {
 	int retval;
 	
-	if (!(flags & MS_RDONLY) && sb->s_dev && is_read_only(sb->s_dev))
+	if (!(flags & MS_RDONLY) && !kdev_none(sb->s_dev) && is_read_only(sb->s_dev))
 		return -EACCES;
 		/*flags |= MS_RDONLY;*/
 	if (flags & MS_RDONLY)
-		acct_auto_close(sb->s_dev);
+		acct_auto_close(sb);
 	shrink_dcache_sb(sb);
 	fsync_super(sb);
 	/* If we are remounting RDONLY, make sure there are no rw files open */
@@ -578,7 +578,7 @@ static spinlock_t unnamed_dev_lock = SPIN_LOCK_UNLOCKED;/* protects the above */
 static void put_anon_dev(kdev_t dev)
 {
 	spin_lock(&unnamed_dev_lock);
-	clear_bit(MINOR(dev), unnamed_dev_in_use);
+	clear_bit(minor(dev), unnamed_dev_in_use);
 	spin_unlock(&unnamed_dev_lock);
 }
 
@@ -608,7 +608,7 @@ struct super_block *get_anon_super(struct file_system_type *type,
 	int (*compare)(struct super_block *,void *), void *data)
 {
 	struct super_block *s = alloc_super();
-	kdev_t dev;
+	int dev;
 	struct list_head *p;
 
 	if (!s)
@@ -637,7 +637,7 @@ retry:
 		return old;
 	}
 
-	s->s_dev = dev;
+	s->s_dev = mk_kdev(0, dev);
 	insert_super(s, type);
 	return s;
 }
@@ -648,6 +648,7 @@ static struct super_block *get_sb_bdev(struct file_system_type *fs_type,
 	struct inode *inode;
 	struct block_device *bdev;
 	struct block_device_operations *bdops;
+	devfs_handle_t de;
 	struct super_block * s;
 	struct nameidata nd;
 	struct list_head *p;
@@ -671,13 +672,15 @@ static struct super_block *get_sb_bdev(struct file_system_type *fs_type,
 		goto out;
 	bd_acquire(inode);
 	bdev = inode->i_bdev;
-	bdops = devfs_get_ops ( devfs_get_handle_from_inode (inode) );
+	de = devfs_get_handle_from_inode (inode);
+	bdops = devfs_get_ops (de);         /*  Increments module use count  */
 	if (bdops) bdev->bd_op = bdops;
 	/* Done with lookups, semaphore down */
 	dev = to_kdev_t(bdev->bd_dev);
 	if (!(flags & MS_RDONLY))
 		mode |= FMODE_WRITE;
 	error = blkdev_get(bdev, mode, 0, BDEV_FS);
+	devfs_put_ops (de);   /*  Decrement module use count now we're safe  */
 	if (error)
 		goto out;
 	check_disk_change(dev);
@@ -696,7 +699,7 @@ restart:
 
 	list_for_each(p, &super_blocks) {
 		struct super_block *old = sb_entry(p);
-		if (old->s_dev != dev)
+		if (!kdev_same(old->s_dev, dev))
 			continue;
 		if (old->s_type != fs_type ||
 		    ((flags ^ old->s_flags) & MS_RDONLY)) {
@@ -715,16 +718,17 @@ restart:
 	s->s_bdev = bdev;
 	s->s_flags = flags;
 	insert_super(s, fs_type);
+	strncpy(s->s_id, bdevname(dev), sizeof(s->s_id));
+	error = -EINVAL;
 	if (!fs_type->read_super(s, data, flags & MS_VERBOSE ? 1 : 0))
-		goto Einval;
+		goto failed;
 	s->s_flags |= MS_ACTIVE;
 	path_release(&nd);
 	return s;
 
-Einval:
+failed:
 	deactivate_super(s);
 	remove_super(s);
-	error = -EINVAL;
 	goto out;
 out1:
 	blkdev_put(bdev, BDEV_FS);
