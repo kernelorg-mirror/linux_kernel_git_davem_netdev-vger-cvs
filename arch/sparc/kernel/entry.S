@@ -67,34 +67,36 @@ C_LABEL(trap_low):
 	ld	[%lo(in_trap_handler) + %l4], %l5
 	inc	%l5
 	st	%l5, [%lo(in_trap_handler) + %l4]
+
+	/* Make sure kgdb sees the same state we just saved. */
+	LOAD_PT_GLOBALS(sp)
+	LOAD_PT_INS(sp)
+
 	sub	%sp,(16+1+6+1+72)*4,%sp	! Make room for input & locals
  					! + hidden arg + arg spill
 					! + doubleword alignment
 					! + registers[72] local var
+	/* Make kgdb exception frame. */	
 	SAVE_KGDB_GLOBALS(sp)
 	SAVE_KGDB_INS(sp)
-
         /* No FPU reg support yet. */
-
 	rd	%y, %l4
 	rd	%tbr, %l5
 	rd	%psr, %l0
 	rd	%wim, %l3
 	SAVE_KGDB_SREGS(sp, l4, l0, l3, l5, l1, l2)
-
 	/* CPSR and FPSR not impl. */
-	
+
 	or	%l0, PSR_PIL, %l0
 	/* We are increasing PIL, so two writes. */
 	wr	%l0, 0, %psr
-	wr	%l0, (PSR_PIL | PSR_ET), %psr
+	wr	%l0, PSR_ET, %psr
 	WRITE_PAUSE
 
 	call	C_LABEL(handle_exception)
 	add	%sp, STACKFRAME_SZ, %o0	! Pass address of registers
 
-! Reload all of the registers that arent on the stack
-
+	/* Load new kgdb register set. */
 	LOAD_KGDB_GLOBALS(sp)
 	LOAD_KGDB_INS(sp)
 	LOAD_KGDB_SREGS(sp, l0, l2)
