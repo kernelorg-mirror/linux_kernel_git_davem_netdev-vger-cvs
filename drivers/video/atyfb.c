@@ -1476,6 +1476,7 @@ static int atyfb_set_var(struct fb_var_screeninfo *var, int con,
 		    display->dispsw = NULL;
 		    break;
 	    }
+	    display->scrollmode = accel ? 0 : SCROLL_YREDRAW;
 	    if (info->changevar)
 		(*info->changevar)(con);
 	}
