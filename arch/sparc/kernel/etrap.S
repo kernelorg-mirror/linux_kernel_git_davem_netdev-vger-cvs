@@ -28,6 +28,7 @@
 	/* SEVEN WINDOW PATCH INSTRUCTIONS */
 	.globl	tsetup_7win_patch1, tsetup_7win_patch2
 	.globl	tsetup_7win_patch3, tsetup_7win_patch4
+	.globl	tsetup_7win_patch5, tsetup_7win_patch6
 tsetup_7win_patch1:
 	sll	%t_wim, 0x6, %t_wim
 
@@ -35,10 +36,16 @@ tsetup_7win_patch2:
 	and	%g2, 0x7f, %g2
 
 tsetup_7win_patch3:
-	and	%g1, 0x7f, %g1
+	and	%g2, 0x7f, %g2
 
 tsetup_7win_patch4:
+	and	%g1, 0x7f, %g1
+
+tsetup_7win_patch5:
 	sll	%t_wim, 0x6, %t_wim
+
+tsetup_7win_patch6:
+	and	%g2, 0x7f, %g2
 	/* END OF PATCH INSTRUCTIONS */
 
 	/* At trap time, interrupts and all generic traps do the
@@ -74,6 +81,7 @@ tsetup_7win_patch4:
 
 	.globl	trap_setup, tsetup_patch1, tsetup_patch2
 	.globl	tsetup_patch3, tsetup_patch4
+	.globl	tsetup_patch5, tsetup_patch6
 trap_setup:
 	/* Caller has executed 'mov 1, %t_twinmask' */
 
@@ -111,7 +119,8 @@ trap_setup:
 	be	1f
 	st	%g2, [%t_kstack + STACKFRAME_SZ + PT_Y]
 
-	b,a	trap_setup_kernel_spill		! in trap window, clean up
+	b	trap_setup_kernel_spill		! in trap window, clean up
+	nop
 
 	/* Trap from kernel with a window available.
 	 * Just do it...
@@ -143,12 +152,14 @@ trap_setup_kernel_spill:
 	 */
 tsetup_patch1:
 	sll	%t_wim, 0x7, %t_wim	! patched on 7 window Sparcs
-	or	%t_wim, %g2, %t_wim
+	or	%t_wim, %g2, %g2
+tsetup_patch2:
+	and	%g2, 0xff, %g2		! patched on 7 window Sparcs
 
 	save	%g0, %g0, %g0
 
 	/* Set new %wim value */
-	wr	%t_wim, 0x0, %wim
+	wr	%g2, 0x0, %wim
 	WRITE_PAUSE
 
 	/* Save the kernel window onto the corresponding stack */
@@ -175,7 +186,6 @@ trap_setup_from_user:
 	ld	[%t_kstack + %lo(C_LABEL(current))], %t_kstack
 	ld	[%t_kstack + TASK_KSTACK_PG], %t_kstack
 	add	%t_kstack, (PAGE_SIZE - STACKFRAME_SZ - TRACEREG_SZ), %t_kstack
-	andn	%t_kstack, 0x7, %t_kstack
 
 	/* Build pt_regs frame. */
 	std	%t_psr, [%t_kstack + STACKFRAME_SZ + PT_PSR]
@@ -224,7 +234,7 @@ trap_setup_from_user:
 	sub	%g2, 0x1, %g2
 1:
 	andn	%g2, %t_twinmask, %g2
-tsetup_patch2:
+tsetup_patch3:
 	and	%g2, 0xff, %g2			! patched on 7win Sparcs
 	st	%g2, [%curptr + THREAD_UMASK]	! store new umask
 
@@ -257,13 +267,16 @@ trap_setup_user_spill:
 	 * up until now, this is critical!
 	 */
 	xnor	%t_twinmask, %g0, %g1	! negate trap win mask into %g1
-tsetup_patch3:
+tsetup_patch4:
 	and	%g1, 0xff, %g1		! patched on 7win Sparcs, mask
 	srl	%t_wim, 0x1, %g2	! compute new %wim
 
-tsetup_patch4:
+tsetup_patch5:
 	sll	%t_wim, 0x7, %t_wim	! patched on 7win Sparcs
 	or	%t_wim, %g2, %g2	! %g2 is new %wim
+tsetup_patch6:
+	and	%g2, 0xff, %g2		! patched on 7win Sparcs
+
 	andn	%g1, %g2, %g1		! clear this bit in %g1
 	st	%g1, [%curptr + THREAD_UMASK]	! store new uwinmask
 
@@ -340,7 +353,7 @@ trap_setup_finish_up:
 C_LABEL(tsetup_sun4c_stackchk):
 	/* Done by caller: andcc %sp, 0x7, %g0 */
 	be	1f
-	sra	%sp, 29, %g1
+	sra	%sp, 29, %glob_tmp
 
 	b,a	trap_setup_user_stack_is_bolixed
 
