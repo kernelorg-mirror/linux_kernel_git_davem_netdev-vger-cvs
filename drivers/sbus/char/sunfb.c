@@ -1,4 +1,4 @@
-/* $Id: sunfb.c,v 1.9 1996-08-21 23:41:32 ecd Exp $
+/* $Id: sunfb.c,v 1.10 1996-08-29 07:38:08 ecd Exp $
  * sunfb.c: Sun generic frame buffer support.
  *
  * Copyright (C) 1995, 1996 Miguel de Icaza (miguel@nuclecu.unam.mx)
@@ -91,13 +91,10 @@ fb_ioctl (struct inode *inode, struct file *file, uint cmd, unsigned long arg)
 			fba->emu_types [i] = fb->emulations [i];
 		break;
 	}
-	case FBIOSATTR: {
-		struct fbsattr *fbs = (struct fbsattr *) arg;
-		
+	case FBIOSATTR:
 		i = verify_area (VERIFY_READ, (void *) arg, sizeof (struct fbsattr));
 		if (i) return i;
 		return -EINVAL;
-	}
 	case FBIOSVIDEO:
 		i = verify_area(VERIFY_READ, (void *)arg, sizeof(int));
 		if (i) return i;
@@ -215,7 +212,7 @@ fb_close (struct inode * inode, struct file *filp)
 		sun_clear_screen ();
 	cursor.set    = FB_CUR_SETCUR;
 	cursor.enable = 0;
-
+	
 	/* Reset the driver */
 	if (fb->reset)
 		fb->reset(fb);
@@ -234,21 +231,19 @@ fb_mmap (struct inode *inode, struct file *file, struct vm_area_struct *vma)
 
 	if (minor >= FRAME_BUFFERS)
 		return -ENXIO;
-	/* FIXME: the fg_console below should actually be the
-	 * console on which the invoking process is running
-	 */
-	if (vt_cons [fg_console]->vc_mode == KD_GRAPHICS)
-		return -ENXIO;
+
 	fb = &fbinfo [minor];
-	fb->vtconsole = fg_console;
 
 	if (fb->mmap){
 		int v;
 		
 		v = (*fb->mmap)(inode, file, vma, fb->base, fb);
 		if (v) return v;
-		fb->mmaped = 1;
-		vt_cons [fg_console]->vc_mode = KD_GRAPHICS;
+		if (!fb->mmaped) {
+			fb->mmaped = 1;
+			fb->vtconsole = fg_console;
+			vt_cons [fg_console]->vc_mode = KD_GRAPHICS;
+		}
 		return 0;
 	} else
 		return -ENXIO;

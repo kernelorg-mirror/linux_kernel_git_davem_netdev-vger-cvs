@@ -1,4 +1,4 @@
-/* $Id: fb.h,v 1.12 1996-08-21 23:41:19 ecd Exp $
+/* $Id: fb.h,v 1.13 1996-08-29 07:38:02 ecd Exp $
  * fb.h: contains the definitions of the structures that various sun
  *       frame buffer can use to do console driver stuff.
  *
@@ -50,13 +50,11 @@ struct tcx_info {
 	struct tcx_tec *tec;
 	struct tcx_thc *thc;
 	struct cg6_cursor cursor; /* cursor control */
-	void *tcx_vaddrs[13];
+	void *tcx_cplane;
 	int tcx_sizes[13];
 	long tcx_offsets[13];
 	int lowdepth;
 	int hw_cursor;
-	int tcx_io;
-	uint tcx_base;
 };
 
 struct bwtwo_info {
@@ -115,6 +113,7 @@ typedef struct fbinfo {
 	int    (*ioctl)(struct inode *, struct file *, uint, unsigned long,
 			struct fbinfo *);
 	void   (*reset)(struct fbinfo *fb);
+	void   (*switch_from_graph)(void);
 } fbinfo_t;
 
 extern fbinfo_t fbinfo [];

@@ -1,4 +1,4 @@
-/* $Id: tcx.c,v 1.1 1996-08-21 23:41:34 ecd Exp $
+/* $Id: tcx.c,v 1.2 1996-08-29 07:38:10 ecd Exp $
  * tcx.c: SUNW,tcx 24/8bit frame buffer driver
  *
  * Copyright (C) 1996 Jakub Jelinek (jj@sunsite.mff.cuni.cz)
@@ -82,6 +82,25 @@ tcx_restore_palette (fbinfo_t *fbinfo)
 	bt->color_map = 0xffffffff;
 }
 
+static void
+tcx_set_control_plane (fbinfo_t *fb, void *ptr)
+{
+	register uint *p = (uint *)ptr, *pend;
+	
+	for (pend = p + fb->type.fb_width * fb->type.fb_height; p < pend; p++)
+		*p &= 0xffffff;
+}
+
+static void
+tcx_switch_from_graph (void)
+{
+	fbinfo_t *fb = &(fbinfo [0]);
+
+	/* Reset control plane to 8bit mode if necessary */
+	if (fb->info.tcx.tcx_cplane)
+		tcx_set_control_plane (fb, (void *)fb->info.tcx.tcx_cplane);
+}
+
 /* Ugh: X wants to mmap a bunch of cute stuff at the same time :-( */
 /* So, we just mmap the things that are being asked for */
 static int
@@ -124,13 +143,8 @@ tcx_mmap (struct inode *inode, struct file *file, struct vm_area_struct *vma,
 			map_size = 0;
 			for (i = 0; i < 13; i++)
 				if (offsets [i] == vma->vm_offset+page) {
-					if ((map_size = fb->info.tcx.tcx_sizes [i])) {
-						if (!fb->info.tcx.tcx_vaddrs [i]) {
-							fb->info.tcx.tcx_vaddrs [i] = sparc_alloc_io ((void *) fb->info.tcx.tcx_offsets [i], 0,
-								map_size,"tcx_unspecified", fb->info.tcx.tcx_io, 0);
-						}
-						map_offset = get_phys ((uint)fb->info.tcx.tcx_vaddrs [i]);
-					}
+					if ((map_size = fb->info.tcx.tcx_sizes [i]))
+						map_offset = fb->info.tcx.tcx_offsets [i];
 					break;
 				}
 			break;
@@ -144,6 +158,8 @@ tcx_mmap (struct inode *inode, struct file *file, struct vm_area_struct *vma,
 					 map_size, vma->vm_page_prot,
 					 fb->space);
 		if (r) return -EAGAIN;
+		if (vma->vm_offset+page == TCX_CONTROLPLANE)
+			fb->info.tcx.tcx_cplane = (void *)(vma->vm_start+page);
 		page += map_size;
 	}
         vma->vm_inode = inode;
@@ -362,6 +378,10 @@ tcx_reset (fbinfo_t *fb)
 	/* Hide the cursor. */
 	tcx->thc->thc_cursxy = ((65536-32) << 16) | (65536-32);
 	tcx_cursor_shown = 0;
+	
+	/* Reset control plane to 8bit mode if necessary */
+	if (fb->info.tcx.tcx_cplane)
+		tcx_set_control_plane (fb, (void *)fb->info.tcx.tcx_cplane);
 
 	/* Turn off stuff in the Transform Engine. */
 	tcx->tec->tec_matrix = 0;
@@ -374,7 +394,7 @@ tcx_reset (fbinfo_t *fb)
 }
 
 void
-tcx_setup (fbinfo_t *fb, int slot, int node, uint tcx, int tcx_io, struct linux_sbus_device *sbdp)
+tcx_setup (fbinfo_t *fb, int slot, int node, uint tcx, struct linux_sbus_device *sbdp)
 {
 	struct tcx_info *tcxinfo;
 	int i;
@@ -391,25 +411,25 @@ tcx_setup (fbinfo_t *fb, int slot, int node, uint tcx, int tcx_io, struct linux_
 	fb->unblank = tcx_unblank;
 	fb->emulations [1] = FBTYPE_SUN3COLOR;
 	fb->emulations [2] = FBTYPE_MEMCOLOR;
+	fb->switch_from_graph = tcx_switch_from_graph;
 	
 	tcxinfo = (struct tcx_info *) &fb->info.tcx;
 	
 	memset (tcxinfo, 0, sizeof(struct tcx_info));
 	
-	tcxinfo->tcx_io = tcx_io;
 	for (i = 0; i < 13; i++)
 		tcxinfo->tcx_offsets [i] = (long)(sbdp->reg_addrs [i].phys_addr);
 		
 	/* Map the hardware registers */
 	tcxinfo->bt = sparc_alloc_io ((void *) tcxinfo->tcx_offsets [TCX_BROOKTREE_OFFSET], 0,
-		 sizeof (struct bt_regs),"tcx_dac", tcx_io, 0);
+		 sizeof (struct bt_regs),"tcx_dac", fb->space, 0);
 	tcxinfo->thc = sparc_alloc_io ((void *) tcxinfo->tcx_offsets [TCX_THC_OFFSET], 0,
-		 sizeof (struct tcx_thc), "tcx_thc", tcx_io, 0);
+		 sizeof (struct tcx_thc), "tcx_thc", fb->space, 0);
 	tcxinfo->tec = sparc_alloc_io ((void *) tcxinfo->tcx_offsets [TCX_TEC_OFFSET], 0,
-		 sizeof (struct tcx_tec), "tcx_tec", tcx_io, 0);
+		 sizeof (struct tcx_tec), "tcx_tec", fb->space, 0);
 	if (!fb->base){
 		fb->base = (uint) sparc_alloc_io ((void *) tcxinfo->tcx_offsets [TCX_RAM8BIT_OFFSET], 0,
-                    fb->type.fb_size, "tcx_ram", tcx_io, 0);
+                    fb->type.fb_size, "tcx_ram", fb->space, 0);
 	}
 	
 	if (prom_getbool (node, "hw-cursor"))
@@ -451,10 +471,11 @@ tcx_setup (fbinfo_t *fb, int slot, int node, uint tcx, int tcx_io, struct linux_
 	tcxinfo->bt->addr = 0x07 << 24;
 	tcxinfo->bt->control = 0x00 << 24;
 
-	printk("Rev %d.%d\n",
+	printk("Rev %d.%d %s\n",
 		(tcxinfo->thc->thc_rev >> TCX_THC_REV_REV_SHIFT) & TCX_THC_REV_REV_MASK,
-		(tcxinfo->thc->thc_rev >> TCX_THC_REV_MINREV_SHIFT) & TCX_THC_REV_MINREV_MASK);
-
+		(tcxinfo->thc->thc_rev >> TCX_THC_REV_MINREV_SHIFT) & TCX_THC_REV_MINREV_MASK,
+		tcxinfo->lowdepth ? "8-bit only" : "24-bit depth");
+	
 	/* Reset the tcx */
 	tcx_reset(fb);
 	

@@ -91,7 +91,7 @@ extern cg3_setup (fbinfo_t *, int, uint, int);
 extern cg6_setup (fbinfo_t *, int, uint, int);
 extern cg14_setup (fbinfo_t *, int, uint, int, int);
 extern bwtwo_setup (fbinfo_t *, int, uint, int);
-extern tcx_setup (fbinfo_t *, int, int, uint, int, struct linux_sbus_device *);
+extern tcx_setup (fbinfo_t *, int, int, uint, struct linux_sbus_device *);
 
 #define cmapsz 8192
 
@@ -524,7 +524,7 @@ sun_clear_margin(void)
 {
 	int h, he, i;
 	unsigned char *p;
-	
+
 	memset (con_fb_base, 
 		(con_depth == 1) ? ~(0) : (0), skip_bytes - x_margin);
 	memset (con_fb_base + chars_per_line * con_height - skip_bytes + x_margin,
@@ -538,6 +538,8 @@ sun_clear_margin(void)
 		for (p = con_fb_base + skip_bytes - x_margin, h = 0; h <= he; p += chars_per_line, h++)
 			memset (p, 0, i);
 	}
+	if (fbinfo [0].switch_from_graph)
+		(*fbinfo [0].switch_from_graph)();
 }
 
 /*
@@ -875,7 +877,7 @@ sparc_console_probe(void)
 #endif
 #ifdef SUN_FB_TCX
 	case FBTYPE_TCXCOLOR:
-		tcx_setup (&fbinfo [0], 0, con_node, fbbase, fbiospace, sbdp);
+		tcx_setup (&fbinfo [0], 0, con_node, fbbase, sbdp);
 		break;
 #endif
 #ifdef SUN_FB_CGSIX
