@@ -1,4 +1,4 @@
-/* $Id: openpromfs.c,v 1.29 1998-07-25 17:27:18 ecd Exp $
+/* $Id: openpromfs.c,v 1.30 1998-07-25 18:02:56 ecd Exp $
  * openpromfs.c: /proc/openprom handling routines
  *
  * Copyright (C) 1996-1998 Jakub Jelinek  (jj@sunsite.mff.cuni.cz)
@@ -268,21 +268,21 @@ static ssize_t property_read(struct file *filp, char *buf,
 	} else if (op->flag & OPP_HEXSTRING) {
 		char buffer[2];
 
-		if (k & 1) {
+		if ((k < i - 1) && (k & 1)) {
 			sprintf (buffer, "%02x", *(op->value + (k >> 1)));
 			__put_user(buffer[1], &buf[k++ - filp->f_pos]);
 			count--;
 		}
 
-		for (; k < i - 1; k += 2) {
+		for (; (count > 1) && (k < i - 1); k += 2) {
 			sprintf (buffer, "%02x", *(op->value + (k >> 1)));
 			copy_to_user (buf + k - filp->f_pos, buffer, 2);
 			count -= 2;
 		}
 
-		if (count) {
+		if (count && (k < i - 1)) {
 			sprintf (buffer, "%02x", *(op->value + (k >> 1)));
-			__put_user(buffer[1], &buf[k++ - filp->f_pos]);
+			__put_user(buffer[0], &buf[k++ - filp->f_pos]);
 			count--;
 		}
 
