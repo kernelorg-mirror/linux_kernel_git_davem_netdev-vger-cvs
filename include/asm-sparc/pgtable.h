@@ -7,6 +7,8 @@
  *  Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
  */
 
+#include <linux/mm.h>
+
 #define PAGE_TABLE_SIZE 0x100   /* 64 entries, 4 bytes a piece */
 
 /* PMD_SHIFT determines the size of the area a second-level page table can map */
@@ -411,7 +413,7 @@ extern inline void pgd_free(pgd_t *pgd)
 
 extern inline pgd_t *pgd_alloc(void)
 {
-  return (pgd_t *) __get_free_pages(GFP_KERNEL,2);
+  return (pgd_t *) __get_free_pages(GFP_KERNEL, 2);
 }
 
 extern int invalid_segment;
