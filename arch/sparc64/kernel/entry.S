@@ -1,4 +1,4 @@
-/* $Id: entry.S,v 1.23 1997-05-21 12:02:48 jj Exp $
+/* $Id: entry.S,v 1.24 1997-05-23 11:28:05 jj Exp $
  * arch/sparc64/kernel/entry.S:  Sparc64 trap low-level entry points.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -52,6 +52,10 @@ sparc64_dtlb_prot_catch:
 	b,a,pt	%xcc, 1f
 
 sparc64_dtlb_refbit_catch:
+	sethi	_PAGE_PRESENT, %g4
+	andcc	%g5, %g4, %g0		! XXX: Should not this be test for _PAGE_READ as well???
+	bne,a,pt %xcc, 2f
+	 mov	1, %g4
 	wr	%g0, ASI_DMMU, %asi
 	rdpr	%pstate, %g1
 	wrpr	%g1, PSTATE_AG|PSTATE_MG, %pstate
@@ -75,6 +79,10 @@ sparc64_dtlb_refbit_catch:
 	ba,a,pt	%xcc, rtrap
 
 sparc64_itlb_refbit_catch:
+	sethi	_PAGE_PRESENT, %g4
+	andcc	%g5, %g4, %g0				! XXX: Should not this be test for _PAGE_READ as well???
+	bne,a,pt %xcc, 3f
+	 mov	1, %g4
 	rdpr	%pstate, %g1
 	wrpr	%g1, PSTATE_AG|PSTATE_MG, %pstate
 	ba,pt	%xcc, etrap
@@ -88,6 +96,22 @@ sparc64_itlb_refbit_catch:
 	call	do_sparc64_fault
 	 add	%sp, STACK_BIAS + REGWIN_SZ, %o0	! pt_regs ptr
 	ba,a,pt	%xcc, rtrap
+
+2:
+	sllx	%g4, 63, %g4				! _PAGE_VALID
+	or	%g5, _PAGE_ACCESSED, %g5
+	or	%g5, %g4, %g5
+	stxa	%g5, [%g3 + %g1] ASI_PHYS_USE_EC	! store new PTE
+	stxa	%g5, [%g0] ASI_DTLB_DATA_IN		! TLB load
+	retry
+
+3:
+	sllx	%g4, 63, %g4				! _PAGE_VALID
+	or	%g5, _PAGE_ACCESSED, %g5
+	or	%g5, %g4, %g5
+	stxa	%g5, [%g3 + %g1] ASI_PHYS_USE_EC	! store new PTE
+	stxa	%g5, [%g0] ASI_ITLB_DATA_IN		! TLB load
+	retry
 
 	/* Note check out head.h, this code isn't even used for UP,
 	 * for SMP things will be different.  In particular the data
