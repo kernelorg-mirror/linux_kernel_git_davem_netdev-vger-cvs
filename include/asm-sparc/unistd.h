@@ -298,7 +298,7 @@ __asm__ volatile ("or %%g0, %0, %%g1\n\t" \
 		  "or %%g0, %2, %%o1\n\t" \
 		  "t 0x10\n\t" \
 		  "or %%g0, %%o0, %0\n\t" \
-		  : "=r" (__res), "=r" ((long)(arg1)), "=r" ((long)(args)) \
+		  : "=r" (__res), "=r" ((long)(arg1)), "=r" ((long)(arg2)) \
 		  : "0" (__NR_##name),"1" ((long)(arg1)),"2" ((long)(arg2)) \
 		  : "g1", "o0", "o1"); \
 if (__res >= 0) \
