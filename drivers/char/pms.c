@@ -1040,7 +1040,7 @@ int init_module(void)
 	pms_device.width=320;
 	pms_swsense(75);
 	pms_resolution(320,240);
-	return video_register_device((struct video_device *)&pms_device);
+	return video_register_device((struct video_device *)&pms_device, VFL_TYPE_GRABBER);
 }
 
 void cleanup_module(void)

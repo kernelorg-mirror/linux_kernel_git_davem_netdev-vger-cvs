@@ -333,10 +333,10 @@ else
 endif
 
 ifeq ($(CONFIG_VIDEO_BT848),y)
-L_OBJS += bttv.o
+L_OBJS += bttv.o i2c.o msp3400.o tuner.o videodev.o
 else
   ifeq ($(CONFIG_VIDEO_BT848),m)
-    M_OBJS += bttv.o
+    M_OBJS += bttv.o i2c.o msp3400.o tuner.o videodev.o
   endif
 endif
 
