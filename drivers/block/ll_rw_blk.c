@@ -886,3 +886,5 @@ __initfunc(int blk_dev_init(void))
 };
 
 EXPORT_SYMBOL(io_request_lock);
+EXPORT_SYMBOL(end_that_request_first);
+EXPORT_SYMBOL(end_that_request_last);
