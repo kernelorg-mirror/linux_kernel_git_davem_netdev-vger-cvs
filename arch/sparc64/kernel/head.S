@@ -1,4 +1,4 @@
-/* $Id: head.S,v 1.18 1997-03-19 17:22:43 jj Exp $
+/* $Id: head.S,v 1.19 1997-03-21 12:33:27 jj Exp $
  * head.S: Initial boot code for the Sparc64 port of Linux.
  *
  * Copyright (C) 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -208,8 +208,8 @@ sun4u_init:
 	blu,pt	%xcc, 1b
 	 add	%l0, %g4, %o0
 
-	/* Now clear empty_zero_page for the sake of MMU tricks */
-	call	bzero_1page
+	/* Now clear empty_zero_page and kernel_pgd for the sake of MMU tricks */
+	call	bzero_2page
 	 mov	%g4, %o0
 
 	mov	%l6, %o1			! OpenPROM stack
@@ -223,7 +223,6 @@ sun4u_init:
 
 	.globl	setup_tba
 setup_tba:
-	mov	%g4, %o1
 	sethi	%hi(sparc64_ttable_tl0), %g5
 	add	%g5, %g4, %g5
 	wrpr	%g5, %tba
@@ -238,10 +237,10 @@ setup_tba:
 	or	%g6, (_PAGE_CP | _PAGE_CV | _PAGE_P | _PAGE_W | _PAGE_G), %g6
 	sethi	%hi(swapper_pg_dir), %g7
 	or	%g7, %lo(swapper_pg_dir), %g7
-	add	%g7, %o1, %g7
 	andn	%o0, PSTATE_IE, %o0
 	wrpr	%g0, %g0, %wstate
 	wrpr	%o0, %g0, %pstate
+	membar	#Sync
 	retl
 	 nop
 

@@ -1,8 +1,9 @@
-/* $Id: itlb_miss.S,v 1.5 1997-02-25 20:00:05 jj Exp $
+/* $Id: itlb_miss.S,v 1.6 1997-03-21 12:33:31 jj Exp $
  * itlb_miss.S:	Instruction TLB miss code, this is included directly
  *              into the trap table.
  *
  * Copyright (C) 1996 David S. Miller (davem@caip.rutgers.edu)
+ * Copyright (C) 1997 Jakub Jelinek (jj@sunsite.mff.cuni.cz)
  */
 
 	/* We are in the MMU globals, %g7 contains the physical
@@ -47,25 +48,26 @@
 
 	/* I-cache line 0 */
 	ldxa		[%g0] ASI_IMMU, %g1		! grab Tag Target
+	sllx		%g1, 22, %g4			! mask off context
+	sethi		%hi(kernel_pgd), %g5		! if kernel
+	movrgez		%g4, %g7, %g5			! if not
 	srlx		%g1, 8, %g3			! put high vaddr bits in place
 	and		%g3, %g2, %g3			! get offset
-	ldxa		[%g7 + %g3] ASI_PHYS_USE_EC, %g5! load pgd
+	ldxa		[%g5 + %g3] ASI_PHYS_USE_EC, %g5! load pgd
 	sllx		%g1, 2, %g4			! begin pmd_offset formation
+	/* I-cache line 1 */
 	and		%g4, %g2, %g3			! and now mask it
 	ldxa		[%g5 + %g3] ASI_PHYS_USE_EC, %g4! load pmd
 	ldxa		[%g0] ASI_IMMU_TSB_8KB_PTR, %g1	! get 8KB pointer bits
-	/* I-cache line 1 */
 	srlx		%g1, 1, %g1			! shift right to get pte_offset
 	ldxa		[%g4 + %g1] ASI_PHYS_USE_EC, %g2! load pte
 	brlz,a,pt	%g2, 1f				! is valid bit clear?
 	 stxa		%g2, [%g0] ASI_ITLB_DATA_IN	! nope, load TTE into ITLB
 
 	ba,a,pt		%xcc, sparc64_itlb_refbit_catch	! longer processing needed
+	/* I-cache line 2 */
 1:
 	retry						! return from trap
-
-	nop; nop;
-	/* I-cache line 2 */
-	nop; nop; nop; nop; nop; nop; nop; nop;
+	nop; nop; nop; nop; nop; nop; nop;
 	/* I-cache line 3 */
 	nop; nop; nop; nop; nop; nop; nop; nop;

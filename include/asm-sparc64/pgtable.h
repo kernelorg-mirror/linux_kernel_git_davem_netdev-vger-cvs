@@ -1,4 +1,4 @@
-/* $Id: pgtable.h,v 1.14 1997-03-19 17:27:31 jj Exp $
+/* $Id: pgtable.h,v 1.15 1997-03-21 12:33:43 jj Exp $
  * pgtable.h: SpitFire page table operations.
  *
  * Copyright 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -94,7 +94,7 @@
 #define PAGE_SHARED	__pgprot (_PAGE_VALID | _PAGE_CACHE | __ACCESS_BITS | _PAGE_W | _PAGE_WRITE)
 #define PAGE_COPY	__pgprot (_PAGE_VALID | _PAGE_CACHE | __ACCESS_BITS)
 #define PAGE_READONLY	__pgprot (_PAGE_VALID | _PAGE_CACHE | __ACCESS_BITS)
-#define PAGE_KERNEL	__pgprot (_PAGE_VALID | _PAGE_CACHE | __PRIV_BITS | __ACCESS_BITS | __DIRTY_BITS)
+#define PAGE_KERNEL	__pgprot (_PAGE_VALID | _PAGE_CACHE | __PRIV_BITS | __ACCESS_BITS | __DIRTY_BITS | _PAGE_G)
 #define PAGE_INVALID	__pgprot (0)
 
 #define _PFN_MASK	_PAGE_PADDR
@@ -396,9 +396,11 @@ extern inline void SET_PAGE_DIR(struct task_struct *tsk, pgd_t *pgdir)
 	}
 }
 
+extern pgd_t kernel_pgd;
+
 /* to find an entry in a page-table-directory. */
 extern inline pgd_t *pgd_offset(struct mm_struct *mm, unsigned long address)
-{ return mm->pgd + ((address >> PGDIR_SHIFT) & (PTRS_PER_PAGE - 1)); }
+{ return ((address & KERNBASE) ? (&kernel_pgd) : mm->pgd) + ((address >> PGDIR_SHIFT) & (PTRS_PER_PAGE - 1)); }
 
 /* to find an entry in a kernel page-table-directory */
 #define pgd_offset_k(address) pgd_offset(&init_mm, address)

@@ -1,4 +1,4 @@
-/*  $Id: init.c,v 1.6 1997-03-20 15:33:21 jj Exp $
+/*  $Id: init.c,v 1.7 1997-03-21 12:33:34 jj Exp $
  *  arch/sparc64/mm/init.c
  *
  *  Copyright (C) 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -210,9 +210,11 @@ void sparc_ultra_dump_itlb(void)
         int slot;
 
         prom_printf ("Contents of itlb:\n");
-        for (slot = 0; slot < 64; slot++)
-        	prom_printf ("%2x Tag:	%016lx Data: %016lx\n", slot, 
-        		spitfire_get_itlb_tag(slot), spitfire_get_itlb_data(slot));
+        for (slot = 0; slot < 64; slot+=2) {
+        	prom_printf ("%2x:%016lx,%016lx    %2x:%016lx,%016lx\n", 
+        		slot, spitfire_get_itlb_tag(slot), spitfire_get_itlb_data(slot),
+        		slot+1, spitfire_get_itlb_tag(slot+1), spitfire_get_itlb_data(slot+1));
+        }
 }
 
 void sparc_ultra_dump_dtlb(void)
@@ -220,9 +222,11 @@ void sparc_ultra_dump_dtlb(void)
         int slot;
 
         prom_printf ("Contents of dtlb:\n");
-        for (slot = 0; slot < 64; slot++)
-        	prom_printf ("%2x Tag:	%016lx Data: %016lx\n", slot, 
-        		spitfire_get_dtlb_tag(slot), spitfire_get_dtlb_data(slot));
+        for (slot = 0; slot < 64; slot+=2) {
+        	prom_printf ("%2x:%016lx,%016lx    %2x:%016lx,%016lx\n", 
+        		slot, spitfire_get_dtlb_tag(slot), spitfire_get_dtlb_data(slot),
+        		slot+1, spitfire_get_dtlb_tag(slot+1), spitfire_get_dtlb_data(slot+1));
+        }
 }
 
 /* paging_init() sets up the page tables */
@@ -239,39 +243,29 @@ paging_init(unsigned long start_mem, unsigned long end_mem))
 	allocate_ptable_skeleton(DVMA_VADDR, DVMA_VADDR + 0x4000000);
 	inherit_prom_mappings();
 	allocate_ptable_skeleton(0, 0x8000 + PAGE_SIZE);
+	/* The PROM interface page should not be global, that's why the strange stuff here */
 	set_pte (pte_offset(pmd_offset(pgd_offset(init_task.mm, 0x8000), 0x8000), 0x8000),
-		 mk_pte ((unsigned long)&__p1275_loc, PAGE_KERNEL));
-/* FIXME: Just a test */		 
+		 mk_pte ((unsigned long)&__p1275_loc, __pgprot(pgprot_val(PAGE_KERNEL)&~_PAGE_G)));
+#ifdef DEBUG
 	allocate_ptable_skeleton(0xe0000000, 0xe0008000);
 	set_pte (pte_offset(pmd_offset(pgd_offset(init_task.mm, 0xe0000000), 0xe0000000), 0xe0000000),
 		 mk_pte_phys (0x8000, PAGE_KERNEL));
-/* FIXME: End of test */		 
+	allocate_ptable_skeleton(0xfffffd00e0000000, 0xfffffd00e0008000);
+	set_pte (pte_offset(pmd_offset(pgd_offset(init_task.mm, 0xfffffd00e0000000), 0xfffffd00e0000000), 0xfffffd00e0000000),
+		 mk_pte_phys (0xe000, PAGE_KERNEL));
+#endif		 
 	setup_tba ();
 	start_mem = PAGE_ALIGN(mempool);
-{
-long i;
-prom_printf ("after setup_tba () %016lx\n", start_mem);
-for (i = 0; i < 0x10000000; i++);
-__asm__ __volatile__ ("save %%sp, -0x100, %%sp; save %%sp, -0x100, %%sp; save %%sp, -0x100, %%sp; save %%sp, -0x100, %%sp; save %%sp, -0x100, %%sp; save %%sp, -0x100, %%sp; save %%sp, -0x100, %%sp; save %%sp, -0x100, %%sp;
-		       save %%sp, -0x100, %%sp; save %%sp, -0x100, %%sp; save %%sp, -0x100, %%sp; save %%sp, -0x100, %%sp; save %%sp, -0x100, %%sp; save %%sp, -0x100, %%sp; save %%sp, -0x100, %%sp; save %%sp, -0x100, %%sp;
-		       restore; restore; restore; restore; restore; restore; restore; restore;
-		       restore; restore; restore; restore; restore; restore; restore; restore" : : : "memory");
-prom_printf ("save/restore test succeeded\n");
-for (i = 0; i < 0x10000000; i++);
+#ifdef DEBUG
 prom_printf ("byte at 0xfffff80000080000 is %d\n", *(char *)(0xfffff80000080000));
-for (i = 0; i < 0x10000000; i++);
 prom_printf ("byte at 0x0000000000008000 is %d\n", *(char *)(0x0000000000008000));
-for (i = 0; i < 0x10000000; i++);
 prom_printf ("byte at 0x00000000e0000000 is %d\n", *(char *)(0x00000000e0000000));
-for (i = 0; i < 0x10000000; i++);
 prom_printf ("byte at 0xfffff80000800000 is %d\n", *(char *)(0xfffff80000800000));
-for (i = 0; i < 0x10000000; i++);
-prom_printf ("dtlb_miss test succeeded\n");
-for (i = 0; i < 0x10000000; i++);
-__asm__ __volatile__ ("t	1" : : : "memory");
-prom_printf ("trap 1 succeeded\n");
-for (i = 0; i < 0x10000000; i++);
-}
+prom_printf ("byte at 0xfffffd00e0000000 is %d\n", *(char *)(0xfffffd00e0000000));
+sparc_ultra_dump_dtlb();
+prom_cmdline ();
+#endif
+	start_mem = PAGE_ALIGN(mempool);
 	return device_scan (start_mem);
 }
 
