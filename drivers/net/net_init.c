@@ -83,7 +83,7 @@ init_etherdev(struct net_device *dev, int sizeof_priv)
 
 	/* Use an existing correctly named device in Space.c:dev_base. */
 	if (dev == NULL) {
-		int alloc_size = sizeof(struct net_device) + sizeof("eth%d  ")
+		int alloc_size = sizeof(struct net_device) + IFNAMSIZ
 			+ sizeof_priv + 3;
 		struct net_device *cur_dev;
 		char pname[8];		/* Putative name for the device.  */
@@ -207,7 +207,7 @@ struct net_device *init_hippi_dev(struct net_device *dev, int sizeof_priv)
 
 	/* Use an existing correctly named device in Space.c:dev_base. */
 	if (dev == NULL) {
-		int alloc_size = sizeof(struct net_device) + sizeof("hip%d  ")
+		int alloc_size = sizeof(struct net_device) + IFNAMSIZ
 			+ sizeof_priv + 3;
 		struct net_device *cur_dev;
 		char pname[8];
@@ -540,7 +540,7 @@ struct net_device *init_trdev(struct net_device *dev, int sizeof_priv)
 
 	/* Use an existing correctly named device in Space.c:dev_base. */
 	if (dev == NULL) {
-		int alloc_size = sizeof(struct net_device) + sizeof("tr%d  ")
+		int alloc_size = sizeof(struct net_device) + IFNAMSIZ
 			+ sizeof_priv + 3;
 		struct net_device *cur_dev;
 		char pname[8];		/* Putative name for the device.  */

@@ -7,6 +7,8 @@
 #
 # Note 2! The CFLAGS definition is now in the main makefile...
 
+CFLAGS += -g	# while hacking ATM ...
+
 O_TARGET := sched.o
 
 O_OBJS	:= sch_generic.o
@@ -99,6 +101,10 @@ else
   ifeq ($(CONFIG_NET_SCH_TEQL), m)
 	M_OBJS += sch_teql.o
   endif
+endif
+
+ifeq ($(CONFIG_NET_SCH_ATM), y)
+O_OBJS += sch_atm.o
 endif
 
 ifeq ($(CONFIG_NET_CLS_U32), y)
