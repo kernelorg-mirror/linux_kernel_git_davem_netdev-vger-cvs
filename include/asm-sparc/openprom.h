@@ -228,11 +228,9 @@ struct linux_romvec {
 
 	/* v3_cpustart() will start the cpu 'whichcpu' in mmu-context
 	 * 'thiscontext' executing at address 'prog_counter'
-	 *
-	 * XXX Have to figure out what 'cancontext' means.
          */
 
-	int (*v3_cpustart)(unsigned int whichcpu, int cancontext,
+	int (*v3_cpustart)(unsigned int whichcpu, int ctxtbl_ptr,
 			   int thiscontext, char* prog_counter);
 
 	/* v3_cpustop() will cause cpu 'whichcpu' to stop executing

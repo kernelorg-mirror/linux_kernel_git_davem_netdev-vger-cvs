@@ -108,6 +108,39 @@ void prom_sync_me(void)
 	return;
 }
 
+unsigned int boot_flags;
+#define BOOTME_DEBUG  0x1
+#define BOOTME_SINGLE 0x2
+
+/* This routine does no error checking, make sure your string is sane
+ * before calling this!
+ */
+void
+boot_flags_init(char *commands)
+{
+	int i;
+	for(i=0; i<strlen(commands); i++)
+		if(commands[i]=='-')
+			switch(commands[i+1]) {
+			case 'd':
+				boot_flags |= BOOTME_DEBUG;
+				break;
+			case 's':
+				boot_flags |= BOOTME_SINGLE;
+				break;
+			case 'h':
+				printk("boot_flags_init: Found halt flag, doing so now...\n");
+				halt();
+				break;
+			default:
+				printk("boot_flags_init: Unknown boot arg (-%c)\n",
+				       commands[i+1]);
+				break;
+			};
+
+	return;
+}
+
 /* This routine will in the future do all the nasty prom stuff
  * to probe for the mmu type and its parameters, etc. This will
  * also be where SMP things happen plus the Sparc specific memory
@@ -121,13 +154,17 @@ extern char cputypval;
 char sparc_command_line[256];  /* Should be enough */
 enum sparc_cpu sparc_cpu_model;
 
+/* #define DEBUG_CMDLINE */
+
 void setup_arch(char **cmdline_p,
 	unsigned long * memory_start_p, unsigned long * memory_end_p)
 {
-	int counter;
+	int counter, segmap;
+	unsigned int vaddr, pte;
 	char *cp, *s;
 
 	/* Initialize PROM console and command line. */
+	printk("romvec->pv_romvers %d\n", romvec->pv_romvers);
 	switch(romvec->pv_romvers) {
 	case 0:
 		register_console(sparc_console_print);
@@ -140,6 +177,7 @@ void setup_arch(char **cmdline_p,
 #ifdef DEBUG_CMDLINE
 		printk("cmdline_p = %08lx *cmdline_p = %08lx\n",
 		       (unsigned long) cmdline_p, (unsigned long) *cmdline_p);
+		printk("sparc_command_line %s\n", sparc_command_line);
 #endif
 		break;
 	case 2:
@@ -153,6 +191,7 @@ void setup_arch(char **cmdline_p,
 #ifdef DEBUG_CMDLINE
 		printk("cmdline_p = %08lx *cmdline_p = %08lx\n",
 		       (unsigned long) cmdline_p, (unsigned long) *cmdline_p);
+		printk("sparc_command_line %s\n", sparc_command_line);
 #endif
 		break;
 	case 3:
@@ -169,6 +208,7 @@ void setup_arch(char **cmdline_p,
 #ifdef DEBUG_CMDLINE
 		printk("cmdline_p = %08lx *cmdline_p = %08lx\n",
 		       (unsigned long) cmdline_p, (unsigned long) *cmdline_p);
+		printk("sparc_command_line %s\n", sparc_command_line);
 #endif
 		break;
 	default:
@@ -177,13 +217,17 @@ void setup_arch(char **cmdline_p,
 		halt();
 	}
 
-	/* Synchronize with debugger if necessary */
-	if((linux_dbvec!=0) && ((*(short *)linux_dbvec) != -1)) {
+	boot_flags_init(sparc_command_line);
+
+	/* Synchronize with debugger if necessary.  Grrr, have to check
+	 * the boot flags too. ;(
+	 */
+	if((boot_flags&BOOTME_DEBUG) && (linux_dbvec!=0) && 
+	   ((*(short *)linux_dbvec) != -1)) {
 		printk("Booted under debugger. Syncing up trap table.\n");
 		/* Sync us up... */
 		(*(linux_dbvec->teach_debugger))();
 
-		printk("\nEntering debugger\n");
 		SP_ENTER_DEBUGGER;
 	}
 
@@ -221,6 +265,7 @@ void setup_arch(char **cmdline_p,
 	}
 
 	*memory_start_p = (((unsigned long) &end));
+
 	get_idprom();     /* probe_devices expects this to be done */
 	*memory_start_p = probe_devices(*memory_start_p);  /* cpu/fpu, mmu probes */
 
