@@ -1,4 +1,4 @@
-/* $Id$
+/* $Id: parport_share.c,v 1.7 1997/10/25 17:27:05 philip Exp $
  * Parallel-port resource manager code.
  * 
  * Authors: David Campbell <campbell@tirian.che.curtin.edu.au>
@@ -282,7 +282,7 @@ int parport_claim(struct pardevice *dev)
 		free_irq(dev->port->irq, dev->port);
 		request_irq(dev->port->irq, dev->irq_func ? dev->irq_func :
 			    parport_null_intr_func, SA_INTERRUPT, dev->name,
-			    dev->port);
+			    dev->private);
 	}
 
 	/* Restore control registers */
@@ -309,7 +309,7 @@ void parport_release(struct pardevice *dev)
 	if (dev->port->irq != PARPORT_IRQ_NONE) {
 		free_irq(dev->port->irq, dev->port);
 		request_irq(dev->port->irq, parport_null_intr_func,
-			    SA_INTERRUPT, dev->port->name, dev->port);
+			    SA_INTERRUPT, dev->port->name, NULL);
  	}
 
 	/* Walk the list, offering a wakeup callback to everybody other
