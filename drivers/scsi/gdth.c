@@ -23,6 +23,24 @@
  * Tested with Linux 1.2.13, ..., 2.1.61                                *
  *                                                                      *
  * $Log: gdth.c,v $
+ * Revision 1.4  1998/04/15 14:35:26  mj
+ * PCI fixes.
+ *
+ * 	- Latency timer setting is gone. Drivers needing latency timer and
+ * 	  bus mastering enable to be set should call pci_set_master().
+ *
+ * 	- pcibios_error() is gone. It wasn't SMP safe and almost nobody checks
+ * 	  the error codes anyway (I've changed the few drivers that did check
+ * 	  to write numeric error codes instead which are comparably comprehensible
+ * 	  to an ordinary user as the original messages were.)
+ *
+ * 	- ROM addresses are also read from type 1 headers.
+ *
+ * 	- Fixed offsets in CardBus header definition.
+ *
+ * More to come tomorrow (especially some kludge for device ordering problems
+ * on the PC).
+ *
  * Revision 1.3  1998/02/25 23:52:32  ecd
  * Final round of PCI device driver patches by Martin Mares.
  *
@@ -73,7 +91,7 @@
  * Initial revision
  *
  *
- * $Id: gdth.c,v 1.3 1998/02/25 23:52:32 ecd Exp $ 
+ * $Id: gdth.c,v 1.4 1998/04/15 14:35:26 mj Exp $ 
  ************************************************************************/
 
 #ifdef MODULE
@@ -102,6 +120,7 @@
 #include <asm/dma.h>
 #include <asm/system.h>
 #include <asm/io.h>
+#include <asm/spinlock.h>
 
 #if LINUX_VERSION_CODE >= 0x010300
 #include <linux/blk.h>
@@ -116,6 +135,7 @@
 
 #if LINUX_VERSION_CODE >= 0x010346
 static void gdth_interrupt(int irq,void *dev_id,struct pt_regs *regs);
+static void do_gdth_interrupt(int irq,void *dev_id,struct pt_regs *regs);
 #else
 static void gdth_interrupt(int irq,struct pt_regs *regs);
 #endif
@@ -2153,6 +2173,15 @@ static void gdth_clear_events()
 /* SCSI interface functions */
 
 #if LINUX_VERSION_CODE >= 0x010346
+static void do_gdth_interrupt(int irq, void *dev_id, struct pt_regs *regs)
+{
+    unsigned long flags;
+
+    spin_lock_irqsave(&io_request_lock, flags);
+    gdth_interrupt(irq, dev_id, regs);
+    spin_unlock_irqrestore(&io_request_lock, flags);
+}
+
 static void gdth_interrupt(int irq,void *dev_id,struct pt_regs *regs)
 #else
 static void gdth_interrupt(int irq,struct pt_regs *regs)
@@ -2757,7 +2786,7 @@ int gdth_detect(Scsi_Host_Template *shtp)
             save_flags(flags);
             cli();
 #if LINUX_VERSION_CODE >= 0x010346 
-            if (request_irq(ha->irq,gdth_interrupt,SA_INTERRUPT,"gdth",NULL))
+            if (request_irq(ha->irq,do_gdth_interrupt,SA_INTERRUPT,"gdth",NULL))
 #else
             if (request_irq(ha->irq,gdth_interrupt,SA_INTERRUPT,"gdth")) 
 #endif
@@ -2866,7 +2895,7 @@ int gdth_detect(Scsi_Host_Template *shtp)
             save_flags(flags);
             cli();
 #if LINUX_VERSION_CODE >= 0x010346 
-            if (request_irq(ha->irq,gdth_interrupt,SA_INTERRUPT,"gdth",NULL))
+            if (request_irq(ha->irq,do_gdth_interrupt,SA_INTERRUPT,"gdth",NULL))
 #else
             if (request_irq(ha->irq,gdth_interrupt,SA_INTERRUPT,"gdth")) 
 #endif
@@ -2972,7 +3001,7 @@ int gdth_detect(Scsi_Host_Template *shtp)
             save_flags(flags);
             cli();
 #if LINUX_VERSION_CODE >= 0x010346 
-            if (request_irq(ha->irq,gdth_interrupt,SA_INTERRUPT,"gdth",NULL))
+            if (request_irq(ha->irq,do_gdth_interrupt,SA_INTERRUPT,"gdth",NULL))
 #else
             if (request_irq(ha->irq,gdth_interrupt,SA_INTERRUPT,"gdth")) 
 #endif

@@ -176,6 +176,9 @@ extern void start_thread(struct pt_regs * regs, unsigned long pc, unsigned long 
 extern int (*running_in_user_mode)(void);
 #define USES_USER_TIME(regs) running_in_user_mode()
 
+#define copy_segments(nr, tsk, mm)	do { } while (0)
+#define release_segments(mm)		do { } while (0)
+
 /* Allocation and freeing of basic task resources. */
 /*
  * NOTE! The task struct and the stack go together

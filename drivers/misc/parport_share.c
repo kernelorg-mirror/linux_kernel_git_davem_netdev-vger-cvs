@@ -1,4 +1,4 @@
-/* $Id: parport_share.c,v 1.18 1998/03/25 13:35:18 alan Exp $
+/* $Id: parport_share.c,v 1.19 1998/03/27 07:00:36 davem Exp $
  * Parallel-port resource manager code.
  * 
  * Authors: David Campbell <campbell@tirian.che.curtin.edu.au>
@@ -404,6 +404,7 @@ void parport_release(struct pardevice *dev)
 {
 	struct parport *port = dev->port;
 	struct pardevice *pd;
+	unsigned long flags;
 
 	/* Make sure that dev is the current device */
 	if (port->cad != dev) {
@@ -411,7 +412,9 @@ void parport_release(struct pardevice *dev)
 		       "when not owner\n", port->name, dev->name);
 		return;
 	}
+	spin_lock_irqsave(&port->lock, flags);
 	port->cad = NULL;
+	spin_unlock_irqrestore(&port->lock, flags);
 
 	/* Save control registers */
 	port->ops->save_state(port, dev->state);
@@ -445,5 +448,26 @@ void parport_release(struct pardevice *dev)
 	for (pd = port->devices; (port->cad == NULL) && pd; pd = pd->next) {
 		if (pd->wakeup && pd != dev)
 			pd->wakeup(pd->private);
+	}
+}
+
+void parport_parse_irqs(int nports, const char *irqstr[], int irqval[])
+{
+	unsigned int i;
+	for (i = 0; i < nports && irqstr[i]; i++) {
+		if (!strncmp(irqstr[i], "auto", 4))
+			irqval[i] = PARPORT_IRQ_AUTO;
+		else if (!strncmp(irqstr[i], "none", 4))
+			irqval[i] = PARPORT_IRQ_NONE;
+		else {
+			char *ep;
+			unsigned long r = simple_strtoul(irqstr[i], &ep, 0);
+			if (ep != irqstr[i])
+				irqval[i] = r;
+			else {
+				printk("parport: bad irq specifier `%s'\n", irqstr[i]);
+				return;
+			}
+		}
 	}
 }

@@ -152,8 +152,6 @@
 #define ASIZ_task_semundo	0x00000008
 #define AOFF_task_semsleeping	0x00000390
 #define ASIZ_task_semsleeping	0x00000008
-#define AOFF_task_ldt	0x00000398
-#define ASIZ_task_ldt	0x00000008
 #define AOFF_task_tss	0x000003a0
 #define ASIZ_task_tss	0x00000490
 #define AOFF_task_fs	0x00000830
@@ -228,6 +226,8 @@
 #define ASIZ_mm_def_flags	0x00000008
 #define AOFF_mm_cpu_vm_mask	0x000000b0
 #define ASIZ_mm_cpu_vm_mask	0x00000008
+#define AOFF_mm_segments	0x000000b8
+#define ASIZ_mm_segments	0x00000008
 #define AOFF_thread_ksp	0x00000000
 #define ASIZ_thread_ksp	0x00000008
 #define AOFF_thread_kpc	0x00000008
@@ -411,8 +411,6 @@
 #define ASIZ_task_semundo	0x00000008
 #define AOFF_task_semsleeping	0x00000580
 #define ASIZ_task_semsleeping	0x00000008
-#define AOFF_task_ldt	0x00000588
-#define ASIZ_task_ldt	0x00000008
 #define AOFF_task_tss	0x00000590
 #define ASIZ_task_tss	0x00000490
 #define AOFF_task_fs	0x00000a20
@@ -487,6 +485,8 @@
 #define ASIZ_mm_def_flags	0x00000008
 #define AOFF_mm_cpu_vm_mask	0x000000b0
 #define ASIZ_mm_cpu_vm_mask	0x00000008
+#define AOFF_mm_segments	0x000000b8
+#define ASIZ_mm_segments	0x00000008
 #define AOFF_thread_ksp	0x00000000
 #define ASIZ_thread_ksp	0x00000008
 #define AOFF_thread_kpc	0x00000008

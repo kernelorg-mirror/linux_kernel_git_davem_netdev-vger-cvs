@@ -20,7 +20,7 @@
 #define _HOSTS_H
 
 /*
-    $Header: /vger/u4/cvs/linux/drivers/scsi/hosts.h,v 1.10 1998/02/23 02:46:10 davem Exp $
+    $Header: /vger/u4/cvs/linux/drivers/scsi/hosts.h,v 1.11 1998/04/12 06:23:32 davem Exp $
 */
 
 #include <linux/proc_fs.h>
@@ -107,6 +107,11 @@ typedef struct	SHT
      * the name field will be used instead.
      */
     const char *(* info)(struct Scsi_Host *);
+
+    /*
+     * ioctl interface
+     */
+    int (*ioctl)(Scsi_Device *dev, int cmd, void *arg);
 
     /*
      * The command function takes a target, a command (this is a SCSI
@@ -264,6 +269,11 @@ typedef struct	SHT
      * to use the new error handling code.
      */
     unsigned use_new_eh_code:1;
+
+    /*
+     * True for emulated SCSI host adapters (e.g. ATAPI)
+     */
+    unsigned emulated:1;
 
 } Scsi_Host_Template;
 

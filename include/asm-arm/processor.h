@@ -45,6 +45,9 @@ struct thread_struct {								\
 /* Free all resources held by a thread. */
 extern void release_thread(struct task_struct *);
 
+#define copy_segments(nr, tsk, mm)	do { } while (0)
+#define release_segments(mm)		do { } while (0)
+
 #define init_task	(init_task_union.task)
 #define init_stack	(init_task_union.stack)
 

@@ -285,6 +285,9 @@ static inline unsigned long thread_saved_pc(struct thread_struct *t)
 	return (t->regs) ? t->regs->nip : 0;
 }
 
+#define copy_segments(nr, tsk, mm)	do { } while (0)
+#define release_segments(mm)		do { } while (0)
+
 /*
  * NOTE! The task struct and the stack go together
  */
