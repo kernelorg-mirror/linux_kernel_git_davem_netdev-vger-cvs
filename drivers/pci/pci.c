@@ -1,5 +1,5 @@
 /*
- *	$Id: pci.c,v 1.76 1998/04/16 05:38:49 davem Exp $
+ *	$Id: pci.c,v 1.77 1998/04/16 07:04:47 ecd Exp $
  *
  *	PCI Bus Services
  *
@@ -327,27 +327,13 @@ __initfunc(void pci_init(void))
 }
 
 
-#ifdef CONFIG_PROC_FS
-void pci_proc_init(void)
-{
-	proc_bus_pci_init();
-#ifdef CONFIG_PCI_OLD_PROC
-	proc_old_pci_init();
-#endif
-}
-#endif
-
-
 __initfunc(void pci_setup (char *str, int *ints))
 {
-	str = pcibios_setup(str);
 	while (str) {
 		char *k = strchr(str, ',');
 		if (k)
 			*k++ = 0;
-		if (*str) {
-			if (!(str = pcibios_setup(str)) || !*str)
-				continue;
+		if (*str && (str = pcibios_setup(str)) && *str) {
 			if (!strcmp(str, "reverse"))
 				pci_reverse = 1;
 			else printk(KERN_ERR "PCI: Unknown option `%s'\n", str);

@@ -1,5 +1,5 @@
 /*
- *	$Id: proc.c,v 1.8 1998/03/12 14:32:51 mj Exp $
+ *	$Id: proc.c,v 1.9 1998/04/10 12:29:51 ecd Exp $
  *
  *	Procfs interface for the PCI bus.
  *
@@ -305,7 +305,7 @@ __initfunc(void proc_bus_pci_add(struct pci_bus *bus, struct proc_dir_entry *pro
 	}
 }
 
-__initfunc(void proc_bus_pci_init(void))
+__initfunc(void pci_proc_init(void))
 {
 	struct proc_dir_entry *proc_pci;
 
@@ -314,4 +314,8 @@ __initfunc(void proc_bus_pci_init(void))
 	proc_pci = create_proc_entry("pci", S_IFDIR, proc_bus);
 	proc_register(proc_pci, &proc_pci_devices);
 	proc_bus_pci_add(&pci_root, proc_pci);
+
+#ifdef CONFIG_PCI_OLD_PROC
+	proc_old_pci_init();
+#endif
 }
