@@ -1,4 +1,4 @@
-/* $Id: head.S,v 1.79 1997-03-04 16:26:31 jj Exp $
+/* $Id: head.S,v 1.80 1997-04-15 09:00:55 davem Exp $
  * head.S: The initial boot code for the Sparc port of Linux.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -517,6 +517,10 @@ copy_prom_lvl14:
 		ldd	[%g3+8], %g4
 		std	%g4, [%g1+8]
 #endif
+#ifndef __SMP__
+		/* Don't do this for SMP as we use the level 14 ticker
+		 * for processe statistics and thread scheduling.
+		 */
 		rd	%tbr, %g1
 		andn	%g1, 0xfff, %g1		! proms trap table base
 		or	%g0, (0x1e<<4), %g2	! offset to lvl14 intr
@@ -527,6 +531,7 @@ copy_prom_lvl14:
 		std	%g4, [%g3]
 		ldd	[%g2 + 0x8], %g4
 		std	%g4, [%g3 + 0x8]	! Copy proms handler
+#endif
 
 /* Must determine whether we are on a sun4c MMU, SRMMU, or SUN4/400 MUTANT
  * MMU so we can remap ourselves properly.  DON'T TOUCH %l0 thru %l5 in these

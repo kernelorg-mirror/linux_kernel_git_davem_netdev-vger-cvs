@@ -1,10 +1,11 @@
-/* $Id: parport_probe.c,v 1.1.2.9 1997/03/29 21:08:16 phil Exp $ 
+/* $Id: parport_probe.c,v 1.1 1997/04/11 08:56:41 davem Exp $ 
  * Parallel port device probing code
  * 
  * Authors:    Carsten Gross, carsten@sol.wohnheim.uni-ulm.de
  *             Philip Blundell <Philip.Blundell@pobox.com>
  */
 
+#include <linux/tasks.h>
 #include <asm/io.h>
 #include <asm/dma.h>
 
@@ -20,7 +21,6 @@
 #include <linux/lp.h>
 
 #include <asm/uaccess.h>
-
 #undef DEBUG_PROBE
 
 static inline int read_nibble(struct parport *port) 

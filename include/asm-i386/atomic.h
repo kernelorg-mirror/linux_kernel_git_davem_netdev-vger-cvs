@@ -28,7 +28,7 @@ typedef struct { int counter; } atomic_t;
 #define ATOMIC_INIT	{ 0 }
 
 #define atomic_read(v)		((v)->counter)
-#define atomic_set(v)		(((v)->counter) = i)
+#define atomic_set(v,i)		(((v)->counter) = (i))
 
 static __inline__ void atomic_add(int i, volatile atomic_t *v)
 {

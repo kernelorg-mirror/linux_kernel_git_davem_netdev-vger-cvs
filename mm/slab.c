@@ -18,7 +18,6 @@
 #include	<linux/interrupt.h>
 #include	<asm/system.h>
 #include	<asm/cache.h>
-#include	<asm/hardirq.h>
 
 /* SLAB_MGMT_CHECKS	- define to enable extra checks in
  *                        kmem_cache_[create|destroy|shrink].

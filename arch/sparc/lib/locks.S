@@ -1,4 +1,4 @@
-/* $Id: locks.S,v 1.9 1997-04-14 05:38:41 davem Exp $
+/* $Id: locks.S,v 1.10 1997-04-15 09:01:16 davem Exp $
  * locks.S: SMP low-level lock primitives on Sparc.
  *
  * Copyright (C) 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -7,6 +7,7 @@
 #include <asm/cprefix.h>
 #include <asm/ptrace.h>
 #include <asm/psr.h>
+#include <asm/smp.h>
 #include <asm/spinlock.h>
 
 	.text
@@ -19,8 +20,8 @@
 	 * itself in %g1, %g4 must be restored into %o7 when we return,
 	 * and the caller wants us to return to him at three instructions
 	 * previous to the call instruction which got us here.  See how
-	 * this is used in asm-sparc/smp_lock.h if what I just said
-	 * confuses you to no end.
+	 * this is used in asm/smp_lock.h and asm/spinlock.h if what I
+	 * just said confuses you to no end.
 	 */
 	.globl	___spinlock_waitfor
 ___spinlock_waitfor:
@@ -80,9 +81,6 @@ ___lock_reaquire_kernel:
 	nop; nop; nop
 	jmpl	%o7 + 0x8, %g0
 	 mov	%g4, %o7
-
-#undef NO_PROC_ID
-#define NO_PROC_ID	0xff
 
 	.globl	___unlock_kernel
 ___unlock_kernel:

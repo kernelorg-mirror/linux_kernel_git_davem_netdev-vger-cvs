@@ -36,7 +36,6 @@
 #include <linux/config.h>
 #include <asm/system.h>
 #include <asm/io.h>
-#include <asm/hardirq.h>
 
 #define MAJOR_NR SCSI_CDROM_MAJOR
 #include <linux/blk.h>

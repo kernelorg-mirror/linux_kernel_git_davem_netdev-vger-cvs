@@ -24,7 +24,6 @@
 #include <asm/uaccess.h>
 #include <asm/pgtable.h>
 #include <asm/mmu_context.h>
-#include <asm/hardirq.h>
 
 extern void sem_exit (void);
 extern void acct_process (long exitcode);

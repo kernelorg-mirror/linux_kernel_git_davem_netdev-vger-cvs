@@ -53,7 +53,6 @@ extern void timer_interrupt(struct pt_regs * regs);
  */
 static unsigned long irq_mask = ~0UL;
 
-
 /*
  * Update the hardware with the irq mask passed in MASK.  The function
  * exploits the fact that it is known that only bit IRQ has changed.

@@ -20,7 +20,6 @@
 
 #include <asm/system.h>
 #include <asm/dma.h>
-#include <asm/hardirq.h>
 
 /* Define this if you want slow routines that try to trip errors */
 #undef SADISTIC_KMALLOC

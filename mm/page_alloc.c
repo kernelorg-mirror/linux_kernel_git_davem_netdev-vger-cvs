@@ -24,7 +24,6 @@
 #include <asm/uaccess.h> /* for copy_to/from_user */
 #include <asm/bitops.h>
 #include <asm/pgtable.h>
-#include <asm/hardirq.h>
 
 int nr_swap_pages = 0;
 int nr_free_pages = 0;

@@ -19,7 +19,6 @@
 #include <linux/smp_lock.h>
 
 #include <asm/uaccess.h>
-#include <asm/hardirq.h>
 
 extern int ipcperms (struct ipc_perm *ipcp, short msgflg);
 

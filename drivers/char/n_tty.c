@@ -38,7 +38,6 @@
 #include <asm/uaccess.h>
 #include <asm/system.h>
 #include <asm/bitops.h>
-#include <asm/hardirq.h>
 
 #define CONSOLE_DEV MKDEV(TTY_MAJOR,0)
 

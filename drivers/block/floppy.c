@@ -146,7 +146,6 @@ static int allowed_drive_mask = 0x33;
 #include <asm/system.h>
 #include <asm/io.h>
 #include <asm/uaccess.h>
-#include <asm/hardirq.h>
 
 static int use_virtual_dma=0; /* virtual DMA for Intel */
 static unsigned short virtual_dma_port=0x3f0;
@@ -1677,7 +1676,7 @@ void floppy_interrupt(int irq, void *dev_id, struct pt_regs * regs)
 		} while ((ST0 & 0x83) != UNIT(current_drive) && inr == 2);
 	}
 	if (handler) {
-		if(hardirq_depth() >= 2)
+		if (in_interrupt())
 			schedule_bh( (void *)(void *) handler);
 		else
 			handler();

@@ -22,6 +22,11 @@
 
 /*
  * $Log: AM53C974.h,v $
+ * Revision 1.8  1997/04/07 06:54:30  davem
+ * Merge to 2.1.32, nfsroot does not compile and extreme
+ * caution should still be exercised with Sparc SMP at this
+ * point.  Just some nice warnings...
+ *
  * Revision 1.7  1997/01/29 11:06:43  davem
  * Minor touchups to match helsinki tree.
  *
@@ -54,6 +59,8 @@
 
 #ifndef AM53C974_H
 #define AM53C974_H
+
+#include <scsi/scsicam.h>
 
 struct AM53C974_hostdata {
     volatile unsigned       in_reset:1;          /* flag, says bus reset pending */

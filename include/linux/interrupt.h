@@ -42,6 +42,7 @@ enum {
 	CM206_BH
 };
 
+#include <asm/hardirq.h>
 #include <asm/softirq.h>
 
 /*

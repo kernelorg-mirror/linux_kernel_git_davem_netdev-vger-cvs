@@ -1,4 +1,4 @@
-/* $Id: parport_init.c,v 1.1.2.4 1997/04/01 18:19:10 phil Exp $
+/* $Id: parport_init.c,v 1.1 1997/04/11 08:56:40 davem Exp $
  * Parallel-port initialisation code.
  * 
  * Authors: David Campbell <campbell@tirian.che.curtin.edu.au>
@@ -9,10 +9,12 @@
  *              and Philip Blundell <Philip.Blundell@pobox.com>
  */
 
+#include <linux/config.h>
+#include <linux/module.h>
+#include <linux/tasks.h>
 #include <asm/io.h>
 #include <asm/dma.h>
 
-#include <linux/module.h>
 #include <linux/parport.h>
 #include <linux/delay.h>
 #include <linux/errno.h>
@@ -736,7 +738,7 @@ int pnp_parport_init(void)
 	struct parport *pb;
 
 	printk(KERN_INFO "Parallel port sharing: %s\n",
-	       "$Revision: 1.1.2.4 $");
+	       "$Revision: 1.1 $");
 
 	if (io[0] == -2) return 1; 
 
@@ -761,8 +763,10 @@ int pnp_parport_init(void)
 #undef PORT
 	}
 
+#ifdef CONFIG_PNP_PARPORT_AUTOPROBE
 	for (pb = parport_enumerate(); pb; pb = pb->next)
 		parport_probe_one(pb);
+#endif
 
 	return 0;
 }

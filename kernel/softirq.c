@@ -23,8 +23,6 @@
 #include <asm/irq.h>
 #include <asm/bitops.h>
 #include <asm/atomic.h>
-#include <asm/hardirq.h>
-#include <asm/softirq.h>
 
 /* intr_count died a painless death... -DaveM */
 

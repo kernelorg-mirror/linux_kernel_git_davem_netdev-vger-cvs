@@ -55,7 +55,6 @@
 
 #include <asm/uaccess.h>
 #include <asm/system.h>
-#include <asm/hardirq.h>
 
 /*
  *	Resource tracking variables

@@ -52,7 +52,6 @@
 #include <asm/system.h>
 #include <asm/irq.h>
 #include <asm/dma.h>
-#include <asm/hardirq.h>
 
 #include "scsi.h"
 #include "hosts.h"
@@ -65,7 +64,7 @@
 #undef USE_STATIC_SCSI_MEMORY
 
 /*
-static const char RCSid[] = "$Header: /vger/u4/cvs/linux/drivers/scsi/scsi.c,v 1.43 1997/04/03 08:48:26 davem Exp $";
+static const char RCSid[] = "$Header: /vger/u4/cvs/linux/drivers/scsi/scsi.c,v 1.44 1997/04/07 06:54:33 davem Exp $";
 */
 
 
