@@ -54,6 +54,8 @@ extern void vfb_video_setup(char *options, int *ints);
 extern unsigned long Mach64_fb_init(unsigned long mem_start);
 extern void Mach64_video_setup(char *options, int *ints);
 extern void resolver_video_setup(char *options, int *ints);
+extern void dn_fb_init(unsigned long mem_start);
+extern void dn_video_setup(char *options, int *ints);
 
 static struct {
 	const char *name;
@@ -81,6 +83,9 @@ static struct {
 #ifdef CONFIG_GSP_RESOLVER
 	/* Not a real frame buffer device... */
 	{ "resolver", NULL, resolver_video_setup },
+#endif
+#ifdef CONFIG_APOLLO
+	{ "apollo", dn_fb_init, dn_video_setup },
 #endif
 };
 
@@ -228,10 +233,10 @@ fb_ioctl(struct inode *inode, struct file *file, unsigned int cmd,
 	case FBIOGET_VSCREENINFO:
 		fbidx=GET_FB_IDX(inode->i_rdev);
 		vidx=GET_FB_VAR_IDX(inode->i_rdev);
-		if (! vidx) /* ask device driver for current */
+		if (! vidx) /* ask device driver for current */ {
 			if ((i = fb->fb_get_var(&var, PROC_CONSOLE())))
 				return i;
-		else
+		} else
 			var=registered_fb[fbidx]->fbvar[vidx-1];
 		return copy_to_user((void *) arg, &var,
 				    sizeof(var)) ? -EFAULT : 0;
@@ -531,6 +536,21 @@ __initfunc(void video_setup(char *options, int *ints))
 			    if (fb_drivers[i].setup)
 				    fb_drivers[i].setup(options+j+1, ints);
 		    }
+		    return;
+	    }
+    }
+    /*
+     * If we get here no fb was specified and we default to pass the
+     * options to the first frame buffer that has an init and a setup
+     * fuction.
+     */
+    for (i = 0; i < NUM_FB_DRIVERS; i++) {
+	    if (fb_drivers[i].init && fb_drivers[i].setup){
+		    pref_init_funcs[num_pref_init_funcs++] =
+			    fb_drivers[i].init;
+		    fb_drivers[i].init = NULL;
+
+		    fb_drivers[i].setup(options, ints);
 		    return;
 	    }
     }

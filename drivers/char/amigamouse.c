@@ -267,9 +267,9 @@ static ssize_t read_mouse(struct file * file, char * buffer,
 	mouse.ready = 0;
 	MSE_INT_ON();
 
-	if ((put_user(buttons | 0x80, buffer)) ||
-	    put_user((char)dx, buffer + 1) ||
-	    put_user((char)dy, buffer + 2))
+	if ((put_user(buttons | 0x80, buffer++)) ||
+	    put_user((char)dx, buffer++) ||
+	    put_user((char)dy, buffer++))
 		return -EINVAL;
 
 	if (count > 3)
