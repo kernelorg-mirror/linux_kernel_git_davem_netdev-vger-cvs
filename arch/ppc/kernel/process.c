@@ -1,5 +1,5 @@
 /*
- * $Id: process.c,v 1.85 1999/05/16 21:27:08 cort Exp $
+ * $Id: process.c,v 1.86 1999/06/17 21:53:46 cort Exp $
  *
  *  linux/arch/ppc/kernel/process.c
  *
@@ -30,7 +30,6 @@
 #include <linux/ptrace.h>
 #include <linux/malloc.h>
 #include <linux/user.h>
-#include <linux/elf.h>
 #include <linux/elf.h>
 #include <linux/init.h>
 

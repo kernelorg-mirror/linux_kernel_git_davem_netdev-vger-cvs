@@ -1,4 +1,4 @@
-/*  $Id: asyncd.c,v 1.6 1999-05-12 11:11:48 davem Exp $
+/*  $Id: asyncd.c,v 1.7 1999-07-03 08:57:23 davem Exp $
  *  The asyncd kernel daemon. This handles paging on behalf of 
  *  processes that receive page faults due to remote (async) memory
  *  accesses. 
@@ -152,7 +152,7 @@ static int fault_in_page(int taskid,
 	if(!pte)
 		goto no_memory;
 	if(!pte_present(*pte)) {
-		handle_mm_fault(tsk, vma, address, write);
+		handle_mm_fault(tsk->mm, vma, address, write);
 		goto finish_up;
 	}
 	set_pte(pte, pte_mkyoung(*pte));
@@ -164,7 +164,7 @@ static int fault_in_page(int taskid,
 		flush_tlb_page(vma, address);
 		goto finish_up;
 	}
-	handle_mm_fault(tsk, vma, address, write);
+	handle_mm_fault(tsk->mm, vma, address, write);
 
 	/* Fall through for do_wp_page */
 finish_up:

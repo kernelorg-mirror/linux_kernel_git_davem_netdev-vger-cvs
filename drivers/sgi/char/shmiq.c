@@ -1,4 +1,4 @@
-/* $Id: shmiq.c,v 1.12 1999/06/17 13:29:04 ralf Exp $
+/* $Id: shmiq.c,v 1.6 1999/06/21 21:47:33 ralf Exp $
  *
  * shmiq.c: shared memory input queue driver
  * written 1997 Miguel de Icaza (miguel@nuclecu.unam.mx)
@@ -302,8 +302,7 @@ static struct vm_operations_struct qcntl_mmap = {
 	NULL,			/* no special mmap-advise */
 	shmiq_nopage,		/* our magic no-page fault handler */
 	NULL,			/* no special mmap-wppage */
-	NULL,			/* no special mmap-swapout */
-	NULL			/* no special mmap-swapin */
+	NULL			/* no special mmap-swapout */
 };
 
 static int

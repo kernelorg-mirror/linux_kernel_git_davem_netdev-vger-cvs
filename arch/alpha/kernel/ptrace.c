@@ -154,7 +154,7 @@ get_long(struct task_struct * tsk, struct vm_area_struct * vma,
  repeat:
 	pgdir = pgd_offset(vma->vm_mm, addr);
 	if (pgd_none(*pgdir)) {
-		handle_mm_fault(tsk, vma, addr, 0);
+		handle_mm_fault(tsk->mm, vma, addr, 0);
 		goto repeat;
 	}
 	if (pgd_bad(*pgdir)) {
@@ -164,7 +164,7 @@ get_long(struct task_struct * tsk, struct vm_area_struct * vma,
 	}
 	pgmiddle = pmd_offset(pgdir, addr);
 	if (pmd_none(*pgmiddle)) {
-		handle_mm_fault(tsk, vma, addr, 0);
+		handle_mm_fault(tsk->mm, vma, addr, 0);
 		goto repeat;
 	}
 	if (pmd_bad(*pgmiddle)) {
@@ -174,7 +174,7 @@ get_long(struct task_struct * tsk, struct vm_area_struct * vma,
 	}
 	pgtable = pte_offset(pgmiddle, addr);
 	if (!pte_present(*pgtable)) {
-		handle_mm_fault(tsk, vma, addr, 0);
+		handle_mm_fault(tsk->mm, vma, addr, 0);
 		goto repeat;
 	}
 	page = pte_page(*pgtable);
@@ -206,7 +206,7 @@ put_long(struct task_struct * tsk, struct vm_area_struct * vma,
  repeat:
 	pgdir = pgd_offset(vma->vm_mm, addr);
 	if (!pgd_present(*pgdir)) {
-		handle_mm_fault(tsk, vma, addr, 1);
+		handle_mm_fault(tsk->mm, vma, addr, 1);
 		goto repeat;
 	}
 	if (pgd_bad(*pgdir)) {
@@ -216,7 +216,7 @@ put_long(struct task_struct * tsk, struct vm_area_struct * vma,
 	}
 	pgmiddle = pmd_offset(pgdir, addr);
 	if (pmd_none(*pgmiddle)) {
-		handle_mm_fault(tsk, vma, addr, 1);
+		handle_mm_fault(tsk->mm, vma, addr, 1);
 		goto repeat;
 	}
 	if (pmd_bad(*pgmiddle)) {
@@ -226,12 +226,12 @@ put_long(struct task_struct * tsk, struct vm_area_struct * vma,
 	}
 	pgtable = pte_offset(pgmiddle, addr);
 	if (!pte_present(*pgtable)) {
-		handle_mm_fault(tsk, vma, addr, 1);
+		handle_mm_fault(tsk->mm, vma, addr, 1);
 		goto repeat;
 	}
 	page = pte_page(*pgtable);
 	if (!pte_write(*pgtable)) {
-		handle_mm_fault(tsk, vma, addr, 1);
+		handle_mm_fault(tsk->mm, vma, addr, 1);
 		goto repeat;
 	}
 
@@ -253,7 +253,7 @@ put_long(struct task_struct * tsk, struct vm_area_struct * vma,
 static int
 read_long(struct task_struct * tsk, unsigned long addr, unsigned long * result)
 {
-	struct vm_area_struct * vma = find_extend_vma(tsk, addr);
+	struct vm_area_struct * vma = find_extend_vma(tsk->mm, addr);
 
 	DBG(DBG_MEM_ALL, ("in read_long\n"));
 	if (!vma)
@@ -294,7 +294,7 @@ read_long(struct task_struct * tsk, unsigned long addr, unsigned long * result)
 static int
 write_long(struct task_struct * tsk, unsigned long addr, unsigned long data)
 {
-	struct vm_area_struct * vma = find_extend_vma(tsk, addr);
+	struct vm_area_struct * vma = find_extend_vma(tsk->mm, addr);
 
 	if (!vma)
 		return -EIO;

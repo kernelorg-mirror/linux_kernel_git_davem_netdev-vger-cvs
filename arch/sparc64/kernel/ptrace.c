@@ -50,7 +50,7 @@ repeat:
 	current->mm->segments = (void *) (addr & PAGE_SIZE);
 
 	if (pgd_none(*pgdir)) {
-		handle_mm_fault(tsk, vma, addr, write);
+		handle_mm_fault(tsk->mm, vma, addr, write);
 		goto repeat;
 	}
 	if (pgd_bad(*pgdir)) {
@@ -60,7 +60,7 @@ repeat:
 	}
 	pgmiddle = pmd_offset(pgdir, addr);
 	if (pmd_none(*pgmiddle)) {
-		handle_mm_fault(tsk, vma, addr, write);
+		handle_mm_fault(tsk->mm, vma, addr, write);
 		goto repeat;
 	}
 	if (pmd_bad(*pgmiddle)) {
@@ -70,11 +70,11 @@ repeat:
 	}
 	pgtable = pte_offset(pgmiddle, addr);
 	if (!pte_present(*pgtable)) {
-		handle_mm_fault(tsk, vma, addr, write);
+		handle_mm_fault(tsk->mm, vma, addr, write);
 		goto repeat;
 	}
 	if (write && !pte_write(*pgtable)) {
-		handle_mm_fault(tsk, vma, addr, write);
+		handle_mm_fault(tsk->mm, vma, addr, write);
 		goto repeat;
 	}
 	return pgtable;
@@ -211,7 +211,7 @@ static inline void put_int(struct task_struct * tsk, struct vm_area_struct * vma
 static int read_long(struct task_struct * tsk, unsigned long addr,
 		     unsigned long * result)
 {
-	struct vm_area_struct * vma = find_extend_vma(tsk, addr);
+	struct vm_area_struct * vma = find_extend_vma(tsk->mm, addr);
 
 	if (!vma)
 		return -EIO;
@@ -226,7 +226,7 @@ static int read_long(struct task_struct * tsk, unsigned long addr,
 static int read_int(struct task_struct * tsk, unsigned long addr,
 		     unsigned int * result)
 {
-	struct vm_area_struct * vma = find_extend_vma(tsk, addr);
+	struct vm_area_struct * vma = find_extend_vma(tsk->mm, addr);
 
 	if (!vma)
 		return -EIO;
@@ -241,7 +241,7 @@ static int read_int(struct task_struct * tsk, unsigned long addr,
 static int write_long(struct task_struct * tsk, unsigned long addr,
 		      unsigned long data)
 {
-	struct vm_area_struct * vma = find_extend_vma(tsk, addr);
+	struct vm_area_struct * vma = find_extend_vma(tsk->mm, addr);
 
 	if (!vma)
 		return -EIO;
@@ -256,7 +256,7 @@ static int write_long(struct task_struct * tsk, unsigned long addr,
 static int write_int(struct task_struct * tsk, unsigned long addr,
 		     unsigned int data)
 {
-	struct vm_area_struct * vma = find_extend_vma(tsk, addr);
+	struct vm_area_struct * vma = find_extend_vma(tsk->mm, addr);
 
 	if (!vma)
 		return -EIO;
@@ -935,7 +935,7 @@ asmlinkage void do_ptrace(struct pt_regs *regs)
 
 		while(len) {
 			down(&child->mm->mmap_sem);
-			vma = find_extend_vma(child, src);
+			vma = find_extend_vma(child->mm, src);
 			if (!vma) {
 				up(&child->mm->mmap_sem);
 				pt_error_return(regs, EIO);
@@ -982,7 +982,7 @@ asmlinkage void do_ptrace(struct pt_regs *regs)
 
 		while(len) {
 			down(&child->mm->mmap_sem);
-			vma = find_extend_vma(child, dest);
+			vma = find_extend_vma(child->mm, dest);
 			if (!vma) {
 				up(&child->mm->mmap_sem);
 				pt_error_return(regs, EIO);
