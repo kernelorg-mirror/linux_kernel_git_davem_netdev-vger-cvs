@@ -39,18 +39,15 @@ __initfunc(void auxio_probe(void))
 #ifdef CONFIG_PCI
 		struct linux_ebus *ebus;
 		struct linux_ebus_device *edev = 0;
+		volatile unsigned int *led_auxio;
 
 		for_all_ebusdev(edev, ebus)
 			if (!strcmp(edev->prom_name, "auxio"))
 				break;
 
 		if (edev) {
-			auxio_register = (unsigned char *)
-				sparc_alloc_io(edev->regs[0].phys_addr, 0,
-					       edev->regs[0].reg_size,
-					       "auxiliaryIO",
-					       edev->regs[0].which_io, 0x0);
-			*(auxio_register) = 0x01;
+			led_auxio = (unsigned int *)edev->base_address[0];
+			*led_auxio = 0x01000000;
 			return;
 		}
 #endif

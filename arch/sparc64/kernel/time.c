@@ -1,4 +1,4 @@
-/* $Id: time.c,v 1.9 1997-08-12 04:12:40 ecd Exp $
+/* $Id: time.c,v 1.10 1997-08-17 22:39:38 ecd Exp $
  * time.c: UltraSparc timer and TOD clock support.
  *
  * Copyright (C) 1997 David S. Miller (davem@caip.rutgers.edu)
@@ -246,7 +246,10 @@ __initfunc(void clock_probe(void))
 				prom_halt();
 			}
 
-			clk_reg[0] = edev->regs[0];
+			mstk48t59_regs = (struct mostek48t59 *)
+						edev->base_address[0];
+			mstk48t02_regs = &mstk48t59_regs->regs;
+			break;
 		}
 #endif
 		else {

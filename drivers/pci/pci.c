@@ -1,5 +1,5 @@
 /*
- * $Id: pci.c,v 1.40 1997/08/15 22:50:06 davem Exp $
+ * $Id: pci.c,v 1.41 1997/08/16 07:47:12 davem Exp $
  *
  * PCI services that are built on top of the BIOS32 service.
  *
@@ -19,7 +19,6 @@
 
 struct pci_bus pci_root;
 struct pci_dev *pci_devices = 0;
-
 
 /*
  * The bridge_id field is an offset of an item into the array
@@ -846,18 +845,24 @@ static int sprint_dev_config(struct pci_dev *dev, char *buf, int size)
 		  len += sprintf(buf + len, "Max Lat=%d.", max_lat);
 	}
 
-	for (reg = 0; reg <= 6; reg++) {
+	for (reg = 0; reg < 6; reg++) {
 		if (len + 40 > size) {
 			return -1;
 		}
-		base = dev->base_address[reg];
+		pcibios_read_config_dword(bus, devfn,
+				PCI_BASE_ADDRESS_0 + (reg << 2), &l);
+		if (l == 0xffffffff)
+			base = 0;
+		else
+			base = l;
 		if (!base)
 			continue;
 
 		if (base & PCI_BASE_ADDRESS_SPACE_IO) {
 			len += sprintf(buf + len,
-				       "\n      I/O at 0x%lx.",
-				       base & PCI_BASE_ADDRESS_IO_MASK);
+				       "\n      I/O at 0x%lx [0x%lx].",
+				       base & PCI_BASE_ADDRESS_IO_MASK,
+				       dev->base_address[reg]);
 		} else {
 			const char *pref, *type = "unknown";
 
@@ -881,8 +886,9 @@ static int sprint_dev_config(struct pci_dev *dev, char *buf, int size)
 			}
 			len += sprintf(buf + len,
 				       "\n      %srefetchable %s memory at "
-				       "0x%lx.", pref, type,
-				       base & PCI_BASE_ADDRESS_MEM_MASK);
+				       "0x%lx [0x%lx].", pref, type,
+				       base & PCI_BASE_ADDRESS_MEM_MASK,
+				       dev->base_address[reg]);
 		}
 	}
 
@@ -925,7 +931,7 @@ __initfunc(static void *pci_malloc(long size, unsigned long *mem_startp))
 	void *mem;
 
 #ifdef DEBUG
-	printk("...pci_malloc(size=%ld,mem=%p)", size, *mem_startp);
+	printk("...pci_malloc(size=%ld,mem=%p)", size, (void *)*mem_startp);
 #endif
 	mem = (void*) *mem_startp;
 	*mem_startp += (size + sizeof(void*) - 1) & ~(sizeof(void*) - 1);
@@ -941,9 +947,11 @@ unsigned int pci_scan_bus(struct pci_bus *bus, unsigned long *mem_startp)
 	struct pci_dev_info *info;
 	struct pci_dev *dev;
 	struct pci_bus *child;
+	int reg;
 
 #ifdef DEBUG
-	printk("...pci_scan_bus(busno=%d,mem=%p)\n", bus->number, *mem_startp);
+	printk("...pci_scan_bus(busno=%d,mem=%p)\n", bus->number,
+	       (void *)*mem_startp);
 #endif
 
 	max = bus->secondary;
@@ -1014,24 +1022,14 @@ unsigned int pci_scan_bus(struct pci_bus *bus, unsigned long *mem_startp)
 		/* read base address registers, again pcibios_fixup() can
 		 * tweak these
 		 */
-		pcibios_read_config_dword(bus->number, devfn,
-					  PCI_BASE_ADDRESS_0, &l);
-		dev->base_address[0] = l;
-		pcibios_read_config_dword(bus->number, devfn,
-					  PCI_BASE_ADDRESS_1, &l);
-		dev->base_address[1] = l;
-		pcibios_read_config_dword(bus->number, devfn,
-					  PCI_BASE_ADDRESS_2, &l);
-		dev->base_address[2] = l;
-		pcibios_read_config_dword(bus->number, devfn,
-					  PCI_BASE_ADDRESS_3, &l);
-		dev->base_address[3] = l;
-		pcibios_read_config_dword(bus->number, devfn,
-					  PCI_BASE_ADDRESS_4, &l);
-		dev->base_address[4] = l;
-		pcibios_read_config_dword(bus->number, devfn,
-					  PCI_BASE_ADDRESS_5, &l);
-		dev->base_address[5] = l;
+		for (reg = 0; reg < 6; reg++) {
+			pcibios_read_config_dword(bus->number, devfn,
+					PCI_BASE_ADDRESS_0 + (reg << 2), &l);
+			if (l == 0xffffffff)
+				dev->base_address[reg] = 0;
+			else
+				dev->base_address[reg] = l;
+		}
 
 		/* check to see if this device is a PCI-PCI bridge: */
 		pcibios_read_config_dword(bus->number, devfn,
