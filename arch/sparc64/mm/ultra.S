@@ -1,4 +1,4 @@
-/* $Id: ultra.S,v 1.14 1997-08-01 07:20:05 davem Exp $
+/* $Id: ultra.S,v 1.15 1997-08-02 02:31:15 davem Exp $
  * ultra.S: Don't expand these all over the place...
  *
  * Copyright (C) 1997 David S. Miller (davem@caip.rutgers.edu)
@@ -72,8 +72,8 @@ __flush_tlb_range:	/* %o0 == (mm->context & 0x1fff), %o1 == start, %o2 == end */
 	be,pt		%icc, 1f
 	 nop
 	stxa		%g2, [%g7] ASI_DMMU
-1:	wrpr		%g1, 0, %pstate
-	flush		%g6
+1:	flush		%g6
+	wrpr		%g1, 0, %pstate
 	retl
 	 nop
 

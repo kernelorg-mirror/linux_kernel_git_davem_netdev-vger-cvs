@@ -1,4 +1,4 @@
-/* $Id: etrap.S,v 1.32 1997-08-01 08:13:25 davem Exp $
+/* $Id: etrap.S,v 1.33 1997-08-02 02:31:08 davem Exp $
  * etrap.S: Preparing for entry into the kernel on Sparc V9.
  *
  * Copyright (C) 1996, 1997 David S. Miller (davem@caip.rutgers.edu)
@@ -111,18 +111,23 @@ etrap_save_fpu:	and			%g3, FPRS_FEF, %g3
 		membar			#Sync
 
 		sub			%g2, (TRACEREG_SZ + REGWIN_SZ), %g2
-2:		b,pt			%xcc, etrap_after_fpu
+2:		bne,pn			%xcc, etrap_after_fpu
 		 wr			%g0, 0, %fprs
-3:		/* Because Ultra lacks ASI_BLK_NUCLEUS a hack has to take place. */
-		mov			SECONDARY_CONTEXT, %g3
+		ld			[%g6 + AOFF_task_tss + AOFF_thread_ctx], %g3
+		wr			%g0, ASI_DMMU, %asi
+		nop
+		stxa			%g3, [%g0 + SECONDARY_CONTEXT] %asi
+		flush			%g2
+
+		b,pt			%xcc, etrap_after_fpu
+		 nop
+3:		mov			SECONDARY_CONTEXT, %g3
 		stxa			%g0, [%g3] ASI_DMMU
 		flush			%g2
 		wr			%g0, ASI_BLK_S, %asi
-		nop
-
 		b,pt			%xcc, 1b
 		 mov			FPRS_FEF, %g3
-		nop
+
 etraptl1:	rdpr			%tstate, %g1
 		sub			%sp, REGWIN_SZ + TRACEREG_SZ - STACK_BIAS, %g2
 		ba,pt			%xcc, etrap_maybe_fpu

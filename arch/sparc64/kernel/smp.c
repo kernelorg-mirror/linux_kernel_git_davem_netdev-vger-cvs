@@ -391,33 +391,37 @@ void smp_cachesync_callin(struct pt_regs *regs)
 #endif
 }
 
-static void smp_cross_call_avoidance(struct mm_struct *mm)
-{
-	spin_lock(&scheduler_lock);
-	get_new_mmu_context(mm, &tlb_context_cache);
-	mm->cpu_vm_mask = (1UL << smp_processor_id());
-	if(current->tss.current_ds) {
-		u32 ctx = mm->context & 0x1fff;
+#define XCALL_OPTIMIZE
+/* #define XCALL_SLOW */
 
-		current->tss.ctx = ctx;
-		spitfire_set_secondary_context(ctx);
-		__asm__ __volatile__("flush %g6");
-	}
-	spin_unlock(&scheduler_lock);
+#ifdef XCALL_OPTIMIZE
+static inline void smp_cross_call_avoidance(struct mm_struct *mm)
+{
+	mm->cpu_vm_mask = (1UL << smp_processor_id());
+	mm->context &= 0x1fff;
 }
+#endif
 
 void smp_flush_tlb_mm(struct mm_struct *mm)
 {
 	u32 ctx = mm->context & 0x1fff;
 
+#ifndef XCALL_SLOW
 	if(mm == current->mm) {
 		if(mm->cpu_vm_mask == (1UL << smp_processor_id()))
 			goto local_flush_and_out;
-		if(mm->count == 1)
-			return smp_cross_call_avoidance(mm);
+#ifdef XCALL_OPTIMIZE
+		if(mm->count == 1) {
+			smp_cross_call_avoidance(mm);
+			goto local_flush_and_out;
+		}
+#endif
 	}
+#endif
 	smp_cross_call(&xcall_flush_tlb_mm, ctx, 0, 0);
+#ifndef XCALL_SLOW
 local_flush_and_out:
+#endif
 	__flush_tlb_mm(ctx);
 }
 
@@ -426,14 +430,22 @@ void smp_flush_tlb_range(struct mm_struct *mm, unsigned long start,
 {
 	u32 ctx = mm->context & 0x1fff;
 
+#ifndef XCALL_SLOW
 	if(mm == current->mm) {
 		if(mm->cpu_vm_mask == (1UL << smp_processor_id()))
 			goto local_flush_and_out;
-		if(mm->count == 1)
-			return smp_cross_call_avoidance(mm);
+#ifdef XCALL_OPTIMIZE
+		if(mm->count == 1) {
+			smp_cross_call_avoidance(mm);
+			goto local_flush_and_out;
+		}
+#endif
 	}
+#endif
 	smp_cross_call(&xcall_flush_tlb_range, ctx, start, end);
+#ifndef XCALL_SLOW
 local_flush_and_out:
+#endif
 	__flush_tlb_range(ctx, start, end);
 }
 
@@ -441,14 +453,22 @@ void smp_flush_tlb_page(struct mm_struct *mm, unsigned long page)
 {
 	u32 ctx = mm->context & 0x1fff;
 
+#ifndef XCALL_SLOW
 	if(mm == current->mm) {
 		if(mm->cpu_vm_mask == (1UL << smp_processor_id()))
 			goto local_flush_and_out;
-		if(mm->count == 1)
-			return smp_cross_call_avoidance(mm);
+#ifdef XCALL_OPTIMIZE
+		if(mm->count == 1) {
+			smp_cross_call_avoidance(mm);
+			goto local_flush_and_out;
+		}
+#endif
 	}
+#endif
 	smp_cross_call(&xcall_flush_tlb_page, ctx, page, 0);
+#ifndef XCALL_SLOW
 local_flush_and_out:
+#endif
 	__flush_tlb_page(ctx, page);
 }
 

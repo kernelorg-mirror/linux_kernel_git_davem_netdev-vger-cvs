@@ -1,4 +1,4 @@
-/* $Id: entry.S,v 1.55 1997-07-31 02:38:00 davem Exp $
+/* $Id: entry.S,v 1.56 1997-08-02 02:31:07 davem Exp $
  * arch/sparc64/kernel/entry.S:  Sparc64 trap low-level entry points.
  *
  * Copyright (C) 1995,1997 David S. Miller (davem@caip.rutgers.edu)
@@ -172,6 +172,7 @@ fpload_fromkstk:
 	or		%g2, %lo((((PAGE_SIZE<<1)-((64*4)+(2*8))) & ~(64 - 1))), %g2
 	add		%g6, %g2, %g2
 	mov		SECONDARY_CONTEXT, %g3
+	ldxa		[%g3] ASI_DMMU, %g7
 	stxa		%g0, [%g3] ASI_DMMU
 	flush		%g2
 	wr		%g0, ASI_BLK_S, %asi	! grrr, where is ASI_BLK_NUCLEUS 8-(
@@ -182,9 +183,12 @@ fpload_fromkstk:
 	ldda		[%g2 + 0x080] %asi, %f32
 	ldda		[%g2 + 0x0c0] %asi, %f48
 	ldx		[%g2 + 0x100], %fsr
-	ldx		[%g2 + 0x108], %g2
+	ldx		[%g2 + 0x108], %g4
 	membar		#Sync
-	wr		%g2, 0, %gsr
+	wr		%g4, 0, %gsr
+
+	stxa		%g7, [%g3] ASI_DMMU
+	flush		%g2
 fpdis_exit:
 	rdpr		%tstate, %g3
 	sethi		%hi(TSTATE_PEF), %g4
