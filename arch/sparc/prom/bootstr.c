@@ -1,10 +1,11 @@
-/* $Id: bootstr.c,v 1.10 1996-07-27 04:41:52 zaitcev Exp $
+/* $Id: bootstr.c,v 1.11 1996-07-27 05:02:06 zaitcev Exp $
  * bootstr.c:  Boot string/argument acquisition from the PROM.
  *
  * Copyright(C) 1995 David S. Miller (davem@caip.rutgers.edu)
  */
 
 #include <linux/config.h>
+#include <linux/string.h>
 #include <asm/oplib.h>
 
 #define BARG_LEN  256
