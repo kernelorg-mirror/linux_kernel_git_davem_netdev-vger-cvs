@@ -649,7 +649,6 @@ struct super_block * ext2_read_super (struct super_block * sb, void * data,
 	else {
 		char *page = (char *) __get_free_page(GFP_KERNEL);
 		if (page) {
-			unsigned long len;
 			char * dir_name = d_path(dir_d, page, PAGE_SIZE);
 
 			strncpy (es->s_last_mounted, dir_name, 63);
