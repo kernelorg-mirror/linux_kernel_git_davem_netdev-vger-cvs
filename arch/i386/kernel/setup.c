@@ -224,18 +224,13 @@ __initfunc(void setup_arch(char **cmdline_p,
 
 extern inline void cpuid(int op, int *eax, int *ebx, int *ecx, int *edx)
 {
-	__asm__("movl %4,%%eax\n\t"
-		".byte 0x0f, 0xa2\n\t"
-		"movl %%eax,%0\n\t"
-		"movl %%ebx,%1\n\t"
-		"movl %%ecx,%2\n\t"
-		"movl %%edx,%3\n\t"
-		: "=m" (*eax),
-		  "=m" (*ebx),
-		  "=m" (*ecx),
-		  "=m" (*edx)
-		: "g" (op)
-		: "eax", "ebx", "ecx", "edx", "cc");
+	__asm__(".byte 0x0f, 0xa2"
+		: "=a" (*eax),
+		  "=b" (*ebx),
+		  "=c" (*ecx),
+		  "=d" (*edx)
+		: "a" (op)
+		: "cc");
 }
 
 __initfunc(static int cyrix_model(struct cpuinfo_x86 *c))
