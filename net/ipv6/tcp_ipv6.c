@@ -5,7 +5,7 @@
  *	Authors:
  *	Pedro Roque		<roque@di.fc.ul.pt>	
  *
- *	$Id: tcp_ipv6.c,v 1.28 1997-04-27 19:24:46 schenk Exp $
+ *	$Id: tcp_ipv6.c,v 1.29 1997-04-29 00:19:00 davem Exp $
  *
  *	Based on: 
  *	linux/net/ipv4/tcp.c
@@ -727,6 +727,8 @@ static int tcp_v6_conn_request(struct sock *sk, struct sk_buff *skb, void *ptr,
 	}
 
 	sk->ack_backlog++;
+
+	req->rcv_wnd = 0;		/* So that tcp_send_synack() knows! */
 
 	req->rcv_isn = skb->seq;
 	req->snt_isn = isn;

@@ -5,7 +5,7 @@
  *
  *		Implementation of the Transmission Control Protocol(TCP).
  *
- * Version:	$Id: tcp_ipv4.c,v 1.40 1997-04-27 19:24:41 schenk Exp $
+ * Version:	$Id: tcp_ipv4.c,v 1.41 1997-04-29 00:18:57 davem Exp $
  *
  *		IPv4 specific functions
  *
@@ -935,6 +935,8 @@ int tcp_v4_conn_request(struct sock *sk, struct sk_buff *skb, void *ptr, __u32 i
 	}
 
 	sk->ack_backlog++;
+
+	req->rcv_wnd = 0;		/* So that tcp_send_synack() knows! */
 
 	req->rcv_isn = skb->seq;
 	req->snt_isn = isn;
