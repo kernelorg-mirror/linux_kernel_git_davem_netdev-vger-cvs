@@ -108,12 +108,17 @@ static char global_magic[32] = "SIMP header SdC581oi9rY20051962\n";
 /* Do *not* inline this, it clobbers too many registers... */
 static void alloc_header(struct simp * simp, struct elem ** anchor)
 {
-	struct header * hdr = (struct header*)__get_free_pages(GFP_KERNEL, ORDER, 0);
+	struct header * hdr;
 	char * ptr;
 	long rest;
 
-	if(!hdr)
-		return;
+	for(;;) {
+		hdr = (struct header*)__get_free_pages(GFP_KERNEL, ORDER, 0);
+		if(hdr)
+			break;
+		if(!simp_garbage())
+			return;
+	}
 #ifdef DEBUG
 	if(SIMP_BASE(hdr) != hdr)
 		panic("simp: bad kernel page alignment");
@@ -188,6 +193,9 @@ struct simp * simp_create(char * name, long size, long clearable_offset,
 	simp->max_color = (SIMP_SIZE - HEADER_SIZE) % simp->real_size;
 	for(cpu = 0; cpu < NR_PROCESSORS; cpu++) {
 		alloc_header(simp, &simp->anchor[cpu]);
+		if(!simp->anchor[cpu]) {
+			panic("SIMP: no space for initial simp creation");
+		}
 	}
 	return simp;
 }
@@ -216,6 +224,9 @@ void * simp_alloc(struct simp * simp)
 	if(next == elem) {
 		alloc_header(simp, anchor);
 		next = elem->next;
+		if(next == elem) {
+			return NULL;
+		}
 	}
 	prev = elem->prev;
 	hdr->mylist = *anchor = next;
