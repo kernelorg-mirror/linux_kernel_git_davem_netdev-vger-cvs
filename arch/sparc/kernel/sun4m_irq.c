@@ -338,7 +338,6 @@ void __init sun4m_init_IRQ(void)
 
 	memset((char *)&r, 0, sizeof(struct resource));
 	/* Map the interrupt registers for all possible cpus. */
-	sun4m_interrupts = ioremap(int_regs[0].phys_addr, PAGE_SIZE*SUN4M_NCPUS);
 	r.flags = int_regs[0].which_io;
 	r.start = int_regs[0].phys_addr;
 	sun4m_interrupts = (struct sun4m_intregs *) sbus_ioremap(&r, 0,
