@@ -8,12 +8,17 @@
  * All rights reserved
  *
  * Created      : Thu Sep 23 18:17:43 1999, hmallat
- * Last modified: Wed Oct  6 15:17:09 1999, hmallat
+ * Last modified: Tue Oct 19 10:51:38 1999, hmallat
  *
  * Lots of the information here comes from the Daryll Strauss' Banshee 
  * patches to the XF86 server, and the rest comes from the 3dfx
  * Banshee specification. I'm very much indebted to Daryll for his
  * work on the X server.
+ *
+ * Voodoo3 support was contributed Harold Oga. Lots of additions
+ * (proper acceleration, 24 bpp, hardware cursor) and bug fixes by Attila
+ * Kesmarki. Thanks guys!
+ * 
  *
  * While I _am_ grateful to 3Dfx for releasing the specs for Banshee,
  * I do wish the next version is a bit more complete. Without the XF86
@@ -32,11 +37,18 @@
  *   other code needs to be changed too where the fb_info (which should
  *   be an array of head-specific information) is referred to directly.
  *   are referred to )
- * - hw cursor
- * - better acceleration support (e.g., font blitting from fb memory?)
- * - allow for other hardware than banshee, too
- * - 24bpp 
+ * - banshee and voodoo3 now supported -- any others? afaik, the original
+ *   voodoo was a 3d-only card, so we won't consider that. what about
+ *   voodoo2?
  * - panning (doesn't seem to work properly yet)
+ *
+ * Version history:
+ *
+ * 0.1.2 (released 1999-10-19) added Attila Kesmarki's bug fixes and
+ *                             improvements
+ * 0.1.1 (released 1999-10-07) added Voodoo3 support by Harold Oga.
+ * 0.1.0 (released 1999-10-06) initial version
+ * 
  */
 
 #include <linux/config.h>
@@ -59,10 +71,13 @@
 #include <linux/kd.h>
 #include <linux/vt_kern.h>
 #include <asm/io.h>
+#include <linux/timer.h>
+#include <linux/spinlock.h>
 
 #include <video/fbcon.h>
 #include <video/fbcon-cfb8.h>
 #include <video/fbcon-cfb16.h>
+#include <video/fbcon-cfb24.h>
 #include <video/fbcon-cfb32.h>
 
 #ifndef LINUX_VERSION_CODE
@@ -71,6 +86,10 @@
 
 #ifndef KERNEL_VERSION
 #define KERNEL_VERSION(x,y,z) (((x)<<16)+((y)<<8)+(z))
+#endif
+
+#if LINUX_VERSION_CODE < KERNEL_VERSION(2,3,1)
+#define PCI_DEVICE_ID_3DFX_VOODOO3      0x0005
 #endif
 
 /* membase0 register offsets */
@@ -153,24 +172,23 @@
 
 #define BIT(x) (1UL << (x))
 
+/* COMMAND_2D reg. values */
 #define ROP_COPY	0xcc
-
+#define AUTOINC_DSTX                    BIT(10)
+#define AUTOINC_DSTY                    BIT(11)
 #define COMMAND_2D_FILLRECT		0x05
-#define COMMAND_2D_BITBLT		0x01
+#define COMMAND_2D_S2S_BITBLT		0x01      // screen to screen
+#define COMMAND_2D_H2S_BITBLT           0x03       // host to screen
+
 
 #define COMMAND_3D_NOP			0x00
-
 #define STATUS_RETRACE			BIT(6)
 #define STATUS_BUSY			BIT(9)
-
 #define MISCINIT1_CLUT_INV		BIT(0)
 #define MISCINIT1_2DBLOCK_DIS		BIT(15)
-
 #define DRAMINIT0_SGRAM_NUM		BIT(26)
 #define DRAMINIT0_SGRAM_TYPE		BIT(27)
-
 #define DRAMINIT1_MEM_SDRAM		BIT(30)
-
 #define VGAINIT0_VGA_DISABLE		BIT(0)
 #define VGAINIT0_EXT_TIMING		BIT(1)
 #define VGAINIT0_8BIT_DAC		BIT(2)
@@ -182,17 +200,15 @@
 #define VGAINIT0_EXTSHIFTOUT		BIT(12)
 #define VGAINIT0_DECODE_3C6		BIT(13)
 #define VGAINIT0_SGRAM_HBLANK_DISABLE	BIT(22)
-
 #define VGAINIT1_MASK			0x1fffff
-
 #define VIDCFG_VIDPROC_ENABLE		BIT(0)
 #define VIDCFG_CURS_X11			BIT(1)
 #define VIDCFG_HALF_MODE		BIT(4)
 #define VIDCFG_DESK_ENABLE		BIT(7)
 #define VIDCFG_CLUT_BYPASS		BIT(10)
 #define VIDCFG_2X			BIT(26)
+#define VIDCFG_HWCURSOR_ENABLE          BIT(27)
 #define VIDCFG_PIXFMT_SHIFT		18
-
 #define DACMODE_2X			BIT(0)
 
 /* VGA rubbish, need to change this for multihead support */
@@ -224,7 +240,7 @@
 #define TDFXF_HSYNC_MASK	0x03
 #define TDFXF_VSYNC_MASK	0x0c
 
-/* #define TDFXFB_DEBUG */
+//#define TDFXFB_DEBUG 
 #ifdef TDFXFB_DEBUG
 #define DPRINTK(a,b...) printk("fb: %s: " a, __FUNCTION__ , ## b)
 #else
@@ -234,7 +250,8 @@
 #define PICOS2KHZ(a) (1000000000UL/(a))
 #define KHZ2PICOS(a) (1000000000UL/(a))
 
-#define BANSHEE_MAX_PIXCLOCK 135000.0
+#define BANSHEE_MAX_PIXCLOCK 270000.0
+#define VOODOO3_MAX_PIXCLOCK 300000.0
 
 struct banshee_reg {
   /* VGA rubbish */
@@ -256,6 +273,9 @@ struct banshee_reg {
   unsigned long screensize;
   unsigned long stride;
   unsigned long cursloc;
+  unsigned long curspataddr;
+  unsigned long cursc0;
+  unsigned long cursc1;
   unsigned long startaddr;
   unsigned long clip0min;
   unsigned long clip0max;
@@ -296,6 +316,8 @@ struct fb_info_tdfx {
   struct fb_info fb_info;
 
   u16 dev;
+  u32 max_pixclock;
+
   unsigned long regbase_phys;
   unsigned long regbase_virt;
   unsigned long regbase_size;
@@ -308,15 +330,30 @@ struct fb_info_tdfx {
   struct tdfxfb_par current_par;
   struct display disp;
   struct display_switch dispsw;
-  
+#if defined(FBCON_HAS_CFB16) || defined(FBCON_HAS_CFB24) || defined(FBCON_HAS_CFB32)  
   union {
 #ifdef FBCON_HAS_CFB16
     u16 cfb16[16];
+#endif
+#ifdef FBCON_HAS_CFB24
+    u32 cfb24[16];
 #endif
 #ifdef FBCON_HAS_CFB32
     u32 cfb32[16];
 #endif
   } fbcon_cmap;
+#endif
+  struct { 
+     int type;             
+     int state;             
+     int w,u,d;             
+     int x,y,redraw;
+     unsigned long enable,disable;    
+     unsigned long cursorimage;       
+     struct timer_list timer;
+  } cursor;
+ 
+  spinlock_t DAClock; 
 };
 
 /*
@@ -397,6 +434,11 @@ static int  tdfxfb_setcolreg(u_int regno,
 static void  tdfxfb_install_cmap(int con, 
 				 struct fb_info *info);
 
+static void tdfxfb_hwcursor_init(void);
+static void tdfxfb_createcursorshape(struct display* p);
+static void tdfxfb_createcursor(struct display * p);  
+static void tdfxfb_flashcursor(unsigned long ptr);
+
 /*
  *  Interface used by the world
  */
@@ -476,7 +518,26 @@ struct mode default_mode[] = {
       15385, 168, 8, 29, 3, 144, 6,
       0, FB_VMODE_NONINTERLACED
     }
-  }
+  },
+  { "1024x768-24@60", /* @ 60 Hz */ 
+    {
+      1024, 768, 1024, 768, 0, 0, 24, 0,
+      {16, 8, 0}, {8, 8, 0}, {0, 8, 0}, {0, 0, 0},
+      0, FB_ACTIVATE_NOW, -1, -1, FB_ACCELF_TEXT, 
+      15385, 168, 8, 29, 3, 144, 6,
+      0, FB_VMODE_NONINTERLACED
+    }
+  },
+  { "1024x768-32@60", /* @ 60 Hz */ 
+    {
+      1024, 768, 1024, 768, 0, 0, 32, 0,
+      {16, 8, 0}, {8, 8, 0}, {0, 8, 0}, {0, 0, 0},
+      0, FB_ACTIVATE_NOW, -1, -1, FB_ACCELF_TEXT, 
+      15385, 168, 8, 29, 3, 144, 6,
+      0, FB_VMODE_NONINTERLACED
+    }
+  }   
+   
 #endif
 };
 
@@ -487,10 +548,11 @@ static int default_mode_index = 0;
 
 static struct fb_info_tdfx fb_info;
 
-static int  __initdata noaccel = 0;
-static int  __initdata nopan   = 0;
-static int  __initdata nowrap  = 0;
-static int  __initdata inverse = 0;
+static int  noaccel = 0;
+static int  nopan   = 0;
+static int  nowrap  = 0;
+static int  inverse = 0;
+static int nohwcursor = 0;
 static char __initdata fontname[40] = { 0 };
 static const char *mode_option __initdata = NULL;
 
@@ -599,17 +661,15 @@ static void banshee_fillrect(__u32 x,
 			     __u32 color,
 			     __u32 stride,
 			     __u32 bpp) {
-  banshee_make_room(2);
-  tdfx_outl(DSTFORMAT, 
-	    (stride & 0x3fff) | 
-	    (bpp ==  8 ? 0x10000 : 
-	     bpp == 16 ? 0x30000 : 0x50000));
+  u32 fmt= stride | ((bpp+((bpp==8) ? 0 : 8)) << 13); 
+
+  banshee_make_room(5);
+  tdfx_outl(DSTFORMAT, fmt);
   tdfx_outl(COLORFORE, color);
-  
-  banshee_make_room(3);
   tdfx_outl(COMMAND_2D, COMMAND_2D_FILLRECT | (ROP_COPY << 24));
-  tdfx_outl(DSTSIZE,    (w & 0x1fff) | ((h & 0x1fff) << 16));
-  tdfx_outl(LAUNCH_2D,  (x & 0x1fff) | ((y & 0x1fff) << 16));
+  tdfx_outl(DSTSIZE,    w | (h << 16));
+  tdfx_outl(LAUNCH_2D,  x | (y << 16));
+  banshee_wait_idle();
 }
 
 static void banshee_bitblt(__u32 curx, 
@@ -620,45 +680,157 @@ static void banshee_bitblt(__u32 curx,
 			   __u32 height,
 			   __u32 stride,
 			   __u32 bpp) {
-  int xdir, ydir;
 
-  xdir = dstx < curx ? 1 : -1;
-  ydir = dsty < cury ? 1 : -1;
+   u32 blitcmd = COMMAND_2D_S2S_BITBLT | (ROP_COPY << 24);
+   u32 fmt= stride | ((bpp+((bpp==8) ? 0 : 8)) << 13); 
+   
+   if (curx <= dstx) {
+     //-X 
+     blitcmd |= BIT(14);
+     curx += width-1;
+     dstx += width-1;
+   }
+   if (cury <= dsty) {
+     //-Y  
+     blitcmd |= BIT(15);
+     cury += height-1;
+     dsty += height-1;
+   }
+   
+   banshee_make_room(6);
 
-  banshee_make_room(4);
-  tdfx_outl(SRCFORMAT, 
-	    (stride & 0x3fff) | 
-	    (bpp ==  8 ? 0x10000 : 
-	     bpp == 16 ? 0x30000 : 0x50000));
-  tdfx_outl(DSTFORMAT, 
-	    (stride & 0x3fff) | 
-	    (bpp ==  8 ? 0x10000 : 
-	     bpp == 16 ? 0x30000 : 0x50000));
-  tdfx_outl(COMMAND_2D, 
-	    COMMAND_2D_BITBLT | 
-	    (xdir == -1 ? BIT(14) : 0) |
-	    (ydir == -1 ? BIT(15) : 0));
-  tdfx_outl(COMMANDEXTRA_2D, 0); /* no color keying */
+   tdfx_outl(SRCFORMAT, fmt);
+   tdfx_outl(DSTFORMAT, fmt);
+   tdfx_outl(COMMAND_2D, blitcmd); 
+   tdfx_outl(DSTSIZE,   width | (height << 16));
+   tdfx_outl(DSTXY,     dstx | (dsty << 16));
+   tdfx_outl(LAUNCH_2D, curx | (cury << 16)); 
+   banshee_wait_idle();
+}
 
-  if(xdir == -1) {
-    curx += width - 1;
-    dstx += width - 1;
-  }
-  if(ydir == -1) {
-    cury += height - 1;
-    dsty += height - 1;
-  }
-  
-  /* Consecutive overlapping regions can hang the board -- 
-     since we allow mmap'ing of control registers, we cannot
-     __safely__ assume anything, like XF86 does... */
-  banshee_make_room(1);
-  tdfx_outl(COMMAND_3D, COMMAND_3D_NOP);
+static void banshee_putc(u_int32_t fgx, u_int32_t bgx,
+			 struct display *p,
+			 int c, int yy,int xx)
+{   
+   int i;
+   int stride=fb_info.current_par.lpitch;
+   u32 bpp=fb_info.current_par.bpp;
+   int fw=(fontwidth(p)+7)>>3;
+   u8 *chardata=p->fontdata+(c&p->charmask)*fontheight(p)*fw;
+   u32 fmt= stride | ((bpp+((bpp==8) ? 0 : 8)) << 13); 
+   
+   xx *= fontwidth(p);
+   yy *= fontheight(p);
 
-  banshee_make_room(3);
-  tdfx_outl(DSTSIZE,   (width & 0x1fff) | ((height & 0x1fff) << 16));
-  tdfx_outl(DSTXY,     (dstx  & 0x1fff) | ((dsty  & 0x1fff) << 16));
-  tdfx_outl(LAUNCH_2D, (curx  & 0x1fff) | ((cury  & 0x1fff) << 16));
+   banshee_make_room(8+((fontheight(p)*fw+3)>>2) );
+   tdfx_outl(COLORFORE, fgx);
+   tdfx_outl(COLORBACK, bgx);
+   tdfx_outl(SRCXY,     0);
+   tdfx_outl(DSTXY,     xx | (yy << 16));
+   tdfx_outl(COMMAND_2D, COMMAND_2D_H2S_BITBLT | (ROP_COPY << 24));
+   tdfx_outl(SRCFORMAT, 0x400000);
+   tdfx_outl(DSTFORMAT, fmt);
+   tdfx_outl(DSTSIZE,   fontwidth(p) | (fontheight(p) << 16));
+   i=fontheight(p);
+   switch (fw) {
+    case 1:
+     while (i>=4) {
+         tdfx_outl(LAUNCH_2D,*(u_int32_t*)chardata);
+	 chardata+=4;
+	 i-=4;
+     }
+     switch (i) {
+      case 0: break;
+      case 1:  tdfx_outl(LAUNCH_2D,*chardata); break;
+      case 2:  tdfx_outl(LAUNCH_2D,*(u_int16_t*)chardata); break;
+      case 3:  tdfx_outl(LAUNCH_2D,*(u_int16_t*)chardata | ((chardata[3]) << 24)); break;
+     }
+     break;
+   case 2:
+     while (i>=2) {
+         tdfx_outl(LAUNCH_2D,*(u_int32_t*)chardata);
+	 chardata+=4;
+	 i-=2;
+     }
+     if (i) tdfx_outl(LAUNCH_2D,*(u_int16_t*)chardata); 
+     break;
+   default:
+     // Is there a font with width more that 16 pixels ?
+     for (i=fontheight(p);i>0;i--) {
+	 tdfx_outl(LAUNCH_2D,*(u_int32_t*)chardata);
+	 chardata+=4;
+     }
+     break;
+   }
+   banshee_wait_idle();
+}
+
+static void banshee_putcs(u_int32_t fgx, u_int32_t bgx,
+			  struct display *p,
+			  const unsigned short *s,
+			  int count, int yy,int xx)
+{   
+   int i;
+   int stride=fb_info.current_par.lpitch;
+   u32 bpp=fb_info.current_par.bpp;
+   int fw=(fontwidth(p)+7)>>3;
+   int w=fontwidth(p);
+   int h=fontheight(p);
+   int regsneed=1+((h*fw+3)>>2);
+   u32 fmt= stride | ((bpp+((bpp==8) ? 0 : 8)) << 13); 
+
+   xx *= w;
+   yy = (yy*h) << 16;
+   banshee_make_room(7);
+
+   tdfx_outl(COMMAND_3D, COMMAND_3D_NOP);
+   tdfx_outl(COLORFORE, fgx);
+   tdfx_outl(COLORBACK, bgx);
+   tdfx_outl(SRCFORMAT, 0x400000);
+   tdfx_outl(DSTFORMAT, fmt);
+   tdfx_outl(DSTSIZE, w | (h << 16));
+   tdfx_outl(COMMAND_2D, COMMAND_2D_H2S_BITBLT | (ROP_COPY << 24));
+   
+   while (count--) {
+      u8 *chardata=p->fontdata+(scr_readw(s++) & p->charmask)*h*fw;
+   
+      banshee_make_room(regsneed);
+      tdfx_outl(DSTXY, xx | yy);
+      xx+=w;
+      
+      i=h;
+      switch (fw) {
+       case 1:
+        while (i>=4) {
+           tdfx_outl(LAUNCH_2D,*(u_int32_t*)chardata);
+	   chardata+=4;
+	   i-=4;
+        }
+        switch (i) {
+          case 0: break;
+          case 1:  tdfx_outl(LAUNCH_2D,*chardata); break;
+          case 2:  tdfx_outl(LAUNCH_2D,*(u_int16_t*)chardata); break;
+          case 3:  tdfx_outl(LAUNCH_2D,*(u_int16_t*)chardata | ((chardata[3]) << 24)); break;
+        }
+        break;
+       case 2:
+        while (i>=2) {
+         tdfx_outl(LAUNCH_2D,*(u_int32_t*)chardata);
+	 chardata+=4;
+	 i-=2;
+        }
+        if (i) tdfx_outl(LAUNCH_2D,*(u_int16_t*)chardata); 
+        break;
+       default:
+       // Is there a font with width more that 16 pixels ?
+        for (;i>0;i--) {
+	  tdfx_outl(LAUNCH_2D,*(u_int32_t*)chardata);
+	  chardata+=4;
+        }
+        break;
+     }
+   }
+   banshee_wait_idle();
 }
 
 static __u32 banshee_calc_pll(int freq, int* freq_out) {
@@ -685,9 +857,6 @@ static __u32 banshee_calc_pll(int freq, int* freq_out) {
   m = best_m;
   k = best_k;
   *freq_out = fref*(n + 2)/(m + 2)/(1 << k);
-
-  DPRINTK("freq = %d kHz, freq_out = %d kHz\n", freq, *freq_out);
-  DPRINTK("N = %d, M = %d, K = %d\n", n, m, k);
 
   return (n << 8) | (m << 2) | k;
 }
@@ -734,7 +903,15 @@ static void banshee_write_regs(struct banshee_reg* reg) {
   tdfx_outl(VGAINIT0,      reg->vgainit0);
   tdfx_outl(DACMODE,       reg->dacmode);
   tdfx_outl(VIDDESKSTRIDE, reg->stride);
-  tdfx_outl(HWCURPATADDR,  reg->cursloc);
+  if (nohwcursor) {
+     tdfx_outl(HWCURPATADDR,  0);
+  } else {
+     tdfx_outl(HWCURPATADDR,  reg->curspataddr);
+     tdfx_outl(HWCURC0,       reg->cursc0);
+     tdfx_outl(HWCURC1,       reg->cursc1);
+     tdfx_outl(HWCURLOC,      reg->cursloc);
+  }
+   
   tdfx_outl(VIDSCREENSIZE, reg->screensize);
   tdfx_outl(VIDDESKSTART,  reg->startaddr);
   tdfx_outl(VIDPROCCFG,    reg->vidcfg);
@@ -748,6 +925,7 @@ static void banshee_write_regs(struct banshee_reg* reg) {
   tdfx_outl(CLIP0MAX,        0x0fff0fff);
   tdfx_outl(CLIP1MIN,        0);
   tdfx_outl(CLIP1MAX,        0x0fff0fff);
+  tdfx_outl(SRCXY, 0);
 
   banshee_wait_idle();
 }
@@ -759,7 +937,8 @@ static unsigned long tdfx_lfb_size(void) {
   __u32 lfbsize   = 0;
   int sgram_p     = 0;
 
-  if(fb_info.dev != PCI_DEVICE_ID_3DFX_BANSHEE)
+  if(!((fb_info.dev == PCI_DEVICE_ID_3DFX_BANSHEE) ||
+       (fb_info.dev == PCI_DEVICE_ID_3DFX_VOODOO3)))
     return 0;
 
   draminit0 = tdfx_inl(DRAMINIT0);  
@@ -781,6 +960,12 @@ static unsigned long tdfx_lfb_size(void) {
   return lfbsize;
 }
 
+/* ------------------------------------------------------------------------- */
+
+#define tdfx_cfb24_putc  tdfx_cfb32_putc
+#define tdfx_cfb24_putcs tdfx_cfb32_putcs
+#define tdfx_cfb24_clear tdfx_cfb32_clear
+
 static void fbcon_banshee_bmove(struct display* p, 
 				int sy, 
 				int sx, 
@@ -788,7 +973,7 @@ static void fbcon_banshee_bmove(struct display* p,
 				int dx, 
 				int height, 
 				int width) {
-  banshee_bitblt(fontwidth(p)*sx,
+   banshee_bitblt(fontwidth(p)*sx,
 		 fontheight(p)*sy, 
 		 fontwidth(p)*dx,
 		 fontheight(p)*dy, 
@@ -797,14 +982,69 @@ static void fbcon_banshee_bmove(struct display* p,
 		 fb_info.current_par.lpitch, 
 		 fb_info.current_par.bpp);
 }
+static void tdfx_cfb8_putc(struct vc_data* conp,
+			       struct display* p,
+			       int c, int yy,int xx)
+{   
+   u_int32_t fgx,bgx;
+   fgx=attr_fgcol(p, c);
+   bgx=attr_bgcol(p, c);
+   banshee_putc( fgx,bgx,p,c,yy,xx );
+}
+static void tdfx_cfb16_putc(struct vc_data* conp,
+			       struct display* p,
+			       int c, int yy,int xx)
+{   
+   u_int32_t fgx,bgx;
+   fgx=((u_int16_t*)p->dispsw_data)[attr_fgcol(p,c)];
+   bgx=((u_int16_t*)p->dispsw_data)[attr_bgcol(p,c)];
+   banshee_putc( fgx,bgx,p,c,yy,xx );
+}
 
-static void fbcon_banshee_clear(struct vc_data* conp, 
+static void tdfx_cfb32_putc(struct vc_data* conp,
+			       struct display* p,
+			       int c, int yy,int xx)
+{   
+   u_int32_t fgx,bgx;
+   fgx=((u_int32_t*)p->dispsw_data)[attr_fgcol(p,c)];
+   bgx=((u_int32_t*)p->dispsw_data)[attr_bgcol(p,c)];
+   banshee_putc( fgx,bgx,p,c,yy,xx );
+}
+static void tdfx_cfb8_putcs(struct vc_data* conp,
+			    struct display* p,
+			    const unsigned short *s,int count,int yy,int xx)
+{
+   u_int32_t fgx,bgx;
+   fgx=attr_fgcol(p, *s);
+   bgx=attr_bgcol(p, *s);
+   banshee_putcs( fgx,bgx,p,s,count,yy,xx );
+}
+static void tdfx_cfb16_putcs(struct vc_data* conp,
+			    struct display* p,
+			    const unsigned short *s,int count,int yy,int xx)
+{
+   u_int32_t fgx,bgx;
+   fgx=((u_int16_t*)p->dispsw_data)[attr_fgcol(p,*s)];
+   bgx=((u_int16_t*)p->dispsw_data)[attr_bgcol(p,*s)];
+   banshee_putcs( fgx,bgx,p,s,count,yy,xx );
+}
+static void tdfx_cfb32_putcs(struct vc_data* conp,
+			    struct display* p,
+			    const unsigned short *s,int count,int yy,int xx)
+{
+   u_int32_t fgx,bgx;
+   fgx=((u_int32_t*)p->dispsw_data)[attr_fgcol(p,*s)];
+   bgx=((u_int32_t*)p->dispsw_data)[attr_bgcol(p,*s)];
+   banshee_putcs( fgx,bgx,p,s,count,yy,xx );
+}
+
+static void tdfx_cfb8_clear(struct vc_data* conp, 
 				struct display* p, 
 				int sy,
 				int sx, 
 				int height, 
 				int width) {
-  unsigned int bg;
+  u32 bg;
 
   bg = attr_bgcol_ec(p,conp);
   banshee_fillrect(fontwidth(p)*sx,
@@ -816,13 +1056,87 @@ static void fbcon_banshee_clear(struct vc_data* conp,
 		   fb_info.current_par.bpp);
 }
 
+static void tdfx_cfb16_clear(struct vc_data* conp, 
+				struct display* p, 
+				int sy,
+				int sx, 
+				int height, 
+				int width) {
+  u32 bg;
+
+  bg = ((u_int16_t*)p->dispsw_data)[attr_bgcol_ec(p,conp)];
+  banshee_fillrect(fontwidth(p)*sx,
+		   fontheight(p)*sy,
+		   fontwidth(p)*width, 
+		   fontheight(p)*height,
+		   bg, 
+		   fb_info.current_par.lpitch, 
+		   fb_info.current_par.bpp);
+}
+
+static void tdfx_cfb32_clear(struct vc_data* conp, 
+				struct display* p, 
+				int sy,
+				int sx, 
+				int height, 
+				int width) {
+  u32 bg;
+
+  bg = ((u_int32_t*)p->dispsw_data)[attr_bgcol_ec(p,conp)];
+  banshee_fillrect(fontwidth(p)*sx,
+		   fontheight(p)*sy,
+		   fontwidth(p)*width, 
+		   fontheight(p)*height,
+		   bg, 
+		   fb_info.current_par.lpitch, 
+		   fb_info.current_par.bpp);
+}
+
+static void fbcon_banshee_cursor(struct display *p, int mode, int x, int y) 
+{
+   unsigned long flags;
+   int tip;
+   tip=p->conp->vc_cursor_type & CUR_HWMASK;
+   if (mode==CM_ERASE) {
+	if (fb_info.cursor.state != CM_ERASE) {
+	     spin_lock_irqsave(&fb_info.DAClock,flags);
+	     fb_info.cursor.state=CM_ERASE;
+	     del_timer(&fb_info.cursor.timer);
+	     tdfx_outl(VIDPROCCFG,fb_info.cursor.disable); 
+	     spin_unlock_irqrestore(&fb_info.DAClock,flags);
+	}
+	return;
+   }
+   if ((p->conp->vc_cursor_type & CUR_HWMASK) != fb_info.cursor.type)
+	 tdfxfb_createcursor(p);
+   x *= fontwidth(p);
+   y *= fontheight(p);
+   y -= p->var.yoffset;
+   spin_lock_irqsave(&fb_info.DAClock,flags);
+   if ((x!=fb_info.cursor.x) ||
+      (y!=fb_info.cursor.y) ||
+      (fb_info.cursor.redraw)) {
+          fb_info.cursor.x=x;
+	  fb_info.cursor.y=y;
+	  fb_info.cursor.redraw=0;
+	  x += 64;
+	  y += 64;    
+	  tdfx_outl(VIDPROCCFG, fb_info.cursor.disable);
+	  tdfx_outl(HWCURLOC, (y << 16) + x);
+   }
+   fb_info.cursor.state = CM_DRAW;
+   mod_timer(&fb_info.cursor.timer,jiffies+HZ/2);
+   tdfx_outl(VIDPROCCFG, fb_info.cursor.enable);
+   spin_unlock_irqrestore(&fb_info.DAClock,flags);
+   return;     
+}
 #ifdef FBCON_HAS_CFB8
 static struct display_switch fbcon_banshee8 = {
    fbcon_cfb8_setup, 
    fbcon_banshee_bmove, 
-   fbcon_banshee_clear, 
-   fbcon_cfb8_putc,
-   fbcon_cfb8_putcs, 
+   tdfx_cfb8_clear, 
+   tdfx_cfb8_putc,
+   tdfx_cfb8_putcs, 
    fbcon_cfb8_revc, 
    NULL, 
    NULL, 
@@ -834,9 +1148,9 @@ static struct display_switch fbcon_banshee8 = {
 static struct display_switch fbcon_banshee16 = {
    fbcon_cfb16_setup, 
    fbcon_banshee_bmove, 
-   fbcon_banshee_clear, 
-   fbcon_cfb16_putc,
-   fbcon_cfb16_putcs, 
+   tdfx_cfb16_clear, 
+   tdfx_cfb16_putc,
+   tdfx_cfb16_putcs, 
    fbcon_cfb16_revc, 
    NULL, 
    NULL, 
@@ -844,13 +1158,27 @@ static struct display_switch fbcon_banshee16 = {
    FONTWIDTH(8)
 };
 #endif
+#ifdef FBCON_HAS_CFB24
+static struct display_switch fbcon_banshee24 = {
+   fbcon_cfb24_setup, 
+   fbcon_banshee_bmove, 
+   tdfx_cfb24_clear, 
+   tdfx_cfb24_putc,
+   tdfx_cfb24_putcs, 
+   fbcon_cfb24_revc, 
+   NULL, 
+   NULL, 
+   fbcon_cfb24_clear_margins,
+   FONTWIDTH(8)
+};
+#endif
 #ifdef FBCON_HAS_CFB32
 static struct display_switch fbcon_banshee32 = {
    fbcon_cfb32_setup, 
    fbcon_banshee_bmove, 
-   fbcon_banshee_clear, 
-   fbcon_cfb32_putc,
-   fbcon_cfb32_putcs, 
+   tdfx_cfb32_clear, 
+   tdfx_cfb32_putc,
+   tdfx_cfb32_putcs, 
    fbcon_cfb32_revc, 
    NULL, 
    NULL, 
@@ -1000,11 +1328,21 @@ static void tdfxfb_set_par(const struct tdfxfb_par* par,
   reg.vidcfg = 
     VIDCFG_VIDPROC_ENABLE |
     VIDCFG_DESK_ENABLE    |
+    VIDCFG_CURS_X11 |
     ((cpp - 1) << VIDCFG_PIXFMT_SHIFT) |
     (cpp != 1 ? VIDCFG_CLUT_BYPASS : 0);
+  
+  fb_info.cursor.enable=reg.vidcfg | VIDCFG_HWCURSOR_ENABLE;
+  fb_info.cursor.disable=reg.vidcfg;
+   
   reg.stride    = par->width*cpp;
   reg.cursloc   = 0;
-
+   
+  reg.cursc0    = 0; 
+  reg.cursc1    = 0xffffff;
+   
+  reg.curspataddr = fb_info.cursor.cursorimage;   
+  
   reg.startaddr = par->baseline*reg.stride;
   reg.srcbase   = reg.startaddr;
   reg.dstbase   = reg.startaddr;
@@ -1014,8 +1352,8 @@ static void tdfxfb_set_par(const struct tdfxfb_par* par,
 
   reg.dacmode &= ~DACMODE_2X;
   reg.vidcfg  &= ~VIDCFG_2X;
-  if(freq > 135000) {
-    freq = freq > 270000 ? 270000 : freq;
+  if(freq > i->max_pixclock/2) {
+    freq = freq > i->max_pixclock ? i->max_pixclock : freq;
     reg.dacmode |= DACMODE_2X;
     reg.vidcfg  |= VIDCFG_2X;
   }
@@ -1040,6 +1378,7 @@ static int tdfxfb_decode_var(const struct fb_var_screeninfo* var,
 
   if(var->bits_per_pixel != 8  &&
      var->bits_per_pixel != 16 &&
+     var->bits_per_pixel != 24 &&
      var->bits_per_pixel != 32) {
     DPRINTK("depth not supported: %u\n", var->bits_per_pixel);
     return -EINVAL;
@@ -1081,6 +1420,7 @@ static int tdfxfb_decode_var(const struct fb_var_screeninfo* var,
 
   switch(i->dev) {
   case PCI_DEVICE_ID_3DFX_BANSHEE:
+  case PCI_DEVICE_ID_3DFX_VOODOO3:
     par->width       = (var->xres + 15) & ~15; /* could sometimes be 8 */
     par->width_virt  = par->width;
     par->height      = var->yres;
@@ -1105,7 +1445,7 @@ static int tdfxfb_decode_var(const struct fb_var_screeninfo* var,
       return -EINVAL;
     }
     par->pixclock = PICOS2KHZ(var->pixclock);
-    if(par->pixclock > 2*BANSHEE_MAX_PIXCLOCK) {
+    if(par->pixclock > i->max_pixclock) {
       DPRINTK("pixclock too high (%uKHz)\n", par->pixclock);
       return -EINVAL;
     }
@@ -1171,6 +1511,11 @@ static int tdfxfb_encode_var(struct fb_var_screeninfo* var,
     v.blue.offset  = 0;
     v.blue.length  = 5;
     break;
+  case 24:
+    v.red.offset=16;
+    v.green.offset=8;
+    v.blue.offset=0;
+    v.red.length = v.green.length = v.blue.length = 8;
   case 32:
     v.red.offset   = 16;
     v.green.offset = 8;
@@ -1210,7 +1555,11 @@ static int tdfxfb_encode_fix(struct fb_fix_screeninfo*  fix,
 
   switch(info->dev) {
   case PCI_DEVICE_ID_3DFX_BANSHEE:
-    strcpy(fix->id, "3Dfx Banshee");
+  case PCI_DEVICE_ID_3DFX_VOODOO3:
+	if (info->dev == PCI_DEVICE_ID_3DFX_BANSHEE)
+      strcpy(fix->id, "3Dfx Banshee");
+	else
+      strcpy(fix->id, "3Dfx Voodoo3");
 #if LINUX_VERSION_CODE < KERNEL_VERSION(2,3,1)
     fix->smem_start  = (char*)info->bufbase_phys;
     fix->smem_len    = info->bufbase_size;
@@ -1267,19 +1616,19 @@ static int tdfxfb_get_var(struct fb_var_screeninfo *var,
     *var = fb_display[con].var;
   return 0;
 }
-
+ 
 static void tdfxfb_set_disp(struct display *disp, 
 			    struct fb_info_tdfx *info,
 			    int bpp, 
 			    int accel) {
-  DPRINTK("actually, %s using acceleration!\n", 
-	  noaccel ? "NOT" : "");
-
+  if (disp->dispsw && disp->conp) 
+     fb_con.con_cursor(disp->conp, CM_ERASE);
   switch(bpp) {
 #ifdef FBCON_HAS_CFB8
   case 8:
     info->dispsw = noaccel ? fbcon_cfb8 : fbcon_banshee8;
     disp->dispsw = &info->dispsw;
+    if (!nohwcursor) fbcon_banshee8.cursor = fbcon_banshee_cursor;
     break;
 #endif
 #ifdef FBCON_HAS_CFB16
@@ -1287,6 +1636,15 @@ static void tdfxfb_set_disp(struct display *disp,
     info->dispsw = noaccel ? fbcon_cfb16 : fbcon_banshee16;
     disp->dispsw = &info->dispsw;
     disp->dispsw_data = info->fbcon_cmap.cfb16;
+    if (!nohwcursor) info->dispsw.cursor = fbcon_banshee_cursor;
+    break;
+#endif
+#ifdef FBCON_HAS_CFB24
+  case 24:
+    info->dispsw = noaccel ? fbcon_cfb24 : fbcon_banshee24; 
+    disp->dispsw = &info->dispsw;
+    disp->dispsw_data = info->fbcon_cmap.cfb24;
+    if (!nohwcursor) info->dispsw.cursor = fbcon_banshee_cursor;
     break;
 #endif
 #ifdef FBCON_HAS_CFB32
@@ -1294,12 +1652,14 @@ static void tdfxfb_set_disp(struct display *disp,
     info->dispsw = noaccel ? fbcon_cfb32 : fbcon_banshee32;
     disp->dispsw = &info->dispsw;
     disp->dispsw_data = info->fbcon_cmap.cfb32;
+    if (!nohwcursor) info->dispsw.cursor = fbcon_banshee_cursor;
     break;
 #endif
   default:
     info->dispsw = fbcon_dummy;
     disp->dispsw = &info->dispsw;
   }
+   
 }
 
 static int tdfxfb_set_var(struct fb_var_screeninfo *var, 
@@ -1351,7 +1711,7 @@ static int tdfxfb_set_var(struct fb_var_screeninfo *var,
       display->inverse        = inverse;
       accel = var->accel_flags & FB_ACCELF_TEXT;
       tdfxfb_set_disp(display, info, par.bpp, accel);
-
+      display->scrollmode = SCROLL_YREDRAW;      //SCROLL_YNOMOVE;
       if(nopan && nowrap) {
 	display->scrollmode = SCROLL_YREDRAW;
 #ifdef FBCON_HAS_CFB8
@@ -1360,6 +1720,9 @@ static int tdfxfb_set_var(struct fb_var_screeninfo *var,
 #ifdef FBCON_HAS_CFB16
 	fbcon_banshee16.bmove = fbcon_redraw_bmove;
 #endif
+#ifdef FBCON_HAS_CFB24
+	fbcon_banshee24.bmove = fbcon_redraw_bmove;
+#endif
 #ifdef FBCON_HAS_CFB32
 	fbcon_banshee32.bmove = fbcon_redraw_bmove;
 #endif
@@ -1367,14 +1730,20 @@ static int tdfxfb_set_var(struct fb_var_screeninfo *var,
       if (info->fb_info.changevar)
 	(*info->fb_info.changevar)(con);
     }
+    del_timer(&fb_info.cursor.timer); 
+    fb_info.cursor.state=CM_ERASE;
+    fb_info.cursor.redraw=1; 
     if(!info->fb_info.display_fg ||
        info->fb_info.display_fg->vc_num == con ||
        con < 0)
-      tdfxfb_set_par(&par, info);
+       tdfxfb_set_par(&par, info);
+    if (!nohwcursor) 
+       if (display && display->conp)
+	  tdfxfb_createcursor( display );
     if(oldbpp != var->bits_per_pixel || con < 0) {
-      if((err = fb_alloc_cmap(&display->cmap, 0, 0)))
-	return err;
-      tdfxfb_install_cmap(con, &info->fb_info);
+       if((err = fb_alloc_cmap(&display->cmap, 0, 0)))
+	  return err;
+       tdfxfb_install_cmap(con, &info->fb_info);
     }
   }
   
@@ -1398,13 +1767,15 @@ static int tdfxfb_pan_display(struct fb_var_screeninfo* var,
       return -EINVAL;
     if(nowrap && var->yoffset + var->yres > var->yres_virtual) 
       return -EINVAL;
-    
+     
     i->current_par.baseline = var->yoffset;
     
     addr = var->yoffset*i->current_par.lpitch;
     tdfx_outl(VIDDESKSTART, addr);
-    tdfx_outl(SRCBASE,      addr);
-    tdfx_outl(DSTBASE,      addr);
+    //tdfx_outl(SRCBASE,      addr);
+    //tdfx_outl(DSTBASE,      addr);
+    fb_display[con].var.xoffset=var->xoffset;
+    fb_display[con].var.yoffset=var->yoffset; 
     return 0;
   }
 }
@@ -1478,30 +1849,44 @@ int __init tdfxfb_init(void) {
   for(pdev = pci_devices; pdev; pdev = pdev->next) {
     if(((pdev->class >> 16) == PCI_BASE_CLASS_DISPLAY) &&
        (pdev->vendor == PCI_VENDOR_ID_3DFX) &&
-       (pdev->device == PCI_DEVICE_ID_3DFX_BANSHEE)) {
+       ((pdev->device == PCI_DEVICE_ID_3DFX_BANSHEE) ||
+	(pdev->device == PCI_DEVICE_ID_3DFX_VOODOO3))) {
       
-      fb_info.dev   = PCI_DEVICE_ID_3DFX_BANSHEE;
-      
+      fb_info.dev   = pdev->device;
+      fb_info.max_pixclock = 
+	pdev->device == PCI_DEVICE_ID_3DFX_BANSHEE 
+	? BANSHEE_MAX_PIXCLOCK
+	: VOODOO3_MAX_PIXCLOCK;
+
 #if LINUX_VERSION_CODE < KERNEL_VERSION(2,3,1)
       fb_info.regbase_phys = pdev->base_address[0] & PCI_BASE_ADDRESS_MEM_MASK;
       fb_info.regbase_size = 1 << 25;
       fb_info.regbase_virt = 
 	(__u32)ioremap_nocache(fb_info.regbase_phys, 1 << 25);
       if(!fb_info.regbase_virt) {
-	printk("fb: Can't remap Banshee register area.\n");
+	if (fb_info.dev == PCI_DEVICE_ID_3DFX_BANSHEE)
+	  printk("fb: Can't remap Banshee register area.\n");
+	else
+	  printk("fb: Can't remap Voodoo3 register area.\n");
 	return;
       }
 
       fb_info.bufbase_phys = pdev->base_address[1] & PCI_BASE_ADDRESS_MEM_MASK;
       if(!(fb_info.bufbase_size = tdfx_lfb_size())) {
-	printk("fb: Can't count Banshee memory.\n");
+	if (fb_info.dev == PCI_DEVICE_ID_3DFX_BANSHEE)
+	  printk("fb: Can't count Banshee memory.\n");
+	else
+	  printk("fb: Can't count Voodoo3 memory.\n");
 	iounmap((void*)fb_info.regbase_virt);
 	return;
       }
       fb_info.bufbase_virt    = 
 	(__u32)ioremap_nocache(fb_info.bufbase_phys, 1 << 25);
       if(!fb_info.regbase_virt) {
-	printk("fb: Can't remap Banshee framebuffer.\n");
+	if (fb_info.dev == PCI_DEVICE_ID_3DFX_BANSHEE)
+      printk("fb: Can't remap Banshee framebuffer.\n");
+	else
+      printk("fb: Can't remap Voodoo3 framebuffer.\n");
 	iounmap((void*)fb_info.regbase_virt);
 	return;
       }
@@ -1511,31 +1896,54 @@ int __init tdfxfb_init(void) {
       fb_info.regbase_virt = 
 	(__u32)ioremap_nocache(fb_info.regbase_phys, 1 << 25);
       if(!fb_info.regbase_virt) {
-	printk("fb: Can't remap Banshee register area.\n");
+	if (fb_info.dev == PCI_DEVICE_ID_3DFX_BANSHEE)
+	  printk("fb: Can't remap Banshee register area.\n");
+	else
+	  printk("fb: Can't remap Voodoo3 register area.\n");
 	return -ENXIO;
       }
       
       fb_info.bufbase_phys = pdev->resource[1].start;
       if(!(fb_info.bufbase_size = tdfx_lfb_size())) {
 	iounmap((void*)fb_info.regbase_virt);
-	printk("fb: Can't count Banshee memory.\n");
+	if (fb_info.dev == PCI_DEVICE_ID_3DFX_BANSHEE)
+	  printk("fb: Can't count Banshee memory.\n");
+	else
+	  printk("fb: Can't count Voodoo3 memory.\n");
 	return -ENXIO;
       }
       fb_info.bufbase_virt    = 
 	(__u32)ioremap_nocache(fb_info.bufbase_phys, 1 << 25);
       if(!fb_info.regbase_virt) {
-	printk("fb: Can't remap Banshee framebuffer.\n");
+	if (fb_info.dev == PCI_DEVICE_ID_3DFX_BANSHEE)
+	  printk("fb: Can't remap Banshee framebuffer.\n");
+	else
+	  printk("fb: Can't remap Voodoo3 framebuffer.\n");
 	iounmap((void*)fb_info.regbase_virt);
 	return -ENXIO;
       }
 #endif
       
+	if (fb_info.dev == PCI_DEVICE_ID_3DFX_BANSHEE)
       printk("fb: Banshee memory = %ldK\n", fb_info.bufbase_size >> 10);
+	else
+      printk("fb: Voodoo3 memory = %ldK\n", fb_info.bufbase_size >> 10);
       
       /* clear framebuffer memory */
       memset_io(fb_info.bufbase_virt, 0, fb_info.bufbase_size);
       
-      strcpy(fb_info.fb_info.modename, "3Dfx Banshee");
+      if (!nohwcursor) tdfxfb_hwcursor_init();
+       
+      fb_info.cursor.timer.function = tdfxfb_flashcursor; 
+      fb_info.cursor.state = CM_ERASE;
+      fb_info.cursor.timer.prev=fb_info.cursor.timer.next=NULL;
+      fb_info.cursor.timer.data=-1;
+      spin_lock_init(&fb_info.DAClock);
+       
+      if (fb_info.dev == PCI_DEVICE_ID_3DFX_BANSHEE)
+        strcpy(fb_info.fb_info.modename, "3Dfx Banshee");
+	  else
+        strcpy(fb_info.fb_info.modename, "3Dfx Voodoo3");
       fb_info.fb_info.changevar  = NULL;
       fb_info.fb_info.node       = -1;
       fb_info.fb_info.fbops      = &tdfxfb_ops;
@@ -1593,15 +2001,16 @@ int __init tdfxfb_init(void) {
       fb_info.disp.ywrapstep      = nowrap ? 0 : 1;
       
       fb_info.disp.line_length    = 
-	fb_info.disp.next_line    = 	  
+      fb_info.disp.next_line    = 	  
 	var.xres*(var.bits_per_pixel + 7)/8;
       fb_info.disp.can_soft_blank = 1;
       fb_info.disp.inverse        = inverse;
       fb_info.disp.scrollmode     = SCROLL_YREDRAW;
+       //(nowrap && nopan) ? SCROLL_YREDRAW : SCROLL_YNOMOVE;
       fb_info.disp.var            = var;
-      tdfxfb_set_disp(&fb_info.disp, &fb_info, 
-		      var.bits_per_pixel, 
-		      0);
+      //tdfxfb_set_disp(&fb_info.disp, &fb_info, 
+	//	      var.bits_per_pixel, 
+	//	      0);
       
       for(j = 0; j < 16; j++) {
 	k = color_table[j];
@@ -1668,6 +2077,8 @@ void tdfxfb_setup(char *options,
       nopan = 1;
     } else if(!strcmp(this_opt, "nowrap")) {
       nowrap = 1;
+    } else if (!strcmp(this_opt, "nohwcursor")) {
+      nohwcursor = 1;
     } else if (!strncmp(this_opt, "font:", 5)) {
       strncpy(fontname, this_opt + 5, 40);
     } else {
@@ -1695,9 +2106,21 @@ static int tdfxfb_switch_con(int con,
     fb_get_cmap(&fb_display[currcon].cmap, 1, tdfxfb_getcolreg, fb);
 
   currcon = con;
-
+  fb_display[currcon].var.activate = FB_ACTIVATE_NOW; 
   tdfxfb_decode_var(&fb_display[con].var, &par, info);
   tdfxfb_set_par(&par, info);
+  if (fb_display[con].dispsw && fb_display[con].conp)
+     fb_con.con_cursor(fb_display[con].conp, CM_ERASE);
+   
+  del_timer(&fb_info.cursor.timer);
+  fb_info.cursor.state=CM_ERASE; 
+
+  if (!nohwcursor) 
+    if (fb_display[con].conp)
+       tdfxfb_createcursor( &fb_display[con] );
+  
+  fb_info.cursor.redraw=1;
+       
   tdfxfb_set_disp(&fb_display[con], 
 		  info, 
 		  par.bpp,
@@ -1752,6 +2175,7 @@ static void tdfxfb_blank(int blank,
 
 static int  tdfxfb_updatevar(int con, 
 			     struct fb_info* fb) {
+
   if(con != currcon || (nowrap && nopan)) { 
     return 0;
   } else {
@@ -1774,6 +2198,7 @@ static int tdfxfb_getcolreg(unsigned        regno,
     *blue   = i->palette[regno].blue  << 8 | i->palette[regno].blue;
     *transp = 0;
   }
+   
   return regno > 255;
 }
 
@@ -1797,6 +2222,14 @@ static int tdfxfb_setcolreg(unsigned        regno,
 	(((u32)red   & 0xf800) >> 0) |
 	(((u32)green & 0xfc00) >> 5) |
 	(((u32)blue  & 0xf800) >> 11);
+      break;
+#endif
+#ifdef FBCON_HAS_CFB24
+    case 24:
+      i->fbcon_cmap.cfb24[regno] =
+	(((u32)red & 0xff00) << 8) |
+	(((u32)green & 0xff00) << 0) |
+	(((u32)blue & 0xff00) >> 8);
       break;
 #endif
 #ifdef FBCON_HAS_CFB32
@@ -1837,3 +2270,94 @@ static void tdfxfb_install_cmap(int             con,
   }
 }
 
+static void tdfxfb_createcursorshape(struct display* p) 
+{
+   unsigned int h,cu,cd;
+   
+   h=fontheight(p);
+   cd=h;
+   if (cd >= 10) cd --; 
+   fb_info.cursor.type=p->conp->vc_cursor_type & CUR_HWMASK;
+   switch (fb_info.cursor.type) {
+      case CUR_NONE: 
+	cu=cd; 
+	break;
+      case CUR_UNDERLINE: 
+	cu=cd - 2; 
+	break;
+      case CUR_LOWER_THIRD: 
+	cu=(h * 2) / 3; 
+	break;
+      case CUR_LOWER_HALF: 
+	cu=h / 2; 
+	break;
+      case CUR_TWO_THIRDS: 
+	cu=h / 3; 
+	break;
+      case CUR_BLOCK:
+      default:
+	cu=0;
+	cd = h;
+	break;
+   }
+   fb_info.cursor.w=fontwidth(p);
+   fb_info.cursor.u=cu;
+   fb_info.cursor.d=cd;
+}
+   
+static void tdfxfb_createcursor(struct display *p)
+{
+   u_int8_t *cursorbase;
+   u_int32_t xline;
+   unsigned int i;
+   unsigned int h,to;
+
+   tdfxfb_createcursorshape(p);
+   xline = (1 << fb_info.cursor.w)-1;
+   cursorbase=(u_int8_t*)fb_info.bufbase_virt;
+   h=fb_info.cursor.cursorimage;     
+   
+   to=fb_info.cursor.u;
+   for (i = 0; i < to; i++) {
+	writel(0, cursorbase+h);
+	writel(0, cursorbase+h+4);
+	writel(~0, cursorbase+h+8);
+	writel(~0, cursorbase+h+12);
+	h += 16;
+   }
+   
+   to = fb_info.cursor.d;
+   
+   for (; i < to; i++) {
+	writel(xline, cursorbase+h);
+	writel(0, cursorbase+h+4);
+	writel(~0, cursorbase+h+8);
+	writel(~0, cursorbase+h+12);
+	h += 16;
+   }
+   
+   for (; i < 64; i++) {
+	writel(0, cursorbase+h);
+	writel(0, cursorbase+h+4);
+	writel(~0, cursorbase+h+8);
+	writel(~0, cursorbase+h+12);
+	h += 16;
+   }
+}
+
+static void tdfxfb_flashcursor(unsigned long ptr)
+{
+   spin_lock(&fb_info.DAClock);
+   tdfx_outl( VIDPROCCFG, tdfx_inl(VIDPROCCFG) ^ VIDCFG_HWCURSOR_ENABLE );
+   fb_info.cursor.timer.expires=jiffies+HZ/2;
+   add_timer(&fb_info.cursor.timer);
+   spin_unlock(&fb_info.DAClock);
+}
+   
+static void tdfxfb_hwcursor_init(void)
+{
+	    fb_info.bufbase_size-=1024; 
+	    fb_info.cursor.cursorimage=fb_info.bufbase_size;
+	    printk("tdfxfb: reserving 1024 bytes for the hwcursor at 0x%08lx\n",
+		   fb_info.regbase_virt+fb_info.cursor.cursorimage);
+}
