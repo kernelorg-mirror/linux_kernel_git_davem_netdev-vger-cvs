@@ -5,7 +5,7 @@
  *	Authors:
  *	Pedro Roque		<roque@di.fc.ul.pt>	
  *
- *	$Id: tcp_ipv6.c,v 1.131 2001-02-23 00:18:39 davem Exp $
+ *	$Id: tcp_ipv6.c,v 1.132 2001-02-28 02:24:39 davem Exp $
  *
  *	Based on: 
  *	linux/net/ipv4/tcp.c
@@ -1848,7 +1848,7 @@ static int tcp_v6_destroy_sock(struct sock *sk)
 	/* Cleanup up the write buffer. */
   	tcp_writequeue_purge(sk);
 
-	/* Cleans up our, hopefuly empty, out_of_order_queue. */
+	/* Cleans up our, hopefully empty, out_of_order_queue. */
   	__skb_queue_purge(&tp->out_of_order_queue);
 
 	/* Clean prequeue, it must be empty really */

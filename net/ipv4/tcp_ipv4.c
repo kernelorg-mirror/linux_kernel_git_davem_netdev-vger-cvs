@@ -5,7 +5,7 @@
  *
  *		Implementation of the Transmission Control Protocol(TCP).
  *
- * Version:	$Id: tcp_ipv4.c,v 1.225 2001-02-26 05:24:51 davem Exp $
+ * Version:	$Id: tcp_ipv4.c,v 1.226 2001-02-28 02:24:38 davem Exp $
  *
  *		IPv4 specific functions
  *
@@ -1932,7 +1932,7 @@ static int tcp_v4_destroy_sock(struct sock *sk)
 	/* Cleanup up the write buffer. */
   	tcp_writequeue_purge(sk);
 
-	/* Cleans up our, hopefuly empty, out_of_order_queue. */
+	/* Cleans up our, hopefully empty, out_of_order_queue. */
   	__skb_queue_purge(&tp->out_of_order_queue);
 
 	/* Clean prequeue, it must be empty really */

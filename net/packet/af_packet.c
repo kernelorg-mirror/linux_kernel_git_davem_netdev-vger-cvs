@@ -5,7 +5,7 @@
  *
  *		PACKET - implements raw packet sockets.
  *
- * Version:	$Id: af_packet.c,v 1.51 2001-02-13 01:17:27 davem Exp $
+ * Version:	$Id: af_packet.c,v 1.52 2001-02-28 02:24:39 davem Exp $
  *
  * Authors:	Ross Biro, <bir7@leland.Stanford.Edu>
  *		Fred N. van Kempen, <waltje@uWalt.NL.Mugnet.ORG>
@@ -1323,6 +1323,9 @@ int packet_getsockopt(struct socket *sock, int level, int optname,
   	if (get_user(len,optlen))
   		return -EFAULT;
 
+	if (len < 0)
+		return -EINVAL;
+		
 	switch(optname)	{
 	case PACKET_STATISTICS:
 	{
@@ -1867,8 +1870,6 @@ done:
 }
 #endif
 
-
-
 static void __exit packet_exit(void)
 {
 	remove_proc_entry("net/packet", 0);
@@ -1876,7 +1877,6 @@ static void __exit packet_exit(void)
 	sock_unregister(PF_PACKET);
 	return;
 }
-
 
 static int __init packet_init(void)
 {
@@ -1887,7 +1887,6 @@ static int __init packet_init(void)
 #endif
 	return 0;
 }
-
 
 module_init(packet_init);
 module_exit(packet_exit);
