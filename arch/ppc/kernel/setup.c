@@ -1,5 +1,5 @@
 /*
- * $Id: setup.c,v 1.140 1999/07/23 01:55:55 davem Exp $
+ * $Id: setup.c,v 1.141 1999/08/04 18:39:11 cort Exp $
  * Common prep/pmac/chrp boot and setup code.
  */
 
@@ -59,6 +59,12 @@ extern void mbx_init(unsigned long r3,
 		     unsigned long r7);
 
 extern void apus_init(unsigned long r3,
+                      unsigned long r4,
+                      unsigned long r5,
+                      unsigned long r6,
+                      unsigned long r7);
+
+extern void gemini_init(unsigned long r3,
                       unsigned long r4,
                       unsigned long r5,
                       unsigned long r6,
@@ -393,6 +399,8 @@ identify_machine(unsigned long r3, unsigned long r4, unsigned long r5,
 	_machine = _MACH_fads;
 #elif defined(CONFIG_APUS)
 	_machine = _MACH_apus;
+#elif defined(CONFIG_GEMINI)
+	_machine = _MACH_gemini;
 #else
 #error "Machine not defined correctly"
 #endif /* CONFIG_APUS */
@@ -476,6 +484,9 @@ identify_machine(unsigned long r3, unsigned long r4, unsigned long r5,
                 mbx_init(r3, r4, r5, r6, r7);
                 break;
 #endif
+	case _MACH_gemini:
+		gemini_init(r3, r4, r5, r6, r7);
+		break;
 	default:
 		printk("Unknown machine type in identify_machine!\n");
 	}

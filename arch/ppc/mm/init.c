@@ -1,5 +1,5 @@
 /*
- *  $Id: init.c,v 1.175 1999/08/06 05:12:24 cort Exp $
+ *  $Id: init.c,v 1.176 1999/08/11 02:00:40 cort Exp $
  *
  *  PowerPC version 
  *    Copyright (C) 1995-1996 Gary Thomas (gdt@linuxppc.org)
@@ -51,10 +51,9 @@
 #include <asm/smp.h>
 #include <asm/bootx.h>
 #include <asm/machdep.h>
-/* APUS includes */
 #include <asm/setup.h>
 #include <asm/amigahw.h>
-/* END APUS includes */
+#include <asm/gemini.h>
 
 int prom_trashed;
 atomic_t next_mmu_context;
@@ -84,6 +83,7 @@ static void *MMU_get_page(void);
 unsigned long *prep_find_end_of_memory(void);
 unsigned long *pmac_find_end_of_memory(void);
 unsigned long *apus_find_end_of_memory(void);
+unsigned long *gemini_find_end_of_memory(void);
 extern unsigned long *find_end_of_memory(void);
 #ifdef CONFIG_MBX
 unsigned long *mbx_find_end_of_memory(void);
@@ -1016,6 +1016,8 @@ void __init MMU_init(void)
 	else if (_machine == _MACH_apus )
 		end_of_DRAM = apus_find_end_of_memory();
 #endif
+	else if ( _machine == _MACH_gemini )
+		end_of_DRAM = gemini_find_end_of_memory();
 	else /* prep */
 		end_of_DRAM = prep_find_end_of_memory();
 
@@ -1063,6 +1065,10 @@ void __init MMU_init(void)
 		/* Note: a temporary hack in arch/ppc/amiga/setup.c
 		   (kernel_map) remaps individual IO regions to
 		   0x90000000. */
+		break;
+	case _MACH_gemini:
+		setbat(0, 0xf0000000, 0xf0000000, 0x10000000, IO_PAGE);
+		setbat(1, 0x80000000, 0x80000000, 0x10000000, IO_PAGE);
 		break;
 	}
 	ioremap_bot = ioremap_base;
@@ -1404,6 +1410,27 @@ unsigned long __init *prep_find_end_of_memory(void)
 	remove_mem_piece(&phys_avail, 0, 0x4000, 0);
 
 	return (__va(total));
+}
+
+unsigned long __init *gemini_find_end_of_memory(void)
+{
+	unsigned long total, kstart, ksize, *ret;
+	unsigned char reg;
+
+	reg = readb(GEMINI_MEMCFG);
+	total = ((1<<((reg & 0x7) - 1)) *
+		 (8<<((reg >> 3) & 0x7)));
+	total *= (1024*1024);
+	phys_mem.regions[0].address = 0;
+	phys_mem.regions[0].size = total;
+	phys_mem.n_regions = 1;
+	
+	ret = __va(phys_mem.regions[0].size);
+	phys_avail = phys_mem;
+	kstart = __pa(_stext);
+	ksize = PAGE_ALIGN( _end - _stext );
+	remove_mem_piece( &phys_avail, kstart, ksize, 0 );
+	return ret;
 }
 
 #ifdef CONFIG_APUS

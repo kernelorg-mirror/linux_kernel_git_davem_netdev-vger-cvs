@@ -1,5 +1,5 @@
 /*
- * $Id: prom.c,v 1.65 1999/08/03 19:16:32 cort Exp $
+ * $Id: prom.c,v 1.66 1999/08/04 18:39:29 cort Exp $
  *
  * Procedures for interfacing to the Open Firmware PROM on
  * Power Macintosh computers.
@@ -277,7 +277,7 @@ prom_init(int r3, int r4, prom_entry pp)
 	unsigned long offset = reloc_offset();
 	int l;
 	char *p, *d;
-	
+
 	/* check if we're prep, return if we are */
 	if ( *(unsigned long *)(0) == 0xdeadc0de )
 		return;
