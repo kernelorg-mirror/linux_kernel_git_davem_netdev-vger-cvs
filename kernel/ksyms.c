@@ -51,7 +51,6 @@
 #include <linux/ctype.h>
 #include <linux/file.h>
 #include <linux/console.h>
-#include <linux/udma.h>
 #include <linux/blk.h>
 
 extern unsigned char aux_device_present, pckbd_read_mask;
@@ -398,9 +397,3 @@ EXPORT_SYMBOL(put_write_access);
 /* dynamic registering of consoles */
 EXPORT_SYMBOL(register_console);
 EXPORT_SYMBOL(unregister_console);
-
-
-/* support for DMA access to/from user space buffers */
-EXPORT_SYMBOL(udma_lock);
-EXPORT_SYMBOL(udma_unlock);
-EXPORT_SYMBOL(udma_build_sglist);
