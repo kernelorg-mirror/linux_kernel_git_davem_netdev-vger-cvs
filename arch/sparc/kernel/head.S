@@ -457,8 +457,8 @@ dbtrap2:TRAP_ENTRY(0xff, bad_trap_handler)   /* Debugger/PROM breakpoint #2   */
 	.globl C_LABEL(empty_bad_page_table)
 	.globl C_LABEL(empty_zero_page)
 	.globl C_LABEL(swapper_pg_dir)
-C_LABEL(swapper_pg_dir):		.skip 0x10000
-C_LABEL(pg0):				.skip 0x4000
+C_LABEL(swapper_pg_dir):		.skip 0x1000
+C_LABEL(pg0):				.skip 0x1000
 C_LABEL(empty_bad_page):		.skip 0x1000
 C_LABEL(empty_bad_page_table):		.skip 0x1000
 C_LABEL(empty_zero_page):		.skip 0x1000
@@ -514,13 +514,16 @@ gokernel:
 		/* This is the first time around, place imperical constant
 		 * in %g4.  And we need to save %o0, %o1, and %o2 because
 		 * our caller may modify these values in the jmpl delay
-		 * slot.
+		 * slot.  Can't save them in local's because kadb dorks
+		 * around with them in the current window if you have
+		 * not done a save yet.  So if I want to be able to debug
+		 * this code here.....
 		 */
 		or	%g0, %g6, %g4	/* Imperical test constant. */
 
-		or	%g0, %o0, %l0	/* Prom vector. */
-		or	%g0, %o1, %l1	/* Possibly debug struct ptr. */
-		or	%g0, %o2, %l2   /* Possible callback routine ptr. */
+		or	%g0, %o0, %g1	/* Prom vector. */
+		or	%g0, %o1, %g2	/* Possibly debug struct ptr. */
+		or	%g0, %o2, %g7   /* Possible callback routine ptr. */
 
 		/* Save the current caller return address in a global. */
 		or	%g0, %o7, %g5		! safety
@@ -535,9 +538,9 @@ got_pc:
 		 * and restore the PROM/bootloader/debugger return addresses.
 		 */
 		or	%g0, %g5, %o7	/* Previous %o7. */
-		or	%g0, %l0, %o0	/* Prom vector. */
-		or	%g0, %l1, %o1	/* Possible debug struct ptr. */
-		or	%g0, %l2, %o2	/* Possible callback routine ptr. */
+		or	%g0, %g1, %o0	/* Prom vector. */
+		or	%g0, %g2, %o1	/* Possible debug struct ptr. */
+		or	%g0, %g7, %o2	/* Possible callback routine ptr. */
 	
 		or	%g0, %o0, %l0		! stash away romvec
 		or	%g0, %o0, %g7		! put it here too
@@ -1096,27 +1099,27 @@ sun4c_continue_boot:
 
 /* Compute NWINDOWS and stash it away. Now uses %wim trick explained
  * in the V8 manual. Ok, this method seems to work, Sparc is cool...
+ * No, it doesn't work, have to play the save/restore/readCWP trick.
  */
 
-		sethi	%hi(0xffffffff), %g1
-		rd	%wim, %g2			! save current value
-		or	%g1, %lo(0xffffffff), %g1
-		wr	%g1, 0x0, %wim
-		rd	%wim, %g1			! get remaining mask
-		wr	%g2, 0x0, %wim			! restore old value
+		rd	%wim, %g1
+		rd	%psr, %g2
+		wr	%g0, 0x0, %wim			! so we dont get a trap
+		andn	%g2, 0x1f, %g3
+		wr	%g3, 0x0, %psr
 		WRITE_PAUSE
-
-		or	%g0, 0x0, %g3
-
-1:
-		srl	%g1, 0x1, %g1			! shift until highest
-		subcc	%g1, 0x0, %g0			! bit set
-		bne	1b
+		save
+		rd	%psr, %g3
+		restore
+		and	%g3, 0x1f, %g3
 		add	%g3, 0x1, %g3
+		wr	%g2, 0x0, %psr
+		wr	%g1, 0x0, %wim
 
 		cmp	%g3, 0x7
 		bne,a	2f
 		sethi	%hi( C_LABEL(nwindows) ), %g4
+
 
 		/* Nop out one save and one restore in the save state code */
 		sethi	%hi(nop7), %g5
@@ -1139,6 +1142,17 @@ sun4c_continue_boot:
 		sethi	%hi( C_LABEL(nwindowsm1) ), %g4
 		st	%g3, [%g4 + %lo( C_LABEL(nwindowsm1) )]
 
+		/* Initialize lnx_winmask. */
+		set	lnx_winmask, %g4
+		or	%g0, 0x2, %g5
+		or	%g0, 0x0, %g6
+msk_loop:	stb	%g5, [%g4 + %g6]
+		add	%g6, 0x1, %g6
+		cmp	%g6, %g3
+		bl,a	msk_loop
+		sll	%g5, 0x1, %g5
+		or	%g0, 0x1, %g5
+		stb	%g5, [%g4 + %g3]
 
 /* Here we go */
 
