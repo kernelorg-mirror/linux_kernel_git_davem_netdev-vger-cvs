@@ -88,7 +88,7 @@ probe_dma(unsigned long mem_start)
 	printk("\n");
 
 /*	dump_dma_regs(Sparc_DMA.DMA_regs); */
-	printk("Done probing DMA\n");
+/*	printk("Done probing DMA\n"); */
 	return mem_start;
 }
 

@@ -186,7 +186,5 @@ probe_sbus(int cpu_child_node, unsigned long mem_start)
 	  mem_start = probe_esp(espnd, mem_start);
   }
 
-  printk("\n");
-
   return STRUCT_ALIGN(mem_start);  /* I take no chances ;) */
 }

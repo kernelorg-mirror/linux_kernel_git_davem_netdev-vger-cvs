@@ -175,8 +175,6 @@ void setup_arch(char **cmdline_p,
 		halt();
 	}
 
-	printk("Sparc PROM-Console registered...\n");
-
 	/* Set sparc_cpu_model */
 	sparc_cpu_model = sun_unknown;
 	if(!strcmp(&cputypval,"sun4c")) { sparc_cpu_model=sun4c; }
