@@ -241,7 +241,6 @@ extern void baycom_ser_hdx_setup(char *str, int *ints);
 extern void sm_setup(char *str, int *ints);
 #endif
 #ifdef CONFIG_PMAC_CONSOLE
-extern void pmac_cons_setup(char *str, int *ints);
 extern void pmac_vmode_setup(char *str, int *ints);
 #endif
 #ifdef CONFIG_WDT
@@ -711,7 +710,6 @@ static struct kernel_param cooked_params[] __initdata = {
 	{ "hfmodem=", hfmodem_setup },
 #endif
 #ifdef CONFIG_PMAC_CONSOLE
-	{ "console=", pmac_cons_setup },
 	{ "vmode=", pmac_vmode_setup },
 #endif
 #ifdef CONFIG_FTAPE
