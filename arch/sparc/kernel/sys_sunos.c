@@ -1,4 +1,4 @@
-/* $Id: sys_sunos.c,v 1.51 1996-10-03 01:02:30 davem Exp $
+/* $Id: sys_sunos.c,v 1.52 1996-10-09 15:39:14 miguel Exp $
  * sys_sunos.c: SunOS specific syscall compatibility support.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -1163,4 +1163,34 @@ asmlinkage int sunos_send(int fd, void * buff, int len, unsigned flags)
 asmlinkage int sunos_accept(int fd, struct sockaddr *sa, int *addrlen)
 {
 	return check_nonblock(sys_accept(fd,sa,addrlen),fd);	
+}
+
+#define SUNOS_SV_INTERRUPT 2
+
+asmlinkage int sunos_sigaction(int signum, const struct sigaction *action,
+	struct sigaction *oldaction)
+{
+	struct sigaction tmp_sa;
+	const  int sigaction_size = sizeof (struct sigaction) - sizeof (void *);
+	int err;
+	int old_fs;
+	
+	err = verify_area (VERIFY_READ,action,sigaction_size);
+	if (err)
+		return err;
+	memcpy_fromfs (&tmp_sa, action, sigaction_size);
+	if (tmp_sa.sa_flags & SUNOS_SV_INTERRUPT)
+		tmp_sa.sa_flags &= ~SUNOS_SV_INTERRUPT;
+	else
+		tmp_sa.sa_flags |= SA_RESTART;
+	old_fs = get_fs ();
+	set_fs (get_ds ());
+	err = sys_sigaction (signum, &tmp_sa, oldaction);
+	if (err == 0 && oldaction){
+		if (oldaction->sa_flags & SA_RESTART)
+			oldaction->sa_flags &= ~SA_RESTART;
+		else
+			oldaction->sa_flags |= SUNOS_SV_INTERRUPT;
+	}
+	return err;
 }
