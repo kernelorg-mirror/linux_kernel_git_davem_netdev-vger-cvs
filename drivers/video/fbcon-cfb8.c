@@ -108,7 +108,7 @@ void fbcon_cfb8_putc(struct vc_data *conp, struct display *p, int c, int yy,
     int bytes=p->next_line,rows;
     u32 eorx,fgx,bgx;
 
-    dest = p->screen_base + yy * p->fontheight * bytes + xx * 8;
+    dest = p->screen_base + yy * p->fontheight * bytes + xx * p->fontwidth;
     if (p->fontwidth <= 8)
 	cdat = p->fontdata + (c & 0xff) * p->fontheight;
     else
@@ -154,7 +154,7 @@ void fbcon_cfb8_putcs(struct vc_data *conp, struct display *p,
     int rows,bytes=p->next_line;
     u32 eorx, fgx, bgx;
 
-    dest0 = p->screen_base + yy * p->fontheight * bytes + xx * 8;
+    dest0 = p->screen_base + yy * p->fontheight * bytes + xx * p->fontwidth;
     fgx=attr_fgcol(p,*s);
     bgx=attr_bgcol(p,*s);
     fgx |= (fgx << 8);
