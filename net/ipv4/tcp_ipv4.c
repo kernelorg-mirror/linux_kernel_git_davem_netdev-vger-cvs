@@ -5,7 +5,7 @@
  *
  *		Implementation of the Transmission Control Protocol(TCP).
  *
- * Version:	$Id: tcp_ipv4.c,v 1.45 1997-06-07 07:49:10 freitag Exp $
+ * Version:	$Id: tcp_ipv4.c,v 1.46 1997-06-07 09:22:54 freitag Exp $
  *
  *		IPv4 specific functions
  *
@@ -1024,9 +1024,6 @@ struct sock * tcp_v4_syn_recv_sock(struct sock *sk, struct sk_buff *skb,
 	struct sock *newsk;
 	int snd_mss;
 
-	if (!skb->h.th->ack)
-		return sk;
-
 	newsk = sk_alloc(GFP_ATOMIC);
 	if (newsk == NULL) {
 		if (dst) 
@@ -1208,6 +1205,9 @@ static inline struct sock *tcp_v4_check_req(struct sock *sk, struct sk_buff *skb
 				return NULL;
 			}
 
+			if (!skb->h.th->ack)
+				return sk; 
+
 			sk = tp->af_specific->syn_recv_sock(sk, skb, req, NULL);
 			tcp_dec_slow_timer(TCP_SLT_SYNACK);
 			if (sk == NULL)
@@ -1252,8 +1252,8 @@ int tcp_v4_do_rcv(struct sock *sk, struct sk_buff *skb)
 	 * open_request queue too: This increases connection latency a bit,
 	 * but is required to detect retransmitted SYNs.
 	 *
-	 * The ACK bit check is probably not needed here because
-	 * it is checked in syn_recv_sock again (we play save now).
+	 * The ACK/SYN bit check is probably not needed here because
+	 * it is checked later again (we play save now).
 	 */
 	if (sk->state == TCP_LISTEN && (skb->h.th->ack || skb->h.th->syn)) {
 	   	struct sock *nsk;
