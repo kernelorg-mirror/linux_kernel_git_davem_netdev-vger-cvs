@@ -229,14 +229,16 @@ mesh_detect(Scsi_Host_Template *tp)
 	if (mesh == 0)
 		mesh = find_compatible_devices("scsi", "chrp,mesh0");
 	for (; mesh != 0; mesh = mesh->next) {
-		if (mesh->n_addrs != 2 || mesh->n_intrs == 0) {
-			printk(KERN_ERR "mesh: expected 2 addrs and some intrs"
+		if (mesh->n_addrs != 2 || mesh->n_intrs != 2) {
+			printk(KERN_ERR "mesh: expected 2 addrs and 2 intrs"
 			       " (got %d,%d)", mesh->n_addrs, mesh->n_intrs);
 			continue;
 		}
 		mesh_host = scsi_register(tp, sizeof(struct mesh_state));
-		if (mesh_host == 0)
-			panic("couldn't register mesh host");
+		if (mesh_host == 0) {
+			printk(KERN_ERR "mesh: couldn't register host");
+			continue;
+		}
 		mesh_host->unique_id = nmeshes;
 		note_scsi_host(mesh, mesh_host);
 
@@ -249,16 +251,8 @@ mesh_detect(Scsi_Host_Template *tp)
 			mesh->addrs[0].address;
 		ms->dma = (volatile struct dbdma_regs *)
 			mesh->addrs[1].address;
-		if (mesh->n_intrs == 4) {
-			/* intrs have 2 words each on chrp - the
-			 * second word is the polarity and sense. */
-			/* XXX this should be handled in copy_device_tree */
-			ms->meshintr = openpic_to_irq(mesh->intrs[0]);
-			ms->dmaintr = openpic_to_irq(mesh->intrs[2]);
-		} else {
-			ms->meshintr = mesh->intrs[0];
-			ms->dmaintr = mesh->intrs[1];
-		}
+		ms->meshintr = mesh->intrs[0].line;
+		ms->dmaintr = mesh->intrs[1].line;
 
 		/* Space for dma command list: +1 for stop command,
 		   +1 to allow for aligning. */

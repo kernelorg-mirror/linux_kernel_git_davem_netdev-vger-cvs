@@ -90,10 +90,10 @@ mac53c94_detect(Scsi_Host_Template *tp)
 		state->host = host;
 		state->regs = (volatile struct mac53c94_regs *)
 			node->addrs[0].address;
-		state->intr = node->intrs[0];
+		state->intr = node->intrs[0].line;
 		state->dma = (volatile struct dbdma_regs *)
 			node->addrs[1].address;
-		state->dmaintr = node->intrs[1];
+		state->dmaintr = node->intrs[1].line;
 
 		clkprop = get_property(node, "clock-frequency", &proplen);
 		if (clkprop == NULL || proplen != sizeof(int)) {
