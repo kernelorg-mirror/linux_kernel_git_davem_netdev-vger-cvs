@@ -1,4 +1,4 @@
-/* $Id: time.c,v 1.26 2000-05-09 17:40:14 davem Exp $
+/* $Id: time.c,v 1.27 2000-07-11 01:38:57 davem Exp $
  * time.c: UltraSparc timer and TOD clock support.
  *
  * Copyright (C) 1997 David S. Miller (davem@caip.rutgers.edu)
@@ -529,9 +529,12 @@ void do_gettimeofday(struct timeval *tv)
 	xor	%o5, %o3, %o3
 	orcc	%o2, %o3, %g0
 	bne,pn	%xcc, 1b
-	 sethi	%hi(lost_ticks), %o2
+	 sethi	%hi(wall_jiffies), %o2
+	sethi	%hi(jiffies), %o3
+	ldx	[%o2 + %lo(wall_jiffies)], %o2
+	ldx	[%o3 + %lo(jiffies)], %o3
+	sub	%o3, %o2, %o2
 	sethi	%hi(timer_ticks_per_usec_quotient), %o3
-	ldx	[%o2 + %lo(lost_ticks)], %o2
 	add	%g3, %o1, %o1
 	ldx	[%o3 + %lo(timer_ticks_per_usec_quotient)], %o3
 	sub	%o1, %g7, %o1

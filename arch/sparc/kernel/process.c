@@ -1,4 +1,4 @@
-/*  $Id: process.c,v 1.148 2000-07-10 23:22:32 anton Exp $
+/*  $Id: process.c,v 1.149 2000-07-11 01:38:57 davem Exp $
  *  linux/arch/sparc/kernel/process.c
  *
  *  Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -60,7 +60,7 @@ int cpu_idle(void)
 		goto out;
 
 	/* endless idle loop with no priority at all */
-	current->priority = 0;
+	current->nice = 20;
 	current->counter = -100;
 	init_idle();
 
