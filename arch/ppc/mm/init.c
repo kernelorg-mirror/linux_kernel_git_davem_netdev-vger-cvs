@@ -1,5 +1,5 @@
 /*
- *  $Id: init.c,v 1.131 1998/11/15 19:49:35 geert Exp $
+ *  $Id: init.c,v 1.132 1998/11/15 19:59:34 cort Exp $
  *
  *  PowerPC version 
  *    Copyright (C) 1995-1996 Gary Thomas (gdt@linuxppc.org)
@@ -964,8 +964,10 @@ __initfunc(void MMU_init(void))
 #ifndef CONFIG_8xx
 	if (have_of)
 		end_of_DRAM = pmac_find_end_of_memory();
+#ifdef CONFIG_APUS
 	else if (_machine == _MACH_apus )
 		end_of_DRAM = apus_find_end_of_memory();
+#endif
 	else /* prep */
 		end_of_DRAM = prep_find_end_of_memory();
 
@@ -1324,6 +1326,7 @@ __initfunc(unsigned long *prep_find_end_of_memory(void))
 }
 
 #define HARDWARE_MAPPED_SIZE (512*1024)
+#ifdef CONFIG_APUS
 __initfunc(unsigned long *apus_find_end_of_memory(void))
 {
 	int shadow = 0;
@@ -1397,6 +1400,7 @@ __initfunc(unsigned long *apus_find_end_of_memory(void))
 	   using the z2ram device. */
 	return __va(memory[0].addr + memory[0].size);
 }
+#endif
 
 /*
  * Initialize the hash table and patch the instructions in head.S.
