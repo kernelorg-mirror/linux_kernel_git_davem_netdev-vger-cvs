@@ -174,6 +174,15 @@ typedef u64 u_int64;
 
 #include "sym53c8xx.h"
 
+/*
+**	Hmmm... What complex some PCI-HOST bridges actually are, 
+**	despite the fact that PCI specifications are looking 
+**	so smart!
+*/
+#if LINUX_VERSION_CODE >= LinuxVersionCode(2,3,44)
+#define USE_BUS_CONSISTENT
+#endif
+
 /*==========================================================
 **
 **	A la VMS/CAM-3 queue management.
@@ -501,7 +510,7 @@ pci_get_base_address(struct pci_dev *pdev, int index, u_long *base)
 typedef unsigned int pcidev_t;
 #define PCIDEV_NULL		(~0u)
 #define PciBusNumber(d)		((d)>>8)
-#define PciDeviceFn(n)		((d)&0xff)
+#define PciDeviceFn(d)		((d)&0xff)
 #define __PciDev(busn, devfn)	(((busn)<<8)+(devfn))
 
 #define pci_present pcibios_present
@@ -539,7 +548,7 @@ pci_find_device(unsigned int vendor, unsigned int device, pcidev_t prev)
 static u_short __init PciVendorId(pcidev_t dev)
 {
 	u_short vendor_id;
-	pcibios_read_config_word(dev, PCI_VENDOR_ID, &vendor_id);
+	pci_read_config_word(dev, PCI_VENDOR_ID, &vendor_id);
 	return vendor_id;
 }
 
@@ -552,7 +561,7 @@ static u_short __init PciDeviceId(pcidev_t dev)
 
 static u_int __init PciIrqLine(pcidev_t dev)
 {
-	u_short irq;
+	u_char irq;
 	pci_read_config_byte(dev, PCI_INTERRUPT_LINE, &irq);
 	return irq;
 }
@@ -716,6 +725,478 @@ static void UDELAY(long us) { udelay(us); }
 static void MDELAY(long ms) { while (ms--) UDELAY(1000); }
 #endif
 
+/*
+**	Simple power of two buddy-like allocator
+**	----------------------------------------
+**	This simple code is not intended to be fast, but to provide 
+**	power of 2 aligned memory allocations.
+**	Since the SCRIPTS processor only supplies 8 bit arithmetic,
+**	this allocator allows simple and fast address calculations  
+**	from the SCRIPTS code. In addition, cache line alignment 
+**	is guaranteed for power of 2 cache line size.
+*/
+
+#if LINUX_VERSION_CODE >= LinuxVersionCode(2,1,0)
+#define __GetFreePages(flags, order) __get_free_pages(flags, order)
+#else
+#define __GetFreePages(flags, order) __get_free_pages(flags, order, 0)
+#endif
+
+#define MEMO_SHIFT	4	/* 16 bytes minimum memory chunk */
+#if PAGE_SIZE >= 8192
+#define MEMO_PAGE_ORDER	0	/* 1 PAGE  maximum */
+#else
+#define MEMO_PAGE_ORDER	1	/* 2 PAGES maximum */
+#endif
+#define MEMO_FREE_UNUSED	/* Free unused pages immediately */
+#define MEMO_WARN	1
+#define MEMO_GFP_FLAGS	GFP_ATOMIC
+#define MEMO_CLUSTER_SHIFT	(PAGE_SHIFT+MEMO_PAGE_ORDER)
+#define MEMO_CLUSTER_SIZE	(1UL << MEMO_CLUSTER_SHIFT)
+#define MEMO_CLUSTER_MASK	(MEMO_CLUSTER_SIZE-1)
+
+typedef u_long m_addr_t;	/* Enough bits to bit-hack addresses */
+typedef pcidev_t m_bush_t;	/* Something that addresses DMAable */
+
+typedef struct m_link {		/* Link between free memory chunks */
+	struct m_link *next;
+} m_link_s;
+
+#ifdef	USE_BUS_CONSISTENT
+typedef struct m_vtob {		/* Virtual to Bus address translation */
+	struct m_vtob *next;
+	m_addr_t vaddr;
+	m_addr_t baddr;
+} m_vtob_s;
+#define VTOB_HASH_SHIFT		5
+#define VTOB_HASH_SIZE		(1UL << VTOB_HASH_SHIFT)
+#define VTOB_HASH_MASK		(VTOB_HASH_SIZE-1)
+#define VTOB_HASH_CODE(m)	\
+	((((m_addr_t) (m)) >> MEMO_CLUSTER_SHIFT) & VTOB_HASH_MASK)
+#endif
+
+typedef struct m_pool {		/* Memory pool of a given kind */
+#ifdef	USE_BUS_CONSISTENT
+	m_bush_t bush;
+	m_addr_t (*getp)(struct m_pool *);
+	void (*freep)(struct m_pool *, m_addr_t);
+#define M_GETP()		mp->getp(mp)
+#define M_FREEP(p)		mp->freep(mp, p)
+#define GetPages()		__GetFreePages(MEMO_GFP_FLAGS, MEMO_PAGE_ORDER)
+#define FreePages(p)		free_pages(p, MEMO_PAGE_ORDER)
+	int nump;
+	m_vtob_s *(vtob[VTOB_HASH_SIZE]);
+	struct m_pool *next;
+#else
+#define M_GETP()		__GetFreePages(MEMO_GFP_FLAGS, MEMO_PAGE_ORDER)
+#define M_FREEP(p)		free_pages(p, MEMO_PAGE_ORDER)
+#endif	/* USE_BUS_CONSISTENT */
+	struct m_link h[PAGE_SHIFT-MEMO_SHIFT+MEMO_PAGE_ORDER+1];
+} m_pool_s;
+
+static void *___m_alloc(m_pool_s *mp, int size)
+{
+	int i = 0;
+	int s = (1 << MEMO_SHIFT);
+	int j;
+	m_addr_t a;
+	m_link_s *h = mp->h;
+
+	if (size > (PAGE_SIZE << MEMO_PAGE_ORDER))
+		return 0;
+
+	while (size > s) {
+		s <<= 1;
+		++i;
+	}
+
+	j = i;
+	while (!h[j].next) {
+		if (s == (PAGE_SIZE << MEMO_PAGE_ORDER)) {
+			h[j].next = (m_link_s *) M_GETP();
+			if (h[j].next)
+				h[j].next->next = 0;
+			break;
+		}
+		++j;
+		s <<= 1;
+	}
+	a = (m_addr_t) h[j].next;
+	if (a) {
+		h[j].next = h[j].next->next;
+		while (j > i) {
+			j -= 1;
+			s >>= 1;
+			h[j].next = (m_link_s *) (a+s);
+			h[j].next->next = 0;
+		}
+	}
+#ifdef DEBUG
+	printk("___m_alloc(%d) = %p\n", size, (void *) a);
+#endif
+	return (void *) a;
+}
+
+static void ___m_free(m_pool_s *mp, void *ptr, int size)
+{
+	int i = 0;
+	int s = (1 << MEMO_SHIFT);
+	m_link_s *q;
+	m_addr_t a, b;
+	m_link_s *h = mp->h;
+
+#ifdef DEBUG
+	printk("___m_free(%p, %d)\n", ptr, size);
+#endif
+
+	if (size > (PAGE_SIZE << MEMO_PAGE_ORDER))
+		return;
+
+	while (size > s) {
+		s <<= 1;
+		++i;
+	}
+
+	a = (m_addr_t) ptr;
+
+	while (1) {
+#ifdef MEMO_FREE_UNUSED
+		if (s == (PAGE_SIZE << MEMO_PAGE_ORDER)) {
+			M_FREEP(a);
+			break;
+		}
+#endif
+		b = a ^ s;
+		q = &h[i];
+		while (q->next && q->next != (m_link_s *) b) {
+			q = q->next;
+		}
+		if (!q->next) {
+			((m_link_s *) a)->next = h[i].next;
+			h[i].next = (m_link_s *) a;
+			break;
+		}
+		q->next = q->next->next;
+		a = a & b;
+		s <<= 1;
+		++i;
+	}
+}
+
+static void *__m_calloc2(m_pool_s *mp, int size, char *name, int uflags)
+{
+	void *p;
+
+	p = ___m_alloc(mp, size);
+
+	if (DEBUG_FLAGS & DEBUG_ALLOC)
+		printk ("new %-10s[%4d] @%p.\n", name, size, p);
+
+	if (p)
+		bzero(p, size);
+	else if (uflags & MEMO_WARN)
+		printk ("__m_calloc2: failed to allocate %s[%d]\n", name, size);
+
+	return p;
+}
+
+#define __m_calloc(mp, s, n)	__m_calloc2(mp, s, n, MEMO_WARN)
+
+static void __m_free(m_pool_s *mp, void *ptr, int size, char *name)
+{
+	if (DEBUG_FLAGS & DEBUG_ALLOC)
+		printk ("freeing %-10s[%4d] @%p.\n", name, size, ptr);
+
+	___m_free(mp, ptr, size);
+
+}
+
+/*
+ * Default pool.
+ */
+
+#ifndef	USE_BUS_CONSISTENT
+
+static m_pool_s mp0;
+
+#else
+
+static m_addr_t ___mp0_getp(m_pool_s *mp)
+{
+	m_addr_t m = GetPages();
+	if (m)
+		++mp->nump;
+	return m;
+}
+
+static void ___mp0_freep(m_pool_s *mp, m_addr_t m)
+{
+	FreePages(m);
+	--mp->nump;
+}
+
+static m_pool_s mp0 = {0, ___mp0_getp, ___mp0_freep};
+
+#endif	/* USE_BUS_CONSISTENT */
+
+static void *m_calloc(int size, char *name)
+{
+	u_long flags;
+	void *m;
+	NCR_LOCK_DRIVER(flags);
+	m = __m_calloc(&mp0, size, name);
+	NCR_UNLOCK_DRIVER(flags);
+	return m;
+}
+
+static void m_free(void *ptr, int size, char *name)
+{
+	u_long flags;
+	NCR_LOCK_DRIVER(flags);
+	__m_free(&mp0, ptr, size, name);
+	NCR_UNLOCK_DRIVER(flags);
+}
+
+/*
+ * DMAable pools.
+ */
+
+#ifndef	USE_BUS_CONSISTENT
+
+#define __m_calloc_dma(b, s, n)		m_calloc(s, n)
+#define __m_free_dma(b, p, s, n)	m_free(p, s, n)
+#define __vtobus(b, p)			virt_to_bus(p)
+
+#else
+
+static m_addr_t ___dma_getp(m_pool_s *mp)
+{
+	m_addr_t vp;
+	m_vtob_s *vbp;
+
+	vbp = __m_calloc(&mp0, sizeof(*vbp), "VTOB");
+	if (vbp) {
+		dma_addr_t daddr;
+		vp = (m_addr_t) pci_alloc_consistent(mp->bush,
+						PAGE_SIZE<<MEMO_PAGE_ORDER,
+						&daddr);
+		if (vp) {
+			int hc = VTOB_HASH_CODE(vp);
+			vbp->vaddr = vp;
+			vbp->baddr = daddr;
+			vbp->next = mp->vtob[hc];
+			mp->vtob[hc] = vbp;
+			++mp->nump;
+			return vp;
+		}
+	}
+	__m_free(&mp0, vbp, sizeof(*vbp), "VTOB");
+	return 0;
+}
+
+static void ___dma_freep(m_pool_s *mp, m_addr_t m)
+{
+	m_vtob_s **vbpp, *vbp;
+	int hc = VTOB_HASH_CODE(m);
+
+	vbpp = &mp->vtob[hc];
+	while (*vbpp && (*vbpp)->vaddr != m)
+		vbpp = &(*vbpp)->next;
+	if (*vbpp) {
+		vbp = *vbpp;
+		*vbpp = (*vbpp)->next;
+		pci_free_consistent(mp->bush, PAGE_SIZE<<MEMO_PAGE_ORDER,
+				    (void *)vbp->vaddr, (dma_addr_t)vbp->baddr);
+		__m_free(&mp0, vbp, sizeof(*vbp), "VTOB");
+		--mp->nump;
+	}
+}
+
+static inline m_pool_s *___get_dma_pool(m_bush_t bush)
+{
+	m_pool_s *mp;
+	for (mp = mp0.next; mp && mp->bush != bush; mp = mp->next);
+	return mp;
+}
+
+static m_pool_s *___cre_dma_pool(m_bush_t bush)
+{
+	m_pool_s *mp;
+	mp = __m_calloc(&mp0, sizeof(*mp), "MPOOL");
+	if (mp) {
+		bzero(mp, sizeof(*mp));
+		mp->bush = bush;
+		mp->getp = ___dma_getp;
+		mp->freep = ___dma_freep;
+		mp->next = mp0.next;
+		mp0.next = mp;
+	}
+	return mp;
+}
+
+static void ___del_dma_pool(m_pool_s *p)
+{
+	struct m_pool **pp = &mp0.next;
+
+	while (*pp && *pp != p)
+		pp = &(*pp)->next;
+	if (*pp) {
+		*pp = (*pp)->next;
+		__m_free(&mp0, p, sizeof(*p), "MPOOL");
+	}
+}
+
+static void *__m_calloc_dma(m_bush_t bush, int size, char *name)
+{
+	u_long flags;
+	struct m_pool *mp;
+	void *m = 0;
+
+	NCR_LOCK_DRIVER(flags);
+	mp = ___get_dma_pool(bush);
+	if (!mp)
+		mp = ___cre_dma_pool(bush);
+	if (mp)
+		m = __m_calloc(mp, size, name);
+	if (mp && !mp->nump)
+		___del_dma_pool(mp);
+	NCR_UNLOCK_DRIVER(flags);
+
+	return m;
+}
+
+static void __m_free_dma(m_bush_t bush, void *m, int size, char *name)
+{
+	u_long flags;
+	struct m_pool *mp;
+
+	NCR_LOCK_DRIVER(flags);
+	mp = ___get_dma_pool(bush);
+	if (mp)
+		__m_free(mp, m, size, name);
+	if (mp && !mp->nump)
+		___del_dma_pool(mp);
+	NCR_UNLOCK_DRIVER(flags);
+}
+
+static m_addr_t __vtobus(m_bush_t bush, void *m)
+{
+	u_long flags;
+	m_pool_s *mp;
+	int hc = VTOB_HASH_CODE(m);
+	m_vtob_s *vp = 0;
+	m_addr_t a = ((m_addr_t) m) & ~MEMO_CLUSTER_MASK;
+
+	NCR_LOCK_DRIVER(flags);
+	mp = ___get_dma_pool(bush);
+	if (mp) {
+		vp = mp->vtob[hc];
+		while (vp && (m_addr_t) vp->vaddr != a)
+			vp = vp->next;
+	}
+	NCR_UNLOCK_DRIVER(flags);
+	return vp ? vp->baddr + (((m_addr_t) m) - a) : 0;
+}
+
+#endif	/* USE_BUS_CONSISTENT */
+
+#define _m_calloc_dma(np, s, n)		__m_calloc_dma(np->pdev, s, n)
+#define _m_free_dma(np, p, s, n)	__m_free_dma(np->pdev, p, s, n)
+#define m_calloc_dma(s, n)		_m_calloc_dma(np, s, n)
+#define m_free_dma(p, s, n)		_m_free_dma(np, p, s, n)
+#define _vtobus(np, p)			__vtobus(np->pdev, p)
+#define vtobus(p)			_vtobus(np, p)
+
+/*
+ *  Deal with DMA mapping/unmapping.
+ */
+
+#ifndef USE_BUS_CONSISTENT
+
+#define __unmap_scsi_data(pdev, cmd)	do {; } while (0)
+#define __map_scsi_single_data(pdev, cmd) (__vtobus(pdev,(cmd)->request_buffer))
+#define __map_scsi_sg_data(pdev, cmd)	((cmd)->use_sg)
+#define __sync_scsi_data(pdev, cmd)	do {; } while (0)
+
+#define scsi_sg_dma_address(sc)		vtobus((sc)->address)
+#define scsi_sg_dma_len(sc)		((sc)->length)
+
+#else
+
+#define __data_mapped	SCp.phase
+#define __data_mapping	SCp.have_data_in
+
+static void __unmap_scsi_data(pcidev_t pdev, Scsi_Cmnd *cmd)
+{
+	switch(cmd->__data_mapped) {
+	case 2:
+		pci_unmap_sg(pdev, cmd->buffer, cmd->__data_mapping,
+			     scsi_to_pci_dma_dir(cmd->sc_data_direction));
+		break;
+	case 1:
+		pci_unmap_single(pdev, cmd->__data_mapping,
+				 cmd->request_bufflen,
+				 scsi_to_pci_dma_dir(cmd->sc_data_direction));
+		break;
+	}
+}
+
+static u_long __map_scsi_single_data(pcidev_t pdev, Scsi_Cmnd *cmd)
+{
+	dma_addr_t mapping;
+
+	if (cmd->request_bufflen == 0) {
+		cmd->__data_mapped = 0;
+		return 0;
+	}
+	mapping = pci_map_single(pdev, cmd->request_buffer,
+				 cmd->request_bufflen,
+				 scsi_to_pci_dma_dir(cmd->sc_data_direction));
+	cmd->__data_mapped = 1;
+	cmd->__data_mapping = mapping;
+	return mapping;
+}
+
+static int __map_scsi_sg_data(pcidev_t pdev, Scsi_Cmnd *cmd)
+{
+	int use_sg;
+
+	use_sg = pci_map_sg(pdev, cmd->buffer, cmd->use_sg,
+			    scsi_to_pci_dma_dir(cmd->sc_data_direction));
+	cmd->__data_mapped = 2;
+	cmd->__data_mapping = use_sg;
+	return use_sg;
+}
+
+static void __sync_scsi_data(pcidev_t pdev, Scsi_Cmnd *cmd)
+{
+	switch(cmd->__data_mapped) {
+	case 2:
+		pci_dma_sync_sg(pdev, cmd->buffer, cmd->__data_mapping,
+				scsi_to_pci_dma_dir(cmd->sc_data_direction));
+		break;
+	case 1:
+		pci_dma_sync_single(pdev, cmd->__data_mapping,
+				    cmd->request_bufflen,
+				    scsi_to_pci_dma_dir(cmd->sc_data_direction));
+		break;
+	}
+}
+
+#define scsi_sg_dma_address(sc)		sg_dma_address(sc)
+#define scsi_sg_dma_len(sc)		sg_dma_len(sc)
+
+#endif	/* USE_BUS_CONSISTENT */
+
+#define unmap_scsi_data(np, cmd)	__unmap_scsi_data(np->pdev, cmd)
+#define map_scsi_single_data(np, cmd)	__map_scsi_single_data(np->pdev, cmd)
+#define map_scsi_sg_data(np, cmd)	__map_scsi_sg_data(np->pdev, cmd)
+#define sync_scsi_data(np, cmd)		__sync_scsi_data(np->pdev, cmd)
+
+
+/*
+ * Print out some buffer.
+ */
 static void ncr_print_hex(u_char *p, int n)
 {
 	while (n-- > 0)
@@ -856,7 +1337,7 @@ typedef struct {
 **	to save data on each detected board for ncr_attach().
 */
 typedef struct {
-	struct pci_dev *pdev;
+	pcidev_t  pdev;
 	ncr_slot  slot;
 	ncr_chip  chip;
 	ncr_nvram *nvram;
@@ -1249,7 +1730,6 @@ struct tcb {
 	**----------------------------------------------------------------
 	*/
 	u_int32		*luntbl;	/* lcbs bus address table	*/
-	dma_addr_t	p_luntbl;	/* phys BUS address		*/
 	u_int32		b_luntbl;	/* bus address of this table	*/
 	u_int32		b_lun0;		/* bus address of lun0		*/
 	lcb_p		l0p;		/* lcb of LUN #0 (normal case)	*/
@@ -1335,13 +1815,7 @@ struct lcb {
 	*/
 	u_int32		tasktbl_0;	/* Used if TCQ not enabled	*/
 	u_int32		*tasktbl;
-	dma_addr_t	p_tasktbl;
 	u_int32		b_tasktbl;
-
-	/*
-	**	BUS address of self
-	*/
-	dma_addr_t	p_lcb;
 
 	/*----------------------------------------------------------------
 	**	CCB queue management.
@@ -1379,8 +1853,6 @@ struct lcb {
 	u_char		tags_si;	/* Current index to tags sum	*/
 	u_long		tags_stime;	/* Last time we switch tags_sum	*/
 };
-
-#define LCB_TASKTBL0_PHYS(lp)	(lp->p_lcb + offsetof(struct lcb, tasktbl_0))
 
 /*========================================================================
 **
@@ -1623,8 +2095,8 @@ struct ccb {
 	**----------------------------------------------------------------
 	*/
 	Scsi_Cmnd	*cmd;		/* SCSI command 		*/
-	unsigned char	cmd_bytes[12];	/* The SCSI command itself	*/
-	unsigned char	sense_bytes[64];/* The SCSI returned sense	*/
+	u_char		cdb_buf[16];	/* Copy of CDB			*/
+	u_char		sense_buf[64];
 	int		data_len;	/* Total data length		*/
 	int		segments;	/* Number of SG segments	*/
 
@@ -1652,7 +2124,7 @@ struct ccb {
 	**	Other fields.
 	**----------------------------------------------------------------
 	*/
-	dma_addr_t	p_ccb;		/* BUS address of this CCB	*/
+	u_long		p_ccb;		/* BUS address of this CCB	*/
 	u_char		sensecmd[6];	/* Sense command		*/
 	u_char		to_abort;	/* This CCB is to be aborted	*/
 	u_short		tag;		/* Tag for this transfer	*/
@@ -1691,10 +2163,10 @@ struct ncb {
 	struct action	notask;
 	struct action	bad_i_t_l;
 	struct action	bad_i_t_l_q;
-	dma_addr_t	p_idletask;
-	dma_addr_t	p_notask;
-	dma_addr_t	p_bad_i_t_l;
-	dma_addr_t	p_bad_i_t_l_q;
+	u_long		p_idletask;
+	u_long		p_notask;
+	u_long		p_bad_i_t_l;
+	u_long		p_bad_i_t_l_q;
 
 	/*----------------------------------------------------------------
 	**	Dummy lun table to protect us against target returning bad  
@@ -1702,7 +2174,6 @@ struct ncb {
 	**----------------------------------------------------------------
 	*/
 	u_int32		*badluntbl;	/* Table physical address	*/
-	dma_addr_t	p_badluntbl;	/* BUS address			*/
 	u_int32		resel_badlun;	/* SCRIPT handler BUS address	*/
 
 	/*----------------------------------------------------------------
@@ -1759,7 +2230,6 @@ struct ncb {
 	*/
 	struct tcb	target[MAX_TARGET];
 	u_int32		*targtbl;
-	dma_addr_t	p_targtbl;
 
 	/*----------------------------------------------------------------
 	**	Virtual and physical bus addresses of the chip.
@@ -1777,7 +2247,6 @@ struct ncb {
 	u_int		irq;		/* IRQ number			*/
 	volatile			/* Pointer to volatile for 	*/
 	struct ncr_reg	*reg;		/*  memory mapped IO.		*/
-	dma_addr_t	p_np;		/* BUS address of this struct	*/
 
 	/*----------------------------------------------------------------
 	**	SCRIPTS virtual and physical bus addresses.
@@ -1788,17 +2257,15 @@ struct ncb {
 	*/
 	struct script	*script0;	/* Copies of script and scripth	*/
 	struct scripth	*scripth0;	/*  relocated for this ncb.	*/
-	dma_addr_t	p_script;	/* Actual script and scripth	*/
-	dma_addr_t	p_scripth;	/*  bus addresses.		*/
-	dma_addr_t	p_scripth0;
-	dma_addr_t	p_orig_script;
-	dma_addr_t	p_orig_scripth;
+	u_long		p_script;	/* Actual script and scripth	*/
+	u_long		p_scripth;	/*  bus addresses.		*/
+	u_long		p_scripth0;
 
 	/*----------------------------------------------------------------
 	**	General controller parameters and configuration.
 	**----------------------------------------------------------------
 	*/
-	struct pci_dev	*pdev;		/* Device structure		*/
+	pcidev_t	pdev;
 	u_short		device_id;	/* PCI device id		*/
 	u_char		revision_id;	/* PCI device revision id	*/
 	u_char		bus;		/* PCI BUS number		*/
@@ -1830,8 +2297,8 @@ struct ncb {
 	**	SCRIPTS processor in order to start SCSI commands.
 	**----------------------------------------------------------------
 	*/
-	u_int32		*squeue;	/* Start queue			*/
-	dma_addr_t	p_squeue;	/* BUS address			*/
+	u_long		p_squeue;	/* Start queue BUS address	*/
+	u_int32		*squeue;	/* Start queue virtual address	*/
 	u_short		squeueput;	/* Next free slot of the queue	*/
 	u_short		actccbs;	/* Number of allocated CCBs	*/
 	u_short		queuedepth;	/* Start queue depth		*/
@@ -1843,7 +2310,6 @@ struct ncb {
 	*/
 	u_short		dqueueget;	/* Next position to scan	*/
 	u_int32		*dqueue;	/* Completion (done) queue	*/
-	dma_addr_t	p_dqueue;	/* BUS address			*/
 
 	/*----------------------------------------------------------------
 	**	Timeout handler.
@@ -1882,6 +2348,7 @@ struct ncb {
 	u_char		order;		/* Tag order to use		*/
 	u_char		verbose;	/* Verbosity for this controller*/
 	u_int32		ncr_cache;	/* Used for cache test at init.	*/
+	u_long		p_ncb;		/* BUS address of this NCB	*/
 
 	/*----------------------------------------------------------------
 	**	CCB lists and queue.
@@ -1922,7 +2389,7 @@ struct ncb {
 	**	We use a different scatter function for 896 rev 1.
 	**----------------------------------------------------------------
 	*/
-	int (*scatter) (ccb_p, Scsi_Cmnd *);
+	int (*scatter) (ncb_p, ccb_p, Scsi_Cmnd *);
 
 	/*----------------------------------------------------------------
 	**	Command abort handling.
@@ -1943,15 +2410,7 @@ struct ncb {
 	u_char		release_stage;	/* Synchronisation stage on release  */
 };
 
-#define NCB_IDLETASK_PHYS(np)	(np->p_np + offsetof (struct ncb, idletask))
-#define NCB_NOTASK_PHYS(np)	(np->p_np + offsetof (struct ncb, notask))
-#define NCB_BADITL_PHYS(np)	(np->p_np + offsetof (struct ncb, bad_i_t_l))
-#define NCB_BADITLQ_PHYS(np)	(np->p_np + offsetof (struct ncb, bad_i_t_l_q))
-#define NCB_RESELBADLUN_PHYS(np) (np->p_np + offsetof (struct ncb, resel_badlun))
-#define NCB_ABRTMSG_PHYS(np)	(np->p_np + offsetof (struct ncb, abrt_msg[0]))
-#define NCB_MSGIN_PHYS(np, indx) (np->p_np + offsetof (struct ncb, msgin[(indx)]))
-#define NCB_TARGET_PHYS(np, indx) (np->p_np + offsetof (struct ncb, target[(indx)]))
-
+#define NCB_PHYS(np, lbl)	 (np->p_ncb + offsetof(struct ncb, lbl))
 #define NCB_SCRIPT_PHYS(np,lbl)	 (np->p_script  + offsetof (struct script, lbl))
 #define NCB_SCRIPTH_PHYS(np,lbl) (np->p_scripth + offsetof (struct scripth,lbl))
 #define NCB_SCRIPTH0_PHYS(np,lbl) (np->p_scripth0+offsetof (struct scripth,lbl))
@@ -2182,8 +2641,8 @@ static	void	ncb_profile	(ncb_p np, ccb_p cp);
 static	void	ncr_script_copy_and_bind
 				(ncb_p np, ncrcmd *src, ncrcmd *dst, int len);
 static  void    ncr_script_fill (struct script * scr, struct scripth * scripth);
-static	int	ncr_scatter_896R1 (ccb_p cp, Scsi_Cmnd *cmd);
-static	int	ncr_scatter	(ccb_p cp, Scsi_Cmnd *cmd);
+static	int	ncr_scatter_896R1 (ncb_p np, ccb_p cp, Scsi_Cmnd *cmd);
+static	int	ncr_scatter	(ncb_p np, ccb_p cp, Scsi_Cmnd *cmd);
 static	void	ncr_getsync	(ncb_p np, u_char sfac, u_char *fakp, u_char *scntl3p);
 static	void	ncr_setsync	(ncb_p np, ccb_p cp, u_char scntl3, u_char sxfer);
 static	void	ncr_setup_tags	(ncb_p np, u_char tn, u_char ln);
@@ -4375,14 +4834,14 @@ ncr_script_copy_and_bind (ncb_p np,ncrcmd *src,ncrcmd *dst,int len)
 				new = (old & ~RELOC_MASK) + np->p_scripth;
 				break;
 			case RELOC_SOFTC:
-				new = (old & ~RELOC_MASK) + np->p_np;
+				new = (old & ~RELOC_MASK) + np->p_ncb;
 				break;
 #ifdef	RELOC_KVAR
 			case RELOC_KVAR:
 				if (((old & ~RELOC_MASK) < SCRIPT_KVAR_FIRST) ||
 				    ((old & ~RELOC_MASK) > SCRIPT_KVAR_LAST))
 					panic("ncr KVAR out of range");
-				new = virt_to_bus(script_kvars[old & ~RELOC_MASK]);
+				new = vtobus(script_kvars[old & ~RELOC_MASK]);
 #endif
 				break;
 			case 0:
@@ -5007,7 +5466,6 @@ ncr_attach (Scsi_Host_Template *tpnt, int unit, ncr_device *device)
 {
         struct host_data *host_data;
 	ncb_p np = 0;
-	dma_addr_t p_np = 0;
         struct Scsi_Host *instance = 0;
 	u_long flags = 0;
 	ncr_nvram *nvram = device->nvram;
@@ -5038,13 +5496,12 @@ ncr_attach (Scsi_Host_Template *tpnt, int unit, ncr_device *device)
 	/*
 	**	Allocate the host control block.
 	*/
-	np = pci_alloc_consistent(device->pdev,
-				  sizeof(struct ncb), &p_np);
+	np = __m_calloc_dma(device->pdev, sizeof(struct ncb), "NCB");
 	if (!np)
 		goto attach_error;
 	NCR_INIT_LOCK_NCB(np);
-	np->p_np = p_np;
-	np->pdev = device->pdev;
+	np->pdev  = device->pdev;
+	np->p_ncb = __vtobus(device->pdev, np);
 	host_data->ncb = np;
 
 	/*
@@ -5068,29 +5525,23 @@ ncr_attach (Scsi_Host_Template *tpnt, int unit, ncr_device *device)
 	**	Allocate the start queue.
 	*/
 	np->squeue = (ncrcmd *)
-		pci_alloc_consistent(np->pdev,
-				     (sizeof(ncrcmd)*(MAX_START*2)),
-				     &np->p_squeue);
+		m_calloc_dma(sizeof(ncrcmd)*(MAX_START*2), "SQUEUE");
 	if (!np->squeue)
 		goto attach_error;
+	np->p_squeue = vtobus(np->squeue);
 
 	/*
 	**	Allocate the done queue.
 	*/
 	np->dqueue = (ncrcmd *)
-		pci_alloc_consistent(np->pdev,
-				     (sizeof(ncrcmd)*(MAX_START*2)),
-				     &np->p_dqueue);
+		m_calloc_dma(sizeof(ncrcmd)*(MAX_START*2), "DQUEUE");
 	if (!np->dqueue)
 		goto attach_error;
 
 	/*
 	**	Allocate the target bus address array.
 	*/
-	np->targtbl = (u_int32 *)
-		pci_alloc_consistent(np->pdev,
-				     sizeof(u_int32) * 64,
-				     &np->p_targtbl);
+	np->targtbl = (u_int32 *) m_calloc_dma(256, "TARGTBL");
 	if (!np->targtbl)
 		goto attach_error;
 
@@ -5098,16 +5549,13 @@ ncr_attach (Scsi_Host_Template *tpnt, int unit, ncr_device *device)
 	**	Allocate SCRIPTS areas
 	*/
 	np->script0	= (struct script *) 
-		pci_alloc_consistent(np->pdev, sizeof(struct script), &np->p_orig_script);
+		m_calloc_dma(sizeof(struct script),  "SCRIPT");
 	if (!np->script0)
 		goto attach_error;
 	np->scripth0	= (struct scripth *)
-		pci_alloc_consistent(np->pdev, sizeof(struct scripth), &np->p_orig_scripth);
+		m_calloc_dma(sizeof(struct scripth), "SCRIPTH");
 	if (!np->scripth0)
 		goto attach_error;
-	np->p_script = np->p_orig_script;
-	np->p_scripth = np->p_orig_scripth;
-	np->p_scripth0 = np->p_scripth;
 
 	/*
 	**	Initialyze the CCB free queue and,
@@ -5262,6 +5710,10 @@ ncr_attach (Scsi_Host_Template *tpnt, int unit, ncr_device *device)
 	*/
 	ncr_script_fill (&script0, &scripth0);
 
+	np->p_script	= vtobus(np->script0);
+	np->p_scripth	= vtobus(np->scripth0);
+	np->p_scripth0	= np->p_scripth;
+
 	if (np->base2_ba) {
 		np->p_script	= pcivtobus(np->base2_ba);
 		if (np->features & FE_RAM8K) {
@@ -5303,9 +5755,9 @@ ncr_attach (Scsi_Host_Template *tpnt, int unit, ncr_device *device)
 			cpu_to_scr(NCB_SCRIPT_PHYS(np, pm1_data));
 
 #ifdef SCSI_NCR_PCI_MEM_NOT_SUPPORTED
-	np->scripth0->script0_ba[0]	= cpu_to_scr(np->p_orig_script);
-	np->scripth0->script0_ba64[0]	= cpu_to_scr(np->p_orig_script);
-	np->scripth0->scripth0_ba64[0]	= cpu_to_scr(np->p_orig_scripth);
+	np->scripth0->script0_ba[0]	= cpu_to_scr(vtobus(np->script0));
+	np->scripth0->script0_ba64[0]	= cpu_to_scr(vtobus(np->script0));
+	np->scripth0->scripth0_ba64[0]	= cpu_to_scr(vtobus(np->scripth0));
 	np->scripth0->ram_seg64[0]	= np->scr_ram_seg;
 #endif
 	/*
@@ -5313,26 +5765,24 @@ ncr_attach (Scsi_Host_Template *tpnt, int unit, ncr_device *device)
 	*/
 	np->idletask.start	= cpu_to_scr(NCB_SCRIPT_PHYS (np, idle));
 	np->idletask.restart	= cpu_to_scr(NCB_SCRIPTH_PHYS (np, bad_i_t_l));
-	np->p_idletask		= NCB_IDLETASK_PHYS(np);
+	np->p_idletask		= NCB_PHYS(np, idletask);
 
 	np->notask.start	= cpu_to_scr(NCB_SCRIPT_PHYS (np, idle));
 	np->notask.restart	= cpu_to_scr(NCB_SCRIPTH_PHYS (np, bad_i_t_l));
-	np->p_notask		= NCB_NOTASK_PHYS(np);
+	np->p_notask		= NCB_PHYS(np, notask);
 
 	np->bad_i_t_l.start	= cpu_to_scr(NCB_SCRIPT_PHYS (np, idle));
 	np->bad_i_t_l.restart	= cpu_to_scr(NCB_SCRIPTH_PHYS (np, bad_i_t_l));
-	np->p_bad_i_t_l		= NCB_BADITL_PHYS(np);
+	np->p_bad_i_t_l		= NCB_PHYS(np, bad_i_t_l);
 
 	np->bad_i_t_l_q.start	= cpu_to_scr(NCB_SCRIPT_PHYS (np, idle));
 	np->bad_i_t_l_q.restart	= cpu_to_scr(NCB_SCRIPTH_PHYS (np,bad_i_t_l_q));
-	np->p_bad_i_t_l_q	= NCB_BADITLQ_PHYS(np);
+	np->p_bad_i_t_l_q	= NCB_PHYS(np, bad_i_t_l_q);
 
 	/*
 	**	Allocate and prepare the bad lun table.
 	*/
-	np->badluntbl = pci_alloc_consistent(np->pdev,
-					     sizeof(u_int32) * 64,
-					     &np->p_badluntbl);
+	np->badluntbl = m_calloc_dma(256, "BADLUNTBL");
 	if (!np->badluntbl)
 		goto attach_error;
 
@@ -5340,16 +5790,16 @@ ncr_attach (Scsi_Host_Template *tpnt, int unit, ncr_device *device)
 	np->resel_badlun = cpu_to_scr(NCB_SCRIPTH_PHYS(np, bad_identify));
 
 	for (i = 0 ; i < 64 ; i++)
-		np->badluntbl[i] = cpu_to_scr(NCB_RESELBADLUN_PHYS(np));
+		np->badluntbl[i] = cpu_to_scr(NCB_PHYS(np, resel_badlun));
 
 	/*
 	**	Prepare the target bus address array.
 	*/
-	np->scripth0->targtbl[0] = cpu_to_scr(np->p_targtbl);
+	np->scripth0->targtbl[0] = cpu_to_scr(vtobus(np->targtbl));
 	for (i = 0 ; i < MAX_TARGET ; i++) {
-		np->targtbl[i] = cpu_to_scr(NCB_TARGET_PHYS(np, i));
-		np->target[i].b_luntbl = cpu_to_scr(np->p_badluntbl);
-		np->target[i].b_lun0   = cpu_to_scr(NCB_RESELBADLUN_PHYS(np));
+		np->targtbl[i] = cpu_to_scr(NCB_PHYS(np, target[i]));
+		np->target[i].b_luntbl = cpu_to_scr(vtobus(np->badluntbl));
+		np->target[i].b_lun0   = cpu_to_scr(NCB_PHYS(np, resel_badlun));
 	}
 
 	/*
@@ -5391,7 +5841,7 @@ ncr_attach (Scsi_Host_Template *tpnt, int unit, ncr_device *device)
 #ifndef SCSI_NCR_PROFILE_SUPPORT
 #define XXX	0
 #else
-#define XXX	3
+#define XXX	2
 #endif
 		np->script0->dataphase[XXX] = cpu_to_scr(SCR_JUMP);
 		np->script0->dataphase[XXX+1] = 
@@ -5556,34 +6006,22 @@ static void ncr_free_resources(ncb_p np)
 	if (np->base2_va)
 		unmap_pci_mem(np->base2_va, np->base2_ws);
 #endif
-	if (np->targtbl)
-		pci_free_consistent(np->pdev, sizeof(u_int32) * 64,
-				    np->targtbl, np->p_targtbl);
 	if (np->scripth0)
-		pci_free_consistent(np->pdev, sizeof(struct scripth),
-				    np->scripth0, np->p_orig_scripth);
+		m_free_dma(np->scripth0, sizeof(struct scripth), "SCRIPTH");
 	if (np->script0)
-		pci_free_consistent(np->pdev, sizeof(struct script),
-				    np->script0, np->p_orig_script);
+		m_free_dma(np->script0, sizeof(struct script), "SCRIPT");
 	if (np->squeue)
-		pci_free_consistent(np->pdev,
-				    sizeof(ncrcmd)*(MAX_START*2),
-				    np->squeue, np->p_squeue);
+		m_free_dma(np->squeue, sizeof(ncrcmd)*(MAX_START*2), "SQUEUE");
 	if (np->dqueue)
-		pci_free_consistent(np->pdev,
-				    sizeof(ncrcmd)*(MAX_START*2),
-				    np->dqueue, np->p_dqueue);
+		m_free_dma(np->dqueue, sizeof(ncrcmd)*(MAX_START*2),"DQUEUE");
 
 	while ((cp = np->ccbc) != NULL) {
 		np->ccbc = cp->link_ccb;
-		pci_free_consistent(np->pdev, sizeof(*cp),
-				    cp, cp->p_ccb);
+		m_free_dma(cp, sizeof(*cp), "CCB");
 	}
 
 	if (np->badluntbl)
-		pci_free_consistent(np->pdev,
-				    sizeof(u_int32) * 64,
-				    np->badluntbl, np->p_badluntbl);
+		m_free_dma(np->badluntbl, 256,"BADLUNTBL");
 
 	for (target = 0; target < MAX_TARGET ; target++) {
 		tp = &np->target[target];
@@ -5592,26 +6030,23 @@ static void ncr_free_resources(ncb_p np)
 			if (!lp)
 				continue;
 			if (lp->tasktbl != &lp->tasktbl_0)
-				pci_free_consistent(np->pdev,
-						    MAX_TASKS * sizeof(u_int32),
-						    lp->tasktbl, lp->p_tasktbl);
+				m_free_dma(lp->tasktbl, MAX_TASKS*4, "TASKTBL");
 			if (lp->cb_tags)
-				kfree(lp->cb_tags);
-			pci_free_consistent(np->pdev, sizeof(struct lcb),
-					    lp, lp->p_lcb);
+				m_free(lp->cb_tags, MAX_TAGS, "CB_TAGS");
+			m_free_dma(lp, sizeof(*lp), "LCB");
 		}
-		if (tp->luntbl)
-			pci_free_consistent(np->pdev,
-					    sizeof(u_int32) * 64,
-					    tp->luntbl, tp->p_luntbl);
 #if MAX_LUN > 1
 		if (tp->lmp)
-			kfree(tp->lmp);
+			m_free(tp->lmp, MAX_LUN * sizeof(lcb_p), "LMP");
+		if (tp->luntbl)
+			m_free_dma(tp->luntbl, 256, "LUNTBL");
 #endif 
 	}
 
-	pci_free_consistent(np->pdev, sizeof(*np),
-			    np, np->p_np);
+	if (np->targtbl)
+		m_free_dma(np->targtbl, 256, "TARGTBL");
+
+	m_free_dma(np, sizeof(*np), "NCB");
 }
 
 
@@ -5639,22 +6074,14 @@ static inline void ncr_queue_done_cmd(ncb_p np, Scsi_Cmnd *cmd)
 	np->done_list = cmd;
 }
 
-static inline void ncr_flush_done_cmds(ncb_p np, Scsi_Cmnd *lcmd)
+static inline void ncr_flush_done_cmds(pcidev_t pdev, Scsi_Cmnd *lcmd)
 {
 	Scsi_Cmnd *cmd;
 
 	while (lcmd) {
 		cmd = lcmd;
 		lcmd = (Scsi_Cmnd *) cmd->host_scribble;
-		if (cmd->use_sg)
-			pci_unmap_sg(np->pdev,
-				     cmd->buffer, cmd->use_sg,
-				     scsi_to_pci_dma_dir(cmd->sc_data_direction));
-		else if (cmd->request_bufflen)
-			pci_unmap_single(np->pdev,
-					 cmd->SCp.have_data_in,
-					 cmd->request_bufflen,
-					 scsi_to_pci_dma_dir(cmd->sc_data_direction));
+		__unmap_scsi_data(pdev, cmd);
 		cmd->scsi_done(cmd);
 	}
 }
@@ -5750,7 +6177,6 @@ static int ncr_queue_command (ncb_p np, Scsi_Cmnd *cmd)
 	tcb_p tp                      = &np->target[cmd->target];
 	lcb_p lp		      = ncr_lp(np, tp, cmd->lun);
 	ccb_p cp;
-	int i;
 
 	int	segments;
 	u_char	idmsg, *msgptr;
@@ -5901,7 +6327,7 @@ static int ncr_queue_command (ncb_p np, Scsi_Cmnd *cmd)
 	**----------------------------------------------------
 	*/
 
-	cp->segments = segments = np->scatter (cp, cp->cmd);
+	cp->segments = segments = np->scatter (np, cp, cp->cmd);
 
 	if (segments < 0) {
 		ncr_free_ccb(np, cp);
@@ -6040,9 +6466,8 @@ static int ncr_queue_command (ncb_p np, Scsi_Cmnd *cmd)
 	/*
 	**	command
 	*/
-	for (i = 0; i < cmd->cmd_len; i++)
-		cp->cmd_bytes[i] = cmd->cmnd[i];
-	cp->phys.cmd.addr	= cpu_to_scr(CCB_PHYS (cp, cmd_bytes[0]));
+	memcpy(cp->cdb_buf, cmd->cmnd, cmd->cmd_len);
+	cp->phys.cmd.addr	= cpu_to_scr(CCB_PHYS (cp, cdb_buf[0]));
 	cp->phys.cmd.size	= cpu_to_scr(cmd->cmd_len);
 
 	/*
@@ -6609,14 +7034,7 @@ void ncr_complete (ncb_p np, ccb_p cp)
 		*/
 		if (cmd->cmnd[0] == 0x12 && !(cmd->cmnd[1] & 0x3) &&
 		    cmd->cmnd[4] >= 7 && !cmd->use_sg) {
-			/* Flush so we see accurate contents
-			 * of cmd->request_buffer.
-			 */
-			pci_dma_sync_single(np->pdev,
-					    cmd->SCp.have_data_in,
-					    cmd->request_bufflen,
-					    scsi_to_pci_dma_dir(cmd->sc_data_direction));
-
+			sync_scsi_data(np, cmd);	/* SYNC the data */
 			ncr_setup_lcb (np, cp->target, cp->lun,
 				       (char *) cmd->request_buffer);
 		}
@@ -6642,7 +7060,7 @@ void ncr_complete (ncb_p np, ccb_p cp)
 		**   Check condition code
 		*/
 		SetScsiResult(cmd, DID_OK, S_CHECK_COND);
-		memcpy(cmd->sense_buffer, cp->sense_bytes, sizeof(cmd->sense_buffer));
+
 		if (DEBUG_FLAGS & (DEBUG_RESULT|DEBUG_TINY)) {
 			PRINT_ADDR(cmd);
 			ncr_printl_hex("sense data:", cmd->sense_buffer, 14);
@@ -6712,8 +7130,6 @@ void ncr_complete (ncb_p np, ccb_p cp)
 				break;
 			case S_CHECK_COND:
 				printk ("  SENSE:");
-				memcpy(cmd->sense_buffer, cp->sense_bytes,
-				       sizeof(cmd->sense_buffer));
 				ncr_print_hex(cmd->sense_buffer, 14);
 				break;
 			default:
@@ -6859,7 +7275,7 @@ void ncr_init (ncb_p np, int reset, char * msg, u_long code)
 	/*
 	**	Clear Done Queue
 	*/
-	phys = np->p_dqueue;
+	phys = vtobus(np->dqueue);
 	for (i = 0; i < MAX_START*2; i += 2) {
 		np->dqueue[i]   = 0;
 		np->dqueue[i+1] = cpu_to_scr(phys + (i+2)*4);
@@ -7031,7 +7447,7 @@ void ncr_init (ncb_p np, int reset, char * msg, u_long code)
 
 	np->istat_sem = 0;
 
-	OUTL (nc_dsa, np->p_np);
+	OUTL (nc_dsa, np->p_ncb);
 	OUTL (nc_dsp, phys);
 }
 
@@ -8788,11 +9204,9 @@ next:
 		/*
 		**	sense data
 		*/
-		bzero(cp->sense_bytes, sizeof(cp->sense_bytes));
-		cp->phys.sense.addr	=
-			cpu_to_scr(CCB_PHYS(cp, sense_bytes[0]));
-		cp->phys.sense.size	=
-			cpu_to_scr(sizeof(cp->sense_bytes));
+		bzero(cp->sense_buf, sizeof(cp->sense_buf));
+		cp->phys.sense.addr	= cpu_to_scr(CCB_PHYS(cp,sense_buf[0]));
+		cp->phys.sense.size	= cpu_to_scr(sizeof(cp->sense_buf));
 
 		/*
 		**	requeue the command.
@@ -8973,7 +9387,7 @@ static void ncr_sir_task_recovery(ncb_p np, int num)
 			np->abrt_sel.sel_id	= target;
 			np->abrt_sel.sel_scntl3 = tp->wval;
 			np->abrt_sel.sel_sxfer  = tp->sval;
-			OUTL(nc_dsa, np->p_np);
+			OUTL(nc_dsa, np->p_ncb);
 			OUTL (nc_dsp, NCB_SCRIPTH_PHYS (np, sel_for_abort));
 			return;
 		}
@@ -9061,7 +9475,7 @@ static void ncr_sir_task_recovery(ncb_p np, int num)
 		target = (INB (nc_sdid) & 0xf);
 		tp = &np->target[target];
 
-		np->abrt_tbl.addr = NCB_ABRTMSG_PHYS(np);
+		np->abrt_tbl.addr = vtobus(np->abrt_msg);
 
 		/*
 		**	If the target is to be reset, prepare a 
@@ -9215,11 +9629,17 @@ static void ncr_sir_task_recovery(ncb_p np, int num)
 	*/
 	case SIR_AUTO_SENSE_DONE:
 		cp = ncr_ccb_from_dsa(np, INL (nc_dsa));
+		if (!cp)
+			break;
+		memcpy(cp->cmd->sense_buffer, cp->sense_buf,
+		       sizeof(cp->cmd->sense_buffer));
 		p  = &cp->cmd->sense_buffer[0];
 
 		if (p[0] != 0x70 || p[2] != 0x6 || p[12] != 0x29)
 			break;
+#if 0
 		(void) ncr_clear_tasks(np, HS_RESET, cp->target, cp->lun, -1);
+#endif
 		break;
 	}
 
@@ -9936,6 +10356,7 @@ void ncr_int_sir (ncb_p np)
 	case SIR_SCRIPT_STOPPED:
 	case SIR_TARGET_SELECTED:
 	case SIR_ABORT_SENT:
+	case SIR_AUTO_SENSE_DONE:
 		ncr_sir_task_recovery(np, num);
 		return;
 	/*
@@ -10292,25 +10713,24 @@ static void ncr_free_ccb (ncb_p np, ccb_p cp)
 static ccb_p ncr_alloc_ccb(ncb_p np)
 {
 	ccb_p cp = 0;
-	u_int32 p_cp = 0;
 	int hcode;
 
 	/*
 	**	Allocate memory for this CCB.
 	*/
-	cp = pci_alloc_consistent(np->pdev, sizeof(struct ccb), &p_cp);
+	cp = m_calloc_dma(sizeof(struct ccb), "CCB");
 	if (!cp)
 		return 0;
-
-	/*
-	**	Remember BUS address
-	*/
-	cp->p_ccb = p_cp;
 
 	/*
 	**	Count it and initialyze it.
 	*/
 	np->actccbs++;
+
+	/*
+	**	Remember virtual and bus address of this ccb.
+	*/
+	cp->p_ccb 	   = vtobus(cp);
 
 	/*
 	**	Insert this ccb into the hashed list.
@@ -10328,7 +10748,7 @@ static ccb_p ncr_alloc_ccb(ncb_p np)
 	/*
 	**	Initilialyze some other fields.
 	*/
-	cp->phys.smsg_ext.addr = cpu_to_scr(NCB_MSGIN_PHYS(np, 2));
+	cp->phys.smsg_ext.addr = cpu_to_scr(NCB_PHYS(np, msgin[2]));
 
 	/*
 	**	Chain into wakeup list and free ccb queue.
@@ -10401,7 +10821,6 @@ static lcb_p ncr_alloc_lcb (ncb_p np, u_char tn, u_char ln)
 {
 	tcb_p tp = &np->target[tn];
 	lcb_p lp = ncr_lp(np, tp, ln);
-	u_int32 p_lcb;
 
 	/*
 	**	Already done, return.
@@ -10419,50 +10838,39 @@ static lcb_p ncr_alloc_lcb (ncb_p np, u_char tn, u_char ln)
 	**	Compute the bus address of this table.
 	*/
 	if (ln && !tp->luntbl) {
-		u_int32 p_ltbl;
 		int i;
 
-		tp->luntbl = pci_alloc_consistent(np->pdev,
-						  sizeof(u_int32) * 64,
-						  &p_ltbl);
+		tp->luntbl = m_calloc_dma(256, "LUNTBL");
 		if (!tp->luntbl)
 			goto fail;
-		tp->p_luntbl = p_ltbl;
 		for (i = 0 ; i < 64 ; i++)
-			tp->luntbl[i] = cpu_to_scr(NCB_RESELBADLUN_PHYS(np));
-		tp->b_luntbl = cpu_to_scr(tp->p_luntbl);
+			tp->luntbl[i] = cpu_to_scr(NCB_PHYS(np, resel_badlun));
+		tp->b_luntbl = cpu_to_scr(vtobus(tp->luntbl));
 	}
 
 	/*
 	**	Allocate the table of pointers for LUN(s) > 0, if needed.
 	*/
 	if (ln && !tp->lmp) {
-		tp->lmp = kmalloc(MAX_LUN * sizeof(lcb_p), GFP_ATOMIC);
+		tp->lmp = m_calloc(MAX_LUN * sizeof(lcb_p), "LMP");
 		if (!tp->lmp)
 			goto fail;
-		bzero(tp->lmp, MAX_LUN * sizeof(lcb_p));
 	}
 
 	/*
 	**	Allocate the lcb.
 	**	Make it available to the chip.
 	*/
-	lp = pci_alloc_consistent(np->pdev, sizeof(struct lcb), &p_lcb);
+	lp = m_calloc_dma(sizeof(struct lcb), "LCB");
 	if (!lp)
 		goto fail;
-
-	/*
-	**	Remember our BUS address
-	*/
-	lp->p_lcb = p_lcb;
-
 	if (ln) {
 		tp->lmp[ln] = lp;
-		tp->luntbl[ln] = cpu_to_scr(lp->p_lcb);
+		tp->luntbl[ln] = cpu_to_scr(vtobus(lp));
 	}
 	else {
 		tp->l0p = lp;
-		tp->b_lun0 = cpu_to_scr(lp->p_lcb);
+		tp->b_lun0 = cpu_to_scr(vtobus(lp));
 	}
 
 	/*
@@ -10477,8 +10885,7 @@ static lcb_p ncr_alloc_lcb (ncb_p np, u_char tn, u_char ln)
 	*/
 	lp->maxnxs	= 1;
 	lp->tasktbl	= &lp->tasktbl_0;
-	lp->p_tasktbl	= LCB_TASKTBL0_PHYS(lp);
-	lp->b_tasktbl	= cpu_to_scr(lp->p_tasktbl);
+	lp->b_tasktbl	= cpu_to_scr(vtobus(lp->tasktbl));
 	lp->tasktbl[0]	= cpu_to_scr(np->p_notask);
 	lp->resel_task	= cpu_to_scr(NCB_SCRIPT_PHYS(np, resel_notag));
 
@@ -10566,19 +10973,16 @@ static lcb_p ncr_setup_lcb (ncb_p np, u_char tn, u_char ln, u_char *inq_data)
 	**	initialyze the task table if not yet.
 	*/
 	if ((inq_byte7 & INQ7_QUEUE) && lp->tasktbl == &lp->tasktbl_0) {
-		lp->tasktbl = pci_alloc_consistent(np->pdev,
-						   MAX_TASKS * sizeof(u_int32),
-						   &lp->p_tasktbl);
+		lp->tasktbl = m_calloc_dma(MAX_TASKS*4, "TASKTBL");
 		if (!lp->tasktbl) {
 			lp->tasktbl = &lp->tasktbl_0;
-			lp->p_tasktbl = LCB_TASKTBL0_PHYS(lp);
 			goto fail;
 		}
-		lp->b_tasktbl = cpu_to_scr(lp->p_tasktbl);
+		lp->b_tasktbl = cpu_to_scr(vtobus(lp->tasktbl));
 		for (i = 0 ; i < MAX_TASKS ; i++)
 			lp->tasktbl[i] = cpu_to_scr(np->p_notask);
 
-		lp->cb_tags = kmalloc(MAX_TAGS, GFP_ATOMIC);
+		lp->cb_tags = m_calloc(MAX_TAGS, "CB_TAGS");
 		if (!lp->cb_tags)
 			goto fail;
 		for (i = 0 ; i < MAX_TAGS ; i++)
@@ -10658,26 +11062,15 @@ fail:
 
 #define CROSS_16MB(p, n) (((((u_long) p) + n - 1) ^ ((u_long) p)) & ~0xffffff)
 
-static	int ncr_scatter_no_sglist(ccb_p cp, Scsi_Cmnd *cmd)
+static	int ncr_scatter_no_sglist(ncb_p np, ccb_p cp, Scsi_Cmnd *cmd)
 {
 	struct scr_tblmove *data = &cp->phys.data[MAX_SCATTER-1];
-	ncb_p np = ((struct host_data *)cmd->host->hostdata)->ncb;
 	int segment;
 
 	cp->data_len = cmd->request_bufflen;
 
 	if (cmd->request_bufflen) {
-		u_long baddr;
-
-		baddr = pci_map_single(np->pdev,
-				       cmd->request_buffer,
-				       cmd->request_bufflen,
-				       scsi_to_pci_dma_dir(cmd->sc_data_direction));
-
-		/*
-		**	Remember BUS address
-		*/
-		cmd->SCp.have_data_in = baddr;
+		u_long baddr = map_scsi_single_data(np, cmd);
 
 		SCATTER_ONE(data, baddr, cmd->request_bufflen);
 		if (CROSS_16MB(baddr, cmd->request_bufflen)) {
@@ -10709,7 +11102,7 @@ printk("He! we are crossing a 16 MB boundary (0x%lx, 0x%x)\n",
 **	nicely power-of-two sized and aligned. But, since this may change 
 **	at any time, a work-around was required.
 */
-static int ncr_scatter_896R1(ccb_p cp, Scsi_Cmnd *cmd)
+static int ncr_scatter_896R1(ncb_p np, ccb_p cp, Scsi_Cmnd *cmd)
 {
 	int segn;
 	int use_sg = (int) cmd->use_sg;
@@ -10717,25 +11110,24 @@ static int ncr_scatter_896R1(ccb_p cp, Scsi_Cmnd *cmd)
 	cp->data_len = 0;
 
 	if (!use_sg)
-		segn = ncr_scatter_no_sglist(cp, cmd);
+		segn = ncr_scatter_no_sglist(np, cp, cmd);
 	else if (use_sg > MAX_SCATTER)
 		segn = -1;
 	else {
 		struct scatterlist *scatter = (struct scatterlist *)cmd->buffer;
 		struct scr_tblmove *data;
-		ncb_p np = ((struct host_data *)cmd->host->hostdata)->ncb;
 
-		use_sg = pci_map_sg(np->pdev, scatter, use_sg,
-				    scsi_to_pci_dma_dir(cmd->sc_data_direction));
-
+		use_sg = map_scsi_sg_data(np, cmd);
 		data = &cp->phys.data[MAX_SCATTER - use_sg];
 
 		for (segn = 0; segn < use_sg; segn++) {
-			u_long baddr = sg_dma_address(&scatter[segn]);
-			unsigned int len = sg_dma_len(&scatter[segn]);
+			u_long baddr = scsi_sg_dma_address(&scatter[segn]);
+			unsigned int len = scsi_sg_dma_len(&scatter[segn]);
 
-			SCATTER_ONE(&data[segn], baddr, len);
-			if (CROSS_16MB(baddr, len)) {
+			SCATTER_ONE(&data[segn],
+				    baddr,
+				    len);
+			if (CROSS_16MB(baddr, scatter[segn].length)) {
 				cp->host_flags |= HF_PM_TO_C;
 #ifdef DEBUG_896R1
 printk("He! we are crossing a 16 MB boundary (0x%lx, 0x%x)\n",
@@ -10749,7 +11141,7 @@ printk("He! we are crossing a 16 MB boundary (0x%lx, 0x%x)\n",
 	return segn;
 }
 
-static int ncr_scatter(ccb_p cp, Scsi_Cmnd *cmd)
+static int ncr_scatter(ncb_p np, ccb_p cp, Scsi_Cmnd *cmd)
 {
 	int segment;
 	int use_sg = (int) cmd->use_sg;
@@ -10757,24 +11149,23 @@ static int ncr_scatter(ccb_p cp, Scsi_Cmnd *cmd)
 	cp->data_len = 0;
 
 	if (!use_sg)
-		segment = ncr_scatter_no_sglist(cp, cmd);
+		segment = ncr_scatter_no_sglist(np, cp, cmd);
 	else if (use_sg > MAX_SCATTER)
 		segment = -1;
 	else {
 		struct scatterlist *scatter = (struct scatterlist *)cmd->buffer;
 		struct scr_tblmove *data;
-		ncb_p np = ((struct host_data *)cmd->host->hostdata)->ncb;
 
-		use_sg = pci_map_sg(np->pdev, scatter, use_sg,
-				    scsi_to_pci_dma_dir(cmd->sc_data_direction));
-
+		use_sg = map_scsi_sg_data(np, cmd);
 		data = &cp->phys.data[MAX_SCATTER - use_sg];
 
 		for (segment = 0; segment < use_sg; segment++) {
-			u_long baddr = sg_dma_address(&scatter[segment]);
-			unsigned int len = sg_dma_len(&scatter[segment]);
+			u_long baddr = scsi_sg_dma_address(&scatter[segment]);
+			unsigned int len = scsi_sg_dma_len(&scatter[segment]);
 
-			SCATTER_ONE(&data[segment], baddr, len);
+			SCATTER_ONE(&data[segment],
+				    baddr,
+				    len);
 			cp->data_len += len;
 		}
 	}
@@ -10842,7 +11233,7 @@ static int __init ncr_snooptest (struct ncb* np)
 	/*
 	**	Start script (exchange values)
 	*/
-	OUTL (nc_dsa, np->p_np);
+	OUTL (nc_dsa, np->p_ncb);
 	OUTL (nc_dsp, pc);
 	/*
 	**	Wait 'til done (with timeout)
@@ -11521,7 +11912,7 @@ if (sym53c8xx)
 	**	overflow the kernel stack.
 	**	1 x 4K PAGE is enough for more than 40 devices for i386.
 	*/
-	devtbl = (ncr_device *) get_free_page(GFP_ATOMIC);
+	devtbl = m_calloc(PAGE_SIZE, "devtbl");
 	if (!devtbl)
 		return 0;
 
@@ -11658,7 +12049,7 @@ next:
 		}
 	}
 
-	free_page((unsigned long) devtbl);
+	m_free(devtbl, PAGE_SIZE, "devtbl");
 
 	return attach_count;
 }
@@ -12209,6 +12600,7 @@ static void sym53c8xx_intr(int irq, void *dev_id, struct pt_regs * regs)
      unsigned long flags;
      ncb_p np = (ncb_p) dev_id;
      Scsi_Cmnd *done_list;
+     pcidev_t pdev;
 
 #ifdef DEBUG_SYM53C8XX
      printk("sym53c8xx : interrupt received\n");
@@ -12218,6 +12610,7 @@ static void sym53c8xx_intr(int irq, void *dev_id, struct pt_regs * regs)
 
      NCR_LOCK_NCB(np, flags);
      ncr_exception(np);
+     pdev = np->pdev;
      done_list     = np->done_list;
      np->done_list = 0;
      NCR_UNLOCK_NCB(np, flags);
@@ -12226,7 +12619,7 @@ static void sym53c8xx_intr(int irq, void *dev_id, struct pt_regs * regs)
 
      if (done_list) {
           NCR_LOCK_SCSI_DONE(np, flags);
-          ncr_flush_done_cmds(np, done_list);
+          ncr_flush_done_cmds(pdev, done_list);
           NCR_UNLOCK_SCSI_DONE(np, flags);
      }
 }
@@ -12239,17 +12632,19 @@ static void sym53c8xx_timeout(unsigned long npref)
 {
      ncb_p np = (ncb_p) npref;
      unsigned long flags;
+     pcidev_t pdev;
      Scsi_Cmnd *done_list;
 
      NCR_LOCK_NCB(np, flags);
      ncr_timeout((ncb_p) np);
+     pdev = np->pdev;
      done_list     = np->done_list;
      np->done_list = 0;
      NCR_UNLOCK_NCB(np, flags);
 
      if (done_list) {
           NCR_LOCK_SCSI_DONE(np, flags);
-          ncr_flush_done_cmds(np, done_list);
+          ncr_flush_done_cmds(pdev, done_list);
           NCR_UNLOCK_SCSI_DONE(np, flags);
      }
 }
@@ -12267,6 +12662,7 @@ int sym53c8xx_reset(Scsi_Cmnd *cmd)
 	ncb_p np = ((struct host_data *) cmd->host->hostdata)->ncb;
 	int sts;
 	unsigned long flags;
+	pcidev_t pdev;
 	Scsi_Cmnd *done_list;
 
 #if defined SCSI_RESET_SYNCHRONOUS && defined SCSI_RESET_ASYNCHRONOUS
@@ -12311,11 +12707,12 @@ int sym53c8xx_reset(Scsi_Cmnd *cmd)
 #endif
 
 out:
+	pdev = np->pdev;
 	done_list     = np->done_list;
 	np->done_list = 0;
 	NCR_UNLOCK_NCB(np, flags);
 
-	ncr_flush_done_cmds(np, done_list);
+	ncr_flush_done_cmds(pdev, done_list);
 
 	return sts;
 }
@@ -12329,6 +12726,7 @@ int sym53c8xx_abort(Scsi_Cmnd *cmd)
 	ncb_p np = ((struct host_data *) cmd->host->hostdata)->ncb;
 	int sts;
 	unsigned long flags;
+	pcidev_t pdev;
 	Scsi_Cmnd *done_list;
 
 #if defined SCSI_RESET_SYNCHRONOUS && defined SCSI_RESET_ASYNCHRONOUS
@@ -12352,11 +12750,12 @@ int sym53c8xx_abort(Scsi_Cmnd *cmd)
 
 	sts = ncr_abort_command(np, cmd);
 out:
+	pdev = np->pdev;
 	done_list     = np->done_list;
 	np->done_list = 0;
 	NCR_UNLOCK_NCB(np, flags);
 
-	ncr_flush_done_cmds(np, done_list);
+	ncr_flush_done_cmds(pdev, done_list);
 
 	return sts;
 }
