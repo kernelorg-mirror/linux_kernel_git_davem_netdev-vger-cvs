@@ -5,7 +5,7 @@
  *
  *		AF_INET protocol family socket handler.
  *
- * Version:	$Id: af_inet.c,v 1.55 1997-09-20 23:00:03 rth Exp $
+ * Version:	$Id: af_inet.c,v 1.56 1997-09-26 21:08:02 freitag Exp $
  *
  * Authors:	Ross Biro, <bir7@leland.Stanford.Edu>
  *		Fred N. van Kempen, <waltje@uWalt.NL.Mugnet.ORG>
@@ -324,9 +324,11 @@ static int inet_create(struct socket *sock, int protocol)
 	/* Compatibility */
 
 	if (sock->type == SOCK_PACKET) {
+		static int warned; 
 		if (net_families[AF_PACKET]==NULL)
 			return -ESOCKTNOSUPPORT;
-		printk(KERN_DEBUG "%s uses obsolete (AF_INET,SOCK_PACKET)\n", current->comm);
+		if (!warned++)
+			printk(KERN_INFO "%s uses obsolete (AF_INET,SOCK_PACKET)\n", current->comm);
 		return net_families[AF_PACKET]->create(sock, protocol);
 	}
 
