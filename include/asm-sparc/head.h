@@ -1,4 +1,4 @@
-/* $Id: head.h,v 1.31 1996-12-03 08:44:52 jj Exp $ */
+/* $Id: head.h,v 1.32 1996-12-04 00:12:48 ecd Exp $ */
 #ifndef __SPARC_HEAD_H
 #define __SPARC_HEAD_H
 
@@ -57,13 +57,13 @@
         b solaris_syscall; \
         rd %psr, %l0; \
         nop; \
-        nop
+        nop;
 
 #define INDIRECT_SOLARIS_SYSCALL(x) \
 	mov x, %g1; \
 	b solaris_syscall; \
 	rd %psr, %l0; \
-	nop
+	nop;
 
 #define BREAKPOINT_TRAP \
 	b breakpoint_trap; \
