@@ -367,7 +367,10 @@ static __inline__ void fast_memmove(char *dst, const char *src, size_t size)
 
     /*
      *  Anyone who'd like to write asm functions for other CPUs?
+     *   (Why are these functions better than those from include/asm/string.h?)
      */
+
+#ifndef CONFIG_SUN4
 
 static __inline__ void *mymemclear_small(void *s, size_t count)
 {
@@ -383,6 +386,36 @@ static __inline__ void *mymemset(void *s, size_t count)
 {
     return(memset(s, 255, count));
 }
+
+#else
+
+/* You may think that I'm crazy and that I should use generic
+   routines.  No, I'm not: sun4's framebuffer crashes if we std
+   into it, so we cannot use memset.  */
+
+static __inline__ void *sun4_memset(void *s, char val, size_t count)
+{
+    int i;
+    for(i=0; i<count;i++)
+        ((char *) s) [i] = val;
+    return s;
+}
+
+static __inline__ void *mymemset(void *s, size_t count)
+{
+    return sun4_memset(s, 255, count);
+}
+
+static __inline__ void *mymemclear(void *s, size_t count)
+{
+    return sun4_memset(s, 0, count);
+}
+
+static __inline__ void *mymemclear_small(void *s, size_t count)
+{
+    return sun4_memset(s, 0, count);
+}
+#endif
 
 #ifdef __i386__
 static __inline__ void fast_memmove(void *d, const void *s, size_t count)
