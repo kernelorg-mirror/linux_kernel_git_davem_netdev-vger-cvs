@@ -181,7 +181,8 @@ fwin_user_stack_is_bolixed:
 	wr	%t_psr, PSR_ET, %psr			! enable traps
 	WRITE_PAUSE
 
-	call	C_LABEL(do_bad_user_restore)		! call c-code
+	mov	0, %o1
+	call	C_LABEL(do_sparc_winfault)		! call c-code
 	add	%sp, STACKFRAME_SZ, %o0			! pt_regs ptr is arg0
 
 	/* Return from trap if C-code actually fixes things, if it
