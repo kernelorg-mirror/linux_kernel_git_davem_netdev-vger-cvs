@@ -2041,6 +2041,9 @@ __initfunc(int tty_init(void))
 #ifdef CONFIG_SERIAL
 	rs_init();
 #endif
+#ifdef CONFIG_MAC_SERIAL
+	macserial_init();
+#endif
 #ifdef CONFIG_ROCKETPORT
 	rp_init();
 #endif

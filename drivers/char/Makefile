@@ -43,12 +43,12 @@ endif
 endif
 
 ifeq ($(CONFIG_SERIAL),y)
-  ifeq ($(CONFIG_SUN_SERIAL)$(CONFIG_PMAC),)
+  ifeq ($(CONFIG_SUN_SERIAL),)
   LX_OBJS += serial.o
   endif
 else
   ifeq ($(CONFIG_SERIAL),m)
-    ifeq ($(CONFIG_SUN_SERIAL)$(CONFIG_PMAC),)
+    ifeq ($(CONFIG_SUN_SERIAL),)
     MX_OBJS += serial.o
     endif
   endif

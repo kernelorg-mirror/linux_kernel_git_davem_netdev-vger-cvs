@@ -42,7 +42,8 @@ enum {
 	KEYBOARD_BH,
 	CYCLADES_BH,
 	CM206_BH,
-	JS_BH
+	JS_BH,
+	MACSERIAL_BH
 };
 
 #include <asm/hardirq.h>
