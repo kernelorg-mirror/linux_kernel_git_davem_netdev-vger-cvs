@@ -1,4 +1,4 @@
-/* $Id: processor.h,v 1.78 2000-11-30 08:37:31 anton Exp $
+/* $Id: processor.h,v 1.79 2000-12-19 02:58:18 davem Exp $
  * include/asm-sparc/processor.h
  *
  * Copyright (C) 1994 David S. Miller (davem@caip.rutgers.edu)
@@ -152,13 +152,6 @@ extern __inline__ void start_thread(struct pt_regs * regs, unsigned long pc,
 #define release_thread(tsk)		do { } while(0)
 extern pid_t kernel_thread(int (*fn)(void *), void * arg, unsigned long flags);
 
-
-#define copy_segments(__tsk, __mm)		\
-	if((__tsk) == current &&		\
-	   (__mm) != NULL)			\
-		flush_user_windows()
-#define release_segments(mm)		do { } while (0)
-#define forget_segments()		do { } while (0)
 
 #define get_wchan(__TSK) \
 ({	extern void scheduling_functions_start_here(void); \
