@@ -339,7 +339,7 @@ spwin_sun4c_twopages:
 	srl	%glob_tmp, 29, %glob_tmp
 	cmp	%glob_tmp, 0x6
 	be	1f
-	 add	%sp, 38, %glob_tmp	/* Is second page in vma hole? */
+	 add	%sp, 0x38, %glob_tmp	/* Is second page in vma hole? */
 
 	b	spwin_user_stack_is_bolixed
 	 nop
@@ -349,7 +349,7 @@ spwin_sun4c_twopages:
 	add	%glob_tmp, 0x1, %glob_tmp
 	andncc	%glob_tmp, 0x1, %g0
 	be	1f
-	 add	%sp, 38, %glob_tmp
+	 add	%sp, 0x38, %glob_tmp
 
 	b	spwin_user_stack_is_bolixed
 	 nop

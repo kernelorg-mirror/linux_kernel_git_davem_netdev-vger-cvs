@@ -181,7 +181,7 @@ fwin_user_stack_is_bolixed:
 	wr	%t_psr, PSR_ET, %psr			! enable traps
 	WRITE_PAUSE
 
-	mov	0, %o1
+	mov	2, %o1
 	call	C_LABEL(do_sparc_winfault)		! call c-code
 	 add	%sp, STACKFRAME_SZ, %o0			! pt_regs ptr is arg0
 
@@ -256,7 +256,7 @@ C_LABEL(sun4c_fwin_stackchk):
 	add	%l0, 0x38, %l0
 	sra	%sp, 29, %l5
 	add	%l5, 0x1, %l5
-	andncc	%l5, 0x1, %l5
+	andncc	%l5, 0x1, %g0
 	be	1f
 	 andncc	%l0, 0xff8, %g0
 
@@ -267,10 +267,10 @@ C_LABEL(sun4c_fwin_stackchk):
 	be	sun4c_fwin_onepage	/* Only one page to check */
 	 lda	[%sp] ASI_PTE, %l1
 sun4c_fwin_twopages:
-	add	%sp, 38, %l0
+	add	%sp, 0x38, %l0
 	sra	%l0, 29, %l5
 	add	%l5, 0x1, %l5
-	andncc	%l5, 0x1, %l5
+	andncc	%l5, 0x1, %g0
 	be	1f
 	 lda	[%l0] ASI_PTE, %l1
 

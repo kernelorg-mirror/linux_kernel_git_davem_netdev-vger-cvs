@@ -239,10 +239,10 @@ C_LABEL(sun4c_rett_stackchk):
 
 	/* See if we have to check the sanity of one page or two */
 1:
-	add	%g1, 38, %g1
+	add	%g1, 0x38, %g1
 	sra	%fp, 29, %g2
 	add	%g2, 0x1, %g2
-	andncc	%g2, 0x1, %g2
+	andncc	%g2, 0x1, %g0
 	be	1f
 	 andncc	%g1, 0xff8, %g0
 
@@ -258,7 +258,7 @@ sun4c_rett_twopages:
 	add	%fp, 0x38, %g1
 	sra	%g1, 29, %g2
 	add	%g2, 0x1, %g2
-	andncc	%g2, 0x1, %g2
+	andncc	%g2, 0x1, %g0
 	be	1f
 	 lda	[%g1] ASI_PTE, %g2
 
