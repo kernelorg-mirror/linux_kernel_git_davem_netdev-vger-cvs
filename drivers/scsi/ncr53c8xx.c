@@ -73,7 +73,7 @@
 */
 
 /*
-**	February 27 2000, version 3.2g
+**	March 6 2000, version 3.2g
 **
 **	Supported SCSI-II features:
 **	    Synchronous negotiation
