@@ -1003,7 +1003,7 @@ static int __devinit vortex_probe1(struct pci_dev *pdev,
 		pdev->driver_data = dev;
 
 	/* The lower four bits are the media type. */
-	if (dev->mem_start && dev->mem_start != ~0UL) {
+	if (dev->mem_start) {
 		/*
 		 * AKPM: ewww..  The 'options' param is passed in as the third arg to the
 		 * LILO 'ether=' argument for non-modular use
