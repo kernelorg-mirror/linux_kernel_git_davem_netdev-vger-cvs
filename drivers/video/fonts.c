@@ -78,7 +78,7 @@ struct fbcon_font_desc *fbcon_find_font(char *name)
 
 struct fbcon_font_desc *fbcon_get_default_font(int xres, int yres)
 {
-    int i, j, c, cc;
+    int i, c, cc;
     struct fbcon_font_desc *f, *g;
 
     g = NULL;
