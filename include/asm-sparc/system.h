@@ -1,4 +1,4 @@
-/* $Id: system.h,v 1.31 1996-05-03 04:02:18 davem Exp $ */
+/* $Id: system.h,v 1.32 1996-05-08 02:52:09 davem Exp $ */
 #ifndef __SPARC_SYSTEM_H
 #define __SPARC_SYSTEM_H
 
@@ -150,7 +150,8 @@ extern inline unsigned long xchg_u32(volatile unsigned long *m, unsigned long va
 {
 	__asm__ __volatile__("
 	rd	%%psr, %%g7
-	wr	%%g7, %3, %%psr
+	or	%%g7, %3, %%g6
+	wr	%%g7, 0x0, %%psr
 	ld	[%1], %%g6
 	st	%2, [%1]
 	mov	%%g6, %0
@@ -160,7 +161,7 @@ extern inline unsigned long xchg_u32(volatile unsigned long *m, unsigned long va
 	nop
 	"
         : "=&r" (val)
-        : "r" (m), "0" (val), "i" (PSR_ET)
+        : "r" (m), "0" (val), "i" (PSR_PIL)
         : "g6", "g7");
 
 	return val;

@@ -22,14 +22,15 @@ static __inline__ void atomic_add(atomic_t i, atomic_t *v)
 {
 	__asm__ __volatile__("
 	rd	%%psr, %%g6
-	wr	%%g6, %2, %%psr
+	or	%%g6, %2, %%g7
+	wr	%%g7, 0x0, %%psr
 	ld	[%0], %%g7
 	add	%%g7, %1, %%g7
 	st	%%g7, [%0]
 	wr	%%g6, 0x0, %%psr
         nop; nop; nop;
         "
-        : : "r" (__atomic_fool_gcc(v)), "r" (i), "i" (PSR_ET)
+        : : "r" (__atomic_fool_gcc(v)), "r" (i), "i" (PSR_PIL)
         : "g6", "g7");
 }
 
@@ -37,14 +38,15 @@ static __inline__ void atomic_sub(atomic_t i, atomic_t *v)
 {
 	__asm__ __volatile__("
 	rd	%%psr, %%g6
-	wr	%%g6, %2, %%psr
+	or	%%g6, %2, %%g7
+	wr	%%g7, 0x0, %%psr
 	ld	[%0], %%g7
 	sub	%%g7, %1, %%g7
 	st	%%g7, [%0]
 	wr	%%g6, 0x0, %%psr
         nop; nop; nop;
         "
-        : : "r" (__atomic_fool_gcc(v)), "r" (i), "i" (PSR_ET)
+        : : "r" (__atomic_fool_gcc(v)), "r" (i), "i" (PSR_PIL)
         : "g6", "g7");
 }
 
@@ -52,7 +54,8 @@ static __inline__ int atomic_sub_and_test(atomic_t i, atomic_t *v)
 {
 	__asm__ __volatile__("
 	rd	%%psr, %%g6
-	wr	%%g6, %3, %%psr
+	or	%%g6, %3, %%g7
+	wr	%%g7, 0x0, %%psr
 	ld	[%1], %%g7
 	sub	%%g7, %2, %0
 	st	%0, [%1]
@@ -60,7 +63,7 @@ static __inline__ int atomic_sub_and_test(atomic_t i, atomic_t *v)
         nop; nop; nop;
         "
         : "=&r" (i)
-        : "r" (__atomic_fool_gcc(v)), "0" (i), "i" (PSR_ET)
+        : "r" (__atomic_fool_gcc(v)), "0" (i), "i" (PSR_PIL)
         : "g6", "g7");
 
 	return (i == 0);
@@ -70,14 +73,15 @@ static __inline__ void atomic_inc(atomic_t *v)
 {
 	__asm__ __volatile__("
 	rd	%%psr, %%g6
-	wr	%%g6, %1, %%psr
+	or	%%g6, %1, %%g7
+	wr	%%g7, 0x0, %%psr
 	ld	[%0], %%g7
 	add	%%g7, 1, %%g7
 	st	%%g7, [%0]
 	wr	%%g6, 0x0, %%psr
         nop; nop; nop;
         "
-        : : "r" (__atomic_fool_gcc(v)), "i" (PSR_ET)
+        : : "r" (__atomic_fool_gcc(v)), "i" (PSR_PIL)
         : "g6", "g7");
 }
 
@@ -85,14 +89,15 @@ static __inline__ void atomic_dec(atomic_t *v)
 {
 	__asm__ __volatile__("
 	rd	%%psr, %%g6
-	wr	%%g6, %1, %%psr
+	or	%%g6, %1, %%g7
+	wr	%%g7, 0x0, %%psr
 	ld	[%0], %%g7
 	sub	%%g7, 1, %%g7
 	st	%%g7, [%0]
 	wr	%%g6, 0x0, %%psr
         nop; nop; nop;
         "
-        : : "r" (__atomic_fool_gcc(v)), "i" (PSR_ET)
+        : : "r" (__atomic_fool_gcc(v)), "i" (PSR_PIL)
         : "g6", "g7");
 }
 
@@ -102,7 +107,8 @@ static __inline__ int atomic_dec_and_test(atomic_t *v)
 
 	__asm__ __volatile__("
 	rd	%%psr, %%g6
-	wr	%%g6, %2, %%psr
+	or	%%g6, %2, %%g7
+	wr	%%g7, 0x0, %%psr
 	ld	[%1], %%g7
 	sub	%%g7, 1, %0
 	st	%0, [%1]
@@ -110,7 +116,7 @@ static __inline__ int atomic_dec_and_test(atomic_t *v)
         nop; nop; nop;
         "
         : "=&r" (i)
-        : "r" (__atomic_fool_gcc(v)), "i" (PSR_ET)
+        : "r" (__atomic_fool_gcc(v)), "i" (PSR_PIL)
         : "g6", "g7");
 
 	return (i == 0);
