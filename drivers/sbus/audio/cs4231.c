@@ -1522,6 +1522,7 @@ static void eb4231_stop_output(struct sparcaudio_driver *drv)
 
   /* Else subsequent speed setting changes are ignored by the chip. */
   cs4231_disable_play(drv);
+  cs4231_chip->perchip_info.play.active = 0;
 }
 #endif
 
@@ -1873,7 +1874,6 @@ void eb4231_pinterrupt(int irq, void *dev_id, struct pt_regs *regs)
   }
 
   if((dummy & EBUS_DCSR_A_LOADED) == 0) {
-    cs4231_chip->perchip_info.play.active = 0;
     eb4231_playintr(drv);
 
     eb4231_getsamplecount(drv, cs4231_chip->playlen, 0);
