@@ -40,14 +40,6 @@ static char *version =
 
 #include "sunqe.h"
 
-#define QEDEBUG
-
-#ifdef QEDEBUG
-#define QD(x)  printk x
-#else
-#define QD(x)
-#endif
-
 #define QEC_RESET_TRIES 200
 
 static inline int qec_global_reset(struct qe_globreg *gregs)
@@ -169,14 +161,7 @@ static int qe_init(struct sunqe *qep, int from_irq)
 	struct qe_globreg *gregs = qecp->gregs;
 	unsigned char *e = &qep->dev->dev_addr[0];
 	volatile unsigned char garbage;
-	volatile unsigned int garbage2;
 	int i;
-
-	/* Zero out event counters by reading them. */
-	garbage = mregs->rpcnt;
-	garbage = mregs->mpcnt;
-	garbage2 = cregs->ccnt;
-	garbage = mregs->rccnt;
 
 	/* Shut it up. */
 	if(qe_stop(qep))
@@ -189,7 +174,6 @@ static int qe_init(struct sunqe *qep, int from_irq)
 	/* Enable the various irq's. */
 	cregs->rimask = 0;
 	cregs->timask = 0;
-	cregs->timask = 1;
 	cregs->qmask = 0;
 	cregs->mmask = CREG_MMASK_RXCOLL;
 
@@ -220,10 +204,6 @@ static int qe_init(struct sunqe *qep, int from_irq)
 	/* Only usable interface on QuadEther is twisted pair. */
 	mregs->plsconfig = (MREGS_PLSCONFIG_TP);
 
-#if 0 /* XXX testing only pinhead... */
-	mregs->phyconfig = MREGS_PHYCONFIG_LTESTDIS;
-#endif
-
 	/* Tell MACE we are changing the ether address. */
 	mregs->iaconfig = (MREGS_IACONFIG_ACHNGE | MREGS_IACONFIG_PARESET);
 	mregs->ethaddr = e[0];
@@ -242,14 +222,12 @@ static int qe_init(struct sunqe *qep, int from_irq)
 
 	qe_init_rings(qep, from_irq);
 
-#if 0
 	/* Wait a little bit for the link to come up... */
-	if(!(mregs->phyconfig & MREGS_PHYCONFIG_LSTAT)) {
+	if(!(mregs->phyconfig & MREGS_PHYCONFIG_LTESTDIS)) {
 		udelay(5000);
 		if(!(mregs->phyconfig & MREGS_PHYCONFIG_LSTAT))
 			printk("%s: Warning, link state is down.\n", qep->dev->name);
 	}
-#endif
 
 	/* Missed packet counter is cleared on a read. */
 	garbage = mregs->mpcnt;
@@ -308,7 +286,6 @@ static int qe_is_bolixed(struct sunqe *qep, unsigned int qe_status)
 	}
 
 	if(qe_status & CREG_STAT_CCOFLOW) {
-		printk("%s: Transmit collision counter overflow.\n", dev->name);
 		qep->enet_stats.tx_errors += 256;
 		qep->enet_stats.collisions += 256;
 	}
@@ -341,19 +318,16 @@ static int qe_is_bolixed(struct sunqe *qep, unsigned int qe_status)
 	}
 
 	if(qe_status & CREG_STAT_RCCOFLOW) {
-		printk("%s: Receive collision counter overflow.\n", dev->name);
 		qep->enet_stats.rx_errors += 256;
 		qep->enet_stats.collisions += 256;
 	}
 
 	if(qe_status & CREG_STAT_RUOFLOW) {
-		printk("%s: Receive runt packet counter overflow.\n", dev->name);
 		qep->enet_stats.rx_errors += 256;
 		qep->enet_stats.rx_over_errors += 256;
 	}
 
 	if(qe_status & CREG_STAT_MCOFLOW) {
-		printk("%s: Receive missed packet counter overflow.\n", dev->name);
 		qep->enet_stats.rx_errors += 256;
 		qep->enet_stats.rx_missed_errors += 256;
 	}
@@ -371,13 +345,11 @@ static int qe_is_bolixed(struct sunqe *qep, unsigned int qe_status)
 	}
 
 	if(qe_status & CREG_STAT_FCOFLOW) {
-		printk("%s: Receive framing error counter overlow.\n", dev->name);
 		qep->enet_stats.rx_errors += 256;
 		qep->enet_stats.rx_frame_errors += 256;
 	}
 
 	if(qe_status & CREG_STAT_CECOFLOW) {
-		printk("%s: Receive CRC error counter overflow.\n", dev->name);
 		qep->enet_stats.rx_errors += 256;
 		qep->enet_stats.rx_crc_errors += 256;
 	}
@@ -452,14 +424,11 @@ static inline void qe_rx(struct sunqe *qep)
 	struct qe_rxd *this;
 	int elem = qep->rx_new, drops = 0;
 
-	QD(("qeRX[ "));
 	this = &rxbase[elem];
 	while(!(this->rx_flags & RXD_OWN)) {
 		struct sk_buff *skb;
 		unsigned int flags = this->rx_flags;
 		int len = (flags & RXD_LENGTH) - 4;  /* QE adds ether FCS size to len */
-
-		QD(("e(%d flags=%08x len=%d ", elem, flags, len));
 
 		/* Check for errors. */
 		if(len < ETH_ZLEN) {
@@ -468,7 +437,6 @@ static inline void qe_rx(struct sunqe *qep)
 
 	drop_it:
 			/* Return it to the QE. */
-			QD(("drop) "));
 			qep->enet_stats.rx_dropped++;
 			this->rx_addr = (unsigned int) qep->rx_skbs[elem]->data;
 			this->rx_flags =
@@ -478,8 +446,6 @@ static inline void qe_rx(struct sunqe *qep)
 		skb = qep->rx_skbs[elem];
 		if(len > RX_COPY_THRESHOLD) {
 			struct sk_buff *new_skb;
-
-			QD(("big "));
 
 			/* Now refill the entry, if we can. */
 			new_skb = qe_alloc_skb(RX_BUF_ALLOC_SIZE, GFP_ATOMIC);
@@ -501,7 +467,6 @@ static inline void qe_rx(struct sunqe *qep)
 		} else {
 			struct sk_buff *copy_skb = dev_alloc_skb(len + 2);
 
-			QD(("small "));
 			if(!copy_skb) {
 				drops++;
 				goto drop_it;
@@ -524,13 +489,11 @@ static inline void qe_rx(struct sunqe *qep)
 		skb->protocol = eth_type_trans(skb, qep->dev);
 		netif_rx(skb);
 		qep->enet_stats.rx_packets++;
-		QD(("accept) "));
 	next:
 		elem = NEXT_RX(elem);
 		this = &rxbase[elem];
 	}
 	qep->rx_new = elem;
-	QD(("]"));
 	if(drops)
 		printk("%s: Memory squeeze, deferring packet.\n", qep->dev->name);
 }
@@ -566,12 +529,10 @@ static void qec_interrupt(int irq, void *dev_id, struct pt_regs *regs)
 			if(qe_status & CREG_STAT_TXIRQ)
 				qe_tx(qep);
 
-#if 0
 			if(dev->tbusy && (TX_BUFFS_AVAIL(qep) >= 0)) {
 				dev->tbusy = 0;
 				mark_bh(NET_BH);
 			}
-#endif
 
 	next:
 			dev->interrupt = 0;
@@ -617,7 +578,6 @@ static int qe_start_xmit(struct sk_buff *skb, struct device *dev)
 		return 1;
 	}
 
-	qe_tx(qep);
 	if(!TX_BUFFS_AVAIL(qep))
 		return 1;
 
@@ -628,6 +588,7 @@ static int qe_start_xmit(struct sk_buff *skb, struct device *dev)
 	qep->qe_block->qe_txd[entry].tx_flags = TXD_UPDATE;
 
 	qep->tx_skbs[entry] = skb;
+
 	qep->qe_block->qe_txd[entry].tx_addr = (unsigned long) skb->data;
 	qep->qe_block->qe_txd[entry].tx_flags =
 		(TXD_OWN | TXD_SOP | TXD_EOP | (len & TXD_LENGTH));
@@ -656,13 +617,10 @@ static void qe_set_multicast(struct device *dev)
 {
 	struct sunqe *qep = (struct sunqe *) dev->priv;
 	struct dev_mc_list *dmi = dev->mc_list;
+	unsigned char new_mconfig = (MREGS_MCONFIG_TXENAB | MREGS_MCONFIG_RXENAB);
 	char *addrs;
 	int i, j, bit, byte;
 	u32 crc, poly = CRC_POLYNOMIAL_LE;
-
-	/* Let the transmits drain. */
-	while(dev->tbusy)
-		schedule();
 
 	/* Lock out others. */
 	set_bit(0, (void *) &dev->tbusy);
@@ -673,7 +631,7 @@ static void qe_set_multicast(struct device *dev)
 			qep->mregs->filter = 0xff;
 		qep->mregs->iaconfig = 0;
 	} else if(dev->flags & IFF_PROMISC) {
-		qep->mregs->mconfig |= MREGS_MCONFIG_PROMISC;
+		new_mconfig |= MREGS_MCONFIG_PROMISC;
 	} else {
 		u16 hash_table[4];
 		unsigned char *hbytes = (unsigned char *) &hash_table[0];
@@ -709,8 +667,42 @@ static void qe_set_multicast(struct device *dev)
 		qep->mregs->iaconfig = 0;
 	}
 
+	/* Any change of the logical address filter, the physical address,
+	 * or enabling/disabling promiscuous mode causes the MACE to disable
+	 * the receiver.  So we must re-enable them here or else the MACE
+	 * refuses to listen to anything on the network.  Sheesh, took
+	 * me a day or two to find this bug.
+	 */
+	qep->mregs->mconfig = new_mconfig;
+
 	/* Let us get going again. */
 	dev->tbusy = 0;
+}
+
+/* This is only called once at boot time for each card probed. */
+static inline void qec_init_once(struct sunqec *qecp, struct linux_sbus_device *qsdev)
+{
+	unsigned char bsizes = qecp->qec_bursts;
+
+	if(bsizes & DMA_BURST32)
+		qecp->gregs->ctrl = GLOB_CTRL_B32;
+	else
+		qecp->gregs->ctrl = GLOB_CTRL_B16;
+
+	/* Packetsize only used in 100baseT BigMAC configurations,
+	 * set it to zero just to be on the safe side.
+	 */
+	qecp->gregs->psize = 0;
+
+	/* Set the local memsize register, divided up to one piece per QE channel. */
+	qecp->gregs->msize = (qsdev->reg_addrs[1].reg_size >> 2);
+
+	/* Divide up the local QEC memory amongst the 4 QE receiver and
+	 * transmitter FIFOs.  Basically it is (total / 2 / num_channels).
+	 */
+	qecp->gregs->rsize = qecp->gregs->tsize =
+		(qsdev->reg_addrs[1].reg_size >> 2) >> 1;
+
 }
 
 /* Four QE's per QEC card. */
@@ -723,7 +715,7 @@ static int qec_ether_init(struct device *dev, struct linux_sbus_device *sdev)
 	struct sunqec *qecp;
 	struct linux_prom_ranges qranges[8];
 	unsigned char bsizes, bsizes_more, num_qranges;
-	int i, j, retval = -ENOMEM;
+	int i, j;
 
 	dev = init_etherdev(0, sizeof(struct sunqe));
 	qe_devs[0] = dev;
@@ -760,21 +752,25 @@ static int qec_ether_init(struct device *dev, struct linux_sbus_device *sdev)
 	i = prom_getintdefault(sdev->child->prom_node, "channel#", -1);
 	if(i == -1) goto qec_free_devs;
 	qesdevs[i] = sdev->child;
+	qe_devs[i]->base_addr = (long) qesdevs[i];
 
 	/* Link in channel 1. */
 	i = prom_getintdefault(sdev->child->next->prom_node, "channel#", -1);
 	if(i == -1) goto qec_free_devs;
 	qesdevs[i] = sdev->child->next;
+	qe_devs[i]->base_addr = (long) qesdevs[i];
 
 	/* Link in channel 2. */
 	i = prom_getintdefault(sdev->child->next->next->prom_node, "channel#", -1);
 	if(i == -1) goto qec_free_devs;
 	qesdevs[i] = sdev->child->next->next;
+	qe_devs[i]->base_addr = (long) qesdevs[i];
 
 	/* Link in channel 3. */
 	i = prom_getintdefault(sdev->child->next->next->next->prom_node, "channel#", -1);
 	if(i == -1) goto qec_free_devs;
 	qesdevs[i] = sdev->child->next->next->next;
+	qe_devs[i]->base_addr = (long) qesdevs[i];
 
 	for(i = 0; i < 4; i++)
 		qeps[i]->qe_sbusdev = qesdevs[i];
@@ -793,6 +789,9 @@ static int qec_ether_init(struct device *dev, struct linux_sbus_device *sdev)
 				if(qesdevs[i]->reg_addrs[j].which_io ==
 				   qranges[k].ot_child_space)
 					break;
+			if(k >= num_qranges)
+				printk("QuadEther: Aieee, bogus QEC range for "
+				       "space %08x\n",qesdevs[i]->reg_addrs[j].which_io);
 			qesdevs[i]->reg_addrs[j].which_io = qranges[k].ot_parent_space;
 			qesdevs[i]->reg_addrs[j].phys_addr += qranges[k].ot_parent_base;
 		}
@@ -812,7 +811,7 @@ static int qec_ether_init(struct device *dev, struct linux_sbus_device *sdev)
 	}
 
 	/* Make sure the QEC is in MACE mode. */
-	if(!(qecp->gregs->ctrl & GLOB_CTRL_MMODE)) {
+	if((qecp->gregs->ctrl & 0xf0000000) != GLOB_CTRL_MMODE) {
 		printk("QuadEther: AIEEE, QEC is not in MACE mode!\n");
 		return ENODEV;
 	}
@@ -836,31 +835,13 @@ static int qec_ether_init(struct device *dev, struct linux_sbus_device *sdev)
 
 	qecp->qec_bursts = bsizes;
 
-#if 0
-	if(bsizes & DMA_BURST64)
-		qecp->gregs->ctrl = GLOB_CTRL_B64;
-	else
-#endif
-	if(bsizes & DMA_BURST32)
-		qecp->gregs->ctrl = GLOB_CTRL_B32;
-	else
-		qecp->gregs->ctrl = GLOB_CTRL_B16;
-
-	/* Packetsize only used in 100baseT BigMAC configurations,
-	 * set it to zero just to be on the safe side.
+	/* Perform one time QEC initialization, we never touch the QEC
+	 * globals again after this.
 	 */
-	qecp->gregs->psize = 0;
-
-	/* Set the local memsize register. */
-	qecp->gregs->msize = (sdev->reg_addrs[1].reg_size >> 2);
-
-	/* Divide up the local QEC memory amongst the 4 QE receivers and
-	 * transmitters.  Basically it is (total / 2 / num_channels).
-	 */
-	qecp->gregs->rsize = qecp->gregs->tsize =
-		(sdev->reg_addrs[1].reg_size >> 2) >> 1;
+	qec_init_once(qecp, sdev);
 
 	for(i = 0; i < 4; i++) {
+		/* Map in QEC per-channel control registers. */
 		qeps[i]->qcregs = sparc_alloc_io(qesdevs[i]->reg_addrs[0].phys_addr, 0,
 						 sizeof(struct qe_creg),
 						 "QEC Per-Channel Registers",
@@ -870,6 +851,7 @@ static int qec_ether_init(struct device *dev, struct linux_sbus_device *sdev)
 			return ENODEV;
 		}
 
+		/* Map in per-channel AMD MACE registers. */
 		qeps[i]->mregs = sparc_alloc_io(qesdevs[i]->reg_addrs[1].phys_addr, 0,
 						sizeof(struct qe_mregs),
 						"QE MACE Registers",
@@ -908,6 +890,7 @@ static int qec_ether_init(struct device *dev, struct linux_sbus_device *sdev)
 		return -EAGAIN;
 	}
 
+	/* Report the QE channels. */
 	for(i = 0; i < 4; i++) {
 		printk("%s: QuadEthernet channel[%d] ", qe_devs[i]->name, i);
 		for(j = 0; j < 6; j++)
@@ -927,7 +910,7 @@ qec_free_devs:
 			kfree(qe_devs[i]);
 		}
 	}
-	return retval;
+	return ENOMEM;
 }
 
 int qec_probe(struct device *dev)
