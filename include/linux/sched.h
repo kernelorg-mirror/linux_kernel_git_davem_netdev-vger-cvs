@@ -440,7 +440,7 @@ extern inline void resched_notify(struct task_struct *woken_task)
 	if(woken_task->processor != NO_PROC_ID)
 		set_bit(woken_task->processor, &need_resched);
 	else
-		xchg(&need_resched, (~(1UL << smp_processor_id()) & cpu_present_map));
+		need_resched = (~(1UL << smp_processor_id()) & cpu_present_map);
 }
 
 #define resched_force()	 set_bit(smp_processor_id(), &need_resched)
