@@ -236,7 +236,7 @@ extern pte_t (*pte_mkcow)(pte_t);
  */
 extern pte_t (*mk_pte)(unsigned long, pgprot_t);
 
-extern void (*pgd_set)(pgd_t *, pte_t *);
+extern void (*pgd_set)(pgd_t *, pmd_t *);
 
 extern pte_t (*pte_modify)(pte_t, pgprot_t);
 
