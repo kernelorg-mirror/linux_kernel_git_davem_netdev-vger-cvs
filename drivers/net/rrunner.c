@@ -48,20 +48,44 @@
 #include <asm/irq.h>
 #include <asm/uaccess.h>
 
+#if (LINUX_VERSION_CODE < 0x02030e)
+#define net_device device
+#endif
+
+#if (LINUX_VERSION_CODE >= 0x02031b)
+#define NEW_NETINIT
+#endif
+
+#if (LINUX_VERSION_CODE < 0x02032b)
+/*
+ * SoftNet changes
+ */
+#define dev_kfree_skb_irq(a)	dev_kfree_skb(a)
+#define netif_wake_queue(dev)	clear_bit(0, &dev->tbusy)
+#define netif_stop_queue(dev)	set_bit(0, &dev->tbusy)
+
+static inline void netif_start_queue(struct net_device *dev)
+{
+	dev->tbusy = 0;
+	dev->start = 1;
+}
+
+#define rr_mark_net_bh(foo) mark_bh(foo)
+#define rr_if_busy(dev)     dev->tbusy
+#define rr_if_running(dev)  dev->start /* Currently unused. */
+#define rr_if_down(dev)     {do{dev->start = 0;}while (0);}
+#else
 #define NET_BH              0
 #define rr_mark_net_bh(foo) {do{} while(0);}
 #define rr_if_busy(dev)     netif_queue_stopped(dev)
 #define rr_if_running(dev)  netif_running(dev)
 #define rr_if_down(dev)     {do{} while(0);}
+#endif
 
 #include "rrunner.h"
 
 #define RUN_AT(x) (jiffies + (x))
 
-MODULE_AUTHOR("Jes Sorensen <Jes.Sorensen@cern.ch>");
-MODULE_DESCRIPTION("Essential RoadRunner HIPPI driver");
-
-static char version[] __initdata = "rrunner.c: v0.22 03/01/2000  Jes Sorensen (Jes.Sorensen@cern.ch)\n";
 
 /*
  * Implementation notes:
@@ -78,6 +102,11 @@ static char version[] __initdata = "rrunner.c: v0.22 03/01/2000  Jes Sorensen (J
  * stack will need to know about I/O vectors or something similar.
  */
 
+static char version[] __initdata = "rrunner.c: v0.22 03/01/2000  Jes Sorensen (Jes.Sorensen@cern.ch)\n";
+
+static struct net_device *root_dev;
+
+
 /*
  * These are checked at init time to see if they are at least 256KB
  * and increased to 256KB if they are not. This is done to avoid ending
@@ -86,172 +115,199 @@ static char version[] __initdata = "rrunner.c: v0.22 03/01/2000  Jes Sorensen (J
 extern __u32 sysctl_wmem_max;
 extern __u32 sysctl_rmem_max;
 
-static int __devinit rr_init_one(struct pci_dev *pdev,
-	const struct pci_device_id *ent)
+static int probed __initdata = 0;
+
+#if LINUX_VERSION_CODE >= 0x20400
+static struct pci_device_id rrunner_pci_tbl[] __initdata = {
+	{ PCI_VENDOR_ID_ESSENTIAL, PCI_DEVICE_ID_ESSENTIAL_ROADRUNNER, PCI_ANY_ID, PCI_ANY_ID, },
+	{ }			/* Terminating entry */
+};
+MODULE_DEVICE_TABLE(pci, rrunner_pci_tbl);
+#endif /* LINUX_VERSION_CODE >= 0x20400 */
+
+#ifdef NEW_NETINIT
+int __init rr_hippi_probe (void)
+#else
+int __init rr_hippi_probe (struct net_device *dev)
+#endif
 {
+#ifdef NEW_NETINIT
 	struct net_device *dev;
-	static int version_disp;
+#endif
+	int boards_found = 0;
+	int version_disp;	/* was version info already displayed? */
+	struct pci_dev *pdev = NULL;
+	struct pci_dev *opdev = NULL;
 	u8 pci_latency;
 	struct rr_private *rrpriv;
-	void *ring_space;
-	dma_addr_t ring_dma;
-	int ret;
 
-	ret = pci_enable_device(pdev);
-	if (ret) {
-		ret = -ENODEV;
-		goto err_out;
-	}
+	if (probed)
+		return -ENODEV;
+	probed++;
 
-	dev = init_hippi_dev(NULL, sizeof(struct rr_private));
+	version_disp = 0;
 
-	if (!dev) {
-		ret = -ENOMEM;
-		goto err_out;
-	}
+	while((pdev = pci_find_device(PCI_VENDOR_ID_ESSENTIAL,
+				      PCI_DEVICE_ID_ESSENTIAL_ROADRUNNER,
+				      pdev)))
+	{
+		if (pci_enable_device(pdev))
+			continue;
 
-	if (!dev->priv)
-		dev->priv = kmalloc(sizeof(*rrpriv), GFP_KERNEL);
+		if (pdev == opdev)
+			return 0;
 
-	if (!dev->priv) {
-		ret = -ENOMEM;
-		goto err_out_free_dev;
-	}
+		/*
+		 * So we found our HIPPI ... time to tell the system.
+		 */
 
-	SET_MODULE_OWNER(dev);
+		dev = init_hippi_dev(NULL, sizeof(struct rr_private));
 
-	if (pci_request_regions(pdev, "rrunner")) {
-		ret = -EIO;
-		goto err_out_free_dev;
-	}
+		if (!dev)
+			break;
 
-	pci_set_drvdata(pdev, dev);
+		if (!dev->priv)
+			dev->priv = kmalloc(sizeof(*rrpriv), GFP_KERNEL);
 
-	rrpriv = (struct rr_private *)dev->priv;
-	memset(rrpriv, 0, sizeof(*rrpriv));
-	rrpriv->pci_dev = pdev;
+		if (!dev->priv)
+			return -ENOMEM;
 
-	spin_lock_init(&rrpriv->lock);
-	sprintf(rrpriv->name, "RoadRunner serial HIPPI");
+		rrpriv = (struct rr_private *)dev->priv;
+		memset(rrpriv, 0, sizeof(*rrpriv));
 
-	dev->irq = pdev->irq;
-	dev->open = &rr_open;
-	dev->hard_start_xmit = &rr_start_xmit;
-	dev->stop = &rr_close;
-	dev->get_stats = &rr_get_stats;
-	dev->do_ioctl = &rr_ioctl;
-
-	dev->base_addr = pci_resource_start(pdev, 0);
-
-	/* display version info if adapter is found */
-	if (!version_disp) {
-		/* set display flag to TRUE so that */
-		/* we only display this string ONCE */
-		version_disp = 1;
-		printk(version);
-	}
-
-	pci_read_config_byte(pdev, PCI_LATENCY_TIMER, &pci_latency);
-	if (pci_latency <= 0x58){
-		pci_latency = 0x58;
-		pci_write_config_byte(pdev, PCI_LATENCY_TIMER, pci_latency);
-	}
-
-	pci_set_master(pdev);
-
-	printk(KERN_INFO "%s: Essential RoadRunner serial HIPPI "
-		"at 0x%08lx, irq %i, PCI latency %i\n", dev->name,
-		dev->base_addr, dev->irq, pci_latency);
-
-	/*
-	 * Remap the regs into kernel space.
-	 */
-
-	rrpriv->regs = (struct rr_regs *)ioremap(dev->base_addr, 0x1000);
-
-	if (!rrpriv->regs){
-		printk(KERN_ERR "%s:  Unable to map I/O register, "
-			"RoadRunner will be disabled.\n", dev->name);
-		ret = -EIO;
-		goto err_out_unset_data;
-	}
-
-	ring_space = pci_alloc_consistent(pdev, TX_TOTAL_SIZE, &ring_dma);
-	if (!ring_space) {
-		ret = -ENOMEM;
-		goto err_out_iounmap;
-	}
-	rrpriv->tx_ring = (struct tx_desc *)ring_space;
-	rrpriv->tx_ring_dma = ring_dma;
-
-	ring_space = pci_alloc_consistent(pdev, RX_TOTAL_SIZE, &ring_dma);
-	if (!ring_space) {
-		ret = -ENOMEM;
-		goto err_out_unmap_tx;
-	}
-	rrpriv->rx_ring = (struct rx_desc *)ring_space;
-	rrpriv->rx_ring_dma = ring_dma;
-
-	ring_space = pci_alloc_consistent(pdev, EVT_TOTAL_SIZE, &ring_dma);
-	if (!ring_space) {
-		ret = -ENOMEM;
-		goto err_out_unmap_rx;
-	}
-	rrpriv->evt_ring = (struct event *)ring_space;
-	rrpriv->evt_ring_dma = ring_dma;
-
-	/*
-	 * Don't access any register before this point!
-	 */
-#ifdef __BIG_ENDIAN
-	writel(readl(&regs->HostCtrl) | NO_SWAP, &regs->HostCtrl);
+#ifdef CONFIG_SMP
+		spin_lock_init(&rrpriv->lock);
 #endif
-	/*
-	 * Need to add a case for little-endian 64-bit hosts here.
-	 */
+		sprintf(rrpriv->name, "RoadRunner serial HIPPI");
 
-	rr_init(dev);
+		dev->irq = pdev->irq;
+		SET_MODULE_OWNER(dev);
+		dev->open = &rr_open;
+		dev->hard_start_xmit = &rr_start_xmit;
+		dev->stop = &rr_close;
+		dev->get_stats = &rr_get_stats;
+		dev->do_ioctl = &rr_ioctl;
 
-	dev->base_addr = 0;
-	return 0;
+#if (LINUX_VERSION_CODE < 0x02030d)
+		dev->base_addr = pdev->base_address[0];
+#else
+		dev->base_addr = pdev->resource[0].start;
+#endif
 
-err_out_unmap_rx:
-	pci_free_consistent(pdev, RX_TOTAL_SIZE, rrpriv->rx_ring, 
-		rrpriv->rx_ring_dma);
-err_out_unmap_tx:
-	pci_free_consistent(pdev, TX_TOTAL_SIZE, rrpriv->tx_ring,
-		rrpriv->tx_ring_dma);
-err_out_iounmap:
-	iounmap((void *)rrpriv->regs);	
-err_out_unset_data:
-	pci_set_drvdata(pdev, NULL);
-err_out_free_dev:
-	unregister_hipdev(dev);
-	kfree(dev);
-err_out:
-	return ret;
-}
+		/* display version info if adapter is found */
+		if (!version_disp)
+		{
+			/* set display flag to TRUE so that */
+			/* we only display this string ONCE */
+			version_disp = 1;
+			printk(version);
+		}
 
-static void __devexit rr_remove_one (struct pci_dev *pdev)
-{
-	struct net_device *dev = pci_get_drvdata(pdev);
-	struct rr_private *rr = (struct rr_private *)dev->priv;
+		pci_read_config_byte(pdev, PCI_LATENCY_TIMER, &pci_latency);
+		if (pci_latency <= 0x58){
+			pci_latency = 0x58;
+			pci_write_config_byte(pdev, PCI_LATENCY_TIMER,
+					      pci_latency);
+		}
 
-	if (!(readl(&rr->regs->HostCtrl) & NIC_HALTED)){
-		printk(KERN_ERR "%s: trying to unload running NIC\n",
-			       dev->name);
-		writel(HALT_NIC, &rr->regs->HostCtrl);
+		pci_set_master(pdev);
+
+		printk(KERN_INFO "%s: Essential RoadRunner serial HIPPI "
+		       "at 0x%08lx, irq %i, PCI latency %i\n", dev->name,
+		       dev->base_addr, dev->irq, pci_latency);
+
+		/*
+		 * Remap the regs into kernel space.
+		 */
+
+		rrpriv->regs = (struct rr_regs *)
+			ioremap(dev->base_addr, 0x1000);
+
+		if (!rrpriv->regs){
+			printk(KERN_ERR "%s:  Unable to map I/O register, "
+			       "RoadRunner %i will be disabled.\n",
+			       dev->name, boards_found);
+			break;
+		}
+
+		/*
+		 * Don't access any registes before this point!
+		 */
+#ifdef __BIG_ENDIAN
+		writel(readl(&regs->HostCtrl) | NO_SWAP, &regs->HostCtrl);
+#endif
+		/*
+		 * Need to add a case for little-endian 64-bit hosts here.
+		 */
+
+		rr_init(dev);
+
+		boards_found++;
+		dev->base_addr = 0;
+		dev = NULL;
+		opdev = pdev;
 	}
 
-	pci_free_consistent(pdev, EVT_TOTAL_SIZE, rr->evt_ring, 
-		rr->evt_ring_dma);
-	pci_free_consistent(pdev, RX_TOTAL_SIZE, rr->rx_ring, rr->rx_ring_dma);
-	pci_free_consistent(pdev, TX_TOTAL_SIZE, rr->tx_ring, rr->tx_ring_dma);
-	iounmap((void *)rr->regs);	
-	pci_set_drvdata(pdev, NULL);
-	unregister_hipdev(dev);
-	kfree(dev);
+	/*
+	 * If we're at this point we're going through rr_hippi_probe()
+	 * for the first time.  Return success (0) if we've initialized
+	 * 1 or more boards. Otherwise, return failure (-ENODEV).
+	 */
+
+#ifdef MODULE
+	return boards_found;
+#else
+	if (boards_found > 0)
+		return 0;
+	else
+		return -ENODEV;
+#endif
 }
+
+
+#ifdef MODULE
+#if LINUX_VERSION_CODE > 0x20118
+MODULE_AUTHOR("Jes Sorensen <Jes.Sorensen@cern.ch>");
+MODULE_DESCRIPTION("Essential RoadRunner HIPPI driver");
+#endif
+
+int init_module(void)
+{
+	int cards;
+
+	root_dev = NULL;
+
+#ifdef NEW_NETINIT
+	cards = rr_hippi_probe();
+#else
+	cards = rr_hippi_probe(NULL);
+#endif
+	return cards ? 0 : -ENODEV;
+}
+
+void cleanup_module(void)
+{
+	struct rr_private *rr;
+	struct net_device *next;
+
+	while (root_dev) {
+		next = ((struct rr_private *)root_dev->priv)->next;
+		rr = (struct rr_private *)root_dev->priv;
+
+		if (!(readl(&rr->regs->HostCtrl) & NIC_HALTED)){
+			printk(KERN_ERR "%s: trying to unload running NIC\n",
+			       root_dev->name);
+			writel(HALT_NIC, &rr->regs->HostCtrl);
+		}
+
+		iounmap(rr->regs);
+		unregister_hipdev(root_dev);
+		kfree(root_dev);
+
+		root_dev = next;
+	}
+}
+#endif
 
 
 /*
@@ -575,6 +631,9 @@ static int __init rr_init(struct net_device *dev)
 		sysctl_wmem_max = 262144;
 	}
 
+	rrpriv->next = root_dev;
+	root_dev = dev;
+
 	return 0;
 }
 
@@ -606,14 +665,14 @@ static int rr_init1(struct net_device *dev)
 		goto error;
 	}
 
-	set_rxaddr(regs, rrpriv->rx_ctrl_dma);
-	set_infoaddr(regs, rrpriv->info_dma);
+	set_rxaddr(regs, rrpriv->rx_ctrl);
+	set_infoaddr(regs, rrpriv->info);
 
 	rrpriv->info->evt_ctrl.entry_size = sizeof(struct event);
 	rrpriv->info->evt_ctrl.entries = EVT_RING_ENTRIES;
 	rrpriv->info->evt_ctrl.mode = 0;
 	rrpriv->info->evt_ctrl.pi = 0;
-	set_rraddr(&rrpriv->info->evt_ctrl.rngptr, rrpriv->evt_ring_dma);
+	set_rraddr(&rrpriv->info->evt_ctrl.rngptr, rrpriv->evt_ring);
 
 	rrpriv->info->cmd_ctrl.entry_size = sizeof(struct cmd);
 	rrpriv->info->cmd_ctrl.entries = CMD_RING_ENTRIES;
@@ -633,7 +692,7 @@ static int rr_init1(struct net_device *dev)
 	rrpriv->info->tx_ctrl.entries = TX_RING_ENTRIES;
 	rrpriv->info->tx_ctrl.mode = 0;
 	rrpriv->info->tx_ctrl.pi = 0;
-	set_rraddr(&rrpriv->info->tx_ctrl.rngptr, rrpriv->tx_ring_dma);
+	set_rraddr(&rrpriv->info->tx_ctrl.rngptr, rrpriv->tx_ring);
 
 	/*
 	 * Set dirty_tx before we start receiving interrupts, otherwise
@@ -668,7 +727,6 @@ static int rr_init1(struct net_device *dev)
 
 	for (i = 0; i < RX_RING_ENTRIES; i++) {
 		struct sk_buff *skb;
-		dma_addr_t addr;
 
 		rrpriv->rx_ring[i].mode = 0;
 		skb = alloc_skb(dev->mtu + HIPPI_HLEN, GFP_ATOMIC);
@@ -679,8 +737,6 @@ static int rr_init1(struct net_device *dev)
 			goto error;
 		}
 		rrpriv->rx_skbuff[i] = skb;
-	        addr = pci_map_single(rrpriv->pci_dev, skb->data,
-			dev->mtu + HIPPI_HLEN, PCI_DMA_FROMDEVICE);
 		/*
 		 * Sanity test to see if we conflict with the DMA
 		 * limitations of the Roadrunner.
@@ -688,7 +744,7 @@ static int rr_init1(struct net_device *dev)
 		if ((((unsigned long)skb->data) & 0xfff) > ~65320)
 			printk("skb alloc error\n");
 
-		set_rraddr(&rrpriv->rx_ring[i].addr, addr);
+		set_rraddr(&rrpriv->rx_ring[i].addr, skb->data);
 		rrpriv->rx_ring[i].size = dev->mtu + HIPPI_HLEN;
 	}
 
@@ -697,7 +753,7 @@ static int rr_init1(struct net_device *dev)
 	rrpriv->rx_ctrl[4].mode = 8;
 	rrpriv->rx_ctrl[4].pi = 0;
 	wmb();
-	set_rraddr(&rrpriv->rx_ctrl[4].rngptr, rrpriv->rx_ring_dma);
+	set_rraddr(&rrpriv->rx_ctrl[4].rngptr, rrpriv->rx_ring);
 
 	udelay(1000);
 
@@ -726,16 +782,10 @@ static int rr_init1(struct net_device *dev)
 	 * make sure we release everything we allocated before failing
 	 */
 	for (i = 0; i < RX_RING_ENTRIES; i++) {
-		struct sk_buff *skb = rrpriv->rx_skbuff[i];
-
-		if (skb) {
-	        	pci_unmap_single(rrpriv->pci_dev, 
-				rrpriv->rx_ring[i].addr.addrlo, 
-				dev->mtu + HIPPI_HLEN, PCI_DMA_FROMDEVICE);
+		if (rrpriv->rx_skbuff[i]) {
 			rrpriv->rx_ring[i].size = 0;
 			set_rraddr(&rrpriv->rx_ring[i].addr, 0);
-			dev_kfree_skb(skb);
-			rrpriv->rx_skbuff[i] = 0;
+			dev_kfree_skb(rrpriv->rx_skbuff[i]);
 		}
 	}
 	return ecode;
@@ -911,19 +961,16 @@ static void rx_int(struct net_device *dev, u32 rxlimit, u32 index)
 	struct rr_regs *regs = rrpriv->regs;
 
 	do {
-		struct rx_desc *desc = &(rrpriv->rx_ring[index]);
-		u32 pkt_len = desc->size;
-
+		u32 pkt_len;
+		pkt_len = rrpriv->rx_ring[index].size;
 #if (DEBUG > 2)
 		printk("index %i, rxlimit %i\n", index, rxlimit);
-		printk("len %x, mode %x\n", pkt_len, desc->mode);
+		printk("len %x, mode %x\n", pkt_len,
+		       rrpriv->rx_ring[index].mode);
 #endif
 		if (pkt_len > 0){
-			struct sk_buff *rx_skb = rrpriv->rx_skbuff[index];
 			struct sk_buff *skb;
 
-	        	pci_dma_sync_single(rrpriv->pci_dev, desc->addr.addrlo,
-				pkt_len, PCI_DMA_FROMDEVICE);
 			if (pkt_len < PKT_COPY_THRESHOLD) {
 				skb = alloc_skb(pkt_len, GFP_ATOMIC);
 				if (skb == NULL){
@@ -932,27 +979,19 @@ static void rx_int(struct net_device *dev, u32 rxlimit, u32 index)
 					goto defer;
 				}else
 					memcpy(skb_put(skb, pkt_len),
-					       rx_skb->data, pkt_len);
+					       rrpriv->rx_skbuff[index]->data,
+					       pkt_len);
 			}else{
 				struct sk_buff *newskb;
 
 				newskb = alloc_skb(dev->mtu + HIPPI_HLEN,
-					GFP_ATOMIC);
+						   GFP_ATOMIC);
 				if (newskb){
-					dma_addr_t addr;
-
-	        			pci_unmap_single(rrpriv->pci_dev, 
-						desc->addr.addrlo, dev->mtu + 
-						HIPPI_HLEN, PCI_DMA_FROMDEVICE);
-					skb = rx_skb;
+					skb = rrpriv->rx_skbuff[index];
 					skb_put(skb, pkt_len);
 					rrpriv->rx_skbuff[index] = newskb;
-	        			addr = pci_map_single(rrpriv->pci_dev, 
-						newskb->data, 
-						dev->mtu + HIPPI_HLEN, 
-						PCI_DMA_FROMDEVICE);
-					set_rraddr(&desc->addr, addr);
-				} else {
+					set_rraddr(&rrpriv->rx_ring[index].addr, newskb->data);
+				}else{
 					printk("%s: Out of memory, deferring "
 					       "packet\n", dev->name);
 					rrpriv->stats.rx_dropped++;
@@ -969,8 +1008,8 @@ static void rx_int(struct net_device *dev, u32 rxlimit, u32 index)
 			rrpriv->stats.rx_bytes += pkt_len;
 		}
 	defer:
-		desc->mode = 0;
-		desc->size = dev->mtu + HIPPI_HLEN;
+		rrpriv->rx_ring[index].mode = 0;
+		rrpriv->rx_ring[index].size = dev->mtu + HIPPI_HLEN;
 
 		if ((index & 7) == 7)
 			writel(index, &regs->IpRxPi);
@@ -1015,18 +1054,14 @@ static void rr_interrupt(int irq, void *dev_id, struct pt_regs *ptregs)
 	txcon = rrpriv->dirty_tx;
 	if (txcsmr != txcon) {
 		do {
-			struct tx_desc *desc = &(rrpriv->tx_ring[txcon]);
-			struct sk_buff *skb = rrpriv->tx_skbuff[txcon];
-
 			rrpriv->stats.tx_packets++;
-			rrpriv->stats.tx_bytes += skb->len;
-	        	pci_unmap_single(rrpriv->pci_dev, desc->addr.addrlo, 
-				skb->len, PCI_DMA_TODEVICE);
-			dev_kfree_skb_irq(skb);
+			rrpriv->stats.tx_bytes +=rrpriv->tx_skbuff[txcon]->len;
+			dev_kfree_skb_irq(rrpriv->tx_skbuff[txcon]);
+
 			rrpriv->tx_skbuff[txcon] = NULL;
-			desc->size = 0;
-			set_rraddr(&desc->addr, 0);
-			desc->mode = 0;
+			rrpriv->tx_ring[txcon].size = 0;
+			set_rraddr(&rrpriv->tx_ring[txcon].addr, 0);
+			rrpriv->tx_ring[txcon].mode = 0;
 
 			txcon = (txcon + 1) % TX_RING_ENTRIES;
 		} while (txcsmr != txcon);
@@ -1060,16 +1095,30 @@ static void rr_timer(unsigned long data)
 	struct rr_private *rrpriv = (struct rr_private *)dev->priv;
 	struct rr_regs *regs = rrpriv->regs;
 	unsigned long flags;
+	int i;
 
 	if (readl(&regs->HostCtrl) & NIC_HALTED){
 		printk("%s: Restarting nic\n", dev->name);
 		memset(rrpriv->rx_ctrl, 0, 256 * sizeof(struct ring_ctrl));
 		memset(rrpriv->info, 0, sizeof(struct rr_info));
 		wmb();
+		for (i = 0; i < TX_RING_ENTRIES; i++) {
+			if (rrpriv->tx_skbuff[i]) {
+				rrpriv->tx_ring[i].size = 0;
+				set_rraddr(&rrpriv->tx_ring[i].addr, 0);
+				dev_kfree_skb(rrpriv->tx_skbuff[i]);
+				rrpriv->tx_skbuff[i] = NULL;
+			}
+		}
 
-		rr_raz_tx(rrpriv, dev);
-		rr_raz_rx(rrpriv, dev);
-
+		for (i = 0; i < RX_RING_ENTRIES; i++) {
+			if (rrpriv->rx_skbuff[i]) {
+				rrpriv->rx_ring[i].size = 0;
+				set_rraddr(&rrpriv->rx_ring[i].addr, 0);
+				dev_kfree_skb(rrpriv->rx_skbuff[i]);
+				rrpriv->rx_skbuff[i] = NULL;
+			}
+		}
 		if (rr_init1(dev)) {
 			spin_lock_irqsave(&rrpriv->lock, flags);
 			writel(readl(&regs->HostCtrl)|HALT_NIC|RR_CLEAR_INT, 
@@ -1084,14 +1133,12 @@ static void rr_timer(unsigned long data)
 
 static int rr_open(struct net_device *dev)
 {
-	struct rr_private *rrpriv = (struct rr_private *)dev->priv;
-	struct pci_dev *pdev = rrpriv->pci_dev;
+	struct rr_private *rrpriv;
 	struct rr_regs *regs;
 	int ecode = 0;
 	unsigned long flags;
-	void *addr;
-	dma_addr_t addr_dma;
 
+	rrpriv = (struct rr_private *)dev->priv;
 	regs = rrpriv->regs;
 
 	if (rrpriv->fw_rev < 0x00020000) {
@@ -1101,23 +1148,19 @@ static int rr_open(struct net_device *dev)
 		goto error;
 	}
 
-	addr = pci_alloc_consistent(pdev, 256*sizeof(struct ring_ctrl), 
-		&addr_dma);
-	if (!addr) {
+	rrpriv->rx_ctrl = kmalloc(256*sizeof(struct ring_ctrl), GFP_KERNEL);
+	if (!rrpriv->rx_ctrl) {
 		ecode = -ENOMEM;
 		goto error;
 	}
-	rrpriv->rx_ctrl = (struct ring_ctrl*)addr;
-	rrpriv->rx_ctrl_dma = addr_dma;
-	memset(rrpriv->rx_ctrl, 0, 256*sizeof(struct ring_ctrl));
 
-	addr = pci_alloc_consistent(pdev, sizeof(struct rr_info), &addr_dma);
-	if (!addr) {
+	rrpriv->info = kmalloc(sizeof(struct rr_info), GFP_KERNEL);
+	if (!rrpriv->info){
+		rrpriv->rx_ctrl = NULL;
 		ecode = -ENOMEM;
 		goto error;
 	}
-	rrpriv->info = (struct rr_info *)addr;
-	rrpriv->info_dma = addr_dma;
+	memset(rrpriv->rx_ctrl, 0, 256 * sizeof(struct ring_ctrl));
 	memset(rrpriv->info, 0, sizeof(struct rr_info));
 	wmb();
 
@@ -1146,7 +1189,6 @@ static int rr_open(struct net_device *dev)
 
 	netif_start_queue(dev);
 
-	MOD_INC_USE_COUNT;
 	return ecode;
 
  error:
@@ -1169,49 +1211,6 @@ static int rr_open(struct net_device *dev)
 	return ecode;
 }
 
-
-static inline void rr_raz_tx(struct rr_private *rrpriv, 
-	struct net_device *dev)
-{
-	int i;
-
-	for (i = 0; i < TX_RING_ENTRIES; i++) {
-		struct sk_buff *skb = rrpriv->tx_skbuff[i];
-
-		if (skb) {
-			struct tx_desc *desc = &(rrpriv->tx_ring[i]);
-
-	        	pci_unmap_single(rrpriv->pci_dev, desc->addr.addrlo, 
-				skb->len, PCI_DMA_TODEVICE);
-			desc->size = 0;
-			set_rraddr(&desc->addr, 0);
-			dev_kfree_skb(skb);
-			rrpriv->tx_skbuff[i] = NULL;
-		}
-	}
-}
-
-
-static inline void rr_raz_rx(struct rr_private *rrpriv, 
-	struct net_device *dev)
-{
-	int i;
-
-	for (i = 0; i < RX_RING_ENTRIES; i++) {
-		struct sk_buff *skb = rrpriv->rx_skbuff[i];
-
-		if (skb) {
-			struct rx_desc *desc = &(rrpriv->rx_ring[i]);
-
-	        	pci_unmap_single(rrpriv->pci_dev, desc->addr.addrlo, 
-				dev->mtu + HIPPI_HLEN, PCI_DMA_FROMDEVICE);
-			desc->size = 0;
-			set_rraddr(&desc->addr, 0);
-			dev_kfree_skb(skb);
-			rrpriv->rx_skbuff[i] = NULL;
-		}
-	}
-}
 
 static void rr_dump(struct net_device *dev)
 {
@@ -1239,7 +1238,7 @@ static void rr_dump(struct net_device *dev)
 	       index, cons);
 
 	if (rrpriv->tx_skbuff[index]){
-		len = min(unsigned int, 0x80, rrpriv->tx_skbuff[index]->len);
+		len = min(0x80, rrpriv->tx_skbuff[index]->len);
 		printk("skbuff for index %i is valid - dumping data (0x%x bytes - DMA len 0x%x)\n", index, len, rrpriv->tx_ring[index].size);
 		for (i = 0; i < len; i++){
 			if (!(i & 7))
@@ -1250,12 +1249,13 @@ static void rr_dump(struct net_device *dev)
 	}
 
 	if (rrpriv->tx_skbuff[cons]){
-		len = min(unsigned int, 0x80, rrpriv->tx_skbuff[cons]->len);
+		len = min(0x80, rrpriv->tx_skbuff[cons]->len);
 		printk("skbuff for cons %i is valid - dumping data (0x%x bytes - skbuff len 0x%x)\n", cons, len, rrpriv->tx_skbuff[cons]->len);
-		printk("mode 0x%x, size 0x%x,\n phys %08x, skbuff-addr %08lx, truesize 0x%x\n",
+		printk("mode 0x%x, size 0x%x,\n phys %08x (virt %08lx), skbuff-addr %08lx, truesize 0x%x\n",
 		       rrpriv->tx_ring[cons].mode,
 		       rrpriv->tx_ring[cons].size,
 		       rrpriv->tx_ring[cons].addr.addrlo,
+		       (unsigned long)bus_to_virt(rrpriv->tx_ring[cons].addr.addrlo),
 		       (unsigned long)rrpriv->tx_skbuff[cons]->data,
 		       (unsigned int)rrpriv->tx_skbuff[cons]->truesize);
 		for (i = 0; i < len; i++){
@@ -1323,19 +1323,36 @@ static int rr_close(struct net_device *dev)
 	rrpriv->info->evt_ctrl.pi = 0;
 	rrpriv->rx_ctrl[4].entries = 0;
 
-	rr_raz_tx(rrpriv, dev);
-	rr_raz_rx(rrpriv, dev);
+	for (i = 0; i < TX_RING_ENTRIES; i++) {
+		if (rrpriv->tx_skbuff[i]) {
+			rrpriv->tx_ring[i].size = 0;
+			set_rraddr(&rrpriv->tx_ring[i].addr, 0);
+			dev_kfree_skb(rrpriv->tx_skbuff[i]);
+			rrpriv->tx_skbuff[i] = NULL;
+		}
+	}
 
-	kfree(rrpriv->rx_ctrl);
-	rrpriv->rx_ctrl = NULL;
+	for (i = 0; i < RX_RING_ENTRIES; i++) {
+		if (rrpriv->rx_skbuff[i]) {
+			rrpriv->rx_ring[i].size = 0;
+			set_rraddr(&rrpriv->rx_ring[i].addr, 0);
+			dev_kfree_skb(rrpriv->rx_skbuff[i]);
+			rrpriv->rx_skbuff[i] = NULL;
+		}
+	}
 
-	kfree(rrpriv->info);
-	rrpriv->info = NULL;
+	if (rrpriv->rx_ctrl) {
+		kfree(rrpriv->rx_ctrl);
+		rrpriv->rx_ctrl = NULL;
+	}
+	if (rrpriv->info) {
+		kfree(rrpriv->info);
+		rrpriv->info = NULL;
+	}
 
 	free_irq(dev->irq, dev);
 	spin_unlock(&rrpriv->lock);
 
-	MOD_DEC_USE_COUNT;
 	return 0;
 }
 
@@ -1388,8 +1405,7 @@ static int rr_start_xmit(struct sk_buff *skb, struct net_device *dev)
 	index = txctrl->pi;
 
 	rrpriv->tx_skbuff[index] = skb;
-	set_rraddr(&rrpriv->tx_ring[index].addr, pci_map_single(
-		rrpriv->pci_dev, skb->data, len + 8, PCI_DMA_TODEVICE));
+	set_rraddr(&rrpriv->tx_ring[index].addr, skb->data);
 	rrpriv->tx_ring[index].size = len + 8; /* include IFIELD */
 	rrpriv->tx_ring[index].mode = PACKET_START | PACKET_END;
 	txctrl->pi = (index + 1) % TX_RING_ENTRIES;
@@ -1557,20 +1573,19 @@ static int rr_ioctl(struct net_device *dev, struct ifreq *rq, int cmd)
 		if (rrpriv->fw_running){
 			printk("%s: Firmware already running\n", dev->name);
 			error = -EPERM;
-			goto gfw_out_spin;
+			goto out_spin;
 		}
 
 		i = rr_read_eeprom(rrpriv, 0, image, EEPROM_BYTES);
 		if (i != EEPROM_BYTES){
 			printk(KERN_ERR "%s: Error reading EEPROM\n", dev->name);
 			error = -EFAULT;
-			goto gfw_out_spin;
+			goto out_spin;
 		}
+		spin_unlock(&rrpriv->lock);
 		error = copy_to_user(rq->ifr_data, image, EEPROM_BYTES);
 		if (error)
 			error = -EFAULT;
-gfw_out_spin:
-		spin_unlock(&rrpriv->lock);
 		kfree(image);
 		return error;
 		
@@ -1588,16 +1603,17 @@ gfw_out_spin:
 
 		oldimage = kmalloc(EEPROM_WORDS * sizeof(u32), GFP_KERNEL);
 		if (!oldimage){
+			kfree(image);
 			printk(KERN_ERR "%s: Unable to allocate memory "
 			       "for old EEPROM image\n", dev->name);
-			error = -ENOMEM;
-			goto pfw_out_free_image;
+			return -ENOMEM;
 		}
 
 		error = copy_from_user(image, rq->ifr_data, EEPROM_BYTES);
 		if (error) {
-			error = -EFAULT;
-			goto pfw_out_free_oldimage;
+			kfree(image);
+			kfree(oldimage);
+			return -EFAULT;
 		}
 
 		spin_lock(&rrpriv->lock);
@@ -1605,7 +1621,7 @@ gfw_out_spin:
 			kfree(oldimage);
 			printk("%s: Firmware already running\n", dev->name);
 			error = -EPERM;
-			goto pfw_out_spin;
+			goto out_spin;
 		}
 
 		printk("%s: Updating EEPROM firmware\n", dev->name);
@@ -1620,18 +1636,15 @@ gfw_out_spin:
 			printk(KERN_ERR "%s: Error reading back EEPROM "
 			       "image\n", dev->name);
 
+		spin_unlock(&rrpriv->lock);
 		error = memcmp(image, oldimage, EEPROM_BYTES);
 		if (error){
 			printk(KERN_ERR "%s: Error verifying EEPROM image\n",
 			       dev->name);
 			error = -EFAULT;
 		}
-pfw_out_spin:
-		spin_unlock(&rrpriv->lock);
-pfw_out_free_oldimage:
-		kfree(oldimage);
-pfw_out_free_image:
 		kfree(image);
+		kfree(oldimage);
 		return error;
 		
 	case SIOCRRID:
@@ -1639,34 +1652,13 @@ pfw_out_free_image:
 	default:
 		return error;
 	}
+
+ out_spin:
+	kfree(image);
+	spin_unlock(&rrpriv->lock);
+	return error;
 }
 
-static struct pci_device_id rr_pci_tbl[] __devinitdata = {
-	{ PCI_VENDOR_ID_ESSENTIAL, PCI_DEVICE_ID_ESSENTIAL_ROADRUNNER,
-		PCI_ANY_ID, PCI_ANY_ID, },
-	{ 0,}
-};
-MODULE_DEVICE_TABLE(pci, rr_pci_tbl);
-
-static struct pci_driver rr_driver = {
-	name:		"rrunner",
-	id_table:	rr_pci_tbl,
-	probe:		rr_init_one,
-	remove:		rr_remove_one,
-};
-
-static int __init rr_init_module(void)
-{
-	return pci_module_init(&rr_driver);
-}
-
-static void __exit rr_cleanup_module(void)
-{
-	pci_unregister_driver(&rr_driver);
-}
-
-module_init(rr_init_module);
-module_exit(rr_cleanup_module);
 
 /*
  * Local variables:
