@@ -1,4 +1,4 @@
-/* $Id: tg3.c,v 1.9 2001-06-19 08:14:09 davem Exp $
+/* $Id: tg3.c,v 1.10 2001-06-19 08:22:58 davem Exp $
  * tg3.c: Broadcom Tigon3 ethernet driver.
  *
  * Copyright (C) 2001 David S. Miller (davem@redhat.com)
@@ -286,10 +286,10 @@ static u32 common_block_list[] = {
 	RCVLSC_MODE,
 	MBFREE_MODE,
 	HOSTCC_MODE,
-	0x4000,
-	0x4400,
-	0x4800,
-	0x4c00,
+	MEMARB_MODE,
+	BUFMGR_MODE,
+	RDMAC_MODE,
+	WDMAC_MODE,
 };
 
 static const unsigned int max_wait_cnt = 10000;
@@ -336,7 +336,8 @@ static void tg3_reset_block(struct tg3 *tp, unsigned long ofs)
 static void tg3_stop_intr (struct tg3 *tp)
 {
 	/* mask PCI interrupt */
-	tw32(TG3PCI_MISC_HOST_CTRL, 1);
+	tw32(TG3PCI_MISC_HOST_CTRL,
+	     MISC_HOST_CTRL_CLEAR_INT);
 
 	/* mask mailbox interrupts */
 	tw32(MAILBOX_INTERRUPT_0, 1);
@@ -380,8 +381,8 @@ static void tg3_stop_misc (struct tg3 *tp)
 	tg3_stop_block(tp, DMAC_MODE);
 
 	/* reset flow-through queues */
-	tw32(0x5c00, 0xffffffff);
-	tw32(0x5c00, 0);
+	tw32(FTQ_RESET, 0xffffffff);
+	tw32(FTQ_RESET, 0x00000000);
 }
 
 static void tg3_stop_paranoid (struct tg3 *tp)
@@ -433,7 +434,7 @@ static void tg3_init_hw(struct tg3 *tp)
 
 	tmp = tr32(TG3PCI_X_CAPS);
 	if (tmp & (1<<17)) { /* relaxed ordering enabled, disable it */
-		tmp &= (1<<17);
+		tmp &= ~(1<<17);
 		tw32(TG3PCI_X_CAPS, tmp);
 	}
 
@@ -590,20 +591,17 @@ static void tg3_set_rx_mode (struct net_device *dev)
 
 	rx_mode = tp->rx_mode & ~RX_MODE_PROMISC;
 
-	/* promiscuous mode */
-	if (dev->flags & IFF_PROMISC)
+	if (dev->flags & IFF_PROMISC) {
+		/* Promiscuous mode. */
 		rx_mode |= RX_MODE_PROMISC;
-
-	/* accept all multicast */
-	else if (dev->flags & IFF_ALLMULTI)
+	} else if (dev->flags & IFF_ALLMULTI) {
+		/* Accept all multicast. */
 		tg3_set_multi (tp, 1);
-
-	/* reject all multicast */
-	else if (dev->mc_count < 1)
+	} else if (dev->mc_count < 1) {
+		/* Reject all multicast. */
 		tg3_set_multi (tp, 0);
-
-	/* accept one or more multicast */
-	else {
+	} else {
+		/* Accept one or more multicast(s). */
 		struct dev_mc_list *mclist;
 		unsigned int i;
 		u32 mc_filter[4] = { 0, };
