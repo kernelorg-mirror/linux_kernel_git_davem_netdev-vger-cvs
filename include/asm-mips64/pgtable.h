@@ -49,7 +49,7 @@ extern void (*_flush_page_to_ram)(struct page * page);
 #define flush_icache_page(vma, page)					\
 do {									\
 	unsigned long addr;						\
-	addr = page_address(page);					\
+	addr = (unsigned long) page_address(page);			\
 	_flush_cache_page(vma, addr);					\
 } while (0)                                                              
 
@@ -325,7 +325,7 @@ extern inline void pgd_clear(pgd_t *pgdp)
  * is simple.
  * called on a highmem page.
  */
-#define page_address(page)	((page)->virtual)
+#define page_address(page)	((void *) ((page)->virtual))
 #ifndef CONFIG_DISCONTIGMEM
 #define pte_pagenr(x)		((unsigned long)((pte_val(x) >> PAGE_SHIFT)))
 #else

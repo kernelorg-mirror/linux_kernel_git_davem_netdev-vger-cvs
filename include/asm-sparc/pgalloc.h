@@ -1,4 +1,4 @@
-/* $Id: pgalloc.h,v 1.7 2000-07-14 04:49:54 davem Exp $ */
+/* $Id: pgalloc.h,v 1.8 2000-07-27 01:05:16 davem Exp $ */
 #ifndef _SPARC_PGALLOC_H
 #define _SPARC_PGALLOC_H
 
@@ -85,7 +85,7 @@ BTFIXUPDEF_CALL(void, flush_sig_insns, struct mm_struct *, unsigned long)
 #define __flush_page_to_ram(addr) BTFIXUP_CALL(__flush_page_to_ram)(addr)
 #define flush_sig_insns(mm,insn_addr) BTFIXUP_CALL(flush_sig_insns)(mm,insn_addr)
 
-#define flush_page_to_ram(page)    __flush_page_to_ram(page_address(page))
+#define flush_page_to_ram(page)    __flush_page_to_ram((unsigned long) page_address(page))
 
 #define flush_dcache_page(page)			do { } while (0)
 

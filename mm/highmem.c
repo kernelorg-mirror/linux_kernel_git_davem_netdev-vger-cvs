@@ -83,7 +83,7 @@ struct page * replace_with_highmem(struct page * page)
 	}
 
 	vaddr = kmap(highpage);
-	copy_page((void *)vaddr, (void *)page_address(page));
+	copy_page((void *)vaddr, page_address(page));
 	kunmap(highpage);
 
 	/* Preserve the caching of the swap_entry. */

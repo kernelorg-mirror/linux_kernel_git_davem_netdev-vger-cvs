@@ -48,7 +48,7 @@ extern void (*_flush_page_to_ram)(struct page * page);
 #define flush_icache_page(vma, page)					\
 do {									\
 	unsigned long addr;						\
-	addr = page_address(page);					\
+	addr = (unsigned long) page_address(page);			\
 	_flush_cache_page(vma, addr);					\
 } while (0)
 
@@ -311,7 +311,7 @@ extern inline void pgd_clear(pgd_t *pgdp)	{ }
  * Permanent address of a page.  On MIPS64 we never have highmem, so this
  * is simple.
  */
-#define page_address(page)	((page)->virtual)
+#define page_address(page)	((void *) ((page)->virtual))
 #define pte_pagenr(x)		((unsigned long)((pte_val(x) >> PAGE_SHIFT)))
 #define pte_page(x)		(mem_map+pte_pagenr(x))
 

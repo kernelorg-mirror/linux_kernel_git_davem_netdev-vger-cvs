@@ -178,7 +178,7 @@ out:
 static void
 andes_flush_page_to_ram(struct page * page)
 {
-	unsigned long addr = page_address(page) & PAGE_MASK;
+	unsigned long addr = (unsigned long) page_address(page) & PAGE_MASK;
 
 	if ((addr >= K0BASE_NONCOH && addr < (0xb0UL << 56))
 	    || (addr >= KSEG0 && addr < KSEG1)

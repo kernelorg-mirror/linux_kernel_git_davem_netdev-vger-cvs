@@ -65,7 +65,7 @@ static struct dentry * ramfs_lookup(struct inode *dir, struct dentry *dentry)
 static int ramfs_readpage(struct file *file, struct page * page)
 {
 	if (!Page_Uptodate(page)) {
-		memset((void *) page_address(page), 0, PAGE_CACHE_SIZE);
+		memset(page_address(page), 0, PAGE_CACHE_SIZE);
 		flush_dcache_page(page_address(page));
 		SetPageUptodate(page);
 	}
@@ -90,7 +90,7 @@ static int ramfs_prepare_write(struct file *file, struct page *page, unsigned of
 	addr = (void *) kmap(page);
 	if (!Page_Uptodate(page)) {
 		memset(addr, 0, PAGE_CACHE_SIZE);
-		flush_dcache_page((unsigned long) addr);
+		flush_dcache_page(addr);
 		SetPageUptodate(page);
 	}
 	SetPageDirty(page);
