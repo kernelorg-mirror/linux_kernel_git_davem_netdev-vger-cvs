@@ -74,6 +74,7 @@ CONFIG_PARPORT_AX=y
 # CONFIG_PARPORT_OTHER is not set
 CONFIG_PRINTER=y
 CONFIG_PRINTER_READBACK=y
+CONFIG_ENVCTRL=y
 
 #
 # Floppy, IDE, and other block devices

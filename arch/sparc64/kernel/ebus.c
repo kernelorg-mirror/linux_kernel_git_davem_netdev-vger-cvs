@@ -1,4 +1,4 @@
-/* $Id: ebus.c,v 1.22 1998-03-15 10:14:42 ecd Exp $
+/* $Id: ebus.c,v 1.23 1998-03-29 16:27:24 ecd Exp $
  * ebus.c: PCI to EBus bridge device.
  *
  * Copyright (C) 1997  Eddie C. Dost  (ecd@skynet.be)
@@ -43,6 +43,9 @@ extern void auxio_probe(void);
 #endif
 #ifdef CONFIG_OBP_FLASH
 extern int flash_init(void);
+#endif
+#ifdef CONFIG_ENVCTRL
+extern int envctrl_init(void);
 #endif
 
 extern unsigned int psycho_irq_build(struct linux_pbm_info *pbm,
@@ -369,6 +372,9 @@ __initfunc(unsigned long ebus_init(unsigned long memory_start,
 #endif
 #ifdef CONFIG_SUN_AUXIO
 	auxio_probe();
+#endif
+#ifdef CONFIG_ENVCTRL
+	envctrl_init();
 #endif
 #ifdef CONFIG_OBP_FLASH
 	flash_init();
