@@ -1,4 +1,4 @@
-/* $Id: time.c,v 1.5 1996-01-03 03:35:02 davem Exp $
+/* $Id: time.c,v 1.6 1996-02-15 09:12:11 davem Exp $
  * linux/arch/sparc/kernel/time.c
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -172,6 +172,7 @@ static void clock_probe(void)
 	} else {
 		int reg_count;
 		struct linux_prom_registers cnt_regs[PROMREG_MAX];
+		volatile unsigned long *real_limit;
 		int obio_node, cnt_node;
 
 		cnt_node = 0;
@@ -200,12 +201,18 @@ static void clock_probe(void)
 					      "counters_system",
 					      cnt_regs[reg_count-1].which_io, 0x0);
 
+		real_limit = &sun4m_timers->l10_timer_limit;
+		if(reg_count < 4) {
+			/* Uniprocessor timers, ugh. */
+			real_limit = (volatile unsigned long *) sun4m_timers;
+		}
+
 		/* Avoid interrupt bombs... */
-		foo_limit = (volatile) sun4m_timers->l10_timer_limit;
+		foo_limit = (volatile) *real_limit;
 
 		/* Must set the master pointer first or we will lose badly. */
-		master_l10_limit = &sun4m_timers->l10_timer_limit;
-		master_l10_counter = &sun4m_timers->l10_cur_count;
+		master_l10_limit = real_limit;
+		master_l10_counter = real_limit + 1;
 		*master_l10_limit =  (((1000000/HZ) + 1) << 10);
 	}
 }

@@ -128,11 +128,13 @@ fill_sbus_device(int nd, struct linux_sbus_device *sbus_dev)
  */
 
 extern void sun_console_init(void);
+extern unsigned long iommu_init(int iommu_node, unsigned long memstart,
+				unsigned long memend, struct linux_sbus *sbus);
 
 unsigned long
 sbus_init(unsigned long memory_start, unsigned long memory_end)
 {
-	register int nd, this_sbus, sbus_devs, topnd;
+	register int nd, this_sbus, sbus_devs, topnd, iommund;
 	unsigned int sbus_clock;
 	struct linux_sbus *sbus;
 	struct linux_sbus_device *this_dev;
@@ -143,9 +145,10 @@ sbus_init(unsigned long memory_start, unsigned long memory_end)
 	topnd = prom_getchild(prom_root_node);
 
 	/* Finding the first sbus is a special case... */
+	iommund = 0;
 	if((nd = prom_searchsiblings(topnd, "sbus")) == 0) {
-		if((nd = prom_searchsiblings(topnd, "iommu")) == 0 ||
-		   (nd = prom_getchild(nd)) == 0 ||
+		if((iommund = prom_searchsiblings(topnd, "iommu")) == 0 ||
+		   (nd = prom_getchild(iommund)) == 0 ||
 		   (nd = prom_searchsiblings(nd, "sbus")) == 0) {
 			/* No reason to run further - the data access trap will occur. */
 			panic("sbus not found");
@@ -159,6 +162,10 @@ sbus_init(unsigned long memory_start, unsigned long memory_end)
 	memory_start += sizeof(struct linux_sbus);
 	sbus->next = 0;
 	this_sbus=nd;
+
+	/* Have IOMMU will travel. */
+	if(iommund)
+		memory_start = iommu_init(iommund, memory_start, memory_end, sbus);
 
 	/* Loop until we find no more SBUS's */
 	while(this_sbus) {

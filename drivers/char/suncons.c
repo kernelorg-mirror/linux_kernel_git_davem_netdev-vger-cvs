@@ -1255,9 +1255,11 @@ sparc_console_probe(void)
 
 	have_fb_support = 1;
 
+#if 0
 	printk ("Frame buffer at %8.8x, pte=%8.8x\n",
 		(unsigned int) con_fb_base,
 		(unsigned int) sun4c_get_pte ((unsigned long) con_fb_base));
+#endif
 	/* Fill in common fb information */
 	fbinfo [0].type.fb_type   = con_type;
 	fbinfo [0].type.fb_height = con_height;

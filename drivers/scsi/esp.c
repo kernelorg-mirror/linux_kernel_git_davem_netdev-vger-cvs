@@ -556,7 +556,8 @@ static inline void esp_exec_cmd(struct Sparc_ESP *esp)
 	       SCptr->SCp.this_residual);
 #endif
 	esp->dvma_hold = mmu_get_scsi_buffer(SCptr->SCp.ptr,
-					     SCptr->SCp.this_residual);
+					     SCptr->SCp.this_residual,
+					     esp->edev->my_bus);
 	/* NCR docs say:
 	 * 1) Load select/reselect Bus ID register with target ID
 	 * 2) Load select/reselect Timeout Reg with desired value
@@ -695,7 +696,8 @@ esp_done(struct Sparc_ESP *esp, int error)
 		done_SC = esp->current_SC;
 		esp->current_SC = NULL;
 		/* Free dvma entry. */
-		mmu_release_scsi_buffer(esp->dvma_hold, done_SC->SCp.this_residual);
+		mmu_release_scsi_buffer(esp->dvma_hold, done_SC->SCp.this_residual,
+					esp->edev->my_bus);
 		done_SC->result = error;
 		if(done_SC->scsi_done)
 			done_SC->scsi_done(done_SC);

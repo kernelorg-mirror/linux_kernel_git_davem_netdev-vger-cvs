@@ -1,14 +1,15 @@
-/* $Id: srmmu.c,v 1.29 1996-02-11 00:42:26 davem Exp $
+/* $Id: srmmu.c,v 1.30 1996-02-15 09:12:20 davem Exp $
  * srmmu.c:  SRMMU specific routines for memory management.
  *
  * Copyright (C) 1995 David S. Miller  (davem@caip.rutgers.edu)
- * Copyright (C) 1995 Peter A. Zaitcev (zaitcev@lab.ipmce.su)
+ * Copyright (C) 1995 Peter A. Zaitcev (zaitcev@ithil.mcst.ru)
  */
 
 #include <linux/kernel.h>
 
 #include <asm/page.h>
 #include <asm/pgtable.h>
+#include <asm/io.h>
 #include <asm/kdebug.h>
 #include <asm/vaddrs.h>
 #include <asm/traps.h>
@@ -16,6 +17,8 @@
 #include <asm/mbus.h>
 #include <asm/cache.h>
 #include <asm/oplib.h>
+#include <asm/sbus.h>
+#include <asm/iommu.h>
 
 /* Now the cpu specific definitions. */
 #include <asm/viking.h>
@@ -28,7 +31,8 @@ unsigned int hwbug_bitmask;
 ctxd_t *srmmu_context_table;
 
 /* In general all page table modifications should use the V8 swap
- * instruction.  This insures the mmu and the cpu are in sync.
+ * instruction.  This insures the mmu and the cpu are in sync with
+ * respect to ref/mod bits in the ptes.
  */
 static inline unsigned long srmmu_swap(unsigned long *addr, unsigned long value)
 {
@@ -174,13 +178,13 @@ static pte_t srmmu_mk_pte(unsigned long page, pgprot_t pgprot)
 { pte_t pte; pte_val(pte) = ((page - PAGE_OFFSET) >> 4) | pgprot_val(pgprot); return pte; }
 
 static void srmmu_ctxd_set(ctxd_t *ctxp, pgd_t *pgdp)
-{ srmmu_set_entry(ctxp, (SRMMU_ET_PTD | ((((unsigned long) pgdp) - PAGE_OFFSET) << 4))); }
+{ srmmu_set_entry(ctxp, (SRMMU_ET_PTD | ((((unsigned long) pgdp) - PAGE_OFFSET) >> 4))); }
 
 static void srmmu_pgd_set(pgd_t * pgdp, pmd_t * pmdp)
-{ srmmu_set_entry(pgdp, (SRMMU_ET_PTD | ((((unsigned long) pmdp) - PAGE_OFFSET) << 4))); }
+{ srmmu_set_entry(pgdp, (SRMMU_ET_PTD | ((((unsigned long) pmdp) - PAGE_OFFSET) >> 4))); }
 
 static void srmmu_pmd_set(pmd_t * pmdp, pte_t * ptep)
-{ srmmu_set_entry(pmdp, (SRMMU_ET_PTD | ((((unsigned long) ptep) - PAGE_OFFSET) << 4))); }
+{ srmmu_set_entry(pmdp, (SRMMU_ET_PTD | ((((unsigned long) ptep) - PAGE_OFFSET) >> 4))); }
 
 static pte_t srmmu_pte_modify(pte_t pte, pgprot_t newprot)
 { pte_val(pte) = (pte_val(pte) & ~0x1f) | pgprot_val(newprot); return pte; }
@@ -349,7 +353,7 @@ static pgd_t *srmmu_pgd_alloc(void)
  * useful at all, you must be in the context that page exists in to
  * get a match.  It might be worthwhile to try someday though...
  */
-static void tsunami_invalidate_all(void)
+/* static */ void tsunami_invalidate_all(void)
 {
 	tsunami_invalidate_icache();
 	tsunami_invalidate_dcache();
@@ -388,11 +392,48 @@ static void hypersparc_invalidate_page(struct vm_area_struct *vmp, unsigned long
 
 static void srmmu_set_pte(pte_t *ptep, pte_t pteval)
 {
-	*ptep = pteval;
+	srmmu_set_entry(ptep, pte_val(pteval));
+}
+
+static inline void alloc_context(struct mm_struct *mm)
+{
+	struct ctx_list *ctxp;
+
+	ctxp = ctx_free.next;
+	if(ctxp != &ctx_free) {
+		remove_from_ctx_list(ctxp);
+		add_to_used_ctxlist(ctxp);
+		mm->context = ctxp->ctx_number;
+		ctxp->ctx_mm = mm;
+		return;
+	}
+	ctxp = ctx_used.next;
+	if(ctxp->ctx_mm == current->mm)
+		ctxp = ctxp->next;
+	if(ctxp == &ctx_used)
+		panic("out of mmu contexts");
+	remove_from_ctx_list(ctxp);
+	add_to_used_ctxlist(ctxp);
+	ctxp->ctx_mm->context = NO_CONTEXT;
+	ctxp->ctx_mm = mm;
+	mm->context = ctxp->ctx_number;
 }
 
 static void srmmu_switch_to_context(struct task_struct *tsk)
 {
+	/* Kernel threads can execute in any context and so can tasks
+	 * sleeping in the middle of exiting. If this task has already
+	 * been allocated a piece of the mmu realestate, just jump to
+	 * it.
+	 */
+	if((tsk->tss.flags & SPARC_FLAG_KTHREAD) ||
+	   (tsk->flags & PF_EXITING))
+		return;
+	if(tsk->mm->context == NO_CONTEXT) {
+		alloc_context(tsk->mm);
+		srmmu_ctxd_set(&srmmu_context_table[tsk->mm->context], tsk->mm->pgd);
+	}
+	srmmu_set_context(tsk->mm->context);
 }
 
 /* Low level IO area allocation on the SRMMU. */
@@ -401,17 +442,19 @@ void srmmu_mapioaddr(unsigned long physaddr, unsigned long virt_addr, int bus_ty
 	pgd_t *pgdp;
 	pmd_t *pmdp;
 	pte_t *ptep;
+	unsigned long tmp;
 
 	physaddr &= PAGE_MASK;
 	pgdp = srmmu_pgd_offset(init_task.mm, virt_addr);
 	pmdp = srmmu_pmd_offset(pgdp, virt_addr);
 	ptep = srmmu_pte_offset(pmdp, virt_addr);
-	pte_val(*ptep) = (physaddr >> 4) | SRMMU_ET_PTE;
+	tmp = (physaddr >> 4) | SRMMU_ET_PTE;
 	if(rdonly)
-		pte_val(*ptep) |= SRMMU_PRIV_RDONLY;
+		tmp |= SRMMU_PRIV_RDONLY;
 	else
-		pte_val(*ptep) |= SRMMU_PRIV;
-
+		tmp |= SRMMU_PRIV;
+	srmmu_set_entry(ptep, tmp);
+	invalidate_all();
 }
 
 static char *srmmu_lockarea(char *vaddr, unsigned long len)
@@ -423,13 +466,180 @@ static void srmmu_unlockarea(char *vaddr, unsigned long len)
 {
 }
 
-static char *srmmu_get_scsi_buffer(char *vaddr, unsigned long len)
+/* IOMMU things go here. */
+
+#define LONG_ALIGN(x) (((x)+(sizeof(long))-1)&~((sizeof(long))-1))
+static unsigned long first_dvma_page, last_dvma_page;
+
+static inline void srmmu_map_dvma_pages_for_iommu(struct iommu_struct *iommu)
 {
+	unsigned long first = first_dvma_page;
+	unsigned long last = last_dvma_page;
+	iopte_t *iopte;
+
+	iopte = iommu->page_table;
+	iopte += ((DVMA_VADDR - iommu->start) >> PAGE_SHIFT);
+	while(first <= last) {
+		iopte_val(*iopte++) = ((((first - PAGE_OFFSET) << 4) & IOPTE_PAGE) |
+				       (IOPTE_WRITE | IOPTE_VALID)) & ~(IOPTE_WAZ);
+		first += PAGE_SIZE;
+	}
+}
+
+#define DEBUG_IOMMU
+
+unsigned long iommu_init(int iommund, unsigned long memory_start,
+			 unsigned long memory_end, struct linux_sbus *sbus)
+{
+	int impl, vers, ptsize;
+	unsigned long tmp;
+	struct iommu_struct *iommu;
+	struct linux_prom_registers iommu_promregs[PROMREG_MAX];
+
+	memory_start = LONG_ALIGN(memory_start);
+	iommu = (struct iommu_struct *) memory_start;
+	memory_start += sizeof(struct iommu_struct);
+	prom_getproperty(iommund, "reg", (void *) iommu_promregs, sizeof(iommu_promregs));
+	iommu->regs = (struct iommu_regs *)
+		sparc_alloc_io(iommu_promregs[0].phys_addr, 0, (PAGE_SIZE * 3),
+			       "IOMMU registers", 0x0, 0x0);
+	if(!iommu->regs)
+		panic("Cannot map IOMMU registers.");
+#ifdef DEBUG_IOMMU
+	prom_printf("Mapped IOMMU at %p\n", iommu->regs);
+#endif
+	impl = (iommu->regs->control & IOMMU_CTRL_IMPL) >> 28;
+	vers = (iommu->regs->control & IOMMU_CTRL_VERS) >> 24;
+	tmp = iommu->regs->control;
+	tmp &= ~(IOMMU_CTRL_RNGE);
+	tmp |= (IOMMU_RNGE_64MB | IOMMU_CTRL_ENAB);
+#ifdef DEBUG_IOMMU
+	prom_printf("IOMMU impl %d version %d setting control to %08lx\n",
+		    impl, vers, tmp);
+#endif
+	iommu_invalidate(iommu->regs);
+	iommu->start = 0xfc000000;
+	iommu->end = 0xffffffff;
+
+	/* Allocate IOMMU page table */
+
+	/* XXX I need to do some investigation, do I need to
+	 * XXX inherit the PROM iommu table existing entries?
+	 * XXX If so, why in the world would the prom be doing
+	 * XXX dvma access once the kernel is going?  For now,
+	 * XXX just forget the proms iommu page table and jump
+	 * XXX onto ours.
+	 */
+	ptsize = iommu->end - iommu->start + 1;
+	ptsize = (ptsize >> PAGE_SHIFT) * sizeof(iopte_t);
+
+	/* Stupid alignment constraints give me a headache. */
+	memory_start = PAGE_ALIGN(memory_start);
+	memory_start = (((memory_start) + (ptsize - 1)) & ~(ptsize - 1));
+	iommu->page_table = (iopte_t *) memory_start;
+	memory_start += ptsize;
+
+#ifdef DEBUG_IOMMU
+	prom_printf("Allocated IOMMU page table at %p of size %d\n", iommu->page_table,
+		    ptsize);
+#endif
+
+	/* Initialize new table. */
+	memset(iommu->page_table, 0, ptsize);
+#ifdef DEBUG_IOMMU
+	prom_printf("Mapping high addr dvma pages\n");
+#endif
+	srmmu_map_dvma_pages_for_iommu(iommu);
+#ifdef DEBUG_IOMMU
+	prom_printf("Settion regs->base to %08lx\n",
+		    (((unsigned long) iommu->page_table) - PAGE_OFFSET) >> 4);
+#endif
+	iommu->regs->base = (((unsigned long) iommu->page_table) - PAGE_OFFSET) >> 4;
+	iommu_invalidate(iommu->regs);
+	invalidate_all();
+
+	sbus->iommu = iommu;
+	printk("IOMMU: impl %d vers %d page table at %p of size %d bytes\n",
+	       impl, vers, iommu->page_table, ptsize);
+	return memory_start;
+}
+
+
+static char *srmmu_get_scsi_buffer(char *vaddr, unsigned long len, struct linux_sbus *sbus)
+{
+	struct iommu_struct *iommu = sbus->iommu;
+	unsigned long page = (unsigned long) vaddr;
+	unsigned long start, end;
+	iopte_t *iopte;
+
+	if(len > PAGE_SIZE)
+		panic("Can only handle page sized iommu mappings.");
+	page &= PAGE_MASK;
+
+	/* Look in the IOMMU page tables for first free entry */
+	start = iommu->start; end = KADB_DEBUGGER_BEGVM;
+	iopte = iommu->page_table + ((start - iommu->start) >> PAGE_SHIFT);
+	while(start < end) {
+		if(!(iopte_val(*iopte) & IOPTE_VALID))
+			break;
+		iopte++;
+		start += PAGE_SIZE;
+	}
+	if(start == KADB_DEBUGGER_BEGVM)
+		panic("Could not find free iommu entry in get_scsi_buffer.");
+
+	vaddr = (char *) start;
+	iopte_val(*iopte) = ((((page - PAGE_OFFSET) << 4) & IOPTE_PAGE) |
+		(IOPTE_WRITE | IOPTE_VALID)) & ~(IOPTE_WAZ);
+	iommu_invalidate(iommu->regs);
+	invalidate_all();
+
 	return vaddr;
 }
 
-static void srmmu_release_scsi_buffer(char *vaddr, unsigned long len)
+static void srmmu_release_scsi_buffer(char *vaddr, unsigned long len, struct linux_sbus *sbus)
 {
+	struct iommu_struct *iommu = sbus->iommu;
+	unsigned long page = (unsigned long) vaddr;
+	iopte_t *iopte;
+
+	if(len > PAGE_SIZE)
+		panic("Can only handle page sized IOMMU mappings.");
+	iopte = iommu->page_table + ((page - iommu->start) >> PAGE_SHIFT);
+	iopte_val(*iopte) = 0;
+	iommu_invalidate(iommu->regs);
+	invalidate_all();
+}
+
+struct task_struct *srmmu_alloc_task_struct(void)
+{
+	unsigned long page;
+
+	page = get_free_page(GFP_KERNEL);
+	if(!page)
+		return (struct task_struct *) 0;
+	return (struct task_struct *) page;
+}
+
+unsigned long srmmu_alloc_kernel_stack(struct task_struct *tsk)
+{
+	unsigned long pages;
+
+	pages = __get_free_pages(GFP_KERNEL, 1, ~0UL);
+	if(!pages)
+		return 0;
+	memset((void *) pages, 0, (PAGE_SIZE << 1));
+	return pages;
+}
+
+static void srmmu_free_task_struct(struct task_struct *tsk)
+{
+	free_page((unsigned long) tsk);
+}
+
+static void srmmu_free_kernel_stack(unsigned long stack)
+{
+	free_pages(stack, 1);
 }
 
 static unsigned long mempool;
@@ -480,6 +690,55 @@ static inline void srmmu_allocate_ptable_skeleton(unsigned long start, unsigned 
 
 static inline void srmmu_inherit_prom_mappings(void)
 {
+	pgd_t *pgdp;
+	pmd_t *pmdp;
+	pte_t *ptep;
+	unsigned long start, end;
+	unsigned long prompte;
+
+	start = KADB_DEBUGGER_BEGVM;
+	end = LINUX_OPPROM_ENDVM;
+	while(start < end) {
+		prompte = srmmu_hwprobe(start);
+
+		if((prompte & SRMMU_ET_MASK) == SRMMU_ET_PTE) {
+			/* There is a real pte here. */
+			pgdp = srmmu_pgd_offset(init_task.mm, start);
+			if(srmmu_pgd_none(*pgdp)) {
+				pmdp = srmmu_init_alloc(&mempool, SRMMU_PMD_TABLE_SIZE);
+				srmmu_pgd_set(pgdp, pmdp);
+			}
+			pmdp = srmmu_pmd_offset(pgdp, start);
+			if(srmmu_pmd_none(*pmdp)) {
+				ptep = srmmu_init_alloc(&mempool, SRMMU_PTE_TABLE_SIZE);
+				srmmu_pmd_set(pmdp, ptep);
+			}
+			ptep = srmmu_pte_offset(pmdp, start);
+			pte_val(*ptep) = prompte;
+		}
+		start+= PAGE_SIZE;
+	}
+}
+
+static inline void srmmu_map_dvma_pages_for_cpu(unsigned long first, unsigned long last)
+{
+	unsigned long start;
+	pgd_t *pgdp;
+	pmd_t *pmdp;
+	pte_t *ptep;
+
+	start = DVMA_VADDR;
+	while(first <= last) {
+		pgdp = srmmu_pgd_offset(init_task.mm, start);
+		pmdp = srmmu_pmd_offset(pgdp, start);
+		ptep = srmmu_pte_offset(pmdp, start);
+
+		/* Map with cacheable bit clear. */
+		srmmu_set_entry(ptep, pte_val(srmmu_mk_pte(first, __pgprot(SRMMU_ET_PTE | SRMMU_PRIV))));
+
+		first += PAGE_SIZE;
+		start += PAGE_SIZE;
+	}
 }
 
 /* Paging initialization on the Sparc Reference MMU. */
@@ -490,8 +749,25 @@ unsigned long srmmu_paging_init(unsigned long start_mem, unsigned long end_mem)
 {
 	unsigned long vaddr;
 	pgd_t *pgdp;
-	int i;
+	int i, cpunode;
+	char node_str[128];
 
+	/* Find the number of contexts on the srmmu. */
+	cpunode = prom_getchild(prom_root_node);
+	num_contexts = 0;
+	while((cpunode = prom_getsibling(cpunode)) != 0) {
+		prom_getstring(cpunode, "device_type", node_str, sizeof(node_str));
+		if(!strcmp(node_str, "cpu")) {
+			num_contexts = prom_getintdefault(cpunode, "mmu-nctx", 0x8);
+			break;
+		}
+	}
+	if(!num_contexts) {
+		prom_printf("Something wrong, cant find cpu node in paging_init.\n");
+		prom_halt();
+	}
+		
+	prom_printf("Number of MMU contexts %d\n", num_contexts);
 	mempool = start_mem;
 	memset(swapper_pg_dir, 0, PAGE_SIZE);
 	for(vaddr = KERNBASE; vaddr < end_mem; vaddr += SRMMU_PGDIR_SIZE) {
@@ -500,6 +776,12 @@ unsigned long srmmu_paging_init(unsigned long start_mem, unsigned long end_mem)
 	}
 	srmmu_allocate_ptable_skeleton(IOBASE_VADDR, IOBASE_END);
 	srmmu_allocate_ptable_skeleton(DVMA_VADDR, DVMA_END);
+	mempool = PAGE_ALIGN(mempool);
+	first_dvma_page = mempool;
+	last_dvma_page = (mempool + (DVMA_LEN) - PAGE_SIZE);
+	mempool = last_dvma_page + PAGE_SIZE;
+	srmmu_map_dvma_pages_for_cpu(first_dvma_page, last_dvma_page);
+
 	srmmu_inherit_prom_mappings();
 	srmmu_context_table = srmmu_init_alloc(&mempool, num_contexts*sizeof(pgd_t *));
 	for(i = 0; i < num_contexts; i++)
@@ -515,7 +797,6 @@ unsigned long srmmu_paging_init(unsigned long start_mem, unsigned long end_mem)
 	start_mem = free_area_init(start_mem, end_mem);
 
 	prom_printf("survived...\n");
-	prom_halt();
 	return PAGE_ALIGN(start_mem);
 }
 
@@ -766,6 +1047,32 @@ static void get_srmmu_type(void)
 	srmmu_is_bad();
 }
 
+extern unsigned long spwin_mmu_patchme, fwin_mmu_patchme,
+	tsetup_mmu_patchme, rtrap_mmu_patchme;
+
+extern unsigned long spwin_srmmu_stackchk, srmmu_fwin_stackchk,
+	tsetup_srmmu_stackchk, srmmu_rett_stackchk;
+
+extern unsigned long srmmu_fault;
+
+#define PATCH_BRANCH(insn, dest) do { \
+		iaddr = &(insn); \
+		daddr = &(dest); \
+		*iaddr = SPARC_BRANCH((unsigned long) daddr, (unsigned long) iaddr); \
+        } while(0);
+
+static void patch_window_trap_handlers(void)
+{
+	unsigned long *iaddr, *daddr;
+	
+	PATCH_BRANCH(spwin_mmu_patchme, spwin_srmmu_stackchk);
+	PATCH_BRANCH(fwin_mmu_patchme, srmmu_fwin_stackchk);
+	PATCH_BRANCH(tsetup_mmu_patchme, tsetup_srmmu_stackchk);
+	PATCH_BRANCH(rtrap_mmu_patchme, srmmu_rett_stackchk);
+	PATCH_BRANCH(sparc_ttable[SP_TRAP_TFLT].inst_three, srmmu_fault);
+	PATCH_BRANCH(sparc_ttable[SP_TRAP_DFLT].inst_three, srmmu_fault);
+}
+
 /* Load up routines and constants for sun4m mmu */
 void ld_mmu_srmmu(void)
 {
@@ -857,6 +1164,12 @@ void ld_mmu_srmmu(void)
 	mmu_release_scsi_buffer = srmmu_release_scsi_buffer;
 	mmu_info = srmmu_mmu_info;
 
+	/* Task struct and kernel stack allocating/freeing. */
+	alloc_kernel_stack = srmmu_alloc_kernel_stack;
+	alloc_task_struct = srmmu_alloc_task_struct;
+	free_kernel_stack = srmmu_free_kernel_stack;
+	free_task_struct = srmmu_free_task_struct;
+
 	get_srmmu_type();
 	if(!(srmmu_get_mmureg() & 0x800)) {
 		srmmu_read_physical = msparc_read_physical;
@@ -865,4 +1178,5 @@ void ld_mmu_srmmu(void)
 		srmmu_read_physical = gensrmmu_read_physical;
 		srmmu_write_physical = gensrmmu_write_physical;
 	}
+	patch_window_trap_handlers();
 }

@@ -1,4 +1,4 @@
-/* $Id: entry.S,v 1.76 1996-02-11 00:42:11 davem Exp $
+/* $Id: entry.S,v 1.77 1996-02-15 09:11:49 davem Exp $
  * arch/sparc/kernel/entry.S:  Sparc trap low-level entry points.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -675,8 +675,8 @@ linux_trap_nmi:
 	RESTORE_ALL
 
 	.align	4
-	.globl	sparc_fault
-sparc_fault:
+	.globl	sun4c_fault
+sun4c_fault:
 	SAVE_ALL
 
 	sethi	%hi(AC_SYNC_ERR), %l4
@@ -692,6 +692,27 @@ sparc_fault:
 	mov	%l7, %o1			/* Text fault? */
 	call	C_LABEL(do_sparc_fault)
 	 add	%sp, REGWIN_SZ, %o0		/* pt_regs */
+
+	RESTORE_ALL
+
+	.align	4
+	.globl	C_LABEL(srmmu_fault)
+C_LABEL(srmmu_fault):
+	SAVE_ALL
+
+	mov	%l7, %o1
+	mov	0x300, %g1
+	lda	[%g1] ASI_M_MMUREGS, %o2
+	srl	%o2, 7, %o2
+	and	%o2, 1, %o2		! check for a store
+	mov	0x400, %g2
+	lda	[%g1] ASI_M_MMUREGS, %o3
+
+	wr	%l0, PSR_ET, %psr
+	WRITE_PAUSE
+
+	call	C_LABEL(do_sparc_fault)
+	 add	%sp, REGWIN_SZ, %o0
 
 	RESTORE_ALL
 

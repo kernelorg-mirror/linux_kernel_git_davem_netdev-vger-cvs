@@ -812,7 +812,7 @@ static void sun4c_unlockpage(char *vaddr, unsigned long _unused)
  * by implication and fool the page locking code above
  * if passed to by mistake.
  */
-static char *sun4c_get_scsi_buffer(char *bufptr, unsigned long len)
+static char *sun4c_get_scsi_buffer(char *bufptr, unsigned long len, struct linux_sbus *sbus)
 {
 	unsigned long page1, page2;
 
@@ -828,7 +828,7 @@ static char *sun4c_get_scsi_buffer(char *bufptr, unsigned long len)
 	return sun4c_lockpage(bufptr, PAGE_SIZE);
 }
 
-static void sun4c_release_scsi_buffer(char *bufptr, unsigned long len)
+static void sun4c_release_scsi_buffer(char *bufptr, unsigned long len, struct linux_sbus *sbus)
 {
 	unsigned long page = (unsigned long) bufptr;
 
@@ -1068,15 +1068,15 @@ static char *sun4c_mmu_info(void)
 		used_user_entries += sun4c_context_ring[i].num_entries;
 
 	sprintf(s4cinfo, "vacsize: %d bytes\n"
-		"vachwflush: %s\n"
-		"vaclinesize: %d bytes\n"
-		"mmuctxs: %d\n"
-		"mmupsegs: %d\n"
-		"usedpsegs: %d\n"
-		"ufreepsegs: %d\n"
-		"context: %d flushes\n"
-		"segment: %d flushes\n"
-		"page: %d flushes\n",
+		"vachwflush\t: %s\n"
+		"vaclinesize\t: %d bytes\n"
+		"mmuctxs\t\t: %d\n"
+		"mmupsegs\t: %d\n"
+		"usedpsegs\t: %d\n"
+		"ufreepsegs\t: %d\n"
+		"context\t\t: %d flushes\n"
+		"segment\t\t: %d flushes\n"
+		"page\t\t: %d flushes\n",
 		sun4c_vacinfo.num_bytes,
 		(sun4c_vacinfo.do_hwflushes ? "yes" : "no"),
 		sun4c_vacinfo.linesize,

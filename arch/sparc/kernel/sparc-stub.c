@@ -1,4 +1,4 @@
-/* $Id: sparc-stub.c,v 1.9 1995-12-29 21:47:20 davem Exp $
+/* $Id: sparc-stub.c,v 1.10 1996-02-15 09:12:09 davem Exp $
  * sparc-stub.c:  KGDB support for the Linux kernel.
  *
  * Modifications to run under Linux
@@ -435,6 +435,9 @@ hexToInt(char **ptr, int *intValue)
  * otherwise.
  */
 
+/* XXX HACK HACK HACK THIS GOES FUCKIN A XXX */
+extern void tsunami_invalidate_all(void);
+
 extern void breakinst(void);
 
 void
@@ -636,6 +639,7 @@ handle_exception (unsigned long *registers)
  * breakpoint, and the icache probably has no way of knowing that a data ref to
  * some location may have changed something that is in the instruction cache.
  */
+			tsunami_invalidate_all();
 
 			/* Only instruction cache flushing on the sun4c/sun4
 			 * for now.  We assume control flow during the kgdb

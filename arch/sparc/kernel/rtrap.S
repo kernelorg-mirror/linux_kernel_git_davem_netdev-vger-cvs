@@ -1,4 +1,4 @@
-/* $Id: rtrap.S,v 1.19 1996-01-03 03:34:50 davem Exp $
+/* $Id: rtrap.S,v 1.20 1996-02-15 09:12:06 davem Exp $
  * rtrap.S: Return from Sparc trap low-level code.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -307,7 +307,7 @@ sun4c_rett_onepage:
 	b	ret_trap_userwins_ok
 	 nop
 
-	.globl	C_LABEL(sun4c_rett_stackchk)
+	.globl	C_LABEL(srmmu_rett_stackchk)
 C_LABEL(srmmu_rett_stackchk):
 	bne	ret_trap_user_stack_is_bolixed
 	 sethi	%hi(KERNBASE), %g1
