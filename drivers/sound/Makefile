@@ -216,6 +216,9 @@ pas2.o:       pas2_card.o pas2_midi.o pas2_mixer.o pas2_pcm.o
 sb.o: sb_audio.o sb_card.o sb_common.o sb_midi.o sb_mixer.o
 	ld -r -o sb.o sb_audio.o sb_card.o sb_common.o sb_midi.o sb_mixer.o
 
+lowlevel/lowlevel.o:
+	cd lowlevel; make
+
 sound.o: soundcard.o dev_table.o sound_switch.o audio.o dmabuf.o sequencer.o sys_timer.o sound_timer.o lowlevel/lowlevel.o midi_synth.o midibuf.o sound_firmware.o
 	ld -r -o sound.o soundcard.o dev_table.o sound_switch.o audio.o dmabuf.o \
 	       sequencer.o sys_timer.o sound_timer.o lowlevel/lowlevel.o \
