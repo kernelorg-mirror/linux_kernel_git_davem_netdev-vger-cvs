@@ -1,4 +1,4 @@
-/* $Id: bitops.h,v 1.34 2001-05-27 00:09:29 davem Exp $
+/* $Id: bitops.h,v 1.35 2001-06-05 12:23:38 davem Exp $
  * bitops.h: Bit string operations on the V9.
  *
  * Copyright 1996, 1997 David S. Miller (davem@caip.rutgers.edu)
@@ -9,9 +9,9 @@
 
 #include <asm/byteorder.h>
 
-extern long ___test_and_set_bit(unsigned long nr, volatile void *addr);
-extern long ___test_and_clear_bit(unsigned long nr, volatile void *addr);
-extern long ___test_and_change_bit(unsigned long nr, volatile void *addr);
+extern long ___test_and_set_bit(unsigned long nr, volatile unsigned long *addr);
+extern long ___test_and_clear_bit(unsigned long nr, volatile unsigned long *addr);
+extern long ___test_and_change_bit(unsigned long nr, volatile unsigned long *addr);
 
 #define test_and_set_bit(nr,addr)	(___test_and_set_bit(nr,addr)!=0)
 #define test_and_clear_bit(nr,addr)	(___test_and_clear_bit(nr,addr)!=0)
@@ -21,50 +21,57 @@ extern long ___test_and_change_bit(unsigned long nr, volatile void *addr);
 #define change_bit(nr,addr)		((void)___test_and_change_bit(nr,addr))
 
 /* "non-atomic" versions... */
-#define __set_bit(X,Y)					\
-do {	unsigned long __nr = (X);			\
-	long *__m = ((long *) (Y)) + (__nr >> 6);	\
-	*__m |= (1UL << (__nr & 63));			\
-} while (0)
-#define __clear_bit(X,Y)				\
-do {	unsigned long __nr = (X);			\
-	long *__m = ((long *) (Y)) + (__nr >> 6);	\
-	*__m &= ~(1UL << (__nr & 63));			\
-} while (0)
-#define __change_bit(X,Y)				\
-do {	unsigned long __nr = (X);			\
-	long *__m = ((long *) (Y)) + (__nr >> 6);	\
-	*__m ^= (1UL << (__nr & 63));			\
-} while (0)
-#define __test_and_set_bit(X,Y)				\
-({	unsigned long __nr = (X);			\
-	long *__m = ((long *) (Y)) + (__nr >> 6);	\
-	long __old = *__m;				\
-	long __mask = (1UL << (__nr & 63));		\
-	*__m = (__old | __mask);			\
-	((__old & __mask) != 0);			\
-})
-#define __test_and_clear_bit(X,Y)			\
-({	unsigned long __nr = (X);			\
-	long *__m = ((long *) (Y)) + (__nr >> 6);	\
-	long __old = *__m;				\
-	long __mask = (1UL << (__nr & 63));		\
-	*__m = (__old & ~__mask);			\
-	((__old & __mask) != 0);			\
-})
-#define __test_and_change_bit(X,Y)			\
-({	unsigned long __nr = (X);			\
-	long *__m = ((long *) (Y)) + (__nr >> 6);	\
-	long __old = *__m;				\
-	long __mask = (1UL << (__nr & 63));		\
-	*__m = (__old ^ __mask);			\
-	((__old & __mask) != 0);			\
-})
+static __inline__ void __set_bit(unsigned long nr, unsigned long *m)
+{
+	long *__m = m + (nr >> 6);
+	*__m |= (1UL << (nr & 63));
+}
+
+static __inline__ void __clear_bit(unsigned long nr, unsigned long *m)
+{
+	long *__m = m + (nr >> 6);
+	*__m &= ~(1UL << (nr & 63));
+}
+
+static __inline__ void __change_bit(unsigned long nr, unsigned long *m)
+{
+	long *__m = m + (nr >> 6);
+	*__m ^= (1UL << (nr & 63));
+}
+
+static __inline__ int __test_and_set_bit(unsigned long nr, unsigned long *m)
+{
+	long *__m = m + (nr >> 6);
+	long __old = *__m;
+	long __mask = (1UL << (nr & 63));
+
+	*__m = (__old | __mask);
+	return ((__old & __mask) != 0);
+}
+
+static __inline__ int __test_and_clear_bit(unsigned long nr, unsigned long *m)
+{
+	long *__m = m + (nr >> 6);
+	long __old = *__m;
+	long __mask = (1UL << (nr & 63));
+
+	*__m = (__old & ~__mask);
+	return ((__old & __mask) != 0);
+}
+
+static __inline__ int __test_and_change_bit(unsigned long nr, unsigned long *m)
+{
+	long *__m = m + (nr >> 6);
+	long __old = *__m;
+	long __mask = (1UL << (nr & 63));
+	*__m = (__old ^ __mask);
+	return ((__old & __mask) != 0);
+}
 
 #define smp_mb__before_clear_bit()	do { } while(0)
 #define smp_mb__after_clear_bit()	do { } while(0)
 
-extern __inline__ int test_bit(int nr, __const__ void *addr)
+extern __inline__ int test_bit(int nr, __const__ unsigned long *addr)
 {
 	return (1UL & (((__const__ long *) addr)[nr >> 6] >> (nr & 63))) != 0UL;
 }
@@ -211,15 +218,15 @@ found_middle:
 #define find_first_zero_bit(addr, size) \
         find_next_zero_bit((addr), (size), 0)
 
-extern long ___test_and_set_le_bit(int nr, volatile void *addr);
-extern long ___test_and_clear_le_bit(int nr, volatile void *addr);
+extern long ___test_and_set_le_bit(int nr, volatile unsigned long *addr);
+extern long ___test_and_clear_le_bit(int nr, volatile unsigned long *addr);
 
 #define test_and_set_le_bit(nr,addr)	(___test_and_set_le_bit(nr,addr)!=0)
 #define test_and_clear_le_bit(nr,addr)	(___test_and_clear_le_bit(nr,addr)!=0)
 #define set_le_bit(nr,addr)		((void)___test_and_set_le_bit(nr,addr))
 #define clear_le_bit(nr,addr)		((void)___test_and_clear_le_bit(nr,addr))
 
-extern __inline__ int test_le_bit(int nr, __const__ void * addr)
+extern __inline__ int test_le_bit(int nr, __const__ unsigned long *addr)
 {
 	int			mask;
 	__const__ unsigned char	*ADDR = (__const__ unsigned char *) addr;

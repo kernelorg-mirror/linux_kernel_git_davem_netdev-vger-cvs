@@ -88,7 +88,7 @@ static int bfs_create(struct inode * dir, struct dentry * dentry, int mode)
 		iput(inode);
 		return -ENOSPC;
 	}
-	set_bit(ino, s->su_imap);	
+	set_bit(ino, (long *) s->su_imap);
 	s->su_freei--;
 	inode->i_uid = current->fsuid;
 	inode->i_gid = (dir->i_mode & S_ISGID) ? dir->i_gid : current->fsgid;

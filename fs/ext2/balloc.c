@@ -313,7 +313,7 @@ do_more:
 			    block, count);
 
 	for (i = 0; i < count; i++) {
-		if (!ext2_clear_bit (bit + i, bh->b_data))
+		if (!ext2_clear_bit (bit + i, (long *) bh->b_data))
 			ext2_error (sb, "ext2_free_blocks",
 				      "bit already cleared for block %lu", 
 				      block);
@@ -410,7 +410,7 @@ repeat:
 
 		ext2_debug ("goal is at %d:%d.\n", i, j);
 
-		if (!ext2_test_bit(j, bh->b_data)) {
+		if (!ext2_test_bit(j, (long *) bh->b_data)) {
 #ifdef EXT2FS_DEBUG
 			goal_hits++;
 			ext2_debug ("goal bit allocated.\n");
@@ -504,7 +504,7 @@ search_back:
 	 * bitmap.  Now search backwards up to 7 bits to find the
 	 * start of this group of free blocks.
 	 */
-	for (k = 0; k < 7 && j > 0 && !ext2_test_bit (j - 1, bh->b_data); k++, j--);
+	for (k = 0; k < 7 && j > 0 && !ext2_test_bit (j - 1, (long *) bh->b_data); k++, j--);
 	
 got_block:
 
@@ -528,7 +528,7 @@ got_block:
 			    "Allocating block in system zone - "
 			    "block = %u", tmp);
 
-	if (ext2_set_bit (j, bh->b_data)) {
+	if (ext2_set_bit (j, (long *) bh->b_data)) {
 		ext2_warning (sb, "ext2_new_block",
 			      "bit already set for block %d", j);
 		DQUOT_FREE_BLOCK(sb, inode, 1);
@@ -558,7 +558,7 @@ got_block:
 				break;
 			/* Writer: ->i_prealloc* */
 			if (*prealloc_block + *prealloc_count != next_block ||
-			    ext2_set_bit (j + k, bh->b_data)) {
+			    ext2_set_bit (j + k, (long *) bh->b_data)) {
 				/* Writer: end */
 				DQUOT_FREE_BLOCK(sb, inode, 1);
  				break;
@@ -660,7 +660,7 @@ static inline int block_in_use (unsigned long block,
 				unsigned char * map)
 {
 	return ext2_test_bit ((block - le32_to_cpu(sb->u.ext2_sb.s_es->s_first_data_block)) %
-			 EXT2_BLOCKS_PER_GROUP(sb), map);
+			 EXT2_BLOCKS_PER_GROUP(sb), (long *) map);
 }
 
 static inline int test_root(int a, int b)

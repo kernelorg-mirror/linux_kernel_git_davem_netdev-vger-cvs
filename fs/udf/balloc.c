@@ -253,7 +253,7 @@ do_more:
 	bh = UDF_SB_BLOCK_BITMAP(sb, bitmap_nr);
 	for (i=0; i < count; i++)
 	{
-		if (udf_set_bit(bit + i, bh->b_data))
+		if (udf_set_bit(bit + i, (long *)bh->b_data))
 		{
 			udf_debug("bit %ld already set\n", bit + i);
 			udf_debug("byte=%2x\n", ((char *)bh->b_data)[(bit + i) >> 3]);
@@ -319,11 +319,11 @@ repeat:
 
 	while (bit < (sb->s_blocksize << 3) && block_count > 0)
 	{
-		if (!udf_test_bit(bit, bh->b_data))
+		if (!udf_test_bit(bit, (long *)bh->b_data))
 			goto out;
 		else if (DQUOT_PREALLOC_BLOCK(sb, inode, 1))
 			goto out;
-		else if (!udf_clear_bit(bit, bh->b_data))
+		else if (!udf_clear_bit(bit, (long *)bh->b_data))
 		{
 			udf_debug("bit already cleared for block %d\n", bit);
 			DQUOT_FREE_BLOCK(sb, inode, 1);
@@ -388,7 +388,7 @@ repeat:
 	{
 		bit = block % (sb->s_blocksize << 3);
 
-		if (udf_test_bit(bit, bh->b_data))
+		if (udf_test_bit(bit, (long *)bh->b_data))
 		{
 			goto got_block;
 		}
@@ -454,7 +454,7 @@ repeat:
 	}
 
 search_back:
-	for (i=0; i<7 && bit > (group_start << 3) && udf_test_bit(bit - 1, bh->b_data); i++, bit--);
+	for (i=0; i<7 && bit > (group_start << 3) && udf_test_bit(bit - 1, (long *)bh->b_data); i++, bit--);
 
 got_block:
 
@@ -472,7 +472,7 @@ got_block:
 		(sizeof(struct SpaceBitmapDesc) << 3);
 
 	tmp = udf_get_pblock(sb, newblock, partition, 0);
-	if (!udf_clear_bit(bit, bh->b_data))
+	if (!udf_clear_bit(bit, (long *)bh->b_data))
 	{
 		udf_debug("bit already cleared for block %d\n", bit);
 		goto repeat;
