@@ -1,5 +1,5 @@
 /*
- * $Id: setup.c,v 1.153 1999/09/13 21:02:33 cort Exp $
+ * $Id: setup.c,v 1.154 1999/09/14 00:51:55 cort Exp $
  * Common prep/pmac/chrp boot and setup code.
  */
 
@@ -24,8 +24,8 @@
 #include <asm/setup.h>
 #include <asm/amigappc.h>
 #include <asm/smp.h>
-#ifdef CONFIG_MBX
-#include <asm/mbx.h>
+#ifdef CONFIG_8xx
+#include <asm/mpc8xx.h>
 #include <asm/8xx_immap.h>
 #endif
 #include <asm/bootx.h>
@@ -49,7 +49,7 @@ extern void prep_init(unsigned long r3,
                       unsigned long r6,
                       unsigned long r7);
 
-extern void mbx_init(unsigned long r3,
+extern void m8xx_init(unsigned long r3,
 		     unsigned long r4,
 		     unsigned long r5,
 		     unsigned long r6,
@@ -94,7 +94,7 @@ struct machdep_calls ppc_md;
 
 
 /* copy of the residual data */
-#ifndef CONFIG_MBX
+#ifndef CONFIG_8xx
 unsigned char __res[sizeof(RESIDUAL)] __prepdata = {0,};
 #else
 unsigned char __res[sizeof(bd_t)] = {0,};
@@ -108,7 +108,7 @@ RESIDUAL *res = (RESIDUAL *)&__res;
  * Until we get multiple-console support in here
  * that is.  -- Cort
  */ 
-#ifndef CONFIG_MBX
+#ifndef CONFIG_8xx
 struct screen_info screen_info = {
 	0, 25,			/* orig-x, orig-y */
 	0,			/* unused */
@@ -132,7 +132,7 @@ void __init pmac_find_display(void)
 {
 }
 
-#else /* CONFIG_MBX */
+#else /* CONFIG_8xx */
 
 /* We need this to satisfy some external references until we can
  * strip the kernel down.
@@ -148,7 +148,7 @@ struct screen_info screen_info = {
 	0,			/* orig-video-isVGA */
 	16			/* orig-video-points */
 };
-#endif /* CONFIG_MBX */
+#endif /* CONFIG_8xx */
 
 void machine_restart(char *cmd)
 {
@@ -263,6 +263,7 @@ int get_cpuinfo(char *buffer)
 		 * Assume here that all clock rates are the same in a
 		 * smp system.  -- Cort
 		 */
+#ifndef CONFIG_8xx
 		if ( have_of )
 		{
 			struct device_node *cpu_node;
@@ -286,6 +287,16 @@ int get_cpuinfo(char *buffer)
 			len += sprintf(len+buffer, "clock\t\t: %dMHz\n",
 				       *fp / 1000000);
 		}
+#else
+		{
+			bd_t	*binfo;
+			
+			binfo = (bd_t *)res;
+
+			len += sprintf(len+buffer, "clock\t\t: %dMHz\n",
+							binfo->bi_intfreq);
+		}
+#endif
 
 		if (ppc_md.setup_residual != NULL)
 		{
@@ -341,6 +352,11 @@ unsigned long __init
 identify_machine(unsigned long r3, unsigned long r4, unsigned long r5,
 		 unsigned long r6, unsigned long r7)
 {
+
+#ifndef CONFIG_8xx
+#ifdef __SMP__
+	if ( first_cpu_booted ) return 0;
+#endif /* __SMP__ */
 	if ( ppc_md.progress ) ppc_md.progress("id mach(): start", 0x100);
 	
 #ifndef CONFIG_MACH_SPECIFIC
@@ -465,11 +481,6 @@ identify_machine(unsigned long r3, unsigned long r4, unsigned long r5,
                 apus_init(r3, r4, r5, r6, r7);
 		break;
 #endif
-#ifdef CONFIG_MBX
-        case _MACH_mbx:
-                mbx_init(r3, r4, r5, r6, r7);
-                break;
-#endif
 #ifdef CONFIG_GEMINI
 	case _MACH_gemini:
 		gemini_init(r3, r4, r5, r6, r7);
@@ -483,6 +494,10 @@ identify_machine(unsigned long r3, unsigned long r4, unsigned long r5,
 		extern int __map_without_bats;
 		__map_without_bats = 1;
 	}
+#else /* CONFIG_8xx */
+        _machine = _MACH_8xx;
+        m8xx_init(r3, r4, r5, r6, r7);
+#endif
 
 	/* this is for modules since _machine can be a define -- Cort */
 	ppc_md.ppc_machine = _machine;
