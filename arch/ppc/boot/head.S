@@ -132,8 +132,10 @@ start_ldr:
 
         lis     r8, ILAP_ADDRESS@h
         lwz     r8, ILAP_ADDRESS@l(r8)
+	li	r9,end@h
+	ori	r9,r9,end@l
+	sub	r7,r8,r9
         addis   r8, r8, 1               /* Add 64K */
-        mr      r7, r21                 /* Board info pointer */
 #endif	
 	mr	r3,r8			/* Load point */
 	mr	r4,r7			/* Program length */

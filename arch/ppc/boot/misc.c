@@ -297,6 +297,8 @@ void gunzip(void *dst, int dstlen, unsigned char *src, int *lenp)
 	inflateEnd(&s);
 }
 
+unsigned char sanity[0x2000];
+
 unsigned long
 decompress_kernel(unsigned long load_addr, int num_words, unsigned long cksum, RESIDUAL *residual)
 {
@@ -423,7 +425,10 @@ decompress_kernel(unsigned long load_addr, int num_words, unsigned long cksum, R
 		puts("initrd_start located > 16M\n");
        
 	puts("Uncompressing Linux...");
+
+	_bcopy( (char *)0x100,(char *)&sanity, 0x2000-0x100);
 	gunzip(0, 0x400000, zimage_start, &zimage_size);
+	_bcopy( (char *)&sanity,(char *)0x100,0x2000-0x100);
 	puts("done.\n");
 	puts("Now booting the kernel\n");
 	return (unsigned long)&hold_residual;
