@@ -96,23 +96,23 @@ extern unsigned long ptr_in_current_pgd;
  * to all zeros.  I set it to the real values after I link in the
  * appropriate MMU page table routines at boot time.
  */
-#define __P000  0
-#define __P001  0
-#define __P010  0
-#define __P011  0
-#define __P100  0
-#define __P101  0
-#define __P110  0
-#define __P111  0
+#define __P000  __pgprot(0)
+#define __P001  __pgprot(0)
+#define __P010  __pgprot(0)
+#define __P011  __pgprot(0)
+#define __P100  __pgprot(0)
+#define __P101  __pgprot(0)
+#define __P110  __pgprot(0)
+#define __P111  __pgprot(0)
 
-#define __S000	0
-#define __S001	0
-#define __S010	0
-#define __S011	0
-#define __S100	0
-#define __S101	0
-#define __S110	0
-#define __S111	0
+#define __S000	__pgprot(0)
+#define __S001	__pgprot(0)
+#define __S010	__pgprot(0)
+#define __S011	__pgprot(0)
+#define __S100	__pgprot(0)
+#define __S101	__pgprot(0)
+#define __S110	__pgprot(0)
+#define __S111	__pgprot(0)
 
 extern int num_contexts;
 
