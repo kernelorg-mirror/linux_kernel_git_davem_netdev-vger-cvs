@@ -1,4 +1,4 @@
-# $Id: Makefile,v 1.24 1997-06-27 01:47:11 davem Exp $
+# $Id: Makefile,v 1.25 1997-06-29 03:39:02 davem Exp $
 # Makefile for the linux kernel.
 #
 # Note! Dependencies are done automagically by 'make dep', which also
@@ -23,7 +23,7 @@ O_OBJS   := hack.o process.o setup.o cpu.o idprom.o \
 OX_OBJS  := sparc64_ksyms.o
 
 ifdef CONFIG_SPARC32_COMPAT
-  O_OBJS += sys_sparc32.o signal32.o ioctl32.o
+  O_OBJS += sys32.o sys_sparc32.o signal32.o ioctl32.o
 endif
 
 ifdef CONFIG_BINFMT_ELF32
