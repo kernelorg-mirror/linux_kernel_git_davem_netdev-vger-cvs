@@ -3,7 +3,6 @@
  *				       VGA characters/attributes
  *
  *	Created 28 Mar 1998 by Geert Uytterhoeven
- *	Hardware cursor support added on 14 Apr 1998 by Emmanuel Marty
  *
  *  This file is subject to the terms and conditions of the GNU General Public
  *  License.  See the file COPYING in the main directory of this archive for
@@ -149,32 +148,13 @@ void fbcon_vga_revc(struct display *p, int x, int y)
 }
 
 
-extern void vga_write_cursor(int location);	/* vgafb.c */
-
-void fbcon_vga_cursor(struct display *p, int mode, int x, int y)
-{
-    switch (mode) {
-       case CM_ERASE:
-	   /* Emmanuel: hiding doesn't work properly on MediaGX.
-	      probably a Cyrix VSA bug. investigate. */
-	   vga_write_cursor(p->vrows * (p->next_line >> 1));
-	   break;
-
-       case CM_MOVE:
-       case CM_DRAW:
-	   vga_write_cursor(y*(p->next_line >> 1)+x);
-	   break;
-    }
-}
-
-
     /*
      *  `switch' for the low level operations
      */
 
 struct display_switch fbcon_vga = {
     fbcon_vga_setup, fbcon_vga_bmove, fbcon_vga_clear, fbcon_vga_putc,
-    fbcon_vga_putcs, fbcon_vga_revc, fbcon_vga_cursor
+    fbcon_vga_putcs, fbcon_vga_revc
 };
 
 

@@ -20,7 +20,7 @@
  *
  *	- speed up scrolling by changing the screen origin
  *
- *	- add support for loadable fonts, VESA blanking and hardware cursor
+ *	- add support for loadable fonts and VESA blanking
  *
  *	- for now only VGA _text_ mode is supported
  *
@@ -41,6 +41,7 @@
 #include <linux/ioport.h>
 #include <linux/init.h>
 #include <linux/selection.h>
+#include <linux/console.h>
 
 #include <asm/io.h>
 #include <asm/uaccess.h>
@@ -163,6 +164,13 @@ void vgafb_setup(char *options, int *ints);
 static int vgafbcon_switch(int con, struct fb_info *info);
 static int vgafbcon_updatevar(int con, struct fb_info *info);
 static void vgafbcon_blank(int blank, struct fb_info *info);
+
+
+    /*
+     *  VGA text console with hardware cursor
+     */
+
+static struct display_switch fbcon_vgafb;
 
 
     /*
@@ -337,9 +345,25 @@ static int vgafb_ioctl(struct inode *inode, struct file *file, u_int cmd,
      *  Move hardware vga cursor
      */
 
-void vga_write_cursor(int location)
+static void vga_write_cursor(int location)
 {
     write_vga(14, location);
+}
+
+static void fbcon_vgafb_cursor(struct display *p, int mode, int x, int y)
+{
+    switch (mode) {
+	case CM_ERASE:
+	   /* Emmanuel: hiding doesn't work properly on MediaGX.
+	      probably a Cyrix VSA bug. investigate. */
+	   vga_write_cursor(p->vrows * (p->next_line >> 1));
+	   break;
+
+	case CM_MOVE:
+	case CM_DRAW:
+	   vga_write_cursor(y*(p->next_line >> 1)+x);
+	   break;
+    }
 }
 
 
@@ -530,7 +554,7 @@ __initfunc(void vgafb_init(void))
     disp.line_length = fb_fix.line_length;
     disp.can_soft_blank = 1;
     disp.inverse = 0;
-    disp.dispsw = &fbcon_vga;
+    disp.dispsw = &fbcon_vgafb;
 
     strcpy(fb_info.modename, fb_fix.id);
     fb_info.node = -1;
@@ -656,3 +680,13 @@ static void do_install_cmap(int con, struct fb_info *info)
 				    &fb_display[con].var, 1, vgafb_setcolreg,
 				    info);
 }
+
+
+    /*
+     *  VGA text console with hardware cursor
+     */
+
+static struct display_switch fbcon_vgafb = {
+    fbcon_vga_setup, fbcon_vga_bmove, fbcon_vga_clear, fbcon_vga_putc,
+    fbcon_vga_putcs, fbcon_vga_revc, fbcon_vgafb_cursor
+};
