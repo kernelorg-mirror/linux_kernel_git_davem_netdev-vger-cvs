@@ -20,6 +20,7 @@
 #include <linux/fb.h>
 #include <linux/console.h>
 #include <linux/selection.h>
+#include <linux/ioport.h>
 
 #include <asm/io.h>
 
@@ -46,9 +47,10 @@ char *video_vbase;        /* mapped */
 int  video_bpp;
 int  video_width;
 int  video_height;
-int  video_type          = FB_TYPE_PACKED_PIXELS;
+int  video_type = FB_TYPE_PACKED_PIXELS;
 int  video_visual;
 int  video_linelength;
+int  video_cmap_len;
 
 /* --------------------------------------------------------------------- */
 
@@ -88,6 +90,27 @@ struct vesafb_par
 static int currcon = 0;
 static int current_par_valid = 0;
 struct vesafb_par current_par;
+
+/* --------------------------------------------------------------------- */
+/* speed up scrolling                                                    */
+
+#define USE_REDRAW   1
+#define USE_MEMMOVE  2
+  
+static vesafb_scroll = USE_REDRAW;
+static struct display_switch vesafb_sw;
+
+void vesafb_bmove(struct display *p, int sy, int sx, int dy, int dx,
+		  int height, int width)
+{
+	/*
+	 * this is really faster than memmove (at least with my box)
+	 *    read access to video memory is slow...
+	 */
+	update_screen(currcon);
+}
+
+/* --------------------------------------------------------------------- */
 
 	/*
 	 * Open/Release the frame buffer device
@@ -139,7 +162,7 @@ static void vesafb_encode_fix(struct fb_fix_screeninfo *fix,
 	memset(fix, 0, sizeof(struct fb_fix_screeninfo));
 	strcpy(fix->id,"VESA VGA");
 
-	fix->smem_start=video_base;
+	fix->smem_start=(char *) video_base;
 	fix->smem_len=video_size;
 	fix->type = video_type;
 	fix->visual = video_visual;
@@ -203,6 +226,7 @@ static void vesafb_set_disp(int con)
 		break;
 #endif
 #ifdef CONFIG_FBCON_CFB16
+	case 15:
 	case 16:
 		display->dispsw = &fbcon_cfb16;
 		break;
@@ -215,6 +239,11 @@ static void vesafb_set_disp(int con)
 	default:
 		display->dispsw = NULL;
 		break;
+	}
+	if (vesafb_scroll == USE_REDRAW) {
+		memcpy(&vesafb_sw,display->dispsw,sizeof(vesafb_sw));
+		vesafb_sw.bmove = vesafb_bmove;
+		display->dispsw = &vesafb_sw;
 	}
 }
 
@@ -230,16 +259,14 @@ static int vesafb_set_var(struct fb_var_screeninfo *var, int con,
 
 static int vesa_getcolreg(unsigned regno, unsigned *red, unsigned *green,
 			  unsigned *blue, unsigned *transp,
-			  const struct fb_info *fb_info)
+			  struct fb_info *fb_info)
 {
 	/*
 	 *  Read a single color register and split it into colors/transparent.
 	 *  Return != 0 for invalid regno.
 	 */
 
-	if (video_bpp != 8 && regno >= 16)
-		return 1;
-	if (video_bpp == 8 && regno >= 256)
+	if (regno >= video_cmap_len)
 		return 1;
 
 	*red   = palette[regno].red;
@@ -250,7 +277,7 @@ static int vesa_getcolreg(unsigned regno, unsigned *red, unsigned *green,
 
 static int vesa_setcolreg(unsigned regno, unsigned red, unsigned green,
 			  unsigned blue, unsigned transp,
-			  const struct fb_info *fb_info)
+			  struct fb_info *fb_info)
 {
 	/*
 	 *  Set a single color register. The values supplied are
@@ -259,9 +286,7 @@ static int vesa_setcolreg(unsigned regno, unsigned red, unsigned green,
 	 *  != 0 for invalid regno.
 	 */
 	
-	if (video_bpp != 8 && regno >= 16)
-		return 1;
-	if (video_bpp == 8 && regno >= 256)
+	if (regno >= video_cmap_len)
 		return 1;
 	
 	palette[regno].red   = red;
@@ -310,7 +335,7 @@ static void do_install_cmap(int con, struct fb_info *info)
 		fb_set_cmap(&fb_display[con].cmap, &fb_display[con].var, 1,
 			    vesa_setcolreg, info);
 	else
-		fb_set_cmap(fb_default_cmap(1<<fb_display[con].var.bits_per_pixel),
+		fb_set_cmap(fb_default_cmap(video_cmap_len),
 			    &fb_display[con].var, 1, vesa_setcolreg,
 			    info);
 }
@@ -323,19 +348,19 @@ static int vesafb_get_cmap(struct fb_cmap *cmap, int kspc, int con,
 	else if (fb_display[con].cmap.len) /* non default colormap? */
 		fb_copy_cmap(&fb_display[con].cmap, cmap, kspc ? 0 : 2);
 	else
-		fb_copy_cmap(fb_default_cmap(fb_display[con].var.bits_per_pixel),
+		fb_copy_cmap(fb_default_cmap(video_cmap_len),
 		     cmap, kspc ? 0 : 2);
 	return 0;
 }
 
 static int vesafb_set_cmap(struct fb_cmap *cmap, int kspc, int con,
-			  struct fb_info *info)
+			   struct fb_info *info)
 {
 	int err;
-	
+
 	if (!fb_display[con].cmap.len) {	/* no colormap allocated? */
-		if ((err = fb_alloc_cmap(&fb_display[con].cmap,
-					 1<<fb_display[con].var.bits_per_pixel, 0)))
+		err = fb_alloc_cmap(&fb_display[con].cmap,video_cmap_len,0);
+		if (err)
 			return err;
 	}
 	if (con == currcon)			/* current console? */
@@ -373,23 +398,27 @@ static struct fb_ops vesafb_ops = {
 
 void vesafb_setup(char *options, int *ints)
 {
-    char *this_opt;
-
-    fb_info.fontname[0] = '\0';
-
-    if (!options || !*options)
+	char *this_opt;
+	
+	fb_info.fontname[0] = '\0';
+	
+	if (!options || !*options)
 		return;
-     
-    for(this_opt=strtok(options,","); this_opt; this_opt=strtok(NULL,",")) {
-	if (!*this_opt) continue;
-
-	if (! strcmp(this_opt, "inverse"))
-		inverse=1;
-	else if (!strncmp(this_opt, "font:", 5)) {
-	   strcpy(fb_info.fontname, this_opt+5);
-	   printk("vesafb_setup: option %s\n", this_opt);
+	
+	for(this_opt=strtok(options,","); this_opt; this_opt=strtok(NULL,",")) {
+		if (!*this_opt) continue;
+		
+		printk("vesafb_setup: option %s\n", this_opt);
+		
+		if (! strcmp(this_opt, "inverse"))
+			inverse=1;
+		else if (! strcmp(this_opt, "redraw"))
+			vesafb_scroll = USE_REDRAW;
+		else if (! strcmp(this_opt, "memmove"))
+			vesafb_scroll = USE_MEMMOVE;
+		else if (!strncmp(this_opt, "font:", 5))
+			strcpy(fb_info.fontname, this_opt+5);
 	}
-    }
 }
 
 static int vesafb_switch(int con, struct fb_info *info)
@@ -404,12 +433,6 @@ static int vesafb_switch(int con, struct fb_info *info)
 	do_install_cmap(con, info);
 	fb_update_var(con, info);
 	return 0;
-
-#if 0
-	do_fb_set_var(&fb_display[con].var,1);
-	currcon=con;
-	return 0;
-#endif
 }
 
 /* 0 unblank, 1 blank, 2 no vsync, 3 no hsync, 4 off */
@@ -427,11 +450,11 @@ __initfunc(void vesafb_init(void))
 		return;
 
 	video_base          = (char*)screen_info.lfb_base;
-	video_size          = screen_info.lfb_size;
 	video_bpp           = screen_info.lfb_depth;
 	video_width         = screen_info.lfb_width;
 	video_height        = screen_info.lfb_height;
 	video_linelength    = screen_info.lfb_linelength;
+	video_size          = video_linelength * video_height /* screen_info.lfb_size */;
 	video_visual = (video_bpp == 8) ?
 		FB_VISUAL_PSEUDOCOLOR : FB_VISUAL_DIRECTCOLOR;
         video_vbase = ioremap((unsigned long)video_base, video_size);
@@ -440,6 +463,8 @@ __initfunc(void vesafb_init(void))
 	       video_width, video_height, video_bpp, video_linelength);
 	printk("vesafb: framebuffer at 0x%p, mapped to 0x%p, size %d\n",
 	       video_base, video_vbase, video_size);
+	if (vesafb_scroll == USE_REDRAW)  printk("vesafb: scrolling=redraw\n");
+	if (vesafb_scroll == USE_MEMMOVE) printk("vesafb: scrolling=memmove\n");
 	 
 	vesafb_defined.xres=video_width;
 	vesafb_defined.yres=video_height;
@@ -466,6 +491,7 @@ __initfunc(void vesafb_init(void))
 		       screen_info.red_pos,
 		       screen_info.green_pos,
 		       screen_info.blue_pos);
+		video_cmap_len = 16;
 	} else {
 		vesafb_defined.red.length   = 6;
 		vesafb_defined.green.length = 6;
@@ -476,6 +502,7 @@ __initfunc(void vesafb_init(void))
 			palette[i].green = default_grn[j];
 			palette[i].blue  = default_blu[j];
 		}
+		video_cmap_len = 256;
 	}
 	request_region(0x3c0, 32, "vga+");
 	
