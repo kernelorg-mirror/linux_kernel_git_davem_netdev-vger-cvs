@@ -170,8 +170,6 @@ do {						\
 		BUG();				\
 	if (PageActive(page))			\
 		BUG();				\
-	if (page_count(page) == 0)		\
-		BUG();				\
 } while (0)
 
 #define add_page_to_active_list(page)		\
