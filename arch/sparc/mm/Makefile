@@ -9,6 +9,8 @@
 
 .c.o:
 	$(CC) $(CFLAGS) -c $<
+.S.s:
+	$(CPP) -D__ASSEMBLY__ -ansi $< -o $*.s
 .s.o:
 	$(AS) -o $*.o $<
 
