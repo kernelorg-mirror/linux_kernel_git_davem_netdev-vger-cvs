@@ -3,7 +3,7 @@
  * files..
  */
 #include <linux/kernel.h>
-
+#include <linux/types.h>
 #include <asm/io.h>
 
 /* 
@@ -70,12 +70,10 @@ unsigned long _readl(unsigned long addr)
 	return __readl(addr);
 }
 
-#ifdef __HAVE_PLAT_READQ
 unsigned long _readq(unsigned long addr)
 {
 	return __readq(addr);
 }
-#endif
 
 void _writeb(unsigned char b, unsigned long addr)
 {
@@ -92,12 +90,10 @@ void _writel(unsigned int b, unsigned long addr)
 	__writel(b, addr);
 }
 
-#ifdef __HAVE_PLAT_WRITEQ
 void _writeq(unsigned long b, unsigned long addr)
 {
 	__writeq(b, addr);
 }
-#endif
 
 /*
  * Read COUNT 8-bit bytes from port PORT into memory starting at
@@ -381,7 +377,6 @@ void _memcpy_fromio(void * to, unsigned long from, long count)
 	/* Optimize co-aligned transfers.  Everything else gets handled
 	   a byte at a time. */
 
-#ifdef __HAVE_PLAT_READQ
 	if (count >= 8 && ((long)to & 7) == (from & 7)) {
 		count -= 8;
 		do {
@@ -392,7 +387,7 @@ void _memcpy_fromio(void * to, unsigned long from, long count)
 		} while (count >= 0);
 		count += 8;
 	}
-#endif
+
 	if (count >= 4 && ((long)to & 3) == (from & 3)) {
 		count -= 4;
 		do {
@@ -432,7 +427,6 @@ void _memcpy_toio(unsigned long to, void * from, long count)
 	/* Optimize co-aligned transfers.  Everything else gets handled
 	   a byte at a time. */
 
-#ifdef __HAVE_PLAT_WRITEQ
 	if (count >= 8 && (to & 7) == ((long)from & 7)) {
 		count -= 8;
 		do {
@@ -443,7 +437,7 @@ void _memcpy_toio(unsigned long to, void * from, long count)
 		} while (count >= 0);
 		count += 8;
 	}
-#endif
+
 	if (count >= 4 && (to & 3) == ((long)from & 3)) {
 		count -= 4;
 		do {
@@ -490,7 +484,6 @@ void _memset_c_io(unsigned long to, unsigned long c, long count)
 		to += 2;
 		count -= 2;
 	}
-#ifdef __HAVE_PLAT_WRITEQ
 	if (count >= 4 && (to & 4)) {
 		writel(c, to);
 		to += 4;
@@ -510,17 +503,6 @@ void _memset_c_io(unsigned long to, unsigned long c, long count)
 		to += 4;
 		count -= 4;
 	}
-#else
-	if ((to & 3) == 0) {
-		count -= 4;
-		while (count >= 0) {
-			writel(c, to);
-			to += 8;
-			count -= 8;
-		}
-		count += 4;
-	}
-#endif
 	if (count >= 2 && (to & 2)) {
 		writew(c, to);
 		to += 2;

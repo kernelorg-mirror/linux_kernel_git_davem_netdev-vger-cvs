@@ -29,6 +29,7 @@
 #include <linux/smp.h>
 #include <linux/smp_lock.h>
 #include <linux/init.h>
+#include <linux/errno.h>
 #include <asm/dma.h>
 
 #if 0
@@ -82,17 +83,19 @@ asmlinkage int sys_pciconfig_write()
 #define ALIGN(val,align)	(((val) + ((align) - 1)) & ~((align) - 1))
 
 
-#if defined(CONFIG_ALPHA_MCPCIA) || defined(CONFIG_ALPHA_TSUNAMI)
-/* multiple PCI bus machines */
-/* make handle from bus number */
+/*
+ * On multiple PCI bus machines, create a handle from the bus number.
+ */
+#if defined(CONFIG_ALPHA_MCPCIA) /* || defined(CONFIG_ALPHA_TSUNAMI) */
 extern struct linux_hose_info *bus2hose[256];
 #define HANDLE(b) (((unsigned long)(bus2hose[(b)]->pci_hose_index)&3)<<32)
 #define DEV_IS_ON_PRIMARY(dev) \
 	(bus2hose[(dev)->bus->number]->pci_first_busno == (dev)->bus->number)
-#else /* MCPCIA || TSUNAMI */
+#else
 #define HANDLE(b) (0)
 #define DEV_IS_ON_PRIMARY(dev) ((dev)->bus->number == 0)
-#endif /* MCPCIA || TSUNAMI */
+#endif
+
 /*
  * PCI_MODIFY
  *
@@ -1946,8 +1949,8 @@ static inline void sio_fixup(void)
 }
 
 
-__initfunc(void
-pcibios_fixup(void))
+void __init
+pcibios_fixup(void)
 {
 	  struct pci_bus *cur;
 
@@ -2199,7 +2202,6 @@ __initfunc(char *pcibios_setup(char *str))
 #ifdef CONFIG_ALPHA_SRM_SETUP
 void reset_for_srm(void)
 {
-	extern void scrreset(void);
 	struct pci_dev *dev;
 	int i;
 
@@ -2230,9 +2232,7 @@ void reset_for_srm(void)
 		   io_to_reset[i]);
 #endif
 }
-
-	/* reset the visible screen to the top of display memory */
-	scrreset();
+	/* FIXME: reset the video origin.  */
 }
 #endif /* CONFIG_ALPHA_SRM_SETUP */
 

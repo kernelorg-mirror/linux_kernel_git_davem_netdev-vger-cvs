@@ -116,8 +116,8 @@ pte_t __bad_page(void)
 
 void show_mem(void)
 {
-	int i,free = 0,total = 0,reserved = 0;
-	int shared = 0, cached = 0;
+	long i, free = 0, total = 0, reserved = 0;
+	long shared = 0, cached = 0;
 
 	printk("\nMem-info:\n");
 	show_free_areas();
@@ -134,12 +134,12 @@ void show_mem(void)
 		else
 			shared += atomic_read(&mem_map[i].count) - 1;
 	}
-	printk("%d pages of RAM\n",total);
-	printk("%d free pages\n",free);
-	printk("%d reserved pages\n",reserved);
-	printk("%d pages shared\n",shared);
-	printk("%d pages swap cached\n",cached);
-	printk("%d pages in page table cache\n",pgtable_cache_size);
+	printk("%ld pages of RAM\n",total);
+	printk("%ld free pages\n",free);
+	printk("%ld reserved pages\n",reserved);
+	printk("%ld pages shared\n",shared);
+	printk("%ld pages swap cached\n",cached);
+	printk("%ld pages in page table cache\n",pgtable_cache_size);
 	show_buffers();
 #ifdef CONFIG_NET
 	show_net_buffers();
@@ -150,19 +150,27 @@ extern unsigned long free_area_init(unsigned long, unsigned long);
 
 static struct thread_struct * load_PCB(struct thread_struct * pcb)
 {
+	register unsigned long sp __asm__("$30");
 	struct thread_struct *old_pcb;
 
-	__asm__ __volatile__(
-		"stq $30,0(%1)\n\t"
-		"bis %1,%1,$16\n\t"
+	pcb->ksp = sp;
+	{
+		register unsigned long a0 __asm__("$16");
+		register unsigned long v0 __asm__("$0");
+	
+		a0 = (unsigned long) pcb;
 #ifdef CONFIG_ALPHA_DP264
-		"zap $16,0xe0,$16\n\t"
-#endif /* DP264 */
-		"call_pal %2\n\t"
-		"bis $0,$0,%0"
-		: "=r" (old_pcb)
-		: "r" (pcb), "i" (PAL_swpctx)
-		: "$0", "$1", "$16", "$22", "$23", "$24", "$25");
+		a0 &= 0x000000ffffffffff;
+#endif;
+
+		asm volatile("call_pal %2"
+			: "=r"(v0)
+			: "r"(a0), "i"(PAL_swpctx)
+			: "$1", "$16", "$22", "$23", "$24", "$25");
+
+		old_pcb = (struct thread_struct *)v0;
+	}
+	
 	return old_pcb;
 }
 
@@ -245,6 +253,20 @@ printk("paging_init_secondary: KSP 0x%lx PTBR 0x%lx\n",
 }
 #endif /* __SMP__ */
 
+static inline void kill_page(unsigned long addr)
+{
+	extern char _bss[], _end[];
+	long i, *p = (long *)addr;
+
+	if (addr >= (unsigned long)_bss
+	    && addr < (unsigned long)_end)
+		return;
+
+	for (i = 0; i < PAGE_SIZE/sizeof(long); i++)
+		p[i] = 0xbabec01adeadbeef;
+}
+
+
 void mem_init(unsigned long start_mem, unsigned long end_mem)
 {
 	unsigned long tmp;
@@ -269,6 +291,7 @@ void mem_init(unsigned long start_mem, unsigned long end_mem)
 		if (PageReserved(mem_map+MAP_NR(tmp)))
 			continue;
 		atomic_set(&mem_map[MAP_NR(tmp)].count, 1);
+		kill_page(tmp);
 		free_page(tmp);
 	}
 	tmp = nr_free_pages << PAGE_SHIFT;
@@ -285,6 +308,7 @@ void free_initmem (void)
 	for (; addr < (unsigned long)(&__init_end); addr += PAGE_SIZE) {
 		mem_map[MAP_NR(addr)].flags &= ~(1 << PG_reserved);
 		atomic_set(&mem_map[MAP_NR(addr)].count, 1);
+		kill_page(addr);
 		free_page(addr);
 	}
 	printk ("Freeing unused kernel memory: %ldk freed\n",
