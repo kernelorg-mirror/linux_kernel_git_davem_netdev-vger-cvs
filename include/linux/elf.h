@@ -126,6 +126,9 @@ extern Elf32_Dyn _DYNAMIC [];
 #define R_386_GOTPC	10
 #define R_386_NUM	11
 
+/*
+ * Sparc ELF relocation types
+ */
 #define	R_SPARC_NONE		0
 #define	R_SPARC_8		1
 #define	R_SPARC_16		2
@@ -150,7 +153,7 @@ extern Elf32_Dyn _DYNAMIC [];
 #define	R_SPARC_JMP_SLOT	21
 #define	R_SPARC_RELATIVE	22
 #define	R_SPARC_UA32		23
-#define	R_SPARC_NUM		24	/* must be >last */
+#define	R_SPARC_NUM		24
 
 typedef struct elf32_rel {
   Elf32_Addr	r_offset;
