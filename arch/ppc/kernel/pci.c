@@ -1,5 +1,5 @@
 /*
- * $Id: pci.c,v 1.46 1999/02/12 07:06:27 cort Exp $
+ * $Id: pci.c,v 1.47 1999/02/21 02:59:54 cort Exp $
  * Common pmac/prep/chrp pci routines. -- Cort
  */
 
@@ -184,7 +184,6 @@ void __init setup_pci_ptrs(void)
 				set_config_access_method(gg2);
 			}
 		}
-isa_io_base = 0x88000000;
 		break;
 	default:
 		printk("setup_pci_ptrs(): unknown machine type!\n");
