@@ -172,6 +172,9 @@ extern inline int pci_dma_supported(struct pci_dev *hwdev, dma_addr_t mask)
 #define sg_dma_address(sg)	(virt_to_bus((sg)->address))
 #define sg_dma_len(sg)		((sg)->length)
 
+/* Return the index of the PCI controller for device PDEV. */
+#define pci_controller_num(PDEV)	(0)
+
 #endif /* __KERNEL__ */
 
 #endif /* __i386_PCI_H */
