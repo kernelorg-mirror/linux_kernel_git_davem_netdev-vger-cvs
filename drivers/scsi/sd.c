@@ -1335,6 +1335,8 @@ static void sd_detach(Scsi_Device * SDp)
 	return;
 }
 
+#ifdef MODULE
+
 int init_sd(void)
 {
 	sd_template.module = THIS_MODULE;
@@ -1390,3 +1392,5 @@ void exit_sd(void)
 
 module_init(init_sd);
 module_exit(exit_sd);
+
+#endif
