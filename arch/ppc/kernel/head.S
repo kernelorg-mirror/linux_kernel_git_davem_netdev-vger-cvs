@@ -1,7 +1,7 @@
 /*
  *  arch/ppc/kernel/head.S
  *
- *  $Id: head.S,v 1.144 1999/09/14 01:13:02 cort Exp $
+ *  $Id: head.S,v 1.145 1999/09/14 22:54:10 cort Exp $
  *
  *  PowerPC version 
  *    Copyright (C) 1995-1996 Gary Thomas (gdt@linuxppc.org)
@@ -471,6 +471,7 @@ Decrementer:
 	addi	r3,r1,STACK_FRAME_OVERHEAD
 	li	r20,MSR_KERNEL
 	bl	transfer_to_handler
+	.globl timer_interrupt_intercept
 timer_interrupt_intercept:	
 	.long	timer_interrupt
 	.long	ret_from_except
