@@ -595,14 +595,14 @@ vgacon_do_font_op(char *arg, int set, int ch512)
 	unsigned short video_port_status = vga_video_port_reg + 6;
 	int font_select = 0x00;
 
-	if (vga_video_type == VIDEO_TYPE_EGAC || vga_video_type == VIDEO_TYPE_VGAC) {
+	if (vga_video_type != VIDEO_TYPE_EGAM) {
 		charmap = (char *)VGA_MAP_MEM(colourmap);
 		beg = 0x0e;
 #ifdef VGA_CAN_DO_64KB
 		if (video_type == VIDEO_TYPE_VGAC)
 			beg = 0x06;
 #endif
-	} else if (vga_video_type == VIDEO_TYPE_EGAM) {
+	} else {
 		charmap = (char *)VGA_MAP_MEM(blackwmap);
 		beg = 0x0a;
 	}
@@ -838,7 +838,7 @@ static int vgacon_scrolldelta(struct vc_data *c, int lines)
 static int vgacon_set_origin(struct vc_data *c)
 {
 	if (vga_is_gfx ||	/* We don't play origin tricks in graphic modes */
-	    console_blanked && !vga_palette_blanked)	/* Nor we write to blanked screens */
+	    (console_blanked && !vga_palette_blanked))	/* Nor we write to blanked screens */
 		return 0;
 	c->vc_origin = c->vc_visible_origin = vga_vram_base;
 	vga_set_mem_top(c);
