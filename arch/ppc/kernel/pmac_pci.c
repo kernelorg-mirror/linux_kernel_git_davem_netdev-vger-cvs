@@ -140,6 +140,10 @@ static void add_bridges(struct device_node *dev, unsigned long *mem_ptr)
 		bp->cfg_data = (volatile unsigned char *)
 			ioremap(addr->address + 0xc00000, 0x1000);
 		bp->io_base = (void *) ioremap(addr->address, 0x10000);
+#ifdef CONFIG_PMAC
+		if (isa_io_base == 0)
+			isa_io_base = (unsigned long) bp->io_base;
+#endif
 		bp->bus_number = bus_range[0];
 		bp->max_bus = bus_range[1];
 		bp->next = bridge_list;
@@ -181,7 +185,7 @@ int pci_device_loc(struct device_node *dev, unsigned char *bus_ptr,
 }
 
 int pmac_pcibios_read_config_byte(unsigned char bus, unsigned char dev_fn,
-			     unsigned char offset, unsigned char *val)
+				  unsigned char offset, unsigned char *val)
 {
 	struct bridge_data *bp;
 
@@ -224,7 +228,7 @@ int pmac_pcibios_read_config_byte(unsigned char bus, unsigned char dev_fn,
 }
 
 int pmac_pcibios_read_config_word(unsigned char bus, unsigned char dev_fn,
-			     unsigned char offset, unsigned short *val)
+				  unsigned char offset, unsigned short *val)
 {
 	struct bridge_data *bp;
 
@@ -246,7 +250,7 @@ int pmac_pcibios_read_config_word(unsigned char bus, unsigned char dev_fn,
 }
 
 int pmac_pcibios_read_config_dword(unsigned char bus, unsigned char dev_fn,
-			      unsigned char offset, unsigned int *val)
+				   unsigned char offset, unsigned int *val)
 {
 	struct bridge_data *bp;
 
@@ -268,7 +272,7 @@ int pmac_pcibios_read_config_dword(unsigned char bus, unsigned char dev_fn,
 }
 
 int pmac_pcibios_write_config_byte(unsigned char bus, unsigned char dev_fn,
-			      unsigned char offset, unsigned char val)
+				   unsigned char offset, unsigned char val)
 {
 	struct bridge_data *bp;
 
@@ -289,7 +293,7 @@ int pmac_pcibios_write_config_byte(unsigned char bus, unsigned char dev_fn,
 }
 
 int pmac_pcibios_write_config_word(unsigned char bus, unsigned char dev_fn,
-			      unsigned char offset, unsigned short val)
+				   unsigned char offset, unsigned short val)
 {
 	struct bridge_data *bp;
 
@@ -310,7 +314,7 @@ int pmac_pcibios_write_config_word(unsigned char bus, unsigned char dev_fn,
 }
 
 int pmac_pcibios_write_config_dword(unsigned char bus, unsigned char dev_fn,
-			       unsigned char offset, unsigned int val)
+				    unsigned char offset, unsigned int val)
 {
 	struct bridge_data *bp;
 

@@ -47,15 +47,10 @@
 #include <asm/ide.h>
 #include <asm/pci-bridge.h>
 #include <asm/adb.h>
+#include <asm/mediabay.h>
+#include <asm/ohare.h>
+#include <asm/mediabay.h>
 #include "time.h"
-
-/*
- * A magic address and value to put into it on machines with the
- * "ohare" I/O controller.  This makes the IDE CD work on Starmaxes.
- * Contributed by Harry Eaton.
- */
-#define OMAGICPLACE	((volatile unsigned *) 0xf3000038)
-#define OMAGICCONT	0xbeff7a
 
 extern int root_mountflags;
 
@@ -63,7 +58,7 @@ unsigned char drive_info;
 
 #define DEFAULT_ROOT_DEVICE 0x0801	/* sda1 - slightly silly choice */
 
-static void gc_init(const char *, int);
+static void ohare_init(void);
 
 void
 pmac_setup_arch(unsigned long *memory_start_p, unsigned long *memory_end_p)
@@ -96,8 +91,8 @@ pmac_setup_arch(unsigned long *memory_start_p, unsigned long *memory_end_p)
 	ioremap(0xf8000000, 0x1000);
 
 	*memory_start_p = pmac_find_bridges(*memory_start_p, *memory_end_p);
-	gc_init("gc", 0);
-	gc_init("ohare", 1);
+
+	ohare_init();
 
 #ifdef CONFIG_ABSTRACT_CONSOLE
 	/* Frame buffer device based console */
@@ -105,17 +100,30 @@ pmac_setup_arch(unsigned long *memory_start_p, unsigned long *memory_end_p)
 #endif
 }
 
-static void gc_init(const char *name, int isohare)
+static volatile u32 *feature_addr;
+
+static void ohare_init(void)
 {
 	struct device_node *np;
 
-	for (np = find_devices(name); np != NULL; np = np->next) {
-		if (np->n_addrs > 0)
-			ioremap(np->addrs[0].address, np->addrs[0].size);
-		if (isohare && find_devices("via-pmu") == NULL) {
-			printk(KERN_INFO "Twiddling the magic ohare bits\n");
-			out_le32(OMAGICPLACE, OMAGICCONT);
-		}
+	np = find_devices("ohare");
+	if (np == 0)
+		return;
+	if (np->next != 0)
+		printk(KERN_WARNING "only using the first ohare\n");
+	if (np->n_addrs == 0) {
+		printk(KERN_ERR "No addresses for %s\n", np->full_name);
+		return;
+	}
+	feature_addr = (volatile u32 *)
+		ioremap(np->addrs[0].address + OHARE_FEATURE_REG, 4);
+
+	if (find_devices("via-pmu") == 0) {
+		printk(KERN_INFO "Twiddling the magic ohare bits\n");
+		out_le32(feature_addr, STARMAX_FEATURES);
+	} else {
+		out_le32(feature_addr, in_le32(feature_addr) | PBOOK_FEATURES);
+		printk(KERN_DEBUG "feature reg = %x\n", in_le32(feature_addr));
 	}
 }
 
@@ -125,38 +133,6 @@ void *boot_host;
 int boot_target;
 int boot_part;
 kdev_t boot_dev;
-
-volatile unsigned char *media_bay_addr;
-int media_bay_id = -1;
-
-#define MB_CD	3
-#define MB_FD	0
-#define MB_NO	7
-
-const char *media_bay_names[8] = {
-	"a floppy disk drive",
-	"unknown device (1)",
-	"unknown device (2)",
-	"a CD-ROM drive",
-	"unknown device (4)",
-	"unknown device (5)",
-	"unknown device (6)",
-	"nothing"
-};
-
-static void
-media_bay_init(void)
-{
-	struct device_node *np;
-
-	np = find_devices("media-bay");
-	if (np == NULL || np->n_addrs == 0)
-		return;
-	media_bay_addr = (volatile unsigned char *) np->addrs[0].address;
-	media_bay_id = (media_bay_addr[1] >> 4) & 7;
-	printk(KERN_INFO "PowerBook media bay contains %s\n",
-	       media_bay_names[media_bay_id]);
-}
 
 unsigned long
 powermac_init(unsigned long mem_start, unsigned long mem_end)
@@ -258,60 +234,89 @@ void note_bootable_part(kdev_t dev, int part)
 	}
 }
 
+int pmac_ide_ports_known;
+ide_ioreg_t pmac_ide_regbase[MAX_HWIFS];
+int pmac_ide_irq[MAX_HWIFS];
+
 void pmac_ide_init_hwif_ports(ide_ioreg_t *p, ide_ioreg_t base, int *irq)
 {
-	struct device_node *np;
 	int i;
-	static struct device_node *atas;
-	static int atas_valid;
 
 	*p = 0;
-	*irq = 0;
-	if (!atas_valid) {
-		struct device_node *p, **pp, *removables, **rp;
-		pp = &atas;
-		rp = &removables;
-		p = find_devices("ATA");
-		/* Move removable devices such as the media-bay CDROM
-		   on the PB3400 to the end of the list. */
-		for (; p != NULL; p = p->next) {
-			if (p->parent && p->parent->name
-			    && strcasecmp(p->parent->name, "media-bay") == 0) {
-				if (media_bay_id != MB_CD) {
-					printk(KERN_INFO "%s not in bay, removing it\n",
-					       p->full_name);
-				} else {
-					*rp = p;
-					rp = &p->next;
-				}
-			} else {
-				*pp = p;
-				pp = &p->next;
-			}
-		}
-		*rp = NULL;
-		*pp = removables;
-		atas_valid = 1;
-	}
-	for (i = (int)base, np = atas; i > 0 && np != NULL; --i, np = np->next)
-		;
-	if (np == NULL)
+	if (base == 0)
 		return;
-	if (np->n_addrs == 0) {
-		printk("ide: no addresses for device %s\n", np->full_name);
+	if (base == mb_cd_base && !check_media_bay(MB_CD)) {
+		mb_cd_index = -1;
 		return;
 	}
-	if (np->n_intrs == 0) {
-		printk("ide: no intrs for device %s, using 13\n",
-		       np->full_name);
-		*irq = 13;
-	} else {
-		*irq = np->intrs[0].line;
-	}
-	base = (unsigned long) ioremap(np->addrs[0].address, 0x200);
 	for (i = 0; i < 8; ++i)
 		*p++ = base + i * 0x10;
 	*p = base + 0x160;
+	if (irq != NULL) {
+		*irq = 0;
+		for (i = 0; i < MAX_HWIFS; ++i) {
+			if (base == pmac_ide_regbase[i]) {
+				*irq = pmac_ide_irq[i];
+				break;
+			}
+		}
+	}
+}
+
+void pmac_ide_probe(void)
+{
+	struct device_node *np;
+	int i;
+	struct device_node *atas;
+	struct device_node *p, **pp, *removables, **rp;
+
+	pp = &atas;
+	rp = &removables;
+	p = find_devices("ATA");
+	if (p == NULL)
+		p = find_devices("IDE");
+	/* Move removable devices such as the media-bay CDROM
+	   on the PB3400 to the end of the list. */
+	for (; p != NULL; p = p->next) {
+		if (p->parent && p->parent->name
+		    && strcasecmp(p->parent->name, "media-bay") == 0) {
+			*rp = p;
+			rp = &p->next;
+		} else {
+			*pp = p;
+			pp = &p->next;
+		}
+	}
+	*rp = NULL;
+	*pp = removables;
+
+	for (i = 0, np = atas; i < MAX_HWIFS && np != NULL; np = np->next) {
+		if (np->n_addrs == 0) {
+			printk(KERN_WARNING "ide: no address for device %s\n",
+			       np->full_name);
+			continue;
+		}
+		pmac_ide_regbase[i] = (unsigned long)
+			ioremap(np->addrs[0].address, 0x200);
+		if (np->n_intrs == 0) {
+			printk("ide: no intrs for device %s, using 13\n",
+			       np->full_name);
+			pmac_ide_irq[i] = 13;
+		} else {
+			pmac_ide_irq[i] = np->intrs[0].line;
+		}
+
+		if (np->parent && np->parent->name
+		    && strcasecmp(np->parent->name, "media-bay") == 0) {
+			mb_cd_index = i;
+			mb_cd_base = pmac_ide_regbase[i];
+			mb_cd_irq = pmac_ide_irq[i];
+		}
+
+		++i;
+	}
+
+	pmac_ide_ports_known = 1;
 }
 
 int

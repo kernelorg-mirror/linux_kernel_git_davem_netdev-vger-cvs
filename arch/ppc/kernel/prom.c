@@ -459,7 +459,8 @@ finish_node(struct device_node *np, unsigned long mem_start,
 		ifunc = interpret_pci_props;
 	else if (!strcmp(np->type, "dbdma")
 		|| (ifunc == interpret_dbdma_props
-		    && !strcmp(np->type, "escc")))
+		    && (!strcmp(np->type, "escc")
+			|| !strcmp(np->type, "media-bay"))))
 		ifunc = interpret_dbdma_props;
 	else if (!strcmp(np->type, "mac-io"))
 		ifunc = interpret_macio_props;

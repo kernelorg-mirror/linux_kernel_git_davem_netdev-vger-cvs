@@ -1,5 +1,5 @@
 /*
- * $Id: idle.c,v 1.18 1998/02/04 11:47:43 cort Exp $
+ * $Id: idle.c,v 1.19 1998/02/06 10:17:45 cort Exp $
  *
  * Idle daemon for PowerPC.  Idle daemon will handle any action
  * that needs to be taken when the system becomes idle.
@@ -32,6 +32,9 @@
 #include <asm/smp_lock.h>
 #include <asm/processor.h>
 #include <asm/mmu.h>
+#ifdef CONFIG_PMAC
+#include <asm/mediabay.h>
+#endif
 
 void zero_paged(void);
 void inline power_save(void);
@@ -129,6 +132,11 @@ asmlinkage int sys_idle(void)
 {
 	if(current->pid != 0)
 		return -EPERM;
+
+#ifdef CONFIG_PMAC
+	if (media_bay_present)
+		kernel_thread(media_bay_task, NULL, 0);
+#endif
 
 	idled(NULL);
 	return 0; /* should never execute this but it makes gcc happy -- Cort */
