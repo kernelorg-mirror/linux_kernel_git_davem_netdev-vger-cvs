@@ -1,4 +1,4 @@
-/*  $Id: signal.c,v 1.44 1996-08-08 00:02:04 ecd Exp $
+/*  $Id: signal.c,v 1.45 1996-08-21 23:50:32 ecd Exp $
  *  linux/arch/sparc/kernel/signal.c
  *
  *  Copyright (C) 1991, 1992  Linus Torvalds
@@ -84,9 +84,11 @@ asmlinkage void do_sigreturn(struct pt_regs *regs)
 	synchronize_user_stack();
 
 	/* Check sanity of the user arg. */
-	if(verify_area(VERIFY_READ, scptr, sizeof(struct sigcontext_struct)) ||
+	if(verify_area(VERIFY_READ, scptr, ((unsigned char *)scptr->sigc_spbuf
+					    - (unsigned char *)scptr)) ||
 	   ((((unsigned long) scptr)) & 0x3)) {
-		printk("%s [%d]: do_sigreturn, scptr is invalid at pc<%08lx> scptr<%p>\n",
+		printk("%s [%d]: do_sigreturn, scptr is invalid at "
+		       "pc<%08lx> scptr<%p>\n",
 		       current->comm, current->pid, regs->pc, scptr);
 		do_exit(SIGSEGV);
 	}
