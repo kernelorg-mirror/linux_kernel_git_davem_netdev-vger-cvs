@@ -14,7 +14,8 @@ L_TARGET := pci.a
 # Nasty trick as nobody references pcisyms.o, but we still want it linked.
 ifeq ($(CONFIG_MODULES),y)
 O_TARGET = pci_syms.o
-OX_OBJS  = pcisyms.o pci.o
+OX_OBJS  = pcisyms.o
+O_OBJS   = pci.o
 L_OBJS   := pci_syms.o
 else
 L_OBJS   := pci.o

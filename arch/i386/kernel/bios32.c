@@ -1,7 +1,7 @@
 /*
  * bios32.c - Low-Level PCI Access
  *
- * $Id: bios32.c,v 1.19 1998/02/08 12:32:30 ecd Exp $
+ * $Id: bios32.c,v 1.20 1998/02/12 10:08:20 mj Exp $
  *
  * Sponsored by
  *	iX Multiuser Multitasking Magazine
@@ -125,39 +125,7 @@ int pcibios_present(void)
 int pcibios_read_config_byte (unsigned char bus,
 	unsigned char device_fn, unsigned char where, unsigned char *value)
 {
-	int res;
-
-	res = access_pci->read_config_byte(bus, device_fn, where, value);
-
-#ifdef __SMP__
-/*
- * IOAPICs can take PCI IRQs directly, lets first check the mptable:
- */
-	if (where == PCI_INTERRUPT_LINE) {
-		int irq;
-		char pin;
-
-		/*
-		 * get the PCI IRQ INT _physical pin_ for this device
-		 */
-		access_pci->read_config_byte(bus, device_fn,
-						PCI_INTERRUPT_PIN, &pin);
-		/*
-		 * subtle, PCI pins are numbered starting from 1 ...
-		 */
-		pin--;
-
-		irq = IO_APIC_get_PCI_irq_vector (bus,PCI_SLOT(device_fn),pin);
-		if (irq != -1)
-			*value = (unsigned char) irq;
-
-		printk("PCI->APIC IRQ transform: (B%d,I%d,P%d) -> %d\n",
-			bus,PCI_SLOT(device_fn), pin, irq);
-
-	}
-#endif
-
-	return res;
+	return access_pci->read_config_byte(bus, device_fn, where, value);
 }
 
 int pcibios_read_config_word (unsigned char bus,
@@ -189,6 +157,12 @@ int pcibios_write_config_dword (unsigned char bus,
 {
 	return access_pci->write_config_dword(bus, device_fn, where, value);
 }
+
+static unsigned int pci_probe = ~0;
+
+#define PCI_PROBE_BIOS 1
+#define PCI_PROBE_CONF1 2
+#define PCI_PROBE_CONF2 4
 
 /*
  * Direct access to PCI hardware...
@@ -402,39 +376,43 @@ static struct pci_access pci_direct_conf2 = {
 
 __initfunc(static struct pci_access *pci_check_direct(void))
 {
-    unsigned int tmp;
-    unsigned long flags;
+	unsigned int tmp;
+	unsigned long flags;
 
-    save_flags(flags); cli();
+	save_flags(flags); cli();
 
-    /*
-     * Check if configuration type 1 works.
-     */
-    outb (0x01, 0xCFB);
-    tmp = inl (0xCF8);
-    outl (0x80000000, 0xCF8);
-    if (inl (0xCF8) == 0x80000000) {
-	outl (tmp, 0xCF8);
+	/*
+	 * Check if configuration type 1 works.
+	 */
+	if (pci_probe & PCI_PROBE_CONF1) {
+		outb (0x01, 0xCFB);
+		tmp = inl (0xCF8);
+		outl (0x80000000, 0xCF8);
+		if (inl (0xCF8) == 0x80000000) {
+			outl (tmp, 0xCF8);
+			restore_flags(flags);
+			printk("PCI: Using configuration type 1\n");
+			return &pci_direct_conf1;
+		}
+		outl (tmp, 0xCF8);
+	}
+
+	/*
+	 * Check if configuration type 2 works.
+	 */
+	if (pci_probe & PCI_PROBE_CONF2) {
+		outb (0x00, 0xCFB);
+		outb (0x00, 0xCF8);
+		outb (0x00, 0xCFA);
+		if (inb (0xCF8) == 0x00 && inb (0xCFA) == 0x00) {
+			restore_flags(flags);
+			printk("PCI: Using configuration type 2\n");
+			return &pci_direct_conf2;
+		}
+	}
+
 	restore_flags(flags);
-	printk("PCI: Using configuration type 1\n");
-	return &pci_direct_conf1;
-    }
-    outl (tmp, 0xCF8);
-
-    /*
-     * Check if configuration type 2 works.
-     */
-    outb (0x00, 0xCFB);
-    outb (0x00, 0xCF8);
-    outb (0x00, 0xCFA);
-    if (inb (0xCF8) == 0x00 && inb (0xCFA) == 0x00) {
-	restore_flags(flags);
-	printk("PCI: Using configuration type 2\n");
-	return &pci_direct_conf2;
-    }
-    restore_flags(flags);
-    printk("PCI: PCI hardware not found (i.e., not present or not supported).\n");
-    return NULL;
+	return NULL;
 }
 
 #endif
@@ -444,8 +422,6 @@ __initfunc(static struct pci_access *pci_check_direct(void))
  */
 
 #ifdef CONFIG_PCI_BIOS
-
-static int no_pci_bios = 0;
 
 #define PCIBIOS_PCI_FUNCTION_ID 	0xb1XX
 #define PCIBIOS_PCI_BIOS_PRESENT 	0xb101
@@ -533,7 +509,7 @@ static unsigned long bios32_service(unsigned long service)
 			printk("bios32_service(0x%lx): not present\n", service);
 			return 0;
 		default: /* Shouldn't happen */
-			printk("bios32_service(0x%lx): returned 0x%x, mail drew@colorado.edu\n",
+			printk("bios32_service(0x%lx): returned 0x%x, mail mj@ucw.cz.\n",
 				service, return_code);
 			return 0;
 	}
@@ -576,7 +552,7 @@ __initfunc(static int check_pcibios(void))
 		if (present_status || (signature != PCI_SIGNATURE)) {
 			printk ("PCI: %s: BIOS32 Service Directory says PCI BIOS is present,\n"
 				"	but PCI_BIOS_PRESENT subfunction fails with present status of 0x%x\n"
-				"	and signature of 0x%08lx (%c%c%c%c).  Mail drew@Colorado.EDU\n",
+				"	and signature of 0x%08lx (%c%c%c%c).  Mail mj@ucw.cz.\n",
 				(signature == PCI_SIGNATURE) ?  "WARNING" : "ERROR",
 				present_status, signature,
 				(char) (signature >>  0), (char) (signature >>  8),
@@ -803,9 +779,6 @@ __initfunc(static struct pci_access *pci_find_bios(void))
 	unsigned char sum;
 	int i, length;
 
-	if (no_pci_bios)
-		return pci_check_direct();
-
 	/*
 	 * Follow the standard procedure for locating the BIOS32 Service
 	 * directory by scanning the permissible address range from
@@ -826,18 +799,14 @@ __initfunc(static struct pci_access *pci_find_bios(void))
 		if (sum != 0)
 			continue;
 		if (check->fields.revision != 0) {
-			printk("PCI: unsupported BIOS32 revision %d at 0x%p, mail drew@colorado.edu\n",
+			printk("PCI: unsupported BIOS32 revision %d at 0x%p, mail mj@ucw.cz\n",
 				check->fields.revision, check);
 			continue;
 		}
 		printk ("PCI: BIOS32 Service Directory structure at 0x%p\n", check);
 		if (check->fields.entry >= 0x100000) {
-#ifdef CONFIG_PCI_DIRECT
-			printk("PCI: BIOS32 entry in high memory, trying direct PCI access.\n");
-			return pci_check_direct();
-#else
 			printk("PCI: BIOS32 entry in high memory, cannot use.\n");
-#endif
+			return NULL;
 		} else {
 			bios32_entry = check->fields.entry;
 			printk ("PCI: BIOS32 Service Directory entry at 0x%lx\n", bios32_entry);
@@ -848,18 +817,42 @@ __initfunc(static struct pci_access *pci_find_bios(void))
 		break;	/* Hopefully more than one BIOS32 cannot happen... */
 	}
 
+	/*
+	 * If we were told to use the PCI BIOS and it's not present, avoid
+	 * touching the hardware.
+	 */
+	pci_probe = 0;
 	return NULL;
 }
 
 #endif
 
 /*
- * No fixup function used.
+ * Recalculate IRQ's of all PCI devices in the system in case we use the IO APIC.
  */
 
 __initfunc(unsigned long pcibios_fixup(unsigned long mem_start, unsigned long mem_end))
 {
-    return mem_start;
+#ifdef __SMP__
+	struct pci_dev *dev;
+	unsigned char pin;
+	int irq;
+
+	for(dev = pci_devices; dev; dev=dev->next) {
+		pci_read_config_byte(dev, PCI_INTERRUPT_PIN, &pin);
+		if (!pin)
+			continue;
+		pin--;		/* interrupt pins are numbered starting from 1 */
+		irq = IO_APIC_get_PCI_irq_vector (dev->bus, PCI_SLOT(dev->devfn), pin);
+		if (irq == -1)
+			continue;
+		printk("PCI->APIC IRQ transform: (B%d,I%d,P%d) -> %d\n",
+			dev->bus, PCI_SLOT(dev->devfn), pin, irq);
+		dev->irq = irq;
+	}
+#endif
+
+	return mem_start;
 }
 
 /*
@@ -871,13 +864,12 @@ __initfunc(unsigned long pcibios_init(unsigned long memory_start, unsigned long 
 	struct pci_access *a = NULL;
 
 #ifdef CONFIG_PCI_BIOS
-	a = pci_find_bios();
-#else
-#ifdef CONFIG_PCI_DIRECT
-	a = pci_check_direct();
-#else
-#error "You need to set CONFIG_PCI_BIOS or CONFIG_PCI_DIRECT if you want PCI support."
+	if (pci_probe & PCI_PROBE_BIOS)
+		a = pci_find_bios();
 #endif
+#ifdef CONFIG_PCI_DIRECT
+	if (!a && (pci_probe & (PCI_PROBE_CONF1 | PCI_PROBE_CONF2)))
+		a = pci_check_direct();
 #endif
 	if (a)
 		access_pci = a;
@@ -885,11 +877,34 @@ __initfunc(unsigned long pcibios_init(unsigned long memory_start, unsigned long 
 	return memory_start;
 }
 
+#if !defined(CONFIG_PCI_BIOS) && !defined(CONFIG_PCI_DIRECT)
+#error PCI configured with neither PCI BIOS or PCI direct access support.
+#endif
+
 __initfunc(char *pcibios_setup(char *str))
 {
-	if (!strncmp(str, "nobios", 6)) {
-		no_pci_bios = 1;
-		str += 6;
+	if (!strncmp(str, "off", 3)) {
+		pci_probe = 0;
+		return str+3;
 	}
+#ifdef CONFIG_PCI_BIOS
+	else if (!strncmp(str, "bios", 4)) {
+		pci_probe = PCI_PROBE_BIOS;
+		return str+4;
+	} else if (!strncmp(str, "nobios", 6)) {
+		pci_probe &= ~PCI_PROBE_BIOS;
+		return str+6;
+	}
+#endif
+#ifdef CONFIG_PCI_DIRECT
+	else if (!strncmp(str, "conf1", 5)) {
+		pci_probe = PCI_PROBE_CONF1;
+		return str+5;
+	}
+	else if (!strncmp(str, "conf2", 5)) {
+		pci_probe = PCI_PROBE_CONF2;
+		return str+5;
+	}
+#endif
 	return str;
 }

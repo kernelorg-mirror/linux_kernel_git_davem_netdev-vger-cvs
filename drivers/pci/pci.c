@@ -1,5 +1,5 @@
 /*
- *	$Id: pci.c,v 1.62 1998/02/09 07:46:11 ecd Exp $
+ *	$Id: pci.c,v 1.63 1998/02/12 10:09:07 mj Exp $
  *
  *	PCI Bus Services
  *
@@ -341,7 +341,7 @@ __initfunc(unsigned long pci_init (unsigned long mem_start, unsigned long mem_en
 		return mem_start;
 	}
 
-	printk("Probing PCI hardware.\n");
+	printk("PCI: Probing PCI hardware.\n");
 
 	memset(&pci_root, 0, sizeof(pci_root));
 	pci_root.subordinate = pci_scan_bus(&pci_root, &mem_start);
@@ -361,5 +361,5 @@ __initfunc(void pci_setup (char *str, int *ints))
 {
 	str = pcibios_setup(str);
 	if (*str)
-		printk(KERN_ERR "PCI: Unknown option `%s'\n", *str);
+		printk(KERN_ERR "PCI: Unknown option `%s'\n", str);
 }
