@@ -65,14 +65,12 @@ zImage.initrd: zvmlinux.initrd mkprep
 	./mkprep -pbp zvmlinux.initrd zImage.initrd
 
 vmlinux.gz: $(TOPDIR)/vmlinux
-	#dd bs=64k skip=1 if=$(TOPDIR)/vmlinux | gzip -vf9 - > vmlinux.gz
 	../coffboot/elfextract $(TOPDIR)/vmlinux | gzip -vf9 - > vmlinux.gz
 
 # just here to match coffboot/Makefile
 vmlinux.coff:
 
 vmlinux.coff.initrd:
-
 
 zvmlinux.initrd: zvmlinux
 	$(OBJCOPY) $(OBJCOPY_ARGS) --add-section=initrd=ramdisk.image.gz \
