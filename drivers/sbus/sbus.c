@@ -184,7 +184,7 @@ no_regs:
 extern unsigned long sun_console_init(unsigned long);
 extern unsigned long iommu_init(int iommu_node, unsigned long memstart,
 				unsigned long memend, struct linux_sbus *sbus);
-extern unsigned long iounit_init(int iounit_node, unsigned long memstart,
+extern unsigned long iounit_init(int sbi_node, int iounit_node, unsigned long memstart,
 				unsigned long memend, struct linux_sbus *sbus);
 #ifdef CONFIG_SUN_OPENPROMIO
 extern int openprom_init(void);
@@ -254,7 +254,7 @@ sbus_init(unsigned long memory_start, unsigned long memory_end))
 	memory_start = ((memory_start + 7) & (~7));
 
 	topnd = prom_getchild(prom_root_node);
-
+	
 	/* Finding the first sbus is a special case... */
 	iommund = 0;
 	if(sparc_cpu_model == sun4u) {
@@ -311,7 +311,7 @@ sbus_init(unsigned long memory_start, unsigned long memory_end))
 						  sbus);
 #ifndef __sparc_v9__						  
 		else if (sparc_cpu_model == sun4d)
-			memory_start = iounit_init(this_sbus, 
+			memory_start = iounit_init(this_sbus, iommund,
 						   memory_start, memory_end,
 						   sbus);
 #endif						   

@@ -1,4 +1,4 @@
-/* $Id: io-unit.c,v 1.3 1997-11-21 17:31:32 jj Exp $
+/* $Id: io-unit.c,v 1.4 1997-11-28 14:23:44 jj Exp $
  * io-unit.c:  IO-UNIT specific routines for memory management.
  *
  * Copyright (C) 1997 Jakub Jelinek    (jj@sunsite.mff.cuni.cz)
@@ -23,7 +23,7 @@ unsigned long sun4d_dma_base;
 unsigned long sun4d_dma_vbase;
 unsigned long sun4d_dma_size;
 __initfunc(unsigned long
-iounit_init(int sbi_node, unsigned long memory_start,
+iounit_init(int sbi_node, int io_node, unsigned long memory_start,
 	    unsigned long memory_end, struct linux_sbus *sbus))
 {
 	iopte_t *xpt, *xptend;
@@ -37,6 +37,7 @@ iounit_init(int sbi_node, unsigned long memory_start,
 
 	prom_getproperty(sbi_node, "reg", (void *) iommu_promregs,
 			 sizeof(iommu_promregs));
+	prom_apply_generic_ranges(io_node, 0, iommu_promregs, 3);
 	xpt = (iopte_t *)
 		sparc_alloc_io(iommu_promregs[2].phys_addr, 0, (PAGE_SIZE * 16),
 			       "XPT", iommu_promregs[2].which_io, 0x0);
@@ -50,9 +51,10 @@ iounit_init(int sbi_node, unsigned long memory_start,
 	for (xptend = xpt + (sun4d_dma_size >> PAGE_SHIFT);
 	     xpt < xptend; paddr++)
 		*xpt++ = MKIOPTE(paddr);
-	
-	memset(xpt, 0, 16 * PAGE_SIZE - ((long)xpt - (long)iounit->page_table));
-
+	for (xptend = iounit->page_table + (16 * PAGE_SIZE) / sizeof(iopte_t);
+	     xpt < xptend;)
+	     	*xpt++ = 0;
+	     	
 	return memory_start;
 }
 
@@ -64,7 +66,7 @@ static __u32 iounit_get_scsi_one(char *vaddr, unsigned long len, struct linux_sb
 	    (((unsigned long) vaddr) & PAGE_MASK) + len > sun4d_dma_vbase + sun4d_dma_size)
 			panic("Using non-DMA memory for iounit_get_scsi_one");
 #endif	
-	return (__u32)(sun4d_dma_base + (long)mmu_v2p(vaddr));
+	return (__u32)(sun4d_dma_base + mmu_v2p((long)vaddr));
 }
 
 static void iounit_get_scsi_sgl(struct mmu_sglist *sg, int sz, struct linux_sbus *sbus)
@@ -76,7 +78,7 @@ static void iounit_get_scsi_sgl(struct mmu_sglist *sg, int sz, struct linux_sbus
 		if (page < sun4d_dma_vbase || page + sg[sz].len > sun4d_dma_vbase + sun4d_dma_size)
 			panic("Using non-DMA memory for iounit_get_scsi_sgl");
 #endif	
-		sg[sz].dvma_addr = (__u32) (sun4d_dma_base + (long)mmu_v2p(sg[sz].addr));;
+		sg[sz].dvma_addr = (__u32) (sun4d_dma_base + mmu_v2p((long)sg[sz].addr));;
 	}
 }
 

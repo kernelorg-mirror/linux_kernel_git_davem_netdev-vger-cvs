@@ -1,4 +1,4 @@
-/* $Id: srmmu.c,v 1.155 1997-11-21 17:31:34 jj Exp $
+/* $Id: srmmu.c,v 1.156 1997-11-28 14:23:42 jj Exp $
  * srmmu.c:  SRMMU specific routines for memory management.
  *
  * Copyright (C) 1995 David S. Miller  (davem@caip.rutgers.edu)
@@ -46,6 +46,10 @@ int vac_line_size;
 int vac_badbits;
 
 extern unsigned long sparc_iobase_vaddr;
+
+extern unsigned long sun4d_dma_base;
+extern unsigned long sun4d_dma_size;
+extern unsigned long sun4d_dma_vbase;
 
 #ifdef __SMP__
 #define FLUSH_BEGIN(mm)
@@ -178,36 +182,9 @@ __initfunc(void srmmu_frob_mem_map(unsigned long start_mem))
 		}
 	}
 	if (sparc_cpu_model == sun4d) {
-		extern unsigned long sun4d_dma_base;
-		extern unsigned long sun4d_dma_size;
-		extern unsigned long sun4d_dma_vbase;
-		int j = -1;
-		
-		sun4d_dma_vbase = 0;
-		sun4d_dma_size = IOUNIT_DMA_SIZE - IOUNIT_DVMA_SIZE;
-		for (i = 0; srmmu_map[i].size; i++) {
-			bank_start = srmmu_map[i].vbase;
-			bank_end = bank_start + srmmu_map[i].size;
-			if (bank_start <= KERNBASE && bank_end > KERNBASE)
-				j = i;
-			else if (srmmu_map[i].size >= sun4d_dma_size) {
-				sun4d_dma_vbase = srmmu_map[i].vbase;
-				break;
-			}
-		}
-		if (!sun4d_dma_vbase && j != -1) {
-			if (srmmu_map[j].size >= sun4d_dma_size + 0x1000000)
-				sun4d_dma_vbase = srmmu_map[j].vbase + 0x1000000;
-			else {
-				sun4d_dma_vbase = srmmu_map[j].vbase;
-				if (srmmu_map[j].size < sun4d_dma_size)
-					sun4d_dma_size = srmmu_map[j].size;
-			}
-		}
 		for (addr = PAGE_OFFSET; MAP_NR(addr) < max_mapnr; addr += PAGE_SIZE)
 			if (addr < sun4d_dma_vbase || addr >= sun4d_dma_vbase + sun4d_dma_size)
 				clear_bit(PG_DMA, &mem_map[MAP_NR(addr)].flags);
-		sun4d_dma_base = IOUNIT_DMA_BASE - srmmu_v2p(sun4d_dma_vbase);
 	}
 }
 
@@ -1214,10 +1191,12 @@ static void cypress_flush_chunk(unsigned long chunk)
 	cypress_flush_page_to_ram(chunk);
 }
 
+#if NOTUSED
 /* Cypress is also IO cache coherent. */
 static void cypress_flush_page_for_dma(unsigned long page)
 {
 }
+#endif
 
 /* Cypress has unified L2 VIPT, from which both instructions and data
  * are stored.  It does not have an onboard icache of any sort, therefore
@@ -1942,6 +1921,34 @@ check_and_return:
 		mmu_p2v = srmmu_c_p2v;
 		if (flush_chunk == viking_flush_chunk)
 			flush_chunk = viking_c_flush_chunk;
+	}
+	
+	if (sparc_cpu_model == sun4d) {
+		int i, j = -1;
+		unsigned long bank_start, bank_end;
+		
+		sun4d_dma_vbase = 0;
+		sun4d_dma_size = IOUNIT_DMA_SIZE - IOUNIT_DVMA_SIZE;
+		for (i = 0; srmmu_map[i].size; i++) {
+			bank_start = srmmu_map[i].vbase;
+			bank_end = bank_start + srmmu_map[i].size;
+			if (bank_start <= KERNBASE && bank_end > KERNBASE)
+				j = i;
+			else if (srmmu_map[i].size >= sun4d_dma_size) {
+				sun4d_dma_vbase = srmmu_map[i].vbase;
+				break;
+			}
+		}
+		if (!sun4d_dma_vbase && j != -1) {
+			if (srmmu_map[j].size >= sun4d_dma_size + 0x1000000)
+				sun4d_dma_vbase = srmmu_map[j].vbase + 0x1000000;
+			else {
+				sun4d_dma_vbase = srmmu_map[j].vbase;
+				if (srmmu_map[j].size < sun4d_dma_size)
+					sun4d_dma_size = srmmu_map[j].size;
+			}
+		}
+		sun4d_dma_base = IOUNIT_DMA_BASE - srmmu_v2p(sun4d_dma_vbase);
 	}
 
 	return; /* SUCCESS! */
