@@ -5,7 +5,7 @@
  *
  *		Implementation of the Transmission Control Protocol(TCP).
  *
- * Version:	$Id: tcp.c,v 1.186 2001-02-02 08:41:20 davem Exp $
+ * Version:	$Id: tcp.c,v 1.187 2001-02-07 07:30:43 davem Exp $
  *
  * Authors:	Ross Biro, <bir7@leland.Stanford.Edu>
  *		Fred N. van Kempen, <waltje@uWalt.NL.Mugnet.ORG>
@@ -1223,10 +1223,27 @@ int tcp_sendmsg(struct sock *sk, struct msghdr *msg, int size)
 			if (copy > (PAGE_SIZE - off))
 				copy = (PAGE_SIZE - off);
 
+#if 1
+			/* Some x86 implementations have some "issues"
+			 * with memcpy to non-8byte aligned addresses.
+			 *
+			 * This temporary hack will eliminate this
+			 * from the profiles so we can better understand
+			 * other potential performance issues of the zerocopy
+			 * code. -DaveM
+			 */
+			err = 0;
+			(void) csum_and_copy_from_user(from,
+						       page_address(page) + off,
+						       copy, 0, &err);
+			if (err)
+				goto out_err;
+#else
 			err = -EFAULT;
 			if (copy_from_user(page_address(page) + off,
 					   from, copy))
 				goto out_err;
+#endif
 
 			from += copy;
 			seglen -= copy;
