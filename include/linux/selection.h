@@ -183,12 +183,12 @@ static inline unsigned short scr_readw(unsigned short * addr)
 static inline void scr_writew(unsigned short val, unsigned short *addr)
 {
 	/* simply store the value in the "shadow screen" memory */
-	*addr = cpu_to_le16(val);
+	*addr = val;
 }
 
 static inline unsigned short scr_readw(unsigned short * addr)
 {
-	return le16_to_cpu(*addr);
+	return *addr;
 }
 
 #elif defined(CONFIG_VGA_CONSOLE)

@@ -1553,7 +1553,7 @@ static int do_con_write(struct tty_struct * tty, int from_user,
 	}
 
 	disable_bh(CONSOLE_BH);
-	while (!tty->stopped &&	count) {
+	while (count) {
 		enable_bh(CONSOLE_BH);
 		if (from_user)
 			__get_user(c, buf);
@@ -1906,11 +1906,12 @@ static int do_con_write(struct tty_struct * tty, int from_user,
 						set_cursor(currcons);
 						continue;
 					case 'n':
-						if (!ques)
+						if (!ques) {
 							if (par[0] == 5)
 								status_report(tty);
 							else if (par[0] == 6)
 								cursor_report(currcons,tty);
+						}
 						continue;
 				}
 				if (ques) {
@@ -2213,7 +2214,7 @@ void vt_console_print(struct console *co, const char * b, unsigned count)
 
 static kdev_t vt_console_device(struct console *c)
 {
-	return MKDEV(TTY_MAJOR, c->index > 0 ? c->index : fg_console + 1);
+	return MKDEV(TTY_MAJOR, c->index ? c->index : fg_console + 1);
 }
 
 extern int keyboard_wait_for_keypress(struct console *);
