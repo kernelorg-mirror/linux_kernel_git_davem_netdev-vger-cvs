@@ -112,16 +112,6 @@ handle_reg_access(struct pt_regs *regs, unsigned long pc, unsigned long npc,
 }
 
 void
-handle_iacc_error(struct pt_regs *regs, unsigned long pc, unsigned long npc,
-		       unsigned long psr)
-{
-	printk("Instruction Access Error at PC %08lx NPC %08lx PSR %08lx\n",
-	       pc, npc, psr);
-	halt();
-	return;
-}
-
-void
 handle_cp_disabled(struct pt_regs *regs, unsigned long pc, unsigned long npc,
 		       unsigned long psr)
 {
@@ -152,50 +142,10 @@ handle_cp_exception(struct pt_regs *regs, unsigned long pc, unsigned long npc,
 }
 
 void
-handle_dacc_error(struct pt_regs *regs, unsigned long pc, unsigned long npc,
-		       unsigned long psr)
-{
-	printk("Data Access Error at PC %08lx NPC %08lx PSR %08lx\n",
-	       pc, npc, psr);
-	halt();
-	return;
-}
-
-void
 handle_hw_divzero(struct pt_regs *regs, unsigned long pc, unsigned long npc,
 		       unsigned long psr)
 {
 	printk("Divide By Zero Exception at PC %08lx NPC %08lx PSR %08lx\n",
-	       pc, npc, psr);
-	halt();
-	return;
-}
-
-void
-handle_dstore_error(struct pt_regs *regs, unsigned long pc, unsigned long npc,
-		       unsigned long psr)
-{
-	printk("Data Store Error at PC %08lx NPC %08lx PSR %08lx\n",
-	       pc, npc, psr);
-	halt();
-	return;
-}
-
-void
-handle_dacc_mmu_miss(struct pt_regs *regs, unsigned long pc, unsigned long npc,
-		       unsigned long psr)
-{
-	printk("Data Access MMU-Miss Exception at PC %08lx NPC %08lx PSR %08lx\n",
-	       pc, npc, psr);
-	halt();
-	return;
-}
-
-void
-handle_iacc_mmu_miss(struct pt_regs *regs, unsigned long pc, unsigned long npc,
-		       unsigned long psr)
-{
-	printk("Instruction Access MMU-Miss Exception at PC %08lx NPC %08lx PSR %08lx\n",
 	       pc, npc, psr);
 	halt();
 	return;
