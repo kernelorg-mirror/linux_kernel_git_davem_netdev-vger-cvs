@@ -14,7 +14,7 @@ bool 'QoS support' CONFIG_NET_QOS
 if [ "$CONFIG_NET_QOS" = "y" ]; then
     bool 'Rate estimator' CONFIG_NET_ESTIMATOR
 fi
-if [ "$CONFIG_IP_MLUTIPLE_TABLES" = "y" ]; then
+if [ "$CONFIG_IP_MULTIPLE_TABLES" = "y" ]; then
   bool 'Packet classifier API' CONFIG_NET_CLS
 fi
 if [ "$CONFIG_NET_CLS" = "y" ]; then
