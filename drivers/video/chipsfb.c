@@ -321,16 +321,8 @@ static void do_install_cmap(int con, struct fb_info *info)
 }
 
 #ifdef CONFIG_FB_COMPAT_XPMAC
-
 /* from drivers/macintosh/pmac-cons.h */
 #define VMODE_800_600_60	10	/* 800x600, 60Hz */
-
-extern struct vc_mode display_info;
-extern struct fb_info *console_fb_info;
-extern int (*console_setmode_ptr)(struct vc_mode *, int);
-extern int (*console_set_cmap_ptr)(struct fb_cmap *, int, int,
-				   struct fb_info *);
-static int chips_console_setmode(struct vc_mode *, int);
 #endif /* CONFIG_FB_COMPAT_XPMAC */
 
 static void chips_set_bitdepth(struct fb_info_chips *p, struct display* disp, int con, int bpp)
@@ -471,8 +463,6 @@ __initfunc(static void init_chips(struct fb_info_chips *p))
 		display_info.cmap_data_address = p->chips_io_phys + 0x3c9;
 		display_info.disp_reg_address = p->chips_base_phys + 0xc00000;
 		console_fb_info = &p->info;
-	    console_setmode_ptr = chips_console_setmode;
-		console_set_cmap_ptr = chips_set_cmap;
 	}
 #endif /* CONFIG_FB_COMPAT_XPMAC */
 
@@ -564,45 +554,3 @@ chips_sleep_notify(struct notifier_block *this, unsigned long code, void *x)
 	return NOTIFY_DONE;
 }
 #endif /* CONFIG_PMAC_PBOOK */
-
-#ifdef CONFIG_FB_COMPAT_XPMAC
-
-    /*
-     *  Backward compatibility mode for Xpmac
-     *
-     *  This should move to offb.c once this driver supports arbitrary video
-     *  modes
-     */
-
-static int chips_console_setmode(struct vc_mode *mode, int doit)
-{
- 	struct fb_info_chips *p = all_chips;	/* assuming PowerBook 3400, with only one display */
-    int bit_depth;
-	struct display* disp = (currcon >= 0)? &fb_display[currcon]: &p->disp;
-
-    if (!p)
-    	return -EINVAL;
-
-    if (mode->mode != VMODE_800_600_60)
-	return -EINVAL;
-
-    switch (mode->depth) {
-	case 16:
-	    bit_depth = 16;
-	    break;
-	case 8:
-	case 0:			/* (default) */
-	    bit_depth = 8;
-	    break;
-	default:
-	    return -EINVAL;
-    }
-
-    if (doit && bit_depth != disp->var.bits_per_pixel)
-    	chips_set_bitdepth(p, disp, currcon, bit_depth);
-    
-    return 0;
-}
-
-#endif /* CONFIG_FB_COMPAT_XPMAC */
-

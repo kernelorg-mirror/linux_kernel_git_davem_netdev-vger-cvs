@@ -33,9 +33,20 @@ struct vc_mode {
 #ifdef __KERNEL__
 extern int console_getmode(struct vc_mode *);
 extern int console_setmode(struct vc_mode *, int);
-extern int console_setcmap(int, unsigned char *,
-			   unsigned char *, unsigned char *);
+extern int console_setcmap(int, unsigned char *, unsigned char *,
+			   unsigned char *);
 extern int console_powermode(int);
+extern struct vc_mode display_info;
+extern struct fb_info *console_fb_info;
+
+struct fb_var_screeninfo;
+extern int mac_vmode_to_var(int, int, struct fb_var_screeninfo *);
+extern int mac_var_to_vmode(const struct fb_var_screeninfo *, int *, int *);
+extern int mac_map_monitor_sense(int);
+
+#define VMODE_NVRAM	0
+#define VMODE_MAX	20
+#define CMODE_NVRAM	-1
 #endif
 
 #endif /* _LINUX_VC_IOCTL_H */
