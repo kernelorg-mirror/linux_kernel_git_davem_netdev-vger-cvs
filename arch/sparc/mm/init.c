@@ -1,4 +1,4 @@
-/*  $Id: init.c,v 1.92 2000-08-30 00:36:26 davem Exp $
+/*  $Id: init.c,v 1.93 2000-08-31 11:40:55 anton Exp $
  *  linux/arch/sparc/mm/init.c
  *
  *  Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -581,6 +581,6 @@ void flush_page_to_ram(struct page *page)
 {
 	unsigned long vaddr;
 	vaddr = kmap(page);
-	__flush_page_to_ram(page_address(page));
+	__flush_page_to_ram((unsigned long)page_address(page));
 	kunmap(page);
 }
