@@ -56,6 +56,8 @@ M_OBJS   :=
 
 ifeq ($(ARCH),sparc64)
 
+ifeq ($(CONFIG_PCI),y)
+
 O_OBJS += su.o pcikbd.o
 
 ifeq ($(CONFIG_SAB82532),y)
@@ -65,6 +67,8 @@ else
   M_OBJS += sab82532.o
   endif
 endif
+
+endif # eq($(CONFIG_PCI,y)
 
 ifeq ($(CONFIG_OBP_FLASH),y)
 O_OBJS += flash.o

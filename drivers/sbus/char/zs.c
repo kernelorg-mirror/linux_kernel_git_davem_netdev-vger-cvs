@@ -1,4 +1,4 @@
-/* $Id: zs.c,v 1.10 1997-12-18 02:43:57 ecd Exp $
+/* $Id: zs.c,v 1.11 1997-12-18 13:49:13 jj Exp $
  * zs.c: Zilog serial port driver for the Sparc.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -67,8 +67,10 @@ int zilog_irq;
 struct tty_struct *zs_ttys;
 
 /* Console hooks... */
+#ifdef CONFIG_SERIAL_CONSOLE
 static struct console zs_console;
 static long zs_console_init(long kmem_start, long kmem_end);
+#endif
 
 static unsigned char kgdb_regs[16] = {
 	0, 0, 0,                     /* write 0, 1, 2 */
@@ -129,7 +131,7 @@ static int serial_refcount;
 #define _INLINE_ inline
 
 int zs_init(void);
-void zs_kgdb_hook(int);
+static void zs_kgdb_hook(int);
 
 static void change_speed(struct sun_serial *info);
 
@@ -1817,7 +1819,7 @@ int zs_open(struct tty_struct *tty, struct file * filp)
 
 static void show_serial_version(void)
 {
-	char *revision = "$Revision: 1.10 $";
+	char *revision = "$Revision: 1.11 $";
 	char *version, *p;
 
 	version = strchr(revision, ' ');
@@ -1956,7 +1958,7 @@ static struct sun_zslayout *get_zs(int chip)
 				if (board == (chip >> 1)) {
 					node = prom_getchild(tmpnode);
 					if (node && (node = prom_searchsiblings(node, "bootbus"))) {
-						zsnode = node;
+						zsnode = prom_getchild(node);
 						break;
 					}
 				}
@@ -2047,16 +2049,17 @@ void zs_change_mouse_baud(int newbaud)
 __initfunc(int zs_probe (unsigned long *memory_start))
 {
 	char *p;
-	int node, chip, channel;
+	int node;
 	int i;
 
 	if(sparc_cpu_model == sun4)
 		goto no_probe;
 
+	NUM_SERIAL = 0;
+	
 	node = prom_getchild(prom_root_node);
 	if (sparc_cpu_model == sun4d) {
 		node = prom_searchsiblings(node, "boards");
-		NUM_SERIAL = 0;
 		if (!node)
 			panic ("Cannot find out count of boards");
 		else
@@ -2089,18 +2092,15 @@ __initfunc(int zs_probe (unsigned long *memory_start))
 		node = prom_searchsiblings(node, "obio");
 		if(node)
 			node = prom_getchild(node);
+		NUM_SERIAL = 2;
 		goto no_probe;
 	}
 
-#if 1
-	prom_printf("zs_probe(): Look for zs node... ");
-#endif
 	node = prom_searchsiblings(node, "zs");
-#if 1
-	prom_printf("got(%d)\n", node);
-#endif
 	if (!node)
 		return -ENODEV;
+		
+	NUM_SERIAL = 2;
 
 no_probe:
 	p = (char *)((*memory_start + 7) & ~7);
@@ -2123,6 +2123,38 @@ no_probe:
 	memset (p, 0, i);
 	*memory_start = (((unsigned long)p) + i + 7) & ~7;
 
+	/* Fill in rs_ops struct... */
+	sunserial_setinitfunc(memory_start, zs_init);
+#ifdef CONFIG_SERIAL_CONSOLE
+	rs_ops.serial_console_init = zs_console_init;
+#endif
+	rs_ops.rs_kgdb_hook = zs_kgdb_hook;
+	rs_ops.rs_change_mouse_baud = zs_change_mouse_baud;
+
+	sunkbd_setinitfunc(memory_start, sun_kbd_init);
+	kbd_ops.compute_shiftstate = sun_compute_shiftstate;
+	kbd_ops.setledstate = sun_setledstate;
+	kbd_ops.getledstate = sun_getledstate;
+	kbd_ops.setkeycode = sun_setkeycode;
+	kbd_ops.getkeycode = sun_getkeycode;
+#ifdef CONFIG_PCI
+	sunkbd_install_keymaps(memory_start, sun_key_maps, sun_keymap_count,
+			       sun_func_buf, sun_func_table,
+			       sun_funcbufsize, sun_funcbufleft,
+			       sun_accent_table, sun_accent_table_size);
+#endif
+	return 0;
+}
+
+__initfunc(void zs_prepare(void))
+{
+	int channel, chip;
+	unsigned long flags;
+
+	if (!NUM_SERIAL) return;
+	
+	save_and_cli(flags);
+	
 	/* Set up our interrupt linked list */
 	zs_chain = &zs_soft[0];
 	for(channel = 0; channel < NUM_CHANNELS - 1; channel++) {
@@ -2164,26 +2196,8 @@ no_probe:
 		zs_soft[channel].cons_mouse = 0;
 		zs_soft[channel].channelA = 0;
 	}
-
-	/* Fill in rs_ops struct... */
-	sunserial_setinitfunc(memory_start, zs_init);
-	rs_ops.serial_console_init = zs_console_init;
-	rs_ops.rs_kgdb_hook = zs_kgdb_hook;
-	rs_ops.rs_change_mouse_baud = zs_change_mouse_baud;
-
-	sunkbd_setinitfunc(memory_start, sun_kbd_init);
-	kbd_ops.compute_shiftstate = sun_compute_shiftstate;
-	kbd_ops.setledstate = sun_setledstate;
-	kbd_ops.getledstate = sun_getledstate;
-	kbd_ops.setkeycode = sun_setkeycode;
-	kbd_ops.getkeycode = sun_getkeycode;
-#ifdef CONFIG_PCI
-	sunkbd_install_keymaps(memory_start, sun_key_maps, sun_keymap_count,
-			       sun_func_buf, sun_func_table,
-			       sun_funcbufsize, sun_funcbufleft,
-			       sun_accent_table, sun_accent_table_size);
-#endif
-	return 0;
+	
+	restore_flags(flags);
 }
 
 __initfunc(int zs_init(void))
@@ -2500,8 +2514,8 @@ __initfunc(int zs_init(void))
  * for /dev/ttyb which is determined in setup_arch() from the
  * boot command line flags.
  */
-void
-zs_kgdb_hook(int tty_num)
+__initfunc(static void
+zs_kgdb_hook(int tty_num))
 {
 	int chip = 0;
 
@@ -2607,8 +2621,8 @@ static kdev_t zs_console_device(struct console *con)
 	return MKDEV(TTY_MAJOR, 64 + con->index);
 }
 
-static int
-zs_console_setup(struct console *con, char *options)
+__initfunc(static int
+zs_console_setup(struct console *con, char *options))
 {
 	struct sun_serial *info;
 	int i, brg, baud;
@@ -2689,8 +2703,8 @@ static struct console zs_console = {
 	NULL
 };
 
-static long
-zs_console_init(long kmem_start, long kmem_end)
+__initfunc(static long
+zs_console_init(long kmem_start, long kmem_end))
 {
 	extern int con_is_present(void);
 

@@ -1,4 +1,4 @@
-/* $Id: sunserial.c,v 1.54 1997-12-18 02:43:52 ecd Exp $
+/* $Id: sunserial.c,v 1.55 1997-12-18 13:49:16 jj Exp $
  * serial.c: Serial port driver infrastructure for the Sparc.
  *
  * Copyright (C) 1997  Eddie C. Dost  (ecd@skynet.be)
@@ -20,13 +20,14 @@
 
 int serial_console;
 
-static long
-nop_serial_console_init(long kmem_start, long kmem_end)
+__initfunc(static long
+nop_serial_console_init(long kmem_start, long kmem_end))
 {
 	return kmem_start;
 }
 
-static void nop_rs_kgdb_hook(int channel)
+__initfunc(static void
+nop_rs_kgdb_hook(int channel))
 {
 	printk("Oops: %s called\n", __FUNCTION__);
 }
@@ -64,7 +65,8 @@ int rs_init(void)
 	return err;
 }
 
-void rs_kgdb_hook(int channel)
+__initfunc(void
+rs_kgdb_hook(int channel))
 {
 	rs_ops.rs_kgdb_hook(channel);
 }
@@ -82,8 +84,8 @@ __initfunc(static void sun_serial_finish_init(void))
 	printk(buffer);
 }
 
-long
-serial_console_init(long kmem_start, long kmem_end)
+__initfunc(long
+serial_console_init(long kmem_start, long kmem_end))
 {
 	kmem_start = rs_ops.serial_console_init(kmem_start, kmem_end);
 	sun_serial_finish_init();
@@ -364,13 +366,13 @@ extern int zs_probe(unsigned long *);
 #ifdef CONFIG_SAB82532
 extern int sab82532_probe(unsigned long *);
 #endif
-#ifdef __sparc_v9__
+#ifdef CONFIG_PCI
 extern int ps2kbd_probe(unsigned long *);
 extern int su_probe(unsigned long *);
 #endif
 
-unsigned long
-sun_serial_setup(unsigned long memory_start)
+__initfunc(unsigned long
+sun_serial_setup(unsigned long memory_start))
 {
 	int ret = -ENODEV;
 
@@ -382,7 +384,7 @@ sun_serial_setup(unsigned long memory_start)
 #ifdef CONFIG_SAB82532
 	ret = sab82532_probe(&memory_start);
 #endif
-#ifdef __sparc_v9__
+#ifdef CONFIG_PCI
 	/*
 	 * Keyboard serial devices.
 	 *
