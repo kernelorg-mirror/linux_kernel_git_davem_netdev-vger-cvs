@@ -33,7 +33,6 @@ struct hw_interrupt_type open_pic = {
 	" OpenPIC  ",
 	NULL,
 	NULL,
-	NULL,
 	openpic_enable_irq,
 	openpic_disable_irq,
 	0,

@@ -102,7 +102,6 @@ struct hw_interrupt_type pmac_pic = {
         " PMAC-PIC ",
         NULL,
         NULL,
-        NULL,
         pmac_unmask_irq,
         pmac_mask_irq,
         pmac_mask_and_ack_irq,
@@ -111,7 +110,6 @@ struct hw_interrupt_type pmac_pic = {
 
 struct hw_interrupt_type gatwick_pic = {
 	" GATWICK  ",
-	NULL,
 	NULL,
 	NULL,
 	pmac_unmask_irq,

@@ -41,7 +41,6 @@ struct hw_interrupt_type ppc8xx_pic = {
 	" 8xx SIU  ",
 	NULL,
 	NULL,
-	NULL,
 	mbx_unmask_irq,
 	mbx_mask_irq,
 	mbx_mask_and_ack,
