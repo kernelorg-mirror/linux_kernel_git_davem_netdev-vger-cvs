@@ -1,4 +1,4 @@
-# $Id: Makefile,v 1.29 1997-07-24 12:15:01 davem Exp $
+# $Id: Makefile,v 1.30 1997-07-24 14:48:04 davem Exp $
 # Makefile for the linux kernel.
 #
 # Note! Dependencies are done automagically by 'make dep', which also
@@ -35,7 +35,7 @@ O_OBJS   := process.o setup.o cpu.o idprom.o \
 OX_OBJS  := sparc64_ksyms.o
 
 ifdef SMP
-O_OBJS += smp.o
+O_OBJS += smp.o trampoline.o
 endif
 
 ifdef CONFIG_SPARC32_COMPAT
