@@ -12,7 +12,6 @@
  */
 
 #include "../coffboot/zlib.h"
-#include "lzw.h"
 #include "asm/residual.h"
 #include <elf.h>
 
