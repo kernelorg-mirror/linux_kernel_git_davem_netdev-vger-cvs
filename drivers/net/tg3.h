@@ -1,4 +1,4 @@
-/* $Id: tg3.h,v 1.23 2001-06-19 12:59:25 davem Exp $
+/* $Id: tg3.h,v 1.24 2001-07-12 04:38:21 davem Exp $
  * tg3.h: Definitions for Broadcom Tigon3 ethernet driver.
  *
  * Copyright (C) 2001 David S. Miller (davem@redhat.com)
@@ -67,13 +67,25 @@
 #define  GET_CHIP_REV_ID(MISC_HOST_CTRL) \
 	 (((MISC_HOST_CTRL) & MISC_HOST_CTRL_CHIPREV) >> \
 	  MISC_HOST_CTRL_CHIPREV_SHIFT)
-#define  CHIPREV_ID_A0			0x7000
-#define  CHIPREV_ID_A1			0x7001
-#define  CHIPREV_ID_B0			0x7100
-#define  CHIPREV_ID_B1			0x7101
-#define  GET_ASIC_REV(CHIP_REV_ID)	((CHIP_REV) >> 12)
-#define  GET_CHIP_REV(CHIP_REV_ID)	(((CHIP_REV) >> 8) & 0x0f)
-#define  GET_METAL_REV(CHIP_REV_ID)	((CHIP_REV) & 0xff)
+#define  CHIPREV_ID_5700_A0		0x7000
+#define  CHIPREV_ID_5700_A1		0x7001
+#define  CHIPREV_ID_5700_B0		0x7100
+#define  CHIPREV_ID_5700_B1		0x7101
+#define  CHIPREV_ID_5700_C0		0x7200
+#define  CHIPREV_ID_5701_A0		0x0000
+#define  CHIPREV_ID_5701_B0		0x0100
+#define  GET_ASIC_REV(CHIP_REV_ID)	((CHIP_REV_ID) >> 12)
+#define   ASIC_REV_5700			0x07
+#define   ASIC_REV_5701			0x00
+#define  GET_CHIP_REV(CHIP_REV_ID)	((CHIP_REV_ID) >> 8)
+#define   CHIPREV_5700_AX		0x70
+#define   CHIPREV_5700_BX		0x71
+#define   CHIPREV_5701_AX		0x00
+#define  GET_METAL_REV(CHIP_REV_ID)	((CHIP_REV_ID) & 0xff)
+#define   METAL_REV_A0			0x00
+#define   METAL_REV_A1			0x01
+#define   METAL_REV_B0			0x00
+#define   METAL_REV_B1			0x01
 #define TG3PCI_DMA_RW_CTRL		0x0000006c
 #define  DMA_RWCTRL_BNDRY_MASK		0x00003800
 #define  DMA_RWCTRL_BNDRY_DISAB		0x00000000
