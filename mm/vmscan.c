@@ -54,7 +54,6 @@ static int try_to_swap_out(struct vm_area_struct* vma, unsigned long address, pt
 		 * tables to the global page map.
 		 */
 		set_pte(page_table, pte_mkold(pte));
-		flush_tlb_page(vma, address);
 		set_bit(PG_referenced, &page->flags);
 		goto out_failed;
 	}
