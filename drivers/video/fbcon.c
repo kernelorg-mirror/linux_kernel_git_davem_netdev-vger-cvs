@@ -675,7 +675,8 @@ static void fbcon_vbl_handler(int irq, void *dummy, struct pt_regs *fp)
 
     if (vbl_cursor_cnt && --vbl_cursor_cnt == 0) {
 	p = &fb_display[fg_console];
-	p->dispsw->revc(p, p->cursor_x, real_y(p, p->cursor_y));
+	if (p->dispsw->revc)
+		p->dispsw->revc(p, p->cursor_x, real_y(p, p->cursor_y));
 	cursor_drawn ^= 1;
 	vbl_cursor_cnt = cursor_blink_rate;
     }
