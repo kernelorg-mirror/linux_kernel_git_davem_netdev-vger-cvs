@@ -1708,6 +1708,19 @@ static inline struct sk_buff *tcp_alloc_skb(struct sock *sk, int size, int gfp)
 	return tcp_alloc_pskb(sk, size, 0, gfp);
 }
 
+static inline struct page * tcp_alloc_page(struct sock *sk)
+{
+	if (sk->forward_alloc >= (int)PAGE_SIZE ||
+	    tcp_mem_schedule(sk, PAGE_SIZE, 0)) {
+		struct page *page = alloc_pages(sk->allocation, 0);
+		if (page)
+			return page;
+	}
+	tcp_enter_memory_pressure();
+	tcp_moderate_sndbuf(sk);
+	return NULL;
+}
+
 static inline void tcp_writequeue_purge(struct sock *sk)
 {
 	struct sk_buff *skb;
