@@ -297,10 +297,10 @@ setup_arch(char **cmdline_p, unsigned long * memory_start_p, unsigned long * mem
 
 	setup_processor();
 
-	init_task.mm->start_code = TASK_SIZE;
-	init_task.mm->end_code	 = TASK_SIZE + (unsigned long) &_etext;
-	init_task.mm->end_data	 = TASK_SIZE + (unsigned long) &_edata;
-	init_task.mm->brk	 = TASK_SIZE + (unsigned long) &_end;
+	init_mm.start_code = TASK_SIZE;
+	init_mm.end_code	 = TASK_SIZE + (unsigned long) &_etext;
+	init_mm.end_data	 = TASK_SIZE + (unsigned long) &_edata;
+	init_mm.brk	 = TASK_SIZE + (unsigned long) &_end;
 
 	/*
 	 * Add your machine dependencies here
@@ -309,7 +309,8 @@ setup_arch(char **cmdline_p, unsigned long * memory_start_p, unsigned long * mem
 	case MACH_TYPE_EBSA110:
 		/* EBSA110 locks if we execute 'wait for interrupt' */
 		disable_hlt();
-		params = NULL;
+		if (params && params->u1.s.page_size != 4096)
+			params = NULL;
 		break;
 
 	case MACH_TYPE_EBSA285:

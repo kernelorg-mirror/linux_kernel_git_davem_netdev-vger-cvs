@@ -11921,7 +11921,7 @@ USB hub support
 CONFIG_USB_HUB
   To expand beyond the USB ports on the computer, a device called a 
   hub is used. This driver supports hubs, allowing them to be used. 
-  Say 'Y'
+  Say 'Y'.
 
 USB mouse support
 CONFIG_USB_MOUSE  
@@ -11931,7 +11931,7 @@ CONFIG_USB_MOUSE
 
 USB keyboard support
 CONFIG_USB_KBD
-  This driver allows usb keyboards to work under the USB stack.
+  This driver allows USB keyboards to work under the USB stack.
 
 USB audio parsing support (Preliminary)
 CONFIG_USB_AUDIO
@@ -11943,15 +11943,24 @@ CONFIG_USB_ACM
   This driver allows for devices which support the Abstract Control Model,
   including many USB-based modems, ISDN adapters, and network adapters.
 
+USB /proc filesystem entry support (Preliminary)
+CONFIG_USB_PROC
+  This reports USB drivers and devices in the /proc filesystem.
+  Entries are located in /proc/bus/usb.
+  Note that you must enable support for the proc filesystem
+  for this to work.
+
 Support for user-space parallel port device drivers
 CONFIG_PPDEV
-  Saying Y to this adds support for /dev/parport device nodes.
-  NB. You have to make them before you can use them:
-    mknod /dev/parport00 c 99 0
-    mknod /dev/parport01 c 99 1
-    mknod /dev/parport10 c 99 16
-    mknod /dev/parport11 c 99 17
-    etc..
+  Saying Y to this adds support for /dev/parport device nodes.  This
+  is needed for programs that want low-level access to the parallel
+  port, for instance deviceid (which displays Plug-and-Play device
+  IDs) and vlp (which makes a Linux computer act as though it's a
+  printer).
+
+  This is the parallel port equivalent of SCSI generic support (sg).
+  It is safe to say N to this -- it is not needed for normal printing
+  or parallel port CD-ROM/disk support.
 
 #
 # A couple of things I keep forgetting:

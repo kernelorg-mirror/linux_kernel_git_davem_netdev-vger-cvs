@@ -24,6 +24,7 @@
 #define MAX(a,b) (((a)>(b))?(a):(b))
 
 #include <linux/fs.h>
+#include <linux/minix_fs.h>
 
 /*
  * Write to a file (through the page cache).
@@ -34,10 +35,6 @@ minix_file_write(struct file *file, const char *buf, size_t count, loff_t *ppos)
 	return generic_file_write(file, buf, count,
 				  ppos, block_write_partial_page);
 }
-
-extern int minix_sync_file(struct file *, struct dentry *);
-extern int minix_get_block(struct inode *, long, struct buffer_head *, int);
-extern void minix_truncate(struct inode *);
 
 /*
  * We have mostly NULLs here: the current defaults are OK for

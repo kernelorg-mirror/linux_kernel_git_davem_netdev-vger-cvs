@@ -1,4 +1,4 @@
-/* $Id: entry.S,v 1.104 1999-07-29 12:56:51 jj Exp $
+/* $Id: entry.S,v 1.105 1999-07-30 09:35:17 davem Exp $
  * arch/sparc64/kernel/entry.S:  Sparc64 trap low-level entry points.
  *
  * Copyright (C) 1995,1997 David S. Miller (davem@caip.rutgers.edu)
@@ -42,13 +42,13 @@ sparc64_vpte_patchme2:
 	/* This is trivial with the new code... */
 	.globl		do_fpdis
 do_fpdis:
-	ldub		[%g6 + AOFF_task_tss + AOFF_thread_fpsaved], %g5	! Load	Group
+	ldub		[%g6 + AOFF_task_thread + AOFF_thread_fpsaved], %g5	! Load	Group
 	sethi		%hi(TSTATE_PEF), %g4					! IEU0
 	wr		%g0, FPRS_FEF, %fprs					! LSU	Group+4bubbles
 	andcc		%g5, FPRS_FEF, %g0					! IEU1	Group
 	be,a,pt		%icc, 1f						! CTI
 	 clr		%g7							! IEU0
-	ldub		[%g6 + AOFF_task_tss + AOFF_thread_gsr], %g7		! Load	Group
+	ldub		[%g6 + AOFF_task_thread + AOFF_thread_gsr], %g7		! Load	Group
 1:	andcc		%g5, FPRS_DL, %g0					! IEU1
 	bne,pn		%icc, 2f						! CTI
 	 fzero		%f0							! FPA
@@ -157,7 +157,7 @@ fpdis_exit:
 	flush		%g6
 fpdis_exit2:
 	wr		%g7, 0, %gsr
-	ldx		[%g6 + AOFF_task_tss + AOFF_thread_xfsr], %fsr
+	ldx		[%g6 + AOFF_task_thread + AOFF_thread_xfsr], %fsr
 	rdpr		%tstate, %g3
 	or		%g3, %g4, %g3		! anal...
 	wrpr		%g3, %tstate
@@ -167,13 +167,13 @@ fpdis_exit2:
 	.globl		do_fptrap
 	.align		32
 do_fptrap:
-	ldub		[%g6 + AOFF_task_tss + AOFF_thread_fpsaved], %g3
-	stx		%fsr, [%g6 + AOFF_task_tss + AOFF_thread_xfsr]
+	ldub		[%g6 + AOFF_task_thread + AOFF_thread_fpsaved], %g3
+	stx		%fsr, [%g6 + AOFF_task_thread + AOFF_thread_xfsr]
 	rd		%fprs, %g1
 	or		%g3, %g1, %g3
-	stb		%g3, [%g6 + AOFF_task_tss + AOFF_thread_fpsaved]
+	stb		%g3, [%g6 + AOFF_task_thread + AOFF_thread_fpsaved]
 	rd		%gsr, %g3
-	stb		%g3, [%g6 + AOFF_task_tss + AOFF_thread_gsr]
+	stb		%g3, [%g6 + AOFF_task_thread + AOFF_thread_gsr]
 	mov		SECONDARY_CONTEXT, %g3
 	add		%g6, AOFF_task_fpregs, %g2
 	ldxa		[%g3] ASI_DMMU, %g5
@@ -757,22 +757,17 @@ sys_clone:	flushw
 		ba,pt		%xcc, do_fork
 		 add		%sp, STACK_BIAS + REGWIN_SZ, %o2
 ret_from_syscall:
-		/* Clear SPARC_FLAG_NEWCHILD, switch_to leaves tss.flags in
+		/* Clear SPARC_FLAG_NEWCHILD, switch_to leaves thread.flags in
 		 * %o7 for us.  Check performance counter stuff too.
 		 */
-#ifdef __SMP__
-		andn		%o7, 0x100, %l0
+		andn		%o7, SPARC_FLAG_NEWCHILD, %l0
 		mov		%g5, %o0	/* 'prev' */
 		call		schedule_tail
-		 sth		%l0, [%g6 + AOFF_task_tss + AOFF_thread_flags]
-#else
-		andn		%o7, 0x100, %l0
-		sth		%l0, [%g6 + AOFF_task_tss + AOFF_thread_flags]
-#endif
-		andcc		%l0, 0x200, %g0
+		 stb		%l0, [%g6 + AOFF_task_thread + AOFF_thread_flags]
+		andcc		%l0, SPARC_FLAG_PERFCTR, %g0
 		be,pt		%icc, 1f
 		 nop
-		ldx		[%g6 + AOFF_task_tss + AOFF_thread_pcr_reg], %o7
+		ldx		[%g6 + AOFF_task_thread + AOFF_thread_pcr_reg], %o7
 		wr		%g0, %o7, %pcr
 		wr		%g0, %g0, %pic
 1:		b,pt		%xcc, ret_sys_call
@@ -786,7 +781,7 @@ sparc_exit:	rdpr		%otherwin, %g1
 		wrpr		%g0, 0x0, %otherwin
 		wrpr		%g2, 0x0, %pstate
 		mov		%o7, %l5
-		sth		%g0, [%g6 + AOFF_task_tss + AOFF_thread_w_saved]
+		stb		%g0, [%g6 + AOFF_task_thread + AOFF_thread_w_saved]
 		call		sys_exit
 		 mov		%l5, %o7
 
@@ -931,3 +926,30 @@ __flushw_user:
 	 restore	%g0, %g0, %g0
 2:	retl
 	 mov		%g3, %o7
+
+#if 0
+	/* This gets branched to directly inside the scheduler,
+	 * in the same register window etc.
+	 */
+	.align		64
+	.globl		__switch_to
+__switch_to:
+	ldub		[%g6 + AOFF_task_thread + AOFF_thread_flags], %g5
+	andcc		%g5, SPARC_FLAG_PERFCTR, %g0
+	bne,pn		%icc, __switch_perfctr_in
+	 rd		%fprs, %g5
+	andcc		%g5, (FPRS_FEF | FPRS_DU), %g0
+	be,pt		%icc, 1f
+	 sethi		%hi(__switch_fpu_cont), %g7
+	ba,pt		%xcc, VISenter
+	 or		%g7, %lo(__switch_fpu_cont), %g7
+__switch_fpu_cont:
+	wr		%g0, 0x0, %fprs
+1:	flushw
+	ldx		[%g6 + AOFF_task_mm], %g5
+	wrpr		%g0, (PSTATE_RMO|PSTATE_PEF|PSTATE_PRIV), %pstate
+	brz,pn		%g5, __switch_mm_kthread
+	 sethi		%hi(tlb_context_cache), %g3
+	ldx		[%g3 + %lo(tlb_context_cache)], %g3
+	ldx		[%g5 + AOFF_mm_context], xxx
+#endif

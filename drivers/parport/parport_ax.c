@@ -1,4 +1,4 @@
-/* $Id: parport_ax.c,v 1.20 1999-07-03 08:56:21 davem Exp $
+/* $Id: parport_ax.c,v 1.1 1999-07-30 09:29:38 davem Exp $
  * Parallel-port routines for Sun Ultra/AX architecture
  * 
  * Author: Eddie C. Dost <ecd@skynet.be>

@@ -1,4 +1,4 @@
-# $Id: config.in,v 1.95 1999/07/03 08:57:06 davem Exp $
+# $Id: config.in,v 1.96 1999/07/23 03:07:11 paulus Exp $
 # For a description of the syntax of this configuration file,
 # see the Configure script.
 #
@@ -66,7 +66,7 @@ define_bool CONFIG_BINFMT_ELF y
 define_bool CONFIG_KERNEL_ELF y
 tristate 'Kernel support for MISC binaries' CONFIG_BINFMT_MISC
 
-source drivers/misc/Config.in
+source drivers/parport/Config.in
 
 bool 'Support for VGA Console' CONFIG_VGA_CONSOLE
 bool 'Support for frame buffer devices' CONFIG_FB

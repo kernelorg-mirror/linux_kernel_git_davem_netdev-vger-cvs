@@ -1,4 +1,4 @@
-/* $Id: fault.c,v 1.105 1999-07-23 01:56:25 davem Exp $
+/* $Id: fault.c,v 1.106 1999-07-30 09:35:07 davem Exp $
  * fault.c:  Page fault handlers for the Sparc.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -205,7 +205,7 @@ asmlinkage void do_sparc_fault(struct pt_regs *regs, int text_fault, int write,
 	 * If we're in an interrupt or have no user
 	 * context, we must not take the fault..
 	 */
-        if (in_interrupt() || mm == &init_mm)
+        if (in_interrupt() || !mm)
                 goto do_kernel_fault;
 
 	down(&mm->mmap_sem);

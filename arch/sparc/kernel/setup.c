@@ -1,4 +1,4 @@
-/*  $Id: setup.c,v 1.107 1999-06-03 15:02:20 davem Exp $
+/*  $Id: setup.c,v 1.108 1999-07-30 09:35:03 davem Exp $
  *  linux/arch/sparc/kernel/setup.c
  *
  *  Copyright (C) 1995  David S. Miller (davem@caip.rutgers.edu)
@@ -489,10 +489,10 @@ __initfunc(void setup_arch(char **cmdline_p,
 
 
 	/* Due to stack alignment restrictions and assumptions... */
-	init_task.mm->mmap->vm_page_prot = PAGE_SHARED;
-	init_task.mm->mmap->vm_start = KERNBASE;
-	init_task.mm->mmap->vm_end = *memory_end_p;
-	init_task.mm->context = (unsigned long) NO_CONTEXT;
+	init_mm.mmap->vm_page_prot = PAGE_SHARED;
+	init_mm.mmap->vm_start = KERNBASE;
+	init_mm.mmap->vm_end = *memory_end_p;
+	init_mm.context = (unsigned long) NO_CONTEXT;
 	init_task.tss.kregs = &fake_swapper_regs;
 
 	if (serial_console)

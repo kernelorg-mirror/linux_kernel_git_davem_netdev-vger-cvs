@@ -1,4 +1,4 @@
-/* $Id: graphics.c,v 1.3 1999/06/21 21:47:09 ralf Exp $
+/* $Id: graphics.c,v 1.16 1999/04/01 23:45:00 ulfc Exp $
  *
  * gfx.c: support for SGI's /dev/graphics, /dev/opengl
  *

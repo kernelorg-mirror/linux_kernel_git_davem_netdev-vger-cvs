@@ -1,4 +1,4 @@
-/* $Id: shmiq.c,v 1.6 1999/06/21 21:47:33 ralf Exp $
+/* $Id: shmiq.c,v 1.12 1999/06/17 13:29:04 ralf Exp $
  *
  * shmiq.c: shared memory input queue driver
  * written 1997 Miguel de Icaza (miguel@nuclecu.unam.mx)
@@ -214,6 +214,8 @@ shmiq_ioctl (struct inode *inode, struct file *f, unsigned int cmd, unsigned lon
 			goto bad_file;
 
 		v = shmiq_manage_file (file);
+		if (v<0)
+			fput(file);
 		return v;
 
 		/*
