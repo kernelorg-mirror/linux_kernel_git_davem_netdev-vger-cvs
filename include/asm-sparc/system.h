@@ -1,4 +1,4 @@
-/* $Id: system.h,v 1.54 1997-04-01 02:21:24 davem Exp $ */
+/* $Id: system.h,v 1.55 1997-04-11 00:42:21 davem Exp $ */
 #ifndef __SPARC_SYSTEM_H
 #define __SPARC_SYSTEM_H
 
@@ -129,7 +129,7 @@ extern __inline__ void setipl(unsigned long __orig_psr)
 		nop
 "		: /* no outputs */
 		: "r" (__orig_psr)
-		: "memory");
+		: "memory", "cc");
 }
 
 extern __inline__ void __cli(void)
@@ -196,7 +196,7 @@ extern __inline__ unsigned long swap_pil(unsigned long __new_psr)
 1:
 "		: "=r" (retval), "=r" (tmp1), "=r" (tmp2)
 		: "r" (__new_psr), "i" (PSR_PIL)
-		: "memory");
+		: "memory", "cc");
 
 	return retval;
 }
@@ -269,7 +269,7 @@ extern __inline__ unsigned long xchg_u32(__volatile__ unsigned long *m, unsigned
 	 add	%%o7, 8, %%o7
 "	: "=&r" (ret)
 	: "0" (ret), "r" (ptr)
-	: "g3", "g4", "g7", "memory");
+	: "g3", "g4", "g7", "memory", "cc");
 
 	return ret;
 }

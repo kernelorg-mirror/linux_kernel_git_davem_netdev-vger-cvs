@@ -41,7 +41,7 @@ extern __inline__ void spin_lock(spinlock_t *lock)
 	 ldub	[%%g1], %%g2
 1:"	: /* no outputs */
 	: "r" (lp)
-	: "g2", "g4", "memory");
+	: "g2", "g4", "memory", "cc");
 }
 
 extern __inline__ int spin_trylock(spinlock_t *lock)
@@ -76,7 +76,7 @@ extern __inline__ void spin_lock_irq(spinlock_t *lock)
 	 ldub	[%%g1], %%g2
 1:"	: /* No outputs */
 	: "i" (PSR_PIL), "r" (lp)
-	: "g2", "g4", "memory");
+	: "g2", "g4", "memory", "cc");
 }
 
 extern __inline__ void spin_unlock_irq(spinlock_t *lock)
@@ -109,7 +109,7 @@ do {						\
 	" ldub	[%%g1], %%g2\n\t"		\
 "1:"	: "=r" (flags)				\
 	: "i" (PSR_PIL), "r" (lp)		\
-	: "g2", "g4", "memory");		\
+	: "g2", "g4", "memory", "cc");		\
 } while(0)
 
 extern __inline__ void spin_unlock_irqrestore(spinlock_t *lock, unsigned long flags)
@@ -120,7 +120,7 @@ extern __inline__ void spin_unlock_irqrestore(spinlock_t *lock, unsigned long fl
 	nop; nop; nop;
 "	: /* No outputs. */
 	: "r" (lock), "r" (flags)
-	: "memory");
+	: "memory", "cc");
 }
 
 #endif /* __SMP__ */

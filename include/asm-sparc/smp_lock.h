@@ -46,7 +46,7 @@ do {										\
 				     " mov	%2, %%g2"			\
 				     : /* No outputs. */			\
 				     : "r" (klip), "r" (proc), "r" (depth)	\
-				     : "g2", "g3", "g4", "g7", "memory");	\
+				     : "g2", "g3", "g4", "g7", "memory", "cc");	\
 	}									\
 } while(0)
 
@@ -81,7 +81,7 @@ l2:		printk("Ugh at %p\n", &&l2);
 	call	___lock_kernel
 	 ld	[%%g6 + %0], %%g2
 "	: : "i" (AOFF_task_lock_depth), "r" (klip), "r" (proc)
-	: "g2", "g3", "g4", "g7", "memory");
+	: "g2", "g3", "g4", "g7", "memory", "cc");
 }
 
 /* Release kernel global lock. */
@@ -94,7 +94,7 @@ extern __inline__ void unlock_kernel(void)
 	call	___unlock_kernel
 	 ld	[%%g6 + %0], %%g2
 "	: : "i" (AOFF_task_lock_depth), "r" (klip)
-	: "g2", "g3", "g4", "memory");
+	: "g2", "g3", "g4", "memory", "cc");
 }
 
 #endif /* !(__SPARC_SMPLOCK_H) */

@@ -1,4 +1,4 @@
-/* $Id: sun4c.c,v 1.142 1997-04-10 06:40:45 davem Exp $
+/* $Id: sun4c.c,v 1.143 1997-04-11 00:42:14 davem Exp $
  * sun4c.c: Doing in software what should be done in hardware.
  *
  * Copyright (C) 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -56,7 +56,7 @@ extern int num_segmaps, num_contexts;
 	"	 restore %%g0, %%g0, %%g0\n"				\
 	: "=&r" (ctr)							\
 	: "0" (ctr), "i" (UWINMASK_OFFSET)				\
-	: "g4");							\
+	: "g4", "cc");							\
 } while(0);
 
 /* That's it, we prom_halt() if the cache size is something other than 65536.
@@ -161,7 +161,8 @@ static inline void sun4c_flush_context_hw(void)
 	 sta	%%g0, [%0] %3
 	nop; nop; nop;		! Weitek hwbug
 "	: "=&r" (end)
-	: "0" (end), "r" (pgsz), "i" (ASI_HWFLUSHCONTEXT));
+	: "0" (end), "r" (pgsz), "i" (ASI_HWFLUSHCONTEXT)
+	: "cc");
 }
 
 /* Don't inline the software version as it eats too many cache lines if expanded. */
@@ -191,7 +192,7 @@ static void sun4c_flush_context_sw(void)
 	 sta	%%g0, [%1 + %%o4] %3
 "	: "=&r" (nbytes)
 	: "0" (nbytes), "r" (lsize), "i" (ASI_FLUSHCTX)
-	: "g1", "g2", "g3", "g4", "g5", "o4", "o5");
+	: "g1", "g2", "g3", "g4", "g5", "o4", "o5", "cc");
 }
 
 /* Scrape the segment starting at ADDR from the virtual cache. */
@@ -233,7 +234,7 @@ static inline void sun4c_flush_segment(unsigned long addr)
 				     : "=&r" (addr), "=&r" (nbytes), "=&r" (lsize)
 				     : "0" (addr), "1" (nbytes), "2" (lsize),
 				       "i" (ASI_FLUSHSEG)
-				     : "g1", "g2", "g3", "g4", "g5", "o4", "o5");
+				     : "g1", "g2", "g3", "g4", "g5", "o4", "o5", "cc");
 	}
 }
 
@@ -282,7 +283,7 @@ static void sun4c_flush_segment_sw(unsigned long addr)
 "		: "=&r" (addr), "=&r" (nbytes), "=&r" (lsize)
 		: "0" (addr), "1" (nbytes), "2" (lsize),
 		  "i" (ASI_FLUSHSEG)
-		: "g1", "g2", "g3", "g4", "g5", "o4", "o5");
+		: "g1", "g2", "g3", "g4", "g5", "o4", "o5", "cc");
 	}
 }
 
@@ -325,7 +326,7 @@ static void sun4c_flush_page(unsigned long addr)
 				     : "=&r" (addr), "=&r" (left), "=&r" (lsize)
 				     : "0" (addr), "1" (left), "2" (lsize),
 				       "i" (ASI_FLUSHPG)
-				     : "g1", "g2", "g3", "g4", "g5", "o4", "o5");
+				     : "g1", "g2", "g3", "g4", "g5", "o4", "o5", "cc");
 	}
 }
 
@@ -375,7 +376,7 @@ static void sun4c_flush_page_sw(unsigned long addr)
 "		: "=&r" (addr), "=&r" (left), "=&r" (lsize)
 		: "0" (addr), "1" (left), "2" (lsize),
 		  "i" (ASI_FLUSHPG)
-		: "g1", "g2", "g3", "g4", "g5", "o4", "o5");
+		: "g1", "g2", "g3", "g4", "g5", "o4", "o5", "cc");
 	}
 }
 

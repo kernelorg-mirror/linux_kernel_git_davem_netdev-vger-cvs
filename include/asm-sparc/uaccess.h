@@ -1,4 +1,4 @@
-/* $Id: uaccess.h,v 1.12 1997-04-07 18:57:12 jj Exp $
+/* $Id: uaccess.h,v 1.13 1997-04-11 00:42:22 davem Exp $
  * uaccess.h: User space memore access functions.
  *
  * Copyright (C) 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -351,7 +351,8 @@ extern __inline__ __kernel_size_t __clear_user(void *addr, __kernel_size_t size)
 	 mov %1, %%o0
 	mov %%o0, %0 
 	" : "=r" (ret) : "r" (addr), "r" (size) :
-	"o0", "o1", "o2", "o3", "o4", "o5", "o7", "g1", "g2", "g3", "g4", "g5", "g7");
+	"o0", "o1", "o2", "o3", "o4", "o5", "o7",
+	"g1", "g2", "g3", "g4", "g5", "g7", "cc");
   return ret;
 }
 
