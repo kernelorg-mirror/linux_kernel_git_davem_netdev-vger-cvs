@@ -156,6 +156,7 @@ void setup_arch(char **cmdline_p,
 	char devtype[64];
 
 	sbus_initted=0;
+	node = 0;
 	sparc_ttable = (struct tt_entry *) &start;
 
 	register_console(sparc_console_print);
