@@ -1,4 +1,4 @@
-# $Id: Makefile,v 1.5 1998-02-05 14:18:30 jj Exp $
+# $Id: Makefile,v 1.6 1998-02-23 01:44:39 rth Exp $
 # Makefile for the Sparc boot stuff.
 #
 # Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -21,6 +21,9 @@ piggyback: piggyback.c
 
 btfixupprep: btfixupprep.c
 	$(HOSTCC) $(HOSTCFLAGS) -o btfixupprep btfixupprep.c
+
+archclean:
+	rm -f btfixupprep piggyback tftpboot.img
 
 dep:
 

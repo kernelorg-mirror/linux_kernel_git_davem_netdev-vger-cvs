@@ -1,4 +1,4 @@
-# $Id: Makefile,v 1.32 1998-02-10 13:11:35 jj Exp $
+# $Id: Makefile,v 1.33 1998-02-23 01:44:31 rth Exp $
 # sparc/Makefile
 #
 # Makefile for the architecture dependent flags and dependencies on the
@@ -41,6 +41,7 @@ CFLAGS := $(CFLAGS) -D__MPP__=1
 endif
 
 archclean:
+	-$(MAKE) -C arch/sparc/boot archclean
 
 archdep:
 
