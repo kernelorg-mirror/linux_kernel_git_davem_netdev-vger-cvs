@@ -1,5 +1,5 @@
 /*
- * $Id: prom.c,v 1.49 1999/03/09 03:34:38 cort Exp $
+ * $Id: prom.c,v 1.50 1999/03/16 10:40:34 cort Exp $
  *
  * Procedures for interfacing to the Open Firmware PROM on
  * Power Macintosh computers.
@@ -263,9 +263,11 @@ __init
 void
 prom_init(int r3, int r4, prom_entry pp)
 {
+#ifdef CONFIG_SMP	
 	int cpu = 0, i;
 	phandle node;
 	char type[16], *path;
+#endif	
 	unsigned long mem;
 	ihandle prom_rtas;
 	unsigned long offset = reloc_offset();
