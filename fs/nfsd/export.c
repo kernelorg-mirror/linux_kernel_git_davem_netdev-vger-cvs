@@ -332,12 +332,12 @@ exp_unexport(struct nfsctl_export *nxp)
 		expp = clp->cl_export + EXPORT_HASH(nxp->ex_dev);
 		while ((exp = *expp) != NULL) {
 			if (exp->ex_dev == nxp->ex_dev) {
-				if (exp->ex_ino == nxp->ex_ino) {
-					*expp = exp->ex_next;
-					exp_do_unexport(exp);
-					err = 0;
+				if (exp->ex_ino != nxp->ex_ino)
 					break;
-				}
+				*expp = exp->ex_next;
+				exp_do_unexport(exp);
+				err = 0;
+				break;
 			}
 			expp = &(exp->ex_next);
 		}
