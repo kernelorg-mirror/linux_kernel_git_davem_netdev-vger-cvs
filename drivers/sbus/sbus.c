@@ -6,11 +6,13 @@
 #include <linux/kernel.h>
 
 #include <asm/system.h>
-#include <asm/openprom.h>
+#include <asm/oplib.h>
 #include <asm/sbus.h>
 #include <asm/dma.h>
 
 struct linux_sbus Linux_SBus;   /* Support one SBus for now. */
+static char lbuf[128];
+
 extern unsigned long probe_esp(int, unsigned long);
 
 /* We call this for each SBus device, and fill the structure based
@@ -20,23 +22,22 @@ extern unsigned long probe_esp(int, unsigned long);
 unsigned long
 fill_sbus_device(int nd, struct linux_sbus_device *sbus_dev, unsigned long mem_start)
 {
-  char *lbuf;
   int grrr, len;
   unsigned long dev_base_addr, base;
 
   sbus_dev->prom_node = nd;
-  lbuf = prom_getstr(nd, "name");
+  prom_getstring(nd, "name", lbuf, sizeof(lbuf));
   sbus_dev->prom_name = (char *) mem_start;
   mem_start += (unsigned long) strlen(lbuf);
   strcpy(sbus_dev->prom_name, lbuf);
 
-  dev_base_addr = prom_getint_default(nd, "address", 0xdeadbeef);
-  if(dev_base_addr != 0xdeadbeef) {
+  dev_base_addr = prom_getint(nd, "address");
+  if(dev_base_addr != -1) {
     sbus_dev->sbus_addr = dev_base_addr;
   }
 
-  len = prom_getprop(nd, "reg", (void *) sbus_dev->reg_addrs,
-		     sizeof(sbus_dev->reg_addrs));
+  len = prom_getproperty(nd, "reg", (void *) sbus_dev->reg_addrs,
+			 sizeof(sbus_dev->reg_addrs));
   if(len%sizeof(struct linux_prom_registers)) {
     printk("WHOOPS:  proplen for %s was %d, need multiple of %d\n",
 	   sbus_dev->prom_name, len, (int) sizeof(struct linux_prom_registers));
@@ -70,8 +71,8 @@ fill_sbus_device(int nd, struct linux_sbus_device *sbus_dev, unsigned long mem_s
     printk("Trying to continue\n");
   }
 
-  len = prom_getprop(nd, "address", (void *) sbus_dev->sbus_vaddrs,
-		     sizeof(sbus_dev->sbus_vaddrs));
+  len = prom_getproperty(nd, "address", (void *) sbus_dev->sbus_vaddrs,
+			 sizeof(sbus_dev->sbus_vaddrs));
   if(len == -1) len=0;
   if(len&3) {
     printk("Grrr, I didn't get a multiple of 4 proplen for device %s got %d\n",
@@ -80,8 +81,8 @@ fill_sbus_device(int nd, struct linux_sbus_device *sbus_dev, unsigned long mem_s
   }
   sbus_dev->num_vaddrs = (len/4);
   
-  len = prom_getprop(nd, "intr", (void *)sbus_dev->irqs,
-		     sizeof(sbus_dev->irqs));
+  len = prom_getproperty(nd, "intr", (void *)sbus_dev->irqs,
+			 sizeof(sbus_dev->irqs));
   if (len == -1) len=0;
   if (len&7) {
     printk("Grrr, I didn't get a multiple of 8 proplen for device %s got %d\n",
@@ -93,6 +94,7 @@ fill_sbus_device(int nd, struct linux_sbus_device *sbus_dev, unsigned long mem_s
   for(len=0; len<sbus_dev->num_irqs; len++) {
 	  sbus_dev->irqs[len].pri &= 0xf;
   }
+  if(sbus_dev->num_irqs == 0) sbus_dev->irqs[0].pri=0;
 
   printk("Found %s at SBUS slot %d offset %08lx irq-level %d\n",
 	 sbus_dev->prom_name, sbus_dev->slot, sbus_dev->offset,
@@ -130,14 +132,13 @@ unsigned long
 probe_sbus(int cpu_child_node, unsigned long mem_start)
 {
   register int nd, espnd=0;
-  register char* lbuf;
   unsigned int sbus_clock;
   struct linux_sbus_device *this_dev;
 
-  if((nd = find_node(cpu_child_node, "sbus")) == 0) {
-	  if((nd = find_node(cpu_child_node, "iommu")) == 0 ||
-	     (nd = prom_nextchild(nd)) == 0 ||
-	     (nd = find_node(nd, "sbus")) == 0)
+  if((nd = prom_searchsiblings(cpu_child_node, "sbus")) == 0) {
+	  if((nd = prom_searchsiblings(cpu_child_node, "iommu")) == 0 ||
+	     (nd = prom_getchild(nd)) == 0 ||
+	     (nd = prom_searchsiblings(nd, "sbus")) == 0)
 	  {
 		  /* No reason to run further - the data access trap will occur. */
 		  printk("sbus not found, halting\n");
@@ -145,21 +146,21 @@ probe_sbus(int cpu_child_node, unsigned long mem_start)
 	  }
   }
 
-  sbus_clock = prom_getint_default(nd, "clock-frequency", 0xdeadbeef);
-  if(sbus_clock==0xdeadbeef) sbus_clock = (25*1000*1000);
+  sbus_clock = prom_getint(nd, "clock-frequency");
+  if(sbus_clock==-1) sbus_clock = (25*1000*1000);
   printk("SBUS Clock %d.%d MHz\n", (int) ((sbus_clock/1000)/1000),
 	 (int) (((sbus_clock/1000)%1000 != 0) ? 
 		(((sbus_clock/1000)%1000) + 1000) : 0));
 
   /* For now we only handle one SBus. */
-  lbuf = prom_getstr(nd, "name");
+  prom_getstring(nd, "name", lbuf, sizeof(lbuf));
   Linux_SBus.prom_node = nd;
   Linux_SBus.prom_name = (char *) mem_start;
   mem_start += (unsigned long) strlen(lbuf)+1;
   strcpy(Linux_SBus.prom_name, lbuf);
   Linux_SBus.clock_freq = sbus_clock;
 
-  nd = prom_nextchild(nd);
+  nd = prom_getchild(nd);
 
   mem_start = STRUCT_ALIGN(mem_start);
   Linux_SBus.devices = (struct linux_sbus_device *) (mem_start);
@@ -174,7 +175,7 @@ probe_sbus(int cpu_child_node, unsigned long mem_start)
     espnd = nd;
   };
 
-  while((nd = prom_nextnode(nd)) != 0) {
+  while((nd = prom_getsibling(nd)) != 0) {
     mem_start = STRUCT_ALIGN(mem_start);
     this_dev->next = (struct linux_sbus_device *) mem_start;
     mem_start += (unsigned long) sizeof(struct linux_sbus_device);

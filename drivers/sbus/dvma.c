@@ -53,10 +53,10 @@ probe_dma(unsigned long mem_start)
 	/* The constant PAGE_SIZE that is passed to sparc_alloc_io makes the
 	 * routine only alloc 1 page, that was what the original code did
 	 */
-#ifndef CONFIG_SRMMU  /* not yet */
+	prom_apply_sbus_ranges(Sparc_DMA.SBus_dev->reg_addrs, 0x1);
 	Sparc_DMA.DMA_regs = (struct sparc_dma_registers *)
 		sparc_alloc_io (Sparc_DMA.SBus_dev->reg_addrs[0].phys_addr, 0,
-				PAGE_SIZE, "dma", 0x0);
+				PAGE_SIZE, "dma", 0x0, 0x0);
 
 	Sparc_DMA.node = Sparc_DMA.SBus_dev->prom_node;
 	Sparc_DMA.dma_running=0;   /* Not enabled as of yet */
@@ -83,7 +83,6 @@ probe_dma(unsigned long mem_start)
 		prom_halt();
 		break;
 	}
-#endif /* (CONFIG_SRMMU) */
 
 	printk("\n");
 
