@@ -46,7 +46,7 @@ asmlinkage int sys_idle(void)
 
 void hard_reset_now(void)
 {
-	prom_reboot("boot vmlinux");
+	prom_halt();
 }
 
 void show_regs(struct pt_regs * regs)
@@ -151,6 +151,15 @@ void copy_thread(int nr, unsigned long clone_flags, unsigned long sp,
  */
 void dump_thread(struct pt_regs * regs, struct user * dump)
 {
+}
+
+/*
+ * fill in the fpu structure for a core dump.
+ */
+int dump_fpu (void *fpu_structure)
+{
+	/* Currently we report that we couldn't dump the fpu structure */
+	return 0;
 }
 
 /*
