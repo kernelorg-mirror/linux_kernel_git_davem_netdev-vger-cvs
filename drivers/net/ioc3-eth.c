@@ -33,7 +33,6 @@
 #include <linux/errno.h>
 #include <linux/module.h>
 #include <linux/pci.h>
-#include <linux/mii.h>
 
 #ifdef CONFIG_SERIAL
 #include <linux/serial.h>
@@ -1644,38 +1643,58 @@ ioc3_hash(const unsigned char *addr)
 	return temp;
 }
 
-/* Provide ioctl() calls to examine the MII xcvr state. */
+
+/* We provide both the mii-tools and the ethtool ioctls.  */
 static int ioc3_ioctl(struct net_device *dev, struct ifreq *rq, int cmd)
 {
 	struct ioc3_private *ip = dev->priv;
-	struct mii_ioctl_data *data = (struct mii_ioctl_data *)&rq->ifr_data;
+	struct ethtool_cmd *ep_user = (struct ethtool_cmd *) rq->ifr_data;
+	u16 *data = (u16 *)&rq->ifr_data;
 	struct ioc3 *ioc3 = ip->regs;
-	int phy = ip->phy;
-
-	data->phy_id &= 0x1f;
-	data->reg_num &= 0x1f;
+	struct ethtool_cmd ecmd;
 
 	switch (cmd) {
 	case SIOCGMIIPHY:	/* Get the address of the PHY in use.  */
-		if (phy == -1)
+		if (ip->phy == -1)
 			return -ENODEV;
-		data->phy_id = phy;
+		data[0] = ip->phy;
 		return 0;
 
-	case SIOCGMIIREG:	/* Read any PHY register.  */
+	case SIOCGMIIREG: {	/* Read a PHY register.  */
+		unsigned int phy = data[0];
+		unsigned int reg = data[1];
+
+		if (phy > 0x1f || reg > 0x1f)
+			return -EINVAL;
+
 		spin_lock_irq(&ip->ioc3_lock);
-		data->val_out = mii_read(ioc3, data->phy_id, data->reg_num);
+		while (ioc3->micr & MICR_BUSY);
+		ioc3->micr = (phy << MICR_PHYADDR_SHIFT) | reg | MICR_READTRIG;
+		while (ioc3->micr & MICR_BUSY);
+		data[3] = (ioc3->midr_r & MIDR_DATA_MASK);
 		spin_unlock_irq(&ip->ioc3_lock);
+
 		return 0;
 
-	case SIOCSMIIREG:	/* Write any PHY register.  */
+	case SIOCSMIIREG:	/* Write a PHY register.  */
+		phy = data[0];
+		reg = data[1];
+
 		if (!capable(CAP_NET_ADMIN))
 			return -EPERM;
-		spin_lock_irq(&ip->ioc3_lock);
-		mii_write(ioc3, data->phy_id, data->reg_num, data->val_in);
-		spin_unlock_irq(&ip->ioc3_lock);
-		return 0;
 
+		if (phy > 0x1f || reg > 0x1f)
+			return -EINVAL;
+
+		spin_lock_irq(&ip->ioc3_lock);
+		while (ioc3->micr & MICR_BUSY);
+		ioc3->midr_w = data[2];
+		ioc3->micr = (phy << MICR_PHYADDR_SHIFT) | reg;
+		while (ioc3->micr & MICR_BUSY);
+		spin_unlock_irq(&ip->ioc3_lock);
+
+		return 0;
+		}
 	case SIOCETHTOOL:
 		if (copy_from_user(&ecmd, ep_user, sizeof(ecmd)))
 			return -EFAULT;
@@ -1742,8 +1761,8 @@ static int ioc3_ioctl(struct net_device *dev, struct ifreq *rq, int cmd)
 
 			return 0;
 		} else
-	default:
-		return -EOPNOTSUPP;
+		default:
+			return -EOPNOTSUPP;
 	}
 
 	return -EOPNOTSUPP;
