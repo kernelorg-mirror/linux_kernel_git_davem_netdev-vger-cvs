@@ -1,4 +1,4 @@
-/* $Id: psycho.c,v 1.29 1997-12-22 17:22:15 mj Exp $
+/* $Id: psycho.c,v 1.30 1997-12-24 17:29:02 ecd Exp $
  * psycho.c: Ultra/AX U2P PCI controller support.
  *
  * Copyright (C) 1997 David S. Miller (davem@caipfs.rutgers.edu)
@@ -1118,6 +1118,10 @@ static void psycho_final_fixup(struct linux_psycho *psycho)
 	/* Second, fixup base address registers and IRQ lines... */
 	fixup_addr_irq(&psycho->pbm_A);
 	fixup_addr_irq(&psycho->pbm_B);
+
+	/* XXX: do this correctly for multiple Psychos. */
+	memcpy(&pci_root, &psycho->pbm_B.pci_bus, sizeof(pci_root));
+	pci_root.next = &psycho->pbm_A.pci_bus;
 
 #if 0
 	prom_halt();
