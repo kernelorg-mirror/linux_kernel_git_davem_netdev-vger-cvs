@@ -43,7 +43,7 @@
  *
  *    -- Daniel M. Eischen, deischen@iworks.InterWorks.org, 07/07/96
  *
- *  $Id: aic7xxx.c,v 1.15 1996/10/30 05:52:36 davem Exp $
+ *  $Id: aic7xxx.c,v 4.0 1996/10/13 08:23:42 deang Exp $
  *-M*************************************************************************/
 
 #ifdef MODULE
@@ -84,7 +84,7 @@ static struct proc_dir_entry proc_scsi_aic7xxx = {
     S_IFDIR | S_IRUGO | S_IXUGO, 2
 };
 
-#define AIC7XXX_C_VERSION  "$Revision: 1.15 $"
+#define AIC7XXX_C_VERSION  "$Revision: 4.0 $"
 
 #define NUMBER(arr)     (sizeof(arr) / sizeof(arr[0]))
 #define MIN(a,b)        ((a < b) ? a : b)
@@ -457,6 +457,7 @@ struct seeprom_config {
  * sections.
  */
 #define PAUSE_SEQUENCER(p) \
+  synchronize_irq();					\
   outb(p->pause, HCNTRL + p->base);			\
   while ((inb(HCNTRL + p->base) & PAUSE) == 0)		\
     ;							\
