@@ -21,6 +21,9 @@ extern unsigned long event;
 #include <asm/system.h>
 #include <asm/semaphore.h>
 #include <asm/page.h>
+#ifdef __MPP__
+#include <asm/ap1000/aplib.h>
+#endif
 
 #include <linux/smp.h>
 #include <linux/tty.h>
@@ -35,6 +38,25 @@ extern unsigned long event;
 #define CLONE_FILES	0x00000400	/* set if open files shared between processes */
 #define CLONE_SIGHAND	0x00000800	/* set if signal handlers shared */
 #define CLONE_PID	0x00001000	/* set if pid shared */
+#define CLONE_OPT       0x00002000      /* set if we are using the clone option
+					   interface */
+
+/* 
+ * the clone options structure is passed as an extra parameter 
+ * to clone() if the CLONE_OPT flag is set in clone_flags. It allows
+ * for a richer interface to clone(). It was added to support the
+ * Linux/AP+ parallel process model, but may be useful in other situations 
+ *
+ * The kernel may ignore requests for particular pids, tasks, cpus etc if there
+ * is a conflict with an existing process.  
+ *
+ * More stuff may well be added to this structure as features are added
+ */
+struct clone_options {
+	pid_t pid; /* desired pid */
+	int task;  /* desired task id */
+	int cpu;   /* desired cpu (currently ignored) */
+};
 
 /*
  * These are the constant used to fake the fixed-point load-average
@@ -167,6 +189,7 @@ struct signal_struct {
 	struct sigaction action[32];
 };
 
+
 #define INIT_SIGNALS { \
 		1, \
 		{ {0,}, } }
@@ -250,6 +273,12 @@ struct task_struct {
 	int last_processor;
 	int lock_depth;		/* Lock depth. We can context switch in and out of holding a syscall kernel lock... */	
 #endif	
+#ifdef __MPP__
+	int taskid; /* index into tasks[] array */
+	struct aplib_struct *aplib; /* for inter-cell communication */
+	struct ringbuf_struct *ringbuf; /* old style 
+					   inter-cell communication */
+#endif
 };
 
 /*
@@ -389,7 +418,8 @@ extern void release_thread(struct task_struct *);
 #endif
 
 extern int do_execve(char *, char **, char **, struct pt_regs *);
-extern int do_fork(unsigned long, unsigned long, struct pt_regs *);
+extern int do_fork(unsigned long, unsigned long, struct pt_regs *,
+		   struct clone_options *);
 
 
 /* See if we have a valid user level fd.

@@ -338,7 +338,7 @@ static void floppy_off(unsigned int nr);
 
 #define DEVICE_NAME "ddv"
 #define DEVICE_REQUEST ddv_request
-#define DEVICE_NR(device) (MINOR(device))
+#define DEVICE_NR(device) (MINOR(device)>>PARTN_BITS)
 #define DEVICE_ON(device) 
 #define DEVICE_OFF(device)
 
