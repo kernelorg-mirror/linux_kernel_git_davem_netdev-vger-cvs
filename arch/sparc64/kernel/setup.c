@@ -1,4 +1,4 @@
-/*  $Id: setup.c,v 1.33 1998-10-06 20:55:40 ecd Exp $
+/*  $Id: setup.c,v 1.34 1998-10-10 05:50:16 ecd Exp $
  *  linux/arch/sparc64/kernel/setup.c
  *
  *  Copyright (C) 1995,1996  David S. Miller (davem@caip.rutgers.edu)
@@ -62,15 +62,35 @@ struct screen_info screen_info = {
  * prints out pretty messages and returns.
  */
 
-extern unsigned long sparc64_ttable_tl0;
 #if CONFIG_SUN_CONSOLE
 void (*prom_palette)(int);
 #endif
 asmlinkage void sys_sync(void);	/* it's really int */
 
+static void
+prom_console_write(struct console *con, const char *s, unsigned n)
+{
+	prom_printf("%s", s);
+}
+
+static struct console prom_console = {
+	"prom",
+	prom_console_write,
+	NULL,
+	NULL,
+	NULL,
+	NULL,
+	NULL,
+	CON_CONSDEV | CON_ENABLED,
+	-1,
+	0,
+	NULL
+};
+
 /* Pretty sick eh? */
 int prom_callback(long *args)
 {
+	struct console *cons, *saved_console = NULL;
 	unsigned long flags;
 	char *cmd;
 
@@ -80,18 +100,133 @@ int prom_callback(long *args)
 		return -1;
 
 	save_and_cli(flags);
-	prom_printf("PROM `%s' command...\n", cmd);
+	cons = console_drivers;
+	while (cons) {
+		unregister_console(cons);
+		cons->flags &= ~(CON_PRINTBUFFER);
+		cons->next = saved_console;
+		saved_console = cons;
+		cons = console_drivers;
+	}
+	register_console(&prom_console);
 	if (!strcmp(cmd, "sync")) {
+		prom_printf("PROM `%s' command...\n", cmd);
 		show_free_areas();
 		if(current->pid != 0) {
 			sti();
 			sys_sync();
 			cli();
 		}
-	}
-	prom_printf("Returning to PROM\n");
-	restore_flags(flags);
+		args[2] = 0;
+		args[args[1] + 3] = -1;
+		prom_printf("Returning to PROM\n");
+	} else if (!strcmp(cmd, "va>tte-data")) {
+		unsigned long ctx, va;
+		unsigned long tte = 0;
+		long res = 0;	/* PROM 'false' */
 
+		ctx = args[3];
+		va = args[4];
+		if (ctx) {
+			/*
+			 * Find process owning ctx, lookup mapping.
+			 */
+			struct task_struct *p;
+			pgd_t *pgdp;
+			pmd_t *pmdp;
+			pte_t *ptep;
+
+			for_each_task(p)
+				if (p->tss.ctx == ctx)
+					break;
+			if (p->tss.ctx != ctx)
+				goto done;
+
+			pgdp = pgd_offset(p->mm, va);
+			if (pgd_none(*pgdp))
+				goto done;
+			pmdp = pmd_offset(pgdp, va);
+			if (pmd_none(*pmdp))
+				goto done;
+			ptep = pte_offset(pmdp, va);
+			if (!pte_present(*ptep))
+				goto done;
+			tte = pte_val(*ptep);
+			res = -1;	/* PROM 'true' */
+			goto done;
+		}
+
+		if ((va >= KERNBASE) && (va < (KERNBASE + (4 * 1024 * 1024)))) {
+			/*
+			 * Locked down tlb entry 63.
+			 */
+			tte = spitfire_get_dtlb_data(63);
+			res = -1;	/* PROM 'true' */
+			goto done;
+		}
+
+		if (va < PGDIR_SIZE) {
+			/*
+			 * vmalloc or prom_inherited mapping.
+			 */
+			pgd_t *pgdp;
+			pmd_t *pmdp;
+			pte_t *ptep;
+
+			pgdp = pgd_offset_k(va);
+			if (pgd_none(*pgdp))
+				goto done;
+			pmdp = pmd_offset(pgdp, va);
+			if (pmd_none(*pmdp))
+				goto done;
+			ptep = pte_offset(pmdp, va);
+			if (!pte_present(*ptep))
+				goto done;
+			tte = pte_val(*ptep);
+			res = -1;	/* PROM 'true' */
+			goto done;
+		}
+
+		if (va < PAGE_OFFSET) {
+			/*
+			 * No mappings here.
+			 */
+			goto done;
+		}
+
+		if (va & (1UL << 40)) {
+			/*
+			 * I/O page.
+			 */
+
+			tte = (__pa(va) & _PAGE_PADDR) |
+			      _PAGE_VALID | _PAGE_SZ4MB |
+			      _PAGE_E | _PAGE_P | _PAGE_W;
+			res = -1;	/* PROM 'true' */
+			goto done;
+		}
+
+		/*
+		 * Normal page.
+		 */
+		tte = (__pa(va) & _PAGE_PADDR) |
+		      _PAGE_VALID | _PAGE_SZ4MB |
+		      _PAGE_CP | _PAGE_CV | _PAGE_P | _PAGE_W;
+		res = -1;	/* PROM 'true' */
+
+	done:
+		args[2] = 3;
+		args[args[1] + 3] = 0;
+		args[args[1] + 4] = res;
+		args[args[1] + 5] = tte;
+	}
+	unregister_console(&prom_console);
+	while (saved_console) {
+		cons = saved_console;
+		saved_console = cons->next;
+		register_console(cons);
+	}
+	restore_flags(flags);
 	return 0;
 }
 
@@ -249,38 +384,12 @@ static struct pt_regs fake_swapper_regs = { { 0, }, 0, 0, 0, 0 };
 
 extern struct consw sun_serial_con;
 
-#ifdef PROM_DEBUG_CONSOLE
-static void
-prom_console_write(struct console *con, const char *s, unsigned n)
-{
-	prom_printf("%s", s);
-}
-
-static struct console prom_console = {
-	"prom",
-	prom_console_write,
-	NULL,
-	NULL,
-	NULL,
-	NULL,
-	NULL,
-	CON_PRINTBUFFER,
-	-1,
-	0,
-	NULL
-};
-#endif
-
 __initfunc(void setup_arch(char **cmdline_p,
 	unsigned long * memory_start_p, unsigned long * memory_end_p))
 {
 	extern int serial_console;  /* in console.c, of course */
 	unsigned long lowest_paddr, end_of_phys_memory = 0;
 	int total, i;
-
-#ifdef PROM_DEBUG_CONSOLE
-	register_console(&prom_console);
-#endif
 
 	/* Initialize PROM console and command line. */
 	*cmdline_p = prom_getbootargs();
@@ -316,6 +425,7 @@ __initfunc(void setup_arch(char **cmdline_p,
 		}
 	}
 	prom_setcallback(prom_callback);
+	prom_feval(": linux-va>tte-data 2 \" va>tte-data\" $callback drop ; ['] linux-va>tte-data to va>tte-data");
 
 	/* In paging_init() we tip off this value to see if we need
 	 * to change init_mm.pgd to point to the real alias mapping.
