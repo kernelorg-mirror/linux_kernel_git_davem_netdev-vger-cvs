@@ -405,8 +405,8 @@ static int lance_rx (struct device *dev)
 	volatile struct lance_init_block *ib = lp->init_block;
 	volatile struct lance_rx_desc *rd;
 	unsigned char bits;
-	int len = 0;			/* XXX shut up gcc warnings */
-	struct sk_buff *skb = 0;	/* XXX shut up gcc warnings */
+	int len;
+	struct sk_buff *skb;
 
 #ifdef TEST_HITS
 	printk ("[");
@@ -431,7 +431,9 @@ static int lance_rx (struct device *dev)
 			lp->stats.rx_errors++;
 			continue;
 		} else if (bits & LE_R1_ERR) {
-			/* Count only the end frame as a tx error, not the beginning */
+			/* Count only the end frame as a rx error,
+			 * not the beginning
+			 */
 			if (bits & LE_R1_BUF) lp->stats.rx_fifo_errors++;
 			if (bits & LE_R1_CRC) lp->stats.rx_crc_errors++;
 			if (bits & LE_R1_OFL) lp->stats.rx_over_errors++;
@@ -689,7 +691,7 @@ static int lance_close (struct device *dev)
 	ll->rap = LE_CSR0;
 	ll->rdp = LE_C0_STOP;
 
-	free_irq (dev->irq, NULL);
+	free_irq (dev->irq, (void *) dev);
     
 	return 0;
 }
