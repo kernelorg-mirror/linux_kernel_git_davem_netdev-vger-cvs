@@ -77,6 +77,9 @@ BOOT_TARGETS = netboot znetboot zImage floppy install \
 $(BOOT_TARGETS): checks vmlinux
 	@$(MAKEBOOT) $@
 
+tags:
+	etags */*.c include/{asm,linux}/*.h arch/ppc/kernel/*.{c,h}
+
 archclean:
 	rm -f arch/ppc/kernel/mk_defs arch/ppc/kernel/ppc_defs.h
 	rm -f arch/ppc/kernel/checks

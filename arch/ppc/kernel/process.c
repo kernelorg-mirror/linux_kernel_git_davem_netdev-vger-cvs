@@ -202,7 +202,6 @@ unsigned long zeropage_hits = 0;/* # zero'd pages request that we've done */
 unsigned long get_prezerod_page(void)
 {
 	unsigned long page;
-	unsigned long s;
 
 	if ( zero_list )
 	{
@@ -237,8 +236,6 @@ unsigned long get_prezerod_page(void)
 void inline zero_paged(void)
 {
 	extern pte_t *get_pte( struct mm_struct *mm, unsigned long address );
-	unsigned long tmp;
-	pte_t ptep;
 	pgd_t *dir;
 	pmd_t *pmd;
 	pte_t *pte;
@@ -541,13 +538,13 @@ asmlinkage int sys_execve(unsigned long a0, unsigned long a1, unsigned long a2,
 {
 	int error;
 	char * filename;
-
+	
 	filename = getname((char *) a0);
 	error = PTR_ERR(filename);
 	if (IS_ERR(filename))
 		goto out;
 	if ( last_task_used_math == current )
-		giveup_fpu();
+		last_task_used_math = NULL;
 	error = do_execve(filename, (char **) a1, (char **) a2, regs);
 	putname(filename);
 out:

@@ -30,6 +30,7 @@
 #include <linux/interrupt.h>
 #include <linux/timex.h>
 #include <linux/config.h>
+#include <linux/init.h>
 
 #include <asm/system.h>
 #include <asm/io.h>
@@ -59,23 +60,33 @@ static unsigned int cached_irq_mask = 0xffff;
 #define cached_21	(((char *)(&cached_irq_mask))[0])
 #define cached_A1	(((char *)(&cached_irq_mask))[1])
 #define IRQ_MASK	(((unsigned int)cached_A1)<<8) | (unsigned int)cached_21
-#endif
+
+extern unsigned long route_pci_interrupts(void);
+#endif /* CONFIG_PREP */
 
 #ifdef CONFIG_PMAC
 #define IRQ_MASK	(~ld_le32(IRQ_ENABLE))
-#endif
+#endif /* CONFIG_PMAC */
 
 int __ppc_bh_counter;
 
 void null_handler(int,void *,struct pt_regs *);
 
 /*
- * disable and enable intrs in software.  This is used
+ * Disable and enable intrs in software.  This is used
  * from the non-realtime parts of Linux to disable interrupts.
  * The realtime part disables/enables intrs in the hardware.
+ * These should go in include/asm/ after they're tested and
+ * debugged.
  * -- Cort
  */
-unsigned long soft_intr_enable = 1;
+extern void fake_interrupt(void);
+/*
+ * this also acts as a global (all cpu's) soft-disable of intrs
+ * and as such should be on an un-cached page for smp.
+ */
+unsigned long soft_intr_enable = 1; /* start off enabled for now */
+
 void _soft_cli(void)
 {
 	soft_intr_enable = 0;
@@ -142,7 +153,7 @@ enable_irq(unsigned int irq_nr)
 		outb(cached_21,0x21);
 	} else
 	{
-		cached_A1 &= ~(1 << (irq_nr-8 & 7));
+		cached_A1 &= ~(1 << ( (irq_nr-8) & 7));
 		outb(cached_A1,0xA1);
 	}	
 #endif	/* CONFIG_PMAC */
@@ -180,7 +191,7 @@ int get_irq_list(char *buf)
 asmlinkage void handle_IRQ(struct pt_regs *regs)
 {
 	int irq;
-	unsigned bits;
+	unsigned long bits;
 	struct irqaction *action;
 	int cpu = smp_processor_id();
 
@@ -213,8 +224,8 @@ retry_cascade:
 			goto out;
 		irq = (irq&7) + 8;
 	}
+	bits = 1UL << irq;
 retry:
-/*if ( irq ) printk("irq %d\n", irq);	*/
 #else
 	/* get the irr from the intr controller */
 	outb(0x0A, 0x20);
@@ -278,8 +289,12 @@ retry:
 	if ( ! soft_intr_enable ) 
 	{
 		lost_interrupts |= 1UL << irq;
-		/* can't printk - kernel expects intrs off! */
-		/*printk("irq %d while intrs soft disabled\n", irq);*/
+		/*
+		 * can't printk - kernel expects intrs off!
+		 * so don't use this in and expect good results, this is
+		 * just for debugging -- Cort
+		 */
+		printk("irq %d while intrs soft disabled\n", irq);
 		goto out;
 	}
 	
@@ -362,6 +377,7 @@ void free_irq(unsigned int irq, void *dev_id)
 	restore_flags(flags);
 }
 
+#if 0
 unsigned long probe_irq_on (void)
 {
 	unsigned int i, irqs = 0, irqmask;
@@ -413,8 +429,47 @@ int probe_irq_off (unsigned long irqs)
 		i = -i;
 	return i;
 }
+#else
+unsigned long probe_irq_on (void)
+{
+	unsigned int i, irqs = 0;
+	unsigned long delay;
 
-void init_IRQ(void)
+	/* first, enable any unassigned irqs */
+	for (i = 15; i > 0; i--) {
+		if (!irq_action[i].handler) {
+			enable_irq(i);
+			irqs |= (1 << i);
+		}
+	}
+
+	/* wait for spurious interrupts to mask themselves out again */
+	for (delay = jiffies + HZ/10; delay > jiffies; )
+		/* about 100ms delay */;
+
+	/* now filter out any obviously spurious interrupts */
+	return irqs & ~cached_irq_mask;
+}
+
+int probe_irq_off (unsigned long irqs)
+{
+	unsigned int i;
+
+#ifdef DEBUG
+	printk("probe_irq_off: irqs=0x%04lx irqmask=0x%04x\n", irqs, cached_irq_mask);
+#endif
+	irqs &= cached_irq_mask;
+	if (!irqs)
+		return 0;
+	i = ffz(~irqs);
+	if (irqs != (irqs & (1 << i)))
+		i = -i;
+	return i;
+}
+
+#endif
+
+__initfunc(void init_IRQ(void))
 {
 #ifdef CONFIG_PMAC  
 	extern void xmon_irq(int, void *, struct pt_regs *);
@@ -446,13 +501,13 @@ void init_IRQ(void)
 	outb(0x01, 0xA1); /* Select 8086 mode */
 	outb(0xFF, 0xA1); /* Mask all */
 
+#if 0	
 	/*
 	 * Program level mode for irq's that 'can' be level triggered.
 	 * This does not effect irq's 0,1,2 and 8 since they must be
 	 * edge triggered. This is not the PIC controller.  The default
 	 * here is for edge trigger mode.  -- Cort
 	 */
-#if 0	
 	outb(0xf8, 0x4d0); /* level triggered */
 	outb(0xff, 0x4d1);
 #endif

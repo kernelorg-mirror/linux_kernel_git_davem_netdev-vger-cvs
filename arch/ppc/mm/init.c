@@ -63,9 +63,6 @@ void *find_mem_piece(unsigned, unsigned);
 static void mapin_ram(void);
 static void inherit_prom_translations(void);
 #endif
-#ifdef CONFIG_PREP
-inline void MMU_invalidate_page(struct mm_struct *mm, unsigned long va);
-#endif
 
 static void hash_init(void);
 static void *MMU_get_page(void);
@@ -401,14 +398,21 @@ void show_mem(void)
 	       "Ctx", "Ctx<<4", "Last Sys", "pc", "task");
 	for_each_task(p)
 	{	
-		printk("%-8.8s %3d %3d %8ld %8ld %8ld %c%08lx %08lx",
+		printk("%-8.8s %3d %3d %8ld %8ld %8ld %c%08lx %08lx ",
 		       p->comm,p->pid,
 		       p->mm->count,p->mm->context,
 		       p->mm->context<<4, p->tss.last_syscall,
 		       user_mode(p->tss.regs) ? 'u' : 'k', p->tss.regs->nip,
-		       p);
+		       (ulong)p);
 		if ( p == current )
-			printk(" current");
+			printk("current");
+		if ( p == last_task_used_math )
+		{
+			if ( p == current )
+				printk(",");
+			printk("last math");
+		}
+
 		printk("\n");
 	}
 }
@@ -528,7 +532,6 @@ void mem_init(unsigned long start_mem, unsigned long end_mem)
  */
 void free_initmem(void)
 {
-	unsigned long addr;
 	unsigned long a;
 	unsigned long num_freed_pages = 0;
 
@@ -724,7 +727,7 @@ unsigned long *find_end_of_memory(void)
 {
 	extern RESIDUAL res;
 	extern unsigned long resptr;
-	int i, p;
+	int i;
 	unsigned long h;
 
 	/* copy residual data */
@@ -1079,28 +1082,6 @@ flush_tlb_mm(struct mm_struct *mm)
 	}
 }
 
-#ifndef prep_doesnt_need_mmu_invalidate_page
-void
-flush_tlb_page(struct vm_area_struct *vma, unsigned long vmaddr)
-{
-	unsigned vsid;
-	
-	if ( vmaddr < TASK_SIZE) {
-		/*vsid = (vma->vm_mm->context << 4) | (vmaddr >> 28);*/
-		flush_hash_page(vma->vm_mm->context/*vsid*/, vmaddr);
-#ifdef CONFIG_PREP
-		/* this is needed on prep at the moment -- don't know why
-		   -- Cort*/
-		MMU_invalidate_page(vma->vm_mm,vmaddr);
-#endif
-	}
-	else
-	{
-		/*printk("flush_tlb_page() vmaddr > TASK_SIZE %08x\n", vmaddr);*/
-	}
-}
-#endif
-
 /* for each page addr in the range, call MMU_invalidate_page()
    if the range is very large and the hash table is small it might be faster to
    do a search of the hash table and just invalidate pages that are in the range
@@ -1114,11 +1095,6 @@ flush_tlb_range(struct mm_struct *mm, unsigned long start, unsigned long end)
 	for (; start < end && start < TASK_SIZE; start += PAGE_SIZE)
 	{
 		flush_hash_page(mm->context, start);
-#ifdef CONFIG_PREP
-		/* this is needed on prep at the moment -- don't know why
-		   -- Cort*/
-		MMU_invalidate_page(mm,start);
-#endif
 	}
 }
 
@@ -1132,7 +1108,6 @@ void
 mmu_context_overflow(void)
 {
 	struct task_struct *tsk;
-	int nr;
 
 	printk(KERN_DEBUG "mmu_context_overflow\n");
 	read_lock(&tasklist_lock);
@@ -1147,47 +1122,6 @@ mmu_context_overflow(void)
 	current->mm->context = MUNGE_CONTEXT(++next_mmu_context);
 	set_context(current->mm->context);
 }
-
-#ifdef CONFIG_PREP
-/*
- * it's not a simple matter to get rid of these and switch to the
- * ones paul is using. it will take some time and thought  -- Cort
- */
-inline void MMU_invalidate_page(struct mm_struct *mm, unsigned long va)
-{
-	int hash, page_index, segment, i, h, _h, api, vsid, perms;
-	PTE *_pte, *slot;
-	int flags = 0;
-	page_index = ((int)va & 0x0FFFF000) >> 12;
-	segment = (unsigned int)va >> 28;
-	api = page_index >> 10;
-	vsid = VSID_FROM_CONTEXT(segment,mm->context);
-	for (_h = 0;  _h < 2;  _h++)
-	{
-		hash = page_index ^ vsid;		
-		if (_h)
-		{
-			hash = ~hash;  /* Secondary hash uses ones-complement */
-		}
-		hash &= 0x3FF | (Hash_mask /*<< 10*/);
-		hash *= 8;  /* Eight entries / hash bucket */
-		_pte = &Hash[hash];
-		for (i = 0;  i < 8;  i++, _pte++)
-		{
-			if (_pte->v && _pte->vsid == vsid && _pte->h == _h && _pte->api == api)
-			{ /* Found it! */
-				_tlbie(va); /* Clear TLB */
-				if (_pte->r) flags |= _PAGE_ACCESSED;
-				if (_pte->c) flags |= _PAGE_DIRTY;
-				_pte->v = 0;
-				return /*(flags)*/;
-			}
-		}
-	}
-	_tlbie(va);
-	return /*(flags)*/;
-}
-#endif
 
 #include <asm/mmu.h>
 void print_mm_info(void)

@@ -348,7 +348,10 @@ setup_arch(char **cmdline_p, unsigned long * memory_start_p,
 		       "pandora nfsroot=/usr/src/root/");
 	}
 #endif
-  
+
+	/*strcpy(cmd_line+strlen(cmd_line),"init=/sbin/init.new");*/
+
+	
 #ifdef CONFIG_BLK_DEV_RAM
 #if 0
 	ROOT_DEV = to_kdev_t(0x0200); /* floppy */  
