@@ -1,4 +1,4 @@
-/*  $Id: signal.c,v 1.34 1998-09-07 19:13:27 ecd Exp $
+/*  $Id: signal.c,v 1.35 1998-09-07 19:20:20 ecd Exp $
  *  arch/sparc64/kernel/signal.c
  *
  *  Copyright (C) 1991, 1992  Linus Torvalds
@@ -603,7 +603,7 @@ new_setup_frame(struct k_sigaction *ka, struct pt_regs *regs,
 
 		regs->u_regs[UREG_I7] = (unsigned long) (&(sf->insns[0]) - 2);
 		
-		__put_user(0x82102065, &sf->insns[0]); /* mov __NR_rt_sigreturn, %g1 */
+		__put_user(0x821020d8, &sf->insns[0]); /* mov __NR_sigreturn, %g1 */
 		__put_user(0x91d0206d, &sf->insns[1]); /* t 0x6d */
 
 		if(pte_present(*ptep)) {
