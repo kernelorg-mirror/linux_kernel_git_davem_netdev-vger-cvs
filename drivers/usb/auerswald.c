@@ -895,7 +895,7 @@ static void auerswald_ctrlread_wretcomplete (urb_t * urb)
 	bp->dr->bRequest     = AUV_RBLOCK;
 	bp->dr->wLength      = bp->dr->wValue;	/* temporary stored */
 	bp->dr->wValue       = cpu_to_le16 (1);	/* Retry Flag */
-	/* bp->dr->wIndex    = channel id;          remains */
+	/* bp->dr->index    = channel id;          remains */
 	FILL_CONTROL_URB (bp->urbp, cp->usbdev, usb_rcvctrlpipe (cp->usbdev, 0),
                           (unsigned char*)bp->dr, bp->bufp, le16_to_cpu (bp->dr->wLength),
 		          (usb_complete_t)auerswald_ctrlread_complete,bp);
@@ -1017,7 +1017,7 @@ static void auerswald_int_complete (urb_t * urb)
 
         /* now extract the information */
         channelid = cp->intbufp[2];
-        bytecount = le16_to_cpup ((u16 *)&cp->intbufp[3]);
+        bytecount = le16_to_cpup (&cp->intbufp[3]);
 
         /* check the channel id */
         if (channelid >= AUH_TYPESIZE) {
@@ -1983,7 +1983,7 @@ static void *auerswald_probe (struct usb_device *usbdev, unsigned int ifnum,
                 2,                                  /* length of the buffer */
                 HZ * 2);                            /* time to wait for the message to complete before timing out */
         if (ret == 2) {
-	        cp->maxControlLength = le16_to_cpup((u16 *)pbuf);
+	        cp->maxControlLength = le16_to_cpup(pbuf);
                 kfree(pbuf);
                 dbg("setup: max. allowed control transfersize is %d bytes", cp->maxControlLength);
         } else {
