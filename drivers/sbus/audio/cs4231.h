@@ -33,24 +33,15 @@ struct cs4231_regs {
   __volatile__ __u32 dmapnc;         /* Playback Next Count */
 };
 
-/* Unless I miss my guess a field of csr allows us to use this in
-   this/next buffer mode, just like APC. Play and capture each have one of 
-   these */
-struct cs4231_eb2 {
-  __volatile__ __u32 csr;            /* csr */
-  __volatile__ __u32 acr;            /* addr */
-  __volatile__ __u32 bcr;            /* count */
-};
-
 /* Our structure for each chip */
 
 struct cs4231_chip {
   struct cs4231_regs *regs;
-  struct cs4231_eb2 *eb2c;
-  struct cs4231_eb2 *eb2p;
+  struct linux_ebus_dma *eb2c;
+  struct linux_ebus_dma *eb2p;
   struct audio_info perchip_info;
   unsigned int playlen, reclen;
-  int irq;
+  int irq, irq2, nirqs;
   unsigned long regs_size;
   
   /* Keep track of various info */
@@ -266,33 +257,10 @@ struct cs4231_chip {
 
 /* Following are EB2 CSR register definitions for the Sparc */
 
-#define EB2_NADDR               0x8000000       
-#define EB2_ADDR                0x4000000
-#define EB2_DMA_ON              0x2000000  
-#define EB2_CHAIN_ENA           0x1000000
-#define EB2_TCINT_DIS           0x800000 
-#define EB2_DIAG_ENA            0x100000  
-#define EB2_4                   0x80000   
-#define EB2_32                  0x40000   
-#define EB2_CSRDRN_DIS          0x10000
-#define EB2_TC_INT              0x4000
-#define EB2_BYTECNT_ENA         0x2000
-#define EB2_DIAGW               0x1000          
-#define EB2_DIAGR               0x800           
-#define EB2_CYC_PENDING         0x400           
-#define EB2_DMA_READY           0x200
-#define EB2_WRITE               0x100           
-#define EB2_CHIP_RESET          0x80            
-#define EB2_XINT_ENA            0x10
-#define EB2_DRAIN               0x04
-#define EB2_ERR_PENDING         0x02
-#define EB2_INT_PENDING         0x01
+/* asm/ebus.h has the base settings */
 
-#define EB2_64                  (EB2_32 | EB2_4)
-#define EB2_16                  ~(EB2_32 | EB2_4)
-
-#define EB2_PLAY_SETUP (EB2_4|EB2_XINT_ENA|EB2_DMA_READY|EB2_BYTECNT_ENA|EB2_CHAIN_ENA)
-#define EB2_CAPT_SETUP (EB2_4|EB2_XINT_ENA|EB2_DMA_READY|EB2_BYTECNT_ENA|EB2_CHAIN_ENA|EB2_WRITE)
+#define EB2_PLAY_SETUP (EBUS_DCSR_BURST_SZ_8|EBUS_DCSR_INT_EN|EBUS_DCSR_EN_DMA|EBUS_DCSR_EN_CNT|EBUS_DCSR_TC)
+#define EB2_CAPT_SETUP (EBUS_DCSR_BURST_SZ_8|EBUS_DCSR_INT_EN|EBUS_DCSR_EN_DMA|EBUS_DCSR_EN_CNT|EBUS_DCSR_TC|EBUS_DCSR_WRITE)
 
 #define CS4231_MIN_ATEN     (0)
 #define CS4231_MAX_ATEN     (31)
