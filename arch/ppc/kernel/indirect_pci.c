@@ -13,8 +13,8 @@
 #include <asm/io.h>
 #include <asm/system.h>
 
-extern unsigned int  *pci_config_address;
-extern unsigned char *pci_config_data;
+unsigned int * pci_config_address;
+unsigned char * pci_config_data;
 
 int indirect_pcibios_read_config_byte(unsigned char bus, unsigned char dev_fn,
 			     unsigned char offset, unsigned char *val)

@@ -1,5 +1,5 @@
 /*
- * $Id: prep_pci.c,v 1.29 1999/04/07 21:54:17 cort Exp $
+ * $Id: prep_pci.c,v 1.30 1999/04/08 07:26:51 cort Exp $
  * PReP pci functions.
  * Originally by Gary Thomas
  * rewritten and updated by Cort Dougan (cort@cs.nmt.edu)
@@ -26,9 +26,6 @@
 #include "pci.h"
 
 #define MAX_DEVNR 22
-
-unsigned int * pci_config_address;
-unsigned char * pci_config_data;
 
 /* Which PCI interrupt line does a given device [slot] use? */
 /* Note: This really should be two dimensional based in slot/pin used */

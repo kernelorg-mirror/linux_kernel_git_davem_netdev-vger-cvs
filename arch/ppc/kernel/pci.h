@@ -6,6 +6,9 @@ extern unsigned long isa_io_base;
 extern unsigned long isa_mem_base;
 extern unsigned long pci_dram_offset;
 
+extern unsigned int  *pci_config_address;
+extern unsigned char *pci_config_data;
+
 void fix_intr(struct device_node *node, struct pci_dev *dev);
 
 #define decl_config_access_method(name) \

@@ -241,10 +241,21 @@ chrp_pcibios_fixup(void)
 			if ( dev->base_address[1] < isa_mem_base )
 				dev->base_address[1] += isa_mem_base;
 		}
+#if 0		
+		/* the F50 identifies the amd as a trident */
+		if ( (dev->vendor == PCI_VENDOR_ID_TRIDENT) /*&&
+		      (dev->class == PCI_CLASS_NETWORK_ETHERNET)*/ )
+		{
+			dev->vendor = PCI_VENDOR_ID_AMD;
+			pcibios_write_config_word(dev->bus->number, dev->devfn,
+						   PCI_VENDOR_ID, PCI_VENDOR_ID_AMD);
+		}
+#endif		
 	}
 }
 
 decl_config_access_method(grackle);
+decl_config_access_method(indirect);
 
 void __init
 chrp_setup_pci_ptrs(void)
@@ -270,10 +281,25 @@ chrp_setup_pci_ptrs(void)
                 }
                 else
                 {
-                        pci_dram_offset = 0;
-                        isa_mem_base = 0xf7000000;
-                        isa_io_base = 0xf8000000;
-                        set_config_access_method(gg2);
+			if ( !strncmp("D5",
+			      get_property(find_path_device("/"),
+					   "ibm,model-class", NULL),2) )
+			{
+				pci_dram_offset = 0x80000000;
+				isa_mem_base = 0x80000000;
+				isa_io_base = 0xfd000000;
+				/* this is actually a grackle -- Cort */
+				pci_config_address = (unsigned *)0xfec00000;
+				pci_config_data = (char *)0xfee00000;
+				set_config_access_method(indirect);
+			}
+			else
+			{
+				pci_dram_offset = 0;
+				isa_mem_base = 0xf7000000;
+				isa_io_base = 0xf8000000;
+				set_config_access_method(gg2);
+			}
                 }
         }
 	
