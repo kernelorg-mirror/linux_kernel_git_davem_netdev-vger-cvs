@@ -4,7 +4,7 @@
 /*
  *	linux/include/asm-sparc/irq.h
  *
- *	Copyright (C) 1994 David S. Miller (davem@caip.rutgers.edu)
+ *	Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
  */
 
 #include <linux/linkage.h>
@@ -39,5 +39,7 @@ asmlinkage void IRQ_NAME(nr); \
 asmlinkage void FAST_IRQ_NAME(nr); \
 asmlinkage void BAD_IRQ_NAME(nr); \
 asm code comes here
+
+#define SPARC_INTERRUPT_ENABLE  0x1
 
 #endif
