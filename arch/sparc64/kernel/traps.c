@@ -1,4 +1,4 @@
-/* $Id: traps.c,v 1.37 1997-09-24 20:18:44 jj Exp $
+/* $Id: traps.c,v 1.38 1997-09-25 01:06:00 davem Exp $
  * arch/sparc64/kernel/traps.c
  *
  * Copyright (C) 1995,1997 David S. Miller (davem@caip.rutgers.edu)
@@ -267,8 +267,6 @@ void do_fpe_common(struct pt_regs *regs)
 		current->tss.sig_address = regs->tpc;
 		current->tss.sig_desc = SUBSIG_FPERROR;
 		send_sig(SIGFPE, current, 1);
-		regs->tpc = regs->tnpc;
-		regs->tnpc += 4;
 	}
 }
 
