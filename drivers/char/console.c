@@ -1759,8 +1759,7 @@ static int do_con_write(struct tty_struct * tty, int from_user,
 		clear_selection();
 
 	/* undraw cursor first */
-	if (IS_FG && !console_blanked && !(vcmode == KD_GRAPHICS))
-		hide_cursor(currcons);
+	hide_cursor(currcons);
 
 	disable_bh(CONSOLE_BH);
 	while (!tty->stopped && count) {
