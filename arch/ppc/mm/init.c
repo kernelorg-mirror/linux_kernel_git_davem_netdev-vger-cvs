@@ -686,6 +686,7 @@ unsigned long *prep_find_end_of_memory(void)
 static void mapin_ram()
 {
 	int i;
+	unsigned long tot, bl, done;
 	unsigned long v, p, s, f;
 
 #ifndef MAP_RAM_WITH_SEGREGS
