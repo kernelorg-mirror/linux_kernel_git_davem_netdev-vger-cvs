@@ -1,4 +1,4 @@
-/*  $Id: init.c,v 1.179 2001-08-08 07:52:00 davem Exp $
+/*  $Id: init.c,v 1.180 2001-08-15 04:03:03 davem Exp $
  *  arch/sparc64/mm/init.c
  *
  *  Copyright (C) 1996-1999 David S. Miller (davem@caip.rutgers.edu)
@@ -27,7 +27,6 @@
 #include <asm/io.h>
 #include <asm/uaccess.h>
 #include <asm/mmu_context.h>
-#include <asm/vaddrs.h>
 #include <asm/dma.h>
 #include <asm/starfire.h>
 
