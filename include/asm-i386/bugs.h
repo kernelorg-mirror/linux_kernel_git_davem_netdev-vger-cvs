@@ -154,16 +154,55 @@ __initfunc(static void check_popad(void))
  *
  *	See	http://www.chorus.com/~poulot/k6bug.html
  *		http://www.amd.com/K6/k6docs/revgd.html
+ *
+ *	The following test is erm.. interesting. AMD neglected to up
+ *	the chip setting when fixing the bug but they also tweaked some
+ *	performance at the same time..
  */
  
+extern void vide(void);
+__asm__(".align 4\nvide: ret");
+
 __initfunc(static void check_amd_k6(void))
 {
 	if (boot_cpu_data.x86_vendor == X86_VENDOR_AMD &&
 	    boot_cpu_data.x86_model == 6 &&
 	    boot_cpu_data.x86_mask == 1)
 	{
-		printk(KERN_INFO "AMD K6 stepping B detected - system stability may be impaired. Please see\n");
-		printk(KERN_INFO "http://www.chorus.com/~poulot/k6bug.html");
+		int n;
+		void (*f_vide)();
+		unsigned long d, d2;
+
+		printk(KERN_INFO "AMD K6 stepping B detected - ");
+
+#define K6_BUG_LOOP 1000000
+
+		/*
+		 * It looks like AMD fixed the 2.6.2 bug and improved indirect 
+		 * calls at the same time.
+		 */
+
+		n = K6_BUG_LOOP;
+		f_vide = vide;
+		__asm__ ("rdtsc" : "=a" (d));
+		while (n--) 
+			f_vide();
+		__asm__ ("rdtsc" : "=a" (d2));
+		d = d2-d;
+
+		/* Knock these two lines out if it debugs out ok */
+		printk(KERN_INFO "K6 BUG %ld %ld (Report these if test report is incorrect)\n", d, 20*K6_BUG_LOOP);
+		printk(KERN_INFO "AMD K6 stepping B detected - ");
+		/* -- cut here -- */
+		if (d > 20*K6_BUG_LOOP) 
+		{
+			printk(KERN_INFO "system stability may be impaired when more than 32 MB are used.\n");
+		}
+		else 
+		{
+			printk(KERN_INFO "probably OK (after B9730xxxx).\n");
+		}
+		printk(KERN_INFO "Please see http://www.chorus.com/bpc/k6bug.html\n");
 	}
 }
 
@@ -178,7 +217,7 @@ __initfunc(static void check_pentium_f00f(void))
 	 * Pentium and Pentium MMX
 	 */
         boot_cpu_data.f00f_bug = 0;
-	if (boot_cpu_data.x86 == 5 && boot_cpu_data.x86_vendor == X86_VENDOR_INTEL)
+	if (0 && boot_cpu_data.x86 == 5 && boot_cpu_data.x86_vendor == X86_VENDOR_INTEL)
 	{
 		extern void trap_init_f00f_bug(void);
 
