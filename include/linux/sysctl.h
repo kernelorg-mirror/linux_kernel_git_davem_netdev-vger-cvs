@@ -196,7 +196,15 @@ enum {
 
 /* /proc/sys/net/ipx */
 
+
 /* /proc/sys/net/appletalk */
+enum {
+	NET_ATALK_AARP_EXPIRY_TIME = 1,
+	NET_ATALK_AARP_TICK_TIME,
+	NET_ATALK_AARP_RETRANSMIT_LIMIT,
+	NET_ATALK_AARP_RESOLVE_TIME,
+};
+
 
 /* /proc/sys/net/netrom */
 enum {
