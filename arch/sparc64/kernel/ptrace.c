@@ -570,6 +570,21 @@ asmlinkage void do_ptrace(struct pt_regs *regs)
 		pt_error_return(regs, ESRCH);
 		goto out;
 	}
+
+	if(!(child->tss.flags & SPARC_FLAG_32BIT)	&&
+	   ((request == PTRACE_READDATA64)		||
+	    (request == PTRACE_WRITEDATA64)		||
+	    (request == PTRACE_READTEXT64)		||
+	    (request == PTRACE_WRITETEXT64)		||
+	    (request == PTRACE_PEEKTEXT64)		||
+	    (request == PTRACE_POKETEXT64)		||
+	    (request == PTRACE_PEEKDATA64)		||
+	    (request == PTRACE_POKEDATA64))) {
+		addr = regs->u_regs[UREG_G2];
+		addr2 = regs->u_regs[UREG_G3];
+		request -= 30; /* wheee... */
+	}
+
 	switch(request) {
 	case PTRACE_PEEKTEXT: /* read word at location addr. */ 
 	case PTRACE_PEEKDATA: {
