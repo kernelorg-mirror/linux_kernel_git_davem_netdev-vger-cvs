@@ -1,4 +1,4 @@
-/* $Id: tg3.h,v 1.22 2001-06-19 12:41:23 davem Exp $
+/* $Id: tg3.h,v 1.23 2001-06-19 12:59:25 davem Exp $
  * tg3.h: Definitions for Broadcom Tigon3 ethernet driver.
  *
  * Copyright (C) 2001 David S. Miller (davem@redhat.com)
@@ -1280,6 +1280,7 @@ struct tg3 {
 	u32				tx_mode;
 	u32				mac_mode;
 	u32				mi_mode;
+	u32				misc_host_ctrl;
 
 	/* PCI block */
 	u16				pci_chip_rev_id;

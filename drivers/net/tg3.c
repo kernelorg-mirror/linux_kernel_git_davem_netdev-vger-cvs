@@ -1,4 +1,4 @@
-/* $Id: tg3.c,v 1.21 2001-06-19 12:45:55 davem Exp $
+/* $Id: tg3.c,v 1.22 2001-06-19 12:59:25 davem Exp $
  * tg3.c: Broadcom Tigon3 ethernet driver.
  *
  * Copyright (C) 2001 David S. Miller (davem@redhat.com)
@@ -387,10 +387,9 @@ static void tg3_poll_bit(struct tg3 *tp, unsigned long ofs,
 			 unsigned int bit, unsigned set_bit)
 {
 	unsigned int i;
-	unsigned long addr = tp->regs + ofs;
 	u32 val;
 
-	val = readl(addr);
+	val = tr32(ofs);
 	if (set_bit) {
 		if (val & (1<<bit))
 			return;
@@ -400,13 +399,13 @@ static void tg3_poll_bit(struct tg3 *tp, unsigned long ofs,
 			return;
 		val &= ~(1<<bit);
 	}
-	writel(val, addr);
+	tw32(ofs, val);
 
 	/* wait for bit to clear */
 	for (i = 0; i < max_wait_cnt; i++) {
-		if ((readl(addr) & (1<<bit)) == 0)
+		if ((tr32(ofs) & (1<<bit)) == 0)
 			return;
-		udelay(100); /* delay len copied from tigon3.c */
+		udelay(100);
 	}
 
 	printk(KERN_ERR PFX "tg3_poll_bit timed out, ofs=%lx\n", ofs);
@@ -426,7 +425,7 @@ static void tg3_stop_intr(struct tg3 *tp)
 {
 	/* mask PCI interrupt */
 	tw32(TG3PCI_MISC_HOST_CTRL,
-	     MISC_HOST_CTRL_CLEAR_INT);
+	     tp->misc_host_ctrl | MISC_HOST_CTRL_MASK_PCI_INT);
 
 	/* mask mailbox interrupts */
 	tw32(MAILBOX_INTERRUPT_0, 1);
@@ -439,12 +438,12 @@ static void tg3_stop_rx(struct tg3 *tp)
 {
 	tp->rx_mode &= ~RX_MODE_ENABLE;
 	tw32(MAC_RX_MODE, tp->rx_mode);
-	tg3_stop_block(tp, RCVBDI_MODE, RCVBDI_MODE_RESET);
-	tg3_stop_block(tp, RCVLPC_MODE, RCVLPC_MODE_RESET);
-	tg3_stop_block(tp, RCVLSC_MODE, RCVLSC_MODE_RESET);
-	tg3_stop_block(tp, RCVDBDI_MODE, RCVDBDI_MODE_RESET);
-	tg3_stop_block(tp, RCVDCC_MODE, RCVDCC_MODE_RESET);
-	tg3_stop_block(tp, RCVCC_MODE, RCVCC_MODE_RESET);
+	tg3_stop_block(tp, RCVBDI_MODE, RCVBDI_MODE_ENABLE);
+	tg3_stop_block(tp, RCVLPC_MODE, RCVLPC_MODE_ENABLE);
+	tg3_stop_block(tp, RCVLSC_MODE, RCVLSC_MODE_ENABLE);
+	tg3_stop_block(tp, RCVDBDI_MODE, RCVDBDI_MODE_ENABLE);
+	tg3_stop_block(tp, RCVDCC_MODE, RCVDCC_MODE_ENABLE);
+	tg3_stop_block(tp, RCVCC_MODE, RCVCC_MODE_ENABLE);
 	tp->mac_mode &= ~MAC_MODE_RDE_ENABLE;
 	tw32(MAC_MODE, tp->mac_mode);
 }
@@ -453,11 +452,11 @@ static void tg3_stop_tx(struct tg3 *tp)
 {
 	tp->tx_mode &= ~TX_MODE_ENABLE;
 	tw32(MAC_TX_MODE, tp->tx_mode);
-	tg3_stop_block(tp, SNDBDS_MODE, SNDBDS_MODE_RESET);
-	tg3_stop_block(tp, SNDBDI_MODE, SNDBDI_MODE_RESET);
-	tg3_stop_block(tp, SNDDATAI_MODE, SNDDATAI_MODE_RESET);
-	tg3_stop_block(tp, SNDDATAC_MODE, SNDDATAC_MODE_RESET);
-	tg3_stop_block(tp, SNDBDC_MODE, SNDBDC_MODE_RESET);
+	tg3_stop_block(tp, SNDBDS_MODE, SNDBDS_MODE_ENABLE);
+	tg3_stop_block(tp, SNDBDI_MODE, SNDBDI_MODE_ENABLE);
+	tg3_stop_block(tp, SNDDATAI_MODE, SNDDATAI_MODE_ENABLE);
+	tg3_stop_block(tp, SNDDATAC_MODE, SNDDATAC_MODE_ENABLE);
+	tg3_stop_block(tp, SNDBDC_MODE, SNDBDC_MODE_ENABLE);
 	tp->mac_mode &= ~MAC_MODE_TDE_ENABLE;
 	tw32(MAC_MODE, tp->mac_mode);
 }
@@ -465,9 +464,9 @@ static void tg3_stop_tx(struct tg3 *tp)
 static void tg3_stop_misc(struct tg3 *tp)
 {
 	/* XXX finish me XXX */
-	tg3_stop_block(tp, RDMAC_MODE, RDMAC_MODE_RESET);
-	tg3_stop_block(tp, WDMAC_MODE, WDMAC_MODE_RESET);
-	tg3_stop_block(tp, DMAC_MODE, DMAC_MODE_RESET);
+	tg3_stop_block(tp, RDMAC_MODE, RDMAC_MODE_ENABLE);
+	tg3_stop_block(tp, WDMAC_MODE, WDMAC_MODE_ENABLE);
+	tg3_stop_block(tp, DMAC_MODE, DMAC_MODE_ENABLE);
 
 	/* reset flow-through queues */
 	tw32(FTQ_RESET, 0xffffffff);
@@ -476,10 +475,10 @@ static void tg3_stop_misc(struct tg3 *tp)
 
 static void tg3_stop_paranoid(struct tg3 *tp)
 {
-	tg3_stop_block(tp, HOSTCC_MODE, HOSTCC_MODE_RESET);
-	tg3_stop_block(tp, MBFREE_MODE, MBFREE_MODE_RESET);
-	tg3_stop_block(tp, BUFMGR_MODE, BUFMGR_MODE_RESET);
-	tg3_stop_block(tp, MEMARB_MODE, MEMARB_MODE_RESET);
+	tg3_stop_block(tp, HOSTCC_MODE, HOSTCC_MODE_ENABLE);
+	tg3_stop_block(tp, MBFREE_MODE, MBFREE_MODE_ENABLE);
+	tg3_stop_block(tp, BUFMGR_MODE, BUFMGR_MODE_ENABLE);
+	tg3_stop_block(tp, MEMARB_MODE, MEMARB_MODE_ENABLE);
 }
 
 static void tg3_stop_hw(struct tg3 *tp)
@@ -529,7 +528,7 @@ static void tg3_init_hw(struct tg3 *tp)
 	}
 
 	/* probably want other stuff here */
-	tw32(TG3PCI_MISC_HOST_CTRL, 0);
+	tw32(TG3PCI_MISC_HOST_CTRL, tp->misc_host_ctrl);
 
 	/* handle reset bits for each register block */
 	for (i = 0; i < ARRAY_SIZE(common_block_reset_list); i++)
@@ -829,6 +828,11 @@ static int __devinit tg3_get_invariants(struct tg3 *tp)
 	if ((pci_state_reg & PCISTATE_BUS_32BIT) != 0)
 		tp->tg3_flags |= TG3_FLAG_PCI_32BIT;
 
+	/* Initialize misc host control in PCI block. */
+	tp->misc_host_ctrl |= (misc_ctrl_reg &
+			       MISC_HOST_CTRL_CHIPREV);
+	tw32(TG3PCI_MISC_HOST_CTRL, tp->misc_host_ctrl);
+
 	/* Initialize MAC MI mode, polling disabled. */
 	tw32(MAC_MI_MODE, tp->mi_mode);
 
@@ -987,6 +991,12 @@ static int __devinit tg3_init_one(struct pci_dev *pdev,
 	tp->rx_mode = TG3_DEF_RX_MODE;
 	tp->tx_mode = TG3_DEF_TX_MODE;
 	tp->mi_mode = MAC_MI_MODE_BASE;
+	tp->misc_host_ctrl =
+		MISC_HOST_CTRL_MASK_PCI_INT |
+		MISC_HOST_CTRL_WORD_SWAP |
+		MISC_HOST_CTRL_INDIR_ACCESS |
+		MISC_HOST_CTRL_PCISTATE_RW;
+
 	spin_lock_init(&tp->lock);
 
 	err = tg3_alloc_consistent(tp);
