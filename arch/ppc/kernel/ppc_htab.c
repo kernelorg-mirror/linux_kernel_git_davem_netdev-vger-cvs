@@ -1,5 +1,5 @@
 /*
- * $Id: ppc_htab.c,v 1.18 1998/04/24 12:29:39 davem Exp $
+ * $Id: ppc_htab.c,v 1.19 1998/05/07 05:23:52 cort Exp $
  *
  * PowerPC hash table management proc entry.  Will show information
  * about the current hash table and will allow changes to it.
@@ -238,7 +238,7 @@ static ssize_t ppc_htab_read(struct file * file, char * buf,
 
 	n += sprintf( buffer + n,
 		      "Reloads\t\t: %08lx\n"
-		      "Evicts\t\t: %08lx\n"
+		      "Evicts\t\t: %08lx\n",
 		      htab_reloads, htab_evicts);
 	
 return_string:
