@@ -783,6 +783,12 @@ linux_sparc_syscall:
 	wr	%l0, PSR_ET, %psr	/* Turn on traps + interrupts */
 	WRITE_PAUSE
 
+#if 0 /* Trace all system calls... */
+	add	%sp, STACKFRAME_SZ, %o0
+	call	C_LABEL(syscall_trace_entry)
+	nop
+#endif
+
 	/* SAVE_ALL may have blown away %g1, reload it. */
 	ld	[%sp + STACKFRAME_SZ + PT_G1], %g1
 	cmp	%g1, NR_SYSCALLS
@@ -838,6 +844,13 @@ C_LABEL(ret_sys_call):
 	add	%l1, 0x4, %l2				/* npc = npc+4 */
 	st	%l1, [%sp + STACKFRAME_SZ + PT_PC]
 	st	%l2, [%sp + STACKFRAME_SZ + PT_NPC]
+
+#if 0 /* Trace all system calls... */
+	add	%sp, STACKFRAME_SZ, %o0
+	call	C_LABEL(syscall_trace_exit)
+	nop
+#endif
+
 	RESTORE_ALL
 
 	.globl	C_LABEL(flush_user_windows)
