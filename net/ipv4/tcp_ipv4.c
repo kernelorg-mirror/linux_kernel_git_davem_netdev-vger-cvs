@@ -5,7 +5,7 @@
  *
  *		Implementation of the Transmission Control Protocol(TCP).
  *
- * Version:	$Id: tcp_ipv4.c,v 1.60 1997-08-31 08:24:58 freitag Exp $
+ * Version:	$Id: tcp_ipv4.c,v 1.61 1997-09-02 09:46:55 freitag Exp $
  *
  *		IPv4 specific functions
  *
@@ -1018,7 +1018,7 @@ static void tcp_v4_send_synack(struct sock *sk, struct open_request *req)
 	th->dest = req->rmt_port;
 	skb->seq = req->snt_isn;
 	skb->end_seq = skb->seq + 1;
-	th->seq = ntohl(skb->seq);
+	th->seq = htonl(skb->seq);
 	th->ack_seq = htonl(req->rcv_isn + 1);
 	if (req->rcv_wnd == 0) { /* ignored for retransmitted syns */
 		__u8 rcv_wscale; 
