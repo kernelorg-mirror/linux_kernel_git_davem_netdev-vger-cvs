@@ -128,8 +128,10 @@ probe_cpu(void)
   register int fpu_vers = 0;
   register int i = 0;
   unsigned int tmp_fsr;
+  unsigned int a;
 
-  &tmp_fsr;   /* GCC grrr... */
+  a = (unsigned int) &tmp_fsr;
+  a++;   /* GCC grrr... */
 
   __asm__("rd %%psr, %0\n\t"
 	  "mov %0, %1\n\t"
