@@ -316,6 +316,14 @@ else
   endif
 endif
 
+ifeq ($(CONFIG_FB_MATROX),y)
+L_OBJS += matroxfb.o
+else
+  ifeq ($(CONFIG_FB_MATROX),m)
+  M_OBJS += matroxfb.o
+  endif
+endif
+
 # Generic Low Level Drivers
 
 ifeq ($(CONFIG_FBCON_AFB),y)
