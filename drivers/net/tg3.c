@@ -1,4 +1,4 @@
-/* $Id: tg3.c,v 1.29 2001-07-16 00:47:18 davem Exp $
+/* $Id: tg3.c,v 1.30 2001-07-31 03:03:28 davem Exp $
  * tg3.c: Broadcom Tigon3 ethernet driver.
  *
  * Copyright (C) 2001 David S. Miller (davem@redhat.com)
@@ -868,6 +868,12 @@ static int __devinit tg3_get_invariants(struct tg3 *tp)
 	if ((pci_state_reg & PCISTATE_BUS_32BIT) != 0)
 		tp->tg3_flags |= TG3_FLAG_PCI_32BIT;
 
+	/* 5700 B0 chips do not support checksumming correctly due
+	 * to hardware bugs.
+	 */
+	if (tp->pci_chip_rev_id == CHIPREV_ID_5700_B0)
+		tp->tg3_flags |= TG3_FLAG_BROKEN_CHECKSUMS;
+
 	/* Initialize misc host control in PCI block. */
 	tp->misc_host_ctrl |= (misc_ctrl_reg &
 			       MISC_HOST_CTRL_CHIPREV);
@@ -1099,8 +1105,10 @@ static int __devinit tg3_init_one(struct pci_dev *pdev,
 	tg3_get_device_address(tp);
 
 #if 0
-	/* Tigon3 can do ipv4 only... and 5700 B0 chips are buggy. */
-	if (tp->pci_chip_rev_id != CHIPREV_ID_5700_B0)
+	/* Tigon3 can do ipv4 only... and some chips have buggy
+	 * checksumming.
+	 */
+	if ((tp->tg3_flags & TG3_FLAG_BROKEN_CHECKSUMS) == 0)
 		dev->features |= NET_F_SG | NETIF_F_IP_CSUM;
 #endif
 
