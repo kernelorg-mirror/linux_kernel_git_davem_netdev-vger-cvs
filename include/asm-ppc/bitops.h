@@ -1,3 +1,8 @@
+/*
+ * $Id$
+ * bitops.h: Bit string operations on the ppc
+ */
+
 #ifndef _ASM_PPC_BITOPS_H_
 #define _ASM_PPC_BITOPS_H_
 
@@ -10,7 +15,7 @@ typedef unsigned long BITFIELD;
 
 
 /*
- * These are ifdef'd out here because using : "cc" as a constraing
+ * These are ifdef'd out here because using : "cc" as a constraint
  * results in errors from gcc. -- Cort
  */
 #if 0
@@ -247,6 +252,12 @@ found_first:
 found_middle:
 	return result + ffz(le32_to_cpu(tmp));
 }
+
+/* Bitmap functions for the minix filesystem.  */
+#define minix_set_bit(nr,addr) ext2_set_bit(nr,addr)
+#define minix_clear_bit(nr,addr) ext2_clear_bit(nr,addr)
+#define minix_test_bit(nr,addr) ext2_test_bit(nr,addr)
+#define minix_find_first_zero_bit(addr,size) ext2_find_first_zero_bit(addr,size)
 
 #endif /* _ASM_PPC_BITOPS_H */
 

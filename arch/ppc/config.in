@@ -1,4 +1,4 @@
-# $Id$
+# $Id: config.in,v 1.9 1997/07/28 07:28:35 cort Exp $
 # For a description of the syntax of this configuration file,
 # see the Configure script.
 #
@@ -15,7 +15,7 @@ bool 'Prompt for development and/or incomplete code/drivers' CONFIG_EXPERIMENTAL
 bool 'Build PowerMac Kernel (not PReP)?' CONFIG_PMAC
 bool 'Build PReP Kernel (not PowerMac)?' CONFIG_PREP
 #bool 'Use Harddrive LED on IBM 83x workstations as heartbeat?' CONFIG_HEARTBEAT
-bool 'Used PowerPC specific powersaving?' CONFIG_POWERSAVING
+bool 'Use PowerPC specific powersaving?' CONFIG_POWERSAVING
 choice 'Processor type' \
 	"Common		CONFIG_MCOMMON \
 	 601		CONFIG_M601	\
