@@ -29,8 +29,10 @@
 #include <asm/processor.h>
 #include <asm/psr.h>
 
+int current_user_segment = USER_DS; /* the return value from get_fs */
+
 /*
- * The idle loop on a Sparc... ;)
+ * the idle loop on a Sparc... ;)
  */
 asmlinkage int sys_idle(void)
 {
