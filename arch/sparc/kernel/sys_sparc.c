@@ -1,4 +1,4 @@
-/* $Id: sys_sparc.c,v 1.19 1996-08-19 18:14:17 miguel Exp $
+/* $Id: sys_sparc.c,v 1.20 1996-09-05 01:11:59 davem Exp $
  * linux/arch/sparc/kernel/sys_sparc.c
  *
  * This file contains various random system calls that
@@ -242,11 +242,17 @@ c_sys_nis_syscall (struct pt_regs *regs)
 	return -ENOSYS;
 }
 
+/* #define DEBUG_SPARC_BREAKPOINT */
+
 asmlinkage void
 sparc_breakpoint (struct pt_regs *regs)
 {
+#ifdef DEBUG_SPARC_BREAKPOINT
         printk ("TRAP: Entering kernel PC=%x, nPC=%x\n", regs->pc, regs->npc);
+#endif
 	force_sig(SIGTRAP, current);
+#ifdef DEBUG_SPARC_BREAKPOINT
 	printk ("TRAP: Returning to space: PC=%x nPC=%x\n", regs->pc, regs->npc);
+#endif
 }
 
