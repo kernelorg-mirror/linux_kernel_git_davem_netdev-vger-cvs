@@ -34,6 +34,8 @@ unsigned long solaris_xlatb_rorl[] = {
 	SOL_EREMCHG, SOL_ENOSYS
 };
 
+extern asmlinkage int sys_open(const char *,int,int);
+
 asmlinkage int solaris_open(const char *filename, int flags, int mode)
 {
 	int newflags = flags & 0xf;
