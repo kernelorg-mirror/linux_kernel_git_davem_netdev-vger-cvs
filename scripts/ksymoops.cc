@@ -29,6 +29,10 @@
 // Changed by Andreas Schwab <schwab@issan.informatik.uni-dortmund.de>
 // adapted to Linux/m68k
 
+// Sparc and Sparc64 support Jakub Jelinek <jj@ultra.linux.cz>
+// For sparc64, compile with: g++ -DARCH_sparc64 -o ksymoops ksymoops.cc -lstdc++
+// For sparc, just with: g++ -o ksymoops ksymoops.cc -lstdc++
+
 //////////////////////////////////////////////////////////////////////////////
 
 // BUGS:
@@ -46,7 +50,11 @@
 
 inline int strnequ(char const* x, char const* y, size_t n) { return (strncmp(x, y, n) == 0); }
 
+#ifdef __sparc__
+const int code_size = 36;
+#else
 const int code_size = 20;
+#endif
 
 //////////////////////////////////////////////////////////////////////////////
 
@@ -87,10 +95,18 @@ KSym::scan(istream& is)
 ostream&
 KSym::print(ostream& os) const
 {
+#ifndef __sparc__
     os << ::hex << address_ + offset_ << ' ' << '<' << name_;
+#else
+    os << " (" << name_;
+#endif
     if (offset_)
 	os << '+' << ::hex << offset_ << '/' << ::hex << extent_;
+#ifndef __sparc__
     return os << '>';
+#else
+    return os << ')';
+#endif
 }
 
 //////////////////////////////////////////////////////////////////////////////
@@ -100,7 +116,8 @@ class NameList
   private:
     // Caution: Fixed Allocation!
     // This should suffice for awhile since 1.1.86 has only 2482 symbols.
-    KSym ksyms_0_[8000];
+    // Ok, does not suffice any more...
+    KSym ksyms_0_[16000];
     int cardinality_;
 
   public:
@@ -153,11 +170,18 @@ NameList::decode(unsigned char* code, long eip_addr)
     /* This is a hack to avoid using gcc.  We create an object file by
        concatenating objfile_head, the twenty bytes of code, and
        objfile_tail.  */
+#ifdef __sparc__
+    unsigned int objfile_head[8] = {
+	0x01030107, code_size, 0, 0, sizeof (struct nlist) * 3, 0, 0, 0
+#else
     static struct exec objfile_head = {
 	OMAGIC, code_size + 4, 0, 0, sizeof (struct nlist) * 3, 0, 0, 0
+#endif
     };
     static struct {
+#ifndef __sparc__
 	unsigned char tail[4];
+#endif
 	struct nlist syms[3];
 	unsigned long strsize;
 	char strings[42];
@@ -165,7 +189,7 @@ NameList::decode(unsigned char* code, long eip_addr)
 #ifdef i386
 	{ 0x00, 0x90, 0x90, 0x90 },
 #endif
-#ifdef mc68000
+#if defined(mc68000)
 	{ 0x00, 0x00, 0x00, 0x00 },
 #endif
 	{ { (char *) 4, N_TEXT, 0, 0, 0 },
@@ -174,8 +198,13 @@ NameList::decode(unsigned char* code, long eip_addr)
 	42,
 	"gcc2_compiled.\0___gnu_compiled_c\0_EIP\0"
     };
+#if defined(__sparc__) && (defined(ARCH_sparc64) || defined(__sparc_v9__))
+    char const* objdump_command = "objdump -d -m sparc:v9a oops_decode.o";
+    char const* objfile_name = &objdump_command[24];
+#else
     char const* objdump_command = "objdump -d oops_decode.o";
     char const* objfile_name = &objdump_command[11];
+#endif
     ofstream objfile_stream(objfile_name);
 
     objfile_stream.write((char *) &objfile_head, sizeof(objfile_head));
@@ -207,9 +236,16 @@ NameList::decode(unsigned char* code, long eip_addr)
 	    ost << " <_EIP+" << hex << offset << ">: " << &buf[6] << ends;
 	    strcpy(buf, newbuf);
 	}
-	if (!strnequ(&buf[9], "<_EIP", 5))
+	if (!strnequ(&buf[9], "<_EIP", 5) && !strnequ(&buf[17], "<_EIP", 5))
 	    continue;
+#ifdef __sparc__
+	if (!eip_seen) {
+		eip_seen = 1;
+		continue;
+	}
+#else
 	eip_seen = 1;
+#endif
 	if (strstr(buf, " is out of bounds"))
 	    break;
 	lines++;
@@ -225,21 +261,36 @@ NameList::decode(unsigned char* code, long eip_addr)
 	    bp_0 += 2;
 	else
 	    bp_0 = strchr(buf, ':');
+#ifdef __sparc__
+	cout << hex << eip_addr + offset;
+#endif
 	if (ksym)
 	    cout << *ksym << ' ';
 	char *bp_1 = strstr(bp_0, "\t");        // objdump from binutils 2.8...
-	if (bp_1)
+	if (bp_1) {
 	    ++bp_1;
-	else
+#ifdef __sparc__
+	    char *bp_2 = strstr(bp_1, "\t");
+	    int i;
+	    if (bp_2 && bp_2 - bp_1 == 13) {
+		for (i = 0; i < 4; i++) {
+		    if (!isxdigit(bp_1[3*i]) || !isxdigit(bp_1[3*i+1]) || bp_1[3*i+2] != ' ')
+			break;
+		}
+		if (i == 4)
+		    bp_1 = bp_2 + 1;
+	    }
+#endif
+	} else
 	    bp_1 = bp_0;
 	char *bp = bp_1;
 	while (!isspace(*bp))
 	    bp++;
 	while (isspace(*bp))
 	    bp++;
+#ifdef i386
 	if (!isxdigit(*bp)) {
 	    cout << bp_0;
-#ifdef i386
 	} else if (*bp_1 == 'j' || strnequ(bp_1, "call", 4)) { // a jump or call insn
 	    long rel_addr = strtol(bp, 0, 16);
 	    ksym = find(eip_addr + rel_addr);
@@ -250,6 +301,8 @@ NameList::decode(unsigned char* code, long eip_addr)
 		cout << bp_0;
 #endif
 #ifdef mc68000
+	if (!isxdigit(*bp)) {
+	    cout << bp_0;
 	} else if ((bp_1[0] == 'b' && bp_1[4] == ' ' && strchr("swl", bp_1[3]))
 		   || (bp_1[0] == 'd' && bp_1[1] == 'b')) {
 	    // a branch or decr-and-branch insn
@@ -262,6 +315,24 @@ NameList::decode(unsigned char* code, long eip_addr)
 		cout << bp_0 << *ksym << endl;
 	    } else
 	      cout << bp_0;
+#endif
+#ifdef __sparc__
+	if (*bp_1 == 'b' || strnequ(bp_1, "call", 4)) { // a jump or call insn
+	    if (bp_1[0] == 'b') {
+		while (!isspace(*bp))
+		    bp++;
+		while (isspace(*bp))
+		    bp++;
+	    }
+	    long rel_addr = strtol(bp, 0, 16);
+	    ksym = find(eip_addr + rel_addr);
+	    if (ksym) {
+		*bp++ = '\0';
+		cout << bp_0 << hex << eip_addr + rel_addr << *ksym << endl;
+	    } else {
+		*bp++ = '\0';
+		cout << bp_0 << hex << eip_addr + rel_addr << endl;
+	    }
 #endif
 	} else {
 	    cout << bp_0;
@@ -360,6 +431,138 @@ main(int argc, char** argv)
 		cout << ::hex << eip_addr << " cannot be resolved" << endl;
 	}
 #endif
+#ifdef __sparc__
+	static struct sparc_tests {
+        	char *str;
+		int len;
+	} tests[] = { { "PC: ", 4 },
+		{ " o7: ", 5 },
+		{ " ret_pc: ", 9 },
+		{ " i7: ", 5 },
+		{ "Caller[", 7 },
+		{ "g0: ", 4 },
+		{ "g4: ", 4 },
+		{ "o0: ", 4 },
+		{ "l0: ", 4 },
+		{ "l4: ", 4 },
+		{ "i0: ", 4 }
+	};
+	int i, j, ndigits;
+	char *kp, *kp2;
+	long value;
+	for (i = 0; i < 11; i++) {
+		kp = strstr(buffer, tests[i].str);
+		if (!kp) continue;
+		if (i < 5) {
+			kp2 = kp + tests[i].len;
+			if (!isxdigit(*kp2)) continue;
+			for (ndigits = 1; isxdigit(kp2[ndigits]); ndigits++);
+			if (ndigits != 8 && ndigits != 16) continue;
+			/* On sparc64, all kernel addresses are in first 4GB */
+			if (ndigits == 16) {
+				if (strncmp (kp2, "00000000", 8)) continue;
+				kp2 += 8;
+			}
+		}
+		if (!i) {
+			char *kp3, *kp4, c;
+#if defined(ARCH_sparc64) || defined(__sparc_v9__)
+			kp4 = strstr(buffer, "TSTATE: ");
+
+			unsigned int asi, pil, cwp;
+			for (c = 8; c < 24; c++)
+				if (!isxdigit(kp4[(int)c]))
+					break;
+			if (c != 24) continue;
+			c = kp4[16];
+			kp4[16] = 0;
+			value = strtoul(kp4 + 8, NULL, 16);
+			kp4[16] = c;
+			cout << "XCC: " << hex << ((value >> 4) & 0xf);
+			cout << " ICC: " << hex << (value & 0xf);
+			value = strtoul(kp4 + 16, NULL, 16);
+			cout << " ASI: " << hex << ((value >> 24) & 0xff);
+			cout << " PIL: " << hex << ((value >> 20) & 0xf);
+			cout << " CWP: " << hex << (value & 0x1f);
+			cout << " MM: ";
+			if (value & 0x4000) cout << "PSO";
+			else if (value & 0x8000) cout << "RMO";
+			else cout << "TSO";
+			value &= ~0xc000;
+			cout << " PSTATE: ";
+			int comma = 0;
+			if (value & 0x100) { if (comma) cout << ","; cout << "AG"; comma = 1; }
+			if (value & 0x200) { if (comma) cout << ","; cout << "IE"; comma = 1; }
+			if (value & 0x400) { if (comma) cout << ","; cout << "PRIV"; comma = 1; }
+			if (value & 0x800) { if (comma) cout << ","; cout << "AM"; comma = 1; }
+			if (value & 0x1000) { if (comma) cout << ","; cout << "PEF"; comma = 1; }
+			if (value & 0x2000) { if (comma) cout << ","; cout << "RED"; comma = 1; }
+			if (value & 0x10000) { if (comma) cout << ","; cout << "TLE"; comma = 1; }
+			if (value & 0x20000) { if (comma) cout << ","; cout << "CLE"; comma = 1; }
+			if (value & 0x40000) { if (comma) cout << ","; cout << "MG"; comma = 1; }
+			if (value & 0x80000) { if (comma) cout << ","; cout << "IG"; comma = 1; }
+			cout << endl;
+#else
+			kp4 = strstr(buffer, "PSR:");
+#endif
+			oops_column = kp4;
+			if (!kp4) continue;
+			if (ndigits == 16 && kp > buffer && kp[-1L] != 'T') continue;
+			kp3 = kp2 + 8;
+			if (ndigits == 16) {
+				if (strncmp (kp3, " TNPC: 00000000", 15) || !isxdigit(kp3[15]))
+					continue;
+				kp3 += 15;
+			} else {
+				if (strncmp (kp3, " NPC: ", 6) || !isxdigit(kp3[6]))
+					continue;
+				kp3 += 6;
+			}
+			for (j = 0; isxdigit(kp3[j]); j++);
+			if (j != 8) continue;
+			eip_addr = strtol(kp2, (char **) 0, 16);
+			kp2[8] = 0;
+			cout << kp4;
+			kp2[8] = ' ';
+			KSym* ksym1 = names.find(eip_addr);
+			if (ksym1)
+				cout << *ksym1;
+			value = strtol(kp3, (char **) 0, 16);
+			c = kp3[8];
+			kp3[8] = 0;
+			cout << kp2+8;
+			kp3[8] = c;
+			if (value != eip_addr + 4) {
+				KSym *ksym2 = names.find(value);
+				if (ksym2)
+					cout << *ksym2;
+			}
+			cout << kp3+8 << endl;
+		} else if (i < 5) {
+			char *kp4;
+
+			if (i <= 2)
+				kp4 = strstr(buffer, "o4: ");
+			else if (i == 3)
+				kp4 = strstr(buffer, "i4: ");
+			else
+				kp4 = kp;
+			if (!kp4)
+				continue;
+			c = kp2[8];
+			kp2[8] = 0;
+			cout << kp4;
+			kp2[8] = c;
+			value = strtol(kp2, (char **) 0, 16);
+			KSym* ksym = names.find(value);
+			if (ksym)
+				cout << *ksym;
+			cout << kp2+8 << endl;
+		} else {
+			cout << kp << endl;
+		}
+	}
+#else
 	else if (oops_column && strstr(oops_column, "[<") && names.valid()) {
 	    unsigned long address;
 	    while (strstr(oops_column, "[<")) {
@@ -383,6 +586,9 @@ main(int argc, char** argv)
 		cin.get(c);	/* swallow newline */
 	    }
 	}
+#endif
+
+#ifndef __sparc__
 	if (oops_column && strnequ(oops_column, "Code:", 5)) {
 	    unsigned char code[code_size];
 	    unsigned char* cp = code;
@@ -404,6 +610,26 @@ main(int argc, char** argv)
 	    }
 	    names.decode(code, eip_addr);
 	}
+#else
+	if (oops_column && strnequ(oops_column, "Instruction DUMP:", 17)) {
+	    unsigned int code[code_size/sizeof(unsigned int)];
+	    memset(code, '\0', sizeof(code));
+	    char *p = oops_column + 17;
+	    int insn = 0;
+	    unsigned int c;
+	    while (*p && insn < 9) {
+	    	while (*p == ' ')
+		    ++p;
+		if (insn == 3 && *p == '<') ++p;
+		if (sscanf(p, "%x", &c) != 1)
+		    break;
+		code[insn++] = c;
+		while (*p && *p++ != ' ')
+		    ;
+	    }
+	    names.decode((unsigned char *)code, eip_addr - 12);
+	}
+#endif
     }
     cout << flush;
 
