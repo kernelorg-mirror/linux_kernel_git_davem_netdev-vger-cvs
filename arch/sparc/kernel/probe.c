@@ -11,7 +11,7 @@
 #include <asm/io.h>
 #include <asm/vaddrs.h>
 #include <asm/param.h>
-#include <asm/clock.h>
+#include <asm/timer.h>
 #include <asm/system.h>
 
 /* #define DEBUG_PROBING */
@@ -306,11 +306,27 @@ probe_clock(int fchild)
 	  }
 
 	  printk("Mostek %s\n", node_str);
-	  sparc_alloc_io ((char *) TIMER_PHYSADDR, (char *) TIMER_VADDR,
-			  sizeof (*TIMER_STRUCT), "timer");
 
-	  /* Have both the level 10 and level 14 clocks tick at 100HZ */
-	  TIMER_STRUCT->timer_limit10 = (((1000000/HZ) + 1) << 10);
+	  /* Map the Timer chip, this is implemented in hardware inside
+	   * the cache chip on the sun4c.
+	   */
+	  sparc_alloc_io ((char *) SUN4C_TIMER_PHYSADDR, (char *) TIMER_VADDR,
+			  sizeof (*SUN4C_TIMER_STRUCT), "timer");
+
+	  /* Have the level 10 timer tick at 100HZ.  We don't touch the
+	   * level 14 timer limit since we are letting the prom handle
+	   * them until we have a real console driver so L1-A works.
+	   */
+	  SUN4C_TIMER_STRUCT->timer_limit10 = (((1000000/HZ) + 1) << 10);
+
+	  /* Map in the clock, but be careful!  This is also where the
+	   * eeprom lives.  We make these pages read-only, simply because
+	   * we want to protect ourselves from random things being written
+	   * into the eeprom.  For instance you could accidently change the
+	   * cpu-type and/or ethernet address in the eeprom area, not good.
+	   */
+
+
   } else {
 	  /* Aurora has two counters at levels 0x0F and 0x0E. Which is which?   */
 	  /* Galaxy and Campus-2 follows the same scheme, probably all sun4m's  */
