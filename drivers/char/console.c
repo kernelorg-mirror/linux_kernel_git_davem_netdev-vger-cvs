@@ -191,12 +191,6 @@ static inline unsigned short *screenpos(int currcons, int offset, int viewed)
 	return p;
 }
 
-/* FIXME: Can we do the whole scrollback logic here and call the driver
- *	  only for changing the display? Yes, there is some magic with
- *	  blanked screens, but we could unblank here. (Argh, there might
- *	  be some problems with unblanking since this is called from real
- *	  interrupts...)  --mj
- */
 static inline void scrolldelta(int lines)
 {
 	int currcons = fg_console;
@@ -1494,12 +1488,15 @@ static void do_con_trol(struct tty_struct *tty, unsigned int currcons, int c)
 			set_mode(currcons,0);
 			return;
 		case 'c':
-			if (par[0])
-				cursor_type = par[0] | (par[1]<<8) | (par[2]<<16);
-			else
-				cursor_type = CUR_DEFAULT;
-			set_cursor(currcons);
-			return;
+			if (ques) {
+				if (par[0])
+					cursor_type = par[0] | (par[1]<<8) | (par[2]<<16);
+				else
+					cursor_type = CUR_DEFAULT;
+				set_cursor(currcons);
+				return;
+			}
+			break;
 		case 'n':
 			if (!ques) {
 				if (par[0] == 5)
