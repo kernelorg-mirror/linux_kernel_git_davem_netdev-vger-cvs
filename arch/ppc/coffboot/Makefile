@@ -16,7 +16,7 @@ LD	= $(CROSS_COMPILE)ld
 CFLAGS	= -O -fno-builtin -I$(TOPDIR)/include
 OBJCOPY = $(CROSS_COMPILE)objcopy
 OBJCOPY_ARGS = -O aixcoff-rs6000 -R .stab -R .stabstr -R .comment \
-	--add-section=image=zImage
+	--add-section=image=vmlinux.gz
 LD_ARGS = -e _start -T ld.script -Ttext 500000 -Tdata 510000 -Bstatic
 GZ = gzip -9
 
@@ -41,7 +41,7 @@ coffboot: $(OBJS) ld.script
 
 zImage: $(TOPDIR)/vmlinux
 	cp $(TOPDIR)/vmlinux vmlinux
-	$(OBJCOPY) -R -S -O binary vmlinux
+	$(OBJCOPY) -R -S -O binary vmlinux vmlinux
 	gzip -vf9 vmlinux
 
 vmlinux.coff.initrd: coffboot hack-coff zImage ramdisk.image.gz

@@ -42,18 +42,18 @@ find_name : find_name.c
 floppy: $(TOPDIR)/vmlinux zImage 
 	dd if=zImage of=/dev/fd0H1440 bs=64b
 
-floppy.initrd: $(TOPDIR)/vmlinux zImage 
-	dd if=zImage.initrd of=/dev/fd0H1440 bs=64b
-
 znetboot : zImage mkprep
 	cp zImage /tftpboot/vmlinux
 
 znetboot.initrd : zImage.initrd mkprep
 	cp zImage.initrd /tftpboot/vmlinux
 
-zvmlinux: $(OBJECTS) mkprep find_name
+vmlinux.gz: $(TOPDIR)/vmlinux
+	dd bs=64k skip=1 if=$(TOPDIR)/vmlinux | gzip -vf9 - > vmlinux.gz
+
+zvmlinux: $(OBJECTS) mkprep find_name vmlinux.gz
 	$(LD) $(ZLINKFLAGS) -o zvmlinux.tmp $(OBJECTS)
-	$(OBJCOPY) $(OBJCOPY_ARGS) --add-section=image=../coffboot/vmlinux.gz \
+	$(OBJCOPY) $(OBJCOPY_ARGS) --add-section=image=vmlinux.gz \
 		zvmlinux.tmp $@
 	rm zvmlinux.tmp
 
