@@ -15,6 +15,9 @@
 #include <linux/fb.h>
 #include <linux/module.h>
 
+#include "fbcon-mfb.h"
+
+
 /* apollo video HW definitions */
 
 /*
@@ -111,24 +114,29 @@
 
 /* frame buffer operations */
 
-static int dnfb_open(int fbidx);
-static int dnfb_release(int fbidx);
-static int dnfb_get_fix(struct fb_fix_screeninfo *fix, int con, int fbidx);
-static int dnfb_get_var(struct fb_var_screeninfo *var, int con, int fbidx);
-static int dnfb_set_var(struct fb_var_screeninfo *var, int con, int fbidx);
-static int dnfb_get_cmap(struct fb_cmap *cmap,int kspc,int con, int fbidx);
-static int dnfb_set_cmap(struct fb_cmap *cmap,int kspc,int con, int fbidx);
+static int dnfb_open(struct fb_info *info);
+static int dnfb_release(struct fb_info *info);
+static int dnfb_get_fix(struct fb_fix_screeninfo *fix, int con,
+			struct fb_info *info);
+static int dnfb_get_var(struct fb_var_screeninfo *var, int con,
+			struct fb_info *info);
+static int dnfb_set_var(struct fb_var_screeninfo *var, int con,
+			struct fb_info *info);
+static int dnfb_get_cmap(struct fb_cmap *cmap,int kspc,int con,
+			 struct fb_info *info);
+static int dnfb_set_cmap(struct fb_cmap *cmap,int kspc,int con,
+			 struct fb_info *info);
 static int dnfb_pan_display(struct fb_var_screeninfo *var, int con,
-			     int fbidx);
+			    struct fb_info *info);
 static int dnfb_ioctl(struct inode *inode, struct file *file,
-		       unsigned int cmd, unsigned long arg, int con,
-		       int fbidx);
+		      unsigned int cmd, unsigned long arg, int con,
+		      struct fb_info *info);
 
-static int dnfbcon_switch(int con);
-static int dnfbcon_updatevar(int con);
-static void dnfbcon_blank(int blank);
+static int dnfbcon_switch(int con, struct fb_info *info);
+static int dnfbcon_updatevar(int con, struct fb_info *info);
+static void dnfbcon_blank(int blank, struct fb_info *info);
 
-static void dnfb_set_disp(int con);
+static void dnfb_set_disp(int con, struct fb_info *info);
 
 static struct display disp[MAX_NR_CONSOLES];
 static struct fb_info fb_info;
@@ -141,7 +149,7 @@ static int currcon=0;
 
 static char dnfb_name[]="Apollo";
 
-static int dnfb_open(int fbidx)
+static int dnfb_open(struct fb_info *info)
 {
         /*
          * Nothing, only a usage count for the moment
@@ -151,13 +159,14 @@ static int dnfb_open(int fbidx)
         return(0);
 }
 
-static int dnfb_release(int fbidx)
+static int dnfb_release(struct fb_info *info)
 {
         MOD_DEC_USE_COUNT;
         return(0);
 }
 
-static int dnfb_get_fix(struct fb_fix_screeninfo *fix, int con, int fbidx)
+static int dnfb_get_fix(struct fb_fix_screeninfo *fix, int con,
+			struct fb_info *info)
 {
 	memset(fix, 0, sizeof(struct fb_fix_screeninfo));
 	strcpy(fix->id,"Apollo Mono");
@@ -175,7 +184,8 @@ static int dnfb_get_fix(struct fb_fix_screeninfo *fix, int con, int fbidx)
 
 }
         
-static int dnfb_get_var(struct fb_var_screeninfo *var, int con, int fbidx)
+static int dnfb_get_var(struct fb_var_screeninfo *var, int con,
+			struct fb_info *info)
 {
 	var->xres=1280;
 	var->yres=1024;
@@ -202,7 +212,8 @@ static int dnfb_get_var(struct fb_var_screeninfo *var, int con, int fbidx)
 
 }
 
-static int dnfb_set_var(struct fb_var_screeninfo *var, int con, int fbidx)
+static int dnfb_set_var(struct fb_var_screeninfo *var, int con,
+			struct fb_info *info)
 {
 	if(var->xres!=1280) 
 		return -EINVAL;
@@ -245,14 +256,16 @@ static int dnfb_set_var(struct fb_var_screeninfo *var, int con, int fbidx)
 
 }
 
-static int dnfb_get_cmap(struct fb_cmap *cmap, int kspc, int con, int fbidx)
+static int dnfb_get_cmap(struct fb_cmap *cmap, int kspc, int con,
+			 struct fb_info *info)
 {
 	printk("get cmap not supported\n");
 
 	return -EINVAL;
 }
 
-static int dnfb_set_cmap(struct fb_cmap *cmap, int kspc, int con, int fbidx)
+static int dnfb_set_cmap(struct fb_cmap *cmap, int kspc, int con,
+			 struct fb_info *info)
 {
 	printk("set cmap not supported\n");
 
@@ -260,7 +273,8 @@ static int dnfb_set_cmap(struct fb_cmap *cmap, int kspc, int con, int fbidx)
 
 }
 
-static int dnfb_pan_display(struct fb_var_screeninfo *var, int con, int fbidx)
+static int dnfb_pan_display(struct fb_var_screeninfo *var, int con,
+			    struct fb_info *info)
 {
 	printk("panning not supported\n");
 
@@ -269,17 +283,17 @@ static int dnfb_pan_display(struct fb_var_screeninfo *var, int con, int fbidx)
 }
 
 static int dnfb_ioctl(struct inode *inode, struct file *file,
-		       unsigned int cmd, unsigned long arg, int con, int fbidx)
+		      unsigned int cmd, unsigned long arg, int con,
+		      struct fb_info *info)
 {
 	return -EINVAL;
 }
 
-static void dnfb_set_disp(int con)
+static void dnfb_set_disp(int con, struct fb_info *info)
 {
   struct fb_fix_screeninfo fix;
 
-  /* ### FN: Needs fixes later */
-  dnfb_get_fix(&fix, con, 0);
+  dnfb_get_fix(&fix, con, info);
   if(con==-1) 
     con=0;
 
@@ -292,6 +306,7 @@ static void dnfb_set_disp(int con)
    disp[con].can_soft_blank = 1;
    disp[con].inverse = 0;
    disp[con].line_length = fix.line_length;
+   disp[con].dispsw = &fbcon_mfb;
 }
   
 unsigned long dnfb_init(unsigned long mem_start)
@@ -325,16 +340,16 @@ unsigned long dnfb_init(unsigned long mem_start)
         printk("apollo frame buffer alive and kicking !\n");
 
 	
-        dnfb_get_var(&disp[0].var, 0, GET_FB_IDX(fb_info.node));
+        dnfb_get_var(&disp[0].var, 0, &fb_info);
 
-	dnfb_set_disp(-1);
+	dnfb_set_disp(-1, &fb_info);
 
 	return mem_start;
 
 }	
 
 	
-static int dnfbcon_switch(int con)
+static int dnfbcon_switch(int con, struct fb_info *info)
 { 
 	currcon=con;
 	
@@ -342,12 +357,12 @@ static int dnfbcon_switch(int con)
 
 }
 
-static int dnfbcon_updatevar(int con)
+static int dnfbcon_updatevar(int con, struct fb_info *info)
 {
 	return 0;
 }
 
-static void dnfbcon_blank(int blank)
+static void dnfbcon_blank(int blank, struct fb_info *info)
 {
 	if(blank)  {
         	outb(0, AP_CONTROL_3A);

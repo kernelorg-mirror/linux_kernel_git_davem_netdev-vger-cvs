@@ -32,22 +32,22 @@
 #include <asm/io.h>
 #include <asm/prom.h>
 
-/*
- * FIXME: for now the colormap stuff supports only one board
- */
+#include "fbcon-cfb8.h"
+
 
 static int currcon = 0;
-static struct display fb_disp[FB_MAX];
-static struct fb_info fb_info[FB_MAX];
-static struct { u_char red, green, blue, pad; } palette[FB_MAX][256];
 
-static volatile unsigned char *unknown_cmap_adr = NULL;
-static volatile unsigned char *unknown_cmap_data = NULL;
+struct fb_info_offb {
+    struct fb_info info;
+    struct fb_fix_screeninfo fix;
+    struct fb_var_screeninfo var;
+    struct display disp;
+    struct { u_char red, green, blue, pad; } palette[256];
+    volatile unsigned char *cmap_adr;
+    volatile unsigned char *cmap_data;
+};
 
-static struct fb_fix_screeninfo fb_fix[FB_MAX] = { { "OFfb ", } };
-static struct fb_var_screeninfo fb_var[FB_MAX] = { { 0, } };
-
-static unsigned int fbidx2dpy[FB_MAX];
+static struct fb_info_offb fb_info[FB_MAX];
 
 #ifdef __powerpc__
 #define mach_eieio()	eieio()
@@ -55,21 +55,32 @@ static unsigned int fbidx2dpy[FB_MAX];
 #define mach_eieio()	do {} while (0)
 #endif
 
+static int ofonly = 0;
+
 
     /*
      *  Interface used by the world
      */
 
-static int offb_open(int fbidx);
-static int offb_release(int fbidx);
-static int offb_get_fix(struct fb_fix_screeninfo *fix, int con, int fbidx);
-static int offb_get_var(struct fb_var_screeninfo *var, int con, int fbidx);
-static int offb_set_var(struct fb_var_screeninfo *var, int con, int fbidx);
-static int offb_pan_display(struct fb_var_screeninfo *var, int con, int fbidx);
-static int offb_get_cmap(struct fb_cmap *cmap, int kspc, int con, int fbidx);
-static int offb_set_cmap(struct fb_cmap *cmap, int kspc, int con, int fbidx);
+unsigned long offb_init(unsigned long mem_start);
+void offb_setup(char *options, int *ints);
+
+static int offb_open(struct fb_info *info);
+static int offb_release(struct fb_info *info);
+static int offb_get_fix(struct fb_fix_screeninfo *fix, int con,
+			struct fb_info *info);
+static int offb_get_var(struct fb_var_screeninfo *var, int con,
+			struct fb_info *info);
+static int offb_set_var(struct fb_var_screeninfo *var, int con,
+			struct fb_info *info);
+static int offb_pan_display(struct fb_var_screeninfo *var, int con,
+			struct fb_info *info);
+static int offb_get_cmap(struct fb_cmap *cmap, int kspc, int con,
+			struct fb_info *info);
+static int offb_set_cmap(struct fb_cmap *cmap, int kspc, int con,
+			struct fb_info *info);
 static int offb_ioctl(struct inode *inode, struct file *file, u_int cmd,
-			    u_long arg, int con, int fbidx);
+			    u_long arg, int con, struct fb_info *info);
 
 #ifdef CONFIG_FB_COMPAT_XPMAC
 int console_getmode(struct vc_mode *);
@@ -84,10 +95,9 @@ struct vc_mode display_info;
      *  Interface to the low level console driver
      */
 
-unsigned long offb_init(unsigned long mem_start);
-static int offbcon_switch(int con);
-static int offbcon_updatevar(int con);
-static void offbcon_blank(int blank);
+static int offbcon_switch(int con, struct fb_info *info);
+static int offbcon_updatevar(int con, struct fb_info *info);
+static void offbcon_blank(int blank, struct fb_info *info);
 
 
     /*
@@ -95,10 +105,10 @@ static void offbcon_blank(int blank);
      */
 
 static int offb_getcolreg(u_int regno, u_int *red, u_int *green, u_int *blue,
-			 u_int *transp);
+			 u_int *transp, struct fb_info *info);
 static int offb_setcolreg(u_int regno, u_int red, u_int green, u_int blue,
-			 u_int transp);
-static void do_install_cmap(int con);
+			 u_int transp, struct fb_info *info);
+static void do_install_cmap(int con, struct fb_info *info);
 
 
 static struct fb_ops offb_ops = {
@@ -111,7 +121,7 @@ static struct fb_ops offb_ops = {
      *  Open/Release the frame buffer device
      */
 
-static int offb_open(int fbidx)
+static int offb_open(struct fb_info *info)
 {
     /*
      *  Nothing, only a usage count for the moment
@@ -121,7 +131,7 @@ static int offb_open(int fbidx)
     return(0);
 }
 
-static int offb_release(int fbidx)
+static int offb_release(struct fb_info *info)
 {
     MOD_DEC_USE_COUNT;
     return(0);
@@ -132,9 +142,12 @@ static int offb_release(int fbidx)
      *  Get the Fixed Part of the Display
      */
 
-static int offb_get_fix(struct fb_fix_screeninfo *fix, int con, int fbidx)
+static int offb_get_fix(struct fb_fix_screeninfo *fix, int con,
+			struct fb_info *info)
 {
-    memcpy(fix, &fb_fix[fbidx2dpy[fbidx]], sizeof(fb_fix[0]));
+    struct fb_info_offb *info2 = (struct fb_info_offb *)info;
+
+    memcpy(fix, &info2->fix, sizeof(struct fb_fix_screeninfo));
     return 0;
 }
 
@@ -143,9 +156,12 @@ static int offb_get_fix(struct fb_fix_screeninfo *fix, int con, int fbidx)
      *  Get the User Defined Part of the Display
      */
 
-static int offb_get_var(struct fb_var_screeninfo *var, int con, int fbidx)
+static int offb_get_var(struct fb_var_screeninfo *var, int con,
+			struct fb_info *info)
 {
-    memcpy(var, &fb_var[fbidx2dpy[fbidx]], sizeof(fb_var[0]));
+    struct fb_info_offb *info2 = (struct fb_info_offb *)info;
+
+    memcpy(var, &info2->var, sizeof(struct fb_var_screeninfo));
     return 0;
 }
 
@@ -154,26 +170,27 @@ static int offb_get_var(struct fb_var_screeninfo *var, int con, int fbidx)
      *  Set the User Defined Part of the Display
      */
 
-static int offb_set_var(struct fb_var_screeninfo *var, int con, int fbidx)
+static int offb_set_var(struct fb_var_screeninfo *var, int con,
+			struct fb_info *info)
 {
     struct display *display;
     int oldbpp = -1, err;
-    int dpy = fbidx2dpy[fbidx];
     int activate = var->activate;
+    struct fb_info_offb *info2 = (struct fb_info_offb *)info;
 
     if (con >= 0)
 	display = &fb_display[con];
     else
-	display = &fb_disp[dpy];	/* used during initialization */
+	display = &info2->disp;	/* used during initialization */
 
-    if (var->xres > fb_var[dpy].xres || var->yres > fb_var[dpy].yres ||
-	var->xres_virtual > fb_var[dpy].xres_virtual ||
-	var->yres_virtual > fb_var[dpy].yres_virtual ||
-	var->bits_per_pixel > fb_var[dpy].bits_per_pixel ||
+    if (var->xres > info2->var.xres || var->yres > info2->var.yres ||
+	var->xres_virtual > info2->var.xres_virtual ||
+	var->yres_virtual > info2->var.yres_virtual ||
+	var->bits_per_pixel > info2->var.bits_per_pixel ||
 	var->nonstd ||
 	(var->vmode & FB_VMODE_MASK) != FB_VMODE_NONINTERLACED)
 	return -EINVAL;
-    memcpy(var, &fb_var[dpy], sizeof(fb_var[dpy]));
+    memcpy(var, &info2->var, sizeof(struct fb_var_screeninfo));
 
     if ((activate & FB_ACTIVATE_MASK) == FB_ACTIVATE_NOW) {
 	oldbpp = display->var.bits_per_pixel;
@@ -182,7 +199,7 @@ static int offb_set_var(struct fb_var_screeninfo *var, int con, int fbidx)
     if (oldbpp != var->bits_per_pixel) {
 	if ((err = fb_alloc_cmap(&display->cmap, 0, 0)))
 	    return err;
-	do_install_cmap(con);
+	do_install_cmap(con, info);
     }
     return 0;
 }
@@ -194,7 +211,8 @@ static int offb_set_var(struct fb_var_screeninfo *var, int con, int fbidx)
      *  This call looks only at xoffset, yoffset and the FB_VMODE_YWRAP flag
      */
 
-static int offb_pan_display(struct fb_var_screeninfo *var, int con, int fbidx)
+static int offb_pan_display(struct fb_var_screeninfo *var, int con,
+			    struct fb_info *info)
 {
     if (var->xoffset || var->yoffset)
 	return -EINVAL;
@@ -206,10 +224,12 @@ static int offb_pan_display(struct fb_var_screeninfo *var, int con, int fbidx)
      *  Get the Colormap
      */
 
-static int offb_get_cmap(struct fb_cmap *cmap, int kspc, int con, int fbidx)
+static int offb_get_cmap(struct fb_cmap *cmap, int kspc, int con,
+			 struct fb_info *info)
 {
     if (con == currcon) /* current console? */
-	return fb_get_cmap(cmap, &fb_display[con].var, kspc, offb_getcolreg);
+	return fb_get_cmap(cmap, &fb_display[con].var, kspc, offb_getcolreg,
+			   info);
     else if (fb_display[con].cmap.len) /* non default colormap? */
 	fb_copy_cmap(&fb_display[con].cmap, cmap, kspc ? 0 : 2);
     else
@@ -222,11 +242,13 @@ static int offb_get_cmap(struct fb_cmap *cmap, int kspc, int con, int fbidx)
      *  Set the Colormap
      */
 
-static int offb_set_cmap(struct fb_cmap *cmap, int kspc, int con, int fbidx)
+static int offb_set_cmap(struct fb_cmap *cmap, int kspc, int con,
+			 struct fb_info *info)
 {
+    struct fb_info_offb *info2 = (struct fb_info_offb *)info;
     int err;
 
-    if (!unknown_cmap_adr)
+    if (!info2->cmap_adr)
 	return -ENOSYS;
 
     if (!fb_display[con].cmap.len) {	/* no colormap allocated? */
@@ -235,7 +257,8 @@ static int offb_set_cmap(struct fb_cmap *cmap, int kspc, int con, int fbidx)
 	    return err;
     }
     if (con == currcon)			/* current console? */
-	return fb_set_cmap(cmap, &fb_display[con].var, kspc, offb_setcolreg);
+	return fb_set_cmap(cmap, &fb_display[con].var, kspc, offb_setcolreg,
+			   info);
     else
 	fb_copy_cmap(cmap, &fb_display[con].cmap, kspc ? 0 : 1);
     return 0;
@@ -243,14 +266,15 @@ static int offb_set_cmap(struct fb_cmap *cmap, int kspc, int con, int fbidx)
 
 
 static int offb_ioctl(struct inode *inode, struct file *file, u_int cmd,
-		      u_long arg, int con, int fbidx)
+		      u_long arg, int con, struct fb_info *info)
 {
     return -EINVAL;
 }
 
 
 #ifdef CONFIG_FB_ATY
-unsigned long atyfb_of_init(unsigned long mem_start, struct device_node *dp);
+extern unsigned long atyfb_of_init(unsigned long mem_start,
+				   struct device_node *dp);
 
 static const char *aty_names[] = {
     "ATY,mach64", "ATY,XCLAIM", "ATY,264VT", "ATY,mach64ii", "ATY,264GT-B", 
@@ -271,27 +295,30 @@ __initfunc(unsigned long offb_init(unsigned long mem_start))
     struct fb_fix_screeninfo *fix;
     struct fb_var_screeninfo *var;
     struct display *disp;
-    struct fb_info *info;
+    struct fb_info_offb *info;
 
     for (dpy = 0; dpy < prom_num_displays; dpy++) {
 	if (!(dp = find_path_device(prom_display_paths[dpy])))
 	    continue;
 
-	fix = &fb_fix[dpy];
-	var = &fb_var[dpy];
-	disp = &fb_disp[dpy];
 	info = &fb_info[dpy];
+	fix = &info->fix;
+	var = &info->var;
+	disp = &info->disp;
 
+	if (!ofonly) {
 #ifdef CONFIG_FB_ATY
-	for (i = 0; i < sizeof(aty_names)/sizeof(*aty_names); i++)
-	    if (!strcmp(dp->name, aty_names[i]))
-		break;
-	if (i < sizeof(aty_names)/sizeof(*aty_names)) {
-	    mem_start = atyfb_of_init(mem_start, dp);
-	    continue;
-	}
+	    for (i = 0; i < sizeof(aty_names)/sizeof(*aty_names); i++)
+		if (!strcmp(dp->name, aty_names[i]))
+		    break;
+	    if (i < sizeof(aty_names)/sizeof(*aty_names)) {
+		mem_start = atyfb_of_init(mem_start, dp);
+		continue;
+	    }
 #endif /* CONFIG_FB_ATY */
+	}
 
+	strcpy(fix->id, "OFfb ");
 	strncat(fix->id, dp->name, sizeof(fix->id));
 	fix->id[sizeof(fix->id)-1] = '\0';
 
@@ -331,8 +358,8 @@ __initfunc(unsigned long offb_init(unsigned long mem_start))
 
 	/* XXX kludge for ati */
 	if (strncmp(dp->name, "ATY,", 4) == 0) {
-	    unknown_cmap_adr = ioremap(address + 0x7ff000, 0x1000) + 0xcc0;
-	    unknown_cmap_data = unknown_cmap_adr + 1;
+	    info->cmap_adr = ioremap(address + 0x7ff000, 0x1000) + 0xcc0;
+	    info->cmap_data = info->cmap_adr + 1;
 	}
 
 #ifdef CONFIG_FB_COMPAT_XPMAC
@@ -356,8 +383,8 @@ __initfunc(unsigned long offb_init(unsigned long mem_start))
 	}
 #endif /* CONFIG_FB_COMPAT_XPMAC) */
 
-	fix->visual = unknown_cmap_adr ? FB_VISUAL_PSEUDOCOLOR :
-					   FB_VISUAL_STATIC_PSEUDOCOLOR;
+	fix->visual = info->cmap_adr ? FB_VISUAL_PSEUDOCOLOR :
+				       FB_VISUAL_STATIC_PSEUDOCOLOR;
 
 	var->xoffset = var->yoffset = 0;
 	var->bits_per_pixel = 8;
@@ -388,32 +415,33 @@ __initfunc(unsigned long offb_init(unsigned long mem_start))
 	disp->ypanstep = 0;
 	disp->ywrapstep = 0;
 	disp->line_length = fix->line_length;
-	disp->can_soft_blank = unknown_cmap_adr ? 1 : 0;
+	disp->can_soft_blank = info->cmap_adr ? 1 : 0;
 	disp->inverse = 0;
+	disp->dispsw = &fbcon_cfb8;
 
-	strcpy(info->modename, "OFfb ");
-	strncat(info->modename, dp->full_name, sizeof(info->modename));
-	info->node = -1;
-	info->fbops = &offb_ops;
-	info->disp = disp;
-	info->fontname[0] = '\0';
-	info->changevar = NULL;
-	info->switch_con = &offbcon_switch;
-	info->updatevar = &offbcon_updatevar;
-	info->blank = &offbcon_blank;
+	strcpy(info->info.modename, "OFfb ");
+	strncat(info->info.modename, dp->full_name,
+		sizeof(info->info.modename));
+	info->info.node = -1;
+	info->info.fbops = &offb_ops;
+	info->info.disp = disp;
+	info->info.fontname[0] = '\0';
+	info->info.changevar = NULL;
+	info->info.switch_con = &offbcon_switch;
+	info->info.updatevar = &offbcon_updatevar;
+	info->info.blank = &offbcon_blank;
 
-	err = register_framebuffer(info);
+	err = register_framebuffer(&info->info);
 	if (err < 0)
 	    continue;
 
 	for (i = 0; i < 16; i++) {
 	    int j = color_table[i];
-	    palette[dpy][i].red = default_red[j];
-	    palette[dpy][i].green = default_grn[j];
-	    palette[dpy][i].blue = default_blu[j];
+	    info->palette[i].red = default_red[j];
+	    info->palette[i].green = default_grn[j];
+	    info->palette[i].blue = default_blu[j];
 	}
-	offb_set_var(var, -1, GET_FB_IDX(info->node));
-	fbidx2dpy[GET_FB_IDX(info->node)] = dpy;
+	offb_set_var(var, -1, &info->info);
 
 	printk("Open Firmware frame buffer device on %s\n", dp->full_name);
     }
@@ -421,16 +449,30 @@ __initfunc(unsigned long offb_init(unsigned long mem_start))
 }
 
 
-static int offbcon_switch(int con)
+    /*
+     *  Setup: parse used options
+     */
+
+void offb_setup(char *options, int *ints)
+{
+    if (!options || !*options)
+	return;
+
+    if (!strcmp(options, "ofonly"))
+	ofonly = 1;
+}
+
+
+static int offbcon_switch(int con, struct fb_info *info)
 {
     /* Do we have to save the colormap? */
     if (fb_display[currcon].cmap.len)
 	fb_get_cmap(&fb_display[currcon].cmap, &fb_display[currcon].var, 1,
-		    offb_getcolreg);
+		    offb_getcolreg, info);
 
     currcon = con;
     /* Install new colormap */
-    do_install_cmap(con);
+    do_install_cmap(con, info);
     return 0;
 }
 
@@ -438,7 +480,7 @@ static int offbcon_switch(int con)
      *  Update the `var' structure (called by fbcon.c)
      */
 
-static int offbcon_updatevar(int con)
+static int offbcon_updatevar(int con, struct fb_info *info)
 {
     /* Nothing */
     return 0;
@@ -448,24 +490,25 @@ static int offbcon_updatevar(int con)
      *  Blank the display.
      */
 
-static void offbcon_blank(int blank)
+static void offbcon_blank(int blank, struct fb_info *info)
 {
+    struct fb_info_offb *info2 = (struct fb_info_offb *)info;
     int i, j;
 
-    if (!unknown_cmap_adr)
+    if (!info2->cmap_adr)
 	return;
 
     if (blank)
 	for (i = 0; i < 256; i++) {
-	    *unknown_cmap_adr = i;
+	    *info2->cmap_adr = i;
 	    mach_eieio();
 	    for (j = 0; j < 3; j++) {
-		*unknown_cmap_data = 0;
+		*info2->cmap_data = 0;
 		mach_eieio();
 	    }
 	}
     else
-	do_install_cmap(currcon);
+	do_install_cmap(currcon, info);
 }
 
     /*
@@ -474,15 +517,15 @@ static void offbcon_blank(int blank)
      */
 
 static int offb_getcolreg(u_int regno, u_int *red, u_int *green, u_int *blue,
-			 u_int *transp)
+			  u_int *transp, struct fb_info *info)
 {
-    unsigned int dpy = fbidx2dpy[0];
+    struct fb_info_offb *info2 = (struct fb_info_offb *)info;
 
-    if (!unknown_cmap_adr || regno > 255)
+    if (!info2->cmap_adr || regno > 255)
 	return 1;
-    *red = palette[dpy][regno].red;
-    *green = palette[dpy][regno].green;
-    *blue = palette[dpy][regno].blue;
+    *red = info2->palette[regno].red;
+    *green = info2->palette[regno].green;
+    *blue = info2->palette[regno].blue;
     return 0;
 }
 
@@ -494,37 +537,38 @@ static int offb_getcolreg(u_int regno, u_int *red, u_int *green, u_int *blue,
      */
 
 static int offb_setcolreg(u_int regno, u_int red, u_int green, u_int blue,
-			 u_int transp)
+			 u_int transp, struct fb_info *info)
 {
-    unsigned int dpy = fbidx2dpy[0];
+    struct fb_info_offb *info2 = (struct fb_info_offb *)info;
 
-    if (!unknown_cmap_adr || regno > 255)
+    if (!info2->cmap_adr || regno > 255)
 	return 1;
-    palette[dpy][regno].red = red;
-    palette[dpy][regno].green = green;
-    palette[dpy][regno].blue = blue;
-    *unknown_cmap_adr = regno;
+    info2->palette[regno].red = red;
+    info2->palette[regno].green = green;
+    info2->palette[regno].blue = blue;
+    *info2->cmap_adr = regno;
     mach_eieio();
-    *unknown_cmap_data = red;
+    *info2->cmap_data = red;
     mach_eieio();
-    *unknown_cmap_data = green;
+    *info2->cmap_data = green;
     mach_eieio();
-    *unknown_cmap_data = blue;
+    *info2->cmap_data = blue;
     mach_eieio();
     return 0;
 }
 
 
-static void do_install_cmap(int con)
+static void do_install_cmap(int con, struct fb_info *info)
 {
     if (con != currcon)
 	return;
     if (fb_display[con].cmap.len)
 	fb_set_cmap(&fb_display[con].cmap, &fb_display[con].var, 1,
-		    offb_setcolreg);
+		    offb_setcolreg, info);
     else
 	fb_set_cmap(fb_default_cmap(1<<fb_display[con].var.bits_per_pixel),
-				    &fb_display[con].var, 1, offb_setcolreg);
+				    &fb_display[con].var, 1, offb_setcolreg,
+				    info);
 }
 
 

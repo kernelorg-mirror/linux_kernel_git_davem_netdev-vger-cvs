@@ -17,64 +17,26 @@
 #include <linux/fb.h>
 
 #include "fbcon.h"
-
-
-    /*
-     *  Prototypes
-     */
-
-static int open_cfb32(struct display *p);
-static void release_cfb32(void);
-static void bmove_cfb32(struct display *p, int sy, int sx, int dy, int dx,
-			int height, int width);
-static void clear_cfb32(struct vc_data *conp, struct display *p, int sy,
-			int sx, int height, int width);
-static void putc_cfb32(struct vc_data *conp, struct display *p, int c,
-		       int yy, int xx);
-static void putcs_cfb32(struct vc_data *conp, struct display *p,
-			const char *s, int count, int yy, int xx);
-static void rev_char_cfb32(struct display *p, int xx, int yy);
-
-
-    /*
-     *  `switch' for the low level operations
-     */
-
-static struct display_switch dispsw_cfb32 = {
-    open_cfb32, release_cfb32, bmove_cfb32, clear_cfb32, putc_cfb32,
-    putcs_cfb32, rev_char_cfb32
-};
+#include "fbcon-cfb32.h"
 
 
     /*
      *  32 bpp packed pixels
      */
 
-u32 cfb32_cmap[16];
+u32 fbcon_cfb32_cmap[16];
 
-static int open_cfb32(struct display *p)
+void fbcon_cfb32_setup(struct display *p)
 {
-    if (p->type != FB_TYPE_PACKED_PIXELS || p->var.bits_per_pixel != 32 ||
-	(p->visual != FB_VISUAL_TRUECOLOR &&
-	 p->visual != FB_VISUAL_DIRECTCOLOR))
-	return -EINVAL;
-
     p->next_line = p->var.xres_virtual<<2;
     p->next_plane = 0;
-    MOD_INC_USE_COUNT;
-    return 0;
 }
 
-static void release_cfb32(void)
-{
-    MOD_DEC_USE_COUNT;
-}
-
-static void bmove_cfb32(struct display *p, int sy, int sx, int dy, int dx,
-			int height, int width)
+void fbcon_cfb32_bmove(struct display *p, int sy, int sx, int dy, int dx,
+		       int height, int width)
 {
     int bytes = p->next_line, linesize = bytes * p->fontheight, rows;
-    u_char *src, *dst;
+    u8 *src, *dst;
 
     if (sx == 0 && dx == 0 && width * 32 == bytes)
 	mymemmove(p->screen_base + dy * linesize,
@@ -99,16 +61,16 @@ static void bmove_cfb32(struct display *p, int sy, int sx, int dy, int dx,
     }
 }
 
-static void clear_cfb32(struct vc_data *conp, struct display *p, int sy,
-			int sx, int height, int width)
+void fbcon_cfb32_clear(struct vc_data *conp, struct display *p, int sy, int sx,
+		       int height, int width)
 {
-    u_char *dest0, *dest;
+    u8 *dest0, *dest;
     int bytes = p->next_line, lines = height * p->fontheight, rows, i;
     u32 bgx;
 
     dest = p->screen_base + sy * p->fontheight * bytes + sx * 32;
 
-    bgx = cfb32_cmap[attr_bgcol_ec(p, conp)];
+    bgx = fbcon_cfb32_cmap[attr_bgcol_ec(p, conp)];
 
     if (sx == 0 && width * 32 == bytes)
 	for (i = 0 ; i < lines * width ; i++) {
@@ -141,10 +103,10 @@ static void clear_cfb32(struct vc_data *conp, struct display *p, int sy,
     }
 }
 
-static void putc_cfb32(struct vc_data *conp, struct display *p, int c, int yy,
-		       int xx)
+void fbcon_cfb32_putc(struct vc_data *conp, struct display *p, int c, int yy,
+		      int xx)
 {
-    u_char *dest, *cdat;
+    u8 *dest, *cdat;
     int bytes = p->next_line, rows;
     u32 eorx, fgx, bgx;
 
@@ -153,12 +115,12 @@ static void putc_cfb32(struct vc_data *conp, struct display *p, int c, int yy,
     dest = p->screen_base + yy * p->fontheight * bytes + xx * 32;
     cdat = p->fontdata + c * p->fontheight;
 
-    fgx = cfb32_cmap[attr_fgcol(p, conp)];
-    bgx = cfb32_cmap[attr_bgcol(p, conp)];
+    fgx = fbcon_cfb32_cmap[attr_fgcol(p, conp)];
+    bgx = fbcon_cfb32_cmap[attr_bgcol(p, conp)];
     eorx = fgx ^ bgx;
 
     for (rows = p->fontheight ; rows-- ; dest += bytes) {
-	u_char bits = *cdat++;
+	u8 bits = *cdat++;
 	((u32 *)dest)[0] = (-(bits >> 7) & eorx) ^ bgx;
 	((u32 *)dest)[1] = (-(bits >> 6 & 1) & eorx) ^ bgx;
 	((u32 *)dest)[2] = (-(bits >> 5 & 1) & eorx) ^ bgx;
@@ -170,23 +132,23 @@ static void putc_cfb32(struct vc_data *conp, struct display *p, int c, int yy,
     }
 }
 
-static void putcs_cfb32(struct vc_data *conp, struct display *p, const char *s,
-			int count, int yy, int xx)
+void fbcon_cfb32_putcs(struct vc_data *conp, struct display *p, const char *s,
+		       int count, int yy, int xx)
 {
-    u_char *cdat, c, *dest, *dest0;
+    u8 *cdat, c, *dest, *dest0;
     int rows, bytes = p->next_line;
     u32 eorx, fgx, bgx;
 
     dest0 = p->screen_base + yy * p->fontheight * bytes + xx * 32;
-    fgx = cfb32_cmap[attr_fgcol(p, conp)];
-    bgx = cfb32_cmap[attr_bgcol(p, conp)];
+    fgx = fbcon_cfb32_cmap[attr_fgcol(p, conp)];
+    bgx = fbcon_cfb32_cmap[attr_bgcol(p, conp)];
     eorx = fgx ^ bgx;
     while (count--) {
 	c = *s++;
 	cdat = p->fontdata + c * p->fontheight;
 
 	for (rows = p->fontheight, dest = dest0; rows-- ; dest += bytes) {
-	    u_char bits = *cdat++;
+	    u8 bits = *cdat++;
 	    ((u32 *)dest)[0] = (-(bits >> 7) & eorx) ^ bgx;
 	    ((u32 *)dest)[1] = (-(bits >> 6 & 1) & eorx) ^ bgx;
 	    ((u32 *)dest)[2] = (-(bits >> 5 & 1) & eorx) ^ bgx;
@@ -200,9 +162,9 @@ static void putcs_cfb32(struct vc_data *conp, struct display *p, const char *s,
     }
 }
 
-static void rev_char_cfb32(struct display *p, int xx, int yy)
+void fbcon_cfb32_revc(struct display *p, int xx, int yy)
 {
-    u_char *dest;
+    u8 *dest;
     int bytes = p->next_line, rows;
 
     dest = p->screen_base + yy * p->fontheight * bytes + xx * 32;
@@ -219,25 +181,25 @@ static void rev_char_cfb32(struct display *p, int xx, int yy)
 }
 
 
-#ifdef MODULE
-int init_module(void)
-#else
-int fbcon_init_cfb32(void)
-#endif
-{
-    return(fbcon_register_driver(&dispsw_cfb32, 0));
-}
+    /*
+     *  `switch' for the low level operations
+     */
 
-#ifdef MODULE
-void cleanup_module(void)
-{
-    fbcon_unregister_driver(&dispsw_cfb32);
-}
-#endif /* MODULE */
+struct display_switch fbcon_cfb32 = {
+    fbcon_cfb32_setup, fbcon_cfb32_bmove, fbcon_cfb32_clear, fbcon_cfb32_putc,
+    fbcon_cfb32_putcs, fbcon_cfb32_revc
+};
 
 
     /*
      *  Visible symbols for modules
      */
 
-EXPORT_SYMBOL(cfb32_cmap);
+EXPORT_SYMBOL(fbcon_cfb32);
+EXPORT_SYMBOL(fbcon_cfb32_setup);
+EXPORT_SYMBOL(fbcon_cfb32_bmove);
+EXPORT_SYMBOL(fbcon_cfb32_clear);
+EXPORT_SYMBOL(fbcon_cfb32_putc);
+EXPORT_SYMBOL(fbcon_cfb32_putcs);
+EXPORT_SYMBOL(fbcon_cfb32_revc);
+EXPORT_SYMBOL(fbcon_cfb32_cmap);

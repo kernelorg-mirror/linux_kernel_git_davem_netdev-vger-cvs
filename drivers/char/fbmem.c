@@ -54,13 +54,19 @@ extern void clgenfb_setup(char *options, int *ints);
 extern unsigned long vfb_init(unsigned long mem_start);
 extern void vfb_setup(char *options, int *ints);
 extern unsigned long offb_init(unsigned long mem_start);
+extern void offb_setup(char *options, int *ints);
 extern unsigned long atyfb_init(unsigned long mem_start);
 extern void atyfb_setup(char *options, int *ints);
 extern unsigned long dnfb_init(unsigned long mem_start);
 extern unsigned long mach64fb_init(unsigned long mem_start);
 extern void mach64fb_setup(char *options, int *ints);
 extern unsigned long tgafb_init(unsigned long mem_start);
+extern unsigned long virgefb_init(unsigned long mem_start);
+extern void virgefb_setup(char *options, int *ints);
 extern void resolver_video_setup(char *options, int *ints);
+extern unsigned long s3triofb_init(unsigned long mem_start);
+extern void s3trio_video_setup(char *options, int *ints);
+
 
 static struct {
 	const char *name;
@@ -86,7 +92,7 @@ static struct {
 	{ "vfb", vfb_init, vfb_setup },
 #endif
 #ifdef CONFIG_FB_OPEN_FIRMWARE
-	{ "offb", offb_init, NULL },
+	{ "offb", offb_init, offb_setup },
 #endif
 #ifdef CONFIG_FB_ATY
 	{ "atyfb", atyfb_init, atyfb_setup },
@@ -95,10 +101,16 @@ static struct {
 	{ "apollo", dnfb_init, NULL },
 #endif
 #ifdef CONFIG_FB_MACH64
-      { "mach64", mach64fb_init, mach64fb_setup },
+	{ "mach64", mach64fb_init, mach64fb_setup },
 #endif
+#ifdef CONFIG_FB_S3TRIO
+	{ "s3trio",s3triofb_init,s3trio_video_setup },
+#endif 
 #ifdef CONFIG_FB_TGA
-      { "tga", tgafb_init, NULL },
+	{ "tga", tgafb_init, NULL },
+#endif
+#ifdef CONFIG_FB_VIRGE
+	{ "virge", virgefb_init, virgefb_setup },
 #endif
 #ifdef CONFIG_GSP_RESOLVER
 	/* Not a real frame buffer device... */
@@ -158,7 +170,8 @@ fb_read(struct file *file, char *buf, size_t count, loff_t *ppos)
 	unsigned long p = *ppos;
 	struct inode *inode = file->f_dentry->d_inode;
 	int fbidx = GET_FB_IDX(inode->i_rdev);
-	struct fb_ops *fb = registered_fb[fbidx]->fbops;
+	struct fb_info *info = registered_fb[fbidx];
+	struct fb_ops *fb = info->fbops;
 	struct fb_fix_screeninfo fix;
 	char *base_addr;
 	ssize_t copy_size;
@@ -166,7 +179,7 @@ fb_read(struct file *file, char *buf, size_t count, loff_t *ppos)
 	if (! fb)
 		return -ENODEV;
 
-	fb->fb_get_fix(&fix,PROC_CONSOLE(), fbidx);
+	fb->fb_get_fix(&fix,PROC_CONSOLE(), info);
 	base_addr=(char *) fix.smem_start;
 	copy_size=(count + p <= fix.smem_len ? count : fix.smem_len - p);
 	copy_to_user(buf, base_addr+p, copy_size);
@@ -180,14 +193,15 @@ fb_write(struct file *file, const char *buf, size_t count, loff_t *ppos)
 	unsigned long p = *ppos;
 	struct inode *inode = file->f_dentry->d_inode;
 	int fbidx = GET_FB_IDX(inode->i_rdev);
-	struct fb_ops *fb = registered_fb[fbidx]->fbops;
+	struct fb_info *info = registered_fb[fbidx];
+	struct fb_ops *fb = info->fbops;
 	struct fb_fix_screeninfo fix;
 	char *base_addr;
 	ssize_t copy_size;
 
 	if (! fb)
 		return -ENODEV;
-	fb->fb_get_fix(&fix, PROC_CONSOLE(), fbidx);
+	fb->fb_get_fix(&fix, PROC_CONSOLE(), info);
 	base_addr=(char *) fix.smem_start;
 	copy_size=(count + p <= fix.smem_len ? count : fix.smem_len - p);
 	copy_from_user(base_addr+p, buf, copy_size); 
@@ -205,9 +219,9 @@ static void set_con2fb_map(int unit, int newidx)
     if (newidx != con2fb_map[unit]) {
        oldfb = registered_fb[oldidx];
        newfb = registered_fb[newidx];
-       if (newfb->fbops->fb_open(newidx))
+       if (newfb->fbops->fb_open(newfb))
 	   return;
-       oldfb->fbops->fb_release(oldidx);
+       oldfb->fbops->fb_release(oldfb);
        conp = fb_display[unit].conp;
        con2fb_map[unit] = newidx;
        fb_display[unit] = *(newfb->disp);
@@ -235,52 +249,48 @@ static int
 fb_ioctl(struct inode *inode, struct file *file, unsigned int cmd,
 	 unsigned long arg)
 {
-	struct fb_ops *fb = registered_fb[GET_FB_IDX(inode->i_rdev)]->fbops;
+	int fbidx = GET_FB_IDX(inode->i_rdev);
+	struct fb_info *info = registered_fb[fbidx];
+	struct fb_ops *fb = info->fbops;
 	struct fb_cmap cmap;
 	struct fb_var_screeninfo var;
 	struct fb_fix_screeninfo fix;
 	struct fb_con2fbmap con2fb;
-	int i, fbidx;
+	int i;
 	
 	if (! fb)
 		return -ENODEV;
 	switch (cmd) {
 	case FBIOGET_VSCREENINFO:
-		fbidx=GET_FB_IDX(inode->i_rdev);
-		if ((i = fb->fb_get_var(&var, PROC_CONSOLE(), fbidx)))
+		if ((i = fb->fb_get_var(&var, PROC_CONSOLE(), info)))
 			return i;
 		return copy_to_user((void *) arg, &var,
 				    sizeof(var)) ? -EFAULT : 0;
 	case FBIOPUT_VSCREENINFO:
-		fbidx=GET_FB_IDX(inode->i_rdev);
 		if (copy_from_user(&var, (void *) arg, sizeof(var)))
 			return -EFAULT;
-		if ((i = fb->fb_set_var(&var, PROC_CONSOLE(), fbidx)))
+		if ((i = fb->fb_set_var(&var, PROC_CONSOLE(), info)))
 			return i;
 		if (copy_to_user((void *) arg, &var, sizeof(var)))
 			return -EFAULT;
 		return 0;
 	case FBIOGET_FSCREENINFO:
-		fbidx=GET_FB_IDX(inode->i_rdev);
-		if ((i = fb->fb_get_fix(&fix, PROC_CONSOLE(), fbidx)))
+		if ((i = fb->fb_get_fix(&fix, PROC_CONSOLE(), info)))
 			return i;
 		return copy_to_user((void *) arg, &fix, sizeof(fix)) ?
 			-EFAULT : 0;
 	case FBIOPUTCMAP:
-		fbidx=GET_FB_IDX(inode->i_rdev);
 		if (copy_from_user(&cmap, (void *) arg, sizeof(cmap)))
 			return -EFAULT;
-		return (fb->fb_set_cmap(&cmap, 0, PROC_CONSOLE(), fbidx));
+		return (fb->fb_set_cmap(&cmap, 0, PROC_CONSOLE(), info));
 	case FBIOGETCMAP:
-		fbidx=GET_FB_IDX(inode->i_rdev);
 		if (copy_from_user(&cmap, (void *) arg, sizeof(cmap)))
 			return -EFAULT;
-		return (fb->fb_get_cmap(&cmap, 0, PROC_CONSOLE(), fbidx));
+		return (fb->fb_get_cmap(&cmap, 0, PROC_CONSOLE(), info));
 	case FBIOPAN_DISPLAY:
-		fbidx=GET_FB_IDX(inode->i_rdev);
 		if (copy_from_user(&var, (void *) arg, sizeof(var)))
 			return -EFAULT;
-		if ((i=fb->fb_pan_display(&var, PROC_CONSOLE(), fbidx)))
+		if ((i=fb->fb_pan_display(&var, PROC_CONSOLE(), info)))
 			return i;
 		if (copy_to_user((void *) arg, &var, sizeof(var)))
 			return -EFAULT;
@@ -314,9 +324,8 @@ fb_ioctl(struct inode *inode, struct file *file, unsigned int cmd,
 			set_con2fb_map(i, con2fb.framebuffer);
 		return 0;
 	default:
-		fbidx=GET_FB_IDX(inode->i_rdev);
-		return (fb->fb_ioctl(inode, file, cmd, arg, PROC_CONSOLE(),
-				     fbidx));
+		return fb->fb_ioctl(inode, file, cmd, arg, PROC_CONSOLE(),
+				    info);
 	}
 }
 
@@ -324,14 +333,15 @@ static int
 fb_mmap(struct file *file, struct vm_area_struct * vma)
 {
 	int fbidx = GET_FB_IDX(file->f_dentry->d_inode->i_rdev);
-	struct fb_ops *fb = registered_fb[fbidx]->fbops;
+	struct fb_info *info = registered_fb[fbidx];
+	struct fb_ops *fb = info->fbops;
 	struct fb_fix_screeninfo fix;
 	unsigned char *start;
 	unsigned long len;
 
 	if (! fb)
 		return -ENODEV;
-	fb->fb_get_fix(&fix, PROC_CONSOLE(), fbidx);
+	fb->fb_get_fix(&fix, PROC_CONSOLE(), info);
 	if (vma->vm_offset < fix.smem_len) {
 		/* frame buffer memory */
 		start = fix.smem_start;
@@ -373,23 +383,25 @@ fb_mmap(struct file *file, struct vm_area_struct * vma)
 static int
 fb_open(struct inode *inode, struct file *file)
 {
-	int fbidx=GET_FB_IDX(inode->i_rdev);
+	int fbidx = GET_FB_IDX(inode->i_rdev);
+	struct fb_info *info;
 
 #ifdef CONFIG_KERNELD
-	if (!registered_fb[fbidx])
+	if (!(info = registered_fb[fbidx]))
 		try_to_load(fbidx);
 #endif
-	if (!registered_fb[fbidx])
+	if (!(info = registered_fb[fbidx]))
 		return -ENODEV;
-	return registered_fb[fbidx]->fbops->fb_open(fbidx);
+	return info->fbops->fb_open(info);
 }
 
 static int 
 fb_release(struct inode *inode, struct file *file)
 {
-	int fbidx=GET_FB_IDX(inode->i_rdev);
+	int fbidx = GET_FB_IDX(inode->i_rdev);
+	struct fb_info *info = registered_fb[fbidx];
 
-	registered_fb[fbidx]->fbops->fb_release(fbidx);
+	info->fbops->fb_release(info);
 	return 0;
 }
 
@@ -427,7 +439,7 @@ register_framebuffer(struct fb_info *fb_info)
 		 */
 		for (j = 0; j < MAX_NR_CONSOLES; j++)
 			if (con2fb_map[j] == i)
-				fb_info->fbops->fb_open(i);
+				fb_info->fbops->fb_open(fb_info);
 		fb_ever_opened[i] = 1;
 	}
 	return 0;

@@ -21,57 +21,26 @@
 #include <linux/delay.h>
 
 #include "fbcon.h"
-
-
-    /*
-     *  Prototypes
-     */
-
-static int open_mac(struct display *p);
-static void release_mac(void);
-static void bmove_mac(struct display *p, int sy, int sx, int dy, int dx,
-		       int height, int width);
-static void clear_mac(struct vc_data *conp, struct display *p, int sy,
-		       int sx, int height, int width);
-static void putc_mac(struct vc_data *conp, struct display *p, int c, int yy,
-		      int xx);
-static void putcs_mac(struct vc_data *conp, struct display *p,
-		       const char *s, int count, int yy, int xx);
-static void rev_char_mac(struct display *p, int xx, int yy);
-
-
-    /*
-     *  `switch' for the low level operations
-     */
-
-static struct display_switch dispsw_mac = {
-    open_mac, release_mac, bmove_mac, clear_mac, putc_mac, putcs_mac,
-    rev_char_mac
-};
+#include "fbcon-mac.h"
 
 
     /*
      *  variable bpp packed pixels
      */
 
-static int open_mac(struct display *p)
-{
-    if (p->type != FB_TYPE_PACKED_PIXELS || p->fontwidth == 8)
-	return -EINVAL;
+static void plot_pixel_mac(struct display *p, int bw, int pixel_x,
+			   int pixel_y);
+static int get_pixel_mac(struct display *p, int pixel_x, int pixel_y);
 
+void fbcon_mac_setup(struct display *p)
+{
     if (p->line_length)
 	p->next_line = p->line_length;
     else
     	p->next_line = p->var.xres_virtual>>3;
     p->next_plane = 0;
-    MOD_INC_USE_COUNT;
-    return 0;
 }
 
-static void release_mac(void)
-{
-    MOD_DEC_USE_COUNT;
-}
 
    /*
     *    Macintosh
@@ -80,17 +49,17 @@ static void release_mac(void)
 #define PIXEL_WHITE_MAC          1
 #define PIXEL_INVERT_MAC         2
 
-static void bmove_mac(struct display *p, int sy, int sx, int dy, int dx,
-                       int height, int width)
+void fbcon_mac_bmove(struct display *p, int sy, int sx, int dy, int dx,
+		     int height, int width)
 {
    int i, j;
-   u_char *dest, *src;
+   u8 *dest, *src;
    int l,r,t,b,w,lo,s;
    int dl,dr,dt,db,dw,dlo;
    int move_up;
 
-   src = (u_char *) (p->screen_base + sy * p->fontheight * p->next_line);
-   dest = (u_char *) (p->screen_base + dy * p->fontheight * p->next_line);
+   src = (u8 *) (p->screen_base + sy * p->fontheight * p->next_line);
+   dest = (u8 *) (p->screen_base + dy * p->fontheight * p->next_line);
 
    if( sx == 0 && width == p->conp->vc_cols) {
      s = height * p->fontheight * p->next_line;
@@ -126,7 +95,7 @@ static void bmove_mac(struct display *p, int sy, int sx, int dy, int dx,
        unsigned long cnt;
        sprintf( err_str, "ERROR: Shift algorithm: sx=%d,sy=%d,dx=%d,dy=%d,w=%d,h=%d,bpp=%d",
 		sx,sy,dx,dy,width,height,p->var.bits_per_pixel);
-       putcs_mac(p->conp, p, err_str, strlen(err_str), 0, 0);
+       fbcon_mac_putcs(p->conp, p, err_str, strlen(err_str), 0, 0);
        /* pause for the user */
        for(cnt = 0; cnt < 50000; cnt++)
 		udelay(100);
@@ -214,18 +183,18 @@ static void bmove_mac(struct display *p, int sy, int sx, int dy, int dx,
 }
 
 
-static void clear_mac(struct vc_data *conp, struct display *p, int sy, int sx,
-                       int height, int width)
+void fbcon_mac_clear(struct vc_data *conp, struct display *p, int sy, int sx,
+		     int height, int width)
 {
    int pixel;
    int i, j;
    int inverse;
-   u_char *dest;
+   u8 *dest;
    int l,r,t,b,w,lo,s;
 
    inverse = attr_reverse(p,conp);
    pixel = inverse ? PIXEL_WHITE_MAC : PIXEL_BLACK_MAC;
-   dest = (u_char *) (p->screen_base + sy * p->fontheight * p->next_line);
+   dest = (u8 *) (p->screen_base + sy * p->fontheight * p->next_line);
 
    if( sx == 0 && width == p->conp->vc_cols) {
      s = height * p->fontheight * p->next_line;
@@ -292,12 +261,12 @@ static void clear_mac(struct vc_data *conp, struct display *p, int sy, int sx,
 }
 
 
-static void putc_mac(struct vc_data *conp, struct display *p, int c, int yy,
-                      int xx)
+void fbcon_mac_putc(struct vc_data *conp, struct display *p, int c, int yy,
+		    int xx)
 {
-   u_char *cdat;
+   u8 *cdat;
    u_int rows, bold, ch_reverse, ch_underline;
-   u_char d;
+   u8 d;
    int j;
 
    c &= 0xff;
@@ -325,19 +294,19 @@ static void putc_mac(struct vc_data *conp, struct display *p, int c, int yy,
 }
 
 
-static void putcs_mac(struct vc_data *conp, struct display *p, const char *s,
-                       int count, int yy, int xx)
+void fbcon_mac_putcs(struct vc_data *conp, struct display *p, const char *s,
+		     int count, int yy, int xx)
 {
-   u_char c;
+   u8 c;
 
    while (count--) {
       c = *s++;
-      putc_mac(conp, p, c, yy, xx++);
+      fbcon_mac_putc(conp, p, c, yy, xx++);
    }
 }
 
 
-static void rev_char_mac(struct display *p, int xx, int yy)
+void fbcon_mac_revc(struct display *p, int xx, int yy)
 {
    u_int rows, j;
 
@@ -357,9 +326,9 @@ static void rev_char_mac(struct display *p, int xx, int yy)
  */
 static void plot_pixel_mac(struct display *p, int bw, int pixel_x, int pixel_y)
 {
-  u_char *dest, bit;
-  u_short *dest16, pix16;
-  u_long *dest32, pix32;
+  u8 *dest, bit;
+  u16 *dest16, pix16;
+  u32 *dest32, pix32;
 
   if (pixel_x < 0 || pixel_y < 0 || pixel_x >= 832 || pixel_y >= 624) {
     int cnt;
@@ -371,7 +340,7 @@ static void plot_pixel_mac(struct display *p, int bw, int pixel_x, int pixel_y)
 
   switch (p->var.bits_per_pixel) {
   case 1:
-    dest = (u_char *) ((pixel_x >> 3) + p->screen_base + pixel_y * p->next_line);
+    dest = (u8 *) ((pixel_x >> 3) + p->screen_base + pixel_y * p->next_line);
     bit = 0x80 >> (pixel_x & 7);
     switch (bw) {
     case PIXEL_BLACK_MAC:
@@ -389,7 +358,7 @@ static void plot_pixel_mac(struct display *p, int bw, int pixel_x, int pixel_y)
     break;
 
   case 2:
-    dest = (u_char *) ((pixel_x >> 2) + p->screen_base + pixel_y * p->next_line);
+    dest = (u8 *) ((pixel_x >> 2) + p->screen_base + pixel_y * p->next_line);
     bit = 0xC0 >> ((pixel_x & 3) << 1);
     switch (bw) {
     case PIXEL_BLACK_MAC:
@@ -407,7 +376,7 @@ static void plot_pixel_mac(struct display *p, int bw, int pixel_x, int pixel_y)
     break;
 
   case 4:
-    dest = (u_char *) ((pixel_x / 2) + p->screen_base + pixel_y * p->next_line);
+    dest = (u8 *) ((pixel_x / 2) + p->screen_base + pixel_y * p->next_line);
     bit = 0xF0 >> ((pixel_x & 1) << 2);
     switch (bw) {
     case PIXEL_BLACK_MAC:
@@ -425,7 +394,7 @@ static void plot_pixel_mac(struct display *p, int bw, int pixel_x, int pixel_y)
     break;
 
   case 8:
-    dest = (u_char *) (pixel_x + p->screen_base + pixel_y * p->next_line);
+    dest = (u8 *) (pixel_x + p->screen_base + pixel_y * p->next_line);
     bit = 0xFF;
     switch (bw) {
     case PIXEL_BLACK_MAC:
@@ -443,7 +412,7 @@ static void plot_pixel_mac(struct display *p, int bw, int pixel_x, int pixel_y)
     break;
 
   case 16:
-    dest16 = (u_short *) ((pixel_x *2) + p->screen_base + pixel_y * p->next_line);
+    dest16 = (u16 *) ((pixel_x *2) + p->screen_base + pixel_y * p->next_line);
     pix16 = 0xFFFF;
     switch (bw) {
     case PIXEL_BLACK_MAC:
@@ -461,7 +430,7 @@ static void plot_pixel_mac(struct display *p, int bw, int pixel_x, int pixel_y)
     break;
 
   case 32:
-    dest32 = (u_long *) ((pixel_x *4) + p->screen_base + pixel_y * p->next_line);
+    dest32 = (u32 *) ((pixel_x *4) + p->screen_base + pixel_y * p->next_line);
     pix32 = 0xFFFFFFFF;
     switch (bw) {
     case PIXEL_BLACK_MAC:
@@ -482,37 +451,37 @@ static void plot_pixel_mac(struct display *p, int bw, int pixel_x, int pixel_y)
 
 static int get_pixel_mac(struct display *p, int pixel_x, int pixel_y)
 {
-  u_char *dest, bit;
-  u_short *dest16;
-  u_long *dest32;
-  u_char pixel;
+  u8 *dest, bit;
+  u16 *dest16;
+  u32 *dest32;
+  u8 pixel;
 
   switch (p->var.bits_per_pixel) {
   case 1:
-    dest = (u_char *) ((pixel_x / 8) + p->screen_base + pixel_y * p->next_line);
+    dest = (u8 *) ((pixel_x / 8) + p->screen_base + pixel_y * p->next_line);
     bit = 0x80 >> (pixel_x & 7);
     pixel = *dest & bit;
     break;
   case 2:
-    dest = (u_char *) ((pixel_x / 4) + p->screen_base + pixel_y * p->next_line);
+    dest = (u8 *) ((pixel_x / 4) + p->screen_base + pixel_y * p->next_line);
     bit = 0xC0 >> (pixel_x & 3);
     pixel = *dest & bit;
     break;
   case 4:
-    dest = (u_char *) ((pixel_x / 2) + p->screen_base + pixel_y * p->next_line);
+    dest = (u8 *) ((pixel_x / 2) + p->screen_base + pixel_y * p->next_line);
     bit = 0xF0 >> (pixel_x & 1);
     pixel = *dest & bit;
     break;
   case 8:
-    dest = (u_char *) (pixel_x + p->screen_base + pixel_y * p->next_line);
+    dest = (u8 *) (pixel_x + p->screen_base + pixel_y * p->next_line);
     pixel = *dest;
     break;
   case 16:
-    dest16 = (u_short *) ((pixel_x *2) + p->screen_base + pixel_y * p->next_line);
+    dest16 = (u16 *) ((pixel_x *2) + p->screen_base + pixel_y * p->next_line);
     pixel = *dest16 ? 1 : 0;
     break;
   case 32:
-    dest32 = (u_long *) ((pixel_x *4) + p->screen_base + pixel_y * p->next_line);
+    dest32 = (u32 *) ((pixel_x *4) + p->screen_base + pixel_y * p->next_line);
     pixel = *dest32 ? 1 : 0;
     break;
   }
@@ -520,19 +489,25 @@ static int get_pixel_mac(struct display *p, int pixel_x, int pixel_y)
   return pixel ? PIXEL_BLACK_MAC : PIXEL_WHITE_MAC;
 }
 
-#ifdef MODULE
-int init_module(void)
-#else
-int fbcon_init_mac(void)
-#endif
-{
-    return(fbcon_register_driver(&dispsw_mac, 0));
-}
 
-#ifdef MODULE
-void cleanup_module(void)
-{
-    fbcon_unregister_driver(&dispsw_mac);
-}
-#endif /* MODULE */
+    /*
+     *  `switch' for the low level operations
+     */
 
+struct display_switch fbcon_mac = {
+    fbcon_mac_setup, fbcon_mac_bmove, fbcon_mac_clear, fbcon_mac_putc,
+    fbcon_mac_putcs, fbcon_mac_revc
+};
+
+
+    /*
+     *  Visible symbols for modules
+     */
+
+EXPORT_SYMBOL(fbcon_mac);
+EXPORT_SYMBOL(fbcon_mac_setup);
+EXPORT_SYMBOL(fbcon_mac_bmove);
+EXPORT_SYMBOL(fbcon_mac_clear);
+EXPORT_SYMBOL(fbcon_mac_putc);
+EXPORT_SYMBOL(fbcon_mac_putcs);
+EXPORT_SYMBOL(fbcon_mac_revc);

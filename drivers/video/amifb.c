@@ -60,6 +60,10 @@
 #include <asm/amigaints.h>
 #include <asm/setup.h>
 
+#include "fbcon-afb.h"
+#include "fbcon-ilbm.h"
+
+
 #define DEBUG
 
 #if !defined(CONFIG_FB_AMIGA_OCS) && !defined(CONFIG_FB_AMIGA_ECS) && !defined(CONFIG_FB_AMIGA_AGA)
@@ -1155,19 +1159,22 @@ static u_short sprfetchmode[3] = {
 
 void amifb_setup(char *options, int *ints);
 
-static int amifb_open(int fbidx);
-static int amifb_release(int fbidx);
-static int amifb_get_fix(struct fb_fix_screeninfo *fix, int con, int fbidx);
-static int amifb_get_var(struct fb_var_screeninfo *var, int con, int fbidx);
-static int amifb_set_var(struct fb_var_screeninfo *var, int con, int fbidx);
+static int amifb_open(struct fb_info *info);
+static int amifb_release(struct fb_info *info);
+static int amifb_get_fix(struct fb_fix_screeninfo *fix, int con,
+			 struct fb_info *info);
+static int amifb_get_var(struct fb_var_screeninfo *var, int con,
+			 struct fb_info *info);
+static int amifb_set_var(struct fb_var_screeninfo *var, int con,
+			 struct fb_info *info);
 static int amifb_pan_display(struct fb_var_screeninfo *var, int con,
-				int fbidx);
+			     struct fb_info *info);
 static int amifb_get_cmap(struct fb_cmap *cmap, int kspc, int con,
-			     int fbidx);
+			  struct fb_info *info);
 static int amifb_set_cmap(struct fb_cmap *cmap, int kspc, int con,
-			     int fbidx);
+			  struct fb_info *info);
 static int amifb_ioctl(struct inode *inode, struct file *file, u_int cmd,
-                          u_long arg, int con, int fbidx);
+		       u_long arg, int con, struct fb_info *info);
 
 static int amifb_get_fix_cursorinfo(struct fb_fix_cursorinfo *fix, int con);
 static int amifb_get_var_cursorinfo(struct fb_var_cursorinfo *var,
@@ -1182,15 +1189,15 @@ static int amifb_set_cursorstate(struct fb_cursorstate *state, int con);
 	 */
 
 unsigned long amifb_init(unsigned long mem_start);
-static int amifbcon_switch(int con);
-static int amifbcon_updatevar(int con);
-static void amifbcon_blank(int blank);
+static int amifbcon_switch(int con, struct fb_info *info);
+static int amifbcon_updatevar(int con, struct fb_info *info);
+static void amifbcon_blank(int blank, struct fb_info *info);
 
 	/*
 	 * Internal routines
 	 */
 
-static void do_install_cmap(int con);
+static void do_install_cmap(int con, struct fb_info *info);
 static int flash_cursor(void);
 static void amifb_interrupt(int irq, void *dev_id, struct pt_regs *fp);
 static void get_video_mode(const char *name);
@@ -1216,9 +1223,9 @@ static void ami_set_par(struct amifb_par *par);
 static void ami_pan_var(struct fb_var_screeninfo *var);
 static int ami_update_par(void);
 static int ami_getcolreg(u_int regno, u_int *red, u_int *green, u_int *blue,
-                         u_int *transp);
+                         u_int *transp, struct fb_info *info);
 static int ami_setcolreg(u_int regno, u_int red, u_int green, u_int blue,
-                         u_int transp);
+                         u_int transp, struct fb_info *info);
 static void ami_update_display(void);
 static void ami_init_display(void);
 static void ami_do_blank(void);
@@ -1384,7 +1391,7 @@ cap_invalid:
 	 * Open/Release the frame buffer device
 	 */
 
-static int amifb_open(int fbidx)
+static int amifb_open(struct fb_info *info)
 {
 	/*
 	 * Nothing, only a usage count for the moment
@@ -1394,7 +1401,7 @@ static int amifb_open(int fbidx)
 	return(0);
 }
 
-static int amifb_release(int fbidx)
+static int amifb_release(struct fb_info *info)
 {
 	MOD_DEC_USE_COUNT;
 	return(0);
@@ -1405,7 +1412,8 @@ static int amifb_release(int fbidx)
 	 * Get the Fixed Part of the Display
 	 */
 
-static int amifb_get_fix(struct fb_fix_screeninfo *fix, int con, int fbidx)
+static int amifb_get_fix(struct fb_fix_screeninfo *fix, int con,
+			 struct fb_info *info)
 {
 	struct amifb_par par;
 
@@ -1424,7 +1432,8 @@ static int amifb_get_fix(struct fb_fix_screeninfo *fix, int con, int fbidx)
 	 * Get the User Defined Part of the Display
 	 */
 
-static int amifb_get_var(struct fb_var_screeninfo *var, int con, int fbidx)
+static int amifb_get_var(struct fb_var_screeninfo *var, int con,
+			 struct fb_info *info)
 {
 	int err = 0;
 
@@ -1442,7 +1451,8 @@ static int amifb_get_var(struct fb_var_screeninfo *var, int con, int fbidx)
 	 * Set the User Defined Part of the Display
 	 */
 
-static int amifb_set_var(struct fb_var_screeninfo *var, int con, int fbidx)
+static int amifb_set_var(struct fb_var_screeninfo *var, int con,
+			 struct fb_info *info)
 {
 	int err, activate = var->activate;
 	int oldxres, oldyres, oldvxres, oldvyres, oldbpp;
@@ -1489,13 +1499,17 @@ static int amifb_set_var(struct fb_var_screeninfo *var, int con, int fbidx)
 			display->line_length = fix.line_length;
 			display->can_soft_blank = 1;
 			display->inverse = amifb_inverse;
+			if (amifb_ilbm)
+			    display->dispsw = &fbcon_ilbm;
+			else
+			    display->dispsw = &fbcon_afb;
 			if (fb_info.changevar)
 				(*fb_info.changevar)(con);
 		}
 		if (oldbpp != var->bits_per_pixel) {
 			if ((err = fb_alloc_cmap(&display->cmap, 0, 0)))
 				return err;
-			do_install_cmap(con);
+			do_install_cmap(con, info);
 		}
 		if (con == currcon)
 			ami_set_var(&display->var);
@@ -1510,7 +1524,7 @@ static int amifb_set_var(struct fb_var_screeninfo *var, int con, int fbidx)
 	 */
 
 static int amifb_pan_display(struct fb_var_screeninfo *var, int con,
-				int fbidx)
+				struct fb_info *info)
 {
 	if (var->vmode & FB_VMODE_YWRAP) {
 		if (var->yoffset<0 || var->yoffset >= fb_display[con].var.yres_virtual || var->xoffset)
@@ -1540,11 +1554,11 @@ static int amifb_pan_display(struct fb_var_screeninfo *var, int con,
 	 */
 
 static int amifb_get_cmap(struct fb_cmap *cmap, int kspc, int con,
-			     int fbidx)
+			  struct fb_info *info)
 {
 	if (con == currcon) /* current console? */
 		return fb_get_cmap(cmap, &fb_display[con].var, kspc,
-				   ami_getcolreg);
+				   ami_getcolreg, info);
 	else if (fb_display[con].cmap.len) /* non default colormap? */
 		fb_copy_cmap(&fb_display[con].cmap, cmap, kspc ? 0 : 2);
 	else
@@ -1558,7 +1572,7 @@ static int amifb_get_cmap(struct fb_cmap *cmap, int kspc, int con,
 	 */
 
 static int amifb_set_cmap(struct fb_cmap *cmap, int kspc, int con,
-			     int fbidx)
+			  struct fb_info *info)
 {
 	int err;
 
@@ -1570,7 +1584,7 @@ static int amifb_set_cmap(struct fb_cmap *cmap, int kspc, int con,
 	}
 	if (con == currcon)			/* current console? */
 		return fb_set_cmap(cmap, &fb_display[con].var, kspc,
-				   ami_setcolreg);
+				   ami_setcolreg, info);
 	else
 		fb_copy_cmap(cmap, &fb_display[con].cmap, kspc ? 0 : 1);
 	return 0;
@@ -1581,7 +1595,7 @@ static int amifb_set_cmap(struct fb_cmap *cmap, int kspc, int con,
 	 */
 
 static int amifb_ioctl(struct inode *inode, struct file *file,
-                          u_int cmd, u_long arg, int con, int fbidx)
+                       u_int cmd, u_long arg, int con, struct fb_info *info)
 {
 	int i;
 
@@ -1866,7 +1880,7 @@ default_chipset:
 	custom.intena = IF_VERTB;
 	custom.intena = IF_SETCLR | IF_COPER;
 
-	amifb_set_var(&amifb_default, -1, GET_FB_IDX(fb_info.node));
+	amifb_set_var(&amifb_default, -1, &fb_info);
 
 	printk("%s frame buffer device, using %ldK of video memory\n",
 	       fb_info.modename, videomemorysize>>10);
@@ -1877,17 +1891,17 @@ default_chipset:
 	return mem_start;
 }
 
-static int amifbcon_switch(int con)
+static int amifbcon_switch(int con, struct fb_info *info)
 {
 	/* Do we have to save the colormap? */
 	if (fb_display[currcon].cmap.len)
 		fb_get_cmap(&fb_display[currcon].cmap,
-			    &fb_display[currcon].var, 1, ami_getcolreg);
+			    &fb_display[currcon].var, 1, ami_getcolreg, info);
 
 	currcon = con;
 	ami_set_var(&fb_display[con].var);
 	/* Install new colormap */
-	do_install_cmap(con);
+	do_install_cmap(con, info);
 	return 0;
 }
 
@@ -1895,7 +1909,7 @@ static int amifbcon_switch(int con)
 	 * Update the `var' structure (called by fbcon.c)
 	 */
 
-static int amifbcon_updatevar(int con)
+static int amifbcon_updatevar(int con, struct fb_info *info)
 {
 	ami_pan_var(&fb_display[con].var);
 	return 0;
@@ -1905,7 +1919,7 @@ static int amifbcon_updatevar(int con)
 	 * Blank the display.
 	 */
 
-static void amifbcon_blank(int blank)
+static void amifbcon_blank(int blank, struct fb_info *info)
 {
 	do_blank = blank ? blank : -1;
 }
@@ -1914,17 +1928,17 @@ static void amifbcon_blank(int blank)
 	 * Set the colormap
 	 */
 
-static void do_install_cmap(int con)
+static void do_install_cmap(int con, struct fb_info *info)
 {
 	if (con != currcon)
 		return;
 	if (fb_display[con].cmap.len)
 		fb_set_cmap(&fb_display[con].cmap, &fb_display[con].var, 1,
-			    ami_setcolreg);
+			    ami_setcolreg, info);
 	else
 		fb_set_cmap(fb_default_cmap(1<<fb_display[con].var.bits_per_pixel),
 					    &fb_display[con].var, 1,
-					    ami_setcolreg);
+					    ami_setcolreg, info);
 }
 
 static int flash_cursor(void)
@@ -2750,7 +2764,7 @@ static int ami_update_par(void)
 	 */
 
 static int ami_getcolreg(u_int regno, u_int *red, u_int *green, u_int *blue,
-                         u_int *transp)
+                         u_int *transp, struct fb_info *info)
 {
 	if (IS_AGA) {
 		if (regno > 255)
@@ -2774,7 +2788,7 @@ static int ami_getcolreg(u_int regno, u_int *red, u_int *green, u_int *blue,
 	 */
 
 static int ami_setcolreg(u_int regno, u_int red, u_int green, u_int blue,
-                         u_int transp)
+                         u_int transp, struct fb_info *info)
 {
 #if defined(CONFIG_FB_AMIGA_AGA)
 	u_short bplcon3 = currentpar.bplcon3;

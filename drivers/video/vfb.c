@@ -22,6 +22,13 @@
 #include <linux/fb.h>
 #include <linux/init.h>
 
+#include "fbcon-mfb.h"
+#include "fbcon-cfb2.h"
+#include "fbcon-cfb4.h"
+#include "fbcon-cfb8.h"
+#include "fbcon-cfb16.h"
+#include "fbcon-cfb32.h"
+
 
 #define arraysize(x)	(sizeof(x)/sizeof(*(x)))
 
@@ -51,6 +58,8 @@ static struct fb_var_screeninfo vfb_default = {
     0, FB_VMODE_NONINTERLACED
 };
 
+static int vfb_enable = 0;	/* disabled by default */
+
 
     /*
      *  Interface used by the world
@@ -58,22 +67,22 @@ static struct fb_var_screeninfo vfb_default = {
 
 void vfb_setup(char *options, int *ints);
 
-static int vfb_open(int fbidx);
-static int vfb_release(int fbidx);
+static int vfb_open(struct fb_info *info);
+static int vfb_release(struct fb_info *info);
 static int vfb_get_fix(struct fb_fix_screeninfo *fix, int con,
-			      int fbidx);
+		       struct fb_info *info);
 static int vfb_get_var(struct fb_var_screeninfo *var, int con,
-			      int fbidx);
+		       struct fb_info *info);
 static int vfb_set_var(struct fb_var_screeninfo *var, int con,
-			      int fbidx);
+		       struct fb_info *info);
 static int vfb_pan_display(struct fb_var_screeninfo *var, int con,
-				  int fbidx);
+			   struct fb_info *info);
 static int vfb_get_cmap(struct fb_cmap *cmap, int kspc, int con,
-			       int fbidx);
+			struct fb_info *info);
 static int vfb_set_cmap(struct fb_cmap *cmap, int kspc, int con,
-			       int fbidx);
+			struct fb_info *info);
 static int vfb_ioctl(struct inode *inode, struct file *file, u_int cmd,
-			    u_long arg, int con, int fbidx);
+		     u_long arg, int con, struct fb_info *info);
 
 
     /*
@@ -81,9 +90,9 @@ static int vfb_ioctl(struct inode *inode, struct file *file, u_int cmd,
      */
 
 unsigned long vfb_init(unsigned long mem_start);
-static int vfbcon_switch(int con);
-static int vfbcon_updatevar(int con);
-static void vfbcon_blank(int blank);
+static int vfbcon_switch(int con, struct fb_info *info);
+static int vfbcon_updatevar(int con, struct fb_info *info);
+static void vfbcon_blank(int blank, struct fb_info *info);
 
 
     /*
@@ -95,10 +104,10 @@ static void vfb_encode_fix(struct fb_fix_screeninfo *fix,
 			   struct fb_var_screeninfo *var);
 static void set_color_bitfields(struct fb_var_screeninfo *var);
 static int vfb_getcolreg(u_int regno, u_int *red, u_int *green, u_int *blue,
-                         u_int *transp);
+                         u_int *transp, struct fb_info *info);
 static int vfb_setcolreg(u_int regno, u_int red, u_int green, u_int blue,
-                         u_int transp);
-static void do_install_cmap(int con);
+                         u_int transp, struct fb_info *info);
+static void do_install_cmap(int con, struct fb_info *info);
 
 
 static struct fb_ops vfb_ops = {
@@ -112,7 +121,7 @@ static struct fb_ops vfb_ops = {
      *  Open/Release the frame buffer device
      */
 
-static int vfb_open(int fbidx)                                       
+static int vfb_open(struct fb_info *info)                                       
 {
     /*                                                                     
      *  Nothing, only a usage count for the moment                          
@@ -122,7 +131,7 @@ static int vfb_open(int fbidx)
     return(0);                              
 }
         
-static int vfb_release(int fbidx)
+static int vfb_release(struct fb_info *info)
 {
     MOD_DEC_USE_COUNT;
     return(0);                                                    
@@ -134,7 +143,7 @@ static int vfb_release(int fbidx)
      */
 
 static int vfb_get_fix(struct fb_fix_screeninfo *fix, int con,
-			      int fbidx)
+		       struct fb_info *info)
 {
     struct fb_var_screeninfo *var;
 
@@ -152,7 +161,7 @@ static int vfb_get_fix(struct fb_fix_screeninfo *fix, int con,
      */
 
 static int vfb_get_var(struct fb_var_screeninfo *var, int con,
-			      int fbidx)
+		       struct fb_info *info)
 {
     if (con == -1)
 	*var = vfb_default;
@@ -168,7 +177,7 @@ static int vfb_get_var(struct fb_var_screeninfo *var, int con,
      */
 
 static int vfb_set_var(struct fb_var_screeninfo *var, int con,
-			      int fbidx)
+		       struct fb_info *info)
 {
     int err, activate = var->activate;
     int oldxres, oldyres, oldvxres, oldvyres, oldbpp;
@@ -249,13 +258,41 @@ static int vfb_set_var(struct fb_var_screeninfo *var, int con,
 	    display->line_length = fix.line_length;
 	    display->can_soft_blank = 1;
 	    display->inverse = 0;
+	    switch (var->bits_per_pixel) {
+		case 1:
+		    display->dispsw = &fbcon_mfb;
+		    break;
+		case 2:
+		    display->dispsw = &fbcon_cfb2;
+		    break;
+		case 4:
+		    display->dispsw = &fbcon_cfb4;
+		    break;
+		case 8:
+		    display->dispsw = &fbcon_cfb8;
+		    break;
+		case 16:
+		    display->dispsw = &fbcon_cfb16;
+		    break;
+#if 0
+		case 24:
+		    display->dispsw = &fbcon_cfb24;
+		    break;
+#endif
+		case 32:
+		    display->dispsw = &fbcon_cfb32;
+		    break;
+		default:
+		    display->dispsw = NULL;
+		    break;
+	    }
 	    if (fb_info.changevar)
 		(*fb_info.changevar)(con);
 	}
 	if (oldbpp != var->bits_per_pixel) {
 	    if ((err = fb_alloc_cmap(&display->cmap, 0, 0)))
 		return err;
-	    do_install_cmap(con);
+	    do_install_cmap(con, info);
 	}
     }
     return 0;
@@ -269,7 +306,7 @@ static int vfb_set_var(struct fb_var_screeninfo *var, int con,
      */
 
 static int vfb_pan_display(struct fb_var_screeninfo *var, int con,
-				  int fbidx)
+			   struct fb_info *info)
 {
     if (var->vmode & FB_VMODE_YWRAP) {
 	if (var->yoffset < 0 ||
@@ -297,10 +334,11 @@ static int vfb_pan_display(struct fb_var_screeninfo *var, int con,
      */
 
 static int vfb_get_cmap(struct fb_cmap *cmap, int kspc, int con,
-			       int fbidx)
+			struct fb_info *info)
 {
     if (con == currcon) /* current console? */
-	return fb_get_cmap(cmap, &fb_display[con].var, kspc, vfb_getcolreg);
+	return fb_get_cmap(cmap, &fb_display[con].var, kspc, vfb_getcolreg,
+			   info);
     else if (fb_display[con].cmap.len) /* non default colormap? */
 	fb_copy_cmap(&fb_display[con].cmap, cmap, kspc ? 0 : 2);
     else
@@ -314,7 +352,7 @@ static int vfb_get_cmap(struct fb_cmap *cmap, int kspc, int con,
      */
 
 static int vfb_set_cmap(struct fb_cmap *cmap, int kspc, int con,
-			       int fbidx)
+			struct fb_info *info)
 {
     int err;
 
@@ -324,7 +362,8 @@ static int vfb_set_cmap(struct fb_cmap *cmap, int kspc, int con,
 	    return err;
     }
     if (con == currcon)			/* current console? */
-	return fb_set_cmap(cmap, &fb_display[con].var, kspc, vfb_setcolreg);
+	return fb_set_cmap(cmap, &fb_display[con].var, kspc, vfb_setcolreg,
+			   info);
     else
 	fb_copy_cmap(cmap, &fb_display[con].cmap, kspc ? 0 : 1);
     return 0;
@@ -336,7 +375,7 @@ static int vfb_set_cmap(struct fb_cmap *cmap, int kspc, int con,
      */
 
 static int vfb_ioctl(struct inode *inode, struct file *file, u_int cmd,
-			    u_long arg, int con, int fbidx)
+		     u_long arg, int con, struct fb_info *info)
 {
     return -EINVAL;
 }
@@ -347,6 +386,8 @@ __initfunc(void vfb_setup(char *options, int *ints))
     char *this_opt;
 
     fb_info.fontname[0] = '\0';
+
+    vfb_enable = 1;
 
     if (!options || !*options)
 	return;
@@ -366,6 +407,9 @@ __initfunc(void vfb_setup(char *options, int *ints))
 __initfunc(unsigned long vfb_init(unsigned long mem_start))
 {
     int err;
+
+    if (!vfb_enable)
+	return mem_start;
 
     if (mem_start) {
 	videomemory = mem_start;
@@ -389,7 +433,7 @@ __initfunc(unsigned long vfb_init(unsigned long mem_start))
     if (err < 0)
 	return mem_start;
 
-    vfb_set_var(&vfb_default, -1, GET_FB_IDX(fb_info.node));
+    vfb_set_var(&vfb_default, -1, &fb_info);
 
     printk("Virtual frame buffer device, using %ldK of video memory\n",
 	   videomemorysize>>10);
@@ -397,16 +441,16 @@ __initfunc(unsigned long vfb_init(unsigned long mem_start))
 }
 
 
-static int vfbcon_switch(int con)
+static int vfbcon_switch(int con, struct fb_info *info)
 {
     /* Do we have to save the colormap? */
     if (fb_display[currcon].cmap.len)
 	fb_get_cmap(&fb_display[currcon].cmap, &fb_display[currcon].var, 1,
-		    vfb_getcolreg);
+		    vfb_getcolreg, info);
 
     currcon = con;
     /* Install new colormap */
-    do_install_cmap(con);
+    do_install_cmap(con, info);
     return 0;
 }
 
@@ -414,7 +458,7 @@ static int vfbcon_switch(int con)
      *  Update the `var' structure (called by fbcon.c)
      */
 
-static int vfbcon_updatevar(int con)
+static int vfbcon_updatevar(int con, struct fb_info *info)
 {
     /* Nothing */
     return 0;
@@ -424,7 +468,7 @@ static int vfbcon_updatevar(int con)
      *  Blank the display.
      */
 
-static void vfbcon_blank(int blank)
+static void vfbcon_blank(int blank, struct fb_info *info)
 {
     /* Nothing */
 }
@@ -452,6 +496,8 @@ static void vfb_encode_fix(struct fb_fix_screeninfo *fix,
 	case 1:
 	    fix->visual = FB_VISUAL_MONO01;
 	    break;
+	case 2:
+	case 4:
 	case 8:
 	    fix->visual = FB_VISUAL_PSEUDOCOLOR;
 	    break;
@@ -525,7 +571,7 @@ static void set_color_bitfields(struct fb_var_screeninfo *var)
      */
 
 static int vfb_getcolreg(u_int regno, u_int *red, u_int *green, u_int *blue,
-                         u_int *transp)
+                         u_int *transp, struct fb_info *info)
 {
     if (regno > 255)
 	return 1;
@@ -543,7 +589,7 @@ static int vfb_getcolreg(u_int regno, u_int *red, u_int *green, u_int *blue,
      */
 
 static int vfb_setcolreg(u_int regno, u_int red, u_int green, u_int blue,
-                         u_int transp)
+                         u_int transp, struct fb_info *info)
 {
     if (regno > 255)
 	return 1;
@@ -554,16 +600,16 @@ static int vfb_setcolreg(u_int regno, u_int red, u_int green, u_int blue,
 }
 
 
-static void do_install_cmap(int con)
+static void do_install_cmap(int con, struct fb_info *info)
 {
     if (con != currcon)
 	return;
     if (fb_display[con].cmap.len)
 	fb_set_cmap(&fb_display[con].cmap, &fb_display[con].var, 1,
-		    vfb_setcolreg);
+		    vfb_setcolreg, info);
     else
 	fb_set_cmap(fb_default_cmap(1<<fb_display[con].var.bits_per_pixel),
-				    &fb_display[con].var, 1, vfb_setcolreg);
+		    &fb_display[con].var, 1, vfb_setcolreg, info);
 }
 
 

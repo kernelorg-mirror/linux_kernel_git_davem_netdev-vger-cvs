@@ -18,73 +18,38 @@
 #include <linux/fb.h>
 
 #include "fbcon.h"
-
-
-    /*
-     *  Prototypes
-     */
-
-static int open_cfb4(struct display *p);
-static void release_cfb4(void);
-static void bmove_cfb4(struct display *p, int sy, int sx, int dy, int dx,
-		       int height, int width);
-static void clear_cfb4(struct vc_data *conp, struct display *p, int sy,
-		       int sx, int height, int width);
-static void putc_cfb4(struct vc_data *conp, struct display *p, int c, int yy,
-		      int xx);
-static void putcs_cfb4(struct vc_data *conp, struct display *p,
-		       const char *s, int count, int yy, int xx);
-static void rev_char_cfb4(struct display *p, int xx, int yy);
-
-
-    /*
-     *  `switch' for the low level operations
-     */
-
-static struct display_switch dispsw_cfb4 = {
-    open_cfb4, release_cfb4, bmove_cfb4, clear_cfb4, putc_cfb4, putcs_cfb4,
-    rev_char_cfb4
-};
+#include "fbcon-cfb4.h"
 
 
     /*
      *  4 bpp packed pixels
      */
 
-   /*
-    *		IFF the font is even pixel aligned (that is to say each
-    *		character start is a byte start in the pixel pairs). That
-    *		avoids us having to mask bytes and means we won't be here
-    *		all week. On a MacII that matters _lots_
-    */
+    /*
+     *  IFF the font is even pixel aligned (that is to say each
+     *  character start is a byte start in the pixel pairs). That
+     *  avoids us having to mask bytes and means we won't be here
+     *  all week. On a MacII that matters _lots_
+     */
 
-static u_short nibbletab_cfb4[]={
-0x0000,0x000f,0x00f0,0x00ff,
-0x0f00,0x0f0f,0x0ff0,0x0fff,
-0xf000,0xf00f,0xf0f0,0xf0ff,
-0xff00,0xff0f,0xfff0,0xffff};
+static u16 nibbletab_cfb4[] = {
+    0x0000,0x000f,0x00f0,0x00ff,
+    0x0f00,0x0f0f,0x0ff0,0x0fff,
+    0xf000,0xf00f,0xf0f0,0xf0ff,
+    0xff00,0xff0f,0xfff0,0xffff
+};
 
-static int open_cfb4(struct display *p)
+void fbcon_cfb4_setup(struct display *p)
 {
-    if (p->type != FB_TYPE_PACKED_PIXELS || p->var.bits_per_pixel != 4)
-	return -EINVAL;
-
     p->next_line = p->var.xres_virtual>>1;
     p->next_plane = 0;
-    MOD_INC_USE_COUNT;
-    return 0;
 }
 
-static void release_cfb4(void)
-{
-    MOD_DEC_USE_COUNT;
-}
-
-static void bmove_cfb4(struct display *p, int sy, int sx, int dy, int dx,
-                       int height, int width)
+void fbcon_cfb4_bmove(struct display *p, int sy, int sx, int dy, int dx,
+		      int height, int width)
 {
 	int bytes = p->next_line, linesize = bytes * p->fontheight, rows;
-	u_char *src,*dst;
+	u8 *src,*dst;
 
 	if (sx == 0 && dx == 0 && width * 4 == bytes) {
 		mymemmove(p->screen_base + dy * linesize,
@@ -115,12 +80,12 @@ static void bmove_cfb4(struct display *p, int sy, int sx, int dy, int dx,
 	}
 }
 
-static void clear_cfb4(struct vc_data *conp, struct display *p, int sy,
-                       int sx, int height, int width)
+void fbcon_cfb4_clear(struct vc_data *conp, struct display *p, int sy, int sx,
+		      int height, int width)
 {
-	u_char *dest0,*dest;
+	u8 *dest0,*dest;
 	int bytes=p->next_line,lines=height * p->fontheight, rows, i;
-	u_long bgx;
+	u32 bgx;
 
 /*	if(p->screen_base!=0xFDD00020)
 		mac_boom(1);*/
@@ -133,7 +98,7 @@ static void clear_cfb4(struct vc_data *conp, struct display *p, int sy,
 
 	if (sx == 0 && width * 4 == bytes) {
 		for (i = 0 ; i < lines * width ; i++) {
-			((u_long *)dest)[0]=bgx;
+			((u32 *)dest)[0]=bgx;
 			dest+=4;
 		}
 	} else {
@@ -142,19 +107,19 @@ static void clear_cfb4(struct vc_data *conp, struct display *p, int sy,
 			dest=dest0;
 			for (i = 0 ; i < width ; i++) {
 				/* memset ?? */
-				((u_long *)dest)[0]=bgx;
+				((u32 *)dest)[0]=bgx;
 				dest+=4;
 			}
 		}
 	}
 }
 
-static void putc_cfb4(struct vc_data *conp, struct display *p, int c, int yy,
-                      int xx)
+void fbcon_cfb4_putc(struct vc_data *conp, struct display *p, int c, int yy,
+		     int xx)
 {
-	u_char *dest,*cdat;
+	u8 *dest,*cdat;
 	int bytes=p->next_line,rows;
-	ulong eorx,fgx,bgx;
+	u32 eorx,fgx,bgx;
 
 	c &= 0xff;
 
@@ -170,19 +135,19 @@ static void putc_cfb4(struct vc_data *conp, struct display *p, int c, int yy,
 	eorx = fgx ^ bgx;
 
 	for (rows = p->fontheight ; rows-- ; dest += bytes) {
-		((u_short *)dest)[0]=
+		((u16 *)dest)[0]=
 			(nibbletab_cfb4[*cdat >> 4] & eorx) ^ bgx;
-		((u_short *)dest)[1]=
+		((u16 *)dest)[1]=
 			(nibbletab_cfb4[*cdat++ & 0xf] & eorx) ^ bgx;
 	}
 }
 
-static void putcs_cfb4(struct vc_data *conp, struct display *p,
-                       const char *s, int count, int yy, int xx)
+void fbcon_cfb4_putcs(struct vc_data *conp, struct display *p, const char *s,
+		      int count, int yy, int xx)
 {
-	u_char *cdat, c, *dest, *dest0;
+	u8 *cdat, c, *dest, *dest0;
 	int rows,bytes=p->next_line;
-	u_long eorx, fgx, bgx;
+	u32 eorx, fgx, bgx;
 
 	dest0 = p->screen_base + yy * p->fontheight * bytes + xx * 4;
 	fgx=15/*attr_fgcol(p,conp)*/;
@@ -199,39 +164,45 @@ static void putcs_cfb4(struct vc_data *conp, struct display *p,
 		cdat = p->fontdata + c * p->fontheight;
 
 		for (rows = p->fontheight, dest = dest0; rows-- ; dest += bytes) {
-			((u_short *)dest)[0]=
+			((u16 *)dest)[0]=
 			(nibbletab_cfb4[*cdat >> 4] & eorx) ^ bgx;
-			((u_short *)dest)[1]=
+			((u16 *)dest)[1]=
 			(nibbletab_cfb4[*cdat++ & 0xf] & eorx) ^ bgx;
 		}
 		dest0+=4;
 	}
 }
 
-static void rev_char_cfb4(struct display *p, int xx, int yy)
+void fbcon_cfb4_revc(struct display *p, int xx, int yy)
 {
-	u_char *dest;
+	u8 *dest;
 	int bytes=p->next_line, rows;
 
 	dest = p->screen_base + yy * p->fontheight * bytes + xx * 4;
 	for (rows = p->fontheight ; rows-- ; dest += bytes) {
-		((u_long *)dest)[0] ^= 0x0f0f0f0f;
+		((u32 *)dest)[0] ^= 0x0f0f0f0f;
 	}
 }
 
-#ifdef MODULE
-int init_module(void)
-#else
-int fbcon_init_cfb4(void)
-#endif
-{
-    return(fbcon_register_driver(&dispsw_cfb4, 0));
-}
 
-#ifdef MODULE
-void cleanup_module(void)
-{
-    fbcon_unregister_driver(&dispsw_cfb4);
-}
-#endif /* MODULE */
+    /*
+     *  `switch' for the low level operations
+     */
 
+struct display_switch fbcon_cfb4 = {
+    fbcon_cfb4_setup, fbcon_cfb4_bmove, fbcon_cfb4_clear, fbcon_cfb4_putc,
+    fbcon_cfb4_putcs, fbcon_cfb4_revc
+};
+
+
+    /*
+     *  Visible symbols for modules
+     */
+
+EXPORT_SYMBOL(fbcon_cfb4);
+EXPORT_SYMBOL(fbcon_cfb4_setup);
+EXPORT_SYMBOL(fbcon_cfb4_bmove);
+EXPORT_SYMBOL(fbcon_cfb4_clear);
+EXPORT_SYMBOL(fbcon_cfb4_putc);
+EXPORT_SYMBOL(fbcon_cfb4_putcs);
+EXPORT_SYMBOL(fbcon_cfb4_revc);

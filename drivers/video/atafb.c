@@ -71,6 +71,14 @@
 #include <linux/fb.h>
 #include <asm/atarikb.h>
 
+#include "fbcon-cfb8.h"
+#include "fbcon-cfb16.h"
+#include "fbcon-iplan2p2.h"
+#include "fbcon-iplan2p4.h"
+#include "fbcon-iplan2p8.h"
+#include "fbcon-mfb.h"
+
+
 #define SWITCH_ACIA 0x01		/* modes for switch on OverScan */
 #define SWITCH_SND6 0x40
 #define SWITCH_SND7 0x80
@@ -239,10 +247,6 @@ extern int fontheight_8x16;
 extern int fontwidth_8x16;
 extern unsigned char fontdata_8x16[];
 
-/* import first 16 colors from fbcon.c */
-extern unsigned short cfb16_cmap[16];
-
-
 /* ++roman: This structure abstracts from the underlying hardware (ST(e),
  * TT, or Falcon.
  *
@@ -278,14 +282,14 @@ extern unsigned short cfb16_cmap[16];
  *   
  * int (*setcolreg)( unsigned regno, unsigned red,
  *                   unsigned green, unsigned blue,
- *                   unsigned transp )
+ *                   unsigned transp, struct fb_info *info )
  *   Set a single color register. The values supplied are already
  *   rounded down to the hardware's capabilities (according to the
  *   entries in the var structure). Return != 0 for invalid regno.
  *
  * int (*getcolreg)( unsigned regno, unsigned *red,
  *                   unsigned *green, unsigned *blue,
- *                   unsigned *transp )
+ *                   unsigned *transp, struct fb_info *info )
  *   Read a single color register and split it into
  *   colors/transparent. Return != 0 for invalid regno.
  *
@@ -314,10 +318,10 @@ static struct fb_hwswitch {
 	void (*set_par)( struct atafb_par *par );
 	int  (*getcolreg)( unsigned regno, unsigned *red,
 					   unsigned *green, unsigned *blue,
-					   unsigned *transp );
+					   unsigned *transp, struct fb_info *info );
 	int  (*setcolreg)( unsigned regno, unsigned red,
 					   unsigned green, unsigned blue,
-					   unsigned transp );
+					   unsigned transp, struct fb_info *info );
 	void (*set_screen_base)( unsigned long s_base );
 	int  (*blank)( int blank_mode );
 	int  (*pan_display)( struct fb_var_screeninfo *var,
@@ -675,7 +679,7 @@ static void tt_set_par( struct atafb_par *par )
 
 static int tt_getcolreg( unsigned regno, unsigned *red,
 						 unsigned *green, unsigned *blue,
-						 unsigned *transp )
+						 unsigned *transp, struct fb_info *info )
 {
 	if ((shifter_tt.tt_shiftmode & TT_SHIFTER_MODEMASK) == TT_SHIFTER_STHIGH)
 		regno += 254;
@@ -692,7 +696,7 @@ static int tt_getcolreg( unsigned regno, unsigned *red,
 
 static int tt_setcolreg( unsigned regno, unsigned red,
 						 unsigned green, unsigned blue,
-						 unsigned transp )
+						 unsigned transp, struct fb_info *info )
 {
 	if ((shifter_tt.tt_shiftmode & TT_SHIFTER_MODEMASK) == TT_SHIFTER_STHIGH)
 		regno += 254;
@@ -1595,7 +1599,7 @@ static int falcon_pan_display( struct fb_var_screeninfo *var,
 
 static int falcon_getcolreg( unsigned regno, unsigned *red,
 				 unsigned *green, unsigned *blue,
-				 unsigned *transp )
+				 unsigned *transp, struct fb_info *info )
 {	unsigned long col;
 	
 	if (regno > 255)
@@ -1615,7 +1619,7 @@ static int falcon_getcolreg( unsigned regno, unsigned *red,
 
 static int falcon_setcolreg( unsigned regno, unsigned red,
 							 unsigned green, unsigned blue,
-							 unsigned transp )
+							 unsigned transp, struct fb_info *info )
 {
 	if (regno > 255)
 		return 1;
@@ -1626,7 +1630,7 @@ static int falcon_setcolreg( unsigned regno, unsigned red,
 			(((green & 0xe) >> 1) | ((green & 1) << 3) << 4) |
 			((blue & 0xe) >> 1) | ((blue & 1) << 3);
 #ifdef CONFIG_FBCON_CFB16
-		cfb16_cmap[regno] = (red << 11) | (green << 5) | blue;
+		fbcon_cfb16_cmap[regno] = (red << 11) | (green << 5) | blue;
 #endif
 	}
 	return 0;
@@ -1908,7 +1912,7 @@ static void stste_set_par( struct atafb_par *par )
 
 static int stste_getcolreg( unsigned regno, unsigned *red,
 							unsigned *green, unsigned *blue,
-							unsigned *transp )
+							unsigned *transp, struct fb_info *info )
 {	unsigned col;
 	
 	if (regno > 15)
@@ -1931,7 +1935,7 @@ static int stste_getcolreg( unsigned regno, unsigned *red,
 
 static int stste_setcolreg( unsigned regno, unsigned red,
 						 unsigned green, unsigned blue,
-						 unsigned transp )
+						 unsigned transp, struct fb_info *info )
 {
 	if (regno > 15)
 		return 1;
@@ -2178,7 +2182,7 @@ static void ext_set_par( struct atafb_par *par )
 
 static int ext_getcolreg( unsigned regno, unsigned *red,
 						  unsigned *green, unsigned *blue,
-						  unsigned *transp )
+						  unsigned *transp, struct fb_info *info )
 {
 	if (! external_vgaiobase)
 		return 1;
@@ -2192,7 +2196,7 @@ static int ext_getcolreg( unsigned regno, unsigned *red,
 	
 static int ext_setcolreg( unsigned regno, unsigned red,
 						  unsigned green, unsigned blue,
-						  unsigned transp )
+						  unsigned transp, struct fb_info *info )
 
 {	unsigned char colmask = (1 << external_bitspercol) - 1;
 
@@ -2334,7 +2338,7 @@ static void atafb_set_par( struct atafb_par *par )
 /* used for hardware scrolling */
 
 static int
-fb_update_var(int con)
+fb_update_var(int con, struct fb_info *info)
 {
 	int off=fb_display[con].var.yoffset*fb_display[con].var.xres_virtual*
 			fb_display[con].var.bits_per_pixel>>3;
@@ -2364,17 +2368,17 @@ do_fb_set_var(struct fb_var_screeninfo *var, int isactive)
 /* Functions for handling colormap */
 
 static void
-do_install_cmap(int con)
+do_install_cmap(int con, struct fb_info *info)
 {
 	if (con != currcon)
 		return;
 	if (fb_display[con].cmap.len)
 		fb_set_cmap(&fb_display[con].cmap, &(fb_display[con].var), 1,
-			    fbhw->setcolreg);
+			    fbhw->setcolreg, info);
 	else
 		fb_set_cmap(fb_default_cmap(1<<fb_display[con].var.bits_per_pixel),
 					    &(fb_display[con].var), 1,
-					    fbhw->setcolreg);		
+					    fbhw->setcolreg, info);		
 }
 
 
@@ -2382,7 +2386,7 @@ do_install_cmap(int con)
 	 * Open/Release the frame buffer device
 	 */
 
-static int atafb_open(int fbidx)
+static int atafb_open(struct fb_info *info)
 {
 	/*
 	 * Nothing, only a usage count for the moment
@@ -2392,7 +2396,7 @@ static int atafb_open(int fbidx)
 	return(0);
 }
 
-static int atafb_release(int fbidx)
+static int atafb_release(struct fb_info *info)
 {
 	MOD_DEC_USE_COUNT;
 	return(0);
@@ -2400,7 +2404,7 @@ static int atafb_release(int fbidx)
 
 
 static int
-atafb_get_fix(struct fb_fix_screeninfo *fix, int con, int fbidx)
+atafb_get_fix(struct fb_fix_screeninfo *fix, int con, struct fb_info *info)
 {
 	struct atafb_par par;
 	if (con == -1)
@@ -2412,7 +2416,7 @@ atafb_get_fix(struct fb_fix_screeninfo *fix, int con, int fbidx)
 }
 	
 static int
-atafb_get_var(struct fb_var_screeninfo *var, int con, int fbidx)
+atafb_get_var(struct fb_var_screeninfo *var, int con, struct fb_info *info)
 {
 	struct atafb_par par;
 	if (con == -1) {
@@ -2425,9 +2429,10 @@ atafb_get_var(struct fb_var_screeninfo *var, int con, int fbidx)
 }
 
 static void
-atafb_set_disp(int con)
+atafb_set_disp(int con, struct fb_info *info)
 {
 	struct fb_fix_screeninfo fix;
+	struct fb_var_screeninfo var;
 	struct display *display;
 
 	if (con >= 0)
@@ -2435,8 +2440,8 @@ atafb_set_disp(int con)
 	else
 		display = &disp;	/* used during initialization */
 
-	/* ### FN: Needs fixes later */
-	atafb_get_fix(&fix, con, 0);
+	atafb_get_fix(&fix, con, info);
+	atafb_get_var(&var, con, info);
 	if (con == -1)
 		con=0;
 	display->screen_base = (u_char *)fix.smem_start;
@@ -2453,10 +2458,46 @@ atafb_set_disp(int con)
 		display->can_soft_blank = 1;
 	display->inverse =
 	    (fix.visual == FB_VISUAL_MONO01 ? !inverse : inverse);
+	switch (fix.type) {
+	    case FB_TYPE_INTERLEAVED_PLANES:
+		switch (var.bits_per_pixel) {
+		    case 2:
+			display->dispsw = &fbcon_iplan2p2;
+			break;
+		    case 4:
+			display->dispsw = &fbcon_iplan2p4;
+			break;
+		    case 8:
+			display->dispsw = &fbcon_iplan2p8;
+			break;
+		    default:
+			display->dispsw = NULL;
+			break;
+		}
+		break;
+	    case FB_TYPE_PACKED_PIXELS:
+		switch (var.bits_per_pixel) {
+		    case 1:
+			display->dispsw = &fbcon_mfb;
+			break;
+		    case 8:
+			display->dispsw = &fbcon_cfb8;
+			break;
+		    case 16:
+			display->dispsw = &fbcon_cfb16;
+			break;
+		    default:
+			display->dispsw = NULL;
+			break;
+		}
+	    default:
+		display->dispsw = NULL;
+		break;
+	}
 }
 
 static int
-atafb_set_var(struct fb_var_screeninfo *var, int con, int fbidx)
+atafb_set_var(struct fb_var_screeninfo *var, int con, struct fb_info *info)
 {
 	int err,oldxres,oldyres,oldbpp,oldxres_virtual,
 	    oldyres_virtual,oldyoffset;
@@ -2475,10 +2516,10 @@ atafb_set_var(struct fb_var_screeninfo *var, int con, int fbidx)
 		    || oldyres_virtual != var->yres_virtual
 		    || oldbpp != var->bits_per_pixel
 		    || oldyoffset != var->yoffset) {
-			atafb_set_disp(con);
+			atafb_set_disp(con, info);
 			(*fb_info.changevar)(con);
 			fb_alloc_cmap(&fb_display[con].cmap, 0, 0);
-			do_install_cmap(con);
+			do_install_cmap(con, info);
 		}
 	}
 	var->activate=0;
@@ -2488,11 +2529,11 @@ atafb_set_var(struct fb_var_screeninfo *var, int con, int fbidx)
 
 
 static int
-atafb_get_cmap(struct fb_cmap *cmap, int kspc, int con, int fbidx)
+atafb_get_cmap(struct fb_cmap *cmap, int kspc, int con, struct fb_info *info)
 {
 	if (con == currcon) /* current console ? */
 		return fb_get_cmap(cmap, &(fb_display[con].var), kspc,
-				   fbhw->getcolreg);
+				   fbhw->getcolreg, info);
 	else
 		if (fb_display[con].cmap.len) /* non default colormap ? */
 			fb_copy_cmap(&fb_display[con].cmap, cmap, kspc ? 0 : 2);
@@ -2503,7 +2544,7 @@ atafb_get_cmap(struct fb_cmap *cmap, int kspc, int con, int fbidx)
 }
 
 static int
-atafb_set_cmap(struct fb_cmap *cmap, int kspc, int con, int fbidx)
+atafb_set_cmap(struct fb_cmap *cmap, int kspc, int con, struct fb_info *info)
 {
 	int err;
 	if (! fb_display[con].cmap.len) { /* no colormap allocated ? */
@@ -2514,14 +2555,14 @@ atafb_set_cmap(struct fb_cmap *cmap, int kspc, int con, int fbidx)
 	}
 	if (con == currcon) /* current console ? */
 		return fb_set_cmap(cmap, &(fb_display[con].var), kspc,
-				   fbhw->setcolreg);
+				   fbhw->setcolreg, info);
 	else
 		fb_copy_cmap(cmap, &fb_display[con].cmap, kspc ? 0 : 1);
 	return 0;
 }
 
 static int
-atafb_pan_display(struct fb_var_screeninfo *var, int con, int fbidx)
+atafb_pan_display(struct fb_var_screeninfo *var, int con, struct fb_info *info)
 {
 	int xoffset = var->xoffset;
 	int yoffset = var->yoffset;
@@ -2546,7 +2587,7 @@ atafb_pan_display(struct fb_var_screeninfo *var, int con, int fbidx)
 
 static int
 atafb_ioctl(struct inode *inode, struct file *file, unsigned int cmd,
-	       unsigned long arg, int con, int fbidx)
+	       unsigned long arg, int con, struct fb_info *info)
 {
 	switch (cmd) {
 #ifdef FBCMD_GET_CURRENTPAR
@@ -2616,16 +2657,17 @@ check_default_par( int detected_mode )
 }
 
 static int
-atafb_switch(int con)
+atafb_switch(int con, struct fb_info *info)
 {
 	/* Do we have to save the colormap ? */
 	if (fb_display[currcon].cmap.len)
 		fb_get_cmap(&fb_display[currcon].cmap,
-			    &(fb_display[currcon].var), 1, fbhw->getcolreg);
+			    &(fb_display[currcon].var), 1, fbhw->getcolreg,
+			    info);
 	do_fb_set_var(&fb_display[con].var,1);
 	currcon=con;
 	/* Install new colormap */
-	do_install_cmap(con);
+	do_install_cmap(con, info);
 	return 0;
 }
 
@@ -2637,7 +2679,7 @@ atafb_switch(int con)
  * 4 = off
  */
 static void
-atafb_blank(int blank)
+atafb_blank(int blank, struct fb_info *info)
 {
 	unsigned short black[16];
 	struct fb_cmap cmap;
@@ -2652,10 +2694,10 @@ atafb_blank(int blank)
 		cmap.start=0;
 		cmap.len=16;
 		fb_set_cmap(&cmap, &(fb_display[currcon].var), 1,
-			    fbhw->setcolreg);
+			    fbhw->setcolreg, info);
 	}
 	else
-		do_install_cmap(currcon);
+		do_install_cmap(currcon, info);
 }
 
 __initfunc(unsigned long atafb_init(unsigned long mem_start))
@@ -2761,15 +2803,15 @@ __initfunc(unsigned long atafb_init(unsigned long mem_start))
 	if (err < 0)
 		return(err);
 
-	atafb_get_var(&disp.var, -1, GET_FB_IDX(fb_info.node));
-	atafb_set_disp(-1);
+	atafb_get_var(&disp.var, -1, &fb_info);
+	atafb_set_disp(-1, &fb_info);
 	printk("Determined %dx%d, depth %d\n",
 	       disp.var.xres, disp.var.yres, disp.var.bits_per_pixel);
 	if ((disp.var.xres != disp.var.xres_virtual) ||
 	    (disp.var.yres != disp.var.yres_virtual))
 	   printk("   virtual %dx%d\n",
 			  disp.var.xres_virtual, disp.var.yres_virtual);
-	do_install_cmap(0);
+	do_install_cmap(0, &fb_info);
 	printk("%s frame buffer device, using %dK of video memory\n",
 	       fb_info.modename, screen_len>>10);
 

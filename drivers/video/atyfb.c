@@ -41,17 +41,18 @@
 #include <asm/io.h>
 #include <asm/prom.h>
 #include <asm/pci-bridge.h>
+
 #include "aty.h"
+#include "fbcon.h"
+#include "fbcon-cfb8.h"
+#include "fbcon-cfb16.h"
+#include "fbcon-cfb32.h"
 
 
 static int currcon = 0;
 static struct display fb_disp;
 static struct fb_info fb_info;
 static struct { u_char red, green, blue, pad; } palette[256];
-
-/* hack to tell fbcon-cfb{16,32} the colormap */
-extern u16 cfb16_cmap[16];
-extern u32 cfb32_cmap[16];
 
 static char atyfb_name[16] = "ATY Mach64";
 
@@ -290,16 +291,39 @@ static struct aty_regvals *aty_vt_reg_init[21] = {
 unsigned long atyfb_init(unsigned long mem_start);
 void atyfb_setup(char *options, int *ints);
 
-static int atyfb_open(int fbidx);
-static int atyfb_release(int fbidx);
-static int atyfb_get_fix(struct fb_fix_screeninfo *fix, int con, int fbidx);
-static int atyfb_get_var(struct fb_var_screeninfo *var, int con, int fbidx);
-static int atyfb_set_var(struct fb_var_screeninfo *var, int con, int fbidx);
-static int atyfb_pan_display(struct fb_var_screeninfo *var, int con, int fbidx);
-static int atyfb_get_cmap(struct fb_cmap *cmap, int kspc, int con, int fbidx);
-static int atyfb_set_cmap(struct fb_cmap *cmap, int kspc, int con, int fbidx);
+static int atyfb_open(struct fb_info *info);
+static int atyfb_release(struct fb_info *info);
+static int atyfb_get_fix(struct fb_fix_screeninfo *fix, int con,
+			 struct fb_info *info);
+static int atyfb_get_var(struct fb_var_screeninfo *var, int con,
+			 struct fb_info *info);
+static int atyfb_set_var(struct fb_var_screeninfo *var, int con,
+			 struct fb_info *info);
+static int atyfb_pan_display(struct fb_var_screeninfo *var, int con,
+			     struct fb_info *info);
+static int atyfb_get_cmap(struct fb_cmap *cmap, int kspc, int con,
+			  struct fb_info *info);
+static int atyfb_set_cmap(struct fb_cmap *cmap, int kspc, int con,
+			  struct fb_info *info);
 static int atyfb_ioctl(struct inode *inode, struct file *file, u_int cmd,
-			    u_long arg, int con, int fbidx);
+		       u_long arg, int con, struct fb_info *info);
+
+
+    /*
+     *  Interface to the low level console driver
+     */
+
+static int atyfbcon_switch(int con, struct fb_info *info);
+static int atyfbcon_updatevar(int con, struct fb_info *info);
+static void atyfbcon_blank(int blank, struct fb_info *info);
+
+
+    /*
+     *  Text console acceleration
+     */
+
+static struct display_switch fbcon_aty8;
+
 
 #ifdef CONFIG_FB_COMPAT_XPMAC
 extern struct vc_mode display_info;
@@ -309,23 +333,14 @@ static int atyfb_console_setmode(struct vc_mode *, int);
 
 
     /*
-     *  Interface to the low level console driver
-     */
-
-static int atyfbcon_switch(int con);
-static int atyfbcon_updatevar(int con);
-static void atyfbcon_blank(int blank);
-
-
-    /*
      *  Internal routines
      */
 
 static int atyfb_getcolreg(u_int regno, u_int *red, u_int *green, u_int *blue,
-			 u_int *transp);
+			 u_int *transp, struct fb_info *info);
 static int atyfb_setcolreg(u_int regno, u_int red, u_int green, u_int blue,
-			 u_int transp);
-static void do_install_cmap(int con);
+			 u_int transp, struct fb_info *info);
+static void do_install_cmap(int con, struct fb_info *info);
 
 
 static struct fb_ops atyfb_ops = {
@@ -407,32 +422,32 @@ static int read_aty_sense(void)
 {
     int sense, i;
 
-    aty_st_le32(MON_SENSE, 0x31003100);	/* drive outputs high */
+    aty_st_le32(GP_IO, 0x31003100);	/* drive outputs high */
     __delay(200);
-    aty_st_le32(MON_SENSE, 0);		/* turn off outputs */
+    aty_st_le32(GP_IO, 0);		/* turn off outputs */
     __delay(2000);
-    i = aty_ld_le32(MON_SENSE);		/* get primary sense value */
+    i = aty_ld_le32(GP_IO);		/* get primary sense value */
     sense = ((i & 0x3000) >> 3) | (i & 0x100);
 
     /* drive each sense line low in turn and collect the other 2 */
-    aty_st_le32(MON_SENSE, 0x20000000);	/* drive A low */
+    aty_st_le32(GP_IO, 0x20000000);	/* drive A low */
     __delay(2000);
-    i = aty_ld_le32(MON_SENSE);
+    i = aty_ld_le32(GP_IO);
     sense |= ((i & 0x1000) >> 7) | ((i & 0x100) >> 4);
-    aty_st_le32(MON_SENSE, 0x20002000);	/* drive A high again */
+    aty_st_le32(GP_IO, 0x20002000);	/* drive A high again */
     __delay(200);
 
-    aty_st_le32(MON_SENSE, 0x10000000);	/* drive B low */
+    aty_st_le32(GP_IO, 0x10000000);	/* drive B low */
     __delay(2000);
-    i = aty_ld_le32(MON_SENSE);
+    i = aty_ld_le32(GP_IO);
     sense |= ((i & 0x2000) >> 10) | ((i & 0x100) >> 6);
-    aty_st_le32(MON_SENSE, 0x10001000);	/* drive B high again */
+    aty_st_le32(GP_IO, 0x10001000);	/* drive B high again */
     __delay(200);
 
-    aty_st_le32(MON_SENSE, 0x01000000);	/* drive C low */
+    aty_st_le32(GP_IO, 0x01000000);	/* drive C low */
     __delay(2000);
-    sense |= (aty_ld_le32(MON_SENSE) & 0x3000) >> 12;
-    aty_st_le32(MON_SENSE, 0);		/* turn off outputs */
+    sense |= (aty_ld_le32(GP_IO) & 0x3000) >> 12;
+    aty_st_le32(GP_IO, 0);		/* turn off outputs */
 
     return sense;
 }
@@ -720,7 +735,8 @@ static void atyfb_set_par(struct atyfb_par *par)
      *  Open/Release the frame buffer device
      */
 
-static int atyfb_open(int fbidx)
+static int atyfb_open(struct fb_info *info)
+
 {
     /*
      *  Nothing, only a usage count for the moment
@@ -730,7 +746,7 @@ static int atyfb_open(int fbidx)
     return(0);
 }
 
-static int atyfb_release(int fbidx)
+static int atyfb_release(struct fb_info *info)
 {
     MOD_DEC_USE_COUNT;
     return(0);
@@ -880,7 +896,7 @@ static int encode_var(struct fb_var_screeninfo *var,
     var->activate = 0;
     var->height = -1;
     var->width = -1;
-    var->accel = 0;
+    var->accel = /* FB_ACCEL_ATY */ 0;
     var->vmode = FB_VMODE_NONINTERLACED;
     var->left_margin = var->right_margin = 64;	/* guesses */
     var->upper_margin = var->lower_margin = 32;
@@ -904,7 +920,8 @@ static int encode_var(struct fb_var_screeninfo *var,
      *  Get the Fixed Part of the Display
      */
 
-static int atyfb_get_fix(struct fb_fix_screeninfo *fix, int con, int fbidx)
+static int atyfb_get_fix(struct fb_fix_screeninfo *fix, int con,
+			 struct fb_info *info)
 {
     struct atyfb_par par;
 
@@ -921,7 +938,8 @@ static int atyfb_get_fix(struct fb_fix_screeninfo *fix, int con, int fbidx)
      *  Get the User Defined Part of the Display
      */
 
-static int atyfb_get_var(struct fb_var_screeninfo *var, int con, int fbidx)
+static int atyfb_get_var(struct fb_var_screeninfo *var, int con,
+			 struct fb_info *info)
 {
     if (con == -1)
 	encode_var(var, &default_par);
@@ -935,7 +953,8 @@ static int atyfb_get_var(struct fb_var_screeninfo *var, int con, int fbidx)
      *  Set the User Defined Part of the Display
      */
 
-static int atyfb_set_var(struct fb_var_screeninfo *var, int con, int fbidx)
+static int atyfb_set_var(struct fb_var_screeninfo *var, int con,
+			 struct fb_info *info)
 {
     struct atyfb_par par;
     struct display *display;
@@ -975,6 +994,24 @@ static int atyfb_set_var(struct fb_var_screeninfo *var, int con, int fbidx)
 	    display->line_length = fix.line_length;
 	    display->can_soft_blank = 1;
 	    display->inverse = 0;
+	    switch (par.color_mode) {
+		case CMODE_8:
+#if 1
+		    display->dispsw = &fbcon_cfb8;
+#else
+		    display->dispsw = &fbcon_aty8;
+#endif
+		    break;
+		case CMODE_16:
+		    display->dispsw = &fbcon_cfb16;
+		    break;
+		case CMODE_32:
+		    display->dispsw = &fbcon_cfb32;
+		    break;
+		default:
+		    display->dispsw = NULL;
+		    break;
+	    }
 	    if (fb_info.changevar)
 		(*fb_info.changevar)(con);
 	}
@@ -983,7 +1020,7 @@ static int atyfb_set_var(struct fb_var_screeninfo *var, int con, int fbidx)
 	if (oldbpp != var->bits_per_pixel) {
 	    if ((err = fb_alloc_cmap(&display->cmap, 0, 0)))
 		return err;
-	    do_install_cmap(con);
+	    do_install_cmap(con, info);
 	}
     }
 
@@ -997,7 +1034,8 @@ static int atyfb_set_var(struct fb_var_screeninfo *var, int con, int fbidx)
      *  This call looks only at xoffset, yoffset and the FB_VMODE_YWRAP flag
      */
 
-static int atyfb_pan_display(struct fb_var_screeninfo *var, int con, int fbidx)
+static int atyfb_pan_display(struct fb_var_screeninfo *var, int con,
+			     struct fb_info *info)
 {
     if (var->xoffset || var->yoffset)
 	return -EINVAL;
@@ -1009,10 +1047,12 @@ static int atyfb_pan_display(struct fb_var_screeninfo *var, int con, int fbidx)
      *  Get the Colormap
      */
 
-static int atyfb_get_cmap(struct fb_cmap *cmap, int kspc, int con, int fbidx)
+static int atyfb_get_cmap(struct fb_cmap *cmap, int kspc, int con,
+			  struct fb_info *info)
 {
     if (con == currcon) /* current console? */
-	return fb_get_cmap(cmap, &fb_display[con].var, kspc, atyfb_getcolreg);
+	return fb_get_cmap(cmap, &fb_display[con].var, kspc, atyfb_getcolreg,
+			   info);
     else if (fb_display[con].cmap.len) /* non default colormap? */
 	fb_copy_cmap(&fb_display[con].cmap, cmap, kspc ? 0 : 2);
     else
@@ -1025,7 +1065,8 @@ static int atyfb_get_cmap(struct fb_cmap *cmap, int kspc, int con, int fbidx)
      *  Set the Colormap
      */
 
-static int atyfb_set_cmap(struct fb_cmap *cmap, int kspc, int con, int fbidx)
+static int atyfb_set_cmap(struct fb_cmap *cmap, int kspc, int con,
+			  struct fb_info *info)
 {
     int err;
 
@@ -1035,7 +1076,8 @@ static int atyfb_set_cmap(struct fb_cmap *cmap, int kspc, int con, int fbidx)
 	    return err;
     }
     if (con == currcon)			/* current console? */
-	return fb_set_cmap(cmap, &fb_display[con].var, kspc, atyfb_setcolreg);
+	return fb_set_cmap(cmap, &fb_display[con].var, kspc, atyfb_setcolreg,
+			   info);
     else
 	fb_copy_cmap(cmap, &fb_display[con].cmap, kspc ? 0 : 1);
     return 0;
@@ -1043,7 +1085,7 @@ static int atyfb_set_cmap(struct fb_cmap *cmap, int kspc, int con, int fbidx)
 
 
 static int atyfb_ioctl(struct inode *inode, struct file *file, u_int cmd,
-		      u_long arg, int con, int fbidx)
+		       u_long arg, int con, struct fb_info *info)
 {
     return -EINVAL;
 }
@@ -1240,16 +1282,10 @@ unsigned long atyfb_of_init(unsigned long mem_start, struct device_node *dp)
 	palette[i].red = default_red[j];
 	palette[i].green = default_grn[j];
 	palette[i].blue = default_blu[j];
-#ifdef CONFIG_FBCON_CFB16
-	cfb16_cmap[i] = ((i << 10) & 0x7c00) | ((i << 5) & 0x03e0) | (i & 0x1f);
-#endif
-#ifdef CONFIG_FBCON_CFB32
-	cfb32_cmap[i] = (i << 24) | (i << 16) | (i << 8) | i;
-#endif
     }
     atyfb_set_par(&default_par);
     encode_var(&var, &default_par);
-    atyfb_set_var(&var, -1, GET_FB_IDX(fb_info.node));
+    atyfb_set_var(&var, -1, &fb_info);
 
     printk("%s frame buffer device on %s\n", atyfb_name, dp->full_name);
 
@@ -1297,19 +1333,19 @@ void atyfb_setup(char *options, int *ints)
 }
 
 
-static int atyfbcon_switch(int con)
+static int atyfbcon_switch(int con, struct fb_info *info)
 {
     struct atyfb_par par;
 
     /* Do we have to save the colormap? */
     if (fb_display[currcon].cmap.len)
 	fb_get_cmap(&fb_display[currcon].cmap, &fb_display[currcon].var, 1,
-		    atyfb_getcolreg);
+		    atyfb_getcolreg, info);
     currcon = con;
     decode_var(&fb_display[con].var, &par);
     atyfb_set_par(&par);
     /* Install new colormap */
-    do_install_cmap(con);
+    do_install_cmap(con, info);
     return 0;
 }
 
@@ -1317,7 +1353,7 @@ static int atyfbcon_switch(int con)
      *  Update the `var' structure (called by fbcon.c)
      */
 
-static int atyfbcon_updatevar(int con)
+static int atyfbcon_updatevar(int con, struct fb_info *info)
 {
     /* Nothing */
     return 0;
@@ -1327,7 +1363,7 @@ static int atyfbcon_updatevar(int con)
      *  Blank the display.
      */
 
-static void atyfbcon_blank(int blank)
+static void atyfbcon_blank(int blank, struct fb_info *info)
 {
     char gen_cntl;
 
@@ -1350,7 +1386,7 @@ static void atyfbcon_blank(int blank)
      */
 
 static int atyfb_getcolreg(u_int regno, u_int *red, u_int *green, u_int *blue,
-			 u_int *transp)
+			 u_int *transp, struct fb_info *info)
 {
     if (regno > 255)
 	return 1;
@@ -1368,7 +1404,7 @@ static int atyfb_getcolreg(u_int regno, u_int *red, u_int *green, u_int *blue,
      */
 
 static int atyfb_setcolreg(u_int regno, u_int red, u_int green, u_int blue,
-			 u_int transp)
+			 u_int transp, struct fb_info *info)
 {
     int i, scale;
 
@@ -1395,21 +1431,152 @@ static int atyfb_setcolreg(u_int regno, u_int red, u_int green, u_int blue,
     eieio();
     aty_cmap_regs->lut = blue << scale;
     eieio();
+    if (regno < 16) {
+#ifdef CONFIG_FBCON_CFB16
+	fbcon_cfb16_cmap[regno] = (regno << 10) | (regno << 5) | regno;
+#endif
+#ifdef CONFIG_FBCON_CFB32
+	fbcon_cfb32_cmap[regno] = (regno << 24) | (regno << 16) |
+				  (regno << 8) | regno;
+#endif
+    }
     return 0;
 }
 
 
-static void do_install_cmap(int con)
+static void do_install_cmap(int con, struct fb_info *info)
 {
     if (con != currcon)
 	return;
     if (fb_display[con].cmap.len)
 	fb_set_cmap(&fb_display[con].cmap, &fb_display[con].var, 1,
-		    atyfb_setcolreg);
+		    atyfb_setcolreg, info);
     else
 	fb_set_cmap(fb_default_cmap(1<<fb_display[con].var.bits_per_pixel),
-				    &fb_display[con].var, 1, atyfb_setcolreg);
+				    &fb_display[con].var, 1, atyfb_setcolreg,
+		    info);
 }
+
+
+    /*
+     *  Accelerated functions
+     */
+
+void aty_waitblit(void)
+{
+    aty_WaitIdleEmpty();	/* Make sure that all commands have finished */
+}
+
+void aty_rectcopy(int srcx, int srcy, int dstx, int dsty, u_int width,
+		  u_int height)
+{
+    u_int direction = 0;
+
+    if (srcy < dsty) {
+	dsty += height - 1;
+	srcy += height - 1;
+    } else
+	direction |= DST_Y_TOP_TO_BOTTOM;
+
+    if (srcx < dstx) {
+	dstx += width - 1;
+	srcx += width - 1;
+    } else
+	direction |= DST_X_LEFT_TO_RIGHT;
+
+    aty_WaitQueue(4);
+    aty_st_le32(DP_WRITE_MSK, 0x000000FF /* pGC->planemask */ );
+    aty_st_le32(DP_MIX, (MIX_SRC << 16) |  MIX_DST);
+    aty_st_le32(DP_SRC, FRGD_SRC_BLIT);
+
+    aty_WaitQueue(5);
+    aty_st_le32(SRC_Y_X, (srcx << 16) | (srcy & 0x0000ffff));
+    aty_st_le32(SRC_WIDTH1, width);
+    aty_st_le32(DST_CNTL, direction);
+    aty_st_le32(DST_Y_X, (dstx << 16) | (dsty & 0x0000ffff));
+    aty_st_le32(DST_HEIGHT_WIDTH, (width << 16) | (height & 0x0000ffff));
+
+    aty_WaitIdleEmpty();	/* Make sure that all commands have finished */
+
+    /*
+     * Make sure that the destination trajectory is correctly set
+     * for subsequent calls.  MACH64_BIT_BLT is the only function that
+     * currently changes the destination trajectory from L->R and T->B.
+     */
+    aty_st_le32(DST_CNTL, (DST_X_LEFT_TO_RIGHT | DST_Y_TOP_TO_BOTTOM));
+}
+
+void aty_rectfill(int dstx, int dsty, u_int width, u_int height, u_int color)
+{
+    if (!width || !height)
+	return;
+
+    aty_WaitQueue(5);
+    aty_st_le32(DP_FRGD_CLR, color /* pGC->fgPixel */ );
+    aty_st_le32(DP_WRITE_MSK, 0x000000FF /* pGC->planemask */ );
+    aty_st_le32(DP_MIX, (MIX_SRC << 16) | MIX_DST);
+    aty_st_le32(DP_SRC, FRGD_SRC_FRGD_CLR);
+
+    aty_st_le32(DST_CNTL, DST_X_LEFT_TO_RIGHT | DST_Y_TOP_TO_BOTTOM);
+
+    aty_WaitQueue(2);
+    aty_st_le32(DST_Y_X, (((u_int)dstx << 16) | ((u_int)dsty & 0x0000ffff)));
+    aty_st_le32(DST_HEIGHT_WIDTH, (((u_int)width << 16) | height));
+
+    aty_WaitIdleEmpty();	/* Make sure that all commands have finished */
+}
+
+
+    /*
+     *  Text console acceleration
+     */
+
+static void fbcon_aty8_bmove(struct display *p, int sy, int sx, int dy, int dx,
+			     int height, int width)
+{
+    sx *= p->fontwidth;
+    sy *= p->fontheight;
+    dx *= p->fontwidth;
+    dy *= p->fontheight;
+    width *= p->fontwidth;
+    height *= p->fontheight;
+
+    aty_rectcopy(sx, sy, dx, dy, width, height);
+}
+
+static void fbcon_aty8_clear(struct vc_data *conp, struct display *p, int sy,
+			     int sx, int height, int width)
+{
+    u32 bgx = attr_bgcol_ec(p, conp);
+    bgx |= (bgx << 8);
+    bgx |= (bgx << 16);
+
+    sx *= p->fontwidth;
+    sy *= p->fontheight;
+    width *= p->fontwidth;
+    height *= p->fontheight;
+
+    aty_rectfill(sx, sy, width, height, bgx);
+}
+
+static void fbcon_aty8_putc(struct vc_data *conp, struct display *p, int c,
+			    int yy, int xx)
+{
+    aty_waitblit();
+    fbcon_cfb8_putc(conp, p, c, yy, xx);
+}
+
+static void fbcon_aty8_putcs(struct vc_data *conp, struct display *p,
+			     const char *s, int count, int yy, int xx)
+{
+    aty_waitblit();
+    fbcon_cfb8_putcs(conp, p, s, count, yy, xx);
+}
+
+static struct display_switch fbcon_aty8 = {
+    fbcon_cfb8_setup, fbcon_aty8_bmove, fbcon_aty8_clear, fbcon_aty8_putc,
+    fbcon_aty8_putcs, fbcon_cfb8_revc
+};
 
 
 #ifdef CONFIG_FB_COMPAT_XPMAC
@@ -1429,18 +1596,18 @@ static int atyfb_console_setmode(struct vc_mode *mode, int doit)
     par.video_mode = mode->mode;
 
     switch (mode->depth) {
-        case 24:
-        case 32:
+	case 24:
+	case 32:
 	    par.color_mode = CMODE_32;
 	    break;
-        case 16:
+	case 16:
 	    par.color_mode = CMODE_16;
 	    break;
-        case 8:
-        case 0:			/* (default) */
+	case 8:
+	case 0:			/* (default) */
 	    par.color_mode = CMODE_8;
 	    break;
-        default:
+	default:
 	    return -EINVAL;
     }
     encode_var(&var, &par);
