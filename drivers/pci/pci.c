@@ -1,5 +1,5 @@
 /*
- *	$Id: pci.c,v 1.61 1998/02/09 02:29:15 davem Exp $
+ *	$Id: pci.c,v 1.62 1998/02/09 07:46:11 ecd Exp $
  *
  *	PCI Bus Services
  *
@@ -354,4 +354,12 @@ __initfunc(unsigned long pci_init (unsigned long mem_start, unsigned long mem_en
 #endif
 
 	return mem_start;
+}
+
+
+__initfunc(void pci_setup (char *str, int *ints))
+{
+	str = pcibios_setup(str);
+	if (*str)
+		printk(KERN_ERR "PCI: Unknown option `%s'\n", *str);
 }

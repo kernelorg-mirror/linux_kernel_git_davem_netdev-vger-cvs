@@ -1,5 +1,5 @@
 /*
- * $Id: pci.c,v 1.19 1998/02/06 19:51:11 mj Exp $
+ * $Id: pci.c,v 1.20 1998/02/10 05:35:40 paulus Exp $
  * Common pmac/prep/chrp pci routines. -- Cort
  */
 
@@ -163,4 +163,9 @@ __initfunc(unsigned long
 	   pcibios_fixup(unsigned long mem_start, unsigned long mem_end))
 {
 	return mem_start;
+}
+
+__initfunc(char *pcibios_setup(char *str))
+{
+	return str;
 }

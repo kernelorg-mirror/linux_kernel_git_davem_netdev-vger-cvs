@@ -1,7 +1,7 @@
 /*
  * bios32.c - Low-Level PCI Access
  *
- * $Id: bios32.c,v 1.18 1998/02/06 19:50:43 mj Exp $
+ * $Id: bios32.c,v 1.19 1998/02/08 12:32:30 ecd Exp $
  *
  * Sponsored by
  *	iX Multiuser Multitasking Magazine
@@ -445,6 +445,8 @@ __initfunc(static struct pci_access *pci_check_direct(void))
 
 #ifdef CONFIG_PCI_BIOS
 
+static int no_pci_bios = 0;
+
 #define PCIBIOS_PCI_FUNCTION_ID 	0xb1XX
 #define PCIBIOS_PCI_BIOS_PRESENT 	0xb101
 #define PCIBIOS_FIND_PCI_DEVICE		0xb102
@@ -801,6 +803,9 @@ __initfunc(static struct pci_access *pci_find_bios(void))
 	unsigned char sum;
 	int i, length;
 
+	if (no_pci_bios)
+		return pci_check_direct();
+
 	/*
 	 * Follow the standard procedure for locating the BIOS32 Service
 	 * directory by scanning the permissible address range from
@@ -878,4 +883,13 @@ __initfunc(unsigned long pcibios_init(unsigned long memory_start, unsigned long 
 		access_pci = a;
 
 	return memory_start;
+}
+
+__initfunc(char *pcibios_setup(char *str))
+{
+	if (!strncmp(str, "nobios", 6)) {
+		no_pci_bios = 1;
+		str += 6;
+	}
+	return str;
 }

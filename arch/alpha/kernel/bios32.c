@@ -1938,4 +1938,9 @@ static int es1888_init(void)
 }
 #endif /* CONFIG_ALPHA_MIATA */
 
+__initfunc(char *pcibios_setup(char *str))
+{
+	return str;
+}
+
 #endif /* CONFIG_PCI */

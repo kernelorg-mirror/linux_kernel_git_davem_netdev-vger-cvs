@@ -1,4 +1,4 @@
-/* $Id: psycho.c,v 1.33 1998-02-07 08:25:44 ecd Exp $
+/* $Id: psycho.c,v 1.34 1998-02-12 10:08:56 mj Exp $
  * psycho.c: Ultra/AX U2P PCI controller support.
  *
  * Copyright (C) 1997 David S. Miller (davem@caipfs.rutgers.edu)
@@ -1651,6 +1651,11 @@ asmlinkage int sys_pciconfig_write(unsigned long bus,
 	unlock_kernel();
 
 	return err;
+}
+
+__initfunc(char *pci_setup(char *str))
+{
+	return str;
 }
 
 #endif
