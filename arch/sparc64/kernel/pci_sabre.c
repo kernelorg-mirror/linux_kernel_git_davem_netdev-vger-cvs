@@ -1,4 +1,4 @@
-/* $Id: pci_sabre.c,v 1.29 2001-05-02 00:32:56 davem Exp $
+/* $Id: pci_sabre.c,v 1.30 2001-05-05 06:14:26 davem Exp $
  * pci_sabre.c: Sabre specific PCI controller support.
  *
  * Copyright (C) 1997, 1998, 1999 David S. Miller (davem@caipfs.rutgers.edu)
@@ -1443,6 +1443,11 @@ static void __init sabre_pbm_init(struct pci_controller_info *p, int sabre_node,
 			pbm->num_pbm_intmap = 0;
 			memset(&pbm->pbm_intmask, 0, sizeof(pbm->pbm_intmask));
 		}
+
+
+		sprintf(pbm->name, "SABRE%d PBM%c", p->index,
+			(pbm == &p->pbm_A ? 'A' : 'B'));
+		pbm->io_space.name = pbm->mem_space.name = pbm->name;
 
 		/* Hack up top-level resources. */
 		pbm->io_space.start = p->controller_regs + SABRE_IOSPACE;
