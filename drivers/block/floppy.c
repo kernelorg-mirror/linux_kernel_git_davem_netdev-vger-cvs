@@ -2056,7 +2056,7 @@ static void setup_format_params(int track)
 	/* XXX  I have no 8272 manual. What does 0x40 means? --P3 */
 #if 0
 	raw_cmd->rate = floppy->rate & 0x3;
-#endif
+#else
 	raw_cmd->rate = floppy->rate & 0x43;
 #endif
 	raw_cmd->cmd_count = NR_F;
