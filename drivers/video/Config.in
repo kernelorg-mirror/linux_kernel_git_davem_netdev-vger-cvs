@@ -47,14 +47,14 @@ if [ "$CONFIG_FB" = "y" ]; then
   if [ "$CONFIG_HP300" = "y" ]; then
     define_bool CONFIG_FB_HP300 y
   fi
-  if [ "$CONFIG_TGA_CONSOLE" = "y" ]; then
-    define_bool CONFIG_FB_TGA y
-  fi
   # I used CONFIG_ARM here because the ARCH construct doesn't seem to work
   # with xconfig.  --pb
   if [ "$ARCH" = "i386" -o "$ARCH" = "alpha" -o "$ARCH" = "ppc" -o \
        "$CONFIG_ARM" = "y" ]; then
     tristate 'VGA chipset support (text only)' CONFIG_FB_VGA
+  fi
+  if [ "$ARCH" = "alpha" ]; then
+    tristate 'TGA framebuffer support' CONFIG_FB_TGA
   fi
   if [ "$ARCH" = "i386" ]; then
     if [ "$CONFIG_VGA_CONSOLE" != "y" ]; then
