@@ -372,6 +372,7 @@ asmlinkage void sparc_data_access_fault(int type, unsigned long sync_err_reg,
 #if 0
   printk("Data FAULT: address = %08lx  code = %08lx\n",
 	 (unsigned long) address, (unsigned long) sync_err_reg);
+  printk("PC = %08lx\n", (unsigned long) regs->pc);
 #endif
   vma = find_vma(current, address);
   if(!vma) {
