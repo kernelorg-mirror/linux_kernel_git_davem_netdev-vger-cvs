@@ -38,6 +38,7 @@
  *    o ilbm			Amiga interleaved bitplanes
  *    o iplan2p[248]		Atari interleaved bitplanes
  *    o mfb			Monochrome
+ *    o vga			VGA characters/attributes
  *
  *  To do:
  *
@@ -147,7 +148,7 @@ static __inline__ int CURSOR_UNDRAWN(void)
  */
 
 static const char *fbcon_startup(void);
-static void fbcon_init(struct vc_data *conp);
+static void fbcon_init(struct vc_data *conp, int init);
 static void fbcon_deinit(struct vc_data *conp);
 static int fbcon_changevar(int con);
 static void fbcon_clear(struct vc_data *conp, int sy, int sx, int height,
@@ -172,7 +173,7 @@ static int fbcon_scrolldelta(struct vc_data *conp, int lines);
  *  Internal routines
  */
 
-static void fbcon_setup(int con, int setcol, int init);
+static void fbcon_setup(int con, int init);
 static __inline__ int real_y(struct display *p, int ypos);
 #if FLASHING_CURSOR
 static void fbcon_vbl_handler(int irq, void *dummy, struct pt_regs *fp);
@@ -230,15 +231,36 @@ static struct display_switch fbcon_dummy;
 
 __initfunc(static const char *fbcon_startup(void))
 {
+    const char *display_desc = "frame buffer device";
     int irqres = 1;
+    int done = 0;
 
-    /* Probe all frame buffer devices */
-    probe_framebuffers();
+    /*
+     *  If num_registered_fb is zero, this is a call for the dummy part.
+     *  The frame buffer devices weren't initialized yet.
+     */
+    if (!num_registered_fb)
+	return display_desc;
 
-    if (!num_registered_fb) {
-            DPRINTK("no framebuffer registered\n");
-	    return NULL;
-    }
+    if (done)
+	return display_desc;
+    done = 1;
+
+    /* Replace the dummy calls by the real calls */
+    fb_con.con_init = fbcon_init;
+    fb_con.con_deinit = fbcon_deinit;
+    fb_con.con_clear = fbcon_clear;
+    fb_con.con_putc = fbcon_putc;
+    fb_con.con_putcs = fbcon_putcs;
+    fb_con.con_cursor = fbcon_cursor;
+    fb_con.con_scroll = fbcon_scroll;
+    fb_con.con_bmove = fbcon_bmove;
+    fb_con.con_switch = fbcon_switch;
+    fb_con.con_blank = fbcon_blank;
+    fb_con.con_get_font = fbcon_get_font;
+    fb_con.con_set_font = fbcon_set_font;
+    fb_con.con_set_palette = fbcon_set_palette;
+    fb_con.con_scrolldelta = fbcon_scrolldelta;
 
 #ifdef CONFIG_AMIGA
     if (MACH_IS_AMIGA) {
@@ -294,6 +316,11 @@ __initfunc(static const char *fbcon_startup(void))
     }
 #endif /* CONFIG_MAC */
 
+#if defined(__arm__) && defined(IRQ_VSYNCPULSE)
+    irqres = request_irq(IRQ_VSYNCPULSE, fbcon_vbl_handler, 0,
+			 "console/cursor", fbcon_vbl_handler);
+#endif
+
     if (irqres) {
 	cursor_blink_rate = DEFAULT_CURSOR_BLINK_RATE;
 	cursor_timer.expires = jiffies+HZ/50;
@@ -302,14 +329,17 @@ __initfunc(static const char *fbcon_startup(void))
 	add_timer(&cursor_timer);
     }
 
+#warning I want a Penguin logo!
+#if 0
     if (!console_show_logo)
 	console_show_logo = fbcon_show_logo;
+#endif
 
-    return "frame buffer device";
+    return display_desc;
 }
 
 
-static void fbcon_init(struct vc_data *conp)
+static void fbcon_init(struct vc_data *conp, int init)
 {
     int unit = conp->vc_num;
     struct fb_info *info;
@@ -326,7 +356,7 @@ static void fbcon_init(struct vc_data *conp)
 	                     fb_display[unit].var.bits_per_pixel);
     fb_display[unit].conp = conp;
     fb_display[unit].fb_info = info;
-    fbcon_setup(unit, 1, 1);
+    fbcon_setup(unit, init);
 }
 
 
@@ -343,7 +373,7 @@ static void fbcon_deinit(struct vc_data *conp)
 static int fbcon_changevar(int con)
 {
     if (fb_display[con].conp)
-	    fbcon_setup(con, 1, 0);
+	    fbcon_setup(con, 0);
     return 0;
 }
 
@@ -363,7 +393,7 @@ static __inline__ void updatescrollmode(struct display *p)
 }
 
 
-static void fbcon_setup(int con, int setcol, int init)
+static void fbcon_setup(int con, int init)
 {
     struct display *p = &fb_display[con];
     struct vc_data *conp = p->conp;
@@ -412,10 +442,8 @@ static void fbcon_setup(int con, int setcol, int init)
     }
     p->dispsw->setup(p);
 
-    if (setcol) {
-	p->fgcol = p->var.bits_per_pixel > 2 ? 7 : (1<<p->var.bits_per_pixel)-1;
-	p->bgcol = 0;
-    }
+    p->fgcol = p->var.bits_per_pixel > 2 ? 7 : (1<<p->var.bits_per_pixel)-1;
+    p->bgcol = 0;
 
     if (!init)
 	vc_resize_con(nr_rows, nr_cols, con);
@@ -534,18 +562,21 @@ static void fbcon_cursor(struct vc_data *conp, int mode)
 	(mode == CM_ERASE) == !cursor_on)
 	return;
 
-	if (CURSOR_UNDRAWN ())
+	cursor_on = 0;
+	if (cursor_drawn)
 	    p->dispsw->revc(p, p->cursor_x, real_y(p, p->cursor_y));
+
 	p->cursor_x = conp->vc_x;
 	p->cursor_y = conp->vc_y;
 
 	switch (mode) {
 	    case CM_ERASE:
-		cursor_on = 0;
-		break;
-
+	        cursor_drawn = 0;
+	        break;
 	    case CM_MOVE:
 	    case CM_DRAW:
+		if (cursor_drawn)
+		    p->dispsw->revc(p, p->cursor_x, real_y(p, p->cursor_y));
 		vbl_cursor_cnt = CURSOR_DRAW_DELAY;
 		cursor_on = 1;
 		break;
@@ -557,18 +588,19 @@ static void fbcon_cursor(struct vc_data *conp, int mode)
 static void fbcon_vbl_handler(int irq, void *dummy, struct pt_regs *fp)
 {
     struct display *p;
+    static int _vbl_cursor_cnt = 1, _vbl_cursor_drawn;
 
-    if (!cursor_on)
-	return;
+    if (!--_vbl_cursor_cnt) {
+	_vbl_cursor_cnt = cursor_blink_rate;
+	_vbl_cursor_drawn = !_vbl_cursor_drawn;
+    }
 
-    if (vbl_cursor_cnt && --vbl_cursor_cnt == 0) {
-	/* Here no check is possible for console changing. The console
-	 * switching code should set vbl_cursor_cnt to an appropriate value.
-	 */
-	p = &fb_display[fg_console];
-	p->dispsw->revc(p, p->cursor_x, real_y(p, p->cursor_y));
-	cursor_drawn ^= 1;
-	vbl_cursor_cnt = cursor_blink_rate;
+    if (cursor_on && vbl_cursor_cnt) {
+	if (cursor_drawn != _vbl_cursor_drawn) {
+	    p = &fb_display[fg_console];
+	    p->dispsw->revc(p, p->cursor_x, real_y(p, p->cursor_y));
+	}
+	cursor_drawn = _vbl_cursor_drawn;
     }
 }
 #endif
@@ -1039,25 +1071,20 @@ static int fbcon_blank(int blank)
     if (!p->can_soft_blank) {
 	if (blank) {
 #ifdef CONFIG_MAC
-	    if (MACH_IS_MAC)
-		mymemset(p->screen_base,
-			 p->var.xres_virtual*p->var.yres_virtual*
-			 p->var.bits_per_pixel>>3);
-	    else
+	    if (MACH_IS_MAC) {
+		if (p->screen_base)
+		    mymemset(p->screen_base,
+			     p->var.xres_virtual*p->var.yres_virtual*
+			     p->var.bits_per_pixel>>3);
+	    } else
 #endif
-	    if (p->visual == FB_VISUAL_MONO01)
-		mymemset(p->screen_base,
-			 p->var.xres_virtual*p->var.yres_virtual*
-			 p->var.bits_per_pixel>>3);
-	     else
-#ifdef __sparc__
+	    if (p->visual == FB_VISUAL_MONO01) {
+		if (p->screen_base)
+		    mymemset(p->screen_base,
+			     p->var.xres_virtual*p->var.yres_virtual*
+			     p->var.bits_per_pixel>>3);
+	     } else
 		 p->dispsw->clear(p->conp, p, 0, 0, p->conp->vc_rows, p->conp->vc_cols);
-#else	     
-		/* This does not work if var.xres_virtual is different than next_line */
-		 mymemclear(p->screen_base,
-			    p->var.xres_virtual*p->var.yres_virtual*
-			    p->var.bits_per_pixel>>3);
-#endif
 	    return 0;
 	} else {
 	    /* Tell console.c that it has to restore the screen itself */
@@ -1281,6 +1308,10 @@ __initfunc(static int fbcon_show_logo( void ))
     unsigned char *dst, *src;
     int i, j, n, x1, y1;
     int logo_depth, done = 0;
+
+    /* Return if the frame buffer is not mapped */
+    if (!fb)
+	return 0;
 
     /* Set colors if visual is PSEUDOCOLOR and we have enough colors, or for
      * TRUECOLOR */
@@ -1565,16 +1596,53 @@ __initfunc(static int fbcon_show_logo( void ))
 }
 
 
+/*
+ *  Dummy console driver
+ *
+ *  To be used if there's no other console driver (e.g. for plain VGA text)
+ *  available
+ */
+
+#define DUMMY_COLUMNS	80
+#define DUMMY_ROWS	25
+
+static void dummycon_init(struct vc_data *conp, int init)
+{
+    conp->vc_can_do_color = 1;
+    if (init) {
+	conp->vc_cols = DUMMY_COLUMNS;
+	conp->vc_rows = DUMMY_ROWS;
+    } else
+	vc_resize_con(DUMMY_ROWS, DUMMY_COLUMNS, conp->vc_num);
+}
+
+static int dummycon_dummy(void)
+{
+    return 0;
+}
+
 
 /*
  *  The console `switch' structure for the frame buffer based console
+ *
+ *  Most of the operations are dummies. They are replaced by fbcon_startup().
  */
 
 struct consw fb_con = {
-    fbcon_startup, fbcon_init, fbcon_deinit, fbcon_clear, fbcon_putc,
-    fbcon_putcs, fbcon_cursor, fbcon_scroll, fbcon_bmove, fbcon_switch,
-    fbcon_blank, fbcon_get_font, fbcon_set_font, fbcon_set_palette,
-    fbcon_scrolldelta
+    fbcon_startup, dummycon_init,
+    (void *)dummycon_dummy,	/* con_deinit */
+    (void *)dummycon_dummy,	/* con_clear */
+    (void *)dummycon_dummy,	/* con_putc */
+    (void *)dummycon_dummy,	/* con_putcs */
+    (void *)dummycon_dummy,	/* con_cursor */
+    (void *)dummycon_dummy,	/* con_scroll */
+    (void *)dummycon_dummy,	/* con_bmove */
+    (void *)dummycon_dummy,	/* con_switch */
+    (void *)dummycon_dummy,	/* con_blank */
+    (void *)dummycon_dummy,	/* con_get_font */
+    (void *)dummycon_dummy,	/* con_set_font */
+    (void *)dummycon_dummy,	/* con_set_palette */
+    (void *)dummycon_dummy,	/* con_scrolldelta */
 };
 
 

@@ -91,7 +91,7 @@
  *   operations:
  *
  *     const char *con_startup(void)
- *     void con_init(struct vc_data *conp)
+ *     void con_init(struct vc_data *conp, int init)
  *     int con_deinit(struct vc_data *conp)
  *     int con_clear(struct vc_data *conp, int sy, int sx, int height,
  *		     int width)
@@ -116,6 +116,7 @@
  * by Emmanuel Marty <core@ggi-project.org>, April 1998
  */
 
+#include <linux/module.h>
 #include <linux/sched.h>
 #include <linux/tty.h>
 #include <linux/tty_flip.h>
@@ -285,7 +286,7 @@ void visual_init(int currcons)
     /* ++Geert: sw->con_init determines console size */
     sw = conswitchp;
     cons_num = currcons;
-    sw->con_init(vc_cons[currcons].d);
+    sw->con_init(vc_cons[currcons].d, 1);
     video_size_row = video_num_columns<<1;
     video_screen_size = video_num_lines*video_size_row;
 }
@@ -2716,3 +2717,15 @@ int con_get_font (char *arg)
 {
 	return set_get_font (arg,0,video_mode_512ch);
 }
+
+
+    /*
+     *  Visible symbols for modules
+     */
+
+EXPORT_SYMBOL(color_table);
+EXPORT_SYMBOL(default_red);
+EXPORT_SYMBOL(default_grn);
+EXPORT_SYMBOL(default_blu);
+EXPORT_SYMBOL(video_font_height);
+EXPORT_SYMBOL(video_scan_lines);

@@ -85,7 +85,7 @@
  */
 
 static const char *vgacon_startup(void);
-static void vgacon_init(struct vc_data *conp);
+static void vgacon_init(struct vc_data *conp, int init);
 static void vgacon_deinit(struct vc_data *conp);
 static void vgacon_clear(struct vc_data *conp, int sy, int sx, int height,
 			 int width);
@@ -348,11 +348,15 @@ __initfunc(static const char *vgacon_startup(void))
 }
 
 
-static void vgacon_init(struct vc_data *conp)
+static void vgacon_init(struct vc_data *conp, int init)
 {
-    conp->vc_cols = vga_video_num_columns;
-    conp->vc_rows = vga_video_num_lines;
     conp->vc_can_do_color = vga_can_do_color;
+    if (init) {
+	conp->vc_cols = vga_video_num_columns;
+	conp->vc_rows = vga_video_num_lines;
+    } else
+	vc_resize_con(vga_video_num_lines, vga_video_num_columns,
+		      conp->vc_num);
 }
 
 static void vgacon_deinit(struct vc_data *conp)

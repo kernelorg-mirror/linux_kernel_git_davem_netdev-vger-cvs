@@ -26,7 +26,7 @@
      */
 
 static const char *txtcon_startup(void);
-static void txtcon_init(struct vc_data *conp);
+static void txtcon_init(struct vc_data *conp, int init);
 static void txtcon_deinit(struct vc_data *conp);
 static void txtcon_clear(struct vc_data *conp, int sy, int sx, int height,
 			 int width);
@@ -53,7 +53,7 @@ __initfunc(static const char *txtcon_startup(void))
 }
 
 
-static void txtcon_init(struct vc_data *conp)
+static void txtcon_init(struct vc_data *conp, int init)
 {
     /* ... */
 }

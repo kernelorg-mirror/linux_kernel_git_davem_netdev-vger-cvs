@@ -28,7 +28,7 @@ struct vc_data;
 
 struct consw {
 	const char *(*con_startup)(void);
-	void	(*con_init)(struct vc_data *);
+	void	(*con_init)(struct vc_data *, int);
 	void	(*con_deinit)(struct vc_data *);
 	void	(*con_clear)(struct vc_data *, int, int, int, int);
 	void	(*con_putc)(struct vc_data *, int, int, int);

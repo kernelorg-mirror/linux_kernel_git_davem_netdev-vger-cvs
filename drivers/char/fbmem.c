@@ -19,6 +19,8 @@
 #include <linux/malloc.h>
 #include <linux/mman.h>
 #include <linux/tty.h>
+#include <linux/console.h>
+#include <linux/console_struct.h>
 #include <linux/init.h>
 #ifdef CONFIG_PROC_FS
 #include <linux/proc_fs.h>
@@ -44,6 +46,8 @@
      *  Frame buffer device initialization and setup routines
      */
 
+extern unsigned long acornfb_init(void);
+extern void acornfb_setup(char *options, int *ints);
 extern void amifb_init(void);
 extern void amifb_setup(char *options, int *ints);
 extern void atafb_init(void);
@@ -89,6 +93,9 @@ static struct {
 } fb_drivers[] __initdata = {
 #ifdef CONFIG_FB_RETINAZ3
 	{ "retz3", retz3fb_init, retz3fb_setup },
+#endif
+#ifdef CONFIG_FB_ACORN
+	{ "acorn", acornfb_init, acornfb_setup },
 #endif
 #ifdef CONFIG_FB_AMIGA
 	{ "amifb", amifb_init, amifb_setup },
@@ -462,11 +469,28 @@ static struct file_operations fb_fops = {
 	NULL		/* fsync 	*/
 };
 
+static void take_over_console(struct consw *sw)
+{
+    int i;
+
+    conswitchp = sw;
+    conswitchp->con_startup();
+
+    for (i = 0; i < MAX_NR_CONSOLES; i++) {
+	if (!vc_cons[i].d || !vc_cons[i].d->vc_sw)
+	    continue;
+	vc_cons[i].d->vc_sw->con_deinit(vc_cons[i].d);
+	vc_cons[i].d->vc_sw = conswitchp;
+	vc_cons[i].d->vc_sw->con_init(vc_cons[i].d, 0);
+    }
+}
+
 int
 register_framebuffer(struct fb_info *fb_info)
 {
 	int i, j;
 	static int fb_ever_opened[FB_MAX];
+	static int first = 1;
 
 	if (num_registered_fb == FB_MAX)
 		return -ENXIO;
@@ -486,6 +510,12 @@ register_framebuffer(struct fb_info *fb_info)
 				fb_info->fbops->fb_open(fb_info,0);
 		fb_ever_opened[i] = 1;
 	}
+
+	if (first) {
+		first = 0;
+		take_over_console(&fb_con);
+	}
+
 	return 0;
 }
 
@@ -512,6 +542,8 @@ static struct proc_dir_entry *proc_fbmem;
 __initfunc(void
 fbmem_init(void))
 {
+	int i;
+
 #ifdef CONFIG_PROC_FS
 	proc_fbmem = create_proc_entry("fb", 0, 0);
 	if (proc_fbmem)
@@ -520,6 +552,16 @@ fbmem_init(void))
 
 	if (register_chrdev(FB_MAJOR,"fb",&fb_fops))
 		printk("unable to get major %d for fb devs\n", FB_MAJOR);
+
+	/*
+	 *  Probe for all builtin frame buffer devices
+	 */
+	for (i = 0; i < num_pref_init_funcs; i++)
+		pref_init_funcs[i]();
+
+	for (i = 0; i < NUM_FB_DRIVERS; i++)
+		if (fb_drivers[i].init)
+			fb_drivers[i].init();
 }
 
 
@@ -552,23 +594,6 @@ int fbmon_valid_timings(u_int pixclock, u_int htotal, u_int vtotal,
 int fbmon_dpms(const struct fb_info *fb_info)
 {
     return fb_info->monspecs.dpms;
-}
-
-
-    /*
-     *  Probe for all builtin frame buffer devices
-     */
-
-__initfunc(void probe_framebuffers(void))
-{
-    int i;
-
-    for (i = 0; i < num_pref_init_funcs; i++)
-	    pref_init_funcs[i]();
-
-    for (i = 0; i < NUM_FB_DRIVERS; i++)
-	    if (fb_drivers[i].init)
-		    fb_drivers[i].init();
 }
 
 
