@@ -1,4 +1,4 @@
-/* $Id: sungem.c,v 1.22 2001-10-09 02:24:33 davem Exp $
+/* $Id: sungem.c,v 1.23 2001-10-17 05:58:00 davem Exp $
  * sungem.c: Sun GEM ethernet driver.
  *
  * Copyright (C) 2000, 2001 David S. Miller (davem@redhat.com)
@@ -36,9 +36,11 @@
 #include <asm/pbm.h>
 #endif
 
-#ifdef __powerpc__
+#ifdef CONFIG_ALL_PPC
 #include <asm/pci-bridge.h>
 #include <asm/prom.h>
+#include <asm/machdep.h>
+#include <asm/pmac_feature.h>
 #endif
 
 #include "sungem.h"
@@ -1594,7 +1596,7 @@ static int __devinit gem_check_invariants(struct gem *gp)
 
 static int __devinit gem_get_device_address(struct gem *gp)
 {
-#if defined(__sparc__) || defined(__powerpc__)
+#if defined(__sparc__) || defined(CONFIG_ALL_PPC)
 	struct net_device *dev = gp->dev;
 	struct pci_dev *pdev = gp->pdev;
 #endif
@@ -1614,7 +1616,7 @@ static int __devinit gem_get_device_address(struct gem *gp)
 	if (node == -1)
 		memcpy(dev->dev_addr, idprom->id_ethaddr, 6);
 #endif
-#ifdef __powerpc__
+#ifdef CONFIG_ALL_PPC
 	struct device_node *gem_node;
 	unsigned char *addr;
 
