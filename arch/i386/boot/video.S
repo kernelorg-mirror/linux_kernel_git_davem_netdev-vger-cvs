@@ -1,7 +1,7 @@
 !
-!	Display adapter & video mode setup, version 2.11 (03-May-97)
+!	Display adapter & video mode setup, version 2.12 (25-May-98)
 !
-!	Copyright (C) 1995 -- 1997 Martin Mares <mj@k332.feld.cvut.cz>
+!	Copyright (C) 1995 -- 1998 Martin Mares <mj@atrey.karlin.mff.cuni.cz>
 !	Based on the original setup.S code (C) Linus Torvalds and Mats Anderson
 !
 
@@ -163,8 +163,10 @@ basret:	ret
 !
 
 mode_params:
+#ifdef CONFIG_VIDEO_SELECT
 	cmpb	[graphic_mode],#0
 	jnz	mopar_gr
+#endif
 
 	mov	ah,#0x03	! Read cursor position
 	xor	bh,bh
@@ -205,6 +207,12 @@ mopar2:	seg	fs
 	movb	[PARAM_VIDEO_LINES],al
 	ret
 
+#ifdef CONFIG_VIDEO_SELECT
+
+!
+! Fetching of VESA frame buffer parameters
+!
+
 mopar_gr:
 	lea	di,modelist+1024
 	seg	fs
@@ -244,8 +252,6 @@ mopar_gr:
 	mov	[PARAM_LFB_COLORS+4],eax
 	
 	ret
-
-#ifdef CONFIG_VIDEO_SELECT
 
 !
 ! The video mode menu
@@ -1885,6 +1891,7 @@ card_name:	.word	0	! Pointer to adapter name
 scanning:	.byte	0	! Performing mode scan
 do_restore:	.byte	0	! Screen contents altered during mode change
 svga_prefix:	.byte	VIDEO_FIRST_BIOS>>8	! Default prefix for BIOS modes
+graphic_mode:	.byte	0	! Graphic mode with a linear frame buffer
 
 !
 ! Messages:
@@ -1927,4 +1934,3 @@ name_bann:	.ascii	"Video adapter: "
 adapter:	.byte	0	! Video adapter: 0=CGA/MDA/HGA,1=EGA,2=VGA
 video_segment:	.word	0xb800	! Video memory segment
 force_size:	.word	0	! Use this size instead of the one in BIOS vars
-graphic_mode:	.byte	0	! graphic mode with a linear frame buffer
