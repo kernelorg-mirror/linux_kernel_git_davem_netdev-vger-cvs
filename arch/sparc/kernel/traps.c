@@ -1,4 +1,4 @@
-/* $Id: traps.c,v 1.18 1995-11-25 00:58:47 davem Exp $
+/* $Id: traps.c,v 1.19 1995-11-27 03:14:59 davem Exp $
  * arch/sparc/kernel/traps.c
  *
  * Copyright 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -10,6 +10,7 @@
 
 #include <linux/sched.h>  /* for jiffies */
 #include <linux/kernel.h>
+#include <linux/signal.h>
 
 #include <asm/delay.h>
 #include <asm/system.h>
@@ -52,12 +53,14 @@ do_cwp_assertion_failure(struct pt_regs *regs, unsigned long psr)
 void
 do_hw_interrupt(unsigned long type, unsigned long psr, unsigned long pc)
 {
-
-  printk("Unimplemented Sparc TRAP, type = %02lx psr = %08lx pc = %08lx\n",
-	 type, psr, pc);
-  halt();
-
-  return;
+	if(type < 0x80) {
+		printk("Unimplemented Sparc TRAP, type = %02lx psr = %08lx pc = %08lx\n",
+		       type, psr, pc);
+		panic("BAD TRAP");
+	}	
+	current->tss.sig_desc = SUBSIG_BADTRAP(type - 0x80);
+	current->tss.sig_address = pc;
+	send_sig(SIGILL, current, 1);
 }
 
 void
