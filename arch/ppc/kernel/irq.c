@@ -650,7 +650,7 @@ retry_cascade:
 		}
 		bits = 1UL << irq;
 		break;
-#ifdef CONFIG_APUS		
+#ifdef CONFIG_APUS
 	case _MACH_apus:
 	{
 		int old_level, new_level;
@@ -734,7 +734,9 @@ out:
 #endif /* CONFIG_8xx */
 	hardirq_exit(cpu);
 
+#ifdef CONFIG_APUS
 out2:
+#endif
 	/* restore the HID0 in case dcache was off - see idle.c
 	 * this hack should leave for a better solution -- Cort */
 	lock_dcache(dcache_locked);
