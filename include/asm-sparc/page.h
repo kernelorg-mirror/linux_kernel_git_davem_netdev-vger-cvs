@@ -107,7 +107,7 @@ typedef struct {
 	unsigned count:24,
                  age:6,
                  dirty:1,
-                 reserved:1,
+                 reserved:1;
 } mem_map_t;
 #endif /* !(__ASSEMBLY__) */
 
