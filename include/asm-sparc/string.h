@@ -1,4 +1,4 @@
-/* $Id: string.h,v 1.24 1996-09-24 05:42:54 davem Exp $
+/* $Id: string.h,v 1.25 1996-09-30 20:51:47 davem Exp $
  * string.h: External definitions for optimized assembly string
  *           routines for the Linux Kernel.
  *
@@ -37,11 +37,17 @@ extern inline void *__constant_memcpy(void *to, const void *from, __kernel_size_
 	return to;
 }
 
+extern inline void *__nonconstant_memcpy(void *to, const void *from, __kernel_size_t n)
+{
+	__memcpy(to, from, n);
+	return to;
+}
+
 #undef memcpy
 #define memcpy(t, f, n) \
 (__builtin_constant_p(n) ? \
  __constant_memcpy((t),(f),(n)) : \
- __memcpy((t),(f),(n)))
+ __nonconstant_memcpy((t),(f),(n)))
 
 #define __HAVE_ARCH_MEMSET
 extern void *__memset(void *,int,__kernel_size_t);
