@@ -1,4 +1,4 @@
-/* $Id: sungem.c,v 1.4 2001-03-14 04:25:33 davem Exp $
+/* $Id: sungem.c,v 1.5 2001-03-15 04:31:51 davem Exp $
  * sungem.c: Sun GEM ethernet driver.
  *
  * Copyright (C) 2000 David S. Miller (davem@redhat.com)
@@ -57,15 +57,16 @@ int gem_debug = 1;
 static struct pci_device_id gem_pci_tbl[] __devinitdata = {
 	{ PCI_VENDOR_ID_SUN, PCI_DEVICE_ID_SUN_GEM,
 	  PCI_ANY_ID, PCI_ANY_ID, 0, 0, 0UL },
-#if 0
-	/* Need to figure these out.  These models only
-	 * differ from the original GEM in that their tx/rx
-	 * fifos are of a different size and they only support
-	 * 10/100 speeds. -DaveM
+
+	/* These models only differ from the original GEM in
+	 * that their tx/rx fifos are of a different size and
+	 * they only support 10/100 speeds. -DaveM
 	 */
-	{ PCI_VENDOR_ID_SUN, PCI_DEVICE_ID_SUN_RIOGEM,
+	{ PCI_VENDOR_ID_SUN, PCI_DEVICE_ID_SUN_RIO_GEM,
 	  PCI_ANY_ID, PCI_ANY_ID, 0, 0, 0UL },
-	{ PCI_VENDOR_ID_SUN, PCI_DEVICE_ID_SUN_PPCGEM,
+#if 0
+	/* Need to figure this one out. */
+	{ PCI_VENDOR_ID_SUN, PCI_DEVICE_ID_SUN_PPC_GEM,
 	  PCI_ANY_ID, PCI_ANY_ID, 0, 0, 0UL },
 #endif
 	{0, }
