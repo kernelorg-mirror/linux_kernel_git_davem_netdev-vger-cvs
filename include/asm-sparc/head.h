@@ -8,6 +8,8 @@
 #define SRMMU_L1_KBASE_OFFSET ((KERNBASE>>24)<<2)  /* Used in boot remapping. */
 #define INTS_ENAB   0x01            /* entry.S uses this. */
 
+#define NCPUS           4            /* Architectual limit of sun4m. */
+
 #define  SUN4_PROM_VECTOR   0xFFE81000    /* To safely die on a SUN4 */
 #define  SUN4_PRINTF   0x84               /* Offset into SUN4_PROM_VECTOR */
 
@@ -21,21 +23,27 @@
 #define TRAP_ENTRY(type, label) \
 	mov (type), %l3; b label; rd %psr, %l0; nop;
 
+/* Notice that for the system calls we pull a trick.  We load up a
+ * different pointer to the system call vector table in %l7, but call
+ * the same generic system call low-level entry point.  The trap table
+ * entry sequences are also HyperSparc pipeline friendly ;-)
+ */
+
 /* Software trap for Linux system calls. */
 #define LINUX_SYSCALL_TRAP \
-        b linux_sparc_syscall; mov %psr, %l0; nop; nop
+        sethi %hi(C_LABEL(sys_call_table)), %l7; or %l7, %lo(C_LABEL(sys_call_table)), %l7; b linux_sparc_syscall; mov %psr, %l0;
 
 /* Software trap for SunOS4.1.x system calls. */
 #define SUNOS_SYSCALL_TRAP \
-        b sunos_syscall; mov %psr, %l0; nop; nop
+        sethi %hi(C_LABEL(sys_call_table)), %l7; or %l7, %lo(C_LABEL(sys_call_table)), %l7; b linux_sparc_syscall; mov %psr, %l0;
 
 /* Software trap for Slowaris system calls. */
 #define SOLARIS_SYSCALL_TRAP \
-        b solaris_syscall; mov %psr, %l0; nop; nop
+        sethi %hi(C_LABEL(sys_call_table)), %l7; or %l7, %lo(C_LABEL(sys_call_table)), %l7; b linux_sparc_syscall; mov %psr, %l0;
 
 /* Software trap for Sparc-netbsd system calls. */
 #define NETBSD_SYSCALL_TRAP \
-        b netbsd_syscall; mov %psr, %l0; nop; nop
+        sethi %hi(C_LABEL(sys_call_table)), %l7; or %l7, %lo(C_LABEL(sys_call_table)), %l7; b linux_sparc_syscall; mov %psr, %l0;
 
 /* The Get Condition Codes software trap for userland. */
 #define GETCC_TRAP \
