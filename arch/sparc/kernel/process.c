@@ -1,4 +1,4 @@
-/*  $Id: process.c,v 1.74 1996-10-27 23:35:57 ecd Exp $
+/*  $Id: process.c,v 1.75 1996-10-28 08:37:35 davem Exp $
  *  linux/arch/sparc/kernel/process.c
  *
  *  Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -402,7 +402,6 @@ int copy_thread(int nr, unsigned long clone_flags, unsigned long sp,
 	copy_regs(childregs, regs);
 	new_stack = (((struct reg_window *) childregs) - 1);
 	copy_regwin(new_stack, (((struct reg_window *) regs) - 1));
-	new_stack->ins[6] = (unsigned long) childregs;
 
 	p->tss.ksp = p->saved_kernel_stack = (unsigned long) new_stack;
 	p->tss.kpc = (((unsigned long) ret_sys_call) - 0x8);
