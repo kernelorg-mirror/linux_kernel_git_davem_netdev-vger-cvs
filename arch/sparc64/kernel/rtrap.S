@@ -1,4 +1,4 @@
-/* $Id: rtrap.S,v 1.28 1997-06-30 10:31:39 jj Exp $
+/* $Id: rtrap.S,v 1.29 1997-08-03 01:21:40 davem Exp $
  * rtrap.S: Preparing for return from trap on Sparc V9.
  *
  * Copyright (C) 1997 Jakub Jelinek (jj@sunsite.mff.cuni.cz)
@@ -69,10 +69,12 @@ rt_after_fpu:	ldx			[%sp + PTREGS_OFF + PT_V9_G3], %g3
 
 		wrpr			%l1, %g0, %tstate
 		wrpr			%l2, %g0, %tpc
-		mov			PRIMARY_CONTEXT, %l7
+		wr			%g0, ASI_DMMU, %asi
 		brnz,pn			%l3, kern_rtt
 		 wrpr			%o2, %g0, %tnpc
-		stxa			%l0, [%l7] ASI_DMMU
+		stxa			%l0, [%g0 + SECONDARY_CONTEXT] %asi
+		flush			%l6
+		stxa			%l0, [%g0 + PRIMARY_CONTEXT] %asi
 		flush			%l6
 		rdpr			%wstate, %l1
 

@@ -1,4 +1,4 @@
-/*  $Id: process.c,v 1.36 1997-07-31 07:36:29 davem Exp $
+/*  $Id: process.c,v 1.37 1997-08-03 01:21:39 davem Exp $
  *  arch/sparc64/kernel/process.c
  *
  *  Copyright (C) 1995, 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -251,9 +251,16 @@ void show_stackframe32(struct sparc_stackf32 *sf)
 	} while ((size -= sizeof(unsigned)));
 }
 
+#ifdef __SMP__
+static spinlock_t regdump_lock = SPIN_LOCK_UNLOCKED;
+#endif
+
 void __show_regs(struct pt_regs * regs)
 {
 #ifdef __SMP__
+	unsigned long flags;
+
+	spin_lock_irqsave(&regdump_lock, flags);
 	printk("CPU[%d]: local_irq_count[%d] global_irq_count[%d]\n",
 	       smp_processor_id(), local_irq_count[smp_processor_id()],
 	       atomic_read(&global_irq_count));
@@ -273,6 +280,9 @@ void __show_regs(struct pt_regs * regs)
 	       regs->u_regs[12], regs->u_regs[13], regs->u_regs[14],
 	       regs->u_regs[15]);
 	show_regwindow(regs);
+#ifdef __SMP__
+	spin_unlock_irqrestore(&regdump_lock, flags);
+#endif
 }
 
 void show_regs(struct pt_regs *regs)

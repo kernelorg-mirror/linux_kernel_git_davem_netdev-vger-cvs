@@ -397,8 +397,17 @@ void smp_cachesync_callin(struct pt_regs *regs)
 #ifdef XCALL_OPTIMIZE
 static inline void smp_cross_call_avoidance(struct mm_struct *mm)
 {
+	spin_lock(&scheduler_lock);
+	get_new_mmu_context(mm, &tlb_context_cache);
 	mm->cpu_vm_mask = (1UL << smp_processor_id());
-	mm->context &= 0x1fff;
+	if(current->tss.current_ds) {
+		u32 ctx = mm->context & 0x1fff;
+
+		current->tss.ctx = ctx;
+		spitfire_set_secondary_context(ctx);
+		__asm__ __volatile__("flush %g6");
+	}
+	spin_unlock(&scheduler_lock);
 }
 #endif
 
@@ -411,10 +420,8 @@ void smp_flush_tlb_mm(struct mm_struct *mm)
 		if(mm->cpu_vm_mask == (1UL << smp_processor_id()))
 			goto local_flush_and_out;
 #ifdef XCALL_OPTIMIZE
-		if(mm->count == 1) {
-			smp_cross_call_avoidance(mm);
-			goto local_flush_and_out;
-		}
+		if(mm->count == 1)
+			return smp_cross_call_avoidance(mm);
 #endif
 	}
 #endif
@@ -435,10 +442,8 @@ void smp_flush_tlb_range(struct mm_struct *mm, unsigned long start,
 		if(mm->cpu_vm_mask == (1UL << smp_processor_id()))
 			goto local_flush_and_out;
 #ifdef XCALL_OPTIMIZE
-		if(mm->count == 1) {
-			smp_cross_call_avoidance(mm);
-			goto local_flush_and_out;
-		}
+		if(mm->count == 1)
+			return smp_cross_call_avoidance(mm);
 #endif
 	}
 #endif
@@ -458,10 +463,8 @@ void smp_flush_tlb_page(struct mm_struct *mm, unsigned long page)
 		if(mm->cpu_vm_mask == (1UL << smp_processor_id()))
 			goto local_flush_and_out;
 #ifdef XCALL_OPTIMIZE
-		if(mm->count == 1) {
-			smp_cross_call_avoidance(mm);
-			goto local_flush_and_out;
-		}
+		if(mm->count == 1)
+			return smp_cross_call_avoidance(mm);
 #endif
 	}
 #endif
@@ -470,6 +473,63 @@ void smp_flush_tlb_page(struct mm_struct *mm, unsigned long page)
 local_flush_and_out:
 #endif
 	__flush_tlb_page(ctx, page);
+}
+
+/* CPU capture. */
+#define CAPTURE_DEBUG
+extern unsigned long xcall_capture;
+
+static atomic_t smp_capture_depth = ATOMIC_INIT(0);
+static atomic_t smp_capture_registry = ATOMIC_INIT(0);
+static unsigned long penguins_are_doing_time = 0;
+
+void smp_capture(void)
+{
+	int result = atomic_add_return(1, &smp_capture_depth);
+
+	membar("#StoreStore | #LoadStore");
+	if(result == 1) {
+		int ncpus = smp_num_cpus;
+
+#ifdef CAPTURE_DEBUG
+		printk("CPU[%d]: Sending penguins to jail...", smp_processor_id());
+#endif
+		penguins_are_doing_time = 1;
+		membar("#StoreStore | #LoadStore");
+		atomic_inc(&smp_capture_registry);
+		smp_cross_call(&xcall_capture, 0, 0, 0);
+		while(atomic_read(&smp_capture_registry) != ncpus)
+			membar("#LoadLoad");
+#ifdef CAPTURE_DEBUG
+		printk("done\n");
+#endif
+	}
+}
+
+void smp_release(void)
+{
+	if(atomic_dec_and_test(&smp_capture_depth)) {
+#ifdef CAPTURE_DEBUG
+		printk("CPU[%d]: Giving pardon to imprisoned penguins\n",
+		       smp_processor_id());
+#endif
+		penguins_are_doing_time = 0;
+		membar("#StoreStore | #StoreLoad");
+		atomic_dec(&smp_capture_registry);
+	}
+}
+
+/* Imprisoned penguins run with %pil == 15, but PSTATE_IE set, so they
+ * can service tlb flush xcalls...
+ */
+void smp_penguin_jailcell(void)
+{
+	flushw_user();
+	atomic_inc(&smp_capture_registry);
+	membar("#StoreLoad | #StoreStore");
+	while(penguins_are_doing_time)
+		membar("#LoadLoad");
+	atomic_dec(&smp_capture_registry);
 }
 
 static spinlock_t ticker_lock = SPIN_LOCK_UNLOCKED;
