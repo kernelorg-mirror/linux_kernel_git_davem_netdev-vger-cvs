@@ -1,5 +1,5 @@
 /*
- * $Id: irq.c,v 1.108 1999/07/23 01:55:44 davem Exp $
+ * $Id: irq.c,v 1.109 1999/09/05 11:56:31 paulus Exp $
  *
  *  arch/ppc/kernel/irq.c
  *
@@ -79,8 +79,8 @@ volatile unsigned char *chrp_int_ack_special;
 
 #define NR_MASK_WORDS	((NR_IRQS + 31) / 32)
 
+struct irqdesc irq_desc[NR_IRQS] = {{0, 0}, };
 int ppc_spurious_interrupts = 0;
-
 unsigned int ppc_local_bh_count[NR_CPUS];
 unsigned int ppc_local_irq_count[NR_CPUS];
 struct irqaction *ppc_irq_action[NR_IRQS];
@@ -123,8 +123,6 @@ void irq_kfree(void *ptr)
 		}
 	kfree(ptr);
 }
-
-struct irqdesc irq_desc[NR_IRQS] = {{0, 0}, };
 
 int request_irq(unsigned int irq, void (*handler)(int, void *, struct pt_regs *),
 	unsigned long irqflags, const char * devname, void *dev_id)

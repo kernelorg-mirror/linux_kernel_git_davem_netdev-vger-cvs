@@ -1,5 +1,5 @@
 /*
- * $Id: prom.c,v 1.75 1999/09/10 10:40:05 davem Exp $
+ * $Id: prom.c,v 1.76 1999/09/13 22:03:20 cort Exp $
  *
  * Procedures for interfacing to the Open Firmware PROM on
  * Power Macintosh computers.
@@ -286,7 +286,7 @@ prom_init(int r3, int r4, prom_entry pp)
 	gemini_prom_init();
 	return;
 #endif /* CONFIG_GEMINI */
-	
+
 	/* check if we're apus, return if we are */
 	if ( r3 == 0x61707573 )
 		return;
