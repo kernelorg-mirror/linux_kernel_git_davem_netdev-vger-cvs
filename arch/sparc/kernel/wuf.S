@@ -1,4 +1,4 @@
-/* $Id: wuf.S,v 1.16 1995-12-25 23:19:53 davem Exp $
+/* $Id: wuf.S,v 1.17 1995-12-26 03:38:45 davem Exp $
  * wuf.S: Window underflow trap handler for the Sparc.
  *
  * Copyright (C) 1995 David S. Miller
@@ -19,7 +19,7 @@
 #define t_pc        l1
 #define t_npc       l2
 #define t_wim       l3
-/* Don`t touch the above registers or else you die horribly... */
+/* Don't touch the above registers or else you die horribly... */
 
 /* Now macros for the available scratch registers in this routine. */
 #define twin_tmp1    l4
