@@ -324,7 +324,7 @@ NameList::decode(unsigned char* code, long eip_addr)
 		while (isspace(*bp))
 		    bp++;
 	    }
-	    long rel_addr = strtol(bp, 0, 16);
+	    long rel_addr = strtoul(bp, 0, 16);
 	    ksym = find(eip_addr + rel_addr);
 	    if (ksym) {
 		*bp++ = '\0';
@@ -335,6 +335,18 @@ NameList::decode(unsigned char* code, long eip_addr)
 	    }
 #endif
 	} else {
+#ifdef __sparc__
+	    char *p = strchr(bp_0, '!');
+	    if (p && p[1] == ' ' && isxdigit(p[2])) {
+		long abs_addr = strtoul(p + 2, 0, 16);
+		ksym = find(abs_addr);
+		if (ksym) {
+		    p[2] = 0;
+		    cout << bp_0 << hex << abs_addr << *ksym << endl;
+		    continue;
+		}
+	    }
+#endif
 	    cout << bp_0;
 	}
     }
@@ -351,6 +363,10 @@ NameList::scan(istream& is)
     int cardinality = 0;
     while (!is.eof()) {
 	is >> *ksyms;
+#ifdef __sparc__
+	if (!cardinality && strcmp(ksyms->name_, "start"))
+	    continue;
+#endif
 	if (cardinality++ > 0)
 	    ksyms[-1].set_extent(*ksyms);
 	ksyms++;
@@ -441,11 +457,15 @@ main(int argc, char** argv)
 		{ " i7: ", 5 },
 		{ "Caller[", 7 },
 		{ "g0: ", 4 },
+#if defined(ARCH_sparc64) || defined(__sparc_v9__)
 		{ "g4: ", 4 },
 		{ "o0: ", 4 },
+#endif
 		{ "l0: ", 4 },
+#if defined(ARCH_sparc64) || defined(__sparc_v9__)
 		{ "l4: ", 4 },
-		{ "i0: ", 4 }
+		{ "i0: ", 4 },
+#endif
 	};
 	int i, j, ndigits;
 	char *kp, *kp2;
@@ -520,14 +540,14 @@ main(int argc, char** argv)
 			}
 			for (j = 0; isxdigit(kp3[j]); j++);
 			if (j != 8) continue;
-			eip_addr = strtol(kp2, (char **) 0, 16);
+			eip_addr = strtoul(kp2, (char **) 0, 16);
 			kp2[8] = 0;
 			cout << kp4;
 			kp2[8] = ' ';
 			KSym* ksym1 = names.find(eip_addr);
 			if (ksym1)
 				cout << *ksym1;
-			value = strtol(kp3, (char **) 0, 16);
+			value = strtoul(kp3, (char **) 0, 16);
 			c = kp3[8];
 			kp3[8] = 0;
 			cout << kp2+8;
@@ -541,10 +561,15 @@ main(int argc, char** argv)
 		} else if (i < 5) {
 			char *kp4;
 
+#if defined(ARCH_sparc64) || defined(__sparc_v9__)
+#define OIREG	"4"
+#else
+#define OIREG	"0"
+#endif
 			if (i <= 2)
-				kp4 = strstr(buffer, "o4: ");
+				kp4 = strstr(buffer, "o" OIREG ": ");
 			else if (i == 3)
-				kp4 = strstr(buffer, "i4: ");
+				kp4 = strstr(buffer, "i" OIREG ": ");
 			else
 				kp4 = kp;
 			if (!kp4)
@@ -553,7 +578,7 @@ main(int argc, char** argv)
 			kp2[8] = 0;
 			cout << kp4;
 			kp2[8] = c;
-			value = strtol(kp2, (char **) 0, 16);
+			value = strtoul(kp2, (char **) 0, 16);
 			KSym* ksym = names.find(value);
 			if (ksym)
 				cout << *ksym;

@@ -1,4 +1,4 @@
-/*  $Id: init.c,v 1.113 1998-12-11 12:07:47 davem Exp $
+/*  $Id: init.c,v 1.114 1998-12-15 14:09:19 jj Exp $
  *  arch/sparc64/mm/init.c
  *
  *  Copyright (C) 1996,1997 David S. Miller (davem@caip.rutgers.edu)
@@ -1127,6 +1127,7 @@ paging_init(unsigned long start_mem, unsigned long end_mem))
 	extern pmd_t swapper_pmd_dir[1024];
 	extern unsigned int sparc64_vpte_patchme[1];
 	unsigned long alias_base = phys_base + PAGE_OFFSET;
+	unsigned long second_alias_page = 0;
 	unsigned long pt;
 	unsigned long flags;
 	unsigned long shift = alias_base - ((unsigned long)&empty_zero_page);
@@ -1151,6 +1152,21 @@ paging_init(unsigned long start_mem, unsigned long end_mem))
 	: "r" (TLB_TAG_ACCESS), "r" (alias_base), "r" (pt),
 	  "i" (ASI_DMMU), "i" (ASI_DTLB_DATA_ACCESS), "r" (61 << 3)
 	: "memory");
+	if (start_mem >= KERNBASE + 0x340000) {
+		second_alias_page = alias_base + 0x400000;
+		__asm__ __volatile__("
+		stxa	%1, [%0] %3
+		stxa	%2, [%5] %4
+		membar	#Sync
+		flush	%%g6
+		nop
+		nop
+		nop"
+		: /* No outputs */
+		: "r" (TLB_TAG_ACCESS), "r" (second_alias_page), "r" (pt + 0x400000),
+		  "i" (ASI_DMMU), "i" (ASI_DTLB_DATA_ACCESS), "r" (60 << 3)
+		: "memory");
+	}
 	__restore_flags(flags);
 	
 	/* Now set kernel pgd to upper alias so physical page computations
@@ -1187,6 +1203,8 @@ paging_init(unsigned long start_mem, unsigned long end_mem))
 	 */
 	/* We only created DTLB mapping of this stuff. */
 	spitfire_flush_dtlb_nucleus_page(alias_base);
+	if (second_alias_page)
+		spitfire_flush_dtlb_nucleus_page(second_alias_page);
 	membar("#Sync");
 
 	/* Paranoid */
