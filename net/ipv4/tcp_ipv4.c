@@ -5,7 +5,7 @@
  *
  *		Implementation of the Transmission Control Protocol(TCP).
  *
- * Version:	$Id: tcp_ipv4.c,v 1.27 1997-04-11 05:47:00 schenk Exp $
+ * Version:	$Id: tcp_ipv4.c,v 1.28 1997-04-11 22:35:07 davem Exp $
  *
  *		IPv4 specific functions
  *
@@ -1022,7 +1022,7 @@ struct sock * tcp_v4_syn_recv_sock(struct sock *sk, struct sk_buff *skb,
 	newsk->prot->init(newsk);
 
 	newsk->cong_count = 0;
-#ifdef 0 /* Don't mess up the initialization we did in the init routine! */
+#if 0 /* Don't mess up the initialization we did in the init routine! */
 	newsk->ssthresh = 0;
 #endif
 	newtp->backoff = 0;

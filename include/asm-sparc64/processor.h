@@ -1,4 +1,4 @@
-/* $Id: processor.h,v 1.19 1997-04-10 17:06:11 jj Exp $
+/* $Id: processor.h,v 1.20 1997-04-11 22:34:54 davem Exp $
  * include/asm-sparc64/processor.h
  *
  * Copyright (C) 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -109,69 +109,69 @@ extern __inline__ unsigned long thread_saved_pc(struct thread_struct *t)
 }
 
 /* Do necessary setup to start up a newly executed thread. */
-extern __inline__ void start_thread(struct pt_regs *regs, unsigned long pc,
-				    unsigned long sp)
-{
-	regs->tstate = (regs->tstate & (TSTATE_CWP)) | TSTATE_IE;
-	regs->tpc = ((pc & (~3)) - 4);
-	regs->tnpc = regs->tpc + 4;
-	regs->y = 0;
-	__asm__ __volatile__("
-		stx		%%g0, [%0 + %2 + 0x00]
-		stx		%%g0, [%0 + %2 + 0x08]
-		stx		%%g0, [%0 + %2 + 0x10]
-		stx		%%g0, [%0 + %2 + 0x18]
-		stx		%%g0, [%0 + %2 + 0x20]
-		stx		%%g0, [%0 + %2 + 0x28]
-		stx		%%g0, [%0 + %2 + 0x30]
-		stx		%%g0, [%0 + %2 + 0x38]
-		stx		%%g0, [%0 + %2 + 0x40]
-		stx		%%g0, [%0 + %2 + 0x48]
-		stx		%%g0, [%0 + %2 + 0x50]
-		stx		%%g0, [%0 + %2 + 0x58]
-		stx		%%g0, [%0 + %2 + 0x60]
-		stx		%%g0, [%0 + %2 + 0x68]
-		stx		%1,   [%0 + %2 + 0x70]
-		stx		%%g0, [%0 + %2 + 0x78]
-		" : : "r" (regs), "r" (sp - REGWIN_SZ),
-		      "i" ((const unsigned long)(&((struct pt_regs *)0)->u_regs[0])));
-}
+#define start_thread(regs, pc, sp) \
+do { \
+	regs->tstate = (regs->tstate & (TSTATE_CWP)) | TSTATE_IE; \
+	regs->tpc = ((pc & (~3)) - 4); \
+	regs->tnpc = regs->tpc + 4; \
+	regs->y = 0; \
+	__asm__ __volatile__( \
+	"stx		%%g0, [%0 + %2 + 0x00]\n\t" \
+	"stx		%%g0, [%0 + %2 + 0x08]\n\t" \
+	"stx		%%g0, [%0 + %2 + 0x10]\n\t" \
+	"stx		%%g0, [%0 + %2 + 0x18]\n\t" \
+	"stx		%%g0, [%0 + %2 + 0x20]\n\t" \
+	"stx		%%g0, [%0 + %2 + 0x28]\n\t" \
+	"stx		%%g0, [%0 + %2 + 0x30]\n\t" \
+	"stx		%%g0, [%0 + %2 + 0x38]\n\t" \
+	"stx		%%g0, [%0 + %2 + 0x40]\n\t" \
+	"stx		%%g0, [%0 + %2 + 0x48]\n\t" \
+	"stx		%%g0, [%0 + %2 + 0x50]\n\t" \
+	"stx		%%g0, [%0 + %2 + 0x58]\n\t" \
+	"stx		%%g0, [%0 + %2 + 0x60]\n\t" \
+	"stx		%%g0, [%0 + %2 + 0x68]\n\t" \
+	"stx		%1,   [%0 + %2 + 0x70]\n\t" \
+	"stx		%%g0, [%0 + %2 + 0x78]\n\t" \
+	: \
+	: "r" (regs), "r" (sp - REGWIN_SZ), \
+	  "i" ((const unsigned long)(&((struct pt_regs *)0)->u_regs[0]))); \
+} while(0)
 
-extern __inline__ void start_thread32(struct pt_regs *regs, unsigned long pc,
-				      unsigned long sp)
-{
-	register unsigned int zero asm("g1");
-
-	pc &= 0x00000000ffffffffUL;
-	sp &= 0x00000000ffffffffUL;
-
-	regs->tstate = (regs->tstate & (TSTATE_CWP)) | (TSTATE_IE | TSTATE_AM);
-	regs->tpc = ((pc & (~3)) - 4);
-	regs->tnpc = regs->tpc + 4;
-	regs->y = 0;
-	current->tss.flags |= SPARC_FLAG_32BIT;
-	zero = 0;
-	__asm__ __volatile__("
-		stx		%%g0, [%0 + %2 + 0x00]
-		stx		%%g0, [%0 + %2 + 0x08]
-		stx		%%g0, [%0 + %2 + 0x10]
-		stx		%%g0, [%0 + %2 + 0x18]
-		stx		%%g0, [%0 + %2 + 0x20]
-		stx		%%g0, [%0 + %2 + 0x28]
-		stx		%%g0, [%0 + %2 + 0x30]
-		stx		%%g0, [%0 + %2 + 0x38]
-		stx		%%g0, [%0 + %2 + 0x40]
-		stx		%%g0, [%0 + %2 + 0x48]
-		stx		%%g0, [%0 + %2 + 0x50]
-		stx		%%g0, [%0 + %2 + 0x58]
-		stx		%%g0, [%0 + %2 + 0x60]
-		stx		%%g0, [%0 + %2 + 0x68]
-		stx		%1,   [%0 + %2 + 0x70]
-		stx		%%g0, [%0 + %2 + 0x78]
-		" : : "r" (regs), "r" (sp - REGWIN32_SZ),
-		      "i" ((const unsigned long)(&((struct pt_regs *)0)->u_regs[0])),
-		      "r" (zero));
-}
+#define start_thread32(regs, pc, sp) \
+do { \
+	register unsigned int zero asm("g1"); \
+\
+	pc &= 0x00000000ffffffffUL; \
+	sp &= 0x00000000ffffffffUL; \
+\
+	regs->tstate = (regs->tstate & (TSTATE_CWP)) | (TSTATE_IE | TSTATE_AM); \
+	regs->tpc = ((pc & (~3)) - 4); \
+	regs->tnpc = regs->tpc + 4; \
+	regs->y = 0; \
+	current->tss.flags |= SPARC_FLAG_32BIT; \
+	zero = 0; \
+	__asm__ __volatile__( \
+	"stx		%%g0, [%0 + %2 + 0x00]\n\t" \
+	"stx		%%g0, [%0 + %2 + 0x08]\n\t" \
+	"stx		%%g0, [%0 + %2 + 0x10]\n\t" \
+	"stx		%%g0, [%0 + %2 + 0x18]\n\t" \
+	"stx		%%g0, [%0 + %2 + 0x20]\n\t" \
+	"stx		%%g0, [%0 + %2 + 0x28]\n\t" \
+	"stx		%%g0, [%0 + %2 + 0x30]\n\t" \
+	"stx		%%g0, [%0 + %2 + 0x38]\n\t" \
+	"stx		%%g0, [%0 + %2 + 0x40]\n\t" \
+	"stx		%%g0, [%0 + %2 + 0x48]\n\t" \
+	"stx		%%g0, [%0 + %2 + 0x50]\n\t" \
+	"stx		%%g0, [%0 + %2 + 0x58]\n\t" \
+	"stx		%%g0, [%0 + %2 + 0x60]\n\t" \
+	"stx		%%g0, [%0 + %2 + 0x68]\n\t" \
+	"stx		%1,   [%0 + %2 + 0x70]\n\t" \
+	"stx		%%g0, [%0 + %2 + 0x78]\n\t" \
+	: \
+	: "r" (regs), "r" (sp - REGWIN32_SZ), \
+	  "i" ((const unsigned long)(&((struct pt_regs *)0)->u_regs[0])), \
+	  "r" (zero)); \
+} while(0)
 
 /* Free all resources held by a thread. */
 #define release_thread(tsk)		do { } while(0)

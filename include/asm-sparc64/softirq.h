@@ -6,6 +6,8 @@
 #ifndef __SPARC64_SOFTIRQ_H
 #define __SPARC64_SOFTIRQ_H
 
+#include <asm/hardirq.h>
+
 /*
  * Software interrupts..
  */
