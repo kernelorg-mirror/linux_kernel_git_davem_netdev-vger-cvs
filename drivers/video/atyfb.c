@@ -1,4 +1,4 @@
-/*  $Id: atyfb.c,v 1.95 1998/12/31 09:03:53 geert Exp $
+/*  $Id: atyfb.c,v 1.96 1999/01/02 16:47:42 davem Exp $
  *  linux/drivers/video/atyfb.c -- Frame buffer device for ATI Mach64
  *
  *	Copyright (C) 1997-1998  Geert Uytterhoeven
@@ -1717,8 +1717,8 @@ static void atyfb_set_par(const struct atyfb_par *par,
 		break;
 	}
 	aty_set_pll_gx(info, &par->pll.gx);
-	aty_st_le32(BUS_CNTL, 0x890e20f1, info);
-	aty_st_le32(DAC_CNTL, 0x47052100, info);
+	aty_st_le32(BUS_CNTL, 0x590e10ff, info);
+	aty_st_le32(DAC_CNTL, 0x47012100, info);
 
 	/* Don't forget MEM_CNTL */
 	i = aty_ld_le32(MEM_CNTL, info) & 0xf0ffffff;
