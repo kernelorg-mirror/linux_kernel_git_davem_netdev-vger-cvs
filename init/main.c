@@ -54,8 +54,6 @@
 #error sorry, your GCC is too old. It builds incorrect kernels.
 #endif
 
-#include <asm/oplib.h>
-
 extern char _stext, _etext;
 extern char *linux_banner;
 
