@@ -1,4 +1,4 @@
-/* $Id: promcon.c,v 1.1 1998/07/09 17:56:27 jj Exp $
+/* $Id: promcon.c,v 1.2 1998/07/12 19:58:41 ecd Exp $
  * Console driver utilizing PROM sun terminal emulation
  *
  * Copyright (C) 1998  Eddie C. Dost  (ecd@skynet.be)
@@ -16,6 +16,7 @@
 #include <linux/delay.h>
 #include <linux/console.h>
 #include <linux/console_struct.h>
+#include <linux/selection.h>
 #include <linux/fb.h>
 
 #include <asm/oplib.h>
@@ -162,6 +163,9 @@ promcon_putcs(struct vc_data *conp, const unsigned short *s,
 	unsigned char save;
 	int i, last = 0;
 
+	if (console_blanked)
+		return;
+	
 	if (count <= 0)
 		return;
 
@@ -244,6 +248,10 @@ static void
 promcon_putc(struct vc_data *conp, int c, int y, int x)
 {
 	unsigned short s = c;
+
+	if (console_blanked)
+		return;
+	
 	promcon_putcs(conp, &s, 1, y, x);
 }
 
@@ -252,6 +260,9 @@ promcon_clear(struct vc_data *conp, int sy, int sx, int height, int width)
 {
 	unsigned char buf[256], *b = buf;
 	int i, j;
+
+	if (console_blanked)
+		return;
 	
 	b += promcon_start(conp, b);
 
@@ -319,6 +330,9 @@ promcon_bmove(struct vc_data *conp, int sy, int sx, int dy, int dx,
 {
 	char buf[256], *b = buf;
 
+	if (console_blanked)
+		return;
+	
 	b += promcon_start(conp, b);
 	if (sy == dy && height == 1) {
 		if (dx > sx && dx + width == conp->vc_cols)
@@ -393,6 +407,9 @@ promcon_scroll(struct vc_data *conp, int t, int b, int dir, int count)
 	unsigned short *s;
 	int i;
 
+	if (console_blanked)
+		return 0;
+	
 	p += promcon_start(conp, p);
 
 	switch (dir) {
