@@ -1,4 +1,4 @@
-/* $Id: cgthree.c,v 1.3 1996-08-04 11:36:48 ecd Exp $
+/* $Id: cgthree.c,v 1.4 1996-08-07 19:16:16 ecd Exp $
  * cgtree.c: cg3 frame buffer driver
  *
  * Copyright (C) 1996 Miguel de Icaza (miguel@nuclecu.unam.mx)
@@ -34,8 +34,9 @@ cg3_loadcmap (fbinfo_t *fb, int index, int count)
 		bt->color_map = *i++;
 }
 
-/* The cg3 is presumed to emulate a cg4, I guess older programs will want that */
-/* addresses above 0x4000000 are for cg3, below that it's cg4 emulation          */
+/* The cg3 is presumed to emulate a cg4, I guess older programs will want that
+ * addresses above 0x4000000 are for cg3, below that it's cg4 emulation.
+ */
 static int
 cg3_mmap (struct inode *inode, struct file *file, struct vm_area_struct *vma,
 	  long base, fbinfo_t *fb)
@@ -100,7 +101,7 @@ cg3_setup (fbinfo_t *fb, int slot, uint cg3, int cg3_io)
 	
 	if (!fb->base){
 		fb->base=(uint) sparc_alloc_io ((void*) cg3+CG3_RAM, 0,
-                    fb->type.fb_size, "cg3_ram", cg3_io, 0);
+				    fb->type.fb_size, "cg3_ram", cg3_io, 0);
 	}
 }
 
