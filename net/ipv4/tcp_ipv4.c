@@ -5,7 +5,7 @@
  *
  *		Implementation of the Transmission Control Protocol(TCP).
  *
- * Version:	$Id: tcp_ipv4.c,v 1.89 1998-03-04 02:27:20 davem Exp $
+ * Version:	$Id: tcp_ipv4.c,v 1.90 1998-03-06 00:09:19 davem Exp $
  *
  *		IPv4 specific functions
  *
@@ -311,7 +311,7 @@ static struct sock *tcp_v4_lookup_listener(u32 daddr, unsigned short hnum, int d
 }
 
 /* Until this is verified... -DaveM */
-#define USE_QUICKSYNS
+/* #define USE_QUICKSYNS */
 
 /* Sockets in TCP_CLOSE state are _always_ taken out of the hash, so
  * we need not check it for TCP lookups anymore, thanks Alexey. -DaveM
@@ -1268,7 +1268,7 @@ struct sock * tcp_v4_syn_recv_sock(struct sock *sk, struct sk_buff *skb,
 	if (sk->ack_backlog > sk->max_ack_backlog)
 		goto exit; /* head drop */
 #endif
-	newsk = sk_alloc(AF_INET, GFP_ATOMIC);
+	newsk = sk_alloc(AF_INET, GFP_ATOMIC, 0);
 	if (!newsk) 
 		goto exit;
 #ifdef NEW_LISTEN
