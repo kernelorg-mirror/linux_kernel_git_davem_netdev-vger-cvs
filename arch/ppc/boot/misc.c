@@ -424,7 +424,7 @@ decompress_kernel(unsigned long load_addr, int num_words, unsigned long cksum, R
 		initrd_start = PAGE_ALIGN(-PAGE_SIZE+(unsigned long)end_avail-INITRD_SIZE);
 		initrd_end = initrd_start + INITRD_SIZE;
 		end_avail = (char *)initrd_start;
-		puts("Moved initrd to:  "); puthex(initrd_start);
+		puts("relocated to:  "); puthex(initrd_start);
 		puts(" "); puthex(initrd_end); puts("\n");
 	}
 	
