@@ -268,7 +268,7 @@ static void rw_intr (Scsi_Cmnd *SCpnt)
     int good_sectors = (result == 0 ? this_count : 0);
     int block_sectors = 1;
 
-    sd_devname(MINOR(SCpnt->request.rq_dev) >> 4, nbuff);
+    sd_devname(MINOR(SCpnt->request.rq_dev), nbuff);
 
     SCSI_LOG_HLCOMPLETE(1,printk("%s : rw_intr(%d, %x [%x %x])\n", nbuff,
 	   SCpnt->host->host_no, 
@@ -1112,7 +1112,7 @@ static int sd_init_onedisk(int i)
     /*
      * Get the name of the disk, in case we need to log it somewhere.
      */
-    sd_devname(i, nbuff);
+    sd_devname(i << 4, nbuff);
 
     /*
      * If the device is offline, don't try and read capacity or any of the other
@@ -1532,7 +1532,7 @@ static int sd_detect(Scsi_Device * SDp){
     char nbuff[6];
     if(SDp->type != TYPE_DISK && SDp->type != TYPE_MOD) return 0;
 
-    sd_devname(sd_template.dev_noticed++, nbuff);
+    sd_devname(sd_template.dev_noticed++ << 4, nbuff);
     printk("Detected scsi %sdisk %s at scsi%d, channel %d, id %d, lun %d\n",
            SDp->removable ? "removable " : "",
 	   nbuff,
