@@ -1,4 +1,4 @@
-/* $Id: hypersparc.S,v 1.6 1997-05-03 02:02:00 davem Exp $
+/* $Id: hypersparc.S,v 1.7 1997-05-03 05:09:12 davem Exp $
  * hypersparc.S: High speed Hypersparc mmu/cache operations.
  *
  * Copyright (C) 1997 David S. Miller (davem@caip.rutgers.edu)
@@ -224,9 +224,9 @@ hypersparc_flush_cache_page_out:
 	 nop
 
 hypersparc_flush_sig_insns:
-	flush	%o2
+	flush	%o1
 	retl
-	 flush	%o2 + 4
+	 flush	%o1 + 4
 
 	/* HyperSparc is copy-back. */
 hypersparc_flush_page_to_ram:
