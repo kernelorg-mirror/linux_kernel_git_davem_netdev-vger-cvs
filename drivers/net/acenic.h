@@ -1,14 +1,9 @@
 #ifndef _ACENIC_H_
 #define _ACENIC_H_
 
-/* Use TX ring based in host memory. This avoids PIO stalling
- * cpu, but results in more bus traffic per packet and increase
- * of latency by up to 1 usec (sigh, alteon firmware is slooow).
- * With normal traffic the profit overweights.
- */
-#define USE_HOST_TX_RING 1
 
-/* Generate TX index update each time, when TX ring is closed.
+/*
+ * Generate TX index update each time, when TX ring is closed.
  * Normally, this is not useful, because results in more dma (and irqs
  * without TX_COAL_INTS_ONLY).
  */
@@ -17,6 +12,7 @@
 #ifndef MAX_SKB_FRAGS
 #define MAX_SKB_FRAGS 0
 #endif
+
 
 /*
  * Addressing:
@@ -442,6 +438,10 @@ struct cmd {
 /*
  * TX ring
  */
+#define TX_RING_ENTRIES	256	
+#define TX_RING_SIZE	(TX_RING_ENTRIES * sizeof(struct tx_desc))
+#define TX_RING_BASE	0x3800
+
 struct tx_desc{
         aceaddr	addr;
 	u32	flagsize; 
@@ -465,14 +465,6 @@ struct tx_desc{
 	u32	vlanres;
 };
 
-/*
- * TX ring size can be 128, 256 or 512.
- * (any other value will result in a crash.)
- */
-#define TX_RING_ENTRIES	128
-#define TX_RING_SIZE	(TX_RING_ENTRIES * sizeof(struct tx_desc))
-#define TX_RING_END 0x4000
-#define TX_RING_BASE (TX_RING_END - sizeof(struct tx_desc)*TX_RING_ENTRIES)
 
 #define RX_STD_RING_ENTRIES	512
 #define RX_STD_RING_SIZE	(RX_STD_RING_ENTRIES * sizeof(struct rx_desc))
@@ -679,9 +671,7 @@ struct ace_private
 
 	volatile u32		*evt_prd, *rx_ret_prd, *tx_csm;
 
-#ifdef USE_HOST_TX_RING
 	dma_addr_t		tx_ring_dma;	/* 32/64 bit */
-#endif
 	dma_addr_t		rx_ring_base_dma;
 	dma_addr_t		evt_ring_dma;
 	dma_addr_t		evt_prd_dma, rx_ret_prd_dma, tx_csm_dma;
@@ -702,16 +692,21 @@ struct ace_private
 	struct net_device_stats stats;
 };
 
+
 #define TX_RESERVED	MAX_SKB_FRAGS
 
 static inline int tx_space (u32 csm, u32 prd)
 {
-	return (csm - prd - 1) & (TX_RING_ENTRIES-1);
+	return (csm - prd - 1) & (TX_RING_ENTRIES - 1);
 }
 
-#define tx_free(ap) tx_space((ap)->tx_ret_csm, (ap)->tx_prd)
+#define tx_free(ap) 		tx_space((ap)->tx_ret_csm, (ap)->tx_prd)
 
-#define tx_ring_full(csm, prd) (tx_space(csm, prd) <= TX_RESERVED)
+#if MAX_SKB_FRAGS
+#define tx_ring_full(csm, prd)	(tx_space(csm, prd) <= TX_RESERVED)
+#else
+#define tx_ring_full		0
+#endif
 
 
 static inline void set_aceaddr(aceaddr *aa, dma_addr_t addr)
@@ -778,9 +773,6 @@ static void ace_tasklet(unsigned long dev);
 static void ace_dump_trace(struct ace_private *ap);
 static void ace_set_multicast_list(struct net_device *dev);
 static int ace_change_mtu(struct net_device *dev, int new_mtu);
-#ifdef SKB_RECYCLE
-extern int ace_recycle(struct sk_buff *skb);
-#endif
 static int ace_ioctl(struct net_device *dev, struct ifreq *ifr, int cmd);
 static int ace_set_mac_addr(struct net_device *dev, void *p);
 static void ace_set_rxtx_parms(struct net_device *dev, int jumbo);
