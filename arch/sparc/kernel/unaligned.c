@@ -1,4 +1,4 @@
-/* $Id: unaligned.c,v 1.2 1996-09-14 07:06:09 davem Exp $
+/* $Id: unaligned.c,v 1.3 1996-09-15 00:04:55 davem Exp $
  * unaligned.c: Unaligned load/store trap handling with special
  *              cases for the kernel to do them more quickly.
  *
@@ -12,6 +12,8 @@
 #include <asm/processor.h>
 #include <asm/system.h>
 
+/* #define DEBUG_MNA */
+
 extern void die_if_kernel(char *, struct pt_regs *);
 
 enum direction {
@@ -22,6 +24,12 @@ enum direction {
 	fpstore,
 	invalid,
 };
+
+#ifdef DEBUG_MNA
+static char *dirstrings[] = {
+  "load", "store", "both", "fpload", "fpstore", "invalid"
+};
+#endif
 
 static inline enum direction decode_direction(unsigned int insn)
 {
@@ -89,7 +97,7 @@ static inline int sign_extend_halfword(int hword)
 	return hword << 16 >> 16;
 }
 
-static inline int sign_extend_imm12(int imm)
+static inline int sign_extend_imm13(int imm)
 {
 	return imm << 19 >> 19;
 }
@@ -99,7 +107,7 @@ static inline unsigned long fetch_reg(unsigned int reg, struct pt_regs *regs)
 	struct reg_window *win;
 
 	if(reg < 16)
-		return regs->u_regs[reg];
+		return (!reg ? 0 : regs->u_regs[reg]);
 
 	/* Ho hum, the slightly complicated case. */
 	win = (struct reg_window *) regs->u_regs[UREG_FP];
@@ -122,11 +130,11 @@ static inline unsigned long compute_effective_address(struct pt_regs *regs,
 	unsigned int rs1 = (insn >> 14) & 0x1f;
 	unsigned int rs2 = insn & 0x1f;
 	unsigned int rd = (insn >> 25) & 0x1f;
-	unsigned int imm12 = (insn & 0x1fff);
+	unsigned int imm13 = (insn & 0x1fff);
 
 	if(insn & 0x2000) {
 		maybe_flush_windows(rs1, 0, rd);
-		return (fetch_reg(rs1, regs) + sign_extend_imm12(imm12));
+		return (fetch_reg(rs1, regs) + sign_extend_imm13(imm13));
 	} else {
 		maybe_flush_windows(rs1, rs2, rd);
 		return (fetch_reg(rs1, regs) + fetch_reg(rs2, regs));
@@ -248,6 +256,9 @@ asmlinkage void kernel_unaligned_trap(struct pt_regs *regs, unsigned int insn)
 	enum direction dir = decode_direction(insn);
 	int size = decode_access_size(insn);
 
+#ifdef DEBUG_MNA
+	printk("KMNA: pc=%08lx ", regs->pc);
+#endif
 	if(!ok_for_kernel(insn) || dir == both) {
 		printk("Unsupported unaligned load/store trap for kernel.\n");
 		panic("Wheee. Kernel does fpu/atomic unaligned load/store.");
@@ -255,6 +266,12 @@ asmlinkage void kernel_unaligned_trap(struct pt_regs *regs, unsigned int insn)
 	} else {
 		unsigned long addr = compute_effective_address(regs, insn);
 
+#ifdef DEBUG_MNA
+		printk("[dir=%s ", dirstrings[dir]);
+		printk("addr=%08lx ", addr);
+		printk("size=%d ", size);
+		printk("rd=%d]\n", ((insn >> 25) & 0x1f));
+#endif
 		switch(dir) {
 		case load:
 			do_integer_load(fetch_reg_addr(((insn>>25)&0x1f), regs),
