@@ -51,6 +51,7 @@
 #include <linux/init.h>
 #ifdef CONFIG_SERIAL_CONSOLE
 #include <linux/console.h>
+#include <linux/sysrq.h>
 #endif
 
 #include <asm/system.h>
@@ -493,6 +494,12 @@ static _INLINE_ void receive_chars(struct async_struct *info,
 			if (*status & UART_LSR_BI) {
 				*status &= ~(UART_LSR_FE | UART_LSR_PE);
 				icount->brk++;
+#ifdef CONFIG_MAGIC_SYSRQ
+				if (info->flags & ASYNC_SYSRQ) {
+					info->flags |= ASYNC_SYSRQ_STATE;
+					goto ignore_char;
+				}
+#endif
 			} else if (*status & UART_LSR_PE)
 				icount->parity++;
 			else if (*status & UART_LSR_FE)
@@ -537,6 +544,13 @@ static _INLINE_ void receive_chars(struct async_struct *info,
 				}
 			}
 		}
+#ifdef CONFIG_MAGIC_SYSRQ
+		if (info->flags & ASYNC_SYSRQ_STATE) {
+			info->flags &= ~ASYNC_SYSRQ_STATE;
+			handle_sysrq(ch, NULL, NULL, NULL);
+			goto ignore_char;
+		}
+#endif
 		tty->flip.flag_buf_ptr++;
 		tty->flip.char_buf_ptr++;
 		tty->flip.count++;
@@ -3625,6 +3639,12 @@ __initfunc(static int serial_console_setup(struct console *co, char *options))
 	 */
 	if (inb(ser->port + UART_LSR) == 0xff)
 		return -1;
+
+	/*
+	 *	Break should act at SysRq.
+	 */
+	ser->flags |= ASYNC_SYSRQ;
+
 	return 0;
 }
 
