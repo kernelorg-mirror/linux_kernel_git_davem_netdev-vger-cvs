@@ -1,4 +1,4 @@
-/* $Id: sab82532.c,v 1.35 1999-09-01 08:09:29 davem Exp $
+/* $Id: sab82532.c,v 1.36 1999-10-13 11:48:29 jj Exp $
  * sab82532.c: ASYNC Driver for the SIEMENS SAB82532 DUSCC.
  *
  * Copyright (C) 1997  Eddie C. Dost  (ecd@skynet.be)
@@ -251,6 +251,8 @@ static void sab82532_start(struct tty_struct *tty)
 static void batten_down_hatches(struct sab82532 *info)
 {
 	unsigned char saved_rfc, tmp;
+
+	if (!stop_a_enabled) return;
 
 	/* If we are doing kadb, we call the debugger
 	 * else we just drop into the boot monitor.
@@ -2153,7 +2155,7 @@ static void __init sab82532_kgdb_hook(int line)
 
 static inline void __init show_serial_version(void)
 {
-	char *revision = "$Revision: 1.35 $";
+	char *revision = "$Revision: 1.36 $";
 	char *version, *p;
 
 	version = strchr(revision, ' ');

@@ -1,4 +1,4 @@
-/* $Id: zs.c,v 1.47 1999-09-21 15:49:40 davem Exp $
+/* $Id: zs.c,v 1.48 1999-10-13 11:48:27 jj Exp $
  * zs.c: Zilog serial port driver for the Sparc.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -423,6 +423,8 @@ static void zs_start(struct tty_struct *tty)
  */
 void batten_down_hatches(void)
 {
+	if (!stop_a_enabled)
+		return;
 	/* If we are doing kadb, we call the debugger
 	 * else we just drop into the boot monitor.
 	 * Note that we must flush the user windows
@@ -1921,7 +1923,7 @@ int zs_open(struct tty_struct *tty, struct file * filp)
 
 static void show_serial_version(void)
 {
-	char *revision = "$Revision: 1.47 $";
+	char *revision = "$Revision: 1.48 $";
 	char *version, *p;
 
 	version = strchr(revision, ' ');

@@ -1,4 +1,4 @@
-/* $Id: esp.c,v 1.84 1999-09-21 14:38:24 davem Exp $
+/* $Id: esp.c,v 1.85 1999-10-13 11:48:35 jj Exp $
  * esp.c:  EnhancedScsiProcessor Sun SCSI driver code.
  *
  * Copyright (C) 1995, 1998 David S. Miller (davem@caip.rutgers.edu)
@@ -1300,7 +1300,7 @@ static int esp_host_info(struct esp *esp, char *ptr, off_t offset, int len)
 	info.pos	= 0;
 
 	copy_info(&info, "Sparc ESP Host Adapter:\n");
-	copy_info(&info, "\tPROM node\t\t%08lx\n", (unsigned long) esp->prom_node);
+	copy_info(&info, "\tPROM node\t\t%08x\n", (unsigned int) esp->prom_node);
 	copy_info(&info, "\tPROM name\t\t%s\n", esp->prom_name);
 	copy_info(&info, "\tESP Model\t\t");
 	switch (esp->erev) {

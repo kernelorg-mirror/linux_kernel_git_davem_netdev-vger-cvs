@@ -224,6 +224,13 @@ aic7xxx_proc_info ( char *buffer, char **start, off_t offset, int length,
   {
     size += sprintf(BLS, "    BIOS Memory Address: 0x%08x\n", p->bios_address);
   }
+#ifdef __sparc__
+  /* Doug: do you agree with this on all archs? */
+  if (p->chip & AHC_PCI)
+  {
+    size += sprintf(BLS, "                    PCI: bus %02x device %02x\n", p->pci_bus, p->pci_device_fn);
+  }
+#endif
   size += sprintf(BLS, " Adapter SEEPROM Config: %s\n",
           (p->flags & AHC_SEEPROM_FOUND) ? "SEEPROM found and used." :
          ((p->flags & AHC_USEDEFAULTS) ? "SEEPROM not found, using defaults." :

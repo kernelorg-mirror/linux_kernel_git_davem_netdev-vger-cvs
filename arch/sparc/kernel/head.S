@@ -1,4 +1,4 @@
-/* $Id: head.S,v 1.97 1999-08-14 03:51:10 anton Exp $
+/* $Id: head.S,v 1.98 1999-10-13 11:47:44 jj Exp $
  * head.S: The initial boot code for the Sparc port of Linux.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -77,6 +77,11 @@ sun4cdm_notsup:
 sun4e_notsup:
         .asciz  "Sparc-Linux sun4e support does not exist\n\n"
 	.align 4
+
+#ifndef CONFIG_SUNOS_EMUL
+#undef SUNOS_SYSCALL_TRAP
+#define SUNOS_SYSCALL_TRAP SUNOS_NO_SYSCALL_TRAP
+#endif
 
 	/* The Sparc trap table, bootloader gives us control at _start. */
 	.text
