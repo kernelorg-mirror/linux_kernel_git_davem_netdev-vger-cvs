@@ -5,7 +5,7 @@
  *	Authors:
  *	Pedro Roque		<roque@di.fc.ul.pt>	
  *
- *	$Id: ip6_output.c,v 1.32 2001-09-01 00:31:50 davem Exp $
+ *	$Id: ip6_output.c,v 1.33 2001-09-20 00:35:35 davem Exp $
  *
  *	Based on linux/net/ipv4/ip_output.c
  *
@@ -726,7 +726,7 @@ int ip6_forward(struct sk_buff *skb)
 	struct ipv6hdr *hdr = skb->nh.ipv6h;
 	struct inet6_skb_parm *opt =(struct inet6_skb_parm*)skb->cb;
 	
-	if (ipv6_devconf.forwarding == 0 && opt->srcrt == 0)
+	if (ipv6_devconf.forwarding == 0)
 		goto error;
 
 	skb->ip_summed = CHECKSUM_NONE;

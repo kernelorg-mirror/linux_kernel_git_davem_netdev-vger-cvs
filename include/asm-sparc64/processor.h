@@ -1,4 +1,4 @@
-/* $Id: processor.h,v 1.74 2001-09-11 02:20:23 kanoj Exp $
+/* $Id: processor.h,v 1.75 2001-09-20 00:35:34 davem Exp $
  * include/asm-sparc64/processor.h
  *
  * Copyright (C) 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -87,9 +87,6 @@ struct thread_struct {
 #define FAULT_CODE_DTLB		0x02	/* Miss happened in D-TLB		*/
 #define FAULT_CODE_ITLB		0x04	/* Miss happened in I-TLB		*/
 #define FAULT_CODE_WINFIXUP	0x08	/* Miss happened during spill/fill	*/
-
-#define INIT_MMAP { &init_mm, 0xfffff80000000000, 0xfffff80001000000, \
-		    NULL, PAGE_SHARED , VM_READ | VM_WRITE | VM_EXEC, 1, NULL, NULL }
 
 #define INIT_THREAD  {					\
 /* ksp, wstate, cwp, flags, current_ds, */ 		\
