@@ -90,6 +90,7 @@ aic7xxx_proc_info ( char *buffer, char **start, off_t offset, int length,
 #ifdef AIC7XXX_PROC_STATS
   struct aic7xxx_xferstats *sp;
   unsigned char target, lun;
+  int i;
 #endif
 
   HBAptr = NULL;

@@ -5974,6 +5974,10 @@ aic7xxx_detect(Scsi_Host_Template *template)
           /* Enable bus mastering since this thing must do DMA. */
           pci_read_config_word(pdev, PCI_COMMAND, &pci_command);
           pci_command |= PCI_COMMAND_MASTER;
+#ifdef __powerpc__
+          /* Enable I/O and memory-space access */
+          pci_command |= PCI_COMMAND_MEMORY | PCI_COMMAND_IO;
+#endif
           pci_write_config_word(pdev, PCI_COMMAND, pci_command);
         } else {
           printk(KERN_WARNING "aic7xxx: Unable to allocate device space.\n");
