@@ -422,7 +422,7 @@ __initfunc(unsigned long offb_init(unsigned long mem_start))
 	err = register_framebuffer(&info->info);
 	if (err < 0) {
 	    mem_start -= sizeof(struct fb_info_offb);
-	    continue;
+	    return mem_start;
 	}
 
 	for (i = 0; i < 16; i++) {
