@@ -441,9 +441,9 @@ static unsigned int do_compress(char *base, unsigned int offset, char const *nam
 		size -= input;
 		if (!is_zero (uncompressed, input)) {
 			compress(base + curr, &len, uncompressed, input);
-			uncompressed += input;
 			curr += len;
 		}
+		uncompressed += input;
 
 		if (len > blksize*2) {
 			/* (I don't think this can happen with zlib.) */

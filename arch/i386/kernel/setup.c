@@ -1361,6 +1361,28 @@ static struct cpu_model_info cpu_models[] __initdata = {
 	    NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL }},
 };
 
+/*
+ *	Detect a NexGen CPU running without BIOS hypercode new enough
+ *	to have CPUID. (Thanks to Herbert Oppmann)
+ */
+ 
+static int deep_magic_nexgen_probe(void)
+{
+	int ret;
+	
+	__asm__ __volatile__ (
+		"	movw	$0x5555, %%ax\n"
+		"	xorw	%%dx,%%dx\n"
+		"	movw	$2, %%cx\n"
+		"	divw	%%cx\n"
+		"	movl	$0, %%eax\n"
+		"	jnz	1f\n"
+		"	movl	$1, %%eax\n"
+		"1:\n" 
+		: "=a" (ret) : : "cx", "dx" );
+	return  ret;
+}
+
 void __init identify_cpu(struct cpuinfo_x86 *c)
 {
 	int i=0;
@@ -1376,7 +1398,15 @@ void __init identify_cpu(struct cpuinfo_x86 *c)
 
 		case X86_VENDOR_UNKNOWN:
 			if (c->cpuid_level < 0)
+			{
+				/* It may be a nexgen with cpuid disabled.. */
+				if(deep_magic_nexgen_probe())
+				{
+					strcpy(c->x86_model_id, "Nx586");
+					c->x86_vendor = X86_VENDOR_NEXGEN;
+				}
 				return;
+			}
 			break;
 
 		case X86_VENDOR_CYRIX:

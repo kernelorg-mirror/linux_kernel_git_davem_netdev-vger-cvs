@@ -2010,13 +2010,8 @@ int i2o_activate_controller(struct i2o_controller *iop)
 	    iop->status_block->iop_state == ADAPTER_STATE_HOLD ||
 	    iop->status_block->iop_state == ADAPTER_STATE_FAILED)
 	{
-		u32 m[MSG_FRAME_SIZE];
 		dprintk(KERN_INFO "%s: Already running, trying to reset...\n",
 			iop->name);
-
-		i2o_init_outbound_q(iop);
-		I2O_REPLY_WRITE32(iop,virt_to_bus(m));
-
 		if (i2o_reset_controller(iop) < 0)
 			return -1;
 	}

@@ -43,7 +43,7 @@
 #include <asm/unaligned.h>
 
 extern asmlinkage int sys_sched_yield(void);
-extern asmlinkage int sys_setsid(void);
+extern asmlinkage long sys_setsid(void);
 
 #define MAJOR_NR MD_MAJOR
 #define MD_DRIVER
@@ -327,11 +327,13 @@ char * partition_name (kdev_t dev)
 	 * ok, add this new device name to the list
 	 */
 	hd = find_gendisk (dev);
-
-	if (!hd)
-		sprintf (dname->name, "[dev %s]", kdevname(dev));
-	else
-		disk_name (hd, MINOR(dev), dname->name);
+	dname->name = NULL;
+	if (hd)
+		dname->name = disk_name (hd, MINOR(dev), dname->namebuf);
+	if (!dname->name) {
+		sprintf (dname->namebuf, "[dev %s]", kdevname(dev));
+		dname->name = dname->namebuf;
+	}
 
 	dname->dev = dev;
 	MD_INIT_LIST_HEAD(&dname->list);
@@ -1010,7 +1012,7 @@ static int write_disk_sb(mdk_rdev_t * rdev)
 skip:
 	return 0;
 }
-#undef GETBLK_FAILED KERN_ERR
+#undef GETBLK_FAILED 
 
 static void set_this_disk(mddev_t *mddev, mdk_rdev_t *rdev)
 {
@@ -1838,9 +1840,9 @@ static int do_md_stop (mddev_t * mddev, int ro)
 	 * Free resources if final stop
 	 */
 	if (!ro) {
+		printk (KERN_INFO "md%d stopped.\n", mdidx(mddev));
 		free_mddev(mddev);
 
-		printk (KERN_INFO "md%d stopped.\n", mdidx(mddev));
 	} else
 		printk (KERN_INFO
 			"md%d switched to read-only mode.\n", mdidx(mddev));
@@ -3359,7 +3361,6 @@ repeat:
 		} else
 			current->priority = 40;
 	}
-	wait_event(mddev->recovery_wait, atomic_read(&mddev->recovery_active)==0);
 	fsync_dev(read_disk);
 	printk(KERN_INFO "md: md%d: sync done.\n",mdidx(mddev));
 	err = 0;
@@ -3367,6 +3368,7 @@ repeat:
 	 * this also signals 'finished resyncing' to md_stop
 	 */
 out:
+	wait_event(mddev->recovery_wait, atomic_read(&mddev->recovery_active)==0);
 	up(&mddev->resync_sem);
 out_nolock:
 	mddev->curr_resync = 0;

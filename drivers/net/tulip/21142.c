@@ -15,7 +15,7 @@
 
 #include "tulip.h"
 #include <linux/pci.h>
-#include <asm/delay.h>
+#include <linux/delay.h>
 
 
 static u16 t21142_csr13[] = { 0x0001, 0x0009, 0x0009, 0x0000, 0x0001, };

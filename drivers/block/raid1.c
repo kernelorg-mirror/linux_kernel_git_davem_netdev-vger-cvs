@@ -908,6 +908,7 @@ static void raid1d (void *data)
 					if (mbh) {
 						q = blk_get_queue(mbh->b_rdev);
 						generic_make_request(q, WRITE, mbh);
+						drive_stat_acct(mbh->b_rdev, WRITE, -bh->b_size/512, 0);
 					}
 				}
 			} else {

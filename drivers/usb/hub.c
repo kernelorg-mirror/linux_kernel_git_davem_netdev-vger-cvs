@@ -419,11 +419,21 @@ static void usb_hub_port_connect_change(struct usb_device *hub, int port)
 	usb_connect(usb);
 
 	/* Run it through the hoops (find a driver, etc) */
-	if (usb_new_device(usb)) {
-		usb_disconnect(&hub->children[port]);
-		/* Woops, disable the port */
-		dbg("hub: disabling port %d", port + 1);
-		usb_clear_port_feature(hub, port + 1, USB_PORT_FEAT_ENABLE);
+	ret = usb_new_device(usb);
+	if (ret) {
+		/* Try resetting the device. Windows does this and it */
+		/*  gets some devices working correctly */
+		usb_set_port_feature(hub, port + 1, USB_PORT_FEAT_RESET);
+
+		ret = usb_new_device(usb);
+		if (ret) {
+			usb_disconnect(&hub->children[port]);
+
+			/* Woops, disable the port */
+			dbg("hub: disabling port %d", port + 1);
+			usb_clear_port_feature(hub, port + 1,
+				USB_PORT_FEAT_ENABLE);
+		}
 	}
 }
 

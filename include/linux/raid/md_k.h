@@ -337,7 +337,8 @@ typedef struct mdk_thread_s {
 typedef struct dev_name_s {
 	struct md_list_head list;
 	kdev_t dev;
-	char name [MAX_DISKNAME_LEN];
+	char namebuf [MAX_DISKNAME_LEN];
+	char *name;
 } dev_name_t;
 
 

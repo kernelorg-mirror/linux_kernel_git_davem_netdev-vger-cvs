@@ -28,6 +28,8 @@
  *	1.04	06 June 2000, Simon Trimmer <simon@veritas.com>
  *		Added misc device support (now uses both devfs and misc).
  *		Added MICROCODE_IOCFREE ioctl to clear memory.
+ *	1.05	09 June 2000, Simon Trimmer <simon@veritas.com>
+ *		Messages for error cases (non intel & no suitable microcode).
  */
 
 #include <linux/init.h>
@@ -43,7 +45,7 @@
 #include <asm/uaccess.h>
 #include <asm/processor.h>
 
-#define MICROCODE_VERSION 	"1.04"
+#define MICROCODE_VERSION 	"1.05"
 
 MODULE_DESCRIPTION("Intel CPU (P6) microcode update driver");
 MODULE_AUTHOR("Tigran Aivazian <tigran@veritas.com>");
@@ -183,12 +185,14 @@ static void do_update_one(void *arg)
 	struct cpuinfo_x86 *c = cpu_data + cpu_num;
 	struct update_req *req = (struct update_req *)arg + cpu_num;
 	unsigned int pf = 0, val[2], rev, sig;
-	int i;
+	int i,found=0;
 
 	req->err = 1; /* be pessimistic */
 
-	if (c->x86_vendor != X86_VENDOR_INTEL || c->x86 < 6)
+	if (c->x86_vendor != X86_VENDOR_INTEL || c->x86 < 6){
+		printk(KERN_ERR "microcode: CPU%d not an Intel P6\n", cpu_num );
 		return;
+	}
 
 	sig = c->x86_mask + (c->x86_model<<4) + (c->x86<<8);
 
@@ -201,6 +205,8 @@ static void do_update_one(void *arg)
 	for (i=0; i<microcode_num; i++)
 		if (microcode[i].sig == sig && microcode[i].pf == pf &&
 		    microcode[i].ldrver == 1 && microcode[i].hdrver == 1) {
+
+			found=1;
 
 			rdmsr(0x8B, val[0], rev);
 			if (microcode[i].rev <= rev) {
@@ -232,6 +238,9 @@ static void do_update_one(void *arg)
 			}
 			break;
 		}
+
+	if(!found)
+		printk(KERN_ERR "microcode: found no data for CPU%d (sig=%x, pflags=%d)\n", cpu_num, sig, pf);
 }
 
 static ssize_t microcode_read(struct file *file, char *buf, size_t len, loff_t *ppos)
