@@ -87,14 +87,8 @@ prep_get_cpuinfo(char *buffer)
 #endif
   
 	len = sprintf(buffer,
-		      "upgrade\t\t: %s\n"
-		      "bus clock\t: %ldMHz\n"
 		      "machine\t\t: %s (sn %s)\n"
 		      "pci map\t\t: %s\n",
-		      (inb(IBM_EQUIP_PRESENT) & 2) ? "not upgrade" : "upgrade",
-		      (res.VitalProductData.ProcessorBusHz > 1024) ?
-		      res.VitalProductData.ProcessorBusHz>>20 :
-		      res.VitalProductData.ProcessorBusHz,
 		      res.VitalProductData.PrintableModel,
 		      res.VitalProductData.Serial,
 		      Motherboard_map_name

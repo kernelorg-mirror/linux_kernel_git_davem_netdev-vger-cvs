@@ -1,5 +1,5 @@
 /*
- * $Id: setup.c,v 1.34 1997/10/14 02:28:13 paulus Exp $
+ * $Id: setup.c,v 1.35 1997/10/17 07:38:21 cort Exp $
  * Common prep/pmac/chrp boot and setup code.
  */
 
@@ -268,36 +268,52 @@ identify_machine(unsigned long r3, unsigned long r4, unsigned long r5,
 
 	asm("mfspr %0,25\n\t" :"=r" (boot_sdr1));
 
-#ifndef CONFIG_MACH_SPECIFIC
 	/* 
 	 * if we have a sdr1 then we have openfirmware 
-	 * and can ask it what machine we are (chrp/pmac).
-	 * otherwise we're prep. -- Cort
+	 * and can ask it what machine we are (chrp/pmac/prep).
+	 * otherwise we're definitely prep. -- Cort
 	 */
 	if ( !boot_sdr1 )
 	{
+		/* we know for certain we're prep if no of */
+		printk("PReP: No openfirmware\n");
+#ifndef CONFIG_MACH_SPECIFIC
 		_machine = _MACH_prep;
+#endif /* CONFIG_MACH_SPECIFIC */
+		/* make a copy of residual data */
+		if ( r3 )
+			memcpy((void *)&res,(void *)(r3+KERNELBASE),sizeof(RESIDUAL));
 	}
 	else
 	{
 		/*
 		 * should init prom here, then ask the openfirmware
-		 * what machine we are. -- Cort
+		 * what machine we are (prep/chrp/pmac). -- Cort
 		 */
+#ifndef CONFIG_PREP		
 		prom_init( (char *)r3, (int)r4, (void(*)(void *))r5);
+#endif /* CONFIG_PREP */
+		
+#ifndef CONFIG_MACH_SPECIFIC
 #ifdef CONFIG_CHRP		
 		_machine = _MACH_chrp;
 #endif /* CONFIG_CHRP */
+#endif /* CONFIG_MACH_SPECIFIC */
+		
+#ifndef CONFIG_MACH_SPECIFIC
 #ifdef CONFIG_PMAC		
 		_machine = _MACH_Pmac;
 #endif /* CONFIG_PMAC */
-	}
-#else /* CONFIG_MACH_SPECIFIC */
-#if defined(CONFIG_PMAC) || defined(CONFIG_CHRP)
-	prom_init( (char *)r3, (int)r4, (void(*)(void *))r5);
-#endif /* CONFIG_PMAC or CONFIG_CHRP */
 #endif /* CONFIG_MACH_SPECIFIC */
-	
+
+#ifdef CONFIG_PREP
+		printk("PReP: openfirmware detected\n");
+#ifndef CONFIG_MACH_SPECIFIC
+		_machine = _MACH_Prep;
+#endif /* CONFIG_MACH_SPECIFIC */
+#endif /* CONFIG_PREP */
+		
+	}
 
 	/* so that pmac/chrp can use pci to find its console -- Cort */
 	setup_pci_ptrs();
@@ -323,9 +339,6 @@ identify_machine(unsigned long r3, unsigned long r4, unsigned long r5,
 		DMA_MODE_READ = 0x44;
 		DMA_MODE_WRITE = 0x48;
 #endif /* ! CONFIG_MACH_SPECIFIC */
-		/* make a copy of residual data */
-		if ( r3 )
-			memcpy( (void *)&res,(void *)(r3+KERNELBASE), sizeof(RESIDUAL) );
 		/* figure out what kind of prep workstation we are */
 		if ( res.ResidualLength != 0 )
 			_prep_type = res.VitalProductData.FirmwareSupplier;
