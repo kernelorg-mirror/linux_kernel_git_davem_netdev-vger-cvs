@@ -1,5 +1,5 @@
 /*
- * $Id: idle.c,v 1.16 1998/01/31 19:44:54 cort Exp $
+ * $Id: idle.c,v 1.17 1998/02/04 00:16:39 cort Exp $
  *
  * Idle daemon for PowerPC.  Idle daemon will handle any action
  * that needs to be taken when the system becomes idle.
@@ -41,10 +41,6 @@ int idled(void *unused)
 {
 	int ret = -EPERM;
 
-#ifdef __SMP__	
-printk("SMP %d: in idle.  current = %s/%d [%p]\n",
-       current->processor,current->comm,current->pid,current);
-#endif /* __SMP__ */
 	for (;;)
 	{
 		__sti();

@@ -1,5 +1,5 @@
 /*
- * $Id: locks.c,v 1.9 1998/01/31 23:19:42 cort Exp $
+ * $Id: locks.c,v 1.10 1998/02/02 02:11:03 cort Exp $
  *
  * Locks for smp ppc 
  * 
@@ -194,7 +194,7 @@ void __lock_kernel(struct task_struct *task)
 		}
 	}
 	
-	klock_info.kernel_flag = 0xffffffff;
+	klock_info.kernel_flag = 0xff;
 	klock_info.akp = smp_processor_id();
 	/* my kernel mode! mine!!! */
 }

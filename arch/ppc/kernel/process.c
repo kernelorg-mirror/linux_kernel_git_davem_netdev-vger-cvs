@@ -204,11 +204,6 @@ switch_to(struct task_struct *prev, struct task_struct *new)
 	_enable_interrupts(s);
 }
 
-asmlinkage int sys_debug(long a, long b, long c, long d, long e, long f,struct pt_regs *regs)
-{
-	return 0;
-}
-
 void show_regs(struct pt_regs * regs)
 {
 	int i;

@@ -1,5 +1,5 @@
 /*
- * $Id: smp.c,v 1.11 1998/01/31 19:44:56 cort Exp $
+ * $Id: smp.c,v 1.12 1998/02/04 00:16:35 cort Exp $
  *
  * Smp support for ppc.
  *
@@ -41,7 +41,7 @@ volatile unsigned long cpu_callin_map[NR_CPUS] = {0,};
 volatile int cpu_logical_map[NR_CPUS];
 static unsigned char boot_cpu_id = 0;
 struct cpuinfo_PPC cpu_data[NR_CPUS];
-struct klock_info klock_info = { KLOCK_CLEAR, 0 };
+struct klock_info_struct klock_info = { KLOCK_CLEAR, 0 };
 volatile unsigned char active_kernel_processor = NO_PROC_ID;	/* Processor holding kernel spinlock		*/
 
 volatile unsigned long hash_table_lock;
@@ -150,7 +150,6 @@ void smp_callin(void)
 	
 	/* assume we're just the secondary processor for now */
 	cpu_callin_map[1] = 1;
-	dcbf(&cpu_callin_map[1]);
 	
 	current->mm->mmap->vm_page_prot = PAGE_SHARED;
 	current->mm->mmap->vm_start = PAGE_OFFSET;
