@@ -1751,13 +1751,13 @@ static int do_con_write(struct tty_struct * tty, int from_user,
 	himask = hi_font_mask;
 	charmask = himask ? 0x1ff : 0xff;
 
-	/* undraw cursor first */
-	if (IS_FG)
-		hide_cursor(currcons);
-
 	/* clear the selection */
 	if (currcons == sel_cons)
 		clear_selection();
+
+	/* undraw cursor first */
+	if (IS_FG)
+		hide_cursor(currcons);
 
 	disable_bh(CONSOLE_BH);
 	while (!tty->stopped && count) {
@@ -1889,7 +1889,7 @@ static int do_con_write(struct tty_struct * tty, int from_user,
 static void console_bh(void)
 {
 	if (want_console >= 0) {
-		if (want_console != fg_console) {
+		if (want_console != fg_console && vc_cons_allocated(want_console)) {
 			clear_selection();
 			hide_cursor(fg_console);
 			save_screen();
