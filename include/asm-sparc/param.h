@@ -5,7 +5,7 @@
 #define HZ 100
 #endif
 
-#define EXEC_PAGESIZE	4096
+#define EXEC_PAGESIZE	8192    /* Thanks for sun4's we carry baggage... */
 
 #ifndef NGROUPS
 #define NGROUPS		32
