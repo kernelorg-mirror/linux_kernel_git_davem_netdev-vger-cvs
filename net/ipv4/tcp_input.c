@@ -5,7 +5,7 @@
  *
  *		Implementation of the Transmission Control Protocol(TCP).
  *
- * Version:	$Id: tcp_input.c,v 1.109 1998-04-18 00:04:16 freitag Exp $
+ * Version:	$Id: tcp_input.c,v 1.110 1998-04-18 02:36:43 davem Exp $
  *
  * Authors:	Ross Biro, <bir7@leland.Stanford.Edu>
  *		Fred N. van Kempen, <waltje@uWalt.NL.Mugnet.ORG>
@@ -1622,8 +1622,9 @@ static void prune_queue(struct sock *sk)
 
 		/* Never remove packets that have been already acked */
 		if (before(TCP_SKB_CB(skb)->end_seq, tp->last_ack_sent+1)) {
-			printk(KERN_DEBUG "prune_queue: hit acked data c=%x,%x,%x\n",
-				tp->copied_seq, TCP_SKB_CB(skb)->end_seq, tp->last_ack_sent);
+			SOCK_DEBUG(sk, "prune_queue: hit acked data c=%x,%x,%x\n",
+				   tp->copied_seq, TCP_SKB_CB(skb)->end_seq,
+				   tp->last_ack_sent);
 			break; 
 		}
 		__skb_unlink(skb, skb->list);
