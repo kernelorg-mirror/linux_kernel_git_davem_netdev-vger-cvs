@@ -1,4 +1,4 @@
-/* $Id: VIScsumcopy.S,v 1.3 1998-03-29 06:40:39 davem Exp $
+/* $Id: VIScsumcopy.S,v 1.4 1998-04-01 08:29:52 davem Exp $
  * VIScsumcopy.S: High bandwidth IP checksumming with simultaneous
  *            copying utilizing the UltraSparc Visual Instruction Set.
  *
@@ -451,7 +451,7 @@ vis1s:	wr		%g2, ASI_BLK_XOR, %asi	/*  LSU		Group			*/
 	add		%src, 128 - 8, %src	/*  IEU0	Group			*/
 	ldda		[%src-128] %asi, %f0	/*  Load	Group			*/
 	ldda		[%src-64] %asi, %f16	/*  Load	Group			*/
-	membar		#Sync			/*  LSU		Group			*/
+	fmovd		%f0, %f58		/*  FPA		Group			*/
 	fmovd		%f48, %f0		/*  FPA		Group			*/
 	fcmpgt32	%f32, %f2, %x2		/*  FPM		Group			*/
 	faligndata	%f2, %f4, %f48		/*  FPA					*/
@@ -504,10 +504,10 @@ vis2s:	wr		%g2, ASI_BLK_XOR, %asi	/*  LSU		Group			*/
 	add		%src, 128 - 16, %src	/*  IEU0	Group			*/
 	ldda		[%src-128] %asi, %f0	/*  Load	Group			*/
 	ldda		[%src-64] %asi, %f16	/*  Load	Group			*/
-	membar		#Sync			/*  LSU		Group			*/
+	fmovd		%f0, %f56		/*  FPA		Group			*/
 	fmovd		%f48, %f0		/*  FPA		Group			*/	
 	sub		%dst, 64, %dst		/*  IEU0				*/
-	fzero		%f2			/*  FPA		Group			*/
+	fpsub32		%f2, %f2, %f2		/*  FPA		Group			*/
 	fcmpgt32	%f32, %f4, %x3		/*  FPM		Group			*/
 	faligndata	%f4, %f6, %f48		/*  FPA					*/
 	fcmpgt32	%f32, %f6, %x4		/*  FPM		Group			*/
@@ -554,11 +554,11 @@ vis3s:	wr		%g2, ASI_BLK_XOR, %asi	/*  LSU		Group			*/
 	add		%src, 128 - 24, %src	/*  IEU0	Group			*/
 	ldda		[%src-128] %asi, %f0	/*  Load	Group			*/
 	ldda		[%src-64] %asi, %f16	/*  Load	Group			*/
-	membar		#Sync			/*  LSU		Group			*/
+	fmovd		%f0, %f54		/*  FPA		Group			*/
 	fmovd		%f48, %f0		/*  FPA		Group			*/
 	sub		%dst, 64, %dst		/*  IEU0				*/
-	fzero		%f2			/*  FPA		Group			*/
-	fzero		%f4			/*  FPA		Group			*/
+	fpsub32		%f2, %f2, %f2		/*  FPA		Group			*/
+	fpsub32		%f4, %f4, %f4		/*  FPA		Group			*/
 	fcmpgt32	%f32, %f6, %x4		/*  FPM		Group			*/
 	faligndata	%f6, %f8, %f48		/*  FPA					*/
 	fcmpgt32	%f32, %f8, %x5		/*  FPM		Group			*/
@@ -600,12 +600,12 @@ vis4s:	wr		%g2, ASI_BLK_XOR, %asi	/*  LSU		Group			*/
 	add		%src, 128 - 32, %src	/*  IEU0	Group			*/
 	ldda		[%src-128] %asi, %f0	/*  Load	Group			*/
 	ldda		[%src-64] %asi, %f16	/*  Load	Group			*/
-	membar		#Sync			/*  LSU		Group			*/
+	fmovd		%f0, %f52		/*  FPA		Group			*/
 	fmovd		%f48, %f0		/*  FPA		Group			*/
 	sub		%dst, 64, %dst		/*  IEU0				*/
-	fzero		%f2			/*  FPA		Group			*/
-	fzero		%f4			/*  FPA		Group			*/
-	fzero		%f6			/*  FPA		Group			*/
+	fpsub32		%f2, %f2, %f2		/*  FPA		Group			*/
+	fpsub32		%f4, %f4, %f4		/*  FPA		Group			*/
+	fpsub32		%f6, %f6, %f6		/*  FPA		Group			*/
 	clr		%x4			/*  IEU0				*/
 	fcmpgt32	%f32, %f8, %x5		/*  FPM		Group			*/
 	faligndata	%f8, %f10, %f48		/*  FPA					*/
@@ -646,7 +646,6 @@ vis5s:	add		%src, 128 - 40, %src	/*  IEU0	Group			*/
 	ldda		[%src-72] %asi, %f14	/*  Load	Group			*/
 	wr		%g2, ASI_BLK_XOR, %asi	/*  LSU		Group			*/
 	ldda		[%src-64] %asi, %f16	/*  Load	Group			*/
-	membar		#Sync			/*  LSU		Group			*/
 	fmovd		%f48, %f0		/*  FPA		Group			*/
 	fmuld		%f32, %f32, %f2		/*  FPM					*/
 	clr		%x4			/*  IEU0				*/
@@ -691,7 +690,6 @@ vis6s:	add		%src, 128 - 48, %src	/*  IEU0	Group			*/
 	ldda		[%src-72] %asi, %f14	/*  Load	Group			*/
 	wr		%g2, ASI_BLK_XOR, %asi	/*  LSU		Group			*/
 	ldda		[%src-64] %asi, %f16	/*  Load	Group			*/
-	membar		#Sync			/*  LSU		Group			*/
 	fmovd		%f48, %f0		/*  FPA		Group			*/
 	fmuld		%f32, %f32, %f2		/*  FPM					*/
 	clr		%x4			/*  IEU0				*/
@@ -735,7 +733,6 @@ vis7s:	add		%src, 128 - 56, %src	/*  IEU0	Group			*/
 	ldda		[%src-72] %asi, %f14	/*  Load	Group			*/
 	wr		%g2, ASI_BLK_XOR, %asi	/*  LSU		Group			*/
 	ldda		[%src-64] %asi, %f16	/*  Load	Group			*/
-	membar		#Sync			/*  LSU		Group			*/
 	fmovd		%f48, %f0		/*  FPA		Group			*/
 	fmuld		%f32, %f32, %f2		/*  FPM					*/
 	clr		%x4			/*  IEU0				*/
