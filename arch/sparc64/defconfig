@@ -350,6 +350,20 @@ CONFIG_SCSI_PLUTO=m
 CONFIG_SCSI_FCAL=m
 
 #
+# Fusion MPT device support
+#
+CONFIG_FUSION=m
+# CONFIG_FUSION_BOOT is not set
+
+#
+# (ability to boot linux kernel from Fusion device is DISABLED!)
+#
+CONFIG_FUSION_ISENSE=m
+CONFIG_FUSION_CTL=m
+CONFIG_FUSION_LAN=m
+CONFIG_NET_FC=y
+
+#
 # IEEE 1394 (FireWire) support
 #
 CONFIG_IEEE1394=m
@@ -471,7 +485,8 @@ CONFIG_SLIP_SMART=y
 # Token Ring devices
 #
 # CONFIG_TR is not set
-# CONFIG_NET_FC is not set
+CONFIG_NET_FC=y
+# CONFIG_IPHASE5526 is not set
 # CONFIG_RCPCI is not set
 # CONFIG_SHAPER is not set
 
