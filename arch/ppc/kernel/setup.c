@@ -1,5 +1,5 @@
 /*
- * $Id: setup.c,v 1.61 1998/03/11 22:02:34 cort Exp $
+ * $Id: setup.c,v 1.62 1998/03/13 23:19:18 cort Exp $
  * Common prep/pmac/chrp boot and setup code.
  */
 
@@ -251,6 +251,7 @@ int get_cpuinfo(char *buffer)
 			len += sprintf(len+buffer,"750 (Arthur)\n");
 			{
 				unsigned cr = _get_L2CR();
+				len += sprintf(len+buffer,"L2CR\t\t: %x\n",cr);
 				if ( cr & (0x1<<1)) cr = 256;
 				else if ( cr & (0x2<<1)) cr = 512;
 				else if ( cr & (0x3<<1)) cr = 1024;
@@ -538,8 +539,7 @@ __initfunc(void setup_arch(char **cmdline_p,
 	init_task.mm->brk = (unsigned long) klimit;	
 
 	/* Save unparsed command line copy for /proc/cmdline */
-	/*strcpy(saved_command_line, cmd_line);*/
-	strcpy(cmd_line,"S");
+	strcpy(saved_command_line, cmd_line);
 	*cmdline_p = cmd_line;
 
 	*memory_start_p = find_available_memory();
