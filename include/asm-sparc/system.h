@@ -1,4 +1,4 @@
-/* $Id: system.h,v 1.27 1996-03-23 02:40:12 davem Exp $ */
+/* $Id: system.h,v 1.28 1996-03-27 02:43:16 davem Exp $ */
 #ifndef __SPARC_SYSTEM_H
 #define __SPARC_SYSTEM_H
 
@@ -47,6 +47,7 @@ extern struct linux_romvec *romvec;
 extern void flush_user_windows(void);
 extern void synchronize_user_stack(void);
 extern void sparc_switch_to(void *new_task);
+#ifndef __SMP__
 #define switch_to(prev, next) do { \
 			  flush_user_windows(); \
 		          switch_to_context(next); \
@@ -56,6 +57,20 @@ extern void sparc_switch_to(void *new_task);
 				  next->tss.kregs->psr &= ~PSR_EF; \
                           sparc_switch_to(next); \
                      } while(0)
+#else
+#define switch_to(prev, next) do { \
+			  cli(); \
+			  /* XXX Do FPU save here. */ \
+			  prev->lock_depth = syscall_count; \
+			  kernel_counter += (next->lock_depth - prev->lock_depth); \
+			  syscall_count = next->lock_depth; \
+			  flush_user_windows(); \
+		          switch_to_context(next); \
+			  prev->tss.current_ds = active_ds; \
+                          active_ds = next->tss.current_ds; \
+                          sparc_switch_to(next); \
+                     } while(0)
+#endif
 
 /* Changing the IRQ level on the Sparc. */
 extern inline void setipl(int __new_ipl)

@@ -1,4 +1,4 @@
-/* $Id: srmmu.c,v 1.45 1996-03-25 20:20:54 davem Exp $
+/* $Id: srmmu.c,v 1.46 1996-03-27 02:42:53 davem Exp $
  * srmmu.c:  SRMMU specific routines for memory management.
  *
  * Copyright (C) 1995 David S. Miller  (davem@caip.rutgers.edu)
@@ -13,7 +13,7 @@
 #include <asm/kdebug.h>
 #include <asm/vaddrs.h>
 #include <asm/traps.h>
-#include <asm/mp.h>
+#include <asm/smp.h>
 #include <asm/mbus.h>
 #include <asm/cache.h>
 #include <asm/oplib.h>
@@ -31,6 +31,15 @@
 enum mbus_module srmmu_modtype;
 unsigned int hwbug_bitmask;
 int hyper_cache_size;
+
+#ifdef __SMP__
+unsigned long invalidate_low;
+
+extern unsigned long hyper_invalidate_low;
+extern unsigned long viking_invalidate_low;
+
+typedef void (*opaque_func)(void);
+#endif /* !(__SMP__) */
 
 static void (*ctxd_set)(ctxd_t *ctxp, pgd_t *pgdp);
 static void (*pmd_set)(pmd_t *pmdp, pte_t *ptep);
@@ -1220,6 +1229,7 @@ static inline void srmmu_map_dvma_pages_for_cpu(unsigned long first, unsigned lo
 
 static void srmmu_map_kernel(unsigned long start, unsigned long end)
 {
+	unsigned long last_page;
 	int srmmu_bank, phys_bank, i;
 	pgd_t *pgdp;
 	pmd_t *pmdp;
@@ -1243,6 +1253,7 @@ static void srmmu_map_kernel(unsigned long start, unsigned long end)
 	}
 
 	/* Copy over mappings prom already gave us. */
+	last_page = (srmmu_hwprobe(start) & SRMMU_PTE_PMASK) << 4;
 	while((srmmu_hwprobe(start) & SRMMU_ET_MASK) == SRMMU_ET_PTE) {
 		unsigned long tmp;
 
@@ -1254,6 +1265,12 @@ static void srmmu_map_kernel(unsigned long start, unsigned long end)
 		tmp |= (SRMMU_CACHE | SRMMU_PRIV | SRMMU_VALID);
 		pte_val(*ptep) = tmp;
 		start += PAGE_SIZE;
+		tmp = (srmmu_hwprobe(start) & SRMMU_PTE_PMASK) << 4;
+
+		/* Never a cross bank boundry, thank you. */
+		if(tmp != last_page + PAGE_SIZE)
+			break;
+		last_page = tmp;
 	}
 
 	/* Ok, that was assumed to be one full bank, begin
@@ -1553,10 +1570,19 @@ void init_hypersparc(void)
 	else
 		hyper_cache_size = (128 * 1024);
 
+#ifdef __SMP__
+	invalidate_low = (unsigned long) &hyper_invalidate_low;
+	local_invalidate = hypersparc_invalidate_all;
+	invalidate_all = (opaque_func) smp_invalidate;
+	invalidate_mm = (opaque_func) smp_invalidate;
+	invalidate_page = (opaque_func) smp_invalidate;
+	invalidate_range = (opaque_func) smp_invalidate;
+#else
 	invalidate_all = hypersparc_invalidate_all;
 	invalidate_mm = hypersparc_invalidate_mm;
 	invalidate_page = hypersparc_invalidate_page;
 	invalidate_range = hypersparc_invalidate_range;
+#endif /* !(__SMP__) */
 	ctxd_set = hypersparc_ctxd_set;
 	switch_to_context = hypersparc_switch_to_context;
 	mmu_exit_hook = hypersparc_exit_hook;
@@ -1581,6 +1607,9 @@ void init_cypress_common(void)
 	invalidate_page = cypress_invalidate_page;
 	invalidate_range = cypress_invalidate_range;
 	poke_srmmu = poke_cypress;
+#ifdef __SMP__
+	/* XXX Need to write this one... XXX */
+#endif /* !(__SMP__) */
 }
 
 void init_cypress_604(void)
@@ -1762,17 +1791,20 @@ void init_viking(void)
 		srmmu_name = "TI Viking/MXCC";
 		viking_mxcc_present = 1;
 	}
+#ifdef __SMP__
+	invalidate_low = (unsigned long) &viking_invalidate_low;
+	local_invalidate = viking_invalidate_all;
+	invalidate_all = (opaque_func) smp_invalidate;
+	invalidate_mm = (opaque_func) smp_invalidate;
+	invalidate_page = (opaque_func) smp_invalidate;
+	invalidate_range = (opaque_func) smp_invalidate;
+#else
 	invalidate_all = viking_invalidate_all;
 	invalidate_mm = viking_invalidate_mm;
 	invalidate_page = viking_invalidate_page;
 	invalidate_range = viking_invalidate_range;
+#endif /* !(__SMP__) */
 	poke_srmmu = poke_viking;
-#if 0 /* Causes immediate watdog on my SS10. ;-( */
-	viking_unlock_icache();
-	viking_flush_icache();
-	viking_unlock_dcache();
-	viking_flush_dcache();
-#endif
 }
 
 /* Probe for the srmmu chip version. */

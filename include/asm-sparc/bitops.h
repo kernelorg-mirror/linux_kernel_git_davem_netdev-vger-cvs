@@ -1,4 +1,4 @@
-/* $Id: bitops.h,v 1.19 1996-03-09 06:36:39 davem Exp $
+/* $Id: bitops.h,v 1.20 1996-03-27 02:43:07 davem Exp $
  * bitops.h: Bit string operations on the Sparc.
  *
  * Copyright 1995, David S. Miller (davem@caip.rutgers.edu).
@@ -13,13 +13,46 @@
 #include <asm/system.h>
 #endif
 
+#ifdef __SMP__
+
+#include <asm/atops.h>
+
+#define SMPVOL volatile
+
+extern unsigned char bitop_flag;
+
+extern __inline__ void BLOCK_ACQUIRE(void)
+{
+	while(ldstub(&bitop_flag)) {
+		/* XXX STBAR needed here? XXX */
+		do {
+#ifdef __SMP_PROF__		
+			smp_spins[smp_processor_id()]++;
+#endif			
+		} while(bitop_flag == 0xff);
+	}
+	/* XXX STBAR needed here? XXX */
+	/* Got it. */
+}
+
+extern __inline__ void BLOCK_RELEASE(void)
+{
+	bitop_flag = 0;
+	/* XXX STBAR needed here? XXX */
+}
+#else
+#define SMPVOL
+#define BLOCK_ACQUIRE()
+#define BLOCK_RELEASE()
+#endif
+
 /* Set bit 'nr' in 32-bit quantity at address 'addr' where bit '0'
  * is in the highest of the four bytes and bit '31' is the high bit
  * within the first byte. Sparc is BIG-Endian. Unless noted otherwise
  * all bit-ops return 0 if bit was previously clear and != 0 otherwise.
  */
 
-extern __inline__ unsigned long set_bit(unsigned long nr, void *addr)
+extern __inline__ unsigned long set_bit(unsigned long nr, SMPVOL void *addr)
 {
 	int mask, flags;
 	unsigned long *ADDR = (unsigned long *) addr;
@@ -28,13 +61,15 @@ extern __inline__ unsigned long set_bit(unsigned long nr, void *addr)
 	ADDR += nr >> 5;
 	mask = 1 << (nr & 31);
 	save_flags(flags); cli();
+	BLOCK_ACQUIRE();
 	oldbit = (mask & *ADDR);
 	*ADDR |= mask;
+	BLOCK_RELEASE();
 	restore_flags(flags);
 	return oldbit != 0;
 }
 
-extern __inline__ unsigned long clear_bit(unsigned long nr, void *addr)
+extern __inline__ unsigned long clear_bit(unsigned long nr, SMPVOL void *addr)
 {
 	int mask, flags;
 	unsigned long *ADDR = (unsigned long *) addr;
@@ -43,13 +78,15 @@ extern __inline__ unsigned long clear_bit(unsigned long nr, void *addr)
 	ADDR += nr >> 5;
 	mask = 1 << (nr & 31);
 	save_flags(flags); cli();
+	BLOCK_ACQUIRE();
 	oldbit = (mask & *ADDR);
 	*ADDR &= ~mask;
+	BLOCK_RELEASE();
 	restore_flags(flags);
 	return oldbit != 0;
 }
 
-extern __inline__ unsigned long change_bit(unsigned long nr, void *addr)
+extern __inline__ unsigned long change_bit(unsigned long nr, SMPVOL void *addr)
 {
 	int mask, flags;
 	unsigned long *ADDR = (unsigned long *) addr;
@@ -58,14 +95,16 @@ extern __inline__ unsigned long change_bit(unsigned long nr, void *addr)
 	ADDR += nr >> 5;
 	mask = 1 << (nr & 31);
 	save_flags(flags); cli();
+	BLOCK_ACQUIRE();
 	oldbit = (mask & *ADDR);
 	*ADDR ^= mask;
+	BLOCK_RELEASE();
 	restore_flags(flags);
 	return oldbit != 0;
 }
 
 /* The following routine need not be atomic. */
-extern __inline__ unsigned long test_bit(int nr, const void *addr)
+extern __inline__ unsigned long test_bit(int nr, const SMPVOL void *addr)
 {
 	return 1UL & (((const unsigned int *) addr)[nr >> 5] >> (nr & 31));
 }
@@ -140,8 +179,10 @@ extern __inline__ int ext2_set_bit(int nr,void * addr)
 	ADDR += nr >> 3;
 	mask = 1 << (nr & 0x07);
 	save_flags(flags); cli();
+	BLOCK_ACQUIRE();
 	retval = (mask & *ADDR) != 0;
 	*ADDR |= mask;
+	BLOCK_RELEASE();
 	restore_flags(flags);
 	return retval;
 }
@@ -154,8 +195,10 @@ extern __inline__ int ext2_clear_bit(int nr, void * addr)
 	ADDR += nr >> 3;
 	mask = 1 << (nr & 0x07);
 	save_flags(flags); cli();
+	BLOCK_ACQUIRE();
 	retval = (mask & *ADDR) != 0;
 	*ADDR &= ~mask;
+	BLOCK_RELEASE();
 	restore_flags(flags);
 	return retval;
 }

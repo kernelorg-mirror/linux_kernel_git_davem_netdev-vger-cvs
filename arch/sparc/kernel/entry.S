@@ -1,4 +1,4 @@
-/* $Id: entry.S,v 1.83 1996-03-23 20:16:27 davem Exp $
+/* $Id: entry.S,v 1.84 1996-03-27 02:42:19 davem Exp $
  * arch/sparc/kernel/entry.S:  Sparc trap low-level entry points.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -9,6 +9,7 @@
 
 #include <asm/head.h>
 #include <asm/asi.h>
+#include <asm/smp.h>
 #include <asm/kgdb.h>
 #include <asm/contregs.h>
 #include <asm/ptrace.h>
@@ -40,6 +41,116 @@
 	b	ret_trap_entry; \
 	 nop;
 
+#ifndef __SMP__
+
+#define ENTER_SYSCALL
+#define LEAVE_SYSCALL
+#define ENTER_IRQ
+#define LEAVE_IRQ
+
+#else
+
+#define ENTER_MASK(mask) \
+	rd	%tbr, %l4; \
+	srl	%l4, 10, %l4; \
+	and	%l4, 0xc, %l4; \
+	set	C_LABEL(smp_proc_in_lock), %l5; \
+	ld	[%l5 + %l4], %l6; \
+	or	%l6, SMP_FROM_SYSCALL, %l6; \
+	st	%l6, [%l5 + %l4]; \
+1: \
+	set	C_LABEL(kernel_flag), %l5; \
+	ldstub	[%l5], %l6; \
+	cmp	%l6, 0; \
+	be	3f; \
+	 nop; \
+	set	C_LABEL(active_kernel_processor), %l5; \
+	srl	%l4, 2, %l4; \
+	ldub	[%l5], %l6; \
+	cmp	%l6, %l4; \
+	be	4f; \
+	 nop; \
+2: \
+	set	C_LABEL(smp_invalidate_needed), %l5; \
+	ld	[%l5], %l6; \
+	mov	1, %l5; \
+	sll	%l5, %l4, %l5; \
+	andcc	%l5, %l6, %l5; \
+	be	5f; \
+	 nop; \
+	set	C_LABEL(bitop_flag), %l6; \
+	ldstub	[%l6], %l5; \
+6: \
+	cmp	%l5, 0; \
+	bne,a	6b; \
+	 ldstub	[%l6], %l5; \
+	set	C_LABEL(invalidate_low), %l5; \
+	ld	[%l5], %l5; \
+	jmpl	%l5, %l6; \
+	 nop; \
+	mov	1, %l5; \
+	rd	%tbr, %l4; \
+	srl	%l4, 12, %l4; \
+	and	%l4, 3, %l4; \
+	sll	%l5, %l4, %l5; \
+	set	C_LABEL(smp_invalidate_needed), %l6; \
+	ld	[%l6], %l4; \
+	andn	%l4, %l5, %l4; \
+	st	%l4, [%l6]; \
+	set	C_LABEL(bitop_flag), %l6; \
+	st	%g0, [%l6]; \
+	rd	%tbr, %l4; \
+	srl	%l4, 10, %l4; \
+	and	%l4, 0xc, %l4; \
+5: \
+	set	C_LABEL(kernel_flag), %l5; \
+	ld	[%l5], %l6; \
+	cmp	%l6, 0; \
+	bne,a	2b; \
+	 srl	%l4, 2, %l2; \
+	b	1b; \
+	 nop; \
+3: \
+	srl	%l4, 2, %l4; \
+	set	C_LABEL(active_kernel_processor), %l5; \
+	stb	%l4, [%l5]; \
+4: \
+	set	C_LABEL(kernel_counter), %l6; \
+	ld	[%l6], %l5; \
+	add	%l5, 1, %l5; \
+	st	%l5, [%l6]; \
+	set	C_LABEL(syscall_count), %l6; \
+	ld	[%l6], %l5; \
+	add	%l5, 1, %l5; \
+	st	%l5, [%l6];
+
+#define ENTER_SYSCALL   ENTER_MASK(SMP_FROM_SYSCALL)
+#define ENTER_IRQ       ENTER_MASK(SMP_FROM_INT)
+
+#define LEAVE_SYSCALL \
+	rd	%tbr, %l4; \
+	srl	%l4, 10, %l4; \
+	and	%l4, 0xc, %l4; \
+	set	C_LABEL(smp_proc_in_lock), %l5; \
+	ld	[%l5 + %l4], %l6; \
+	andn	%l6, SMP_FROM_SYSCALL, %l6; \
+	st	%l6, [%l5 + %l4]; \
+	set	C_LABEL(syscall_count), %l5; \
+	ld	[%l5], %l6; \
+	sub	%l6, 1, %l6; \
+	st	%l6, [%l5];
+
+#define LEAVE_IRQ \
+	rd	%tbr, %l4; \
+	srl	%l4, 10, %l4; \
+	and	%l4, 0xc, %l4; \
+	set	C_LABEL(smp_proc_in_lock), %l5; \
+	ld	[%l5 + %l4], %l6; \
+	andn	%l6, SMP_FROM_INT, %l6; \
+	st	%l6, [%l5 + %l4];
+
+#endif /* __SMP__ */
+
 /* First, KGDB low level things.  This is a rewrite
  * of the routines found in the sparc-stub.c asm() statement
  * from the gdb distribution.  This is also dual-purpose
@@ -63,6 +174,7 @@ in_trap_handler:
 C_LABEL(trap_low):
 	rd	%wim, %l3
 	SAVE_ALL
+	ENTER_SYSCALL
 
 	sethi	%hi(in_trap_handler), %l4
 	ld	[%lo(in_trap_handler) + %l4], %l5
@@ -118,6 +230,7 @@ C_LABEL(trap_low):
 	STORE_PT_YREG(sp, g2)
 	STORE_PT_PRIV(sp, l1, l2, l3)
 
+	LEAVE_SYSCALL
 	RESTORE_ALL
 
 
@@ -277,6 +390,7 @@ floppy_overrun:
 floppy_dosoftint:
 	rd	%wim, %l3
 	SAVE_ALL
+	ENTER_IRQ
 
 	/* Set all IRQs off. */
 	or	%l0, PSR_PIL, %l4
@@ -288,6 +402,7 @@ floppy_dosoftint:
 	call	C_LABEL(floppy_interrupt)
 	 add	%sp, REGWIN_SZ, %o1	! struct pt_regs *regs
 
+	LEAVE_IRQ
 	RESTORE_ALL
 	
 #endif /* (CONFIG_BLK_DEV_FD) */
@@ -296,6 +411,7 @@ floppy_dosoftint:
 	.globl	bad_trap_handler
 bad_trap_handler:
 	SAVE_ALL
+	ENTER_SYSCALL
 
 	wr	%l0, PSR_ET, %psr
 	WRITE_PAUSE
@@ -305,6 +421,7 @@ bad_trap_handler:
 	call	C_LABEL(do_hw_interrupt)
 	 mov	%l1, %o2		! pc
 
+	LEAVE_SYSCALL
 	RESTORE_ALL
 	
 /* For now all IRQ's not registered get sent here. handler_irq() will
@@ -316,6 +433,7 @@ bad_trap_handler:
 	.globl	real_irq_entry
 real_irq_entry:
 	SAVE_ALL
+	ENTER_IRQ
 
 	/* start atomic operation with respect to software interrupts */
 	sethi	%hi(C_LABEL(intr_count)), %l4
@@ -368,6 +486,7 @@ rie_checkbh:
 2:
 	st	%l5, [%l4 + %lo(C_LABEL(intr_count))]
 
+	LEAVE_IRQ
 	RESTORE_ALL
 
 	/* This routine handles illegal isntructions and privileged
@@ -377,6 +496,7 @@ rie_checkbh:
 	.globl	bad_instruction
 bad_instruction:
 	SAVE_ALL
+	ENTER_SYSCALL
 
 	wr	%l0, PSR_ET, %psr		! re-enable traps
 	WRITE_PAUSE
@@ -386,12 +506,15 @@ bad_instruction:
 	mov	%l2, %o2
 	call	C_LABEL(do_illegal_instruction)
 	 mov	%l0, %o3
+
+	LEAVE_SYSCALL
 	RESTORE_ALL
 
 	.align	4
 	.globl	priv_instruction
 priv_instruction:
 	SAVE_ALL
+	ENTER_SYSCALL
 
 	wr	%l0, PSR_ET, %psr
 	WRITE_PAUSE
@@ -402,6 +525,7 @@ priv_instruction:
 	call	C_LABEL(do_priv_instruction)
 	 mov	%l0, %o3
 
+	LEAVE_SYSCALL
 	RESTORE_ALL
 
 	/* This routine handles unaligned data accesses.
@@ -410,6 +534,7 @@ priv_instruction:
 	.globl	mna_handler
 mna_handler:
 	SAVE_ALL
+	ENTER_SYSCALL
 
 	wr	%l0, PSR_ET, %psr		! re-enable traps
 	WRITE_PAUSE
@@ -420,6 +545,7 @@ mna_handler:
 	call	C_LABEL(do_memaccess_unaligned)
 	 mov	%l0, %o3
 
+	LEAVE_SYSCALL
 	RESTORE_ALL
 
 	/* This routine handles floating point disabled traps. */
@@ -427,6 +553,7 @@ mna_handler:
 	.globl	fpd_trap_handler
 fpd_trap_handler:
 	SAVE_ALL
+	ENTER_SYSCALL
 
 	wr	%l0, PSR_ET, %psr		! re-enable traps
 	WRITE_PAUSE
@@ -437,6 +564,7 @@ fpd_trap_handler:
 	call	C_LABEL(do_fpd_trap)
 	 mov	%l0, %o3
 
+	LEAVE_SYSCALL
 	RESTORE_ALL
 
 	/* This routine handles Floating Point Exceptions. */
@@ -455,6 +583,7 @@ fpe_trap_handler:
 
 1:
 	SAVE_ALL
+	ENTER_SYSCALL
 
 	wr	%l0, PSR_ET, %psr		! re-enable traps
 	WRITE_PAUSE
@@ -465,6 +594,7 @@ fpe_trap_handler:
 	call	C_LABEL(do_fpe_trap)
 	 mov	%l0, %o3
 
+	LEAVE_SYSCALL
 	RESTORE_ALL
 
 	/* This routine handles Tag Overflow Exceptions. */
@@ -472,6 +602,7 @@ fpe_trap_handler:
 	.globl	do_tag_overflow
 do_tag_overflow:
 	SAVE_ALL
+	ENTER_SYSCALL
 
 	wr	%l0, PSR_ET, %psr		! re-enable traps
 	WRITE_PAUSE
@@ -482,6 +613,7 @@ do_tag_overflow:
 	call	C_LABEL(handle_tag_overflow)
 	 mov	%l0, %o3
 
+	LEAVE_SYSCALL
 	RESTORE_ALL
 
 	/* This routine handles Watchpoint Exceptions. */
@@ -489,6 +621,7 @@ do_tag_overflow:
 	.globl	do_watchpoint
 do_watchpoint:
 	SAVE_ALL
+	ENTER_SYSCALL
 
 	wr	%l0, PSR_ET, %psr		! re-enable traps
 	WRITE_PAUSE
@@ -499,6 +632,7 @@ do_watchpoint:
 	call	C_LABEL(handle_watchpoint)
 	 mov	%l0, %o3
 
+	LEAVE_SYSCALL
 	RESTORE_ALL
 
 	/* This routine handles Register Access Exceptions. */
@@ -506,6 +640,7 @@ do_watchpoint:
 	.globl	do_reg_access
 do_reg_access:
 	SAVE_ALL
+	ENTER_SYSCALL
 
 	wr	%l0, PSR_ET, %psr		! re-enable traps
 	WRITE_PAUSE
@@ -516,6 +651,7 @@ do_reg_access:
 	call	C_LABEL(handle_reg_access)
 	 mov	%l0, %o3
 
+	LEAVE_SYSCALL
 	RESTORE_ALL
 
 	/* This routine handles Co-Processor Disabled Exceptions. */
@@ -523,6 +659,7 @@ do_reg_access:
 	.globl	do_cp_disabled
 do_cp_disabled:
 	SAVE_ALL
+	ENTER_SYSCALL
 
 	wr	%l0, PSR_ET, %psr		! re-enable traps
 	WRITE_PAUSE
@@ -533,6 +670,7 @@ do_cp_disabled:
 	call	C_LABEL(handle_cp_disabled)
 	 mov	%l0, %o3
 
+	LEAVE_SYSCALL
 	RESTORE_ALL
 
 	/* This routine handles Unimplemented FLUSH Exceptions. */
@@ -540,6 +678,7 @@ do_cp_disabled:
 	.globl	do_bad_flush
 do_bad_flush:
 	SAVE_ALL
+	ENTER_SYSCALL
 
 	wr	%l0, PSR_ET, %psr		! re-enable traps
 	WRITE_PAUSE
@@ -550,6 +689,7 @@ do_bad_flush:
 	call	C_LABEL(handle_bad_flush)
 	 mov	%l0, %o3
 
+	LEAVE_SYSCALL
 	RESTORE_ALL
 
 	/* This routine handles Co-Processor Exceptions. */
@@ -557,6 +697,7 @@ do_bad_flush:
 	.globl	do_cp_exception
 do_cp_exception:
 	SAVE_ALL
+	ENTER_SYSCALL
 
 	wr	%l0, PSR_ET, %psr		! re-enable traps
 	WRITE_PAUSE
@@ -567,6 +708,7 @@ do_cp_exception:
 	call	C_LABEL(handle_cp_exception)
 	 mov	%l0, %o3
 
+	LEAVE_SYSCALL
 	RESTORE_ALL
 
 	/* This routine handles Hardware Divide By Zero Exceptions. */
@@ -574,6 +716,7 @@ do_cp_exception:
 	.globl	do_hw_divzero
 do_hw_divzero:
 	SAVE_ALL
+	ENTER_SYSCALL
 
 	wr	%l0, PSR_ET, %psr		! re-enable traps
 	WRITE_PAUSE
@@ -584,6 +727,7 @@ do_hw_divzero:
 	call	C_LABEL(handle_hw_divzero)
 	 mov	%l0, %o3
 
+	LEAVE_SYSCALL
 	RESTORE_ALL
 
 	.align	4
@@ -598,6 +742,8 @@ do_flush_windows:
 	bne	dfw_kernel
 	 nop
 
+	ENTER_SYSCALL
+
 	call	C_LABEL(flush_user_windows)
 	 nop
 
@@ -607,11 +753,13 @@ do_flush_windows:
 	st	%l1, [%sp + REGWIN_SZ + PT_PC]
 	st	%l2, [%sp + REGWIN_SZ + PT_NPC]
 
+	LEAVE_SYSCALL
 	RESTORE_ALL
 
 	/* We get these for debugging routines using __builtin_return_address() */
 dfw_kernel:
 	FLUSH_ALL_KERNEL_WINDOWS
+	LEAVE_SYSCALL
 	RESTORE_ALL
 
 	/* The getcc software trap.  The user wants the condition codes from
@@ -650,6 +798,7 @@ setcc_trap_handler:
 	.globl	linux_trap_nmi_sun4c
 linux_trap_nmi_sun4c:
 	SAVE_ALL
+	ENTER_SYSCALL
 
 	/* Ugh, we need to clear the IRQ line.  This is now
 	 * a very sun4c specific trap hanler...
@@ -681,19 +830,46 @@ linux_trap_nmi_sun4c:
 	call	C_LABEL(sparc_lvl15_nmi)
 	 add	%sp, REGWIN_SZ, %o0
 
+	LEAVE_SYSCALL
 	RESTORE_ALL
+
+#ifdef __SMP__
 
 	.align	4
-	.globl	linux_trap_nmi_sun4m
-linux_trap_nmi_sun4m:
+	.globl	linux_trap_ipi15_sun4m
+linux_trap_ipi15_sun4m:
 	SAVE_ALL
 
+	sethi	%hi(0x80000000), %o2
+	rd	%tbr, %o0
+	srl	%o0, 12, %o0
+	and	%o0, 3, %o0
+	set	C_LABEL(sun4m_interrupts), %o6
+	ld	[%o6], %o5
+	sll	%o0, 12, %o0
+	add	%o5, %o0, %o5
+	st	%o2, [%o5 + 4]
+
+	/* IRQ's off else we deadlock. */
+	or	%l0, PSR_PIL, %l4
+	wr	%l4, 0x0, %psr
+	WRITE_PAUSE
+
+	wr	%l4, PSR_ET, %psr
+	WRITE_PAUSE
+
+	call	C_LABEL(smp_message_irq)
+	 nop
+
 	RESTORE_ALL
+
+#endif
 
 	.align	4
 	.globl	sun4c_fault
 sun4c_fault:
 	SAVE_ALL
+	ENTER_SYSCALL
 
 	/* XXX This needs to be scheduled better */
 	sethi	%hi(AC_SYNC_ERR), %l4
@@ -710,6 +886,7 @@ sun4c_fault:
 	call	C_LABEL(do_sparc_fault)
 	 add	%sp, REGWIN_SZ, %o0		/* pt_regs */
 
+	LEAVE_SYSCALL
 	RESTORE_ALL
 
 	.align	4
@@ -730,6 +907,7 @@ C_LABEL(srmmu_fault):
 	or	%l6, %l7, %l7			! l7 = [addr,write,txtfault]
 
 	SAVE_ALL
+	ENTER_SYSCALL
 
 	mov	%l7, %o1
 	mov	%l7, %o2
@@ -744,6 +922,7 @@ C_LABEL(srmmu_fault):
 	call	C_LABEL(do_sparc_fault)
 	 add	%sp, REGWIN_SZ, %o0	! arg1 = pt_regs ptr
 
+	LEAVE_SYSCALL
 	RESTORE_ALL
 
 	/* SunOS uses syscall zero as the 'indirect syscall' it looks
@@ -784,6 +963,7 @@ C_LABEL(sys_ptrace):
 	call	C_LABEL(do_ptrace)
 	 add	%sp, REGWIN_SZ, %o0
 
+	LEAVE_SYSCALL
 	RESTORE_ALL
 #endif
 
@@ -817,6 +997,7 @@ C_LABEL(sys_sigpause):
 
 	/* We are returning to a signal handler. */
 
+	LEAVE_SYSCALL
 	RESTORE_ALL
 
 	.align	4
@@ -828,6 +1009,7 @@ C_LABEL(sys_sigsuspend):
 
 	/* We are returning to a signal handler. */
 
+	LEAVE_SYSCALL
 	RESTORE_ALL
 
 	.align	4
@@ -839,6 +1021,7 @@ C_LABEL(sys_sigreturn):
 	/* We don't want to muck with user registers like a
 	 * normal syscall, just return.
 	 */
+	LEAVE_SYSCALL
 	RESTORE_ALL
 
 	/* Now that we have a real sys_clone, sys_fork() is
@@ -937,6 +1120,7 @@ linux_sparc_syscall:
 syscall_is_too_hard:
 	rd	%wim, %l3
 	SAVE_ALL
+	ENTER_SYSCALL
 
 	wr	%l0, PSR_ET, %psr
 	WRITE_PAUSE
@@ -979,6 +1163,7 @@ C_LABEL(ret_sys_call):
 	st	%l1, [%sp + REGWIN_SZ + PT_PC]
 	st	%l2, [%sp + REGWIN_SZ + PT_NPC]
 
+	LEAVE_SYSCALL
 	RESTORE_ALL
 
 	/* Solaris system calls enter here... */
@@ -1027,6 +1212,7 @@ solaris_syscall:
 solaris_is_too_hard:
 	rd	%wim, %l3
 	SAVE_ALL
+	ENTER_SYSCALL
 
 	wr	%l0, PSR_ET, %psr
 	WRITE_PAUSE
@@ -1069,6 +1255,7 @@ solaris_is_too_hard:
 	st	%l1, [%sp + REGWIN_SZ + PT_PC]
 	st	%l2, [%sp + REGWIN_SZ + PT_NPC]
 
+	LEAVE_SYSCALL
 	RESTORE_ALL
 
 	/* {net, open}bsd system calls enter here... */
@@ -1117,6 +1304,7 @@ bsd_syscall:
 bsd_is_too_hard:
 	rd	%wim, %l3
 	SAVE_ALL
+	ENTER_SYSCALL
 
 	wr	%l0, PSR_ET, %psr
 	WRITE_PAUSE
@@ -1161,6 +1349,7 @@ bsd_is_too_hard:
 	st	%l1, [%sp + REGWIN_SZ + PT_PC]
 	st	%l2, [%sp + REGWIN_SZ + PT_NPC]
 
+	LEAVE_SYSCALL
 	RESTORE_ALL
 
 /* Saving and restoring the FPU state is best done from lowlevel code.
@@ -1250,9 +1439,18 @@ C_LABEL(udelay):
 	sethi	%hi(0x10c6), %o1
 	call	.umul
 	 or	%o1, %lo(0x10c6), %o1
+#ifndef __SMP__
 	sethi	%hi(C_LABEL(loops_per_sec)), %o3
 	call	.umul
 	 ld	[%o3 + %lo(C_LABEL(loops_per_sec))], %o1
+#else
+	rd	%tbr, %o1
+	srl	%o1, 10, %o1
+	and	%o1, 0xc, %o1
+	set	C_LABEL(cpu_data), %o3
+	call	.umul
+	 ld	[%o3 + %o1], %o1
+#endif
 
 	cmp	%o1, 0x0
 1:

@@ -1,4 +1,4 @@
-/*  $Id: process.c,v 1.43 1996-03-16 05:24:15 davem Exp $
+/*  $Id: process.c,v 1.44 1996-03-27 02:42:30 davem Exp $
  *  linux/arch/sparc/kernel/process.c
  *
  *  Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -7,6 +7,9 @@
 /*
  * This file handles the architecture-dependent parts of process handling..
  */
+
+#define __KERNEL_SYSCALLS__
+#include <stdarg.h>
 
 #include <linux/errno.h>
 #include <linux/sched.h>
@@ -38,7 +41,7 @@ int active_ds = USER_DS;
 /*
  * the idle loop on a Sparc... ;)
  */
-asmlinkage int sys_idle(void)
+asmlinkage void sys_idle(void)
 {
 	if (current->pid != 0)
 		return -EPERM;
@@ -49,6 +52,37 @@ asmlinkage int sys_idle(void)
 		schedule();
 	}
 }
+
+#ifdef __SMP__
+
+/* This is being executed in task 0 'user space'. */
+int cpu_idle(void *unused)
+{
+	while(1) {
+                if(0==(0x7fffffff & smp_process_available)) 
+                	continue;
+                while(0x80000000 & smp_process_available)
+			barrier();
+	        cli();
+                while(set_bit(31,&smp_process_available))
+                	while(test_bit(31,&smp_process_available)) {
+                	/* Oops.. This is kind of important in some cases... */
+                	if(clear_bit(smp_processor_id(), &smp_invalidate_needed))
+                		local_invalidate();
+                }
+                if (0==(0x7fffffff & smp_process_available)) {
+                        clear_bit(31,&smp_process_available);
+                        sti();
+                        continue;
+                }
+                smp_process_available--;
+                clear_bit(31,&smp_process_available);
+                sti();
+		idle();
+	}
+}
+
+#endif
 
 extern char saved_command_line[];
 

@@ -1,4 +1,4 @@
-/* $Id: pgtable.h,v 1.39 1996-03-25 20:13:06 davem Exp $ */
+/* $Id: pgtable.h,v 1.40 1996-03-27 02:43:11 davem Exp $ */
 #ifndef _SPARC_PGTABLE_H
 #define _SPARC_PGTABLE_H
 
@@ -238,10 +238,14 @@ extern void (*pgd_free)(pgd_t *);
 extern pgd_t * (*pgd_alloc)(void);
 
 /* Fine grained invalidation. */
+#ifdef __SMP__
+extern void (*local_invalidate)(void);
+#endif
 extern void (*invalidate_all)(void);
 extern void (*invalidate_mm)(struct mm_struct *);
 extern void (*invalidate_range)(struct mm_struct *, unsigned long start, unsigned long end);
 extern void (*invalidate_page)(struct vm_area_struct *, unsigned long address);
+
 
 /* The permissions for pgprot_val to make a page mapped on the obio space */
 extern unsigned int pg_iobits;

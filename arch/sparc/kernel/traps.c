@@ -1,4 +1,4 @@
-/* $Id: traps.c,v 1.37 1996-03-25 20:20:43 davem Exp $
+/* $Id: traps.c,v 1.38 1996-03-27 02:42:41 davem Exp $
  * arch/sparc/kernel/traps.c
  *
  * Copyright 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -18,7 +18,6 @@
 #include <asm/oplib.h>
 #include <asm/page.h>
 #include <asm/pgtable.h>
-#include <asm/mp.h>
 #include <asm/kdebug.h>
 #include <asm/unistd.h>
 
@@ -263,7 +262,6 @@ extern ctxd_t *srmmu_ctx_table_phys;
 int linux_smp_still_initting;
 unsigned int thiscpus_tbr;
 int thiscpus_mid;
-static struct linux_prom_registers ctx_reg;
 
 void trap_init(void)
 {

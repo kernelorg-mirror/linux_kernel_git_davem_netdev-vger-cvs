@@ -1,4 +1,4 @@
-/* $Id: trampoline.S,v 1.1 1996-03-26 00:43:17 davem Exp $
+/* $Id: trampoline.S,v 1.2 1996-03-27 02:42:39 davem Exp $
  * mp.S:  Multiprocessor low-level routines on the Sparc.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -71,19 +71,22 @@ cpu3_startup:
 	/* Turn on traps (PSR_ET). */
 	rd	%psr, %g1
 	wr	%g1, PSR_ET, %psr	! traps on
+	WRITE_PAUSE
 
 	/* Init our caches, etc. */
 	set	C_LABEL(poke_srmmu), %g5
+	ld	[%g5], %g5
 	call	%g5
 	 nop
 
-	/* Call cpu-idle routine so we can start it up later on. */
-	call	C_LABEL(sparc_cpu_idle)
-	nop
+	/* Start this processor. */
+	call	C_LABEL(start_secondary)
+	 nop
 
 	/* Done... This cpu should me spinning in a test loop.
 	 * If execution gets here, something really bad happened.
 	 */
-	call	C_LABEL(prom_halt)	! Seems reasonable...
-	nop
+1:
+	b	1b
+	 nop
 

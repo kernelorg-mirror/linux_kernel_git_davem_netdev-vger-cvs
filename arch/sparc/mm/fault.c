@@ -1,4 +1,4 @@
-/* $Id: fault.c,v 1.57 1996-03-25 20:20:50 davem Exp $
+/* $Id: fault.c,v 1.58 1996-03-27 02:42:47 davem Exp $
  * fault.c:  Page fault handlers for the Sparc.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -22,6 +22,10 @@
 #include <asm/oplib.h>
 #include <asm/traps.h>
 #include <asm/kdebug.h>
+
+#ifdef __SMP__
+#include <asm/smp_lock.h>
+#endif
 
 #define ELEMENTS(arr) (sizeof (arr)/sizeof (arr[0]))
 
@@ -232,23 +236,41 @@ void window_overflow_fault(void)
 {
 	unsigned long sp = current->tss.rwbuf_stkptrs[0];
 
+#ifdef __SMP__
+	lock_kernel();
+#endif
 	if(((sp + 0x38) & PAGE_MASK) != (sp & PAGE_MASK))
 		force_user_fault(sp + 0x38, 1);
 	force_user_fault(sp, 1);
+#ifdef __SMP__
+	unlock_kernel();
+#endif
 }
 
 void window_underflow_fault(unsigned long sp)
 {
+#ifdef __SMP__
+	lock_kernel();
+#endif
 	if(((sp + 0x38) & PAGE_MASK) != (sp & PAGE_MASK))
 		force_user_fault(sp + 0x38, 0);
 	force_user_fault(sp, 0);
+#ifdef __SMP__
+	unlock_kernel();
+#endif
 }
 
 void window_ret_fault(struct pt_regs *regs)
 {
 	unsigned long sp = regs->u_regs[UREG_FP];
 
+#ifdef __SMP__
+	lock_kernel();
+#endif
 	if(((sp + 0x38) & PAGE_MASK) != (sp & PAGE_MASK))
 		force_user_fault(sp + 0x38, 0);
 	force_user_fault(sp, 0);
+#ifdef __SMP__
+	unlock_kernel();
+#endif
 }

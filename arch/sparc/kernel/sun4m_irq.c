@@ -15,6 +15,7 @@
 #include <linux/kernel_stat.h>
 #include <linux/signal.h>
 #include <linux/sched.h>
+#include <linux/smp.h>
 #include <linux/interrupt.h>
 #include <linux/malloc.h>
 
@@ -90,26 +91,50 @@ inline unsigned long sun4m_get_irqmask(unsigned int irq)
 static void sun4m_disable_irq(unsigned int irq_nr)
 {
 	unsigned long mask, flags;
+	int cpu = smp_processor_id();
 
 	mask = sun4m_get_irqmask(irq_nr);
 	save_flags(flags); cli();
 	if (irq_nr > 15)
 		sun4m_interrupts->set = mask;
 	else
-		sun4m_interrupts->cpu_intregs[0].set = mask;
+		sun4m_interrupts->cpu_intregs[cpu].set = mask;
 	restore_flags(flags);    
 }
 
 static void sun4m_enable_irq(unsigned int irq_nr)
 {
 	unsigned long mask, flags;
+	int cpu = smp_processor_id();
+
 	mask = sun4m_get_irqmask(irq_nr);
 	save_flags(flags); cli();
 	if (irq_nr > 15)
 		sun4m_interrupts->clear = mask;
 	else
-		sun4m_interrupts->cpu_intregs[0].clear = mask;
+		sun4m_interrupts->cpu_intregs[cpu].clear = mask;
 	restore_flags(flags);    
+}
+
+void sun4m_send_ipi(int cpu, int level)
+{
+	unsigned long mask;
+
+	mask = sun4m_get_irqmask(level);
+	sun4m_interrupts->cpu_intregs[cpu].set = mask;
+}
+
+void sun4m_clear_ipi(int cpu, int level)
+{
+	unsigned long mask;
+
+	mask = sun4m_get_irqmask(level);
+	sun4m_interrupts->cpu_intregs[cpu].clear = mask;
+}
+
+void sun4m_set_udt(int cpu)
+{
+	sun4m_interrupts->undirected_target = cpu;
 }
 
 #define OBIO_INTR	0x20
@@ -282,5 +307,10 @@ void sun4m_init_IRQ(void)
 	clear_profile_irq = sun4m_clear_profile_irq;
 	load_profile_irq = sun4m_load_profile_irq;
 	init_timers = sun4m_init_timers;
+#ifdef __SMP__
+	set_cpu_int = sun4m_send_ipi;
+	clear_cpu_int = sun4m_clear_ipi;
+	set_irq_udt = sun4m_set_udt;
+#endif
 	sti();
 }

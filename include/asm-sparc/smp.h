@@ -8,35 +8,38 @@
 
 #ifdef __SMP__
 
-#include <asm/bitops.h>
-#include <asm/ptrace.h>
+#ifndef __ASSEMBLY__
 
-/* Per processor Sparc parameters. */
+/* For invalidates we need a quick in-window flush operation
+ * for spinning processors amidst a kernel entry without
+ * holding a lock.
+ */
+extern unsigned long invalidate_low;
+
+/* PROM provided per-processor information we need
+ * to start them all up.
+ */
+
+struct prom_cpuinfo {
+	int prom_node;
+	int mid;
+};
+
+extern struct prom_cpuinfo linux_cpus[NCPUS];
+
+/* Per processor Sparc parameters we need. */
 
 struct cpuinfo_sparc {
-	unsigned long udelay_val;
+	unsigned long udelay_val; /* thats it */
 };
 
 extern struct cpuinfo_sparc cpu_data[NR_CPUS];
 
-typedef klock_t volatile unsigned char;
+typedef volatile unsigned char klock_t;
 extern klock_t kernel_flag;
 
 #define KLOCK_HELD       0xff
 #define KLOCK_CLEAR      0x00
-
-struct sparc_ipi_invalidate {
-	struct mm_struct *mm;
-	unsigned long addr;   /* page for inv_pg, start for inv_rnge */
-	unsigned long end;    /* Used for inv_rnge only. */
-};
-
-struct sparc_ipimsg {
-	union {
-		/* Add more here as we need them. */
-		struct sparc_ipi_invalidate invmsg;
-	};
-};
 
 /*
  *	Private routines/data
@@ -49,17 +52,12 @@ extern unsigned long cpu_present_map;
 extern volatile unsigned long smp_invalidate_needed;
 extern unsigned long kernel_counter;
 extern volatile unsigned char active_kernel_processor;
-extern void smp_message_irq(int cpl, struct pt_regs *regs);
-extern void smp_reschedule_irq(int cpl, struct pt_regs *regs);
+extern void smp_message_irq(void);
 extern unsigned long ipi_count;
 extern void smp_invalidate_rcv(void);
 extern volatile unsigned long kernel_counter;
 extern volatile unsigned long syscall_count;
-
-extern void (*smp_invalidate_all)(void);
-extern void (*smp_invalidate_mm)(struct mm_struct *);
-extern void (*smp_invalidate_range)(struct mm_struct *, unsigned long, unsigned long);
-extern void (*smp_invalidate_page)(struct vm_area_struct *, unsigned long);
+extern void smp_invalidate(void);
 
 /*
  *	General functions that each host system must provide.
@@ -69,21 +67,24 @@ extern void smp_callin(void);
 extern void smp_boot_cpus(void);
 extern void smp_store_cpu_info(int id);
 
-extern _inline_ int smp_processor_id(void)
+extern volatile int cpu_number_map[NR_CPUS];
+
+extern __inline int smp_processor_id(void)
 {
 	int cpuid;
 
 	__asm__ __volatile__("rd %%tbr, %0\n\t"
 			     "srl %0, 12, %0\n\t"
 			     "and %0, 3, %0\n\t" :
-			     "=&r" (cpuid) :
-			     "0" (cpuid));
+			     "=&r" (cpuid));
 	return cpuid;
 }
 
 
 extern volatile unsigned long smp_proc_in_lock[NR_CPUS]; /* for computing process time */
 extern volatile unsigned long smp_process_available;
+
+#endif /* !(__ASSEMBLY__) */
 
 /* Imperical PROM processor mailbox constants.  If the per-cpu mailbox
  * contains something other than one of these then the ipi is from

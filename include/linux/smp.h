@@ -40,13 +40,6 @@ extern volatile int smp_msg_id;
 #define MSG_STOP_CPU		0x0002		/* Sent to shut down slave CPU's when rebooting */
 #define MSG_RESCHEDULE		0x0003		/* Reschedule request from master CPU */
 
-#ifdef __sparc__
-#define MSG_INVALIDATE_ALL      MSG_INVALIDATE_TLB
-#define MSG_INVALIDATE_MM       0x0004
-#define MSG_INVALIDATE_RNGE     0x0005
-#define MSG_INVALIDATE_PAGE     0x0006
-#endif
-
 #else
 
 /*

@@ -149,6 +149,10 @@ static void sun4c_init_timers(void (*counter_fn)(int, void *, struct pt_regs *))
 	claim_ticker14(NULL, PROFILE_IRQ, 0);
 }
 
+static void sun4c_nop(void)
+{
+}
+
 void sun4c_init_IRQ(void)
 {
 	struct linux_prom_registers int_regs[2];
@@ -171,6 +175,11 @@ void sun4c_init_IRQ(void)
 	clear_profile_irq = sun4c_clear_profile_irq;
 	load_profile_irq = sun4c_load_profile_irq;
 	init_timers = sun4c_init_timers;
+#ifdef __SMP__
+	set_cpu_int = sun4c_nop;
+	clear_cpu_int = sun4c_nop;
+	set_irq_udt = sun4c_nop;
+#endif
 	*interrupt_enable = (SUN4C_INT_ENABLE);
 	sti();
 }

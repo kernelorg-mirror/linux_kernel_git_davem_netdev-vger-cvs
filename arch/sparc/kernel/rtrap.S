@@ -1,4 +1,4 @@
-/* $Id: rtrap.S,v 1.25 1996-03-23 02:39:14 davem Exp $
+/* $Id: rtrap.S,v 1.26 1996-03-27 02:42:32 davem Exp $
  * rtrap.S: Return from Sparc trap low-level code.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -9,8 +9,26 @@
 #include <asm/ptrace.h>
 #include <asm/psr.h>
 #include <asm/asi.h>
+#include <asm/smp.h>
 #include <asm/contregs.h>
 #include <asm/winmacro.h>
+
+#ifndef __SMP__
+#define LEAVE_KERNEL
+#else
+#define LEAVE_KERNEL \
+	set	C_LABEL(kernel_counter), %l5; \
+	ld	[%l5], %l6; \
+	subcc	%l6, 1, %l6; \
+	bne	1f; \
+	 st	%l6, [%l5]; \
+	set	C_LABEL(active_kernel_processor), %l6; \
+	mov	NO_PROC_ID, %l5; \
+	stb	%l5, [%l6]; \
+	set	C_LABEL(kernel_flag), %l5; \
+	stb	%g0, [%l5]; \
+1:
+#endif
 
 #define t_psr     l0
 #define t_pc      l1
@@ -154,7 +172,7 @@ ret_trap_userwins_ok:
 	wr	%t_psr, 0x0, %psr
 	WRITE_PAUSE
 
-	nop
+	LEAVE_KERNEL
 
 	jmp	%t_pc
 	rett	%t_npc
@@ -213,6 +231,8 @@ rtrap_patch5:	and	%g1, 0xff, %g1
 
 	wr	%t_psr, 0x0, %psr
 	WRITE_PAUSE
+
+	LEAVE_KERNEL
 
 	jmp	%t_pc
 	rett	%t_npc

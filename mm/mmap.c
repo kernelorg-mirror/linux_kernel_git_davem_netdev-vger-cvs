@@ -771,6 +771,8 @@ void exit_mmap(struct mm_struct * mm)
 	mm->rss = 0;
 	mm->total_vm = 0;
 	mm->locked_vm = 0;
+	/* Flush mm instance. */
+	invalidate_mm(mm);
 	while (mpnt) {
 		struct vm_area_struct * next = mpnt->vm_next;
 		if (mpnt->vm_ops) {
@@ -786,8 +788,6 @@ void exit_mmap(struct mm_struct * mm)
 		kfree(mpnt);
 		mpnt = next;
 	}
-	/* Flush mm instance. */
-	invalidate_mm(mm);
 }
 
 /*

@@ -1,4 +1,4 @@
-/*  $Id: irq.c,v 1.39 1996-03-25 20:20:34 davem Exp $
+/*  $Id: irq.c,v 1.40 1996-03-27 02:42:28 davem Exp $
  *  arch/sparc/kernel/irq.c:  Interrupt request handling routines. On the
  *                            Sparc the IRQ's are basically 'cast in stone'
  *                            and you are supposed to probe the prom's device
@@ -64,6 +64,12 @@ void (*clear_profile_irq)( void ) = irq_panic;
 void (*load_profile_irq)( unsigned int ) =  (void (*)(unsigned int)) irq_panic;
 void (*init_timers)( void (*)(int, void *,struct pt_regs *)) =
     (void (*)( void (*)(int, void *,struct pt_regs *))) irq_panic;
+
+#ifdef __SMP__
+void (*set_cpu_int)(int, int);
+void (*clear_cpu_int)(int, int);
+void (*set_irq_udt)(int);
+#endif
 
 /*
  * Dave Redman (djhr@tadpole.co.uk)
