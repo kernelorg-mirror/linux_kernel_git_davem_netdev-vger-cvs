@@ -1,4 +1,4 @@
-/* $Id: hypersparc.S,v 1.11 1997-11-26 13:27:51 jj Exp $
+/* $Id: hypersparc.S,v 1.12 1997-11-27 15:42:30 jj Exp $
  * hypersparc.S: High speed Hypersparc mmu/cache operations.
  *
  * Copyright (C) 1997 David S. Miller (davem@caip.rutgers.edu)
@@ -135,7 +135,7 @@ hypersparc_flush_cache_range:
 	mov	SRMMU_CTX_REG, %g7
 	lda	[%g7] ASI_M_MMUREGS, %o3
 	sta	%o0, [%g7] ASI_M_MMUREGS
-	sub	%o2, PAGE_SIZE, %o0
+	add	%o2, -PAGE_SIZE, %o0
 1:
 	or	%o0, 0x400, %g7
 	lda	[%g7] ASI_M_FLUSH_PROBE, %g7
@@ -158,7 +158,7 @@ hypersparc_flush_cache_range:
 3:
 	cmp	%o2, %o1
 	bne	1b
-	 sub	%o2, PAGE_SIZE, %o0
+	 add	%o2, -PAGE_SIZE, %o0
 	mov	SRMMU_FAULT_STATUS, %g5
 	lda	[%g5] ASI_M_MMUREGS, %g0
 	mov	SRMMU_CTX_REG, %g7
@@ -191,7 +191,7 @@ hypersparc_flush_cache_page:
 	orcc	%g0, %g1, %g0
 	be	2f
 	 add	%o4, %o4, %o5
-	add	%o1, PAGE_SIZE, %o1
+	sub	%o1, -PAGE_SIZE, %o1
 	add	%o4, %o5, %g1
 	add	%o4, %g1, %g2
 	add	%o4, %g2, %g3
@@ -240,7 +240,7 @@ hypersparc_flush_chunk:
 	be	2f
 	 add	%o4, %g1, %g2
 	add	%o4, %g2, %g3
-	add	%o0, PAGE_SIZE, %o0
+	sub	%o0, -PAGE_SIZE, %o0
 	add	%o4, %g3, %g4
 	add	%o4, %g4, %g5
 	add	%o4, %g5, %g7
