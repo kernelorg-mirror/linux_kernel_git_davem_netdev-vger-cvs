@@ -51,7 +51,6 @@ extern int rd_prompt;		/* 1 = prompt for ramdisk, 0 = don't prompt */
 extern int rd_image_start;	/* starting block # of image */
 #endif
 
-unsigned long orig_initrd_start = 0, orig_initrd_end = 0;
 
 #define COMMAND_LINE_SIZE 256
 char saved_command_line[COMMAND_LINE_SIZE];
@@ -257,7 +256,6 @@ setup_arch(char **cmdline_p, unsigned long * memory_start_p,
 {
 	extern char cmd_line[];
 	extern char _etext[], _edata[], _end[];
-	extern unsigned long initrd_start,initrd_end;
 	unsigned char reg;
 	extern int panic_timeout;
 
@@ -299,10 +297,8 @@ setup_arch(char **cmdline_p, unsigned long * memory_start_p,
 	rd_image_start = 0;
 #endif
 	/* initrd_start and size are setup by boot/head.S and kernel/head.S */
-	if ( orig_initrd_start )
+	if ( initrd_start )
 	{
-		initrd_start = orig_initrd_start + KERNELBASE;
-		initrd_end = orig_initrd_end + KERNELBASE;
 		if (initrd_end > *memory_end_p)
 		{
 			printk("initrd extends beyond end of memory "

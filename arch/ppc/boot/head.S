@@ -92,10 +92,9 @@ start_ldr:
 	
 	/* changed to use r3 (as firmware does) for kernel
 	   as ptr to residual -- Cort*/
-
-	lis	r11,cmd_line@h		/* R11..R12 = Command line */
-	ori	r11,r11,cmd_line@l
-	subi	r12,r11,1
+	lis	r6,cmd_line@h
+	ori	r6,r6,cmd_line@l
+	subi	r7,r7,1
 00:	lbzu	r2,1(r12)
 	cmpi	0,r2,0
 	bne	00b
@@ -108,7 +107,7 @@ start_ldr:
 	ori	r2,r2,initrd_end@l
 	lwz	r5,0(r2)
 		
-	li	r9,0x100		/* Kernel code starts here */
+	li	r9,0x00c		/* Kernel code starts here */
 	mtlr	r9
 	blr	
 hang:

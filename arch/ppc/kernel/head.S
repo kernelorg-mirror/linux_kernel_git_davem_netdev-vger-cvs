@@ -139,14 +139,6 @@
 	.globl	_stext
 _stext:
 
-#ifdef CONFIG_PREP	
-	. = 0x100
-_GLOBAL(HardReset)
-	b	_prep_start
-
-#endif /* CONFIG_PREP */
-
-#ifdef CONFIG_PMAC
 /*
  * _start is defined this way because the XCOFF loader in the OpenFirmware
  * on the powermac expects the entry point to be a procedure descriptor.
@@ -156,7 +148,7 @@ _GLOBAL(HardReset)
 _start:
 	.long	TOPHYS(__start),0,0
 
-/*
+/* PMAC
  * Enter here with the kernel text, data and bss loaded starting at
  * 0, running with virtual == physical mapping.
  * r5 points to the prom entry point (the client interface handler
@@ -165,6 +157,21 @@ _start:
  * pointer (r1) points to just below the end of the half-meg region
  * from 0x380000 - 0x400000, which is mapped in already.
  */
+/* PREP
+ * This is jumped to on prep systems right after the kernel is relocated
+ * to its proper place in memory by the boot loader.  The expected layout
+ * of the regs is:	
+ *   r3: ptr to residual data
+ *   r4: initrd_start or if no initrd then 0
+ *   r5: initrd_end - unused if r4 is 0
+ *   r6: Start of command line string
+ *   r7: End of command line string
+ *
+ * This just gets a minimal mmu environment setup so we can call
+ * start_here() to do the real work.
+ * -- Cort	
+ */
+	
 	.globl	__start
 __start:
 
@@ -175,28 +182,44 @@ __start:
 	mfspr	r9,PVR
 	rlwinm	r9,r9,16,16,31		/* r9 = 1 for 601, 4 for 604 */
 	cmpi	0,r9,1
-	lis	r7,KERNELBASE@h
+	lis	r10,KERNELBASE@h
 	bne	4f
-	ori	r7,r7,4			/* set up BAT registers for 601 */
-	li	r8,0x7f
+	ori	r10,r10,4			/* set up BAT registers for 601 */
+	li	r11,0x7f
 	b	5f
-4:	ori	r7,r7,0xff		/* set up BAT registers for 604 */
-	li	r8,2
-	mtspr	DBAT0U,r7
-	mtspr	DBAT0L,r8
-5:	mtspr	IBAT0U,r7
-	mtspr	IBAT0L,r8
+4:	ori	r10,r10,0xff		/* set up BAT registers for 604 */
+	li	r11,2
+	mtspr	DBAT0U,r10
+	mtspr	DBAT0L,r11
+5:	mtspr	IBAT0U,r10
+	mtspr	IBAT0L,r11
 	isync
 
+#if 0	
 /*
  * Now we have the 1st 8M of RAM mapped at KERNELBASE, so we can
  * refer to addresses of data items, procedures, etc. normally.
  */
-	lis	r7,start_here@ha	/* jump up to our copy at KERNELBASE */
-	addi	r7,r7,start_here@l
-	mtlr	r7
+	lis	r10,start_here@ha	/* jump up to our copy at KERNELBASE */
+	addi	r10,r10,start_here@l
+	mtlr	r10
 	blr
-#endif /* CONFIG_PMAC */
+#endif
+/*
+ * we now have the 1st 8M of ram mapped with the bats.
+ * prep needs the mmu to be turned on here, but pmac already has it on.
+ * this shouldn't bother the pmac since it just gets turned on again
+ * as we jump to our code at KERNELBASE. -- Cort
+ */
+	mfmsr	r0
+	ori	r0,r0,MSR_DR|MSR_IR
+	mtspr	SRR1,r0
+	lis	r0,start_here@h
+	ori	r0,r0,start_here@l
+	mtspr	SRR0,r0
+	SYNC
+	rfi				/* enables MMU */
+		
 
 /*
  * GCC sometimes accesses words at negative offsets from the stack
@@ -291,10 +314,8 @@ label:						\
 	.long	hdlr;				\
 	.long	int_return
 
-#ifndef CONFIG_PREP
 /* System reset */
 	STD_EXCEPTION(0x100, Reset, UnknownException)
-#endif /* ndef CONFIG_PREP */
 
 /* Machine check */
 	STD_EXCEPTION(0x200, MachineCheck, MachineCheckException)
@@ -936,23 +957,9 @@ start_here:
 	mtspr	SRR1,r4
 	rfi			/* enable MMU and jump to start_kernel */
 
-/*
- * This is jumped to on prep systems right after the kernel is relocated
- * to its proper place in memory by the boot loader.  The expected layout
- * of the regs is:	
- *   r3: ptr to residual data
- *   r4: initrd_start or if no initrd then 0
- *   r5: initrd_end - unused if r4 is 0
- *   r11: Start of command line string
- *   r12: End of command line string
- *
- * This just gets a minimal mmu environment setup so we can call
- * start_here() to do the real work.
- * -- Cort	
- */
+#if 0	
 	.globl _prep_start
 _prep_start:	
-	lis	r7,0xF000		/* To mask upper 4 bits */
 /* save pointer to residual data */
 	lis	r1,resptr@h
 	ori	r1,r1,resptr@l
@@ -983,20 +990,42 @@ _prep_start:
 	li	r0,MSR_
 	mtmsr	r0
 /* turn on the mmu with bats covering kernel enough to get started */
+#if 0	
 	LOAD_BATS(r3,r0)
-	mfmsr	r3
-	ori	r3,r3,MSR_DR|MSR_IR
-	mtspr	SRR1,r3
-	lis	r3,10f@h
-	ori	r3,r3,10f@l
-	mtspr	SRR0,r3
+#else
+	mfspr	r9,PVR
+	rlwinm	r9,r9,16,16,31		/* r9 = 1 for 601, 4 for 604 */
+	cmpi	0,r9,1
+	lis	r7,KERNELBASE@h
+	bne	4f
+	ori	r7,r7,4			/* set up BAT registers for 601 */
+	oris	r9,r7,0x800000@h	/* set up BAT reg for 2nd 8M */
+	li	r8,0x7f
+	oris	r10,r8,0x800000@h	/* set up BAT reg for 2nd 8M */
+	b	5f
+4:	ori	r7,r7,0xff		/* set up BAT registers for 604 */
+	oris	r9,r7,0x800000@h	/* set up BAT reg for 2nd 8M */
+	li	r8,2
+	oris	r10,r8,0x800000@h	/* set up BAT reg for 2nd 8M */
+	mtspr	DBAT0U,r7
+	mtspr	DBAT0L,r8
+	mtspr	DBAT1U,r9
+	mtspr	DBAT1L,r10
+5:	mtspr	IBAT0U,r7
+	mtspr	IBAT0L,r8
+	mtspr	IBAT1U,r9
+	mtspr	IBAT1L,r10
+	isync	
+#endif		
+	mfmsr	r0
+	ori	r0,r0,MSR_DR|MSR_IR
+	mtspr	SRR1,r0
+	lis	r0,start_here@h
+	ori	r0,r0,start_here@l
+	mtspr	SRR0,r0
 	SYNC
 	rfi				/* enables MMU */
-10:	lis	r7,start_here@ha	/* jump up to our copy at KERNELBASE */
-	addi	r7,r7,start_here@l
-	mtlr	r7
-	blr
-
+#endif
 /*
  * FP unavailable trap from kernel - print a message, but let
  * the task use FP in the kernel until it returns to user mode.
@@ -1732,7 +1761,6 @@ empty_zero_page:
 swapper_pg_dir:
 	.space	4096	
 
-#ifdef CONFIG_PREP
 /*
  * This space gets a copy of optional info passed to us by the bootstrap
  * Used to pass parameters into the kernel like root=/dev/sda1, etc.
@@ -1740,5 +1768,4 @@ swapper_pg_dir:
 	.globl	cmd_line
 cmd_line:
 	.space	512
-#endif /* CONFIG_PREP */
 

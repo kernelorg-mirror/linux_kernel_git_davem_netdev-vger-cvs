@@ -1,5 +1,5 @@
 /*
- * $Id: setup.c,v 1.6 1997/08/11 03:46:43 cort Exp $
+ * $Id: setup.c,v 1.7 1997/08/11 03:57:48 cort Exp $
  * Common prep/pmac boot and setup code.
  */
 
@@ -17,10 +17,14 @@ unsigned long resptr = 0;
 int _machine;
 
 /*
- * Find out what kind of machine we're on
+ * Find out what kind of machine we're on and save any data we need
+ * from the early boot process (devtree is copied on pmac by prom_init() )
  */
-unsigned long identify_machine(unsigned long arg)
+unsigned long identify_machine(unsigned long r3, unsigned long r4, unsigned long r5,
+			       unsigned long r6, unsigned long r7)
 {
+	extern unsigned long initrd_start,initrd_end;
+	
 #ifdef CONFIG_PMAC /* cheat for now - perhaps a check for of could tell us */
 	_machine = _MACH_Pmac;
 #endif
@@ -29,13 +33,18 @@ unsigned long identify_machine(unsigned long arg)
 		_machine = _MACH_IBM;
 	else
 		_machine = _MACH_Motorola;
-	if ( resptr )
-		memcpy( &res, (void *)(resptr+KERNELBASE), sizeof(RESIDUAL) );
-	else
-		/* clearing bss probably clears this but... */
-		memset( &res, sizeof(RESIDUAL), 0 );
+	/* make a copy of residual data */
+	/*if ( r3 )
+		memcpy( (void *)&res,(void *)(r3+KERNELBASE), sizeof(RESIDUAL) );*/
+	/* take care of initrd if we have one */
+	/*if ( r4 )
+	{
+		initrd_start = r4 + KERNELBASE;
+		initrd_end = r5 + KERNELBASE
+	}*/
+	/* take care of cmd line */
 #endif	
-	return arg;
+	return r3;
 } 
 
 __initfunc(unsigned long

@@ -25,7 +25,7 @@ O_OBJS += prep_setup.o prep_time.o port_io.o pci.o
 endif
 
 ifeq ($(CONFIG_PMAC),y)
-O_OBJS += pmac_setup.o pmac_support.o pmac_time.o pci-bridge.o #prom.o
+O_OBJS += pmac_setup.o pmac_support.o pci-bridge.o pmac_time.o #prom.o
 endif
 
 ppc_defs.h: mk_defs.c ppc_defs.head \
