@@ -30,7 +30,7 @@ static /*inline*/ int hashfn(unsigned long pos)
 	return (pos >> 2) & (MAX_IO_HASH-1);
 }
 
-#define STDCMP(x,y) ((x) > (y))
+#define STDCMP(x,y) ((x) < (y))
 #define STDEQ(x,y) ((x) == (y))
 
 DEF_HASH_FUZZY(extern /*inline*/, 1, req, MAX_IO_HASH, struct io_request, _i.ptrs,
@@ -375,8 +375,7 @@ void wait_completion(struct io_request * list[], int nr)
 
 /*************************************************************************/
 
-/* change this to allow short gaps in "adjacent" blocks */
-static /*inline*/
+static inline
 int adjacent(struct io_request * req1, struct io_request * req2)
 {
 	return req1->offset + req1->region.len == req2->offset;
@@ -396,10 +395,12 @@ struct io_request * strategy(struct io_query * query, int dev,
 	case query_sawtooth:
 	default:
 		base = &target->_i.priotable[prio];
-		if(base->last && base->last->_i.ptrs.next_sorted)
-			req = base->last->_i.ptrs.next_sorted;
-		else 
-			req = find_req_hash_fuzzy(&base->table, query->position_hint[dev]);
+		req = find_req_hash_fuzzy(&base->table,
+					  query->position_hint[dev]);
+#if 1
+		if(req)
+			req = req->_i.ptrs.next_sorted;
+#endif
 		if(!req) {
 				/* start over sawtooth... */
 			req = base->table.sorted_list;
@@ -409,117 +410,108 @@ struct io_request * strategy(struct io_query * query, int dev,
 	if(!req)
 		return NULL;
 
+#if 1
 	while(req->_i.ptrs.prev_sorted &&
-	      adjacent(req->_i.ptrs.prev_sorted, req))
+	      adjacent(req->_i.ptrs.prev_sorted, req)) {
 		req = req->_i.ptrs.prev_sorted;
+	}
+#endif
 
-	if(base)
-		base->last = req->_i.ptrs.prev_sorted;
 	return req;
 
 }
 
-struct query_state {
-	struct io_request * res;
-	struct io_request * ptr;
-	struct io_constraint status;
-	int done;
-};
-
-static void retrieve(struct io_query * query, int dev, io_prio_t prio,
-		     struct io_target * target,
-		     struct query_state * qstate)
+static struct io_request * retrieve(struct io_query * query, int dev,
+				    io_prio_t prio,
+				    struct io_target * target,
+				    struct io_constraint * qstate)
 {
 	struct io_request * req;
+	struct io_request * result;
 	int max_cluster_chainlen;
-
-	if(--qstate->status.max_clusters_total < 0) {
-		qstate->done = 1;
-		return;
-	}
-	if(--qstate->status.max_clusters[dev] < 0)
-		return;
+	int max_cluster_len;
 
 	req = strategy(query, dev, prio, target);
 	if(!req)
-		return;
+		return NULL;
 
-	if(!qstate->res)
-		qstate->res = req;
-	else
-		qstate->ptr->backend_next_cluster = req;
-	qstate->ptr = req;
-	req->backend_cluster_next = NULL;
-	req->backend_next_cluster = NULL;
+	result = req;
+	req->cluster_next = NULL;
+	req->cluster_len = 0;
 
-	max_cluster_chainlen = qstate->status.max_cluster_chainlen[dev];
+	max_cluster_chainlen = qstate->max_cluster_chainlen[dev];
+	max_cluster_len = 1024 * 1024;
+	if(query->merge_len)
+		max_cluster_len = query->merge_len(req);
 	/* Generate clusters ... */
 	for(;;) {
 		long len, maxlen;
 		struct io_request * next;
 
-		maxlen = qstate->status.max_len[dev];
-		if(!maxlen || maxlen > qstate->status.max_len_total)
-			maxlen = qstate->status.max_len_total;
+		maxlen = qstate->max_len[dev];
 		len = req->region.len;
 		if(len > maxlen) {
 			len = maxlen;
 		}
 		req->req_len = len;
-		qstate->status.max_len_total -= len;
-		qstate->status.max_len[dev] -= len;
+		result->cluster_len += len;
+		max_cluster_len -= len;
+		qstate->max_len[dev] -= len;
 
-		if(qstate->status.max_len_total <= 0) {
-			qstate->done = 1;
-			break;
-		}
-		if(qstate->status.max_len[dev] <= 0)
+		if(max_cluster_len <= 0)
 			break;
 
-		if(--max_cluster_chainlen < 0)
+		if(qstate->max_len[dev] <= 0)
+			break;
+
+		if(--max_cluster_chainlen <= 0)
 			break;
 
 		if(len <= 0)
 			break;
 
 		next = req->_i.ptrs.next_sorted;
-		if(!next || !adjacent(req, next))
+		if(!next)
 			break;
-		if(query->can_merge &&
-		   !query->can_merge(&req->region, &next->region))
+
+		if(req->operation != next->operation)
 			break;
 		
-		req->backend_cluster_next = next;
-		next->backend_cluster_next = NULL;
-		next->backend_next_cluster = NULL;
+		if(!adjacent(req, next))
+			break;
+
+		if(query->can_merge &&
+		   !query->can_merge(req, next))
+			break;
+		
+		req->cluster_next = next;
+		next->cluster_next = NULL;
 		remove_completely(req);
 		req = next;
 	}
-	query->position_hint[dev] = req->offset + req->region.len;
 	remove_completely(req);
+	query->position_hint[dev] = result->offset;
+	return result;
 }
 
 static /*inline*/
 struct io_request * simple_query(struct io_query * query,
-				 struct query_state * qstate)
+				 struct io_constraint * qstate)
 {
 	struct io_target * targ = query->targets[0];
 	int prio;
-	qstate->status.max_len[0] = 0;
-	qstate->status.max_len_total = query->max.max_len_total;
-	qstate->status.max_clusters[0] = query->max.max_clusters[0];
-	qstate->status.max_clusters_total = query->max.max_clusters_total;
-	qstate->status.max_cluster_chainlen[0] = query->max.max_cluster_chainlen[0];
+	qstate->max_len[0] = query->max.max_len[0];
+	qstate->max_cluster_chainlen[0] = query->max.max_cluster_chainlen[0];
 	for(prio = targ->_i.maxprio; prio >= (int)query->min_prio; prio--) {
 		if(!priolist_empty(&targ->_i.prioanchor[prio])) {
+			struct io_request * res;
 			spin_lock(targ->_i.lock);
-			retrieve(query, 0, prio, targ, qstate);
+			res = retrieve(query, 0, prio, targ, qstate);
 			spin_unlock(targ->_i.lock);
-			if(qstate->done)
-				return qstate->res;
+			return res;
 		}
 	}
-	return qstate->res;
+	return NULL;
 }
 
 static /*inline*/
@@ -535,31 +527,29 @@ struct io_request * query_requests(struct io_query * query)
 {
 	int targno;
 	int prio;
-	struct query_state qstate;
+	struct io_constraint qstate;
 
-	qstate.ptr = qstate.res = NULL;
-	qstate.done = 0;
 	if(query->nr_targets == 1) { /* streamlined default case */
 		return simple_query(query, &qstate);
 	}
-	memcpy(&qstate.status, &query->max, sizeof(qstate.status));
+	memcpy(&qstate, &query->max, sizeof(qstate));
 	targno = next_target(query);
 	for(prio = MAX_IO_PRIO-1; prio >= (int)query->min_prio; prio--) {
 		int firsttry = targno;
 		do {
 			struct io_target * targ = query->targets[targno];
 			if(!priolist_empty(&targ->_i.prioanchor[prio])) {
+				struct io_request * res;
 				spin_lock(targ->_i.lock);
-				retrieve(query, targno, prio, targ, &qstate);
+				res = retrieve(query, targno, prio, targ, &qstate);
 				spin_unlock(targ->_i.lock);
-				if(qstate.done)
-					return qstate.res;
+				return res;
 			}
 
 			targno = next_target(query);
 		} while(targno != firsttry);
 	}
-	return qstate.res;
+	return NULL;
 }
 
 static /*inline*/
@@ -603,22 +593,27 @@ void end_requests(struct io_request * list[], int nr)
 	}
 }
 
-void end_requests_all(struct io_request * first)
+void end_requests_all(struct io_request * first, int done)
 {
-	struct io_request * next_cluster = first->backend_next_cluster;
-	for(;;) {
-		struct io_request * cluster_next = first->backend_cluster_next;
-		first->region.len = 0;
+	while(first) {
+		struct io_request * cluster_next = first->cluster_next;
+		if(done)
+			first->region.len = 0;
 		end_request(first);
-		if(cluster_next) {
-			first = cluster_next;
-			continue;
-		}
-		if(!next_cluster)
-			break;
-		first = next_cluster;
-		next_cluster = first->backend_next_cluster;
+		first = cluster_next;
 	}
+}
+
+struct io_request * cluster_done(struct io_request * first, long len)
+{
+	struct io_request * next;
+	if(!io_done(first, len))
+		return first;
+	next = first->cluster_next;
+	if(next)
+		next->cluster_len = first->cluster_len;
+	end_request(first);
+	return next;
 }
 
 /*************************************************************************/
@@ -727,6 +722,20 @@ void put_io_device(struct io_device * dev)
 	if(!dev->access_count) {
 		printk("put_io_device badly paired\n");
 	} else if(!--dev->access_count) {
+		int i;
+		int count = 0;
+	wait:
+		for(i = 0; i < MAX_IO_PRIO; i++) {
+			/* this should never happen, but some other parts
+			   in the kernel seem to not wait until all
+			   (asynchronous) requests are completed... */
+			if(dev->target->_i.priotable[i].table.nr_entries) {
+				if(!count++)
+					printk("put_io_device: wait for requests being completed\n");
+				schedule();
+				goto wait;
+			}
+		}
 		unregister_io_device(dev);
 		devlist_remove(&dev->devlink);
 		simp_free(dev);

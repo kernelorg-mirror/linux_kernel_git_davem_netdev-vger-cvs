@@ -38,7 +38,6 @@ struct io_source_i {
 
 struct io_hash_table {
 	struct req_table table;
-	struct io_request * last;
 };
 
 /* Don't care of space too much, this is not used very often */

@@ -548,6 +548,8 @@ struct io_request {
 	struct mem_region region;
 	long req_len;              /* for use by the backends; may be
 				      lower than region.len */
+	long cluster_len;          /* Length of cluster as set on query;
+				      only present at the first request */
 	loff_t offset;             /* on device, in *bytes* */
 	int operation;
 	struct io_source * source;
@@ -559,10 +561,8 @@ struct io_request {
 
 	/* public read-only */
 	io_state state;
-	struct io_request * backend_next_cluster; /* points to the head of
-						     next cluster */
-	struct io_request * backend_cluster_next; /* next request within
-						     same cluster */
+	struct io_request * cluster_next; /* next request within
+					     same cluster */
 
 	/* for use by the backend solely */
 	void * local;
@@ -609,9 +609,6 @@ typedef enum {
 
 struct io_constraint {
 	long max_len[MAX_TARGETS_PER_CONTROLLER]; /* measured in *bytes* */
-	long max_len_total;
-	int max_clusters[MAX_TARGETS_PER_CONTROLLER];
-	int max_clusters_total;
 	int max_cluster_chainlen[MAX_TARGETS_PER_CONTROLLER];
 	/* max len of the cluster_next chain => corresponds to sg-limit */
 };
@@ -623,12 +620,13 @@ struct io_query {
 	struct io_constraint max;
 	io_strategy_t strategy;
 	io_prio_t min_prio; /* only deliver requests with prio >= min_prio */
-	int (*can_merge)(struct mem_region * a, struct mem_region * b);
+	int (*can_merge)(struct io_request * a, struct io_request * b);
 	/* Normally this pointer should be NULL; use it only for DMA limits
 	   etc if the giveback mechanism is un{suff,eff}icient and you
 	   already have the foresight what can be filtered out; please do
 	   not compromize modularity etc for getting the neccessary foresight
 	   in all cases at arbitrary costs */
+	long (*merge_len)(struct io_request * first);
 
 	/* ... */
 	/* ... if you need other query conditions, contact me */
@@ -640,7 +638,7 @@ struct io_query {
 /* to be called by backend */
 
 extern struct io_request * query_requests(struct io_query * query);
-/* result is linked with backend_next_cluster and backend_cluster_next;
+/* result is linked with cluster_next;
    state is set to iost_delivered */
 
 /* Mark a prefix of the request as completed, return whether complete */
@@ -650,6 +648,7 @@ extern inline int io_done(struct io_request * req, long len)
 	req->offset += len;
 	req->region.adr += len;
 	req->region.len -= len;
+	req->cluster_len -= len;
 	req->req_len -= len;
 	return req->req_len <= 0;
 }
@@ -660,9 +659,14 @@ extern void end_requests(struct io_request * list[], int nr);
    otherwise reenter the requests into the internal queues, so they are
    deliverable by query_requests() again */
 
-extern void end_requests_all(struct io_request * first);
+extern void end_requests_all(struct io_request * first, int done);
 /* signal completion of *all* requests as got by query_requests,
-   unconditionally. You need not call io_done() before. */
+   unconditionally. If done is set, all requests are regarded completed,
+   so you need not call io_done() before in this case. */
+
+extern struct io_request * cluster_done(struct io_request * first, long len);
+/* automatic combination of io_done() with sequential end_requests() of
+ * the cluster_next chain */
 
 
 /* initialize the module */

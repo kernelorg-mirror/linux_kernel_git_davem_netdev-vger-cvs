@@ -19,6 +19,7 @@
 #include <linux/init.h>
 #ifdef CONFIG_IO_REQUEST
 #include <linux/io_req.h>
+extern int hd_init(void);
 #endif
 
 #include <asm/system.h>
@@ -500,7 +501,7 @@ void ll_rw_block(int rw, int nr, struct buffer_head * bh[])
 	int i;
 #ifdef CONFIG_IO_REQUEST
 	struct io_device * newdev;
-	extern void new_ll_rw_block(struct io_device * dev, int rw, struct buffer_head * bh);
+	extern void new_ll_rw_block(struct io_device * dev, int rw, struct buffer_head ** bh, int nr);
 #endif
 
 	/* Make sure that the first block contains something reasonable */
@@ -514,9 +515,7 @@ void ll_rw_block(int rw, int nr, struct buffer_head * bh[])
 	/* check whether new io_request layer is to be used */
 	newdev = lookup_io_device(bh[0]->b_dev);
 	if(newdev) {
-		for(i = 0; i < nr; i++)
-			if(bh[i])
-				new_ll_rw_block(newdev, rw, bh[i]);
+		new_ll_rw_block(newdev, rw, bh, nr);
 		return;
 	}
 #endif

@@ -363,7 +363,7 @@ static void bad_rw_intr(void)
 		return;
 	hd = CURRENT->iodev->target->local;
 	if (++CURRENT->status.errors >= MAX_ERRORS || (hd_error & BBD_ERR)) {
-		end_requests(&CURRENT,1);
+		end_requests_all(CURRENT,0);
 		CURRENT = NULL;
 		hd->special_op = hd->recalibrate = 1;
 	} else if (CURRENT->status.errors % RESET_FREQ == 0)
@@ -403,10 +403,8 @@ static void read_intr(void)
 	return;
 ok_to_read:
 	insw(HD_DATA,CURRENT->region.adr,256);
-	if(io_done(CURRENT, 512)) {
-		end_requests(&CURRENT, 1);
-		CURRENT = NULL;
-	} else {
+	CURRENT = cluster_done(CURRENT, 512);
+	if(CURRENT && CURRENT->cluster_len > 0) {
 		SET_INTR(&read_intr);
 		return;
 	}
@@ -435,19 +433,15 @@ static void write_intr(void)
 			continue;
 		if (!OK_STATUS(i))
 			break;
-		if ((CURRENT->req_len <= CURRENT->iodev->hd->default_blocksize)
-		    || (i & DRQ_STAT))
-			goto ok_to_write;
+		goto ok_to_write;
 	} while (--retries > 0);
 	dump_status("write_intr", i);
 	bad_rw_intr();
 	hd_request();
 	return;
 ok_to_write:
-	if(io_done(CURRENT, 512)) {
-		end_requests(&CURRENT, 1);
-		CURRENT = NULL;
-	} else {
+	CURRENT = cluster_done(CURRENT, 512);
+	if(CURRENT && CURRENT->cluster_len > 0) {
 		SET_INTR(&write_intr);
 		outsw(HD_DATA,CURRENT->region.adr,256);
 		sti();
@@ -489,7 +483,7 @@ static void hd_times_out(void)
 #ifdef DEBUG
 		printk("hd%c: too many errors\n", dev+'a');
 #endif
-		end_requests(&CURRENT, 1);
+		end_requests_all(CURRENT, 0);
 		CURRENT = NULL;
 	}
 	cli();
@@ -508,7 +502,7 @@ int do_special_op (struct io_target * targ)
 	if (hd->head > 16) {
 		printk ("hd%c: cannot handle device with more than 16 heads - giving up\n", targ->device_nr+'a');
 		CURRENT->status.errors++;
-		end_requests(&CURRENT, 1);
+		end_requests_all(CURRENT, 0);
 		CURRENT = NULL;
 	}
 	hd->special_op = 0;
@@ -538,22 +532,23 @@ static void hd_request(void)
 		return;
 
 repeat:
-	cli();
 	timer_active &= ~(1<<HD_TIMER);
-	if(!CURRENT) {
-		CURRENT = query_requests(&hd_query);
-		if(!CURRENT) {
-			return;
-		}
-	}
-
-	sti();
-
 	if (reset) {
 		cli();
 		reset_hd();
 		return;
 	}
+	if(CURRENT) {
+		/* giveback any rest */
+		end_requests_all(CURRENT, 0);
+	}
+	cli();
+	CURRENT = query_requests(&hd_query);
+	sti();
+	if(!CURRENT) {
+		return;
+	}
+	
 	target = CURRENT->iodev->target;
 	hd = CURRENT->iodev->hd;
 	offset = CURRENT->offset;
@@ -566,11 +561,11 @@ repeat:
 				(MINOR(CURRENT->rq_dev)>>6)+'a', block, nsect);
 #endif
 		CURRENT->status.errors++;
-		end_requests(&CURRENT, 1);
+		end_requests_all(CURRENT, 0);
 		CURRENT = NULL;
 		goto repeat;
 	}
-	nsect = CURRENT->req_len >> 9;
+	nsect = CURRENT->cluster_len >> 9;
 	block = offset >> 9;
 
 	h = target->local;
@@ -588,7 +583,7 @@ repeat:
 	restsect = h->sect - sec + 1;
 	if(nsect > restsect) {
 		nsect = restsect;
-		CURRENT->req_len = nsect << 9;
+		CURRENT->cluster_len = nsect << 9;
 		/* ... and the giveback mechanism later will automatically
 		 * do the rest */
 	}
@@ -818,6 +813,22 @@ static void hd_geninit(struct gen_disk * ignored)
 	hd_gendisk.nr_real = NR_HD;
 }
 
+#ifdef USE_CAN_MERGE
+static int hd_can_merge(struct io_request * a, struct io_request * b)
+{
+	struct hd_i_struct * h = a->iodev->target->local;
+	long track_a = (a->offset >> 9) / h->sect;
+	long track_b = (b->offset >> 9) / h->sect;
+	return track_a == track_b;
+}
+#endif
+
+static long hd_merge_len(struct io_request * a)
+{
+	struct hd_i_struct * h = a->iodev->target->local;
+	return (h->sect - ((long)(a->offset >> 9) % h->sect)) << 9;
+}
+
 static struct file_operations hd_fops = {
 	NULL,			/* lseek - default */
 	block_read,		/* read - general block-dev read */
@@ -854,12 +865,14 @@ __initfunc(int hd_init(void))
 	}
 	memset(&hd_query, 0, sizeof(hd_query));
 	hd_query.strategy = query_sawtooth;
-	hd_query.max.max_len_total = 512*8;
-	hd_query.max.max_clusters_total = 1;
+#ifdef USE_CAN_MERGE
+	hd_query.can_merge = hd_can_merge;
+#endif
+	hd_query.merge_len = hd_merge_len;
 	for(i = 0; i < MAX_HD; i++) {
 		hd_query.targets[i] = hd_target + i;
-		hd_query.max.max_cluster_chainlen[i] = 1;
-		hd_query.max.max_clusters[i] = 1;
+		hd_query.max.max_len[i] = 512 * 128;
+		hd_query.max.max_cluster_chainlen[i] = 64;
 	}
 	return 0;
 }
