@@ -5,7 +5,7 @@
  *
  *		Implementation of the Transmission Control Protocol(TCP).
  *
- * Version:	$Id: tcp_input.c,v 1.212 2001-02-22 00:30:01 davem Exp $
+ * Version:	$Id: tcp_input.c,v 1.213 2001-02-22 10:30:02 davem Exp $
  *
  * Authors:	Ross Biro, <bir7@leland.Stanford.Edu>
  *		Fred N. van Kempen, <waltje@uWalt.NL.Mugnet.ORG>
@@ -2725,6 +2725,7 @@ tcp_collapse(struct sock *sk, struct sk_buff *head,
 			__kfree_skb(skb);
 			NET_INC_STATS_BH(TCPRcvCollapsed);
 			skb = next;
+			continue;
 		}
 
 		/* The first skb to collapse is:
