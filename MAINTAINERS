@@ -1195,6 +1195,12 @@ M:	torvalds@transmeta.com
 L:	linux-smp@vger.kernel.org
 S:	Maintained
 
+SNAPSHOT BLOCK DEVICE DRIVER
+P:	Jeff Garzik
+M:	jgarzik@mandrakesoft.com
+L:	linux-kernel@vger.kernel.org
+S:	Maintained
+
 SOFTWARE RAID (Multiple Disks) SUPPORT
 P:	Ingo Molnar
 M:	mingo@redhat.com
