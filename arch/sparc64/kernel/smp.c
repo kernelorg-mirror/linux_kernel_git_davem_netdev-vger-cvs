@@ -582,7 +582,8 @@ extern unsigned long xcall_tlbcachesync;
 extern unsigned long xcall_flush_cache_all;
 extern unsigned long xcall_report_regs;
 extern unsigned long xcall_receive_signal;
-extern unsigned long xcall_flush_dcache_page;
+extern unsigned long xcall_flush_dcache_page_cheetah;
+extern unsigned long xcall_flush_dcache_page_spitfire;
 
 static spinlock_t dcache_xcall_lock = SPIN_LOCK_UNLOCKED;
 static struct page *dcache_page;
@@ -622,16 +623,21 @@ void smp_flush_dcache_page_impl(struct page *page)
 		if (cpu == smp_processor_id()) {
 			__smp_flush_dcache_page_client(page);
 		} else if ((cpu_present_map & mask) != 0) {
-			u64 data0 = (((u64)&xcall_flush_dcache_page) & 0xffffffff);
+			u64 data0;
 
-			spin_lock(&dcache_xcall_lock);
-			dcache_page = page;
-			if (tlb_type == spitfire)
+			if (tlb_type == spitfire) {
+				spin_lock(&dcache_xcall_lock);
+				dcache_page = page;
+				data0 = ((u64)&xcall_flush_dcache_page_spitfire);
 				spitfire_xcall_deliver(data0, 0, 0, mask);
-			else
-				cheetah_xcall_deliver(data0, 0, 0, mask);
-
-			/* Target cpu drops dcache_xcall_lock. */
+				/* Target cpu drops dcache_xcall_lock. */
+			} else {
+				/* Look mom, no locks... */
+				data0 = ((u64)&xcall_flush_dcache_page_cheetah);
+				cheetah_xcall_deliver(data0,
+						      (u64) page->virtual,
+						      0, mask);
+			}
 #ifdef DCFLUSH_DEBUG
 			atomic_inc(&dcpage_flushes_xcall);
 #endif
