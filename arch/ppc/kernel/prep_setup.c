@@ -76,6 +76,25 @@ prep_get_cpuinfo(char *buffer)
   
 	len = sprintf(buffer,"machine\t\t: PReP %s\n",Motherboard_map_name);
 	
+	len += sprintf(buffer+len,"L2\t\t: ");
+	switch(*((unsigned char *)CACHECRBA) & L2CACHE_MASK)
+	{
+	case L2CACHE_512KB:
+		len += sprintf(buffer+len,"512Kb\n");
+		break;
+	case L2CACHE_256KB:
+		len += sprintf(buffer+len,"256Kb\n");
+		break;
+	case L2CACHE_1MB:
+		len += sprintf(buffer+len,"1MB\n");
+		break;
+	case L2CACHE_NONE:
+		len += sprintf(buffer+len,"none\n");
+		break;
+	default:
+		len += sprintf(buffer+len,"%x\n", *((unsigned char *)CACHECRBA));
+	}
+
 	if ( res->ResidualLength == 0 )
 		return len;
 	
@@ -90,23 +109,6 @@ prep_get_cpuinfo(char *buffer)
 				       res->Memories[i].SIMMSize);
 	}
 	len += sprintf(buffer+len,"\n");
-
-	len += sprintf(buffer+len,"L2\t\t: ");
-	switch(*((unsigned char *)CACHECRBA) & L2CACHE_MASK)
-	{
-	case L2CACHE_512KB:
-		len += sprintf(buffer+len,"512kb\n");
-		break;
-	case L2CACHE_256KB:
-		len += sprintf(buffer+len,"256kb\n");
-		break;
-	case L2CACHE_1MB:
-		len += sprintf(buffer+len,"1MB\n");
-		break;
-	case L2CACHE_NONE:
-		len += sprintf(buffer+len,"none\n");
-		break;		
-	}
 
 #if 0	
 	/* L2 */
