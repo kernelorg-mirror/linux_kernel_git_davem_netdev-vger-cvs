@@ -4,7 +4,7 @@
 /* On the Sparc the signal handlers get passed a 'sub-signal' code
  * for certain signal types, which we document here.
  */
-typedef unsigned long sigset_t;		/* at least 32 bits */
+typedef unsigned long sigset_t;
 
 #define _NSIG             32
 #define NSIG		_NSIG
@@ -78,8 +78,8 @@ typedef unsigned long sigset_t;		/* at least 32 bits */
 
 /* A SunOS sigstack */
 struct sigstack {
-	char *stackp;
-	int whee_onstack;
+	char *the_stack;
+	int   cur_status;
 };
 
 /* Sigvec flags */
@@ -115,9 +115,9 @@ typedef void (*__sighandler_t)(int, int, struct sigcontext_struct *, char *);
 #define SIG_ERR	((__sighandler_t)-1)	/* error return from signal */
 
 struct sigaction {
-	__sighandler_t sa_handler;
-	sigset_t sa_mask;
-	unsigned long sa_flags;
+	__sighandler_t  sa_handler;
+	sigset_t        sa_mask;
+	unsigned long   sa_flags;
 };
 
 #endif /* !(_ASMSPARC_SIGNAL_H) */
