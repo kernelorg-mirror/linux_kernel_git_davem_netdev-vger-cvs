@@ -689,23 +689,14 @@ struct page * __find_get_swapcache_page(struct address_space *mapping,
 	/*
 	 * We need the LRU lock to protect against page_launder().
 	 */
-repeat:
+
 	spin_lock(&pagecache_lock);
 	page = __find_page_nolock(mapping, offset, *hash);
 	if (page) {
 		spin_lock(&pagemap_lru_lock);
-		if (PageSwapCache(page)) {
+		if (PageSwapCache(page)) 
 			page_cache_get(page);
-			if (!Page_Uptodate(page) && PageLocked(page)) {
-				spin_unlock(&pagemap_lru_lock);
-				spin_unlock(&pagecache_lock);
-				___wait_on_page(page);
-				page_cache_release(page);
-				goto repeat;
-			}
-			if (!Page_Uptodate(page))
-				printk("hm: page not uptodate in __find_get_swapcache_page()? page flags: %08lx\n", page->flags);
-		} else
+		else
 			page = NULL;
 		spin_unlock(&pagemap_lru_lock);
 	}
@@ -1305,9 +1296,9 @@ static int file_send_actor(read_descriptor_t * desc, struct page *page, unsigned
 	if (size > count)
 		size = count;
 
- 	if (file->f_op->writepage) {
- 		written = file->f_op->writepage(file, page, offset,
-						size, &file->f_pos, size<count);
+ 	if (file->f_op->sendpage) {
+ 		written = file->f_op->sendpage(file, page, offset,
+					       size, &file->f_pos, size<count);
 	} else {
 		char *kaddr;
 		mm_segment_t old_fs;
