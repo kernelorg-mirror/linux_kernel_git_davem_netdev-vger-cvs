@@ -815,7 +815,6 @@ struct pci_dev_info {
 	unsigned short	device;		/* device id */
 
 	const char	*name;		/* device name */
-	unsigned char	bridge_type;	/* bridge type or 0xff */
 };
 
 extern struct pci_bus	pci_root;	/* root bus */
@@ -833,5 +832,7 @@ extern const char *pci_strvendor (unsigned int vendor);
 extern const char *pci_strdev (unsigned int vendor, unsigned int device);
 
 extern int get_pci_list (char *buf);
+
+extern void pci_quirks_init (void);
 
 #endif /* PCI_H */
