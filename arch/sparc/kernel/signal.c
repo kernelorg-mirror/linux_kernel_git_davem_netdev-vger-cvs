@@ -1,4 +1,4 @@
-/*  $Id: signal.c,v 1.53 1996-10-15 03:50:31 miguel Exp $
+/*  $Id: signal.c,v 1.54 1996-10-20 14:00:09 ecd Exp $
  *  linux/arch/sparc/kernel/signal.c
  *
  *  Copyright (C) 1991, 1992  Linus Torvalds
@@ -318,7 +318,7 @@ setup_svr4_frame(struct sigaction *sa, unsigned long pc, unsigned long npc,
 		rw->ins [0] = signr;
 		rw->ins [1] = (uint) si;
 		rw->ins [2] = (uint) uc;
-		rw->ins [6] = sfp;            /* frame pointer */
+		rw->ins [6] = (uint) sfp;	/* frame pointer */
 #if 0
 		regs->u_regs[UREG_I0] = signr;
 		regs->u_regs[UREG_I1] = (uint) si;
