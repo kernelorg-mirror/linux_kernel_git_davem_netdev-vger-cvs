@@ -87,15 +87,15 @@ struct fbcurpos {
 };
 
 /* Cursor operations */
-#define FB_CUR_SETCUR   0x01
-#define FB_CUR_SETPOS   0x02
-#define FB_CUR_SETHOT   0x04
-#define FB_CUR_SETCMAP  0x08
-#define FB_CUR_SETSHAPE 0x10
-#define FB_CUR_SETALL   0x1F
+#define FB_CUR_SETCUR   0x01	/* Enable/disable cursor display */
+#define FB_CUR_SETPOS   0x02	/* set cursor position */
+#define FB_CUR_SETHOT   0x04	/* set cursor hotspot */
+#define FB_CUR_SETCMAP  0x08	/* set color map for the cursor */
+#define FB_CUR_SETSHAPE 0x10	/* set shape */
+#define FB_CUR_SETALL   0x1F	/* all of the above */
 
 struct fbcursor {
-        short set;              /* what to set */
+        short set;              /* what to set, choose from the list above */
         short enable;           /* cursor on/off */
         struct fbcurpos pos;    /* cursor position */
         struct fbcurpos hot;    /* cursor hot spot */
