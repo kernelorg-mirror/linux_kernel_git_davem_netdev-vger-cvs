@@ -18,6 +18,8 @@
  */
 #define MAX_DMA_CHANNELS 8
 #define MAX_DMA_ADDRESS  (~0UL)
+#define DMA_MODE_READ    1
+#define DMA_MODE_WRITE   2
 
 /* Useful constants */
 #define SIZE_16MB      (16*1024*1024)
