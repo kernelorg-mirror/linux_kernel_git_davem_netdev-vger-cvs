@@ -23,7 +23,7 @@
 #define  INTREG_VADDR (TIMER_VADDR+0x5000)
 
 #define  IOBASE_VADDR   0xfe000000  /* Base for mapping pages */
-#define  IOBASE_LEN     0x00040000  /* Length of the IO area */
+#define  IOBASE_LEN     0x00100000  /* Length of the IO area */
 #define  DVMA_VADDR     0xfff00000  /* Base area of the DVMA on suns */
 #define  DVMA_LEN       0x00040000  /* Size of the DVMA address space */
 
