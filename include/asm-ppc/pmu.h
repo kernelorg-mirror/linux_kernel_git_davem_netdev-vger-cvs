@@ -37,4 +37,6 @@ int pmu_request(struct adb_request *req,
 int pmu_send_request(struct adb_request *req);
 void pmu_poll(void);
 
+void pmu_enable_backlight(int on);
+
 #endif	/* __KERNEL */
