@@ -5350,6 +5350,20 @@ CONFIG_YELLOWFIN
   say M here and read Documentation/modules.txt. This is recommended.
   The module will be called yellowfin.o.
 
+Alteon AceNIC / 3Com 3C985 Gigabit Ethernet support.
+CONFIG_ACENIC
+  Say Y here if you have an Alteon AceNIC or 3Com 3C985 PCI Gigabit
+  Ethernet adapter. The driver allows for using the Jumbo Frame
+  option (9000 bytes/frame) however it requires that your switches
+  can handle this as well. To enable Jumbo Frames, add `mtu 9000' to
+  your ifconfig line.
+
+  If you want to compile this driver as a module ( = code which can be
+  inserted in and removed from the running kernel whenever you want),
+  say M here and read Documentation/modules.txt. This is recommended.
+  The module will be called acenic.o.
+
+
 AMD LANCE and PCnet (AT1500 and NE2100) support
 CONFIG_LANCE
   If you have a network (Ethernet) card of this type, say Y and read
