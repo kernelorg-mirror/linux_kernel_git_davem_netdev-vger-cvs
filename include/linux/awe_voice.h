@@ -3,7 +3,7 @@
  *
  * Voice information definitions for the low level driver for the 
  * AWE32/Sound Blaster 32 wave table synth.
- *   version 0.4.1b; July 24, 1997
+ *   version 0.4.2b; Oct. 21, 1997
  *
  * Copyright (C) 1996,1997 Takashi Iwai
  *
@@ -54,6 +54,7 @@ typedef struct awe_patch_info {
 #define AWE_CLOSE_PATCH		3	/* none */
 #define AWE_UNLOAD_PATCH	4	/* none */
 #define AWE_REPLACE_DATA	5	/* awe_sample_info (optarg=#channels)*/
+#define AWE_MAP_PRESET		6	/* awe_voice_map */
 #define AWE_LOAD_CHORUS_FX	0x10	/* awe_chorus_fx_rec (optarg=mode) */
 #define AWE_LOAD_REVERB_FX	0x11	/* awe_reverb_fx_rec (optarg=mode) */
 
@@ -84,6 +85,7 @@ typedef struct _awe_open_parm {
 #define AWE_PAT_TYPE_XG		4
 #define AWE_PAT_TYPE_SFX	5
 #define AWE_PAT_TYPE_GUS	6
+#define AWE_PAT_TYPE_MAP	7
 
 #define AWE_PAT_LOCKED		0x100	/* lock the samples */
 
@@ -181,7 +183,7 @@ typedef struct _awe_voice_rec_hdr {
 /*#define AWE_VOICE_REC_SIZE	4*/
 #define AWE_VOICE_REC_SIZE	sizeof(awe_voice_rec_hdr)
 
-/* the standard patch structure */
+/* the standard patch structure for one sample */
 typedef struct _awe_voice_rec_patch {
 	awe_patch_info		patch;
 	awe_voice_rec_hdr	hdr;
@@ -234,6 +236,18 @@ typedef struct awe_sample_info {
 
 /*#define AWE_SAMPLE_INFO_SIZE	32*/
 #define AWE_SAMPLE_INFO_SIZE	sizeof(awe_sample_info)
+
+
+/*----------------------------------------------------------------
+ * voice preset mapping
+ *----------------------------------------------------------------*/
+
+typedef struct awe_voice_map {
+	int map_bank, map_instr, map_key;	/* key = -1 means all keys */
+	int src_bank, src_instr, src_key;
+} awe_voice_map;
+
+#define AWE_VOICE_MAP_SIZE	sizeof(awe_voice_map)
 
 
 /*----------------------------------------------------------------
@@ -299,6 +313,7 @@ typedef struct awe_sample_info {
 
 /* reset channel */
 #define AWE_RESET_CHANNEL(dev,ch) _AWE_CMD(dev, ch, _AWE_RESET_CHANNEL, 0, 0)
+#define AWE_RESET_CONTROL(dev,ch) _AWE_CMD(dev, ch, _AWE_RESET_CHANNEL, 1, 0)
 
 /* send an effect to all layers */
 #define AWE_SEND_EFFECT(dev,voice,type,value) _AWE_CMD(dev,voice,_AWE_SEND_EFFECT,type,value)
@@ -324,8 +339,12 @@ typedef struct awe_sample_info {
 /* relative attenuation */
 #define AWE_SET_ATTEN(dev,atten)  _AWE_CMD(dev, 0, _AWE_INITIAL_VOLUME, atten, 1)
 
-/* set channel playing mode; mode=0/1 */
+/* set channel playing mode; mode=0/1/2 */
 #define AWE_SET_CHANNEL_MODE(dev,mode) _AWE_CMD(dev, 0, _AWE_CHANNEL_MODE, mode, 0)
+#define AWE_PLAY_INDIRECT	0	/* indirect voice mode (default) */
+#define AWE_PLAY_MULTI		1	/* multi note voice mode */
+#define AWE_PLAY_DIRECT		2	/* direct single voice mode */
+#define AWE_PLAY_MULTI2		3	/* sequencer2 mode; used internally */
 
 /* set drum channel mask; channels is 32bit long value */
 #define AWE_DRUM_CHANNELS(dev,channels) _AWE_CMD(dev, 0, _AWE_DRUM_CHANNELS, ((channels) & 0xffff), ((channels) >> 16))
@@ -406,6 +425,10 @@ enum {
 /* 6*/	AWE_MD_KEEP_EFFECT,	/* 0/1: keep effect values, (default=0) */
 /* 7*/	AWE_MD_ZERO_ATTEN,	/* attenuation of max volume (default=32) */
 /* 8*/	AWE_MD_CHN_PRIOR,	/* 0/1: set MIDI channel priority mode (default=1) */
+/* 9*/	AWE_MD_MOD_SENSE,	/* integer: modwheel sensitivity */
+/*10*/	AWE_MD_DEF_PRESET,	/* integer: default preset number */
+/*11*/	AWE_MD_DEF_BANK,	/* integer: default bank number */
+/*12*/	AWE_MD_DEF_DRUM,	/* integer: default drumset number */
 	AWE_MD_END,
 };
 
@@ -464,3 +487,11 @@ enum {
 };
 
 #endif /* AWE_VOICE_H */
+
+
+
+
+
+-- 
+Pekka Pietikäinen, Net People Ltd., Oulu, Finland
+
