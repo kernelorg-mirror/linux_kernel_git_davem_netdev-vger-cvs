@@ -1,4 +1,4 @@
-/* $Id: sunhme.c,v 1.113 2001-03-15 00:18:58 davem Exp $
+/* $Id: sunhme.c,v 1.114 2001-03-16 06:29:40 davem Exp $
  * sunhme.c: Sparc HME/BigMac 10/100baseT half/full duplex auto switching,
  *           auto carrier detecting ethernet driver.  Also known as the
  *           "Happy Meal Ethernet" found on SunSwift SBUS cards.
@@ -2576,13 +2576,8 @@ static struct quattro * __init quattro_sbus_find(struct sbus_dev *goal_sdev)
 	}
 	for_each_sbus(sbus) {
 		for_each_sbusdev(sdev, sbus) {
-			if (sdev->child != NULL) {
-				struct sbus_dev *p;
-
-				for (p = sdev->child; p != NULL; p = p->next)
-					if (p == goal_sdev)
-						goto found;
-			}
+			if (sdev == goal_sdev)
+				goto found;
 		}
 	}
 
