@@ -1,4 +1,4 @@
-/* $Id: head.S,v 1.29 1997-05-18 04:16:43 davem Exp $
+/* $Id: head.S,v 1.30 1997-05-18 22:52:12 davem Exp $
  * head.S: Initial boot code for the Sparc64 port of Linux.
  *
  * Copyright (C) 1996,1997 David S. Miller (davem@caip.rutgers.edu)
@@ -267,6 +267,10 @@ sun4u_init:
 	add	%g6, %g4, %g6			! g6 usage is fixed as well
 	mov	%sp, %l6
 	mov	%o4, %l7
+
+	/* Setup "Linux Current Register", thanks Sun 8-) */
+	wr	%g0, 0x1, %pcr
+	wr	%g6, 0x0, %pic
 
 	mov	1, %g5
 	sllx	%g5, (PAGE_SHIFT + 1), %g5
