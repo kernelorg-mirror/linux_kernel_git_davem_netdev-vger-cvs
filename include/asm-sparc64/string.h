@@ -1,4 +1,4 @@
-/* $Id: string.h,v 1.12 1998-10-04 08:44:27 davem Exp $
+/* $Id: string.h,v 1.13 1998-10-05 03:38:56 jj Exp $
  * string.h: External definitions for optimized assembly string
  *           routines for the Linux Kernel.
  *
@@ -128,14 +128,19 @@ extern inline void *__nonconstant_memset(void *s, char c, __kernel_size_t count)
 /* Now the str*() stuff... */
 #define __HAVE_ARCH_STRLEN
 
-/* Ugly but it works around a bug in our original sparc64-linux-gcc.  */
 extern __kernel_size_t __strlen(const char *);
+
+#if __GNUC__ > 2 || __GNUC_MINOR__ >= 91
+extern __kernel_size_t strlen(const char *);
+#else /* !EGCS */
+/* Ugly but it works around a bug in our original sparc64-linux-gcc.  */
 #undef strlen
 #define strlen(__arg0)					\
 ({	int __strlen_res = __strlen(__arg0) + 1;	\
 	__strlen_res -= 1;				\
 	__strlen_res;					\
 })
+#endif /* !EGCS */
 
 #define __HAVE_ARCH_STRNCMP
 
