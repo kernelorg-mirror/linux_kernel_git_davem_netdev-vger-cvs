@@ -1,4 +1,4 @@
-/*  $Id: irq.c,v 1.55 1996-11-26 10:59:28 davem Exp $
+/*  $Id: irq.c,v 1.56 1996-11-29 04:20:35 davem Exp $
  *  arch/sparc/kernel/irq.c:  Interrupt request handling routines. On the
  *                            Sparc the IRQ's are basically 'cast in stone'
  *                            and you are supposed to probe the prom's device
@@ -206,9 +206,6 @@ void handler_irq(int irq, struct pt_regs * regs)
 	cpu_irq = irq & NR_IRQS;
 	action = *(cpu_irq + irq_action);
 	kstat.interrupts[cpu_irq]++;
-#if 0
-	printk("I<%d,%d,%d>", smp_processor_id(), irq, smp_proc_in_lock[smp_processor_id()]);
-#endif
 	do {
 		if (!action || !action->handler)
 			unexpected_irq(irq, 0, regs);
