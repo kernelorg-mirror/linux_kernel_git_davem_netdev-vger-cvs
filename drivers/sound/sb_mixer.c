@@ -10,13 +10,12 @@
  * OSS/Free for Linux is distributed under the GNU GENERAL PUBLIC LICENSE (GPL)
  * Version 2 (June 1991). See the "COPYING" file distributed with this software
  * for more info.
- */
-/*
+ *
+ *
  * Thomas Sailer   : ioctl code reworked (vmalloc/vfree removed)
  */
+
 #include <linux/config.h>
-
-
 #include "sound_config.h"
 
 #if defined(CONFIG_SBDSP) || defined(MODULE)
@@ -29,25 +28,22 @@ static int      sbmixnum = 1;
 
 static void     sb_mixer_reset(sb_devc * devc);
 
-void
-sb_mixer_set_stereo(sb_devc * devc, int mode)
+void sb_mixer_set_stereo(sb_devc * devc, int mode)
 {
 	sb_setmixer(devc, OUT_FILTER, ((sb_getmixer(devc, OUT_FILTER) & ~STEREO_DAC)
 				       | (mode ? STEREO_DAC : MONO_DAC)));
 }
 
-static int
-detect_mixer(sb_devc * devc)
+static int detect_mixer(sb_devc * devc)
 {
 	/* Just trust the mixer is there */
 	return 1;
 }
 
-static void
-change_bits(sb_devc * devc, unsigned char *regval, int dev, int chn, int newval)
+static void change_bits(sb_devc * devc, unsigned char *regval, int dev, int chn, int newval)
 {
-	unsigned char   mask;
-	int             shift;
+	unsigned char mask;
+	int shift;
 
 	mask = (1 << (*devc->iomap)[dev][chn].nbits) - 1;
 	newval = (int) ((newval * mask) + 50) / 100;	/* Scale */
@@ -58,19 +54,16 @@ change_bits(sb_devc * devc, unsigned char *regval, int dev, int chn, int newval)
 	*regval |= (newval & mask) << shift;	/* Set the new value */
 }
 
-static int
-sb_mixer_get(sb_devc * devc, int dev)
+static int sb_mixer_get(sb_devc * devc, int dev)
 {
 	if (!((1 << dev) & devc->supported_devices))
 		return -EINVAL;
-
 	return devc->levels[dev];
 }
 
-void
-smw_mixer_init(sb_devc * devc)
+void smw_mixer_init(sb_devc * devc)
 {
-	int             i;
+	int i;
 
 	sb_setmixer(devc, 0x00, 0x18);	/* Mute unused (Telephone) line */
 	sb_setmixer(devc, 0x10, 0x38);	/* Config register 2 */
@@ -81,18 +74,15 @@ smw_mixer_init(sb_devc * devc)
 			devc->supported_devices |= (1 << i);
 
 	devc->supported_rec_devices = devc->supported_devices &
-	    ~(SOUND_MASK_BASS | SOUND_MASK_TREBLE | SOUND_MASK_PCM |
-	      SOUND_MASK_VOLUME);
-
+		~(SOUND_MASK_BASS | SOUND_MASK_TREBLE | SOUND_MASK_PCM | SOUND_MASK_VOLUME);
 	sb_mixer_reset(devc);
 }
 
-static int
-smw_mixer_set(sb_devc * devc, int dev, int value)
+static int smw_mixer_set(sb_devc * devc, int dev, int value)
 {
-	int             left = value & 0x000000ff;
-	int             right = (value & 0x0000ff00) >> 8;
-	int             reg, val;
+	int left = value & 0x000000ff;
+	int right = (value & 0x0000ff00) >> 8;
+	int reg, val;
 
 	if (left > 100)
 		left = 100;
@@ -106,46 +96,45 @@ smw_mixer_set(sb_devc * devc, int dev, int value)
 		return -EINVAL;
 
 	switch (dev)
-	  {
-	  case SOUND_MIXER_VOLUME:
-		  sb_setmixer(devc, 0x0b, 96 - (96 * left / 100));	/* 96=mute, 0=max */
-		  sb_setmixer(devc, 0x0c, 96 - (96 * right / 100));
-		  break;
+	{
+		case SOUND_MIXER_VOLUME:
+			sb_setmixer(devc, 0x0b, 96 - (96 * left / 100));	/* 96=mute, 0=max */
+			sb_setmixer(devc, 0x0c, 96 - (96 * right / 100));
+			break;
 
-	  case SOUND_MIXER_BASS:
-	  case SOUND_MIXER_TREBLE:
-		  devc->levels[dev] = left | (right << 8);
+		case SOUND_MIXER_BASS:
+		case SOUND_MIXER_TREBLE:
+			devc->levels[dev] = left | (right << 8);
+			/* Set left bass and treble values */
+			val = ((devc->levels[SOUND_MIXER_TREBLE] & 0xff) * 16 / (unsigned) 100) << 4;
+			val |= ((devc->levels[SOUND_MIXER_BASS] & 0xff) * 16 / (unsigned) 100) & 0x0f;
+			sb_setmixer(devc, 0x0d, val);
 
-		  /* Set left bass and treble values */
-		  val = ((devc->levels[SOUND_MIXER_TREBLE] & 0xff) * 16 / (unsigned) 100) << 4;
-		  val |= ((devc->levels[SOUND_MIXER_BASS] & 0xff) * 16 / (unsigned) 100) & 0x0f;
-		  sb_setmixer(devc, 0x0d, val);
+			/* Set right bass and treble values */
+			val = (((devc->levels[SOUND_MIXER_TREBLE] >> 8) & 0xff) * 16 / (unsigned) 100) << 4;
+			val |= (((devc->levels[SOUND_MIXER_BASS] >> 8) & 0xff) * 16 / (unsigned) 100) & 0x0f;
+			sb_setmixer(devc, 0x0e, val);
+		
+			break;
 
-		  /* Set right bass and treble values */
-		  val = (((devc->levels[SOUND_MIXER_TREBLE] >> 8) & 0xff) * 16 / (unsigned) 100) << 4;
-		  val |= (((devc->levels[SOUND_MIXER_BASS] >> 8) & 0xff) * 16 / (unsigned) 100) & 0x0f;
-		  sb_setmixer(devc, 0x0e, val);
-		  break;
-
-	  default:
-		  reg = smw_mix_regs[dev];
-		  if (reg == 0)
-			  return -EINVAL;
-		  sb_setmixer(devc, reg, (24 - (24 * left / 100)) | 0x20);	/* 24=mute, 0=max */
-		  sb_setmixer(devc, reg + 1, (24 - (24 * right / 100)) | 0x40);
-	  }
+		default:
+			reg = smw_mix_regs[dev];
+			if (reg == 0)
+				return -EINVAL;
+			sb_setmixer(devc, reg, (24 - (24 * left / 100)) | 0x20);	/* 24=mute, 0=max */
+			sb_setmixer(devc, reg + 1, (24 - (24 * right / 100)) | 0x40);
+	}
 
 	devc->levels[dev] = left | (right << 8);
 	return left | (right << 8);
 }
 
-static int
-sb_mixer_set(sb_devc * devc, int dev, int value)
+static int sb_mixer_set(sb_devc * devc, int dev, int value)
 {
-	int             left = value & 0x000000ff;
-	int             right = (value & 0x0000ff00) >> 8;
+	int left = value & 0x000000ff;
+	int right = (value & 0x0000ff00) >> 8;
 
-	int             regoffs;
+	int regoffs;
 	unsigned char   val;
 
 	if (devc->model == MDL_SMW)
@@ -177,21 +166,21 @@ sb_mixer_set(sb_devc * devc, int dev, int value)
 	if ((*devc->iomap)[dev][RIGHT_CHN].regno != regoffs)	/*
 								 * Change register
 								 */
-	  {
-		  sb_setmixer(devc, regoffs, val);	/*
+	{
+		sb_setmixer(devc, regoffs, val);	/*
 							 * Save the old one
 							 */
-		  regoffs = (*devc->iomap)[dev][RIGHT_CHN].regno;
+		regoffs = (*devc->iomap)[dev][RIGHT_CHN].regno;
 
-		  if (regoffs == 0)
-			  return left | (left << 8);	/*
+		if (regoffs == 0)
+			return left | (left << 8);	/*
 							 * Just left channel present
 							 */
 
-		  val = sb_getmixer(devc, regoffs);	/*
-							   * Read the new one
+		val = sb_getmixer(devc, regoffs);	/*
+							 * Read the new one
 							 */
-	  }
+	}
 	change_bits(devc, &val, dev, RIGHT_CHN, right);
 
 	sb_setmixer(devc, regoffs, val);
@@ -200,8 +189,7 @@ sb_mixer_set(sb_devc * devc, int dev, int value)
 	return left | (right << 8);
 }
 
-static void
-set_recsrc(sb_devc * devc, int src)
+static void set_recsrc(sb_devc * devc, int src)
 {
 	sb_setmixer(devc, RECORD_SRC, (sb_getmixer(devc, RECORD_SRC) & ~7) | (src & 0x7));
 }
@@ -314,52 +302,57 @@ static int sb_mixer_ioctl(int dev, unsigned int cmd, caddr_t arg)
 	/*
 	 * Use ioctl(fd, SOUND_MIXER_PRIVATE1, &mode) to turn AGC off (0) or on (1).
 	 */
-	if (cmd == SOUND_MIXER_PRIVATE1 && devc->model == MDL_SB16) {
+	if (cmd == SOUND_MIXER_PRIVATE1 && devc->model == MDL_SB16) 
+	{
 		if (get_user(val, (int *)arg))
 			return -EFAULT;
 		sb_setmixer(devc, 0x43, (~val) & 0x01);
 		return 0;
 	}
-	if (((cmd >> 8) & 0xff) == 'M') {
-		if (_SIOC_DIR(cmd) & _SIOC_WRITE) {
+	if (((cmd >> 8) & 0xff) == 'M') 
+	{
+		if (_SIOC_DIR(cmd) & _SIOC_WRITE) 
+		{
 			if (get_user(val, (int *)arg))
 				return -EFAULT;
-			switch (cmd & 0xff) {
-			case SOUND_MIXER_RECSRC:
-				ret = set_recmask(devc, val);
-				break;
+			switch (cmd & 0xff) 
+			{
+				case SOUND_MIXER_RECSRC:
+					ret = set_recmask(devc, val);
+					break;
 
-			default:
-				ret = sb_mixer_set(devc, cmd & 0xff, val);
+				default:
+					ret = sb_mixer_set(devc, cmd & 0xff, val);
 			}
-		  } else
-			  switch (cmd & 0xff) {
-			  case SOUND_MIXER_RECSRC:
-				  ret = devc->recmask;
-				  break;
+		}
+		else switch (cmd & 0xff) 
+		{
+			case SOUND_MIXER_RECSRC:
+				ret = devc->recmask;
+				break;
 				  
-			  case SOUND_MIXER_DEVMASK:
-				  ret = devc->supported_devices;
-				  break;
+			case SOUND_MIXER_DEVMASK:
+				ret = devc->supported_devices;
+				break;
 				  
-			  case SOUND_MIXER_STEREODEVS:
-				  ret = devc->supported_devices;
-				  if (devc->model != MDL_JAZZ && devc->model != MDL_SMW)
-					  ret &= ~(SOUND_MASK_MIC | SOUND_MASK_SPEAKER | SOUND_MASK_IMIX);
-				  break;
+			case SOUND_MIXER_STEREODEVS:
+				ret = devc->supported_devices;
+				if (devc->model != MDL_JAZZ && devc->model != MDL_SMW)
+					ret &= ~(SOUND_MASK_MIC | SOUND_MASK_SPEAKER | SOUND_MASK_IMIX);
+				break;
 				  
-			  case SOUND_MIXER_RECMASK:
-				  ret = devc->supported_rec_devices;
-				  break;
+			case SOUND_MIXER_RECMASK:
+				ret = devc->supported_rec_devices;
+				break;
 				  
-			  case SOUND_MIXER_CAPS:
-				  ret = devc->mixer_caps;
-				  break;
+			case SOUND_MIXER_CAPS:
+				ret = devc->mixer_caps;
+				break;
 				    
-			  default:
-				  ret = sb_mixer_get(devc, cmd & 0xff);
-				  break;
-			  }
+			default:
+				ret = sb_mixer_get(devc, cmd & 0xff);
+				break;
+		}
 		return put_user(ret, (int *)arg); 
 	} else
 		return -EINVAL;
@@ -374,17 +367,16 @@ static struct mixer_operations sb_mixer_operations =
 
 static struct mixer_operations als007_mixer_operations =
 {
-  "ALS007",
-  "Avance ALS-007",
-  sb_mixer_ioctl
+	"ALS007",
+	"Avance ALS-007",
+	sb_mixer_ioctl
 };
 
-static void
-sb_mixer_reset(sb_devc * devc)
+static void sb_mixer_reset(sb_devc * devc)
 {
-	char            name[32];
-	int             i;
-	extern int      sm_games;
+	char name[32];
+	int i;
+	extern int sm_games;
 
 	sprintf(name, "SB_%d", devc->sbmixnum);
 
@@ -395,15 +387,13 @@ sb_mixer_reset(sb_devc * devc)
 
 	for (i = 0; i < SOUND_MIXER_NRDEVICES; i++)
 		sb_mixer_set(devc, i, devc->levels[i]);
-
 	set_recmask(devc, SOUND_MASK_MIC);
 }
 
-int
-sb_mixer_init(sb_devc * devc)
+int sb_mixer_init(sb_devc * devc)
 {
-	int             mixer_type = 0;
-	int             m;
+	int mixer_type = 0;
+	int m;
 
 	devc->sbmixnum = sbmixnum++;
 	devc->levels = NULL;
