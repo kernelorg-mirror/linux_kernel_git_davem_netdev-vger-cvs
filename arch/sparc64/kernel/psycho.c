@@ -1,4 +1,4 @@
-/* $Id: psycho.c,v 1.47 1998-04-05 21:59:07 ecd Exp $
+/* $Id: psycho.c,v 1.48 1998-04-06 06:42:14 davem Exp $
  * psycho.c: Ultra/AX U2P PCI controller support.
  *
  * Copyright (C) 1997 David S. Miller (davem@caipfs.rutgers.edu)
@@ -16,7 +16,7 @@
 #undef PROM_DEBUG
 #undef FIXUP_REGS_DEBUG
 #undef FIXUP_IRQ_DEBUG
-#define FIXUP_VMA_DEBUG
+#undef FIXUP_VMA_DEBUG
 
 #ifdef PROM_DEBUG
 #define dprintf	prom_printf
