@@ -631,14 +631,15 @@ struct dentry *nfs_silly_lookup(struct dentry *parent, char *silly, int slen)
 {
 	struct qstr    sqstr;
 	struct dentry *sdentry;
+	unsigned long hash;
 	int i, error;
 
 	sqstr.name = silly;
 	sqstr.len  = slen;
-	sqstr.hash = init_name_hash();
+	hash = init_name_hash();
 	for (i= 0; i < slen; i++)
-		sqstr.hash = partial_name_hash(silly[i], sqstr.hash);
-	sqstr.hash = end_name_hash(sqstr.hash);
+		hash = partial_name_hash(silly[i], hash);
+	sqstr.hash = end_name_hash(hash);
 	sdentry = d_lookup(parent, &sqstr);
 	if (!sdentry) {
 		sdentry = d_alloc(parent, &sqstr);
@@ -730,10 +731,10 @@ static void nfs_silly_delete(struct dentry *dentry)
 			printk("NFS: can't silly-delete %s/%s, error=%d\n",
 				dentry->d_parent->d_name.name,
 				dentry->d_name.name, error);
-		if (dentry->d_inode)
+		if (dentry->d_inode) {
 			if (dentry->d_inode->i_nlink)
 				dentry->d_inode->i_nlink --;
-		else {
+		} else {
 #ifdef NFS_PARANOIA
 			printk("nfs_silly_delete: negative dentry %s/%s\n",
 				dentry->d_parent->d_name.name,
@@ -741,10 +742,14 @@ static void nfs_silly_delete(struct dentry *dentry)
 #endif
 		}
 		nfs_invalidate_dircache(dir);
-		/*
-		 * The dentry is unhashed, but we want to make it negative.
-		 */
-		d_delete(dentry);
+	}
+	/*
+	 * Check whether to expire the dentry ...
+	 */
+	else {
+		unsigned long age = jiffies - dentry->d_time;
+		if (age > 10*HZ)
+			d_drop(dentry);
 	}
 }
 
@@ -778,6 +783,14 @@ static int nfs_unlink(struct inode *dir, struct dentry *dentry)
 	error = nfs_sillyrename(dir, dentry);
 
 	if (error && error != -EBUSY) {
+#ifdef NFS_PARANOIA
+if (dentry->d_count > 1)
+printk("nfs_unlink: dentry %s/%s, d_count=%d\n",
+dentry->d_parent->d_name.name, dentry->d_name.name, dentry->d_count);
+if (dentry->d_inode && dentry->d_inode->i_count > 1)
+printk("nfs_unlink: dentry %s/%s, inode i_count=%d\n",
+dentry->d_parent->d_name.name, dentry->d_name.name, dentry->d_inode->i_count);
+#endif
 		/* N.B. should check for d_count > 1 and fail */
 		error = nfs_proc_remove(NFS_SERVER(dir),
 					NFS_FH(dir), dentry->d_name.name);
