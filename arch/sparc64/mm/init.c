@@ -1,4 +1,4 @@
-/*  $Id: init.c,v 1.120 1999-01-07 14:13:25 jj Exp $
+/*  $Id: init.c,v 1.121 1999-01-08 03:09:59 davem Exp $
  *  arch/sparc64/mm/init.c
  *
  *  Copyright (C) 1996-1999 David S. Miller (davem@caip.rutgers.edu)
@@ -1298,7 +1298,7 @@ __initfunc(void mem_init(unsigned long start_mem, unsigned long end_mem))
 	high_memory = (void *) end_mem;
 	
 	sparc64_valid_addr_bitmap = (unsigned long *)start_mem;
-	i = max_mapnr >> (22 - PAGE_SIZE + 6);
+	i = max_mapnr >> ((22 - PAGE_SHIFT) + 6);
 	i += 1;
 	memset(sparc64_valid_addr_bitmap, 0, i << 3);
 	start_mem += i << 3;
