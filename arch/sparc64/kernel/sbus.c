@@ -1,4 +1,4 @@
-/* $Id: sbus.c,v 1.4 1999-12-17 12:31:50 jj Exp $
+/* $Id: sbus.c,v 1.5 1999-12-19 21:17:34 jj Exp $
  * sbus.c: UltraSparc SBUS controller support.
  *
  * Copyright (C) 1999 David S. Miller (davem@redhat.com)
@@ -358,10 +358,7 @@ void sbus_unmap_single(struct sbus_dev *sdev, u32 dma_addr, long size)
 	spin_unlock_irqrestore(&iommu->lock, flags);
 }
 
-/* XXX I am having a devil of a time making this function simple enough
- * XXX such that it becomes a leaf procedure...
- */
-static void fill_sg(iopte_t *iopte, struct scatterlist *sg, int nents)
+static inline void fill_sg(iopte_t *iopte, struct scatterlist *sg, int nents)
 {
 	struct scatterlist *dma_sg = sg;
 

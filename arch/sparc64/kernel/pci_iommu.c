@@ -1,4 +1,4 @@
-/* $Id: pci_iommu.c,v 1.5 1999-12-19 09:17:48 davem Exp $
+/* $Id: pci_iommu.c,v 1.6 1999-12-19 21:17:35 jj Exp $
  * pci_iommu.c: UltraSparc PCI controller IOM/STC support.
  *
  * Copyright (C) 1999 David S. Miller (davem@redhat.com)
@@ -330,7 +330,7 @@ void pci_unmap_single(struct pci_dev *pdev, u32 bus_addr, long sz)
 /* XXX I am having a devil of a time making this function simple enough
  * XXX such that it becomes a leaf procedure...
  */
-static void fill_sg(iopte_t *iopte, struct scatterlist *sg, int nents, unsigned long ctx, int streaming)
+static inline void fill_sg(iopte_t *iopte, struct scatterlist *sg, int nents, unsigned long ctx, int streaming)
 {
 	struct scatterlist *dma_sg = sg;
 
