@@ -23,8 +23,9 @@ LINKFLAGS = -N -Ttext 0xf0004000
 HEAD := arch/sparc/kernel/head.o
 
 SUBDIRS := $(SUBDIRS) arch/sparc/kernel arch/sparc/lib arch/sparc/mm \
-	arch/sparc/prom
+	arch/sparc/prom arch/sparc/kernel/ibcs2
 
+ARCHIVES := arch/sparc/kernel/ibcs2/ibcs2.o $(ARCHIVES)
 ARCHIVES := arch/sparc/kernel/kernel.o arch/sparc/mm/mm.o $(ARCHIVES)
 
 LIBS := $(TOPDIR)/lib/lib.a $(LIBS) $(TOPDIR)/arch/sparc/prom/promlib.a \
