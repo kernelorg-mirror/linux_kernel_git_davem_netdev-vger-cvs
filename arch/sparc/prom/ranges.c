@@ -1,4 +1,4 @@
-/* $Id: ranges.c,v 1.5 1996-10-31 06:28:41 davem Exp $
+/* $Id: ranges.c,v 1.6 1996-11-03 08:12:01 davem Exp $
  * ranges.c: Handle ranges in newer proms for obio/sbus.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -95,6 +95,8 @@ prom_sbus_ranges_init(int parentnd, struct linux_sbus *sbus)
 	int success;
 	
 	sbus->num_sbus_ranges = 0;
+	if(sparc_cpu_model == sun4c)
+		return;
 	success = prom_getproperty(sbus->prom_node, "ranges",
 				   (char *) sbus->sbus_ranges,
 				   sizeof (sbus->sbus_ranges));
