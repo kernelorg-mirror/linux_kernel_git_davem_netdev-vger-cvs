@@ -685,34 +685,44 @@ static inline void sun4c_alloc_pseg(unsigned long address)
 void sun4c_update_mmu_cache(struct vm_area_struct * vma,
 			    unsigned long address, pte_t pte)
 {
-	pgd_t *pgdp;
-	pmd_t *pmdp;
-	pte_t *ptable;
-	int pnum = 64;
-	int flags;
+	unsigned int flags;
 	unsigned long segmap;
+	unsigned long segaddr;
+	unsigned long clean;
 
 	save_flags(flags); cli();
-	segmap = get_segmap(address & SUN4C_REAL_PGDIR_MASK);
+	address &= PAGE_MASK;
+	segaddr = address & SUN4C_REAL_PGDIR_MASK;
+	segmap = get_segmap(segaddr);
 	if(segmap == invalid_segment) {
-		address &= SUN4C_REAL_PGDIR_MASK;
-		sun4c_alloc_pseg(address);
-		/* We got a segmap, load a full set of ptes which
-		 * should include the one just passed to us.
-		 */
-		pgdp = sun4c_pgd_offset(current, address);
-		pmdp = sun4c_pmd_offset(pgdp, address);
-		ptable = sun4c_pte_offset(pmdp, address);
-		while(pnum--) {
-			/* XXX Update referenced bits in ptable XXX */
-			put_pte(address, pte_val(*ptable++));
-			address += PAGE_SIZE;
-		};
-	} else
-		/* If there was segment loaded already, just load the pte. */
-		put_pte((address & PAGE_MASK), pte_val(pte));
+		sun4c_alloc_pseg(segaddr);
+		/* XXX make segmap freeing routines do this. XXX */
+		for(clean = segaddr; clean < (segaddr + SUN4C_REAL_PGDIR_SIZE);
+		    clean += PAGE_SIZE)
+			put_pte(clean, 0);
+	}
 
+	/* If this is a user fault, only load the one pte so that
+	 * the kernel's ref/mod bits accurately reflect what is
+	 * in the tlb.  handle_pte_fault() causes this to work.
+	 */
+	if(address < TASK_SIZE)
+		put_pte(address, pte_val(pte));
+	else {
+		/* We have a kernel fault here, load entire segment. */
+		pgd_t *pgdp;
+		pte_t *ptable;
+		int pnum = 64;
+
+		pgdp = sun4c_pgd_offset(current, segaddr);
+		ptable = sun4c_pte_offset((pmd_t *)pgdp, segaddr);
+		while(pnum--) {
+			put_pte(segaddr, pte_val(*ptable++));
+			segaddr += PAGE_SIZE;
+		};
+	}
 	restore_flags(flags);
+	return;
 }
 
 /* Paging initialization on the Sun4c. */
