@@ -60,12 +60,35 @@ void synchronize_user_stack(void)
 	}
 }
 
+/* An optimization. */
+static inline void copy_aligned_window(void *dest, const void *src)
+{
+	__asm__ __volatile__("ldd [%1], %%g2\n\t"
+			     "ldd [%1 + 0x8], %%g4\n\t"
+			     "std %%g2, [%0]\n\t"
+			     "std %%g4, [%0 + 0x8]\n\t"
+			     "ldd [%1 + 0x10], %%g2\n\t"
+			     "ldd [%1 + 0x18], %%g4\n\t"
+			     "std %%g2, [%0 + 0x10]\n\t"
+			     "std %%g4, [%0 + 0x18]\n\t"
+			     "ldd [%1 + 0x20], %%g2\n\t"
+			     "ldd [%1 + 0x28], %%g4\n\t"
+			     "std %%g2, [%0 + 0x20]\n\t"
+			     "std %%g4, [%0 + 0x28]\n\t"
+			     "ldd [%1 + 0x30], %%g2\n\t"
+			     "ldd [%1 + 0x38], %%g4\n\t"
+			     "std %%g2, [%0 + 0x30]\n\t"
+			     "std %%g4, [%0 + 0x38]\n\t" : :
+			     "r" (dest), "r" (src) :
+			     "g2", "g3", "g4", "g5");
+}
+
 /* Try to push the windows in a threads window buffer to the
  * user stack.  Unaligned %sp's are not allowed here.
  */
 
-#define stack_is_bad(sp) \
-  (((sp) & 7) || verify_area(VERIFY_WRITE, (char *) (sp), sizeof(struct reg_window)))
+#define stack_is_bad(sp, rw) \
+  (((sp) & 7) || verify_area(rw, (char *) (sp), sizeof(struct reg_window)))
 
 void try_to_clear_window_buffer(void)
 {
@@ -75,11 +98,10 @@ void try_to_clear_window_buffer(void)
 	flush_user_windows();
 	for(window = 0; window < tp->w_saved; window++) {
 		unsigned long sp = tp->rwbuf_stkptrs[window];
-		if(stack_is_bad(sp))
+		if(stack_is_bad(sp, VERIFY_WRITE))
 			do_exit(SIGILL);
 		else
-			memcpy((char *) sp, &tp->reg_window[window],
-			       sizeof(struct reg_window));
+			copy_aligned_window((char *) sp, &tp->reg_window[window]);
 	}
 	tp->w_saved = 0;
 }
@@ -93,9 +115,9 @@ void try_to_grab_rett_window(struct pt_regs *regs)
 	struct thread_struct *tp = &current->tss;
 	unsigned long sp = regs->u_regs[UREG_FP];
 
-	if(stack_is_bad(sp))
+	if(stack_is_bad(sp, VERIFY_READ))
 		do_exit(SIGILL);
-	memcpy(&tp->reg_window[0], (char *) sp, sizeof(struct reg_window));
+	copy_aligned_window(&tp->reg_window[0], (char *) sp);
 }
 
 /* A window underflow from user mode requires two register
@@ -109,7 +131,7 @@ void try_to_grab_wuf_windows(struct pt_regs *regs)
 
 	try_to_grab_rett_window(regs);
 	sp = tp->reg_window[0].ins[6];
-	if(stack_is_bad(sp))
+	if(stack_is_bad(sp, VERIFY_READ))
 		do_exit(SIGILL);
-	memcpy(&tp->reg_window[1], (char *) sp, sizeof(struct reg_window));
+	copy_aligned_window(&tp->reg_window[1], (char *) sp);
 }
