@@ -9,7 +9,6 @@
  *
  */
 
-#include <linux/config.h>
 #include <linux/sys.h>
 #include <asm/unistd.h>
 #include <asm/errno.h>
@@ -216,11 +215,29 @@ _GLOBAL(atomic_set_mask)
 /*
  * I/O string operations
  *
+ * insb(port, buf, len)
+ * outsb(port, buf, len)
  * insw(port, buf, len)
  * outsw(port, buf, len)
  * insl(port, buf, len)
  * outsl(port, buf, len)
  */
+_GLOBAL(_insb)
+	mtctr	r5
+	subi	r4,r4,1
+00:	lbz	r5,0(r3)
+	stbu	r5,1(r4)
+	bdnz	00b
+	blr
+
+_GLOBAL(_outsb)
+	mtctr	r5
+	subi	r4,r4,1
+00:	lbzu	r5,1(r4)
+	stb	r5,0(r3)
+	bdnz	00b
+	blr	
+
 _GLOBAL(_insw)
 	mtctr	r5
 	subi	r4,r4,2

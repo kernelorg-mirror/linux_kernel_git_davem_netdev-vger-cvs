@@ -15,6 +15,7 @@
 #include <linux/param.h>
 #include <linux/string.h>
 #include <linux/mm.h>
+#include <asm/adb.h>
 #include <asm/cuda.h>
 #include <asm/prom.h>
 #include <asm/system.h>
@@ -57,11 +58,11 @@ void pmac_calibrate_decr(void)
 unsigned long
 pmac_get_rtc_time(void)
 {
-	struct cuda_request req;
+	struct adb_request req;
 
 	/* Get the time from the RTC */
 	cuda_request(&req, NULL, 2, CUDA_PACKET, CUDA_GET_TIME);
-	while (!req.got_reply)
+	while (!req.complete)
 		cuda_poll();
 	if (req.reply_len != 7)
 		printk(KERN_ERR "pmac_get_rtc_time: got %d byte reply\n",

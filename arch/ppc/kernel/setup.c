@@ -1,5 +1,5 @@
 /*
- * $Id: setup.c,v 1.32 1997/09/26 04:56:11 cort Exp $
+ * $Id: setup.c,v 1.33 1997/10/07 17:34:03 cort Exp $
  * Common prep/pmac/chrp boot and setup code.
  */
 
@@ -10,12 +10,14 @@
 #include <linux/reboot.h>
 #include <linux/delay.h>
 
+#include <asm/adb.h>
 #include <asm/cuda.h>
 #include <asm/residual.h>
 #include <asm/io.h>
 #include <asm/ide.h>
 #include <asm/prom.h>
 
+extern char cmd_line[];
 char saved_command_line[256];
 unsigned char aux_device_present;
 
@@ -35,7 +37,7 @@ int _prep_type;
  * Until we get multiple-console support in here
  * that is.  -- Cort
  */ 
-#if defined(CONFIG_CHRP) || defined(CONFIG_PREP )
+#if !defined(CONFIG_PMAC_CONSOLE)
 struct screen_info screen_info = {
 	0, 25,			/* orig-x, orig-y */
 	{ 0, 0 },		/* unused */
@@ -63,7 +65,7 @@ void pmac_find_display(void)
 /* cmd is ignored for now... */
 void machine_restart(char *cmd)
 {
-	struct cuda_request req;
+	struct adb_request req;
 	unsigned long flags;
 	unsigned long i = 10000;
 
@@ -75,7 +77,6 @@ void machine_restart(char *cmd)
 			cuda_poll();
 		break;
 	case _MACH_prep:
-	case _MACH_chrp:
 		_disable_interrupts();
 		
 		/* set exception prefix high - to the prom */
@@ -90,12 +91,15 @@ void machine_restart(char *cmd)
 		while ( i != 0 ) i++;
 		panic("restart failed\n");
 		break;
+	case _MACH_chrp:
+		printk("need to call rtas to restart\n");
+		for (;;);
 	}
 }
 
 void machine_power_off(void)
 {
-	struct cuda_request req;
+	struct adb_request req;
 
 	if ( _machine == _MACH_Pmac )
 	{
@@ -259,7 +263,6 @@ identify_machine(unsigned long r3, unsigned long r4, unsigned long r5,
 		 unsigned long r6, unsigned long r7))
 {
 	extern unsigned long initrd_start, initrd_end;
-	extern char cmd_line[256];
 	extern setup_pci_ptrs(void);
 	unsigned long boot_sdr1;
 
@@ -281,18 +284,22 @@ identify_machine(unsigned long r3, unsigned long r4, unsigned long r5,
 		 * should init prom here, then ask the openfirmware
 		 * what machine we are. -- Cort
 		 */
+		prom_init( (char *)r3, (int)r4, (void(*)(void *))r5);
 #ifdef CONFIG_CHRP		
 		_machine = _MACH_chrp;
 #endif /* CONFIG_CHRP */
 #ifdef CONFIG_PMAC		
 		_machine = _MACH_Pmac;
 #endif /* CONFIG_PMAC */
-		
 	}
-#endif /* !CONFIG_MACH_SPECIFIC */
+#else /* CONFIG_MACH_SPECIFIC */
+#if defined(CONFIG_PMAC) || defined(CONFIG_CHRP)
+	prom_init( (char *)r3, (int)r4, (void(*)(void *))r5);
+#endif /* CONFIG_PMAC or CONFIG_CHRP */
+#endif /* CONFIG_MACH_SPECIFIC */
 	
 
-	/* so the pmac can use pci to find its console -- Cort */
+	/* so that pmac/chrp can use pci to find its console -- Cort */
 	setup_pci_ptrs();
 	
 	switch (_machine)
@@ -306,7 +313,6 @@ identify_machine(unsigned long r3, unsigned long r4, unsigned long r5,
 		DMA_MODE_READ = 1;
 		DMA_MODE_WRITE = 2;
 #endif /* ! CONFIG_MACH_SPECIFIC */
-		prom_init( (char *)r3, (int)r4, (void(*)(void *))r5);
 		break;
 	case _MACH_prep:
 #if !defined(CONFIG_MACH_SPECIFIC)
@@ -359,13 +365,12 @@ identify_machine(unsigned long r3, unsigned long r4, unsigned long r5,
 			initrd_end = r5 + KERNELBASE;
 		}
 #endif /* CONFIG_BLK_DEV_RAM */
+#if 0
 		/* take care of cmd line */
 		if ( r6 ) {
 			*(char *)(r7+KERNELBASE) = 0;
 			strcpy(cmd_line, (char *)(r6+KERNELBASE));
 		}
-#if 0
-		prom_init(r3,r4,r5);
 #endif
 		break;
 	default:
@@ -384,11 +389,14 @@ bios32_init(unsigned long memory_start, unsigned long memory_end))
 __initfunc(void setup_arch(char **cmdline_p,
 	unsigned long * memory_start_p, unsigned long * memory_end_p))
 {
-	extern void pmac_setup_arch(char **, unsigned long *, unsigned long *);
-	extern void chrp_setup_arch(char **, unsigned long *, unsigned long *);
-	extern void prep_setup_arch(char **, unsigned long *, unsigned long *);
+	extern void pmac_setup_arch(unsigned long *, unsigned long *);
+	extern void chrp_setup_arch(unsigned long *, unsigned long *);
+	extern void prep_setup_arch(unsigned long *, unsigned long *);
 	extern int panic_timeout;
-	extern char _etext[], _edata[], _end[];
+	extern char _etext[], _edata[];
+	extern char *klimit;
+	extern unsigned long find_available_memory(void);
+	extern unsigned long *end_of_DRAM;
 
 	/* reboot on panic */	
 	panic_timeout = 180;
@@ -396,24 +404,26 @@ __initfunc(void setup_arch(char **cmdline_p,
 	init_task.mm->start_code = PAGE_OFFSET;
 	init_task.mm->end_code = (unsigned long) _etext;
 	init_task.mm->end_data = (unsigned long) _edata;
-	init_task.mm->brk = (unsigned long) _end;	
-	
-	
-	switch (_machine)
-	{
+	init_task.mm->brk = (unsigned long) klimit;	
+
+	/* Save unparsed command line copy for /proc/cmdline */
+	strcpy(saved_command_line, cmd_line);
+	*cmdline_p = cmd_line;
+
+	*memory_start_p = find_available_memory();
+	*memory_end_p = (unsigned long) end_of_DRAM;
+
+	switch (_machine) {
 	case _MACH_Pmac:
-		pmac_setup_arch(cmdline_p,memory_start_p,memory_end_p);
+		pmac_setup_arch(memory_start_p, memory_end_p);
 		break;
 	case _MACH_prep:
-		prep_setup_arch(cmdline_p,memory_start_p,memory_end_p);
+		prep_setup_arch(memory_start_p, memory_end_p);
 		break;
 	case _MACH_chrp:
-		chrp_setup_arch(cmdline_p,memory_start_p,memory_end_p);
+		chrp_setup_arch(memory_start_p, memory_end_p);
 		break;
 	default:
-		printk("Unknown machine %d in setup_arch()\n",_machine);
+		printk("Unknown machine %d in setup_arch()\n", _machine);
 	}
 }
-
-
-

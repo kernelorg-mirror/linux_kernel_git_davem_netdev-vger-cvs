@@ -15,6 +15,7 @@
 #include <asm/bitops.h>
 #include <asm/checksum.h>
 #include <asm/pgtable.h>
+#include <asm/adb.h>
 #include <asm/cuda.h>
 #include <asm/prom.h>
 #include <asm/system.h>
@@ -132,9 +133,11 @@ EXPORT_SYMBOL(giveup_fpu);
 EXPORT_SYMBOL(flush_icache_range);
 EXPORT_SYMBOL(xchg_u32);
 
+EXPORT_SYMBOL(adb_request);
+EXPORT_SYMBOL(adb_autopoll);
+EXPORT_SYMBOL(adb_register);
 EXPORT_SYMBOL(cuda_request);
 EXPORT_SYMBOL(cuda_send_request);
-EXPORT_SYMBOL(adb_register);
 EXPORT_SYMBOL(abort);
 EXPORT_SYMBOL(call_prom);
 EXPORT_SYMBOL(find_devices);

@@ -1,5 +1,5 @@
 /*
- * $Id: time.c,v 1.10 1997/08/27 22:06:56 cort Exp $
+ * $Id: time.c,v 1.11 1997/09/17 08:04:56 cort Exp $
  * Common time routines among all ppc machines.
  *
  * Written by Cort Dougan (cort@cs.nmt.edu) to merge
@@ -129,9 +129,10 @@ time_init(void)
 	if ( _machine != _MACH_Pmac )
 	{
 
-		if ( _machine == _MACH_chrp )
+		if ( _machine == _MACH_chrp ) {
+			chrp_time_init();
 			xtime.tv_sec = chrp_get_rtc_time();
-		else /* assume prep */
+		} else /* assume prep */
 			xtime.tv_sec = prep_get_rtc_time();
 		xtime.tv_usec = 0;
 		/*
@@ -217,19 +218,6 @@ void prep_calibrate_decr_handler(int irq, void *dev, struct pt_regs * regs)
 		count_period_den = freq / 1000000;
 		*done_ptr = 1;
 	}
-}
-
-void chrp_calibrate_decr(void)
-{
-	int freq, fp, divisor;
-
-	fp = 16666000;		/* hardcoded for now */
-	freq = fp*60;	/* try to make freq/1e6 an integer */
-        divisor = 60;
-        printk("time_init: decrementer frequency = %d/%d\n", freq, divisor);
-        decrementer_count = freq / HZ / divisor;
-        count_period_num = divisor;
-        count_period_den = freq / 1000000;
 }
 
 

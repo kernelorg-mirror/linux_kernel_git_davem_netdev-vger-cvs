@@ -1,5 +1,5 @@
 /*
- * $Id: time.h,v 1.4 1997/08/27 05:05:37 cort Exp $
+ * $Id: time.h,v 1.5 1997/08/27 22:06:58 cort Exp $
  * Common time prototypes and such for all ppc machines.
  *
  * Written by Cort Dougan (cort@cs.nmt.edu) to merge
@@ -14,7 +14,6 @@ __inline__ void set_dec(int val);
 void prep_calibrate_decr_handler(int, void *,struct pt_regs *);
 void prep_calibrate_decr(void);
 void pmac_calibrate_decr(void);
-void chrp_calibrate_decr(void);
 extern unsigned decrementer_count;
 extern unsigned count_period_num;
 extern unsigned count_period_den;
@@ -29,6 +28,8 @@ int prep_set_rtc_time(unsigned long nowtime);
 int pmac_set_rtc_time(unsigned long nowtime);
 int chrp_set_rtc_time(unsigned long nowtime);
 void pmac_read_rtc_time(void);
+void chrp_calibrate_decr(void);
+void chrp_time_init(void);
 
 #define TICK_SIZE tick
 #define FEBRUARY	2

@@ -635,6 +635,18 @@ __initfunc(void init_IRQ(void))
 		request_irq(KEYBOARD_IRQ, xmon_irq, 0, "NMI", 0);
 #endif	/* CONFIG_XMON */
 		break;
+	case _MACH_chrp:
+		mask_and_ack_irq = chrp_mask_and_ack_irq;
+		mask_irq = chrp_mask_irq;
+		unmask_irq = chrp_unmask_irq;
+		ioremap(CHRP_PCI_IRQ_ACK, 1);
+		openpic_init();
+		i8259_init();
+#ifdef CONFIG_XMON
+		request_irq(openpic_to_irq(HYDRA_INT_ADB_NMI),
+			    xmon_irq, 0, "NMI", 0);
+#endif	/* CONFIG_XMON */
+		break;
 	case _MACH_prep:
 		mask_and_ack_irq = i8259_mask_and_ack_irq;
 		mask_irq = i8259_mask_irq;
@@ -675,13 +687,6 @@ __initfunc(void init_IRQ(void))
 			}
 
 		}
-		break;
-	case _MACH_chrp:
-		mask_and_ack_irq = chrp_mask_and_ack_irq;
-		mask_irq = chrp_mask_irq;
-		unmask_irq = chrp_unmask_irq;
-		openpic_init();
-		i8259_init();
 		break;
 	}
 }

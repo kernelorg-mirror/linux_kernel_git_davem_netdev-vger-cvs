@@ -52,7 +52,6 @@ extern unsigned long Hash_size, Hash_mask;
 extern int probingmem;
 extern unsigned long loops_per_sec;
 extern unsigned char aux_device_present;
-extern char saved_command_line[256];
 
 #ifdef CONFIG_BLK_DEV_RAM
 extern int rd_doload;		/* 1 = load ramdisk, 0 = don't load */
@@ -168,29 +167,13 @@ prep_get_cpuinfo(char *buffer)
 }
 
 __initfunc(void
-prep_setup_arch(char **cmdline_p, unsigned long * memory_start_p,
-	   unsigned long * memory_end_p))
+prep_setup_arch(unsigned long * memory_start_p, unsigned long * memory_end_p))
 {
 	extern char cmd_line[];
-	extern char _etext[], _edata[], _end[];
 	unsigned char reg;
-	extern struct card_info snd_installed_cards[];
-	struct card_info  *snd_ptr;
-	
-	/* Save unparsed command line copy for /proc/cmdline */
-	strcpy( saved_command_line, cmd_line );
-	*cmdline_p = cmd_line;
-  
-	*memory_start_p = (unsigned long) Hash+Hash_size;
-	(unsigned long *)*memory_end_p = (unsigned long *)(res.TotalMemory+KERNELBASE);
 
 	/* init to some ~sane value until calibrate_delay() runs */
 	loops_per_sec = 50000000;
-	
-	init_task.mm->start_code = PAGE_OFFSET;
-	init_task.mm->end_code = (unsigned long) _etext;
-	init_task.mm->end_data = (unsigned long) _edata;
-	init_task.mm->brk = (unsigned long) _end;	
 	
 	aux_device_present = 0xaa;
 	/* Set up floppy in PS/2 mode */
@@ -237,6 +220,9 @@ prep_setup_arch(char **cmdline_p, unsigned long * memory_start_p,
 	 */
 	if ( is_prep )
 	{
+		extern struct card_info snd_installed_cards[];
+		struct card_info  *snd_ptr;
+
 		for ( snd_ptr = snd_installed_cards; 
 		      snd_ptr < &snd_installed_cards[num_sound_cards];
 		      snd_ptr++ )

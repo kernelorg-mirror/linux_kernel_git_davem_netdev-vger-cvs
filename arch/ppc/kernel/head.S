@@ -28,13 +28,17 @@
 #include <asm/ptrace.h>
 #include <linux/sys.h>
 #include <linux/errno.h>
-#include <linux/config.h>
 
 /* optimization for 603 to load the tlb directly from the linux table */
 #define NO_RELOAD_HTAB 1
 /* lock the cache for performance while reloading tlb */
 #undef LOCK_CACHE 0
 	
+CACHE_LINE_SIZE = 32
+LG_CACHE_LINE_SIZE = 5
+
+#define TOPHYS(x)	(x - KERNELBASE)
+
 #define SYNC() \
 	sync; \
 	isync
@@ -48,94 +52,16 @@
 	addi	r4,r4,0x1000; \
 	bdnz	0b
 
-#define TOPHYS(x)	(x - KERNELBASE)
+#define LOAD_BAT(n, offset, reg, RA, RB) \
+	lwz	RA,offset+0(reg);	\
+	lwz	RB,offset+4(reg);	\
+	mtspr	IBAT##n##U,RA;	\
+	mtspr	IBAT##n##L,RB;	\
+	lwz	RA,offset+8(reg);	\
+	lwz	RB,offset+12(reg);	\
+	mtspr	DBAT##n##U,RA;	\
+	mtspr	DBAT##n##L,RB
 
-/* this is a very kludgey way of loading up the BATs on the
-   prep system.  I'll kill this horrible macro and write
-   something clean when I have a chance -- Cort
- */	
-#define LOAD_BATS(RA,RB) \
-	mfspr	RA,PVR		; \
-	srwi	RA,RA,16	; \
-	cmpi	0,RA,1		; \
-	beq	199f		; \
-	/* load bats for 60x */	; \
-	lis	RA,BAT0@h	; \
-	ori	RA,RA,BAT0@l	; \
-	addis	RA,RA,-KERNELBASE@h;\
-	lwz	RB,0(RA)	; \
-	mtspr	IBAT0U,RB	; \
-	mtspr	DBAT0U,RB	; \
-	lwz	RB,4(RA)	; \
-	mtspr	IBAT0L,RB	; \
-	mtspr	DBAT0L,RB	; \
-	lis	RA,BAT1@h	; \
-	ori	RA,RA,BAT1@l	; \
-	addis	RA,RA,-KERNELBASE@h;\
-	lwz	RB,0(RA)	; \
-	mtspr	IBAT1U,RB	; \
-	mtspr	DBAT1U,RB	; \
-	lwz	RB,4(RA)	; \
-	mtspr	IBAT1L,RB	; \
-	mtspr	DBAT1L,RB	; \
-	lis	RA,BAT2@h	; \
-	ori	RA,RA,BAT2@l	; \
-	addis	RA,RA,-KERNELBASE@h;\
-	lwz	RB,0(RA)	; \
-	mtspr	IBAT2U,RB	; \
-	mtspr	DBAT2U,RB	; \
-	lwz	RB,4(RA)	; \
-	mtspr	IBAT2L,RB	; \
-	mtspr	DBAT2L,RB	; \
-	lis	RA,BAT3@h	; \
-	ori	RA,RA,BAT3@l	; \
-	addis	RA,RA,-KERNELBASE@h;\
-	lwz	RB,0(RA)	; \
-	mtspr	IBAT3U,RB	; \
-	mtspr	DBAT3U,RB	; \
-	lwz	RB,4(RA)	; \
-	mtspr	IBAT3L,RB	; \
-	mtspr	DBAT3L,RB	; \
-	b	200f		; \
-199:	/*load bats for 601 */	; \
-	lis	RA,BAT0_601@h	; \
-	ori	RA,RA,BAT0_601@l; \
-	addis	RA,RA,-KERNELBASE@h;\
-	lwz	RB,0(RA)	; \
-	mtspr	IBAT0U,RB	; \
-	mtspr	DBAT0U,RB	; \
-	lwz	RB,4(RA)	; \
-	mtspr	IBAT0L,RB	; \
-	mtspr	DBAT0L,RB	; \
-	lis	RA,BAT1_601@h	; \
-	ori	RA,RA,BAT1_601@l; \
-	addis	RA,RA,-KERNELBASE@h;\
-	lwz	RB,0(RA)	; \
-	mtspr	IBAT1U,RB	; \
-	mtspr	DBAT1U,RB	; \
-	lwz	RB,4(RA)	; \
-	mtspr	IBAT1L,RB	; \
-	mtspr	DBAT1L,RB	; \
-	lis	RA,BAT2_601@h	; \
-	ori	RA,RA,BAT2_601@l; \
-	addis	RA,RA,-KERNELBASE@h;\
-	lwz	RB,0(RA)	; \
-	mtspr	IBAT2U,RB	; \
-	mtspr	DBAT2U,RB	; \
-	lwz	RB,4(RA)	; \
-	mtspr	IBAT2L,RB	; \
-	mtspr	DBAT2L,RB	; \
-	lis	RA,BAT3_601@h	; \
-	ori	RA,RA,BAT3_601@l; \
-	addis	RA,RA,-KERNELBASE@h;\
-	lwz	RB,0(RA)	; \
-	mtspr	IBAT3U,RB	; \
-	mtspr	DBAT3U,RB	; \
-	lwz	RB,4(RA)	; \
-	mtspr	IBAT3L,RB	; \
-	mtspr	DBAT3L,RB	; \
-200:
-	
 	.text
 	.globl	_stext
 _stext:
@@ -257,21 +183,15 @@ __start:
  * task's thread_struct.
  */
 #define EXCEPTION_PROLOG	\
-0:	mtspr	SPRG0,r20;	\
+	mtspr	SPRG0,r20;	\
 	mtspr	SPRG1,r21;	\
 	mfcr	r20;		\
-	mfspr	r21,SRR1;		/* test whether from user or kernel */\
-	andi.	r21,r21,MSR_PR;	\
-	mr	r21,r1;			/* from kernel - use current sp */\
-	beq	1f;		\
-	mfspr	r21,SPRG3;		/* from user - load kernel sp */\
-	lwz	r21,KSP(r21);	\
-1:	addis	r21,r21,-KERNELBASE@h;	/* convert sp to physical */	\
+	mfspr	r21,SPRG2;		/* exception stack to use from */ \
+	cmpwi	0,r21,0;		/* user mode or open firmware */ \
+	bne	1f;		\
+	addis	r21,r1,-KERNELBASE@h;	/* use tophys(kernel sp) otherwise */ \
 	subi	r21,r21,INT_FRAME_SIZE+STACK_UNDERHEAD;	/* alloc exc. frame */\
-	stw	r1,GPR1(r21);	\
-	stw	r1,0(r21);	\
-	addis	r1,r21,KERNELBASE@h;	/* set new kernel sp */		\
-	stw	r20,_CCR(r21);		/* save registers */		\
+1:	stw	r20,_CCR(r21);		/* save registers */ \
 	stw	r22,GPR22(r21);	\
 	stw	r23,GPR23(r21);	\
 	mfspr	r20,SPRG0;	\
@@ -285,9 +205,12 @@ __start:
 	mfspr	r20,XER;	\
 	stw	r20,_XER(r21);	\
 	mfspr	r22,SRR0;	\
-	mfspr	r23,SRR1;		/* we can now take exceptions */\
+	mfspr	r23,SRR1;	\
 	stw	r0,GPR0(r21);	\
+	stw	r1,GPR1(r21);	\
 	stw	r2,GPR2(r21);	\
+	stw	r1,0(r21);	\
+	addis	r1,r21,KERNELBASE@h;	/* set new kernel sp */	\
 	SAVE_4GPRS(3, r21);
 /*
  * Note: code which follows this uses cr0.eq (set if from kernel),
@@ -318,13 +241,7 @@ label:						\
 DataAccess:
 	EXCEPTION_PROLOG
 	mfspr	r20,DSISR
-#ifdef NO_RELOAD_HTAB
-	mfspr	r0,PVR
-	rlwinm	r0,r0,16,16,31
-	andi.	r0,r0,0x2	/* if bit 2 is set - it's a 603(e)(ev) -- Cort */
-	bne	1f		/* if 603 then tlb handler couldn't find pte */
-#endif /* NO_RELOAD_HTAB */		
-	andis.	r0,r20,0x8470		/* weird error? */
+	andis.	r0,r20,0xa470		/* weird error? */
 	bne	1f			/* if not, try to put a PTE */
 	mfspr	r3,DAR			/* into the hash table */
 	rlwinm	r4,r23,32-13,30,30	/* MSR_PR -> _PAGE_USER */
@@ -346,15 +263,8 @@ DataAccess:
 	. = 0x400
 InstructionAccess:
 	EXCEPTION_PROLOG
-#ifdef NO_RELOAD_HTAB
-	mfspr	r0,PVR
-	rlwinm	r0,r0,16,16,31
-	andi.	r0,r0,0x2	/* if bit 2 is set - it's a 603(e)(ev) -- Cort */
-	bne	1f		/* if 603 then tlb handler couldn't find pte */
-#endif /* NO_RELOAD_HTAB */		
 	andis.	r0,r23,0x4000		/* no pte found? */
 	beq	1f			/* if so, try to put a PTE */
-	mfspr	r0,PVR
 	mr	r3,r22			/* into the hash table */
 	rlwinm	r4,r23,32-13,30,30	/* MSR_PR -> _PAGE_USER */
 	mr	r20,r23			/* SRR1 has reason bits */
@@ -459,11 +369,8 @@ InstructionTLBMiss:
 	mfmsr	r3
 	rlwinm	r3,r3,32-13,30,30	/* MSR_PR -> _PAGE_USER */
 	ori	r3,r3,1			/* set _PAGE_PRESENT bit in access */
-	/* save r2 and use it as scratch for the andc. */	
-	mtspr	SPRG2,r2
-	andc.	r2,r3,r1		/* check access & ~permission */
-	bne-	InstructionAddressInvalid	/* return if access not permitted */
-	mfspr	r2,SPRG2
+	andc.	r3,r3,r1		/* check access & ~permission */
+	bne-	InstructionAddressInvalid /* return if access not permitted */
 	ori	r1,r1,0x100		/* set _PAGE_ACCESSED in pte */
 	stw	r1,0(r2)		/* update PTE (accessed bit) */
 	/* Convert linux-style PTE to low word of PPC-style PTE */
@@ -507,17 +414,21 @@ InstructionTLBMiss:
 InstructionAddressInvalid:
 	mfspr	r3,SRR1
 	rlwinm	r1,r3,9,6,6	/* Get load/store bit */
-	addis	r1,r1,0x4000	/* Set bit 1 -> PTE not found */
-	mtspr	DSISR,r1
+#ifdef NO_RELOAD_HTAB
+	addis	r1,r1,0x2000
+#else
+	addis	r1,r1,0x4000	/* Set bit 1 -> PTE not found (in HTAB) */
+#endif /* NO_RELOAD_HTAB */
+	mtspr	DSISR,r1	/* (shouldn't be needed) */
 	mtctr	r0		/* Restore CTR */
 	andi.	r2,r3,0xFFFF	/* Clear upper bits of SRR1 */
 	or	r2,r2,r1
 	mtspr	SRR1,r2
 	mfspr	r1,IMISS	/* Get failing address */
 	rlwinm.	r2,r2,0,31,31	/* Check for little endian access */
-	beq	20f		/* Jump if big endian */
-	xori	r1,r1,3
-20:	mtspr	DAR,r1		/* Set fault address */
+	rlwimi	r2,r2,1,30,30	/* change 1 -> 3 */
+	xor	r1,r1,r2
+	mtspr	DAR,r1		/* Set fault address */
 	mfmsr	r0		/* Restore "normal" registers */
 	xoris	r0,r0,MSR_TGPR>>16
 	mtcrf	0x80,r3		/* Restore CR0 */
@@ -602,7 +513,11 @@ DataLoadTLBMiss:
 DataAddressInvalid:
 	mfspr	r3,SRR1
 	rlwinm	r1,r3,9,6,6	/* Get load/store bit */
+#ifdef NO_RELOAD_HTAB
+	addis	r1,r1,0x2000
+#else
 	addis	r1,r1,0x4000	/* Set bit 1 -> PTE not found */
+#endif /* NO_RELOAD_HTAB */
 	mtspr	DSISR,r1
 	mtctr	r0		/* Restore CTR */
 	andi.	r2,r3,0xFFFF	/* Clear upper bits of SRR1 */
@@ -747,7 +662,7 @@ transfer_to_handler:
 	SAVE_8GPRS(12, r21)
 	SAVE_8GPRS(24, r21)
 	andi.	r23,r23,MSR_PR
-	mfspr	r23,SPRG3		/* if from user, fix up tss */
+	mfspr	r23,SPRG3		/* if from user, fix up tss.regs */
 	beq	2f
 	addi	r24,r1,STACK_FRAME_OVERHEAD
 	stw	r24,PT_REGS(r23)
@@ -758,6 +673,7 @@ transfer_to_handler:
 	stw	r24,TRAP(r21)
 	li	r22,0
 	stw	r22,RESULT(r21)
+	mtspr	SPRG2,r22		/* r1 is now kernel sp */
 	lwz	r24,0(r23)		/* virtual address of handler */
 	lwz	r23,4(r23)		/* where to go when done */
 	mtspr	SRR0,r24
@@ -776,8 +692,6 @@ load_up_fpu:
 	lfd	fr0,TSS_FPSCR-4(r5)
 	mtfsf	0xff,fr0
 	REST_32FPRS(0, r5)
-
-/* use last_task_used_math instead of fpu_tss */
 	lis	r3,last_task_used_math@ha
 	addis	r3,r3,-KERNELBASE@h
 	subi	r4,r5,TSS
@@ -818,10 +732,10 @@ load_up_fpu:
  * of Hash_base and Hash_bits below are just an example.
  */
 /*
- * Note that eventually only the 604's will come here, since the 603
- * loads tlb directly into the tlb from the linux tables, while the
- * 604 calls hash_page() to load entries from the linux tables into
- * the hash table.  -- Cort
+ * Note that eventually the 603s won't come here, since the 603
+ * loads tlb directly into the tlb from the linux tables, while
+ * others (601, 604, etc.) call hash_page() to load entries from
+ * the linux tables into the hash table.  -- Cort
  */	
 Hash_base = 0x180000
 Hash_bits = 12				/* e.g. 256kB hash table */
@@ -955,7 +869,6 @@ found_slot:
 next_slot:
 	.long	0
 
-
 /*
  * This is where the main kernel code starts.
  */
@@ -982,23 +895,24 @@ start_here:
 10:
 	sync
 	mtspr	HID0,r8			/* enable and invalidate caches */
+	sync
 	mtspr	HID0,r11		/* enable caches */
 	sync
 	isync
 	cmpi	0,r9,4			/* check for 604 */
 	cmpi	1,r9,9			/* or 604e */
+	cmpi	2,r9,10			/* or mach5 */
 	cror	2,2,6
+	cror	2,2,10
 	bne	4f
 	ori	r11,r11,HID0_SIED|HID0_BHTE /* for 604[e], enable */
-	mtspr	HID0,r11		/* superscalar exec & br history tbl */
+	bne	2,5f
+	ori	r11,r11,HID0_BTCD
+5:	mtspr	HID0,r11		/* superscalar exec & br history tbl */
 4:
 	/* ptr to current */
 	lis	r2,init_task_union@h
 	ori	r2,r2,init_task_union@l
-	/* ptr to phys current tss */
-	addis	r11,r2,-KERNELBASE@h
-	addi	r11,r11,TSS	/* init task's TSS */
-	mtspr	SPRG3,r11
 	/* stack */
 	addi	r1,r2,TASK_UNION_SIZE
 	li	r0,0
@@ -1052,9 +966,55 @@ start_here:
 	addi	r3,r3,1		/* increment VSID */
 	addis	r4,r4,0x1000	/* address of next segment */
 	bdnz	3b
+	
+/* Load the BAT registers with the values set up by MMU_init.
+   MMU_init takes care of whether we're on a 601 or not. */
+	lis	r3,BATS@ha
+	addis	r3,r3,-KERNELBASE@h
+	addi	r3,r3,BATS@l
+	LOAD_BAT(0,0,r3,r4,r5)
+	LOAD_BAT(1,16,r3,r4,r5)
+	LOAD_BAT(2,32,r3,r4,r5)
+	LOAD_BAT(3,48,r3,r4,r5)
 
-/* reload the bats now that MMU_init() has setup them up -- Cort */
-	LOAD_BATS(r3,r14)
+/* Set up for using our exception vectors */
+	/* ptr to phys current tss */
+	addis	r4,r2,-KERNELBASE@h
+	addi	r4,r4,TSS	/* init task's TSS */
+	mtspr	SPRG3,r4
+	li	r3,0
+	mtspr	SPRG2,r3	/* 0 => r1 has kernel sp */
+
+/* On CHRP copy exception vectors down to 0 */
+	lis	r5,_stext@ha
+	addi	r5,r5,_stext@l
+	addis	r5,r5,-KERNELBASE@h
+	cmpwi	0,r5,0
+	beq	77f		/* vectors are already at 0 */
+	li	r3,0x1000
+	mtctr	r3
+	li	r4,-4
+	addi	r5,r5,-4
+74:	lwzu	r0,4(r5)
+	stwu	r0,4(r4)
+	bdnz	74b
+	/* need to flush/invalidate caches too */
+	li	r3,0x4000/CACHE_LINE_SIZE
+	li	r4,0
+	mtctr	r3
+73:	dcbst	0,r4
+	addi	r4,r4,CACHE_LINE_SIZE
+	bdnz	73b
+	sync
+	li	r4,0
+	mtctr	r3
+72:	icbi	0,r4
+	addi	r4,r4,CACHE_LINE_SIZE
+	bdnz	72b
+	sync
+	isync
+77:
+
 /* Now turn on the MMU for real! */
 	li	r4,MSR_KERNEL
 	lis	r3,start_kernel@h
@@ -1376,7 +1336,7 @@ int_return:
 	SYNC
 2:	lwz	r3,_MSR(r1)	/* Returning to user mode? */
 	andi.	r3,r3,MSR_PR
-	beq+	10f		/* no - no need to mess with stack */
+	beq+	11f		/* if so, check need_resched and signals */
 	lis	r3,need_resched@ha
 	lwz	r3,need_resched@l(r3)
 	cmpi	0,r3,0		/* check need_resched flag */
@@ -1392,8 +1352,16 @@ int_return:
 	b	0b
 8:	addi	r4,r1,INT_FRAME_SIZE+STACK_UNDERHEAD	/* size of frame */
 	stw	r4,TSS+KSP(r2)	/* save kernel stack pointer */
-10:
-	lwz	r2,_CTR(r1)
+	b	12f
+
+11:	lis	r3,prom_sp@ha	/* check if we are back to the level */
+	lwz	r3,prom_sp@l(r3) /* where we called open firmware */
+	cmpw	0,r3,r1
+	bne+	10f
+12:	addis	r3,r1,-KERNELBASE@h
+	mtspr	SPRG2,r3	/* phys exception stack pointer */
+
+10:	lwz	r2,_CTR(r1)
 	lwz	r0,_LINK(r1)
 	mtctr	r2
 	mtlr	r0
@@ -1476,8 +1444,6 @@ _GLOBAL(flush_instruction_cache)
  *
  * flush_icache_range(unsigned long start, unsigned long stop)
  */
-CACHE_LINE_SIZE = 32
-LG_CACHE_LINE_SIZE = 5
 _GLOBAL(flush_icache_range)
 	mfspr	r5,PVR
 	rlwinm	r5,r5,16,16,31
@@ -1538,7 +1504,7 @@ _GLOBAL(flush_page_to_ram)
  * given.
  */
 _GLOBAL(flush_hash_segments)
-#ifdef NO_RELOAD_HTAB
+#ifdef NO_RELOAD_HTABxxx	/* pvr & 0x20000 is the wrong test */
 	mfspr	r0,PVR
 	rlwinm	r0,r0,16,16,31
 	andi.	r0,r0,0x2	/* if bit 2 is set - it's a 603(e)(ev) -- Cort */
@@ -1575,7 +1541,7 @@ _GLOBAL(flush_hash_segments)
  * flush_hash_page(unsigned context, unsigned long va)
  */
 _GLOBAL(flush_hash_page)
-#ifdef NO_RELOAD_HTAB
+#ifdef NO_RELOAD_HTABxxx	/* pvr & 0x20000 is the wrong test */
 	mfspr	r0,PVR
 	rlwinm	r0,r0,16,16,31
 	andi.	r0,r0,0x2    /* if bit 2 is set - it's a 603(e)(ev) -- Cort */
@@ -1624,199 +1590,32 @@ _GLOBAL(__main)
 	blr
 
 /*
- * These exception handlers are used when we have called a prom
- * routine after we have taken over the exception vectors and MMU.
- */
-	.globl	prom_exc_table
-prom_exc_table:
-	.long	TOPHYS(prom_exception)		/* 0 */
-	.long	TOPHYS(prom_exception)
-	.long	TOPHYS(prom_exception)
-	.long	TOPHYS(prom_exception)
-	.long	TOPHYS(prom_exception)		/* 400 */
-	.long	TOPHYS(prom_exception)
-	.long	TOPHYS(prom_exception)
-	.long	TOPHYS(prom_exception)
-	.long	TOPHYS(prom_exception)		/* 800 */
-	.long	TOPHYS(prom_exception)
-	.long	TOPHYS(prom_exception)
-	.long	TOPHYS(prom_exception)
-	.long	TOPHYS(prom_exception)		/* c00 */
-	.long	TOPHYS(prom_exception)
-	.long	TOPHYS(prom_exception)
-	.long	TOPHYS(prom_exception)
-	.long	TOPHYS(prom_exception)		/* 1000 */
-	.long	TOPHYS(prom_exception)
-	.long	TOPHYS(prom_exception)
-	.long	TOPHYS(prom_exception)
-	.long	TOPHYS(prom_exception)		/* 1400 */
-	.long	TOPHYS(prom_exception)
-	.long	TOPHYS(prom_exception)
-	.long	TOPHYS(prom_exception)
-	.long	TOPHYS(prom_exception)		/* 1800 */
-	.long	TOPHYS(prom_exception)
-	.long	TOPHYS(prom_exception)
-	.long	TOPHYS(prom_exception)
-	.long	TOPHYS(prom_exception)		/* 1c00 */
-	.long	TOPHYS(prom_exception)
-	.long	TOPHYS(prom_exception)
-	.long	TOPHYS(prom_exception)
-	.long	TOPHYS(prom_exception)		/* 1000 */
-	.long	TOPHYS(prom_exception)
-	.long	TOPHYS(prom_exception)
-	.long	TOPHYS(prom_exception)
-	.long	TOPHYS(prom_exception)		/* 1400 */
-	.long	TOPHYS(prom_exception)
-	.long	TOPHYS(prom_exception)
-	.long	TOPHYS(prom_exception)
-	.long	TOPHYS(prom_exception)		/* 1800 */
-	.long	TOPHYS(prom_exception)
-	.long	TOPHYS(prom_exception)
-	.long	TOPHYS(prom_exception)
-	.long	TOPHYS(prom_exception)		/* 1c00 */
-	.long	TOPHYS(prom_exception)
-	.long	TOPHYS(prom_exception)
-	.long	TOPHYS(prom_exception)
-
-/*
- * When we come in to these prom exceptions, r1 and lr have been
- * saved in sprg1 and sprg2, and lr points to a word containing
- * the vector offset.
- */
-prom_exception:
-	mr	r1,r21			/* save r21 */
-	lis	r21,prom_sp@ha		/* get a stack to use */
-	addis	r21,r21,-KERNELBASE@h
-	lwz	r21,prom_sp@l(r21)
-	addis	r21,r21,-KERNELBASE@h	/* convert to physical addr */
-	subi	r21,r21,INT_FRAME_SIZE+STACK_UNDERHEAD
-	stw	r0,GPR0(r21)
-	stw	r2,GPR2(r21)
-	stw	r3,GPR3(r21)
-	stw	r4,GPR4(r21)
-	stw	r5,GPR5(r21)
-	stw	r6,GPR6(r21)
-	stw	r20,GPR20(r21)
-	stw	r1,GPR21(r21)
-	stw	r22,GPR22(r21)
-	stw	r23,GPR23(r21)
-	mfspr	r1,SPRG1
-	stw	r1,GPR1(r21)
-	mfcr	r3
-	mfspr	r4,SPRG2
-	stw	r3,_CCR(r21)
-	stw	r4,_LINK(r21)
-	mfctr	r3
-	mfspr	r4,XER
-	stw	r3,_CTR(r21)
-	stw	r4,_XER(r21)
-	mfspr	r22,SRR0
-	mfspr	r23,SRR1
-
-	/* at this point we have set things up pretty much exactly
-	   how EXCEPTION_PROLOG does */
-	mflr	r3
-	lwz	r3,0(r3)		/* get exception vector */
-	stw	r3,TRAP(r21)
-	cmpi	0,r3,0x300		/* was it a dsi? */
-	bne	1f
-
-	mfspr	r20,DSISR		/* here on data access exc. */
-	andis.	r0,r20,0x8470		/* weird error? */
-	bne	3f			/* if not, try to put a PTE */
-	mfspr	r3,DAR			/* into the hash table */
-	rlwinm	r4,r23,32-13,30,30	/* MSR_PR -> _PAGE_USER */
-	rlwimi	r4,r20,32-23,29,29	/* DSISR_STORE -> _PAGE_RW */
-	b	2f
-
-1:	cmpi	0,r3,0x400		/* was it an isi? */
-	bne	3f
-	andis.	r0,r23,0x4000		/* if so, check if no pte found */
-	beq	3f			/* if so, try to put a PTE */
-	mr	r3,r22			/* into the hash table */
-	rlwinm	r4,r23,32-13,30,30	/* MSR_PR -> _PAGE_USER */
-	mr	r20,r23			/* SRR1 has reason bits */
-2:	lis	r5,prom_tss@ha		/* phys addr of TSS */
-	addis	r5,r5,-KERNELBASE@h
-	lwz	r5,prom_tss@l(r5)
-	bl	hash_page
-
-3:	addis	r1,r21,KERNELBASE@h	/* restore kernel stack ptr */
-	addi	r3,r1,INT_FRAME_SIZE+STACK_UNDERHEAD
-	stw	r3,0(r21)		/* set stack chain pointer */
-	lis	r5,prom_tss@ha
-	addis	r5,r5,-KERNELBASE@h
-	lwz	r5,prom_tss@l(r5)
-	mtspr	SPRG3,r5		/* reset phys TSS pointer */
-	lwz	r4,TRAP(r21)		/* the real exception vector */
-	addi	r3,r1,STACK_FRAME_OVERHEAD
-	li	r20,MSR_KERNEL
-	bl	transfer_to_handler
-	.long	PromException
-	.long	prom_int_return
-
-	.comm	prom_sp,4
-	.comm	prom_tss,4
-
-	.globl	prom_int_return
-prom_int_return:
-	lis	r3,prom_exc_table@ha	/* restore sprg3 for prom vectors */
-	addi	r3,r3,prom_exc_table@l
-	addis	r3,r3,-KERNELBASE@h
-	mtspr	SPRG3,r3
-	b	int_return
-
-/*
- * When entering the prom, we have to change to using a different
- * set of exception vectors.
+ * When entering open firmware, we have to set sprg2 to an appropriate
+ * exception frame address, because OF might use r1 for its own purposes.
  */
 	.globl	enter_prom
 enter_prom:
-	stwu	r1,-32(r1)
+	stwu	r1,-16(r1)
 	mflr	r0
-	stw	r0,36(r1)
-	stw	r29,20(r1)
-	stw	r30,24(r1)
-	stw	r31,28(r1)
+	stw	r0,20(r1)
 	lis	r8,prom_entry@ha
 	lwz	r8,prom_entry@l(r8)
-	mfmsr	r31
-	andi.	r0,r31,MSR_IP		/* using our own vectors yet? */
-	beq	1f			/* if so, have to switch */
-	mtlr	r8
-	blrl				/* if not, can just charge ahead */
-	b	2f
-1:	lis	r9,prom_sp@ha		/* save sp for exception handler */
-	stw	r1,prom_sp@l(r9)
-	mfspr	r29,SPRG3		/* save physical tss pointer */
-	lis	r9,prom_tss@ha
-	stw	r29,prom_tss@l(r9)
-	li	r9,0
-	ori	r9,r9,MSR_EE
-	andc	r30,r31,r9
-	lis	r9,prom_exc_table@ha	/* set pointer to exception table */
-	addi	r9,r9,prom_exc_table@l
+	subi	r9,r1,INT_FRAME_SIZE+STACK_UNDERHEAD
 	addis	r9,r9,-KERNELBASE@h
-	ori	r0,r31,MSR_IP
-	sync
-	mtmsr	r30			/* disable interrupts */
-	mtspr	SPRG3,r9		/* while we update MSR_IP and sprg3 */
-	sync
-	mtmsr	r0			/* start using exc. vectors in prom */
+	lis	r7,prom_sp@ha
+	stw	r9,prom_sp@l(r7)
+	mtspr	SPRG2,r9
 	mtlr	r8
-	blrl				/* call prom */
-	sync
-	mtmsr	r30			/* disable interrupts again */
-	mtspr	SPRG3,r29		/* while we restore MSR_IP and sprg3 */
-	sync
-	mtmsr	r31			/* reenable interrupts */
-2:	lwz	r0,36(r1)
+	blrl
+	lis	r7,prom_sp@ha
+	li	r0,0
+	stw	r0,prom_sp@l(r7)
+	mtspr	SPRG2,r0
+	lwz	r0,20(r1)
 	mtlr	r0
-	lwz	r29,20(r1)
-	lwz	r30,24(r1)
-	lwz	r31,28(r1)
-	lwz	r1,0(r1)
+	addi	r1,r1,16
 	blr
+	.comm	prom_sp,4
 
 /*
  * We put a few things here that have to be page-aligned.

@@ -8,7 +8,6 @@
  * Paul Mackerras	August 1996.
  * Copyright (C) 1996 Paul Mackerras.
  */
-
 #include <stdarg.h>
 #include <linux/config.h>
 #include <linux/kernel.h>
@@ -18,13 +17,19 @@
 #include <asm/page.h>
 #include <asm/processor.h>
 
+/*
+ * Properties whose value is longer than this get excluded from our
+ * copy of the device tree.  This way we don't waste space storing
+ * things like "driver,AAPL,MacOS,PowerPC" properties.
+ */
+#define MAX_PROPERTY_LENGTH	1024
+
 #define getpromprop(node, name, buf, len)	\
 	((int)call_prom("getprop", 4, 1, (node), (name), (buf), (len)))
 
 ihandle prom_stdout;
 ihandle prom_chosen;
 
-char command_line[256];
 int screen_initialized = 0;
 
 char prom_display_path[128];
@@ -57,6 +62,9 @@ struct pci_range {
 
 void (*prom_entry)(void *);
 extern int prom_trashed;
+extern char *klimit;
+char bootpath[256];
+char bootdevice[256];
 
 static int prom_callback(struct prom_args *);
 static unsigned long inspect_node(phandle, struct device_node *, unsigned long,
@@ -128,6 +136,9 @@ prom_print(const char *msg)
 void
 prom_init(char *params, int unused, void (*pp)(void *))
 {
+	unsigned long mem;
+	extern char cmd_line[512];
+
 	/* First get a handle for the stdout device */
 	if ( ! have_of() )
 		return;
@@ -147,11 +158,11 @@ prom_init(char *params, int unused, void (*pp)(void *))
 	 * params and unused are used for initrd_start and initrd_size,
 	 * otherwise they contain 0xdeadbeef.  
 	 */
-	command_line[0] = 0;
+	cmd_line[0] = 0;
 	if ((unsigned long) params >= 0x4000
 	    && (unsigned long) params < 0x800000
 	    && unused == 0) {
-		strncpy(command_line, params+KERNELBASE, sizeof(command_line));
+		strncpy(cmd_line, params+KERNELBASE, sizeof(cmd_line));
 	} else {
 #ifdef CONFIG_BLK_DEV_INITRD
 		if ((unsigned long) params - KERNELBASE < 0x800000
@@ -162,11 +173,29 @@ prom_init(char *params, int unused, void (*pp)(void *))
 		}
 #endif
 		call_prom("getprop", 4, 1, prom_chosen, "bootargs",
-			  command_line, sizeof(command_line));
+			  cmd_line, sizeof(cmd_line));
 	}
-	command_line[sizeof(command_line) - 1] = 0;
+	cmd_line[sizeof(cmd_line) - 1] = 0;
+
+	if (call_prom("getprop", 4, 1, prom_chosen, "bootpath",
+		      bootpath, sizeof(bootpath)) > 0) {
+		/*
+		 * There's a bug in OF 1.0.5.  (Why am I not surprised.)
+		 * If you pass a path like scsi/sd@1:0 to canon, it returns
+		 * something like /bandit@F2000000/gc@10/53c94@10000/sd@0,0
+		 * That is, the scsi target number doesn't get preserved.
+		 */
+		call_prom("canon", 3, 1, bootpath, bootdevice,
+			  sizeof(bootdevice));
+	}
 
 	check_display();
+
+	prom_print("copying OF device tree...");
+	mem = (unsigned long) klimit;
+	mem = copy_device_tree(mem, mem + (1<<20));
+	klimit = (char *) mem;
+	prom_print(" done\n");
 }
 
 /*
@@ -209,12 +238,17 @@ check_display()
 			       node);
 			continue;
 		}
+		prom_print("opening ");
+		prom_print(path);
+		prom_print(" for console...");
 		ih = call_prom("open", 1, 1, path);
 		if (ih == 0 || ih == (ihandle) -1) {
+			prom_print(" failed\n");
 			printk(KERN_WARNING "couldn't open display %s\n",
 			       path);
 			continue;
 		}
+		prom_print(" ok\n");
 		printk(KERN_INFO "Opened display device %s using "
 		       "Open Firmware\n", path);
 		strcpy(prom_display_path, path);
@@ -284,22 +318,27 @@ unsigned long
 copy_device_tree(unsigned long mem_start, unsigned long mem_end)
 {
 	phandle root;
+	unsigned long new_start;
 
 	root = call_prom("peer", 1, 1, (phandle)0);
 	if (root == (phandle)0)
 		panic("couldn't get device tree root\n");
 	allnextp = &allnodes;
-	mem_start = inspect_node(root, 0, 0, mem_start, mem_end);
+	mem_start = (mem_start + 3) & -4;
+	new_start = inspect_node(root, 0, 0, mem_start, mem_end);
+	printk(KERN_INFO "device tree used %lu bytes\n",
+	       new_start - mem_start);
 	*allnextp = 0;
-	return mem_start;
+	return new_start;
 }
 
 static unsigned long
 inspect_node(phandle node, struct device_node *dad, unsigned long base_address,
 	     unsigned long mem_start, unsigned long mem_end)
 {
-	struct reg_property *reg, *rp;
+	struct reg_property *rp;
 	struct pci_reg_property *pci_addrs;
+	struct address_range *adr;
 	int l, i;
 	phandle child;
 	struct device_node *np;
@@ -324,7 +363,7 @@ inspect_node(phandle node, struct device_node *dad, unsigned long base_address,
 
 	/* get and store all properties */
 	prev_propp = &np->properties;
-	prev_name = 0;
+	prev_name = "";
 	for (;;) {
 		pp = (struct property *) mem_start;
 		pp->name = (char *) (pp + 1);
@@ -333,14 +372,18 @@ inspect_node(phandle node, struct device_node *dad, unsigned long base_address,
 			break;
 		mem_start = ALIGN((unsigned long)pp->name
 				  + strlen(pp->name) + 1);
+		prev_name = pp->name;
 		pp->value = (unsigned char *) mem_start;
 		pp->length = (int)
 			call_prom("getprop", 4, 1, node, pp->name, pp->value,
 				  mem_end - mem_start);
 		if (pp->length < 0)
-			panic("hey, where did property %s go?", pp->name);
+			continue;
+#ifdef MAX_PROPERTY_LENGTH
+		if (pp->length > MAX_PROPERTY_LENGTH)
+			continue; /* ignore this property */
+#endif
 		mem_start = ALIGN(mem_start + pp->length);
-		prev_name = pp->name;
 		*prev_propp = pp;
 		prev_propp = &pp->next;
 	}
@@ -350,34 +393,38 @@ inspect_node(phandle node, struct device_node *dad, unsigned long base_address,
 	np->type = get_property(np, "device_type", 0);
 
 	/* get all the device addresses and interrupts */
-	reg = (struct reg_property *) mem_start;
+	adr = (struct address_range *) mem_start;
 	pci_addrs = (struct pci_reg_property *)
 		get_property(np, "assigned-addresses", &l);
 	i = 0;
 	if (pci_addrs != 0) {
 		while ((l -= sizeof(struct pci_reg_property)) >= 0) {
 			/* XXX assumes PCI addresses mapped 1-1 to physical */
-			reg[i].address = pci_addrs[i].addr.a_lo;
-			reg[i].size = pci_addrs[i].size_lo;
+			adr[i].space = pci_addrs[i].addr.a_hi;
+			adr[i].address = pci_addrs[i].addr.a_lo;
+			adr[i].size = pci_addrs[i].size_lo;
 			++i;
 		}
 	} else {
 		rp = (struct reg_property *) get_property(np, "reg", &l);
 		if (rp != 0) {
 			while ((l -= sizeof(struct reg_property)) >= 0) {
-				reg[i].address = rp[i].address + base_address;
-				reg[i].size = rp[i].size;
+				adr[i].space = 0;
+				adr[i].address = rp[i].address + base_address;
+				adr[i].size = rp[i].size;
 				++i;
 			}
 		}
 	}
 	if (i > 0) {
-		np->addrs = reg;
+		np->addrs = adr;
 		np->n_addrs = i;
-		mem_start += i * sizeof(struct reg_property);
+		mem_start += i * sizeof(struct address_range);
 	}
 
 	np->intrs = (int *) get_property(np, "AAPL,interrupts", &l);
+	if (np->intrs == 0)
+		np->intrs = (int *) get_property(np, "interrupts", &l);
 	if (np->intrs != 0)
 		np->n_intrs = l / sizeof(int);
 
@@ -390,7 +437,9 @@ inspect_node(phandle node, struct device_node *dad, unsigned long base_address,
 		mem_start = ALIGN(mem_start + l + 1);
 	}
 
-	if (np->type != 0 && strcmp(np->type, "dbdma") == 0 && np->n_addrs > 0)
+	if (np->type != 0 && np->n_addrs > 0
+	    && (strcmp(np->type, "dbdma") == 0
+		|| strcmp(np->type, "mac-io") == 0))
 		base_address = np->addrs[0].address;
 
 	child = call_prom("child", 1, 1, node);
@@ -433,6 +482,31 @@ find_type_devices(const char *type)
 	prevp = &head;
 	for (np = allnodes; np != 0; np = np->allnext) {
 		if (np->type != 0 && strcasecmp(np->type, type) == 0) {
+			*prevp = np;
+			prevp = &np->next;
+		}
+	}
+	*prevp = 0;
+	return head;
+}
+
+/*
+ * Construct a return a list of the device_nodes with a given type
+ * and compatible property.
+ */
+struct device_node *
+find_compatible_devices(const char *type, const char *compat)
+{
+	struct device_node *head, **prevp, *np;
+	const char *cp;
+
+	prevp = &head;
+	for (np = allnodes; np != 0; np = np->allnext) {
+		if (type != NULL
+		    && !(np->type != 0 && strcasecmp(np->type, type) == 0))
+			continue;
+		cp = (char *) get_property(np, "compatible", NULL);
+		if (cp != NULL && strcasecmp(cp, compat) == 0) {
 			*prevp = np;
 			prevp = &np->next;
 		}

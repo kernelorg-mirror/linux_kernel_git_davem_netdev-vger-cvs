@@ -195,6 +195,7 @@ __initfunc(int w83c553f_init(void))
 	dev++;
 	chrp_pcibios_read_config_dword(bus, dev, PCI_VENDOR_ID, &t32);
 	if (t32 == (PCI_DEVICE_ID_WINBOND_82C105<<16) + PCI_VENDOR_ID_WINBOND) {
+#if 0
 	    printk("Enabling SL82C105 IDE on W83C553F\n");
 	    /*
 	     *  FIXME: this doesn't help :-(
@@ -242,6 +243,7 @@ __initfunc(int w83c553f_init(void))
 	    /* IDE Interrupt */
 	    chrp_pcibios_read_config_byte(bus, dev, PCI_INTERRUPT_LINE, &t8);
 	    chrp_ide_irq = t8;
+#endif
 	    return 1;
 	}
     }

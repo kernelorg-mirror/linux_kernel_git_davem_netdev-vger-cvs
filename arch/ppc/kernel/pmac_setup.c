@@ -43,6 +43,7 @@
 #include <asm/io.h>
 #include <asm/ide.h>
 #include <asm/pci-bridge.h>
+#include <asm/adb.h>
 #include "time.h"
 
 /*
@@ -55,31 +56,16 @@
 
 extern int root_mountflags;
 
-extern char command_line[];
-extern char saved_command_line[256];
-
 unsigned char drive_info;
 
 #define DEFAULT_ROOT_DEVICE 0x0801	/* sda1 - slightly silly choice */
 
-extern unsigned long find_available_memory(void);
 
-void pmac_setup_arch(char **cmdline_p,
-	unsigned long * memory_start_p, unsigned long * memory_end_p)
+void
+pmac_setup_arch(unsigned long *memory_start_p, unsigned long *memory_end_p)
 {
-	extern unsigned long *end_of_DRAM;
 	struct device_node *cpu;
 	int *fp;
-
-	strcpy(saved_command_line, command_line);
-	*cmdline_p = command_line;
-
-	*memory_start_p = find_available_memory();
-	*memory_end_p = (unsigned long) end_of_DRAM;
-
-	set_prom_callback();
-
-	*memory_start_p = copy_device_tree(*memory_start_p, *memory_end_p);
 
 	/* Set loops_per_sec to a half-way reasonable value,
 	   for use until calibrate_delay gets called. */
@@ -90,6 +76,7 @@ void pmac_setup_arch(char **cmdline_p,
 			switch (_get_PVR() >> 16) {
 			case 4:		/* 604 */
 			case 9:		/* 604e */
+			case 10:	/* mach V (604ev5) */
 			case 20:	/* 620 */
 				loops_per_sec = *fp;
 				break;
@@ -101,8 +88,8 @@ void pmac_setup_arch(char **cmdline_p,
 	}
 }
 
-char *bootpath;
-char bootdevice[256];
+extern char bootpath[256];
+extern char bootdevice[256];
 void *boot_host;
 int boot_target;
 int boot_part;
@@ -111,31 +98,25 @@ kdev_t boot_dev;
 unsigned long
 powermac_init(unsigned long mem_start, unsigned long mem_end)
 {
-	struct device_node *chosen_np, *ohare_np;
+	struct device_node *ohare_np;
 
-	mem_start = pmac_find_bridges(mem_start, mem_end);
-	ohare_np = find_devices("ohare");
-	if (ohare_np != NULL) {
-		printk(KERN_INFO "Twiddling the magic ohare bits\n");
-		out_le32(OMAGICPLACE, OMAGICCONT);
+	if (_machine == _MACH_Pmac) {
+		mem_start = pmac_find_bridges(mem_start, mem_end);
+		ohare_np = find_devices("ohare");
+		if (ohare_np != NULL) {
+			printk(KERN_INFO "Twiddling the magic ohare bits\n");
+			out_le32(OMAGICPLACE, OMAGICCONT);
+		}
 	}
 	pmac_nvram_init();
-	via_cuda_init();
-	pmac_read_rtc_time();
-	pmac_find_display();
-	bootpath = NULL;
-	chosen_np = find_devices("chosen");
-	if (chosen_np != NULL)
-		bootpath = (char *) get_property(chosen_np, "bootpath", NULL);
-	if (bootpath != NULL) {
-		/*
-		 * There's a bug in the prom.  (Why am I not surprised.)
-		 * If you pass a path like scsi/sd@1:0 to canon, it returns
-		 * something like /bandit@F2000000/gc@10/53c94@10000/sd@0,0
-		 * That is, the scsi target number doesn't get preserved.
-		 */
-		call_prom("canon", 3, 1, bootpath, bootdevice, sizeof(bootdevice));
+	adb_init();
+	if (_machine == _MACH_Pmac) {
+		pmac_read_rtc_time();
 	}
+#ifdef CONFIG_PMAC_CONSOLE
+	pmac_find_display();
+#endif
+
 	return mem_start;
 }
 

@@ -42,6 +42,8 @@ extern int xmon_dabr_match(struct pt_regs *);
 int xmon_kernel_faults;
 #endif
 
+unsigned int probingmem = 0;
+
 extern void die_if_kernel(char *, struct pt_regs *, long);
 void bad_page_fault(struct pt_regs *, unsigned long);
 void do_page_fault(struct pt_regs *, unsigned long, unsigned long);
@@ -96,7 +98,7 @@ void do_page_fault(struct pt_regs *regs, unsigned long address,
 		goto bad_area;
 
 good_area:
-	if (error_code & 0xb5700000)
+	if (error_code & 0x95700000)
 		/* an error such as lwarx to I/O controller space,
 		   address matching DABR, eciwx, etc. */
 		goto bad_area;
@@ -118,7 +120,9 @@ good_area:
 	return;
 
 bad_area:
+#if 0
 	printk("error code %x\n",error_code);
+#endif
 	up(&mm->mmap_sem);
 	bad_page_fault(regs, address);
 }
@@ -127,6 +131,7 @@ void
 bad_page_fault(struct pt_regs *regs, unsigned long address)
 {
 	unsigned long fixup;
+#if 0	
 	extern unsigned long video_mem_base;
 	extern unsigned long video_mem_term;
 	
@@ -140,7 +145,6 @@ bad_page_fault(struct pt_regs *regs, unsigned long address)
 	 * video mem.
 	 * -- Cort
 	 */
-#if 0	
 	if ( is_prep && user_mode(regs) )
 	{
 			printk("%s/%d: fault on %x\n",

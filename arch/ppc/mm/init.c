@@ -53,6 +53,7 @@ extern char _start[], _end[];
 extern char etext[], _stext[];
 extern char __init_begin, __init_end;
 extern RESIDUAL res;
+char *klimit = _end;
 
 void *find_mem_piece(unsigned, unsigned);
 static void mapin_ram(void);
@@ -78,17 +79,6 @@ extern unsigned long *find_end_of_memory(void);
 #else
 #undef MAP_RAM_WITH_SEGREGS 1
 #endif
-
-/*
- * these are used to setup the initial page tables
- * They can waste up to an entire page.
- * I'll fix this someday by putting them in vmlinux.lds
- * -- Cort
- */
-#define MAX_MMU_PAGES	16
-unsigned int probingmem = 0;
-unsigned int mmu_pages_count = 0;
-char mmu_pages[(MAX_MMU_PAGES+1)*PAGE_SIZE];
 
 /*
  * BAD_PAGE is the page that is used for page faults when linux
@@ -119,6 +109,11 @@ pte_t __bad_page(void)
 	return pte_mkdirty(mk_pte(empty_bad_page, PAGE_SHARED));
 }
 
+/*
+ * The following stuff defines a data structure for representing
+ * areas of memory as an array of (address, length) pairs, and
+ * procedures for manipulating them.
+ */
 #define MAX_MEM_REGIONS	32
 phandle memory_pkg;
 
@@ -131,34 +126,19 @@ struct mem_pieces phys_avail;
 struct mem_pieces prom_mem;
 
 static void get_mem_prop(char *, struct mem_pieces *);
+static void sort_mem_pieces(struct mem_pieces *);
+static void coalesce_mem_pieces(struct mem_pieces *);
+static void append_mem_piece(struct mem_pieces *, unsigned, unsigned);
 static void remove_mem_piece(struct mem_pieces *, unsigned, unsigned, int);
 static void print_mem_pieces(struct mem_pieces *);
 
-unsigned long avail_start;
-
-/*
- * Read in a property describing some pieces of memory.
- */
 static void
-get_mem_prop(char *name, struct mem_pieces *mp)
+sort_mem_pieces(struct mem_pieces *mp)
 {
-	int s, i;
+	unsigned long a, s;
+	int i, j;
 
-	s = (int) call_prom("getprop", 4, 1, memory_pkg, name,
-			    mp->regions, sizeof(mp->regions));
-	if (s < sizeof(mp->regions[0])) {
-		printk("getprop /memory %s returned %d\n", name, s);
-		abort();
-	}
-	mp->n_regions = s / sizeof(mp->regions[0]);
-
-	/*
-	 * Make sure the pieces are sorted.
-	 */
 	for (i = 1; i < mp->n_regions; ++i) {
-		unsigned long a, s;
-		int j;
-
 		a = mp->regions[i].address;
 		s = mp->regions[i].size;
 		for (j = i - 1; j >= 0; --j) {
@@ -169,6 +149,41 @@ get_mem_prop(char *name, struct mem_pieces *mp)
 		mp->regions[j+1].address = a;
 		mp->regions[j+1].size = s;
 	}
+}
+
+static void
+coalesce_mem_pieces(struct mem_pieces *mp)
+{
+	unsigned long a, e;
+	int i, j, d;
+
+	d = 0;
+	for (i = 0; i < mp->n_regions; i = j) {
+		a = mp->regions[i].address;
+		e = a + mp->regions[i].size;
+		for (j = i + 1; j < mp->n_regions
+			     && mp->regions[j].address <= e; ++j)
+			e = mp->regions[j].address + mp->regions[j].size;
+		mp->regions[d].address = a;
+		mp->regions[d].size = e - a;
+		++d;
+	}
+	mp->n_regions = d;
+}
+
+/*
+ * Add some memory to an array of pieces
+ */
+static void
+append_mem_piece(struct mem_pieces *mp, unsigned start, unsigned size)
+{
+	struct reg_property *rp;
+
+	if (mp->n_regions >= MAX_MEM_REGIONS)
+		return;
+	rp = &mp->regions[mp->n_regions++];
+	rp->address = start;
+	rp->size = size;
 }
 
 /*
@@ -241,6 +256,9 @@ print_mem_pieces(struct mem_pieces *mp)
 	printk("\n");
 }
 
+/*
+ * Scan a region for a piece of a given size with the required alignment.
+ */
 void *
 find_mem_piece(unsigned size, unsigned align)
 {
@@ -263,8 +281,30 @@ find_mem_piece(unsigned size, unsigned align)
 }
 
 /*
- * Collect information about RAM and which pieces are already in use.
- * At this point, we have the first 8MB mapped with a BAT.
+ * Read in a property describing some pieces of memory.
+ */
+static void
+get_mem_prop(char *name, struct mem_pieces *mp)
+{
+	int s;
+
+	s = (int) call_prom("getprop", 4, 1, memory_pkg, name,
+			    mp->regions, sizeof(mp->regions));
+	if (s < sizeof(mp->regions[0])) {
+		printk("getprop /memory %s returned %d\n", name, s);
+		abort();
+	}
+	mp->n_regions = s / sizeof(mp->regions[0]);
+
+	/* Make sure the pieces are sorted. */
+	sort_mem_pieces(mp);
+	coalesce_mem_pieces(mp);
+}
+
+/*
+ * On systems with Open Firmware, collect information about
+ * physical RAM and which pieces are already in use.
+ * At this point, we have (at least) the first 8MB mapped with a BAT.
  * Our text, data, bss use something over 1MB, starting at 0.
  * Open Firmware may be using 1MB at the 4MB point.
  */
@@ -272,7 +312,6 @@ unsigned long *pmac_find_end_of_memory(void)
 {
 	unsigned long a, total;
 	unsigned long kstart, ksize;
-	extern char _stext[], _end[];
 	int i;
 
 	memory_pkg = call_prom("finddevice", 1, 1, "/memory");
@@ -284,6 +323,11 @@ unsigned long *pmac_find_end_of_memory(void)
 	 * starts at 0 and is contiguous.  It seems that RAM is
 	 * always physically contiguous on Power Macintoshes,
 	 * because MacOS can't cope if it isn't.
+	 *
+	 * Supporting discontiguous physical memory isn't hard,
+	 * it just makes the virtual <-> physical mapping functions
+	 * more complicated (or else you end up wasting space
+	 * in mem_map).
 	 */
 	get_mem_prop("reg", &phys_mem);
 	if (phys_mem.n_regions == 0)
@@ -292,15 +336,11 @@ unsigned long *pmac_find_end_of_memory(void)
 	if (a != 0)
 		panic("RAM doesn't start at physical address 0");
 	total = phys_mem.regions[0].size;
-	for (i = 1; i < phys_mem.n_regions; ++i) {
-		a = phys_mem.regions[i].address;
-		if (a != total) {
-			printk("RAM starting at 0x%lx is not contiguous\n", a);
-			printk("Using RAM from 0 to 0x%lx\n", total-1);
-			phys_mem.n_regions = i;
-			break;
-		}
-		total += phys_mem.regions[i].size;
+	if (phys_mem.n_regions > 1) {
+		printk("RAM starting at 0x%x is not contiguous\n",
+		       phys_mem.regions[1].address);
+		printk("Using RAM from 0 to 0x%lx\n", total-1);
+		phys_mem.n_regions = 1;
 	}
 
 	/* record which bits the prom is using */
@@ -317,10 +357,13 @@ unsigned long *pmac_find_end_of_memory(void)
 	 * Make sure the kernel text/data/bss is in neither.
 	 */
 	kstart = __pa(_stext);	/* should be 0 */
-	ksize = PAGE_ALIGN(_end - _stext);
+	ksize = PAGE_ALIGN(klimit - _stext);
 	remove_mem_piece(&phys_avail, kstart, ksize, 0);
 	remove_mem_piece(&prom_mem, kstart, ksize, 0);
+	remove_mem_piece(&phys_avail, 0, 0x4000, 0);
+	remove_mem_piece(&prom_mem, 0, 0x4000, 0);
 
+	res.TotalMemory = total;
 	return __va(total);
 }
 
@@ -330,14 +373,13 @@ unsigned long *pmac_find_end_of_memory(void)
  * that setup_arch returns, making sure that there are at
  * least 32 pages unused before this for MMU_get_page to use.
  */
+unsigned long avail_start;
+
 unsigned long find_available_memory(void)
 {
 	int i;
 	unsigned long a, free;
 	unsigned long start, end;
-	
-	if ( _machine != _MACH_Pmac )
-		return 0;
 
 	free = 0;
 	for (i = 0; i < phys_avail.n_regions - 1; ++i) {
@@ -439,53 +481,37 @@ void mem_init(unsigned long start_mem, unsigned long end_mem)
 	/* mark usable pages in the mem_map[] */
 	start_mem = PAGE_ALIGN(start_mem);
 
-	if ( _machine == _MACH_Pmac )
-	{
-		remove_mem_piece(&phys_avail, __pa(avail_start),
-				 start_mem - avail_start, 1);
-		
-		for (addr = KERNELBASE ; addr < end_mem; addr += PAGE_SIZE)
-			set_bit(PG_reserved, &mem_map[MAP_NR(addr)].flags);
-		
-		for (i = 0; i < phys_avail.n_regions; ++i) {
-			a = (unsigned long) __va(phys_avail.regions[i].address);
-			lim = a + phys_avail.regions[i].size;
-			a = PAGE_ALIGN(a);
-			for (; a < lim; a += PAGE_SIZE)
-				clear_bit(PG_reserved, &mem_map[MAP_NR(a)].flags);
-		}
-		phys_avail.n_regions = 0;
-		
-		/* free the prom's memory */
-		for (i = 0; i < prom_mem.n_regions; ++i) {
-			a = (unsigned long) __va(prom_mem.regions[i].address);
-			lim = a + prom_mem.regions[i].size;
-			a = PAGE_ALIGN(a);
-			for (; a < lim; a += PAGE_SIZE)
-				clear_bit(PG_reserved, &mem_map[MAP_NR(a)].flags);
-		}
-		prom_trashed = 1;
+	remove_mem_piece(&phys_avail, __pa(avail_start),
+			 start_mem - avail_start, 1);
+
+	for (addr = PAGE_OFFSET; addr < end_mem; addr += PAGE_SIZE)
+		set_bit(PG_reserved, &mem_map[MAP_NR(addr)].flags);
+
+	for (i = 0; i < phys_avail.n_regions; ++i) {
+		a = (unsigned long) __va(phys_avail.regions[i].address);
+		lim = a + phys_avail.regions[i].size;
+		a = PAGE_ALIGN(a);
+		for (; a < lim; a += PAGE_SIZE)
+			clear_bit(PG_reserved, &mem_map[MAP_NR(a)].flags);
 	}
-	else /* prep or chrp */
-	{
-		/* mark mem used by kernel as reserved, mark other unreserved */
-		for (addr = PAGE_OFFSET ; addr < end_mem; addr += PAGE_SIZE)
-		{
-			/* skip hash table gap */
-			if ( (addr > (ulong)_end) && (addr < (ulong)Hash))
-				continue;
-			if ( addr < (ulong) /*Hash_end*/ start_mem )
-				set_bit(PG_reserved, &mem_map[MAP_NR(addr)].flags);
-			else
-				clear_bit(PG_reserved, &mem_map[MAP_NR(addr)].flags);
-		}
+	phys_avail.n_regions = 0;
+
+	/* free the prom's memory - no-op on prep */
+	for (i = 0; i < prom_mem.n_regions; ++i) {
+		a = (unsigned long) __va(prom_mem.regions[i].address);
+		lim = a + prom_mem.regions[i].size;
+		a = PAGE_ALIGN(a);
+		for (; a < lim; a += PAGE_SIZE)
+			clear_bit(PG_reserved, &mem_map[MAP_NR(a)].flags);
 	}
+	prom_trashed = 1;
 
 	for (addr = PAGE_OFFSET; addr < end_mem; addr += PAGE_SIZE) {
 		if (PageReserved(mem_map + MAP_NR(addr))) {
 			if (addr < (ulong) etext)
 				codepages++;
-			else if((addr >= (unsigned long)&__init_begin && addr < (unsigned long)&__init_end))
+			else if (addr >= (unsigned long)&__init_begin
+				 && addr < (unsigned long)&__init_end)
                                 initpages++;
                         else if (addr < (ulong) start_mem)
 				datapages++;
@@ -509,31 +535,22 @@ void mem_init(unsigned long start_mem, unsigned long end_mem)
 }
 
 /*
- * this should reclaim gap between _end[] and hash table
- * as well as unused mmu_pages[] on prep systems.
- * When I get around to it, I'll put initialization functions
- * (called only at boot) in their own .section and free that -- Cort
+ * Unfortunately, we can't put initialization functions in their
+ * own section and free that at this point, because gas gets some
+ * relocations wrong if we do. :-(  But this code is here for when
+ * gas gets fixed.
  */
 void free_initmem(void)
 {
 	unsigned long a;
 	unsigned long num_freed_pages = 0;
 
-	/* free unused mmu_pages[] */
-	a = PAGE_ALIGN( (unsigned long) mmu_pages) + (mmu_pages_count*PAGE_SIZE);
-	for ( ; a < PAGE_ALIGN((unsigned long)mmu_pages)+(MAX_MMU_PAGES*PAGE_SIZE); a += PAGE_SIZE )
-	{
-		clear_bit( PG_reserved, &mem_map[MAP_NR(a)].flags );
+	a = (unsigned long)(&__init_begin);
+	for (; a < (unsigned long)(&__init_end); a += PAGE_SIZE) {
+		clear_bit(PG_reserved, &mem_map[MAP_NR(a)].flags);
 		atomic_set(&mem_map[MAP_NR(a)].count, 1);
 		free_page(a);
 		num_freed_pages++;
-	}
-
-	a = (unsigned long)(&__init_begin);
-	for (; a < (unsigned long)(&__init_end); a += PAGE_SIZE) {
-		mem_map[MAP_NR(a)].flags &= ~(1 << PG_reserved);
-		atomic_set(&mem_map[MAP_NR(a)].count, 1);
-		free_page(a);
 	}
 
 	printk ("Freeing unused kernel memory: %ldk freed\n",
@@ -562,138 +579,73 @@ void si_meminfo(struct sysinfo *val)
 	return;
 }
 
-BAT BAT0 =
+union ubat {			/* BAT register values to be loaded */
+	BAT	bat;
+	P601_BAT bat_601;
+	u32	word[2];
+} BATS[4][2];			/* 4 pairs of IBAT, DBAT */
+
+struct batrange {		/* stores address ranges mapped by BATs */
+	unsigned long start;
+	unsigned long limit;
+	unsigned long phys;
+} bat_addrs[4];
+
+/*
+ * Set up one of the I/D BAT (block address translation) register pairs.
+ * The parameters are not checked; in particular size must be a power
+ * of 2 between 128k and 256M.
+ */
+void
+setbat(int index, unsigned long virt, unsigned long phys,
+       unsigned int size, int flags)
 {
-	{
-		0>>17,		/* bepi, set by MMU_init() */
-		BL_256M,	/* bl */
-		1,		/* vs -- supervisor mode valid */
-		0,		/* vp -- user mode valid */
-	},
-	{
-		0>>17,		/* brpn, set by MMU_init() */
-		1,		/* write-through */
-		1,		/* cache-inhibited */
-		0,		/* memory coherence */
-		1,		/* guarded */
-		BPP_RW		/* protection */
+	unsigned int bl;
+	int wimgxpp;
+	union ubat *bat = BATS[index];
+
+	bl = (size >> 17) - 1;
+	if ((_get_PVR() >> 16) != 1) {
+		/* 603, 604, etc. */
+		/* Do DBAT first */
+		wimgxpp = flags & (_PAGE_WRITETHRU | _PAGE_NO_CACHE
+				   | _PAGE_COHERENT | _PAGE_GUARDED);
+		wimgxpp |= (flags & _PAGE_RW)? BPP_RW: BPP_RX;
+		bat[1].word[0] = virt | (bl << 2) | 2; /* Vs=1, Vp=0 */
+		bat[1].word[1] = phys | wimgxpp;
+		if (flags & _PAGE_USER)
+			bat[1].bat.batu.vp = 1;
+		if (flags & _PAGE_GUARDED) {
+			/* G bit must be zero in IBATs */
+			bat[0].word[0] = bat[0].word[1] = 0;
+		} else {
+			/* make IBAT same as DBAT */
+			bat[0] = bat[1];
+		}
+
+	} else {
+		/* 601 cpu */
+		if (bl > BL_8M)
+			bl = BL_8M;
+		wimgxpp = flags & (_PAGE_WRITETHRU | _PAGE_NO_CACHE
+				   | _PAGE_COHERENT);
+		wimgxpp |= (flags & _PAGE_RW)?
+			((flags & _PAGE_USER)? PP_RWRW: PP_RWXX): PP_RXRX;
+		bat->word[0] = virt | wimgxpp | 4;	/* Ks=0, Ku=1 */
+		bat->word[1] = phys | bl | 0x40;	/* V=1 */
 	}
-};
-BAT BAT1 =
-{
-	{
-		0>>17,		/* bepi, set by MMU_init() */
-		BL_256M,	/* bl */
-		1,		/* vs */
-		0,		/* vp */
-	},
-	{
-		0>>17,		/* brpn, set by MMU_init() */
-		1,		/* w */
-		1,		/* i (cache disabled) */
-		0,		/* m */
-		1,		/* g */
-		BPP_RW		/* pp */
-	}
-};
-BAT BAT2 =
-{
-	{
-		KERNELBASE >> 17, /* bepi, set by mapin_ram() */
-		BL_256M,	/* this gets set to amount of phys ram */
-		1,		/* vs */
-		0,		/* vp */
-	},
-	{
-		0x00000000>>17,	/* brpn */
-		0,		/* w */
-		0,		/* i */
+
+	bat_addrs[index].start = virt;
+	bat_addrs[index].limit = virt + ((bl + 1) << 17) - 1;
+	bat_addrs[index].phys = phys;
+}
+
+#define IO_PAGE	(_PAGE_WRITETHRU | _PAGE_NO_CACHE | _PAGE_GUARDED | _PAGE_RW)
 #ifdef __SMP__
-		1,		/* m */
+#define RAM_PAGE (_PAGE_COHERENT | _PAGE_RW)
 #else
-		0,		/* m */
-#endif    
-		0,		/* g */
-		BPP_RW		/* pp */
-	}
-};
-BAT BAT3 =
-{
-	{
-		0x00000000>>17,	/* bepi, set by mapin_ram() */
-		BL_256M,	/* bl */
-		0,		/* vs */
-		0,		/* vp */
-	},
-	{
-		0x00000000>>17,	/* brpn, set by mapin_ram() */
-		0,		/* w */
-		0,		/* i (cache disabled) */
-		1,		/* m */
-		0,		/* g */
-		BPP_RW		/* pp */
-	}
-};
-
-P601_BAT BAT0_601 =
-{
-	{
-		0x80000000>>17,	/* bepi */
-		1,1,0,		/* wim */
-		1, 0,		/* vs, vp */
-		BPP_RW,		/* pp */
-	},			/*  */
-	{
-		0x80000000>>17,	/* brpn */
-		1,		/* v */
-		BL_8M,		/* bl */
-	}
-};
-
-P601_BAT BAT1_601 =
-{
-	{
-		0>>17,		/* bepi */
-		1,1,0,		/* wim */
-		1, 0,		/* vs, vp */
-		BPP_RW,		/* pp */
-	},
-	{
-		0>>17,		/* brpn */
-		1,		/* v */
-		BL_8M,		/* bl */
-	}
-};
-
-P601_BAT BAT2_601 =
-{
-	{
-		0x90000000>>17,	/* bepi */
-		0,0,0,		/* wim */
-		1, 0,		/* vs, vp */
-		BPP_RW,		/* pp */
-	},
-	{
-		0x00000000>>17,	/* brpn */
-		1,		/* v */
-		BL_8M,		/* bl */
-	}
-};
-
-P601_BAT BAT3_601 =
-{
-	{
-		0x90800000>>17,	/* bepi */
-		0,0,0,		/* wim */
-		1, 0,		/* vs, vp */
-		BPP_RW,		/* pp */
-	},
-	{
-		0x00800000>>17,	/* brpn */
-		1,		/* v */
-		BL_8M,		/* bl */
-	}
-};
+#define RAM_PAGE (_PAGE_RW)
+#endif
 
 /*
  * This finds the amount of physical ram and does necessary
@@ -703,6 +655,8 @@ P601_BAT BAT3_601 =
  */
 unsigned long *prep_find_end_of_memory(void)
 {
+	unsigned long kstart, ksize;
+
 	if (res.TotalMemory == 0 )
 	{
 		/*
@@ -713,6 +667,12 @@ unsigned long *prep_find_end_of_memory(void)
 		res.TotalMemory = 0x03000000;
 		printk("Ramsize default to be %ldM\n", res.TotalMemory>>20);
 	}
+	append_mem_piece(&phys_mem, 0, res.TotalMemory);
+	phys_avail = phys_mem;
+	kstart = __pa(_stext);	/* should be 0 */
+	ksize = PAGE_ALIGN(klimit - _stext);
+	remove_mem_piece(&phys_avail, kstart, ksize, 0);
+	remove_mem_piece(&phys_avail, 0, 0x4000, 0);
 
 	return (__va(res.TotalMemory));
 }
@@ -721,126 +681,48 @@ unsigned long *prep_find_end_of_memory(void)
 /*
  * Map in all of physical memory starting at KERNELBASE.
  */
-extern int n_mem_regions;
-extern struct reg_property mem_regions[];
-
 #define PAGE_KERNEL_RO	__pgprot(_PAGE_PRESENT | _PAGE_ACCESSED)
 
 static void mapin_ram()
 {
-    int i;
-    unsigned long v, p, s, f;
+	int i;
+	unsigned long tot, bl, done;
+	unsigned long v, p, s, f;
 
-    /* setup the bat2 mapping to cover physical ram */
-    BAT2.batu.bl = 0x1; /* 256k mapping */
-    for ( f = 256*1024 /* 256k */ ;
-	  (f < res.TotalMemory) && (f < 256*1024*1024);
-	  f *= 2 )
-	    BAT2.batu.bl = (BAT2.batu.bl << 1) | BAT2.batu.bl;
-    BAT2.batu.bepi = KERNELBASE>>17;
-    /*
-     * cover the first 16 meg of the kernel with bats 2 and 3 on
-     * the 601 since they can't map over 8M.  We'll map the rest
-     * with the segregs.
-     * -- Cort
-     */
-    BAT2_601.batu.bepi = KERNELBASE>>17;
-    BAT3_601.batu.bepi = (KERNELBASE+0x00800000)>>17;
-    BAT3_601.batl.brpn = 0x00800000>>17;
-    
-#ifdef MAP_RAM_WITH_SEGREGS
-    printk("Mapping ram with segment registers, clearing bats.\n");
-    /* 
-     * turn off bat mapping kernel since being done with segregs
-     * don't zero them though since we use the values
-     */
-    BAT2.batu.vs = BAT2.batu.vp = 0;
-    BAT2_601.batu.vs = BAT2_601.batu.vp = 0;
-    BAT3_601.batu.vs = BAT3_601.batu.vp = 0;
-#endif /* MAP_RAM_WITH_SEGREGS */
+#ifndef MAP_RAM_WITH_SEGREGS
+	/* Set up BAT2 and if necessary BAT3 to cover RAM. */
+	tot = __pa(end_of_DRAM);
+	for (bl = 128<<10; bl < 256<<20; bl <<= 1)
+		if (bl * 2 > tot)
+			break;
+	setbat(2, KERNELBASE, 0, bl, RAM_PAGE);
+	done = __pa(bat_addrs[2].limit) + 1;
+	if (done < tot) {
+		/* use BAT3 to cover a bit more */
+		tot -= done;
+		for (bl = 128<<10; bl < 256<<20; bl <<= 1)
+			if (bl * 2 > tot)
+				break;
+		setbat(3, KERNELBASE+done, done, bl, RAM_PAGE);
+	}
+#endif
 
-    if ( _machine == _MACH_Pmac )
-    {
-#ifndef MAP_RAM_WITH_SEGREGS     /* don't need to do it twice */
-	    /* map in ram not covered by bats with seg regs by skipping*/
-	    if ( _get_PVR() == 1 )
-	    {
-		    /* map ram > 16M here*/
-	    }
-	    /*
-	     * should only map io areas here, or setup bats 0,1 to map io
-	     * areas in MMU_init() instead which would be even better -- Cort
-	     */
-	    v = KERNELBASE;
-	    for (i = 0; i < phys_mem.n_regions; ++i) {
-		    p = phys_mem.regions[i].address;
-		    for (s = 0; s < phys_mem.regions[i].size; s += PAGE_SIZE) {
-			    f = _PAGE_PRESENT | _PAGE_ACCESSED;
-			    if ((char *) v < _stext || (char *) v >= etext)
-				    f |= _PAGE_RW | _PAGE_DIRTY | _PAGE_HWWRITE;
-			    else
-				    /* On the powerpc, no user access forces R/W kernel access */
-				    f |= _PAGE_USER;
-			    map_page(&init_task, v, p, f);
-			    v += PAGE_SIZE;
-			    p += PAGE_SIZE;
-		    }
-	    }	    
-#else
-	    /*
-	     * Map all of ram with the segregs -- Cort
-	     */
-	    v = KERNELBASE;
-	    for (i = 0; i < phys_mem.n_regions; ++i) {
-		    p = phys_mem.regions[i].address;
-		    for (s = 0; s < phys_mem.regions[i].size; s += PAGE_SIZE) {
-			    f = _PAGE_PRESENT | _PAGE_ACCESSED;
-			    if ((char *) v < _stext || (char *) v >= etext)
-				    f |= _PAGE_RW | _PAGE_DIRTY | _PAGE_HWWRITE;
-			    else
-				    /* On the powerpc, no user access forces R/W kernel access */
-				    f |= _PAGE_USER;
-			    map_page(&init_task, v, p, f);
-			    v += PAGE_SIZE;
-			    p += PAGE_SIZE;
-		    }
-	    }
-#endif	    
-    }
-    else /* prep or chrp */
-    {
-#ifndef MAP_RAM_WITH_SEGREGS     /* don't need to do it twice */
-	    /* map in ram not covered by bats with seg regs by skipping*/
-	    if ( _get_PVR() == 1 )
-	    {
-		    if ( res.TotalMemory > 0x01000000 /* 16M */)
-		    {
-			    for (i = KERNELBASE+0x01000000;
-				 i < KERNELBASE+res.TotalMemory;  i += PAGE_SIZE)
-				    map_page(&init_task, i, __pa(i),
-					     _PAGE_PRESENT| _PAGE_RW|_PAGE_DIRTY|_PAGE_ACCESSED);
-		    }
-	    }
-#else
-	    /* map all of ram for kernel with segregs */
-	    for (i = KERNELBASE; i < KERNELBASE+res.TotalMemory;  i += PAGE_SIZE)
-	    {
-		    if ( i < (unsigned long)etext )
-			    map_page(&init_task, i, __pa(i),
-				     _PAGE_PRESENT/*| _PAGE_RW*/|_PAGE_DIRTY|_PAGE_ACCESSED);
-		    else
-			    map_page(&init_task, i, __pa(i),
-				     _PAGE_PRESENT| _PAGE_RW|_PAGE_DIRTY|_PAGE_ACCESSED);
-	    }
-#endif /* MAP_RAM_WITH_SEGREGS */
-	    /*
-	     * let ibm get to the device mem from user mode since
-	     * the X for them needs it right now -- Cort
-	     */
-	    if ( _prep_type == _PREP_IBM )
-		    BAT0.batu.vp = BAT1.batu.vp = 1;
-	    
-    }
+	v = KERNELBASE;
+	for (i = 0; i < phys_mem.n_regions; ++i) {
+		p = phys_mem.regions[i].address;
+		for (s = 0; s < phys_mem.regions[i].size; s += PAGE_SIZE) {
+			f = _PAGE_PRESENT | _PAGE_ACCESSED;
+			if ((char *) v < _stext || (char *) v >= etext)
+				f |= _PAGE_RW | _PAGE_DIRTY | _PAGE_HWWRITE;
+			else
+				/* On the powerpc, no user access
+				   forces R/W kernel access */
+				f |= _PAGE_USER;
+			map_page(&init_task, v, p, f);
+			v += PAGE_SIZE;
+			p += PAGE_SIZE;
+		}
+	}	    
 }
 
 #define MAX_PROM_TRANSLATIONS	64
@@ -871,7 +753,7 @@ static void inherit_prom_translations()
 
 	for (tp = prom_translations, i = 0; i < n_translations; ++i, ++tp) {
 		/* ignore stuff mapped down low */
-		if (tp->virt < 0x10000000 && tp->phys < 0x10000000)
+		if (tp->virt < 0x80000000 || tp->phys < 0x80000000)
 			continue;
 		/* map PPC mmu flags to linux mm flags */
 		f = (tp->flags & (_PAGE_NO_CACHE | _PAGE_WRITETHRU
@@ -910,12 +792,8 @@ static void hash_init(void)
 	Hash_mask = (h >> 6) - 1;
 
 	/* Find some memory for the hash table. */
-	if ( is_prep || (_machine == _MACH_chrp) )
-		/* align htab on a Hash_size boundry above _end[] */
-		Hash = (PTE *)_ALIGN( (unsigned long)&_end, Hash_size);
-	else /* pmac */
-		Hash = find_mem_piece(Hash_size, Hash_size);
-	
+	Hash = find_mem_piece(Hash_size, Hash_size);
+
 	printk("Total memory = %ldMB; using %ldkB for hash table (at %p)\n",
 	       __pa(end_of_DRAM) >> 20, Hash_size >> 10, Hash);
 	memset(Hash, 0, Hash_size);
@@ -958,17 +836,17 @@ static void hash_init(void)
 void
 MMU_init(void)
 {
-	if ( _machine == _MACH_Pmac )
+	if (have_of())
 		end_of_DRAM = pmac_find_end_of_memory();
 	else /* prep and chrp */
 		end_of_DRAM = prep_find_end_of_memory();
-		
+
         hash_init();
         _SDR1 = __pa(Hash) | (Hash_mask >> 10);
 
 	/* Map in all of RAM starting at KERNELBASE */
 	mapin_ram();
-	if ( _machine == _MACH_Pmac )
+	if (have_of())
 		/* Copy mappings from the prom */
 		inherit_prom_translations();
 
@@ -977,34 +855,19 @@ MMU_init(void)
 	 * the io areas.  RAM was mapped by mapin_ram().
 	 * -- Cort
 	 */
-	switch (_machine)
-	{
+	switch (_machine) {
 	case _MACH_prep:
-		BAT0.batu.bepi = BAT0.batl.brpn = 0x80000000>>17;
-		BAT1.batu.bepi = 0xd0000000>>17;
-		BAT1.batl.brpn = 0xc0000000>>17;
-		/* 601 bat regs */
-		BAT1_601.batu.bepi = BAT1.batu.bepi;;
-		BAT1_601.batl.brpn = BAT1.batl.brpn;
-		BAT0_601.batu.bepi = BAT0.batu.bepi;;
-		BAT0_601.batl.brpn = BAT0.batl.brpn;
+		setbat(0, 0x80000000, 0x80000000, 0x10000000,
+		       IO_PAGE + ((_prep_type == _PREP_IBM)? _PAGE_USER: 0));
+		setbat(1, 0xd0000000, 0xc0000000, 0x10000000,
+		       IO_PAGE + ((_prep_type == _PREP_IBM)? _PAGE_USER: 0));
 		break;
 	case _MACH_chrp:
-		BAT0.batu.bepi = BAT0.batl.brpn = 0xf0000000>>17;
-		BAT1.batu.bepi = 0xd0000000>>17;
-		BAT1.batl.brpn = 0xc0000000>>17;
-		/* 601 bat regs */
-		BAT1_601.batu.bepi = BAT1.batu.bepi;;
-		BAT1_601.batl.brpn = BAT1.batl.brpn;
-		BAT0_601.batu.bepi = BAT0.batu.bepi;;
-		BAT0_601.batl.brpn = BAT0.batl.brpn;
+		setbat(0, 0xc0000000, 0xc0000000, 0x10000000, IO_PAGE);
+		setbat(1, 0xf8000000, 0xf8000000, 0x20000, IO_PAGE);
 		break;
 	case _MACH_Pmac:
-		/* pmac doesn't use these for io areas yet */
-		BAT0.batu.vs = BAT0.batu.vp = 0;
-		BAT1.batu.vs = BAT1.batu.vp = 0;
-		BAT0_601.batl.v = BAT0_601.batu.vp = BAT0_601.batu.vs = 0;
-		BAT1_601.batl.v = BAT1_601.batu.vp = BAT1_601.batu.vs = 0;
+		/* pmac doesn't use bats for io areas */
 		break;
 	}
 }
@@ -1019,18 +882,7 @@ MMU_get_page()
 		if (p == 0)
 			panic("couldn't get a page in MMU_get_page");
 	} else {
-		if ( is_prep || (_machine == _MACH_chrp) )
-		{
-			mmu_pages_count++;
-			if ( mmu_pages_count > MAX_MMU_PAGES )
-				printk("out of mmu pages!\n");
-			p = (pte *)(PAGE_ALIGN((unsigned long)mmu_pages)+
-				    (mmu_pages_count+PAGE_SIZE));
-		}
-		else /* pmac */
-		{
-			p = find_mem_piece(PAGE_SIZE, PAGE_SIZE);
-		}
+		p = find_mem_piece(PAGE_SIZE, PAGE_SIZE);
 	}
 	memset(p, 0, PAGE_SIZE);
 	return p;
@@ -1041,30 +893,15 @@ ioremap(unsigned long addr, unsigned long size)
 {
 	unsigned long p, end = addr + size;
 
-	/*
-	 * BAT mappings on prep cover this already so don't waste
-	 * space with it. -- Cort
-	 */
-	if ( is_prep )
-		if ( ((addr >= (BAT1.batu.bepi<<17)) && (end < ((BAT1.batu.bepi<<17)+(256<<20)))) ||
-		     ((addr >= (BAT0.batu.bepi<<17)) && (end < ((BAT0.batu.bepi<<17)+(256<<20)))) )
-			return (void *)addr;
 	for (p = addr & PAGE_MASK; p < end; p += PAGE_SIZE)
-		map_page(&init_task, p, p, pgprot_val(PAGE_KERNEL_CI) | _PAGE_GUARDED);
+		map_page(&init_task, p, p,
+			 pgprot_val(PAGE_KERNEL_CI) | _PAGE_GUARDED);
 	return (void *) addr;
 }
 
-extern void iounmap(unsigned long *addr)
+void iounmap(unsigned long *addr)
 {
-	/*
-	 * BAT mappings on prep cover this already so don't waste
-	 * space with it. -- Cort
-	 */
-	if ( is_prep || (_machine == _MACH_chrp) )
-		if ( (((unsigned long)addr >= (BAT1.batu.bepi<<17)) && ((unsigned long)addr < ((BAT1.batu.bepi<<17)+(256<<20)))) ||
-		     (((unsigned long)addr >= (BAT0.batu.bepi<<17)) && ((unsigned long)addr < ((BAT1.batu.bepi<<17)+(256<<20)))) )
-			return;
-	/* else unmap it */
+	/* XXX todo */
 }
 
 void
@@ -1073,7 +910,7 @@ map_page(struct task_struct *tsk, unsigned long va,
 {
 	pmd_t *pd;
 	pte_t *pg;
-	
+	int b;
 
 	if (tsk->mm->pgd == NULL) {
 		/* Allocate upper level page map */
@@ -1082,7 +919,18 @@ map_page(struct task_struct *tsk, unsigned long va,
 	/* Use upper 10 bits of VA to index the first level map */
 	pd = (pmd_t *) (tsk->mm->pgd + (va >> PGDIR_SHIFT));
 	if (pmd_none(*pd)) {
-		/* Need to allocate second-level table */
+		/*
+		 * Need to allocate second-level table, but first
+		 * check whether this address is already mapped by
+		 * the BATs; if so, don't bother allocating the page.
+		 */
+		for (b = 0; b < 4; ++b) {
+			if (va >= bat_addrs[b].start
+			    && va <= bat_addrs[b].limit) {
+				/* XXX should check the phys address matches */
+				return;
+			}
+		}
 		pg = (pte_t *) MMU_get_page();
 		pmd_val(*pd) = (unsigned long) pg;
 	}

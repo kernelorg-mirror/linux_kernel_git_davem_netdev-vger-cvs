@@ -401,7 +401,7 @@ int orig_x = 0, orig_y = 0;
 void ll_puts(const char *s)
 {
 	int x,y;
-	char *vidmem = (char *)((BAT1.batu.bepi<<17) + 0xB8000) /*0xC00B8000*/;
+	char *vidmem = (char *)(_ISA_MEM_BASE + 0xB8000) /*0xC00B8000*/;
 	char c;
 	extern int mem_init_done;
 

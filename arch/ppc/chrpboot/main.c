@@ -20,6 +20,7 @@ void gunzip(void *, int, unsigned char *, int *);
 #define RAM_END		0x90800000	/* only 8M mapped with BATs */
 
 #define RAM_FREE	0x90540000	/* after image of chrpboot */
+#define PROG_START	0x90010000
 
 char *avail_ram;
 char *end_avail;
@@ -58,7 +59,7 @@ chrpboot(int a1, int a2, void *prom)
 	end_avail = (char *) RAM_END;
     im = image_data;
     len = image_len;
-    dst = (void *) RAM_START;
+    dst = (void *) PROG_START;
 
     if (im[0] == 0x1f && im[1] == 0x8b) {
 	void *cp = (void *) RAM_FREE;
@@ -74,13 +75,13 @@ chrpboot(int a1, int a2, void *prom)
 
     flush_cache(dst, len);
 
-    sa = RAM_START+12;
+    sa = PROG_START+12;
     printf("start address = 0x%x\n\r", sa);
 
 #if 0
     pause();
 #endif
-    (*(void (*)())sa)(a1, a2, prom);
+    (*(void (*)())sa)(a1, a2, prom, 0, 0);
 
     printf("returned?\n\r");
 
