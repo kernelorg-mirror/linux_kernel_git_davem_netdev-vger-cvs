@@ -37,7 +37,7 @@ static ssize_t pipe_read(struct file * filp, char * buf,
 			 size_t count, loff_t *ppos)
 {
 	struct inode * inode = filp->f_dentry->d_inode;
-	ssize_t chars = 0, size = 0, read = 0, ret = 0;
+	ssize_t chars = 0, size = 0, read = 0;
         char *pipebuf;
 
 	if (ppos != &filp->f_pos)
@@ -68,36 +68,31 @@ static ssize_t pipe_read(struct file * filp, char * buf,
 			chars = count;
 		if (chars > size)
 			chars = size;
-                pipebuf = PIPE_BASE(*inode)+PIPE_START(*inode);
-		if (copy_to_user(buf, pipebuf, chars )) {
-			ret = -EFAULT;
-			goto out;
-		}
 		read += chars;
+                pipebuf = PIPE_BASE(*inode)+PIPE_START(*inode);
 		PIPE_START(*inode) += chars;
 		PIPE_START(*inode) &= (PIPE_BUF-1);
 		PIPE_LEN(*inode) -= chars;
 		count -= chars;
+		copy_to_user(buf, pipebuf, chars );
 		buf += chars;
 	}
-	ret = read;
-	if (!read && PIPE_WRITERS(*inode))
-		ret = -EAGAIN;
- out:
 	PIPE_LOCK(*inode)--;
+	wake_up_interruptible(&PIPE_WAIT(*inode));
 	if (read) {
-		wake_up_interruptible(&PIPE_WAIT(*inode));
 		UPDATE_ATIME(inode);
+		return read;
 	}
-
-	return ret;
+	if (PIPE_WRITERS(*inode))
+		return -EAGAIN;
+	return 0;
 }
 	
 static ssize_t pipe_write(struct file * filp, const char * buf,
 			  size_t count, loff_t *ppos)
 {
 	struct inode * inode = filp->f_dentry->d_inode;
-	ssize_t chars = 0, free = 0, written = 0, ret = 0;
+	ssize_t chars = 0, free = 0, written = 0;
 	char *pipebuf;
 
 	if (ppos != &filp->f_pos)
@@ -132,29 +127,19 @@ static ssize_t pipe_write(struct file * filp, const char * buf,
 			if (chars > free)
 				chars = free;
                         pipebuf = PIPE_BASE(*inode)+PIPE_END(*inode);
-			if (copy_from_user(pipebuf, buf, chars )) {
-				ret = -EFAULT;
-				PIPE_LOCK(*inode)--;
-				goto out;
-			}
 			written += chars;
 			PIPE_LEN(*inode) += chars;
 			count -= chars;
+			copy_from_user(pipebuf, buf, chars );
 			buf += chars;
 		}
 		PIPE_LOCK(*inode)--;
 		wake_up_interruptible(&PIPE_WAIT(*inode));
 		free = 1;
 	}
-	ret = written;
- out:
-	if (written) {
-		inode->i_ctime = inode->i_mtime = CURRENT_TIME;
-		mark_inode_dirty(inode);
-		if (ret != written)
-			wake_up_interruptible(&PIPE_WAIT(*inode));
-	}
-	return ret;
+	inode->i_ctime = inode->i_mtime = CURRENT_TIME;
+	mark_inode_dirty(inode);
+	return written;
 }
 
 static long long pipe_lseek(struct file * file, long long offset, int orig)
