@@ -1,4 +1,4 @@
-/* $Id: pci_common.c,v 1.23 2001-06-14 14:54:46 davem Exp $
+/* $Id: pci_common.c,v 1.24 2001-06-14 15:01:21 davem Exp $
  * pci_common.c: PCI controller common support.
  *
  * Copyright (C) 1999 David S. Miller (davem@redhat.com)
@@ -373,7 +373,8 @@ static void __init pdev_record_assignments(struct pci_pbm_info *pbm,
 		ap = &pcp->prom_assignments[i];
 		root = get_root_resource(ap, pbm);
 		res = get_device_resource(ap, pdev);
-		if (root == NULL || res == NULL)
+		if (root == NULL || res == NULL ||
+		    res->flags == 0)
 			continue;
 
 		/* Ok we know which resource this PROM assignment is
