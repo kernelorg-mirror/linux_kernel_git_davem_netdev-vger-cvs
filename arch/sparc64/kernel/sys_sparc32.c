@@ -1,4 +1,4 @@
-/* $Id: sys_sparc32.c,v 1.28 1997-06-13 05:14:21 davem Exp $
+/* $Id: sys_sparc32.c,v 1.29 1997-06-15 03:35:53 davem Exp $
  * sys_sparc32.c: Conversion between 32bit and 64bit native syscalls.
  *
  * Copyright (C) 1997 Jakub Jelinek (jj@sunsite.mff.cuni.cz)
@@ -1654,7 +1654,7 @@ asmlinkage int sys32_getgroups(int gidsetsize, u32 grouplist)
 	set_fs (KERNEL_DS);
 	ret = sys_getgroups(gidsetsize, gl);
 	set_fs (old_fs);
-	if (ret > 0 && ret <= NGROUPS)
+	if (gidsetsize && ret > 0 && ret <= NGROUPS)
 		for (i = 0; i < ret; i++, grouplist += sizeof(__kernel_gid_t32))
 			if (__put_user (gl[i], (__kernel_gid_t32 *)A(grouplist)))
 				return -EFAULT;
