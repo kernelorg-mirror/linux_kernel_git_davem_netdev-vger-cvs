@@ -5,7 +5,7 @@
  *
  *		Implementation of the Transmission Control Protocol(TCP).
  *
- * Version:	$Id: tcp_ipv4.c,v 1.108 1998-03-15 02:59:29 davem Exp $
+ * Version:	$Id: tcp_ipv4.c,v 1.109 1998-03-15 07:24:15 davem Exp $
  *
  *		IPv4 specific functions
  *
@@ -213,16 +213,17 @@ go_like_smoke:
 unsigned short tcp_good_socknum(void)
 {
 	struct tcp_bind_bucket *tb;
-	int remaining = sysctl_local_port_range[1] - sysctl_local_port_range[0];
+	int low = sysctl_local_port_range[0];
+	int high = sysctl_local_port_range[1];
+	int remaining = high - low;
 	int rover;
 
 	SOCKHASH_LOCK();
 	rover = tcp_port_rover;
 	do {
 		rover += 1;
-		if(rover < sysctl_local_port_range[0] ||
-		   rover > sysctl_local_port_range[1])
-			rover = sysctl_local_port_range[0];
+		if((rover < low) || (rover > high))
+			rover = low;
 		tb = tcp_bound_hash[tcp_bhashfn(rover)];
 		for( ; tb; tb = tb->next) {
 			if(tb->port == rover)
