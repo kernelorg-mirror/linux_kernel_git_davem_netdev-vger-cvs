@@ -384,8 +384,6 @@ decompress_kernel(unsigned long load_addr, int num_words, unsigned long cksum, R
 	   size of the elf header which we strip -- Cort */
 	zimage_start = (char *)(load_addr - 0x10000 + ZIMAGE_OFFSET);
 	zimage_size = ZIMAGE_SIZE;
-	puts("zimage at:     "); puthex((unsigned long)zimage_start);
-	puts(" "); puthex((unsigned long)(zimage_size+zimage_start)); puts("\n");
 
 	if ( INITRD_OFFSET )
 		initrd_start = load_addr - 0x10000 + INITRD_OFFSET;
@@ -403,6 +401,16 @@ decompress_kernel(unsigned long load_addr, int num_words, unsigned long cksum, R
 	if ( ((unsigned long)&start+(num_words*4)) > (unsigned long) avail_ram )
 		avail_ram = (char *)((unsigned long)&start+(num_words*4));
 	
+	/* relocate zimage */
+	puts("zimage at:     "); puthex((unsigned long)zimage_start);
+	puts(" "); puthex((unsigned long)(zimage_size+zimage_start)); puts("\n");
+	memcpy ((void *)PAGE_ALIGN(-PAGE_SIZE+(unsigned long)end_avail-zimage_size),
+		(void *)zimage_start, zimage_size );	
+	zimage_start = (char *)PAGE_ALIGN(-PAGE_SIZE+(unsigned long)end_avail-zimage_size);
+	end_avail = (char *)zimage_start;
+	puts("relocated to:  "); puthex((unsigned long)zimage_start);
+	puts(" "); puthex((unsigned long)zimage_size+zimage_start); puts("\n");
+
 	/* relocate initrd */
 	if ( initrd_start )
 	{
@@ -427,7 +435,6 @@ decompress_kernel(unsigned long load_addr, int num_words, unsigned long cksum, R
 		puts("relocated to:  "); puthex(initrd_start);
 		puts(" "); puthex(initrd_end); puts("\n");
 	}
-	
 	puts("avail ram:     "); puthex((unsigned long)avail_ram); puts(" ");
 	puthex((unsigned long)end_avail); puts("\n");
 	
