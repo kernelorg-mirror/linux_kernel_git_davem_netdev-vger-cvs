@@ -11,6 +11,7 @@
 #include <asm/oplib.h>
 #include <asm/vac-ops.h>
 #include <asm/idprom.h>
+#include <asm/machines.h>
 #include <asm/io.h>
 #include <asm/vaddrs.h>
 #include <asm/param.h>
@@ -140,16 +141,6 @@ struct cpu_iu_info linux_sparc_chips[] = {
 char *sparc_cpu_type[NCPUS] = { "cpu-oops", "cpu-oops1", "cpu-oops2", "cpu-oops3" };
 char *sparc_fpu_type[NCPUS] = { "fpu-oops", "fpu-oops1", "fpu-oops2", "fpu-oops3" };
 
-/* various Virtual Address Cache parameters we find at boot time... */
-
-extern int vac_size, vac_linesize, vac_do_hw_vac_flushes;
-extern int vac_entries_per_context, vac_entries_per_segment;
-extern int vac_entries_per_page;
-
-extern int find_vac_size(void);
-extern int find_vac_linesize(void);
-extern int find_vac_hwflushes(void);
-
 static inline int find_mmu_num_contexts(int cpu)
 {
 	return prom_getintdefault(cpu, "mmu-nctx", 0x8);
@@ -204,37 +195,46 @@ probe_cpu(void)
 void
 probe_vac(void)
 {
-	unsigned int x,y;
+	int propval;
 
-	vac_size = find_vac_size();
-	vac_linesize = find_vac_linesize();
-	vac_do_hw_vac_flushes = find_vac_hwflushes();
+	sun4c_disable_vac();
+	sun4c_vacinfo.num_bytes = prom_getintdefault(prom_root_node,
+						     "vac-size", 65536);
+	sun4c_vacinfo.linesize = prom_getintdefault(prom_root_node,
+						    "vac-linesize", 16);
+	switch(sun4c_vacinfo.linesize) {
+	case 16:
+		sun4c_vacinfo.log2lsize = 4;
+		break;
+	case 32:
+		sun4c_vacinfo.log2lsize = 5;
+		break;
+	default:
+		printk("probe_vac: Didn't expect vac-linesize of %d, halting\n",
+		       sun4c_vacinfo.linesize);
+	};
 
-	/* Calculate various constants that make the cache-flushing code
-	 * mode speedy.
-	 */
+	propval = prom_getintdefault(prom_root_node, "vac_hwflush", -1);
+	sun4c_vacinfo.do_hwflushes = (propval == -1 ?
+				      prom_getintdefault(prom_root_node,
+							 "vac-hwflush", 0) :
+				      propval);
+	printk("SUN4C: VAC size %d line size %d using %s flushes ",
+	       sun4c_vacinfo.num_bytes, sun4c_vacinfo.linesize,
+	       (sun4c_vacinfo.do_hwflushes ? "hardware" : "software"));
 
-	vac_entries_per_segment = vac_entries_per_context = vac_size >> 12;
-	for(x=0,y=vac_linesize; ((1<<x)<y); x++);
-	if((1<<x) != vac_linesize) printk("Warning BOGUS VAC linesize 0x%x",
-					  vac_size);
-	vac_entries_per_page = x;
+	sun4c_flush_all();
+	sun4c_enable_vac();
+	printk("enabled\n");
 
-	/* Here we want to 'invalidate' all the software VAC "tags"
-	 * just in case there is garbage in there. Then we enable it.
-	 */
-
-	/* flush flush flush */
-	for(x=AC_CACHETAGS; x<(AC_CACHETAGS+vac_size); x+=vac_linesize)
-		__asm__("sta %%g0, [%0] %1" : : "r" (x), "i" (0x2));
-	x=enable_vac();
 	return;
 }
 
 extern int num_segmaps, num_contexts;
 
+/* XXX Only called on sun4c XXX */
 void
-probe_mmu(int prom_node_cpu)
+probe_mmu(void)
 {
 	int cpuid;
 
@@ -242,26 +242,14 @@ probe_mmu(int prom_node_cpu)
 	cpuid = get_cpuid();
 	switch(sparc_cpu_model) {
 	case sun4:
-		break;
 	case sun4c:
-		/* A sun4, sun4c. */
-		num_segmaps = prom_getintdefault(prom_node_cpu, "mmu-npmg", 128);
-		num_contexts = find_mmu_num_contexts(prom_node_cpu);
+	case sun4e:
+		/* A sun4, sun4c or sun4e. */
+		num_segmaps = prom_getintdefault(prom_root_node, "mmu-npmg", 128);
+		num_contexts = find_mmu_num_contexts(prom_root_node);
 
 		printk("cpu%d MMU segmaps: %d     MMU contexts: %d\n", cpuid,
 		       num_segmaps, num_contexts);
-		break;
-	case sun4m:
-	case sun4d:
-	case sun4e:
-		/* Any Reference MMU derivate should be handled here, hopefuly. */
-		num_segmaps = 0;
-		num_contexts = find_mmu_num_contexts(prom_node_cpu);
-		vac_linesize = prom_getint(prom_node_cpu, "cache-line-size");
-		vac_size = (prom_getint(prom_node_cpu, "cache-nlines")*vac_linesize);
-		printk("cpu%d MMU contexts: %d\n", cpuid, num_contexts);
-		printk("cpu%d CACHE linesize %d total size %d\n", cpuid, vac_linesize,
-		       vac_size);
 		break;
 	default:
 		printk("cpu%d probe_mmu: sparc_cpu_model botch\n", cpuid);
@@ -478,7 +466,6 @@ probe_devices(unsigned long mem_start)
 
 	probe_cpu();
 	probe_auxio();
-	if(sparc_cpu_model == sun4c) probe_vac();
 	if(sparc_cpu_model != sun4c) probe_mbus();
 
 	return mem_start;
