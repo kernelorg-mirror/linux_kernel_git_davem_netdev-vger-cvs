@@ -5,7 +5,7 @@
  *	Authors:
  *	Pedro Roque		<roque@di.fc.ul.pt>	
  *
- *	$Id: tcp_ipv6.c,v 1.30 1997-04-29 09:38:53 mj Exp $
+ *	$Id: tcp_ipv6.c,v 1.31 1997-04-29 21:51:23 davem Exp $
  *
  *	Based on: 
  *	linux/net/ipv4/tcp.c
@@ -734,6 +734,7 @@ static int tcp_v6_conn_request(struct sock *sk, struct sk_buff *skb, void *ptr,
 	req->rcv_isn = skb->seq;
 	req->snt_isn = isn;
 	tp.tstamp_ok = tp.sack_ok = tp.wscale_ok = tp.snd_wscale = 0;
+	tp.in_mss = 536;
 	tcp_parse_options(skb->h.th,&tp);
 	if (tp.saw_tstamp)
                 req->ts_recent = tp.rcv_tsval;
@@ -1352,6 +1353,7 @@ static int tcp_v6_init_sock(struct sock *sk)
 	
 	/* FIXME: right thing? */
 	tp->rcv_wnd = 0;
+	tp->in_mss = 536;
 	/* tp->rcv_wnd = 8192; */
 
 	/* start with only sending one packet at a time. */
@@ -1366,7 +1368,7 @@ static int tcp_v6_init_sock(struct sock *sk)
 	sk->max_ack_backlog = SOMAXCONN;
 
 	sk->mtu = 576;
-	sk->mss = 516;
+	sk->mss = 536;
 
 	sk->dummy_th.doff = sizeof(sk->dummy_th)/4;
 
