@@ -377,100 +377,15 @@ void free_irq(unsigned int irq, void *dev_id)
 	restore_flags(flags);
 }
 
-#if 0
 unsigned long probe_irq_on (void)
 {
-	unsigned int i, irqs = 0, irqmask;
-	unsigned long delay;
-
-	/* first, snaffle up any unassigned irqs */
-	for (i = NR_IRQS - 1; i >= 0; i--) {
-		if (!request_irq(i, null_handler, SA_ONESHOT, "probe", NULL)) {
-			enable_irq(i);
-			irqs |= (1 << i);
-		}
-	}
-
-	/* wait for spurious interrupts to mask themselves out again */
-	for (delay = jiffies + 2; delay > jiffies; );	/* min 10ms delay */
-
-	/* now filter out any obviously spurious interrupts */
-	irqmask = IRQ_MASK;
-	for (i = NR_IRQS - 1; i >= 0; i--) {
-		if (irqs & (1 << i) & irqmask) {
-			irqs ^= (1 << i);
-			free_irq(i, NULL);
-		}
-	}
-#ifdef DEBUG
-	printk("probe_irq_on:  irqs=0x%04x irqmask=0x%04x\n", irqs, irqmask);
-#endif
-	return irqs;
+	return 0;
 }
 
 int probe_irq_off (unsigned long irqs)
 {
-	unsigned int i, irqmask;
-
-	irqmask = IRQ_MASK;
-	for (i = NR_IRQS - 1; i >= 0; i--) {
-		if (irqs & (1 << i)) {
-			free_irq(i, NULL);
-		}
-	}
-#ifdef SHOW_IRQ
-	printk("probe_irq_off: irqs=0x%04x irqmask=0x%04x\n", irqs, irqmask);
-#endif
-	irqs &= irqmask;
-	if (!irqs)
-		return 0;
-	i = ffz(~irqs);
-	if (irqs != (irqs & (1 << i)))
-		i = -i;
-	return i;
-}
-#else
-unsigned long probe_irq_on (void)
-{
-	unsigned int i, irqs = 0;
-	unsigned long delay;
-
 	return 0;
-	/* first, enable any unassigned irqs */
-	for (i = 15; i > 0; i--) {
-		if (! (irq_action + i)->handler) {
-			enable_irq(i);
-			irqs |= (1 << i);
-		}
-	}
-
-	/* wait for spurious interrupts to mask themselves out again */
-	for (delay = jiffies + HZ/10; delay > jiffies; )
-		/* about 100ms delay */;
-
-	/* now filter out any obviously spurious interrupts */
-printk("probe_irq_on: returning %x\n", irqs&~cached_irq_mask);	
-	return irqs & ~cached_irq_mask;
 }
-
-int probe_irq_off (unsigned long irqs)
-{
-	unsigned int i;
-	return 0;
-#ifdef DEBUG
-	printk("probe_irq_off: irqs=0x%04lx irqmask=0x%04x\n", irqs, cached_irq_mask);
-#endif
-	irqs &= cached_irq_mask;
-	if (!irqs)
-		return 0;
-	i = ffz(~irqs);
-	if (irqs != (irqs & (1 << i)))
-		i = -i;
-printk("probe_irq_off: returning %x\n", i);	
-	return i;
-}
-
-#endif
 
 __initfunc(void init_IRQ(void))
 {

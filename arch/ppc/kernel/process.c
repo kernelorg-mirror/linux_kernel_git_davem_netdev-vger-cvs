@@ -178,6 +178,7 @@ asmlinkage int sys_debug(long a, long b, long c, long d, long e, long f,struct p
 	       tm.tm_mday, tm.tm_year);
 	return;
 #endif
+	return 0;
 }
 
 void show_regs(struct pt_regs * regs)
