@@ -1,4 +1,4 @@
-/* $Id: openpromfs.c,v 1.9 1996-12-23 05:54:21 davem Exp $
+/* $Id: openpromfs.c,v 1.10 1997-01-16 13:43:33 jj Exp $
  * openpromfs.c: /proc/openprom handling routines
  *
  * Copyright (C) 1996 Jakub Jelinek (jj@sunsite.mff.cuni.cz)
@@ -9,6 +9,7 @@
 #include <linux/string.h>
 #include <linux/fs.h>
 #include <linux/proc_fs.h>
+#include <linux/init.h>
 
 #include <asm/openprom.h>
 #include <asm/oplib.h>
@@ -909,7 +910,7 @@ static int openpromfs_unlink (struct inode *dir, const char *name, int len)
 }
 
 /* {{{ init section */
-static int check_space (u16 n)
+__initfunc(static int check_space (u16 n))
 {
 	unsigned long pages;
 
@@ -929,7 +930,7 @@ static int check_space (u16 n)
 	return 0;
 }
 
-static u16 get_nodes (u16 parent, u32 node)
+__initfunc(static u16 get_nodes (u16 parent, u32 node))
 {
 	char *p;
 	u16 n = last_node++, i;
@@ -1043,8 +1044,11 @@ void openpromfs_use (struct inode *inode, int inc)
 
 #ifndef MODULE
 #define RET(x)
-void openpromfs_init (void)
+__initfunc(void openpromfs_init (void))
 #else
+
+EXPORT_NO_SYMBOLS
+
 #define RET(x) -x
 int init_module (void)
 #endif
@@ -1062,7 +1066,7 @@ int init_module (void)
 	}
 	nodes[last_node].first_prop = first_prop;
 	proc_openprom_iops = proc_openprom_register (openpromfs_readdir,
-				openpromfs_lookup, openpromfs_use, &devices);
+				                     openpromfs_lookup, openpromfs_use, &devices);
 	return RET(0);
 }
 

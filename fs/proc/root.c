@@ -17,6 +17,7 @@
 #ifdef CONFIG_KERNELD
 #include <linux/kerneld.h>
 #endif
+#include <linux/init.h>
 
 /*
  * Offset of the first process in the /proc root directory..
@@ -519,7 +520,7 @@ static struct proc_dir_entry proc_root_slab = {
 	S_IFREG | S_IRUGO, 1, 0, 0,
 };
 
-void proc_root_init(void)
+__initfunc(void proc_root_init(void))
 {
 	static int done = 0;
 
