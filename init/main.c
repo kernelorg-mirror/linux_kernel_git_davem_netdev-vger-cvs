@@ -276,7 +276,7 @@ static struct dev_name_struct {
 	{ NULL, 0 }
 };
 
-kdev_t name_to_kdev_t(char *line)
+kdev_t __init name_to_kdev_t(char *line)
 {
 	int base = 0;
 
@@ -792,5 +792,3 @@ static int init(void * unused)
 	execve("/bin/sh",argv_init,envp_init);
 	panic("No init found.  Try passing init= option to kernel.");
 }
-
-EXPORT_SYMBOL(name_to_kdev_t);
