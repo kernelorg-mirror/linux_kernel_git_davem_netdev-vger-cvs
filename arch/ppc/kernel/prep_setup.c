@@ -92,7 +92,7 @@ prep_get_cpuinfo(char *buffer)
 	
 	if ( res.ResidualLength == 0 )
 		return len;
-#if 0
+	
 	/* print info about SIMMs */
 	len += sprintf(buffer+len,"simms\t\t: ");
 	for ( i = 0 ; (res.ActualNumMemories) && (i < MAX_MEMS) ; i++ )
@@ -104,7 +104,8 @@ prep_get_cpuinfo(char *buffer)
 				       res.Memories[i].SIMMSize);
 	}
 	len += sprintf(buffer+len,"\n");
-#endif
+
+#if 0	
 	/* TLB */
 	len += sprintf(buffer+len,"tlb\t\t:");
 	switch(res.VitalProductData.TLBAttrib)
@@ -122,7 +123,6 @@ prep_get_cpuinfo(char *buffer)
 		len += sprintf(buffer+len," not present\n");
 		break;
 	}
-
 	/* L1 */
 	len += sprintf(buffer+len,"l1\t\t: ");
 	switch(res.VitalProductData.CacheAttrib)
@@ -143,6 +143,7 @@ prep_get_cpuinfo(char *buffer)
 		len += sprintf(buffer+len,"not present\n");
 		break;
 	}
+#endif
 
 	/* L2 */
 	if ( (inb(IBM_EQUIP_PRESENT) & 1) == 0) /* l2 present */
