@@ -6,7 +6,7 @@
  *  Dynamic PPP devices by Jim Freeman <jfree@caldera.com>.
  *  ppp_tty_receive ``noisy-raise-bug'' fixed by Ove Ewerlid <ewerlid@syscon.uu.se>
  *
- *  ==FILEVERSION 970126==
+ *  ==FILEVERSION 970616==
  *
  *  NOTE TO MAINTAINERS:
  *     If you modify this file at all, please set the number above to the
@@ -3088,6 +3088,7 @@ ppp_dev_stats (struct device *dev)
 	struct ppp *ppp = dev2ppp (dev);
 	static struct net_device_stats ppp_stats;
 
+	ppp_stats.rx_bytes            = ppp->stats.ppp_ibytes;
 	ppp_stats.rx_packets	      = ppp->stats.ppp_ipackets;
 	ppp_stats.rx_errors	      = ppp->stats.ppp_ierrors;
 	ppp_stats.rx_dropped	      = ppp->stats.ppp_ierrors;
@@ -3096,6 +3097,7 @@ ppp_dev_stats (struct device *dev)
 	ppp_stats.rx_over_errors      = 0;
 	ppp_stats.rx_crc_errors	      = 0;
 	ppp_stats.rx_frame_errors     = 0;
+	ppp_stats.tx_bytes            = ppp->stats.ppp_obytes;
 	ppp_stats.tx_packets	      = ppp->stats.ppp_opackets;
 	ppp_stats.tx_errors	      = ppp->stats.ppp_oerrors;
 	ppp_stats.tx_dropped	      = 0;

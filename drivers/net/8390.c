@@ -190,7 +190,8 @@ static int ei_start_xmit(struct sk_buff *skb, struct device *dev)
 	printk("%s: Tx request while isr active.\n",dev->name);
 	outb_p(ENISR_ALL, e8390_base + EN0_IMR);
 	ei_local->stat.tx_errors++;
-	return 1;
+	dev_kfree_skb(skb, FREE_WRITE);
+	return 0;
     }
     ei_local->irqlock = 1;
 
