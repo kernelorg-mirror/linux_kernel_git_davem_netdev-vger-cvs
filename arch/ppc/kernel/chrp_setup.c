@@ -285,6 +285,27 @@ __initfunc(void
 	if ( !strncmp("MOT", get_property(find_path_device("/"),
 					  "model", NULL),3) )
 		*memory_start_p = pmac_find_bridges(*memory_start_p, *memory_end_p);
+	/*
+	 * The f50 has a lot of IO space - we need to map some in that
+	 * isn't covered by the BAT mappings in MMU_init() -- Cort
+	 */
+	if ( !strncmp("F5", get_property(find_path_device("/"),
+					 "ibm,model-class", NULL),2) )
+	{
+		/*
+		 * This ugly hack allows us to force ioremap() to
+		 * create a 1-to-1 mapping for us, even though
+		 * the address is < ioremap_base.  This is necessary
+		 * since we want our PCI IO space to have contiguous
+		 * virtual addresses and I think it's worse to have
+		 * calls to map_page() here.
+		 * -- Cort
+		 */
+		unsigned long hold = ioremap_base;
+		ioremap_base = 0;
+		__ioremap(0x90000000, 0x10000000, _PAGE_NO_CACHE);
+		ioremap_base = hold;
+	}
 }
 
 void
@@ -407,6 +428,7 @@ chrp_do_IRQ(struct pt_regs *regs,
                  */
                 ppc_spurious_interrupts++;
                 openpic_eoi_done = 1;
+		goto out;
         }
         bits = 1UL << irq;
 
@@ -420,7 +442,7 @@ chrp_do_IRQ(struct pt_regs *regs,
         {
 		ppc_irq_dispatch_handler( regs, irq );
 	}
-
+out:
         if (!openpic_eoi_done)
                 openpic_eoi(0);
 }
