@@ -1218,14 +1218,12 @@ static int fdc_configure(void)
  */
 static void fdc_specify(void)
 {
-#ifndef __sparc__
 	unsigned char spec1, spec2;
 	int srt, hlt, hut;
 	unsigned long dtr = NOMINAL_DTR;
 	unsigned long scale_dtr = NOMINAL_DTR;
 	int hlt_max_code = 0x7f;
 	int hut_max_code = 0xf;
-#endif
 
 	if (FDCS->need_configure && FDCS->version >= FDC_82072A) {
 		fdc_configure();
