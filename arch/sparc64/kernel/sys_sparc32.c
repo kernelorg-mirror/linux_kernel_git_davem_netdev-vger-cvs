@@ -1,4 +1,4 @@
-/* $Id: sys_sparc32.c,v 1.27 1997-06-11 12:49:58 jj Exp $
+/* $Id: sys_sparc32.c,v 1.28 1997-06-13 05:14:21 davem Exp $
  * sys_sparc32.c: Conversion between 32bit and 64bit native syscalls.
  *
  * Copyright (C) 1997 Jakub Jelinek (jj@sunsite.mff.cuni.cz)
@@ -1754,9 +1754,9 @@ asmlinkage int sys32_setrlimit(unsigned int resource, u32 rlim)
 	if (get_user (r.rlim_cur, &(((struct rlimit32 *)A(rlim))->rlim_cur)) ||
 	    __get_user (r.rlim_max, &(((struct rlimit32 *)A(rlim))->rlim_max)))
 		return -EFAULT;
-	if (r.rlim_cur = RLIM_INFINITY32)
+	if (r.rlim_cur == RLIM_INFINITY32)
 		r.rlim_cur = RLIM_INFINITY;
-	if (r.rlim_max = RLIM_INFINITY32)
+	if (r.rlim_max == RLIM_INFINITY32)
 		r.rlim_max = RLIM_INFINITY;
 	set_fs (KERNEL_DS);
 	ret = sys_setrlimit(resource, &r);
