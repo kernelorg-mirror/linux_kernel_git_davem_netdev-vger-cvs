@@ -1,5 +1,5 @@
 /*
- *  $Id: ipconfig.c,v 1.34 2000-07-26 01:04:18 davem Exp $
+ *  $Id: ipconfig.c,v 1.35 2000-12-30 06:46:36 davem Exp $
  *
  *  Automatic Configuration of IP -- use BOOTP or RARP or user-supplied
  *  information to configure own IP address and routes.
@@ -783,7 +783,7 @@ static int __init ic_dynamic(void)
 		printk(".");
 		jiff = jiffies + timeout;
 		while (jiffies < jiff && !ic_got_reply)
-			;
+			barrier();
 		if (ic_got_reply) {
 			printk(" OK\n");
 			break;
