@@ -1,5 +1,5 @@
 /*
- * $Id: pci.c,v 1.62 1999/09/14 11:15:32 rth Exp $
+ * $Id: pci.c,v 1.63 1999/09/14 19:39:25 cort Exp $
  * Common pmac/prep/chrp pci routines. -- Cort
  */
 
@@ -92,7 +92,7 @@ static void __init pcibios_claim_resources(struct pci_bus *bus)
 				struct resource *pr;
 				if (!r->start)
 					continue;
-				pr = pci_find_parent_resource(dev, r);
+				pr = pci_find_parent_resource(dev, r, 0);
 				if (!pr || request_resource(pr, r) < 0)
 				{
 					printk(KERN_ERR "PCI: Address space collision on region %d of device %s\n", idx, dev->name);
