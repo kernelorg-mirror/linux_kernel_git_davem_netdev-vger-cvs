@@ -682,8 +682,7 @@ ess_audio_prepare_for_input(int dev, int bsize, int bcount)
 	return 0;
 }
 
-static int
-ess_audio_prepare_for_output(int dev, int bsize, int bcount)
+static int ess_audio_prepare_for_output(int dev, int bsize, int bcount)
 {
 	sb_devc        *devc = audio_devs[dev]->devc;
 
@@ -696,32 +695,34 @@ ess_audio_prepare_for_output(int dev, int bsize, int bcount)
 	ess_write(devc, 0xb9, 2);	/* Demand mode (4 bytes/request) */
 
 	if (devc->channels == 1)
-	  {
-		  if (devc->bits == AFMT_U8)
-		    {		/* 8 bit mono */
-			    ess_write(devc, 0xb6, 0x80);
-			    ess_write(devc, 0xb7, 0x51);
-			    ess_write(devc, 0xb7, 0xd0);
+	{
+		if (devc->bits == AFMT_U8)
+		{	/* 8 bit mono */
+			ess_write(devc, 0xb6, 0x80);
+			ess_write(devc, 0xb7, 0x51);
+			ess_write(devc, 0xb7, 0xd0);
 		  } else
-		    {		/* 16 bit mono */
-			    ess_write(devc, 0xb6, 0x00);
-			    ess_write(devc, 0xb7, 0x71);
-			    ess_write(devc, 0xb7, 0xf4);
-		    }
-	} else
-	  {			/* Stereo */
-		  if (devc->bits == AFMT_U8)
-		    {		/* 8 bit stereo */
-			    ess_write(devc, 0xb6, 0x80);
-			    ess_write(devc, 0xb7, 0x51);
-			    ess_write(devc, 0xb7, 0x98);
-		  } else
-		    {		/* 16 bit stereo */
-			    ess_write(devc, 0xb6, 0x00);
-			    ess_write(devc, 0xb7, 0x71);
-			    ess_write(devc, 0xb7, 0xbc);
-		    }
-	  }
+		{	/* 16 bit mono */
+			ess_write(devc, 0xb6, 0x00);
+			ess_write(devc, 0xb7, 0x71);
+			ess_write(devc, 0xb7, 0xf4);
+		}
+	}
+	else
+	{	/* Stereo */
+		if (devc->bits == AFMT_U8)
+		{	/* 8 bit stereo */
+			ess_write(devc, 0xb6, 0x80);
+			ess_write(devc, 0xb7, 0x51);
+			ess_write(devc, 0xb7, 0x98);
+		}
+		else
+		{		/* 16 bit stereo */
+			ess_write(devc, 0xb6, 0x00);
+			ess_write(devc, 0xb7, 0x71);
+			ess_write(devc, 0xb7, 0xbc);
+		}
+	}
 
 	ess_write(devc, 0xb1, (ess_read(devc, 0xb1) & 0x0f) | 0x50);
 	ess_write(devc, 0xb2, (ess_read(devc, 0xb2) & 0x0f) | 0x50);
@@ -731,8 +732,7 @@ ess_audio_prepare_for_output(int dev, int bsize, int bcount)
 	return 0;
 }
 
-static void
-ess_audio_output_block(int dev, unsigned long buf, int nr_bytes,
+static void ess_audio_output_block(int dev, unsigned long buf, int nr_bytes,
 		       int intrflag)
 {
 	int             count = nr_bytes;
@@ -754,8 +754,7 @@ ess_audio_output_block(int dev, unsigned long buf, int nr_bytes,
 	devc->intr_active = 1;
 }
 
-static void
-ess_audio_start_input(int dev, unsigned long buf, int nr_bytes, int intrflag)
+static void ess_audio_start_input(int dev, unsigned long buf, int nr_bytes, int intrflag)
 {
 	int             count = nr_bytes;
 	sb_devc        *devc = audio_devs[dev]->devc;
@@ -780,8 +779,7 @@ ess_audio_start_input(int dev, unsigned long buf, int nr_bytes, int intrflag)
 	devc->intr_active = 1;
 }
 
-static void
-ess_audio_trigger(int dev, int bits)
+static void ess_audio_trigger(int dev, int bits)
 {
 	sb_devc        *devc = audio_devs[dev]->devc;
 
@@ -790,20 +788,20 @@ ess_audio_trigger(int dev, int bits)
 	if (!bits)
 		sb_dsp_command(devc, 0xd0);	/* Halt DMA */
 	else
-	  {
-		  switch (devc->irq_mode)
-		    {
-		    case IMODE_INPUT:
-			    ess_audio_start_input(dev, devc->trg_buf, devc->trg_bytes,
+	{
+		switch (devc->irq_mode)
+		{
+			case IMODE_INPUT:
+				ess_audio_start_input(dev, devc->trg_buf, devc->trg_bytes,
 						  devc->trg_intrflag);
-			    break;
+				break;
 
-		    case IMODE_OUTPUT:
-			    ess_audio_output_block(dev, devc->trg_buf, devc->trg_bytes,
-						   devc->trg_intrflag);
-			    break;
-		    }
-	  }
+			case IMODE_OUTPUT:
+				ess_audio_output_block(dev, devc->trg_buf, devc->trg_bytes,
+					devc->trg_intrflag);
+				break;
+		}
+	}
 
 	devc->trigger_bits = bits;
 }
@@ -812,40 +810,39 @@ ess_audio_trigger(int dev, int bits)
  * SB16 specific routines
  */
 
-static int
-sb16_audio_set_speed(int dev, int speed)
+static int sb16_audio_set_speed(int dev, int speed)
 {
 	sb_devc        *devc = audio_devs[dev]->devc;
 
 	if (speed > 0)
-	  {
-		  if (speed < 5000)
-			  speed = 4000;
+	{
+		if (speed < 5000)
+			speed = 4000;
 
-		  if (speed > 44100)
-			  speed = 44100;
+		if (speed > 44100)
+			speed = 44100;
 
-		  devc->speed = speed;
-	  }
+		devc->speed = speed;
+	}
 	return devc->speed;
 }
 
-static unsigned int
-sb16_audio_set_bits(int dev, unsigned int bits)
+static unsigned int sb16_audio_set_bits(int dev, unsigned int bits)
 {
 	sb_devc        *devc = audio_devs[dev]->devc;
 
 	if (bits != 0)
+	{
 		if (devc->bits == AFMT_U8 || bits == AFMT_S16_LE)
 			devc->bits = bits;
 		else
 			devc->bits = AFMT_U8;
+	}
 
 	return devc->bits;
 }
 
-static int
-sb16_audio_prepare_for_input(int dev, int bsize, int bcount)
+static int sb16_audio_prepare_for_input(int dev, int bsize, int bcount)
 {
 	sb_devc        *devc = audio_devs[dev]->devc;
 
@@ -857,8 +854,7 @@ sb16_audio_prepare_for_input(int dev, int bsize, int bcount)
 	return 0;
 }
 
-static int
-sb16_audio_prepare_for_output(int dev, int bsize, int bcount)
+static int sb16_audio_prepare_for_output(int dev, int bsize, int bcount)
 {
 	sb_devc        *devc = audio_devs[dev]->devc;
 
@@ -870,8 +866,7 @@ sb16_audio_prepare_for_output(int dev, int bsize, int bcount)
 	return 0;
 }
 
-static void
-sb16_audio_output_block(int dev, unsigned long buf, int count,
+static void sb16_audio_output_block(int dev, unsigned long buf, int count,
 			int intrflag)
 {
 	unsigned long   flags, cnt;
@@ -903,8 +898,7 @@ sb16_audio_output_block(int dev, unsigned long buf, int count,
 	restore_flags(flags);
 }
 
-static void
-sb16_audio_start_input(int dev, unsigned long buf, int count, int intrflag)
+static void sb16_audio_start_input(int dev, unsigned long buf, int count, int intrflag)
 {
 	unsigned long   flags, cnt;
 	sb_devc        *devc = audio_devs[dev]->devc;
@@ -935,36 +929,34 @@ sb16_audio_start_input(int dev, unsigned long buf, int count, int intrflag)
 	restore_flags(flags);
 }
 
-static void
-sb16_audio_trigger(int dev, int bits)
+static void sb16_audio_trigger(int dev, int bits)
 {
-	sb_devc        *devc = audio_devs[dev]->devc;
+	sb_devc *devc = audio_devs[dev]->devc;
 
 	bits &= devc->irq_mode;
 
 	if (!bits)
 		sb_dsp_command(devc, 0xd0);	/* Halt DMA */
 	else
-	  {
-		  switch (devc->irq_mode)
-		    {
-		    case IMODE_INPUT:
-			    sb16_audio_start_input(dev, devc->trg_buf, devc->trg_bytes,
-						   devc->trg_intrflag);
-			    break;
+	{
+		switch (devc->irq_mode)
+		{
+			case IMODE_INPUT:
+				sb16_audio_start_input(dev, devc->trg_buf, devc->trg_bytes,
+					devc->trg_intrflag);
+				break;
 
-		    case IMODE_OUTPUT:
-			    sb16_audio_output_block(dev, devc->trg_buf, devc->trg_bytes,
-						    devc->trg_intrflag);
-			    break;
-		    }
-	  }
+			case IMODE_OUTPUT:
+				sb16_audio_output_block(dev, devc->trg_buf, devc->trg_bytes,
+					devc->trg_intrflag);
+				break;
+		}
+	}
 
 	devc->trigger_bits = bits;
 }
 
-static int
-sb_audio_ioctl(int dev, unsigned int cmd, caddr_t arg)
+static int sb_audio_ioctl(int dev, unsigned int cmd, caddr_t arg)
 {
 	return -EINVAL;
 }
@@ -1109,8 +1101,7 @@ static struct audio_driver ess_audio_driver =	/* ESS ES688/1688 */
 	sbpro_audio_set_channels
 };
 
-void
-sb_audio_init(sb_devc * devc, char *name)
+void sb_audio_init(sb_devc * devc, char *name)
 {
 	int             audio_flags = 0;
 	int             format_mask = AFMT_U8;
@@ -1118,51 +1109,51 @@ sb_audio_init(sb_devc * devc, char *name)
 	struct audio_driver *driver = &sb1_audio_driver;
 
 	switch (devc->model)
-	  {
-	  case MDL_SB1:	/* SB1.0 or SB 1.5 */
-		  DDB(printk("Will use standard SB1.x driver\n"));
-		  audio_flags = DMA_HARDSTOP;
-		  break;
+	{
+		case MDL_SB1:	/* SB1.0 or SB 1.5 */
+			DDB(printk("Will use standard SB1.x driver\n"));
+			audio_flags = DMA_HARDSTOP;
+			break;
 
-	  case MDL_SB2:
-		  DDB(printk("Will use SB2.0 driver\n"));
-		  audio_flags = DMA_AUTOMODE;
-		  driver = &sb20_audio_driver;
-		  break;
+		case MDL_SB2:
+			DDB(printk("Will use SB2.0 driver\n"));
+			audio_flags = DMA_AUTOMODE;
+			driver = &sb20_audio_driver;
+			break;
 
-	  case MDL_SB201:
-		  DDB(printk("Will use SB2.01 (high speed) driver\n"));
-		  audio_flags = DMA_AUTOMODE;
-		  driver = &sb201_audio_driver;
-		  break;
+		case MDL_SB201:
+			DDB(printk("Will use SB2.01 (high speed) driver\n"));
+			audio_flags = DMA_AUTOMODE;
+			driver = &sb201_audio_driver;
+			break;
 
-	  case MDL_JAZZ:
-	  case MDL_SMW:
-		  DDB(printk("Will use Jazz16 driver\n"));
-		  audio_flags = DMA_AUTOMODE;
-		  format_mask |= AFMT_S16_LE;
-		  driver = &jazz16_audio_driver;
-		  break;
+		case MDL_JAZZ:
+		case MDL_SMW:
+			DDB(printk("Will use Jazz16 driver\n"));
+			audio_flags = DMA_AUTOMODE;
+			format_mask |= AFMT_S16_LE;
+			driver = &jazz16_audio_driver;
+			break;
 
-	  case MDL_ESS:
-		  DDB(printk("Will use ESS ES688/1688 driver\n"));
-		  audio_flags = DMA_AUTOMODE;
-		  format_mask |= AFMT_S16_LE;
-		  driver = &ess_audio_driver;
-		  break;
+		case MDL_ESS:
+			DDB(printk("Will use ESS ES688/1688 driver\n"));
+			audio_flags = DMA_AUTOMODE;
+			format_mask |= AFMT_S16_LE;
+			driver = &ess_audio_driver;
+			break;
 
-	  case MDL_SB16:
-		  DDB(printk("Will use SB16 driver\n"));
-		  audio_flags = DMA_AUTOMODE;
-		  format_mask |= AFMT_S16_LE;
-		  driver = &sb16_audio_driver;
-		  break;
+		case MDL_SB16:
+			DDB(printk("Will use SB16 driver\n"));
+			audio_flags = DMA_AUTOMODE;
+			format_mask |= AFMT_S16_LE;
+			driver = &sb16_audio_driver;
+			break;
 
-	  default:
-		  DDB(printk("Will use SB Pro driver\n"));
-		  audio_flags = DMA_AUTOMODE;
-		  driver = &sbpro_audio_driver;
-	  }
+		default:
+			DDB(printk("Will use SB Pro driver\n"));
+			audio_flags = DMA_AUTOMODE;
+			driver = &sbpro_audio_driver;
+	}
 
 	if ((devc->my_dev = sound_install_audiodrv(AUDIO_DRIVER_VERSION,
 						   name,
@@ -1173,11 +1164,10 @@ sb_audio_init(sb_devc * devc, char *name)
 						   devc,
 						   devc->dma8,
 						   devc->dma8)) < 0)
-	  {
+	{
 		  printk(KERN_ERR "sb: unable to install audio.\n");
 		  return;
-	  }
-	printk(KERN_ERR "Installed %d\n", devc->my_dev);
+	}
 	audio_devs[devc->my_dev]->mixer_dev = devc->my_mixerdev;
 	audio_devs[devc->my_dev]->min_fragment = 5;
 }
