@@ -281,7 +281,7 @@ int get_irq_list(char *buf)
 			if ( is_8259_irq(i) )
 				len += sprintf(buf+len, "    82c59 ");
 			else
-				len += sprintf(buf+len, " OPEN-PIC ");
+				len += sprintf(buf+len, "  OpenPIC ");
 		}
 
 		len += sprintf(buf+len, "   %s",action->name);
