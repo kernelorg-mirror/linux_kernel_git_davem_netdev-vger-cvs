@@ -1650,7 +1650,7 @@ void retz3_video_setup(char *options, int *ints)
  *    Initialization
  */
 
-struct fb_info *retz3_fb_init(long *mem_start)
+__initfunc(struct fb_info *retz3_fb_init(long *mem_start))
 {
 	int err;
 	struct retz3_fb_par par;
