@@ -1,4 +1,4 @@
-/* $Id: irq.c,v 1.3 1997-03-26 18:34:35 jj Exp $
+/* $Id: irq.c,v 1.4 1997-03-29 06:23:59 davem Exp $
  * irq.c: UltraSparc IRQ handling/init/registry.
  *
  * Copyright (C) 1997 David S. Miller (davem@caip.rutgers.edu)
@@ -395,6 +395,12 @@ __initfunc(void init_IRQ(void))
 	kill_prom_timer();
 	for(i = 0; i < NUM_IVECS; i++)
 		ivector_to_mask[i] = 0;
+
+	/* We need to clear any IRQ's pending in the soft interrupt
+	 * registers, a spurious one could be left around from the
+	 * PROM timer which we just disabled.
+	 */
+	clear_softint(get_softint());
 
 	/* Now that ivector table is initialized, it is safe
 	 * to receive IRQ vector traps.  We will normally take
