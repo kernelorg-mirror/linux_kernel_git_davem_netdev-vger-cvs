@@ -87,7 +87,7 @@ int prom_v3_probe_memory (void)
   }
 
   /* Get the list of regions (SIMMs) */
-  pr_len = prom_proplen(mem, "reg");
+  pr_len = prom_proplen(mem, "available");
   if(pr_len == -1 || pr_len % sizeof(struct mem_reg) != 0) {
     printk("v3 memory probe interface botch.\n");
     halt();
@@ -122,11 +122,7 @@ int prom_v3_probe_memory (void)
 
 int prom_v2_probe_memory (void)
 {
-  struct prop_meminfo {
-    int unused;
-    int addr;
-    int len;
-  } prom_meminfo [800];
+  struct linux_prom_registers prom_meminfo [SPARC_PHYS_BANKS];
     
   int mem_node, len, total, entries, i;
 
@@ -139,7 +135,7 @@ int prom_v2_probe_memory (void)
   }
 
   len = prom_getprop (mem_node, "available", (void *) prom_meminfo,
-		  sizeof (prom_meminfo));
+		  sizeof (prom_meminfo[SPARC_PHYS_BANKS-2]));
 
   entries = len / sizeof (prom_meminfo [0]);
   printk ("Banks = %d\n", entries);
@@ -152,9 +148,9 @@ int prom_v2_probe_memory (void)
   }
 
   for (i = 0; i < entries; i++){
-    sp_banks [i].base_addr = prom_meminfo [i].addr;
-    sp_banks [i].num_bytes = prom_meminfo [i].len;
-    total += prom_meminfo [i].len;
+    sp_banks [i].base_addr = (unsigned long) prom_meminfo [i].phys_addr;
+    sp_banks [i].num_bytes = prom_meminfo [i].reg_size;
+    total += prom_meminfo [i].reg_size;
   }
 
   sp_banks [i].base_addr = 0xdeadbeef;
@@ -212,7 +208,7 @@ probe_memory(void)
       return prom_v0_probe_memory();
       break;
     case 2:
-      return prom_v3_probe_memory();
+      return prom_v2_probe_memory();
       break;
     case 3:
       return prom_v3_probe_memory();
@@ -387,7 +383,7 @@ good_area:
 bad_area:
   if (wp_works_ok < 0 && address == 0x0) {
 	  wp_works_ok = 1;
-	  pg0[0] = pte_val(mk_pte(0, PAGE_SHARED));
+	  pg0[0] = pte_val(mk_pte(PAGE_OFFSET, PAGE_SHARED));
 	  put_pte((unsigned long) 0x0, pg0[0]);
 	  printk("This Sparc honours the WP bit even when in supervisor mode. Good.\n");
 	  return;
