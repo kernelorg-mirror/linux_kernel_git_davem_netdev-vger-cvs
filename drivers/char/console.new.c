@@ -147,6 +147,8 @@
 #define INCLUDE_LINUX_LOGO_DATA
 #include <asm/linux_logo.h>
 
+#include "console_macros.h"
+
 
 struct consw *conswitchp = NULL;
 

@@ -118,6 +118,8 @@
 #include <linux/selection.h>
 #include <linux/console_struct.h>
 
+#include "console_macros.h"
+
 #ifndef MIN
 #define MIN(a,b)	((a) < (b) ? (a) : (b))
 #endif
