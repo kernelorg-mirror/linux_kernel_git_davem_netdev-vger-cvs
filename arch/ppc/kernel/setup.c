@@ -1,5 +1,5 @@
 /*
- * $Id: setup.c,v 1.50 1998/01/22 23:39:06 cort Exp $
+ * $Id: setup.c,v 1.51 1998/01/23 05:39:56 cort Exp $
  * Common prep/pmac/chrp boot and setup code.
  */
 
@@ -400,7 +400,6 @@ identify_machine(unsigned long r3, unsigned long r4, unsigned long r5,
 		}
 		else /* assume motorola if no residual (netboot?) */
 			_prep_type = _PREP_Motorola;
-printk("Firmware supplier: %lx\n", res.VitalProductData.FirmwareSupplier);
 #ifdef CONFIG_BLK_DEV_RAM
 		/* take care of initrd if we have one */
 		if ( r4 )
