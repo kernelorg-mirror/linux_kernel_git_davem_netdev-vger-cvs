@@ -5,7 +5,7 @@
  *	Authors:
  *	Pedro Roque		<roque@di.fc.ul.pt>	
  *
- *	$Id: route.c,v 1.6 1997-03-17 08:16:54 davem Exp $
+ *	$Id: route.c,v 1.7 1997-03-17 12:08:59 davem Exp $
  *
  *	This program is free software; you can redistribute it and/or
  *      modify it under the terms of the GNU General Public License
@@ -37,8 +37,16 @@
 
 #include <asm/uaccess.h>
 
-#define RT6_DEBUG 2
 #undef CONFIG_RT6_POLICY
+
+/* Set to 3 to get tracing. */
+#define RT6_DEBUG 2
+
+#if RT6_DEBUG >= 3
+#define RDBG(x) printk x
+#else
+#define RDBG(x)
+#endif
 
 static struct dst_entry	*ip6_dst_check(struct dst_entry *dst, u32 cookie);
 static struct dst_entry	*ip6_dst_reroute(struct dst_entry *dst,
@@ -181,18 +189,21 @@ static __inline__ struct rt6_info *rt6_device_match(struct rt6_info *rt,
 {
 	struct rt6_info *sprt;
 
-	if (dev)
-	{
-		for (sprt = rt; sprt; sprt = sprt->u.next)
-		{
-			if (sprt->rt6i_dev == dev)
+	RDBG(("rt6_device_match: (%p,%p,%d) ", rt, dev, strict));
+	if (dev) {
+		for (sprt = rt; sprt; sprt = sprt->u.next) {
+			if (sprt->rt6i_dev == dev) {
+				RDBG(("match --> %p\n", sprt));
 				return sprt;
+			}
 		}
 
-		if (strict)
+		if (strict) {
+			RDBG(("nomatch & STRICT --> ip6_null_entry\n"));
 			return &ip6_null_entry;
+		}
 	}
-
+	RDBG(("!dev or (no match and !strict) --> rt(%p)\n", rt));
 	return rt;
 }
 
@@ -207,37 +218,50 @@ static struct rt6_info *rt6_best_dflt(struct rt6_info *rt, struct device *dev)
 	struct rt6_info *sprt;
 	int mpri = 0;
 
+	RDBG(("rt6_best_dflt(%p,%p): ", rt, dev));
 	for (sprt = rt; sprt; sprt = sprt->u.next)
 	{
 		struct nd_neigh *ndn;
 
+		RDBG(("sprt(%p): ", sprt));
 		if ((ndn = (struct nd_neigh *) sprt->rt6i_nexthop))
 		{
 			int m = -1;
 
+			RDBG(("nxthop(%p,%d) ", ndn, ndn->ndn_nud_state));
 			switch (ndn->ndn_nud_state) {
 			case NUD_REACHABLE:
 				if (sprt != rt6_dflt_pointer)
 				{
 					rt = sprt;
+					RDBG(("NUD_REACHABLE && !sprt==dflt_ptr -> %p\n",
+					      sprt));
 					goto out;
 				}
-
+				RDBG(("NUD_REACHABLE&&sprt==dflt_ptr, m=2, "));
 				m = 2;
 
 				break;
 
 			case NUD_DELAY:
-			case NUD_STALE:
-
+				RDBG(("NUD_DELAY, m=1, "));
 				m = 1;
-			}
+				break;
 
-			if (dev && sprt->rt6i_dev == dev)
+			case NUD_STALE:
+				RDBG(("NUD_STALE, m=1, "));
+				m = 1;
+				break;
+			};
+
+			if (dev && sprt->rt6i_dev == dev) {
+				RDBG(("dev&&sprt->rt6i_dev==dev(%p), m+=2, ", dev));
 				m += 2;
+			}
 
 			if (m >= mpri)
 			{
+				RDBG(("m>=mpri setmatch, "));
 				mpri = m;
 				match = sprt;
 			}
@@ -246,6 +270,7 @@ static struct rt6_info *rt6_best_dflt(struct rt6_info *rt, struct device *dev)
 
 	if (match)
 	{
+		RDBG(("match, set rt, "));
 		rt = match;
 	}
 	else
@@ -254,7 +279,7 @@ static struct rt6_info *rt6_best_dflt(struct rt6_info *rt, struct device *dev)
 		 *	no default routers are known to be reachable.
 		 *	SHOULD round robin
 		 */
-
+		RDBG(("!match, trying rt6_dflt_pointer, "));
 		if (rt6_dflt_pointer)
 		{
 			struct rt6_info *next;
@@ -269,6 +294,7 @@ static struct rt6_info *rt6_best_dflt(struct rt6_info *rt, struct device *dev)
 
   out:
 	rt6_dflt_pointer = rt;
+	RDBG(("returning %p, dflt_ptr set\n", rt));
 	return rt;
 }
 
@@ -278,6 +304,8 @@ struct rt6_info *rt6_lookup(struct in6_addr *daddr, struct in6_addr *saddr,
 	struct fib6_node *fn;
 	struct rt6_info *rt;
 
+	RDBG(("rt6_lookup(%p,%p,%p,%x) from %p\n",
+	      daddr, saddr, dev, flags, __builtin_return_address(0)));
 	rt6_lock();
 	fn = fib6_lookup(&ip6_routing_table, daddr, saddr);
 
@@ -292,6 +320,8 @@ static struct rt6_info *rt6_cow(struct rt6_info *rt, struct in6_addr *daddr,
 	/*
 	 *	clone the route
 	 */
+	RDBG(("rt6_cow(%p,%p,%p) from %p\n", rt, daddr, saddr,
+	      __builtin_return_address(0)));
 	rt = ip6_rt_copy(rt);
 
 	if (rt)
@@ -355,6 +385,7 @@ void ip6_route_input(struct sk_buff *skb)
 	struct rt6_info *rt;
 	struct dst_entry *dst;
 
+	RDBG(("ip6_route_input(%p) from %p\n", skb, __builtin_return_address(0)));
 	rt6_lock();
 	fn = fib6_lookup(&ip6_routing_table, &skb->nh.ipv6h->daddr,
 			 &skb->nh.ipv6h->saddr);
@@ -419,6 +450,8 @@ struct dst_entry * ip6_route_output(struct sock *sk, struct flowi *fl)
 	struct dst_entry *dst;
 	int strict;
 
+	RDBG(("ip6_route_output(%p,%p) from %p\n", sk, fl,
+	      __builtin_return_address(0)));
 	strict = ipv6_addr_type(fl->nl_u.ip6_u.daddr) & IPV6_ADDR_MULTICAST;
 
 	rt6_lock();
@@ -505,6 +538,8 @@ struct dst_entry *ip6_dst_check(struct dst_entry *dst, u32 cookie)
 {
 	struct rt6_info *rt;
 
+	RDBG(("ip6_dst_check(%p,%08x) from %p\n", dst, cookie,
+	      __builtin_return_address(0)));
 	rt = (struct rt6_info *) dst;
 
 	if (rt->rt6i_node && (rt->rt6i_node->fn_sernum == cookie))
@@ -525,6 +560,8 @@ struct dst_entry *ip6_dst_reroute(struct dst_entry *dst, struct sk_buff *skb)
 	/*
 	 *	FIXME
 	 */
+	RDBG(("ip6_dst_reroute(%p,%p) from %p (AIEEE)\n", dst, skb,
+	      __builtin_return_address(0)));
 	return NULL;
 }
 
@@ -538,6 +575,7 @@ struct rt6_info *ip6_route_add(struct in6_rtmsg *rtmsg, int *err)
 	struct device *dev = NULL;
 	int addr_type;
 	
+	RDBG(("ip6_route_add(%p) from %p\n", rtmsg, __builtin_return_address(0)));
 	*err = 0;
 	
 	rt = dst_alloc(sizeof(struct rt6_info), &ip6_dst_ops);
@@ -573,6 +611,7 @@ struct rt6_info *ip6_route_add(struct in6_rtmsg *rtmsg, int *err)
 	ipv6_addr_copy(&rt->rt6i_dst.addr, &rtmsg->rtmsg_dst);
 	rt->rt6i_dst.plen = rtmsg->rtmsg_dst_len;
 
+	/* XXX Figure out what really is supposed to be happening here -DaveM */
 	ipv6_addr_copy(&rt->rt6i_src.addr, &rtmsg->rtmsg_src);
 	rt->rt6i_src.plen = rtmsg->rtmsg_src_len;
 	
@@ -774,7 +813,7 @@ void rt6_sndmsg(int type, struct in6_addr *dst, struct in6_addr *src,
 	if (src)
 	{
 		ipv6_addr_copy(&msg->rtmsg_src, src);
-		msg->rtmsg_dst_len = srclen;
+		msg->rtmsg_src_len = srclen;
 	}
 
 	if (gw)
@@ -882,7 +921,7 @@ struct rt6_info *rt6_redirect(struct in6_addr *dest, struct in6_addr *saddr,
 	if ((tgtr->rt6i_flags & RTF_HOST))
 	{
 		/*
-		 *	Already an host route.
+		 *	Already a host route.
 		 *
 		 */
 		if (tgtr->rt6i_nexthop)
@@ -998,6 +1037,8 @@ struct rt6_info *rt6_get_dflt_router(struct in6_addr *addr, struct device *dev)
 	struct rt6_info *rt;
 	struct fib6_node *fn;
 
+	RDBG(("rt6_get_dflt_router(%p,%p) from %p\n", addr, dev,
+	      __builtin_return_address(0)));
 	rt6_lock();
 
 	fn = &ip6_routing_table;
@@ -1022,6 +1063,8 @@ struct rt6_info *rt6_add_dflt_router(struct in6_addr *gwaddr,
 	struct rt6_info *rt;
 	int err;
 
+	RDBG(("rt6_add_dflt_router(%p,%p) from %p\n", gwaddr, dev,
+	      __builtin_return_address(0)));
 	memset(&rtmsg, 0, sizeof(struct in6_rtmsg));
 	rtmsg.rtmsg_type = RTMSG_NEWROUTE;
 	ipv6_addr_copy(&rtmsg.rtmsg_gateway, gwaddr);
@@ -1046,6 +1089,8 @@ void rt6_purge_dflt_routers(int last_resort)
 	struct fib6_node *fn;
 	u32 flags;
 
+	RDBG(("rt6_purge_dflt_routers(%d) from %p\n", last_resort,
+	      __builtin_return_address(0)));
 	fn = &ip6_routing_table;
 
 	rt6_dflt_pointer = NULL;
@@ -1128,6 +1173,8 @@ int ip6_rt_addr_add(struct in6_addr *addr, struct device *dev)
 {
 	struct rt6_info *rt;
 
+	RDBG(("ip6_rt_addr_add(%p,%p) from %p\n", addr, dev,
+	      __builtin_return_address(0)));
 	rt = dst_alloc(sizeof(struct rt6_info), &ip6_dst_ops);
 	
 	if (rt == NULL)
