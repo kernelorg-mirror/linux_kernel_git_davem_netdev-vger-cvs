@@ -1,4 +1,4 @@
-/*  $Id: atyfb.c,v 1.116 1999/08/20 08:52:30 geert Exp $
+/*  $Id: atyfb.c,v 1.117 1999/08/22 08:32:10 davem Exp $
  *  linux/drivers/video/atyfb.c -- Frame buffer device for ATI Mach64
  *
  *	Copyright (C) 1997-1998  Geert Uytterhoeven
@@ -2762,6 +2762,7 @@ static int __init aty_init(struct fb_info_aty *info, const char *name)
 #ifdef MODULE
     var = default_var;
 #else /* !MODULE */
+    memset(&var, 0, sizeof(var));
 #if defined(CONFIG_PPC)
     if (mode_option) {
 	if (!mac_find_mode(&var, &info->fb_info, mode_option, 8))
