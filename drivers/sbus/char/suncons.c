@@ -18,6 +18,7 @@
  * Color support for cg14 video cards -- May/96, miguel.
  * Code split, Dave Redman, May/96
  * Be more VT change friendly, May/96, miguel.
+ * Support for hw cursor and graphics acceleration, Jun/96, jj.
  * 
  * This file contains the frame buffer device drivers.
  * Each driver is kept together in case we would like to
@@ -936,7 +937,7 @@ sun_blitc(uint charattr, unsigned long addr)
 	} /* switch */
 	return (0);
 }
-/* #undef CONFIG_SUN_FB_GX_ACCEL */
+
 void memsetw(void * s, unsigned short c, unsigned int count)
 {
 	unsigned short * addr = (unsigned short *) s;
@@ -1045,11 +1046,9 @@ void memcpyw(unsigned short *to, unsigned short *from, unsigned int count)
 					xoff = 0;
 					yoff++;
 					last = to;
-				} else if ((*to & 0xff00) != (*from & 0xff00)) {
-					if (last != to) {
-						GX_CPYW
-						last = to;
-					}
+				} else if (last != to && (*last & 0xff00) != (*from & 0xff00)) {
+					GX_CPYW
+					last = to;
 				}
 				*to++ = *from++;
 				xoff++;

@@ -329,15 +329,19 @@ cg6_ioctl (struct inode *inode, struct file *file, unsigned cmd, unsigned long a
 		break;
 
 	case FBIOSCURSOR:
- 		if (vt_cons[fg_console]->vc_mode == KD_TEXT)
- 			return -EINVAL; /* Don't let graphics programs hide our nice text cursor */
- 		cg6_cursor_shown = 0; /* Forget state of our text cursor */
+ 		if (fb == fbinfo) {
+ 			if (vt_cons[fg_console]->vc_mode == KD_TEXT)
+ 				return -EINVAL; /* Don't let graphics programs hide our nice text cursor */
+ 			cg6_cursor_shown = 0; /* Forget state of our text cursor */
+		}
 		return cg6_scursor ((struct fbcursor *) arg, fb);
 
 	case FBIOSCURPOS:
                 /* Don't let graphics programs move our nice text cursor */
- 		if (vt_cons[fg_console]->vc_mode == KD_TEXT)
- 			return -EINVAL; 
+ 		if (fb == fbinfo) {
+ 			if (vt_cons[fg_console]->vc_mode == KD_TEXT)
+ 				return -EINVAL; /* Don't let graphics programs move our nice text cursor */
+ 		}
 		i= verify_area (VERIFY_READ, (void *) arg, sizeof (struct fbcurpos));
 		if (i) return i;
 		fb->info.cg6.cursor.cpos = *(struct fbcurpos *)arg;
