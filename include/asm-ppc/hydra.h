@@ -98,8 +98,8 @@ extern volatile struct Hydra *Hydra;
 #define HYDRA_INT_EXT7		18
 #define HYDRA_INT_SPARE		19
 
+extern int hydra_init(void);
+
 #endif /* __KERNEL__ */
-volatile struct Hydra *find_hydra(void);
-void hydra_post_openpic_init(void);
 
 #endif /* _ASMPPC_HYDRA_H */
