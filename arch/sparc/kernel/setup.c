@@ -1,4 +1,4 @@
-/*  $Id: setup.c,v 1.67 1996-08-08 00:02:01 ecd Exp $
+/*  $Id: setup.c,v 1.68 1996-08-21 23:29:34 ecd Exp $
  *  linux/arch/sparc/kernel/setup.c
  *
  *  Copyright (C) 1995  David S. Miller (davem@caip.rutgers.edu)
@@ -22,6 +22,7 @@
 #include <linux/kdev_t.h>
 #include <linux/major.h>
 #include <linux/string.h>
+#include <linux/blk.h>
 
 #include <asm/segment.h>
 #include <asm/system.h>
@@ -220,20 +221,10 @@ extern unsigned short root_dev;
 extern unsigned short ram_flags;
 extern unsigned ramdisk_image;
 extern unsigned ramdisk_size;
-#ifdef CONFIG_BLK_DEV_INITRD
-extern unsigned long initrd_start;
-extern unsigned long initrd_end;
-#endif
 #define RAMDISK_IMAGE_START_MASK	0x07FF
 #define RAMDISK_PROMPT_FLAG		0x8000
 #define RAMDISK_LOAD_FLAG		0x4000
 
-#ifdef CONFIG_BLK_DEV_RAM
-extern int rd_doload;
-extern int rd_prompt;
-extern int rd_size;
-extern int rd_image_start;
-#endif
 extern int root_mountflags;
 
 char saved_command_line[256];
@@ -329,6 +320,25 @@ void setup_arch(char **cmdline_p,
 	*memory_end_p = (end_of_phys_memory + PAGE_OFFSET);
 	if(*memory_end_p > IOBASE_VADDR)
 		*memory_end_p = IOBASE_VADDR;
+	else {
+		/* Quick hack to allow more than 2M of io space,
+		 * particularly 4, 8 and 16M.
+		 * XXX Needs to be rewritten ASAP.
+		 */
+		extern unsigned long sparc_iobase_vaddr;
+		
+#if 0	/* Kills sun4c ... */
+		i = IOBASE_VADDR - *memory_end_p;
+		if (i >= 0xe00000)
+		    sparc_iobase_vaddr = IOBASE_VADDR - 0xe00000;
+		else if (i >= 0x600000)
+		    sparc_iobase_vaddr = IOBASE_VADDR - 0x600000;
+		else if (i >= 0x200000)
+		    sparc_iobase_vaddr = IOBASE_VADDR - 0x200000;
+		else
+#endif
+		    sparc_iobase_vaddr = IOBASE_VADDR;
+	}
 		
 	if (!root_flags)
 		root_mountflags &= ~MS_RDONLY;
@@ -339,13 +349,20 @@ void setup_arch(char **cmdline_p,
 	rd_doload = ((ram_flags & RAMDISK_LOAD_FLAG) != 0);	
 #endif
 #ifdef CONFIG_BLK_DEV_INITRD
-	initrd_start = ramdisk_image;
-	initrd_end = initrd_start + ramdisk_size;
-	if (initrd_end > *memory_end_p) {
-		printk("initrd extends beyound end of memory "
-		       "(0x%08lx > 0x%08lx)\ndisabling initrd\n",
-		       initrd_end,*memory_end_p);
-		initrd_start = 0;
+	if (ramdisk_image) {
+		initrd_start = ramdisk_image;
+		if (initrd_start < KERNBASE) initrd_start += KERNBASE;
+		initrd_end = initrd_start + ramdisk_size;
+		if (initrd_end > *memory_end_p) {
+			printk(KERN_CRIT "initrd extends beyond end of memory "
+		                 	 "(0x%08lx > 0x%08lx)\ndisabling initrd\n",
+		       			 initrd_end,*memory_end_p);
+			initrd_start = 0;
+		}
+		if (initrd_start >= *memory_start_p && initrd_start < *memory_start_p + 2 * PAGE_SIZE) {
+			initrd_below_start_ok = 1;
+			*memory_start_p = PAGE_ALIGN (initrd_end);
+		}
 	}
 #endif	
 

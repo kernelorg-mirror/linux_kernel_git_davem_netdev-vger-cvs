@@ -1,4 +1,4 @@
-/* $Id: ioport.c,v 1.19 1996-08-14 07:46:04 zaitcev Exp $
+/* $Id: ioport.c,v 1.20 1996-08-21 23:29:38 ecd Exp $
  * ioport.c:  Simple io mapping allocator.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -26,6 +26,7 @@
 
 /* This points to the next to use virtual memory for io mappings */
 static long dvma_next_free   = DVMA_VADDR;
+unsigned long sparc_iobase_vaddr = IOBASE_VADDR;
 
 /*
  * sparc_alloc_io:
@@ -67,7 +68,7 @@ void *sparc_alloc_io (void *address, void *virtual, int len, char *name,
 		/* Tell Linux resource manager about the mapping */
 		request_region ((vaddr | offset), len, name);
 	} else {
-		vaddr = occupy_region(IOBASE_VADDR, IOBASE_LEN,
+		vaddr = occupy_region(sparc_iobase_vaddr, IOBASE_END,
 				(offset + len + PAGE_SIZE-1) & PAGE_MASK, PAGE_SIZE, name);
 		if (vaddr == 0) {
 			/* Usually we cannot see printks in this case. */

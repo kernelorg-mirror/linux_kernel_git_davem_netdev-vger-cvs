@@ -123,7 +123,7 @@ int check_region(unsigned int from, unsigned int num)
 /*
  * This is for architectures with MMU-managed ports (sparc).
  */
-unsigned int occupy_region(unsigned int base, unsigned int size,
+unsigned int occupy_region(unsigned int base, unsigned int end,
 			unsigned int num, unsigned int align, const char *name)
 {
 	unsigned int from = 0, till;
@@ -133,9 +133,9 @@ unsigned int occupy_region(unsigned int base, unsigned int size,
 	resource_entry_t *p1;		/* === p->next */
 	resource_entry_t *s;		/* Found slot */
 
-	if (base > base+size-1)
+	if (base > end-1)
 		return 0;
-	if (num > size)
+	if (num > end - base)
 		return 0;
 
 	for (i = 0; i < IOTABLE_SIZE; i++)
@@ -148,7 +148,7 @@ unsigned int occupy_region(unsigned int base, unsigned int size,
 
 	save_flags(flags);
 	cli();
-	/* printk("occupy: search in %08x[%x] ", base, size); */
+	/* printk("occupy: search in %08x[%x] ", base, end - base); */
 	s = NULL;
 	for (p = &iolist; p != NULL; p = p1) {
 		p1 = p->next;
@@ -156,9 +156,9 @@ unsigned int occupy_region(unsigned int base, unsigned int size,
 		from = (p->from+p->num + align-1) & ~(align-1);
 		till = (p1 == NULL)? (unsigned) (0 - align): p1->from;
 		/* printk(" %08x:%08x", from, till); */
-		/* Clip window with base and size */
+		/* Clip window with base and end */
 		if (from < base) from = base;
-		if (till > base+size) till = base+size;
+		if (till > end) till = end;
 		/* See if result is large enougth */
 		if (from < till && from + num < till) {
 			s = p;
