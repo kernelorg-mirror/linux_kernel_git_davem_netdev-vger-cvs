@@ -394,19 +394,18 @@ int ll_printk(const char *fmt, ...)
         return i;
 }
 
-char *vidmem = (char *)0xC00B8000;
 int lines = 24, cols = 80;
 int orig_x = 0, orig_y = 0;
 
 void ll_puts(const char *s)
 {
 	int x,y;
+	char *vidmem = (char *)0xC00B8000;
 	char c;
 
 	/* *vidmem not yet setup for pmac/chrp -- Cort */
 	if ( ! is_prep )
 		return;
-	
 	x = orig_x;
 	y = orig_y;
 

@@ -1,5 +1,5 @@
 /*
- * $Id: setup.c,v 1.21 1997/09/17 04:07:30 cort Exp $
+ * $Id: setup.c,v 1.22 1997/09/17 06:44:32 paulus Exp $
  * Common prep/pmac/chrp boot and setup code.
  */
 
@@ -17,14 +17,16 @@
 
 char saved_command_line[256];
 unsigned char aux_device_present;
+
 #if !defined(CONFIG_MACH_SPECIFIC)
 unsigned long ISA_DMA_THRESHOLD;
 unsigned long DMA_MODE_READ, DMA_MODE_WRITE;
+int _machine;
 #endif /* ! CONFIG_MACH_SPECIFIC */
 
 /* copy of the residual data */
 RESIDUAL res;
-int _machine;
+int _prep_type;
 
 /*
  * Perhaps we can put the pmac screen_info[] here
@@ -55,7 +57,6 @@ int pmac_display_supported(char *name)
 void pmac_find_display(void)
 {
 }
-
 #endif
 
 /* cmd is ignored for now... */
@@ -72,8 +73,7 @@ void machine_restart(char *cmd)
 		for (;;)
 			cuda_poll();
 		break;
-	case _MACH_IBM:
-	case _MACH_Motorola:
+	case _MACH_prep:
 		_disable_interrupts();
 		
 		/* set exception prefix high - to the prom */
@@ -150,8 +150,7 @@ int get_cpuinfo(char *buffer)
 	case _MACH_Pmac:
 		return pmac_get_cpuinfo(buffer);
 		break;
-	case _MACH_Motorola:
-	case _MACH_IBM:
+	case _MACH_prep:
 		return prep_get_cpuinfo(buffer);
 		break;
 	case _MACH_chrp:
@@ -173,40 +172,53 @@ identify_machine(unsigned long r3, unsigned long r4, unsigned long r5,
 	extern unsigned long initrd_start, initrd_end;
 	extern char cmd_line[256];
 	extern void prom_init(unsigned long,unsigned long,unsigned long);
-	
+
 #ifdef CONFIG_PMAC /* cheat for now - perhaps a check for OF could tell us */
+#ifndef CONFIG_MACH_SPECIFIC	  
 	_machine = _MACH_Pmac;
+#endif	
 #endif /* CONFIG_PMAC */
 #ifdef CONFIG_PREP
 	/* make a copy of residual data */
 	if ( r3 )
 		memcpy( (void *)&res,(void *)(r3+KERNELBASE), sizeof(RESIDUAL) );
 	if (!strncmp(res.VitalProductData.PrintableModel,"IBM",3))
-		_machine = _MACH_IBM;
+	{
+#ifndef CONFIG_MACH_SPECIFIC	  
+		_machine = _MACH_prep;
+#endif		
+		_prep_type = _PREP_IBM;
+	}
 	else
-		_machine = _MACH_Motorola;
+	{
+#ifndef CONFIG_MACH_SPECIFIC	  
+		_machine = _MACH_prep;
+#endif		
+		_prep_type = _PREP_Motorola;
+	}
 #endif /* CONFIG_PREP */
 #ifdef CONFIG_CHRP 
+#ifndef CONFIG_MACH_SPECIFIC	  
 	_machine = _MACH_chrp;
+#endif	
 #endif /* CONFIG_CHRP */
-
+	
 	switch (_machine)
 	{
 	case _MACH_Pmac:
-#if !defined(CONFIG_MACH_SPECIFIC)
 		io_base = 0;
 		pci_dram_offset = 0;
+#if !defined(CONFIG_MACH_SPECIFIC)
 		ISA_DMA_THRESHOLD = ~0L;
 		DMA_MODE_READ = 1;
 		DMA_MODE_WRITE = 2;
 #endif /* ! CONFIG_MACH_SPECIFIC */
 		prom_init(r3,r4,r5);
 		break;
-	case _MACH_IBM:
-	case _MACH_Motorola:
-#if !defined(CONFIG_MACH_SPECIFIC)
+	case _MACH_prep:
 		io_base = 0x80000000;
 		pci_dram_offset = 0x80000000;
+#if !defined(CONFIG_MACH_SPECIFIC)
 		ISA_DMA_THRESHOLD = 0x00ffffff;
 		DMA_MODE_READ = 0x44;
 		DMA_MODE_WRITE = 0x48;
@@ -228,10 +240,10 @@ identify_machine(unsigned long r3, unsigned long r4, unsigned long r5,
 		}
 		break;
 	case _MACH_chrp:
-#if !defined(CONFIG_MACH_SPECIFIC)
 		/* LongTrail */
 		io_base = 0xf8000000;
 		pci_dram_offset = 0;
+#if !defined(CONFIG_MACH_SPECIFIC)
 		ISA_DMA_THRESHOLD = ~0L;
 		DMA_MODE_READ = 0x44;
 		DMA_MODE_WRITE = 0x48;
@@ -276,8 +288,7 @@ __initfunc(void setup_arch(char **cmdline_p,
 	case _MACH_Pmac:
 		pmac_setup_arch(cmdline_p,memory_start_p,memory_end_p);
 		break;
-	case _MACH_Motorola:
-	case _MACH_IBM:
+	case _MACH_prep:
 		prep_setup_arch(cmdline_p,memory_start_p,memory_end_p);
 		break;
 	case _MACH_chrp:

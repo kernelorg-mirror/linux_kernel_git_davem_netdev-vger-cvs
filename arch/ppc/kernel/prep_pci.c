@@ -1,5 +1,5 @@
 /*
- * $Id$
+ * $Id: prep_pci.c,v 1.7 1997/08/23 22:46:02 cort Exp $
  * PReP pci functions.
  * Originally by Gary Thomas
  * rewritten and updated by Cort Dougan (cort@cs.nmt.edu)
@@ -375,7 +375,7 @@ __initfunc(unsigned long route_pci_interrupts(void))
 	unsigned char *ibc_pcicon = (unsigned char *)0x80800840;
 	int i;
 	
-	if ( _machine == _MACH_Motorola)
+	if ( _prep_type == _PREP_Motorola)
 	{ 
 		switch (inb(0x800) & 0xF0)
 		{
@@ -396,7 +396,7 @@ __initfunc(unsigned long route_pci_interrupts(void))
 			Motherboard_routes = Blackhawk_pci_IRQ_routes;
 			break;
 		}
-	} else if ( _machine == _MACH_IBM )
+	} else if ( _prep_type == _PREP_IBM )
 	{
 		unsigned char pl_id;
 		

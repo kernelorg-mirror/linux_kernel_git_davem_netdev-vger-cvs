@@ -898,13 +898,19 @@ start_here:
 	addis	r4,r4,0x1000	/* address of next segment */
 	bdnz	3b
 
+#if !defined(CONFIG_MACH_SPECIFIC)
 	lis	r3,_machine@ha
 	addis	r3,r3,-KERNELBASE@h
 	lwz	r0,_machine@l(r3)
 	cmpi	0,r0,_MACH_Pmac
 	beq	99f
+#else
+#ifdef CONFIG_PMAC
+	b	99f
+#endif			
+#endif	
 	
-/* on prep reload the bats now that MMU_init() has setup them up -- Cort */
+/* on prep/chrp reload the bats now that MMU_init() has setup them up -- Cort */
 	LOAD_BATS(r3,r14)
 	b	100f
 	

@@ -591,7 +591,7 @@ BAT BAT1 =
 BAT BAT2 =
 {
   {
-    0x90000000>>17, 	/* bepi */
+    KERNELBASE >> 17, 	/* bepi */
     BL_256M, /* this gets set to amount of phys ram */
     1,			/* vs */
     0,			/* vp */
@@ -797,7 +797,7 @@ static void mapin_ram()
 	     * let ibm get to the device mem from user mode since
 	     * the X for them needs it right now -- Cort
 	     */
-	    if ( _machine == _MACH_IBM )
+	    if ( _prep_type == _PREP_IBM )
 		    BAT0.batu.vp = BAT1.batu.vp = 1;
 	    
     }
@@ -941,8 +941,7 @@ MMU_init(void)
 	 */
 	switch (_machine)
 	{
-	case _MACH_IBM:
-	case _MACH_Motorola:
+	case _MACH_prep:
 		BAT0.batu.bepi = BAT0.batl.brpn = 0x80000000>>17;
 		BAT1.batu.bepi = BAT1.batl.brpn = 0xc0000000>>17;
 		/* 601 bat regs */

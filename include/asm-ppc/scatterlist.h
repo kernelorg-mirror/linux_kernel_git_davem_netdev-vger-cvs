@@ -2,6 +2,7 @@
 #define _PPC_SCATTERLIST_H
 
 #include <linux/config.h>
+#include <asm/dma.h>
 
 struct scatterlist {
     char *  address;    /* Location data is to be transferred to */
@@ -10,7 +11,5 @@ struct scatterlist {
     unsigned int length;
 };
 
-/* see arch/ppc/kernel/pci.c -- Cort */
-extern unsigned long ISA_DMA_THRESHOLD;
 
 #endif /* !(_PPC_SCATTERLIST_H) */

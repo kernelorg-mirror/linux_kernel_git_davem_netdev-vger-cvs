@@ -1,5 +1,5 @@
 /*
- * $Id: time.c,v 1.9 1997/08/27 05:05:35 cort Exp $
+ * $Id: time.c,v 1.10 1997/08/27 22:06:56 cort Exp $
  * Common time routines among all ppc machines.
  *
  * Written by Cort Dougan (cort@cs.nmt.edu) to merge
@@ -154,8 +154,7 @@ time_init(void)
 		pmac_calibrate_decr();
 		set_rtc_time = pmac_set_rtc_time;
 		break;
-	case _MACH_IBM:
-	case _MACH_Motorola:
+	case _MACH_prep:
 		prep_calibrate_decr();
 		set_rtc_time = prep_set_rtc_time;
 		break;

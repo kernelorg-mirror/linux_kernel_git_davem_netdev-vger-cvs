@@ -1,4 +1,4 @@
-# $Id: config.in,v 1.21 1997/09/07 04:53:47 davem Exp $
+# $Id: config.in,v 1.22 1997/09/17 04:07:12 cort Exp $
 # For a description of the syntax of this configuration file,
 # see the Configure script.
 #
@@ -14,7 +14,7 @@ else
   define_bool CONFIG_NATIVE y
 fi
 
-#define_bool CONFIG_MACH_SPECIFIC y
+define_bool CONFIG_MACH_SPECIFIC y
 bool 'Build PowerMac Kernel (not PReP or CHRP)?' CONFIG_PMAC
 bool 'Build PReP Kernel (not PowerMac or CHRP)?' CONFIG_PREP
 bool 'Build CHRP Kernel (not PReP or PowerMac)?' CONFIG_CHRP

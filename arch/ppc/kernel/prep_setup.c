@@ -251,12 +251,13 @@ prep_setup_arch(char **cmdline_p, unsigned long * memory_start_p,
 	outb(reg, SIO_CONFIG_RD);
 	outb(reg, SIO_CONFIG_RD);	/* Have to write twice to change! */
 
-	switch ( _machine )
+	/* we should determine this according to what we find! -- Cort */
+	switch ( _prep_type )
 	{
-	case _MACH_IBM:
+	case _PREP_IBM:
 		ROOT_DEV = to_kdev_t(0x0301); /* hda1 */
 		break;
-	case _MACH_Motorola:
+	case _PREP_Motorola:
 		ROOT_DEV = to_kdev_t(0x0801); /* sda1 */
 		break;
 	}

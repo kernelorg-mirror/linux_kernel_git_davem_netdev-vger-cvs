@@ -1,6 +1,8 @@
 #ifndef __ASM_PPC_PROCESSOR_H
 #define __ASM_PPC_PROCESSOR_H
 
+#include <linux/config.h>
+
 #include <asm/ptrace.h>
 #include <asm/residual.h>
 
@@ -53,10 +55,12 @@
 #define FPSCR_FEX       (1<<30)
 
 
-#define _MACH_Motorola 1 /* motorola prep */
-#define _MACH_IBM      2 /* ibm prep */
-#define _MACH_Pmac     4 /* pmac or pmac clone (non-chrp) */
-#define _MACH_chrp     8 /* chrp machine */
+#define _MACH_prep     1
+#define _MACH_Pmac     2 /* pmac or pmac clone (non-chrp) */
+#define _MACH_chrp     4 /* chrp machine */
+
+#define _PREP_Motorola 0xfe /* motorola prep */
+#define _PREP_IBM      0xff /* ibm prep */
 
 #ifndef __ASSEMBLY__
 /*
@@ -66,21 +70,21 @@
  */
 #ifdef CONFIG_MACH_SPECIFIC
 #ifdef CONFIG_PREP
-extern int _machine; /* we still need to know if we're ibm or motorola */
+#define _machine (_MACH_prep)
 #define is_prep (1)
-#define have_of (0)
+extern __inline__ int have_of(void) {return 0;}
 #endif /* CONFIG_PREP */
 
 #ifdef CONFIG_CHRP
 #define _machine (_MACH_chrp)
 #define is_prep (0)
-#define have_of (1)
+extern __inline__ int have_of(void) {return 1;}
 #endif /* CONFIG_CHRP */
 
 #ifdef CONFIG_PMAC
 #define _machine (_MACH_Pmac)
 #define is_prep (0)
-#define have_of (1)
+extern __inline__ int have_of(void) {return 1;}
 #endif /* CONFIG_PMAC */
 
 #else /* CONFIG_MACH_SPECIFIC */
@@ -88,7 +92,7 @@ extern int _machine; /* we still need to know if we're ibm or motorola */
 extern int _machine;
 
 /* if we're a prep machine */
-#define is_prep (_machine & (_MACH_Motorola|_MACH_IBM))
+#define is_prep (_machine == _MACH_prep)
 /*
  * if we have openfirmware - pmac/chrp have it implicitly
  * but we have to check residual data to know on prep
@@ -103,6 +107,8 @@ extern __inline__ int have_of(void)
 }
 
 #endif /* CONFIG_MACH_SPECIFIC */
+
+extern int _prep_type;
 
 struct task_struct;
 void start_thread(struct pt_regs *regs, unsigned long nip, unsigned long sp);

@@ -1,5 +1,5 @@
 /*
- * $Id: pci.c,v 1.12 1997/08/27 05:05:28 cort Exp $
+ * $Id: pci.c,v 1.13 1997/09/17 04:07:28 cort Exp $
  * Common pmac/prep/chrp pci routines. -- Cort
  */
 
@@ -15,10 +15,8 @@
 #include <asm/prom.h>
 #include <asm/pci-bridge.h>
 
-#if !defined(CONFIG_MACH_SPECIFIC)
 unsigned long io_base;
 unsigned long pci_dram_offset;
-#endif /* ! CONFIG_MACH_SPECIFIC */
 
 /*
  * It would be nice if we could create a include/asm/pci.h and have just
@@ -154,8 +152,7 @@ __initfunc(unsigned long
 pcibios_init(unsigned long mem_start,unsigned long mem_end))
 {
 	switch (_machine) {
-	    case _MACH_Motorola:
-	    case _MACH_IBM:
+	    case _MACH_prep:
 		ptr_pcibios_read_config_byte = prep_pcibios_read_config_byte;
 		ptr_pcibios_read_config_word = prep_pcibios_read_config_word;
 		ptr_pcibios_read_config_dword = prep_pcibios_read_config_dword;

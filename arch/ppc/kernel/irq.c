@@ -438,8 +438,7 @@ asmlinkage void do_IRQ(struct pt_regs *regs)
 			goto out;
 		}
 		break;
-	case _MACH_IBM:
-	case _MACH_Motorola:
+	case _MACH_prep:
 #if 1
 		outb(0x0C, 0x20);
 		irq = inb(0x20) & 7;
@@ -616,8 +615,7 @@ __initfunc(void init_IRQ(void))
 		request_irq(KEYBOARD_IRQ, xmon_irq, 0, "NMI", 0);
 #endif	/* CONFIG_XMON */
 		break;
-	case _MACH_Motorola:
-	case _MACH_IBM:
+	case _MACH_prep:
 		mask_and_ack_irq = i8259_mask_and_ack_irq;
 		set_irq_mask = i8259_set_irq_mask;
 		
@@ -642,12 +640,12 @@ __initfunc(void init_IRQ(void))
 			/*
 			 * On Carolina, irq 15 and 13 must be level (scsi/ide/net).
 			 */
-			if ( _machine == _MACH_IBM )
+			if ( _prep_type == _PREP_IBM )
 				irq_mode2 |= 0xa0;
 			/*
 			 * Sound on the Powerstack reportedly needs to be edge triggered
 			 */
-			if ( _machine == _MACH_Motorola )
+			if ( _prep_type == _PREP_Motorola )
 			{
 				/*irq_mode2 &= ~0x04L;
 				outb( irq_mode1 , 0x4d0 );
