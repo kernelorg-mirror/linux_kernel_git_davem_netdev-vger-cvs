@@ -44,7 +44,6 @@
 #endif /* CONFIG_CHRP */
 
 #ifdef CONFIG_PMAC
-extern unsigned long isa_io_base;
 #define _IO_BASE 	isa_io_base	/* well, PCI i/o base really */
 #define _ISA_MEM_BASE	PMAC_ISA_MEM_BASE
 #define PCI_DRAM_OFFSET PMAC_PCI_DRAM_OFFSET
@@ -57,14 +56,15 @@ extern unsigned long isa_io_base;
 #endif /* CONFIG_MBX8xx */
 
 #else /* CONFIG_MACH_SPECIFIC */
-extern unsigned long isa_io_base;
-#define _IO_BASE isa_io_base
-extern unsigned long isa_mem_base;
-#define _ISA_MEM_BASE isa_mem_base
-#undef PCI_DRAM_OFFSET
-#define PCI_DRAM_OFFSET  pci_dram_offset
-extern unsigned long pci_dram_offset;
+#define _IO_BASE	isa_io_base
+#define _ISA_MEM_BASE	isa_mem_base
+#define PCI_DRAM_OFFSET	pci_dram_offset
 #endif /* CONFIG_MACH_SPECIFIC */
+
+extern unsigned long isa_io_base;
+extern unsigned long isa_mem_base;
+extern unsigned long pci_dram_offset;
+
 #define readb(addr) (*(volatile unsigned char *) (addr))
 #define readw(addr) ld_le16((volatile unsigned short *)(addr))
 #define readl(addr) ld_le32((volatile unsigned *)addr)
@@ -148,6 +148,22 @@ extern inline unsigned long virt_to_phys(volatile void * address)
 extern inline void * phys_to_virt(unsigned long address)
 {
 	return (void *) (address + KERNELBASE);
+}
+
+static inline int check_signature(unsigned long io_addr,
+	const unsigned char *signature, int length)
+{
+	int retval = 0;
+	do {
+		if (readb(io_addr) != *signature)
+			goto out;
+		io_addr++;
+		signature++;
+		length--;
+	} while (length);
+	retval = 1;
+out:
+	return retval;
 }
 
 #endif /* __KERNEL__ */
