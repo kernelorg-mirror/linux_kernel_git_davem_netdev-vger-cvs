@@ -1,5 +1,5 @@
 /*
- * $Id: setup.c,v 1.150 1999/09/10 23:25:19 paulus Exp $
+ * $Id: setup.c,v 1.151 1999/09/11 19:34:43 cort Exp $
  * Common prep/pmac/chrp boot and setup code.
  */
 
@@ -80,7 +80,6 @@ unsigned long DMA_MODE_READ, DMA_MODE_WRITE;
 #ifndef CONFIG_MACH_SPECIFIC
 int _machine = 0;
 int have_of = 0;
-int is_prep = 0;
 #endif /* CONFIG_MACH_SPECIFIC */
 
 #ifdef CONFIG_MAGIC_SYSRQ
@@ -358,7 +357,6 @@ identify_machine(unsigned long r3, unsigned long r4, unsigned long r5,
 	else if ( *(unsigned long *)(KERNELBASE) == (0xdeadc0de) )
 	{
 		_machine = _MACH_prep;
-		is_prep = 1;
 	} else
 	{
 		char *model;

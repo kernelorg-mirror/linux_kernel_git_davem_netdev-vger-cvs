@@ -1,5 +1,5 @@
 /*
- * $Id: process.c,v 1.94 1999/08/30 01:59:14 paulus Exp $
+ * $Id: process.c,v 1.95 1999/08/31 06:54:07 davem Exp $
  *
  *  linux/arch/ppc/kernel/process.c
  *
@@ -513,7 +513,7 @@ void __init ll_puts(const char *s)
 	 * vidmem just needs to be setup for it.
 	 * -- Cort
 	 */
-	if ( ! is_prep )
+	if ( _machine != _MACH_prep )
 		return;
 	x = orig_x;
 	y = orig_y;

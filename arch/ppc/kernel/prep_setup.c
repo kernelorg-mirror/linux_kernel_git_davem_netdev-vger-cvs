@@ -312,7 +312,7 @@ prep_setup_arch(unsigned long * memory_start_p, unsigned long * memory_end_p)
 	 * it's the only way to support both addrs from one binary.
 	 * -- Cort
 	 */
-	if ( is_prep )
+	if ( _machine == _MACH_prep )
 	{
 		extern struct card_info snd_installed_cards[];
 		struct card_info  *snd_ptr;
