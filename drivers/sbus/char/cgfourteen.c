@@ -1,4 +1,4 @@
-/* $Id: cgfourteen.c,v 1.26 1998-03-10 20:18:23 jj Exp $
+/* $Id: cgfourteen.c,v 1.27 1998-06-04 03:50:50 ecd Exp $
  * cgfourteen.c: Sun SparcStation console support.
  *
  * Copyright (C) 1995 Miguel de Icaza (miguel@nuclecu.unam.mx)
@@ -430,7 +430,7 @@ cg14_reset (fbinfo_t *fb)
 __initfunc(void cg14_setup (fbinfo_t *fb, int slot, int con_node, u32 cg14, int cg14_io))
 {
 	struct cg14_info *cg14info;
-	uint bases [2];
+	uint bases [6];
 	unsigned long cg14regs = 0;
 	struct cg14_regs *regs = 0;
 
@@ -468,8 +468,13 @@ __initfunc(void cg14_setup (fbinfo_t *fb, int slot, int con_node, u32 cg14, int 
 	cg14info->clut = (void *) (cg14regs + CG14_CLUT1);
 	cg14info->cursor_regs = (void *) (cg14regs + CG14_CURSORREGS);
 
-	/* If the bit is turned on, the card has 8 mb of ram, otherwise just 4 */
-	cg14info->ramsize = (regs->vca & CG14_VCA_8MB_MASK ? 8 : 4) * 1024 * 1024;
+	/* CG14_VCA_8MB_MASK is not correctly set on the 501-2482
+	 * VSIMM, so we read the memory size from the PROM 
+	 */
+	prom_getproperty(con_node, "reg", (char *) &bases[0], 24);
+	fb->info.cg14.ramsize = bases[5];
+
 	printk ("cgfourteen%d at 0x%8.8x with %d megs of RAM rev=%d, impl=%d\n",
-		slot, cg14, cg14info->ramsize/(1024*1024), regs->rev >> 4, regs->rev & 0xf);
+		slot, cg14, cg14info->ramsize/(1024*1024),
+		regs->rev >> 4, regs->rev & 0xf);
 }
