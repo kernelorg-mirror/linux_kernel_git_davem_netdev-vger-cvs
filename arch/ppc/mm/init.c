@@ -750,6 +750,12 @@ unsigned long *prep_find_end_of_memory(void)
 	/* align htab on a Hash_size boundry above _end[] */
 	Hash = (PTE *)_ALIGN( (unsigned long)&_end, Hash_size);
 	memset(Hash, Hash_size, 0 );
+	/*
+	 * let ibm get to the device mem from user mode since
+	 * the X for them needs it right now -- Cort
+	 */
+	if ( _machine == _MACH_IBM )
+		BAT0.batu.vp = BAT1.batu.vp = 1;
 
 	/*
 	 * if this is a 601, we can only map sizes of 8M with the BAT's

@@ -1,5 +1,5 @@
 /*
- * $Id: setup.c,v 1.11 1997/08/12 08:22:13 cort Exp $
+ * $Id: setup.c,v 1.12 1997/08/13 03:06:17 cort Exp $
  * Common prep/pmac boot and setup code.
  */
 
@@ -12,6 +12,7 @@
 #include <asm/cuda.h>
 #include <asm/residual.h>
 #include <asm/io.h>
+#include <asm/ide.h>
 
 char saved_command_line[256];
 unsigned char aux_device_present;
@@ -131,6 +132,15 @@ void machine_halt(void)
 	else /* prep */
 		machine_restart(NULL);
 
+}
+
+void ide_init_hwif_ports (ide_ioreg_t *p, ide_ioreg_t base, int *irq)
+{
+	if ( _machine == _MACH_Pmac )
+		pmac_ide_init_hwif_ports(p,base,irq);
+	else /* prep */
+		prep_ide_init_hwif_ports(p,base,irq);
+	
 }
 
 

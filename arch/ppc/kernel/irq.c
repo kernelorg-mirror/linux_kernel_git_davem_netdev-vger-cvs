@@ -363,7 +363,6 @@ __initfunc(void init_IRQ(void))
 		outb(0x0A, 0x21); /* level triggered, Cascade (slave) on IRQ2 */
 		outb(0x01, 0xA1); /* Select 8086 mode */
 		outb(0xFF, 0xA1); /* Mask all */
-
 		/*
 		 * According to the Carolina spec from ibm irq's 0,1,2, and 8
 		 * must be edge triggered.  Also, the pci intrs must be level
@@ -389,10 +388,12 @@ __initfunc(void init_IRQ(void))
 			 * Sound on the Powerstack reportedly needs to be edge triggered
 			 */
 			if ( _machine == _MACH_Motorola )
-			{}
+			{
+				/*irq_mode2 &= ~0x04L;
+				outb( irq_mode1 , 0x4d0 );
+				outb( irq_mode2 , 0x4d1 );*/
+			}
 
-			/*outb( irq_mode1 , 0x4d0 );
-			  outb( irq_mode2 , 0x4d1 );*/
 		}
 		outb(cached_A1, 0xA1);
 		outb(cached_21, 0x21);

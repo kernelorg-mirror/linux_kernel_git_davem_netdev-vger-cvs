@@ -21,9 +21,11 @@
 
 #define ide_sti()	sti()
 
+typedef unsigned short ide_ioreg_t;
+void ide_init_hwif_ports(ide_ioreg_t *p, ide_ioreg_t base, int *irq);
+
 #ifdef CONFIG_PREP
 
-typedef unsigned short ide_ioreg_t;
 
 static __inline__ int ide_default_irq(ide_ioreg_t base)
 {
@@ -47,18 +49,6 @@ static __inline__ ide_ioreg_t ide_default_io_base(int index)
 		default:
 			return 0;
 	}
-}
-
-static __inline__ void ide_init_hwif_ports (ide_ioreg_t *p, ide_ioreg_t base, int *irq)
-{
-	ide_ioreg_t port = base;
-	int i = 8;
-
-	while (i--)
-		*p++ = port++;
-	*p++ = base + 0x206;
-	if (irq != NULL)
-		*irq = 0;
 }
 
 typedef union {
@@ -107,7 +97,6 @@ extern __inline__ ide_ioreg_t ide_default_io_base(int index)
 	return index;
 }
 
-void ide_init_hwif_ports(ide_ioreg_t *p, ide_ioreg_t base, int *irq);
 
 typedef union {
 	unsigned all			: 8;	/* all of the bits together */
