@@ -45,6 +45,7 @@ extern long kmalloc_init(long,long);
 extern void sock_init(void);
 extern long rd_init(long mem_start, int length);
 extern long pci_init(long, long);
+extern long sbus_init(long, long);
 
 extern void swap_setup(char *str, int *ints);
 extern void buff_setup(char *str, int *ints);
@@ -523,6 +524,9 @@ asmlinkage void start_kernel(void)
 		prof_len >>= prof_shift;
 		memory_start += prof_len * sizeof(unsigned long);
 	}
+#ifdef CONFIG_SBUS
+	memory_start = sbus_init(memory_start,memory_end);
+#endif
 	memory_start = console_init(memory_start,memory_end);
 #ifdef CONFIG_PCI
 	memory_start = pci_init(memory_start,memory_end);
