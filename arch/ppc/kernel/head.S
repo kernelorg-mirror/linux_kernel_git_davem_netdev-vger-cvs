@@ -39,6 +39,34 @@ LG_CACHE_LINE_SIZE = 5
 
 #define TOPHYS(x)	(x - KERNELBASE)
 
+/*
+ * Macros for storing registers into and loading registers from
+ * exception frames.
+ */
+#define SAVE_GPR(n, base)	stw	n,GPR0+4*(n)(base)
+#define SAVE_2GPRS(n, base)	SAVE_GPR(n, base); SAVE_GPR(n+1, base)
+#define SAVE_4GPRS(n, base)	SAVE_2GPRS(n, base); SAVE_2GPRS(n+2, base)
+#define SAVE_8GPRS(n, base)	SAVE_4GPRS(n, base); SAVE_4GPRS(n+4, base)
+#define SAVE_10GPRS(n, base)	SAVE_8GPRS(n, base); SAVE_2GPRS(n+8, base)
+#define REST_GPR(n, base)	lwz	n,GPR0+4*(n)(base)
+#define REST_2GPRS(n, base)	REST_GPR(n, base); REST_GPR(n+1, base)
+#define REST_4GPRS(n, base)	REST_2GPRS(n, base); REST_2GPRS(n+2, base)
+#define REST_8GPRS(n, base)	REST_4GPRS(n, base); REST_4GPRS(n+4, base)
+#define REST_10GPRS(n, base)	REST_8GPRS(n, base); REST_2GPRS(n+8, base)
+
+#define SAVE_FPR(n, base)	stfd	n,TSS_FPR0+8*(n)(base)
+#define SAVE_2FPRS(n, base)	SAVE_FPR(n, base); SAVE_FPR(n+1, base)
+#define SAVE_4FPRS(n, base)	SAVE_2FPRS(n, base); SAVE_2FPRS(n+2, base)
+#define SAVE_8FPRS(n, base)	SAVE_4FPRS(n, base); SAVE_4FPRS(n+4, base)
+#define SAVE_16FPRS(n, base)	SAVE_8FPRS(n, base); SAVE_8FPRS(n+8, base)
+#define SAVE_32FPRS(n, base)	SAVE_16FPRS(n, base); SAVE_16FPRS(n+16, base)
+#define REST_FPR(n, base)	lfd	n,TSS_FPR0+8*(n)(base)
+#define REST_2FPRS(n, base)	REST_FPR(n, base); REST_FPR(n+1, base)
+#define REST_4FPRS(n, base)	REST_2FPRS(n, base); REST_2FPRS(n+2, base)
+#define REST_8FPRS(n, base)	REST_4FPRS(n, base); REST_4FPRS(n+4, base)
+#define REST_16FPRS(n, base)	REST_8FPRS(n, base); REST_8FPRS(n+8, base)
+#define REST_32FPRS(n, base)	REST_16FPRS(n, base); REST_16FPRS(n+16, base)
+
 #define SYNC() \
 	sync; \
 	isync
@@ -1205,12 +1233,12 @@ syscall_ret_1:
 	b	22b
 /* sys_sigreturn */
 10:	addi	r3,r1,STACK_FRAME_OVERHEAD
-	bl	_EXTERN(sys_sigreturn)
+	bl	sys_sigreturn
 	cmpi	0,r3,0		/* Check for restarted system call */
 	bge	int_return
 	b	20b
 /* Traced system call support */
-50:	bl	_EXTERN(syscall_trace)
+50:	bl	syscall_trace
 	lwz	r0,GPR0(r1)	/* Restore original registers */
 	lwz	r3,GPR3(r1)
 	lwz	r4,GPR4(r1)
@@ -1245,7 +1273,7 @@ syscall_ret_2:
 	oris	r10,r10,0x1000
 	stw	r10,_CCR(r1)
 60:	stw	r3,GPR3(r1)	/* Update return value */
-	bl	_EXTERN(syscall_trace)
+	bl	syscall_trace
 	b	int_return
 66:	li	r3,ENOSYS
 	b	52b
@@ -1350,7 +1378,7 @@ int_return:
 	SYNC
 	mtmsr	r31
 	SYNC
-	bl	_EXTERN(do_bottom_half)
+	bl	do_bottom_half
 	SYNC
 	mtmsr	r30		/* disable interrupts again */
 	SYNC
@@ -1361,14 +1389,14 @@ int_return:
 	lwz	r3,need_resched@l(r3)
 	cmpi	0,r3,0		/* check need_resched flag */
 	beq+	7f
-	bl	_EXTERN(schedule)
+	bl	schedule
 	b	0b
 7:	lwz	r3,BLOCKED(r2)	/* Check for pending unblocked signals */
 	lwz	r5,SIGNAL(r2)
 	andc.	r0,r5,r3	/* Lets thru any unblocked */
 	beq+	8f
 	addi	r4,r1,STACK_FRAME_OVERHEAD
-	bl	_EXTERN(do_signal)
+	bl	do_signal
 	b	0b
 8:	addi	r4,r1,INT_FRAME_SIZE+STACK_UNDERHEAD	/* size of frame */
 	stw	r4,TSS+KSP(r2)	/* save kernel stack pointer */

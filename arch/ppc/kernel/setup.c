@@ -1,5 +1,5 @@
 /*
- * $Id: setup.c,v 1.38 1997/10/29 04:17:29 paulus Exp $
+ * $Id: setup.c,v 1.39 1997/10/29 05:05:35 cort Exp $
  * Common prep/pmac/chrp boot and setup code.
  */
 
@@ -70,7 +70,9 @@ void machine_restart(char *cmd)
 	struct adb_request req;
 	unsigned long flags;
 	unsigned long i = 10000;
+#if 0	
 	int err;
+#endif	
 
 	switch(_machine)
 	{

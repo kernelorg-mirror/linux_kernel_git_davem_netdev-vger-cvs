@@ -13,10 +13,11 @@
  */
 
 #include <linux/sys.h>
+#include <asm/processor.h>
 #include <asm/errno.h>
 #include "../kernel/ppc_asm.tmpl"
 
-_TEXT()
+	.text
 
 /*
  * ip_fast_csum(buf, len) -- Optimized for IP header

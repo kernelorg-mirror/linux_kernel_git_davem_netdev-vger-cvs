@@ -1,5 +1,5 @@
 /*
- * $Id: ppc_htab.c,v 1.10 1997/10/29 05:05:33 cort Exp $
+ * $Id: ppc_htab.c,v 1.11 1997/10/31 21:02:04 geert Exp $
  *
  * PowerPC hash table management proc entry.  Will show information
  * about the current hash table and will allow changes to it.
@@ -84,15 +84,51 @@ static ssize_t ppc_htab_read(struct file * file, char * buf,
 	unsigned int kptes = 0, overflow = 0, uptes = 0;
 	PTE *ptr;
 	struct task_struct *p;
-	char buffer[128];
+	unsigned long mmcr0, pmc1, pmc2;
+	char buffer[256];
 
 	if (count < 0)
 		return -EINVAL;
 
+	switch ( _get_PVR()>>16 )
+	{
+	case 4:  /* 604 */
+	case 9:  /* 604e */
+	case 10: /* 604ev5 */
+		asm("mfspr %0,952 \n\t"
+		    "mfspr %1,953 \n\t"
+		    "mfspr %2,954 \n\t"
+		    : "=r" (mmcr0), "=r" (pmc1), "=r" (pmc2) );
+		n += sprintf( buffer + n,
+			      "MMCR0\t\t: %08lx\n"
+			      "PMC1 (%s)\t: %08lx (%lu)\n"
+			      "PMC2 (%s)\t: %08lx (%lu)\n",
+			      mmcr0,
+			      "ic miss", pmc1, 0x7fffffff-pmc1,
+			      "dc miss", pmc2, 0x7fffffff-pmc2 );
+#define MMCR0_PMC1_ICACHEMISS (0x5<<6)
+#define MMCR0_PMC2_DCACHEMISS (0x6)
+#define MMCR0_PMC1_CYCLES (0x1<<6)
+#define MMCR0_PMC2_CYCLES (0x1)
+		/* setup counters to count i/dcache misses */
+		mmcr0 = MMCR0_PMC1_ICACHEMISS | MMCR0_PMC2_DCACHEMISS;
+		/*mmcr00 = MMCR0_PMC1_CYCLES | MMCR0_PMC2_CYCLES;*/
+		asm("mtspr 952, %0 \n\t" :: "r" (mmcr0));
+		/* reset counters */
+		asm("mtspr 953, %0 \n\t"
+		    "mtspr 954, %0 \n\t"
+		    :: "r" (0x7fffffff));
+		break;
+	default:
+		break;
+	}
+
+
+	
 	/* if we don't have a htab */
 	if ( Hash_size == 0 )
 	{
-		n += sprintf( buffer, "No Hash Table used\n");
+		n += sprintf( buffer + n, "No Hash Table used\n");
 		goto return_string;
 	}
 	
@@ -128,7 +164,7 @@ static ssize_t ppc_htab_read(struct file * file, char * buf,
 		}
 	}
 	
-	n += sprintf( buffer,
+	n += sprintf( buffer + n,
 		      "Size\t\t: %luKb\n"
 		      "Buckets\t\t: %lu\n"
  		      "Address\t\t: %08lx\n"
@@ -157,14 +193,14 @@ return_string:
 }
 
 /*
- * Can't _yet_ adjust the hash table size while running. -- Cort
+ * Allow user to define performance counters
  */
 static ssize_t ppc_htab_write(struct file * file, const char * buffer,
 			      size_t count, loff_t *ppos)
 {
+#if 0
 	unsigned long size;
 	extern void reset_SDR1(void);
-	
 	if ( current->uid != 0 )
 		return -EACCES;
 	
@@ -201,7 +237,7 @@ static ssize_t ppc_htab_write(struct file * file, const char * buffer,
 	flush_tlb_all();
 
 	reset_SDR1();
-	printk("done\n");
+#endif	
 	return count;
 }
 

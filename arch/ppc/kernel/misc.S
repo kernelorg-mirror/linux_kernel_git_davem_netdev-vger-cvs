@@ -2,10 +2,13 @@
  * This file contains miscellaneous low-level functions.
  *    Copyright (C) 1995-1996 Gary Thomas (gdt@linuxppc.org)
  *
- *  This program is free software; you can redistribute it and/or
- *  modify it under the terms of the GNU General Public License
- *  as published by the Free Software Foundation; either version
- *  2 of the License, or (at your option) any later version.
+ * Largely rewritten by Cort Dougan (cort@cs.nmt.edu)
+ * and Paul Mackerras.
+ *
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU General Public License
+ * as published by the Free Software Foundation; either version
+ * 2 of the License, or (at your option) any later version.
  *
  */
 
@@ -25,7 +28,7 @@
 	addi	r4,r4,0x1000; \
 	bdnz	0b
 	
-_TEXT()
+	.text
 
 /*
  * Disable interrupts
@@ -63,24 +66,6 @@ _GLOBAL(_hard_sti)
 	mtmsr	r3		/* Update machine state */
 	blr
 
-#if 0
-/*
- * Restore 'flags'
- *	__restore_flags(long val)
- */
-_GLOBAL(__restore_flags)
-	andi.	r0,r3,MSR_EE	/* enabling interrupts? */
-	beq	2f
-	lis	r4,lost_interrupts@ha
-	lwz	r4,lost_interrupts@l(r4)
-	cmpi	0,r4,0
-	bne	do_lost_interrupts
-2:	sync			/* Some chip revs have problems here... */
-	mtmsr	r3
-	isync
-	blr
-#endif
-	
 /*
  * We were about to enable interrupts but we have to simulate
  * some interrupts that were lost by enable_irq first.
