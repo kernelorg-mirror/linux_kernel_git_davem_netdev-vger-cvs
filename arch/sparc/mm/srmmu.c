@@ -1,4 +1,4 @@
-/* $Id: srmmu.c,v 1.54 1996-04-17 22:46:01 davem Exp $
+/* $Id: srmmu.c,v 1.55 1996-04-18 03:29:05 davem Exp $
  * srmmu.c:  SRMMU specific routines for memory management.
  *
  * Copyright (C) 1995 David S. Miller  (davem@caip.rutgers.edu)
@@ -1254,7 +1254,7 @@ unsigned long iommu_init(int iommund, unsigned long memory_start,
 	tmp |= (IOMMU_RNGE_64MB | IOMMU_CTRL_ENAB);
 	iommu->regs->control = tmp;
 	iommu_invalidate(iommu->regs);
-	iommu->start = 0xfc000000;
+	iommu->plow = iommu->start = 0xfc000000;
 	iommu->end = 0xffffffff;
 
 	/* Allocate IOMMU page table */
@@ -1264,7 +1264,7 @@ unsigned long iommu_init(int iommund, unsigned long memory_start,
 	/* Stupid alignment constraints give me a headache. */
 	memory_start = PAGE_ALIGN(memory_start);
 	memory_start = (((memory_start) + (ptsize - 1)) & ~(ptsize - 1));
-	iommu->page_table = (iopte_t *) memory_start;
+	iommu->lowest = iommu->page_table = (iopte_t *) memory_start;
 	memory_start += ptsize;
 
 	/* Initialize new table. */
@@ -1282,40 +1282,68 @@ unsigned long iommu_init(int iommund, unsigned long memory_start,
 	return memory_start;
 }
 
-
-static char *srmmu_get_scsi_buffer(char *vaddr, unsigned long len, struct linux_sbus *sbus)
+static char *srmmu_get_scsi_one(char *vaddr, unsigned long len, struct linux_sbus *sbus)
 {
 	struct iommu_struct *iommu = sbus->iommu;
 	unsigned long page = (unsigned long) vaddr;
 	unsigned long start, end, offset;
 	iopte_t *iopte;
 
-	if(len > PAGE_SIZE)
-		panic("Can only handle page sized iommu mappings.");
 	offset = page & ~PAGE_MASK;
 	page &= PAGE_MASK;
 
-	start = iommu->start;
+	start = iommu->plow;
 	end = KADB_DEBUGGER_BEGVM; /* Don't step on kadb/prom. */
-	iopte = iommu->page_table;
+	iopte = iommu->lowest;
 	while(start < end) {
 		if(!(iopte_val(*iopte) & IOPTE_VALID))
 			break;
 		iopte++;
 		start += PAGE_SIZE;
 	}
-	if(start == KADB_DEBUGGER_BEGVM)
-		panic("Could not find free iommu entry in get_scsi_buffer.");
 
 	flush_page_for_dma(start);
 	vaddr = (char *) (start | offset);
 	iopte_val(*iopte) = MKIOPTE(srmmu_v2p(page));
 	iommu_invalidate_page(iommu->regs, start);
+	iommu->lowest = iopte + 1;
+	iommu->plow = start + PAGE_SIZE;
 
 	return vaddr;
 }
 
-static void srmmu_release_scsi_buffer(char *vaddr, unsigned long len, struct linux_sbus *sbus)
+static void srmmu_get_scsi_sgl(struct mmu_sglist *sg, int sz, struct linux_sbus *sbus)
+{
+	struct iommu_struct *iommu = sbus->iommu;
+        unsigned long page, start, end, offset;
+	iopte_t *iopte = iommu->lowest;
+
+	start = iommu->plow;
+	end = KADB_DEBUGGER_BEGVM;
+	while(sz >= 0) {
+		page = ((unsigned long) sg[sz].addr) & PAGE_MASK;
+		offset = ((unsigned long) sg[sz].addr) & ~PAGE_MASK;
+		while(start < end) {
+			if(!(iopte_val(*iopte) & IOPTE_VALID))
+				break;
+			iopte++;
+			start += PAGE_SIZE;
+		}
+		if(start == KADB_DEBUGGER_BEGVM)
+			panic("Wheee, iomapping overflow.");
+		flush_page_for_dma(start);
+		sg[sz].alt_addr = (char *) (start | offset);
+		iopte_val(*iopte) = MKIOPTE(srmmu_v2p(page));
+		iommu_invalidate_page(iommu->regs, start);
+		iopte++;
+		start += PAGE_SIZE;
+		sz--;
+	}
+	iommu->lowest = iopte;
+	iommu->plow = start;
+}
+
+static void srmmu_release_scsi_one(char *vaddr, unsigned long len, struct linux_sbus *sbus)
 {
 	struct iommu_struct *iommu = sbus->iommu;
 	unsigned long page = (unsigned long) vaddr;
@@ -1327,6 +1355,30 @@ static void srmmu_release_scsi_buffer(char *vaddr, unsigned long len, struct lin
 	iopte = iommu->page_table + ((page - iommu->start) >> PAGE_SHIFT);
 	iopte_val(*iopte) = 0;
 	iommu_invalidate_page(iommu->regs, page);
+	if(iopte < iommu->lowest) {
+		iommu->lowest = iopte;
+		iommu->plow = page;
+	}
+}
+
+static void srmmu_release_scsi_sgl(struct mmu_sglist *sg, int sz, struct linux_sbus *sbus)
+{
+	struct iommu_struct *iommu = sbus->iommu;
+	unsigned long page;
+	iopte_t *iopte;
+
+	while(sz >= 0) {
+		page = ((unsigned long)sg[sz].alt_addr) & PAGE_MASK;
+		iopte = iommu->page_table + ((page - iommu->start) >> PAGE_SHIFT);
+		iopte_val(*iopte) = 0;
+		iommu_invalidate_page(iommu->regs, page);
+		if(iopte < iommu->lowest) {
+			iommu->lowest = iopte;
+			iommu->plow = page;
+		}
+		sg[sz].alt_addr = 0;
+		sz--;
+	}
 }
 
 static unsigned long mempool;
@@ -2364,8 +2416,12 @@ void ld_mmu_srmmu(void)
 	mmu_flush_hook = srmmu_flush_hook;
 	mmu_lockarea = srmmu_lockarea;
 	mmu_unlockarea = srmmu_unlockarea;
-	mmu_get_scsi_buffer = srmmu_get_scsi_buffer;
-	mmu_release_scsi_buffer = srmmu_release_scsi_buffer;
+
+	mmu_get_scsi_one = srmmu_get_scsi_one;
+	mmu_get_scsi_sgl = srmmu_get_scsi_sgl;
+	mmu_release_scsi_one = srmmu_release_scsi_one;
+	mmu_release_scsi_sgl = srmmu_release_scsi_sgl;
+
 	mmu_info = srmmu_mmu_info;
         mmu_v2p = srmmu_v2p;
         mmu_p2v = srmmu_p2v;

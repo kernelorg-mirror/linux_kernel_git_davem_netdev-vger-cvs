@@ -647,34 +647,20 @@ int esp_queue(Scsi_Cmnd *SCpnt, void (*done)(Scsi_Cmnd *))
 		SCpnt->SCp.Message          = 0;
 		SCpnt->SCp.have_data_in     = 0;
 		SCpnt->SCp.sent_command     = 0;
-		SCpnt->SCp.ptr = mmu_get_scsi_buffer((char *)SCpnt->SCp.buffer,
+		SCpnt->SCp.ptr = mmu_get_scsi_one((char *)SCpnt->SCp.buffer,
 						     SCpnt->SCp.this_residual,
 						     esp->edev->my_bus);
 	} else {
-		struct scatterlist *scl;
-		int i;
-
 #ifdef DEBUG_ESP_SG
 		printk("esp: sglist at %p with %d buffers\n",
 		       SCpnt->buffer, SCpnt->use_sg);
 #endif
-		/* A scatter gather chain, perform DVMA mapping now. */
 		SCpnt->SCp.buffer           = (struct scatterlist *) SCpnt->buffer;
 		SCpnt->SCp.buffers_residual = SCpnt->use_sg - 1;
 		SCpnt->SCp.this_residual    = SCpnt->SCp.buffer->length;
-		scl = SCpnt->SCp.buffer;
-		i = SCpnt->SCp.buffers_residual;
-		while(i >= 0) {
-			scl[i].alt_address =
-				mmu_get_scsi_buffer(scl[i].address,
-						    scl[i].length,
-						    esp->edev->my_bus);
-#ifdef DEBUG_ESP_SG
-			printk("esp: mapped sg %d length %d to %08lx\n",
-			       i, scl[i].length, scl[i].alt_address);
-#endif
-			i--;
-		}
+		mmu_get_scsi_sgl((struct mmu_sglist *) SCpnt->SCp.buffer,
+				 SCpnt->SCp.buffers_residual,
+				 esp->edev->my_bus);
 		SCpnt->SCp.ptr              = (char *) SCpnt->SCp.buffer->alt_address;
 	}
 
@@ -727,29 +713,17 @@ static inline void esp_done(struct Sparc_ESP *esp, int error)
 		esp->current_SC = NULL;
 		/* Free dvma entry. */
 		if(!done_SC->use_sg) {
-			mmu_release_scsi_buffer(done_SC->SCp.ptr,
+			mmu_release_scsi_one(done_SC->SCp.ptr,
 						done_SC->SCp.this_residual,
 						esp->edev->my_bus);
 		} else {
 			struct scatterlist *scl = (struct scatterlist *)done_SC->buffer;
-			int i;
-
 #ifdef DEBUG_ESP_SG
 			printk("esp: unmapping sg ");
 #endif
-			for(i = 0; i < done_SC->use_sg; i++) {
-				mmu_release_scsi_buffer(scl[i].alt_address,
-							scl[i].length,
-							esp->edev->my_bus);
-
-				/* Need to clear this else target driver
-				 * gets pissed.
-				 */
-				scl[i].alt_address = NULL;
-#ifdef DEBUG_ESP_SG
-				printk("%d ", i);
-#endif
-			}
+			mmu_release_scsi_sgl((struct mmu_sglist *) scl,
+					     done_SC->use_sg - 1,
+					     esp->edev->my_bus);
 #ifdef DEBUG_ESP_SG
 			printk("done.\n");
 #endif

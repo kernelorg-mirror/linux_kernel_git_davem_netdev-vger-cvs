@@ -800,46 +800,7 @@ static unsigned long sun4c_iobuffer_end;
 static unsigned long *sun4c_iobuffer_map;
 static int iobuffer_map_size;
 
-#if 0 /* Old way... */
-
-/* This is no longer adequate for two reasons:
- * 1) Floppy wants multipage locked areas
- * 2) ESP soon will handle clustering or sg_lists
- *    with real virtual-dvma efficient remapping
- */
-static char *sun4c_lockpage(char *vaddr, unsigned long _unused)
-{
-	unsigned long vpage, voffset, search, pte;
-	unsigned long npage;
-
-	vpage = ((unsigned long) vaddr) & PAGE_MASK;
-	voffset = ((unsigned long) vaddr) & ~PAGE_MASK;
-	pte = ((vpage-PAGE_OFFSET) >> PAGE_SHIFT) | pgprot_val(SUN4C_PAGE_KERNEL);
-	pte |= _SUN4C_PAGE_NOCACHE;
-	search = find_first_zero_bit(sun4c_iobuffer_map, iobuffer_map_size);
-	set_bit(search, sun4c_iobuffer_map);
-	npage = (search << PAGE_SHIFT) + sun4c_iobuffer_start;
-	sun4c_flush_page(vpage);
-	sun4c_put_pte(npage, pte);
-	return (char *) (npage + voffset);
-}
-
-static void sun4c_unlockpage(char *vaddr, unsigned long _unused)
-{
-	unsigned long vpage, nr;
-
-	vpage = (unsigned long) vaddr;
-	vpage &= PAGE_MASK;
-	nr = (vpage - sun4c_iobuffer_start) >> PAGE_SHIFT;
-	sun4c_put_pte(vpage, 0);
-	clear_bit(nr, sun4c_iobuffer_map);
-}
-#endif
-
-/* #define DEBUG_LOCKING */
-
 /*
- * XXX Deduced comments:
  * Alias our pages so they do not cause a trap.
  * Also one page may be aliased into several I/O areas and we may
  * finish these I/O separately.
@@ -855,10 +816,6 @@ static char *sun4c_lockarea(char *vaddr, unsigned long size)
 	npages = (((unsigned long)vaddr & ~PAGE_MASK) +
 		  size + (PAGE_SIZE-1)) >> PAGE_SHIFT;
 
-#ifdef DEBUG_LOCKING
-	printk("lock<va=%p,sz=%d,np=%d,", vaddr, (int) size, (int) npages);
-#endif
-
 	scan = 0;
 	for (;;) {
 		scan = find_next_zero_bit(sun4c_iobuffer_map,
@@ -873,9 +830,6 @@ static char *sun4c_lockarea(char *vaddr, unsigned long size)
 
 found:
 	vpage = ((unsigned long) vaddr) & PAGE_MASK;
-#ifdef DEBUG_LOCKING
-	printk("bas=%d,vp=%08lx,", (int) base, vpage);
-#endif
 	for (scan = base; scan < base+npages; scan++) {
 		pte = ((vpage-PAGE_OFFSET) >> PAGE_SHIFT);
  		pte |= pgprot_val(SUN4C_PAGE_KERNEL);
@@ -886,10 +840,6 @@ found:
 		sun4c_put_pte(apage, pte);
 		vpage += PAGE_SIZE;
 	}
-#ifdef DEBUG_LOCKING
-	printk("ret=%p>", (char *) ((base << PAGE_SHIFT) + sun4c_iobuffer_start +
-				      (((unsigned long) vaddr) & ~PAGE_MASK)));
-#endif
 	return (char *) ((base << PAGE_SHIFT) + sun4c_iobuffer_start +
 			 (((unsigned long) vaddr) & ~PAGE_MASK));
 
@@ -906,10 +856,6 @@ static void sun4c_unlockarea(char *vaddr, unsigned long size)
 	vpage = (unsigned long)vaddr & PAGE_MASK;
 	npages = (((unsigned long)vaddr & ~PAGE_MASK) +
 		  size + (PAGE_SIZE-1)) >> PAGE_SHIFT;
-#ifdef DEBUG_LOCKING
-	printk("unlock<%p,%d,%08lx,%d>",
-	       vaddr, (int) size, vpage, (int) npages);
-#endif
 	while (npages != 0) {
 		--npages;
 		sun4c_put_pte(vpage, 0);
@@ -924,29 +870,40 @@ static void sun4c_unlockarea(char *vaddr, unsigned long size)
  * by implication and fool the page locking code above
  * if passed to by mistake.
  */
-static char *sun4c_get_scsi_buffer(char *bufptr, unsigned long len, struct linux_sbus *sbus)
+static char *sun4c_get_scsi_one(char *bufptr, unsigned long len, struct linux_sbus *sbus)
 {
-	unsigned long page1, page2;
+	unsigned long page;
 
-	page1 = ((unsigned long) bufptr) & PAGE_MASK;
-	page2 = (((unsigned long) bufptr) + len - 1) & PAGE_MASK;
-	if(page1 != page2) {
-		printk("Problem, trying to lock multipage scsi buffer.\n");
-		printk("page1<%08lx> page2<%08lx>\n", page1, page2);
-		panic("Scsi buffer too big.");
-	}
-	if(page1 > high_memory)
+	page = ((unsigned long) bufptr) & PAGE_MASK;
+	if(page > high_memory)
 		return bufptr; /* already locked */
 	return sun4c_lockarea(bufptr, len);
 }
 
-static void sun4c_release_scsi_buffer(char *bufptr, unsigned long len, struct linux_sbus *sbus)
+static void sun4c_get_scsi_sgl(struct mmu_sglist *sg, int sz, struct linux_sbus *sbus)
+{
+	while(sz >= 0) {
+		sg[sz].alt_addr = sun4c_lockarea(sg[sz].addr, sg[sz].len);
+		sz--;
+	}
+}
+
+static void sun4c_release_scsi_one(char *bufptr, unsigned long len, struct linux_sbus *sbus)
 {
 	unsigned long page = (unsigned long) bufptr;
 
 	if(page < sun4c_iobuffer_start)
 		return; /* On kernel stack or similar, see above */
 	sun4c_unlockarea(bufptr, len);
+}
+
+static void sun4c_release_scsi_sgl(struct mmu_sglist *sg, int sz, struct linux_sbus *sbus)
+{
+	while(sz >= 0) {
+		sun4c_unlockarea(sg[sz].alt_addr, sg[sz].len);
+		sg[sz].alt_addr = 0;
+		sz--;
+	}
 }
 
 #define TASK_ENTRY_SIZE    BUCKET_SIZE /* see above */
@@ -1704,8 +1661,12 @@ void ld_mmu_sun4c(void)
 	mmu_flush_hook = sun4c_flush_hook;
 	mmu_lockarea = sun4c_lockarea;
 	mmu_unlockarea = sun4c_unlockarea;
-	mmu_get_scsi_buffer = sun4c_get_scsi_buffer;
-	mmu_release_scsi_buffer = sun4c_release_scsi_buffer;
+
+	mmu_get_scsi_one = sun4c_get_scsi_one;
+	mmu_get_scsi_sgl = sun4c_get_scsi_sgl;
+	mmu_release_scsi_one = sun4c_release_scsi_one;
+	mmu_release_scsi_sgl = sun4c_release_scsi_sgl;
+
         mmu_v2p = sun4c_v2p;
         mmu_p2v = sun4c_p2v;
 	
