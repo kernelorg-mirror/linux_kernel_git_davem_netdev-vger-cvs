@@ -1,4 +1,4 @@
-/* $Id: ioctl32.c,v 1.34 1998-04-10 01:53:25 davem Exp $
+/* $Id: ioctl32.c,v 1.35 1998-04-10 02:01:46 davem Exp $
  * ioctl32.c: Conversion between 32bit and 64bit native ioctls.
  *
  * Copyright (C) 1997 Jakub Jelinek (jj@sunsite.mff.cuni.cz)
@@ -66,9 +66,14 @@ static int w_long(unsigned int fd, unsigned int cmd, u32 arg)
 	return err;
 }
  
+struct timeval32 {
+	int tv_sec;
+	int tv_usec;
+};
+
 static int do_siocgstamp(unsigned int fd, unsigned int cmd, u32 arg)
 {
-	struct timeval32 { int tv_sec, tv_usec } *up = (struct timeval32 *)A(arg);
+	struct timeval32 *up = (struct timeval32 *)A(arg);
 	struct timeval ktv;
 	mm_segment_t old_fs = get_fs();
 	int err;
