@@ -56,6 +56,12 @@ struct fb_info_cgfourteen {
 	int ramsize;
 	int mode;
 };
+struct fb_info_p9100 {
+	struct p9100_ctrl_system *ctrl_system;
+	struct p9100_ctrl_video *ctrl_video;
+	struct p9100_ctrl_vram *ctrl_vram;
+	struct p9100_ctrl_ramdac *ctrl_ramdac;
+};
 
 struct cg_cursor {
 	char	enable;         /* cursor is enabled */
@@ -96,6 +102,7 @@ struct fb_info_sbusfb {
 		struct fb_info_tcx tcx;
 		struct fb_info_leo leo;
 		struct fb_info_cgfourteen cg14;
+		struct fb_info_p9100 p9100;
 	} s;
 	unsigned char *color_map;
 	struct cg_cursor cursor;
