@@ -1,4 +1,4 @@
-/* $Id: sparc64_ksyms.c,v 1.25 1997-10-02 16:03:12 jj Exp $
+/* $Id: sparc64_ksyms.c,v 1.26 1997-11-06 08:43:05 ecd Exp $
  * arch/sparc64/kernel/sparc64_ksyms.c: Sparc64 specific ksyms support.
  *
  * Copyright (C) 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -12,6 +12,7 @@
 #include <linux/types.h>
 #include <linux/string.h>
 #include <linux/in6.h>
+#include <linux/pci.h>
 
 #include <asm/oplib.h>
 #include <asm/delay.h>
@@ -131,6 +132,7 @@ EXPORT_SYMBOL(dma_chain);
 #endif
 #if CONFIG_PCI
 EXPORT_SYMBOL(ebus_chain);
+EXPORT_SYMBOL(pci_devices);
 #endif
 
 /* Solaris/SunOS binary compatibility */
