@@ -1,4 +1,4 @@
-/*  $Id: process.c,v 1.116 2001-03-24 09:36:01 davem Exp $
+/*  $Id: process.c,v 1.117 2001-03-30 07:10:41 davem Exp $
  *  arch/sparc64/kernel/process.c
  *
  *  Copyright (C) 1995, 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -416,9 +416,9 @@ void flush_thread(void)
 			unsigned long pgd_cache;
 
 			if (pgd_none(*pgd0)) {
-				pmd_t *page = pmd_alloc_one_fast();
+				pmd_t *page = pmd_alloc_one_fast(NULL, 0);
 				if (!page)
-					page = pmd_alloc_one();
+					page = pmd_alloc_one(NULL, 0);
 				pgd_set(pgd0, page);
 			}
 			pgd_cache = pgd_val(*pgd0) << 11UL;
