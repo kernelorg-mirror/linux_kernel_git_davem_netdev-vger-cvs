@@ -5,7 +5,7 @@
  *
  *		Implementation of the Transmission Control Protocol(TCP).
  *
- * Version:	$Id: tcp_output.c,v 1.73 1998-03-22 13:29:26 davem Exp $
+ * Version:	$Id: tcp_output.c,v 1.74 1998-03-22 13:59:04 davem Exp $
  *
  * Authors:	Ross Biro, <bir7@leland.Stanford.Edu>
  *		Fred N. van Kempen, <waltje@uWalt.NL.Mugnet.ORG>
@@ -113,9 +113,11 @@ void tcp_transmit_skb(struct sock *sk, struct sk_buff *skb)
 					      sysctl_tcp_timestamps,
 					      sysctl_tcp_sack,
 					      sysctl_tcp_window_scaling,
-					      tp->rcv_wscale);
+					      tp->rcv_wscale,
+					      skb->when);
 		} else {
-			tcp_build_and_update_options((__u32 *)(th + 1), tp);
+			tcp_build_and_update_options((__u32 *)(th + 1),
+						     tp, skb->when);
 		}
 		tp->af_specific->send_check(sk, th, skb->len, skb);
 
@@ -701,8 +703,10 @@ struct sk_buff * tcp_make_synack(struct sock *sk, struct dst_entry *dst,
 	}
 	th->window = htons(req->rcv_wnd);
 
+	skb->when = jiffies;
 	tcp_syn_build_options((__u32 *)(th + 1), req->mss, req->tstamp_ok,
-			      req->sack_ok, req->wscale_ok, req->rcv_wscale);
+			      req->sack_ok, req->wscale_ok, req->rcv_wscale,
+			      skb->when);
 
 	skb->csum = 0;
 	th->doff = (tcp_header_size >> 2);
