@@ -392,7 +392,7 @@ extern struct pgtable_cache_struct {
 
 extern __inline__ pgd_t *get_pgd_slow(void)
 {
-	pgd_t *ret = __get_free_page(GFP_KERNEL), *init;
+	pgd_t *ret = (pgd_t *)__get_free_page(GFP_KERNEL), *init;
 	
 	if (ret) {
 		init = pgd_offset(&init_mm, 0);

@@ -141,7 +141,7 @@ int vmalloc_area_pages(unsigned long address, unsigned long size)
 			return -ENOMEM;
 		if (alloc_area_pmd(pmd, address, end - address))
 			return -ENOMEM;
-		if (olddir != *dir)
+		if (pgd_val(olddir) != pgd_val(*dir))
 			set_pgdir(address, *dir);
 		address = (address + PGDIR_SIZE) & PGDIR_MASK;
 		dir++;
