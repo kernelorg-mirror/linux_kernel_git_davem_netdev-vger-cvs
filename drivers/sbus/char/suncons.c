@@ -1,4 +1,4 @@
-/* $Id: suncons.c,v 1.68 1997-08-20 07:38:32 davem Exp $
+/* $Id: suncons.c,v 1.69 1997-08-21 09:19:07 davem Exp $
  * suncons.c: Sparc platform console generic layer.
  *
  * Copyright (C) 1997 David S. Miller (davem@caip.rutgers.edu)
@@ -310,6 +310,10 @@ __initfunc(static unsigned long finish_console_init(unsigned long memory_start))
 	return memory_start;
 }
 
+#ifdef CONFIG_PCI
+extern void pci_console_inithook(void);
+#endif
+
 __initfunc(unsigned long sun_console_init(unsigned long memory_start))
 {
 	int i;
@@ -328,6 +332,7 @@ __initfunc(unsigned long sun_console_init(unsigned long memory_start))
 
 	if(sbus_console_probe()) {
 #ifdef CONFIG_PCI
+		pci_console_inithook();
 		return memory_start;
 #else
 		/* XXX We need to write PROM console fallback driver... */
