@@ -1,4 +1,4 @@
-/* $Id: bbc_envctrl.c,v 1.2 2001-04-02 10:10:24 davem Exp $
+/* $Id: bbc_envctrl.c,v 1.3 2001-04-02 18:14:55 davem Exp $
  * bbc_envctrl.c: UltraSPARC-III environment control driver.
  *
  * Copyright (C) 2001 David S. Miller (davem@redhat.com)
@@ -597,15 +597,24 @@ void bbc_envctrl_cleanup(void)
 	struct bbc_fan_control *fp;
 
 	if (kenvctrld_task != NULL) {
-		pid_t pid = kenvctrld_task->pid;
-		int res;
-
 		force_sig(SIGKILL, kenvctrld_task);
-		res = waitpid(pid, NULL, __WCLONE);
-		if (res == -1 && errno != ECHILD) {
-			printk(KERN_WARNING "bbc_envctrl_cleanup: "
-			       "waitpid on kenvctrld failed, errno %d.\n",
-			       errno);
+		for (;;) {
+			struct task_struct *p;
+			int found = 0;
+
+			read_lock(&tasklist_lock);
+			for_each_task(p) {
+				if (p == kenvctrld_task) {
+					found = 1;
+					break;
+				}
+			}
+			read_unlock(&tasklist_lock);
+			if (!found)
+				break;
+			current->state = TASK_INTERRUPTIBLE;
+			schedule_timeout(HZ);
+			current->state = TASK_RUNNING;
 		}
 		kenvctrld_task = NULL;
 	}
