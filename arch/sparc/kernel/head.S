@@ -133,10 +133,6 @@ boot_msg:
 	.word  0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
 	.align 4
 
-boot_msg2:
-	.asciz "Booting Sparclinux V0.00 PRE-ALPHA on a V3 PROM\r\n\n"
-	.align 4
-
 pstring1:
 	.asciz "Prom Magic Cookie 0x%x  \n"
 	.align 4
@@ -773,14 +769,6 @@ v3_bootmsg:
 		call	%o4
 		nop
  
-		ld	[%g7 + 0x94], %o0
-		ld	[%o0], %o0
-		sethi	%hi(boot_msg2), %o1
-		or	%o1, %lo(boot_msg2), %o1
-		mov	BOOT_MSG2_LEN, %o2
-		ld	[%g7 + 0xb8], %o4
-		call	%o4
-		nop
 		b	rest_of_boot
 		nop
 
