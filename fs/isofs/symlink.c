@@ -52,7 +52,7 @@ static int isofs_follow_link(struct inode * dir, struct inode * inode,
 
 	if (!dir) {
 		dir = current->fs->root;
-		dir->i_count++;
+		atomic_inc(&dir->i_count);
 	}
 	if (!inode) {
 		iput(dir);
@@ -83,11 +83,6 @@ static int isofs_readlink(struct inode * inode, char * buffer, int buflen)
 {
         char * pnt;
 	int i;
-
-	if (!S_ISLNK(inode->i_mode)) {
-		iput(inode);
-		return -EINVAL;
-	}
 
 	if (buflen > 1023)
 		buflen = 1023;

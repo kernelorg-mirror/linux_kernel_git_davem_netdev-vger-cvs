@@ -50,7 +50,8 @@ enum root_directory_inos {
 	PROC_ZORRO,
 	PROC_HARDWARE,
 	PROC_SLABINFO,
-	PROC_PARPORT
+	PROC_PARPORT,
+	PROC_OMIRR /* whether enabled or not */
 };
 
 enum pid_directory_inos {
@@ -359,6 +360,11 @@ extern struct inode_operations proc_fd_inode_operations;
 #if CONFIG_AP1000
 extern struct inode_operations proc_ringbuf_inode_operations;
 #endif
+extern struct inode_operations proc_omirr_inode_operations;
+
+/* Not sure whether this belongs here */
+int proc_arbitrary_lookup(struct inode * dir, const char * name,
+			  int len, struct inode ** result);
 #endif
 
 /*

@@ -6,7 +6,7 @@
  * Laboratory for Computer Science Research Computing Facility
  * Rutgers, The State University of New Jersey
  *
- * $Id: ufs_symlink.c,v 1.7 1997-01-26 07:14:29 davem Exp $
+ * $Id: ufs_symlink.c,v 1.8 1997-06-04 08:28:30 davem Exp $
  *
  */
 
@@ -30,10 +30,6 @@ ufs_readlink(struct inode * inode, char * buffer, int buflen)
 	               inode->i_ino, MAJOR(inode->i_dev), MINOR(inode->i_dev));
 	}
 
-	if (!S_ISLNK(inode->i_mode)) {
-		iput (inode);
-		return -EINVAL;
-	}
 	if (buflen > inode->i_sb->s_blocksize - 1)
 		buflen = inode->i_sb->s_blocksize - 1;
 	if (inode->i_blocks) {
@@ -89,7 +85,7 @@ ufs_follow_link(struct inode * dir, struct inode * inode,
 	*res_inode = NULL;
 	if (!dir) {
 	        dir = current->fs->root;
-	        dir->i_count++;
+	        atomic_inc(&dir->i_count);
 	}
 	if (!inode) {
 		iput (dir);

@@ -427,7 +427,7 @@ romfs_follow_link(struct inode *dir, struct inode *inode,
 	*res_inode = NULL;
 	if (!dir) {
 		dir = current->fs->root;
-		dir->i_count++;
+		atomic_inc(&dir->i_count);
 	}
 
 	if (!inode) {
@@ -638,7 +638,10 @@ static struct super_operations romfs_ops = {
 };
 
 static struct file_system_type romfs_fs_type = {
-	romfs_read_super, "romfs", 1, NULL
+	"romfs",
+	(FS_REQUIRES_DEV | FS_NO_DCACHE),	/* Can dcache be used? */
+	romfs_read_super,
+	NULL
 };
 
 __initfunc(int init_romfs_fs(void))

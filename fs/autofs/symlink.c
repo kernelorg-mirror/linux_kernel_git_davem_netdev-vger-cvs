@@ -23,7 +23,7 @@ static int autofs_follow_link(struct inode *dir, struct inode *inode,
 	*res_inode = NULL;
 	if (!dir) {
 		dir = current->fs->root;
-		dir->i_count++;
+		atomic_inc(&dir->i_count);
 	}
 	if (!inode) {
 		iput(dir);

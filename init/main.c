@@ -32,6 +32,7 @@
 #include <linux/slab.h>
 #include <linux/major.h>
 #include <linux/blk.h>
+#include <linux/nametrans.h>
 #include <linux/init.h>
 #ifdef CONFIG_ROOT_NFS
 #include <linux/nfs_fs.h>
@@ -555,6 +556,12 @@ __initfunc(static int checksetup(char *line))
 	/* ide driver needs the basic string, rather than pre-processed values */
 	if (!strncmp(line,"ide",3) || (!strncmp(line,"hd",2) && line[2] != '=')) {
 		ide_setup(line);
+		return 1;
+	}
+#endif
+#ifdef CONFIG_TRANS_NAMES
+	if(!strncmp(line,"nametrans=",10)) {
+		nametrans_setup(line+10);
 		return 1;
 	}
 #endif

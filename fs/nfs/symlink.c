@@ -56,7 +56,7 @@ static int nfs_follow_link(struct inode *dir, struct inode *inode,
 	*res_inode = NULL;
 	if (!dir) {
 		dir = current->fs->root;
-		dir->i_count++;
+		atomic_inc(&dir->i_count);
 	}
 	if (!inode) {
 		iput(dir);
@@ -103,10 +103,6 @@ static int nfs_readlink(struct inode *inode, char *buffer, int buflen)
 
 	dfprintk(VFS, "nfs: readlink(%x/%ld)\n", inode->i_dev, inode->i_ino);
 
-	if (!S_ISLNK(inode->i_mode)) {
-		iput(inode);
-		return -EINVAL;
-	}
 	if (buflen > NFS_MAXPATHLEN)
 		buflen = NFS_MAXPATHLEN;
 	error = nfs_proc_readlink(NFS_SERVER(inode), NFS_FH(inode), &mem,

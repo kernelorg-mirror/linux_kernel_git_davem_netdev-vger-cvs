@@ -57,7 +57,7 @@ affs_follow_link(struct inode *dir, struct inode *inode, int flag, int mode,
 	*res_inode = NULL;
 	if (!dir) {
 		dir = current->fs->root;
-		dir->i_count++;
+		atomic_inc(&dir->i_count);
 	}
 	if (!inode) {
 		iput(dir);
@@ -130,10 +130,6 @@ affs_readlink(struct inode *inode, char *buffer, int buflen)
 
 	pr_debug("AFFS: readlink(ino=%lu,buflen=%d)\n",inode->i_ino,buflen);
 
-	if (!S_ISLNK(inode->i_mode)) {
-		iput(inode);
-		return -EINVAL;
-	}
 	bh = affs_bread(inode->i_dev,inode->i_ino,AFFS_I2BSIZE(inode));
 	i  = 0;
 	j  = 0;

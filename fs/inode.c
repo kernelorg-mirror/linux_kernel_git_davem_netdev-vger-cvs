@@ -158,14 +158,15 @@ void clear_inode(struct inode *inode)
 	struct wait_queue *wait;
 
 	/* So we don't disappear. */
-	inode->i_count++;
+	atomic_inc(&inode->i_count);
 
 	truncate_inode_pages(inode, 0);
 	wait_on_inode(inode);
 	if(IS_WRITABLE(inode) && inode->i_sb && inode->i_sb->dq_op)
 		inode->i_sb->dq_op->drop(inode);
 
-	if(--inode->i_count > 0)
+	atomic_dec(&inode->i_count);
+	if(atomic_read(&inode->i_count) > 0)
 		remove_inuse(inode);
 	else
 		remove_free_inode(inode);
@@ -191,7 +192,7 @@ repeat:
 		struct inode *next = inode->i_next;
 		if(inode->i_dev != dev)
 			goto next;
-		if(inode->i_count || inode->i_dirt || inode->i_lock)
+		if(atomic_read(&inode->i_count) || inode->i_dirt || inode->i_lock)
 			return 0;
 		clear_inode(inode);
 	next:
@@ -213,10 +214,10 @@ int fs_may_umount(kdev_t dev, struct inode *iroot)
 	inode = free_inodes.head;
 repeat:
 	for(; inode; inode = inode->i_next) {
-		if(inode->i_dev != dev || !inode->i_count)
+		if(inode->i_dev != dev || !atomic_read(&inode->i_count))
 			continue;
 		if(inode == iroot &&
-		   (inode->i_count == (inode->i_mount == inode ? 2 : 1)))
+		   (atomic_read(&inode->i_count) == (inode->i_mount == inode ? 2 : 1)))
 			continue;
 		return 0;
 	}
@@ -409,15 +410,15 @@ void iput(struct inode *inode)
 	if(!inode)
 		return;
 	wait_on_inode(inode);
-	if(!inode->i_count) {
+	if(!atomic_read(&inode->i_count)) {
 		printk("VFS: Freeing free inode, tell DaveM\n");
 		return;
 	}
 	if(inode->i_pipe)
 		wake_up_interruptible(&PIPE_WAIT(*inode));
 we_slept:
-	if(inode->i_count > 1) {
-		inode->i_count--;
+	if(atomic_read(&inode->i_count) > 1) {
+		atomic_dec(&inode->i_count);
 	} else {
 		wake_up(&inode_wait);
 		if(inode->i_pipe) {
@@ -445,7 +446,7 @@ we_slept:
 			goto we_slept;
 		}
 		/* There is a serious race leading to here, watch out. */
-		if(--inode->i_count == 0) {
+		if(atomic_dec_and_test(&inode->i_count)) {
 			remove_inuse(inode);
 			put_inode_last(inode);	/* Place at end of LRU free queue */
 		}
@@ -531,7 +532,7 @@ repeat:
 	if(!inode)
 		goto pressure;
 got_it:
-	inode->i_count++;
+	atomic_inc(&inode->i_count);
 	truncate_inode_pages(inode, 0);
 	wait_on_inode(inode);
 	if(IS_WRITABLE(inode) && inode->i_sb && inode->i_sb->dq_op)
@@ -540,7 +541,7 @@ got_it:
 	remove_free_inode(inode);
 
 	memset(inode, 0, sizeof(*inode));
-	inode->i_count = 1;
+	atomic_set(&inode->i_count, 1);
 	inode->i_nlink = 1;
 	inode->i_version = ++event;
 	sema_init(&inode->i_sem, 1);
@@ -582,7 +583,7 @@ struct inode *get_pipe_inode(void)
 		} else {
 			PIPE_BASE(*inode) = (char *) page;
 			inode->i_op = &pipe_inode_operations;
-			inode->i_count = 2;
+			atomic_set(&inode->i_count, 2);
 			PIPE_WAIT(*inode) = NULL;
 			PIPE_START(*inode) = PIPE_LEN(*inode) = 0;
 			PIPE_RD_OPENERS(*inode) = PIPE_WR_OPENERS(*inode) = 0;
@@ -623,14 +624,15 @@ we_slept:
 		hash_inode(inode);
 		read_inode(inode);
 	} else {
-		if(!inode->i_count++) {
+		atomic_inc(&inode->i_count);
+		if(atomic_read(&inode->i_count) == 1) {
 			remove_free_inode(inode);
 			put_inuse(inode);
 		}
 		wait_on_inode(inode);
-		if(crossmntp && inode->i_mount) {
+		while(crossmntp && inode->i_mount) {
 			struct inode *mp = inode->i_mount;
-			mp->i_count++;
+			atomic_inc(&mp->i_count);
 			iput(inode);
 			wait_on_inode(inode = mp);
 		}

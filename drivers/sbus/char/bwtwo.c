@@ -1,4 +1,4 @@
-/* $Id: bwtwo.c,v 1.15 1997-05-31 20:35:17 davem Exp $
+/* $Id: bwtwo.c,v 1.16 1997-06-04 08:27:26 davem Exp $
  * bwtwo.c: bwtwo console driver
  *
  * Copyright (C) 1996 Miguel de Icaza (miguel@nuclecu.unam.mx)
@@ -93,7 +93,7 @@ bwtwo_mmap (struct inode *inode, struct file *file, struct vm_area_struct *vma,
 				 vma->vm_page_prot, fb->space);
 	if (r) return -EAGAIN;
 	vma->vm_inode = inode;
-	inode->i_count++;
+	atomic_inc(&inode->i_count);
 	return 0;
 }
 

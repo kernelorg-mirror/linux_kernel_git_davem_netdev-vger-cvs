@@ -62,7 +62,7 @@ static int ext2_follow_link(struct inode * dir, struct inode * inode,
 	*res_inode = NULL;
 	if (!dir) {
 		dir = current->fs->root;
-		dir->i_count++;
+		atomic_inc(&dir->i_count);
 	}
 	if (!inode) {
 		iput (dir);
@@ -106,16 +106,14 @@ static int ext2_readlink (struct inode * inode, char * buffer, int buflen)
 	char * link;
 	int i, err;
 
-	if (!S_ISLNK(inode->i_mode)) {
-		iput (inode);
-		return -EINVAL;
-	}
 	if (buflen > inode->i_sb->s_blocksize - 1)
 		buflen = inode->i_sb->s_blocksize - 1;
 	if (inode->i_blocks) {
 		bh = ext2_bread (inode, 0, 0, &err);
 		if (!bh) {
 			iput (inode);
+			if(err < 0) /* indicate type of error */
+				return err;
 			return 0;
 		}
 		link = bh->b_data;

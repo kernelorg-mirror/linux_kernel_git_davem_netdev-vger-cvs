@@ -1,4 +1,4 @@
-/* $Id: cgthree.c,v 1.20 1997-05-31 20:35:23 davem Exp $
+/* $Id: cgthree.c,v 1.21 1997-06-04 08:27:29 davem Exp $
  * cgtree.c: cg3 frame buffer driver
  *
  * Copyright (C) 1996 Miguel de Icaza (miguel@nuclecu.unam.mx)
@@ -132,7 +132,7 @@ cg3_mmap (struct inode *inode, struct file *file, struct vm_area_struct *vma,
 		page += map_size;
 	}
         vma->vm_inode = inode;
-        inode->i_count++;
+        atomic_inc(&inode->i_count);
         return 0;
 }
 

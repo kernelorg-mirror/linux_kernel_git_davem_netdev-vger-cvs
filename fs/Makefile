@@ -10,19 +10,35 @@
 L_TARGET := filesystems.a
 L_OBJS    = $(join $(SUB_DIRS),$(SUB_DIRS:%=/%.o))
 O_TARGET := fs.o
-O_OBJS    = open.o read_write.o inode.o devices.o file_table.o buffer.o \
+O_OBJS    = open.o read_write.o devices.o file_table.o buffer.o \
 		super.o  block_dev.o stat.o exec.o pipe.o namei.o fcntl.o \
 		ioctl.o readdir.o select.o fifo.o locks.o filesystems.o \
-		dcache.o $(BINFMTS) 
+		$(BINFMTS) 
 
 MOD_LIST_NAME := FS_MODULES
 ALL_SUB_DIRS = minix ext2 fat msdos vfat proc isofs nfs umsdos \
 		hpfs sysv smbfs ncpfs ufs affs romfs autofs lockd nfsd
 
+ifeq ($(CONFIG_NEW_INODE),y)
+O_OBJS += ninode.o attr.o
+else
+O_OBJS += inode.o
+endif
+
+ifeq ($(CONFIG_NEW_DCACHE),y)
+O_OBJS += dummy.o ndcache.o
+else
+O_OBJS += dcache.o
+endif
+
 ifeq ($(CONFIG_QUOTA),y)
 O_OBJS += dquot.o
 else
 O_OBJS += noquot.o
+endif
+
+ifeq ($(CONFIG_TRANS_NAMES),y)
+O_OBJS += nametrans.o
 endif
 
 ifeq ($(CONFIG_MINIX_FS),y)

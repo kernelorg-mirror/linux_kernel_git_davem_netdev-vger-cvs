@@ -64,7 +64,7 @@ static int UMSDOS_follow_link(
 		}else{
 			if (!dir) {
 				dir = current->fs[1].root;
-				dir->i_count++;
+				atomic_inc(&dir->i_count);
 			}
 			if (!inode){
 				PRINTK (("symlink: inode = NULL\n"));
@@ -101,10 +101,9 @@ static int UMSDOS_follow_link(
 
 static int UMSDOS_readlink(struct inode * inode, char * buffer, int buflen)
 {
-	int ret = -EINVAL;
-	if (S_ISLNK(inode->i_mode)) {
-		ret = umsdos_readlink_x (inode,buffer,fat_file_read,buflen);
-	}
+	int ret;
+
+	ret = umsdos_readlink_x (inode,buffer,fat_file_read,buflen);
 	PRINTK (("readlink %d %x bufsiz %d\n",ret,inode->i_mode,buflen));
 	iput(inode);
 	return ret;

@@ -142,9 +142,12 @@ EXPORT_SYMBOL(getname);
 EXPORT_SYMBOL(putname);
 EXPORT_SYMBOL(__fput);
 EXPORT_SYMBOL(__iget);
+#ifdef CONFIG_NEW_INODE
+EXPORT_SYMBOL(_iput);
+#else
 EXPORT_SYMBOL(iput);
+#endif
 EXPORT_SYMBOL(namei);
-EXPORT_SYMBOL(lnamei);
 EXPORT_SYMBOL(open_namei);
 EXPORT_SYMBOL(sys_close);
 EXPORT_SYMBOL(close_fp);
@@ -245,6 +248,7 @@ EXPORT_SYMBOL(sysctl_string);
 EXPORT_SYMBOL(sysctl_intvec);
 EXPORT_SYMBOL(proc_dostring);
 EXPORT_SYMBOL(proc_dointvec);
+EXPORT_SYMBOL(proc_dointvec_jiffies);
 EXPORT_SYMBOL(proc_dointvec_minmax);
 
 /* interrupt handling */
@@ -338,11 +342,19 @@ EXPORT_SYMBOL(read_exec);
 EXPORT_SYMBOL(si_meminfo);
 
 /* Added to make file system as module */
+#ifdef CONFIG_NEW_INODE
+EXPORT_SYMBOL(_inode_wake_up);
+EXPORT_SYMBOL(get_super);
+#endif
 EXPORT_SYMBOL(set_writetime);
 EXPORT_SYMBOL(sys_tz);
 EXPORT_SYMBOL(__wait_on_super);
 EXPORT_SYMBOL(file_fsync);
+#ifdef CONFIG_NEW_INODE
+EXPORT_SYMBOL(_clear_inode);
+#else
 EXPORT_SYMBOL(clear_inode);
+#endif
 EXPORT_SYMBOL(refile_buffer);
 EXPORT_SYMBOL(nr_async_pages);
 EXPORT_SYMBOL(___strtok);
@@ -353,7 +365,11 @@ EXPORT_SYMBOL(chrdev_inode_operations);
 EXPORT_SYMBOL(blkdev_inode_operations);
 EXPORT_SYMBOL(read_ahead);
 EXPORT_SYMBOL(get_hash_table);
+#ifdef CONFIG_NEW_INODE
+EXPORT_SYMBOL(_get_empty_inode);
+#else
 EXPORT_SYMBOL(get_empty_inode);
+#endif
 EXPORT_SYMBOL(insert_inode_hash);
 EXPORT_SYMBOL(event);
 EXPORT_SYMBOL(__down);

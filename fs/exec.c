@@ -154,7 +154,7 @@ int open_inode(struct inode * inode, int mode)
 			}
 		}
 		current->files->fd[fd] = f;
-		inode->i_count++;
+		atomic_inc(&inode->i_count);
 	}
 	return fd;
 }

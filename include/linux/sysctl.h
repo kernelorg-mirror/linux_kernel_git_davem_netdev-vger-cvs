@@ -68,6 +68,8 @@ enum
 	KERN_SPARC_REBOOT,	/* reboot command on Sparc */
 	KERN_CTLALTDEL,		/* int: allow ctl-alt-del to reboot */
 	KERN_PRINTK,            /* sturct: control printk logging parameters */
+	KERN_NAMETRANS,		/* Name translation */
+	KERN_STATINODE
 };
 
 

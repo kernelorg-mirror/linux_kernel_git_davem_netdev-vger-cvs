@@ -1,4 +1,4 @@
-/* $Id: namei.h,v 1.3 1997-01-26 23:36:36 davem Exp $
+/* $Id: namei.h,v 1.4 1997-06-04 08:28:41 davem Exp $
  * linux/include/asm-sparc/namei.h
  *
  * Routines to handle famous /usr/gnemul/s*.
@@ -11,6 +11,10 @@
 #define SPARC_BSD_EMUL "usr/gnemul/sunos/"
 #define SPARC_SOL_EMUL "usr/gnemul/solaris/"
 
+/* XXX All must be fixed for new vfs... -DaveM */
+#if 1
+#define translate_namei(pathname, base, follow_links, res_inode) do { } while(0)
+#else
 #define translate_namei(pathname, base, follow_links, res_inode) ({					\
 	if ((current->personality & (PER_BSD|PER_SVR4)) && !base && *pathname == '/') {			\
 		struct inode *emul_ino;									\
@@ -19,18 +23,22 @@
 													\
 		while (*pathname == '/')								\
 			pathname++;									\
-		current->fs->root->i_count++;								\
-		if (dir_namei (current->personality & PER_BSD ? SPARC_BSD_EMUL : SPARC_SOL_EMUL, 	\
-				&namelen, &name, current->fs->root, &emul_ino) >= 0 && emul_ino) {	\
+		atomic_inc(&current->fs->root->i_count);						\
+		if (__namei (NAM_FOLLOW_LINK, current->personality & PER_BSD ? SPARC_BSD_EMUL : SPARC_SOL_EMUL, 	\
+				current->fs->root, &namelen, &name, &emul_ino) >= 0 && emul_ino) {	\
 			*res_inode = NULL;								\
 			if (_namei (pathname, emul_ino, follow_links, res_inode) >= 0 && *res_inode) 	\
 				return 0;								\
 		}											\
 		base = current->fs->root;								\
-		base->i_count++;									\
+		atomic_inc(&base->i_count);								\
 	}												\
 })
+#endif
 
+#if 1
+#define translate_open_namei(pathname, flag, mode, res_inode, base) do { } while(0)
+#else
 #define translate_open_namei(pathname, flag, mode, res_inode, base) ({					\
 	if ((current->personality & (PER_BSD|PER_SVR4)) && !base && *pathname == '/') {			\
 		struct inode *emul_ino;									\
@@ -39,7 +47,7 @@
 													\
 		while (*pathname == '/')								\
 			pathname++;									\
-		current->fs->root->i_count++;								\
+		atomic_inc(&current->fs->root->i_count);						\
 		if (dir_namei (current->personality & PER_BSD ? SPARC_BSD_EMUL : SPARC_SOL_EMUL, 	\
 				&namelen, &name, current->fs->root, &emul_ino) >= 0 && emul_ino) {	\
 			*res_inode = NULL;								\
@@ -47,8 +55,9 @@
 				return 0;								\
 		}											\
 		base = current->fs->root;								\
-		base->i_count++;									\
+		atomic_inc(&base->i_count);								\
 	}												\
 })
+#endif
 
 #endif /* __SPARC_NAMEI_H */

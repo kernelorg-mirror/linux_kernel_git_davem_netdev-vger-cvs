@@ -61,7 +61,11 @@ struct inode_operations proc_link_inode_operations = {
 	NULL			/* permission */
 };
 
-
+/* [Feb-1997 T. Schoebel-Theuer] This is no longer called from the
+ * VFS, but only from proc_readlink(). All the functionality
+ * should the moved there (without using temporary inodes any more)
+ * and then it could be eliminated.
+ */
 static int proc_follow_link(struct inode * dir, struct inode * inode,
 	int flag, int mode, struct inode ** res_inode)
 {
@@ -130,9 +134,39 @@ static int proc_follow_link(struct inode * dir, struct inode * inode,
 	if (!new_inode)
 		return -ENOENT;
 	*res_inode = new_inode;
-	new_inode->i_count++;
+	atomic_inc(&new_inode->i_count);
 	return 0;
 }
+
+#ifdef CONFIG_NEW_DCACHE
+static int proc_readlink(struct inode * inode, char * buffer, int buflen)
+{
+	int error = proc_follow_link(NULL, inode, 0, 0, &inode);
+	if (error)
+		return error;
+	if (!inode)
+		return -EIO;
+	/* This will return *one* of the alias names (which is not quite
+	 * correct). I have to rethink the problem, so this is only a
+	 * quick hack...
+	 */
+	if(inode->i_dentry) {
+		char * tmp = (char*)__get_free_page(GFP_KERNEL);
+		int len = d_path(inode->i_dentry, current->fs->root, tmp);
+		int min = buflen<PAGE_SIZE ? buflen : PAGE_SIZE;
+		if(len <= min)
+			min = len+1;
+		copy_to_user(buffer, tmp, min);
+		free_page((unsigned long)tmp);
+		error = len;
+	} else {
+		error= -ENOENT;
+	}
+	iput(inode);
+	return error;
+}
+
+#else
 
 static int proc_readlink(struct inode * inode, char * buffer, int buflen)
 {
@@ -140,10 +174,6 @@ static int proc_readlink(struct inode * inode, char * buffer, int buflen)
 	unsigned int dev,ino;
 	char buf[64];
 
-	if (!S_ISLNK(inode->i_mode)) {
-		iput(inode);
-		return -EINVAL;
-	}
 	i = proc_follow_link(NULL, inode, 0, 0, &inode);
 	if (i)
 		return i;
@@ -160,3 +190,5 @@ static int proc_readlink(struct inode * inode, char * buffer, int buflen)
 		put_user(buf[i++],buffer++);
 	return i;
 }
+
+#endif

@@ -1,4 +1,4 @@
-/* $Id: tcx.c,v 1.14 1997-05-31 20:35:27 davem Exp $
+/* $Id: tcx.c,v 1.15 1997-06-04 08:27:32 davem Exp $
  * tcx.c: SUNW,tcx 24/8bit frame buffer driver
  *
  * Copyright (C) 1996 Jakub Jelinek (jj@sunsite.mff.cuni.cz)
@@ -172,7 +172,7 @@ tcx_mmap (struct inode *inode, struct file *file, struct vm_area_struct *vma,
 		page += map_size;
 	}
         vma->vm_inode = inode;
-        inode->i_count++;
+        atomic_inc(&inode->i_count);
         return 0;
 }
 
