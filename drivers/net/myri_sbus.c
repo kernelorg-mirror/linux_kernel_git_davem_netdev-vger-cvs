@@ -721,27 +721,44 @@ static int myri_rebuild_header(void *buff, struct device *dev, unsigned long dst
 #endif	
 }
 
-/* Upper level calls this function to bind hardware header cache entry.
- * If the call is successful, then corresponding Address Resolution Protocol
- * (maybe, not ARP) takes responsibility for updating cache content.
- */
-void myri_header_cache_bind(struct hh_cache ** hhp, struct device *dev,
-			    unsigned short htype, __u32 daddr)
+int myri_header_cache(struct dst_entry *dst, struct dst_entry *neigh,
+		       struct hh_cache *hh)
 {
-	struct hh_cache *hh;
+	unsigned short type = hh->hh_type;
+	unsigned char *pad = (unsigned char *)hh->hh_data;
+	struct ethhdr *eth = (struct ethhdr *)(pad + MYRI_PAD_LEN);
+	struct device *dev = dst->dev;
 
-	if (htype != ETH_P_IP) {
-		printk(KERN_DEBUG "eth_header_cache_bind: %04x cache is not "
-		       "implemented\n", htype);
-		return;
+	if (type == ETH_P_802_3)
+		return -1;
+
+	/* Refill MyriNet padding identifiers, this is just being anal. */
+	pad[0] = MYRI_PAD_LEN;
+	pad[1] = 0xab;
+
+	eth->h_proto = htons(type);
+
+	memcpy(eth->h_source, dev->dev_addr, dev->addr_len);
+
+	if (dev->flags & IFF_LOOPBACK) {
+		memset(eth->h_dest, 0, dev->addr_len);
+		hh->hh_uptodate = 1;
+		return 0;
 	}
-	if (arp_bind_cache(hhp, dev, htype, daddr))
-		return;
-	if ((hh=*hhp) != NULL) {
-		memcpy(hh->hh_data+8, dev->dev_addr, ETH_ALEN);
-		hh->hh_data[14] = htype>>8;
-		hh->hh_data[15] = htype&0xFF;
+
+	if (type != ETH_P_IP) {
+		printk(KERN_DEBUG "%s: unable to resolve type %X addresses.\n",
+			dev->name, (int)eth->h_proto);
+		hh->hh_uptodate = 0;
+		return 0;
 	}
+
+#ifdef CONFIG_INET
+	hh->hh_uptodate = arp_find_1(eth->h_dest, dst, neigh);
+#else
+	hh->hh_uptodate = 0;
+#endif
+	return 0;
 }
 
 /* Called by Address Resolution module to notify changes in address. */
@@ -1050,7 +1067,7 @@ static int myri_ether_init(struct device *dev, struct linux_sbus_device *sdev, i
 	dev->hard_header	= myri_header;
 	dev->rebuild_header	= myri_rebuild_header;
 	dev->hard_header_len	= (ETH_HLEN + MYRI_PAD_LEN);
-	dev->header_cache_bind 	= myri_header_cache_bind;
+	dev->hard_header_cache 	= myri_header_cache;
 	dev->header_cache_update= myri_header_cache_update;
 
 	/* Load code onto the LANai. */
