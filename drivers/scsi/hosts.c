@@ -16,19 +16,13 @@
  *  hosts currently present in the system.
  */
 
-#ifdef MODULE
 /*
  * Don't import our own symbols, as this would severely mess up our
  * symbol tables.
  */
 #define _SCSI_SYMS_VER_
-#include <linux/autoconf.h>
+#define __NO_VERSION__
 #include <linux/module.h>
-#include <linux/version.h>
-#else
-#define MOD_INC_USE_COUNT
-#define MOD_DEC_USE_COUNT
-#endif
 
 #include <linux/config.h>
 #include <linux/blk.h>
@@ -136,7 +130,7 @@
 #endif
 
 /*
-static const char RCSid[] = "$Header: /vger/u4/cvs/linux/drivers/scsi/hosts.c,v 1.2 1995/10/29 00:53:11 davem Exp $";
+static const char RCSid[] = "$Header: /usr/src/linux/kernel/blk_drv/scsi/RCS/hosts.c,v 1.3 1993/09/24 12:21:00 drew Exp drew $";
 */
 
 /*

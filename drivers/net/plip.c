@@ -1,4 +1,4 @@
-/* $Id: plip.c,v 1.1.1.1 1995/10/27 00:45:48 davem Exp $ */
+/* $Id: plip.c,v 1.2 1995/11/10 23:10:09 davem Exp $ */
 /* PLIP: A parallel port "network" driver for Linux. */
 /* This driver is for parallel port with 5-bit cable (LapLink (R) cable). */
 /*
@@ -1138,6 +1138,6 @@ cleanup_module(void)
 
 /*
  * Local variables:
- * compile-command: "gcc -DMODULE -DCONFIG_MODVERSIONS -D__KERNEL__ -Wall -Wstrict-prototypes -O2 -g -fomit-frame-pointer -pipe -m486 -c plip.c"
+ * compile-command: "gcc -DMODULE -DMODVERSIONS -D__KERNEL__ -Wall -Wstrict-prototypes -O2 -g -fomit-frame-pointer -pipe -m486 -c plip.c"
  * End:
  */
