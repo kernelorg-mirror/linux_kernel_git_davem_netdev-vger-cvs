@@ -46,20 +46,20 @@
 #define	ENOPROTOOPT	42	/* Protocol not available */
 #define	EPROTONOSUPPORT	43	/* Protocol not supported */
 #define	ESOCKTNOSUPPORT	44	/* Socket type not supported */
-#define	EOPNOTSUPP	45	/* Operation not supported on transport endpoint */
+#define	EOPNOTSUPP	45	/* Op not supported on transport endpoint */
 #define	EPFNOSUPPORT	46	/* Protocol family not supported */
 #define	EAFNOSUPPORT	47	/* Address family not supported by protocol */
 #define	EADDRINUSE	48	/* Address already in use */
 #define	EADDRNOTAVAIL	49	/* Cannot assign requested address */
 #define	ENETDOWN	50	/* Network is down */
 #define	ENETUNREACH	51	/* Network is unreachable */
-#define	ENETRESET	52	/* Network dropped connection because of reset */
+#define	ENETRESET	52	/* Net dropped connection because of reset */
 #define	ECONNABORTED	53	/* Software caused connection abort */
 #define	ECONNRESET	54	/* Connection reset by peer */
 #define	ENOBUFS		55	/* No buffer space available */
 #define	EISCONN		56	/* Transport endpoint is already connected */
 #define	ENOTCONN	57	/* Transport endpoint is not connected */
-#define	ESHUTDOWN	58	/* Cannot send after transport endpoint shutdown */
+#define	ESHUTDOWN	58	/* No send after transport endpoint shutdown */
 #define	ETOOMANYREFS	59	/* Too many references: cannot splice */
 #define	ETIMEDOUT	60	/* Connection timed out */
 #define	ECONNREFUSED	61	/* Connection refused */
@@ -82,7 +82,7 @@
 #define	EDEADLK		78	/* Resource deadlock would occur */
 #define	ENOLCK		79	/* No record locks available */
 #define	ENONET		80	/* Machine is not on the network */
-#define ERREMOTE        81      /* XXX SunOS RFS: Too many lvls of remote in path XXX */
+#define ERREMOTE        81      /* SunOS: Too many lvls of remote in path */
 #define	ENOLINK		82	/* Link has been severed */
 #define	EADV		83	/* Advertise error */
 #define	ESRMNT		84	/* Srmount error */
@@ -119,14 +119,14 @@
 #define	ENOPKG		113	/* Package not installed */
 #define	ELIBACC		114	/* Can not access a needed shared library */
 #define	ENOTUNIQ	115	/* Name not unique on network */
-#define	ERESTART	116	/* Interrupted system call should be restarted */
+#define	ERESTART	116	/* Interrupted syscall should be restarted */
 #define	EUCLEAN		117	/* Structure needs cleaning */
 #define	ENOTNAM		118	/* Not a XENIX named type file */
 #define	ENAVAIL		119	/* No XENIX semaphores available */
 #define	EISNAM		120	/* Is a named type file */
 #define	EREMOTEIO	121	/* Remote I/O error */
 #define	EILSEQ		122	/* Illegal byte sequence */
-#define	ELIBMAX		123	/* Attempting to link in too many shared libraries */
+#define	ELIBMAX		123	/* Atmpt to link in too many shared libs */
 #define	ELIBSCN		124	/* .lib section in a.out corrupted */
 
 #endif

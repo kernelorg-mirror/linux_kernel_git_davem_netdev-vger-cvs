@@ -14,7 +14,7 @@
 #define C_LABEL_PREFIX
 #endif
 
-#define CONCAT1(a, b) CONCAT2(a, b)
+#define CONCAT(a, b) CONCAT2(a, b)
 #define CONCAT2(a, b) a##b
 
-#define C_LABEL(name) CONCAT1(C_LABEL_PREFIX, name)
+#define C_LABEL(name) CONCAT(C_LABEL_PREFIX, name)

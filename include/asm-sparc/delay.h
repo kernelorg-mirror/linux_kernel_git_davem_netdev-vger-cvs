@@ -1,12 +1,10 @@
+/* delay.h: Linux delay routines on the Sparc.
+ *
+ * Copyright (C) 1994 David S. Miller (davem@caip.rutgers.edu).
+ */
+
 #ifndef __SPARC_DELAY_H
 #define __SPARC_DELAY_H
-
-/*
- * Copyright (C) 1994 David S. Miller (davem@caip.rutgers.edu).
- *
- * Delay quick inlined code using 'loops_per_second' which is
- * calculated in calibrate_delay() in main.c (ie. BogoMIPS :-)
- */
 
 extern __inline__ void __delay(unsigned long loops)
 {
@@ -17,11 +15,10 @@ extern __inline__ void __delay(unsigned long loops)
 			     "0" (loops));
 }
 
-/* udelay(usecs) is used for very short delays up to 1 millisecond. */
-/* On the Sparc (both sun4c and sun4m) we have a free running usec counter
- * available thats already running.
+/* udelay(usecs) is used for very short delays up to 1 millisecond. On
+ * the Sparc (both sun4c and sun4m) we have a free running usec counter
+ * available to us already.
  */
-
 extern volatile unsigned int *master_l10_counter;
 
 extern __inline__ void udelay(unsigned int usecs)
@@ -37,7 +34,8 @@ extern __inline__ void udelay(unsigned int usecs)
 }
 
 /* calibrate_delay() wants this... */
-extern __inline__ unsigned long muldiv(unsigned long a, unsigned long b, unsigned long c)
+extern __inline__ unsigned long muldiv(unsigned long a, unsigned long b,
+				       unsigned long c)
 {
 	return (a*b)/c;
 }

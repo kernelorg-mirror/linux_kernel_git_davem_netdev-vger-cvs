@@ -51,8 +51,8 @@ enum dvma_rev {
 /* Linux DMA information structure, filled during probe. */
 struct Linux_SBus_DMA {
 	struct Linux_SBus_DMA *next;
-	struct linux_sbus_device *SBus_dev;   /* pointer to sbus device struct */
-	struct sparc_dma_registers *regs;     /* Pointer to DMA regs in IO space */
+	struct linux_sbus_device *SBus_dev;
+	struct sparc_dma_registers *regs;
 
 	/* Status, misc info */
 	int node;                /* Prom node for this DMA device */
@@ -87,17 +87,17 @@ extern unsigned long dvma_init(struct linux_sbus *, unsigned long);
 #define DMA_VERS2        0xa0000000        /* DMA rev 2 */
 #define DMA_VERSPLUS     0x90000000        /* DMA rev 1 PLUS */
 
-#define DMA_HNDL_INTR    0x00000001        /* An interrupt needs to be handled */
-#define DMA_HNDL_ERROR   0x00000002        /* We need to take care of an error */
+#define DMA_HNDL_INTR    0x00000001        /* An IRQ needs to be handled */
+#define DMA_HNDL_ERROR   0x00000002        /* We need to take an error */
 #define DMA_FIFO_ISDRAIN 0x0000000c        /* The DMA FIFO is draining */
 #define DMA_INT_ENAB     0x00000010        /* Turn on interrupts */
 #define DMA_FIFO_INV     0x00000020        /* Invalidate the FIFO */
 #define DMA_ACC_SZ_ERR   0x00000040        /* The access size was bad */
 #define DMA_FIFO_STDRAIN 0x00000040        /* DMA_VERS1 Drain the FIFO */
 #define DMA_RST_SCSI     0x00000080        /* Reset the SCSI controller */
-#define DMA_ST_WRITE     0x00000100        /* If set, write from device to memory */
+#define DMA_ST_WRITE     0x00000100        /* write from device to memory */
 #define DMA_ENABLE       0x00000200        /* Fire up DMA, handle requests */
-#define DMA_PEND_READ    0x00000400        /* DMA_VERS1/0/PLUS Read is pending */
+#define DMA_PEND_READ    0x00000400        /* DMA_VERS1/0/PLUS Pendind Read */
 #define DMA_BCNT_ENAB    0x00002000        /* If on, use the byte counter */
 #define DMA_TERM_CNTR    0x00004000        /* Terminal counter */
 #define DMA_CSR_DISAB    0x00010000        /* No FIFO drains during csr */
@@ -105,10 +105,10 @@ extern unsigned long dvma_init(struct linux_sbus *, unsigned long);
 #define DMA_ADD_ENABLE   0x00040000        /* Special ESC DVMA optimization */
 #define DMA_BRST_SZ      0x000c0000        /* SBUS transfer r/w burst size */
 #define DMA_ADDR_DISAB   0x00100000        /* No FIFO drains during addr */
-#define DMA_2CLKS        0x00200000        /* Each transfer equals 2 clock ticks */
-#define DMA_3CLKS        0x00400000        /* Each transfer equals 3 clock ticks */
-#define DMA_CNTR_DISAB   0x00800000        /* No intr's when DMA_TERM_CNTR is set */
-#define DMA_AUTO_NADDR   0x01000000        /* Use "auto next address" feature */
+#define DMA_2CLKS        0x00200000        /* Each transfer = 2 clock ticks */
+#define DMA_3CLKS        0x00400000        /* Each transfer = 3 clock ticks */
+#define DMA_CNTR_DISAB   0x00800000        /* No IRQ when DMA_TERM_CNTR set */
+#define DMA_AUTO_NADDR   0x01000000        /* Use "auto nxt addr" feature */
 #define DMA_SCSI_ON      0x02000000        /* Enable SCSI dma */
 #define DMA_LOADED_ADDR  0x04000000        /* Address has been loaded */
 #define DMA_LOADED_NADDR 0x08000000        /* Next address has been loaded */
@@ -124,7 +124,7 @@ extern unsigned long dvma_init(struct linux_sbus *, unsigned long);
 #define DMA_BURSTBITS    0x7f
 
 /* Determine highest possible final transfer address given a base */
-#define DMA_MAXEND(addr) (0x01000000UL - (((unsigned long) (addr))&0x00ffffffUL))
+#define DMA_MAXEND(addr) (0x01000000UL-(((unsigned long)(addr))&0x00ffffffUL))
 
 /* Yes, I hack a lot of elisp in my spare time... */
 #define DMA_ERROR_P(regs)  ((((regs)->cond_reg) & DMA_HNDL_ERROR))
@@ -136,9 +136,9 @@ extern unsigned long dvma_init(struct linux_sbus *, unsigned long);
 #define DMA_PUNTFIFO(regs) ((((regs)->cond_reg) |= DMA_FIFO_INV))
 #define DMA_SETSTART(regs, addr)  ((((regs)->st_addr) = (char *) addr))
 #define DMA_BEGINDMA_W(regs) \
-                    ((((regs)->cond_reg |= (DMA_ST_WRITE|DMA_ENABLE|DMA_INT_ENAB))))
+        ((((regs)->cond_reg |= (DMA_ST_WRITE|DMA_ENABLE|DMA_INT_ENAB))))
 #define DMA_BEGINDMA_R(regs) \
-                    ((((regs)->cond_reg |= ((DMA_ENABLE|DMA_INT_ENAB)&(~DMA_ST_WRITE)))))
+        ((((regs)->cond_reg |= ((DMA_ENABLE|DMA_INT_ENAB)&(~DMA_ST_WRITE)))))
 
 /* For certain DMA chips, we need to disable ints upon irq entry
  * and turn them back on when we are done.  So in any ESP interrupt
