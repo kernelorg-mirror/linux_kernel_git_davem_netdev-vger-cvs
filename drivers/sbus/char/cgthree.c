@@ -1,4 +1,4 @@
-/* $Id: cgthree.c,v 1.4 1996-08-07 19:16:16 ecd Exp $
+/* $Id: cgthree.c,v 1.5 1996-08-08 00:03:52 ecd Exp $
  * cgtree.c: cg3 frame buffer driver
  *
  * Copyright (C) 1996 Miguel de Icaza (miguel@nuclecu.unam.mx)

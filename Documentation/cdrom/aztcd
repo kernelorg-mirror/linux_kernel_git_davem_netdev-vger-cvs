@@ -1,4 +1,4 @@
-$Id: README.aztcd,v 2.50 1996/05/16 18:31:22 root Exp root $
+$Id: aztcd,v 1.8 1996/05/20 05:55:04 davem Exp $
           Readme-File /usr/src/Documentation/cdrom/aztcd
            			for 
 	     AZTECH CD-ROM CDA268-01A, ORCHID CD-3110,
@@ -351,7 +351,7 @@ If this still does not help,
      aztGetQChannelInfo()   repeated several times
      aztGetToc()
      aztGetQChannelInfo()   repeated several times
-     a list of track informations
+     a list of track information
      do_aztcd_request()  }  
      azt_transfer()    } repeated several times
      azt_poll          }

@@ -1,4 +1,4 @@
-/* $Id: aha1542.c,v 1.5 1996/04/16 08:08:54 davem Exp $
+/* $Id: aha1542.c,v 1.6 1996/05/10 19:47:32 davem Exp $
  *  linux/kernel/aha1542.c
  *
  *  Copyright (C) 1992  Tommy Thorn
@@ -48,7 +48,7 @@ struct proc_dir_entry proc_scsi_aha1542 = {
 #define DEB(x)
 #endif
 /*
-static const char RCSid[] = "$Header: /vger/u4/cvs/linux/drivers/scsi/aha1542.c,v 1.5 1996/04/16 08:08:54 davem Exp $";
+static const char RCSid[] = "$Header: /vger/u4/cvs/linux/drivers/scsi/aha1542.c,v 1.6 1996/05/10 19:47:32 davem Exp $";
 */
 
 /* The adaptec can be configured for quite a number of addresses, but
@@ -1002,6 +1002,7 @@ int aha1542_detect(Scsi_Host_Template * tpnt)
 		    cli();
 		    if (request_irq(irq_level,aha1542_intr_handle, 0, "aha1542", NULL)) {
 			    printk("Unable to allocate IRQ for adaptec controller.\n");
+			    restore_flags(flags);
 			    goto unregister;
 		    }
 		    
@@ -1009,6 +1010,7 @@ int aha1542_detect(Scsi_Host_Template * tpnt)
 			    if (request_dma(dma_chan,"aha1542")) {
 				    printk("Unable to allocate DMA channel for Adaptec.\n");
 				    free_irq(irq_level, NULL);
+				    restore_flags(flags);
 				    goto unregister;
 			    }
 			    

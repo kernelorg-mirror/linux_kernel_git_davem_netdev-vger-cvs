@@ -1,4 +1,4 @@
-/* $Id: elf.h,v 1.4 1996-05-29 13:42:46 ecd Exp $ */
+/* $Id: elf.h,v 1.5 1996-08-08 00:06:13 ecd Exp $ */
 #ifndef __ASMSPARC_ELF_H
 #define __ASMSPARC_ELF_H
 
@@ -15,7 +15,20 @@ typedef elf_greg_t elf_gregset_t[ELF_NGREG];
 
 typedef unsigned long elf_fpregset_t;
 
+/*
+ * This is used to ensure we don't load something for the wrong architecture.
+ */
 #define elf_check_arch(x) ((x) == EM_SPARC)
-#define ELF_ARCH EM_SPARC
+
+/*
+ * These are used to set parameters in the core dumps.
+ */
+#define ELF_ARCH	EM_SPARC
+#define ELF_CLASS	ELFCLASS32
+#define ELF_DATA	ELFDATA2MSB;
+
+#define USE_ELF_CORE_DUMP
+#define ELF_EXEC_PAGESIZE	4096
+
 
 #endif /* !(__ASMSPARC_ELF_H) */

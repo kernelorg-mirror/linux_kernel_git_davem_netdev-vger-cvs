@@ -1,4 +1,4 @@
-/*  $Id: setup.c,v 1.66 1996-08-07 20:47:51 ecd Exp $
+/*  $Id: setup.c,v 1.67 1996-08-08 00:02:01 ecd Exp $
  *  linux/arch/sparc/kernel/setup.c
  *
  *  Copyright (C) 1995  David S. Miller (davem@caip.rutgers.edu)

@@ -1,4 +1,4 @@
-/* $Id: cgsix.c,v 1.11 1996-08-07 20:22:29 ecd Exp $
+/* $Id: cgsix.c,v 1.12 1996-08-08 00:03:50 ecd Exp $
  * cgsix.c: cgsix frame buffer driver
  *
  * Copyright (C) 1996 Miguel de Icaza (miguel@nuclecu.unam.mx)

@@ -1,4 +1,4 @@
-/* $Id: sun4c.c,v 1.105 1996-08-07 20:35:17 ecd Exp $
+/* $Id: sun4c.c,v 1.106 1996-08-08 00:02:14 ecd Exp $
  * sun4c.c: Doing in software what should be done in hardware.
  *
  * Copyright (C) 1996 David S. Miller (davem@caip.rutgers.edu)

@@ -1,4 +1,4 @@
-/* $Id: sparc_ksyms.c,v 1.10 1996-08-07 20:53:47 ecd Exp $
+/* $Id: sparc_ksyms.c,v 1.11 1996-08-08 00:02:06 ecd Exp $
  * arch/sparc/kernel/ksyms.c: Sparc specific ksyms support.
  *
  * Copyright (C) 1996 David S. Miller (davem@caip.rutgers.edu)

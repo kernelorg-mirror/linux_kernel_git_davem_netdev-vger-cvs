@@ -1,4 +1,4 @@
-/* $Id: sunfb.c,v 1.7 1996-08-07 00:04:06 miguel Exp $
+/* $Id: sunfb.c,v 1.8 1996-08-08 00:03:54 ecd Exp $
  * sunfb.c: Sun generic frame buffer support.
  *
  * Copyright (C) 1995, 1996 Miguel de Icaza (miguel@nuclecu.unam.mx)
@@ -190,7 +190,7 @@ fb_ioctl (struct inode *inode, struct file *file, uint cmd, unsigned long arg)
 static void
 fb_close (struct inode * inode, struct file *filp)
 {
-	int minor = FB_DEV(inode->i_rdev);
+	int minor = FB_DEV (inode->i_rdev);
 	fbinfo_t *fb;
 	struct fbcursor cursor;
 	

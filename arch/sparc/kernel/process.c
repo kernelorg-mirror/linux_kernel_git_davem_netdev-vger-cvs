@@ -1,4 +1,4 @@
-/*  $Id: process.c,v 1.61 1996-07-30 08:23:21 tridge Exp $
+/*  $Id: process.c,v 1.62 1996-08-08 00:01:58 ecd Exp $
  *  linux/arch/sparc/kernel/process.c
  *
  *  Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -33,6 +33,7 @@
 #include <asm/processor.h>
 #include <asm/psr.h>
 #include <asm/system.h>
+#include <asm/elf.h>
 
 extern void fpsave(unsigned long *, unsigned long *, void *, unsigned long *);
 
@@ -351,7 +352,7 @@ void dump_thread(struct pt_regs * regs, struct user * dump)
 /*
  * fill in the fpu structure for a core dump.
  */
-int dump_fpu (void *fpu_structure)
+int dump_fpu (struct pt_regs * regs, elf_fpregset_t * fpregs)
 {
 	/* Currently we report that we couldn't dump the fpu structure */
 	return 0;
