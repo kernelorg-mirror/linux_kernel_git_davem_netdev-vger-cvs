@@ -186,6 +186,7 @@ static void layout_dev(struct pci_dev *dev)
 		pcibios_read_config_dword(bus->number, dev->devfn, reg, &base);
 		if (!base) {
 			/* this base-address register is unused */
+			dev->base_address[(reg - PCI_BASE_ADDRESS_0)>>2] = 0;
 			continue;
 		}
 
@@ -208,6 +209,7 @@ static void layout_dev(struct pci_dev *dev)
 			io_base = base + size;
 			pcibios_write_config_dword(bus->number, dev->devfn, 
 						   reg, base | 0x1);
+			dev->base_address[(reg - PCI_BASE_ADDRESS_0)>>2] = base | 0x1;
 		} else {
 			unsigned int type;
 			/*
@@ -288,6 +290,7 @@ static void layout_dev(struct pci_dev *dev)
 			mem_base = base + size;
 			pcibios_write_config_dword(bus->number, dev->devfn,
 						   reg, base);
+			dev->base_address[(reg - PCI_BASE_ADDRESS_0)>>2] = base;
 		}
 	}
 	/* enable device: */
