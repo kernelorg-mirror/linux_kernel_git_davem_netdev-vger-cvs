@@ -1,4 +1,4 @@
-/* $Id: sungem.c,v 1.20 2001-09-19 00:04:32 davem Exp $
+/* $Id: sungem.c,v 1.21 2001-10-02 02:22:29 davem Exp $
  * sungem.c: Sun GEM ethernet driver.
  *
  * Copyright (C) 2000, 2001 David S. Miller (davem@redhat.com)
@@ -48,6 +48,8 @@ static char version[] __devinitdata =
 
 MODULE_AUTHOR("David S. Miller (davem@redhat.com)");
 MODULE_DESCRIPTION("Sun GEM Gbit ethernet driver");
+MODULE_LICENSE("GPL");
+
 MODULE_PARM(gem_debug, "i");
 MODULE_PARM_DESC(gem_debug, "(ignored)");
 
