@@ -3,6 +3,8 @@
 
 #include <asm/gemini.h>
 
+#define SERIAL_PORT_DFNS
+
 /* Rate for the 24.576 Mhz clock for the onboard serial chip */
 #define BASE_BAUD  (24576000 / 16)
 

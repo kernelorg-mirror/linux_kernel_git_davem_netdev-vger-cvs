@@ -33,6 +33,7 @@
 #endif
 
 #else
+#define SERIAL_PORT_DFNS
 /*
  * PReP, CHRP, etc.
  */
