@@ -1,4 +1,4 @@
-/* $Id: su.c,v 1.28 1999-09-01 08:09:32 davem Exp $
+/* $Id: su.c,v 1.29 1999-09-28 03:33:06 davem Exp $
  * su.c: Small serial driver for keyboard/mouse interface on sparc32/PCI
  *
  * Copyright (C) 1997  Eddie C. Dost  (ecd@skynet.be)
@@ -113,6 +113,7 @@ struct su_struct {
 	int		 cflag;
 
 	enum su_type	 port_type;	/* Hookup type: e.g. mouse */
+	int		 is_console;
 	int		 port_node;
 
 	char		 name[16];
@@ -380,12 +381,15 @@ receive_serial_chars(struct su_struct *info, int *status, struct pt_regs *regs)
 {
 	struct tty_struct *tty = info->tty;
 	unsigned char ch;
-	int ignored = 0;
+	int ignored = 0, saw_console_brk = 0;
 	struct	async_icount *icount;
 
 	icount = &info->icount;
 	do {
 		ch = serial_inp(info, UART_RX);
+		if (info->is_console &&
+		    (ch == 0 || (*status &UART_LSR_BI)))
+			saw_console_brk = 1;
 		if (tty->flip.count >= TTY_FLIPBUF_SIZE)
 			break;
 		*tty->flip.char_buf_ptr = ch;
@@ -461,6 +465,8 @@ receive_serial_chars(struct su_struct *info, int *status, struct pt_regs *regs)
 	printk("E%02x.R%d", *status, tty->flip.count);
 #endif
 	tty_flip_buffer_push(tty);
+	if (saw_console_brk != 0)
+		batten_down_hatches();
 }
 
 static __inline__ void
@@ -2214,7 +2220,7 @@ done:
  */
 static __inline__ void __init show_su_version(void)
 {
-	char *revision = "$Revision: 1.28 $";
+	char *revision = "$Revision: 1.29 $";
 	char *version, *p;
 
 	version = strchr(revision, ' ');
@@ -2574,6 +2580,7 @@ void __init su_probe_any(struct su_probe_scan *t, int sunode)
 			} else {
 				info->port_type = SU_PORT_PORT;
 			}
+			info->is_console = 0;
 			info->port_node = sunode;
 			++t->devices;
 		} else {
@@ -2630,8 +2637,10 @@ int __init su_probe (unsigned long *memory_start)
 	 */
 	if (scan.msx != -1 && scan.kbx != -1) {
 		su_table[0].port_type = SU_PORT_MS;
+		su_table[0].is_console = 0;
 		su_table[0].port_node = scan.msnode;
 		su_table[1].port_type = SU_PORT_KBD;
+		su_table[1].is_console = 0;
 		su_table[1].port_node = scan.kbnode;
 
         	sunserial_setinitfunc(memory_start, su_kbd_ms_init);
@@ -2886,6 +2895,8 @@ static int __init serial_console_setup(struct console *co, char *options)
 	 */
 	if (su_inb(info, UART_LSR) == 0xff)
 		return -1;
+
+	info->is_console = 1;
 
 	return 0;
 }
