@@ -1,3 +1,6 @@
+/*
+ * $Id:$
+ */
 #ifndef __ASM_MIPS_ELF_H
 #define __ASM_MIPS_ELF_H
 

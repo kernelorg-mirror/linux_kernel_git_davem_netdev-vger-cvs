@@ -51,6 +51,7 @@
 #define TASK_COUNTER       4
 #define TASK_PRIORITY      8
 #define TASK_FLAGS         12
+#define TASK_SIGPENDING    16
 #define TASK_MM            928
 
 /* MIPS specific thread_struct offsets. */

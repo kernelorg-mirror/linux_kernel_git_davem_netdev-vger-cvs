@@ -4,7 +4,7 @@
  *  Copyright (C) 1991, 1992  Linus Torvalds
  *  Copyright (C) 1994, 1995, 1996  Ralf Baechle
  *
- * $Id: signal.c,v 1.9 1997/09/18 07:30:54 ralf Exp $
+ * $Id: signal.c,v 1.10 1997/12/15 05:21:48 ralf Exp $
  */
 #include <linux/config.h>
 #include <linux/sched.h>
@@ -111,6 +111,8 @@ restore_sigcontext(struct pt_regs *regs, struct sigcontext *context)
 	long long reg;
 	int i;
 
+	__get_user(regs->cp0_epc, &context->sc_pc);
+
 	/*
 	 * Restore all integer registers.
 	 */
@@ -122,6 +124,21 @@ restore_sigcontext(struct pt_regs *regs, struct sigcontext *context)
 	regs->hi = (int) reg;
 	__get_user(reg, &context->sc_mdlo);
 	regs->lo = (int) reg;
+
+#define restore_gp_reg(i) __get_user(reg, &context->sc_regs[i]); \
+			  regs->regs[i] = (int) reg;
+	restore_gp_reg( 1); restore_gp_reg( 2); restore_gp_reg( 3);
+	restore_gp_reg( 4); restore_gp_reg( 5); restore_gp_reg( 6);
+	restore_gp_reg( 7); restore_gp_reg( 8); restore_gp_reg( 9);
+	restore_gp_reg(10); restore_gp_reg(11); restore_gp_reg(12);
+	restore_gp_reg(13); restore_gp_reg(14); restore_gp_reg(15);
+	restore_gp_reg(16); restore_gp_reg(17); restore_gp_reg(18);
+	restore_gp_reg(19); restore_gp_reg(20); restore_gp_reg(21);
+	restore_gp_reg(22); restore_gp_reg(23); restore_gp_reg(24);
+	restore_gp_reg(25); restore_gp_reg(26); restore_gp_reg(27);
+	restore_gp_reg(28); restore_gp_reg(29); restore_gp_reg(30);
+	restore_gp_reg(31);
+#undef restore_gp_reg
 
 	/*
 	 * FP depends on what FPU in what mode we have.  Best done in
@@ -336,39 +353,30 @@ static inline void syscall_restart(unsigned long r0, unsigned long or2,
 
 extern int do_irix_signal(sigset_t *oldset, struct pt_regs *regs);
 
-/*
- * Note that 'init' is a special process: it doesn't get signals it doesn't
- * want to handle. Thus you cannot kill init even with a SIGKILL even by
- * mistake.
- *
- * Note that we go through the signals twice: once to check the signals that
- * the kernel can handle, and then we build all the user-level signal handling
- * stack-frames in one go after that.
- */
-asmlinkage int do_signal(sigset_t *oldset, struct pt_regs * regs)
+asmlinkage int do_signal(sigset_t *oldset, struct pt_regs *regs)
 {
 	unsigned long r0 = regs->regs[0];
 	unsigned long r7 = regs->orig_reg7;
-	sigset_t _oldset;
-	siginfo_t info;
-	unsigned long signr, core = 0;
 	struct k_sigaction *ka;
-
-	/* if (kernel_mode())
-		return 1; 	*/
+	siginfo_t info;
 
 #ifdef CONFIG_BINFMT_IRIX
-	if(current->personality != PER_LINUX)		/* XXX */
+	if (current->personality != PER_LINUX)           /* XXX */
 		return do_irix_signal(oldset, regs);
 #endif
 
-	spin_lock_irq(&current->sigmask_lock);
-	if (!oldset) {
-		_oldset = current->blocked;
-		oldset = &_oldset;
-	}
- 	while ((signr = dequeue_signal(&current->blocked, &info)) != 0) {
+	if (!oldset)
+		oldset = &current->blocked;
+
+	for (;;) {
+		unsigned long signr;
+
+		spin_lock_irq(&current->sigmask_lock);
+		signr = dequeue_signal(&current->blocked, &info);
 		spin_unlock_irq(&current->sigmask_lock);
+
+		if (!signr)
+			break;
 
 		if ((current->flags & PF_PTRACED) && signr != SIGKILL) {
 			/* Let the debugger run.  */
@@ -379,12 +387,12 @@ asmlinkage int do_signal(sigset_t *oldset, struct pt_regs * regs)
 
 			/* We're back.  Did the debugger cancel the sig?  */
 			if (!(signr = current->exit_code))
-				goto skip_signal;
+				continue;
 			current->exit_code = 0;
 
 			/* The debugger continued.  Ignore SIGSTOP.  */
 			if (signr == SIGSTOP)
-				goto skip_signal;
+				continue;
 
 			/* Update the siginfo structure.  Is this good?  */
 			if (signr != info.si_signo) {
@@ -398,41 +406,51 @@ asmlinkage int do_signal(sigset_t *oldset, struct pt_regs * regs)
 			/* If the (new) signal is now blocked, requeue it.  */
 			if (sigismember(&current->blocked, signr)) {
 				send_sig_info(signr, &info, current);
-				goto skip_signal;
+				continue;
 			}
 		}
 
 		ka = &current->sig->action[signr-1];
+		if (ka->sa.sa_handler == SIG_IGN) {
+			if (signr != SIGCHLD)
+				continue;
+			/* Check for SIGCHLD: it's special.  */
+			while (sys_wait4(-1, NULL, WNOHANG, NULL) > 0)
+				/* nothing */;
+			continue;
+		}
+
 		if (ka->sa.sa_handler == SIG_DFL) {
+			int exit_code = signr;
+
 			/* Init gets no signals it doesn't want.  */
 			if (current->pid == 1)
-				goto skip_signal;
+				continue;
 
 			switch (signr) {
 			case SIGCONT: case SIGCHLD: case SIGWINCH:
-				goto skip_signal;
+				continue;
 
 			case SIGTSTP: case SIGTTIN: case SIGTTOU:
 				if (is_orphaned_pgrp(current->pgrp))
-					goto skip_signal;
+					continue;
 				/* FALLTHRU */
 
 			case SIGSTOP:
 				current->state = TASK_STOPPED;
 				current->exit_code = signr;
-				if (!(current->p_pptr->sig->action[SIGCHLD-1]
-				      .sa.sa_flags & SA_NOCLDSTOP))
+				if (!(current->p_pptr->sig->action[SIGCHLD-1].sa.sa_flags & SA_NOCLDSTOP))
 					notify_parent(current, SIGCHLD);
 				schedule();
-				break;
+				continue;
 
 			case SIGQUIT: case SIGILL: case SIGTRAP:
 			case SIGABRT: case SIGFPE: case SIGSEGV:
 				lock_kernel();
 				if (current->binfmt
 				    && current->binfmt->core_dump
-				    &&current->binfmt->core_dump(signr, regs))
-					core = 0x80;
+				    && current->binfmt->core_dump(signr, regs))
+					exit_code |= 0x80;
 				unlock_kernel();
 				/* FALLTHRU */
 
@@ -440,24 +458,16 @@ asmlinkage int do_signal(sigset_t *oldset, struct pt_regs * regs)
 				lock_kernel();
 				sigaddset(&current->signal, signr);
 				current->flags |= PF_SIGNALED;
-				do_exit((signr & 0x7f) | core);
+				do_exit(exit_code);
+				/* NOTREACHED */
 			}
-		} else if (ka->sa.sa_handler == SIG_IGN) {
-			if (signr == SIGCHLD) {
-				/* Check for SIGCHLD: it's special.  */
-				while (sys_wait4(-1, NULL, WNOHANG, NULL) > 0)
-					/* nothing */;
-			}
-		} else {
-			if (r0)
-				syscall_restart(r0, regs->orig_reg2,
-				                r7, regs, &ka->sa);
-			/* Whee!  Actually deliver the signal.  */
-			handle_signal(signr, ka, &info, oldset, regs);
-			return 1;
 		}
-	skip_signal:
-		spin_lock_irq(&current->sigmask_lock);
+
+		if (r0)
+			syscall_restart(r0, regs->orig_reg2, r7, regs, &ka->sa);
+		/* Whee!  Actually deliver the signal.  */
+		handle_signal(signr, ka, &info, oldset, regs);
+		return 1;
 	}
 
 	/*
