@@ -362,13 +362,13 @@ static void bad_rw_intr(void)
 	if (!CURRENT)
 		return;
 	hd = CURRENT->iodev->target->local;
-	if (++CURRENT->status.errors >= MAX_ERRORS || (hd_error & BBD_ERR)) {
+	if (++CURRENT->errors >= MAX_ERRORS || (hd_error & BBD_ERR)) {
 		end_requests(CURRENT,0);
 		CURRENT = NULL;
 		hd->special_op = hd->recalibrate = 1;
-	} else if (CURRENT->status.errors % RESET_FREQ == 0)
+	} else if (CURRENT->errors % RESET_FREQ == 0)
 		reset = 1;
-	else if ((hd_error & TRK0_ERR) || CURRENT->status.errors % RECAL_FREQ == 0)
+	else if ((hd_error & TRK0_ERR) || CURRENT->errors % RECAL_FREQ == 0)
 		hd->special_op = hd->recalibrate = 1;
 	/* Otherwise just retry */
 }
@@ -479,7 +479,7 @@ static void hd_times_out(void)
 	reset = 1;
 	dev = CURRENT->iodev->target->device_nr;
 	printk("hd%c: timeout\n", dev+'a');
-	if (++CURRENT->status.errors >= MAX_ERRORS) {
+	if (++CURRENT->errors >= MAX_ERRORS) {
 #ifdef DEBUG
 		printk("hd%c: too many errors\n", dev+'a');
 #endif
@@ -501,7 +501,7 @@ int do_special_op (struct io_target * targ)
 	}
 	if (hd->head > 16) {
 		printk ("hd%c: cannot handle device with more than 16 heads - giving up\n", targ->device_nr+'a');
-		CURRENT->status.errors++;
+		CURRENT->errors++;
 		end_requests(CURRENT, 0);
 		CURRENT = NULL;
 	}
@@ -560,7 +560,7 @@ repeat:
 		printk("hd%c: bad access: block=%d, count=%d\n",
 				(MINOR(CURRENT->rq_dev)>>6)+'a', block, nsect);
 #endif
-		CURRENT->status.errors++;
+		CURRENT->errors++;
 		end_requests(CURRENT, 0);
 		CURRENT = NULL;
 		goto repeat;

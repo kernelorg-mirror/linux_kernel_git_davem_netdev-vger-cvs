@@ -40,17 +40,16 @@ static inline void req_first_ctor(void * arg)
 {
 	struct io_request * req = arg;
 	memset(req, 0, sizeof(struct io_request));
-	req->_i.auto_dealloc = 1;
 	priolist_init(&req->_i.priolink);
 }
 
 static inline void req_again_ctor(void * arg)
 {
 	struct io_request * req = arg;
-	atomic_set(&req->front_count, 1);
+	req->auto_dealloc = 1;
 	req->state = iost_unused;
-	req->status.errors = 0;
-	req->status.callback = NULL;
+	req->errors = 0;
+	req->callback = NULL;
 }
 
 DEF_SIMP_HEADER(io_request,struct io_request,sizeof(struct io_request),0,req_first_ctor,req_again_ctor,(structor)NULL,2)
@@ -126,16 +125,16 @@ void unregister_io_device(struct io_device * old_dev)
 	remove_dev_hash(&dev_table, old_dev);
 }
 
-long make_blocks(void * adr, long totalsize, loff_t offset,
+int make_blocks(void * adr, int totalsize, loff_t offset,
 		 struct io_device * iodev, struct io_request * result)
 {
 	struct mem_region * reg = &result->region;
-	long blocks = totalsize / iodev->hd->default_blocksize;
+	int blocks = totalsize / iodev->hd->default_blocksize;
 	struct io_target * target;
 
 #ifdef DEBUG
 	if(offset + totalsize > iodev->hd->max_size) {
-		printk("make_blocks: offset %ld + size %ld is exceeding length of partition %ld\n", (long)offset, totalsize, (long)iodev->hd->max_size);
+		printk("make_blocks: offset %ld + size %d is exceeding length of partition %ld\n", (long)offset, totalsize, (long)iodev->hd->max_size);
 		return 0;
 	}
 	if(offset % iodev->hd->default_blocksize != 0)
@@ -157,7 +156,7 @@ long make_blocks(void * adr, long totalsize, loff_t offset,
 
 inline void req_put(struct io_request * elem)
 {
-	if(elem->_i.auto_dealloc && atomic_dec_and_test(&elem->front_count)) {
+	if(elem->auto_dealloc) {
 		__io_request_free_irq(elem);
 	}
 }
@@ -178,7 +177,7 @@ void add_sortlist(struct io_target * targ, struct io_request * elem)
 	io_prio_t prio;
 
 #ifdef DEBUG
-	if(elem->prio > MAX_IO_PRIO-1 || elem->prio < 0) {
+	if(elem->prio > MAX_IO_PRIO-1) {
 		printk("add_sortlist: bad prio %d\n", elem->prio);
 	}
 	if(!elem->iodev)
@@ -202,7 +201,7 @@ void remove_completely(struct io_request * elem)
 	struct io_target * targ;
 	struct io_anchors * base;
 #ifdef DEBUG
-	if(elem->prio > MAX_IO_PRIO-1 || elem->prio < 0) {
+	if(elem->prio > MAX_IO_PRIO-1) {
 		printk("remove_completely: bad prio %d\n", elem->prio);
 	}
 	if(!elem->iodev)
@@ -317,7 +316,7 @@ void add_requests(struct io_source * source, struct io_request * list[], int nr)
 	for(i = 0; i < nr; i++) {
 		struct io_request * elem = list[i];
 #ifdef DEBUG
-		if(elem->prio > MAX_IO_PRIO-1 || elem->prio < 0) {
+		if(elem->prio > MAX_IO_PRIO-1) {
 			printk("add_request: attempt to supply wrong prio %d\n", elem->prio);
 			elem->prio = MAX_IO_PRIO-1;
 		}
@@ -431,8 +430,8 @@ static struct io_request * strategy(struct io_constraint * max,
 		}
 		next = __req_base(req_sort_base(req->_i.ptrs.sortlink.next));
 		if(next->req_offset != MAX_BLIND) {
-			long diff1 = next->req_offset - query_pos;
-			long diff2 = query_pos - req->req_offset;
+			loff_t diff1 = next->req_offset - query_pos;
+			loff_t diff2 = query_pos - req->req_offset;
 			if(diff1 <= diff2)
 				req = next;
 		}
@@ -472,7 +471,7 @@ struct io_request * retrieve(struct io_constraint * max,
 
 	result->cluster_len = 0;
 	for(;;) {
-		long len, maxlen;
+		int len, maxlen;
 		struct io_request * next;
 		
 		maxlen = max->max_clusterlen;
@@ -588,7 +587,7 @@ void end_requests(struct io_request * first, int done)
 #endif
 		if(done)
 			first->region.len = 0;
-		else if(first->region.len > 0 && first->status.errors < 10) {
+		else if(first->region.len > 0 && first->errors < 10) {
 			/* request is not or only partially completed */
 			int flags;
 			save_flags(flags); 
@@ -600,8 +599,8 @@ void end_requests(struct io_request * first, int done)
 		
 		/* signal completion... */
 		first->state = iost_done;
-		if(first->status.callback)
-			first->status.callback(first->status.data);
+		if(first->callback)
+			first->callback(first->data);
 		wake_up(&first->_i.delay);
 		if(!--first->iodev->_i.nr_submitted)
 			wake_up(&first->iodev->_i.delay);
@@ -609,7 +608,7 @@ void end_requests(struct io_request * first, int done)
 	}
 }
 
-struct io_request * head_done(struct io_request * first, long len)
+struct io_request * head_done(struct io_request * first, int len)
 {
 	struct io_request * next;
 #ifdef DEBUG

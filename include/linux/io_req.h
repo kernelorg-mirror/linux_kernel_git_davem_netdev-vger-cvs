@@ -327,8 +327,8 @@ typedef enum {
  */
 struct mem_region {
 	void * adr;
-	long len;           /* total len */
-	long blocksize;     /* optional for chardevs or tapes;
+	int len;           /* total len */
+	int blocksize;     /* optional for chardevs or tapes;
 			       the len must be a multiple of blocksize */
 };
 
@@ -441,7 +441,7 @@ struct io_target {
 	   is in reality just a performance hint to the frontend; a frontend
 	   doing sequential IO such as to tapes may safely ignore this */
 
-	long (*transferable)(struct mem_region * test_for_limits);
+	int (*transferable)(struct mem_region * test_for_limits);
 	/* if function pointer is non-NULL, this is called to see whether
 	   a proposed request may cross a DMA or other limit; it returns
 	   the number of blocks that are guessed to be successfully
@@ -511,7 +511,7 @@ extern struct io_device * lookup_io_device(kdev_t dev);
 
 extern void unregister_io_device(struct io_device * old_dev);
 
-extern long make_blocks(void * adr, long totalsize, loff_t offset,
+extern int make_blocks(void * adr, int totalsize, loff_t offset,
 			struct io_device * iodev, struct io_request * result);
 /* uses iodev->max_blocksize and iodev->transferable() to find a
    valid blocking; return the size of the
@@ -537,14 +537,6 @@ extern void sequence_point(struct io_source * source);
 
 extern void free_io_source(struct io_source * source);
 
-
-struct return_status {
-	int errors;
-	/* callback */
-	void (*callback)(void*);
-	void * data;
-};
-
 /* this indicates the normal progress of handling */
 typedef enum {
 	iost_unused,
@@ -557,41 +549,42 @@ typedef enum {
 DEF_DLIST_LINK(clusterlist)
 
 struct io_request {
+	/* private */
+	struct io_request_i _i;
+
 	/* for use by the backend solely */
 	struct io_request * cluster_next;
 	/* local data of each driver; using a union here would blow up the
 	   #include chains and move virtually everything from implementation
 	   files to a global level */
-	void * local;
-
-	/* private */
-	struct io_request_i _i;
-
-	/* public */
-	/* ref-counting, to be done by front- and backends if they need */
-	atomic_t front_count;      /* use this if a request may be shared
-				      by multiple frontends */
-	atomic_t back_count;       /* use this e.g. if many SCBs point to
+	void * req_local;
+	int cluster_len;          /* Length of cluster as set on query;
+				      only present at the first request */
+	char back_count;          /* use this e.g. if many SCBs point to
 				      a multi-sector io_request */
 
-	/* public read-write for frontend, read-only for backend */
-	struct mem_region region;
-	long cluster_len;          /* Length of cluster as set on query;
-				      only present at the first request */
-	/*loff_t req_offset;*/     /* on device, in *bytes* */
-#       define req_offset _i.ptrs.key
-	int operation;
-	struct io_source * source;
-	struct io_device * iodev;
-	io_prio_t prio;
+	/* public read-only */
+	io_state state : 8;
 
 	/* read-write for both front- and backend */
-	struct return_status status;
+	short errors;
+	/* public read-write for frontend, read-only for backend */
+	char auto_dealloc;
+	io_prio_t prio : 8;
+	char operation;
+	struct io_source * source;
+	struct io_device * iodev;
+	/*loff_t req_offset;*/     /* on device, in *bytes* */
+#       define req_offset _i.ptrs.key
+
+	/* read-write for both front- and backend */
+	struct mem_region region;
+	/* callback */
+	void (*callback)(void*);
+	void * data;
 
 	/* public read-only */
-	io_state state;
 	long time_entered;
-
 };
 
 /* to be called by frontend */
@@ -628,7 +621,7 @@ typedef enum {
 
 /* specify what to deliver */
 struct io_constraint {
-	long max_clusterlen;  /* in bytes */
+	int max_clusterlen;  /* in bytes */
 	int max_chainlen;     /* max number of requests */
 	io_strategy_t strategy;
 	int (*can_merge)(struct io_request * first, struct io_request * snd);
@@ -654,9 +647,9 @@ extern struct io_request * query_requests(struct io_query * query);
 /* result is a cluster linked with clusterlink */
 
 /* Mark a prefix of the request as completed, return whether complete */
-extern inline int io_done(struct io_request * req, long len)
+extern inline int io_done(struct io_request * req, int len)
 {
-	req->status.errors = 0;
+	req->errors = 0;
 	req->req_offset += len;
 	req->region.adr += len;
 	req->cluster_len -= len;
@@ -680,7 +673,7 @@ extern void end_requests(struct io_request * first, int done);
    unconditionally. If done is set, all requests are regarded completed,
    so you need not call io_done() before in this case. */
 
-extern struct io_request * head_done(struct io_request * first, long len);
+extern struct io_request * head_done(struct io_request * first, int len);
 /* automatic combination of io_done() with sequential end_requests() on
  * the head of the clusterlist.
    The uncompleted rest is returned. */
@@ -697,15 +690,7 @@ extern void io_init(void);
  */
 extern struct io_request * req_alloc(void);
 
-extern inline struct io_request * req_get(struct io_request * original)
-{
-	atomic_inc(&original->front_count);
-	return original;
-}
-
-/* end_requests() will call this automatically, so don't use it if
- * front_count has not been incremented.
- */
+/* end_requests() will call this automatically if auto_dealloc is set. */
 extern void req_put(struct io_request * del);
 
 

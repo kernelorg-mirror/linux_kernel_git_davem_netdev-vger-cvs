@@ -106,8 +106,8 @@ void new_ll_rw_block(struct io_device * dev, int rw, struct buffer_head ** bhs, 
 			offset += len;
 			
 			req[reqs]->operation = rw;
-			req[reqs]->status.data = bh;
-			req[reqs]->status.callback = bh_handler;
+			req[reqs]->data = bh;
+			req[reqs]->callback = bh_handler;
 			req[reqs]->prio = prio_foreground;
 			
 			reqs++;

@@ -19,7 +19,6 @@ struct io_request_i {
 	priolist_link     priolink;
 	struct req_ptrs   ptrs;
 	struct wait_queue * delay;
-	int auto_dealloc;
 };
 
 struct io_queue {
