@@ -1381,7 +1381,6 @@ static void pt_rxisr(struct device *dev)
                  skb->protocol = ntohs(ETH_P_AX25);
                  skb->mac.raw=skb->data;
                  lp->stats.rx_bytes+=skb->len;
-                 IS_SKB(skb);
                  netif_rx(skb);
                  lp->stats.rx_packets++;
                  if (!lp->dmachan)

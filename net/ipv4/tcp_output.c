@@ -5,7 +5,7 @@
  *
  *		Implementation of the Transmission Control Protocol(TCP).
  *
- * Version:	$Id: tcp_output.c,v 1.35 1997-04-16 09:18:53 davem Exp $
+ * Version:	$Id: tcp_output.c,v 1.36 1997-04-19 06:52:53 davem Exp $
  *
  * Authors:	Ross Biro, <bir7@leland.Stanford.Edu>
  *		Fred N. van Kempen, <waltje@uWalt.NL.Mugnet.ORG>
@@ -386,8 +386,6 @@ void tcp_write_xmit(struct sock *sk)
 		struct sk_buff *buff;
 		int size;
 
-		IS_SKB(skb);
-
 		/*
 		 *	See if we really need to send the packet.
 		 *	(debugging code)
@@ -650,8 +648,6 @@ void tcp_do_retransmit(struct sock *sk, int all)
 		int tcp_size;
 		int size;
 
-		IS_SKB(skb);
-		
 		/*
 		 * In general it's OK just to use the old packet.  However we
 		 * need to use the current ack and window fields.  Urg and
