@@ -21,7 +21,7 @@
 
 #define ide_sti()	sti()
 
-typedef unsigned short ide_ioreg_t;
+typedef unsigned long ide_ioreg_t;
 void ide_init_hwif_ports(ide_ioreg_t *p, ide_ioreg_t base, int *irq);
 void prep_ide_init_hwif_ports(ide_ioreg_t *p, ide_ioreg_t base, int *irq);
 void pmac_ide_init_hwif_ports(ide_ioreg_t *p, ide_ioreg_t base, int *irq);
@@ -86,7 +86,6 @@ static __inline__ void ide_release_region (ide_ioreg_t from, unsigned int extent
 
 #include <asm/io.h>		/* so we can redefine insw/outsw */
 
-typedef unsigned long ide_ioreg_t;
 
 static __inline__ int ide_default_irq(ide_ioreg_t base)
 {
