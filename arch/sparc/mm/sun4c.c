@@ -310,6 +310,8 @@ static inline void sun4c_unload_context_from_tlb(unsigned char ctx)
 		psegp = s4cpseg_per_context[ctx].ctx_next;
 		while(psegp != &s4cpseg_per_context[ctx]) {
 			pnextp = psegp->ctx_next;
+			if(psegp->vaddr >= KERNBASE)
+				panic("Unloading kernel from tlb, not good.");
 			put_segmap(psegp->vaddr, invalid_segment);
 			remove_pseg_ctxlist(psegp, ctx);
 			remove_pseg_list(psegp);
@@ -504,11 +506,11 @@ void sun4c_switch_to_context(void *new_task)
 		restore_flags(flags);
 		return;
 	}
-	/* May want to try to prevent stealing a context from
-	 * 'current' at some point for performance.
-	 */
 	save_flags(flags); cli();
 	ctxp = ctx_used.prev;
+	/* Don't steal from current, thank you. */
+	if(ctxp->ctx_task == current)
+		ctxp = ctxp->prev;
 	if(ctxp == &ctx_used)
 		panic("out of contexts");
 	remove_from_ctx_list(ctxp);
