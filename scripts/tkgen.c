@@ -999,6 +999,8 @@ void dump_tk_script(struct kconfig *scfg)
   printf("\tputs $autocfg \"/*\"\n");
   printf("\tputs $autocfg \" * Automatically generated C config: don't edit\"\n");
   printf("\tputs $autocfg \" */\"\n");
+  printf("\tputs $autocfg \"#ifndef _LINUX_AUTOCONF_H\"\n");
+  printf("\tputs $autocfg \"#define _LINUX_AUTOCONF_H\"\n");
   printf("\tputs $autocfg \"#define AUTOCONF_INCLUDED\"\n");
   for(cfg = scfg; cfg != NULL; cfg = cfg->next)
     {
@@ -1094,6 +1096,8 @@ void dump_tk_script(struct kconfig *scfg)
 	  break;
 	}
     }
+  printf("\tputs $autocfg \"\"\n");
+  printf("\tputs $autocfg \"#endif  /* _LINUX_AUTOCONF_H */\"\n");
   printf("\tclose $cfg\n");
   printf("\tclose $autocfg\n");
   printf("}\n\n\n");

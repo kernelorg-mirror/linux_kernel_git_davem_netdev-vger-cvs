@@ -1,4 +1,4 @@
-/* $Id: sunkbd.h,v 1.2 1997-09-07 15:40:25 ecd Exp $
+/* $Id: sunkbd.h,v 1.3 1997-09-08 03:05:10 tdyas Exp $
  * sunkbd.h: Defines needed by SUN Keyboard drivers
  *
  * Copyright (C) 1997  Eddie C. Dost  (ecd@skynet.be)
@@ -6,6 +6,8 @@
 
 #ifndef _SPARC_SUNKBD_H
 #define _SPARC_SUNKBD_H 1
+
+#include <linux/config.h>
 
 /* Keyboard defines for L1-A processing... */
 #define SUNKBD_RESET		0xff

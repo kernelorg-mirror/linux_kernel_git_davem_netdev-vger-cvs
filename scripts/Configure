@@ -1,4 +1,3 @@
-
 #! /bin/sh
 #
 # This script is used to configure the linux kernel.
@@ -478,6 +477,8 @@ echo "#" >> $CONFIG
 echo "/*" > $CONFIG_H
 echo " * Automatically generated C config: don't edit" >> $CONFIG_H
 echo " */" >> $CONFIG_H
+echo "#ifndef _LINUX_AUTOCONF_H" >> $CONFIG_H
+echo "#define _LINUX_AUTOCONF_H" >> $CONFIG_H
 echo "#define AUTOCONF_INCLUDED" >> $CONFIG_H
 
 DEFAULT=""
@@ -511,6 +512,9 @@ else
 fi
 
 . $CONFIG_IN
+
+echo "" >> $CONFIG_H
+echo "#endif  /* _LINUX_AUTOCONF_H */ " >> $CONFIG_H
 
 rm -f .config.old
 if [ -f .config ]; then
