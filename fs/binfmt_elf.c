@@ -233,8 +233,13 @@ static unsigned int load_elf_interp(struct elfhdr * interp_elf_ex,
 	    if (interp_elf_ex->e_type == ET_EXEC || load_addr != 0) {
 	    	elf_type |= MAP_FIXED;
 	    	vaddr = eppnt->p_vaddr;
+	    } 
+#ifdef __sparc__
+	    else
+	    {
+		load_addr = get_sparc_unmapped_area (eppnt->p_filesz + (eppnt->p_vaddr & 0xfff));
 	    }
-	    
+#endif
 	    error = do_mmap(file, 
 			    load_addr + (vaddr & 0xfffff000),
 			    eppnt->p_filesz + (eppnt->p_vaddr & 0xfff),
@@ -244,6 +249,7 @@ static unsigned int load_elf_interp(struct elfhdr * interp_elf_ex,
 	    
 	    if(error < 0 && error > -1024) break;  /* Real error */
 
+	    printk ("Mapped at: %x\n", error);
 	    if(!load_addr && interp_elf_ex->e_type == ET_DYN)
 	      load_addr = error;
 
