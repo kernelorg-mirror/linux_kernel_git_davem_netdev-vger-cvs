@@ -91,7 +91,7 @@ static void sun4m_disable_irq(unsigned int irq_nr)
 {
 	unsigned long mask, flags;
 
-	mask = sun4m_get_irqmask( irq_nr );
+	mask = sun4m_get_irqmask(irq_nr);
 	save_flags(flags); cli();
 	if (irq_nr > 15)
 		sun4m_interrupts->set = mask;
@@ -103,7 +103,7 @@ static void sun4m_disable_irq(unsigned int irq_nr)
 static void sun4m_enable_irq(unsigned int irq_nr)
 {
 	unsigned long mask, flags;
-	mask = sun4m_get_irqmask( irq_nr );
+	mask = sun4m_get_irqmask(irq_nr);
 	save_flags(flags); cli();
 	if (irq_nr > 15)
 		sun4m_interrupts->clear = mask;
@@ -117,7 +117,7 @@ static void sun4m_enable_irq(unsigned int irq_nr)
 #define PROFILE_IRQ	(OBIO_INTR | 14)
 
 struct sun4m_timer_regs *sun4m_timers;
-unsigned int lvl14_resolution =  (((1000000/HZ) + 1) << 10);
+unsigned int lvl14_resolution = (((1000000/HZ) + 1) << 10);
 
 static void sun4m_clear_clock_irq(void)
 {
@@ -155,7 +155,7 @@ static void sun4m_lvl14_handler(int irq, void *dev_id, struct pt_regs * regs)
 
 static void sun4m_init_timers(void (*counter_fn)(int, void *, struct pt_regs *))
 {
-	int reg_count, irq;
+	int reg_count, irq, cpu;
 	struct linux_prom_registers cnt_regs[PROMREG_MAX];
 	int obio_node, cnt_node;
 
@@ -207,10 +207,18 @@ static void sun4m_init_timers(void (*counter_fn)(int, void *, struct pt_regs *))
 	}
     
 	/* Can't cope with multiple CPUS yet so no level14 tick events */
+#if 0
 	if (linux_num_cpus > 1)
-		claim_ticker14( NULL, PROFILE_IRQ, 0 );
+		claim_ticker14(NULL, PROFILE_IRQ, 0);
 	else
-		claim_ticker14( sun4m_lvl14_handler, PROFILE_IRQ, lvl14_resolution );
+		claim_ticker14(sun4m_lvl14_handler, PROFILE_IRQ, lvl14_resolution);
+#endif
+	if(linux_num_cpus > 1) {
+		for(cpu = 0; cpu < 4; cpu++)
+			sun4m_timers->cpu_timers[cpu].l14_timer_limit = 0;
+	} else {
+		sun4m_timers->cpu_timers[0].l14_timer_limit = 0;
+	}
 }
 
 void sun4m_init_IRQ(void)

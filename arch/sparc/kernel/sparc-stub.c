@@ -1,4 +1,4 @@
-/* $Id: sparc-stub.c,v 1.13 1996-03-21 02:51:23 davem Exp $
+/* $Id: sparc-stub.c,v 1.14 1996-03-25 20:20:39 davem Exp $
  * sparc-stub.c:  KGDB support for the Linux kernel.
  *
  * Modifications to run under Linux
@@ -367,8 +367,10 @@ void
 set_debug_traps(void)
 {
 	struct hard_trap_info *ht;
+	unsigned long flags;
 	unsigned char c;
 
+	save_flags(flags); cli();
 	invalidate_all = invalidate_all_nop;
 
 	/* Initialize our copy of the Linux Sparc trap table */
@@ -392,6 +394,7 @@ set_debug_traps(void)
 	putDebugChar('+'); /* ack it */
 
 	initialized = 1; /* connect! */
+	restore_flags(flags);
 }
 
 /* Convert the SPARC hardware trap type code to a unix signal number. */

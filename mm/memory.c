@@ -521,7 +521,7 @@ int remap_page_range(unsigned long from, unsigned long offset, unsigned long siz
  * They use a pgprot that sets PAGE_IO and do not check the mem_map table.
  */
 static inline void io_remap_pte_range(pte_t * pte, unsigned long address, unsigned long size,
-	unsigned long offset, pgprot_t prot)
+	unsigned long offset, pgprot_t prot, int space)
 {
 	unsigned long end;
 
@@ -532,7 +532,7 @@ static inline void io_remap_pte_range(pte_t * pte, unsigned long address, unsign
 	do {
 		pte_t oldpage = *pte;
 		pte_clear(pte);
-		set_pte(pte, mk_pte_io(offset, prot));
+		set_pte(pte, mk_pte_io(offset, prot, space));
 		forget_pte(oldpage);
 		address += PAGE_SIZE;
 		offset += PAGE_SIZE;
@@ -541,7 +541,7 @@ static inline void io_remap_pte_range(pte_t * pte, unsigned long address, unsign
 }
 
 static inline int io_remap_pmd_range(pmd_t * pmd, unsigned long address, unsigned long size,
-	unsigned long offset, pgprot_t prot)
+	unsigned long offset, pgprot_t prot, int space)
 {
 	unsigned long end;
 
@@ -554,14 +554,14 @@ static inline int io_remap_pmd_range(pmd_t * pmd, unsigned long address, unsigne
 		pte_t * pte = pte_alloc(pmd, address);
 		if (!pte)
 			return -ENOMEM;
-		io_remap_pte_range(pte, address, end - address, address + offset, prot);
+		io_remap_pte_range(pte, address, end - address, address + offset, prot, space);
 		address = (address + PMD_SIZE) & PMD_MASK;
 		pmd++;
 	} while (address < end);
 	return 0;
 }
 
-int io_remap_page_range(unsigned long from, unsigned long offset, unsigned long size, pgprot_t prot)
+int io_remap_page_range(unsigned long from, unsigned long offset, unsigned long size, pgprot_t prot, int space)
 {
 	int error = 0;
 	pgd_t * dir;
@@ -576,7 +576,7 @@ int io_remap_page_range(unsigned long from, unsigned long offset, unsigned long 
 		error = -ENOMEM;
 		if (!pmd)
 			break;
-		error = io_remap_pmd_range(pmd, from, end - from, offset + from, prot);
+		error = io_remap_pmd_range(pmd, from, end - from, offset + from, prot, space);
 		if (error)
 			break;
 		from = (from + PGDIR_SIZE) & PGDIR_MASK;

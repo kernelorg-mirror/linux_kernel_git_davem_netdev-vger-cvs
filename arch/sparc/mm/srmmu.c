@@ -1,4 +1,4 @@
-/* $Id: srmmu.c,v 1.44 1996-03-23 18:32:51 davem Exp $
+/* $Id: srmmu.c,v 1.45 1996-03-25 20:20:54 davem Exp $
  * srmmu.c:  SRMMU specific routines for memory management.
  *
  * Copyright (C) 1995 David S. Miller  (davem@caip.rutgers.edu)
@@ -32,6 +32,9 @@ enum mbus_module srmmu_modtype;
 unsigned int hwbug_bitmask;
 int hyper_cache_size;
 
+static void (*ctxd_set)(ctxd_t *ctxp, pgd_t *pgdp);
+static void (*pmd_set)(pmd_t *pmdp, pte_t *ptep);
+
 static struct srmmu_stats {
 	int invall;
 	int invpg;
@@ -58,7 +61,7 @@ static inline unsigned long srmmu_v2p(unsigned long vaddr)
 {
 	int i;
 
-	for(i=0; i<SPARC_PHYS_BANKS; i++) {
+	for(i=0; srmmu_map[i].size != 0; i++) {
 		if(srmmu_map[i].vbase <= vaddr &&
 		   (srmmu_map[i].vbase + srmmu_map[i].size > vaddr))
 			return (vaddr - srmmu_map[i].vbase) + srmmu_map[i].pbase;
@@ -70,7 +73,7 @@ static inline unsigned long srmmu_p2v(unsigned long paddr)
 {
 	int i;
 
-	for(i=0; i<SPARC_PHYS_BANKS; i++) {
+	for(i=0; srmmu_map[i].size != 0; i++) {
 		if(srmmu_map[i].pbase <= paddr &&
 		   (srmmu_map[i].pbase + srmmu_map[i].size > paddr))
 			return (paddr - srmmu_map[i].pbase) + srmmu_map[i].vbase;
@@ -115,7 +118,7 @@ static int srmmu_pte_none(pte_t pte)          { return !pte_val(pte); }
 static int srmmu_pte_present(pte_t pte)
 { return ((pte_val(pte) & SRMMU_ET_MASK) == SRMMU_ET_PTE); }
 
-static void srmmu_pte_clear(pte_t *ptep)      { pte_val(*ptep) = 0; }
+static void srmmu_pte_clear(pte_t *ptep)      { set_pte(ptep, __pte(0)); }
 
 static int srmmu_pmd_none(pmd_t pmd)          { return !pmd_val(pmd); }
 static int srmmu_pmd_bad(pmd_t pmd)
@@ -124,7 +127,7 @@ static int srmmu_pmd_bad(pmd_t pmd)
 static int srmmu_pmd_present(pmd_t pmd)
 { return ((pmd_val(pmd) & SRMMU_ET_MASK) == SRMMU_ET_PTD); }
 
-static void srmmu_pmd_clear(pmd_t *pmdp)      { pmd_val(*pmdp) = 0; }
+static void srmmu_pmd_clear(pmd_t *pmdp)      { set_pte((pte_t *)pmdp, __pte(0)); }
 
 static int srmmu_pgd_none(pgd_t pgd)          { return !pgd_val(pgd); }
 static int srmmu_pgd_bad(pgd_t pgd)
@@ -133,7 +136,7 @@ static int srmmu_pgd_bad(pgd_t pgd)
 static int srmmu_pgd_present(pgd_t pgd)
 { return ((pgd_val(pgd) & SRMMU_ET_MASK) == SRMMU_ET_PTD); }
 
-static void srmmu_pgd_clear(pgd_t * pgdp)     { pgd_val(*pgdp) = 0; }
+static void srmmu_pgd_clear(pgd_t * pgdp)     { set_pte((pte_t *)pgdp, __pte(0)); }
 static void srmmu_pgd_reuse(pgd_t *pgdp)
 {
 	if (!mem_map[MAP_NR(pgdp)].reserved)
@@ -158,8 +161,12 @@ static pte_t srmmu_pte_mkyoung(pte_t pte)     { pte_val(pte) |= SRMMU_REF; retur
 static pte_t srmmu_mk_pte(unsigned long page, pgprot_t pgprot)
 { pte_t pte; pte_val(pte) = ((srmmu_v2p(page)) >> 4) | pgprot_val(pgprot); return pte; }
 
-static pte_t srmmu_mk_pte_io(unsigned long page, pgprot_t pgprot)
-{ pte_t pte; pte_val(pte) = ((page) >> 4) | pgprot_val(pgprot); return pte; }
+static pte_t srmmu_mk_pte_io(unsigned long page, pgprot_t pgprot, int space)
+{
+	pte_t pte;
+	pte_val(pte) = ((page) >> 4) | (space << 28) | pgprot_val(pgprot);
+	return pte;
+}
 
 static void srmmu_ctxd_set(ctxd_t *ctxp, pgd_t *pgdp)
 { srmmu_set_entry(ctxp, (SRMMU_ET_PTD | (srmmu_v2p((unsigned long) pgdp) >> 4))); }
@@ -195,7 +202,15 @@ static pte_t *srmmu_pte_offset(pmd_t * dir, unsigned long address)
 static void srmmu_update_rootmmu_dir(struct task_struct *tsk, pgd_t *pgdp) 
 {
 	if(tsk->mm->context != NO_CONTEXT)
-		srmmu_ctxd_set(&srmmu_context_table[tsk->mm->context], pgdp);
+		ctxd_set(&srmmu_context_table[tsk->mm->context], pgdp);
+}
+
+static void hypersparc_update_rootmmu_dir(struct task_struct *tsk, pgd_t *pgdp) 
+{
+	if(tsk->mm->context != NO_CONTEXT) {
+		hyper_flush_whole_icache();
+		ctxd_set(&srmmu_context_table[tsk->mm->context], pgdp);
+	}
 }
 
 static inline void srmmu_uncache_page(unsigned long addr)
@@ -440,17 +455,17 @@ static pte_t *srmmu_pte_alloc_kernel(pmd_t *pmd, unsigned long address)
 		pte_t *page = NEW_PTE();
 		if(srmmu_pmd_none(*pmd)) {
 			if(page) {
-				srmmu_pmd_set(pmd, page);
+				pmd_set(pmd, page);
 				return page + address;
 			}
-			srmmu_pmd_set(pmd, (pte_t *) BAD_PAGETABLE);
+			pmd_set(pmd, BAD_PAGETABLE);
 			return NULL;
 		}
 		FREE_PTE(page);
 	}
 	if(srmmu_pmd_bad(*pmd)) {
 		printk("Bad pmd in pte_alloc: %08lx\n", pmd_val(*pmd));
-		srmmu_pmd_set(pmd, (pte_t *) BAD_PAGETABLE);
+		pmd_set(pmd, BAD_PAGETABLE);
 		return NULL;
 	}
 	return (pte_t *) srmmu_pmd_page(*pmd) + address;
@@ -468,17 +483,17 @@ static pmd_t *srmmu_pmd_alloc_kernel(pgd_t *pgd, unsigned long address)
 		pmd_t *page = NEW_PMD();
 		if(srmmu_pgd_none(*pgd)) {
 			if(page) {
-				srmmu_pgd_set(pgd, page);
+				pgd_set(pgd, page);
 				return page + address;
 			}
-			srmmu_pgd_set(pgd, (pmd_t *) BAD_PAGETABLE);
+			pgd_set(pgd, (pmd_t *) BAD_PAGETABLE);
 			return NULL;
 		}
 		FREE_PMD(page);
 	}
 	if(srmmu_pgd_bad(*pgd)) {
 		printk("Bad pgd in pmd_alloc: %08lx\n", pgd_val(*pgd));
-		srmmu_pgd_set(pgd, (pmd_t *) BAD_PAGETABLE);
+		pgd_set(pgd, (pmd_t *) BAD_PAGETABLE);
 		return NULL;
 	}
 	return (pmd_t *) pgd_page(*pgd) + address;
@@ -496,20 +511,20 @@ static pte_t *srmmu_pte_alloc(pmd_t * pmd, unsigned long address)
 		pte_t *page = NEW_PTE();
 		if(srmmu_pmd_none(*pmd)) {
 			if(page) {
-				srmmu_pmd_set(pmd, page);
+				pmd_set(pmd, page);
 				return page + address;
 			}
-			srmmu_pmd_set(pmd, (pte_t *) BAD_PAGETABLE);
+			pmd_set(pmd, BAD_PAGETABLE);
 			return NULL;
 		}
 		FREE_PTE(page);
 	}
 	if(srmmu_pmd_bad(*pmd)) {
 		printk("Bad pmd in pte_alloc: %08lx\n", pmd_val(*pmd));
-		srmmu_pmd_set(pmd, (pte_t *) BAD_PAGETABLE);
+		pmd_set(pmd, BAD_PAGETABLE);
 		return NULL;
 	}
-	return (pte_t *) pmd_page(*pmd) + address;
+	return ((pte_t *) srmmu_pmd_page(*pmd)) + address;
 }
 
 /* Real three-level page tables on SRMMU. */
@@ -525,17 +540,17 @@ static pmd_t *srmmu_pmd_alloc(pgd_t * pgd, unsigned long address)
 		pmd_t *page = NEW_PMD();
 		if(srmmu_pgd_none(*pgd)) {
 			if(page) {
-				srmmu_pgd_set(pgd, page);
+				pgd_set(pgd, page);
 				return page + address;
 			}
-			srmmu_pgd_set(pgd, (pmd_t *) BAD_PAGETABLE);
+			pgd_set(pgd, (pmd_t *) BAD_PAGETABLE);
 			return NULL;
 		}
 		FREE_PMD(page);
 	}
 	if(srmmu_pgd_bad(*pgd)) {
 		printk("Bad pgd in pmd_alloc: %08lx\n", pgd_val(*pgd));
-		srmmu_pgd_set(pgd, (pmd_t *) BAD_PAGETABLE);
+		pgd_set(pgd, (pmd_t *) BAD_PAGETABLE);
 		return NULL;
 	}
 	return (pmd_t *) srmmu_pgd_page(*pgd) + address;
@@ -623,8 +638,8 @@ static void swift_invalidate_page(struct vm_area_struct *vmp, unsigned long page
 /* To work around hardware bugs some day... */
 static void swift_anal_set_pte(pte_t *ptep, pte_t pteval)
 {
-	srmmu_set_entry(ptep, pte_val(pteval));
 	swift_invalidate_all();
+	srmmu_set_entry(ptep, pte_val(pteval));
 }
 #endif
 
@@ -710,8 +725,8 @@ static void hypersparc_invalidate_mm(struct mm_struct *mm)
 	hyper_flush_unconditional_combined();
 	hyper_flush_whole_icache();
 	srmmu_flush_whole_tlb();
-}
 
+}
 static void hypersparc_invalidate_range(struct mm_struct *mm, unsigned long start, unsigned long end)
 {
 	module_stats.invrnge++;
@@ -728,24 +743,19 @@ static void hypersparc_invalidate_page(struct vm_area_struct *vmp, unsigned long
 	srmmu_flush_whole_tlb();
 }
 
+static void hypersparc_ctxd_set(ctxd_t *ctxp, pgd_t *pgdp)
+{
+	hyper_flush_whole_icache();
+	srmmu_set_entry(ctxp, (SRMMU_ET_PTD | (srmmu_v2p((unsigned long) pgdp) >> 4)));
+}
+
 static void srmmu_set_pte(pte_t *ptep, pte_t pteval)
 {
 	srmmu_set_entry(ptep, pte_val(pteval));
 }
 
-static void srmmu_anal_set_pte(pte_t *ptep, pte_t pteval)
-{
-	unsigned long flags;
-
-	save_flags(flags); cli();
-	invalidate_all();
-	srmmu_set_entry(ptep, pte_val(pteval));
-	restore_flags(flags);
-}
-
 static void srmmu_quick_kernel_fault(unsigned long address)
 {
-	printk("SRMMU: quick_kernel_fault called for %08lx\n", address);
 	panic("Srmmu bolixed...");
 }
 
@@ -785,7 +795,25 @@ static void srmmu_switch_to_context(struct task_struct *tsk)
 		return;
 	if(tsk->mm->context == NO_CONTEXT) {
 		alloc_context(tsk->mm);
-		srmmu_ctxd_set(&srmmu_context_table[tsk->mm->context], tsk->mm->pgd);
+		ctxd_set(&srmmu_context_table[tsk->mm->context], tsk->mm->pgd);
+	}
+	srmmu_set_context(tsk->mm->context);
+}
+
+static void hypersparc_switch_to_context(struct task_struct *tsk)
+{
+	/* Kernel threads can execute in any context and so can tasks
+	 * sleeping in the middle of exiting. If this task has already
+	 * been allocated a piece of the mmu realestate, just jump to
+	 * it.
+	 */
+	hyper_flush_whole_icache();
+	if((tsk->tss.flags & SPARC_FLAG_KTHREAD) ||
+	   (tsk->flags & PF_EXITING))
+		return;
+	if(tsk->mm->context == NO_CONTEXT) {
+		alloc_context(tsk->mm);
+		ctxd_set(&srmmu_context_table[tsk->mm->context], tsk->mm->pgd);
 	}
 	srmmu_set_context(tsk->mm->context);
 }
@@ -941,8 +969,8 @@ static char *srmmu_get_scsi_buffer(char *vaddr, unsigned long len, struct linux_
 		panic("Could not find free iommu entry in get_scsi_buffer.");
 
 	vaddr = (char *) (start | offset);
-	iopte_val(*iopte) = MKIOPTE(srmmu_v2p(page));
 	invalidate_all();
+	iopte_val(*iopte) = MKIOPTE(srmmu_v2p(page));
 	iommu_invalidate(iommu->regs);
 
 	return vaddr;
@@ -958,8 +986,8 @@ static void srmmu_release_scsi_buffer(char *vaddr, unsigned long len, struct lin
 		panic("Can only handle page sized IOMMU mappings.");
 	page &= PAGE_MASK;
 	iopte = iommu->page_table + ((page - iommu->start) >> PAGE_SHIFT);
-	iopte_val(*iopte) = 0;
 	invalidate_all();
+	iopte_val(*iopte) = 0;
 	iommu_invalidate(iommu->regs);
 }
 
@@ -1192,7 +1220,7 @@ static inline void srmmu_map_dvma_pages_for_cpu(unsigned long first, unsigned lo
 
 static void srmmu_map_kernel(unsigned long start, unsigned long end)
 {
-	int srmmu_bank, phys_bank;
+	int srmmu_bank, phys_bank, i;
 	pgd_t *pgdp;
 	pmd_t *pmdp;
 	pte_t *ptep;
@@ -1273,7 +1301,7 @@ static void srmmu_map_kernel(unsigned long start, unsigned long end)
 	/* Now, deal with what is left. */
 	while(start < end) {
 		unsigned long baddr;
-		int i, btg;
+		int btg;
 
 		/* Find a usable cluster of physical ram. */
 		for(i=0; sp_banks[i].num_bytes != 0; i++)
@@ -1309,6 +1337,22 @@ static void srmmu_map_kernel(unsigned long start, unsigned long end)
 	}
 	for(phys_bank = 0; sp_banks[phys_bank].num_bytes != 0; phys_bank++)
 		sp_banks[phys_bank].base_addr &= ~1;
+#if 0
+	for(i = 0; srmmu_map[i].size != 0; i++) {
+		prom_printf("srmmu_map[%d]: vbase=%08lx pbase=%08lx size=%d\n",
+			    i, srmmu_map[i].vbase,
+			    srmmu_map[i].pbase, srmmu_map[i].size);
+	}
+	prom_getchar();
+	for(i = 0; sp_banks[i].num_bytes != 0; i++) {
+		prom_printf("sp_banks[%d]: base_addr=%08lx num_bytes=%d\n",
+			    i,
+			    sp_banks[i].base_addr,
+			    sp_banks[i].num_bytes);
+	}
+	prom_getchar();
+	prom_halt();
+#endif
 }
 
 /* Paging initialization on the Sparc Reference MMU. */
@@ -1318,7 +1362,7 @@ extern unsigned long sparc_context_init(unsigned long, int);
 extern int physmem_mapped_contig;
 extern int linux_num_cpus;
 
-static void (*poke_srmmu)(void);
+void (*poke_srmmu)(void);
 
 unsigned long srmmu_paging_init(unsigned long start_mem, unsigned long end_mem)
 {
@@ -1371,7 +1415,7 @@ unsigned long srmmu_paging_init(unsigned long start_mem, unsigned long end_mem)
 	srmmu_context_table = srmmu_init_alloc(&mempool, num_contexts*sizeof(ctxd_t));
 	srmmu_ctx_table_phys = (ctxd_t *) srmmu_v2p((unsigned long) srmmu_context_table);
 	for(i = 0; i < num_contexts; i++)
-		srmmu_ctxd_set(&srmmu_context_table[i], swapper_pg_dir);
+		ctxd_set(&srmmu_context_table[i], swapper_pg_dir);
 
 	start_mem = PAGE_ALIGN(mempool);
 
@@ -1435,7 +1479,7 @@ static void srmmu_exit_hook(void)
 	struct mm_struct *mm = current->mm;
 
 	if(mm->context != NO_CONTEXT) {
-		srmmu_ctxd_set(&srmmu_context_table[mm->context], swapper_pg_dir);
+		ctxd_set(&srmmu_context_table[mm->context], swapper_pg_dir);
 		ctx_old = ctx_list_pool + mm->context;
 		remove_from_ctx_list(ctx_old);
 		add_to_free_ctxlist(ctx_old);
@@ -1447,7 +1491,32 @@ static void srmmu_flush_hook(void)
 {
 	if(current->tss.flags & SPARC_FLAG_KTHREAD) {
 		alloc_context(current->mm);
-		srmmu_ctxd_set(&srmmu_context_table[current->mm->context], current->mm->pgd);
+		ctxd_set(&srmmu_context_table[current->mm->context], current->mm->pgd);
+		srmmu_set_context(current->mm->context);
+	}
+}
+
+static void hypersparc_exit_hook(void)
+{
+	struct ctx_list *ctx_old;
+	struct mm_struct *mm = current->mm;
+
+	if(mm->context != NO_CONTEXT) {
+		hyper_flush_whole_icache();
+		ctxd_set(&srmmu_context_table[mm->context], swapper_pg_dir);
+		ctx_old = ctx_list_pool + mm->context;
+		remove_from_ctx_list(ctx_old);
+		add_to_free_ctxlist(ctx_old);
+		mm->context = NO_CONTEXT;
+	}
+}
+
+static void hypersparc_flush_hook(void)
+{
+	if(current->tss.flags & SPARC_FLAG_KTHREAD) {
+		hyper_flush_whole_icache();
+		alloc_context(current->mm);
+		ctxd_set(&srmmu_context_table[current->mm->context], current->mm->pgd);
 		srmmu_set_context(current->mm->context);
 	}
 }
@@ -1488,7 +1557,11 @@ void init_hypersparc(void)
 	invalidate_mm = hypersparc_invalidate_mm;
 	invalidate_page = hypersparc_invalidate_page;
 	invalidate_range = hypersparc_invalidate_range;
-	set_pte = srmmu_anal_set_pte;
+	ctxd_set = hypersparc_ctxd_set;
+	switch_to_context = hypersparc_switch_to_context;
+	mmu_exit_hook = hypersparc_exit_hook;
+	mmu_flush_hook = hypersparc_flush_hook;
+	sparc_update_rootmmu_dir = hypersparc_update_rootmmu_dir;
 	poke_srmmu = poke_hypersparc;
 }
 
@@ -1693,8 +1766,13 @@ void init_viking(void)
 	invalidate_mm = viking_invalidate_mm;
 	invalidate_page = viking_invalidate_page;
 	invalidate_range = viking_invalidate_range;
-	set_pte = srmmu_anal_set_pte;
 	poke_srmmu = poke_viking;
+#if 0 /* Causes immediate watdog on my SS10. ;-( */
+	viking_unlock_icache();
+	viking_flush_icache();
+	viking_unlock_dcache();
+	viking_flush_dcache();
+#endif
 }
 
 /* Probe for the srmmu chip version. */
@@ -1880,6 +1958,10 @@ void ld_mmu_srmmu(void)
 	free_task_struct = srmmu_free_task_struct;
 
 	quick_kernel_fault = srmmu_quick_kernel_fault;
+
+	/* SRMMU specific. */
+	ctxd_set = srmmu_ctxd_set;
+	pmd_set = srmmu_pmd_set;
 
 	get_srmmu_type();
 	patch_window_trap_handlers();

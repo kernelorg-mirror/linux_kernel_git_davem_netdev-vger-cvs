@@ -1,4 +1,4 @@
-/* $Id: winmacro.h,v 1.14 1996-03-07 06:38:10 davem Exp $
+/* $Id: winmacro.h,v 1.15 1996-03-25 20:21:14 davem Exp $
  * winmacro.h: Window loading-unloading macros.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -113,10 +113,9 @@
 
 /* For now on a uniprocessor this is ok. */
 #ifdef __SMP__
-#error SMP not yet
 #define LOAD_CURRENT(dest_reg, idreg) \
         rd       %tbr, %idreg; \
-        srl      %idreg, 24, %idreg; \
+        srl      %idreg, 12, %idreg; \
 	sethi    %hi(C_LABEL(current_set)), %dest_reg; \
 	or       %dest_reg, %lo(C_LABEL(current_set)), %dest_reg; \
 	add      %dest_reg, %idreg, %dest_reg;

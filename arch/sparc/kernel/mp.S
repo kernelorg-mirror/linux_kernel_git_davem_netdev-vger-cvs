@@ -1,4 +1,4 @@
-/* $Id: mp.S,v 1.3 1996-03-12 17:47:38 davem Exp $
+/* $Id: mp.S,v 1.4 1996-03-25 20:20:35 davem Exp $
  * mp.S:  Multiprocessor low-level routines on the Sparc.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -22,67 +22,60 @@
 
 	.globl C_LABEL(sparc_cpu_startup)
 C_LABEL(sparc_cpu_startup):
+cpu1_startup:
+	sethi	%hi(C_LABEL(trapbase_cpu1)), %g7
+	or	%g7, %lo(C_LABEL(trapbase_cpu1)), %g7
+	sethi	%hi(C_LABEL(cpu1_stack)), %g6
+	or	%g6, %lo(C_LABEL(cpu1_stack)), %g6
+	b	1f
+	 nop	
+
+cpu2_startup:
+	sethi	%hi(C_LABEL(trapbase_cpu2)), %g7
+	or	%g7, %lo(C_LABEL(trapbase_cpu2)), %g7
+	sethi	%hi(C_LABEL(cpu2_stack)), %g6
+	or	%g6, %lo(C_LABEL(cpu2_stack)), %g6
+	b	1f
+	 nop	
+
+cpu3_startup:
+	set	%hi(C_LABEL(trapbase_cpu3)), %g7
+	or	%g7, %lo(C_LABEL(trapbase_cpu3)), %g7
+	sethi	%hi(C_LABEL(cpu3_stack)), %g6
+	or	%g6, %lo(C_LABEL(cpu3_stack)), %g6
+	b	1f
+	 nop	
+
 	/* Set up a sane %psr -- PIL<0xf> S<0x1> PS<0x1> CWP<0x0> */
+1:
 	set	(PSR_PIL | PSR_S | PSR_PS), %g1
 	wr	%g1, 0x0, %psr		! traps off though
 	WRITE_PAUSE
 
-1:
-	b	1b
-	 nop
-
 	/* Our %wim is one behind CWP */
 	wr	%g0, 0x2, %wim
+	WRITE_PAUSE
 
-	rd	%tbr, %g4
-	or	%g0, 0x3, %g5
-	sll	%g5, 20, %g5
-	and	%g4, %g5, %g4		! Mask cpu-id bits
+	/* This identifies "this cpu". */
+	wr	%g7, 0x0, %tbr
+	WRITE_PAUSE
 
 	/* Give ourselves a stack. */
-	set	PERCPU_VADDR, %g1
-	add	%g1, %g4, %g1
-	set	PERCPU_KSTACK_OFFSET, %g5
-	add	%g1, %g5, %g1
 	set	0x2000, %g5
-	add	%g1, %g5, %g1		! end of stack
-	sub	%g1, (96+96+80), %g1	! set up a frame
-	andn	%g1, 0x7, %g1
-	or	%g1, 0x0, %fp		! bottom of frame
-	add	%fp, (96+80), %sp	! top of frame
-
-	/* Set up per-cpu trap table pointer.  In actuality, the virtual
-	 * address for the trap table on every cpu points to the same
-	 * physical address, this virtual address is only used for cpu
-	 * identification purposes.
-	 */
-#if 0
-/*	set	PERCPU_VADDR, %g1 */
-/*	add	%g1, %g4, %g1 */
-/*	add	%g1, PERCPU_TBR_OFFSET, %g1 */
-	set	C_LABEL(thiscpus_tbr), %g1
-	ld	[%g1], %g1
-	wr	%g1, 0x0, %tbr
-	WRITE_PAUSE
-#else
-	set	C_LABEL(trapbase), %g3
-	wr	%g3, 0x0, %tbr
-	WRITE_PAUSE
-#endif
+	add	%g6, %g5, %g6		! end of stack
+	sub	%g6, (96+80), %g6	! set up a frame
+	andn	%g6, 0x7, %g6
+	or	%g6, 0x0, %sp
+	mov	0, %fp
 
 	/* Turn on traps (PSR_ET). */
 	rd	%psr, %g1
 	wr	%g1, PSR_ET, %psr	! traps on
 
-#if 0
-1:	nop
-	b	1b
-	nop
-#endif
-
-	/* Call C-code to do the rest of the real work. */
-	call	C_LABEL(sparc_cpu_init)
-	nop
+	/* Init our caches, etc. */
+	set	C_LABEL(poke_srmmu), %g5
+	call	%g5
+	 nop
 
 	/* Call cpu-idle routine so we can start it up later on. */
 	call	C_LABEL(sparc_cpu_idle)

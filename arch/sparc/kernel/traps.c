@@ -1,4 +1,4 @@
-/* $Id: traps.c,v 1.36 1996-03-23 02:39:26 davem Exp $
+/* $Id: traps.c,v 1.37 1996-03-25 20:20:43 davem Exp $
  * arch/sparc/kernel/traps.c
  *
  * Copyright 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -267,59 +267,4 @@ static struct linux_prom_registers ctx_reg;
 
 void trap_init(void)
 {
-	int i;
-
-	if(linux_num_cpus == 1) {
-		printk("trap_init: Uniprocessor detected.\n");
-		return;
-	}
-	if(sparc_cpu_model != sun4m) {
-		prom_printf("trap_init: Multiprocessor on a non-sun4m! Aieee...\n");
-		prom_printf("trap_init: Cannot continue, bailing out.\n");
-		prom_halt();
-	}
-
-	/* Ok, we are on a sun4m with multiple cpu's */
-
-#if 0
-	prom_printf("trap_init: Multiprocessor detected, initiating CPU-startup. cpus=%d\n",
-	       linux_num_cpus);
-	linux_smp_still_initting = 1;
-	ctx_reg.which_io = 0x0;  /* real ram */
-	ctx_reg.phys_addr = (char *) srmmu_ctx_table_phys;
-	ctx_reg.reg_size = 0x0;
-	/* This basically takes every cpu, loads up our Linux context table
-	 * into it's context table pointer register, inits it at the low level
-	 * and then makes it spin in an endless loop...
-	 */
-	for(i=0; i<linux_num_cpus; i++) {
-		prom_printf("trying to startup cpu %d\n", i);
-		if((linux_cpus[i].mid & (~8)) != 0x0) {
-			static int cpuid = 0;
-			cpuid = (linux_cpus[i].mid & (~8));
-			percpu_table[cpuid].cpu_is_alive = 0;
-			thiscpus_mid = linux_cpus[i].mid;
-			thiscpus_tbr = (unsigned int)
-				percpu_table[cpuid].trap_table;
-			prom_printf("calling prom_startcpu <cnode=%08lx, &creg=%p>",
-				    (unsigned long) linux_cpus[i].prom_node,
-				    &ctx_reg);
-			prom_getchar();
-			prom_startcpu(linux_cpus[i].prom_node, &ctx_reg, 0x0,
-				      (char *) sparc_cpu_startup);
-			prom_printf("Waiting for cpu %d to start up...\n", i);
-			while(percpu_table[cpuid].cpu_is_alive == 0) {
-				static int counter = 0;
-				counter++;
-				if(counter>200)
-					break;
-				__delay(200000);
-			}
-		}
-	}
-	prom_printf("Dont trying to start cpus...\n");
-	prom_getchar();
-
-	linux_smp_still_initting = 1;
-#endif
 }

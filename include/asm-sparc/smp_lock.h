@@ -7,7 +7,7 @@
 #define __SPARC_SMPLOCK_H
 
 #ifdef __SMP__
-
+ 
 extern _inline_ unsigned char ldstub(klock_t *lock)
 {
 	klock_t retval;
@@ -18,6 +18,10 @@ extern _inline_ unsigned char ldstub(klock_t *lock)
 	return retval;
 }
 
+/*
+ *	Locking the kernel 
+ */
+
 /* Knock knock... */
 extern _inline_ void lock_kernel(void)
 {
@@ -25,12 +29,17 @@ extern _inline_ void lock_kernel(void)
 	int proc = smp_processor_id();
 
 	save_flags(flags); cli(); /* need this on sparc? */
-	while(ldstub(&kernel_lock)) {
+	while(ldstub(&kernel_flag)) {
 		if(proc == active_kernel_processor)
 			break;
-		if(test_bit(proc, (unsigned long *)&smp_invalidate_needed))
-			if(clear_bit(proc, (unsigned long *)&smp_invalidate_needed))
-				local_invalidate();
+		do {
+#ifdef __SMP_PROF__		
+			smp_spins[smp_processor_id()]++;
+#endif			
+			if(test_bit(proc, (unsigned long *)&smp_invalidate_needed))
+				if(clear_bit(proc, (unsigned long *)&smp_invalidate_needed))
+					local_invalidate();
+		} while(kernel_flag = KLOCK_HELD); /* Don't lock the bus more than we have to. */
 	}
 	active_kernel_processor = proc;
 	kernel_counter++;
@@ -45,9 +54,10 @@ extern _inline_ void unlock_kernel(void)
 	save_flags(flags); cli(); /* need this on sparc? */
 	if(kernel_counter == 0)
 		panic("Bogus kernel counter.\n");
+
 	if(!--kernel_counter) {
 		active_kernel_processor = NO_PROC_ID;
-		kernel_lock = KLOCK_CLEAR;
+		kernel_flag = KLOCK_CLEAR;
 	}
 	restore_flag(flags);
 }

@@ -1,4 +1,4 @@
-/* $Id: fault.c,v 1.56 1996-03-23 02:39:30 davem Exp $
+/* $Id: fault.c,v 1.57 1996-03-25 20:20:50 davem Exp $
  * fault.c:  Page fault handlers for the Sparc.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -128,6 +128,12 @@ asmlinkage void do_sparc_fault(struct pt_regs *regs, int text_fault, int write,
 	struct vm_area_struct *vma;
 	int from_user = !(regs->psr & PSR_PS);
 
+#if 0
+	printk("f<pid=%d,tf=%d,wr=%d,addr=%08lx",
+	       current->pid, text_fault, write, address);
+	printk(",pc=%08lx>\n", regs->pc);
+#endif
+
 	if(text_fault)
 		address = regs->pc;
 
@@ -172,7 +178,7 @@ good_area:
 bad_area:
 	if(from_user) {
 #if 0
-		printk("%s [%d]: faults at %08lx pc=%08lx\n",
+		printk("%s [%d]: segfaults at %08lx pc=%08lx\n",
 		       current->comm, current->pid, address, regs->pc);
 #endif
 		current->tss.sig_address = address;

@@ -500,6 +500,7 @@ typedef struct {
 		struct cg3_info   cg3;
 		struct cg6_info   cg6;
 	} info;		        /* per frame information */
+	int    space;            /* I/O space this card resides in */
 	int    blanked;		/* true if video blanked */
 	int    vtconsole;	/* virtual console where it is opened */
 	long   base;		/* frame buffer base    */
@@ -876,7 +877,8 @@ cg6_mmap (struct inode *inode, struct file *file, struct vm_area_struct *vma, lo
 		}
 		r = io_remap_page_range (vma->vm_start+page,
 					 map_offset,
-					 map_size, vma->vm_page_prot);
+					 map_size, vma->vm_page_prot,
+					 fb->space);
 		if (r) return -EAGAIN;
 		page += map_size;
 	}
@@ -1017,6 +1019,7 @@ cg6_setup (int slot, unsigned int cg6, int cg6_io)
 	fbinfo [slot].ioctl = (void *) cg6_ioctl;
 	fbinfo [slot].blank = 0;
 	fbinfo [slot].unblank = 0;
+	fbinfo [slot].space = cg6_io;
 	
 	cg6info = (struct cg6_info *) &fbinfo [slot].info.cg6;
 
@@ -1094,7 +1097,8 @@ cg3_mmap (struct inode *inode, struct file *file, struct vm_area_struct *vma, lo
 		}
 		r = io_remap_page_range (vma->vm_start+page,
 					 map_offset,
-					 map_size, vma->vm_page_prot);
+					 map_size, vma->vm_page_prot,
+					 fb->space);
 		if (r) return -EAGAIN;
 		page += map_size;
 	}
@@ -1115,6 +1119,7 @@ cg3_setup (int slot, unsigned int cg3, int cg3_io)
 	fbinfo [slot].mmap = cg3_mmap;
 	fbinfo [slot].loadcmap = cg3_loadcmap;
 	fbinfo [slot].ioctl = 0; /* no special ioctls */
+	fbinfo [slot].space = cg3_io;
 
 	cg3info = (struct cg3_info *) &fbinfo [slot].info.cg3;
 
@@ -1142,9 +1147,10 @@ struct bwtwo_regs {
 };
 
 static int
-bwtwo_mmap (struct inode *inode, struct file *file, struct vm_area_struct *vma, long base, void *_unused)
+bwtwo_mmap (struct inode *inode, struct file *file, struct vm_area_struct *vma, long base, void *xx)
 {
 	unsigned int size, map_offset, r;
+	fbinfo_t *fb = (fbinfo_t *) xx;
 	int map_size;
 	
 	map_size = size = vma->vm_end - vma->vm_start;
@@ -1161,7 +1167,8 @@ bwtwo_mmap (struct inode *inode, struct file *file, struct vm_area_struct *vma, 
 
 	/* This routine should also map the register if asked for, but we don't do that yet */
 	map_offset = get_phys ((uint) con_fb_base);
-	r = io_remap_page_range (vma->vm_start, map_offset, map_size, vma->vm_page_prot);
+	r = io_remap_page_range (vma->vm_start, map_offset, map_size, vma->vm_page_prot,
+				 fb->space);
 	if (r) return -EAGAIN;
 	vma->vm_inode = inode;
 	inode->i_count++;
@@ -1195,6 +1202,7 @@ bwtwo_setup (int slot, unsigned int bwtwo, int bw2_io)
 	fbinfo [slot].unblank = bwtwo_unblank;
 	fbinfo [slot].info.bwtwo.regs = sparc_alloc_io ((void *) bwtwo+BWTWO_REGISTER_OFFSET,
 		0, sizeof (struct bwtwo_regs), "bwtwo_regs", bw2_io, 0);
+	fbinfo [slot].space = bw2_io;
 }
 
 static struct {
