@@ -2268,6 +2268,9 @@ CONFIG_IP_MASQUERADE_IPAUTOFW
   via FTP (user: anonymous) from
   ftp://ftp.netis.com/pub/members/rlynch/
 
+  For 2.1 kernels, you will need "ipmasqadm" tool from
+  http://juanjox.home.ml.org
+
   The ipautofw code is still under development and so is currently
   marked EXPERIMENTAL. If you want to try it, say Y.
 
@@ -2275,6 +2278,22 @@ CONFIG_IP_MASQUERADE_IPAUTOFW
   inserted in and removed from the running kernel whenever you want).
   The module will be called ip_masq_autofw.o. If you want to compile
   it as a module, say M here and read Documentation/modules.txt.
+
+IP: masquerading special modules support
+CONFIG_IP_MASQUERADE_MOD
+  This provides support for special modules that can modify rewriting
+  rules to achieve, for example, input port forwarding.
+  Beware that this feature adds a little overhead in the input packet
+  processing chain.
+
+  You will need user space program "ipmasqadm" to use these
+  additional modules, you can download it from 
+  http://juanjox.home.ml.org/
+
+  All this additional code is still under development and so is currently
+  marked EXPERIMENTAL. 
+  
+  If you want to try, for example, PORT FORWARDING, say Y.
 
 IP: ipportfw masquerade support
 CONFIG_IP_MASQUERADE_IPPORTFW
@@ -2293,7 +2312,10 @@ CONFIG_IP_MASQUERADE_IPPORTFW
   http://www.monmouth.demon.co.uk/ipsubs/portforwarding.html (to
   browse the WWW, you need to have access to a machine on the Internet
   that has a program like lynx or netscape). You will need the user
-  space program ipportfw which can be downloaded from
+  space program "ipmasqadm" which can be downloaded from
+  http://juanjox.home.ml.org/
+
+  For general info, please see
   ftp://ftp.compsoc.net/users/steve/ipportfw/linux21/
 
   The portfw code is still under development and so is currently
@@ -2302,6 +2324,20 @@ CONFIG_IP_MASQUERADE_IPPORTFW
   This code is also available as a module ( = code which can be
   inserted in and removed from the running kernel whenever you want).
   The module will be called ip_masq_portfw.o. If you want to compile
+  it as a module, say M here and read Documentation/modules.txt.
+
+IP: ipmarkfw masquerade support
+CONFIG_IP_MASQUERADE_IPMARKFW
+  This provides functionally equivalent to port forwarding, the difference
+  is that Mark Forwarding uses "firewalling mark" to select which packets
+  must forward (see ipchains(8), "-m" argument).
+
+  The markfw code is still under development and so is currently
+  marked EXPERIMENTAL. If you want to try it, say Y.
+
+  This code is also available as a module ( = code which can be
+  inserted in and removed from the running kernel whenever you want).
+  The module will be called ip_masq_markfw.o. If you want to compile
   it as a module, say M here and read Documentation/modules.txt.
 
 IP: always defragment 
