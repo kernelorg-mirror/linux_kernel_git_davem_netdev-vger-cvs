@@ -190,7 +190,7 @@ __initfunc(static const char *vgacon_startup(void))
 			display_desc = "*MDA";
 			request_region(0x3b0,12,"mda");
 			request_region(0x3bf, 1,"mda");
-			vga_video_font_height = 16;
+			vga_video_font_height = 14;
 		}
 	}
 	else				/* If not, it is color. */
