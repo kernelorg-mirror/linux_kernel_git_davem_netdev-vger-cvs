@@ -1,8 +1,11 @@
+#define __KERNEL_SYSCALLS__
 #include <linux/fs.h>
 #include <linux/mm.h>
 #include <linux/malloc.h>
 #include <linux/unistd.h>
 #include <asm/uaccess.h>
+
+static int errno;
 
 static int do_mod_firmware_load(const char *fn, char **fp)
 {
@@ -10,20 +13,20 @@ static int do_mod_firmware_load(const char *fn, char **fp)
 	long l;
 	char *dp;
 
-	fd = sys_open(fn, 0, 0);
+	fd = open(fn, 0, 0);
 	if (fd == -1)
 	{
 		printk(KERN_INFO "Unable to load '%s'.\n", fn);
 		return 0;
 	}
-	l = sys_lseek(fd, 0L, 2);
+	l = lseek(fd, 0L, 2);
 	if (l <= 0 || l > 65535)
 	{
 		printk(KERN_INFO "Invalid firmware '%s'\n", fn);
 		sys_close(fd);
 		  return 0;
 	}
-	sys_lseek(fd, 0L, 0);
+	lseek(fd, 0L, 0);
 	dp = kmalloc(l, GFP_KERNEL);
 	if (dp == NULL)
 	{
@@ -31,14 +34,14 @@ static int do_mod_firmware_load(const char *fn, char **fp)
 		sys_close(fd);
 		return 0;
 	}
-	if (sys_read(fd, dp, l) != l)
+	if (read(fd, dp, l) != l)
 	{
 		printk(KERN_INFO "Failed to read '%s'.\n", fn);
 		kfree(dp);
 		sys_close(fd);
 		return 0;
 	}
-	sys_close(fd);
+	close(fd);
 	*fp = dp;
 	return (int) l;
 }
