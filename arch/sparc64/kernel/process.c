@@ -1,4 +1,4 @@
-/*  $Id: process.c,v 1.68 1998-08-01 17:58:46 jj Exp $
+/*  $Id: process.c,v 1.69 1998-08-03 12:32:55 davem Exp $
  *  arch/sparc64/kernel/process.c
  *
  *  Copyright (C) 1995, 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -89,8 +89,8 @@ asmlinkage int sys_idle(void)
 		return -EPERM;
 
 	/* endless idle loop with no priority at all */
-	current->priority = -100;
-	current->counter = -100;
+	current->priority = 0;
+	current->counter = 0;
 	for (;;) {
 		ultra_check_pgt_cache();
 		run_task_queue(&tq_scheduler);
@@ -106,7 +106,7 @@ asmlinkage int sys_idle(void)
  */
 asmlinkage int cpu_idle(void)
 {
-	current->priority = -100;
+	current->priority = 0;
 	while(1) {
 		check_pgt_cache();
 		if(tq_scheduler) {
@@ -115,7 +115,7 @@ asmlinkage int cpu_idle(void)
 			unlock_kernel();
 		}
 		barrier();
-		current->counter = -100;
+		current->counter = 0;
 		if(current->need_resched)
 			schedule();
 		barrier();
