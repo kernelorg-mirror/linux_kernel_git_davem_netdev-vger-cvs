@@ -33,6 +33,7 @@
 #include <asm/system.h>
 #include <asm/segment.h>
 #include <asm/bitops.h>
+#include <asm/feature.h>
 #ifdef CONFIG_KGDB
 #include <asm/kgdb.h>
 #endif
@@ -85,7 +86,8 @@ static DECLARE_TASK_QUEUE(tq_serial);
 static struct tty_driver serial_driver, callout_driver;
 static int serial_refcount;
 
-/* serial subtype definitions */
+/* serial supmac_irq_hw *) 0xf3000010,
+btype definitions */
 #define SERIAL_TYPE_NORMAL	1
 #define SERIAL_TYPE_CALLOUT	2
 
@@ -444,6 +446,10 @@ static void rs_interrupt(int irq, void *dev_id, struct pt_regs * regs)
 
 	for (;;) {
 		zs_intreg = read_zsreg(info->zs_chan_a, 3) >> shift;
+#ifdef SERIAL_DEBUG_INTR
+//		printk("rs_interrupt: irq %d, zs_intreg 0x%x\n", irq, (int)zs_intreg);
+#endif	
+
 		if ((zs_intreg & CHAN_IRQMASK) == 0)
 			break;
 
@@ -1271,6 +1277,15 @@ static void rs_close(struct tty_struct *tty, struct file * filp)
 	tty->closing = 0;
 	info->event = 0;
 	info->tty = 0;
+
+	if (info->is_gw_modem) {
+		/* Power down modem */
+		feature_set(info->dev_node, FEATURE_Modem_Reset);
+		mdelay(15);
+		feature_clear(info->dev_node, FEATURE_Modem_PowerOn);
+		mdelay(15);
+	}
+
 	if (info->blocked_open) {
 		if (info->close_delay) {
 			current->state = TASK_INTERRUPTIBLE;
@@ -1282,6 +1297,7 @@ static void rs_close(struct tty_struct *tty, struct file * filp)
 	info->flags &= ~(ZILOG_NORMAL_ACTIVE|ZILOG_CALLOUT_ACTIVE|
 			 ZILOG_CLOSING);
 	wake_up_interruptible(&info->close_wait);
+	
 	restore_flags(flags);
 }
 
@@ -1520,9 +1536,25 @@ static int rs_open(struct tty_struct *tty, struct file * filp)
 	/*
 	 * Start up serial port
 	 */
+
+	if (info->is_gw_modem) {
+		/* Power up modem */
+		feature_set(info->dev_node, FEATURE_Modem_PowerOn);
+		mdelay(250);
+		feature_clear(info->dev_node, FEATURE_Modem_Reset);
+		mdelay(10);
+	}
 	retval = startup(info);
-	if (retval)
+	if (retval) {
+		if (info->is_gw_modem) {
+			/* Power down modem */
+			feature_set(info->dev_node, FEATURE_Modem_Reset);
+			mdelay(15);
+			feature_clear(info->dev_node, FEATURE_Modem_PowerOn);
+			mdelay(15);
+		}
 		return retval;
+	}
 
 	retval = block_til_ready(tty, filp, info);
 	if (retval) {
@@ -1530,6 +1562,13 @@ static int rs_open(struct tty_struct *tty, struct file * filp)
 		printk("rs_open returning after block_til_ready with %d\n",
 		       retval);
 #endif
+		if (info->is_gw_modem) {
+			/* Power down modem */
+			feature_set(info->dev_node, FEATURE_Modem_Reset);
+			mdelay(15);
+			feature_clear(info->dev_node, FEATURE_Modem_PowerOn);
+			mdelay(15);
+		}
 		return retval;
 	}
 
@@ -1568,20 +1607,27 @@ static void show_serial_version(void)
 static void
 probe_sccs()
 {
-	struct device_node *dev, *ch;
+	struct device_node *dev, *ch, *gw;
 	struct mac_serial **pp;
 	int n;
 
 	n = 0;
 	pp = &zs_chain;
+	gw = find_compatible_devices("dbdma", "gatwick");
 	for (dev = find_devices("escc"); dev != 0; dev = dev->next) {
 		if (n >= NUM_CHANNELS) {
 			printk("Sorry, can't use %s: no more channels\n",
 			       dev->full_name);
 			continue;
 		}
+		feature_clear(dev, FEATURE_Serial_reset);
+		mdelay(5);
+		feature_set(dev, FEATURE_Serial_enable);
+		feature_set(dev, FEATURE_Serial_IO_A);
+		feature_set(dev, FEATURE_Serial_IO_B);
+		mdelay(5);
 		for (ch = dev->child; ch != 0; ch = ch->sibling) {
-			if (ch->n_addrs < 1 || ch ->n_intrs < 1) {
+			if (ch->n_addrs < 1 || ((ch ->n_intrs < 1) && (dev->parent != gw))) {
 				printk("Can't use %s: %d addrs %d intrs\n",
 				      ch->full_name, ch->n_addrs, ch->n_intrs);
 				continue;
@@ -1592,7 +1638,41 @@ probe_sccs()
 				+ ch->addrs[0].size / 2;
 			spin_lock_init(&zs_channels[n].lock);
 			zs_soft[n].zs_channel = &zs_channels[n];
-			zs_soft[n].irq = ch->intrs[0].line;
+			zs_soft[n].dev_node = ch;
+			if (ch ->n_intrs > 0)
+			{
+				zs_soft[n].irq = ch->intrs[0].line;
+				zs_soft[n].is_gw_modem = 0;
+			}
+			else {
+			        /* welcome to the PowerBook G3 internal modem ! This is currently
+				   a hack. Todo: check for "cobalt" in the compatible property. Then,
+				   maybe we should provide a mecanism that add Gatwick interrupts
+				   automatically to the device tree when Gatwick is detected and
+				   generalize the use of FCR at open & close time. 
+				 */
+				
+				printk("Hacked %s: %d addrs %d intrs -> interrupt 79 (Gatwick)\n",
+				      ch->full_name, ch->n_addrs, ch->n_intrs);
+				
+				/* currenltly, IRQ is hard coded to 64+15
+				   (64 is Gatwick base and 15 is the SCC channel A)
+				 */
+				zs_soft[n].irq = 79;
+				zs_soft[n].is_gw_modem = 1;
+
+				/* Just in case the modem is up, shut it down */
+				feature_set(ch, FEATURE_Modem_Reset);
+				mdelay(15);
+				feature_clear(ch, FEATURE_Modem_PowerOn);
+				mdelay(15);
+				
+				/* Make me beleive that there is no more Gatwick since we support
+				   only one SCC channel on it
+				 */
+				gw = NULL;
+			}
+
 			/* XXX this assumes the prom puts chan A before B */
 			if (n & 1)
 				zs_soft[n].zs_chan_a = &zs_channels[n-1];

@@ -235,11 +235,11 @@ bmac_reset_chip(struct device *dev)
 	dbdma_reset(rd);
 	dbdma_reset(td);
 
-	feature_set(FEATURE_BMac_IO_enable);
+	feature_set( find_devices("bmac"), FEATURE_BMac_IO_enable);
 	udelay(10000);
-	feature_set(FEATURE_BMac_reset);
+	feature_set( find_devices("bmac"), FEATURE_BMac_reset);
 	udelay(10000);
-	feature_clear(FEATURE_BMac_reset);
+	feature_clear( find_devices("bmac"), FEATURE_BMac_reset);
 	udelay(10000);
 }
 
