@@ -1,4 +1,4 @@
-/* $Id: pci.c,v 1.25 2001-05-02 00:27:27 davem Exp $
+/* $Id: pci.c,v 1.26 2001-05-11 04:31:55 davem Exp $
  * pci.c: UltraSparc PCI controller support.
  *
  * Copyright (C) 1997, 1998, 1999 David S. Miller (davem@redhat.com)
@@ -19,6 +19,7 @@
 #include <asm/pbm.h>
 #include <asm/irq.h>
 #include <asm/ebus.h>
+#include <asm/isa.h>
 
 unsigned long pci_memspace_mask = 0xffffffffUL;
 
@@ -187,6 +188,7 @@ void __init pcibios_init(void)
 	if (pci_device_reorder)
 		pci_reorder_devs();
 
+	isa_init();
 	ebus_init();
 }
 
