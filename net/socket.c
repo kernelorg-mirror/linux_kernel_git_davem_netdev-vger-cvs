@@ -131,7 +131,7 @@ static struct file_operations socket_file_ops = {
  *	The protocol list. Each protocol is registered in here.
  */
 
-static struct net_proto_family *net_families[NPROTO];
+struct net_proto_family *net_families[NPROTO];
 
 #ifdef CONFIG_SMP
 static atomic_t net_family_lockct = ATOMIC_INIT(0);

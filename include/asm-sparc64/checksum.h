@@ -1,4 +1,4 @@
-/* $Id: checksum.h,v 1.17 2001-04-24 01:09:12 davem Exp $ */
+/* $Id: checksum.h,v 1.18 2002-02-01 22:01:05 davem Exp $ */
 #ifndef __SPARC64_CHECKSUM_H
 #define __SPARC64_CHECKSUM_H
 
@@ -16,7 +16,8 @@
  *      RFC1071 Computing the Internet Checksum
  */
 
-#include <asm/uaccess.h> 
+#include <linux/in6.h>
+#include <asm/uaccess.h>
 
 /* computes the checksum of a memory block at buff, length len,
  * and adds in "sum" (32-bit)
