@@ -35,13 +35,7 @@
 #include <asm/pgtable.h>
 #include <asm/ide.h>
 #include <asm/prom.h>
-
-/*
- * this should go away: we need it for res.TotalMemory, for which the value is
- * hardcoded in arch/ppc/mm/init.c
- * -- Geert
- */
-#include <asm/residual.h>
+#include <asm/gg2.h>
 
 extern void hydra_init(void);
 extern void w83c553f_init(void);
@@ -78,10 +72,25 @@ void chrp_ide_init_hwif_ports (ide_ioreg_t *p, ide_ioreg_t base, int *irq)
 		*irq = chrp_ide_irq;
 }
 
+static const char *gg2_memtypes[4] = {
+    "FPM", "SDRAM", "EDO", "BEDO"
+};
+static const char *gg2_cachesizes[4] = {
+    "256 KB", "512 KB", "1 MB", "Reserved"
+};
+static const char *gg2_cachetypes[4] = {
+    "Asynchronous", "Reserved", "Flow-Through Synchronous",
+    "Pipelined Synchronous"
+};
+static const char *gg2_cachemodes[4] = {
+    "Disabled", "Write-Through", "Copy-Back", "Transparent Mode"
+};
+
 int
 chrp_get_cpuinfo(char *buffer)
 {
-	int len;
+	int i, len, sdramen;
+	unsigned int t;
 	struct device_node *root;
 	const char *model = "";
 
@@ -89,6 +98,47 @@ chrp_get_cpuinfo(char *buffer)
 	if (root)
 	    model = get_property(root, "model", NULL);
 	len = sprintf(buffer,"machine\t\t: CHRP %s\n", model);
+
+	/* VLSI VAS96011/12 `Golden Gate 2' */
+	/* Memory banks */
+	sdramen = (in_le32((unsigned *)(GG2_PCI_CONFIG_BASE+GG2_PCI_DRAM_CTRL))
+		   >>31) & 1;
+	for (i = 0; i < (sdramen ? 4 : 6); i++) {
+	    t = in_le32((unsigned *)(GG2_PCI_CONFIG_BASE+GG2_PCI_DRAM_BANK0+
+				     i*4));
+	    if (!(t & 1))
+		continue;
+	    switch ((t>>8) & 0x1f) {
+		case 0x1f:
+		    model = "4 MB";
+		    break;
+		case 0x1e:
+		    model = "8 MB";
+		    break;
+		case 0x1c:
+		    model = "16 MB";
+		    break;
+		case 0x18:
+		    model = "32 MB";
+		    break;
+		case 0x10:
+		    model = "64 MB";
+		    break;
+		case 0x00:
+		    model = "128 MB";
+		    break;
+		default:
+		    model = "Reserved";
+		    break;
+	    }
+	    len += sprintf(buffer+len, "memory bank %d\t: %s %s\n", i, model,
+			   gg2_memtypes[sdramen ? 1 : ((t>>1) & 3)]);
+	}
+	/* L2 cache */
+	t = in_le32((unsigned *)(GG2_PCI_CONFIG_BASE+GG2_PCI_CC_CTRL));
+	len += sprintf(buffer+len, "l2\t\t: %s %s (%s)\n",
+		       gg2_cachesizes[(t>>7) & 3], gg2_cachetypes[(t>>2) & 3],
+		       gg2_cachemodes[t & 3]);
 	return len;
 }
 
@@ -129,7 +179,7 @@ chrp_setup_arch(unsigned long * memory_start_p, unsigned long * memory_end_p))
 
 	/* PCI bridge config space access area -
 	 * appears to be not in devtree on longtrail. */
-	ioremap(0xfec00000, 0x80000);
+	ioremap(GG2_PCI_CONFIG_BASE, 0x80000);
 
 	/*
 	 *  Temporary fixes for PCI devices.

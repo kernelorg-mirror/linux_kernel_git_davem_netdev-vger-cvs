@@ -14,10 +14,11 @@
 #include <asm/irq.h>
 #include <asm/hydra.h>
 #include <asm/prom.h>
+#include <asm/gg2.h>
 
 /* LongTrail */
 #define pci_config_addr(bus, dev, offset) \
-	(0xfec00000 | ((bus)<<16) | ((dev)<<8) | (offset))
+	(GG2_PCI_CONFIG_BASE | ((bus)<<16) | ((dev)<<8) | (offset))
 
 volatile struct Hydra *Hydra = NULL;
 

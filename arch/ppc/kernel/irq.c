@@ -38,6 +38,7 @@
 #include <asm/io.h>
 #include <asm/irq.h>
 #include <asm/bitops.h>
+#include <asm/gg2.h>
 
 #undef SHOW_IRQ
 
@@ -76,9 +77,6 @@ extern unsigned long route_pci_interrupts(void);
 #define IRQ_LEVEL	((unsigned *)0xf300002c)
 #define KEYBOARD_IRQ	20	/* irq number for command-power interrupt */
 #define PMAC_IRQ_MASK	(~ld_le32(IRQ_ENABLE))
-
-/* chrp (LongTrail) */
-#define CHRP_PCI_IRQ_ACK	0xfec80000
 
 
 void i8259_mask_and_ack_irq(int irq_nr)
@@ -427,7 +425,7 @@ asmlinkage void do_IRQ(struct pt_regs *regs)
 			 * 
 			 * This should go in the above mask/ack code soon. -- Cort
 			 */
-			irq = *(volatile unsigned char *)CHRP_PCI_IRQ_ACK;
+			irq = *(volatile unsigned char *)GG2_INT_ACK_SPECIAL;
 			/*
 			 * Acknowledge as soon as possible to allow i8259
 			 * interrupt nesting
@@ -639,7 +637,7 @@ __initfunc(void init_IRQ(void))
 		mask_and_ack_irq = chrp_mask_and_ack_irq;
 		mask_irq = chrp_mask_irq;
 		unmask_irq = chrp_unmask_irq;
-		ioremap(CHRP_PCI_IRQ_ACK, 1);
+		ioremap(GG2_INT_ACK_SPECIAL, 1);
 		openpic_init();
 		i8259_init();
 #ifdef CONFIG_XMON
