@@ -60,6 +60,8 @@ static int full_duplex[MAX_UNITS] = {-1, -1, -1, -1, -1, -1, -1, -1};
 #define TX_RING_SIZE	16
 #define TX_QUEUE_LEN	10		/* Limit ring entries actually used.  */
 #define RX_RING_SIZE	32
+#define TX_TOTAL_SIZE	TX_RING_SIZE*sizeof(struct netdev_desc)
+#define RX_TOTAL_SIZE	RX_RING_SIZE*sizeof(struct netdev_desc)
 
 /* Operational parameters that usually are not changed. */
 /* Time in jiffies before concluding the transmitter is hung. */
@@ -103,11 +105,6 @@ static int full_duplex[MAX_UNITS] = {-1, -1, -1, -1, -1, -1, -1, -1};
 static char version[] __devinitdata =
 KERN_INFO DRV_NAME ".c:v" DRV_VERSION " " DRV_RELDATE "  Written by Donald Becker\n"
 KERN_INFO "  http://www.scyld.com/network/sundance.html\n";
-
-/* Condensed operations for readability. */
-#define virt_to_le32desc(addr)  cpu_to_le32(virt_to_bus(addr))
-#define le32desc_to_virt(addr)  bus_to_virt(le32_to_cpu(addr))
-
 
 MODULE_AUTHOR("Donald Becker <becker@scyld.com>");
 MODULE_DESCRIPTION("Sundance Alta Ethernet driver");
@@ -329,19 +326,17 @@ enum desc_status_bits {
 #define MII_CNT		4
 struct netdev_private {
 	/* Descriptor rings first for alignment. */
-	struct netdev_desc rx_ring[RX_RING_SIZE];
-	struct netdev_desc tx_ring[TX_RING_SIZE];
-	/* The addresses of receive-in-place skbuffs. */
+	struct netdev_desc *rx_ring;
+	struct netdev_desc *tx_ring;
 	struct sk_buff* rx_skbuff[RX_RING_SIZE];
-	/* The saved address of a sent-in-place packet/buffer, for later free(). */
 	struct sk_buff* tx_skbuff[TX_RING_SIZE];
+        dma_addr_t tx_ring_dma;
+        dma_addr_t rx_ring_dma;
 	struct net_device_stats stats;
 	struct timer_list timer;	/* Media monitoring timer. */
 	/* Frequently used values: keep some adjacent for cache effect. */
 	spinlock_t lock;
 	int chip_id, drv_flags;
-	/* Note: Cache paragraph grouped variables. */
-	struct netdev_desc *rx_head_desc;
 	unsigned int cur_rx, dirty_rx;		/* Producer/consumer ring indices */
 	unsigned int rx_buf_sz;				/* Based on MTU+slack. */
 	spinlock_t txlock;					/* Group with Tx control cache line. */
@@ -396,6 +391,9 @@ static int __devinit sundance_probe1 (struct pci_dev *pdev,
 	int irq;
 	int i, option = card_idx < MAX_UNITS ? options[card_idx] : 0;
 	long ioaddr;
+	void *ring_space;
+	dma_addr_t ring_dma;
+
 
 /* when built into the kernel, we only print version if device is found */
 #ifndef MODULE
@@ -440,6 +438,18 @@ static int __devinit sundance_probe1 (struct pci_dev *pdev,
 	np->pci_dev = pdev;
 	spin_lock_init(&np->lock);
 
+	ring_space = pci_alloc_consistent(pdev, TX_TOTAL_SIZE, &ring_dma);
+	if (!ring_space)
+		goto err_out_cleardev;
+	np->tx_ring = (struct netdev_desc *)ring_space;
+	np->tx_ring_dma = ring_dma;
+
+	ring_space = pci_alloc_consistent(pdev, RX_TOTAL_SIZE, &ring_dma);
+	if (!ring_space)
+		goto err_out_unmap_tx;
+	np->rx_ring = (struct netdev_desc *)ring_space;
+	np->rx_ring_dma = ring_dma;
+
 	if (dev->mem_start)
 		option = dev->mem_start;
 
@@ -473,7 +483,7 @@ static int __devinit sundance_probe1 (struct pci_dev *pdev,
 
 	i = register_netdev(dev);
 	if (i)
-		goto err_out_cleardev;
+		goto err_out_unmap_rx;
 
 	printk(KERN_INFO "%s: %s at 0x%lx, ",
 		   dev->name, pci_id_tbl[chip_idx].name, ioaddr);
@@ -511,6 +521,10 @@ static int __devinit sundance_probe1 (struct pci_dev *pdev,
 	card_idx++;
 	return 0;
 
+err_out_unmap_rx:
+        pci_free_consistent(pdev, RX_TOTAL_SIZE, np->rx_ring, np->rx_ring_dma);
+err_out_unmap_tx:
+        pci_free_consistent(pdev, TX_TOTAL_SIZE, np->tx_ring, np->tx_ring_dma);
 err_out_cleardev:
 	pci_set_drvdata(pdev, NULL);
 #ifndef USE_IO_OPS
@@ -649,7 +663,7 @@ static int netdev_open(struct net_device *dev)
 
 	init_ring(dev);
 
-	writel(virt_to_bus(np->rx_ring), ioaddr + RxListPtr);
+	writel(np->rx_ring_dma, ioaddr + RxListPtr);
 	/* The Tx list pointer is written as packets are queued. */
 
 	for (i = 0; i < 6; i++)
@@ -779,17 +793,15 @@ static void init_ring(struct net_device *dev)
 	np->dirty_rx = np->dirty_tx = 0;
 
 	np->rx_buf_sz = (dev->mtu <= 1500 ? PKT_BUF_SZ : dev->mtu + 32);
-	np->rx_head_desc = &np->rx_ring[0];
 
 	/* Initialize all Rx descriptors. */
 	for (i = 0; i < RX_RING_SIZE; i++) {
-		np->rx_ring[i].next_desc = virt_to_le32desc(&np->rx_ring[i+1]);
+		np->rx_ring[i].next_desc = cpu_to_le32(np->rx_ring_dma + 
+			((i+1)%RX_RING_SIZE)*sizeof(*np->rx_ring));
 		np->rx_ring[i].status = 0;
 		np->rx_ring[i].frag[0].length = 0;
 		np->rx_skbuff[i] = 0;
 	}
-	/* Wrap the ring. */
-	np->rx_ring[i-1].next_desc = virt_to_le32desc(&np->rx_ring[0]);
 
 	/* Fill in the Rx buffers.  Handle allocation failure gracefully. */
 	for (i = 0; i < RX_RING_SIZE; i++) {
@@ -797,9 +809,11 @@ static void init_ring(struct net_device *dev)
 		np->rx_skbuff[i] = skb;
 		if (skb == NULL)
 			break;
-		skb->dev = dev;			/* Mark as being used by this device. */
+		skb->dev = dev;		/* Mark as being used by this device. */
 		skb_reserve(skb, 2);	/* 16 byte align the IP header. */
-		np->rx_ring[i].frag[0].addr = virt_to_le32desc(skb->tail);
+		np->rx_ring[i].frag[0].addr = cpu_to_le32(
+			pci_map_single(np->pci_dev, skb->tail, np->rx_buf_sz, 
+				PCI_DMA_FROMDEVICE));
 		np->rx_ring[i].frag[0].length = cpu_to_le32(np->rx_buf_sz | LastFrag);
 	}
 	np->dirty_rx = (unsigned int)(i - RX_RING_SIZE);
@@ -829,10 +843,12 @@ static int start_tx(struct sk_buff *skb, struct net_device *dev)
 	/* Note: disable the interrupt generation here before releasing. */
 	txdesc->status =
 		cpu_to_le32((entry<<2) | DescIntrOnDMADone | DescIntrOnTx);
-	txdesc->frag[0].addr = virt_to_le32desc(skb->data);
+	txdesc->frag[0].addr = cpu_to_le32(pci_map_single(np->pci_dev, 
+		skb->data, skb->len, PCI_DMA_TODEVICE));
 	txdesc->frag[0].length = cpu_to_le32(skb->len | LastFrag);
 	if (np->last_tx)
-		np->last_tx->next_desc = virt_to_le32desc(txdesc);
+		np->last_tx->next_desc = cpu_to_le32(np->tx_ring_dma +
+			entry*sizeof(struct netdev_desc));
 	np->last_tx = txdesc;
 	np->cur_tx++;
 
@@ -846,7 +862,8 @@ static int start_tx(struct sk_buff *skb, struct net_device *dev)
 	}
 	/* Side effect: The read wakes the potentially-idle transmit channel. */
 	if (readl(dev->base_addr + TxListPtr) == 0)
-		writel(virt_to_bus(&np->tx_ring[entry]), dev->base_addr + TxListPtr);
+		writel(np->tx_ring_dma + entry*sizeof(*np->tx_ring),
+			dev->base_addr + TxListPtr);
 
 	dev->trans_start = jiffies;
 
@@ -873,9 +890,8 @@ static void intr_handler(int irq, void *dev_instance, struct pt_regs *rgs)
 	do {
 		int intr_status = readw(ioaddr + IntrStatus);
 		writew(intr_status & (IntrRxDone | IntrRxDMADone | IntrPCIErr |
-							  IntrDrvRqst |IntrTxDone|IntrTxDMADone |
-							  StatsMax | LinkChange),
-							  ioaddr + IntrStatus);
+			IntrDrvRqst | IntrTxDone | IntrTxDMADone | StatsMax | 
+			LinkChange), ioaddr + IntrStatus);
 
 		if (debug > 4)
 			printk(KERN_DEBUG "%s: Interrupt, status %4.4x.\n",
@@ -908,8 +924,9 @@ static void intr_handler(int irq, void *dev_instance, struct pt_regs *rgs)
 					if (tx_status & 0x10) {			/* Reset the Tx. */
 						writew(0x001c, ioaddr + ASICCtrl + 2);
 #if 0					/* Do we need to reset the Tx pointer here? */
-						writel(virt_to_bus(&np->tx_ring[np->dirty_tx]),
-							   dev->base_addr + TxListPtr);
+						writel(np->tx_ring_dma
+							+ np->dirty_tx*sizeof(*np->tx_ring),
+							dev->base_addr + TxListPtr);
 #endif
 					}
 					if (tx_status & 0x1e) 		/* Restart the Tx. */
@@ -924,10 +941,16 @@ static void intr_handler(int irq, void *dev_instance, struct pt_regs *rgs)
 		}
 		for (; np->cur_tx - np->dirty_tx > 0; np->dirty_tx++) {
 			int entry = np->dirty_tx % TX_RING_SIZE;
+			struct sk_buff *skb;
+
 			if ( ! (np->tx_ring[entry].status & 0x00010000))
 				break;
+			skb = np->tx_skbuff[entry];
 			/* Free the original skb. */
-			dev_kfree_skb_irq(np->tx_skbuff[entry]);
+			pci_unmap_single(np->pci_dev, 
+				np->tx_ring[entry].frag[0].addr, 
+				skb->len, PCI_DMA_TODEVICE);
+			dev_kfree_skb_irq(skb);
 			np->tx_skbuff[entry] = 0;
 		}
 		if (np->tx_full
@@ -974,16 +997,23 @@ static int netdev_rx(struct net_device *dev)
 	}
 
 	/* If EOP is set on the next entry, it's a new packet. Send it up. */
-	while (np->rx_head_desc->status & DescOwn) {
-		struct netdev_desc *desc = np->rx_head_desc;
-		u32 frame_status = le32_to_cpu(desc->status);
-		int pkt_len = frame_status & 0x1fff;		/* Chip omits the CRC. */
+	while (1) {
+		struct netdev_desc *desc = &(np->rx_ring[entry]);
+		u32 frame_status;
+		int pkt_len;
 
+		if (!(desc->status & DescOwn))
+			break;
+		frame_status = le32_to_cpu(desc->status);
+		pkt_len = frame_status & 0x1fff;	/* Chip omits the CRC. */
 		if (debug > 4)
 			printk(KERN_DEBUG "  netdev_rx() status was %8.8x.\n",
 				   frame_status);
 		if (--boguscnt < 0)
 			break;
+		pci_dma_sync_single(np->pci_dev, desc->frag[0].addr,
+			np->rx_buf_sz, PCI_DMA_FROMDEVICE);
+		
 		if (frame_status & 0x001f4000) {
 			/* There was a error. */
 			if (debug > 2)
@@ -1017,6 +1047,10 @@ static int netdev_rx(struct net_device *dev)
 				eth_copy_and_sum(skb, np->rx_skbuff[entry]->tail, pkt_len, 0);
 				skb_put(skb, pkt_len);
 			} else {
+				pci_unmap_single(np->pci_dev, 
+					desc->frag[0].addr,
+					np->rx_buf_sz, 
+					PCI_DMA_FROMDEVICE);
 				skb_put(skb = np->rx_skbuff[entry], pkt_len);
 				np->rx_skbuff[entry] = NULL;
 			}
@@ -1026,7 +1060,6 @@ static int netdev_rx(struct net_device *dev)
 			dev->last_rx = jiffies;
 		}
 		entry = (++np->cur_rx) % RX_RING_SIZE;
-		np->rx_head_desc = &np->rx_ring[entry];
 	}
 
 	/* Refill the Rx ring buffers. */
@@ -1037,10 +1070,12 @@ static int netdev_rx(struct net_device *dev)
 			skb = dev_alloc_skb(np->rx_buf_sz);
 			np->rx_skbuff[entry] = skb;
 			if (skb == NULL)
-				break;				/* Better luck next round. */
-			skb->dev = dev;			/* Mark as being used by this device. */
+				break;		/* Better luck next round. */
+			skb->dev = dev;		/* Mark as being used by this device. */
 			skb_reserve(skb, 2);	/* Align IP on 16 byte boundaries */
-			np->rx_ring[entry].frag[0].addr = virt_to_le32desc(skb->tail);
+			np->rx_ring[entry].frag[0].addr = cpu_to_le32(
+				pci_map_single(np->pci_dev, skb->tail, 
+					np->rx_buf_sz, PCI_DMA_FROMDEVICE));
 		}
 		/* Perhaps we need not reset this field. */
 		np->rx_ring[entry].frag[0].length =
@@ -1226,6 +1261,7 @@ static int netdev_close(struct net_device *dev)
 {
 	long ioaddr = dev->base_addr;
 	struct netdev_private *np = dev->priv;
+	struct sk_buff *skb;
 	int i;
 
 	netif_stop_queue(dev);
@@ -1248,13 +1284,13 @@ static int netdev_close(struct net_device *dev)
 #ifdef __i386__
 	if (debug > 2) {
 		printk("\n"KERN_DEBUG"  Tx ring at %8.8x:\n",
-			   (int)virt_to_bus(np->tx_ring));
+			   (int)(np->tx_ring_dma));
 		for (i = 0; i < TX_RING_SIZE; i++)
 			printk(" #%d desc. %4.4x %8.8x %8.8x.\n",
 				   i, np->tx_ring[i].status, np->tx_ring[i].frag[0].addr,
 				   np->tx_ring[i].frag[0].length);
 		printk("\n"KERN_DEBUG "  Rx ring %8.8x:\n",
-			   (int)virt_to_bus(np->rx_ring));
+			   (int)(np->rx_ring_dma));
 		for (i = 0; i < /*RX_RING_SIZE*/4 ; i++) {
 			printk(KERN_DEBUG " #%d desc. %4.4x %4.4x %8.8x\n",
 				   i, np->rx_ring[i].status, np->rx_ring[i].frag[0].addr,
@@ -1271,15 +1307,24 @@ static int netdev_close(struct net_device *dev)
 	for (i = 0; i < RX_RING_SIZE; i++) {
 		np->rx_ring[i].status = 0;
 		np->rx_ring[i].frag[0].addr = 0xBADF00D0; /* An invalid address. */
-		if (np->rx_skbuff[i]) {
-			dev_kfree_skb(np->rx_skbuff[i]);
+		skb = np->rx_skbuff[i];
+		if (skb) {
+			pci_unmap_single(np->pci_dev, 
+				np->rx_ring[i].frag[0].addr, np->rx_buf_sz, 
+				PCI_DMA_FROMDEVICE);
+			dev_kfree_skb(skb);
+			np->rx_skbuff[i] = 0;
 		}
-		np->rx_skbuff[i] = 0;
 	}
 	for (i = 0; i < TX_RING_SIZE; i++) {
-		if (np->tx_skbuff[i])
-			dev_kfree_skb(np->tx_skbuff[i]);
-		np->tx_skbuff[i] = 0;
+		skb = np->tx_skbuff[i];
+		if (skb) {
+			pci_unmap_single(np->pci_dev, 
+				np->tx_ring[i].frag[0].addr, skb->len,
+				PCI_DMA_TODEVICE);
+			dev_kfree_skb(skb);
+			np->tx_skbuff[i] = 0;
+		}
 	}
 
 	return 0;
@@ -1291,15 +1336,20 @@ static void __devexit sundance_remove1 (struct pci_dev *pdev)
 	
 	/* No need to check MOD_IN_USE, as sys_delete_module() checks. */
 	if (dev) {
+		struct netdev_private *np = dev->priv;
+
 		unregister_netdev(dev);
+        	pci_free_consistent(pdev, RX_TOTAL_SIZE, np->rx_ring, 
+			np->rx_ring_dma);
+	        pci_free_consistent(pdev, TX_TOTAL_SIZE, np->tx_ring, 
+			np->tx_ring_dma);
 		pci_release_regions(pdev);
 #ifndef USE_IO_OPS
 		iounmap((char *)(dev->base_addr));
 #endif
 		kfree(dev);
+		pci_set_drvdata(pdev, NULL);
 	}
-
-	pci_set_drvdata(pdev, NULL);
 }
 
 static struct pci_driver sundance_driver = {
