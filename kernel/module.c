@@ -582,8 +582,7 @@ qm_symbols(struct module *mod, char *buf, size_t bufsize, size_t *ret)
 		return 0;
 
 calc_space_needed:
-	space += len;
-	while (++i < mod->nsyms)
+	for (; i < mod->nsyms; ++i, ++s)
 		space += strlen((++s)->name)+1;
 
 	if (put_user(space, ret))

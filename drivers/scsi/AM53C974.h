@@ -5,13 +5,13 @@
  * the NCR5380. The following copyrights apply:
  *  For the architecture and all parts similar to the NCR5380:
  *    Copyright 1993, Drew Eckhardt
- *	Visionary Computing 
+ *	Visionary Computing
  *	(Unix and Linux consulting and custom programming)
  * 	drew@colorado.edu
  *	+1 (303) 666-5836
  *
  *  The AM53C974_nobios_detect code was originally developed by
- *   Robin Cutshaw (robin@xfree86.org) and is used here in a 
+ *   Robin Cutshaw (robin@xfree86.org) and is used here in a
  *   modified form.
  *
  *  For the other parts:
@@ -22,6 +22,9 @@
 
 /*
  * $Log: AM53C974.h,v $
+ * Revision 1.5  1996/10/27 08:43:45  davem
+ * Merge main trunk to 2.1.5
+ *
  * Revision 1.4  1996/05/10 19:47:02  davem
  * Merge to 1.3.100
  *
@@ -203,12 +206,12 @@
 #define CNTLREG2	    	0x2C	/* rw	control register two		   */
 #define CNTLREG2_ENF		0x40	/* enable features			   */
 
-#define CNTLREG3	    	0x30	/* rw	control register three		   */ 
+#define CNTLREG3	    	0x30	/* rw	control register three		   */
 #define CNTLREG3_ADIDCHK	0x80	/* additional ID check			   */
 #define CNTLREG3_FASTSCSI	0x10	/* fast SCSI				   */
 #define CNTLREG3_FASTCLK	0x08	/* fast SCSI clocking			   */
 
-#define CNTLREG4	    	0x34	/* rw	control register four		   */ 
+#define CNTLREG4	    	0x34	/* rw	control register four		   */
 #define CNTLREG4_GLITCH		0xC0	/* glitch eater				   */
 #define CNTLREG4_PWD		0x20	/* reduced power feature		   */
 #define CNTLREG4_RAE		0x08	/* write only, active negot. ctrl.	   */
@@ -277,7 +280,7 @@ extern struct proc_dir_entry proc_scsi_am53c974;
 
 #define AM53C974 { \
     NULL,              		/* pointer to next in list                      */  \
-    NULL,			/* long * usage_count				*/  \
+    NULL,			/* struct module *module				*/  \
     &proc_scsi_am53c974,        /* struct proc_dir_entry *proc_dir              */ \
     NULL,                       /* int (*proc_info)(char *, char **, off_t, int, int, int); */ \
     "AM53C974",        		/* name                                         */  \

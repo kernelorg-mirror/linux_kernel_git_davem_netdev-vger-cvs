@@ -17,10 +17,13 @@
 /* Renamed and updated to 1.3.x by Michael Griffith <grif@cs.ucr.edu> */
 
 /*
- * $Date: 1996/06/07 01:45:17 $
- * $Revision: 1.2 $
+ * $Date: 1996/07/18 07:30:59 $
+ * $Revision: 1.3 $
  *
  * $Log: qlogicisp.h,v $
+ * Revision 1.3  1996/07/18 07:30:59  ecd
+ * merge to 2.0.7
+ *
  * Revision 1.2  1996/06/07 01:45:17  ecd
  * merge to pre-2.0.14
  *
@@ -80,7 +83,7 @@ extern struct proc_dir_entry proc_scsi_isp1020;
 
 #define QLOGICISP {							   \
 	/* next */		NULL,					   \
-	/* usage_count */	NULL,					   \
+	/* module */		NULL,					   \
 	/* proc dir */		NULL,					   \
 	/* procfs info */	NULL,					   \
 	/* name */		NULL,					   \

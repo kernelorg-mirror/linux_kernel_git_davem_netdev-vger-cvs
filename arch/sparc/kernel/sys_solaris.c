@@ -25,7 +25,11 @@ do_solaris_syscall (struct pt_regs *regs)
 
 	if (current->exec_domain && current->exec_domain->handler){
 		current->exec_domain->handler (regs);
-		current->exec_domain->use_count = 0;
+
+		/* What is going on here?  Why do we do this? */
+
+		/* XXX current->exec_domain->use_count = 0; XXX */
+
 		ret = regs->u_regs [UREG_I0];
 	} else {
 		printk ("No solaris handler\n");
