@@ -1,4 +1,4 @@
-/*  $Id: init.c,v 1.31 1997-06-21 19:49:43 davem Exp $
+/*  $Id: init.c,v 1.32 1997-06-24 17:33:34 davem Exp $
  *  arch/sparc64/mm/init.c
  *
  *  Copyright (C) 1996,1997 David S. Miller (davem@caip.rutgers.edu)
@@ -332,6 +332,10 @@ static void inherit_prom_mappings(void)
 	}
 }
 
+int prom_itlb_ent, prom_dtlb_ent;
+unsigned long prom_itlb_tag, prom_itlb_data;
+unsigned long prom_dtlb_tag, prom_dtlb_data;
+
 static void inherit_locked_prom_mappings(void)
 {
 	int i;
@@ -359,6 +363,9 @@ static void inherit_locked_prom_mappings(void)
 		data = spitfire_get_dtlb_data(i);
 		if(!dtlb_seen && (data & _PAGE_L)) {
 			unsigned long tag = spitfire_get_dtlb_tag(i);
+			prom_dtlb_ent = i;
+			prom_dtlb_tag = tag;
+			prom_dtlb_data = data;
 			__asm__ __volatile__("stxa %%g0, [%0] %1"
 					     : : "r" (TLB_TAG_ACCESS), "i" (ASI_DMMU));
 			membar("#Sync");
@@ -379,6 +386,9 @@ static void inherit_locked_prom_mappings(void)
 		data = spitfire_get_itlb_data(i);
 		if(!itlb_seen && (data & _PAGE_L)) {
 			unsigned long tag = spitfire_get_itlb_tag(i);
+			prom_itlb_ent = i;
+			prom_itlb_tag = tag;
+			prom_itlb_data = data;
 			__asm__ __volatile__("stxa %%g0, [%0] %1"
 					     : : "r" (TLB_TAG_ACCESS), "i" (ASI_IMMU));
 			membar("#Sync");
@@ -397,6 +407,43 @@ static void inherit_locked_prom_mappings(void)
 				break;
 		}
 	}
+}
+
+/* Give PROM back his world, done during reboots... */
+void prom_reload_locked(void)
+{
+	pte_t cif_pte;
+
+	cif_pte = mk_pte(((unsigned long)&__p1275_loc)+phys_base, PAGE_KERNEL);
+	__asm__ __volatile__("stxa %0, [%1] %2"
+			     : : "r" (0x8000), "r" (TLB_TAG_ACCESS), "i" (ASI_DMMU));
+	membar("#Sync");
+	spitfire_put_dtlb_data(62, pte_val(cif_pte) | _PAGE_L);
+	membar("#Sync");
+	__asm__ __volatile__("stxa %0, [%1] %2"
+			     : : "r" (prom_dtlb_tag), "r" (TLB_TAG_ACCESS),
+			     "i" (ASI_DMMU));
+	membar("#Sync");
+	spitfire_put_dtlb_data(prom_dtlb_ent, prom_dtlb_data);
+	membar("#Sync");
+
+	__asm__ __volatile__("stxa %0, [%1] %2"
+			     : : "r" (0x8000), "r" (TLB_TAG_ACCESS), "i" (ASI_IMMU));
+	membar("#Sync");
+	spitfire_put_itlb_data(62, pte_val(cif_pte) | _PAGE_L);
+	membar("#Sync");
+	__asm__ __volatile__("stxa %0, [%1] %2"
+			     : : "r" (prom_itlb_tag), "r" (TLB_TAG_ACCESS),
+			     "i" (ASI_IMMU));
+	membar("#Sync");
+	spitfire_put_itlb_data(prom_itlb_ent, prom_itlb_data);
+	membar("#Sync");
+
+	/* Now lock in CIF page... */
+	spitfire_flush_dtlb_primary_page(0x8000);
+	membar("#Sync");
+	spitfire_flush_itlb_primary_page(0x8000);
+	membar("#Sync");
 }
 
 __initfunc(static void
