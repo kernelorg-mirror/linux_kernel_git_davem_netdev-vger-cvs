@@ -5,7 +5,7 @@
  *	Authors:
  *	Pedro Roque		<roque@di.fc.ul.pt>	
  *
- *	$Id: route.c,v 1.8 1997-03-18 18:24:48 davem Exp $
+ *	$Id: route.c,v 1.9 1997-03-19 14:56:25 davem Exp $
  *
  *	This program is free software; you can redistribute it and/or
  *      modify it under the terms of the GNU General Public License
@@ -580,7 +580,8 @@ struct rt6_info *ip6_route_add(struct in6_rtmsg *rtmsg, int *err)
 	 *	default... this should be chosen according to route flags
 	 */
 
-	if(RT6_DEBUG >= 3) {
+#if RT6_DEBUG >= 3
+	{
 		struct in6_addr *addr = &rtmsg->rtmsg_dst;
 		int i;
 
@@ -596,6 +597,7 @@ struct rt6_info *ip6_route_add(struct in6_rtmsg *rtmsg, int *err)
 			      i == 7 ? ']' : ':'));
 		}
 	}
+#endif
 
 	addr_type = ipv6_addr_type(&rtmsg->rtmsg_dst);
 	
@@ -642,7 +644,8 @@ struct rt6_info *ip6_route_add(struct in6_rtmsg *rtmsg, int *err)
 
 		gw_addr = &rtmsg->rtmsg_gateway;
 
-		if(RT6_DEBUG >= 3) {
+#if RT6_DEBUG >= 3
+		{
 			struct in6_addr *addr = gw_addr;
 			int i;
 
@@ -652,6 +655,7 @@ struct rt6_info *ip6_route_add(struct in6_rtmsg *rtmsg, int *err)
 				      i == 7 ? ']' : ':'));
 			}
 		}
+#endif
 
 		if ((rtmsg->rtmsg_flags & RTF_GATEWAY) &&
 		    (rtmsg->rtmsg_flags & RTF_ADDRCONF) == 0) {
@@ -1055,7 +1059,8 @@ struct rt6_info *rt6_get_dflt_router(struct in6_addr *addr, struct device *dev)
 
 	RDBG(("rt6_get_dflt_router(%p,%p)[%p]", addr, dev,
 	      __builtin_return_address(0)));
-	if(RT6_DEBUG >= 3) {
+#if RT6_DEBUG >= 3
+	{
 		int i;
 
 		RDBG(("addr["));
@@ -1064,6 +1069,7 @@ struct rt6_info *rt6_get_dflt_router(struct in6_addr *addr, struct device *dev)
 			      i == 7 ? ']' : ':'));
 		}
 	}
+#endif
 	RDBG(("\n"));
 	rt6_lock();
 
@@ -1088,7 +1094,8 @@ struct rt6_info *rt6_add_dflt_router(struct in6_addr *gwaddr,
 
 	RDBG(("rt6_add_dflt_router(%p,%p)[%p] ", gwaddr, dev,
 	      __builtin_return_address(0)));
-	if(RT6_DEBUG >= 3) {
+#if RT6_DEBUG >= 3
+	{
 		struct in6_addr *addr = gwaddr;
 		int i;
 
@@ -1098,6 +1105,7 @@ struct rt6_info *rt6_add_dflt_router(struct in6_addr *gwaddr,
 			      i == 7 ? ']' : ':'));
 		}
 	}
+#endif
 	RDBG(("\n"));
 
 	memset(&rtmsg, 0, sizeof(struct in6_rtmsg));
@@ -1205,7 +1213,8 @@ int ip6_rt_addr_add(struct in6_addr *addr, struct device *dev)
 
 	RDBG(("ip6_rt_addr_add(%p,%p)[%p]\n", addr, dev,
 	      __builtin_return_address(0)));
-	if(RT6_DEBUG >= 3) {
+#if RT6_DEBUG >= 3
+	{
 		int i;
 
 		RDBG(("addr["));
@@ -1214,6 +1223,7 @@ int ip6_rt_addr_add(struct in6_addr *addr, struct device *dev)
 			      i == 7 ? ']' : ':'));
 		}
 	}
+#endif
 	RDBG(("\n"));
 
 	rt = dst_alloc(sizeof(struct rt6_info), &ip6_dst_ops);

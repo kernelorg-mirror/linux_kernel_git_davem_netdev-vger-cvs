@@ -1,4 +1,4 @@
-/* $Id: system.h,v 1.52 1997-03-18 18:00:20 jj Exp $ */
+/* $Id: system.h,v 1.53 1997-03-19 14:53:43 davem Exp $ */
 #ifndef __SPARC_SYSTEM_H
 #define __SPARC_SYSTEM_H
 
@@ -10,6 +10,7 @@
 #include <asm/page.h>
 #include <asm/oplib.h>
 #include <asm/psr.h>
+#include <asm/ptrace.h>
 #endif
 
 #define EMPTY_PGT       (&empty_bad_page)

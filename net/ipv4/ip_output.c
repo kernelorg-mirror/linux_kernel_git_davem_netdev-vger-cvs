@@ -475,8 +475,9 @@ int ip_build_xmit(struct sock *sk,
 	struct ip_options *opt = ipc->opt;
 	struct device *dev = rt->u.dst.dev;
 	int df = htons(IP_DF);
+#ifdef CONFIG_NET_SECURITY
 	int fw_res;
-	
+#endif	
 
 	if (sk->ip_pmtudisc == IP_PMTUDISC_DONT ||
 	    (sk->ip_pmtudisc == IP_PMTUDISC_WANT &&

@@ -64,7 +64,9 @@ long umsdos_emd_dir_write (struct inode *emd_dir,
 	unsigned long count)
 {
 	int written;
+#ifdef __BIG_ENDIAN
 	struct umsdos_dirent *d = (struct umsdos_dirent *)buf;
+#endif
 	filp->f_flags = 0;
 #ifdef __BIG_ENDIAN	
 	d->nlink = cpu_to_le16 (d->nlink);
@@ -101,7 +103,9 @@ long umsdos_emd_dir_read (struct inode *emd_dir,
 {
 	long int ret = 0;
 	int sizeread;
+#ifdef __BIG_ENDIAN
 	struct umsdos_dirent *d = (struct umsdos_dirent *)buf;
+#endif
 	filp->f_flags = 0;
 	sizeread = umsdos_file_read_kmem (emd_dir,filp,buf,count);
 	if (sizeread != count){
