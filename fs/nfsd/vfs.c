@@ -28,7 +28,7 @@
 #include <linux/net.h>
 #include <linux/unistd.h>
 #include <linux/malloc.h>
-#include <linux.in.h>
+#include <linux/in.h>
 
 #include <linux/sunrpc/svc.h>
 #include <linux/nfsd/nfsd.h>
