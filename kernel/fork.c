@@ -507,13 +507,12 @@ static void files_ctor(void *fp, kmem_cache_t *cachep, unsigned long flags)
 	memset(f, 0, sizeof(*f));
 }
 
-#define DEBUGFLAG SLAB_RED_ZONE
 __initfunc(void filescache_init(void))
 {
 	files_cachep = kmem_cache_create("files_cache", 
 					 sizeof(struct files_struct),
 					 0, 
-					 SLAB_HWCACHE_ALIGN|DEBUGFLAG, 
+					 SLAB_HWCACHE_ALIGN,
 					 files_ctor, NULL);
 	if (!files_cachep) 
 		panic("Cannot create files cache"); 
