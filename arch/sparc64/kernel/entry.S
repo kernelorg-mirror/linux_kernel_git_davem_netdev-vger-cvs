@@ -1,4 +1,4 @@
-/* $Id: entry.S,v 1.86 1998-07-29 01:32:43 davem Exp $
+/* $Id: entry.S,v 1.87 1998-07-29 16:32:28 jj Exp $
  * arch/sparc64/kernel/entry.S:  Sparc64 trap low-level entry points.
  *
  * Copyright (C) 1995,1997 David S. Miller (davem@caip.rutgers.edu)
@@ -502,6 +502,7 @@ sunos_execv:
 	.globl	sys32_sigreturn, sys32_rt_sigreturn
 	.globl	sys32_execve, sys_ptrace
 	.globl	sys_sigaltstack, sys32_sigaltstack
+	.globl	sys32_sigstack
 	.align	32
 sys_pipe:	sethi		%hi(sparc_pipe), %g1
 		add		%sp, STACK_BIAS + REGWIN_SZ, %o0
@@ -528,6 +529,10 @@ sys_memory_ordering:
 sys_sigaltstack:sethi		%hi(do_sigaltstack), %g1
 		add		%i6, STACK_BIAS, %o2
 		jmpl		%g1 + %lo(do_sigaltstack), %g1
+		 nop
+sys32_sigstack:	sethi		%hi(do_sys32_sigstack), %g1
+		mov		%i6, %o2
+		jmpl		%g1 + %lo(do_sys32_sigstack), %g1
 		 nop
 sys32_sigaltstack:
 		sethi		%hi(do_sys32_sigaltstack), %g1

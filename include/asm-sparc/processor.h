@@ -1,4 +1,4 @@
-/* $Id: processor.h,v 1.65 1998-06-14 09:38:35 davem Exp $
+/* $Id: processor.h,v 1.66 1998-07-29 16:32:37 jj Exp $
  * include/asm-sparc/processor.h
  *
  * Copyright (C) 1994 David S. Miller (davem@caip.rutgers.edu)
@@ -78,7 +78,6 @@ struct thread_struct {
 	unsigned long   fsr;
 	unsigned long   fpqdepth;
 	struct fpq	fpqueue[16];
-	struct sigstack sstk_info;
 	unsigned long flags;
 	mm_segment_t current_ds;
 	struct exec core_exec;     /* just what it says. */

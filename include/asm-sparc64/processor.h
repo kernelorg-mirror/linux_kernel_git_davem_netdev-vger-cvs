@@ -1,4 +1,4 @@
-/* $Id: processor.h,v 1.47 1998-07-29 01:32:54 davem Exp $
+/* $Id: processor.h,v 1.48 1998-07-29 16:32:40 jj Exp $
  * include/asm-sparc64/processor.h
  *
  * Copyright (C) 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -60,7 +60,6 @@ struct thread_struct {
 	
 	unsigned long sig_address __attribute__ ((aligned (8)));
 	unsigned long sig_desc;
-	struct sigstack sstk_info;
 	
 	unsigned char fpdepth;
 	unsigned char fpsaved[7];
@@ -90,8 +89,8 @@ struct thread_struct {
    { { { 0, }, { 0, } }, }, 					\
 /* rwbuf_stkptrs */						\
    { 0, 0, 0, 0, 0, 0, 0, },					\
-/* sig_address, sig_desc, sstk_info */				\
-   0,           0,        { 0, 0, },				\
+/* sig_address, sig_desc */					\
+   0,           0,						\
 /* fpdepth, fpsaved, gsr,   xfsr */				\
    0,       { 0 },   { 0 }, { 0 },				\
 }

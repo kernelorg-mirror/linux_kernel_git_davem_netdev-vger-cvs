@@ -1,4 +1,4 @@
-/*  $Id: process.c,v 1.116 1998-07-26 03:02:36 davem Exp $
+/*  $Id: process.c,v 1.117 1998-07-29 16:32:26 jj Exp $
  *  linux/arch/sparc/kernel/process.c
  *
  *  Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -334,9 +334,6 @@ void show_thread(struct thread_struct *tss)
 	printk("fsr:               0x%08lx  fpqdepth:          0x%08lx\n", tss->fsr, tss->fpqdepth);
 	/* XXX missing: fpqueue */
 
-	printk("sstk_info.stack:   0x%08lx  sstk_info.status:  0x%08lx\n", 
-								(unsigned long)tss->sstk_info.the_stack,
-							        (unsigned long)tss->sstk_info.cur_status);
 	printk("flags:             0x%08lx  current_ds:        0x%08lx\n", tss->flags, tss->current_ds.seg);
 	
 	show_regwindow((struct reg_window *)tss->ksp);
@@ -370,8 +367,6 @@ void exit_thread(void)
 void flush_thread(void)
 {
 	current->tss.w_saved = 0;
-	current->tss.sstk_info.cur_status = 0;
-	current->tss.sstk_info.the_stack = 0;
 
 	/* No new signal delivery by default */
 	current->tss.new_signal = 0;

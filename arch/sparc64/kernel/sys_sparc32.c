@@ -1,4 +1,4 @@
-/* $Id: sys_sparc32.c,v 1.89 1998-07-28 13:07:57 jj Exp $
+/* $Id: sys_sparc32.c,v 1.90 1998-07-29 16:32:30 jj Exp $
  * sys_sparc32.c: Conversion between 32bit and 64bit native syscalls.
  *
  * Copyright (C) 1997,1998 Jakub Jelinek (jj@sunsite.mff.cuni.cz)
@@ -3478,14 +3478,14 @@ asmlinkage int sys32_sendfile(int out_fd, int in_fd, u32 offset, s32 count)
 	int ret;
 	off_t of;
 	
-	if (offset && get_user(of, (__kernel_off_t32 *)offset))
+	if (offset && get_user(of, (__kernel_off_t32 *)A(offset)))
 		return -EFAULT;
 		
 	set_fs(KERNEL_DS);
 	ret = sys_sendfile(out_fd, in_fd, offset ? &of : NULL, count);
 	set_fs(old_fs);
 	
-	if (!ret && offset && put_user(of, (__kernel_off_t32 *)offset))
+	if (!ret && offset && put_user(of, (__kernel_off_t32 *)A(offset)))
 		return -EFAULT;
 		
 	return ret;

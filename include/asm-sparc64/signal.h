@@ -1,4 +1,4 @@
-/* $Id: signal.h,v 1.7 1998-07-28 13:08:41 jj Exp $ */
+/* $Id: signal.h,v 1.8 1998-07-29 16:32:39 jj Exp $ */
 #ifndef _ASMSPARC64_SIGNAL_H
 #define _ASMSPARC64_SIGNAL_H
 
@@ -149,6 +149,7 @@ struct sigstack {
  */
 #define SA_NOCLDSTOP	SV_IGNCHILD
 #define SA_STACK	SV_SSTACK
+#define SA_ONSTACK	SV_SSTACK
 #define SA_RESTART	SV_INTR
 #define SA_ONESHOT	SV_RESET
 #define SA_INTERRUPT	0x10
