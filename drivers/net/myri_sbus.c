@@ -1112,6 +1112,7 @@ static int myri_ether_init(struct device *dev, struct linux_sbus_device *sdev, i
 	myri_load_lanai(mp);
 
 #ifdef MODULE
+	dev->ifindex = dev_new_index();
 	mp->next_module = root_myri_dev;
 	root_myri_dev = mp;
 #endif
