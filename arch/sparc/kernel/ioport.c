@@ -43,7 +43,8 @@ static long dvma_next_free   = DVMA_VADDR;
  *  The virtual address where the mapping actually took place.
  */
 
-void *sparc_alloc_io (void *address, void *virtual, int len, char *name, int bus_type)
+void *sparc_alloc_io (void *address, void *virtual, int len, char *name,
+		      int bus_type, int rdonly)
 {
 	unsigned long vaddr, base_address;
 	unsigned long addr = (unsigned long) address;
@@ -70,7 +71,7 @@ void *sparc_alloc_io (void *address, void *virtual, int len, char *name, int bus
 	base_address = vaddr;
 	/* Do the actual mapping */
 	for (; len > 0; len -= PAGE_SIZE){
-		mapioaddr (addr, vaddr, bus_type);
+		mapioaddr (addr, vaddr, bus_type, rdonly);
 		vaddr += PAGE_SIZE;
 		addr  += PAGE_SIZE;
 		if (!virtual)
