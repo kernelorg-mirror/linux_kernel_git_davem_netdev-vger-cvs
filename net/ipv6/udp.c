@@ -7,7 +7,7 @@
  *
  *	Based on linux/ipv4/udp.c
  *
- *	$Id: udp.c,v 1.15 1997-04-10 01:52:18 davem Exp $
+ *	$Id: udp.c,v 1.16 1997-04-11 22:22:57 davem Exp $
  *
  *	This program is free software; you can redistribute it and/or
  *      modify it under the terms of the GNU General Public License
@@ -290,7 +290,7 @@ static void udpv6_close(struct sock *sk, unsigned long timeout)
 		dst_release(np->dst);
 
 	ipv6_sock_mc_close(sk);
-
+	udp_v6_unhash(sk);
 	release_sock(sk);
 	destroy_sock(sk);
 }
