@@ -163,15 +163,3 @@ int pmac_set_rtc_time(unsigned long nowtime)
 {
 	return 0;
 }
-
-/*
- * We can't do this in time_init, because via_cuda_init hasn't
- * been called at that stage.
- */
-void
-pmac_read_rtc_time(void)
-{
-	xtime.tv_sec = pmac_get_rtc_time();
-	xtime.tv_usec = 0;
-	last_rtc_update = xtime.tv_sec;
-}

@@ -59,6 +59,7 @@ unsigned char drive_info;
 
 #define DEFAULT_ROOT_DEVICE 0x0801	/* sda1 - slightly silly choice */
 
+extern void zs_kgdb_hook(int tty_num);
 static void ohare_init(void);
 
 void
@@ -94,6 +95,13 @@ pmac_setup_arch(unsigned long *memory_start_p, unsigned long *memory_end_p)
 	*memory_start_p = pmac_find_bridges(*memory_start_p, *memory_end_p);
 
 	ohare_init();
+
+#ifdef CONFIG_KGDB
+	zs_kgdb_hook(0);
+#endif
+
+	find_via_cuda();
+	find_via_pmu();
 
 #ifdef CONFIG_FB
 	/* Frame buffer device based console */
@@ -137,14 +145,9 @@ kdev_t boot_dev;
 
 __initfunc(void powermac_init(void))
 {
-#ifdef CONFIG_KGDB
-	extern void zs_kgdb_hook(int tty_num);
-	zs_kgdb_hook(0);
-#endif
 	adb_init();
 	pmac_nvram_init();
 	if (_machine == _MACH_Pmac) {
-		pmac_read_rtc_time();
 		media_bay_init();
 	}
 #ifdef CONFIG_PMAC_CONSOLE
