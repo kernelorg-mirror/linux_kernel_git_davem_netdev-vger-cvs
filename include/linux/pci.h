@@ -687,7 +687,7 @@ static inline int pci_module_init(struct pci_driver *drv)
 	 * and return some sort of error */
 	pci_unregister_driver (drv);
 	
-	return rc;
+	return -ENODEV;
 }
 
 #endif /* !CONFIG_PCI */

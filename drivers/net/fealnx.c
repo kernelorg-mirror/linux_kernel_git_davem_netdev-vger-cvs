@@ -17,7 +17,7 @@
 	http://www.scyld.com/network/pci-skeleton.html
 */
 
-static int debug = 0;		/* 1-> print debug message */
+static int debug;		/* 1-> print debug message */
 static int max_interrupt_work = 20;
 
 /* Maximum number of multicast addresses to filter (vs. Rx-all-multicast). */
@@ -25,7 +25,7 @@ static int multicast_filter_limit = 32;
 
 /* Set the copy breakpoint for the copy-only-tiny-frames scheme. */
 /* Setting to > 1518 effectively disables this feature.          */
-static int rx_copybreak = 0;
+static int rx_copybreak;
 
 /* Used to pass the media type, etc.                            */
 /* Both 'options[]' and 'full_duplex[]' should exist for driver */
@@ -1743,27 +1743,24 @@ static void set_rx_mode(struct net_device *dev)
 
 static int mii_ioctl(struct net_device *dev, struct ifreq *rq, int cmd)
 {
-	struct netdev_private *np = dev->priv;
-	struct mii_ioctl_data *data = (struct mii_ioctl_data *)&rq->ifr_data;
-	int phy = np->phys[0] & 0x1f;
-
-	data->phy_id &= 0x1f;
-	data->reg_num &= 0x1f;
+	struct mii_ioctl_data *data = (struct mii_ioctl_data *) & rq->ifr_data;
 
 	switch (cmd) {
-	case SIOCGMIIPHY:
-	case SIOCDEVPRIVATE:		/* binary compat, remove in 2.5 */
-		data->phy_id = phy;
+	case SIOCGMIIPHY:		/* Get address of MII PHY in use. */
+	case SIOCDEVPRIVATE:		/* for binary compat, remove in 2.5 */
+		data->phy_id = ((struct netdev_private *) dev->priv)->phys[0] & 0x1f;
 		/* Fall Through */
-	case SIOCGMIIREG:
-	case SIOCDEVPRIVATE+1:		/* binary compat, remove in 2.5 */
-		data->val_out = mdio_read(dev, data->phy_id, data->reg_num);
+
+	case SIOCGMIIREG:		/* Read MII PHY register. */
+	case SIOCDEVPRIVATE+1:		/* for binary compat, remove in 2.5 */
+		data->val_out = mdio_read(dev, data->phy_id & 0x1f, data->reg_num & 0x1f);
 		return 0;
-	case SIOCSMIIREG:
-	case SIOCDEVPRIVATE+2:		/* binary compat, remove in 2.5 */
-		if (!capable(CAP_NET_ADMIN))
+
+	case SIOCSMIIREG:		/* Write MII PHY register. */
+	case SIOCDEVPRIVATE+2:		/* for binary compat, remove in 2.5 */
+		if (!suser())
 			return -EPERM;
-		mdio_write(dev, data->phy_id, data->reg_num, data->val_in);
+		mdio_write(dev, data->phy_id & 0x1f, data->reg_num & 0x1f, data->val_in);
 		return 0;
 	default:
 		return -EOPNOTSUPP;
