@@ -287,7 +287,7 @@ C_LABEL(sunos_sys_table):
 	.long C_LABEL(sys_write)
 	.long C_LABEL(sys_open)			/* 5 */
 	.long C_LABEL(sys_close)
-	.long C_LABEL(sys_wait4)
+	.long C_LABEL(sunos_wait4)		/* broken... */
 	.long C_LABEL(sys_creat)
 	.long C_LABEL(sys_link)
 	.long C_LABEL(sys_unlink)		/* 10 */
@@ -426,7 +426,7 @@ C_LABEL(sunos_sys_table):
 	.long C_LABEL(sunos_nosys)
 	.long C_LABEL(sys_getrlimit)
 	.long C_LABEL(sys_setrlimit)		/* 145 */
-	.long C_LABEL(sunos_nosys)		/* killpg */
+	.long C_LABEL(sunos_killpg)
 	.long C_LABEL(sunos_nosys)
 	.long C_LABEL(sunos_nosys)
 	.long C_LABEL(sunos_nosys)

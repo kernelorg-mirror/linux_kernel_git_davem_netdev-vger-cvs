@@ -313,11 +313,11 @@ asmlinkage long sunos_getdtablesize(void)
 
 #define _BLOCKABLE (~(_S(SIGKILL) | _S(SIGSTOP)))
 
-asmlinkage int sunos_sigblock(int blk_mask)
+asmlinkage unsigned long sunos_sigblock(unsigned long blk_mask)
 {
-	int old=current->blocked;
+	unsigned long old = current->blocked;
 
-	current->blocked |= blk_mask & _BLOCKABLE;
+	current->blocked |= (blk_mask & _BLOCKABLE);
 	return old;
 }
 
@@ -782,4 +782,17 @@ asmlinkage int sunos_setpgrp(pid_t pid, pid_t pgid)
 		printk("Returning sys_setpgid(%d,%d)\n", pid, pgid);
 		return sys_setpgid(pid, pgid);
 	}
+}
+
+/* So stupid... */
+extern asmlinkage int sys_wait4(pid_t, unsigned int *, int, struct rusage *);
+asmlinkage int sunos_wait4(pid_t pid, unsigned int *stat_addr, int options, struct rusage *ru)
+{
+	return sys_wait4((pid ? pid : -1), stat_addr, options, ru);
+}
+
+extern int kill_pg(int, int, int);
+asmlinkage int sunos_killpg(int pgrp, int sig)
+{
+	return kill_pg(pgrp, sig, 0);
 }
