@@ -1,5 +1,5 @@
 /*
- *	$Id: pci.c,v 1.85 1998/05/12 07:36:01 mj Exp $
+ *	$Id: pci.c,v 1.86 1998/07/15 20:34:47 mj Exp $
  *
  *	PCI Bus Services, see include/linux/pci.h for further explanation.
  *
@@ -161,7 +161,6 @@ __initfunc(unsigned int pci_scan_bus(struct pci_bus *bus))
 	unsigned char cmd, irq, tmp, hdr_type, is_multi = 0;
 	struct pci_dev *dev, **bus_last;
 	struct pci_bus *child;
-	int reg;
 
 	DBG("pci_scan_bus for bus %d\n", bus->number);
 	bus_last = &bus->devices;
