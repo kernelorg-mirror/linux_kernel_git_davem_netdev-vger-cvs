@@ -174,7 +174,7 @@ sbus_init(unsigned long memory_start, unsigned long memory_end)
 
 		sbus_devs = prom_getchild(this_sbus);
 
-		sbus->devices = (linux_sbus_device *) memory_start;
+		sbus->devices = (struct linux_sbus_device *) memory_start;
 		memory_start += sizeof(struct linux_sbus_device);
 
 		this_dev = sbus->devices;
