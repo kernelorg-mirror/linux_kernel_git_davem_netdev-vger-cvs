@@ -556,7 +556,8 @@ static void fbcon_setup(int con, int init, int logo)
     if (!init) {
 	if (conp->vc_cols != nr_cols || conp->vc_rows != nr_rows)
 	    vc_resize_con(nr_rows, nr_cols, con);
-	else if (CON_IS_VISIBLE(conp)) {
+	else if (CON_IS_VISIBLE(conp) &&
+		 vt_cons[conp->vc_num]->vc_mode == KD_TEXT) {
 	    if (p->dispsw->clear_margins)
 		p->dispsw->clear_margins(conp, p, 0);
 	    update_screen(con);
@@ -1170,7 +1171,7 @@ static int fbcon_switch(struct vc_data *conp)
 
     if (info && info->switch_con)
 	(*info->switch_con)(unit, info);
-    if (p->dispsw->clear_margins)
+    if (p->dispsw->clear_margins && vt_cons[unit]->vc_mode == KD_TEXT)
 	p->dispsw->clear_margins(conp, p, 0);
     if (logo_shown == -2) {
 	logo_shown = fg_console;
@@ -1341,7 +1342,7 @@ static int fbcon_do_set_font(int unit, struct console_font_op *op, u8 *data, int
 	p->vrows = p->var.yres_virtual/h;
 	updatescrollmode(p);
 	vc_resize_con( p->var.yres/h, p->var.xres/w, unit );
-    } else if (CON_IS_VISIBLE(p->conp)) {
+    } else if (CON_IS_VISIBLE(p->conp) && vt_cons[unit]->vc_mode == KD_TEXT) {
 	if (p->dispsw->clear_margins)
 	    p->dispsw->clear_margins(p->conp, p, 0);
 	update_screen(unit);
