@@ -1,4 +1,4 @@
-/*  $Id: init.c,v 1.166 2001-03-20 05:51:16 davem Exp $
+/*  $Id: init.c,v 1.167 2001-03-22 03:36:37 davem Exp $
  *  arch/sparc64/mm/init.c
  *
  *  Copyright (C) 1996-1999 David S. Miller (davem@caip.rutgers.edu)
@@ -449,7 +449,7 @@ static void __flush_nucleus_vptes(void)
 			}
 		}
 	} else if (tlb_type == cheetah) {
-		for (i = 0; i < 511; i++) {
+		for (i = 0; i < 512; i++) {
 			unsigned long tag = cheetah_get_dtlb_tag(i);
 
 			if ((tag & ~PAGE_MASK) == 0 &&
