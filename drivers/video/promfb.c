@@ -1,4 +1,4 @@
-/* $Id: promfb.c,v 1.1 1998-07-05 22:50:42 ecd Exp $
+/* $Id: promfb.c,v 1.2 1998-07-05 23:42:48 ecd Exp $
  *
  * Copyright (C) 1998  Eddie C. Dost  (ecd@skynet.be)
  */
@@ -439,6 +439,7 @@ __initfunc(void promfb_init(void))
 	disp->ypanstep = fix->ypanstep;
 	disp->ywrapstep = fix->ywrapstep;
 	disp->line_length = fix->line_length;
+	disp->can_soft_blank = 1;
 	disp->dispsw = &fbcon_promfb;
 
 	if (register_framebuffer(&fb->info) < 0) {
