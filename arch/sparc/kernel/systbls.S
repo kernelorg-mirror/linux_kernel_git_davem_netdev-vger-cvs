@@ -1,4 +1,4 @@
-/* $Id: systbls.S,v 1.42 1996-06-09 16:18:36 miguel Exp $
+/* $Id: systbls.S,v 1.43 1996-07-01 22:51:20 miguel Exp $
  * systbls.S: System call entry point tables for OS compatibility.
  *            The native Linux system call table lives here also.
  *
@@ -52,7 +52,7 @@ C_LABEL(sys_call_table):
 	.long C_LABEL(sys_ni_syscall), C_LABEL(sys_lseek)
 /*20*/	.long C_LABEL(sys_getpid), C_LABEL(sys_ni_syscall), C_LABEL(sys_ni_syscall)
 	.long C_LABEL(sys_setuid), C_LABEL(sys_getuid)
-/*25*/	.long C_LABEL(sys_ni_syscall), C_LABEL(sys_ni_syscall), C_LABEL(sys_alarm)
+/*25*/	.long C_LABEL(sys_time), C_LABEL(sys_ni_syscall), C_LABEL(sys_alarm)
 	.long C_LABEL(sys_ni_syscall), C_LABEL(sys_pause)
 /*30*/	.long C_LABEL(sys_utime), C_LABEL(sys_stty), C_LABEL(sys_gtty)
 	.long C_LABEL(sys_access), C_LABEL(sys_nice), C_LABEL(sys_ftime)
