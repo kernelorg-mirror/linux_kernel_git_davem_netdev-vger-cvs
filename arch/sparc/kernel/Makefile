@@ -19,7 +19,7 @@
 	$(CC) -D__ASSEMBLY__ -ansi -c $< -o $*.o
 
 OBJS  = entry.o traps.o irq.o process.o signal.o ioport.o setup.o \
-	idprom.o probe.o
+	idprom.o probe.o mp.o c_mp.o
 
 all: kernel.o head.o
 
