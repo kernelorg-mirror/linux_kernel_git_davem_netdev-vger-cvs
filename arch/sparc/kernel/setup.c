@@ -141,7 +141,9 @@ extern void get_idprom(void);
 extern void srmmu_patch_fhandlers(void);
 extern unsigned int prom_iface_vers, end_of_phys_memory, phys_bytes_of_ram;
 extern char cputypval;
-extern unsigned long start;
+extern unsigned long start, end, etext, edata;
+
+
 char sparc_command_line[256];  /* Should be enough */
 enum sparc_cpu sparc_cpu_model;
 
@@ -188,11 +190,6 @@ void setup_arch(char **cmdline_p,
 	switch(sparc_cpu_model)
 	  {
 	  case sun4c:
-		  memset(phys_seg_map, 0x0, sizeof(phys_seg_map[PSEG_ENTRIES]));
-		  put_segmap(IOBASE_VADDR, IOBASE_SUN4C_SEGMAP);
-		  phys_seg_map[IOBASE_SUN4C_SEGMAP] = PSEG_RSV;
-		  node = prom_root_node;
-
 		  printk("SUN4C\n");
 		  break;
           case sun4m:
@@ -223,9 +220,6 @@ void setup_arch(char **cmdline_p,
 
 	/* probe_devices() expects this to be done. */
 	get_idprom();
-
-	/* Probe the mmu constants. */
-	probe_mmu(node);
 
 	/* Set pointers to memory management routines. */
 	load_mmu();
@@ -261,7 +255,7 @@ void setup_arch(char **cmdline_p,
 		task[counter] = NULL;
 	}
 
-	*memory_end_p = (((unsigned long) (total) + PAGE_OFFSET));
+	*memory_end_p = (end_of_phys_memory + PAGE_OFFSET);
 
 	return;
 }
