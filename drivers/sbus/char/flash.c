@@ -1,4 +1,4 @@
-/* $Id: flash.c,v 1.4 1997-10-04 08:47:33 ecd Exp $
+/* $Id: flash.c,v 1.5 1997-11-01 10:22:13 ecd Exp $
  * flash.c: Allow mmap access to the OBP Flash, for OBP updates.
  *
  * Copyright (C) 1997  Eddie C. Dost  (ecd@skynet.be)
@@ -96,9 +96,9 @@ flash_llseek(struct file *file, long long offset, int origin)
 	return file->f_pos;
 }
 
-static long
-flash_read(struct inode * inode, struct file * file,
-	   char * buf, unsigned long count)
+static ssize_t
+flash_read(struct file * file, char * buf,
+	   size_t count, loff_t *ppos)
 {
 	unsigned long p = file->f_pos;
 	

@@ -1,4 +1,4 @@
-/* $Id: pcikbd.c,v 1.7 1997-09-20 22:59:10 rth Exp $
+/* $Id: pcikbd.c,v 1.8 1997-11-01 10:22:13 ecd Exp $
  * pcikbd.c: Ultra/AX PC keyboard support.
  *
  * Copyright (C) 1997  Eddie C. Dost  (ecd@skynet.be)
@@ -754,13 +754,13 @@ static int aux_open(struct inode * inode, struct file * file)
  * Write to the aux device.
  */
 
-static long aux_write(struct inode * inode, struct file * file,
-	const char * buffer, unsigned long count)
+static ssize_t aux_write(struct file * file, const char * buffer,
+			 size_t count, loff_t *ppos)
 {
-	int retval = 0;
+	ssize_t retval = 0;
 
 	if (count) {
-		int written = 0;
+		ssize_t written = 0;
 
 		aux_start_atomic();
 		do {
@@ -778,9 +778,10 @@ static long aux_write(struct inode * inode, struct file * file,
 		retval = -EIO;
 		if (written) {
 			retval = written;
-			inode->i_mtime = CURRENT_TIME;
+			file->f_dentry->d_inode->i_mtime = CURRENT_TIME;
 		}
 	}
+
 	return retval;
 }
 
@@ -792,11 +793,11 @@ static long aux_write(struct inode * inode, struct file * file,
  * Put bytes from input queue to buffer.
  */
 
-static long aux_read(struct inode * inode, struct file * file,
-	char * buffer, unsigned long count)
+static ssize_t aux_read(struct file * file, char * buffer,
+		        size_t count, loff_t *ppos)
 {
 	struct wait_queue wait = { current, NULL };
-	int i = count;
+	ssize_t i = count;
 	unsigned char c;
 
 	if (queue_empty()) {
@@ -819,7 +820,7 @@ repeat:
 	}
 	aux_ready = !queue_empty();
 	if (count-i) {
-		inode->i_atime = CURRENT_TIME;
+		file->f_dentry->d_inode->i_atime = CURRENT_TIME;
 		return count-i;
 	}
 	if (signal_pending(current))
