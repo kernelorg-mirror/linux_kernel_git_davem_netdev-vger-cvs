@@ -37,13 +37,24 @@
  */
 #include <asm/unaligned.h>
 
-#define NR_SECTS(p)	get_unaligned(&p->nr_sects)
-#define START_SECT(p)	get_unaligned(&p->start_sect)
+/* No need to optimize these macros since they are called only when reading
+ * the partition table. This occurs only at each disk change. */
+#define SWAP16(x)  (other_endian ? (((__u16)(x) & 0xFF) << 8) \
+				 | (((__u16)(x) & 0xFF00) >> 8) \
+				 : (__u16)(x))
+#define SWAP32(x)  (other_endian ? (((__u32)(x) & 0xFF) << 24) \
+				 | (((__u32)(x) & 0xFF00) << 8) \
+				 | (((__u32)(x) & 0xFF0000) >> 8) \
+				 | (((__u32)(x) & 0xFF000000) >> 24) \
+				 : (__u32)(x))
 
+#define NR_SECTS(p)	(SWAP32(get_unaligned(&p->nr_sects)))
+#define START_SECT(p)	(SWAP32(get_unaligned(&p->start_sect)))
 
 struct gendisk *gendisk_head = NULL;
 
 static int current_minor = 0;
+static int other_endian = 0;
 extern int *blk_size[];
 extern void rd_load(void);
 extern void initrd_load(void);
@@ -116,6 +127,9 @@ static inline int is_extended_partition(struct partition *p)
  * only for the actual data partitions.
  */
 
+#define MSDOS_LABEL_MAGIC		0xAA55
+#define MSDOS_LABEL_MAGIC_SWAPPED	0x55AA
+
 static void extended_partition(struct gendisk *hd, kdev_t dev)
 {
 	struct buffer_head *bh;
@@ -139,7 +153,7 @@ static void extended_partition(struct gendisk *hd, kdev_t dev)
 	   */
 		bh->b_state = 0;
 
-		if (*(unsigned short *) (bh->b_data+510) != 0xAA55)
+		if (*(unsigned short *) (bh->b_data+510) != SWAP16(MSDOS_LABEL_MAGIC))
 			goto done;
 
 		p = (struct partition *) (0x1BE + bh->b_data);
@@ -264,10 +278,13 @@ read_mbr:
 #ifdef CONFIG_BLK_DEV_IDE
 check_table:
 #endif
-	if (*(unsigned short *)  (0x1fe + data) != 0xAA55) {
+	if ((*(unsigned short *) (0x1fe + data) != MSDOS_LABEL_MAGIC) &&
+	    (*(unsigned short *) (0x1fe + data) != MSDOS_LABEL_MAGIC_SWAPPED)) {
 		brelse(bh);
 		return 0;
 	}
+	other_endian = 
+	    (*(unsigned short *) (0x1fe + data) == MSDOS_LABEL_MAGIC_SWAPPED);
 	p = (struct partition *) (0x1be + data);
 
 #ifdef CONFIG_BLK_DEV_IDE
@@ -372,7 +389,7 @@ check_table:
 	/*
 	 *  Check for old-style Disk Manager partition table
 	 */
-	if (*(unsigned short *) (data+0xfc) == 0x55AA) {
+	if (*(unsigned short *) (data+0xfc) == SWAP16(MSDOS_LABEL_MAGIC)) {
 		p = (struct partition *) (0x1be + data);
 		for (i = 4 ; i < 16 ; i++, current_minor++) {
 			p--;
@@ -491,20 +508,9 @@ static int sun_partition(struct gendisk *hd, kdev_t dev, unsigned long first_sec
 		unsigned short csum;       /* Label xor'd checksum */
 	} * label;		
 	struct sun_partition *p;
-	int other_endian;
 	unsigned long spc;
 #define SUN_LABEL_MAGIC          0xDABE
 #define SUN_LABEL_MAGIC_SWAPPED  0xBEDA
-/* No need to optimize these macros since they are called only when reading
- * the partition table. This occurs only at each disk change. */
-#define SWAP16(x)  (other_endian ? (((__u16)(x) & 0xFF) << 8) \
-				 | (((__u16)(x) & 0xFF00) >> 8) \
-				 : (__u16)(x))
-#define SWAP32(x)  (other_endian ? (((__u32)(x) & 0xFF) << 24) \
-				 | (((__u32)(x) & 0xFF00) << 8) \
-				 | (((__u32)(x) & 0xFF0000) >> 8) \
-				 | (((__u32)(x) & 0xFF000000) >> 24) \
-				 : (__u32)(x))
 
 	if(!(bh = bread(dev, 0, 1024))) {
 		printk("Dev %s: unable to read partition table\n",
@@ -545,8 +551,6 @@ static int sun_partition(struct gendisk *hd, kdev_t dev, unsigned long first_sec
 	printk("\n");
 	brelse(bh);
 	return 1;
-#undef SWAP16
-#undef SWAP32
 }
 
 #endif /* CONFIG_SUN_PARTITION */
