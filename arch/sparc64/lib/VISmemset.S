@@ -1,4 +1,4 @@
-/* $Id: VISmemset.S,v 1.2 1997-06-27 14:53:24 jj Exp $
+/* $Id: VISmemset.S,v 1.3 1997-06-28 17:21:23 jj Exp $
  * VISmemset.S: High speed memset operations utilizing the UltraSparc
  *        Visual Instruction Set.
  *
@@ -49,6 +49,9 @@ memset:
 #ifndef __KERNEL__
 	brz,a,pt	%o1, bzero_private
 	 mov		%o2, %o1
+#ifndef REGS_64BIT
+	srl		%o2, 0, %o2
+#endif
 	mov		%o0, %g3
 #endif
 	cmp		%o2, 7

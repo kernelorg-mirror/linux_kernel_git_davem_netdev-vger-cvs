@@ -1,4 +1,4 @@
-/* $Id: VISbzero.S,v 1.3 1997-06-27 14:53:26 jj Exp $
+/* $Id: VISbzero.S,v 1.4 1997-06-28 17:21:21 jj Exp $
  * VISbzero.S: High speed clear operations utilizing the UltraSparc
  *        Visual Instruction Set.
  *
@@ -89,6 +89,9 @@ __bzero_noasi:
 	.globl		bzero
 bzero_private:
 bzero:
+#ifndef REGS_64BIT
+	srl		%o1, 0, %o1
+#endif
 	mov		%o0, %g3
 #endif
 	cmp		%o1, 7

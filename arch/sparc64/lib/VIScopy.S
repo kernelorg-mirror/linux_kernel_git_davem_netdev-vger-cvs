@@ -1,4 +1,4 @@
-/* $Id: VIScopy.S,v 1.7 1997-06-27 14:53:20 jj Exp $
+/* $Id: VIScopy.S,v 1.8 1997-06-28 17:21:22 jj Exp $
  * VIScopy.S: High speed copy operations utilizing the UltraSparc
  *            Visual Instruction Set.
  *
@@ -415,6 +415,9 @@ do_dest_64byte_align:
 	 add			%o0, 8, %o0			! IEU0
 dest_is_64byte_aligned:
 	membar		  #LoadStore | #StoreStore | #StoreLoad	! LSU	Group
+#ifndef __KERNEL__
+	wr			%g0, ASI_BLK_P, %asi		! LSU	Group
+#endif
 	subcc			%o2, 0x40, %g7			! IEU1	Group
 	mov			%o1, %g1			! IEU0
 	andncc			%g7, (0x40 - 1), %g7		! IEU1	Group
@@ -630,9 +633,12 @@ short_ret:
 
 #ifndef __KERNEL__
 memcpy_private:
-memcpy:	mov		%o0, %g6				! IEU0	Group
-	brz,pn		%o2, short_ret				! CTI
-	 wr		%g0, ASI_BLK_P, %asi			! LSU	Group
+memcpy:
+#ifndef REGS_64BIT
+	srl		%o2, 0, %o2				! IEU1	Group
+#endif	
+	brz,pn		%o2, short_ret				! CTI	Group
+	 mov		%o0, %g6				! IEU0
 #endif
 __memcpy_entry:
 	cmp		%o2, 15					! IEU1	Group

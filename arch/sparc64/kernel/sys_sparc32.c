@@ -1,4 +1,4 @@
-/* $Id: sys_sparc32.c,v 1.35 1997-06-27 14:53:07 jj Exp $
+/* $Id: sys_sparc32.c,v 1.36 1997-06-28 17:21:14 jj Exp $
  * sys_sparc32.c: Conversion between 32bit and 64bit native syscalls.
  *
  * Copyright (C) 1997 Jakub Jelinek (jj@sunsite.mff.cuni.cz)
@@ -2766,54 +2766,143 @@ asmlinkage int sys32_delete_module(u32 name_user)
 	return sys_delete_module((const char *)A(name_user));
 }
 
+struct module_info32 {
+	u32 addr;
+	u32 size;
+	u32 flags;
+	s32 usecount;
+};
+
 extern asmlinkage int sys_query_module(const char *name_user, int which, char *buf, size_t bufsize, size_t *ret);
 
-asmlinkage int sys32_query_module(u32 name_user, int which, u32 buf, __kernel_size_t32 bufsize, u32 ret)
+asmlinkage int sys32_query_module(u32 name_user, int which, u32 buf, __kernel_size_t32 bufsize, u32 retv)
 {
 	char *buff;
 	unsigned long old_fs = get_fs();
 	size_t val;
-	int ret;
+	int ret, i, j;
+	unsigned long *p;
 	char *usernam;
+	int bufsiz = bufsize;
+	struct module_info mi;
 	
 	switch (which) {
-	case 0:	return sys_query_module ((const char *)A(name_user), which, (char *)A(buf), (size_t)bufsize, (size_t *)A(ret));
+	case 0:	return sys_query_module ((const char *)A(name_user), which, (char *)A(buf), (size_t)bufsize, (size_t *)A(retv));
+	case QM_SYMBOLS:
+		bufsiz <<= 1;
 	case QM_MODULES:
 	case QM_REFS:
 	case QM_DEPS:
 		if ((ret = getname32 (name_user, &usernam)))
 			return ret;
-		buff = kmalloc (bufsize, GFP_KERNEL);
+		buff = kmalloc (bufsiz, GFP_KERNEL);
+qmsym_toshort:
 		set_fs (KERNEL_DS);
-		ret = sys_query_module (usernam, which, buff, bufsize, &val);
+		ret = sys_query_module (usernam, which, buff, bufsiz, &val);
 		set_fs (old_fs);
-		if (ret == -ENOSPC || !ret) {
-			if (put_user (val, (__kernel_size_t32 *)A(ret)))
-				ret = -EFAULT;
-		}
-		if (!ret) {
-			if (copy_to_user ((char *)A(buf), buff, bufsize))
-				ret = -EFAULT;
+		if (which != QM_SYMBOLS) {
+			if (ret == -ENOSPC || !ret) {
+				if (put_user (val, (__kernel_size_t32 *)A(retv)))
+					ret = -EFAULT;
+			}
+			if (!ret) {
+				if (copy_to_user ((char *)A(buf), buff, bufsize))
+					ret = -EFAULT;
+			}
+		} else {
+			if (ret == -ENOSPC) {
+				if (put_user (2 * val, (__kernel_size_t32 *)A(retv)))
+					ret = -EFAULT;
+			}
+			p = (unsigned long *)buff;
+			if (!ret) {
+				if (put_user (val, (__kernel_size_t32 *)A(retv)))
+					ret = -EFAULT;
+			}
+			if (!ret) {
+				j = val * 4;
+				for (i = 0; i < val; i++, p += 2) {
+					if (bufsize < (2 * sizeof (u32))) {
+						bufsize = 0;
+						goto qmsym_toshort;
+					}
+					if (put_user (p[0], (u32 *)A(buf)) ||
+				    	    __put_user (p[1] - j, (((u32 *)A(buf))+1))) {
+						ret = -EFAULT;
+						break;
+					}
+					bufsize -= (2 * sizeof (u32));
+					buf += (2 * sizeof (u32));
+				}
+			}
+			if (!ret && val) {
+				j = *(p - 1) - val * 4;
+				j = j + strlen (buff + j) + 1;
+				if (bufsize < j) {
+					bufsize = 0;
+					goto qmsym_toshort;
+				}
+				if (copy_to_user ((char *)A(buf), (char *)p, j))
+					ret = -EFAULT;
+			}
 		}
 		kfree (buff);
 		putname32 (usernam);
 		return ret;
-	/* XXX Write these ASAP -jj */
-	case QM_SYMBOLS:
 	case QM_INFO:
-		break;
+		if ((ret = getname32 (name_user, &usernam)))
+			return ret;
+		set_fs (KERNEL_DS);
+		ret = sys_query_module (usernam, which, &mi, sizeof (mi), &val);
+		set_fs (old_fs);
+		if (!ret) {
+			if (put_user (sizeof (struct module_info32), (__kernel_size_t32 *)A(retv)))
+				ret = -EFAULT;
+			else if (bufsize < sizeof (struct module_info32))
+				ret = -ENOSPC;
+		}
+		if (!ret) {
+			if (put_user (mi.addr, &(((struct module_info32 *)A(buf))->addr)) ||
+			    __put_user (mi.size, &(((struct module_info32 *)A(buf))->size)) ||
+			    __put_user (mi.flags, &(((struct module_info32 *)A(buf))->flags)) ||
+			    __put_user (mi.usecount, &(((struct module_info32 *)A(buf))->usecount)))
+				ret = -EFAULT;
+		}
+		putname32 (usernam);
+		return ret;
 	default:
 		return -EINVAL;
 	}
-	return -ENOSYS;
 }
+
+struct kernel_sym32 {
+	u32 value;
+	char name[60];
+};
 		 
 extern asmlinkage int sys_get_kernel_syms(struct kernel_sym *table);
 
 asmlinkage int sys32_get_kernel_syms(u32 table)
 {
-	/* XXX Support this... */
-	return -ENOSYS;
+	int len, i;
+	struct kernel_sym *tbl;
+	unsigned long old_fs;
+	
+	len = sys_get_kernel_syms(NULL);
+	if (!table) return len;
+	tbl = kmalloc (len * sizeof (struct kernel_sym), GFP_KERNEL);
+	if (!tbl) return -ENOMEM;
+	old_fs = get_fs();
+	set_fs (KERNEL_DS);
+	sys_get_kernel_syms(tbl);
+	set_fs (old_fs);
+	for (i = 0; i < len; i++, table += sizeof (struct kernel_sym32)) {
+		if (put_user (tbl[i].value, &(((struct kernel_sym32 *)A(table))->value)) ||
+		    copy_to_user (((struct kernel_sym32 *)A(table))->name, tbl[i].name, 60))
+			break;
+	}
+	kfree (tbl);
+	return i;
 }
 
 #else /* CONFIG_MODULES */
