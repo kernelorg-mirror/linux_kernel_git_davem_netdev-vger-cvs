@@ -38,6 +38,7 @@ dtlb_miss_slow:
 	/* Debugging. */
 	clr	%g1; clr %g2; clr %g3; clr %g4;
 	sethi	%uhi(KERNBASE), %g5
+	or	%g5, %ulo(KERNBASE), %g5
 	sllx	%g5, 32, %g5
 	sethi	%hi(phys_base), %g7
 	or	%g7, %lo(phys_base), %g7
@@ -45,6 +46,31 @@ dtlb_miss_slow:
 	set	swapper_pg_dir, %g5
 	add	%g5, %g7, %g7
 
+	sethi		%hi(0x1ff8), %g2
+	or		%g2, %lo(0x1ff8), %g2
+
+	mov	TLB_TAG_ACCESS, %g5
+	ldxa	[%g5] ASI_DMMU, %g1
+
+	srlx	%g1, PAGE_SHIFT, %g1
+	sllx	%g1, PAGE_SHIFT, %g1
+
+	srlx	%g1, 30, %g3		/* PGD offset ptr diff */
+	and	%g3, %g2, %g3
+	ldxa	[%g7 + %g3] ASI_PHYS_USE_EC, %g5
+
+	srlx	%g1, 20, %g3		/* PMD offset ptr diff */
+	and	%g3, %g2, %g3
+	ldxa	[%g5 + %g3] ASI_PHYS_USE_EC, %g4
+
+	srlx	%g1, 10, %g3
+	and	%g3, %g2, %g3
+	ldxa	[%g4 + %g3] ASI_PHYS_USE_EC, %g5
+
+	stxa	%g5, [%g0] ASI_DTLB_DATA_IN
+	retry
+
+#if 0 /* Doesn't work... */
 	/* First, fetch tag target. */
 	ldxa		[%g0] ASI_DMMU, %g1
 
@@ -116,6 +142,7 @@ dtlb_miss_slow_kernel:
 	or	%g6, %g1, %g1
 	stxa	%g1, [%g0] ASI_DTLB_DATA_IN
 	retry
+#endif
 
 	/* Slow tlb miss handler for ITLB. */
 	.globl	itlb_miss_slow

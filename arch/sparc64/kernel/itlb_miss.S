@@ -1,4 +1,4 @@
-/* $Id: itlb_miss.S,v 1.7 1997-03-23 03:56:50 davem Exp $
+/* $Id: itlb_miss.S,v 1.8 1997-03-24 06:41:56 davem Exp $
  * itlb_miss.S:	Instruction TLB miss code, this is included directly
  *              into the trap table.
  *
@@ -74,4 +74,4 @@
 	/* I-cache line 2 */
 	nop; nop; nop; nop; nop; nop; nop; nop;
 	/* I-cache line 3 */
-	nop; nop; nop; nop; nop; nop;
+	nop; nop; nop; nop; nop; nop; nop; nop;

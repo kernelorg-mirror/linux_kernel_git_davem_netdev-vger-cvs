@@ -1,4 +1,4 @@
-/*  $Id: init.c,v 1.8 1997-03-23 03:56:59 davem Exp $
+/*  $Id: init.c,v 1.9 1997-03-24 06:41:58 davem Exp $
  *  arch/sparc64/mm/init.c
  *
  *  Copyright (C) 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -75,6 +75,13 @@ void show_mem(void)
 #ifdef CONFIG_NET
 	show_net_buffers();
 #endif
+}
+
+/* XXX Just so we don't crash, implement soon pinhead... -DaveM */
+__initfunc(unsigned long iommu_init(int iommu_node, unsigned long memory_start,
+				    unsigned long memory_end))
+{
+	return memory_start;
 }
 
 __initfunc(unsigned long sparc_context_init(unsigned long start_mem, int numctx))
@@ -180,18 +187,28 @@ allocate_ptable_skeleton(unsigned long start, unsigned long end))
  */
  
 void sparc_ultra_mapioaddr(unsigned long physaddr, unsigned long virt_addr,
-			   int rdonly)
+			   int bus, int rdonly)
 {
-	pgd_t *pgdp;
-	pmd_t *pmdp;
-	pte_t *ptep;
+	pgd_t *pgdp = pgd_offset(init_task.mm, virt_addr);
+	pmd_t *pmdp = pmd_offset(pgdp, virt_addr);
+	pte_t *ptep = pte_offset(pmdp, virt_addr);
+	pte_t pte;
 
 	physaddr &= PAGE_MASK;
-	pgdp = pgd_offset(init_task.mm, virt_addr);
-	pmdp = pmd_offset(pgdp, virt_addr);
-	ptep = pte_offset(pmdp, virt_addr);
 
-	set_pte(ptep, mk_pte_phys(physaddr, __pgprot(rdonly ? pg_iobits : (pg_iobits | __DIRTY_BITS))));
+	if(rdonly)
+		pte = mk_pte_phys(physaddr,
+				  __pgprot(pg_iobits | _PAGE_G));
+	else
+		pte = mk_pte_phys(physaddr,
+				  __pgprot(pg_iobits | _PAGE_G | __DIRTY_BITS));
+
+#if 0
+	prom_printf("MAP(ptep[%016lx]pte[%016lx]) ",
+		    (unsigned long) ptep, pte_val(pte));
+#endif
+
+	set_pte(ptep, pte);
 }
 
 void sparc_ultra_unmapioaddr(unsigned long virt_addr)
@@ -234,6 +251,8 @@ void sparc_ultra_dump_dtlb(void)
 
 /* paging_init() sets up the page tables */
 
+#define NO_DAVEM_DEBUGGING
+
 __initfunc(unsigned long 
 paging_init(unsigned long start_mem, unsigned long end_mem))
 {
@@ -243,8 +262,6 @@ paging_init(unsigned long start_mem, unsigned long end_mem))
 	pgd_t *pgdp;
 	pmd_t *pmdp;
 	pte_t *ptep, pte;
-
-	mempool = PAGE_ALIGN(start_mem);
 
 	/* Must create 2nd locked DTLB entry if physical ram starts at
 	 * 4MB absolute or higher, kernel image has been placed in the
@@ -285,7 +302,10 @@ paging_init(unsigned long start_mem, unsigned long end_mem))
 		 * work.
 		 */
 		init_mm.pgd += (phys_base / (sizeof(pgd_t *)));
+		start_mem += phys_base;
 	}
+
+	mempool = PAGE_ALIGN(start_mem);
 
 	/* FIXME: This should be done much nicer.
 	 * Just now we allocate 64M for each.

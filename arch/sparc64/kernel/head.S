@@ -1,4 +1,4 @@
-/* $Id: head.S,v 1.21 1997-03-23 03:56:49 davem Exp $
+/* $Id: head.S,v 1.22 1997-03-24 06:41:55 davem Exp $
  * head.S: Initial boot code for the Sparc64 port of Linux.
  *
  * Copyright (C) 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -88,6 +88,7 @@ sparc64_boot:
 current_pc:
 	rd	%pc, %g3
 	sethi	%uhi(KERNBASE), %g4
+	or	%g4, %ulo(KERNBASE), %g4
 	sllx	%g4, 32, %g4
 
 	/* Check the run time program counter. */
@@ -306,7 +307,15 @@ setup_tba:
 	andn	%o1, PSTATE_IE, %o1
 	wrpr	%g0, %g0, %wstate
 	wrpr	%o1, %g0, %pstate
+
+	/* Zap TSB BASE to zero with TSB_size==7. */
+	mov	TSB_REG, %o4
+	mov	0x7, %o5
+	stxa	%o5, [%o4] ASI_DMMU
+	stxa	%o5, [%o4] ASI_IMMU
+
 	membar	#Sync
+
 	retl
 	 nop
 

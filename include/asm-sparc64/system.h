@@ -1,4 +1,4 @@
-/* $Id: system.h,v 1.7 1997-03-18 18:02:41 jj Exp $ */
+/* $Id: system.h,v 1.8 1997-03-24 06:42:08 davem Exp $ */
 #ifndef __SPARC64_SYSTEM_H
 #define __SPARC64_SYSTEM_H
 
@@ -99,9 +99,9 @@ extern __inline__ void flushw_user(void)
 /* Unlike the hybrid v7/v8 kernel, we can assume swap exists under V9. */
 extern __inline__ unsigned long xchg_u32(__volatile__ unsigned int *m, unsigned int val)
 {
-	__asm__ __volatile__("swap	[%1], %0"
+	__asm__ __volatile__("swap	[%2], %0"
 			     : "=&r" (val)
-			     : "r" (m), "0" (val));
+			     : "0" (val), "r" (m));
 	return val;
 }
 
@@ -111,14 +111,14 @@ extern __inline__ unsigned long xchg_u64(__volatile__ unsigned long *m,
 {
 	unsigned long temp;
 	__asm__ __volatile__("
-	ldx		[%2], %1
+	ldx		[%3], %1
 1:
-	casx		[%2], %1, %0
+	casx		[%3], %1, %0
 	cmp		%1, %0
 	bne,a,pn	%%xcc, 1b
-	 ldx		[%2], %1
+	 ldx		[%3], %1
 "	: "=&r" (val), "=&r" (temp)
-	: "r" (m), "0" (val));
+	: "0" (val), "r" (m));
 	return val;
 }
 

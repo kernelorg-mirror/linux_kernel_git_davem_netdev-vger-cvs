@@ -1,4 +1,4 @@
-/* $Id: cgsix.c,v 1.23 1997-03-22 11:13:11 jj Exp $
+/* $Id: cgsix.c,v 1.24 1997-03-24 06:42:03 davem Exp $
  * cgsix.c: cgsix frame buffer driver
  *
  * Copyright (C) 1996 Miguel de Icaza (miguel@nuclecu.unam.mx)
@@ -497,16 +497,18 @@ __initfunc(void cg6_setup (fbinfo_t *fb, int slot, uint cg6, int cg6_io))
 	rev = conf >> CG6_FHC_REV_SHIFT & CG6_FHC_REV_MASK;
 	printk("Rev %x\n", rev);
 
-	if (slot && sun_prom_console_id == slot) return;
-	
+	if (slot && sun_prom_console_id == slot)
+		return;
+
 	/* Reset the cg6 */
 	cg6_reset(fb);
 	
-	if (!slot)
-	/* Enable Video */
+	if (!slot) {
+		/* Enable Video */
 		cg6_unblank(fb);
-	else
+	} else {
 		cg6_blank(fb);
+	}
 }
 
 extern unsigned char vga_font[];

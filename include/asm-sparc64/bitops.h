@@ -1,4 +1,4 @@
-/* $Id: bitops.h,v 1.9 1997-03-23 01:48:56 davem Exp $
+/* $Id: bitops.h,v 1.10 1997-03-24 06:42:07 davem Exp $
  * bitops.h: Bit string operations on the V9.
  *
  * Copyright 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -26,17 +26,17 @@ extern __inline__ unsigned long set_bit(unsigned long nr, void *addr)
 	unsigned int * m = ((unsigned int *) addr) + (nr >> 5);
 
 	__asm__ __volatile__("
-	lduw		[%2], %0
+	lduw		[%4], %0
 1:
-	andcc		%0, %4, %3
+	andcc		%0, %3, %2
 	bne,pn		%%icc, 2f
-	 xor		%0, %4, %1
-	cas 		[%2], %0, %1
+	 xor		%0, %3, %1
+	cas 		[%4], %0, %1
 	cmp		%0, %1
 	bne,a,pn	%%icc, 1b
-	 lduw		[%2], %0
+	 lduw		[%4], %0
 2:
-"	: "=&r" (temp0), "=&r" (temp1), "=r" (m), "=&r" (oldbit)
+"	: "=&r" (temp0), "=&r" (temp1), "=&r" (oldbit)
 	: "HIr" (1UL << (nr & 31)), "r" (m));
 	return oldbit != 0;
 }
@@ -48,17 +48,17 @@ extern __inline__ unsigned long clear_bit(unsigned long nr, void *addr)
 	unsigned int * m = ((unsigned int *) addr) + (nr >> 5);
 
 	__asm__ __volatile__("
-	lduw		[%2], %0
+	lduw		[%4], %0
 1:
-	andcc		%0, %4, %3
+	andcc		%0, %3, %2
 	be,pn		%%icc, 2f
-	 xor		%0, %4, %1
-	cas 		[%2], %0, %1
+	 xor		%0, %3, %1
+	cas 		[%4], %0, %1
 	cmp		%0, %1
 	bne,a,pn	%%icc, 1b
-	 lduw		[%2], %0
+	 lduw		[%4], %0
 2:
-"	: "=&r" (temp0), "=&r" (temp1), "=r" (m), "=&r" (oldbit)
+"	: "=&r" (temp0), "=&r" (temp1), "=&r" (oldbit)
 	: "HIr" (1UL << (nr & 31)), "r" (m));
 	return oldbit != 0;
 }
@@ -70,15 +70,15 @@ extern __inline__ unsigned long change_bit(unsigned long nr, void *addr)
 	unsigned int * m = ((unsigned int *) addr) + (nr >> 5);
 
 	__asm__ __volatile__("
-	lduw		[%2], %0
+	lduw		[%4], %0
 1:
-	andcc		%0, %4, %3
-	xor		%0, %4, %1
-	cas 		[%2], %0, %1
+	and		%0, %3, %2
+	xor		%0, %3, %1
+	cas 		[%4], %0, %1
 	cmp		%0, %1
 	bne,a,pn	%%icc, 1b
-	 lduw		[%2], %0
-"	: "=&r" (temp0), "=&r" (temp1), "=r" (m), "=&r" (oldbit)
+	 lduw		[%4], %0
+"	: "=&r" (temp0), "=&r" (temp1), "=&r" (oldbit)
 	: "HIr" (1UL << (nr & 31)), "r" (m));
 	return oldbit != 0;
 }
@@ -154,18 +154,18 @@ extern __inline__ int set_le_bit(int nr,void * addr)
 	unsigned int * m = ((unsigned int *) addr) + (nr >> 5);
 
 	__asm__ __volatile__("
-	lduwa		[%2] %6, %0
+	lduwa		[%4] %5, %0
 1:
-	andcc		%0, %4, %3
+	andcc		%0, %3, %2
 	bne,pn		%%icc, 2f
-	 xor		%0, %4, %1
-	casa 		[%2] %6, %0, %1
+	 xor		%0, %3, %1
+	casa 		[%4] %5, %0, %1
 	cmp		%0, %1
 	bne,a,pn	%%icc, 1b
-	 lduwa		[%2] %6, %0
+	 lduwa		[%4] %5, %0
 2:
-"	: "=&r" (temp0), "=&r" (temp1), "=r" (m), "=&r" (oldbit)
-	: "HIr" (1UL << (nr & 31)), "2" (m), "i" (ASI_PL));
+"	: "=&r" (temp0), "=&r" (temp1), "=&r" (oldbit)
+	: "HIr" (1UL << (nr & 31)), "r" (m), "i" (ASI_PL));
 	return oldbit != 0;
 }
 
@@ -176,18 +176,18 @@ extern __inline__ int clear_le_bit(int nr, void * addr)
 	unsigned int * m = ((unsigned int *) addr) + (nr >> 5);
 
 	__asm__ __volatile__("
-	lduwa		[%2] %6, %0
+	lduwa		[%4] %5, %0
 1:
-	andcc		%0, %4, %3
+	andcc		%0, %3, %2
 	be,pn		%%icc, 2f
-	 xor		%0, %4, %1
-	casa 		[%2] %6, %0, %1
+	 xor		%0, %3, %1
+	casa 		[%4] %5, %0, %1
 	cmp		%0, %1
 	bne,a,pn	%%icc, 1b
-	 lduwa		[%2] %6, %0
+	 lduwa		[%4] %5, %0
 2:
-"	: "=&r" (temp0), "=&r" (temp1), "=r" (m), "=&r" (oldbit)
-	: "HIr" (1UL << (nr & 31)), "2" (m), "i" (ASI_PL));
+"	: "=&r" (temp0), "=&r" (temp1), "=&r" (oldbit)
+	: "HIr" (1UL << (nr & 31)), "r" (m), "i" (ASI_PL));
 	return oldbit != 0;
 }
 

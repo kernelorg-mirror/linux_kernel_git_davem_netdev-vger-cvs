@@ -1,4 +1,4 @@
-/* $Id: atomic.h,v 1.7 1997-03-21 20:55:33 davem Exp $
+/* $Id: atomic.h,v 1.8 1997-03-24 06:42:06 davem Exp $
  * atomic.h: Thankfully the V9 is at least reasonable for this
  *           stuff.
  *
@@ -20,15 +20,15 @@ extern __inline__ void atomic_add(atomic_t i, atomic_t *v)
 {
 	unsigned long temp0, temp1;
 	__asm__ __volatile__("
-	lduw		[%2], %0
+	lduw		[%3], %0
 1:
-	add		%0, %3, %1
-	cas		[%2], %0, %1
+	add		%0, %2, %1
+	cas		[%3], %0, %1
 	cmp		%0, %1
 	bne,a,pn	%%icc, 1b
-	 lduw		[%2], %0
+	 lduw		[%3], %0
 2:
-" 	: "=&r" (temp0), "=&r" (temp1), "=r" (__atomic_fool_gcc(v))
+" 	: "=&r" (temp0), "=&r" (temp1)
 	: "HIr" (i), "r" (__atomic_fool_gcc(v)));
 }
 
@@ -36,15 +36,15 @@ extern __inline__ void atomic_sub(atomic_t i, atomic_t *v)
 {
 	unsigned long temp0, temp1;
 	__asm__ __volatile__("
-	lduw		[%2], %0
+	lduw		[%3], %0
 1:
-	sub		%0, %3, %1
-	cas		[%2], %0, %1
+	sub		%0, %2, %1
+	cas		[%3], %0, %1
 	cmp		%0, %1
 	bne,a,pn	%%icc, 1b
-	 lduw		[%2], %0
+	 lduw		[%3], %0
 2:
-"	: "=&r" (temp0), "=&r" (temp1), "=r" (__atomic_fool_gcc(v))
+"	: "=&r" (temp0), "=&r" (temp1)
 	: "HIr" (i), "r" (__atomic_fool_gcc(v)));
 }
 
@@ -53,15 +53,15 @@ extern __inline__ long atomic_add_return(atomic_t i, atomic_t *v)
 {
 	long temp0, result;
 	__asm__ __volatile__("
-	lduw		[%2], %0
+	lduw		[%3], %0
 1:
-	add		%0, %3, %1
-	cas		[%2], %0, %1
+	add		%0, %2, %1
+	cas		[%3], %0, %1
 	cmp		%0, %1
 	bne,a,pn	%%icc, 1b
-	 lduw		[%2], %0
+	 lduw		[%3], %0
 2:
-"	: "=&r" (temp0), "=&r" (result), "=r" (__atomic_fool_gcc(v))
+"	: "=&r" (temp0), "=&r" (result)
 	: "HIr" (i), "r" (__atomic_fool_gcc(v)));
 	return result;
 }
@@ -70,15 +70,15 @@ extern __inline__ long atomic_sub_return(atomic_t i, atomic_t *v)
 {
 	long temp0, result;
 	__asm__ __volatile__("
-	lduw		[%2], %0
+	lduw		[%3], %0
 1:
-	sub		%0, %3, %1
-	cas		[%2], %0, %1
+	sub		%0, %2, %1
+	cas		[%3], %0, %1
 	cmp		%0, %1
 	bne,a,pn	%%icc, 1b
-	 lduw		[%2], %0
+	 lduw		[%3], %0
 2:
-"	: "=&r" (temp0), "=&r" (result), "=r" (__atomic_fool_gcc(v))
+"	: "=&r" (temp0), "=&r" (result)
 	: "HIr" (i), "r" (__atomic_fool_gcc(v)));
 	return result;
 }

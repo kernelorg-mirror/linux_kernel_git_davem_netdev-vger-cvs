@@ -134,8 +134,6 @@ init_IRQ:	retl;nop
 install_linux_ticker:	retl;nop
 	.globl	install_obp_ticker
 install_obp_ticker:	retl;nop
-	.globl	iommu_init
-iommu_init:	retl;nop
 	.globl	linux_dbvec
 linux_dbvec:	retl;nop
 	.globl	linux_num_cpus

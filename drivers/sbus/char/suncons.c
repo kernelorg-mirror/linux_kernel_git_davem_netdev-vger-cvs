@@ -1,4 +1,4 @@
-/* $Id: suncons.c,v 1.53 1997-03-15 07:47:50 davem Exp $
+/* $Id: suncons.c,v 1.54 1997-03-24 06:42:04 davem Exp $
  *
  * suncons.c: Sun SparcStation console support.
  *
@@ -865,7 +865,8 @@ __initfunc(static void
 	
 	if (prom_fb) sun_prom_console_id = n;
 		
-	if (sbdp) io = sbdp->reg_addrs [0].which_io;
+	if (sbdp)
+		io = sbdp->reg_addrs [0].which_io;
 
 	/* Fill in common fb information */
 	fbinfo [n].type.fb_type   = type;

@@ -1,4 +1,4 @@
-/* $Id: dtlb_prot.S,v 1.8 1997-03-23 03:56:47 davem Exp $
+/* $Id: dtlb_prot.S,v 1.9 1997-03-24 06:41:54 davem Exp $
  * dtlb_prot.S:	Data TLB protection code, this is included directly
  *              into the trap table.
  *
@@ -73,7 +73,7 @@
 
 	/* I-cache line 2 */
 	retry
-	nop; nop; nop; nop; nop; nop; nop;
+	nop; nop; nop; nop; nop; nop; nop
 
 	/* I-cache line 3 */
-	nop; nop; nop; nop; nop; nop;
+	nop; nop; nop; nop; nop; nop; nop; nop
