@@ -1,4 +1,4 @@
-/* $Id: vaddrs.h,v 1.18 1996-03-12 17:48:17 davem Exp $ */
+/* $Id: vaddrs.h,v 1.19 1996-03-26 06:51:58 miguel Exp $ */
 #ifndef _SPARC_VADDRS_H
 #define _SPARC_VADDRS_H
 
@@ -17,8 +17,8 @@
  * a pointer and then the value in the assembly code
  */
 #define  IOBASE_VADDR   0xfe000000  /* Base for mapping pages */
-#define  IOBASE_LEN     0x00100000  /* Length of the IO area */
-#define  IOBASE_END     0xfe100000
+#define  IOBASE_LEN     0x00200000  /* Length of the IO area */
+#define  IOBASE_END     0xfe200000
 #define  DVMA_VADDR     0xfff00000  /* Base area of the DVMA on suns */
 #define  DVMA_LEN       0x00040000  /* Size of the DVMA address space */
 #define  DVMA_END       0xfff40000
