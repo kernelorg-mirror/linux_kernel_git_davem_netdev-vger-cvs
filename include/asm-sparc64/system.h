@@ -1,4 +1,4 @@
-/* $Id: system.h,v 1.10 1997-03-26 12:24:23 davem Exp $ */
+/* $Id: system.h,v 1.11 1997-04-01 03:43:11 davem Exp $ */
 #ifndef __SPARC64_SYSTEM_H
 #define __SPARC64_SYSTEM_H
 
@@ -35,10 +35,10 @@ extern unsigned long empty_zero_page;
 #define setipl(__new_ipl) \
 	__asm__ __volatile__("wrpr	%0, %%pil"  : : "r" (__new_ipl) : "memory")
 
-#define cli() \
+#define __cli() \
 	__asm__ __volatile__("wrpr	15, %%pil" : : : "memory")
 
-#define sti() \
+#define __sti() \
 	__asm__ __volatile__("wrpr	0, %%pil" : : : "memory")
 
 #define getipl() \
@@ -63,9 +63,19 @@ extern unsigned long empty_zero_page;
 	retval; \
 })
 
-#define save_flags(flags)	((flags) = getipl())
-#define save_and_cli(flags)	((flags) = read_pil_and_cli())
-#define restore_flags(flags)	setipl((flags))
+#define __save_flags(flags)	((flags) = getipl())
+#define __save_and_cli(flags)	((flags) = read_pil_and_cli())
+#define __restore_flags(flags)	setipl((flags))
+
+#ifndef __SMP__
+#define cli() __cli()
+#define sti() __sti()
+#define save_flags(x) __save_flags(x)
+#define restore_flags(x) __restore_flags(x)
+#define save_and_cli(x) __save_and_cli(x)
+#else
+#error SMP not supported on sparc64
+#endif
 
 #define mb()  		__asm__ __volatile__ ("stbar" : : : "memory")
 

@@ -11,8 +11,8 @@
 
 #include <asm/page.h>
 #include <asm/oplib.h>
-#include <asm/smp.h>
 #include <asm/system.h>
+#include <asm/smp.h>
 
 struct prom_cpuinfo linux_cpus[NCPUS];
 int linux_num_cpus;

@@ -1,4 +1,4 @@
-/* $Id: uaccess.h,v 1.9 1997-03-26 18:34:52 jj Exp $ */
+/* $Id: uaccess.h,v 1.10 1997-04-01 03:43:12 davem Exp $ */
 #ifndef _ASM_UACCESS_H
 #define _ASM_UACCESS_H
 
@@ -155,7 +155,7 @@ __asm__ __volatile__(							\
 	".word	1b, 3b\n\t"						\
 	".previous\n\n\t"						\
        : "=r" (ret) : "r" (x), "r" (__m(addr)),				\
-	 "i" (-EFAULT), "i" (ASI_AIUS))
+	 "i" (-EFAULT), "i" (ASI_S))
 
 #define __put_user_asm_ret(x,size,addr,ret,foo)				\
 if (__builtin_constant_p(ret) && ret == -EFAULT)			\
@@ -166,7 +166,7 @@ __asm__ __volatile__(							\
 	".align	4\n\t"							\
 	".word	1b, __ret_efault\n\n\t"					\
 	".previous\n\n\t"						\
-       : "=r" (foo) : "r" (x), "r" (__m(addr)), "i" (ASI_AIUS));	\
+       : "=r" (foo) : "r" (x), "r" (__m(addr)), "i" (ASI_S));		\
 else									\
 __asm__ __volatile(							\
 	"/* Put user asm ret, inline. */\n"				\
@@ -182,7 +182,7 @@ __asm__ __volatile(							\
 	".word	1b, 3b\n\n\t"						\
 	".previous\n\n\t"						\
        : "=r" (foo) : "r" (x), "r" (__m(addr)),				\
-         "i" (ret), "i" (ASI_AIUS))
+         "i" (ret), "i" (ASI_S))
 
 extern int __put_user_bad(void);
 
@@ -225,7 +225,7 @@ __asm__ __volatile__(							\
 	".word	1b, 3b\n\n\t"						\
 	".previous\n\t"							\
        : "=r" (ret), "=r" (x) : "r" (__m(addr)),			\
-	 "i" (-EFAULT), "i" (ASI_AIUS))
+	 "i" (-EFAULT), "i" (ASI_S))
 
 #define __get_user_asm_ret(x,size,addr,retval)				\
 if (__builtin_constant_p(retval) && retval == -EFAULT)			\
@@ -236,7 +236,7 @@ __asm__ __volatile__(							\
 	".align	4\n\t"							\
 	".word	1b,__ret_efault\n\n\t"					\
 	".previous\n\t"							\
-       : "=r" (x) : "r" (__m(addr)), "i" (ASI_AIUS));			\
+       : "=r" (x) : "r" (__m(addr)), "i" (ASI_S));			\
 else									\
 __asm__ __volatile__(							\
 	"/* Get user asm ret, inline. */\n"				\
@@ -251,7 +251,7 @@ __asm__ __volatile__(							\
 	".align	4\n\t"							\
 	".word	1b, 3b\n\n\t"						\
 	".previous\n\t"							\
-       : "=r" (x) : "r" (__m(addr)), "i" (retval), "i" (ASI_AIUS))
+       : "=r" (x) : "r" (__m(addr)), "i" (retval), "i" (ASI_S))
 
 extern int __get_user_bad(void);
 
@@ -307,7 +307,7 @@ extern __inline__ __kernel_size_t __clear_user(void *addr, __kernel_size_t size)
 	call __bzero_noasi
 	 mov %1, %%o0
 	mov %%o0, %0
-	" : "=r" (ret) : "r" (addr), "r" (size), "i" (ASI_AIUS) :
+	" : "=r" (ret) : "r" (addr), "r" (size), "i" (ASI_S) :
 	"o0", "o1", "o2", "o3", "o4", "o5", "o7", "g1", "g2", "g3", "g5", "g7");
   return ret;
 }

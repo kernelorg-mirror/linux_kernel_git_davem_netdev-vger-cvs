@@ -1,4 +1,4 @@
-/* $Id: irq.c,v 1.5 1997-03-29 16:21:14 jj Exp $
+/* $Id: irq.c,v 1.6 1997-04-01 03:43:16 davem Exp $
  * irq.c: UltraSparc IRQ handling/init/registry.
  *
  * Copyright (C) 1997 David S. Miller (davem@caip.rutgers.edu)
@@ -21,6 +21,8 @@
 #include <asm/irq.h>
 #include <asm/oplib.h>
 #include <asm/smp.h>
+#include <asm/hardirq.h>
+#include <asm/softirq.h>
 
 /* UPA nodes send interrupt packet to UltraSparc with first data reg value
  * low 5 bits holding the IRQ identifier being delivered.  We must translate
@@ -191,6 +193,18 @@ void free_irq(unsigned int irq, void *dev_cookie)
 	restore_flags(flags);
 }
 
+/* Per-processor IRQ locking depth, both SMP and non-SMP code use this. */
+unsigned int local_irq_count[NR_CPUS];
+
+#ifdef __SMP__
+#error SMP not supported on sparc64 just yet
+#else
+
+#define irq_enter(cpu, irq)	do { hardirq_enter(cpu); } while(0)
+#define irq_exit(cpu, irq)	do { hardirq_exit(cpu); } while(0)
+
+#endif /* __SMP__ */
+
 void unexpected_irq(int irq, void *dev_cookie, struct pt_regs *regs)
 {
 	int i;
@@ -221,14 +235,9 @@ void handler_irq(int irq, struct pt_regs *regs)
 {
 	struct irqaction *action;
 	unsigned int cpu_irq;
+	int cpu = smp_processor_id();
 
-#if 0   /* some debugging cruft by sklower, below, will go away soon */
-	cli();
-	prom_printf("handler_irq: wheee irq(%d) comes in and it works\n", irq);
-	prom_cmdline();
-#endif
-
-	atomic_inc(&intr_count);
+	irq_enter(cpu, irq);
 	cpu_irq = irq & NR_IRQS;
 	action = *(cpu_irq + irq_action);
 	kstat.interrupts[cpu_irq]++;
@@ -237,7 +246,7 @@ void handler_irq(int irq, struct pt_regs *regs)
 			unexpected_irq(irq, 0, regs);
 		action->handler(irq, action->dev_id, regs);
 	} while((action = action->next) != NULL);
-	atomic_dec(&intr_count);
+	irq_exit(cpu, irq);
 }
 
 #ifdef CONFIG_BLK_DEV_FD
@@ -245,9 +254,11 @@ extern void floppy_interrupt(int irq, void *dev_cookie, struct pt_regs *regs);
 
 void sparc_floppy_irq(int irq, void *dev_cookie, struct pt_regs *regs)
 {
-	atomic_inc(&intr_count);
+	int cpu = smp_processor_id();
+
+	irq_enter(cpu, irq);
 	floppy_interrupt(irq, dev_cookie, regs);
-	atomic_dec(&intr_count);
+	irq_exit(cpu, irq);
 }
 #endif
 
@@ -285,6 +296,12 @@ static void timer_handler(int irq, void *dev_id, struct pt_regs *regs)
 {
 	extern void timer_interrupt(int, void *, struct pt_regs *);
 	unsigned long compare;
+	
+	if (!(get_softint () & 1)) {
+		/* Just to be sure... */
+		clear_softint(1 << 14);
+		return;
+	}
 
 	timer_interrupt(irq, dev_id, regs);
 

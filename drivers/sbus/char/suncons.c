@@ -1,4 +1,4 @@
-/* $Id: suncons.c,v 1.56 1997-04-01 02:22:14 davem Exp $
+/* $Id: suncons.c,v 1.57 1997-04-01 03:43:20 davem Exp $
  *
  * suncons.c: Sun SparcStation console support.
  *
@@ -434,7 +434,12 @@ __initfunc(void con_type_init_finish(void))
 	putconsxy(0, q);
 	ush = (unsigned short *) video_mem_base + video_num_columns * 2 + 20 + 11 * (linux_num_cpus - 1);
 
-	for (p = "Linux/SPARC version " UTS_RELEASE; *p; p++, ush++) {
+#ifdef __sparc_v9__
+	p = "Linux/UltraSPARC version " UTS_RELEASE;
+#else
+	p = "Linux/SPARC version " UTS_RELEASE;
+#endif
+	for (; *p; p++, ush++) {
 		*ush = (attr << 8) + *p;
 		sun_blitc (*ush, (unsigned long) ush);
 	}

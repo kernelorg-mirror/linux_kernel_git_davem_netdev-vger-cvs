@@ -7,6 +7,7 @@
 #include <unistd.h>
 #include <sys/fcntl.h>
 #include <sys/mman.h>
+#include <errno.h>
 
 char *filename, *command, __depname[256] = "\n\t@touch ";
 int needsconfig, hasconfig, hasmodules, hasdep;

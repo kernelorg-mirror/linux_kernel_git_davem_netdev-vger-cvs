@@ -1,4 +1,4 @@
-/* $Id: rtrap.S,v 1.8 1997-03-25 09:47:20 davem Exp $
+/* $Id: rtrap.S,v 1.9 1997-04-01 03:43:17 davem Exp $
  * rtrap.S: Preparing for return from trap on Sparc V9.
  *
  * Copyright (C) 1997 Jakub Jelinek (jj@sunsite.mff.cuni.cz)
@@ -16,12 +16,8 @@
 	.align	4
 	.globl	rtrap
 rtrap:
-	sethi	%hi(intr_count), %l0
-	or	%l0, %lo(intr_count), %l0
-	ld	[%l0 + %g4], %l1
 	sethi	%hi(bh_active), %l2
-	brnz,pt	%l1, 2f
-	 or	%l2, %lo(bh_active), %l2
+	or	%l2, %lo(bh_active), %l2
 	sethi	%hi(bh_mask), %l1
 	or	%l1, %lo(bh_mask), %l1
 1:
@@ -29,11 +25,9 @@ rtrap:
 	ldx	[%l1 + %g4], %l4
 	andcc	%l3, %l4, %g0
 	be,pt	%xcc, 2f
-	 mov	1, %l7
+	 nop
 	call	do_bottom_half
-	 st	%l7, [%l0 + %g4]
-	ba,pt	%xcc, 1b
-	 st	%g0, [%l0 + %g4]	
+	 nop
 2:
 	ldx	[%sp + STACK_BIAS + REGWIN_SZ + PT_V9_TSTATE], %l1
 	ldx	[%sp + STACK_BIAS + REGWIN_SZ + PT_V9_TPC], %l2
