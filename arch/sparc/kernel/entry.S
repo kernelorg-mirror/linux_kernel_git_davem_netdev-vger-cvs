@@ -687,7 +687,7 @@ linux_trap_nmi:
 	.globl	sparc_fault
 sparc_fault:
 	SAVE_ALL
-	rd	%tbr, %o1		/* XXX Is this safe? XXX */
+	rd	%tbr, %o1
 	wr	%l0, PSR_ET, %psr
 	WRITE_PAUSE
 
@@ -751,20 +751,23 @@ C_LABEL(sys_sigreturn):
 	.globl	C_LABEL(sys_fork), C_LABEL(sunos_vfork)
 C_LABEL(sunos_vfork):
 C_LABEL(sys_fork):
-	save	%sp, -SWSTACK_SZ, %sp
+	/* Save the kernel state as of now. */
+	FLUSH_ALL_KERNEL_WINDOWS;
+	sethi	%hi(C_LABEL(current)), %g6
+	rd	%psr, %g4
+	ld	[%g6 + %lo(C_LABEL(current))], %g6
+	rd	%wim, %g5
+	std	%g4, [%g6 + THREAD_KPSR]
+	std	%sp, [%g6 + THREAD_KSP]
 
-	_SV; _SV; _SV; _SV; _SV; _SV; _SV;
-	_RS; _RS; _RS; _RS; _RS; _RS; _RS;
-
-	STORE_SWITCH_STACK(sp, g0)
-	mov	0x114, %o0				/* arg1: (COPYVM | SIGCHLD) */
-	ld	[%fp + STACKFRAME_SZ + PT_FP], %o1	/* arg2: User Stack Ptr     */
-	add	%fp, STACKFRAME_SZ, %o2			/* arg3: pt_regs ptr        */
+	mov	0x114, %o0			! arg0:	clone flags
+	mov	%fp, %o1			! arg1:	usp
 	call	C_LABEL(do_fork)
-	nop
+	add	%sp, STACKFRAME_SZ, %o2		! arg2:	pt_regs ptr
 
-	b	C_LABEL(ret_sys_call)
-	restore
+	b	scall_store_args
+	nop
+	
 
 	/* All system calls enter here... */
 	.align	4
@@ -797,15 +800,15 @@ linux_sparc_syscall:
 2:
 	ldd	[%sp + STACKFRAME_SZ + PT_I0], %o0
 	ldd	[%sp + STACKFRAME_SZ + PT_I2], %o2
-	call	%l6
 	ldd	[%sp + STACKFRAME_SZ + PT_I4], %o4
+	call	%l6
+	nop
 
-	/* Store return value. */
 scall_store_args:
 	st	%o0, [%sp + STACKFRAME_SZ + PT_I0]
 
 	.globl	C_LABEL(ret_sys_call)
-C_LABEL(ret_sys_call):	 /* <<--- Child of a fork returns here */
+C_LABEL(ret_sys_call):
 	ld	[%sp + STACKFRAME_SZ + PT_I0], %o0
 	set	PSR_C, %l6
 	tst	%o0
@@ -828,9 +831,7 @@ C_LABEL(ret_sys_call):	 /* <<--- Child of a fork returns here */
 
 	/* %i6 is our frame pointer, the restore done by the rett
 	 * instruction will automatically put us back on the users
-	 * stack.
-	 * Advance the pc and npc past the trap instruction, the copy_process()
-	 * code for fork() depends on this being done right before trap return.
+	 * stack.  Advance the pc and npc past the trap instruction.
 	 */
 2:
 	ld	[%sp + STACKFRAME_SZ + PT_NPC], %l1	/* pc  = npc   */
@@ -848,7 +849,7 @@ C_LABEL(flush_user_windows):
 	be	3f
 	clr	%g3
 1:
-	save	%sp, -REGWIN_SZ, %sp
+	_SV
 	sethi	%hi(C_LABEL(current)), %g1
 	ld	[%g1 + %lo(C_LABEL(current))], %g2
 	ld	[%g2 + THREAD_UMASK], %g1
@@ -858,7 +859,7 @@ C_LABEL(flush_user_windows):
 2:
 	subcc	%g3, 1, %g3
 	bne	2b
-	restore
+	_RS
 3:
 	jmp	%o7 + 0x8
 	nop
