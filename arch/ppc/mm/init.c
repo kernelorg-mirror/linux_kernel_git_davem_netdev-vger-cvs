@@ -1,5 +1,5 @@
 /*
- *  $Id: init.c,v 1.118 1998/08/20 03:04:15 cort Exp $
+ *  $Id: init.c,v 1.119 1998/08/30 18:36:03 cort Exp $
  *
  *  PowerPC version 
  *    Copyright (C) 1995-1996 Gary Thomas (gdt@linuxppc.org)
@@ -969,7 +969,7 @@ __initfunc(void MMU_init(void))
 		break;
 	case _MACH_apus:
 		/* Map PPC exception vectors. */
-		setbat(0, 0xfff00000, 0xfff00000, 0x00010000, RAM_PAGE);
+		setbat(0, 0xfff00000, 0xfff00000, 0x00020000, RAM_PAGE);
 		/* Map chip and ZorroII memory */
 		setbat(1, zTwoBase,   0x00000000, 0x01000000, IO_PAGE);
 		/* Note: a temporary hack in arch/ppc/amiga/setup.c
@@ -1310,7 +1310,7 @@ __initfunc(unsigned long *apus_find_end_of_memory(void))
 		phys_avail = phys_mem;
 		kstart = __pa(_stext);
 		ksize = PAGE_ALIGN(klimit - _stext);
-		remove_mem_piece(&phys_avail, kstart, ksize, 1);
+		remove_mem_piece(&phys_avail, kstart, ksize, 0);
 	}
 
 	/* Remove the memory chunks that are controlled by special
@@ -1326,14 +1326,14 @@ __initfunc(unsigned long *apus_find_end_of_memory(void))
 		{
 			top -= HARDWARE_MAPPED_SIZE;
 			remove_mem_piece(&phys_avail, top,
-					 HARDWARE_MAPPED_SIZE, 1);
+					 HARDWARE_MAPPED_SIZE, 0);
 		}
 
 		/* Remove the upper 512KB where the PPC exception
                    vectors are mapped. */
 		top -= HARDWARE_MAPPED_SIZE;
 		remove_mem_piece(&phys_avail, top,
-				 HARDWARE_MAPPED_SIZE, 1);
+				 HARDWARE_MAPPED_SIZE, 0);
 	}
 
 	/* FIXME:APUS: Only handles one block of memory! Problem is

@@ -1,5 +1,5 @@
 /*
- * $Id: prom.c,v 1.34 1998/08/30 18:36:22 cort Exp $
+ * $Id: prom.c,v 1.35 1998/08/30 19:05:22 cort Exp $
  *
  * Procedures for interfacing to the Open Firmware PROM on
  * Power Macintosh computers.
@@ -215,12 +215,12 @@ prom_init(int r3, int r4, prom_entry pp)
 		return;
 #endif /* __SMP__ */
 	
-	/* check if we're prep, return if we are */
-	if ( *(unsigned long *)(0) == 0xdeadc0de )
-		return;
-
 	/* check if we're apus, return if we are */
 	if ( r3 == 0x61707573 )
+		return;
+
+	/* check if we're prep, return if we are */
+	if ( *(unsigned long *)(0) == 0xdeadc0de )
 		return;
 
 	/* First get a handle for the stdout device */

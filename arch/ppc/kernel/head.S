@@ -1,7 +1,7 @@
 /*
  *  arch/ppc/kernel/head.S
  *
- *  $Id: head.S,v 1.102 1998/08/30 18:36:17 cort Exp $
+ *  $Id: head.S,v 1.103 1998/08/30 19:53:39 cort Exp $
  *
  *  PowerPC version 
  *    Copyright (C) 1995-1996 Gary Thomas (gdt@linuxppc.org)
@@ -246,6 +246,16 @@ __start:
 	/* Unfortunately the APUS specific instructions bloat the
 	 * code so it cannot fit in the 0x100 bytes available. We have
 	 * to do it the crude way. */
+
+	/* Map 0xfff00000 so we can access VTOP/PTOV constant when
+	   MMU is enabled. */
+	lis	r8,0xfff0
+	ori	r11,r8,0x2		/* r/w */
+	ori	r8,r8,0x2		/* 128KB, supervisor */
+	mtspr	DBAT3U,r8
+	mtspr	DBAT3L,r11
+	
+	/* Copy exception code to exception vector base. */
 	lis	r3,KERNELBASE@h
 	tophys(r4,r3,r5)
 	lis	r3,0xfff0		/* Copy to 0xfff00000 on APUS */
