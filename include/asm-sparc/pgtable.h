@@ -1,4 +1,4 @@
-/* $Id: pgtable.h,v 1.36 1996-03-23 18:33:07 davem Exp $ */
+/* $Id: pgtable.h,v 1.37 1996-03-25 06:29:49 davem Exp $ */
 #ifndef _SPARC_PGTABLE_H
 #define _SPARC_PGTABLE_H
 
@@ -189,7 +189,7 @@ extern pte_t (*pte_mkyoung)(pte_t);
  * and a page entry and page directory to the page they refer to.
  */
 extern pte_t (*mk_pte)(unsigned long, pgprot_t);
-extern pte_t (*mk_pte_io)(unsigned long, pgprot_t);
+extern pte_t (*mk_pte_io)(unsigned long, pgprot_t, int);
 
 extern void (*pgd_set)(pgd_t *, pmd_t *);
 
@@ -272,7 +272,7 @@ extern int invalid_segment;
 struct ctx_list {
 	struct ctx_list *next;
 	struct ctx_list *prev;
-	unsigned char ctx_number;
+	unsigned int ctx_number;
 	struct mm_struct *ctx_mm;
 };
 
