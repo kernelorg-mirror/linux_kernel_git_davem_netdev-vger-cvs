@@ -24,6 +24,7 @@
 #define ASI_PTE              0x4
 #define ASI_HWFLUSHSEG       0x5      /* These are to initiate hw flushes of the cache */
 #define ASI_HWFLUSHPAGE      0x6
+#define ASI_REGMAP           0x6      /* Top level segmaps on Sun4's with MUTANT MMU */
 #define ASI_HWFLUSHCONTEXT   0x7
 
 
