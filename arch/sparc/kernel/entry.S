@@ -1,4 +1,4 @@
-/* $Id: entry.S,v 1.118 1996-11-26 03:59:19 davem Exp $
+/* $Id: entry.S,v 1.119 1996-11-27 03:08:34 miguel Exp $
  * arch/sparc/kernel/entry.S:  Sparc trap low-level entry points.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -1350,23 +1350,14 @@ solaris_indirect_syscall:
 	.align	4
 	.globl	solaris_syscall
 solaris_syscall:
-	/* Direct access to user regs, must faster. */
-	cmp	%g1, NR_SYSCALLS
-	blu,a	1f
-#ifdef OLD_SOLARIS
-	 sll	%g1, 2, %l4
-#else
+	cmp	%g1,59
+	be	linux_sparc_syscall
+	 cmp	%g1,2
+	be	linux_sparc_syscall
+	 cmp    %g1,42
+	be      linux_sparc_syscall
 	 nop
-#endif
-	sethi	%hi(C_LABEL(sys_ni_syscall)), %l7
-	b	solaris_is_too_hard
-	 or	%l7, %lo(C_LABEL(sys_ni_syscall)), %l7
-1:
-#ifdef OLD_SOLARIS
-	ld	[%l7 + %l4], %l7
-#endif
-	.globl	solaris_is_too_hard
-solaris_is_too_hard:
+1:	
 	rd	%wim, %l3
 	SAVE_ALL
 	ENTER_SYSCALL
@@ -1381,14 +1372,10 @@ solaris_is_too_hard:
 	mov	%i0, %l5
 	mov	%i3, %o3
 	mov	%i4, %o4
-#ifdef OLD_SOLARIS
-	call	%l7
-	 mov	%i5, %o5
-#else
 	mov	%i5, %o5
+
 	call	C_LABEL(do_solaris_syscall)
 	 add	%sp, REGWIN_SZ, %o0
-#endif
 
 	st	%o0, [%sp + REGWIN_SZ + PT_I0]
 	set	PSR_C, %g2
@@ -1407,22 +1394,35 @@ solaris_is_too_hard:
 	 * Also, get abs(errno) to return to the process.
 	 */
 	sub	%g0, %o0, %o0
+#if 0
 	sethi	%hi(C_LABEL(solaris_xlatb_rorl)), %o3
 	or	%o3, %lo(C_LABEL(solaris_xlatb_rorl)), %o3
 	sll	%o0, 2, %o0
 	ld	[%o3 + %o0], %o0
+#endif
 	mov	1, %l6
 	st	%o0, [%sp + REGWIN_SZ + PT_I0]
 	or	%g3, %g2, %g3
 	st	%g3, [%sp + REGWIN_SZ + PT_PSR]
 
 	/* Advance the pc and npc over the trap instruction. */
+	/* If the npc is unaligned (has a 1 in the lower byte), it means */
+	/* the kernel does not want us to play magic (ie, skipping over traps) */
+	/* Mainly when the Solaris code wants to set some PC and nPC (setcontext) */
 2:
 	ld	[%sp + REGWIN_SZ + PT_NPC], %l1	/* pc  = npc   */
-	add	%l1, 0x4, %l2			/* npc = npc+4 */
+	andcc	%l1,1,%g0
+	bne	1f
+	 add	%l1, 0x4, %l2			/* npc = npc+4 */
 	st	%l1, [%sp + REGWIN_SZ + PT_PC]
 	b	ret_trap_entry
 	 st	%l2, [%sp + REGWIN_SZ + PT_NPC]
+
+	/* kernel knows what it is doing, fixup npc and continue */
+1:
+	sub	%l1,1,%l1
+ 	b	ret_trap_entry	
+	 st	%l1,[%sp + REGWIN_SZ + PT_NPC]
 
 	/* {net, open}bsd system calls enter here... */
 	.align	4
