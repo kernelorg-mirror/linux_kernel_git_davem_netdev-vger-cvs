@@ -1,4 +1,4 @@
-/* $Id: fault.c,v 1.46 1995-12-17 09:01:28 davem Exp $
+/* $Id: fault.c,v 1.47 1995-12-20 21:24:11 davem Exp $
  * fault.c:  Page fault handlers for the Sparc.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -130,13 +130,11 @@ asmlinkage void do_sparc_fault(struct pt_regs *regs, unsigned long tbr)
 	struct vm_area_struct *vma;
 	unsigned long address, error_code, trap_type;
 	unsigned long from_user = FAULT_CODE_USER;
-	int retval;
 
 	if(regs->psr & PSR_PS)
 		from_user = 0;
 
-	retval = get_fault_info(&address, &error_code, from_user);
-	if(retval)
+	if(get_fault_info(&address, &error_code, from_user))
 		goto bad_area;
 
 	trap_type = ((tbr>>4)&0xff);
@@ -147,6 +145,11 @@ asmlinkage void do_sparc_fault(struct pt_regs *regs, unsigned long tbr)
 	} else if(trap_type != SP_TRAP_DFLT) {
 		panic("Bad sparc trap, trap_type not data or text fault...");
 	}
+
+#if 0
+	printk("<%s,%08lx,%c,%08lx>", current->comm,
+	       regs->pc, (from_user ? 'U' : 'K'), address);
+#endif
 
 	/* Now actually handle the fault.  Do kernel faults special,
 	 * because on the sun4c we could have faulted trying to read
@@ -266,14 +269,7 @@ asmlinkage void do_sparc_winfault(struct pt_regs *regs, int push,
 	int signal = 0;
 	struct thread_struct *tsp = &current->tss;
 
-#if 0
-	printk("BEFORE: UWINMASK %08lx W_SAVED %d\n", tsp->uwinmask, tsp->w_saved);
-#endif
-	if(push)
-		flush_user_windows();
-#if 0
-	printk("AFTER: UWINMASK %08lx W_SAVED %d\n", tsp->uwinmask, tsp->w_saved);
-#endif
+	flush_user_windows();
 #ifdef DEBUG_WINFAULT
 	{
 		int i;
@@ -303,7 +299,7 @@ asmlinkage void do_sparc_winfault(struct pt_regs *regs, int push,
 		/* Do it! */
 		memcpy((char *) tsp->rwbuf_stkptrs[wincount],
 		       (char *)&tsp->reg_window[wincount],
-		sizeof(struct reg_window));
+		       sizeof(struct reg_window));
 		wincount++;
 	}
 	if(push != 1) {
@@ -339,10 +335,8 @@ asmlinkage void do_sparc_winfault(struct pt_regs *regs, int push,
 				       (char *) sp, sizeof(struct reg_window));
 		}
 	}
-	if(signal) {
-		tsp->sig_address = regs->pc;
-		tsp->sig_desc = SUBSIG_STACK;
-		send_sig(signal, current, 1);
-	} else
+	if(signal)
+		do_exit(signal);
+	else
 		tsp->w_saved = 0;
 }

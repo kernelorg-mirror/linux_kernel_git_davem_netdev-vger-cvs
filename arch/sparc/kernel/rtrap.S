@@ -1,4 +1,4 @@
-/* $Id: rtrap.S,v 1.14 1995-12-10 06:24:33 davem Exp $
+/* $Id: rtrap.S,v 1.15 1995-12-20 21:23:58 davem Exp $
  * rtrap.S: Return from Sparc trap low-level code.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -70,8 +70,7 @@ ret_trap_entry:
 signal_p:
 	/* No signals for swapper. */
 	LOAD_CURRENT(twin_tmp1)
-	sethi	%hi(C_LABEL(init_task)), %twin_tmp3
-	or	%twin_tmp3, %lo(C_LABEL(init_task)), %twin_tmp3
+	set	C_LABEL(init_task), %twin_tmp3
 	cmp	%twin_tmp3, %twin_tmp1
 	be	ret_trap_continue
 	 nop

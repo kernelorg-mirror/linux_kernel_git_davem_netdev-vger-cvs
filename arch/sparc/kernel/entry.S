@@ -1,4 +1,4 @@
-/* $Id: entry.S,v 1.69 1995-12-17 09:00:37 davem Exp $
+/* $Id: entry.S,v 1.70 1995-12-20 21:23:52 davem Exp $
  * arch/sparc/kernel/entry.S:  Sparc trap low-level entry points.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -29,16 +29,7 @@
 #define SAVE_ALL \
 	sethi	%hi(trap_setup), %l4; \
 	jmpl	%l4 + %lo(trap_setup), %l6; \
-	 nop; \
-	set	KERNBASE, %l6; \
-	cmp	%sp, %l6; \
-	bgu	9f; \
-	 nop; \
-	wr	%l0, PSR_ET, %psr; \
-	WRITE_PAUSE; \
-	call	C_LABEL(kwin_fuckup); \
-	 mov	%sp, %o0; \
-9:		\
+	 nop;
 
 /* All traps low-level code here must end with this macro.
  * For SMP configurations the ret_trap_entry routine will
@@ -709,9 +700,8 @@ linux_trap_nmi:
 sparc_fault:
 	SAVE_ALL
 	rd	%tbr, %o1
-	or	%l0, PSR_PIL, %l4
-	wr	%l4, 0x0, %psr
-	wr	%l4, PSR_ET, %psr
+
+	wr	%l0, PSR_ET, %psr
 	WRITE_PAUSE
 
 	call	C_LABEL(do_sparc_fault)
@@ -831,12 +821,12 @@ C_LABEL(sys_clone):
 	std	%g4, [%g6 + THREAD_FORK_KPSR]
 
 	ldd	[%sp + REGWIN_SZ + PT_I0], %o0	! arg0,1: flags,usp
-	cmp	%o1, 0x0				! Is new_usp NULL?
+	cmp	%o1, 0x0			! Is new_usp NULL?
 	be,a	1f
-	 mov	%fp, %o1				! yes, use current usp
+	 mov	%fp, %o1			! yes, use current usp
 1:
 	call	C_LABEL(do_fork)
-	 add	%sp, REGWIN_SZ, %o2			! arg2:	pt_regs ptr
+	 add	%sp, REGWIN_SZ, %o2		! arg2:	pt_regs ptr
 
 	b	scall_store_args
 	 nop
@@ -852,9 +842,7 @@ linux_sparc_syscall:
 	rd	%wim, %l3
 	SAVE_ALL
 
-	or	%l0, PSR_PIL, %l4
-	wr	%l4, 0x0, %psr
-	wr	%l4, PSR_ET, %psr	/* Turn on traps + interrupts */
+	wr	%l0, PSR_ET, %psr	/* Turn on traps + interrupts */
 	WRITE_PAUSE
 
 #if 0   /* Trace all system calls... */

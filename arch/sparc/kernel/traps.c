@@ -1,4 +1,4 @@
-/* $Id: traps.c,v 1.25 1995-12-17 09:01:14 davem Exp $
+/* $Id: traps.c,v 1.26 1995-12-20 21:24:05 davem Exp $
  * arch/sparc/kernel/traps.c
  *
  * Copyright 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -21,26 +21,31 @@
 #include <asm/mp.h>
 #include <asm/kdebug.h>
 
+char spdeb_buf[256];
+
 void
 syscall_trace_entry(struct pt_regs *regs)
 {
-	if(!strcmp(current->comm, "in.telnetd") ||
-	   !strcmp(current->comm, "in.rlogind") ||
-	   !strcmp(current->comm, "in.rshd")) {
+	if(!strcmp(current->comm, "ls") ||
+	   !strcmp(current->comm, "bash")) {
+#if 0
 		printk("%s[%d]: sys[%d](%d, %d, %d, %d) ",
 		       current->comm, current->pid,
 		       (int) regs->u_regs[UREG_G1], (int) regs->u_regs[UREG_I0],
 		       (int) regs->u_regs[UREG_I1], (int) regs->u_regs[UREG_I2],
 		       (int) regs->u_regs[UREG_I3]);
+#else
+		printk("%s:%d<%d> ", current->comm, current->pid,
+		       (int) regs->u_regs[UREG_G1]);
+#endif
 	}
 }
 
 void
 syscall_trace_exit(struct pt_regs *regs)
 {
-	if(!strcmp(current->comm, "in.telnetd") ||
-	   !strcmp(current->comm, "in.rlogind") ||
-	   !strcmp(current->comm, "in.rshd")) {
+	if(!strcmp(current->comm, "ls") ||
+	   !strcmp(current->comm, "bash")) {
 		printk("retvals[%d,%d] at pc<%08lx>\n",
 		       (int) regs->u_regs[UREG_I0], (int) regs->u_regs[UREG_I1],
 		       regs->pc);

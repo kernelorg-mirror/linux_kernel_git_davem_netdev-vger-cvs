@@ -1,4 +1,4 @@
-/* $Id: sys_sunos.c,v 1.24 1995-12-17 09:01:09 davem Exp $
+/* $Id: sys_sunos.c,v 1.25 1995-12-20 21:24:02 davem Exp $
  * sys_sunos.c: SunOS specific syscall compatability support.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -189,10 +189,10 @@ asmlinkage unsigned long sunos_sbrk(int increment)
 
 	/* This should do it hopefully... */
 	error = sunos_brk(((int) current->mm->brk) + increment);
-	if(error == 0)
-		return current->mm->brk;
-	else
+	if(error)
 		return error;
+	else
+		return current->mm->brk;
 }
 
 /* XXX Completely undocumented, and completely magic...

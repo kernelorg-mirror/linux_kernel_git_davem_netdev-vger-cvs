@@ -1,4 +1,4 @@
-/* $Id: sun4c.c,v 1.63 1995-12-17 09:01:35 davem Exp $
+/* $Id: sun4c.c,v 1.64 1995-12-20 21:24:15 davem Exp $
  * sun4c.c:  Sun4C specific mm routines.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -10,16 +10,6 @@
  *
  * TODO: Break down what really must be atomic so that we don't have
  *       to cli() around long loops which stale mate us currently.
- */
-
-/*        Locking down the task struct and kernel stack page for
- *        every process existing leads to many problems, the machine
- *        basically dries up for hardware mmu entries and crashes
- *        very badly with a watchdog.  That was stupid, now we
- *        only lock down the kernel data for those processes which
- *        actually have a hardware mmu context allocated to them
- *        and will have these areas unlocked when the context is
- *        stolen from them.
  */
 
 #include <linux/kernel.h>
@@ -152,8 +142,8 @@ static unsigned long sun4c_vmalloc_start(void)
 }
 
 static int sun4c_pte_none(pte_t pte)		{ return !pte_val(pte); }
-static int sun4c_pte_present(pte_t pte)	{ return pte_val(pte) & _SUN4C_PAGE_VALID; }
-static int sun4c_pte_inuse(pte_t *ptep)        { return mem_map[MAP_NR(ptep)].reserved || mem_map[MAP_NR(ptep)].count != 1; }
+static int sun4c_pte_present(pte_t pte)	        { return pte_val(pte) & _SUN4C_PAGE_VALID; }
+static int sun4c_pte_inuse(pte_t *ptep)         { return mem_map[MAP_NR(ptep)].reserved || mem_map[MAP_NR(ptep)].count != 1; }
 static void sun4c_pte_clear(pte_t *ptep)	{ pte_val(*ptep) = 0; }
 static void sun4c_pte_reuse(pte_t *ptep)
 {
@@ -167,15 +157,15 @@ static int sun4c_pmd_bad(pmd_t pmd)
 	return (pmd_val(pmd) & ~PAGE_MASK) != PGD_TABLE || pmd_val(pmd) > high_memory;
 }
 
-static int sun4c_pmd_present(pmd_t pmd)	{ return pmd_val(pmd) & PGD_PRESENT; }
-static int sun4c_pmd_inuse(pmd_t *pmdp)        { return 0; }
+static int sun4c_pmd_present(pmd_t pmd)	        { return pmd_val(pmd) & PGD_PRESENT; }
+static int sun4c_pmd_inuse(pmd_t *pmdp)         { return 0; }
 static void sun4c_pmd_clear(pmd_t *pmdp)	{ pmd_val(*pmdp) = 0; }
-static void sun4c_pmd_reuse(pmd_t * pmdp)      { }
+static void sun4c_pmd_reuse(pmd_t * pmdp)       { }
 
 static int sun4c_pgd_none(pgd_t pgd)		{ return 0; }
 static int sun4c_pgd_bad(pgd_t pgd)		{ return 0; }
-static int sun4c_pgd_present(pgd_t pgd)	{ return 1; }
-static int sun4c_pgd_inuse(pgd_t *pgdp)        { return mem_map[MAP_NR(pgdp)].reserved; }
+static int sun4c_pgd_present(pgd_t pgd)	        { return 1; }
+static int sun4c_pgd_inuse(pgd_t *pgdp)         { return mem_map[MAP_NR(pgdp)].reserved; }
 static void sun4c_pgd_clear(pgd_t * pgdp)	{ }
 
 /*
@@ -193,14 +183,14 @@ static pte_t sun4c_pte_wrprotect(pte_t pte)	{ pte_val(pte) &= ~_SUN4C_PAGE_WRITE
 static pte_t sun4c_pte_rdprotect(pte_t pte)	{ pte_val(pte) |= _SUN4C_PAGE_PRIV; return pte; }
 static pte_t sun4c_pte_exprotect(pte_t pte)	{ pte_val(pte) |= _SUN4C_PAGE_PRIV; return pte; }
 static pte_t sun4c_pte_mkclean(pte_t pte)	{ pte_val(pte) &= ~_SUN4C_PAGE_DIRTY; return pte; }
-static pte_t sun4c_pte_mkold(pte_t pte)	{ pte_val(pte) &= ~_SUN4C_PAGE_REF; return pte; }
-static pte_t sun4c_pte_uncow(pte_t pte)	{ pte_val(pte) &= ~_SUN4C_PAGE_COW; return pte; }
+static pte_t sun4c_pte_mkold(pte_t pte)	        { pte_val(pte) &= ~_SUN4C_PAGE_REF; return pte; }
+static pte_t sun4c_pte_uncow(pte_t pte)	        { pte_val(pte) &= ~_SUN4C_PAGE_COW; return pte; }
 static pte_t sun4c_pte_mkwrite(pte_t pte)	{ pte_val(pte) |= _SUN4C_PAGE_WRITE; return pte; }
 static pte_t sun4c_pte_mkread(pte_t pte)	{ pte_val(pte) &= ~_SUN4C_PAGE_PRIV; return pte; }
 static pte_t sun4c_pte_mkexec(pte_t pte)	{ pte_val(pte) &= ~_SUN4C_PAGE_PRIV; return pte; }
 static pte_t sun4c_pte_mkdirty(pte_t pte)	{ pte_val(pte) |= _SUN4C_PAGE_DIRTY; return pte; }
 static pte_t sun4c_pte_mkyoung(pte_t pte)	{ pte_val(pte) |= _SUN4C_PAGE_REF; return pte; }
-static pte_t sun4c_pte_mkcow(pte_t pte)	{ pte_val(pte) |= _SUN4C_PAGE_COW; return pte; }
+static pte_t sun4c_pte_mkcow(pte_t pte)	        { pte_val(pte) |= _SUN4C_PAGE_COW; return pte; }
 
 /*
  * Conversion functions: convert a page and protection to a page entry,
@@ -398,6 +388,7 @@ static inline void sun4c_unload_context_from_tlb(unsigned char ctx)
 {
 	struct pseg_list *psegp, *pnextp;
 
+	sun4c_flush_context();
 	if(pseg_count_per_context[ctx]) {
 		psegp = s4cpseg_per_context[ctx].ctx_next;
 		while(psegp != &s4cpseg_per_context[ctx]) {
@@ -453,9 +444,7 @@ static void sun4c_invalidate_mm(void *opaque)
 	if(mm->context != -1) {
 		int orig_ctx = get_context();
 
-		if(mm->context != orig_ctx)
-			flush_user_windows();
-
+		flush_user_windows();
 		set_context(mm->context);
 		sun4c_unload_context_from_tlb(mm->context);
 		set_context(orig_ctx);
@@ -471,8 +460,7 @@ static void sun4c_invalidate_page(void *opaque, unsigned long page)
 	if(mm->context != -1) {
 		int save_ctx = get_context();
 
-		if(mm->context != save_ctx)
-			flush_user_windows();
+		flush_user_windows();
 		set_context(mm->context);
 		sun4c_flush_page(page);
 		put_pte(page, 0);
@@ -495,8 +483,7 @@ static void sun4c_invalidate_range(void *opaque, unsigned long start, unsigned l
 	/* Have context will travel... */
 	start &= PAGE_MASK;
 	save_ctx = get_context();
-	if(mm->context != save_ctx)
-		flush_user_windows();
+	flush_user_windows();
 
 	save_flags(flags); cli();
 	set_context(mm->context);
@@ -540,9 +527,6 @@ static void sun4c_update_rootmmu_dir(struct task_struct *tsk, pgd_t *pgdir)
 /* We're only updating software tables on the sun4c. */
 static void sun4c_set_pte(pte_t *ptep, pte_t pteval)
 {
-	sun4c_flush_page(sun4c_pte_page(pteval));
-	if(sun4c_pte_present(*ptep))
-		sun4c_flush_page(sun4c_pte_page(*ptep));
 	*ptep = pteval;
 }
 
@@ -696,6 +680,7 @@ static inline void sun4c_alloc_context(struct mm_struct *mm)
 		add_to_used_ctxlist(ctxp);
 		mm->context = ctxp->ctx_number;
 		ctxp->ctx_mm = mm;
+		flush_user_windows();
 		set_context(ctxp->ctx_number);
 		restore_flags(flags);
 		return;
@@ -708,6 +693,7 @@ static inline void sun4c_alloc_context(struct mm_struct *mm)
 	ctxp->ctx_mm->context = -1;
 	ctxp->ctx_mm = mm;
 	mm->context = ctxp->ctx_number;
+	flush_user_windows();
 	set_context(ctxp->ctx_number);
 	sun4c_unload_context_from_tlb(ctxp->ctx_number);
 	restore_flags(flags);
@@ -731,6 +717,7 @@ static void sun4c_switch_to_context(void *opaque)
 	   (tsk->flags & PF_EXITING))
 		return;
 	if(tsk->mm->context != -1) {
+		flush_user_windows();
 		set_context(tsk->mm->context);
 		return;
 	}
@@ -893,9 +880,12 @@ static void sun4c_update_mmu_cache(struct vm_area_struct * vma,
 	 * the kernel's ref/mod bits accurately reflect what is
 	 * in the tlb.  handle_pte_fault() causes this to work.
 	 */
-	if(address < TASK_SIZE)
-		put_pte(address, pte_val(pte));
-	else {
+	if(address < TASK_SIZE) {
+		if(pte_val(pte) & _SUN4C_PAGE_WRITE)
+			put_pte(address, pte_val(pte) | _SUN4C_PAGE_NOCACHE);
+		else
+			put_pte(address, pte_val(pte));
+	} else {
 		/* We have a kernel fault here, load entire segment. */
 		pgd_t *pgdp;
 		pte_t *ptable;
@@ -1061,6 +1051,13 @@ unsigned long sun4c_paging_init(unsigned long start_mem, unsigned long end_mem)
 	 * start_mem we can start faulting and this is ok since our
 	 * pseg free list and the lower 4MB of the kernel is mapped
 	 * properly in the software page tables.
+	 *
+	 * Note that we map all of the free page pool as non-cachable,
+	 * and this is for two reasons:
+	 * 1) Prevents nasty user-kernel data inconsistancies during
+	 *    page copying etc.
+	 * 2) Allows more of user code to stay in the cache especially
+	 *    when the free lists are being traversed frequently.
 	 */
 	pgdp = swapper_pg_dir;
 	kern_end = PAGE_ALIGN(end_mem);
@@ -1078,15 +1075,21 @@ unsigned long sun4c_paging_init(unsigned long start_mem, unsigned long end_mem)
 			PGD_TABLE | (unsigned long) pg_table;
 		pgdp++;
 		for(tmp = 0; tmp < SUN4C_PTRS_PER_PTE; tmp++, pg_table++) {
-			if(kern_begin < kern_end)
+			if(kern_begin < kern_end) {
 				sun4c_set_pte(pg_table,
 					      mk_pte(kern_begin,
 						     SUN4C_PAGE_KERNEL));
-			else
+				if(kern_begin > (unsigned long) &end)
+					pte_val(*pg_table) |=
+						_SUN4C_PAGE_NOCACHE;
+			} else
 				sun4c_pte_clear(pg_table);
 			pte = get_pte(kern_begin);
 			if(pte & _SUN4C_PAGE_VALID) {
-				pte &= ~(_SUN4C_PAGE_NOCACHE);
+				if(kern_begin < (unsigned long) &end)
+					pte &= ~(_SUN4C_PAGE_NOCACHE);
+				else
+					pte |= _SUN4C_PAGE_NOCACHE;
 				pte |= (_SUN4C_PAGE_PRIV | _SUN4C_PAGE_WRITE |
 					_SUN4C_PAGE_REF | _SUN4C_PAGE_DIRTY);
 				put_pte(kern_begin, pte);
@@ -1232,11 +1235,9 @@ static void sun4c_task_cacheflush(void *vtask)
 		int ctx = get_context();
 
 		save_flags(flags);
-		if(otsk->mm->context != ctx)
-			set_context(otsk->mm->context);
+		set_context(otsk->mm->context);
 		sun4c_flush_context();
-		if(otsk->mm->context != ctx)
-			set_context(ctx);
+		set_context(ctx);
 		restore_flags(flags);
 	}
 }
@@ -1250,8 +1251,9 @@ static void sun4c_exit_hook(void *vtask)
 	unsigned long flags;
 
 	/* Release context, if the task owned one. */
+	flush_user_windows();
 	sun4c_flush_context();
-	if(mm->context != -1 && mm->count == 1) {
+	if(mm->context != -1) {
 		/* Clear from the mmu, all notions of this dead task. */
 		set_context(mm->context);
 

@@ -34,7 +34,7 @@
 #define SWP_USED	1
 #define SWP_WRITEOK	3
 
-int min_free_pages = 30;
+int min_free_pages = 20;
 
 /*
  * Constants for the page aging mechanism: the maximum age (actually,
@@ -842,7 +842,7 @@ unsigned long __get_free_pages(int priority, unsigned long order, unsigned long 
 			priority = GFP_ATOMIC;
 		}
 	}
-	reserved_pages = 10;
+	reserved_pages = 5;
 	if (priority != GFP_NFS)
 		reserved_pages = min_free_pages;
 	save_flags(flags);

@@ -1,4 +1,4 @@
-/* $Id: system.h,v 1.20 1995-12-02 20:05:42 davem Exp $ */
+/* $Id: system.h,v 1.21 1995-12-20 21:24:24 davem Exp $ */
 #ifndef __SPARC_SYSTEM_H
 #define __SPARC_SYSTEM_H
 
@@ -6,7 +6,7 @@
 
 #include <asm/segment.h>
 #include <asm/page.h>
-#include <asm/openprom.h>
+#include <asm/oplib.h>
 #include <asm/psr.h>
 
 #define EMPTY_PGT       (&empty_bad_page)
@@ -95,10 +95,13 @@ extern inline int swpipl(int __new_ipl)
 	return retval;
 }
 
+extern char spdeb_buf[256];
+
 #define cli()			setipl(15)  /* 15 = no int's except nmi's */
 #define sti()			setipl(0)   /* I'm scared */
 #define save_flags(flags)	do { flags = getipl(); } while (0)
 #define restore_flags(flags)	setipl(flags)
+
 #define nop() __asm__ __volatile__ ("nop");
 
 extern inline unsigned long xchg_u32(volatile unsigned long *m, unsigned long val)

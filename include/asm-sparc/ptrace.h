@@ -1,4 +1,4 @@
-/* $Id: ptrace.h,v 1.16 1995-12-10 06:25:45 davem Exp $ */
+/* $Id: ptrace.h,v 1.17 1995-12-20 21:24:22 davem Exp $ */
 #ifndef _SPARC_PTRACE_H
 #define _SPARC_PTRACE_H
 
@@ -90,15 +90,15 @@ extern void show_regs(struct pt_regs *);
 #define THREAD_KPC        0x224
 #define THREAD_KPSR       0x228
 #define THREAD_KWIM       0x22c
-#define THREAD_FORK_KPSR       0x230
-#define THREAD_FORK_KWIM       0x234
+#define THREAD_FORK_KPSR  0x230
+#define THREAD_FORK_KWIM  0x234
 #define THREAD_REG_WINDOW 0x238
 #define THREAD_STACK_PTRS 0x438
 #define THREAD_W_SAVED    0x458
 #define THREAD_FLOAT_REGS 0x460
 #define THREAD_FSR        0x560
 #define THREAD_SIGSTK     0x5e8
-#define THREAD_MM     0x600
+#define THREAD_MM         0x600
 #define THREAD_MM_CTX     0x008
 
 /* These are for pt_regs. */
