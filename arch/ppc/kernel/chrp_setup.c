@@ -71,7 +71,6 @@ void chrp_setup_pci_ptrs(void);
 
 extern int pckbd_setkeycode(unsigned int scancode, unsigned int keycode);
 extern int pckbd_getkeycode(unsigned int scancode);
-extern int pckbd_pretranslate(unsigned char scancode, char raw_mode);
 extern int pckbd_translate(unsigned char scancode, unsigned char *keycode,
 			   char raw_mode);
 extern char pckbd_unexpected_up(unsigned char keycode);
@@ -80,7 +79,6 @@ extern void pckbd_init_hw(void);
 extern unsigned char pckbd_sysrq_xlate[128];
 extern int mackbd_setkeycode(unsigned int scancode, unsigned int keycode);
 extern int mackbd_getkeycode(unsigned int scancode);
-extern int mackbd_pretranslate(unsigned char scancode, char raw_mode);
 extern int mackbd_translate(unsigned char scancode, unsigned char *keycode,
 			    char raw_mode);
 extern char mackbd_unexpected_up(unsigned char keycode);
@@ -622,7 +620,6 @@ __initfunc(void
 	{
 		ppc_md.kbd_setkeycode    = pckbd_setkeycode;
 		ppc_md.kbd_getkeycode    = pckbd_getkeycode;
-		ppc_md.kbd_pretranslate  = pckbd_pretranslate;
 		ppc_md.kbd_translate     = pckbd_translate;
 		ppc_md.kbd_unexpected_up = pckbd_unexpected_up;
 		ppc_md.kbd_leds          = pckbd_leds;
@@ -635,7 +632,6 @@ __initfunc(void
 	{
 		ppc_md.kbd_setkeycode    = mackbd_setkeycode;
 		ppc_md.kbd_getkeycode    = mackbd_getkeycode;
-		ppc_md.kbd_pretranslate  = mackbd_pretranslate;
 		ppc_md.kbd_translate     = mackbd_translate;
 		ppc_md.kbd_unexpected_up = mackbd_unexpected_up;
 		ppc_md.kbd_leds          = mackbd_leds;
@@ -647,7 +643,6 @@ __initfunc(void
 #else
 	ppc_md.kbd_setkeycode    = pckbd_setkeycode;
 	ppc_md.kbd_getkeycode    = pckbd_getkeycode;
-	ppc_md.kbd_pretranslate  = pckbd_pretranslate;
 	ppc_md.kbd_translate     = pckbd_translate;
 	ppc_md.kbd_unexpected_up = pckbd_unexpected_up;
 	ppc_md.kbd_leds          = pckbd_leds;

@@ -42,8 +42,6 @@ struct machdep_calls {
 	int		(*kbd_setkeycode)(unsigned int scancode,
 				unsigned int keycode);
 	int		(*kbd_getkeycode)(unsigned int scancode);
-	int		(*kbd_pretranslate)(unsigned char scancode,
-				char raw_mode);
 	int		(*kbd_translate)(unsigned char scancode,
 				unsigned char *keycode,
 				char raw_mode);

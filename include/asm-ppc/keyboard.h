@@ -36,12 +36,6 @@ static inline int kbd_getkeycode(unsigned int scancode)
 	return ppc_md.kbd_getkeycode(scancode);
 }
   
-static inline int kbd_pretranslate(unsigned char scancode,
-				   char          raw_mode)
-{
-	return ppc_md.kbd_pretranslate(scancode, raw_mode);
-}
-  
 static inline int kbd_translate(unsigned char keycode, unsigned char *keycodep,
 				char raw_mode)
 {

@@ -70,7 +70,6 @@ void pmac_setup_pci_ptrs(void);
 
 extern int mackbd_setkeycode(unsigned int scancode, unsigned int keycode);
 extern int mackbd_getkeycode(unsigned int scancode);
-extern int mackbd_pretranslate(unsigned char scancode, char raw_mode);
 extern int mackbd_translate(unsigned char scancode, unsigned char *keycode,
 			   char raw_mode);
 extern char mackbd_unexpected_up(unsigned char keycode);
@@ -79,7 +78,6 @@ extern void mackbd_init_hw(void);
 extern unsigned char mackbd_sysrq_xlate[128];
 extern int pckbd_setkeycode(unsigned int scancode, unsigned int keycode);
 extern int pckbd_getkeycode(unsigned int scancode);
-extern int pckbd_pretranslate(unsigned char scancode, char raw_mode);
 extern int pckbd_translate(unsigned char scancode, unsigned char *keycode,
 			   char raw_mode);
 extern char pckbd_unexpected_up(unsigned char keycode);
@@ -580,7 +578,6 @@ pmac_init(unsigned long r3, unsigned long r4, unsigned long r5,
 #ifdef CONFIG_VT
 	ppc_md.kbd_setkeycode    = mackbd_setkeycode;
 	ppc_md.kbd_getkeycode    = mackbd_getkeycode;
-	ppc_md.kbd_pretranslate  = mackbd_pretranslate;
 	ppc_md.kbd_translate     = mackbd_translate;
 	ppc_md.kbd_unexpected_up = mackbd_unexpected_up;
 	ppc_md.kbd_leds          = mackbd_leds;

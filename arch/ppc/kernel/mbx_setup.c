@@ -1,5 +1,5 @@
 /*
- * $Id: mbx_setup.c,v 1.8 1999-04-05 20:21:29 cort Exp $
+ * $Id: mbx_setup.c,v 1.9 1999-04-28 11:54:09 davem Exp $
  *
  *  linux/arch/ppc/kernel/setup.c
  *
@@ -50,7 +50,6 @@ void mbx_calibrate_decr(void);
 
 extern int mackbd_setkeycode(unsigned int scancode, unsigned int keycode);
 extern int mackbd_getkeycode(unsigned int scancode);
-extern int mackbd_pretranslate(unsigned char scancode, char raw_mode);
 extern int mackbd_translate(unsigned char scancode, unsigned char *keycode,
 			   char raw_mode);
 extern char mackbd_unexpected_up(unsigned char keycode);
@@ -449,7 +448,6 @@ mbx_init(unsigned long r3, unsigned long r4, unsigned long r5,
 
 	ppc_md.kbd_setkeycode    = pckbd_setkeycode;
 	ppc_md.kbd_getkeycode    = pckbd_getkeycode;
-	ppc_md.kbd_pretranslate  = pckbd_pretranslate;
 	ppc_md.kbd_translate     = pckbd_translate;
 	ppc_md.kbd_unexpected_up = pckbd_unexpected_up;
 	ppc_md.kbd_leds          = pckbd_leds;
