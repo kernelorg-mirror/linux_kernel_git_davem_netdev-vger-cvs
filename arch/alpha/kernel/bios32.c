@@ -627,12 +627,12 @@ common_fixup(long min_idsel, long max_idsel, long irqs_per_slot,
 	 * Go through all devices, fixing up irqs as we see fit:
 	 */
 	for (dev = pci_devices; dev; dev = dev->next) {
-		if ((dev->class >> 16 != PCI_BASE_CLASS_BRIDGE)
-		    /* PCEB (PCI to EISA bridge) does not identify
-		       itself as a bridge... :-( */
-		    && !(dev->vendor == PCI_VENDOR_ID_INTEL &&
-			 dev->device == PCI_DEVICE_ID_INTEL_82375)
-                    || (dev->class >> 8 == PCI_CLASS_BRIDGE_PCMCIA)) {
+		if ((dev->class >> 16 != PCI_BASE_CLASS_BRIDGE
+		     /* PCEB (PCI to EISA bridge) does not identify
+		        itself as a bridge... :-P */
+		     && !(dev->vendor == PCI_VENDOR_ID_INTEL &&
+			  dev->device == PCI_DEVICE_ID_INTEL_82375))
+                    || dev->class >> 8 == PCI_CLASS_BRIDGE_PCMCIA) {
 			/*
 			 * This device is not on the primary bus, we need
 			 * to figure out which interrupt pin it will come
