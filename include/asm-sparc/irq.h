@@ -10,6 +10,8 @@
 
 #include <asm/system.h>     /* For NCPUS */
 
+#define NR_IRQS    15
+
 extern void disable_irq(unsigned int);
 extern void enable_irq(unsigned int);
 
