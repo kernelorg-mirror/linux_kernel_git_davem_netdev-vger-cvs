@@ -1,4 +1,4 @@
-/* $Id: system.h,v 1.45 1996-12-28 17:18:57 davem Exp $ */
+/* $Id: system.h,v 1.46 1996-12-28 18:14:25 davem Exp $ */
 #ifndef __SPARC_SYSTEM_H
 #define __SPARC_SYSTEM_H
 
@@ -137,9 +137,6 @@ extern __inline__ void cli(void)
 
 	__asm__ __volatile__("
 		rd	%%psr, %0
-		nop
-		nop
-		nop
 		andcc	%0, %1, %%g0
 		bne	1f
 		 nop
@@ -159,9 +156,6 @@ extern __inline__ void sti(void)
 
 	__asm__ __volatile__("
 		rd	%%psr, %0
-		nop
-		nop
-		nop
 		andcc	%0, %1, %%g0
 		be	1f
 		 nop
@@ -179,12 +173,7 @@ extern __inline__ unsigned long getipl(void)
 {
 	unsigned long retval;
 
-	__asm__ __volatile__("
-		rd	%%psr, %0
-		nop
-		nop
-		nop
-"	: "=r" (retval));
+	__asm__ __volatile__("rd	%%psr, %0" : "=r" (retval));
 	return retval;
 }
 
@@ -194,9 +183,6 @@ extern __inline__ unsigned long swap_pil(unsigned long __new_psr)
 
 	__asm__ __volatile__("
 		rd	%%psr, %0
-		nop
-		nop
-		nop
 		and	%0, %4, %1
 		and	%3, %4, %2
 		xorcc	%1, %2, %%g0
@@ -220,9 +206,6 @@ extern __inline__ unsigned long read_psr_and_cli(void)
 
 	__asm__ __volatile__("
 		rd	%%psr, %0
-		nop
-		nop
-		nop
 		andcc	%0, %1, %%g0
 		bne	1f
 		 nop
@@ -253,9 +236,6 @@ extern __inline__ unsigned long xchg_u32(__volatile__ unsigned long *m, unsigned
 {
 	__asm__ __volatile__("
 	rd	%%psr, %%g3
-	nop
-	nop
-	nop
 	andcc	%%g3, %3, %%g0
 	bne	1f
 	 nop
