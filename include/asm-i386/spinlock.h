@@ -70,7 +70,7 @@ typedef struct {
 #define SPIN_LOCK_UNLOCKED { 0, 0 }
 
 #define spin_lock_init(lock)	do { (lock)->lock = 0; (lock)->previous = 0; } while(0)
-#define spin_unlock_wait(lock)	do { barrier(); } while((lock)->lock)
+#define spin_unlock_wait(lock)	do { barrier(); } while(((volatile spinlock_t *)lock)->lock)
 
 typedef struct { unsigned long a[100]; } __dummy_lock_t;
 #define __dummy_lock(lock) (*(__dummy_lock_t *)(lock))
