@@ -13,4 +13,8 @@
 				  * register gets mapped at boot.
 				  */
 
+#define  DMAREG_VADDR   0xfe000000  /* DMA control registers */
+#define  DMATRANS_BEG   0xfff00000  /* Beginning of DVMA transfer area */
+#define  DMATRANS_END   0xfffc0000  /* End of DVMA transfer area */
+
 #endif /* !(_SPARC_VADDRS_H) */
