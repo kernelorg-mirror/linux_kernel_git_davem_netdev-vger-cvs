@@ -1,4 +1,4 @@
-/* $Id: entry.S,v 1.89 1996-04-17 04:10:53 davem Exp $
+/* $Id: entry.S,v 1.90 1996-04-18 01:00:37 davem Exp $
  * arch/sparc/kernel/entry.S:  Sparc trap low-level entry points.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -493,15 +493,26 @@ fpd_trap_handler:
 fpe_trap_handler:
 	set	fpsave_magic, %l5
 	cmp	%l1, %l5
-	bne	1f
-	 sethi	%hi(fpsave_catch), %l5
+	be	1f
+	 sethi	%hi(C_LABEL(fpsave)), %l5
+	or	%l5, %lo(C_LABEL(fpsave)), %l5
+	cmp	%l1, %l5
+	bne	2f
+	 sethi	%hi(fpsave_catch2), %l5
+	or	%l5, %lo(fpsave_catch2), %l5
+	wr	%l0, 0x0, %psr
+	WRITE_PAUSE
+	jmp	%l5
+	 rett	%l5 + 4
+1:	
+	sethi	%hi(fpsave_catch), %l5
 	or	%l5, %lo(fpsave_catch), %l5
 	wr	%l0, 0x0, %psr
 	WRITE_PAUSE
 	jmp	%l5
 	 rett	%l5 + 4
 
-1:
+2:
 	SAVE_ALL
 	ENTER_SYSCALL
 
@@ -1376,7 +1387,7 @@ bsd_is_too_hard:
 
 	.globl	C_LABEL(fpsave)
 C_LABEL(fpsave):
-	st	%fsr, [%o1]
+	st	%fsr, [%o1]	! this can trap on us if fpu is in bogon state
 	ld	[%o1], %g1
 	set	0x2000, %g4
 	andcc	%g1, %g4, %g0
@@ -1422,6 +1433,10 @@ fpsave_magic:
 	 */
 fpsave_catch:
 	b	fpsave_magic + 4
+	 st	%fsr, [%o1]
+
+fpsave_catch2:
+	b	C_LABEL(fpsave) + 4
 	 st	%fsr, [%o1]
 
 	/* void fpload(unsigned long *fpregs, unsigned long *fsr); */
