@@ -337,6 +337,15 @@ static int sun_floppy_init(void)
 		}
 	}
 
+	/* P3: The only realiable way which I found for ejection
+	 * of boot floppy. AUXIO_FLPY_EJCT is not enougth alone.
+	 */
+	set_auxio(AUXIO_FLPY_EJCT, 0);
+	udelay(1000);
+	set_auxio(AUXIO_FLPY_DSEL, AUXIO_FLPY_EJCT);
+	udelay(1000);
+	set_auxio(0, AUXIO_FLPY_DSEL);
+
 	/* Success... */
 	return (int) sun_fdc;
 
