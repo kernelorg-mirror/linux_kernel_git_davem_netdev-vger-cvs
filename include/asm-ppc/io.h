@@ -136,10 +136,6 @@ extern void *__ioremap(unsigned long address, unsigned long size,
 extern void iounmap(void *addr);
 extern unsigned long iopa(unsigned long addr);
 
-#ifndef _PAGE_NO_CACHE		/* avoid pulling in all of pgtable.h */
-#define _PAGE_NO_CACHE	0x020	/* I: cache inhibit */
-#endif
-
 /*
  * Change virtual addresses to physical addresses and vv, for
  * addresses in the area where the kernel has the RAM mapped.
