@@ -555,7 +555,6 @@ void smp_percpu_timer_interrupt(struct pt_regs *regs)
 	if(!--prof_counter[cpu]) {
 		int user = user_mode(regs);
 		if(current->pid) {
-			spin_lock(&ticker_lock);
 			update_one_process(current, 1, user, !user);
 
 			if(--current->counter < 0) {
@@ -563,6 +562,7 @@ void smp_percpu_timer_interrupt(struct pt_regs *regs)
 				need_resched = 1;
 			}
 
+			spin_lock(&ticker_lock);
 			if(user) {
 				if(current->priority < DEF_PRIORITY)
 					kstat.cpu_nice++;
