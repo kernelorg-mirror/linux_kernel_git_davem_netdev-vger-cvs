@@ -1,4 +1,4 @@
-/*  $Id: init.c,v 1.90 1998-07-04 12:36:01 ecd Exp $
+/*  $Id: init.c,v 1.91 1998-07-30 11:29:43 davem Exp $
  *  arch/sparc64/mm/init.c
  *
  *  Copyright (C) 1996,1997 David S. Miller (davem@caip.rutgers.edu)
@@ -95,9 +95,6 @@ void show_mem(void)
 	printk("%d pages shared\n",shared);
 	printk("%d pages swap cached\n",cached);
 	printk("%ld pages in page table cache\n",pgtable_cache_size);
-#ifndef __SMP__
-	printk("%ld entries in page dir cache\n",pgd_cache_size);
-#endif	
 	show_buffers();
 #ifdef CONFIG_NET
 	show_net_buffers();
@@ -1111,19 +1108,6 @@ __initfunc(void mem_init(unsigned long start_mem, unsigned long end_mem))
 			free_page(addr);
 	}
 	
-#ifndef __SMP__
-	{
-		/* Put empty_pg_dir on pgd_quicklist */
-		extern pgd_t empty_pg_dir[1024];
-		unsigned long addr = (unsigned long)empty_pg_dir;
-		
-		memset(empty_pg_dir, 0, sizeof(empty_pg_dir));
-		addr += alias_base;
-		mem_map[MAP_NR(addr)].pprev_hash = 0;
-		free_pgd_fast((pgd_t *)addr);
-	}
-#endif
-
 	printk("Memory: %uk available (%dk kernel code, %dk data, %dk init) [%016lx,%016lx]\n",
 	       nr_free_pages << (PAGE_SHIFT-10),
 	       codepages << (PAGE_SHIFT-10),

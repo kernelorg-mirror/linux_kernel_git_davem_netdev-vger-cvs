@@ -1,5 +1,5 @@
 /*
- * $Id: idle.c,v 1.46 1998/07/26 03:02:17 davem Exp $
+ * $Id: idle.c,v 1.47 1998/07/28 04:45:34 cort Exp $
  *
  * Idle daemon for PowerPC.  Idle daemon will handle any action
  * that needs to be taken when the system becomes idle.
@@ -29,7 +29,6 @@
 #include <asm/uaccess.h>
 #include <asm/system.h>
 #include <asm/io.h>
-#include <asm/smp_lock.h>
 #include <asm/processor.h>
 #include <asm/mmu.h>
 #include <asm/cache.h>

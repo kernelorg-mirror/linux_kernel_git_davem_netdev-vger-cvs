@@ -1,4 +1,4 @@
-/* $Id: pgtable.h,v 1.80 1998-07-26 06:29:34 davem Exp $
+/* $Id: pgtable.h,v 1.81 1998-07-30 11:32:04 davem Exp $
  * pgtable.h: SpitFire page table operations.
  *
  * Copyright 1996,1997 David S. Miller (davem@caip.rutgers.edu)
@@ -321,65 +321,12 @@ extern struct pgtable_cache_struct {
 	unsigned long *pgd_cache;
 	unsigned long *pte_cache;
 	unsigned long pgcache_size;
-	unsigned long pgdcache_size;
 } pgt_quicklists;
 #endif
 #define pgd_quicklist		(pgt_quicklists.pgd_cache)
 #define pmd_quicklist		((unsigned long *)0)
 #define pte_quicklist		(pgt_quicklists.pte_cache)
 #define pgtable_cache_size	(pgt_quicklists.pgcache_size)
-#define pgd_cache_size		(pgt_quicklists.pgdcache_size)
-
-#ifndef __SMP__
-
-extern __inline__ void free_pgd_fast(pgd_t *pgd)
-{
-	struct page *page = mem_map + MAP_NR(pgd);
-
-	if (!page->pprev_hash) {
-		(unsigned long *)page->next_hash = pgd_quicklist;
-		pgd_quicklist = (unsigned long *)page;
-	}
-	(unsigned long)page->pprev_hash |=
-		(((unsigned long)pgd & (PAGE_SIZE / 2)) ? 2 : 1);
-	pgd_cache_size++;
-}
-
-extern __inline__ pgd_t *get_pgd_fast(void)
-{
-        struct page *ret;
-
-        if ((ret = (struct page *)pgd_quicklist) != NULL) {
-                unsigned long mask = (unsigned long)ret->pprev_hash;
-		unsigned long off = 0;
-
-		if (mask & 1)
-			mask &= ~1;
-		else {
-			off = PAGE_SIZE / 2;
-			mask &= ~2;
-		}
-		(unsigned long)ret->pprev_hash = mask;
-		if (!mask)
-			pgd_quicklist = (unsigned long *)ret->next_hash;
-                ret = (struct page *)(PAGE_OFFSET + (ret->map_nr << PAGE_SHIFT) + off);
-                pgd_cache_size--;
-        } else {
-		ret = (struct page *) __get_free_page(GFP_KERNEL);
-		if(ret) {
-			struct page *page = mem_map + MAP_NR(ret);
-			
-			clear_page(ret);
-			(unsigned long)page->pprev_hash = 2;
-			(unsigned long *)page->next_hash = pgd_quicklist;
-			pgd_quicklist = (unsigned long *)page;
-			pgd_cache_size++;
-		}
-        }
-        return (pgd_t *)ret;
-}
-
-#else /* __SMP__ */
 
 extern __inline__ void free_pgd_fast(pgd_t *pgd)
 {
@@ -403,7 +350,6 @@ extern __inline__ pgd_t *get_pgd_fast(void)
 	}
 	return (pgd_t *)ret;
 }
-#endif /* __SMP__ */
 
 extern __inline__ void free_pgd_slow(pgd_t *pgd)
 {
@@ -509,16 +455,24 @@ extern inline void SET_PAGE_DIR(struct task_struct *tsk, pgd_t *pgdir)
 {
 	if(pgdir != swapper_pg_dir && tsk == current) {
 		register unsigned long paddr asm("o5");
+		register unsigned long pgd_cache asm("o4");
 
 		paddr = __pa(pgdir);
+		if (tsk->tss.flags & SPARC_FLAG_32BIT)
+			pgd_cache = (unsigned long) pgdir[0];
+		else
+			pgd_cache = 0;
 		__asm__ __volatile__ ("
-			rdpr		%%pstate, %%o4
-			wrpr		%%o4, %1, %%pstate
+			rdpr		%%pstate, %%o3
+			wrpr		%%o3, %1, %%pstate
+			wr		%%g0, %3, %%asi
 			mov		%0, %%g7
-			wrpr		%%o4, 0x0, %%pstate
+			stxa		%2, [%%g0 + %4] %%asi
+			wrpr		%%o3, 0x0, %%pstate
 		" : /* No outputs */
-		  : "r" (paddr), "i" (PSTATE_MG|PSTATE_IE)
-		  : "o4");
+		  : "r" (paddr), "i" (PSTATE_MG|PSTATE_IE),
+                    "r" (pgd_cache), "i" (ASI_DMMU), "i" (TSB_REG)
+		  : "o3");
 	}
 }
 

@@ -23,7 +23,7 @@
 #include <linux/blk.h>
 #include <linux/interrupt.h>
 #include <linux/delay.h>
-#include <asm/smp_lock.h>
+#include <linux/smp_lock.h>
 
 #define __KERNEL_SYSCALLS__
 
@@ -54,7 +54,7 @@
  *	7) Don't send down any more commands if the host/device is busy.
  */
 
-static const char RCSid[] = "$Header: /vger/u4/cvs/linux/drivers/scsi/scsi_queue.c,v 1.2 1998/03/27 06:55:50 davem Exp $";
+static const char RCSid[] = "$Header: /vger/u4/cvs/linux/drivers/scsi/scsi_queue.c,v 1.3 1998/06/10 07:27:25 davem Exp $";
 
 /*
  * Lock used to prevent more than one process from frobbing the list at the

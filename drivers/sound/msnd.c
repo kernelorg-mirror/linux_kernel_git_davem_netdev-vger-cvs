@@ -20,11 +20,10 @@
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 675 Mass Ave, Cambridge, MA 02139, USA.
  *
- * $Id: msnd.c,v 1.5 1998/07/18 00:12:15 andrewtv Exp $
+ * $Id: msnd.c,v 1.4 1998/07/26 02:59:34 davem Exp $
  *
  ********************************************************************/
 
-#include <linux/config.h>
 #include <linux/version.h>
 #if LINUX_VERSION_CODE < 0x020101
 #  define LINUX20

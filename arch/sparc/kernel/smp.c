@@ -60,7 +60,9 @@ volatile int __cpu_logical_map[NR_CPUS];
  * compared to the Alpha and the Intel no?  Most Sparcs have 'swap'
  * instruction which is much better...
  */
-struct klock_info klock_info = { KLOCK_CLEAR, 0 };
+
+/* Kernel spinlock */
+spinlock_t kernel_flag = SPIN_LOCK_UNLOCKED;
 
 volatile unsigned long ipi_count;
 

@@ -1,4 +1,4 @@
-/* $Id: ioctl32.c,v 1.46 1998-07-28 13:07:54 jj Exp $
+/* $Id: ioctl32.c,v 1.47 1998-07-30 11:29:37 davem Exp $
  * ioctl32.c: Conversion between 32bit and 64bit native ioctls.
  *
  * Copyright (C) 1997  Jakub Jelinek  (jj@sunsite.mff.cuni.cz)
@@ -1431,16 +1431,6 @@ asmlinkage int sys32_ioctl(unsigned int fd, unsigned int cmd, u32 arg)
 	filp = fcheck(fd);
 	if(!filp)
 		goto out;
-		
-	if (cmd == 0xdeadbeef) {
-		int i;
-		char c = ' ';
-		for (i = 0; i < 14; i++) {
-			prom_printf("\033[%dH%c%c%c%c%c%c%c%c%c%c%c%c%c%c%c%c", i + 1, 
-				c,c+1,c+2,c+3,c+4,c+5,c+6,c+7,c+8,c+9,c+10,c+11,c+12,c+13,c+14,c+15);
-			c += 16;
-		}
-	}
 
 	if (!filp->f_op || !filp->f_op->ioctl) {
 		error = sys_ioctl (fd, cmd, (unsigned long)arg);
