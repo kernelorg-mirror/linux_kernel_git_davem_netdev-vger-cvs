@@ -2843,7 +2843,7 @@ static void fbcon_aty16_putcs(struct vc_data *conp, struct display *p,
 
 static struct display_switch fbcon_aty16 = {
     fbcon_cfb16_setup, fbcon_aty_bmove, fbcon_aty_clear, fbcon_aty16_putc,
-    fbcon_aty16_putcs, fbcon_cfb16_revc, NULL, FONTWIDTH(8)
+    fbcon_aty16_putcs, fbcon_cfb16_revc, NULL, NULL, FONTWIDTH(8)
 };
 #endif
 
@@ -2864,7 +2864,7 @@ static void fbcon_aty32_putcs(struct vc_data *conp, struct display *p,
 
 static struct display_switch fbcon_aty32 = {
     fbcon_cfb32_setup, fbcon_aty_bmove, fbcon_aty_clear, fbcon_aty32_putc,
-    fbcon_aty32_putcs, fbcon_cfb32_revc, NULL, FONTWIDTH(8)
+    fbcon_aty32_putcs, fbcon_cfb32_revc, NULL, NULL, FONTWIDTH(8)
 };
 #endif
 
