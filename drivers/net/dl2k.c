@@ -488,10 +488,10 @@ start_xmit (struct sk_buff *skb, struct net_device *dev)
 	}
 #endif
 	if (np->vlan) {
-		txdesc->status |= cpu_to_le64 (VLANTagInsert |
-					       cpu_to_le64 (vlan) << 32 |
-					       cpu_to_le64 (skb->
-							    priority) << 45);
+		txdesc->status |=
+			cpu_to_le64 (VLANTagInsert) |
+			(cpu_to_le64 (np->vlan) << 32) |
+			(cpu_to_le64 (skb->priority) << 45);
 	}
 
 	/* Send one packet each time at 10Mbps mode */
@@ -1006,7 +1006,7 @@ rio_ioctl (struct net_device *dev, struct ifreq *rq, int cmd)
 			desc = &np->tx_ring[i];
 			printk
 				("cur:%08x next:%08x status:%08x frag1:%08x frag0:%08x",
-				(u32) np->tx_ring_dma + i*sizeof(*desc),
+				(u32) (np->tx_ring_dma + i*sizeof(*desc)),
 				(u32) desc->next_desc,
 				(u32) desc->status, (u32) (desc->fraginfo >> 32),
 				(u32) desc->fraginfo);
