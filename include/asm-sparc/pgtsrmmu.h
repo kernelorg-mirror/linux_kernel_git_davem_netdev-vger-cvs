@@ -161,7 +161,7 @@ extern inline unsigned int srmmu_get_mmureg(void)
 extern inline void srmmu_set_ctable_ptr(unsigned long address)
 {
 	__asm__ __volatile__("sta %0, [%1] %2\n\t" : :
-			     "r" (address), "i" (SRMMU_CTXTBL_PTR),
+			     "r" (address), "r" (SRMMU_CTXTBL_PTR),
 			     "i" (ASI_M_MMUREGS));
 	return;
 }
@@ -173,7 +173,7 @@ extern inline unsigned int srmmu_get_ctable_ptr(void)
 	register unsigned int retval;
 	__asm__ __volatile__("lda [%1] %2, %0\n\t" :
 			     "=r" (retval) :
-			     "i" (SRMMU_CTXTBL_PTR),
+			     "r" (SRMMU_CTXTBL_PTR),
 			     "i" (ASI_M_MMUREGS));
 	return retval;
 }
@@ -182,7 +182,7 @@ extern inline unsigned int srmmu_get_ctable_ptr(void)
 extern inline void srmmu_set_context(int context)
 {
 	__asm__ __volatile__("sta %0, [%1] %2\n\t" : :
-			     "r" (context), "i" (SRMMU_CTX_REG),
+			     "r" (context), "r" (SRMMU_CTX_REG),
 			     "i" (ASI_M_MMUREGS));
 	return;
 }
@@ -193,7 +193,7 @@ extern inline int srmmu_get_context(void)
 	register int retval;
 	__asm__ __volatile__("lda [%1] %2, %0\n\t" :
 			     "=r" (retval) :
-			     "i" (SRMMU_CTX_REG),
+			     "r" (SRMMU_CTX_REG),
 			     "i" (ASI_M_MMUREGS));
 	return retval;
 }
@@ -285,7 +285,7 @@ extern inline unsigned int srmmu_get_fstatus(void)
 
 	__asm__ __volatile__("lda [%1] %2, %0\n\t" :
 			     "=r" (retval) :
-			     "i" (SRMMU_FAULT_STATUS), "i" (ASI_M_MMUREGS));
+			     "r" (SRMMU_FAULT_STATUS), "i" (ASI_M_MMUREGS));
 	return retval;
 }
 
@@ -296,7 +296,7 @@ extern inline unsigned int srmmu_get_faddr(void)
 
 	__asm__ __volatile__("lda [%1] %2, %0\n\t" :
 			     "=r" (retval) :
-			     "i" (SRMMU_FAULT_ADDR), "i" (ASI_M_MMUREGS));
+			     "r" (SRMMU_FAULT_ADDR), "i" (ASI_M_MMUREGS));
 	return retval;
 }
 
