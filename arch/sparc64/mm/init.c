@@ -1,4 +1,4 @@
-/*  $Id: init.c,v 1.17 1997-04-03 12:26:42 davem Exp $
+/*  $Id: init.c,v 1.18 1997-04-03 21:58:32 davem Exp $
  *  arch/sparc64/mm/init.c
  *
  *  Copyright (C) 1996,1997 David S. Miller (davem@caip.rutgers.edu)
@@ -131,6 +131,7 @@ __initfunc(unsigned long iommu_init(int iommu_node, unsigned long memory_start,
 	iommu = (struct iommu_struct *) memory_start;
 	memory_start += sizeof(struct iommu_struct);
 	iommu->sysio_regs = sregs;
+	sbus->iommu = iommu;
 
 	control = sregs->iommu_control;
 	impl = (control & IOMMU_CTRL_IMPL) >> 60;
