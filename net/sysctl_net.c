@@ -5,6 +5,11 @@
  * Added /proc/sys/net directories for each protocol family. [MS]
  *
  * $Log: sysctl_net.c,v $
+ * Revision 1.4  1996/11/10 21:30:12  davem
+ * Merge to 2.1.8, IPV6 is here.  Also fix
+ * a stupid bug in the kernel unaligned trap handler
+ * where st %g0, [foo] would fail miserably.
+ *
  * Revision 1.3  1996/06/07 00:42:08  ecd
  * merge to pre-2.0.12
  *
@@ -29,14 +34,6 @@ extern ctl_table ipx_table[];
 
 #ifdef CONFIG_ATALK
 extern ctl_table atalk_table[];
-#endif
-
-#ifdef CONFIG_NETROM
-extern ctl_table netrom_table[];
-#endif
-
-#ifdef CONFIG_AX25
-extern ctl_table ax25_table[];
 #endif
 
 extern ctl_table core_table[], unix_table[];
@@ -68,12 +65,6 @@ ctl_table net_table[] = {
 #endif
 #ifdef CONFIG_ATALK
         {NET_ATALK,  "appletalk", NULL, 0, 0555, atalk_table},
-#endif
-#ifdef CONFIG_NETROM
-	{NET_NETROM, "netrom",    NULL, 0, 0555, netrom_table},
-#endif
-#ifdef CONFIG_AX25
-	{NET_AX25,   "ax25",      NULL, 0, 0555, ax25_table},
 #endif
 #ifdef CONFIG_BRIDGE
         {NET_BRIDGE, "bridge",    NULL, 0, 0555, bridge_table},

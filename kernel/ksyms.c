@@ -14,6 +14,8 @@
 #include <linux/kernel.h>
 #include <linux/fs.h>
 #include <linux/blkdev.h>
+#include <linux/cdrom.h>
+#include <linux/ucdrom.h>
 #include <linux/sched.h>
 #include <linux/kernel_stat.h>
 #include <linux/mm.h>
@@ -169,6 +171,16 @@ struct symbol_table symbol_table = {
 	X(tty_register_driver),
 	X(tty_unregister_driver),
 	X(tty_std_termios),
+
+#ifndef __sparc__
+#if defined(CONFIG_BLK_DEV_IDECD) || \
+    defined(CONFIG_BLK_DEV_SR) || \
+    defined(CONFIG_CM206)
+       X(register_cdrom),
+       X(unregister_cdrom),
+       X(cdrom_fops),
+#endif
+#endif
 
 	/* block device driver support */
 	X(block_read),

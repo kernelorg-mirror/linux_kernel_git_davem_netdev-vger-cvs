@@ -5,7 +5,7 @@
  *	Authors:
  *	Pedro Roque		<roque@di.fc.ul.pt>	
  *
- *	$Id: datagram.c,v 1.1 1996-11-10 21:22:07 davem Exp $
+ *	$Id: datagram.c,v 1.2 1996-11-13 02:33:23 davem Exp $
  *
  *	This program is free software; you can redistribute it and/or
  *      modify it under the terms of the GNU General Public License
@@ -136,12 +136,6 @@ int datagram_send_ctl(struct msghdr *msg, struct device **src_dev,
 				ifp = ipv6_chk_addr(&src_info->ipi6_addr);
 
 				if ( ifp == NULL)
-				{
-					goto exit_f;
-				}
-
-				if (in6_dev && ifp->scope == IFA_LINK &&
-				    in6_dev != ifp->idev)
 				{
 					goto exit_f;
 				}

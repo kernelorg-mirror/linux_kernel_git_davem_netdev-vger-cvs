@@ -7,7 +7,7 @@
  *
  *	Based on linux/ipv4/udp.c
  *
- *	$Id: udp.c,v 1.1 1996-11-10 21:22:34 davem Exp $
+ *	$Id: udp.c,v 1.2 1996-11-13 02:33:42 davem Exp $
  *
  *	This program is free software; you can redistribute it and/or
  *      modify it under the terms of the GNU General Public License
@@ -564,7 +564,7 @@ static int udpv6_sendmsg(struct sock *sk, struct msghdr *msg, int ulen,
 	}
 	
 	udh.uh.source = sk->dummy_th.source;
-	udh.uh.len = htons(ulen);
+	udh.uh.len = htons(len);
 	udh.uh.check = 0;
 	udh.iov = msg->msg_iov;
 	udh.wcheck = 0;
