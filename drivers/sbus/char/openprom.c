@@ -5,12 +5,13 @@
  *
  * This character device driver allows user programs to access the
  * PROM device tree. It is compatible with the SunOS /dev/openprom
- * driver and the NetBSD/OpenBSD /dev/openprom driver. SunOS eeprom
- * works without any modifications.
+ * driver and the NetBSD /dev/openprom driver. The SunOS eeprom
+ * utility works without any modifications.
  *
- * The driver uses a minor number under the misc device major.
- * Also, the file read/write mode determines the type of access to the PROM.
- * Interrupts are disabled whenever the driver calls into the PROM.
+ * The driver uses a minor number under the misc device major. The
+ * file read/write mode determines the type of access to the PROM.
+ * Interrupts are disabled whenever the driver calls into the PROM for
+ * sanity's sake.
  */
 
 /* This program is free software; you can redistribute it and/or
@@ -40,7 +41,15 @@
 
 #include <linux/openpromio.h>
 
-static int openprom_options_node = 0;
+/* Private data kept by the driver for each descriptor. */
+typedef struct openprom_private_data
+{
+	int current_node;	/* Current node for SunOS ioctls. */
+	int lastnode;		/* Last valid node used by BSD ioctls. */
+} DATA;
+
+/* ID of the PROM node containing all of the EEPROM options. */
+static int options_node = 0;
 
 /*
  * Copy an openpromio structure into kernel space from user space.
@@ -128,8 +137,8 @@ static int copyout(void *info, struct openpromio *opp, int len)
 static int openprom_sunos_ioctl(struct inode * inode, struct file * file,
 				unsigned int cmd, unsigned long arg, int node)
 {
-	char buffer[OPROMMAXPARAM+1];
-	char *buf;
+	DATA *data = (DATA *) file->private_data;
+	char buffer[OPROMMAXPARAM+1], *buf;
 	struct openpromio *opp;
 	unsigned long flags;
 	int bufsize, len, error = 0;
@@ -193,7 +202,7 @@ static int openprom_sunos_ioctl(struct inode * inode, struct file * file,
 		       (cmd == OPROMSETOPT) ? "" : "2", opp->oprom_array, buf);
 
 		save_flags(flags); cli();
-		error = prom_setprop(openprom_options_node, opp->oprom_array,
+		error = prom_setprop(options_node, opp->oprom_array,
 				     buf, len);
 		restore_flags(flags);
 
@@ -208,14 +217,16 @@ static int openprom_sunos_ioctl(struct inode * inode, struct file * file,
 			break;
 		}
 
+		node = *((int *) opp->oprom_array);
+
 		save_flags(flags); cli();
 		if (cmd == OPROMNEXT)
-			node = prom_nodeops->no_nextnode(*((int *)opp->oprom_array));
+			node = prom_nodeops->no_nextnode(node);
 		else
-			node = prom_nodeops->no_child(*((int *)opp->oprom_array));
-		*((int *)file->private_data) = node;
+			node = prom_nodeops->no_child(node);
 		restore_flags(flags);
 
+		data->current_node = node;
 		*((int *)opp->oprom_array) = node;
 		opp->oprom_size = sizeof(int);
 
@@ -258,12 +269,23 @@ static int openprom_sunos_ioctl(struct inode * inode, struct file * file,
 
 
 /* Return nonzero if a specific node is in the PROM device tree. */
-static int goodnode(int root, int node)
+static int intree(int root, int node)
 {
 	for (; root != 0; root = prom_getsibling(root))
-		if (root == node || goodnode(prom_getchild(root),node))
+		if (root == node || intree(prom_getchild(root),node))
 			return 1;
 	return 0;
+}
+
+/* Return nonzero if a specific node is "valid". */
+static int goodnode(int n, DATA *data)
+{
+	if (n == data->lastnode || n == prom_root_node || n == options_node)
+		return 1;
+	if (n == 0 || n == -1 || !intree(prom_root_node,n))
+		return 0;
+	data->lastnode = n;
+	return 1;
 }
 
 /* Copy in a whole string from userspace into kernelspace. */
@@ -290,17 +312,16 @@ static int copyin_string(char *user, size_t len, char **ptr)
 }
 
 /*
- *	NetBSD/OpenBSD /dev/openprom ioctl calls.
+ *	NetBSD /dev/openprom ioctl calls.
  */
 static int openprom_bsd_ioctl(struct inode * inode, struct file * file,
 			      unsigned int cmd, unsigned long arg)
 {
+	DATA *data = (DATA *) file->private_data;
 	struct opiocdesc op;
 	unsigned long flags;
 	int error, node, len;
 	char *str, *tmp;
-
-	save_flags(flags);
 
 	switch (cmd) {
 	case OPIOCGET:
@@ -310,7 +331,7 @@ static int openprom_bsd_ioctl(struct inode * inode, struct file * file,
 
 		memcpy_fromfs(&op, (void *)arg, sizeof(op));
 
-		if (node == 0 || !goodnode(prom_root_node, op.op_nodeid))
+		if (!goodnode(op.op_nodeid,data))
 			return -EINVAL;
 
 		error = copyin_string(op.op_name, op.op_namelen, &str);
@@ -349,7 +370,7 @@ static int openprom_bsd_ioctl(struct inode * inode, struct file * file,
 
 		tmp[len] = '\0';
 
-		error = verify_area(VERIFY_WRITE, &op, sizeof(op));
+		error = verify_area(VERIFY_WRITE, (void *)arg, sizeof(op));
 		if (error) {
 			kfree(tmp);
 			kfree(str);
@@ -378,7 +399,7 @@ static int openprom_bsd_ioctl(struct inode * inode, struct file * file,
 
 		memcpy_fromfs(&op, (void *)arg, sizeof(op));
 
-		if (node == 0 || !goodnode(prom_root_node, op.op_nodeid))
+		if (!goodnode(op.op_nodeid,data))
 			return -EINVAL;
 
 		error = copyin_string(op.op_name, op.op_namelen, &str);
@@ -399,7 +420,7 @@ static int openprom_bsd_ioctl(struct inode * inode, struct file * file,
 			len = op.op_buflen = 0;
 		}
 
-		error = verify_area(VERIFY_WRITE, &op, sizeof(op));
+		error = verify_area(VERIFY_WRITE, (void *)arg, sizeof(op));
 		if (error) {
 			kfree(str);
 			return error;
@@ -425,7 +446,7 @@ static int openprom_bsd_ioctl(struct inode * inode, struct file * file,
 
 		memcpy_fromfs(&op, (void *)arg, sizeof(op));
 
-		if (node == 0 || !goodnode(prom_root_node, op.op_nodeid))
+		if (!goodnode(op.op_nodeid,data))
 			return -EINVAL;
 
 		error = copyin_string(op.op_name, op.op_namelen, &str);
@@ -455,7 +476,7 @@ static int openprom_bsd_ioctl(struct inode * inode, struct file * file,
 		if (error)
 			return error;
 
-		memcpy_tofs((void *)arg, &openprom_options_node, sizeof(int));
+		memcpy_tofs((void *)arg, &options_node, sizeof(int));
 
 		return 0;
 
@@ -483,7 +504,7 @@ static int openprom_bsd_ioctl(struct inode * inode, struct file * file,
 		return 0;
 
 	default:
-		printk(KERN_INFO "openprom_bsd_ioctl: cmd 0x%X, arg 0x%lX\n", cmd, arg);
+		printk(KERN_INFO "openprom_bsd_ioctl: cmd 0x%X\n", cmd);
 		return -EINVAL;
 
 	}
@@ -496,20 +517,22 @@ static int openprom_bsd_ioctl(struct inode * inode, struct file * file,
 static int openprom_ioctl(struct inode * inode, struct file * file,
 			  unsigned int cmd, unsigned long arg)
 {
+	DATA *data = (DATA *) file->private_data;
+
 	switch (cmd) {
 	case OPROMGETOPT:
 	case OPROMNXTOPT:
 		if ((file->f_mode & FMODE_READ) == 0)
 			return -EPERM;
 		return openprom_sunos_ioctl(inode, file, cmd, arg,
-					    openprom_options_node);
+					    options_node);
 
 	case OPROMSETOPT:
 	case OPROMSETOPT2:
 		if ((file->f_mode & FMODE_WRITE) == 0)
 			return -EPERM;
 		return openprom_sunos_ioctl(inode, file, cmd, arg,
-					    openprom_options_node);
+					    options_node);
 
 	case OPROMNEXT:
 	case OPROMCHILD:
@@ -518,7 +541,7 @@ static int openprom_ioctl(struct inode * inode, struct file * file,
 		if ((file->f_mode & FMODE_READ) == 0)
 			return -EPERM;
 		return openprom_sunos_ioctl(inode, file, cmd, arg,
-					    *((int *)file->private_data));
+					    data->current_node);
 
 	case OPROMU2P:
 	case OPROMGETCONS:
@@ -534,12 +557,12 @@ static int openprom_ioctl(struct inode * inode, struct file * file,
 	case OPIOCGETNEXT:
 	case OPIOCGETCHILD:
 		if ((file->f_mode & FMODE_READ) == 0)
-			return -EPERM;
+			return -EBADF;
 		return openprom_bsd_ioctl(inode,file,cmd,arg);
 
 	case OPIOCSET:
 		if ((file->f_mode & FMODE_WRITE) == 0)
-			return -EPERM;
+			return -EBADF;
 		return openprom_bsd_ioctl(inode,file,cmd,arg);
 
 	default:
@@ -556,20 +579,24 @@ static int openprom_lseek(struct inode * inode, struct file * file,
 
 static int openprom_open(struct inode * inode, struct file * file)
 {
-	int *current_node;
+	DATA *data;
 
-	if (!(current_node = (int *)kmalloc(sizeof(int), GFP_KERNEL)))
+	data = (DATA *) kmalloc(sizeof(DATA), GFP_KERNEL);
+	if (!data)
 		return -ENOMEM;
-	*current_node = prom_root_node;
-	file->private_data = (void *)current_node;
+
+	data->current_node = prom_root_node;
+	data->lastnode = prom_root_node;
+	file->private_data = (void *)data;
 
 	MOD_INC_USE_COUNT;
+
 	return 0;
 }
 
 static void openprom_release(struct inode * inode, struct file * file)
 {
-	kfree(file->private_data);
+	kfree_s(file->private_data, sizeof(DATA));
 	MOD_DEC_USE_COUNT;
 }
 
@@ -589,11 +616,10 @@ static struct miscdevice misc_openprom = {
 	SUN_OPENPROM_MINOR, "openprom", &openprom_fops
 };
 
-
 int openprom_init(void)
 {
 	unsigned long flags;
-	int node, error;
+	int error;
 
 	error = misc_register(&misc_openprom);
 	if (error) {
@@ -602,17 +628,16 @@ int openprom_init(void)
 	}
 
 	save_flags(flags); cli();
-	node = prom_getchild(prom_root_node);
-	node = prom_searchsiblings(node,"options");
+	options_node = prom_getchild(prom_root_node);
+	options_node = prom_searchsiblings(options_node,"options");
 	restore_flags(flags);
 
-	if (node == 0 || node == -1) {
+	if (options_node == 0 || options_node == -1) {
 		printk(KERN_ERR "openprom: unable to find options node\n");
 		misc_deregister(&misc_openprom);
 		return -EIO;
 	}
 
-	openprom_options_node = node;
 	return 0;
 }
 
@@ -630,4 +655,3 @@ void cleanup_module(void)
 }
 
 #endif
-
