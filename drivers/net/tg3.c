@@ -1,4 +1,4 @@
-/* $Id: tg3.c,v 1.42 2001-10-08 23:53:27 jgarzik Exp $
+/* $Id: tg3.c,v 1.43 2001-10-11 00:55:40 jgarzik Exp $
  * tg3.c: Broadcom Tigon3 ethernet driver.
  *
  * Copyright (C) 2001 David S. Miller (davem@redhat.com)
@@ -798,7 +798,7 @@ static void tg3_zero_rings(struct tg3 *tp)
 		for (i = 0; i < (TG3_TX_RING_BYTES / 4); i++) {
 			unsigned long addr;
 
-			addr = (NIC_SRAM_WIN_BASE +
+			addr = (tp->regs + NIC_SRAM_WIN_BASE +
 				NIC_SRAM_BUFFER_DESC);
 			addr += i;
 			writel(0, addr);
@@ -829,7 +829,7 @@ static void tg3_init_rings(struct tg3 *tp)
 		}
 	} else {
 		for (i = 0; i < TG3_RING_SIZE; i++) {
-			unsigned long addr = (NIC_SRAM_WIN_BASE +
+			unsigned long addr = (tp->regs + NIC_SRAM_WIN_BASE +
 					      NIC_SRAM_BUFFER_DESC);
 
 			addr += (i * TXD_SIZE);
