@@ -15,6 +15,7 @@ CONFIG_EXPERIMENTAL=y
 CONFIG_M586=y
 # CONFIG_M686 is not set
 # CONFIG_MATH_EMULATION is not set
+CONFIG_MAX_MEMSIZE=1024
 
 #
 # Loadable module support
@@ -99,7 +100,6 @@ CONFIG_IP_MULTICAST=y
 # CONFIG_IP_ADVANCED_ROUTER is not set
 # CONFIG_IP_PNP is not set
 # CONFIG_IP_ACCT is not set
-# CONFIG_IP_MASQUERADE is not set
 # CONFIG_IP_ROUTER is not set
 CONFIG_NET_IPIP=y
 # CONFIG_NET_IPGRE is not set
