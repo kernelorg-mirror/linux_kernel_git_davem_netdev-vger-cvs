@@ -438,7 +438,7 @@ static int shaper_rebuild_header(struct sk_buff *skb)
 	return sh->rebuild_header(skb);
 }
 
-static int shaper_cache(struct dst_entry *dst, struct dst_entry *neigh, struct hh_cache *hh)
+static int shaper_cache(struct dst_entry *dst, struct neighbour *neigh, struct hh_cache *hh)
 {
 	struct shaper *sh=dst->dev->priv;
 	struct device *tmp;

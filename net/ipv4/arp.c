@@ -425,7 +425,7 @@ static void arpd_send(int req, u32 addr, struct device * dev, char *ha,
 	arpreq->stamp = arpd_stamp;
 	arpreq->updated = updated;
 	if (ha)
-		memcpy(arpreq->u.neigh.ha, ha, sizeof(arpreq->u.neigh.ha));
+		memcpy(arpreq->ha, ha, sizeof(arpreq->ha));
 
 	retval = netlink_post(NETLINK_ARPD, skb);
 	if (retval)
@@ -504,7 +504,7 @@ static int arpd_callback(int minor, struct sk_buff *skb)
 	else
 	{
 		start_bh_atomic();
-		arp_update(retreq->ip, retreq->u.neigh.ha, dev, retreq->updated, 0);
+		arp_update(retreq->ip, retreq->ha, dev, retreq->updated, 0);
 		end_bh_atomic();
 	}
 
