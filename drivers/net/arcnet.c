@@ -1,4 +1,4 @@
-/*	$Id: arcnet.c,v 1.37 1998/05/02 12:06:42 davem Exp $
+/*	$Id: arcnet.c,v 1.38 1998/06/10 07:17:46 davem Exp $
 
 	Written 1994-1996 by Avery Pennarun,
 	derived from skeleton.c by Donald Becker.
@@ -428,12 +428,14 @@ arcnet_open(struct device *dev)
 {
   struct arcnet_local *lp = (struct arcnet_local *)dev->priv;
 
+#if 0	/* FIXME */
   if (dev->metric>=1000)
     {
       arcnet_debug=dev->metric-1000;
       printk(KERN_INFO "%6s: debug level set to %d\n",dev->name,arcnet_debug);
       dev->metric=1;
     }
+#endif
 
   BUGMSG(D_INIT,"arcnet_open: resetting card.\n");
 
