@@ -1,5 +1,5 @@
 /*
- * $Id: idle.c,v 1.29 1998/03/14 07:52:45 cort Exp $
+ * $Id: idle.c,v 1.30 1998/03/18 22:48:55 paulus Exp $
  *
  * Idle daemon for PowerPC.  Idle daemon will handle any action
  * that needs to be taken when the system becomes idle.
@@ -67,7 +67,6 @@ int idled(void *unused)
 		 */
 		if (!smp_processor_id())
 			power_save();
-
 		schedule();
 	}
 	ret = 0;
@@ -312,12 +311,12 @@ void power_save(void)
 {
 	unsigned long msr, hid0;
 
-	/* only sleep on the 603-family processors */
-	/* XXX prolly should include the 740/750 as well */
+	/* only sleep on the 603-family/750 processors */
 	switch (_get_PVR() >> 16) {
 	case 3:			/* 603 */
 	case 6:			/* 603e */
 	case 7:			/* 603ev */
+	case 8:			/* 750 */
 		break;
 	default:
 		return;
@@ -334,3 +333,4 @@ void power_save(void)
 	}
 	restore_flags(msr);
 }
+
