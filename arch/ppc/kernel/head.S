@@ -1665,11 +1665,11 @@ KernelFP:
  * regs since last_task_used_math can't be trusted (many many race
  * conditions). -- Cort
  */
-	.globl	smp_givup_fpu
-smp_givup_fpu:	
-	.globl	giveup_fpu
+	.globl	smp_giveup_fpu
+smp_giveup_fpu:	
 	mr	r4,r3
 	b	12f
+	.globl	giveup_fpu
 giveup_fpu:
 	lis	r3,last_task_used_math@ha
 	lwz	r4,last_task_used_math@l(r3)
