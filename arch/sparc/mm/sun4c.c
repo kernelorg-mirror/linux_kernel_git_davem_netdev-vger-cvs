@@ -289,10 +289,9 @@ static inline void sun4c_unlock_tlb_entry(unsigned long address)
 		panic("unlocking non-locked kernel tlb entry...");
 	psegp = &s4cpseg_pool[pseg];
 	if(!--psegp->ref_cnt && !psegp->hardlock) {
-		sun4c_delete_kernel_mapping(address);
-		/* Move from locked list to free list. */
+		/* Move from locked list to used list. */
 		remove_pseg_list(psegp);
-		add_to_free_pseg_list(psegp);
+		add_to_used_pseg_list(psegp);
 	}
 	restore_flags(flags);
 }
@@ -610,8 +609,11 @@ int sun4c_get_fault_info(unsigned long *address, unsigned long *error_code,
 
 	faddr = sun4c_get_synchronous_address();
 	*address = faddr;
-	if(faddr >= 0x20000000 && faddr < 0xe0000000)
-		panic("SUN4C: Fault in vm hole!\n");
+	if(faddr >= 0x20000000 && faddr < 0xe0000000) {
+		printk("SUN4C: Fault in vm hole at %08lx\n", faddr);
+		*error_code = from_user;
+		return 1;
+	}
 	fstatus = sun4c_get_synchronous_error();
 	if(fstatus & SUN4C_SYNC_BOLIXED)
 		panic("SUN4C: Unrecoverable fault type.");

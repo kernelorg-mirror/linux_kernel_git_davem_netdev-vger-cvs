@@ -15,8 +15,8 @@ SHELL  =/bin/bash
 # Uncomment the first CFLAGS if you are doing kgdb source level
 # debugging of the kernel to get the proper debugging information.
 
-CFLAGS := $(CFLAGS) -g -pipe
-#CFLAGS := $(CFLAGS) -pipe
+#CFLAGS := $(CFLAGS) -g -pipe
+CFLAGS := $(CFLAGS) -pipe
 
 LINKFLAGS = -N -Ttext 0xf0004000
 

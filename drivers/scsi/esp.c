@@ -27,7 +27,7 @@
 #include <asm/vaddrs.h>
 #include <asm/io.h>
 
-/* #define DEBUG_ESP */
+#define DEBUG_ESP
 
 #if defined(DEBUG_ESP)
 #define ESPLOG(foo)  printk foo
@@ -542,7 +542,12 @@ static inline void esp_exec_cmd(struct Sparc_ESP *esp)
 	if(!SCptr)
 		goto bad;
 	SCptr->SCp.phase = in_selection;
-
+#if 0
+	printk("esp_exec: buffer %p bufflen %d\n", SCptr->SCp.ptr,
+	       SCptr->SCp.this_residual);
+#endif
+	esp->dvma_hold = mmu_get_scsi_buffer(SCptr->SCp.ptr,
+					     SCptr->SCp.this_residual);
 	/* NCR docs say:
 	 * 1) Load select/reselect Bus ID register with target ID
 	 * 2) Load select/reselect Timeout Reg with desired value
@@ -680,6 +685,8 @@ esp_done(struct Sparc_ESP *esp, int error)
 		save_flags(flags); cli();
 		done_SC = esp->current_SC;
 		esp->current_SC = NULL;
+		/* Free dvma entry. */
+		mmu_release_scsi_buffer(esp->dvma_hold, done_SC->SCp.this_residual);
 		done_SC->result = error;
 		if(done_SC->scsi_done)
 			done_SC->scsi_done(done_SC);
@@ -837,9 +844,7 @@ esp_handle(struct Sparc_ESP *esp)
 					eregs->esp_tclow = SCptr->SCp.this_residual;
 					eregs->esp_tcmed = (SCptr->SCp.this_residual>>8);
 					eregs->esp_cmd = (ESP_CMD_DMA | ESP_CMD_NULL);
-					dregs->st_addr = esp->dvma_hold =
-						mmu_get_scsi_buffer(SCptr->SCp.ptr,
-								    SCptr->SCp.this_residual);
+					dregs->st_addr = esp->dvma_hold;
 					dregs->cond_reg = (DMA_ENABLE | DMA_INT_ENAB);
 					eregs->esp_cmd = (ESP_CMD_DMA | ESP_CMD_TI);
 					ETRACE(("DATA_OUT\n"));
@@ -850,9 +855,7 @@ esp_handle(struct Sparc_ESP *esp)
 					eregs->esp_tclow = SCptr->SCp.this_residual;
 					eregs->esp_tcmed = (SCptr->SCp.this_residual>>8);
 					eregs->esp_cmd = (ESP_CMD_DMA | ESP_CMD_NULL);
-					dregs->st_addr = esp->dvma_hold =
-						mmu_get_scsi_buffer(SCptr->SCp.ptr,
-								    SCptr->SCp.this_residual);
+					dregs->st_addr = esp->dvma_hold;
 					dregs->cond_reg = (DMA_ENABLE | DMA_ST_WRITE | DMA_INT_ENAB);
 					eregs->esp_cmd = (ESP_CMD_DMA | ESP_CMD_TI);
 					ETRACE(("DATA_IN\n"));
@@ -896,8 +899,6 @@ esp_handle(struct Sparc_ESP *esp)
 
 		/* Fall through... */
 	case in_dataout:
-		dregs->cond_reg = DMA_INT_ENAB; /* XXX <-- bad news on dma1? */
-		mmu_release_scsi_buffer(esp->dvma_hold, SCptr->SCp.this_residual);
 		/* Take a look at what happened. */
 		SCptr->SCp.ptr += (SCptr->SCp.this_residual - (eregs->esp_tclow | (eregs->esp_tcmed<<8)));
 		if(esp->ireg & ESP_INTR_DC) {
