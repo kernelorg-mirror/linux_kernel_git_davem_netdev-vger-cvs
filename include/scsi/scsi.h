@@ -7,7 +7,7 @@
  */
 
 /*
-    $Header: /vger/u4/cvs/linux/include/scsi/scsi.h,v 1.3 1996/07/18 07:39:33 ecd Exp $
+    $Header: /vger/u4/cvs/linux/include/scsi/scsi.h,v 1.4 1997/02/08 03:52:35 davem Exp $
 
     For documentation on the OPCODES, MESSAGES, and SENSE values,
     please consult the SCSI standard.
@@ -132,6 +132,7 @@
 #define TYPE_SCANNER        0x06
 #define TYPE_MOD            0x07    /* Magneto-optical disk - 
 				     * - treated as TYPE_DISK */
+#define TYPE_MEDIUM_CHANGER 0x08
 #define TYPE_NO_LUN         0x7f
 
 

@@ -71,6 +71,9 @@
  
 /*
  * $Log: g_NCR5380.c,v $
+ * Revision 1.9  1996/11/25 03:29:19  ecd
+ * merge to 2.1.13
+ *
  * Revision 1.8  1996/04/20 07:53:35  davem
  * Merge to Greased HedgeHog(tm) and SMP fixes.
  *
@@ -345,7 +348,6 @@ static inline int NCR5380_pread (struct Scsi_Host *instance, unsigned char *dst,
 {
     int blocks = len / 128;
     int start = 0;
-    int i;
     int bl;
     NCR5380_local_declare();
 

@@ -49,7 +49,7 @@
 
 #if RCS
 static const char *mcdx_c_version
-		= "$Id: mcdx.c,v 1.20 1996/12/29 20:46:34 davem Exp $";
+		= "$Id: mcdx.c,v 1.21 1997/01/26 07:12:59 davem Exp $";
 #endif
 
 #include <linux/version.h>
@@ -227,7 +227,7 @@ static void mcdx_intr(int, void *, struct pt_regs*);
 
 /* exported by file_ops */
 static int mcdx_open(struct inode*, struct file*);
-static void mcdx_close(struct inode*, struct file*);
+static int mcdx_close(struct inode*, struct file*);
 static int mcdx_ioctl(struct inode*, struct file*, unsigned int, unsigned long);
 
 /* misc internal support functions */
@@ -860,7 +860,7 @@ mcdx_open(struct inode *ip, struct file *fp)
 
 }
 
-static void
+static int
 mcdx_close(struct inode *ip, struct file *fp)
 {
     struct s_drive_stuff *stuffp;
@@ -889,7 +889,7 @@ mcdx_close(struct inode *ip, struct file *fp)
     }
 
     MOD_DEC_USE_COUNT;
-    return;
+    return 0;
 }
 
 int check_mcdx_media_change(kdev_t full_dev)
@@ -1170,7 +1170,7 @@ int mcdx_init(void)
 	xwarn("Version 2.14(hs) \n");
 #endif
 
-	xwarn("$Id: mcdx.c,v 1.20 1996/12/29 20:46:34 davem Exp $\n");
+	xwarn("$Id: mcdx.c,v 1.21 1997/01/26 07:12:59 davem Exp $\n");
 
 	/* zero the pointer array */
 	for (drive = 0; drive < MCDX_NDRIVES; drive++)

@@ -1,4 +1,4 @@
-/* $Id: sunserial.c,v 1.30 1997-04-02 21:15:47 ecd Exp $
+/* $Id: sunserial.c,v 1.31 1997-04-03 08:48:00 davem Exp $
  * serial.c: Serial port driver for the Sparc.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -38,6 +38,8 @@ static int num_serial = 2; /* sun4/sun4c/sun4m - Two chips on board. */
 
 #define KEYBOARD_LINE 0x2
 #define MOUSE_LINE    0x3
+
+extern struct wait_queue * keypress_wait;
 
 struct sun_zslayout **zs_chips;
 struct sun_zschannel **zs_channels;
@@ -390,7 +392,7 @@ static _INLINE_ void rs_sched_event(struct sun_serial *info,
 				  int event)
 {
 	info->event |= 1 << event;
-	queue_task_irq_off(&info->tqueue, &tq_serial);
+	queue_task(&info->tqueue, &tq_serial);
 	mark_bh(SERIAL_BH);
 }
 
@@ -480,7 +482,7 @@ static _INLINE_ void receive_chars(struct sun_serial *info, struct pt_regs *regs
 		stat = read_zsreg(info->zs_channel, R1);
 	} while (!(stat & (PAR_ERR | Rx_OVR | CRC_ERR)));
 
-	queue_task_irq_off(&tty->flip.tqueue, &tq_timer);
+	queue_task(&tty->flip.tqueue, &tq_timer);
 }
 
 static _INLINE_ void transmit_chars(struct sun_serial *info)
@@ -579,7 +581,7 @@ static _INLINE_ void special_receive(struct sun_serial *info)
 		*tty->flip.flag_buf_ptr++ = TTY_FRAME;
 
 done:
-	queue_task_irq_off(&tty->flip.tqueue, &tq_timer);
+	queue_task(&tty->flip.tqueue, &tq_timer);
 clear:
 	info->zs_channel->control = ERR_RES;
 	udelay(5);
@@ -1776,7 +1778,7 @@ int rs_open(struct tty_struct *tty, struct file * filp)
 
 static void show_serial_version(void)
 {
-	char *revision = "$Revision: 1.30 $";
+	char *revision = "$Revision: 1.31 $";
 	char *version, *p;
 
 	version = strchr(revision, ' ');

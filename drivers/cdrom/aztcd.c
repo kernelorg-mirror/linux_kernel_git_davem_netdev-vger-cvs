@@ -1,5 +1,5 @@
 #define AZT_VERSION "2.50"
-/*      $Id: aztcd.c,v 1.15 1996/12/29 20:46:27 davem Exp $
+/*      $Id: aztcd.c,v 1.16 1997/01/26 07:12:53 davem Exp $
 	linux/drivers/block/aztcd.c - Aztech CD268 CDROM driver
 
 	Copyright (C) 1994,95,96 Werner Zimmermann(zimmerma@rz.fht-esslingen.de)
@@ -330,7 +330,7 @@ static void azt_transfer(void);
 static void do_aztcd_request(void);
 static void azt_invalidate_buffers(void);
 int         aztcd_open(struct inode *ip, struct file *fp);
-static void aztcd_release(struct inode * inode, struct file * file);
+static int  aztcd_release(struct inode * inode, struct file * file);
 int         aztcd_init(void);
 #ifdef MODULE
  int        init_module(void);
@@ -1542,7 +1542,7 @@ int aztcd_open(struct inode *ip, struct file *fp)
 /*
  * On close, we flush all azt blocks from the buffer cache.
  */
-static void aztcd_release(struct inode * inode, struct file * file)
+static int aztcd_release(struct inode * inode, struct file * file)
 { 
 #ifdef AZT_DEBUG
   printk("aztcd: executing aztcd_release\n");
@@ -1558,7 +1558,7 @@ static void aztcd_release(struct inode * inode, struct file * file)
            aztSendCmd(ACMD_EJECT);
         CLEAR_TIMER;
   }
-  return;
+  return 0;
 }
 
 

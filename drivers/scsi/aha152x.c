@@ -20,9 +20,12 @@
  * General Public License for more details.
  *
  *
- * $Id: aha152x.c,v 1.11 1996/09/14 01:57:31 davem Exp $
+ * $Id: aha152x.c,v 1.12 1996/10/27 08:44:27 davem Exp $
  *
  * $Log: aha152x.c,v $
+ * Revision 1.12  1996/10/27 08:44:27  davem
+ * Merge main trunk to 2.1.5
+ *
  * Revision 1.11  1996/09/14 01:57:31  davem
  * Merge to 2.0.20
  *
@@ -435,9 +438,13 @@ enum {
 #if defined(DEBUG_AHA152X)
 int aha152x[]  = { 0, 11, 7, 1, 1, 0, DELAY_DEFAULT, 0, DEBUG_DEFAULT };
 int aha152x1[] = { 0, 11, 7, 1, 1, 0, DELAY_DEFAULT, 0, DEBUG_DEFAULT };
+MODULE_PARM(aha152x, "1-9i");
+MODULE_PARM(aha152x1, "1-9i");
 #else
 int aha152x[]  = { 0, 11, 7, 1, 1, 0, DELAY_DEFAULT, 0 };
 int aha152x1[] = { 0, 11, 7, 1, 1, 0, DELAY_DEFAULT, 0 };
+MODULE_PARM(aha152x, "1-8i");
+MODULE_PARM(aha152x1, "1-8i");
 #endif
 #endif
 

@@ -77,7 +77,7 @@ History:
   Feb 15th, 1996
   	added shared irq support
 
-  $Header: /vger/u4/cvs/linux/drivers/net/3c523.c,v 1.3 1997/01/24 00:33:22 davem Exp $
+  $Header: /vger/u4/cvs/linux/drivers/net/3c523.c,v 1.4 1997/02/03 00:31:36 davem Exp $
 */
 
 #ifdef MODULE
@@ -982,6 +982,7 @@ elmc_rcv_int(struct device *dev) {
             skb->protocol=eth_type_trans(skb,dev);
             netif_rx(skb);
             p->stats.rx_packets++;
+            p->stats.rx_bytes+=totlen;
           } else {
             p->stats.rx_dropped++;
 		  }

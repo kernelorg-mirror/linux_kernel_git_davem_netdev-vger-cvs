@@ -1,4 +1,4 @@
-/* $Id: tpqic02.c,v 1.9 1997/01/24 00:33:12 davem Exp $
+/* $Id: tpqic02.c,v 1.10 1997/01/26 07:13:20 davem Exp $
  *
  * Driver for tape drive support for Linux-i386
  *
@@ -133,8 +133,8 @@ static volatile struct mtget ioctl_status;	/* current generic status */
 
 static volatile struct tpstatus tperror;	/* last drive status */
 
-static char rcs_revision[] = "$Revision: 1.9 $";
-static char rcs_date[] = "$Date: 1997/01/24 00:33:12 $";
+static char rcs_revision[] = "$Revision: 1.10 $";
+static char rcs_date[] = "$Date: 1997/01/26 07:13:20 $";
 
 /* Flag bits for status and outstanding requests.
  * (Could all be put in one bit-field-struct.)
@@ -2387,7 +2387,7 @@ static int qic02_tape_open_no_use_count(struct inode * inode, struct file * filp
 } /* qic02_tape_open */
 
 
-static void qic02_tape_release(struct inode * inode, struct file * filp)
+static int qic02_tape_release(struct inode * inode, struct file * filp)
 {
     kdev_t dev = inode->i_rdev;
 
@@ -2420,7 +2420,7 @@ static void qic02_tape_release(struct inode * inode, struct file * filp)
 #ifdef MODULE
     MOD_DEC_USE_COUNT;
 #endif
-    return;
+    return 0;
 } /* qic02_tape_release */
 
 

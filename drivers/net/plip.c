@@ -1,4 +1,4 @@
-/* $Id: plip.c,v 1.10 1996/12/31 22:34:48 davem Exp $ */
+/* $Id: plip.c,v 1.11 1997/02/03 00:32:26 davem Exp $ */
 /* PLIP: A parallel port "network" driver for Linux. */
 /* This driver is for parallel port with 5-bit cable (LapLink (R) cable). */
 /*
@@ -884,14 +884,6 @@ static int plip_tx_packet(struct sk_buff *skb, struct device *dev)
 
 	if (dev->tbusy)
 		return 1;
-
-	/* If some higher layer thinks we've missed an tx-done interrupt
-	   we are passed NULL. Caution: dev_tint() handles the cli()/sti()
-	   itself. */
-	if (skb == NULL) {
-		dev_tint(dev);
-		return 0;
-	}
 
 	if (set_bit(0, (void*)&dev->tbusy) != 0) {
 		printk("%s: Transmitter access conflict.\n", dev->name);

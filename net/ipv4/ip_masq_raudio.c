@@ -2,7 +2,7 @@
  *		IP_MASQ_RAUDIO  - Real Audio masquerading module
  *
  *
- * Version:	@(#)$Id: ip_masq_raudio.c,v 1.4 1997-01-16 14:19:52 davem Exp $
+ * Version:	@(#)$Id: ip_masq_raudio.c,v 1.5 1997-04-03 08:52:02 davem Exp $
  *
  * Author:	Nigel Metheringham
  *		[strongly based on ftp module by Juan Jose Ciarlante & Wouter Gadeyne]
@@ -227,7 +227,7 @@ int init_module(void)
 void cleanup_module(void)
 {
         if (ip_masq_raudio_done() != 0)
-                printk("ip_masq_raudio: can't remove module");
+                printk(KERN_INFO "ip_masq_raudio: can't remove module");
 }
 
 #endif /* MODULE */

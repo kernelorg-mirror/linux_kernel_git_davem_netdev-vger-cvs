@@ -1,4 +1,4 @@
-/* $Id: unistd.h,v 1.30 1997-03-20 20:57:58 miguel Exp $ */
+/* $Id: unistd.h,v 1.31 1997-04-03 08:49:50 davem Exp $ */
 #ifndef _SPARC_UNISTD_H
 #define _SPARC_UNISTD_H
 
@@ -270,7 +270,7 @@
 #define __NR__sysctl            251
 #define __NR_getsid             252
 #define __NR_fdatasync          253
-#define __NR_nfsctl             254
+#define __NR_nfsservctl         254
 #define __NR_aplib              255
 
 #define _syscall0(type,name) \

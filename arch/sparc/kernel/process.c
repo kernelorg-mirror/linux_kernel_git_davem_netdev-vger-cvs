@@ -1,4 +1,4 @@
-/*  $Id: process.c,v 1.91 1997-04-01 02:21:47 davem Exp $
+/*  $Id: process.c,v 1.92 1997-04-03 08:44:54 davem Exp $
  *  linux/arch/sparc/kernel/process.c
  *
  *  Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -103,7 +103,15 @@ out:
 int cpu_idle(void *unused)
 {
 	while(1) {
-		run_task_queue(&tq_scheduler);
+		/*
+		 * tq_scheduler currently assumes we're running in a process
+		 * context (ie that we hold the kernel lock..)
+		 */
+		if (tq_scheduler) {
+			lock_kernel();
+			run_task_queue(&tq_scheduler);
+			unlock_kernel();
+		}
 		schedule();
 	}
 }
