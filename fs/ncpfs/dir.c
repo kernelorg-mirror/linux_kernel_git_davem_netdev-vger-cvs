@@ -2,6 +2,7 @@
  *  dir.c
  *
  *  Copyright (C) 1995, 1996 by Volker Lendecke
+ *  Modified for sparc by J.F. Chadima
  *
  */
 
@@ -16,6 +17,11 @@
 #include <linux/errno.h>
 #include <linux/locks.h>
 #include "ncplib_kernel.h"
+
+
+#ifdef __sparc__
+#define SWAP16(x)  ((((__u16)(x) & 0xFF) << 8) | (((__u16)(x) & 0xFF00) >> 8))
+#endif
 
 struct ncp_dirent {
 	struct nw_info_struct i;
@@ -669,9 +675,18 @@ ncp_init_root(struct ncp_server *server)
 	i->dataStreamSize = 1024;
 	i->dirEntNum = i->DosDirNum = 0;
 	i->volNumber = NCP_NUMBER_OF_VOLUMES+1;	/* illegal volnum */
+/* why 0 ? ---------------+   */
+/*                        v   */
 	ncp_date_unix2dos(0, &(i->creationTime), &(i->creationDate));
 	ncp_date_unix2dos(0, &(i->modifyTime), &(i->modifyDate));
 	ncp_date_unix2dos(0, &dummy, &(i->lastAccessDate));
+#ifdef __sparc__
+	i->creationTime = SWAP16 (i->creationTime);
+	i->creationDate = SWAP16 (i->creationDate);
+	i->modifyTime = SWAP16 (i->modifyTime);
+	i->modifyDate = SWAP16 (i->modifyDate);
+	i->lastAccessDate = SWAP16 (i->lastAccessDate);
+#endif
 	i->nameLen = 0;
 	i->entryName[0] = '\0';
 

@@ -2,6 +2,7 @@
  *  inode.c
  *
  *  Copyright (C) 1995, 1996 by Volker Lendecke
+ *  Modified for sparc by J.F. Chadima
  *
  */
 
@@ -34,6 +35,15 @@ static void ncp_put_super(struct super_block *);
 static void ncp_statfs(struct super_block *sb, struct statfs *buf, int bufsiz);
 static int ncp_notify_change(struct inode *inode, struct iattr *attr);
 
+#ifdef __sparc__
+#define SWAP16(x)  ((((__u16)(x) & 0xFF) << 8) | (((__u16)(x) & 0xFF00) >> 8))
+#define SWAP32(x)  ((((__u32)(x) & 0xFF) << 24) | (((__u32)(x) & 0xFF00) << 8) \
+		   | (((__u32)(x) & 0xFF0000) >> 8) | (((__u32)(x) & 0xFF000000) >> 24))
+#else
+#define SWAP16(x)  (x)
+#define SWAP32(x)  (x)
+#endif
+ 
 static struct super_operations ncp_sops = {
 	ncp_read_inode,         /* read inode */
 	ncp_notify_change,	/* notify change */
@@ -83,7 +93,7 @@ ncp_read_inode(struct inode *inode)
 	else
 	{
                 inode->i_mode = NCP_SERVER(inode)->m.file_mode;
-		inode->i_size = NCP_ISTRUCT(inode)->dataStreamSize;
+		inode->i_size = SWAP32(NCP_ISTRUCT(inode)->dataStreamSize);
 	}
 
         DDPRINTK("ncp_read_inode: inode->i_mode = %u\n", inode->i_mode);
@@ -104,12 +114,12 @@ ncp_read_inode(struct inode *inode)
                 inode->i_blocks = 0;
 	}
 
-	inode->i_mtime = ncp_date_dos2unix(NCP_ISTRUCT(inode)->modifyTime,
-					   NCP_ISTRUCT(inode)->modifyDate);
-	inode->i_ctime = ncp_date_dos2unix(NCP_ISTRUCT(inode)->creationTime,
-					   NCP_ISTRUCT(inode)->creationDate);
+	inode->i_mtime = ncp_date_dos2unix(SWAP16(NCP_ISTRUCT(inode)->modifyTime),
+					   SWAP16(NCP_ISTRUCT(inode)->modifyDate));
+	inode->i_ctime = ncp_date_dos2unix(SWAP16(NCP_ISTRUCT(inode)->creationTime),
+					   SWAP16(NCP_ISTRUCT(inode)->creationDate));
 	inode->i_atime = ncp_date_dos2unix(0,
-					   NCP_ISTRUCT(inode)->lastAccessDate);
+					   SWAP16(NCP_ISTRUCT(inode)->lastAccessDate));
 
         if (S_ISREG(inode->i_mode))
 	{
@@ -454,6 +464,10 @@ ncp_notify_change(struct inode *inode, struct iattr *attr)
 		info_mask |= (DM_CREATE_TIME|DM_CREATE_DATE);
 		ncp_date_unix2dos(attr->ia_ctime,
 				  &(info.creationTime), &(info.creationDate));
+#ifdef __sparc__
+		info.creationTime = SWAP16 (info.creationTime);
+		info.creationDate = SWAP16 (info.creationDate);
+#endif
 	}
 	
 	if ((attr->ia_valid & ATTR_MTIME) != 0)
@@ -461,6 +475,10 @@ ncp_notify_change(struct inode *inode, struct iattr *attr)
 		info_mask |= (DM_MODIFY_TIME|DM_MODIFY_DATE);
 		ncp_date_unix2dos(attr->ia_mtime,
 				  &(info.modifyTime), &(info.modifyDate));
+#ifdef __sparc__
+		info.modifyTime = SWAP16 (info.modifyTime);
+		info.modifyDate = SWAP16 (info.modifyDate);
+#endif
 	}
 	
 	if ((attr->ia_valid & ATTR_ATIME) != 0)
@@ -469,6 +487,9 @@ ncp_notify_change(struct inode *inode, struct iattr *attr)
 		info_mask |= (DM_LAST_ACCESS_DATE);
 		ncp_date_unix2dos(attr->ia_ctime,
 				  &(dummy), &(info.lastAccessDate));
+#ifdef __sparc__
+		info.lastAccessDate = SWAP16 (info.lastAccessDate);
+#endif
 	}
 
 	if (info_mask != 0)
