@@ -1,4 +1,4 @@
-/* $Id: sun4c.c,v 1.56 1995-11-25 00:59:39 davem Exp $
+/* $Id: sun4c.c,v 1.57 1995-11-26 05:51:43 davem Exp $
  * sun4c.c:  Sun4C specific mm routines.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -461,13 +461,11 @@ pmd_t *sun4c_pmd_alloc(pgd_t * pgd, unsigned long address)
 void sun4c_pgd_free(pgd_t *pgd)
 {
 	free_page((unsigned long) pgd);
-	sun4c_unlock_tlb_entry((unsigned long) pgd);
 }
 
 pgd_t *sun4c_pgd_alloc(void)
 {
 	unsigned long new_pgd = get_free_page(GFP_KERNEL);
-	sun4c_lock_tlb_entry(new_pgd);
 	return (pgd_t *) new_pgd;
 }
 
