@@ -539,9 +539,18 @@ static void make_vbitab(struct bttv *btv)
 int fmtbppx2[16] = {
         8, 6, 4, 4, 4, 3, 2, 2, 4, 3, 0, 0, 0, 0, 2, 0 
 };
+int palette2fmt[] = {
+       0,
+       BT848_COLOR_FMT_Y8,
+       BT848_COLOR_FMT_RGB8,
+       BT848_COLOR_FMT_RGB16,
+       BT848_COLOR_FMT_RGB24,
+       BT848_COLOR_FMT_RGB32,
+       BT848_COLOR_FMT_RGB15,
+};
 
 static int  make_vrisctab(struct bttv *btv, unsigned int *ro, unsigned int *re, 
-	unsigned int *vbuf, unsigned short width, unsigned short height, unsigned short fmt)
+                          unsigned int *vbuf, unsigned short width, unsigned short height, unsigned short fmt)
 {
         unsigned long line;
 	unsigned long bpl;  /* bytes per line */
@@ -876,6 +885,8 @@ static int vgrab(struct bttv *btv, struct video_mmap *mp)
 		if(fbuffer_alloc(btv))
 			return -ENOBUFS;
 	}
+        if (btv->grabbing > 1)
+                return -ENOBUFS;
 	
 	/*
 	 *	No grabbing past the end of the buffer!
@@ -912,8 +923,13 @@ static int vgrab(struct bttv *btv, struct video_mmap *mp)
 	/* bt848_set_risc_jmps(btv); */
 	btor(3, BT848_CAP_CTL);
 	btor(3, BT848_GPIO_DMA_CTL);
-	btv->gro=virt_to_bus(ro);
-	btv->gre=virt_to_bus(re);
+        if (btv->grabbing) {
+		btv->gro_next=virt_to_bus(ro);
+		btv->gre_next=virt_to_bus(re);
+        } else {
+		btv->gro=virt_to_bus(ro);
+		btv->gre=virt_to_bus(re);
+        }
 	if (!(btv->grabbing++)) 
 		btv->risc_jmp[12]=BT848_RISC_JUMP|(0x8<<16)|BT848_RISC_IRQ;
 	/* interruptible_sleep_on(&btv->capq); */
@@ -996,6 +1012,8 @@ static int bttv_open(struct video_device *dev, int flags)
 				btv->user--;
 				return -EINVAL;
 			}
+                        btv->grab = 0;
+                        btv->lastgrab = 0;
 			break;
 		case 1:
 			break;
@@ -1456,6 +1474,7 @@ static int bttv_ioctl(struct video_device *dev, unsigned int cmd, void *arg)
 		case VIDIOCSPICT:
 		{
 			struct video_picture p;
+                        int format;
 			if(copy_from_user(&p, arg,sizeof(p)))
 				return -EFAULT;
 			/* We want -128 to 127 we get 0-65535 */
@@ -1468,7 +1487,14 @@ static int bttv_ioctl(struct video_device *dev, unsigned int cmd, void *arg)
 			/* 0-511 */
 			bt848_contrast(btv, p.contrast>>7);
 			btv->picture=p;
-			return 0;
+
+                        /* set palette if bpp matches */
+                        if (p.palette < sizeof(palette2fmt)/sizeof(int)) {
+                                format = palette2fmt[p.palette];
+                                if (fmtbppx2[format&0x0f]/2 == btv->win.bpp)
+                                        btv->win.color_fmt = format;
+                        }
+                        return 0;
 		}
 		case VIDIOCSWIN:
 		{
@@ -1677,7 +1703,7 @@ static int bttv_ioctl(struct video_device *dev, unsigned int cmd, void *arg)
 	        case VIDIOCSYNC:
 		        if (btv->grabbing && btv->grab==btv->lastgrab)
 			        interruptible_sleep_on(&btv->capq);
-		        btv->lastgrab=btv->grab;
+		        btv->lastgrab++;
 		        return 0;
 
 		case BTTV_WRITEE:
@@ -2507,6 +2533,8 @@ static void bttv_irq(int irq, void *dev_id, struct pt_regs * regs)
 				wake_up_interruptible(&btv->capq);
 			        if ((--btv->grabbing))
 				{
+					btv->gro = btv->gro_next;
+					btv->gre = btv->gre_next;
                                         btv->risc_jmp[5]=btv->gro;
 					btv->risc_jmp[11]=btv->gre;
 					bt848_set_geo(btv, btv->gwidth,

@@ -145,6 +145,8 @@ struct bttv
 	u32 *grisc;
 	unsigned long gro;
 	unsigned long gre;
+	unsigned long gro_next;
+	unsigned long gre_next;
 	char *fbuffer;
 	int gmode;
 	int grabbing;
