@@ -1,10 +1,14 @@
 /* keyboard.c: Sun keyboard driver.
  *
- * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
+ * Copyright (C) 1995, 1996, 1997 David S. Miller (davem@caip.rutgers.edu)
+ *
  * Added vuid event generation and /dev/kbd device for SunOS
  * compatibility - Miguel (miguel@nuclecu.unam.mx)
+ *
+ * Added PCI 8042 controller support -DaveM
  */
 
+#include <linux/config.h>
 #include <linux/kernel.h>
 #include <linux/sched.h>
 #include <linux/tty.h>
@@ -28,6 +32,13 @@
 #include <linux/kbd_kern.h>
 #include <linux/kbd_diacr.h>
 #include <linux/vt_kern.h>
+
+#ifdef CONFIG_PCI
+#include <linux/pci.h>
+#include <linux/bios32.h>
+#include <asm/pbm.h>
+#include <asm/ebus.h>
+#endif
 
 #define SIZE(x) (sizeof(x)/sizeof((x)[0]))
 
@@ -1474,3 +1485,304 @@ __initfunc(void keyboard_zsinit(void))
 	}
 	return;
 }
+
+#ifdef CONFIG_PCI
+
+#if 0 /* XXX Just an outline so far, but mostly this is how it will be. -DaveM */
+
+/* Ultra/AX PC keyboard support. */
+
+#include "pcikbd.h"
+
+unsigned long pcikbd_iobase = NULL;
+unsigned int pcikbd_irq;
+
+/* used only by send_data - set by keyboard_interrupt */
+static volatile unsigned char reply_expected = 0;
+static volatile unsigned char acknowledge = 0;
+static volatile unsigned char resend = 0;
+
+static inline void kb_wait(void)
+{
+	unsigned long start = jiffies;
+
+	do {
+		if(!(inb(pcikbd_iobase + KBD_STATUS_REG) & KBD_STAT_IBF))
+			return;
+	} while (jiffies - start < KBC_TIMEOUT);
+}
+
+static unsigned int prev_scancode = 0;
+
+static int pcikbd_setkeycode(unsigned int scancode, unsigned int keycode)
+{
+	if(scancode < SC_LIM || scancode > 255 || keycode > 127)
+		return -EINVAL;
+	if(scancode < 128)
+		high_keys[scancode - SC_LIM] = keycode;
+	else
+		e0_keys[scancode - 128] = keycode;
+	return 0;
+}
+
+static int pcikbd_getkeycode(unsigned int scancode)
+{
+	return
+		(scancode < SC_LIM || scancode > 255) ? -EINVAL :
+		(scancode < 128) ? high_keys[scancode - SC_LIM] :
+		e0_keys[scancode - 128];
+}
+
+static int do_acknowledge(unsigned char scancode)
+{
+	if(reply_expected) {
+		if(scancode == KBD_REPLY_ACK) {
+			acknowledge = 1;
+			reply_expected = 0;
+			return 0;
+		} else if(scancode == KBD_REPLY_RESEND) {
+			resend = 1;
+			reply_expected = 0;
+			return 0;
+		}
+	}
+	if(scancode == 0) {
+		prev_scancode = 0;
+		return 0;
+	}
+	return 1;
+}
+
+static int pcikbd_pretranslate(unsigned char scancode, char raw_mode)
+{
+	if(scancode == 0xff) {
+		prev_scancode = 0;
+		return 0;
+	}
+	if(scancode == 0xe0 || scancode == 0xe1) {
+		prev_scancode = scancode;
+		return 0;
+	}
+	return 1;
+}
+
+static int pcikbd_translate(unsigned char scancode, unsigned char *keycode,
+			    char raw_mode)
+{
+	if(prev_scancode) {
+		if(prev_scancode != 0xe0) {
+			if(prev_scancode == 0xe1 && scancode == 0x1d) {
+				prev_scancode = 0x100;
+				return 0;
+			} else if(prev_scancode == 0x100 && scancode == 0x45) {
+				*keycode = E1_PAUSE;
+				prev_scancode = 0;
+			} else {
+				prev_scancode = 0;
+				return 0;
+			}
+		} else {
+			prev_scancode = 0;
+			if(scancode == 0x2a || scancode == 0x36)
+				return 0;
+			if(e0_keys[scancode])
+				*keycode = e0_keys[scancode];
+			else
+				return 0;
+		}
+	} else if(scancode >= SC_LIM) {
+		*keycode = high_keys[scancode - SC_LIM];
+		if(!*keycode)
+			return 0;
+
+	} else
+		*keycode = scancode;
+	return 1;
+}
+
+static char pcikbd_unexpected_up(unsigned char keycode)
+{
+	if(keycode >= SC_LIM || keycode == 85)
+		return 0;
+	else
+		return 0200;
+}
+
+extern void aux_interrupt(void);
+
+static void pcikbd_interrupt(int irq, void *dev_id, struct pt_regs *regs)
+{
+	unsigned char status;
+
+	status = inb(pcikbd_iobase + KBD_STATUS_REG);
+	do {
+		unsigned char scancode;
+
+		if(status & kbd_read_mask & KBD_STAT_MOUSE_OBF)
+			break;
+		scancode = inb(pcikbd_iobase + KBD_DATA_REG);
+		if((status & KBD_STAT_OBF) && do_acknowledge(scancode))
+			XXXX_handle_scancode(scancode);
+		status = inb(pcikbd_iobase + KBD_STATUS_REG);
+	} while(status & KBD_STAT_OBF);
+	mark_bh(KEYBOARD_BH);
+
+	aux_interrupt(); /* 1 interrupt from 2 sources... */
+}
+
+static int send_data(unsigned char data)
+{
+	int retries = 3;
+	unsigned long start;
+
+	do {
+		kb_wait();
+		acknowledge = resend = 0;
+		reply_expected = 1;
+		outb(data, pcikbd_iobase + KBD_DATA_REG);
+		start = jiffies;
+		do {
+			if(acknowledge)
+				return 1;
+			if(jiffies - start >= KBD_TIMEOUT)
+				return 0;
+		} while(!resend);
+	} while(retries-- > 0);
+	return 0;
+}
+
+static void pcikbd_leds(unsigned char leds)
+{
+	if(!send_data(KBD_CMD_SET_LEDS) || !send_data(leds))
+		send_data(KBD_CMD_ENABLE);
+		
+}
+
+__initfunc(static int pcikbd_wait_for_input(void))
+{
+	int status, data;
+	unsigned long start = jiffies;
+
+	do {
+		statuc = inb(pcikbd_iobase + KBD_STATUS_REG);
+		if(!(status & KBD_STAT_OBF))
+			continue;
+		data = inb(pcikbd_iobase + KBD_DATA_REG);
+		if(status & (KBD_STAT_GTO | KBD_STAT_PERR))
+			continue;
+		return (data & 0xff);
+	} while(jiffies - start < KBD_INIT_TIMEOUT);
+	return -1;
+}
+
+__initfunc(static void pcikbd_write(int address, int data))
+{
+	int status;
+
+	do {
+		static = inb(pcikbd_iobase + KBD_STATUS_REG);
+	} while (status & KBD_STAT_IBF);
+	outb(data, pcikbd_iobase + address);
+}
+
+__initfunc(static char *do_pcikbd_hwinit(void))
+{
+	while(pcikbd_wait_for_input() != -1)
+		;
+
+	pcikbd_write(KBD_CNTL_REG, KBD_CCMD_SELF_TEST);
+	if(pcikbd_wait_for_input() != 0xff)
+		return "Keyboard failed self test";
+
+	pcikbd_write(KBD_CNTL_REG, KBD_CCMD_KBD_TEST);
+	if(pcikbd_wait_for_input() != 0x00)
+		return "Keyboard interface failed self test";
+
+	pcikbd_write(KBD_CNTL_REG, KBD_CCMD_KBD_ENABLE);
+	pcikbd_write(KBD_DATA_REG, KBD_CMD_RESET);
+	if(pcikbd_wait_for_input() != KBD_REPLY_ACK)
+		return "Keyboard reset failed, no ACK";
+	if(pcikbd_wait_for_input() != KBD_REPLY_POR)
+		return "Keyboard reset failed, no ACK";
+
+	pcikbd_write(KBD_DATA_REG, KBD_CMD_DISABLE);
+	if(pcikbd_wait_for_input() != KBD_REPLY_ACK)
+		return "Disable keyboard: no ACK";
+
+	pcikbd_write(KBD_CNTL_REG, KBD_CCMD_WRITE_MODE);
+	pcikbd_write(KBD_DATA_REG,
+		     (KBD_MODE_KBD_INT | KBD_MODE_SYS |
+		      KBD_MODE_DISABLE_MOUSE | KBD_MODE_KCC));
+	pcikbd_write(KBD_DATA_REG, KBD_CMD_ENABLE);
+	if(pcikbd_wait_for_input() != KBD_REPLY_ACK)
+		return "Enable keyboard: no ACK";
+
+	pcikbd_write(KBD_DATA_REG, KBD_CMD_SET_RATE);
+	if(pcikbd_wait_for_input() != KBD_REPLY_ACK)
+		return "Set rate: no ACK";
+	pcikbd_write(KBD_DATA_REG, 0x00);
+	if(pcikbd_wait_for_input() != KBD_REPLY_ACK)
+		return "Set rate: no ACK";
+
+	return NULL; /* success */
+}
+
+__initfunc(static void pcikbd_hwinit(void))
+{
+	char *msg;
+
+	disable_irq(pcikbd_irq);
+	msg = do_pcikbd_hwinit();
+	enable_irq(pcikbd_irq);
+
+	if(msg)
+		printk("8042: keyboard init failure [%s]\n", msg);
+}
+
+extern void pcimouse_init(void);
+
+__initfunc(void pcikbd_init(void))
+{
+	struct linux_ebus *ebus;
+	struct linux_ebus_device *edev;
+
+	for_all_ebusdev(edev, ebus) {
+		if(!strcmp(edev->prom_name, "8042"))
+			break;
+	}
+	if(!edev) {
+		printk("pcikbd_init: No 8042 found!\n");
+		prom_halt();
+	}
+
+	if(check_region(edev->base_address[0], sizeof(unsigned long))) {
+		printk("8042: Can't get region %lx, %d\n",
+		       edev->base_address[0], sizeof(unsigned long));
+		prom_halt();
+	}
+
+	request_region(edev->base_address[0],
+		       sizeof(unsigned long), "8042 Controller");
+
+	pcikbd_iobase = edev->base_address[0];
+
+	printk("8042: iobase[%016lx] irq[%x]\n",
+	       pcikbd_iobase, edev->irq);
+
+	pcikbd_irq = edev->irq;
+
+	if(request_irq(pcikbd_irq, &pcikbd_interrupt, 0, "keyboard", NULL)) {
+		printk("8042: Cannot register IRQ %x\n", pcikbd_irq);
+		prom_halt();
+	}
+
+	pcikbd_hwinit();
+
+	kbd_read_mask = KBD_STAT_OBF;
+
+	pcimouse_init();
+}
+
+#endif /* 0 -- rough draft */
+
+#endif /* CONFIG_PCI */
