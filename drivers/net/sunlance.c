@@ -305,8 +305,16 @@ init_restart_lance (struct lance_private *lp)
     ll->rdp = LE_C0_INEA | LE_C0_STRT;
 
     /* On the 4m, enable dma interrupts */
-    if (lp->ledma)
+    if (lp->ledma) {
 	lp->ledma->regs->cond_reg |= DMA_INT_ENAB;
+
+	/* XXX figure out where cable-selection PROM property lives,
+	 * XXX this is a hack.
+	 */
+#if 0
+	lp->ledma->regs->cond_reg |= DMA_EN_ENETAUI;
+#endif
+    }
 
     return 0;
 }
