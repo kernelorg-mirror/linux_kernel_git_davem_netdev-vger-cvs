@@ -1007,7 +1007,6 @@ isdn_net_start_xmit(struct sk_buff *skb, struct device *ndev)
 		ndev->trans_start = jiffies;
 	}
 	if (skb == NULL) {
-		dev_tint(ndev);
 		return 0;
 	}
 	/* Avoid timer-based retransmission conflicts. */
