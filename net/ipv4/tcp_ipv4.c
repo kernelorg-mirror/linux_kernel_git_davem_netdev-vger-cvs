@@ -5,7 +5,7 @@
  *
  *		Implementation of the Transmission Control Protocol(TCP).
  *
- * Version:	$Id: tcp_ipv4.c,v 1.31 1997-04-16 09:18:50 davem Exp $
+ * Version:	$Id: tcp_ipv4.c,v 1.32 1997-04-18 05:48:30 davem Exp $
  *
  *		IPv4 specific functions
  *
@@ -816,7 +816,7 @@ static void tcp_v4_send_synack(struct sock *sk, struct open_request *req)
 		return;
 	}
 
-	mss = (skb->dst->pmtu - sizeof(struct iphdr) + sizeof(struct tcphdr));
+	mss = (skb->dst->pmtu - sizeof(struct iphdr) - sizeof(struct tcphdr));
 	if (sk->user_mss)
 		mss = min(mss, sk->user_mss);
 	skb->h.th = th = (struct tcphdr *) skb_put(skb, sizeof(struct tcphdr));
