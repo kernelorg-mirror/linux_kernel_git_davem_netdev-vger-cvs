@@ -202,23 +202,47 @@ int prom_v0_probe_memory (void)
 unsigned long
 probe_memory(void)
 {
-  switch(romvec->pv_romvers)
-    {
-    case 0:
-      return prom_v0_probe_memory();
-      break;
-    case 2:
-      return prom_v2_probe_memory();
-      break;
-    case 3:
-      return prom_v3_probe_memory();
-      break;
-    default:
-      printk("unknown prom version %d.\n", romvec->pv_romvers);
-      prom_halt();
-    }
+	unsigned long lowest, tmpaddr, tmpsize;
+	int i, mitr, swapi;
+	int total = 0;
 
-  return 0;
+	switch(romvec->pv_romvers)
+	{
+	case 0:
+		total = prom_v0_probe_memory();
+		break;
+	case 2:
+		total = prom_v2_probe_memory();
+		break;
+	case 3:
+		total = prom_v3_probe_memory();
+		break;
+	default:
+		printk("unknown prom version %d.\n", romvec->pv_romvers);
+		prom_halt();
+	}
+	
+	/* Sort the banks for sanity of paging_init(). */
+	swapi=0;
+	for(i=0; sp_banks[i+1].num_bytes != 0; i++) {
+		lowest = sp_banks[i].base_addr;
+		for(mitr = i+1; sp_banks[mitr].num_bytes != 0; mitr++)
+			if(sp_banks[mitr].base_addr < lowest) {
+				lowest = sp_banks[mitr].base_addr;
+				swapi = mitr;
+			}
+		tmpaddr = sp_banks[swapi].base_addr;
+		tmpsize = sp_banks[swapi].num_bytes;
+		for(mitr = swapi; mitr > i; mitr--) {
+			sp_banks[mitr].base_addr = sp_banks[mitr-1].base_addr;
+			sp_banks[mitr].num_bytes = sp_banks[mitr-1].num_bytes;
+		}
+		/* Insert the new ordered entry */
+		sp_banks[i].base_addr = tmpaddr;
+		sp_banks[i].num_bytes = tmpsize;
+	}
+
+	return total;
 }
 
 asmlinkage void sparc_txtmem_error(int type, unsigned long sync_err_reg,
