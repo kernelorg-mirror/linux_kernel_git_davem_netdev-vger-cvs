@@ -1,4 +1,4 @@
-/* $Id: srmmu.c,v 1.107 1996-11-24 17:11:24 ecd Exp $
+/* $Id: srmmu.c,v 1.108 1996-11-27 23:52:43 davem Exp $
  * srmmu.c:  SRMMU specific routines for memory management.
  *
  * Copyright (C) 1995 David S. Miller  (davem@caip.rutgers.edu)
@@ -736,11 +736,14 @@ static void srmmu_set_pte_cacheable(pte_t *ptep, pte_t pteval)
 
 static void srmmu_set_pte_nocache_hyper(pte_t *ptep, pte_t pteval)
 {
+	volatile unsigned long clear;
 	unsigned long flags;
 
 	save_and_cli(flags);
 	srmmu_set_entry(ptep, pte_val(pteval));
-	hyper_flush_cache_page(((unsigned long)ptep) & PAGE_MASK);
+	if(srmmu_hwprobe(((unsigned long)ptep)&PAGE_MASK))
+		hyper_flush_cache_page(((unsigned long)ptep) & PAGE_MASK);
+	clear = srmmu_get_fstatus();
 	restore_flags(flags);
 }
 
@@ -794,6 +797,8 @@ static void srmmu_quick_kernel_fault(unsigned long address)
 	       smp_processor_id(), address);
 	while (1) ;
 #else
+	extern void die_if_kernel(char *str, struct pt_regs *regs);
+
 	printk("Kernel faults at addr=0x%08lx\n", address);
 	printk("PTE=%08lx\n", srmmu_hwprobe((address & PAGE_MASK)));
 	die_if_kernel("SRMMU bolixed...", current->tss.kregs);
@@ -1817,6 +1822,34 @@ static void hypersparc_flush_cache_page_to_uncache(unsigned long page)
 	if(srmmu_hwprobe(page))
 		hyper_flush_cache_page(page);
 	clear = srmmu_get_fstatus();
+}
+
+static unsigned long hypersparc_getpage(void)
+{
+	volatile unsigned long clear;
+	unsigned long page = get_free_page(GFP_KERNEL);
+	unsigned long flags;
+
+	save_and_cli(flags);
+	if(srmmu_hwprobe(page))
+		hyper_flush_cache_page(page);
+	clear = srmmu_get_fstatus();
+	restore_flags(flags);
+
+	return page;
+}
+
+static void hypersparc_pgd_flush(pgd_t *pgdp)
+{
+	volatile unsigned long clear;
+	unsigned long page = ((unsigned long) pgdp) & PAGE_MASK;
+	unsigned long flags;
+
+	save_and_cli(flags);
+	if(srmmu_hwprobe(page))
+		hyper_flush_cache_page(page);
+	clear = srmmu_get_fstatus();
+	restore_flags(flags);
 }
 
 static void hypersparc_flush_tlb_all(void)
@@ -2942,6 +2975,7 @@ __initfunc(static void init_hypersparc(void))
 	init_vac_layout();
 
 	set_pte = srmmu_set_pte_nocache_hyper;
+	mmu_getpage = hypersparc_getpage;
 	flush_cache_all = hypersparc_flush_cache_all;
 	flush_cache_mm = hypersparc_flush_cache_mm;
 	flush_cache_range = hypersparc_flush_cache_range;
@@ -2957,6 +2991,7 @@ __initfunc(static void init_hypersparc(void))
 	flush_page_for_dma = hypersparc_flush_page_for_dma;
 	flush_cache_page_to_uncache = hypersparc_flush_cache_page_to_uncache;
 	flush_tlb_page_for_cbit = hypersparc_flush_tlb_page_for_cbit;
+	pgd_flush = hypersparc_pgd_flush;
 
 	ctxd_set = hypersparc_ctxd_set;
 	switch_to_context = hypersparc_switch_to_context;
