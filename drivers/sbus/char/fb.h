@@ -1,4 +1,4 @@
-/* $Id: fb.h,v 1.16 1996-10-12 12:37:53 davem Exp $
+/* $Id: fb.h,v 1.17 1996-10-27 22:35:08 ecd Exp $
  * fb.h: contains the definitions of the structures that various sun
  *       frame buffer can use to do console driver stuff.
  *
@@ -13,7 +13,6 @@
 #ifndef __SPARC_FB_H_
 #define __SPARC_FB_H_
 
-#include <linux/config.h>
 #include <linux/proc_fs.h>
 
 #define FRAME_BUFFERS    8

@@ -1,10 +1,9 @@
-/* $Id: leo.c,v 1.5 1996-10-27 08:43:10 davem Exp $
+/* $Id: leo.c,v 1.6 1996-10-27 22:35:12 ecd Exp $
  * leo.c: SUNW,leo 24/8bit frame buffer driver
  *
  * Copyright (C) 1996 Jakub Jelinek (jj@sunsite.mff.cuni.cz)
  */
  
-#include <linux/config.h>
 #include <linux/kd.h>
 #include <linux/tty.h>
 #include <linux/malloc.h>

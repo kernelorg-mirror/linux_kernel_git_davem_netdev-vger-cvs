@@ -1,11 +1,11 @@
-/* $Id: tcx.c,v 1.5 1996-10-02 21:31:23 davem Exp $
+/* $Id: tcx.c,v 1.6 1996-10-27 22:35:10 ecd Exp $
  * tcx.c: SUNW,tcx 24/8bit frame buffer driver
  *
  * Copyright (C) 1996 Jakub Jelinek (jj@sunsite.mff.cuni.cz)
  * Copyright (C) 1996 Miguel de Icaza (miguel@nuclecu.unam.mx)
  * Copyright (C) 1996 Eddie C. Dost (ecd@skynet.be)
  */
-#include <linux/config.h>
+
 #include <linux/kd.h>
 #include <linux/tty.h>
 #include <linux/malloc.h>
