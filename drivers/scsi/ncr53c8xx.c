@@ -5758,8 +5758,14 @@ void ncr_complete (ncb_p np, ccb_p cp)
 		**  Announce changes to the generic driver.
 		*/
 		if (tp->numtags) {
+			/*
+			 * Decrease tp->maxtags (ecd, 980110)
+			 */
+			tp->maxtags = tp->numtags - 1;
+
 			PRINT_ADDR(cmd);
-			printf("QUEUE FULL! suspending tagged command queueing\n");
+			printf("QUEUE FULL! suspending tagged command queueing (setting maxtags to %d)\n", tp->maxtags);
+
 			tp->numtags	= 0;
 			tp->num_good	= 0;
 			if (lp) {
@@ -9340,14 +9346,16 @@ static int ncr53c8xx_pci_init(Scsi_Host_Template *tpnt,
 	irq = dev->irq;
 
 	if (!(command & PCI_COMMAND_MASTER)) {
-		printk("ncr53c8xx: setting PCI_COMMAND_MASTER bit (fixup)\n");
+		if (initverbose)
+			printk("ncr53c8xx: setting PCI_COMMAND_MASTER bit (fixup)\n");
 		command |= PCI_COMMAND_MASTER;
 		pcibios_write_config_word(bus, device_fn, PCI_COMMAND, command);
 		pcibios_read_config_word(bus, device_fn, PCI_COMMAND, &command);
 	}
 
 	if ((chip->features & FE_WRIE) && !(command & PCI_COMMAND_INVALIDATE)) {
-		printk("ncr53c8xx: setting PCI_COMMAND_INVALIDATE bit (fixup)\n");
+		if (initverbose)
+			printk("ncr53c8xx: setting PCI_COMMAND_INVALIDATE bit (fixup)\n");
 		command |= PCI_COMMAND_INVALIDATE;
 		pcibios_write_config_word(bus, device_fn, PCI_COMMAND, command);
 		pcibios_read_config_word(bus, device_fn, PCI_COMMAND, &command);
@@ -9355,7 +9363,8 @@ static int ncr53c8xx_pci_init(Scsi_Host_Template *tpnt,
 
 	if ((chip->features & FE_CLSE) && !cache_line_size) {
 		cache_line_size = 16;
-		printk("ncr53c8xx: setting PCI_CACHE_LINE_SIZE to %d (fixup)\n", cache_line_size);
+		if (initverbose)
+			printk("ncr53c8xx: setting PCI_CACHE_LINE_SIZE to %d (fixup)\n", cache_line_size);
 		pcibios_write_config_byte(bus, device_fn,
 					  PCI_CACHE_LINE_SIZE, cache_line_size);
 		pcibios_read_config_byte(bus, device_fn,
@@ -9363,8 +9372,9 @@ static int ncr53c8xx_pci_init(Scsi_Host_Template *tpnt,
 	}
 
 	if (!latency_timer) {
-		latency_timer = (1 << chip->burst_max) + 6 + 10;
-		printk("ncr53c8xx: setting PCI_LATENCY_TIMER to %d bus clocks (fixup)\n", latency_timer);
+		latency_timer = 248;
+		if (initverbose)
+			printk("ncr53c8xx: setting PCI_LATENCY_TIMER to %d bus clocks (fixup)\n", latency_timer);
 		pcibios_write_config_byte(bus, device_fn,
 					  PCI_LATENCY_TIMER, latency_timer);
 		pcibios_read_config_byte(bus, device_fn,
