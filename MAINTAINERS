@@ -931,6 +931,8 @@ P:	Andi Kleen
 M:	ak@muc.de
 P:	Alexey Kuznetsov
 M:	kuznet@ms2.inr.ac.ru
+P:	Pekka Savola (ipv6)
+M:	pekkas@netcore.fi
 L:	netdev@oss.sgi.com
 S:	Maintained
 
