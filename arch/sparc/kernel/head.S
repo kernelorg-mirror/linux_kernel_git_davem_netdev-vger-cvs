@@ -641,7 +641,7 @@ sun4c_continue_boot:
 		st	%g4, [%o0 + %lo( C_LABEL(cputyp) )]
 
 		/* Initialize the umask value for init_task just in case. */
-		set	C_LABEL(init_task), %g2
+		LOAD_CURRENT(g2)
 		st	%g0, [%g2 + THREAD_UMASK]
 
 		/* Turn on Supervisor, EnableFloating, and all the PIL bits.
