@@ -77,12 +77,16 @@ asmlinkage void do_sigreturn(struct pt_regs *regs)
 	struct sigcontext_struct *scptr =
 		(struct sigcontext_struct *) regs->u_regs[UREG_I0];
 
+	/* Make the stack consistant. */
+	flush_user_windows();
+
 	/* Check sanity of the user arg. */
 	if(verify_area(VERIFY_READ, scptr, sizeof(struct sigcontext_struct)) ||
-	   (((unsigned long) scptr)) & 0x3 ||
-	   ((scptr->sigc_pc | scptr->sigc_npc) & 3))
+	   ((((unsigned long) scptr)) & 0x3))
 		do_exit(SIGSEGV);
-	flush_user_windows();
+
+	if((scptr->sigc_pc | scptr->sigc_npc) & 3)
+		return; /* Nice try. */
 
 	current->blocked = scptr->sigc_mask & _BLOCKABLE;
 	current->tss.sstk_info.cur_status = (scptr->sigc_onstack & 0x1);
@@ -94,7 +98,7 @@ asmlinkage void do_sigreturn(struct pt_regs *regs)
 
 	/* User can only change condition codes in %psr. */
 	regs->psr &= (~PSR_ICC);
-	regs->psr = (scptr->sigc_psr & PSR_ICC);
+	regs->psr |= (scptr->sigc_psr & PSR_ICC);
 	if((scptr->sigc_oswins + current->tss.w_saved) > nwindows)
 		/* No way... */
 		current->tss.w_saved = 0;
@@ -160,7 +164,7 @@ struct do_the_nasty {
 	struct sigcontext_struct sig_context;
 };
 
-/* #define SPARCSIG_TRACE */
+#define SPARCSIG_TRACE
 
 static inline void
 setup_frame(struct sigaction *sa, struct sigcontext_struct **fp,
@@ -250,7 +254,7 @@ setup_frame(struct sigaction *sa, struct sigcontext_struct **fp,
  * stack-frames in one go after that.
  */
 
-/* #define DEBUG_SIGNALS */
+#define DEBUG_SIGNALS
 
 asmlinkage int do_signal(unsigned long oldmask, struct pt_regs * regs)
 {
