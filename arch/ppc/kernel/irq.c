@@ -906,6 +906,7 @@ __initfunc(void init_IRQ(void))
 	int i;
 	struct device_node *irqctrler;
 	unsigned long addr;
+	struct device_node *np;
 
 #ifndef CONFIG_8xx
 	switch (_machine)
@@ -939,12 +940,15 @@ __initfunc(void init_IRQ(void))
 		mask_and_ack_irq = chrp_mask_and_ack_irq;
 		mask_irq = chrp_mask_irq;
 		unmask_irq = chrp_unmask_irq;
-		if ( !strncmp("MOT",
-		      get_property(find_path_device("/"), "model", NULL),3) )
-			chrp_int_ack_special = (volatile unsigned char *)0xfef00000;
+		
+		if ( !(np = find_devices("pci") ) )
+			printk("Cannot find pci to get ack address\n");
 		else
+		{
 			chrp_int_ack_special = (volatile unsigned char *)
-				ioremap(GG2_INT_ACK_SPECIAL, 1);
+			   (*(unsigned long *)get_property(np,
+					"8259-interrupt-acknowledge", NULL));
+		}
 		openpic_init(1);
 		i8259_init();
 		cached_irq_mask[0] = cached_irq_mask[1] = ~0UL;
