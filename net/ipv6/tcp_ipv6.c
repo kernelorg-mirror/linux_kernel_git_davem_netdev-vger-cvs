@@ -5,7 +5,7 @@
  *	Authors:
  *	Pedro Roque		<roque@di.fc.ul.pt>	
  *
- *	$Id: tcp_ipv6.c,v 1.74 1998-04-03 09:50:01 freitag Exp $
+ *	$Id: tcp_ipv6.c,v 1.75 1998-04-04 14:17:07 freitag Exp $
  *
  *	Based on: 
  *	linux/net/ipv4/tcp.c
@@ -41,6 +41,8 @@
 #include <net/ip6_route.h>
 
 #include <asm/uaccess.h>
+
+extern int sysctl_max_syn_backlog;
 
 static void	tcp_v6_send_reset(struct sk_buff *skb);
 static void	tcp_v6_send_check(struct sock *sk, struct tcphdr *th, int len, 
@@ -638,6 +640,11 @@ void tcp_v6_err(struct sk_buff *skb, int type, int code, unsigned char *header, 
 		if (req->sk) {
 			sk = req->sk; /* report error in accept */
 		} else {
+#ifdef TCP_NEW_LISTEN
+			tp->syn_backlog--;
+#else
+			sk->ack_backlog--;
+#endif			
 			tcp_synq_unlink(tp, req, prev);
 			req->class->destructor(req);
 			tcp_openreq_free(req);
@@ -717,6 +724,14 @@ static struct or_calltable or_ipv6 = {
 	tcp_v6_send_reset
 };
 
+#ifdef TCP_NEW_LISTEN
+#define BACKLOG(sk) ((sk)->tp_pinfo.af_tcp.syn_backlog) /* lvalue! */
+#define BACKLOGMAX(sk) sysctl_max_syn_backlog
+#else
+#define BACKLOG(sk) ((sk)->ack_backlog)
+#define BACKLOGMAX(sk) ((sk)->max_ack_backlog)
+#endif
+
 /* FIXME: this is substantially similar to the ipv4 code.
  * Can some kind of merge be done? -- erics
  */
@@ -742,9 +757,9 @@ static int tcp_v6_conn_request(struct sock *sk, struct sk_buff *skb, void *ptr,
 	/*
 	 *	There are no SYN attacks on IPv6, yet...
 	 */
-	if (sk->ack_backlog >= sk->max_ack_backlog) {
+	if (BACKLOG(sk) >= BACKLOGMAX(sk)) {
 		printk(KERN_DEBUG "droping syn ack:%d max:%d\n",
-		       sk->ack_backlog, sk->max_ack_backlog);
+		       BACKLOG(sk), BACKLOGMAX(sk));
 		goto drop;		
 	}
 
@@ -753,7 +768,7 @@ static int tcp_v6_conn_request(struct sock *sk, struct sk_buff *skb, void *ptr,
 		goto drop;
 	}
 
-	sk->ack_backlog++;
+	BACKLOG(sk)++;
 
 	req->rcv_wnd = 0;		/* So that tcp_send_synack() knows! */
 
@@ -820,7 +835,7 @@ static struct sock * tcp_v6_syn_recv_sock(struct sock *sk, struct sk_buff *skb,
 	struct tcp_opt *newtp;
 	struct sock *newsk;
 	int mss;
-
+      
 	if (skb->protocol == __constant_htons(ETH_P_IP)) {
 		/*
 		 *	v6 mapped
@@ -848,6 +863,11 @@ static struct sock * tcp_v6_syn_recv_sock(struct sock *sk, struct sk_buff *skb,
 	}
 
 
+#ifdef TCP_NEW_LISTEN
+	if (sk->ack_backlog > sk->max_ack_backlog)
+		return NULL; 
+#endif
+
 	if (dst == NULL) {
 		/*
 		 *	options / mss / route cache
@@ -866,6 +886,10 @@ static struct sock * tcp_v6_syn_recv_sock(struct sock *sk, struct sk_buff *skb,
 	if (dst->error || dst->pmtu < 576)
 		goto out;
 	
+#ifdef TCP_NEW_LISTEN
+	sk->tp_pinfo.af_tcp.syn_backlog--;
+	sk->ack_backlog++;
+#endif
 
 	mss = dst->pmtu - sizeof(struct ipv6hdr);
 #if 0
@@ -1005,6 +1029,11 @@ static void tcp_v6_rst_req(struct sock *sk, struct sk_buff *skb)
 	if (before(TCP_SKB_CB(skb)->seq, req->snt_isn) ||
 	    after(TCP_SKB_CB(skb)->seq, req->snt_isn+1))
 		return;
+#ifdef NEW_LISTEN
+	(req->sk ? sk->ack_backlog : tp->syn_backlog)--;
+#else
+	sk->ack_backlog--;
+#endif
 	tcp_synq_unlink(tp, req, prev);
 	req->class->destructor(req);
 	tcp_openreq_free(req); 
