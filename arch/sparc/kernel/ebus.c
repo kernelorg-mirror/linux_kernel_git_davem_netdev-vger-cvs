@@ -1,4 +1,4 @@
-/* $Id: ebus.c,v 1.7 1999-10-25 01:48:47 zaitcev Exp $
+/* $Id: ebus.c,v 1.8 1999-11-27 22:40:38 zaitcev Exp $
  * ebus.c: PCI to EBus bridge device.
  *
  * Copyright (C) 1997  Eddie C. Dost  (ecd@skynet.be)
@@ -24,7 +24,7 @@
 
 #undef PROM_DEBUG
 
-#ifdef 0	/* separate from PROM_DEBUG for the sake of PROLL */
+#if 0	/* separate from PROM_DEBUG for the sake of PROLL */
 #define dprintk prom_printf
 #else
 #define dprintk printk
