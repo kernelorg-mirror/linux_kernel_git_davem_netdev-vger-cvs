@@ -1,5 +1,5 @@
 /*
- *  $Id: init.c,v 1.92 1998/05/04 00:41:35 cort Exp $
+ *  $Id: init.c,v 1.93 1998/05/04 00:45:22 cort Exp $
  *
  *  PowerPC version 
  *    Copyright (C) 1995-1996 Gary Thomas (gdt@linuxppc.org)
@@ -442,11 +442,8 @@ local_flush_tlb_mm(struct mm_struct *mm)
 {
 #ifndef CONFIG_8xx
 	mm->context = NO_CONTEXT;
-	if (mm == current->mm) {
-		get_mmu_context(current);
-		/* done by get_mmu_context() now -- Cort */
-		/*set_context(current->mm->context);*/
-	}
+	if (mm == current->mm)
+		activate_context(current);
 #else
 	asm volatile ("tlbia" : : );
 #endif

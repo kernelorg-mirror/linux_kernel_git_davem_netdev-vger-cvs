@@ -1,4 +1,4 @@
-/* $Id: mmu_context.h,v 1.23 1998-04-28 15:36:58 jj Exp $ */
+/* $Id: mmu_context.h,v 1.24 1998-05-06 02:07:54 paulus Exp $ */
 #ifndef __SPARC64_MMU_CONTEXT_H
 #define __SPARC64_MMU_CONTEXT_H
 
@@ -72,6 +72,12 @@ extern __inline__ void get_mmu_context(struct task_struct *tsk)
 	  : "r" (paddr), "i" (PSTATE_MG|PSTATE_IE)
 	  : "o4");
 }
+
+/*
+ * After we have set current->mm to a new value, this activates
+ * the context for the new mm so we see the new mappings.
+ */
+#define activate_context(tsk)	get_mmu_context(tsk)
 
 #endif /* !(__ASSEMBLY__) */
 
