@@ -1,4 +1,4 @@
-/*  $Id: setup.c,v 1.90 1998-02-18 15:23:23 mj Exp $
+/*  $Id: setup.c,v 1.91 1998-02-20 18:07:28 jj Exp $
  *  linux/arch/sparc/kernel/setup.c
  *
  *  Copyright (C) 1995  David S. Miller (davem@caip.rutgers.edu)
@@ -123,7 +123,7 @@ unsigned int boot_flags;
 extern char *console_fb_path;
 static int console_fb = 0;
 #endif
-static unsigned long memory_size = 0;
+static unsigned long memory_size __initdata = 0;
 
 void kernel_enter_debugger(void)
 {
@@ -256,7 +256,7 @@ extern void sun4c_probe_vac(void);
 extern char cputypval;
 extern unsigned long start, end;
 extern void panic_setup(char *, int *);
-extern unsigned long srmmu_endmem_fixup(unsigned long);
+extern void srmmu_end_memory(unsigned long, unsigned long *);
 extern unsigned long sun_serial_setup(unsigned long);
 
 extern unsigned short root_flags;
@@ -377,41 +377,12 @@ __initfunc(void setup_arch(char **cmdline_p,
 				}
 			}
 		}
-	} else {
-		unsigned int sum = 0;
-
-		for(i = 0; sp_banks[i].num_bytes != 0; i++) {
-			sum += sp_banks[i].num_bytes;
-			if (memory_size) {
-				if (sum > memory_size) {
-					sp_banks[i].num_bytes -=
-							(sum - memory_size);
-					sum = memory_size;
-					sp_banks[++i].base_addr = 0xdeadbeef;
-					sp_banks[i].num_bytes = 0;
-					break;
-				}
-			}
-		}
-		end_of_phys_memory = sum;
-	}
+		*memory_end_p = (end_of_phys_memory + KERNBASE);
+	} else
+		srmmu_end_memory(memory_size, memory_end_p);
 
 	prom_setsync(prom_sync_me);
 
-	*memory_end_p = (end_of_phys_memory + KERNBASE);
-	if((sparc_cpu_model == sun4c) ||
-	   (sparc_cpu_model == sun4))
-		goto not_relevant;
-	if(end_of_phys_memory >= 0x0d000000) {
-		*memory_end_p = 0xfd000000;
-	} else {
-		if((sparc_cpu_model == sun4m) ||
-		   (sparc_cpu_model == sun4d) ||
-		   (sparc_cpu_model == ap1000))
-			*memory_end_p = srmmu_endmem_fixup(*memory_end_p);
-	}
-not_relevant:
-		
 #ifdef CONFIG_SUN_SERIAL
 	*memory_start_p = sun_serial_setup(*memory_start_p); /* set this up ASAP */
 #endif

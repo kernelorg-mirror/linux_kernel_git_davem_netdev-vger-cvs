@@ -1,4 +1,4 @@
-/* $Id: sun4.c,v 1.1 1998-01-30 10:58:52 jj Exp $
+/* $Id: sun4.c,v 1.2 1998-02-20 18:07:48 jj Exp $
  * sun4.c: This file is a bunch of dummies for sun4 compiles, 
  *         so that it does not need srmmu and avoid ifdefs.
  *
@@ -42,7 +42,7 @@ void srmmu_unmapioaddr(unsigned long virt_addr)
 {
 }
 
-unsigned long srmmu_endmem_fixup(unsigned long mem_end_now)
+__initfunc(void srmmu_end_memory(unsigned long memory_size, unsigned long *mem_end_p))
 {
 	return 0;
 }

@@ -1,4 +1,4 @@
-/* $Id: srmmu.c,v 1.165 1998-02-19 10:25:18 jj Exp $
+/* $Id: srmmu.c,v 1.166 1998-02-20 18:07:36 jj Exp $
  * srmmu.c:  SRMMU specific routines for memory management.
  *
  * Copyright (C) 1995 David S. Miller  (davem@caip.rutgers.edu)
@@ -41,6 +41,9 @@
 #include <asm/turbosparc.h>
 
 #include <asm/btfixup.h>
+
+/* #define DEBUG_MAP_KERNEL */
+/* #define PAGESKIP_DEBUG */
 
 enum mbus_module srmmu_modtype;
 unsigned int hwbug_bitmask;
@@ -124,10 +127,7 @@ static inline unsigned long srmmu_v2p(unsigned long vaddr)
 {
 	unsigned long off = srmmu_v2p_hash[srmmu_ahashfn(vaddr)];
 	
-	if (off != 0xffffffffUL)
-		return (vaddr + off);
-	else
-		return 0xffffffffUL;
+	return (vaddr + off);
 }
 
 static inline unsigned long srmmu_p2v(unsigned long paddr)
@@ -174,6 +174,18 @@ static inline unsigned long srmmu_c_p2v(unsigned long paddr)
 #endif
 }
 
+/* On boxes where there is no lots_of_ram, KERNBASE is mapped to PA<0> and highest
+   PA is below 0x0d000000, we can optimize even more :) */
+static inline unsigned long srmmu_s_v2p(unsigned long vaddr)
+{
+	return vaddr - PAGE_OFFSET;
+}
+
+static inline unsigned long srmmu_s_p2v(unsigned long paddr)
+{
+	return paddr + PAGE_OFFSET;
+}
+
 /* In general all page table modifications should use the V8 atomic
  * swap instruction.  This insures the mmu and the cpu are in sync
  * with respect to ref/mod bits in the page tables.
@@ -187,9 +199,15 @@ static inline unsigned long srmmu_swap(unsigned long *addr, unsigned long value)
 /* Functions really use this, not srmmu_swap directly. */
 #define srmmu_set_entry(ptr, newentry) srmmu_swap((unsigned long *) (ptr), (newentry))
 
+#ifdef PAGESKIP_DEBUG
+#define PGSKIP_DEBUG(from,to) prom_printf("PG_skip %ld->%ld\n", (long)(from), (long)(to)); printk("PG_skip %ld->%ld\n", (long)(from), (long)(to))
+#else
+#define PGSKIP_DEBUG(from,to) do { } while (0)
+#endif
+
 __initfunc(void srmmu_frob_mem_map(unsigned long start_mem))
 {
-	unsigned long bank_start, bank_end;
+	unsigned long bank_start, bank_end = 0;
 	unsigned long addr;
 	int i;
 
@@ -200,6 +218,18 @@ __initfunc(void srmmu_frob_mem_map(unsigned long start_mem))
 	start_mem = PAGE_ALIGN(start_mem);
 	for(i = 0; srmmu_map[i].size; i++) {
 		bank_start = srmmu_map[i].vbase;
+		
+		if (i && bank_start - bank_end > 2 * PAGE_SIZE) {
+			mem_map[MAP_NR(bank_end)].flags |= (1<<PG_skip);
+			mem_map[MAP_NR(bank_end)].next_hash = mem_map + MAP_NR(bank_start);
+			PGSKIP_DEBUG(MAP_NR(bank_end), MAP_NR(bank_start));
+			if (bank_end > KERNBASE && bank_start < KERNBASE) {
+				mem_map[0].flags |= (1<<PG_skip);
+				mem_map[0].next_hash = mem_map + MAP_NR(bank_start);
+				PGSKIP_DEBUG(0, MAP_NR(bank_start));
+			}
+		}
+		
 		bank_end = bank_start + srmmu_map[i].size;
 		while(bank_start < bank_end) {
 			if((bank_start >= KERNBASE) &&
@@ -210,7 +240,26 @@ __initfunc(void srmmu_frob_mem_map(unsigned long start_mem))
 			mem_map[MAP_NR(bank_start)].flags &= ~(1<<PG_reserved);
 			bank_start += PAGE_SIZE;
 		}
+		
+		if (bank_end == 0xfd000000)
+			bank_end = PAGE_OFFSET;
 	}
+	
+	if (bank_end < KERNBASE) {
+		mem_map[MAP_NR(bank_end)].flags |= (1<<PG_skip);
+		mem_map[MAP_NR(bank_end)].next_hash = mem_map + MAP_NR(KERNBASE);
+		PGSKIP_DEBUG(MAP_NR(bank_end), MAP_NR(KERNBASE));
+	} else if (MAP_NR(bank_end) < max_mapnr) {
+		mem_map[MAP_NR(bank_end)].flags |= (1<<PG_skip);
+		if (mem_map[0].flags & (1 << PG_skip)) {
+			mem_map[MAP_NR(bank_end)].next_hash = mem_map[0].next_hash;
+			PGSKIP_DEBUG(MAP_NR(bank_end), mem_map[0].next_hash - mem_map);
+		} else {
+			mem_map[MAP_NR(bank_end)].next_hash = mem_map;
+			PGSKIP_DEBUG(MAP_NR(bank_end), 0);
+		}
+	}
+	
 	if (sparc_cpu_model == sun4d) {
 		for (addr = PAGE_OFFSET; MAP_NR(addr) < max_mapnr; addr += PAGE_SIZE)
 			if (addr < sun4d_dma_vbase || addr >= sun4d_dma_vbase + sun4d_dma_size)
@@ -241,6 +290,15 @@ static unsigned long srmmu_c_pmd_page(pmd_t pmd)
 
 static unsigned long srmmu_c_pte_page(pte_t pte)
 { return srmmu_device_memory(pte_val(pte))?~0:srmmu_c_p2v((pte_val(pte) & SRMMU_PTE_PMASK) << 4); }
+
+static unsigned long srmmu_s_pgd_page(pgd_t pgd)
+{ return srmmu_device_memory(pgd_val(pgd))?~0:srmmu_s_p2v((pgd_val(pgd) & SRMMU_PTD_PMASK) << 4); }
+
+static unsigned long srmmu_s_pmd_page(pmd_t pmd)
+{ return srmmu_device_memory(pmd_val(pmd))?~0:srmmu_s_p2v((pmd_val(pmd) & SRMMU_PTD_PMASK) << 4); }
+
+static unsigned long srmmu_s_pte_page(pte_t pte)
+{ return srmmu_device_memory(pte_val(pte))?~0:srmmu_s_p2v((pte_val(pte) & SRMMU_PTE_PMASK) << 4); }
 
 static inline int srmmu_pte_none(pte_t pte)
 { return !(pte_val(pte) & 0xFFFFFFF); }
@@ -291,6 +349,9 @@ static pte_t srmmu_mk_pte(unsigned long page, pgprot_t pgprot)
 static pte_t srmmu_c_mk_pte(unsigned long page, pgprot_t pgprot)
 { return __pte(((srmmu_c_v2p(page)) >> 4) | pgprot_val(pgprot)); }
 
+static pte_t srmmu_s_mk_pte(unsigned long page, pgprot_t pgprot)
+{ return __pte(((srmmu_s_v2p(page)) >> 4) | pgprot_val(pgprot)); }
+
 static pte_t srmmu_mk_pte_phys(unsigned long page, pgprot_t pgprot)
 { return __pte(((page) >> 4) | pgprot_val(pgprot)); }
 
@@ -329,6 +390,21 @@ static void srmmu_c_pmd_set(pmd_t * pmdp, pte_t * ptep)
 	set_pte((pte_t *)pmdp, (SRMMU_ET_PTD | (srmmu_c_v2p((unsigned long) ptep) >> 4)));
 }
 
+static void srmmu_s_ctxd_set(ctxd_t *ctxp, pgd_t *pgdp)
+{ 
+	set_pte((pte_t *)ctxp, (SRMMU_ET_PTD | (srmmu_s_v2p((unsigned long) pgdp) >> 4)));
+}
+
+static void srmmu_s_pgd_set(pgd_t * pgdp, pmd_t * pmdp)
+{
+	set_pte((pte_t *)pgdp, (SRMMU_ET_PTD | (srmmu_s_v2p((unsigned long) pmdp) >> 4)));
+}
+
+static void srmmu_s_pmd_set(pmd_t * pmdp, pte_t * ptep)
+{
+	set_pte((pte_t *)pmdp, (SRMMU_ET_PTD | (srmmu_s_v2p((unsigned long) ptep) >> 4)));
+}
+
 static inline pte_t srmmu_pte_modify(pte_t pte, pgprot_t newprot)
 {
 	return __pte((pte_val(pte) & SRMMU_CHG_MASK) | pgprot_val(newprot));
@@ -352,16 +428,24 @@ static inline pte_t *srmmu_pte_offset(pmd_t * dir, unsigned long address)
 	return (pte_t *) srmmu_pmd_page(*dir) + ((address >> PAGE_SHIFT) & (SRMMU_PTRS_PER_PTE - 1));
 }
 
-/* Find an entry in the second-level page table.. */
 static inline pmd_t *srmmu_c_pmd_offset(pgd_t * dir, unsigned long address)
 {
 	return (pmd_t *) srmmu_c_pgd_page(*dir) + ((address >> SRMMU_PMD_SHIFT) & (SRMMU_PTRS_PER_PMD - 1));
 }
 
-/* Find an entry in the third-level page table.. */ 
 static inline pte_t *srmmu_c_pte_offset(pmd_t * dir, unsigned long address)
 {
 	return (pte_t *) srmmu_c_pmd_page(*dir) + ((address >> PAGE_SHIFT) & (SRMMU_PTRS_PER_PTE - 1));
+}
+
+static inline pmd_t *srmmu_s_pmd_offset(pgd_t * dir, unsigned long address)
+{
+	return (pmd_t *) srmmu_s_pgd_page(*dir) + ((address >> SRMMU_PMD_SHIFT) & (SRMMU_PTRS_PER_PMD - 1));
+}
+
+static inline pte_t *srmmu_s_pte_offset(pmd_t * dir, unsigned long address)
+{
+	return (pte_t *) srmmu_s_pmd_page(*dir) + ((address >> PAGE_SHIFT) & (SRMMU_PTRS_PER_PTE - 1));
 }
 
 /* This must update the context table entry for this process. */
@@ -1184,9 +1268,8 @@ extern void viking_flush_sig_insns(struct mm_struct *mm, unsigned long addr);
 extern void viking_flush_page(unsigned long page);
 extern void viking_mxcc_flush_page(unsigned long page);
 extern void viking_flush_chunk(unsigned long chunk);
-extern void viking_c_flush_page(unsigned long page);
-extern void viking_c_mxcc_flush_page(unsigned long page);
 extern void viking_c_flush_chunk(unsigned long chunk);
+extern void viking_s_flush_chunk(unsigned long chunk);
 extern void viking_mxcc_flush_chunk(unsigned long chunk);
 extern void viking_flush_tlb_all(void);
 extern void viking_flush_tlb_mm(struct mm_struct *mm);
@@ -1441,21 +1524,79 @@ __initfunc(void srmmu_inherit_prom_mappings(unsigned long start,unsigned long en
 	}
 }
 
-/* #define DEBUG_MAP_KERNEL */
-
 #ifdef DEBUG_MAP_KERNEL
 #define MKTRACE(foo) prom_printf foo
 #else
 #define MKTRACE(foo)
 #endif
 
-static int lots_of_ram = 0;
-static int large_pte_optimize = 1;
+static int lots_of_ram __initdata = 0;
+static int srmmu_low_pa __initdata = 0;
+static unsigned long end_of_phys_memory __initdata = 0;
+
+__initfunc(void srmmu_end_memory(unsigned long memory_size, unsigned long *end_mem_p))
+{
+	unsigned int sum = 0;
+	unsigned long last = 0xff000000;
+	long first, cur;
+	unsigned long pa;
+	unsigned long total = 0;
+	int i;
+
+	pa = srmmu_hwprobe(KERNBASE + PAGE_SIZE);
+	pa = (pa & SRMMU_PTE_PMASK) << 4;
+	if (!sp_banks[0].base_addr && pa == PAGE_SIZE) {
+		for(i = 0; sp_banks[i].num_bytes != 0; i++) {
+			if (sp_banks[i].base_addr + sp_banks[i].num_bytes > 0x0d000000)
+				break;
+		}
+		if (!sp_banks[i].num_bytes) {
+			srmmu_low_pa = 1;
+			end_of_phys_memory = SRMMU_PGDIR_ALIGN(sp_banks[i-1].base_addr + sp_banks[i-1].num_bytes);
+			*end_mem_p = KERNBASE + end_of_phys_memory;
+			if (sp_banks[0].num_bytes >= (6 * 1024 * 1024) || end_of_phys_memory <= 0x06000000) {
+				/* Make sure there will be enough memory for the whole mem_map (even if sparse) */
+				return;
+			}
+		}
+	}
+	for(i = 0; sp_banks[i].num_bytes != 0; i++) {
+		pa = sp_banks[i].base_addr;
+		first = (pa & (~SRMMU_PGDIR_MASK));
+		cur = (sp_banks[i].num_bytes + first - SRMMU_PGDIR_SIZE);
+		if (cur < 0) cur = 0;
+		if (!first || last != (pa & SRMMU_PGDIR_MASK))
+			total += SRMMU_PGDIR_SIZE;
+		sum += sp_banks[i].num_bytes;
+		if (memory_size) {
+			if (sum > memory_size) {
+				sp_banks[i].num_bytes -=
+					(sum - memory_size);
+				cur = (sp_banks[i].num_bytes + first - SRMMU_PGDIR_SIZE);
+				if (cur < 0) cur = 0;
+				total += SRMMU_PGDIR_ALIGN(cur);
+				sum = memory_size;
+				sp_banks[++i].base_addr = 0xdeadbeef;
+				sp_banks[i].num_bytes = 0;
+				break;
+			}
+		}
+		total += SRMMU_PGDIR_ALIGN(cur);
+		last = (sp_banks[i].num_bytes + sp_banks[i].num_bytes - 1) & SRMMU_PGDIR_MASK;
+	}
+	if (total <= 0x0d000000)
+		*end_mem_p = KERNBASE + total;
+	else {
+		*end_mem_p = 0xfd000000;
+		lots_of_ram = 1;
+	}
+	end_of_phys_memory = total;
+}
 
 #define KERNEL_PTE(page_shifted) ((page_shifted)|SRMMU_CACHE|SRMMU_PRIV|SRMMU_VALID)
 
 /* Create a third-level SRMMU 16MB page mapping. */
-static inline void do_large_mapping(unsigned long vaddr, unsigned long phys_base)
+__initfunc(static void do_large_mapping(unsigned long vaddr, unsigned long phys_base))
 {
 	pgd_t *pgdp = srmmu_pgd_offset(init_task.mm, vaddr);
 	unsigned long big_pte;
@@ -1463,47 +1604,6 @@ static inline void do_large_mapping(unsigned long vaddr, unsigned long phys_base
 	MKTRACE(("dlm[v<%08lx>-->p<%08lx>]", vaddr, phys_base));
 	big_pte = KERNEL_PTE(phys_base >> 4);
 	*pgdp = __pgd(big_pte);
-}
-
-/* Create second-level SRMMU 256K medium sized page mappings. */
-static inline void do_medium_mapping(unsigned long vaddr, unsigned long vend,
-				     unsigned long phys_base)
-{
-	pgd_t *pgdp;
-	pmd_t *pmdp;
-	unsigned long medium_pte;
-
-	MKTRACE(("dmm[v<%08lx,%08lx>-->p<%08lx>]", vaddr, vend, phys_base));
-	while(vaddr < vend) {
-		pgdp = srmmu_pgd_offset(init_task.mm, vaddr);
-		pmdp = srmmu_early_pmd_offset(pgdp, vaddr);
-		medium_pte = KERNEL_PTE(phys_base >> 4);
-		*pmdp = __pmd(medium_pte);
-		phys_base += SRMMU_PMD_SIZE;
-		vaddr += SRMMU_PMD_SIZE;
-	}
-}
-
-/* Create a normal set of SRMMU page mappings for the virtual range
- * START to END, using physical pages beginning at PHYS_BASE.
- */
-static inline void do_small_mapping(unsigned long start, unsigned long end,
-				     unsigned long phys_base)
-{
-	pgd_t *pgdp;
-	pmd_t *pmdp;
-	pte_t *ptep;
-
-	MKTRACE(("dsm[v<%08lx,%08lx>-->p<%08lx>]", start, end, phys_base));
-	while(start < end) {
-		pgdp = srmmu_pgd_offset(init_task.mm, start);
-		pmdp = srmmu_early_pmd_offset(pgdp, start);
-		ptep = srmmu_early_pte_offset(pmdp, start);
-
-		*ptep = __pte(KERNEL_PTE(phys_base >> 4));
-		phys_base += PAGE_SIZE;
-		start += PAGE_SIZE;
-	}
 }
 
 /* Look in the sp_bank for the given physical page, return the
@@ -1527,7 +1627,7 @@ static inline int find_in_spbanks(unsigned long phys_page)
  * array of char's, each member indicating if that spbank is mapped
  * yet or not.
  */
-static inline int find_free_spbank(char *taken_vector)
+__initfunc(static int find_free_spbank(char *taken_vector))
 {
 	int entry;
 
@@ -1537,78 +1637,28 @@ static inline int find_free_spbank(char *taken_vector)
 	return entry;
 }
 
-/* Same as above, but with a given bank size limit BLIMIT. */
-static inline int find_free_spbank_limited(char *taken_vector, unsigned long limit)
-{
-	int entry;
-
-	for(entry = 0; sp_banks[entry].num_bytes; entry++)
-		if(!taken_vector[entry] &&
-		   (sp_banks[entry].num_bytes < limit))
-			break;
-	return entry;
-}
+static unsigned long map_spbank_last_pa __initdata = 0xff000000;
 
 /* Map sp_bank entry SP_ENTRY, starting at virtual address VBASE.
- * This routine is expected to update the srmmu_map and try as
- * hard as possible to use 16MB level-one SRMMU pte's when at all
- * possible to get short termination and faster translations.
  */
-static inline unsigned long map_spbank(unsigned long vbase, int sp_entry)
+__initfunc(static unsigned long map_spbank(unsigned long vbase, int sp_entry))
 {
-	unsigned long pstart = sp_banks[sp_entry].base_addr;
-	unsigned long vstart = vbase;
-	unsigned long vend = vbase + sp_banks[sp_entry].num_bytes;
+	unsigned long pstart = (sp_banks[sp_entry].base_addr & SRMMU_PGDIR_MASK);
+	unsigned long vstart = (vbase & SRMMU_PGDIR_MASK);
+	unsigned long vend = SRMMU_PGDIR_ALIGN(vbase + sp_banks[sp_entry].num_bytes);
 	static int srmmu_bank = 0;
 
-	/* If physically not aligned on 16MB boundry, just shortcut
-	 * right here by mapping them with 4k normal pages, and bumping
-	 * the next virtual address to the next 16MB boundry.  You can
-	 * get this with various RAM configurations due to the way in
-	 * which the PROM carves out it's own chunks of memory.
-	 */
-	if(pstart & ~SRMMU_PGDIR_MASK) {
-		do_small_mapping(vstart, vend, pstart);
-		vstart = SRMMU_PGDIR_ALIGN(vend);
-		goto finish_up;
-	}
+	MKTRACE(("map_spbank %d[v<%08lx>p<%08lx>s<%08lx>]", sp_entry, vbase, sp_banks[sp_entry].base_addr, sp_banks[sp_entry].num_bytes));
+	MKTRACE(("map_spbank2 %d[p%08lx v%08lx-%08lx]", sp_entry, pstart, vstart, vend));
 	while(vstart < vend) {
-		unsigned long coverage, next_aligned;
-		if(vstart & ~SRMMU_PMD_MASK) {
-			next_aligned = SRMMU_PMD_ALIGN(vstart);
-			if(next_aligned <= vend) {
-				coverage = (next_aligned - vstart);
-				do_small_mapping(vstart, next_aligned, pstart);
-			} else {
-				coverage = (vend - vstart);
-				do_small_mapping(vstart, vend, pstart);
-			}
-		} else if(vstart & ~SRMMU_PGDIR_MASK) {
-			next_aligned = SRMMU_PGDIR_ALIGN(vstart);
-			if(next_aligned <= vend) {
-				coverage = (next_aligned - vstart);
-				do_medium_mapping(vstart, next_aligned, pstart);
-			} else {
-				coverage = (vend - vstart);
-				do_small_mapping(vstart, vend, pstart);
-			}
-		} else {
-			coverage = SRMMU_PGDIR_SIZE;
-			if(large_pte_optimize || ((vstart+coverage)<=vend)) {
-				do_large_mapping(vstart, pstart);
-			} else {
-				coverage = (vend - vstart);
-				do_small_mapping(vstart, vend, pstart);
-			}
-		}
-		vstart += coverage; pstart += coverage;
+		do_large_mapping(vstart, pstart);
+		vstart += SRMMU_PGDIR_SIZE; pstart += SRMMU_PGDIR_SIZE;
 	}
-finish_up:
 	srmmu_map[srmmu_bank].vbase = vbase;
 	srmmu_map[srmmu_bank].pbase = sp_banks[sp_entry].base_addr;
 	srmmu_map[srmmu_bank].size = sp_banks[sp_entry].num_bytes;
-	MKTRACE(("SRMMUBANK[v<%08lx>p<%08lx>s<%08lx>]", vbase, sp_banks[sp_entry].base_addr, sp_banks[sp_entry].num_bytes));
 	srmmu_bank++;
+	map_spbank_last_pa = pstart - SRMMU_PGDIR_SIZE;
 	return vstart;
 }
 
@@ -1623,10 +1673,10 @@ static inline void memprobe_error(char *msg)
  * is part of a full bank which is at least 4MB in size and begins at
  * 0xf0000000 (ie. KERNBASE).
  */
-__initfunc(static void map_kernel(void))
+static inline void map_kernel(void)
 {
 	unsigned long raw_pte, physpage;
-	unsigned long vaddr, tally, low_base;
+	unsigned long vaddr, low_base;
 	char etaken[SPARC_PHYS_BANKS];
 	int entry;
 
@@ -1637,17 +1687,7 @@ __initfunc(static void map_kernel(void))
 
 	low_base = KERNBASE;
 
-	/* Step 2: Calculate 'lots_of_ram'. */
-	tally = 0;
-	for(entry = 0; sp_banks[entry].num_bytes; entry++)
-		tally += sp_banks[entry].num_bytes;
-	if(tally > (0xfd000000 - KERNBASE))
-		lots_of_ram = 1;
-	else
-		lots_of_ram = 0;
-	MKTRACE(("tally=%08lx lots_of_ram<%d>\n", tally, lots_of_ram));
-
-	/* Step 3: Fill in KERNBASE base pgd.  Lots of sanity checking here. */
+	/* Step 2: Fill in KERNBASE base pgd.  Lots of sanity checking here. */
 	raw_pte = srmmu_hwprobe(KERNBASE + PAGE_SIZE);
 	if((raw_pte & SRMMU_ET_MASK) != SRMMU_ET_PTE)
 		memprobe_error("Wheee, kernel not mapped at all by boot loader.\n");
@@ -1659,11 +1699,10 @@ __initfunc(static void map_kernel(void))
 	if(entry == -1 || (sp_banks[entry].base_addr != physpage))
 		memprobe_error("Kernel mapped in non-existant memory.\n");
 	MKTRACE(("map_kernel: map_spbank(vbase=%08x, entry<%d>)[%08lx,%08lx]\n", KERNBASE, entry, sp_banks[entry].base_addr, sp_banks[entry].num_bytes));
-	if(((KERNBASE + (sp_banks[entry].num_bytes)) > 0xfd000000) ||
-	   ((KERNBASE + (sp_banks[entry].num_bytes)) < KERNBASE)) {
+	if (sp_banks[entry].num_bytes > 0x0d000000) {
 		unsigned long orig_base = sp_banks[entry].base_addr;
 		unsigned long orig_len = sp_banks[entry].num_bytes;
-		unsigned long can_map = (0xfd000000 - KERNBASE);
+		unsigned long can_map = 0x0d000000;
 		
 		/* Map a partial bank in this case, adjust the base
 		 * and the length, but don't mark it used.
@@ -1681,7 +1720,7 @@ __initfunc(static void map_kernel(void))
 	vaddr = map_spbank(KERNBASE, entry);
 	etaken[entry] = 1;
 
-	/* Step 4: Map what we can above KERNBASE. */
+	/* Step 3: Map what we can above KERNBASE. */
 	MKTRACE(("map_kernel: vaddr=%08lx, entering first loop\n", vaddr));
 	for(;;) {
 		unsigned long bank_size;
@@ -1692,8 +1731,14 @@ __initfunc(static void map_kernel(void))
 		MKTRACE(("<%d> base=%08lx bs=%08lx ", entry, sp_banks[entry].base_addr, bank_size));
 		if(!bank_size)
 			break;
-		if(((vaddr + bank_size) > 0xfd000000) ||
-		   ((vaddr + bank_size) < KERNBASE)) {
+		if (srmmu_low_pa)
+			vaddr = KERNBASE + sp_banks[entry].base_addr;
+		else if (sp_banks[entry].base_addr & (~SRMMU_PGDIR_MASK)) {
+			if (map_spbank_last_pa == (sp_banks[entry].base_addr & SRMMU_PGDIR_MASK))
+				vaddr -= SRMMU_PGDIR_SIZE;
+			vaddr += (sp_banks[entry].base_addr & (~SRMMU_PGDIR_MASK));
+		}
+		if ((vaddr + bank_size - KERNBASE) > 0x0d000000) {
 			unsigned long orig_base = sp_banks[entry].base_addr;
 			unsigned long orig_len = sp_banks[entry].num_bytes;
 			unsigned long can_map = (0xfd000000 - vaddr);
@@ -1710,8 +1755,6 @@ __initfunc(static void map_kernel(void))
 			MKTRACE(("adjust[%08lx,%08lx]\n", (orig_base + can_map), (orig_len - can_map)));
 			break;
 		}
-		if(!bank_size)
-			break;
 
 		/* Ok, we can map this one, do it. */
 		MKTRACE(("map_spbank(%08lx,entry<%d>) ", vaddr, entry));
@@ -1725,22 +1768,16 @@ loop_skip:
 	if(!lots_of_ram)
 		goto check_and_return;
 	
-	/* Step 5: Map the rest (if any) right below KERNBASE. */
+	/* Step 4: Map the rest (if any) right below KERNBASE. */
 	MKTRACE(("map_kernel: doing low mappings... "));
-	tally = 0;
-	for(entry = 0; sp_banks[entry].num_bytes; entry++) {
-		if(!etaken[entry])
-			tally += SRMMU_PGDIR_ALIGN(sp_banks[entry].num_bytes);
-	}
-	if(!tally)
-		memprobe_error("Whee, lots_of_ram yet no low pages to map.\n");
-	low_base = (KERNBASE - tally);
-	MKTRACE(("tally=%08lx low_base=%08lx\n", tally, low_base));
+	low_base = (KERNBASE - end_of_phys_memory + 0x0d000000);
+	MKTRACE(("end_of_phys_memory=%08lx low_base=%08lx\n", end_of_phys_memory, low_base));
 
 	/* Ok, now map 'em. */
 	MKTRACE(("map_kernel: Allocate pt skeleton (%08lx, %08x)\n",low_base,KERNBASE));
 	srmmu_allocate_ptable_skeleton(low_base, KERNBASE);
 	vaddr = low_base;
+	map_spbank_last_pa = 0xff000000;
 	MKTRACE(("map_kernel: vaddr=%08lx Entering second loop for low maps.\n", vaddr));
 	for(;;) {
 		unsigned long bank_size;
@@ -1750,19 +1787,22 @@ loop_skip:
 		MKTRACE(("map_kernel: e<%d> base=%08lx bs=%08lx ", entry, sp_banks[entry].base_addr, bank_size));
 		if(!bank_size)
 			break;
+		if (sp_banks[entry].base_addr & (~SRMMU_PGDIR_MASK)) {
+			if (map_spbank_last_pa == (sp_banks[entry].base_addr & SRMMU_PGDIR_MASK))
+				vaddr -= SRMMU_PGDIR_SIZE;
+			vaddr += (sp_banks[entry].base_addr & (~SRMMU_PGDIR_MASK));
+		}
 		if((vaddr + bank_size) > KERNBASE)
 			memprobe_error("Wheee, kernel low mapping overflow.\n");
 		MKTRACE(("map_spbank(%08lx, %d) ", vaddr, entry));
 		vaddr = map_spbank(vaddr, entry);
 		etaken[entry] = 1;
-		tally -= SRMMU_PGDIR_ALIGN(bank_size);
-		MKTRACE(("Now, vaddr=%08lx tally=%08lx\n", vaddr, tally));
+		MKTRACE(("Now, vaddr=%08lx end_of_phys_memory=%08lx\n", vaddr, end_of_phys_memory));
 	}
 	MKTRACE(("\n"));
-	if(tally)
-		memprobe_error("Wheee, did not map all of low mappings.\n");
+
 check_and_return:
-	/* Step 6: Sanity check, make sure we did it all. */
+	/* Step 5: Sanity check, make sure we did it all. */
 	MKTRACE(("check_and_return: "));
 	for(entry = 0; sp_banks[entry].num_bytes; entry++) {
 		MKTRACE(("e[%d]=%d ", entry, etaken[entry]));
@@ -1790,7 +1830,9 @@ check_and_return:
 
 	/* Now setup the p2v/v2p hash tables. */
 	for(entry = 0; entry < SRMMU_HASHSZ; entry++)
-		srmmu_v2p_hash[entry] = srmmu_p2v_hash[entry] = 0xffffffffUL;
+		srmmu_v2p_hash[entry] = ((0xff - entry) << 24);
+	for(entry = 0; entry < SRMMU_HASHSZ; entry++)
+		srmmu_p2v_hash[entry] = 0xffffffffUL;
 	for(entry = 0; srmmu_map[entry].size; entry++) {
 		unsigned long addr;
 
@@ -1807,14 +1849,18 @@ check_and_return:
 	}
 
 	BTFIXUPSET_SETHI(page_contig_offset, page_offset - (0xfd000000 - KERNBASE));
-	phys_mem_contig = 1;
-	for(entry = 0; srmmu_map[entry].size; entry++)
-		if (srmmu_map[entry].pbase != srmmu_c_v2p (srmmu_map[entry].vbase)) {
-			phys_mem_contig = 0;
-			break;
-		}
+	if (srmmu_low_pa)
+		phys_mem_contig = 0;
+	else {
+		phys_mem_contig = 1;
+		for(entry = 0; srmmu_map[entry].size; entry++)
+			if (srmmu_map[entry].pbase != srmmu_c_v2p (srmmu_map[entry].vbase)) {
+				phys_mem_contig = 0;
+				break;
+			}
+	}
 	if (phys_mem_contig) {
-		printk ("SRMMU: Physical memory is contiguous, bypassing VA<->PA hashes\n");
+		printk ("SRMMU: Physical memory is contiguous, bypassing VA<->PA hashes.\n");
 		BTFIXUPSET_CALL(pte_page, srmmu_c_pte_page, BTFIXUPCALL_NORM);
 		BTFIXUPSET_CALL(pmd_page, srmmu_c_pmd_page, BTFIXUPCALL_NORM);
 		BTFIXUPSET_CALL(pgd_page, srmmu_c_pgd_page, BTFIXUPCALL_NORM);
@@ -1829,6 +1875,22 @@ check_and_return:
 		BTFIXUPSET_CALL(mmu_p2v, srmmu_c_p2v, BTFIXUPCALL_NORM);
 		if (BTFIXUPVAL_CALL(flush_chunk) == (unsigned long)viking_flush_chunk)
 			BTFIXUPSET_CALL(flush_chunk, viking_c_flush_chunk, BTFIXUPCALL_NORM);
+	} else if (srmmu_low_pa) {
+		printk ("SRMMU: Compact physical memory. Using strightforward VA<->PA translations.\n");
+		BTFIXUPSET_CALL(pte_page, srmmu_s_pte_page, BTFIXUPCALL_NORM);
+		BTFIXUPSET_CALL(pmd_page, srmmu_s_pmd_page, BTFIXUPCALL_NORM);
+		BTFIXUPSET_CALL(pgd_page, srmmu_s_pgd_page, BTFIXUPCALL_NORM);
+		BTFIXUPSET_CALL(mk_pte, srmmu_s_mk_pte, BTFIXUPCALL_NORM);
+		BTFIXUPSET_CALL(pte_offset, srmmu_s_pte_offset, BTFIXUPCALL_NORM);
+		BTFIXUPSET_CALL(pmd_offset, srmmu_s_pmd_offset, BTFIXUPCALL_NORM);
+		if (BTFIXUPVAL_CALL(ctxd_set) == (unsigned long)srmmu_ctxd_set)
+			BTFIXUPSET_CALL(ctxd_set, srmmu_s_ctxd_set, BTFIXUPCALL_NORM);
+		BTFIXUPSET_CALL(pgd_set, srmmu_s_pgd_set, BTFIXUPCALL_NORM);
+		BTFIXUPSET_CALL(pmd_set, srmmu_s_pmd_set, BTFIXUPCALL_NORM);
+		BTFIXUPSET_CALL(mmu_v2p, srmmu_s_v2p, BTFIXUPCALL_NORM);
+		BTFIXUPSET_CALL(mmu_p2v, srmmu_s_p2v, BTFIXUPCALL_NORM);
+		if (BTFIXUPVAL_CALL(flush_chunk) == (unsigned long)viking_flush_chunk)
+			BTFIXUPSET_CALL(flush_chunk, viking_s_flush_chunk, BTFIXUPCALL_NORM);
 	}
 	btfixup();
 	
@@ -1861,20 +1923,6 @@ check_and_return:
 	}
 
 	return; /* SUCCESS! */
-}
-
-unsigned long srmmu_endmem_fixup(unsigned long mem_end_now)
-{
-	unsigned long tally = 0;
-	int i;
-
-	for(i = 0; sp_banks[i].num_bytes; i++)
-		tally += SRMMU_PGDIR_ALIGN(sp_banks[i].num_bytes);
-	if(tally < (0x0d000000UL)) {
-		return KERNBASE + tally;
-	} else {
-		return 0xfd000000UL;
-	}
 }
 
 /* Paging initialization on the Sparc Reference MMU. */
@@ -1967,26 +2015,13 @@ static char *srmmu_mmu_info(void)
 		"invrnge\t\t: %d\n"
 		"invpg\t\t: %d\n"
 		"contexts\t: %d\n"
-#ifdef USE_CHUNK_ALLOC
-		"big chunks\t: %d\n"
-		"little chunks\t: %d\n"
-		"chunk pages\t: %d\n"
-		"garbage\t\t: %d\n"
-		"garbage hits\t: %d\n"
-#endif
 		, srmmu_name,
 		module_stats.invall,
 		module_stats.invmm,
 		module_stats.invrnge,
 		module_stats.invpg,
 		num_contexts
-#ifdef USE_CHUNK_ALLOC
-		, bcwater, lcwater,
-		chunk_pages,
-		garbage_calls,
-		clct_pages
-#endif
-		);
+	);
 	return srmmuinfo;
 }
 

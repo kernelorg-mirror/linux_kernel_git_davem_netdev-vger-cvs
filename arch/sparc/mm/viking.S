@@ -1,4 +1,4 @@
-/* $Id: viking.S,v 1.10 1998-02-19 08:43:42 ecd Exp $
+/* $Id: viking.S,v 1.11 1998-02-20 18:07:50 jj Exp $
  * viking.S: High speed Viking cache/mmu operations
  *
  * Copyright (C) 1997  Eddie C. Dost  (ecd@skynet.be)
@@ -38,10 +38,13 @@
 	.globl	viking_flush_tlb_all, viking_flush_tlb_mm
 	.globl	viking_flush_tlb_range, viking_flush_tlb_page
 
-	.globl	viking_c_mxcc_flush_page
-	.globl	viking_c_flush_page, viking_c_flush_chunk
+	.globl	viking_c_flush_chunk, viking_s_flush_chunk
 
-viking_c_flush_page:
+viking_s_flush_chunk:
+	sethi	%hi(KERNBASE), %g2
+	ba	2f
+	 sub	%o0, %g2, %g3
+
 viking_c_flush_chunk:
 	sethi	%hi(KERNBASE), %g2
 	cmp	%o0, %g2
@@ -117,15 +120,6 @@ viking_flush_chunk:
 
 9:	retl
 	 nop
-
-viking_c_mxcc_flush_page:
-	sethi	%hi(KERNBASE), %g2
-	cmp	%o0, %g2
-	bgeu	2f
-	 sub	%o0, %g2, %g3
-	sethi	BTFIXUP_SETHI(page_contig_offset), %g2
-	ba	2f
-	 sub	%o0, %g2, %g3
 
 viking_mxcc_flush_page:
 	sethi	%hi(C_LABEL(srmmu_v2p_hash)), %g2
