@@ -26,7 +26,7 @@ SECTIONS
   .rela.bss      : { *(.rela.bss)		}
   .rel.plt       : { *(.rel.plt)		}
   .rela.plt      : { *(.rela.plt)		}
-  .init          : { *(.init)	} =0
+/*  .init          : { *(.init)	} =0*/
   .plt : { *(.plt) }
   .text      :
   {

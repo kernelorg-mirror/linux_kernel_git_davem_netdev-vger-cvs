@@ -25,6 +25,12 @@
 #include <asm/processor.h>
 #include <asm/nvram.h>
 
+#include "time.h"
+
+long last_rtc_update = 0;
+inline unsigned long mktime(unsigned int, unsigned int,unsigned int,
+				   unsigned int, unsigned int, unsigned int);
+
 /*
  * The motorola uses the m48t18 rtc (includes DS1643) whose registers
  * are at a higher end of nvram (1ff8-1fff) than the ibm mc146818
@@ -53,29 +59,22 @@ unsigned int clock_transl[] = { MOTO_RTC_SECONDS,0 /* alarm */,
 		       MOTO_RTC_CONTROLA, MOTO_RTC_CONTROLB /* 10,11 */
 };
 
-int MOTO_CMOS_READ(int addr)
-{
-	/*
-	 * convert mc146818 addr to m48t18
-	 * -- Cort
-	 */
-	outb(clock_transl[addr]>>8, NVRAM_AS1);
-	outb(clock_transl[addr], NVRAM_AS0);
-	return (inb(NVRAM_DATA));
-}
-
-int cmos_clock_read(int addr)
+int prep_cmos_clock_read(int addr)
 {
 	if ( _machine == _MACH_IBM )
 		return CMOS_READ(addr);
 	else if ( _machine == _MACH_Motorola )
-		return MOTO_CMOS_READ(addr);
+	{
+		outb(clock_transl[addr]>>8, NVRAM_AS1);
+		outb(clock_transl[addr], NVRAM_AS0);
+		return (inb(NVRAM_DATA));
+	}
 
-	printk("Unknown machine in cmos_clock_read()!\n");
+	printk("Unknown machine in prep_cmos_clock_read()!\n");
 	return -1;
 }
 
-int cmos_clock_write(unsigned long val, int addr)
+int prep_cmos_clock_write(unsigned long val, int addr)
 {
 	if ( _machine == _MACH_IBM )
 		return CMOS_WRITE(val,addr);
@@ -86,17 +85,10 @@ int cmos_clock_write(unsigned long val, int addr)
 		return (outb(val,NVRAM_DATA));
 	}
 	
-	printk("Unknown machine in cmos_clock_write()!\n");
+	printk("Unknown machine in prep_cmos_clock_write()!\n");
 	return -1;
 }
 
-
-/* last time the cmos clock got updated */
-static long last_rtc_update = 0;
-static int set_rtc_mmss(unsigned long nowtime);
-unsigned long get_cmos_time(void);
-static inline unsigned long mktime(unsigned int, unsigned int,unsigned int,
-				   unsigned int, unsigned int, unsigned int);
 #define TIMER_IRQ 0
 
 #define TICK_SIZE tick
@@ -202,18 +194,18 @@ void to_tm(int tim, struct rtc_time * tm)
 /*
  * Set the hardware clock. -- Cort
  */
-static int set_rtc_mmss(unsigned long nowtime)
+int prep_set_rtc_time(unsigned long nowtime)
 {
 	unsigned char save_control, save_freq_select;
 	struct rtc_time tm;
 
 	to_tm(nowtime, &tm);
 
-	save_control = cmos_clock_read(RTC_CONTROL); /* tell the clock it's being set */
+	save_control = prep_cmos_clock_read(RTC_CONTROL); /* tell the clock it's being set */
 
 	CMOS_WRITE((save_control|RTC_SET), RTC_CONTROL);
 
-	save_freq_select = cmos_clock_read(RTC_FREQ_SELECT); /* stop and reset prescaler */
+	save_freq_select = prep_cmos_clock_read(RTC_FREQ_SELECT); /* stop and reset prescaler */
 	
 	CMOS_WRITE((save_freq_select|RTC_DIV_RESET2), RTC_FREQ_SELECT);
 
@@ -248,7 +240,7 @@ static int set_rtc_mmss(unsigned long nowtime)
 	return 0;
 }
 
-unsigned long get_cmos_time(void)
+unsigned long prep_get_rtc_time(void)
 {
 	unsigned int year, mon, day, hour, min, sec;
 	int i;
@@ -260,20 +252,20 @@ unsigned long get_cmos_time(void)
 	 */
 	/* read RTC exactly on falling edge of update flag */
 	for (i = 0 ; i < 1000000 ; i++)	/* may take up to 1 second... */
-		if (cmos_clock_read(RTC_FREQ_SELECT) & RTC_UIP)
+		if (prep_cmos_clock_read(RTC_FREQ_SELECT) & RTC_UIP)
 			break;
 	for (i = 0 ; i < 1000000 ; i++)	/* must try at least 2.228 ms */
-		if (!(cmos_clock_read(RTC_FREQ_SELECT) & RTC_UIP))
+		if (!(prep_cmos_clock_read(RTC_FREQ_SELECT) & RTC_UIP))
 			break;
 	do { /* Isn't this overkill ? UIP above should guarantee consistency */
-		sec = cmos_clock_read(RTC_SECONDS);
-		min = cmos_clock_read(RTC_MINUTES);
-		hour = cmos_clock_read(RTC_HOURS);
-		day = cmos_clock_read(RTC_DAY_OF_MONTH);
-		mon = cmos_clock_read(RTC_MONTH);
-		year = cmos_clock_read(RTC_YEAR);
-	} while (sec != cmos_clock_read(RTC_SECONDS));
-	if (!(cmos_clock_read(RTC_CONTROL) & RTC_DM_BINARY) || RTC_ALWAYS_BCD)
+		sec = prep_cmos_clock_read(RTC_SECONDS);
+		min = prep_cmos_clock_read(RTC_MINUTES);
+		hour = prep_cmos_clock_read(RTC_HOURS);
+		day = prep_cmos_clock_read(RTC_DAY_OF_MONTH);
+		mon = prep_cmos_clock_read(RTC_MONTH);
+		year = prep_cmos_clock_read(RTC_YEAR);
+	} while (sec != prep_cmos_clock_read(RTC_SECONDS));
+	if (!(prep_cmos_clock_read(RTC_CONTROL) & RTC_DM_BINARY) || RTC_ALWAYS_BCD)
 	  {
 	    BCD_TO_BIN(sec);
 	    BCD_TO_BIN(min);
@@ -287,19 +279,68 @@ unsigned long get_cmos_time(void)
 	return mktime(year, mon, day, hour, min, sec);
 }
 
+/* Converts Gregorian date to seconds since 1970-01-01 00:00:00.
+ * Assumes input in normal date format, i.e. 1980-12-31 23:59:59
+ * => year=1980, mon=12, day=31, hour=23, min=59, sec=59.
+ *
+ * [For the Julian calendar (which was used in Russia before 1917,
+ * Britain & colonies before 1752, anywhere else before 1582,
+ * and is still in use by some communities) leave out the
+ * -year/100+year/400 terms, and add 10.]
+ *
+ * This algorithm was first published by Gauss (I think).
+ *
+ * WARNING: this function will overflow on 2106-02-07 06:28:16 on
+ * machines were long is 32-bit! (However, as time_t is signed, we
+ * will already get problems at other places on 2038-01-19 03:14:08)
+ */
+static inline unsigned long mktime(unsigned int year, unsigned int mon,
+				   unsigned int day, unsigned int hour,
+				   unsigned int min, unsigned int sec)
+{
+	
+	if (0 >= (int) (mon -= 2)) {	/* 1..12 -> 11,12,1..10 */
+		mon += 12;	/* Puts Feb last since it has leap day */
+		year -= 1;
+	}
+	return (((
+		(unsigned long)(year/4 - year/100 + year/400 + 367*mon/12 + day) +
+		year*365 - 719499
+		)*24 + hour /* now have hours */
+		)*60 + min /* now have minutes */
+		)*60 + sec; /* finally seconds */
+}
+
+#if 0
+void time_init(void)
+{
+	void (*irq_handler)(int, void *,struct pt_regs *);
+	
+	xtime.tv_sec = prep_get_rtc_time();
+	xtime.tv_usec = 0;
+	
+	prep_calibrate_decr();
+	
+	/* If we have the CPU hardware time counters, use them */
+	irq_handler = timer_interrupt;
+	if (request_irq(TIMER_IRQ, irq_handler, 0, "timer", NULL) != 0)
+		panic("Could not allocate timer IRQ!");
+}
+
 /*
  * timer_interrupt() needs to keep up the real-time clock,
  * as well as call the "do_timer()" routine every clocktick
  */
 static inline void timer_interrupt(int irq, void *dev, struct pt_regs * regs)
 {
+	prep_calibrate_decr_handler(irq,dev,regs);
 	do_timer(regs);
 
 	/* update the hw clock if:
 	 * the time is marked out of sync (TIME_ERROR)
 	 * or ~11 minutes have expired since the last update -- Cort
 	 * If we have an externally synchronized Linux clock, then update
-	 * CMOS clock accordingly every ~11 minutes. Set_rtc_mmss() has to be
+	 * CMOS clock accordingly every ~11 minutes. prep_set_rtc_mmss() has to be
 	 * called as close as possible to 500 ms before the new second starts.
 	 */
 	if ( time_state == TIME_BAD ||
@@ -307,7 +348,7 @@ static inline void timer_interrupt(int irq, void *dev, struct pt_regs * regs)
 	/*if (time_state != TIME_BAD && xtime.tv_sec > last_rtc_update + 660 &&
 	    xtime.tv_usec > 500000 - (tick >> 1) &&
 	    xtime.tv_usec < 500000 + (tick >> 1))*/
-		if (set_rtc_mmss(xtime.tv_sec) == 0)
+		if (prep_set_rtc_time(xtime.tv_sec) == 0)
 			last_rtc_update = xtime.tv_sec;
 		else
 			last_rtc_update = xtime.tv_sec - 600; /* do it again in 60 s */
@@ -332,47 +373,4 @@ static inline void timer_interrupt(int irq, void *dev, struct pt_regs * regs)
 	}
 #endif
 }
-
-
-/* Converts Gregorian date to seconds since 1970-01-01 00:00:00.
- * Assumes input in normal date format, i.e. 1980-12-31 23:59:59
- * => year=1980, mon=12, day=31, hour=23, min=59, sec=59.
- *
- * [For the Julian calendar (which was used in Russia before 1917,
- * Britain & colonies before 1752, anywhere else before 1582,
- * and is still in use by some communities) leave out the
- * -year/100+year/400 terms, and add 10.]
- *
- * This algorithm was first published by Gauss (I think).
- *
- * WARNING: this function will overflow on 2106-02-07 06:28:16 on
- * machines were long is 32-bit! (However, as time_t is signed, we
- * will already get problems at other places on 2038-01-19 03:14:08)
- */
-static inline unsigned long mktime(unsigned int year, unsigned int mon,
-				   unsigned int day, unsigned int hour,
-				   unsigned int min, unsigned int sec)
-{
-	if (0 >= (int) (mon -= 2)) {	/* 1..12 -> 11,12,1..10 */
-		mon += 12;	/* Puts Feb last since it has leap day */
-		year -= 1;
-	}
-	return (((
-		(unsigned long)(year/4 - year/100 + year/400 + 367*mon/12 + day) +
-		year*365 - 719499
-		)*24 + hour /* now have hours */
-		)*60 + min /* now have minutes */
-		)*60 + sec; /* finally seconds */
-}
-
-void time_init(void)
-{
-	void (*irq_handler)(int, void *,struct pt_regs *);
-	xtime.tv_sec = get_cmos_time();
-	xtime.tv_usec = 0;
-
-	/* If we have the CPU hardware time counters, use them */
-	irq_handler = timer_interrupt;
-	if (request_irq(TIMER_IRQ, irq_handler, 0, "timer", NULL) != 0)
-		panic("Could not allocate timer IRQ!");
-}
+#endif

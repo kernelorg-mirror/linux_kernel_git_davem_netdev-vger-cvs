@@ -12,7 +12,7 @@
 
 O_TARGET := kernel.o
 O_OBJS := misc.o traps.o process.o signal.o syscalls.o \
-	  align.o ptrace.o irq.o bitops.o ppc_htab.o idle.o
+	  align.o ptrace.o irq.o bitops.o ppc_htab.o idle.o time.o
 OX_OBJS := ppc_ksyms.o
 
 all: head.o kernel.o

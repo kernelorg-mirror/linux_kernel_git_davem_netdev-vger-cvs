@@ -51,7 +51,6 @@ unsigned lost_interrupts = 0;
 unsigned int local_irq_count[NR_CPUS];
 static struct irqaction irq_action[32];
 
-#ifdef CONFIG_PREP
 /*
  * This contains the irq mask for both irq controllers
  */
@@ -62,7 +61,6 @@ static unsigned int cached_irq_mask = 0xffff;
 #define IRQ_MASK	(((unsigned int)cached_A1)<<8) | (unsigned int)cached_21
 
 extern unsigned long route_pci_interrupts(void);
-#endif /* CONFIG_PREP */
 
 #ifdef CONFIG_PMAC
 #define IRQ_MASK	(~ld_le32(IRQ_ENABLE))
