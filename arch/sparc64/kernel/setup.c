@@ -1,4 +1,4 @@
-/*  $Id: setup.c,v 1.35 1998-10-11 03:14:49 ecd Exp $
+/*  $Id: setup.c,v 1.36 1998-10-11 07:05:40 davem Exp $
  *  linux/arch/sparc64/kernel/setup.c
  *
  *  Copyright (C) 1995,1996  David S. Miller (davem@caip.rutgers.edu)
@@ -557,8 +557,6 @@ extern int smp_info(char *);
 extern int smp_bogo(char *);
 extern int mmu_info(char *);
 
-unsigned long dcache_aliases_found = 0;
-
 int get_cpuinfo(char *buffer)
 {
 	int cpuid=smp_processor_id();
@@ -572,7 +570,6 @@ int get_cpuinfo(char *buffer)
             "type\t\t: sun4u\n"
 	    "ncpus probed\t: %d\n"
 	    "ncpus active\t: %d\n"
-	    "d-aliases\t: %lu\n"
 #ifndef __SMP__
             "BogoMips\t: %lu.%02lu\n"
 #endif
@@ -580,7 +577,7 @@ int get_cpuinfo(char *buffer)
             sparc_cpu_type[cpuid],
             sparc_fpu_type[cpuid],
             prom_rev, prom_prev >> 16, (prom_prev >> 8) & 0xff, prom_prev & 0xff,
-	    linux_num_cpus, smp_num_cpus, dcache_aliases_found
+	    linux_num_cpus, smp_num_cpus
 #ifndef __SMP__
             , loops_per_sec/500000, (loops_per_sec/5000) % 100
 #endif
