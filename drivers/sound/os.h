@@ -18,6 +18,7 @@
 #include <linux/string.h>
 #include <linux/fs.h>
 #include <asm/dma.h>
+#include <asm/io.h>
 #include <asm/param.h>
 #include <linux/ptrace.h>
 #include <linux/sched.h>

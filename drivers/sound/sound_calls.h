@@ -279,3 +279,7 @@ void attach_v_midi (struct address_info *hw_config);
 int probe_v_midi (struct address_info *hw_config);
 void unload_v_midi (struct address_info *hw_config);
 
+/*	From vidc.c */
+void attach_vidc(struct address_info *hw_config);
+int probe_vidc(struct address_info *hw_config);
+void unload_vidc(struct address_info *hw_config);

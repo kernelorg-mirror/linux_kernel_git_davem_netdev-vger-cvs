@@ -28,6 +28,7 @@
 #include <linux/stddef.h>
 #include <linux/kerneld.h>
 #ifdef __KERNEL__
+#include <asm/dma.h>
 #include <asm/io.h>
 #include <asm/segment.h>
 #include <linux/wait.h>
@@ -48,6 +49,13 @@
 #define modular 0
 #endif
 
+/*
+ * This ought to be moved into include/asm/dma.h
+ */
+#ifndef valid_dma
+#define valid_dma(n) ((n) >= 0 && (n) < MAX_DMA_CHANNELS && (n) != 4)
+#endif
+
 static int      chrdev_registered = 0;
 static int      sound_major = SOUND_MAJOR;
 
@@ -62,7 +70,7 @@ int             sound_nblocks = 0;
 
 static int      soundcard_configured = 0;
 
-static char     dma_alloc_map[8] =
+static char     dma_alloc_map[MAX_DMA_CHANNELS] =
 {0};
 
 #define DMA_MAP_UNAVAIL		0
@@ -879,7 +887,7 @@ void cleanup_module(void)
 	free_all_irqs();	/* If something was left allocated by accident */
 	sequencer_unload();
 
-	for (i = 0; i < 8; i++)
+	for (i = 0; i < MAX_DMA_CHANNELS; i++)
 	{
 		if (dma_alloc_map[i] != DMA_MAP_UNAVAIL)
 		{
@@ -940,7 +948,7 @@ int sound_open_dma(int chn, char *deviceID)
 {
 	unsigned long   flags;
 
-	if (chn < 0 || chn > 7 || chn == 4)
+	if (!valid_dma(chn))
 	{
 		printk(KERN_ERR "sound_open_dma: Invalid DMA channel %d\n", chn);
 		return 1;

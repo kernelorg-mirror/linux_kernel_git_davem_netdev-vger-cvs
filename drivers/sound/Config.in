@@ -211,3 +211,6 @@ if [ "$CONFIG_LOWLEVEL_SOUND" = "y" ]; then
    fi
 fi
 
+if [ "$CONFIG_ARM" = "y" ]; then
+	bool 'VIDC 16-bit sound' CONFIG_VIDC_SOUND
+fi
