@@ -623,8 +623,8 @@ void ip_rt_send_redirect(struct sk_buff *skb)
 		++rt->errors;
 #ifdef CONFIG_IP_ROUTE_VERBOSE
 		if (ipv4_config.log_martians && rt->errors == RT_REDIRECT_NUMBER && net_ratelimit())
-			printk(KERN_WARNING "host %08x/%s ignores redirects for %08x to %08x.\n",
-			       rt->rt_src, rt->rt_src_dev->name, rt->rt_dst, rt->rt_gateway);
+			printk(KERN_WARNING "host %08x/if%d ignores redirects for %08x to %08x.\n",
+			       rt->rt_src, rt->rt_iif, rt->rt_dst, rt->rt_gateway);
 #endif
 	}
 }
@@ -819,7 +819,7 @@ ip_route_input_mc(struct sk_buff *skb, u32 daddr, u32 saddr,
 	rth->rt_dst_map	= daddr;
 	rth->rt_src_map	= saddr;
 #endif
-	rth->rt_src_dev = dev;
+	rth->rt_iif	=
 	rth->key.iif	= dev->ifindex;
 	rth->u.dst.dev	= &loopback_dev;
 	rth->key.oif	= 0;
@@ -833,10 +833,8 @@ ip_route_input_mc(struct sk_buff *skb, u32 daddr, u32 saddr,
 	}
 
 #ifdef CONFIG_IP_MROUTE
-	if (!LOCAL_MCAST(daddr) && IN_DEV_MFORWARD(in_dev)) {
+	if (!LOCAL_MCAST(daddr) && IN_DEV_MFORWARD(in_dev))
 		rth->u.dst.input = ip_mr_input;
-		rth->u.dst.output = ip_output;
-	}
 #endif
 
 	hash = rt_hash_code(daddr, saddr^(dev->ifindex<<5), tos);
@@ -989,7 +987,7 @@ int ip_route_input_slow(struct sk_buff *skb, u32 daddr, u32 saddr,
 	if (flags&RTCF_DNAT)
 		rth->rt_gateway	= key.dst;
 #endif
-	rth->rt_src_dev = dev;
+	rth->rt_iif 	=
 	rth->key.iif	= dev->ifindex;
 	rth->u.dst.dev	= out_dev->dev;
 	rth->key.oif 	= 0;
@@ -1042,7 +1040,7 @@ local_input:
 	rth->rt_dst_map	= key.dst;
 	rth->rt_src_map	= key.src;
 #endif
-	rth->rt_src_dev = dev;
+	rth->rt_iif	=
 	rth->key.iif	= dev->ifindex;
 	rth->u.dst.dev	= &loopback_dev;
 	rth->key.oif 	= 0;
@@ -1172,15 +1170,21 @@ int ip_route_output_slow(struct rtable **rp, u32 daddr, u32 saddr, u8 tos, int o
 		dev_out = ip_dev_find(saddr);
 		if (dev_out == NULL)
 			return -EINVAL;
-		if (oif && dev_out->ifindex != oif)
-			return -EINVAL;
+
+		/* I removed check for oif == dev_out->oif here.
+		   It was wrong by three reasons:
+		   1. ip_dev_find(saddr) can return wrong iface, if saddr is
+		      assigned to multiple interfaces.
+		   2. Moreover, we are allowed to send packets with saddr
+		      of another iface. --ANK
+		 */
 
 		if (oif == 0 && (MULTICAST(daddr) || daddr == 0xFFFFFFFF)) {
 			/* Special hack: user can direct multicasts
 			   and limited broadcast via necessary interface
 			   without fiddling with IP_MULTICAST_IF or IP_TXINFO.
 			   This hack is not just for fun, it allows
-			   allows vic,vat and friends to work.
+			   vic,vat and friends to work.
 			   They bind socket to loopback, set ttl to zero
 			   and expect that it will work.
 			   From the viewpoint of routing cache they are broken,
@@ -1194,7 +1198,7 @@ int ip_route_output_slow(struct rtable **rp, u32 daddr, u32 saddr, u8 tos, int o
 			key.oif = dev_out->ifindex;
 			goto make_route;
 		}
-		dev_out = dev_get_by_index(oif);
+		dev_out = NULL;
 	}
 	if (oif) {
 		dev_out = dev_get_by_index(oif);
@@ -1227,23 +1231,30 @@ int ip_route_output_slow(struct rtable **rp, u32 daddr, u32 saddr, u8 tos, int o
 
 	if (fib_lookup(&key, &res)) {
 		res.fi = NULL;
-#if 0
 		if (oif) {
 			/* Apparently, routing tables are wrong. Assume,
 			   that the destination is on link.
 
 			   WHY? DW.
+			   Because we are allowed to send to iface
+			   even if it has NO routes and NO assigned
+			   addresses. When oif is specified, routing
+			   tables are looked up with only one purpose:
+			   to catch if destination is gatewayed, rather than
+			   direct. Moreover, if MSG_DONTROUTE is set,
+			   we send packet, no matter of routing tables
+			   of ifaddr state. --ANK
+
 
 			   We could make it even if oif is unknown,
 			   likely IPv6, but we do not.
 			 */
 
-			printk("Dest not on link. Forcing...\n");
+			printk(KERN_DEBUG "Dest not on link. Forcing...\n");
 			if (key.src == 0)
 				key.src = inet_select_addr(dev_out, 0, RT_SCOPE_LINK);
 			goto make_route;
 		}
-#endif
 		return -ENETUNREACH;
 	}
 
@@ -1321,7 +1332,7 @@ make_route:
 	rth->rt_dst_map	= key.dst;
 	rth->rt_src_map	= key.src;
 #endif
-	rth->rt_src_dev = dev_out;
+	rth->rt_iif	= dev_out->ifindex;
 	rth->u.dst.dev	= dev_out;
 	rth->rt_gateway = key.dst;
 	rth->rt_spec_dst= key.src;
@@ -1334,7 +1345,7 @@ make_route:
 	}
 	if (flags&(RTCF_BROADCAST|RTCF_MULTICAST)) {
 		rth->rt_spec_dst = key.src;
-		if (flags&RTCF_LOCAL)
+		if (flags&RTCF_LOCAL && !(dev_out->flags&IFF_LOOPBACK))
 			rth->u.dst.output = ip_mc_output;
 #ifdef CONFIG_IP_MROUTE
 		if (res.type == RTN_MULTICAST && dev_out->ip_ptr) {

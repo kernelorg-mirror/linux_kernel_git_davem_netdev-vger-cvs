@@ -241,7 +241,7 @@ static struct timer_list dev_watchdog =
 static void dev_do_watchdog(unsigned long dummy)
 {
 	struct device *dev;
-	unsigned active = dev_activemask & ~1;
+	unsigned active = dev_activemask;
 
 	while (active) {
 		int idx = ffz(~active);

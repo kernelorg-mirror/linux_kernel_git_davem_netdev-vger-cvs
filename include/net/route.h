@@ -79,7 +79,7 @@ struct rtable
 
 	u32			rt_dst;	/* Path destination	*/
 	u32			rt_src;	/* Path source		*/
-	struct device		*rt_src_dev; /* Path source device	*/
+	int			rt_iif;
 
 	/* Info on neighbour */
 	u32			rt_gateway;

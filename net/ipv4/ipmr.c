@@ -1060,6 +1060,15 @@ int ip_mr_input(struct sk_buff *skb)
 	int vif, ct;
 	int local = 0;
 
+	if (IPCB(skb)->flags&IPSKB_FORWARDED) {
+		/* Packet is looped back after forward.
+		   It arrived on WRONG interface by defintion,
+		   and it has local receiver by definition too.
+		 */
+		local = 1;
+		goto dont_forward;
+	}
+
 	cache = ipmr_cache_find(skb->nh.iph->saddr, skb->nh.iph->daddr);
 	
 	/*
@@ -1091,21 +1100,31 @@ int ip_mr_input(struct sk_buff *skb)
 	 */
 	if (vif >= maxvif || !(vifc_map&(1<<vif)) ||
 	     vif_table[vif].dev != skb->dev) {
-		if (IPCB(skb)->flags&IPSKB_FORWARDED) {
-			local = 1;
+
+		if (((struct rtable*)skb->dst)->key.iif == 0) {
+			/* It is our own packet, looped back.
+			   Very complicated situation...
+
+			   Neither mrouted nor pimd handle it correcly,
+			   they assume that router cannot send multicasts,
+			   that is just ridiculous.
+			   They should install route with iif==NULL
+			   or loopback, and with oif list, containing iif.
+
+			   The best workaround until routing daemons will be
+			   fixed is not to redistribute packet, if it was
+			   send through wrong interface. It means, that
+			   multicast applications WILL NOT work for
+			   (S,G), which have default multicast route pointing
+			   to wrong oif.
+			 */
+			local = (IPCB(skb)->opt.router_alert ||
+				 ((struct rtable*)skb->dst)->rt_flags&RTCF_LOCAL ||
+				 skb->nh.iph->protocol == IPPROTO_IGMP);
 			goto dont_forward;
 		}
 		cache->mfc_wrong_if++;
 		if (vif < MAXVIFS && mroute_do_pim &&
-#if 0
-		    /* PIM specs recommend to send prunes,
-		       if wrong vif on PtP is detected, so that
-		       this check is wrong. --ANK
-		     */
-		     
-		    !(vif_table[vif].flags&VIFF_TUNNEL) &&
-		    skb->dev->flags&IFF_BROADCAST &&
-#endif
 		    jiffies - cache->mfc_last_assert > MFC_ASSERT_THRESH) {
 			int true_vifi = ipmr_find_vif(skb->dev);
 			cache->mfc_last_assert = jiffies;
@@ -1124,9 +1143,6 @@ int ip_mr_input(struct sk_buff *skb)
 	    ((struct rtable*)skb->dst)->rt_flags&RTCF_LOCAL ||
 	    skb->nh.iph->protocol == IPPROTO_IGMP)
 		local = 1;
-
-	if (IPCB(skb)->flags&IPSKB_FORWARDED)
-		goto dont_forward;
 
 	/*
 	 *	Forward the frame

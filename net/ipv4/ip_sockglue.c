@@ -48,7 +48,7 @@ static void ip_cmsg_recv_rxinfo(struct msghdr *msg, struct sk_buff *skb)
 
 	info.ipi_addr.s_addr = skb->nh.iph->daddr;
 	if (rt) {
-		info.ipi_ifindex = rt->key.iif;
+		info.ipi_ifindex = rt->rt_iif;
 		info.ipi_spec_dst.s_addr = rt->rt_spec_dst;
 	} else {
 		info.ipi_ifindex = 0;

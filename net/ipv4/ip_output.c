@@ -5,8 +5,6 @@
  *
  *		The Internet Protocol (IP) output module.
  *
- * Version:	$Id: ip_output.c,v 1.37 1997-10-05 20:31:33 davem Exp $
- *
  * Authors:	Ross Biro, <bir7@leland.Stanford.Edu>
  *		Fred N. van Kempen, <waltje@uWalt.NL.Mugnet.ORG>
  *		Donald Becker, <becker@super.org>
@@ -251,10 +249,8 @@ int ip_mc_output(struct sk_buff *skb)
 	 *	Multicasts are looped back for other local users
 	 */
 
-	if (rt->rt_flags&RTCF_MULTICAST && rt->rt_flags&RTCF_LOCAL &&
-	    !(dev->flags&IFF_LOOPBACK)) {
-		if (sk==NULL || sk->ip_mc_loop)
-			dev_loopback_xmit(skb);
+	if (rt->rt_flags&RTCF_MULTICAST && (!sk || sk->ip_mc_loop)) {
+		dev_loopback_xmit(skb);
 
 		/* Multicasts with ttl 0 must not go beyond the host */
 		
@@ -264,9 +260,15 @@ int ip_mc_output(struct sk_buff *skb)
 		}
 	}
 
-	if (rt->rt_flags&RTCF_BROADCAST && rt->rt_flags&RTCF_LOCAL &&
-	    !(dev->flags&IFF_LOOPBACK))
+	if (rt->rt_flags&RTCF_BROADCAST) {
+#if 1
+		/* It should never occur. Delete it eventually. --ANK */
+		if (!(rt->rt_flags&RTCF_LOCAL) || (dev->flags&IFF_LOOPBACK))
+			printk(KERN_DEBUG "Impossible!\n");
+		else
+#endif
 		dev_loopback_xmit(skb);
+	}
 
 	if (dev->flags & IFF_UP) {
 		dev_queue_xmit(skb);
