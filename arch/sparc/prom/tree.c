@@ -92,6 +92,17 @@ prom_getintdefault(int node, char *prop, int default)
 	return retval;
 }
 
+/* Acquire a boolean property, 1=TRUE 0=FALSE. */
+int
+prom_getbool(int node, char *prop)
+{
+	int retval;
+
+	retval = prom_getproplen(node, prop);
+	if(retval == -1) return 0;
+	return 1;
+}
+
 /* Does the device at node 'node' have name 'name'?
  * YES = 1   NO = 0
  */
