@@ -93,7 +93,7 @@ char *smp_info(void)
 	sprintf(smp_buf,
 "\n        CPU0\t\tCPU1\t\tCPU2\t\tCPU3\n"
 "State: %s\t\t%s\t\t%s\t\t%s\n"
-"Lock:  %08lx\t\t%08lx\t%08lx\t\t%08lx\n"
+"Lock:  %08lx\t\t%08lx\t%08lx\t%08lx\n"
 "\n"
 "klock: %x\n",
 		(cpu_present_map & 1) ? ((active_kernel_processor == 0) ? "akp" : "online") : "offline",
