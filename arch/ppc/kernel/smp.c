@@ -1,5 +1,5 @@
 /*
- * $Id: smp.c,v 1.9 1998/01/28 10:47:26 cort Exp $
+ * $Id: smp.c,v 1.10 1998/01/29 12:23:42 cort Exp $
  *
  * Smp support for ppc.
  *
@@ -57,6 +57,7 @@ void smp_boot_cpus(void)
 	struct task_struct *p;
 	
         printk("Entering SMP Mode...\n");
+	
 	cpu_present_map = 0;
 	for(i=0; i < NR_CPUS; i++)
 		cpu_number_map[i] = -1;
@@ -66,17 +67,22 @@ void smp_boot_cpus(void)
         smp_store_cpu_info(boot_cpu_id);
         active_kernel_processor = boot_cpu_id;
 	current->processor = boot_cpu_id;
-	
         cpu_present_map |= 1;
-        /* assume a 2nd processor for now */	
-        cpu_present_map |= (1 << 1); 
-	smp_num_cpus = 2;
         cpu_number_map[boot_cpu_id] = 0;
 	cpu_logical_map[0] = boot_cpu_id;
 	
+	if ( _machine != _MACH_Pmac )
+	{
+		printk("SMP not supported on this machine.\n");
+		return;
+	}
+	
+        /* assume a 2nd processor for now */	
+        cpu_present_map |= (1 << 1); 
+	smp_num_cpus = 2;
+	
 	/* create a process for second processor */
         kernel_thread(start_secondary, NULL, CLONE_PID);
-        cpu_number_map[1] = 1;
 	p = task[1];
 	if ( !p )
 		panic("No idle task for secondary processor\n");
@@ -211,6 +217,9 @@ void smp_message_pass(int target, int msg, unsigned long data, int wait)
 		} else
 			smp_message[target] = msg;
 		/* interrupt secondary */
+		*(volatile unsigned long *)(0xf80000c0) = 0xffffffff;
+		eieio();
+		__delay(1000);
 		*(volatile unsigned long *)(0xf80000c0) = 0;
 	}
 #if 0	

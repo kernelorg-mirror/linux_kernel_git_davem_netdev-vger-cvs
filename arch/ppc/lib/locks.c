@@ -1,5 +1,5 @@
 /*
- * $Id: locks.c,v 1.6 1997/09/21 23:31:15 cort Exp $
+ * $Id: locks.c,v 1.7 1998/01/06 06:44:59 cort Exp $
  *
  * Locks for smp ppc 
  * 
@@ -12,19 +12,16 @@
 #include <asm/processor.h>
 #include <asm/system.h>
 #include <asm/spinlock.h>
+#include <asm/io.h>
 
 #define DEBUG_LOCKS 1
 
 #undef INIT_STUCK
-#define INIT_STUCK 10000
-
-#undef STUCK
-#define STUCK \
-if(!--stuck) { printk("spin_lock(%p) CPU#%d nip %08lx\n", lock, cpu, nip); stuck = INIT_STUCK; }
+#define INIT_STUCK 1000000
 
 void _spin_lock(spinlock_t *lock)
 {
-	unsigned long val, nip = (unsigned long)__builtin_return_address(0);
+	unsigned long val;
 	int cpu = smp_processor_id();
 	int stuck = INIT_STUCK;
 	
@@ -36,20 +33,38 @@ again:
 		"stwcx. %2,0,%1 \n\t"
 		"bne- 10b \n\t"
 		: "=r" (val)
-		: "r" (&(lock->lock)), "r" ( (cpu&3)|(nip&~3L) ));
+		: "r" (&(lock->lock)), "r" (0xffffffff));
+		
 	if(val) {
 		/* try cheap load until it's free */
 		while(lock->lock) {
-			STUCK;
+#ifdef DEBUG_LOCKS		  
+			if(!--stuck)
+			{
+				printk("_spin_lock(%p) CPU#%d NIP %p"
+				       " lock cpu %ld pc %08lX\n",
+				       lock, cpu, __builtin_return_address(0),
+				       lock->owner_cpu,lock->owner_pc);
+				while(1);
+				stuck = INIT_STUCK;
+				eieio();
+			}
+#endif /* DEBUG_LOCKS */
 			barrier();
 		}
 		goto again;
 	}
+	lock->owner_pc = (unsigned long)__builtin_return_address(0);
+	lock->owner_cpu = cpu;
 }
 
 void _spin_unlock(spinlock_t *lp)
 {
+	if ( !lp->lock )
+		printk("_spin_unlock(%p): no lock\n",lp);
+	lp->owner_pc = lp->owner_cpu = 0;
 	lp->lock = 0;
+	eieio();
 }
 		
 #undef STUCK

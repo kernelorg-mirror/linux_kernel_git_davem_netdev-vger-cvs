@@ -1574,6 +1574,16 @@ int_return:
 	SYNC
 	rfi
 
+
+	.globl	ret_from_smpfork
+ret_from_smpfork:
+	lis	r4,scheduler_lock@h
+	li	r5,0
+	stw	r5,scheduler_lock@l(r4)
+	sync
+	isync
+	b	ret_from_syscall	
+	
 /*
  * Fake an interrupt from kernel mode.
  * This is used when enable_irq loses an interrupt.

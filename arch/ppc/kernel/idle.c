@@ -1,5 +1,5 @@
 /*
- * $Id: idle.c,v 1.14 1998/01/21 16:11:05 jj Exp $
+ * $Id: idle.c,v 1.15 1998/01/28 09:52:09 ecd Exp $
  *
  * Idle daemon for PowerPC.  Idle daemon will handle any action
  * that needs to be taken when the system becomes idle.
@@ -33,7 +33,7 @@
 #include <asm/processor.h>
 #include <asm/mmu.h>
 
-int zero_paged(void *unused);
+void zero_paged(void);
 void inline power_save(void);
 void inline htab_reclaim(void);
 
@@ -41,34 +41,30 @@ int idled(void *unused)
 {
 	int ret = -EPERM;
 
-	/*
-	 * want one per cpu since it would be nice to have all
-	 * processors who aren't doing anything
-	 * zero-ing pages since this daemon is lock-free
-	 * -- Cort
-	 */
-	/* kernel_thread(zero_paged, NULL, 0); */
-
 #ifdef __SMP__	
-printk("SMP %d: in idle.  current = %s/%d\n",
-       current->processor,current->comm,current->pid);
+printk("SMP %d: in idle.  current = %s/%d [%p]\n",
+       current->processor,current->comm,current->pid,current);
 #endif /* __SMP__ */
 	for (;;)
 	{
+		__sti();
+		
 		/* endless loop with no priority at all */
 		current->priority = -100;
 		current->counter = -100;
 		
 		check_pgt_cache();
 
-		/* endless idle loop with no priority at all */
-		/* htab_reclaim(); */
+		/* if ( !need_resched ) zero_paged(); */
+		/* if ( !need_resched ) htab_reclaim(); */
+		/*
+		 * Can't do this on smp since second processor
+		 * will never wake up.  Maybe we need a
+		 * MSG_WAKEUP message to wake other processors up.
+		 * -- Cort
+		 */
+		/* if ( !need_resched && !smp_processor_id() ) power_save(); */
 		schedule();
-#ifndef __SMP__
-		/* can't do this on smp since second processor
-		   will never wake up -- Cort */
-		/* power_save(); */
-#endif /* __SMP__  */
 	}
 	ret = 0;
 	return ret;
@@ -160,10 +156,8 @@ unsigned long zero_list = 0;	/* head linked list of pre-zero'd pages */
 unsigned long bytecount = 0;	/* pointer into the currently being zero'd page */
 unsigned long zerocount = 0;	/* # currently pre-zero'd pages */
 unsigned long zerototal = 0;	/* # pages zero'd over time -- for ooh's and ahhh's */
-unsigned long pageptr = 0;	/* current page being zero'd */
 unsigned long zeropage_hits = 0;/* # zero'd pages request that we've done */
 unsigned long zeropage_calls = 0;/* # zero'd pages request that've been made */
-static struct wait_queue * page_zerod_wait = NULL;
 #define PAGE_THRESHOLD 96       /* how many pages to keep pre-zero'd */
 
 /*
@@ -192,7 +186,6 @@ unsigned long get_prezerod_page(void)
 		 */
 		atomic_inc((atomic_t *)&zeropage_hits);
 		atomic_dec((atomic_t *)&zerocount);
-		wake_up(&page_zerod_wait);
 		need_resched = 1;
 		
 		/* zero out the pointer to next in the page */
@@ -204,35 +197,21 @@ unsigned long get_prezerod_page(void)
 
 /*
  * Experimental stuff to zero out pages in the idle task
- * to speed up get_free_pages() -- Cort
- * Zero's out pages until we need to resched or
- * we've reached the limit of zero'd pages.
+ * to speed up get_free_pages(). Zero's out pages until
+ * we've reached the limit of zero'd pages.  We handle
+ * reschedule()'s in here so when we return we know we've
+ * zero'd all we need to for now.
  */
-int zero_paged(void *unused)
+void zero_paged(void)
 {
 	extern pte_t *get_pte( struct mm_struct *mm, unsigned long address );
+	unsigned long pageptr = 0;	/* current page being zero'd */
 	pgd_t *dir;
 	pmd_t *pmd;
 	pte_t *pte;
 
-	sprintf(current->comm, "zero_paged (idle)");
-	/* current->blocked = ~0UL; */
-	
-#ifdef __SMP__
-	printk("Started zero_paged (cpu %d)\n", hard_smp_processor_id());
-#else
-	printk("Started zero_paged\n");
-#endif /* __SMP__ */
-	
-	__sti();
-	while ( 1 )
+	while ( zerocount >= PAGE_THRESHOLD )
 	{
-		/* don't want to be pre-empted by swapper or power_save */
-		current->priority = -98;
-		current->counter = -98;
-		/* we don't want to run until we have something to do */
-		while ( zerocount >= PAGE_THRESHOLD )
-			sleep_on(&page_zerod_wait);
 		/*
 		 * Mark a page as reserved so we can mess with it
 		 * If we're interrupted we keep this page and our place in it
@@ -240,7 +219,7 @@ int zero_paged(void *unused)
 		 */
 		pageptr = __get_free_pages(GFP_ATOMIC, 0);
 		if ( !pageptr )
-			goto retry;
+			return;
 		
 		if ( need_resched )
 			schedule();
@@ -311,8 +290,6 @@ int zero_paged(void *unused)
 		 */
 		atomic_inc((atomic_t *)&zerocount);
 		atomic_inc((atomic_t *)&zerototal);
-retry:	
-		schedule();
 	}
 }
 
@@ -324,7 +301,6 @@ void inline power_save(void)
 	if(  (_get_PVR()>>16) == 1 )
 		return;
 	
-	__sti();
 	asm volatile(
 		/* clear powersaving modes and set nap mode */
 		"mfspr %3,1008 \n\t"

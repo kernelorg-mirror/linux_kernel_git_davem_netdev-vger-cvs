@@ -211,6 +211,9 @@ void enable_irq(unsigned int irq_nr)
 int get_irq_list(char *buf)
 {
 	int i, len = 0;
+#ifdef __SMP__
+	int j;
+#endif /* __SMP__ */	
 	struct irqaction * action;
 
 	for (i = 0 ; i < NR_IRQS ; i++) {
