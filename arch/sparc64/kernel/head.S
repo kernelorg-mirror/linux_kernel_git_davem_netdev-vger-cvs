@@ -1,4 +1,4 @@
-/* $Id: head.S,v 1.1 1996-12-26 10:16:40 davem Exp $
+/* $Id: head.S,v 1.2 1996-12-26 17:54:16 davem Exp $
  * head.S: Initial boot code for the Sparc64 port of Linux.
  *
  * Copyright (C) 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -53,6 +53,8 @@ execute_in_high_mem:
 	stx	%g5, [%g6]
 	set	romvec, %g7
 	stx	%g2, [%g7]
+	set	prom_sp, %g7
+	stx	%sp, [%g7]
 	set	sparc64_ttable_tl0, %g5
 	wrpr	%g5, %tba
 	set	bootup_kernel_stack, %sp
