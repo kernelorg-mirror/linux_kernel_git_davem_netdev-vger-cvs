@@ -276,6 +276,10 @@ decompress_kernel(unsigned long load_addr, int num_words, unsigned long cksum, R
 	vga_init(0xC0000000);
 	/*clear_screen();*/
 
+	/* copy the residual data */
+	memcpy(&hold_residual,residual,sizeof(RESIDUAL));
+	
+
 	puts("loaded at:    "); puthex(load_addr);
 	puts(" "); puthex((unsigned long)(load_addr + (4*num_words))); puts("\n");
 	
