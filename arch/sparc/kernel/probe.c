@@ -1,4 +1,4 @@
-/* $Id: probe.c,v 1.39 1995-11-26 00:54:37 davem Exp $
+/* $Id: probe.c,v 1.40 1995-12-10 06:24:29 davem Exp $
  * probe.c: Preliminary device tree probing routines...
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -212,8 +212,9 @@ probe_vac(void)
 		sun4c_vacinfo.log2lsize = 5;
 		break;
 	default:
-		printk("probe_vac: Didn't expect vac-linesize of %d, halting\n",
+		prom_printf("probe_vac: Didn't expect vac-linesize of %d, halting\n",
 			    sun4c_vacinfo.linesize);
+		prom_halt();
 	};
 
 	propval = prom_getintdefault(prom_root_node, "vac_hwflush", -1);
@@ -226,45 +227,13 @@ probe_vac(void)
 	       sun4c_vacinfo.num_bytes, sun4c_vacinfo.linesize,
 	       (sun4c_vacinfo.do_hwflushes ? "hardware" : "software"));
 	if(sun4c_vacinfo.num_bytes != 65536) {
-		printk("WEIRD Sun4C VAC cache size, tell davem");
+		prom_printf("WEIRD Sun4C VAC cache size, tell davem");
 		prom_halt();
 	}
-
-	/* setup the low-level assembly routine ptrs */
-	if(sun4c_vacinfo.do_hwflushes) {
-		if(sun4c_vacinfo.linesize == 16) {
-			sun4c_ctxflush = (unsigned long)sun4c_ctxflush_hw64KB16B;
-			sun4c_segflush = (unsigned long)sun4c_segflush_hw64KB16B;
-			sun4c_pgflush = (unsigned long)sun4c_pgflush_hw64KB16B;
-		} else if(sun4c_vacinfo.linesize == 32) {
-			sun4c_ctxflush = (unsigned long)sun4c_ctxflush_hw64KB32B;
-			sun4c_segflush = (unsigned long)sun4c_segflush_hw64KB32B;
-			sun4c_pgflush = (unsigned long)sun4c_pgflush_hw64KB32B;
-		} else {
-			printk("WEIRD Sun4C VAC cache line size, tell davem\n");
-			prom_halt();
-		}
-	} else {
-		if(sun4c_vacinfo.linesize == 16) {
-			sun4c_ctxflush = (unsigned long)sun4c_ctxflush_sw64KB16B;
-			sun4c_segflush = (unsigned long)sun4c_segflush_sw64KB16B;
-			sun4c_pgflush = (unsigned long)sun4c_pgflush_sw64KB16B;
-		} else if(sun4c_vacinfo.linesize == 32) {
-			sun4c_ctxflush = (unsigned long)sun4c_ctxflush_sw64KB32B;
-			sun4c_segflush = (unsigned long)sun4c_segflush_sw64KB32B;
-			sun4c_pgflush = (unsigned long)sun4c_pgflush_sw64KB32B;
-		} else {
-			printk("WEIRD Sun4C VAC cache line size, tell davem\n");
-			prom_halt();
-		}
-	}
-
 
 	sun4c_flush_all();
 	sun4c_enable_vac();
 	printk("enabled\n");
-
-	return;
 }
 
 extern int num_segmaps, num_contexts;

@@ -1,4 +1,4 @@
-/* $Id: entry.S,v 1.67 1995-12-02 20:04:16 davem Exp $
+/* $Id: entry.S,v 1.68 1995-12-10 06:24:16 davem Exp $
  * arch/sparc/kernel/entry.S:  Sparc trap low-level entry points.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -487,6 +487,8 @@ fpe_trap_handler:
 	bne	1f
 	 sethi	%hi(fpsave_catch), %l5
 	or	%l5, %lo(fpsave_catch), %l5
+	wr	%l0, 0x0, %psr
+	WRITE_PAUSE
 	jmp	%l5
 	 rett	%l5 + 4
 
@@ -698,7 +700,9 @@ linux_trap_nmi:
 sparc_fault:
 	SAVE_ALL
 	rd	%tbr, %o1
-	wr	%l0, PSR_ET, %psr
+	or	%l0, PSR_PIL, %l4
+	wr	%l4, 0x0, %psr
+	wr	%l4, PSR_ET, %psr
 	WRITE_PAUSE
 
 	call	C_LABEL(do_sparc_fault)
@@ -754,6 +758,24 @@ C_LABEL(sys_pipe):
 	 nop
 
 	.align	4
+	.globl	C_LABEL(sys_sigpause)
+C_LABEL(sys_sigpause):
+	call	C_LABEL(do_sigpause)
+	 add	%sp, REGWIN_SZ, %o1
+
+	b	scall_store_args
+	 nop
+
+	.align	4
+	.globl	C_LABEL(sys_sigsuspend)
+C_LABEL(sys_sigsuspend):
+	call	C_LABEL(do_sigsuspend)
+	 add	%sp, REGWIN_SZ, %o1
+
+	b	scall_store_args
+	 nop
+
+	.align	4
 	.globl	C_LABEL(sys_sigreturn)
 C_LABEL(sys_sigreturn):
 	call	C_LABEL(do_sigreturn)
@@ -778,7 +800,7 @@ C_LABEL(sys_fork):
 	LOAD_CURRENT(g6)
 	rd	%psr, %g4
 	rd	%wim, %g5
-	std	%g4, [%g6 + THREAD_KPSR]
+	std	%g4, [%g6 + THREAD_FORK_KPSR]
 	std	%sp, [%g6 + THREAD_KSP]
 
 	mov	SIGCHLD, %o0			! arg0:	clone flags
@@ -798,7 +820,7 @@ C_LABEL(sys_clone):
 	LOAD_CURRENT(g6)
 	rd	%psr, %g4
 	rd	%wim, %g5
-	std	%g4, [%g6 + THREAD_KPSR]
+	std	%g4, [%g6 + THREAD_FORK_KPSR]
 	std	%sp, [%g6 + THREAD_KSP]
 
 	ldd	[%sp + REGWIN_SZ + PT_I0], %o0	! arg0,1: flags,usp
@@ -846,10 +868,14 @@ linux_sparc_syscall:
 	rd	%wim, %l3
 	SAVE_ALL
 
-	wr	%l0, PSR_ET, %psr	/* Turn on traps + interrupts */
+	or	%l0, PSR_PIL, %l4
+	wr	%l4, 0x0, %psr
+	wr	%l4, PSR_ET, %psr	/* Turn on traps + interrupts */
 	WRITE_PAUSE
 
-#if 0 /* Trace all system calls... */
+1:
+
+#if 0   /* Trace all system calls... */
 	add	%sp, REGWIN_SZ, %o0
 	call	C_LABEL(syscall_trace_entry)
 	 nop
@@ -912,7 +938,7 @@ C_LABEL(ret_sys_call):
 	st	%l1, [%sp + REGWIN_SZ + PT_PC]
 	st	%l2, [%sp + REGWIN_SZ + PT_NPC]
 
-#if 0 /* Trace all system calls... */
+#if 0   /* Trace all system calls... */
 	add	%sp, REGWIN_SZ, %o0
 	call	C_LABEL(syscall_trace_exit)
 	 nop

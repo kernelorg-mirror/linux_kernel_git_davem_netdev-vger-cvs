@@ -197,7 +197,9 @@ static inline void
 append_SC(Scsi_Cmnd **SC, Scsi_Cmnd *new_SC)
 {
 	Scsi_Cmnd *end;
+	unsigned long flags;
 
+	save_flags(flags); cli();
 	new_SC->host_scribble = (unsigned char *) NULL;
 	if(!*SC)
 		*SC = new_SC;
@@ -206,16 +208,20 @@ append_SC(Scsi_Cmnd **SC, Scsi_Cmnd *new_SC)
 			;
 		end->host_scribble = (unsigned char *) new_SC;
 	}
+	restore_flags(flags);
 }
 
 static inline Scsi_Cmnd *
 remove_first_SC(Scsi_Cmnd **SC)
 {
 	Scsi_Cmnd *ptr;
+	unsigned long flags;
 
+	save_flags(flags); cli();
 	ptr = *SC;
 	if(ptr)
 		*SC = (Scsi_Cmnd *) (*SC)->host_scribble;
+	restore_flags(flags);
 	return ptr;
 }
 
@@ -223,7 +229,9 @@ static inline Scsi_Cmnd *
 remove_SC(Scsi_Cmnd **SC, int target, int lun)
 {
 	Scsi_Cmnd *ptr, *prev;
+	unsigned long flags;
 
+	save_flags(flags); cli();
 	for(ptr = *SC, prev = NULL;
 	    ptr && ((ptr->target != target) || (ptr->lun != lun));
 	    prev = ptr, ptr = (Scsi_Cmnd *) ptr->host_scribble)
@@ -234,6 +242,7 @@ remove_SC(Scsi_Cmnd **SC, int target, int lun)
 		else
 			*SC=(Scsi_Cmnd *)ptr->host_scribble;
 	}
+	restore_flags(flags);
 	return ptr;
 }
 
@@ -964,26 +973,10 @@ esp_handle_done:
 	return;
 }
 
-#define DEBUG_BIGSTACK
-
 static void
 esp_intr(int irq, struct pt_regs *pregs)
 {
 	struct Sparc_ESP *esp;
-#ifdef DEBUG_BIGSTACK
-	unsigned long ksp;
-#endif
-
-#ifdef DEBUG_BIGSTACK
-	ksp = pregs->u_regs[UREG_FP];
-	if(ksp >= KERNBASE) {
-		if((ksp & 0xfff) < 0x100) {
-			printk("Running out of kernel stack!\n");
-			show_regs(pregs);
-			panic("Cannot continue...");
-		}
-	}
-#endif
 
 	/* Handle all ESP interrupts showing */
 	for_each_esp(esp) {

@@ -1,4 +1,4 @@
-/* $Id: wof.S,v 1.15 1995-11-27 02:43:12 davem Exp $
+/* $Id: wof.S,v 1.16 1995-12-10 06:24:54 davem Exp $
  * wof.S: Sparc window overflow handler.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -237,8 +237,7 @@ spnwin_patch3:	and	%twin_tmp, 0xff, %twin_tmp	! patched on 7win Sparcs
 		st	%twin_tmp, [%curptr + THREAD_UMASK]
 
 	/* Jump onto kernel stack for this process... */
-	ld	[%curptr + TASK_KSTACK_PG], %sp
-	add	%sp, (PAGE_SIZE - TRACEREG_SZ - REGWIN_SZ), %sp
+	ld	[%curptr + TASK_SAVED_KSTACK], %sp
 
 	/* Restore the saved globals and build a pt_regs frame. */
 	mov	%saved_g5, %g5

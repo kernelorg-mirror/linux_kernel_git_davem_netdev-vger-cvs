@@ -1,4 +1,4 @@
-/* $Id: head.S,v 1.40 1995-11-27 02:43:02 davem Exp $
+/* $Id: head.S,v 1.41 1995-12-10 06:24:23 davem Exp $
  * head.S: The initial boot code for the Sparc port of Linux.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -278,21 +278,6 @@ copy_prom_lvl14:
 		std	%g4, [%g3]
 		ldd	[%g2 + 0x8], %g4
 		std	%g4, [%g3 + 0x8]	! Copy proms handler
-
-		/* Copy over the Prom/debugger's trap entry points. */
-copy_prom_bpoint:
-		or	%g0, (0xfe<<4), %g2
-		or	%g1, %g2, %g2
-		set	dbtrap, %g3
-		sub	%g3, %l6, %g3
-		ldd	[%g2], %g4
-		std	%g4, [%g3]
-		ldd	[%g2 + 0x8], %g4
-		std	%g4, [%g3 + 0x8]
-		ldd	[%g2 + 0x10], %g4
-		std	%g4, [%g3 + 0x10]
-		ldd	[%g2 + 0x18], %g4
-		std	%g4, [%g3 + 0x18]
 
 /* Must determine whether we are on a sun4c MMU, SRMMU, or SUN4/400 MUTANT
  * MMU so we can remap ourselves properly.  DONT TOUCH %l0 thru %l5 in these

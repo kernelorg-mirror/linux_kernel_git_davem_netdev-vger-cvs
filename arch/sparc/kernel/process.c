@@ -1,4 +1,4 @@
-/*  $Id: process.c,v 1.31 1995-12-02 20:04:19 davem Exp $
+/*  $Id: process.c,v 1.32 1995-12-10 06:24:31 davem Exp $
  *  linux/arch/sparc/kernel/process.c
  *
  *  Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -99,14 +99,12 @@ void flush_thread(void)
 {
 	/* Make sure old user windows don't get in the way. */
 	flush_user_windows();
-	mmu_flush_hook(current);
 	current->tss.w_saved = 0;
 	current->tss.uwinmask = 0;
 	current->tss.sig_address = 0;
 	current->tss.sig_desc = 0;
 	current->tss.sstk_info.cur_status = 0;
 	current->tss.sstk_info.the_stack = 0;
-	current->used_math = 0;
 
 	memset(&current->tss.reg_window[0], 0,
 	       (sizeof(struct reg_window) * NSWINS));
@@ -120,10 +118,16 @@ void flush_thread(void)
  * Parent -->  %o0 == childs  pid, %o1 == 0
  * Child  -->  %o0 == parents pid, %o1 == 1
  *
- * I'm feeling sick...
- * We need to clone the fpu state.
+ * NOTE: We have a seperate fork kpsr/kwim because
+ *       the parent could change these values between
+ *       sys_fork invocation and when we reach here
+ *       if the parent sleep while trying to allocate
+ *       the task_struct and kernel stack in do_fork().
  */
 extern void ret_sys_call(void);
+extern void breakpoint(void);
+extern unsigned long nwindows;
+extern void fpsave(unsigned long *, unsigned long *, void *, unsigned long *);
 
 void copy_thread(int nr, unsigned long clone_flags, unsigned long sp,
 		 struct task_struct *p, struct pt_regs *regs)
@@ -135,15 +139,31 @@ void copy_thread(int nr, unsigned long clone_flags, unsigned long sp,
 	mmu_task_cacheflush(current);
 	p->mm->context = -1;
 
+	if(last_task_used_math == current) {
+		put_psr(get_psr() | PSR_EF);
+		fpsave(&p->tss.float_regs[0], &p->tss.fsr,
+		       &p->tss.fpqueue[0], &p->tss.fpqdepth);
+	}
+
 	/* Calculate offset to stack_frame & pt_regs */
-	stack_offset = (PAGE_SIZE - TRACEREG_SZ);
+	stack_offset = ((PAGE_SIZE*2) - TRACEREG_SZ);
 	childregs = ((struct pt_regs *) (p->kernel_stack_page + stack_offset));
 	*childregs = *regs;
 	new_stack = (((struct reg_window *) childregs) - 1);
 	old_stack = (((struct reg_window *) regs) - 1);
 	*new_stack = *old_stack;
-	p->tss.ksp = (unsigned long) new_stack;
+	p->tss.ksp = p->saved_kernel_stack = (unsigned long) new_stack;
 	p->tss.kpc = (((unsigned long) ret_sys_call) - 0x8);
+	p->tss.kpsr = current->tss.fork_kpsr;
+	p->tss.kwim = current->tss.fork_kwim;
+
+	/* Sanity check... */
+	if((p->tss.kpsr & PSR_CWP) != (childregs->psr & PSR_CWP)) {
+		printk("AIEEE! Child has mismatched psr cwp!\n");
+		printk("p->tss.kpsr = %08lx\n", p->tss.kpsr);
+		printk("childregs->psr = %08lx\n", childregs->psr);
+		panic("Bogus %%psr CWP during fork\n");
+	}
 
 	/* As a special case, if this is a kernel fork we need
 	 * to give the child a new fresh stack for when it returns

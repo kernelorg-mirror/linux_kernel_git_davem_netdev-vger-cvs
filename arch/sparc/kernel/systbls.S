@@ -1,4 +1,4 @@
-/* $Id: systbls.S,v 1.23 1995-11-27 04:16:58 davem Exp $
+/* $Id: systbls.S,v 1.24 1995-12-10 06:24:48 davem Exp $
  * systbls.S: System call entry point tables for OS compatability.
  *            The native Linux system call table lives here also.
  *
@@ -374,7 +374,7 @@ C_LABEL(sunos_sys_table):
 	.long C_LABEL(sys_dup2)			/* 90 */
 	.long C_LABEL(sunos_nop)		/* getdopt() does nothing */
 	.long C_LABEL(sys_fcntl)
-	.long C_LABEL(sys_select)
+	.long C_LABEL(sunos_select)
 	.long C_LABEL(sunos_nop)		/* setdopt() also does nothing */
 	.long C_LABEL(sys_fsync)		/* 95 */
 	.long C_LABEL(sys_setpriority)

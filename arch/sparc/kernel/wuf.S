@@ -1,4 +1,4 @@
-/* $Id: wuf.S,v 1.14 1995-11-27 02:43:14 davem Exp $
+/* $Id: wuf.S,v 1.15 1995-12-10 06:24:57 davem Exp $
  * wuf.S: Window underflow trap handler for the Sparc.
  *
  * Copyright (C) 1995 David S. Miller
@@ -142,8 +142,7 @@ fwin_user_stack_is_bolixed:
 	 * to the trap window and call c-code to deal with this.
 	 */
 	LOAD_CURRENT(l4)
-	ld	[%l4 + TASK_KSTACK_PG], %l5
-	add	%l5, (PAGE_SIZE - TRACEREG_SZ - REGWIN_SZ), %l5
+	ld	[%l4 + TASK_SAVED_KSTACK], %l5
 
 	/* Store globals into pt_regs frame. */
 	STORE_PT_GLOBALS(l5)

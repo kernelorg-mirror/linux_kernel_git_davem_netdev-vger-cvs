@@ -1,4 +1,4 @@
-/*  $Id: signal.c,v 1.23 1995-12-02 20:04:23 davem Exp $
+/*  $Id: signal.c,v 1.24 1995-12-10 06:24:40 davem Exp $
  *  linux/arch/sparc/kernel/signal.c
  *
  *  Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -58,26 +58,15 @@ asmlinkage inline int _sigpause_common(unsigned int set, struct pt_regs *regs)
 	}
 }
 
-asmlinkage int sys_sigpause(unsigned int set)
+asmlinkage int do_sigpause(unsigned int set, struct pt_regs *regs)
 {
-	struct pt_regs *regs;
-	unsigned long fp;
-
-	__asm__ __volatile__("mov %%fp, %0\n\t" :
-			     "=r" (fp));
-	regs = ((struct pt_regs *) (fp + REGWIN_SZ));
 	return _sigpause_common(set, regs);
 }
 
-asmlinkage int sys_sigsuspend(unsigned int *sigmaskp)
+asmlinkage int do_sigsuspend(unsigned int *sigmaskp, struct pt_regs *regs)
 {
-	struct pt_regs *regs;
-	unsigned long fp;
 	unsigned int set;
 
-	__asm__ __volatile__("mov %%fp, %0\n\t" :
-			     "=r" (fp));
-	regs = ((struct pt_regs *) (fp + REGWIN_SZ));
 	if(verify_area(VERIFY_READ, sigmaskp, sizeof(unsigned int)))
 		return -EFAULT;
 	set = *sigmaskp;
@@ -129,6 +118,7 @@ do_magic_sparc_stuff(void)
 	int this_win;
 
 	flush_user_windows();
+#if 0
 	this_win = (current->tss.w_saved - 1);
 	while(this_win >= 0) {
 		sp = current->tss.rwbuf_stkptrs[this_win];
@@ -153,6 +143,9 @@ do_magic_sparc_stuff(void)
 		       (current->tss.w_saved-this_win)));
 		this_win -= 1;
 	}
+#else
+	current->tss.w_saved = 0;
+#endif
 }
 
 /*

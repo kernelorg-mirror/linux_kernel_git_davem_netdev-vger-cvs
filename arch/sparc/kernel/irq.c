@@ -1,4 +1,4 @@
-/*  $Id: irq.c,v 1.29 1995-11-25 00:58:08 davem Exp $
+/*  $Id: irq.c,v 1.30 1995-12-10 06:24:26 davem Exp $
  *  arch/sparc/kernel/irq.c:  Interrupt request handling routines. On the
  *                            Sparc the IRQ's are basically 'cast in stone'
  *                            and you are supposed to probe the prom's device
@@ -219,6 +219,9 @@ unexpected_irq(int irq, struct pt_regs * regs)
 	panic("bogus interrupt received");
 }
 
+extern void sys_fork(void);
+extern void sys_clone(void);
+
 void
 handler_irq(int irq, struct pt_regs * regs)
 {
@@ -227,8 +230,14 @@ handler_irq(int irq, struct pt_regs * regs)
 	kstat.interrupts[irq]++;
 	if (!action->handler)
 		unexpected_irq(irq, regs);
-	else
+	else {
+#if 0
+		if((regs->pc >= (unsigned long) sys_fork) &&
+		   (regs->pc <= (unsigned long) sys_clone))
+			printk("I<%d,%08lx>", irq, regs->pc);
+#endif
 		action->handler(irq, regs);
+	}
 }
 
 /*

@@ -1,4 +1,4 @@
-/* $Id: rtrap.S,v 1.13 1995-12-09 02:13:19 miguel Exp $
+/* $Id: rtrap.S,v 1.14 1995-12-10 06:24:33 davem Exp $
  * rtrap.S: Return from Sparc trap low-level code.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -52,7 +52,6 @@ ret_trap_entry:
 
 	sethi	%hi(C_LABEL(need_resched)), %twin_tmp1
 	ld	[%twin_tmp1 + %lo(C_LABEL(need_resched))], %twin_tmp2
-	LOAD_CURRENT(twin_tmp1)
 
 	cmp	%twin_tmp2, 0x0
 	be	signal_p
@@ -70,6 +69,7 @@ ret_trap_entry:
 
 signal_p:
 	/* No signals for swapper. */
+	LOAD_CURRENT(twin_tmp1)
 	sethi	%hi(C_LABEL(init_task)), %twin_tmp3
 	or	%twin_tmp3, %lo(C_LABEL(init_task)), %twin_tmp3
 	cmp	%twin_tmp3, %twin_tmp1
@@ -89,6 +89,7 @@ signal_p:
 
 	/* Fall through... */
 ret_trap_continue:
+	ld	[%sp + REGWIN_SZ + PT_PSR], %t_psr
 	wr	%t_psr, 0x0, %psr
 	WRITE_PAUSE
 
@@ -176,6 +177,7 @@ ret_trap_unaligned_pc:
 	 nop
 
 ret_trap_kernel:
+	ld	[%sp + REGWIN_SZ + PT_PSR], %t_psr
 	wr	%t_psr, 0x0, %psr
 	WRITE_PAUSE
 

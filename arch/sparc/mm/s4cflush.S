@@ -1,4 +1,4 @@
-/* $Id: s4cflush.S,v 1.8 1995-11-25 00:59:29 davem Exp $
+/* $Id: s4cflush.S,v 1.9 1995-12-10 06:25:13 davem Exp $
  * s4cflush.S: Inline management of the sun4c cache.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -242,8 +242,8 @@ C_LABEL(sun4c_ctxflush_sw64KB32B):
 	SWFLUSHCTX32_128LINES
 	SWFLUSHCTX32_128LINES
 	SWFLUSHCTX32_128LINES
-	SWFLUSHCTX16_256LINES
-	SWFLUSHCTX16_256LINES
+	SWFLUSHCTX32_128LINES
+	SWFLUSHCTX32_128LINES
 
 	jmpl	%l4 + 0x8, %g0
 	nop

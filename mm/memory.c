@@ -153,12 +153,12 @@ void free_page_tables(struct task_struct * tsk)
 		printk("%s trying to free kernel page-directory: not good\n", tsk->comm);
 		return;
 	}
+	invalidate_mm(tsk->mm);
 	SET_PAGE_DIR(tsk, swapper_pg_dir);
 	tsk->mm->pgd = swapper_pg_dir;	/* or else... */
 	for (i = 0 ; i < PTRS_PER_PGD ; i++)
 		free_one_pgd(page_dir + i);
 	pgd_free(page_dir);
-	invalidate_mm(tsk->mm);
 }
 
 int new_page_tables(struct task_struct * tsk)
@@ -171,6 +171,7 @@ int new_page_tables(struct task_struct * tsk)
 	page_dir = pgd_offset(&init_mm, 0);
 	for (i = USER_PTRS_PER_PGD ; i < PTRS_PER_PGD ; i++)
 		new_pg[i] = page_dir[i];
+	invalidate_mm(tsk->mm);
 	SET_PAGE_DIR(tsk, new_pg);
 	tsk->mm->pgd = new_pg;
 	return 0;
@@ -818,7 +819,6 @@ static int try_to_share(unsigned long to_address, struct vm_area_struct * to_are
 		}
 		copy_page(pte_page(from), newpage);
 		set_pte(to_table, mk_pte(newpage, to_area->vm_page_prot));
-		invalidate_page(to_area->vm_mm, to_address);
 		return 1;
 	}
 /*
@@ -834,12 +834,10 @@ static int try_to_share(unsigned long to_address, struct vm_area_struct * to_are
 		if (!(from_area->vm_flags & VM_SHARED))
 			return 0;
 		set_pte(from_table, pte_mkdirty(from));
-		invalidate_page(from_area->vm_mm, from_address);
 		delete_from_swap_cache(pte_page(from));
 	}
 	mem_map[MAP_NR(pte_page(from))].count++;
 	set_pte(to_table, mk_pte(pte_page(from), to_area->vm_page_prot));
-	invalidate_page(to_area->vm_mm, to_address);
 /* Check if we need to do anything at all to the 'from' field */
 	if (!pte_write(from))
 		return 1;
@@ -1097,7 +1095,6 @@ void do_no_page(struct task_struct * tsk, struct vm_area_struct * vma,
 	if (!page) {
 		oom(tsk);
 		put_page(page_table, BAD_PAGE);
-		invalidate_page(vma->vm_mm, address);
 		return;
 	}
 	++tsk->maj_flt;
@@ -1129,7 +1126,6 @@ void do_no_page(struct task_struct * tsk, struct vm_area_struct * vma,
 	} else if (mem_map[MAP_NR(page)].count > 1 && !(vma->vm_flags & VM_SHARED))
 		entry = pte_wrprotect(entry);
 	put_page(page_table, entry);
-	invalidate_page(vma->vm_mm, address);
 }
 
 /*
@@ -1153,12 +1149,10 @@ static inline void handle_pte_fault(struct vm_area_struct * vma, unsigned long a
 		return;
 	}
 	set_pte(pte, pte_mkyoung(*pte));
-	invalidate_page(vma->vm_mm, address);
 	if (!write_access)
 		return;
 	if (pte_write(*pte)) {
 		set_pte(pte, pte_mkdirty(*pte));
-		invalidate_page(vma->vm_mm, address);
 		return;
 	}
 	do_wp_page(current, vma, address, write_access);

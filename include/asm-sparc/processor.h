@@ -1,4 +1,4 @@
-/* $Id: processor.h,v 1.31 1995-12-02 20:05:30 davem Exp $
+/* $Id: processor.h,v 1.32 1995-12-10 06:25:43 davem Exp $
  * include/asm-sparc/processor.h
  *
  * Copyright (C) 1994 David S. Miller (davem@caip.rutgers.edu)
@@ -43,6 +43,10 @@ struct thread_struct {
 	unsigned long kpsr;
 	unsigned long kwim;
 
+	/* Special child fork kpsr/kwim values. */
+	unsigned long fork_kpsr __attribute__ ((aligned (8)));
+	unsigned long fork_kwim;
+
 	/* A place to store user windows and stack pointers
 	 * when the stack needs inspection.
 	 */
@@ -60,7 +64,10 @@ struct thread_struct {
 		unsigned long insn;
 	} fpqueue[16];
 	struct sigstack sstk_info;
+	unsigned long mmu_flags;
 };
+
+#define MMU_TASK_LOCKED      0x1    /* task data locked in mmu */
 
 #define INIT_MMAP { &init_mm, (0xf0000000UL), (0xfe100000UL), \
 		    __pgprot(0x0) , VM_READ | VM_WRITE | VM_EXEC }
@@ -68,6 +75,8 @@ struct thread_struct {
 #define INIT_TSS  { \
 /* uwinmask, sig_address, sig_desc, ksp, kpc, kpsr, kwim */ \
    0,        0,           0,        0,   0,   0,    0, \
+/* fork_kpsr, fork_kwim */ \
+   0,         0, \
 /* reg_window */  \
 { { { 0, }, { 0, } }, }, \
 /* rwbuf_stkptrs */  \
@@ -88,7 +97,7 @@ struct thread_struct {
 extern inline unsigned long thread_saved_pc(struct thread_struct *t)
 {
 	return ((struct pt_regs *)
-		((t->ksp&(~0xfff))+(0x1000-TRACEREG_SZ)))->pc;
+		((t->ksp&(~0x1fff))+(0x2000-TRACEREG_SZ)))->pc;
 }
 
 /*

@@ -1,4 +1,4 @@
-/*  $Id: setup.c,v 1.42 1995-12-05 01:55:14 davem Exp $
+/*  $Id: setup.c,v 1.43 1995-12-10 06:24:36 davem Exp $
  *  linux/arch/sparc/kernel/setup.c
  *
  *  Copyright (C) 1995  David S. Miller (davem@caip.rutgers.edu)
@@ -18,6 +18,7 @@
 #include <linux/tty.h>
 #include <linux/delay.h>
 #include <linux/config.h>
+#include <linux/fs.h>
 
 #include <asm/segment.h>
 #include <asm/system.h>
@@ -58,6 +59,7 @@ unsigned long bios32_init(unsigned long memory_start, unsigned long memory_end)
  */
 
 extern unsigned long trapbase;
+extern void breakpoint(void);
 
 /* Pretty sick eh? */
 void prom_sync_me(void)
@@ -251,6 +253,10 @@ void setup_arch(char **cmdline_p,
 			prom_halt();
 		}
 	}
+#if 0
+	/* XXX ROOT_DEV hack for kgdb - davem XXX */
+	ROOT_DEV = 0x801;
+#endif
 }
 
 asmlinkage int sys_ioperm(unsigned long from, unsigned long num, int on)

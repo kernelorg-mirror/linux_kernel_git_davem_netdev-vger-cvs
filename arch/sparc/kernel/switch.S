@@ -1,4 +1,4 @@
-/* $Id: switch.S,v 1.10 1995-12-02 20:04:28 davem Exp $
+/* $Id: switch.S,v 1.11 1995-12-10 06:24:43 davem Exp $
  * switch.S: Sparc task switch code.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -34,7 +34,7 @@ C_LABEL(sparc_switch_to):
 	FLUSH_ALL_KERNEL_WINDOWS; 
 	STORE_WINDOW(sp)
 	rd	%psr, %sw_psr
-	set	%hi(PSR_EF), %sw_tmp
+	sethi	%hi(PSR_EF), %sw_tmp
 	andn	%sw_psr, %sw_tmp, %sw_psr
 	LOAD_CURRENT(sw_tmp)
 	rd	%wim, %sw_wim
@@ -43,6 +43,7 @@ C_LABEL(sparc_switch_to):
 
 	/* Load new kernel state. */
 	wr	%sw_psr, PSR_ET, %psr
+	WRITE_PAUSE
 	sethi	%hi(C_LABEL(current_set)), %sw_tmp
 	st	%sw_ntask, [%sw_tmp + %lo(C_LABEL(current_set))]
 	ldd	[%sw_ntask + THREAD_KPSR], %sw_psr
@@ -55,6 +56,9 @@ C_LABEL(sparc_switch_to):
 	LOAD_WINDOW(sp)
 	mov	%sw_pc, %o7
 
+	wr	%sw_psr, 0x0, %psr		! traps back on
+	WRITE_PAUSE
+
 	/* Jump into the proper context. */
 	ld	[%sw_ntask + THREAD_MM], %sw_ctx
 	ld	[%sw_ctx + THREAD_MM_CTX], %sw_ctx
@@ -66,8 +70,5 @@ C_LABEL(mmu_switch_lowlevel):
 	sethi	%hi(AC_CONTEXT), %sw_tmp	! else set new context
 	stba	%sw_ctx, [%sw_tmp] ASI_CONTROL
 1:
-	wr	%sw_psr, 0x0, %psr		! traps back on
-	WRITE_PAUSE
-
 	retl
 	 nop

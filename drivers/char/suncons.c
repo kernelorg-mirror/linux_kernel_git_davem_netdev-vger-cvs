@@ -297,6 +297,9 @@ con_type_init(unsigned long kmem_start, const char **display_desc)
 {
         can_do_color = (con_type != BWTWO);
 
+	/* If we fall back to PROM than our output have to remain readable. */
+	prom_putchar('\033');  prom_putchar('[');  prom_putchar('H');
+
         /*
 	 * fake the screen memory with some CPU memory
 	 */

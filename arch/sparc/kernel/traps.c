@@ -1,4 +1,4 @@
-/* $Id: traps.c,v 1.23 1995-12-02 20:04:32 davem Exp $
+/* $Id: traps.c,v 1.24 1995-12-10 06:24:51 davem Exp $
  * arch/sparc/kernel/traps.c
  *
  * Copyright 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -24,19 +24,36 @@
 void
 syscall_trace_entry(struct pt_regs *regs)
 {
-	printk("%s[%d]: sys[%d](%d, %d, %d, %d) ",
-	       current->comm, current->pid,
-	       (int) regs->u_regs[UREG_G1], (int) regs->u_regs[UREG_I0],
-	       (int) regs->u_regs[UREG_I1], (int) regs->u_regs[UREG_I2],
-	       (int) regs->u_regs[UREG_I3]);
+	if(!strcmp(current->comm, "xterm")) {
+		printk("%s[%d]: sys[%d](%d, %d, %d, %d) ",
+		       current->comm, current->pid,
+		       (int) regs->u_regs[UREG_G1], (int) regs->u_regs[UREG_I0],
+		       (int) regs->u_regs[UREG_I1], (int) regs->u_regs[UREG_I2],
+		       (int) regs->u_regs[UREG_I3]);
+	}
 }
 
 void
 syscall_trace_exit(struct pt_regs *regs)
 {
-	printk("retvals[%d,%d] at pc<%08lx>\n",
-	       (int) regs->u_regs[UREG_I0], (int) regs->u_regs[UREG_I1],
-	       regs->pc);
+	if(!strcmp(current->comm, "xterm")) {
+		printk("retvals[%d,%d] at pc<%08lx>\n",
+		       (int) regs->u_regs[UREG_I0], (int) regs->u_regs[UREG_I1],
+		       regs->pc);
+	}
+}
+
+void
+kstack_bolixed(void)
+{
+	struct task_struct *tsk = current;
+	struct pt_regs *regs;
+
+	printk("Kernel stack corruption! sp < current->kernel_stack_page\n");
+	printk("%s [%d]: kstack_page<%08lx>\n", tsk->comm, tsk->pid,
+	       tsk->kernel_stack_page);
+	prom_halt();
+	/* Possibly do a backtrace here... */
 }
 
 void
@@ -65,8 +82,12 @@ void
 do_illegal_instruction(struct pt_regs *regs, unsigned long pc, unsigned long npc,
 		       unsigned long psr)
 {
-	if(psr & PSR_PS)
-		panic("Kernel illegal instruction, how are ya!");
+	if(psr & PSR_PS) {
+		printk("KERNEL ILLEGAL INSTRUCTION pc<%08lx> npc<%08lx> psr<%08lx>\n",
+		       pc, npc, psr);
+		show_regs(regs);
+		prom_halt();
+	}
 	current->tss.sig_address = pc;
 	current->tss.sig_desc = SUBSIG_ILLINST;
 	send_sig(SIGILL, current, 1);
@@ -91,7 +112,8 @@ do_memaccess_unaligned(struct pt_regs *regs, unsigned long pc, unsigned long npc
 		printk("KERNEL MNA TRAP: pc<%08lx> npc<%08lx> psr<%08lx>\n",
 		       pc, npc, psr);
 		show_regs(regs);
-		panic("Kernel does unaligned memory access, yuck!");
+		prom_halt();
+		/* panic("Kernel does unaligned memory access, yuck!"); */
 	}
 	current->tss.sig_address = pc;
 	current->tss.sig_desc = SUBSIG_PRIVINST;

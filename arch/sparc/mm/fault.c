@@ -1,4 +1,4 @@
-/* $Id: fault.c,v 1.44 1995-12-02 20:04:46 davem Exp $
+/* $Id: fault.c,v 1.45 1995-12-10 06:25:08 davem Exp $
  * fault.c:  Page fault handlers for the Sparc.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -129,14 +129,13 @@ asmlinkage void do_sparc_fault(struct pt_regs *regs, unsigned long tbr)
 {
 	struct vm_area_struct *vma;
 	unsigned long address, error_code, trap_type;
-	unsigned long from_user, flags;
+	unsigned long from_user = FAULT_CODE_USER;
 	int retval;
 
-	from_user = (((regs->psr & PSR_PS) >> 4) ^ FAULT_CODE_USER);
+	if(regs->psr & PSR_PS)
+		from_user = 0;
 
-	save_flags(flags); cli();
 	retval = get_fault_info(&address, &error_code, from_user);
-	restore_flags(flags);
 	if(retval)
 		goto bad_area;
 
@@ -145,9 +144,15 @@ asmlinkage void do_sparc_fault(struct pt_regs *regs, unsigned long tbr)
 		/* We play it 'safe'... */
 		address = regs->pc;
 		error_code = (from_user); /* no page, read */
-	} else if(trap_type != SP_TRAP_DFLT)
+	} else if(trap_type != SP_TRAP_DFLT) {
 		panic("Bad sparc trap, trap_type not data or text fault...");
+	}
 
+#if 0
+	printk("F<%08lx,%c,%08lx,%08lx>",
+	       regs->pc, (from_user ? 'U' : 'K'),
+	       address, error_code);
+#endif
 	/* Now actually handle the fault.  Do kernel faults special,
 	 * because on the sun4c we could have faulted trying to read
 	 * the vma area of the task and without the following code
@@ -189,7 +194,7 @@ good_area:
 	 * Fix it, but check if it's kernel or user first..
 	 */
 bad_area:
-	if(error_code & FAULT_CODE_USER) {
+	if(from_user) {
 		current->tss.sig_address = address;
 		current->tss.sig_desc = SUBSIG_NOMAPPING;
 		send_sig(SIGSEGV, current, 1);
@@ -302,10 +307,6 @@ asmlinkage void do_sparc_winfault(struct pt_regs *regs, int push)
 		}
 	}
 	if(signal) {
-#if 0 /* Debugging only, clutters the screen during crashme */
-		printk("%s[%d]: User has trashed stack pointer pc<%08lx>sp<%08lx>\n",
-		       current->comm, current->pid, regs->pc, regs->u_regs[UREG_FP]);
-#endif
 		tsp->sig_address = regs->pc;
 		tsp->sig_desc = SUBSIG_STACK;
 		send_sig(signal, current, 1);

@@ -1,4 +1,4 @@
-# $Id: Makefile,v 1.14 1995-11-25 00:59:17 davem Exp $
+# $Id: Makefile,v 1.15 1995-12-10 06:25:06 davem Exp $
 # Makefile for the linux Sparc-specific parts of the memory manager.
 #
 # Note! Dependencies are done automagically by 'make dep', which also
@@ -16,12 +16,6 @@
 
 all: mm.o
 O_TARGET := mm.o
-O_OBJS   := fault.o sun4c_vac.o init.o sun4c.o srmmu.o loadmmu.o mbus.o \
-            s4cflush.o
-
-#s4cflush.o: s4cflush.s
-
-s4cflush.o: s4cflush.S
-	$(CC) -D__ASSEMBLY__ -ansi -c $*.S -o $*.o
+O_OBJS   := fault.o sun4c_vac.o init.o sun4c.o srmmu.o loadmmu.o mbus.o
 
 include $(TOPDIR)/Rules.make

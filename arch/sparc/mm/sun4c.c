@@ -1,4 +1,4 @@
-/* $Id: sun4c.c,v 1.60 1995-12-02 20:04:59 davem Exp $
+/* $Id: sun4c.c,v 1.61 1995-12-10 06:25:17 davem Exp $
  * sun4c.c:  Sun4C specific mm routines.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -10,6 +10,16 @@
  *
  * TODO: Break down what really must be atomic so that we don't have
  *       to cli() around long loops which stale mate us currently.
+ */
+
+/*        Locking down the task struct and kernel stack page for
+ *        every process existing leads to many problems, the machine
+ *        basically dries up for hardware mmu entries and crashes
+ *        very badly with a watchdog.  That was stupid, now we
+ *        only lock down the kernel data for those processes which
+ *        actually have a hardware mmu context allocated to them
+ *        and will have these areas unlocked when the context is
+ *        stolen from them.
  */
 
 #include <linux/kernel.h>
@@ -38,6 +48,62 @@ static struct pseg_list s4cpseg_locked;
 static struct pseg_list s4cpseg_per_context[16];
 
 static unsigned char pseg_count_per_context[16];
+
+/* Flushing the cache. */
+
+/* Blow the entire current context out of the virtual cache. */
+void sun4c_flush_context(void)
+{
+	unsigned long vaddr;
+
+	if(sun4c_vacinfo.do_hwflushes) {
+		for(vaddr=0; vaddr < sun4c_vacinfo.num_bytes; vaddr+=PAGE_SIZE)
+			__asm__ __volatile__("sta %%g0, [%0] %1\n\t" : :
+					     "r" (vaddr), "i" (ASI_HWFLUSHCONTEXT));
+	} else {
+		int incr = sun4c_vacinfo.linesize;
+		for(vaddr=0; vaddr < sun4c_vacinfo.num_bytes; vaddr+=incr)
+			__asm__ __volatile__("sta %%g0, [%0] %1\n\t" : :
+					     "r" (vaddr), "i" (ASI_FLUSHCTX));
+	}
+}
+
+/* Scrape the segment starting at ADDR from the virtual cache. */
+void sun4c_flush_segment(unsigned long addr)
+{
+	unsigned long end;
+
+	addr &= SUN4C_REAL_PGDIR_MASK;
+	end = (addr + sun4c_vacinfo.num_bytes);
+	if(sun4c_vacinfo.do_hwflushes) {
+		for( ; addr < end; addr += PAGE_SIZE)
+			__asm__ __volatile__("sta %%g0, [%0] %1\n\t" : :
+					     "r" (addr), "i" (ASI_HWFLUSHSEG));
+	} else {
+		int incr = sun4c_vacinfo.linesize;
+		for( ; addr < end; addr += incr)
+			__asm__ __volatile__("sta %%g0, [%0] %1\n\t" : :
+					     "r" (addr), "i" (ASI_FLUSHSEG));
+	}
+}
+
+/* Bolix one page from the virtual cache. */
+void sun4c_flush_page(unsigned long addr)
+{
+	addr &= PAGE_MASK;
+
+	if(sun4c_vacinfo.do_hwflushes) {
+		__asm__ __volatile__("sta %%g0, [%0] %1\n\t" : :
+				     "r" (addr), "i" (ASI_HWFLUSHPAGE));
+	} else {
+		unsigned long end = addr + PAGE_SIZE;
+		int incr = sun4c_vacinfo.linesize;
+
+		for( ; addr < end; addr += incr)
+			__asm__ __volatile__("sta %%g0, [%0] %1\n\t" : :
+					     "r" (addr), "i" (ASI_FLUSHPG));
+	}
+}
 
 unsigned int sun4c_pmd_align(unsigned int addr) { return SUN4C_PMD_ALIGN(addr); }
 unsigned int sun4c_pgdir_align(unsigned int addr) { return SUN4C_PGDIR_ALIGN(addr); }
@@ -202,6 +268,10 @@ static inline void sun4c_init_pseg_lists(void)
 			&s4cpseg_per_context[i];
 	}
 	for(i = 0; i <= invalid_segment; i++) {
+		s4cpseg_pool[i].next = 0;
+		s4cpseg_pool[i].prev = 0;
+		s4cpseg_pool[i].ctx_next = 0;
+		s4cpseg_pool[i].ctx_prev = 0;
 		s4cpseg_pool[i].vaddr = 0;
 		s4cpseg_pool[i].context = 0;
 		s4cpseg_pool[i].ref_cnt = 0;
@@ -218,14 +288,20 @@ static inline void sun4c_distribute_kernel_mapping(unsigned long address,
 	int ctx, save_ctx;
 
 	flush_user_windows();
+	if(pseg == invalid_segment)
+		panic("Distributing kernel invalid segment!\n");
+	address &= SUN4C_REAL_PGDIR_MASK;
 	save_ctx = get_context();
 	save_flags(flags); cli();
+	sun4c_flush_context();
+	sun4c_flush_segment(address);
 	for(ctx = 0; ctx < num_contexts; ctx++) {
 		set_context(ctx);
+		sun4c_flush_segment(address);
 		put_segmap(address, pseg);
 	}
-	restore_flags(flags);
 	set_context(save_ctx);
+	restore_flags(flags);
 }
 
 static inline void sun4c_delete_kernel_mapping(unsigned long address)
@@ -233,35 +309,40 @@ static inline void sun4c_delete_kernel_mapping(unsigned long address)
 	unsigned int flags;
 	int ctx, save_ctx;
 
+	address &= SUN4C_REAL_PGDIR_MASK;
 	save_ctx = get_context();
 	flush_user_windows();
-	sun4c_flush_segment(address);
-
 	/* Flush only needed in one context for kernel mappings. */
 	save_flags(flags); cli();
+	sun4c_flush_context();
+	sun4c_flush_segment(address);
 	for(ctx = 0; ctx < num_contexts; ctx++) {
 		set_context(ctx);
+		sun4c_flush_segment(address);
 		put_segmap(address, invalid_segment);
 	}
-	restore_flags(flags);
 	set_context(save_ctx);
+	restore_flags(flags);
 }
 
 /* NOTE: You can only lock kernel tlb entries, attempts to lock
  *       pages in user vm will bolix the entire system.
  */
+
+void sun4c_update_mmu_cache(struct vm_area_struct *, unsigned long, pte_t);
+
 static inline void sun4c_lock_tlb_entry(unsigned long address)
 {
 	unsigned long flags;
 	unsigned char pseg;
 
 	save_flags(flags); cli();
+	if(address < KERNBASE)
+		panic("locking user address space into tlb!");
 	/* Fault it in. */
 	__asm__ __volatile__("ldub [%0], %%g0\n\t" : : "r" (address));
 	address &= SUN4C_REAL_PGDIR_MASK;
 	pseg = get_segmap(address);
-	if(address < KERNBASE)
-		panic("locking user address space into tlb!");
 	if(pseg == invalid_segment)
 		panic("cannot lock kernel tlb entry...");
 	if(!s4cpseg_pool[pseg].ref_cnt++ && !s4cpseg_pool[pseg].hardlock) {
@@ -287,7 +368,6 @@ static inline void sun4c_unlock_tlb_entry(unsigned long address)
 		panic("unlocking non-locked kernel tlb entry...");
 	psegp = &s4cpseg_pool[pseg];
 	if(!--psegp->ref_cnt && !psegp->hardlock) {
-		/* Move from locked list to used list. */
 		remove_pseg_list(psegp);
 		add_to_used_pseg_list(psegp);
 	}
@@ -301,8 +381,8 @@ static inline void sun4c_unload_context_from_tlb(unsigned char ctx)
 {
 	struct pseg_list *psegp, *pnextp;
 
+	sun4c_flush_context();
 	if(pseg_count_per_context[ctx]) {
-		sun4c_flush_context(); /* Most efficient */
 		psegp = s4cpseg_per_context[ctx].ctx_next;
 		while(psegp != &s4cpseg_per_context[ctx]) {
 			pnextp = psegp->ctx_next;
@@ -348,20 +428,21 @@ void sun4c_invalidate_all(void)
 void sun4c_invalidate_mm(void *opaque)
 {
 	struct mm_struct *mm = opaque;
+	unsigned long flags;
+
+	save_flags(flags); cli();
 	if(mm->context != -1) {
-		unsigned long flags;
 		int orig_ctx = get_context();
 
 		if(mm->context != orig_ctx) {
 			flush_user_windows();
 			set_context(mm->context);
 		}
-		save_flags(flags); cli();
 		sun4c_unload_context_from_tlb(mm->context);
-		restore_flags(flags);
 		if(mm->context != orig_ctx)
 			set_context(orig_ctx);
 	}
+	restore_flags(flags);
 }
 
 void sun4c_invalidate_page(void *opaque, unsigned long page)
@@ -370,22 +451,14 @@ void sun4c_invalidate_page(void *opaque, unsigned long page)
 
 	page &= PAGE_MASK;
 	if(mm->context != -1) {
-		unsigned long flags;
 		int save_ctx = get_context();
 
-		save_flags(flags); cli();
 		if(mm->context != save_ctx) {
 			flush_user_windows();
 			set_context(mm->context);
 		}
-		/* Flushes and mmu writes are expensive, avoid if
-		 * we can.
-		 */
-		if(get_segmap(page) != invalid_segment) {
-			sun4c_flush_page(page);
-			put_pte(page, 0);
-		}
-		restore_flags(flags);
+		sun4c_flush_page(page);
+		put_pte(page, 0);
 		if(mm->context != save_ctx)
 			set_context(save_ctx);
 	}
@@ -407,9 +480,9 @@ void sun4c_invalidate_range(void *opaque, unsigned long start, unsigned long end
 		flush_user_windows();
 		set_context(mm->context);
 	}
-	sun4c_flush_context();
 
 	save_flags(flags); cli();
+	sun4c_flush_context();
 	while(start < end) {
 		unsigned char pseg = get_segmap(start);
 
@@ -433,15 +506,14 @@ void sun4c_invalidate_range(void *opaque, unsigned long start, unsigned long end
 			start += PAGE_SIZE;
 		}
 	}
-	restore_flags(flags);
 	if(mm->context != save_ctx)
 		set_context(save_ctx);
+	restore_flags(flags);
 }
 
 /* Update the root mmu directory. */
 void sun4c_update_rootmmu_dir(struct task_struct *tsk, pgd_t *pgdir)
 {
-	sun4c_invalidate_mm(tsk->mm);
 }
 
 /* We're only updating software tables on the sun4c. */
@@ -552,68 +624,6 @@ pgd_t *sun4c_pgd_alloc(void)
 	return (pgd_t *) get_free_page(GFP_KERNEL);
 }
 
-/* Jumping to and from different contexts, the modifying of the pseg lists
- * must be atomic during the switch, or else...
- */
-void sun4c_switch_to_context(void *opaque)
-{
-	struct task_struct *tsk = (struct task_struct *) opaque;
-	struct task_struct *old_tsk;
-	struct ctx_list *ctxp;
-	unsigned long flags;
-	int ctx = tsk->mm->context;
-
-	/* Swapper can execute in any context, or this task
-	 * has already been allocated a piece of the mmu real-
-	 * estate.
-	 */
-	if(tsk->pid == 0 || ctx != -1)
-		return;
-	ctxp = ctx_free.next;
-	if(ctxp != &ctx_free) {
-		ctx = ctxp->ctx_number;
-		remove_from_ctx_list(ctxp);
-		add_to_used_ctxlist(ctxp);
-		tsk->mm->context = ctx;
-		ctxp->ctx_task = tsk;
-		return;
-	}
-	ctxp = ctx_used.prev;
-	/* Don't steal from current, thank you. */
-	if(ctxp->ctx_task == current)
-		ctxp = ctxp->prev;
-	if(ctxp == &ctx_used)
-		panic("out of mmu contexts");
-	save_flags(flags); cli();
-	remove_from_ctx_list(ctxp);
-	old_tsk = ctxp->ctx_task;
-	old_tsk->mm->context = -1;
-	ctxp->ctx_task = tsk;
-	tsk->mm->context = ctxp->ctx_number;
-	add_to_used_ctxlist(ctxp);
-	set_context(ctxp->ctx_number);
-	sun4c_unload_context_from_tlb(ctxp->ctx_number);
-	restore_flags(flags);
-}
-
-/* Low level IO area allocation on the Sun4c MMU.  This function is called
- * for each page of IO area you need.  Kernel code should not call this
- * routine directly, use sparc_alloc_io() instead.
- */
-void sun4c_mapioaddr(unsigned long physaddr, unsigned long virt_addr,
-		     int bus_type, int rdonly)
-{
-	unsigned long page_entry;
-
-	page_entry = ((physaddr >> PAGE_SHIFT) & 0xffff);
-	page_entry |= (_SUN4C_PAGE_VALID | _SUN4C_PAGE_WRITE |
-		       _SUN4C_PAGE_NOCACHE | _SUN4C_PAGE_IO);
-	if(rdonly)
-		page_entry &= (~_SUN4C_PAGE_WRITE);
-	sun4c_flush_page(virt_addr);
-	put_pte(virt_addr, page_entry);
-}
-
 /* These routines are used to lock down and unlock data transfer
  * areas in the sun4c tlb.  If the pages need to be uncached the
  * caller must do that himself.
@@ -650,11 +660,90 @@ inline void sun4c_unlockarea(char *vaddr, unsigned long size)
 	restore_flags(flags);
 }
 
+extern void check_kstacks(void);
+
+/* Jumping to and from different contexts, the modifying of the pseg lists
+ * must be atomic during the switch, or else...  Note we lock down task
+ * critical kernel data structures here so at most we'll have
+ * num_contexts tasks whose kernel data is locked into the mmu.
+ */
+extern unsigned long end, start;
+void sun4c_switch_to_context(void *opaque)
+{
+	struct task_struct *tsk = (struct task_struct *) opaque;
+	struct task_struct *old_tsk;
+	struct ctx_list *ctxp;
+	unsigned long flags;
+	int ctx = tsk->mm->context;
+
+	/* Swapper can execute in any context, or this task
+	 * has already been allocated a piece of the mmu real-
+	 * estate.
+	 */
+	if(tsk == &init_task || ctx != -1)
+		return;
+
+	save_flags(flags); cli();
+	sun4c_lockarea((char *) tsk, sizeof(*tsk));
+	sun4c_lockarea((char *)tsk->kernel_stack_page, (PAGE_SIZE * 2));
+	tsk->tss.mmu_flags |= MMU_TASK_LOCKED;
+	ctxp = ctx_free.next;
+	if(ctxp != &ctx_free) {
+		ctx = ctxp->ctx_number;
+		remove_from_ctx_list(ctxp);
+		add_to_used_ctxlist(ctxp);
+		tsk->mm->context = ctx;
+		ctxp->ctx_task = tsk;
+		restore_flags(flags);
+		return;
+	}
+	ctxp = ctx_used.next;
+	/* Don't steal from current, thank you. */
+	if(ctxp->ctx_task == current)
+		ctxp = ctxp->next;
+	if(ctxp == &ctx_used)
+		panic("out of mmu contexts");
+	remove_from_ctx_list(ctxp);
+	old_tsk = ctxp->ctx_task;
+	if(old_tsk->mm)
+		old_tsk->mm->context = -1;
+	ctxp->ctx_task = tsk;
+	tsk->mm->context = ctxp->ctx_number;
+	add_to_used_ctxlist(ctxp);
+	set_context(ctxp->ctx_number);
+	sun4c_unload_context_from_tlb(ctxp->ctx_number);
+	sun4c_unlockarea((char *)old_tsk->kernel_stack_page, (PAGE_SIZE * 2));
+	sun4c_unlockarea((char *) old_tsk, sizeof(*old_tsk));
+	old_tsk->tss.mmu_flags &= ~MMU_TASK_LOCKED;
+	restore_flags(flags);
+}
+
+/* Low level IO area allocation on the Sun4c MMU.  This function is called
+ * for each page of IO area you need.  Kernel code should not call this
+ * routine directly, use sparc_alloc_io() instead.
+ */
+void sun4c_mapioaddr(unsigned long physaddr, unsigned long virt_addr,
+		     int bus_type, int rdonly)
+{
+	unsigned long page_entry;
+
+	page_entry = ((physaddr >> PAGE_SHIFT) & 0xffff);
+	page_entry |= (_SUN4C_PAGE_VALID | _SUN4C_PAGE_WRITE |
+		       _SUN4C_PAGE_NOCACHE | _SUN4C_PAGE_IO);
+	if(rdonly)
+		page_entry &= (~_SUN4C_PAGE_WRITE);
+	sun4c_flush_page(virt_addr);
+	put_pte(virt_addr, page_entry);
+}
+
 /* Getting and Releasing scsi dvma buffers. */
 char *sun4c_get_scsi_buffer(char *bufptr, unsigned long len)
 {
 	unsigned long first_page = ((unsigned long) bufptr) & PAGE_MASK;
 	unsigned long last_page = (((unsigned long) bufptr) + len) & PAGE_MASK;
+	unsigned long flags;
+
+	save_flags(flags); cli();
 
 	/* First lock down the area. */
 	bufptr = sun4c_lockarea(bufptr, len);
@@ -664,6 +753,7 @@ char *sun4c_get_scsi_buffer(char *bufptr, unsigned long len)
 		sun4c_flush_page(first_page);
 		put_pte(first_page, get_pte(first_page) | _SUN4C_PAGE_NOCACHE);
 	}
+	restore_flags(flags);
 	return bufptr;
 }
 
@@ -671,13 +761,17 @@ void sun4c_release_scsi_buffer(char *bufptr, unsigned long len)
 {
 	unsigned long first_page = ((unsigned long) bufptr) & PAGE_MASK;
 	unsigned long last_page = (((unsigned long) bufptr) + len) & PAGE_MASK;
+	unsigned long flags;
 
+	save_flags(flags); cli();
 
 	/* Recache all the pages. */
 	for(; first_page <= last_page; first_page += PAGE_SIZE)
 		put_pte(first_page, get_pte(first_page) & ~_SUN4C_PAGE_NOCACHE);
 
 	sun4c_unlockarea(bufptr, len);
+
+	restore_flags(flags);
 }
 
 /* Code to fill the sun4c tlb during a fault.  Plus fault helper routine. */
@@ -687,12 +781,12 @@ int sun4c_get_fault_info(unsigned long *address, unsigned long *error_code,
 	unsigned long faddr, fstatus, new_code;
 
 	faddr = sun4c_get_synchronous_address();
+	fstatus = sun4c_get_synchronous_error();
 	*address = faddr;
 	if(faddr >= 0x20000000 && faddr < 0xe0000000) {
 		*error_code = from_user;
 		return 1;
 	}
-	fstatus = sun4c_get_synchronous_error();
 	if(fstatus & SUN4C_SYNC_BOLIXED)
 		panic("SUN4C: Unrecoverable fault type.");
 	new_code = 0;
@@ -762,9 +856,10 @@ void sun4c_update_mmu_cache(struct vm_area_struct * vma,
 {
 	unsigned long flags, segmap, segaddr, clean;
 
-	save_flags(flags); cli();
 	address &= PAGE_MASK;
 	segaddr = address & SUN4C_REAL_PGDIR_MASK;
+
+	save_flags(flags); cli();
 	segmap = get_segmap(segaddr);
 	if(segmap == invalid_segment) {
 		sun4c_alloc_pseg(segaddr);
@@ -965,7 +1060,7 @@ unsigned long sun4c_paging_init(unsigned long start_mem, unsigned long end_mem)
 			if(kern_begin < kern_end)
 				sun4c_set_pte(pg_table,
 					      mk_pte(kern_begin,
-						     SUN4C_PAGE_SHARED));
+						     SUN4C_PAGE_KERNEL));
 			else
 				sun4c_pte_clear(pg_table);
 			pte = get_pte(kern_begin);
@@ -1061,51 +1156,52 @@ void sun4c_lock_entire_kernel(unsigned long start_mem)
 static void sun4c_fork_hook(void *vtask, unsigned long kthread_usp)
 {
 	struct task_struct *new_task = vtask;
+	unsigned long flags;
 
-	/* These pages must not cause a fault when traps
-	 * are off (such as in a window spill/fill) so
-	 * lock them down for the life of the task.
+	/* Only kernel threads need their "user" stacks locked
+	 * down into the mmu for the lifespan of the kthread.
 	 */
-	sun4c_lock_tlb_entry((unsigned long) new_task);
-	sun4c_lock_tlb_entry(new_task->kernel_stack_page);
-	if(kthread_usp)
+	if(kthread_usp) {
+		save_flags(flags); cli();
 		sun4c_lock_tlb_entry(kthread_usp);
+		restore_flags(flags);
+	}
+	new_task->tss.mmu_flags &= ~MMU_TASK_LOCKED;
 }
 
 static void sun4c_release_hook(void *vtask)
 {
 	struct task_struct *old_task = vtask;
 	struct pt_regs *regs;
-	unsigned long flags;
 
-	flush_user_windows();
-	save_flags(flags); cli();
 	if(old_task == &init_task)
 		panic("AIEEE releasing swapper");
 	regs = (struct pt_regs *) 
-		(((old_task->tss.ksp & ~0xfff)) + (0x1000 - TRACEREG_SZ));
+		(((old_task->tss.ksp & ~0x1fff)) + (0x2000 - TRACEREG_SZ));
+
 	if(regs->psr & PSR_PS)
 		sun4c_unlock_tlb_entry(regs->u_regs[UREG_FP] & PAGE_MASK);
-	sun4c_unlock_tlb_entry(old_task->kernel_stack_page);
-	sun4c_unlock_tlb_entry((unsigned long) old_task);
-
-	restore_flags(flags);
-	/* bye bye... */
+	if(old_task->tss.mmu_flags & MMU_TASK_LOCKED) {
+		sun4c_unlock_tlb_entry(old_task->kernel_stack_page);
+		sun4c_unlock_tlb_entry((unsigned long) old_task);
+		old_task->tss.mmu_flags &= ~MMU_TASK_LOCKED;
+	}
 }
 
 static void sun4c_flush_hook(void *vtask)
 {
 	struct task_struct *otsk = vtask;
 
-	flush_user_windows();
 	if(otsk->mm->context != -1) {
 		unsigned long flags;
 		int ctx = get_context();
 
 		save_flags(flags);
-		set_context(otsk->mm->context);
+		if(otsk->mm->context != ctx)
+			set_context(otsk->mm->context);
 		sun4c_flush_context();
-		set_context(ctx);
+		if(otsk->mm->context != ctx)
+			set_context(ctx);
 		restore_flags(flags);
 	}
 }
@@ -1120,9 +1216,11 @@ static void sun4c_task_cacheflush(void *vtask)
 		int ctx = get_context();
 
 		save_flags(flags);
-		set_context(otsk->mm->context);
+		if(otsk->mm->context != ctx)
+			set_context(otsk->mm->context);
 		sun4c_flush_context();
-		set_context(ctx);
+		if(otsk->mm->context != ctx)
+			set_context(ctx);
 		restore_flags(flags);
 	}
 }
@@ -1139,16 +1237,23 @@ static void sun4c_exit_hook(void *vtask)
 	sun4c_flush_context();
 	if(old_task->mm->context != -1) {
 		/* Clear from the mmu, all notions of this dead task. */
-		save_flags(flags); cli();
 		set_context(old_task->mm->context);
+
+		save_flags(flags); cli();
 		sun4c_unload_context_from_tlb(old_task->mm->context);
+		restore_flags(flags);
+
 		set_context(this_ctx);
 
 		ctx_old = ctx_list_pool + old_task->mm->context;
 		remove_from_ctx_list(ctx_old);
 		add_to_free_ctxlist(ctx_old);
 		old_task->mm->context = -1;
-		restore_flags(flags);
+		/* Note the kernel task/stack data is still locked
+		 * in the mmu, we'll crash if we unlock that now
+		 * so release_hook above takes care of this later
+		 * when we are off the cpu forever.
+		 */
 	}
 }
 

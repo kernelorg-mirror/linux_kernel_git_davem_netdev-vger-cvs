@@ -1,4 +1,4 @@
-/* $Id: etrap.S,v 1.11 1995-11-27 02:43:00 davem Exp $
+/* $Id: etrap.S,v 1.12 1995-12-10 06:24:20 davem Exp $
  * etrap.S: Sparc trap window preparation for entry into the
  *          Linux kernel.
  *
@@ -136,10 +136,9 @@ tsetup_patch2:	and	%g2, 0xff, %g2		! patched on 7 window Sparcs
 trap_setup_from_user:
 	/* We can't use %curptr yet. */
 	LOAD_CURRENT(t_kstack)
-	ld	[%t_kstack + TASK_KSTACK_PG], %t_kstack
+	ld	[%t_kstack + TASK_SAVED_KSTACK], %t_kstack
 
 	/* Build pt_regs frame. */
-	add	%t_kstack, (PAGE_SIZE - REGWIN_SZ - TRACEREG_SZ), %t_kstack
 	STORE_PT_ALL(t_kstack, t_psr, t_pc, t_npc, t_wim, g2)
 
 	/* Clear current->tss.w_saved */
@@ -213,6 +212,7 @@ trap_setup_user_stack_is_bolixed:
 	 */
 	SAVE_BOLIXED_USER_STACK(curptr, g3)
 	restore	%g0, %g0, %g0
+
 	mov	%t_kstack, %sp
 	jmpl	%t_retpc + 0x8, %g0
 	 nop
@@ -222,6 +222,7 @@ trap_setup_good_ustack:
 
 trap_setup_finish_up:
 	restore %g0, %g0, %g0
+
 	mov	%t_kstack, %sp
 	jmpl	%t_retpc + 0x8, %g0
 	 nop

@@ -1,4 +1,4 @@
-/* $Id: sunos_ioctl.c,v 1.9 1995-11-28 05:32:43 miguel Exp $
+/* $Id: sunos_ioctl.c,v 1.10 1995-12-10 06:24:41 davem Exp $
  * sunos_ioctl.c: The Linux Operating system: SunOS ioctl compatibility.
  * 
  * Copyright (C) 1995 Miguel de Icaza (miguel@nuclecu.unam.mx)
@@ -23,9 +23,15 @@ extern asmlinkage int sys_ioctl(unsigned int, unsigned int, unsigned long);
 asmlinkage int sunos_ioctl (int fd, unsigned long cmd, unsigned long arg)
 {
 	struct file *filp;
+	int foo;
 	
 	if (fd >= NR_OPEN || !(filp = current->files->fd [fd]))
 		return -EBADF;
+
+#if 0
+	printk("sunos_ioctl(fd %d, cmd %08lx, arg %08lx) --> ",
+	       fd, cmd, arg);
+#endif
 
 	/* SunOS networking ioctls. */
 	switch (cmd) {
@@ -100,13 +106,23 @@ asmlinkage int sunos_ioctl (int fd, unsigned long cmd, unsigned long arg)
 	case _IOW('i', 57, struct ifreq): /* SIOCFDEXUSER */
 	case _IOW('i', 58, struct ifreq): /* SIOCFDGNETMAP */
 	case _IOW('i', 59, struct ifreq): /* SIOCFDGIOCTL */
+		printk("Returning EINVAL\n");
 		return -EINVAL;
+	case _IOW('t', 125, int):
+		/* More stupid tty sunos ioctls, just
+		 * say it worked.
+		 */
+		return 0;
 	/* Non posix grp */
 	case _IOR('t', 119, int):
 		return -EINVAL;
 	}
 
-	return sys_ioctl (fd, cmd, arg);
+	foo = sys_ioctl(fd, cmd, arg);
+#if 0
+	printk("returning %d %08lx\n", foo, foo);
+#endif
+	return foo;
 }
 
 

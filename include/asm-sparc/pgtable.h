@@ -1,4 +1,4 @@
-/* $Id: pgtable.h,v 1.25 1995-11-25 02:32:22 davem Exp $ */
+/* $Id: pgtable.h,v 1.26 1995-12-10 06:25:41 davem Exp $ */
 #ifndef _SPARC_PGTABLE_H
 #define _SPARC_PGTABLE_H
 
@@ -271,9 +271,9 @@ extern void (*update_mmu_cache)(struct vm_area_struct *vma, unsigned long addres
 
 extern int invalid_segment;
 
-#define SWP_TYPE(entry) (((entry) >> 1) & 0x7f)
-#define SWP_OFFSET(entry) ((entry) >> 8)
-#define SWP_ENTRY(type,offset) (((type) << 1) | ((offset) << 8))
+#define SWP_TYPE(entry) (((entry)) & 0x7f)
+#define SWP_OFFSET(entry) ((entry) >> 7)
+#define SWP_ENTRY(type,offset) (((type)) | ((offset) << 7))
 
 struct ctx_list {
 	struct ctx_list *next;

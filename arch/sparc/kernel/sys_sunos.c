@@ -1,4 +1,4 @@
-/* $Id: sys_sunos.c,v 1.22 1995-11-27 04:21:25 davem Exp $
+/* $Id: sys_sunos.c,v 1.23 1995-12-10 06:24:45 davem Exp $
  * sys_sunos.c: SunOS specific syscall compatability support.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -501,18 +501,16 @@ asmlinkage int sunos_uname(struct sunos_utsname *name)
 	if(error)
 		return error;
 	memcpy_tofs(&name->sname[0], &system_utsname.sysname[0],
-		    sizeof(name->sname));
+		    sizeof(name->sname) - 1);
 	memcpy_tofs(&name->nname[0], &system_utsname.nodename[0],
-		    sizeof(name->nname));
+		    sizeof(name->nname) - 1);
 	name->nname[8] = '\0';
-	memcpy_tofs(&name->nnext[0], &system_utsname.nodename[9],
-		    sizeof(name->nnext));
 	memcpy_tofs(&name->rel[0], &system_utsname.release[0],
-		    sizeof(name->rel));
+		    sizeof(name->rel) - 1);
 	memcpy_tofs(&name->ver[0], &system_utsname.version[0],
-		    sizeof(name->ver));
+		    sizeof(name->ver) - 1);
 	memcpy_tofs(&name->mach[0], &system_utsname.machine[0],
-		    sizeof(name->mach));
+		    sizeof(name->mach) - 1);
 	return 0;
 }
 
@@ -520,8 +518,8 @@ asmlinkage int sunos_nosys(void)
 {
 	struct pt_regs *regs;
 
-	regs = (struct pt_regs *) (((current->tss.ksp) & PAGE_MASK) +
-				   (PAGE_SIZE - TRACEREG_SZ));
+	regs = (struct pt_regs *) (((current->tss.ksp) & (PAGE_MASK<<1)) +
+				   ((PAGE_SIZE * 2) - TRACEREG_SZ));
 	current->tss.sig_address = regs->pc;
 	current->tss.sig_desc = regs->u_regs[UREG_G1];
 	send_sig(SIGSYS, current, 1);
@@ -571,9 +569,18 @@ sys_select(int n, fd_set *inp, fd_set *outp, fd_set *exp, struct timeval *tvp);
 
 asmlinkage int sunos_select(int width, fd_set *inp, fd_set *outp, fd_set *exp, struct timeval *tvp)
 {
-    /* SunOS binaries expect that select won't change the tvp contents */
-    current->personality |= STICKY_TIMEOUTS;
-    return sys_select (width, inp, outp, exp, tvp);
+	int i;
+
+	/* SunOS binaries expect that select won't change the tvp contents */
+	current->personality |= STICKY_TIMEOUTS;
+	i = sys_select (width, inp, outp, exp, tvp);
+
+	/* They also expect EINTR if a signal comes in during the call,
+	 * not ERESTARTNOHAND as Linux natively returns.
+	 */
+	if(i == -ERESTARTNOHAND)
+		return -EINTR;
+	return i;
 }
 
 asmlinkage void sunos_nop(void)
