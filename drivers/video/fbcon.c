@@ -1184,8 +1184,7 @@ static inline int fbcon_get_font(int unit, struct console_font_op *op)
     	for (i = 0; i < op->charcount; i++) {
 	    for (j = 0; j < fontheight(p); j++)
 		*data++ = *fontdata++;
-	    for (; j < 32; j++)
-		*data++ = 0;
+	    memset(data, 0, 32-j);
 	}
     }
 #ifndef CONFIG_FBCON_FONTWIDTH8_ONLY
@@ -1196,8 +1195,7 @@ static inline int fbcon_get_font(int unit, struct console_font_op *op)
 		*data++ = *(u16 *)fontdata;
 		fontdata += sizeof(u16);
 	    }
-	    for (; j < 2 * 32; j++)
-		*data++ = 0;
+	    memset(data, 0, 2*(32-j));
 	}
     } else if (op->width <= 24) {
 	for (i = 0; i < op->charcount; i++) {
@@ -1207,8 +1205,7 @@ static inline int fbcon_get_font(int unit, struct console_font_op *op)
 		*data++ = *(u32 *)fontdata >> 8;
 		fontdata += sizeof(u32);
 	    }
-	    for (; j < 3 * 32; j++)
-		*data++ = 0;
+	    memset(data, 0, 3*(32-j));
 	}
     } else {
 	for (i = 0; i < op->charcount; i++) {
@@ -1219,8 +1216,7 @@ static inline int fbcon_get_font(int unit, struct console_font_op *op)
 		*data++ = *(u32 *)fontdata;
 		fontdata += sizeof(u32);
 	    }
-	    for (; j < 4 * 32; j++)
-		*data++ = 0;
+	    memset(data, 0, 4*(32-j));
 	}
     }
 #endif
