@@ -5,7 +5,7 @@
  *
  *		Implementation of the Transmission Control Protocol(TCP).
  *
- * Version:	$Id: tcp_ipv4.c,v 1.46 1997-06-07 09:22:54 freitag Exp $
+ * Version:	$Id: tcp_ipv4.c,v 1.47 1997-06-09 04:04:05 davem Exp $
  *
  *		IPv4 specific functions
  *
@@ -971,11 +971,13 @@ int tcp_v4_conn_request(struct sock *sk, struct sk_buff *skb, void *ptr,
 	req->af.v4_req.loc_addr = daddr;
 	req->af.v4_req.rmt_addr = saddr;
 
+#ifdef CONFIG_SYN_COOKIES
 	/* Note that we ignore the isn passed from the TIME_WAIT
 	 * state here. That's the price we pay for cookies.
 	 */
 	if (want_cookie)
 		isn = cookie_v4_init_sequence(sk, skb, &req->mss);
+#endif
 
 	req->snt_isn = isn;
 
