@@ -15,10 +15,11 @@
 #include <linux/sched.h>
 #include <linux/brlock.h>
 
+#ifdef __BRLOCK_USE_ATOMICS
+
 brlock_read_lock_t __brlock_array[NR_CPUS][__BR_IDX_MAX] =
    { [0 ... NR_CPUS-1] = { [0 ... __BR_IDX_MAX-1] = RW_LOCK_UNLOCKED } };
 
-#ifdef __BRLOCK_USE_ATOMICS
 void __br_write_lock (enum brlock_indices idx)
 {
 	int i;
@@ -36,6 +37,9 @@ void __br_write_unlock (enum brlock_indices idx)
 }
 
 #else /* ! __BRLOCK_USE_ATOMICS */
+
+brlock_read_lock_t __brlock_array[NR_CPUS][__BR_IDX_MAX] =
+   { [0 ... NR_CPUS-1] = { [0 ... __BR_IDX_MAX-1] = 0 } };
 
 struct br_wrlock __br_write_locks[__BR_IDX_MAX] =
    { [0 ... __BR_IDX_MAX-1] = { SPIN_LOCK_UNLOCKED } };
