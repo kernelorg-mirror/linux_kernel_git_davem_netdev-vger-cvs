@@ -814,6 +814,39 @@ static struct rtnetlink_link inet_rtnetlink_table[RTM_MAX-RTM_BASE+1] =
 
 #endif /* CONFIG_RTNETLINK */
 
+#ifdef CONFIG_IP_PNP_BOOTP
+
+/*
+ *	Addition and deletion of fake interface addresses
+ *	for sending of BOOTP packets. In this case, we must
+ *	set the local address to zero which is not permitted
+ *	otherwise.
+ */
+
+__initfunc(int inet_add_bootp_addr(struct device *dev))
+{
+	struct in_device *in_dev = dev->ip_ptr;
+	struct in_ifaddr *ifa;
+
+	if (!in_dev && !(in_dev = inetdev_init(dev)))
+		return -ENOBUFS;
+	if (!(ifa = inet_alloc_ifa()))
+		return -ENOBUFS;
+	ifa->ifa_dev = in_dev;
+	in_dev->ifa_list = ifa;
+	rtmsg_ifa(RTM_NEWADDR, ifa);
+	notifier_call_chain(&inetaddr_chain, NETDEV_UP, ifa);
+	return 0;
+}
+
+__initfunc(void inet_del_bootp_addr(struct device *dev))
+{
+	if (dev->ip_ptr)
+		inetdev_destroy(dev->ip_ptr);
+}
+
+#endif
+
 __initfunc(void devinet_init(void))
 {
 	register_gifconf(AF_INET, inet_gifconf);
