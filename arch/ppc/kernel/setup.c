@@ -1,5 +1,5 @@
 /*
- * $Id: setup.c,v 1.48 1998/01/01 10:04:44 paulus Exp $
+ * $Id: setup.c,v 1.49 1998/01/22 08:55:43 geert Exp $
  * Common prep/pmac/chrp boot and setup code.
  */
 
@@ -17,6 +17,7 @@
 #include <asm/io.h>
 #include <asm/ide.h>
 #include <asm/prom.h>
+#include <asm/processor.h>
 
 extern char cmd_line[512];
 char saved_command_line[256];
@@ -317,7 +318,7 @@ identify_machine(unsigned long r3, unsigned long r4, unsigned long r5,
 	unsigned char type[16], model[16];
 
 	asm("mfspr %0,25\n\t" :"=r" (boot_sdr1));
-
+	printk("boot_sdr1: %08x\n", boot_sdr1);
 	/* 
 	 * if we have a sdr1 then we have openfirmware 
 	 * and can ask it what machine we are (chrp/pmac/prep).
@@ -442,9 +443,9 @@ identify_machine(unsigned long r3, unsigned long r4, unsigned long r5,
 		if ( res.ResidualLength != 0 )
 		{
 			if ( !strncmp(res.VitalProductData.PrintableModel,"IBM",3) )
-				_prep_type = 0x00;
+				_prep_type = _PREP_IBM;
 			else
-				_prep_type = 0x01;
+				_prep_type = _PREP_Motorola;
 		}
 		else /* assume motorola if no residual (netboot?) */
 			_prep_type = _PREP_Motorola;

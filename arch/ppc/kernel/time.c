@@ -1,5 +1,5 @@
 /*
- * $Id: time.c,v 1.16 1997/10/30 23:32:27 paulus Exp $
+ * $Id: time.c,v 1.17 1997/12/28 22:47:21 paulus Exp $
  * Common time routines among all ppc machines.
  *
  * Written by Cort Dougan (cort@cs.nmt.edu) to merge
@@ -159,6 +159,27 @@ volatile int *done_ptr = &calibrate_done;
 void prep_calibrate_decr(void)
 {
 	unsigned long flags;
+
+	/* the Powerstack II's have trouble with the timer so
+	 * we use a default value -- Cort
+	 */
+	if ( (_prep_type == _PREP_Motorola) &&
+	     ((inb(0x800) & 0xF0) & 0x40) )
+	{
+		unsigned long freq, divisor;
+		static unsigned long t2 = 0;
+		
+		t2 = 998700000/60;
+		freq = t2 * 60;	/* try to make freq/1e6 an integer */
+		divisor = 60;
+		printk("time_init: decrementer frequency = %lu/%lu (%luMHz)\n",
+		       freq, divisor,t2>>20);
+		decrementer_count = freq / HZ / divisor;
+		count_period_num = divisor;
+		count_period_den = freq / 1000000;
+		return;
+	}
+	
 	
 	save_flags(flags);
 
@@ -182,7 +203,7 @@ void prep_calibrate_decr_handler(int irq, void *dev, struct pt_regs * regs)
 {
 	unsigned long freq, divisor;
 	static unsigned long t1 = 0, t2 = 0;
-
+	
 	if ( !t1 )
 		t1 = get_dec();
 	else if (!t2)
@@ -190,11 +211,6 @@ void prep_calibrate_decr_handler(int irq, void *dev, struct pt_regs * regs)
 		t2 = get_dec();
 		t2 = t1-t2;  /* decr's in 1/HZ */
 		t2 = t2*HZ;  /* # decrs in 1s - thus in Hz */
-if ( (t2>>20) > 100 )
-{
-  printk("Decrementer frequency too high: %luMHz.  Using 15MHz.\n",t2>>20);
-  t2 = 998700000/60;
-}
 		freq = t2 * 60;	/* try to make freq/1e6 an integer */
 		divisor = 60;
 		printk("time_init: decrementer frequency = %lu/%lu (%luMHz)\n",
