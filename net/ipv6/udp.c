@@ -7,7 +7,7 @@
  *
  *	Based on linux/ipv4/udp.c
  *
- *	$Id: udp.c,v 1.14 1997-04-08 04:20:10 davem Exp $
+ *	$Id: udp.c,v 1.15 1997-04-10 01:52:18 davem Exp $
  *
  *	This program is free software; you can redistribute it and/or
  *      modify it under the terms of the GNU General Public License
@@ -382,7 +382,7 @@ void udpv6_err(int type, int code, unsigned char *buff, __u32 info,
 	sk = udp_v6_lookup(daddr, uh->dest, saddr, uh->source);
    
 	if (sk == NULL) {
-		printk(KERN_DEBUG "icmp for unkown sock\n");
+		printk(KERN_DEBUG "icmp for unknown sock\n");
 		return;
 	}
 
