@@ -18,14 +18,15 @@
 
  *
  * $Source: /vger/u4/cvs/linux/drivers/char/ftape/lowlevel/fdc-io.c,v $
- * $Revision: 1.2 $
- * $Date: 1997/12/03 06:17:37 $
+ * $Revision: 1.4 $
+ * $Date: 1998/02/08 09:32:56 $
  *
  *      This file contains the low-level floppy disk interface code
  *      for the QIC-40/80/3010/3020 floppy-tape driver "ftape" for
  *      Linux.
  */
 
+#include <linux/config.h> /* for CONFIG_FT_* */
 #include <linux/errno.h>
 #include <linux/sched.h>
 #include <linux/ioport.h>

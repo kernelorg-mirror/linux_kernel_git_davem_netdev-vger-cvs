@@ -5,7 +5,7 @@
  *	Authors:
  *	Pedro Roque		<roque@di.fc.ul.pt>	
  *
- *	$Id: route.c,v 1.21 1998-02-16 14:12:59 jj Exp $
+ *	$Id: route.c,v 1.22 1998-02-23 02:50:27 davem Exp $
  *
  *	This program is free software; you can redistribute it and/or
  *      modify it under the terms of the GNU General Public License
@@ -836,7 +836,7 @@ restart:
 				if (fn->fn_flags & RTN_ROOT)
 					break;
 				if (fn->fn_flags & RTN_RTINFO) {
-					rt = rt6_device_match(rt, dev, RTF_LINKRT);
+					rt = rt6_device_match(fn->leaf, dev, RTF_LINKRT);
 					goto restart;
 				}
 			}
@@ -1743,7 +1743,7 @@ void inet6_rt_notify(int event, struct rt6_info *rt)
 	struct sk_buff *skb;
 	int size = NLMSG_SPACE(sizeof(struct rtmsg)+256);
 
-	skb = alloc_skb(size, GFP_KERNEL);
+	skb = alloc_skb(size, GFP_ATOMIC);
 	if (!skb) {
 		netlink_set_err(rtnl, 0, RTMGRP_IPV6_ROUTE, ENOBUFS);
 		return;

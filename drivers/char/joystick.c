@@ -1,5 +1,5 @@
 /*
- *  $Id: joystick.c,v 1.3 1997-12-03 06:10:13 davem Exp $
+ *  $Id: joystick.c,v 1.4 1998-02-23 02:48:01 davem Exp $
  *
  *  Copyright (C) 1997 Vojtech Pavlik
  */
@@ -10,7 +10,6 @@
  *  and credits.
  */
 
-#include <linux/config.h>
 #include <linux/init.h>
 #include <linux/module.h>
 #include <linux/ioport.h>

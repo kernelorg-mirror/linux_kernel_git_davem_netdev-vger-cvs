@@ -75,16 +75,32 @@ extern void amiga_mksound( unsigned int count, unsigned int ticks );
 extern void amiga_floppy_setup(char *, int *);
 #endif
 static void amiga_reset (void);
-static void amiga_wait_key(void);
+static int amiga_wait_key (struct console *co);
+extern struct consw fb_con;
 extern void zorro_init(void);
 extern void amiga_init_sound(void);
 static void amiga_savekmsg_init(void);
-static void amiga_mem_console_write(const char *b, unsigned int count);
-static void amiga_serial_console_write(const char *s, unsigned int count);
+static void amiga_mem_console_write(struct console *co, const char *b,
+				    unsigned int count);
+void amiga_serial_console_write(struct console *co, const char *s,
+				unsigned int count);
 static void amiga_debug_init(void);
+#ifdef CONFIG_HEARTBEAT
+static void amiga_heartbeat(int on);
+#endif
 
 static struct console amiga_console_driver = {
-    NULL, NULL, amiga_wait_key
+	"debug",
+	NULL,			/* write */
+	NULL,			/* read */
+	NULL,			/* device */
+	amiga_wait_key,		/* wait_key */
+	NULL,			/* unblank */
+	NULL,			/* setup */
+	CON_PRINTBUFFER,
+	-1,
+	0,
+	NULL
 };
 
 #ifdef CONFIG_MAGIC_SYSRQ
@@ -155,18 +171,16 @@ int amiga_parse_bootinfo(const struct bi_record *record)
 }
 
     /*
-     *  Setup the Amiga configuration info
+     *  Identify builtin hardware
      */
 
-__initfunc(void config_amiga(void))
+__initfunc(static void amiga_identify(void))
 {
   /* Fill in some default values, if necessary */
   if (amiga_eclock == 0)
     amiga_eclock = 709379;
 
   memset(&amiga_hw_present, 0, sizeof(amiga_hw_present));
-
-  amiga_debug_init();
 
   printk("Amiga hardware found: ");
   if (amiga_model >= AMI_500 && amiga_model <= AMI_DRACO)
@@ -310,11 +324,21 @@ __initfunc(void config_amiga(void))
   AMIGAHW_ANNOUNCE(ALICE_NTSC, "ALICE_NTSC ");
   AMIGAHW_ANNOUNCE(MAGIC_REKICK, "MAGIC_REKICK ");
   AMIGAHW_ANNOUNCE(PCMCIA, "PCMCIA ");
-  if (AMIGAHW_SET(ZORRO))
-    printk("ZORRO%s ", AMIGAHW_SET(ZORRO3) ? "3" : "");
+  if (AMIGAHW_PRESENT(ZORRO))
+    printk("ZORRO%s ", AMIGAHW_PRESENT(ZORRO3) ? "3" : "");
   printk("\n");
 
 #undef AMIGAHW_ANNOUNCE
+}
+
+    /*
+     *  Setup the Amiga configuration info
+     */
+
+__initfunc(void config_amiga(void))
+{
+  amiga_debug_init();
+  amiga_identify();
 
   mach_sched_init      = amiga_sched_init;
   mach_keyb_init       = amiga_keyb_init;
@@ -360,6 +384,9 @@ __initfunc(void config_amiga(void))
   mach_sysrq_shift_mask = 0xff;  /* all modifiers except CapsLock */
   mach_sysrq_xlate = amiga_sysrq_xlate;
 #endif
+#ifdef CONFIG_HEARTBEAT
+  mach_heartbeat = amiga_heartbeat;
+#endif
 
   /* Fill in the clock values (based on the 700 kHz E-Clock) */
   amiga_masterclock = 40*amiga_eclock;	/* 28 MHz */
@@ -370,11 +397,32 @@ __initfunc(void config_amiga(void))
   /* ensure that the DMA master bit is set */
   custom.dmacon = DMAF_SETCLR | DMAF_MASTER;
 
+  /* don't use Z2 RAM as system memory on Z3 capable machines */
+  if (AMIGAHW_PRESENT(ZORRO3)) {
+    int i, j;
+    unsigned long z2mem = 0;
+    for (i = 0; i < m68k_num_memory; i++)
+      if (m68k_memory[i].addr < 16*1024*1024) {
+	if (i == 0) {
+	  /* don't cut off the branch we're sitting on */
+	  printk("Warning: kernel runs in Zorro II memory\n");
+	  continue;
+	}
+	z2mem += m68k_memory[i].size;
+	m68k_num_memory--;
+	for (j = i; j < m68k_num_memory; j++)
+	  m68k_memory[j] = m68k_memory[j+1];
+      }
+    if (z2mem)
+      printk("%ldK of Zorro II memory will not be used as system memory\n",
+	     z2mem>>10);
+  }
+
   /* initialize chipram allocator */
   amiga_chip_init ();
 
   /* debugging using chipram */
-  if (!strcmp( m68k_debug_device, "mem" ))
+  if (!strcmp( m68k_debug_device, "mem" )){
 	  if (!AMIGAHW_PRESENT(CHIP_RAM))
 		  printk("Warning: no chipram present for debugging\n");
 	  else {
@@ -382,8 +430,7 @@ __initfunc(void config_amiga(void))
 		  amiga_console_driver.write = amiga_mem_console_write;
 		  register_console(&amiga_console_driver);
 	  }
-
-  /* It must _not_ be initialized here as the chip mem is not yet free. */
+  }
 
   /* our beloved beeper */
   if (AMIGAHW_PRESENT(AMI_AUDIO))
@@ -492,11 +539,12 @@ static void a2000_gettod (int *yearp, int *monp, int *dayp,
 	*monp  = tod->month1      * 10 + tod->month2;
 	*yearp = tod->year1       * 10 + tod->year2;
 
-	if (!(tod->cntrl3 & TOD2000_CNTRL3_24HMODE))
+	if (!(tod->cntrl3 & TOD2000_CNTRL3_24HMODE)){
 		if (!(tod->hour1 & TOD2000_HOUR1_PM) && *hourp == 12)
 			*hourp = 0;
 		else if ((tod->hour1 & TOD2000_HOUR1_PM) && *hourp != 12)
 			*hourp += 12;
+	}
 
 	tod->cntrl1 &= ~TOD2000_CNTRL1_HOLD;
 }
@@ -551,11 +599,12 @@ static int amiga_hwclk(int op, struct hwclk_time *t)
 			t->mon  = tod->month1      * 10 + tod->month2 - 1;
 			t->year = tod->year1       * 10 + tod->year2;
 
-			if (!(tod->cntrl3 & TOD2000_CNTRL3_24HMODE))
+			if (!(tod->cntrl3 & TOD2000_CNTRL3_24HMODE)){
 				if (!(tod->hour1 & TOD2000_HOUR1_PM) && t->hour == 12)
 					t->hour = 0;
 				else if ((tod->hour1 & TOD2000_HOUR1_PM) && t->hour != 12)
 					t->hour += 12;
+			}
 		} else {
 			tod->second1 = t->sec / 10;
 			tod->second2 = t->sec % 10;
@@ -619,7 +668,7 @@ static int amiga_set_clock_mmss (unsigned long nowtime)
 	return 0;
 }
 
-static void amiga_wait_key (void)
+static int amiga_wait_key (struct console *co)
 {
     int i;
 
@@ -643,6 +692,7 @@ static void amiga_wait_key (void)
 	if (ciaa.pra & 0x40)
 	    break;
     }
+    return 0;
 }
 
 void dbprintf(const char *fmt , ...)
@@ -746,7 +796,8 @@ struct savekmsg {
 
 static struct savekmsg *savekmsg = NULL;
 
-static void amiga_mem_console_write(const char *s, unsigned int count)
+static void amiga_mem_console_write(struct console *co, const char *s,
+				    unsigned int count)
 {
     if (savekmsg->size+count <= SAVEKMSG_MAXMEM-sizeof(struct savekmsg)) {
         memcpy(savekmsg->data+savekmsg->size, s, count);
@@ -770,7 +821,8 @@ static void amiga_serial_putc(char c)
 	;
 }
 
-static void amiga_serial_console_write(const char *s, unsigned int count)
+void amiga_serial_console_write(struct console *co, const char *s,
+				       unsigned int count)
 {
     while (count--) {
 	if (*s == '\n')
@@ -782,19 +834,27 @@ static void amiga_serial_console_write(const char *s, unsigned int count)
 #ifdef CONFIG_SERIAL_CONSOLE
 void amiga_serial_puts(const char *s)
 {
-    amiga_serial_console_write(s, strlen(s));
+    amiga_serial_console_write(NULL, s, strlen(s));
 }
 
-void amiga_serial_gets(char *s, int len)
+int amiga_serial_console_wait_key(struct console *co)
+{
+    int ch;
+
+    while (!(custom.intreqr & IF_RBF))
+	barrier();
+    ch = custom.serdatr & 0xff;
+    /* clear the interrupt, so that another character can be read */
+    custom.intreq = IF_RBF;
+    return ch;
+}
+
+void amiga_serial_gets(struct console *co, char *s, int len)
 {
     int ch, cnt = 0;
 
     while (1) {
-	while (!(custom.intreqr & IF_RBF))
-	    barrier();
-	ch = custom.serdatr & 0xff;
-	/* clear the interrupt, so that another character can be read */
-	custom.intreq = IF_RBF;
+	ch = amiga_serial_console_wait_key(co);
 
 	/* Check for backspace. */
 	if (ch == 8 || ch == 127) {
@@ -837,6 +897,15 @@ __initfunc(static void amiga_debug_init(void))
 	}
 }
 
+#ifdef CONFIG_HEARTBEAT
+static void amiga_heartbeat(int on)
+{
+    if (on)
+	ciaa.pra &= ~2;
+    else
+	ciaa.pra |= 2;
+}
+#endif
 
     /*
      *  Amiga specific parts of /proc

@@ -16,14 +16,15 @@
  the Free Software Foundation, 675 Mass Ave, Cambridge, MA 02139, USA.
 
  *
- * $Source: /homes/cvs/ftape-stacked/ftape/zftape/zftape-rw.c,v $
- * $Revision: 1.2 $
- * $Date: 1997/10/05 19:19:08 $
+ * $Source: /vger/u4/cvs/linux/drivers/char/ftape/zftape/zftape-rw.c,v $
+ * $Revision: 1.1 $
+ * $Date: 1997/11/30 04:14:49 $
  *
  *      This file contains some common code for the r/w code for
  *      zftape.
  */
 
+#include <linux/config.h> /* for CONFIG_ZFT_DFLT_BLK_SZ */
 #include <linux/errno.h>
 #include <linux/mm.h>
 #include <asm/segment.h>

@@ -1,5 +1,5 @@
 /*
- * $Id: residual.c,v 1.4 1997/10/10 08:14:07 geert Exp $
+ * $Id: residual.c,v 1.5 1997/10/30 21:25:19 cort Exp $
  *
  * Code to deal with the PReP residual data.
  *
@@ -7,7 +7,6 @@
  * Improved _greatly_ and rewritten by Gabriel Paubert (paubert@iram.es)
  */
 #if 0
-#include <linux/config.h>
 #include <linux/errno.h>
 #include <linux/sched.h>
 #include <linux/kernel.h>

@@ -509,11 +509,11 @@ static void do_sd_request (void)
     unsigned long flags;
     int flag = 0;
 
-    save_flags(flags);
     while (1==1){
-	cli();
+	spin_lock_irqsave(&io_request_lock, flags);
+
 	if (CURRENT != NULL && CURRENT->rq_status == RQ_INACTIVE) {
-	    restore_flags(flags);
+            spin_unlock_irqrestore(&io_request_lock, flags);
 	    return;
 	}
 
@@ -528,6 +528,7 @@ static void do_sd_request (void)
          */
         if( SDev->host->in_recovery )
           {
+            spin_unlock_irqrestore(&io_request_lock, flags);
             return;
           }
 
@@ -547,6 +548,7 @@ static void do_sd_request (void)
 	     */
 	    if( SDev->removable && !in_interrupt() )
 	    {
+                spin_unlock_irqrestore(&io_request_lock, flags);
                 scsi_ioctl(SDev, SCSI_IOCTL_DOORLOCK, 0);
 		/* scsi_ioctl may allow CURRENT to change, so start over. */
 		SDev->was_reset = 0;
@@ -578,7 +580,7 @@ static void do_sd_request (void)
 	 * Using a "sti()" gets rid of the latency problems but causes
 	 * race conditions and crashes.
 	 */
-	restore_flags(flags);
+        spin_unlock_irqrestore(&io_request_lock, flags);
 
 	/* This is a performance enhancement. We dig down into the request
 	 * list and try to find a queueable request (i.e. device not busy,
@@ -596,7 +598,7 @@ static void do_sd_request (void)
 	if (!SCpnt && sd_template.nr_dev > 1){
 	    struct request *req1;
 	    req1 = NULL;
-	    cli();
+	    spin_lock_irqsave(&io_request_lock, flags);
 	    req = CURRENT;
 	    while(req){
 		SCpnt = scsi_request_queueable(req,
@@ -611,7 +613,7 @@ static void do_sd_request (void)
 		else
 		    req1->next = req->next;
 	    }
-	    restore_flags(flags);
+            spin_unlock_irqrestore(&io_request_lock, flags);
 	}
 
 	if (!SCpnt) return; /* Could not find anything to do */

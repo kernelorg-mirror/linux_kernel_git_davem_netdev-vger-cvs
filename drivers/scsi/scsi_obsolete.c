@@ -47,6 +47,7 @@
  * driver uses the new code this *ENTIRE* file will be nuked.
  */
 
+#include <linux/config.h> /* for CONFIG_KERNELD */
 #define __NO_VERSION__
 #include <linux/module.h>
 
@@ -76,7 +77,7 @@
 #undef USE_STATIC_SCSI_MEMORY
 
 /*
-static const char RCSid[] = "$Header: /disks/c7/repository/linux/drivers/scsi/scsi_obsolete.c,v 1.1 1998/01/01 14:37:03 phil Exp $";
+static const char RCSid[] = "$Header: /vger/u4/cvs/linux/drivers/scsi/scsi_obsolete.c,v 1.1 1998/01/04 12:52:59 philip Exp $";
 */
 
 

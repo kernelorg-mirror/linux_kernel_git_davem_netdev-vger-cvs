@@ -21,6 +21,7 @@
 #define COMTROL_TIMER	10	/* Comtrol serial */
 #define DIGI_TIMER	11	/* Digi serial */
 #define SCSI_TIMER	12	/* SCSI drivers -- OBSOLETE */
+#define GDTH_TIMER	13	/* Ugh - gdth scsi driver */
 
 #define COPRO_TIMER	31	/* 387 timeout for buggy hardware (boot only) */
 

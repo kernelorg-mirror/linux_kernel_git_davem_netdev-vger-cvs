@@ -20,7 +20,7 @@
 #define _HOSTS_H
 
 /*
-    $Header: /vger/u4/cvs/linux/drivers/scsi/hosts.h,v 1.8 1998/01/04 12:51:16 philip Exp $
+    $Header: /vger/u4/cvs/linux/drivers/scsi/hosts.h,v 1.9 1998/02/18 12:13:09 jj Exp $
 */
 
 #include <linux/proc_fs.h>
@@ -372,7 +372,13 @@ struct Scsi_Host
 
     void (*select_queue_depths)(struct Scsi_Host *, Scsi_Device *);
 
-    unsigned long hostdata[0];  /* Used for storage of host specific stuff */
+    /*
+     * We should ensure that this is aligned, both for better performance
+     * and also because some compilers (m68k) don't automatically force
+     * alignment to a 4-byte boundary.
+     */
+    unsigned long hostdata[0]  /* Used for storage of host specific stuff */
+        __attribute__ ((aligned (sizeof(unsigned long))));
 };
 
 extern struct Scsi_Host * scsi_hostlist;

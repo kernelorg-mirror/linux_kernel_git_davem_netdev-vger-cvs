@@ -31,4 +31,14 @@ extern __inline__ void udelay(unsigned long usecs)
 	__delay(usecs);
 }
 
+extern __inline__ unsigned long muldiv(unsigned long a, unsigned long b, unsigned long c)
+{
+	unsigned long tmp;
+
+	__asm__ ("mulul %2,%0:%1; divul %3,%0:%1"
+		: "=d" (tmp), "=d" (a)
+		: "d" (b), "d" (c), "1" (a));
+	return a;
+}
+
 #endif /* defined(_M68K_DELAY_H) */

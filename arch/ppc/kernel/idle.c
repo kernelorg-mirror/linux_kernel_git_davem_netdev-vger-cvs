@@ -1,5 +1,5 @@
 /*
- * $Id: idle.c,v 1.20 1998/02/10 05:35:29 paulus Exp $
+ * $Id: idle.c,v 1.21 1998/02/16 23:23:52 cort Exp $
  *
  * Idle daemon for PowerPC.  Idle daemon will handle any action
  * that needs to be taken when the system becomes idle.
@@ -23,7 +23,6 @@
 #include <linux/unistd.h>
 #include <linux/ptrace.h>
 #include <linux/malloc.h>
-#include <linux/config.h>
 
 #include <asm/pgtable.h>
 #include <asm/uaccess.h>

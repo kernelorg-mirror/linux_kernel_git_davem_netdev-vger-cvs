@@ -1,5 +1,5 @@
 /*
- * $Id: prep_pci.c,v 1.14 1998/02/18 15:27:19 mj Exp $
+ * $Id: prep_pci.c,v 1.15 1998/02/19 05:45:49 cort Exp $
  * PReP pci functions.
  * Originally by Gary Thomas
  * rewritten and updated by Cort Dougan (cort@cs.nmt.edu)
@@ -7,7 +7,6 @@
  * The motherboard routes/maps will disappear shortly. -- Cort
  */
 
-#include <linux/config.h>
 #include <linux/types.h>
 #include <linux/pci.h>
 #include <linux/kernel.h>

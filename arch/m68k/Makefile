@@ -26,8 +26,8 @@ endif
 
 LINKFLAGS = -T $(TOPDIR)/arch/m68k/vmlinux.lds
 
-#CFLAGS += -pipe -fno-strength-reduce -ffixed-a2
-CFLAGS += -pipe -ffixed-a2
+# without -fno-strength-reduce the 53c7xx.c driver fails ;-(
+CFLAGS += -pipe -fno-strength-reduce -ffixed-a2
 
 ifdef CONFIG_OPTIMIZE_040
 CFLAGS := $(CFLAGS) -m68040
@@ -62,6 +62,16 @@ endif
 ifdef CONFIG_MAC
 CORE_FILES := $(CORE_FILES) arch/m68k/mac/mac.o
 SUBDIRS := $(SUBDIRS) arch/m68k/mac
+endif
+
+ifdef CONFIG_APOLLO
+CORE_FILES := $(CORE_FILES) arch/m68k/apollo/apollo.o
+SUBDIRS := $(SUBDIRS) arch/m68k/apollo
+endif
+
+ifdef CONFIG_MVME16x
+CORE_FILES := $(CORE_FILES) arch/m68k/mvme16x/mvme16x.o
+SUBDIRS := $(SUBDIRS) arch/m68k/mvme16x
 endif
 
 ifdef CONFIG_M68040

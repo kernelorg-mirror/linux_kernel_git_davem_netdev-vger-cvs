@@ -6,7 +6,7 @@
  *	Pedro Roque		<roque@di.fc.ul.pt>	
  *	Alexey Kuznetsov	<kuznet@ms2.inr.ac.ru>
  *
- *	$Id: sit.c,v 1.25 1998-02-12 07:43:51 davem Exp $
+ *	$Id: sit.c,v 1.26 1998-02-23 02:50:28 davem Exp $
  *
  *	This program is free software; you can redistribute it and/or
  *      modify it under the terms of the GNU General Public License
@@ -14,7 +14,6 @@
  *      2 of the License, or (at your option) any later version.
  */
 
-#include <linux/config.h>
 #define __NO_VERSION__
 #include <linux/module.h>
 #include <linux/errno.h>
@@ -404,7 +403,7 @@ static int ipip6_tunnel_xmit(struct sk_buff *skb, struct device *dev)
 		}
 
 		addr6 = (struct in6_addr*)&neigh->primary_key;
-		addr_type = neigh->type;
+		addr_type = ipv6_addr_type(addr6);
 
 		if (addr_type == IPV6_ADDR_ANY) {
 			addr6 = &skb->nh.ipv6h->daddr;

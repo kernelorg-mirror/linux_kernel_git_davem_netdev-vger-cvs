@@ -5,7 +5,7 @@
  *
  *		IPv4 Forwarding Information Base: FIB frontend.
  *
- * Version:	$Id: fib_frontend.c,v 1.6 1997-12-13 21:52:48 kuznet Exp $
+ * Version:	$Id: fib_frontend.c,v 1.7 1998-02-23 02:50:16 davem Exp $
  *
  * Authors:	Alexey Kuznetsov, <kuznet@ms2.inr.ac.ru>
  *
@@ -535,6 +535,10 @@ static int fib_netdev_event(struct notifier_block *this, unsigned long event, vo
 			fib_flush();
 		rt_cache_flush(0);
 		arp_ifdown(dev);
+		break;
+	case NETDEV_CHANGEMTU:
+	case NETDEV_CHANGE:
+		rt_cache_flush(1*HZ);
 		break;
 	}
 	return NOTIFY_DONE;

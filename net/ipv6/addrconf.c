@@ -5,7 +5,7 @@
  *	Authors:
  *	Pedro Roque		<roque@di.fc.ul.pt>	
  *
- *	$Id: addrconf.c,v 1.33 1998-02-16 14:12:57 jj Exp $
+ *	$Id: addrconf.c,v 1.34 1998-02-23 02:50:26 davem Exp $
  *
  *	This program is free software; you can redistribute it and/or
  *      modify it under the terms of the GNU General Public License
@@ -1091,8 +1091,12 @@ int addrconf_notify(struct notifier_block *this, unsigned long event,
 		}
 
 		break;
+	case NETDEV_CHANGEMTU:
+	case NETDEV_CHANGE:
+		/* BUGGG... Should scan FIB to change pmtu on routes. --ANK */
+		break;
 	};
-	
+
 	return NOTIFY_OK;
 }
 

@@ -121,6 +121,11 @@ extern long (*alpha_fp_emul_imprecise)(struct pt_regs *, unsigned long);
 EXPORT_SYMBOL(alpha_fp_emul_imprecise);
 #endif
 
+#ifdef CONFIG_MATHEMU_MODULE
+extern long (*alpha_fp_emul_imprecise)(struct pt_regs *, unsigned long);
+EXPORT_SYMBOL(alpha_fp_emul_imprecise);
+#endif
+
 /*
  * The following are specially called from the uaccess assembly stubs.
  */

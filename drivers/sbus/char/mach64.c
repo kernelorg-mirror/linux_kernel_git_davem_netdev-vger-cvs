@@ -1,4 +1,4 @@
-/* $Id: mach64.c,v 1.12 1998-02-07 08:26:03 ecd Exp $
+/* $Id: mach64.c,v 1.13 1998-02-23 02:48:27 davem Exp $
  * mach64.c: Ultra/PCI Mach64 console driver.
  *
  * Just about all of this is from the PPC/mac driver, see that for
@@ -8,6 +8,7 @@
  * Copyright (C) 1997 David S. Miller (davem@caip.rutgers.edu)
  */
 
+#include <linux/config.h> /* for CONFIG_CHIP_ID */
 #include <linux/kernel.h>
 #include <linux/types.h>
 #include <linux/pci.h>

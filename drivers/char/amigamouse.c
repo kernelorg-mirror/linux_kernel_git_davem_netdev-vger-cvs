@@ -44,17 +44,17 @@
 #include <linux/random.h>
 #include <linux/poll.h>
 #include <linux/init.h>
+#include <linux/busmouse.h>
 
 #include <asm/setup.h>
 #include <asm/system.h>
 #include <asm/uaccess.h>
 #include <asm/irq.h>
-#include <asm/amigamouse.h>
 #include <asm/amigahw.h>
 #include <asm/amigaints.h>
 
-#define MSE_INT_ON()	mouseint_allowed = 1
-#define MSE_INT_OFF()	mouseint_allowed = 0
+#define AMI_MSE_INT_ON()	mouseint_allowed = 1
+#define AMI_MSE_INT_OFF()	mouseint_allowed = 0
 
 
 static struct mouse_status mouse;
@@ -72,7 +72,7 @@ static void mouse_interrupt(int irq, void *dummy, struct pt_regs *fp)
 
 	if(!mouseint_allowed)
 		return;
-	MSE_INT_OFF();
+	AMI_MSE_INT_OFF();
 
 	/*
 	 *  This routine assumes, just like Kickstart, that the mouse
@@ -156,7 +156,7 @@ static void mouse_interrupt(int irq, void *dummy, struct pt_regs *fp)
 	  if (mouse.fasyncptr)
 	      kill_fasync(mouse.fasyncptr, SIGIO);
 	}
-	MSE_INT_ON();
+	AMI_MSE_INT_ON();
 }
 
 static int fasync_mouse(struct file *filp, int on)
@@ -178,7 +178,7 @@ static int release_mouse(struct inode * inode, struct file * file)
 	if (--mouse.active)
 		return 0;
 	free_irq(IRQ_AMIGA_VERTB, mouse_interrupt);
-	MSE_INT_OFF();
+	AMI_MSE_INT_OFF();
 	MOD_DEC_USE_COUNT;
 	return 0;
 }
@@ -211,7 +211,7 @@ static int open_mouse(struct inode * inode, struct file * file)
 	mouse.buttons = 0x87;
 	mouse.active = 1;
 	MOD_INC_USE_COUNT;
-	MSE_INT_ON();
+	AMI_MSE_INT_ON();
 	return 0;
 }
 
@@ -248,7 +248,7 @@ static ssize_t read_mouse(struct file * file, char * buffer,
 	 * so paging in put_user() does not effect mouse tracking.
 	 */
 
-	MSE_INT_OFF();
+	AMI_MSE_INT_OFF();
 	dx = mouse.dx;
 	dy = mouse.dy;
 	if (dx < -127)
@@ -265,7 +265,7 @@ static ssize_t read_mouse(struct file * file, char * buffer,
 	mouse.dx -= dx;
 	mouse.dy -= dy;
 	mouse.ready = 0;
-	MSE_INT_ON();
+	AMI_MSE_INT_ON();
 
 	if ((put_user(buttons | 0x80, buffer++)) ||
 	    put_user((char)dx, buffer++) ||
@@ -315,7 +315,7 @@ __initfunc(int amiga_mouse_init(void))
 
 	custom.joytest = 0;	/* reset counters */
 
-	MSE_INT_OFF();
+	AMI_MSE_INT_OFF();
 
 	mouse.active = 0;
 	mouse.ready = 0;

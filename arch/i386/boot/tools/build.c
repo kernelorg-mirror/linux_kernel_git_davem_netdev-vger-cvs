@@ -1,5 +1,5 @@
 /*
- *  $Id$
+ *  $Id: build.c,v 1.5 1997/05/19 12:29:58 mj Exp $
  *
  *  Copyright (C) 1991, 1992  Linus Torvalds
  *  Copyright (C) 1997 Martin Mares
@@ -33,7 +33,6 @@
 #include <sys/sysmacros.h>
 #include <unistd.h>
 #include <fcntl.h>
-#include <linux/config.h>
 #include <asm/boot.h>
 
 typedef unsigned char byte;

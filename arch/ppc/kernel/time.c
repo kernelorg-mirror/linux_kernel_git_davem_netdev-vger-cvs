@@ -1,12 +1,11 @@
 /*
- * $Id: time.c,v 1.18 1998/01/22 23:38:59 cort Exp $
+ * $Id: time.c,v 1.19 1998/02/04 00:16:37 cort Exp $
  * Common time routines among all ppc machines.
  *
  * Written by Cort Dougan (cort@cs.nmt.edu) to merge
  * Paul Mackerras' version and mine for PReP and Pmac.
  */
 
-#include <linux/config.h>
 #include <linux/errno.h>
 #include <linux/sched.h>
 #include <linux/kernel.h>

@@ -1,4 +1,4 @@
-/*	$Id: com90io.c,v 1.6 1997/11/09 11:04:59 mj Exp $
+/*	$Id: com90io.c,v 1.7 1998/02/12 07:35:20 davem Exp $
 
         Written 1997 by David Woodhouse <dwmw2@cam.ac.uk>
 
@@ -28,7 +28,6 @@
 
 
 #include <linux/module.h>
-#include <linux/config.h>
 #include <linux/version.h>
 
 #include <linux/kernel.h>

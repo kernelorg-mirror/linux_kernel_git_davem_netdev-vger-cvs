@@ -1,4 +1,4 @@
-/*	$Id: arc-rimi.c,v 1.5 1997/11/09 11:04:57 mj Exp $
+/*	$Id: arc-rimi.c,v 1.6 1998/02/12 07:35:04 davem Exp $
 
         Derived from the original arcnet.c,
         Written 1994-1996 by Avery Pennarun,
@@ -26,7 +26,6 @@
 
 
 #include <linux/module.h>
-#include <linux/config.h>
 #include <linux/version.h>
 
 #include <linux/kernel.h>
