@@ -1,4 +1,4 @@
-/* $Id: traps.c,v 1.12 1997-05-27 06:28:09 davem Exp $
+/* $Id: traps.c,v 1.13 1997-05-27 19:30:08 jj Exp $
  * arch/sparc/kernel/traps.c
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -24,18 +24,10 @@
 #include <asm/unistd.h>
 #include <asm/uaccess.h>
 
-/* #define TRAP_DEBUG */
-
-struct trap_trace_entry {
-	unsigned long pc;
-	unsigned long type;
-};
-
-int trap_curbuf = 0;
-struct trap_trace_entry trapbuf[1024];
-
+/* #define SYSCALL_TRACING */
 /* #define VERBOSE_SYSCALL_TRACING */
 
+#ifdef SYSCALL_TRACING
 #ifdef VERBOSE_SYSCALL_TRACING
 struct sdesc {
 	int	scall_num;
@@ -162,7 +154,9 @@ unsigned long syscall_trace_exit(unsigned long retval, struct pt_regs *regs)
 	printk("ret[%08x]\n", (unsigned int) retval);
 	return retval;
 }
+#endif /* SYSCALL_TRACING */
 
+#if 0
 void user_rtrap_report(struct pt_regs *regs)
 {
 	static int hits = 0;
@@ -202,44 +196,37 @@ void user_rtrap_report(struct pt_regs *regs)
 			barrier();
 	}
 }
-
-void sparc64_dtlb_fault_handler (void)
-{
-	printk ("sparc64_dtlb_fault_handler\n");
-	while (1);
-	/* Die for now... */
-}
-
-void sparc64_dtlb_refbit_handler (struct pt_regs *regs)
-{
-	printk ("sparc64_dtlb_refbit_handler[%016lx]\n", regs->tpc);
-	while (1);
-	/* Die for now... */
-}
-
-void sparc64_itlb_refbit_handler (void)
-{
-	printk ("sparc64_itlb_refbit_handler\n");
-	while (1);
-	/* Die for now... */
-}
+#endif
 
 void bad_trap (struct pt_regs *regs, long lvl)
 {
-	printk ("Bad trap %d (tstate %016lx tpc %016lx tnpc %016lx)\n", lvl, regs->tstate, regs->tpc, regs->tnpc);
-	while (1);
-	/* Die for now... */
+	lock_kernel ();
+	if (lvl < 0x100) {
+		char buffer[24];
+		
+		sprintf (buffer, "Bad hw trap %lx at tl0\n", lvl);
+		die_if_kernel (buffer, regs);
+	}
+	if (regs->tstate & TSTATE_PRIV)
+		die_if_kernel ("Kernel bad trap", regs);
+        current->tss.sig_desc = SUBSIG_BADTRAP(lvl - 0x100);
+        current->tss.sig_address = regs->tpc;
+        send_sig(SIGILL, current, 1);
+	unlock_kernel ();
 }
 
 void bad_trap_tl1 (struct pt_regs *regs, long lvl)
 {
-	printk ("Bad trap %d at tl1+ (tstate %016lx tpc %016lx tnpc %016lx)\n", lvl, regs->tstate, regs->tpc, regs->tnpc);
-	while (1);
-	/* Die for now... */
+	char buffer[24];
+	
+	lock_kernel ();
+	sprintf (buffer, "Bad trap %lx at tl>0", lvl);
+	die_if_kernel (buffer, regs);
 }
 
 void data_access_exception (struct pt_regs *regs)
 {
+	lock_kernel ();
 	printk ("Unhandled data access exception ");
 	printk("sfsr %016lx sfar %016lx\n", spitfire_get_dsfsr(), spitfire_get_sfar());
 	die_if_kernel("Data access exception", regs);
@@ -254,6 +241,7 @@ void do_dae(struct pt_regs *regs)
 
 void instruction_access_exception (struct pt_regs *regs)
 {
+	lock_kernel ();
 	printk ("Unhandled instruction access exception ");
 	printk("sfsr %016lx\n", spitfire_get_isfsr());
 	die_if_kernel("Instruction access exception", regs);

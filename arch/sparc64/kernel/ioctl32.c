@@ -1,4 +1,4 @@
-/* $Id: ioctl32.c,v 1.2 1997-05-24 08:44:07 jj Exp $
+/* $Id: ioctl32.c,v 1.3 1997-05-27 19:30:13 jj Exp $
  * ioctl32.c: Conversion between 32bit and 64bit native ioctls.
  *
  * Copyright (C) 1997 Jakub Jelinek (jj@sunsite.mff.cuni.cz)
@@ -20,12 +20,13 @@
  * You just do (void *)A(x), instead of having to type (void *)((unsigned long)x) or instead of just (void *)x, which will
  * produce warnings */
 #define A(x) ((unsigned long)x)
+
+extern asmlinkage int sys_ioctl(unsigned int fd, unsigned int cmd, unsigned long arg);
  
 asmlinkage int sys32_ioctl(unsigned int fd, unsigned int cmd, u32 arg)
 {
 	struct file * filp;
-	unsigned int flag;
-	int on, error = -EBADF;
+	int error = -EBADF;
 
 	lock_kernel();
 	if (fd >= NR_OPEN || !(filp = current->files->fd[fd]))

@@ -172,9 +172,3 @@ sunos_wait4:	retl;nop
 sunos_write:	retl;nop
 	.globl	sunos_writev
 sunos_writev:	retl;nop
-	.globl	sys_ptrace
-sys_ptrace:	retl;nop
-	.globl	syscall_trace
-syscall_trace:	retl;nop
-	.globl	sys32_ptrace
-sys32_ptrace:	retl;nop

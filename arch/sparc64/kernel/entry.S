@@ -1,4 +1,4 @@
-/* $Id: entry.S,v 1.26 1997-05-27 06:28:03 davem Exp $
+/* $Id: entry.S,v 1.27 1997-05-27 19:30:11 jj Exp $
  * arch/sparc64/kernel/entry.S:  Sparc64 trap low-level entry points.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -17,6 +17,8 @@
 #include <asm/page.h>
 #include <asm/signal.h>
 #include <asm/pgtable.h>
+
+/* define SYSCALL_TRACING */
 
 #define curptr      g6
 
@@ -187,7 +189,7 @@ breakpoint_trap:
 
 	.globl	sys_pipe, sys_execve, sys_sigpause, sys_nis_syscall
 	.globl	sys_sigsuspend, sys_sigreturn
-	.globl	sys32_execve
+	.globl	sys32_execve, sys_ptrace
 
 sys_pipe:
 	sethi	%hi(sparc_pipe), %g1
@@ -250,6 +252,18 @@ sys_sigreturn:
 	 nop
 	ba,a,pt	%xcc, rtrap
 
+sys_ptrace:
+	call	do_ptrace
+	 add	%sp, STACK_BIAS + REGWIN_SZ, %o0
+	
+	ld	[%curptr + AOFF_task_flags], %l5
+	andcc	%l5, 0x20, %g0
+	be,pt	%icc, rtrap
+	 nop
+	call	syscall_trace
+	 nop
+	ba,a,pt	%xcc, rtrap
+	
 	/* This is how fork() was meant to be done, 10 instruction entry. -DaveM */
 	.globl	sys_fork, sys_vfork, sys_clone
 sys_fork:
@@ -313,7 +327,7 @@ linux_sparc_syscall:
 
 	.globl	syscall_is_too_hard
 syscall_is_too_hard:
-#if 0	/* Debugging... */
+#ifdef SYSCALL_TRACING	/* Debugging... */
 	mov	%g1, %o0				! o0=scall, o1=ptregs
 	call	syscall_trace_entry
 	 add	%sp, STACK_BIAS + REGWIN_SZ, %o1
@@ -332,7 +346,7 @@ syscall_is_too_hard:
 	call	%l7
 	 mov	%i5, %o5
 
-#if 0	/* Debugging... */
+#ifdef SYSCALL_TRACING	/* Debugging... */
 	call	syscall_trace_exit			! o0=sysret, o1=ptregs
 	 add	%sp, STACK_BIAS + REGWIN_SZ, %o1
 #endif

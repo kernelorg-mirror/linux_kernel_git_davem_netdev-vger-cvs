@@ -1,4 +1,4 @@
-/* $Id: hypersparc.S,v 1.9 1997-05-26 19:56:53 davem Exp $
+/* $Id: hypersparc.S,v 1.10 1997-05-27 19:29:58 jj Exp $
  * hypersparc.S: High speed Hypersparc mmu/cache operations.
  *
  * Copyright (C) 1997 David S. Miller (davem@caip.rutgers.edu)
@@ -405,7 +405,6 @@ hypersparc_setup_blockops:
 1:
 	add	%o1, 4, %o1
 	st	%o4, [%o0]
-	sta	%g0, [%g0] ASI_M_FLUSH_IWHOLE
 	add	%o0, 4, %o0
 	cmp	%o1, %o2
 	bne	1b
@@ -418,10 +417,10 @@ hypersparc_setup_blockops:
 1:
 	add	%o1, 4, %o1
 	st	%o4, [%o0]
-	sta	%g0, [%g0] ASI_M_FLUSH_IWHOLE
 	add	%o0, 4, %o0
 	cmp	%o1, %o2
 	bne	1b
 	 ld	[%o1], %o4
+	sta	%g0, [%g0] ASI_M_FLUSH_IWHOLE
 	retl
 	 nop
