@@ -1,4 +1,4 @@
-/* $Id: pci.c,v 1.2 1999-09-01 08:07:43 davem Exp $
+/* $Id: pci.c,v 1.3 1999-09-04 13:51:39 ecd Exp $
  * pci.c: UltraSparc PCI controller support.
  *
  * Copyright (C) 1997, 1998, 1999 David S. Miller (davem@redhat.com)
@@ -122,7 +122,9 @@ static struct {
 	void (*init)(int);
 } pci_controller_table[] = {
 	{ "SUNW,sabre", sabre_init },
-	{ "SUNW,psycho", psycho_init }
+	{ "pci108e,a000", sabre_init },
+	{ "SUNW,psycho", psycho_init },
+	{ "pci108e,8000", psycho_init }
 };
 #define PCI_NUM_CONTROLLER_TYPES (sizeof(pci_controller_table) / \
 				  sizeof(pci_controller_table[0]))
@@ -163,6 +165,12 @@ static void pci_controller_probe(void)
 				       namebuf, sizeof(namebuf));
 		if (len > 0)
 			pci_controller_init(namebuf, len, node);
+		else {
+			len = prom_getproperty(node, "compatible",
+					       namebuf, sizeof(namebuf));
+			if (len > 0)
+				pci_controller_init(namebuf, len, node);
+		}
 		node = prom_getsibling(node);
 		if (!node)
 			break;
