@@ -226,7 +226,7 @@ int minix_create(struct inode * dir, struct dentry *dentry, int mode)
 	return 0;
 }
 
-int minix_mknod(struct inode * dir, struct dentry *dentry, int mode, int rdev)
+int minix_mknod(struct inode * dir, struct dentry *dentry, int mode, kdev_t rdev)
 {
 	int error;
 	struct inode * inode;
@@ -263,7 +263,7 @@ int minix_mknod(struct inode * dir, struct dentry *dentry, int mode, int rdev)
 	else if (S_ISFIFO(inode->i_mode))
 		init_fifo(inode);
 	if (S_ISBLK(mode) || S_ISCHR(mode))
-		inode->i_rdev = to_kdev_t(rdev);
+		inode->i_rdev = rdev;
 	mark_inode_dirty(inode);
 	error = minix_add_entry(dir, dentry->d_name.name, dentry->d_name.len, &bh, &de);
 	if (error) {

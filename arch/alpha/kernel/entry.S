@@ -1101,8 +1101,8 @@ sys_call_table:
 	.quad sys_rt_sigtimedwait		/* 355 */
 	.quad sys_rt_sigqueueinfo
 	.quad sys_rt_sigsuspend
-	.quad alpha_ni_syscall
-	.quad alpha_ni_syscall
-	.quad alpha_ni_syscall
-	.quad alpha_ni_syscall
+	.quad sys_xstat
+	.quad sys_xmknod
 	.quad alpha_ni_syscall			/* 360 */
+	.quad alpha_ni_syscall
+	.quad alpha_ni_syscall

@@ -179,6 +179,8 @@
 #define __NR_prctl		172
 #define __NR_pread		173
 #define __NR_pwrite		174
+#define __NR_xstat		175
+#define __NR_xmknod		176
 
 /* user-visible error numbers are in the range -1 - -122: see
    <asm-m68k/errno.h> */

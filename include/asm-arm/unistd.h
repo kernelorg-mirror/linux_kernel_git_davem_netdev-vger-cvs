@@ -189,6 +189,8 @@
 #define __NR_rt_sigsuspend		(__NR_SYSCALL_BASE+179)
 #define __NR_pread			(__NR_SYSCALL_BASE+180)
 #define __NR_pwrite			(__NR_SYSCALL_BASE+181)
+#define __NR_xstat			(__NR_SYSCALL_BASE+182)
+#define __NR_xmknod			(__NR_SYSCALL_BASE+183)
 
 #define __sys2(x) #x
 #define __sys1(x) __sys2(x)

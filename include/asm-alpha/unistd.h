@@ -295,6 +295,8 @@
 #define __NR_rt_sigtimedwait		355
 #define __NR_rt_sigqueueinfo		356
 #define __NR_rt_sigsuspend		357
+#define __NR_xstat			358
+#define __NR_xmknod			359
 
 
 #if defined(__LIBRARY__) && defined(__GNUC__)

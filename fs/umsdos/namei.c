@@ -201,7 +201,7 @@ static int umsdos_create_any (
 	const char *name,		/* Name of the file to add */
 	int len,				/* Length of the name */
 	int mode,				/* Permission bit + file type ??? */
-	int rdev,				/* major, minor or 0 for ordinary file */
+	kdev_t rdev,				/* major, minor or NODEV for ordinary file */
 							/* and symlinks */
 	char flags,
 	struct inode **result)	/* Will hold the inode of the newly created */
@@ -445,7 +445,7 @@ static int umsdos_symlink_x(
 	int ret;
 	atomic_inc(&dir->i_count);/* We keep the inode in case we need it */
 						/* later */
-	ret = umsdos_create_any (dir,name,len,mode,0,flags,&inode);
+	ret = umsdos_create_any (dir,name,len,mode,NODEV,flags,&inode);
 	PRINTK (("umsdos_symlink ret %d ",ret));
 	if (ret == 0){
 		int len = strlen(symname);
@@ -679,7 +679,7 @@ int UMSDOS_create (
 	struct inode **result)	/* Will hold the inode of the newly created */
 							/* file */
 {
-	return umsdos_create_any (dir,name,len,mode,0,0,result);
+	return umsdos_create_any (dir,name,len,mode,NODEV,0,result);
 }
 /*
 	Add a sub-directory in a directory
@@ -697,7 +697,7 @@ int UMSDOS_mkdir(
 		PRINTK (("umsdos_mkdir %d\n",ret));
 		if (ret == 0){
 			info.entry.mode = mode | S_IFDIR;
-			info.entry.rdev = 0;
+			info.entry.rdev = NODEV;
 			info.entry.uid = current->fsuid;
 			info.entry.gid = (dir->i_mode & S_ISGID)
 				? dir->i_gid : current->fsgid;
@@ -755,7 +755,7 @@ int UMSDOS_mknod(
 	const char * name,
 	int len,
 	int mode,
-	int rdev)
+	kdev_t rdev)
 {
 	/* #Specification: Special files / strategy
 		Device special file, pipes, etc ... are created like normal

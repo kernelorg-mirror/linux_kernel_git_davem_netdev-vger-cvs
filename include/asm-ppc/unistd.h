@@ -177,6 +177,8 @@
 #define __NR_setresgid		169
 #define __NR_getresgid		170
 #define __NR_prctl		171
+#define __NR_xstat		172
+#define __NR_xmknod		173
 
 #define __NR(n)	#n
 #define __do_syscall(n) \

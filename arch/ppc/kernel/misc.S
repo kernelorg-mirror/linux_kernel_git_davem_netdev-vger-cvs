@@ -602,5 +602,7 @@ sys_call_table:
 	.long sys_setresgid	
 	.long sys_getresgid	/* 170 */
 	.long sys_prctl
-	.space (NR_syscalls-171)*4
+	.long sys_xstat
+	.long sys_xmknod
+	.space (NR_syscalls-173)*4
 

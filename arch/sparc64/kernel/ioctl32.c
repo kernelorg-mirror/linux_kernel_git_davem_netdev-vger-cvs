@@ -1,4 +1,4 @@
-/* $Id: ioctl32.c,v 1.26 1997-12-15 15:11:02 jj Exp $
+/* $Id: ioctl32.c,v 1.27 1998-02-06 12:49:43 jj Exp $
  * ioctl32.c: Conversion between 32bit and 64bit native ioctls.
  *
  * Copyright (C) 1997 Jakub Jelinek (jj@sunsite.mff.cuni.cz)
@@ -1170,6 +1170,7 @@ asmlinkage int sys32_ioctl(unsigned int fd, unsigned int cmd, u32 arg)
 	
 	/* 0x09 */
 	case REGISTER_DEV:
+	case REGISTER_DEV_NEW:
 	case START_MD:
 	case STOP_MD:
 	

@@ -58,6 +58,7 @@
 #include <asm/uaccess.h>
 #include <asm/bitops.h>
 #include <asm/atomic.h>
+#include <asm/xstat.h>
 
 static struct hd_struct md_hd_struct[MAX_MD_DEV];
 static int md_blocksizes[MAX_MD_DEV];
@@ -630,6 +631,15 @@ static int md_ioctl (struct inode *inode, struct file *file,
   {
     case REGISTER_DEV:
       return do_md_add (minor, to_kdev_t ((dev_t) arg));
+      
+    case REGISTER_DEV_NEW:
+      {
+        kdev_t dev;
+        
+        if (get_user_new_dev_t (&dev, (__new_dev_t *)arg))
+          return -EFAULT;
+      	return do_md_add (minor, dev);
+      }
 
     case START_MD:
       return do_md_run (minor, (int) arg);

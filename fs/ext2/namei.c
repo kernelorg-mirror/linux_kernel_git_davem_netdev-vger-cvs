@@ -383,7 +383,7 @@ int ext2_create (struct inode * dir, struct dentry * dentry, int mode)
 	return 0;
 }
 
-int ext2_mknod (struct inode * dir, struct dentry *dentry, int mode, int rdev)
+int ext2_mknod (struct inode * dir, struct dentry *dentry, int mode, kdev_t rdev)
 {
 	struct inode * inode;
 	struct buffer_head * bh;
@@ -417,7 +417,7 @@ int ext2_mknod (struct inode * dir, struct dentry *dentry, int mode, int rdev)
 	else if (S_ISFIFO(inode->i_mode)) 
 		init_fifo(inode);
 	if (S_ISBLK(mode) || S_ISCHR(mode))
-		inode->i_rdev = to_kdev_t(rdev);
+		inode->i_rdev = rdev;
 	mark_inode_dirty(inode);
 	bh = ext2_add_entry (dir, dentry->d_name.name, dentry->d_name.len, &de, &err);
 	if (!bh)
