@@ -70,6 +70,12 @@ unsigned long _readl(unsigned long addr)
 	return __readl(addr);
 }
 
+#ifdef __HAVE_PLAT_READQ
+unsigned long _readq(unsigned long addr)
+{
+	return __readq(addr);
+}
+#endif
 
 void _writeb(unsigned char b, unsigned long addr)
 {
@@ -85,6 +91,13 @@ void _writel(unsigned int b, unsigned long addr)
 {
 	__writel(b, addr);
 }
+
+#ifdef __HAVE_PLAT_WRITEQ
+void _writeq(unsigned long b, unsigned long addr)
+{
+	__writeq(b, addr);
+}
+#endif
 
 /*
  * Read COUNT 8-bit bytes from port PORT into memory starting at
@@ -363,12 +376,49 @@ void outsl (unsigned long port, const void *src, unsigned long count)
  * Copy data from IO memory space to "real" memory space.
  * This needs to be optimized.
  */
-void _memcpy_fromio(void * to, unsigned long from, unsigned long count)
+void _memcpy_fromio(void * to, unsigned long from, long count)
 {
-	while (count) {
+	/* Optimize co-aligned transfers.  Everything else gets handled
+	   a byte at a time. */
+
+#ifdef __HAVE_PLAT_READQ
+	if (count >= 8 && ((long)to & 7) == (from & 7)) {
+		count -= 8;
+		do {
+			*(u64 *)to = readq(from);
+			count -= 8;
+			to += 8;
+			from += 8;
+		} while (count >= 0);
+		count += 8;
+	}
+#endif
+	if (count >= 4 && ((long)to & 3) == (from & 3)) {
+		count -= 4;
+		do {
+			*(u32 *)to = readl(from);
+			count -= 4;
+			to += 4;
+			from += 4;
+		} while (count >= 0);
+		count += 4;
+	}
+		
+	if (count >= 2 && ((long)to & 1) == (from & 1)) {
+		count -= 2;
+		do {
+			*(u16 *)to = readw(from);
+			count -= 2;
+			to += 2;
+			from += 2;
+		} while (count >= 0);
+		count += 2;
+	}
+
+	while (count > 0) {
+		*(u8 *) to = readb(from);
 		count--;
-		*(char *) to = readb(from);
-		((char *) to)++;
+		to++;
 		from++;
 	}
 }
@@ -377,13 +427,50 @@ void _memcpy_fromio(void * to, unsigned long from, unsigned long count)
  * Copy data from "real" memory space to IO memory space.
  * This needs to be optimized.
  */
-void _memcpy_toio(unsigned long to, void * from, unsigned long count)
+void _memcpy_toio(unsigned long to, void * from, long count)
 {
-	while (count) {
+	/* Optimize co-aligned transfers.  Everything else gets handled
+	   a byte at a time. */
+
+#ifdef __HAVE_PLAT_WRITEQ
+	if (count >= 8 && (to & 7) == ((long)from & 7)) {
+		count -= 8;
+		do {
+			writeq(*(u64 *)from, to);
+			count -= 8;
+			to += 8;
+			from += 8;
+		} while (count >= 0);
+		count += 8;
+	}
+#endif
+	if (count >= 4 && (to & 3) == ((long)from & 3)) {
+		count -= 4;
+		do {
+			writel(*(u32 *)from, to);
+			count -= 4;
+			to += 4;
+			from += 4;
+		} while (count >= 0);
+		count += 4;
+	}
+		
+	if (count >= 2 && (to & 1) == ((long)from & 1)) {
+		count -= 2;
+		do {
+			writew(*(u16 *)from, to);
+			count -= 2;
+			to += 2;
+			from += 2;
+		} while (count >= 0);
+		count += 2;
+	}
+
+	while (count > 0) {
+		writeb(*(u8 *) from, to);
 		count--;
-		writeb(*(char *) from, to);
-		((char *) from)++;
 		to++;
+		from++;
 	}
 }
 
@@ -391,11 +478,57 @@ void _memcpy_toio(unsigned long to, void * from, unsigned long count)
  * "memset" on IO memory space.
  * This needs to be optimized.
  */
-void _memset_io(unsigned long dst, int c, unsigned long count)
+void _memset_c_io(unsigned long to, unsigned long c, long count)
 {
-	while (count) {
+	if (count > 0 && (to & 1)) {
+		writeb(c, to);
+		to++;
 		count--;
-		writeb(c, dst);
-		dst++;
+	}
+	if (count >= 2 && (to & 2)) {
+		writew(c, to);
+		to += 2;
+		count -= 2;
+	}
+#ifdef __HAVE_PLAT_WRITEQ
+	if (count >= 4 && (to & 4)) {
+		writel(c, to);
+		to += 4;
+		count -= 4;
+	}
+	if ((to & 7) == 0) {
+		count -= 8;
+		while (count >= 0) {
+			writeq(c, to);
+			to += 8;
+			count -= 8;
+		}
+		count += 8;
+	}
+	if (count >= 4 && (to & 4)) {
+		writel(c, to);
+		to += 4;
+		count -= 4;
+	}
+#else
+	if ((to & 3) == 0) {
+		count -= 4;
+		while (count >= 0) {
+			writel(c, to);
+			to += 8;
+			count -= 8;
+		}
+		count += 4;
+	}
+#endif
+	if (count >= 2 && (to & 2)) {
+		writew(c, to);
+		to += 2;
+		count -= 2;
+	}
+	while (count > 0) {
+		writeb(c, to);
+		count--;
+		to++;
 	}
 }

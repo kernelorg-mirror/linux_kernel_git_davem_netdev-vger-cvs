@@ -211,6 +211,7 @@ extern unsigned int APECS_DMA_WIN_SIZE;
 #define APECS_IO			(IDENT_ADDR + 0x1c0000000UL)
 #define APECS_SPARSE_MEM		(IDENT_ADDR + 0x200000000UL)
 #define APECS_DENSE_MEM		        (IDENT_ADDR + 0x300000000UL)
+#define DENSE_MEM(addr)			APECS_DENSE_MEM
 
 /*
  * Bit definitions for I/O Controller status register 0:

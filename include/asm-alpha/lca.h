@@ -125,6 +125,7 @@ extern unsigned int LCA_DMA_WIN_SIZE;
 #define LCA_IO			(IDENT_ADDR + 0x1c0000000UL)
 #define LCA_SPARSE_MEM		(IDENT_ADDR + 0x200000000UL)
 #define LCA_DENSE_MEM		(IDENT_ADDR + 0x300000000UL)
+#define DENSE_MEM(addr)		LCA_DENSE_MEM
 
 /*
  * Bit definitions for I/O Controller status register 0:

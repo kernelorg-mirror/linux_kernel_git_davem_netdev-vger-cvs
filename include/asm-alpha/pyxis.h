@@ -165,6 +165,7 @@ extern unsigned int PYXIS_DMA_WIN_SIZE;
 #define PYXIS_SPARSE_MEM_R2		(IDENT_ADDR + 0x8400000000UL)
 #define PYXIS_SPARSE_MEM_R3		(IDENT_ADDR + 0x8500000000UL)
 #define PYXIS_DENSE_MEM		        (IDENT_ADDR + 0x8600000000UL)
+#define DENSE_MEM(addr)			PYXIS_DENSE_MEM
 
 /*
  * Byte/Word PCI Memory Spaces:
