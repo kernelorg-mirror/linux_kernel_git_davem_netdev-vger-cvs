@@ -414,13 +414,15 @@ void ll_puts(const char *s)
 		printk(s);
 		return;
 	}
-	
+
+#if 0	
 	if ( have_of )
 	{
 		prom_print(s);
 		return;
 	}
-	
+#endif
+
 	/*
 	 * can't ll_puts on chrp without openfirmware yet.
 	 * vidmem just needs to be setup for it.

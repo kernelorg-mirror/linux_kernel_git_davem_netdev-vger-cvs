@@ -115,8 +115,8 @@ static void gc_init(const char *name, int isohare)
 	}
 }
 
-extern char bootpath[256];
-extern char bootdevice[256];
+extern char *bootpath;
+extern char *bootdevice;
 void *boot_host;
 int boot_target;
 int boot_part;
@@ -144,9 +144,17 @@ note_scsi_host(struct device_node *node, void *host)
 	char *p;
 
 	l = strlen(node->full_name);
-	if (strncmp(node->full_name, bootdevice, l) == 0
+	if (bootpath != NULL && bootdevice != NULL
+	    && strncmp(node->full_name, bootdevice, l) == 0
 	    && (bootdevice[l] == '/' || bootdevice[l] == 0)) {
 		boot_host = host;
+		/*
+		 * There's a bug in OF 1.0.5.  (Why am I not surprised.)
+		 * If you pass a path like scsi/sd@1:0 to canon, it returns
+		 * something like /bandit@F2000000/gc@10/53c94@10000/sd@0,0
+		 * That is, the scsi target number doesn't get preserved.
+		 * So we pick the target number out of bootpath and use that.
+		 */
 		p = strstr(bootpath, "/sd@");
 		if (p != NULL) {
 			p += 4;

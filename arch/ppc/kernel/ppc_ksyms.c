@@ -140,7 +140,6 @@ EXPORT_SYMBOL(adb_register);
 EXPORT_SYMBOL(cuda_request);
 EXPORT_SYMBOL(cuda_send_request);
 EXPORT_SYMBOL(abort);
-EXPORT_SYMBOL(call_prom);
 EXPORT_SYMBOL(find_devices);
 EXPORT_SYMBOL(find_type_devices);
 EXPORT_SYMBOL(find_path_device);

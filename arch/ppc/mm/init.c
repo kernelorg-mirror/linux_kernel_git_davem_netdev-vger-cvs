@@ -285,9 +285,8 @@ get_mem_prop(char *name, struct mem_pieces *mp)
 
 	rp = (struct reg_property *) get_property(memory_node, name, &s);
 	if (rp == NULL) {
-		prom_print("error: couldn't get ");
-		prom_print(name);
-		prom_print(" property on /memory\n");
+		printk(KERN_ERR "error: couldn't get %s property on /memory\n",
+		       name);
 		abort();
 	}
 	mp->n_regions = s / sizeof(mp->regions[0]);
@@ -313,7 +312,7 @@ unsigned long *pmac_find_end_of_memory(void)
 
 	memory_node = find_devices("memory");
 	if (memory_node == NULL) {
-		prom_print("can't find memory node\n");
+		printk(KERN_ERR "can't find memory node\n");
 		abort();
 	}
 

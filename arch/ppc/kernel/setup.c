@@ -1,5 +1,5 @@
 /*
- * $Id: setup.c,v 1.46 1997/12/13 09:24:52 cort Exp $
+ * $Id: setup.c,v 1.47 1997/12/15 07:15:25 cort Exp $
  * Common prep/pmac/chrp boot and setup code.
  */
 
@@ -9,6 +9,7 @@
 #include <linux/init.h>
 #include <linux/reboot.h>
 #include <linux/delay.h>
+#include <linux/blk.h>
 
 #include <asm/adb.h>
 #include <asm/cuda.h>
@@ -17,7 +18,7 @@
 #include <asm/ide.h>
 #include <asm/prom.h>
 
-extern char cmd_line[];
+extern char cmd_line[512];
 char saved_command_line[256];
 unsigned char aux_device_present;
 
@@ -335,7 +336,43 @@ identify_machine(unsigned long r3, unsigned long r4, unsigned long r5,
 		 */
 #ifndef CONFIG_PREP		/* don't use OF on prep yet */
 		have_of = 1;
-		prom_init( (char *)r3, (int)r4, (void(*)(void *))r5);
+		/* prom_init has already been called from __start */
+		finish_device_tree();
+
+		/*
+		 * If we were booted via quik, r3 points to the physical
+		 * address of the command-line parameters.
+		 * If we were booted from an xcoff image (i.e. netbooted or
+		 * booted from floppy), we get the command line from the
+		 * bootargs property of the /chosen node.
+		 * If an initial ramdisk is present, r3 and r4
+		 * are used for initrd_start and initrd_size,
+		 * otherwise they contain 0xdeadbeef.  
+		 */
+		cmd_line[0] = 0;
+		if (r3 >= 0x4000 && r3 < 0x800000 && r4 == 0) {
+			strncpy(cmd_line, (char *)r3 + KERNELBASE,
+				sizeof(cmd_line));
+		} else {
+			struct device_node *chosen;
+			char *p;
+
+#ifdef CONFIG_BLK_DEV_INITRD
+			if (r3 - KERNELBASE < 0x800000
+			    && r4 != 0 && r4 != 0xdeadbeef) {
+				initrd_start = r3;
+				initrd_end = r3 + r4;
+				ROOT_DEV = MKDEV(RAMDISK_MAJOR, 0);
+			}
+#endif
+			chosen = find_path_device("/chosen");
+			if (chosen != NULL) {
+				p = get_property(chosen, "bootargs", NULL);
+				if (p != NULL)
+					strncpy(cmd_line, p, sizeof(cmd_line));
+			}
+		}
+		cmd_line[sizeof(cmd_line) - 1] = 0;
 #endif /* CONFIG_PREP */
 
 #ifndef CONFIG_MACH_SPECIFIC
@@ -435,7 +472,6 @@ identify_machine(unsigned long r3, unsigned long r4, unsigned long r5,
 	}
 	return 0;
 }
-
 
 __initfunc(unsigned long
 bios32_init(unsigned long memory_start, unsigned long memory_end))
