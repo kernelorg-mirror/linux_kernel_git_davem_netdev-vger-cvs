@@ -624,10 +624,10 @@ retry_cascade:
 				  add_interrupt_randomness(irq);*/
 			action = action->next;
 		} while ( action );
+		__cli();
 		/*		spin_lock(&irq_controller_lock);*/
 		unmask_irq(irq);
 		/*		spin_unlock(&irq_controller_lock);*/
-		__cli(); /* in case the handler turned them on */
 	} else {
 #ifndef CONFIG_8xx	  
 		if ( irq == 7 ) /* i8259 gives us irq 7 on 'short' intrs */
