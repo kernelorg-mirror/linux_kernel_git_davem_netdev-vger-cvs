@@ -7,11 +7,11 @@ if [ "$CONFIG_SUN_FB_DISPLAY" = "n" ]; then
 	if [ "$SUN_FB_CGSIX" = "y" ]; then
 		bool 'GX acceleration for cgsix' CONFIG_SUN_FB_GX_ACCEL
 	fi
-	bool 'cgthree support' SUN_FB_CGTHREE
-	bool 'tcx support (implies cg3 at present)' SUN_FB_TCX
+	bool 'tcx support (implies cg6 at present)' SUN_FB_TCX
 	if [ "$SUN_FB_TCX" != "n" ]; then
-		define_bool SUN_FB_CGTHREE y
+		define_bool SUN_FB_CGSIX y
 	fi
+	bool 'cgthree support' SUN_FB_CGTHREE
 	bool 'cgfourteen support' SUN_FB_CGFOURTEEN
 	bool 'bwtwo support' SUN_FB_BWTWO
 	bool 'weitek P9X00 support' TADPOLE_FB_WEITEK
@@ -21,8 +21,8 @@ if [ "$CONFIG_SUN_FB_DISPLAY" = "n" ]; then
 	if [ "$TADPOLE_FB_WEITEK" = "n" ]; then
 		bool 'Generic AutoResolution mode' SUN_FB_GENERIC
 		fbs=$SUN_FB_CGSIX
-		fbs=$fbs$SUN_FB_CGTHREE
 		fbs=$fbs$SUN_FB_TCX
+		fbs=$fbs$SUN_FB_CGTHREE
 		fbs=$fbs$SUN_FB_BWTWO
 		fbs=$fbs$SUN_FB_CGFOURTEEN
 		fbs=$fbs$TADPOLE_FB_WEITEK
@@ -38,8 +38,8 @@ if [ "$CONFIG_SUN_FB_DISPLAY" = "n" ]; then
 else
 	define_bool SUN_FB_CGSIX y
 	bool 'GX acceleration for cgsix' CONFIG_SUN_FB_GX_ACCEL
-	define_bool SUN_FB_CGTHREE y
 	define_bool SUN_FB_TCX y
+	define_bool SUN_FB_CGTHREE y
 	define_bool SUN_FB_CGFOURTEEN y
 	define_bool SUN_FB_BWTWO y
 	define_bool TADPOLE_FB_WEITEK y
