@@ -29,8 +29,8 @@ unsigned int srmmu_pgdir_align(unsigned int addr) { return SRMMU_PGDIR_ALIGN(add
  * sanity checking and we'll see when our maps don't match.  Eventually
  * when I trust my code I will just do a direct mmu probe in mk_pte().
  */
-static inline unsigned int
-srmmu_virt_to_phys(unsigned int vaddr)
+static inline unsigned long
+srmmu_virt_to_phys(unsigned long vaddr)
 {
 	unsigned int paddr = 0;
 	unsigned int voff = (vaddr - PAGE_OFFSET);
@@ -681,9 +681,34 @@ srmmu_paging_init(unsigned long start_mem, unsigned long end_mem)
 		}
 	}
 
+	/* Map DVMA areas. */
+	for(vaddr = (DVMA_VADDR); vaddr < (DVMA_VADDR + DVMA_LEN);
+	    vaddr += PAGE_SIZE) {
+		pgdp = srmmu_pgd_offset(&init_task, vaddr);
+		if(srmmu_pgd_none(*pgdp)) {
+			pmdp = srmmu_init_alloc(&mempool,
+						SRMMU_PTRS_PER_PMD*sizeof(pmd_t));
+			srmmu_pgd_set(pgdp, pmdp);
+		}
+		pmdp = srmmu_pmd_offset(pgdp, vaddr);
+		if(srmmu_pmd_none(*pmdp)) {
+			ptep = srmmu_init_alloc(&mempool,
+						SRMMU_PTRS_PER_PTE*sizeof(pte_t));
+			srmmu_pmd_set(pmdp, ptep);
+		}
+
+		ptep = srmmu_pte_offset(pmdp, vaddr);
+		*ptep = srmmu_mk_pte((unsigned int) srmmu_init_alloc(&mempool, PAGE_SIZE), SRMMU_PAGE_KERNEL);
+		pte_val(*ptep) &= ~(SRMMU_PTE_C_MASK);
+	}
+	srmmu_flush_whole_tlb();
+	flush_ei_ctx(0x0);
+
 	/* Map in the PERCPU areas in virtual address space. */
+#if 0
 	printk("PERCPU_VADDR + PERCPU_LEN = %08lx\n",
 	       (PERCPU_VADDR + PERCPU_LEN));
+#endif
 	for(vaddr = PERCPU_VADDR; vaddr < (PERCPU_VADDR + PERCPU_LEN);
 	    vaddr += PERCPU_ENTSIZE) {
 		pgdp = srmmu_pgd_offset(&init_task, vaddr);
@@ -717,6 +742,10 @@ srmmu_paging_init(unsigned long start_mem, unsigned long end_mem)
 	 * you will lose with video cards when we take over the ctx table.
 	 * Also, must take into consideration that prom might be using level
 	 * two or one PTE's. TODO
+	 *
+	 * XXX This still isn't right, the cg* graphics cards get their
+	 * XXX mapped screens all fucked up when I jump onto Linux's
+	 * XXX page tables.  Must investigate...
 	 */
 	for(vaddr = KADB_DEBUGGER_BEGVM; vaddr != 0x0;) {
 		unsigned int prom_pte;
@@ -904,6 +933,9 @@ ld_mmu_srmmu(void)
 	pte_mkdirty = srmmu_pte_mkdirty;
 	pte_mkyoung = srmmu_pte_mkyoung;
 	pte_mkcow = srmmu_pte_mkcow;
+
+	sparc_virt_to_phys = srmmu_virt_to_phys;
+	sparc_phys_to_virt = srmmu_phys_to_virt;
 
 	return;
 }
