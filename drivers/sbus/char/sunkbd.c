@@ -14,6 +14,8 @@
 #include <linux/signal.h>
 #include <linux/string.h>
 #include <linux/fcntl.h>
+#include <linux/random.h>
+
 #include <asm/kbio.h>
 #include <asm/vuid_event.h>
 #include <asm/delay.h>
@@ -89,6 +91,7 @@ struct kbd_struct kbd_table[MAX_NR_CONSOLES];
 static struct tty_struct **ttytab;
 static struct kbd_struct * kbd = kbd_table;
 static struct tty_struct * tty = NULL;
+static int compose_led_on = 0;
 
 extern void compute_shiftstate(void);
 
@@ -213,6 +216,8 @@ static inline unsigned char vcleds_to_sunkbd(unsigned char vcleds)
 		retval |= LED_NLOCK;
 	if(vcleds & (1<<VC_CAPSLOCK))
 		retval |= LED_CLOCK;
+	if(compose_led_on)
+		retval |= LED_CMPOSE;
 	return retval;
 }
 
@@ -421,6 +426,7 @@ void sunkbd_inchar(unsigned char ch, unsigned char status, struct pt_regs *regs)
 	} else {
 		keycode = ch;
 	}
+	add_keyboard_randomness(keycode);
 	
 	mark_bh(KEYBOARD_BH);
 	do_poke_blanked_console = 1;
@@ -1060,6 +1066,45 @@ static void kbd_bh(void)
 	}
 }
 
+/* Support for keyboard "beeps". */ 
+
+/* Timer routine to turn off the beep after the interval expires. */
+static void sunkbd_kd_nosound(unsigned long __unused)
+{
+	send_cmd(SKBDCMD_BELLOFF);
+}
+
+/*
+ * Initiate a keyboard beep. If the frequency is zero, then we stop
+ * the beep. Any other frequency will start a monotone beep. The beep
+ * will be stopped by a timer after "ticks" jiffies. If ticks is 0,
+ * then we do not start a timer.
+ */
+static void sunkbd_kd_mksound(unsigned int hz, unsigned int ticks)
+{
+	unsigned long flags;
+	static struct timer_list sound_timer = { NULL, NULL, 0, 0,
+						 sunkbd_kd_nosound };
+
+	save_flags(flags);
+	cli();
+
+	del_timer(&sound_timer);
+
+	if (hz) {
+		send_cmd(SKBDCMD_BELLON);
+		if (ticks) {
+			sound_timer.expires = jiffies + ticks;
+			add_timer(&sound_timer);
+		}
+	} else
+		send_cmd(SKBDCMD_BELLOFF);
+
+	restore_flags(flags);
+}
+
+extern void (*kd_mksound)(unsigned int hz, unsigned int ticks);
+
 int kbd_init(void)
 {
 	int i, opt_node;
@@ -1076,6 +1121,8 @@ int kbd_init(void)
 		kbd_table[i] = kbd0;
 
 	ttytab = console_driver.table;
+
+	kd_mksound = sunkbd_kd_mksound;
 
 	/* XXX Check keyboard-click? property in 'options' PROM node XXX */
 	if(sparc_cpu_model != sun4) {
@@ -1179,33 +1226,36 @@ kbd_select (struct inode *i, struct file *f, int sel_type, select_table *wait)
 static int
 kbd_ioctl (struct inode *i, struct file *f, unsigned int cmd, unsigned long arg)
 {
+	unsigned char c;
+	unsigned char leds = 0;
+
 	switch (cmd){
-	case KIOCTYPE:	          /* return keyboard type */
+	case KIOCTYPE:		  /* return keyboard type */
 		if (verify_area (VERIFY_WRITE, (void *)arg, sizeof (int)))
 			return -EFAULT;
-	        *(int *) arg = sunkbd_type;
+		put_user(sunkbd_type, (int *) arg);
 		break;
 	case KIOCGTRANS:
 		if (verify_area (VERIFY_WRITE, (void *) arg, sizeof (int)))
 			return -EFAULT;
-	        *(int *) arg = TR_UNTRANS_EVENT;
+		put_user(TR_UNTRANS_EVENT, (int *) arg);
 		break;
 	case KIOCTRANS:
 		if (verify_area (VERIFY_READ, (void *) arg, sizeof (int)))
 			return -EFAULT;
-	        if (*(int *) arg != TR_UNTRANS_EVENT)
+		if (get_user((int *) arg) != TR_UNTRANS_EVENT)
 			return -EINVAL;
 		break;
 	case KIOCLAYOUT:
 		if (verify_area (VERIFY_WRITE, (void *) arg, sizeof (int)))
 			return -EFAULT;
-	        *(int *) arg = sunkbd_layout;
+		put_user(sunkbd_layout, (int *) arg);
 		break;
 	case KIOCSDIRECT:
 		if (verify_area (VERIFY_WRITE, (void *) arg, sizeof (int)))
 			return -EFAULT;
 #ifndef CODING_NEW_DRIVER
-		if (*(int *) arg)
+		if (get_user((int *) arg))
 			kbd_redirected = fg_console + 1;
 		else
 			kbd_redirected = 0;
@@ -1213,8 +1263,35 @@ kbd_ioctl (struct inode *i, struct file *f, unsigned int cmd, unsigned long arg)
 #endif
 		break;
 	case KIOCCMD:
-		/* Need to support beep on/off, keyclick on/off */
-		return 0;
+		if (verify_area (VERIFY_READ, (void *) arg, sizeof (int)))
+			return -EFAULT;
+		c = (unsigned char)get_user((int *) arg);
+		switch (c) {
+			case SKBDCMD_CLICK:
+			case SKBDCMD_NOCLICK:
+			case SKBDCMD_BELLON:
+			case SKBDCMD_BELLOFF:
+				send_cmd (c);
+				return 0;
+			default:
+				return -EINVAL;
+		}
+	case KIOCSLED:
+		if (verify_area (VERIFY_READ, (void *) arg, sizeof (unsigned char)))
+			return -EFAULT;
+		c = get_user((unsigned char *) arg);
+			
+		if (c & LED_SCRLCK) leds |= (1 << VC_SCROLLOCK);
+		if (c & LED_NLOCK) leds |= (1 << VC_NUMLOCK);
+		if (c & LED_CLOCK) leds |= (1 << VC_CAPSLOCK);
+		compose_led_on = !!(c & LED_CMPOSE);
+		setledstate(kbd_table + fg_console, 0xf0 | leds);
+		break;
+	case KIOCGLED:
+		if (verify_area (VERIFY_WRITE, (void *) arg, sizeof (unsigned char)))
+			return -EFAULT;
+		put_user(vcleds_to_sunkbd(getleds()), (unsigned char *) arg);
+		break;
 	case FIONREAD:		/* return number of bytes in kbd queue */
 	{
 		int count;
@@ -1222,7 +1299,7 @@ kbd_ioctl (struct inode *i, struct file *f, unsigned int cmd, unsigned long arg)
 		if (verify_area (VERIFY_WRITE, (void *) arg, sizeof (int)))
 			return -EFAULT;
 		count = kbd_head - kbd_tail;
-		* (int *)arg = (count < 0) ? KBD_QSIZE - count : count;
+		put_user((count < 0) ? KBD_QSIZE - count : count, (int *) arg);
 		return 0;
 	}
 	default:
