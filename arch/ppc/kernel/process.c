@@ -486,7 +486,6 @@ void ll_puts(const char *s)
 	x = orig_x;
 	y = orig_y;
 
-*(unsigned char *)(0xd00b8000) = '9';
 	while ( ( c = *s++ ) != '\0' ) {
 		if ( c == '\n' ) {
 			x = 0;
@@ -507,7 +506,6 @@ void ll_puts(const char *s)
 			}
 		}
 	}
-*(unsigned char *)(0xd00b8002) = '9';
 
 	orig_x = x;
 	orig_y = y;
