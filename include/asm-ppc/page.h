@@ -6,8 +6,7 @@
 #define PAGE_SIZE	(1UL << PAGE_SHIFT)
 #define PAGE_MASK	(~(PAGE_SIZE-1))
 
-/* KERNELBASE comes from arch/ppc/Makefile */
-#define PAGE_OFFSET	KERNELBASE
+#define PAGE_OFFSET	0xc0000000
 
 
 #ifndef __ASSEMBLY__

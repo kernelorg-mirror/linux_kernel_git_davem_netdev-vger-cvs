@@ -5,6 +5,8 @@
 #include <asm/page.h>
 #include <asm/byteorder.h>
 
+#define KERNELBASE	0xc0000000
+
 /* from the Carolina Technical Spec -- Cort */
 #define IBM_ACORN 0x82A
 #define SIO_CONFIG_RA	0x398
