@@ -30,7 +30,6 @@ extern int default_red[];
 extern int default_grn[];
 extern int default_blu[];
 
-extern void do_unblank_screen(void);
 extern unsigned short *screen_pos(int currcons, int w_offset, int viewed);
 extern u16 screen_glyph(int currcons, int offset);
 extern void complement_pos(int currcons, int offset);
