@@ -1,4 +1,4 @@
-/* $Id: systbls.S,v 1.24 1995-12-10 06:24:48 davem Exp $
+/* $Id: systbls.S,v 1.25 1995-12-28 20:18:56 miguel Exp $
  * systbls.S: System call entry point tables for OS compatability.
  *            The native Linux system call table lives here also.
  *
@@ -469,7 +469,7 @@ C_LABEL(sunos_sys_table):
 	.long C_LABEL(sys_setpgid)		/* 185 */
 	.long C_LABEL(sunos_pathconf)		/* pathconf */
 	.long C_LABEL(sunos_fpathconf)		/* fpathconf */
-	.long C_LABEL(sunos_nosys)		/* sysconf */
+	.long C_LABEL(sunos_sysconf)		/* sysconf */
 	.long C_LABEL(sunos_uname)
 	.long C_LABEL(sunos_nosys)		/* 190 */
 	.long C_LABEL(sunos_nosys)
