@@ -1,4 +1,4 @@
-/* $Id: traps.h,v 1.6 1996-04-25 06:13:33 davem Exp $
+/* $Id: traps.h,v 1.7 1996-05-05 03:03:01 zaitcev Exp $
  * traps.h:  Format of entries for the Sparc trap table.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -61,6 +61,7 @@ extern __inline__ unsigned long get_tbr(void)
           (0x10800000 | (((dest_addr-inst_addr)>>2)&0x3fffff))
 
 #define SPARC_RD_PSR_L0  (0xa1480000)
+#define SPARC_RD_WIM_L3  (0xa7500000)
 #define SPARC_NOP (0x01000000)
 
 /* Various interesting trap levels. */
