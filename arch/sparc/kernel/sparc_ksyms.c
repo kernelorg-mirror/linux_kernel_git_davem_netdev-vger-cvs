@@ -1,4 +1,4 @@
-/* $Id: sparc_ksyms.c,v 1.48 1997-03-14 07:54:44 davem Exp $
+/* $Id: sparc_ksyms.c,v 1.49 1997-03-15 07:47:45 davem Exp $
  * arch/sparc/kernel/ksyms.c: Sparc specific ksyms support.
  *
  * Copyright (C) 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -11,6 +11,7 @@
 #include <linux/module.h>
 #include <linux/types.h>
 #include <linux/string.h>
+#include <linux/in6.h>
 
 #include <asm/oplib.h>
 #include <asm/delay.h>

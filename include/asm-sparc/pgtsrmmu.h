@@ -1,4 +1,4 @@
-/* $Id: pgtsrmmu.h,v 1.27 1997-03-14 21:05:17 jj Exp $
+/* $Id: pgtsrmmu.h,v 1.28 1997-03-15 07:47:52 davem Exp $
  * pgtsrmmu.h:  SRMMU page table defines and code.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -221,7 +221,7 @@ extern __inline__ unsigned long srmmu_hwprobe(unsigned long vaddr)
 	return retval;
 }
 
-extern __inline__ uint
+extern __inline__ int
 srmmu_get_pte (unsigned long addr)
 {
 	register unsigned long entry;

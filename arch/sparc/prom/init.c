@@ -1,4 +1,4 @@
-/* $Id: init.c,v 1.9 1996-12-18 06:46:55 tridge Exp $
+/* $Id: init.c,v 1.10 1997-03-15 07:47:47 davem Exp $
  * init.c:  Initialize internal variables used by the PROM
  *          library functions.
  *
@@ -18,6 +18,8 @@ unsigned int prom_rev, prom_prev;
 
 /* The root node of the prom device tree. */
 int prom_root_node;
+
+int prom_stdin, prom_stdout;
 
 /* Pointer to the device tree operations structure. */
 struct linux_nodeops *prom_nodeops;
@@ -77,6 +79,10 @@ __initfunc(void prom_init(struct linux_romvec *rp))
 	   (((unsigned long) prom_nodeops) == -1))
 		prom_halt();
 
+	if(prom_vers == PROM_V2 || prom_vers == PROM_V3) {
+		prom_stdout = *romvec->pv_v2bootargs.fd_stdout;
+		prom_stdin  = *romvec->pv_v2bootargs.fd_stdin;
+	}
 	prom_meminit();
 
 	prom_ranges_init();

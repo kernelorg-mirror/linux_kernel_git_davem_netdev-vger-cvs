@@ -1,4 +1,4 @@
-/* $Id: suncons.c,v 1.52 1997-03-14 21:04:50 jj Exp $
+/* $Id: suncons.c,v 1.53 1997-03-15 07:47:50 davem Exp $
  *
  * suncons.c: Sun SparcStation console support.
  *
@@ -758,8 +758,8 @@ console_restore_palette (void)
 	        (*fb_restore_palette) (&fbinfo[0]);
 }
 
-ulong
-get_phys (ulong addr)
+unsigned int
+get_phys (unsigned int addr)
 {
 	switch (sparc_cpu_model){
 	case sun4c:
@@ -775,7 +775,7 @@ get_phys (ulong addr)
 }
 
 int
-get_iospace (ulong addr)
+get_iospace (unsigned int addr)
 {
 	switch (sparc_cpu_model){
 	case sun4c:
