@@ -100,7 +100,6 @@ __initfunc(void ide_init_ns87415 (ide_hwif_t *hwif))
 {
 	struct pci_dev *dev = hwif->pci_dev;
 	unsigned int ctrl, using_inta;
-	unsigned long base;
 	byte progif, stat;
 	int timeout;
 
@@ -136,17 +135,6 @@ __initfunc(void ide_init_ns87415 (ide_hwif_t *hwif))
 
 #ifdef __sparc_v9__
 		/*
-		 * Set IRQ acknoledge register address.
-		 */
-		base = dev->base_address[4] & PCI_BASE_ADDRESS_IO_MASK;
-		if (base && !hwif->io_ports[IDE_IRQ_OFFSET]) {
-			if (hwif->channel)
-				hwif->io_ports[IDE_IRQ_OFFSET] = base + 0x0a;
-			else
-				hwif->io_ports[IDE_IRQ_OFFSET] = base + 0x02;
-		}
-
-		/*
 		 * XXX: Reset the device, if we don't it will not respond
 		 *      to SELECT_DRIVE() properly during first probe_hwif().
 		 */
@@ -160,12 +148,6 @@ __initfunc(void ide_init_ns87415 (ide_hwif_t *hwif))
                 	if (stat == 0xff)
                         	break;
         	} while ((stat & BUSY_STAT) && --timeout);
-
-		/*
-		 * Allow autodma features to be used, even though we had
-		 * to turn on PCI_CMD_MASTER by hand.
-		 */
-		hwif->no_autodma = 0;
 #endif
 	}
 	if (!using_inta)

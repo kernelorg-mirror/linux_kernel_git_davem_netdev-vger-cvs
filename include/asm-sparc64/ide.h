@@ -1,4 +1,4 @@
-/* $Id: ide.h,v 1.5 1998-02-23 23:16:44 ecd Exp $
+/* $Id: ide.h,v 1.6 1998-03-15 13:29:13 ecd Exp $
  * ide.h: Ultra/PCI specific IDE glue.
  *
  * Copyright (C) 1997  David S. Miller (davem@caip.rutgers.edu)
@@ -92,13 +92,7 @@ static __inline__ void ide_release_region(ide_ioreg_t base, unsigned int size)
 
 static __inline__ int ide_ack_intr(ide_ioreg_t status_port, ide_ioreg_t irq_port)
 {
-	unsigned char stat = inb(irq_port);
-
-	if (stat & 0x4) {
-		outb(stat & 0x64, irq_port);
-		return 1;
-	}
-	return 0;
+	return 1;
 }
 
 /* From m68k code... */
