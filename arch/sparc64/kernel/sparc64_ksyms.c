@@ -1,4 +1,4 @@
-/* $Id: sparc64_ksyms.c,v 1.21 1997-09-03 12:29:07 jj Exp $
+/* $Id: sparc64_ksyms.c,v 1.22 1997-09-13 17:31:44 ecd Exp $
  * arch/sparc64/kernel/sparc64_ksyms.c: Sparc64 specific ksyms support.
  *
  * Copyright (C) 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -33,6 +33,9 @@
 #ifdef CONFIG_SBUS
 #include <asm/sbus.h>
 #include <asm/dma.h>
+#endif
+#ifdef CONFIG_PCI
+#include <asm/ebus.h>
 #endif
 #include <asm/a.out.h>
 #include <asm/svr4.h>
@@ -122,6 +125,9 @@ EXPORT_SYMBOL(mmu_release_scsi_sgl);
 #if CONFIG_SBUS
 EXPORT_SYMBOL(SBus_chain);
 EXPORT_SYMBOL(dma_chain);
+#endif
+#if CONFIG_PCI
+EXPORT_SYMBOL(ebus_chain);
 #endif
 
 /* Solaris/SunOS binary compatibility */

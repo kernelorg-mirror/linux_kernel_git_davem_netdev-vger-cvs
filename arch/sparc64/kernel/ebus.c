@@ -1,4 +1,4 @@
-/* $Id: ebus.c,v 1.9 1997-09-10 07:52:00 ecd Exp $
+/* $Id: ebus.c,v 1.10 1997-09-13 17:31:41 ecd Exp $
  * ebus.c: PCI to EBus bridge device.
  *
  * Copyright (C) 1997  Eddie C. Dost  (ecd@skynet.be)
@@ -36,6 +36,9 @@ extern int sparcaudio_init(void);
 #endif
 #ifdef CONFIG_SUN_AUXIO
 extern void auxio_probe(void);
+#endif
+#ifdef CONFIG_OBP_FLASH
+extern int flash_init(void);
 #endif
 
 extern unsigned int psycho_irq_build(unsigned int full_ino);
@@ -314,6 +317,9 @@ __initfunc(unsigned long ebus_init(unsigned long memory_start,
 #ifdef CONFIG_SUN_AUXIO
 	if (sparc_cpu_model == sun4u)
 		auxio_probe();
+#endif
+#ifdef CONFIG_OBP_FLASH
+	flash_init();
 #endif
 #ifdef __sparc_v9__
 	if (sparc_cpu_model == sun4u) {
