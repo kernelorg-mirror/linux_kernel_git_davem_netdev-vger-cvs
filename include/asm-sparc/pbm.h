@@ -1,4 +1,4 @@
-/* $Id: pbm.h,v 1.2 1999-10-18 01:47:10 zaitcev Exp $
+/* $Id: pbm.h,v 1.3 1999-12-20 17:06:35 zaitcev Exp $
  *
  * pbm.h: PCI bus module pseudo driver software state
  *        Adopted from sparc64 by V. Roganov and G. Raiko
@@ -8,8 +8,9 @@
  *
  * Copyright (C) 1997 David S. Miller (davem@caip.rutgers.edu)
  *
- * To put things into perspective, consider sparc64 with Psycho, Schizo, Sabre.
- * We have three structures, with instances related one to one.
+ * To put things into perspective, consider sparc64 with a few PCI controllers.
+ * Each type would have an own structure, with instances related one to one.
+ * We have only pcic on sparc, but we want to be compatible with sparc64 pbm.h.
  * All three represent different abstractions.
  *   pci_bus  - Linux PCI subsystem view of a PCI bus (including bridged buses)
  *   pbm      - Arch-specific view of a PCI bus (sparc or sparc64)
