@@ -81,7 +81,7 @@
 
 /* use this for comparative benchmarks... */
 /*#define BENCHMARK*/
-#define ALLOCATOR SLAB /* one of {KMALLOC,SLAB,SIMP} */
+#define ALLOCATOR SIMP /* one of {KMALLOC,SLAB,SIMP} */
 #define KMALLOC 0
 #define SLAB 1
 #define SIMP 2
@@ -425,6 +425,23 @@ extern blocking struct dentry * d_alloc_root(struct inode * root_inode)
 		}
 		diff = jiffies - start;
 		printk("ALLOC benchmark: %d jiffies (%s)\n",
+		       diff, allocname[ALLOCATOR]);
+
+		start = jiffies;
+		for(i=0; i<500; i++) {
+			for(j=0; j<TABMAX; j++) {
+				ntable[j] = d_alloc(the_root, j/4+1, 0);
+				dtable[j] = d_alloc(the_root, j/4+1, 1);
+				d_del(d_alloc(the_root, j/4+1, 0), 0);
+				d_del(d_alloc(the_root, j/4+1, 1), 0);
+			}
+			for(j=0; j<TABMAX; j++) {
+				d_del(ntable[j], 0);
+				d_del(dtable[j], 0);
+			}
+		}
+		diff = jiffies - start;
+		printk("OSCILLATING benchmark: %d jiffies (%s)\n",
 		       diff, allocname[ALLOCATOR]);
 	}
 #endif

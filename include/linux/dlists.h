@@ -170,11 +170,11 @@ struct NAME##_ptrs {\
 	TYPE * prev;\
 };
 
-#define DEF_BLIND(NAME,TYPE,NEXT,PREV) \
+#define DEF_BLIND(NAME,TYPE,PTRS) \
 \
 static inline TYPE * blind_##NAME(struct NAME##_anchor * anchor)\
 {\
-	return (TYPE *)(((char*)anchor) - (unsigned long)&(((TYPE*)0)->NEXT));\
+	return (TYPE *)(((char*)anchor) - (unsigned long)&(((TYPE*)0)->PTRS.next));\
 }\
 \
 static inline void init_##NAME##_anchor(struct NAME##_anchor * anchor)\
@@ -190,47 +190,64 @@ static inline int NAME##_isempty(struct NAME##_anchor * anchor)\
 static inline void insert_##NAME(struct NAME##_anchor * anchor, TYPE * elem)\
 {\
 	TYPE * next = anchor->first;\
-	TYPE * prev = next->PREV;\
-	elem->NEXT = next;\
-	elem->PREV = prev;\
-	next->PREV = elem;\
-	prev->NEXT = elem;\
+	TYPE * prev = next->PTRS.prev;\
+	elem->PTRS.next = next;\
+	elem->PTRS.prev = prev;\
+	next->PTRS.prev = elem;\
+	prev->PTRS.next = elem;\
 }\
 \
 static inline void insert_at_##NAME(TYPE * next, TYPE * elem)\
 {\
-	TYPE * prev = next->PREV;\
-	elem->NEXT = next;\
-	elem->PREV = prev;\
-	next->PREV = elem;\
-	prev->NEXT = elem;\
+	TYPE * prev = next->PTRS.prev;\
+	elem->PTRS.next = next;\
+	elem->PTRS.prev = prev;\
+	next->PTRS.prev = elem;\
+	prev->PTRS.next = elem;\
 }\
 \
 static inline void insert_after_##NAME(TYPE * prev, TYPE * elem)\
 {\
-	TYPE * next = prev->NEXT;\
-	elem->NEXT = next;\
-	elem->PREV = prev;\
-	next->PREV = elem;\
-	prev->NEXT = elem;\
+	TYPE * next = prev->PTRS.next;\
+	elem->PTRS.next = next;\
+	elem->PTRS.prev = prev;\
+	next->PTRS.prev = elem;\
+	prev->PTRS.next = elem;\
+}\
+\
+static inline void insert_sublist_at_##NAME(TYPE * next, TYPE * first, TYPE * last)\
+{\
+	TYPE * prev = next->PTRS.prev;\
+	last->PTRS.next = next;\
+	first->PTRS.prev = prev;\
+	next->PTRS.prev = last;\
+	prev->PTRS.next = first;\
 }\
 \
 static inline void append_##NAME(struct NAME##_anchor * anchor, TYPE * elem)\
 {\
 	TYPE * prev = anchor->last;\
-	TYPE * next = prev->NEXT;\
-	elem->NEXT = next;\
-	elem->PREV = prev;\
-	next->PREV = elem;\
-	prev->NEXT = elem;\
+	TYPE * next = prev->PTRS.next;\
+	elem->PTRS.next = next;\
+	elem->PTRS.prev = prev;\
+	next->PTRS.prev = elem;\
+	prev->PTRS.next = elem;\
 }\
 \
 static inline void remove_##NAME(TYPE * elem)\
 {\
-	TYPE * next = elem->NEXT;\
-	TYPE * prev = elem->PREV;\
-	next->PREV = prev;\
-	prev->NEXT = next;\
+	TYPE * next = elem->PTRS.next;\
+	TYPE * prev = elem->PTRS.prev;\
+	next->PTRS.prev = prev;\
+	prev->PTRS.next = next;\
+}\
+\
+static inline void remove_sublist_##NAME(TYPE * first, TYPE * last)\
+{\
+	TYPE * next = last->PTRS.next;\
+	TYPE * prev = first->PTRS.prev;\
+	next->PTRS.prev = prev;\
+	prev->PTRS.next = next;\
 }
 
 #endif
