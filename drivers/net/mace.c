@@ -209,8 +209,17 @@ mace_probe(struct device *dev)
 
 static void dbdma_reset(volatile struct dbdma_regs *dma)
 {
+    int i;
+
     out_le32(&dma->control, (WAKE|FLUSH|PAUSE|RUN) << 16);
-    ld_le32(&dma->control);
+
+    /*
+     * Yes this looks peculiar, but apparently it needs to be this
+     * way on some machines.
+     */
+    for (i = 200; i > 0; --i)
+	if (ld_le32(&dma->control) & RUN)
+	    udelay(1);
 }
 
 static void mace_reset(struct device *dev)
