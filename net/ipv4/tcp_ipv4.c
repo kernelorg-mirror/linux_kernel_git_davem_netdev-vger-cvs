@@ -309,7 +309,7 @@ static inline struct sock *__tcp_v4_lookup(struct tcphdr *th,
 	 * have wildcards anyways.  It is assumed that this code only
 	 * gets called from within NET_BH.
 	 */
-	sk = tcp_established_hash[tcp_hashfn(daddr, dport, saddr, sport)];
+	sk = tcp_established_hash[tcp_hashfn(daddr, hnum, saddr, sport)];
 	for(; sk; sk = sk->next)
 		if(sk->daddr		== saddr		&& /* remote address */
 		   sk->dummy_th.dest	== sport		&& /* remote port    */
