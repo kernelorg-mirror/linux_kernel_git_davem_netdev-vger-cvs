@@ -1,4 +1,4 @@
-/* $Id: signal.h,v 1.32 1998-06-16 04:37:58 davem Exp $ */
+/* $Id: signal.h,v 1.33 1998-07-26 01:53:03 shadow Exp $ */
 #ifndef _ASMSPARC_SIGNAL_H
 #define _ASMSPARC_SIGNAL_H
 
@@ -75,6 +75,7 @@
 #define SIGPROF		27
 #define SIGWINCH	28
 #define SIGLOST		29
+#define SIGPWR		SIGLOST
 #define SIGUSR1		30
 #define SIGUSR2		31
 
