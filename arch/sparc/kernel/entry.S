@@ -332,6 +332,7 @@ real_irq_entry:
 	/* Enable traps to call c-code properly */
 	andn	%l0, PSR_PIL, %l4
 	sll	%l7, 0x8, %l5
+	and	%l5, PSR_PIL, %l5	! super anal...
 	or	%l5, %l4, %l4
 	wr	%l4, 0x0, %psr
 	wr	%l4, PSR_ET, %psr
