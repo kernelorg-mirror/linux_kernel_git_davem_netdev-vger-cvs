@@ -87,11 +87,6 @@
 
 #define GUI_RESERVE	0x00001000
 
-#define CLASS_GX	1
-#define CLASS_CT	2
-#define CLASS_VT	3
-#define CLASS_GT	4
-
 
 #ifndef __powerpc__
 #define eieio()		/* Enforce In-order Execution of I/O */
@@ -1757,7 +1752,7 @@ static int atyfb_decode_var(const struct fb_var_screeninfo *var,
 
     if ((err = aty_var_to_crtc(info, var, &par->crtc)))
 	return err;
-    if ((Gx == GX_PCI_ID) || (Gx == CX_PCI_ID))
+    if ((Gx == GX_CHIP_ID) || (Gx == CX_CHIP_ID))
 	switch (info->clk_type) {
 	    case CLK_ATI18818_1:
 		err = aty_var_to_pll_18818(var->pixclock, &par->pll.gx);
@@ -1795,7 +1790,7 @@ static int atyfb_encode_var(struct fb_var_screeninfo *var,
 
     if ((err = aty_crtc_to_var(&par->crtc, var)))
 	return err;
-    if ((Gx == GX_PCI_ID) || (Gx == CX_PCI_ID))
+    if ((Gx == GX_CHIP_ID) || (Gx == CX_CHIP_ID))
 	err = aty_pll_gx_to_var(&par->pll.gx, &var->pixclock);
     else
 	err = aty_pll_ct_to_var(&par->pll.ct, &var->pixclock);
