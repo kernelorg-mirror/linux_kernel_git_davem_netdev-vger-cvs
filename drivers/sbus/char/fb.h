@@ -1,4 +1,4 @@
-/* $Id: fb.h,v 1.21 1997-02-02 02:12:43 ecd Exp $
+/* $Id: fb.h,v 1.22 1997-03-11 23:24:21 ecd Exp $
  * fb.h: contains the definitions of the structures that various sun
  *       frame buffer can use to do console driver stuff.
  *
@@ -77,7 +77,7 @@ struct bwtwo_info {
 };
 
 struct cg3_info {
-	struct bt_regs *bt;	/* brooktree (color) registers */
+	struct cg3_regs *regs;	/* brooktree (color) registers, and more */
 	int cgrdi;		/* 1 if this is a cgRDI */
 };
 
