@@ -1,4 +1,4 @@
-/* $Id: sys_sparc.c,v 1.37 1997-12-14 23:24:27 ecd Exp $
+/* $Id: sys_sparc.c,v 1.38 1998-01-09 16:42:48 jj Exp $
  * linux/arch/sparc/kernel/sys_sparc.c
  *
  * This file contains various random system calls that
@@ -17,6 +17,7 @@
 #include <linux/shm.h>
 #include <linux/stat.h>
 #include <linux/mman.h>
+#include <linux/utsname.h>
 #include <linux/smp.h>
 #include <linux/smp_lock.h>
 
@@ -326,6 +327,20 @@ asmlinkage int sys_pause(void)
 	schedule();
 	return -ERESTARTNOHAND;
 }
+
+asmlinkage int sys_getdomainname(char *name, int len)
+{
+	int nlen = strlen(system_utsname.domainname);
+
+	if (nlen < len)
+		len = nlen;
+	if(len > __NEW_UTS_LEN)
+		return -EFAULT;
+	if(copy_to_user(name, system_utsname.domainname, len))
+		return -EFAULT;
+	return 0;
+}
+
 
 #ifndef CONFIG_AP1000
 /* only AP+ systems have sys_aplib */
