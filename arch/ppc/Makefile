@@ -1,6 +1,3 @@
-#
-# ppc/Makefile
-#
 # This file is included by the global makefile so that you can add your own
 # architecture-specific flags and dependencies. Remember to do have actions
 # for "archclean" and "archdep" for cleaning up and making dependencies for
@@ -12,7 +9,7 @@
 #
 # Copyright (C) 1994 by Linus Torvalds
 # Changes for PPC by Gary Thomas
-# Modified by Cort Dougan and Paul Mackerras
+# Rewritten by Cort Dougan and Paul Mackerras
 #
 
 ifeq ($(CONFIG_PMAC),y)
@@ -29,12 +26,8 @@ endif
 ASFLAGS		=
 LINKFLAGS	= -T arch/ppc/vmlinux.lds -Ttext $(KERNELBASE) -Bstatic
 CFLAGSINC	= -D__KERNEL__ -I$(TOPDIR)/include -D__powerpc__
-CFLAGS		= $(CFLAGSINC) \
-		-Wall -Wstrict-prototypes -Wno-uninitialized \
-		-fno-builtin \
-		-fsigned-char \
-		-msoft-float \
-		-O2 -pipe
+CFLAGS		:= $(CFLAGS) -D__powerpc__ -fsigned-char -msoft-float -pipe \
+		-fno-builtin -ffixed-r2 -Wno-uninitialized
 CPP		= $(CC) -E $(CFLAGS)
 
 ifdef CONFIG_601

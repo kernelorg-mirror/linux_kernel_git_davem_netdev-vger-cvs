@@ -70,9 +70,9 @@ static inline void spin_lock(spinlock_t * lock)
 {
 	int stuck = 10000000;
 	int tmp, val;
-	__label__ l1;
+	__label__ here;
 
-l1:	__asm__ __volatile__(
+here:	__asm__ __volatile__(
 		"	mtctr %2\n"
 		"1:	lwarx %0,0,%3\n"
 		"	andi. %1,%0,1\n\t"
@@ -84,9 +84,9 @@ l1:	__asm__ __volatile__(
 		: "r" (stuck), "r" (lock)
 		: "ctr");
 	if (!val) {
-		printk("spinlock stuck at %p (%lx)\n", &&l1, lock->previous);
+		printk("spinlock stuck at %p (%lx)\n", &&here, lock->previous);
 	} else
-		lock->previous = (unsigned long) &&l1;
+		lock->previous = (unsigned long) &&here;
 }
 
 #define spin_trylock(lock) (!set_bit(0,(lock)))
