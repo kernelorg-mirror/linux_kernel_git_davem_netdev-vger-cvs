@@ -318,7 +318,6 @@ extern inline void age_sun4c_psegs(int pseg_skip)
 	return;
 }
 
-/* #define DEBUG_UPDATE_CACHE */
 /*
  * This is only ever called when the sun4c page fault routines run
  * so we can keep this here as the srmmu code will never get to it.
@@ -330,14 +329,8 @@ extern inline void update_mmu_cache(struct vm_area_struct * vma,
   int segmap;
 
   segmap = (int) get_segmap(address & SUN4C_REAL_PGDIR_MASK);
-#ifdef DEBUG_UPDATE_CACHE
-  printk("segmap = %d\n", (int) segmap);
-#endif
   if(segmap == invalid_segment) {
     segmap = alloc_sun4c_pseg();
-#ifdef DEBUG_UPDATE_CACHE
-    printk("found segmap %d\n", (int) segmap);
-#endif
     put_segmap((address & SUN4C_REAL_PGDIR_MASK), segmap);
     phys_seg_map[segmap] = PSEG_USED;
 
@@ -349,26 +342,6 @@ extern inline void update_mmu_cache(struct vm_area_struct * vma,
 
   /* Do aging */
   age_sun4c_psegs(segmap);
-
-#ifdef DEBUG_UPDATE_CACHE
-  printk("calling putpte(0x%x, 0x%x)\n",
-	 (unsigned int) (address & PAGE_MASK),
-	 (unsigned int) pte_val(pte));
-#endif
-
-#ifdef DEBUG_UPDATE_CACHE
-  printk("address=%08lx aligned=%08lx pte=%08lx\n",
-	 (unsigned long) address,
-	 (unsigned long) (address&PAGE_MASK),
-	 (unsigned long) pte_val(pte));
-  /* The funny "\r \b" sequence is to ensure the zs fifo drains. */
-  printk("next four pte's  %08lx %08lx %08lx %08lx\n\r \b",
-	 (unsigned long) get_pte(address+PAGE_SIZE),
-	 (unsigned long) get_pte(address+(PAGE_SIZE*2)),
-	 (unsigned long) get_pte(address+(PAGE_SIZE*3)),
-	 (unsigned long) get_pte(address+(PAGE_SIZE*4)));
-#endif
-
   put_pte((address & PAGE_MASK), pte_val(pte));
   return;
 
