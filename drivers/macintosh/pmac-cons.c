@@ -893,6 +893,7 @@ static int unknown_modes[] = {
 static unsigned char *frame_buffer;
 static unsigned char *unknown_cmap_adr;
 static volatile unsigned char *unknown_cmap_data;
+static unsigned long frame_buffer_phys;
 
 static int map_unknown(struct device_node *dp)
 {
@@ -941,7 +942,8 @@ static int map_unknown(struct device_node *dp)
 		address = dp->addrs[i].address;
 	}
 	printk(KERN_INFO "%s: using address %x\n", dp->full_name, address);
-	frame_buffer = ioremap(address, len);
+	frame_buffer_phys = address;
+	frame_buffer = __ioremap(frame_buffer_phys, len, _PAGE_WRITETHRU);
 
 	video_mode = 0;
 	color_mode = CMODE_8;
@@ -964,15 +966,15 @@ static int map_unknown(struct device_node *dp)
 	display_info.pitch = line_pitch;
 	display_info.mode = video_mode;
 	strncpy(display_info.name, dp->name, sizeof(display_info.name));
-	display_info.fb_address = (unsigned long) frame_buffer;
+	display_info.fb_address = frame_buffer_phys;
 	display_info.cmap_adr_address = 0;
 	display_info.cmap_data_address = 0;
 	unknown_cmap_adr = 0;
 	/* XXX kludge for ati */
 	if (strncmp(dp->name, "ATY,", 4) == 0) {
-		display_info.disp_reg_address = address + 0x7ffc00;
-		display_info.cmap_adr_address = address + 0x7ffcc0;
-		display_info.cmap_data_address = address + 0x7ffcc1;
+		display_info.disp_reg_address = frame_buffer_phys + 0x7ffc00;
+		display_info.cmap_adr_address = frame_buffer_phys + 0x7ffcc0;
+		display_info.cmap_data_address = frame_buffer_phys + 0x7ffcc1;
 		unknown_cmap_adr = ioremap(address + 0x7ff000, 0x1000) + 0xcc0;
 		unknown_cmap_data = unknown_cmap_adr + 1;
 	}
