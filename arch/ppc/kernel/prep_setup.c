@@ -51,12 +51,7 @@ extern int rd_prompt;		/* 1 = prompt for ramdisk, 0 = don't prompt */
 extern int rd_image_start;	/* starting block # of image */
 #endif
 
-/* copy of the residual data */
-RESIDUAL res;
-/* ptr to residual data from hw, must be initialized so not in bss (gets cleared )*/
-unsigned long resptr = 0;
 unsigned long orig_initrd_start = 0, orig_initrd_end = 0;
-extern unsigned long _TotalMemory;
 
 #define COMMAND_LINE_SIZE 256
 char saved_command_line[COMMAND_LINE_SIZE];
@@ -72,6 +67,11 @@ struct screen_info screen_info = {
 	1,			/* orig-video-isVGA */
 	16			/* orig-video-points */
 };
+
+int pmac_display_supported(char *name)
+{
+	return 0;
+}
 
 void machine_halt(void)
 {
@@ -103,10 +103,10 @@ void machine_restart(char *cmd)
 	panic("restart failed\n");
 }
 
-int
 get_cpuinfo(char *buffer)
 {
 	extern char *Motherboard_map_name;
+	extern RESIDUAL res;
 	int i;
 	int pvr = _get_PVR();
 	int len;
@@ -251,12 +251,6 @@ get_cpuinfo(char *buffer)
 	return len;
 }
 
-__initfunc(unsigned long
-bios32_init(unsigned long memory_start, unsigned long memory_end))
-{
-	return memory_start;
-}
-
 __initfunc(void
 setup_arch(char **cmdline_p, unsigned long * memory_start_p,
 	   unsigned long * memory_end_p))
@@ -272,7 +266,7 @@ setup_arch(char **cmdline_p, unsigned long * memory_start_p,
 	*cmdline_p = cmd_line;
   
 	*memory_start_p = (unsigned long) Hash+Hash_size;
-	(unsigned long *)*memory_end_p = (unsigned long *)(_TotalMemory+KERNELBASE);
+	(unsigned long *)*memory_end_p = (unsigned long *)(res.TotalMemory+KERNELBASE);
 
 	/* init to some ~sane value until calibrate_delay() runs */
 	loops_per_sec = 50000000;
@@ -328,4 +322,3 @@ setup_arch(char **cmdline_p, unsigned long * memory_start_p,
 	request_region(0x80,0x10,"dma page reg");
 	request_region(0xc0,0x20,"dma2");
 }
-

@@ -45,6 +45,7 @@
 #include <linux/blk.h>		/* for initrd_* */
 #endif
 
+int prom_trashed;
 int next_mmu_context;
 extern pgd_t swapper_pg_dir[];
 extern char _start[], _end[];
@@ -58,6 +59,7 @@ extern unsigned long *find_end_of_memory(void);
 
 #undef MAP_RAM_WITH_SEGREGS 1
 
+extern RESIDUAL res;
 #ifdef CONFIG_PMAC
 void *find_mem_piece(unsigned, unsigned);
 static void mapin_ram(void);
@@ -87,7 +89,6 @@ extern unsigned long evicts;
 unsigned int probingmem = 0;
 unsigned int mmu_pages_count = 0;
 char mmu_pages[(MAX_MMU_PAGES+1)*PAGE_SIZE];
-unsigned long _TotalMemory;
 #endif /* CONFIG_PREP */
 
 /*
@@ -137,7 +138,6 @@ static void remove_mem_piece(struct mem_pieces *, unsigned, unsigned, int);
 static void print_mem_pieces(struct mem_pieces *);
 
 unsigned long avail_start;
-int prom_trashed;
 
 /*
  * Read in a property describing some pieces of memory.
@@ -278,6 +278,8 @@ unsigned long *find_end_of_memory(void)
 	extern char _stext[], _end[];
 	int i;
 
+	identify_machine(0);
+	
 	memory_pkg = call_prom("finddevice", 1, 1, "/memory");
 	if (memory_pkg == (void *) -1)
 		panic("can't find memory package");
@@ -727,59 +729,39 @@ P601_BAT BAT3_601 =
  */
 unsigned long *find_end_of_memory(void)
 {
-	extern RESIDUAL res;
-	extern unsigned long resptr;
 	int i;
 	unsigned long h;
-
-	/* copy residual data */
-	if ( resptr )
-		memcpy( &res, (void *)(resptr+KERNELBASE), sizeof(RESIDUAL) );
-	else
-		/* clearing bss probably clears this but... */
-		memset( &res, sizeof(RESIDUAL), 0 );
-	_TotalMemory = res.TotalMemory;
-	
-	/* this really has nothing to do with the mmu_init() but is
-	   necessary for early setup -- Cort */
-	if (!strncmp(res.VitalProductData.PrintableModel,"IBM",3))
-	{
-		_machine = _MACH_IBM;
-	}
-	else
-		_machine = _MACH_Motorola;
-  
 	/* setup the hash table */
-	if (_TotalMemory == 0 )
+	if (res.TotalMemory == 0 )
 	{
 		/*
 		 * I need a way to probe the amount of memory if the residual
 		 * data doesn't contain it. -- Cort
 		 */
 		printk("Ramsize from residual data was 0 -- Probing for value\n");
-		_TotalMemory = 0x03000000;
-		printk("Ramsize default to be %ldM\n", _TotalMemory>>20);
+		res.TotalMemory = 0x03000000;
+		printk("Ramsize default to be %ldM\n", res.TotalMemory>>20);
 	}
 	
 #if 0
 	/* linux has trouble with > 64M ram -- Cort */
-	if ( _TotalMemory > 0x04000000 /* 64M */ )
+	if ( res.TotalMemory > 0x04000000 /* 64M */ )
 	{
 		printk("Only using first 64M of ram.\n");
-		_TotalMemory = 0x04000000;
+		res.TotalMemory = 0x04000000;
 	}
 #endif	
 	
 	/* setup the bat2 mapping to cover physical ram */
 	BAT2.batu.bl = 0x1; /* 256k mapping */
-	for ( h = 256*1024 /* 256k */ ; (h <= _TotalMemory) && (h <= 256*1024*1024);
+	for ( h = 256*1024 /* 256k */ ; (h <= res.TotalMemory) && (h <= 256*1024*1024);
 	      h *= 2 )
 		BAT2.batu.bl = (BAT2.batu.bl << 1) | BAT2.batu.bl;
 	/*
 	 * Allow 64k of hash table for every 16MB of memory,
 	 * up to a maximum of 2MB.
 	 */
-	for (h = 64<<10; h < _TotalMemory / 256 && h < 2<<20; h *= 2)
+	for (h = 64<<10; h < res.TotalMemory / 256 && h < 2<<20; h *= 2)
 		;
 	Hash_size = h;
 	Hash_mask = (h >> 6) - 1;
@@ -800,10 +782,10 @@ unsigned long *find_end_of_memory(void)
 	if ( _get_PVR() == 1 )
 	{
 		/* map in rest of ram with seg regs */
-		if ( _TotalMemory > 0x01000000 /* 16M */)
+		if ( res.TotalMemory > 0x01000000 /* 16M */)
 		{
 			for (i = KERNELBASE+0x01000000;
-			     i < KERNELBASE+_TotalMemory;  i += PAGE_SIZE)
+			     i < KERNELBASE+res.TotalMemory;  i += PAGE_SIZE)
 				map_page(&init_task, i, __pa(i),
 					 _PAGE_PRESENT| _PAGE_RW|_PAGE_DIRTY|_PAGE_ACCESSED);
 		}
@@ -816,7 +798,7 @@ unsigned long *find_end_of_memory(void)
 	memset(&BAT2_601, sizeof(BAT2), 0); /* in case we're on a 601 */
 	memset(&BAT3_601, sizeof(BAT2), 0);
 	/* map all of ram for kernel with segregs */
-	for (i = KERNELBASE;  i < KERNELBASE+_TotalMemory;  i += PAGE_SIZE)
+	for (i = KERNELBASE;  i < KERNELBASE+res.TotalMemory;  i += PAGE_SIZE)
 	{
 		if ( i < (unsigned long)etext )
 			map_page(&init_task, i, __pa(i),
@@ -828,8 +810,8 @@ unsigned long *find_end_of_memory(void)
 #endif /* MAP_RAM_WITH_SEGREGS */
 	
 	printk("Total memory = %ldMB; using %ldkB for hash table (at %p)\n",
-	       _TotalMemory >> 20, Hash_size >> 10, Hash);
-	return ((unsigned long *)_TotalMemory);
+	       res.TotalMemory >> 20, Hash_size >> 10, Hash);
+	return ((unsigned long *)res.TotalMemory);
 }
 #endif /* CONFIG_PREP */
 
@@ -966,7 +948,6 @@ MMU_init(void)
         hash_init();
         _SDR1 = __pa(Hash) | (Hash_mask >> 10);
 #ifdef CONFIG_PMAC
-	_machine = _MACH_Pmac;
 	/* Map in all of RAM starting at KERNELBASE */
 	mapin_ram();
 	/* Copy mappings from the prom */

@@ -6,10 +6,6 @@
 	$(CC) -D__ASSEMBLY__ -c $< -o $*.o
 
 O_TARGET = lib.o
-O_OBJS  = checksum.o string.o
-
-ifeq ($(CONFIG_PMAC),y)
-O_OBJS += strcase.o
-endif
+O_OBJS  = checksum.o string.o strcase.o
 
 include $(TOPDIR)/Rules.make

@@ -142,7 +142,7 @@ _stext:
 #ifdef CONFIG_PREP	
 	. = 0x100
 _GLOBAL(HardReset)
-	b	_start
+	b	_prep_start
 
 #endif /* CONFIG_PREP */
 
@@ -864,11 +864,10 @@ start_here:
 	bdnz	3b
 2:
 /*
- * Initialize the prom stuff (powermacs only) and the MMU.
+ * Initialize the prom stuff and the MMU.
  */
-#ifdef CONFIG_PMAC
+	bl	identify_machine
 	bl	prom_init
-#endif /* CONFIG_PMAC */
 	bl	MMU_init
 
 /*
@@ -887,11 +886,6 @@ start_here:
 	rfi
 /* Load up the kernel context */
 2:
-#ifdef CONFIG_PREP
-	/* reload the bats now that MMU_init() has setup them up -- Cort */
-	LOAD_BATS(r3,r0)
-#endif
-
 	SYNC			/* Force all PTE updates to finish */
 	tlbia			/* Clear all TLB entries */
 	mtspr	SDR1,r6
@@ -903,7 +897,17 @@ start_here:
 	addi	r3,r3,1		/* increment VSID */
 	addis	r4,r4,0x1000	/* address of next segment */
 	bdnz	3b
-#ifdef CONFIG_PMAC
+
+	lis	r0,_machine@h
+	lwz	r0,_machine@l(r0)
+	cmpi	0,r0,_MACH_Pmac
+	beq	99f
+	
+/* on prep reload the bats now that MMU_init() has setup them up -- Cort */
+	LOAD_BATS(r3,r14)
+	b	100f
+/* on pmac clear the bats out */	
+99:
 	li	r0,0		/* zot the BATs */
 #if 1
 	mtspr	IBAT0U,r0
@@ -923,7 +927,7 @@ start_here:
 	mtspr	IBAT3L,r0
 	mtspr	DBAT3U,r0
 	mtspr	DBAT3L,r0
-#endif
+100:	
 /* Now turn on the MMU for real! */
 	li	r4,MSR_KERNEL
 	lis	r3,start_kernel@h
@@ -932,7 +936,6 @@ start_here:
 	mtspr	SRR1,r4
 	rfi			/* enable MMU and jump to start_kernel */
 
-#ifdef CONFIG_PREP
 /*
  * This is jumped to on prep systems right after the kernel is relocated
  * to its proper place in memory by the boot loader.  The expected layout
@@ -947,10 +950,8 @@ start_here:
  * start_here() to do the real work.
  * -- Cort	
  */
-	.globl __start
-__start:	
-	.globl _start
-_start:	
+	.globl _prep_start
+_prep_start:	
 	lis	r7,0xF000		/* To mask upper 4 bits */
 /* save pointer to residual data */
 	lis	r1,resptr@h
@@ -995,7 +996,6 @@ _start:
 	addi	r7,r7,start_here@l
 	mtlr	r7
 	blr
-#endif /* CONFIG_PREP */
 
 /*
  * FP unavailable trap from kernel - print a message, but let
@@ -1521,7 +1521,6 @@ _GLOBAL(flush_hash_page)
 _GLOBAL(__main)
 	blr
 
-#ifdef CONFIG_PMAC
 /*
  * These exception handlers are used when we have called a prom
  * routine after we have taken over the exception vectors and MMU.
@@ -1716,7 +1715,6 @@ enter_prom:
 	lwz	r31,28(r1)
 	lwz	r1,0(r1)
 	blr
-#endif
 
 /*
  * We put a few things here that have to be page-aligned.

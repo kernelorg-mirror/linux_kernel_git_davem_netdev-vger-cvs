@@ -175,7 +175,6 @@ AlignmentException(struct pt_regs *regs)
 	_exception(SIGBUS, regs);	
 }
 
-#ifdef CONFIG_PMAC
 void
 PromException(struct pt_regs *regs, int trap)
 {
@@ -187,7 +186,6 @@ PromException(struct pt_regs *regs, int trap)
 	       regs->trap, regs->nip, regs->msr);
 	/* probably should turn up the toes here */
 }
-#endif
 
 void
 trace_syscall(struct pt_regs *regs)

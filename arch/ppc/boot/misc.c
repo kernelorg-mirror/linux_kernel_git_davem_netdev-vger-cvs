@@ -426,7 +426,8 @@ decompress_kernel(unsigned long load_addr, int num_words, unsigned long cksum, R
    */
   eh = (Elf32_Ehdr *)(load_addr - 65536);
   sh = (Elf32_Shdr *)((unsigned long)eh + eh->e_shoff );
-
+  puts("Entry point: "); puthex(eh->e_entry); puts("\n");
+  
   /* find string table */
   for ( i = 0 ; i <= eh->e_shnum ; i++,sh++)
   {

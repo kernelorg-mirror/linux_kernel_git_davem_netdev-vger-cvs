@@ -64,11 +64,6 @@ unsigned char drive_info;
 
 extern unsigned long find_available_memory(void);
 
-unsigned long bios32_init(unsigned long memory_start, unsigned long memory_end)
-{
-	return memory_start;
-}
-
 void setup_arch(char **cmdline_p,
 	unsigned long * memory_start_p, unsigned long * memory_end_p)
 {
@@ -274,3 +269,9 @@ get_cpuinfo(char *buffer)
 	return l + sprintf(buffer+l, "PowerPC %s rev %d.%d\n", model,
 			   (pvr & 0xff00) >> 8, pvr & 0xff);
 }
+
+
+
+
+
+

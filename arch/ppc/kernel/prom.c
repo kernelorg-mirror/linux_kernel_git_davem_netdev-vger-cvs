@@ -128,6 +128,8 @@ void
 prom_init(char *params, int unused, void (*pp)(void *))
 {
 	/* First get a handle for the stdout device */
+	if ( _machine != _MACH_Pmac ) /* prep */
+		return;
 	prom_entry = pp;
 	prom_chosen = call_prom("finddevice", 1, 1, "/chosen");
 	if (prom_chosen == (void *)-1)
