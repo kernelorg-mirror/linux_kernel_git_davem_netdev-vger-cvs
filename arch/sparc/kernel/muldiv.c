@@ -1,4 +1,4 @@
-/* $Id: muldiv.c,v 1.2 1996-11-25 23:41:02 tdyas Exp $
+/* $Id: muldiv.c,v 1.3 1996-11-26 10:00:28 jj Exp $
  * muldiv.c: Hardware multiply/division illegal instruction trap
  *		for sun4c/sun4 (which do not have those instructions)
  *
@@ -54,17 +54,20 @@ static inline void maybe_flush_windows(unsigned int rs1, unsigned int rs2,
 	}
 }
 
-static inline unsigned long fetch_reg(unsigned int reg, struct pt_regs *regs)
-{
-	struct reg_window *win;
-
-	if(reg < 16)
-		return (!reg ? 0 : regs->u_regs[reg]);
-
-	/* Ho hum, the slightly complicated case. */
-	win = (struct reg_window *) regs->u_regs[UREG_FP];
-	return win->locals[reg - 16]; /* yes, I know what this does... */
-}
+#define fetch_reg(reg, regs) ({							\
+	struct reg_window *win;							\
+	register unsigned long ret;						\
+										\
+	if (!(reg)) ret = 0;							\
+	else if((reg) < 16) {							\
+		ret = regs->u_regs[(reg)];					\
+	} else {								\
+		/* Ho hum, the slightly complicated case. */			\
+		win = (struct reg_window *)regs->u_regs[UREG_FP];		\
+		if (get_user (ret, &win->locals[(reg) - 16])) return -1;	\
+	}									\
+	ret;									\
+})
 
 static inline unsigned long *fetch_reg_addr(unsigned int reg, struct pt_regs *regs)
 {
@@ -122,7 +125,7 @@ int do_user_muldiv(struct pt_regs *regs, unsigned long pc)
 		printk ("0x%x%08x\n", rs2, rs1);
 #endif
 		if (rd) {
-			*rd = rs1;
+			if (put_user (rs1, rd)) return -1;
 		}
 		regs->y = rs2;
 		break;
@@ -140,7 +143,7 @@ int do_user_muldiv(struct pt_regs *regs, unsigned long pc)
 		printk ("0x%x%08x\n", rs2, rs1);
 #endif
 		if (rd) {
-			*rd = rs1;
+			if (put_user (rs1, rd)) return -1;
 		}
 		regs->y = rs2;
 		break;
@@ -167,7 +170,7 @@ int do_user_muldiv(struct pt_regs *regs, unsigned long pc)
 		printk ("0x%x\n", rs1);
 #endif
 		if (rd)
-                        *rd = rs1;
+                        if (put_user (rs1, rd)) return -1;
 		break;
 	case 15: /* sdiv */
 #ifdef DEBUG_MULDIV
@@ -192,13 +195,12 @@ int do_user_muldiv(struct pt_regs *regs, unsigned long pc)
 		printk ("0x%x\n", rs1);
 #endif
 		if (rd)
-                        *rd = rs1;
+                        if (put_user (rs1, rd)) return -1;
 		break;
 	}
 	if (is_foocc (insn)) {
 		regs->psr &= ~PSR_ICC;
-		inst &= 0xe;
-		if (inst == 14) {
+		if ((inst & 0xe) == 14) {
 			/* ?div */
 			if (rs2) regs->psr |= PSR_V;
 		}
