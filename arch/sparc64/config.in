@@ -1,4 +1,4 @@
-# $Id: config.in,v 1.35 1998-01-04 12:45:36 philip Exp $
+# $Id: config.in,v 1.36 1998-01-10 19:04:30 ecd Exp $
 # For a description of the syntax of this configuration file,
 # see the Configure script.
 #
@@ -116,7 +116,7 @@ if [ "$CONFIG_PCI" = "y" ]; then
 	  dep_tristate '   Include IDE/ATAPI FLOPPY support' CONFIG_BLK_DEV_IDEFLOPPY $CONFIG_BLK_DEV_IDE
 	  dep_tristate '   SCSI emulation support' CONFIG_BLK_DEV_IDESCSI $CONFIG_BLK_DEV_IDE
 	  define_bool CONFIG_IDE_CHIPSETS y
-	  define_bool CONFIG_BLK_DEV_NS87415 y
+	  define_bool CONFIG_BLK_DEV_NS87415_AX y
 	fi
 fi
 

@@ -1894,7 +1894,7 @@ void vt_console_print(struct console *co, const char * b, unsigned count)
 
 static kdev_t vt_console_device(struct console *c)
 {
-	return MKDEV(TTY_MAJOR, (c->index != -1) ? c->index : fg_console + 1);
+	return MKDEV(TTY_MAJOR, c->index ? c->index : fg_console + 1);
 }
 
 extern int keyboard_wait_for_keypress(struct console *);
