@@ -682,6 +682,7 @@ __initfunc(void platinum_of_init(struct device_node *dp))
 	info = kmalloc(sizeof(*info), GFP_ATOMIC);
 	if (info == 0)
 		return;
+	memset(info, 0, sizeof(*info));
 
 	/* Map in frame buffer and registers */
 	for (i = 0; i < dp->n_addrs; ++i) {

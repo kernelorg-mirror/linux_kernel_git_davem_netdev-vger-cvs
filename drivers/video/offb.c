@@ -341,6 +341,10 @@ __initfunc(void offb_init(void))
 	}
 
 	info = kmalloc(sizeof(struct fb_info_offb), GFP_ATOMIC);
+	if (info == 0)
+	    continue;
+	memset(info, 0, sizeof(*info));
+
 	fix = &info->fix;
 	var = &info->var;
 	disp = &info->disp;
