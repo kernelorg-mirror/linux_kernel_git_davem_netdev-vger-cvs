@@ -90,7 +90,8 @@ struct boot_info
 	int _machine;
 	unsigned long initrd_start, initrd_size;
 	unsigned long systemmap_start, systemmap_size;
-	char reserved[3684];	/* pad to 1 page */
+	unsigned long prom_entry;
+	char reserved[3680];	/* pad to 1 page */
 	unsigned long magic_end;
 };
 struct boot_info *binfo;
