@@ -101,7 +101,7 @@ MachineCheckException(struct pt_regs *regs)
 		}
 #endif
 		printk("Machine check in kernel mode.\n");
-		printk("Caused by (from SRR1=%x): ", regs->msr);
+		printk("Caused by (from SRR1=%lx): ", regs->msr);
 		switch (regs->msr & 0xF0000) {
 		case 0x80000:
 			printk("Machine check signal\n");
