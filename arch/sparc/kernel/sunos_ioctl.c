@@ -24,6 +24,16 @@ int bsd_ioctl_termios (int fd, long cmd, void *arg)
     return -1;
 }
 
+/* David, I would recommend that we keep the DEBUG_SUNOS_IOCTL
+ * defined as it is, it clobbers the screen, but it helps
+ * pointing out unimplemented ioctls, just like the sys_ni
+ * you defined.
+ */
+#define DEBUG_SUNOS_IOCTL
+
+/* I undefined it just to keep David's screen clean */
+#undef DEBUG_SUNOS_IOCTL
+
 asmlinkage int sunos_ioctl (int fd, unsigned long cmd, void *arg)
 {
 	struct file *filp;
@@ -35,8 +45,10 @@ asmlinkage int sunos_ioctl (int fd, unsigned long cmd, void *arg)
 	magic   = (cmd & SUNOS_IOCCMD_MASK) >> 8;
 	subcode = (cmd & 0xff);
 	
+#ifdef DEBUG_SUNOS_IOCTL
 	printk ("IOCTL: FD=%d class=%c,%c <%2.2x,%2.2x> (s:%d)\n",
 		fd, magic, subcode, magic, subcode, par_size);
+#endif
 	
 	if (fd >= NR_OPEN || !(filp = current->files->fd [fd]))
 		return -EBADF;
@@ -45,7 +57,9 @@ asmlinkage int sunos_ioctl (int fd, unsigned long cmd, void *arg)
 	switch (magic){
 	case 'f':
 		ret = bsd_ioctl_file (fd, cmd, arg);
+#ifdef DEBUG_SUNOS_IOCTL
 		printk ("BSD/File IOCTLs returns: %d\n", ret);
+#endif
 		return ret;
 		
 	case 'T':
@@ -62,15 +76,6 @@ asmlinkage int sunos_ioctl (int fd, unsigned long cmd, void *arg)
 		return ret;
 	}
 
-	/* David, I would recommend that we keep the DEBUG_SUNOS_IOCTL
-	 * defined as it is, it clobbers the screen, but it helps
-	 * pointing out unimplemented ioctls, just like the sys_ni
-	 * you defined.
-	 */
-#define DEBUG_SUNOS_IOCTL
-
-	/* I undefined it just to keep David's screen clean */
-#undef DEBUG_SUNOS_IOCTL
 #ifdef DEBUG_SUNOS_IOCTL
 	/* Print the debugging information if we haven't handled the
 	 * ioctl yet, and provide the Linux default ioctl.
