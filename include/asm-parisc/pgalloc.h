@@ -112,8 +112,6 @@ extern inline void flush_cache_mm(struct mm_struct *mm) {
 #define flush_dcache_page(page) \
 	__flush_dcache_range(page_address(page), PAGE_SIZE)
 
-#define flush_argenv_page(page)	flush_dcache_page(page)
-
 /* TLB flushing routines.... */
 
 extern void flush_data_tlb(void);

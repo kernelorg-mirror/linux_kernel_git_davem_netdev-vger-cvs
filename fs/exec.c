@@ -179,11 +179,7 @@ static int count(char ** argv, int max)
  * 'copy_strings()' copies argument/envelope strings from user
  * memory to free pages in kernel mem. These are in a format ready
  * to be put directly into the top of new user memory.
- *
- * A platform may define it's very own version if it needs to.
  */
-
-#ifndef HAVE_ARCH_COPY_STRINGS
 int copy_strings(int argc,char ** argv, struct linux_binprm *bprm) 
 {
 	while (argc-- > 0) {
@@ -240,7 +236,6 @@ int copy_strings(int argc,char ** argv, struct linux_binprm *bprm)
 	}
 	return 0;
 }
-#endif /* !(HAVE_ARCH_UNMAPPED_AREA) */
 
 /*
  * Like copy_strings, but get argv and its values from kernel memory.
@@ -280,7 +275,7 @@ void put_dirty_page(struct task_struct * tsk, struct page *page, unsigned long a
 		goto out;
 	if (!pte_none(*pte))
 		goto out;
-	flush_argenv_page(page);
+	flush_dcache_page(page);
 	flush_page_to_ram(page);
 	set_pte(pte, pte_mkdirty(pte_mkwrite(mk_pte(page, PAGE_COPY))));
 	tsk->mm->rss++;

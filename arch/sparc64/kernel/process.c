@@ -1,4 +1,4 @@
-/*  $Id: process.c,v 1.121 2001-10-17 22:33:35 davem Exp $
+/*  $Id: process.c,v 1.122 2001-10-18 09:06:36 davem Exp $
  *  arch/sparc64/kernel/process.c
  *
  *  Copyright (C) 1995, 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -807,83 +807,4 @@ asmlinkage int sparc_execve(struct pt_regs *regs)
 	}
 out:
 	return error;
-}
-
-void *sparc64_page_addr_dcache(struct page *page, unsigned long offset)
-{
-#if PAGE_SHIFT == 13
-	unsigned long base = (unsigned long) page_address(page);
-	unsigned long stack_addr;
-
-	stack_addr = (STACK_TOP - MAX_ARG_PAGES*PAGE_SIZE) + offset;
-	if ((stack_addr ^ base) & (1UL << 13UL)) {
-		base -= PAGE_OFFSET;
-		base += PAGE_SIZE;
-		base |= (1UL << 42UL);
-	}
-	return (void *) base;
-#else
-	/* No D-cache aliasing problems. */
-	return page_address(page);
-#endif
-}
-
-/* Sparc64 specific version of copy_strings.  Basically we retain D-cache
- * color in the kernel side copy we access.   In this way we do not have to
- * flush the D-cache on every arg/env page.
- */
-int copy_strings(int argc, char **argv, struct linux_binprm *bprm)
-{
-	while (argc-- > 0) {
-		char *str;
-		int len;
-		unsigned long pos;
-
-		if (get_user(str, argv+argc) || !(len = strnlen_user(str, bprm->p)))
-			return -EFAULT;
-		if (bprm->p < len) 
-			return -E2BIG; 
-
-		bprm->p -= len;
-		/* XXX: add architecture specific overflow check here. */ 
-
-		pos = bprm->p;
-		while (len > 0) {
-			char *kaddr;
-			int i, new, err;
-			struct page *page;
-			int offset, bytes_to_copy;
-
-			offset = pos % PAGE_SIZE;
-			i = pos/PAGE_SIZE;
-			page = bprm->page[i];
-			new = 0;
-			if (!page) {
-				page = alloc_page(GFP_USER);
-				bprm->page[i] = page;
-				if (!page)
-					return -ENOMEM;
-				new = 1;
-			}
-			kaddr = sparc64_page_addr_dcache(page, pos);
-
-			if (new && offset)
-				memset(kaddr, 0, offset);
-			bytes_to_copy = PAGE_SIZE - offset;
-			if (bytes_to_copy > len) {
-				bytes_to_copy = len;
-				if (new)
-					memset(kaddr+offset+len, 0, PAGE_SIZE-offset-len);
-			}
-			err = copy_from_user(kaddr + offset, str, bytes_to_copy);
-
-			if (err)
-				return -EFAULT; 
-
-			pos += bytes_to_copy;
-			str += bytes_to_copy;
-			len -= bytes_to_copy;
-		}
-	}
-	return 0;
 }

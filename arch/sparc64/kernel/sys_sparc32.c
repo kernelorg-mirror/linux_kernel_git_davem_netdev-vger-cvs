@@ -1,4 +1,4 @@
-/* $Id: sys_sparc32.c,v 1.181 2001-10-18 08:27:05 davem Exp $
+/* $Id: sys_sparc32.c,v 1.182 2001-10-18 09:06:36 davem Exp $
  * sys_sparc32.c: Conversion between 32bit and 64bit native syscalls.
  *
  * Copyright (C) 1997,1998 Jakub Jelinek (jj@sunsite.mff.cuni.cz)
@@ -2907,8 +2907,6 @@ static int count32(u32 * argv, int max)
 	return i;
 }
 
-extern void *sparc64_page_addr_dcache(struct page *, unsigned long);
-
 /*
  * 'copy_string32()' copies argument/envelope strings from user
  * memory to free pages in kernel mem. These are in a format ready
@@ -2947,7 +2945,7 @@ static int copy_strings32(int argc, u32 * argv, struct linux_binprm *bprm)
 					return -ENOMEM;
 				new = 1;
 			}
-			kaddr = sparc64_page_addr_dcache(page, pos);
+			kaddr = kmap(page);
 
 			if (new && offset)
 				memset(kaddr, 0, offset);
@@ -2961,6 +2959,7 @@ static int copy_strings32(int argc, u32 * argv, struct linux_binprm *bprm)
 
 			err = copy_from_user(kaddr + offset, (char *)A(str),
 					     bytes_to_copy);
+			kunmap(page);
 
 			if (err)
 				return -EFAULT;

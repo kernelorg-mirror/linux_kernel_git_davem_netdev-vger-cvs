@@ -1,4 +1,4 @@
-/* $Id: pgalloc.h,v 1.25 2001-10-17 22:33:36 davem Exp $ */
+/* $Id: pgalloc.h,v 1.26 2001-10-18 09:06:37 davem Exp $ */
 #ifndef _SPARC64_PGALLOC_H
 #define _SPARC64_PGALLOC_H
 
@@ -40,9 +40,6 @@ extern void smp_flush_dcache_page_impl(struct page *page);
 #endif
 
 extern void flush_dcache_page(struct page *page);
-
-#define HAVE_ARCH_COPY_STRINGS
-#define flush_argenv_page(page)		do { } while (0)
 
 extern void __flush_dcache_range(unsigned long start, unsigned long end);
 
