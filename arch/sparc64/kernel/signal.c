@@ -1,4 +1,4 @@
-/*  $Id: signal.c,v 1.17 1997-07-05 09:52:31 davem Exp $
+/*  $Id: signal.c,v 1.18 1997-07-08 10:17:10 davem Exp $
  *  arch/sparc64/kernel/signal.c
  *
  *  Copyright (C) 1991, 1992  Linus Torvalds
@@ -439,7 +439,7 @@ asmlinkage int do_signal(unsigned long oldmask, struct pt_regs * regs,
 #endif	
 	while ((signr = current->signal & mask) != 0) {
 		signr = ffz(~signr);
-		clear_bit(signr + 32, &current->signal);
+		clear_bit(signr, &current->signal);
 		sa = current->sig->action + signr;
 		signr++;
 		if ((current->flags & PF_PTRACED) && signr != SIGKILL) {

@@ -210,7 +210,7 @@ struct tty_struct {
 	int pgrp;
 	int session;
 	kdev_t	device;
-	unsigned int flags;
+	unsigned long flags;
 	int count;
 	struct winsize winsize;
 	unsigned char stopped:1, hw_stopped:1, flow_stopped:1, packet:1;
@@ -237,12 +237,12 @@ struct tty_struct {
 	unsigned short minimum_to_wake;
 	unsigned overrun_time;
 	int num_overrun;
-	unsigned int process_char_map[256/(8*sizeof(unsigned int))];
+	unsigned long process_char_map[256/(8*sizeof(unsigned long))];
 	char *read_buf;
 	int read_head;
 	int read_tail;
 	int read_cnt;
-	unsigned int read_flags[N_TTY_BUF_SIZE/(8*sizeof(unsigned int))];
+	unsigned long read_flags[N_TTY_BUF_SIZE/(8*sizeof(unsigned long))];
 	int canon_data;
 	unsigned long canon_head;
 	unsigned int canon_column;

@@ -288,19 +288,6 @@ static int make_inode_number(void)
 	int i = find_first_zero_bit((void *) proc_alloc_map, PROC_NDYNAMIC);
 	if (i<0 || i>=PROC_NDYNAMIC) 
 		return -1;
-#ifdef __BIG_ENDIAN
-	/* XXX THIS ASSUMPTION IS ALL OVER THE KERNEL,
-	 * XXX FIX ME LINUS!!!!!!!!!!!!
-	 */
-	if(sizeof(void *) == 8) {
-		int off = (i & 63);
-
-		if(off >= 32)
-			i -= 32;
-		else
-			i += 32;
-	}		
-#endif
 	set_bit(i, (void *) proc_alloc_map);
 	return PROC_DYNAMIC_FIRST + i;
 }

@@ -1,4 +1,4 @@
-/*  $Id: signal32.c,v 1.23 1997-07-05 07:09:15 davem Exp $
+/*  $Id: signal32.c,v 1.24 1997-07-08 10:17:13 davem Exp $
  *  arch/sparc64/kernel/signal32.c
  *
  *  Copyright (C) 1991, 1992  Linus Torvalds
@@ -708,7 +708,7 @@ asmlinkage int do_signal32(unsigned long oldmask, struct pt_regs * regs,
 	
 	while ((signr = current->signal & mask) != 0) {
 		signr = ffz(~signr);
-		clear_bit(signr + 32, &current->signal);
+		clear_bit(signr, &current->signal);
 		sa = current->sig->action + signr;
 		signr++;
 		if ((current->flags & PF_PTRACED) && signr != SIGKILL) {
