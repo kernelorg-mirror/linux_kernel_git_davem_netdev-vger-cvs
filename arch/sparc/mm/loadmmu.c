@@ -1,4 +1,4 @@
-/* $Id: loadmmu.c,v 1.16 1996-01-03 03:35:22 davem Exp $
+/* $Id: loadmmu.c,v 1.17 1996-01-10 20:59:33 davem Exp $
  * loadmmu.c:  This code loads up all the mm function pointers once the
  *             machine type has been determined.  It also sets the static
  *             mmu values such as PAGE_NONE, etc.
@@ -16,10 +16,15 @@ struct ctx_list *ctx_list_pool;
 struct ctx_list ctx_free;
 struct ctx_list ctx_used;
 
-void (*mmu_exit_hook)(void *);
-void (*mmu_fork_hook)(void *);
-void (*mmu_release_hook)(void *);
-void (*mmu_flush_hook)(void *);
+unsigned long (*alloc_kernel_stack)(void);
+void (*free_kernel_stack)(unsigned long stack);
+struct task_struct *(*alloc_task_struct)(void);
+void (*free_task_struct)(struct task_struct *tsk);
+
+void (*quick_kernel_fault)(unsigned long);
+
+void (*mmu_exit_hook)(void);
+void (*mmu_flush_hook)(void);
 
 char *(*mmu_lockarea)(char *, unsigned long);
 void  (*mmu_unlockarea)(char *, unsigned long);
@@ -104,9 +109,6 @@ pte_t (*pte_mkold)(pte_t);
 pte_t (*pte_mkwrite)(pte_t);
 pte_t (*pte_mkdirty)(pte_t);
 pte_t (*pte_mkyoung)(pte_t);
-
-unsigned long (*sparc_virt_to_phys)(unsigned long);
-unsigned long (*sparc_phys_to_virt)(unsigned long);
 
 extern void ld_mmu_sun4c(void);
 extern void ld_mmu_srmmu(void);

@@ -1,4 +1,4 @@
-/* $Id: entry.S,v 1.73 1996-01-03 03:34:30 davem Exp $
+/* $Id: entry.S,v 1.74 1996-01-10 20:59:15 davem Exp $
  * arch/sparc/kernel/entry.S:  Sparc trap low-level entry points.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -679,9 +679,12 @@ linux_trap_nmi:
 sparc_fault:
 	SAVE_ALL
 
-	wr	%l0, PSR_ET, %psr
+	or	%l0, PSR_PIL, %l4
+	wr	%l4, 0x0, %psr
+	wr	%l4, PSR_ET, %psr
 	WRITE_PAUSE
 
+	mov	%l7, %o1		/* stupid viking */
 	call	C_LABEL(do_sparc_fault)
 	 add	%sp, REGWIN_SZ, %o0
 

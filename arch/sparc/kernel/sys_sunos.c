@@ -1,4 +1,4 @@
-/* $Id: sys_sunos.c,v 1.28 1996-01-03 03:34:56 davem Exp $
+/* $Id: sys_sunos.c,v 1.29 1996-01-10 20:59:25 davem Exp $
  * sys_sunos.c: SunOS specific syscall compatability support.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -101,12 +101,10 @@ asmlinkage unsigned long sunos_mmap(unsigned long addr, unsigned long len,
 		return ((retval < KERNBASE) ? 0 : retval);
 }
 
-/* Weird SunOS mm control function.. */
+/* lmbench calls this, just say "yeah, ok" */
 asmlinkage int sunos_mctl(unsigned long addr, unsigned long len, int function, char *arg)
 {
-	printk("%s: Call to sunos_mctl(addr<%08lx>, len<%08lx>, function<%d>, arg<%p>) "
-	       "is unsupported\n", current->comm, addr, len, function, arg);
-	return -EAGAIN;
+	return 0;
 }
 
 /* XXX This won't be necessary when I sync up to never kernel in 1.3.x series

@@ -1,4 +1,4 @@
-/* $Id: pgtsrmmu.h,v 1.10 1996-01-03 03:53:12 davem Exp $
+/* $Id: pgtsrmmu.h,v 1.11 1996-01-10 21:00:00 davem Exp $
  * pgtsrmmu.h:  SRMMU page table defines and code.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -36,7 +36,7 @@
 #define SRMMU_ET_INVALID      0x0
 #define SRMMU_ET_PTD          0x1
 #define SRMMU_ET_PTE          0x2
-#define SRMMU_ET_PTDBAD       0x3
+#define SRMMU_ET_REPTE        0x3 /* SuperSparc II reverse endian page */
 
 /* Physical page extraction. */
 #define SRMMU_CTX_PMASK    0xfffffffc

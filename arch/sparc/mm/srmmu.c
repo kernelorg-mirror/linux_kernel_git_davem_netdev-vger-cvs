@@ -1,4 +1,4 @@
-/* $Id: srmmu.c,v 1.25 1996-01-03 03:35:24 davem Exp $
+/* $Id: srmmu.c,v 1.26 1996-01-10 20:59:35 davem Exp $
  * srmmu.c:  SRMMU specific routines for memory management.
  *
  * Copyright (C) 1995 David S. Miller  (davem@caip.rutgers.edu)
@@ -17,10 +17,28 @@
 #include <asm/cache.h>
 #include <asm/oplib.h>
 
+/* Now the cpu specific definitions. */
+#include <asm/viking.h>
+#include <asm/ross.h>
+#include <asm/tsunami.h>
+
 enum mbus_module srmmu_modtype;
 unsigned int hwbug_bitmask;
 
 ctxd_t *srmmu_context_table;
+
+/* In general all page table modifications should use the V8 swap
+ * instruction.  This insures the mmu and the cpu are in sync.
+ */
+static inline unsigned long srmmu_swap(unsigned long *addr, unsigned long value)
+{
+	__asm__ __volatile__("swap [%1], %0\n\t" :
+			     "=&r" (value), "=&r" (addr) :
+			     "0" (value), "1" (addr));
+	return value;
+}
+#define srmmu_set_entry(ptr, newentry) \
+        srmmu_swap((unsigned long *) (ptr), (newentry))
 
 unsigned long (*srmmu_read_physical)(unsigned long paddr);
 void (*srmmu_write_physical)(unsigned long paddr, unsigned long word);
@@ -108,7 +126,7 @@ static void srmmu_pte_reuse(pte_t *ptep)
 static int srmmu_pmd_none(pmd_t pmd)          { return !pmd_val(pmd); }
 static int srmmu_pmd_bad(pmd_t pmd)
 {
-	return ((pmd_val(pmd) & SRMMU_ET_MASK) == SRMMU_ET_PTDBAD) ||
+	return ((pmd_val(pmd) & SRMMU_ET_MASK) != SRMMU_ET_PTD) ||
 		(srmmu_pmd_page(pmd) > high_memory);
 }
 
@@ -125,7 +143,7 @@ static void srmmu_pmd_reuse(pmd_t * pmdp)
 static int srmmu_pgd_none(pgd_t pgd)          { return !pgd_val(pgd); }
 static int srmmu_pgd_bad(pgd_t pgd)
 {
-	return ((pgd_val(pgd) & SRMMU_ET_MASK) == SRMMU_ET_PTDBAD) ||
+	return ((pgd_val(pgd) & SRMMU_ET_MASK) != SRMMU_ET_PTD) ||
 		(srmmu_pgd_page(pgd) > high_memory);
 }
 
@@ -142,12 +160,12 @@ static int srmmu_pte_dirty(pte_t pte)         { return pte_val(pte) & SRMMU_DIRT
 static int srmmu_pte_young(pte_t pte)         { return pte_val(pte) & SRMMU_REF; }
 static int srmmu_pte_cow(pte_t pte)           { return 1; } /* XXX */
 
-static pte_t srmmu_pte_wrprotect(pte_t pte)   { return pte_val(pte) &= ~SRMMU_WRITE; }
-static pte_t srmmu_pte_mkclean(pte_t pte)     { return pte_val(pte) &= ~SRMMU_DIRTY; }
-static pte_t srmmu_pte_mkold(pte_t pte)       { return pte_val(pte) &= ~SRMMU_REF; }
-static pte_t srmmu_pte_mkwrite(pte_t pte)     { return pte_val(pte) |= SRMMU_WRITE; }
-static pte_t srmmu_pte_mkdirty(pte_t pte)     { return pte_val(pte) |= SRMMU_DIRTY; }
-static pte_t srmmu_pte_mkyoung(pte_t pte)     { return pte_val(pte) |= SRMMU_REF; }
+static pte_t srmmu_pte_wrprotect(pte_t pte)   { pte_val(pte) &= ~SRMMU_WRITE; return pte;}
+static pte_t srmmu_pte_mkclean(pte_t pte)     { pte_val(pte) &= ~SRMMU_DIRTY; return pte; }
+static pte_t srmmu_pte_mkold(pte_t pte)       { pte_val(pte) &= ~SRMMU_REF; return pte; }
+static pte_t srmmu_pte_mkwrite(pte_t pte)     { pte_val(pte) |= SRMMU_WRITE; return pte; }
+static pte_t srmmu_pte_mkdirty(pte_t pte)     { pte_val(pte) |= SRMMU_DIRTY; return pte; }
+static pte_t srmmu_pte_mkyoung(pte_t pte)     { pte_val(pte) |= SRMMU_REF; return pte; }
 
 /*
  * Conversion functions: convert a page and protection to a page entry,
@@ -157,13 +175,13 @@ static pte_t srmmu_mk_pte(unsigned long page, pgprot_t pgprot)
 { pte_t pte; pte_val(pte) = ((page - PAGE_OFFSET) >> 4) | pgprot_val(pgprot); return pte; }
 
 static void srmmu_ctxd_set(ctxd_t *ctxp, pgd_t *pgdp)
-{ ctxd_val(*ctxp) = SRMMU_ET_PTD | ((((unsigned long) pgdp) - PAGE_OFFSET) << 4); }
+{ srmmu_set_entry(ctxp, (SRMMU_ET_PTD | ((((unsigned long) pgdp) - PAGE_OFFSET) << 4))); }
 
 static void srmmu_pgd_set(pgd_t * pgdp, pmd_t * pmdp)
-{ pgd_val(*pgdp) = SRMMU_ET_PTD | ((((unsigned long) pmdp) - PAGE_OFFSET) << 4); }
+{ srmmu_set_entry(pgdp, (SRMMU_ET_PTD | ((((unsigned long) pmdp) - PAGE_OFFSET) << 4))); }
 
 static void srmmu_pmd_set(pmd_t * pmdp, pte_t * ptep)
-{ pmd_val(*pmdp) = SRMMU_ET_PTD | ((((unsigned long) ptep) - PAGE_OFFSET) << 4); }
+{ srmmu_set_entry(pmdp, (SRMMU_ET_PTD | ((((unsigned long) ptep) - PAGE_OFFSET) << 4))); }
 
 static pte_t srmmu_pte_modify(pte_t pte, pgprot_t newprot)
 { pte_val(pte) = (pte_val(pte) & ~0x1f) | pgprot_val(newprot); return pte; }
@@ -189,6 +207,8 @@ static pte_t *srmmu_pte_offset(pmd_t * dir, unsigned long address)
 /* This must update the context register for this process. */
 static void srmmu_update_rootmmu_dir(struct task_struct *tsk, pgd_t *pgdp) 
 {
+	if(tsk->mm->context != NO_CONTEXT)
+		srmmu_ctxd_set(&srmmu_context_table[tsk->mm->context], pgdp);
 }
 
 /*
@@ -309,7 +329,7 @@ static pmd_t *srmmu_pmd_alloc(pgd_t * pgd, unsigned long address)
 		free_page((unsigned long) page);
 	}
 	if(srmmu_pgd_bad(*pgd)) {
-		printk("Bad pgd in pmd_alloc: %)8lx\n", pgd_val(*pgd));
+		printk("Bad pgd in pmd_alloc: %08lx\n", pgd_val(*pgd));
 		srmmu_pgd_set(pgd, (pmd_t *) BAD_PAGETABLE);
 		return NULL;
 	}
@@ -326,23 +346,47 @@ static pgd_t *srmmu_pgd_alloc(void)
 	return (pgd_t *) get_free_page(GFP_KERNEL);
 }
 
-static void srmmu_invalidate_all(void)
+/* Tsunami invalidates.  It's page level tlb invalidation is not very
+ * useful at all, you must be in the context that page exists in to
+ * get a match.  It might be worthwhile to try someday though...
+ */
+static inline void tsunami_invalidate_all(void)
 {
+	tsunami_invalidate_icache();
+	tsunami_invalidate_dcache();
+	srmmu_flush_whole_tlb();
 }
+static void tsunami_invalidate_mm(struct mm_struct *mm)
+{ tsunami_invalidate_all(); }
+static void tsunami_invalidate_range(struct mm_struct *mm, unsigned long start, unsigned long end)
+{ tsunami_invalidate_all(); }
+static void tsunami_invalidate_page(struct vm_area_struct *vmp)
+{ tsunami_invalidate_all(); }
 
-static void srmmu_invalidate_mm(struct mm_struct *mm)
-{
-}
+/* Swift invalidates. */
+static inline void swift_invalidate_all(void) { }
+static void swift_invalidate_mm(struct mm_struct *mm) { }
+static void swift_invalidate_range(struct mm_struct *mm, unsigned long start, unsigned long end) { }
+static void swift_invalidate_page(struct vm_area_struct *vmp) { }
 
-static void srmmu_invalidate_range(struct mm_struct *mm, unsigned long start, unsigned long end)
-{
-}
+/* Viking invalidates. */
+static inline void viking_invalidate_all(void) { }
+static void viking_invalidate_mm(struct mm_struct *mm) { }
+static void viking_invalidate_range(struct mm_struct *mm, unsigned long start, unsigned long end) { }
+static void viking_invalidate_page(struct vm_area_struct *vmp) { }
 
-static void srmmu_invalidate_page(struct vm_area_struct *vmp, unsigned long page)
-{
-}
+/* Cypress invalidates. */
+static inline void cypress_invalidate_all(void) { }
+static void cypress_invalidate_mm(struct mm_struct *mm) { }
+static void cypress_invalidate_range(struct mm_struct *mm, unsigned long start, unsigned long end) { }
+static void cypress_invalidate_page(struct vm_area_struct *vmp) { }
 
-/* XXX Needs to be written */
+/* Hypersparc invalidates. */
+static inline void hypersparc_invalidate_all(void) { }
+static void hypersparc_invalidate_mm(struct mm_struct *mm) { }
+static void hypersparc_invalidate_range(struct mm_struct *mm, unsigned long start, unsigned long end) { }
+static void hypersparc_invalidate_page(struct vm_area_struct *vmp) { }
+
 static void srmmu_set_pte(pte_t *ptep, pte_t pteval)
 {
 	*ptep = pteval;
@@ -352,15 +396,7 @@ static void srmmu_switch_to_context(struct task_struct *tsk)
 {
 }
 
-/* Low level IO area allocation on the SRMMU.
- *
- * I think we can get away with just using a regular page translation,
- * just making sure the cacheable bit is off.  I would like to avoid
- * having to mess with the IOMMU if at all possible at first.
- *
- * Aparently IOMMU is only necessary for SBus devices, maybe VME too.
- * We'll see...
- */
+/* Low level IO area allocation on the SRMMU. */
 void srmmu_mapioaddr(unsigned long physaddr, unsigned long virt_addr, int bus_type, int rdonly)
 {
 	pgd_t *pgdp;
@@ -371,11 +407,11 @@ void srmmu_mapioaddr(unsigned long physaddr, unsigned long virt_addr, int bus_ty
 	pgdp = srmmu_pgd_offset(init_task.mm, virt_addr);
 	pmdp = srmmu_pmd_offset(pgdp, virt_addr);
 	ptep = srmmu_pte_offset(pmdp, virt_addr);
-	pte_val(*pte) = (physaddr >> 4) | SRMMU_ET_PTE;
+	pte_val(*ptep) = (physaddr >> 4) | SRMMU_ET_PTE;
 	if(rdonly)
-		pte_val(*pte) |= SRMMU_PRIV_RDONLY;
+		pte_val(*ptep) |= SRMMU_PRIV_RDONLY;
 	else
-		pte_val(*pte) |= SRMMU_PRIV;
+		pte_val(*ptep) |= SRMMU_PRIV;
 
 }
 
@@ -470,10 +506,7 @@ unsigned long srmmu_paging_init(unsigned long start_mem, unsigned long end_mem)
 	for(i = 0; i < num_contexts; i++)
 		srmmu_ctxd_set(&srmmu_context_table[i], swapper_pg_dir);
 
-	/* Take the MMU over from the PROM */
 	prom_printf("Taking over MMU from PROM.\n");
-
-	/* Table-walk caching must be on when we do this. */
 	srmmu_flush_whole_tlb();
 	srmmu_set_ctable_ptr(((unsigned)srmmu_context_table) - PAGE_OFFSET);
 	srmmu_flush_whole_tlb();
@@ -530,20 +563,12 @@ static int srmmu_get_fault_info(unsigned long *address, unsigned long *error_cod
 	return 0;
 }
 
-static void srmmu_fork_hook(void *vtask)
-{
-}
-
-static void srmmu_exit_hook(void *vtask)
-{
-}
-
-static void srmmu_release_hook(void *vtask)
+static void srmmu_exit_hook(void)
 {
 }
 
 static void
-srmmu_flush_hook(void *vtask)
+srmmu_flush_hook(void)
 {
 }
 
@@ -631,10 +656,15 @@ void init_swift(void)
 	/* We leave the mmu-reg alone on the swift. */
 }
 
-void init_tsunami(void)
+void init_tsunami(unsigned long mreg)
 {
 	prom_printf("Tsunami MMU detected.\n");
 	srmmu_modtype = Tsunami;
+	tsunami_invalidate_icache();
+	tsunami_invalidate_dcache();
+	mreg &= ~TSUNAMI_ITD;
+	mreg |= (TSUNAMI_IENAB | TSUNAMI_DENAB);
+	srmmu_set_mmureg(mreg);
 }
 
 void init_viking(unsigned long psr_vers, unsigned long mod_rev)
@@ -721,7 +751,7 @@ static void get_srmmu_type(void)
 
 	/* Finally the Tsunami. */
 	if(psr_typ == 4 && psr_vers == 1 && (mod_typ || mod_rev)) {
-		init_tsunami();
+		init_tsunami(mreg);
 		return;
 	}
 
@@ -753,10 +783,6 @@ void ld_mmu_srmmu(void)
 	page_kernel = SRMMU_PAGE_KERNEL;
 	
 	/* Functions */
-	invalidate_all = srmmu_invalidate_all;
-	invalidate_mm = srmmu_invalidate_mm;
-	invalidate_range = srmmu_invalidate_range;
-	invalidate_page = srmmu_invalidate_page;
 	set_pte = srmmu_set_pte;
 	switch_to_context = srmmu_switch_to_context;
 	pmd_align = srmmu_pmd_align;
@@ -819,8 +845,6 @@ void ld_mmu_srmmu(void)
 	get_fault_info = srmmu_get_fault_info;
 	update_mmu_cache = srmmu_update_mmu_cache;
 	mmu_exit_hook = srmmu_exit_hook;
-	mmu_fork_hook = srmmu_fork_hook;
-	mmu_release_hook = srmmu_release_hook;
 	mmu_flush_hook = srmmu_flush_hook;
 	mmu_lockarea = srmmu_lockarea;
 	mmu_unlockarea = srmmu_unlockarea;

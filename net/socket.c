@@ -1190,8 +1190,10 @@ asmlinkage int sys_socketcall(int call, unsigned long *args)
 		return -EINVAL;
 		
 	er=verify_area(VERIFY_READ, args, nargs[call] * sizeof(unsigned long));
-	if(er)
+	if(er) {
+		printk("Verify_area barfs...\n");
 		return er;
+	}
 		
 	a0=get_user(args);
 	a1=get_user(args+1);

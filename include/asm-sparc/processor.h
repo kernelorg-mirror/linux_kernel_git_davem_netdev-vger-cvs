@@ -1,4 +1,4 @@
-/* $Id: processor.h,v 1.36 1996-01-03 03:53:18 davem Exp $
+/* $Id: processor.h,v 1.37 1996-01-10 21:00:05 davem Exp $
  * include/asm-sparc/processor.h
  *
  * Copyright (C) 1994 David S. Miller (davem@caip.rutgers.edu)
@@ -72,7 +72,7 @@ struct thread_struct {
 
 #define SPARC_FLAG_KTHREAD      0x1    /* task is a kernel thread */
 
-#define INIT_MMAP { &init_mm, (0xf0000000UL), (0xfe100000UL), \
+#define INIT_MMAP { &init_mm, (0), (0), \
 		    __pgprot(0x0) , VM_READ | VM_WRITE | VM_EXEC }
 
 #define INIT_TSS  { \
@@ -125,7 +125,9 @@ extern inline void start_thread(struct pt_regs * regs, unsigned long pc, unsigne
 	regs->u_regs[UREG_FP] = (sp - REGWIN_SZ);
 }
 
-#define alloc_kernel_stack() __get_free_pages(GFP_KERNEL, 1, ~0UL)
-#define free_kernel_stack(oldstack) free_pages(oldstack, 1)
+extern unsigned long (*alloc_kernel_stack)(void);
+extern void (*free_kernel_stack)(unsigned long stack);
+extern struct task_struct *(*alloc_task_struct)(void);
+extern void (*free_task_struct)(struct task_struct *tsk);
 
 #endif /* __ASM_SPARC_PROCESSOR_H */

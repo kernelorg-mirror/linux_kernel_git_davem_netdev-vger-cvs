@@ -1,4 +1,4 @@
-/* $Id: pgtsun4c.h,v 1.19 1996-01-03 03:53:14 davem Exp $
+/* $Id: pgtsun4c.h,v 1.20 1996-01-10 21:00:03 davem Exp $
  * pgtsun4c.h:  Sun4c specific pgtable.h defines and code.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -52,10 +52,6 @@
 #define _SUN4C_PAGE_DIRTY     0x01000000   /* Page has been modified, is dirty */
 #define _SUN4C_PAGE_COW       0x00800000   /* COW page */
 
-/* Note that the 'non-cacheable' bit is not set in any of these settings,
- * you may want to turn it on for debugging the flushing of the virtual
- * cache on the SUN4C MMU.
- */
 #define _SUN4C_PAGE_CHG_MASK  (0xffff | _SUN4C_PAGE_REF | _SUN4C_PAGE_DIRTY)
 
 #define SUN4C_PAGE_NONE     __pgprot(_SUN4C_PAGE_VALID | _SUN4C_PAGE_PRIV | \
@@ -68,7 +64,7 @@
 				     _SUN4C_PAGE_REF)
 #define SUN4C_PAGE_KERNEL   __pgprot(_SUN4C_PAGE_VALID | _SUN4C_PAGE_WRITE | \
 				     _SUN4C_PAGE_PRIV | _SUN4C_PAGE_DIRTY | \
-				     _SUN4C_PAGE_REF | _SUN4C_PAGE_NOCACHE)
+				     _SUN4C_PAGE_REF)
 
 struct pseg_list {
 	struct pseg_list *next;

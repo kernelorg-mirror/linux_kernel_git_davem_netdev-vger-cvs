@@ -1,4 +1,4 @@
-/*  $Id: setup.c,v 1.47 1996-01-03 03:34:53 davem Exp $
+/*  $Id: setup.c,v 1.48 1996-01-10 20:59:23 davem Exp $
  *  linux/arch/sparc/kernel/setup.c
  *
  *  Copyright (C) 1995  David S. Miller (davem@caip.rutgers.edu)
@@ -227,8 +227,10 @@ void setup_arch(char **cmdline_p,
 	load_mmu();
 	total = prom_probe_memory();
 	*memory_start_p = (((unsigned long) &end));
+#if 0
 	prom_printf("Physical Memory: %d bytes (in hex %08lx)\n", (int) total,
 		    (unsigned long) total);
+#endif
 
 	for(i=0; sp_banks[i].num_bytes != 0; i++) {
 #if 0
@@ -241,18 +243,19 @@ void setup_arch(char **cmdline_p,
 
 	prom_setsync(prom_sync_me);
 
-	/* Due to stack alignment restrictions and assumptions... */
-	init_task.mm->mmap->vm_page_prot = PAGE_SHARED;
-
 	*memory_end_p = (end_of_phys_memory + PAGE_OFFSET);
 	if(*memory_end_p > IOBASE_VADDR)
 		*memory_end_p = IOBASE_VADDR;
+
+	/* Due to stack alignment restrictions and assumptions... */
+	init_task.mm->mmap->vm_page_prot = PAGE_SHARED;
+	init_task.mm->mmap->vm_start = KERNBASE;
+	init_task.mm->mmap->vm_end = *memory_end_p;
 
 	{
 		extern int serial_console;  /* in console.c, of course */
 		int idev = prom_query_input_device();
 		int odev = prom_query_output_device();
-		prom_printf("idev = %d odev = %d\n", idev, odev);
 		if (idev == PROMDEV_IKBD && odev == PROMDEV_OSCREEN) {
 			serial_console = 0;
 		} else if (idev == PROMDEV_ITTYA && odev == PROMDEV_OTTYA) {

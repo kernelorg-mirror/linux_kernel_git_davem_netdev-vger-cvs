@@ -1,4 +1,4 @@
-/* $Id: pgtable.h,v 1.29 1996-01-03 03:53:09 davem Exp $ */
+/* $Id: pgtable.h,v 1.30 1996-01-10 20:59:58 davem Exp $ */
 #ifndef _SPARC_PGTABLE_H
 #define _SPARC_PGTABLE_H
 
@@ -17,11 +17,11 @@
 
 extern void load_mmu(void);
 
+extern void (*quick_kernel_fault)(unsigned long);
+
 /* mmu-specific process creation/cloning/etc hooks. */
-extern void (*mmu_exit_hook)(void *);
-extern void (*mmu_fork_hook)(void *);
-extern void (*mmu_release_hook)(void *);
-extern void (*mmu_flush_hook)(void *);
+extern void (*mmu_exit_hook)(void);
+extern void (*mmu_flush_hook)(void);
 
 /* Routines for data transfer buffers. */
 extern char *(*mmu_lockarea)(char *, unsigned long);

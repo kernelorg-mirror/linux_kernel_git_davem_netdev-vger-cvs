@@ -1,4 +1,4 @@
-/* $Id: fault.c,v 1.49 1995-12-29 21:47:41 davem Exp $
+/* $Id: fault.c,v 1.50 1996-01-10 20:59:29 davem Exp $
  * fault.c:  Page fault handlers for the Sparc.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -98,11 +98,14 @@ probe_memory(void)
 	return total;
 }
 
+extern void sun4c_complete_all_stores(void);
+
 /* Whee, a level 15 NMI interrupt memory error.  Let's have fun... */
 asmlinkage void sparc_lvl15_nmi(struct pt_regs *regs, unsigned long serr,
 				unsigned long svaddr, unsigned long aerr,
 				unsigned long avaddr)
 {
+	sun4c_complete_all_stores();
 	printk("FAULT: NMI received\n");
 	printk("SREGS: Synchronous Error %08lx\n", serr);
 	printk("       Synchronous Vaddr %08lx\n", svaddr);
@@ -113,8 +116,7 @@ asmlinkage void sparc_lvl15_nmi(struct pt_regs *regs, unsigned long serr,
 	prom_halt();
 }
 
-/* Whee, looks like an i386 to me ;-) */
-asmlinkage void do_sparc_fault(struct pt_regs *regs)
+asmlinkage void do_sparc_fault(struct pt_regs *regs, int text_fault)
 {
 	struct vm_area_struct *vma;
 	unsigned long address, error_code;
@@ -123,18 +125,22 @@ asmlinkage void do_sparc_fault(struct pt_regs *regs)
 	if(regs->psr & PSR_PS)
 		from_user = 0;
 
-	if(get_fault_info(&address, &error_code, from_user))
-		goto bad_area;
+	if(text_fault) {
+		/* Lazy Viking engineers don't update mfar for tfaults. */
+		address = regs->pc;
+		error_code = from_user;
+	} else {
+		if(get_fault_info(&address, &error_code, from_user))
+			goto bad_area;
+	}
 
 	/* Now actually handle the fault.  Do kernel faults special,
 	 * because on the sun4c we could have faulted trying to read
 	 * the vma area of the task and without the following code
 	 * we'd fault recursively until all our stack is gone. ;-(
-	 *
-	 * XXX I think there are races with this maneuver. XXX
 	 */
 	if(!from_user && address >= KERNBASE) {
-		update_mmu_cache(0, address, __pte(0));
+		quick_kernel_fault(address);
 		return;
 	}
 

@@ -1,4 +1,4 @@
-/*  $Id: init.c,v 1.29 1996-01-03 03:35:19 davem Exp $
+/*  $Id: init.c,v 1.30 1996-01-10 20:59:31 davem Exp $
  *  linux/arch/sparc/mm/init.c
  *
  *  Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -157,7 +157,6 @@ unsigned long paging_init(unsigned long start_mem, unsigned long end_mem)
 }
 
 extern void sun4c_test_wp(void);
-extern void sun4c_lock_entire_kernel(unsigned long start_mem);
 extern void srmmu_test_wp(void);
 
 struct cache_palias *sparc_aliases;
@@ -216,7 +215,6 @@ void mem_init(unsigned long start_mem, unsigned long end_mem)
 	switch(sparc_cpu_model) {
 	case sun4c:
 	case sun4e:
-		sun4c_lock_entire_kernel(start_mem);
 		sun4c_test_wp();
 		break;
 	case sun4m:

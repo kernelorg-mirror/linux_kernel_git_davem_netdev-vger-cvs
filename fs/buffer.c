@@ -1655,7 +1655,6 @@ void buffer_init(void)
 	hash_table = (struct buffer_head **) vmalloc(nr_hash * 
 						     sizeof(struct buffer_head *));
 
-
 	buffer_pages = (struct buffer_head **) vmalloc(MAP_NR(high_memory) * 
 						     sizeof(struct buffer_head *));
 	for (i = 0 ; i < MAP_NR(high_memory) ; i++)

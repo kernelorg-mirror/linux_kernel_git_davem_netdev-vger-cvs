@@ -203,7 +203,7 @@ int do_fork(unsigned long clone_flags, unsigned long usp, struct pt_regs *regs)
 	unsigned long new_stack;
 	struct task_struct *p;
 
-	p = (struct task_struct *) kmalloc(sizeof(*p), GFP_KERNEL);
+	p = alloc_task_struct();
 	if (!p)
 		goto bad_fork;
 	new_stack = alloc_kernel_stack();
@@ -287,7 +287,7 @@ bad_fork_cleanup:
 bad_fork_free_stack:
 	free_kernel_stack(new_stack);
 bad_fork_free_p:
-	kfree(p);
+	free_task_struct(p);
 bad_fork:
 	return error;
 }

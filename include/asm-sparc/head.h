@@ -1,4 +1,4 @@
-/* $Id: head.h,v 1.21 1995-12-25 23:21:15 davem Exp $ */
+/* $Id: head.h,v 1.22 1996-01-10 20:59:55 davem Exp $ */
 #ifndef __SPARC_HEAD_H
 #define __SPARC_HEAD_H
 
@@ -21,6 +21,10 @@
 /* Generic trap entry. */
 #define TRAP_ENTRY(type, label) \
 	rd %psr, %l0; b label; rd %wim, %l3; nop;
+
+/* Data/text faults. */
+#define SPARC_TFAULT rd %psr, %l0; rd %wim, %l3; b sparc_fault; mov 1, %l7;
+#define SPARC_DFAULT rd %psr, %l0; rd %wim, %l3; b sparc_fault; mov 0, %l7;
 
 /* This is for traps we should NEVER get. */
 #define BAD_TRAP(num) \

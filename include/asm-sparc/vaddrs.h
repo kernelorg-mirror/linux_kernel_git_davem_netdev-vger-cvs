@@ -1,4 +1,4 @@
-/* $Id: vaddrs.h,v 1.16 1996-01-03 03:53:25 davem Exp $ */
+/* $Id: vaddrs.h,v 1.17 1996-01-10 21:00:16 davem Exp $ */
 #ifndef _SPARC_VADDRS_H
 #define _SPARC_VADDRS_H
 
@@ -30,7 +30,23 @@
  */
 #define  IOMMU_VADDR    0xff000000
 #define  IOMMU_LEN      0x00c00000
-#define  IOMMU_END      0xffc00000
+#define  IOMMU_END      0xffc00000 /* KADB debugger vm starts here */
+
+/* On the sun4/4c we don't need an IOMMU area, but we need a place
+ * to reliably map locked down kernel data.  This includes the
+ * task_struct and kernel stack pages of each process plus the
+ * scsi buffers during dvma IO transfers, also the floppy buffers
+ * during pseudo dma which runs with traps off (no faults allowed).
+ * Some quick calculations yield:
+ *       NR_TASKS <512> * (3 * PAGE_SIZE) == 0x600000
+ * Subtract this from 0xc00000 and you get 0x927C0 of vm left
+ * over to map SCSI dvma + floppy pseudo-dma buffers.  So be
+ * careful if you change NR_TASKS or else there won't be enough
+ * room for it all.
+ */
+#define  SUN4C_LOCK_VADDR  0xff000000
+#define  SUN4C_LOCK_LEN    0x00c00000
+#define  SUN4C_LOCK_END    0xffc00000
 
 /* On sun4m machines we need per-cpu virtual areas */
 #define  PERCPU_VADDR   0xff000000  /* Base for per-cpu virtual mappings */

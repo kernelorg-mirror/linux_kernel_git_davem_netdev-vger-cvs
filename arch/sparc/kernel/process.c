@@ -1,4 +1,4 @@
-/*  $Id: process.c,v 1.36 1996-01-03 03:34:47 davem Exp $
+/*  $Id: process.c,v 1.37 1996-01-10 20:59:21 davem Exp $
  *  linux/arch/sparc/kernel/process.c
  *
  *  Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -93,7 +93,7 @@ void exit_thread(void)
 		       &current->tss.fpqueue[0], &current->tss.fpqdepth);
 		last_task_used_math = NULL;
 	}
-	mmu_exit_hook(current);
+	mmu_exit_hook();
 }
 
 /*
@@ -101,7 +101,6 @@ void exit_thread(void)
  */
 void release_thread(struct task_struct *dead_task)
 {
-	mmu_release_hook(dead_task);
 }
 
 void flush_thread(void)
@@ -126,7 +125,7 @@ void flush_thread(void)
 	       (sizeof(struct reg_window) * NSWINS));
 	memset(&current->tss.rwbuf_stkptrs[0], 0,
 	       (sizeof(unsigned long) * NSWINS));
-	mmu_flush_hook(current);
+	mmu_flush_hook();
 	/* Now, this task is no longer a kernel thread. */
 	current->tss.flags &= ~SPARC_FLAG_KTHREAD;
 }
@@ -190,8 +189,6 @@ void copy_thread(int nr, unsigned long clone_flags, unsigned long sp,
 
 	/* Set the return value for the parent. */
 	regs->u_regs[UREG_I1] = 0;
-
-	mmu_fork_hook(p);
 }
 
 /*
