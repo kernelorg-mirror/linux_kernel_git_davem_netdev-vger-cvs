@@ -1,5 +1,5 @@
 /*
- * $Id: irq.c,v 1.93 1999/01/17 20:41:51 cort Exp $
+ * $Id: irq.c,v 1.94 1999/01/18 17:57:51 cort Exp $
  *
  *  arch/ppc/kernel/irq.c
  *
@@ -877,13 +877,16 @@ static void mbx_i8259_action(int cpl, void *dev_id, struct pt_regs *regs)
 
 static void mbx_mask_and_ack(unsigned int irq_nr)
 {
-	mbx_mask_irq(irq_nr);
+	/* this shouldn't be masked, we mask the 8259 if we need to -- Cort */
+	if ( irq_nr != ISA_BRIDGE_INT )
+		mbx_mask_irq(irq_nr);
 	/* clear the pending bits */
 	((immap_t *)IMAP_ADDR)->im_siu_conf.sc_sipend = 1 << (31-irq_nr);
 }
 
 static void mbx_mask_irq(unsigned int irq_nr)
 {
+	if ( irq_nr == 6 ) return;
 	cached_irq_mask[0] &= ~(1 << (31-irq_nr));
 	((immap_t *)IMAP_ADDR)->im_siu_conf.sc_simask =	cached_irq_mask[0];
 }
