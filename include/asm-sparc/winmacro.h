@@ -11,7 +11,11 @@
 
 /* These are just handy. */
 #define _SV	save	%sp, -REGWIN_SZ, %sp
-#define _RS     restore %g0, %g0, %g0
+#define _RS     restore 
+
+#define FLUSH_ALL_KERNEL_WINDOWS \
+	_SV; _SV; _SV; _SV; _SV; _SV; _SV; \
+	_RS; _RS; _RS; _RS; _RS; _RS; _RS;
 
 /* Store the register window onto the 8-byte aligned area starting
  * at %reg.  It might be %sp, it might not, we don't care.
@@ -110,15 +114,5 @@
 #define LOAD_CURRENT(dest_reg) \
         sethi    %hi(C_LABEL(current)), %dest_reg; \
         ld       [%dest_reg + %lo(C_LABEL(current))], %dest_reg;
-
-/* For kernel context switching... */
-#define STORE_SWITCH_STACK(reg, pc) \
-        STORE_WINDOW(reg); \
-        rd       %psr, %g2; \
-        mov      %pc, %g3; \
-        rd       %y, %g4; \
-        rd       %wim, %g5; \
-        std      %g2, [%reg + STACKFRAME_SZ + SS_PSR]; \
-        std      %g4, [%reg + STACKFRAME_SZ + SS_Y];
 
 #endif /* !(_SPARC_WINMACRO_H) */
