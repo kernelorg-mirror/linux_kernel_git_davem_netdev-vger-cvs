@@ -28,9 +28,6 @@
 #include <asm/init.h>
 #include "pmac-cons.h"
 #include "aty.h"
-#ifdef CONFIG_ABSCON_COMPAT
-#include <linux/console_compat.h>
-#endif
 
 struct aty_cmap_regs {
 	unsigned char windex;

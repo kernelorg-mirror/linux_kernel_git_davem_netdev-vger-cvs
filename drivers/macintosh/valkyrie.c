@@ -24,9 +24,6 @@
 #include <linux/selection.h>
 #include "pmac-cons.h"
 #include "valkyrie.h"
-#ifdef CONFIG_ABSCON_COMPAT
-#include <linux/console_compat.h>
-#endif
 
 /*
  * Structure of the registers for the Valkyrie colormap registers.

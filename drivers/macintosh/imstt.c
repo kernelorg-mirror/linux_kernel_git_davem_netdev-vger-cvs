@@ -29,9 +29,6 @@
 #include <linux/vt_kern.h>
 #include "pmac-cons.h"
 #include "imstt.h"
-#ifdef CONFIG_ABSCON_COMPAT
-#include <linux/console_compat.h>
-#endif
 
 
 enum { 

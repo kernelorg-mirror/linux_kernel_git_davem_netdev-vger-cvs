@@ -24,9 +24,6 @@
 #include <linux/selection.h>
 #include "pmac-cons.h"
 #include "control.h"
-#ifdef CONFIG_ABSCON_COMPAT
-#include <linux/console_compat.h>
-#endif
 
 /*
  * Structure of the registers for the RADACAL colormap device.

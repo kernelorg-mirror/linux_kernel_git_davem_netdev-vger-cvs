@@ -40,9 +40,6 @@
 #ifdef CONFIG_IMSTT_VIDEO
 #include "imstt.h"
 #endif
-#ifdef CONFIG_ABSCON_COMPAT
-#include <linux/console_compat.h>
-#endif
 
 int video_mode = VMODE_NVRAM;
 int color_mode = CMODE_NVRAM;
