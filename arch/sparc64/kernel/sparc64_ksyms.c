@@ -1,4 +1,4 @@
-/* $Id: sparc64_ksyms.c,v 1.96 2000-11-06 06:59:03 davem Exp $
+/* $Id: sparc64_ksyms.c,v 1.97 2000-11-13 08:10:35 davem Exp $
  * arch/sparc64/kernel/sparc64_ksyms.c: Sparc64 specific ksyms support.
  *
  * Copyright (C) 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -161,6 +161,12 @@ EXPORT_SYMBOL(_do_write_unlock);
 #endif
 
 #endif
+
+/* semaphores */
+EXPORT_SYMBOL(__down);
+EXPORT_SYMBOL(__down_interruptible);
+EXPORT_SYMBOL(__down_trylock);
+EXPORT_SYMBOL(__up);
 
 /* rw semaphores */
 EXPORT_SYMBOL_NOVERS(__down_read_failed);
