@@ -1,4 +1,4 @@
-/* $Id: suncons.c,v 1.70 1997-08-22 15:55:18 jj Exp $
+/* $Id: suncons.c,v 1.71 1997-08-24 12:13:14 ecd Exp $
  * suncons.c: Sparc platform console generic layer.
  *
  * Copyright (C) 1997 David S. Miller (davem@caip.rutgers.edu)
@@ -21,6 +21,9 @@
 #include <asm/fbio.h>
 
 #include "fb.h"
+
+fbinfo_t *fbinfo;
+int fbinfos;
 
 /* Infrastructure. */
 
@@ -356,6 +359,10 @@ __initfunc(unsigned long pci_console_init(unsigned long memory_start))
 		prom_printf("Could not probe PCI console, bailing out...\n");
 		prom_halt();
 	}
-	return finish_console_init(memory_start);
+
+	memory_start = finish_console_init(memory_start);
+
+	con_type_init_finish();
+	return memory_start;
 }
 #endif

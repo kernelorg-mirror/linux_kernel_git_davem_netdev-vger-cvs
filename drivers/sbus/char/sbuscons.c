@@ -1,4 +1,4 @@
-/* $Id: sbuscons.c,v 1.3 1997-08-22 17:33:48 jj Exp $
+/* $Id: sbuscons.c,v 1.4 1997-08-24 12:13:11 ecd Exp $
  * sbuscons.c: Routines specific to SBUS frame buffer consoles.
  *
  * Copyright (C) 1995 Peter Zaitcev (zaitcev@lab.ipmce.su)
@@ -86,9 +86,6 @@
 
 #include "suncons_font.h"
 #include <asm/linux_logo.h>
-
-fbinfo_t *fbinfo;
-int fbinfos;
 
 #define ASM_BLITC
 
@@ -630,8 +627,6 @@ static void sbus_clear_margin(void)
 	if (fbinfo [0].switch_from_graph)
 		(*fbinfo [0].switch_from_graph)();
 }
-
-extern unsigned char sparc_color_table[];
 
 /* Call the frame buffer routine for setting the palette */
 static void sbus_set_palette (void)

@@ -1,14 +1,16 @@
-/* $Id: mach64.h,v 1.2 1997-08-21 08:03:22 davem Exp $
+/* $Id: mach64.h,v 1.3 1997-08-24 12:13:07 ecd Exp $
  * mach64.h: Ultra/PCI mach64 driver constants etc.
  *
  * Copyright 1997 David S. Miller (davem@caip.rutgers.edu)
  */
 
+#ifndef _MACH64_H
+#define _MACH64_H 1
+
 struct mach64_info {
 	unsigned int color_mode;
 	unsigned int flags;
-
-	struct pci_dev	*dev;
+	unsigned int total_vram;
 };
 
 /* The mach64_info flag bits. */
@@ -581,3 +583,5 @@ struct mach64_info {
 
 #define MACH64_NUM_CLOCKS	16
 #define MACH64_NUM_FREQS	50
+
+#endif /* !(_MACH64_H) */

@@ -1,4 +1,4 @@
-/* $Id: pcicons.h,v 1.1 1997-08-21 08:03:20 davem Exp $
+/* $Id: pcicons.h,v 1.2 1997-08-24 12:13:11 ecd Exp $
  * pcicons.h: Stuff which is generic across all PCI console drivers.
  *
  * Copyright (C) 1997 David S. Miller (davem@caip.rutgers.edu)
@@ -7,6 +7,7 @@
 #ifndef PCICONS_H
 #define PCICONS_H
 
+#include <linux/pci.h>
 #include <asm/asi.h>
 #include <asm/io.h>
 

@@ -2100,9 +2100,9 @@ __initfunc(unsigned long con_init(unsigned long kmem_start))
 	   a different font */
 
 	printable = 1;
-	if ( video_type == VIDEO_TYPE_VGAC || video_type == VIDEO_TYPE_EGAC
+	if (video_type == VIDEO_TYPE_VGAC || video_type == VIDEO_TYPE_EGAC
 	    || video_type == VIDEO_TYPE_EGAM || video_type == VIDEO_TYPE_TGAC 
-	     || video_type == VIDEO_TYPE_SUN )
+	    || video_type == VIDEO_TYPE_SUN || video_type == VIDEO_TYPE_SUNPCI)
 	{
 		default_font_height = video_font_height = ORIG_VIDEO_POINTS;
 		/* This may be suboptimal but is a safe bet - go with it */

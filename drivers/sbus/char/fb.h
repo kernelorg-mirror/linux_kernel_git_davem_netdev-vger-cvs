@@ -1,4 +1,4 @@
-/* $Id: fb.h,v 1.31 1997-08-22 17:33:55 jj Exp $
+/* $Id: fb.h,v 1.32 1997-08-24 12:13:02 ecd Exp $
  * fb.h: contains the definitions of the structures that various sun
  *       frame buffer can use to do console driver stuff.
  *
@@ -122,6 +122,7 @@ typedef struct fbinfo {
 		struct tcx_info   tcx;
 		struct leo_info	  leo;
 		struct ffb_info   ffb;
+		void		 *private;
 	} info;		        /* per frame information */
 	int    space;           /* I/O space this card resides in */
 	int    blanked;		/* true if video blanked */
@@ -134,6 +135,7 @@ typedef struct fbinfo {
 	int    emulations[4];   /* possible emulations (-1 N/A) */
 	int    prom_node;	/* node of the device in prom tree */
 	int    base_depth;	/* depth of fb->base piece */
+	int    linebytes;	/* number of bytes in a row */
 	struct cg_cursor cursor;	/* kernel state of hw cursor */
 	int    (*mmap)(struct inode *, struct file *, struct vm_area_struct *,
 		       long fb_base, struct fbinfo *);
@@ -162,6 +164,7 @@ typedef struct fbinfo {
 
 #define CM(i, j) [3*(i)+(j)]
 
+extern unsigned char sparc_color_table[];
 extern unsigned char reverse_color_table[];
 
 #define CHARATTR_TO_SUNCOLOR(attr) \

@@ -50,7 +50,7 @@ endif
 #endif
 
 O_TARGET := sunchar.o
-O_OBJ    := ${FB_OBJS} suncons.o sbuscons.o pcicons.o sunfb.o
+O_OBJ    := ${FB_OBJS} suncons.o sbuscons.o pcicons.o sunfb.o logo.o
 O_OBJS   := ${O_OBJ} sunkbd.o sunkeymap.o sunmouse.o sunserial.o
 M_OBJS   :=
 
