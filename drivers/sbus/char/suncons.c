@@ -1,4 +1,4 @@
-/* $Id: suncons.c,v 1.49 1997-02-12 08:43:18 ecd Exp $
+/* $Id: suncons.c,v 1.50 1997-02-26 08:55:22 ecd Exp $
  *
  * suncons.c: Sun SparcStation console support.
  *
@@ -166,39 +166,52 @@ void set_palette (void);
 
 #define COLOR_FBUF_OFFSET(cindex) (*color_fbuf_offset)(cindex)
 
-/* These four routines are optimizations for the _generic routine for the most common cases.
-   I guess doing twice sll is much faster than doing .mul, sra faster than doing .div,
-   and the disadvantage that someone has to call it (it cannot be inline) runs away, 'cause
-   otherwise it would have to call .mul anyway. 
-   The shifting + addition only routines won't eat any stack frame :))
-   Names come from width, screen_num_columns */
-static int
-color_fbuf_offset_1152_128 (int cindex)
-{
-	register int i = (cindex>>7);
-	/* (1152 * CHAR_HEIGHT) == 10010000000.0000 */
-	return skip_bytes + (i << 14) + (i << 11) + ((cindex & 127) << 3);
-}
-
+/* These four routines are optimizations for the _generic routine for
+ * the most common cases.
+ * I guess doing twice sll is much faster than doing .mul, sra faster
+ * than doing .div, and the disadvantage that someone has to call it
+ * (it cannot be inline) runs away, 'cause otherwise it would have to
+ * call .mul anyway. 
+ * The shifting + addition only routines won't eat any stack frame :))
+ * Names come from width, screen_num_columns.
+ */
 static int
 color_fbuf_offset_1280_144 (int cindex)
 {
 	register int i = (cindex/144);
-	/* (1280 * CHAR_HEIGHT) == 10100000000.0000 */
+	/* (1280 * CHAR_HEIGHT) == 101.0000.0000.0000 */
 	return skip_bytes + (i << 14) + (i << 12) + ((cindex % 144) << 3);
 }
-	 
+
+static int
+color_fbuf_offset_1152_128 (int cindex)
+{
+	register int i = (cindex>>7);
+	/* (1152 * CHAR_HEIGHT) == 100.1000.0000.0000 */
+	return skip_bytes + (i << 14) + (i << 11) + ((cindex & 127) << 3);
+}
+
 static int
 color_fbuf_offset_1024_128 (int cindex)
 {
 	register int i = (cindex>>7);
+	/* (1024 * CHAR_HEIGHT) == 100.0000.0000.0000 */
 	return skip_bytes + (i << 14) + ((cindex & 127) << 3);
 }
-	 
+
+static int
+color_fbuf_offset_800_96 (int cindex)
+{
+	register int i = (cindex / 96);
+	/* (800 * CHAR_HEIGHT) == 11.0010.0000.0000 */
+	return skip_bytes + (i<<13) + (i<<12) + (i<<9) + ((cindex % 96)<<3);
+}
+
 static int
 color_fbuf_offset_640_80 (int cindex)
 {
 	register int i = (cindex/80);
+	/* (640 * CHAR_HEIGHT) == 10.1000.0000.0000 */
 	return skip_bytes + (i << 13) + (i << 11) + ((cindex % 80) << 3);
 }
 	 
@@ -814,12 +827,13 @@ static struct {
 	int resx, resy;
 	int x_margin, y_margin;
 } scr_def [] = {
-	{ 1, 1152, 900,  8,  18 },
-	{ 8, 1152, 900,  64, 18 },
-	{ 8, 1152, 1024, 64, 80 },
 	{ 8, 1280, 1024, 64, 80 },
+	{ 8, 1152, 1024, 64, 80 },
+	{ 8, 1152, 900,  64, 18 },
 	{ 8, 1024, 768,  0,  0 },
+	{ 8, 800, 600, 16, 12 },
 	{ 8, 640, 480, 0, 0 },
+	{ 1, 1152, 900,  8,  18 },
 	{ 0 },
 };
 
@@ -952,20 +966,25 @@ __initfunc(static void
 						2 * x_margin / con_depth;
 			ORIG_VIDEO_LINES = (con_height - 2 * y_margin) / 16;
 			switch (chars_per_line) {
-			case 1152:
-				if (ORIG_VIDEO_COLS == 128)
-					color_fbuf_offset =
-						color_fbuf_offset_1152_128;
-				break;
 			case 1280:
 				if (ORIG_VIDEO_COLS == 144)
 					color_fbuf_offset =
 						color_fbuf_offset_1280_144;
 				break;
+			case 1152:
+				if (ORIG_VIDEO_COLS == 128)
+					color_fbuf_offset =
+						color_fbuf_offset_1152_128;
+				break;
 			case 1024:
 				if (ORIG_VIDEO_COLS == 128)
 					color_fbuf_offset =
 						color_fbuf_offset_1024_128;
+				break;
+			case 800:
+				if (ORIG_VIDEO_COLS == 96)
+					color_fbuf_offset =
+						color_fbuf_offset_800_96;
 				break;
 			case 640:
 				if (ORIG_VIDEO_COLS == 80)
@@ -978,7 +997,8 @@ __initfunc(static void
 
 		if (!scr_def [i].depth){
 			x_margin = y_margin = 0;
-			prom_printf ("console: unknown video resolution %dx%d, depth %d\n",
+			prom_printf ("console: unknown video resolution %dx%d,"
+				     " depth %d\n",
 			      	     con_width, con_height, con_depth);
 			prom_halt ();
 		}
