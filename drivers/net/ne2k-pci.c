@@ -180,6 +180,7 @@ __initfunc (int ne2k_pci_probe(struct device *dev))
 
 	while ((pdev = pci_find_class(PCI_CLASS_NETWORK_ETHERNET << 8, pdev)) != NULL) {
 		u8 pci_irq_line;
+		u16 pci_command, new_command;
 		u32 pci_ioaddr;
 
 		/* Note: some vendor IDs (RealTek) have non-NE2k cards as well. */
@@ -192,6 +193,7 @@ __initfunc (int ne2k_pci_probe(struct device *dev))
 
 		pci_ioaddr = pdev->base_address[0] & PCI_BASE_ADDRESS_IO_MASK;
 		pci_irq_line = pdev->irq;
+		pci_read_config_word(pdev, PCI_COMMAND, &pci_command);
 
 		/* Avoid already found cards from previous calls */
 		if (check_region(pci_ioaddr, NE_IO_EXTENT))
@@ -204,6 +206,15 @@ __initfunc (int ne2k_pci_probe(struct device *dev))
 				printk(KERN_INFO "%s", version);
 		}
 #endif
+
+		/* Activate the card: fix for brain-damaged Win98 BIOSes. */
+		new_command = pci_command | PCI_COMMAND_IO;
+		if (pci_command != new_command) {
+			printk(KERN_INFO "  The PCI BIOS has not enabled this"
+				   " NE2k clone!  Updating PCI command %4.4x->%4.4x.\n",
+				   pci_command, new_command);
+			pci_write_config_word(pdev, PCI_COMMAND, new_command);
+		}
 
 		if (pci_irq_line <= 0 || pci_irq_line >= NR_IRQS)
 			printk(KERN_WARNING "  WARNING: The PCI BIOS assigned this PCI NE2k"
