@@ -1,4 +1,4 @@
-/* $Id: sys_sunos.c,v 1.42 1996-06-01 15:19:45 ecd Exp $
+/* $Id: sys_sunos.c,v 1.43 1996-06-09 16:44:51 miguel Exp $
  * sys_sunos.c: SunOS specific syscall compatibility support.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -77,6 +77,7 @@ asmlinkage unsigned long sunos_mmap(unsigned long addr, unsigned long len,
 	struct file * file = NULL;
 	unsigned long retval, ret_type;
 
+	current->personality |= PER_BSD;
 	if(flags & MAP_NORESERVE) {
 		printk("%s: unimplemented SunOS MAP_NORESERVE mmap() flag\n",
 		       current->comm);
@@ -1043,4 +1044,10 @@ asmlinkage int sunos_shmsys(int op, unsigned long arg1, unsigned long arg2,
 	default:
 		return -EINVAL;
 	}
+}
+
+asmlinkage int sunos_open(const char *filename, int flags, int mode)
+{
+	current->personality |= PER_BSD;
+	return sys_open (filename, flags, mode);
 }
