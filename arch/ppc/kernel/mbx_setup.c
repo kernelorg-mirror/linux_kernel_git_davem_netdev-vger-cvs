@@ -1,5 +1,5 @@
 /*
- * $Id: mbx_setup.c,v 1.7 1999-03-25 19:51:51 cort Exp $
+ * $Id: mbx_setup.c,v 1.8 1999-04-05 20:21:29 cort Exp $
  *
  *  linux/arch/ppc/kernel/setup.c
  *
@@ -447,15 +447,6 @@ mbx_init(unsigned long r3, unsigned long r4, unsigned long r5,
 	ppc_md.get_rtc_time   = mbx_get_rtc_time;
 	ppc_md.calibrate_decr = mbx_calibrate_decr;
 
-#ifdef CONFIG_MAC_KEYBOARD
-	ppc_md.kbd_setkeycode    = mackbd_setkeycode;
-	ppc_md.kbd_getkeycode    = mackbd_getkeycode;
-	ppc_md.kbd_pretranslate  = mackbd_pretranslate;
-	ppc_md.kbd_translate     = mackbd_translate;
-	ppc_md.kbd_unexpected_up = mackbd_unexpected_up;
-	ppc_md.kbd_leds          = mackbd_leds;
-	ppc_md.kbd_init_hw       = mackbd_init_hw;
-#else
 	ppc_md.kbd_setkeycode    = pckbd_setkeycode;
 	ppc_md.kbd_getkeycode    = pckbd_getkeycode;
 	ppc_md.kbd_pretranslate  = pckbd_pretranslate;
@@ -463,6 +454,8 @@ mbx_init(unsigned long r3, unsigned long r4, unsigned long r5,
 	ppc_md.kbd_unexpected_up = pckbd_unexpected_up;
 	ppc_md.kbd_leds          = pckbd_leds;
 	ppc_md.kbd_init_hw       = pckbd_init_hw;
+#ifdef CONFIG_MAGIC_SYSRQ
+	ppc_md.kbd_sysrq_xlate	 = pckbd_sysrq_xlate;
 #endif
 
 #if defined(CONFIG_BLK_DEV_IDE) || defined(CONFIG_BLK_DEV_IDE_MODULE)

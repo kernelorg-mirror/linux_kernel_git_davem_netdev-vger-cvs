@@ -7,6 +7,7 @@
 #include <linux/init.h>
 #include <linux/delay.h>
 #include <linux/malloc.h>
+#include <linux/ioport.h>
 
 #include <asm/segment.h>
 #include <asm/io.h>

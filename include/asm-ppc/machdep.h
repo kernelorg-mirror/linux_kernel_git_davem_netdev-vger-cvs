@@ -50,6 +50,9 @@ struct machdep_calls {
 	char		(*kbd_unexpected_up)(unsigned char keycode);
 	void		(*kbd_leds)(unsigned char leds);
 	void		(*kbd_init_hw)(void);
+#ifdef CONFIG_MAGIC_SYSRQ
+	unsigned char 	*kbd_sysrq_xlate;
+#endif
 
 	/* PCI interfaces */
 	int (*pcibios_read_config_byte)(unsigned char bus,
