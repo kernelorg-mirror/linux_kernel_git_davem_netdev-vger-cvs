@@ -1,4 +1,4 @@
-/* $Id: suncons.c,v 1.39 1996-11-21 16:57:51 jj Exp $
+/* $Id: suncons.c,v 1.40 1996-11-23 19:54:06 ecd Exp $
  *
  * suncons.c: Sun SparcStation console support.
  *
@@ -487,10 +487,9 @@ set_get_font(char * arg, int set, int ch512)
 			for (line = 0; line < CHAR_HEIGHT; line++) {
 				unsigned char value = vga_font[i];
 
-				if(con_depth == 1)
-					value = ~value;
 				/* Access checked by the above clear_user */
-				__put_user_ret(value, (arg+(i*32+line)),-EFAULT);
+				__put_user_ret (value, (arg + (i * 32 + line)),
+						-EFAULT);
 			}
 		}
 		return 0;
@@ -503,8 +502,6 @@ set_get_font(char * arg, int set, int ch512)
 		for (line = 0; line < CHAR_HEIGHT; line++){
 			unsigned char value;
 			__get_user_ret(value, (arg + (i * 32 + line)),-EFAULT);
-			if (con_depth != 1)
-				value = ~value;
 			vga_font [i*CHAR_HEIGHT + line] = value;
 		}
 	}
@@ -570,11 +567,13 @@ sun_clear_screen(void)
 	if (fbinfo[0].fill) {
 		int rects [4];
 		
-		rects [0] = 0; rects [1] = 0;
-		rects [2] = con_width; rects [3] = con_height;
+		rects [0] = 0;
+		rects [1] = 0;
+		rects [2] = con_width;
+		rects [3] = con_height;
 		(*fbinfo[0].fill)(0, 1, rects);
 	} else if (fbinfo[0].base)
-		memset (con_fb_base, (con_depth == 1 ? ~(0) : (0)),
+		memset (con_fb_base, (con_depth == 1) ? ~(0) : 0,
 			(con_depth * con_height * con_width) / 8);
 	/* also clear out the "shadow" screen memory */
 	memset((char *)video_mem_base, 0, (video_mem_term - video_mem_base));
@@ -588,11 +587,17 @@ sun_clear_fb(int n)
 	else if (fbinfo[n].fill) { 
 		int rects [4];
 		
-		rects [0] = 0; rects [1] = 0; rects [2] = fbinfo[n].type.fb_width; rects [3] = fbinfo[n].type.fb_height;
+		rects [0] = 0;
+		rects [1] = 0;
+		rects [2] = fbinfo[n].type.fb_width;
+		rects [3] = fbinfo[n].type.fb_height;
 		(*fbinfo[n].fill)(0, 1, rects);
-	} else if (fbinfo[n].base && fbinfo[n].base_depth)
-		memset((void *)fbinfo[n].base, (fbinfo[n].base_depth == 1 ? ~(0) : (0)),
-		       (fbinfo[n].base_depth * fbinfo[n].type.fb_height * fbinfo[n].type.fb_width) / 8);
+	} else if (fbinfo[n].base && fbinfo[n].base_depth) {
+		memset((void *)fbinfo[n].base,
+		       (fbinfo[n].base_depth == 1) ? ~(0) : 0,
+		       (fbinfo[n].base_depth * fbinfo[n].type.fb_height
+					     * fbinfo[n].type.fb_width) / 8);
+	}
 }
 
 void
@@ -605,23 +610,37 @@ sun_clear_margin(void)
 		int rects [16];
 
 		memset (rects, 0, sizeof (rects));
-		rects [2] = con_width; rects [3] = y_margin;
-		rects [5] = y_margin; rects [6] = x_margin; rects [7] = con_height;
-		rects [8] = con_width - x_margin; rects [9] = y_margin; rects [10] = con_width; rects [11] = con_height;
-		rects [12] = x_margin; rects [13] = con_height - y_margin; rects [14] = con_width - x_margin; rects [15] = con_height;
+		rects [2] = con_width;
+		rects [3] = y_margin;
+		rects [5] = y_margin;
+		rects [6] = x_margin;
+		rects [7] = con_height;
+		rects [8] = con_width - x_margin;
+		rects [9] = y_margin;
+		rects [10] = con_width;
+		rects [11] = con_height;
+		rects [12] = x_margin;
+		rects [13] = con_height - y_margin;
+		rects [14] = con_width - x_margin;
+		rects [15] = con_height;
 		(*fbinfo[0].fill)(0, 4, rects);
 	} else {
 		memset (con_fb_base, 
-			(con_depth == 1) ? ~(0) : (0), skip_bytes - (x_margin<<1));
-		memset (con_fb_base + chars_per_line * con_height - skip_bytes + (x_margin<<1),
-			(con_depth == 1) ? ~(0) : (0), skip_bytes - (x_margin<<1));
+			(con_depth == 1) ? ~(0) : 0,
+			skip_bytes - (x_margin<<1));
+		memset (con_fb_base + chars_per_line * con_height
+					- skip_bytes + (x_margin<<1),
+			(con_depth == 1) ? ~(0) : 0,
+			skip_bytes - (x_margin<<1));
 		he = con_height - 2 * y_margin;
 		i = 2 * x_margin;
 		if (con_depth == 1) {
-			for (p = con_fb_base + skip_bytes - (x_margin<<1), h = 0; h <= he; p += chars_per_line, h++)
+			for (p = con_fb_base+skip_bytes-(x_margin<<1), h = 0;
+			     h <= he; p += chars_per_line, h++)
 				memset (p, ~(0), i);			
 		} else {
-			for (p = con_fb_base + skip_bytes - (x_margin<<1), h = 0; h <= he; p += chars_per_line, h++)
+			for (p = con_fb_base+skip_bytes-(x_margin<<1), h = 0;
+			     h <= he; p += chars_per_line, h++)
 				memset (p, 0, i);
 		}
 	}
@@ -935,13 +954,6 @@ sparc_framebuffer_setup(int primary, int con_node, int type, struct linux_sbus_d
 			    	    linebytes, con_width, con_height,
 				    con_depth);
 			prom_halt ();
-		}
-			
-		/* Negate the font table on 1 bit depth cards so we
-		 * have white on black */
-		if (con_depth == 1) {
-			for(i=0; i<(16 * 256); i++)
-				vga_font[i] = ~vga_font[i];
 		}
 	}
 }
