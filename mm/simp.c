@@ -15,6 +15,7 @@
  */
 /*#define DEBUG*/
 /*#define GLOBAL*/
+/*#define C_DEC*/
 #define LAZY
 /*#define HANDBUILD*/
 
@@ -28,7 +29,7 @@
 #define SIMP_SIZE (PAGE_SIZE*(1<<ORDER))
 #define SIMP_BASE(ptr) (struct header*)(((unsigned long)(ptr)) & ~(SIMP_SIZE-1))
 
-#define COLOR_INCREMENT (4*sizeof(void*)) /* should be 1 cache line */
+#define COLOR_INCREMENT (8*sizeof(void*)) /* should be 1 cache line */
 #define ALIGN_CACHE(adr) ((((((unsigned long)adr) - 1) / COLOR_INCREMENT) + 1) * COLOR_INCREMENT)
 #define HEADER_SIZE ALIGN_CACHE(sizeof(struct header))
 #define ELEM_SIZE ALIGN_CACHE(sizeof(struct elem))
@@ -98,7 +99,7 @@ struct global_data {
 	struct header * global_free;
 	int nr_free;
 	int nr_simps;
-	void *fill1, *fill2;
+	void * fill[5];
 	/* rest */
 	struct simp simps[MAX_SIMPS];
 };
@@ -114,6 +115,7 @@ struct simp * simp_create(char * name, int size, int clearable_offset,
 			  structor first_ctor, structor again_ctor, structor dtor)
 {
 	struct simp * simp;
+	int fraction;
 	if(!global)
 		global = (struct global_data*)get_free_page(GFP_KERNEL);
 	simp = &global->simps[global->nr_simps++];
@@ -124,6 +126,13 @@ struct simp * simp_create(char * name, int size, int clearable_offset,
 	strncpy(simp->name, name, 15);
 	simp->size = size;
 	simp->real_size = ALIGN_CACHE(size);
+	/* allow aggregation of very small objects in 2-power fractions of
+	 * cachelines */
+	fraction = COLOR_INCREMENT / 2;
+	while(size <= fraction && fraction >= sizeof(struct elem)) {
+		simp->real_size = fraction;
+		fraction >>= 1;
+	}
 	if(clearable_offset < 0) {
 		simp->create_offset = 0;
 		simp->elem_offset = -ELEM_SIZE;
@@ -231,12 +240,17 @@ void * simp_alloc(struct simp * simp)
 
 	if(!hdr) 
 		goto get_free_hdr;
+#ifdef C_DEC
+	if(!--hdr->free)
+		goto do_move;
+#else
 	{       /* assist compiler in used variable analysis */
 		register int free = hdr->free - 1;
 		if(!free)
 			goto do_move;
 		hdr->free = free;
 	}
+#endif
  resume:
 	{
 		register struct elem ** base;
@@ -294,8 +308,13 @@ void * simp_alloc(struct simp * simp)
 #else
 	global->nr_free--;
 #endif
+#ifndef C_DEC
  do_move:	/* This should not occur very often ... */
+#endif
 	hdr->free--;
+#ifdef C_DEC
+ do_move:
+#endif
 	remove_header(phdr, hdr);
  do_append:
 	phdr++;
