@@ -190,10 +190,6 @@ void mem_init(unsigned long start_mem, unsigned long end_mem)
 	for(addr = start_mem; addr < end_mem; addr += PAGE_SIZE)
 			mem_map[MAP_NR(addr)] = 0;
 
-#ifdef CONFIG_SCSI
-	scsi_mem_init(high_memory);
-#endif
-
 	for (addr = PAGE_OFFSET; addr < end_mem; addr += PAGE_SIZE) {
 		if(mem_map[MAP_NR(addr)]) {
 			if (addr < (unsigned long) &etext)
@@ -206,7 +202,7 @@ void mem_init(unsigned long start_mem, unsigned long end_mem)
 		}
 		mem_map[MAP_NR(addr)] = 1;
 #if 0
-		printk("mem_init: freeing %08lx ", addr);
+		printk("freeing %08lx ", addr);
 #endif
 		free_page(addr);
 	}
