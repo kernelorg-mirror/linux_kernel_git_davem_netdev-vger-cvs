@@ -37,6 +37,8 @@ int mvme16x_scsi_detect(Scsi_Host_Template *tpnt)
     int clock;
     long long options;
 
+    if (!MACH_IS_MVME16x)
+		return 0;
     if (mvme16x_config & MVME16x_CONFIG_NO_SCSICHIP) {
 	printk ("SCSI detection disabled, SCSI chip not present\n");
 	return 0;
