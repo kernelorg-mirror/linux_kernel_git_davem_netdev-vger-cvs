@@ -52,9 +52,9 @@ else
   endif
 endif
 
-ifndef CONFIG_SUN_KEYBOARD
 ifndef CONFIG_DECSTATION
 ifndef CONFIG_BAGET_MIPS
+ifndef CONFIG_SUN_KEYBOARD
 ifdef CONFIG_VT
 LX_OBJS += keyboard.o
 endif
