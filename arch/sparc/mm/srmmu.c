@@ -1,4 +1,4 @@
-/* $Id: srmmu.c,v 1.214 2000-06-22 01:28:44 anton Exp $
+/* $Id: srmmu.c,v 1.215 2000-06-30 13:25:28 anton Exp $
  * srmmu.c:  SRMMU specific routines for memory management.
  *
  * Copyright (C) 1995 David S. Miller  (davem@caip.rutgers.edu)
@@ -1127,8 +1127,6 @@ void __init srmmu_inherit_prom_mappings(unsigned long start,unsigned long end)
 	}
 }
 
-static unsigned long end_of_phys_memory __initdata = 0;
-
 #define KERNEL_PTE(page_shifted) ((page_shifted)|SRMMU_CACHE|SRMMU_PRIV|SRMMU_VALID)
 
 /* Create a third-level SRMMU 16MB page mapping. */
@@ -1268,7 +1266,7 @@ static int srmmu_mmu_info(char *buf)
 	return sprintf(buf, 
 		"MMU type\t: %s\n"
 		"contexts\t: %d\n"
-		"nocache total\t: %d\n"
+		"nocache total\t: %ld\n"
 		"nocache used\t: %d\n"
 		, srmmu_name,
 		num_contexts,
