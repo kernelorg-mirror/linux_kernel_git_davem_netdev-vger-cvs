@@ -1,5 +1,5 @@
 /*
- * $Id: ppc_htab.c,v 1.21 1998/05/13 22:34:55 cort Exp $
+ * $Id: ppc_htab.c,v 1.22 1998/08/20 06:04:14 cort Exp $
  *
  * PowerPC hash table management proc entry.  Will show information
  * about the current hash table and will allow changes to it.
@@ -577,6 +577,8 @@ int proc_dol2crvec(ctl_table *table, int write, struct file *filp,
 			p += sprintf(p, "%08x: ", val);
 			p += sprintf(p, " %s",
 				     (val&0x80000000)?"enabled":"disabled");
+			p += sprintf(p,",%sparity",(val&0x40000000)?"":"no ");
+			
 			switch( (val >> 28) & 0x3 )
 			{
 			case 1: p += sprintf(p,",256Kb");
@@ -588,6 +590,7 @@ int proc_dol2crvec(ctl_table *table, int write, struct file *filp,
 			default: p += sprintf(p,",unknown size");
 				break;
 			}
+
 			
 			switch( (val >> 25) & 0x7 )
 			{
@@ -619,6 +622,12 @@ int proc_dol2crvec(ctl_table *table, int write, struct file *filp,
 			case 3: p += sprintf(p,",pipelined late-write SRAM");
 				break;
 			}
+			
+			p += sprintf(p,"%s",(val>>22)?"":",data only");
+			p += sprintf(p,"%s",(val>>20)?",ZZ enabled":"");
+			p += sprintf(p,",%s",(val>>19)?"write-through":"copy-back");
+			p += sprintf(p,",%sns hold",(val>>16)?"1.0":"0.5");
+			
 			p += sprintf(p,"\n");
 			
 			len = strlen(buf);
