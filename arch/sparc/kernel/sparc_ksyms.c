@@ -1,4 +1,4 @@
-/* $Id: sparc_ksyms.c,v 1.9 1996-07-18 07:25:55 ecd Exp $
+/* $Id: sparc_ksyms.c,v 1.10 1996-08-07 20:53:47 ecd Exp $
  * arch/sparc/kernel/ksyms.c: Sparc specific ksyms support.
  *
  * Copyright (C) 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -21,6 +21,7 @@
 #include <asm/svr4.h>
 #include <asm/head.h>
 #include <asm/smp.h>
+#include <asm/mostek.h>
 
 extern int active_ds; /* from process.c */
 
@@ -59,6 +60,7 @@ static struct symbol_table arch_symbol_table = {
 #endif
 
 	X(udelay),
+	X(mstk48t02_regs),
 #if CONFIG_SUN_AUXIO
 	X(auxio_register),
 #endif
