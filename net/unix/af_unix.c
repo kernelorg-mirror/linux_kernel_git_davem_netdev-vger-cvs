@@ -8,7 +8,7 @@
  *		as published by the Free Software Foundation; either version
  *		2 of the License, or (at your option) any later version.
  *
- * Version:	$Id: af_unix.c,v 1.125 2001-11-06 22:21:08 davem Exp $
+ * Version:	$Id: af_unix.c,v 1.126 2001-11-13 05:06:28 davem Exp $
  *
  * Fixes:
  *		Linus Torvalds	:	Assorted bug cures.
@@ -110,9 +110,6 @@
 #include <linux/smp_lock.h>
 
 #include <asm/checksum.h>
-
-/* Turn this off for now, it slows things down quite a bit... */
-/* #define UNIX_PAGED_SKBS */
 
 int sysctl_unix_max_dgram_qlen = 10;
 
@@ -1158,9 +1155,6 @@ static int unix_dgram_sendmsg(struct socket *sock, struct msghdr *msg, int len,
 	unsigned hash;
 	struct sk_buff *skb;
 	long timeo;
-#ifdef UNIX_PAGED_SKBS
-	int paged;
-#endif
 
 	err = -EOPNOTSUPP;
 	if (msg->msg_flags&MSG_OOB)
@@ -1184,65 +1178,19 @@ static int unix_dgram_sendmsg(struct socket *sock, struct msghdr *msg, int len,
 		goto out;
 
 	err = -EMSGSIZE;
-	if ((unsigned)len > sk->sndbuf - 32 ||
-	    len > SKB_MAX_ALLOC)
+	if ((unsigned)len > sk->sndbuf - 32)
 		goto out;
 
-#ifdef UNIX_PAGED_SKBS
-	paged = 0;
-	if (len >= PAGE_SIZE) {
-		if (len <= (PAGE_SIZE * MAX_SKB_FRAGS))
-			paged = 1;
-	}
-
-	if (!paged) {
-		skb = sock_alloc_send_skb(sk, len, msg->msg_flags & MSG_DONTWAIT, &err);
-	} else {
-		skb = sock_alloc_send_pskb(sk, 0, len, msg->msg_flags & MSG_DONTWAIT, &err);
-	}
-#else /* !(UNIX_PAGED_SKBS) */
-	skb = sock_alloc_send_skb(sk, len, msg->msg_flags & MSG_DONTWAIT, &err);
-#endif /* UNIX_PAGED_SKBS */
-	if (skb == NULL)
+	skb = sock_alloc_send_skb(sk, len, msg->msg_flags&MSG_DONTWAIT, &err);
+	if (skb==NULL)
 		goto out;
 
 	memcpy(UNIXCREDS(skb), &scm->creds, sizeof(struct ucred));
 	if (scm->fp)
 		unix_attach_fds(scm, skb);
 
-#ifdef UNIX_PAGED_SKBS
-	if (!paged) {
-		err = memcpy_fromiovec(skb_put(skb,len), msg->msg_iov, len);
-	} else {
-		int offset, frag_ent;
-
-		offset = frag_ent = 0;
-		while (offset < len) {
-			skb_frag_t *frag = &skb_shinfo(skb)->frags[frag_ent];
-			u8 *vaddr;
-			int remains;
-
-			vaddr = kmap(frag->page);
-			remains = len - offset;
-			if (remains > PAGE_SIZE)
-				remains = PAGE_SIZE;
-			err = memcpy_fromiovecend(vaddr, msg->msg_iov,
-						  offset, remains);
-			kunmap(frag->page);
-
-			if (err)
-				break;
-
-			skb->len += remains;
-			skb->data_len += remains;
-
-			frag_ent++;
-			offset += PAGE_SIZE;
-		}
-	}
-#else /* !(UNIX_PAGED_SKBS) */
+	skb->h.raw = skb->data;
 	err = memcpy_fromiovec(skb_put(skb,len), msg->msg_iov, len);
-#endif /* UNIX_PAGED_SKBS */
 	if (err)
 		goto out_free;
 
@@ -1356,80 +1304,45 @@ static int unix_stream_sendmsg(struct socket *sock, struct msghdr *msg, int len,
 	if (sk->shutdown&SEND_SHUTDOWN)
 		goto pipe_err;
 
-	while (sent < len) {
-#ifdef UNIX_PAGED_SKBS
-		int paged;
-#endif
+	while(sent < len)
+	{
+		/*
+		 *	Optimisation for the fact that under 0.01% of X messages typically
+		 *	need breaking up.
+		 */
 
-		size = len - sent;
+		size=len-sent;
 
-#ifdef UNIX_PAGED_SKBS
-		if (size > (PAGE_SIZE * MAX_SKB_FRAGS))
-			size = (PAGE_SIZE * MAX_SKB_FRAGS);
-
-		paged = 0;
-		if (size >= PAGE_SIZE)
-			paged = 1;
-		 
-		if (!paged) {
-			skb = sock_alloc_send_skb(sk, size,
-						  (msg->msg_flags & MSG_DONTWAIT),
-						  &err);
-		} else {
-			skb = sock_alloc_send_pskb(sk, 0, size,
-						   (msg->msg_flags & MSG_DONTWAIT),
-						   &err);
-		}
-#else /* !(UNIX_PAGED_SKBS) */
+		/* Keep two messages in the pipe so it schedules better */
 		if (size > sk->sndbuf/2 - 64)
 			size = sk->sndbuf/2 - 64;
+
 		if (size > SKB_MAX_ALLOC)
 			size = SKB_MAX_ALLOC;
-		skb = sock_alloc_send_skb(sk, size,
-					  (msg->msg_flags & MSG_DONTWAIT),
-					  &err);
-#endif /* UNIX_PAGED_SKBS */
-		if (skb == NULL)
+			
+		/*
+		 *	Grab a buffer
+		 */
+		 
+		skb=sock_alloc_send_skb(sk,size,msg->msg_flags&MSG_DONTWAIT, &err);
+
+		if (skb==NULL)
 			goto out_err;
+
+		/*
+		 *	If you pass two values to the sock_alloc_send_skb
+		 *	it tries to grab the large buffer with GFP_NOFS
+		 *	(which can fail easily), and if it fails grab the
+		 *	fallback size buffer which is under a page and will
+		 *	succeed. [Alan]
+		 */
+		size = min_t(int, size, skb_tailroom(skb));
 
 		memcpy(UNIXCREDS(skb), &scm->creds, sizeof(struct ucred));
 		if (scm->fp)
 			unix_attach_fds(scm, skb);
 
-#ifdef UNIX_PAGED_SKBS
-		if (!paged) {
-			err = memcpy_fromiovec(skb_put(skb, size), msg->msg_iov, size);
-		} else {
-			int offset, frag_ent;
-
-			offset = frag_ent = 0;
-			while (offset < size) {
-				skb_frag_t *frag = &skb_shinfo(skb)->frags[frag_ent];
-				u8 *vaddr;
-				int remains;
-
-				vaddr = kmap(frag->page);
-				remains = size - offset;
-				if (remains > PAGE_SIZE)
-					remains = PAGE_SIZE;
-				err = memcpy_fromiovecend(vaddr, msg->msg_iov,
-							  sent + offset, remains);
-				kunmap(frag->page);
-
-				if (err)
-					break;
-
-				skb->len += remains;
-				skb->data_len += remains;
-
-				frag_ent++;
-				offset += PAGE_SIZE;
-			}
-		}
-#else /* !(UNIX_PAGED_SKBS) */
-		err = memcpy_fromiovec(skb_put(skb, size), msg->msg_iov, size);
-#endif /* UNIX_PAGED_SKBS */
-		if (err) {
+		if ((err = memcpy_fromiovec(skb_put(skb,size), msg->msg_iov, size)) != 0) {
 			kfree_skb(skb);
 			goto out_err;
 		}
@@ -1656,7 +1569,7 @@ static int unix_stream_recvmsg(struct socket *sock, struct msghdr *msg, int size
 		}
 
 		chunk = min_t(unsigned int, skb->len, size);
-		if (skb_copy_datagram_iovec(skb, 0, msg->msg_iov, chunk)) {
+		if (memcpy_toiovec(msg->msg_iov, skb->data, chunk)) {
 			skb_queue_head(&sk->receive_queue, skb);
 			if (copied == 0)
 				copied = -EFAULT;
@@ -1668,7 +1581,7 @@ static int unix_stream_recvmsg(struct socket *sock, struct msghdr *msg, int size
 		/* Mark read part of skb as used */
 		if (!(flags & MSG_PEEK))
 		{
-			pskb_pull(skb, chunk);
+			skb_pull(skb, chunk);
 
 			if (UNIXCB(skb).fp)
 				unix_detach_fds(scm, skb);
