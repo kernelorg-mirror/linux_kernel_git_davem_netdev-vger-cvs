@@ -1,5 +1,5 @@
 /*
- *  $Id: build.c,v 1.5 1997/05/19 12:29:58 mj Exp $
+ *  $Id: build.c,v 1.6 1998/02/23 02:47:10 davem Exp $
  *
  *  Copyright (C) 1991, 1992  Linus Torvalds
  *  Copyright (C) 1997 Martin Mares
@@ -62,7 +62,7 @@ void die(const char * str, ...)
 
 #define MINIX_HEADER_LEN 32
 
-int minix_open(const char *name)
+void minix_open(const char *name)
 {
 	static byte hdr[] = { 0x01, 0x03, 0x10, 0x04, 0x20, 0x00, 0x00, 0x00 };
 	static u32 *lb = (u32 *) buf;
