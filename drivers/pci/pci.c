@@ -1,5 +1,5 @@
 /*
- * $Id: pci.c,v 1.45 1997/09/17 06:39:30 paulus Exp $
+ * $Id: pci.c,v 1.46 1997/09/20 19:59:11 mj Exp $
  *
  * PCI services that are built on top of the BIOS32 service.
  *
@@ -505,10 +505,10 @@ const char *pci_strvendor(unsigned int vendor)
 	      case PCI_VENDOR_ID_WINBOND2:	return "Winbond";
 	      case PCI_VENDOR_ID_MOTOROLA:	return "Motorola";
 	      case PCI_VENDOR_ID_PROMISE:	return "Promise Technology";
-	      case PCI_VENDOR_ID_APPLE:		return "Apple";
 	      case PCI_VENDOR_ID_N9:		return "Number Nine";
 	      case PCI_VENDOR_ID_UMC:		return "UMC";
 	      case PCI_VENDOR_ID_X:		return "X TECHNOLOGY";
+	      case PCI_VENDOR_ID_APPLE:		return "Apple";
 	      case PCI_VENDOR_ID_NEXGEN:	return "Nexgen";
 	      case PCI_VENDOR_ID_QLOGIC:	return "Q Logic";
 	      case PCI_VENDOR_ID_LEADTEK:	return "Leadtek Research";
