@@ -1,4 +1,4 @@
-/* $Id: entry.S,v 1.99 1999-01-11 13:45:32 davem Exp $
+/* $Id: entry.S,v 1.100 1999-01-14 05:02:03 davem Exp $
  * arch/sparc64/kernel/entry.S:  Sparc64 trap low-level entry points.
  *
  * Copyright (C) 1995,1997 David S. Miller (davem@caip.rutgers.edu)
@@ -718,22 +718,15 @@ sys_ptrace:	add		%sp, STACK_BIAS + REGWIN_SZ, %o0
 	.align	32
 sys_vfork:	/* vfork() must be done specially... */
 		flushw
-		mov		%o7, %l5
-		mov		SIGCHLD | 0x100, %o0	/* 0x100 == CLONE_VM */
-		mov		%fp, %o1
-		call		do_fork
-		 add		%sp, STACK_BIAS + REGWIN_SZ, %o2
-		subcc		%o0, 0, %l6
-		ble,pn		%icc, 1f
-		 add		%g6, AOFF_task_vfork_sleep, %o0
-		call		sleep_on
-		 nop
-1:		jmpl		%l5 + 0x8, %g0
-		 mov		%l6, %o0
+		sethi		%hi(do_vfork), %o1
+		jmpl		%o1 + %lo(do_vfork), %g0
+		 add		%sp, STACK_BIAS + REGWIN_SZ, %o0
 sys_fork:	mov		SIGCHLD, %o0
 		clr		%o1
 sys_clone:	flushw
+		sethi		%hi(0x4000), %l2		! == CLONE_VFORK
 		mov		%o7, %l5
+		andn		%o0, %l2, %o0
 		add		%sp, STACK_BIAS + REGWIN_SZ, %o2
 		movrz		%o1, %fp, %o1
 		call		do_fork

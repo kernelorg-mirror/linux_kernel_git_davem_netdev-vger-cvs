@@ -1,4 +1,4 @@
-/*  $Id: init.c,v 1.121 1999-01-08 03:09:59 davem Exp $
+/*  $Id: init.c,v 1.122 1999-01-14 05:02:09 davem Exp $
  *  arch/sparc64/mm/init.c
  *
  *  Copyright (C) 1996-1999 David S. Miller (davem@caip.rutgers.edu)
@@ -142,7 +142,7 @@ void show_mem(void)
 	printk("%d reserved pages\n",reserved);
 	printk("%d pages shared\n",shared);
 	printk("%d pages swap cached\n",cached);
-	printk("%ld pages in page table cache\n",pgtable_cache_size);
+	printk("%d pages in page table cache\n",pgtable_cache_size);
 #ifndef __SMP__
 	printk("%ld entries in page dir cache\n",pgd_cache_size);
 #endif	
@@ -1432,7 +1432,7 @@ void si_meminfo(struct sysinfo *val)
 
 	val->totalram = 0;
 	val->sharedram = 0;
-	val->freeram = nr_free_pages << PAGE_SHIFT;
+	val->freeram = ((unsigned long)nr_free_pages) << PAGE_SHIFT;
 	val->bufferram = buffermem;
 	for (page = mem_map, end = mem_map + max_mapnr;
 	     page < end; page++) {

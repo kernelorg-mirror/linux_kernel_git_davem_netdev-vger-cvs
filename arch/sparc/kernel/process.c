@@ -1,4 +1,4 @@
-/*  $Id: process.c,v 1.128 1999-01-02 16:45:40 davem Exp $
+/*  $Id: process.c,v 1.129 1999-01-14 05:02:01 davem Exp $
  *  linux/arch/sparc/kernel/process.c
  *
  *  Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -632,6 +632,20 @@ int dump_fpu (struct pt_regs * regs, elf_fpregset_t * fpregs)
 	memset(&fpregs->pr_q[fpregs->pr_qcnt], 0,
 	       sizeof(struct fpq) * (32 - fpregs->pr_qcnt));
 	return 1;
+}
+
+asmlinkage int do_vfork(struct pt_regs *regs)
+{
+	struct semaphore sem = MUTEX_LOCKED;
+	int ret;
+
+	current->vfork_sem = &sem;
+	ret = do_fork(SIGCHLD | CLONE_VM | CLONE_VFORK,
+		      regs->u_regs[UREG_FP], regs);
+	if(ret > 0)
+		down(&sem);
+
+	return ret;
 }
 
 /*
