@@ -72,7 +72,7 @@ void do_page_fault(struct pt_regs *regs, unsigned long address,
 	       (regs->trap == 0x400)?"instr":"data"
 	       );*/
 	       
-#if defined(CONFIG_XMON) || defined(CONFIG_KGDB
+#if defined(CONFIG_XMON) || defined(CONFIG_KGDB)
 	if (debugger_fault_handler && regs->trap == 0x300) {
 		debugger_fault_handler(regs);
 		return;
