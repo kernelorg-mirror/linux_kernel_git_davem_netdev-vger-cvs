@@ -61,7 +61,6 @@ extern __inline__ unsigned int change_bit(unsigned int nr, void *vaddr)
 	int retval;
 	unsigned long *addr = vaddr;
 	unsigned long mask, flags;
-	unsigned long flags;
 
 	addr += nr>>5;
 	mask = 1 << (nr&31);
