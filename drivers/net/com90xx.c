@@ -1,4 +1,4 @@
-/*	$Id$
+/*	$Id: com90xx.c,v 1.2 1997/09/05 08:57:48 mj Exp $
 
 	Derived from the original arcnet.c,
 	Written 1994-1996 by Avery Pennarun,
@@ -639,6 +639,7 @@ __initfunc(static int arc90xx_found(struct device *dev,int ioaddr,int airq, u_lo
    * COM90xx drivers to the device chain, so they get probed later.
    */
 
+#ifndef MODULE
   while (!com90xx_explicit && more--)
     {
       if (arcnet_num_devs < MAX_ARCNET_DEVS)
@@ -657,6 +658,7 @@ __initfunc(static int arc90xx_found(struct device *dev,int ioaddr,int airq, u_lo
       arcnet_makename(dev->name);
       dev->init=arc90xx_probe;
     }
+#endif
 
   return 0;
 }
