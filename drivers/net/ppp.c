@@ -1805,7 +1805,7 @@ ppp_tty_read (struct tty_struct *tty, struct file *file, __u8 * buf, size_t nr)
 		if (ppp->flags & SC_DEBUG)
 			printk (KERN_DEBUG
 				"ppp: read of %lu bytes too small for %ld "
-				"frame\n", nr, len + 2);
+				"frame\n", (unsigned long) nr, (long) len + 2);
 		ppp->stats.ppp_ierrors++;
 		error = -EOVERFLOW;
 		goto out;
@@ -2087,7 +2087,7 @@ ppp_tty_write (struct tty_struct *tty, struct file *file, const __u8 * data,
 		if (ppp->flags & SC_DEBUG)
 			printk (KERN_WARNING
 				"ppp_tty_write: truncating user packet "
-				"from %lu to mtu %d\n", count,
+				"from %lu to mtu %d\n", (unsigned long) count,
 				PPP_MTU + PPP_HDRLEN);
 		count = PPP_MTU + PPP_HDRLEN;
 	}
