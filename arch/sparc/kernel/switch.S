@@ -57,7 +57,7 @@ C_LABEL(sparc_switch_to):
 	ld	[%sw_ntask + THREAD_CONTEXT], %sw_ctx
 	tst	%sw_ctx
 	bneg	1f			! this must be swapper
-	nop
+	 nop
 
 C_LABEL(mmu_switch_lowlevel):
 	sethi	%hi(AC_CONTEXT), %sw_tmp	! else set new context
@@ -67,4 +67,4 @@ C_LABEL(mmu_switch_lowlevel):
 	WRITE_PAUSE
 
 	retl
-	nop
+	 nop
