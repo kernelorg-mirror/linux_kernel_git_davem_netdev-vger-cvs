@@ -1,5 +1,5 @@
 /*
- * $Id: idle.c,v 1.41 1998/06/10 15:23:02 cort Exp $
+ * $Id: idle.c,v 1.42 1998/06/12 03:23:51 cort Exp $
  *
  * Idle daemon for PowerPC.  Idle daemon will handle any action
  * that needs to be taken when the system becomes idle.
@@ -243,7 +243,6 @@ void zero_paged(void)
 		 * Make the page no cache so we don't blow our cache with 0's
 		 * We should just turn off the cache instead. -- Cort
 		 */
-#if 0		
 		pte = find_pte(init_task.mm, pageptr);
 		if ( !pte )
 		{
@@ -253,9 +252,6 @@ void zero_paged(void)
 		
 		pte_uncache(*pte);
 		flush_tlb_page(find_vma(init_task.mm,pageptr),pageptr);
-#else
-		lock_dcache(1);
-#endif		
 		/*
 		 * Important here to not take time away from real processes.
 		 */
@@ -278,12 +274,9 @@ void zero_paged(void)
 		 * -- Cort
 		 */
 		/* turn cache on for this page */
-#if 0		
+
 		pte_cache(*pte);
 		flush_tlb_page(find_vma(init_task.mm,pageptr),pageptr);
-#else
-		unlock_dcache();
-#endif
 		/* atomically add this page to the list */
 		asm (	"101:lwarx  %0,0,%1\n"  /* reserve zero_cache */
 			"    stw    %0,0(%2)\n" /* update *pageptr */
