@@ -1,4 +1,4 @@
-/* $Id: sungem.c,v 1.35 2001-11-29 03:57:33 davem Exp $
+/* $Id: sungem.c,v 1.36 2001-11-29 04:04:51 davem Exp $
  * sungem.c: Sun GEM ethernet driver.
  *
  * Copyright (C) 2000, 2001 David S. Miller (davem@redhat.com)
@@ -33,7 +33,6 @@
 #include <linux/skbuff.h>
 #include <linux/mii.h>
 #include <linux/ethtool.h>
-#include <linux/irq.h>
 
 #include <asm/system.h>
 #include <asm/bitops.h>
