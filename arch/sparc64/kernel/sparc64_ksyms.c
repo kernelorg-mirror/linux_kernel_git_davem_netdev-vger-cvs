@@ -1,4 +1,4 @@
-/* $Id: sparc64_ksyms.c,v 1.49 1998-10-28 08:11:28 jj Exp $
+/* $Id: sparc64_ksyms.c,v 1.50 1998-12-01 16:00:35 jj Exp $
  * arch/sparc64/kernel/sparc64_ksyms.c: Sparc64 specific ksyms support.
  *
  * Copyright (C) 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -171,6 +171,7 @@ EXPORT_SYMBOL(sparc_dvma_malloc);
 EXPORT_SYMBOL(mmu_release_scsi_one);
 EXPORT_SYMBOL(mmu_release_scsi_sgl);
 #if CONFIG_SBUS
+EXPORT_SYMBOL(mmu_set_sbus64);
 EXPORT_SYMBOL(SBus_chain);
 EXPORT_SYMBOL(dma_chain);
 #endif
