@@ -17,10 +17,15 @@
 
 #define DEBUG_ALLOC 0
 
-#if DEBUG_ALLOC
-# define DBGA(args)	printk args
+#if DEBUG_ALLOC > 0
+# define DBGA(args...)		printk(KERN_DEBUG ##args)
 #else
-# define DBGA(args)
+# define DBGA(args...)
+#endif
+#if DEBUG_ALLOC > 1
+# define DBGA2(args...)		printk(KERN_DEBUG ##args)
+#else
+# define DBGA2(args...)
 #endif
 
 
@@ -136,16 +141,18 @@ pci_map_single(struct pci_dev *pdev, void *cpu_addr, long size)
 	    && paddr + size <= __direct_map_size) {
 		ret = paddr + __direct_map_base;
 
-		DBGA(("pci_map_single: [%p,%lx] -> direct %x from %p\n",
-		      cpu_addr, size, ret, __builtin_return_address(0)));
+		DBGA2("pci_map_single: [%p,%lx] -> direct %x from %p\n",
+		      cpu_addr, size, ret, __builtin_return_address(0));
 
 		return ret;
 	}
 
 	/* If the machine doesn't define a pci_tbi routine, we have to
 	   assume it doesn't support sg mapping.  */
-	if (! alpha_mv.mv_pci_tbi)
-	  return 0;
+	if (! alpha_mv.mv_pci_tbi) {
+		printk(KERN_INFO "pci_map_single failed: no hw sg\n");
+		return 0;
+	}
 		
 	arena = hose->sg_pci;
 	if (!arena || arena->dma_base + arena->size > max_dma)
@@ -153,9 +160,12 @@ pci_map_single(struct pci_dev *pdev, void *cpu_addr, long size)
 
 	npages = calc_npages((paddr & ~PAGE_MASK) + size);
 	dma_ofs = iommu_arena_alloc(arena, npages);
-	if (dma_ofs < 0)
+	if (dma_ofs < 0) {
+		printk(KERN_INFO "pci_map_single failed: "
+		       "could not allocate dma page tables\n");
 		return 0;
-		
+	}
+
 	paddr &= PAGE_MASK;
 	for (i = 0; i < npages; ++i, paddr += PAGE_SIZE)
 		arena->ptes[i + dma_ofs] = mk_iommu_pte(paddr);
@@ -167,8 +177,8 @@ pci_map_single(struct pci_dev *pdev, void *cpu_addr, long size)
 	   we've just modified were not in the iommu tlb.  */
 	alpha_mv.mv_pci_tbi(hose, ret, ret + size - 1);
 
-	DBGA(("pci_map_single: [%p,%lx] np %ld -> sg %x from %p\n",
-	      cpu_addr, size, npages, ret, __builtin_return_address(0)));
+	DBGA("pci_map_single: [%p,%lx] np %ld -> sg %x from %p\n",
+	     cpu_addr, size, npages, ret, __builtin_return_address(0));
 
 	return ret;
 }
@@ -192,8 +202,8 @@ pci_unmap_single(struct pci_dev *pdev, dma_addr_t dma_addr, long size)
 	    && dma_addr < __direct_map_base + __direct_map_size) {
 		/* Nothing to do.  */
 
-		DBGA(("pci_unmap_single: direct [%x,%lx] from %p\n",
-		      dma_addr, size, __builtin_return_address(0)));
+		DBGA2("pci_unmap_single: direct [%x,%lx] from %p\n",
+		      dma_addr, size, __builtin_return_address(0));
 
 		return;
 	}
@@ -215,8 +225,8 @@ pci_unmap_single(struct pci_dev *pdev, dma_addr_t dma_addr, long size)
 	iommu_arena_free(arena, dma_ofs, npages);
 	alpha_mv.mv_pci_tbi(hose, dma_addr, dma_addr + size - 1);
 
-	DBGA(("pci_unmap_single: sg [%x,%lx] np %ld from %p\n",
-	      dma_addr, size, npages, __builtin_return_address(0)));
+	DBGA2("pci_unmap_single: sg [%x,%lx] np %ld from %p\n",
+	      dma_addr, size, npages, __builtin_return_address(0));
 }
 
 
@@ -232,7 +242,8 @@ pci_alloc_consistent(struct pci_dev *pdev, long size, dma_addr_t *dma_addrp)
 
 	cpu_addr = kmalloc(size, GFP_ATOMIC);
 	if (! cpu_addr) {
-		printk("dma_alloc_consistent: kmalloc failed from %p\n",
+		printk(KERN_INFO "dma_alloc_consistent: "
+		       "kmalloc failed from %p\n",
 			__builtin_return_address(0));
 		/* ??? Really atomic allocation?  Otherwise we could play
 		   with vmalloc and sg if we can't find contiguous memory.  */
@@ -246,8 +257,8 @@ pci_alloc_consistent(struct pci_dev *pdev, long size, dma_addr_t *dma_addrp)
 		return NULL;
 	}
 		
-	DBGA(("dma_alloc_consistent: %lx -> [%p,%x] from %p\n",
-	      size, cpu_addr, *dma_addrp, __builtin_return_address(0)));
+	DBGA2("dma_alloc_consistent: %lx -> [%p,%x] from %p\n",
+	      size, cpu_addr, *dma_addrp, __builtin_return_address(0));
 
 	return cpu_addr;
 }
@@ -266,92 +277,114 @@ pci_free_consistent(struct pci_dev *pdev, long size, void *cpu_addr,
 	pci_unmap_single(pdev, dma_addr, size);
 	kfree_s(cpu_addr, size);
 
-	DBGA(("dma_free_consistent: [%x,%lx] from %p\n",
-	      dma_addr, size, __builtin_return_address(0)));
+	DBGA2("dma_free_consistent: [%x,%lx] from %p\n",
+	      dma_addr, size, __builtin_return_address(0));
 }
 
 
-/* Map a set of buffers described by scatterlist in streaming mode for
-   PCI DMA.  This is the scather-gather version of the above
-   pci_map_single interface.  Here the scatter gather list elements
-   are each tagged with the appropriate PCI dma address and length.
-   They are obtained via sg_dma_{address,length}(SG).  */
+/* Classify the elements of the scatterlist.  Write dma_address
+   of each element with:
+	0   : Not mergable.
+	1   : Followers all physically adjacent.
+	[23]: Followers all virtually adjacent.
+	-1  : Not leader.
+   Write dma_length of each leader with the combined lengths of
+   the mergable followers.  */
 
-static inline unsigned long
-sg_prepare(struct scatterlist *sg_orig, int nents, int *pdma_nents)
+static inline void
+sg_classify(struct scatterlist *sg, struct scatterlist *end)
 {
-	struct scatterlist *sg, *dma_sg;
-	long next_vaddr;
-	dma_addr_t dent_addr, dent_len;
+	unsigned long next_vaddr;
+	struct scatterlist *leader;
 
-	sg = dma_sg = sg_orig;
+	leader = sg;
+	leader->dma_address = 0;
+	leader->dma_length = leader->length;
+	next_vaddr = (unsigned long)leader->address + leader->length;
 
-	next_vaddr = (unsigned long)sg->address + sg->length;	
-	dent_addr = (unsigned long)sg->address & ~PAGE_MASK;
-	dent_len = sg->length;
-
-	for (sg++; --nents >= 0; ++sg) {
-		unsigned long addr;
+	for (++sg; sg < end; ++sg) {
+		unsigned long addr, len;
 		addr = (unsigned long) sg->address;
+		len = sg->length;
 
-		/* For the purposes of DMA, we can combine if the
-		   two addresses are virtually contiguous, or if they
-		   both are on a page boundary.  */
-		if (! (next_vaddr == addr
-		       || ((next_vaddr | addr) & ~PAGE_MASK) == 0)) {
-			/* Can't combine.  */
-			dma_sg->dma_address = dent_addr;
-			dma_sg->dma_length = dent_len;
-			dma_sg++;
-
-			/* Round up the displacement to the next page.  */
-			dent_addr = (dent_addr + dent_len + PAGE_SIZE - 1);
-			dent_addr &= PAGE_MASK;
-			dent_len = 0;
+		if (next_vaddr == addr) {
+			sg->dma_address = -1;
+			leader->dma_address |= 1;
+			leader->dma_length += len;
+		} else if (((next_vaddr | addr) & ~PAGE_MASK) == 0) {
+			sg->dma_address = -1;
+			leader->dma_address |= 2;
+			leader->dma_length += len;
+		} else {
+			leader = sg;
+			leader->dma_address = 0;
+			leader->dma_length = len;
 		}
-		dent_len += sg->length;
-		next_vaddr = addr + sg->length;
+
+		next_vaddr = addr + len;
 	}
-	dma_sg->dma_address = dent_addr;
-	dma_sg->dma_length = dent_len;
-	dma_sg++;
-
-	*pdma_nents = dma_sg - sg_orig;
-
-	return (dent_addr + dent_len + PAGE_SIZE - 1) >> PAGE_SHIFT;
 }
 
-static inline unsigned long *
-sg_fill_span(unsigned long *pte, unsigned long start, unsigned long end)
+/* Given a scatterlist leader, choose an allocation method and fill
+   in the blanks.  */
+
+static inline int
+sg_fill(struct scatterlist *leader, struct scatterlist *end,
+	struct scatterlist *out, struct pci_iommu_arena *arena,
+	dma_addr_t max_dma)
 {
-	while (start < end) {
-		*pte++ = mk_iommu_pte(start);
-		start += PAGE_SIZE;
+	unsigned long paddr = virt_to_phys(leader->address);
+	unsigned long size = leader->dma_length;
+	struct scatterlist *sg;
+	unsigned long *ptes;
+	long npages, dma_ofs, i;
+
+	/* If everything is physically contiguous, and the addresses
+	   fall into the direct-map window, use it.  */
+	if (leader->dma_address < 2
+	    && paddr + size + __direct_map_base - 1 <= max_dma
+	    && paddr + size <= __direct_map_size) {
+		out->dma_address = paddr + __direct_map_base;
+		out->dma_length = size;
+
+		DBGA2("sg_fill: [%p,%lx] -> direct %x\n",
+		      leader->address, size, out->dma_address);
+
+		return 0;
 	}
 
-	return pte;
-}
+	/* Otherwise, we'll use the iommu to make the pages virtually
+	   contiguous.  */
 
-static inline unsigned long *
-sg_fill(unsigned long *pte, struct scatterlist *sg, int nents)
-{
-	unsigned long paddr, next_paddr;
+	paddr &= ~PAGE_MASK;
+	npages = calc_npages(paddr + size);
+	dma_ofs = iommu_arena_alloc(arena, npages);
+	if (dma_ofs < 0)
+		return -1;
 
-	paddr = virt_to_phys(sg->address);
-	next_paddr = paddr + sg->length;
-	paddr &= PAGE_MASK;
+	out->dma_address = arena->dma_base + dma_ofs*PAGE_SIZE + paddr;
+	out->dma_length = size;
 
-	for (++sg; --nents >= 0; ++sg) {
-		unsigned long addr = virt_to_phys(sg->address);
+	DBGA("sg_fill: [%p,%lx] -> sg %x\n",
+	     leader->address, size, out->dma_address);
 
-		if (next_paddr != addr) {
-			pte = sg_fill_span(pte, paddr, next_paddr);
-			paddr = addr & PAGE_MASK;
-		}
-		next_paddr = addr + sg->length;
-	}
+	ptes = &arena->ptes[dma_ofs];
+	sg = leader;
+	do {
+		paddr = virt_to_phys(sg->address);
+		npages = calc_npages((paddr & ~PAGE_MASK) + sg->length);
 
-	return sg_fill_span(pte, paddr, next_paddr);
+		DBGA("        (%ld) [%p,%x]\n",
+		      sg - leader, sg->address, sg->length);
+
+		paddr &= PAGE_MASK;
+		for (i = 0; i < npages; ++i, paddr += PAGE_SIZE)
+			*ptes++ = mk_iommu_pte(paddr);
+
+		++sg;
+	} while (sg < end && sg->dma_address == -1);
+
+	return 1;
 }
 
 /* TODO: Only use the iommu when it helps.  Non-mergable scatterlist
@@ -360,17 +393,17 @@ sg_fill(unsigned long *pte, struct scatterlist *sg, int nents)
 int
 pci_map_sg(struct pci_dev *pdev, struct scatterlist *sg, int nents)
 {
+	struct scatterlist *start, *end, *out;
 	struct pci_controler *hose;
 	struct pci_iommu_arena *arena;
-	dma_addr_t max_dma, dma_addr;
-	long npages, dma_ofs, i;
-	unsigned long *end_pte;
-	int dma_nents;
+	dma_addr_t max_dma, fstart, fend;
 
+	/* If pci_tbi is not available, we must not be able to control
+	   an iommu.  Direct map everything, no merging.  */
 	if (! alpha_mv.mv_pci_tbi) {
-		for (i = 0; i < nents; ++i) {
-			sg[i].dma_address = virt_to_bus(sg[i].address);
-			sg[i].dma_length = sg[i].length;
+		for (end = sg + nents; sg < end; ++sg) {
+			sg->dma_address = virt_to_bus(sg->address);
+			sg->dma_length = sg->length;
 		}
 		return nents;
 	}
@@ -383,45 +416,62 @@ pci_map_sg(struct pci_dev *pdev, struct scatterlist *sg, int nents)
 		return sg->dma_address != 0;
 	}
 
-	/* First, find out how many iommu page table entries we'll 
-	   consume.  Also set up zero-biased offsets into the dma
-	   region we'll be allocating.  */
-
-	npages = sg_prepare(sg, nents, &dma_nents);
-
-	/* Second, allocate the iommu ptes.  */
-
 	hose = pdev ? pdev->sysdata : pci_isa_hose;
 	max_dma = pdev ? pdev->dma_mask : 0x00ffffff;
-
 	arena = hose->sg_pci;
 	if (!arena || arena->dma_base + arena->size > max_dma)
 		arena = hose->sg_isa;
+	start = sg;
+	end = sg + nents;
+	fstart = -1;
+	fend = 0;
+	
+	/* First, prepare information about the entries.  */
+	sg_classify(sg, end);
 
-	dma_ofs = iommu_arena_alloc(arena, npages);
-	if (dma_ofs < 0)
-		return 0;
-	dma_addr = arena->dma_base + dma_ofs * PAGE_SIZE;
+	/* Second, iterate over the scatterlist leaders and allocate
+	   dma space as needed.  */
+	for (out = sg; sg < end; ++sg) {
+		int ret;
 
-	/* Third, normalize the sg dma addresses.  */
+		if (sg->dma_address == -1)
+			continue;
 
-	for (i = 0; i < dma_nents; ++i)
-		sg[i].dma_address += dma_addr;
+		ret = sg_fill(sg, end, out, arena, max_dma);
+		if (ret < 0)
+			goto error;
+		else if (ret > 0) {
+			dma_addr_t ts, te;
 
-	/* Fourth, fill in the iommu ptes.  */
-
-	end_pte = sg_fill(arena->ptes + dma_ofs, sg, nents);
-	if (end_pte - (arena->ptes - dma_ofs) != npages)
-		BUG();
+			ts = out->dma_address;
+			te = ts + out->dma_length - 1;
+			if (fstart > ts)
+				fstart = ts;
+			if (fend < te)
+				fend = te;
+		}
+		out++;
+	}
 
 	/* ??? This shouldn't have been needed, since the entries
 	   we've just modified were not in the iommu tlb.  */
-	alpha_mv.mv_pci_tbi(hose, dma_addr, dma_addr + npages*PAGE_SIZE - 1);
+	if (fend)
+		alpha_mv.mv_pci_tbi(hose, fstart, fend);
 
-	DBGA(("pci_map_sg: ne %d np %ld -> [%x,%d]\n",
-	      nents, npages, dma_addr, dma_nents));
+	if (out - start == 0)
+		printk(KERN_INFO "pci_map_sg failed: no entries?\n");
 
-	return dma_nents;
+	return out - start;
+
+error:
+	printk(KERN_INFO "pci_map_sg failed: "
+	       "could not allocate dma page tables\n");
+
+	/* Some allocation failed while mapping the scatterlist
+	   entries.  Unmap them now.  */
+	if (out > start)
+		pci_unmap_sg(pdev, start, out - start);
+	return 0;
 }
 
 
@@ -432,17 +482,50 @@ pci_map_sg(struct pci_dev *pdev, struct scatterlist *sg, int nents)
 void
 pci_unmap_sg(struct pci_dev *pdev, struct scatterlist *sg, int nents)
 {
-	long size, i;
+	struct pci_controler *hose;
+	struct pci_iommu_arena *arena;
+	struct scatterlist *end;
+	dma_addr_t max_dma;
+	dma_addr_t fstart, fend;
 
 	if (! alpha_mv.mv_pci_tbi)
 		return;
 
-	for (i = size = 0; i < nents; ++i)
-		size += (sg[i].dma_length + PAGE_SIZE - 1) & PAGE_MASK;
+	hose = pdev ? pdev->sysdata : pci_isa_hose;
+	max_dma = pdev ? pdev->dma_mask : 0x00ffffff;
+	arena = hose->sg_pci;
+	if (!arena || arena->dma_base + arena->size > max_dma)
+		arena = hose->sg_isa;
+	fstart = -1;
+	fend = 0;
 
-	DBGA(("pci_unmap_sg: [%x,%d] np %ld\n",
-	      (dma_addr_t) (sg[0].dma_address & PAGE_MASK),
-	      nents, calc_npages(size)));
+	for (end = sg + nents; sg < end; ++sg) {
+		unsigned long addr, size;
 
-	pci_unmap_single(pdev, sg[0].dma_address, size);
+		addr = sg->dma_address;
+		size = sg->dma_length;
+
+		if (addr >= __direct_map_base
+		    && addr < __direct_map_base + __direct_map_size) {
+			/* Nothing to do.  */
+			DBGA2("pci_unmap_sg: direct [%lx,%lx]\n", addr, size);
+		} else {
+			long npages, ofs;
+			dma_addr_t tend;
+
+			npages = calc_npages((addr & ~PAGE_MASK) + size);
+			ofs = (addr - arena->dma_base) >> PAGE_SHIFT;
+			iommu_arena_free(arena, ofs, npages);
+
+			tend = addr + size - 1;
+			if (fstart > addr)
+				fstart = addr;
+			if (fend < tend)
+				fend = tend;
+
+			DBGA2("pci_unmap_sg: sg [%lx,%lx]\n", addr, size);
+		}
+	}
+	if (fend)
+		alpha_mv.mv_pci_tbi(hose, fstart, fend);
 }

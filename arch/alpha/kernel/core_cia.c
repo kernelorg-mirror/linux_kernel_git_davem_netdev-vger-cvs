@@ -481,7 +481,6 @@ cia_machine_check(unsigned long vector, unsigned long la_ptr,
 	mb();
 
 	expected = mcheck_expected(0);
-	process_mcheck_info(vector, la_ptr, regs, "CIA", expected);
 	if (!expected && vector == 0x660) {
 		struct el_common *com;
 		struct el_common_EV5_uncorrectable_mcheck *ev5;
@@ -492,9 +491,12 @@ cia_machine_check(unsigned long vector, unsigned long la_ptr,
 		cia = (void *)(la_ptr + com->sys_offset);
 
 		if (com->code == 0x202) {
-			printk(KERN_CRIT "CIA pci err0=%016lx "
-			       "err1=%016lx err2=%016lx\n",
-			       cia->pci_err0, cia->pci_err1, cia->pci_err2);
+			printk(KERN_CRIT "CIA PCI machine check: err0=%08x "
+			       "err1=%08x err2=%08x\n",
+			       (int) cia->pci_err0, (int) cia->pci_err1,
+			       (int) cia->pci_err2);
+			expected = 1;
 		}
 	}
+	process_mcheck_info(vector, la_ptr, regs, "CIA", expected);
 }

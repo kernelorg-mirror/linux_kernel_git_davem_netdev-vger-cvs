@@ -341,6 +341,28 @@ pyxis_broken_pci_tbi(struct pci_controler *hose,
 
 	__restore_flags(flags);
 }
+
+static void
+pyxis_enable_broken_tbi(struct pci_iommu_arena *arena)
+{
+	void *page;
+	unsigned long *ppte, ofs, pte;
+	long i, npages;
+
+	page = alloc_bootmem_pages(PAGE_SIZE);
+	pte = (virt_to_phys(page) >> (PAGE_SHIFT - 1)) | 1;
+	npages = (BROKEN_TBI_READS + 1) * 64*1024 / PAGE_SIZE;
+
+	ofs = iommu_arena_alloc(arena, npages);
+	ppte = arena->ptes + ofs;
+	for (i = 0; i < npages; ++i)
+		ppte[i] = pte;
+
+	broken_tbi_addr = pyxis_ioremap(arena->dma_base + ofs*PAGE_SIZE);
+	alpha_mv.mv_pci_tbi = pyxis_broken_pci_tbi;
+
+	printk("PYXIS: Enabling broken tbia workaround.\n");
+}
 
 void __init
 pyxis_init_arch(void)
@@ -424,26 +446,8 @@ pyxis_init_arch(void)
 
 	/* Pass 1 and 2 (ie revision <= 1) have a broken TBIA.  See the
 	   complete description next to pyxis_broken_pci_tbi for details.  */
-	if ((*(vuip)PYXIS_REV & 0xff) <= 1) {
-		void *page;
-		unsigned long *ppte, ofs, pte;
-		long i, npages;
-
-		page = alloc_bootmem_pages(PAGE_SIZE);
-		pte = (virt_to_phys(page) >> (PAGE_SHIFT - 1)) | 1;
-		npages = (BROKEN_TBI_READS + 1) * 64*1024 / PAGE_SIZE;
-		ofs = iommu_arena_alloc(hose->sg_pci, npages);
-		ppte = hose->sg_pci->ptes + ofs;
-
-		for (i = 0; i < npages; ++i)
-			ppte[i] = pte;
-
-		broken_tbi_addr
-		  = pyxis_ioremap(hose->sg_pci->dma_base + ofs*PAGE_SIZE);
-		alpha_mv.mv_pci_tbi = pyxis_broken_pci_tbi;
-
-		printk("PYXIS: Enabling broken tbia workaround.\n");
-	}
+	if ((*(vuip)PYXIS_REV & 0xff) <= 1)
+		pyxis_enable_broken_tbi(hose->sg_pci);
 
 	alpha_mv.mv_pci_tbi(hose, 0, -1);
 
@@ -493,6 +497,8 @@ void
 pyxis_machine_check(unsigned long vector, unsigned long la_ptr,
 		    struct pt_regs * regs)
 {
+	int expected;
+
 	/* Clear the error before reporting anything.  */
 	mb();
 	mb();  /* magic */
@@ -501,5 +507,23 @@ pyxis_machine_check(unsigned long vector, unsigned long la_ptr,
 	wrmces(0x7);
 	mb();
 
-	process_mcheck_info(vector, la_ptr, regs, "PYXIS", mcheck_expected(0));
+	expected = mcheck_expected(0);
+	if (!expected && vector == 0x660) {
+		struct el_common *com;
+		struct el_common_EV5_uncorrectable_mcheck *ev5;
+		struct el_PYXIS_sysdata_mcheck *pyxis;
+
+		com = (void *)la_ptr;
+		ev5 = (void *)(la_ptr + com->proc_offset);
+		pyxis = (void *)(la_ptr + com->sys_offset);
+
+		if (com->code == 0x202) {
+			printk(KERN_CRIT "PYXIS PCI machine check: err0=%08x "
+			       "err1=%08x err2=%08x\n",
+			       (int) pyxis->pci_err0, (int) pyxis->pci_err1,
+			       (int) pyxis->pci_err2);
+			expected = 1;
+		}
+	}
+	process_mcheck_info(vector, la_ptr, regs, "PYXIS", expected);
 }
