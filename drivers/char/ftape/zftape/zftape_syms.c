@@ -16,11 +16,11 @@
  the Free Software Foundation, 675 Mass Ave, Cambridge, MA 02139, USA.
 
  *
- * $Source: /vger/u4/cvs/linux/drivers/char/ftape/zftape/zftape_syms.c,v $
- * $Revision: 1.1 $
- * $Date: 1997/11/30 04:14:52 $
+ * $Source: /disk1/u4/cvs/linux/drivers/char/ftape/zftape/zftape_syms.c,v $
+ * $Revision: 1.2 $
+ * $Date: 1998/02/23 02:48:12 $
  *
- *      This file contains the the symbols that the zftape frontend to 
+ *      This file contains the symbols that the zftape frontend to 
  *      the ftape floppy tape driver exports 
  */		 
 

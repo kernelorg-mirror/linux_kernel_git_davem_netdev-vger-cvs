@@ -17,9 +17,9 @@
  the Free Software Foundation, 675 Mass Ave, Cambridge, MA 02139, USA.
 
  *
- * $Source: /vger/u4/cvs/linux/drivers/char/ftape/lowlevel/fdc-io.c,v $
- * $Revision: 1.4 $
- * $Date: 1998/02/08 09:32:56 $
+ * $Source: /disk1/u4/cvs/linux/drivers/char/ftape/lowlevel/fdc-io.c,v $
+ * $Revision: 1.5 $
+ * $Date: 1998/02/23 02:48:09 $
  *
  *      This file contains the low-level floppy disk interface code
  *      for the QIC-40/80/3010/3020 floppy-tape driver "ftape" for
@@ -214,7 +214,7 @@ int fdc_command(const __u8 * cmd_data, int cmd_len)
 		 * sending the step pulses to the drive. Therefore the
 		 * non-interrupt level driver has no chance to tell
 		 * whether the isr() just has issued a seek. Therefore
-		 * we HAVE TO have a look at the the ft_hide_interrupt
+		 * we HAVE TO have a look at the ft_hide_interrupt
 		 * flag: it signals the non-interrupt level part of
 		 * the driver that it has to wait for the fdc until it
 		 * has completet seeking.
