@@ -254,6 +254,10 @@ endif
 
 ifeq ($(CONFIG_HAPPYMEAL),y)
 L_OBJS += sunhme.o
+else
+  ifeq ($(CONFIG_HAPPYMEAL),m)
+  M_OBJS += sunhme.o
+  endif
 endif
 
 ifeq ($(CONFIG_SUNQE),y)

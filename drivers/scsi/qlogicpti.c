@@ -644,6 +644,7 @@ int qlogicpti_detect(Scsi_Host_Template *tpnt)
 			qpti_host->io_port = (unsigned int) qregs;
 			qpti_host->n_io_port = (unsigned char)
 				qpti->qdev->reg_addrs[0].reg_size;
+
 			qpti_host->irq = qpti->irq = qpti->qdev->irqs[0].pri;
 
 			/* Allocate the irq only if necessary. */
@@ -653,8 +654,11 @@ int qlogicpti_detect(Scsi_Host_Template *tpnt)
 				}
 			}
 			if(request_irq(qpti->qhost->irq, qlogicpti_intr_handler,
-				       SA_INTERRUPT, "PTI Qlogic/ISP SCSI", NULL))
-				panic("Cannot acquire PTI Qlogic/ISP irq line");
+				       0, "PTI Qlogic/ISP SCSI", NULL)) {
+				printk("Cannot acquire PTI Qlogic/ISP irq line\n");
+				/* XXX Unmap regs, unregister scsi host, free things. */
+				continue;
+			}
 qpti_irq_acquired:
 			printk("qpti%d: IRQ %d ", qpti->qpti_id, qpti->qhost->irq);
 

@@ -532,6 +532,7 @@ struct happy_meal {
 	struct enet_statistics    enet_stats;     /* Statistical counters              */
 	struct linux_sbus_device *happy_sbus_dev; /* ;-)                               */
 	struct device            *dev;            /* Backpointer                       */
+	struct happy_meal        *next_module;
 };
 
 /* Here are the happy flags. */

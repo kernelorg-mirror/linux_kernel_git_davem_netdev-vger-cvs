@@ -1,4 +1,4 @@
-/*  $Id: irq.c,v 1.54 1996-11-13 05:09:28 davem Exp $
+/*  $Id: irq.c,v 1.55 1996-11-26 10:59:28 davem Exp $
  *  arch/sparc/kernel/irq.c:  Interrupt request handling routines. On the
  *                            Sparc the IRQ's are basically 'cast in stone'
  *                            and you are supposed to probe the prom's device
@@ -297,6 +297,7 @@ int request_fast_irq(unsigned int irq,
 	action->mask = 0;
 	action->name = devname;
 	action->dev_id = NULL;
+	action->next = NULL;
 
 	*(cpu_irq + irq_action) = action;
 

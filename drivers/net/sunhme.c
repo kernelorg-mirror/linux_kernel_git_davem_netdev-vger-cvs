@@ -1,4 +1,4 @@
-/* sunhme.c: Sparc HME/BigMac 10/100baseT halt/full duplex auto switching,
+/* sunhme.c: Sparc HME/BigMac 10/100baseT half/full duplex auto switching,
  *           auto carrier detecting ethernet driver.  Also known as the
  *           "Happy Meal Ethernet" found on SunSwift SBUS cards.
  *
@@ -7,6 +7,8 @@
 
 static char *version =
         "sunhme.c:v1.0 10/Oct/96 David S. Miller (davem@caipfs.rutgers.edu)\n";
+
+#include <linux/module.h>
 
 #include <linux/kernel.h>
 #include <linux/sched.h>
@@ -38,6 +40,10 @@ static char *version =
 #include <linux/skbuff.h>
 
 #include "sunhme.h"
+
+#ifdef MODULE
+static struct happy_meal *root_happy_dev = NULL;
+#endif
 
 /* #define HMEDEBUG */
 
@@ -551,7 +557,7 @@ static inline void happy_meal_stop(struct hmeal_gregs *gregs)
 
 	HMD(("happy_meal_stop: reset, "));
 
-	/* We're consolidating our STP products, it's your lucky day. */
+	/* We're consolidating our STB products, it's your lucky day. */
 	gregs->sw_reset = GREG_RESET_ALL;
 	while(gregs->sw_reset && --tries)
 		udelay(20);
@@ -904,7 +910,6 @@ static void happy_meal_init_rings(struct happy_meal *hp, int from_irq)
 		skb = happy_meal_alloc_skb(RX_BUF_ALLOC_SIZE, gfp_flags);
 		if(!skb)
 			continue;
-		/* flush_page_to_ram(((unsigned long) skb->data) & PAGE_MASK); */
 		hp->rx_skbs[i] = skb;
 		skb->dev = dev;
 
@@ -1482,7 +1487,6 @@ static inline void happy_meal_rx(struct happy_meal *hp, struct device *dev,
 				goto drop_it;
 			}
 
-			/* flush_page_to_ram(((unsigned long) skb->data) & PAGE_MASK); */
 			hp->rx_skbs[elem] = new_skb;
 			new_skb->dev = dev;
 			skb_put(new_skb, (ETH_FRAME_LEN + RX_OFFSET));
@@ -1582,9 +1586,10 @@ static void happy_meal_interrupt(int irq, void *dev_id, struct pt_regs *regs)
 static int happy_meal_open(struct device *dev)
 {
 	struct happy_meal *hp = (struct happy_meal *) dev->priv;
+	int res;
 
 	HMD(("happy_meal_open: "));
-	if(request_irq(dev->irq, &happy_meal_interrupt, 0, "HAPPY MEAL", (void *) dev)) {
+	if(request_irq(dev->irq, &happy_meal_interrupt, SA_SHIRQ, "HAPPY MEAL", (void *) dev)) {
 		HMD(("EAGAIN\n"));
 		printk("happy meal: Can't order irq %d to go.\n", dev->irq);
 		return -EAGAIN;
@@ -1592,7 +1597,11 @@ static int happy_meal_open(struct device *dev)
 	HMD(("Init happy timer\n"));
 	init_timer(&hp->happy_timer);
 	HMD(("to happy_meal_init\n"));
-	return happy_meal_init(hp, 0);
+	res = happy_meal_init(hp, 0);
+	if(!res) {
+		MOD_INC_USE_COUNT;
+	}
+	return res;
 }
 
 static int happy_meal_close(struct device *dev)
@@ -1601,7 +1610,8 @@ static int happy_meal_close(struct device *dev)
 
 	happy_meal_stop(hp->gregs);
 	happy_meal_clean_rings(hp);
-	free_irq(dev->irq, NULL);
+	free_irq(dev->irq, (void *)dev);
+	MOD_DEC_USE_COUNT;
 	return 0;
 }
 
@@ -1646,7 +1656,6 @@ static int happy_meal_start_xmit(struct sk_buff *skb, struct device *dev)
 	entry = hp->tx_new;
 
 	SXD(("SX<l[%d]e[%d]>", len, entry));
-	/* flush_page_to_ram(((unsigned long) skb->data) & PAGE_MASK); */
 	hp->tx_skbs[entry] = skb;
 	hp->happy_block->happy_meal_txd[entry].tx_addr = (unsigned long) skb->data;
 	hp->happy_block->happy_meal_txd[entry].tx_flags =
@@ -1849,6 +1858,13 @@ static int happy_meal_ether_init(struct device *dev, struct linux_sbus_device *s
 	dev->irq = (unsigned char) sdev->irqs[0].pri;
 	dev->dma = 0;
 	ether_setup(dev);
+#ifdef MODULE
+	/* We are home free at this point, link us in to the happy
+	 * module device list.
+	 */
+	hp->next_module = root_happy_dev;
+	root_happy_dev = hp;
+#endif
 	return 0;
 }
 
@@ -1882,3 +1898,29 @@ int happy_meal_probe(struct device *dev)
 		return ENODEV;
 	return 0;
 }
+
+#ifdef MODULE
+
+int
+init_module(void)
+{
+	root_happy_dev = NULL;
+	return happy_meal_probe(NULL);
+}
+
+void
+cleanup_module(void)
+{
+	struct happy_meal *sunshine;
+
+	/* No need to check MOD_IN_USE, as sys_delete_module() checks. */
+	while (root_happy_dev) {
+		sunshine = root_happy_dev->next_module;
+
+		unregister_netdev(root_happy_dev->dev);
+		kfree(root_happy_dev->dev);
+		root_happy_dev = sunshine;
+	}
+}
+
+#endif /* MODULE */
