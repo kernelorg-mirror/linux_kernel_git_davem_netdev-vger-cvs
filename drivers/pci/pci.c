@@ -1,5 +1,5 @@
 /*
- *	$Id: pci.c,v 1.60 1998/02/08 10:28:20 mj Exp $
+ *	$Id: pci.c,v 1.61 1998/02/09 02:29:15 davem Exp $
  *
  *	PCI Bus Services
  *
@@ -131,7 +131,7 @@ pcibios_find_device(unsigned short vendor, unsigned short device, unsigned short
 	int cnt = 0;
 
 	while ((dev = pci_find_device(vendor, device, dev)))
-		if (index++ == cnt) {
+		if (index == cnt++) {
 			*bus = dev->bus->number;
 			*devfn = dev->devfn;
 			return PCIBIOS_SUCCESSFUL;
