@@ -2794,6 +2794,7 @@ __initfunc(void atyfb_of_init(struct device_node *dp))
     for (; dp; dp = dp->next) {
 	switch (dp->n_addrs) {
 	    case 1:
+	    case 2:
 	    case 3:
 		addr = dp->addrs[0].address;
 		break;
