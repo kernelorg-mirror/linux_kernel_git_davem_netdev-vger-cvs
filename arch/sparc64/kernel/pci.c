@@ -1,4 +1,4 @@
-/* $Id: pci.c,v 1.5 1999-09-05 09:33:34 ecd Exp $
+/* $Id: pci.c,v 1.6 1999-09-08 03:40:41 davem Exp $
  * pci.c: UltraSparc PCI controller support.
  *
  * Copyright (C) 1997, 1998, 1999 David S. Miller (davem@redhat.com)
@@ -6,6 +6,7 @@
  * Copyright (C) 1999 Jakub Jelinek   (jj@ultra.linux.cz)
  */
 
+#include <linux/config.h>
 #include <linux/kernel.h>
 #include <linux/string.h>
 #include <linux/sched.h>

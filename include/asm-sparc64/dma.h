@@ -1,4 +1,4 @@
-/* $Id: dma.h,v 1.14 1999-08-30 10:14:36 davem Exp $
+/* $Id: dma.h,v 1.15 1999-09-08 03:44:38 davem Exp $
  * include/asm-sparc64/dma.h
  *
  * Copyright 1996 (C) David S. Miller (davem@caip.rutgers.edu)
@@ -7,6 +7,7 @@
 #ifndef _ASM_SPARC64_DMA_H
 #define _ASM_SPARC64_DMA_H
 
+#include <linux/config.h>
 #include <linux/kernel.h>
 #include <linux/types.h>
 

@@ -1148,4 +1148,4 @@ sys_call_table:
 	.quad sys_capset
 	.quad sys_sendfile			/* 370 */
 	.quad sys_setresgid
-	.quad sys_getresgid			/* 372 */
+	.quad sys_getresgid

@@ -1470,7 +1470,7 @@ ncr_pci_init (Scsi_Host_Template *tpnt, int board, int chip,
 	      printk("SCSI: I/O moved from %08X to %08x\n", io_port, new_io_port);
 	      io_port = new_io_port;
 	      pci_write_config_dword(pdev, PCI_BASE_ADDRESS_0, io_port);
-	      pdev->resource[0].start = io_port;
+	      pdev->base_address[0] = io_port;
       }
     }
 #endif
@@ -1482,20 +1482,24 @@ ncr_pci_init (Scsi_Host_Template *tpnt, int board, int chip,
      */
 
     if (command & PCI_COMMAND_IO) { 
-	if ((pdev->resource[0].flags & IORESOURCE_IOPORT) == 0) {
-	    printk ("scsi-ncr53c7,8xx : disabling I/O mapping since base address 0 is not I/O\n");
+	if ((io_port & 3) != 1) {
+	    printk ("scsi-ncr53c7,8xx : disabling I/O mapping since base address 0 (0x%x)\n"
+    	    	    "        bits 0..1 indicate a non-IO mapping\n",
+		(unsigned) io_port);
 	    io_port = 0;
-	}
+	} else
+	    io_port &= PCI_BASE_ADDRESS_IO_MASK;
     } else {
     	io_port = 0;
     }
 
     if (command & PCI_COMMAND_MEMORY) {
-	if ((pdev->resource[1].flags & IORESOURECE_IOPORT) != 0) {
+	if ((base & PCI_BASE_ADDRESS_SPACE) != PCI_BASE_ADDRESS_SPACE_MEMORY) {
 	    printk("scsi-ncr53c7,8xx : disabling memory mapping since base address 1\n"
-		   "        is not I/O memory\n");
+		   "        contains a non-memory mapping\n");
 	    base = 0;
-	}
+	} else 
+	    base &= PCI_BASE_ADDRESS_MEM_MASK;
     } else {
 	base = 0;
     }
