@@ -188,7 +188,7 @@ static inline unsigned short *screenpos(int currcons, int offset, int viewed)
 	return p;
 }
 
-static inline void scrolldelta(int lines)
+static void scrolldelta(int lines)
 {
 	int currcons = fg_console;
 
@@ -444,9 +444,9 @@ static void add_softcursor(int currcons)
 	int i = scr_readw((u16 *) pos);
 	u32 type = cursor_type;
 
+	if (! (type & 0x10)) return;
 	if (softcursor_original != -1) return;
 	softcursor_original = i;
-	if (! (type & 0x10)) return;
 	i |= ((type >> 8) & 0xff00 );
 	i ^= ((type) & 0xff00 );
 	if ((type & 0x20) && ((softcursor_original & 0x7000) == (i & 0x7000))) i ^= 0x7000;
@@ -458,6 +458,8 @@ static void add_softcursor(int currcons)
 
 static void hide_cursor(int currcons)
 {
+	if (currcons == sel_cons)
+		clear_selection();
 	if (softcursor_original != -1) {
 		scr_writew(softcursor_original,(u16 *) pos);
 		if (DO_UPDATE)
@@ -472,6 +474,8 @@ void set_cursor(int currcons)
     if (!IS_FG || console_blanked || vcmode == KD_GRAPHICS)
 	return;
     if (deccm) {
+	if (currcons == sel_cons)
+		clear_selection();
 	add_softcursor(currcons);
 	if ((cursor_type & 0x0f) != 1)
 	    sw->con_cursor(vc_cons[currcons].d,CM_DRAW);
@@ -517,8 +521,6 @@ void update_screen(int new_console)
 		return;
 	}
 	lock = 1;
-
-	clear_selection();
 
 	hide_cursor(currcons);
 	if (fg_console != new_console) {
@@ -1678,14 +1680,10 @@ static void do_con_trol(struct tty_struct *tty, unsigned int currcons, int c)
 			/* DEC screen alignment test. kludge :-) */
 			video_erase_char =
 				(video_erase_char & 0xff00) | 'E';
-			/* Arno:
-			 * Doesn't work, because csi_J(c,2)
-			 * calls con_clear and doesn't print
-			 * the erase char..	FIXME
-			 */
 			csi_J(currcons, 2);
 			video_erase_char =
 				(video_erase_char & 0xff00) | ' ';
+			do_update_region(currcons, origin, screenbuf_size/2);
 		}
 		return;
 	case ESsetG0:
@@ -1761,10 +1759,6 @@ static int do_con_write(struct tty_struct * tty, int from_user,
 
 	himask = hi_font_mask;
 	charmask = himask ? 0x1ff : 0xff;
-
-	/* clear the selection */
-	if (currcons == sel_cons)
-		clear_selection();
 
 	/* undraw cursor first */
 	if (IS_FG)
@@ -1901,7 +1895,6 @@ static void console_bh(void)
 {
 	if (want_console >= 0) {
 		if (want_console != fg_console && vc_cons_allocated(want_console)) {
-			clear_selection();
 			hide_cursor(fg_console);
 			save_screen();
 			change_console(want_console);
@@ -2432,8 +2425,8 @@ void do_blank_screen(int nopowersave)
 
 	/* entering graphics mode? */
 	if (nopowersave) {
-		save_screen();
 		hide_cursor(currcons);
+		save_screen();
 		sw->con_blank(vc_cons[currcons].d, -1);
 		console_blanked = fg_console + 1;
 		set_origin(currcons);
