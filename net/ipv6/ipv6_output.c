@@ -7,7 +7,7 @@
  *
  *	Based on linux/net/ipv4/ip_output.c
  *
- *	$Id: ipv6_output.c,v 1.4 1996-12-12 19:22:12 davem Exp $
+ *	$Id: ipv6_output.c,v 1.5 1997-01-16 14:20:00 davem Exp $
  *
  *	This program is free software; you can redistribute it and/or
  *      modify it under the terms of the GNU General Public License
@@ -397,11 +397,10 @@ void ipv6_queue_xmit(struct sock *sk, struct device *dev, struct sk_buff *skb,
 int ipv6_build_xmit(struct sock *sk, inet_getfrag_t getfrag, const void *data,
 		    struct in6_addr *dest, unsigned short int length,
 		    struct in6_addr *saddr, struct device *dev,
-		    struct ipv6_options *opt, int proto,		    
+		    struct ipv6_options *opt, int proto, int hlimit,
 		    int noblock)
 {
 	rt6_output_method_t output_method = default_output_method;
-	int	hlimit;
 	struct ipv6_pinfo *np = &sk->net_pinfo.af_inet6;
 	struct dest_entry *dc = NULL;
 	struct in6_addr *daddr = dest;
@@ -420,17 +419,21 @@ int ipv6_build_xmit(struct sock *sk, inet_getfrag_t getfrag, const void *data,
 	}
 
 	addr_type = ipv6_addr_type(daddr);
-	if (addr_type & IPV6_ADDR_MULTICAST)
-	{
-		hlimit = np->mcast_hops;
-		if (dev == NULL)
-		{
-			dev = np->mc_if;
-		}
-	}
-	else
-		hlimit = np->hop_limit;
 	
+	if (hlimit < 1)
+	{
+		if (addr_type & IPV6_ADDR_MULTICAST)
+		{
+			hlimit = np->mcast_hops;
+			if (dev == NULL)
+			{
+				dev = np->mc_if;
+			}
+		}
+		else
+			hlimit = np->hop_limit;
+	}
+		
 	if (addr_type & (IPV6_ADDR_LINKLOCAL | IPV6_ADDR_SITELOCAL |
 			 IPV6_ADDR_MULTICAST))
 	{

@@ -1,4 +1,4 @@
-/* $Id: sys_sunos.c,v 1.72 1997-01-06 06:52:36 davem Exp $
+/* $Id: sys_sunos.c,v 1.73 1997-01-16 14:14:38 davem Exp $
  * sys_sunos.c: SunOS specific syscall compatibility support.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -864,10 +864,6 @@ sunos_mount(char *type, char *dir, int flags, void *data)
 	} else if(strcmp(type, "iso9660") == 0) {
 		dev_fname = (char *) data;
 	} else if(strcmp(type, "minix") == 0) {
-		dev_fname = (char *) data;
-	} else if(strcmp(type, "ext") == 0) {
-		dev_fname = (char *) data;
-	} else if(strcmp(type, "xiafs") == 0) {
 		dev_fname = (char *) data;
 	} else if(strcmp(type, "nfs") == 0) {
 		ret = sunos_nfs_mount (dir, flags, data);

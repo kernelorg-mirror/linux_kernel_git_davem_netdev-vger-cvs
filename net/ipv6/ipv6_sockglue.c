@@ -7,7 +7,7 @@
  *
  *	Based on linux/net/ipv4/ip_sockglue.c
  *
- *	$Id: ipv6_sockglue.c,v 1.4 1996-12-12 19:22:14 davem Exp $
+ *	$Id: ipv6_sockglue.c,v 1.5 1997-01-16 14:20:02 davem Exp $
  *
  *	This program is free software; you can redistribute it and/or
  *      modify it under the terms of the GNU General Public License
@@ -130,6 +130,11 @@ int ipv6_setsockopt(struct sock *sk, int level, int optname, char *optval,
 
 	case IPV6_RXINFO:
 		np->rxinfo = val;
+		retv = 0;
+		break;
+
+	case IPV6_HOPLIMIT:
+		np->rxhlim = val;
 		retv = 0;
 		break;
 

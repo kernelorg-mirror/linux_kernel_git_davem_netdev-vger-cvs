@@ -569,7 +569,7 @@ static struct miscdevice openprom_dev = {
 	SUN_OPENPROM_MINOR, "openprom", &openprom_fops
 };
 
-EXPORT_NO_SYMBOLS
+EXPORT_NO_SYMBOLS;
 
 #ifdef MODULE
 int init_module(void)

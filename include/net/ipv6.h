@@ -4,7 +4,7 @@
  *	Authors:
  *	Pedro Roque		<roque@di.fc.ul.pt>
  *
- *	$Id: ipv6.h,v 1.2 1996-11-19 11:26:32 davem Exp $
+ *	$Id: ipv6.h,v 1.3 1997-01-16 14:19:13 davem Exp $
  *
  *	This program is free software; you can redistribute it and/or
  *      modify it under the terms of the GNU General Public License
@@ -214,7 +214,8 @@ extern int			ipv6_build_xmit(struct sock *sk,
 						struct in6_addr * saddr,
 						struct device *dev,
 						struct ipv6_options *opt,
-						int proto, int noblock);
+						int proto, int hlimit,
+						int noblock);
 
 /*
  *	rcv function (called from netdevice level)

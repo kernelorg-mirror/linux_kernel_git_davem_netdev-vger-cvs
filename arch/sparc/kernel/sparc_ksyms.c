@@ -1,4 +1,4 @@
-/* $Id: sparc_ksyms.c,v 1.35 1997-01-15 16:02:01 jj Exp $
+/* $Id: sparc_ksyms.c,v 1.36 1997-01-16 14:14:34 davem Exp $
  * arch/sparc/kernel/ksyms.c: Sparc specific ksyms support.
  *
  * Copyright (C) 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -68,10 +68,8 @@ extern void dump_thread(struct pt_regs *, struct user *);
  */
 
 #define EXPORT_SYMBOL_DOT(sym)					\
-extern int __sparc_dot_ ## sym (int) __asm__("." ## #sym);	\
-const struct module_symbol __export_dot_##sym			\
-__attribute__((section("__ksymtab"))) =				\
-{ (unsigned long) &__sparc_dot_ ## sym, "." ## #sym }
+extern int __sparc_dot_ ## sym (int) __asm__("." #sym);		\
+__EXPORT_SYMBOL(__sparc_dot_ ## sym, "." #sym)
 
 #define EXPORT_SYMBOL_PRIVATE(sym)				\
 extern int __sparc_priv_ ## sym (int) __asm__("__" ## #sym);	\
