@@ -1218,6 +1218,14 @@ static int unix_stream_recvmsg(struct socket *sock, struct msghdr *msg, int size
 
 	down(&sk->protinfo.af_unix.readsem);
 
+
+	/*
+	 *	Obscure Posixism: This code _is_ correct in its handling
+	 *	of 0 data. POSIX 1003.1g draft 6.4 requires that there be
+	 *	a segment ready containing at least the minimum of the
+	 *	low water mark (1) and the number of bytes requested (0).
+	 */
+	 
 	do
 	{
 		int chunk;
