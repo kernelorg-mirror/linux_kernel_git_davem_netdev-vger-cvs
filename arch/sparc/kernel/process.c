@@ -30,21 +30,13 @@
  */
 asmlinkage int sys_idle(void)
 {
-
 	if (current->pid != 0)
 		return -EPERM;
-
-	printk("in sys_idle...\n");
-	/* Map out the low memory: it's no longer needed */
-	/* Sparc version RSN */
 
 	/* endless idle loop with no priority at all */
 	current->counter = -100;
 	for (;;) {
-	  printk("calling schedule() aieee!\n");
-	  schedule();
-	  printk("schedule() returned, halting...\n");
-	  halt();
+		schedule();
 	}
 }
 
@@ -64,41 +56,42 @@ void show_regs(struct pt_regs * regs)
  */
 void exit_thread(void)
 {
-  halt();
+	printk("exit_thread: halting...\n");
+	halt();
 }
 
 void flush_thread(void)
 {
-  halt();
+	printk("flush_thread: halting...\n");
+	halt();
 }
 
 extern void ret_sys_call(void);
 
 /*
- * Copy a Sparc thread.  The context of a process on the Sparc is
- * composed of the following:
- *  1) status registers  %psr (for condition codes + CWP) and %wim
- *  2) current register window (in's and global registers)
- *  3) the current live stack frame, it contains the register
- *     windows the child may 'restore' into, this is important
- *  4) kernel stack pointer, user stack pointer (which is %i6)
- *  5) The pc and npc the child returns to during a switch
+ * Copy a Sparc thread.
+ *
+ * XXX Ugh, this is so out of date...
  */
 
 void copy_thread(int nr, unsigned long clone_flags, unsigned long sp,
-		 struct task_struct * p, struct pt_regs * regs)
+		 struct task_struct *p, struct pt_regs *regs)
 {
 	struct pt_regs *childregs;
-	unsigned char *old_stack;
-	unsigned char *new_stack;
-	int i;
+	struct sparc_stackf *old_stack;
+	struct sparc_stackf *new_stack;
+	struct switch_stack *old_swstack;
+	struct switch_stack *new_swstack;
+	unsigned long stack_offset;
 
 	/* This process has no context yet. */
 	p->tss.context = -1;
 
+	/* Calculate offset to stack_frame & pt_regs */
+	stack_offset = (PAGE_SIZE - TRACEREG_SZ);
+
 	/* Grrr, Sparc stack alignment restrictions make things difficult. */
-	childregs = ((struct pt_regs *) 
-		     ((p->kernel_stack_page + PAGE_SIZE - 80)&(~7)));
+	childregs = ((struct pt_regs *) (p->kernel_stack_page + stack_offset));
 
 	*childregs = *regs;
 
@@ -108,23 +101,41 @@ void copy_thread(int nr, unsigned long clone_flags, unsigned long sp,
 	/* Allocate new processes kernel stack right under pt_regs.
 	 * Hopefully this should align things the right way.
 	 */
-	p->tss.ksp = (unsigned long) ((p->kernel_stack_page + PAGE_SIZE - 80 - 96)&(~7));
-	new_stack = (unsigned char *) (p->tss.ksp);
-	old_stack = (unsigned char *) (((unsigned long) regs) - 96);
+	new_stack = (((struct sparc_stackf *) childregs) - 1);
+	old_stack = (((struct sparc_stackf *) regs) - 1);
 
 	/* Copy c-stack. */
-	for(i=0; i<96; i++) *new_stack++ = *old_stack++;
+	*new_stack = *old_stack;
 
+	/* Finally, the switch stack.  Then set tss.ksp */
+	new_swstack = (((struct switch_stack *) new_stack) - 1);
+	old_swstack = (((struct switch_stack *) old_stack) - 1);
+	*new_swstack = *old_swstack;
+
+	p->tss.ksp = (unsigned long) new_swstack;
 	/* These pc values are only used when we switch to the child for
 	 * the first time, it jumps the child to ret_sys_call in entry.S
 	 * so that the child returns from the sys_call just like parent.
 	 */
-	p->tss.pc = (((unsigned long) ret_sys_call) - 8);
-	p->tss.npc = p->tss.pc+4;
+	new_swstack->pc = (((unsigned long) ret_sys_call) - 8);
 
 	/* Set the return values for both the parent and the child */
 	regs->u_regs[8] = p->pid;
 	childregs->u_regs[8] = 0;
+
+	/* As a special case, if this is a kernel fork we need
+	 * to give the child a new fresh stack for when it returns
+	 * from the syscall. (ie. the "user" stack)  This happens
+	 * only once and we count on the page acquisition happening
+	 * successfully.
+	 */
+	if(regs->psr&0x40) {
+		 unsigned long n_stack = __get_free_page(GFP_KERNEL);
+		 childregs->u_regs[14] = n_stack + (sp&(~PAGE_MASK));
+		 /* Copy it over */
+		 memcpy((char *) childregs->u_regs[14], (char *) sp,
+			(PAGE_SIZE - (sp&(~PAGE_MASK))));
+	}
 
 	return;
 }
@@ -134,12 +145,8 @@ void copy_thread(int nr, unsigned long clone_flags, unsigned long sp,
  */
 void dump_thread(struct pt_regs * regs, struct user * dump)
 {
-  return; /* solaris does this enough */
-}
-
-asmlinkage int sys_fork(struct pt_regs *regs)
-{
-  return do_fork(COPYVM | SIGCHLD, regs->u_regs[14], regs);
+	printk("dump_thread: halting...\n");
+	halt();
 }
 
 /*
@@ -147,8 +154,7 @@ asmlinkage int sys_fork(struct pt_regs *regs)
  */
 asmlinkage int sys_execve(struct pt_regs regs)
 {
-  printk("sys_execve()... halting\n");
+  printk("sys_execve: halting...\n");
   halt();
-  return 0;
 }
 
