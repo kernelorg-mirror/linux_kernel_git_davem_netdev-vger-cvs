@@ -1,5 +1,5 @@
 /*
- * $Id: setup.c,v 1.62 1998/03/13 23:19:18 cort Exp $
+ * $Id: setup.c,v 1.63 1998/03/13 23:42:27 cort Exp $
  * Common prep/pmac/chrp boot and setup code.
  */
 
@@ -248,7 +248,7 @@ int get_cpuinfo(char *buffer)
 			len += sprintf(len+buffer, "603ev\n");
 			break;
 		case 8:
-			len += sprintf(len+buffer,"750 (Arthur)\n");
+			len += sprintf(len+buffer,"750\n");
 			{
 				unsigned cr = _get_L2CR();
 				len += sprintf(len+buffer,"L2CR\t\t: %x\n",cr);

@@ -1,5 +1,5 @@
 /*
- * $Id: idle.c,v 1.26 1998/03/04 08:07:18 cort Exp $
+ * $Id: idle.c,v 1.27 1998/03/05 08:53:16 cort Exp $
  *
  * Idle daemon for PowerPC.  Idle daemon will handle any action
  * that needs to be taken when the system becomes idle.
@@ -79,20 +79,24 @@ int idled(void *unused)
  * a bit since we don't consider unused pages as valid.
  *  -- Cort
  */
+PTE *reclaim_ptr = 0;
 void inline htab_reclaim(void)
 {
+#if 0	
 	PTE *ptr, *start;
+	static int dir = 1;
+#endif	
 	struct task_struct *p;
 	unsigned long valid = 0;
 	extern PTE *Hash, *Hash_end;
 	extern unsigned long Hash_size;
-	static int dir = 1;
 
 	/* if we don't have a htab */
 	if ( Hash_size == 0 )
 		return;
 	lock_dcache(1);
 
+#if 0	
 	/* find a random place in the htab to start each time */
 	start = &Hash[jiffies%(Hash_size/sizeof(PTE))];
 	/* go a different direction each time */
@@ -101,7 +105,14 @@ void inline htab_reclaim(void)
 	      !need_resched && (ptr != Hash_end) && (ptr != Hash);
 	      ptr += dir)
 	{
-		if (!ptr->v)
+#else
+	if ( !reclaim_ptr ) reclaim_ptr = Hash;
+	while ( !need_resched )
+	{
+		reclaim_ptr++;
+		if ( reclaim_ptr == Hash_end ) reclaim_ptr = Hash;
+#endif	  
+		if (!reclaim_ptr->v)
 			continue;
 		valid = 0;
 		for_each_task(p)
@@ -109,7 +120,7 @@ void inline htab_reclaim(void)
 			if ( need_resched )
 				goto out;
 			/* if this vsid/context is in use */
-			if ( (ptr->vsid >> 4) == p->mm->context )
+			if ( (reclaim_ptr->vsid >> 4) == p->mm->context )
 			{
 				valid = 1;
 				break;
@@ -118,9 +129,10 @@ void inline htab_reclaim(void)
 		if ( valid )
 			continue;
 		/* this pte isn't used */
-		ptr->v = 0;
+		reclaim_ptr->v = 0;
 	}
 out:
+	if ( need_resched ) printk("need_resched: %x\n", need_resched);
 	unlock_dcache();
 }
 
