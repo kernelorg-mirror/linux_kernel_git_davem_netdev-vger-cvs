@@ -468,8 +468,15 @@ static void happy_meal_timer(unsigned long data)
 		hp->sw_bmsr = happy_meal_tcvr_read(hp, tregs, DP83840_BMSR);
 		hp->sw_csconfig = happy_meal_tcvr_read(hp, tregs, DP83840_CSCONFIG);
 		if(hp->timer_ticks == 1) {
-			/* Re-enable transceiver, we'll check link state next time. */
+			/* Re-enable transceiver, we'll re-enable the transceiver next
+			 * tick, then check link state on the following tick. */
 			hp->sw_csconfig |= CSCONFIG_TCVDISAB;
+			happy_meal_tcvr_write(hp, tregs, DP83840_CSCONFIG, hp->sw_csconfig);
+			restart_timer = 1;
+			break;
+		}
+		if(hp->timer_ticks == 2) {
+			hp->sw_csconfig &= ~(CSCONFIG_TCVDISAB);
 			happy_meal_tcvr_write(hp, tregs, DP83840_CSCONFIG, hp->sw_csconfig);
 			restart_timer = 1;
 			break;
@@ -503,7 +510,7 @@ static void happy_meal_timer(unsigned long data)
 					return;
 				}
 				hp->sw_csconfig = happy_meal_tcvr_read(hp, tregs, DP83840_CSCONFIG);
-				hp->sw_csconfig &= ~(CSCONFIG_TCVDISAB);
+				hp->sw_csconfig |= CSCONFIG_TCVDISAB;
 				happy_meal_tcvr_write(hp, tregs, DP83840_CSCONFIG, hp->sw_csconfig);
 				hp->timer_ticks = 0;
 				restart_timer = 1;
