@@ -97,7 +97,7 @@
 /*
  * Debug flags.
  */
-#define DEBUG
+#undef DEBUG
 
 /* Definitions for the ICS 2595 == ATI 18818_1 Clockchip */
 
