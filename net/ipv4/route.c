@@ -5,7 +5,7 @@
  *
  *		ROUTE - implementation of the IP router.
  *
- * Version:	$Id: route.c,v 1.50 1998-05-13 06:23:25 davem Exp $
+ * Version:	$Id: route.c,v 1.51 1998-05-18 20:45:39 freitag Exp $
  *
  * Authors:	Ross Biro, <bir7@leland.Stanford.Edu>
  *		Fred N. van Kempen, <waltje@uWalt.NL.Mugnet.ORG>
@@ -1097,7 +1097,7 @@ local_input:
 	rth->u.dst.input= ip_local_deliver;
 	if (res.type == RTN_UNREACHABLE) {
 		rth->u.dst.input= ip_error;
-		rth->u.dst.error= err;
+		rth->u.dst.error= -err;
 	}
 	rth->rt_flags 	= flags|RTCF_LOCAL;
 	rth->rt_type	= res.type;
@@ -1105,6 +1105,7 @@ local_input:
 	return 0;
 
 no_route:
+	flags |= RTCF_BADROUTE; 
 	spec_dst = inet_select_addr(dev, 0, RT_SCOPE_UNIVERSE);
 	res.type = RTN_UNREACHABLE;
 	goto local_input;
