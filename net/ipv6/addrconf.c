@@ -5,7 +5,7 @@
  *	Authors:
  *	Pedro Roque		<roque@di.fc.ul.pt>	
  *
- *	$Id: addrconf.c,v 1.26 1997-10-29 20:27:44 kuznet Exp $
+ *	$Id: addrconf.c,v 1.27 1997-10-30 00:43:23 davem Exp $
  *
  *	This program is free software; you can redistribute it and/or
  *      modify it under the terms of the GNU General Public License
@@ -717,7 +717,7 @@ int addrconf_set_dstaddr(void *arg)
 
 	if (dev->type == ARPHRD_SIT) {
 		struct ifreq ifr;
-		unsigned long	oldfs;
+		mm_segment_t	oldfs;
 		struct ip_tunnel_parm p;
 
 		if (!(ipv6_addr_type(&ireq.ifr6_addr) & IPV6_ADDR_COMPATv4))

@@ -9,7 +9,7 @@
  *	as published by the Free Software Foundation; either version
  *	2 of the License, or (at your option) any later version.
  *
- *	Version: $Id: ipmr.c,v 1.27 1997-10-29 20:27:31 kuznet Exp $
+ *	Version: $Id: ipmr.c,v 1.28 1997-10-30 00:43:16 davem Exp $
  *
  *	Fixes:
  *	Michael Chastain	:	Incorrect size of copying.
@@ -90,7 +90,7 @@ struct device *ipmr_new_tunnel(struct vifctl *v)
 	if (dev) {
 		int err;
 		struct ifreq ifr;
-		unsigned long	oldfs;
+		mm_segment_t	oldfs;
 		struct ip_tunnel_parm p;
 		struct in_device  *in_dev;
 
