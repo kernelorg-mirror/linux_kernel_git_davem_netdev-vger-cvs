@@ -1,5 +1,5 @@
 /*
- *	$Id: pci.h,v 1.81 1998/07/26 03:00:21 davem Exp $
+ *	$Id: pci.h,v 1.82 1998/08/07 23:50:34 cort Exp $
  *
  *	PCI defines and function prototypes
  *	Copyright 1994, Drew Eckhardt
@@ -600,6 +600,9 @@
 #define PCI_DEVICE_ID_DATABOOK_87144	0xb106
 
 #define PCI_VENDOR_ID_PLX		0x10b5
+#define PCI_DEVICE_ID_PLX_9060		0x9060
+#define PCI_DEVICE_ID_PLX_9060ES	0x906E
+#define PCI_DEVICE_ID_PLX_9060SD	0x906D
 #define PCI_DEVICE_ID_PLX_9080		0x9080
 
 #define PCI_VENDOR_ID_MADGE		0x10b6
