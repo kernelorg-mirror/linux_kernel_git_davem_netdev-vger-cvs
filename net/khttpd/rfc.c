@@ -43,7 +43,6 @@ RFC related functions (headers and stuff)
 #include <asm/semaphore.h>
 #include <asm/processor.h>
 #include <asm/uaccess.h>
-#include <asm/msr.h>
 
 
 #include "prototypes.h"
