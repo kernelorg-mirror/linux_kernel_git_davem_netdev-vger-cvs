@@ -1,4 +1,4 @@
-/* $Id: srmmu.c,v 1.27 1996-01-14 00:05:26 davem Exp $
+/* $Id: srmmu.c,v 1.28 1996-01-24 02:33:15 davem Exp $
  * srmmu.c:  SRMMU specific routines for memory management.
  *
  * Copyright (C) 1995 David S. Miller  (davem@caip.rutgers.edu)
@@ -158,7 +158,6 @@ static void srmmu_pgd_reuse(pgd_t *pgdp)
 static int srmmu_pte_write(pte_t pte)         { return pte_val(pte) & SRMMU_WRITE; }
 static int srmmu_pte_dirty(pte_t pte)         { return pte_val(pte) & SRMMU_DIRTY; }
 static int srmmu_pte_young(pte_t pte)         { return pte_val(pte) & SRMMU_REF; }
-static int srmmu_pte_cow(pte_t pte)           { return 1; } /* XXX */
 
 static pte_t srmmu_pte_wrprotect(pte_t pte)   { pte_val(pte) &= ~SRMMU_WRITE; return pte;}
 static pte_t srmmu_pte_mkclean(pte_t pte)     { pte_val(pte) &= ~SRMMU_DIRTY; return pte; }
@@ -855,7 +854,6 @@ void ld_mmu_srmmu(void)
 	pte_write = srmmu_pte_write;
 	pte_dirty = srmmu_pte_dirty;
 	pte_young = srmmu_pte_young;
-	pte_cow = srmmu_pte_cow;
 	pte_wrprotect = srmmu_pte_wrprotect;
 	pte_mkclean = srmmu_pte_mkclean;
 	pte_mkold = srmmu_pte_mkold;

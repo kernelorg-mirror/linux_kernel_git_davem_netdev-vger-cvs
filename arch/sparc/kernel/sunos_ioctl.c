@@ -1,4 +1,4 @@
-/* $Id: sunos_ioctl.c,v 1.14 1996-01-13 03:21:44 miguel Exp $
+/* $Id: sunos_ioctl.c,v 1.15 1996-01-24 02:32:55 davem Exp $
  * sunos_ioctl.c: The Linux Operating system: SunOS ioctl compatibility.
  * 
  * Copyright (C) 1995 Miguel de Icaza (miguel@nuclecu.unam.mx)
@@ -26,6 +26,7 @@ extern char sunkbd_layout;
 #endif
 
 extern asmlinkage int sys_ioctl(unsigned int, unsigned int, unsigned long);
+
 asmlinkage int sunos_ioctl (int fd, unsigned long cmd, unsigned long arg)
 {
 	struct file *filp;
@@ -35,8 +36,10 @@ asmlinkage int sunos_ioctl (int fd, unsigned long cmd, unsigned long arg)
 		return -EBADF;
 
 #if 0
-	printk("sunos_ioctl(fd %d, cmd %08lx, arg %08lx) --> ",
-	       fd, cmd, arg);
+	if(!strcmp(current->comm, "in.telnetd") ||
+	   !strcmp(current->comm, "xterm"))
+		printk("sunos_ioctl(fd %d, cmd %08lx, arg %08lx) --> ",
+		       fd, cmd, arg);
 #endif
 
 	/* SunOS networking ioctls. */
@@ -61,7 +64,7 @@ asmlinkage int sunos_ioctl (int fd, unsigned long cmd, unsigned long arg)
 		return sys_ioctl(fd, SIOCSIFMEM, arg);
 	case _IORW('i', 19, struct ifreq):
 		return sys_ioctl(fd, SIOCGIFMEM, arg);
-	case _IORW('i', 20, struct ifreq):
+	case _IORW('i', 20, struct ifconf):
 		return sys_ioctl(fd, SIOCGIFCONF, arg);
 	case _IOW('i', 21, struct ifreq): /* SIOCSIFMTU */
 		return sys_ioctl(fd, SIOCSIFMTU, arg);
@@ -120,8 +123,10 @@ asmlinkage int sunos_ioctl (int fd, unsigned long cmd, unsigned long arg)
 		 * say it worked.
 		 */
 #if 0
-		printk("TIOCLSET: fd %d cmd %08lx arg %08lx\n",
-		       fd, cmd, *(unsigned long *) arg);
+		if(!strcmp(current->comm, "in.telnetd") ||
+		   !strcmp(current->comm, "xterm"))
+			printk("TIOCLSET: fd %d cmd %08lx arg %08lx\n",
+			       fd, cmd, *(unsigned long *) arg);
 #endif
 		return 0;
 	/* Non posix grp */
@@ -134,7 +139,9 @@ asmlinkage int sunos_ioctl (int fd, unsigned long cmd, unsigned long arg)
 	}
 	foo = sys_ioctl(fd, cmd, arg);
 #if 0
-	printk("returning %d %08lx\n", foo, foo);
+	if(!strcmp(current->comm, "in.telnetd") ||
+	   !strcmp(current->comm, "xterm"))
+		printk("returning %d %08lx\n", foo, foo);
 #endif
 	return foo;
 }

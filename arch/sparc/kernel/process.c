@@ -1,4 +1,4 @@
-/*  $Id: process.c,v 1.38 1996-01-14 00:05:20 davem Exp $
+/*  $Id: process.c,v 1.39 1996-01-24 02:32:49 davem Exp $
  *  linux/arch/sparc/kernel/process.c
  *
  *  Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -48,10 +48,12 @@ asmlinkage int sys_idle(void)
 	}
 }
 
+extern char saved_command_line[];
+
 void hard_reset_now(void)
 {
-	prom_printf("Hard reset now\n");
-	prom_halt();
+	prom_feval("reset");
+	panic("Reboot failed!");
 }
 
 void show_regwindow(struct reg_window *rw)
@@ -176,6 +178,7 @@ void copy_thread(int nr, unsigned long clone_flags, unsigned long sp,
 	p->tss.kpc = (((unsigned long) ret_sys_call) - 0x8);
 	p->tss.kpsr = current->tss.fork_kpsr;
 	p->tss.kwim = current->tss.fork_kwim;
+	p->tss.kregs = childregs;
 	childregs->u_regs[UREG_FP] = sp;
 
 	if(regs->psr & PSR_PS) {

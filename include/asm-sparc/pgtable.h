@@ -1,4 +1,4 @@
-/* $Id: pgtable.h,v 1.30 1996-01-10 20:59:58 davem Exp $ */
+/* $Id: pgtable.h,v 1.31 1996-01-24 02:33:43 davem Exp $ */
 #ifndef _SPARC_PGTABLE_H
 #define _SPARC_PGTABLE_H
 
@@ -143,17 +143,6 @@ extern unsigned long (*pte_page)(pte_t);
 extern unsigned long (*pmd_page)(pmd_t);
 extern unsigned long (*pgd_page)(pgd_t);
 
-/* to set the page-dir
- *
- * On the Sparc the page segments hold 64 pte's which means 256k/segment.
- * Therefore there is no global idea of 'the' page directory, although we
- * make a virtual one in kernel memory so that we can keep the stats on
- * all the pages since not all can be loaded at once in the mmu.
- *
- * Actually on the SRMMU things do work exactly like the i386, the
- * page tables live in real physical ram, no funky TLB buisness.
- */
-
 extern void (*sparc_update_rootmmu_dir)(struct task_struct *, pgd_t *pgdir);
 
 #define SET_PAGE_DIR(tsk,pgdir) sparc_update_rootmmu_dir(tsk, pgdir)
@@ -191,7 +180,6 @@ extern void (*pgd_reuse)(pgd_t *);
 extern int (*pte_write)(pte_t);
 extern int (*pte_dirty)(pte_t);
 extern int (*pte_young)(pte_t);
-extern int (*pte_cow)(pte_t);
 
 extern pte_t (*pte_wrprotect)(pte_t);
 extern pte_t (*pte_mkclean)(pte_t);

@@ -1,4 +1,4 @@
-/* $Id: sys_sunos.c,v 1.30 1996-01-14 06:57:45 davem Exp $
+/* $Id: sys_sunos.c,v 1.31 1996-01-24 02:32:59 davem Exp $
  * sys_sunos.c: SunOS specific syscall compatability support.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -106,16 +106,6 @@ asmlinkage unsigned long sunos_mmap(unsigned long addr, unsigned long len,
 asmlinkage int sunos_mctl(unsigned long addr, unsigned long len, int function, char *arg)
 {
 	return 0;
-}
-
-/* XXX This won't be necessary when I sync up to never kernel in 1.3.x series
- * XXX which has the sys_msync() system call implemented properly.
- */
-asmlinkage int sunos_msync(unsigned long addr, unsigned long len, unsigned long flags)
-{
-	printk("%s: Call to sunos_msync(addr<%08lx>, len<%08lx>, flags<%08lx>) "
-	       "is unsupported\n", current->comm, addr, len, flags);
-	return -EINVAL;
 }
 
 /* SunOS is completely broken... it returns 0 on success, otherwise
@@ -605,38 +595,6 @@ asmlinkage void sunos_nop(void)
 #define SMNT_MULTI        64
 #define SMNT_SYS5         128
 
-struct ufs_mntargs {
-	char *dev_name;
-};
-
-struct lo_mntargs {
-	char *dev_name;
-};
-
-struct ext2_mntargs {
-	char *dev_name;
-};
-
-struct iso9660_mntargs {
-	char *dev_name;
-};
-
-struct minix_mntargs {
-	char *dev_name;
-};
-
-struct ext_mntargs {
-	char *dev_name;
-};
-
-struct msdos_mntargs {
-	char *dev_name;
-};
-
-struct xiafs_mntargs {
-	char *dev_name;
-};
-
 struct sunos_fh_t {
 	char fh_data [NFS_FHSIZE];
 };
@@ -657,23 +615,14 @@ struct sunos_nfs_mount_args {
 	char       *netname;   /* server's netname */
 };
 
-extern asmlinkage int sys_mount(char *, char *, char *, unsigned long, void *);
 
 extern int do_mount(kdev_t, const char *, const char *, char *, int, void *);
 extern dev_t get_unnamed_dev(void);
 extern void put_unnamed_dev(dev_t);
-
-extern sys_mount (char * dev_name, char * dir_name, char * type,
-		  unsigned long new_flags, void * data);
-
-extern asmlinkage int
-sys_connect(int fd, struct sockaddr *uservaddr, int addrlen);
-
-extern asmlinkage int
-sys_socket(int family, int type, int protocol);
-
-asmlinkage int
-sys_bind(int fd, struct sockaddr *umyaddr, int addrlen);
+extern asmlinkage int sys_mount(char *, char *, char *, unsigned long, void *);
+extern asmlinkage int sys_connect(int fd, struct sockaddr *uservaddr, int addrlen);
+extern asmlinkage int sys_socket(int family, int type, int protocol);
+extern asmlinkage int sys_bind(int fd, struct sockaddr *umyaddr, int addrlen);
 
 
 /* Bind the socket on a local reserved port and connect it to the
@@ -816,7 +765,7 @@ sunos_mount(char *type, char *dir, int flags, void *data)
 	if(error)
 		return error;
 	if(strcmp(type, "ext2") == 0) {
-		dev_fname = (char *) data;;
+		dev_fname = (char *) data;
 	} else if(strcmp(type, "iso9660") == 0) {
 		dev_fname = (char *) data;
 	} else if(strcmp(type, "minix") == 0) {
@@ -837,8 +786,6 @@ sunos_mount(char *type, char *dir, int flags, void *data)
 	if(error)
 		return error;
 	error = sys_mount(dev_fname, dir, type, linux_flags, NULL);
-	printk("sys_mount(type<%s>, device<%s>) returns %d\n",
-	       type, dev_fname, error);
 	return error;
 }
 

@@ -1,4 +1,4 @@
-/* $Id: processor.h,v 1.38 1996-01-14 00:05:31 davem Exp $
+/* $Id: processor.h,v 1.39 1996-01-24 02:33:47 davem Exp $
  * include/asm-sparc/processor.h
  *
  * Copyright (C) 1994 David S. Miller (davem@caip.rutgers.edu)
@@ -35,6 +35,7 @@ extern char wp_works_ok;
 /* The Sparc processor specific thread struct. */
 struct thread_struct {
 	unsigned long uwinmask __attribute__ ((aligned (8)));
+	struct pt_regs *kregs;
 
 	/* For signal handling */
 	unsigned long sig_address __attribute__ ((aligned (8)));
@@ -78,8 +79,8 @@ struct thread_struct {
 		    __pgprot(0x0) , VM_READ | VM_WRITE | VM_EXEC }
 
 #define INIT_TSS  { \
-/* uwinmask, sig_address, sig_desc, ksp, kpc, kpsr, kwim */ \
-   0,        0,           0,        0,   0,   0,    0, \
+/* uwinmask, kregs, sig_address, sig_desc, ksp, kpc, kpsr, kwim */ \
+   0,        0,     0,           0,        0,   0,   0,    0, \
 /* fork_kpsr, fork_kwim */ \
    0,         0, \
 /* reg_window */  \
@@ -105,8 +106,7 @@ struct thread_struct {
 /* Return saved PC of a blocked thread. */
 extern inline unsigned long thread_saved_pc(struct thread_struct *t)
 {
-	return ((struct pt_regs *)
-		((t->ksp&(~0x1fff))+(0x2000-TRACEREG_SZ)))->pc;
+	return t->kregs->pc;
 }
 
 /*

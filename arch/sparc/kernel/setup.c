@@ -1,4 +1,4 @@
-/*  $Id: setup.c,v 1.48 1996-01-10 20:59:23 davem Exp $
+/*  $Id: setup.c,v 1.49 1996-01-24 02:32:52 davem Exp $
  *  linux/arch/sparc/kernel/setup.c
  *
  *  Copyright (C) 1995  David S. Miller (davem@caip.rutgers.edu)
@@ -19,6 +19,8 @@
 #include <linux/delay.h>
 #include <linux/config.h>
 #include <linux/fs.h>
+#include <linux/kdev_t.h>
+#include <linux/major.h>
 
 #include <asm/segment.h>
 #include <asm/system.h>
@@ -270,7 +272,7 @@ void setup_arch(char **cmdline_p,
 	}
 #if 1
 	/* XXX ROOT_DEV hack for kgdb - davem XXX */
-	ROOT_DEV = 0x801;
+	ROOT_DEV = MKDEV(UNNAMED_MAJOR, 255);
 #endif
 }
 

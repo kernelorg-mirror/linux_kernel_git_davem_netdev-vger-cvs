@@ -125,6 +125,11 @@ int sock_setsockopt(struct sock *sk, int level, int optname,
 	int err;
 	struct linger ling;
 
+	if(optname == SO_DONTLINGER) {
+		sk->linger = 0;
+		return 0;
+	}
+
   	if (optval == NULL) 
   		return(-EINVAL);
 

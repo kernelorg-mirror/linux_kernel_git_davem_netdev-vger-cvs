@@ -1,4 +1,4 @@
-/* $Id: pgtsun4c.h,v 1.21 1996-01-11 19:46:30 davem Exp $
+/* $Id: pgtsun4c.h,v 1.22 1996-01-24 02:33:45 davem Exp $
  * pgtsun4c.h:  Sun4c specific pgtable.h defines and code.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -50,7 +50,6 @@
 #define _SUN4C_PAGE_IO        0x04000000   /* I/O page */
 #define _SUN4C_PAGE_REF       0x02000000   /* Page has been accessed/referenced */
 #define _SUN4C_PAGE_DIRTY     0x01000000   /* Page has been modified, is dirty */
-#define _SUN4C_PAGE_COW       0x00800000   /* COW page */
 
 #define _SUN4C_PAGE_CHG_MASK  (0xffff | _SUN4C_PAGE_REF | _SUN4C_PAGE_DIRTY)
 
@@ -59,24 +58,12 @@
 #define SUN4C_PAGE_SHARED   __pgprot(_SUN4C_PAGE_VALID | _SUN4C_PAGE_WRITE | \
 				     _SUN4C_PAGE_USER | _SUN4C_PAGE_REF)
 #define SUN4C_PAGE_COPY     __pgprot(_SUN4C_PAGE_VALID | _SUN4C_PAGE_USER | \
-				     _SUN4C_PAGE_REF | _SUN4C_PAGE_COW)
+				     _SUN4C_PAGE_REF)
 #define SUN4C_PAGE_READONLY __pgprot(_SUN4C_PAGE_VALID | _SUN4C_PAGE_USER | \
 				     _SUN4C_PAGE_REF)
 #define SUN4C_PAGE_KERNEL   __pgprot(_SUN4C_PAGE_VALID | _SUN4C_PAGE_WRITE | \
 				     _SUN4C_PAGE_PRIV | _SUN4C_PAGE_DIRTY | \
 				     _SUN4C_PAGE_REF | _SUN4C_PAGE_NOCACHE)
-
-struct pseg_list {
-	struct pseg_list *next;
-	struct pseg_list *prev;
-	struct pseg_list *ctx_next;
-	struct pseg_list *ctx_prev;
-	unsigned long vaddr;    /* Where the pseg is mapped. */
-	unsigned char context;  /* The context in which it is mapped. */
-	unsigned char pseg;     /* The pseg itself. */
-        unsigned ref_cnt:21,
-                 hardlock:1;
-};
 
 extern char *sun4c_lockarea(char *vaddr, unsigned long size);
 extern void sun4c_unlockarea(char *vaddr, unsigned long size);

@@ -798,7 +798,8 @@ cg6_mmap (struct inode *inode, struct file *file, struct vm_area_struct *vma, lo
 	/* To stop the swapper from even considering these pages */
 	vma->vm_flags |= VM_SHM;
 	pgprot_val(vma->vm_page_prot) = (_SUN4C_PAGE_NOCACHE | _SUN4C_PAGE_IO
-					  | _SUN4C_PAGE_VALID | _SUN4C_PAGE_WRITE);
+					  | _SUN4C_PAGE_VALID | _SUN4C_PAGE_WRITE |
+					 _SUN4C_PAGE_DIRTY);
 	/* Each page, see which map applies */
 	for (page = 0; page < size; ){
 		switch (vma->vm_offset+page){
@@ -1045,7 +1046,8 @@ bwtwo_mmap (struct inode *inode, struct file *file, struct vm_area_struct *vma, 
 	/* To stop the swapper from even considering these pages */
 	vma->vm_flags |= VM_SHM;
 	pgprot_val(vma->vm_page_prot) = (_SUN4C_PAGE_NOCACHE | _SUN4C_PAGE_IO
-					  | _SUN4C_PAGE_VALID | _SUN4C_PAGE_WRITE);
+					  | _SUN4C_PAGE_VALID | _SUN4C_PAGE_WRITE |
+					 _SUN4C_PAGE_DIRTY);
 	printk ("base=%8.8xl start=%8.8xl size=%x offset=%8.8x\n",
 		base, vma->vm_start, size, vma->vm_offset);
 

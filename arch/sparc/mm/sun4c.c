@@ -465,6 +465,18 @@ static inline void sun4c_demap_context(struct sun4c_mmu_ring *crp, unsigned char
 	sun4c_set_context(savectx);
 }
 
+static inline void sun4c_demap_one(struct sun4c_mmu_ring *crp, unsigned char ctx)
+{
+	struct sun4c_mmu_entry *entry = crp->ringhd.next;
+	int savectx = sun4c_get_context();
+
+	flush_user_windows();
+	sun4c_set_context(ctx);
+	sun4c_user_unmap(entry);
+	free_user_entry(ctx, entry);
+	sun4c_set_context(savectx);
+}
+
 /* Using this method to free up mmu entries eliminates a lot of
  * potention races since we have a kernel that incurs tlb
  * replacement faults.  There may be performance penalties.
@@ -478,7 +490,7 @@ static inline struct sun4c_mmu_entry *sun4c_user_strategy(void)
 	if(sun4c_ufree_ring.num_entries)
 		return sun4c_ufree_ring.ringhd.next;
 
-	/* Else free some up. */
+	/* Else free one up. */
 	mmuhog = 0;
 	for(i=0; i < num_contexts; i++) {
 		if(sun4c_context_ring[i].num_entries > mmuhog) {
@@ -487,7 +499,7 @@ static inline struct sun4c_mmu_entry *sun4c_user_strategy(void)
 			ctx = i;
 		}
 	}
-	sun4c_demap_context(rp, ctx);
+	sun4c_demap_one(rp, ctx);
 	return sun4c_ufree_ring.ringhd.next;
 }
 
@@ -499,7 +511,7 @@ static inline struct sun4c_mmu_entry *sun4c_kernel_strategy(void)
 	if(sun4c_kfree_ring.num_entries)
 		return sun4c_kfree_ring.ringhd.next;
 
-	/* Else free the last entry. */
+	/* Else free one up. */
 	this_entry = sun4c_kernel_ring.ringhd.prev;
 	sun4c_kernel_unmap(this_entry);
 	free_kernel_entry(this_entry, &sun4c_kernel_ring);
@@ -838,6 +850,8 @@ static void sun4c_invalidate_page(struct vm_area_struct *vma, unsigned long page
 
 /* Make sure the kernel doesn't see "old" data in the cache
  * later on during a copy operation.
+ *
+ * XXX This is poo poo...
  */
 static void sun4c_set_pte(pte_t *ptep, pte_t pte)
 {
@@ -845,6 +859,14 @@ static void sun4c_set_pte(pte_t *ptep, pte_t pte)
 		sun4c_flush_page(((pte_val(pte) & 0xffff) << PAGE_SHIFT) + PAGE_OFFSET);
 	if(pte_val(*ptep) & _SUN4C_PAGE_VALID)
 		sun4c_flush_page(((pte_val(*ptep) & 0xffff) << PAGE_SHIFT) + PAGE_OFFSET);
+
+	/* Sun4c mmu hardware doesn't update the dirty bit in the pte's
+	 * for us, so we do it in software.
+	 */
+	if((pte_val(pte) & (_SUN4C_PAGE_WRITE|_SUN4C_PAGE_DIRTY)) ==
+	   _SUN4C_PAGE_WRITE)
+		pte_val(pte) &= ~_SUN4C_PAGE_WRITE;
+
 	*ptep = pte;
 }
 
@@ -1015,7 +1037,6 @@ static void sun4c_pgd_clear(pgd_t * pgdp)	{ }
 static int sun4c_pte_write(pte_t pte)		{ return pte_val(pte) & _SUN4C_PAGE_WRITE; }
 static int sun4c_pte_dirty(pte_t pte)		{ return pte_val(pte) & _SUN4C_PAGE_DIRTY; }
 static int sun4c_pte_young(pte_t pte)		{ return pte_val(pte) & _SUN4C_PAGE_REF; }
-static int sun4c_pte_cow(pte_t pte)		{ return pte_val(pte) & _SUN4C_PAGE_COW; }
 
 static pte_t sun4c_pte_wrprotect(pte_t pte)	{ pte_val(pte) &= ~_SUN4C_PAGE_WRITE; return pte; }
 static pte_t sun4c_pte_mkclean(pte_t pte)	{ pte_val(pte) &= ~_SUN4C_PAGE_DIRTY; return pte; }
@@ -1292,7 +1313,6 @@ void ld_mmu_sun4c(void)
 	pte_write = sun4c_pte_write;
 	pte_dirty = sun4c_pte_dirty;
 	pte_young = sun4c_pte_young;
-	pte_cow = sun4c_pte_cow;
 	pte_wrprotect = sun4c_pte_wrprotect;
 	pte_mkclean = sun4c_pte_mkclean;
 	pte_mkold = sun4c_pte_mkold;
