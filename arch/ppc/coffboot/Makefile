@@ -69,7 +69,11 @@ zImage.initrd: vmlinux.gz
 
 vmlinux.coff: vmlinux.gz
 
+vmlinux.coff.initrd: vmlinux.gz
+
 floppy: vmlinux.gz
+
+
 
 endif
 
