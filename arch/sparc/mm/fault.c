@@ -136,7 +136,7 @@ int prom_v2_probe_memory (void)
   }
 
   len = prom_getprop (mem_node, "available", (void *) prom_meminfo,
-		  sizeof (prom_meminfo[SPARC_PHYS_BANKS-2]));
+		  sizeof (prom_meminfo) - (2 * sizeof(prom_meminfo[0])));
 
   entries = len / sizeof (prom_meminfo [0]);
   printk ("Banks = %d\n", entries);
