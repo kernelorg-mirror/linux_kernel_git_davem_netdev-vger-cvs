@@ -94,6 +94,12 @@ else
   endif
 endif
 
+# Add PCI console/fb drivers here.
+#
+ifeq ($(CONFIG_PCI),y)
+O_OBJS += mach64.o
+endif
+
 include $(TOPDIR)/Rules.make
 
 vfc.o: vfc_dev.o vfc_i2c.o

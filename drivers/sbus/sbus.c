@@ -255,7 +255,7 @@ sbus_init(unsigned long memory_start, unsigned long memory_end))
 		if(nd == 0) {
 #ifdef CONFIG_PCI
 			printk("SBUS: No SBUS's found.\n");
-			return memory_start;
+			return sun_console_init(memory_start);
 #else
 			prom_printf("YEEE, UltraSparc sbus not found\n");
 			prom_halt();

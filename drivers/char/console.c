@@ -2127,7 +2127,7 @@ __initfunc(unsigned long con_init(unsigned long kmem_start))
 	 * within the bus probing code... :-(
 	 */
 #ifdef CONFIG_VT_CONSOLE
-	if (video_type != VIDEO_TYPE_TGAC)
+	if (video_type != VIDEO_TYPE_TGAC && video_type != VIDEO_TYPE_SUNPCI)
 		register_console(&vt_console_driver);
 #endif
 

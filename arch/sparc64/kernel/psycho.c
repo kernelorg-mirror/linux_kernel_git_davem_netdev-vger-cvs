@@ -1,4 +1,4 @@
-/* $Id: psycho.c,v 1.12 1997-08-20 04:21:07 davem Exp $
+/* $Id: psycho.c,v 1.13 1997-08-21 08:03:06 davem Exp $
  * psycho.c: Ultra/AX U2P PCI controller support.
  *
  * Copyright (C) 1997 David S. Miller (davem@caipfs.rutgers.edu)
@@ -946,8 +946,6 @@ unsigned long pcibios_fixup(unsigned long memory_start, unsigned long memory_end
 	psycho_final_fixup(psycho);
 
 	pci_vma_alloc_fini();
-
-	prom_halt();
 
 	return ebus_init(memory_start, memory_end);
 }
