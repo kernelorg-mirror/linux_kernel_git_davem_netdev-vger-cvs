@@ -21,6 +21,7 @@
 #include <linux/random.h>
 #include <linux/init.h>
 #include <linux/joystick.h>
+#include <linux/videodev.h>
 
 #include <asm/uaccess.h>
 #include <asm/io.h>
@@ -569,6 +570,9 @@ __initfunc(int chr_dev_init(void))
 #endif
 #if defined(CONFIG_PMAC) || defined(CONFIG_CHRP)
 	adbdev_init();
+#endif
+#if defined(CONFIG_VIDEO_DEV)
+	videodev_init();
 #endif
 	return 0;
 }
