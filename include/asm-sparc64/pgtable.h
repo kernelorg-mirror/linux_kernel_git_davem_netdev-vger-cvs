@@ -1,4 +1,4 @@
-/* $Id: pgtable.h,v 1.119 2000-02-14 02:53:44 davem Exp $
+/* $Id: pgtable.h,v 1.120 2000-02-16 07:34:54 davem Exp $
  * pgtable.h: SpitFire page table operations.
  *
  * Copyright 1996,1997 David S. Miller (davem@caip.rutgers.edu)
@@ -352,5 +352,8 @@ extern int io_remap_page_range(unsigned long from, unsigned long offset,
 			       unsigned long size, pgprot_t prot, int space);
 
 #endif /* !(__ASSEMBLY__) */
+
+/* We provide our own get_unmapped_area to cope with VA holes for userland */
+#define HAVE_ARCH_UNMAPPED_AREA
 
 #endif /* !(_SPARC64_PGTABLE_H) */

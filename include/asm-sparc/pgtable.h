@@ -1,4 +1,4 @@
-/* $Id: pgtable.h,v 1.89 2000-02-14 04:52:37 jj Exp $ */
+/* $Id: pgtable.h,v 1.90 2000-02-16 07:34:51 davem Exp $ */
 #ifndef _SPARC_PGTABLE_H
 #define _SPARC_PGTABLE_H
 
@@ -448,5 +448,8 @@ extern int io_remap_page_range(unsigned long from, unsigned long to,
 			       unsigned long size, pgprot_t prot, int space);
 
 #endif /* !(__ASSEMBLY__) */
+
+/* We provide our own get_unmapped_area to cope with VA holes for userland */
+#define HAVE_ARCH_UNMAPPED_AREA
 
 #endif /* !(_SPARC_PGTABLE_H) */
