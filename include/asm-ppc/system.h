@@ -1,5 +1,5 @@
 /*
- * $Id: system.h,v 1.44 1999/07/17 04:01:51 cort Exp $
+ * $Id: system.h,v 1.45 1999/07/30 09:42:33 davem Exp $
  *
  * Copyright (C) 1999 Cort Dougan <cort@cs.nmt.edu>
  */
@@ -65,7 +65,7 @@ struct device_node;
 extern void note_scsi_host(struct device_node *, void *);
 
 struct task_struct;
-#define flush_register_windows()	do { } while(0)
+#define prepare_to_switch()	do { } while(0)
 #define switch_to(prev,next,last) _switch_to((prev),(next),&(last))
 extern void _switch_to(struct task_struct *, struct task_struct *,
 		       struct task_struct **);

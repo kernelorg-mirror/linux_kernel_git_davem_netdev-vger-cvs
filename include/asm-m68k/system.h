@@ -16,7 +16,7 @@ extern inline void wrusp(unsigned long usp) {
 	__asm__ __volatile__("move %0,%/usp" : : "a" (usp));
 }
 
-#define flush_register_windows()	do { } while(0)
+#define prepare_to_switch()	do { } while(0)
 
 /*
  * switch_to(n) should switch tasks to task ptr, first checking that

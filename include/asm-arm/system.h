@@ -141,17 +141,19 @@ extern asmlinkage void __backtrace(void);
 #define wmb() mb()
 #define nop() __asm__ __volatile__("mov\tr0,r0\t@ nop\n\t");
 
-#define flush_register_windows()	do { } while(0)
+#define prepare_to_switch()	do { } while(0)
 
 /*
  * switch_to(prev, next) should switch from task `prev' to `next'
  * `prev' will never be the same as `next'.
  * The `mb' is to tell GCC not to cache `current' across this call.
  */
-#define switch_to(prev,next,last)			\
-	do {			 			\
-		last = processor._switch_to(prev,next);	\
-		mb();					\
+extern struct task_struct *__switch_to(struct task_struct *prev, struct task_struct *next);
+
+#define switch_to(prev,next,last)		\
+	do {			 		\
+		last = __switch_to(prev,next);	\
+		mb();				\
 	} while (0)
 
 #endif
