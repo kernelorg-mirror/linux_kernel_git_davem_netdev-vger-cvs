@@ -1,4 +1,4 @@
-/*  $Id: signal.c,v 1.50 1996-10-05 23:09:24 davem Exp $
+/*  $Id: signal.c,v 1.51 1996-10-06 02:01:32 davem Exp $
  *  linux/arch/sparc/kernel/signal.c
  *
  *  Copyright (C) 1991, 1992  Linus Torvalds
@@ -47,9 +47,9 @@ asmlinkage inline void _sigpause_common(unsigned int set, struct pt_regs *regs)
 	current->blocked = set & _BLOCKABLE;
 	regs->pc = regs->npc;
 	regs->npc += 4;
-	/*
-	 * Condition codes and return value where set here for sigpause,
-	 * and so got used by setup_frame, which again caused sigreturn()
+
+	/* Condition codes and return value where set here for sigpause,
+	 * and so got used by setup_frame, which again causes sigreturn()
 	 * to return -EINTR.
 	 */
 	while (1) {
@@ -149,9 +149,8 @@ struct signal_sframe {
 #define SF_ALIGNEDSZ  (((sizeof(struct signal_sframe) + 7) & (~7)))
 
 static inline void
-setup_frame(struct sigaction *sa, struct sigcontext_struct **fp,
-	    unsigned long pc, unsigned long npc, struct pt_regs *regs,
-	    int signr, unsigned long oldmask)
+setup_frame(struct sigaction *sa, unsigned long pc, unsigned long npc,
+	    struct pt_regs *regs, int signr, unsigned long oldmask)
 {
 	struct signal_sframe *sframep;
 	struct sigcontext_struct *sc;
@@ -159,7 +158,7 @@ setup_frame(struct sigaction *sa, struct sigcontext_struct **fp,
 	int old_status = current->tss.sstk_info.cur_status;
 
 	synchronize_user_stack();
-	sframep = (struct signal_sframe *) *fp;
+	sframep = (struct signal_sframe *) regs->u_regs[UREG_FP];
 	sframep = (struct signal_sframe *) (((unsigned long) sframep)-SF_ALIGNEDSZ);
 	if (invalid_frame_pointer (sframep, sizeof(*sframep))){
 #if 0 /* fills up the console logs... */
@@ -176,8 +175,6 @@ setup_frame(struct sigaction *sa, struct sigcontext_struct **fp,
 	}
 
 	sc = &sframep->sig_context;
-
-	*fp = (struct sigcontext_struct *) sframep;
 
 	sc->sigc_onstack = old_status;
 	sc->sigc_mask = oldmask;
@@ -214,14 +211,15 @@ setup_frame(struct sigaction *sa, struct sigcontext_struct **fp,
 		sframep->sig_address = 0;
 	}
 	sframep->sig_scptr = sc;
-	regs->u_regs[UREG_FP] = (unsigned long) *fp;
+	regs->u_regs[UREG_FP] = (unsigned long) sframep;
+	regs->pc = (unsigned long) sa->sa_handler;
+	regs->npc = (regs->pc + 4);
 }
 
 /* Setup a Solaris stack frame */
 static inline void
-setup_svr4_frame(struct sigaction *sa, struct sigcontext_struct **fp,
-	         unsigned long pc, unsigned long npc, struct pt_regs *regs,
-	         int signr, unsigned long oldmask)
+setup_svr4_frame(struct sigaction *sa, unsigned long pc, unsigned long npc,
+		 struct pt_regs *regs, int signr, unsigned long oldmask)
 {
 	svr4_signal_frame_t *sfp;
 	svr4_gregset_t  *gr;
@@ -232,7 +230,7 @@ setup_svr4_frame(struct sigaction *sa, struct sigcontext_struct **fp,
 	int window = 0;
 	
 	synchronize_user_stack();
-	sfp = (svr4_signal_frame_t *) *fp;
+	sfp = (svr4_signal_frame_t *) regs->u_regs[UREG_FP];
 	sfp = (svr4_signal_frame_t *) (((unsigned long) sfp)-SVR4_SF_ALIGNED);
 
 	if (invalid_frame_pointer (sfp, sizeof (*sfp))){
@@ -310,7 +308,9 @@ setup_svr4_frame(struct sigaction *sa, struct sigcontext_struct **fp,
 	si->siginfo.signo = signr;
 	si->siginfo.code  = SVR4_SINOINFO;
 
-	regs->u_regs[UREG_FP] = (unsigned long) *fp;
+	regs->u_regs[UREG_FP] = (unsigned long) sfp;
+	regs->pc = (unsigned long) sa->sa_handler;
+	regs->npc = (regs->pc + 4);
 
 	/* Arguments passed to signal handler */
 	regs->u_regs[UREG_I0] = signr;
@@ -410,25 +410,49 @@ asmlinkage int svr4_setcontext (svr4_ucontext_t *c, struct pt_regs *regs)
 	return -EINTR;
 }
 
-/*
- * Note that 'init' is a special process: it doesn't get signals it doesn't
+static inline void handle_signal(unsigned long signr, struct sigaction *sa,
+				 unsigned long oldmask, struct pt_regs *regs,
+				 int svr4_signal)
+{
+	if(svr4_signal)
+		setup_svr4_frame(sa, regs->pc, regs->npc, regs, signr, oldmask);
+	else
+		setup_frame(sa, regs->pc, regs->npc, regs, signr, oldmask);
+
+	if(sa->sa_flags & SA_ONESHOT)
+		sa->sa_handler = NULL;
+	if(!(sa->sa_flags & SA_NOMASK))
+		current->blocked |= (sa->sa_mask | _S(signr)) & _BLOCKABLE;
+}
+
+static inline void syscall_restart(unsigned long orig_i0, struct pt_regs *regs,
+				   struct sigaction *sa)
+{
+	switch(regs->u_regs[UREG_I0]) {
+		case ERESTARTNOHAND:
+		no_system_call_restart:
+			regs->u_regs[UREG_I0] = EINTR;
+			regs->psr |= PSR_C;
+			break;
+		case ERESTARTSYS:
+			if(!(sa->sa_flags & SA_RESTART))
+				goto no_system_call_restart;
+		/* fallthrough */
+		case ERESTARTNOINTR:
+			regs->u_regs[UREG_I0] = orig_i0;
+			regs->pc -= 4;
+			regs->npc -= 4;
+	}
+}
+
+/* Note that 'init' is a special process: it doesn't get signals it doesn't
  * want to handle. Thus you cannot kill init even with a SIGKILL even by
  * mistake.
- *
- * Note that we go through the signals twice: once to check the signals that
- * the kernel can handle, and then we build all the user-level signal handling
- * stack-frames in one go after that.
  */
-
 asmlinkage int do_signal(unsigned long oldmask, struct pt_regs * regs,
-			 unsigned long orig_o0, int ret_from_syscall)
+			 unsigned long orig_i0, int restart_syscall)
 {
-	unsigned long mask = ~current->blocked;
-	unsigned long handler_signal = 0;
-	struct sigcontext_struct *frame = NULL;
-	unsigned long pc = 0;
-	unsigned long npc = 0;
-	unsigned long signr;
+	unsigned long signr, mask = ~current->blocked;
 	struct sigaction *sa;
 	int svr4_signal = current->personality == PER_SVR4;
 	
@@ -483,18 +507,10 @@ asmlinkage int do_signal(unsigned long oldmask, struct pt_regs * regs,
 
 			case SIGQUIT: case SIGILL: case SIGTRAP:
 			case SIGABRT: case SIGFPE: case SIGSEGV: case SIGBUS:
-#ifdef DEBUG_FATAL_SIGNAL
-				printk("%s[%d] received signal %ld\n",
-				       current->comm, current->pid, signr);
-#endif
 				if(current->binfmt && current->binfmt->core_dump) {
 					if(current->binfmt->core_dump(signr, regs))
 						signr |= 0x80;
 				}
-#ifdef DEBUG_FATAL_SIGNAL
-				show_regs (regs);
-				instruction_dump ((unsigned long *) regs->pc);
-#endif
 				/* fall through */
 			default:
 				current->signal |= _S(signr & 0x7f);
@@ -502,58 +518,21 @@ asmlinkage int do_signal(unsigned long oldmask, struct pt_regs * regs,
 				do_exit(signr);
 			}
 		}
-		/* OK, we're invoking a handler. */
-		if(ret_from_syscall) {
-			if (regs->u_regs[UREG_I0] == ERESTARTNOHAND) {
-			        regs->u_regs[UREG_I0] = EINTR;
-                        } else if(regs->u_regs[UREG_I0] == ERESTARTSYS && !(sa->sa_flags & SA_RESTART)) {
-				regs->u_regs[UREG_I0] = orig_o0;
-				regs->pc -= 4;
-				regs->npc -= 4;
-			}
-		}
-		handler_signal |= 1 << (signr - 1);
-		mask &= ~sa->sa_mask;
+		if(restart_syscall)
+			syscall_restart(orig_i0, regs, sa);
+		handle_signal(signr, sa, oldmask, regs, svr4_signal);
+		return 1;
 	}
-	if(ret_from_syscall &&
+	if(restart_syscall &&
 	   (regs->u_regs[UREG_I0] == ERESTARTNOHAND ||
 	    regs->u_regs[UREG_I0] == ERESTARTSYS ||
 	    regs->u_regs[UREG_I0] == ERESTARTNOINTR)) {
 		/* replay the system call when we are done */
-		regs->u_regs[UREG_I0] = orig_o0;
+		regs->u_regs[UREG_I0] = orig_i0;
 		regs->pc -= 4;
 		regs->npc -= 4;
 	}
-	if(!handler_signal)
-		return 0;
-	pc = regs->pc;
-	npc = regs->npc;
-	frame = (struct sigcontext_struct *) regs->u_regs[UREG_FP];
-	signr = 1;
-	sa = current->sig->action;
-	for(mask = 1; mask; sa++, signr++, mask += mask) {
-		if(mask > handler_signal)
-			break;
-		if(!(mask & handler_signal))
-			continue;
-		if(!sa->sa_handler)
-			continue;
-		if (svr4_signal){
-		    setup_svr4_frame (sa, &frame, pc, npc, regs, signr, oldmask);
-		} else {
-		    setup_frame(sa, &frame, pc, npc, regs, signr, oldmask);
-		}
-		pc = (unsigned long) sa->sa_handler;
-		npc = pc + 4;
-		if (sa->sa_flags & SA_ONESHOT)
-			sa->sa_handler = NULL;
-		if (!(sa->sa_flags & SA_NOMASK))
-			current->blocked |= (sa->sa_mask | _S(signr)) & _BLOCKABLE;
-		oldmask |= sa->sa_mask;
-	}
-	regs->pc = pc;
-	regs->npc = npc;
-	return 1;
+	return 0;
 }
 
 asmlinkage int

@@ -1,4 +1,4 @@
-/* $Id: rtrap.S,v 1.34 1996-10-05 23:09:21 davem Exp $
+/* $Id: rtrap.S,v 1.35 1996-10-06 02:01:28 davem Exp $
  * rtrap.S: Return from Sparc trap low-level code.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -95,7 +95,7 @@ signal_p:
 	call	C_LABEL(do_signal)
 	 add	%sp, REGWIN_SZ, %o1	! pt_regs ptr
 
-	/* Fall through... */
+	/* Fall through. */
 	ld	[%sp + REGWIN_SZ + PT_PSR], %t_psr
 ret_trap_continue:
 	clr	%l6
