@@ -1,5 +1,5 @@
 /*
- * $Id: setup.c,v 1.94 1998/07/20 18:42:39 geert Exp $
+ * $Id: setup.c,v 1.95 1998/07/20 19:03:47 geert Exp $
  * Common prep/pmac/chrp boot and setup code.
  */
 
@@ -436,9 +436,9 @@ int get_cpuinfo(char *buffer)
 #else /* CONFIG_MBX */
 		{
 			bd_t	*bp;
-			extern	RESIDUAL res;
+			extern	RESIDUAL *res;
 			
-			bp = (bd_t *)&res;
+			bp = (bd_t *)res;
 			
 			len += sprintf(len+buffer,"clock\t\t: %dMHz\n"
 				      "bus clock\t: %dMHz\n",
