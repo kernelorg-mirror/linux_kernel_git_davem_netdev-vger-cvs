@@ -4,22 +4,22 @@
 Please mail me me (Cort Dougan, cort@cs.nmt.edu) if you have questions,
 comments or corrections.
 
-Last Change: 3.18.98
+Last Change: 3.24.98
 
-This just covers sound on the PReP systems for now and later will
-contain information on the PowerMac's.
+This just covers sound on the PReP and CHRP systems for now and later
+will contain information on the PowerMac's.
 
-Sound has been tested and is working with the PowerStack and IBM Power
-Series onboard sound systems which are based on the cs4231(2) chip.
-The sound options when doing the make config are a bit different from the
-default, though.
+Sound on PReP has been tested and is working with the PowerStack and IBM
+Power Series onboard sound systems which are based on the cs4231(2) chip.
+The sound options when doing the make config are a bit different from
+the default, though.
 
 The I/O base, irq and dma lines that you enter during the make config
 are ignored and are set when booting according to the machine type.
 This is so that one binary can be used for Motorola and IBM machines
-which use different values and isn't allowed by the driver, so things are
-hacked together in such a way as to allow this information to be set
-automatically on boot.
+which use different values and isn't allowed by the driver, so things
+are hacked together in such a way as to allow this information to be
+set automatically on boot.
 
 1. Motorola PowerStack PReP machines
 
@@ -51,7 +51,7 @@ automatically on boot.
 
   Midi is not supported since the cs4232 driver doesn't support midi yet.
 
-2. IBM PowerPersonal PReP machines
+2. IBM PowerPersonal PReP machines and IBM LongTrail CHRP
 
   I've only tested sound on the Power Personal Series of IBM workstations
   so if you try it on others please let me know the result.  I'm especially
