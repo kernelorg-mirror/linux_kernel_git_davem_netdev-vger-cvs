@@ -1,4 +1,4 @@
-/* $Id: tcxfb.c,v 1.3 1998-08-09 04:24:16 zaitcev Exp $
+/* $Id: tcxfb.c,v 1.4 1998-08-10 08:26:14 jj Exp $
  * tcxfb.c: TCX 24/8bit frame buffer driver
  *
  * Copyright (C) 1996,1998 Jakub Jelinek (jj@ultra.linux.cz)
@@ -212,7 +212,7 @@ __initfunc(char *tcxfb_init(struct fb_info_sbusfb *fb))
 	struct display *disp = &fb->disp;
 	struct fbtype *type = &fb->type;
 	unsigned long phys = fb->sbdp->reg_addrs[0].phys_addr;
-	int lowdepth;
+	int lowdepth, i, j;
 
 #ifndef FBCON_HAS_CFB8
 	return NULL;
@@ -267,7 +267,19 @@ __initfunc(char *tcxfb_init(struct fb_info_sbusfb *fb))
 	fb->unblank = tcx_unblank;
 	fb->reset = tcx_reset;
 
-	fb->physbase = phys;
+	fb->physbase = 0;
+	for (i = 0; i < 13; i++) {
+		/* tcx_mmap_map has to be sorted by voff, while
+		   order of phys registers from PROM differs a little
+		   bit. Here is the correction */
+		switch (i) {
+		case 10: j = 12; break;
+		case 11:
+		case 12: j = i - 1; break;
+		default: j = i; break;
+		}
+		tcx_mmap_map[i].poff = fb->sbdp->reg_addrs[j].phys_addr;
+	}
 	fb->mmap_map = tcx_mmap_map;
 
 	/* Initialize Brooktree DAC */
