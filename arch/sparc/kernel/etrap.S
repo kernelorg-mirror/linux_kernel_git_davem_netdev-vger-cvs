@@ -1,4 +1,4 @@
-/* $Id: etrap.S,v 1.28 1998-02-06 14:14:18 jj Exp $
+/* $Id: etrap.S,v 1.29 1998-02-09 13:48:40 jj Exp $
  * etrap.S: Sparc trap window preparation for entry into the
  *          Linux kernel.
  *
@@ -142,10 +142,18 @@ trap_setup_from_user:
 	/* Build pt_regs frame. */
 	STORE_PT_ALL(t_kstack, t_psr, t_pc, t_npc, g2)
 
-	/* Clear current->tss.w_saved */
+#if 0
+	/* If we're sure every task_struct is TASK_UNION_SIZE aligned,
+	   we can speed this up. */
 	sethi	%hi(STACK_OFFSET), %curptr
 	or	%curptr, %lo(STACK_OFFSET), %curptr
 	sub	%t_kstack, %curptr, %curptr
+#else
+	sethi	%hi(~(TASK_UNION_SIZE - 1)), %curptr
+	and	%t_kstack, %curptr, %curptr
+#endif
+
+	/* Clear current->tss.w_saved */
 	st	%g0, [%curptr + AOFF_task_tss + AOFF_thread_w_saved]
 
 	/* See if we are in the trap window. */
