@@ -1,5 +1,5 @@
 /*
- * $Id: setup.c,v 1.137 1999/07/06 23:52:29 cort Exp $
+ * $Id: setup.c,v 1.138 1999/07/11 16:32:21 cort Exp $
  * Common prep/pmac/chrp boot and setup code.
  */
 
@@ -504,6 +504,9 @@ void ppc_setup_l2cr(char *str, int *ints)
 __initfunc(void
 	   ppc_init(void))
 {
+	/* clear the progress line */
+	if ( ppc_md.progress ) ppc_md.progress(" ", 0xffff);
+	
 	if (ppc_md.init != NULL) {
 		ppc_md.init();
 	}
@@ -542,7 +545,7 @@ __initfunc(void setup_arch(char **cmdline_p,
 
 	ppc_md.setup_arch(memory_start_p, memory_end_p);
 	/* clear the progress line */
-	if ( ppc_md.progress ) ppc_md.progress(" ", 0xffff);
+	if ( ppc_md.progress ) ppc_md.progress("arch: exit", 0x3eab);
 }
 
 void ppc_generic_ide_fix_driveid(struct hd_driveid *id)
