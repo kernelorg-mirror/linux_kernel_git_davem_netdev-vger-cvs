@@ -1,40 +1,15 @@
-/*
-Here is a framework, again no save/restore allowed, we have enough
-registers available especially since globals are clobbered by function
-calls and we don't call any ourselves.  The model matches that of
-csum/copy which (currently) is:
-
-	1) get aligned
-	2) 128byte blocks
-	3) 64byte block
-	4) 32byte block
-	5) end words
-	6) end bytes
-
-Note also the silly trick to see if optimization is possible.  If we
-cannot get both src and dest at least 4 byte aligned it isn't worth it
-because then we'd need unaligned access code and the kernel rarely
-calls memcpy with unaligned stuff that's sizeable so it's ok to just do
-stupid byte at a time loop in these cases (ie. ((src ^ dest)&3)).
-This only works because I only do load doubles on source, regular word
-stores on dest (believe it or not, cache is not hit much harder
-because of this).
-
-The dword_align: code should be turned into 32byte_align: for same
-cache concerns as in csum/copy code, also I have neglected to check
-the remaining length in certain places where I probably should.  Read
-this stuff as "byte align source" and "hword align source" and "32byte
-align source", we care not about destination as long as it is word
-aligned which it will be because of the ((src^dest)&3) test at the
-beginning.
-
-See what you can do with this outline below.  I'll be back later and
-do whatever is necessary.  I'm up to
-*/
+/* memcpy.S: Sparc optimized memcpy code.
+ *
+ *  Copyright(C) 1995 Linus Torvalds
+ *  Copyright(C) 1996 David S. Miller
+ *  Copyright(C) 1996 Eddie C. Dost
+ *
+ * derived from:
+ *	e-mail between David and Eddie.
+ */
 
 #include <asm/cprefix.h>
 
-/*
 #define MOVE_BIGCHUNK(src, dst, offset, t0, t1, t2, t3, t4, t5) \
 	ldd	[%src + offset + 0x18], %t0; \
 	st	%t0, [%dst + offset + 0x18]; \
@@ -49,24 +24,6 @@ do whatever is necessary.  I'm up to
 	st	%t4, [%dst + offset + 0x08]; \
 	st	%t5, [%dst + offset + 0x0c]; \
 
-*
-* I've tried the other way around, but got about the same performance here.
-*/
-
-#define MOVE_BIGCHUNK(src, dst, offset, t0, t1, t2, t3, t4, t5) \
-	ldd	[%src + offset + 0x00], %t0; \
-	st	%t0, [%dst + offset + 0x00]; \
-	ldd	[%src + offset + 0x08], %t2; \
-	st	%t1, [%dst + offset + 0x04]; \
-	ldd	[%src + offset + 0x10], %t4; \
-	st	%t2, [%dst + offset + 0x08]; \
-	ldd	[%src + offset + 0x18], %t0; \
-	st	%t3, [%dst + offset + 0x0c]; \
-	st	%t0, [%dst + offset + 0x18]; \
-	st	%t1, [%dst + offset + 0x1c]; \
-	st	%t4, [%dst + offset + 0x10]; \
-	st	%t5, [%dst + offset + 0x14]; \
-
 	/* Alignment cases are:
 	 * 1) (src&0x3)=0x0 (dst&0x3)=0x0 	can optimize
 	 * 2) (src&0x3)=0x1 (dst&0x3)=0x1	can optimize
@@ -74,6 +31,9 @@ do whatever is necessary.  I'm up to
 	 * 4) (src&0x3)=0x3 (dst&0x3)=0x3	can optimize
 	 * 5) anything else			cannot optimize
 	 */
+
+	.text
+	.align	4
 
 	.globl	C_LABEL(bcopy), C_LABEL(amemmove), C_LABEL(memmove)
 	.globl	C_LABEL(memcpy)
