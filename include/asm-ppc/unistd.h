@@ -191,14 +191,13 @@
 
 #define __NR(n)	#n
 #define __do_syscall(n) \
-	asm volatile ("li 0,%0\n\
+asm volatile ("li 0,%1\n\
 	sc\n\
 	bns 1f\n\
-	mr 0,3\n\
-	lis 3,res@ha\n\
-	stw 0,res@l(3)\n\
-	li 3,-1\n\
-1:" : : "i" (n) : "r0", "r3")
+	neg %0,3\n\
+	b 2f\n\
+ 1:	mr %0,3\n\
+ 2:" : "=r" (res) : "i" (n) : "r0", "r3")
 
 #define __syscall_return(type, res) \
 do { \
