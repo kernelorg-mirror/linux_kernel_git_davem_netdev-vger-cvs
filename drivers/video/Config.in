@@ -27,7 +27,7 @@ if [ "$CONFIG_FB" = "y" ]; then
     bool 'Atari native chipset support' CONFIG_FB_ATARI
     tristate 'Mach64 Frame Buffer support' CONFIG_FB_MACH64
   fi
-  if [ "$CONFIG_CHRP" = "y" -o "$CONFIG_PMAC" = "y" ]; then
+  if [ "$CONFIG_PPC" = "y" ]; then
     bool 'Open Firmware frame buffer device support' CONFIG_FB_OPEN_FIRMWARE
     bool 'S3 Trio frame buffer device support' CONFIG_FB_S3TRIO
     if [ "$CONFIG_FB_OPEN_FIRMWARE" = "y" ]; then
