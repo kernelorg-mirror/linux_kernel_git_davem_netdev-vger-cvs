@@ -197,41 +197,41 @@ asm volatile ("li 0,%1\n\
 	neg %0,3\n\
 	b 2f\n\
  1:	mr %0,3\n\
- 2:" : "=r" (res) : "i" (n) : "r0", "r3")
+ 2:" : "=r" (__res) : "i" (n) : "r0", "r3")
 
-#define __syscall_return(type, res) \
+#define __syscall_return(type, result) \
 do { \
-	if ((unsigned long)(res) >= (unsigned long)(-125)) { \
-		errno = -(res); \
-		res = -1; \
+	if ((unsigned long)(result) >= (unsigned long)(-125)) { \
+		errno = -(result); \
+		result = -1; \
 	} \
-	return (type) (res); \
+	return (type) (result); \
 } while (0)
      
 #define _syscall0(type,name) \
 type name(void) \
-{ type res; __do_syscall(__NR_##name); __syscall_return(type,res); }
+{ type __res; __do_syscall(__NR_##name); __syscall_return(type,__res); }
 
 #define _syscall1(type,name,type1,arg1) \
 type name(type1 arg1) \
-{ type res; __do_syscall(__NR_##name); __syscall_return(type,res); }
+{ type __res; __do_syscall(__NR_##name); __syscall_return(type,__res); }
 
 #define _syscall2(type,name,type1,arg1,type2,arg2) \
 type name(type1 arg1,type2 arg2) \
-{ type res; __do_syscall(__NR_##name); __syscall_return(type,res); }
+{ type __res; __do_syscall(__NR_##name); __syscall_return(type,__res); }
 
 #define _syscall3(type,name,type1,arg1,type2,arg2,type3,arg3) \
 type name(type1 arg1,type2 arg2,type3 arg3) \
-{ type res; __do_syscall(__NR_##name); __syscall_return(type,res); }
+{ type __res; __do_syscall(__NR_##name); __syscall_return(type,__res); }
 
 #define _syscall4(type,name,type1,arg1,type2,arg2,type3,arg3,type4,arg4) \
 type name (type1 arg1, type2 arg2, type3 arg3, type4 arg4) \
-{ type res; __do_syscall(__NR_##name); __syscall_return(type,res); }
+{ type __res; __do_syscall(__NR_##name); __syscall_return(type,__res); }
 
 #define _syscall5(type,name,type1,arg1,type2,arg2,type3,arg3,type4,arg4, \
 		  type5,arg5) \
 type name (type1 arg1, type2 arg2, type3 arg3, type4 arg4, type5 arg5) \
-{ type res; __do_syscall(__NR_##name); __syscall_return(type,res); }
+{ type __res; __do_syscall(__NR_##name); __syscall_return(type,__res); }
 
 #ifdef __KERNEL_SYSCALLS__
 
