@@ -593,6 +593,10 @@ static int init_irq (ide_hwif_t *hwif)
 #endif /* __sparc_v9__ */
 	if (match)
 		printk(" (%sed with %s)", hwif->sharing_irq ? "shar" : "serializ", match->name);
+#if defined(CONFIG_PNPISA) || (defined(CONFIG_PNPISA_MODULE) && defined(CONFIG_BLK_DEV_IDE_MODULE))
+	if (hwif->pnp_device)
+		printk(" (PnP ISA)");
+#endif /* CONFIG_PNPISA */
 	printk("\n");
 	return 0;
 }
@@ -707,6 +711,10 @@ int ideprobe_init (void)
 {
 	unsigned int index;
 	int probe[MAX_HWIFS];
+#if defined(CONFIG_PNPISA) || (defined(CONFIG_PNPISA_MODULE) && defined(CONFIG_BLK_DEV_IDE_MODULE))
+	struct pnp_device *pnp_device;
+	int i;
+#endif /* CONFIG_PNPISA */
 	
 	MOD_INC_USE_COUNT;
 	memset(probe, 0, MAX_HWIFS * sizeof(int));
@@ -718,6 +726,38 @@ int ideprobe_init (void)
 	 */
 	for (index = 0; index < MAX_HWIFS; ++index)
 		if (probe[index]) probe_hwif (&ide_hwifs[index]);
+#if defined(CONFIG_PNPISA) || (defined(CONFIG_PNPISA_MODULE) && defined(CONFIG_BLK_DEV_IDE_MODULE))
+	/*
+	 * Now, look for PnP ISA devices
+	 */
+	for (index = 0; index < MAX_HWIFS; ++index)
+		if (probe[index] && !ide_hwifs[index].present)
+		{
+			if ((pnp_device = ide_hwifs[index].pnp_device =
+				pnp_getdevice (PNP_EISAID('P','N','P',0x0600),
+				ide_pnpproc)) != NULL)
+			{
+				for (i = 0; i < 8; i++)
+					ide_hwifs[index].io_ports[i] = pnp_device->io[0] + i;
+				ide_hwifs[index].io_ports[IDE_CONTROL_OFFSET] = pnp_device->io[1];
+				ide_hwifs[index].irq = pnp_device->irq[0];
+				ide_hwifs[index].noprobe = 0;
+				probe_hwif (&ide_hwifs[index]);
+				pnp_device->driverinfo = &ide_hwifs[index];
+			}
+			else
+				break;
+		}
+	for (index = 0; index < MAX_HWIFS; ++index)
+		if (ide_hwifs[index].pnp_device != NULL &&
+ 			!ide_hwifs[index].present)
+		{
+			pnp_freedevice (ide_hwifs[index].pnp_device);
+			ide_hwifs[index].pnp_device = NULL;
+		}
+#endif /* CONFIG_PNPISA */
+	
+	/* Initialize all the devices we found */
 	for (index = 0; index < MAX_HWIFS; ++index)
 		if (probe[index]) hwif_init (index);
 	ide_register_module(&ideprobe_module);

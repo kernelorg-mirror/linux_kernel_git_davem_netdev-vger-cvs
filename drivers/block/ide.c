@@ -316,6 +316,10 @@
 #include <asm/io.h>
 #include <asm/bitops.h>
 
+#if defined(CONFIG_PNPISA) || (defined(CONFIG_PNPISA_MODULE) && defined(CONFIG_BLK_DEV_IDE_MODULE))
+#include <linux/pnp.h>
+#endif /* CONFIG_PNPISA */
+
 #include "ide.h"
 #include "ide_modes.h"
 
@@ -1830,6 +1834,13 @@ void ide_unregister (unsigned int index)
 		kfree(gd->part);
 		kfree(gd);
 	}
+#if defined(CONFIG_PNPISA) || (defined(CONFIG_PNPISA_MODULE) && defined(CONFIG_BLK_DEV_IDE_MODULE))
+	if (hwif->pnp_device)
+	{
+		pnp_freedevice (hwif->pnp_device);
+		hwif->pnp_device = NULL;
+	}
+#endif /* CONFIG_PNPISA */
 	init_hwif_data (index);	/* restore hwif data to pristine status */
 abort:
 	restore_flags(flags);
@@ -2958,3 +2969,28 @@ void cleanup_module (void)
 		ide_unregister(index);
 }
 #endif /* MODULE */
+
+#if defined(CONFIG_PNPISA) || (defined(CONFIG_PNPISA_MODULE) && defined(CONFIG_BLK_DEV_IDE_MODULE))
+void ide_pnpproc (enum pnp_event e, unsigned long data,
+	struct pnp_device *dev)
+{
+	ide_hwif_t *hwif = dev->driverinfo;
+	int i;
+	
+	switch (e)
+	{
+		case PNP_EVNT_RECONFIG:
+		release_region (hwif->io_ports[IDE_DATA_OFFSET], 8);
+		release_region (hwif->io_ports[IDE_CONTROL_OFFSET], 1);
+		free_irq (hwif->irq, hwif->hwgroup);
+		for (i = 0; i < 8; i++)
+			hwif->io_ports[i] = dev->io[0] + i;
+		hwif->io_ports[IDE_CONTROL_OFFSET] = dev->io[1];
+		hwif->irq = dev->irq[0];
+		request_region (hwif->io_ports[IDE_DATA_OFFSET], 8, hwif->name);
+		request_region (hwif->io_ports[IDE_CONTROL_OFFSET], 1, hwif->name);
+		request_irq (hwif->irq, ide_intr, SA_INTERRUPT, hwif->name, hwif->hwgroup);
+		break;
+	}
+}
+#endif /* CONFIG_PNPISA */
