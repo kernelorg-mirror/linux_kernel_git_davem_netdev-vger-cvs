@@ -55,7 +55,7 @@
 */
 
 /*
-**	January 9 2000, sym53c8xx 1.5h
+**	February 20 2000, sym53c8xx 1.5j
 **
 **	Supported SCSI features:
 **	    Synchronous data transfers
@@ -84,7 +84,7 @@
 /*
 **	Name and version of the driver
 */
-#define SCSI_NCR_DRIVER_NAME	"sym53c8xx - version 1.5h"
+#define SCSI_NCR_DRIVER_NAME	"sym53c8xx - version 1.5j"
 
 /* #define DEBUG_896R1 */
 #define SCSI_NCR_OPTIMIZE_896
@@ -176,11 +176,11 @@ typedef u64 u_int64;
 
 /*
 **	Hmmm... What complex some PCI-HOST bridges actually are, 
-**	despite the fact that PCI specifications are looking 
-**	so smart!
+**	despite the fact that the PCI specifications are looking 
+**	so smart and simple! ;-)
 */
-#if LINUX_VERSION_CODE >= LinuxVersionCode(2,3,44)
-#define USE_BUS_CONSISTENT
+#if LINUX_VERSION_CODE >= LinuxVersionCode(2,3,47)
+#define SCSI_NCR_DYNAMIC_DMA_MAPPING
 #endif
 
 /*==========================================================
@@ -734,6 +734,9 @@ static void MDELAY(long ms) { while (ms--) UDELAY(1000); }
 **	this allocator allows simple and fast address calculations  
 **	from the SCRIPTS code. In addition, cache line alignment 
 **	is guaranteed for power of 2 cache line size.
+**	Enhanced in linux-2.3.44 to provide a memory pool per pcidev 
+**	to support dynamic dma mapping. (I would have preferred a 
+**	real bus astraction, btw).
 */
 
 #if LINUX_VERSION_CODE >= LinuxVersionCode(2,1,0)
@@ -762,7 +765,7 @@ typedef struct m_link {		/* Link between free memory chunks */
 	struct m_link *next;
 } m_link_s;
 
-#ifdef	USE_BUS_CONSISTENT
+#ifdef	SCSI_NCR_DYNAMIC_DMA_MAPPING
 typedef struct m_vtob {		/* Virtual to Bus address translation */
 	struct m_vtob *next;
 	m_addr_t vaddr;
@@ -776,7 +779,7 @@ typedef struct m_vtob {		/* Virtual to Bus address translation */
 #endif
 
 typedef struct m_pool {		/* Memory pool of a given kind */
-#ifdef	USE_BUS_CONSISTENT
+#ifdef	SCSI_NCR_DYNAMIC_DMA_MAPPING
 	m_bush_t bush;
 	m_addr_t (*getp)(struct m_pool *);
 	void (*freep)(struct m_pool *, m_addr_t);
@@ -790,7 +793,7 @@ typedef struct m_pool {		/* Memory pool of a given kind */
 #else
 #define M_GETP()		__GetFreePages(MEMO_GFP_FLAGS, MEMO_PAGE_ORDER)
 #define M_FREEP(p)		free_pages(p, MEMO_PAGE_ORDER)
-#endif	/* USE_BUS_CONSISTENT */
+#endif	/* SCSI_NCR_DYNAMIC_DMA_MAPPING */
 	struct m_link h[PAGE_SHIFT-MEMO_SHIFT+MEMO_PAGE_ORDER+1];
 } m_pool_s;
 
@@ -895,7 +898,7 @@ static void *__m_calloc2(m_pool_s *mp, int size, char *name, int uflags)
 	if (p)
 		bzero(p, size);
 	else if (uflags & MEMO_WARN)
-		printk ("__m_calloc2: failed to allocate %s[%d]\n", name, size);
+		printk (NAME53C8XX ": failed to allocate %s[%d]\n", name, size);
 
 	return p;
 }
@@ -912,10 +915,12 @@ static void __m_free(m_pool_s *mp, void *ptr, int size, char *name)
 }
 
 /*
- * Default pool.
+ * With pci bus iommu support, we use a default pool of unmapped memory 
+ * for memory we donnot need to DMA from/to and one pool per pcidev for 
+ * memory accessed by the PCI chip. `mp0' is the default not DMAable pool.
  */
 
-#ifndef	USE_BUS_CONSISTENT
+#ifndef	SCSI_NCR_DYNAMIC_DMA_MAPPING
 
 static m_pool_s mp0;
 
@@ -937,7 +942,7 @@ static void ___mp0_freep(m_pool_s *mp, m_addr_t m)
 
 static m_pool_s mp0 = {0, ___mp0_getp, ___mp0_freep};
 
-#endif	/* USE_BUS_CONSISTENT */
+#endif	/* SCSI_NCR_DYNAMIC_DMA_MAPPING */
 
 static void *m_calloc(int size, char *name)
 {
@@ -961,7 +966,9 @@ static void m_free(void *ptr, int size, char *name)
  * DMAable pools.
  */
 
-#ifndef	USE_BUS_CONSISTENT
+#ifndef	SCSI_NCR_DYNAMIC_DMA_MAPPING
+
+/* Without pci bus iommu support, all the memory is assumed DMAable */
 
 #define __m_calloc_dma(b, s, n)		m_calloc(s, n)
 #define __m_free_dma(b, p, s, n)	m_free(p, s, n)
@@ -969,6 +976,10 @@ static void m_free(void *ptr, int size, char *name)
 
 #else
 
+/*
+ * With pci bus iommu support, we maintain one pool per pcidev and a 
+ * hashed reverse table for virtual to bus physical address translations.
+ */
 static m_addr_t ___dma_getp(m_pool_s *mp)
 {
 	m_addr_t vp;
@@ -1098,7 +1109,7 @@ static m_addr_t __vtobus(m_bush_t bush, void *m)
 	return vp ? vp->baddr + (((m_addr_t) m) - a) : 0;
 }
 
-#endif	/* USE_BUS_CONSISTENT */
+#endif	/* SCSI_NCR_DYNAMIC_DMA_MAPPING */
 
 #define _m_calloc_dma(np, s, n)		__m_calloc_dma(np->pdev, s, n)
 #define _m_free_dma(np, p, s, n)	__m_free_dma(np->pdev, p, s, n)
@@ -1111,7 +1122,9 @@ static m_addr_t __vtobus(m_bush_t bush, void *m)
  *  Deal with DMA mapping/unmapping.
  */
 
-#ifndef USE_BUS_CONSISTENT
+#ifndef SCSI_NCR_DYNAMIC_DMA_MAPPING
+
+/* Linux versions prior to pci bus iommu kernel interface */
 
 #define __unmap_scsi_data(pdev, cmd)	do {; } while (0)
 #define __map_scsi_single_data(pdev, cmd) (__vtobus(pdev,(cmd)->request_buffer))
@@ -1123,62 +1136,70 @@ static m_addr_t __vtobus(m_bush_t bush, void *m)
 
 #else
 
+/* Linux version with pci bus iommu kernel interface */
+
+/* To keep track of the dma mapping (sg/single) that has been set */
 #define __data_mapped	SCp.phase
 #define __data_mapping	SCp.have_data_in
 
 static void __unmap_scsi_data(pcidev_t pdev, Scsi_Cmnd *cmd)
 {
+	int dma_dir = scsi_to_pci_dma_dir(cmd->sc_data_direction);
+
 	switch(cmd->__data_mapped) {
 	case 2:
-		pci_unmap_sg(pdev, cmd->buffer, cmd->use_sg,
-			     scsi_to_pci_dma_dir(cmd->sc_data_direction));
+		pci_unmap_sg(pdev, cmd->buffer, cmd->use_sg, dma_dir);
 		break;
 	case 1:
 		pci_unmap_single(pdev, cmd->__data_mapping,
-				 cmd->request_bufflen,
-				 scsi_to_pci_dma_dir(cmd->sc_data_direction));
+				 cmd->request_bufflen, dma_dir);
 		break;
 	}
+	cmd->__data_mapped = 0;
 }
 
 static u_long __map_scsi_single_data(pcidev_t pdev, Scsi_Cmnd *cmd)
 {
 	dma_addr_t mapping;
+	int dma_dir = scsi_to_pci_dma_dir(cmd->sc_data_direction);
 
-	if (cmd->request_bufflen == 0) {
-		cmd->__data_mapped = 0;
+	if (cmd->request_bufflen == 0)
 		return 0;
-	}
+
 	mapping = pci_map_single(pdev, cmd->request_buffer,
-				 cmd->request_bufflen,
-				 scsi_to_pci_dma_dir(cmd->sc_data_direction));
+				 cmd->request_bufflen, dma_dir);
 	cmd->__data_mapped = 1;
 	cmd->__data_mapping = mapping;
+
 	return mapping;
 }
 
 static int __map_scsi_sg_data(pcidev_t pdev, Scsi_Cmnd *cmd)
 {
 	int use_sg;
+	int dma_dir = scsi_to_pci_dma_dir(cmd->sc_data_direction);
 
-	use_sg = pci_map_sg(pdev, cmd->buffer, cmd->use_sg,
-			    scsi_to_pci_dma_dir(cmd->sc_data_direction));
+	if (cmd->use_sg == 0)
+		return 0;
+
+	use_sg = pci_map_sg(pdev, cmd->buffer, cmd->use_sg, dma_dir);
 	cmd->__data_mapped = 2;
 	cmd->__data_mapping = use_sg;
+
 	return use_sg;
 }
 
 static void __sync_scsi_data(pcidev_t pdev, Scsi_Cmnd *cmd)
 {
+	int dma_dir = scsi_to_pci_dma_dir(cmd->sc_data_direction);
+
 	switch(cmd->__data_mapped) {
 	case 2:
-		pci_dma_sync_sg(pdev, cmd->buffer, cmd->use_sg,
-				scsi_to_pci_dma_dir(cmd->sc_data_direction));
+		pci_dma_sync_sg(pdev, cmd->buffer, cmd->use_sg, dma_dir);
 		break;
 	case 1:
 		pci_dma_sync_single(pdev, cmd->__data_mapping,
-				    cmd->request_bufflen,
-				    scsi_to_pci_dma_dir(cmd->sc_data_direction));
+				    cmd->request_bufflen, dma_dir);
 		break;
 	}
 }
@@ -1186,7 +1207,7 @@ static void __sync_scsi_data(pcidev_t pdev, Scsi_Cmnd *cmd)
 #define scsi_sg_dma_address(sc)		sg_dma_address(sc)
 #define scsi_sg_dma_len(sc)		sg_dma_len(sc)
 
-#endif	/* USE_BUS_CONSISTENT */
+#endif	/* SCSI_NCR_DYNAMIC_DMA_MAPPING */
 
 #define unmap_scsi_data(np, cmd)	__unmap_scsi_data(np->pdev, cmd)
 #define map_scsi_single_data(np, cmd)	__map_scsi_single_data(np->pdev, cmd)
@@ -1213,21 +1234,49 @@ static void ncr_printl_hex(char *label, u_char *p, int n)
 /*
 **	Transfer direction
 **
-**	Low-level scsi drivers under Linux do not receive the expected 
-**	data transfer direction from upper scsi drivers.
-**	The driver will only check actual data direction for common 
-**	scsi opcodes. Other ones may cause problem, since they may 
-**	depend on device type or be vendor specific.
-**	I would prefer to never trust the device for data direction, 
-**	but that is not possible.
-**
-**	The original driver requires the expected direction to be known.
-**	The Linux version of the driver has been enhanced in order to 
-**	be able to transfer data in the direction choosen by the target. 
+**	Until some linux kernel version near 2.3.40, low-level scsi 
+**	drivers were not told about data transfer direction.
+**	We check the existence of this feature that has been expected 
+**	for a _long_ time by all SCSI driver developers by just 
+**	testing against the definition of SCSI_DATA_UNKNOWN. Indeed 
+**	this is a hack, but testing against a kernel version would 
+**	have been a shame. ;-)
 */
+#ifdef	SCSI_DATA_UNKNOWN
 
-#define XFER_IN		(1)
-#define XFER_OUT	(2)
+#define scsi_data_direction(cmd)	(cmd->sc_data_direction)
+
+#else
+
+#define	SCSI_DATA_UNKNOWN	0
+#define	SCSI_DATA_WRITE		1
+#define	SCSI_DATA_READ		2
+#define	SCSI_DATA_NONE		3
+
+static __inline__ scsi_data_direction(Scsi_Cmnd *cmd)
+{
+	int direction;
+
+	switch((int) cmd->cmnd[0]) {
+	case 0x08:  /*	READ(6)				08 */
+	case 0x28:  /*	READ(10)			28 */
+	case 0xA8:  /*	READ(12)			A8 */
+		direction = SCSI_DATA_READ;
+		break;
+	case 0x0A:  /*	WRITE(6)			0A */
+	case 0x2A:  /*	WRITE(10)			2A */
+	case 0xAA:  /*	WRITE(12)			AA */
+		direction = SCSI_DATA_WRITE;
+		break;
+	default:
+		direction = SCSI_DATA_UNKNOWN;
+		break;
+	}
+
+	return direction;
+}
+
+#endif	/* SCSI_DATA_UNKNOWN */
 
 /*
 **	Head of list of NCR boards
@@ -6341,61 +6390,34 @@ static int ncr_queue_command (ncb_p np, Scsi_Cmnd *cmd)
 	**----------------------------------------------------
 	*/
 	if (!cp->data_len)
-		direction = 0;
-	else {
-		switch((int) cmd->cmnd[0]) {
-		case 0x08:  /*	READ(6)				08 */
-		case 0x28:  /*	READ(10)			28 */
-		case 0xA8:  /*	READ(12)			A8 */
-			direction = XFER_IN;
-			break;
-		case 0x0A:  /*	WRITE(6)			0A */
-		case 0x2A:  /*	WRITE(10)			2A */
-		case 0xAA:  /*	WRITE(12)			AA */
-			direction = XFER_OUT;
-			break;
-		default:
-			direction = (XFER_IN|XFER_OUT);
-			break;
-		}
-	}
-
-	/*----------------------------------------------------
-	**
-	**	Set the DATA POINTER.
-	**
-	**----------------------------------------------------
-	*/
+		direction = SCSI_DATA_NONE;
+	else
+		direction = scsi_data_direction(cmd);
 
 	/*
-	**	Default to no data transfer.
+	**	If data direction is UNKNOWN, speculate DATA_READ 
+	**	but prepare alternate pointers for WRITE in case 
+	**	of our speculation will be just wrong.
+	**	SCRIPTS will swap values if needed.
 	*/
-	lastp = goalp = NCB_SCRIPTH_PHYS (np, no_data);
-
-	/*
-	**	Compute data out pointers, if needed.
-	*/
-	if (direction & XFER_OUT) {
+	switch(direction) {
+	case SCSI_DATA_UNKNOWN:
+	case SCSI_DATA_WRITE:
 		goalp = NCB_SCRIPT_PHYS (np, data_out2) + 8;
 		lastp = goalp - 8 - (segments * (SCR_SG_SIZE*4));
-
-		/*
-		**	If actual data direction is unknown, save pointers 
-		**	in header. The SCRIPTS will swap them to current 
-		**	if target decision will be data out.
-		*/
-		if (direction & XFER_IN) {
-			cp->phys.header.wgoalp	= cpu_to_scr(goalp);
-			cp->phys.header.wlastp	= cpu_to_scr(lastp);
-		}
-	}
-
-	/*
-	**	Compute data in pointers, if needed.
-	*/
-	if (direction & XFER_IN) {
+		if (direction != SCSI_DATA_UNKNOWN)
+			break;
+		cp->phys.header.wgoalp	= cpu_to_scr(goalp);
+		cp->phys.header.wlastp	= cpu_to_scr(lastp);
+		/* fall through */
+	case SCSI_DATA_READ:
 		goalp = NCB_SCRIPT_PHYS (np, data_in2) + 8;
 		lastp = goalp - 8 - (segments * (SCR_SG_SIZE*4));
+		break;
+	default:
+	case SCSI_DATA_NONE:
+		lastp = goalp = NCB_SCRIPTH_PHYS (np, no_data);
+		break;
 	}
 
 	/*
@@ -6405,7 +6427,7 @@ static int ncr_queue_command (ncb_p np, Scsi_Cmnd *cmd)
 	cp->phys.header.lastp = cpu_to_scr(lastp);
 	cp->phys.header.goalp = cpu_to_scr(goalp);
 
-	if ((direction & (XFER_IN|XFER_OUT)) == (XFER_IN|XFER_OUT))
+	if (direction == SCSI_DATA_UNKNOWN)
 		cp->phys.header.savep = 
 			cpu_to_scr(NCB_SCRIPTH_PHYS (np, data_io));
 	else
@@ -12077,6 +12099,15 @@ sym53c8xx_pci_init(Scsi_Host_Template *tpnt, pcidev_t pdev, ncr_device *device)
 		PciBusNumber(pdev),
 		(int) (PciDeviceFn(pdev) & 0xf8) >> 3,
 		(int) (PciDeviceFn(pdev) & 7));
+
+#ifdef SCSI_NCR_DYNAMIC_DMA_MAPPING
+	if (!pci_dma_supported(pdev, (dma_addr_t) (0xffffffffUL))) {
+		printk(KERN_WARNING NAME53C8XX
+		       "32 BIT PCI BUS DMA ADDRESSING NOT SUPPORTED\n");
+		return -1;
+	}
+#endif
+
 	/*
 	**    Read info from the PCI config space.
 	**    pci_read_config_xxx() functions are assumed to be used for 
@@ -12565,6 +12596,10 @@ printk("sym53c8xx_queue_command\n");
      cmd->host_scribble = NULL;
      cmd->SCp.ptr       = NULL;
      cmd->SCp.buffer    = NULL;
+#ifdef SCSI_NCR_DYNAMIC_DMA_MAPPING
+     cmd->__data_mapped = 0;
+     cmd->__data_mapping = 0;
+#endif
 
      NCR_LOCK_NCB(np, flags);
 
