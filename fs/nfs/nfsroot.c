@@ -230,7 +230,7 @@ root_dev_chg_route(int op, struct device *dev, __u32 dest, __u32 mask, __u32 gw)
 
 	route.rt_dev = dev->name;
 	route.rt_mtu = dev->mtu;
-	route.rt_flags = RTF_UP;
+	route.rt_flags = (RTF_UP | RTF_MAGIC);
 	set_sockaddr((struct sockaddr_in *) &route.rt_dst, dest & mask, 0);
 	set_sockaddr((struct sockaddr_in *) &route.rt_genmask, mask, 0);
 
