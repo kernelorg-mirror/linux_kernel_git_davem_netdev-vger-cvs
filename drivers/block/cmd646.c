@@ -1,4 +1,4 @@
-/* $Id: cmd646.c,v 1.5 1998-04-27 00:48:44 davem Exp $
+/* $Id: cmd646.c,v 1.6 1998-05-01 16:00:33 jj Exp $
  * cmd646.c: Enable interrupts at initialization time on Ultra/PCI machines.
  *           Note, this driver is not used at all on other systems because
  *           there the "BIOS" has done all of the following already.
@@ -9,6 +9,7 @@
  * Copyright (C) 1998       David S. Miller (davem@dm.cobaltmicro.com)
  */
 
+#include <linux/types.h>
 #include <linux/pci.h>
 #include <linux/delay.h>
 #include <asm/io.h>
