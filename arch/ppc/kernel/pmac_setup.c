@@ -112,7 +112,7 @@ static void gc_init(const char *name, int isohare)
 	for (np = find_devices(name); np != NULL; np = np->next) {
 		if (np->n_addrs > 0)
 			ioremap(np->addrs[0].address, np->addrs[0].size);
-		if (isohare) {
+		if (isohare && find_devices("via-pmu") == NULL) {
 			printk(KERN_INFO "Twiddling the magic ohare bits\n");
 			out_le32(OMAGICPLACE, OMAGICCONT);
 		}
@@ -161,8 +161,8 @@ media_bay_init(void)
 unsigned long
 powermac_init(unsigned long mem_start, unsigned long mem_end)
 {
-	pmac_nvram_init();
 	adb_init();
+	pmac_nvram_init();
 	if (_machine == _MACH_Pmac) {
 		pmac_read_rtc_time();
 		media_bay_init();
@@ -289,8 +289,8 @@ void pmac_ide_init_hwif_ports(ide_ioreg_t *p, ide_ioreg_t base, int *irq)
 				pp = &p->next;
 			}
 		}
-		*pp = removables;
 		*rp = NULL;
+		*pp = removables;
 		atas_valid = 1;
 	}
 	for (i = (int)base, np = atas; i > 0 && np != NULL; --i, np = np->next)

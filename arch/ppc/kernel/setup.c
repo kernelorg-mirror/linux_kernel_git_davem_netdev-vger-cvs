@@ -1,5 +1,5 @@
 /*
- * $Id: setup.c,v 1.51 1998/01/23 05:39:56 cort Exp $
+ * $Id: setup.c,v 1.52 1998/01/23 05:56:29 cort Exp $
  * Common prep/pmac/chrp boot and setup code.
  */
 
@@ -13,6 +13,7 @@
 
 #include <asm/adb.h>
 #include <asm/cuda.h>
+#include <asm/pmu.h>
 #include <asm/residual.h>
 #include <asm/io.h>
 #include <asm/ide.h>
@@ -79,10 +80,22 @@ void machine_restart(char *cmd)
 	switch(_machine)
 	{
 	case _MACH_Pmac:
-		cuda_request(&req, NULL, 2, CUDA_PACKET, CUDA_RESET_SYSTEM);
-		for (;;)
-			cuda_poll();
+		switch (adb_hardware) {
+		case ADB_VIACUDA:
+			cuda_request(&req, NULL, 2, CUDA_PACKET,
+				     CUDA_RESET_SYSTEM);
+			for (;;)
+				cuda_poll();
+			break;
+		case ADB_VIAPMU:
+			pmu_request(&req, NULL, 1, PMU_RESET);
+			for (;;)
+				pmu_poll();
+			break;
+		default:
+		}
 		break;
+
 	case _MACH_chrp:
 #if 0		/* RTAS doesn't seem to work on Longtrail.
 		   For now, do it the same way as the PReP. */
@@ -90,6 +103,7 @@ void machine_restart(char *cmd)
 		printk("RTAS system-reboot returned %d\n", err);
 		for (;;);
 #endif
+
 	case _MACH_prep:
 		_disable_interrupts();
 		
@@ -117,9 +131,23 @@ void machine_power_off(void)
 
 	switch (_machine) {
 	case _MACH_Pmac:
-		cuda_request(&req, NULL, 2, CUDA_PACKET, CUDA_POWERDOWN);
-		for (;;)
-			cuda_poll();
+		switch (adb_hardware) {
+		case ADB_VIACUDA:
+			cuda_request(&req, NULL, 2, CUDA_PACKET,
+				     CUDA_POWERDOWN);
+			for (;;)
+				cuda_poll();
+			break;
+		case ADB_VIAPMU:
+			pmu_request(&req, NULL, 5, PMU_SHUTDOWN,
+				    'M', 'A', 'T', 'T');
+			for (;;)
+				pmu_poll();
+			break;
+		default:
+		}
+		break;
+
 	case _MACH_chrp:
 #if 0		/* RTAS doesn't seem to work on Longtrail.
 		   For now, do it the same way as the PReP. */
@@ -127,9 +155,12 @@ void machine_power_off(void)
 		printk("RTAS system-reboot returned %d\n", err);
 		for (;;);
 #endif
+
 	case _MACH_prep:
 		machine_restart(NULL);
 	}
+	for (;;)
+		;
 }
 
 void machine_halt(void)
@@ -151,13 +182,13 @@ void machine_halt(void)
 void ide_init_hwif_ports (ide_ioreg_t *p, ide_ioreg_t base, int *irq)
 {
 	switch (_machine) {
-	    case _MACH_Pmac:
+	case _MACH_Pmac:
 		pmac_ide_init_hwif_ports(p,base,irq);
 		break;
-	    case _MACH_chrp:
+	case _MACH_chrp:
 		chrp_ide_init_hwif_ports(p,base,irq);
 		break;
-	    case _MACH_prep:
+	case _MACH_prep:
 		prep_ide_init_hwif_ports(p,base,irq);
 		break;
 	}
@@ -449,6 +480,11 @@ __initfunc(void setup_arch(char **cmdline_p,
 	extern char *klimit;
 	extern unsigned long find_available_memory(void);
 	extern unsigned long *end_of_DRAM;
+
+#ifdef CONFIG_XMON
+	extern void xmon_map_scc(void);
+	xmon_map_scc();
+#endif /* CONFIG_XMON */
 
 	/* reboot on panic */	
 	panic_timeout = 180;
