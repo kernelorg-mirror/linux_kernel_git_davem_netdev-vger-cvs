@@ -326,6 +326,11 @@ EXPORT_SYMBOL(tty_register_ldisc);
 EXPORT_SYMBOL(kill_fasync);
 EXPORT_SYMBOL(ip_rcv);
 EXPORT_SYMBOL(arp_rcv);
+
+#include<linux/if_ltalk.h>
+EXPORT_SYMBOL(ltalk_setup);
+extern int (*dlci_ioctl_hook)(unsigned int, void *);
+EXPORT_SYMBOL(dlci_ioctl_hook);
 #endif  /* CONFIG_NET */
 
 #ifdef CONFIG_NETLINK
