@@ -1,4 +1,4 @@
-/* $Id: parport_share.c,v 1.11 1997/12/29 18:20:00 philip Exp $
+/* $Id: parport_share.c,v 1.12 1998/01/01 12:31:43 philip Exp $
  * Parallel-port resource manager code.
  * 
  * Authors: David Campbell <campbell@tirian.che.curtin.edu.au>
@@ -265,7 +265,7 @@ int parport_claim(struct pardevice *dev)
 		return 0;
 	}
 
-	if (set_bit(&dev->waiting, 1) == 0) {
+	if (test_and_set_bit(&dev->waiting, 1) == 0) {
 		atomic_inc(&dev->port->waiters);
 		dev->time = jiffies;
 	}
