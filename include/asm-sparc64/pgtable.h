@@ -1,4 +1,4 @@
-/* $Id: pgtable.h,v 1.5 1996-12-26 15:36:51 davem Exp $
+/* $Id: pgtable.h,v 1.6 1996-12-26 17:28:14 davem Exp $
  * pgtable.h: SpitFire page table operations.
  *
  * Copyright 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -11,6 +11,7 @@
  * the SpitFire page tables.
  */
 
+#include <asm/spitfire.h>
 #include <asm/asi.h>
 #include <asm/mmu_context.h>
 #include <asm/system.h>
@@ -116,20 +117,6 @@ extern unsigned long __zero_page(void);
 
 /* Cache and TLB flush operations. */
 
-extern __inline__ void spitfire_put_dcache_tag(unsigned long addr, unsigned long tag)
-{
-	__asm__ __volatile__("stxa	%0, [%1] %2"
-			     : /* No outputs */
-			     : "r" (tag), "r" (addr), "i" (ASI_DCACHE_TAG));
-}
-
-extern __inline__ void spitfire_put_icache_tag(unsigned long addr, unsigned long tag)
-{
-	__asm__ __volatile__("stxa	%0, [%1] %2"
-			     : /* No outputs */
-			     : "r" (tag), "r" (addr), "i" (ASI_IC_TAG));
-}
-
 /* This is a bit tricky to do most efficiently.  The I-CACHE on the
  * SpitFire will snoop stores from _other_ processors and changes done
  * by DMA, but it does _not_ snoop stores on the local processor.
@@ -205,6 +192,9 @@ extern __inline__ void flush_cache_range(struct mm_struct *mm, unsigned long sta
 			spitfire_put_icache_tag(addr, 0x0UL);
 			membar("#Sync");
 		}
+
+		/* Kill the pipeline. */
+		flushi(PAGE_OFFSET);
 	}
 }
 
@@ -234,12 +224,12 @@ extern __inline__ void flush_tlb_all(void)
 	for(entry = 0; entry < 64; entry++) {
 		unsigned long dtag, itag;
 
-		dtag = spitfire_get_dtlb_tag(entry);
-		itag = spitfire_get_itlb_tag(entry);
+		dtag = spitfire_get_dtlb_data(entry);
+		itag = spitfire_get_itlb_data(entry);
 		if(!(dtag & _PAGE_L))
-			spitfire_put_dtlb_tag(entry, 0x0UL);
+			spitfire_put_dtlb_data(entry, 0x0UL);
 		if(!(itag & _PAGE_L))
-			spitfire_put_itlb_tag(entry, 0x0UL);
+			spitfire_put_itlb_data(entry, 0x0UL);
 	}
 }
 
@@ -304,7 +294,7 @@ extern inline unsigned long pgd_page(pgd_t pgd)
 
 extern inline int pte_none(pte_t pte) 		{ return !pte_val(pte); }
 extern inline int pte_present(pte_t pte)	{ return pte_val(pte) & _PAGE_PRESENT; }
-extern inline void pte_cleat(pte_t *pte)	{ pte_val(*pte) = 0; }
+extern inline void pte_clear(pte_t *pte)	{ pte_val(*pte) = 0; }
 
 extern inline int pmd_none(pmd_t pmd)		{ return !pmd_val(pmd); }
 extern inline int pmd_bad(pmd_t pmd)		{ return (pmd_val(pmd) & ~PAGE_MASK) != _PAGE_TABLE; }
@@ -366,14 +356,16 @@ extern inline void SET_PAGE_DIR(struct task_struct *tsk, pgd_t *pgdir)
 
 	paddr = ((unsigned long) pgdir) - PAGE_OFFSET;
 
-	__asm__ __volatile__("
-		rdpr		%%pstate, %%g1
-		or		%%g1, %1, %%g2
-		wrpr		%%g2, %2, %%pstate
-		mov		%0, %%g7
-		wrpr		%%g1, 0x0, %%pstate
-	" : : "r" (paddr), "i" (PSTATE_MG), "i" (PSTATE_IE)
-	  : "g1", "g2");
+	if(tsk->mm == current->mm) {
+		__asm__ __volatile__("
+			rdpr		%%pstate, %%g1
+			or		%%g1, %1, %%g2
+			wrpr		%%g2, %2, %%pstate
+			mov		%0, %%g7
+			wrpr		%%g1, 0x0, %%pstate
+		" : : "r" (paddr), "i" (PSTATE_MG), "i" (PSTATE_IE)
+		  : "g1", "g2");
+	}
 }
 
 /* to find an entry in a page-table-directory. */

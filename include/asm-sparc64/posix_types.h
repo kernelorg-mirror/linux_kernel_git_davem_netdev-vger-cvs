@@ -7,10 +7,10 @@
  * assume GCC is being used.
  */
 
-typedef unsigned long          __kernel_size_t;
+typedef unsigned long long     __kernel_size_t;
 
 typedef int                    __kernel_ssize_t;
-typedef long int               __kernel_ptrdiff_t;
+typedef unsigned long long int __kernel_ptrdiff_t;
 typedef long                   __kernel_time_t;
 typedef long                   __kernel_clock_t;
 typedef int                    __kernel_pid_t;

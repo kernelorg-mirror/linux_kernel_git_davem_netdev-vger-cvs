@@ -1,6 +1,9 @@
-/* $Id: mmu_context.h,v 1.2 1996-12-26 15:36:50 davem Exp $ */
+/* $Id: mmu_context.h,v 1.3 1996-12-26 17:28:14 davem Exp $ */
 #ifndef __SPARC64_MMU_CONTEXT_H
 #define __SPARC64_MMU_CONTEXT_H
+
+#include <asm/system.h>
+#include <asm/spitfire.h>
 
 #define NO_CONTEXT     -1
 
@@ -19,18 +22,7 @@ extern __inline__ void get_mmu_context(struct task_struct *tsk)
 		spitfire_get_new_context(mm);
 
 	/* Get current set of user windows out of the cpu. */
-	__asm__ __volatile__("
-		rdpr		%otherwin, %g1
-1:
-		rdpr		%otherwin, %g2
-		brnz,pnt	%g2, 1b
-		 save		%sp, %0, %sp
-1:
-		subcc		%g1, 1, %g1
-		brne,pnt	%xcc, 1b
-		 restore	%g0, %g0, %g0
-	" : : "i" (-REGWIN_SZ)
-	  : "g1", "g2");
+	flushw_user();
 
 	/* Jump into new ASN. */
 	spitfire_set_primary_context(mm->context);

@@ -1,4 +1,4 @@
-/* $Id: processor.h,v 1.2 1996-12-26 15:36:52 davem Exp $
+/* $Id: processor.h,v 1.3 1996-12-26 17:28:15 davem Exp $
  * include/asm-sparc64/processor.h
  *
  * Copyright (C) 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -29,7 +29,7 @@
  * That one page is used to protect kernel from intruders, so that
  * we can make our access_ok test faster
  */
-#define TASK_SIZE	(PAGE_OFFSET)
+#define TASK_SIZE	(0xFFFFF80000000000UL)
 
 /* Ok this is hot.  Sparc exception save area. */
 struct exception_struct {
