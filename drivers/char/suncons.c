@@ -10,6 +10,7 @@
  * Added generic frame buffer support Dec/14/95, miguel
  * Added cgsix and bwtwo drivers Jan/96, miguel
  * Added 4m, and cg3 driver Feb/96, miguel
+ * Fixed the cursor on color displays Feb/96, miguel.
  */
 
 /* Much of this driver is derived from the DEC TGA driver by
@@ -102,7 +103,7 @@ static void (*restore_palette)(void);
 void set_palette (void);
 
 
-/* Our screen looks like at 1152 X 900:
+ /* Our screen looks like at 1152 X 900:
  *
  *  0,0
  *      ------------------------------------------------------------------
@@ -227,6 +228,24 @@ hide_cursor(void)
 	restore_flags(flags);
 }
 
+/* The idea is the following:
+ * we only use the colors in the range 0..15, and we only
+ * setup the palette on that range, so we better keep the
+ * pixel inverion using those colors, that's why we have
+ * those constants below.
+ */
+inline static void
+cursor_reverse (long *dst, int height, int ints_on_line)
+{
+    int j;
+
+    for (j = 0; j < height; j++){
+	*dst     = ~(*dst)     & 0x0f0f0f0f;
+	*(dst+1) = ~(*(dst+1)) & 0x0f0f0f0f;
+	dst += ints_on_line;
+    }
+}
+
 void
 set_cursor(int currcons)
 {
@@ -266,38 +285,22 @@ set_cursor(int currcons)
 						COLOR_FBUF_OFFSET(idx));
 			opos = (unsigned long *)((unsigned long)con_fb_base +
 						 COLOR_FBUF_OFFSET(oldpos));
-			if(oldpos != -1) {
-				/* Restore what was at the old position */
-				for(j=0; j < COLOR_CHAR_HEIGHT;
-				    j++, opos += COLOR_INTS_PER_LINE) {
-					*opos = ~*opos;
-					*(opos+1) = ~*(opos+1);
-				}
-			}
-			for(j=0; j < COLOR_CHAR_HEIGHT;
-			    j++, dst+=COLOR_INTS_PER_LINE) {
-				*dst = ~*dst;
-				*(dst+1) = ~*(dst+1);
-			}
+			
+			if(oldpos != -1) 
+			    cursor_reverse(opos, COLOR_CHAR_HEIGHT, COLOR_INTS_PER_LINE);
+			cursor_reverse (dst, COLOR_CHAR_HEIGHT, COLOR_INTS_PER_LINE);
+			
 		} else { /* 8-planes at 1280 X 1024 */
 			unsigned long *dst, *opos;
 			dst = (unsigned long *)((unsigned long)con_fb_base +
 						BIGCOLOR_FBUF_OFFSET(idx));
 			opos = (unsigned long *)((unsigned long)con_fb_base +
 						 BIGCOLOR_FBUF_OFFSET(oldpos));
-			if(oldpos != -1) {
-				/* Restore what was at the old position */
-				for(j=0; j < BIGCOLOR_CHAR_HEIGHT;
-				    j++, opos += BIGCOLOR_INTS_PER_LINE) {
-					*opos = ~*opos;
-					*(opos+1) = ~*(opos+1);
-				}
-			}
-			for(j=0; j < BIGCOLOR_CHAR_HEIGHT;
-			    j++, dst+=BIGCOLOR_INTS_PER_LINE) {
-				*dst = ~*dst;
-				*(dst+1) = ~*(dst+1);
-			}
+			if(oldpos != -1)
+			    cursor_reverse(opos, BIGCOLOR_CHAR_HEIGHT,
+					   BIGCOLOR_INTS_PER_LINE);
+			cursor_reverse (opos, BIGCOLOR_CHAR_HEIGHT,
+					   BIGCOLOR_INTS_PER_LINE);
 		}
 	} else
 		hide_cursor();
