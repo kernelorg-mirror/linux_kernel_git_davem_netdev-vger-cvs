@@ -18,6 +18,9 @@
 #include <asm/ptrace.h>
 #include <asm/processor.h>
 
+#define MIN_DEVNR 0
+#define MAX_DEVNR 22
+
 /*
  * PCI interrupt configuration.  This is motherboard specific.
  */
@@ -193,7 +196,7 @@ prep_pcibios_read_config_dword (unsigned char bus,
 #ifdef PCI_DEBUG	
 	printk("PCI Read config dword[%d.%d.%x] = ", bus, dev, offset);
 #endif	
-	if ((bus != 0) || (dev < 11) || (dev > 22))
+	if ((bus != 0) || (dev < MIN_DEVNR) || (dev > MAX_DEVNR))
 	{
 		*val = 0xFFFFFFFF;
 		return PCIBIOS_DEVICE_NOT_FOUND;
@@ -222,7 +225,7 @@ prep_pcibios_read_config_word (unsigned char bus,
 #ifdef PCI_DEBUG
 	printk("PCI Read config word[%d.%d.%x] = ", bus, dev, offset);
 #endif	
-	if ((bus != 0) || (dev < 11) || (dev > 22))
+	if ((bus != 0) || (dev < MIN_DEVNR) || (dev > MAX_DEVNR))
 	{
 		*val = (unsigned short)0xFFFFFFFF;
 		return PCIBIOS_DEVICE_NOT_FOUND;
@@ -252,9 +255,10 @@ prep_pcibios_read_config_byte (unsigned char bus,
 	if (offset == PCI_INTERRUPT_LINE)
 	{
 		*val = Motherboard_routes[Motherboard_map[dev]];
-		/*printk("dev %d map %d route %d\n",
+		printk("dev %d map %d route %d on board %d\n",
 		  dev,Motherboard_map[dev],
-		  Motherboard_routes[Motherboard_map[dev]]);*/
+		  Motherboard_routes[Motherboard_map[dev]],
+		       *(unsigned char *)(0x80800000 | (1<<dev) | (offset /*^ 1*/)));
 #ifdef PCI_DEBUG	
 		printk("PCI Read Interrupt Line[%d.%d] = %d\n", bus, dev, *val);
 #endif		
@@ -263,7 +267,7 @@ prep_pcibios_read_config_byte (unsigned char bus,
 #ifdef PCI_DEBUG	
 	printk("PCI Read config byte[%d.%d.%x] = ", bus, dev, offset);
 #endif		
-	if ((bus != 0) || (dev < 11) || (dev > 22))
+	if ((bus != 0) || (dev < MIN_DEVNR) || (dev > MAX_DEVNR))
 	{
 		*val = (unsigned long) 0xFFFFFFFF;
 		return PCIBIOS_DEVICE_NOT_FOUND;
@@ -293,7 +297,7 @@ prep_pcibios_write_config_dword (unsigned char bus,
 #ifdef PCI_DEBUG	
 	printk("PCI Write config dword[%d.%d.%x] = %x\n", bus, dev, offset, _val);
 #endif		
-	if ((bus != 0) || (dev < 11) || (dev > 22))
+	if ((bus != 0) || (dev < MIN_DEVNR) || (dev > MAX_DEVNR))
 	{
 		return PCIBIOS_DEVICE_NOT_FOUND;
 	} else
@@ -315,7 +319,7 @@ prep_pcibios_write_config_word (unsigned char bus,
 #ifdef PCI_DEBUG	
 	printk("PCI Write config word[%d.%d.%x] = %x\n", bus, dev, offset, _val);
 #endif		
-	if ((bus != 0) || (dev < 11) || (dev > 22))
+	if ((bus != 0) || (dev < MIN_DEVNR) || (dev > MAX_DEVNR))
 	{
 		return PCIBIOS_DEVICE_NOT_FOUND;
 	} else
@@ -337,7 +341,7 @@ prep_pcibios_write_config_byte (unsigned char bus,
 #ifdef PCI_DEBUG	
 	printk("PCI Write config byte[%d.%d.%x] = %x\n", bus, dev, offset, _val);
 #endif		
-	if ((bus != 0) || (dev < 11) || (dev > 22))
+	if ((bus != 0) || (dev < MIN_DEVNR) || (dev > MAX_DEVNR))
 	{
 		return PCIBIOS_DEVICE_NOT_FOUND;
 	} else
@@ -348,66 +352,48 @@ prep_pcibios_write_config_byte (unsigned char bus,
 	return PCIBIOS_SUCCESSFUL;
 }
 
-
-int
-prep_pcibios_find_device (unsigned short vendor, unsigned short device_id,
-		     unsigned short index, unsigned char *bus,
-		     unsigned char *dev)
+int prep_pcibios_find_device (unsigned short vendor, unsigned short device_id,
+			   unsigned short index, unsigned char *bus,
+			   unsigned char *devfn)
 {
-	unsigned int w, desired = (device_id << 16) | vendor;
-	int devnr;
+    unsigned int curr = 0;
+    struct pci_dev *dev;
 
-	if (vendor == 0xffff) {
-		printk("pcibios_find_device(): bad vendor id\n");
-		return PCIBIOS_BAD_VENDOR_ID;
+    for (dev = pci_devices; dev; dev = dev->next) {
+	if (dev->vendor == vendor && dev->device == device_id) {
+	    if (curr == index) {
+		*devfn = dev->devfn;
+		*bus = dev->bus->number;
+		return PCIBIOS_SUCCESSFUL;
+	    }
+	    ++curr;
 	}
-
-	for (devnr = 11;  devnr <= 22;  devnr++)
-	{
-		pcibios_read_config_dword(0, devnr<<3, PCI_VENDOR_ID, &w);
-		if (w == desired) {
-			if (index == 0) {
-				*bus = 0;
-				*dev = devnr<<3;
-				return PCIBIOS_SUCCESSFUL;
-			}
-			--index;
-		}
-	}
-	return PCIBIOS_DEVICE_NOT_FOUND;
+    }
+    return PCIBIOS_DEVICE_NOT_FOUND;
 }
 
-int
-prep_pcibios_find_class (unsigned int class_code, unsigned short index, 
-		    unsigned char *bus, unsigned char *dev)
+/*
+ * Given the class, find the n'th instance of that device
+ * in the system.
+ */
+int prep_pcibios_find_class (unsigned int class_code, unsigned short index,
+			  unsigned char *bus, unsigned char *devfn)
 {
-	int dev_nr, class, indx;
-	indx = 0;
-#ifdef PCI_DEBUG	
-	printk("pcibios_find_class - class: %x, index: %x", class_code, index);
-#endif	
-	for (dev_nr = 11;  dev_nr <= 22;  dev_nr++)
-	{
-		pcibios_read_config_dword(0, dev_nr<<3, PCI_CLASS_REVISION, &class);
-		if ((class>>8) == class_code)
-		{
-			if (index == indx)
-			{
-				*bus = 0;
-				*dev = dev_nr<<3;
-#ifdef PCI_DEBUG
-				printk(" - device: %x\n", dev_nr);
-#endif	
-				return (0);
-			}
-			indx++;
-		}
+    unsigned int curr = 0;
+    struct pci_dev *dev;
+
+    for (dev = pci_devices; dev; dev = dev->next) {
+	if (dev->class == class_code) {
+	    if (curr == index) {
+		*devfn = dev->devfn;
+		*bus = dev->bus->number;
+		return PCIBIOS_SUCCESSFUL;
+	    }
+	    ++curr;
 	}
-#ifdef PCI_DEBUG
-	printk(" - not found\n");
-#endif	
-	return PCIBIOS_DEVICE_NOT_FOUND;
-}    
+    }
+    return PCIBIOS_DEVICE_NOT_FOUND;
+}
 
 __initfunc(unsigned long route_pci_interrupts(void))
 {
