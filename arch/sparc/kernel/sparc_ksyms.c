@@ -1,4 +1,4 @@
-/* $Id: sparc_ksyms.c,v 1.8 1996-07-12 05:04:45 tridge Exp $
+/* $Id: sparc_ksyms.c,v 1.9 1996-07-18 07:25:55 ecd Exp $
  * arch/sparc/kernel/ksyms.c: Sparc specific ksyms support.
  *
  * Copyright (C) 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -19,6 +19,8 @@
 #include <asm/irq.h>
 #include <asm/idprom.h>
 #include <asm/svr4.h>
+#include <asm/head.h>
+#include <asm/smp.h>
 
 extern int active_ds; /* from process.c */
 

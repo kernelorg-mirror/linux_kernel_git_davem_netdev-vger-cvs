@@ -3,6 +3,7 @@
  * Copyright (C) 1996 Miguel de Icaza (miguel@nuclecu.unam.mx)
  * Copyright (C) 1996 Eddie C. Dost (ecd@skynet.be)
  */
+#include <linux/config.h>
 #include <linux/kd.h>
 #include <linux/tty.h>
 #include <linux/malloc.h>
@@ -460,8 +461,12 @@ cg6_setup (fbinfo_t *fb, int slot, uint cg6, int cg6_io)
 	/* Initialize Brooktree DAC */
 	cg6info->bt->addr = 0x04 << 24;		/* color planes */
 	cg6info->bt->control = 0xff << 24;
+	cg6info->bt->addr = 0x05 << 24;		/* ??? */
+	cg6info->bt->control = 0x00 << 24;
 	cg6info->bt->addr = 0x06 << 24;		/* overlay plane */
 	cg6info->bt->control = 0x73 << 24;
+	cg6info->bt->addr = 0x07 << 24;		/* ??? */
+	cg6info->bt->control = 0x00 << 24;
 
 	/* Initialize FHC */
 	conf = *(cg6info->fhc);

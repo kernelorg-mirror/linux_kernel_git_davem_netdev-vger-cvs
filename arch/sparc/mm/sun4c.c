@@ -20,6 +20,7 @@ extern int num_segmaps, num_contexts;
 /* Flushing the cache. */
 struct sun4c_vac_props sun4c_vacinfo;
 static int ctxflushes, segflushes, pageflushes;
+static int kernfaults;
 
 /* convert a virtual address to a physical address and vice
    versa. Easy on the 4c */
@@ -501,7 +502,8 @@ static inline void sun4c_demap_one(struct sun4c_mmu_ring *crp,unsigned char ctx)
 
 /* Using this method to free up mmu entries eliminates a lot of
  * potential races since we have a kernel that incurs tlb
- * replacement faults.  There may be performance penalties.  */
+ * replacement faults.  There may be performance penalties.
+ */
 static inline struct sun4c_mmu_entry *sun4c_user_strategy(void)
 {
 	static int next_one=0;
@@ -668,6 +670,8 @@ static void sun4c_quick_kernel_fault(unsigned long address)
 		}
 	}
 	restore_flags(flags);
+
+	kernfaults++;
 }
 
 /*
@@ -1336,7 +1340,8 @@ static char *sun4c_mmu_info(void)
 		"ufreepsegs\t: %d\n"
 		"context\t\t: %d flushes\n"
 		"segment\t\t: %d flushes\n"
-		"page\t\t: %d flushes\n",
+		"page\t\t: %d flushes\n"
+		"kernel\t\t: %d faults\n",
 		sun4c_vacinfo.num_bytes,
 		(sun4c_vacinfo.do_hwflushes ? "yes" : "no"),
 		sun4c_vacinfo.linesize,
@@ -1344,7 +1349,8 @@ static char *sun4c_mmu_info(void)
 		(invalid_segment + 1),
 		used_user_entries,
 		sun4c_ufree_ring.num_entries,
-		ctxflushes, segflushes, pageflushes);
+		ctxflushes, segflushes, pageflushes,
+		kernfaults);
 
 	return s4cinfo;
 }

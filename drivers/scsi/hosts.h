@@ -20,7 +20,7 @@
 #define _HOSTS_H
 
 /*
-    $Header: /vger/u4/cvs/linux/drivers/scsi/hosts.h,v 1.3 1996/04/16 08:09:38 davem Exp $
+    $Header: /vger/u4/cvs/linux/drivers/scsi/hosts.h,v 1.4 1996/05/20 05:58:12 davem Exp $
 */
 
 #include <linux/proc_fs.h>
@@ -244,7 +244,7 @@ struct Scsi_Host
     unsigned short extra_bytes;
     volatile unsigned char host_busy;
     char host_no;  /* Used for IOCTL_GET_IDLUN, /proc/scsi et al. */
-    int last_reset;
+    unsigned long last_reset;
     struct wait_queue *host_wait;
     Scsi_Cmnd *host_queue;
     Scsi_Host_Template * hostt;

@@ -1274,7 +1274,7 @@ static void root_nfs_addrs(char *addrs)
 	rarp_serv = server;
 #if CONFIG_AP1000
 	ap_nfs_hook(server.sin_addr.s_addr);
-#endif
+#endif				
 }
 
 

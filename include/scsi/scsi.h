@@ -7,7 +7,7 @@
  */
 
 /*
-    $Header: /vger/u4/cvs/linux/include/scsi/scsi.h,v 1.1 1996/05/10 19:26:34 davem Exp $
+    $Header: /vger/u4/cvs/linux/include/scsi/scsi.h,v 1.2 1996/06/07 01:47:40 ecd Exp $
 
     For documentation on the OPCODES, MESSAGES, and SENSE values,
     please consult the SCSI standard.
@@ -94,9 +94,10 @@
 #define INTERMEDIATE_GOOD    0x08
 #define INTERMEDIATE_C_GOOD  0x0a
 #define RESERVATION_CONFLICT 0x0c
-#define QUEUE_FULL           0x1a
+#define COMMAND_TERMINATED   0x11
+#define QUEUE_FULL           0x14
 
-#define STATUS_MASK          0x1e
+#define STATUS_MASK          0x3e
 
 /*
  *  SENSE KEYS

@@ -1,4 +1,4 @@
-/* $Id: pgtsrmmu.h,v 1.21 1996-07-12 05:28:47 tridge Exp $
+/* $Id: pgtsrmmu.h,v 1.22 1996-07-18 07:37:56 ecd Exp $
  * pgtsrmmu.h:  SRMMU page table defines and code.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -192,8 +192,8 @@ extern inline unsigned int srmmu_get_faddr(void)
 extern inline void srmmu_flush_whole_tlb(void)
 {
 #if CONFIG_AP1000
-  extern void mc_tlb_flush_all(void);
-  mc_tlb_flush_all();
+	extern void mc_tlb_flush_all(void);
+	mc_tlb_flush_all();
 #endif
 	__asm__ __volatile__("sta %%g0, [%0] %1\n\t": :
 			     "r" (0x400),        /* Flush entire TLB!! */
@@ -205,7 +205,7 @@ extern inline void srmmu_flush_whole_tlb(void)
 extern inline void srmmu_flush_tlb_ctx(void)
 {
 #if CONFIG_AP1000
-  mc_tlb_flush_ctx();
+	mc_tlb_flush_ctx();
 #endif
 	__asm__ __volatile__("sta %%g0, [%0] %1\n\t": :
 			     "r" (0x300),        /* Flush TLB ctx.. */
@@ -216,7 +216,7 @@ extern inline void srmmu_flush_tlb_ctx(void)
 extern inline void srmmu_flush_tlb_region(unsigned long addr)
 {
 #if CONFIG_AP1000
-  mc_tlb_flush_region();
+	mc_tlb_flush_region();
 #endif
 	addr &= SRMMU_PGDIR_MASK;
 	__asm__ __volatile__("sta %%g0, [%0] %1\n\t": :
@@ -229,7 +229,7 @@ extern inline void srmmu_flush_tlb_region(unsigned long addr)
 extern inline void srmmu_flush_tlb_segment(unsigned long addr)
 {
 #if CONFIG_AP1000
-  mc_tlb_flush_segment();
+	mc_tlb_flush_segment();
 #endif
 	addr &= SRMMU_PMD_MASK;
 	__asm__ __volatile__("sta %%g0, [%0] %1\n\t": :
@@ -241,7 +241,7 @@ extern inline void srmmu_flush_tlb_segment(unsigned long addr)
 extern inline void srmmu_flush_tlb_page(unsigned long page)
 {
 #if CONFIG_AP1000
-  mc_tlb_flush_page(page);
+	mc_tlb_flush_page(page);
 #endif
 	page &= PAGE_MASK;
 	__asm__ __volatile__("sta %%g0, [%0] %1\n\t": :

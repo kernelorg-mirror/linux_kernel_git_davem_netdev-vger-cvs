@@ -49,8 +49,5 @@ else
 	define_bool SUN_FB_GENERIC y
 fi
 
-comment 'Misc Linux/Sparc drivers'
-tristate 'OpenPromIO device support' CONFIG_OPENPROMIO
-
-endmenu
-
+comment 'Misc Linux/SPARC drivers'
+tristate '/dev/openprom device support' CONFIG_SUN_OPENPROMIO

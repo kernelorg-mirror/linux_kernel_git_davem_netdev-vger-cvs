@@ -49,7 +49,7 @@
  *     install a new bsd_comp.c file. Don't change the format of that
  *     line otherwise, so the installation script can recognize it.
  *
- * $Id: bsd_comp.c,v 1.4 1996/04/04 12:44:45 davem Exp $
+ * $Id: bsd_comp.c,v 1.5 1996/04/16 08:06:13 davem Exp $
  */
 
 #ifndef MODULE
@@ -58,7 +58,6 @@
 
 #include <linux/module.h>
 
-#include <endian.h>
 #include <linux/kernel.h>
 #include <linux/sched.h>
 #include <linux/types.h>

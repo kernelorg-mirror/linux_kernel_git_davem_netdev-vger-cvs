@@ -1,4 +1,4 @@
-/*  $Id: asyncd.c,v 1.5 1996-07-12 05:11:31 tridge Exp $
+/*  $Id: asyncd.c,v 1.6 1996-07-18 07:26:02 ecd Exp $
  *  The asyncd kernel daemon. This handles paging on behalf of 
  *  processes that receive page faults due to remote (async) memory
  *  accesses. 
@@ -8,6 +8,7 @@
  *  Implemented by tridge
  */
 
+#include <linux/config.h>
 #include <linux/mm.h>
 #include <linux/malloc.h>
 #include <linux/sched.h>

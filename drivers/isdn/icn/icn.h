@@ -1,4 +1,4 @@
-/* $Id: icn.h,v 1.19 1996/06/06 13:58:35 fritz Exp $
+/* $Id: icn.h,v 1.20 1996/06/24 17:20:37 fritz Exp $
  *
  * ISDN lowlevel-module for the ICN active ISDN-Card.
  *
@@ -19,8 +19,18 @@
  * Foundation, Inc., 675 Mass Ave, Cambridge, MA 02139, USA. 
  *
  * $Log: icn.h,v $
+ * Revision 1.5  1996/06/09 14:12:59  ecd
+ * merge to 2.0
+ *
  * Revision 1.4  1996/05/20 05:56:58  davem
  * Merge to pre206
+ * Revision 1.20  1996/06/24 17:20:37  fritz
+ * Bugfixes in pollbchan_send():
+ *   - Using lock field of skbuff breaks networking.
+ *   - Added channel locking
+ *   - changed dequeuing scheme.
+ * Eliminated misc. compiler warnings.
+ *
  *
  * Revision 1.19  1996/06/06 13:58:35  fritz
  * Changed code to be architecture independent
@@ -158,7 +168,7 @@ typedef struct icn_cdef {
 #define ICN_CODE_STAGE1 4096     /* Size of bootcode                        */
 #define ICN_CODE_STAGE2 65536    /* Size of protocol-code                   */
 
-#define ICN_MAX_SQUEUE 65536     /* Max. outstanding send-data              */
+#define ICN_MAX_SQUEUE 8000      /* Max. outstanding send-data (2* hw-buf.) */
 #define ICN_FRAGSIZE (250)       /* Max. size of send-fragments             */
 #define ICN_BCH 2                /* Number of supported channels per card   */
 
@@ -243,6 +253,7 @@ typedef struct icn_card {
         struct sk_buff_head
                 spqueue[ICN_BCH];     /* Sendqueue                        */
         char regname[35];             /* Name used for request_region     */
+        u_char xmit_lock[ICN_BCH];    /* Semaphore for pollbchan_send()   */
 } icn_card;
 
 /*

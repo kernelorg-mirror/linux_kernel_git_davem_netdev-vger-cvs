@@ -12,6 +12,8 @@
 #ifndef __SPARC_FB_H_
 #define __SPARC_FB_H_
 
+#include <linux/config.h>
+
 #define FRAME_BUFFERS 1
 #define CHAR_WIDTH	8
 #define CHAR_HEIGHT	16

@@ -79,7 +79,8 @@ extern int nfs_proc_remove(struct nfs_server *server, struct nfs_fh *dir,
 			   const char *name);
 extern int nfs_proc_rename(struct nfs_server *server,
 			   struct nfs_fh *old_dir, const char *old_name,
-			   struct nfs_fh *new_dir, const char *new_name);
+			   struct nfs_fh *new_dir, const char *new_name,
+			   int must_be_dir);
 extern int nfs_proc_link(struct nfs_server *server, struct nfs_fh *fhandle,
 			 struct nfs_fh *dir, const char *name);
 extern int nfs_proc_symlink(struct nfs_server *server, struct nfs_fh *dir,

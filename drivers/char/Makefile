@@ -141,6 +141,14 @@ ifdef CONFIG_SUN_MOUSE
 M = y
 endif
 
+ifeq ($(CONFIG_SUN_OPENPROMIO),y)
+M = y
+else
+  ifeq ($(CONFIG_SUN_OPENPROMIO),m)
+  MM = m
+  endif
+endif
+
 ifeq ($(CONFIG_WDT),y)
 M = y
 L_OBJS += wdt.o

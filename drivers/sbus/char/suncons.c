@@ -50,6 +50,7 @@
 #define GRAPHDEV_MAJOR 29
 #define FRAME_BUFFERS 1
 
+#include <linux/config.h>
 #include <linux/sched.h>
 #include <linux/timer.h>
 #include <linux/interrupt.h>
@@ -238,15 +239,15 @@ hide_cursor(void)
 		dst = (unsigned char *)((unsigned long)con_fb_base +
 					FBUF_OFFSET(cursor_pos));
 		for(j=0; j < CHAR_HEIGHT; j++, dst+=CHARS_PER_LINE)
-			*dst = ~*dst;
+			*dst = ~(*dst);
 		break;
 	}
 	case 8: {
 		unsigned long *dst;
 		
 		dst = (unsigned long *)((unsigned long)con_fb_base +
-		    COLOR_FBUF_OFFSET(cursor_pos));
-		cursor_reverse (dst, CHAR_HEIGHT, ints_per_line);
+					COLOR_FBUF_OFFSET(cursor_pos));
+		cursor_reverse(dst, CHAR_HEIGHT, ints_per_line);
 		break;
 	}
 	default:
@@ -255,7 +256,6 @@ hide_cursor(void)
 	cursor_pos = -1;
 	restore_flags(flags);
 }
-
 
 void
 set_cursor(int currcons)

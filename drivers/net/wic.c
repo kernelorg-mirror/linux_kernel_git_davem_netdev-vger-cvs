@@ -1,4 +1,4 @@
-/* $Id: wic.c,v 1.2 1996-04-20 07:53:12 davem Exp $ */
+/* $Id: wic.c,v 1.3 1996-07-18 07:29:23 ecd Exp $ */
 /* WIC: A parallel port "network" driver for Linux. */
 /* based on the plip network driver */
 /* Modified for Linux 1.3.x by Alan Cox <Alan.Cox@linux.org> */
@@ -49,7 +49,7 @@ char *version = "NET3 WIC version 0.9 hayes@netplumbing.com";
 #include <asm/bitops.h>
 #include <asm/irq.h>
 #include <asm/byteorder.h>
-#include <string.h>
+#include <linux/string.h>
 
 #define NET_DEBUG 1
 /* Use 0 for production, 1 for verification, >2 for debug */

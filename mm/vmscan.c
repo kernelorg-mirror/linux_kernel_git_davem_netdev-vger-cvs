@@ -5,7 +5,7 @@
  *
  *  Swap reorganised 29.12.95, Stephen Tweedie.
  *  kswapd added: 7.1.96  sct
- *  Version: $Id: vmscan.c,v 1.10 1996/04/30 22:58:17 davem Exp $
+ *  Version: $Id: vmscan.c,v 1.11 1996/06/07 01:47:55 ecd Exp $
  */
 
 #include <linux/mm.h>
@@ -109,7 +109,7 @@ static inline int try_to_swap_out(struct task_struct * tsk, struct vm_area_struc
 			if (page_map->count != 1)
 				return 0;
 			if (!(entry = get_swap_page()))
-				return 0;
+				return -1;	/* Aieee!!! Out of swap space! */
 			vma->vm_mm->rss--;
 			flush_cache_page(vma, address);
 			set_pte(page_table, __pte(entry));
@@ -312,6 +312,8 @@ static int swap_out(unsigned int priority, int dma, int wait)
 		if (!--p->swap_cnt)
 			swap_task++;
 		switch (swap_out_process(p, dma, wait)) {
+			case -1:
+				return 0;
 			case 0:
 				if (p->swap_cnt)
 					swap_task++;
@@ -368,7 +370,7 @@ int try_to_free_page(int priority, int dma, int wait)
 int kswapd(void *unused)
 {
 	int i;
-	char *revision="$Revision: 1.10 $", *s, *e;
+	char *revision="$Revision: 1.11 $", *s, *e;
 	
 	current->session = 1;
 	current->pgrp = 1;
@@ -404,6 +406,7 @@ int kswapd(void *unused)
 	while (1) {
 		kswapd_awake = 0;
 		current->signal = 0;
+		run_task_queue(&tq_disk);
 		interruptible_sleep_on(&kswapd_wait);
 		kswapd_awake = 1;
 		swapstats.wakeups++;

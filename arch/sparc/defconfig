@@ -3,6 +3,11 @@
 #
 
 #
+# Code maturity level options
+#
+CONFIG_EXPERIMENTAL=y
+
+#
 # Loadable module support
 #
 # CONFIG_MODULES is not set
@@ -37,11 +42,16 @@ SUN_FB_FAST_ONE=y
 SUN_FB_FAST_TWO=y
 SUN_FB_FAST_MONO=y
 SUN_FB_GENERIC=y
-# CONFIG_NET_ALIAS is not set
-CONFIG_BINFMT_AOUT=y
+
+#
+# Misc Linux/SPARC drivers
+#
+CONFIG_SUN_OPENPROMIO=y
 CONFIG_NET=y
 CONFIG_SYSVIPC=y
+CONFIG_BINFMT_AOUT=y
 CONFIG_BINFMT_ELF=y
+# CONFIG_BINFMT_JAVA is not set
 
 #
 # Floppy, IDE, and other block devices
@@ -108,8 +118,8 @@ CONFIG_SCSI_SUNESP=y
 #
 CONFIG_NETDEVICES=y
 CONFIG_DUMMY=y
-# CONFIG_SLIP is not set
 # CONFIG_PPP is not set
+# CONFIG_SLIP is not set
 CONFIG_SUNLANCE=y
 
 #

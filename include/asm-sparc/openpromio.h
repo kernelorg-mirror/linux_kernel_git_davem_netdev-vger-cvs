@@ -1,10 +1,8 @@
 #ifndef	_SPARC_OPENPROMIO_H
 #define	_SPARC_OPENPROMIO_H
 
-
 #include <linux/ioctl.h>
 #include <linux/types.h>
-
 
 /*
  * SunOS and Solaris /dev/openprom definitions. The ioctl values

@@ -1,4 +1,4 @@
-/*  $Id: signal.c,v 1.38 1996-07-16 03:21:55 miguel Exp $
+/*  $Id: signal.c,v 1.39 1996-07-18 07:25:52 ecd Exp $
  *  linux/arch/sparc/kernel/signal.c
  *
  *  Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -225,7 +225,7 @@ setup_svr4_frame(struct sigaction *sa, struct sigcontext_struct **fp,
 	sfp = (svr4_signal_frame_t *) (((unsigned long) sfp)-SVR4_SF_ALIGNED);
 
 	if (invalid_frame_pointer (sfp, sizeof (*sfp))){
-	        printk ("Invalid stack frame\n");
+		printk ("Invalid stack frame\n");
 		do_exit(SIGILL);
 		return;
 	}
@@ -345,8 +345,8 @@ svr4_getcontext (svr4_ucontext_t *uc, struct pt_regs *regs)
 	uc->stack.flags = 0;	/* Possible: ONSTACK, DISABLE */
 
 	/* The register file is not saved
-	** we have already sutffed all of it with sync_user_stack
-	*/
+	 * we have already stuffed all of it with sync_user_stack
+	 */
 	return 0;
 }
 
@@ -452,7 +452,11 @@ asmlinkage int do_signal(unsigned long oldmask, struct pt_regs * regs)
 			case SIGCONT: case SIGCHLD: case SIGWINCH:
 				continue;
 
-			case SIGSTOP: case SIGTSTP: case SIGTTIN: case SIGTTOU:
+			case SIGTSTP: case SIGTTIN: case SIGTTOU:
+				if (is_orphaned_pgrp(current->pgrp))
+					continue;
+
+			case SIGSTOP:
 				if (current->flags & PF_PTRACED)
 					continue;
 				current->state = TASK_STOPPED;
@@ -465,7 +469,7 @@ asmlinkage int do_signal(unsigned long oldmask, struct pt_regs * regs)
 
 			case SIGQUIT: case SIGILL: case SIGTRAP:
 			case SIGABRT: case SIGFPE: case SIGSEGV:
-			        printk ("KERN_EMERG  Received a SIGILL\n");
+				printk ("KERN_EMERG  Received a SIGILL\n");
 				if(current->binfmt && current->binfmt->core_dump) {
 					if(current->binfmt->core_dump(signr, regs))
 						signr |= 0x80;
@@ -518,9 +522,10 @@ asmlinkage int do_signal(unsigned long oldmask, struct pt_regs * regs)
 		}
 		pc = (unsigned long) sa->sa_handler;
 		npc = pc + 4;
-		if(sa->sa_flags & SA_ONESHOT)
+		if (sa->sa_flags & SA_ONESHOT)
 			sa->sa_handler = NULL;
-		current->blocked |= sa->sa_mask;
+		if (!(sa->sa_flags & SA_NOMASK))
+			current->blocked |= (sa->sa_mask | _S(signr)) & _BLOCKABLE;
 		oldmask |= sa->sa_mask;
 	}
 	regs->pc = pc;
