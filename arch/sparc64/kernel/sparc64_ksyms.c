@@ -1,4 +1,4 @@
-/* $Id: sparc64_ksyms.c,v 1.22 1997-09-13 17:31:44 ecd Exp $
+/* $Id: sparc64_ksyms.c,v 1.23 1997-09-19 07:30:47 jj Exp $
  * arch/sparc64/kernel/sparc64_ksyms.c: Sparc64 specific ksyms support.
  *
  * Copyright (C) 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -71,6 +71,7 @@ extern int svr4_getcontext(svr4_ucontext_t *uc, struct pt_regs *regs);
 extern int svr4_setcontext(svr4_ucontext_t *uc, struct pt_regs *regs);
 extern int sys_ioctl(unsigned int fd, unsigned int cmd, unsigned long arg);
 extern int sys32_ioctl(unsigned int fd, unsigned int cmd, u32 arg);
+extern int (*handle_quad)(struct pt_regs *);
                 
 extern void bcopy (const char *, char *, int);
 extern int __ashrdi3(int, int);
@@ -194,6 +195,10 @@ EXPORT_SYMBOL(svr4_setcontext);
 EXPORT_SYMBOL(linux_cpus);
 EXPORT_SYMBOL(sys_ioctl);
 EXPORT_SYMBOL(sys32_ioctl);
+#endif
+
+#ifdef CONFIG_FPUQUAD_MODULE
+EXPORT_SYMBOL(handle_quad);
 #endif
 
 /* Special internal versions of library functions. */

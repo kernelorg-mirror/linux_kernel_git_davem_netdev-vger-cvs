@@ -1,0 +1,167 @@
+/* $Id: quad.c,v 1.1 1997-09-19 07:31:53 jj Exp $
+ * arch/sparc64/math-emu/quad.c
+ *
+ * Copyright (C) 1997 Jakub Jelinek (jj@sunsite.mff.cuni.cz)
+ *
+ * Emulation routines originate from soft-fp package, which is part
+ * of glibc and has appropriate copyrights in it.
+ */
+
+#include <linux/module.h>
+#include <linux/types.h>
+#include <linux/sched.h>
+
+#include <asm/fpumacro.h>
+#include <asm/ptrace.h>
+#include <asm/uaccess.h>
+
+#ifndef MODULE
+#define handle_quad do_quad
+#endif
+
+#define FLOATFUNC(x) extern int x(void *,void *,void *);
+
+FLOATFUNC(FMOVQ)
+FLOATFUNC(FNEGQ)
+FLOATFUNC(FABSQ)
+FLOATFUNC(FSQRTQ)
+FLOATFUNC(FADDQ)
+FLOATFUNC(FSUBQ)
+FLOATFUNC(FMULQ)
+FLOATFUNC(FDIVQ)
+FLOATFUNC(FDMULQ)
+FLOATFUNC(FQTOX)
+FLOATFUNC(FXTOQ)
+FLOATFUNC(FQTOS)
+FLOATFUNC(FQTOD)
+FLOATFUNC(FITOQ)
+FLOATFUNC(FSTOQ)
+FLOATFUNC(FDTOQ)
+FLOATFUNC(FQTOI)
+FLOATFUNC(FCMPQ)
+FLOATFUNC(FCMPEQ)
+
+int do_quad(struct pt_regs *regs)
+{
+	struct fpustate *f = FPUSTATE;
+	unsigned long pc = regs->tpc;
+	unsigned long tstate = regs->tstate;
+	u32 insn = 0;
+	int type = 0; /* 01 is single, 10 is double, 11 is quad, 
+			 000011 is rs1, 001100 is rs2, 110000 is rd (00 in rd is fcc) */
+	int freg;
+	static u64 zero[2] = { 0L, 0L };
+	int flags;
+	int (*func)(void *,void *,void *) = NULL;
+
+	if(tstate & TSTATE_PRIV)
+		die_if_kernel("FPQuad from kernel", regs);
+	if(current->tss.flags & SPARC_FLAG_32BIT)
+		pc = (u32)pc;
+	if (get_user(insn, (u32 *)pc) != -EFAULT) {
+		if ((insn & 0xc1f80000) == 0x81a00000) /* FPOP1 */ {
+			switch ((insn >> 5) & 0x1ff) {
+			case 0x003: type = 0x3c; func = FMOVQ; break;
+			case 0x007: type = 0x3c; func = FNEGQ; break;
+			case 0x00b: type = 0x3c; func = FABSQ; break;
+			case 0x02b: type = 0x3c; func = FSQRTQ; break;
+			case 0x043: type = 0x3f; func = FADDQ; break;
+			case 0x047: type = 0x3f; func = FSUBQ; break;
+			case 0x04b: type = 0x3f; func = FMULQ; break;
+			case 0x04f: type = 0x3f; func = FDIVQ; break;
+			case 0x06e: type = 0x3a; func = FDMULQ; break;
+			case 0x083: type = 0x2c; func = FQTOX; break;
+			case 0x08c: type = 0x38; func = FXTOQ; break;
+			case 0x0c7: type = 0x1c; func = FQTOS; break;
+			case 0x0cb: type = 0x2c; func = FQTOD; break;
+			case 0x0cc: type = 0x34; func = FITOQ; break;
+			case 0x0cd: type = 0x34; func = FSTOQ; break;
+			case 0x0ce: type = 0x38; func = FDTOQ; break;
+			case 0x0d3: type = 0x1c; func = FQTOI; break;
+			}
+		}
+		else if ((insn & 0xc1f80000) == 0x81a80000) /* FPOP2 */ {
+			switch ((insn >> 5) & 0x1ff) {
+			case 0x053: type = 0x0f; func = FCMPQ; break;
+			case 0x057: type = 0x0f; func = FCMPEQ; break;
+			}
+		}
+	}
+	if (type) {
+		void *rs1 = NULL, *rs2 = NULL, *rd = NULL;
+		f->fsr &= ~0x1c000;
+		freg = ((insn >> 14) & 0x1f);
+		switch (type & 0x3) {
+		case 3: if (freg & 2) {
+				f->fsr |= (6 << 14) /* invalid_fp_register */;
+				return 0;
+			}
+		case 2: freg = ((freg & 1) << 5) | (freg & 0x1e);
+		case 1: rs1 = (void *)&f->regs[freg]; 
+			flags = (freg < 32) ? SPARC_FLAG_USEDFPUL : SPARC_FLAG_USEDFPUU; 
+			if (!(current->tss.flags & flags))
+			rs1 = (void *)&zero;
+			break;
+		}
+		freg = (insn & 0x1f);
+		switch ((type >> 4) & 0x3) {
+		case 3: if (freg & 2) {
+				f->fsr |= (6 << 14) /* invalid_fp_register */;
+				return 0;
+			}
+		case 2: freg = ((freg & 1) << 5) | (freg & 0x1e);
+		case 1: rs2 = (void *)&f->regs[freg];
+			flags = (freg < 32) ? SPARC_FLAG_USEDFPUL : SPARC_FLAG_USEDFPUU; 
+			if (!(current->tss.flags & flags))
+				rs2 = (void *)&zero;
+			break;
+		}
+		freg = ((insn >> 25) & 0x1f);
+		switch ((type >> 4) & 0x3) {
+		case 0: rd = (void *)(((long)&f->fsr) | (freg & 3)); break;
+		case 3: if (freg & 2) {
+				f->fsr |= (6 << 14) /* invalid_fp_register */;
+				return 0;
+			}
+		case 2: freg = ((freg & 1) << 5) | (freg & 0x1e);
+		case 1: rd = (void *)&f->regs[freg];
+			flags = (freg < 32) ? SPARC_FLAG_USEDFPUL : SPARC_FLAG_USEDFPUU; 
+			regs->fprs |= FPRS_FEF;
+			if (!(current->tss.flags & SPARC_FLAG_USEDFPU)) {
+				current->tss.flags |= SPARC_FLAG_USEDFPU;
+				f->fsr = 0;
+				f->gsr = 0;
+			}
+			if (!(current->tss.flags & flags)) {
+				if (freg < 32)
+					memset(f->regs, 0, 32*sizeof(u32));
+				else
+					memset(f->regs+32, 0, 32*sizeof(u32));
+			}
+			current->tss.flags |= flags;
+			break;
+		}
+		func(rd, rs2, rs1);
+		return 1;
+	}
+	return 0;
+}
+
+#ifdef MODULE
+
+MODULE_AUTHOR("Jakub Jelinek (jj@sunsite.mff.cuni.cz), Richard Henderson (rth@cygnus.com)");
+MODULE_DESCRIPTION("Quad FPU instruction emulation module");
+
+extern int (*handle_quad)(struct pt_regs *);
+
+int init_module(void)
+{
+	handle_quad = do_quad;
+	return 0;
+}
+
+void cleanup_module(void)
+{
+	handle_quad = NULL;
+}
+#endif

@@ -7,6 +7,8 @@
 #ifndef _SPARC64_FPUMACRO_H
 #define _SPARC64_FPUMACRO_H
 
+#include <asm/asi.h>
+
 struct fpustate {
 	u32	regs[64];
 	u64	fsr;

@@ -1,4 +1,4 @@
-/* $Id: traps.c,v 1.34 1997-09-12 04:03:26 davem Exp $
+/* $Id: traps.c,v 1.35 1997-09-19 07:30:50 jj Exp $
  * arch/sparc64/kernel/traps.c
  *
  * Copyright (C) 1995,1997 David S. Miller (davem@caip.rutgers.edu)
@@ -277,10 +277,29 @@ void do_fpieee(struct pt_regs *regs)
 	do_fpe_common(regs);
 }
 
+#ifdef CONFIG_FPUQUAD_MODULE
+int (*handle_quad)(struct pt_regs *regs) = NULL;
+#else
+extern int handle_quad(struct pt_regs *regs);
+#endif
+
 void do_fpother(struct pt_regs *regs)
 {
 	struct fpustate *f = FPUSTATE;
-	
+	int ret;
+
+	if (f->fsr == 3) {
+		ret = 0;
+#ifdef CONFIG_FPUQUAD_MODULE
+		if (handle_quad)
+			ret = handle_quad(regs);
+#else
+#ifdef CONFIG_FPUQUAD
+		ret = handle_quad(regs);
+#endif
+#endif
+		if (ret) return;
+	}
 	printk("fpother %016lx\n", f->fsr);
 	do_fpe_common(regs);
 }
@@ -304,7 +323,7 @@ void instruction_dump (unsigned int *pc)
 	int i;
 	
 	if((((unsigned long) pc) & 3))
-                return;
+		return;
 
 	for(i = -3; i < 6; i++)
 		printk("%c%08x%c",i?' ':'<',pc[i],i?' ':'>');
@@ -409,22 +428,6 @@ void do_priv_instruction(struct pt_regs *regs, unsigned long pc, unsigned long n
 	current->tss.sig_address = pc;
 	current->tss.sig_desc = SUBSIG_PRIVINST;
 	send_sig(SIGILL, current, 1);
-}
-
-/* XXX User may want to be allowed to do this. XXX */
-
-void do_memaccess_unaligned(struct pt_regs *regs, unsigned long pc, unsigned long npc,
-			    unsigned long tstate)
-{
-	if(regs->tstate & TSTATE_PRIV) {
-		printk("KERNEL MNA at pc %016lx npc %016lx called by %016lx\n", pc, npc,
-		       regs->u_regs[UREG_RETPC]);
-		die_if_kernel("BOGUS", regs);
-		/* die_if_kernel("Kernel MNA access", regs); */
-	}
-	current->tss.sig_address = pc;
-	current->tss.sig_desc = SUBSIG_PRIVINST;
-	send_sig(SIGBUS, current, 1);
 }
 
 void handle_hw_divzero(struct pt_regs *regs, unsigned long pc, unsigned long npc,
