@@ -943,7 +943,7 @@ __initfunc(asmlinkage void start_kernel(void))
 #ifdef CONFIG_SBUS
 	memory_start = sbus_init(memory_start,memory_end);
 #endif
-#ifdef CONFIG_PMAC
+#if defined(CONFIG_PMAC) || defined(CONFIG_CHRP)
 	memory_start = powermac_init(memory_start, memory_end);
 #endif
 	memory_start = console_init(memory_start,memory_end);
