@@ -53,6 +53,9 @@
 #include <linux/inet.h>
 #include <linux/netdevice.h>
 #include <linux/if_packet.h>
+#include <linux/if_frad.h>
+#include <linux/wireless.h>
+#include <linux/kerneld.h>
 #include <net/ip.h>
 #include <net/protocol.h>
 #include <linux/skbuff.h>
@@ -66,7 +69,8 @@
 
 /*
    Old SOCK_PACKET. Do exist programs, which use it?
-   (not counting tcpdump)
+   (not counting tcpdump) - lots of them yes - AC. 
+   
  */
 #define CONFIG_SOCK_PACKET	1
 
@@ -86,6 +90,13 @@
      and another applications, using promiscuous mode.
    - SIOC{ADD/DEL}MULTI are moved to deprecated state,
      they work, but complain. I do know who uses them.
+     
+ 
+*************FIXME***************
+  Alexey : This doesnt cook Im afraid. We need the low level SIOCADD/DELMULTI
+  and also IFF_ALLMULTI for DECNET, Appletalk and other stuff as well as
+  BSD compatibility issues.
+  
  */
 #define CONFIG_PACKET_MULTICAST	1
 
