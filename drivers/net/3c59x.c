@@ -1798,6 +1798,7 @@ boomerang_rx(struct net_device *dev)
 			/* The packet length: up to 4.5K!. */
 			int pkt_len = rx_status & 0x1fff;
 			struct sk_buff *skb;
+			dma_addr_t dma = le32_to_cpu(vp->rx_ring[entry].addr);
 
 			vp->stats.rx_bytes += pkt_len;
 			if (vortex_debug > 4)
@@ -1810,16 +1811,15 @@ boomerang_rx(struct net_device *dev)
 				&& (skb = dev_alloc_skb(pkt_len + 2)) != 0) {
 				skb->dev = dev;
 				skb_reserve(skb, 2);	/* Align IP on 16 byte boundaries */
+				pci_dma_sync_single(vp->pdev, dma, PKT_BUF_SZ);
 				/* 'skb_put()' points to the start of sk_buff data area. */
 				memcpy(skb_put(skb, pkt_len),
 					   vp->rx_skbuff[entry]->tail,
 					   pkt_len);
 				rx_copy++;
 			} else {
-				dma_addr_t dma;
 				/* Pass up the skbuff already on the Rx ring. */
 				skb = vp->rx_skbuff[entry];
-				dma = le32_to_cpu(vp->rx_ring[entry].addr);
 				vp->rx_skbuff[entry] = NULL;
 				skb_put(skb, pkt_len);
 				pci_unmap_single(vp->pdev, dma, PKT_BUF_SZ);
