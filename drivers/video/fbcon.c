@@ -329,9 +329,6 @@ static void fbcon_init(struct vc_data *conp, int init)
     info = registered_fb[(int)con2fb_map[unit]];
 
     info->changevar = &fbcon_changevar;
-    conp->vc_display_fg = &info->display_fg;
-    if (!info->display_fg)
-        info->display_fg = conp;
     fb_display[unit] = *(info->disp);	/* copy from default */
     DPRINTK("mode:   %s\n",info->modename);
     DPRINTK("visual: %d\n",fb_display[unit].visual);
@@ -341,6 +338,10 @@ static void fbcon_init(struct vc_data *conp, int init)
     fb_display[unit].conp = conp;
     fb_display[unit].fb_info = info;
     fbcon_setup(unit, init, !init);
+    /* Must be done after fbcon_setup to prevent excess updates */
+    conp->vc_display_fg = &info->display_fg;
+    if (!info->display_fg)
+        info->display_fg = conp;
 }
 
 
@@ -1324,7 +1325,7 @@ static int fbcon_do_set_font(int unit, struct console_font_op *op, u8 *data, int
 	p->vrows = p->var.yres_virtual/h;
 	updatescrollmode(p);
 	vc_resize_con( p->var.yres/h, p->var.xres/w, unit );
-    } else if (p->fb_info->display_fg == p->conp)
+    } else if (CON_IS_VISIBLE(p->conp))
 	update_screen( unit );
 
     if (old_data && (--REFCOUNT(old_data) == 0))
