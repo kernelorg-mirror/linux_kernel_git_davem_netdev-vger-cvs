@@ -1,5 +1,5 @@
 /*
- * $Id: locks.c,v 1.21 1998/12/28 10:28:53 paulus Exp $
+ * $Id: locks.c,v 1.22 1999/02/02 04:49:31 paulus Exp $
  *
  * Locks for smp ppc 
  * 
@@ -45,8 +45,6 @@ void _spin_lock(spinlock_t *lock)
 
 int spin_trylock(spinlock_t *lock)
 {
-	unsigned long result;
-
 	if (__spin_trylock(&lock->lock))
 		return 0;
 	lock->owner_cpu = smp_processor_id(); 

@@ -223,7 +223,7 @@ int python_pcibios_write_config_byte(unsigned char bus, unsigned char dev_fn,
 		return PCIBIOS_DEVICE_NOT_FOUND;
 	out_le32( python_config_address( bus ),
 		  0x80|(dev_fn<<16)|(offset<<24) );
-	out_8((unsigned *)python_config_data(bus), val);
+	out_8((volatile unsigned char *)python_config_data(bus), val);
 	return PCIBIOS_SUCCESSFUL;
 }
 
@@ -234,7 +234,7 @@ int python_pcibios_write_config_word(unsigned char bus, unsigned char dev_fn,
 		return PCIBIOS_DEVICE_NOT_FOUND;
 	out_le32( python_config_address( bus ),
 		  0x80|(dev_fn<<16)|(offset<<24) );
-	out_le16((unsigned *)python_config_data(bus), val);
+	out_le16((volatile unsigned short *)python_config_data(bus), val);
 	return PCIBIOS_SUCCESSFUL;
 }
 

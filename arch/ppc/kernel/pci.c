@@ -1,5 +1,5 @@
 /*
- * $Id: pci.c,v 1.44 1999/01/23 19:06:07 cort Exp $
+ * $Id: pci.c,v 1.45 1999/02/06 21:47:50 cort Exp $
  * Common pmac/prep/chrp pci routines. -- Cort
  */
 
@@ -124,8 +124,8 @@ void __init pcibios_init(void)
 
 void __init setup_pci_ptrs(void)
 {
-#ifndef CONFIG_MBX  
-	struct device_node *np;
+#ifndef CONFIG_MBX
+	extern void python_init(void);
 	PPC_DEVICE *hostbridge;
 	switch (_machine) {
 	case _MACH_prep:
@@ -219,7 +219,7 @@ void __init pcibios_fixup(void)
 			{
 				if ( dev->base_address[i] > 0x10000000 )
 				{
-					printk("Relocating PCI address %x -> %x\n",
+					printk("Relocating PCI address %lx -> %lx\n",
 					       dev->base_address[i],
 					       (dev->base_address[i] & 0x00FFFFFF)
 				               | 0x01000000);
