@@ -320,6 +320,7 @@ asmlinkage void schedule(void)
 
 /* check alarm, wake up any interruptible tasks that have got a signal */
 	if (intr_count) {
+#ifdef __SMP__
 		printk("AIEEE caller %p\n", __builtin_return_address(0));
 		printk("CPU [%d]: Aiee: scheduling in interrupt intr_count=%d\n",
 		       this_cpu, (int) intr_count);
@@ -345,6 +346,10 @@ asmlinkage void schedule(void)
 		printk("loops_per_sec=%d kernel_flag=%x\n", loops_per_sec, kernel_flag);
 		panic("game over");
 		return;
+#else
+		printk("Aiee: scheduling in interrupt\n");
+		return;
+#endif
 	}
 	if (bh_active & bh_mask) {
 		intr_count = 1;
