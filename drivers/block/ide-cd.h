@@ -244,8 +244,8 @@ struct atapi_cdrom_subchnl {
 	u_char  acdsc_format;
 
 #if defined(__BIG_ENDIAN_BITFIELD)
-	u_char  acdsc_ctrl:	4;
-	u_char  acdsc_adr:	4;
+	u_char  acdsc_ctrl:     4;
+	u_char  acdsc_adr:      4;
 #elif defined(__LITTLE_ENDIAN_BITFIELD)
 	u_char  acdsc_adr:	4;
 	u_char  acdsc_ctrl:	4;
@@ -293,15 +293,15 @@ struct atapi_capabilities_page {
 	__u8 reserved2           : 5;
 	/* Drive supports reading CD-R discs with addressing method 2 */
 	__u8 method2             : 1; /* reserved in 1.2 */
-	/* Drive supports read from CD-R/W (CD-E) discs (orange book, part III) */
-        __u8 cd_rw_read           : 1; /* reserved in 1.2 */
+	/* Drive can read from CD-R/W (CD-E) discs (orange book, part III) */
+	__u8 cd_rw_read           : 1; /* reserved in 1.2 */
 	/* Drive supports read from CD-R discs (orange book, part II) */
-        __u8 cd_r_read           : 1; /* reserved in 1.2 */
+	__u8 cd_r_read           : 1; /* reserved in 1.2 */
 #elif defined(__LITTLE_ENDIAN_BITFIELD)
 	/* Drive supports read from CD-R discs (orange book, part II) */
         __u8 cd_r_read           : 1; /* reserved in 1.2 */
-	/* Drive supports read from CD-R/W (CD-E) discs (orange book, part III) */
-        __u8 cd_rw_read           : 1; /* reserved in 1.2 */
+	/* Drive can read from CD-R/W (CD-E) discs (orange book, part III) */
+        __u8 cd_rw_read          : 1; /* reserved in 1.2 */
 	/* Drive supports reading CD-R discs with addressing method 2 */
 	__u8 method2             : 1; /* reserved in 1.2 */
 	__u8 reserved2           : 5;
@@ -311,14 +311,15 @@ struct atapi_capabilities_page {
 
 #if defined(__BIG_ENDIAN_BITFIELD)
 	__u8 reserved3           : 6;
-	/* Drive supports write to CD-R/W (CD-E) discs (orange book, part III) */
-        __u8 cd_rw_write          : 1; /* reserved in 1.2 */
+	/* Drive can write to CD-R/W (CD-E) discs (orange book, part III) */
+	__u8 cd_rw_write          : 1; /* reserved in 1.2 */
 	/* Drive supports write to CD-R discs (orange book, part II) */
-        __u8 cd_r_write          : 1; /* reserved in 1.2 */
+	__u8 cd_r_write          : 1; /* reserved in 1.2 */
 #elif defined(__LITTLE_ENDIAN_BITFIELD)
-	/* Drive supports write to CD-R discs (orange book, part II) */
+
+	/* Drive can write to CD-R discs (orange book, part II) */
         __u8 cd_r_write          : 1; /* reserved in 1.2 */
-	/* Drive supports write to CD-R/W (CD-E) discs (orange book, part III) */
+	/* Drive can write to CD-R/W (CD-E) discs (orange book, part III) */
         __u8 cd_rw_write          : 1; /* reserved in 1.2 */
 	__u8 reserved3           : 6;
 #else
@@ -410,6 +411,7 @@ struct atapi_capabilities_page {
 	/* Drive can lock the door. */
 	__u8 lock                : 1;
 #elif defined(__LITTLE_ENDIAN_BITFIELD)
+
 	/* Drive can lock the door. */
 	__u8 lock                : 1;
 	/* Present state of door lock. */
@@ -436,6 +438,7 @@ struct atapi_capabilities_page {
 	/* Audio level for each channel can be controlled independently. */
 	__u8 separate_volume     : 1;
 #elif defined(__LITTLE_ENDIAN_BITFIELD)
+
 	/* Audio level for each channel can be controlled independently. */
 	__u8 separate_volume     : 1;
 	/* Audio for each channel can be muted independently. */
