@@ -1,4 +1,4 @@
-/* $Id: sun4c.c,v 1.123 1996-11-17 01:46:42 davem Exp $
+/* $Id: sun4c.c,v 1.124 1996-11-25 04:19:37 ecd Exp $
  * sun4c.c: Doing in software what should be done in hardware.
  *
  * Copyright (C) 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -1786,6 +1786,10 @@ static pgd_t *sun4c_pgd_alloc(void)
 	return (pgd_t *) get_free_page(GFP_KERNEL);
 }
 
+static void sun4c_pgd_flush(pgd_t *pgd)
+{
+}
+
 extern unsigned long free_area_init(unsigned long, unsigned long);
 extern unsigned long sparc_context_init(unsigned long, int);
 extern unsigned long end;
@@ -1934,6 +1938,7 @@ __initfunc(void ld_mmu_sun4c(void))
 	pmd_alloc = sun4c_pmd_alloc;
 	pgd_free = sun4c_pgd_free;
 	pgd_alloc = sun4c_pgd_alloc;
+	pgd_flush = sun4c_pgd_flush;
 
 	pte_write = sun4c_pte_write;
 	pte_dirty = sun4c_pte_dirty;
