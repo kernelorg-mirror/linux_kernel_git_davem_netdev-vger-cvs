@@ -2274,12 +2274,14 @@ int ipx_register_spx(struct proto_ops **p, struct net_proto_family *spx)
 	*p=&ipx_dgram_ops;
 	spx_family_ops=spx;
 	sti();
+	return 0;
 }
 
 int ipx_unregister_spx(void)
 {
 	spx_family_ops=NULL;
 	MOD_DEC_USE_COUNT;
+	return 0;
 }
 
 

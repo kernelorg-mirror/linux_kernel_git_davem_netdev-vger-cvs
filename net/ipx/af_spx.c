@@ -83,7 +83,7 @@ static int spx_create(struct socket *sock, int protocol)
 {
 	struct sock *sk;
 
-	sk = sk_alloc(AF_SPX, GFP_KERNEL, 1);
+	sk = sk_alloc(AF_IPX, GFP_KERNEL, 1);
 	if(sk == NULL)
                 return (-ENOMEM);
 
@@ -344,7 +344,7 @@ static int spx_route_skb(struct spx_opt *pdata, struct sk_buff *skb, int type)
 	int err = 0;
 
 	skb = skb_unshare(skb, GFP_ATOMIC);
-	if(sbb==NULL)
+	if(skb==NULL)
 		return -ENOBUFS;
 
 	switch(type)
@@ -750,7 +750,7 @@ restart:
 	msg->msg_namelen = sizeof(*sipx);
 	if(sipx)
 	{
-		sipx->sipx_family	= AF_SPX;
+		sipx->sipx_family	= AF_IPX;
                 sipx->sipx_port		= ispxh->ipx.ipx_source.sock;
                 memcpy(sipx->sipx_node,ispxh->ipx.ipx_source.node,IPX_NODE_LEN);
                 sipx->sipx_network	= ispxh->ipx.ipx_source.net;
@@ -805,8 +805,8 @@ static int spx_getsockopt(struct socket *sock, int level, int optname,
 	return (err);
 }
 
-struct proto_ops spx_operations = {
-        AF_SPX,
+static struct proto_ops spx_operations = {
+        AF_IPX,
         sock_no_dup,
         spx_release,
         spx_bind,
@@ -825,7 +825,7 @@ struct proto_ops spx_operations = {
         spx_recvmsg
 };
 
-struct net_proto_family spx_family_ops=
+static struct net_proto_family spx_family_ops=
 {
 	AF_IPX,
 	spx_create
@@ -842,7 +842,7 @@ void spx_proto_init(void)
         if (error)
                 printk(KERN_ERR "SPX: unable to register with IPX.\n");
 
-	/* route socket(AF_SPX, SOCK_SEQPACKET) calls through spx_create() */
+	/* route socket(AF_IPX, SOCK_SEQPACKET) calls through spx_create() */
 
 	printk(KERN_INFO "Sequenced Packet eXchange (SPX) 0.01 for Linux NET3.037\n");
 	return;
