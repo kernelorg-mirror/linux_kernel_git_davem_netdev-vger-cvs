@@ -5,7 +5,7 @@
  *
  *		Implementation of the Transmission Control Protocol(TCP).
  *
- * Version:	$Id: tcp_input.c,v 1.59 1997-09-19 02:08:25 davem Exp $
+ * Version:	$Id: tcp_input.c,v 1.60 1997-09-19 05:18:55 davem Exp $
  *
  * Authors:	Ross Biro, <bir7@leland.Stanford.Edu>
  *		Fred N. van Kempen, <waltje@uWalt.NL.Mugnet.ORG>
@@ -486,8 +486,10 @@ static void tcp_fast_retrans(struct sock *sk, u32 ack, int not_dup)
 #define FLAG_WIN_UPDATE		0x02
 #define FLAG_DATA_ACKED		0x04
 
-static __inline__ void clear_fast_retransmit(struct sock *sk) {
+static __inline__ void clear_fast_retransmit(struct sock *sk)
+{
 	struct tcp_opt *tp=&(sk->tp_pinfo.af_tcp);
+
 	if (tp->dup_acks > 3) {
 		tp->retrans_head = NULL;
 		tp->snd_cwnd = max(tp->snd_ssthresh, 1);
@@ -857,8 +859,7 @@ static int tcp_ack(struct sock *sk, struct tcphdr *th,
 		tcp_ack_probe(sk, ack);
 
 	/* See if we can take anything off of the retransmit queue. */
-	if (tcp_clean_rtx_queue(sk, ack, &seq, &seq_rtt))
-		flag |= FLAG_DATA_ACKED;
+	flag |= tcp_clean_rtx_queue(sk, ack, &seq, &seq_rtt);
 
 	/* If we have a timestamp, we always do rtt estimates. */
 	if (tp->saw_tstamp) {
@@ -879,7 +880,7 @@ static int tcp_ack(struct sock *sk, struct tcphdr *th,
 			}
 		} else {
 			tcp_set_rto(tp);
-			if (flag && FLAG_DATA_ACKED)
+			if (flag & FLAG_DATA_ACKED)
 				(*tcp_sys_cong_ctl_f)(sk, seq, ack, seq_rtt);
 		}
 		/* NOTE: safe here so long as cong_ctl doesn't use rto */
@@ -973,6 +974,11 @@ static int tcp_fin(struct sk_buff *skb, struct sock *sk, struct tcphdr *th)
 {
 	struct tcp_opt *tp = &(sk->tp_pinfo.af_tcp);
 
+	if(sk->state == TCP_SYN_SENT) {
+		/* RFC793 says to drop the segment and return. */
+		return 1;
+	}
+
 	/* XXX This fin_seq thing should disappear... -DaveM */
 	tp->fin_seq = skb->end_seq;
 
@@ -985,7 +991,6 @@ static int tcp_fin(struct sk_buff *skb, struct sock *sk, struct tcphdr *th)
 
 	switch(sk->state) {
 		case TCP_SYN_RECV:
-		case TCP_SYN_SENT:
 		case TCP_ESTABLISHED:
 			/* Move to CLOSE_WAIT */
 			tcp_set_state(sk, TCP_CLOSE_WAIT);
@@ -999,12 +1004,16 @@ static int tcp_fin(struct sk_buff *skb, struct sock *sk, struct tcphdr *th)
 			 * nothing.
 			 */
 			break;
+		case TCP_LAST_ACK:
+			/* RFC793: Remain in the LAST-ACK state. */
+			break;
 		case TCP_TIME_WAIT:
 			/* Received a retransmission of the FIN,
 			 * restart the TIME_WAIT timer.
 			 */
 			tcp_reset_msl_timer(sk, TIME_CLOSE, TCP_TIMEWAIT_LEN);
-			return(0);
+			break;
+
 		case TCP_FIN_WAIT1:
 			/* This case occurs when a simultaneous close
 			 * happens, we must ack the received FIN and
@@ -1028,15 +1037,13 @@ static int tcp_fin(struct sk_buff *skb, struct sock *sk, struct tcphdr *th)
 			/* Already in CLOSE. */
 			break;
 		default:
-			/* FIXME: Document whats happening in this case. -DaveM */
-			tcp_set_state(sk,TCP_LAST_ACK);
-	
-			/* Start the timers. */
-			tcp_reset_msl_timer(sk, TIME_CLOSE, TCP_TIMEWAIT_LEN);
-			return(0);
+			/* Only TCP_LISTEN is left, in that case we should never
+			 * reach this piece of code.
+			 */
+			printk("tcp_fin: Impossible, sk->state=%d\n", sk->state);
+			break;
 	};
-
-	return(0);
+	return 0;
 }
 
 /* This one checks to see if we can put data from the
@@ -1428,7 +1435,7 @@ int tcp_rcv_established(struct sock *sk, struct sk_buff *skb,
 
 	/* step 8: check the FIN bit */
 	if (th->fin)
-		tcp_fin(skb, sk, th);
+		(void) tcp_fin(skb, sk, th);
 
 	tcp_data_snd_check(sk);
 	tcp_ack_snd_check(sk);
@@ -1848,8 +1855,10 @@ step6:
 	}
 
 	/* step 8: check the FIN bit */
-	if (th->fin)
-		tcp_fin(skb, sk, th);
+	if (th->fin) {
+		if(tcp_fin(skb, sk, th) != 0)
+			goto discard;
+	}
 
 	tcp_data_snd_check(sk);
 	tcp_ack_snd_check(sk);
