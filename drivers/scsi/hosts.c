@@ -127,12 +127,16 @@
 #include "NCR53c406a.h"
 #endif
 
+#ifdef CONFIG_SCSI_SUNESP
+#include "esp.h"
+#endif
+
 #ifdef CONFIG_SCSI_DEBUG
 #include "scsi_debug.h"
 #endif
 
 /*
-static const char RCSid[] = "$Header: /usr/src/linux/kernel/blk_drv/scsi/RCS/hosts.c,v 1.3 1993/09/24 12:21:00 drew Exp drew $";
+static const char RCSid[] = "$Header: /vger/u4/cvs/linux/drivers/scsi/hosts.c,v 1.1.1.1 1995/10/27 00:46:25 davem Exp $";
 */
 
 /*
