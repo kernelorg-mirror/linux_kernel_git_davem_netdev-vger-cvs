@@ -99,15 +99,53 @@ void sparc_console_print_v3 (const char *p)
 extern void register_console(void (*proc)(const char *));
 extern unsigned int prom_iface_vers, end_of_phys_memory;
 extern char cputypval;
+char sparc_command_line[256];  /* Should be enough */
 
 void setup_arch(char **cmdline_p,
 	unsigned long * memory_start_p, unsigned long * memory_end_p)
 {
-	if(romvec->pv_romvers == 0) {
-	  register_console(sparc_console_print);
-	} else {
-	  register_console(sparc_console_print_v3);
-	};
+	int counter;
+	char *cp;
+
+	switch(romvec->pv_romvers) {
+	case 0:
+		register_console(sparc_console_print);
+		*cmdline_p = cp = sparc_command_line;
+		for(counter=0; counter < 8; counter++) {
+			strcpy(cp, (*(romvec->pv_v0bootargs))->argv[counter]);
+			cp += strlen(cp); *cp++=' ';
+		}
+		*cp=0;
+		printk("cmdline_p = %08lx *cmdline_p = %08lx\n",
+		       (unsigned long) cmdline_p, (unsigned long) *cmdline_p);
+		break;
+	case 2:
+		register_console(sparc_console_print);
+		*cmdline_p = cp = sparc_command_line;
+		for(counter=0; counter < 8; counter++) {
+			strcpy(cp, romvec->pv_v2bootargs.bootargs[counter]);
+			cp += strlen(cp); *cp++=' ';
+		}
+		*cp=0;
+		printk("cmdline_p = %08lx *cmdline_p = %08lx\n",
+		       (unsigned long) cmdline_p, (unsigned long) *cmdline_p);
+		break;
+	case 3:
+		register_console(sparc_console_print_v3);
+		*cmdline_p = cp = sparc_command_line;
+		for(counter=0; counter < 8; counter++) {
+			strcpy(cp, romvec->pv_v2bootargs.bootargs[counter]);
+			cp += strlen(cp); *cp++=' ';
+		}
+		*cp=0;
+		printk("cmdline_p = %08lx *cmdline_p = %08lx\n",
+		       (unsigned long) cmdline_p, (unsigned long) *cmdline_p);
+		break;
+	default:
+		printk("GRRR:  Bad romvec PROM version %d\n", romvec->pv_romvers);
+		printk("Halting...\n");
+		halt();
+	}
 
 	printk("Sparc PROM-Console registered...\n");
 
