@@ -31,7 +31,7 @@
 #include <linux/malloc.h>
 #include <linux/interrupt.h>
 #include <linux/pci.h>
-#include <linux/bios32.h>
+/*#include <linux/bios32.h>*/
 #include <linux/init.h>
 #include <asm/bitops.h>
 
@@ -152,7 +152,7 @@ static void set_multicast_list(struct device *dev);
 
 /* GET THIS FROM THE VPD!!!!
 */
-static	ushort	my_enet_addr[] = { 0x0800, 0x3e26, 0x1559 };
+/*static	ushort	my_enet_addr[] = { 0x0800, 0x3e26, 0x1559 };*/
 
 /* Initialize the CPM Ethernet on SCC1.  If EPPC-Bug loaded us, or performed
  * some other network I/O, a whole bunch of this has already been set up.
