@@ -2,6 +2,7 @@
  * Macintosh ADB Mouse driver for Linux
  *
  * 27 Oct 1997 Michael Schmitz
+ * logitech fixes by anthony tong
  *
  * Apple mouse protocol according to:
  *
@@ -40,8 +41,6 @@ static int adb_mouse_x_threshold = 2, adb_mouse_y_threshold = 2;
 static int adb_mouse_buttons = 0;
 
 extern void (*adb_mouse_interrupt_hook) (char *, int);
-extern int adb_emulate_button2;
-extern int adb_emulate_button3;
 
 extern int console_loglevel;
 
@@ -112,19 +111,21 @@ static void adb_mouse_interrupt(char *buf, int nb)
 	    printk("adb_mouse: real data; "); 
 	/* button 1 (left, bit 2) : always significant ! */
 	buttons = (buttons&3) | (buf[1] & 0x80 ? 4 : 0); /* 1+2 unchanged */
-	/* button 2 (right, bit 0) present ? */
-	if ( !adb_emulate_button2 ) 
-	    buttons = (buttons&6) | (buf[2] & 0x80 ? 1 : 0); /* 2+3 unchanged */
-	/* button 2 (middle) present? */
-	/* data valid only if extended mouse format ! (buf[3] = 0 else)*/
-	if ( !adb_emulate_button3 && nb == 6 )
-	    buttons = (buttons&5) | (buf[3] & 0x80 ? 2 : 0); /* 1+3 unchanged */
+	/* button 2 (middle) */
+	buttons = (buttons&5) | (buf[2] & 0x80 ? 2 : 0); /* 2+3 unchanged */
+	/* button 3 (right) present?
+	 *  on a logitech mouseman, the right and mid buttons sometimes behave
+	 *  strangely until they both have been pressed after booting. */
+	/* data valid only if extended mouse format ! (buf[3] = 0 else) */
+	if ( nb == 6 )
+	    buttons = (buttons&6) | (buf[3] & 0x80 ? 1 : 0); /* 1+3 unchanged */
     } else {					/* fake packet : use 2+3 */
 	if (console_loglevel >= 8)
 	    printk("adb_mouse: fake data; "); 
 	/* we only see state changes here, but the fake driver takes care
 	 * to preserve state... button 1 state must stay unchanged! */
-	buttons = (buttons&4) | ((buf[2] & 0x80 ? 1 : 0) | (buf[3] & 0x80 ? 2 : 0));
+	buttons = (buttons&4) | ((buf[2] & 0x80 ? 1 : 0) |
+		  (buf[3] & 0x80 ? 2 : 0));
     }
 
     add_mouse_randomness(((~buttons & 7) << 16) + ((buf[2]&0x7f) << 8) + (buf[1]&0x7f));

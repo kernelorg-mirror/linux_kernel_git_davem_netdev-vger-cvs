@@ -255,6 +255,9 @@ extern void sm_setup(char *str, int *ints);
 #ifdef CONFIG_PMAC_CONSOLE
 extern void pmac_vmode_setup(char *str, int *ints);
 #endif
+#ifdef CONFIG_MACMOUSE
+extern void adb_mouse_setup(char *str, int *ints);
+#endif
 #ifdef CONFIG_WDT
 extern void wdt_setup(char *str, int *ints);
 #endif
@@ -732,6 +735,9 @@ static struct kernel_param cooked_params[] __initdata = {
 #endif
 #ifdef CONFIG_MD_BOOT
 	{ "md=", md_setup},
+#endif
+#ifdef CONFIG_MACMOUSE
+	{ "adb_buttons=", adb_mouse_setup },
 #endif
 	{ 0, 0 }
 };
