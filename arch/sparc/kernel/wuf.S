@@ -26,10 +26,8 @@
 #define twin_tmp2    l5
 #define twin_tmp3    l6
 
-
 	.text
 	.align	4
-	.globl	fill_window_entry
 
 	/* The trap entry point has executed the following:
 	 *
@@ -50,7 +48,7 @@
 	 *
 	 *      1  2  3  4     <--  Window number
 	 *      ----------
-	 *      T  O  W  I
+	 *      T  O  W  I     <--  Symbolic name
 	 *
 	 *      O == the window that execution was in when
 	 *           the restore was attempted
@@ -64,53 +62,53 @@
 	 *      I == this window will be the invalid one when we
 	 *           are done and return from trap
 	 */
-
-	/* CPU cycle usage is presented in the left column.  For
-	 * a kernel window fill we eat around 31 cpu cycles.
-	 */
-
+	.globl	fill_window_entry
 fill_window_entry:
 	/* We are now in window 'T' */
 
 	sethi	%hi(C_LABEL(nwindowsm1)), %twin_tmp1
-/* 1 */	ld	[%twin_tmp1 + %lo(C_LABEL(nwindowsm1))], %nwinm1
+	ld	[%twin_tmp1 + %lo(C_LABEL(nwindowsm1))], %nwinm1
 
 	/* Compute what the new %wim is going to be if we retrieve
 	 * the proper window off of the stack.
 	 */
-/* 1 */	sll	%t_wim, 0x1, %twin_tmp1
-/* 1 */	srl	%t_wim, %nwinm1, %twin_tmp2
-/* 1 */	or	%twin_tmp1, %twin_tmp2, %twin_tmp1
+	srl	%t_wim, %nwinm1, %twin_tmp2
+	sll	%t_wim, 0x1, %twin_tmp1
+	or	%twin_tmp1, %twin_tmp2, %twin_tmp1
 
 	/* Now store it and branch conditionally based upon where
 	 * we have trapped from.
 	 */
-/* 1 */	wr	%twin_tmp1, 0x0, %wim	/* Make window 'I' invalid */
+	wr	%twin_tmp1, 0x0, %wim	/* Make window 'I' invalid */
 	be	fwin_from_user
-/* 1 */	restore	%g0, %g0, %g0		/* Restore to window 'O' */
+	restore	%g0, %g0, %g0		/* Restore to window 'O' */
 
 	/* Trapped from kernel, we trust that the kernel does not
 	 * 'over restore' sorta speak and just grab the window
 	 * from the stack and return.  Easy enough.
 	 */
 fwin_from_kernel:
-/* 1 */	restore %g0, %g0, %g0		/* Restore to window 'W' */
-/* 16*/	LOAD_WINDOW(sp)	                /* Load it up */
-/* 1 */	save	%g0, %g0, %g0           /* Save to window 'O' */
-/* 1 */	save	%g0, %g0, %g0		/* Save to window 'T' */
+	restore %g0, %g0, %g0		/* Restore to window 'W' */
+	LOAD_WINDOW(sp)	                /* Load it up */
+	/* Spin the wheel... */
+	save	%g0, %g0, %g0           /* Save to window 'O' */
+	save	%g0, %g0, %g0		/* Save to window 'T' */
+	/* I'd like to buy a vowel please... */
 
 	/* Now preserve the condition codes in %psr, pause, and
 	 * return from trap.  This is the simplest case of all.
 	 */
-/* 1 */	wr	%t_psr, 0x0, %psr
-/* 3 */	WRITE_PAUSE
-/* 1 */	jmp	%t_pc
-/* 1 */	rett	%t_npc
+	wr	%t_psr, 0x0, %psr
+	WRITE_PAUSE
+	jmp	%t_pc
+	rett	%t_npc
 	/* We are done... */
 
 fwin_from_user:
 	restore	%g0, %g0, %g0		/* Restore to window 'W' */
 
+	.globl	C_LABEL(fwin_patchme)
+C_LABEL(fwin_patchme):
 	/* Branch to the architecture specific stack validation
 	 * routine.  They can be found below...
 	 */
@@ -137,16 +135,20 @@ fwin_user_stack_is_bolixed:
 	std	%g6, [%l6 + STACKFRAME_SZ + PT_G6]
 	st	%g1, [%l6 + STACKFRAME_SZ + PT_Y]
 	save	%g0, %g0, %g0		/* save to window 'O' */
-	rd	%psr, %g4
+	rd	%psr, %g4		/* Read %psr in user live window */
 	save	%g0, %g0, %g0		/* save to window 'T' */
-	mov	%g1, %sp
+	mov	%g1, %sp		/* Jump onto kernel %sp being held */
 	std	%i0, [%sp + STACKFRAME_SZ + PT_I0]
 	std	%i2, [%sp + STACKFRAME_SZ + PT_I2]
 	std	%i4, [%sp + STACKFRAME_SZ + PT_I4]
 	std	%i6, [%sp + STACKFRAME_SZ + PT_I6]
 	std	%t_psr, [%sp + STACKFRAME_SZ + PT_PSR]
 	st	%t_npc, [%sp + STACKFRAME_SZ + PT_NPC]
-	mov	%t_wim, %wim		! re-set trapped wim value
+	mov	%t_wim, %wim		/* re-set trap time %wim value */
+	/* Sneak in %wim... */
+	st	%t_wim, [%sp + STACKFRAME_SZ + PT_WIM]
+
+	/* Fix users window mask and buffer save count. */
 	mov	0x1, %g1
 	sll	%g1, %g4, %g1
 	sethi	%hi(C_LABEL(current)), %l6
@@ -178,8 +180,11 @@ fwin_user_stack_is_ok_entry2:		! to fill delay slots...
 	ldd	[%sp + RW_I2], %i2
 	ldd	[%sp + RW_I4], %i4
 	ldd	[%sp + RW_I6], %i6
+
+	/* Round and round she goes... */
 	save	%g0, %g0, %g0		/* Save to window 'O' */
 	save	%g0, %g0, %g0		/* Save to window 'T' */
+	/* Where she'll trap nobody knows... */
 
 fwin_user_finish_up:
 	/* Check if the user wants it's windows to be clean for it.
@@ -289,31 +294,37 @@ C_LABEL(srmmu_fwin_stackchk):
 	 * trial and error technique below would succeed for
 	 * the 'wrong' reason.
 	 */
-	sethi	%hi(KERNBASE), %l4		! delay slot for above
-	cmp	%l4, %sp
+	sethi	%hi(KERNBASE), %l5		! delay slot for above
+	mov	AC_M_SFSR, %l6
+	cmp	%l5, %sp
 	bleu	fwin_user_stack_is_bolixed
-	mov	AC_M_SFSR, %l5
-	lda	[%l5] ASI_M_MMUREGS, %g0	! clear fault status
-	lda	[%g0] ASI_M_MMUREGS, %l4	! read mmu-ctrl reg
-	or	%l4, 0x2, %l4			! turn on no-fault bit
-	sta	%l4, [%g0] ASI_M_MMUREGS	! store it
+	lda	[%l6] ASI_M_MMUREGS, %g0	! clear fault status
 
 	/* The technique is, turn off faults on this processor,
 	 * just let the load rip, then check the sfsr to see if
 	 * a fault did occur.  Then we turn on fault traps again
 	 * and branch conditionally based upon what happened.
 	 */
+	lda	[%g0] ASI_M_MMUREGS, %l5	! read mmu-ctrl reg
+	or	%l5, 0x2, %l5			! turn on no-fault bit
+	sta	%l5, [%g0] ASI_M_MMUREGS	! store it
+
+	/* Cross fingers and go for it. */
 	LOAD_WINDOW(sp)
+
+	/* A penny 'saved'... */
 	save	%g0, %g0, %g0			/* Save to window 'O' */
 	save	%g0, %g0, %g0			/* Save to window 'T' */
-	lda	[%g0] ASI_M_MMUREGS, %l4	! load mmu-ctrl again
-	andn	%l4, 0x2, %l4			! clear no-fault bit
-	sta	%l4, [%g0] ASI_M_MMUREGS	! store it
-	mov	AC_M_SFAR, %l5
-	lda	[%l5] ASI_M_MMUREGS, %l5	! read fault address
-	mov	AC_M_SFSR, %l4
-	lda	[%l4] ASI_M_MMUREGS, %l4	! read fault status
-	andcc	%l4, 0x2, %g0			! did fault occur?
+	/* Is a BADTRAP earned... */
+
+	lda	[%g0] ASI_M_MMUREGS, %l5	! load mmu-ctrl again
+	andn	%l5, 0x2, %l5			! clear no-fault bit
+	sta	%l5, [%g0] ASI_M_MMUREGS	! store it
+	mov	AC_M_SFAR, %l6
+	lda	[%l6] ASI_M_MMUREGS, %l6	! read fault address
+	mov	AC_M_SFSR, %l5
+	lda	[%l5] ASI_M_MMUREGS, %l5	! read fault status
+	andcc	%l5, 0x2, %g0			! did fault occur?
 	be	fwin_user_finish_up_entry2
 	sethi	%hi(C_LABEL(current)), %twin_tmp1
 
