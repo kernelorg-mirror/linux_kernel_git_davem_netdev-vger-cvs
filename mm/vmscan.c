@@ -5,7 +5,7 @@
  *
  *  Swap reorganised 29.12.95, Stephen Tweedie.
  *  kswapd added: 7.1.96  sct
- *  Version: $Id: vmscan.c,v 1.5 1996/03/27 02:43:42 davem Exp $
+ *  Version: $Id: vmscan.c,v 1.6 1996/04/03 06:28:57 davem Exp $
  */
 
 #include <linux/mm.h>
@@ -110,8 +110,9 @@ static inline int try_to_swap_out(struct task_struct * tsk, struct vm_area_struc
 			if (!(entry = get_swap_page()))
 				return 0;
 			vma->vm_mm->rss--;
+			flush_cache_page(vma, address);
 			set_pte(page_table, __pte(entry));
-			invalidate_page(vma, address);
+			flush_tlb_page(vma, address);
 			tsk->nswap++;
 			rw_swap_page(WRITE, entry, (char *) page, wait);
 		}
@@ -125,14 +126,16 @@ static inline int try_to_swap_out(struct task_struct * tsk, struct vm_area_struc
 			return 0;
 		}
 		vma->vm_mm->rss--;
+		flush_cache_page(vma, address);
 		set_pte(page_table, __pte(entry));
-		invalidate_page(vma, address);
+		flush_tlb_page(vma, address);
 		free_page(page);
 		return 1;
 	} 
 	vma->vm_mm->rss--;
+	flush_cache_page(vma, address);
 	pte_clear(page_table);
-	invalidate_page(vma, address);
+	flush_tlb_page(vma, address);
 	entry = page_unuse(page);
 	free_page(page);
 	return entry;
@@ -358,7 +361,7 @@ int try_to_free_page(int priority, int dma, int wait)
 int kswapd(void *unused)
 {
 	int i;
-	char *revision="$Revision: 1.5 $", *s, *e;
+	char *revision="$Revision: 1.6 $", *s, *e;
 	
 	current->session = 1;
 	current->pgrp = 1;

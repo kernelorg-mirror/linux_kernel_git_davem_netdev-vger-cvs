@@ -295,7 +295,7 @@ repeat:
  * This is really ugly. But the goto's actually try to clarify some
  * of the logic when it comes to error handling etc.
  */
-#define MAX_READAHEAD (PAGE_SIZE*4)
+#define MAX_READAHEAD (PAGE_SIZE*8)
 int generic_file_read(struct inode * inode, struct file * filp, char * buf, int count)
 {
 	int error, read;
@@ -367,9 +367,12 @@ found_page:
 			while (ahead < max_ahead) {
 				ahead += PAGE_SIZE;
 				page_cache = try_to_read_ahead(inode, pos + ahead, page_cache);
+				if (!page->locked)
+					goto unlocked_page;
 			}
 			__wait_on_page(page);
 		}
+unlocked_page:
 		if (!page->uptodate)
 			goto read_page;
 		if (nr > inode->i_size - pos)
@@ -439,14 +442,11 @@ static inline unsigned long fill_page(struct inode * inode, unsigned long offset
 
 	page = find_page(inode, offset);
 	if (page)
-		goto found_page;
+		goto found_page_dont_free;
 	new_page = __get_free_page(GFP_KERNEL);
 	page = find_page(inode, offset);
-	if (page) {
-		if (new_page)
-			free_page(new_page);
+	if (page)
 		goto found_page;
-	}
 	if (!new_page)
 		return 0;
 	page = mem_map + MAP_NR(new_page);
@@ -458,7 +458,12 @@ static inline unsigned long fill_page(struct inode * inode, unsigned long offset
 	add_page_to_inode_queue(inode, page);
 	add_page_to_hash_queue(inode, page);
 	inode->i_op->readpage(inode, page);
+	if (page->locked)
+		new_page = try_to_read_ahead(inode, offset + PAGE_SIZE, 0);
 found_page:
+	if (new_page)
+		free_page(new_page);
+found_page_dont_free:
 	wait_on_page(page);
 	return page_address(page);
 }
@@ -574,9 +579,9 @@ int filemap_swapout(struct vm_area_struct * vma,
 	unsigned long page = pte_page(*page_table);
 	unsigned long entry = SWP_ENTRY(SHM_SWP_TYPE, MAP_NR(page));
 
+	flush_cache_page(vma, (offset + vma->vm_start - vma->vm_offset));
 	set_pte(page_table, __pte(entry));
-	/* Yuck, perhaps a slightly modified swapout parameter set? */
-	invalidate_page(vma, (offset + vma->vm_start - vma->vm_offset));
+	flush_tlb_page(vma, (offset + vma->vm_start - vma->vm_offset));
 	error = filemap_write_page(vma, offset, page);
 	if (pte_val(*page_table) == entry)
 		pte_clear(page_table);
@@ -613,15 +618,18 @@ static inline int filemap_sync_pte(pte_t * ptep, struct vm_area_struct *vma,
 			return 0;
 		if (!pte_dirty(pte))
 			return 0;
+		flush_page_to_ram(pte_page(pte));
+		flush_cache_page(vma, address);
 		set_pte(ptep, pte_mkclean(pte));
-		invalidate_page(vma, address);
+		flush_tlb_page(vma, address);
 		page = pte_page(pte);
 		mem_map[MAP_NR(page)].count++;
 	} else {
 		if (pte_none(pte))
 			return 0;
+		flush_cache_page(vma, address);
 		pte_clear(ptep);
-		invalidate_page(vma, address);
+		flush_tlb_page(vma, address);
 		if (!pte_present(pte)) {
 			swap_free(pte_val(pte));
 			return 0;
@@ -705,12 +713,13 @@ static int filemap_sync(struct vm_area_struct * vma, unsigned long address,
 	int error = 0;
 
 	dir = pgd_offset(current->mm, address);
+	flush_cache_range(vma->vm_mm, end - size, end);
 	while (address < end) {
 		error |= filemap_sync_pmd_range(dir, address, end - address, vma, flags);
 		address = (address + PGDIR_SIZE) & PGDIR_MASK;
 		dir++;
 	}
-	invalidate_range(vma->vm_mm, end - size, end);
+	flush_tlb_range(vma->vm_mm, end - size, end);
 	return error;
 }
 

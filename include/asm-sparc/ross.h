@@ -1,4 +1,4 @@
-/* $Id: ross.h,v 1.7 1996-03-23 02:40:07 davem Exp $
+/* $Id: ross.h,v 1.8 1996-04-04 12:51:22 davem Exp $
  * ross.h: Ross module specific definitions and defines.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -146,6 +146,28 @@ extern inline void hyper_flush_unconditional_combined(void)
 	for(addr = 0; addr < hyper_cache_size; addr += 32)
 		__asm__ __volatile__("sta %%g0, [%0] %1\n\t" : :
 				     "r" (addr), "i" (ASI_M_FLUSH_CTX));
+}
+
+extern inline void hyper_flush_cache_user(void)
+{
+	unsigned long addr;
+
+	for(addr = 0; addr < hyper_cache_size; addr += 32)
+		__asm__ __volatile__("sta %%g0, [%0] %1\n\t" : :
+				     "r" (addr), "i" (ASI_M_FLUSH_USER));
+}
+
+extern inline void hyper_flush_cache_page(unsigned long page)
+{
+	unsigned long end;
+
+	page &= PAGE_MASK;
+	end = page + PAGE_SIZE;
+	while(page < end) {
+		__asm__ __volatile__("sta %%g0, [%0] %1\n\t" : :
+				     "r" (page), "i" (ASI_M_FLUSH_PAGE));
+		page += 32;
+	}
 }
 
 #endif /* !(_SPARC_ROSS_H) */

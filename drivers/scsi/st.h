@@ -2,7 +2,7 @@
 #ifndef _ST_H
 	#define _ST_H
 /*
-	$Header: /vger/u4/cvs/linux/drivers/scsi/st.h,v 1.1.1.1 1995/10/27 00:46:30 davem Exp $
+	$Header: /vger/u4/cvs/linux/drivers/scsi/st.h,v 1.2 1996/01/03 03:44:27 davem Exp $
 */
 
 #ifndef _SCSI_H
@@ -10,7 +10,8 @@
 #endif
 
 typedef struct {
-  int in_use;
+  unsigned char in_use;
+  unsigned char dma;	/* DMA-able buffer */
   int buffer_size;
   int buffer_blocks;
   int buffer_bytes;
@@ -37,6 +38,7 @@ typedef struct {
   unsigned char in_use;
   unsigned char eof_hit;
   unsigned char drv_buffer;
+  unsigned char restr_dma;
   unsigned char do_buffer_writes;
   unsigned char do_async_writes;
   unsigned char do_read_ahead;

@@ -40,7 +40,7 @@
 #include <linux/signal.h>
 #include <linux/timer.h>
 #include <linux/errno.h>
-#include <linux/mouse.h>
+#include <linux/miscdevice.h>
 #include <linux/mm.h>
 #include <asm/segment.h>
 #include <asm/system.h>
@@ -397,7 +397,7 @@ struct file_operations sun_mouse_fops = {
 	sun_mouse_fasync,
 };
 
-static struct mouse sun_mouse_mouse = {
+static struct miscdevice sun_mouse_mouse = {
 	SUN_MOUSE_MINOR, "sunmouse", &sun_mouse_fops
 };
 
@@ -407,7 +407,7 @@ sun_mouse_init(void)
 	printk("Sun Mouse-Systems mouse driver version 1.00\n");
 	sunmouse.present = 1;
 	sunmouse.ready = sunmouse.active = 0;
-	mouse_register (&sun_mouse_mouse);
+	misc_register (&sun_mouse_mouse);
 	sunmouse.delta_x = sunmouse.delta_y = 0;
 	sunmouse.button_state = 0x80;
 	sunmouse.proc_list = NULL;

@@ -8,7 +8,7 @@
  * as this will also enable DMA across 64 KB boundaries.
  */
 
-/* $Id: dma.h,v 1.7 1992/12/14 00:29:34 root Exp root $
+/* $Id: dma.h,v 1.1.1.1 1995/10/27 00:45:09 davem Exp $
  * linux/include/asm/dma.h: Defines for using and allocating dma channels.
  * Written by Hennus Bergman, 1992.
  * High DMA channel support & info by Hannu Savolainen
@@ -17,6 +17,8 @@
 
 #ifndef _ASM_DMA_H
 #define _ASM_DMA_H
+
+#include <linux/config.h>
 
 #include <asm/io.h>		/* need byte IO */
 
@@ -73,8 +75,16 @@
 
 #define MAX_DMA_CHANNELS	8
 
-/* The maximum address that we can perform a DMA transfer to on this platform */
+#ifdef CONFIG_ALPHA_XL
+/* The maximum address that we can perform a DMA transfer to on Alpha XL,
+   due to a hardware SIO (PCI<->ISA bus bridge) chip limitation, is 64MB.
+   see <asm/apecs.h> for more info */
+#define MAX_DMA_ADDRESS		(0xfffffc0004000000UL)
+#else /* CONFIG_ALPHA_XL */
+/* The maximum address that we can perform a DMA transfer to on normal
+   Alpha platforms */
 #define MAX_DMA_ADDRESS		(~0UL)
+#endif /* CONFIG_ALPHA_XL */
 
 /* 8237 DMA controllers */
 #define IO_DMA1_BASE	0x00	/* 8 bit slave DMA, channels 0..3 */

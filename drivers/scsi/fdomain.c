@@ -4,7 +4,7 @@
  * Author: Rickard E. Faith, faith@cs.unc.edu
  * Copyright 1992, 1993, 1994, 1995 Rickard E. Faith
  *
- * $Id: fdomain.c,v 1.3 1996/03/08 01:26:09 davem Exp $
+ * $Id: fdomain.c,v 1.4 1996/03/14 08:44:57 davem Exp $
 
  * This program is free software; you can redistribute it and/or modify it
  * under the terms of the GNU General Public License as published by the
@@ -226,7 +226,7 @@ struct proc_dir_entry proc_scsi_fdomain = {
     S_IFDIR | S_IRUGO | S_IXUGO, 2
 };
   
-#define VERSION          "$Revision: 1.3 $"
+#define VERSION          "$Revision: 1.4 $"
 
 /* START OF USER DEFINABLE OPTIONS */
 
@@ -982,6 +982,9 @@ int fdomain_16x0_detect( Scsi_Host_Template *tpnt )
 				   get resources.  */
 
    shpnt = scsi_register( tpnt, 0 );
+   shpnt->irq = interrupt_level;
+   shpnt->io_port = port_base;
+   shpnt->n_io_port = 0x10;
    print_banner( shpnt );
 
 				/* Log IRQ with kernel */   

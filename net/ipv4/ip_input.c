@@ -149,6 +149,9 @@
 #include <net/checksum.h>
 #include <linux/igmp.h>
 #include <linux/ip_fw.h>
+#ifdef CONFIG_IP_MASQUERADE
+#include <net/ip_masq.h>
+#endif
 #include <linux/firewall.h>
 #include <linux/mroute.h>
 #include <net/netlink.h>
@@ -260,6 +263,17 @@ int ip_rcv(struct sk_buff *skb, struct device *dev, struct packet_type *pt)
 
 	skb_trim(skb,ntohs(iph->tot_len));
 
+	/*
+	 *	Try to select closest <src,dst> alias device, if any.
+	 *	net_alias_dev_rcv_sel32 returns main device if it 
+	 *	fails to found other.
+	 */
+
+#ifdef CONFIG_NET_ALIAS
+	if (iph->daddr != skb->dev->pa_addr && net_alias_has(skb->dev)) 
+		skb->dev = dev = net_alias_dev_rcv_sel32(skb->dev, AF_INET, iph->saddr, iph->daddr);
+#endif
+
 	if (iph->ihl > 5) 
 	{
 		skb->ip_summed = 0;
@@ -275,17 +289,6 @@ int ip_rcv(struct sk_buff *skb, struct device *dev, struct packet_type *pt)
 #endif					
 	}
 	
-	/*
-	 *	Try to select closest <src,dst> alias device, if any.
-	 *	net_alias_dev_rcv_sel32 returns main device if it 
-	 *	fails to found other.
-	 */
-
-#ifdef CONFIG_NET_ALIAS
-	if (iph->daddr != skb->dev->pa_addr && net_alias_has(skb->dev)) 
-		skb->dev = dev = net_alias_dev_rcv_sel32(skb->dev, AF_INET, iph->saddr, iph->daddr);
-#endif
-
 	/*
 	 *	Account for the packet (even if the packet is
 	 *	not accepted by the firewall!).
@@ -423,7 +426,7 @@ int ip_rcv(struct sk_buff *skb, struct device *dev, struct packet_type *pt)
 		/*
 		 * Do we need to de-masquerade this fragment?
 		 */
-		if (ip_fw_demasquerade(skb)) 
+		if (ip_fw_demasquerade(&skb,dev)) 
 		{
 			struct iphdr *iph=skb->h.iph;
 			if (ip_forward(skb, dev, is_frag|IPFWD_MASQUERADED, iph->daddr))

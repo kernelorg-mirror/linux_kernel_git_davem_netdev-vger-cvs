@@ -166,11 +166,23 @@ endif
 
 ifeq ($(CONFIG_SLIP),y)
 L_OBJS += slip.o
-CONFIG_SLHC_BUILTIN = y
+  ifeq ($(CONFIG_SLIP_COMPRESSED),y)
+  CONFIG_SLHC_BUILTIN = y
+  endif
 else
   ifeq ($(CONFIG_SLIP),m)
-  CONFIG_SLHC_MODULE = y
+    ifeq ($(CONFIG_SLIP_COMPRESSED),y)
+    CONFIG_SLHC_MODULE = y
+  endif
   M_OBJS += slip.o
+  endif
+endif
+
+ifeq ($(CONFIG_STRIP),y)
+L_OBJS += strip.o
+else
+  ifeq ($(CONFIG_STRIP),m)
+  M_OBJS += strip.o
   endif
 endif
 
@@ -213,6 +225,9 @@ endif
 
 ifeq ($(CONFIG_LANCE),y)
 L_OBJS += lance.o
+  ifeq ($(CONFIG_LANCE32),y)
+  L_OBJS += lance32.o
+  endif
 endif
 
 ifeq ($(CONFIG_SUNLANCE),y)
@@ -423,6 +438,22 @@ else
   endif
 endif
 
+ifeq ($(CONFIG_SDLA),y)
+L_OBJS += sdla.o
+else
+  ifeq ($(CONFIG_SDLA),m)
+  M_OBJS += sdla.o
+  endif
+endif
+
+ifeq ($(CONFIG_DLCI),y)
+L_OBJS += dlci.o 
+else
+  ifeq ($(CONFIG_DLCI),m)
+  M_OBJS += dlci.o
+  endif
+endif
+
 include $(TOPDIR)/Rules.make
 
 clean:
@@ -466,6 +497,9 @@ plip.o:	plip.c CONFIG
 slip.o:	slip.c CONFIG
 	$(CC) $(CPPFLAGS) $(CFLAGS) -c $<
 
+strip.o: strip.c CONFIG
+	$(CC) $(CPPFLAGS) $(CFLAGS) -c $<
+
 dummy.o: dummy.c CONFIG
 	$(CC) $(CPPFLAGS) $(CFLAGS) -c $<
 
@@ -479,3 +513,8 @@ lance.o: lance.c CONFIG
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(LANCE_OPTS) -c $<
 
 8390.o: 8390.c 8390.h CONFIG
+
+sdla.o: sdla.c CONFIG 
+
+dlci.o: dlci.c CONFIG
+

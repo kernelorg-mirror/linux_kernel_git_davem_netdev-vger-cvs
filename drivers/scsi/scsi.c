@@ -19,6 +19,10 @@
  *
  *  Native multichannel and wide scsi support added 
  *  by Michael Neuffer neuffer@goofy.zdv.uni-mainz.de
+ *
+ *  Added request_module("scsi_hostadapter") for kerneld:
+ *  (Put an "alias scsi_hostadapter your_hostadapter" in /etc/conf.modules)
+ *  Bjorn Ekwall  <bj0rn@blox.se>
  */
 
 /*
@@ -26,6 +30,8 @@
  * symbol tables.
  */
 #define _SCSI_SYMS_VER_
+
+#include <linux/config.h>
 #include <linux/module.h>
 
 #include <asm/system.h>
@@ -44,12 +50,14 @@
 #include "hosts.h"
 #include "constants.h"
 
-#include <linux/config.h>
+#ifdef CONFIG_KERNELD
+#include <linux/kerneld.h>
+#endif
 
 #undef USE_STATIC_SCSI_MEMORY
 
 /*
-static const char RCSid[] = "$Header: /usr/src/linux/kernel/blk_drv/scsi/RCS/scsi.c,v 1.5 1993/09/24 12:45:18 drew Exp drew $";
+static const char RCSid[] = "$Header: /vger/u4/cvs/linux/drivers/scsi/scsi.c,v 1.11 1996/03/24 18:49:31 davem Exp $";
 */
 
 
@@ -606,6 +614,15 @@ int scan_scsis_single (int channel, int dev, int lun, int *max_dev_lun,
 
   if (SCpnt->result)
     return 0;     /* assume no peripheral if any sort of error */
+
+  /*
+   * Check the peripheral qualifier field - this tells us whether LUNS
+   * are supported here or not.
+   */
+  if( (scsi_result[0] >> 5) == 3 )
+    {
+      return 0;     /* assume no peripheral if any sort of error */
+    }
 
   /*
    * It would seem some TOSHIBA CDROM gets things wrong
@@ -2153,7 +2170,7 @@ static int update_timeout(Scsi_Cmnd * SCset, int timeout)
     
     if(SCset){
 	oldto = SCset->timeout - used;
-	SCset->timeout = timeout + used;
+	SCset->timeout = timeout;
     }
 
     least = 0xffffffff;
@@ -2161,7 +2178,8 @@ static int update_timeout(Scsi_Cmnd * SCset, int timeout)
     for(host = scsi_hostlist; host; host = host->next)
 	for(SCpnt = host->host_queue; SCpnt; SCpnt = SCpnt->next)
 	    if (SCpnt->timeout > 0) {
-		SCpnt->timeout -= used;
+	        if (SCpnt != SCset)
+		  SCpnt->timeout -= used;
 		if(SCpnt->timeout <= 0) SCpnt->timeout = -1;
 		if(SCpnt->timeout > 0 && SCpnt->timeout < least)
 		    least = SCpnt->timeout;
@@ -3057,6 +3075,10 @@ int scsi_register_module(int module_type, void * ptr)
 	
 	/* Load upper level device handler of some kind */
     case MODULE_SCSI_DEV:
+#ifdef CONFIG_KERNELD
+	if (scsi_hosts == NULL)
+		request_module("scsi_hostadapter");
+#endif
 	return scsi_register_device_module((struct Scsi_Device_Template *) ptr);
 	/* The rest of these are not yet implemented */
 	

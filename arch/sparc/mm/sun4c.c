@@ -40,7 +40,7 @@ void sun4c_flush_all(void)
 }
 
 /* Blow the entire current context out of the virtual cache. */
-/* static */ inline void sun4c_flush_context(void)
+static inline void sun4c_flush_context(void)
 {
 	unsigned long vaddr;
 
@@ -960,33 +960,181 @@ static unsigned long sun4c_init_lock_areas(unsigned long start_mem)
 	return start_mem;
 }
 
-static void sun4c_invalidate_all(void)
+/* Cache flushing on the sun4c. */
+static void sun4c_flush_cache_all(void)
 {
-	struct sun4c_mmu_entry *this_entry, *next_entry;
+	unsigned long start, end;
 
-	this_entry = sun4c_kernel_ring.ringhd.next;
-	while(sun4c_kernel_ring.num_entries) {
-		next_entry = this_entry->next;
-		sun4c_kernel_unmap(this_entry);
-		free_kernel_entry(this_entry, &sun4c_kernel_ring);
-		this_entry = next_entry;
+	/* Clear all tags in the sun4c cache.
+	 * The cache is write through so this is safe.
+	 */
+	start = AC_CACHETAGS;
+	end = start + sun4c_vacinfo.num_bytes;
+	flush_user_windows();
+	while(start < end) {
+		__asm__ __volatile__("sta %%g0, [%0] %1\n\t" : :
+				     "r" (start), "i" (ASI_CONTROL));
+		start += sun4c_vacinfo.linesize;
 	}
 }
 
-static void sun4c_invalidate_mm(struct mm_struct *mm)
+static void sun4c_flush_cache_mm(struct mm_struct *mm)
 {
-	if(mm->context == NO_CONTEXT)
-		return;
-	sun4c_demap_context(&sun4c_context_ring[mm->context], mm->context);
+	unsigned long flags;
+	int octx;
+
+#ifndef __SMP__
+	if(mm->context != NO_CONTEXT) {
+#endif
+		octx = sun4c_get_context();
+		save_flags(flags); cli();
+		flush_user_windows();
+		sun4c_set_context(mm->context);
+		sun4c_flush_context();
+		sun4c_set_context(octx);
+		restore_flags(flags);
+#ifndef __SMP__
+	}
+#endif
 }
 
-static void sun4c_invalidate_range(struct mm_struct *mm, unsigned long start, unsigned long end)
+static void sun4c_flush_cache_range(struct mm_struct *mm, unsigned long start, unsigned long end)
+{
+	unsigned long flags;
+	int size, octx;
+
+#ifndef __SMP__
+	if(mm->context != NO_CONTEXT) {
+#endif
+		size = start - end;
+
+		flush_user_windows();
+
+		if(size >= sun4c_vacinfo.num_bytes)
+			goto flush_it_all;
+
+		save_flags(flags); cli();
+		octx = sun4c_get_context();
+		sun4c_set_context(mm->context);
+
+		if(size <= (PAGE_SIZE << 1)) {
+			start &= PAGE_MASK;
+			while(start < end) {
+				sun4c_flush_page(start);
+				start += PAGE_SIZE;
+			};
+		} else {
+			start &= SUN4C_REAL_PGDIR_MASK;
+			while(start < end) {
+				sun4c_flush_segment(start);
+				start += SUN4C_REAL_PGDIR_SIZE;
+			}
+		}
+		sun4c_set_context(octx);
+		restore_flags(flags);
+#ifndef __SMP__
+	}
+#endif
+	return;
+
+flush_it_all:
+	/* Cache size bounded flushing, thank you. */
+	sun4c_flush_cache_all();
+}
+
+static void sun4c_flush_cache_page(struct vm_area_struct *vma, unsigned long page)
+{
+	unsigned long flags;
+	int octx;
+	struct mm_struct *mm = vma->vm_mm;
+
+	/* Sun4c has no seperate I/D caches so cannot optimize for non
+	 * text page flushes.
+	 */
+#ifndef __SMP__
+	if(mm->context != NO_CONTEXT) {
+#endif
+		octx = sun4c_get_context();
+		save_flags(flags); cli();
+		flush_user_windows();
+		sun4c_set_context(mm->context);
+		sun4c_flush_page(page);
+		sun4c_set_context(octx);
+		restore_flags(flags);
+#ifndef __SMP__
+	}
+#endif
+}
+
+/* Sun4c cache is write-through, so no need to validate main memory
+ * during a page copy in kernel space.
+ */
+static void sun4c_flush_page_to_ram(unsigned long page)
+{
+}
+
+/* TLB flushing on the sun4c.  These routines count on the cache
+ * flushing code to flush the user register windows so that we need
+ * not do so when we get here.
+ */
+
+static void sun4c_flush_tlb_all(void)
+{
+	struct sun4c_mmu_entry *this_entry, *next_entry;
+	unsigned long flags;
+	int savectx, ctx;
+
+	save_flags(flags); cli();
+	this_entry = sun4c_kernel_ring.ringhd.next;
+	savectx = sun4c_get_context();
+	while(sun4c_kernel_ring.num_entries) {
+		next_entry = this_entry->next;
+		for(ctx = 0; ctx < num_contexts; ctx++) {
+			sun4c_set_context(ctx);
+			sun4c_put_segmap(this_entry->vaddr, invalid_segment);
+		}
+		free_kernel_entry(this_entry, &sun4c_kernel_ring);
+		this_entry = next_entry;
+	}
+	sun4c_set_context(savectx);
+	restore_flags(flags);
+}
+
+static void sun4c_flush_tlb_mm(struct mm_struct *mm)
+{
+	struct sun4c_mmu_entry *this_entry, *next_entry;
+	struct sun4c_mmu_ring *crp;
+	int savectx, ctx;
+
+#ifndef __SMP__
+	if(mm->context != NO_CONTEXT) {
+#endif
+		crp = &sun4c_context_ring[mm->context];
+		savectx = sun4c_get_context();
+		ctx = mm->context;
+		this_entry = crp->ringhd.next;
+		sun4c_set_context(mm->context);
+		while(crp->num_entries) {
+			next_entry = this_entry->next;
+			sun4c_user_unmap(this_entry);
+			free_user_entry(ctx, this_entry);
+			this_entry = next_entry;
+		}
+		sun4c_set_context(savectx);
+#ifndef __SMP__
+	}
+#endif
+}
+
+static void sun4c_flush_tlb_range(struct mm_struct *mm, unsigned long start, unsigned long end)
 {
 	struct sun4c_mmu_entry *this_entry;
 	unsigned char pseg, savectx;
 
+#ifndef __SMP__
 	if(mm->context == NO_CONTEXT)
 		return;
+#endif
 	flush_user_windows();
 	savectx = sun4c_get_context();
 	sun4c_set_context(mm->context);
@@ -996,7 +1144,7 @@ static void sun4c_invalidate_range(struct mm_struct *mm, unsigned long start, un
 		if(pseg == invalid_segment)
 			goto next_one;
 		this_entry = &mmu_entry_pool[pseg];
-		sun4c_user_unmap(this_entry);
+		sun4c_put_segmap(this_entry->vaddr, invalid_segment);
 		free_user_entry(mm->context, this_entry);
 	next_one:
 		start += SUN4C_REAL_PGDIR_SIZE;
@@ -1004,22 +1152,23 @@ static void sun4c_invalidate_range(struct mm_struct *mm, unsigned long start, un
 	sun4c_set_context(savectx);
 }
 
-static void sun4c_invalidate_page(struct vm_area_struct *vma, unsigned long page)
+static void sun4c_flush_tlb_page(struct vm_area_struct *vma, unsigned long page)
 {
 	struct mm_struct *mm = vma->vm_mm;
-	unsigned char savectx;
+	int savectx;
 
-	if(mm->context == NO_CONTEXT)
-		return;
-	flush_user_windows();
-	savectx = sun4c_get_context();
-	sun4c_set_context(mm->context);
-	page &= PAGE_MASK;
-	if(sun4c_get_pte(page) & _SUN4C_PAGE_VALID) {
-		sun4c_flush_page(page);
-		sun4c_put_pte(page, 0);
+#ifndef __SMP__
+	if(mm->context != NO_CONTEXT) {
+#endif
+		savectx = sun4c_get_context();
+		sun4c_set_context(mm->context);
+		page &= PAGE_MASK;
+		if(sun4c_get_pte(page) & _SUN4C_PAGE_VALID)
+			sun4c_put_pte(page, 0);
+		sun4c_set_context(savectx);
+#ifndef __SMP__
 	}
-	sun4c_set_context(savectx);
+#endif
 }
 
 /* Sun4c mmu hardware doesn't update the dirty bit in the pte's
@@ -1137,7 +1286,7 @@ static char *sun4c_mmu_info(void)
 	for(i=0; i < num_contexts; i++)
 		used_user_entries += sun4c_context_ring[i].num_entries;
 
-	sprintf(s4cinfo, "vacsize: %d bytes\n"
+	sprintf(s4cinfo, "vacsize\t: %d bytes\n"
 		"vachwflush\t: %s\n"
 		"vaclinesize\t: %d bytes\n"
 		"mmuctxs\t\t: %d\n"
@@ -1435,10 +1584,40 @@ void ld_mmu_sun4c(void)
 	    | _SUN4C_PAGE_WRITE | _SUN4C_PAGE_DIRTY;
 	
 	/* Functions */
-	invalidate_all = sun4c_invalidate_all;
-	invalidate_mm = sun4c_invalidate_mm;
-	invalidate_range = sun4c_invalidate_range;
-	invalidate_page = sun4c_invalidate_page;
+#ifndef __SMP__
+	flush_cache_all = sun4c_flush_cache_all;
+	flush_cache_mm = sun4c_flush_cache_mm;
+	flush_cache_range = sun4c_flush_cache_range;
+	flush_cache_page = sun4c_flush_cache_page;
+
+	flush_tlb_all = sun4c_flush_tlb_all;
+	flush_tlb_mm = sun4c_flush_tlb_mm;
+	flush_tlb_range = sun4c_flush_tlb_range;
+	flush_tlb_page = sun4c_flush_tlb_page;
+#else
+	local_flush_cache_all = sun4c_flush_cache_all;
+	local_flush_cache_mm = sun4c_flush_cache_mm;
+	local_flush_cache_range = sun4c_flush_cache_range;
+	local_flush_cache_page = sun4c_flush_cache_page;
+
+	local_flush_tlb_all = sun4c_flush_tlb_all;
+	local_flush_tlb_mm = sun4c_flush_tlb_mm;
+	local_flush_tlb_range = sun4c_flush_tlb_range;
+	local_flush_tlb_page = sun4c_flush_tlb_page;
+
+	flush_cache_all = smp_flush_cache_all;
+	flush_cache_mm = smp_flush_cache_mm;
+	flush_cache_range = smp_flush_cache_range;
+	flush_cache_page = smp_flush_cache_page;
+
+	flush_tlb_all = smp_flush_tlb_all;
+	flush_tlb_mm = smp_flush_tlb_mm;
+	flush_tlb_range = smp_flush_tlb_range;
+	flush_tlb_page = smp_flush_tlb_page;
+#endif
+
+	flush_page_to_ram = sun4c_flush_page_to_ram;
+
 	set_pte = sun4c_set_pte;
 	switch_to_context = sun4c_switch_to_context;
 	pmd_align = sun4c_pmd_align;

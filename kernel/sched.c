@@ -7,7 +7,7 @@
 /*
  * 'sched.c' is the main kernel file. It contains scheduling primitives
  * (sleep_on, wakeup, schedule etc) as well as a number of simple system
- * call functions (type getpid(), which just extracts a field from
+ * call functions (type getpid()), which just extract a field from
  * current-task
  */
 
@@ -125,7 +125,7 @@ static inline void add_to_runqueue(struct task_struct * p)
 		{
 			if(clear_bit(cpu,&smp_invalidate_needed))
 			{
-				local_invalidate();
+				local_flush_tlb();
 				set_bit(cpu,&cpu_callin_map[0]);
 			}
 		}
@@ -136,13 +136,11 @@ static inline void add_to_runqueue(struct task_struct * p)
 	if ((0!=p->pid) && smp_threads_ready)
 	{
 		int i;
-		for (i=0;i<=smp_top_cpu;i++)
+		for (i=0;i<smp_num_cpus;i++)
 		{
-			if (cpu_number_map[i]==-1)
-				continue;
-			if (0==current_set[i]->pid) 
+			if (0==current_set[cpu_logical_map[i]]->pid) 
 			{
-				smp_message_pass(i, MSG_RESCHEDULE, 0L, 0);
+				smp_message_pass(cpu_logical_map[i], MSG_RESCHEDULE, 0L, 0);
 				break;
 			}
 		}
@@ -272,34 +270,6 @@ static inline int goodness(struct task_struct * p, struct task_struct * prev, in
 	return weight;
 }
 
-#if 0 /* XXX Davem SMP debugging hack XXX */
-static void sched_panic(void)
-{
-	struct task_struct *fw, *bw;
-	int ctr = 0;
-
-	printk("Run queues are fucked\n");
-	fw = &init_task;
-	printk("forward: ");
-	while(fw->next_run && fw->next_run != &init_task) {
-		printk("<%d>[%d,%s,%p] ", ctr++,
-		       fw->pid, fw->comm, fw->next_run);
-		fw = fw->next_run;
-	}
-	printk("\nbackward: ");
-	ctr=0;
-	bw = &init_task;
-	while(bw->prev_run && bw->prev_run != &init_task) {
-		printk("<%d>[%d,%s,%p] ", ctr++,
-		       bw->pid, bw->comm, bw->prev_run);
-		bw = bw->prev_run;
-		ctr++;
-	}
-	printk("\n");
-	panic("Run queues are in the prom...");
-}
-#endif
-
 /*
  *  'schedule()' is the scheduler function. It's a very simple and nice
  * scheduler: it's not perfect, but certainly works for most things.
@@ -319,43 +289,15 @@ asmlinkage void schedule(void)
 	int this_cpu=smp_processor_id();
 
 /* check alarm, wake up any interruptible tasks that have got a signal */
-	if (intr_count) {
-#ifdef __SMP__
-		printk("AIEEE caller %p\n", __builtin_return_address(0));
-		printk("CPU [%d]: Aiee: scheduling in interrupt intr_count=%d\n",
-		       this_cpu, (int) intr_count);
-		printk("Active kernel processor = %d\n", active_kernel_processor);
-		for(c = 0; c < 4; c++) {
-			char *in;
+	if (intr_count)
+		goto scheduling_in_interrupt;
 
-			if(smp_proc_in_lock == 0)
-				in = "NONE";
-			else if (smp_proc_in_lock[c] == 1)
-				in = "INTERRUPT";
-			else if (smp_proc_in_lock[c] == 2)
-				in = "SYSCALL";
-			else if (smp_proc_in_lock[c] == 3)
-				in = "INTERRUPT & SYSCALL";
-			else
-				in = "UNKNOWN!";
-
-			printk("CPU[%d]: cpu_number_map=%d proc_in_lock=%d[%s]",
-			       c, cpu_number_map[c], smp_proc_in_lock[c], in);
-			printk(" udelay_val=%d\n", cpu_data[c].udelay_val);
-		}
-		printk("loops_per_sec=%d kernel_flag=%x\n", loops_per_sec, kernel_flag);
-		panic("game over");
-		return;
-#else
-		printk("Aiee: scheduling in interrupt\n");
-		return;
-#endif
-	}
 	if (bh_active & bh_mask) {
 		intr_count = 1;
 		do_bottom_half();
 		intr_count = 0;
 	}
+
 	run_task_queue(&tq_scheduler);
 
 	need_resched = 0;
@@ -462,6 +404,10 @@ asmlinkage void schedule(void)
 		if (timeout)
 			del_timer(&timer);
 	}
+	return;
+
+scheduling_in_interrupt:
+	printk("Aiee: scheduling in interrupt\n");
 }
 
 #ifndef __alpha__
@@ -930,11 +876,6 @@ static inline void do_process_times(struct task_struct *p,
 	long psecs;
 
 	p->utime += user;
-	if (p->priority < DEF_PRIORITY)
-		kstat.cpu_nice += user;
-	else
-		kstat.cpu_user += user;
-	kstat.cpu_system += system;
 	p->stime += system;
 
 	psecs = (p->stime + p->utime) / HZ;
@@ -986,24 +927,28 @@ static void update_process_times(unsigned long ticks, unsigned long system)
 {
 #ifndef  __SMP__
 	struct task_struct * p = current;
+	unsigned long user = ticks - system;
 	if (p->pid) {
 		p->counter -= ticks;
 		if (p->counter < 0) {
 			p->counter = 0;
 			need_resched = 1;
 		}
-
-		update_one_process(p, ticks, ticks-system, system);
+		if (p->priority < DEF_PRIORITY)
+			kstat.cpu_nice += user;
+		else
+			kstat.cpu_user += user;
+		kstat.cpu_system += system;
 	}
+	update_one_process(p, ticks, user, system);
 #else
-	int cpu,i;
+	int cpu,j;
 	cpu = smp_processor_id();
-	for (i=0;i<=smp_top_cpu;i++)
+	for (j=0;j<smp_num_cpus;j++)
 	{
+		int i = cpu_logical_map[j];
 		struct task_struct *p;
 		
-		if(cpu_number_map[i]==-1)
-			continue;
 #ifdef __SMP_PROF__
 		if (test_bit(i,&smp_idle_map)) 
 			smp_idle_count[i]++;
@@ -1100,7 +1045,7 @@ void do_timer(struct pt_regs * regs)
 				prof_buffer[ip]++;
 		}
 	}
-	if (tq_timer != &tq_last)
+	if (tq_timer)
 		mark_bh(TQUEUE_BH);
 }
 

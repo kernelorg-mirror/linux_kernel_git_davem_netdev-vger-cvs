@@ -8,19 +8,19 @@
 # Note 2! The CFLAGS definition is now in the main makefile...
 
 O_TARGET := 802.o
-O_OBJS	  = p8023.o
+O_OBJS	  = p8023.o sysctl_net_802.o
 
 ifdef CONFIG_TR
 O_OBJS += tr.o
 endif
 
 ifdef CONFIG_IPX
-O_OBJS += p8022.o psnap.o
+O_OBJS += p8022.o psnap.o p8022tr.o
 endif
 
 ifdef CONFIG_ATALK
 ifndef CONFIG_IPX
-O_OBJS += p8022.o psnap.o
+O_OBJS += p8022.o psnap.o p8022tr.o
 endif
 endif
 

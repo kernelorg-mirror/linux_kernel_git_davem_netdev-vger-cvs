@@ -1,4 +1,4 @@
-/* $Id: vac-ops.h,v 1.9 1995-12-17 09:02:00 davem Exp $ */
+/* $Id: vac-ops.h,v 1.10 1996-04-04 12:51:36 davem Exp $ */
 #ifndef _SPARC_VAC_OPS_H
 #define _SPARC_VAC_OPS_H
 
@@ -121,7 +121,5 @@ extern __inline__ void sun4c_disable_vac(void)
 		       "g1");
   sun4c_vacinfo.on = 0;
 }
-
-extern void sun4c_flush_context(void);
 
 #endif /* !(_SPARC_VAC_OPS_H) */

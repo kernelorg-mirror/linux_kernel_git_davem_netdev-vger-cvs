@@ -31,6 +31,9 @@
 
 /*
  * $Log: NCR5380.c,v $
+ * Revision 1.4  1996/03/24 18:49:17  davem
+ * Merge to 1.3.77
+ *
  * Revision 1.3  1996/03/08 01:25:18  davem
  * Missed some things during the last merge...
  *
@@ -2188,7 +2191,7 @@ static int NCR5380_transfer_dma (struct Scsi_Host *instance,
 
     *data = d + c;
     *count = 0;
-    *phase = (NCR5380_read(STATUS_REG & PHASE_MASK));
+    *phase = NCR5380_read(STATUS_REG) & PHASE_MASK;
 #if 0
     NCR5380_print_phase(instance);
 #endif

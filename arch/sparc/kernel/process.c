@@ -1,4 +1,4 @@
-/*  $Id: process.c,v 1.45 1996-04-03 02:14:35 davem Exp $
+/*  $Id: process.c,v 1.46 1996-04-04 12:41:30 davem Exp $
  *  linux/arch/sparc/kernel/process.c
  *
  *  Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -81,15 +81,6 @@ int cpu_idle(void *unused)
                 while(0x80000000 & smp_process_available)
 			barrier();
 		cli();
-#ifdef _OLD_CRUFTY_WAY
-                while(set_bit(31,&smp_process_available))
-                	while(test_bit(31,&smp_process_available)) {
-                	/* Oops.. This is kind of important in some cases... */
-                	if(clear_bit(smp_processor_id(), &smp_invalidate_needed))
-                		local_invalidate();
-
-                }
-#endif
                 while(set_bit(31,&smp_process_available))
 			barrier();
                 if (0==(0x7fffffff & smp_process_available)) {

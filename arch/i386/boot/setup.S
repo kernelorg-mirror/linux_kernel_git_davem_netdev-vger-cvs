@@ -74,8 +74,10 @@ type_of_loader:	.byte	0		! = 0, old one (LILO, Loadlin,
 					!      Bootlin, SYSLX, bootsect...)
 					! else it is set by the loader:
 					! 0xTV: T=0 for LILO
-					!       T=1 for Loadlin
-					!       T=2 for bootsect-loader
+					!	T=1 for Loadlin
+					!	T=2 for bootsect-loader
+					!	T=3 for SYSLX
+					!	T=4 for ETHERBOOT
 					!       V = version
 loadflags:	.byte	0	! unused bits =0 (reserved for future development)
 LOADED_HIGH	= 1		! bit within loadflags,
@@ -111,6 +113,13 @@ start_of_setup:
 	mov	ax,#0x01500
 	mov	dl,#0x81
 	int	0x13
+
+#ifdef SAFE_RESET_DISK_CONTROLLER
+! Reset the disk controller.
+	mov	ax,#0x0000
+	mov	dl,#0x80
+	int	0x13
+#endif
 
 ! set DS=CS, we know that SETUPSEG == CS at this point
 	mov	ax,cs		! aka #SETUPSEG

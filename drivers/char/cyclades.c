@@ -1,5 +1,5 @@
 static char rcsid[] =
-"$Revision: 1.36.3.5 $$Date: 1996/03/07 15:20:17 $";
+"$Revision: 1.6 $$Date: 1996/03/14 08:42:49 $";
 /*
  *  linux/drivers/char/cyclades.c
  *
@@ -24,6 +24,9 @@ static char rcsid[] =
  *   int cy_open(struct tty_struct *tty, struct file *filp);
  *
  * $Log: cyclades.c,v $
+ * Revision 1.6  1996/03/14 08:42:49  davem
+ * Merge to 1.3.73
+ *
  * Revision 1.36.3.5  1996/03/07 15:20:17  bentson
  * Some global changes to interrupt handling spilled into
  * this driver--mostly unused arguments in system function
@@ -2376,7 +2379,7 @@ cy_close(struct tty_struct * tty, struct file * filp)
     if (info->flags & ASYNC_CALLOUT_ACTIVE)
 	info->callout_termios = *tty->termios;
     if (info->flags & ASYNC_INITIALIZED)
-	tty_wait_until_sent(tty, 3000); /* 30 seconds timeout */
+	tty_wait_until_sent(tty, 30*HZ); /* 30 seconds timeout */
     shutdown(info);
     if (tty->driver.flush_buffer)
 	tty->driver.flush_buffer(tty);

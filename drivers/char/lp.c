@@ -553,7 +553,7 @@ static int lp_probe(int offset)
 	if (testvalue == LP_DUMMY) {
 		LP_F(offset) |= LP_EXIST;
 		lp_reset(offset);
-		printk("lp%d at 0x%04x, ", offset, base);
+		printk(KERN_INFO "lp%d at 0x%04x, ", offset, base);
 		request_region(base, size, "lp");
 		if (LP_IRQ(offset))
 			printk("(irq = %d)\n", LP_IRQ(offset));
@@ -602,7 +602,9 @@ int lp_init(void)
 {
 	int offset = 0;
 	int count = 0;
+#ifdef MODULE
 	int failed = 0;
+#endif
 
 	if (register_chrdev(LP_MAJOR,"lp",&lp_fops)) {
 		printk("lp: unable to get major %d\n", LP_MAJOR);

@@ -1,4 +1,4 @@
-/* $Id: sparc-stub.c,v 1.14 1996-03-25 20:20:39 davem Exp $
+/* $Id: sparc-stub.c,v 1.15 1996-04-04 12:41:35 davem Exp $
  * sparc-stub.c:  KGDB support for the Linux kernel.
  *
  * Modifications to run under Linux
@@ -163,7 +163,7 @@ unsigned long get_sun4csegmap(unsigned long addr)
 	return entry;
 }
 
-static void invalidate_all_nop(void)
+static void flush_cache_all_nop(void)
 {
 }
 
@@ -371,7 +371,7 @@ set_debug_traps(void)
 	unsigned char c;
 
 	save_flags(flags); cli();
-	invalidate_all = invalidate_all_nop;
+	flush_cache_all = flush_cache_all_nop;
 
 	/* Initialize our copy of the Linux Sparc trap table */
 	eh_init();
@@ -645,16 +645,7 @@ handle_exception (unsigned long *registers)
  * breakpoint, and the icache probably has no way of knowing that a data ref to
  * some location may have changed something that is in the instruction cache.
  */
-			/* Only instruction cache flushing on the sun4c/sun4
-			 * for now.  We assume control flow during the kgdb
-			 * transaction has not left the context in which it
-			 * was entered.
-			 */
-			if((sparc_cpu_model==sun4 || sparc_cpu_model==sun4c) &&
-			   (sun4c_vacinfo.num_bytes && sun4c_vacinfo.on))
-				sun4c_flush_context();
-			else
-				invalidate_all ();
+			flush_cache_all();
 			return;
 
 			/* kill the program */

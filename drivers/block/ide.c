@@ -1,5 +1,5 @@
 /*
- *  linux/drivers/block/ide.c	Version 5.34  Mar 16, 1996
+ *  linux/drivers/block/ide.c	Version 5.36  Mar 30, 1996
  *
  *  Copyright (C) 1994-1996  Linus Torvalds & authors (see below)
  */
@@ -221,6 +221,9 @@
  * Version 5.33		improve handling of HDIO_DRIVE_CMDs that read data
  * Version 5.34		fix irq-sharing problem from 5.33
  *			fix cdrom ioctl problem from 5.33
+ * Version 5.35		cosmetic changes
+ *			fix cli() problem in try_to_identify()
+ * Version 5.36		fixes to optional PCMCIA support
  *
  *  Some additional driver compile-time options are in ide.h
  *
@@ -1573,7 +1576,7 @@ static void timer_expiry (unsigned long data)
  * This routine assumes cli() is in effect when called.
  *
  * If an unexpected interrupt happens on irq15 while we are handling irq14
- * and if the two interfaces are "serialized" (CMD640B), then it looks like
+ * and if the two interfaces are "serialized" (CMD640), then it looks like
  * we could screw up by interfering with a new request being set up for irq15.
  *
  * In reality, this is a non-issue.  The new command is not sent unless the
@@ -2371,6 +2374,8 @@ static int try_to_identify (ide_drive_t *drive, byte cmd)
 
 	delay_10ms();		/* wait for IRQ and DRQ_STAT */
 	if (OK_STAT(GET_STAT(),DRQ_STAT,BAD_R_STAT)) {
+		unsigned long flags;
+		save_flags(flags);
 		cli();			/* some systems need this */
 		do_identify(drive, cmd); /* drive returned ID */
 		if (drive->present && drive->media != ide_tape) {
@@ -2379,6 +2384,8 @@ static int try_to_identify (ide_drive_t *drive, byte cmd)
 				tuneproc(drive, 255);	/* auto-tune PIO mode */
 		}
 		rc = 0;			/* drive responded with ID */
+		(void) GET_STAT();	/* clear drive IRQ */
+		restore_flags(flags);
 	} else
 		rc = 2;			/* drive refused ID */
 	if (!HWIF(drive)->irq) {
@@ -2638,7 +2645,7 @@ static int match_parm (char *s, const char *keywords[], int vals[], int max_vals
  *				except the cmd640.
  * "idex=serialize"	: do not overlap operations on idex and ide(x^1)
  *
- * The following two are valid ONLY on ide0,
+ * The following are valid ONLY on ide0,
  * and the defaults for the base,ctl ports must not be altered.
  *
  * "ide0=dtc2278"	: probe/support DTC2278 interface
@@ -3227,7 +3234,7 @@ int ide_register(int io_base, int ctl_port, int irq)
 		hwif = &ide_hwifs[index];
 		if (hwif->present) {
 			if (hwif->io_base == io_base || hwif->ctl_port == ctl_port)
-				break;
+				break; /* this ide port already exists */
 		} else {
 			hwif->io_base = io_base;
 			hwif->ctl_port = ctl_port;
@@ -3235,10 +3242,10 @@ int ide_register(int io_base, int ctl_port, int irq)
 			hwif->noprobe = 0;
 			if (!hwif_init(index))
 				break;
-			hwif->gd->real_devices = hwif->drives[0].name;
 			for (i = 0; i < hwif->gd->nr_real; i++)
 				revalidate_disk(MKDEV(hwif->major, i<<PARTN_BITS));
 			rc = index;
+			break;
 		}
 	}
 	restore_flags(flags);
@@ -3247,7 +3254,7 @@ int ide_register(int io_base, int ctl_port, int irq)
 
 void ide_unregister (unsigned int index)
 {
-	struct gendisk *prev_gd, *gd;
+	struct gendisk *gd, **gdp;
 	ide_hwif_t *hwif, *g;
 	ide_hwgroup_t *hwgroup;
 	int irq_count = 0;
@@ -3278,6 +3285,14 @@ void ide_unregister (unsigned int index)
 		free_irq(hwif->irq, hwgroup);
 
 	/*
+	 * Note that we only release the standard ports,
+	 * and do not even try to handle any extra ports
+	 * allocated for weird IDE interface chipsets.
+	 */
+	release_region(hwif->io_base, 8);
+	release_region(hwif->ctl_port, 1);
+
+	/*
 	 * Remove us from the hwgroup, and free
 	 * the hwgroup if we were the only member
 	 */
@@ -3298,18 +3313,13 @@ void ide_unregister (unsigned int index)
 	kfree(blksize_size[hwif->major]);
 	blk_dev[hwif->major].request_fn = NULL;
 	blksize_size[hwif->major] = NULL;
-	gd = gendisk_head; prev_gd = NULL;
-	while (gd && (gd != hwif->gd)) {
-		prev_gd = gd;
-		gd = gd->next;
-	}
-	if (gd != hwif->gd)
+	for (gdp = &gendisk_head; *gdp; gdp = &((*gdp)->next))
+		if (*gdp == hwif->gd)
+			break;
+	if (*gdp == NULL)
 		printk("gd not in disk chain!\n");
 	else {
-		if (prev_gd != NULL)
-			prev_gd->next = gd->next;
-		else
-			gendisk_head = gd->next;
+		gd = *gdp; *gdp = gd->next;
 		kfree(gd->sizes);
 		kfree(gd->part);
 		kfree(gd);

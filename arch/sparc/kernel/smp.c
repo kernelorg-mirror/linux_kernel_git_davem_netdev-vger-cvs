@@ -418,14 +418,18 @@ again:
 }
 
 static volatile unsigned long release = 1;
+static volatile int capture_level = 0;
 
 void smp_capture(void)
 {
 	unsigned long flags;
 
 	save_flags(flags); cli();
-	release = 0;
-	smp_message_pass(MSG_ALL_BUT_SELF, MSG_CAPTURE, 0, 1);
+	if(!capture_level) {
+		release = 0;
+		smp_message_pass(MSG_ALL_BUT_SELF, MSG_CAPTURE, 0, 1);
+	}
+	capture_level++;
 	restore_flags(flags);
 }
 
@@ -434,34 +438,26 @@ void smp_release(void)
 	unsigned long flags;
 
 	save_flags(flags); cli();
-	release = 1;
-	while(cpu_callin_map[0])
-		barrier();
+	if(!--capture_level) {
+		release = 1;
+		while(cpu_callin_map[0])
+			barrier();
+	}
 	restore_flags(flags);
 }
 
-/*
- *	This is fraught with deadlocks. Linus does an invalidate at a whim
- *	even with IRQ's off. We have to avoid a pair of crossing invalidates
- *	or we are doomed.  See the notes about smp_message_pass.
- */
+/* #define DEBUG_SMP_FLUSHES */
 
-inline void smp_invalidate(void)
+static struct vm_area_struct *smp_flush_vma;
+static struct mm_struct *smp_flush_mm;
+static unsigned long smp_flush_start;
+static unsigned long smp_flush_end;
+static unsigned long smp_flush_page;
+
+static inline void mark_invalidate_map(int me)
 {
-	unsigned long flags;
-	int i, me = smp_processor_id();
+	int i;
 
-#if 0
-	printk("(%d", me);
-#endif
-	if(smp_activated &&
-	   me!=active_kernel_processor)
-		panic("CPU #%d:Attempted invalidate IPI when not AKP(=%d)\n",
-		      me, active_kernel_processor);
-
-#ifdef _OLD_CRUFTY_WAY
-	smp_invalidate_needed=cpu_present_map&~(1<<smp_processor_id());
-#endif
 	
 	for(i = 0; i <= smp_top_cpu; i++) {
 		if((i != me) && ((1<<i) & cpu_present_map))
@@ -469,15 +465,208 @@ inline void smp_invalidate(void)
 		else
 			smp_invalidate_needed[i] = 0;
 	}
+}
+
+static inline void smp_flush_sanity(int me)
+{
+	if(smp_activated &&
+	   me!=active_kernel_processor)
+		panic("CPU #%d:Attempted flush IPI when not AKP(=%d)\n",
+		      me, active_kernel_processor);
+}
+
+inline void smp_flush_cache_all(void)
+{
+	unsigned long flags;
+	int me = smp_processor_id();
+
+#ifdef DEBUG_SMP_FLUSHES
+	printk("(ca%d", me);
+#endif
+	smp_flush_sanity(me);
+	mark_invalidate_map(me);
 
 	save_flags(flags);
 	cli();
-	smp_message_pass(MSG_ALL_BUT_SELF, MSG_INVALIDATE_TLB, 0L, 2);
+	smp_message_pass(MSG_ALL_BUT_SELF, MSG_FLUSH_CACHE_ALL, 0L, 2);
+
+	/* Flush the local CACHE. */
+	local_flush_cache_all();
+	restore_flags(flags);
+#ifdef DEBUG_SMP_FLUSHES
+	printk(")");
+#endif
+}
+
+inline void smp_flush_cache_mm(struct mm_struct *mm)
+{
+	unsigned long flags;
+	int me = smp_processor_id();
+
+#ifdef DEBUG_SMP_FLUSHES
+	printk("(cm%d", me);
+#endif
+	smp_flush_sanity(me);
+	mark_invalidate_map(me);
+
+	save_flags(flags);
+	cli();
+	smp_flush_mm = mm;
+	smp_message_pass(MSG_ALL_BUT_SELF, MSG_FLUSH_CACHE_MM, 0L, 2);
+
+	/* Flush the local CACHE. */
+	local_flush_cache_mm(mm);
+	restore_flags(flags);
+#ifdef DEBUG_SMP_FLUSHES
+	printk(")");
+#endif
+}
+
+inline void smp_flush_cache_range(struct mm_struct *mm, unsigned long start, unsigned long end)
+{
+	unsigned long flags;
+	int me = smp_processor_id();
+
+#ifdef DEBUG_SMP_FLUSHES
+	printk("(cr%d", me);
+#endif
+	smp_flush_sanity(me);
+	mark_invalidate_map(me);
+
+	save_flags(flags);
+	cli();
+	smp_flush_mm = mm;
+	smp_flush_start = start;
+	smp_flush_end = end;
+	smp_message_pass(MSG_ALL_BUT_SELF, MSG_FLUSH_CACHE_RANGE, 0L, 2);
+
+	/* Flush the local CACHE. */
+	local_flush_cache_range(mm, start, end);
+	restore_flags(flags);
+#ifdef DEBUG_SMP_FLUSHES
+	printk(")");
+#endif
+}
+
+inline void smp_flush_cache_page(struct vm_area_struct *vma, unsigned long page)
+{
+	unsigned long flags;
+	int me = smp_processor_id();
+
+#ifdef DEBUG_SMP_FLUSHES
+	printk("(cp%d", me);
+#endif
+	smp_flush_sanity(me);
+	mark_invalidate_map(me);
+
+	save_flags(flags);
+	cli();
+	smp_flush_vma = vma;
+	smp_flush_page = page;
+	smp_message_pass(MSG_ALL_BUT_SELF, MSG_FLUSH_CACHE_PAGE, 0L, 2);
+
+	/* Flush the local CACHE. */
+	local_flush_cache_page(vma, page);
+	restore_flags(flags);
+#ifdef DEBUG_SMP_FLUSHES
+	printk(")");
+#endif
+}
+
+inline void smp_flush_tlb_all(void)
+{
+	unsigned long flags;
+	int me = smp_processor_id();
+
+#ifdef DEBUG_SMP_FLUSHES
+	printk("(ta%d", me);
+#endif
+	smp_flush_sanity(me);
+	mark_invalidate_map(me);
+
+	save_flags(flags);
+	cli();
+	smp_message_pass(MSG_ALL_BUT_SELF, MSG_FLUSH_TLB_ALL, 0L, 2);
 
 	/* Flush the local TLB. */
-	local_invalidate();
+	local_flush_tlb_all();
 	restore_flags(flags);
-#if 0
+#ifdef DEBUG_SMP_FLUSHES
+	printk(")");
+#endif
+}
+
+inline void smp_flush_tlb_mm(struct mm_struct *mm)
+{
+	unsigned long flags;
+	int me = smp_processor_id();
+
+#ifdef DEBUG_SMP_FLUSHES
+	printk("(tm%d", me);
+#endif
+	smp_flush_sanity(me);
+	mark_invalidate_map(me);
+
+	save_flags(flags);
+	cli();
+	smp_flush_mm = mm;
+	smp_message_pass(MSG_ALL_BUT_SELF, MSG_FLUSH_TLB_MM, 0L, 2);
+
+	/* Flush the local TLB. */
+	local_flush_tlb_mm(mm);
+	restore_flags(flags);
+#ifdef DEBUG_SMP_FLUSHES
+	printk(")");
+#endif
+}
+
+inline void smp_flush_tlb_range(struct mm_struct *mm, unsigned long start, unsigned long end)
+{
+	unsigned long flags;
+	int me = smp_processor_id();
+
+#ifdef DEBUG_SMP_FLUSHES
+	printk("(tr%d", me);
+#endif
+	smp_flush_sanity(me);
+	mark_invalidate_map(me);
+
+	save_flags(flags);
+	cli();
+	smp_flush_mm = mm;
+	smp_flush_start = start;
+	smp_flush_end = end;
+	smp_message_pass(MSG_ALL_BUT_SELF, MSG_FLUSH_TLB_RANGE, 0L, 2);
+
+	/* Flush the local TLB. */
+	local_flush_tlb_range(mm, start, end);
+	restore_flags(flags);
+#ifdef DEBUG_SMP_FLUSHES
+	printk(")");
+#endif
+}
+
+inline void smp_flush_tlb_page(struct vm_area_struct *vma, unsigned long page)
+{
+	unsigned long flags;
+	int me = smp_processor_id();
+
+#ifdef DEBUG_SMP_FLUSHES
+	printk("(tp%d", me);
+#endif
+	smp_flush_sanity(me);
+	mark_invalidate_map(me);
+
+	save_flags(flags);
+	cli();
+	smp_flush_vma = vma;
+	smp_flush_page = page;
+	smp_message_pass(MSG_ALL_BUT_SELF, MSG_FLUSH_TLB_PAGE, 0L, 2);
+
+	/* Flush the local TLB. */
+	local_flush_tlb_page(vma, page);
+	restore_flags(flags);
+#ifdef DEBUG_SMP_FLUSHES
 	printk(")");
 #endif
 }
@@ -510,17 +699,53 @@ void smp_message_irq(void)
 	int i=smp_processor_id();
 
 	switch(smp_msg_id) {
-		/* A TLB flush is needed. */
-	case MSG_INVALIDATE_TLB:
-#ifdef _OLD_CRUFTY_WAY
-		if(clear_bit(i,(unsigned long *)&smp_invalidate_needed))
-			local_invalidate();
-		set_bit(i, (unsigned long *)&cpu_callin_map[0]);
-#endif
+
+		/* Flushing caches. */
+	case MSG_FLUSH_CACHE_ALL:
 		if(swap(&smp_invalidate_needed[i], 0))
-			local_invalidate();
+			local_flush_cache_all();
 		break;
 			
+	case MSG_FLUSH_CACHE_MM:
+		if(swap(&smp_invalidate_needed[i], 0))
+			local_flush_cache_mm(smp_flush_mm);
+		break;
+			
+	case MSG_FLUSH_CACHE_RANGE:
+		if(swap(&smp_invalidate_needed[i], 0))
+			local_flush_cache_range(smp_flush_mm,
+						smp_flush_start,
+						smp_flush_end);
+		break;
+			
+	case MSG_FLUSH_CACHE_PAGE:
+		if(swap(&smp_invalidate_needed[i], 0))
+			local_flush_cache_page(smp_flush_vma, smp_flush_page);
+		break;
+			
+		/* Flushing tlbs. */
+	case MSG_FLUSH_TLB_ALL:
+		if(swap(&smp_invalidate_needed[i], 0))
+			local_flush_tlb_all();
+		break;
+			
+	case MSG_FLUSH_TLB_MM:
+		if(swap(&smp_invalidate_needed[i], 0))
+			local_flush_tlb_mm(smp_flush_mm);
+		break;
+			
+	case MSG_FLUSH_TLB_RANGE:
+		if(swap(&smp_invalidate_needed[i], 0))
+			local_flush_tlb_range(smp_flush_mm,
+					      smp_flush_start,
+					      smp_flush_end);
+		break;
+			
+	case MSG_FLUSH_TLB_PAGE:
+		if(swap(&smp_invalidate_needed[i], 0))
+			local_flush_tlb_page(smp_flush_vma, smp_flush_page);
+		break;
+
 		/*
 		 *	Halt other CPU's for a panic or reboot
 		 */

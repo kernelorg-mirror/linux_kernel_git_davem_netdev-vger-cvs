@@ -1,5 +1,5 @@
 /*	linux/include/linux/optcd.h - Optics Storage 8000 AT CDROM driver
-	$Id: optcd.h,v 1.2 1996/02/25 07:02:34 davem Exp $
+	$Id: optcd.h,v 1.3 1996/03/01 07:21:27 davem Exp $
 
 	Copyright (C) 1995 Leo Spiekman (spiekman@dutette.et.tudelft.nl)
 
@@ -43,7 +43,7 @@
 #define STOP_TIMEOUT		1000		/* for poll wait */
 #define RESET_WAIT		1000		/* busy wait at drive reset */
 
-/* # of buffer for block size conversion. 6 is optimal for my setup (P75),
+/* # of buffers for block size conversion. 6 is optimal for my setup (P75),
    giving 280 kb/s, with 0.4% CPU usage. Experiment to find your optimal
    setting */
 #define N_BUFS		6

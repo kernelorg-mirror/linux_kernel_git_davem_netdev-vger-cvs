@@ -1,4 +1,4 @@
-/* $Id: srmmu.c,v 1.47 1996-04-03 02:15:31 davem Exp $
+/* $Id: srmmu.c,v 1.48 1996-04-04 12:41:46 davem Exp $
  * srmmu.c:  SRMMU specific routines for memory management.
  *
  * Copyright (C) 1995 David S. Miller  (davem@caip.rutgers.edu)
@@ -32,17 +32,12 @@ enum mbus_module srmmu_modtype;
 unsigned int hwbug_bitmask;
 int hyper_cache_size;
 
+/* #define DEBUG_HYPERSPARC */
+/* #define DEBUG_COPYBACK_CACHE */
+
 #ifdef __SMP__
-unsigned long invalidate_low;
-
-extern unsigned long hyper_invalidate_low;
-extern unsigned long viking_invalidate_low;
-
-typedef void (*opaque_func)(void);
-
 extern void smp_capture(void);
 extern void smp_release(void);
-
 #else
 #define smp_capture
 #define smp_release
@@ -186,7 +181,6 @@ static pte_t srmmu_mk_pte_io(unsigned long page, pgprot_t pgprot, int space)
 
 static void srmmu_ctxd_set(ctxd_t *ctxp, pgd_t *pgdp)
 { 
-	invalidate_all();
 	srmmu_set_entry(ctxp, (SRMMU_ET_PTD | (srmmu_v2p((unsigned long) pgdp) >> 4)));
 }
 
@@ -230,14 +224,21 @@ static void srmmu_update_rootmmu_dir(struct task_struct *tsk, pgd_t *pgdp)
 
 static void hypersparc_update_rootmmu_dir(struct task_struct *tsk, pgd_t *pgdp) 
 {
+#ifdef DEBUG_HYPERSPARC
+	printk("(hurd");
+#endif
 	if(tsk->mm->context != NO_CONTEXT) {
 #ifdef __SMP__
-		invalidate_all();
-#else
-		hyper_flush_whole_icache();
+		/* XXX need message to tell cpus to get out of this
+		 * XXX context we are about to change!
+		 */
 #endif
+		hyper_flush_whole_icache();
 		ctxd_set(&srmmu_context_table[tsk->mm->context], pgdp);
 	}
+#ifdef DEBUG_HYPERSPARC
+	printk(")");
+#endif
 }
 
 static inline void srmmu_uncache_page(unsigned long addr)
@@ -246,8 +247,9 @@ static inline void srmmu_uncache_page(unsigned long addr)
 	pmd_t *pmdp = srmmu_pmd_offset(pgdp, addr);
 	pte_t *ptep = srmmu_pte_offset(pmdp, addr);
 
-	invalidate_all();
+	flush_page_to_ram(addr);
 	set_pte(ptep, __pte((pte_val(*ptep) & ~SRMMU_CACHE)));
+	flush_tlb_all();
 }
 
 static inline void srmmu_recache_page(unsigned long addr)
@@ -256,8 +258,8 @@ static inline void srmmu_recache_page(unsigned long addr)
 	pmd_t *pmdp = srmmu_pmd_offset(pgdp, addr);
 	pte_t *ptep = srmmu_pte_offset(pmdp, addr);
 
-	invalidate_all();
 	set_pte(ptep, __pte((pte_val(*ptep) | SRMMU_CACHE)));
+	flush_tlb_all();
 }
 
 #if 0 /* XXX There are some 'leaks' in this stuff. XXX */
@@ -593,72 +595,195 @@ static pgd_t *srmmu_pgd_alloc(void)
 	return NEW_PGD();
 }
 
-/* Tsunami invalidates.  It's page level tlb invalidation is not very
+/* Tsunami flushes.  It's page level tlb invalidation is not very
  * useful at all, you must be in the context that page exists in to
  * get a match.  It might be worthwhile to try someday though...
  */
-/* static */ inline void tsunami_invalidate_all(void)
+static void tsunami_flush_cache_all(void)
+{
+	flush_user_windows();
+	tsunami_flush_icache();
+	tsunami_flush_dcache();
+}
+
+static void tsunami_flush_cache_mm(struct mm_struct *mm)
+{
+#ifndef __SMP__
+	if(mm->context != NO_CONTEXT) {
+#endif
+		flush_user_windows();
+		tsunami_flush_icache();
+		tsunami_flush_dcache();
+#ifndef __SMP__
+	}
+#endif
+}
+
+static void tsunami_flush_cache_range(struct mm_struct *mm, unsigned long start, unsigned long end)
+{
+#ifndef __SMP__
+	if(mm->context != NO_CONTEXT) {
+#endif
+		flush_user_windows();
+		tsunami_flush_icache();
+		tsunami_flush_dcache();
+#ifndef __SMP__
+	}
+#endif
+}
+
+static void tsunami_flush_cache_page(struct vm_area_struct *vma, unsigned long page)
+{
+	struct mm_struct *mm = vma->vm_mm;
+
+#ifndef __SMP__
+	if(mm->context != NO_CONTEXT) {
+#endif
+		flush_user_windows();
+		if(vma->vm_flags & VM_EXEC)
+			tsunami_flush_icache();
+		tsunami_flush_dcache();
+#ifndef __SMP__
+	}
+#endif
+}
+
+static void tsunami_flush_page_to_ram(unsigned long page)
+{
+	tsunami_flush_dcache();
+}
+
+static void tsunami_flush_tlb_all(void)
 {
 	module_stats.invall++;
-	tsunami_invalidate_icache();
-	tsunami_invalidate_dcache();
 	srmmu_flush_whole_tlb();
 }
-static void tsunami_invalidate_mm(struct mm_struct *mm)
+
+static void tsunami_flush_tlb_mm(struct mm_struct *mm)
 {
 	module_stats.invmm++;
-	tsunami_invalidate_icache();
-	tsunami_invalidate_dcache();
-	srmmu_flush_whole_tlb();
+#ifndef __SMP__
+	if(mm->context != NO_CONTEXT)
+#endif
+		srmmu_flush_whole_tlb();
 }
 
-static void tsunami_invalidate_range(struct mm_struct *mm, unsigned long start, unsigned long end)
+static void tsunami_flush_tlb_range(struct mm_struct *mm, unsigned long start, unsigned long end)
 {
 	module_stats.invrnge++;
-	tsunami_invalidate_icache();
-	tsunami_invalidate_dcache();
-	srmmu_flush_whole_tlb();
+#ifndef __SMP__
+	if(mm->context != NO_CONTEXT)
+#endif
+		srmmu_flush_whole_tlb();
 }
 
-/* XXX do page level tlb flushes at some point XXX */
-static void tsunami_invalidate_page(struct vm_area_struct *vmp, unsigned long page)
+static void tsunami_flush_tlb_page(struct vm_area_struct *vma, unsigned long page)
 {
+	int octx;
+	struct mm_struct *mm = vma->vm_mm;
+
 	module_stats.invpg++;
-	tsunami_invalidate_icache();
-	tsunami_invalidate_dcache();
-	srmmu_flush_whole_tlb();
+#ifndef __SMP__
+	if(mm->context != NO_CONTEXT) {
+#endif
+		octx = srmmu_get_context();
+
+		srmmu_set_context(mm->context);
+		srmmu_flush_tlb_page(page);
+		srmmu_set_context(octx);
+#ifndef __SMP__
+	}
+#endif
 }
 
-/* Swift invalidates.  It has the recommended SRMMU specification flushing
+/* Swift flushes.  It has the recommended SRMMU specification flushing
  * facilities, so we can do things in a more fine grained fashion than we
  * could on the tsunami.  Let's watch out for HARDWARE BUGS...
  */
-static inline void swift_invalidate_all(void)
+
+static void swift_flush_cache_all(void)
+{
+	flush_user_windows();
+	swift_idflash_clear();
+}
+
+static void swift_flush_cache_mm(struct mm_struct *mm)
+{
+#ifndef __SMP__
+	if(mm->context != NO_CONTEXT) {
+#endif
+		flush_user_windows();
+		swift_idflash_clear();
+#ifndef __SMP__
+	}
+#endif
+}
+
+static void swift_flush_cache_range(struct mm_struct *mm, unsigned long start, unsigned long end)
+{
+#ifndef __SMP__
+	if(mm->context != NO_CONTEXT) {
+#endif
+		flush_user_windows();
+		swift_idflash_clear();
+#ifndef __SMP__
+	}
+#endif
+}
+
+static void swift_flush_cache_page(struct vm_area_struct *vma, unsigned long page)
+{
+	struct mm_struct *mm = vma->vm_mm;
+
+#ifndef __SMP__
+	if(mm->context != NO_CONTEXT) {
+#endif
+		flush_user_windows();
+		if(vma->vm_flags & VM_EXEC)
+			swift_flush_icache();
+		swift_flush_dcache();
+#ifndef __SMP__
+	}
+#endif
+}
+
+static void swift_flush_page_to_ram(unsigned long page)
+{
+	swift_flush_dcache();
+}
+
+static void swift_flush_tlb_all(void)
 {
 	module_stats.invall++;
-	swift_idflash_clear();
 	srmmu_flush_whole_tlb();
 }
 
-static void swift_invalidate_mm(struct mm_struct *mm)
+static void swift_flush_tlb_mm(struct mm_struct *mm)
 {
 	module_stats.invmm++;
-	swift_idflash_clear();
-	srmmu_flush_whole_tlb();
+#ifndef __SMP__
+	if(mm->context != NO_CONTEXT)
+#endif
+		srmmu_flush_whole_tlb();
 }
 
-static void swift_invalidate_range(struct mm_struct *mm, unsigned long start, unsigned long end)
+static void swift_flush_tlb_range(struct mm_struct *mm, unsigned long start, unsigned long end)
 {
 	module_stats.invrnge++;
-	swift_idflash_clear();
-	srmmu_flush_whole_tlb();
+#ifndef __SMP__
+	if(mm->context != NO_CONTEXT)
+#endif
+		srmmu_flush_whole_tlb();
 }
 
-static void swift_invalidate_page(struct vm_area_struct *vmp, unsigned long page)
+static void swift_flush_tlb_page(struct vm_area_struct *vma, unsigned long page)
 {
+	struct mm_struct *mm = vma->vm_mm;
 	module_stats.invpg++;
-	swift_idflash_clear();
-	srmmu_flush_whole_tlb();
+#ifndef __SMP__
+	if(mm->context != NO_CONTEXT)
+#endif
+		srmmu_flush_whole_tlb();
 }
 
 /* The following are all MBUS based SRMMU modules, and therefore could
@@ -667,7 +792,7 @@ static void swift_invalidate_page(struct vm_area_struct *vmp, unsigned long page
  * with respect to cache coherency.
  */
 
-/* Viking invalidates.  For Sun's mainline MBUS processor it is pretty much
+/* Viking flushes.  For Sun's mainline MBUS processor it is pretty much
  * a crappy mmu.  The on-chip I&D caches only have full flushes, no fine
  * grained cache invalidations.  It only has these "flash clear" things
  * just like the MicroSparcI.  Added to this many revs of the chip are
@@ -675,96 +800,380 @@ static void swift_invalidate_page(struct vm_area_struct *vmp, unsigned long page
  *
  * XXX need to handle SMP broadcast invalidations! XXX
  */
-static inline void viking_invalidate_all(void)
+
+static void viking_flush_cache_all(void)
+{
+	viking_flush_icache();
+	viking_flush_dcache();
+}
+
+static void viking_flush_cache_mm(struct mm_struct *mm)
+{
+#ifndef __SMP__
+	if(mm->context != NO_CONTEXT) {
+#endif
+		flush_user_windows();
+		viking_flush_icache();
+		viking_flush_dcache();
+#ifndef __SMP__
+	}
+#endif
+}
+
+static void viking_flush_cache_range(struct mm_struct *mm, unsigned long start, unsigned long end)
+{
+#ifndef __SMP__
+	if(mm->context != NO_CONTEXT) {
+#endif
+		flush_user_windows();
+		viking_flush_icache();
+		viking_flush_dcache();
+#ifndef __SMP__
+	}
+#endif
+}
+
+static void viking_flush_cache_page(struct vm_area_struct *vma, unsigned long page)
+{
+	struct mm_struct *mm = vma->vm_mm;
+
+#ifndef __SMP__
+	if(mm->context != NO_CONTEXT) {
+#endif
+		flush_user_windows();
+		if(vma->vm_flags & VM_EXEC)
+			viking_flush_icache();
+		viking_flush_dcache();
+#ifndef __SMP__
+	}
+#endif
+}
+
+static void viking_flush_page_to_ram(unsigned long page)
+{
+	viking_flush_dcache();
+}
+
+static void viking_flush_tlb_all(void)
 {
 	module_stats.invall++;
-	viking_flush_icache();
-	viking_flush_dcache();
 	srmmu_flush_whole_tlb();
 }
-static void viking_invalidate_mm(struct mm_struct *mm)
+
+static void viking_flush_tlb_mm(struct mm_struct *mm)
 {
+	int octx;
 	module_stats.invmm++;
-	viking_flush_icache();
-	viking_flush_dcache();
-	srmmu_flush_whole_tlb();
+
+#ifndef __SMP__
+	if(mm->context != NO_CONTEXT) {
+#endif
+		octx = srmmu_get_context();
+		srmmu_set_context(mm->context);
+		srmmu_flush_tlb_ctx();
+		srmmu_set_context(octx);
+#ifndef __SMP__
+	}
+#endif
 }
 
-static void viking_invalidate_range(struct mm_struct *mm, unsigned long start, unsigned long end)
+static void viking_flush_tlb_range(struct mm_struct *mm, unsigned long start, unsigned long end)
 {
+	int octx;
 	module_stats.invrnge++;
-	viking_flush_icache();
-	viking_flush_dcache();
-	srmmu_flush_whole_tlb();
+
+#ifndef __SMP__
+	if(mm->context != NO_CONTEXT) {
+#endif
+		octx = srmmu_get_context();
+		srmmu_set_context(mm->context);
+		start &= SRMMU_PMD_MASK;
+		while(start < end) {
+			srmmu_flush_tlb_region(start);
+			start += SRMMU_PMD_SIZE;
+		}
+		srmmu_set_context(octx);
+#ifndef __SMP__
+	}
+#endif
 }
 
-static void viking_invalidate_page(struct vm_area_struct *vmp, unsigned long page)
+static void viking_flush_tlb_page(struct vm_area_struct *vma, unsigned long page)
 {
+	int octx;
+	struct mm_struct *mm = vma->vm_mm;
+
 	module_stats.invpg++;
-	viking_flush_icache();
-	viking_flush_dcache();
-	srmmu_flush_whole_tlb();
+#ifndef __SMP__
+	if(mm->context != NO_CONTEXT) {
+#endif
+		octx = srmmu_get_context();
+		srmmu_set_context(mm->context);
+		srmmu_flush_tlb_page(page);
+		srmmu_set_context(octx);
+#ifndef __SMP__
+	}
+#endif
 }
 
-/* Cypress invalidates. */
-static inline void cypress_invalidate_all(void)
+/* Cypress flushes. */
+
+static void cypress_flush_tlb_all(void)
 {
 	module_stats.invall++;
 	srmmu_flush_whole_tlb();
 }
 
-static void cypress_invalidate_mm(struct mm_struct *mm)
+static void cypress_flush_tlb_mm(struct mm_struct *mm)
 {
+	int octx;
+
 	module_stats.invmm++;
+#ifndef __SMP__
+	if(mm->context != NO_CONTEXT) {
+#endif
+		octx = srmmu_get_context();
+		srmmu_set_context(mm->context);
+		srmmu_flush_tlb_ctx();
+		srmmu_set_context(octx);
+#ifndef __SMP__
+	}
+#endif
 }
 
-static void cypress_invalidate_range(struct mm_struct *mm, unsigned long start, unsigned long end)
+static void cypress_flush_tlb_range(struct mm_struct *mm, unsigned long start, unsigned long end)
 {
+	int octx;
+
 	module_stats.invrnge++;
+#ifndef __SMP__
+	if(mm->context != NO_CONTEXT) {
+#endif
+		octx = srmmu_get_context();
+		srmmu_set_context(mm->context);
+		start &= SRMMU_PMD_MASK;
+		while(start < end) {
+			srmmu_flush_tlb_region(start);
+			start += SRMMU_PMD_SIZE;
+		}
+		srmmu_set_context(octx);
+	}
 }
 
-static void cypress_invalidate_page(struct vm_area_struct *vmp, unsigned long page)
+static void cypress_flush_tlb_page(struct vm_area_struct *vma, unsigned long page)
 {
+	int octx;
+	struct mm_struct *mm = vma->vm_mm;
+
 	module_stats.invpg++;
+#ifndef __SMP__
+	if(mm->context != NO_CONTEXT) {
+#endif
+		octx = srmmu_get_context();
+		srmmu_set_context(mm->context);
+		srmmu_flush_tlb_page(page);
+		srmmu_set_context(octx);
+#ifndef __SMP__
+	}
+#endif
 }
 
-/* Hypersparc invalidates. */
-static inline void hypersparc_invalidate_all(void)
+/* Hypersparc flushes.  Very nice chip... */
+static void hypersparc_flush_cache_all(void)
 {
+#ifdef DEBUG_HYPERSPARC
+	printk("(hfca");
+#endif
+	flush_user_windows();
+	hyper_flush_unconditional_combined();
+	hyper_flush_whole_icache();
+#ifdef DEBUG_HYPERSPARC
+	printk(")");
+#endif
+}
+
+static void hypersparc_flush_cache_mm(struct mm_struct *mm)
+{
+#ifdef DEBUG_HYPERSPARC
+	printk("(hfcm");
+#endif
+#ifndef __SMP__
+	if(mm->context != NO_CONTEXT) {
+#endif
+		flush_user_windows();
+		hyper_flush_cache_user();
+		hyper_flush_whole_icache();
+#ifndef __SMP__
+	}
+#endif
+#ifdef DEBUG_HYPERSPARC
+	printk(")");
+#endif
+}
+
+static void hypersparc_flush_cache_range(struct mm_struct *mm, unsigned long start, unsigned long end)
+{
+#ifdef DEBUG_HYPERSPARC
+	printk("(hfcr");
+#endif
+#ifndef __SMP__
+	if(mm->context != NO_CONTEXT) {
+#endif
+		flush_user_windows();
+		hyper_flush_cache_user();
+		hyper_flush_whole_icache();
+#ifndef __SMP__
+	}
+#endif
+#ifdef DEBUG_HYPERSPARC
+	printk(")");
+#endif
+}
+
+/* HyperSparc requires a valid mapping where we are about to flush
+ * in order to check for a physical tag match during the flush.
+ */
+static void hypersparc_flush_cache_page(struct vm_area_struct *vma, unsigned long page)
+{
+	struct mm_struct *mm = vma->vm_mm;
+	volatile unsigned long clear;
+	int octx;
+
+#ifdef DEBUG_HYPERSPARC
+	printk("(hfcp");
+#endif
+#ifndef __SMP__
+	if(mm->context != NO_CONTEXT) {
+#endif
+		octx = srmmu_get_context();
+		flush_user_windows();
+		srmmu_set_context(mm->context);
+		if(!srmmu_hwprobe(page))
+			goto no_mapping;
+		hyper_flush_cache_page(page);
+	no_mapping:
+		hyper_flush_whole_icache();
+		clear = srmmu_get_fstatus();
+		srmmu_set_context(octx);
+#ifndef __SMP__
+	}
+#endif
+#ifdef DEBUG_HYPERSPARC
+	printk(")");
+#endif
+}
+
+static void hypersparc_flush_page_to_ram(unsigned long page)
+{
+	volatile unsigned long clear;
+
+#ifdef DEBUG_HYPERSPARC
+	printk("(hptr");
+#endif
+	if(srmmu_hwprobe(page))
+		hyper_flush_cache_page(page);
+	clear = srmmu_get_fstatus();
+#ifdef DEBUG_HYPERSPARC
+	printk(")");
+#endif
+}
+
+static void hypersparc_flush_tlb_all(void)
+{
+#ifdef DEBUG_HYPERSPARC
+	printk("(hfta");
+#endif
 	module_stats.invall++;
-	hyper_flush_unconditional_combined();
-	hyper_flush_whole_icache();
 	srmmu_flush_whole_tlb();
+#ifdef DEBUG_HYPERSPARC
+	printk(")");
+#endif
 }
 
-static void hypersparc_invalidate_mm(struct mm_struct *mm)
+static void hypersparc_flush_tlb_mm(struct mm_struct *mm)
 {
+	int octx;
+
+#ifdef DEBUG_HYPERSPARC
+	printk("(hptm");
+#endif
 	module_stats.invmm++;
-	hyper_flush_unconditional_combined();
-	hyper_flush_whole_icache();
-	srmmu_flush_whole_tlb();
-
+#ifndef __SMP__
+	if(mm->context != NO_CONTEXT) {
+#endif
+		octx = srmmu_get_context();
+		srmmu_set_context(mm->context);
+		srmmu_flush_tlb_ctx();
+		srmmu_set_context(octx);
+#ifndef __SMP__
+	}
+#endif
+#ifdef DEBUG_HYPERSPARC
+	printk(")");
+#endif
 }
-static void hypersparc_invalidate_range(struct mm_struct *mm, unsigned long start, unsigned long end)
+
+static void hypersparc_flush_tlb_range(struct mm_struct *mm, unsigned long start, unsigned long end)
 {
+	int octx;
+
+#ifdef DEBUG_HYPERSPARC
+	printk("(hftr");
+#endif
 	module_stats.invrnge++;
-	hyper_flush_unconditional_combined();
-	hyper_flush_whole_icache();
-	srmmu_flush_whole_tlb();
+#ifndef __SMP__
+	if(mm->context != NO_CONTEXT) {
+#endif
+		octx = srmmu_get_context();
+		srmmu_set_context(mm->context);
+		start &= SRMMU_PMD_MASK;
+		while(start < end) {
+			srmmu_flush_tlb_region(start);
+			start += SRMMU_PMD_SIZE;
+		}
+		srmmu_set_context(octx);
+#ifndef __SMP__
+	}
+#endif
+#ifdef DEBUG_HYPERSPARC
+	printk(")");
+#endif
 }
 
-static void hypersparc_invalidate_page(struct vm_area_struct *vmp, unsigned long page)
+static void hypersparc_flush_tlb_page(struct vm_area_struct *vma, unsigned long page)
 {
+	struct mm_struct *mm = vma->vm_mm;
+	int octx;
+
+#ifdef DEBUG_HYPERSPARC
+	printk("(hftp");
+#endif
 	module_stats.invpg++;
-	hyper_flush_unconditional_combined();
-	hyper_flush_whole_icache();
-	srmmu_flush_whole_tlb();
+#ifndef __SMP__
+	if(mm->context != NO_CONTEXT) {
+#endif
+		octx = srmmu_get_context();
+		srmmu_set_context(mm->context);
+		srmmu_flush_tlb_page(page);
+		srmmu_set_context(octx);
+#ifndef __SMP__
+	}
+#endif
+#ifdef DEBUG_HYPERSPARC
+	printk(")");
+#endif
 }
 
 static void hypersparc_ctxd_set(ctxd_t *ctxp, pgd_t *pgdp)
 {
+#ifdef DEBUG_HYPERSPARC
+	printk("(hcs");
+#endif
 	hyper_flush_whole_icache();
 	srmmu_set_entry(ctxp, (SRMMU_ET_PTD | (srmmu_v2p((unsigned long) pgdp) >> 4)));
+#ifdef DEBUG_HYPERSPARC
+	printk(")");
+#endif
 }
 
 static void srmmu_set_pte(pte_t *ptep, pte_t pteval)
@@ -772,15 +1181,25 @@ static void srmmu_set_pte(pte_t *ptep, pte_t pteval)
 	srmmu_set_entry(ptep, pte_val(pteval));
 }
 
-static void srmmu_mp_set_pte(pte_t *ptep, pte_t pteval)
+static void hypersparc_set_pte(pte_t *ptep, pte_t pteval)
 {
-	unsigned long flags;
-
-	save_flags(flags); cli();
-	invalidate_all();
-	srmmu_set_entry(ptep, pte_val(pteval));
-	invalidate_all();
-	restore_flags(flags);
+#ifdef DEBUG_HYPERSPARC
+	printk("(hsp");
+#endif
+	hypersparc_flush_page_to_ram(srmmu_pte_page(pteval));
+	/* xor is your friend */
+	__asm__ __volatile__("rd	%%psr, %%g1\n\t"
+			     "wr	%%g1, %4, %%psr\n\t"
+			     "nop; nop; nop;\n\t"
+			     "swap	[%0], %1\n\t"
+			     "wr	%%g1, 0x0, %%psr\n\t"
+			     "nop; nop; nop;\n\t" :
+			     "=r" (ptep), "=r" (pteval) :
+			     "0" (ptep), "1" (pteval), "i" (PSR_ET) :
+			     "g1");
+#ifdef DEBUG_HYPERSPARC
+	printk(")");
+#endif
 }
 
 static void srmmu_quick_kernel_fault(unsigned long address)
@@ -870,8 +1289,9 @@ void srmmu_mapioaddr(unsigned long physaddr, unsigned long virt_addr, int bus_ty
 		tmp |= SRMMU_PRIV_RDONLY;
 	else
 		tmp |= SRMMU_PRIV;
+	flush_page_to_ram(virt_addr);
 	srmmu_set_entry(ptep, tmp);
-	invalidate_all();
+	flush_tlb_all();
 }
 
 static char *srmmu_lockarea(char *vaddr, unsigned long len)
@@ -888,7 +1308,7 @@ static void srmmu_unlockarea(char *vaddr, unsigned long len)
 #define LONG_ALIGN(x) (((x)+(sizeof(long))-1)&~((sizeof(long))-1))
 static unsigned long first_dvma_page, last_dvma_page;
 
-#define IOPERM        (IOPTE_CACHE | IOPTE_WRITE | IOPTE_VALID)
+#define IOPERM        (IOPTE_WRITE | IOPTE_VALID)
 #define MKIOPTE(phys) (((((phys)>>4) & IOPTE_PAGE) | IOPERM) & ~IOPTE_WAZ)
 
 static inline void srmmu_map_dvma_pages_for_iommu(struct iommu_struct *iommu)
@@ -959,8 +1379,9 @@ unsigned long iommu_init(int iommund, unsigned long memory_start,
 	memory_start += ptsize;
 
 	/* Initialize new table. */
+	flush_cache_all();
 	srmmu_uncache_iommu_page_table((unsigned long) iommu->page_table, ptsize);
-	invalidate_all();
+	flush_tlb_all();
 	memset(iommu->page_table, 0, ptsize);
 	srmmu_map_dvma_pages_for_iommu(iommu);
 	iommu->regs->base = srmmu_v2p((unsigned long) iommu->page_table) >> 4;
@@ -998,8 +1419,8 @@ static char *srmmu_get_scsi_buffer(char *vaddr, unsigned long len, struct linux_
 		panic("Could not find free iommu entry in get_scsi_buffer.");
 
 	vaddr = (char *) (start | offset);
-	invalidate_all();
 	iopte_val(*iopte) = MKIOPTE(srmmu_v2p(page));
+	flush_cache_all();
 	iommu_invalidate(iommu->regs);
 
 	return vaddr;
@@ -1015,8 +1436,8 @@ static void srmmu_release_scsi_buffer(char *vaddr, unsigned long len, struct lin
 		panic("Can only handle page sized IOMMU mappings.");
 	page &= PAGE_MASK;
 	iopte = iommu->page_table + ((page - iommu->start) >> PAGE_SHIFT);
-	invalidate_all();
 	iopte_val(*iopte) = 0;
+	flush_cache_all();
 	iommu_invalidate(iommu->regs);
 }
 
@@ -1268,7 +1689,11 @@ static void srmmu_map_kernel(unsigned long start, unsigned long end)
 		/* Put a real mapping in for the KERNBASE page. */
 		tmp = kbpage;
 		pte = (tmp) >> 4;
+#ifdef DEBUG_COPYBACK_CACHE
+		pte |= (SRMMU_PRIV | SRMMU_VALID);
+#else
 		pte |= (SRMMU_CACHE | SRMMU_PRIV | SRMMU_VALID);
+#endif
 		pte_val(*ptep) = pte;
 	}
 
@@ -1282,7 +1707,11 @@ static void srmmu_map_kernel(unsigned long start, unsigned long end)
 		ptep = srmmu_early_pte_offset(pmdp, start);
 		tmp = srmmu_hwprobe(start);
 		tmp &= ~(0xff);
+#ifdef DEBUG_COPYBACK_CACHE
+		tmp |= (SRMMU_PRIV | SRMMU_VALID);
+#else
 		tmp |= (SRMMU_CACHE | SRMMU_PRIV | SRMMU_VALID);
+#endif
 		pte_val(*ptep) = tmp;
 		start += PAGE_SIZE;
 		tmp = (srmmu_hwprobe(start) & SRMMU_PTE_PMASK) << 4;
@@ -1326,7 +1755,11 @@ static void srmmu_map_kernel(unsigned long start, unsigned long end)
 		ptep = srmmu_early_pte_offset(pmdp, start);
 
 		pteval = (start - KERNBASE + srmmu_map[srmmu_bank].pbase) >> 4;
+#ifdef DEBUG_COPYBACK_CACHE
 		pteval |= (SRMMU_VALID | SRMMU_CACHE | SRMMU_PRIV);
+#else
+		pteval |= (SRMMU_VALID | SRMMU_CACHE | SRMMU_PRIV);
+#endif
 		pte_val(*ptep) = pteval;
 		start += PAGE_SIZE;
 	}
@@ -1359,7 +1792,11 @@ static void srmmu_map_kernel(unsigned long start, unsigned long end)
 			pgdp = srmmu_pgd_offset(init_task.mm, start);
 			pmdp = srmmu_early_pmd_offset(pgdp, start);
 			ptep = srmmu_early_pte_offset(pmdp, start);
+#ifdef DEBUG_COPYBACK_CACHE
+			pte_val(*ptep) = (SRMMU_VALID | SRMMU_PRIV);
+#else
 			pte_val(*ptep) = (SRMMU_VALID | SRMMU_CACHE | SRMMU_PRIV);
+#endif
 			pte_val(*ptep) |= (baddr >> 4);
 
 			baddr += PAGE_SIZE;
@@ -1406,6 +1843,9 @@ unsigned long srmmu_paging_init(unsigned long start_mem, unsigned long end_mem)
 	unsigned long ptables_start, first_mapped_page;
 	int i, cpunode;
 	char node_str[128];
+	pgd_t *pgdp;
+	pmd_t *pmdp;
+	pte_t *ptep;
 
 	physmem_mapped_contig = 0; /* for init.c:taint_real_pages() */
 
@@ -1458,18 +1898,25 @@ unsigned long srmmu_paging_init(unsigned long start_mem, unsigned long end_mem)
 
 	/* Some SRMMU's are _very_ stupid indeed. */
 	for( ; ptables_start < start_mem; ptables_start += PAGE_SIZE) {
-		pgd_t *pgdp = srmmu_pgd_offset(init_task.mm, ptables_start);
-		pmd_t *pmdp = srmmu_early_pmd_offset(pgdp, ptables_start);
-		pte_t *ptep = srmmu_early_pte_offset(pmdp, ptables_start);
+		pgdp = srmmu_pgd_offset(init_task.mm, ptables_start);
+		pmdp = srmmu_early_pmd_offset(pgdp, ptables_start);
+		ptep = srmmu_early_pte_offset(pmdp, ptables_start);
 		pte_val(*ptep) &= ~SRMMU_CACHE;
 	}
 
-	invalidate_all();
+	pgdp = srmmu_pgd_offset(init_task.mm, (unsigned long)swapper_pg_dir);
+	pmdp = srmmu_early_pmd_offset(pgdp, (unsigned long)swapper_pg_dir);
+	ptep = srmmu_early_pte_offset(pmdp, (unsigned long)swapper_pg_dir);
+	pte_val(*ptep) &= ~SRMMU_CACHE;
+
+	flush_cache_all();
+	flush_tlb_all();
 	srmmu_set_ctable_ptr((unsigned long) srmmu_ctx_table_phys);
 	nop(); nop(); nop(); nop(); nop(); nop(); nop(); nop();
 	nop(); nop(); nop(); nop(); nop(); nop(); nop(); nop();
 	nop(); nop(); nop(); nop(); nop(); nop(); nop(); nop();
-	invalidate_all();
+	flush_cache_all();
+	flush_tlb_all();
 	poke_srmmu();
 
 	start_mem = sparc_context_init(start_mem, num_contexts);
@@ -1594,25 +2041,24 @@ void init_hypersparc(void)
 	else
 		hyper_cache_size = (128 * 1024);
 
-#ifdef __SMP__
-	invalidate_low = (unsigned long) &hyper_invalidate_low;
-	local_invalidate = hypersparc_invalidate_all;
-	invalidate_all = (opaque_func) smp_invalidate;
-	invalidate_mm = (opaque_func) smp_invalidate;
-	invalidate_page = (opaque_func) smp_invalidate;
-	invalidate_range = (opaque_func) smp_invalidate;
-	set_pte = srmmu_mp_set_pte;
-#else
-	invalidate_all = hypersparc_invalidate_all;
-	invalidate_mm = hypersparc_invalidate_mm;
-	invalidate_page = hypersparc_invalidate_page;
-	invalidate_range = hypersparc_invalidate_range;
-#endif /* !(__SMP__) */
+	flush_cache_all = hypersparc_flush_cache_all;
+	flush_cache_mm = hypersparc_flush_cache_mm;
+	flush_cache_range = hypersparc_flush_cache_range;
+	flush_cache_page = hypersparc_flush_cache_page;
+
+	flush_tlb_all = hypersparc_flush_tlb_all;
+	flush_tlb_mm = hypersparc_flush_tlb_mm;
+	flush_tlb_range = hypersparc_flush_tlb_range;
+	flush_tlb_page = hypersparc_flush_tlb_page;
+
+	flush_page_to_ram = hypersparc_flush_page_to_ram;
+
 	ctxd_set = hypersparc_ctxd_set;
 	switch_to_context = hypersparc_switch_to_context;
 	mmu_exit_hook = hypersparc_exit_hook;
 	mmu_flush_hook = hypersparc_flush_hook;
 	sparc_update_rootmmu_dir = hypersparc_update_rootmmu_dir;
+	set_pte = hypersparc_set_pte;
 	poke_srmmu = poke_hypersparc;
 }
 
@@ -1627,14 +2073,14 @@ void poke_cypress(void)
 
 void init_cypress_common(void)
 {
-	invalidate_all = cypress_invalidate_all;
-	invalidate_mm = cypress_invalidate_mm;
-	invalidate_page = cypress_invalidate_page;
-	invalidate_range = cypress_invalidate_range;
+	flush_tlb_all = cypress_flush_tlb_all;
+	flush_tlb_mm = cypress_flush_tlb_mm;
+	flush_tlb_page = cypress_flush_tlb_page;
+	flush_tlb_range = cypress_flush_tlb_range;
 	poke_srmmu = poke_cypress;
-#ifdef __SMP__
-	/* XXX Need to write this one... XXX */
-#endif /* !(__SMP__) */
+
+	/* XXX Need to write cache flushes for this one... XXX */
+
 }
 
 void init_cypress_604(void)
@@ -1728,10 +2174,18 @@ void init_swift(void)
 		srmmu_modtype = Swift_ok;
 		break;
 	};
-	invalidate_all = swift_invalidate_all;
-	invalidate_mm = swift_invalidate_mm;
-	invalidate_page = swift_invalidate_page;
-	invalidate_range = swift_invalidate_range;
+
+	flush_cache_all = swift_flush_cache_all;
+	flush_cache_mm = swift_flush_cache_mm;
+	flush_cache_page = swift_flush_cache_page;
+	flush_cache_range = swift_flush_cache_range;
+
+	flush_tlb_all = swift_flush_tlb_all;
+	flush_tlb_mm = swift_flush_tlb_mm;
+	flush_tlb_page = swift_flush_tlb_page;
+	flush_tlb_range = swift_flush_tlb_range;
+
+	flush_page_to_ram = swift_flush_page_to_ram;
 
 	/* Are you now convinced that the Swift is one of the
 	 * biggest VLSI abortions of all time?  Bravo Fujitsu!
@@ -1743,8 +2197,8 @@ void poke_tsunami(void)
 {
 	unsigned long mreg = srmmu_get_mmureg();
 
-	tsunami_invalidate_icache();
-	tsunami_invalidate_dcache();
+	tsunami_flush_icache();
+	tsunami_flush_dcache();
 	mreg &= ~TSUNAMI_ITD;
 	mreg |= (TSUNAMI_IENAB | TSUNAMI_DENAB);
 	srmmu_set_mmureg(mreg);
@@ -1759,10 +2213,19 @@ void init_tsunami(void)
 
 	srmmu_name = "TI Tsunami";
 	srmmu_modtype = Tsunami;
-	invalidate_all = tsunami_invalidate_all;
-	invalidate_mm = tsunami_invalidate_mm;
-	invalidate_page = tsunami_invalidate_page;
-	invalidate_range = tsunami_invalidate_range;
+
+	flush_cache_all = tsunami_flush_cache_all;
+	flush_cache_mm = tsunami_flush_cache_mm;
+	flush_cache_page = tsunami_flush_cache_page;
+	flush_cache_range = tsunami_flush_cache_range;
+
+	flush_tlb_all = tsunami_flush_tlb_all;
+	flush_tlb_mm = tsunami_flush_tlb_mm;
+	flush_tlb_page = tsunami_flush_tlb_page;
+	flush_tlb_range = tsunami_flush_tlb_range;
+
+	flush_page_to_ram = tsunami_flush_page_to_ram;
+
 	poke_srmmu = poke_tsunami;
 }
 
@@ -1816,19 +2279,19 @@ void init_viking(void)
 		srmmu_name = "TI Viking/MXCC";
 		viking_mxcc_present = 1;
 	}
-#ifdef __SMP__
-	invalidate_low = (unsigned long) &viking_invalidate_low;
-	local_invalidate = viking_invalidate_all;
-	invalidate_all = (opaque_func) smp_invalidate;
-	invalidate_mm = (opaque_func) smp_invalidate;
-	invalidate_page = (opaque_func) smp_invalidate;
-	invalidate_range = (opaque_func) smp_invalidate;
-#else
-	invalidate_all = viking_invalidate_all;
-	invalidate_mm = viking_invalidate_mm;
-	invalidate_page = viking_invalidate_page;
-	invalidate_range = viking_invalidate_range;
-#endif /* !(__SMP__) */
+
+	flush_cache_all = viking_flush_cache_all;
+	flush_cache_mm = viking_flush_cache_mm;
+	flush_cache_page = viking_flush_cache_page;
+	flush_cache_range = viking_flush_cache_range;
+
+	flush_tlb_all = viking_flush_tlb_all;
+	flush_tlb_mm = viking_flush_tlb_mm;
+	flush_tlb_page = viking_flush_tlb_page;
+	flush_tlb_range = viking_flush_tlb_range;
+
+	flush_page_to_ram = viking_flush_page_to_ram;
+
 	poke_srmmu = poke_viking;
 }
 
@@ -2029,4 +2492,26 @@ void ld_mmu_srmmu(void)
 
 	get_srmmu_type();
 	patch_window_trap_handlers();
+
+#ifdef __SMP__
+	/* El switcheroo... */
+
+	local_flush_cache_all = flush_cache_all;
+	local_flush_cache_mm = flush_cache_mm;
+	local_flush_cache_range = flush_cache_range;
+	local_flush_cache_page = flush_cache_page;
+	local_flush_tlb_all = flush_tlb_all;
+	local_flush_tlb_mm = flush_tlb_mm;
+	local_flush_tlb_range = flush_tlb_range;
+	local_flush_tlb_page = flush_tlb_page;
+
+	flush_cache_all = smp_flush_cache_all;
+	flush_cache_mm = smp_flush_cache_mm;
+	flush_cache_range = smp_flush_cache_range;
+	flush_cache_page = smp_flush_cache_page;
+	flush_tlb_all = smp_flush_tlb_all;
+	flush_tlb_mm = smp_flush_tlb_mm;
+	flush_tlb_range = smp_flush_tlb_range;
+	flush_tlb_page = smp_flush_tlb_page;
+#endif
 }

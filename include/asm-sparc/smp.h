@@ -10,12 +10,6 @@
 
 #ifndef __ASSEMBLY__
 
-/* For invalidates we need a quick in-window flush operation
- * for spinning processors amidst a kernel entry without
- * holding a lock.
- */
-extern unsigned long invalidate_low;
-
 /* PROM provided per-processor information we need
  * to start them all up.
  */
@@ -53,10 +47,22 @@ extern volatile unsigned long kernel_counter;
 extern volatile unsigned char active_kernel_processor;
 extern void smp_message_irq(void);
 extern unsigned long ipi_count;
-extern void smp_invalidate_rcv(void);
 extern volatile unsigned long kernel_counter;
 extern volatile unsigned long syscall_count;
-extern void smp_invalidate(void);
+
+extern void smp_flush_cache_all(void);
+extern void smp_flush_cache_mm(struct mm_struct *mm);
+extern void smp_flush_cache_range(struct mm_struct *mm,
+				  unsigned long start,
+				  unsigned long end);
+extern void smp_flush_cache_page(struct mm_struct *mm, unsigned long page);
+
+extern void smp_flush_tlb_all(void);
+extern void smp_flush_tlb_mm(struct mm_struct *mm);
+extern void smp_flush_tlb_range(struct mm_struct *mm,
+				  unsigned long start,
+				  unsigned long end);
+extern void smp_flush_tlb_page(struct mm_struct *mm, unsigned long page);
 
 extern void print_lock_state(void);
 
@@ -88,7 +94,15 @@ extern volatile unsigned long smp_process_available;
 #endif /* !(__ASSEMBLY__) */
 
 /* Sparc speciffic messages. */
-#define MSG_CAPTURE        0x0004       /* Park a processor. */
+#define MSG_CAPTURE            0x0004       /* Park a processor. */
+#define MSG_FLUSH_CACHE_ALL    0x0005
+#define MSG_FLUSH_CACHE_MM     0x0006
+#define MSG_FLUSH_CACHE_RANGE  0x0007
+#define MSG_FLUSH_CACHE_PAGE   0x0008
+#define MSG_FLUSH_TLB_ALL      0x0009
+#define MSG_FLUSH_TLB_MM       0x000a
+#define MSG_FLUSH_TLB_RANGE    0x000b
+#define MSG_FLUSH_TLB_PAGE     0x000c
 
 /* Imperical PROM processor mailbox constants.  If the per-cpu mailbox
  * contains something other than one of these then the ipi is from
