@@ -21,8 +21,9 @@ struct machdep_calls {
 	/* Optional, may be NULL. */
 	unsigned int	(*irq_cannonicalize)(unsigned int irq);
 	void		(*init_IRQ)(void);
-	void		(*do_IRQ)(struct pt_regs *regs, int cpu, int isfake);
-
+	int		(*get_irq)(struct pt_regs *);
+	void		(*post_irq)( int );
+	
 	/* A general init function, called by ppc_init in init/main.c.
 	   May be NULL. */
 	void		(*init)(void);

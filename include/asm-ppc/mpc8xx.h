@@ -8,6 +8,8 @@
 #ifndef __CONFIG_8xx_DEFS
 #define __CONFIG_8xx_DEFS
 
+#ifdef CONFIG_8xx
+
 #ifdef CONFIG_MBX
 #include <asm/mbx.h>
 #endif
@@ -60,5 +62,5 @@ extern int request_8xxirq(unsigned int irq,
 		       unsigned long flags, 
 		       const char *device,
 		       void *dev_id);
-
+#endif /* CONFIG_8xx */
 #endif
