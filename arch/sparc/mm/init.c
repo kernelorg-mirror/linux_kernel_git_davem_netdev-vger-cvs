@@ -1,4 +1,4 @@
-/*  $Id: init.c,v 1.101 2001-11-10 13:30:31 davem Exp $
+/*  $Id: init.c,v 1.102 2001-11-13 03:27:47 davem Exp $
  *  linux/arch/sparc/mm/init.c
  *
  *  Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -411,9 +411,6 @@ void __init mem_init(void)
 	int datapages = 0;
 	int initpages = 0; 
 	int i;
-#ifdef CONFIG_BLK_DEV_INITRD
-	unsigned long addr, last;
-#endif
 
 	highmem_start_page = mem_map + highstart_pfn;
 
