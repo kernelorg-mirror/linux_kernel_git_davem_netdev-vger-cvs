@@ -49,7 +49,7 @@
 #include <linux/pci.h>
 #include <linux/nvram.h>
 #ifdef CONFIG_FB_COMPAT_XPMAC
-#include <linux/vc_ioctl.h>
+#include <asm/vc_ioctl.h>
 #endif
 #include <asm/io.h>
 #if defined(CONFIG_PMAC) || defined(CONFIG_CHRP)

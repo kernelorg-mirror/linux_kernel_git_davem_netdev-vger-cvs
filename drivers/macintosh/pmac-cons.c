@@ -12,9 +12,9 @@
 #include <linux/sched.h>
 #include <linux/delay.h>
 #include <linux/string.h>
-#include <linux/vc_ioctl.h>
 #include <linux/kd.h>
 #include <linux/version.h>
+#include <asm/vc_ioctl.h>
 #include <asm/processor.h>
 #include <asm/prom.h>
 #include <asm/pgtable.h>

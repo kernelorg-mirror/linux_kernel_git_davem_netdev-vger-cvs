@@ -33,7 +33,7 @@
 #include <linux/selection.h>
 
 #if defined(CONFIG_PMAC_CONSOLE) || defined(CONFIG_FB_COMPAT_XPMAC)
-#include <linux/vc_ioctl.h>
+#include <asm/vc_ioctl.h>
 #endif /* CONFIG_PMAC_CONSOLE */
 
 char vt_dont_switch = 0;
