@@ -1,4 +1,4 @@
-/* $Id: systbl.S,v 1.9 2000-01-11 10:03:44 davem Exp $
+/* $Id: systbl.S,v 1.10 2000-01-12 02:59:26 davem Exp $
  * systbl.S: System call entry point table for Solaris compatibility.
  *
  * Copyright (C) 1997,1998 Jakub Jelinek (jj@sunsite.mff.cuni.cz)
@@ -40,15 +40,15 @@ solaris_sys_table:
 	.word CHAIN(time)		/* time			13	*/
 	.word solaris_mknod		/* mknod	sox	14	*/
 	.word CHAIN(chmod)		/* chmod	so	15	*/ 
-	.word solaris_chown16		/* chown	sdd	16	*/
+	.word CHAIN(chown)		/* chown	sdd	16	*/
 	.word solaris_brk		/* brk/break	x	17	*/
 	.word solaris_stat		/* stat		sp	18	*/
 	.word CHAIN(lseek)		/* seek/lseek	ddd	19	*/
 	.word solaris_getpid		/* getpid		20	*/
 	.word solaris_unimplemented	/* mount		21	*/
 	.word CHAIN(umount)		/* umount	s	22	*/
-	.word CHAIN(setuid16)		/* setuid	d	23	*/
-	.word solaris_getuid16		/* getuid		24	*/
+	.word CHAIN(setuid)		/* setuid	d	23	*/
+	.word solaris_getuid		/* getuid		24	*/
 	.word CHAIN(stime)		/* stime	d	25	*/
 #if 0
 	.word solaris_ptrace		/* ptrace	xdxx	26	*/
@@ -74,8 +74,8 @@ solaris_sys_table:
 	.word CHAIN(times)		/* times	p	43	*/
 	.word 44 /*CHAIN(profil)*/	/* prof		xxxx	44	*/
 	.word solaris_unimplemented	/* lock/plock		45	*/
-	.word CHAIN(setgid16)		/* setgid	d	46	*/
-	.word solaris_getgid16		/* getgid		47	*/
+	.word CHAIN(setgid)		/* setgid	d	46	*/
+	.word solaris_getgid		/* getgid		47	*/
 	.word solaris_sigfunc		/* sigfunc	xx	48	*/
 	.word REGS(solaris_msgsys)	/* msgsys	dxddd	49	*/
 	.word solaris_unimplemented	/* syssun/3b		50	*/
@@ -119,10 +119,10 @@ solaris_sys_table:
 	.word solaris_lstat		/* lstat	sp	88	*/
 	.word CHAIN(symlink)		/* symlink	ss	89	*/
 	.word CHAIN(readlink)		/* readlink	spd	90	*/
-	.word CHAIN(setgroups16)	/* setgroups	dp	91	*/
-	.word CHAIN(getgroups16)	/* getgroups	dp	92	*/
+	.word CHAIN(setgroups)		/* setgroups	dp	91	*/
+	.word CHAIN(getgroups)		/* getgroups	dp	92	*/
 	.word CHAIN(fchmod)		/* fchmod	do	93	*/
-	.word CHAIN(fchown16)		/* fchown	ddd	94	*/
+	.word CHAIN(fchown)		/* fchown	ddd	94	*/
 	.word solaris_sigprocmask	/* sigprocmask	dxx	95	*/
 	.word solaris_sigsuspend	/* sigsuspend	x	96	*/
 	.word solaris_sigaltstack	/* sigaltstack	xx	97	*/
@@ -158,7 +158,7 @@ solaris_sys_table:
 	.word solaris_unimplemented	/* syslocal	d	127	*/
 	.word solaris_setrlimit		/* setrlimit	dp	128	*/
 	.word solaris_getrlimit		/* getrlimit	dp	129	*/
-	.word CHAIN(chown16)		/* lchown	sdd	130	*/
+	.word CHAIN(chown)		/* lchown	sdd	130	*/
 	.word solaris_unimplemented	/* memcntl		131	*/
 	.word solaris_getpmsg		/* getpmsg	dxxxx	132	*/
 	.word solaris_putpmsg		/* putpmsg	dxxdd	133	*/
@@ -230,8 +230,8 @@ solaris_sys_table:
 	.word CHAIN(nanosleep)		/* nanosleep	dd	199	*/
 	.word solaris_facl		/* facl		dddp	200	*/
 	.word solaris_unimplemented	/* 			201	*/
-	.word solaris_setreuid16	/* setreuid	dd	202	*/
-	.word solaris_setregid16	/* setregid	dd	203	*/
+	.word CHAIN(setreuid)		/* setreuid	dd	202	*/
+	.word CHAIN(setregid)		/* setregid	dd	203	*/
 	.word solaris_unimplemented	/* 			204	*/
 	.word solaris_unimplemented	/* 			205	*/
 	.word solaris_unimplemented	/* 			206	*/
