@@ -6,7 +6,7 @@
  * Laboratory for Computer Science Research Computing Facility
  * Rutgers, The State University of New Jersey
  *
- * $Id: ufs_super.c,v 1.12 1996-06-01 14:56:52 ecd Exp $
+ * $Id: ufs_super.c,v 1.13 1996-06-03 13:12:00 ecd Exp $
  *
  */
 
@@ -23,7 +23,6 @@
 #include <linux/kernel.h>
 #include <linux/fs.h>
 #include <linux/ufs_fs.h>
-#include <linux/module.h>
 #include <linux/locks.h>
 
 #include <asm/segment.h>
