@@ -53,16 +53,16 @@ struct thread_struct {
 	unsigned long uwindows;       /* how many user windows are in the set */
 	unsigned long wim;            /* user's window invalid mask */
 	unsigned long w_saved;        /* how many windows saved in reg_window[] */
-	unsigned long ksp;          /* kernel stack pointer */
-	unsigned long usp;          /* user's sp, throw reg windows here */
-	unsigned long psr;          /* save for condition codes */
-	unsigned long pc;           /* program counter */
-	unsigned long npc;          /* next program counter */
+	unsigned long ksp;            /* kernel stack pointer */
+	unsigned long usp;            /* user's sp, throw reg windows here */
+	unsigned long psr;            /* save for condition codes */
+	unsigned long pc;             /* program counter */
+	unsigned long npc;            /* next program counter */
 	unsigned long yreg;
-	unsigned long align;        /* to get 8-byte alignment  XXX  */
+	unsigned long align;          /* to get 8-byte alignment  XXX  */
 	unsigned long reg_window[16];
-	unsigned long pgd_ptr;          /* why changed from ptbr? */
-	unsigned int context;           /* The context allocated to this thread */
+	unsigned long pgd_ptr;
+	int context;                  /* The context allocated to this thread */
 
 /* 8 local registers + 8 in registers * 24 register windows.
  * Most sparcs I know of only have 7 or 8 windows implemented,
