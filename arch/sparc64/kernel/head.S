@@ -1,4 +1,4 @@
-/* $Id: head.S,v 1.67 2001-03-04 18:31:00 davem Exp $
+/* $Id: head.S,v 1.68 2001-03-08 09:55:56 davem Exp $
  * head.S: Initial boot code for the Sparc64 port of Linux.
  *
  * Copyright (C) 1996,1997 David S. Miller (davem@caip.rutgers.edu)
@@ -262,7 +262,6 @@ spitfire_create_mappings:
 	cmp	%g1, %g2
 	be,a,pn	%xcc, spitfire_got_tlbentry
 	 ldxa	[%l0] ASI_ITLB_DATA_ACCESS, %g1
-	/* XXX Spitfire dependency... */
 	cmp	%l0, (63 << 3)
 	blu,pt	%xcc, 1b
 	 add	%l0, (1 << 3), %l0
@@ -300,7 +299,6 @@ spitfire_got_tlbentry:
 	stxa	%g0, [%l7] ASI_IMMU
 	stxa	%g0, [%l0] ASI_ITLB_DATA_ACCESS
 2:
-	/* XXX Spitfire dependency... */
 	cmp	%l0, (63 << 3)
 	blu,pt	%xcc, 1b
 	 add	%l0, (1 << 3), %l0
@@ -323,7 +321,6 @@ spitfire_got_tlbentry:
 	stxa	%g0, [%l7] ASI_DMMU
 	stxa	%g0, [%l0] ASI_DTLB_DATA_ACCESS
 2:
-	/* XXX Spitfire dependency... */
 	cmp	%l0, (63 << 3)
 	blu,pt	%xcc, 1b
 	 add	%l0, (1 << 3), %l0
@@ -336,7 +333,6 @@ spitfire_got_tlbentry:
 	 */
 
 	sethi	%hi(KERNBASE), %g3
-	/* XXX Spitfire dependency... */
 	mov	(63 << 3), %g7
 	stxa	%g3, [%l7] ASI_DMMU		/* KERNBASE into TLB TAG	*/
 	stxa	%g5, [%g7] ASI_DTLB_DATA_ACCESS	/* TTE into TLB DATA		*/
@@ -373,8 +369,36 @@ sun4u_init:
 	mov	TLB_TAG_ACCESS, %g2
 	stxa	%g3, [%g2] ASI_IMMU
 	stxa	%g3, [%g2] ASI_DMMU
+	membar	#Sync
 
-	/* XXX Spitfire dependency... */
+	rdpr	%ver, %g1
+	sethi	%hi(0x003e0014), %g5
+	srlx	%g1, 32, %g1
+	or	%g5, %lo(0x003e0014), %g5
+	cmp	%g1, %g5
+	bne,pt	%icc, spitfire_tlb_fixup
+	 nop
+
+cheetah_tlb_fixup:
+	set	(0 << 16) | (15 << 3), %g7
+	ldxa	[%g7] ASI_ITLB_DATA_ACCESS, %g1
+	andn	%g1, (_PAGE_G), %g1
+	stxa	%g1, [%g7] ASI_ITLB_DATA_ACCESS
+	membar	#Sync
+
+	ldxa	[%g7] ASI_DTLB_DATA_ACCESS, %g1
+	andn	%g1, (_PAGE_G), %g1
+	stxa	%g1, [%g7] ASI_DTLB_DATA_ACCESS
+	membar	#Sync
+
+	/* Kill instruction prefetch queues. */
+	flush	%g3
+	membar	#Sync
+
+	ba,pt	%xcc, tlb_fixup_done
+	 nop
+
+spitfire_tlb_fixup:
 	mov	(63 << 3), %g7
 	ldxa	[%g7] ASI_ITLB_DATA_ACCESS, %g1
 	andn	%g1, (_PAGE_G), %g1
@@ -390,6 +414,7 @@ sun4u_init:
 	flush	%g3
 	membar	#Sync
 
+tlb_fixup_done:
 	sethi	%hi(init_task_union), %g6
 	or	%g6, %lo(init_task_union), %g6
 	mov	%sp, %l6
@@ -479,7 +504,7 @@ setup_tba:	/* i0 = is_starfire */
 	wrpr	%o1, (PSTATE_MG|PSTATE_IE), %pstate
 
 	/* Set fixed globals used by dTLB miss handler. */
-#define KERN_HIGHBITS		((_PAGE_VALID | _PAGE_SZ4MB) ^ 0xfffff80000000000)
+#define KERN_HIGHBITS		((_PAGE_VALID|_PAGE_SZ4MB)^0xfffff80000000000)
 #define KERN_LOWBITS		(_PAGE_CP | _PAGE_CV | _PAGE_P | _PAGE_W)
 
 #define VPTE_BASE_CHEETAH	0xffe0000000000000
@@ -505,7 +530,7 @@ setup_tba:	/* i0 = is_starfire */
 	sethi		%uhi(VPTE_BASE_CHEETAH), %g3
 	or		%g3, %ulo(VPTE_BASE_CHEETAH), %g3
 	ba,pt		%xcc, 2f
-	sllx		%g3, 32, %g3
+	 sllx		%g3, 32, %g3
 1:
 	sethi		%uhi(VPTE_BASE_SPITFIRE), %g3
 	or		%g3, %ulo(VPTE_BASE_SPITFIRE), %g3
@@ -515,7 +540,8 @@ setup_tba:	/* i0 = is_starfire */
 	clr	%g7
 #undef KERN_HIGHBITS
 #undef KERN_LOWBITS
-#undef VPTE_BASE
+#undef VPTE_BASE_SPITFIRE
+#undef VPTE_BASE_CHEETAH
 
 	/* Setup Interrupt globals */
 	wrpr	%o1, (PSTATE_IG|PSTATE_IE), %pstate
@@ -524,9 +550,6 @@ setup_tba:	/* i0 = is_starfire */
 	or	%g5, %lo(__up_workvec), %g6
 #else
 	/* By definition of where we are, this is boot_cpu. */
-	sethi	%hi(cpu_data), %g5
-	or	%g5, %lo(cpu_data), %g5
-
 	brz,pt	%i0, not_starfire
 	 sethi	%hi(0x1fff4000), %g1
 	or	%g1, %lo(0x1fff4000), %g1
@@ -537,12 +560,27 @@ setup_tba:	/* i0 = is_starfire */
 	 nop
 
 not_starfire:
+	rdpr		%ver, %g1
+	sethi		%hi(0x003e0014), %g5
+	srlx		%g1, 32, %g1
+	or		%g7, %lo(0x003e0014), %g5
+	cmp		%g1, %g5
+	bne,pt		%icc, not_cheetah
+	 nop
+
+	ldxa		[%g0] ASI_SAFARI_CONFIG, %g1
+	srlx		%g1, 17, %g1
+	and		%g1, 0x3ff, %g1		! 10bit Safari Agent ID
+
+not_cheetah:
 	ldxa	[%g0] ASI_UPA_CONFIG, %g1
 	srlx	%g1, 17, %g1
 	and	%g1, 0x1f, %g1
 
 	/* In theory this is: &(cpu_data[boot_cpu_id].irq_worklists[0]) */
 set_worklist:
+	sethi	%hi(cpu_data), %g5
+	or	%g5, %lo(cpu_data), %g5
 	sllx	%g1, 7, %g1
 	add	%g5, %g1, %g5
 	add	%g5, 64, %g6

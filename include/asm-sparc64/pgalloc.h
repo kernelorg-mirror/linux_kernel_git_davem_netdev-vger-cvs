@@ -1,4 +1,4 @@
-/* $Id: pgalloc.h,v 1.15 2001-03-04 18:31:00 davem Exp $ */
+/* $Id: pgalloc.h,v 1.16 2001-03-08 09:55:56 davem Exp $ */
 #ifndef _SPARC64_PGALLOC_H
 #define _SPARC64_PGALLOC_H
 
@@ -22,18 +22,22 @@
 #define flush_page_to_ram(page)			do { } while (0)
 
 /* 
- * icache doesnt snoop local stores and we don't use block commit stores
- * (which invalidate icache lines) during module load, so we need this.
+ * On spitfire, the icache doesn't snoop local stores and we don't
+ * use block commit stores (which invalidate icache lines) during
+ * module load, so we need this.
  */
 extern void flush_icache_range(unsigned long start, unsigned long end);
 
 extern void __flush_dcache_page(void *addr, int flush_icache);
 #define flush_dcache_page(page) \
-do {	if ((page)->mapping && !(page)->mapping->i_mmap && !(page)->mapping->i_mmap_shared) \
+do {	if ((page)->mapping && \
+	    !((page)->mapping->i_mmap) && \
+	    !((page)->mapping->i_mmap_shared)) \
 		set_bit(PG_dcache_dirty, &(page)->flags); \
 	else \
 		__flush_dcache_page((page)->virtual, \
-				    (page)->mapping != NULL); \
+				    ((tlb_type == spitfire) && \
+				     (page)->mapping != NULL)); \
 } while(0)
 
 extern void __flush_dcache_range(unsigned long start, unsigned long end);
@@ -117,6 +121,8 @@ extern __inline__ void flush_tlb_pgtables(struct mm_struct *mm, unsigned long st
 			vpte_base + (s >> (PAGE_SHIFT - 3)),
 			vpte_base + (e >> (PAGE_SHIFT - 3)));
 }
+#undef VPTE_BASE_SPITFIRE
+#undef VPTE_BASE_CHEETAH
 
 /* Page table allocation/freeing. */
 #ifdef CONFIG_SMP
