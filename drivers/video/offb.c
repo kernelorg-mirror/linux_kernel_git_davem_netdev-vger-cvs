@@ -286,6 +286,9 @@ extern void chips_of_init(struct device_node *dp);
 #ifdef CONFIG_FB_CONTROL
 extern void control_of_init(struct device_node *dp);
 #endif /* CONFIG_FB_CONTROL */
+#ifdef CONFIG_FB_VALKYRIE
+extern void valkyrie_of_init(struct device_node *dp);
+#endif /* CONFIG_FB_VALKYRIE */
 #ifdef CONFIG_FB_PLATINUM
 extern void platinum_of_init(struct device_node *dp);
 #endif /* CONFIG_FB_PLATINUM */
@@ -338,6 +341,12 @@ __initfunc(void offb_init(void))
 			continue;
 		}
 #endif /* CONFIG_FB_CONTROL */
+#ifdef CONFIG_FB_VALKYRIE
+		if(!strcmp(dp->name, "valkyrie")) {
+			valkyrie_of_init(dp);
+			continue;
+		}
+#endif /* CONFIG_FB_VALKYRIE */
 #ifdef CONFIG_FB_PLATINUM
 	    if (!strncmp(dp->name, "platinum",8)) {
 		platinum_of_init(dp);
