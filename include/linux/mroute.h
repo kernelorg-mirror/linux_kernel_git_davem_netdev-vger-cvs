@@ -113,7 +113,7 @@ struct sioc_vif_req
  
 struct igmpmsg
 {
-	unsigned long unused1,unused2;
+	__u32 unused1,unused2;
 	unsigned char im_msgtype;		/* What is this */
 	unsigned char im_mbz;			/* Must be zero */
 	unsigned char im_vif;			/* Interface (this ought to be a vifi_t!) */
@@ -144,7 +144,7 @@ struct vif_device
 	unsigned long	rate_limit;		/* Traffic shaping (NI) 	*/
 	unsigned char	threshold;		/* TTL threshold 		*/
 	unsigned short	flags;			/* Control flags 		*/
-	unsigned long	local,remote;		/* Addresses(remote for tunnels)*/
+	__u32		local,remote;		/* Addresses(remote for tunnels)*/
 	int		link;			/* Physical interface index	*/
 };
 
@@ -158,7 +158,7 @@ struct mfc_cache
 	int mfc_flags;				/* Flags on line		*/
 	struct sk_buff_head mfc_unresolved;	/* Unresolved buffers		*/
 	int mfc_queuelen;			/* Unresolved buffer counter	*/
-	unsigned mfc_last_assert;
+	unsigned long mfc_last_assert;
 	int mfc_minvif;
 	int mfc_maxvif;
 	unsigned long mfc_bytes;
@@ -203,12 +203,12 @@ struct mfc_cache
 
 #define PIM_NULL_REGISTER	__constant_htonl(0x40000000)
 
-/* PIMv2 register message header layout */
+/* PIMv2 register message header layout (ietf-draft-idmr-pimvsm-v2-00.ps */
 
 struct pimreghdr
 {
 	__u8	type;
-	__u8	addrlen;
+	__u8	reserved;
 	__u16	csum;
 	__u32	flags;
 };

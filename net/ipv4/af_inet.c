@@ -5,7 +5,7 @@
  *
  *		AF_INET protocol family socket handler.
  *
- * Version:	$Id: af_inet.c,v 1.57 1997-10-19 13:37:14 freitag Exp $
+ * Version:	$Id: af_inet.c,v 1.58 1997-10-29 20:27:21 kuznet Exp $
  *
  * Authors:	Ross Biro, <bir7@leland.Stanford.Edu>
  *		Fred N. van Kempen, <waltje@uWalt.NL.Mugnet.ORG>
@@ -95,6 +95,7 @@
 #include <net/sock.h>
 #include <net/raw.h>
 #include <net/icmp.h>
+#include <net/ipip.h>
 #include <net/inet_common.h>
 #include <linux/ip_fw.h>
 #ifdef CONFIG_IP_MROUTE
@@ -1117,6 +1118,16 @@ __initfunc(void inet_proto_init(struct net_proto *pro))
 	 */
 
 	icmp_init(&inet_family_ops);
+
+	/* I wish inet_add_protocol had no constructor hook...
+	   I had to move IPIP from net/ipv4/protocol.c :-( --ANK
+	 */
+#ifdef CONFIG_NET_IPIP
+	ipip_init();
+#endif
+#ifdef CONFIG_NET_IPGRE
+	ipgre_init();
+#endif
 
 	/*
 	 *	Set the firewalling up

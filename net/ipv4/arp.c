@@ -1,6 +1,6 @@
 /* linux/net/inet/arp.c
  *
- * Version:	$Id: arp.c,v 1.52 1997-10-11 02:53:27 davem Exp $
+ * Version:	$Id: arp.c,v 1.53 1997-10-29 20:27:27 kuznet Exp $
  *
  * Copyright (C) 1994 by Florian  La Roche
  *
@@ -1391,6 +1391,7 @@ int arp_rcv(struct sk_buff *skb, struct device *dev, struct packet_type *pt)
 		case ARPHRD_METRICOM:
 		case ARPHRD_IEEE802:
 		case ARPHRD_FDDI:
+		case ARPHRD_IPGRE:
 			if(arp->ar_pro != htons(ETH_P_IP))
 				goto out;
 			break;

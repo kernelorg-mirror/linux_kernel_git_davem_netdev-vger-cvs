@@ -7,7 +7,7 @@
  *
  *	Adapted from linux/net/ipv4/af_inet.c
  *
- *	$Id: af_inet6.c,v 1.22 1997-09-14 08:32:05 davem Exp $
+ *	$Id: af_inet6.c,v 1.23 1997-10-29 20:27:52 kuznet Exp $
  *
  *	This program is free software; you can redistribute it and/or
  *      modify it under the terms of the GNU General Public License
@@ -44,7 +44,7 @@
 #include <net/ipv6.h>
 #include <net/udp.h>
 #include <net/tcp.h>
-#include <net/sit.h>
+#include <net/ipip.h>
 #include <net/protocol.h>
 #include <net/inet_common.h>
 #include <net/transp_v6.h>

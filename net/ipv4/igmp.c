@@ -8,7 +8,7 @@
  *	the older version didn't come out right using gcc 2.5.8, the newer one
  *	seems to fall out with gcc 2.6.2.
  *
- *	Version: $Id: igmp.c,v 1.21 1997-10-10 22:40:57 davem Exp $
+ *	Version: $Id: igmp.c,v 1.22 1997-10-29 20:27:24 kuznet Exp $
  *
  *	Authors:
  *		Alan Cox <Alan.Cox@linux.org>
@@ -432,7 +432,7 @@ static void igmp_group_added(struct ip_mc_list *im)
  *	A socket has joined a multicast group on device dev.
  */
 
-static void ip_mc_inc_group(struct in_device *in_dev, u32 addr)
+void ip_mc_inc_group(struct in_device *in_dev, u32 addr)
 {
 	struct ip_mc_list *i, *im;
 
@@ -472,7 +472,7 @@ static void ip_mc_inc_group(struct in_device *in_dev, u32 addr)
  *	A socket has left a multicast group on device dev
  */
 
-static int ip_mc_dec_group(struct in_device *in_dev, u32 addr)
+int ip_mc_dec_group(struct in_device *in_dev, u32 addr)
 {
 	struct ip_mc_list *i, **ip;
 

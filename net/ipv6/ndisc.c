@@ -394,7 +394,10 @@ int ndisc_eth_resolv(unsigned char *h_dest, struct sk_buff *skb)
 		struct in6_addr *daddr;
 
 		daddr = &skb->nh.ipv6h->daddr;
-		ipv6_mc_map(daddr, h_dest);
+		if (skb->dev->type == ARPHRD_ETHER)
+			ipv6_mc_map(daddr, h_dest);
+		else
+			memcpy(h_dest, skb->dev->broadcast, skb->dev->addr_len);
 		return 0;
 	}
 
@@ -446,7 +449,10 @@ ndisc_build_ll_hdr(struct sk_buff *skb, struct device *dev,
 		if (dev->hard_header) {
 			if (ipv6_addr_type(daddr) & IPV6_ADDR_MULTICAST) {
 				nd_stats.snt_probes_mcast++;
-				ipv6_mc_map(daddr, ha);
+				if (dev->type == ARPHRD_ETHER)
+					ipv6_mc_map(daddr, ha);
+				else
+					memcpy(ha, dev->broadcast, dev->addr_len);
 				h_dest = ha;
 			} else if (neigh) {
 				h_dest = neigh->ha;

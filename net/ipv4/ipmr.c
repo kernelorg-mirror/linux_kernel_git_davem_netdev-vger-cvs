@@ -9,7 +9,7 @@
  *	as published by the Free Software Foundation; either version
  *	2 of the License, or (at your option) any later version.
  *
- *	Version: $Id: ipmr.c,v 1.26 1997-10-24 17:16:03 kuznet Exp $
+ *	Version: $Id: ipmr.c,v 1.27 1997-10-29 20:27:31 kuznet Exp $
  *
  *	Fixes:
  *	Michael Chastain	:	Incorrect size of copying.
@@ -79,74 +79,51 @@ static int ipmr_fill_mroute(struct sk_buff *skb, struct mfc_cache *c, struct rtm
 
 extern struct inet_protocol pim_protocol;
 
-
-#ifdef CONFIG_NET_IPIP
-extern int ipip_tunnel_init(struct device *dev);
-int (*ipip_tunnel_hook)(struct device*) = ipip_tunnel_init;
-#else
-int (*ipip_tunnel_hook)(struct device*);
-#endif
-
 static
 struct device *ipmr_new_tunnel(struct vifctl *v)
 {
-	struct device  *dev;
-	struct in_device  *in_dev;
-	int size;
-	struct iphdr *iph;
-	struct rtable *rt;
-	int link;
-
-	if (ipip_tunnel_hook == NULL)
-		return NULL;
-
-	if (ip_route_output(&rt, v->vifc_rmt_addr.s_addr,
-			    v->vifc_lcl_addr.s_addr, 0, 0))
-		return NULL;
-	link = rt->u.dst.dev->ifindex;
-	ip_rt_put(rt);
-
-	size = sizeof(*dev)+sizeof(struct ipip_tunnel)+IFNAMSIZ;
-	dev = kmalloc(size, GFP_ATOMIC);
-	if (!dev)
-		return NULL;
-
-	memset(dev, 0, size);
-
-	dev->priv = dev+1;
-	dev->name = ((struct ipip_tunnel*)dev->priv)->name;
-	sprintf(dev->name, "dvmrp%d", v->vifc_vifi);
-	dev->init = ipip_tunnel_hook;
+	struct device  *dev = NULL;
 
 	rtnl_lock();
-	if (register_netdevice(dev)) {
-		rtnl_unlock();
-		kfree(dev);
-		return NULL;
+	dev = dev_get("tunl0");
+
+	if (dev) {
+		int err;
+		struct ifreq ifr;
+		unsigned long	oldfs;
+		struct ip_tunnel_parm p;
+		struct in_device  *in_dev;
+
+		memset(&p, 0, sizeof(p));
+		p.iph.daddr = v->vifc_rmt_addr.s_addr;
+		p.iph.saddr = v->vifc_lcl_addr.s_addr;
+		p.iph.version = 4;
+		p.iph.ihl = 5;
+		p.iph.protocol = IPPROTO_IPIP;
+		sprintf(p.name, "dvmrp%d", v->vifc_vifi);
+		ifr.ifr_ifru.ifru_data = (void*)&p;
+
+		oldfs = get_fs(); set_fs(KERNEL_DS);
+		err = dev->do_ioctl(dev, &ifr, SIOCADDTUNNEL);
+		set_fs(oldfs);
+
+		if (err == 0 && (dev = dev_get(p.name)) != NULL) {
+			dev->flags |= IFF_MULTICAST;
+
+			in_dev = dev->ip_ptr;
+			if (in_dev == NULL && (in_dev = inetdev_init(dev)) == NULL)
+				goto failure;
+
+			if (dev_open(dev))
+				goto failure;
+		}
 	}
-
-	dev->flags |= IFF_MULTICAST;
-
-	((struct ipip_tunnel*)dev->priv)->parms.link = link;
-	iph = &((struct ipip_tunnel*)dev->priv)->parms.iph;
-	iph->saddr = v->vifc_lcl_addr.s_addr;
-	iph->daddr = v->vifc_rmt_addr.s_addr;
-
-	if ((in_dev = inetdev_init(dev)) == NULL)
-		goto failure;
-	in_dev->flags |= IFF_IP_MFORWARD;
-
-	if (dev_open(dev))
-		goto failure;
-
 	rtnl_unlock();
-	dev_set_allmulti(dev, +1);
 	return dev;
 
 failure:
 	unregister_netdevice(dev);
 	rtnl_unlock();
-	kfree(dev);
 	return NULL;
 }
 
@@ -162,6 +139,11 @@ static int reg_vif_xmit(struct sk_buff *skb, struct device *dev)
 	return 0;
 }
 
+static struct net_device_stats *reg_vif_get_stats(struct device *dev)
+{
+	return (struct net_device_stats*)dev->priv;
+}
+
 static
 struct device *ipmr_reg_vif(struct vifctl *v)
 {
@@ -169,7 +151,7 @@ struct device *ipmr_reg_vif(struct vifctl *v)
 	struct in_device *in_dev;
 	int size;
 
-	size = sizeof(*dev) + IFNAMSIZ;
+	size = sizeof(*dev) + IFNAMSIZ + sizeof(struct net_device_stats);
 	dev = kmalloc(size, GFP_KERNEL);
 	if (!dev)
 		return NULL;
@@ -177,13 +159,15 @@ struct device *ipmr_reg_vif(struct vifctl *v)
 	memset(dev, 0, size);
 
 	dev->priv = dev + 1;
-	dev->name = dev->priv;
+	dev->name = dev->priv + sizeof(struct net_device_stats);
+
 	strcpy(dev->name, "pimreg");
 
-	dev->type		= ARPHRD_TUNNEL;
-	dev->mtu		= 0xFFFF;
-	dev->flags		= IFF_NOARP|IFF_MULTICAST;
+	dev->type		= ARPHRD_PIMREG;
+	dev->mtu		= 1500 - sizeof(struct iphdr) - 8;
+	dev->flags		= IFF_NOARP;
 	dev->hard_start_xmit	= reg_vif_xmit;
+	dev->get_stats		= reg_vif_get_stats;
 
 	rtnl_lock();
 
@@ -195,13 +179,11 @@ struct device *ipmr_reg_vif(struct vifctl *v)
 
 	if ((in_dev = inetdev_init(dev)) == NULL)
 		goto failure;
-	in_dev->flags |= IFF_IP_MFORWARD;
 
 	if (dev_open(dev))
 		goto failure;
 
 	rtnl_unlock();
-	dev_set_allmulti(dev, +1);
 	reg_dev = dev;
 	return dev;
 
@@ -232,12 +214,11 @@ static int vif_delete(int vifi)
 	v->dev = NULL;
 	vifc_map &= ~(1<<vifi);
 
-	in_dev = dev->ip_ptr;
-	if (in_dev)
+	if ((in_dev = dev->ip_ptr) != NULL)
 		in_dev->flags &= ~IFF_IP_MFORWARD;
 
 	dev_set_allmulti(dev, -1);
-	ip_rt_multicast_event(dev->ip_ptr);
+	ip_rt_multicast_event(in_dev);
 
 	if (v->flags&(VIFF_TUNNEL|VIFF_REGISTER)) {
 #ifdef CONFIG_IP_PIMSM
@@ -247,7 +228,8 @@ static int vif_delete(int vifi)
 		}
 #endif
 		unregister_netdevice(dev);
-		kfree(dev);
+		if (v->flags&VIFF_REGISTER)
+			kfree(dev);
 	}
 
 	if (vifi+1 == maxvif) {
@@ -261,21 +243,27 @@ static int vif_delete(int vifi)
 	return 0;
 }
 
-static void ipmr_set_bounds(struct mfc_cache *cache)
+static void ipmr_update_threshoulds(struct mfc_cache *cache, unsigned char *ttls)
 {
 	int vifi;
+
+	start_bh_atomic();
+
+	cache->mfc_minvif = MAXVIFS;
+	cache->mfc_maxvif = 0;
+	memset(cache->mfc_ttls, 255, MAXVIFS);
+
 	for (vifi=0; vifi<maxvif; vifi++) {
-		if (vifc_map&(1<<vifi) && cache->mfc_ttls[vifi]) {
-			cache->mfc_minvif = vifi;
-			cache->mfc_maxvif = vifi+1;
+		if (vifc_map&(1<<vifi) && ttls[vifi] && ttls[vifi] < 255) {
+			cache->mfc_ttls[vifi] = ttls[vifi];
+			if (cache->mfc_minvif > vifi)
+				cache->mfc_minvif = vifi;
+			if (cache->mfc_maxvif <= vifi)
+				cache->mfc_maxvif = vifi + 1;
 			vifi++;
-			break;
 		}
 	}
-	for ( ; vifi<maxvif; vifi++) {
-		if (vifc_map&(1<<vifi) && cache->mfc_ttls[vifi])
-			cache->mfc_maxvif = vifi+1;
-	}
+	end_bh_atomic();
 }
 
 /*
@@ -626,8 +614,7 @@ int ipmr_mfc_modify(int action, struct mfcctl *mfc)
 
 		cache->mfc_flags|=MFC_RESOLVED;
 		cache->mfc_parent=mfc->mfcc_parent;
-		memcpy(cache->mfc_ttls, mfc->mfcc_ttls,sizeof(cache->mfc_ttls));
-		ipmr_set_bounds(cache);
+		ipmr_update_threshoulds(cache, mfc->mfcc_ttls);
 		 
 		/*
 		 *	Check to see if we resolved a queued list. If so we
@@ -655,8 +642,7 @@ int ipmr_mfc_modify(int action, struct mfcctl *mfc)
 	cache->mfc_origin=mfc->mfcc_origin.s_addr;
 	cache->mfc_mcastgrp=mfc->mfcc_mcastgrp.s_addr;
 	cache->mfc_parent=mfc->mfcc_parent;
-	memcpy(cache->mfc_ttls, mfc->mfcc_ttls,sizeof(cache->mfc_ttls));
-	ipmr_set_bounds(cache);
+	ipmr_update_threshoulds(cache, mfc->mfcc_ttls);
 	ipmr_cache_insert(cache);
 	end_bh_atomic();
 	return 0;
@@ -666,8 +652,8 @@ static void mrtsock_destruct(struct sock *sk)
 {
 	if (sk == mroute_socket) {
 		ipv4_config.multicast_route = 0;
-		mroute_close(sk);
 		mroute_socket=NULL;
+		mroute_close(sk);
 	}
 }
 
@@ -680,7 +666,6 @@ static void mrtsock_destruct(struct sock *sk)
  
 int ip_mroute_setsockopt(struct sock *sk,int optname,char *optval,int optlen)
 {
-	int err;
 	struct vifctl vif;
 	struct mfcctl mfc;
 	
@@ -699,9 +684,8 @@ int ip_mroute_setsockopt(struct sock *sk,int optname,char *optval,int optlen)
 				return -ENOPROTOOPT;
 			{
 				int opt;
-				err = get_user(opt,(int *)optval);
-				if (err) 
-					return err; 
+				if (get_user(opt,(int *)optval))
+					return -EFAULT;
 				if (opt != 1)
 					return -ENOPROTOOPT;
 			}
@@ -720,15 +704,15 @@ int ip_mroute_setsockopt(struct sock *sk,int optname,char *optval,int optlen)
 		case MRT_DEL_VIF:
 			if(optlen!=sizeof(vif))
 				return -EINVAL;
-			err = copy_from_user(&vif,optval,sizeof(vif));
-			if (err)
+			if (copy_from_user(&vif,optval,sizeof(vif)))
 				return -EFAULT; 
-			if(vif.vifc_vifi > MAXVIFS)
+			if(vif.vifc_vifi >= MAXVIFS)
 				return -ENFILE;
 			if(optname==MRT_ADD_VIF)
 			{
 				struct vif_device *v=&vif_table[vif.vifc_vifi];
 				struct device *dev;
+				struct in_device *in_dev;
 
 				/* Is vif busy ? */
 				if (vifc_map&(1<<vif.vifc_vifi))
@@ -759,18 +743,21 @@ int ip_mroute_setsockopt(struct sock *sk,int optname,char *optval,int optlen)
 					break;
 				case 0:	
 					dev=ip_dev_find(vif.vifc_lcl_addr.s_addr);
-					if (!dev || !dev->ip_ptr)
+					if (!dev)
 						return -EADDRNOTAVAIL;
-					if (((struct in_device*)dev->ip_ptr)->flags & IFF_IP_MFORWARD)
-						return -EADDRINUSE;
-					((struct in_device*)dev->ip_ptr)->flags |= IFF_IP_MFORWARD;
-					dev_set_allmulti(dev, +1);
-					ip_rt_multicast_event(dev->ip_ptr);
 					break;
 				default:
 					printk(KERN_DEBUG "ipmr_add_vif: flags %02x\n", vif.vifc_flags);
 					return -EINVAL;
 				}
+
+				if ((in_dev = dev->ip_ptr) == NULL)
+					return -EADDRNOTAVAIL;
+				if (in_dev->flags & IFF_IP_MFORWARD)
+					return -EADDRINUSE;
+				in_dev->flags |= IFF_IP_MFORWARD;
+				dev_set_allmulti(dev, +1);
+				ip_rt_multicast_event(in_dev);
 
 				/*
 				 *	Fill in the VIF structures
@@ -787,7 +774,7 @@ int ip_mroute_setsockopt(struct sock *sk,int optname,char *optval,int optlen)
 				v->pkt_in = 0;
 				v->pkt_out = 0;
 				v->link = dev->ifindex;
-				if (vif.vifc_flags&VIFF_TUNNEL)
+				if (vif.vifc_flags&(VIFF_TUNNEL|VIFF_REGISTER))
 					v->link = dev->iflink;
 				vifc_map|=(1<<vif.vifc_vifi);
 				if (vif.vifc_vifi+1 > maxvif)
@@ -810,8 +797,9 @@ int ip_mroute_setsockopt(struct sock *sk,int optname,char *optval,int optlen)
 		case MRT_DEL_MFC:
 			if(optlen!=sizeof(mfc))
 				return -EINVAL;
-			err = copy_from_user(&mfc,optval, sizeof(mfc));
-			return err ? -EFAULT : ipmr_mfc_modify(optname, &mfc);
+			if (copy_from_user(&mfc,optval, sizeof(mfc)))
+				return -EFAULT;
+			return ipmr_mfc_modify(optname, &mfc);
 		/*
 		 *	Control PIM assert.
 		 */
@@ -895,7 +883,6 @@ int ip_mroute_getsockopt(struct sock *sk,int optname,char *optval,int *optlen)
  
 int ipmr_ioctl(struct sock *sk, int cmd, unsigned long arg)
 {
-	int err;
 	struct sioc_sg_req sr;
 	struct sioc_vif_req vr;
 	struct vif_device *vif;
@@ -904,8 +891,7 @@ int ipmr_ioctl(struct sock *sk, int cmd, unsigned long arg)
 	switch(cmd)
 	{
 		case SIOCGETVIFCNT:
-			err = copy_from_user(&vr,(void *)arg,sizeof(vr));
-			if (err)
+			if (copy_from_user(&vr,(void *)arg,sizeof(vr)))
 				return -EFAULT; 
 			if(vr.vifi>=maxvif)
 				return -EINVAL;
@@ -916,16 +902,13 @@ int ipmr_ioctl(struct sock *sk, int cmd, unsigned long arg)
 				vr.ocount=vif->pkt_out;
 				vr.ibytes=vif->bytes_in;
 				vr.obytes=vif->bytes_out;
-				err = copy_to_user((void *)arg,&vr,sizeof(vr));
-				if (err)
-					err = -EFAULT;
-				return err;
+				if (copy_to_user((void *)arg,&vr,sizeof(vr)))
+					return -EFAULT;
 				return 0;
 			}
 			return -EADDRNOTAVAIL;
 		case SIOCGETSGCNT:
-			err = copy_from_user(&sr,(void *)arg,sizeof(sr));
-			if (err)
+			if (copy_from_user(&sr,(void *)arg,sizeof(sr)))
 				return -EFAULT; 
 			for (c = mfc_cache_array[MFC_HASH(sr.grp.s_addr, sr.src.s_addr)];
 			     c; c = c->next) {
@@ -934,10 +917,8 @@ int ipmr_ioctl(struct sock *sk, int cmd, unsigned long arg)
 					sr.pktcnt = c->mfc_pkt;
 					sr.bytecnt = c->mfc_bytes;
 					sr.wrong_if = c->mfc_wrong_if;
-					err = copy_to_user((void *)arg,&sr,sizeof(sr));
-					if (err)
-						err = -EFAULT;
-					return err;
+					if (copy_to_user((void *)arg,&sr,sizeof(sr)))
+						return -EFAULT;
 					return 0;
 				}
 			}
@@ -983,11 +964,9 @@ static int ipmr_device_event(struct notifier_block *this, unsigned long event, v
 		return NOTIFY_DONE;
 	v=&vif_table[0];
 	for(ct=0;ct<maxvif;ct++) {
-		if (!(v->flags&(VIFF_TUNNEL|VIFF_REGISTER))) {
-			if (vifc_map&(1<<ct) && v->dev==ptr)
-				vif_delete(ct);
-			v++;
-		}
+		if (vifc_map&(1<<ct) && v->dev==ptr)
+			vif_delete(ct);
+		v++;
 	}
 	return NOTIFY_DONE;
 }
@@ -1038,25 +1017,24 @@ static void ipmr_queue_xmit(struct sk_buff *skb, struct mfc_cache *c,
 	struct rtable *rt;
 	int    encap = 0;
 	struct sk_buff *skb2;
-	int    err;
 
 #ifdef CONFIG_IP_PIMSM
 	if (vif->flags & VIFF_REGISTER) {
 		vif->pkt_out++;
 		vif->bytes_out+=skb->len;
+		((struct net_device_stats*)vif->dev->priv)->tx_bytes += skb->len;
+		((struct net_device_stats*)vif->dev->priv)->tx_packets++;
 		ipmr_cache_report(skb, vifi, IGMPMSG_WHOLEPKT);
 		return;
 	}
 #endif
 
 	if (vif->flags&VIFF_TUNNEL) {
-		err = ip_route_output(&rt, vif->remote, vif->local, RT_TOS(iph->tos), vif->link);
-		if (err)
+		if (ip_route_output(&rt, vif->remote, vif->local, RT_TOS(iph->tos), vif->link))
 			return;
 		encap = sizeof(struct iphdr);
 	} else {
-		err = ip_route_output(&rt, iph->daddr, 0, RT_TOS(iph->tos), vif->link);
-		if (err)
+		if (ip_route_output(&rt, iph->daddr, 0, RT_TOS(iph->tos), vif->link))
 			return;
 	}
 
@@ -1100,8 +1078,8 @@ static void ipmr_queue_xmit(struct sk_buff *skb, struct mfc_cache *c,
 
 	if (vif->flags & VIFF_TUNNEL) {
 		ip_encap(skb2, vif->local, vif->remote);
-		((struct ipip_tunnel *)vif->dev->priv)->stat.tx_packets++;
-		((struct ipip_tunnel *)vif->dev->priv)->stat.tx_bytes+=skb2->len;
+		((struct ip_tunnel *)vif->dev->priv)->stat.tx_packets++;
+		((struct ip_tunnel *)vif->dev->priv)->stat.tx_bytes+=skb2->len;
 	}
 
 	IPCB(skb2)->flags |= IPSKB_FORWARDED;
@@ -1145,7 +1123,7 @@ int ip_mr_forward(struct sk_buff *skb, struct mfc_cache *cache, int local)
 	/*
 	 * Wrong interface: drop packet and (maybe) send PIM assert.
 	 */
-	if (vif >= maxvif || !(vifc_map&(1<<vif)) || vif_table[vif].dev != skb->dev) {
+	if (vif_table[vif].dev != skb->dev) {
 		int true_vifi;
 
 		if (((struct rtable*)skb->dst)->key.iif == 0) {
@@ -1166,13 +1144,13 @@ int ip_mr_forward(struct sk_buff *skb, struct mfc_cache *cache, int local)
 		cache->mfc_wrong_if++;
 		true_vifi = ipmr_find_vif(skb->dev);
 
-		if (vif < MAXVIFS && true_vifi < MAXVIFS && mroute_do_assert &&
+		if (true_vifi < MAXVIFS && mroute_do_assert &&
 		    /* pimsm uses asserts, when switching from RPT to SPT,
 		       so that we cannot check that packet arrived on an oif.
 		       It is bad, but otherwise we would need to move pretty
 		       large chunk of pimd to kernel. Ough... --ANK
 		     */
-		    (mroute_do_pim || cache->mfc_ttls[true_vifi]) &&
+		    (mroute_do_pim || cache->mfc_ttls[true_vifi] < 255) &&
 		    jiffies - cache->mfc_last_assert > MFC_ASSERT_THRESH) {
 			cache->mfc_last_assert = jiffies;
 			ipmr_cache_report(skb, true_vifi, IGMPMSG_WRONGVIF);
@@ -1186,17 +1164,12 @@ int ip_mr_forward(struct sk_buff *skb, struct mfc_cache *cache, int local)
 	/*
 	 *	Forward the frame
 	 */
-	ct = cache->mfc_maxvif-1;
-	while (ct>=cache->mfc_minvif) {
-		/*
-		 *	0 means don't do it. Silly idea, 255 as don't do it would be cleaner!
-		 */
-		if (skb->nh.iph->ttl > cache->mfc_ttls[ct] && cache->mfc_ttls[ct]>0) {
+	for (ct = cache->mfc_maxvif-1; ct >= cache->mfc_minvif; ct--) {
+		if (skb->nh.iph->ttl > cache->mfc_ttls[ct]) {
 			if (psend != -1)
 				ipmr_queue_xmit(skb, cache, psend, 0);
 			psend=ct;
 		}
-		ct--;
 	}
 	if (psend != -1)
 		ipmr_queue_xmit(skb, cache, psend, !local);
@@ -1318,7 +1291,8 @@ int pim_rcv_v1(struct sk_buff * skb, unsigned short len)
 	skb->pkt_type = PACKET_HOST;
 	dst_release(skb->dst);
 	skb->dst = NULL;
-
+	((struct net_device_stats*)reg_dev->priv)->rx_bytes += skb->len;
+	((struct net_device_stats*)reg_dev->priv)->rx_packets++;
 	netif_rx(skb);
 	return 0;
 }
@@ -1332,10 +1306,9 @@ int pim_rcv(struct sk_buff * skb, unsigned short len)
 
         if (len < sizeof(*pim) + sizeof(*encap) ||
 	    pim->type != ((PIM_VERSION<<4)|(PIM_REGISTER)) ||
-	    pim->addrlen != 4 ||
 	    (pim->flags&PIM_NULL_REGISTER) ||
 	    reg_dev == NULL ||
-	    ip_compute_csum((void *)pim, sizeof(*pim))) {
+	    ip_compute_csum((void *)pim, len)) {
 		kfree_skb(skb, FREE_READ);
                 return -EINVAL;
         }
@@ -1356,6 +1329,8 @@ int pim_rcv(struct sk_buff * skb, unsigned short len)
 	skb->ip_summed = 0;
 	skb->pkt_type = PACKET_HOST;
 	dst_release(skb->dst);
+	((struct net_device_stats*)reg_dev->priv)->rx_bytes += skb->len;
+	((struct net_device_stats*)reg_dev->priv)->rx_packets++;
 	skb->dst = NULL;
 	netif_rx(skb);
 	return 0;
@@ -1377,15 +1352,15 @@ ipmr_fill_mroute(struct sk_buff *skb, struct mfc_cache *c, struct rtmsg *rtm)
 		rtm->rtm_optlen += skb->tail - o;
 	}
 
-	for (ct = c->mfc_minvif; ct <= c->mfc_maxvif; ct++) {
-		if (c->mfc_ttls[ct]) {
+	for (ct = c->mfc_minvif; ct < c->mfc_maxvif; ct++) {
+		if (c->mfc_ttls[ct] < 255) {
 			if (skb_tailroom(skb) < RTA_ALIGN(RTA_ALIGN(sizeof(*nhp)) + 4))
 				goto rtattr_failure;
 			nhp = (struct rtnexthop*)skb_put(skb, RTA_ALIGN(sizeof(*nhp)));
 			nhp->rtnh_flags = 0;
 			nhp->rtnh_hops = c->mfc_ttls[ct];
 			nhp->rtnh_ifindex = vif_table[ct].dev->ifindex;
-			nhp->rtnh_len = skb->tail - (unsigned char*)nhp;
+			nhp->rtnh_len = sizeof(*nhp);
 			rtm->rtm_nhs++;
 		}
 	}
@@ -1457,7 +1432,7 @@ int ipmr_vif_info(char *buffer, char **start, off_t offset, int length, int dumm
 			continue;
 		if (vif->dev)
 			name = vif->dev->name;
-        	size = sprintf(buffer+len, "%2d %-10s %8ld %7ld  %8ld %7ld %05X %08lX %08lX\n",
+        	size = sprintf(buffer+len, "%2d %-10s %8ld %7ld  %8ld %7ld %05X %08X %08X\n",
         		ct, name, vif->bytes_in, vif->pkt_in, vif->bytes_out, vif->pkt_out,
         		vif->flags, vif->local, vif->remote);
 		len+=size;
@@ -1509,9 +1484,9 @@ int ipmr_mfc_info(char *buffer, char **start, off_t offset, int length, int dumm
 				(mfc->mfc_flags & MFC_QUEUED) ? mfc->mfc_unresolved.qlen : mfc->mfc_pkt,
 				mfc->mfc_bytes,
 				mfc->mfc_wrong_if);
-			for(n=mfc->mfc_minvif;n<=mfc->mfc_maxvif;n++)
+			for(n=mfc->mfc_minvif;n<mfc->mfc_maxvif;n++)
 			{
-				if(vifc_map&(1<<n) && mfc->mfc_ttls[n])
+				if(vifc_map&(1<<n) && mfc->mfc_ttls[n] < 255)
 					size += sprintf(buffer+len+size, " %2d:%-3d", n, mfc->mfc_ttls[n]);
 			}
 			size += sprintf(buffer+len+size, "\n");
@@ -1536,6 +1511,10 @@ done:
   	len-=(offset-begin);
   	if(len>length)
   		len=length;
+	if (len < 0) {
+		len = 0;
+		printk(KERN_CRIT "Yep, guys... our template for proc_*_read is crappy :-)\n");
+	}
   	return len;
 }
 

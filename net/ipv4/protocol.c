@@ -5,7 +5,7 @@
  *
  *		INET protocol dispatch tables.
  *
- * Version:	$Id: protocol.c,v 1.8 1997-10-10 22:41:19 davem Exp $
+ * Version:	$Id: protocol.c,v 1.9 1997-10-29 20:27:34 kuznet Exp $
  *
  * Authors:	Ross Biro, <bir7@leland.Stanford.Edu>
  *		Fred N. van Kempen, <waltje@uWalt.NL.Mugnet.ORG>
@@ -46,24 +46,6 @@
 #include <linux/igmp.h>
 
 #define IPPROTO_PREVIOUS NULL
-
-#ifdef CONFIG_NET_IPIP
-
-static struct inet_protocol ipip_protocol = 
-{
-	ipip_rcv,		/* IPIP handler          */
-	ipip_err,		/* TUNNEL error control    */
-	IPPROTO_PREVIOUS,	/* next                 */
-	IPPROTO_IPIP,		/* protocol ID          */
-	0,			/* copy                 */
-	NULL,			/* data                 */
-	"IPIP"			/* name                 */
-};
-
-#undef  IPPROTO_PREVIOUS
-#define IPPROTO_PREVIOUS &ipip_protocol
-
-#endif
 
 #ifdef CONFIG_IP_MULTICAST
 

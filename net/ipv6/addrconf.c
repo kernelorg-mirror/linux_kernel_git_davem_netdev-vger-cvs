@@ -5,7 +5,7 @@
  *	Authors:
  *	Pedro Roque		<roque@di.fc.ul.pt>	
  *
- *	$Id: addrconf.c,v 1.25 1997-10-12 17:01:51 kuznet Exp $
+ *	$Id: addrconf.c,v 1.26 1997-10-29 20:27:44 kuznet Exp $
  *
  *	This program is free software; you can redistribute it and/or
  *      modify it under the terms of the GNU General Public License
@@ -43,7 +43,8 @@
 #include <net/ndisc.h>
 #include <net/ip6_route.h>
 #include <net/addrconf.h>
-#include <net/sit.h>
+#include <net/ip.h>
+#include <linux/if_tunnel.h>
 
 #include <asm/uaccess.h>
 
@@ -364,7 +365,7 @@ struct inet6_ifaddr * ipv6_get_saddr(struct dst_entry *dst,
 	}
 
 out:
-	if (ifp == NULL && match)
+	if (ifp == NULL)
 		ifp = match;
 	atomic_dec(&addr_list_lock);
 	return ifp;
@@ -715,17 +716,32 @@ int addrconf_set_dstaddr(void *arg)
 	}
 
 	if (dev->type == ARPHRD_SIT) {
-		struct device *dev;
-		
+		struct ifreq ifr;
+		unsigned long	oldfs;
+		struct ip_tunnel_parm p;
+
 		if (!(ipv6_addr_type(&ireq.ifr6_addr) & IPV6_ADDR_COMPATv4))
 			return -EADDRNOTAVAIL;
-		
-		dev = sit_add_tunnel(ireq.ifr6_addr.s6_addr32[3]);
 
-		if (dev == NULL)
-			err = -ENODEV;
-		else
-			err = 0;
+		memset(&p, 0, sizeof(p));
+		p.iph.daddr = ireq.ifr6_addr.s6_addr32[3];
+		p.iph.saddr = 0;
+		p.iph.version = 4;
+		p.iph.ihl = 5;
+		p.iph.protocol = IPPROTO_IPV6;
+		p.iph.ttl = 64;
+		ifr.ifr_ifru.ifru_data = (void*)&p;
+
+		oldfs = get_fs(); set_fs(KERNEL_DS);
+		err = dev->do_ioctl(dev, &ifr, SIOCADDTUNNEL);
+		set_fs(oldfs);
+
+		if (err == 0) {
+			err = -ENOBUFS;
+			if ((dev = dev_get(p.name)) == NULL)
+				goto err_exit;
+			err = dev_open(dev);
+		}
 	}
 
 err_exit:

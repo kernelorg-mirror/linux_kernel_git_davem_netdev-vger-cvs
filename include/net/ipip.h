@@ -3,18 +3,31 @@
 
 #include <linux/if_tunnel.h>
 
-extern void ipip_err(struct sk_buff *skb, unsigned char*, int);
-extern int ipip_rcv(struct sk_buff *skb, unsigned short len);
+/* Keep error state on tunnel for 30 sec */
+#define IPTUNNEL_ERR_TIMEO	(30*HZ)
 
-struct ipip_tunnel
+struct ip_tunnel
 {
-	struct device		*next;
-	struct device		*next_active;
-	struct ipip_parms	parms;
+	struct ip_tunnel	*next;
+	struct device		*dev;
 	struct net_device_stats	stat;
-	char 			name[0];
+
+	int			recursion;	/* Depth of hard_start_xmit recursion */
+	int			err_count;	/* Number of arrived ICMP errors */
+	unsigned long		err_time;	/* Time when the last ICMP error arrived */
+
+	/* These four fields used only by GRE */
+	__u32			i_seqno;	/* The last seen seqno	*/
+	__u32			o_seqno;	/* The last output seqno */
+	int			hlen;		/* Precalculated GRE header length */
+	int			mlink;
+
+	struct ip_tunnel_parm	parms;
 };
 
-extern int ipip_tunnel_init(struct device *dev);
+extern int	ipip_init(void);
+extern int	ipgre_init(void);
+extern int	sit_init(void);
+extern void	sit_cleanup(void);
 
 #endif
