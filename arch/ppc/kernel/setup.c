@@ -1,5 +1,5 @@
 /*
- * $Id: setup.c,v 1.44 1997/11/15 03:50:04 cort Exp $
+ * $Id: setup.c,v 1.45 1997/11/24 18:20:00 cort Exp $
  * Common prep/pmac/chrp boot and setup code.
  */
 
@@ -165,12 +165,12 @@ int get_cpuinfo(char *buffer)
 #ifdef __SMP__
 	extern unsigned long cpu_present_map;	
 	extern struct cpuinfo_PPC cpu_data[NR_CPUS];
-#define GET_PVR (cpu_data[i].pvr)
-#define CD(x) (cpu_data[i].(x))	
+#define GET_PVR ((long int)(cpu_data[i].pvr))
+#define CD(x) (cpu_data[i].x)
 #else
 #define cpu_present_map 1L
 #define smp_num_cpus 1
-#define GET_PVR (_get_PVR())
+#define GET_PVR ((long int)_get_PVR())
 #define CD(x) (x)
 #endif	
 
@@ -208,11 +208,15 @@ int get_cpuinfo(char *buffer)
 			len += sprintf(len+buffer, "604ev5 (MachV)\n");
 			break;
 		default:
-			len += sprintf(len+buffer, "unknown (%d)\n",
+			len += sprintf(len+buffer, "unknown (%lu)\n",
 				       GET_PVR>>16);
 			break;
 		}
 
+		/*
+		 * Assume here that all clock rates are the same in a
+		 * smp system.  -- Cort
+		 */
 		if ( have_of )
 		{
 			struct device_node *cpu_node;
@@ -225,6 +229,7 @@ int get_cpuinfo(char *buffer)
 			len += sprintf(len+buffer, "clock\t\t: %dMHz\n",
 				       *fp / 1000000);
 		}
+		
 		/* PREP's without residual data for some reason will give
 		   incorrect values here */
 		if ( is_prep )
@@ -239,17 +244,17 @@ int get_cpuinfo(char *buffer)
 				len += sprintf(len+buffer, "???\n");
 		}				
 		
-		len += sprintf(len+buffer, "revision\t: %d.%d\n",
+		len += sprintf(len+buffer, "revision\t: %ld.%ld\n",
 			       (GET_PVR & 0xff00) >> 8, GET_PVR & 0xff);
 
 		len += sprintf(buffer+len, "bogomips\t: %lu.%02lu\n",
-			       (CD(loops_per_sec)+2500)/500000,
+			       (cpu_data[0].loops_per_sec+2500)/500000,
 			       (CD(loops_per_sec)+2500)/5000 % 100);
 		bogosum += CD(loops_per_sec);
 	}
 
 #ifdef __SMP__
-	len += sprintf(buffer+len,"total bogomips\t: %lu.%02lu\n"
+	len += sprintf(buffer+len,"total bogomips\t: %lu.%02lu\n",
 	       (bogosum+2500)/500000,
 	       (bogosum+2500)/5000 % 100);
 #endif /* __SMP__ */
@@ -295,6 +300,8 @@ identify_machine(unsigned long r3, unsigned long r4, unsigned long r5,
 	extern unsigned long initrd_start, initrd_end;
 	extern setup_pci_ptrs(void);
 	unsigned long boot_sdr1;
+	ihandle prom_root;
+	unsigned char type[16], model[16];
 
 	asm("mfspr %0,25\n\t" :"=r" (boot_sdr1));
 
@@ -305,12 +312,12 @@ identify_machine(unsigned long r3, unsigned long r4, unsigned long r5,
 	 */
 	if ( !boot_sdr1 )
 	{
-		/* we know for certain we're prep if no of */
-		printk("PReP: No openfirmware\n");
+		/* we know for certain we're prep if no OF */
 		have_of = 0;
 		/* make a copy of residual data */
 		if ( r3 )
-			memcpy((void *)&res,(void *)(r3+KERNELBASE),sizeof(RESIDUAL));
+			memcpy((void *)&res,(void *)(r3+KERNELBASE),
+			       sizeof(RESIDUAL));
 #ifndef CONFIG_MACH_SPECIFIC
 		_machine = _MACH_prep;
 #endif /* CONFIG_MACH_SPECIFIC */
@@ -318,33 +325,44 @@ identify_machine(unsigned long r3, unsigned long r4, unsigned long r5,
 	else
 	{
 		/*
-		 * should init prom here, then ask the openfirmware
-		 * what machine we are (prep/chrp/pmac). -- Cort
+		 * init prom here, then ask the openfirmware
+		 * what machine we are (prep/chrp/pmac).  We don't use
+		 * OF on prep just yet.  -- Cort
 		 */
-#ifndef CONFIG_PREP		/* don't use of on prep yet */
+#ifndef CONFIG_PREP		/* don't use OF on prep yet */
 		have_of = 1;
 		prom_init( (char *)r3, (int)r4, (void(*)(void *))r5);
 #endif /* CONFIG_PREP */
-		
+
 #ifndef CONFIG_MACH_SPECIFIC
+#if 0
+		prom_root = call_prom("finddevice", 1, 1, "/");		
+		call_prom("getprop", 4, 1, prom_root, "device_type", &type,
+			  (void *) sizeof(type));
+		call_prom("getprop", 4, 1, prom_root, "model", &type,
+			  (void *) sizeof(model));
+		if ( !strncmp("chrp", type,4) )
+		{
+			_machine = _MACH_chrp;
+		}
+		else 
+		{
+		        /*if ( !strncmp("Power Macintosh", type,15) )*/
+			_machine = _MACH_Pmac;
+                }
+#else
+
 #ifdef CONFIG_CHRP		
 		_machine = _MACH_chrp;
 #endif /* CONFIG_CHRP */
-#endif /* CONFIG_MACH_SPECIFIC */
-		
-#ifndef CONFIG_MACH_SPECIFIC
 #ifdef CONFIG_PMAC		
 		_machine = _MACH_Pmac;
 #endif /* CONFIG_PMAC */
-#endif /* CONFIG_MACH_SPECIFIC */
-
 #ifdef CONFIG_PREP
-		printk("PReP: openfirmware detected\n");
-#ifndef CONFIG_MACH_SPECIFIC
 		_machine = _MACH_Prep;
-#endif /* CONFIG_MACH_SPECIFIC */
 #endif /* CONFIG_PREP */
-		
+#endif /* #if */		
+#endif /* CONFIG_MACH_SPECIFIC */
 	}
 
 	/* so that pmac/chrp can use pci to find its console -- Cort */
