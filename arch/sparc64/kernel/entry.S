@@ -1,4 +1,4 @@
-/* $Id: entry.S,v 1.66 1997-09-07 00:13:20 davem Exp $
+/* $Id: entry.S,v 1.67 1997-09-07 02:56:35 davem Exp $
  * arch/sparc64/kernel/entry.S:  Sparc64 trap low-level entry points.
  *
  * Copyright (C) 1995,1997 David S. Miller (davem@caip.rutgers.edu)
@@ -340,6 +340,7 @@ setcc:
 #ifdef CONFIG_BLK_DEV_FD
 	.globl		floppy_hardint
 floppy_hardint:
+	wr		%g0, (1 << 11), %clear_softint
 	sethi		%hi(doing_pdma), %g1
 	ld		[%g1 + %lo(doing_pdma)], %g2
 	brz,pn		%g2, floppy_dosoftint
@@ -406,7 +407,7 @@ floppy_fifo_emptied:
 	ldx		[%g1 + (11 << 3)], %g3		! irqaction[floppy_irq]
 	ldx		[%g3 + 0x10], %g4		! action->mask == ino_bucket ptr
 	ldx		[%g4 + 0x18], %g4		! bucket->iclr
-	st		%g0, [%g4]			! SYSIO_ICLR_IDLE
+	stw		%g0, [%g4]			! SYSIO_ICLR_IDLE
 	membar		#Sync				! probably not needed...
 	retry
 
