@@ -1447,7 +1447,7 @@ static int find_vga(void)
 	if (vidmem)
 	{
 		vidadr=vidmem<<20;
-		printk(KERN_INFO "bttv: Video memory override: 0x%08x\n", vidadr);
+		printk(KERN_INFO "bttv: Video memory override: 0x%08lx\n", vidadr);
 		found=1;
 	}
 	for (i=0; i<BTTV_MAX; i++)
@@ -1472,14 +1472,14 @@ static void handle_chipset(void)
 		printk(KERN_WARNING "BT848 and SIS 85C496 chipset don't always work together.\n");
 	}			
 
-	if (dev = pci_find_device(PCI_VENDOR_ID_INTEL, PCI_DEVICE_ID_INTEL_82441, NULL))
+	if ((dev = pci_find_device(PCI_VENDOR_ID_INTEL, PCI_DEVICE_ID_INTEL_82441, NULL))!=NULL)
 	{
 		pci_read_config_byte(dev, 0x53, &b);
 		DEBUG(printk(KERN_INFO "bttv: Host bridge: 82441FX Natoma, "));
 		DEBUG(printk("bufcon=0x%02x\n",b));
 	}
 
-	if (dev = pci_find_device(PCI_VENDOR_ID_INTEL, PCI_DEVICE_ID_INTEL_82437, NULL))
+	if ((dev = pci_find_device(PCI_VENDOR_ID_INTEL, PCI_DEVICE_ID_INTEL_82437, NULL))!=NULL)
 	{
 		printk(KERN_INFO "bttv: Host bridge 82437FX Triton PIIX\n");
 		pci_read_config_byte(dev, TRITON_PCON, &b);
@@ -1852,7 +1852,7 @@ static int find_bt848(void)
 		return 0;
 	}
 
-	while (dev = pci_find_device(PCI_VENDOR_ID_BROOKTREE, PCI_DEVICE_ID_BT848, dev))
+	while ((dev = pci_find_device(PCI_VENDOR_ID_BROOKTREE, PCI_DEVICE_ID_BT848, dev))!=NULL)
 	{
 		btv=&bttvs[bttv_num];
 		btv->bus=dev->bus->number;
