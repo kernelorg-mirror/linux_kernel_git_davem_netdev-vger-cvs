@@ -1,4 +1,4 @@
-/*  $Id: process.c,v 1.129 1999-01-14 05:02:01 davem Exp $
+/*  $Id: process.c,v 1.130 1999-01-17 00:19:34 davem Exp $
  *  linux/arch/sparc/kernel/process.c
  *
  *  Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -116,6 +116,7 @@ int cpu_idle(void *unused)
 			schedule();
 			check_pgt_cache();
 		}
+		barrier(); /* or else gcc optimizes... */
 	}
 }
 
