@@ -1164,6 +1164,9 @@ asmlinkage int sys_sendmsg(int fd, struct msghdr *msg, unsigned flags)
 				err = -ENOBUFS;
 				goto failed2;
 			}
+		} else {
+			err = -EINVAL;
+			goto failed2;
 		}
 		if (copy_from_user(ctl_buf, msg_sys.msg_control, 
 					    msg_sys.msg_controllen)) {
