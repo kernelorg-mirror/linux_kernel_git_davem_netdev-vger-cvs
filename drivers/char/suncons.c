@@ -916,7 +916,7 @@ cg6_mmap (struct inode *inode, struct file *file, struct vm_area_struct *vma, lo
 		case CG6_RAM:
 			map_size = size-page;
 			map_offset = get_phys ((uint) con_fb_base);
-			if (map_size > fb->type.fb_size)
+			if (map_size < fb->type.fb_size)
 				map_size = fb->type.fb_size;
 			break;
 		default:
