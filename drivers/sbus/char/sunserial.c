@@ -1,4 +1,4 @@
-/* $Id: sunserial.c,v 1.29 1997-04-02 08:16:59 ecd Exp $
+/* $Id: sunserial.c,v 1.30 1997-04-02 21:15:47 ecd Exp $
  * serial.c: Serial port driver for the Sparc.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -206,9 +206,20 @@ static inline void load_zsregs(struct sun_serial *info, unsigned char *regs)
 {
 	unsigned long flags;
 	struct sun_zschannel *channel = info->zs_channel;
+	unsigned char stat;
+	int i;
 
+	for (i = 0; i < 1000; i++) {
+		stat = read_zsreg(channel, R1);
+		if (stat & ALL_SNT)
+			break;
+		udelay(100);
+	}
+	write_zsreg(channel, R3, 0);
+	ZS_CLEARSTAT(channel);
 	ZS_CLEARERR(channel);
 	ZS_CLEARFIFO(channel);
+
 	/* Load 'em up */
 	save_flags(flags); cli();
 	if (info->channelA)
@@ -231,7 +242,7 @@ static inline void load_zsregs(struct sun_serial *info, unsigned char *regs)
 	write_zsreg(channel, R5, regs[R5]);
 	write_zsreg(channel, R15, regs[R15]);
 	write_zsreg(channel, R0, RES_EXT_INT);
-	write_zsreg(channel, R0, RES_EXT_INT);
+	write_zsreg(channel, R0, ERR_RES);
 	write_zsreg(channel, R1, regs[R1]);
 	write_zsreg(channel, R9, regs[R9]);
 	restore_flags(flags);
@@ -1765,7 +1776,7 @@ int rs_open(struct tty_struct *tty, struct file * filp)
 
 static void show_serial_version(void)
 {
-	char *revision = "$Revision: 1.29 $";
+	char *revision = "$Revision: 1.30 $";
 	char *version, *p;
 
 	version = strchr(revision, ' ');

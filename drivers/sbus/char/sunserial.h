@@ -1,4 +1,4 @@
-/* $Id: sunserial.h,v 1.6 1997-04-02 08:17:02 ecd Exp $
+/* $Id: sunserial.h,v 1.7 1997-04-02 21:15:49 ecd Exp $
  * serial.h: Definitions for the Sparc Zilog serial driver.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -423,6 +423,9 @@ struct sun_serial {
 
 /* Misc macros */
 #define ZS_CLEARERR(channel)    do { channel->control = ERR_RES; \
+				     udelay(5); } while(0)
+
+#define ZS_CLEARSTAT(channel)   do { channel->control = RES_EXT_INT; \
 				     udelay(5); } while(0)
 
 #define ZS_CLEARFIFO(channel)   do { volatile unsigned char garbage; \
