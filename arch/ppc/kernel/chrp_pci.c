@@ -230,9 +230,19 @@ chrp_pcibios_fixup(void))
 	{
 		if ( dev->irq )
 			dev->irq = openpic_to_irq( dev->irq );
-		/* adjust the io_port -- Cort */
-		if ( dev->bus->number > 0 )
+		/* adjust the io_port for the NCR cards for busses other than 0 -- Cort */
+		if ( (dev->bus->number > 0) && (dev->vendor == PCI_VENDOR_ID_NCR) )
 			dev->base_address[0] += (dev->bus->number*0x08000000);
+		/* fix the addrs for the Matrox (the drivers expect them to be
+		 * absolute not isa_mem_base relative -- Cort
+		 */
+		if ( dev->vendor == PCI_VENDOR_ID_MATROX )
+		{
+			if ( dev->base_address[0] < isa_mem_base )
+				dev->base_address[0] += isa_mem_base;
+			if ( dev->base_address[1] < isa_mem_base )
+				dev->base_address[1] += isa_mem_base;
+		}
 	}
 }
 

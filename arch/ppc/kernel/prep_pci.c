@@ -1,5 +1,5 @@
 /*
- * $Id: prep_pci.c,v 1.25 1999/03/03 15:09:45 cort Exp $
+ * $Id: prep_pci.c,v 1.26 1999/03/18 04:16:20 cort Exp $
  * PReP pci functions.
  * Originally by Gary Thomas
  * rewritten and updated by Cort Dougan (cort@cs.nmt.edu)
@@ -949,6 +949,16 @@ prep_pcibios_fixup(void))
                                                dev->base_address[i] );
                                 }
                         }
+			/* fix the addrs for the Matrox (the drivers expect them to be
+			 * absolute not isa_mem_base relative -- Cort
+			 */
+			if ( dev->vendor == PCI_VENDOR_ID_MATROX )
+			{
+				if ( dev->base_address[0] < isa_mem_base )
+					dev->base_address[0] += isa_mem_base;
+				if ( dev->base_address[1] < isa_mem_base )
+					dev->base_address[1] += isa_mem_base;
+			}
 #if 0
                         /*
                          * If we have residual data and if it knows about this
