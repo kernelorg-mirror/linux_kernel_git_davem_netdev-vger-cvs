@@ -1,4 +1,4 @@
-/* $Id: bwtwo.c,v 1.20 1998-03-10 20:18:22 jj Exp $
+/* $Id: bwtwo.c,v 1.21 1998-04-24 12:29:53 davem Exp $
  * bwtwo.c: bwtwo console driver
  *
  * Copyright (C) 1996 Miguel de Icaza (miguel@nuclecu.unam.mx)
@@ -6,6 +6,7 @@
  * Copyright (C) 1998 Pavel Machek    (pavel@ucw.cz)
  */
 
+#include <linux/config.h>
 #include <linux/kd.h>
 #include <linux/tty.h>
 #include <linux/malloc.h>

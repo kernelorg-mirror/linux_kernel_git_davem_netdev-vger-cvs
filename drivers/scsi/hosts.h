@@ -20,11 +20,11 @@
 #define _HOSTS_H
 
 /*
-    $Header: /vger/u4/cvs/linux/drivers/scsi/hosts.h,v 1.11 1998/04/12 06:23:32 davem Exp $
+    $Header: /vger/u4/cvs/linux/drivers/scsi/hosts.h,v 1.12 1998/04/23 08:24:16 davem Exp $
 */
 
-#include <linux/proc_fs.h>
 #include <linux/config.h>
+#include <linux/proc_fs.h>
 
 /* It is senseless to set SG_ALL any higher than this - the performance
  *  does not get any better, and it wastes memory

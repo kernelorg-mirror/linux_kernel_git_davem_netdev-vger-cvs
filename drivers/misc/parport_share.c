@@ -1,4 +1,4 @@
-/* $Id: parport_share.c,v 1.19 1998/03/27 07:00:36 davem Exp $
+/* $Id: parport_share.c,v 1.20 1998/04/23 08:22:19 davem Exp $
  * Parallel-port resource manager code.
  * 
  * Authors: David Campbell <campbell@tirian.che.curtin.edu.au>
@@ -34,7 +34,7 @@
 
 #undef PARPORT_PARANOID
 
-#define PARPORT_DEFAULT_TIMESLICE	(HZ/10)
+#define PARPORT_DEFAULT_TIMESLICE	(HZ/5)
 
 static struct parport *portlist = NULL, *portlist_tail = NULL;
 static int portcount = 0;

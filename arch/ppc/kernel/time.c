@@ -1,5 +1,5 @@
 /*
- * $Id: time.c,v 1.30 1998/04/23 02:07:53 cort Exp $
+ * $Id: time.c,v 1.31 1998/04/24 03:25:47 cort Exp $
  * Common time routines among all ppc machines.
  *
  * Written by Cort Dougan (cort@cs.nmt.edu) to merge
@@ -19,6 +19,7 @@
  * creating a software PLL, I have set HZ to 128.  -- Dan
  */
 
+#include <linux/config.h>
 #include <linux/errno.h>
 #include <linux/sched.h>
 #include <linux/kernel.h>

@@ -1,5 +1,5 @@
 /*
- * $Id: idle.c,v 1.32 1998/03/26 22:19:05 cort Exp $
+ * $Id: idle.c,v 1.35 1998/04/07 20:24:23 cort Exp $
  *
  * Idle daemon for PowerPC.  Idle daemon will handle any action
  * that needs to be taken when the system becomes idle.
@@ -13,6 +13,7 @@
  */
 #define __KERNEL_SYSCALLS__
 
+#include <linux/config.h>
 #include <linux/errno.h>
 #include <linux/sched.h>
 #include <linux/kernel.h>
