@@ -159,24 +159,24 @@ start:
 C_LABEL(trapbase):
 /* We get control passed to us here at t_zero. */
 t_zero:	b gokernel; nop; nop; nop;
-t_tflt:	TRAP_ENTRY(0x1, sparc_text_fault)   /* Inst. Access Exception        */
+t_tflt:	TRAP_ENTRY(0x1, sparc_fault)        /* Inst. Access Exception        */
 t_bins:	TRAP_ENTRY(0x2, bad_instruction)    /* Illegal Instruction           */
-t_pins:	TRAP_ENTRY(0x3, bad_instruction)    /* Privileged Instruction        */
+t_pins:	TRAP_ENTRY(0x3, priv_instruction)   /* Privileged Instruction        */
 t_fpd:	TRAP_ENTRY(0x4, fpd_trap_handler)   /* Floating Point Disabled       */
-t_wovf:	TRAP_ENTRY(0x5, spill_window_entry) /* Window Overflow               */
-t_wunf:	TRAP_ENTRY(0x6, fill_window_entry)  /* Window Underflow              */
+t_wovf:	WINDOW_SPILL                        /* Window Overflow               */
+t_wunf:	WINDOW_FILL                         /* Window Underflow              */
 t_mna:	TRAP_ENTRY(0x7, mna_handler)        /* Memory Address Not Aligned    */
 t_fpe:	TRAP_ENTRY(0x8, fpe_trap_handler)   /* Floating Point Exception      */
-t_dflt:	TRAP_ENTRY(0x9, sparc_data_fault)   /* Data Miss Exception           */
+t_dflt:	TRAP_ENTRY(0x9, sparc_fault)        /* Data Miss Exception           */
 t_tio:	TRAP_ENTRY(0xa, do_tag_overflow)    /* Tagged Instruction Ovrflw     */
 t_wpt:	TRAP_ENTRY(0xb, do_watchpoint)      /* Watchpoint Detected           */
 t_badc:	BAD_TRAP(0xc) BAD_TRAP(0xd) BAD_TRAP(0xe) BAD_TRAP(0xf) BAD_TRAP(0x10)
-t_irq1:	TRAP_ENTRY_SOFTINT(1, 0x02)         /* IRQ Software/SBUS Level 1     */
+t_irq1:	TRAP_ENTRY_SOFTINT(1)               /* IRQ Software/SBUS Level 1     */
 t_irq2:	TRAP_ENTRY_INTERRUPT(2)             /* IRQ SBUS Level 2              */
 t_irq3:	TRAP_ENTRY_INTERRUPT(3)             /* IRQ SCSI/DMA/SBUS Level 3     */
-t_irq4:	TRAP_ENTRY_SOFTINT(4, 0x04)         /* IRQ Software Level 4          */
+t_irq4:	TRAP_ENTRY_SOFTINT(4)               /* IRQ Software Level 4          */
 t_irq5:	TRAP_ENTRY_INTERRUPT(5)             /* IRQ SBUS/Ethernet Level 5     */
-t_irq6:	TRAP_ENTRY_SOFTINT(6, 0x08)         /* IRQ Software Level 6          */
+t_irq6:	TRAP_ENTRY_SOFTINT(6)               /* IRQ Software Level 6          */
 t_irq7:	TRAP_ENTRY_INTERRUPT(7)             /* IRQ Video/SBUS Level 5        */
 t_irq8:	TRAP_ENTRY_INTERRUPT(8)             /* IRQ SBUS Level 6              */
 t_irq9:	TRAP_ENTRY_INTERRUPT(9)             /* IRQ SBUS Level 7              */
@@ -187,20 +187,20 @@ t_irq13:TRAP_ENTRY_INTERRUPT(13)            /* IRQ Audio Intr.               */
 t_irq14:TRAP_ENTRY_INTERRUPT(14)            /* IRQ Timer #2                  */
 t_nmi:	NMI_TRAP                            /* Level 15 (NMI)                */
 t_racc:	TRAP_ENTRY(0x20, do_reg_access)     /* General Register Access Error */
-t_iacce:TRAP_ENTRY(0x21, C_LABEL(srmmu_text_fault)) /* Instr Access Error    */
+t_iacce:TRAP_ENTRY(0x21, sparc_fault)       /* Instr Access Error    */
 t_bad22:BAD_TRAP(0x22) BAD_TRAP(0x23)
 t_cpdis:TRAP_ENTRY(0x24, do_cp_disabled)    /* Co-Processor Disabled         */
 t_uflsh:TRAP_ENTRY(0x25, do_bad_flush)      /* Unimplemented FLUSH inst.     */
 t_bad26:BAD_TRAP(0x26) BAD_TRAP(0x27)
 t_cpexc:TRAP_ENTRY(0x28, do_cp_exception)   /* Co-Processor Exception        */
-t_dacce:TRAP_ENTRY(0x29, C_LABEL(srmmu_data_fault)) /* Data Access Error     */
+t_dacce:TRAP_ENTRY(0x29, sparc_fault)       /* Data Access Error     */
 t_hwdz:	TRAP_ENTRY(0x2a, do_hw_divzero)     /* Division by zero, you lose... */
-t_dserr:TRAP_ENTRY(0x2b, C_LABEL(srmmu_data_fault)) /* Data Store Error      */
-t_daccm:TRAP_ENTRY(0x2c, C_LABEL(srmmu_data_fault)) /* Data Access MMU-Miss  */
+t_dserr:TRAP_ENTRY(0x2b, sparc_fault)       /* Data Store Error      */
+t_daccm:TRAP_ENTRY(0x2c, sparc_fault)       /* Data Access MMU-Miss  */
 t_bad2d:BAD_TRAP(0x2d) BAD_TRAP(0x2e) BAD_TRAP(0x2f) BAD_TRAP(0x30) BAD_TRAP(0x31)
 t_bad32:BAD_TRAP(0x32) BAD_TRAP(0x33) BAD_TRAP(0x34) BAD_TRAP(0x35) BAD_TRAP(0x36)
 t_bad37:BAD_TRAP(0x37) BAD_TRAP(0x38) BAD_TRAP(0x39) BAD_TRAP(0x3a) BAD_TRAP(0x3b)
-t_iaccm:TRAP_ENTRY(0x3c, C_LABEL(srmmu_text_fault)) /* Instr Access MMU-Miss */
+t_iaccm:TRAP_ENTRY(0x3c, sparc_fault)       /* Instr Access MMU-Miss */
 t_bad3d:BAD_TRAP(0x3d) BAD_TRAP(0x3e) BAD_TRAP(0x3f) BAD_TRAP(0x40) BAD_TRAP(0x41)
 t_bad42:BAD_TRAP(0x42) BAD_TRAP(0x43) BAD_TRAP(0x44) BAD_TRAP(0x45) BAD_TRAP(0x46)
 t_bad47:BAD_TRAP(0x47) BAD_TRAP(0x48) BAD_TRAP(0x49) BAD_TRAP(0x4a) BAD_TRAP(0x4b)
@@ -218,7 +218,7 @@ t_bad7e:BAD_TRAP(0x7e) BAD_TRAP(0x7f)
 t_sunos:SUNOS_SYSCALL_TRAP                  /* SunOS System Call             */
 t_sbkpt:BAD_TRAP(0x81)                      /* Software Breakpoint/KGDB      */
 t_divz:	BAD_TRAP(0x82)                      /* Divide by zero trap           */
-t_flwin:BAD_TRAP(0x83)                      /* Flush Windows Trap            */
+t_flwin:TRAP_ENTRY(0x83, do_flush_windows)  /* Flush Windows Trap            */
 t_clwin:BAD_TRAP(0x84)                      /* Clean Windows Trap            */
 t_rchk:	BAD_TRAP(0x85)                      /* Range Check                   */
 t_funal:BAD_TRAP(0x86)                      /* Fix Unaligned Access Trap     */
@@ -245,10 +245,13 @@ t_badca:BAD_TRAP(0xca) BAD_TRAP(0xcb) BAD_TRAP(0xcc) BAD_TRAP(0xcd) BAD_TRAP(0xc
 t_badcf:BAD_TRAP(0xcf) BAD_TRAP(0xd0) BAD_TRAP(0xd1) BAD_TRAP(0xd2) BAD_TRAP(0xd3)
 t_badd4:BAD_TRAP(0xd4) BAD_TRAP(0xd5) BAD_TRAP(0xd6) BAD_TRAP(0xd7) BAD_TRAP(0xd8)
 t_badd9:BAD_TRAP(0xd9) BAD_TRAP(0xda) BAD_TRAP(0xdb) BAD_TRAP(0xdc) BAD_TRAP(0xdd)
-t_badde:BAD_TRAP(0xde) BAD_TRAP(0xdf) BAD_TRAP(0xf0) BAD_TRAP(0xf1) BAD_TRAP(0xf2)
-t_badf3:BAD_TRAP(0xf3) BAD_TRAP(0xf4) BAD_TRAP(0xf5) BAD_TRAP(0xf6) BAD_TRAP(0xf7)
-t_badf8:BAD_TRAP(0xf8) BAD_TRAP(0xf9) BAD_TRAP(0xfa) BAD_TRAP(0xfb) BAD_TRAP(0xfc)
-t_badfd:BAD_TRAP(0xfd)
+t_badde:BAD_TRAP(0xde) BAD_TRAP(0xdf) BAD_TRAP(0xe0) BAD_TRAP(0xe1) BAD_TRAP(0xe2)
+t_bade3:BAD_TRAP(0xe3) BAD_TRAP(0xe4) BAD_TRAP(0xe5) BAD_TRAP(0xe6) BAD_TRAP(0xe7)
+t_bade8:BAD_TRAP(0xe8) BAD_TRAP(0xe9) BAD_TRAP(0xea) BAD_TRAP(0xeb) BAD_TRAP(0xec)
+t_baded:BAD_TRAP(0xed) BAD_TRAP(0xee) BAD_TRAP(0xef) BAD_TRAP(0xf0) BAD_TRAP(0xf1)
+t_badf2:BAD_TRAP(0xf2) BAD_TRAP(0xf3) BAD_TRAP(0xf4) BAD_TRAP(0xf5) BAD_TRAP(0xf6)
+t_badf7:BAD_TRAP(0xf7) BAD_TRAP(0xf8) BAD_TRAP(0xf9) BAD_TRAP(0xfa) BAD_TRAP(0xfb)
+t_badfc:BAD_TRAP(0xfc) BAD_TRAP(0xfd)
 dbtrap:	BAD_TRAP(0xfe)                      /* Debugger/PROM breakpoint #1   */
 dbtrap2:BAD_TRAP(0xff)                      /* Debugger/PROM breakpoint #2   */	
 
@@ -259,8 +262,6 @@ C_LABEL(end_traptable):
 
 /* This was the only reasonable way I could think of to properly align
  * these page-table data structures.
- *
- * XXX swapper_pg_dir is going to have to be 'per-CPU' for SMP support
  */
 
 	.globl C_LABEL(auxio_reg_addr)
@@ -272,11 +273,13 @@ C_LABEL(clock_reg_addr):	.skip	(PAGE_SIZE*5)
 	.globl C_LABEL(int_reg_addr)
 C_LABEL(int_reg_addr):		.skip	(PAGE_SIZE*5)
 
+	.globl C_LABEL(bootup_stack)
 	.globl C_LABEL(pg0)
 	.globl C_LABEL(empty_bad_page)
 	.globl C_LABEL(empty_bad_page_table)
 	.globl C_LABEL(empty_zero_page)
 	.globl C_LABEL(swapper_pg_dir)
+C_LABEL(bootup_stack):			.skip 0x1000
 C_LABEL(swapper_pg_dir):		.skip 0x1000
 C_LABEL(pg0):				.skip 0x1000
 C_LABEL(empty_bad_page):		.skip 0x1000
@@ -314,7 +317,7 @@ gokernel:
 
 		/* XXX Sparc V9 detection goes here XXX */
 
-		or	%g0, %o7, %g4		! Save %o7
+		mov	%o7, %g4		! Save %o7
 
 		/* Jump to it, and pray... */
 current_pc:
@@ -322,23 +325,20 @@ current_pc:
 		nop
 
 1:
-		or	%g0, %o7, %g3
+		mov	%o7, %g3
 
 got_pc:
-		or	%g0, %g4, %o7	/* Previous %o7. */
+		mov	%g4, %o7		/* Previous %o7. */
 	
-		or	%g0, %o0, %l0		! stash away romvec
-		or	%g0, %o0, %g7		! put it here too
-		or	%g0, %o1, %l1		! stash away debug_vec too
-		rd	%psr, %l2		! Save psr
-		rd	%wim, %l3		! wim
-		rd	%tbr, %l4		! tbr
-		or	%g0, %o2, %l5		! and the possible magic func
+		mov	%o0, %l0		! stash away romvec
+		mov	%o0, %g7		! put it here too
+		mov	%o1, %l1		! stash away debug_vec too
 
 		/* Ok, let's check out our run time program counter. */
 		set	current_pc, %g5
 		cmp	%g3, %g5
 		be	already_mapped
+		nop
 
 		/* %l6 will hold the offset we have to subtract
 		 * from absolute symbols in order to access areas
@@ -351,7 +351,7 @@ got_pc:
 		nop
 
 already_mapped:
-		or	%g0, %g0, %l6
+		mov	0, %l6
 
 		/* Copy over the Prom's level 14 clock handler. */
 copy_prom_lvl14:
@@ -381,59 +381,6 @@ copy_prom_bpoint:
 		ldd	[%g2 + 0x18], %g4
 		std	%g4, [%g3 + 0x18]
 
-		/* Turn the trap 0 into a BAD_TRAP entry
-		 * just in case we get it again...
-		 */
-trap_zero_fix:
-		set	t_badc, %g2
-		sub	%g2, %l6, %g2
-		set	C_LABEL(trapbase), %g3
-		sub	%g3, %l6, %g3
-		ldd	[%g2], %g4
-		std	%g4, [%g3]
-		ldd	[%g2 + 0x8], %g4
-		std	%g4, [%g3 + 0x8]
-
-copy_prom_done:
-		ld	[%o0 + 0x4], %g1
-		and	%g1, 0x3, %g1
-		subcc	%g1, 0x0, %g0
-		be	set_sane_psr		! Not on v0 proms
-		nop
-
-		subcc	%o2, 0x0, %g0		! check for boot routine pointer
-		bz	set_sane_psr
-		nop
-		jmpl    %o2, %o7		! call boot setup func
-		add	%o7, 0x8, %o0
-
-set_sane_psr:
-		/* Traps are on, kadb can be tracing through here.  But
-		 * we have no clue what the PIL is. So we set up a sane
-		 * %psr, but preserve CWP or our locals could disappear!
-		 */
-		rd	%psr, %g2
-		and	%g2, 0x1f, %g2			! %g2 has CWP now
-		set	(PSR_S|PSR_PIL), %g1		! Supervisor + PIL high
-		or	%g1, %g2, %g1			! mix mix mix
-		wr	%g1, 0x0, %psr			! let PIL set in
-		wr	%g1, PSR_ET, %psr		! now turn on traps
-
-		/* A note about the last two instructions...
-		 * If you are going to increase PIL and turn on
-		 * traps at the same time you are asking for trouble.
-		 * You MUST set a %psr with traps off containing
-		 * your new PIL, then turn on the ET bit with the
-		 * next write.  On certain buggy Sparc chips if you
-		 * set both at the same time you can get a Watchdog
-		 * Reset under certain conditions.  This is no fun.
-		 * Basically the PIL bits get there before the
-		 * EnableTrap bit does or something like that.
-		 */
-
-		/* Insane asylum... */
-		WRITE_PAUSE
-
 /* Must determine whether we are on a sun4c MMU, SRMMU, or SUN4/400 MUTANT
  * MMU so we can remap ourselves properly.  DONT TOUCH %l0 thru %l5 in these
  * remapping routines, we need their values afterwards!
@@ -443,12 +390,13 @@ set_sane_psr:
 		/* Now check whether we are already mapped, if we
 		 * are we can skip all this garbage coming up.
 		 */
-		subcc	%l6, 0x0, %g0
-		bz	go_to_highmem		! this will be a nop then
+copy_prom_done:
+		cmp	%l6, 0
+		be	go_to_highmem		! this will be a nop then
 		nop
 
-		sethi	%hi(LOAD_ADDR), %g6
-		subcc	%g7, %g6, %g0
+		set	LOAD_ADDR, %g6
+		cmp	%g7, %g6
 		bne	remap_not_a_sun4	! This is not a Sun4
 		nop
 
@@ -461,8 +409,8 @@ set_sane_psr:
 remap_not_a_sun4:
 		lda	[%g0] ASI_M_MMUREGS, %g1 ! same as ASI_PTE on sun4c
 		and	%g1, 0x1, %g1		! Test SRMMU Enable bit ;-)
-		subcc	%g1, 0x0, %g0
-		bz	sun4c_remap		! A sun4c MMU or normal Sun4
+		cmp	%g1, 0x0
+		be	sun4c_remap		! A sun4c MMU or normal Sun4
 		nop
 srmmu_remap:
 		/* First, check for a viking (TI) module. */
@@ -610,12 +558,10 @@ sun4_mutant_loop:
 
 /* The following works for normal (ie. non Sun4/400) Sun4 MMU's */
 sun4c_remap:
-		or	%g0, %g0, %g3		! source base
-		sethi	%hi(KERNBASE), %g4	! destination base
-		or	%g4, %lo(KERNBASE), %g4
-		sethi	%hi(0x300000), %g5
-		or	%g5, %lo(0x300000), %g5	! upper bound 3MB
-		or	%g0, 0x1, %l6
+		mov	0, %g3			! source base
+		set	KERNBASE, %g4		! destination base
+		set	0x300000, %g5		! upper bound 3MB
+		mov	1, %l6
 		sll	%l6, 18, %l6		! sun4c mmu segmap size
 sun4c_remap_loop:
 		lda	[%g3] ASI_SEGMAP, %g6	! load phys_seg
@@ -628,15 +574,15 @@ sun4c_remap_loop:
 /* Now do a non-relative jump so that PC is in high-memory */
 go_to_highmem:
 		set	execute_in_high_mem, %g1
-		jmp	%g1
+		jmpl	%g1, %g0
 		nop
 
 /* Acquire boot time privileged register values, this will help debugging.
  * I figure out and store nwindows and nwindowsm1 later on.
  */
 execute_in_high_mem:
-		or	%g0, %l0, %o0		! put back romvec
-		or	%g0, %l1, %o1		! and debug_vec
+		mov	%l0, %o0		! put back romvec
+		mov	%l1, %o1		! and debug_vec
 
 		sethi	%hi( C_LABEL(prom_vector_p) ), %g1
 		st	%o0, [%g1 + %lo( C_LABEL(prom_vector_p) )]
@@ -647,12 +593,12 @@ execute_in_high_mem:
 		ld	[%o0 + 0x4], %o3
 		and	%o3, 0x3, %o5			! get the version
 
-		subcc	%o3, 0x2, %g0			! a v2 prom?
+		cmp	%o3, 0x2			! a v2 prom?
 		be	found_version
 		nop
 
 		/* paul@sfe.com.au */
-		subcc	%o3, 0x3, %g0			! a v3 prom?
+		cmp	%o3, 0x3			! a v3 prom?
 		be	found_version
 		nop
 
@@ -662,8 +608,8 @@ execute_in_high_mem:
  * trust their own "OpenBoot" specifications.
  */
 
-		sethi	%hi(LOAD_ADDR), %g6
-		subcc	%o0, %g6, %g0		! an old sun4?
+		set	LOAD_ADDR, %g6
+		cmp	%o0, %g6		! an old sun4?
 		be	no_sun4_here
 		nop
 
@@ -717,22 +663,22 @@ found_version:
 		nop
 
 got_prop:
-		sethi	%hi( C_LABEL(cputypval) ), %o2
-		or	%o2, %lo( C_LABEL(cputypval) ), %o2
-
+		set	C_LABEL(cputypval), %o2
 		ldub	[%o2 + 0x4], %l1
-		subcc	%l1, 'c', %g0		! We already know we are not
+
+		cmp	%l1, 'c'		! We already know we are not
 		be	1f			! on a plain sun4 because of
 		nop				! the check for 0x4000 in %o0
-		subcc	%l1, 'm', %g0		! at start
+
+		cmp	%l1, 'm'		! at start
 		be	1f
 		nop
 
-		subcc	%l1, 'd', %g0
+		cmp	%l1, 'd'
 		be	no_sun4d_here		! God bless the person who
 		nop				! tried to run this on sun4d.
 	
-		subcc	%l1, 'e', %g0
+		cmp	%l1, 'e'
 		be	no_sun4e_here		! Could be a sun4e.
 		nop
 
@@ -741,18 +687,14 @@ got_prop:
 
 
 1:
-		or	%g0, PAGE_SHIFT, %g5
-
-		sethi	%hi( C_LABEL(cputypval) ), %l1
-		or	%l1, %lo( C_LABEL(cputypval) ), %l1
+		set	C_LABEL(cputypval), %l1
 		ldub	[%l1 + 0x4], %l1
-		subcc	%l1, 'm', %g0           ! Test for sun4d, sun4e ?
+		cmp	%l1, 'm'		! Test for sun4d, sun4e ?
 		be	sun4m_init
 		nop
 
-		sethi	%hi(AC_CONTEXT), %g1	! kernel context, safe now
-						! the only valid context
-						! until we call paging_init()
+		/* Jump into mmu context zero. */
+		set	AC_CONTEXT, %g1
 		stba	%g0, [%g1] ASI_CONTROL
 
 		b	sun4c_continue_boot
@@ -798,36 +740,25 @@ sun4c_continue_boot:
 		sethi	%hi( C_LABEL(cputyp) ), %o0
 		st	%g4, [%o0 + %lo( C_LABEL(cputyp) )]
 
-		/* Turn on PreviousSupervisor, Supervisor, EnableFloating,
-		 * and all the PIL bits.  Also puts us in register window
-		 * zero.
+		/* Initialize the umask value for init_task just in case. */
+		set	C_LABEL(init_task), %g2
+		st	%g0, [%g2 + THREAD_UMASK]
+
+		/* Turn on Supervisor, EnableFloating, and all the PIL bits.
+		 * Also puts us in register window zero with traps off.
 		 */
-		sethi	%hi(PSR_PS | PSR_S | PSR_PIL | PSR_EF), %g2
-		or	%g2, %lo(PSR_PS | PSR_S | PSR_PIL | PSR_EF), %g2
+		set	(PSR_PS | PSR_S | PSR_PIL | PSR_EF), %g2
 		wr	%g2, 0x0, %psr
 		WRITE_PAUSE
 
-		wr	%g0, 0x2, %wim		! Make window 1 invalid.
-		WRITE_PAUSE
+		/* I want a kernel stack NOW! */
+		/* Grrr, gotta be real careful about alignment here */
 
-		/* Initialize the WIM value for init_task. */
-		or	%g0, 0x1, %g1
-		sethi	%hi( C_LABEL(current) + THREAD_WIM), %g2
-		st	%g1, [%g2 + %lo( C_LABEL(current) + THREAD_WIM)]
-
-/* I want a kernel stack NOW! */
-/* Grrr, gotta be real careful about alignment here */
-
-		set	( C_LABEL(init_user_stack) + PAGE_SIZE - STACKFRAME_SZ - TRACEREG_SZ), %g1
-		andn	%g1, 0x7, %sp
+		set	(C_LABEL(bootup_stack)), %g1
+		add	%g1, (PAGE_SIZE - STACKFRAME_SZ - TRACEREG_SZ), %sp
 
 		/* And for good luck */
-		or	%g0, %g0, %fp
-
-		/* Enable traps. */
-		rd	%psr, %l0
-		wr	%l0, PSR_ET, %psr
-		WRITE_PAUSE
+		mov	0, %fp
 
 /*
  * Maybe the prom zeroes out our BSS section, maybe it doesn't. I certainly 
@@ -838,7 +769,7 @@ sun4c_continue_boot:
 		set	C_LABEL(end) , %o1	! Last address of BSS
 
 
-/* Friggin' bzero() kludge. */
+		/* Friggin' bzero() kludge. */
 		add	%o0, 0x1, %o0
 1:	
 		stb	%g0, [%o0]
@@ -851,77 +782,99 @@ sun4c_continue_boot:
  * No, it doesn't work, have to play the save/readCWP/restore trick.
  */
 
-		rd	%wim, %g1
-		rd	%psr, %g2
 		wr	%g0, 0x0, %wim			! so we dont get a trap
-		andn	%g2, 0x1f, %g3
-		wr	%g3, 0x0, %psr
 		WRITE_PAUSE
+
 		save
+
 		rd	%psr, %g3
+
 		restore
+
 		and	%g3, 0x1f, %g3
 		add	%g3, 0x1, %g3
-		wr	%g2, 0x0, %psr
-		wr	%g1, 0x0, %wim
+
+		mov	2, %g1
+		wr	%g1, 0x0, %wim			! make window 1 invalid
+		WRITE_PAUSE
 
 		cmp	%g3, 0x7
-		bne,a	2f
-		sethi	%hi( C_LABEL(nwindows) ), %g4
+		bne	2f
+		nop
 
 
 		/* Nop out one save and one restore in the save state code
 		 * and system call entry if this is a seven window Sparc.
 		 */
-		sethi	%hi(nop7), %g5
-		or	%g5, %lo(nop7), %g5
-		sethi	%hi(NOP_INSN), %g6
-		or	%g6, %lo(NOP_INSN), %g6
+		set	NOP_INSN, %g6
 		/* patch 1 */
+		set	nop7, %g5
 		st	%g6, [%g5]
 		st	%g6, [%g5 + 0x4]
-		sethi	%hi(rnop7), %g5
-		or	%g5, %lo(rnop7), %g5
 		/* patch 2 */
+		set	rnop7, %g5
 		st	%g6, [%g5]
 		st	%g6, [%g5 + 0x4]
 
-		sethi	%hi( C_LABEL(nwindows) ), %g4
+		/* Now, adjust our window handling routines to
+		 * do things correctly on 7 window Sparcs.
+		 */
+
+#define		PATCH_INSN(src, dest) \
+		set	src, %g5; \
+		set	dest, %g6; \
+		ld	[%g5], %g4; \
+		st	%g4, [%g6];
+	
+		/* Patch for window spills... */
+		PATCH_INSN(spnwin_patch1_7win, spnwin_patch1)
+		PATCH_INSN(spnwin_patch2_7win, spnwin_patch2)
+		PATCH_INSN(spnwin_patch3_7win, spnwin_patch3)
+
+		/* Patch for window fills... */
+		PATCH_INSN(fnwin_patch1_7win, fnwin_patch1)
+		PATCH_INSN(fnwin_patch2_7win, fnwin_patch2)
+
+		/* Patch for trap entry setup... */
+		PATCH_INSN(tsetup_7win_patch1, tsetup_patch1)
+		PATCH_INSN(tsetup_7win_patch2, tsetup_patch2)
+		PATCH_INSN(tsetup_7win_patch3, tsetup_patch3)
+		PATCH_INSN(tsetup_7win_patch4, tsetup_patch4)
+		PATCH_INSN(tsetup_7win_patch5, tsetup_patch5)
+		PATCH_INSN(tsetup_7win_patch6, tsetup_patch6)
+
+		/* Patch for returning from traps... */
+		PATCH_INSN(rtrap_7win_patch1, rtrap_patch1)
+		PATCH_INSN(rtrap_7win_patch2, rtrap_patch2)
+		PATCH_INSN(rtrap_7win_patch3, rtrap_patch3)
+		PATCH_INSN(rtrap_7win_patch4, rtrap_patch4)
+		PATCH_INSN(rtrap_7win_patch5, rtrap_patch5)
 
 2:		
+		sethi	%hi( C_LABEL(nwindows) ), %g4
 		st	%g3, [%g4 + %lo( C_LABEL(nwindows) )]	! store final value
 		sub	%g3, 0x1, %g3
 		sethi	%hi( C_LABEL(nwindowsm1) ), %g4
 		st	%g3, [%g4 + %lo( C_LABEL(nwindowsm1) )]
 
-		/* Initialize lnx_winmask. */
-		set	lnx_winmask, %g4
-		or	%g0, 0x2, %g5
-		or	%g0, 0x0, %g6
-msk_loop:
-		stb	%g5, [%g4 + %g6]
-		add	%g6, 0x1, %g6
-		cmp	%g6, %g3
-		bl,a	msk_loop
-		sll	%g5, 0x1, %g5
-		or	%g0, 0x1, %g5
-		stb	%g5, [%g4 + %g3]
-
-		/* Here we go */
+		/* Here we go, start using Linux's trap table... */
 		set	C_LABEL(trapbase), %g3
 		wr	%g3, 0x0, %tbr
 		WRITE_PAUSE
 
+		/* Finally, turn on traps so that we can call c-code. */
+		rd	%psr, %g3
+		wr	%g3, 0x0, %psr
+		wr	%g3, PSR_ET, %psr
+		WRITE_PAUSE
 
-/* First we call prom_init() to set up PROMLIB, then off to start_kernel() */
-/* XXX put this in setup_arch() */
+		/* First we call prom_init() to set up PROMLIB, then
+		 * off to start_kernel().
+		 */
 
 		sethi	%hi( C_LABEL(prom_vector_p) ), %g5
-		call	C_LABEL(prom_init)
 		ld	[%g5 + %lo( C_LABEL(prom_vector_p) )], %o0
-
-		subcc	%o0, 0x1, %g0
-		be	halt_me			! promlib init failed
+		call	C_LABEL(prom_init)
 		nop
 
 		call 	C_LABEL(start_kernel)
@@ -982,25 +935,27 @@ halt_me:
  * gets initialized in c-code so all routines can use it.
  */
 
-			.globl C_LABEL(prom_vector_p)
-C_LABEL(prom_vector_p):	.skip 4
-
-	.align 4
+	.globl	C_LABEL(prom_vector_p)
+C_LABEL(prom_vector_p):
+		.word 0
 
 /* We calculate the following at boot time, window fills/spills and trap entry
  * code uses these to keep track of the register windows.
  */
 
-	.globl C_LABEL(nwindows)
-	.globl C_LABEL(nwindowsm1)
-C_LABEL(nwindows):	.skip 4
-C_LABEL(nwindowsm1):	.skip 4
-
 	.align 4
+	.globl	C_LABEL(nwindows)
+	.globl	C_LABEL(nwindowsm1)
+C_LABEL(nwindows):
+	.word	8
+C_LABEL(nwindowsm1):
+	.word	7
 
 /* Boot time debugger vector value.  We need this later on. */
 
-	.globl C_LABEL(linux_dbvec)
-C_LABEL(linux_dbvec):		.skip 4
+	.align 4
+	.globl	C_LABEL(linux_dbvec)
+C_LABEL(linux_dbvec):
+	.word	0
 
 	.align 4
