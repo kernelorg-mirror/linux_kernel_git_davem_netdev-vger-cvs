@@ -1,5 +1,5 @@
-/*
- *  $Id: init.c,v 1.145 1999/02/17 04:02:04 cort Exp $
+ /*
+ *  $Id: init.c,v 1.146 1999/02/21 02:23:04 cort Exp $
  *
  *  PowerPC version 
  *    Copyright (C) 1995-1996 Gary Thomas (gdt@linuxppc.org)
@@ -34,6 +34,7 @@
 #include <linux/vmalloc.h>
 #include <linux/init.h>
 #include <linux/delay.h>
+#include <linux/openpic.h>
 #ifdef CONFIG_BLK_DEV_INITRD
 #include <linux/blk.h>		/* for initrd_* */
 #endif
@@ -993,7 +994,6 @@ __initfunc(void MMU_init(void))
 	case _MACH_chrp:
 		setbat(0, 0xf8000000, 0xf8000000, 0x08000000, IO_PAGE);
 		setbat(1, 0x80000000, 0x80000000, 0x10000000, IO_PAGE);
-		setbat(3, 0xb0000000, 0xb0000000, 0x10000000, IO_PAGE);
 		break;
 	case _MACH_Pmac:
 		{

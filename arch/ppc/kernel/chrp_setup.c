@@ -222,8 +222,11 @@ chrp_setup_arch(unsigned long * memory_start_p, unsigned long * memory_end_p))
 
 	/* Some IBM machines don't have the hydra -- Cort */
 	if ( !OpenPIC )
+	{
 		OpenPIC = (struct OpenPIC *)*(unsigned long *)get_property(
 			find_path_device("/"), "platform-open-pic", NULL);
+		OpenPIC = ioremap((unsigned long)OpenPIC, sizeof(struct OpenPIC));
+	}
 	
 	/*
 	 *  Fix the Super I/O configuration
