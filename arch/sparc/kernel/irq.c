@@ -71,6 +71,8 @@ sun4m_disable_irq(unsigned int irq_nr)
 	printk("IRQ routines not yet written for the sun4m\n");
 	panic("disable_irq: Unsupported arch.");
 }
+
+void
 disable_irq(unsigned int irq_nr)
 {
 	switch(sparc_cpu_model) {
