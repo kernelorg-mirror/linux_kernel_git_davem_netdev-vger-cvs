@@ -1,4 +1,4 @@
-/* $Id: fs.c,v 1.2 1997-09-03 12:29:14 jj Exp $
+/* $Id: fs.c,v 1.3 1997-09-04 14:57:30 jj Exp $
  * fs.c: fs related syscall emulation for Solaris
  *
  * Copyright (C) 1997 Jakub Jelinek (jj@sunsite.mff.cuni.cz)
@@ -13,6 +13,7 @@
 
 #include <asm/uaccess.h>
 #include <asm/string.h>
+#include <asm/ptrace.h>
 
 #include "conv.h"
 
@@ -683,3 +684,19 @@ asmlinkage int solaris_pathconf(u32 path, int name)
 	return solaris_fpathconf(0, name);
 }
 
+/* solaris_llseek returns long long - quite difficult */
+asmlinkage long solaris_llseek(struct pt_regs *regs, u32 off_hi, u32 off_lo, int whence)
+{
+	int (*sys_llseek)(unsigned int, unsigned long, unsigned long, loff_t *, unsigned int) =
+		(int (*)(unsigned int, unsigned long, unsigned long, loff_t *, unsigned int))SYS(_llseek);
+	int ret;
+	unsigned long old_fs = get_fs();
+	loff_t retval;
+	
+	set_fs(KERNEL_DS);
+	ret = sys_llseek((unsigned int)regs->u_regs[UREG_I0], off_hi, off_lo, &retval, whence);
+	set_fs(old_fs);
+	if (ret < 0) return ret;
+	regs->u_regs[UREG_I1] = (u32)retval;
+	return (retval >> 32);
+}

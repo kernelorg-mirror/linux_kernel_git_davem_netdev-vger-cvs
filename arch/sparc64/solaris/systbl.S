@@ -1,4 +1,4 @@
-/* $Id: systbl.S,v 1.3 1997-09-03 12:29:22 jj Exp $
+/* $Id: systbl.S,v 1.4 1997-09-04 14:57:32 jj Exp $
  * systbl.S: System call entry point table for Solaris compatibility.
  *
  * Copyright (C) 1997 Jakub Jelinek (jj@sunsite.mff.cuni.cz)
@@ -183,7 +183,7 @@ solaris_sys_table:
 	.word solaris_unimplemented	/* flvlfile	ddx	150	*/
 	.word solaris_unimplemented	/* lvlfile	sdx	151	*/
 	.word solaris_unimplemented	/* ?			152	*/
-	.word solaris_unimplemented	/* lvlequal	xx	153	*/
+	.word solaris_unimplemented	/* fchroot	d	153	*/
 	.word solaris_unimplemented	/* lvlproc	dx	154	*/
 	.word solaris_unimplemented	/* ?			155	*/
 	.word CHAIN(gettimeofday)	/* gettimeofday	xx	156	*/
@@ -205,7 +205,7 @@ solaris_sys_table:
 	.word solaris_unimplemented	/* lwp-xxx		172	*/
 	.word solaris_pread		/* pread	dpdd	173	*/
 	.word solaris_pwrite		/* pwrite	dpdd	174	*/
-	.word CHAIN(lseek)		/* seek/lseek	ddd	175	*/
+	.word REGS(solaris_llseek)	/* llseek	dLd	175	*/
 	.word solaris_unimplemented	/* lwpself		176	*/
 	.word solaris_unimplemented	/* lwpinfo		177	*/
 	.word solaris_unimplemented	/* lwpprivate		178	*/

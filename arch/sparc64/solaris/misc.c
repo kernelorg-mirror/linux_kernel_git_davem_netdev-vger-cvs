@@ -1,4 +1,4 @@
-/* $Id: misc.c,v 1.3 1997-09-03 12:29:17 jj Exp $
+/* $Id: misc.c,v 1.4 1997-09-04 14:57:31 jj Exp $
  * misc.c: Miscelaneous syscall emulation for Solaris
  *
  * Copyright (C) 1997 Jakub Jelinek (jj@sunsite.mff.cuni.cz)
@@ -354,9 +354,9 @@ asmlinkage int solaris_procids(int cmd, s32 pid, s32 pgid)
 		}
 	case 5: /* setpgid */
 		{
-			int (*sys_setsid)(pid_t,pid_t) = 
+			int (*sys_setpgid)(pid_t,pid_t) = 
 				(int (*)(pid_t,pid_t))SYS(setpgid);
-			return sys_setsid(pid,pgid);
+			return sys_setpgid(pid,pgid);
 		}
 	}
 	return -EINVAL;

@@ -1,4 +1,4 @@
-/* $Id: zs.c,v 1.2 1997-09-03 11:55:00 ecd Exp $
+/* $Id: zs.c,v 1.3 1997-09-04 14:57:34 jj Exp $
  * zs.c: Zilog serial port driver for the Sparc.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -1875,7 +1875,7 @@ int zs_open(struct tty_struct *tty, struct file * filp)
 
 static void show_serial_version(void)
 {
-	char *revision = "$Revision: 1.2 $";
+	char *revision = "$Revision: 1.3 $";
 	char *version, *p;
 
 	version = strchr(revision, ' ');
@@ -2396,6 +2396,7 @@ no_probe:
 	serial_termios_locked = (struct termios **)(p + i);
 	i += NUM_CHANNELS * sizeof (struct termios *);
 	memset (p, 0, i);
+	*memory_start = (((unsigned long)p) + i + 7) & ~7;
 
 	/* Fill in rs_ops struct... */
 	sunserial_setinitfunc(memory_start, zs_init);
@@ -2403,7 +2404,6 @@ no_probe:
 	rs_ops.rs_kgdb_hook = zs_kgdb_hook;
 	rs_ops.rs_change_mouse_baud = zs_change_mouse_baud;
 
-	*memory_start = (((unsigned long)p) + i + 7) & ~7;
 	return 0;
 }
 
