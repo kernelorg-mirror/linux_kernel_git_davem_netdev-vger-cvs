@@ -770,7 +770,9 @@ qpti_irq_acquired:
 			qlogicpti_set_hostdev_defaults(qpti);
 			
 			/* Load the firmware. */
-			if(qlogicpti_load_firmware(qpti))
+			/* XXX Find out where is it possible to download
+			   our sbus_risc_code on non-PTI ISP1000. */
+			if(is_pti && qlogicpti_load_firmware(qpti))
 				panic("SBUS Qlogic/ISP firmware load failed");
 
 			if (is_pti) {
@@ -790,7 +792,10 @@ qpti_irq_acquired:
 				char buffer[60];
 				
 				prom_getstring (qpti_node, "isp-fcode", buffer, 60);
-				printk("(Firmware %s)", buffer);
+				if (buffer[0])
+					printk("(Firmware %s)", buffer);
+				if (prom_getbool(qpti_node, "differential"))
+					qpti->differential = 1;
 			}
 			
 			printk (" [%s Wide, using %s interface]\n",
