@@ -1,5 +1,5 @@
 /*
- * $Id: irq.c,v 1.109 1999/09/05 11:56:31 paulus Exp $
+ * $Id: irq.c,v 1.110 1999/09/14 01:13:11 cort Exp $
  *
  *  arch/ppc/kernel/irq.c
  *
@@ -124,7 +124,16 @@ void irq_kfree(void *ptr)
 	kfree(ptr);
 }
 
+#ifndef CONFIG_8xx
 int request_irq(unsigned int irq, void (*handler)(int, void *, struct pt_regs *),
+#else
+/* Name change so we can catch standard drivers that potentially mess up
+ * the internal interrupt controller on 8xx and 82xx.  Just bear with me,
+ * I don't like this either and I am searching a better solution.  For
+ * now, this is what I need. -- Dan
+ */
+int request_8xxirq(unsigned int irq, void (*handler)(int, void *, struct pt_regs *),
+#endif
 	unsigned long irqflags, const char * devname, void *dev_id)
 {
 	struct irqaction *old, **p, *action;
@@ -184,7 +193,11 @@ int request_irq(unsigned int irq, void (*handler)(int, void *, struct pt_regs *)
 
 void free_irq(unsigned int irq, void *dev_id)
 {
+#ifndef CONFIG_8xx
 	request_irq(irq, NULL, 0, NULL, dev_id);
+#else
+	request_8xxirq(irq, NULL, 0, NULL, dev_id);
+#endif
 }
 
 /* XXX should implement irq disable depth like on intel */
