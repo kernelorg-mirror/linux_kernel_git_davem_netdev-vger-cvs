@@ -319,10 +319,7 @@ struct mm_struct * mm_alloc(void)
  */
 inline void __mmdrop(struct mm_struct *mm)
 {
-	pgd_t *pgdp = mm->pgd;
-
-	if (mm == &init_mm || pgdp == swapper_pg_dir)
-		BUG();
+	if (mm == &init_mm) BUG();
 	pgd_free(mm->pgd);
 	destroy_context(mm);
 	kmem_cache_free(mm_cachep, mm);
