@@ -102,19 +102,15 @@ extern void show_regs(struct pt_regs *);
 #define THREAD_UMASK      0x354
 #define THREAD_W_SAVED    0x358
 #define THREAD_KSP        0x35c
-#define THREAD_WTEST      0x360
-#define THREAD_SADDR      0x364
-#define THREAD_SDESC      0x368
-#define THREAD_TSS_FLAGS  0x36c
+#define THREAD_SADDR      0x360
+#define THREAD_SDESC      0x364
+#define THREAD_TSS_FLAGS  0x368
 #define THREAD_REG_WINDOW 0x370
 #define THREAD_STACK_PTRS 0x570
 #define THREAD_PGD_PTR    0x590
 #define THREAD_CONTEXT    0x594
 #define THREAD_FLOAT_REGS 0x598
 #define THREAD_FSR        0x698
-
-/* XXX UGH, this really does not belong here. XXX */
-#define TSS_FLAGS_CLEANWINS  0x00000001
 
 /* These are for pt_regs. */
 #define PT_PSR    0x0
