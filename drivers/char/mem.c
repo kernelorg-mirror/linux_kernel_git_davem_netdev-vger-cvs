@@ -29,6 +29,9 @@
 #ifdef CONFIG_SOUND
 void soundcard_init(void);
 #endif
+#ifdef CONFIG_SPARCAUDIO
+extern int sparcaudio_init(void);
+#endif
 #ifdef CONFIG_ISDN
 void isdn_init(void);
 #endif
@@ -541,6 +544,9 @@ __initfunc(int chr_dev_init(void))
 #endif
 #ifdef CONFIG_SOUND
 	soundcard_init();
+#endif
+#ifdef CONFIG_SPARCAUDIO
+	sparcaudio_init();
 #endif
 #ifdef CONFIG_JOYSTICK
 	/*
