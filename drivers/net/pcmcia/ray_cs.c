@@ -927,7 +927,6 @@ static int ray_event(event_t event, int priority,
     case CS_EVENT_CARD_REMOVAL:
         link->state &= ~DEV_PRESENT;
         netif_stop_queue(dev);
-        clear_bit(LINK_STATE_START, &dev->state);
         if (link->state & DEV_CONFIG) {
             link->release.expires = jiffies + HZ/20;
             add_timer(&link->release);
@@ -945,7 +944,6 @@ static int ray_event(event_t event, int priority,
         if (link->state & DEV_CONFIG) {
             if (link->open) {
             	netif_stop_queue(dev);
-            	clear_bit(LINK_STATE_START, &dev->state);
             }
             pcmcia_release_configuration(link->handle);
         }
@@ -958,8 +956,7 @@ static int ray_event(event_t event, int priority,
             pcmcia_request_configuration(link->handle, &link->conf);
             if (link->open) {
                 ray_reset(dev);
-		netif_start_queue(dev);
-		set_bit(LINK_STATE_START, &dev->state);
+		netif_wake_queue(dev);
             }
         }
         break;

@@ -1341,7 +1341,6 @@ xirc2ps_event(event_t event, int priority,
 	  link->state &= ~DEV_PRESENT;
 	  if (link->state & DEV_CONFIG) {
 	      netif_stop_queue(dev);
-	      clear_bit(LINK_STATE_START, &dev->state);
 	      link->release.expires = jiffies + HZ / 20;
 	      add_timer(&link->release);
 	  }
@@ -1357,7 +1356,6 @@ xirc2ps_event(event_t event, int priority,
 	  if (link->state & DEV_CONFIG) {
 	      if (link->open) {
 		  netif_stop_queue(dev);
-		  clear_bit(LINK_STATE_START, &dev->state);
 		  lp->suspended=1;
 		  do_powerdown(dev);
 	      }
@@ -1373,8 +1371,7 @@ xirc2ps_event(event_t event, int priority,
 	     if (link->open) {
 		 do_reset(dev,1);
 		 lp->suspended=0;
-		 set_bit(LINK_STATE_START, &dev->state);
-		 netif_start_queue(dev);
+		 netif_wake_queue(dev);
 	     }
 	  }
 	  break;
@@ -1403,7 +1400,7 @@ xirc2ps_interrupt(int irq, void *dev_id, struct pt_regs *regs)
 				  */
 
     spin_lock (&lp->lock);
-    if (!test_bit(LINK_STATE_START, &dev->state))
+    if (!netif_running(dev))
 	return;
 
     ioaddr = dev->base_addr;

@@ -482,8 +482,7 @@ void net_tx(struct net_device *dev)
 	 * condition, and space has now been made available,
 	 * wake up the queue.
 	 */
-	if (test_bit(LINK_STATE_XOFF, &dev->state) &&
-	    ! tx_full(dev))
+	if (netif_queue_stopped(dev) && ! tx_full(dev))
 		netif_wake_queue(dev);
 
 	spin_unlock(&np->lock);
