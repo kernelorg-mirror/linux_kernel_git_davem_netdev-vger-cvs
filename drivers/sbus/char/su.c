@@ -1,4 +1,4 @@
-/* $Id: su.c,v 1.15 1998-11-13 07:06:26 ecd Exp $
+/* $Id: su.c,v 1.16 1998-11-14 23:02:54 ecd Exp $
  * su.c: Small serial driver for keyboard/mouse interface on sparc32/PCI
  *
  * Copyright (C) 1997  Eddie C. Dost  (ecd@skynet.be)
@@ -386,16 +386,8 @@ receive_serial_chars(struct su_struct *info, int *status, struct pt_regs *regs)
 	icount = &info->icount;
 	do {
 		ch = serial_inp(info, UART_RX);
-
 		if (tty->flip.count >= TTY_FLIPBUF_SIZE)
-			goto ignore_char;
-		if (tty->flip.char_buf_ptr == 0 ||
-		    tty->flip.flag_buf_ptr == 0) {
-#ifdef SERIAL_DEBUG_INTR
-			printk("null rx buf...");
-#endif
-			goto ignore_char;
-		}
+			break;
 		*tty->flip.char_buf_ptr = ch;
 		icount->rx++;
 
@@ -451,7 +443,7 @@ receive_serial_chars(struct su_struct *info, int *status, struct pt_regs *regs)
 				 * reported immediately, and doesn't
 				 * affect the current character
 				 */
-				if (tty->flip.count < TTY_FLIPBUF_SIZE - 1) {
+				if (tty->flip.count < TTY_FLIPBUF_SIZE) {
 					tty->flip.count++;
 					tty->flip.flag_buf_ptr++;
 					tty->flip.char_buf_ptr++;
@@ -1945,7 +1937,7 @@ block_til_ready(struct tty_struct *tty, struct file * filp,
 	restore_flags(flags);
 	info->blocked_open++;
 	while (1) {
-		cli();
+		save_flags(flags); cli();
 		if (!(info->flags & ASYNC_CALLOUT_ACTIVE) &&
 		    (tty->termios->c_cflag & CBAUD))
 			serial_out(info, UART_MCR,
@@ -2201,7 +2193,7 @@ done:
  */
 __initfunc(static __inline__ void show_su_version(void))
 {
-	char *revision = "$Revision: 1.15 $";
+	char *revision = "$Revision: 1.16 $";
 	char *version, *p;
 
 	version = strchr(revision, ' ');
