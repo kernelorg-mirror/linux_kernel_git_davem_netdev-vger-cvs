@@ -43,6 +43,7 @@ extern int xmon_bpt(struct pt_regs *regs);
 extern int xmon_sstep(struct pt_regs *regs);
 extern void xmon(struct pt_regs *regs);
 extern int xmon_iabr_match(struct pt_regs *regs);
+extern void (*xmon_fault_handler)(struct pt_regs *regs);
 #endif
 
 /*
@@ -74,6 +75,12 @@ MachineCheckException(struct pt_regs *regs)
 {
 	if ( !user_mode(regs) )
 	{
+#ifdef CONFIG_XMON
+		if (xmon_fault_handler) {
+			xmon_fault_handler(regs);
+			return;
+		}
+#endif
 		printk("Machine check in kernel mode.\n");
 		printk("Caused by (from msr): ");
 		printk("regs %p ",regs);
@@ -97,6 +104,9 @@ MachineCheckException(struct pt_regs *regs)
 		}
 		show_regs(regs);
 		print_backtrace((unsigned long *)regs->gpr[1]);
+#ifdef CONFIG_XMON
+		xmon(regs);
+#endif
 		panic("machine check");
 	}
 	_exception(SIGSEGV, regs);	
