@@ -1,5 +1,5 @@
 /*
- * $Id: time.c,v 1.11 1997/09/17 08:04:56 cort Exp $
+ * $Id: time.c,v 1.12 1997/10/14 02:28:14 paulus Exp $
  * Common time routines among all ppc machines.
  *
  * Written by Cort Dougan (cort@cs.nmt.edu) to merge
@@ -199,7 +199,7 @@ void prep_calibrate_decr(void)
 
 void prep_calibrate_decr_handler(int irq, void *dev, struct pt_regs * regs)
 {
-	int freq, divisor;
+	unsigned long freq, divisor;
 	static unsigned long t1 = 0, t2 = 0;
 
 	if ( !t1 )
@@ -209,9 +209,14 @@ void prep_calibrate_decr_handler(int irq, void *dev, struct pt_regs * regs)
 		t2 = get_dec();
 		t2 = t1-t2;  /* decr's in 1/HZ */
 		t2 = t2*HZ;  /* # decrs in 1s - thus in Hz */
+if ( (t2>>20) > 100 )
+{
+  printk("Decrementer frequency too high: %luMHz.  Using 15MHz.\n",t2>>20);
+  t2 = 998700000/60;
+}
 		freq = t2 * 60;	/* try to make freq/1e6 an integer */
 		divisor = 60;
-		printk("time_init: decrementer frequency = %d/%d (%luMHz)\n",
+		printk("time_init: decrementer frequency = %lu/%lu (%luMHz)\n",
 		       freq, divisor,t2>>20);
 		decrementer_count = freq / HZ / divisor;
 		count_period_num = divisor;
