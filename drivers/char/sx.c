@@ -33,6 +33,9 @@
  *
  * Revision history:
  * $Log: sx.c,v $
+ * Revision 1.1  1999/08/08 01:34:59  davem
+ * Merge to 2.3.13-pre8
+ *
  * Revision 1.26  1999/08/05 15:22:14  wolff
  * - Port to 2.3.x
  * - Reformatted to Linus' liking.
@@ -185,8 +188,8 @@
  * */
 
 
-#define RCS_ID "$Id: sx.c,v 1.26 1999/08/05 15:22:14 wolff Exp $"
-#define RCS_REV "$Revision: 1.26 $"
+#define RCS_ID "$Id: sx.c,v 1.1 1999/08/08 01:34:59 davem Exp $"
+#define RCS_REV "$Revision: 1.1 $"
 
 
 #include <linux/module.h>
