@@ -2043,7 +2043,6 @@ err_out_free:
 static void __exit de_remove_one (struct pci_dev *pdev)
 {
 	struct net_device *dev = pci_get_drvdata(pdev);
-	struct de_private *de = dev->priv;
 
 	if (!dev)
 		BUG();
