@@ -1,4 +1,4 @@
-/* $Id: traps.c,v 1.39 1997-10-02 16:03:14 jj Exp $
+/* $Id: traps.c,v 1.40 1997-10-12 22:00:37 davem Exp $
  * arch/sparc64/kernel/traps.c
  *
  * Copyright (C) 1995,1997 David S. Miller (davem@caip.rutgers.edu)
@@ -371,8 +371,10 @@ void die_if_kernel(char *str, struct pt_regs *regs)
 				(rw->ins[6] + STACK_BIAS);
 		}
 	}
-	printk("Instruction DUMP:");
-	instruction_dump ((unsigned int *) regs->tpc);
+	if(regs->tstate & TSTATE_PRIV) {
+		printk("Instruction DUMP:");
+		instruction_dump ((unsigned int *) regs->tpc);
+	}
 	lock_kernel(); /* Or else! */
 	if(regs->tstate & TSTATE_PRIV)
 		do_exit(SIGKILL);
@@ -503,7 +505,8 @@ void do_irq_tl1(struct pt_regs *regs)
 
 void do_lddfmna(struct pt_regs *regs)
 {
-	die_if_kernel("TL0: LDDF Exception", regs);
+	send_sig(SIGSEGV, current, 1);
+	/* die_if_kernel("TL0: LDDF Exception", regs); */
 }
 
 void do_lddfmna_tl1(struct pt_regs *regs)
@@ -513,7 +516,8 @@ void do_lddfmna_tl1(struct pt_regs *regs)
 
 void do_stdfmna(struct pt_regs *regs)
 {
-	die_if_kernel("TL0: STDF Exception", regs);
+	send_sig(SIGSEGV, current, 1);
+	/* die_if_kernel("TL0: STDF Exception", regs); */
 }
 
 void do_stdfmna_tl1(struct pt_regs *regs)
