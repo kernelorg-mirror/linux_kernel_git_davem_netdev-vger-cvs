@@ -6,9 +6,13 @@
 # General setup
 #
 CONFIG_SBUS=y
+CONFIG_SUN_MOUSE=y
+CONFIG_SUN_SERIAL=y
+CONFIG_SUN_KEYBOARD=y
+CONFIG_SUN_CONSOLE=y
 CONFIG_NET=y
 CONFIG_SYSVIPC=y
-CONFIG_BINFMT_ELF=y
+# CONFIG_BINFMT_ELF is not set
 
 #
 # block devices
@@ -50,7 +54,7 @@ CONFIG_SCSI=y
 CONFIG_BLK_DEV_SD=y
 CONFIG_CHR_DEV_ST=y
 CONFIG_BLK_DEV_SR=y
-# CONFIG_CHR_DEV_SG is not set
+CONFIG_CHR_DEV_SG=y
 
 #
 # Some SCSI devices (e.g. CD jukebox) support multiple LUNs
@@ -70,7 +74,6 @@ CONFIG_NETDEVICES=y
 CONFIG_DUMMY=y
 # CONFIG_SLIP is not set
 # CONFIG_PPP is not set
-# CONFIG_EQUALIZER is not set
 CONFIG_SUNLANCE=y
 
 #
