@@ -1,7 +1,8 @@
-/*  $Id: init.c,v 1.37 1996-04-25 06:09:33 davem Exp $
+/*  $Id: init.c,v 1.38 1996-07-08 13:18:33 ecd Exp $
  *  linux/arch/sparc/mm/init.c
  *
  *  Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
+ *  Copyright (C) 1995 Eddie C. Dost (ecd@skynet.be)
  */
 
 #include <linux/config.h>
@@ -16,6 +17,9 @@
 #include <linux/mman.h>
 #include <linux/mm.h>
 #include <linux/swap.h>
+#ifdef CONFIG_BLK_DEV_INITRD
+#include <linux/blk.h>
+#endif
 
 #include <asm/system.h>
 #include <asm/segment.h>
@@ -213,7 +217,11 @@ void mem_init(unsigned long start_mem, unsigned long end_mem)
 			continue;
 		}
 		mem_map[MAP_NR(addr)].count = 1;
-		free_page(addr);
+#ifdef CONFIG_BLK_DEV_INITRD
+		if (!initrd_start ||
+		    (addr < initrd_start || addr >= initrd_end))
+#endif
+			free_page(addr);
 	}
 
 	tmp2 = nr_free_pages << PAGE_SHIFT;
