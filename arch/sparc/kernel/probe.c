@@ -30,6 +30,7 @@ enum sparc_clock_type sp_clock_typ;
 struct mostek48t02 *mstk48t02_regs;
 struct mostek48t08 *mstk48t08_regs;
 volatile unsigned int *master_l10_limit = 0;
+volatile unsigned int *master_l10_counter = 0;
 struct sun4m_timer_regs *sun4m_timers;
 
 static char node_str[128];
@@ -369,6 +370,7 @@ probe_clock(int fchild)
    */
   SUN4C_TIMER_STRUCT->timer_limit10 = (((1000000/HZ) + 1) << 10);
   master_l10_limit = &(SUN4C_TIMER_STRUCT->timer_limit10);
+  master_l10_counter = &(SUN4C_TIMER_STRUCT->cur_count10);
 
   } else {
 	  int reg_count;
@@ -421,6 +423,8 @@ probe_clock(int fchild)
 	  /* Must set the master pointer first or we will lose badly. */
 	  master_l10_limit =
 		  &(((struct sun4m_timer_regs *)TIMER_VADDR)->l10_timer_limit);
+	  master_l10_counter =
+		  &(((struct sun4m_timer_regs *)TIMER_VADDR)->l10_cur_count);
 
           ((struct sun4m_timer_regs *)TIMER_VADDR)->l10_timer_limit =
 		  (((1000000/HZ) + 1) << 10);   /* 0x9c4000 */
