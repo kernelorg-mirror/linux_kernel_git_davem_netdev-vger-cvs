@@ -267,7 +267,3 @@ endmenu
 if [ "$CONFIG_TGA_CONSOLE" = "n" ]; then
   define_bool CONFIG_VGA_CONSOLE y
 fi
-
-if [ "$CONFIG_TGA_CONSOLE" = "n" ]; then
-  define_bool CONFIG_VGA_CONSOLE y
-fi
