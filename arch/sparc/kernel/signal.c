@@ -1,4 +1,4 @@
-/*  $Id: signal.c,v 1.27 1995-12-26 03:57:30 davem Exp $
+/*  $Id: signal.c,v 1.28 1995-12-29 21:47:18 davem Exp $
  *  linux/arch/sparc/kernel/signal.c
  *
  *  Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -28,7 +28,7 @@ asmlinkage int do_signal(unsigned long oldmask, struct pt_regs * regs);
  * atomically swap in the new signal mask, and wait for a signal.
  * This is really tricky on the Sparc, watch out...
  */
-asmlinkage inline int _sigpause_common(unsigned int set, struct pt_regs *regs)
+asmlinkage inline void _sigpause_common(unsigned int set, struct pt_regs *regs)
 {
 	unsigned long mask;
 
@@ -37,35 +37,45 @@ asmlinkage inline int _sigpause_common(unsigned int set, struct pt_regs *regs)
 
 	/* Advance over the syscall instruction for when
 	 * we return.  We want setup_frame to save the proper
-	 * state, but then below we set ourselves backwards
-	 * to compensate for what ret_sys_call does. Ick!
+	 * state, including the error return number & condition
+	 * codes.
 	 */
 	regs->pc = regs->npc;
 	regs->npc += 4;
+	regs->psr |= PSR_C;
+	regs->u_regs[UREG_I0] = EINTR;
 
 	while (1) {
 		current->state = TASK_INTERRUPTIBLE;
 		schedule();
-		if (do_signal(mask, regs)) {
-			regs->psr |= PSR_C;
-			return EINTR;
-		}
+		if (do_signal(mask, regs))
+			return;
 	}
 }
 
-asmlinkage int do_sigpause(unsigned int set, struct pt_regs *regs)
+asmlinkage void do_sigpause(unsigned int set, struct pt_regs *regs)
 {
-	return _sigpause_common(set, regs);
+	_sigpause_common(set, regs);
 }
 
-asmlinkage int do_sigsuspend(unsigned int *sigmaskp, struct pt_regs *regs)
+asmlinkage void do_sigsuspend(unsigned int *sigmaskp, struct pt_regs *regs)
 {
 	unsigned int set;
 
-	if(verify_area(VERIFY_READ, sigmaskp, sizeof(unsigned int)))
-		return -EFAULT;
+	/* Manual does not state what is supposed to happen if
+	 * the sigmask ptr is bogus.  It does state that EINTR
+	 * is the only valid return value and it indicates
+	 * successful signal delivery.  Must investigate.
+	 */
+	if(verify_area(VERIFY_READ, sigmaskp, sizeof(unsigned int))) {
+		regs->pc = regs->npc;
+		regs->npc += 4;
+		regs->u_regs[UREG_I0] = EFAULT;
+		regs->psr |= PSR_C;
+		return;
+	}
 	set = *sigmaskp;
-	return _sigpause_common(set, regs);
+	_sigpause_common(set, regs);
 }
 
 asmlinkage void do_sigreturn(struct pt_regs *regs)
@@ -125,8 +135,8 @@ struct signal_sframe {
 
 static inline void
 setup_frame(struct sigaction *sa, struct sigcontext_struct **fp,
-	    unsigned long pc, struct pt_regs *regs, int signr,
-	    unsigned long oldmask)
+	    unsigned long pc, unsigned long npc, struct pt_regs *regs,
+	    int signr, unsigned long oldmask)
 {
 	struct signal_sframe *sframep;
 	struct sigcontext_struct *sc;
@@ -160,7 +170,7 @@ setup_frame(struct sigaction *sa, struct sigcontext_struct **fp,
 	sc->sigc_mask = oldmask;
 	sc->sigc_sp = regs->u_regs[UREG_FP];
 	sc->sigc_pc = pc;
-	sc->sigc_npc = pc + 4;
+	sc->sigc_npc = npc;
 	sc->sigc_psr = regs->psr;
 	sc->sigc_g1 = regs->u_regs[UREG_G1];
 	sc->sigc_o0 = regs->u_regs[UREG_I0];
@@ -174,12 +184,6 @@ setup_frame(struct sigaction *sa, struct sigcontext_struct **fp,
 			       sizeof(struct reg_window));
 		}
 	else
-		/* This is so that gdb and friends can trace back
-		 * through the stack properly.  An alternative
-		 * is to set the fp in this new window to the
-		 * sp of the frame at the time of the signal and
-		 * I see some problems with that maneuver.
-		 */
 		memcpy(sframep, (char *)regs->u_regs[UREG_FP],
 		       sizeof(struct reg_window));
 
@@ -197,6 +201,7 @@ setup_frame(struct sigaction *sa, struct sigcontext_struct **fp,
 		sframep->sig_address = 0;
 	}
 	sframep->sig_scptr = sc;
+	regs->u_regs[UREG_FP] = (unsigned long) *fp;
 }
 
 /*
@@ -215,6 +220,7 @@ asmlinkage int do_signal(unsigned long oldmask, struct pt_regs * regs)
 	unsigned long handler_signal = 0;
 	struct sigcontext_struct *frame = NULL;
 	unsigned long pc = 0;
+	unsigned long npc = 0;
 	unsigned long signr;
 	struct sigaction *sa;
 
@@ -278,6 +284,7 @@ asmlinkage int do_signal(unsigned long oldmask, struct pt_regs * regs)
 	if(!handler_signal)
 		return 0;
 	pc = regs->pc;
+	npc = regs->npc;
 	frame = (struct sigcontext_struct *) regs->u_regs[UREG_FP];
 	signr = 1;
 	sa = current->sig->action;
@@ -286,15 +293,16 @@ asmlinkage int do_signal(unsigned long oldmask, struct pt_regs * regs)
 			break;
 		if(!(mask & handler_signal))
 			continue;
-		setup_frame(sa, &frame, pc, regs, signr, oldmask);
+		setup_frame(sa, &frame, pc, npc, regs, signr, oldmask);
 		pc = (unsigned long) sa->sa_handler;
+		npc = pc + 4;
 		if(sa->sa_flags & SA_ONESHOT)
 			sa->sa_handler = NULL;
 		current->blocked |= sa->sa_mask;
 		oldmask |= sa->sa_mask;
 	}
-	regs->u_regs[UREG_FP] = (unsigned long) frame;
-	regs->npc = (regs->pc = pc) + 4;
+	regs->pc = pc;
+	regs->npc = npc;
 	return 1;
 }
 

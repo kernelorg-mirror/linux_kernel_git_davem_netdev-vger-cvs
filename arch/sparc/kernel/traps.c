@@ -1,4 +1,4 @@
-/* $Id: traps.c,v 1.27 1995-12-25 23:31:24 davem Exp $
+/* $Id: traps.c,v 1.28 1995-12-29 21:47:30 davem Exp $
  * arch/sparc/kernel/traps.c
  *
  * Copyright 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -32,7 +32,9 @@ struct trap_trace_entry trapbuf[1024];
 void
 syscall_trace_entry(struct pt_regs *regs)
 {
-#if 1
+	if(!strcmp(current->comm, "sh"))
+		printk("S<%d>", (int) regs->u_regs[UREG_G1]);
+#if 0
 	if(!strcmp(current->comm, "sh")) {
 		printk("%s[%d]: sys[%d](%d, %d, %d, %d) ",
 		       current->comm, current->pid,

@@ -1,4 +1,4 @@
-/* $Id: wof.S,v 1.18 1995-12-25 23:19:51 davem Exp $
+/* $Id: wof.S,v 1.19 1995-12-29 21:47:34 davem Exp $
  * wof.S: Sparc window overflow handler.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -242,15 +242,20 @@ spnwin_patch3:	and	%twin_tmp, 0xff, %twin_tmp	! patched on 7win Sparcs
 	/* Restore the saved globals and build a pt_regs frame. */
 	mov	%saved_g5, %g5
 	mov	%saved_g6, %g6
-	rd	%wim, %twin_tmp
-	STORE_PT_ALL(sp, t_psr, t_pc, t_npc, twin_tmp, g1)
+	STORE_PT_ALL(sp, t_psr, t_pc, t_npc, g1)
 
 	/* Turn on traps and call c-code to deal with it. */
 	wr	%t_psr, PSR_ET, %psr
 	WRITE_PAUSE
 
+#if 0
+	mov	0, %o1
 	call	C_LABEL(try_to_clear_window_buffer)
+	 add	%sp, REGWIN_SZ, %o0
+#else
+	call	C_LABEL(window_overflow_fault)
 	 nop
+#endif
 
 	/* Return from trap if C-code actually fixes things, if it
 	 * doesn't then we never get this far as the process will

@@ -1,4 +1,4 @@
-/* $Id: sun4c.c,v 1.66 1995-12-26 02:24:02 davem Exp $
+/* $Id: sun4c.c,v 1.67 1995-12-29 21:47:45 davem Exp $
  * sun4c.c:  Sun4C specific mm routines.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -63,7 +63,6 @@ sun4c_flush_all(void)
 				     "r" (begin), "i" (ASI_CONTROL));
 		begin += sun4c_vacinfo.linesize;
 	}
-	return;
 }
 
 /* Blow the entire current context out of the virtual cache. */
@@ -352,7 +351,7 @@ static inline void sun4c_lock_tlb_entry(unsigned long address)
 	pseg = get_segmap(address);
 	if(pseg == invalid_segment)
 		panic("cannot lock kernel tlb entry...");
-	if(!s4cpseg_pool[pseg].ref_cnt++ && !s4cpseg_pool[pseg].hardlock) {
+	if(!s4cpseg_pool[pseg].hardlock && !s4cpseg_pool[pseg].ref_cnt++) {
 		/* Move from used to locked list. */
 		remove_pseg_list(&s4cpseg_pool[pseg]);
 		add_to_locked_pseg_list(&s4cpseg_pool[pseg]);
@@ -374,7 +373,7 @@ static inline void sun4c_unlock_tlb_entry(unsigned long address)
 	if(pseg == invalid_segment)
 		panic("unlocking non-locked kernel tlb entry...");
 	psegp = &s4cpseg_pool[pseg];
-	if(!--psegp->ref_cnt && !psegp->hardlock) {
+	if(!psegp->hardlock && !--psegp->ref_cnt) {
 		remove_pseg_list(psegp);
 		add_to_used_pseg_list(psegp);
 	}
@@ -766,11 +765,7 @@ static inline void sun4c_alloc_context(struct mm_struct *mm)
 	restore_flags(flags);
 }
 
-/* Jumping to and from different contexts, the modifying of the pseg lists
- * must be atomic during the switch, or else...  Note we lock down task
- * critical kernel data structures here so at most we'll have
- * num_contexts tasks whose kernel data is locked into the mmu.
- */
+/* Jumping to and from different contexts at schedule() time. */
 static void sun4c_switch_to_context(void *opaque)
 {
 	struct task_struct *tsk = (struct task_struct *) opaque;
@@ -1255,13 +1250,7 @@ void sun4c_lock_entire_kernel(unsigned long start_mem)
 static void sun4c_fork_hook(void *vtask)
 {
 	struct task_struct *new_task = vtask;
-	unsigned long flags;
 
-	if(new_task->tss.flags & SPARC_FLAG_KTHREAD) {
-		save_flags(flags); cli();
-		sun4c_lock_tlb_entry(new_task->tss.kthr_stack);
-		restore_flags(flags);
-	}
 	sun4c_lockarea((char *) new_task, sizeof(*new_task));
 	sun4c_lockarea((char *) new_task->kernel_stack_page, (PAGE_SIZE * 2));
 }
@@ -1272,8 +1261,6 @@ static void sun4c_release_hook(void *vtask)
 
 	if(old_task == &init_task)
 		panic("AIEEE releasing swapper");
-	if(old_task->tss.flags & SPARC_FLAG_KTHREAD)
-		sun4c_unlock_tlb_entry(old_task->tss.kthr_stack);
 	sun4c_unlockarea((char *) old_task->kernel_stack_page, (PAGE_SIZE * 2));
 	sun4c_unlockarea((char *) old_task, sizeof(*old_task));
 }
@@ -1282,13 +1269,8 @@ static void sun4c_flush_hook(void *vtask)
 {
 	struct task_struct *tsk = vtask;
 
-	if(tsk->tss.flags & SPARC_FLAG_KTHREAD) {
-		/* Exec'ing out of a kernel thread, needs a context.
-		 * But first release the kernel thread user stack.
-		 */
-		sun4c_unlock_tlb_entry(tsk->tss.kthr_stack);
+	if(tsk->tss.flags & SPARC_FLAG_KTHREAD)
 		sun4c_alloc_context(tsk->mm);
-	}
 }
 
 static void sun4c_exit_hook(void *vtask)

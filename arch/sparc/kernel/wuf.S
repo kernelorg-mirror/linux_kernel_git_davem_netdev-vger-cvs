@@ -1,4 +1,4 @@
-/* $Id: wuf.S,v 1.17 1995-12-26 03:38:45 davem Exp $
+/* $Id: wuf.S,v 1.18 1995-12-29 21:47:37 davem Exp $
  * wuf.S: Window underflow trap handler for the Sparc.
  *
  * Copyright (C) 1995 David S. Miller
@@ -148,7 +148,7 @@ fwin_user_stack_is_bolixed:
 	STORE_PT_GLOBALS(l5)
 	STORE_PT_YREG(l5, g3)
 
-	/* Save kernel %sp in global while we change windows */
+	/* Save kernel %sp in global while we change windows. */
 	mov	%l5, %g2
 
 	save	%g0, %g0, %g0
@@ -156,6 +156,7 @@ fwin_user_stack_is_bolixed:
 	/* LOCATION: Window 'O' */
 
 	rd	%psr, %g3		/* Read %psr in live user window */
+	mov	%fp, %g6		/* Save bogus frame pointer. */
 
 	save	%g0, %g0, %g0
 
@@ -165,7 +166,7 @@ fwin_user_stack_is_bolixed:
 
 	/* Build rest of pt_regs. */
 	STORE_PT_INS(sp)
-	STORE_PT_PRIV(sp, t_psr, t_pc, t_npc, t_wim)
+	STORE_PT_PRIV(sp, t_psr, t_pc, t_npc)
 
 	/* re-set trap time %wim value */
 	wr	%t_wim, 0x0, %wim
@@ -177,12 +178,16 @@ fwin_user_stack_is_bolixed:
 	st	%g5, [%twin_tmp1 + THREAD_UMASK]	! one live user window still
 	st	%g0, [%twin_tmp1 + THREAD_W_SAVED]	! no windows in the buffer
 
-	wr	%t_psr, 0x0, %psr
 	wr	%t_psr, PSR_ET, %psr			! enable traps
 	WRITE_PAUSE
 
+#if 0
 	call	C_LABEL(try_to_grab_wuf_windows)
 	 add	%sp, REGWIN_SZ, %o0
+#else
+	call	C_LABEL(window_underflow_fault)
+	 mov	%g6, %o0
+#endif
 
 	b	ret_trap_entry
 	 nop

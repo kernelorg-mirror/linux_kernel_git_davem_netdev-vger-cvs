@@ -1,4 +1,4 @@
-/* $Id: rtrap.S,v 1.17 1995-12-26 03:37:50 davem Exp $
+/* $Id: rtrap.S,v 1.18 1995-12-29 21:47:15 davem Exp $
  * rtrap.S: Return from Sparc trap low-level code.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -90,7 +90,19 @@ ret_trap_continue:
 	wr	%t_psr, 0x0, %psr
 	WRITE_PAUSE
 
+	/* If not current fpu proc, disable fp-ops */
 	LOAD_CURRENT(twin_tmp2)
+	set	C_LABEL(last_task_used_math), %twin_tmp1
+	ld	[%twin_tmp1], %twin_tmp1
+	cmp	%twin_tmp2, %twin_tmp1
+	be	1f
+	 nop
+
+	set	PSR_EF, %twin_tmp1
+	andn	%t_psr, %twin_tmp1, %t_psr
+	st	%t_psr, [%sp + REGWIN_SZ + PT_PSR]
+
+1:
 	ld	[%twin_tmp2 + THREAD_W_SAVED], %twin_tmp1
 	orcc	%g0, %twin_tmp1, %g0
 	be	ret_trap_nobufwins
@@ -99,8 +111,9 @@ ret_trap_continue:
 	wr	%t_psr, PSR_ET, %psr
 	WRITE_PAUSE
 
+	mov	1, %o1
 	call	C_LABEL(try_to_clear_window_buffer)
-	 nop
+	 add	%sp, REGWIN_SZ, %o0
 
 	wr	%t_psr, 0x0, %psr
 	WRITE_PAUSE
@@ -226,8 +239,13 @@ ret_trap_user_stack_is_bolixed:
 	wr	%t_psr, PSR_ET, %psr
 	WRITE_PAUSE
 
+#if 0
 	call	C_LABEL(try_to_grab_rett_window)
 	 add	%sp, REGWIN_SZ, %o0
+#else
+	call	C_LABEL(window_ret_fault)
+	 add	%sp, REGWIN_SZ, %o0
+#endif
 
 	wr	%t_psr, 0x0, %psr
 	WRITE_PAUSE

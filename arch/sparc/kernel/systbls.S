@@ -1,4 +1,4 @@
-/* $Id: systbls.S,v 1.25 1995-12-28 20:18:56 miguel Exp $
+/* $Id: systbls.S,v 1.26 1995-12-29 21:47:27 davem Exp $
  * systbls.S: System call entry point tables for OS compatability.
  *            The native Linux system call table lives here also.
  *
@@ -391,7 +391,7 @@ C_LABEL(sunos_sys_table):
 	.long C_LABEL(sunos_nosys)		/* Obsolete sys_vtimes() */
 	.long C_LABEL(sys_sigaction)		/* sigvec */
 	.long C_LABEL(sunos_sigblock)		/* sigblock */
-	.long C_LABEL(sys_ssetmask)		/* sigsetmask -- 110 */
+	.long C_LABEL(sunos_sigsetmask)		/* sigsetmask -- 110 */
 	.long C_LABEL(sys_sigpause)		/* sigpause */
 	.long C_LABEL(sys_sigstack)		/* sigstack */
 	.long C_LABEL(sys_recvmsg)

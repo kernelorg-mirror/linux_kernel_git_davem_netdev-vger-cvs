@@ -1,4 +1,4 @@
-/* $Id: sparc-stub.c,v 1.8 1995-12-26 04:02:20 davem Exp $
+/* $Id: sparc-stub.c,v 1.9 1995-12-29 21:47:20 davem Exp $
  * sparc-stub.c:  KGDB support for the Linux kernel.
  *
  * Modifications to run under Linux
@@ -163,7 +163,29 @@ unsigned long get_sun4csegmap(unsigned long addr)
 	return entry;
 }
 
+/* Place where we save old trap entries for restoration */
+struct tt_entry kgdb_savettable[256];
 typedef void (*trapfunc_t)(void);
+
+/* Helper routine for manipulation of kgdb_savettable */
+static inline void copy_ttentry(struct tt_entry *src, struct tt_entry *dest)
+{
+	dest->inst_one = src->inst_one;
+	dest->inst_two = src->inst_two;
+	dest->inst_three = src->inst_three;
+	dest->inst_four = src->inst_four;
+}
+
+/* Initialize the kgdb_savettable so that debugging can commence */
+static void eh_init(void)
+{
+	int i, flags;
+
+	save_flags(flags); cli();
+	for(i=0; i < 256; i++)
+		copy_ttentry(&sparc_ttable[i], &kgdb_savettable[i]);
+	restore_flags(flags);
+}
 
 /* Install an exception handler for kgdb */
 static void exceptionHandler(int tnum, trapfunc_t trap_entry)
@@ -342,6 +364,9 @@ set_debug_traps(void)
 {
 	struct hard_trap_info *ht;
 	unsigned char c;
+
+	/* Initialize our copy of the Linux Sparc trap table */
+	eh_init();
 
 	for (ht = hard_trap_info; ht->tt && ht->signo; ht++) {
 		/* Only if it doesn't destroy our fault handlers */

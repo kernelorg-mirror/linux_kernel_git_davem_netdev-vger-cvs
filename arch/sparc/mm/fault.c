@@ -1,4 +1,4 @@
-/* $Id: fault.c,v 1.48 1995-12-25 23:20:01 davem Exp $
+/* $Id: fault.c,v 1.49 1995-12-29 21:47:41 davem Exp $
  * fault.c:  Page fault handlers for the Sparc.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -194,4 +194,58 @@ bad_area:
 	       (unsigned long) current->mm->pgd);
 	show_regs(regs);
 	panic("KERNAL FAULT");
+}
+
+void force_user_fault(unsigned long address, int write)
+{
+	struct vm_area_struct *vma;
+
+	vma = find_vma(current, address);
+	if(!vma)
+		goto bad_area;
+	if(vma->vm_start <= address)
+		goto good_area;
+	if(!(vma->vm_flags & VM_GROWSDOWN))
+		goto bad_area;
+	if(expand_stack(vma, address))
+		goto bad_area;
+good_area:
+	if(write)
+		if(!(vma->vm_flags & VM_WRITE))
+			goto bad_area;
+	else
+		if(!(vma->vm_flags & (VM_READ | VM_EXEC)))
+			goto bad_area;
+	handle_mm_fault(vma, address, write);
+	return;
+bad_area:
+	current->tss.sig_address = address;
+	current->tss.sig_desc = SUBSIG_NOMAPPING;
+	send_sig(SIGSEGV, current, 1);
+	return;
+}
+
+void window_overflow_fault(void)
+{
+	unsigned long sp = current->tss.rwbuf_stkptrs[0];
+
+	if(((sp + 0x38) & PAGE_MASK) != (sp & PAGE_MASK))
+		force_user_fault(sp + 0x38, 1);
+	force_user_fault(sp, 1);
+}
+
+void window_underflow_fault(unsigned long sp)
+{
+	if(((sp + 0x38) & PAGE_MASK) != (sp & PAGE_MASK))
+		force_user_fault(sp + 0x38, 0);
+	force_user_fault(sp, 0);
+}
+
+void window_ret_fault(struct pt_regs *regs)
+{
+	unsigned long sp = regs->u_regs[UREG_FP];
+
+	if(((sp + 0x38) & PAGE_MASK) != (sp & PAGE_MASK))
+		force_user_fault(sp + 0x38, 0);
+	force_user_fault(sp, 0);
 }

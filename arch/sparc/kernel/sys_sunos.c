@@ -1,4 +1,4 @@
-/* $Id: sys_sunos.c,v 1.26 1995-12-28 20:18:27 miguel Exp $
+/* $Id: sys_sunos.c,v 1.27 1995-12-29 21:47:24 davem Exp $
  * sys_sunos.c: SunOS specific syscall compatability support.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -318,10 +318,26 @@ asmlinkage long sunos_getdtablesize(void)
 
 asmlinkage unsigned long sunos_sigblock(unsigned long blk_mask)
 {
-	unsigned long old = current->blocked;
+	unsigned long flags;
+	unsigned long old;
 
+	save_flags(flags); cli();
+	old = current->blocked;
 	current->blocked |= (blk_mask & _BLOCKABLE);
+	restore_flags(flags);
 	return old;
+}
+
+asmlinkage unsigned long sunos_sigsetmask(unsigned long newmask)
+{
+	unsigned long flags;
+	unsigned long retval;
+
+	save_flags(flags); cli();
+	retval = current->blocked;
+	current->blocked = newmask & _BLOCKABLE;
+	restore_flags(flags);
+	return retval;
 }
 
 /* SunOS getdents is very similar to the newer Linux (iBCS2 compliant)    */

@@ -1,4 +1,4 @@
-/* $Id: switch.S,v 1.13 1995-12-26 04:25:36 davem Exp $
+/* $Id: switch.S,v 1.14 1995-12-29 21:47:22 davem Exp $
  * switch.S: Sparc task switch code.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -27,14 +27,6 @@
 	.globl	C_LABEL(sparc_switch_to)
 C_LABEL(sparc_switch_to):
 	mov	%o0, %sw_ntask
-
-	/* Disable FPU ops for current. */
-	LOAD_CURRENT(o1)
-	ld	[%o1 + TASK_SAVED_KSTACK], %o1
-	ld	[%o1 + REGWIN_SZ + PT_PSR], %o2
-	set	PSR_EF, %o3
-	andn	%o2, %o3, %o2
-	st	%o2, [%o1 + REGWIN_SZ + PT_PSR]
 
 	/* Save kernel state. */
 	FLUSH_ALL_KERNEL_WINDOWS; 

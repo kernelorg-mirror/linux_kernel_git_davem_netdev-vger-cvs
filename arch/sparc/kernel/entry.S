@@ -1,4 +1,4 @@
-/* $Id: entry.S,v 1.71 1995-12-25 23:19:41 davem Exp $
+/* $Id: entry.S,v 1.72 1995-12-29 21:47:02 davem Exp $
  * arch/sparc/kernel/entry.S:  Sparc trap low-level entry points.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -101,7 +101,6 @@ C_LABEL(trap_low):
 	LOAD_KGDB_GLOBALS(sp)
 	LOAD_KGDB_INS(sp)
 	LOAD_KGDB_SREGS(sp, l0, l2)
-	ld	[%sp + REGWIN_SZ + KGDB_WIM], %l6
 	wr	%l0, 0x0, %y
 
 	sethi	%hi(in_trap_handler), %l4
@@ -117,7 +116,7 @@ C_LABEL(trap_low):
 	STORE_PT_INS(sp)
 	STORE_PT_GLOBALS(sp)
 	STORE_PT_YREG(sp, g2)
-	STORE_PT_PRIV(sp, l1, l2, l3, l6)
+	STORE_PT_PRIV(sp, l1, l2, l3)
 
 	RESTORE_ALL
 
@@ -717,6 +716,16 @@ C_LABEL(sunos_indir):
 	b	scall_store_args		/* so stupid... */
 	 nop
 
+#if 0 /* work in progress */
+	.align 4
+	.globl	C_LABEL(sys_ptrace)
+C_LABEL(sys_ptrace):
+	call	C_LABEL(do_ptrace)
+	 add	%sp, REGWIN_SZ, %o0
+
+	RESTORE_ALL
+#endif
+
 	.align	4
 	.globl	C_LABEL(sys_execve)
 C_LABEL(sys_execve):
@@ -738,20 +747,22 @@ C_LABEL(sys_pipe):
 	.align	4
 	.globl	C_LABEL(sys_sigpause)
 C_LABEL(sys_sigpause):
+	ld	[%sp + REGWIN_SZ + PT_I0], %o0
 	call	C_LABEL(do_sigpause)
 	 add	%sp, REGWIN_SZ, %o1
 
-	st	%o0, [%sp + REGWIN_SZ + PT_I0]
+	/* We are returning to a signal handler. */
 
 	RESTORE_ALL
 
 	.align	4
 	.globl	C_LABEL(sys_sigsuspend)
 C_LABEL(sys_sigsuspend):
+	ld	[%sp + REGWIN_SZ + PT_I0], %o0
 	call	C_LABEL(do_sigsuspend)
 	 add	%sp, REGWIN_SZ, %o1
 
-	st	%o0, [%sp + REGWIN_SZ + PT_I0]
+	/* We are returning to a signal handler. */
 
 	RESTORE_ALL
 
@@ -783,7 +794,7 @@ C_LABEL(sys_fork):
 	std	%g4, [%g6 + THREAD_FORK_KPSR]
 
 	mov	SIGCHLD, %o0			! arg0:	clone flags
-	mov	%fp, %o1			! arg1:	usp
+	ld	[%sp + REGWIN_SZ + PT_FP], %o1	! arg1:	usp
 	call	C_LABEL(do_fork)
 	 add	%sp, REGWIN_SZ, %o2		! arg2:	pt_regs ptr
 
@@ -804,7 +815,7 @@ C_LABEL(sys_clone):
 	ldd	[%sp + REGWIN_SZ + PT_I0], %o0	! arg0,1: flags,usp
 	cmp	%o1, 0x0			! Is new_usp NULL?
 	be,a	1f
-	 mov	%fp, %o1			! yes, use current usp
+	 ld	[%sp + REGWIN_SZ + PT_FP], %o1	! yes, use current usp
 1:
 	call	C_LABEL(do_fork)
 	 add	%sp, REGWIN_SZ, %o2		! arg2:	pt_regs ptr
@@ -823,16 +834,9 @@ linux_sparc_syscall:
 	rd	%wim, %l3
 	SAVE_ALL
 
-	wr	%l0, PSR_ET, %psr	/* Turn on traps + interrupts */
+	wr	%l0, PSR_ET, %psr
 	WRITE_PAUSE
 
-#if 0   /* Trace all system calls... */
-	add	%sp, REGWIN_SZ, %o0
-	call	C_LABEL(syscall_trace_entry)
-	 nop
-#endif
-
-	/* SAVE_ALL may have blown away %g1, reload it. */
 	ld	[%sp + REGWIN_SZ + PT_G1], %g1
 	cmp	%g1, NR_SYSCALLS
 	blu,a	1f
@@ -846,7 +850,6 @@ linux_sparc_syscall:
 	/* Syscall table ptr is in %l7. */
 	ld	[%l7 + %g1], %l6	! load up ptr to syscall handler
 
-	/* Pt_regs is your friend... Make the syscall... */
 2:
 	ldd	[%sp + REGWIN_SZ + PT_I0], %o0
 	st	%o0, [%sp + REGWIN_SZ + PT_G0]	! for restarting syscalls
@@ -879,21 +882,12 @@ C_LABEL(ret_sys_call):
 	or	%l5, %l6, %l5
 	st	%l5, [%sp + REGWIN_SZ + PT_PSR]
 
-	/* %i6 is our frame pointer, the restore done by the rett
-	 * instruction will automatically put us back on the users
-	 * stack.  Advance the pc and npc past the trap instruction.
-	 */
+	/* Advance the pc and npc over the trap instruction. */
 2:
 	ld	[%sp + REGWIN_SZ + PT_NPC], %l1	/* pc  = npc   */
 	add	%l1, 0x4, %l2			/* npc = npc+4 */
 	st	%l1, [%sp + REGWIN_SZ + PT_PC]
 	st	%l2, [%sp + REGWIN_SZ + PT_NPC]
-
-#if 0   /* Trace all system calls... */
-	add	%sp, REGWIN_SZ, %o0
-	call	C_LABEL(syscall_trace_exit)
-	 nop
-#endif
 
 	RESTORE_ALL
 

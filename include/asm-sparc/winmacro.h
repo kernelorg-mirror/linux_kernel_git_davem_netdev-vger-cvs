@@ -1,4 +1,4 @@
-/* $Id: winmacro.h,v 1.12 1995-11-27 02:43:20 davem Exp $
+/* $Id: winmacro.h,v 1.13 1995-12-29 21:48:04 davem Exp $
  * winmacro.h: Window loading-unloading macros.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -86,14 +86,13 @@
         rd      %y, %scratch; \
         st      %scratch, [%base_reg + REGWIN_SZ + PT_Y];
 
-#define STORE_PT_PRIV(base_reg, pt_psr, pt_pc, pt_npc, pt_wim) \
+#define STORE_PT_PRIV(base_reg, pt_psr, pt_pc, pt_npc) \
         st      %pt_psr, [%base_reg + REGWIN_SZ + PT_PSR]; \
         st      %pt_pc,  [%base_reg + REGWIN_SZ + PT_PC]; \
-        st      %pt_npc, [%base_reg + REGWIN_SZ + PT_NPC]; \
-        st      %pt_wim, [%base_reg + REGWIN_SZ + PT_WIM];
+        st      %pt_npc, [%base_reg + REGWIN_SZ + PT_NPC];
 
-#define STORE_PT_ALL(base_reg, reg_psr, reg_pc, reg_npc, reg_wim, g_scratch) \
-        STORE_PT_PRIV(base_reg, reg_psr, reg_pc, reg_npc, reg_wim) \
+#define STORE_PT_ALL(base_reg, reg_psr, reg_pc, reg_npc, g_scratch) \
+        STORE_PT_PRIV(base_reg, reg_psr, reg_pc, reg_npc) \
         STORE_PT_GLOBALS(base_reg) \
         STORE_PT_YREG(base_reg, g_scratch) \
         STORE_PT_INS(base_reg)

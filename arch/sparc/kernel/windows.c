@@ -90,7 +90,7 @@ static inline void copy_aligned_window(void *dest, const void *src)
 #define stack_is_bad(sp, rw) \
   (((sp) & 7) || verify_area(rw, (char *) (sp), sizeof(struct reg_window)))
 
-void try_to_clear_window_buffer(void)
+void try_to_clear_window_buffer(struct pt_regs *regs, int who)
 {
 	struct thread_struct *tp = &current->tss;
 	int window;
@@ -98,6 +98,7 @@ void try_to_clear_window_buffer(void)
 	flush_user_windows();
 	for(window = 0; window < tp->w_saved; window++) {
 		unsigned long sp = tp->rwbuf_stkptrs[window];
+
 		if(stack_is_bad(sp, VERIFY_WRITE))
 			do_exit(SIGILL);
 		else
@@ -105,6 +106,10 @@ void try_to_clear_window_buffer(void)
 	}
 	tp->w_saved = 0;
 }
+
+struct thread_struct tmp_tss;
+struct pt_regs tmp_regs;
+unsigned long tmp_pc, tmp_sp;
 
 /* Returning from the current trap to user mode requires a
  * grabbing of the stack at %sp right now before it can
@@ -129,6 +134,9 @@ void try_to_grab_wuf_windows(struct pt_regs *regs)
 	struct thread_struct *tp = &current->tss;
 	unsigned long sp;
 
+	flush_user_windows();
+	if(tp->w_saved)
+		try_to_clear_window_buffer(regs, 0);
 	try_to_grab_rett_window(regs);
 	sp = tp->reg_window[0].ins[6];
 	if(stack_is_bad(sp, VERIFY_READ))

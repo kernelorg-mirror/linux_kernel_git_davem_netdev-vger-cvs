@@ -1,4 +1,4 @@
-/* $Id: processor.h,v 1.34 1995-12-26 02:24:17 davem Exp $
+/* $Id: processor.h,v 1.35 1995-12-29 21:47:58 davem Exp $
  * include/asm-sparc/processor.h
  *
  * Copyright (C) 1994 David S. Miller (davem@caip.rutgers.edu)
@@ -6,6 +6,8 @@
 
 #ifndef __ASM_SPARC_PROCESSOR_H
 #define __ASM_SPARC_PROCESSOR_H
+
+#include <linux/a.out.h>
 
 #include <asm/psr.h>
 #include <asm/ptrace.h>
@@ -65,7 +67,7 @@ struct thread_struct {
 	} fpqueue[16];
 	struct sigstack sstk_info;
 	unsigned long flags;
-	unsigned long kthr_stack;
+	struct exec core_exec;     /* just what it says. */
 };
 
 #define SPARC_FLAG_KTHREAD      0x1    /* task is a kernel thread */
@@ -92,8 +94,10 @@ struct thread_struct {
    0,          0,  { { 0, 0, }, }, \
 /* sstk_info */ \
 { 0, 0, }, \
-/* flags,              kthr_stack */ \
-   SPARC_FLAG_KTHREAD, 0, \
+/* flags */ \
+   SPARC_FLAG_KTHREAD, \
+/* core_exec */ \
+{ 0, }, \
 }
 
 /* Return saved PC of a blocked thread. */

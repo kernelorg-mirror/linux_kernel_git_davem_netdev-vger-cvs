@@ -1,4 +1,4 @@
-/*  $Id: process.c,v 1.34 1995-12-26 02:23:40 davem Exp $
+/*  $Id: process.c,v 1.35 1995-12-29 21:47:13 davem Exp $
  *  linux/arch/sparc/kernel/process.c
  *
  *  Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -101,8 +101,6 @@ void exit_thread(void)
 void release_thread(struct task_struct *dead_task)
 {
 	mmu_release_hook(dead_task);
-	if(dead_task->tss.flags & SPARC_FLAG_KTHREAD)
-		free_page(dead_task->tss.kthr_stack);
 }
 
 void flush_thread(void)
@@ -117,6 +115,7 @@ void flush_thread(void)
 	current->tss.sstk_info.the_stack = 0;
 
 	if(last_task_used_math == current) {
+		/* Clean the fpu. */
 		put_psr(get_psr() | PSR_EF);
 		fpsave(&current->tss.float_regs[0], &current->tss.fsr,
 		       &current->tss.fpqueue[0], &current->tss.fpqdepth);
@@ -127,8 +126,6 @@ void flush_thread(void)
 	memset(&current->tss.rwbuf_stkptrs[0], 0,
 	       (sizeof(unsigned long) * NSWINS));
 	mmu_flush_hook(current);
-	if(current->tss.flags & SPARC_FLAG_KTHREAD)
-		free_page(current->tss.kthr_stack);
 	/* Now, this task is no longer a kernel thread. */
 	current->tss.flags &= ~SPARC_FLAG_KTHREAD;
 }
@@ -153,7 +150,7 @@ void copy_thread(int nr, unsigned long clone_flags, unsigned long sp,
 {
 	struct pt_regs *childregs;
 	struct reg_window *old_stack, *new_stack;
-	unsigned long stack_offset, kthread_usp = 0;
+	unsigned long stack_offset;
 
 	if(p->mm->count == 1)
 		p->mm->context = -1;
@@ -166,6 +163,8 @@ void copy_thread(int nr, unsigned long clone_flags, unsigned long sp,
 
 	/* Calculate offset to stack_frame & pt_regs */
 	stack_offset = ((PAGE_SIZE*2) - TRACEREG_SZ);
+	if(regs->psr & PSR_PS)
+		stack_offset -= REGWIN_SZ;
 	childregs = ((struct pt_regs *) (p->kernel_stack_page + stack_offset));
 	*childregs = *regs;
 	new_stack = (((struct reg_window *) childregs) - 1);
@@ -175,18 +174,11 @@ void copy_thread(int nr, unsigned long clone_flags, unsigned long sp,
 	p->tss.kpc = (((unsigned long) ret_sys_call) - 0x8);
 	p->tss.kpsr = current->tss.fork_kpsr;
 	p->tss.kwim = current->tss.fork_kwim;
+	childregs->u_regs[UREG_FP] = sp;
 
-	/* As a special case, if this is a kernel fork we need
-	 * to give the child a new fresh stack for when it returns
-	 * from the syscall. (ie. the "user" stack)  This happens
-	 * only once and we count on the page acquisition happening
-	 * successfully.
-	 */
 	if(regs->psr & PSR_PS) {
-		p->tss.kthr_stack = get_free_page(GFP_KERNEL);
-		if(!p->tss.kthr_stack)
-			panic("Cannot allocate kernel thread stack space.");
-		childregs->u_regs[UREG_FP] = p->tss.kthr_stack + (PAGE_SIZE - REGWIN_SZ);
+		stack_offset += TRACEREG_SZ;
+		childregs->u_regs[UREG_FP] = p->kernel_stack_page + stack_offset;
 		p->tss.flags |= SPARC_FLAG_KTHREAD;
 	} else
 		p->tss.flags &= ~SPARC_FLAG_KTHREAD;
@@ -206,6 +198,31 @@ void copy_thread(int nr, unsigned long clone_flags, unsigned long sp,
  */
 void dump_thread(struct pt_regs * regs, struct user * dump)
 {
+	unsigned long first_stack_page;
+
+	dump->magic = SUNOS_CORE_MAGIC;
+	dump->len = sizeof(struct user);
+	dump->regs.psr = regs->psr;
+	dump->regs.pc = regs->pc;
+	dump->regs.npc = regs->npc;
+	dump->regs.y = regs->y;
+	/* fuck me plenty */
+	memcpy(&dump->regs.regs[0], &regs->u_regs[1], (sizeof(unsigned long) * 15));
+	dump->uexec = current->tss.core_exec;
+	dump->u_tsize = (((unsigned long) current->mm->end_code) -
+		((unsigned long) current->mm->start_code)) & ~(PAGE_SIZE - 1);
+	dump->u_dsize = ((unsigned long) (current->mm->brk + (PAGE_SIZE-1)));
+	dump->u_dsize -= dump->u_tsize;
+	dump->u_dsize &= ~(PAGE_SIZE - 1);
+	first_stack_page = (regs->u_regs[UREG_FP] & ~(PAGE_SIZE - 1));
+	dump->u_ssize = (TASK_SIZE - first_stack_page) & ~(PAGE_SIZE - 1);
+	memcpy(&dump->fpu.fpstatus.fregs.regs[0], &current->tss.float_regs[0], (sizeof(unsigned long) * 32));
+	dump->fpu.fpstatus.fsr = current->tss.fsr;
+	dump->fpu.fpstatus.flags = dump->fpu.fpstatus.extra = 0;
+	dump->fpu.fpstatus.fpq_count = current->tss.fpqdepth;
+	memcpy(&dump->fpu.fpstatus.fpq[0], &current->tss.fpqueue[0],
+	       ((sizeof(unsigned long) * 2) * 16));
+	dump->sigcode = current->tss.sig_desc;
 }
 
 /*
