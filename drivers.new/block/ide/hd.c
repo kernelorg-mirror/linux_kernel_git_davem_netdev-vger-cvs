@@ -86,7 +86,7 @@ static struct io_target hd_target[MAX_HD];
 
 static struct io_query hd_query;
 
-static struct hd_info hd[MAX_HD<<6];
+static struct hd_info hd_gen_info[MAX_HD<<6];
 
 /*--------------------------------------------------------*/
 
@@ -695,7 +695,7 @@ static int hd_open(struct inode * inode, struct file * filp)
 	dev = get_io_device(inode->i_rdev, hd_target + targ_no, 9999);
 	if(!dev)
 		return -ENODEV; /*?*/
-	dev->hd = hd + MINOR(inode->i_rdev);
+	dev->hd = hd_gen_info + MINOR(inode->i_rdev);
 	return 0;
 }
 
@@ -717,7 +717,7 @@ static struct gen_disk hd_gendisk = {
 	MAX_HD,		/* maximum number of real */
 	0,		/* number */
 	hd_geninit,	/* init function */
-	hd,		/* hd_info struct */
+	hd_gen_info,	/* hd_info struct */
 	LINK_INIT(&hd_gendisk.gdlink)
 };
 	
@@ -802,7 +802,7 @@ static void hd_geninit(struct gen_disk * ignored)
 		printk ("hd%c: %ldMB, CHS=%d/%d/%d\n", drive+'a',
 			nr_sects / 2048, hd_info[drive].cyl,
 			hd_info[drive].head, hd_info[drive].sect);
-		hd[drive<<6].max_size = (loff_t)nr_sects << 9;
+		hd_gen_info[drive<<6].max_size = (loff_t)nr_sects << 9;
 		targlist_insert(&hd_group.targanchor, &hd_target[drive]);
 	}
 	hd_query.nr_targets = NR_HD;

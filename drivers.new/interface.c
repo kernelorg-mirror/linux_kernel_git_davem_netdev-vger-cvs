@@ -14,6 +14,9 @@
 #include <linux/fs.h>
 #include <linux/locks.h>
 #include <linux/io_req.h>
+#include <asm/hardirq.h>
+
+#define DEBUG
 
 void bh_handler(void * data)
 {
@@ -30,9 +33,25 @@ void new_ll_rw_block(struct io_device * dev, int rw, struct buffer_head * bh)
 	long b_size;
 	loff_t offset;
 
+#ifdef DEBUG
+	if(in_interrupt()) {
+		printk("new_ll_rw_block: beware, you called me from an interrupt!\n");
+	}
+#endif
+
+	set_bit(BH_Req, &bh->b_state);
+
+#if 0
 	/* avoid old broken races... */
 	if(test_and_set_bit(BH_Lock, &bh->b_state))
 		return;
+#else
+	/* Uhhuh.. Nasty dead-lock possible here.. */
+	if (buffer_locked(bh))
+		return;
+	/* Maybe the above fixes it, and maybe it doesn't boot. Life is interesting */
+	lock_buffer(bh);
+#endif
 
 	if(!dev->default_source)
 		dev->default_source = new_io_source(dev);
@@ -48,33 +67,28 @@ void new_ll_rw_block(struct io_device * dev, int rw, struct buffer_head * bh)
 			unlock_buffer(bh);
 			return;
 		}
-		mark_buffer_clean(bh);
-		/* test-and-clear would be better to avoid races... */
 	}
+	mark_buffer_clean(bh);
+	/* test-and-clear would be better to avoid races... */
 
 	adr = bh->b_data;
 	b_size = bh->b_size;
-#if 1
+#ifdef DEBUG
 	if(b_size > BLOCK_SIZE || b_size < 512)
 		printk("bad b_size=%ld\n", b_size);
 #endif
 	offset = ((loff_t)bh->b_blocknr) * b_size;
-#if 1
+#ifdef DEBUG
 	if(offset > dev->hd->max_size)
 		printk("bh=%p bad blocknr=%lux offset=%ld\n", bh, bh->b_blocknr, (long)offset);
 #endif
 
 	bh->b_rdev = bh->b_dev;
 	bh->b_rsector = bh->b_blocknr * (b_size >> 9);
-	set_bit(BH_Req, &bh->b_state);
+
 	for(;;) {
 		long len;
-		for(;;) {
-			req = req_alloc();
-			if(req)
-				break;
-			schedule();
-		}
+		req = req_alloc();
 		len = make_blocks(adr, b_size, offset, dev, req);
 		if(!len) {
 			printk("new_ll_rw_block: bad request size\n");
@@ -92,5 +106,6 @@ void new_ll_rw_block(struct io_device * dev, int rw, struct buffer_head * bh)
 		add_requests(dev->default_source, &req, 1);
 		if(!b_size)
 			break;
+		panic("current interface code cannot handle splitted requests");
 	}
 }

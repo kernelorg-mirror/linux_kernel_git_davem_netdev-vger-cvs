@@ -17,6 +17,8 @@
 struct NAME##_table {                                                         \
 	TYPE * hashtable[HASHSIZE];                                           \
 	TYPE * sorted_list;                                                   \
+	TYPE * ins_pos;                                                       \
+	TYPE * find_pos;                                                      \
 	int nr_entries;                                                       \
 };                                                                            \
                                                                               \
@@ -27,7 +29,7 @@ struct NAME##_ptrs {                                                          \
 	TYPE * prev_sorted;                                                   \
 };
 
-#define DEF_HASH_FUZZY(LINKAGE,NAME,HASHSIZE,TYPE,PTRS,KEYTYPE,KEY,KEYCMP,KEYEQ,HASHFN)\
+#define DEF_HASH_FUZZY(LINKAGE,OPTIMIZE,NAME,HASHSIZE,TYPE,PTRS,KEYTYPE,KEY,KEYCMP,KEYEQ,HASHFN)\
                                                                               \
 LINKAGE void insert_##NAME##_hash(struct NAME##_table * tbl, TYPE * elem)     \
 {                                                                             \
@@ -61,6 +63,17 @@ LINKAGE void insert_##NAME##_hash(struct NAME##_table * tbl, TYPE * elem)     \
 	}                                                                     \
         if(!ptr)                                                              \
 		goto end_reached_sorted;                                      \
+                                                                              \
+        if(OPTIMIZE) {                                                        \
+                if(tbl->ins_pos &&                                            \
+                   KEYCMP(ptr->KEY, tbl->ins_pos->KEY) &&                     \
+                   KEYCMP(tbl->ins_pos->KEY, elem->KEY)) {                    \
+		        ptr = tbl->ins_pos;                                   \
+		        prev = ptr->PTRS.prev_sorted;                         \
+	        }                                                             \
+                tbl->ins_pos = elem;                                          \
+	}                                                                     \
+                                                                              \
 	for(;;) {                                                             \
 		TYPE * next = ptr->PTRS.next_hash;                            \
 		if(next && KEYCMP(next->KEY, elem->KEY)) {                    \
@@ -91,6 +104,8 @@ LINKAGE void remove_##NAME##_hash(struct NAME##_table * tbl, TYPE * elem)     \
 	TYPE * prev = elem->PTRS.prev_hash;                                   \
                                                                               \
 	tbl->nr_entries--;                                                    \
+        if(OPTIMIZE && elem == tbl->ins_pos)                                  \
+		tbl->ins_pos = prev;                                          \
 	if(next)                                                              \
 		next->PTRS.prev_hash = prev;                                  \
 	if(prev)                                                              \
@@ -102,6 +117,8 @@ LINKAGE void remove_##NAME##_hash(struct NAME##_table * tbl, TYPE * elem)     \
                                                                               \
 	next = elem->PTRS.next_sorted;                                        \
 	prev = elem->PTRS.prev_sorted;                                        \
+        if(OPTIMIZE && elem == tbl->find_pos)                                 \
+		tbl->find_pos = prev;                                         \
 	if(next)                                                              \
 		next->PTRS.prev_sorted = prev;                                \
 	if(prev)                                                              \
@@ -123,23 +140,26 @@ LINKAGE TYPE * find_##NAME##_hash(struct NAME##_table * tbl, KEYTYPE pos)     \
                                                                               \
 LINKAGE TYPE * find_##NAME##_hash_fuzzy(struct NAME##_table * tbl, KEYTYPE pos)\
 {                                                                             \
-	int ix;                                                               \
-	int offset;                                                           \
 	TYPE * ptr;                                                           \
 	TYPE * next;                                                          \
                                                                               \
 	ptr = tbl->sorted_list;                                               \
 	if(!ptr || KEYCMP(pos, ptr->KEY))                                     \
 		return NULL;                                                  \
-	ix = HASHFN(pos);                                                     \
-	offset = HASHSIZE;                                                    \
-	do {                                                                  \
-		offset >>= 1;                                                 \
-		next = tbl->hashtable[(ix+offset) & ((HASHSIZE)-1)];          \
-		if(next && (KEYCMP(next->KEY, pos) || KEYEQ(next->KEY, pos))  \
-		   && KEYCMP(ptr->KEY, next->KEY))                            \
-			ptr = next;                                           \
-	} while(offset);                                                      \
+                                                                              \
+        if(OPTIMIZE && tbl->find_pos && KEYCMP(tbl->find_pos->KEY, pos)) {    \
+		ptr = tbl->find_pos;                                          \
+	} else {                                                              \
+	        int ix = HASHFN(pos);                                         \
+	        int offset = HASHSIZE;                                        \
+	        do {                                                          \
+		        offset >>= 1;                                         \
+		        next = tbl->hashtable[(ix+offset) & ((HASHSIZE)-1)];  \
+		        if(next && KEYCMP(ptr->KEY, next->KEY) &&             \
+                          (KEYCMP(next->KEY, pos) || KEYEQ(next->KEY, pos)))  \
+			        ptr = next;                                   \
+	        } while(offset);                                              \
+        }                                                                     \
                                                                               \
 	for(;;) {                                                             \
 		next = ptr->PTRS.next_hash;                                   \
@@ -154,6 +174,8 @@ LINKAGE TYPE * find_##NAME##_hash_fuzzy(struct NAME##_table * tbl, KEYTYPE pos)\
 			ptr = next;                                           \
 			continue;                                             \
 		}                                                             \
+	        if(OPTIMIZE)                                                  \
+			tbl->find_pos = ptr;                                  \
 		return ptr;                                                   \
 	}                                                                     \
 	return NULL;                                                          \

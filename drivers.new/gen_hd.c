@@ -102,7 +102,7 @@ static void add_partition (struct gen_disk *hd, int minor, int start, int size)
 	char buf[8];
 	hd->part[minor].default_blocksize = 1 << 9;
 	hd->part[minor].start_offset = (loff_t)start << 9;
-	hd->part[minor].max_size   = (loff_t)size << 9;
+	hd->part[minor].max_size   = (loff_t)(size & ~1) << 9;
 	printk(" %s", gendisk_name(hd, minor, buf));
 }
 

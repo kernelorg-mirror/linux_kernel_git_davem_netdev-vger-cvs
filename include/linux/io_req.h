@@ -646,6 +646,7 @@ extern struct io_request * query_requests(struct io_query * query);
 /* Mark a prefix of the request as completed, return whether complete */
 extern inline int io_done(struct io_request * req, long len)
 {
+	req->status.errors = 0;
 	req->offset += len;
 	req->region.adr += len;
 	req->region.len -= len;

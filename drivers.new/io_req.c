@@ -10,6 +10,9 @@
 #include <linux/sched.h>
 #include <linux/init.h>
 #include <linux/string.h>
+#include <asm/hardirq.h>
+
+#define DEBUG
 
 static struct simp * io_req_simp = NULL;
 static struct simp * io_source_simp = NULL;
@@ -30,7 +33,7 @@ static /*inline*/ int hashfn(unsigned long pos)
 #define STDCMP(x,y) ((x) > (y))
 #define STDEQ(x,y) ((x) == (y))
 
-DEF_HASH_FUZZY(extern inline, req, MAX_IO_HASH, struct io_request, _i.ptrs,
+DEF_HASH_FUZZY(extern /*inline*/, 1, req, MAX_IO_HASH, struct io_request, _i.ptrs,
 	       loff_t, offset, STDCMP, STDEQ, hashfn)
 
 /*************************************************************************/
@@ -68,9 +71,10 @@ long make_blocks(void * adr, long totalsize, loff_t offset,
 	long blocks = totalsize / iodev->hd->default_blocksize;
 	struct io_target * target;
 
-#if 1
+#ifdef DEBUG
 	if(offset + totalsize > iodev->hd->max_size) {
 		printk("make_blocks: offset %ld + size %ld is exceeding length of partition %ld\n", (long)offset, totalsize, (long)iodev->hd->max_size);
+		return 0;
 	}
 #endif	
 	result->offset = offset;
@@ -94,6 +98,10 @@ void add_to_hash(struct io_target * targ, struct io_request * elem)
 {
 	struct io_hash_table * base = &targ->_i.priotable[elem->prio];
 	insert_req_hash(&base->table, elem);
+#if 0
+	if((base->table.nr_entries % 20) == 0)
+		printk("[%d]", base->table.nr_entries);
+#endif
 	priolist_insert(&targ->_i.prioanchor[elem->prio], elem);
 	elem->state = iost_entered;
 	if(elem->prio > targ->_i.maxprio)
@@ -105,8 +113,12 @@ void add_request(struct io_source * source, struct io_target * targ, struct io_r
 {
 	struct io_queue * q;
 	q = queuelist_base(source->_i.queueanchor.next);
-	if(elem->prio > MAX_IO_PRIO-1)
+#ifdef DEBUG
+	if(elem->prio > MAX_IO_PRIO-1 || elem->prio < 0) {
+		printk("add_request: attempt to supply wrong prio %d\n", elem->prio);
 		elem->prio = MAX_IO_PRIO-1;
+	}
+#endif
 	elem->_i.father = q;
 	enterlist_append(&q->enteranchor, elem);
 	if(q->queuelink.next == &source->_i.queueanchor)
@@ -122,6 +134,16 @@ void remove_completely(struct io_request * elem)
 {
 	if(elem->state == iost_entered) {
 		struct io_hash_table * base;
+#ifdef DEBUG
+		if(elem->prio > MAX_IO_PRIO-1 || elem->prio < 0) {
+			printk("remove_completely: bad prio %d\n", elem->prio);
+			panic("no repair possible");
+		}
+		if(!elem->iodev)
+			printk("iodev is NULL\n");
+		if(!elem->iodev->target)
+			printk("target is NULL\n");
+#endif
 		base = &elem->iodev->target->_i.priotable[elem->prio];
 		remove_req_hash(&base->table, elem);
 		priolist_remove(&elem->_i.priolink);
@@ -131,6 +153,10 @@ void remove_completely(struct io_request * elem)
 		if(enterlist_empty(&elem->_i.father->enteranchor)) {
 			unsequence_point(elem->_i.father);
 		}
+	} else {
+#ifdef DEBUG
+		printk("remove_completely() with bad state %d\n", elem->state);
+#endif
 	}
 	elem->state = iost_delivered;
 }
@@ -242,7 +268,7 @@ void add_requests(struct io_source * source, struct io_request * list[], int nr)
 	struct io_device * iodev = source->device;
 	struct io_target * targ = source->target;
 
-#if 1	
+#ifdef DEBUG
 	if(!targ) printk("add_requests() targ==NULL\n");
 	if(!iodev) printk("add_requests() iodev==NULL\n");
 	if(!iodev->hd) printk("add_requests() iodev->hd==NULL\n");
@@ -350,13 +376,13 @@ void wait_completion(struct io_request * list[], int nr)
 /*************************************************************************/
 
 /* change this to allow short gaps in "adjacent" blocks */
-static inline
+static /*inline*/
 int adjacent(struct io_request * req1, struct io_request * req2)
 {
 	return req1->offset + req1->region.len == req2->offset;
 }
 
-static inline
+static /*inline*/
 struct io_request * strategy(struct io_query * query, int dev,
 				    io_prio_t prio, struct io_target * target)
 {
@@ -473,18 +499,18 @@ static void retrieve(struct io_query * query, int dev, io_prio_t prio,
 	remove_completely(req);
 }
 
-static inline
+static /*inline*/
 struct io_request * simple_query(struct io_query * query,
 				 struct query_state * qstate)
 {
 	struct io_target * targ = query->targets[0];
-	io_prio_t prio;
+	int prio;
 	qstate->status.max_len[0] = 0;
 	qstate->status.max_len_total = query->max.max_len_total;
 	qstate->status.max_clusters[0] = query->max.max_clusters[0];
 	qstate->status.max_clusters_total = query->max.max_clusters_total;
 	qstate->status.max_cluster_chainlen[0] = query->max.max_cluster_chainlen[0];
-	for(prio = targ->_i.maxprio; prio >= query->min_prio; prio--) {
+	for(prio = targ->_i.maxprio; prio >= (int)query->min_prio; prio--) {
 		if(!priolist_empty(&targ->_i.prioanchor[prio])) {
 			spin_lock(targ->_i.lock);
 			retrieve(query, 0, prio, targ, qstate);
@@ -496,7 +522,7 @@ struct io_request * simple_query(struct io_query * query,
 	return qstate->res;
 }
 
-static inline
+static /*inline*/
 int next_target(struct io_query * query)
 {
 	if(++query->_i.lasttarget >= query->nr_targets)
@@ -508,7 +534,7 @@ int next_target(struct io_query * query)
 struct io_request * query_requests(struct io_query * query)
 {
 	int targno;
-	io_prio_t prio;
+	int prio;
 	struct query_state qstate;
 
 	qstate.ptr = qstate.res = NULL;
@@ -518,7 +544,7 @@ struct io_request * query_requests(struct io_query * query)
 	}
 	memcpy(&qstate.status, &query->max, sizeof(qstate.status));
 	targno = next_target(query);
-	for(prio = MAX_IO_PRIO; prio >= query->min_prio; prio--) {
+	for(prio = MAX_IO_PRIO-1; prio >= (int)query->min_prio; prio--) {
 		int firsttry = targno;
 		do {
 			struct io_target * targ = query->targets[targno];
@@ -536,7 +562,7 @@ struct io_request * query_requests(struct io_query * query)
 	return qstate.res;
 }
 
-static inline
+static /*inline*/
 void end_request(struct io_request * elem)
 {
 	if(elem->state == iost_done)
@@ -621,7 +647,28 @@ void io_target_init(struct io_target * ini, struct io_group * grp)
 
 struct io_request * req_alloc(void)
 {
-	struct io_request * res = __simp_alloc_irq(io_req_simp);
+	struct io_request * res;
+	int count = 0;
+	for(;;) {
+		res = __simp_alloc_irq(io_req_simp);
+		if(res)
+			break;
+		/* Whee, if no memory for IO is available, we have a
+		 * big problem now... */
+		if(in_interrupt()) {
+			int flags;
+			int i;
+			save_flags(flags);
+			for(i = -100000; i < count; i++) {
+				sti();
+			}
+			restore_flags(flags);
+		} else {
+			schedule();
+		}
+		if(++count == 1000)
+			printk("req_alloc: dangerous memory shortage in io_request allocation\n");
+	}
 	return res;
 }
 
@@ -647,7 +694,7 @@ struct io_device * get_io_device(kdev_t dev, struct io_target * target, int max_
 	if(res) {
 		if(res->target != target) {
 			up(&target->busy_mutex);
-			printk("get_io_device: trying to reconnet a device to a different target\n");
+			printk("get_io_device: trying to reconnect a device to a different target\n");
 			return NULL;
 		}
 		if(res->access_count >= max_access) {
