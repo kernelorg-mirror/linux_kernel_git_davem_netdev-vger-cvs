@@ -1,0 +1,78 @@
+/*
+ * include/linux/simp_i.h  -- simple allocator for cached objects
+ *
+ * Internal things, not for external use.
+ *
+ * (C) 1997 Thomas Schoebel-Theuer
+ */
+
+#define POSTBUFFER_SIZE 63
+#define SIMP_NUM_ORDER ((SIMP_MAX_ORDER)-(SIMP_MIN_ORDER)+1)
+#define CHUNK_SIZE(ORDER) (PAGE_SIZE*(1<<(ORDER)))
+#define CHUNK_BASE(ptr,ORDER) (struct simp_header*)(((unsigned long)(ptr)) & ~(CHUNK_SIZE(ORDER)-1))
+
+#define GLOBAL_SIZE PAGE_SIZE
+
+#ifdef __SMP__
+#define NR_PROCESSORS  NR_CPUS
+#define _SMP(x) x
+#else
+#define NR_PROCESSORS  1
+#define _SMP(x) /*nothing*/
+#endif
+
+#ifdef SIMP_DEBUG
+#define _SIMP_DEBUG(x) x
+#else
+#define _SIMP_DEBUG(x) /*nothing*/
+#endif
+
+#ifdef DEAD_BEEF
+#define _DEAD_BEEF(x) x
+#else
+#define _DEAD_BEEF(x) /*nothing*/
+#endif
+
+
+struct per_cpu {
+	void ** buffer_pos;
+	void * postbuffer[POSTBUFFER_SIZE];
+};
+
+struct simp_header {
+	/* 1st cache line */
+	struct simp * father; /* this _must_ remain the first member */
+	void ** index;
+	void ** fresh;
+	void ** emptypos;
+	struct simp_header * next;
+	structor first_ctor;
+	void * fill[2];
+#ifdef SIMP_DEBUG
+	/* 2nd cache line */
+	char magic[32];
+#endif
+};
+
+struct simp {
+	/* 1st cache lines, this _must_ remain the first member! */
+	struct per_cpu private[NR_PROCESSORS];
+	/* next cache line */
+	struct simp_header * usable_list;
+	spinlock_t lock;
+	char fill[sizeof(void*) - sizeof(spinlock_t)];
+	long real_size;
+	long max_elems;
+	long order;
+	structor first_ctor;
+	structor dtor;
+	long fill2;
+	/* next cache line */
+	long create_offset;
+	long color;
+	long max_color;
+	long size;
+	char * name;
+	long fill3[3];
+};
+

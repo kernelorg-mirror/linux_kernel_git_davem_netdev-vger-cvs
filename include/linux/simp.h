@@ -19,179 +19,198 @@
 /*#define SIMP_DEBUG*/
 /*#define DEAD_BEEF*/
 
-/* Setting this number is a tradeoff between speed of allocation
- * vs. space reclaiming. The CHUNK_SIZE is intentionally a global
- * define, to get quick access to the header information via CHUNK_BASE.
- * Because we cannot adjust it individually for each object type,
- * pools consisting of many small objects will have many of them
- * in a chunk, so there are good chances that some of them remain
- * allocated and simp_garbage() cannot reclaim the whole chunk because
- * of that.
- * You can improve this by lowering SIMP_ORDER, but you will loose
- * some performance then.
- * Best strategy is anyway to let your pools not grow too large, and
- * to avoid memory stealing at all, because it is a broken concept
- * to let different pools steal memory from each other.
- */
-#define SIMP_ORDER 2
-
 /* used for constructors / destructors */
 typedef void (*structor)(void *);
 
+/* Usage:
+
+   Do a DEF_SIMP_HEADER(NAME,TYPE,SIZE,ORDER,FIRST_CTOR,AGAIN_CTOR,DTOR)
+   either in a header file, or at the beginning of your program.
+
+   NAME  : this is used to define <NAME>_alloc() and <NAME>_free() routines,
+           as well as some other ones (read the definition below).
+   TYPE  : a TYPE* is used as result type for <NAME>_alloc() and parameter
+           of <NAME>_free(), so you get some type safety. If you don't
+           want that type safety, simply use "void" here, so your
+           routines will use a void* for maximum flexibility.
+   SIZE  : object size in bytes, normally sizeof(TYPE).
+   ORDER : how large the allocated kernel pages (chunks) will be.
+           0 = PAGE_SIZE (4K on most machines),
+           1 = 2 * PAGE_SIZE, 2 = 4 * PAGE_SIZE, and so on powers of two.
+           Setting this number is a tradeoff between speed of allocation
+           vs. space reclaiming. Pools consisting of many small objects
+           should use as small ORDERs as possible, because many of them
+           will reside in a chunk, so there are good chances that some of
+           them remain allocated and simp_garbage() cannot reclaim the whole
+           chunk because of that. Enlarging ORDER will improve performance
+           somewhat, but lower chances for space reclaiming. For objects
+           larger than PAGE_SIZE (or a 2-power of it), you must of course
+           use chunks that are large enough :-), otherwise your objects
+           will not fit into it.
+           Best strategy for the space reclaiming problem is to let your
+	   pools not grow too large, and to avoid memory stealing at all,
+	   because it is a broken concept to let different pools steal
+	   memory from each other IMHO.
+   FIRST_CTOR : If non-NULL, this constructor function is invoked when
+           an object is created *the first time*.
+   AGAIN_CTOR:  If non-NULL, this constructor is invoked at each
+           <NAME>_alloc(), to initialize your object. Notes that for
+           completely new objects, _both_ FIRST_CTOR() and AGAIN_CTOR()
+           are called, so your FIRST_CTOR() need not do things that are
+           already done bu AGAIN_CTOR().
+   DTOR :  Destructor function, only called by simp_garbage(), to do
+           optional cleanups.
+
+   In _one_ *.c file, you should call the macro DEF_SIMP(NAME,TYPE).
+   This defines instances for <NAME>_*() functions. You may however
+   omit this, so only the __<NAME>_*() inline functions are available.
+ */
+
 /********************************************************************/
 /* for internal use in inline fcuntions, this is not really public! */
-
-#define POSTBUFFER_SIZE 63
-#define CHUNK_SIZE (PAGE_SIZE*(1<<SIMP_ORDER))
-#define CHUNK_BASE(ptr) (struct simp_header*)(((unsigned long)(ptr)) & ~(CHUNK_SIZE-1))
-
-struct per_processor {
-	void ** buffer_pos;
-	void * postbuffer[POSTBUFFER_SIZE];
-};
-
-struct simp_header {
-	/* 1st cache line */
-	struct simp * father; /* this _must_ remain the first member */
-	void ** index;
-	void ** fresh;
-	void ** emptypos;
-	struct simp_header * next;
-	structor again_ctor;
-	structor first_ctor;
-	void * fill[1];
-#ifdef SIMP_DEBUG
-	/* 2nd cache line */
-	char magic[32];
-#endif
-};
-
+#include <linux/simp_i.h>
 /********************************************************************/
 
-/* create an object cache */
-/* positive clearable_offset means the next two pointers at that offset
- * can be internally used for freelist pointers when the object is
- * deallocated / not in use;
- * if there is no space inside the element that can be reused for
- * this purpose, supply -1. Using positive offsets is essential for
- * saving space with very small-sized objects.
- *
- * Note for big-sized objects in the range of whole pages, use
- * the fast Linux page allocator instead, directly.
- */
-extern struct simp * simp_create(char * name, long size,
-				 structor first_ctor, 
-				 structor again_ctor, 
-				 structor dtor);
-
-/* alloc / dealloc routines */
-extern void * simp_alloc(struct simp * simp);
-extern void simp_free(void * objp);
-
-/* garbage collection */
-extern long simp_garbage(void);
-
-
+#define DEF_SIMP_HEADER(NAME,TYPE,SIZE,ORDER,FIRST_CTOR,AGAIN_CTOR,DTOR)      \
+                                                                              \
+/* create an object cache */                                                  \
+extern inline struct NAME##_simp * NAME##_create(void)                        \
+{                                                                             \
+	extern struct simp * simp_create(char * name, long size, long order,  \
+					 structor first_ctor, structor dtor); \
+	return (struct NAME##_simp*)                                          \
+		          simp_create(#NAME,SIZE,ORDER,FIRST_CTOR,DTOR);      \
+}                                                                             \
+                                                                              \
+/* allocate an object */                                                      \
+extern TYPE * NAME##_alloc(struct NAME##_simp * simp);                        \
+                                                                              \
+/* same, but interrupt safe */                                                \
+extern TYPE * NAME##_alloc_irq(struct NAME##_simp * simp);                    \
+                                                                              \
+/* free an object */                                                          \
+extern void NAME##_free(TYPE * objp);                                         \
+                                                                              \
+extern void NAME##_free_irq(TYPE * objp);                                     \
+                                                                              \
 /* Inline versions.
  * For those who want to clobber their local register set :-)
  *
  * Note: at least on Intel, using the inline version is not always
  * advantageous, because it may lead to register trashing (loading /
  * unloading of dirty registers to stack). 
- * Try it out; if you use the __simp_{alloc,free}() versions at places
+ * Try it out; if you use the __*_{alloc,free}() versions at places
  * where less registers are alive (such as the very beginning or
- * ending of your routine), you have good chances to
+ * ending of your routine), you have very good chances to
  * get another speedup over the non-underscore versions ;-)
- */
-extern inline void * __simp_alloc(struct simp * simp)
-{
-	extern void ** bunch_alloc(struct simp * simp, void ** buffer);
-
-	struct per_processor * priv = (struct per_processor*)simp;
-	void ** buffer_pos;
-	void * res;
-
-#ifdef __SMP__
-	priv += smp_processor_id();
-#endif
-
-	buffer_pos = priv->buffer_pos;
-	if(buffer_pos == priv->postbuffer) {
-		buffer_pos = bunch_alloc(simp, buffer_pos);
-	}
-	buffer_pos--;
-	res = *buffer_pos;
-	priv->buffer_pos = buffer_pos;
-#ifdef DEAD_BEEF
-	{
-		struct simp_header * hdr = CHUNK_BASE(res);
-		if(hdr->first_ctor)
-			hdr->first_ctor(res);
-	}
-#endif
-	return res;
+ */                                                                           \
+extern inline TYPE * __##NAME##_alloc(struct NAME##_simp * _simp)             \
+{                                                                             \
+	extern void ** bunch_alloc(struct simp * simp, void ** buffer);       \
+                                                                              \
+        struct simp * simp = (struct simp*)_simp;                             \
+	struct per_cpu * priv = (struct per_cpu*)simp;                        \
+	void ** buffer_pos;                                                   \
+	void * res;                                                           \
+                                                                              \
+	_SMP(                                                                 \
+	priv += smp_processor_id();                                           \
+	)                                                                     \
+                                                                              \
+	buffer_pos = priv->buffer_pos;                                        \
+	if(buffer_pos == priv->postbuffer) {                                  \
+		buffer_pos = bunch_alloc(simp, buffer_pos);                   \
+	}                                                                     \
+	buffer_pos--;                                                         \
+	res = *buffer_pos;                                                    \
+	priv->buffer_pos = buffer_pos;                                        \
+	_DEAD_BEEF(                                                           \
+	{                                                                     \
+		if((unsigned long)(FIRST_CTOR))                               \
+			(FIRST_CTOR)(res);                                    \
+	}                                                                     \
+	)                                                                     \
+	if((unsigned long)(AGAIN_CTOR))                                       \
+		(AGAIN_CTOR)(res);                                            \
+	return res;                                                           \
+}                                                                             \
+                                                                              \
+extern inline void __##NAME##_free(TYPE * objp)                               \
+{                                                                             \
+	struct simp_header * hdr;                                             \
+	void ** buffer_pos;                                                   \
+	struct per_cpu * private;                                             \
+                                                                              \
+	extern long check_header(struct simp_header * hdr, void * ptr);       \
+	extern void ** bunch_free(struct simp * simp, void ** buffer);        \
+	extern void make_dead_beef(struct simp_header * hdr, void * objp);    \
+                                                                              \
+	hdr = CHUNK_BASE(objp,ORDER);                                         \
+	_SIMP_DEBUG(                                                          \
+	if(check_header(hdr, objp))                                           \
+		return;                                                       \
+	)                                                                     \
+                                                                              \
+	private = (struct per_cpu*)hdr->father;                               \
+	_SMP(                                                                 \
+	private += smp_processor_id();                                        \
+	)                                                                     \
+	buffer_pos = private->buffer_pos;                                     \
+	if(buffer_pos >= private->postbuffer+POSTBUFFER_SIZE) {               \
+		buffer_pos = bunch_free(*(struct simp**)hdr, buffer_pos);     \
+	}                                                                     \
+                                                                              \
+	*buffer_pos++ = objp;                                                 \
+	private->buffer_pos = buffer_pos;                                     \
+                                                                              \
+	_DEAD_BEEF(                                                           \
+	make_dead_beef(hdr, objp);                                            \
+	)                                                                     \
+}                                                                             \
+                                                                              \
+/* Versions for use in interrupt routines */                                  \
+extern inline TYPE * __##NAME##_alloc_irq(struct NAME##_simp * simp)          \
+{                                                                             \
+	int flags;                                                            \
+	void * res;                                                           \
+	save_flags(flags);                                                    \
+	cli();                                                                \
+	res = __##NAME##_alloc(simp);                                         \
+	restore_flags(flags);                                                 \
+	return res;                                                           \
+}                                                                             \
+                                                                              \
+extern inline void __##NAME##_free_irq(TYPE * objp)                           \
+{                                                                             \
+	int flags;                                                            \
+	save_flags(flags);                                                    \
+	cli();                                                                \
+	__##NAME##_free(objp);                                                \
+	restore_flags(flags);                                                 \
 }
 
-extern inline void __simp_free(void * objp)
-{
-	struct simp_header * hdr;
-	void ** buffer_pos;
-	struct per_processor * private;
+#define DEF_SIMP(NAME) \
+TYPE * NAME##_alloc(struct NAME##_simp * simp)                                \
+{                                                                             \
+	__##NAME##_alloc(simp);                                               \
+}                                                                             \
+                                                                              \
+TYPE * NAME##_alloc_irq(struct NAME##_simp * simp)                            \
+{                                                                             \
+	return __##NAME##_alloc_irq(simp);                                    \
+}                                                                             \
+                                                                              \
+void NAME##_free(TYPE * objp)                                                 \
+{                                                                             \
+	__##NAME##_free(objp);                                                \
+}                                                                             \
+                                                                              \
+void NAME##_free_irq(TYPE * objp)                                             \
+{                                                                             \
+	__##NAME##_free_irq(void * objp);                                     \
+}                                                                             \
 
-	extern long check_simp_header(struct simp_header * hdr, void * ptr);
-	extern void ** bunch_free(struct simp * simp, void ** buffer);
-	extern void make_dead_beef(void * objp);
 
-	hdr = CHUNK_BASE(objp);
-#ifdef SIMP_DEBUG
-	if(check_simp_header(hdr, objp))
-		return;
-#endif
-
-	if(hdr->again_ctor)
-		hdr->again_ctor(objp);
-
-	private = (struct per_processor*)hdr->father;
-#ifdef __SMP__
-	private += smp_processor_id();
-#endif
-	buffer_pos = private->buffer_pos;
-	if(buffer_pos >= private->postbuffer+POSTBUFFER_SIZE) {
-		buffer_pos = bunch_free(*(struct simp**)hdr, buffer_pos);
-	}
-
-	*buffer_pos++ = objp;
-	private->buffer_pos = buffer_pos;
-
-#ifdef DEAD_BEEF
-	make_dead_beef(objp);
-#endif
-}
-
-/* Versions for use in interrupt routines
- */
-extern void * simp_alloc_irq(struct simp * simp);
-
-extern inline void * __simp_alloc_irq(struct simp * simp)
-{
-	int flags;
-	void * res;
-	save_flags(flags);
-	cli();
-	res = __simp_alloc(simp);
-	restore_flags(flags);
-	return res;
-}
-
-extern void simp_free_irq(void * objp);
-
-extern inline void __simp_free_irq(void * objp)
-{
-	int flags;
-	save_flags(flags);
-	cli();
-	__simp_free(objp);
-	restore_flags(flags);
-}
+extern long simp_garbage(void);
 
 #endif

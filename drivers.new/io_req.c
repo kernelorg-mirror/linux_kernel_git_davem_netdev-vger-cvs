@@ -17,20 +17,89 @@
 #define MIN_BLIND ((loff_t)-999)
 #define MAX_BLIND ((loff_t)(((unsigned long long)-1)>>1))
 
-static struct simp * io_req_simp = NULL;
-static struct simp * io_source_simp = NULL;
-static struct simp * io_queue_simp = NULL;
-static struct simp * io_device_simp = NULL;
-
 /******************************************************************/
-
-DEF_DLIST(queuelist,struct io_queue,queuelink,DEL_FAST)
-DEF_DLIST(priolist,struct io_request,_i.priolink,DEL_SAFE_REMOVE)
 
 #define STDCMP(x,y)         ((x) < (y))
 #define STDEQ(x,y)          ((x) == (y))
 #define INIT_MIN(x)         (x) = MIN_BLIND
 #define INIT_MAX(x)         (x) = MAX_BLIND
+
+DEF_DLIST(queuelist,struct io_queue,queuelink,DEL_FAST)
+DEF_DLIST(priolist,struct io_request,_i.priolink,DEL_SAFE_REMOVE)
+
+extern inline int devhash(kdev_t x)
+{
+	return ((int)x ^ ((int)x >> 8)) & (MAX_DEV_HASH-1);
+}
+
+DEF_HASH(extern inline,dev,struct io_device,_i.ptrs,
+	 kdev_t,dev,STDEQ,devhash)
+
+static struct dev_table dev_table;
+
+static inline void req_first_ctor(void * arg)
+{
+	struct io_request * req = arg;
+	memset(req, 0, sizeof(struct io_request));
+	req->_i.auto_dealloc = 1;
+	priolist_init(&req->_i.priolink);
+}
+
+static inline void req_again_ctor(void * arg)
+{
+	struct io_request * req = arg;
+	atomic_set(&req->front_count, 1);
+	req->state = iost_unused;
+	req->status.errors = 0;
+	req->status.callback = NULL;
+}
+
+DEF_SIMP_HEADER(io_request,struct io_request,sizeof(struct io_request),0,req_first_ctor,req_again_ctor,(structor)NULL)
+
+static struct io_request_simp * io_request_simp = NULL;
+
+static inline void source_ctor(void * arg)
+{
+	struct io_source * src = arg;
+	memset(src, 0, sizeof(struct io_source));
+	queuelist_init(&src->_i.queueanchor);
+}
+
+DEF_SIMP_HEADER(io_source,struct io_source,sizeof(struct io_source),0,(structor)NULL,source_ctor,(structor)NULL)
+
+static struct io_source_simp * io_source_simp = NULL;
+
+static inline void queue_ctor(void * arg)
+{
+	struct io_queue * q = arg;
+	memset(q, 0, sizeof(struct io_queue));
+	priolist_init(&q->enteranchor);
+}
+
+DEF_SIMP_HEADER(io_queue,struct io_queue,sizeof(struct io_queue),0,(structor)NULL,queue_ctor,(structor)NULL)
+
+static struct io_queue_simp * io_queue_simp = NULL;
+
+static inline void dev_ctor(void * arg)
+{
+	struct io_device * dev = arg;
+	memset(dev, 0, sizeof(struct io_device));
+}
+
+DEF_SIMP_HEADER(io_device,struct io_device,sizeof(struct io_device),0,(structor)NULL,dev_ctor,(structor)NULL)
+
+static struct io_device_simp * io_device_simp = NULL;
+
+__initfunc(void io_init(void))
+{
+	io_request_simp = io_request_create();
+	io_source_simp = io_source_create();
+	io_queue_simp = io_queue_create();
+	io_device_simp = io_device_create();
+	memset(&dev_table, 0, sizeof(dev_table));
+}
+
+/******************************************************************/
 
 static inline int hashfn(unsigned long pos)
 {
@@ -67,16 +136,6 @@ void hash_test(struct req_table * base, char * txt)
 }
 #endif
 /*************************************************************************/
-
-extern inline int devhash(kdev_t x)
-{
-	return ((int)x ^ ((int)x >> 8)) & (MAX_DEV_HASH-1);
-}
-
-DEF_HASH(extern inline,dev,struct io_device,_i.ptrs,
-	 kdev_t,dev,STDEQ,devhash)
-
-static struct dev_table dev_table;
 
 int register_io_device(struct io_device * new_dev)
 {
@@ -126,7 +185,7 @@ long make_blocks(void * adr, long totalsize, loff_t offset,
 inline void req_put(struct io_request * elem)
 {
 	if(elem->_i.auto_dealloc && !atomic_dec_and_test(&elem->front_count)) {
-		__simp_free_irq(elem);
+		__io_request_free_irq(elem);
 	}
 }
 
@@ -185,7 +244,7 @@ void remove_completely(struct io_request * elem)
 struct io_source * new_io_source(struct io_device * connected)
 {
 	struct io_source * source;
-	source = __simp_alloc(io_source_simp);
+	source = __io_source_alloc(io_source_simp);
 	source->device = connected;
 	source->target = connected->target;
 	return source;
@@ -193,7 +252,7 @@ struct io_source * new_io_source(struct io_device * connected)
 
 void sequence_point(struct io_source * source)
 {
-	struct io_queue * queue = __simp_alloc(io_queue_simp);
+	struct io_queue * queue = __io_queue_alloc(io_queue_simp);
 	queuelist_append(&source->_i.queueanchor, queue);
 }
 
@@ -216,7 +275,7 @@ static void unsequence_point(struct io_source * s)
 		priolist_remove(&elem->_i.priolink);
 		add_sortlist(target, elem);
 	}
-	simp_free(q);
+	__io_queue_free(q);
 }
 
 static void wait_done(struct io_target * target)
@@ -249,7 +308,7 @@ void free_io_source(struct io_source * source)
 	}
 	spin_unlock(targ->_i.lock);
 	restore_flags(flags);
-	simp_free(source);
+	__io_source_free(source);
 }
 
 /*************************************************************************/
@@ -618,7 +677,7 @@ struct io_request * req_alloc(void)
 	struct io_request * res;
 	int count = 0;
 	for(;;) {
-		res = __simp_alloc_irq(io_req_simp);
+		res = __io_request_alloc_irq(io_request_simp);
 		if(res)
 			break;
 		/* Whee, if no memory for IO is available, we have a
@@ -640,12 +699,6 @@ struct io_request * req_alloc(void)
 	return res;
 }
 
-void dev_ctor(void * arg)
-{
-	struct io_device * dev = arg;
-	memset(dev, 0, sizeof(struct io_device));
-}
-
 struct io_device * get_io_device(kdev_t dev, struct io_target * target, int max_access)
 {
 	struct io_device * res;
@@ -663,7 +716,7 @@ struct io_device * get_io_device(kdev_t dev, struct io_target * target, int max_
 		}
 		res->access_count++;
 	} else {
-		res = simp_alloc(io_device_simp);
+		res = __io_device_alloc(io_device_simp);
 		if(!res) {
 			printk("get_io_device() failed to allocate\n");
 			return NULL;
@@ -692,54 +745,10 @@ void put_io_device(struct io_device * dev)
 		}
 		unregister_io_device(dev);
 		devlist_remove(&dev->devlink);
-		simp_free(dev);
+		__io_device_free(dev);
 	}
 	up(&target->busy_mutex);
 }
 
 /*************************************************************************/
 
-static void req_first_ctor(void * arg)
-{
-	struct io_request * req = arg;
-	memset(req, 0, sizeof(struct io_request));
-	atomic_set(&req->front_count, 1);
-	req->_i.auto_dealloc = 1;
-	priolist_init(&req->_i.priolink);
-}
-
-static void req_again_ctor(void * arg)
-{
-	struct io_request * req = arg;
-	atomic_set(&req->front_count, 1);
-	req->state = iost_unused;
-	req->status.errors = 0;
-	req->status.callback = NULL;
-}
-
-static void source_ctor(void * arg)
-{
-	struct io_source * src = arg;
-	memset(src, 0, sizeof(struct io_source));
-	queuelist_init(&src->_i.queueanchor);
-}
-
-static void queue_ctor(void * arg)
-{
-	struct io_queue * q = arg;
-	memset(q, 0, sizeof(struct io_queue));
-	priolist_init(&q->enteranchor);
-}
-
-__initfunc(void io_init(void))
-{
-	io_req_simp = simp_create("io_req", sizeof(struct io_request),
-				  req_first_ctor, req_again_ctor, NULL);
-	io_source_simp = simp_create("io_source", sizeof(struct io_source),
-				     source_ctor, source_ctor, NULL);
-	io_queue_simp = simp_create("io_queue", sizeof(struct io_queue),
-				     queue_ctor, queue_ctor, NULL);
-	io_device_simp = simp_create("io_device", sizeof(struct io_device),
-				     dev_ctor, dev_ctor, NULL);
-	memset(&dev_table, 0, sizeof(dev_table));
-}
