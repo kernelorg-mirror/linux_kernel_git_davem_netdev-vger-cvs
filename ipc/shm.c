@@ -806,7 +806,7 @@ int shm_swap (int prio, int dma)
 		flush_tlb_page(shmd, tmp);
 	    /* continue looping through circular list */
 	    } while (0);
-	    if ((shmd = shmd->vm_next_share) == shp->attaches)
+	    if ((shmd = shmd->vm_next_share) == NULL)
 		break;
 	}
 
