@@ -60,8 +60,6 @@ extern volatile int smp_process_available;
 extern volatile int smp_commenced;
 extern int __smp4m_processor_id(void);
 
-extern unsigned long totalram_pages;
-
 /*#define SMP_DEBUG*/
 
 #ifdef SMP_DEBUG
@@ -282,21 +280,18 @@ void __init smp4m_boot_cpus(void)
 		ClearPageReserved(mem_map + MAP_NR(trapbase_cpu1));
 		set_page_count(mem_map + MAP_NR(trapbase_cpu1), 1);
 		free_page((unsigned long)trapbase_cpu1);
-		totalram_pages++;
 		num_physpages++;
 	}
 	if (!(cpu_present_map & (1 << 2))) {
 		ClearPageReserved(mem_map + MAP_NR(trapbase_cpu2));
 		set_page_count(mem_map + MAP_NR(trapbase_cpu2), 1);
 		free_page((unsigned long)trapbase_cpu2);
-		totalram_pages++;
 		num_physpages++;
 	}
 	if (!(cpu_present_map & (1 << 3))) {
 		ClearPageReserved(mem_map + MAP_NR(trapbase_cpu3));
 		set_page_count(mem_map + MAP_NR(trapbase_cpu3), 1);
 		free_page((unsigned long)trapbase_cpu3);
-		totalram_pages++;
 		num_physpages++;
 	}
 
