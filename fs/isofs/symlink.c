@@ -56,12 +56,7 @@ static int isofs_readlink(struct dentry * dentry, char * buffer, int buflen)
 	if (!pnt)
 		return 0;
 
-#ifdef __sparc_v9__
-	i = strlen(pnt) + 1;
-	i -= 1;
-#else
 	i = strlen(pnt);
-#endif
 	if (i > buflen)
 		i = buflen; 
 	if (copy_to_user(buffer, pnt, i))
