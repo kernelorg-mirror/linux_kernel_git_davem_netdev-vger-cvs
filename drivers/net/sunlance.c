@@ -1,4 +1,4 @@
-/* $Id: sunlance.c,v 1.60 1997-04-10 05:13:09 davem Exp $
+/* $Id: sunlance.c,v 1.61 1997-04-10 06:40:54 davem Exp $
  * lance.c: Linux/Sparc/Lance driver
  *
  *	Written 1995, 1996 by Miguel de Icaza
@@ -216,7 +216,7 @@ struct lance_init_block {
 ((__u32)(((unsigned long)(&(((struct lance_init_block *)0)->rt[elem])))))
 
 #define libbuff_offset(rt, elem) \
-((__u32)(((unsigned long)(((struct lance_init_block *)0)->rt[elem][0]))))
+((__u32)(((unsigned long)(&(((struct lance_init_block *)0)->rt[elem][0])))))
 
 struct lance_private {
 	char *name;

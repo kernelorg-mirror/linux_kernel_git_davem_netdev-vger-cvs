@@ -1190,7 +1190,7 @@ static int happy_meal_init(struct happy_meal *hp, int from_irq)
 	/* Set the RX and TX ring ptrs. */
 	HMD(("ring ptrs\n"));
 	erxregs->rx_ring = hp->hblock_dvma + hblock_offset(happy_meal_rxd, 0);
-	erxregs->tx_ring = hp->hblock_dvma + hblock_offset(happy_meal_txd, 0);
+	etxregs->tx_ring = hp->hblock_dvma + hblock_offset(happy_meal_txd, 0);
 
 	/* Set the supported SBUS burst sizes. */
 	HMD(("happy_meal_init: bursts<"));

@@ -166,7 +166,7 @@ static void sun4c_qe_init_rings(struct sunqe *qep)
 {
 	struct qe_init_block *qb = qep->qe_block;
 	struct sunqe_buffers *qbufs = qep->sun4c_buffers;
-	struct sunqe_buffers *qbufs_dvma = qep->s4c_buf_dvma;
+	__u32 qbufs_dvma = qep->s4c_buf_dvma;
 	int i;
 
 	qep->rx_new = qep->rx_old = qep->tx_new = qep->tx_old = 0;
@@ -177,7 +177,7 @@ static void sun4c_qe_init_rings(struct sunqe *qep)
 		qb->qe_rxd[i].rx_flags = qb->qe_rxd[i].rx_addr = 0;
 
 	for(i = 0; i < SUN4C_RX_RING_SIZE; i++) {
-		qb->qe_rxd[i].rx_addr = (unsigned int) &qbufs_dvma->rx_buf[i][0];
+		qb->qe_rxd[i].rx_addr = qbufs_dvma + qebuf_offset(rx_buf, i);
 		qb->qe_rxd[i].rx_flags =
 			(RXD_OWN | ((SUN4C_RX_BUFF_SIZE) & RXD_LENGTH));
 	}
@@ -1074,7 +1074,7 @@ static int qec_ether_init(struct device *dev, struct linux_sbus_device *sdev)
 			qeps[i]->sun4c_buffers = (struct sunqe_buffers *)
 				sparc_dvma_malloc(sizeof(struct sunqe_buffers),
 						  "QE RX/TX Buffers",
-						  qeps[i]->s4c_buf_dvma);
+						  &qeps[i]->s4c_buf_dvma);
 		else
 			qeps[i]->sun4c_buffers = 0;
 

@@ -1,4 +1,4 @@
-/* $Id: sun4c.c,v 1.141 1997-04-10 05:12:56 davem Exp $
+/* $Id: sun4c.c,v 1.142 1997-04-10 06:40:45 davem Exp $
  * sun4c.c: Doing in software what should be done in hardware.
  *
  * Copyright (C) 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -1434,7 +1434,7 @@ static __u32 sun4c_get_scsi_one(char *bufptr, unsigned long len, struct linux_sb
 {
 	unsigned long page;
 
-	page = bufptr & PAGE_MASK;
+	page = ((unsigned long)bufptr) & PAGE_MASK;
 	if(MAP_NR(page) > max_mapnr) {
 		sun4c_flush_page(page);
 		return (__u32)bufptr; /* already locked */
