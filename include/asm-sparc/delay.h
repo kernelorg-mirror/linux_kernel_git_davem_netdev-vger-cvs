@@ -18,13 +18,26 @@ extern __inline__ void __delay(unsigned int loops)
 }
 
 /* udelay(usecs) is used for very short delays up to 1 millisecond. */
+/* On the Sparc (both sun4c and sun4m) we have a free running usec counter
+ * available thats already running.
+ */
+
+extern volatile unsigned int *master_l10_counter;
 
 extern __inline__ void udelay(unsigned int usecs)
 {
-  usecs *= 0x000010c6;         /* Sparc is 32-bit just like ix86 */
+	unsigned int ccnt;
 
-  __delay(loops_per_sec*usecs);
+	if(!master_l10_counter)
+		/* oops, timer not initialized yet */
+		return;
 
+	ccnt=*master_l10_counter;
+	for(usecs+=1; usecs!=0; usecs--, ccnt=*master_l10_counter)
+		while(*master_l10_counter==ccnt)
+			; /* spin */
+
+	return;
 }
 
 /* calibrate_delay() wants this... */
