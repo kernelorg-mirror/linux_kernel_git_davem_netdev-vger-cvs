@@ -1,4 +1,4 @@
-/* $Id: reg.h,v 1.2 1997-06-24 23:19:55 davem Exp $
+/* $Id: reg.h,v 1.3 1997-09-10 06:44:31 davem Exp $
  * linux/asm-sparc64/reg.h
  * Layout of the registers as expected by gdb on the Sparc
  * we should replace the user.h definitions with those in
@@ -39,7 +39,7 @@ struct regs {
 
 struct fpq {
         unsigned int *addr;
-        unsigned ing instr;
+        unsigned int instr;
 };
 
 struct  fq {
