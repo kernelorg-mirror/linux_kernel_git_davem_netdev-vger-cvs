@@ -479,7 +479,6 @@ static void cvppcfb_dispsw(const void* par, struct display* disp,
 			disp->dispsw=&fbcon_dummy;
 			break;
 	}
-	disp->screen_base=video_base;		/* FIXME */
 	restore_flags(flags);
 	FEND;
 }
