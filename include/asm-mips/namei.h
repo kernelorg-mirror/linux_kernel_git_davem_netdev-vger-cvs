@@ -14,7 +14,6 @@
 static inline struct dentry *
 __mips_lookup_dentry(const char *name, int follow_link)
 {
-	int error;
 	struct dentry *base;
 
 	if (current->personality != PER_IRIX32)

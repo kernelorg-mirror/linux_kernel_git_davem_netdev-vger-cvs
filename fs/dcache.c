@@ -200,7 +200,7 @@ struct dentry * d_alloc(struct dentry * parent, const struct qstr *name)
  * (or otherwise set) by the caller to indicate that it is now
  * in use by the dcache..
  */
-void d_instantiate(struct dentry *entry, struct inode * inode)
+inline void d_instantiate(struct dentry *entry, struct inode * inode)
 {
 	entry->d_inode = inode;
 }
