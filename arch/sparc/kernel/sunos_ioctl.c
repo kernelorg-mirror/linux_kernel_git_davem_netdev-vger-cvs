@@ -1,4 +1,4 @@
-/* $Id: sunos_ioctl.c,v 1.16 1996-01-28 02:09:03 davem Exp $
+/* $Id: sunos_ioctl.c,v 1.17 1996-02-10 04:29:20 davem Exp $
  * sunos_ioctl.c: The Linux Operating system: SunOS ioctl compatibility.
  * 
  * Copyright (C) 1995 Miguel de Icaza (miguel@nuclecu.unam.mx)
@@ -26,6 +26,7 @@ extern char sunkbd_layout;
 #endif
 
 extern asmlinkage int sys_ioctl(unsigned int, unsigned int, unsigned long);
+extern asmlinkage int sys_setsid(void);
 
 asmlinkage int sunos_ioctl (int fd, unsigned long cmd, unsigned long arg)
 {
@@ -35,12 +36,25 @@ asmlinkage int sunos_ioctl (int fd, unsigned long cmd, unsigned long arg)
 	if (fd >= NR_OPEN || !(filp = current->files->fd [fd]))
 		return -EBADF;
 
-#if 0
-	if(!strcmp(current->comm, "in.telnetd") ||
-	   !strcmp(current->comm, "xterm"))
-		printk("sunos_ioctl(fd %d, cmd %08lx, arg %08lx) --> ",
-		       fd, cmd, arg);
-#endif
+	/* First handle an easy compat. case for tty ldisc. */
+	if(cmd == TIOCSETD) {
+		int *p, ntty = N_TTY, old_fs;
+
+		p = (int *) arg;
+		foo = verify_area(VERIFY_WRITE, p, sizeof(int));
+		if(foo) return foo;
+		if(*p == 2) {
+			old_fs = get_fs();
+			set_fs(KERNEL_DS);
+			foo = sys_ioctl(fd, cmd, (int) &ntty);
+			set_fs(old_fs);
+			return (foo == -EINVAL ? -EOPNOTSUPP : foo);
+		}
+	}
+
+	/* Binary compatability is good American knowhow fuckin' up. */
+	if(cmd == TIOCNOTTY)
+		return sys_setsid();
 
 	/* SunOS networking ioctls. */
 	switch (cmd) {
@@ -122,27 +136,19 @@ asmlinkage int sunos_ioctl (int fd, unsigned long cmd, unsigned long arg)
 		/* More stupid tty sunos ioctls, just
 		 * say it worked.
 		 */
-#if 0
-		if(!strcmp(current->comm, "in.telnetd") ||
-		   !strcmp(current->comm, "xterm"))
-			printk("TIOCLSET: fd %d cmd %08lx arg %08lx\n",
-			       fd, cmd, *(unsigned long *) arg);
-#endif
 		return 0;
 	/* Non posix grp */
 	case _IOR('t', 119, int):
 		return -EIO;
 	}
 
+#if 0
 	if (cmd & 0xff00 == ('k' << 8)){
 		printk ("[[KBIO: %8.8x\n", (unsigned int) cmd);
 	}
-	foo = sys_ioctl(fd, cmd, arg);
-#if 0
-	if(!strcmp(current->comm, "in.telnetd") ||
-	   !strcmp(current->comm, "xterm"))
-		printk("returning %d %08lx\n", foo, foo);
 #endif
+
+	foo = sys_ioctl(fd, cmd, arg);
 	/* so stupid... */
 	return (foo == -EINVAL ? -EOPNOTSUPP : foo);
 }
