@@ -1,4 +1,4 @@
-/* $Id: cgsix.c,v 1.9 1996-08-04 09:06:02 ecd Exp $
+/* $Id: cgsix.c,v 1.10 1996-08-04 11:36:44 ecd Exp $
  * cgsix.c: cgsix frame buffer driver
  *
  * Copyright (C) 1996 Miguel de Icaza (miguel@nuclecu.unam.mx)
@@ -174,11 +174,11 @@ cg6_restore_palette (fbinfo_t *fbinfo)
 /* Ugh: X wants to mmap a bunch of cute stuff at the same time :-( */
 /* So, we just mmap the things that are being asked for */
 static int
-cg6_mmap (struct inode *inode, struct file *file, struct vm_area_struct *vma, long base, void *xx)
+cg6_mmap (struct inode *inode, struct file *file, struct vm_area_struct *vma,
+	  long base, fbinfo_t *fb)
 {
 	uint size, page, r, map_size;
 	uint map_offset = 0;
-	fbinfo_t *fb = (fbinfo_t *) xx;
 	
 	size = vma->vm_end - vma->vm_start;
         if (vma->vm_offset & ~PAGE_MASK)
@@ -261,9 +261,10 @@ cg6_loadcmap (fbinfo_t *fb, int index, int count)
 }
 
 static void
-cg6_loadcursormap (void *fbinfo, unsigned char *red, unsigned char *green, unsigned char *blue)
+cg6_loadcursormap (fbinfo_t *fb, unsigned char *red,
+				 unsigned char *green,
+				 unsigned char *blue)
 {
-	fbinfo_t *fb = (fbinfo_t *) fbinfo;
 	struct bt_regs *bt = fb->info.cg6.bt;
 	
 	bt->addr = 1 << 24;
@@ -356,7 +357,8 @@ cg6_scursor (struct fbcursor *cursor, fbinfo_t *fb)
 
 /* Handle cg6-specific ioctls */
 static int
-cg6_ioctl (struct inode *inode, struct file *file, unsigned cmd, unsigned long arg, fbinfo_t *fb)
+cg6_ioctl (struct inode *inode, struct file *file, unsigned cmd,
+	   unsigned long arg, fbinfo_t *fb)
 {
 	int i;
 

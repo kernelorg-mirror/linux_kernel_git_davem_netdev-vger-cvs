@@ -1,5 +1,9 @@
-/* cgtree.c: cg3 frame buffer driver */
-/* (C) 1996 Miguel de Icaza */
+/* $Id: cgthree.c,v 1.3 1996-08-04 11:36:48 ecd Exp $
+ * cgtree.c: cg3 frame buffer driver
+ *
+ * Copyright (C) 1996 Miguel de Icaza (miguel@nuclecu.unam.mx)
+ */
+
 #include <linux/kd.h>
 #include <linux/tty.h>
 #include <linux/malloc.h>
@@ -33,11 +37,11 @@ cg3_loadcmap (fbinfo_t *fb, int index, int count)
 /* The cg3 is presumed to emulate a cg4, I guess older programs will want that */
 /* addresses above 0x4000000 are for cg3, below that it's cg4 emulation          */
 static int
-cg3_mmap (struct inode *inode, struct file *file, struct vm_area_struct *vma, long base, void *xx)
+cg3_mmap (struct inode *inode, struct file *file, struct vm_area_struct *vma,
+	  long base, fbinfo_t *fb)
 {
 	uint  size, page, r, map_size;
 	uint map_offset = 0;
-	fbinfo_t *fb = (fbinfo_t *) xx;
 	
 	size = vma->vm_end - vma->vm_start;
         if (vma->vm_offset & ~PAGE_MASK)

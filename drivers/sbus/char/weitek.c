@@ -1,7 +1,7 @@
-/* tadpole_weitek.c: Tadpole P9100/P9000 console driver
+/* $Id: weitek.c,v 1.4 1996-08-04 11:36:54 ecd Exp $
+ * weitek.c: Tadpole P9100/P9000 console driver
  *
  * Copyright (C) 1996 David Redman (djhr@tadpole.co.uk)
- *
  */
 
 #include <linux/kd.h>
@@ -35,11 +35,11 @@
 
 #if 0
 static int
-weitek_mmap(struct inode *inode, struct file *file, struct vm_area_struct *vma, long base, void *xx)
+weitek_mmap(struct inode *inode, struct file *file, struct vm_area_struct *vma,
+	    long base, fbinfo_t *fb)
 {
 	unsigned int size, page, r, map_size;
 	unsigned int map_offset = 0;
-	fbinfo_t *fb = (fbinfo_t *) xx;
 	
 	size = vma->vm_end - vma->vm_start;
 	if (vma->vm_offset & ~PAGE_MASK)

@@ -1,7 +1,6 @@
-/* sun_framebuffer.h
- *
- * contains the definitions of the structures that various sun
- * frame buffer can use to do console driver stuff.
+/* $Id: fb.h,v 1.9 1996-08-04 11:36:50 ecd Exp $
+ * fb.h: contains the definitions of the structures that various sun
+ *       frame buffer can use to do console driver stuff.
  *
  * (C) 1996 Dave Redman     (djhr@tadpole.co.uk)
  * (C) 1996 Miguel de Icaza (miguel@nuclecu.unam.mx)
@@ -9,6 +8,7 @@
  * (C) 1996 Peter Zaitcev   (zaitcev@lab.ipmce.su)
  * (C) 1996 Eddie C. Dost   (ecd@skynet.be)
  */
+
 #ifndef __SPARC_FB_H_
 #define __SPARC_FB_H_
 
@@ -86,11 +86,13 @@ typedef struct fbinfo {
 	int    vtconsole;	/* virtual console where it is opened */
 	long   base;		/* frame buffer base    */
 	struct fbtype type;	/* frame buffer type    */
-	int    (*mmap)(struct inode *, struct file *, struct vm_area_struct *, long fb_base, void *);
+	int    (*mmap)(struct inode *, struct file *, struct vm_area_struct *,
+		       long fb_base, struct fbinfo *);
 	void   (*loadcmap)(struct fbinfo *fb, int index, int count);
 	void   (*blank)(struct fbinfo *fb);
 	void   (*unblank)(struct fbinfo *fb);
-	int    (*ioctl)(struct inode *, struct file *, uint, unsigned long, struct fbinfo *);
+	int    (*ioctl)(struct inode *, struct file *, uint, unsigned long,
+			struct fbinfo *);
 	void   (*reset)(struct fbinfo *fb);
 } fbinfo_t;
 

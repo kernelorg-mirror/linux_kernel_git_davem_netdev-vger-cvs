@@ -1,11 +1,12 @@
-/*
+/* $Id: sunfb.c,v 1.6 1996-08-04 11:36:52 ecd Exp $
+ * sunfb.c: Sun generic frame buffer support.
+ *
  * Copyright (C) 1995, 1996 Miguel de Icaza (miguel@nuclecu.unam.mx)
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
- *
- * Sun generic frame buffer support.
  * 
  * Added getcmap ioctl, may, 96
  */
+
 #include <linux/sched.h>
 #include <linux/timer.h>
 #include <linux/interrupt.h>
@@ -230,15 +231,15 @@ fb_mmap (struct inode *inode, struct file *file, struct vm_area_struct *vma)
 	 */
 	if (vt_cons [fg_console]->vc_mode == KD_GRAPHICS)
 		return -ENXIO;
-	fbinfo [minor].vtconsole = fg_console;
 	fb = &fbinfo [minor];
+	fb->vtconsole = fg_console;
 
 	if (fb->mmap){
 		int v;
 		
 		v = (*fb->mmap)(inode, file, vma, fb->base, fb);
 		if (v) return v;
-		fbinfo [minor].mmaped = 1;
+		fb->mmaped = 1;
 		vt_cons [fg_console]->vc_mode = KD_GRAPHICS;
 		return 0;
 	} else

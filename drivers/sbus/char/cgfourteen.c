@@ -1,4 +1,5 @@
-/* sun_cg14.c: Sun SparcStation console support.
+/* $Id: cgfourteen.c,v 1.5 1996-08-04 11:36:41 ecd Exp $
+ * cgfourteen.c: Sun SparcStation console support.
  *
  * Copyright (C) 1995 Miguel de Icaza (miguel@nuclecu.unam.mx)
  */
@@ -18,11 +19,11 @@
 #include "fb.h"
 
 static int
-cg14_emul_mmap (struct inode *inode, struct file *file, struct vm_area_struct *vma, long base, void *xx)
+cg14_emul_mmap (struct inode *inode, struct file *file,
+		struct vm_area_struct *vma, long base, fbinfo_t *fb)
 {
 	uint size, page, r, map_size;
 	uint map_offset = 0;
-	fbinfo_t *fb = (fbinfo_t *) xx;
 	
 	size = vma->vm_end - vma->vm_start;
         if (vma->vm_offset & ~PAGE_MASK)
@@ -142,11 +143,11 @@ cg14_ioctl (struct inode *inode, struct file *file, unsigned cmd, unsigned long 
 }
 
 static int
-cg14_mmap (struct inode *inode, struct file *file, struct vm_area_struct *vma, long base, void *xx)
+cg14_mmap (struct inode *inode, struct file *file, struct vm_area_struct *vma,
+	   long base, fbinfo_t *fb)
 {
 	uint size, page, r, map_size;
 	uint map_offset = 0;
-	fbinfo_t *fb = (fbinfo_t *) xx;
 	
 	size = vma->vm_end - vma->vm_start;
         if (vma->vm_offset & ~PAGE_MASK)
