@@ -12,16 +12,16 @@
  *
  * CS4232 is a PnP audio chip which contains a CS4231A (and SB, MPU).
  * CS4232A is an improved version of CS4232.
- */
-
-/*
+ *
+ *
+ *
  * Copyright (C) by Hannu Savolainen 1993-1997
  *
  * OSS/Free for Linux is distributed under the GNU GENERAL PUBLIC LICENSE (GPL)
  * Version 2 (June 1991). See the "COPYING" file distributed with this software
  * for more info.
- */
-/*
+ *
+ *
  * Thomas Sailer   : ioctl code reworked (vmalloc/vfree removed)
  *		     general sleep/wakeup clean up.
  * Alan Cox	   : reformatted. Fixed SMP bugs. Moved to kernel alloc/free
@@ -1789,6 +1789,8 @@ int ad1848_init(char *name, int io_base, int irq, int dma_playback, int dma_capt
 		if (request_irq(devc->irq, adintr, 0, devc->name, (void *)my_dev) < 0)
 		{
 			printk(KERN_WARNING "ad1848: Unable to allocate IRQ\n");
+			/* Don't free it either then.. */
+			devc->irq = 0;
 		}
 		if (devc->model != MD_1848 && devc->model != MD_C930)
 		{
