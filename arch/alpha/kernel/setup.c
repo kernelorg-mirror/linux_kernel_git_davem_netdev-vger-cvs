@@ -90,7 +90,7 @@ struct screen_info screen_info = {
 	16			/* orig-video-points */
 #else
 	0, 25,			/* orig-x, orig-y */
-	{ 0, 0 },		/* unused */
+	0,	 		/* unused */
 	0,			/* orig-video-page */
 	0,			/* orig-video-mode */
 	80,			/* orig-video-cols */
