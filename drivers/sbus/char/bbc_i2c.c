@@ -1,4 +1,4 @@
-/* $Id: bbc_i2c.c,v 1.1 2001-03-30 06:50:02 davem Exp $
+/* $Id: bbc_i2c.c,v 1.2 2001-04-02 09:59:08 davem Exp $
  * bbc_i2c.c: I2C low-level driver for BBC device on UltraSPARC-III
  *            platforms.
  *
@@ -121,6 +121,32 @@ static struct bbc_i2c_bus *find_bus_for_device(struct linux_ebus_child *echild)
 	return bp;
 }
 
+struct linux_ebus_child *bbc_i2c_getdev(int index)
+{
+	struct bbc_i2c_bus *bp = all_bbc_i2c;
+	struct linux_ebus_child *echild = NULL;
+	int curidx = 0;
+
+	while (bp != NULL) {
+		struct bbc_i2c_bus *next = bp->next;
+		int i;
+
+		for (i = 0; i < NUM_CHILDREN; i++) {
+			if (!(echild = bp->devs[i].device))
+				break;
+			if (curidx == index)
+				goto out;
+			echild = NULL;
+			curidx++;
+		}
+		bp = next;
+	}
+out:
+	if (curidx == index)
+		return echild;
+	return NULL;
+}
+
 struct bbc_i2c_client *bbc_i2c_attach(struct linux_ebus_child *echild)
 {
 	struct bbc_i2c_bus *bp = find_bus_for_device(echild);
@@ -151,7 +177,7 @@ void bbc_i2c_detach(struct bbc_i2c_client *client)
 	kfree(client);
 }
 
-static int wait_for_pin(struct bbc_i2c_bus *bp)
+static int wait_for_pin(struct bbc_i2c_bus *bp, u8 *status)
 {
 	DECLARE_WAITQUEUE(wait, current);
 	int limit = 32;
@@ -163,7 +189,7 @@ static int wait_for_pin(struct bbc_i2c_bus *bp)
 		u8 val;
 
 		current->state = TASK_INTERRUPTIBLE;
-		val = readb(bp->i2c_control_regs + 0);
+		*status = val = readb(bp->i2c_control_regs + 0);
 		if ((val & I2C_PCF_PIN) == 0) {
 			ret = 0;
 			break;
@@ -181,94 +207,80 @@ int bbc_i2c_writeb(struct bbc_i2c_client *client, unsigned char val, int off)
 {
 	struct bbc_i2c_bus *bp = client->bp;
 	int address = client->address;
+	u8 status;
+	int ret = -1;
 
 	if (bp->i2c_bussel_reg != NULL)
 		writeb(client->bus, bp->i2c_bussel_reg);
 
 	writeb(address, bp->i2c_control_regs + 0x1);
 	writeb(I2C_PCF_START, bp->i2c_control_regs + 0x0);
-	if (wait_for_pin(bp)) {
-		writeb(I2C_PCF_STOP, bp->i2c_control_regs + 0x0);
-		return -1;
-	}
+	if (wait_for_pin(bp, &status))
+		goto out;
+
 	writeb(off, bp->i2c_control_regs + 0x1);
-	if (wait_for_pin(bp)) {
-		writeb(I2C_PCF_STOP, bp->i2c_control_regs + 0x0);
-		return -1;
-	}
-	val = readb(bp->i2c_control_regs + 0x0);
-	if ((val & I2C_PCF_LRB) != 0) {
-		writeb(I2C_PCF_STOP, bp->i2c_control_regs + 0x0);
-		return -1;
-	}
+	if (wait_for_pin(bp, &status) ||
+	    (status & I2C_PCF_LRB) != 0)
+		goto out;
 
 	writeb(val, bp->i2c_control_regs + 0x1);
-	if (wait_for_pin(bp)) {
-		writeb(I2C_PCF_STOP, bp->i2c_control_regs + 0x0);
-		return -1;
-	}
+	if (wait_for_pin(bp, &status))
+		goto out;
 
+	ret = 0;
+
+out:
 	writeb(I2C_PCF_STOP, bp->i2c_control_regs + 0x0);
-
-	return 0;
+	return ret;
 }
 
 int bbc_i2c_readb(struct bbc_i2c_client *client, unsigned char *byte, int off)
 {
 	struct bbc_i2c_bus *bp = client->bp;
-	unsigned char address = client->address, val;
+	unsigned char address = client->address, status;
+	int ret = -1;
 
 	if (bp->i2c_bussel_reg != NULL)
 		writeb(client->bus, bp->i2c_bussel_reg);
 
 	writeb(address, bp->i2c_control_regs + 0x1);
 	writeb(I2C_PCF_START, bp->i2c_control_regs + 0x0);
-	if (wait_for_pin(bp)) {
-		writeb(I2C_PCF_STOP, bp->i2c_control_regs + 0x0);
-		return -1;
-	}
+	if (wait_for_pin(bp, &status))
+		goto out;
+
 	writeb(off, bp->i2c_control_regs + 0x1);
-	if (wait_for_pin(bp)) {
-		writeb(I2C_PCF_STOP, bp->i2c_control_regs + 0x0);
-		return -1;
-	}
-	val = readb(bp->i2c_control_regs + 0x0);
-	if ((val & I2C_PCF_LRB) != 0) {
-		writeb(I2C_PCF_STOP, bp->i2c_control_regs + 0x0);
-		return -1;
-	}
+	if (wait_for_pin(bp, &status) ||
+	    (status & I2C_PCF_LRB) != 0)
+		goto out;
+
 	writeb(I2C_PCF_STOP, bp->i2c_control_regs + 0x0);
 
 	address |= 0x1; /* READ */
 
 	writeb(address, bp->i2c_control_regs + 0x1);
 	writeb(I2C_PCF_START, bp->i2c_control_regs + 0x0);
-	if (wait_for_pin(bp)) {
-		writeb(I2C_PCF_STOP, bp->i2c_control_regs + 0x0);
-		return -1;
-	}
+	if (wait_for_pin(bp, &status))
+		goto out;
 
 	/* Set PIN back to one so the device sends the first
 	 * byte.
 	 */
 	(void) readb(bp->i2c_control_regs + 0x1);
-	if (wait_for_pin(bp)) {
-		writeb(I2C_PCF_STOP, bp->i2c_control_regs + 0x0);
-		return -1;
-	}
+	if (wait_for_pin(bp, &status))
+		goto out;
 
 	writeb(I2C_PCF_ESO | I2C_PCF_ENI, bp->i2c_control_regs + 0x0);
 	*byte = readb(bp->i2c_control_regs + 0x1);
-	if (wait_for_pin(bp)) {
-		writeb(I2C_PCF_STOP, bp->i2c_control_regs + 0x0);
-		return -1;
-	}
+	if (wait_for_pin(bp, &status))
+		goto out;
 
+	ret = 0;
+
+out:
 	writeb(I2C_PCF_STOP, bp->i2c_control_regs + 0x0);
-
 	(void) readb(bp->i2c_control_regs + 0x1);
 
-	return 0;
+	return ret;
 }
 
 int bbc_i2c_write_buf(struct bbc_i2c_client *client,
@@ -310,6 +322,7 @@ int bbc_i2c_read_buf(struct bbc_i2c_client *client,
 	return ret;
 }
 
+EXPORT_SYMBOL(bbc_i2c_getdev);
 EXPORT_SYMBOL(bbc_i2c_attach);
 EXPORT_SYMBOL(bbc_i2c_detach);
 EXPORT_SYMBOL(bbc_i2c_writeb);
@@ -322,10 +335,10 @@ static void bbc_i2c_interrupt(int irq, void *dev_id, struct pt_regs *regs)
 	struct bbc_i2c_bus *bp = dev_id;
 
 	/* PIN going from set to clear is the only event which
-	 * makes the i2c assert an interrupt.  So there is no read
-	 * to actually read any registers, let the thread do that.
+	 * makes the i2c assert an interrupt.
 	 */
-	if (bp->waiting)
+	if (bp->waiting &&
+	    !(readb(bp->i2c_control_regs + 0x0) & I2C_PCF_PIN))
 		wake_up(&bp->wq);
 }
 
@@ -414,6 +427,9 @@ static int __init bbc_present(void)
 	return 0;
 }
 
+extern void bbc_envctrl_init(void);
+extern void bbc_envctrl_cleanup(void);
+
 static int __init bbc_i2c_init(void)
 {
 	struct linux_ebus *ebus = NULL;
@@ -435,12 +451,15 @@ static int __init bbc_i2c_init(void)
 	if (!index)
 		return -ENODEV;
 
+	bbc_envctrl_init();
 	return 0;
 }
 
 static void __exit bbc_i2c_cleanup(void)
 {
 	struct bbc_i2c_bus *bp = all_bbc_i2c;
+
+	bbc_envctrl_cleanup();
 
 	while (bp != NULL) {
 		struct bbc_i2c_bus *next = bp->next;
