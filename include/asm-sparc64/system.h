@@ -1,4 +1,4 @@
-/* $Id: system.h,v 1.12 1997-04-01 09:34:42 davem Exp $ */
+/* $Id: system.h,v 1.13 1997-04-03 13:03:52 davem Exp $ */
 #ifndef __SPARC64_SYSTEM_H
 #define __SPARC64_SYSTEM_H
 
@@ -115,7 +115,14 @@ extern __inline__ void flushw_user(void)
 		(next)->tss.kregs->tstate&=~TSTATE_PEF;
 #endif
 
-	/* See what happens when you design the chip correctly? */
+	/* See what happens when you design the chip correctly?
+	 * NOTE NOTE NOTE this is extremely non-trivial what I
+	 * am doing here.  GCC needs only two registers to stuff
+	 * things into ('next' and &current_set[cpu])  So I "claim"
+	 * that I do not clobber them, when in fact I do.  Please,
+	 * when modifying this code inspect output of sched.s very
+	 * carefully to make sure things still work.  -DaveM
+	 */
 #define switch_to(prev, next)								\
 do {											\
 	__label__ switch_continue;							\
@@ -124,20 +131,24 @@ do {											\
 	task_pc = ((unsigned long) &&switch_continue) - 0x8;				\
 	__asm__ __volatile__(								\
 	"flushw\n\t"									\
-	"rdpr	%%wstate, %%o5\n\t"							\
+	"stx	%%i6, [%%sp + 2047 + 0x70]\n\t"						\
+	"stx	%%i7, [%%sp + 2047 + 0x78]\n\t"						\
 	"stx	%%o6, [%%g6 + %3]\n\t"							\
-	"mov	%6, %%o4\n\t"								\
+	"rdpr	%%wstate, %%o5\n\t"							\
 	"stx	%%o7, [%%g6 + %4]\n\t"							\
+	"mov	%6, %%o4\n\t"								\
 	"stx	%%o5, [%%g6 + %2]\n\t"							\
 	"st	%%o4, [%%g6 + %7]\n\t"							\
+	"rdpr	%%cwp, %%o5\n\t"							\
+	"stx	%%o5, [%%g6 + %8]\n\t"							\
 	"mov	%1, %%g6\n\t"								\
-	"stx	%1, [%0]\n\t"								\
-	"ldx	[%1 + %2], %%o5\n\t"							\
-	"ldx	[%1 + %3], %%o6\n\t"							\
-	"ldx	[%1 + %4], %%o7\n\t"							\
+	"stx	%%g6, [%0]\n\t"								\
+	"ldx	[%%g6 + %8], %%g1\n\t"							\
+	"wrpr	%%g1, %%cwp\n\t"							\
+	"ldx	[%%g6 + %2], %%o5\n\t"							\
+	"ldx	[%%g6 + %3], %%o6\n\t"							\
+	"ldx	[%%g6 + %4], %%o7\n\t"							\
 	"wrpr	%%o5, 0x0, %%wstate\n\t"						\
-	"ldx	[%%sp + 2047 + 0x00], %%l0\n\t"						\
-	"ldx	[%%sp + 2047 + 0x08], %%l1\n\t"						\
 	"ldx	[%%sp + 2047 + 0x70], %%i6\n\t"						\
 	"jmpl	%%o7 + 0x8, %%g0\n\t"							\
 	" ldx	[%%sp + 2047 + 0x78], %%i7\n\t"						\
@@ -147,8 +158,9 @@ do {											\
 	  "i" ((const unsigned long)(&((struct task_struct *)0)->tss.ksp)),		\
 	  "i" ((const unsigned long)(&((struct task_struct *)0)->tss.kpc)),		\
 	  "r" (task_pc), "i" (255),							\
-	  "i" ((const unsigned long)(&((struct task_struct *)0)->processor))		\
-	: "g1", "g2", "g3", "g4", "g5", "g7",						\
+	  "i" ((const unsigned long)(&((struct task_struct *)0)->processor)),		\
+	  "i" ((const unsigned long)(&((struct task_struct *)0)->tss.cwp))		\
+	: "g1", "g2", "g3", "g5", "g7",							\
 	  "l2", "l3", "l4", "l5", "l6", "l7",						\
 	  "i0", "i1", "i2", "i3", "i4", "i5",						\
 	  "o0", "o1", "o2", "o3", "o4", "o5");						\

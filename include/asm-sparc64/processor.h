@@ -1,4 +1,4 @@
-/* $Id: processor.h,v 1.15 1997-04-01 09:34:40 davem Exp $
+/* $Id: processor.h,v 1.16 1997-04-03 13:03:53 davem Exp $
  * include/asm-sparc64/processor.h
  *
  * Copyright (C) 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -49,8 +49,7 @@ struct thread_struct {
 	struct fpq	fpqueue[16];
 	
 	/* Context switch saved kernel state. */
-	unsigned long user_globals[8];		/* performance hack */
-	unsigned long ksp, kpc, wstate;
+	unsigned long ksp, kpc, wstate, cwp;
 
 	/* Storage for windows when user stack is bogus. */
 	struct reg_window reg_window[NSWINS] __attribute__ ((aligned (16)));
@@ -89,10 +88,8 @@ struct thread_struct {
                    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, },	\
 /* FPU status, FPU qdepth, FPU queue */ 				\
    0,          0,          { { 0, 0, }, }, 				\
-/* user_globals */ 							\
-   { 0, 0, 0, 0, 0, 0, 0, 0 }, 						\
-/* ksp, kpc, wstate */ 							\
-   0,   0,   0,								\
+/* ksp, kpc, wstate, cwp */ 						\
+   0,   0,   0,	     0,							\
 /* reg_window */							\
 { { { 0, }, { 0, } }, }, 						\
 /* rwbuf_stkptrs */							\

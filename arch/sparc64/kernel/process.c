@@ -1,4 +1,4 @@
-/*  $Id: process.c,v 1.4 1997-04-01 09:34:28 davem Exp $
+/*  $Id: process.c,v 1.5 1997-04-03 13:03:50 davem Exp $
  *  arch/sparc64/kernel/process.c
  *
  *  Copyright (C) 1995, 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -488,6 +488,9 @@ int copy_thread(int nr, unsigned long clone_flags, unsigned long sp,
 	p->tss.ksp = p->saved_kernel_stack - STACK_BIAS;
 	p->tss.kpc = ((unsigned long) ret_from_syscall) - 0x8;
 	p->tss.kregs = childregs;
+
+	/* Don't look... */
+	p->tss.cwp = regs->u_regs[UREG_G0];
 
 	/* tss.wstate was copied by do_fork() */
 

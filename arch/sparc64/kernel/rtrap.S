@@ -1,4 +1,4 @@
-/* $Id: rtrap.S,v 1.10 1997-04-01 09:34:29 davem Exp $
+/* $Id: rtrap.S,v 1.11 1997-04-03 13:03:50 davem Exp $
  * rtrap.S: Preparing for return from trap on Sparc V9.
  *
  * Copyright (C) 1997 Jakub Jelinek (jj@sunsite.mff.cuni.cz)
@@ -33,7 +33,6 @@ rtrap:
 	sethi	%hi(0xf << 20), %l4
 	andcc	%l1, TSTATE_PRIV, %l3
 	and	%l1, %l4, %l4
-	or	%l4, 0x1f, %l4			! for preserving CWP in TSTATE
 	rdpr	%pstate, %l7
 	andn	%l1, %l4, %l1			/* XXX May not be needed -DaveM */
 	be,pt	%icc, to_user
@@ -59,12 +58,6 @@ rtrap:
 	rdpr	%tl, %o4
 	wr	%o3, %g0, %y
 	add	%o4, 1, %o4
-
-	/* XXX Rearrange the code and do this right... -DaveM */
-	rdpr	%cwp, %l5			! preserve CWP for trap return
-	sub	%l5, 1, %l5
-	and	%l5, 7, %l5
-	or	%l1, %l5, %l1
 
 	srl	%l4, 20, %l4
 	wrpr	%l7, %g0, %pstate

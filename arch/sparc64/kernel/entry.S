@@ -1,4 +1,4 @@
-/* $Id: entry.S,v 1.10 1997-04-01 09:34:25 davem Exp $
+/* $Id: entry.S,v 1.11 1997-04-03 13:03:48 davem Exp $
  * arch/sparc64/kernel/entry.S:  Sparc64 trap low-level entry points.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -115,12 +115,13 @@ sys_vfork:
 sys_clone:
 	mov	%o7, %l5
 	flushw
-	rdpr	%wstate, %o4
+	rdpr	%cwp, %o4
 	add	%sp, STACK_BIAS + REGWIN_SZ, %o2
 	brz,a	%o1, 1f
 	 mov	%fp, %o1
 1:
-	stx	%o4, [%g6 + AOFF_task_tss + AOFF_thread_wstate]
+	/* Don't try this at home. */
+	stx	%o4, [%sp + STACK_BIAS + REGWIN_SZ + PT_V9_G0]
 	call	do_fork
 	 add	%l5, 8, %o7
 

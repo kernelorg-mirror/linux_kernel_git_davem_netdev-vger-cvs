@@ -1,4 +1,4 @@
-/* $Id: etrap.S,v 1.9 1997-03-25 09:47:15 davem Exp $
+/* $Id: etrap.S,v 1.10 1997-04-03 13:03:49 davem Exp $
  * etrap.S: Preparing for entry into the kernel on Sparc V9.
  *
  * Copyright (C) 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -25,7 +25,6 @@ etrap_irq:
 	rdpr		%tpc, %g2
 	or		%g1, %g4, %g1
 	rdpr		%tnpc, %g3
-	wrpr		%g0, 0x0, %tl
 
 	/* What happens more often? etrap when already in priv or from userland? */
 	andcc		%g1, TSTATE_PRIV, %g0
@@ -36,13 +35,16 @@ etrap_irq:
 	 * we have to change this stuff.
 	 *
 	 * Setup to run in NUCLEUS context, stash user context in
-	 * secondary for later trap return.
+	 * secondary for later trap return.  Note we must not change
+	 * trap level until PRIMARY_CONTEXT is set to zero, else
+	 * we fall out of NUCLEUS too soon and crash hard.
 	 */
 	mov		PRIMARY_CONTEXT, %g7
 	ldxa		[%g7] ASI_DMMU, %g4
 	mov		SECONDARY_CONTEXT, %g6
-	stxa		%g4, [%g6] ASI_DMMU
 	stxa		%g0, [%g7] ASI_DMMU
+	stxa		%g4, [%g6] ASI_DMMU
+	wrpr		%g0, 0x0, %tl
 
 	sll		%g5, 3, %g5
 	sethi		%uhi(KERNBASE), %g4
@@ -58,8 +60,11 @@ etrap_irq:
 #endif
 	wrpr		%g0, 0, %canrestore
 	wrpr		%g5, 0, %otherwin
-	ldx		[%g6 + AOFF_task_saved_kernel_stack], %g5
+	ba,pt		%xcc, 2f
+	 ldx		[%g6 + AOFF_task_saved_kernel_stack], %g5
 1:
+	wrpr		%g0, 0x0, %tl
+2:
 	rd		%y, %g4
 	stx		%g1, [%g5 + REGWIN_SZ + PT_V9_TSTATE]
 	stx		%g2, [%g5 + REGWIN_SZ + PT_V9_TPC]
