@@ -1,4 +1,4 @@
-/* $Id: srmmu.c,v 1.120 1996-12-24 07:05:19 davem Exp $
+/* $Id: srmmu.c,v 1.121 1996-12-25 18:23:43 ecd Exp $
  * srmmu.c:  SRMMU specific routines for memory management.
  *
  * Copyright (C) 1995 David S. Miller  (davem@caip.rutgers.edu)
@@ -1441,7 +1441,9 @@ static void cypress_flush_cache_mm(struct mm_struct *mm)
 		save_and_cli(flags);
 		octx = srmmu_get_context();
 		srmmu_set_context(mm->context);
-		a = 0x20; b = 0x40; c = 0x60; d = 0x80; e = 0xa0; f = 0xc0; g = 0xe0;
+		a = 0x20; b = 0x40; c = 0x60;
+		d = 0x80; e = 0xa0; f = 0xc0; g = 0xe0;
+
 		faddr = (0x10000 - 0x100);
 		goto inside;
 		do {
@@ -1479,7 +1481,9 @@ static void cypress_flush_cache_range(struct mm_struct *mm, unsigned long start,
 		save_and_cli(flags);
 		octx = srmmu_get_context();
 		srmmu_set_context(mm->context);
-		a = 0x20; b = 0x40; c = 0x60; d = 0x80; e = 0xa0; f = 0xc0; g = 0xe0;
+		a = 0x20; b = 0x40; c = 0x60;
+		d = 0x80; e = 0xa0; f = 0xc0; g = 0xe0;
+
 		start &= SRMMU_PMD_MASK;
 		while(start < end) {
 			faddr = (start + (0x10000 - 0x100));
@@ -1523,7 +1527,9 @@ static void cypress_flush_cache_page(struct vm_area_struct *vma, unsigned long p
 		save_and_cli(flags);
 		octx = srmmu_get_context();
 		srmmu_set_context(mm->context);
-		a = 0x20; b = 0x40; c = 0x60; d = 0x80; e = 0xa0; f = 0xc0; g = 0xe0;
+		a = 0x20; b = 0x40; c = 0x60;
+		d = 0x80; e = 0xa0; f = 0xc0; g = 0xe0;
+
 		page &= PAGE_MASK;
 		line = (page + PAGE_SIZE) - 0x100;
 		goto inside;
@@ -3081,17 +3087,32 @@ __initfunc(static void init_hypersparc(void))
 static void poke_cypress(void)
 {
 	unsigned long mreg = srmmu_get_mmureg();
-	unsigned long faddr;
+	unsigned long faddr, tagval;
+	volatile unsigned long cypress_sucks;
 	volatile unsigned long clear;
 
 	clear = srmmu_get_faddr();
 	clear = srmmu_get_fstatus();
 
-	for(faddr = 0x0; faddr < 0x10000; faddr += 20) {
-		__asm__ __volatile__("sta %%g0, [%0 + %1] %2\n\t"
-				     "sta %%g0, [%0] %2\n\t" : :
-				     "r" (faddr), "r" (0x40000),
-				     "i" (ASI_M_DATAC_TAG));
+	if (!(mreg & CYPRESS_CENABLE)) {
+		for(faddr = 0x0; faddr < 0x10000; faddr += 20) {
+			__asm__ __volatile__("sta %%g0, [%0 + %1] %2\n\t"
+					     "sta %%g0, [%0] %2\n\t" : :
+					     "r" (faddr), "r" (0x40000),
+					     "i" (ASI_M_DATAC_TAG));
+		}
+	} else {
+		for(faddr = 0; faddr < 0x10000; faddr += 0x20) {
+			__asm__ __volatile__("lda [%1 + %2] %3, %0\n\t" :
+					     "=r" (tagval) :
+					     "r" (faddr), "r" (0x40000),
+					     "i" (ASI_M_DATAC_TAG));
+
+			/* If modified and valid, kick it. */
+			if((tagval & 0x60) == 0x60)
+				cypress_sucks = *(unsigned long *)
+							(0xf0020000 + faddr);
+		}
 	}
 
 	/* And one more, for our good neighbor, Mr. Broken Cypress. */
