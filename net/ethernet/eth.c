@@ -293,6 +293,8 @@ void eth_header_cache_update(struct hh_cache *hh, struct device *dev, unsigned c
 	hh->hh_uptodate = 1;
 }
 
+#ifndef CONFIG_IP_ROUTER
+
 /*
  *	Copy from an ethernet device memory space to an sk_buff while checksumming if IP
  */
@@ -328,3 +330,5 @@ void eth_copy_and_sum(struct sk_buff *dest, unsigned char *src, int length, int 
 	dest->csum=csum_partial_copy(src+sizeof(struct iphdr)+ETH_HLEN,dest->data+sizeof(struct iphdr)+ETH_HLEN,length,base);
 	dest->ip_summed=1;
 }
+
+#endif /* !(CONFIG_IP_ROUTER) */
