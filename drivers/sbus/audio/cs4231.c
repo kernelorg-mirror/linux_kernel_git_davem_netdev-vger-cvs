@@ -176,59 +176,62 @@ static __inline__ void cs4231_disable_rec(struct sparcaudio_driver *drv)
   restore_flags(flags);
 }
 
-static int 
-cs4231_rate_to_bits(struct sparcaudio_driver *drv, int value)
-{
-  int set_bits;
+static struct cs4231_rates {
+  int speed, bits;
+} cs4231_rate_table[] = {
+  { 5512, CS4231_DFR_5512 },
+  { 6615, CS4231_DFR_6615 },
+  { 8000, CS4231_DFR_8000 },
+  { 9600, CS4231_DFR_9600 },
+  { 11025, CS4231_DFR_11025 },
+  { 16000, CS4231_DFR_16000 },
+  { 18900, CS4231_DFR_18900 },
+  { 22050, CS4231_DFR_22050 },
+  { 27429, CS4231_DFR_27429 },
+  { 32000, CS4231_DFR_32000 },
+  { 33075, CS4231_DFR_33075 },
+  { 37800, CS4231_DFR_37800 },
+  { 44100, CS4231_DFR_44100 },
+  { 48000, CS4231_DFR_48000 }
+};
 
-  switch (value) {
-  case 5512:
-    set_bits = CS4231_DFR_5512;
-    break;
-  case 6615:
-    set_bits = CS4231_DFR_6615;
-    break;
-  case 8000:
-    set_bits = CS4231_DFR_8000;
-    break;
-  case 9600:
-    set_bits = CS4231_DFR_9600;
-    break;
-  case 11025:
-    set_bits = CS4231_DFR_11025;
-    break;
-  case 16000:
-    set_bits = CS4231_DFR_16000;
-    break;
-  case 18900:
-    set_bits = CS4231_DFR_18900;
-    break;
-  case 22050:
-    set_bits = CS4231_DFR_22050;
-    break;
-  case 27429:
-    set_bits = CS4231_DFR_27429;
-    break;
-  case 32000:
-    set_bits = CS4231_DFR_32000;
-    break;
-  case 33075:
-    set_bits = CS4231_DFR_33075;
-    break;
-  case 37800:
-    set_bits = CS4231_DFR_37800;
-    break;
-  case 44100:
-    set_bits = CS4231_DFR_44100;
-    break;
-  case 48000:
-    set_bits = CS4231_DFR_48000;
-    break;
-  default:
-    set_bits = -(EINVAL);
-    break;
+#define NUM_RATES	(sizeof(cs4231_rate_table) / sizeof(struct cs4231_rates))
+
+static int 
+cs4231_rate_to_bits(struct sparcaudio_driver *drv, int *value)
+{
+  struct cs4231_rates *p = &cs4231_rate_table[0];
+  int i, wanted = *value;
+
+  /* We try to be nice and approximate what the user asks for. */
+  if(wanted < 5512)
+    wanted = 5512;
+  if(wanted > 48000)
+    wanted = 48000;
+
+  for(i = 0; i < NUM_RATES; i++, p++) {
+    /* Exact match? */
+    if(wanted == p->speed)
+      break;
+
+    /* If we're inbetween two entries, and neither is exact,
+     * pick the closest one.
+     */
+    if(wanted == p[1].speed)
+      continue;
+    if(wanted > p->speed &&
+       wanted < p[1].speed) {
+      int diff1, diff2;
+
+      diff1 = wanted - p->speed;
+      diff2 = p[1].speed - wanted;
+      if(diff2 < diff1)
+        p++;
+      break;
+    }
   }
-  return set_bits;
+  *value = p->speed;
+  return p->bits;
 }
 
 static int 
@@ -273,10 +276,14 @@ cs4231_set_output_encoding(struct sparcaudio_driver *drv, int value)
   if (value != 0) {
     set_bits = cs4231_encoding_to_bits(drv, value);
     if (set_bits >= 0) {
+        CS4231_READ8(cs4231_chip, &(cs4231_chip->regs->idr));
+        CS4231_READ8(cs4231_chip, &(cs4231_chip->regs->idr));
         CS4231_WRITE8(cs4231_chip, &(cs4231_chip->regs->iar), IAR_AUTOCAL_BEGIN | 0x8);
         tmp_bits = CS4231_READ8(cs4231_chip, &(cs4231_chip->regs->idr));
         CS4231_WRITE8(cs4231_chip, &(cs4231_chip->regs->idr),
                       CHANGE_ENCODING(tmp_bits, set_bits));
+        CS4231_READ8(cs4231_chip, &(cs4231_chip->regs->idr));
+        CS4231_READ8(cs4231_chip, &(cs4231_chip->regs->idr));
     
         CHIP_READY
 
@@ -304,10 +311,14 @@ cs4231_set_input_encoding(struct sparcaudio_driver *drv, int value)
   if (value != 0) {
     set_bits = cs4231_encoding_to_bits(drv, value);
     if (set_bits >= 0) {
+        CS4231_READ8(cs4231_chip, &(cs4231_chip->regs->idr));
+        CS4231_READ8(cs4231_chip, &(cs4231_chip->regs->idr));
         CS4231_WRITE8(cs4231_chip, &(cs4231_chip->regs->iar), IAR_AUTOCAL_BEGIN | 0x1c);
         tmp_bits = CS4231_READ8(cs4231_chip, &(cs4231_chip->regs->idr));
         CS4231_WRITE8(cs4231_chip, &(cs4231_chip->regs->idr),
                       CHANGE_ENCODING(tmp_bits, set_bits));
+        CS4231_READ8(cs4231_chip, &(cs4231_chip->regs->idr));
+        CS4231_READ8(cs4231_chip, &(cs4231_chip->regs->idr));
 
         CHIP_READY
 
@@ -333,16 +344,22 @@ cs4231_set_output_rate(struct sparcaudio_driver *drv, int value)
 
   tprintk(("output rate %d\n", value));
   if (value != 0) {
-    set_bits = cs4231_rate_to_bits(drv, value);
+    set_bits = cs4231_rate_to_bits(drv, &value);
     if (set_bits >= 0) {
+        CS4231_READ8(cs4231_chip, &(cs4231_chip->regs->idr));
+        CS4231_READ8(cs4231_chip, &(cs4231_chip->regs->idr));
         CS4231_WRITE8(cs4231_chip, &(cs4231_chip->regs->iar), IAR_AUTOCAL_BEGIN | 0x8);
         tmp_bits = CS4231_READ8(cs4231_chip, &(cs4231_chip->regs->idr));
         CS4231_WRITE8(cs4231_chip, &(cs4231_chip->regs->idr),
                       CHANGE_DFR(tmp_bits, set_bits));
+        CS4231_READ8(cs4231_chip, &(cs4231_chip->regs->idr));
+        CS4231_READ8(cs4231_chip, &(cs4231_chip->regs->idr));
 
         CHIP_READY
 
         cs4231_chip->perchip_info.play.sample_rate = value;
+        tprintk(("tmp_bits[%02x] set_bits[%02x] CHANGE_DFR[%02x]\n",
+                 tmp_bits, set_bits, CHANGE_DFR(tmp_bits, set_bits)));
         return 0;
     }
   }
@@ -364,12 +381,16 @@ cs4231_set_input_rate(struct sparcaudio_driver *drv, int value)
 
   tprintk(("input rate %d\n", value));
   if (value != 0) {
-    set_bits = cs4231_rate_to_bits(drv, value);
+    set_bits = cs4231_rate_to_bits(drv, &value);
     if (set_bits >= 0) {
+        CS4231_READ8(cs4231_chip, &(cs4231_chip->regs->idr));
+        CS4231_READ8(cs4231_chip, &(cs4231_chip->regs->idr));
         CS4231_WRITE8(cs4231_chip, &(cs4231_chip->regs->iar), IAR_AUTOCAL_BEGIN | 0x1c);
         tmp_bits = CS4231_READ8(cs4231_chip, &(cs4231_chip->regs->idr));
         CS4231_WRITE8(cs4231_chip, &(cs4231_chip->regs->idr),
                       CHANGE_DFR(tmp_bits, set_bits));
+        CS4231_READ8(cs4231_chip, &(cs4231_chip->regs->idr));
+        CS4231_READ8(cs4231_chip, &(cs4231_chip->regs->idr));
       
         CHIP_READY
 
@@ -950,6 +971,7 @@ static int cs4231_play_gain(struct sparcaudio_driver *drv, int value, unsigned c
 static void cs4231_chip_reset(struct sparcaudio_driver *drv)
 {
   struct cs4231_chip *cs4231_chip = (struct cs4231_chip *)drv->private;
+  unsigned char vers;
 
   tprintk(("in cs4231_chip_reset\n"));
 
@@ -990,8 +1012,11 @@ static void cs4231_chip_reset(struct sparcaudio_driver *drv)
   cs4231_set_output_precision(drv, CS4231_PRECISION);
 
   CS4231_WRITE8(cs4231_chip, &(cs4231_chip->regs->iar), 0x19);
+
   /* see what we can turn on */
-  if (cs4231_chip->regs->idr & CS4231A) {
+  vers = CS4231_READ8(cs4231_chip, &(cs4231_chip->regs->idr));
+  printk("cs4231: version is %02x\n", vers);
+  if (vers & CS4231A) {
     tprintk(("This is a CS4231A\n"));
     cs4231_chip->status |= CS_STATUS_REV_A;
   } else
@@ -1275,6 +1300,7 @@ static void eb4231_playintr(struct sparcaudio_driver *drv)
       !(cs4231_chip->perchip_info.play.pause)) {
     cs4231_chip->output_next_dma_handle = virt_to_bus(cs4231_chip->output_ptr);
     cs4231_chip->output_next_dma_size = cs4231_chip->output_size;
+
     writel(cs4231_chip->output_next_dma_size, &(cs4231_chip->eb2p->dbcr));
     writel(cs4231_chip->output_next_dma_handle, &(cs4231_chip->eb2p->dacr));
     cs4231_chip->output_size = 0;
@@ -1423,9 +1449,13 @@ static void eb4231_start_output(struct sparcaudio_driver *drv, __u8 * buffer,
 
   dcsr = readl(&cs4231_chip->eb2p->dcsr);
   if (!(dcsr & EBUS_DCSR_EN_DMA)) {
+    writel(EBUS_DCSR_RESET, &(cs4231_chip->eb2p->dcsr));
+    writel(EBUS_DCSR_BURST_SZ_16, &(cs4231_chip->eb2p->dcsr));
+
     eb4231_playintr(drv);
 
-    writel(dcsr | (EBUS_DCSR_EN_DMA | EBUS_DCSR_INT_EN | EBUS_DCSR_EN_CNT),
+    writel(EBUS_DCSR_BURST_SZ_16 |
+           (EBUS_DCSR_EN_DMA | EBUS_DCSR_INT_EN | EBUS_DCSR_EN_CNT | EBUS_DCSR_EN_NEXT),
            &(cs4231_chip->eb2p->dcsr));
 
     cs4231_enable_play(drv);
@@ -1474,6 +1504,7 @@ static void cs4231_start_output(struct sparcaudio_driver *drv, __u8 * buffer,
 static void eb4231_stop_output(struct sparcaudio_driver *drv)
 {
   struct cs4231_chip *cs4231_chip = (struct cs4231_chip *)drv->private;
+  int dcsr;
 
   dprintk(("eb4231_stop_output: dcsr 0x%x dacr 0x%x dbcr %d\n",
            readl(&cs4231_chip->eb2p->dcsr),
@@ -1489,6 +1520,12 @@ static void eb4231_stop_output(struct sparcaudio_driver *drv)
     cs4231_chip->output_next_dma_handle = 0;
     cs4231_chip->output_next_dma_size = 0;
   }
+  dcsr = readl(&(cs4231_chip->eb2p->dcsr));
+  if(dcsr & EBUS_DCSR_EN_DMA)
+    writel(dcsr & ~EBUS_DCSR_EN_DMA, &(cs4231_chip->eb2p->dcsr));
+
+  /* Else subsequent speed setting changes are ignored by the chip. */
+  cs4231_disable_play(drv);
 }
 #endif
 
@@ -1511,6 +1548,9 @@ static void cs4231_stop_output(struct sparcaudio_driver *drv)
     cs4231_chip->output_next_dma_handle = 0;
     cs4231_chip->output_next_dma_size = 0;
   }
+
+  /* Else subsequent speed setting changes are ignored by the chip. */
+  cs4231_disable_play(drv);
 }
 
 #ifdef EB4231_SUPPORT
@@ -1743,19 +1783,23 @@ void eb4231_pinterrupt(int irq, void *dev_id, struct pt_regs *regs)
    * feature, TC can only be cleared by a reset.
    */
   dummy = readl(&(cs4231_chip->eb2p->dcsr));
-  writel(EBUS_DCSR_RESET, &(cs4231_chip->eb2p->dcsr));
-  writel(dummy & ~(EBUS_DCSR_TC), &(cs4231_chip->eb2p->dcsr));
+  writel(dummy, &(cs4231_chip->eb2p->dcsr));
 
-  if(dummy & EBUS_DCSR_TC) {
+  /* If we get a terminal count and address loaded condition,
+   * this means the DNAR was copied into DACR.
+   */
+  if((dummy & EBUS_DCSR_TC) != 0
+     /*&& (dummy & EBUS_DCSR_A_LOADED) != 0*/) {
     cs4231_chip->perchip_info.play.samples += 
       cs4231_length_to_samplecount(&(cs4231_chip->perchip_info.play), 
                                    cs4231_chip->playlen); 
     eb4231_playintr(drv);
   }
 
-  if (cs4231_chip->output_next_dma_size == 0) {
+  if((dummy & EBUS_DCSR_A_LOADED) == 0) {
     cs4231_chip->perchip_info.play.active = 0;
     eb4231_playintr(drv);
+
     eb4231_getsamplecount(drv, cs4231_chip->playlen, 0);
   }
 }
