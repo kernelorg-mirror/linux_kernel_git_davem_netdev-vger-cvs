@@ -36,6 +36,8 @@ struct sparc_phys_banks {
 
 #define SPARC_PHYS_BANKS 32
 
+extern struct sparc_phys_banks sp_banks[SPARC_PHYS_BANKS];
+
 #define CONFIG_STRICT_MM_TYPECHECKS
 
 #ifdef CONFIG_STRICT_MM_TYPECHECKS
