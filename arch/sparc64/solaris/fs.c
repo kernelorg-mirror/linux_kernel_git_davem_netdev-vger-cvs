@@ -1,4 +1,4 @@
-/* $Id: fs.c,v 1.6 1997-10-13 03:54:05 davem Exp $
+/* $Id: fs.c,v 1.7 1998-01-15 16:13:17 ecd Exp $
  * fs.c: fs related syscall emulation for Solaris
  *
  * Copyright (C) 1997 Jakub Jelinek (jj@sunsite.mff.cuni.cz)
@@ -516,7 +516,7 @@ static int chown_common(struct dentry * dentry, uid_t user, gid_t group)
 		newattrs.ia_mode &= ~S_ISGID;
 		newattrs.ia_valid |= ATTR_MODE;
 	}
-	DQUOT_TRANSFER(inode, newattrs);
+	DQUOT_TRANSFER(dentry, newattrs);
 out:
 	return error;
 }

@@ -201,8 +201,10 @@ EXPORT_SYMBOL(inet_family_ops);
 EXPORT_SYMBOL(in_aton);
 EXPORT_SYMBOL(ip_mc_inc_group);
 EXPORT_SYMBOL(ip_mc_dec_group);
-EXPORT_SYMBOL(ip_statistics);
 EXPORT_SYMBOL(__ip_finish_output);
+
+/* needed for ip_gre -cw */
+EXPORT_SYMBOL(ip_statistics);
 
 #ifdef CONFIG_IPV6_MODULE
 /* inet functions common to v4 and v6 */

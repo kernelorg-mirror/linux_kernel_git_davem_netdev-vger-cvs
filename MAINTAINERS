@@ -71,7 +71,10 @@ L:	linux-net@vger.rutgers.edu
 S:	Maintained
 
 3C505 NETWORK DRIVER
-S:	Orphan
+P:	Philip Blundell
+M:	Philip.Blundell@pobox.com
+L:	linux-net@vger.rutgers.edu
+S:	Maintained
 
 8390 NETWORK DRIVERS [WD80x3/SMC-ELITE, SMC-ULTRA, NE2000, 3C503, etc.]
 P:	Paul Gortmaker
@@ -208,7 +211,10 @@ L:	linux-eata@i-connect.net, linux-scsi@vger.rutgers.edu
 S:	Maintained
 
 ETHEREXPRESS-16 NETWORK DRIVER
-S:	Orphan
+P:	Philip Blundell
+M:	Philip.Blundell@pobox.com
+L:	linux-net@vger.rutgers.edu
+S:	Maintained
 
 EXT2 FILE SYSTEM
 P:	Remy Card
@@ -412,6 +418,8 @@ L:	linux-kernel@vger.rutgers.edu
 S:	Maintained
 
 PARALLEL PORT SHARING SUPPORT
+P:	Phil Blundell
+M:	Philip.Blundell@pobox.com
 P:	Tim Waugh
 M:	tim@cyberelk.demon.co.uk
 P:	David Campbell
@@ -496,50 +504,16 @@ M:	torvalds@transmeta.com
 L:	linux-smp@vger.rutgers.edu
 S:	Maintained
 
+SOUND
+P:	Alan Cox 
+M:	Alan Cox@linux.org
+S:	Maintained
+
 SPARC:
 P:	David S. Miller
 M:	davem@caip.rutgers.edu
 L:	sparclinux@vger.rutgers.edu
 S:	Maintained
-
-SCSI SUBSYSTEM
-P:	Leonard N. Zubkoff
-M:	Leonard N. Zubkoff <lnz@dandelion.com>
-L:	linux-scsi@vger.rutgers.edu
-S:	Maintained
-
-SVGA HANDLING:
-P:	Martin Mares
-M:	mj@atrey.karlin.mff.cuni.cz
-L:	linux-video@atrey.karlin.mff.cuni.cz
-S:	Maintained
-
-VFAT FILESYSTEM:
-P:	Gordon Chaffee
-M:	chaffee@cs.berkeley.edu
-L:	linux-kernel@vger.rutgers.edu
-W:	http://bmrc.berkeley.edu/people/chaffee
-S:	Maintained
-
-DIGI INTL. EPCA DRIVER:
-P:      Daniel Taylor
-M:      support@dgii.com
-M:      digilnux@dgii.com
-L:      digiboard@list.fuller.edu
-S:      Maintained
-
-RISCOM8 DRIVER:
-P:	Dmitry Gorodchanin
-M:	begemot@bgm.rosprint.net
-L:	linux-kernel@vger.rutgers.edu
-S:	Maintained
-
-HAYES ESP SERIAL DRIVER:
-P:	Andrew J. Robinson
-M:	arobinso@nyx.net
-L:	linux-kernel@vger.rutgers.edu
-W:	http://www.nyx.net/~arobinso
-S:	Maintainted
 
 SPECIALIX IO8+ MULTIPORT SERIAL CARD DRIVER
 P:	Roger Wolff
@@ -624,12 +598,6 @@ Z8530 DRIVER FOR AX.25
 P:	Joerg Reuter
 M:	jreuter@lykos.oche.de
 L:	linux-hams@vger.rutgers.edu
-S:	Maintained
-
-PCI SUBSYSTEM
-P:	Martin Mares
-M:	mj@atrey.karlin.mff.cuni.cz
-L:	linux-kernel@vger.rutgers.edu
 S:	Maintained
 
 REST:

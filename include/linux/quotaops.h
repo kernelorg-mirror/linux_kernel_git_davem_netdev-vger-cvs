@@ -4,7 +4,7 @@
  *
  * Author:  Marco van Wieringen <mvw@planets.elm.net>
  *
- * Version: $Id: quotaops.h,v 2.0 1996/11/17 16:48:14 mvw Exp mvw $
+ * Version: $Id: quotaops.h,v 1.1 1997/10/13 03:54:32 davem Exp $
  *
  */
 #ifndef _LINUX_QUOTAOPS_
@@ -97,19 +97,19 @@ if (sb->dq_op) { \
 	sb->dq_op->free_inode(inode, 1); \
 }
 
-#define DQUOT_TRANSFER(inode, iattr) \
-if (inode->i_sb->dq_op) { \
-	if (IS_QUOTAINIT(inode) == 0) \
-		inode->i_sb->dq_op->initialize(inode, -1); \
-	if (inode->i_sb->dq_op->transfer(inode, &iattr, 0, current->euid)) { \
+#define DQUOT_TRANSFER(dentry, iattr) \
+if (dentry->d_inode->i_sb->dq_op) { \
+	if (IS_QUOTAINIT(dentry->d_inode) == 0) \
+		dentry->d_inode->i_sb->dq_op->initialize(dentry->d_inode, -1); \
+	if (dentry->d_inode->i_sb->dq_op->transfer(dentry->d_inode, &iattr, 0, current->euid)) { \
 		error = -EDQUOT; \
 		goto out; \
 	} \
-	error = notify_change(inode, &iattr); \
+	error = notify_change(dentry, &iattr); \
 	if (error) \
-		inode->i_sb->dq_op->transfer(inode, &iattr, 1, current->euid); \
+		inode->i_sb->dq_op->transfer(dentry->d_inode, &iattr, 1, current->euid); \
 } else { \
-	error = notify_change(inode, &iattr); \
+	error = notify_change(dentry, &iattr); \
 }
 
 #define DQUOT_SYNC(dev) \
@@ -137,8 +137,8 @@ quota_off(dev, -1)
 /*
  * Special case expands to a simple notify_change.
  */
-#define DQUOT_TRANSFER(inode, iattr) \
-error = notify_change(inode, &iattr)
+#define DQUOT_TRANSFER(dentry, iattr) \
+error = notify_change(dentry, &iattr)
 
 #endif /* CONFIG_QUOTA */
 #endif /* _LINUX_QUOTAOPS_ */
