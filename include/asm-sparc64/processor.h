@@ -1,4 +1,4 @@
-/* $Id: processor.h,v 1.75 2001-09-20 00:35:34 davem Exp $
+/* $Id: processor.h,v 1.76 2001-10-08 09:32:13 davem Exp $
  * include/asm-sparc64/processor.h
  *
  * Copyright (C) 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -275,6 +275,8 @@ __out:	__ret; \
 
 #define init_task	(init_task_union.task)
 #define init_stack	(init_task_union.stack)
+
+#define cpu_relax()	do { } while (0)
 
 #endif /* __KERNEL__ */
 

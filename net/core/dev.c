@@ -552,7 +552,7 @@ int dev_alloc_name(struct net_device *dev, const char *name)
 {
 	int i;
 	char buf[32];
-	char *p, c;
+	char *p;
 
 	/*
 	 * Verify the string as this thing may have come from
@@ -567,7 +567,7 @@ int dev_alloc_name(struct net_device *dev, const char *name)
 	 * If you need over 100 please also fix the algorithm...
 	 */
 	for (i = 0; i < 100; i++) {
-		sprintf(buf,name,i);
+		snprintf(buf,sizeof(buf),name,i);
 		if (__dev_get_by_name(buf) == NULL) {
 			strcpy(dev->name, buf);
 			return i;
