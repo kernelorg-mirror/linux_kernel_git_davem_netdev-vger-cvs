@@ -186,7 +186,8 @@ static u_char hydra_openpic_initsenses[] __initdata = {
     	/* all others are 1 (= default) */
 };
 
-__initfunc(int hydra_init(void))
+int __init
+hydra_init(void)
 {
 	struct device_node *np;
 
@@ -211,9 +212,8 @@ __initfunc(int hydra_init(void))
 	return 1;
 }
 
-__initfunc(
-void
-chrp_pcibios_fixup(void))
+void __init
+chrp_pcibios_fixup(void)
 {
 	struct pci_dev *dev;
 	
@@ -233,14 +233,21 @@ chrp_pcibios_fixup(void))
 		/* adjust the io_port for the NCR cards for busses other than 0 -- Cort */
 		if ( (dev->bus->number > 0) && (dev->vendor == PCI_VENDOR_ID_NCR) )
 			dev->base_address[0] += (dev->bus->number*0x08000000);
+		/* these need to be absolute addrs -- Cort */
+		if ( dev->vendor == PCI_VENDOR_ID_MATROX )
+		{
+			if ( dev->base_address[0] < isa_mem_base )
+				dev->base_address[0] += isa_mem_base;
+			if ( dev->base_address[1] < isa_io_base )
+				dev->base_address[1] += isa_io_base;
+		}
 	}
 }
 
 decl_config_access_method(grackle);
 
-__initfunc(
-void
-chrp_setup_pci_ptrs(void))
+void __init
+chrp_setup_pci_ptrs(void)
 {
         if ( !strncmp("MOT",
                       get_property(find_path_device("/"), "model", NULL),3) )
@@ -272,4 +279,3 @@ chrp_setup_pci_ptrs(void))
 	
 	ppc_md.pcibios_fixup = chrp_pcibios_fixup;
 }
-
