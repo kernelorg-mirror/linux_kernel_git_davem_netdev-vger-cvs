@@ -1,4 +1,4 @@
-/* $Id: sgiseeq.c,v 1.2 1997/11/04 23:23:12 davem Exp $
+/* $Id: sgiseeq.c,v 1.3 1997/11/16 13:57:45 alan Exp $
  * sgiseeq.c: Seeq8003 ethernet driver for SGI machines.
  *
  * Copyright (C) 1996 David S. Miller (dm@engr.sgi.com)
@@ -570,7 +570,7 @@ static int sgiseeq_start_xmit(struct sk_buff *skb, struct device *dev)
 		hregs->tx_ctrl = HPC3_ETXCTRL_ACTIVE;
 	}
 	dev->trans_start = jiffies;
-	dev_kfree_skb(skb, FREE_WRITE);
+	dev_kfree_skb(skb);
 
 	if(TX_BUFFS_AVAIL(sp))
 		dev->tbusy = 0;

@@ -1,7 +1,7 @@
 /*
  *	NET3	IP device support routines.
  *
- *	Version: $Id: devinet.c,v 1.15 1997-12-13 21:52:47 kuznet Exp $
+ *	Version: $Id: devinet.c,v 1.16 1998-02-12 07:42:58 davem Exp $
  *
  *		This program is free software; you can redistribute it and/or
  *		modify it under the terms of the GNU General Public License
@@ -784,7 +784,7 @@ static void rtmsg_ifa(int event, struct in_ifaddr * ifa)
 		return;
 	}
 	if (inet_fill_ifaddr(skb, ifa, 0, 0, event) < 0) {
-		kfree_skb(skb, 0);
+		kfree_skb(skb);
 		netlink_set_err(rtnl, 0, RTMGRP_IPV4_IFADDR, EINVAL);
 		return;
 	}

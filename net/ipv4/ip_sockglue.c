@@ -5,7 +5,7 @@
  *
  *		The IP to API glue.
  *		
- * Version:	$Id: ip_sockglue.c,v 1.30 1997-12-29 19:52:39 kuznet Exp $
+ * Version:	$Id: ip_sockglue.c,v 1.31 1998-02-12 07:43:15 davem Exp $
  *
  * Authors:	see ip.c
  *
@@ -351,7 +351,7 @@ int ip_setsockopt(struct sock *sk, int level, int optname, char *optval, int opt
 				struct sk_buff *skb;
 				/* Drain queued errors */
 				while((skb=skb_dequeue(&sk->error_queue))!=NULL)
-					kfree_skb(skb, FREE_READ);
+					kfree_skb(skb);
 			}
 			sk->ip_recverr = val?1:0;
 			release_sock(sk);

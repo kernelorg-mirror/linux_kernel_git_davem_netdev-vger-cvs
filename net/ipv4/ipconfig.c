@@ -1,5 +1,5 @@
 /*
- *  $Id: ipconfig.c,v 1.10 1998-02-08 12:34:29 ecd Exp $
+ *  $Id: ipconfig.c,v 1.11 1998-02-12 07:43:16 davem Exp $
  *
  *  Automatic Configuration of IP -- use BOOTP or RARP or user-supplied
  *  information to configure own IP address and routes.
@@ -350,7 +350,7 @@ ic_rarp_recv(struct sk_buff *skb, struct device *dev, struct packet_type *pt))
 
 	/* And throw the packet out... */
 drop:
-	kfree_skb(skb, FREE_READ);
+	kfree_skb(skb);
 	return 0;
 }
 

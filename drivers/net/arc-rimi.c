@@ -1,4 +1,4 @@
-/*	$Id: arc-rimi.c,v 1.4 1997/11/04 23:22:41 davem Exp $
+/*	$Id: arc-rimi.c,v 1.5 1997/11/09 11:04:57 mj Exp $
 
         Derived from the original arcnet.c,
         Written 1994-1996 by Avery Pennarun,
@@ -479,7 +479,7 @@ arcrimi_inthandler(struct device *dev)
 	      if (out->skb)
 		{
 		  lp->stats.tx_bytes += out->skb->len;
-		  dev_kfree_skb(out->skb,FREE_WRITE);
+		  dev_kfree_skb(out->skb);
 		}
 	      out->skb=NULL;
 

@@ -1266,7 +1266,7 @@ __initfunc(void do_md_setup(char *str,int *ints))
    
 	  while( str && (dev = name_to_kdev_t(str))) {
 	    do_md_add (minor, dev);
-	    if(str = strchr (str, ','))
+	    if((str = strchr (str, ',')) != NULL)
 	      str++;
 	  }
 

@@ -1,4 +1,4 @@
-/* $Id: elf.h,v 1.14 1998-01-18 15:41:49 ecd Exp $ */
+/* $Id: elf.h,v 1.15 1998-02-12 07:41:06 davem Exp $ */
 #ifndef __ASM_SPARC64_ELF_H
 #define __ASM_SPARC64_ELF_H
 
@@ -23,10 +23,6 @@ typedef unsigned long elf_fpregset_t;
 #define ELF_ARCH		EM_SPARC64
 #define ELF_CLASS		ELFCLASS64
 #define ELF_DATA		ELFDATA2MSB
-#endif
-
-#ifndef ELF_FLAGS_INIT
-#define ELF_FLAGS_INIT current->tss.flags &= ~SPARC_FLAG_32BIT
 #endif
 
 /*
@@ -63,8 +59,13 @@ typedef unsigned long elf_fpregset_t;
 #define ELF_PLATFORM	(NULL)
 
 #ifdef __KERNEL__
-#define SET_PERSONALITY(ibcs2)					\
+#define SET_PERSONALITY(ex, ibcs2)				\
 do {								\
+	if ((ex).e_ident[EI_CLASS] == ELFCLASS32)		\
+		current->tss.flags |= SPARC_FLAG_32BIT;		\
+	else							\
+		current->tss.flags &= ~SPARC_FLAG_32BIT;	\
+								\
 	if (ibcs2)						\
 		current->personality = PER_SVR4;		\
 	else if (current->personality != PER_LINUX32)		\

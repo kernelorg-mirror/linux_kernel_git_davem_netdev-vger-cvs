@@ -1,4 +1,4 @@
-/* $Id: sunlance.c,v 1.73 1998-02-09 13:26:25 jj Exp $
+/* $Id: sunlance.c,v 1.74 1998-02-12 07:37:25 davem Exp $
  * lance.c: Linux/Sparc/Lance driver
  *
  *	Written 1995, 1996 by Miguel de Icaza
@@ -873,7 +873,7 @@ static int lance_start_xmit (struct sk_buff *skb, struct device *dev)
 	/* Kick the lance: transmit now */
 	ll->rdp = LE_C0_INEA | LE_C0_TDMD;
 	dev->trans_start = jiffies;
-	dev_kfree_skb (skb, FREE_WRITE);
+	dev_kfree_skb (skb);
     
 	if (TX_BUFFS_AVAIL)
 		dev->tbusy = 0;

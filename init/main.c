@@ -1011,9 +1011,6 @@ __initfunc(asmlinkage void start_kernel(void))
 	memory_start = paging_init(memory_start,memory_end);
 	trap_init();
 	init_IRQ();
-#if 0 /* Grrr, where do you think display hardware is connected to ??? */
-	memory_start = console_init(memory_start,memory_end);
-#endif
 	sched_init();
 	time_init();
 	parse_options(command_line);
@@ -1183,14 +1180,16 @@ static int init(void * unused)
 
 #ifdef CONFIG_BLK_DEV_INITRD
 	root_mountflags = real_root_mountflags;
-	if (mount_initrd && ROOT_DEV != real_root_dev && ROOT_DEV == MKDEV(RAMDISK_MAJOR,0)) {
+	if (mount_initrd && ROOT_DEV != real_root_dev
+	    && MAJOR(ROOT_DEV) == RAMDISK_MAJOR && MINOR(ROOT_DEV) == 0) {
 		int error;
 		int i, pid;
 
 		pid = kernel_thread(do_linuxrc, "/linuxrc", SIGCHLD);
 		if (pid>0)
 			while (pid != wait(&i));
-		if (real_root_dev != MKDEV(RAMDISK_MAJOR, 0)) {
+		if (MAJOR(real_root_dev) != RAMDISK_MAJOR
+		     || MINOR(real_root_dev) != 0) {
 			error = change_root(real_root_dev,"/initrd");
 			if (error)
 				printk(KERN_ERR "Change root to /initrd: "

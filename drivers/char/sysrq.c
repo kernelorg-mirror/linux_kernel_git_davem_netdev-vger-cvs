@@ -1,6 +1,6 @@
 /* -*- linux-c -*-
  *
- *	$Id: sysrq.c,v 1.8 1998/01/04 12:47:25 philip Exp $
+ *	$Id: sysrq.c,v 1.9 1998/01/13 08:01:55 ecd Exp $
  *
  *	Linux Magic System Request Key Hacks
  *
@@ -172,9 +172,9 @@ static int is_local_disk(kdev_t dev)	    /* Guess if the device is a local hard 
 
 static void go_sync(kdev_t dev, int remount_flag)
 {
-	printk(KERN_INFO "%sing device %04x ... ",
+	printk(KERN_INFO "%sing device %s ... ",
 	       remount_flag ? "Remount" : "Sync",
-	       dev);
+	       kdevname(dev));
 
 	if (remount_flag) {				    /* Remount R/O */
 		struct super_block *sb = get_super(dev);

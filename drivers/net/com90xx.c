@@ -1,4 +1,4 @@
-/*	$Id: com90xx.c,v 1.5 1997/11/04 23:22:45 davem Exp $
+/*	$Id: com90xx.c,v 1.6 1997/11/09 11:05:01 mj Exp $
 
 	Derived from the original arcnet.c,
 	Written 1994-1996 by Avery Pennarun,
@@ -886,7 +886,7 @@ arc90xx_inthandler(struct device *dev)
 	      if (out->skb)
 		{
 		  lp->stats.tx_bytes += out->skb->len;
-		  dev_kfree_skb(out->skb,FREE_WRITE);
+		  dev_kfree_skb(out->skb);
 		}
 	      out->skb=NULL;
 

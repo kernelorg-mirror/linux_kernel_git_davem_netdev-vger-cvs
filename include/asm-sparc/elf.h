@@ -1,4 +1,4 @@
-/* $Id: elf.h,v 1.13 1998-01-30 10:59:47 jj Exp $ */
+/* $Id: elf.h,v 1.14 1998-02-12 07:41:01 davem Exp $ */
 #ifndef __ASMSPARC_ELF_H
 #define __ASMSPARC_ELF_H
 
@@ -66,7 +66,7 @@ typedef unsigned long elf_fpregset_t;
 #define ELF_PLATFORM	(NULL)
 
 #ifdef __KERNEL__
-#define SET_PERSONALITY(ibcs2) \
+#define SET_PERSONALITY(ex, ibcs2) \
 	current->personality = (ibcs2 ? PER_SVR4 : PER_LINUX)
 #endif
 

@@ -1,5 +1,5 @@
 /*
- * $Id: dmascc.c,v 1.2 1998/01/15 16:15:21 ecd Exp $
+ * $Id: dmascc.c,v 1.3 1998/01/28 09:53:43 ecd Exp $
  *
  * Driver for high-speed SCC boards (those with DMA support)
  * Copyright (C) 1997 Klaus Kudielka
@@ -800,7 +800,7 @@ static int scc_send_packet(struct sk_buff *skb, struct device *dev)
   /* Block a timer-based transmit from overlapping */
   if (test_and_set_bit(0, (void *) &priv->tx_sem) != 0) {
     atomic_inc((void *) &priv->stats.tx_dropped);
-    dev_kfree_skb(skb, FREE_WRITE);
+    dev_kfree_skb(skb);
     return 0;
   }
 
@@ -836,7 +836,7 @@ static int scc_send_packet(struct sk_buff *skb, struct device *dev)
 
   restore_flags(flags);
 
-  dev_kfree_skb(skb, FREE_WRITE);
+  dev_kfree_skb(skb);
 
   priv->tx_sem = 0;
   return 0;

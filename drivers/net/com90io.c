@@ -1,4 +1,4 @@
-/*	$Id: com90io.c,v 1.5 1997/11/04 23:22:44 davem Exp $
+/*	$Id: com90io.c,v 1.6 1997/11/09 11:04:59 mj Exp $
 
         Written 1997 by David Woodhouse <dwmw2@cam.ac.uk>
 
@@ -611,7 +611,7 @@ arc90io_inthandler(struct device *dev)
 	      if (out->skb)
 		{
 		  lp->stats.tx_bytes += out->skb->len;
-		  dev_kfree_skb(out->skb,FREE_WRITE);
+		  dev_kfree_skb(out->skb);
 		}
 	      out->skb=NULL;
 

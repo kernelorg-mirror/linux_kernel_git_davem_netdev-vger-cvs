@@ -6,7 +6,7 @@
  *	license in recognition of the original copyright. 
  *				-- Alan Cox.
  *
- *	$Id: ip_fw.c,v 1.30 1997-12-19 12:06:27 freitag Exp $
+ *	$Id: ip_fw.c,v 1.31 1998-02-12 07:43:07 davem Exp $
  *
  *	Ported from BSD to Linux,
  *		Alan Cox 22/Nov/1994.
@@ -581,7 +581,7 @@ int ip_fw_chk(struct iphdr *ip, struct device *rif, __u16 *redirport, struct ip_
 				skb_put(skb,len);
 				memcpy(skb->data,ip,len);
 				if(netlink_post(NETLINK_FIREWALL, skb))
-					kfree_skb(skb, FREE_WRITE);
+					kfree_skb(skb);
 			}
 		}
 #endif		
