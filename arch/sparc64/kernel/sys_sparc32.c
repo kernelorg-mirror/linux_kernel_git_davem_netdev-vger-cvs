@@ -1,4 +1,4 @@
-/* $Id: sys_sparc32.c,v 1.39 1997-06-30 09:24:03 jj Exp $
+/* $Id: sys_sparc32.c,v 1.40 1997-07-01 14:26:31 davem Exp $
  * sys_sparc32.c: Conversion between 32bit and 64bit native syscalls.
  *
  * Copyright (C) 1997 Jakub Jelinek (jj@sunsite.mff.cuni.cz)
@@ -374,11 +374,12 @@ asmlinkage int sys32_ipc (u32 call, int first, int second, int third, u32 ptr, u
 			switch (version) {
 			case 0: default: {
 				unsigned long raddr;
+				u32 *uptr = (u32 *) A(((u32)third));
 				err = sys_shmat (first, (char *)A(ptr), second, &raddr);
 				if (err)
 					goto out;
 				err = -EFAULT;
-				if(put_user (raddr, ((u32 *)A(third))))
+				if(put_user (raddr, uptr))
 					goto out;
 				err = 0;
 				goto out;
