@@ -1,4 +1,4 @@
-/* $Id: traps.c,v 1.36 1997-09-24 16:20:17 jj Exp $
+/* $Id: traps.c,v 1.37 1997-09-24 20:18:44 jj Exp $
  * arch/sparc64/kernel/traps.c
  *
  * Copyright (C) 1995,1997 David S. Miller (davem@caip.rutgers.edu)
@@ -293,7 +293,7 @@ void do_fpother(struct pt_regs *regs)
 	struct fpustate *f = FPUSTATE;
 	int ret;
 
-	if (f->fsr == 3) {
+	if ((f->fsr & 0x1c000) == (3 << 14)) {
 		ret = 0;
 #ifdef CONFIG_FPUQUAD_MODULE
 		if (handle_quad)

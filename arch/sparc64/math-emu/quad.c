@@ -1,4 +1,4 @@
-/* $Id: quad.c,v 1.2 1997-09-24 16:20:24 jj Exp $
+/* $Id: quad.c,v 1.3 1997-09-24 20:18:54 jj Exp $
  * arch/sparc64/math-emu/quad.c
  *
  * Copyright (C) 1997 Jakub Jelinek (jj@sunsite.mff.cuni.cz)
@@ -54,6 +54,7 @@ int do_quad(struct pt_regs *regs)
 	int flags;
 	int (*func)(void *,void *,void *) = NULL;
 
+	MOD_INC_USE_COUNT;
 	if(tstate & TSTATE_PRIV)
 		die_if_kernel("FPQuad from kernel", regs);
 	if(current->tss.flags & SPARC_FLAG_32BIT)
@@ -94,7 +95,7 @@ int do_quad(struct pt_regs *regs)
 		switch (type & 0x3) {
 		case 3: if (freg & 2) {
 				f->fsr |= (6 << 14) /* invalid_fp_register */;
-				return 0;
+				goto err;
 			}
 		case 2: freg = ((freg & 1) << 5) | (freg & 0x1e);
 		case 1: rs1 = (void *)&f->regs[freg]; 
@@ -104,10 +105,10 @@ int do_quad(struct pt_regs *regs)
 			break;
 		}
 		freg = (insn & 0x1f);
-		switch ((type >> 4) & 0x3) {
+		switch ((type >> 2) & 0x3) {
 		case 3: if (freg & 2) {
 				f->fsr |= (6 << 14) /* invalid_fp_register */;
-				return 0;
+				goto err;
 			}
 		case 2: freg = ((freg & 1) << 5) | (freg & 0x1e);
 		case 1: rs2 = (void *)&f->regs[freg];
@@ -121,7 +122,7 @@ int do_quad(struct pt_regs *regs)
 		case 0: rd = (void *)(((long)&f->fsr) | (freg & 3)); break;
 		case 3: if (freg & 2) {
 				f->fsr |= (6 << 14) /* invalid_fp_register */;
-				return 0;
+				goto err;
 			}
 		case 2: freg = ((freg & 1) << 5) | (freg & 0x1e);
 		case 1: rd = (void *)&f->regs[freg];
@@ -144,8 +145,10 @@ int do_quad(struct pt_regs *regs)
 		func(rd, rs2, rs1);
 		regs->tpc = regs->tnpc;
 		regs->tnpc += 4;
+		MOD_DEC_USE_COUNT;
 		return 1;
 	}
+err:	MOD_DEC_USE_COUNT;
 	return 0;
 }
 
