@@ -700,7 +700,7 @@ sys_sigsuspend:
 	.globl sys_call_table
 sys_call_table:
 /*0*/	.quad do_entSys, sys_exit, sys_fork, sys_read, sys_write
-	.quad do_entSys, sys_close, sys_wait4, do_entSys, sys_link
+	.quad do_entSys, sys_close, osf_wait4, do_entSys, sys_link
 	.quad sys_unlink, do_entSys, sys_chdir, sys_fchdir, sys_mknod
 	.quad sys_chmod, sys_chown, osf_brk, do_entSys, sys_lseek
 	.quad sys_getxpid, osf_mount, osf_umount, sys_setuid, sys_getxuid
@@ -716,18 +716,18 @@ sys_call_table:
 	.quad do_entSys, osf_mmap, do_entSys, sys_munmap, sys_mprotect
 	.quad sys_madvise, sys_vhangup, do_entSys, do_entSys, sys_getgroups
 	/* map BSD's setpgrp to sys_setpgid for binary compatibility: */
-	.quad sys_setgroups, do_entSys, sys_setpgid, sys_setitimer, do_entSys
-	.quad do_entSys, sys_getitimer, sys_gethostname, sys_sethostname, sys_getdtablesize
-	.quad sys_dup2, sys_newfstat, sys_fcntl, sys_select, sys_poll
+	.quad sys_setgroups, do_entSys, sys_setpgid, osf_setitimer, do_entSys
+	.quad do_entSys, osf_getitimer, sys_gethostname, sys_sethostname, sys_getdtablesize
+	.quad sys_dup2, sys_newfstat, sys_fcntl, osf_select, sys_poll
 	.quad sys_fsync, sys_setpriority, sys_socket, sys_connect, sys_accept
 /*100*/	.quad osf_getpriority, sys_send, sys_recv, sys_sigreturn, sys_bind
 	.quad sys_setsockopt, sys_listen, do_entSys, do_entSys, do_entSys
 	.quad do_entSys, sys_sigsuspend, do_entSys, sys_recvmsg, sys_sendmsg
-	.quad do_entSys, sys_gettimeofday, sys_getrusage, sys_getsockopt, do_entSys
-	.quad sys_readv, sys_writev, sys_settimeofday, sys_fchown, sys_fchmod
+	.quad do_entSys, osf_gettimeofday, osf_getrusage, sys_getsockopt, do_entSys
+	.quad sys_readv, sys_writev, osf_settimeofday, sys_fchown, sys_fchmod
 	.quad sys_recvfrom, sys_setreuid, sys_setregid, sys_rename, sys_truncate
 	.quad sys_ftruncate, sys_flock, sys_setgid, sys_sendto, sys_shutdown
-	.quad sys_socketpair, sys_mkdir, sys_rmdir, sys_utimes, do_entSys
+	.quad sys_socketpair, sys_mkdir, sys_rmdir, osf_utimes, do_entSys
 	.quad do_entSys, sys_getpeername, do_entSys, do_entSys, sys_getrlimit
 	.quad sys_setrlimit, do_entSys, sys_setsid, sys_quotactl, do_entSys
 /*150*/	.quad sys_getsockname, do_entSys, do_entSys, do_entSys, do_entSys

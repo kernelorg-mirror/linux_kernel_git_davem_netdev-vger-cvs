@@ -284,11 +284,11 @@ __zero_fd_set((nr)-1, (unsigned long *) (fdp))
  * Update: ERESTARTSYS breaks at least the xview clock binary, so
  * I'm trying ERESTARTNOHAND which restart only when you want to.
  */
-asmlinkage int sys_select(int n, fd_set *inp, fd_set *outp, fd_set *exp, struct timeval *tvp)
+int do_sys_select(int n, fd_set *inp, fd_set *outp, fd_set *exp,
+		  unsigned long timeout, unsigned long *rtimeout)
 {
 	int error = -EINVAL;
 	fd_set_buffer *fds;
-	unsigned long timeout;
 
 	lock_kernel();
 	fds = (fd_set_buffer *) __get_free_page(GFP_KERNEL);
@@ -300,37 +300,22 @@ asmlinkage int sys_select(int n, fd_set *inp, fd_set *outp, fd_set *exp, struct 
 		n = KFDS_NR;
 	if ((error = get_fd_set(n, inp, &fds->in)) ||
 	    (error = get_fd_set(n, outp, &fds->out)) ||
-	    (error = get_fd_set(n, exp, &fds->ex))) goto out;
-	timeout = ~0UL;
-	if (tvp) {
-		error = verify_area(VERIFY_WRITE, tvp, sizeof(*tvp));
-		if (error)
-			goto out;
-		__get_user(timeout, &tvp->tv_usec);
-		timeout = ROUND_UP(timeout,(1000000/HZ));
-		{
-			unsigned long tmp;
-			__get_user(tmp, &tvp->tv_sec);
-			timeout += tmp * (unsigned long) HZ;
-		}
-		if (timeout)
-			timeout += jiffies + 1;
-	}
+	    (error = get_fd_set(n, exp, &fds->ex)))
+		goto out;
+
 	zero_fd_set(n, &fds->res_in);
 	zero_fd_set(n, &fds->res_out);
 	zero_fd_set(n, &fds->res_ex);
 	current->timeout = timeout;
+
 	error = do_select(n, fds);
+
 	timeout = current->timeout - jiffies - 1;
 	current->timeout = 0;
 	if ((long) timeout < 0)
 		timeout = 0;
-	if (tvp && !(current->personality & STICKY_TIMEOUTS)) {
-		__put_user(timeout/HZ, &tvp->tv_sec);
-		timeout %= HZ;
-		timeout *= (1000000/HZ);
-		__put_user(timeout, &tvp->tv_usec);
-	}
+	if (!(current->personality & STICKY_TIMEOUTS))
+		*rtimeout = timeout;
 	if (error < 0)
 		goto out;
 	if (!error) {
@@ -346,6 +331,39 @@ out:
 	free_page((unsigned long) fds);
 	unlock_kernel();
 	return error;
+}
+
+asmlinkage int sys_select(int n, fd_set *inp, fd_set *outp, fd_set *exp,
+			  struct timeval *tvp)
+{
+	unsigned long timeout, rtimeout, tmp;
+	int ret;
+
+	timeout = ~0UL;
+	if (tvp) {
+		ret = verify_area(VERIFY_WRITE, tvp, sizeof(*tvp));
+		if (ret)
+			goto out;
+		__get_user(timeout, &tvp->tv_usec);
+		timeout = ROUND_UP(timeout,(1000000/HZ));
+		__get_user(tmp, &tvp->tv_sec);
+		timeout += tmp * (unsigned long) HZ;
+		if (timeout)
+			timeout += jiffies + 1;
+	}
+	rtimeout = timeout;
+
+	ret = do_sys_select(n, inp, outp, exp, timeout, &rtimeout);
+
+	if (tvp && rtimeout != timeout) {
+		__put_user(rtimeout/HZ, &tvp->tv_sec);
+		rtimeout %= HZ;
+		rtimeout *= (1000000/HZ);
+		__put_user(rtimeout, &tvp->tv_usec);
+	}
+
+out:
+	return ret;
 }
 
 static int do_poll(unsigned int nfds, struct pollfd *fds, poll_table *wait)

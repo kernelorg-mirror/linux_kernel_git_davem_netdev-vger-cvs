@@ -1,17 +1,19 @@
 #ifndef _LINUX_TIME_H
 #define _LINUX_TIME_H
 
+#include <linux/types.h>
+
 #ifndef _STRUCT_TIMESPEC
 #define _STRUCT_TIMESPEC
 struct timespec {
-	long	tv_sec;		/* seconds */
-	long	tv_nsec;	/* nanoseconds */
+	time_t tv_sec;		/* seconds */
+	time_t tv_nsec;		/* nanoseconds */
 };
 #endif /* _STRUCT_TIMESPEC */
 
 struct timeval {
-	int	tv_sec;		/* seconds */
-	int	tv_usec;	/* microseconds */
+	time_t tv_sec;		/* seconds */
+	time_t tv_usec;		/* microseconds */
 };
 
 struct timezone {
