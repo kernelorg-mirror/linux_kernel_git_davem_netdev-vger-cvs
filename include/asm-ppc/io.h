@@ -50,6 +50,12 @@ extern unsigned long isa_io_base;
 #define PCI_DRAM_OFFSET PMAC_PCI_DRAM_OFFSET
 #endif /* CONFIG_PMAC */
 
+#ifdef CONFIG_MBX
+#define _IO_BASE        PMAC_ISA_IO_BASE
+#define _ISA_MEM_BASE   PMAC_ISA_MEM_BASE
+#define PCI_DRAM_OFFSET PREP_PCI_DRAM_OFFSET
+#endif /* CONFIG_MBX8xx */
+
 #else /* CONFIG_MACH_SPECIFIC */
 extern unsigned long isa_io_base;
 #define _IO_BASE isa_io_base

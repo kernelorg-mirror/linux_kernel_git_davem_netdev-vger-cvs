@@ -58,6 +58,7 @@
 #define _MACH_prep     1
 #define _MACH_Pmac     2 /* pmac or pmac clone (non-chrp) */
 #define _MACH_chrp     4 /* chrp machine */
+#define _MACH_mbx      8 /* Motorola MBX board */
 
 /* see residual.h for these */
 #define _PREP_Motorola 0x01  /* motorola prep */
@@ -158,6 +159,11 @@ n:
 #define is_prep (0)
 #endif /* CONFIG_PMAC */
 
+#ifdef CONFIG_MBX
+#define _machine (_MACH_MBX)
+#define is_prep (0)
+#endif /* CONFIG_MBX */
+	
 #else /* CONFIG_MACH_SPECIFIC */
 
 extern int _machine;
