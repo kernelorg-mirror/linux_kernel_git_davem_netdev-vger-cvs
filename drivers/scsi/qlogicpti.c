@@ -45,7 +45,7 @@
 #define MAX_TARGETS	16
 #define MAX_LUNS	8
 
-#define DEFAULT_LOOP_COUNT	1000000
+#define DEFAULT_LOOP_COUNT	10000
 
 #include "qlogicpti_asm.c"
 
@@ -183,12 +183,19 @@ static int qlogicpti_mbox_command(struct qlogicpti *qpti, u_short param[], int f
 	if (mbox_param[param[0]] == 0)
 		return 1;
 
+	/* Set SBUS semaphore. */
+	tmp = sbus_readw(qpti->qregs + SBUS_SEMAPHORE);
+	tmp |= SBUS_SEMAPHORE_LCK;
+	sbus_writew(tmp, qpti->qregs + SBUS_SEMAPHORE);
+
+	/* Wait for host IRQ bit to clear. */
 	loop_count = DEFAULT_LOOP_COUNT;
 	while (--loop_count && (sbus_readw(qpti->qregs + HCCTRL) & HCCTRL_HIRQ))
 		barrier();
 	if (!loop_count)
 		printk(KERN_EMERG "qlogicpti: mbox_command loop timeout #1\n");
 
+	/* Write mailbox command registers. */
 	switch (mbox_param[param[0]] >> 4) {
 	case 6: sbus_writew(param[5], qpti->qregs + MBOX5);
 	case 5: sbus_writew(param[4], qpti->qregs + MBOX4);
@@ -198,30 +205,51 @@ static int qlogicpti_mbox_command(struct qlogicpti *qpti, u_short param[], int f
 	case 1: sbus_writew(param[0], qpti->qregs + MBOX0);
 	}
 
+	/* Clear RISC interrupt. */
+	tmp = sbus_readw(qpti->qregs + HCCTRL);
+	tmp |= HCCTRL_CRIRQ;
+	sbus_writew(tmp, qpti->qregs + HCCTRL);
+
+	/* Clear SBUS semaphore. */
+	sbus_writew(0, qpti->qregs + SBUS_SEMAPHORE);
+
+	/* Set HOST interrupt. */
 	tmp = sbus_readw(qpti->qregs + HCCTRL);
 	tmp |= HCCTRL_SHIRQ;
 	sbus_writew(tmp, qpti->qregs + HCCTRL);
 
+	/* Wait for HOST interrupt clears. */
 	loop_count = DEFAULT_LOOP_COUNT;
 	while (--loop_count &&
-	       !(sbus_readw(qpti->qregs + SBUS_SEMAPHORE) & SBUS_SEMAPHORE_LCK))
+	       (sbus_readw(qpti->qregs + HCCTRL) & HCCTRL_CRIRQ))
 		udelay(20);
 	if (!loop_count)
-		printk(KERN_EMERG "qlogicpti: mbox_command loop timeout #2\n");
+		printk(KERN_EMERG "qlogicpti: mbox_command[%04x] loop timeout #2\n",
+		       param[0]);
 
+	/* Wait for SBUS semaphore to get set. */
+	loop_count = DEFAULT_LOOP_COUNT;
+	while (--loop_count &&
+	       !(sbus_readw(qpti->qregs + SBUS_SEMAPHORE) & SBUS_SEMAPHORE_LCK)) {
+		udelay(20);
+
+		/* Workaround for some buggy chips. */
+		if (sbus_readw(qpti->qregs + MBOX0) & 0x4000)
+			break;
+	}
+	if (!loop_count)
+		printk(KERN_EMERG "qlogicpti: mbox_command[%04x] loop timeout #3\n",
+		       param[0]);
+
+	/* Wait for MBOX busy condition to go away. */
 	loop_count = DEFAULT_LOOP_COUNT;
 	while (--loop_count && (sbus_readw(qpti->qregs + MBOX0) == 0x04))
 		udelay(20);
 	if (!loop_count)
-		printk(KERN_EMERG "qlogicpti: mbox_command loop timeout #3\n");
+		printk(KERN_EMERG "qlogicpti: mbox_command[%04x] loop timeout #4\n",
+		       param[0]);
 
-	if (force) {
-		sbus_writew(HCCTRL_CRIRQ, qpti->qregs + HCCTRL);
-	} else {
-		if ((sbus_readw(qpti->qregs + MBOX5) - qpti->res_out_ptr) == 0)
-			sbus_writew(HCCTRL_CRIRQ, qpti->qregs + HCCTRL);
-	}
-
+	/* Read back output parameters. */
 	switch (mbox_param[param[0]] & 0xf) {
 	case 6: param[5] = sbus_readw(qpti->qregs + MBOX5);
 	case 5: param[4] = sbus_readw(qpti->qregs + MBOX4);
@@ -231,9 +259,17 @@ static int qlogicpti_mbox_command(struct qlogicpti *qpti, u_short param[], int f
 	case 1: param[0] = sbus_readw(qpti->qregs + MBOX0);
 	}
 
+	/* Clear RISC interrupt. */
+	tmp = sbus_readw(qpti->qregs + HCCTRL);
+	tmp |= HCCTRL_CRIRQ;
+	sbus_writew(tmp, qpti->qregs + HCCTRL);
+
+	/* Release SBUS semaphore. */
 	tmp = sbus_readw(qpti->qregs + SBUS_SEMAPHORE);
 	tmp &= ~(SBUS_SEMAPHORE_LCK);
 	sbus_writew(tmp, qpti->qregs + SBUS_SEMAPHORE);
+
+	/* We're done. */
 	return 0;
 }
 
