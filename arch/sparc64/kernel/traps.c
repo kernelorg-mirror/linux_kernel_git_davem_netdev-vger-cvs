@@ -1,4 +1,4 @@
-/* $Id: traps.c,v 1.6 1997-05-16 05:16:07 davem Exp $
+/* $Id: traps.c,v 1.7 1997-05-17 08:22:29 davem Exp $
  * arch/sparc/kernel/traps.c
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -44,6 +44,22 @@ void syscall_trace_exit(struct pt_regs *regs)
 {
 	printk("Syscall return check, reg dump.\n");
 	show_regs(regs);
+}
+
+void user_report(struct pt_regs *regs)
+{
+	unsigned long wstate;
+
+	printk("Going to user mode, state dump\n");
+	show_regs(regs);
+	__asm__ __volatile__("rdpr	%%wstate, %0" : "=r" (wstate));
+	printk("wstate: %016lx\n", wstate);
+	printk("TSS: fsr[%016lx] ksp[%016lx] kpc[%016lx] wstate[%016lx] cwp[%016lx]\n",
+	       current->tss.fsr, current->tss.ksp, current->tss.kpc,
+	       current->tss.wstate, current->tss.cwp);
+	printk("TSS: w_saved[%016lx] flags[%016lx] current_ds[%d] newsig[%d]\n",
+	       current->tss.w_saved, current->tss.flags,
+	       current->tss.current_ds, current->tss.new_signal);
 }
 
 void sparc64_dtlb_fault_handler (void)
@@ -123,13 +139,15 @@ void die_if_kernel(char *str, struct pt_regs *regs)
 	do_exit(SIGSEGV);
 }
 
-void do_illegal_instruction(struct pt_regs *regs, unsigned long pc, unsigned long npc,
-			    unsigned long tstate)
+void do_illegal_instruction(struct pt_regs *regs)
 {
+	unsigned long pc = regs->tpc;
+	unsigned long tstate = regs->tstate;
+
 	lock_kernel();
 	if(tstate & TSTATE_PRIV)
 		die_if_kernel("Kernel illegal instruction", regs);
-#ifdef TRAP_DEBUG
+#if 1
 	printk("Ill instr. at pc=%016lx instruction is %08x\n",
 	       regs->tpc, *(unsigned int *)regs->tpc);
 #endif

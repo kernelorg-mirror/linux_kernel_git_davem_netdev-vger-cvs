@@ -1,4 +1,4 @@
-/* $Id: rtrap.S,v 1.11 1997-04-03 13:03:50 davem Exp $
+/* $Id: rtrap.S,v 1.12 1997-05-17 08:22:27 davem Exp $
  * rtrap.S: Preparing for return from trap on Sparc V9.
  *
  * Copyright (C) 1997 Jakub Jelinek (jj@sunsite.mff.cuni.cz)
@@ -89,6 +89,10 @@ rtrap:
 	restore
 	retry
 to_user:
+#if 0
+	call	user_report
+	 add	%sp, STACK_BIAS + REGWIN_SZ, %o0
+#endif
 	sethi	%hi(need_resched), %l0
 	or	%l0, %lo(need_resched), %l0
 	ld	[%l0 + %g4], %l0

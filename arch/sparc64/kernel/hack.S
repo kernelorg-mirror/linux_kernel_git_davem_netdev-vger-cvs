@@ -36,8 +36,6 @@ do_fpother_tl1:	retl;nop
 do_iae:	retl;nop
 	.globl	do_iae_tl1
 do_iae_tl1:	retl;nop
-	.globl	do_ill
-do_ill:	retl;nop
 	.globl	do_ill_tl1
 do_ill_tl1:	retl;nop
 	.globl	do_irq

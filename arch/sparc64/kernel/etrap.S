@@ -1,4 +1,4 @@
-/* $Id: etrap.S,v 1.13 1997-05-04 07:21:00 davem Exp $
+/* $Id: etrap.S,v 1.14 1997-05-17 08:22:23 davem Exp $
  * etrap.S: Preparing for entry into the kernel on Sparc V9.
  *
  * Copyright (C) 1996, 1997 David S. Miller (davem@caip.rutgers.edu)
@@ -71,6 +71,7 @@ etrap_irq:
 	sllx		%g2, (PAGE_SHIFT + 1), %g2
 	sub		%g2, (TRACEREG_SZ + REGWIN_SZ), %g2
 	add		%g1, %g2, %g2
+	rdpr		%tstate, %g1
 1:
 	stx		%g1, [%g2 + REGWIN_SZ + PT_V9_TSTATE]
 	rdpr		%tpc, %g1
