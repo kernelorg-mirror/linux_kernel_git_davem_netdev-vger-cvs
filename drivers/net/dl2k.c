@@ -469,6 +469,8 @@ start_xmit (struct sk_buff *skb, struct net_device *dev)
 	struct netdev_desc *txdesc;
 	unsigned entry;
 	u32 ioaddr;
+	int tx_shift;
+	unsigned flags;
 
 	ioaddr = dev->base_addr;
 	entry = np->cur_tx % TX_RING_SIZE;
@@ -529,7 +531,15 @@ start_xmit (struct sk_buff *skb, struct net_device *dev)
 			dev->base_addr + TFDListPtr0);
 		writel (0, dev->base_addr + TFDListPtr1);
 	}
-
+	
+	spin_lock_irqsave (&np->lock, flags);
+	if (np->old_tx > TX_RING_SIZE) {
+		tx_shift = TX_RING_SIZE;
+		np->old_tx -= tx_shift;
+		np->cur_tx -= tx_shift;
+	}
+	spin_unlock_irqrestore (&np->lock, flags);	
+	
 	/* NETDEV WATCHDOG timer */
 	dev->trans_start = jiffies;
 	return 0;
@@ -680,7 +690,13 @@ receive_packet (struct net_device *dev)
 	struct netdev_private *np = (struct netdev_private *) dev->priv;
 	int entry = np->cur_rx % RX_RING_SIZE;
 	int cnt = np->old_rx + RX_RING_SIZE - np->cur_rx;
+	int rx_shift;
 
+	if (np->old_rx > RX_RING_SIZE) {
+		rx_shift = RX_RING_SIZE;
+		np->old_rx -= rx_shift;
+		np->cur_rx -= rx_shift;
+	}
 	DEBUG_RFD_DUMP (np, 1);
 	/* If RFDDone, FrameStart and FrameEnd set, there is a new packet in. */
 	while (1) {
