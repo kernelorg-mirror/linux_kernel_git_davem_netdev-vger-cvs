@@ -1,4 +1,4 @@
-/* $Id: pgtable.h,v 1.133 2000-10-30 22:44:41 davem Exp $
+/* $Id: pgtable.h,v 1.134 2000-10-31 01:27:40 davem Exp $
  * pgtable.h: SpitFire page table operations.
  *
  * Copyright 1996,1997 David S. Miller (davem@caip.rutgers.edu)
@@ -235,16 +235,7 @@ extern pgd_t swapper_pg_dir[1];
 #define mmu_lockarea(vaddr, len)		(vaddr)
 #define mmu_unlockarea(vaddr, len)		do { } while(0)
 
-extern void __update_mmu_cache(struct vm_area_struct *vma, unsigned long address, pte_t pte);
-
-#define update_mmu_cache(vma, address, pte) \
-do {	struct page *__page = pte_page(pte); \
-	if (__page->mapping && test_bit(PG_dcache_dirty, &__page->flags)) { \
-		__flush_dcache_page(__page->virtual); \
-		clear_bit(PG_dcache_dirty, &__page->flags); \
-	} \
-	__update_mmu_cache(vma, address, pte); \
-} while(0)
+extern void update_mmu_cache(struct vm_area_struct *, unsigned long, pte_t);
 
 #define flush_icache_page(vma, pg)	do { } while(0)
 
