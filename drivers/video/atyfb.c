@@ -182,6 +182,7 @@ static struct mon_map {
 	{0x72d, VMODE_832_624_75},	/* 16" RGB (Goldfish) */
 	{0x730, VMODE_768_576_50I},	/* PAL (Alternate) */
 	{0x73a, VMODE_1152_870_75},	/* 3rd party 19" */
+	{0x73f, VMODE_640_480_67},	/* no sense lines connected at all */
 	{-1,	VMODE_640_480_60},	/* catch-all, must be last */
 };
 
@@ -334,7 +335,10 @@ static struct display_switch fbcon_aty8;
 
 #ifdef CONFIG_FB_COMPAT_XPMAC
 extern struct vc_mode display_info;
+extern struct fb_info *console_fb_info;
 extern int (*console_setmode_ptr)(struct vc_mode *, int);
+extern int (*console_set_cmap_ptr)(struct fb_cmap *, int, int,
+				   struct fb_info *);
 static int atyfb_console_setmode(struct vc_mode *, int);
 #endif
 
@@ -717,18 +721,20 @@ static void atyfb_set_par(struct atyfb_par *par)
     aty_st_le32(CRTC_GEN_CNTL, CRTC_EXT_DISP_EN | CRTC_ENABLE | i);
 
 #ifdef CONFIG_FB_COMPAT_XPMAC
-    display_info.height = vmode_attrs[par->vmode-1].vres;
-    display_info.width = vmode_attrs[par->vmode-1].hres;
-    display_info.depth = 8<<par->cmode;
-    display_info.pitch = par->vxres<<par->cmode;
-    display_info.mode = par->vmode;
-    strcpy(display_info.name, atyfb_name);
-    display_info.fb_address =
-	iopa(((chip_type != MACH64_GT_ID) ?
-	     frame_buffer + init->offset[par->cmode] : frame_buffer));
-    display_info.cmap_adr_address = iopa((unsigned long)&aty_cmap_regs->windex);
-    display_info.cmap_data_address = iopa((unsigned long)&aty_cmap_regs->lut);
-    display_info.disp_reg_address = iopa(ati_regbase);
+    if (console_fb_info == &fb_info) {
+	display_info.height = vmode_attrs[par->vmode-1].vres;
+	display_info.width = vmode_attrs[par->vmode-1].hres;
+	display_info.depth = 8<<par->cmode;
+	display_info.pitch = par->vxres<<par->cmode;
+	display_info.mode = par->vmode;
+	strcpy(display_info.name, atyfb_name);
+	display_info.fb_address =
+	    iopa(((chip_type != MACH64_GT_ID) ?
+		 frame_buffer + init->offset[par->cmode] : frame_buffer));
+	display_info.cmap_adr_address = iopa((unsigned long)&aty_cmap_regs->windex);
+	display_info.cmap_data_address = iopa((unsigned long)&aty_cmap_regs->lut);
+	display_info.disp_reg_address = iopa(ati_regbase);
+    }
 #endif /* CONFIG_FB_COMPAT_XPMAC) */
 }
 
@@ -1336,7 +1342,11 @@ unsigned long atyfb_of_init(unsigned long mem_start, struct device_node *dp)
     printk("%s frame buffer device on %s\n", atyfb_name, dp->full_name);
 
 #ifdef CONFIG_FB_COMPAT_XPMAC
-    console_setmode_ptr = atyfb_console_setmode;
+    if (!console_fb_info) {
+	console_fb_info = &fb_info;
+	console_setmode_ptr = atyfb_console_setmode;
+	console_set_cmap_ptr = atyfb_set_cmap;
+    }
 #endif /* CONFIG_FB_COMPAT_XPMAC) */
 
     return mem_start;
@@ -1630,6 +1640,9 @@ static struct display_switch fbcon_aty8 = {
 
     /*
      *  Backward compatibility mode for Xpmac
+     *
+     *  This should move to offb.c once this driver supports arbitrary video
+     *  modes
      */
 
 static int atyfb_console_setmode(struct vc_mode *mode, int doit)

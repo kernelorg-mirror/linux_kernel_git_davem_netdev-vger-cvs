@@ -23,6 +23,7 @@
 
 */
 
+#include <linux/config.h>
 #include <linux/module.h>
 #include <linux/kernel.h>
 #include <linux/errno.h>
@@ -87,7 +88,10 @@ static int s3trio_ioctl(struct inode *inode, struct file *file, u_int cmd,
 
 #ifdef CONFIG_FB_COMPAT_XPMAC
 extern struct vc_mode display_info;
+extern struct fb_info *console_fb_info;
 extern int (*console_setmode_ptr)(struct vc_mode *, int);
+extern int (*console_set_cmap_ptr)(struct fb_cmap *, int, int,
+				   struct fb_info *);
 static int s3trio_console_setmode(struct vc_mode *mode, int doit);
 #endif /* CONFIG_FB_COMPAT_XPMAC */
 
@@ -542,17 +546,21 @@ __initfunc(unsigned long s3trio_fb_init(unsigned long mem_start))
 #endif
 
 #ifdef CONFIG_FB_COMPAT_XPMAC
-    display_info.height = fb_var.yres;
-    display_info.width = fb_var.xres;
-    display_info.depth = 8;
-    display_info.pitch = fb_fix.line_length;
-    display_info.mode = 0;
-    strncpy(display_info.name, dp->name, sizeof(display_info.name));
-    display_info.fb_address = (unsigned long)fb_fix.smem_start;
-    display_info.disp_reg_address = address + 0x1008000;
-    display_info.cmap_adr_address = address + 0x1008000 + 0x3c8;
-    display_info.cmap_data_address = address + 0x1008000 + 0x3c9;
-    console_setmode_ptr = s3trio_console_setmode;
+    if (!console_fb_info) {
+	display_info.height = fb_var.yres;
+	display_info.width = fb_var.xres;
+	display_info.depth = 8;
+	display_info.pitch = fb_fix.line_length;
+	display_info.mode = 0;
+	strncpy(display_info.name, dp->name, sizeof(display_info.name));
+	display_info.fb_address = (unsigned long)fb_fix.smem_start;
+	display_info.disp_reg_address = address + 0x1008000;
+	display_info.cmap_adr_address = address + 0x1008000 + 0x3c8;
+	display_info.cmap_data_address = address + 0x1008000 + 0x3c9;
+	console_fb_info = &fb_info;
+	console_setmode_ptr = s3trio_console_setmode;
+	console_set_cmap_ptr = s3trio_set_cmap;
+    }
 #endif /* CONFIG_FB_COMPAT_XPMAC) */
 
     err = register_framebuffer(&fb_info);
