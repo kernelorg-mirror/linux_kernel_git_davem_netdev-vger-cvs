@@ -7,7 +7,7 @@
  *		handler for protocols to use and generic option handler.
  *
  *
- * Version:	$Id: sock.c,v 1.102 2000-12-11 23:00:24 davem Exp $
+ * Version:	$Id: sock.c,v 1.103 2000-12-28 22:49:12 davem Exp $
  *
  * Authors:	Ross Biro, <bir7@leland.Stanford.Edu>
  *		Fred N. van Kempen, <waltje@uWalt.NL.Mugnet.ORG>
@@ -863,28 +863,20 @@ rwlock_t net_big_sklist_lock = RW_LOCK_UNLOCKED;
 void sklist_remove_socket(struct sock **list, struct sock *sk)
 {
 	struct sock *s;
-	int do_put = 0;
 
 	write_lock_bh(&net_big_sklist_lock);
 
-	s = *list;
-	if (s == sk) {
-		*list = s->next;
-		do_put = 1;
-		goto out;
-	}
-	while (s && s->next) {
-		if (s->next == sk) {
-			s->next=sk->next;
-			do_put = 1;
-			goto out;
+	while ((s = *list) != NULL) {
+		if (s == sk) {
+			*list = s->next;
+			break;
 		}
-		s = s->next;
+		list = &s->next;
 	}
-out:
+
 	write_unlock_bh(&net_big_sklist_lock);
-	if (do_put)
-		sock_put(sk);
+	if (s)
+		sock_put(s);
 }
 
 void sklist_insert_socket(struct sock **list, struct sock *sk)
