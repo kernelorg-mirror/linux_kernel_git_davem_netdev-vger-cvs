@@ -1,11 +1,11 @@
-/* $Id: mmu_context.h,v 1.4 1996-12-28 18:39:51 davem Exp $ */
+/* $Id: mmu_context.h,v 1.5 1997-03-25 09:47:30 davem Exp $ */
 #ifndef __SPARC64_MMU_CONTEXT_H
 #define __SPARC64_MMU_CONTEXT_H
 
 #include <asm/system.h>
 #include <asm/spitfire.h>
 
-#define NO_CONTEXT     -1
+#define NO_CONTEXT     0
 
 #ifndef __ASSEMBLY__
 

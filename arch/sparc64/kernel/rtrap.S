@@ -1,12 +1,14 @@
-/* $Id: rtrap.S,v 1.7 1997-03-25 03:58:19 davem Exp $
+/* $Id: rtrap.S,v 1.8 1997-03-25 09:47:20 davem Exp $
  * rtrap.S: Preparing for return from trap on Sparc V9.
  *
  * Copyright (C) 1997 Jakub Jelinek (jj@sunsite.mff.cuni.cz)
  * Copyright (C) 1997 David S. Miller (davem@caip.rutgers.edu)
  */
 
+#include <asm/asi.h>
 #include <asm/pstate.h>
 #include <asm/ptrace.h>
+#include <asm/spitfire.h>
 
 /* We assume here this is entered with AG, MG and IG bits in pstate clear */
 
@@ -71,8 +73,17 @@ rtrap:
 	wrpr	%l2, %g0, %tpc
 	brnz,pn	%l3, 1f
 	 wrpr	%o2, %g0, %tnpc
-	/* we came here from to_user, ie. we have now AG */
+
+	/* We came here from to_user, ie. we have now AG.
+	 * Also have to push user context back into primary.
+	 */
 	restore
+
+	mov	SECONDARY_CONTEXT, %g6
+	mov	PRIMARY_CONTEXT, %g7
+	ldxa	[%g6] ASI_DMMU, %g4
+	stxa	%g4, [%g7] ASI_DMMU
+
 	rdpr	%wstate, %g1
 	rdpr	%otherwin, %g2
 	srl	%g1, 3, %g1

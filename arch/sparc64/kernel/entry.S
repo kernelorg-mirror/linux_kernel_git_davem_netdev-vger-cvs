@@ -1,4 +1,4 @@
-/* $Id: entry.S,v 1.5 1997-03-25 03:58:15 davem Exp $
+/* $Id: entry.S,v 1.6 1997-03-25 09:47:14 davem Exp $
  * arch/sparc64/kernel/entry.S:  Sparc64 trap low-level entry points.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -69,13 +69,23 @@ sparc64_itlb_refbit_catch:
 	call	prom_cmdline
 	 nop
 
-	/* XXX Write this */
+	/* Note check out head.h, this code isn't even used for UP,
+	 * for SMP things will be different.  In particular the data
+	 * registers for cross calls will be:
+	 *
+	 * DATA 0: Address of function to call
+	 * DATA 1: Argument 1, place in %g6
+	 * DATA 2: Argument 2, place in %g7
+	 *
+	 * With this method we can do most of the cross-call tlb/cache
+	 * flushing in very quickly.
+	 */
 	.align	4
 	.globl	do_ivec
 do_ivec:
 	ldxa	[%g0] ASI_INTR_RECEIVE, %g1
 	andcc	%g1, 0x20, %g0
-	be,a,pn	%xcc, do_ivec_return
+	be,pn	%xcc, do_ivec_return
 	 mov	0x40, %g2
 
 	/* Load up Interrupt Vector Data 0 register. */

@@ -1,7 +1,7 @@
-/* $Id: head.S,v 1.23 1997-03-24 17:43:47 jj Exp $
+/* $Id: head.S,v 1.24 1997-03-25 09:47:17 davem Exp $
  * head.S: Initial boot code for the Sparc64 port of Linux.
  *
- * Copyright (C) 1996 David S. Miller (davem@caip.rutgers.edu)
+ * Copyright (C) 1996,1997 David S. Miller (davem@caip.rutgers.edu)
  * Copyright (C) 1996 David Sitsky (David.Sitsky@anu.edu.au)
  * Copyright (C) 1997 Jakub Jelinek (jj@sunsite.mff.cuni.cz)
  * Copyright (C) 1997 Miguel de Icaza (miguel@nuclecu.unam.mx)
@@ -17,10 +17,10 @@
 #include <asm/lsu.h>
 	
 /* This section from from _start to sparc64_boot_end should fit into
- * 0xffff.fc00.0000.4000 to 0xffff.fc00.0000.8000 and will be sharing space
- * with bootup_user_stack, which is from 0xffff.fc00.0000.4000 to
- * 0xffff.fc00.0000.6000 and bootup_kernel_stack, which is from
- * 0xffff.fc00.0000.6000 to 0xffff.fc00.0000.8000. 
+ * 0xffff.f800.0000.4000 to 0xffff.f800.0000.8000 and will be sharing space
+ * with bootup_user_stack, which is from 0xffff.f800.0000.4000 to
+ * 0xffff.f800.0000.6000 and bootup_kernel_stack, which is from
+ * 0xffff.f800.0000.6000 to 0xffff.f800.0000.8000. 
  */
 
 	.text
@@ -30,7 +30,7 @@ start:
 _stext:
 stext:
 bootup_user_stack:
-! 0xfffffc0000004000
+! 0xfffff80000004000
 	b	sparc64_boot
 	 flushw					/* Flush register file.      */
 
@@ -193,6 +193,10 @@ sun4u_init:
 	stxa	%g0, [%g7] ASI_DMMU
 	membar	#Sync
 
+	mov	SECONDARY_CONTEXT, %g7
+	stxa	%g0, [%g7] ASI_DMMU
+	membar	#Sync
+
 	/* Remap our prom interface code */
 	sethi	%hi(__p1275_loc), %g7
 	or	%g7, (_PAGE_CP | _PAGE_CV | _PAGE_P | _PAGE_W | _PAGE_L), %g7
@@ -267,14 +271,6 @@ sun4u_init:
 	call	bzero_1page
 	 mov	%g4, %o0
 
-#if 0
-/* This is not necessary, as swapper_pg_dir is inside bss (see vmlinux.lds) -jj */
-	/* Clear out swapper_pg_dir. */
-	set	swapper_pg_dir, %o0
-	call	bzero_1page
-	 add	%o0, %g4, %o0
-#endif
-
 	mov	%l6, %o1			! OpenPROM stack
 	call	prom_init
 	 mov	%l7, %o0			! OpenPROM cif handler
@@ -293,12 +289,25 @@ setup_tba:
 	/* Set up MMU globals */
 	rdpr	%pstate, %o1
 	wrpr	%o1, PSTATE_MG, %pstate
+
+	/* PGD/PMD offset mask, used by TLB miss handlers. */
 	sethi	%hi(0x1ff8), %g2
 	or	%g2, %lo(0x1ff8), %g2
-	sethi	%uhi(_PAGE_VALID | _PAGE_SZ4MB), %g6
-	sllx	%g6, 32, %g6
-	or	%g6, (_PAGE_CP | _PAGE_CV | _PAGE_P | _PAGE_W | _PAGE_G), %g6
-	mov	%o0, %g7
+
+	/* Kernel PGDIR used by TLB miss handlers. */
+	mov	%o0, %g6
+
+	/* To catch bootup bugs, this is user PGDIR for TLB miss handlers. */
+	clr	%g7
+
+	/* Setup Interrupt globals */
+	wrpr	%o1, PSTATE_IG, %pstate
+	sethi	%uhi(ivector_to_mask), %g4
+	or	%g4, %ulo(ivector_to_mask), %g4
+	sethi	%hi(ivector_to_mask), %g5
+	or	%g5, %lo(ivector_to_mask), %g5
+	or	%g5, %g4, %g1			/* IVECTOR table */
+	mov	0x40, %g2			/* INTR data 0 register */
 
 	andn	%o1, PSTATE_IE, %o1
 	wrpr	%g0, %g0, %wstate
@@ -322,7 +331,7 @@ bootup_user_stack_end:
 bootup_kernel_stack:
 	.skip	0x2000
 
-! 0xfffffc0000008000
+! 0xfffff80000008000
 
 #include "ttable.S"
 

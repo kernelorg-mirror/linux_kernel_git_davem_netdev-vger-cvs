@@ -1,12 +1,14 @@
-/* $Id: etrap.S,v 1.8 1997-03-25 03:58:16 davem Exp $
+/* $Id: etrap.S,v 1.9 1997-03-25 09:47:15 davem Exp $
  * etrap.S: Preparing for entry into the kernel on Sparc V9.
  *
  * Copyright (C) 1996 David S. Miller (davem@caip.rutgers.edu)
  * Copyright (C) 1997 Jakub Jelinek (jj@sunsite.mff.cuni.cz)
  */
 
+#include <asm/asi.h>
 #include <asm/pstate.h>
 #include <asm/ptrace.h>
+#include <asm/spitfire.h>
 #include <asm/head.h>
 
 /* We assume that pstate, when entering this, has AG and IE bits set, MG and IG clear */
@@ -32,12 +34,22 @@ etrap_irq:
 
 	/* Just when going from userland to privileged mode,
 	 * we have to change this stuff.
+	 *
+	 * Setup to run in NUCLEUS context, stash user context in
+	 * secondary for later trap return.
 	 */
+	mov		PRIMARY_CONTEXT, %g7
+	ldxa		[%g7] ASI_DMMU, %g4
+	mov		SECONDARY_CONTEXT, %g6
+	stxa		%g4, [%g6] ASI_DMMU
+	stxa		%g0, [%g7] ASI_DMMU
+
 	sll		%g5, 3, %g5
-	sethi		%uhi(current_set), %g6
-	sethi		%hi(current_set), %g4
-	or		%g4, %lo(current_set), %g4
-	sllx		%g6, 32, %g6
+	sethi		%uhi(KERNBASE), %g4
+	or		%g4, %ulo(KERNBASE), %g4
+	sethi		%hi(current_set), %g6
+	or		%g6, %lo(current_set), %g6
+	sllx		%g4, 32, %g4
 	wrpr		%g5, %wstate
 	rdpr		%canrestore, %g5
 	ldx		[%g6 + %g4], %g6
@@ -75,6 +87,7 @@ etrap_irq:
 	stx		%i7, [%sp + STACK_BIAS + REGWIN_SZ + PT_V9_I7]
 	wrpr		%l1, (PSTATE_IE | PSTATE_AG), %pstate
 	sethi		%uhi(KERNBASE), %g4
+	or		%g4, %ulo(KERNBASE), %g4
 	sethi		%hi(current_set), %g6
 	or		%g6, %lo(current_set), %g6
 	sllx		%g4, 32, %g4

@@ -1,10 +1,10 @@
-/* $Id: head.h,v 1.13 1997-03-25 03:58:27 davem Exp $ */
+/* $Id: head.h,v 1.14 1997-03-25 09:47:29 davem Exp $ */
 #ifndef _SPARC64_HEAD_H
 #define _SPARC64_HEAD_H
 
 #include <asm/pstate.h>
 
-#define KERNBASE    0xFFFFFC0000000000
+#define KERNBASE    0xFFFFF80000000000
 #define BOOT_KERNEL b sparc64_boot; nop; nop; nop; nop; nop; nop; nop;
 
 /* We need a "cleaned" instruction... */
@@ -122,6 +122,22 @@
 	 add	%sp, STACK_BIAS + REGWIN_SZ, %o1;	\
 	ba,a,pt	%xcc, rtrap;
 
+/* On UP this is ok, and worth the effort, for SMP we need
+ * a different mechanism and thus cannot do it all in trap table. -DaveM
+ */
+#ifndef __SMP__
+#define TRAP_IVEC				\
+	ldxa	[%g2] ASI_UDB_INTR_R, %g3;	\
+	and	%g3, 0x7ff, %g3;		\
+	sllx	%g3, 3, %g3;			\
+	ldx	[%g1 + %g3], %g5;		\
+	wr	%g5, 0x0, %asr20;		\
+	stxa	%g0, [%g0] ASI_INTR_RECEIVE;	\
+	membar	#Sync;				\
+	retry;
+#else
+#define TRAP_IVEC TRAP_NOSAVE(do_ivec)
+#endif
 
 #define BTRAP(lvl) TRAP_ARG(bad_trap, lvl)
 

@@ -1,4 +1,4 @@
-/* $Id: irq.c,v 1.1 1997-03-25 03:58:14 davem Exp $
+/* $Id: irq.c,v 1.2 1997-03-25 09:47:18 davem Exp $
  * irq.c: UltraSparc IRQ handling/init/registry.
  *
  * Copyright (C) 1997 David S. Miller (davem@caip.rutgers.edu)
@@ -27,7 +27,7 @@
  * make things even more swift we store the complete mask here.
  */
 
-#define NUM_IVECS	64	/* XXX may need more on sunfire/wildfire */
+#define NUM_IVECS	2048	/* XXX may need more on sunfire/wildfire */
 
 unsigned long ivector_to_mask[NUM_IVECS];
 

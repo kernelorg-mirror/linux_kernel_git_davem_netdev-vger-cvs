@@ -1,4 +1,4 @@
-/*  $Id: init.c,v 1.11 1997-03-25 03:58:24 davem Exp $
+/*  $Id: init.c,v 1.12 1997-03-25 09:47:25 davem Exp $
  *  arch/sparc64/mm/init.c
  *
  *  Copyright (C) 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -28,7 +28,9 @@ struct ctx_list ctx_used;
 #define NUMCTX	2048
 
 /* Ugly, but necessary... -DaveM */
-unsigned long phys_base;
+unsigned long phys_base, null_page_table;
+
+extern unsigned long empty_null_page_table;
 
 /*
  * BAD_PAGE is the page that is used for page faults when linux
@@ -180,6 +182,7 @@ static inline void inherit_prom_mappings(void)
 				if (pgd_none(*pgdp)) {
 					pmdp = sparc_init_alloc(&mempool,
 							 PMD_TABLE_SIZE);
+					__init_pmd(pmdp);
 					pgd_set(pgdp, pmdp);
 				}
 				pmdp = pmd_offset(pgdp, vaddr);
@@ -208,6 +211,7 @@ allocate_ptable_skeleton(unsigned long start, unsigned long end))
 		if (pgd_none(*pgdp)) {
 			pmdp = sparc_init_alloc(&mempool,
 						PMD_TABLE_SIZE);
+			__init_pmd(pmdp);
 			pgd_set(pgdp, pmdp);
 		}
 		pmdp = pmd_offset(pgdp, start);
@@ -236,11 +240,9 @@ void sparc_ultra_mapioaddr(unsigned long physaddr, unsigned long virt_addr,
 	physaddr &= PAGE_MASK;
 
 	if(rdonly)
-		pte = mk_pte_phys(physaddr,
-				  __pgprot(pg_iobits | _PAGE_G));
+		pte = mk_pte_phys(physaddr, __pgprot(pg_iobits));
 	else
-		pte = mk_pte_phys(physaddr,
-				  __pgprot(pg_iobits | _PAGE_G | __DIRTY_BITS));
+		pte = mk_pte_phys(physaddr, __pgprot(pg_iobits | __DIRTY_BITS));
 
 #if 0
 	prom_printf("MAP(ptep[%016lx]pte[%016lx]) ",
@@ -301,6 +303,7 @@ paging_init(unsigned long start_mem, unsigned long end_mem))
 	pgd_t *pgdp;
 	pmd_t *pmdp;
 	pte_t *ptep, pte;
+	int i;
 
 	/* Must create 2nd locked DTLB entry if physical ram starts at
 	 * 4MB absolute or higher, kernel image has been placed in the
@@ -317,7 +320,7 @@ paging_init(unsigned long start_mem, unsigned long end_mem))
 		 * anyways.
 		 */
 		pte  = phys_base | _PAGE_VALID | _PAGE_SZ4MB;
-		pte |= _PAGE_CP | _PAGE_CV | _PAGE_P | _PAGE_L | _PAGE_W | _PAGE_G;
+		pte |= _PAGE_CP | _PAGE_CV | _PAGE_P | _PAGE_L | _PAGE_W;
 #ifndef NO_DAVEM_DEBUGGING
 		prom_printf("Doing funky mapping p[%016lx] v[%016lx] pte[%016lx]\n",
 			    phys_base, alias_base, pte);
@@ -344,6 +347,17 @@ paging_init(unsigned long start_mem, unsigned long end_mem))
 		start_mem += phys_base;
 	}
 
+	null_page_table = __pa(((unsigned long)&empty_null_page_table));
+
+	/* Now can init the kernel/bad page tables. */
+	pgdp = &swapper_pg_dir[0];
+	for(i = 0; i < 1024; i++)
+		pgd_val(pgdp[i]) = null_page_table;
+
+	pgdp = (pgd_t *) &empty_bad_page_table;
+	for(i = 0; i < 1024; i++)
+		pgd_val(pgdp[i]) = null_page_table;
+
 	start_mem = sparc_context_init(start_mem);
 	mempool = PAGE_ALIGN(start_mem);
 
@@ -355,14 +369,11 @@ paging_init(unsigned long start_mem, unsigned long end_mem))
 	inherit_prom_mappings();
 	allocate_ptable_skeleton(0, 0x8000 + PAGE_SIZE);
 
-	/* The PROM interface page should not be global,
-	 * that's why the strange stuff here.
-	 */
+	/* Map prom interface page. */
 	pgdp = pgd_offset(init_task.mm, 0x8000);
 	pmdp = pmd_offset(pgdp, 0x8000);
 	ptep = pte_offset(pmdp, 0x8000);
-	pte  = mk_pte((unsigned long)&__p1275_loc,
-		      __pgprot(pgprot_val(PAGE_KERNEL) & ~_PAGE_G));
+	pte  = mk_pte((unsigned long)&__p1275_loc, PAGE_KERNEL);
 	set_pte(ptep, pte);
 
 #ifdef DEBUG
@@ -383,10 +394,10 @@ paging_init(unsigned long start_mem, unsigned long end_mem))
 	setup_tba((unsigned long)init_mm.pgd);
 	start_mem = PAGE_ALIGN(mempool);
 #ifdef DEBUG
-	prom_printf ("byte at 0xfffffc0000080000 is %d\n", *(char *)(0xfffffc0000080000));
+	prom_printf ("byte at 0xfffff80000080000 is %d\n", *(char *)(0xfffff80000080000));
 	prom_printf ("byte at 0x0000000000008000 is %d\n", *(char *)(0x0000000000008000));
 	prom_printf ("byte at 0x00000000e0000000 is %d\n", *(char *)(0x00000000e0000000));
-	prom_printf ("byte at 0xfffffc0000800000 is %d\n", *(char *)(0xfffffc0000800000));
+	prom_printf ("byte at 0xfffff80000800000 is %d\n", *(char *)(0xfffff80000800000));
 	prom_printf ("byte at 0xfffffe00e0000000 is %d\n", *(char *)(0xfffffe00e0000000));
 #endif
 

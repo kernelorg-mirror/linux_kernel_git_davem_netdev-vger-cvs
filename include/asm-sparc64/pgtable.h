@@ -1,4 +1,4 @@
-/* $Id: pgtable.h,v 1.17 1997-03-24 17:44:35 jj Exp $
+/* $Id: pgtable.h,v 1.18 1997-03-25 09:47:32 davem Exp $
  * pgtable.h: SpitFire page table operations.
  *
  * Copyright 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -50,7 +50,7 @@
 /* the no. of pointers that fit on a page */
 #define PTRS_PER_PAGE	(1UL << (PAGE_SHIFT-3))
 
-#define VMALLOC_START		0xFFFFFE0000000000UL
+#define VMALLOC_START		0xFFFFFc0000000000UL
 #define VMALLOC_VMADDR(x)	((unsigned long)(x))
 
 #endif /* !(__ASSEMBLY__) */
@@ -95,14 +95,13 @@
 #define PAGE_SHARED	__pgprot (_PAGE_VALID | _PAGE_CACHE | __ACCESS_BITS | _PAGE_W | _PAGE_WRITE)
 #define PAGE_COPY	__pgprot (_PAGE_VALID | _PAGE_CACHE | __ACCESS_BITS)
 #define PAGE_READONLY	__pgprot (_PAGE_VALID | _PAGE_CACHE | __ACCESS_BITS)
-#define PAGE_KERNEL	__pgprot (_PAGE_VALID | _PAGE_CACHE | __PRIV_BITS | __ACCESS_BITS | __DIRTY_BITS | _PAGE_G)
+#define PAGE_KERNEL	__pgprot (_PAGE_VALID | _PAGE_CACHE | __PRIV_BITS | __ACCESS_BITS | __DIRTY_BITS)
 #define PAGE_INVALID	__pgprot (0)
 
 #define _PFN_MASK	_PAGE_PADDR
 
 #define _PAGE_CHG_MASK	(_PFN_MASK | _PAGE_MODIFIED | _PAGE_ACCESSED)
 
-/* FIXME: Define this correctly to io page protection. Has to include side effects. */
 #define pg_iobits (_PAGE_VALID | __PRIV_BITS | __ACCESS_BITS | _PAGE_E)
 
 #define __P000	PAGE_NONE
@@ -139,6 +138,9 @@ extern unsigned long __zero_page(void);
 extern unsigned long phys_base;
 
 #define ZERO_PAGE	(PAGE_OFFSET + phys_base)
+
+/* This is for making TLB miss faster to process. */
+extern unsigned long null_page_table;
 
 /* Allocate a block of RAM which is aligned to its size.
    This procedure can be used until the call to mem_init(). */
@@ -332,15 +334,15 @@ extern inline int pte_none(pte_t pte) 		{ return !pte_val(pte); }
 extern inline int pte_present(pte_t pte)	{ return pte_val(pte) & _PAGE_PRESENT; }
 extern inline void pte_clear(pte_t *pte)	{ pte_val(*pte) = 0; }
 
-extern inline int pmd_none(pmd_t pmd)		{ return !pmd_val(pmd); }
+extern inline int pmd_none(pmd_t pmd)		{ return pmd_val(pmd)==null_page_table; }
 extern inline int pmd_bad(pmd_t pmd)		{ return (pmd_val(pmd) & ~PAGE_MASK); }
-extern inline int pmd_present(pmd_t pmd)	{ return pmd_val(pmd); }
-extern inline void pmd_clear(pmd_t *pmdp)	{ pmd_val(*pmdp) = 0; }
+extern inline int pmd_present(pmd_t pmd)	{ return pmd_val(pmd)!=null_page_table; }
+extern inline void pmd_clear(pmd_t *pmdp)	{ pmd_val(*pmdp) = null_page_table; }
 
-extern inline int pgd_none(pgd_t pgd)		{ return !pgd_val(pgd); }
+extern inline int pgd_none(pgd_t pgd)		{ return pgd_val(pgd)==null_page_table; }
 extern inline int pgd_bad(pgd_t pgd)		{ return (pgd_val(pgd) & ~PAGE_MASK); }
-extern inline int pgd_present(pgd_t pgd)	{ return pgd_val(pgd); }
-extern inline void pgd_clear(pgd_t *pgdp)	{ pgd_val(*pgdp) = 0; }
+extern inline int pgd_present(pgd_t pgd)	{ return pgd_val(pgd)!=null_page_table; }
+extern inline void pgd_clear(pgd_t *pgdp)	{ pgd_val(*pgdp) = null_page_table; }
 
 /* The following only work if pte_present() is true.
  * Undefined behaviour if not..
@@ -418,6 +420,15 @@ extern inline pmd_t *pmd_offset(pgd_t *dir, unsigned long address)
 extern inline pte_t *pte_offset(pmd_t *dir, unsigned long address)
 { return (pte_t *) pmd_page(*dir) + ((address >> PAGE_SHIFT) & (PTRS_PER_PAGE - 1)); }
 
+/* Jakub, we optimize later... */
+extern __inline__ void __init_pmd(pmd_t *pmdp)
+{
+	int i;
+
+	for(i = 0; i < 1024; i++)
+		pmd_val(pmdp[i]) = null_page_table;
+}
+
 /* Allocate and free page tables. The xxx_kernel() versions are
  * used to allocate a kernel page table - this turns on supervisor
  * bits if any.
@@ -458,6 +469,7 @@ extern inline pmd_t * pmd_alloc_kernel(pgd_t *pgd, unsigned long address)
 		pmd_t *page = (pmd_t *) get_free_page(GFP_KERNEL);
 		if (pgd_none(*pgd)) {
 			if (page) {
+				__init_pmd(page);
 				pgd_set(pgd, page);
 				return page + address;
 			}
@@ -510,6 +522,7 @@ extern inline pmd_t * pmd_alloc(pgd_t *pgd, unsigned long address)
 		pmd_t *page = (pmd_t *) get_free_page(GFP_KERNEL);
 		if (pgd_none(*pgd)) {
 			if (page) {
+				__init_pmd(page);
 				pgd_set(pgd, page);
 				return page + address;
 			}
@@ -529,8 +542,24 @@ extern inline pmd_t * pmd_alloc(pgd_t *pgd, unsigned long address)
 extern inline void pgd_free(pgd_t * pgd)
 { free_page((unsigned long)pgd); }
 
+/* Jakub, we'll make it fast later... */
 extern inline pgd_t * pgd_alloc(void)
-{ return (pgd_t *) get_free_page(GFP_KERNEL); }
+{
+	pgd_t *pgd = (pgd_t *) __get_free_page(GFP_KERNEL);
+	unsigned long val = null_page_table;
+	int i;
+
+	for(i = 0; i < 1024; i += 8) {
+		pgd_val(pgd[i + 0]) = val;
+		pgd_val(pgd[i + 1]) = val;
+		pgd_val(pgd[i + 2]) = val;
+		pgd_val(pgd[i + 3]) = val;
+		pgd_val(pgd[i + 4]) = val;
+		pgd_val(pgd[i + 5]) = val;
+		pgd_val(pgd[i + 6]) = val;
+		pgd_val(pgd[i + 7]) = val;
+	}
+}
 
 extern pgd_t swapper_pg_dir[1024];
 
@@ -609,14 +638,13 @@ extern inline pte_t mk_swap_pte(unsigned long type, unsigned long offset)
 { pte_t pte; pte_val(pte) = (type) | (offset << 8); return pte; }
 
 extern inline pte_t mk_pte_io(unsigned long page, pgprot_t prot, int space)
-/* FIXME. How is space added to the address??? */
 { pte_t pte; pte_val(pte) = (page) | pgprot_val(prot); return pte; }
 
 extern inline void switch_to_context(struct task_struct *tsk)
 /* FIXME: Write this soon */
 { }
 
-
+/* XXX This needs to be fixed. -DaveM */
 #define SWP_TYPE(entry)		(((entry) & 0xff))
 #define SWP_OFFSET(entry)	((entry) >> 8)
 #define SWP_ENTRY(type,offset)	pte_val(mk_swap_pte((type),(offset)))
@@ -631,8 +659,6 @@ struct ctx_list {
 extern struct ctx_list *ctx_list_pool;  /* Dynamically allocated */
 extern struct ctx_list ctx_free;        /* Head of free list */
 extern struct ctx_list ctx_used;        /* Head of used contexts list */
-
-#define NO_CONTEXT     -1
 
 extern __inline__ void remove_from_ctx_list(struct ctx_list *entry)
 {

@@ -48,8 +48,6 @@ do_ill_tl1:	retl;nop
 do_irq:	retl;nop
 	.globl	do_irq_tl1
 do_irq_tl1:	retl;nop
-	.globl	do_ivec_tl1
-do_ivec_tl1:	retl;nop
 	.globl	do_lddfmna
 do_lddfmna:	retl;nop
 	.globl	do_lddfmna_tl1
