@@ -35,7 +35,6 @@
 #include <linux/selection.h>
 #include <linux/init.h>
 #include <linux/pci.h>
-#include <linux/bios32.h>
 #include <linux/nvram.h>
 #include <linux/vc_ioctl.h>
 #include <asm/io.h>

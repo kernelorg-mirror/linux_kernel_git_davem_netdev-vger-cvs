@@ -38,7 +38,6 @@
 #include <asm/io.h>
 #include <asm/prom.h>
 #include <linux/pci.h>
-#include <linux/bios32.h>
 
 #include "fbcon-cfb8.h"
 

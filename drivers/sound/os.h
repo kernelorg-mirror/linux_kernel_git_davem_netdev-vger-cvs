@@ -32,7 +32,6 @@
 #include <asm/uaccess.h>
 #include <linux/poll.h>
 #include <linux/pci.h>
-#include <linux/bios32.h>
 #endif
 
 #include <linux/wrapper.h>
