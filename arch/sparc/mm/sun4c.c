@@ -1,4 +1,4 @@
-/* $Id: sun4c.c,v 1.172 1998-12-07 02:18:30 davem Exp $
+/* $Id: sun4c.c,v 1.173 1999-01-17 02:20:37 davem Exp $
  * sun4c.c: Doing in software what should be done in hardware.
  *
  * Copyright (C) 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -2687,6 +2687,10 @@ static void sun4c_vac_alias_fixup(struct vm_area_struct *vma, unsigned long addr
 		do {
 			unsigned long vaddr = vmaring->vm_start + offset;
 			unsigned long start;
+
+			/* Do not mistake ourselves as another mapping. */
+			if(vmaring == vma)
+				continue;
 
 			if (S4CVAC_BADALIAS(vaddr, address)) {
 				alias_found++;
