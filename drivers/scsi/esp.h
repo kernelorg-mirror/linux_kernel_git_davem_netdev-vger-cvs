@@ -74,7 +74,8 @@ enum esp_rev {
   fas236     = 0x03,
   fas100a    = 0x04,
   fast       = 0x05,
-  espunknown = 0x06
+  fashme     = 0x06,
+  espunknown = 0x07
 };
 
 /* We get one of these for each ESP probed. */

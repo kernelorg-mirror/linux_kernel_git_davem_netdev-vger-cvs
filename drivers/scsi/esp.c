@@ -450,10 +450,20 @@ static inline void esp_reset_dma(struct Sparc_ESP *esp)
 	can_do_burst16 = esp->bursts & DMA_BURST16;
 	can_do_burst32 = esp->bursts & DMA_BURST32;
 
+	/* Must punt the FAS first on HME cards. */
+	if(esp->dma->revision == dvmahme) {
+		dregs->cond_reg |= (0x08000000);  /* Reset the FAS */
+		dregs->cond_reg &= ~(0x0c000000); /* Turn off FAS-reset and FAS-pause bits. */
+	}
+
 	/* Punt the DVMA into a known state. */
 	dregs->cond_reg |= DMA_RST_SCSI;
 	dregs->cond_reg &= ~(DMA_RST_SCSI);
 	switch(esp->dma->revision) {
+	case dvmahme:
+		/* This is the HME DVMA gate array. */
+		dregs->cond_reg |= DMA_2CLKS;
+		break;
 	case dvmarev2:
 		/* This is the gate array found in the sun4m
 		 * NCR SBUS I/O subsystem.
@@ -509,14 +519,17 @@ static inline void esp_reset_esp(struct Sparc_ESP *esp, struct Sparc_ESP_regs *e
 	if(esp->erev == fast) {
 		version = eregs->esp_uid;
 		family_code = (version & 0xf8) >> 3;
-		if(family_code != 2)
-			esp->erev = fas100a;
-		else
+		if(family_code == 0x02)
 			esp->erev = fas236;
+		else if(family_code == 0x0a)
+			esp->erev = fashme; /* Version is usually '5'. */
+		else
+			esp->erev = fas100a;
 		printk("esp%d: FAST chip is %s (family=%d, version=%d)\n",
 		       esp->esp_id,
-		       (esp->erev == fas236) ? "fas236" : "fas100a",
-		       family_code, (version & 7));
+		       (esp->erev == fas236) ? "fas236" :
+		       ((esp->erev == fas100a) ? "fas100a" :
+		       "fasHME"), family_code, (version & 7));
 
 		esp->min_period = ((4 * esp->ccycle) / 1000);
 	} else {
@@ -539,7 +552,8 @@ static inline void esp_reset_esp(struct Sparc_ESP *esp, struct Sparc_ESP_regs *e
 		eregs->esp_cfg3 = esp->config3[0];
 		break;
 	case fas236:
-		/* Fast 236 */
+	case fashme:
+		/* Fast 236 or HME */
 		eregs->esp_cfg2 = esp->config2;
 		for(i=0; i<8; i++)
 			esp->config3[i] |= ESP_CONFIG3_FCLK;
@@ -610,20 +624,26 @@ int esp_detect(Scsi_Host_Template *tpnt)
 	for_each_sbus(sbus) {
 		for_each_sbusdev(sbdev_iter, sbus) {
 			struct linux_sbus_device *espdma = 0;
+			int hme = 0;
 
 			/* Is it an esp sbus device? */
 			esp_dev = sbdev_iter;
 			if(strcmp(esp_dev->prom_name, "esp") &&
 			   strcmp(esp_dev->prom_name, "SUNW,esp")) {
-				if(!esp_dev->child ||
-				   (strcmp(esp_dev->prom_name, "espdma") &&
-				    strcmp(esp_dev->prom_name, "dma")))
-					continue; /* nope... */
-				espdma = esp_dev;
-				esp_dev = esp_dev->child;
-				if(strcmp(esp_dev->prom_name, "esp") &&
-				   strcmp(esp_dev->prom_name, "SUNW,esp"))
-					continue; /* how can this happen? */
+				if(!strcmp(esp_dev->prom_name, "SUNW,fas")) {
+					hme = 1;
+					espdma = esp_dev;
+				} else {
+					if(!esp_dev->child ||
+					   (strcmp(esp_dev->prom_name, "espdma") &&
+					    strcmp(esp_dev->prom_name, "dma")))
+						continue; /* nope... */
+					espdma = esp_dev;
+					esp_dev = esp_dev->child;
+					if(strcmp(esp_dev->prom_name, "esp") &&
+					   strcmp(esp_dev->prom_name, "SUNW,esp"))
+						continue; /* how can this happen? */
+				}
 			}
 			esp_host = scsi_register(tpnt, sizeof(struct Sparc_ESP));
 			if(!esp_host)
@@ -689,11 +709,22 @@ int esp_detect(Scsi_Host_Template *tpnt)
 			esp->dregs = dregs = dma->regs;
 
 			/* Map in the ESP registers from I/O space */
-			prom_apply_sbus_ranges(esp->edev->reg_addrs, 1);
-			esp->eregs = eregs = (struct Sparc_ESP_regs *)
+			if(!hme) {
+				prom_apply_sbus_ranges(esp->edev->reg_addrs, 1);
+
+				esp->eregs = eregs = (struct Sparc_ESP_regs *)
 				sparc_alloc_io(esp->edev->reg_addrs[0].phys_addr, 0,
 					       PAGE_SIZE, "ESP Registers",
 					       esp->edev->reg_addrs[0].which_io, 0x0);
+			} else {
+				/* On HME, two reg sets exist, first is DVMA,
+				 * second is ESP registers.
+				 */
+				esp->eregs = eregs = (struct Sparc_ESP_regs *)
+				sparc_alloc_io(esp->edev->reg_addrs[1].phys_addr, 0,
+					       PAGE_SIZE, "ESP Registers",
+					       esp->edev->reg_addrs[1].which_io, 0x0);
+			}
 			if(!eregs)
 				panic("ESP registers unmappable");
 			esp->esp_command =
@@ -939,6 +970,8 @@ const char *esp_info(struct Scsi_Host *host)
 		return "Sparc ESP236";
 	case fas236:
 		return "Sparc ESP236-FAST";
+	case fashme:
+		return "Sparc ESP336-HME";
 	case fas100a:
 		return "Sparc ESP100A-FAST";
 	default:
@@ -1169,9 +1202,13 @@ static inline void esp_exec_cmd(struct Sparc_ESP *esp)
 	eregs->esp_tclow = i;
 	eregs->esp_tcmed = 0;
 	dregs->cond_reg = ((dregs->cond_reg & ~(DMA_ST_WRITE)) | DMA_ENABLE);
-	if(esp->dma->revision == dvmaesc1)
+	if(esp->dma->revision == dvmaesc1) {
 		if(i) /* Workaround ESC gate array SBUS rerun bug. */
 			dregs->cnt = (PAGE_SIZE);
+	} else {
+		/* HME does not have the SBUS rerun bug. */
+		dregs->cnt = i;
+	}
 	dregs->st_addr = esp->esp_command;
 
 	/* Tell ESP to "go". */
@@ -1594,6 +1631,9 @@ static inline void dma_setup(struct sparc_dma_registers *dregs, enum dvma_rev dr
 		if(dest & (PAGE_SIZE - 1))
 			count = PAGE_ALIGN(count);
 		dregs->cnt = count;
+	} else if(drev == dvmahme) {
+		/* HME is not as bad as the ESC gate array. */
+		dregs->cnt = count;
 	}
 	dregs->st_addr = addr;
 }
@@ -1602,6 +1642,11 @@ static inline void dma_drain(struct sparc_dma_registers *dregs, enum dvma_rev dr
 {
 	if(dregs->cond_reg & DMA_FIFO_ISDRAIN) {
 		switch(drev) {
+		case dvmahme:
+			while(dregs->cond_reg & 0x4)
+				udelay(1);
+			break;
+
 		default:
 			dregs->cond_reg |= DMA_FIFO_STDRAIN;
 
@@ -2308,6 +2353,8 @@ static int esp_do_phase_determine(struct Sparc_ESP *esp,
 			dregs->cond_reg |= (DMA_ST_WRITE | DMA_ENABLE);
 			if(esp->dma->revision == dvmaesc1)
 				dregs->cnt = 0x1000;
+			else if(esp->dma->revision == dvmahme)
+				dregs->cnt = 2;
 			dregs->st_addr = esp->esp_command;
 			esp_advance_phase(SCptr, in_status);
 			esp_cmd(esp, eregs, ESP_CMD_DMA | ESP_CMD_ICCSEQ);
@@ -2825,7 +2872,8 @@ static inline int check_multibyte_msg(struct Sparc_ESP *esp,
 			tmp = esp->ccycle / 1000;
 			regval = (((period << 2) + tmp - 1) / tmp);
 			if(regval && ((esp->erev == fas100a ||
-				       esp->erev == fas236))) {
+				       esp->erev == fas236 ||
+				       esp->erev == fashme))) {
 				if(period >= 50)
 					regval--;
 			}
@@ -2836,7 +2884,7 @@ static inline int check_multibyte_msg(struct Sparc_ESP *esp,
 
 			SDptr->sync_min_period = (regval & 0x1f);
 			SDptr->sync_max_offset = (offset | esp->radelay);
-			if((esp->erev == fas100a || esp->erev == fas236)) {
+			if((esp->erev == fas100a || esp->erev == fas236 || esp->erev == fashme)) {
 				if(esp->erev == fas100a)
 					bit = ESP_CONFIG3_FAST;
 				else
@@ -2865,7 +2913,7 @@ static inline int check_multibyte_msg(struct Sparc_ESP *esp,
 			SDptr->sync_min_period = 0;
 			eregs->esp_soff = 0;
 			eregs->esp_stp = 0;
-			if((esp->erev == fas100a || esp->erev == fas236)) {
+			if((esp->erev == fas100a || esp->erev == fas236 || esp->erev == fashme)) {
 				if(esp->erev == fas100a)
 					bit = ESP_CONFIG3_FAST;
 				else
