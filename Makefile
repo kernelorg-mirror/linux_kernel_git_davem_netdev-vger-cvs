@@ -149,6 +149,10 @@ ifdef CONFIG_SBUS
 DRIVERS := $(DRIVERS) drivers/sbus/sbus.a
 endif
 
+ifdef CONFIG_PMAC
+DRIVERS := $(DRIVERS) drivers/macintosh/macintosh.a
+endif
+
 ifdef CONFIG_PNP
 DRIVERS := $(DRIVERS) drivers/pnp/pnp.a
 endif
