@@ -5,7 +5,7 @@
  *
  *		IPv4 Forwarding Information Base: FIB frontend.
  *
- * Version:	$Id: fib_frontend.c,v 1.20 1999-12-09 00:52:16 davem Exp $
+ * Version:	$Id: fib_frontend.c,v 1.21 1999-12-15 22:39:07 davem Exp $
  *
  * Authors:	Alexey Kuznetsov, <kuznet@ms2.inr.ac.ru>
  *
@@ -107,7 +107,7 @@ void fib_flush(void)
  */
  
 static int
-fib_get_procinfo(char *buffer, char **start, off_t offset, int length, int dummy)
+fib_get_procinfo(char *buffer, char **start, off_t offset, int length)
 {
 	int first = offset/128;
 	char *ptr = buffer;

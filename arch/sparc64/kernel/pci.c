@@ -1,4 +1,4 @@
-/* $Id: pci.c,v 1.8 1999-12-01 10:44:44 davem Exp $
+/* $Id: pci.c,v 1.9 1999-12-15 22:24:33 davem Exp $
  * pci.c: UltraSparc PCI controller support.
  *
  * Copyright (C) 1997, 1998, 1999 David S. Miller (davem@redhat.com)
@@ -208,6 +208,17 @@ void pcibios_update_resource(struct pci_dev *pdev, struct resource *res1,
 }
 
 void pcibios_update_irq(struct pci_dev *pdev, int irq)
+{
+}
+
+unsigned long resource_fixup(struct pci_dev *pdev, struct resource *res,
+			     unsigned long start, unsigned long size)
+{
+	return start;
+}
+
+void pcibios_fixup_pbus_ranges(struct pci_bus *pbus,
+			       struct pbus_set_ranges_data *pranges)
 {
 }
 

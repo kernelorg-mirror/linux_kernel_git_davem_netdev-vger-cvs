@@ -1,4 +1,4 @@
-/*  $Id: init.c,v 1.141 1999-12-15 14:24:33 davem Exp $
+/*  $Id: init.c,v 1.142 1999-12-15 22:25:09 davem Exp $
  *  arch/sparc64/mm/init.c
  *
  *  Copyright (C) 1996-1999 David S. Miller (davem@caip.rutgers.edu)
@@ -6,6 +6,8 @@
  */
  
 #include <linux/config.h>
+#include <linux/kernel.h>
+#include <linux/sched.h>
 #include <linux/string.h>
 #include <linux/init.h>
 #include <linux/bootmem.h>
@@ -18,6 +20,7 @@
 #include <asm/head.h>
 #include <asm/system.h>
 #include <asm/page.h>
+#include <asm/pgalloc.h>
 #include <asm/pgtable.h>
 #include <asm/oplib.h>
 #include <asm/iommu.h>
@@ -925,10 +928,11 @@ void __init paging_init(void)
 	flush_tlb_all();
 
 	{
-		unsigned int zones_size[2];
+		unsigned int zones_size[MAX_NR_ZONES] = { 0, 0, 0};
 
-		zones_size[0] = (1 << 24) >> PAGE_SHIFT;
-		zones_size[1] = (end_pfn - zones_size[0]);
+		zones_size[ZONE_DMA] = (1 << 24) >> PAGE_SHIFT;
+		zones_size[ZONE_NORMAL] =
+			end_pfn - zones_size[ZONE_DMA];
 		free_area_init(zones_size);
 	}
 
@@ -1172,6 +1176,9 @@ void __init mem_init(void)
 
 	taint_real_pages();
 
+	max_mapnr = last_valid_pfn;
+	high_memory = __va(last_valid_pfn << PAGE_SHIFT);
+
 #ifdef DEBUG_BOOTMEM
 	prom_printf("mem_init: Calling free_all_bootmem().\n");
 #endif
@@ -1179,9 +1186,6 @@ void __init mem_init(void)
 #if 0
 	free_unused_mem_map();
 #endif
-	max_mapnr = last_valid_pfn;
-	high_memory = __va(last_valid_pfn << PAGE_SHIFT);
-
 	codepages = (((unsigned long) &etext) - ((unsigned long)&_start));
 	codepages = PAGE_ALIGN(codepages) >> PAGE_SHIFT;
 	datapages = (((unsigned long) &edata) - ((unsigned long)&etext));

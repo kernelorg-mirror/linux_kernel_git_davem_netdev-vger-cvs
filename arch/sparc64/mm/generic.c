@@ -1,4 +1,4 @@
-/* $Id: generic.c,v 1.11 1999-12-09 00:40:56 davem Exp $
+/* $Id: generic.c,v 1.12 1999-12-15 22:25:04 davem Exp $
  * generic.c: Generic Sparc mm routines that are not dependent upon
  *            MMU type but are Sparc specific.
  *
@@ -9,6 +9,7 @@
 #include <linux/mm.h>
 #include <linux/swap.h>
 
+#include <asm/pgalloc.h>
 #include <asm/pgtable.h>
 #include <asm/page.h>
 

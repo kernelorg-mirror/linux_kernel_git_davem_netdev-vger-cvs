@@ -5,7 +5,7 @@
  *
  *		The User Datagram Protocol (UDP).
  *
- * Version:	$Id: udp.c,v 1.74 1999-08-20 11:06:12 davem Exp $
+ * Version:	$Id: udp.c,v 1.75 1999-12-15 22:39:34 davem Exp $
  *
  * Authors:	Ross Biro, <bir7@leland.Stanford.Edu>
  *		Fred N. van Kempen, <waltje@uWalt.NL.Mugnet.ORG>
@@ -1051,7 +1051,7 @@ static void get_udp_sock(struct sock *sp, char *tmpbuf, int i)
 		atomic_read(&sp->refcnt), sp);
 }
 
-int udp_get_info(char *buffer, char **start, off_t offset, int length, int dummy)
+int udp_get_info(char *buffer, char **start, off_t offset, int length)
 {
 	int len = 0, num = 0, i;
 	off_t pos = 0;

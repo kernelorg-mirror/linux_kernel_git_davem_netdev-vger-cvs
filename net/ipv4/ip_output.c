@@ -5,7 +5,7 @@
  *
  *		The Internet Protocol (IP) output module.
  *
- * Version:	$Id: ip_output.c,v 1.73 1999-12-09 00:52:19 davem Exp $
+ * Version:	$Id: ip_output.c,v 1.74 1999-12-15 22:39:13 davem Exp $
  *
  * Authors:	Ross Biro, <bir7@leland.Stanford.Edu>
  *		Fred N. van Kempen, <waltje@uWalt.NL.Mugnet.ORG>
@@ -1017,7 +1017,7 @@ void __init ip_init(void)
 	ip_rt_init();
 
 #ifdef CONFIG_IP_MULTICAST
-	proc_net_create("igmp", S_IFREG | S_IRUGO, ip_mc_procinfo);
+	proc_net_create("igmp", 0, ip_mc_procinfo);
 #endif
 }
 

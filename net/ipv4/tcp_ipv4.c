@@ -5,7 +5,7 @@
  *
  *		Implementation of the Transmission Control Protocol(TCP).
  *
- * Version:	$Id: tcp_ipv4.c,v 1.190 1999-12-01 10:47:48 davem Exp $
+ * Version:	$Id: tcp_ipv4.c,v 1.191 1999-12-15 22:39:30 davem Exp $
  *
  *		IPv4 specific functions
  *
@@ -2076,7 +2076,7 @@ static void get_timewait_sock(struct tcp_tw_bucket *tw, char *tmpbuf, int i)
 		atomic_read(&tw->refcnt), tw);
 }
 
-int tcp_get_info(char *buffer, char **start, off_t offset, int length, int dummy)
+int tcp_get_info(char *buffer, char **start, off_t offset, int length)
 {
 	int len = 0, num = 0, i;
 	off_t begin, pos = 0;

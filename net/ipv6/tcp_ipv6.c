@@ -5,7 +5,7 @@
  *	Authors:
  *	Pedro Roque		<roque@di.fc.ul.pt>	
  *
- *	$Id: tcp_ipv6.c,v 1.112 1999-08-31 07:04:19 davem Exp $
+ *	$Id: tcp_ipv6.c,v 1.113 1999-12-15 22:39:58 davem Exp $
  *
  *	Based on: 
  *	linux/net/ipv4/tcp.c
@@ -1988,7 +1988,7 @@ static void get_timewait6_sock(struct tcp_tw_bucket *tw, char *tmpbuf, int i)
 #define LINE_LEN 190
 #define LINE_FMT "%-190s\n"
 
-int tcp6_get_info(char *buffer, char **start, off_t offset, int length, int dummy)
+int tcp6_get_info(char *buffer, char **start, off_t offset, int length)
 {
 	int len = 0, num = 0, i;
 	off_t begin, pos = 0;

@@ -7,7 +7,7 @@
  *
  *	Based on linux/ipv4/udp.c
  *
- *	$Id: udp.c,v 1.45 1999-08-20 11:06:32 davem Exp $
+ *	$Id: udp.c,v 1.46 1999-12-15 22:40:03 davem Exp $
  *
  *	This program is free software; you can redistribute it and/or
  *      modify it under the terms of the GNU General Public License
@@ -936,7 +936,7 @@ static void get_udp6_sock(struct sock *sp, char *tmpbuf, int i)
 		atomic_read(&sp->refcnt), sp);
 }
 
-int udp6_get_info(char *buffer, char **start, off_t offset, int length, int dummy)
+int udp6_get_info(char *buffer, char **start, off_t offset, int length)
 {
 	int len = 0, num = 0, i;
 	off_t pos = 0;

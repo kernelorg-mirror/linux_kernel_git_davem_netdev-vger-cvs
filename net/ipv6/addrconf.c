@@ -6,7 +6,7 @@
  *	Pedro Roque		<roque@di.fc.ul.pt>	
  *	Alexey Kuznetsov	<kuznet@ms2.inr.ac.ru>
  *
- *	$Id: addrconf.c,v 1.54 1999-12-09 00:52:37 davem Exp $
+ *	$Id: addrconf.c,v 1.55 1999-12-15 22:39:40 davem Exp $
  *
  *	This program is free software; you can redistribute it and/or
  *      modify it under the terms of the GNU General Public License
@@ -1540,7 +1540,7 @@ static void addrconf_dad_completed(struct inet6_ifaddr *ifp)
 
 #ifdef CONFIG_PROC_FS
 static int iface_proc_info(char *buffer, char **start, off_t offset,
-			   int length, int dummy)
+			   int length)
 {
 	struct inet6_ifaddr *ifp;
 	int i;

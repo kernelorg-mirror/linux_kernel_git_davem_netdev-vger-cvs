@@ -5,7 +5,7 @@
  *
  *		PF_INET protocol family socket handler.
  *
- * Version:	$Id: af_inet.c,v 1.98 1999-12-09 00:52:05 davem Exp $
+ * Version:	$Id: af_inet.c,v 1.99 1999-12-15 22:38:59 davem Exp $
  *
  * Authors:	Ross Biro, <bir7@leland.Stanford.Edu>
  *		Fred N. van Kempen, <waltje@uWalt.NL.Mugnet.ORG>
@@ -119,12 +119,12 @@ struct linux_mib net_statistics;
 
 atomic_t inet_sock_nr;
 
-extern int raw_get_info(char *, char **, off_t, int, int);
-extern int snmp_get_info(char *, char **, off_t, int, int);
-extern int netstat_get_info(char *, char **, off_t, int, int);
-extern int afinet_get_info(char *, char **, off_t, int, int);
-extern int tcp_get_info(char *, char **, off_t, int, int);
-extern int udp_get_info(char *, char **, off_t, int, int);
+extern int raw_get_info(char *, char **, off_t, int);
+extern int snmp_get_info(char *, char **, off_t, int);
+extern int netstat_get_info(char *, char **, off_t, int);
+extern int afinet_get_info(char *, char **, off_t, int);
+extern int tcp_get_info(char *, char **, off_t, int);
+extern int udp_get_info(char *, char **, off_t, int);
 extern void ip_mc_drop_socket(struct sock *sk);
 
 #ifdef CONFIG_DLCI

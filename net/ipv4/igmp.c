@@ -8,7 +8,7 @@
  *	the older version didn't come out right using gcc 2.5.8, the newer one
  *	seems to fall out with gcc 2.6.2.
  *
- *	Version: $Id: igmp.c,v 1.34 1999-08-20 11:05:12 davem Exp $
+ *	Version: $Id: igmp.c,v 1.35 1999-12-15 22:39:10 davem Exp $
  *
  *	Authors:
  *		Alan Cox <Alan.Cox@linux.org>
@@ -757,7 +757,7 @@ int ip_check_mc(struct in_device *in_dev, u32 mc_addr)
 
 #ifdef CONFIG_IP_MULTICAST
  
-int ip_mc_procinfo(char *buffer, char **start, off_t offset, int length, int dummy)
+int ip_mc_procinfo(char *buffer, char **start, off_t offset, int length)
 {
 	off_t pos=0, begin=0;
 	struct ip_mc_list *im;

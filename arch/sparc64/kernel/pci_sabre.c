@@ -1,4 +1,4 @@
-/* $Id: pci_sabre.c,v 1.4 1999-11-19 05:52:52 davem Exp $
+/* $Id: pci_sabre.c,v 1.5 1999-12-15 22:24:46 davem Exp $
  * pci_sabre.c: Sabre specific PCI controller support.
  *
  * Copyright (C) 1997, 1998, 1999 David S. Miller (davem@caipfs.rutgers.edu)
@@ -1120,7 +1120,7 @@ static void __init sabre_iommu_init(struct pci_controller_info *p,
 	for(order = 0;; order++)
 		if((PAGE_SIZE << order) >= ((tsbsize * 1024) * 8))
 			break;
-	tsbbase = __get_free_pages(GFP_DMA, order);
+	tsbbase = __get_free_pages(GFP_KERNEL, order);
 	if (!tsbbase) {
 		prom_printf("SABRE_IOMMU: Error, gfp(tsb) failed.\n");
 		prom_halt();

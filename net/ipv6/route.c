@@ -5,7 +5,7 @@
  *	Authors:
  *	Pedro Roque		<roque@di.fc.ul.pt>	
  *
- *	$Id: route.c,v 1.41 1999-12-09 00:52:59 davem Exp $
+ *	$Id: route.c,v 1.42 1999-12-15 22:39:53 davem Exp $
  *
  *	This program is free software; you can redistribute it and/or
  *      modify it under the terms of the GNU General Public License
@@ -1809,8 +1809,7 @@ static int rt6_info_route(struct rt6_info *rt, void *p_arg)
 	return 0;
 }
 
-static int rt6_proc_info(char *buffer, char **start, off_t offset, int length,
-			 int dummy)
+static int rt6_proc_info(char *buffer, char **start, off_t offset, int length)
 {
 	struct rt6_proc_arg arg;
 	arg.buffer = buffer;
@@ -1839,8 +1838,7 @@ static int rt6_proc_info(char *buffer, char **start, off_t offset, int length,
 
 extern struct rt6_statistics rt6_stats;
 
-static int rt6_proc_stats(char *buffer, char **start, off_t offset, int length,
-			  int dummy)
+static int rt6_proc_stats(char *buffer, char **start, off_t offset, int length)
 {
 	int len;
 

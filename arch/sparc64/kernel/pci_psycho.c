@@ -1,4 +1,4 @@
-/* $Id: pci_psycho.c,v 1.5 1999-09-21 14:35:15 davem Exp $
+/* $Id: pci_psycho.c,v 1.6 1999-12-15 22:24:41 davem Exp $
  * pci_psycho.c: PSYCHO/U2P specific PCI controller support.
  *
  * Copyright (C) 1997, 1998, 1999 David S. Miller (davem@caipfs.rutgers.edu)
@@ -1260,7 +1260,7 @@ static void __init psycho_iommu_init(struct pci_controller_info *p, int tsbsize)
 		if((PAGE_SIZE << order) >= ((tsbsize * 1024) * 8))
 			break;
 
-	tsbbase = __get_free_pages(GFP_DMA, order);
+	tsbbase = __get_free_pages(GFP_KERNEL, order);
 	if (!tsbbase) {
 		prom_printf("PSYCHO_IOMMU: Error, gfp(tsb) failed.\n");
 		prom_halt();

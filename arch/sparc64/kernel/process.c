@@ -1,4 +1,4 @@
-/*  $Id: process.c,v 1.101 1999-12-06 03:14:51 davem Exp $
+/*  $Id: process.c,v 1.102 1999-12-15 22:24:49 davem Exp $
  *  arch/sparc64/kernel/process.c
  *
  *  Copyright (C) 1995, 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -33,6 +33,7 @@
 #include <asm/uaccess.h>
 #include <asm/system.h>
 #include <asm/page.h>
+#include <asm/pgalloc.h>
 #include <asm/pgtable.h>
 #include <asm/processor.h>
 #include <asm/pstate.h>

@@ -1,4 +1,4 @@
-/* $Id: audio.c,v 1.46 1999-09-21 14:37:14 davem Exp $
+/* $Id: audio.c,v 1.47 1999-12-15 22:30:16 davem Exp $
  * drivers/sbus/audio/audio.c
  *
  * Copyright 1996 Thomas K. Dyas (tdyas@noc.rutgers.edu)
@@ -149,7 +149,7 @@ int register_sparcaudio_driver(struct sparcaudio_driver *drv, int duplex)
 
 	drv->output_buffer = kmalloc((drv->output_buffer_size * 
                                       drv->num_output_buffers),
-                                     (GFP_DMA | GFP_KERNEL));
+                                     GFP_KERNEL);
 	if (!drv->output_buffer)
                 goto kmalloc_failed2;
 
@@ -182,7 +182,7 @@ int register_sparcaudio_driver(struct sparcaudio_driver *drv, int duplex)
 	if (duplex == 1) {
                 drv->input_buffer = kmalloc((drv->input_buffer_size * 
                                              drv->num_input_buffers), 
-                                            (GFP_DMA | GFP_KERNEL));
+                                            GFP_DMA);
                 if (!drv->input_buffer)
                         goto kmalloc_failed4;
 
