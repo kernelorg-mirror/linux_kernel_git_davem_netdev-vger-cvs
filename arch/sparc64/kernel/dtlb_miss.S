@@ -1,4 +1,4 @@
-/* $Id: dtlb_miss.S,v 1.1 1996-12-26 11:09:50 davem Exp $
+/* $Id: dtlb_miss.S,v 1.2 1996-12-26 17:52:04 davem Exp $
  * dtlb_miss.S:	Data TLB miss code, this is included directly
  *              into the trap table.
  *
@@ -36,7 +36,7 @@ dtlb_miss:
 	retry
 
 3:
-	srlx		%g1, 19, %g2
+	srax		%g1, 19, %g2
 	cmp		%g2, -1
 	be,pnt		%xcc, 1b
 	 sethi		%uhi(_PAGE_VALID | _PAGE_SZ4MB), %g4
