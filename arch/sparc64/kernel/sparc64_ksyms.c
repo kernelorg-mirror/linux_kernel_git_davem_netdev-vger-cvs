@@ -1,4 +1,4 @@
-/* $Id: sparc64_ksyms.c,v 1.66 1999-10-13 11:48:01 jj Exp $
+/* $Id: sparc64_ksyms.c,v 1.67 1999-12-01 10:44:48 davem Exp $
  * arch/sparc64/kernel/sparc64_ksyms.c: Sparc64 specific ksyms support.
  *
  * Copyright (C) 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -115,11 +115,13 @@ __attribute__((section("__ksymtab"))) =				\
 
 /* used by various drivers */
 #ifdef __SMP__
+#ifndef SPIN_LOCK_DEBUG
 /* Out of line rw-locking implementation. */
 EXPORT_SYMBOL_PRIVATE(read_lock);
 EXPORT_SYMBOL_PRIVATE(read_unlock);
 EXPORT_SYMBOL_PRIVATE(write_lock);
 EXPORT_SYMBOL_PRIVATE(write_unlock);
+#endif
 
 /* Kernel wide locking */
 EXPORT_SYMBOL(kernel_flag);

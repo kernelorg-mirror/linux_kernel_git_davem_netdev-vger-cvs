@@ -1,4 +1,4 @@
-/* $Id: sab82532.c,v 1.37 1999-11-19 09:56:17 davem Exp $
+/* $Id: sab82532.c,v 1.38 1999-12-01 10:45:55 davem Exp $
  * sab82532.c: ASYNC Driver for the SIEMENS SAB82532 DUSCC.
  *
  * Copyright (C) 1997  Eddie C. Dost  (ecd@skynet.be)
@@ -2162,7 +2162,7 @@ static void __init sab82532_kgdb_hook(int line)
 
 static inline void __init show_serial_version(void)
 {
-	char *revision = "$Revision: 1.37 $";
+	char *revision = "$Revision: 1.38 $";
 	char *version, *p;
 
 	version = strchr(revision, ' ');
@@ -2305,7 +2305,7 @@ int __init sab82532_init(void)
 	return 0;
 }
 
-int __init sab82532_probe(unsigned long *memory_start)
+int __init sab82532_probe(void)
 {
 	int node, enode, snode;
 	char model[32];
@@ -2349,9 +2349,9 @@ int __init sab82532_probe(unsigned long *memory_start)
 
 found:
 #ifdef CONFIG_SERIAL_CONSOLE
-	sunserial_setinitfunc(memory_start, sab82532_console_init);
+	sunserial_setinitfunc(sab82532_console_init);
 #endif
-	sunserial_setinitfunc(memory_start, sab82532_init);
+	sunserial_setinitfunc(sab82532_init);
 	rs_ops.rs_kgdb_hook = sab82532_kgdb_hook;
 	return 0;
 }

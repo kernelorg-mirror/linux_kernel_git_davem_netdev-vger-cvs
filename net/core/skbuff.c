@@ -4,7 +4,7 @@
  *	Authors:	Alan Cox <iiitac@pyr.swan.ac.uk>
  *			Florian La Roche <rzsfl@rz.uni-sb.de>
  *
- *	Version:	$Id: skbuff.c,v 1.60 1999-08-23 07:02:01 davem Exp $
+ *	Version:	$Id: skbuff.c,v 1.61 1999-12-01 10:47:42 davem Exp $
  *
  *	Fixes:	
  *		Alan Cox	:	Fixed the worst of the load balancer bugs.
@@ -237,8 +237,10 @@ void __kfree_skb(struct sk_buff *skb)
 	dst_release(skb->dst);
 	if(skb->destructor)
 		skb->destructor(skb);
+#ifdef CONFIG_NET		
 	if(skb->rx_dev)
 		dev_put(skb->rx_dev);
+#endif		
 	skb_headerinit(skb, NULL, 0);  /* clean state */
 	kfree_skbmem(skb);
 }

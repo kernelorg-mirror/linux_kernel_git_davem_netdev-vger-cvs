@@ -1,4 +1,4 @@
-/*  $Id: init.c,v 1.69 1999-09-06 22:56:17 ecd Exp $
+/*  $Id: init.c,v 1.70 1999-12-01 10:44:39 davem Exp $
  *  linux/arch/sparc/mm/init.c
  *
  *  Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -106,6 +106,7 @@ void show_mem(void)
 	printk("%ld page tables cached\n",pgtable_cache_size);
 	if (sparc_cpu_model == sun4m || sparc_cpu_model == sun4d)
 		printk("%ld page dirs cached\n", pgd_cache_size);
+	show_buffers();
 #ifdef CONFIG_NET
 	show_net_buffers();
 #endif

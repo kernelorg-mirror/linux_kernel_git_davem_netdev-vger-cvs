@@ -1,5 +1,5 @@
 /*
- * $Id$
+ * $Id: helper.c,v 1.1 1999/11/23 05:42:04 davem Exp $
  *
  * drivers/pci/helper.c
  *
@@ -57,7 +57,7 @@ int pci_simple_probe (struct pci_simple_probe_entry *list, size_t match_limit,
 			if (match_limit && match_limit == matches)
 				return matches;
 
-			ent++;
+			break; /* stop list search on first match */
 		}
 
 		dev = pci_find_device (PCI_ANY_ID, PCI_ANY_ID, dev);

@@ -5,7 +5,7 @@
  *
  *		Implementation of the Transmission Control Protocol(TCP).
  *
- * Version:	$Id: tcp_ipv4.c,v 1.189 1999-09-07 02:31:33 davem Exp $
+ * Version:	$Id: tcp_ipv4.c,v 1.190 1999-12-01 10:47:48 davem Exp $
  *
  *		IPv4 specific functions
  *
@@ -58,8 +58,6 @@
 #include <net/tcp.h>
 #include <net/ipv6.h>
 #include <net/inet_common.h>
-
-#include <asm/segment.h>
 
 #include <linux/inet.h>
 #include <linux/stddef.h>

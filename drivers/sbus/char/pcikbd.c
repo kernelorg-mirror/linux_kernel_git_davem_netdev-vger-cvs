@@ -1,4 +1,4 @@
-/* $Id: pcikbd.c,v 1.39 1999-11-23 08:56:16 davem Exp $
+/* $Id: pcikbd.c,v 1.40 1999-12-01 10:45:53 davem Exp $
  * pcikbd.c: Ultra/AX PC keyboard support.
  *
  * Copyright (C) 1997  Eddie C. Dost  (ecd@skynet.be)
@@ -1017,7 +1017,7 @@ int __init pcimouse_no_init(void)
 	return -ENODEV;
 }
 
-int __init ps2kbd_probe(unsigned long *memory_start)
+int __init ps2kbd_probe(void)
 {
 	int pnode, enode, node, dnode, xnode;
 	int kbnode = 0, msnode = 0, bnode = 0;
@@ -1132,12 +1132,12 @@ int __init ps2kbd_probe(unsigned long *memory_start)
 		pnode = prom_searchsiblings(pnode, "pci");
 	}
 do_enodev:
-	sunkbd_setinitfunc(memory_start, pcimouse_no_init);
+	sunkbd_setinitfunc(pcimouse_no_init);
 	return -ENODEV;
 
 found:
-        sunkbd_setinitfunc(memory_start, pcimouse_init);
-        sunkbd_setinitfunc(memory_start, pcikbd_init);
+        sunkbd_setinitfunc(pcimouse_init);
+        sunkbd_setinitfunc(pcikbd_init);
 	kbd_ops.compute_shiftstate = pci_compute_shiftstate;
 	kbd_ops.setledstate = pci_setledstate;
 	kbd_ops.getledstate = pci_getledstate;

@@ -1,4 +1,4 @@
-/* $Id: dma.h,v 1.17 1999-09-21 14:39:27 davem Exp $
+/* $Id: dma.h,v 1.18 1999-12-01 10:47:22 davem Exp $
  * include/asm-sparc64/dma.h
  *
  * Copyright 1996 (C) David S. Miller (davem@caip.rutgers.edu)
@@ -33,10 +33,7 @@ extern spinlock_t  dma_spin_lock;
 #define MAX_DMA_CHANNELS 8
 #define DMA_MODE_READ    1
 #define DMA_MODE_WRITE   2
-
-/* This is actually used. */
-extern unsigned long phys_base;
-#define MAX_DMA_ADDRESS  (phys_base + (0xfe000000UL) + PAGE_OFFSET)
+#define MAX_DMA_ADDRESS  (~0UL)
 
 /* Useful constants */
 #define SIZE_16MB      (16*1024*1024)
@@ -73,7 +70,7 @@ struct sbus_dma {
 	int allocated;           /* Are we "owned" by anyone yet? */
 
 	/* Transfer information. */
-	u32 addr;       /* Start address of current transfer */
+	u32 addr;                /* Start address of current transfer */
 	int nbytes;              /* Size of current transfer */
 	int realbytes;           /* For splitting up large transfers, etc. */
 
