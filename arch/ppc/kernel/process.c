@@ -1,5 +1,5 @@
 /*
- * $Id: process.c,v 1.78 1999/04/07 07:27:00 paulus Exp $
+ * $Id: process.c,v 1.79 1999/05/08 02:59:56 davem Exp $
  *
  *  linux/arch/ppc/kernel/process.c
  *
@@ -43,8 +43,6 @@
 #include <asm/prom.h>
 
 int dump_fpu(struct pt_regs *regs, elf_fpregset_t *fpregs);
-void switch_to(struct task_struct *, struct task_struct *);
-
 extern unsigned long _get_SP(void);
 
 struct task_struct *last_task_used_math = NULL;
@@ -159,7 +157,8 @@ int check_stack(struct task_struct *tsk)
 }
 
 void
-switch_to(struct task_struct *prev, struct task_struct *new)
+switch_to(struct task_struct *prev, struct task_struct *new,
+	  struct task_struct *last)
 {
 	struct thread_struct *new_tss, *old_tss;
 	int s = _disable_interrupts();
@@ -180,7 +179,8 @@ switch_to(struct task_struct *prev, struct task_struct *new)
 	 * this task used the fpu during the last quantum.
 	 * 
 	 * If it tries to use the fpu again, it'll trap and
-	 * reload its fp regs.
+	 * reload its fp regs.  So we don't have to so a restore
+	 * every switch, just a save..
 	 *  -- Cort
 	 */
 	if (prev->tss.regs && (prev->tss.regs->msr & MSR_FP))
@@ -191,7 +191,7 @@ switch_to(struct task_struct *prev, struct task_struct *new)
 #endif /* __SMP__ */
 	new_tss = &new->tss;
 	old_tss = &current->tss;
-	_switch(old_tss, new_tss, new->mm->context);
+	last = _switch(old_tss, new_tss, new->mm->context);
 	_enable_interrupts(s);
 }
 
@@ -288,7 +288,8 @@ copy_thread(int nr, unsigned long clone_flags, unsigned long usp,
 		childregs->gpr[2] = (unsigned long) p;	/* `current' in new task */
 	childregs->gpr[3] = 0;  /* Result from fork() */
 	p->tss.ksp = (unsigned long) childregs - STACK_FRAME_OVERHEAD;
-	p->tss.regs = childregs;	
+	p->tss.regs = childregs;
+
 	if (usp >= (unsigned long) regs) {
 		/* Stack is in kernel space - must adjust */
 		childregs->gpr[1] = (unsigned long)(childregs + 1);
