@@ -1,4 +1,4 @@
-/*  $Id: signal.c,v 1.79 1998-04-04 07:11:41 davem Exp $
+/*  $Id: signal.c,v 1.80 1998-05-21 12:44:02 davem Exp $
  *  linux/arch/sparc/kernel/signal.c
  *
  *  Copyright (C) 1991, 1992  Linus Torvalds
@@ -218,6 +218,7 @@ static inline void do_new_sigreturn (struct pt_regs *regs)
 	struct new_signal_frame *sf;
 	unsigned long up_psr, pc, npc;
 	sigset_t set;
+	__siginfo_fpu_t *fpu_save;
 
 	sf = (struct new_signal_frame *) regs->u_regs [UREG_FP];
 
@@ -242,7 +243,10 @@ static inline void do_new_sigreturn (struct pt_regs *regs)
 	regs->psr = (up_psr & ~(PSR_ICC | PSR_EF))
 		  | (regs->psr & (PSR_ICC | PSR_EF));
 
-	if (sf->fpu_save)
+	if (__get_user(fpu_save, &sf->fpu_save))
+		goto segv_and_exit;
+
+	if (fpu_save)
 		restore_fpu_state(regs, sf->fpu_save);
 
 	/* This is pretty much atomic, no amount locking would prevent
@@ -369,7 +373,9 @@ asmlinkage void do_rt_sigreturn(struct pt_regs *regs)
 
 	regs->psr = (regs->psr & ~PSR_ICC) | (psr & PSR_ICC);
 
-	__get_user(fpu_save, &sf->fpu_save);
+	if (__get_user(fpu_save, &sf->fpu_save))
+		goto segv;
+
 	if(fpu_save)
 		restore_fpu_state(regs, &sf->fpu_state);
 	if(copy_from_user(&set, &sf->mask, sizeof(sigset_t)))
@@ -525,8 +531,10 @@ new_setup_frame(struct k_sigaction *ka, struct pt_regs *regs,
 		goto sigill_and_return;
 
 	if (current->tss.w_saved != 0) {
+#ifdef DEBUG_SIGNALS 
 		printk ("%s [%d]: Invalid user stack frame for "
 			"signal delivery.\n", current->comm, current->pid);
+#endif
 		goto sigill_and_return;
 	}
 
@@ -535,9 +543,9 @@ new_setup_frame(struct k_sigaction *ka, struct pt_regs *regs,
 
 	if (current->used_math) {
 		save_fpu_state(regs, &sf->fpu_state);
-		sf->fpu_save = &sf->fpu_state;
+		__put_user(&sf->fpu_state, &sf->fpu_save);
 	} else {
-		sf->fpu_save = NULL;
+		__put_user(0, &sf->fpu_save);
 	}
 
 	__put_user(oldset->sig[0], &sf->info.si_mask);
