@@ -1,4 +1,4 @@
-/* $Id: tg3.h,v 1.25 2001-07-12 04:41:44 davem Exp $
+/* $Id: tg3.h,v 1.26 2001-07-12 10:20:07 davem Exp $
  * tg3.h: Definitions for Broadcom Tigon3 ethernet driver.
  *
  * Copyright (C) 2001 David S. Miller (davem@redhat.com)
@@ -1272,6 +1272,8 @@ struct tg3 {
 
 	struct net_device_stats		net_stats;
 
+	spinlock_t			indirect_lock;
+
 	unsigned long			tg3_flags;
 #define TG3_FLAG_PCIX_MODE		0x00000001UL
 #define TG3_FLAG_PCI_66MHZ		0x00000002UL
@@ -1282,6 +1284,7 @@ struct tg3 {
 #define TG3_FLAG_AUTONEG_DISABLE	0x00000040UL
 #define TG3_FLAG_USE_PHY_IRQ		0x00000080UL
 #define TG3_FLAG_PHY_RESET_ON_INIT	0x00000100UL
+#define TG3_FLAG_PCIX_TARGET_HWBUG	0x00000200UL
 
 	struct timer_list		link_timer;
 	int				timer_ticks;
@@ -1315,6 +1318,14 @@ struct tg3 {
 #define PHY_REV_BCM5401_B0		0x1
 #define PHY_REV_BCM5401_B2		0x3
 #define PHY_REV_BCM5401_C0		0x6
+
+	/* This macro assumes the passed PHY ID is already masked
+	 * with PHY_ID_MASK.
+	 */
+#define KNOWN_PHY_ID(X)		\
+	((X) == PHY_ID_BCM5400 || (X) == PHY_ID_BCM5401 || \
+	 (X) == PHY_ID_BCM5411 || (X) == PHY_ID_BCM5701 || \
+	 (X) == PHY_ID_BCM8002)
 
 	struct pci_dev			*pdev;
 	struct net_device		*dev;

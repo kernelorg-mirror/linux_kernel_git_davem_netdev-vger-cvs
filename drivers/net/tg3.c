@@ -1,4 +1,4 @@
-/* $Id: tg3.c,v 1.26 2001-07-12 09:25:47 davem Exp $
+/* $Id: tg3.c,v 1.27 2001-07-12 10:20:07 davem Exp $
  * tg3.c: Broadcom Tigon3 ethernet driver.
  *
  * Copyright (C) 2001 David S. Miller (davem@redhat.com)
@@ -31,13 +31,6 @@
 #define PFX DRV_MODULE_NAME	": "
 #define DRV_MODULE_VERSION	"0.01"
 #define DRV_MODULE_RELDATE	"June 14, 2001"
-
-#define tw32(reg,val)		writel(((val) & 0xffffffff), tp->regs + (reg))
-#define tw16(reg,val)		writew(((val) & 0xffff), tp->regs + (reg))
-#define tw8(reg,val)		writeb(((val) & 0xff), tp->regs + (reg))
-#define tr32(reg)		readl(tp->regs + (reg))
-#define tr16(reg)		readw(tp->regs + (reg))
-#define tr8(reg)		readb(tp->regs + (reg))
 
 #define TG3_DEF_MAC_MODE	0
 #define TG3_DEF_RX_MODE		0
@@ -83,6 +76,28 @@ static struct pci_device_id tg3_pci_tbl[] __devinitdata = {
 
 MODULE_DEVICE_TABLE(pci, tg3_pci_tbl);
 
+static void tg3_write_indirect_reg32(struct tg3 *tp, unsigned long off, unsigned long val)
+{
+	if ((tp->tg3_flags & TG3_FLAG_PCIX_TARGET_HWBUG) != 0) {
+		unsigned long flags;
+
+		spin_lock_irqsave(&tp->indirect_lock, flags);
+		pci_write_config_dword(tp->pdev, TG3PCI_REG_BASE_ADDR, off);
+		pci_write_config_dword(tp->pdev, TG3PCI_REG_DATA, val);
+		spin_unlock_irqrestore(&tp->indirect_lock, flags);
+	} else {
+		writel(val, tp->regs + off);
+	}
+}
+
+#define tw32(reg,val)		tg3_write_indirect_reg32(tp,(reg),(val))
+#define tw32_mailbox(reg, val)	writel(((val) & 0xffffffff), tp->regs + (reg))
+#define tw16(reg,val)		writew(((val) & 0xffff), tp->regs + (reg))
+#define tw8(reg,val)		writeb(((val) & 0xff), tp->regs + (reg))
+#define tr32(reg)		readl(tp->regs + (reg))
+#define tr16(reg)		readw(tp->regs + (reg))
+#define tr8(reg)		readb(tp->regs + (reg))
+
 #define PHY_BUSY_LOOPS	5000
 
 static int tg3_readphy(struct tg3 *tp, int reg, u32 *val)
@@ -109,6 +124,7 @@ static int tg3_readphy(struct tg3 *tp, int reg, u32 *val)
 	loops = PHY_BUSY_LOOPS;
 	while (loops-- > 0) {
 		frame_val = tr32(MAC_MI_COM);
+
 		if ((frame_val & MI_COM_BUSY) == 0)
 			break;
 		udelay(10);
@@ -835,8 +851,18 @@ static int __devinit tg3_get_invariants(struct tg3 *tp)
 	pci_read_config_dword(tp->pdev, TG3PCI_PCISTATE,
 			      &pci_state_reg);
 
-	if ((pci_state_reg & PCISTATE_CONV_PCI_MODE) == 0)
+	if ((pci_state_reg & PCISTATE_CONV_PCI_MODE) == 0) {
 		tp->tg3_flags |= TG3_FLAG_PCIX_MODE;
+
+		/* If this is a 5700 BX chipset, and we are in PCI-X
+		 * mode, enable register write workaround.
+		 *
+		 * The workaround is to use indirect register accesses
+		 * for all chip writes not to mailbox registers.
+		 */
+		if (GET_CHIP_REV(tp->pci_chip_rev_id) == CHIPREV_5700_BX)
+			tp->tg3_flags |= TG3_FLAG_PCIX_TARGET_HWBUG;
+	}
 	if ((pci_state_reg & PCISTATE_BUS_SPEED_HIGH) != 0)
 		tp->tg3_flags |= TG3_FLAG_PCI_66MHZ;
 	if ((pci_state_reg & PCISTATE_BUS_32BIT) != 0)
@@ -845,23 +871,24 @@ static int __devinit tg3_get_invariants(struct tg3 *tp)
 	/* Initialize misc host control in PCI block. */
 	tp->misc_host_ctrl |= (misc_ctrl_reg &
 			       MISC_HOST_CTRL_CHIPREV);
-	tw32(TG3PCI_MISC_HOST_CTRL, tp->misc_host_ctrl);
+	pci_write_config_dword(tp->pdev, TG3PCI_MISC_HOST_CTRL,
+			       tp->misc_host_ctrl);
 
 	/* Initialize MAC MI mode, polling disabled. */
 	tw32(MAC_MI_MODE, tp->mi_mode);
 
 	err  = tg3_readphy(tp, MII_PHYSID1, &phy_id_1);
 	err |= tg3_readphy(tp, MII_PHYSID2, &phy_id_2);
+
 	if (!err) {
 		u32 phy_id_masked;
 
 		tp->phy_id  = (phy_id_1 & 0xffff) << 10;
-		tp->phy_id |= (phy_id_2 & 0x00fc) << 16;
+		tp->phy_id |= (phy_id_2 & 0xfc00) << 16;
 		tp->phy_id |= (phy_id_2 & 0x03ff) <<  0;
 
 		phy_id_masked = tp->phy_id & PHY_ID_MASK;
-		if (phy_id_masked != PHY_ID_BCM5400 &&
-		    phy_id_masked != PHY_ID_BCM5401) {
+		if (!KNOWN_PHY_ID(phy_id_masked)) {
 			/* Ugly workaround from bcm5700 driver. */
 			tp->phy_id = (PHY_ID_BCM5401 |
 				      (tp->phy_id & PHY_ID_REV_MASK));
@@ -1012,6 +1039,7 @@ static int __devinit tg3_init_one(struct pci_dev *pdev,
 		MISC_HOST_CTRL_PCISTATE_RW;
 
 	spin_lock_init(&tp->lock);
+	spin_lock_init(&tp->indirect_lock);
 
 	err = tg3_alloc_consistent(tp);
 	if (err) {
