@@ -17,7 +17,7 @@
  */
 
 static const char *version = 
-	"Equalizer1996: $Revision: 1.13 $ $Date: 1996/12/19 08:07:08 $ Simon Janes (simon@ncm.com)\n";
+	"Equalizer1996: $Revision: 1.14 $ $Date: 1997/01/03 01:35:02 $ Simon Janes (simon@ncm.com)\n";
 
 /*
  * Sources:
@@ -31,6 +31,9 @@ static const char *version =
 
 /*
  * $Log: eql.c,v $
+ * Revision 1.14  1997/01/03 01:35:02  davem
+ * Merge to 2.0.20
+ *
  * Revision 1.13  1996/12/19 08:07:08  davem
  * Merge to 2.1.16
  *
@@ -225,7 +228,6 @@ int eql_init(struct device *dev)
 	static unsigned version_printed = 0;
 	/* static unsigned num_masters     = 0; */
 	equalizer_t *eql = 0;
-	int i;
 
 	if ( version_printed++ == 0 && eql_debug > 0)
 		printk(version);

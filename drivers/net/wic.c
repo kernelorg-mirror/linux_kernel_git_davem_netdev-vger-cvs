@@ -1,4 +1,4 @@
-/* $Id: wic.c,v 1.6 1997-01-03 01:35:14 davem Exp $ */
+/* $Id: wic.c,v 1.7 1997-01-24 00:33:56 davem Exp $ */
 /* WIC: A parallel port "network" driver for Linux. */
 /* based on the plip network driver */
 /* Modified for Linux 1.3.x by Alan Cox <Alan.Cox@linux.org> */
@@ -920,7 +920,7 @@ int wic_rebuild_header(struct sk_buff *skb)
 
 	for (i=0; i < ETH_ALEN - sizeof(unsigned long); i++)
 		eth->h_dest[i] = 0xfc;
-	memcpy(&(eth->h_dest[i]), &dst, sizeof(unsigned long));
+	memcpy(&(eth->h_dest[i]), &skb->daddr, 4);
 	return 0;
 }
 

@@ -8,7 +8,7 @@
  *
  *	Based in linux/net/ipv4/ip_input.c
  *
- *	$Id: ipv6_input.c,v 1.2 1996-12-12 19:22:12 davem Exp $
+ *	$Id: ipv6_input.c,v 1.3 1997-01-24 00:38:31 davem Exp $
  *
  *	This program is free software; you can redistribute it and/or
  *      modify it under the terms of the GNU General Public License
@@ -269,6 +269,11 @@ int ipv6_rcv(struct sk_buff *skb, struct device *dev, struct packet_type *pt)
 	__u8			*nhptr;
 	int			pkt_len;
 
+	if (skb->pkt_type == PACKET_OTHERHOST) {
+		kfree_skb(skb, FREE_READ);
+		return 0;
+	}
+
 	hdr = skb->nh.ipv6h;
 	skb->h.raw = (__u8*)hdr;
 
@@ -408,6 +413,11 @@ int ipv6_rcv(struct sk_buff *skb, struct device *dev, struct packet_type *pt)
 	}
 	else
 	{
+		if (skb->pkt_type != PACKET_HOST) {
+			kfree_skb(skb, FREE_READ);
+			return 0;
+		}
+
 		if (ipv6_forwarding)
 		{
 			if (addr_type & IPV6_ADDR_LINKLOCAL)

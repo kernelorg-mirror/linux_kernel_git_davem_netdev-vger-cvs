@@ -77,7 +77,7 @@ History:
   Feb 15th, 1996
   	added shared irq support
 
-  $Header: /vger/u4/cvs/linux/drivers/net/3c523.c,v 1.1 1996/12/12 19:17:42 davem Exp $
+  $Header: /vger/u4/cvs/linux/drivers/net/3c523.c,v 1.2 1996/12/31 22:33:55 davem Exp $
 */
 
 #ifdef MODULE
@@ -1131,19 +1131,6 @@ elmc_send_packet(struct sk_buff *skb, struct device *dev)
       elmc_open(dev);
     }
     dev->trans_start = jiffies;
-    return 0;
-  }
-
-  if(skb == NULL) {
-    dev_tint(dev);
-    return 0;
-  }
-
-  if (skb->len <= 0) {
-    return 0;
-  }
-  if(skb->len > XMIT_BUFF_SIZE) {
-    printk("%s: Sorry, max. framelength is %d bytes. The length of your frame is %ld bytes.\n",dev->name,XMIT_BUFF_SIZE,skb->len);
     return 0;
   }
 

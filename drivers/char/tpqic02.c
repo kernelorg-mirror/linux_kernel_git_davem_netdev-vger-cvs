@@ -1,4 +1,4 @@
-/* $Id: tpqic02.c,v 0.7.1.5 1996/12/14 22:58:52 root Exp root $
+/* $Id: tpqic02.c,v 1.8 1997/01/03 01:35:52 davem Exp $
  *
  * Driver for tape drive support for Linux-i386
  *
@@ -133,8 +133,8 @@ static volatile struct mtget ioctl_status;	/* current generic status */
 
 static volatile struct tpstatus tperror;	/* last drive status */
 
-static char rcs_revision[] = "$Revision: 0.7.1.5 $";
-static char rcs_date[] = "$Date: 1996/12/14 22:58:52 $";
+static char rcs_revision[] = "$Revision: 1.8 $";
+static char rcs_date[] = "$Date: 1997/01/03 01:35:52 $";
 
 /* Flag bits for status and outstanding requests.
  * (Could all be put in one bit-field-struct.)
@@ -2696,7 +2696,7 @@ static int qic02_tape_ioctl(struct inode * inode, struct file * filp,
 	 */
 
 	/* copy results to user space */
-	if (copy_to_user((char *) &ioctl_status, (char *) ioarg, sizeof(ioctl_status)))
+	if (copy_to_user((char *) ioarg, (char *) &ioctl_status, sizeof(ioctl_status)))
 	{
 	    return -EFAULT;
 	}	
