@@ -171,9 +171,6 @@ void mem_init(unsigned long start_mem, unsigned long end_mem)
 
 	start_mem = PAGE_ALIGN(start_mem);
 
-	printk("mem_init: start_mem %08lx end_mem %08lx high_memory %08lx\n",
-	       start_mem, end_mem, high_memory);
-
 	for(addr = start_mem; addr < end_mem; addr += PAGE_SIZE)
 			mem_map[MAP_NR(addr)] = 0;
 
