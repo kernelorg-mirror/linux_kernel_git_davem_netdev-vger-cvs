@@ -128,7 +128,7 @@ chrp_get_cpuinfo(char *buffer)
 	len = sprintf(buffer,"machine\t\t: CHRP %s\n", model);
 
 	/* longtrail (goldengate) stuff */
-	if ( !strncmp( model, "IBM,LongTrail", 9 ) )
+	if ( !strncmp( model, "IBM,LongTrail", 13 ) )
 	{
 		/* VLSI VAS96011/12 `Golden Gate 2' */
 		/* Memory banks */
@@ -203,7 +203,7 @@ static void __init sio_fixup_irq(const char *name, u8 device, u8 level,
 	
 	root = find_path_device("/");
 	if (root &&
-	    !strcmp(get_property(root, "model", NULL), "IBM,LongTrail" ) )
+	    !strncmp(get_property(root, "model", NULL), "IBM,LongTrail", 13 ) )
 	{
 		/* select logical device */
 		sio_write(device, 0x07);
