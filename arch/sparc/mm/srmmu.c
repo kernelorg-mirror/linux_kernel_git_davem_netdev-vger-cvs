@@ -8,9 +8,59 @@
 
 #include <asm/page.h>
 #include <asm/pgtable.h>
+#include <asm/kdebug.h>
+
+extern unsigned long free_area_init(unsigned long, unsigned long);
 
 unsigned int srmmu_pmd_align(unsigned int addr) { return SRMMU_PMD_ALIGN(addr); }
 unsigned int srmmu_pgdir_align(unsigned int addr) { return SRMMU_PGDIR_ALIGN(addr); }
+
+/* Idea taken from Hamish McDonald's MC680x0 Linux code, nice job.
+ * Many of the page table/directory functions on the SRMMU use this
+ * routine.
+ *
+ * Having a complete physical ram structure walk happen for each
+ * invocation is quite costly.  However, this does do some nice
+ * sanity checking and we'll see when our maps don't match.  Eventually
+ * when I trust my code I will just do a direct mmu probe in mk_pte().
+ */
+static inline unsigned int
+srmmu_virt_to_phys(unsigned int vaddr)
+{
+	unsigned int paddr = 0;
+	unsigned int voff = (vaddr - PAGE_OFFSET);
+	int i;
+
+	for(i=0; sp_banks[i].num_bytes != 0; i++) {
+		if(voff < paddr + sp_banks[i].num_bytes) {
+			/* This matches. */
+			return sp_banks[i].base_addr + voff - paddr;
+		} else
+			paddr += sp_banks[i].num_bytes;
+	}
+	/* Shit, gotta consult the MMU, this shouldn't happen... */
+	printk("srmmu_virt_to_phys: SRMMU virt to phys translation failed, halting\n");
+	SP_ENTER_DEBUGGER;
+}		
+
+static inline unsigned long
+srmmu_phys_to_virt(unsigned long paddr)
+{
+        int i;
+        unsigned long offset = PAGE_OFFSET;
+
+        for (i=0; sp_banks[i].num_bytes != 0; i++)
+        {
+                if (paddr >= sp_banks[i].base_addr &&
+                    paddr < (sp_banks[i].base_addr
+                             + sp_banks[i].num_bytes)) {
+                        return (paddr - sp_banks[i].base_addr) + offset;
+                } else
+                        offset += sp_banks[i].num_bytes;
+        }
+	printk("srmmu_phys_to_virt: Could not make translation, halting...\n");
+	SP_ENTER_DEBUGGER;
+}
 
 unsigned long
 srmmu_vmalloc_start(void)
@@ -21,27 +71,32 @@ srmmu_vmalloc_start(void)
 unsigned long 
 srmmu_pmd_page(pmd_t pmd)
 {
-	return ((pmd_val(pmd) & (SRMMU_PTD_PTP_MASK)) >> (SRMMU_PTD_PTP_SHIFT));
+	unsigned long page;
+
+	page = (pmd_val(pmd) & (SRMMU_PTD_PTP_MASK)) << SRMMU_PTD_PTP_PADDR_SHIFT;
+	return srmmu_phys_to_virt(page);
 }
 
 unsigned long
 srmmu_pgd_page(pgd_t pgd)
 {
-	return ((pgd_val(pgd) & (SRMMU_PTD_PTP_MASK)) >> (SRMMU_PTD_PTP_SHIFT));
+	unsigned long page;
+
+	page = (pgd_val(pgd) & (SRMMU_PTD_PTP_MASK)) << SRMMU_PTD_PTP_PADDR_SHIFT;
+	return srmmu_phys_to_virt(page);
 }
 
 unsigned long 
 srmmu_pte_page(pte_t pte)
 {
-	return ((pte_val(pte) & (SRMMU_PTE_PPN_MASK)) >> (SRMMU_PTE_PPN_SHIFT));
+	unsigned long page;
+
+	page = (pte_val(pte) & (SRMMU_PTE_PPN_MASK)) << SRMMU_PTE_PPN_PADDR_SHIFT;
+	return srmmu_phys_to_virt(page);
 }
 
-/* This must update the context register for this process.  TODO */
-void
-srmmu_update_rootmmu_dir(struct task_struct *tsk, pgd_t *pgdir) { return; }
-
-int srmmu_pte_none(pte_t pte)		{ return !((pte_val(pte)&(SRMMU_PTE_ET_MASK)) == SRMMU_ET_PTE); }
-int srmmu_pte_present(pte_t pte)	{ return pte_val(pte) & _SRMMU_PAGE_VALID; }
+int srmmu_pte_none(pte_t pte)		{ return !pte_val(pte); }
+int srmmu_pte_present(pte_t pte)	{ return pte_val(pte) & SRMMU_ET_PTE; }
 int srmmu_pte_inuse(pte_t *ptep)        { return mem_map[MAP_NR(ptep)] != 1; }
 void srmmu_pte_clear(pte_t *ptep)	{ pte_val(*ptep) = 0; }
 void srmmu_pte_reuse(pte_t *ptep)
@@ -50,31 +105,29 @@ void srmmu_pte_reuse(pte_t *ptep)
     mem_map[MAP_NR(ptep)]++;
 }
 
-int srmmu_pmd_none(pmd_t pmd)		{ return !((pmd_val(pmd)&(SRMMU_PTD_ET_MASK)) == SRMMU_ET_PTD); }
+int srmmu_pmd_none(pmd_t pmd)		{ return !pmd_val(pmd); }
 int srmmu_pmd_bad(pmd_t pmd)
 {
-	return ((pmd_val(pmd) & SRMMU_PTD_ET_MASK) != SRMMU_ET_PTD) || 
-		(pmd_page(pmd) > high_memory);
+	return (pmd_val(pmd)&SRMMU_ET_PTDBAD) || srmmu_pmd_page(pmd) > high_memory;
 }
 
-int srmmu_pmd_present(pmd_t pmd)	{ return pmd_val(pmd) & _SRMMU_PMD_VALID; }
-int srmmu_pmd_inuse(pmd_t *pmdp)        { return ((pmd_val(*pmdp)&SRMMU_PTD_ET_MASK) == SRMMU_ET_PTD); }
-void srmmu_pmd_clear(pmd_t *pmdp)	{ pmd_val(*pmdp) &= SRMMU_PTD_PTP_MASK; }
+int srmmu_pmd_present(pmd_t pmd)	{ return pmd_val(pmd) & SRMMU_ET_PTD; }
+int srmmu_pmd_inuse(pmd_t *pmdp)        { return mem_map[MAP_NR(pmdp)] != 1; }
+void srmmu_pmd_clear(pmd_t *pmdp)	{ pmd_val(*pmdp) = 0; }
 void srmmu_pmd_reuse(pmd_t * pmdp)
 {
         if (!(mem_map[MAP_NR(pmdp)] & MAP_PAGE_RESERVED))
                 mem_map[MAP_NR(pmdp)]++;
 }
 
-int srmmu_pgd_none(pgd_t pgd)		{ return !((pgd_val(pgd)&(SRMMU_PTD_ET_MASK)) == SRMMU_ET_PTD); }
+int srmmu_pgd_none(pgd_t pgd)		{ return !pgd_val(pgd); }
 int srmmu_pgd_bad(pgd_t pgd)
 {
-	return ((pgd_val(pgd) & SRMMU_PTD_ET_MASK) != SRMMU_ET_PTD) || 
-		(pgd_page(pgd) > high_memory);
+	return (pgd_val(pgd)&SRMMU_ET_PTDBAD) || srmmu_pgd_page(pgd) > high_memory;
 }
-int srmmu_pgd_present(pgd_t pgd)	{ return pgd_val(pgd) & _SRMMU_PGD_VALID; }
+int srmmu_pgd_present(pgd_t pgd)	{ return pgd_val(pgd) & SRMMU_ET_PTD; }
 int srmmu_pgd_inuse(pgd_t *pgdp)        { return mem_map[MAP_NR(pgdp)] != 1; }
-void srmmu_pgd_clear(pgd_t * pgdp)	{ pgd_val(*pgdp) &= SRMMU_PTD_PTP_MASK; }
+void srmmu_pgd_clear(pgd_t * pgdp)	{ pgd_val(*pgdp) = 0; }
 void srmmu_pgd_reuse(pgd_t *pgdp)
 {
   if (!(mem_map[MAP_NR(pgdp)] & MAP_PAGE_RESERVED))
@@ -116,22 +169,32 @@ pte_t
 srmmu_mk_pte(unsigned long page, pgprot_t pgprot)
 {
 	pte_t pte;
-	pte_val(pte) = ((page<<SRMMU_PTE_PPN_SHIFT)&SRMMU_PTE_PPN_MASK) | pgprot_val(pgprot);
+
+	if(page & (~PAGE_MASK)) panic("srmmu_mk_pte() called with unaligned page");
+	page = (srmmu_virt_to_phys(page) >> SRMMU_PTE_PPN_PADDR_SHIFT);
+	pte_val(pte) = (page & SRMMU_PTE_PPN_MASK);
+	pte_val(pte) |= pgprot_val(pgprot);
 	return pte;
 }
 
 void
 srmmu_pgd_set(pgd_t * pgdp, pmd_t * pmdp)
 {
-	pgd_val(*pgdp) = (((((unsigned long) pmdp) << (SRMMU_PTD_PTP_SHIFT)) &
-			  SRMMU_PTD_PTP_MASK) & SRMMU_ET_PTD);
+	unsigned long page = (unsigned long) pmdp;
+
+	page = (srmmu_virt_to_phys(page) >> SRMMU_PTD_PTP_PADDR_SHIFT);
+
+	pgd_val(*pgdp) = ((page & SRMMU_PTD_PTP_MASK) | SRMMU_ET_PTD);
 }
 
 void
 srmmu_pmd_set(pmd_t * pmdp, pte_t * ptep)
 {
-	pmd_val(*pmdp) = (((((unsigned long) ptep) << (SRMMU_PTD_PTP_SHIFT)) &
-			  SRMMU_PTD_PTP_MASK) & SRMMU_ET_PTD);
+	unsigned long page = (unsigned long) ptep;
+
+	page = (srmmu_virt_to_phys(page) >> SRMMU_PTD_PTP_PADDR_SHIFT);
+
+	pmd_val(*pmdp) = ((page & SRMMU_PTD_PTP_MASK) | SRMMU_ET_PTD);
 }
 
 pte_t
@@ -141,26 +204,46 @@ srmmu_pte_modify(pte_t pte, pgprot_t newprot)
 	return pte;
 }
 
-/* to find an entry in a page-table-directory */
+/* to find an entry in a top-level page table... */
 pgd_t *
 srmmu_pgd_offset(struct task_struct * tsk, unsigned long address)
 {
-	return (pgd_t *) (tsk)->tss.pgd_ptr + (address >> SRMMU_PGDIR_SHIFT);
+	return ((pgd_t *) tsk->tss.pgd_ptr) +
+		((address >> SRMMU_PGDIR_SHIFT) & (SRMMU_PTRS_PER_PGD - 1));
 }
 
 /* Find an entry in the second-level page table.. */
 pmd_t *
 srmmu_pmd_offset(pgd_t * dir, unsigned long address)
 {
-	return (pmd_t *) (((unsigned long) dir) + (address >> SRMMU_PMD_SHIFT));
+	return ((pmd_t *) pgd_page(*dir)) +
+		((address >> SRMMU_PMD_SHIFT) & (SRMMU_PTRS_PER_PMD - 1));
 }
 
 /* Find an entry in the third-level page table.. */ 
 pte_t *
 srmmu_pte_offset(pmd_t * dir, unsigned long address)
 {
-	return (pte_t *) pmd_page(*dir) +
+	return ((pte_t *) pmd_page(*dir)) +
 		((address >> PAGE_SHIFT) & (SRMMU_PTRS_PER_PTE - 1));
+}
+
+/* This must update the context register for this process. */
+void
+srmmu_update_rootmmu_dir(struct task_struct *tsk, pgd_t *pgdir) 
+{
+	/* See if this process has a context entry already */
+	if(tsk->tss.context != -1) {
+		pgd_t *ctable_ptr = 0;
+		ctable_ptr = (pgd_t *) srmmu_phys_to_virt(srmmu_get_ctable_ptr());
+		ctable_ptr += tsk->tss.context;
+		srmmu_pgd_set(ctable_ptr, (pmd_t *) pgdir);
+		/* Should flush caches here... */
+	}
+
+	tsk->tss.pgd_ptr = (unsigned long) pgdir;
+
+	return;
 }
 
 /*
@@ -189,14 +272,14 @@ srmmu_pte_alloc_kernel(pmd_t *pmd, unsigned long address)
 				mem_map[MAP_NR(page)] = MAP_PAGE_RESERVED;
 				return page + address;
 			}
-			srmmu_pmd_set(pmd, (pte_t *) SRMMU_ET_INVALID);
+			srmmu_pmd_set(pmd, (pte_t *) SRMMU_ET_PTDBAD);
 			return NULL;
 		}
 		free_page((unsigned long) page);
 	}
 	if (srmmu_pmd_bad(*pmd)) {
 		printk("Bad pmd in pte_alloc_kernel: %08lx\n", pmd_val(*pmd));
-		srmmu_pmd_set(pmd, (pte_t *) SRMMU_ET_INVALID);
+		srmmu_pmd_set(pmd, (pte_t *) SRMMU_ET_PTDBAD);
 		return NULL;
 	}
 	return (pte_t *) srmmu_pmd_page(*pmd) + address;
@@ -224,14 +307,14 @@ srmmu_pmd_alloc_kernel(pgd_t *pgd, unsigned long address)
 				mem_map[MAP_NR(page)] = MAP_PAGE_RESERVED;
 				return page + address;
 			}
-			srmmu_pgd_set(pgd, (pmd_t *) SRMMU_ET_INVALID);
+			srmmu_pgd_set(pgd, (pmd_t *) SRMMU_ET_PTDBAD);
 			return NULL;
 		}
 		free_page((unsigned long) page);
 	}
 	if (srmmu_pgd_bad(*pgd)) {
 		printk("Bad pgd in pmd_alloc_kernel: %08lx\n", pgd_val(*pgd));
-		srmmu_pgd_set(pgd, (pmd_t *) SRMMU_ET_INVALID);
+		srmmu_pgd_set(pgd, (pmd_t *) SRMMU_ET_PTDBAD);
 		return NULL;
 	}
 	return (pmd_t *) srmmu_pgd_page(*pgd) + address;
@@ -249,25 +332,25 @@ srmmu_pte_alloc(pmd_t * pmd, unsigned long address)
 	pte_t *page;
 
 	address = (address >> PAGE_SHIFT) & (SRMMU_PTRS_PER_PTE - 1);
-	if (pmd_none(*pmd)) {
+	if (srmmu_pmd_none(*pmd)) {
 		page = (pte_t *) get_free_page(GFP_KERNEL);
-		if (pmd_none(*pmd)) {
+		if (srmmu_pmd_none(*pmd)) {
 			if (page) {
 				srmmu_pmd_set(pmd, page);
 				mem_map[MAP_NR(page)] = MAP_PAGE_RESERVED;
 				return page + address;
 			}
-			srmmu_pmd_set(pmd, (pte_t *) SRMMU_ET_INVALID);
+			srmmu_pmd_set(pmd, (pte_t *) SRMMU_ET_PTDBAD);
 			return NULL;
 		}
 		free_page((unsigned long) page);
 	}
-	if (pmd_bad(*pmd)) {
+	if (srmmu_pmd_bad(*pmd)) {
 		printk("Bad pmd in pte_alloc_kernel: %08lx\n", pmd_val(*pmd));
-		srmmu_pmd_set(pmd, (pte_t *) SRMMU_ET_INVALID);
+		srmmu_pmd_set(pmd, (pte_t *) SRMMU_ET_PTDBAD);
 		return NULL;
 	}
-	return (pte_t *) pmd_page(*pmd) + address;
+	return (pte_t *) srmmu_pmd_page(*pmd) + address;
 }
 
 /*
@@ -286,22 +369,22 @@ srmmu_pmd_alloc(pgd_t * pgd, unsigned long address)
 	pmd_t *page;
 
 	address = (address >> SRMMU_PMD_SHIFT) & (SRMMU_PTRS_PER_PMD - 1);
-	if (pgd_none(*pgd)) {
+	if (srmmu_pgd_none(*pgd)) {
 		page = (pmd_t *) get_free_page(GFP_KERNEL);
 		if (srmmu_pgd_none(*pgd)) {
 			if (page) {
-				srmmu_pgd_set(pgd, (pmd_t *) page);
+				srmmu_pgd_set(pgd, page);
 				mem_map[MAP_NR(page)] = MAP_PAGE_RESERVED;
 				return page + address;
 			}
-			srmmu_pgd_set(pgd, (pmd_t *) SRMMU_ET_INVALID);
+			srmmu_pgd_set(pgd, (pmd_t *) SRMMU_ET_PTDBAD);
 			return NULL;
 		}
 		free_page((unsigned long) page);
 	}
 	if (srmmu_pgd_bad(*pgd)) {
 		printk("Bad pgd in pmd_alloc_kernel: %08lx\n", pgd_val(*pgd));
-		srmmu_pgd_set(pgd, (pmd_t *) SRMMU_ET_INVALID);
+		srmmu_pgd_set(pgd, (pmd_t *) SRMMU_ET_PTDBAD);
 		return NULL;
 	}
 	return (pmd_t *) srmmu_pgd_page(*pgd) + address;
@@ -313,11 +396,8 @@ srmmu_pgd_free(pgd_t *pgd)
 	free_page((unsigned long) pgd);
 }
 
-/* A page directory on the srmmu needs 16k, thus we request an order of
- * two.
- *
- * I need 16k for a srmmu page table, so I use kmalloc since kmalloc_init()
- * is called before pgd_alloc ever is (I think).
+/* A page directory on the srmmu needs 1k, but for now to simplify the
+ * alignment constraints and allocation we just grab a whole page.
  */
 
 pgd_t *
@@ -342,6 +422,7 @@ srmmu_switch_to_context(int context)
 	return;
 }
 
+#if 0  /* Duh, already in pgtsrmmu.h */
 /* XXX Needs to be written. */
 int 
 srmmu_get_context(void)
@@ -354,8 +435,14 @@ srmmu_get_context(void)
 
 	return ctx;
 }
+#endif
 
-/* Low level IO area allocation on the SRMMU. */
+/* Low level IO area allocation on the SRMMU.
+ *
+ * I think we can get away with just using a regular page translation,
+ * just making sure the cacheable bit is on.  I would like to avoid
+ * having to mess with the IOMMU if at all possible at first.
+ */
 void srmmu_mapioaddr(unsigned long physaddr, unsigned long virt_addr)
 {
   unsigned long page_entry;
@@ -369,8 +456,9 @@ void srmmu_mapioaddr(unsigned long physaddr, unsigned long virt_addr)
 }
 
 /* Allocate a block of RAM which is aligned to its size.
+ * This procedure can be used until the call to mem_init().
  */
-void *
+static void *
 srmmu_init_alloc(unsigned long *kbrk, unsigned size)
 {
 	register unsigned mask = size - 1;
@@ -421,52 +509,53 @@ int trace)                             /* TODO chop this out when stable */
 }
 
 /* Perform a mapping for the initial debugging of the kernel.
- * I beleive it is needed to register the allocated pages
- * somewhere in the MM. Can I call srmmu_pmd_alloc() at boot?
- * Also note that I map in shadow tables which will be hanged
- * at CTPR later.      --P3
+ * Note that we map in shadow tables which will be hanged
+ * at CTPR later.
  */
 
 #define KVIRT2PHY(a)  ((a)-KERNBASE)
 #define KPHY2VIRT(a)  ((a)+KERNBASE)
 
-unsigned long
+static unsigned long
 srmmu_init_alloc_pte(pte_t *root, unsigned long start_mem,
 	int ctx, unsigned virt,        /* Where to map               */
 	pte_t pe)                      /* What to map                */
 {
-	register pte_t *g;
+	register pgd_t *g1;
+	register pmd_t *g2;
+	register pte_t *g3;
 	register unsigned x;
 
 	if((pte_val(root[ctx]) & SRMMU_PTE_ET_MASK) == SRMMU_ET_INVALID) {
-		register pte_t *t1;
-		t1 = srmmu_init_alloc(&start_mem, 1024*sizeof(pte_t));
+		register pgd_t *t1;
+		t1 = srmmu_init_alloc(&start_mem, 1024*sizeof(pgd_t));
 		pte_val(root[ctx]) = (KVIRT2PHY((unsigned)t1) >> 4) | SRMMU_ET_PTD;
 	}
 
-	g = (pte_t *) KPHY2VIRT((pte_val(root[ctx]) & SRMMU_PTD_PTP_MASK) << 4);
+	g1 = (pgd_t *) KPHY2VIRT((pte_val(root[ctx]) & SRMMU_PTD_PTP_MASK) << 4);
 	x = (virt & SRMMU_IDX1_MASK) >> SRMMU_IDX1_SHIFT;
-	if((pte_val(g[x]) & SRMMU_PTE_ET_MASK) == SRMMU_ET_INVALID) {
-		register pte_t *t2;
-		t2 = srmmu_init_alloc(&start_mem, 256*sizeof(pte_t));
-		pte_val(g[x]) = (KVIRT2PHY((unsigned)t2) >> 4) | SRMMU_ET_PTD;
+	if((pgd_val(g1[x]) & SRMMU_PTE_ET_MASK) == SRMMU_ET_INVALID) {
+		register pmd_t *t2;
+		t2 = srmmu_init_alloc(&start_mem, 256*sizeof(pmd_t));
+		pgd_val(g1[x]) = (KVIRT2PHY((unsigned)t2) >> 4) | SRMMU_ET_PTD;
 	}
 
-	g = (pte_t *) KPHY2VIRT((pte_val(g[x]) & SRMMU_PTD_PTP_MASK) << 4);
+	g2 = (pmd_t *) KPHY2VIRT((pgd_val(g1[x]) & SRMMU_PTD_PTP_MASK) << 4);
 	x = (virt & SRMMU_IDX2_MASK) >> SRMMU_IDX2_SHIFT;
-	if((pte_val(g[x]) & SRMMU_PTE_ET_MASK) == SRMMU_ET_INVALID) {
+	if((pmd_val(g2[x]) & SRMMU_PTE_ET_MASK) == SRMMU_ET_INVALID) {
 		register pte_t *t3;
 		t3 = srmmu_init_alloc(&start_mem, 256*sizeof(pte_t));
-		pte_val(g[x]) = (KVIRT2PHY((unsigned)t3) >> 4) | SRMMU_ET_PTD;
+		pmd_val(g2[x]) = (KVIRT2PHY((unsigned)t3) >> 4) | SRMMU_ET_PTD;
 	}
 
-	g = (pte_t *) KPHY2VIRT((pte_val(g[x]) & SRMMU_PTD_PTP_MASK) << 4);
+	g3 = (pte_t *) KPHY2VIRT((pmd_val(g2[x]) & SRMMU_PTD_PTP_MASK) << 4);
 	x = (virt & SRMMU_IDX3_MASK) >> SRMMU_IDX3_SHIFT;
-	if((pte_val(g[x]) & SRMMU_PTE_ET_MASK) != SRMMU_ET_INVALID) {
-		printk("panic: srmmu_init_alloc_pte botch1\n");
+	if((pte_val(g3[x]) & SRMMU_PTE_ET_MASK) != SRMMU_ET_INVALID) {
+		printk("panic: srmmu_init_alloc_pte botch 1\n");
 		prom_halt();
 	}
-	pte_val(g[x]) = (pte_val(pe) & SRMMU_PTE_PPN_MASK) | SRMMU_ACC_S_RDWREXEC | SRMMU_ET_PTE;
+	pte_val(g3[x]) = (pte_val(pe) & (SRMMU_PTE_PPN_MASK|SRMMU_PTE_C_MASK))
+		| SRMMU_ACC_S_RDWREXEC | SRMMU_ET_PTE;
 
 	return start_mem;
 }
@@ -478,14 +567,13 @@ srmmu_init_alloc_pte(pte_t *root, unsigned long start_mem,
  * to physical for bypass loads. We only hope that PROM places its
  * data in lower 4GB.
  */
-unsigned long
+static unsigned long
 srmmu_map_the_prom(unsigned long start_mem, pte_t *root)
 {
-	register unsigned pt;
+	register unsigned pt;   /* (char *) in fact */
 	unsigned ctx = srmmu_get_context();
 	unsigned ctpr = srmmu_get_ctable_ptr();
 
-#if 1
 	for(pt = LINUX_OPPROM_BEGVM; pt < LINUX_OPPROM_ENDVM; pt += PAGE_SIZE) {
 		pte_t pe;
 		pe = srmmu_init_twalk(ctpr << 4, ctx, pt, 0);
@@ -493,12 +581,30 @@ srmmu_map_the_prom(unsigned long start_mem, pte_t *root)
 			start_mem = srmmu_init_alloc_pte(root, start_mem, ctx, pt, pe);
 		}
 	}
-#else
-	pte_t pe = srmmu_init_twalk(ctpr << 4, ctx, LINUX_OPPROM_BEGVM, 1);
-	start_mem = srmmu_init_alloc_pte(root, start_mem, ctx, LINUX_OPPROM_BEGVM, pe);
-	srmmu_init_twalk(KVIRT2PHY((unsigned)root), ctx, LINUX_OPPROM_BEGVM, 1);
-	prom_halt();
-#endif
+
+	return start_mem;
+}
+
+/* Create the 1-to-1 mapping for the kernel itself.
+ *
+ * We create this mapping in the current context which will be
+ * duplicated on fork().
+ *
+ * We reserve also 512K linear mapping after the our tail for
+ * initialisation.
+ */
+static unsigned long
+srmmu_map_the_kernel(unsigned long start_mem, pte_t *root)
+{
+	unsigned ctx = srmmu_get_context();
+	register unsigned pt;    /* Virtual. */
+
+	for(pt = KERNBASE; pt < start_mem + (512*1024); pt += PAGE_SIZE) {
+		pte_t pe;
+		pte_val(pe) = (KVIRT2PHY(pt) >> 4) | (1<<SRMMU_PTE_C_SHIFT)
+			| SRMMU_ACC_S_RDWREXEC | SRMMU_ET_PTE;
+		start_mem = srmmu_init_alloc_pte(root, start_mem, ctx, pt, pe);
+	}
 
 	return start_mem;
 }
@@ -512,16 +618,31 @@ srmmu_paging_init(unsigned long start_mem, unsigned long end_mem)
 
 	root = srmmu_init_alloc(&start_mem, num_contexts*sizeof(pte_t));
 
-	/****/
-	/* memset(swapper_pg_dir, 0, PAGE_SIZE); */
-	/* memset(pg0, 0, PAGE_SIZE);            */
-	/* start_mem = PAGE_ALIGN(start_mem);    */
-	/* start_mem = free_area_init(start_mem, end_mem); */
+	start_mem = PAGE_ALIGN(start_mem);
+	start_mem = free_area_init(start_mem, end_mem);
 
 	start_mem = srmmu_map_the_prom(start_mem, root);
+	start_mem = srmmu_map_the_kernel(start_mem, root);
 
-	printk("Don't know where to go further yet, halting\n");
-	prom_halt();
+#if 0
+	srmmu_init_twalk(KVIRT2PHY((unsigned)root), 0, KERNBASE, 1);
+	srmmu_init_twalk(KVIRT2PHY((unsigned)root), 0, KERNBASE+PAGE_SIZE, 1);
+	srmmu_init_twalk(KVIRT2PHY((unsigned)root), 0, start_mem, 1);
+	srmmu_init_twalk(KVIRT2PHY((unsigned)root), 0, LINUX_OPPROM_BEGVM, 1);
+#endif
+
+	/* I beleive I do not need to flush VAC here since my stores  */
+        /* probably already riched the physical RAM.             --P3 */
+
+	/* Take the MMU over from the PROM */
+        {
+
+		srmmu_set_ctable_ptr( KVIRT2PHY((unsigned)root) >> 4 );
+
+		__asm__ __volatile__("sta %%g0, [%0] %1\n\t": :
+			   "r" (0x400),        /* Flush entire TLB!! */
+			   "i" (ASI_M_FLUSH_PROBE));
+	}
 
 	return start_mem;
 }
