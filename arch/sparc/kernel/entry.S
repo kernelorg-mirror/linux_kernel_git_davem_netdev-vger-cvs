@@ -327,16 +327,114 @@ CONCAT1(label, 3):
 C_LABEL(floppy_hardint):
 	/* Can only use regs %l3->%l7:
 	 * %l3 -- base address of fdc registers
-	 * %l4 --
-	 * %l5 --
-	 * %l6 --
-	 * %l7 --
+	 * %l4 -- doing_pdma upon entry, AUXIO reg vaddr after
+	 * %l5 -- pdma_vaddr
+	 * %l6 -- pdma_size
+	 * %l7 -- floppy_softint
 	 */
-	sethi	%hi(C_LABEL(fdcreg_vaddr)), %l3
-	or	%l3, %lo(C_LABEL(fdcreg_vaddr)), %l3
 
-	jmp	%l1
-	rett	%l2
+	sethi	%hi(C_LABEL(doing_pdma)), %l4
+	ld	[%l4 + %lo(C_LABEL(doing_pdma))], %l4
+	cmp	%l4, 0
+	be	floppy_dosoftint
+	sethi	%hi(C_LABEL(floppy_softint)), %l7
+
+	/* Load fdc register base */
+	or	%l4, 0x0, %l7
+	sethi	%hi(C_LABEL(fdcreg_vaddr)), %l3
+	ld	[%l3 + %lo(C_LABEL(fdcreg_vaddr))], %l3
+
+	/* Setup register addresses */
+	sethi	%hi(C_LABEL(pdma_vaddr)), %l5	! transfer buffer
+	sethi	%hi(C_LABEL(pdma_size)), %l6	! bytes to go
+
+	ld	[%l6 + %lo(C_LABEL(pdma_size))], %l6
+	ld	[%l5 + %lo(C_LABEL(pdma_vaddr))], %l4
+next_byte:
+	ldub	[%l3], %l7
+	andcc	%l7, 0x80, %g0		! fifo still has space...
+	bz	floppy_tdone		! nope
+	andcc	%l7, 0x20, %g0		! in non-dma mode still?
+	bz,a	floppy_tdone		! nope, overrun
+	sethi	%hi(AUXIO_VADDR), %l4
+	andcc	%l7, 0x40, %g0
+	bz	floppy_write
+	nop
+floppy_read:	
+	/* Ok, actually read this byte */
+	ldub	[%l3 + 0x1], %l7
+	stb	%l7, [%l4]
+	subcc	%l6, 0x1, %l6
+	bne	next_byte
+	add	%l4, 0x1, %l4
+	b	floppy_tdone
+	sethi	%hi(AUXIO_VADDR), %l4
+
+floppy_write:
+	/* Chuck writes for now... they shouldn't happen */
+	st	%g0, [%g0]	! barf
+
+	/* Ok, actually write this byte */
+	ldub	[%l4], %l7
+	stb	%l7, [%l3 + 0x1]
+	subcc	%l6, 0x1, %l6
+	bne	next_byte
+	add	%l4, 0x1, %l4
+
+	sethi	%hi(AUXIO_VADDR), %l4
+	/* fall through... */
+floppy_tdone:
+	/* Flip terminal count pin */
+	ldub	[%l4 + %lo(AUXIO_VADDR) + 0x3], %l5
+	or	%l5, 0xf4, %l5
+	stb	%l5, [%l4 + %lo(AUXIO_VADDR) + 0x3]
+
+	/* Kill some time so the bits set */
+	WRITE_PAUSE
+	WRITE_PAUSE
+
+	ldub	[%l4 + %lo(AUXIO_VADDR) + 0x3], %l5
+	andn	%l5, 0x04, %l5
+	or	%l5, 0xf0, %l5
+	stb	%l5, [%l4 + %lo(AUXIO_VADDR) + 0x3]
+
+	/* Prevent recursion */
+	sethi	%hi(C_LABEL(doing_pdma)), %l4
+	st	%g0, [%l4 + %lo(C_LABEL(doing_pdma))]
+
+floppy_dosoftint:
+	ENTER_IRQ(floppy_hardint)
+
+	/* Build stack frame for calling C-code */
+	std	%g2, [%sp + STACKFRAME_SZ + PT_G2]
+	or	%g0, %g1, %l7
+	rd	%y, %l6
+	std	%g4, [%sp + STACKFRAME_SZ + PT_G4]
+	std	%g6, [%sp + STACKFRAME_SZ + PT_G6]
+	std	%l0, [%sp + STACKFRAME_SZ + PT_PSR]
+	std	%l2, [%sp + STACKFRAME_SZ + PT_NPC]
+	
+	/* Set a reasonable PIL, mask out everything below
+	 * and including lvl 11
+	 */
+	andn	%l0, PSR_PIL, %l4
+	or	%l4, 0xb00, %l4
+	wr	%l4, 0x0, %psr
+	wr	%l4, PSR_ET, %psr
+	WRITE_PAUSE
+
+	or	%g0, 11, %o0
+	call	C_LABEL(floppy_interrupt)
+	or	%g0, 0x0, %o1	
+
+	or	%g0, %l7, %g1
+	wr	%l6, 0x0, %y
+	ldd	[%sp + STACKFRAME_SZ + PT_G2], %g2
+	ldd	[%sp + STACKFRAME_SZ + PT_G4], %g4
+	ldd	[%sp + STACKFRAME_SZ + PT_G6], %g6
+	b	ret_trap_entry
+	wr	%l0, 0x0, %psr
+	
 
 	/* Bad trap handler */
 	.globl bad_trap_handler
@@ -384,7 +482,8 @@ sparc_timer:
 	nop
 
 	sethi	%hi(C_LABEL(intr_count)), %l4
-1:	ld	[%l4 + %lo(C_LABEL(intr_count))], %l5
+1:
+	ld	[%l4 + %lo(C_LABEL(intr_count))], %l5
 	subcc	%l5, 0x1, %l5
 	bne,a	2f	/* IRQ within IRQ, get out of here... */
 	st	%l5, [%l4 + %lo(C_LABEL(intr_count))]
@@ -449,7 +548,8 @@ real_irq_entry:
 	nop
 
 	sethi	%hi(C_LABEL(intr_count)), %l4
-1:	ld	[%l4 + %lo(C_LABEL(intr_count))], %l5
+1:
+	ld	[%l4 + %lo(C_LABEL(intr_count))], %l5
 	subcc	%l5, 0x1, %l5
 	bne,a	2f	/* IRQ within IRQ, get out of here... */
 	st	%l5, [%l4 + %lo(C_LABEL(intr_count))]
@@ -476,6 +576,69 @@ real_irq_entry:
 	b	ret_trap_entry
 	wr	%l0, 0x0, %psr
 
+/* Soft IRQ's are handled just like hard IRQ's except that we
+ * need to clear the IRQ line ourselves (in the interrupt reg)
+ * and we don't take care of bottom-half handlers here.  We'll
+ * just deal with it at the next clock tick, and since software
+ * IRQ's relatively don't happen that often....
+ * XXX BIG XXX Turn the software IRQ bit we need to clear into
+ * XXX BIG XXX an element reference in an array that we can set
+ * XXX BIG XXX a boot time based upon arch type
+ * XXX BIG XXX OR... rewrite the appropriate IRQ trap table
+ * XXX BIG XXX entries once the arch is detected (sun4/4c or sun4m)
+ */
+
+	.align 4
+	.globl soft_irq_entry
+soft_irq_entry:
+	ENTER_IRQ(soft_irq_entry)
+
+	/* We have tucked the bit to clear in the int reg into
+	 * %l4, take care of it now before we do anything else.
+	 */
+	sethi	%hi(INTREG_VADDR), %l5
+	ldsb	[%l5 + %lo(INTREG_VADDR)], %l6
+	andn	%l6, %l4, %l6
+	stb	%l6, [%l5 + %lo(INTREG_VADDR)]
+
+	/* start atomic operation with respect to software interrupts */
+	sethi	%hi(C_LABEL(intr_count)), %l4
+	ld	[%l4 + %lo(C_LABEL(intr_count))], %l5
+	add	%l5, 0x1, %l5
+	st	%l5, [%l4 + %lo(C_LABEL(intr_count))]
+
+	std	%g2, [%sp + STACKFRAME_SZ + PT_G2]
+	or	%g0, %g1, %l7
+	rd	%y, %l6
+	std	%g4, [%sp + STACKFRAME_SZ + PT_G4]
+	andn	%l0, PSR_PIL, %l4
+	sll	%l3, 0x8, %l5
+	std	%g6, [%sp + STACKFRAME_SZ + PT_G6]
+	or	%l5, %l4, %l4
+
+	wr	%l4, 0x0, %psr
+	wr	%l4, PSR_ET, %psr
+
+	std	%l0, [%sp + STACKFRAME_SZ + PT_PSR]
+	std	%l2, [%sp + STACKFRAME_SZ + PT_NPC]
+	
+	or	%g0, %l3, %o0	
+	add	%sp, STACKFRAME_SZ, %o1
+	call	C_LABEL(handler_irq)
+	nop
+
+	sethi	%hi(C_LABEL(intr_count)), %l4
+	ld	[%l4 + %lo(C_LABEL(intr_count))], %l5
+	subcc	%l5, 0x1, %l5
+	st	%l5, [%l4 + %lo(C_LABEL(intr_count))]
+
+	or	%g0, %l7, %g1
+	wr	%l6, 0x0, %y
+	ldd	[%sp + STACKFRAME_SZ + PT_G2], %g2
+	ldd	[%sp + STACKFRAME_SZ + PT_G4], %g4
+	ldd	[%sp + STACKFRAME_SZ + PT_G6], %g6
+	b	ret_trap_entry
+	wr	%l0, 0x0, %psr
 
 /* This routine is optimized for kernel window fills. User fills take about two
  * or three extra jumps on the average. We'll see how this works out.
@@ -914,32 +1077,6 @@ do_reg_access:
 	b	ret_trap_entry
 	wr	%l4, 0, %y
 
-	/* This routine handles Instruction Access Errors.
-	 */
-	.align 4
-	.globl do_iacc_error
-do_iacc_error:
-	ENTER_TRAP(do_iacc_error)
-	st	%g1, [%sp + STACKFRAME_SZ + PT_G1]
-	rd	%y, %l4
-	std	%g2, [%sp + STACKFRAME_SZ + PT_G2]
-	std	%g4, [%sp + STACKFRAME_SZ + PT_G4]
-	std	%g6, [%sp + STACKFRAME_SZ + PT_G6]
-	wr	%l0, PSR_ET, %psr		! re-enable traps
-	add	%sp, STACKFRAME_SZ, %o0
-	mov	%l1, %o1
-	mov	%l2, %o2
-	call	C_LABEL(handle_iacc_error)
-	mov	%l0, %o3
-
-	ld	[%sp + STACKFRAME_SZ + PT_G1], %g1
-	wr	%l0, 0x0, %psr
-	ldd	[%sp + STACKFRAME_SZ + PT_G2], %g2
-	ldd	[%sp + STACKFRAME_SZ + PT_G4], %g4
-	ldd	[%sp + STACKFRAME_SZ + PT_G6], %g6
-	b	ret_trap_entry
-	wr	%l4, 0, %y
-
 	/* This routine handles Co-Processor Disabled Exceptions.
 	 */
 	.align 4
@@ -1018,32 +1155,6 @@ do_cp_exception:
 	b	ret_trap_entry
 	wr	%l4, 0, %y
 
-	/* This routine handles Data Access Errors.
-	 */
-	.align 4
-	.globl do_dacc_error
-do_dacc_error:
-	ENTER_TRAP(do_dacc_error)
-	st	%g1, [%sp + STACKFRAME_SZ + PT_G1]
-	rd	%y, %l4
-	std	%g2, [%sp + STACKFRAME_SZ + PT_G2]
-	std	%g4, [%sp + STACKFRAME_SZ + PT_G4]
-	std	%g6, [%sp + STACKFRAME_SZ + PT_G6]
-	wr	%l0, PSR_ET, %psr		! re-enable traps
-	add	%sp, STACKFRAME_SZ, %o0
-	mov	%l1, %o1
-	mov	%l2, %o2
-	call	C_LABEL(handle_dacc_error)
-	mov	%l0, %o3
-
-	ld	[%sp + STACKFRAME_SZ + PT_G1], %g1
-	wr	%l0, 0x0, %psr
-	ldd	[%sp + STACKFRAME_SZ + PT_G2], %g2
-	ldd	[%sp + STACKFRAME_SZ + PT_G4], %g4
-	ldd	[%sp + STACKFRAME_SZ + PT_G6], %g6
-	b	ret_trap_entry
-	wr	%l4, 0, %y
-
 	/* This routine handles Hardware Divide By Zero Exceptions.
 	 */
 	.align 4
@@ -1060,84 +1171,6 @@ do_hw_divzero:
 	mov	%l1, %o1
 	mov	%l2, %o2
 	call	C_LABEL(handle_hw_divzero)
-	mov	%l0, %o3
-
-	ld	[%sp + STACKFRAME_SZ + PT_G1], %g1
-	wr	%l0, 0x0, %psr
-	ldd	[%sp + STACKFRAME_SZ + PT_G2], %g2
-	ldd	[%sp + STACKFRAME_SZ + PT_G4], %g4
-	ldd	[%sp + STACKFRAME_SZ + PT_G6], %g6
-	b	ret_trap_entry
-	wr	%l4, 0, %y
-
-	/* This routine handles Data Store Errors.
-	 */
-	.align 4
-	.globl do_dstore_err
-do_dstore_err:
-	ENTER_TRAP(do_dstore_err)
-	st	%g1, [%sp + STACKFRAME_SZ + PT_G1]
-	rd	%y, %l4
-	std	%g2, [%sp + STACKFRAME_SZ + PT_G2]
-	std	%g4, [%sp + STACKFRAME_SZ + PT_G4]
-	std	%g6, [%sp + STACKFRAME_SZ + PT_G6]
-	wr	%l0, PSR_ET, %psr		! re-enable traps
-	add	%sp, STACKFRAME_SZ, %o0
-	mov	%l1, %o1
-	mov	%l2, %o2
-	call	C_LABEL(handle_dstore_error)
-	mov	%l0, %o3
-
-	ld	[%sp + STACKFRAME_SZ + PT_G1], %g1
-	wr	%l0, 0x0, %psr
-	ldd	[%sp + STACKFRAME_SZ + PT_G2], %g2
-	ldd	[%sp + STACKFRAME_SZ + PT_G4], %g4
-	ldd	[%sp + STACKFRAME_SZ + PT_G6], %g6
-	b	ret_trap_entry
-	wr	%l4, 0, %y
-
-	/* This routine handles Data Access MMU-Miss Exceptions.
-	 */
-	.align 4
-	.globl do_dacc_mmu_miss
-do_dacc_mmu_miss:
-	ENTER_TRAP(do_dacc_mmu_miss)
-	st	%g1, [%sp + STACKFRAME_SZ + PT_G1]
-	rd	%y, %l4
-	std	%g2, [%sp + STACKFRAME_SZ + PT_G2]
-	std	%g4, [%sp + STACKFRAME_SZ + PT_G4]
-	std	%g6, [%sp + STACKFRAME_SZ + PT_G6]
-	wr	%l0, PSR_ET, %psr		! re-enable traps
-	add	%sp, STACKFRAME_SZ, %o0
-	mov	%l1, %o1
-	mov	%l2, %o2
-	call	C_LABEL(handle_dacc_mmu_miss)
-	mov	%l0, %o3
-
-	ld	[%sp + STACKFRAME_SZ + PT_G1], %g1
-	wr	%l0, 0x0, %psr
-	ldd	[%sp + STACKFRAME_SZ + PT_G2], %g2
-	ldd	[%sp + STACKFRAME_SZ + PT_G4], %g4
-	ldd	[%sp + STACKFRAME_SZ + PT_G6], %g6
-	b	ret_trap_entry
-	wr	%l4, 0, %y
-
-	/* This routine handles Instruction Access MMU-Miss Exceptions.
-	 */
-	.align 4
-	.globl do_iacc_mmu_miss
-do_iacc_mmu_miss:
-	ENTER_TRAP(do_iacc_mmu_miss)
-	st	%g1, [%sp + STACKFRAME_SZ + PT_G1]
-	rd	%y, %l4
-	std	%g2, [%sp + STACKFRAME_SZ + PT_G2]
-	std	%g4, [%sp + STACKFRAME_SZ + PT_G4]
-	std	%g6, [%sp + STACKFRAME_SZ + PT_G6]
-	wr	%l0, PSR_ET, %psr		! re-enable traps
-	add	%sp, STACKFRAME_SZ, %o0
-	mov	%l1, %o1
-	mov	%l2, %o2
-	call	C_LABEL(handle_iacc_mmu_miss)
 	mov	%l0, %o3
 
 	ld	[%sp + STACKFRAME_SZ + PT_G1], %g1
