@@ -1,4 +1,4 @@
-/* $Id: zs.c,v 1.4 1997-09-07 15:40:39 ecd Exp $
+/* $Id: zs.c,v 1.5 1997-09-10 07:53:14 ecd Exp $
  * zs.c: Zilog serial port driver for the Sparc.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -1878,7 +1878,7 @@ int zs_open(struct tty_struct *tty, struct file * filp)
 
 static void show_serial_version(void)
 {
-	char *revision = "$Revision: 1.4 $";
+	char *revision = "$Revision: 1.5 $";
 	char *version, *p;
 
 	version = strchr(revision, ' ');
@@ -2096,171 +2096,61 @@ static struct sun_zslayout *get_zs(int chip)
 static inline void
 init_zscons_termios(struct termios *termios)
 {
-	char mode[16], buf[16];
-	char *mode_prop = "ttyX-mode";
-	char *cd_prop = "ttyX-ignore-cd";
-	char *dtr_prop = "ttyX-rts-dtr-off";
-	char *s;
-	int baud, bits, cflag;
-	char parity;
-	int topnd, nd;
-	int channel, stop;
-	int carrier = 0;
-	int rtsdtr = 1;
 	extern int serial_console;
+	int channel;
+	int i, baud;
 
 	if (!serial_console)
 		return;
 
-	if (serial_console == 1) {
-		mode_prop[3] = 'a';
-		cd_prop[3] = 'a';
-		dtr_prop[3] = 'a';
-	} else {
-		mode_prop[3] = 'b';
-		cd_prop[3] = 'b';
-		dtr_prop[3] = 'b';
-	}
-
-	topnd = prom_getchild(prom_root_node);
-	nd = prom_searchsiblings(topnd, "options");
-	if (!nd) {
-		strcpy(mode, "9600,8,n,1,-");
-		goto no_options;
-	}
-
-	if (!prom_node_has_property(nd, mode_prop)) {
-		strcpy(mode, "9600,8,n,1,-");
-		goto no_options;
-	}
-
-	memset(mode, 0, sizeof(mode));
-	prom_getstring(nd, mode_prop, mode, sizeof(mode));
-
-	if (prom_node_has_property(nd, cd_prop)) {
-		memset(buf, 0, sizeof(buf));
-		prom_getstring(nd, cd_prop, buf, sizeof(buf));
-		if (!strcmp(buf, "false"))
-			carrier = 1;
-
-		/* XXX this is unused below. */
-	}
-
-	if (prom_node_has_property(nd, cd_prop)) {
-		memset(buf, 0, sizeof(buf));
-		prom_getstring(nd, cd_prop, buf, sizeof(buf));
-		if (!strcmp(buf, "false"))
-			rtsdtr = 0;
-
-		/* XXX this is unused below. */
-	}
-
-no_options:
-	cflag = CREAD | HUPCL | CLOCAL;
-
-	s = mode;
-	baud = simple_strtoul(s, 0, 0);
-	s = strchr(s, ',');
-	bits = simple_strtoul(++s, 0, 0);
-	s = strchr(s, ',');
-	parity = *(++s);
-	s = strchr(s, ',');
-	stop = simple_strtoul(++s, 0, 0);
-	s = strchr(s, ',');
-	/* XXX handshake is not handled here. */
+	sunserial_console_termios(termios);
 
 	for (channel = 0; channel < NUM_CHANNELS; channel++)
 		if (zs_soft[channel].is_cons)
 			break;
 
-	switch (baud) {
-		case 150:
-			cflag |= B150;
-			break;
-		case 300:
-			cflag |= B300;
-			break;
-		case 600:
-			cflag |= B600;
-			break;
-		case 1200:
-			cflag |= B1200;
-			break;
-		case 2400:
-			cflag |= B2400;
-			break;
-		case 4800:
-			cflag |= B4800;
-			break;
-		default:
-			baud = 9600;
-		case 9600:
-			cflag |= B9600;
-			break;
-		case 19200:
-			cflag |= B19200;
-			break;
-		case 38400:
-			cflag |= B38400;
-			break;
+	i = termios->c_cflag & CBAUD;
+	if (termios->c_cflag & CBAUDEX) {
+		i &= ~CBAUDEX;
+		termios->c_cflag &= ~CBAUDEX;
 	}
+	baud = baud_table[i];
 	zs_soft[channel].zs_baud = baud;
 
-	switch (bits) {
-		case 5:
+	switch (termios->c_cflag & CSIZE) {
+		case CS5:
 			zscons_regs[3] = Rx5 | RxENAB;
 			zscons_regs[5] = Tx5 | TxENAB;
 			zs_soft[channel].parity_mask = 0x1f;
-			cflag |= CS5;
 			break;
-		case 6:
+		case CS6:
 			zscons_regs[3] = Rx6 | RxENAB;
 			zscons_regs[5] = Tx6 | TxENAB;
 			zs_soft[channel].parity_mask = 0x3f;
-			cflag |= CS6;
 			break;
-		case 7:
+		case CS7:
 			zscons_regs[3] = Rx7 | RxENAB;
 			zscons_regs[5] = Tx7 | TxENAB;
 			zs_soft[channel].parity_mask = 0x7f;
-			cflag |= CS7;
 			break;
 		default:
-		case 8:
+		case CS8:
 			zscons_regs[3] = Rx8 | RxENAB;
 			zscons_regs[5] = Tx8 | TxENAB;
 			zs_soft[channel].parity_mask = 0xff;
-			cflag |= CS8;
 			break;
 	}
 	zscons_regs[5] |= DTR;
 
-	switch (parity) {
-		case 'o':
-			zscons_regs[4] |= PAR_ENAB;
-			cflag |= (PARENB | PARODD);
-			break;
-		case 'e':
-			zscons_regs[4] |= (PAR_ENAB | PAR_EVEN);
-			cflag |= PARENB;
-			break;
-		default:
-		case 'n':
-			break;
-	}
+	if (termios->c_cflag & PARENB)
+		zscons_regs[4] |= PAR_ENAB;
+	if (!(termios->c_cflag & PARODD))
+		zscons_regs[4] |= PAR_EVEN;
 
-	switch (stop) {
-		default:
-		case 1:
-			zscons_regs[4] |= SB1;
-			break;
-		case 2:
-			cflag |= CSTOPB;
-			zscons_regs[4] |= SB2;
-			break;
-	}
-
-	termios->c_cflag = cflag;
+	if (termios->c_cflag & CSTOPB)
+		zscons_regs[4] |= SB2;
+	else
+		zscons_regs[4] |= SB1;
 }
 
 __initfunc(static void serial_finish_init(void (*printfunc)(const char *, unsigned)))

@@ -1,4 +1,4 @@
-/* $Id: sunserial.c,v 1.51 1997-09-07 15:40:33 ecd Exp $
+/* $Id: sunserial.c,v 1.52 1997-09-10 07:52:48 ecd Exp $
  * serial.c: Serial port driver infrastructure for the Sparc.
  *
  * Copyright (C) 1997  Eddie C. Dost  (ecd@skynet.be)
@@ -9,6 +9,7 @@
 #include <linux/errno.h>
 #include <linux/tty.h>
 #include <linux/serial.h>
+#include <linux/string.h>
 #include <linux/kbd_diacr.h>
 
 #include <asm/oplib.h>
@@ -18,6 +19,11 @@
 static void nop_rs_cons_hook(int chip, int out, int line)
 {
 	printk("Oops: %s called\n", __FUNCTION__);
+}
+
+static unsigned long nop_rs_console_init(unsigned long memory_start)
+{
+	return memory_start;
 }
 
 static void nop_rs_kgdb_hook(int channel)
@@ -41,6 +47,7 @@ struct sunserial_operations rs_ops = {
 	0,
 	nop_rs_cons_hook,
 	nop_rs_kgdb_hook,
+	nop_rs_console_init,
 	nop_rs_change_mouse_baud,
 	nop_rs_read_proc
 };
@@ -66,6 +73,11 @@ void rs_cons_hook(int chip, int out, int line)
 void rs_kgdb_hook(int channel)
 {
 	rs_ops.rs_kgdb_hook(channel);
+}
+
+unsigned long rs_console_init(unsigned long memory_start)
+{
+	return rs_ops.rs_console_init(memory_start);
 }
 
 void rs_change_mouse_baud(int baud)
@@ -177,6 +189,115 @@ sunserial_setinitfunc(unsigned long *memory_start, int (*init) (void))
 	rs_init->init = init;
 	rs_init->next = rs_ops.rs_init;
 	rs_ops.rs_init = rs_init;
+}
+
+void
+sunserial_console_termios(struct termios *termios)
+{
+	extern int serial_console;
+	char mode[16], buf[16], *s;
+	char *mode_prop = "ttyX-mode";
+	char *cd_prop = "ttyX-ignore-cd";
+	char *dtr_prop = "ttyX-rts-dtr-off";
+	int baud, bits, stop, cflag;
+	char parity;
+	int carrier = 0;
+	int rtsdtr = 1;
+	int topnd, nd;
+
+	if (!serial_console)
+		return;
+
+	if (serial_console == 1) {
+		mode_prop[3] = 'a';
+		cd_prop[3] = 'a';
+		dtr_prop[3] = 'a';
+	} else {
+		mode_prop[3] = 'b';
+		cd_prop[3] = 'b';
+		dtr_prop[3] = 'b';
+	}
+
+	topnd = prom_getchild(prom_root_node);
+	nd = prom_searchsiblings(topnd, "options");
+	if (!nd) {
+		strcpy(mode, "9600,8,n,1,-");
+		goto no_options;
+	}
+
+	if (!prom_node_has_property(nd, mode_prop)) {
+		strcpy(mode, "9600,8,n,1,-");
+		goto no_options;
+	}
+
+	memset(mode, 0, sizeof(mode));
+	prom_getstring(nd, mode_prop, mode, sizeof(mode));
+
+	if (prom_node_has_property(nd, cd_prop)) {
+		memset(buf, 0, sizeof(buf));
+		prom_getstring(nd, cd_prop, buf, sizeof(buf));
+		if (!strcmp(buf, "false"))
+			carrier = 1;
+
+		/* XXX: this is unused below. */
+	}
+
+	if (prom_node_has_property(nd, cd_prop)) {
+		memset(buf, 0, sizeof(buf));
+		prom_getstring(nd, cd_prop, buf, sizeof(buf));
+		if (!strcmp(buf, "false"))
+			rtsdtr = 0;
+
+		/* XXX: this is unused below. */
+	}
+
+no_options:
+	cflag = CREAD | HUPCL | CLOCAL;
+
+	s = mode;
+	baud = simple_strtoul(s, 0, 0);
+	s = strchr(s, ',');
+	bits = simple_strtoul(++s, 0, 0);
+	s = strchr(s, ',');
+	parity = *(++s);
+	s = strchr(s, ',');
+	stop = simple_strtoul(++s, 0, 0);
+	s = strchr(s, ',');
+	/* XXX handshake is not handled here. */
+
+	switch (baud) {
+		case 150: cflag |= B150; break;
+		case 300: cflag |= B300; break;
+		case 600: cflag |= B600; break;
+		case 1200: cflag |= B1200; break;
+		case 2400: cflag |= B2400; break;
+		case 4800: cflag |= B4800; break;
+		case 9600: cflag |= B9600; break;
+		case 19200: cflag |= B19200; break;
+		case 38400: cflag |= B38400; break;
+		default: cflag |= B9600; break;
+	}
+
+	switch (bits) {
+		case 5: cflag |= CS5; break;
+		case 6: cflag |= CS6; break;
+		case 7: cflag |= CS7; break;
+		case 8: cflag |= CS8; break;
+		default: cflag |= CS8; break;
+	}
+
+	switch (parity) {
+		case 'o': cflag |= (PARENB | PARODD); break;
+		case 'e': cflag |= PARENB; break;
+		case 'n': default: break;
+	}
+
+	switch (stop) {
+		case 2: cflag |= CSTOPB; break;
+		case 1: default: break;
+	}
+
+	termios->c_cflag = cflag;
 }
 
 void
