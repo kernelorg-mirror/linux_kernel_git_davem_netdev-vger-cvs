@@ -1,7 +1,6 @@
 /*
  *  platinumfb.c -- frame buffer device for the PowerMac 'platinum' display
  *
- *  Created 24 July 1998 by Franz Sirl <Franz.Sirl-kernel@lauterbach.com>
  *  Copyright (C) 1998 Franz Sirl
  *
  *  Frame buffer structure from:
@@ -67,7 +66,15 @@ struct fb_par_platinum {
 struct fb_info_platinum {
 	struct fb_info			fb_info;
 	struct display			disp;
-	struct display_switch		dispsw;
+#ifdef FBCON_HAS_CFB8
+	struct display_switch		disp8;
+#endif
+#ifdef FBCON_HAS_CFB16
+	struct display_switch		disp16;
+#endif
+#ifdef FBCON_HAS_CFB32
+	struct display_switch		disp32;
+#endif
 	struct fb_par_platinum		default_par;
 	struct fb_par_platinum		current_par;
 
@@ -82,7 +89,7 @@ struct fb_info_platinum {
 	unsigned long			platinum_regs_phys;
 	
 	__u8				*frame_buffer;
-	__u8				*base_frame_buffer;
+	volatile __u8			*base_frame_buffer;
 	unsigned long			frame_buffer_phys;
 	
 	unsigned long			total_vram;
@@ -97,19 +104,19 @@ struct fb_info_platinum {
 static int platinum_open(struct fb_info *info, int user);
 static int platinum_release(struct fb_info *info, int user);
 static int platinum_get_fix(struct fb_fix_screeninfo *fix, int con,
-			 struct fb_info *fb);
+			    struct fb_info *fb);
 static int platinum_get_var(struct fb_var_screeninfo *var, int con,
-			 struct fb_info *fb);
+			    struct fb_info *fb);
 static int platinum_set_var(struct fb_var_screeninfo *var, int con,
-			 struct fb_info *fb);
+			    struct fb_info *fb);
 static int platinum_pan_display(struct fb_var_screeninfo *var, int con,
-			     struct fb_info *fb);
+				struct fb_info *fb);
 static int platinum_get_cmap(struct fb_cmap *cmap, int kspc, int con,
-			  struct fb_info *info);
+			     struct fb_info *info);
 static int platinum_set_cmap(struct fb_cmap *cmap, int kspc, int con,
-			  struct fb_info *info);
+			     struct fb_info *info);
 static int platinum_ioctl(struct inode *inode, struct file *file, u_int cmd,
-		       u_long arg, int con, struct fb_info *info);
+			  u_long arg, int con, struct fb_info *info);
 
 
 /*
@@ -169,10 +176,6 @@ static struct fb_ops platinumfb_ops = {
 };
 
 
-
-
-#define FUNCID { printk("entering %s\n", __FUNCTION__); }
-
 __openfirmware
 
 
@@ -216,9 +219,8 @@ static int platinum_get_var(struct fb_var_screeninfo *var, int con,
 	return 0;
 }
 
-/* Sets everything according to var */
 static int platinum_set_var(struct fb_var_screeninfo *var, int con,
-			 struct fb_info *fb)
+			    struct fb_info *fb)
 {
 	struct fb_info_platinum *info = (struct fb_info_platinum *) fb;
 	struct fb_par_platinum par;
@@ -226,19 +228,17 @@ static int platinum_set_var(struct fb_var_screeninfo *var, int con,
 	int oldxres, oldyres, oldvxres, oldvyres, oldbpp, err;
 	int activate = var->activate;
 
-//    FUNCID;
-
 	display = (con >= 0) ? &fb_display[con] : fb->disp;
 
 	if((err = platinum_var_to_par(var, &par, info))) {
-		printk (KERN_ERR "Error in platinum_set_var, calling platinum_var_to_par: %d.\n", err);
+		printk(KERN_ERR "platinum_set_var: error calling platinum_var_to_par: %d.\n", err);
 		return err;
 	}
 	
 	platinum_par_to_var(var, &par, info);
 
 	if ((activate & FB_ACTIVATE_MASK) != FB_ACTIVATE_NOW) {
-		printk("Not activating, in platinum_set_var.\n");
+		printk(KERN_INFO "platinum_set_var: Not activating.\n");
 		return 0;
 	}
 
@@ -248,16 +248,14 @@ static int platinum_set_var(struct fb_var_screeninfo *var, int con,
 	oldvyres = display->var.yres_virtual;
 	oldbpp = display->var.bits_per_pixel;
 	display->var = *var;
+
 	if (oldxres != var->xres || oldyres != var->yres ||
 	    oldvxres != var->xres_virtual || oldyres != var->yres_virtual ||
 	    oldbpp != var->bits_per_pixel) {
 	    struct fb_fix_screeninfo fix;
 
 	    platinum_encode_fix(&fix, &par, info);
-	    display->screen_base = (char *) info->frame_buffer
-	      + platinum_reg_init[par.vmode-1]->fb_offset
-	      + ((par.yres % 16) / 2) * fix.line_length
-	      + 0x10;
+	    display->screen_base = (char *) info->frame_buffer + 0x1000;
 	    display->visual = fix.visual;
 	    display->type = fix.type;
 	    display->type_aux = fix.type_aux;
@@ -270,17 +268,17 @@ static int platinum_set_var(struct fb_var_screeninfo *var, int con,
 	    switch(par.cmode) {
 #ifdef FBCON_HAS_CFB8
 	     case CMODE_8:
-		*display->dispsw = fbcon_cfb8;
+		display->dispsw = &info->disp8;
 		break;
 #endif
 #ifdef FBCON_HAS_CFB16
 	     case CMODE_16:
-		*display->dispsw = fbcon_cfb16;
+		display->dispsw = &info->disp16;
 		break;
 #endif
 #ifdef FBCON_HAS_CFB32
 	     case CMODE_32:
-		*display->dispsw = fbcon_cfb32;
+		display->dispsw = &info->disp32;
 		break;
 #endif
 	     default:
@@ -292,18 +290,21 @@ static int platinum_set_var(struct fb_var_screeninfo *var, int con,
 	    if (info->fb_info.changevar)
 	      (*info->fb_info.changevar)(con);
 	}
+
 	if (con == currcon)
 		platinum_set_par(&par, info);
+
 	if (oldbpp != var->bits_per_pixel) {
-	    if ((err = fb_alloc_cmap(&display->cmap,0,0)))
+	    if ((err = fb_alloc_cmap(&display->cmap, 0, 0)))
 	      return err;
 	    do_install_cmap(con, &info->fb_info);
 	}
+
 	return 0;
 }
 
 static int platinum_pan_display(struct fb_var_screeninfo *var, int con,
-			     struct fb_info *info)
+				struct fb_info *info)
 {
     /*
      *  Pan (or wrap, depending on the `vmode' field) the display using the
@@ -311,21 +312,19 @@ static int platinum_pan_display(struct fb_var_screeninfo *var, int con,
      *  If the values don't fit, return -EINVAL.
      */
 
-//	FUNCID;
 	if (var->xoffset != 0 || var->yoffset != 0)
 		return -EINVAL;
 	return 0;
 }
 
 static int platinum_get_cmap(struct fb_cmap *cmap, int kspc, int con,
-			  struct fb_info *info)
+			     struct fb_info *info)
 {
-//    FUNCID;
 	if (con == currcon)		/* current console? */
 		return fb_get_cmap(cmap, &fb_display[con].var, kspc,
 				   platinum_getcolreg, info);
 	if (fb_display[con].cmap.len)	/* non default colormap? */
-		fb_copy_cmap(&fb_display[con].cmap, cmap, kspc? 0 : 2);
+		fb_copy_cmap(&fb_display[con].cmap, cmap, kspc ? 0 : 2);
 	else {
 		int size = fb_display[con].var.bits_per_pixel == 16 ? 32 : 256;
 		fb_copy_cmap(fb_default_cmap(size), cmap, kspc ? 0 : 2);
@@ -334,11 +333,10 @@ static int platinum_get_cmap(struct fb_cmap *cmap, int kspc, int con,
 }
 
 static int platinum_set_cmap(struct fb_cmap *cmap, int kspc, int con,
-			 struct fb_info *info)
+			     struct fb_info *info)
 {
 	int err;
 
-//    FUNCID;
 	if (!fb_display[con].cmap.len) {
 		int size = fb_display[con].var.bits_per_pixel == 16 ? 32 : 256;
 		err = fb_alloc_cmap(&fb_display[con].cmap, size, 0);
@@ -354,9 +352,9 @@ static int platinum_set_cmap(struct fb_cmap *cmap, int kspc, int con,
 }
 
 static int platinum_ioctl(struct inode *inode, struct file *file, u_int cmd,
-		       u_long arg, int con, struct fb_info *info)
+			  u_long arg, int con, struct fb_info *info)
 {
-//	FUNCID;
+	printk(KERN_ERR "platinum_ioctl not yet implemented\n");
 	return -EINVAL;
 }
 
@@ -364,8 +362,6 @@ static int platinum_switch(int con, struct fb_info *fb)
 {
 	struct fb_info_platinum *info = (struct fb_info_platinum *) fb;
 	struct fb_par_platinum par;
-
-//    FUNCID;
 
 	if (fb_display[currcon].cmap.len)
 		fb_get_cmap(&fb_display[currcon].cmap,
@@ -382,7 +378,7 @@ static int platinum_switch(int con, struct fb_info *fb)
 
 static int platinum_updatevar(int con, struct fb_info *fb)
 {
-//	FUNCID;
+	printk(KERN_ERR "platinum_updatevar is doing nothing yet.\n");
 	return 0;
 }
 
@@ -413,18 +409,17 @@ static void platinum_blank(int blank,  struct fb_info *fb)
 	out_le32(&info->platinum_regs->ctrl.r, ctrl);
 */
 /* TODO: Figure out how the heck to powerdown this thing! */
-//FUNCID;
     return;
 }
 
 static int platinum_getcolreg(u_int regno, u_int *red, u_int *green,
-			     u_int *blue, u_int *transp, struct fb_info *fb)
+			      u_int *blue, u_int *transp, struct fb_info *fb)
 {
 	struct fb_info_platinum *info = (struct fb_info_platinum *) fb;
 
-//    FUNCID;
 	if (regno > 255)
 		return 1;
+
 	*red = info->palette[regno].red;
 	*green = info->palette[regno].green;
 	*blue = info->palette[regno].blue;
@@ -432,26 +427,29 @@ static int platinum_getcolreg(u_int regno, u_int *red, u_int *green,
 }
 
 static int platinum_setcolreg(u_int regno, u_int red, u_int green, u_int blue,
-			     u_int transp, struct fb_info *fb)
+			      u_int transp, struct fb_info *fb)
 {
 	struct fb_info_platinum *info = (struct fb_info_platinum *) fb;
 	volatile struct cmap_regs *cmap_regs = info->cmap_regs;
+	int scale;
 
-//    FUNCID;
 	if (regno > 255)
 		return 1;
+
 	info->palette[regno].red = red;
 	info->palette[regno].green = green;
 	info->palette[regno].blue = blue;
 
-	out_8(&cmap_regs->addr, regno);	/* tell clut what addr to fill	*/
-	out_8(&cmap_regs->lut, red);	/* send one color channel at	*/
-	out_8(&cmap_regs->lut, green);	/* a time...			*/
-	out_8(&cmap_regs->lut, blue);
+	scale = (info->current_par.cmode == CMODE_16) ? 3 : 0;
+
+	out_8(&cmap_regs->addr, regno);		/* tell clut what addr to fill	*/
+	out_8(&cmap_regs->lut, red<<scale);	/* send one color channel at	*/
+	out_8(&cmap_regs->lut, green<<scale);	/* a time...			*/
+	out_8(&cmap_regs->lut, blue<<scale);
 
 	if(regno < 16) {
 #ifdef FBCON_HAS_CFB16
-		fbcon_cfb16_cmap[regno] = (red << 10) | (green << 5) | blue;
+		fbcon_cfb16_cmap[regno] = (regno << 10) | (regno << 5) | (regno << 0);
 #endif
 #ifdef FBCON_HAS_CFB32
 		fbcon_cfb32_cmap[regno] = (regno << 24) | (regno << 16) | (regno << 8) | regno;
@@ -462,7 +460,6 @@ static int platinum_setcolreg(u_int regno, u_int red, u_int green, u_int blue,
 
 static void do_install_cmap(int con, struct fb_info *info)
 {
-//    FUNCID;
 	if (con != currcon)
 		return;
 	if (fb_display[con].cmap.len)
@@ -477,8 +474,8 @@ static void do_install_cmap(int con, struct fb_info *info)
 
 static inline int platinum_vram_reqd(int video_mode, int color_mode)
 {
-	return vmode_attrs[video_mode - 1].vres *
-	       platinum_reg_init[video_mode-1]->pitch[color_mode];
+	return vmode_attrs[video_mode-1].vres *
+	       (vmode_attrs[video_mode-1].hres * (1<<color_mode) + 0x20) +0x1000;
 }
 
 #define STORE_D2(a, d) { \
@@ -490,8 +487,6 @@ static void set_platinum_clock(struct fb_info_platinum *info)
 {
 	volatile struct cmap_regs *cmap_regs = info->cmap_regs;
 	struct platinum_regvals	*init;
-
-//    FUNCID;
 
 	init = platinum_reg_init[info->current_par.vmode-1];
 
@@ -519,12 +514,10 @@ static void platinum_set_par(const struct fb_par_platinum *par, struct fb_info_p
 {
 	volatile struct platinum_regs	*platinum_regs = info->platinum_regs;
 	volatile struct cmap_regs	*cmap_regs = info->cmap_regs;
-	struct platinum_regvals	*init;
-	int			i;
-	int			vmode, cmode;
+	struct platinum_regvals		*init;
+	int				i;
+	int				vmode, cmode;
 	
-//    FUNCID;
-
 	info->current_par = *par;
 
 	vmode = par->vmode;
@@ -537,14 +530,15 @@ static void platinum_set_par(const struct fb_par_platinum *par, struct fb_info_p
 
 	for (i = 0; i < 26; ++i)
 		out_be32(&platinum_regs->reg[i+32].r, init->regs[i]);
+
 	out_be32(&platinum_regs->reg[26+32].r, (info->total_vram == 0x100000 ?
-						   init->offset[cmode] + 4 - cmode :
-						   init->offset[cmode]));
-	out_be32(&platinum_regs->reg[16].r, (unsigned) info->frame_buffer_phys + init->fb_offset);
+						init->offset[cmode] + 4 - cmode :
+						init->offset[cmode]));
+	out_be32(&platinum_regs->reg[16].r, (unsigned) info->frame_buffer_phys + 0x1000 - 0x10);
 	out_be32(&platinum_regs->reg[18].r, init->pitch[cmode]);
 	out_be32(&platinum_regs->reg[19].r, (info->total_vram == 0x100000 ?
-						init->mode[cmode+1] :
-						init->mode[cmode]));
+					     init->mode[cmode+1] :
+					     init->mode[cmode]));
 	out_be32(&platinum_regs->reg[20].r, (info->total_vram == 0x100000 ? 0x11 : 0x1011));
 	out_be32(&platinum_regs->reg[21].r, 0x100);
 	out_be32(&platinum_regs->reg[22].r, 1);
@@ -569,13 +563,11 @@ static void platinum_set_par(const struct fb_par_platinum *par, struct fb_info_p
 		display_info.width = par->xres;
 		display_info.depth = ( (cmode == CMODE_32) ? 32 :
 				      ((cmode == CMODE_16) ? 16 : 8));
-		display_info.pitch = init->pitch[cmode];
+		display_info.pitch = vmode_attrs[vmode-1].hres * (1<<cmode) + 0x20;
 		display_info.mode = vmode;
 		strncpy(display_info.name, "platinum",
 			sizeof(display_info.name));
-		display_info.fb_address = info->frame_buffer_phys
-					+ init->fb_offset
-					+ 0x10;
+		display_info.fb_address = info->frame_buffer_phys + 0x1000;
 		display_info.cmap_adr_address = info->cmap_regs_phys;
 		display_info.cmap_data_address = info->cmap_regs_phys + 0x30;
 		display_info.disp_reg_address = info->platinum_regs_phys;
@@ -592,10 +584,8 @@ __initfunc(static int init_platinum(struct fb_info_platinum *info))
 	int sense;
 	int j,k;
 
-//    FUNCID;
-
 	sense = read_platinum_sense(info);
-	printk("Monitor sense value = 0x%x, ", sense);
+	printk(KERN_INFO "Monitor sense value = 0x%x, ", sense);
 
 	if (default_vmode == VMODE_NVRAM) {
 		default_vmode = nvram_read_byte(NV_VMODE);
@@ -618,12 +608,12 @@ __initfunc(static int init_platinum(struct fb_info_platinum *info))
 	while(default_cmode > CMODE_8 && platinum_vram_reqd(default_vmode, default_cmode) > info->total_vram)
 		default_cmode--;
 
-	mac_vmode_to_var(default_vmode, default_cmode, &var);
-
 	printk("using video mode %d and color mode %d.\n", default_vmode, default_cmode);
 
+	mac_vmode_to_var(default_vmode, default_cmode, &var);
+
 	if (platinum_var_to_par(&var, &info->default_par, info)) {
-		printk("platinumfb: can't set default video mode\n");
+		printk(KERN_ERR "platinumfb: can't set default video mode\n");
 		return 0;
 	}
 
@@ -646,13 +636,22 @@ __initfunc(static int init_platinum(struct fb_info_platinum *info))
 		info->palette[j].blue = default_blu[k];
 	}
 
-	disp->dispsw = &info->dispsw;
+#ifdef FBCON_HAS_CFB8
+	info->disp8 = fbcon_cfb8;
+#endif
+#ifdef FBCON_HAS_CFB16
+	info->disp16 = fbcon_cfb16;
+#endif
+#ifdef FBCON_HAS_CFB32
+	info->disp32 = fbcon_cfb32;
+#endif
+
 	platinum_set_var(&var, -1, &info->fb_info);
 
 	if (register_framebuffer(&info->fb_info) < 0)
 		return 0;
 
-	printk("fb%d: platinum frame buffer device\n",
+	printk(KERN_INFO "fb%d: platinum frame buffer device\n",
 	       GET_FB_IDX(info->fb_info.node));
 
 	return 1;
@@ -669,16 +668,23 @@ __initfunc(void platinum_init(void))
 #endif /* CONFIG_FB_OF */
 }
 
+#ifdef __powerpc__
+#define invalidate_cache(addr) \
+	asm volatile("eieio; dcbi 0,%1" \
+	: "=m" (*(addr)) : "r" (addr) : "memory");
+#else
+#define invalidate_cache(addr)
+#endif
+
 __initfunc(void platinum_of_init(struct device_node *dp))
 {
 	struct fb_info_platinum	*info;
 	unsigned long		addr, size;
 	int			i, bank0, bank1, bank2, bank3;
 
-//FUNCID;	
-
 	if(dp->n_addrs != 2)
 		panic("expecting 2 address for platinum (got %d)", dp->n_addrs);
+
 	info = kmalloc(sizeof(*info), GFP_ATOMIC);
 	if (info == 0)
 		return;
@@ -699,6 +705,7 @@ __initfunc(void platinum_of_init(struct device_node *dp))
 			info->platinum_regs = ioremap(addr, size);
 		}
 	}
+
 	info->cmap_regs_phys = 0xf301b000;	/* XXX not in prom? */
 	info->cmap_regs = ioremap(info->cmap_regs_phys, 0x1000);
 
@@ -706,19 +713,22 @@ __initfunc(void platinum_of_init(struct device_node *dp))
 	out_be32(&info->platinum_regs->reg[16].r, (unsigned)info->frame_buffer_phys);
 	out_be32(&info->platinum_regs->reg[20].r, 0x1011);	/* select max vram */
 	out_be32(&info->platinum_regs->reg[24].r, 0);	/* switch in vram */
-	eieio();
-	info->frame_buffer[0x100000] = 0x34;
-	asm volatile("eieio; dcbi 0,%0" : : "r" (&info->frame_buffer[0x100000]) : "memory");
-	info->frame_buffer[0x200000] = 0x56;
-	asm volatile("eieio; dcbi 0,%0" : : "r" (&info->frame_buffer[0x200000]) : "memory");
-	info->frame_buffer[0x300000] = 0x78;
-	asm volatile("eieio; dcbi 0,%0" : : "r" (&info->frame_buffer[0x300000]) : "memory");
+
+	info->base_frame_buffer[0x100000] = 0x34;
+	info->base_frame_buffer[0x100008] = 0x0;
+	invalidate_cache(&info->base_frame_buffer[0x100000]);
+	info->base_frame_buffer[0x200000] = 0x56;
+	info->base_frame_buffer[0x200008] = 0x0;
+	invalidate_cache(&info->base_frame_buffer[0x200000]);
+	info->base_frame_buffer[0x300000] = 0x78;
+	info->base_frame_buffer[0x300008] = 0x0;
+	invalidate_cache(&info->base_frame_buffer[0x300000]);
 	bank0 = 1; /* builtin 1MB vram, always there */
-	bank1 = info->frame_buffer[0x100000] == 0x34;
-	bank2 = info->frame_buffer[0x200000] == 0x56;
-	bank3 = info->frame_buffer[0x300000] == 0x78;
+	bank1 = info->base_frame_buffer[0x100000] == 0x34;
+	bank2 = info->base_frame_buffer[0x200000] == 0x56;
+	bank3 = info->base_frame_buffer[0x300000] == 0x78;
 	info->total_vram = (bank0 + bank1 + bank2 + bank3) * 0x100000;
-	printk("Total VRAM = %dMB\n", (int) (info->total_vram / 1024 / 1024));
+	printk(KERN_INFO "Total VRAM = %dMB %d%d%d%d\n", (int) (info->total_vram / 1024 / 1024), bank3, bank2, bank1, bank0);
 
 	/*
 	 * Try to determine whether we have an old or a new DACula.
@@ -734,7 +744,7 @@ __initfunc(void platinum_of_init(struct device_node *dp))
 		break;
 	default:
 		info->clktype = 0;
-		printk("Unknown DACula type: %x\n", info->dactype);
+		printk(KERN_INFO "Unknown DACula type: %x\n", info->dactype);
 		break;
 	}
 
@@ -785,25 +795,35 @@ static int platinum_var_to_par(const struct fb_var_screeninfo *var,
 			       struct fb_par_platinum *par,
 			       const struct fb_info_platinum *info)
 {
-//    FUNCID;
-
-	if(mac_var_to_vmode(var, &par->vmode, &par->cmode) != 0)
-		return -EINVAL;
-
-	/* Check if we know about the wanted video mode */
-	if(!platinum_reg_init[par->vmode-1]) {
-		/* I'm not sure if platinum has any specific requirements --	*/
-		/* if we have a regvals struct, we're good to go?		*/
+	if(mac_var_to_vmode(var, &par->vmode, &par->cmode) != 0) {
+		printk(KERN_ERR "platinum_var_to_par: mac_var_to_vmode unsuccessful.\n");
+		printk(KERN_ERR "platinum_var_to_par: var->xres = %d\n", var->xres);
+		printk(KERN_ERR "platinum_var_to_par: var->yres = %d\n", var->yres);
+		printk(KERN_ERR "platinum_var_to_par: var->xres_virtual = %d\n", var->xres_virtual);
+		printk(KERN_ERR "platinum_var_to_par: var->yres_virtual = %d\n", var->yres_virtual);
+		printk(KERN_ERR "platinum_var_to_par: var->bits_per_pixel = %d\n", var->bits_per_pixel);
+		printk(KERN_ERR "platinum_var_to_par: var->pixclock = %d\n", var->pixclock);
+		printk(KERN_ERR "platinum_var_to_par: var->vmode = %d\n", var->vmode);
 		return -EINVAL;
 	}
 
-	par->xres = par->vxres = vmode_attrs[par->vmode - 1].hres;
-	par->yres = par->vyres = vmode_attrs[par->vmode - 1].vres;
-	par->xoffset = par->yoffset = 0;
-	
-	if (platinum_vram_reqd(par->vmode, par->cmode) > info->total_vram)
+	if(!platinum_reg_init[par->vmode-1]) {
+		printk(KERN_ERR "platinum_var_to_par, vmode %d not valid.\n", par->vmode);
 		return -EINVAL;
+	}
 
+	if (platinum_vram_reqd(par->vmode, par->cmode) > info->total_vram) {
+		printk(KERN_ERR "platinum_var_to_par, not enough ram for vmode %d, cmode %d.\n", par->vmode, par->cmode);
+		return -EINVAL;
+	}
+
+	par->xres = vmode_attrs[par->vmode-1].hres;
+	par->yres = vmode_attrs[par->vmode-1].vres;
+	par->xoffset = 0;
+	par->yoffset = 0;
+	par->vxres = par->xres;
+	par->vyres = par->yres;
+	
 	return 0;
 }
 
@@ -811,7 +831,6 @@ static int platinum_par_to_var(struct fb_var_screeninfo *var,
 			       const struct fb_par_platinum *par,
 			       const struct fb_info_platinum *info)
 {
-//    FUNCID;
 	return mac_vmode_to_var(par->vmode, par->cmode, var);
 }
 
@@ -819,11 +838,10 @@ static int platinum_encode_fix(struct fb_fix_screeninfo *fix,
 			       const struct fb_par_platinum *par,
 			       const struct fb_info_platinum *info)
 {
-//    FUNCID;
 	memset(fix, 0, sizeof(*fix));
 	strcpy(fix->id, "platinum");
-	fix->smem_start = (void *) (info->frame_buffer_phys);
-	fix->smem_len = (u32) info->total_vram;
+	fix->smem_start = (void *) (info->frame_buffer_phys + 0x1000);
+	fix->smem_len = (u32) info->total_vram - 0x1000;
 	fix->mmio_start = (char *) (info->platinum_regs_phys);
 	fix->mmio_len = 0x1000;
 	fix->type = FB_TYPE_PACKED_PIXELS;
@@ -832,8 +850,8 @@ static int platinum_encode_fix(struct fb_fix_screeninfo *fix,
 	fix->xpanstep = 0;
 	fix->ypanstep = 0;
 	fix->visual = (par->cmode == CMODE_8) ?
-		FB_VISUAL_PSEUDOCOLOR : FB_VISUAL_TRUECOLOR;
-	fix->line_length = platinum_reg_init[par->vmode-1]->pitch[par->cmode];
+		FB_VISUAL_PSEUDOCOLOR : FB_VISUAL_DIRECTCOLOR;
+	fix->line_length = vmode_attrs[par->vmode-1].hres * (1<<par->cmode) + 0x20;
 
 	return 0;
 }
@@ -845,8 +863,6 @@ static int platinum_encode_fix(struct fb_fix_screeninfo *fix,
 __initfunc(void platinum_setup(char *options, int *ints))
 {
 	char *this_opt;
-
-	FUNCID;
 
 	if (!options || !*options)
 		return;

@@ -1,5 +1,5 @@
 /*
- * $Id: prom.c,v 1.30 1998/06/16 23:34:05 cort Exp $
+ * $Id: prom.c,v 1.31 1998/07/24 11:05:45 geert Exp $
  *
  * Procedures for interfacing to the Open Firmware PROM on
  * Power Macintosh computers.
@@ -497,16 +497,6 @@ finish_node(struct device_node *np, unsigned long mem_start,
 	/* get the device addresses and interrupts */
 	if (ifunc != NULL) {
 		mem_start = ifunc(np, mem_start);
-	} else {
-		/* jonh */
-		if (!strncmp(np->name, "platinum", 8)) {
-			mem_start = interpret_macio_props(np, mem_start);
-
-			printk("jonh: platinum hack took effect:\n");
-			printk("jonh: invoked not ifunc %08lx but _macio_props for %s, type %s\n",
-				(long) ifunc, np->name?np->name:"(?)", np->type?np->type:"(?)");
-
-		}
 	}
 
 	if (!strcmp(np->name, "device-tree"))

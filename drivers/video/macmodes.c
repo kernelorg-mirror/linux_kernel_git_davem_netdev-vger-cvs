@@ -369,7 +369,7 @@ int mac_var_to_vmode(const struct fb_var_screeninfo *var, int *vmode,
 	    continue;
 	if (var->pixclock > mode->pixclock)
 	    continue;
-	if (var->vmode != mode->vmode)
+	if ((var->vmode & FB_VMODE_MASK) != mode->vmode)
 	    continue;
 	*vmode = mode->number;
 	return 0;

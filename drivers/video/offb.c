@@ -333,7 +333,6 @@ __initfunc(void offb_init(void))
 #endif /* CONFIG_FB_CONTROL */
 #ifdef CONFIG_FB_PLATINUM
 	    if (!strncmp(dp->name, "platinum",8)) {
-	    	printk("jonh: offb_init sees device node %s\n", dp->name);
 		platinum_of_init(dp);
 		continue;
 	    }
