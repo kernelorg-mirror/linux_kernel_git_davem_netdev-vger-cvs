@@ -88,10 +88,13 @@ static struct symbol_table net_syms = {
 	X(sk_free),
 	X(sock_wake_async),
 	X(sock_alloc_send_skb),
+	X(sock_sendmsg),
+	X(sock_recvmsg),
 	X(skb_recv_datagram),
 	X(skb_free_datagram),
 	X(skb_copy_datagram),
 	X(skb_copy_datagram_iovec),
+	X(skb_realloc_headroom),
 	X(datagram_select),
 
 	/* ?? needed by smbfs.o */
@@ -120,9 +123,14 @@ static struct symbol_table net_syms = {
 	X(ip_id_count),
 	X(ip_send_check),
 	X(inet_family_ops),
+	X(ip_fragment),
 
 	X(__scm_send),
 	X(__scm_destroy),
+
+#ifdef CONFIG_NET_IPIP_MODULE
+	X(ip_dev_find_tunnel),
+#endif
 
 #ifdef CONFIG_IP_FORWARD
 	X(ip_forward),
@@ -159,6 +167,8 @@ static struct symbol_table net_syms = {
 	X(__release_sock),
 	X(net_timer),
 	X(inet_put_sock),
+	X(sock_wfree),
+	X(sock_rfree),
 	/* UDP/TCP exported functions for TCPv6 */
 	X(udp_ioctl),
 	X(udp_connect),
@@ -199,6 +209,14 @@ static struct symbol_table net_syms = {
 	X(udp_prot),
 	X(tcp_prot),
 	X(ipv4_specific),
+	/* address resolution exported symbols */
+	X(ntbl_walk_table),
+	X(neigh_table_ins),
+	X(neigh_tbl_run_bh),
+	X(neigh_alloc),
+	X(neigh_table_init),
+	X(neigh_queue_ins),
+	X(neigh_lookup),
 #endif
 
 #if	defined(CONFIG_ULTRA)	||	defined(CONFIG_WD80x3)		|| \
@@ -219,7 +237,7 @@ static struct symbol_table net_syms = {
 	X(tr_setup),
 	X(tr_type_trans),
 #endif
-                          
+                  
 #ifdef CONFIG_NET_ALIAS
 #include <linux/net_alias.h>
 #endif
@@ -235,7 +253,7 @@ static struct symbol_table net_syms = {
 	X(unregister_net_alias_type),
 #endif
 
-        /* support for loadable net drivers */
+	/* support for loadable net drivers */
 #ifdef CONFIG_INET
 	X(register_netdev),
 	X(unregister_netdev),
