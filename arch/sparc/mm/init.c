@@ -165,41 +165,29 @@ void mem_init(unsigned long start_mem, unsigned long end_mem)
 	int codepages = 0;
 	int reservedpages = 0;
 	int datapages = 0;
-	int i = 0;
-	unsigned long tmp, limit, tmp2, addr, low_start_mem;
-	unsigned long low_etext;
+	unsigned long tmp2, addr;
 	extern char etext;
 
 	end_mem &= PAGE_MASK;
 	high_memory = end_mem;
 
 	start_mem = PAGE_ALIGN(start_mem);
-	low_start_mem = (start_mem - 0xf8000000);
 
-	for(i = 0; sp_banks[i].num_bytes != 0; i++) {
-		tmp = sp_banks[i].base_addr;
-		limit = (sp_banks[i].base_addr + sp_banks[i].num_bytes);
+	printk("mem_init: start_mem %08lx end_mem %08lx high_memory %08lx\n",
+	       start_mem, end_mem, high_memory);
 
-		while(tmp<limit) {
-			if(tmp<low_start_mem) {
-				mem_map[MAP_NR(tmp)] = MAP_PAGE_RESERVED;
-			} else {
-				mem_map[MAP_NR(tmp)] = 0;
-			}
-			tmp += PAGE_SIZE;
-		}
-	}
+	for(addr = start_mem; addr < end_mem; addr += PAGE_SIZE)
+			mem_map[MAP_NR(addr)] = 0;
 
 #ifdef CONFIG_SCSI
 	scsi_mem_init(high_memory);
 #endif
 
-	low_etext = (((unsigned long) &etext) - 0xf8000000);
-	for (addr = PAGE_SIZE; addr < high_memory; addr += PAGE_SIZE) {
+	for (addr = PAGE_OFFSET; addr < end_mem; addr += PAGE_SIZE) {
 		if(mem_map[MAP_NR(addr)]) {
-			if (addr < low_etext)
+			if (addr < (unsigned long) &etext)
 				codepages++;
-			else if(addr < low_start_mem)
+			else if(addr < start_mem)
 				datapages++;
 			else
 				reservedpages++;
@@ -213,7 +201,7 @@ void mem_init(unsigned long start_mem, unsigned long end_mem)
 
 	printk("Memory: %luk/%luk available (%dk kernel code, %dk reserved, %dk data)\n",
 	       tmp2 >> 10,
-	       high_memory >> 10,
+	       (high_memory - PAGE_OFFSET) >> 10,
 	       codepages << (PAGE_SHIFT-10),
 	       reservedpages << (PAGE_SHIFT-10),
 	       datapages << (PAGE_SHIFT-10));
