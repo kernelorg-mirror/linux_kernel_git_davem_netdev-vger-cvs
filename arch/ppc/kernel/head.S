@@ -32,7 +32,7 @@
 /* optimization for 603 to load the tlb directly from the linux table */
 #define NO_RELOAD_HTAB 1
 /* lock the cache for performance while reloading tlb */
-#undef LOCK_CACHE 0
+#undef LOCK_CACHE 1
 	
 CACHE_LINE_SIZE = 32
 LG_CACHE_LINE_SIZE = 5
@@ -743,19 +743,26 @@ Hash_msk = (((1 << Hash_bits) - 1) * 64)
 
 	.globl	hash_page
 hash_page:
+#ifdef LOCK_CACHE
+	mfspr	r0,HID0
+	ori	r0,r0,/*HID0_ILOCK|*/HID0_DLOCK
+	mtspr	HID0,r0
+	sync
+	isync
+#endif /* LOCK_CACHE */
 	/* Get PTE (linux-style) and check access */
 	lwz	r5,PG_TABLES(r5)		
 	addis	r5,r5,-KERNELBASE@h	/* convert to phys addr */
 	rlwimi	r5,r3,12,20,29		/* insert top 10 bits of address */
 	lwz	r5,0(r5)		/* get pmd entry */
 	rlwinm.	r5,r5,0,0,19		/* extract address of pte page */
-	beqlr-				/* return if no mapping */
+	beq-	hash_page_out		/* return if no mapping */
 	addis	r2,r5,-KERNELBASE@h
 	rlwimi	r2,r3,22,20,29		/* insert next 10 bits of address */
 	lwz	r6,0(r2)		/* get linux-style pte */
 	ori	r4,r4,1			/* set _PAGE_PRESENT bit in access */
 	andc.	r0,r4,r6		/* check access & ~permission */
-	bnelr-				/* return if access not permitted */
+	bne-	hash_page_out		/* return if access not permitted */
 
 	ori	r6,r6,0x100		/* set _PAGE_ACCESSED in pte */
 	rlwinm	r5,r4,5,24,24		/* _PAGE_RW access -> _PAGE_DIRTY */
@@ -846,6 +853,14 @@ found_empty:
 	stw	r5,0(r3)
 found_slot:
 	stw	r6,4(r3)
+#ifdef LOCK_CACHE
+	mfspr	r0,HID0
+	li	r2,/*HID0_ILOCK|*/HID0_DLOCK
+	andc	r0,r0,r2
+	mtspr	HID0,r0
+	sync
+	isync
+#endif /* LOCK_CACHE */	
 	SYNC
 	/* Return from the exception */
 	lwz	r3,_CCR(r21)
@@ -865,7 +880,15 @@ found_slot:
 	lwz	r21,GPR21(r21)
 	SYNC
 	rfi
-
+	
+hash_page_out:	
+#ifdef LOCK_CACHE
+	mfspr	r0,HID0
+	li	r2,/*HID0_ILOCK|*/HID0_DLOCK
+	andc	r0,r0,r2
+	mtspr	HID0,r0
+#endif /* LOCK_CACHE */
+	blr
 next_slot:
 	.long	0
 
