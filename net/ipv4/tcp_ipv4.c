@@ -5,7 +5,7 @@
  *
  *		Implementation of the Transmission Control Protocol(TCP).
  *
- * Version:	$Id: tcp_ipv4.c,v 1.94 1998-03-07 19:20:14 davem Exp $
+ * Version:	$Id: tcp_ipv4.c,v 1.95 1998-03-08 03:32:24 davem Exp $
  *
  *		IPv4 specific functions
  *
@@ -1356,6 +1356,7 @@ struct sock *tcp_create_openreq_child(struct sock *sk, struct open_request *req,
 		newtp->probe_timer.data = (unsigned long) newsk;
 		newtp->probes_out = 0;
 		newtp->syn_seq = req->rcv_isn;
+		newtp->fin_seq = req->rcv_isn;
 		newtp->urg_data = 0;
 		tcp_synq_init(newtp);
 		newtp->syn_backlog = 0;

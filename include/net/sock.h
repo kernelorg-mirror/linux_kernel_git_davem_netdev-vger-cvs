@@ -283,6 +283,7 @@ struct tcp_opt
 	__u32	window_clamp;	/* XXX Document this... -DaveM		*/
 	__u32	probes_out;	/* unanswered 0 window probes		*/
 	__u32	syn_seq;
+	__u32	fin_seq;
 	__u32	urg_seq;
 	__u32	urg_data;
 
