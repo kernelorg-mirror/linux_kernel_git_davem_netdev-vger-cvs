@@ -92,10 +92,15 @@ endif
 ifeq ($(CONFIG_PREP),y)
 zImage: zvmlinux mkprep
 	./mkprep -pbp zvmlinux zImage
-endif
+else
+
 ifeq ($(CONFIG_MBX),y)
 zImage: zvmlinux
 	ln -sf zvmlinux zImage
+else
+zImage:
+endif
+
 endif
 
 ifeq ($(CONFIG_PREP),y)
