@@ -203,7 +203,8 @@ prep_setup_arch(unsigned long * memory_start_p, unsigned long * memory_end_p))
 	/* make the serial port the console */
 	/* strcat(cmd_line,"console=ttyS0,9600n8"); */
 	/* use the normal console but send output to the serial port, too */
-	strcat(cmd_line,"console=tty0 console=ttyS0,9600n8");
+	/*strcat(cmd_line,"console=tty0 console=ttyS0,9600n8");*/
+        sprintf(cmd_line,"%s console=tty0 console=ttyS0,9600n8", cmd_line);
 	printk("Boot arguments: %s\n", cmd_line);
 	
 #ifdef CONFIG_CS4232
