@@ -495,7 +495,8 @@ static unsigned long real_tick_offset, current_tick_offset;
 #define prof_counter(__cpu)		cpu_data[(__cpu)].counter
 
 extern void update_one_process(struct task_struct *p, unsigned long ticks,
-			       unsigned long user, unsigned long system);
+			       unsigned long user, unsigned long system,
+			       int cpu);
 
 void smp_percpu_timer_interrupt(struct pt_regs *regs)
 {
@@ -511,7 +512,7 @@ void smp_percpu_timer_interrupt(struct pt_regs *regs)
 			if(current->pid) {
 				unsigned int *inc_me;
 
-				update_one_process(current, 1, user, !user);
+				update_one_process(current, 1, user, !user, cpu);
 				if(--current->counter < 0) {
 					current->counter = 0;
 					need_resched = 1;

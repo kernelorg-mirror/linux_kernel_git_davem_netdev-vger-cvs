@@ -1,4 +1,4 @@
-/*  $Id: irq.c,v 1.79 1998-01-30 10:58:24 jj Exp $
+/*  $Id: irq.c,v 1.80 1998-02-01 11:15:48 ecd Exp $
  *  arch/sparc/kernel/irq.c:  Interrupt request handling routines. On the
  *                            Sparc the IRQ's are basically 'cast in stone'
  *                            and you are supposed to probe the prom's device
@@ -398,7 +398,7 @@ static inline void get_irqlock(int cpu, unsigned long where)
 			do {
 				STUCK;
 				barrier();
-			} while (*((unsigned char *)&global_irq_lock));
+			} while (*((volatile unsigned char *)&global_irq_lock));
 		} while (!spin_trylock(&global_irq_lock));
 	}
 	/*
@@ -470,7 +470,7 @@ void irq_enter(int cpu, int irq, void *_opaque)
 
 	hardirq_enter(cpu);
 	barrier();
-	while (*((unsigned char *)&global_irq_lock)) {
+	while (*((volatile unsigned char *)&global_irq_lock)) {
 		if ((unsigned char) cpu == global_irq_holder) {
 			struct pt_regs *regs = _opaque;
 			int sbh_cnt = atomic_read(&__sparc_bh_counter);

@@ -1,4 +1,4 @@
-/* $Id: srmmu.c,v 1.159 1998-01-29 12:22:52 jj Exp $
+/* $Id: srmmu.c,v 1.160 1998-02-01 11:15:52 ecd Exp $
  * srmmu.c:  SRMMU specific routines for memory management.
  *
  * Copyright (C) 1995 David S. Miller  (davem@caip.rutgers.edu)
@@ -684,7 +684,7 @@ static pmd_t *srmmu_pmd_alloc_kernel(pgd_t *pgd, unsigned long address)
 		FREE_PMD(page);
 	}
 	if(srmmu_pgd_bad(*pgd)) {
-		printk("Bad pgd in pmd_alloc: %08lx\n", pgd_val(*pgd));
+		printk("Bad pgd in pmd_alloc_kernel: %08lx\n", pgd_val(*pgd));
 		pgd_set(pgd, (pmd_t *) BAD_PAGETABLE);
 		return NULL;
 	}

@@ -610,6 +610,8 @@ int get_simpinfo(char * buf)
 	int i;
 	char * pos;
 	pos = buf + sprintf(buf, "  PoolName ElemSize RealSize ChnkSize El/Ch  Alloced Pstd  Hdrs Usabl FreeElms\n");
+	if (!global)
+		goto out;
 	for(i = 0; i < global->nr_simps; i++) {
 		struct simp * simp = &global->simps[i];
 		int posted;
@@ -624,6 +626,7 @@ int get_simpinfo(char * buf)
 			       simp->nr_header * simp->max_elems - nr_free - posted,
 			       posted, simp->nr_header, nr_usable, nr_free);
 	}
+out:
 	*pos = '\0';
 	return (long)pos - (long)buf;
 }
