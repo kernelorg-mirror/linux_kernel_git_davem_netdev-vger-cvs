@@ -243,7 +243,7 @@ int videodev_init(void)
 	return 0;
 }
 
-+#ifdef MODULE		
+#ifdef MODULE		
 int init_module(void)
 {
 	return videodev_init();
