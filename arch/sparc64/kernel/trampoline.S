@@ -1,4 +1,4 @@
-/* $Id: trampoline.S,v 1.18 2001-03-22 00:58:47 davem Exp $
+/* $Id: trampoline.S,v 1.19 2001-03-22 09:54:26 davem Exp $
  * trampoline.S: Jump start slave processors on sparc64.
  *
  * Copyright (C) 1997 David S. Miller (davem@caip.rutgers.edu)
@@ -205,8 +205,12 @@ startup_continue:
 #define KERN_HIGHBITS		((_PAGE_VALID|_PAGE_SZ4MB)^0xfffff80000000000)
 #define KERN_LOWBITS		(_PAGE_CP | _PAGE_CV | _PAGE_P | _PAGE_W)
 
-#define VPTE_BASE_CHEETAH	0xffe0000000000000
 #define VPTE_BASE_SPITFIRE	0xfffffffe00000000
+#if 1
+#define VPTE_BASE_CHEETAH	VPTE_BASE_SPITFIRE
+#else
+#define VPTE_BASE_CHEETAH	0xffe0000000000000
+#endif
 
 	mov		TSB_REG, %g1
 	stxa		%g0, [%g1] ASI_DMMU

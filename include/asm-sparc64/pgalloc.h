@@ -1,4 +1,4 @@
-/* $Id: pgalloc.h,v 1.16 2001-03-08 09:55:56 davem Exp $ */
+/* $Id: pgalloc.h,v 1.17 2001-03-22 09:54:27 davem Exp $ */
 #ifndef _SPARC64_PGALLOC_H
 #define _SPARC64_PGALLOC_H
 
@@ -98,7 +98,11 @@ extern void smp_flush_tlb_page(struct mm_struct *mm, unsigned long page);
 #endif /* ! CONFIG_SMP */
 
 #define VPTE_BASE_SPITFIRE	0xfffffffe00000000
+#if 1
+#define VPTE_BASE_CHEETAH	VPTE_BASE_SPITFIRE
+#else
 #define VPTE_BASE_CHEETAH	0xffe0000000000000
+#endif
 
 extern __inline__ void flush_tlb_pgtables(struct mm_struct *mm, unsigned long start,
 					  unsigned long end)
