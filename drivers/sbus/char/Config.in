@@ -19,6 +19,7 @@ if [ "$CONFIG_SUN_FB_DISPLAY" = "n" ]; then
 		fbs=$fbs$SUN_FB_CGFOURTEEN
 		fbs=$fbs$SUN_FB_LEO
 		fbs=$fbs$TADPOLE_FB_WEITEK
+		fbs=$fbs$SUN_FB_CREATOR
 		if [ "$fbs" = "nnnnnnnn" ]; then
 			echo "Warning: You have excluded ALL FB Support"
 			echo "Notice:  Enabling Generic AutoResolution"
