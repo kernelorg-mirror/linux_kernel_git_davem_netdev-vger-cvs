@@ -13,14 +13,14 @@
  * XXX Have to look into what the return values mean. XXX
  */
 int
-prom_startcpu(int cpunode, struct linux_registers ctable_reg, int ctx, char *pc)
+prom_startcpu(int cpunode, struct linux_prom_registers *ctable_reg, int ctx, char *pc)
 {
 	switch(prom_vers) {
 	case PROM_V0:
 	case PROM_V2:
 		break;
 	case PROM_V3:
-		return (*(romvec->v3_cpustart))(cpunode, ctable_reg, ctx, pc);
+		return (*(romvec->v3_cpustart))(cpunode, (int) ctable_reg, ctx, pc);
 		break;
 	};
 
