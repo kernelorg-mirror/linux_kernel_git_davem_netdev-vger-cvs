@@ -1,5 +1,5 @@
 /*
- * $Id: pci.c,v 1.39 1997/08/12 19:55:08 davem Exp $
+ * $Id: pci.c,v 1.40 1997/08/15 22:50:06 davem Exp $
  *
  * PCI services that are built on top of the BIOS32 service.
  *
@@ -846,15 +846,13 @@ static int sprint_dev_config(struct pci_dev *dev, char *buf, int size)
 		  len += sprintf(buf + len, "Max Lat=%d.", max_lat);
 	}
 
-	for (reg = PCI_BASE_ADDRESS_0; reg <= PCI_BASE_ADDRESS_5; reg += 4) {
+	for (reg = 0; reg <= 6; reg++) {
 		if (len + 40 > size) {
 			return -1;
 		}
-		pcibios_read_config_dword(bus, devfn, reg, &l);
-		base = l;
-		if (!base) {
+		base = dev->base_address[reg];
+		if (!base)
 			continue;
-		}
 
 		if (base & PCI_BASE_ADDRESS_SPACE_IO) {
 			len += sprintf(buf + len,
@@ -939,7 +937,7 @@ __initfunc(static void *pci_malloc(long size, unsigned long *mem_startp))
 unsigned int pci_scan_bus(struct pci_bus *bus, unsigned long *mem_startp)
 {
 	unsigned int devfn, l, max;
-	unsigned char cmd, tmp, hdr_type = 0;
+	unsigned char cmd, tmp, irq, hdr_type = 0;
 	struct pci_dev_info *info;
 	struct pci_dev *dev;
 	struct pci_bus *child;
@@ -1010,7 +1008,30 @@ unsigned int pci_scan_bus(struct pci_bus *bus, unsigned long *mem_startp)
 
 		/* read irq level (may be changed during pcibios_fixup()): */
 		pcibios_read_config_byte(bus->number, devfn,
-					 PCI_INTERRUPT_LINE, &dev->irq);
+					 PCI_INTERRUPT_LINE, &irq);
+		dev->irq = irq;
+
+		/* read base address registers, again pcibios_fixup() can
+		 * tweak these
+		 */
+		pcibios_read_config_dword(bus->number, devfn,
+					  PCI_BASE_ADDRESS_0, &l);
+		dev->base_address[0] = l;
+		pcibios_read_config_dword(bus->number, devfn,
+					  PCI_BASE_ADDRESS_1, &l);
+		dev->base_address[1] = l;
+		pcibios_read_config_dword(bus->number, devfn,
+					  PCI_BASE_ADDRESS_2, &l);
+		dev->base_address[2] = l;
+		pcibios_read_config_dword(bus->number, devfn,
+					  PCI_BASE_ADDRESS_3, &l);
+		dev->base_address[3] = l;
+		pcibios_read_config_dword(bus->number, devfn,
+					  PCI_BASE_ADDRESS_4, &l);
+		dev->base_address[4] = l;
+		pcibios_read_config_dword(bus->number, devfn,
+					  PCI_BASE_ADDRESS_5, &l);
+		dev->base_address[5] = l;
 
 		/* check to see if this device is a PCI-PCI bridge: */
 		pcibios_read_config_dword(bus->number, devfn,
