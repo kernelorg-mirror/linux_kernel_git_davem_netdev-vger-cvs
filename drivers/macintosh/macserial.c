@@ -26,6 +26,7 @@
 #include <linux/console.h>
 #endif
 
+#include <asm/init.h>
 #include <asm/io.h>
 #include <asm/pgtable.h>
 #include <asm/irq.h>
