@@ -1,6 +1,6 @@
-/* boot.S: The initial boot code for the Sparc port of Linux.
+/* head.S: The initial boot code for the Sparc port of Linux.
 
-   Copyright (C) 1994 David S. Miller (davem@caip.rutgers.edu)
+   Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
 
            This file has to serve three purposes.
 
@@ -75,6 +75,9 @@ C_LABEL(cputypval):
 	.asciz "sun4c"
 	.ascii "     "
 
+C_LABEL(cputypvalend):
+C_LABEL(cputypvallen) = C_LABEL(cputypvar) - C_LABEL(cputypval)
+
 	.align 4
 /*
  * Sun people can't spell worth damn. "compatability" indeed.
@@ -87,18 +90,22 @@ C_LABEL(cputypval):
 C_LABEL(cputypvar):
 	.asciz "compatability"
 
-C_LABEL(cputypvallen) = C_LABEL(cputypvar) - C_LABEL(cputypval)
+/* Tested on SS-5, SS-10. Probably someone at Sun applied a spell-checker. --P3 */
+	.align 4
+C_LABEL(cputypvar_sun4m):
+	.asciz "compatible"
 
-/* This hold the prom-interface-version number for v0, v2, or v3. */
+/* This holds the prom-interface-version number for v0, v2, or v3. */
 
 	.align 4
 	.globl 	C_LABEL(prom_iface_vers)
 C_LABEL(prom_iface_vers):	
-				.skip 4
+	.skip 4
 
 /* WARNING: evil messages follow */
 
 	.align 4
+
 sun4_notsup:
 	.asciz  "Sparc-Linux sun4 support not implemented yet\n\n"
 	.align 4
@@ -120,11 +127,12 @@ boot_msg:
 	.ascii "@"
 	.ascii LINUX_COMPILE_HOST
 	.asciz "\r\n"
+	.word  0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+	.word  0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
 	.align 4
 
-	.globl boot_msg2
 boot_msg2:
-	.asciz "Booting Sparclinux V0.00 PRE-ALPHA on a (SUN4C)\r\n\n"
+	.asciz "Booting Sparclinux V0.00 PRE-ALPHA on a V3 PROM\r\n\n"
 	.align 4
 
 pstring1:
@@ -552,6 +560,7 @@ found_version:
 		ld	[%l0], %l0
 		call 	%l0
 		or	%g0, %g0, %o0		! next_node(0) = first_node
+		or	%o0, %g0, %g6
 
 		sethi	%hi( C_LABEL(cputypvar) ), %o1	! First node has cpu-arch
 		or	%o1, %lo( C_LABEL(cputypvar) ), %o1
@@ -564,25 +573,41 @@ found_version:
 						! to a buf where above string
 						! will get stored by the prom.
 
-		sethi	%hi( C_LABEL(cputypval) ), %o2	! Better safe than sorry
-		or	%o2, %lo( C_LABEL(cputypval) ), %o2
-		ldub	[%o2 + 0x4], %o0
-		subcc	%o0, 'c', %g0		! We already know we are not
-		be	is_sun4c		! on a plain sun4 because of
-		nop				! the check for 0x4000 in %o0
-		subcc	%o0, 'm', %g0		! at start
-		be	is_sun4m
+		subcc	%o0, %g0, %g0
+		bpos	got_prop		! Got the property
 		nop
-		subcc	%o0, 'd', %g0
+
+		or	%g6, %g0, %o0
+		sethi	%hi( C_LABEL(cputypvar_sun4m) ), %o1
+		or	%o1, %lo( C_LABEL(cputypvar_sun4m) ), %o1
+		sethi	%hi( C_LABEL(cputypval) ), %o2
+		or	%o2, %lo( C_LABEL(cputypval) ), %o2
+		ld	[%l1], %l0
+		ld	[%l0 + 0xc], %l0
+		call	%l0
+		nop
+
+got_prop:
+		sethi	%hi( C_LABEL(cputypval) ), %o2
+		or	%o2, %lo( C_LABEL(cputypval) ), %o2
+
+		ldub	[%o2 + 0x4], %l1
+		subcc	%l1, 'c', %g0		! We already know we are not
+		be	1f			! on a plain sun4 because of
+		nop				! the check for 0x4000 in %o0
+		subcc	%l1, 'm', %g0		! at start
+		be	1f
+		nop
+
+		subcc	%l1, 'd', %g0
 		be	no_sun4d_here		! God bless the person who
 		nop				! tried to run this on sun4d.
 	
 		b	no_sun4e_here		! Must be a sun4e.
 		nop
 
-is_sun4m:
-is_sun4c:					! OK, this is either a sun4c
-		or 	%g0, %g7, %g6		! or a sun4m, load up the promvec.
+1:						! OK, this is either a sun4c
+		or 	%g0, %g7, %g6		! or a sun4m with OpenBoot.
 		sethi	%hi(prom_magic), %g5   	! magic mushroom
 		st	%g6, [%g5 + %lo(prom_magic)]
 		add	%g7, 0x68, %g6
@@ -665,11 +690,18 @@ no_sun4_here:
 		call	%o1
 		nop
 1:
-		ba 1b
+		ba	1b			! Cannot exit into KMON
 		nop
 
 rest_of_boot:
 		or	%g0, PAGE_SHIFT, %g5
+
+		sethi	%hi( C_LABEL(cputypval) ), %l1
+		or	%l1, %lo( C_LABEL(cputypval) ), %l1
+		ldub	[%l1 + 0x4], %l1
+		subcc	%l1, 'm', %g0           ! Test for sun4d, sun4e ?
+		be	sun4m_init
+		nop
 
 		sethi	%hi(AC_CONTEXT), %g1	! kernel context, safe now
 						! the only valid context
@@ -699,13 +731,24 @@ rest_of_boot:
 		srl	%l2, %g5, %l2
 		or	%l2, %l3, %l1		
 
-#ifndef CONFIG_SRMMU
 		sta	%l1, [%l0] ASI_PTE	! Store pte we calculated.
-#endif
 	
 		or	%g0, 0x1, %l1
 		stb	%l1, [%l0]
 	
+		b	sun4c_continue_boot
+		nop
+
+sun4m_init:
+/* P3: I just do not know what to do here. But I do know that ASI_CONTROL
+ * will not serve on sun4m. Also I do not want to smash the current MMU
+ * setup until we call paging_init().
+ */
+		nop
+
+sun4c_continue_boot:
+
+
 
 /* Aieee, now set PC and nPC, enable traps, give ourselves a stack and it's
  * show-time!
