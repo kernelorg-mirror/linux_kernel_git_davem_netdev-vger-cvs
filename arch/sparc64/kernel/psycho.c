@@ -1,4 +1,4 @@
-/* $Id: psycho.c,v 1.73 1998-12-23 10:08:13 davem Exp $
+/* $Id: psycho.c,v 1.74 1999-01-28 12:37:59 jj Exp $
  * psycho.c: Ultra/AX U2P PCI controller support.
  *
  * Copyright (C) 1997 David S. Miller (davem@caipfs.rutgers.edu)
@@ -1442,11 +1442,8 @@ __initfunc(static unsigned long psycho_pcislot_imap_offset(unsigned long ino))
 		case 2:
 			return imap_offset(imap_a_slot2);
 		case 3:
-			return imap_offset(imap_a_slot3);
 		default:
-			prom_printf("pcislot_imap: IMPOSSIBLE [%d:%d]\n",
-				    bus, slot);
-			prom_halt();
+			return imap_offset(imap_a_slot3);
 		}
 	} else {
 		switch(slot) {
@@ -1457,11 +1454,8 @@ __initfunc(static unsigned long psycho_pcislot_imap_offset(unsigned long ino))
 		case 2:
 			return imap_offset(imap_b_slot2);
 		case 3:
-			return imap_offset(imap_b_slot3);
 		default:
-			prom_printf("pcislot_imap: IMPOSSIBLE [%d:%d]\n",
-				    bus, slot);
-			prom_halt();
+			return imap_offset(imap_b_slot3);
 		}
 	}
 }

@@ -1,4 +1,4 @@
-/* $Id: irq.c,v 1.74 1998-12-23 05:18:27 davem Exp $
+/* $Id: irq.c,v 1.75 1999-01-28 12:37:56 jj Exp $
  * irq.c: UltraSparc IRQ handling/init/registry.
  *
  * Copyright (C) 1997  David S. Miller  (davem@caip.rutgers.edu)
@@ -424,7 +424,7 @@ unsigned int psycho_build_irq(void *buscookie, int imap_off, int ino, int need_d
 	struct psycho_regs *pregs = psycho->psycho_regs;
 	unsigned long addr;
 	struct ino_bucket *bucket;
-	int pil, tmp;
+	int pil;
 	unsigned int *imap, *iclr;
 	int inofixup = 0;
 
@@ -442,8 +442,8 @@ unsigned int psycho_build_irq(void *buscookie, int imap_off, int ino, int need_d
 		inofixup = ino & 0x03;
 
 	/* First check for sharing. */
-	tmp = (*imap & (SYSIO_IMAP_IGN | SYSIO_IMAP_INO)) + inofixup;
-	if (tmp > NUM_IVECS) {
+	ino = (*imap & (SYSIO_IMAP_IGN | SYSIO_IMAP_INO)) + inofixup;
+	if (ino > NUM_IVECS) {
 		prom_printf("PSYCHO: Invalid INO %04x (%d:%d:%016lx:%016lx)\n",
 			    ino, pil, inofixup, iclr, imap);
 		prom_halt();
