@@ -55,9 +55,9 @@ C_LABEL(sys_call_table):
 	.long C_LABEL(sys_ftime)		/* 35 */
 	.long C_LABEL(sys_sync)
 	.long C_LABEL(sys_kill)
-	.long C_LABEL(sys_stat)
+	.long C_LABEL(sys_newstat)
 	.long C_LABEL(sys_ni_syscall)
-	.long C_LABEL(sys_lstat)		/* 40 */
+	.long C_LABEL(sys_newlstat)		/* 40 */
 	.long C_LABEL(sys_dup)
 	.long C_LABEL(sys_pipe)
 	.long C_LABEL(sys_times)
@@ -79,7 +79,7 @@ C_LABEL(sys_call_table):
 	.long C_LABEL(sys_execve)
 	.long C_LABEL(sys_umask)		/* 60 */
 	.long C_LABEL(sys_chroot)
-	.long C_LABEL(sys_fstat)
+	.long C_LABEL(sys_newfstat)
 	.long C_LABEL(sys_ni_syscall)
 	.long C_LABEL(sys_getpagesize)
 	.long C_LABEL(sys_ni_syscall)		/* 65 */
@@ -342,7 +342,7 @@ C_LABEL(sunos_sys_table):
 	.long C_LABEL(sys_execve)
 	.long C_LABEL(sys_umask)		/* 60 */
 	.long C_LABEL(sys_chroot)
-	.long C_LABEL(sys_fstat)
+	.long C_LABEL(sys_newfstat)
 	.long C_LABEL(sys_ni_syscall)
 	.long C_LABEL(sys_getpagesize)
 	.long C_LABEL(sunos_msync)		/* 65 */
