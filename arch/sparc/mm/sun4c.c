@@ -1,4 +1,4 @@
-/* $Id: sun4c.c,v 1.124 1996-11-25 04:19:37 ecd Exp $
+/* $Id: sun4c.c,v 1.125 1996-11-27 23:58:25 davem Exp $
  * sun4c.c: Doing in software what should be done in hardware.
  *
  * Copyright (C) 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -304,8 +304,12 @@ void sun4c_probe_vac(void)
 	 * power-up processor claims vac_hwflush (underscore)
 	 * yet crashes if you try to use hardware based flushes.
 	 */
+#if 0 /* XXX Workaround to get all sun4c systems working flawlessly. */
 	sun4c_vacinfo.do_hwflushes = prom_getintdefault(prom_root_node,
 							"vac-hwflush", 0);
+#else
+	sun4c_vacinfo.do_hwflushes = 0;
+#endif
 
 	if(sun4c_vacinfo.num_bytes != 65536) {
 		prom_printf("WEIRD Sun4C VAC cache size, tell davem");
@@ -409,7 +413,8 @@ static inline void sun4c_init_ss2_cache_bug(void)
 	extern unsigned long start;
 
 	if((idprom->id_machtype == (SM_SUN4C | SM_4C_SS2)) ||
-	   (idprom->id_machtype == (SM_SUN4C | SM_4C_IPX))) {
+	   (idprom->id_machtype == (SM_SUN4C | SM_4C_IPX)) ||
+	   (idprom->id_machtype == (SM_SUN4C | SM_4C_ELC))) {
 		/* Whee.. */
 		printk("SS2 cache bug detected, uncaching trap table page\n");
 		sun4c_flush_page((unsigned int) &start);
