@@ -164,14 +164,6 @@ struct ipv6_pinfo
 	struct device		*oif;
 
 	struct ipv6_mc_socklist	*ipv6_mc_list;
-	/* 
-	 * destination cache entry pointer
-	 * contains a pointer to neighbour cache
-	 * and other info related to network level 
-	 * (ex. PMTU)
-	 */
-	
-	struct dst_entry	*dst;
 	__u32			dst_cookie;
 
 	struct ipv6_options	*opt;

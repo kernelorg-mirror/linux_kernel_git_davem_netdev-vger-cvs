@@ -175,6 +175,8 @@ static int ipddp_rebuild_header(struct sk_buff *skb)
         struct ipddp_route *rt;
         struct at_addr *our_addr;
 
+	/* Wow! I'll eat my hat if this routine is really called. --ANK */
+
         /*
          * On entry skb->data points to the ddpehdr we reserved earlier.
          * skb->h.raw will be the higher level header.

@@ -58,7 +58,7 @@ if [ "$CONFIG_IP_MULTICAST" = "y" ]; then
 fi
 tristate 'IP: aliasing support' CONFIG_IP_ALIAS
 if [ "$CONFIG_EXPERIMENTAL" = "y" ]; then
-  if [ "$CONFIG_NETLINK" = "y" ]; then
+  if [ "$CONFIG_RTNETLINK" = "y" ]; then
     bool 'IP: ARP daemon support (EXPERIMENTAL)' CONFIG_ARPD
   fi
 fi
