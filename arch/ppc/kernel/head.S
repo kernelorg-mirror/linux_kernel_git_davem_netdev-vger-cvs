@@ -30,7 +30,7 @@
 #include <linux/errno.h>
 
 /* optimization for 603 to load the tlb directly from the linux table */
-#undef NO_RELOAD_HTAB 1
+#define NO_RELOAD_HTAB 1
 /* lock the cache for performance while reloading tlb */
 #undef LOCK_CACHE 1
 	
