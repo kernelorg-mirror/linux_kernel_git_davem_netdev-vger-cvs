@@ -1,4 +1,4 @@
-/* $Id: psycho.c,v 1.66 1998-11-02 22:27:45 davem Exp $
+/* $Id: psycho.c,v 1.67 1998-11-21 18:07:49 ecd Exp $
  * psycho.c: Ultra/AX U2P PCI controller support.
  *
  * Copyright (C) 1997 David S. Miller (davem@caipfs.rutgers.edu)
@@ -1582,8 +1582,16 @@ __initfunc(static int pbm_intmap_match(struct linux_pbm_info *pbm,
 		if(i == 0 || i == -1)
 			goto out;
 
-		/* Use low slot number bits of child as IRQ line. */
-		*interrupt = ((pdev->devfn >> 3) & 3) + 1;
+		/*
+		 * Did PROM know better and assign an interrupt different
+		 * to #INTA to the device?
+		 */
+		if (*interrupt != 1) {
+			/*
+			 * No, use low slot number bits of child as IRQ line.
+			 */
+			*interrupt = ((pdev->devfn >> 3) & 3) + 1;
+		}
 
 		preg = &ppreg;
 	}
