@@ -29,6 +29,8 @@
 
 ide_ioreg_t pmac_ide_regbase[MAX_HWIFS];
 int pmac_ide_irq[MAX_HWIFS];
+int pmac_ide_count;
+struct device_node *pmac_ide_node[MAX_HWIFS];
 
 #ifdef CONFIG_BLK_DEV_IDEDMA_PMAC
 #define MAX_DCMDS	256	/* allow up to 256 DBDMA commands per xfer */
@@ -121,6 +123,7 @@ pmac_ide_probe(void))
 		}
 		pmac_ide_regbase[i] = base;
 		pmac_ide_irq[i] = irq;
+		pmac_ide_node[i] = np;
 
 		if (np->parent && np->parent->name
 		    && strcasecmp(np->parent->name, "media-bay") == 0) {
@@ -143,6 +146,7 @@ pmac_ide_probe(void))
 
 		++i;
 	}
+	pmac_ide_count = i;
 }
 
 #ifdef CONFIG_BLK_DEV_IDEDMA_PMAC
