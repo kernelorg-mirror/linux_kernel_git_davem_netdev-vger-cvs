@@ -85,7 +85,7 @@ __asm__ __volatile__( \
 	"testb $1,%0\n\t" \
 	"jne 2b\n\t" \
 	"jmp 1b\n" \
-	".text" \
+	".previous" \
 	:"=m" (__dummy_lock(lock)))
 
 #define spin_unlock(lock) \
@@ -139,7 +139,7 @@ typedef struct {
 		     "3:\tcmpl $0,%0\n\t" \
 		     "js 3b\n\t" \
 		     "jmp 1b\n" \
-		     ".text" \
+		     ".previous" \
 		     :"=m" (__dummy_lock(&(rw)->lock)))
 
 #define read_unlock(rw) \
@@ -161,7 +161,7 @@ typedef struct {
 		     "4:\ttestl $0x7fffffff,%0\n\t" \
 		     "jne 4b\n\t" \
 		     "jmp 2b\n" \
-		     ".text" \
+		     ".previous" \
 		     :"=m" (__dummy_lock(&(rw)->lock)))
 
 #define write_unlock(rw) \
