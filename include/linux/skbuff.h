@@ -99,7 +99,7 @@ struct sk_buff_head {
 
 struct sk_buff;
 
-#define MAX_SKB_FRAGS 4
+#define MAX_SKB_FRAGS 6
 
 typedef struct skb_frag_struct skb_frag_t;
 

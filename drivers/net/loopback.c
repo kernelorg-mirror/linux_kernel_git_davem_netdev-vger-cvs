@@ -103,7 +103,7 @@ static struct net_device_stats *get_stats(struct net_device *dev)
 /* Initialize the rest of the LOOPBACK device. */
 int __init loopback_init(struct net_device *dev)
 {
-	dev->mtu		= PAGE_SIZE - LOOPBACK_OVERHEAD;
+	dev->mtu		= PAGE_SIZE * MAX_SKB_FRAGS;
 	dev->hard_start_xmit	= loopback_xmit;
 	dev->hard_header	= eth_header;
 	dev->hard_header_cache	= eth_header_cache;
@@ -120,9 +120,6 @@ int __init loopback_init(struct net_device *dev)
 			return -ENOMEM;
 	memset(dev->priv, 0, sizeof(struct net_device_stats));
 	dev->get_stats = get_stats;
-
-	if (num_physpages >= ((128*1024*1024)>>PAGE_SHIFT))
-		dev->mtu = 4096*4 - LOOPBACK_OVERHEAD;
 
 	/*
 	 *	Fill in the generic fields of the device structure. 
