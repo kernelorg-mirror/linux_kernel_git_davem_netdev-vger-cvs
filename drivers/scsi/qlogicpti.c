@@ -1036,13 +1036,7 @@ static inline int load_cmd(Scsi_Cmnd *Cmnd, struct Command_Entry *cmd,
 		int sg_count;
 
 		sg = (struct scatterlist *) Cmnd->buffer;
-		sbus_map_sg(qpti->sdev, sg, Cmnd->use_sg);
-		for (i = 0; i < Cmnd->use_sg; i++) {
-			if (sg[i].dvma_length == 0)
-				break;
-		}
-
-		sg_count = i;
+		sg_count = sbus_map_sg(qpti->sdev, sg, Cmnd->use_sg);
 
 		ds = cmd->dataseg;
 		cmd->segment_cnt = sg_count;

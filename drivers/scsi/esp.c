@@ -1,4 +1,4 @@
-/* $Id: esp.c,v 1.87 1999-12-15 14:12:45 davem Exp $
+/* $Id: esp.c,v 1.88 1999-12-21 02:38:07 davem Exp $
  * esp.c:  EnhancedScsiProcessor Sun SCSI driver code.
  *
  * Copyright (C) 1995, 1998 David S. Miller (davem@caip.rutgers.edu)
@@ -1414,15 +1414,10 @@ static void esp_get_dmabufs(struct esp *esp, Scsi_Cmnd *sp)
 						       sp->SCp.this_residual);
 		sp->SCp.ptr = (char *) ((unsigned long)sp->SCp.have_data_in);
 	} else {
-		int i;
-
 		sp->SCp.buffer = (struct scatterlist *) sp->buffer;
-		sbus_map_sg(esp->sdev, sp->SCp.buffer, sp->use_sg);
-		for (i = 0; i < sp->use_sg; i++) {
-			if (sp->SCp.buffer[i].dvma_length == 0)
-				break;
-		}
-		sp->SCp.buffers_residual = i - 1;
+		sp->SCp.buffers_residual = sbus_map_sg(esp->sdev,
+						       sp->SCp.buffer,
+						       sp->use_sg);
 		sp->SCp.this_residual = sp->SCp.buffer->dvma_length;
 		sp->SCp.ptr = (char *) ((unsigned long)sp->SCp.buffer->dvma_address);
 	}
