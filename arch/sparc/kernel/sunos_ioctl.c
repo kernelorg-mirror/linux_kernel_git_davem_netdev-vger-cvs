@@ -42,37 +42,6 @@ asmlinkage int sunos_ioctl (int fd, unsigned long cmd, void *arg)
 	if (fd >= NR_OPEN || !(filp = current->files->fd [fd]))
 		return -EBADF;
 	
-	/* SysV like ioctls */
-	switch (magic){
-	case 'f':
-		return bsd_ioctl_file (fd, cmd, arg);
-
-#ifdef NOT_YET_READY
-	case 't':
-		return bsd_ioctl_termios(fd, cmd, arg);
-#endif	
-	case 'T':
-		switch (subcode){
-		case 1:		/* TCGETA */
-		case 2:		/* TCSETA */
-		case 3:		/* TCSETAW */
-		case 4:		/* TCSETAF */
-		case 5:		/* TCSBRK */
-		    return ibcs_ioctl_termio(fd,cmd & 0xff,arg);
-		    
-		case 6:		/* TCXONC */
-		    return sys_ioctl(fd, TCXONC, arg);
-		case 7:		/* TCFLSH */
-		    return sys_ioctl(fd, TCFLSH, arg);
-		case 8:		/* TCGETS */
-		case 9:		/* TCSETS
-		case 10:	/* TCSETSW */
-		case 11:	/* TCSETSF */
-		    return ibcs_ioctl_termio (fd, subcode + 5, arg);
-		}
-		return -EINVAL;
-	}
-
 	/* BSD like ioctls.  Handled after the SysV have been handled */
 	/* There are some magic = 'i' with other use codes */
 	switch (magic){
@@ -86,10 +55,13 @@ asmlinkage int sunos_ioctl (int fd, unsigned long cmd, void *arg)
 	/* Print the debugging information if we haven't handled the
 	 * ioctl yet, and provide the Linux default ioctl.
 	 */
-	printk ("FD=%d class=%c,%c <%2.2x,%2.2x> (s:%d)\n",
+	printk ("FD=%d class=%c,%c <%2.2x,%2.2x> (s:%d)...",
 		fd, magic, subcode, magic, subcode, par_size);
 #endif
 	ret = sys_ioctl (fd, cmd, arg);
+#ifdef DEBUG_SUNOS_IOCTL
+	printk ("returns<%d>\n", ret);
+#endif
 	return ret;
 }
 
