@@ -1,4 +1,4 @@
-/* $Id: traps.c,v 1.2 1997-03-19 17:23:35 jj Exp $
+/* $Id: traps.c,v 1.3 1997-03-24 17:43:51 jj Exp $
  * arch/sparc/kernel/traps.c
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -56,6 +56,18 @@ void bad_trap_tl1 (struct pt_regs *regs, long lvl)
 	/* Die for now... */
 	prom_printf ("Bad trap %d at tl1+ (tstate %016lx tpc %016lx tnpc %016lx)\n", lvl, regs->tstate, regs->tpc, regs->tnpc);
 	prom_halt ();
+}
+
+void data_access_exception (struct pt_regs *regs)
+{
+	printk ("Unhandled data access exception sfsr %016lx sfar %016lx\n", spitfire_get_dsfsr(), spitfire_get_sfar());
+	die_if_kernel("Data access exception", regs);
+}
+
+void instruction_access_exception (struct pt_regs *regs)
+{
+	printk ("Unhandled instruction access exception sfsr %016lx\n", spitfire_get_isfsr());
+	die_if_kernel("Instruction access exception", regs);
 }
 
 void instruction_dump (unsigned int *pc)

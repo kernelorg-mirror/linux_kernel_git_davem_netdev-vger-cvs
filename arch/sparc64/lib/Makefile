@@ -1,11 +1,11 @@
-# $Id: Makefile,v 1.5 1997-03-14 21:04:27 jj Exp $
+# $Id: Makefile,v 1.6 1997-03-24 17:43:42 jj Exp $
 # Makefile for Sparc library files..
 #
 
 CFLAGS := $(CFLAGS) -ansi
 
 OBJS  = memset.o blockops.o locks.o memcpy.o strlen.o strncmp.o \
-	memscan.o strncpy_from_user.o strlen_user.o memcmp.o
+	memscan.o strncpy_from_user.o strlen_user.o memcmp.o checksum.o \
 
 lib.a: $(OBJS)
 	$(AR) rcs lib.a $(OBJS)
@@ -31,6 +31,9 @@ memcmp.o: memcmp.S
 
 locks.o: locks.S
 	$(CC) -D__ASSEMBLY__ -ansi -c -o locks.o locks.S
+
+checksum.o: checksum.S
+	$(CC) -D__ASSEMBLY__ -ansi -c -o checksum.o checksum.S
 
 memscan.o: memscan.S
 	$(CC) -D__ASSEMBLY__ -ansi -c -o memscan.o memscan.S

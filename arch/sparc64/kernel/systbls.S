@@ -1,4 +1,4 @@
-/* $Id: systbls.S,v 1.2 1997-03-18 17:59:03 jj Exp $
+/* $Id: systbls.S,v 1.3 1997-03-24 17:43:50 jj Exp $
  * systbls.S: System call entry point tables for OS compatibility.
  *            The native Linux system call table lives here also.
  *
@@ -71,8 +71,9 @@ sys_call_table32:
 
 	/* Now the 64-bit native Linux syscall table. */
 
-	.globl sys_call_table64
+	.globl sys_call_table64, sys_call_table
 sys_call_table64:
+sys_call_table:
 /*0*/	.xword sys_setup, sys_exit, sys_fork, sys_read, sys_write
 /*5*/	.xword sys_open, sys_close, sys_wait4, sys_creat, sys_link
 /*10*/  .xword sys_unlink, sunos_execv, sys_chdir, sys_nis_syscall, sys_mknod

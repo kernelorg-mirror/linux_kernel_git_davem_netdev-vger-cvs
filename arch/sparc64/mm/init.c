@@ -1,4 +1,4 @@
-/*  $Id: init.c,v 1.9 1997-03-24 06:41:58 davem Exp $
+/*  $Id: init.c,v 1.10 1997-03-24 17:43:55 jj Exp $
  *  arch/sparc64/mm/init.c
  *
  *  Copyright (C) 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -20,6 +20,12 @@ extern void show_net_buffers(void);
 extern unsigned long device_scan(unsigned long);
 
 struct sparc_phys_banks sp_banks[SPARC_PHYS_BANKS];
+
+struct ctx_list *ctx_list_pool;
+struct ctx_list ctx_free;
+struct ctx_list ctx_used;
+
+#define NUMCTX	2048
 
 /* Ugly, but necessary... -DaveM */
 unsigned long phys_base;
@@ -84,14 +90,47 @@ __initfunc(unsigned long iommu_init(int iommu_node, unsigned long memory_start,
 	return memory_start;
 }
 
-__initfunc(unsigned long sparc_context_init(unsigned long start_mem, int numctx))
+/* XXX Implement these soon as well... */
+char *mmu_get_scsi_one(char *vaddr, unsigned long len, struct linux_sbus *sbus)
+{
+        return vaddr;
+}
+
+void mmu_get_scsi_sgl(struct mmu_sglist *sg, int sz, struct linux_sbus *sbus)
+{
+}
+
+void mmu_release_scsi_one(char *vaddr, unsigned long len, struct linux_sbus *sbus)
+{
+}
+
+void mmu_release_scsi_sgl(struct mmu_sglist *sg, int sz, struct linux_sbus *sbus)
+{
+}
+
+char *mmu_info(void)
+{
+	return "MMU Type: Spitfire\n\tFIXME: Write this\n";
+}
+
+char *mmu_lockarea(char *vaddr, unsigned long len)
+{
+        return vaddr;
+}
+
+void mmu_unlockarea(char *vaddr, unsigned long len)
+{
+}
+
+__initfunc(
+static unsigned long sparc_context_init(unsigned long start_mem))
 {
 	int ctx;
 
 	ctx_list_pool = (struct ctx_list *) start_mem;
-	start_mem += (numctx * sizeof(struct ctx_list));
+	start_mem += (NUMCTX * sizeof(struct ctx_list));
 	/* Context 0 is reserved for PROM and uaccess stuff */
-	for(ctx = 1; ctx < numctx; ctx++) {
+	for(ctx = 1; ctx < NUMCTX; ctx++) {
 		struct ctx_list *clist;
 
 		clist = (ctx_list_pool + ctx);
@@ -100,7 +139,7 @@ __initfunc(unsigned long sparc_context_init(unsigned long start_mem, int numctx)
 	}
 	ctx_free.next = ctx_free.prev = &ctx_free;
 	ctx_used.next = ctx_used.prev = &ctx_used;
-	for(ctx = 1; ctx < numctx; ctx++)
+	for(ctx = 1; ctx < NUMCTX; ctx++)
 		add_to_free_ctxlist(ctx_list_pool + ctx);
 	return start_mem;
 }
@@ -305,6 +344,7 @@ paging_init(unsigned long start_mem, unsigned long end_mem))
 		start_mem += phys_base;
 	}
 
+	start_mem = sparc_context_init(start_mem);
 	mempool = PAGE_ALIGN(start_mem);
 
 	/* FIXME: This should be done much nicer.
@@ -343,25 +383,29 @@ paging_init(unsigned long start_mem, unsigned long end_mem))
 	setup_tba((unsigned long)init_mm.pgd);
 	start_mem = PAGE_ALIGN(mempool);
 #ifdef DEBUG
-prom_printf ("byte at 0xfffffc0000080000 is %d\n", *(char *)(0xfffffc0000080000));
-prom_printf ("byte at 0x0000000000008000 is %d\n", *(char *)(0x0000000000008000));
-prom_printf ("byte at 0x00000000e0000000 is %d\n", *(char *)(0x00000000e0000000));
-prom_printf ("byte at 0xfffffc0000800000 is %d\n", *(char *)(0xfffffc0000800000));
-prom_printf ("byte at 0xfffffe00e0000000 is %d\n", *(char *)(0xfffffe00e0000000));
+	prom_printf ("byte at 0xfffffc0000080000 is %d\n", *(char *)(0xfffffc0000080000));
+	prom_printf ("byte at 0x0000000000008000 is %d\n", *(char *)(0x0000000000008000));
+	prom_printf ("byte at 0x00000000e0000000 is %d\n", *(char *)(0x00000000e0000000));
+	prom_printf ("byte at 0xfffffc0000800000 is %d\n", *(char *)(0xfffffc0000800000));
+	prom_printf ("byte at 0xfffffe00e0000000 is %d\n", *(char *)(0xfffffe00e0000000));
 #endif
 
 #ifndef NO_DAVEM_DEBUGGING
-sparc_ultra_dump_itlb();
-(void) prom_getchar();
-sparc_ultra_dump_dtlb();
-(void) prom_getchar();
+	sparc_ultra_dump_itlb();
+	(void) prom_getchar();
+	sparc_ultra_dump_dtlb();
+	(void) prom_getchar();
 #endif /* NO_DAVEM_DEBUGGING */
 
 #ifdef DEBUG
-prom_cmdline ();
+	prom_cmdline ();
 #endif
-	start_mem = PAGE_ALIGN(mempool);
-	return device_scan (start_mem);
+	start_mem = sparc_context_init(mempool);
+#if 0
+/* FIXME: Find out what's wrong with this */
+	start_mem = free_area_init(start_mem, end_mem);
+#endif	
+	return device_scan (PAGE_ALIGN (start_mem));
 }
 
 extern int min_free_pages;

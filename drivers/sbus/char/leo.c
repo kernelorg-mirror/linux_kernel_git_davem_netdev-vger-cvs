@@ -1,4 +1,4 @@
-/* $Id: leo.c,v 1.11 1997-02-02 02:12:44 ecd Exp $
+/* $Id: leo.c,v 1.12 1997-03-24 17:44:17 jj Exp $
  * leo.c: SUNW,leo 24/8bit frame buffer driver
  *
  * Copyright (C) 1996 Jakub Jelinek (jj@sunsite.mff.cuni.cz)
@@ -508,7 +508,7 @@ __initfunc(static unsigned long leo_postsetup (fbinfo_t *fb, unsigned long memor
 	return memory_start + (256*4*3) + 256 + 256*3;
 }
 
-__initfunc(void leo_setup (fbinfo_t *fb, int slot, uint leo, int leo_io))
+__initfunc(void leo_setup (fbinfo_t *fb, int slot, unsigned long leo, int leo_io))
 {
 	struct leo_info *leoinfo;
 	int i;

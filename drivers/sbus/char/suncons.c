@@ -1,4 +1,4 @@
-/* $Id: suncons.c,v 1.54 1997-03-24 06:42:04 davem Exp $
+/* $Id: suncons.c,v 1.55 1997-03-24 17:44:23 jj Exp $
  *
  * suncons.c: Sun SparcStation console support.
  *
@@ -846,7 +846,7 @@ __initfunc(static int cg14_present(void))
 __initfunc(static void
 	   sparc_framebuffer_setup(int primary, int con_node,
 				   int type, struct linux_sbus_device *sbdp, 
-				   uint base, uint con_base, int prom_fb,
+				   uint base, unsigned long con_base, int prom_fb,
 				   int parent_node))
 {
 	static int frame_buffers = 1;
@@ -881,7 +881,10 @@ __initfunc(static void
 	fbinfo [n].type.fb_size   = PAGE_ALIGN((linebytes) * (fbinfo [n].type.fb_height));
 	fbinfo [n].space = io;
 	fbinfo [n].blanked = 0;
-	fbinfo [n].base = con_base;
+	if (con_base >= KERNBASE)
+		fbinfo [n].base = con_base;
+	else
+		fbinfo [n].base = 0;
 	fbinfo [n].cursor.hwsize.fbx = 32;
 	fbinfo [n].cursor.hwsize.fby = 32;
 	fbinfo [n].proc_entry.node = parent_node;
@@ -1017,7 +1020,8 @@ __initfunc(static int sparc_console_probe(void))
 	int cg14 = 0;
 	char prom_name[40];	
 	int type;
-	uint con_base;
+	unsigned long con_base;
+	u32 tmp;
 	u32 prom_console_node = 0;
 
 	for (i = 0; i < FRAME_BUFFERS; i++)
@@ -1116,7 +1120,8 @@ __initfunc(static int sparc_console_probe(void))
 			prom_apply_sbus_ranges (sbdp->my_bus, &sbdp->reg_addrs [0],
 						sbdp->num_registers, sbdp);
 
-			propl = prom_getproperty(con_node, "address", (char *) &con_base, 4);
+			propl = prom_getproperty(con_node, "address", (char *) &tmp, 4);
+			con_base = tmp;
 			if (propl != 4) con_base = 0;
 			propl = prom_getproperty(con_node, "emulation", prom_name, sizeof (prom_name));
 			if (propl < 0 || propl >= sizeof (prom_name)) {

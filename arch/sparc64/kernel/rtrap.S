@@ -1,4 +1,4 @@
-/* $Id: rtrap.S,v 1.5 1997-03-19 17:23:29 jj Exp $
+/* $Id: rtrap.S,v 1.6 1997-03-24 17:43:48 jj Exp $
  * rtrap.S: Preparing for return from trap on Sparc V9.
  *
  * Copyright (C) 1997 Jakub Jelinek (jj@sunsite.mff.cuni.cz)
@@ -56,9 +56,11 @@ rtrap:
 	ldx	[%sp + STACK_BIAS + REGWIN_SZ + PT_I7], %i7
 	ldx	[%sp + STACK_BIAS + REGWIN_SZ + PT_Y], %o3
 	ldx	[%sp + STACK_BIAS + REGWIN_SZ + PT_TNPC], %o2
+	rdpr	%tl, %o4
 	wr	%o3, %g0, %y
+	add	%o4, 1, %o4
 	wrpr	%l7, %g0, %pstate
-	wrpr	%g0, 1, %tl
+	wrpr	%o4, %g0, %tl
 	wrpr	%l1, %g0, %tstate
 	wrpr	%l2, %g0, %tpc
 	brnz,pn	%l3, 1f

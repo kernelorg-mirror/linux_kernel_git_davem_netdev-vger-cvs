@@ -6,24 +6,10 @@
 	.align	8
 	.globl	__copy_user
 __copy_user:	retl;nop
-	.globl	__csum_partial_copy_sparc_generic
-__csum_partial_copy_sparc_generic:	retl;nop
 	.globl	_sigpause_common
 _sigpause_common:	retl;nop
-	.globl	_stext
-_stext:	retl;nop
-	.globl	auxio_register
-auxio_register:	retl;nop
 	.globl	breakpoint
 breakpoint:	retl;nop
-	.globl	csum_partial
-csum_partial:	retl;nop
-	.globl	ctx_free
-ctx_free:	.skip	32
-	.globl	ctx_list_pool
-ctx_list_pool:	.skip	32
-	.globl	ctx_used
-ctx_used:	.skip	32
 	.globl	destroy_context
 destroy_context:	retl;nop
 	.globl	disable_irq
@@ -36,10 +22,6 @@ do_cee_tl1:	retl;nop
 do_dae:	retl;nop
 	.globl	do_dae_tl1
 do_dae_tl1:	retl;nop
-	.globl	do_dax
-do_dax:	retl;nop
-	.globl	do_dax_tl1
-do_dax_tl1:	retl;nop
 	.globl	do_div0
 do_div0:	retl;nop
 	.globl	do_div0_tl1
@@ -62,10 +44,6 @@ do_gettimeofday:	retl;nop
 do_iae:	retl;nop
 	.globl	do_iae_tl1
 do_iae_tl1:	retl;nop
-	.globl	do_iax
-do_iax:	retl;nop
-	.globl	do_iax_tl1
-do_iax_tl1:	retl;nop
 	.globl	do_ill
 do_ill:	retl;nop
 	.globl	do_ill_tl1
@@ -114,8 +92,6 @@ do_vaw_tl1:	retl;nop
 enable_irq:	retl;nop
 	.globl	floppy_hardint
 floppy_hardint:	retl;nop
-	.globl	flush_user_windows
-flush_user_windows:	retl;nop
 	.globl	free_irq
 free_irq:	retl;nop
 	.globl	get_cpuid
@@ -138,22 +114,6 @@ install_obp_ticker:	retl;nop
 linux_dbvec:	retl;nop
 	.globl	linux_num_cpus
 linux_num_cpus:	retl;nop
-	.globl	load_mmu
-load_mmu:	retl;nop
-	.globl	mmu_get_scsi_one
-mmu_get_scsi_one:	retl;nop
-	.globl	mmu_get_scsi_sgl
-mmu_get_scsi_sgl:	retl;nop
-	.globl	mmu_info
-mmu_info:	retl;nop
-	.globl	mmu_lockarea
-mmu_lockarea:	retl;nop
-	.globl	mmu_release_scsi_one
-mmu_release_scsi_one:	retl;nop
-	.globl	mmu_release_scsi_sgl
-mmu_release_scsi_sgl:	retl;nop
-	.globl	mmu_unlockarea
-mmu_unlockarea:	retl;nop
 	.globl	mstk48t02_regs
 mstk48t02_regs:	retl;nop
 	.globl	netbsd_syscall
@@ -180,10 +140,6 @@ sunos_syscall:	retl;nop
 svr4_getcontext:	retl;nop
 	.globl	svr4_setcontext
 svr4_setcontext:	retl;nop
-	.globl	switch_to
-switch_to:	retl;nop
-	.globl	sys_call_table
-sys_call_table:	retl;nop
 	.globl	time_init
 time_init:	retl;nop
 	.globl	sparc_brk

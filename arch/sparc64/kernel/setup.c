@@ -1,4 +1,4 @@
-/*  $Id: setup.c,v 1.2 1997-03-23 03:56:51 davem Exp $
+/*  $Id: setup.c,v 1.3 1997-03-24 17:43:49 jj Exp $
  *  linux/arch/sparc64/kernel/setup.c
  *
  *  Copyright (C) 1995,1996  David S. Miller (davem@caip.rutgers.edu)
@@ -274,7 +274,6 @@ __initfunc(void setup_arch(char **cmdline_p,
 #endif	
 
 	idprom_init();
-	load_mmu();
 	total = prom_probe_memory();
 
 	lowest_paddr = 0xffffffffffffffffUL;

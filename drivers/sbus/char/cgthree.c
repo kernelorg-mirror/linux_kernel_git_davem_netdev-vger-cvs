@@ -1,4 +1,4 @@
-/* $Id: cgthree.c,v 1.12 1997-03-11 23:44:24 ecd Exp $
+/* $Id: cgthree.c,v 1.13 1997-03-24 17:44:20 jj Exp $
  * cgtree.c: cg3 frame buffer driver
  *
  * Copyright (C) 1996 Miguel de Icaza (miguel@nuclecu.unam.mx)
@@ -155,7 +155,7 @@ static u_char cg3_dacvals[] __initdata = {
 };
 
 
-__initfunc(void cg3_setup (fbinfo_t *fb, int slot, uint cg3, int cg3_io,
+__initfunc(void cg3_setup (fbinfo_t *fb, int slot, unsigned long cg3, int cg3_io,
 			   struct linux_sbus_device *sbdp))
 {
 	struct cg3_info *cg3info = (struct cg3_info *) &fb->info.cg3;
@@ -177,10 +177,10 @@ __initfunc(void cg3_setup (fbinfo_t *fb, int slot, uint cg3, int cg3_io,
 				}
 			}
 		}
-		printk ("cgRDI%d at 0x%8.8x\n", slot, cg3);
+		printk ("cgRDI%d at 0x%8.8x\n", slot, (uint)cg3);
 		cg3info->cgrdi = 1;
 	} else {
-		printk ("cgthree%d at 0x%8.8x\n", slot, cg3);
+		printk ("cgthree%d at 0x%8.8x\n", slot, (uint)cg3);
 		cg3info->cgrdi = 0;
 	}
 	

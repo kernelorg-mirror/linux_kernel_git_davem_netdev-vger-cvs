@@ -1,6 +1,8 @@
-/* $Id: head.h,v 1.11 1997-03-24 05:00:42 davem Exp $ */
+/* $Id: head.h,v 1.12 1997-03-24 17:44:32 jj Exp $ */
 #ifndef _SPARC64_HEAD_H
 #define _SPARC64_HEAD_H
+
+#include <asm/pstate.h>
 
 #define KERNBASE    0xFFFFFC0000000000
 #define BOOT_KERNEL b sparc64_boot; nop; nop; nop; nop; nop; nop; nop;
@@ -17,6 +19,16 @@
 
 #define TRAP(routine)					\
 	ba,pt	%xcc, etrap;				\
+	 rd	%pc, %g7;				\
+	call	routine;				\
+	 add	%sp, STACK_BIAS + REGWIN_SZ, %o0;	\
+	ba,pt	%xcc, rtrap;				\
+	 nop;						\
+	nop;						\
+	nop;
+
+#define TRAPTL1(routine)				\
+	ba,pt	%xcc, etraptl1;				\
 	 rd	%pc, %g7;				\
 	call	routine;				\
 	 add	%sp, STACK_BIAS + REGWIN_SZ, %o0;	\
@@ -46,6 +58,16 @@
 	 nop;						\
 	nop;
 	
+#define TRAPTL1_ARG(routine, arg)			\
+	ba,pt	%xcc, etraptl1;				\
+	 rd	%pc, %g7;				\
+	add	%sp, STACK_BIAS + REGWIN_SZ, %o0;	\
+	call	routine;				\
+	 mov	arg, %o1;				\
+	ba,pt	%xcc, rtrap;				\
+	 nop;						\
+	nop;
+	
 #define SYSCALL_TRAP(routine, systbl)			\
 	ba,pt	%xcc, etrap;				\
 	 rd	%pc, %g7;				\
@@ -54,6 +76,25 @@
 	 or	%l7, %lo(systbl), %l7;			\
 	nop; nop; nop;
 	
+#define ACCESS_EXCEPTION_TRAP(routine)			\
+	rdpr	%pstate, %g1;				\
+	wrpr	%g1, PSTATE_MG|PSTATE_AG, %pstate;	\
+	ba,pt	%xcc, etrap;				\
+	 rd	%pc, %g7;				\
+	call	routine;				\
+	 add	%sp, STACK_BIAS + REGWIN_SZ, %o0;	\
+	ba,pt	%xcc, rtrap;				\
+	 nop;
+
+#define ACCESS_EXCEPTION_TRAPTL1(routine)		\
+	rdpr	%pstate, %g1;				\
+	wrpr	%g1, PSTATE_MG|PSTATE_AG, %pstate;	\
+	ba,pt	%xcc, etraptl1;				\
+	 rd	%pc, %g7;				\
+	call	routine;				\
+	 add	%sp, STACK_BIAS + REGWIN_SZ, %o0;	\
+	ba,pt	%xcc, rtrap;				\
+	 nop;
 
 #define SUNOS_SYSCALL_TRAP SYSCALL_TRAP(linux_sparc_syscall, sunos_sys_table)
 #define	LINUX_32BIT_SYSCALL_TRAP SYSCALL_TRAP(linux_sparc_syscall, sys_call_table32)
@@ -70,7 +111,7 @@
 
 #define BTRAP(lvl) TRAP_ARG(bad_trap, lvl)
 
-#define BTRAPTL1(lvl) TRAP_ARG(bad_trap_tl1, lvl)
+#define BTRAPTL1(lvl) TRAPTL1_ARG(bad_trap_tl1, lvl)
 
 #define FLUSH_WINDOW_TRAP					\
 	flushw;							\

@@ -1,4 +1,4 @@
-/* $Id: bwtwo.c,v 1.10 1997-03-12 23:25:15 ecd Exp $
+/* $Id: bwtwo.c,v 1.11 1997-03-24 17:44:19 jj Exp $
  * bwtwo.c: bwtwo console driver
  *
  * Copyright (C) 1996 Miguel de Icaza (miguel@nuclecu.unam.mx)
@@ -143,10 +143,10 @@ static u8 bw2regs_66hz[] __initdata = {
 	0x10, 0x20,	0
 };
 
-__initfunc(void bwtwo_setup (fbinfo_t *fb, int slot, uint bwtwo, int bw2_io,
+__initfunc(void bwtwo_setup (fbinfo_t *fb, int slot, unsigned long bwtwo, int bw2_io,
 			     struct linux_sbus_device *sbdp))
 {
-	printk ("bwtwo%d at 0x%8.8x\n", slot, bwtwo);
+	printk ("bwtwo%d at 0x%8.8x\n", slot, (uint)bwtwo);
 	fb->type.fb_cmsize = 0;
 	fb->mmap = bwtwo_mmap;
 	fb->loadcmap = 0;

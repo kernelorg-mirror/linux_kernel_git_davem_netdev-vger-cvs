@@ -1,4 +1,4 @@
-/* $Id: pgtable.h,v 1.16 1997-03-23 03:57:04 davem Exp $
+/* $Id: pgtable.h,v 1.17 1997-03-24 17:44:35 jj Exp $
  * pgtable.h: SpitFire page table operations.
  *
  * Copyright 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -20,6 +20,7 @@
 #include <asm/system.h>
 
 #ifndef __ASSEMBLY__
+#include <asm/sbus.h>
 
 /* Certain architectures need to do special things when pte's
  * within a page table are directly modified.  Thus, the following
@@ -533,6 +534,19 @@ extern inline pgd_t * pgd_alloc(void)
 
 extern pgd_t swapper_pg_dir[1024];
 
+/* Routines for getting a dvma scsi buffer. */
+struct mmu_sglist {
+	char *addr;
+	char *__dont_touch;
+	unsigned int len;
+	char *dvma_addr;
+};
+extern char *mmu_get_scsi_one(char *, unsigned long, struct linux_sbus *sbus);
+extern void  mmu_get_scsi_sgl(struct mmu_sglist *, int, struct linux_sbus *sbus);
+extern void  mmu_release_scsi_one(char *, unsigned long, struct linux_sbus *sbus);
+extern void  mmu_release_scsi_sgl(struct mmu_sglist *, int, struct linux_sbus *sbus);
+
+
 extern inline void update_mmu_cache(struct vm_area_struct * vma,
 	unsigned long address, pte_t pte)
 {
@@ -597,6 +611,10 @@ extern inline pte_t mk_swap_pte(unsigned long type, unsigned long offset)
 extern inline pte_t mk_pte_io(unsigned long page, pgprot_t prot, int space)
 /* FIXME. How is space added to the address??? */
 { pte_t pte; pte_val(pte) = (page) | pgprot_val(prot); return pte; }
+
+extern inline void switch_to_context(struct task_struct *tsk)
+/* FIXME: Write this soon */
+{ }
 
 
 #define SWP_TYPE(entry)		(((entry) & 0xff))

@@ -1,4 +1,4 @@
-/* $Id: cgsix.c,v 1.24 1997-03-24 06:42:03 davem Exp $
+/* $Id: cgsix.c,v 1.25 1997-03-24 17:44:11 jj Exp $
  * cgsix.c: cgsix frame buffer driver
  *
  * Copyright (C) 1996 Miguel de Icaza (miguel@nuclecu.unam.mx)
@@ -422,7 +422,7 @@ cg6_reset (fbinfo_t *fb)
 	cg6->bt->control |= 0x03 << 24;
 }
 
-__initfunc(void cg6_setup (fbinfo_t *fb, int slot, uint cg6, int cg6_io))
+__initfunc(void cg6_setup (fbinfo_t *fb, int slot, unsigned long cg6, int cg6_io))
 {
 	struct cg6_info *cg6info;
 	unsigned int rev, cpu, conf;
@@ -461,7 +461,7 @@ __initfunc(void cg6_setup (fbinfo_t *fb, int slot, uint cg6, int cg6_io))
 		 0x1000, "cgsix_fbc", cg6_io, 0);
 	cg6info->rom = sparc_alloc_io ((void *) cg6+CG6_ROM_OFFSET, 0,
 		 0x10000, "cgsix_rom", cg6_io, 0);
-	if (!fb->base || ((unsigned long)fb->base) < KERNBASE){
+	if (!fb->base) {
 		fb->base = (unsigned long) sparc_alloc_io ((void *) cg6+CG6_RAM_OFFSET, 0,
                     fb->type.fb_size, "cgsix_ram", cg6_io, 0);
 	}

@@ -1,4 +1,4 @@
-/* $Id: head.S,v 1.22 1997-03-24 06:41:55 davem Exp $
+/* $Id: head.S,v 1.23 1997-03-24 17:43:47 jj Exp $
  * head.S: Initial boot code for the Sparc64 port of Linux.
  *
  * Copyright (C) 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -24,9 +24,11 @@
  */
 
 	.text
-	.globl	start, _start
+	.globl	start, _start, stext, _stext
 _start:
 start:
+_stext:
+stext:
 bootup_user_stack:
 ! 0xfffffc0000004000
 	b	sparc64_boot
@@ -88,7 +90,6 @@ sparc64_boot:
 current_pc:
 	rd	%pc, %g3
 	sethi	%uhi(KERNBASE), %g4
-	or	%g4, %ulo(KERNBASE), %g4
 	sllx	%g4, 32, %g4
 
 	/* Check the run time program counter. */
@@ -243,14 +244,6 @@ sun4u_init:
 	mov	0, %fp
 	wrpr	%g0, 0, %wstate
 	wrpr	%g0, 0x0, %tl
-	fzero	%f48
-	fzero	%f50
-	fzero	%f52
-	fzero	%f54
-	fzero	%f56
-	fzero	%f58
-	fzero	%f60
-	fzero	%f62
 
 	/* Clear the bss */
 	sethi	%hi(8191), %l2
@@ -274,10 +267,13 @@ sun4u_init:
 	call	bzero_1page
 	 mov	%g4, %o0
 
+#if 0
+/* This is not necessary, as swapper_pg_dir is inside bss (see vmlinux.lds) -jj */
 	/* Clear out swapper_pg_dir. */
 	set	swapper_pg_dir, %o0
 	call	bzero_1page
 	 add	%o0, %g4, %o0
+#endif
 
 	mov	%l6, %o1			! OpenPROM stack
 	call	prom_init
@@ -308,9 +304,9 @@ setup_tba:
 	wrpr	%g0, %g0, %wstate
 	wrpr	%o1, %g0, %pstate
 
-	/* Zap TSB BASE to zero with TSB_size==7. */
+	/* Zap TSB BASE to zero with TSB_size==1. */
 	mov	TSB_REG, %o4
-	mov	0x7, %o5
+	mov	1, %o5
 	stxa	%o5, [%o4] ASI_DMMU
 	stxa	%o5, [%o4] ASI_IMMU
 
