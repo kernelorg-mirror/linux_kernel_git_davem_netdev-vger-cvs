@@ -52,6 +52,22 @@ struct screen_info {
 	unsigned char  orig_video_lines;
 	unsigned char  orig_video_isVGA;
 	unsigned short orig_video_points;
+
+	/* VESA graphic mode -- linear frame buffer */
+	unsigned short lfb_width;
+	unsigned short lfb_height;
+	unsigned short lfb_depth;
+	unsigned long  lfb_base;
+	unsigned long  lfb_size;
+	unsigned short lfb_linelength;
+	unsigned char  red_size;
+	unsigned char  red_pos;
+	unsigned char  green_size;
+	unsigned char  green_pos;
+	unsigned char  blue_size;
+	unsigned char  blue_pos;
+	unsigned char  rsvd_size;
+	unsigned char  rsvd_pos;
 };
 
 extern struct screen_info screen_info;
@@ -70,6 +86,7 @@ extern struct screen_info screen_info;
 #define VIDEO_TYPE_EGAM		0x20	/* EGA/VGA in Monochrome Mode	*/
 #define VIDEO_TYPE_EGAC		0x21	/* EGA in Color Mode		*/
 #define VIDEO_TYPE_VGAC		0x22	/* VGA+ in Color Mode		*/
+#define VIDEO_TYPE_VLFB		0x23	/* VESA VGA in graphic mode    	*/
 
 #define VIDEO_TYPE_TGAC		0x40	/* DEC TGA */
 

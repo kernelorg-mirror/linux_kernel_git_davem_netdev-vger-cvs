@@ -415,6 +415,9 @@ __initfunc(void vgafb_init(void))
     u16 saved;
     u16 *p;
 
+    if (screen_info.orig_video_isVGA == VIDEO_TYPE_VLFB)
+	return;
+
     vga_video_num_lines = ORIG_VIDEO_LINES;
     vga_video_num_columns = ORIG_VIDEO_COLS;
 

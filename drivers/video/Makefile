@@ -92,6 +92,10 @@ ifeq ($(CONFIG_FB_VGA),y)
 L_OBJS += vgafb.o
 endif
 
+ifeq ($(CONFIG_FB_VESA),y)
+L_OBJS += vesafb.o
+endif
+
 ifeq ($(CONFIG_FB_VIRGE),y)
 L_OBJS += virgefb.o
 else
