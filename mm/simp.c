@@ -8,12 +8,7 @@
 #include <linux/simp.h>
 #include <linux/tasks.h>
 #include <linux/smp.h>
-#include <linux/mm.h>
 #include <asm/spinlock.h>
-
-/* The next two defines can be independently enabled for debugging */
-/*#define DEBUG*/
-/*#define DEAD_BEEF*/
 
 #ifdef DEAD_BEEF
 #define DEBUG_BEEF 1
@@ -29,46 +24,20 @@
 #define GLOBAL_SIZE PAGE_SIZE
 #endif
 
-#define POSTBUFFER_SIZE 63
-#define ORDER 2
-#define CHUNK_SIZE (PAGE_SIZE*(1<<ORDER))
-#define CHUNK_BASE(ptr) (struct header*)(((unsigned long)(ptr)) & ~(CHUNK_SIZE-1))
 #define CHUNK_END(hdr) (void**)((char*)(hdr) + CHUNK_SIZE)
 
 #define COLOR_INCREMENT (8*sizeof(void*)) /* should be 1 cache line */
 #define ALIGN_CACHE(adr) ((((((unsigned long)adr) - 1) / COLOR_INCREMENT) + 1) * COLOR_INCREMENT)
-#define HEADER_SIZE ALIGN_CACHE(sizeof(struct header))
-#define ELEM_SIZE ALIGN_CACHE(sizeof(struct elem))
+#define HEADER_SIZE ALIGN_CACHE(sizeof(struct simp_header))
 #define FILL_TYPE(name,wrongsize) char name[ALIGN_CACHE(wrongsize)-(wrongsize)]
 
 #define MAX_SIMPS ((GLOBAL_SIZE / sizeof(struct simp)) - 1)
 
-struct header { /* this is at the beginning of each memory region */
-	/* 1st cache line */
-	void ** index;
-	void ** fresh;
-	struct simp * father;
-	void ** emptypos;
-	struct header * next;
-	structor again_ctor;
-	structor first_ctor;
-	void * fill[1];
-#ifdef DEBUG
-	/* 2nd cache line */
-	char magic[32];
-#endif
-};
-
-struct per_processor {
-	void ** buffer_pos;
-	void * postbuffer[POSTBUFFER_SIZE];
-};
-
 struct simp {
-	/* 1st cache lines */
+	/* 1st cache lines, this _must_ remain the first member! */
 	struct per_processor private[NR_PROCESSORS];
 	/* next cache line */
-	struct header * usable_list;
+	struct simp_header * usable_list;
 	spinlock_t lock;
 	char fill[sizeof(void*) - sizeof(spinlock_t)];
 	long real_size;
@@ -99,7 +68,7 @@ struct global_data {
 
 static struct global_data * global = NULL;
 
-#ifdef DEBUG
+#ifdef SIMP_DEBUG
 static char global_magic[32] = "SIMP header SdC581oi9rY20051962\n";
 #endif
 
@@ -115,7 +84,7 @@ struct simp * simp_create(char * name, long size,
 
 	if(!global) {
 #ifdef __SMP__
-		global = (struct global_data*)__get_free_pages(GFP_KERNEL, ORDER, 0);
+		global = (struct global_data*)__get_free_pages(GFP_KERNEL, SIMP_ORDER, 0);
 		memset(global, 0, CHUNK_SIZE);
 #else
 		global = (struct global_data*)get_free_page(GFP_KERNEL);
@@ -158,28 +127,28 @@ struct simp * simp_create(char * name, long size,
 }
 
 /* Do *not* inline this, it clobbers too many registers... */
-static void alloc_header(struct simp * simp)
+static void alloc_simp_header(struct simp * simp)
 {
-	struct header * hdr;
+	struct simp_header * hdr;
 	char * ptr;
 	void ** index;
 	long count;
 
 	spin_unlock(&simp->lock);
 	for(;;) {
-		hdr = (struct header*)__get_free_pages(GFP_KERNEL, ORDER, 0);
+		hdr = (struct simp_header*)__get_free_pages(GFP_KERNEL, SIMP_ORDER, 0);
 		if(hdr)
 			break;
 		if(!simp_garbage())
 			return;
 	}
-#ifdef DEBUG
+#ifdef SIMP_DEBUG
 	if(CHUNK_BASE(hdr) != hdr)
 		panic("simp: bad kernel page alignment");
 #endif
 
 	memset(hdr, 0, HEADER_SIZE);
-#ifdef DEBUG
+#ifdef SIMP_DEBUG
 	memcpy(hdr->magic, global_magic, sizeof(global_magic));
 #endif
 	hdr->father = simp;
@@ -214,9 +183,9 @@ static void alloc_header(struct simp * simp)
  * This results in nearly any other register being transfered to stack.
  * Fixing this would be a major win for the whole kernel!
  */
-static void ** bunch_alloc(struct simp * simp, void ** buffer)
+void ** bunch_alloc(struct simp * simp, void ** buffer)
 {
-	struct header * hdr;
+	struct simp_header * hdr;
 	void ** index;
 	void ** to;
 	void ** end;
@@ -226,7 +195,7 @@ static void ** bunch_alloc(struct simp * simp, void ** buffer)
 	spin_lock(&simp->lock);
 	hdr = simp->usable_list;
 	if(!hdr) {
-		alloc_header(simp);
+		alloc_simp_header(simp);
 		hdr = simp->usable_list;
 		if(!hdr) {
 			spin_unlock(&simp->lock);
@@ -237,7 +206,11 @@ static void ** bunch_alloc(struct simp * simp, void ** buffer)
 	
 	index = hdr->index;
 	end = hdr->fresh;
-	todo = hdr->again_ctor;
+#ifdef DEAD_BEEF
+	todo = hdr->first_ctor;
+#else
+	todo = NULL;
+#endif
 	if(index == end) {
 		end = CHUNK_END(hdr);
 		todo = hdr->first_ctor;
@@ -270,26 +243,16 @@ static void ** bunch_alloc(struct simp * simp, void ** buffer)
 
 void * simp_alloc(struct simp * simp)
 {
-#ifdef __SMP__
-	const long cpu = smp_processor_id();
-	struct per_processor * priv = &simp->private[cpu];
-#else
-#define priv (&simp->private[0]) /*fool gcc to use no extra register*/
-#endif
-	void ** buffer_pos = priv->buffer_pos;
-	void * res;
-
-	if(buffer_pos == priv->postbuffer) {
-		buffer_pos = bunch_alloc(simp, buffer_pos);
-	}
-	buffer_pos--;
-	res = *buffer_pos;
-	priv->buffer_pos = buffer_pos;
-	return res;
+	return __simp_alloc(simp);
 }
 
-#ifdef DEBUG
-long check_header(struct header * hdr, void * ptr)
+void * simp_alloc_irq(struct simp * simp)
+{
+	return __simp_alloc_irq(simp);
+}
+
+#ifdef SIMP_DEBUG
+long check_simp_header(struct simp_header * hdr, void * ptr)
 {
 	void ** test;
 
@@ -315,7 +278,7 @@ long check_header(struct header * hdr, void * ptr)
 }
 #endif
 
-static void ** bunch_free(struct simp * simp, void ** buffer)
+void ** bunch_free(struct simp * simp, void ** buffer)
 {
 	void ** stop;
 
@@ -324,7 +287,7 @@ static void ** bunch_free(struct simp * simp, void ** buffer)
 	spin_lock(&simp->lock);
 	while(buffer > stop) {
 		void * elem = buffer[-1];
-		struct header * hdr = CHUNK_BASE(elem);
+		struct simp_header * hdr = CHUNK_BASE(elem);
 		void ** index = hdr->index;
 		index--;
 		hdr->index = index;
@@ -353,38 +316,21 @@ static void ** bunch_free(struct simp * simp, void ** buffer)
 
 void simp_free(void * objp)
 {
-	struct header * hdr;
-	void ** buffer_pos;
-	struct per_processor * private;
-#ifdef __SMP__
-	const long cpu = smp_processor_id();
-#else
-	const long cpu = 0;
-#endif
+	__simp_free(objp);
+}
 
-	hdr = CHUNK_BASE(objp);
-#ifdef DEBUG
-	if(check_header(hdr, objp))
-		return;
-#endif
+void simp_free_irq(void * objp)
+{
+	__simp_free_irq(objp);
+}
 
-	private = &hdr->father->private[cpu];
-	buffer_pos = private->buffer_pos;
-	if(buffer_pos >= private->postbuffer+POSTBUFFER_SIZE) {
-		buffer_pos = bunch_free(hdr->father, buffer_pos);
-	}
-
-	*buffer_pos++ = objp;
-	private->buffer_pos = buffer_pos;
-
-#ifdef DEAD_BEEF
-	{
-		unsigned int * ptr = (unsigned int*)objp;
-		int count = (hdr->father->real_size - ELEM_SIZE) / sizeof(unsigned int);
-		while(count--)
-			*ptr++ = 0xdeadbeef;
-	}
-#endif
+void make_dead_beef(void * objp)
+{
+	struct simp_header * hdr = CHUNK_BASE(objp);
+	unsigned int * ptr = (unsigned int*)objp;
+	int count = hdr->father->real_size / sizeof(unsigned int);
+	while(count--)
+		*ptr++ = 0xdeadbeef;
 }
 
 long simp_garbage(void)
@@ -404,8 +350,8 @@ long simp_garbage(void)
 	res = 0;
 	for(i = 0; i < global->nr_simps; i++) {
 		struct simp * simp = &global->simps[i];
-		struct header ** base = &simp->usable_list;
-		struct header * del;
+		struct simp_header ** base = &simp->usable_list;
+		struct simp_header * del;
 
 		spin_lock(&simp->lock);
 		del = *base;
@@ -418,10 +364,10 @@ long simp_garbage(void)
 					}
 				}
 				*base = del->next;
-#ifdef DEBUG
+#ifdef SIMP_DEBUG
 				memset(del, 0, CHUNK_SIZE);
 #endif
-				free_pages((unsigned long)del, ORDER);
+				free_pages((unsigned long)del, SIMP_ORDER);
 				res++;
 			} else
 				base = &del->next;

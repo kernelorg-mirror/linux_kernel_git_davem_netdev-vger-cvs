@@ -15,37 +15,46 @@ DEF_HASH_FUZZY_STRUCTS(req,MAX_IO_HASH,struct io_request)
 
 DEF_HASH_STRUCTS(dev,MAX_DEV_HASH,struct io_device)
 
+DEF_DLIST_LINK(enterlist)
+DEF_DLIST_LINK(queuelist)
+DEF_DLIST_LINK(priolist)
+
 struct io_request_i {
 	struct req_ptrs ptrs;
+	enterlist_link    enterlink;
+	priolist_link     priolink;
 	struct io_queue * father;
-	struct io_request * next_req;
-	struct io_request * prev_req;
 	struct wait_queue * delay;
 	int auto_dealloc;
 };
 
 struct io_queue {
-	struct io_request * anchor_queue;
+	enterlist_anchor enteranchor;
+	queuelist_link   queuelink;
 	struct io_source * father;
-	struct io_queue * next_queue;
-	struct io_queue * prev_queue;
 };
 
 struct io_source_i {
-	struct io_queue * latest_queue;
+	queuelist_anchor queueanchor;
 };
 
 struct io_hash_table {
 	struct req_table table;
+	struct io_request * last;
 };
 
 /* Don't care of space too much, this is not used very often */
-struct io_device_i {
+struct io_target_i {
 	struct io_hash_table priotable[MAX_IO_PRIO];
-	struct dev_ptrs ptrs;
+	priolist_anchor prioanchor[MAX_IO_PRIO];
 	spinlock_t lock;
+	io_prio_t maxprio;
+};
+
+struct io_device_i {
+	struct dev_ptrs ptrs;
 };
 
 struct io_query_i {
-	int lastdevice;
+	int lasttarget;
 };

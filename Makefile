@@ -118,10 +118,13 @@ CORE_FILES	=kernel/kernel.o mm/mm.o fs/fs.o ipc/ipc.o
 FILESYSTEMS	=fs/filesystems.a
 NETWORKS	=net/network.a
 DRIVERS		=drivers/block/block.a \
+		 drivers.new/drivers.a \
+		 drivers.new/block/ide/ide.a \
 		 drivers/char/char.a \
 	         drivers/misc/misc.a
 LIBS		=$(TOPDIR)/lib/lib.a
-SUBDIRS		=kernel drivers mm fs net ipc lib
+LIBGCC  	=`$(CC) -print-libgcc-file-name` # needed for / and % on loff_t
+SUBDIRS		=kernel drivers.new drivers mm fs net ipc lib
 
 ifeq ($(CONFIG_ISDN),y)
 DRIVERS := $(DRIVERS) drivers/isdn/isdn.a
@@ -182,12 +185,14 @@ boot: vmlinux
 	@$(MAKE) -C arch/$(ARCH)/boot
 
 vmlinux: $(CONFIGURATION) init/main.o init/version.o linuxsubdirs
-	$(LD) $(LINKFLAGS) $(HEAD) init/main.o init/version.o \
+	$(LD) $(LINKFLAGS) $(HEAD) \
+		init/main.o init/version.o \
 		$(CORE_FILES) \
 		$(FILESYSTEMS) \
 		$(NETWORKS) \
 		$(DRIVERS) \
 		$(LIBS) \
+		$(LIBGCC) \
 		-o vmlinux
 	$(NM) vmlinux | grep -v '\(compiled\)\|\(\.o$$\)\|\( [aU] \)\|\(\.\.ng$$\)\|\(LASH[RL]DI\)' | sort > System.map
 

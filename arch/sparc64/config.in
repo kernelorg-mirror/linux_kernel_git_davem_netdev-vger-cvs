@@ -1,4 +1,4 @@
-# $Id: config.in,v 1.17 1997-09-04 01:54:43 davem Exp $
+# $Id: config.in,v 1.18 1997-09-06 18:18:12 schoebel Exp $
 # For a description of the syntax of this configuration file,
 # see the Configure script.
 #
@@ -180,6 +180,8 @@ if [ "$CONFIG_NET" = "y" ]; then
 	fi
 	endmenu
 fi
+
+source drivers.new/Config.in
 
 source fs/Config.in
 

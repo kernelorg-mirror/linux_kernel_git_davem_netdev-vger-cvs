@@ -17,6 +17,7 @@
 #include <linux/ioctl.h>
 #include <linux/list.h>
 #include <linux/dcache.h>
+#include <linux/io_req.h>
 
 #include <asm/atomic.h>
 #include <asm/bitops.h>
@@ -761,6 +762,7 @@ extern struct buffer_head * getblk(kdev_t dev, int block, int size);
 extern void ll_rw_block(int rw, int nr, struct buffer_head * bh[]);
 extern void ll_rw_page(int rw, kdev_t dev, unsigned long nr, char * buffer);
 extern void ll_rw_swap_file(int rw, kdev_t dev, unsigned int *b, int nb, char *buffer);
+extern void new_ll_rw_block(struct io_device * dev, int rw, struct buffer_head * bh);
 extern int is_read_only(kdev_t dev);
 extern void __brelse(struct buffer_head *buf);
 extern inline void brelse(struct buffer_head *buf)
