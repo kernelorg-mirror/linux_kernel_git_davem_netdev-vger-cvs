@@ -5,7 +5,7 @@
  *	Authors:
  *	Pedro Roque		<roque@di.fc.ul.pt>	
  *
- *	$Id: tcp_ipv6.c,v 1.46 1998-03-04 01:31:54 davem Exp $
+ *	$Id: tcp_ipv6.c,v 1.47 1998-03-04 02:27:17 davem Exp $
  *
  *	Based on: 
  *	linux/net/ipv4/tcp.c
@@ -144,6 +144,7 @@ static void tcp_v6_unhash(struct sock *sk)
 		*sk->pprev = sk->next;
 		sk->pprev = NULL;
 		tcp_sk_unbindify(sk);
+		tcp_reg_zap(sk);
 	}
 	SOCKHASH_UNLOCK();
 }
