@@ -363,8 +363,24 @@ _GLOBAL(_get_THRM1)
 	mfspr	r3,THRM1
 	blr
 
+_GLOBAL(_get_THRM2)
+	mfspr	r3,THRM2
+	blr
+
+_GLOBAL(_get_THRM3)
+	mfspr	r3,THRM3
+	blr
+		
 _GLOBAL(_set_THRM1)
 	mtspr	THRM1,r3
+	blr
+
+_GLOBAL(_set_THRM2)
+	mtspr	THRM2,r3
+	blr
+
+_GLOBAL(_set_THRM3)
+	mtspr	THRM3,r3
 	blr
 	
 _GLOBAL(_get_L2CR)
