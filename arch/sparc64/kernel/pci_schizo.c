@@ -1,4 +1,4 @@
-/* $Id: pci_schizo.c,v 1.5 2001-02-28 03:28:55 davem Exp $
+/* $Id: pci_schizo.c,v 1.6 2001-02-28 05:59:45 davem Exp $
  * pci_schizo.c: SCHIZO specific PCI controller support.
  *
  * Copyright (C) 2001 David S. Miller (davem@redhat.com)
@@ -261,114 +261,77 @@ static struct pci_ops schizo_ops = {
 	schizo_write_dword
 };
 
-/* PSYCHO interrupt mapping support. */
-#error SCHIZO-this
-#define PSYCHO_IMAP_A_SLOT0	0x0c00UL
-#define PSYCHO_IMAP_B_SLOT0	0x0c20UL
-static unsigned long psycho_pcislot_imap_offset(unsigned long ino)
-{
-	unsigned int bus =  (ino & 0x10) >> 4;
-	unsigned int slot = (ino & 0x0c) >> 2;
+/* SCHIZO interrupt mapping support.  Unlike Psycho, for this controller the
+ * imap/iclr registers are per-PBM.
+ */
+#define SCHIZO_IMAP_BASE	0x1000UL
+#define SCHIZO_ICLR_BASE	0x1400UL
 
-	if (bus == 0)
-		return PSYCHO_IMAP_A_SLOT0 + (slot * 8);
-	else
-		return PSYCHO_IMAP_B_SLOT0 + (slot * 8);
+static unsigned long schizo_imap_offset(unsigned long ino)
+{
+	return SCHIZO_IMAP_BASE + (ino * 8UL);
 }
 
-#define PSYCHO_IMAP_SCSI	0x1000UL
-#define PSYCHO_IMAP_ETH		0x1008UL
-#define PSYCHO_IMAP_BPP		0x1010UL
-#define PSYCHO_IMAP_AU_REC	0x1018UL
-#define PSYCHO_IMAP_AU_PLAY	0x1020UL
-#define PSYCHO_IMAP_PFAIL	0x1028UL
-#define PSYCHO_IMAP_KMS		0x1030UL
-#define PSYCHO_IMAP_FLPY	0x1038UL
-#define PSYCHO_IMAP_SHW		0x1040UL
-#define PSYCHO_IMAP_KBD		0x1048UL
-#define PSYCHO_IMAP_MS		0x1050UL
-#define PSYCHO_IMAP_SER		0x1058UL
-#define PSYCHO_IMAP_TIM0	0x1060UL
-#define PSYCHO_IMAP_TIM1	0x1068UL
-#define PSYCHO_IMAP_UE		0x1070UL
-#define PSYCHO_IMAP_CE		0x1078UL
-#define PSYCHO_IMAP_A_ERR	0x1080UL
-#define PSYCHO_IMAP_B_ERR	0x1088UL
-#define PSYCHO_IMAP_PMGMT	0x1090UL
-#define PSYCHO_IMAP_GFX		0x1098UL
-#define PSYCHO_IMAP_EUPA	0x10a0UL
+static unsigned long schizo_iclr_offset(unsigned long ino)
+{
+	return SCHIZO_ICLR_BASE + (ino * 8UL);
+}
 
-static unsigned long __onboard_imap_off[] = {
-/*0x20*/	PSYCHO_IMAP_SCSI,
-/*0x21*/	PSYCHO_IMAP_ETH,
-/*0x22*/	PSYCHO_IMAP_BPP,
-/*0x23*/	PSYCHO_IMAP_AU_REC,
-/*0x24*/	PSYCHO_IMAP_AU_PLAY,
-/*0x25*/	PSYCHO_IMAP_PFAIL,
-/*0x26*/	PSYCHO_IMAP_KMS,
-/*0x27*/	PSYCHO_IMAP_FLPY,
-/*0x28*/	PSYCHO_IMAP_SHW,
-/*0x29*/	PSYCHO_IMAP_KBD,
-/*0x2a*/	PSYCHO_IMAP_MS,
-/*0x2b*/	PSYCHO_IMAP_SER,
-/*0x2c*/	PSYCHO_IMAP_TIM0,
-/*0x2d*/	PSYCHO_IMAP_TIM1,
-/*0x2e*/	PSYCHO_IMAP_UE,
-/*0x2f*/	PSYCHO_IMAP_CE,
-/*0x30*/	PSYCHO_IMAP_A_ERR,
-/*0x31*/	PSYCHO_IMAP_B_ERR,
-/*0x32*/	PSYCHO_IMAP_PMGMT
-};
-#define PSYCHO_ONBOARD_IRQ_BASE		0x20
-#define PSYCHO_ONBOARD_IRQ_LAST		0x32
-#define psycho_onboard_imap_offset(__ino) \
-	__onboard_imap_off[(__ino) - PSYCHO_ONBOARD_IRQ_BASE]
-
-#define PSYCHO_ICLR_A_SLOT0	0x1400UL
-#define PSYCHO_ICLR_SCSI	0x1800UL
-
-#define psycho_iclr_offset(ino)					      \
-	((ino & 0x20) ? (PSYCHO_ICLR_SCSI + (((ino) & 0x1f) << 3)) :  \
-			(PSYCHO_ICLR_A_SLOT0 + (((ino) & 0x1f)<<3)))
-
-/* PCI SCHIZO INO number to Sparc PIL level. */
+/* PCI SCHIZO INO number to Sparc PIL level.  This table only matters for
+ * INOs which will not have an associated PCI device struct, ie. onboard
+ * EBUS devices and PCI controller internal error interrupts.
+ */
 static unsigned char schizo_pil_table[] = {
-/*0x00*/0, 0, 0, 0,	/* PCI A slot 0  Int A, B, C, D */
-/*0x04*/0, 0, 0, 0,	/* PCI A slot 1  Int A, B, C, D */
-/*0x08*/0, 0, 0, 0,	/* PCI A slot 2  Int A, B, C, D */
-/*0x0c*/0, 0, 0, 0,	/* PCI A slot 3  Int A, B, C, D */
-/*0x10*/0, 0, 0, 0,	/* PCI B slot 0  Int A, B, C, D */
-/*0x14*/0, 0, 0, 0,	/* PCI B slot 1  Int A, B, C, D */
-/*0x18*/0, 0, 0, 0,	/* PCI B slot 2  Int A, B, C, D */
-/*0x1c*/0, 0, 0, 0,	/* PCI B slot 3  Int A, B, C, D */
-/*0x20*/3,		/* Qlogic,FC			*/
-/*0x22*/8,		/* Parallel Port		*/
-/*0x23*/13,		/* Audio Record			*/
-/*0x24*/14,		/* Audio Playback		*/
-/*0x25*/15,		/* PowerFail			*/
-/*0x26*/3,		/* second SCSI			*/
-/*0x27*/11,		/* Floppy			*/
-/*0x28*/2,		/* Spare Hardware		*/
-/*0x29*/9,		/* Keyboard			*/
-/*0x2a*/4,		/* Mouse			*/
-/*0x2b*/12,		/* Serial			*/
-/*0x38*/3,		/* SCSI 1			*/
-/*0x39*/3,		/* SCSI 2			*/
+/*0x00*/0, 0, 0, 0,	/* PCI slot 0  Int A, B, C, D */
+/*0x04*/0, 0, 0, 0,	/* PCI slot 1  Int A, B, C, D */
+/*0x08*/0, 0, 0, 0,	/* PCI slot 2  Int A, B, C, D */
+/*0x0c*/0, 0, 0, 0,	/* PCI slot 3  Int A, B, C, D */
+/*0x10*/0, 0, 0, 0,	/* PCI slot 4  Int A, B, C, D */
+/*0x14*/0, 0, 0, 0,	/* PCI slot 5  Int A, B, C, D */
+/*0x18*/0, 0, 0, 0,	/* PCI slot 6  Int A, B, C, D */
+/*0x1c*/8,		/* Parallel			*/
+/*0x1d*/0,		/* UNKNOWN			*/
+/*0x1e*/0,		/* UNKNOWN			*/
+/*0x1f*/0,		/* UNKNOWN			*/
+/*0x20*/13,		/* Audio Record			*/
+/*0x21*/14,		/* Audio Playback		*/
+/*0x22*/12,		/* Serial			*/
+/*0x23*/2,		/* EBUS I2C 			*/
+/*0x24*/10,		/* RTC Clock			*/
+/*0x25*/11,		/* Floppy			*/
+/*0x26*/0,		/* UNKNOWN			*/
+/*0x27*/0,		/* UNKNOWN			*/
+/*0x28*/0,		/* UNKNOWN			*/
+/*0x29*/0,		/* UNKNOWN			*/
+/*0x2a*/10,		/* UPA 1			*/
+/*0x2b*/10,		/* UPA 2			*/
+/*0x2c*/0,		/* UNKNOWN			*/
+/*0x2d*/0,		/* UNKNOWN			*/
+/*0x2e*/0,		/* UNKNOWN			*/
+/*0x2f*/0,		/* UNKNOWN			*/
 /*0x30*/15,		/* Uncorrectable ECC		*/
 /*0x31*/15,		/* Correctable ECC		*/
 /*0x32*/15,		/* PCI Bus A Error		*/
 /*0x33*/15,		/* PCI Bus B Error		*/
-/*0x32*/1,		/* Power Management		*/
-/*0x3d*/5,		/* Ethernet			*/
-/*0x3e*/7,		/* Firewire			*/
-/*0x3f*/12,		/* USB				*/
+/*0x34*/15,		/* Safari Bus Error		*/
+/*0x35*/0,		/* Reserved			*/
+/*0x36*/0,		/* Reserved			*/
+/*0x37*/0,		/* Reserved			*/
+/*0x38*/0,		/* Reserved for NewLink		*/
+/*0x39*/0,		/* Reserved for NewLink		*/
+/*0x3a*/0,		/* Reserved for NewLink		*/
+/*0x3b*/0,		/* Reserved for NewLink		*/
+/*0x3c*/0,		/* Reserved for NewLink		*/
+/*0x3d*/0,		/* Reserved for NewLink		*/
+/*0x3e*/0,		/* Reserved for NewLink		*/
+/*0x3f*/0,		/* Reserved for NewLink		*/
 };
 
-static int __init psycho_ino_to_pil(struct pci_dev *pdev, unsigned int ino)
+static int __init schizo_ino_to_pil(struct pci_dev *pdev, unsigned int ino)
 {
 	int ret;
 
-	ret = psycho_pil_table[ino];
+	ret = schizo_pil_table[ino];
 	if (ret == 0 && pdev == NULL) {
 		ret = 1;
 	} else if (ret == 0) {
@@ -401,30 +364,25 @@ static unsigned int __init schizo_irq_build(struct pci_pbm_info *pbm,
 {
 	struct pci_controller_info *p = pbm->parent;
 	struct ino_bucket *bucket;
-	unsigned long imap, iclr;
+	unsigned long imap, iclr, pbm_off;
 	unsigned long imap_off, iclr_off;
 	int pil, inofixup = 0;
 
+	if (pbm == &p->pbm_A)
+		pbm_off = SCHIZO_PBM_A_REGS_OFF;
+	else
+		pbm_off = SCHIZO_PBM_B_REGS_OFF;
+
 	ino &= PCI_IRQ_INO;
-	if (ino < PSYCHO_ONBOARD_IRQ_BASE) {
-		/* PCI slot */
-		imap_off = psycho_pcislot_imap_offset(ino);
-	} else {
-		/* Onboard device */
-		if (ino > PSYCHO_ONBOARD_IRQ_LAST) {
-			prom_printf("psycho_irq_build: Wacky INO [%x]\n", ino);
-			prom_halt();
-		}
-		imap_off = psycho_onboard_imap_offset(ino);
-	}
+	imap_off = schizo_imap_offset(ino);
 
 	/* Now build the IRQ bucket. */
-	pil = psycho_ino_to_pil(pdev, ino);
-	imap = p->controller_regs + imap_off;
+	pil = schizo_ino_to_pil(pdev, ino);
+	imap = p->controller_regs + pbm_off + imap_off;
 	imap += 4;
 
-	iclr_off = psycho_iclr_offset(ino);
-	iclr = p->controller_regs + iclr_off;
+	iclr_off = schizo_iclr_offset(ino);
+	iclr = p->controller_regs + pbm_off + iclr_off;
 	iclr += 4;
 
 	if ((ino & 0x20) == 0)
@@ -436,20 +394,51 @@ static unsigned int __init schizo_irq_build(struct pci_pbm_info *pbm,
 	return __irq(bucket);
 }
 
+static void schizo_ue_intr(int irq, void *dev_id, struct pt_regs *regs)
+{
+	/* Implement me */
+}
+
+static void schizo_ce_intr(int irq, void *dev_id, struct pt_regs *regs)
+{
+	/* Implement me */
+}
+
+static void schizo_pcierr_intr(int irq, void *dev_id, struct pt_regs *regs)
+{
+	/* Implement me */
+}
+
+static void schizo_safarierr_intr(int irq, void *dev_id, struct pt_regs *regs)
+{
+	/* Implement me */
+}
+
 /* Nearly identical to PSYCHO equivalents... */
 #define SCHIZO_ECC_CTRL		0x10020UL
 #define  SCHIZO_ECCCTRL_EE	 0x8000000000000000 /* Enable ECC Checking */
 #define  SCHIZO_ECCCTRL_UE	 0x4000000000000000 /* Enable UE Interrupts */
 #define  SCHIZO_ECCCTRL_CE	 0x2000000000000000 /* Enable CE INterrupts */
-#define SCHIZO_UE_INO		0x30
-#define SCHIZO_CE_INO		0x31
-#define SCHIZO_PCIERR_A_INO	0x32
-#define SCHIZO_PCIERR_B_INO	0x33
+#define SCHIZO_UE_INO		0x30 /* Uncorrectable ECC error */
+#define SCHIZO_CE_INO		0x31 /* Correctable ECC error */
+#define SCHIZO_PCIERR_A_INO	0x32 /* PBM A PCI bus error */
+#define SCHIZO_PCIERR_B_INO	0x33 /* PBM B PCI bus error */
+#define SCHIZO_SERR_INO		0x34 /* Safari interface error */
 
-#error XXX are these irqs per-PBM on Schizo, how does it work? -DaveM
+#define SCHIZO_PCIA_CTRL	(SCHIZO_PBM_A_REGS_OFF + 0x2000UL)
+#define SCHIZO_PCIB_CTRL	(SCHIZO_PBM_B_REGS_OFF + 0x2000UL)
+#define SCHIZO_PCICTRL_SBH_ERR	(1UL << 35UL)
+#define SCHIZO_PCICTRL_SERR	(1UL << 34UL)
+#define SCHIZO_PCICTRL_SBH_INT	(1UL << 18UL)
+#define SCHIZO_PCICTRL_EEN	(1UL << 17UL)
+
+/* XXX It is not entirely clear if I need to enable the PCI controller interrupts
+ * XXX in both PBMs, the documentation is very vague about this point.  For now
+ * XXX I'll just enable it on PBM A but this needs to be verified! -DaveM
+ */
 static void __init schizo_register_error_handlers(struct pci_controller_info *p)
 {
-	struct pci_pbm_info *pbm = &p->pbm_A; /* XXX fixme, incorrect XXX */
+	struct pci_pbm_info *pbm = &p->pbm_A; /* XXX verify me XXX */
 	unsigned long base = p->controller_regs;
 	unsigned int irq, portid = p->portid;
 	u64 tmp;
@@ -487,6 +476,14 @@ static void __init schizo_register_error_handlers(struct pci_controller_info *p)
 		prom_halt();
 	}
 
+	irq = schizo_irq_build(pbm, NULL, (portid << 6) | SCHIZO_SERR_INO);
+	if (request_irq(irq, schizo_safarierr_intr,
+			SA_SHIRQ, "SCHIZO SERR", p) < 0) {
+		prom_printf("SCHIZO%d(PBMB): Cannot register SafariERR interrupt.\n",
+			    p->index);
+		prom_halt();
+	}
+
 	/* Enable UE and CE interrupts for controller. */
 	schizo_write(base + SCHIZO_ECC_CTRL,
 		     (SCHIZO_ECCCTRL_EE |
@@ -495,6 +492,9 @@ static void __init schizo_register_error_handlers(struct pci_controller_info *p)
 
 	/* Enable PCI Error interrupts and clear error
 	 * bits for each PBM.
+	 *
+	 * XXX More error bits should be cleared, this is
+	 * XXX just the stuff which is identical on Psycho. -DaveM
 	 */
 	tmp = schizo_read(base + SCHIZO_PCIA_CTRL);
 	tmp |= (SCHIZO_PCICTRL_SBH_ERR |
@@ -629,6 +629,20 @@ static void __init pbm_config_busmastering(struct pci_pbm_info *pbm)
 	pci_config_write8(addr, 64);
 }
 
+static void __init pbm_scan_bus(struct pci_controller_info *p,
+				struct pci_pbm_info *pbm)
+{
+	pbm->pci_bus = pci_scan_bus(pbm->pci_first_busno,
+				    p->pci_ops,
+				    pbm);
+	pci_fill_in_pbm_cookies(pbm->pci_bus, pbm, pbm->prom_node);
+	pci_record_assignments(pbm, pbm->pci_bus);
+	pci_assign_unassigned(pbm, pbm->pci_bus);
+	pci_fixup_irq(pbm, pbm->pci_bus);
+	pci_determine_66mhz_disposition(pbm, pbm->pci_bus);
+	pci_setup_busmastering(pbm, pbm->pci_bus);
+}
+
 static void __init schizo_scan_bus(struct pci_controller_info *p)
 {
 	pbm_bridge_reconfigure(p);
@@ -647,14 +661,44 @@ static void __init schizo_scan_bus(struct pci_controller_info *p)
 
 static void __init schizo_base_address_update(struct pci_dev *pdev, int resource)
 {
-	/* IMPLEMENT ME */
+	struct pcidev_cookie *pcp = pdev->sysdata;
+	struct pci_pbm_info *pbm = pcp->pbm;
+	struct resource *res, *root;
+	u32 reg;
+	int where, size, is_64bit;
+
+	res = &pdev->resource[resource];
+	where = PCI_BASE_ADDRESS_0 + (resource * 4);
+
+	is_64bit = 0;
+	if (res->flags & IORESOURCE_IO)
+		root = &pbm->io_space;
+	else {
+		root = &pbm->mem_space;
+		if ((res->flags & PCI_BASE_ADDRESS_MEM_TYPE_MASK)
+		    == PCI_BASE_ADDRESS_MEM_TYPE_64)
+			is_64bit = 1;
+	}
+
+	size = res->end - res->start;
+	pci_read_config_dword(pdev, where, &reg);
+	reg = ((reg & size) |
+	       (((u32)(res->start - root->start)) & ~size));
+	pci_write_config_dword(pdev, where, reg);
+
+	/* This knows that the upper 32-bits of the address
+	 * must be zero.  Our PCI common layer enforces this.
+	 */
+	if (is_64bit)
+		pci_write_config_dword(pdev, where + 4, 0);
 }
 
 static void __init schizo_resource_adjust(struct pci_dev *pdev,
 					  struct resource *res,
 					  struct resource *root)
 {
-	/* IMPLEMENT ME */
+	res->start += root->start;
+	res->end += root->start;
 }
 
 /* Interrogate Safari match/mask registers to figure out where
@@ -836,7 +880,7 @@ static void schizo_pbm_iommu_init(struct pci_controller_info *p,
 	/*
 	 * Invalidate TLB Entries.
 	 */
-	control = SCHIZO_read(iommu->iommu_control);
+	control = schizo_read(iommu->iommu_control);
 	control |= SCHIZO_IOMMU_CTRL_DENAB;
 	schizo_write(iommu->iommu_control, control);
 
@@ -974,6 +1018,7 @@ void __init schizo_init(int node)
 	struct linux_prom64_registers pr_regs[3];
 	struct pci_controller_info *p;
 	struct pci_iommu *iommu;
+	unsigned long flags;
 	u32 portid;
 	int is_pbm_a, err;
 
@@ -1026,7 +1071,6 @@ void __init schizo_init(int node)
 	p->resource_adjust = schizo_resource_adjust;
 	p->pci_ops = &schizo_ops;
 
-pbm_init:
 	/* Three OBP regs:
 	 * 1) PBM controller regs
 	 * 2) Schizo front-end controller regs (same for both PBMs)
@@ -1040,7 +1084,7 @@ pbm_init:
 		prom_halt();
 	}
 
-	p->controller_regs = pre_regs[1].phys_addr - 0x10000UL;
+	p->controller_regs = pr_regs[1].phys_addr - 0x10000UL;
 	printk("PCI: Found SCHIZO, control regs at %016lx\n",
 	       p->controller_regs);
 
@@ -1050,6 +1094,6 @@ pbm_init:
 	/* Init core controller. */
 	schizo_controller_hwinit(p);
 
-	is_pbm_a = ((pr_regs[0] & 0x00700000) == 0x00600000);
+	is_pbm_a = ((pr_regs[0].phys_addr & 0x00700000) == 0x00600000);
 	schizo_pbm_init(p, node, is_pbm_a);
 }
