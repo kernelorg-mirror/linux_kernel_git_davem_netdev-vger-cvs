@@ -1,7 +1,7 @@
 /*
- *  linux/arch/i386/kernel/process.c
+ *  linux/arch/sparc/kernel/process.c
  *
- *  Copyright (C) 1995  Linus Torvalds
+ *  Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
  */
 
 /*
@@ -24,7 +24,7 @@
 #include <asm/system.h>
 #include <asm/processor.h>
 
-void ret_from_sys_call(void) { __asm__("nop"); }
+struct magic_sparc_state sparc_mss;
 
 /*
  * The idle loop on a sparc... ;)
@@ -132,6 +132,7 @@ void dump_sparc_regs(struct pt_regs *regs)
 }
 
 extern void sparc_save_state(struct task_struct *this);
+extern void ret_sys_call(void);
 
 /*
  * Copy a Sparc thread.  The context of a process on the Sparc is
@@ -148,26 +149,37 @@ void copy_thread(int nr, unsigned long clone_flags, unsigned long sp,
 		 struct task_struct * p, struct pt_regs * regs)
 {
 	struct pt_regs *childregs;
+	unsigned char *old_stack;
+	unsigned char *new_stack;
+	int i;
 
-	sparc_save_state(current);  /* see entry.S */
-	childregs = ((struct pt_regs *) (p->kernel_stack_page + PAGE_SIZE)) - 1;
+	/* Grrr, Sparc stack alignment restrictions make things difficult. */
+	childregs = ((struct pt_regs *) 
+		     ((p->kernel_stack_page + PAGE_SIZE - 80)&(~7)));
+
 	*childregs = *regs;
+
 	p->tss.usp = sp;    /* both processes have the same user stack */
+	/* See entry.S */
 
 	/* Allocate new processes kernel stack right under pt_regs.
 	 * Hopefully this should align things the right way.
 	 */
-	p->tss.ksp = (unsigned long)
-	  (((struct pt_regs *) (p->kernel_stack_page + PAGE_SIZE)) - 2);
-	childregs->u_regs[14] = p->tss.usp;
-	p->tss.psr = regs->psr; /* for condition codes, again same for both */
-	p->tss.reg_window[8] = 0;
-	p->tss.pc = regs->npc;
-	p->tss.npc = (regs->npc + 4);
+	p->tss.ksp = (unsigned long) ((p->kernel_stack_page + PAGE_SIZE - 80 - 96)&(~7));
+	new_stack = (unsigned char *) (p->tss.ksp);
+	old_stack = (unsigned char *) (((unsigned long) regs) - 96);
 
-	/* advance the child past the 'trap' instruction */
-	childregs->pc = regs->npc;
-	childregs->npc = (regs->npc + 4);
+	/* Copy c-stack. */
+	for(i=0; i<96; i++) *new_stack++ = *old_stack++;
+
+	/* These pc values are only used when we switch to the child for
+	 * the first time, it jumps the child to ret_sys_call in entry.S
+	 * so that the child returns from the sys_call just like parent.
+	 */
+	p->tss.pc = (((unsigned long) ret_sys_call) - 8);
+	p->tss.npc = p->tss.pc+4;
+
+	/* Set the return values for both the parent and the child */
 	regs->u_regs[8] = p->pid;
 	childregs->u_regs[8] = 0;
 
@@ -178,7 +190,6 @@ void copy_thread(int nr, unsigned long clone_flags, unsigned long sp,
 	printk("NEW PROCESS\n");
 	dump_sparc_tss(p);
 	dump_sparc_regs(childregs);
-	halt();
 #endif /* debugging code */
 
 	return;
