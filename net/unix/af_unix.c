@@ -8,7 +8,7 @@
  *		as published by the Free Software Foundation; either version
  *		2 of the License, or (at your option) any later version.
  *
- * Version:	$Id: af_unix.c,v 1.74 1999-03-21 05:23:16 davem Exp $
+ * Version:	$Id: af_unix.c,v 1.75 1999-03-22 05:02:45 davem Exp $
  *
  * Fixes:
  *		Linus Torvalds	:	Assorted bug cures.
@@ -311,9 +311,9 @@ static int unix_release_sock (unix_socket *sk)
 	sk->dead=1;
 	sk->socket = NULL;
 
-	if (sk->state == TCP_LISTEN && waitqueue_active(&unix_ack_wqueue))
+	if (sk->state == TCP_LISTEN)
 		wake_up_interruptible(&unix_ack_wqueue);
-	if (sk->type == SOCK_DGRAM && waitqueue_active(&unix_dgram_wqueue))
+	if (sk->type == SOCK_DGRAM)
 		wake_up_interruptible(&unix_dgram_wqueue);
 
 	skpair=unix_peer(sk);
@@ -861,8 +861,7 @@ static int unix_accept(struct socket *sock, struct socket *newsock, int flags)
 			continue;
 		}
 		tsk = skb->sk;
-		if (sk->max_ack_backlog == sk->ack_backlog-- &&
-		    waitqueue_active(&unix_ack_wqueue))
+		if (sk->max_ack_backlog == sk->ack_backlog--)
 			wake_up_interruptible(&unix_ack_wqueue);
 		kfree_skb(skb);
 		break;
@@ -1201,8 +1200,7 @@ static int unix_dgram_recvmsg(struct socket *sock, struct msghdr *msg, int size,
 	 * in the waitqueue so we must wakeup every time we shrink the
 	 * receiver queue. -arca
 	 */
-	if (waitqueue_active(&unix_dgram_wqueue))
-		wake_up_interruptible(&unix_dgram_wqueue);
+	wake_up_interruptible(&unix_dgram_wqueue);
 
 	if (msg->msg_name)
 	{
