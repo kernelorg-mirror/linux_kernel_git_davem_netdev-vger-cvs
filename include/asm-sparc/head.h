@@ -87,11 +87,18 @@
 #define PT_G0     0x10
 #define PT_G1     0x14
 #define PT_G2     0x18
+#define PT_G3     0x1c
 #define PT_G4     0x20
+#define PT_G5     0x24
 #define PT_G6     0x28
+#define PT_G7     0x2c
 #define PT_I0     0x30
+#define PT_I1     0x34
 #define PT_I2     0x38
+#define PT_I3     0x3c
 #define PT_I4     0x40
+#define PT_I5     0x44
 #define PT_I6     0x48
+#define PT_I7     0x4c
 
 #endif __SPARC_HEAD_H
