@@ -1,4 +1,4 @@
-/* $Id: checksum.h,v 1.16 1996-05-16 06:02:46 davem Exp $ */
+/* $Id: checksum.h,v 1.17 1996-05-21 17:03:06 davem Exp $ */
 #ifndef __SPARC_CHECKSUM_H
 #define __SPARC_CHECKSUM_H
 
@@ -50,14 +50,14 @@ extern inline unsigned short ip_fast_csum(const unsigned char *iph, unsigned int
 
 	__asm__ __volatile__("
 		ld	[%1 + 0x00], %0
-		sub	%2, 4, %2
 		ld	[%1 + 0x04], %3
-		ld	[%1 + 0x08], %4
+		sub	%2, 4, %2
 		addcc	%3, %0, %0
+		ld	[%1 + 0x08], %4
 		addxcc	%4, %0, %0
 		ld	[%1 + 0x0c], %3
-		ld	[%1 + 0x10], %4
 		addxcc	%3, %0, %0
+		ld	[%1 + 0x10], %4
 		addx	%0, %%g0, %0
 	1:
 		addcc	%4, %0, %0

@@ -1,520 +1,238 @@
-! Fast memmove/memcpy/bcopy
-! Copyright Australian National University, 1995
-! This file may be used under the terms of the GNU Public License
-! Author: Paul Mackerras, September 95
-! Minor beautifications David S. Miller
+/*
+Here is a framework, again no save/restore allowed, we have enough
+registers available especially since globals are clobbered by function
+calls and we don't call any ourselves.  The model matches that of
+csum/copy which (currently) is:
+
+	1) get aligned
+	2) 128byte blocks
+	3) 64byte block
+	4) 32byte block
+	5) end words
+	6) end bytes
+
+Note also the silly trick to see if optimization is possible.  If we
+cannot get both src and dest at least 4 byte aligned it isn't worth it
+because then we'd need unaligned access code and the kernel rarely
+calls memcpy with unaligned stuff that's sizeable so it's ok to just do
+stupid byte at a time loop in these cases (ie. ((src ^ dest)&3)).
+This only works because I only do load doubles on source, regular word
+stores on dest (believe it or not, cache is not hit much harder
+because of this).
+
+The dword_align: code should be turned into 32byte_align: for same
+cache concerns as in csum/copy code, also I have neglected to check
+the remaining length in certain places where I probably should.  Read
+this stuff as "byte align source" and "hword align source" and "32byte
+align source", we care not about destination as long as it is word
+aligned which it will be because of the ((src^dest)&3) test at the
+beginning.
+
+See what you can do with this outline below.  I'll be back later and
+do whatever is necessary.  I'm up to
+*/
 
 #include <asm/cprefix.h>
 
-	.globl	C_LABEL(bcopy)
-C_LABEL(bcopy):
-	mov	%o0,%o3
-	mov	%o1,%o0
-	mov	%o3,%o1
+/*
+#define MOVE_BIGCHUNK(src, dst, offset, t0, t1, t2, t3, t4, t5) \
+	ldd	[%src + offset + 0x18], %t0; \
+	st	%t0, [%dst + offset + 0x18]; \
+	ldd	[%src + offset + 0x10], %t2; \
+	st	%t1, [%dst + offset + 0x1c]; \
+	ldd	[%src + offset + 0x08], %t4; \
+	st	%t2, [%dst + offset + 0x10]; \
+	ldd	[%src + offset + 0x00], %t0; \
+	st	%t3, [%dst + offset + 0x14]; \
+	st	%t0, [%dst + offset + 0x00]; \
+	st	%t1, [%dst + offset + 0x04]; \
+	st	%t4, [%dst + offset + 0x08]; \
+	st	%t5, [%dst + offset + 0x0c]; \
 
-	.globl	C_LABEL(amemmove)
-C_LABEL(amemmove):
-	.globl	C_LABEL(memmove)
+*
+* I've tried the other way around, but got about the same performance here.
+*/
+
+#define MOVE_BIGCHUNK(src, dst, offset, t0, t1, t2, t3, t4, t5) \
+	ldd	[%src + offset + 0x00], %t0; \
+	st	%t0, [%dst + offset + 0x00]; \
+	ldd	[%src + offset + 0x08], %t2; \
+	st	%t1, [%dst + offset + 0x04]; \
+	ldd	[%src + offset + 0x10], %t4; \
+	st	%t2, [%dst + offset + 0x08]; \
+	ldd	[%src + offset + 0x18], %t0; \
+	st	%t3, [%dst + offset + 0x0c]; \
+	st	%t0, [%dst + offset + 0x18]; \
+	st	%t1, [%dst + offset + 0x1c]; \
+	st	%t4, [%dst + offset + 0x10]; \
+	st	%t5, [%dst + offset + 0x14]; \
+
+	/* Alignment cases are:
+	 * 1) (src&0x3)=0x0 (dst&0x3)=0x0 	can optimize
+	 * 2) (src&0x3)=0x1 (dst&0x3)=0x1	can optimize
+	 * 3) (src&0x3)=0x2 (dst&0x3)=0x2	can optimize
+	 * 4) (src&0x3)=0x3 (dst&0x3)=0x3	can optimize
+	 * 5) anything else			cannot optimize
+	 */
+
+	.globl	C_LABEL(bcopy), C_LABEL(amemmove), C_LABEL(memmove)
 	.globl	C_LABEL(memcpy)
+C_LABEL(bcopy):
+	mov	%o0, %o3
+	mov	%o1, %o0
+	mov	%o3, %o1
+C_LABEL(amemmove):
 C_LABEL(memmove):
-C_LABEL(memcpy):
-	save	%sp,-96,%sp
-	mov	%i0,%l7
+C_LABEL(memcpy):	/* %o0=dst %o1=src %o2=len */
+	mov	%o0, %g6
 
-	cmp	%i0,%i1		! check for dest within source area
-	bleu,a	1f
-	andcc	%i0,3,%l1
-	add	%i1,%i2,%l0
-	cmp	%i0,%l0
-	blu,a	Lback
-	mov	%l0,%i1
+	xor	%o0, %o1, %o4
+	andcc	%o4, 3, %g0
+	be,a	can_align
+	 cmp	%o2, 8		! 3 might be eaten by align, leaves < 4.
 
-	! copying forwards
-	! first get dest to be word-aligned
-	andcc	%i0,3,%l1
-1:
-	be,a	Lwalign		! if dest already word-aligned
-	cmp	%i2,4
-	mov	4,%l2
-	sub	%l2,%l1,%l2	! #bytes until word-aligned
-	subcc	%i2,%l2,%i2
-	ble,a	Lend		! not copying enough to get past word bdry
-	addcc	%i2,%l2,%i2
+	b	cannot_optimize
+	 cmp	%o2, 0
 
-1:
-	ldub	[%i1],%o0	! copy single bytes until word-aligned
-	add	%i1,1,%i1
-	subcc	%l2,1,%l2
-	stb	%o0,[%i0]
-	bgt	1b
-	add	%i0,1,%i0
-	cmp	%i2,4
+can_align:
+	blt	cannot_optimize
+	 cmp	%o2, 0
 
-Lwalign:			! dest now word aligned
-	blt,a	Lend
-	orcc	%i2,%g0,%g0
+	be	out
+	 andcc	%o1, 1, %g0
 
-	andcc	%i1,3,%l0
-	be,a	Ldoword		! if dest word aligned wrt src
-	andcc	%i0,4,%g0
+hword_align:
+	be	word_align
+	 andcc	%o1, 2, %g0
 
-	! yucky cases where we have to shift
+	ldub	[%o1], %o4
+	sub	%o2, 1, %o2
+	stb	%o4, [%o0]
+	add	%o1, 1, %o1
+	add	%o0, 1, %o0
+	andcc	%o1, 2, %g0
 
-	mov	4,%l2
-	sub	%l2,%l0,%l2	! address adjustment, used at Lendn
-	sll	%l0,3,%l0	! bit offset = shift left count
-	sll	%l2,3,%l1	! shift right count
-	add	%i1,%l2,%i1	! round up to next word
-	ld	[%i1-4],%o0	! get first word
+word_align:
+	be	dword_align
+	 cmp	%o2, 56		! 24 might be eaten by align, leaves < 32.
 
-	andcc	%i0,4,%g0	! get destination double-word aligned
-	be,a	1f
-	andcc	%i1,4,%g0
-	ld	[%i1],%o1	! by constructing and storing one word
-	add	%i0,4,%i0
-	add	%i1,4,%i1
-	sub	%i2,4,%i2
-	sll	%o0,%l0,%o0
-	srl	%o1,%l1,%l6
-	or	%o0,%l6,%o0
-	st	%o0,[%i0-4]
-	mov	%o1,%o0
+	lduh	[%o1], %o4
+	sub	%o2, 2, %o2
+	sth	%o4, [%o0]
+	add	%o0, 2, %o0
+	add	%o1, 2, %o1
+	cmp	%o2, 56
 
-	andcc	%i1,4,%g0	! now construct & store pairs of double-words
-1:
-	bne,a	3f		! if source now not double-word aligned
-	subcc	%i2,4,%i2
-	subcc	%i2,16,%i2
-	blt	2f
-	mov	%o0,%o1
-4:
-	ldd	[%i1],%o2
-	sll	%o1,%l0,%o4
-	ldd	[%i1+8],%o0
-	add	%i0,16,%i0
-	add	%i1,16,%i1
-	subcc	%i2,16,%i2
-	srl	%o2,%l1,%l6
-	or	%l6,%o4,%o4
-	sll	%o2,%l0,%o5
-	srl	%o3,%l1,%l6
-	or	%l6,%o5,%o5
-	std	%o4,[%i0-16]
-	sll	%o3,%l0,%o4
-	srl	%o0,%l1,%l6
-	or	%l6,%o4,%o4
-	sll	%o0,%l0,%o5
-	srl	%o1,%l1,%l6
-	or	%l6,%o5,%o5
-	bge	4b
-	std	%o4,[%i0-8]
-2:
-	addcc	%i2,12,%i2
-	blt,a	Lendn
-	addcc	%i2,4,%i2
-5:
-	ld	[%i1],%o2
-	add	%i0,4,%i0
-	add	%i1,4,%i1
-	subcc	%i2,4,%i2
-	sll	%o1,%l0,%o0
-	srl	%o2,%l1,%o1
-	or	%o1,%o0,%o0
-	st	%o0,[%i0-4]
-	bge	5b
-	mov	%o2,%o1
-	ba	Lendn
-	addcc	%i2,4,%i2
+dword_align:
+	blt,a	do_end_words
+	 andcc	%o2, 0x3f, %g7
 
-3:
-	blt,a	Lendn
-	addcc	%i2,4,%i2
-	ld	[%i1],%o1
-	add	%i1,4,%i1
-	subcc	%i2,16,%i2
-	blt,a	8f
-	addcc	%i2,16,%i2
-7:
-	ldd	[%i1],%o2
-	sll	%o0,%l0,%o4
-	srl	%o1,%l1,%l6
-	or	%l6,%o4,%o4
-	sll	%o1,%l0,%o5
-	ldd	[%i1+8],%o0
-	add	%i0,16,%i0
-	add	%i1,16,%i1
-	subcc	%i2,16,%i2
-	srl	%o2,%l1,%l6
-	or	%l6,%o5,%o5
-	std	%o4,[%i0-16]
-	sll	%o2,%l0,%o4
-	srl	%o3,%l1,%l6
-	or	%l6,%o4,%o4
-	sll	%o3,%l0,%o5
-	srl	%o0,%l1,%l6
-	or	%l6,%o5,%o5
-	bge	7b
-	std	%o4,[%i0-8]
-	addcc	%i2,16,%i2
-8:
-	sll	%o0,%l0,%o4
-	srl	%o1,%l1,%l6
-	or	%l6,%o4,%o4
-	st	%o4,[%i0]
-	add	%i0,4,%i0
-	subcc	%i2,4,%i2
-	blt,a	Lendn
-	addcc	%i2,4,%i2
-	mov	%o1,%o0
-	ld	[%i1],%o1
-	ba	8b
-	add	%i1,4,%i1
+	andcc	%o1, 4, %g0
 
+	be	qword_align
+	 andcc	%o1, 8, %g0
 
-Ldoword:
-	! here both dest and src are word-aligned
-	! make dest double-word aligned
-	be,a	1f
-	andcc	%i1,4,%g0
-	ld	[%i1],%o0
-	add	%i0,4,%i0
-	add	%i1,4,%i1
-	sub	%i2,4,%i2
-	st	%o0,[%i0-4]
-	cmp	%i2,4
-	blt,a	Lend
-	orcc	%i2,%g0,%g0
-	andcc	%i1,4,%g0
+	ld	[%o1], %o4
+	sub	%o2, 4, %o2
+	st	%o4, [%o0]
+	add	%o1, 4, %o1
+	add	%o0, 4, %o0
+	andcc	%o1, 8, %g0
+
+qword_align:
+	be	oword_align
+	 andcc	%o1, 16, %g0
+
+	ldd	[%o1], %o4
+	sub	%o2, 8, %o2
+	st	%o4, [%o0]
+	add	%o1, 8, %o1
+	st	%o5, [%o0 + 0x04]
+	add	%o0, 8, %o0
+	andcc	%o1, 16, %g0
+
+oword_align:
+	be	begin_movement
+	 srl	%o2, 7, %g7
+
+	ldd	[%o1 + 8], %g2;
+	ldd	[%o1], %o4;
+	st	%g2, [%o0 + 8]
+	sub	%o2, 16, %o2
+	st	%g3, [%o0 + 12]
+	add	%o1, 16, %o1
+	st	%o4, [%o0]
+	add	%o0, 16, %o0
+	st	%o5, [%o0 - 12]
+	srl	%o2, 7, %g7
+
+begin_movement:
+	orcc	%g0, %g7, %g0
+	be	0f
+	 andcc	%o2, 0x40, %g0
+
+move_128bytes:
+	MOVE_BIGCHUNK(o1, o0, 0x00, o4, o5, g2, g3, g4, g5)
+	MOVE_BIGCHUNK(o1, o0, 0x20, o4, o5, g2, g3, g4, g5)
+	MOVE_BIGCHUNK(o1, o0, 0x40, o4, o5, g2, g3, g4, g5)
+	MOVE_BIGCHUNK(o1, o0, 0x60, o4, o5, g2, g3, g4, g5)
+	add	%o1, 128, %o1
+	subcc	%g7, 1, %g7
+	bne	move_128bytes
+	 add	%o0, 128, %o0
+
+	andcc	%o2, 0x40, %g0
+0:
+	be	1f
+	 andcc	%o2, 0x20, %g0
+
+move_64bytes:
+	MOVE_BIGCHUNK(o1, o0, 0x00, o4, o5, g2, g3, g4, g5)
+	MOVE_BIGCHUNK(o1, o0, 0x20, o4, o5, g2, g3, g4, g5)
+	add	%o1, 64, %o1
+	add	%o0, 64, %o0
+	andcc	%o2, 0x20, %g0
 
 1:
-	be,a	Ldodble		! if source double-word aligned now
-	subcc	%i2,32,%i2
-	ld	[%i1],%o5
-	add	%i1,4,%i1
-	subcc	%i2,36,%i2
-	blt,a	3f
-	add	%i2,32,%i2
-2:
-	ldd	[%i1],%o2
-	add	%i1,32,%i1
-	subcc	%i2,32,%i2
-	mov	%o5,%o0
-	ldd	[%i1-24],%o4
-	mov	%o2,%o1
-	std	%o0,[%i0]
-	mov	%o3,%o2
-	ldd	[%i1-16],%o0
-	mov	%o4,%o3
-	std	%o2,[%i0+8]
-	mov	%o5,%o2
-	ldd	[%i1-8],%o4
-	mov	%o0,%o3
-	std	%o2,[%i0+16]
-	mov	%o1,%o0
-	mov	%o4,%o1
-	std	%o0,[%i0+24]
-	bge	2b
-	add	%i0,32,%i0
-	add	%i2,32,%i2
-3:
-	st	%o5,[%i0]
-	add	%i0,4,%i0
-	subcc	%i2,4,%i2
-	blt,a	Lend
-	addcc	%i2,4,%i2
-	ld	[%i1],%o5
-	ba	3b
-	add	%i1,4,%i1
+	be	do_end_words
+	 andcc	%o2, 0x1c, %g7
 
-Ldodble:
-	! dest and source are both double-word aligned
-	blt,a	2f
-	addcc	%i2,28,%i2
-1:
-	ldd	[%i1],%o0	! copy sets of 4 double-words
-	subcc	%i2,32,%i2
-	ldd	[%i1+8],%o2
-	add	%i1,32,%i1
-	ldd	[%i1-16],%o4
-	add	%i0,32,%i0
-	std	%o0,[%i0-32]
-	ldd	[%i1-8],%o0
-	std	%o2,[%i0-24]
-	std	%o4,[%i0-16]
-	bge	1b
-	std	%o0,[%i0-8]
-	addcc	%i2,28,%i2
-2:
-	blt,a	Lend
-	addcc	%i2,4,%i2
-3:
-	ld	[%i1],%o0	! copy words
-	add	%i1,4,%i1
-	add	%i0,4,%i0
-	subcc	%i2,4,%i2
-	bge	3b
-	st	%o0,[%i0-4]
-	ba	Lend
-	addcc	%i2,4,%i2
+move_32bytes:
+	MOVE_BIGCHUNK(o1, o0, 0x00, o4, o5, g2, g3, g4, g5)
+	add	%o1, 32, %o1
+	add	%o0, 32, %o0
 
-Lendn:
-	sub	%i1,%l2,%i1
-Lend:
-	ble	Lout
-	nop
-1:
-	ldub	[%i1],%o0
-	add	%i1,1,%i1
-	subcc	%i2,1,%i2
-	stb	%o0,[%i0]
-	bgt	1b
-	add	%i0,1,%i0
+	andcc	%o2, 0x1c, %g7
 
-	ba	Lout
-	nop
+do_end_words:
+	be	maybe_end_cruft
+	 srl	%g7, 2, %g7
 
-Lback:	! Here we have to copy backwards
-	add	%i0,%i2,%i0
-	! first get dest to be word-aligned
-	andcc	%i0,3,%l2	! #bytes until word-aligned
-	be,a	Lbwal		! if dest already word-aligned
-	cmp	%i2,4
-	subcc	%i2,%l2,%i2
-	ble,a	Lbend		! not copying enough to get past word bdry
-	addcc	%i2,%l2,%i2
+end_words:
+	ld	[%o1], %o4
+	subcc	%g7, 1, %g7
+	st	%o4, [%o0]
+	add	%o1, 4, %o1
+	bne	end_words
+	 add	%o0, 4, %o0
 
-1:
-	ldub	[%i1-1],%o0	! copy single bytes until word-aligned
-	sub	%i1,1,%i1
-	subcc	%l2,1,%l2
-	stb	%o0,[%i0-1]
-	bgt	1b
-	sub	%i0,1,%i0
-	cmp	%i2,4
+maybe_end_cruft:
+	andcc	%o2, 3, %o2
 
-Lbwal:				! dest now word aligned
-	blt,a	Lbend
-	orcc	%i2,%g0,%g0
+cannot_optimize:
+	be	out
+	 nop
 
-	andcc	%i1,3,%l2
-	be,a	Lbword		! if dest word aligned wrt src
-	andcc	%i0,4,%g0
+end_bytes:
+	ldub	[%o1], %o4
+	subcc	%o2, 1, %o2
+	stb	%o4, [%o0]
+	add	%o1, 1, %o1
+	bne	end_bytes
+	 add	%o0, 1, %o0
 
-	! yucky cases where we have to shift
-	! note %l2 used below at Lbendn
-
-	mov	4,%l0
-	sub	%l0,%l2,%l0	! # bytes to right of src in word
-	sll	%l0,3,%l0	! bit offset = shift right count
-	sll	%l2,3,%l1	! shift left count
-	sub	%i1,%l2,%i1	! round down to word boundary
-	ld	[%i1],%o1	! get first word
-
-	andcc	%i0,4,%g0	! get destination double-word aligned
-	be,a	1f
-	andcc	%i1,4,%g0
-	ld	[%i1-4],%o0	! by constructing and storing one word
-	sub	%i0,4,%i0
-	sub	%i1,4,%i1
-	sub	%i2,4,%i2
-	srl	%o1,%l0,%o1
-	sll	%o0,%l1,%l6
-	or	%o1,%l6,%o1
-	st	%o1,[%i0]
-	mov	%o0,%o1
-
-	andcc	%i1,4,%g0	! now construct & store pairs of double-words
-1:
-	bne,a	3f		! if source now not double-word aligned
-	subcc	%i2,4,%i2
-	subcc	%i2,16,%i2
-	blt	2f
-	mov	%o1,%o0
-4:
-	ldd	[%i1-8],%o2
-	srl	%o0,%l0,%o5
-	ldd	[%i1-16],%o0
-	sub	%i0,16,%i0
-	sub	%i1,16,%i1
-	subcc	%i2,16,%i2
-	sll	%o3,%l1,%l6
-	or	%l6,%o5,%o5
-	srl	%o3,%l0,%o4
-	sll	%o2,%l1,%l6
-	or	%l6,%o4,%o4
-	std	%o4,[%i0+8]
-	srl	%o2,%l0,%o5
-	sll	%o1,%l1,%l6
-	or	%l6,%o5,%o5
-	srl	%o1,%l0,%o4
-	sll	%o0,%l1,%l6
-	or	%l6,%o4,%o4
-	bge	4b
-	std	%o4,[%i0]
-2:
-	addcc	%i2,12,%i2
-	blt,a	Lbendn
-	addcc	%i2,4,%i2
-5:
-	ld	[%i1-4],%o2
-	sub	%i0,4,%i0
-	sub	%i1,4,%i1
-	subcc	%i2,4,%i2
-	srl	%o0,%l0,%o0
-	sll	%o2,%l1,%o1
-	or	%o1,%o0,%o0
-	st	%o0,[%i0]
-	bge	5b
-	mov	%o2,%o0
-	ba	Lbendn
-	addcc	%i2,4,%i2
-
-3:
-	blt,a	Lbendn
-	addcc	%i2,4,%i2
-	ld	[%i1-4],%o0
-	sub	%i1,4,%i1
-	subcc	%i2,16,%i2
-	blt,a	8f
-	addcc	%i2,16,%i2
-7:
-	ldd	[%i1-8],%o2
-	srl	%o1,%l0,%o5
-	sll	%o0,%l1,%l6
-	or	%l6,%o5,%o5
-	srl	%o0,%l0,%o4
-	ldd	[%i1-16],%o0
-	sub	%i0,16,%i0
-	sub	%i1,16,%i1
-	subcc	%i2,16,%i2
-	sll	%o3,%l1,%l6
-	or	%l6,%o4,%o4
-	std	%o4,[%i0+8]
-	srl	%o3,%l0,%o5
-	sll	%o2,%l1,%l6
-	or	%l6,%o5,%o5
-	srl	%o2,%l0,%o4
-	sll	%o1,%l1,%l6
-	or	%l6,%o4,%o4
-	bge	7b
-	std	%o4,[%i0]
-	addcc	%i2,16,%i2
-8:
-	srl	%o1,%l0,%o5
-	sll	%o0,%l1,%l6
-	or	%l6,%o5,%o5
-	st	%o5,[%i0-4]
-	sub	%i0,4,%i0
-	subcc	%i2,4,%i2
-	blt,a	Lbendn
-	addcc	%i2,4,%i2
-	mov	%o0,%o1
-	ld	[%i1-4],%o0
-	ba	8b
-	sub	%i1,4,%i1
-
-
-Lbword:
-	! here both dest and src are word-aligned
-	! make dest double-word aligned
-	be,a	1f
-	andcc	%i1,4,%g0
-	ld	[%i1-4],%o0
-	sub	%i0,4,%i0
-	sub	%i1,4,%i1
-	sub	%i2,4,%i2
-	st	%o0,[%i0]
-	cmp	%i2,4
-	blt,a	Lbend
-	orcc	%i2,%g0,%g0
-	andcc	%i1,4,%g0
-
-1:
-	be,a	Lbdble		! if source double-word aligned now
-	subcc	%i2,32,%i2
-	ld	[%i1-4],%o4
-	sub	%i1,4,%i1
-	subcc	%i2,36,%i2
-	blt,a	3f
-	add	%i2,32,%i2
-2:
-	ldd	[%i1-8],%o2
-	sub	%i1,32,%i1
-	subcc	%i2,32,%i2
-	mov	%o4,%o1
-	ldd	[%i1+16],%o4
-	mov	%o3,%o0
-	std	%o0,[%i0-8]
-	mov	%o2,%o3
-	ldd	[%i1+8],%o0
-	mov	%o5,%o2
-	std	%o2,[%i0-16]
-	mov	%o4,%o3
-	ldd	[%i1],%o4
-	mov	%o1,%o2
-	std	%o2,[%i0-24]
-	mov	%o0,%o1
-	mov	%o5,%o0
-	std	%o0,[%i0-32]
-	bge	2b
-	sub	%i0,32,%i0
-	add	%i2,32,%i2
-3:
-	st	%o4,[%i0-4]
-	sub	%i0,4,%i0
-	subcc	%i2,4,%i2
-	blt,a	Lbend
-	addcc	%i2,4,%i2
-	ld	[%i1-4],%o4
-	ba	3b
-	sub	%i1,4,%i1
-
-Lbdble:
-	! dest and source are both double-word aligned
-	blt,a	2f
-	addcc	%i2,28,%i2
-1:
-	ldd	[%i1-8],%o0	! copy sets of 4 double-words
-	subcc	%i2,32,%i2
-	ldd	[%i1-16],%o2
-	sub	%i1,32,%i1
-	ldd	[%i1+8],%o4
-	sub	%i0,32,%i0
-	std	%o0,[%i0+24]
-	ldd	[%i1],%o0
-	std	%o2,[%i0+16]
-	std	%o4,[%i0+8]
-	bge	1b
-	std	%o0,[%i0]
-	addcc	%i2,28,%i2
-2:
-	blt,a	Lbend
-	addcc	%i2,4,%i2
-3:
-	ld	[%i1-4],%o0	! copy words
-	sub	%i1,4,%i1
-	sub	%i0,4,%i0
-	subcc	%i2,4,%i2
-	bge	3b
-	st	%o0,[%i0]
-	ba	Lbend
-	addcc	%i2,4,%i2
-
-Lbendn:
-	add	%i1,%l2,%i1
-Lbend:
-	ble	Lout
-	nop
-1:
-	ldub	[%i1-1],%o0
-	sub	%i1,1,%i1
-	subcc	%i2,1,%i2
-	stb	%o0,[%i0-1]
-	bgt	1b
-	sub	%i0,1,%i0
-
-Lout:
-	ret
-	restore	%l7,0,%o0
+out:
+	retl
+ 	 mov	%g6, %o0
 
 
