@@ -1,4 +1,4 @@
-/* $Id: isdnloop.c,v 1.3 1998/02/20 17:33:30 fritz Exp $
+/* $Id: isdnloop.c,v 1.4 1998/02/24 21:39:05 he Exp $
 
  * ISDN low-level module implementing a dummy loop driver.
  *
@@ -19,6 +19,12 @@
  * Foundation, Inc., 675 Mass Ave, Cambridge, MA 02139, USA.
  *
  * $Log: isdnloop.c,v $
+ * Revision 1.4  1998/02/24 21:39:05  he
+ * L2_PROT_X25DTE / DCE
+ * additional state 17 and new internal signal messages "BCON_I"
+ * (for reliable connect confirmation primitive as needed by x.25 upper layer)
+ * Changes for new LL-HL interface
+ *
  * Revision 1.3  1998/02/20 17:33:30  fritz
  * Changes for recent kernels.
  *
@@ -35,7 +41,7 @@
 #include "isdnloop.h"
 
 static char
-*revision = "$Revision: 1.3 $";
+*revision = "$Revision: 1.4 $";
 
 static int isdnloop_addcard(char *);
 
@@ -69,24 +75,30 @@ static void
 isdnloop_bchan_send(isdnloop_card * card, int ch)
 {
 	isdnloop_card *rcard = card->rcard[ch];
-	int rch = card->rch[ch];
+	int rch = card->rch[ch], len, ack;
 	struct sk_buff *skb;
 	isdn_ctrl cmd;
-	unsigned char ack;
 
 	while (card->sndcount[ch]) {
 		if ((skb = skb_dequeue(&card->bqueue[ch]))) {
-			ack = *skb->data;
-			skb_pull(skb, 1);
-			card->sndcount[ch] -= skb->len;
-			if (rcard)
+			len = skb->len;
+			card->sndcount[ch] -= len;
+			ack = *(skb->head); /* used as scratch area */
+			cmd.driver = card->myid;
+			cmd.arg = ch;
+			if (rcard){
 				rcard->interface.rcvcallb_skb(rcard->myid, rch, skb);
-			if (ack) {
-				cmd.command = ISDN_STAT_BSENT;
-				cmd.driver = card->myid;
-				cmd.arg = ch;
-				card->interface.statcallb(&cmd);
-			}
+			} else {
+				printk(KERN_WARNING "isdnloop: no rcard, skb dropped\n");
+				dev_kfree_skb(skb);
+
+				cmd.command = ISDN_STAT_L1ERR;
+				cmd.parm.errcode = ISDN_STAT_L1ERR_SEND;
+				card->interface.statcallb(&cmd); 
+			};
+			cmd.command = ISDN_STAT_BSENT;
+			cmd.parm.length = len;
+			if ( ack ) card->interface.statcallb(&cmd);
 		} else
 			card->sndcount[ch] = 0;
 	}
@@ -413,7 +425,7 @@ isdnloop_polldchan(unsigned long data)
  *   Number of bytes transferred, -E??? on error
  */
 static int
-isdnloop_sendbuf(int channel, struct sk_buff *skb, isdnloop_card * card, int ack)
+isdnloop_sendbuf(int channel, struct sk_buff *skb, isdnloop_card * card)
 {
 	int len = skb->len;
 	unsigned long flags;
@@ -433,7 +445,6 @@ isdnloop_sendbuf(int channel, struct sk_buff *skb, isdnloop_card * card, int ack
 		cli();
 		nskb = skb_clone(skb, GFP_ATOMIC);
 		if (nskb) {
-			(*((unsigned char *)skb_push(nskb, 1))) = (ack)?1:0;
 			skb_queue_tail(&card->bqueue[channel], nskb);
 			dev_kfree_skb(skb);
 		} else
@@ -505,6 +516,7 @@ isdnloop_fake(isdnloop_card * card, char *s, int ch)
 static isdnloop_stat isdnloop_cmd_table[] =
 {
 	{"BCON_R",         0,  1},	/* B-Channel connect        */
+	{"BCON_I",         0, 17},	/* B-Channel connect ind    */
 	{"BDIS_R",         0,  2},	/* B-Channel disconnect     */
 	{"DDIS_R",         0,  3},	/* D-Channel disconnect     */
 	{"DCON_R",         0, 16},	/* D-Channel connect        */
@@ -833,8 +845,14 @@ isdnloop_parse_cmd(isdnloop_card * card)
 		case 1:
 			/* 0x;BCON_R */
 			if (card->rcard[ch - 1]) {
-				isdnloop_fake(card, "BCON_C", ch);
 				isdnloop_fake(card->rcard[ch - 1], "BCON_I",
+					      card->rch[ch - 1] + 1);
+			}
+			break;
+		case 17:
+			/* 0x;BCON_I */
+			if (card->rcard[ch - 1]) {
+				isdnloop_fake(card->rcard[ch - 1], "BCON_C",
 					      card->rch[ch - 1] + 1);
 			}
 			break;
@@ -1230,6 +1248,14 @@ isdnloop_command(isdn_ctrl * c, isdnloop_card * card)
 					case ISDN_PROTO_L2_X75I:
 						sprintf(cbuf, "%02d;BX75\n", (int) a);
 						break;
+#ifdef CONFIG_ISDN_X25
+					case ISDN_PROTO_L2_X25DTE:
+						sprintf(cbuf, "%02d;BX2T\n", (int) a);
+						break;
+					case ISDN_PROTO_L2_X25DCE:
+						sprintf(cbuf, "%02d;BX2C\n", (int) a);
+						break;
+#endif
 					case ISDN_PROTO_L2_HDLC:
 						sprintf(cbuf, "%02d;BTRA\n", (int) a);
 						break;
@@ -1249,6 +1275,14 @@ isdnloop_command(isdn_ctrl * c, isdnloop_card * card)
 					case ISDN_PROTO_L2_X75I:
 						sprintf(cbuf, "%02d;BCON_R,BX75\n", (int) a);
 						break;
+#ifdef CONFIG_ISDN_X25
+					case ISDN_PROTO_L2_X25DTE:
+						sprintf(cbuf, "%02d;BCON_R,BX2T\n", (int) a);
+						break;
+					case ISDN_PROTO_L2_X25DCE:
+						sprintf(cbuf, "%02d;BCON_R,BX2C\n", (int) a);
+						break;
+#endif
 					case ISDN_PROTO_L2_HDLC:
 						sprintf(cbuf, "%02d;BCON_R,BTRA\n", (int) a);
 						break;
@@ -1306,6 +1340,14 @@ isdnloop_command(isdn_ctrl * c, isdnloop_card * card)
 						case ISDN_PROTO_L2_X75I:
 							sprintf(cbuf, "%02d;BX75\n", (int) (a & 255) + 1);
 							break;
+#ifdef CONFIG_ISDN_X25
+						case ISDN_PROTO_L2_X25DTE:
+							sprintf(cbuf, "%02d;BX2T\n", (int) (a & 255) + 1);
+							break;
+						case ISDN_PROTO_L2_X25DCE:
+							sprintf(cbuf, "%02d;BX2C\n", (int) (a & 255) + 1);
+							break;
+#endif
 						case ISDN_PROTO_L2_HDLC:
 							sprintf(cbuf, "%02d;BTRA\n", (int) (a & 255) + 1);
 							break;
@@ -1428,10 +1470,12 @@ if_sendbuf(int id, int channel, int ack, struct sk_buff *skb)
 	if (card) {
 		if (!card->flags & ISDNLOOP_FLAGS_RUNNING)
 			return -ENODEV;
-		return (isdnloop_sendbuf(channel, skb, card, ack));
+		/* ack request stored in skb scratch area */
+		*(skb->head) = ack;
+		return (isdnloop_sendbuf(channel, skb, card));
 	}
 	printk(KERN_ERR
-	       "isdnloop: if_readstatus called with invalid driverId!\n");
+	       "isdnloop: if_sendbuf called with invalid driverId!\n");
 	return -ENODEV;
 }
 
@@ -1452,12 +1496,17 @@ isdnloop_initcard(char *id)
 	}
 	memset((char *) card, 0, sizeof(isdnloop_card));
 	card->interface.channels = ISDNLOOP_BCH;
+	card->interface.hl_hdrlen  = 1; /* scratch area for storing ack flag*/ 
 	card->interface.maxbufsize = 4000;
 	card->interface.command = if_command;
 	card->interface.writebuf_skb = if_sendbuf;
 	card->interface.writecmd = if_writecmd;
 	card->interface.readstat = if_readstatus;
 	card->interface.features = ISDN_FEATURE_L2_X75I |
+#ifdef CONFIG_ISDN_X25
+	    ISDN_FEATURE_L2_X25DTE |
+	    ISDN_FEATURE_L2_X25DCE |
+#endif
 	    ISDN_FEATURE_L2_HDLC |
 	    ISDN_FEATURE_L3_TRANS |
 	    ISDN_FEATURE_P_UNKNOWN;
