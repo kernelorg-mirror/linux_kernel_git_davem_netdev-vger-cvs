@@ -85,12 +85,70 @@ asmlinkage int sunos_msync(unsigned long addr, unsigned long len, unsigned long 
 	return -EINVAL;
 }
 
-extern asmlinkage unsigned long sys_brk(unsigned long);
+/* SunOS is completely broken... it returns 0 on success, otherwise
+ * ENOMEM.  For sys_sbrk() it wants the new brk value as a return
+ * on success and ENOMEM as before on failure.
+ */
+asmlinkage unsigned long sunos_brk(unsigned long brk)
+{
+	int freepages;
+	unsigned long rlim;
+	unsigned long newbrk, oldbrk;
+
+	if (brk < current->mm->end_code)
+		return -ENOMEM;
+	newbrk = PAGE_ALIGN(brk);
+	oldbrk = PAGE_ALIGN(current->mm->brk);
+	if (oldbrk == newbrk)
+		return 0;
+
+	/*
+	 * Always allow shrinking brk
+	 */
+	if (brk <= current->mm->brk) {
+		current->mm->brk = brk;
+		do_munmap(newbrk, oldbrk-newbrk);
+		return 0;
+	}
+	/*
+	 * Check against rlimit and stack..
+	 */
+	rlim = current->rlim[RLIMIT_DATA].rlim_cur;
+	if (rlim >= RLIM_INFINITY)
+		rlim = ~0;
+	if (brk - current->mm->end_code > rlim)
+		return -ENOMEM;
+	/*
+	 * Check against existing mmap mappings.
+	 */
+	if (find_vma_intersection(current, oldbrk, newbrk+PAGE_SIZE))
+		return -ENOMEM;
+	/*
+	 * stupid algorithm to decide if we have enough memory: while
+	 * simple, it hopefully works in most obvious cases.. Easy to
+	 * fool it, but this should catch most mistakes.
+	 */
+	freepages = buffermem >> 12;
+	freepages += nr_free_pages;
+	freepages += nr_swap_pages;
+	freepages -= MAP_NR(high_memory) >> 4;
+	freepages -= (newbrk-oldbrk) >> 12;
+	if (freepages < 0)
+		return -ENOMEM;
+	/*
+	 * Ok, we have probably got enough memory - let it rip.
+	 */
+	current->mm->brk = brk;
+	do_mmap(NULL, oldbrk, newbrk-oldbrk,
+		PROT_READ|PROT_WRITE|PROT_EXEC,
+		MAP_FIXED|MAP_PRIVATE, 0);
+	return 0;
+}
 
 asmlinkage unsigned long sunos_sbrk(int increment)
 {
 	/* This should do it hopefully... */
-	return sys_brk(((int) current->mm->brk) + increment);
+	return sunos_brk(((int) current->mm->brk) + increment);
 }
 
 /* XXX Completely undocumented, and completely magic...
@@ -249,9 +307,6 @@ static int sunos_filldir(void * __buf, const char * name, int namlen, off_t offs
 	int reclen = ROUND_UP(NAME_OFFSET(dirent) + ((namlen + 1) & ~3));
 
 	buf->error = -EINVAL;	/* only used if we fail.. */
-	/* XXX Is this the right thing to return?  Possibly SunOS binaries
-	 * XXX expect EFAULT instead?  Investigate...
-	 */
 	if (reclen > buf->count)
 		return -EINVAL;
 	if (dirent)
@@ -273,32 +328,62 @@ static int sunos_filldir(void * __buf, const char * name, int namlen, off_t offs
 	return 0;
 }
 
-asmlinkage int sunos_getdents(unsigned int fd, void * dirent, int count)
+asmlinkage int sunos_getdents(unsigned int fd, void * dirent, int cnt)
 {
 	struct file * file;
 	struct sunos_dirent * lastdirent;
 	struct sunos_dirent_callback buf;
-	int error;
+	int error, tmp;
 
-	if (fd >= NR_OPEN || !(file = current->files->fd[fd]))
+#if 1 /* XXX Debugging only XXX */
+	printk("sunos_getdents: fd<%d> dirent<%p> cnt<%d>...",
+	       fd, dirent, cnt);
+#endif
+	if (fd >= NR_OPEN || !(file = current->files->fd[fd])) {
+#if 1
+		printk("EBADF\n");
+#endif
 		return -EBADF;
-	if (!file->f_op || !file->f_op->readdir)
+	}
+	if (!file->f_op || !file->f_op->readdir) {
+#if 1
+		printk("ENOTDIR\n");
+#endif
 		return -ENOTDIR;
-	if(verify_area(VERIFY_WRITE, dirent, count))
+	}
+	if((tmp = verify_area(VERIFY_WRITE, dirent, cnt))) {
+#if 1
+		printk("verify_area(%d) EFAULT\n", tmp);
+#endif
 		return -EFAULT;
-	if(count < (sizeof(struct sunos_dirent) + 255))
+	}
+	if(cnt < (sizeof(struct sunos_dirent) + 255)) {
+#if 1
+		printk("cnt < sizeof(struct sunos_diretc)\n");
+#endif
 		return -EINVAL;
+	}
 
 	buf.current = (struct sunos_dirent *) dirent;
 	buf.previous = NULL;
-	buf.count = count;
+	buf.count = cnt;
 	buf.error = 0;
 	error = file->f_op->readdir(file->f_inode, file, &buf, sunos_filldir);
+#if 1
+	printk("file->fop->readdir()<%d>\n", error);
+#endif
 	if (error < 0)
 		return error;
 	lastdirent = buf.previous;
-	if (!lastdirent)
+	if (!lastdirent) {
+#if 1
+		printk("!lastdirent, buf.error<%d>\n", buf.error);
+#endif
 		return buf.error;
+	}
 	put_user(file->f_pos, &lastdirent->d_off);
-	return count - buf.count;
+#if 1
+	printk("success<%d>\n", cnt - buf.count);
+#endif
+	return cnt - buf.count;
 }
