@@ -1,4 +1,4 @@
-/* $Id: entry.S,v 1.116 1996-10-27 08:35:47 davem Exp $
+/* $Id: entry.S,v 1.117 1996-11-21 11:56:40 ecd Exp $
  * arch/sparc/kernel/entry.S:  Sparc trap low-level entry points.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -20,6 +20,7 @@
 #include <asm/vaddrs.h>
 #include <asm/memreg.h>
 #include <asm/page.h>
+#include <asm/pgtsun4c.h>
 #include <asm/winmacro.h>
 #include <asm/signal.h>
 
@@ -900,7 +901,7 @@ sun4c_fault:
 1:
 	cmp	%l5, %l6
 	blu	sun4c_fault_fromuser
-	 sethi	%hi(0xfffc0000), %l4		! SUN4C_REAL_PGDIR_MASK
+	 sethi	%hi(~((1 << SUN4C_REAL_PGDIR_SHIFT) - 1)), %l4
 
 	and	%l5, %l4, %l5
 
@@ -968,17 +969,17 @@ C_LABEL(num_context_patch2):
 	stba	%l6, [%l3] ASI_CONTROL
 
 1:
-	sethi	%hi(0xfe200000), %l4		! SUN4C_VMALLOC_START
+	sethi	%hi(SUN4C_VMALLOC_START), %l4
 	cmp	%l5, %l4
 
 	bgeu	1f
-	 mov	0x40, %l7	! SUN4C_REAL_PGDIR_SIZE / PAGE_SIZE
+	 mov	1 << (SUN4C_REAL_PGDIR_SHIFT - PAGE_SHIFT), %l7
 
 	sethi	%hi(KERNBASE), %l6
 
 	sub	%l5, %l6, %l4
 	srl	%l4, PAGE_SHIFT, %l4
-	sethi	%hi(0xf3000000), %l3		! SUN4C_PAGE_KERNEL
+	sethi	%hi(SUN4C_PAGE_KERNEL), %l3
 	or	%l3, %l4, %l3
 
 	sethi	%hi(PAGE_SIZE), %l4
@@ -997,15 +998,15 @@ C_LABEL(num_context_patch2):
 	 rett	%l2
 
 1:
-	srl	%l5, 22, %l3			! SUN4C_PGDIR_SHIFT
+	srl	%l5, SUN4C_PGDIR_SHIFT, %l3
 	sethi	%hi(C_LABEL(swapper_pg_dir)), %l4
 	or	%l4, %lo(C_LABEL(swapper_pg_dir)), %l4
 	sll	%l3, 2, %l3
 	ld	[%l4 + %l3], %l4
-	andn	%l4, 0xfff, %l4			! PAGE_MASK
+	and	%l4, PAGE_MASK, %l4
 
 	srl	%l5, PAGE_SHIFT - 2, %l6
-	and	%l6, 0xffc, %l6			! (SUN4C_PTRS_PER_PTE - 1) << 2
+	and	%l6, (SUN4C_PTRS_PER_PTE - 1) << 2, %l6
 	add	%l6, %l4, %l6
 
 	sethi	%hi(PAGE_SIZE), %l4
