@@ -1,4 +1,4 @@
-# Makefile for making XCOFF bootable images for booting on PowerMacs
+	# Makefile for making XCOFF bootable images for booting on PowerMacs
 # using Open Firmware.
 #
 # Paul Mackerras	January 1997
@@ -18,7 +18,7 @@ OBJCOPY = $(CROSS_COMPILE)objcopy
 OBJCOPY_ARGS = -O aixcoff-rs6000 -R .stab -R .stabstr -R .comment \
 	--add-section=image=zImage
 LD_ARGS = -e _start -T ld.script -Ttext 500000 -Tdata 510000 -Bstatic
-GZIP = gzip -9
+GZ = gzip -9
 
 OBJS = crt0.o start.o main.o misc.o string.o zlib.o
 LIBS = $(TOPDIR)/lib/lib.a
@@ -36,7 +36,7 @@ coffboot: $(OBJS) ld.script
 	$(LD) -o coffboot $(LD_ARGS) $(OBJS) $(LIBS)
 
 zImage: $(TOPDIR)/vmlinux elfextract
-	./elfextract $(TOPDIR)/vmlinux | $(GZIP) >zImage
+	./elfextract $(TOPDIR)/vmlinux | $(GZ) >zImage
 
 hack-coff: hack-coff.c
 	$(HOSTCC) $(HOSTCFLAGS) -o hack-coff hack-coff.c
