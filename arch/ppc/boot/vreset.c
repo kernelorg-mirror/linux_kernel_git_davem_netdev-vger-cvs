@@ -731,7 +731,7 @@ struct PCI_ConfigInfo {
   unsigned long * config_addr;
   unsigned long regs[NPCIREGS];  
 } PCI_slots [NSLOTS] = {
-#ifdef CONFIG_PREP
+
     { (unsigned long *)0x80808000, 0xDEADBEEF },   /* onboard */
     { (unsigned long *)0x80800800, 0xDEADBEEF },   /* onboard */
     { (unsigned long *)0x80801000, 0xDEADBEEF },   /* onboard */
@@ -740,17 +740,6 @@ struct PCI_ConfigInfo {
     { (unsigned long *)0x80810000, 0xDEADBEEF },   /* slot A/1 */
     { (unsigned long *)0x80820000, 0xDEADBEEF },   /* slot B/2 */
     { (unsigned long *)0x80840000, 0xDEADBEEF }    /* slot C/3 */
-#endif /* CONFIG_PREP */
-#ifdef CONFIG_CHRP
-    { (unsigned long *)0xfec00000, 0xDEADBEEF },   /* Host Bridge */
-    { (unsigned long *)0xfec00800, 0xDEADBEEF },   /* ISA Bridge */
-    { (unsigned long *)0xfec00900, 0xDEADBEEF },   /* IDE */
-    { (unsigned long *)0xfec01000, 0xDEADBEEF },   /* Hydra */
-    { (unsigned long *)0xfec01800, 0xDEADBEEF },   /* slot A/1 */
-    { (unsigned long *)0xfec02000, 0xDEADBEEF },   /* slot B/2 */
-    { (unsigned long *)0xfec02800, 0xDEADBEEF },   /* slot C/3 */
-    { (unsigned long *)0xfec03000, 0xDEADBEEF }    /* slot D/4 */
-#endif /* CONFIG_CHRP */
 };
 
 
