@@ -258,9 +258,6 @@ extern void dquot_init_hash(void);
 #ifdef __sparc__
 extern int serial_console;
 #endif
-#ifdef __alpha__
-extern void calibrate_cycle_freq(void);
-#endif
 
 /*
  * Boot command-line arguments
@@ -963,9 +960,6 @@ __initfunc(asmlinkage void start_kernel(void))
 	memory_start = kmem_cache_init(memory_start, memory_end);
 	sti();
 	calibrate_delay();
-#ifdef __alpha__
-	calibrate_cycle_freq();
-#endif
 #ifdef CONFIG_BLK_DEV_INITRD
 	if (initrd_start && !initrd_below_start_ok && initrd_start < memory_start) {
 		printk(KERN_CRIT "initrd overwritten (0x%08lx < 0x%08lx) - "

@@ -20,6 +20,7 @@
 #include <linux/param.h>
 #include <linux/string.h>
 #include <linux/mm.h>
+#include <linux/delay.h>
 
 #include <asm/uaccess.h>
 #include <asm/io.h>
@@ -49,15 +50,11 @@ static int set_rtc_mmss(unsigned long);
 /* lump static variables together for more efficient access: */
 static struct {
 	/* cycle counter last time it got invoked */
-	unsigned long last_time;
-	/* more makes us think we lost an interrupt  */
-	unsigned long max_cycles_per_tick;
+	__u32 last_time;
 	/* ticks/cycle * 2^48 */
 	unsigned long scaled_ticks_per_cycle;
 	/* last time the cmos clock got updated */
 	time_t last_rtc_update;
-	/* marks if hwrpb->cycle_freq is bad */
-	int cycle_freq_lossage;
 } state;
 
 
@@ -75,20 +72,28 @@ static inline __u32 rpcc(void)
  */
 void timer_interrupt(int irq, void *dev, struct pt_regs * regs)
 {
-	__u32 delta, now;
+	const unsigned long half = 1UL << (FIX_SHIFT - 1);
+	const unsigned long mask = (1UL << (FIX_SHIFT + 1)) - 1;
+	unsigned long delta;
+	__u32 now;
+	long nticks;
 
+	/*
+	 * Estimate how many ticks have passed since the last update.
+	 * Round the result, .5 to even.  When we loose ticks due to
+	 * say using IDE, the clock runs up to 15% slow if we truncate.
+	 */
 	now = rpcc();
 	delta = now - state.last_time;
 	state.last_time = now;
-	if (delta > state.max_cycles_per_tick) {
-		int i, missed_ticks;
+	delta = delta * state.scaled_ticks_per_cycle;
+	if ((delta & mask) != half)
+		delta += half;
+	nticks = delta >> FIX_SHIFT;
 
-		missed_ticks = ((delta * state.scaled_ticks_per_cycle) >> FIX_SHIFT) - 1;
-		for (i = 0; i < missed_ticks; ++i) {
-			do_timer(regs);
-		}
-	}
-	do_timer(regs);
+	do {
+		do_timer(regs);
+	} while (--nticks > 0);
 
 	/*
 	 * If we have an externally synchronized Linux clock, then update
@@ -142,29 +147,43 @@ void time_init(void)
 	unsigned char save_control;
 #endif
         void (*irq_handler)(int, void *, struct pt_regs *);
-	unsigned int year, mon, day, hour, min, sec;
-	int i;
+	unsigned int year, mon, day, hour, min, sec, cc1, cc2;
 
 	/* The Linux interpretation of the CMOS clock register contents:
 	 * When the Update-In-Progress (UIP) flag goes from 1 to 0, the
 	 * RTC registers show the second which has precisely just started.
 	 * Let's hope other operating systems interpret the RTC the same way.
 	 */
-	/* read RTC exactly on falling edge of update flag */
-	for (i = 0 ; i < 1000000 ; i++)	/* may take up to 1 second... */
-		if (CMOS_READ(RTC_FREQ_SELECT) & RTC_UIP)
-			break;
-	for (i = 0 ; i < 1000000 ; i++)	/* must try at least 2.228 ms */
-		if (!(CMOS_READ(RTC_FREQ_SELECT) & RTC_UIP))
-			break;
-	do { /* Isn't this overkill ? UIP above should guarantee consistency */
-		sec = CMOS_READ(RTC_SECONDS);
-		min = CMOS_READ(RTC_MINUTES);
-		hour = CMOS_READ(RTC_HOURS);
-		day = CMOS_READ(RTC_DAY_OF_MONTH);
-		mon = CMOS_READ(RTC_MONTH);
-		year = CMOS_READ(RTC_YEAR);
-	} while (sec != CMOS_READ(RTC_SECONDS));
+	/* Read RTC exactly on falling edge of update flag */
+	do { } while (!(CMOS_READ(RTC_FREQ_SELECT) & RTC_UIP));
+	do { } while (CMOS_READ(RTC_FREQ_SELECT) & RTC_UIP);
+	cc1 = rpcc();
+
+	/* If our cycle frequency isn't valid, go another round and give
+	   a guess at what it should be.  */
+	if (hwrpb->cycle_freq == 0) {
+		printk("HWPRB cycle frequency bogus.  Estimating... ");
+
+		do { } while (!(CMOS_READ(RTC_FREQ_SELECT) & RTC_UIP));
+		do { } while (CMOS_READ(RTC_FREQ_SELECT) & RTC_UIP);
+		cc2 = rpcc();
+		hwrpb->cycle_freq = cc2 - cc1;
+		cc1 = cc2;
+
+		printk("%lu Hz\n", hwrpb->cycle_freq);
+	}
+
+	/* From John Bowman <bowman@math.ualberta.ca>: allow the values
+	   to settle.  2.2ms is a good target.  */
+	__delay(1000000);
+		
+	sec = CMOS_READ(RTC_SECONDS);
+	min = CMOS_READ(RTC_MINUTES);
+	hour = CMOS_READ(RTC_HOURS);
+	day = CMOS_READ(RTC_DAY_OF_MONTH);
+	mon = CMOS_READ(RTC_MONTH);
+	year = CMOS_READ(RTC_YEAR);
+
 	if (!(CMOS_READ(RTC_CONTROL) & RTC_DM_BINARY) || RTC_ALWAYS_BCD)
 	{
 		BCD_TO_BIN(sec);
@@ -192,19 +211,9 @@ void time_init(void)
 		__you_loose();
 	}
 
-	/* Ho hum, sometimes we don't get a real cycle frequency from 
-	   the console.  Do what we can to figure it out.  */
-	state.cycle_freq_lossage = (hwrpb->cycle_freq == 0);
-	if (state.cycle_freq_lossage) {
-		/* Something temporary for our calculations. 
-		   Overestimation is better than not. */
-		hwrpb->cycle_freq = 500000000;
-	}
-
-	state.last_time = rpcc();
+	state.last_time = cc1;
 	state.scaled_ticks_per_cycle
 		= ((unsigned long) HZ << FIX_SHIFT) / hwrpb->cycle_freq;
-	state.max_cycles_per_tick = (2 * hwrpb->cycle_freq) / HZ;
 	state.last_rtc_update = 0;
 
 #ifdef CONFIG_RTC 
@@ -221,30 +230,6 @@ void time_init(void)
         irq_handler = timer_interrupt;
         if (request_irq(TIMER_IRQ, irq_handler, 0, "timer", NULL))
 		panic("Could not allocate timer IRQ!");
-}
-
-void calibrate_cycle_freq(void)
-{
-	__u32 now, then;
-	unsigned long target, freq;
-
-	if (!state.cycle_freq_lossage)
-		return;
-	printk("HWPRB Cycle Frequency Bogus.  Recalibrating... ");
-
-	/* Wait a bit and see what the cycle counter looks like.  */
-	target = jiffies;
-	then = rpcc();
-	target += HZ;
-	do { } while (jiffies != target);
-	now = rpcc();
-
-	freq = now - then;
-	printk("%lu Hz approx\n", freq);
-
-	hwrpb->cycle_freq = freq;
-	state.scaled_ticks_per_cycle = ((unsigned long)HZ << FIX_SHIFT) / freq;
-	state.max_cycles_per_tick = (2 * freq) / HZ;
 }
 
 /*
