@@ -1,4 +1,4 @@
-/* $Id: mach64.c,v 1.9 1997-10-04 08:51:29 ecd Exp $
+/* $Id: mach64.c,v 1.10 1997-10-08 09:14:35 ecd Exp $
  * mach64.c: Ultra/PCI Mach64 console driver.
  *
  * Just about all of this is from the PPC/mac driver, see that for
@@ -30,9 +30,6 @@
 
 static unsigned int mach64_pci_membase;
 static unsigned int mach64_pci_iobase;
-static unsigned int mach64_pci_rombase;
-
-static unsigned long pcivga_rombase;
 
 #define MACH64_LE_FBOFF	0x000000
 #define MACH64_REGOFF	0x7ffc00
@@ -86,13 +83,13 @@ mach64_mmap(struct inode *inode, struct file *file, struct vm_area_struct *vma,
 	if (vma->vm_offset == mach64_pci_iobase) {
 		addr = __pa(pcivga_iobase);
 		size = PAGE_SIZE;
-	} else if (vma->vm_offset >= mach64_pci_rombase) {
-		addr = __pa(pcivga_rombase) - mach64_pci_rombase + vma->vm_offset;
 	} else if (vma->vm_offset >= (mach64_pci_membase + 0x800000)) {
-		addr = __pa(pcivga_membase) - mach64_pci_membase + vma->vm_offset;
+		addr = __pa(pcivga_membase) - mach64_pci_membase
+			+ vma->vm_offset;
 		pgprot_val(vma->vm_page_prot) |= _PAGE_IE;
 	} else if (vma->vm_offset >= mach64_pci_membase) {
-		addr = __pa(pcivga_membase) - mach64_pci_membase + vma->vm_offset;
+		addr = __pa(pcivga_membase) - mach64_pci_membase
+			+ vma->vm_offset;
 	} else {
 		return -EINVAL;
 	}
@@ -211,40 +208,11 @@ int mach64_init(fbinfo_t *fb)
 				  PCI_BASE_ADDRESS_1, &mach64_pci_iobase);
 	mach64_pci_iobase &= PCI_BASE_ADDRESS_IO_MASK;
 
-	pcibios_read_config_dword(pdev->bus->number, pdev->devfn,
-				  PCI_ROM_ADDRESS, &mach64_pci_rombase);
-	mach64_pci_rombase |= 1;
-	pcibios_write_config_dword(pdev->bus->number, pdev->devfn,
-				   PCI_ROM_ADDRESS, mach64_pci_rombase);
-	mach64_pci_rombase &= ~(0xffff);
+	printk("mach64_init: IOBASE[%016lx] MEMBASE[%016lx]\n",
+		pcivga_iobase, pcivga_membase);
 
 	cookie = pdev->sysdata;
 	pbm = cookie->pbm;
-
-	addr = mach64_pci_rombase;
-	for (rng = 0; rng < pbm->num_pbm_ranges; rng++) {
-		struct linux_prom_pci_ranges *rp;
-		int rspace;
-
-		rp = &pbm->pbm_ranges[rng];
-		rspace = (rp->child_phys_hi >> 24) & 3;
-		if (rspace != 2)
-			continue;
-		addr += ((u64)rp->parent_phys_lo);
-		addr += (((u64)rp->parent_phys_hi)<<32UL);
-		break;
-	}
-	if (rng == pbm->num_pbm_ranges) {
-		/* AIEEE */
-		printk("mach64_init: YIEEE, cannot find PBM range\n");
-	}
-	pcivga_rombase = (unsigned long)__va(addr);
-
-	printk("mach64_init: PCI mem: %08x io: %08x rom: %08x\n",
-		mach64_pci_membase, mach64_pci_iobase, mach64_pci_rombase);
-
-	printk("mach64_init: IOBASE[%016lx] MEMBASE[%016lx] ROMBASE[%016lx]\n",
-		pcivga_iobase, pcivga_membase, pcivga_rombase);
 
 	fb->prom_node = cookie->prom_node;
 	fb->proc_entry.node = pbm->prom_node;
