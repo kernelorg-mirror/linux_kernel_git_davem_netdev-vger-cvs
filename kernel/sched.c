@@ -982,10 +982,12 @@ static void update_process_times(unsigned long ticks, unsigned long system)
 #endif
 		}
 		/* Ok, we should reschedule, do the magic */
+		cli();
 		if (i==cpu)
 			need_resched = 1;
 		else
 			smp_message_pass(i, MSG_RESCHEDULE, 0L, 0);
+		sti();
 	}
 #endif
 }
