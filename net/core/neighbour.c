@@ -314,7 +314,8 @@ struct neighbour * neigh_create(struct neigh_table *tbl, const void *pkey,
 		return ERR_PTR(error);
 	}
 
-	n->confirmed = jiffies - (n->parms->base_reachable_time<<1);
+	if (n->parms)
+		n->confirmed = jiffies - (n->parms->base_reachable_time<<1);
 
 	hash_val = tbl->hash(pkey, dev);
 
