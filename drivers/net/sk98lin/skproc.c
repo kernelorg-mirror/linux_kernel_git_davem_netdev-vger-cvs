@@ -293,7 +293,7 @@ void *data)
 	if (buffer_length >= len - offset) {
 		*eof = 1;
 	}
-	return (int_min(buffer_length, len - offset));
+	return (min(int, buffer_length, len - offset));
 }
 
 

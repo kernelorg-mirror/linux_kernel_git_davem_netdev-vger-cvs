@@ -9,7 +9,7 @@
  *	as published by the Free Software Foundation; either version
  *	2 of the License, or (at your option) any later version.
  *
- *	Version: $Id: ipmr.c,v 1.62 2001-08-08 12:39:15 davem Exp $
+ *	Version: $Id: ipmr.c,v 1.63 2001-08-13 18:56:12 davem Exp $
  *
  *	Fixes:
  *	Michael Chastain	:	Incorrect size of copying.
@@ -979,7 +979,7 @@ int ip_mroute_getsockopt(struct sock *sk,int optname,char *optval,int *optlen)
 	if (get_user(olr, optlen))
 		return -EFAULT;
 
-	olr = uint_min(olr, sizeof(int));
+	olr = min(unsigned int, olr, sizeof(int));
 	if (olr < 0)
 		return -EINVAL;
 		
