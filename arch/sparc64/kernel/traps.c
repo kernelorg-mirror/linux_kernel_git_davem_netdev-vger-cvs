@@ -1,4 +1,4 @@
-/* $Id: traps.c,v 1.32 1997-09-09 18:30:12 jj Exp $
+/* $Id: traps.c,v 1.33 1997-09-11 16:26:51 jj Exp $
  * arch/sparc64/kernel/traps.c
  *
  * Copyright (C) 1995,1997 David S. Miller (davem@caip.rutgers.edu)
@@ -271,11 +271,17 @@ void do_fpe_common(struct pt_regs *regs)
 
 void do_fpieee(struct pt_regs *regs)
 {
+	struct fpustate *f = FPUSTATE;
+	
+	printk("fpieee %016lx\n", f->fsr);
 	do_fpe_common(regs);
 }
 
 void do_fpother(struct pt_regs *regs)
 {
+	struct fpustate *f = FPUSTATE;
+	
+	printk("fpother %016lx\n", f->fsr);
 	do_fpe_common(regs);
 }
 
@@ -353,6 +359,9 @@ void do_illegal_instruction(struct pt_regs *regs)
 	if (get_user(insn, (u32 *)pc) != -EFAULT) {
 		if ((insn & 0xc1ffc000) == 0x81700000) /* POPC */ {
 			if (handle_popc(insn, regs))
+				return;
+		} else if ((insn & 0xc1580000) == 0xc1100000) /* LDQ/STQ */ {
+			if (handle_ldq_stq(insn, regs))
 				return;
 		}
 	}

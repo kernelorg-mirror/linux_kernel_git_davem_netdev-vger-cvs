@@ -1,4 +1,4 @@
-/* $Id: entry.S,v 1.69 1997-09-09 17:13:23 jj Exp $
+/* $Id: entry.S,v 1.70 1997-09-11 16:27:01 jj Exp $
  * arch/sparc64/kernel/entry.S:  Sparc64 trap low-level entry points.
  *
  * Copyright (C) 1995,1997 David S. Miller (davem@caip.rutgers.edu)
@@ -682,12 +682,12 @@ linux_sparc_syscall32:
 	mov		%i4, %o4				! IEU1
 	lduw		[%l7 + %l4], %l7			! Load
 	srl		%i1, 0, %o1				! IEU0	Group
-	ldx		[%curptr + AOFF_task_flags], %l5	! Load
+	ldx		[%curptr + AOFF_task_flags], %l0	! Load
 
 	mov		%i5, %o5				! IEU1
 	srl		%i2, 0, %o2				! IEU0	Group
 	mov		%i0, %l5				! IEU1
-	andcc		%l5, 0x20, %g0				! IEU1	Group
+	andcc		%l0, 0x20, %g0				! IEU1	Group
 	bne,pn		%icc, linux_syscall_trace32		! CTI
 	 srl		%i3, 0, %o3				! IEU0
 	call		%l7					! CTI	Group brk forced
@@ -705,11 +705,11 @@ linux_sparc_syscall:
 	mov		%i1, %o1				! IEU1
 	lduw		[%l7 + %l4], %l7			! Load
 4:	mov		%i2, %o2				! IEU0	Group
-	ldx		[%curptr + AOFF_task_flags], %l5	! Load
+	ldx		[%curptr + AOFF_task_flags], %l0	! Load
 
 	mov		%i3, %o3				! IEU1
 	mov		%i4, %o4				! IEU0	Group
-	andcc		%l5, 0x20, %g0				! IEU1	2 bubbles
+	andcc		%l0, 0x20, %g0				! IEU1	Group+1 bubble
 	bne,pn		%icc, linux_syscall_trace		! CTI	Group
 	 mov		%i0, %l5				! IEU0
 2:	call		%l7					! CTI	Group brk forced
