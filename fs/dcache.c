@@ -790,6 +790,8 @@ blocking struct dentry * d_entry_basket(struct dentry * parent,
 	char dummyname[32];
 	struct qstr dummy = { dummyname, 0 };
 	struct dentry * new;
+	if(!parent)
+		return NULL;
 	sprintf(dummyname, "%s-%06lud", type_name, inode->i_ino);
 	dummy.len = strlen(dummyname);
 	vfs_lock();
