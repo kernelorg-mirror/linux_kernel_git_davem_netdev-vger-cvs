@@ -595,9 +595,14 @@ sun4c_paging_init(unsigned long start_mem, unsigned long end_mem)
 		if(((unsigned long) pg_table) == start_mem)
 			start_mem += SUN4C_PAGE_TABLE_SIZE;
 		/* Make text pages not writable */
+		/* For now, don't make the trap table cacheable as this
+		 * can cause SparcStation2 machines to crash.
+		 */
+#if 0
 		if((addr >= (unsigned long) (&start)) && 
 		   (addr < (unsigned long) (&swapper_pg_dir)))
 			put_pte(addr, (get_pte(addr) & (~(PTE_W | PTE_NC))));
+#endif
 
 		if((addr > (unsigned long) (&empty_zero_page)) &&
 		   (addr < (unsigned long) (&etext)))
