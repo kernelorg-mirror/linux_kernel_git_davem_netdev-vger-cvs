@@ -5,7 +5,7 @@
  *
  *		Implementation of the Transmission Control Protocol(TCP).
  *
- * Version:	$Id: tcp.c,v 1.138 1999-03-11 00:04:18 davem Exp $
+ * Version:	$Id: tcp.c,v 1.139 1999-03-17 19:30:34 davem Exp $
  *
  * Authors:	Ross Biro, <bir7@leland.Stanford.Edu>
  *		Fred N. van Kempen, <waltje@uWalt.NL.Mugnet.ORG>
@@ -855,7 +855,7 @@ int tcp_do_sendmsg(struct sock *sk, struct msghdr *msg)
 			 * for later rather than sent.
 			 */
 			copy = tp->snd_wnd - (tp->snd_nxt - tp->snd_una);
-			if(copy >= (tp->max_window >> 1))
+			if(copy > (tp->max_window >> 1))
 				copy = min(copy, mss_now);
 			else
 				copy = mss_now;
