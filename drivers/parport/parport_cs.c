@@ -106,7 +106,6 @@ static dev_info_t dev_info = "parport_cs";
 static dev_link_t *dev_list = NULL;
 
 extern struct parport_operations parport_pc_ops;
-static struct parport_operations parport_cs_ops;
 
 /*====================================================================*/
 
@@ -458,13 +457,6 @@ static int __init init_parport_cs(void)
 	       "does not match!\n");
 	return -1;
     }
-
-#if (LINUX_VERSION_CODE < VERSION(2,3,6))
-    /* This is to protect against unloading modules out of order */
-    parport_cs_ops = parport_pc_ops;
-    parport_cs_ops.inc_use_count = &inc_use_count;
-    parport_cs_ops.dec_use_count = &dec_use_count;
-#endif
 
     register_pccard_driver(&dev_info, &parport_attach, &parport_detach);
     return 0;
