@@ -1,4 +1,4 @@
-/* $Id: atomic.h,v 1.2 1996-11-20 13:53:48 davem Exp $
+/* $Id: atomic.h,v 1.3 1996-11-20 14:29:21 davem Exp $
  * atomic.h: Thankfully the V9 is at least reasonable for this
  *           stuff.
  *
@@ -25,7 +25,7 @@ extern __inline__ void atomic_add(atomic_t i, atomic_t *v)
 			     "add	%0, %3, %1\n\t"
 			     "cas	[%2], %0, %1\n\t"
 			     "cmp	%0, %1\n\t"
-			     "bne,a,pnt	1b\n\t"
+			     "bne,a,pnt	%icc, 1b\n\t"
 			     "ld	[%2], %0\n\t"
 			     "2:"
 			     : "=&r" (temp0), "=&r" (temp1),
@@ -42,7 +42,7 @@ extern __inline__ void atomic_sub(atomic_t i, atomic_t *v)
 			     "sub	%0, %3, %1\n\t"
 			     "cas	[%2], %0, %1\n\t"
 			     "cmp	%0, %1\n\t"
-			     "bne,a,pnt	1b\n\t"
+			     "bne,a,pnt	%icc, 1b\n\t"
 			     "ld	[%2], %0\n\t"
 			     "2:"
 			     : "=&r" (temp0), "=&r" (temp1),
@@ -62,7 +62,7 @@ extern __inline__ long atomic_add_return(atomic_t i, atomic_t *v)
 			     "add	%0, %3, %1\n\t"
 			     "cas	[%2], %0, %1\n\t"
 			     "cmp	%0, %1\n\t"
-			     "bne,a,pnt	1b\n\t"
+			     "bne,a,pnt	%icc, 1b\n\t"
 			     "ld	[%2], %0\n\t"
 			     "2:"
 			     : "=&r" (temp0), "=&r" (result),
@@ -80,7 +80,7 @@ extern __inline__ long atomic_sub_return(atomic_t i, atomic_t *v)
 			     "sub	%0, %3, %1\n\t"
 			     "cas	[%2], %0, %1\n\t"
 			     "cmp	%0, %1\n\t"
-			     "bne,a,pnt	1b\n\t"
+			     "bne,a,pnt	%icc, 1b\n\t"
 			     "ld	[%2], %0\n\t"
 			     "2:"
 			     : "=&r" (temp0), "=&r" (result),
