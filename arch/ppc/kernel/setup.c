@@ -1,5 +1,5 @@
 /*
- * $Id: setup.c,v 1.115 1998/10/28 11:41:14 cort Exp $
+ * $Id: setup.c,v 1.116 1998/11/09 19:48:03 geert Exp $
  * Common prep/pmac/chrp boot and setup code.
  */
 
@@ -687,6 +687,12 @@ identify_machine(unsigned long r3, unsigned long r4, unsigned long r5,
 		strcpy(cmd_line, (char *)(r6+KERNELBASE));
 	}
 #endif /* CONFIG_MBX */
+
+	/* Check for nobats option (used in mapin_ram). */
+	if (strstr(cmd_line, "nobats")) {
+		extern int __map_without_bats;
+		__map_without_bats = 1;
+	}
 	return 0;
 }
 

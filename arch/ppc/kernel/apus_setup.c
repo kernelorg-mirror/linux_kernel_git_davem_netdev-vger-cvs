@@ -61,6 +61,8 @@ extern struct mem_info memory[NUM_MEMINFO];/* memory description */
 extern void amiga_floppy_setup(char *, int *);
 extern void config_amiga(void);
 
+static int __60nsram = 0;
+
 /*********************************************************** SETUP */
 /* From arch/m68k/kernel/setup.c. */
 __initfunc(void apus_setup_arch(unsigned long * memory_start_p,
@@ -76,10 +78,17 @@ __initfunc(void apus_setup_arch(unsigned long * memory_start_p,
 	for( p = cmd_line; p && *p; ) {
 	    i = 0;
 	    if (!strncmp( p, "debug=", 6 )) {
-		strncpy( debug_device, p+6, sizeof(debug_device)-1 );
-		debug_device[sizeof(debug_device)-1] = 0;
-		if ((q = strchr( debug_device, ' ' ))) *q = 0;
-		i = 1;
+		    strncpy( debug_device, p+6, sizeof(debug_device)-1 );
+		    debug_device[sizeof(debug_device)-1] = 0;
+		    if ((q = strchr( debug_device, ' ' ))) *q = 0;
+		    i = 1;
+	    } else if (!strncmp( p, "60nsram", 7 )) {
+		    APUS_WRITE (APUS_REG_WAITSTATE, 
+				REGWAITSTATE_SETRESET
+				|REGWAITSTATE_PPCR
+				|REGWAITSTATE_PPCW);
+		    __60nsram = 1;
+		    i = 1;
 	    }
 
 	    if (i) {
@@ -147,24 +156,35 @@ void apus_calibrate_decr(void)
 		bus_speed = 66;
 		freq = 16500000;
 	} else {
-		printk ("Unable to determine bus speed (%d). "
+		printk ("APUS: Unable to determine bus speed (%d). "
 			"Defaulting to 50MHz", bus_speed);
 		bus_speed = 50;
 		freq = 12500000;
 	}
 
-	/* Use status of left mouse button to select
-	   RAM speed. */
-	if (!(ciaa.pra & 0x40))
+	/* Ease diagnostics... */
 	{
-		APUS_WRITE (APUS_REG_WAITSTATE, 
-			    REGWAITSTATE_SETRESET
-			    |REGWAITSTATE_PPCR
-			    |REGWAITSTATE_PPCW);
-		printk (" [RAM R/W waitstate removed. "
-			"(expecting 60ns RAM).] ");
+		extern int __map_without_bats;
+
+		printk ("APUS: BATs=%d, BUS=%dMHz, RAM=%dns\n",
+			(__map_without_bats) ? 0 : 1,
+			bus_speed,
+			(__60nsram) ? 60 : 70);
+
+		/* print a bit more if asked politely... */
+		if (!(ciaa.pra & 0x40)){
+			extern unsigned int bat_addrs[4][3];
+			int b;
+			for (b = 0; b < 4; ++b) {
+				printk ("APUS: BAT%d ", b);
+				printk ("%08x-%08x -> %08x\n",
+					bat_addrs[b][0],
+					bat_addrs[b][1],
+					bat_addrs[b][2]);
+			}
+		}
+
 	}
-	printk ("PowerUp Bus Speed: %dMHz\n", bus_speed);
 
 	freq *= 60;	/* try to make freq/1e6 an integer */
         divisor = 60;

@@ -17,7 +17,7 @@
 #ifndef __ASSEMBLY__
 
 #ifndef iobarrier /* Don't include io.h - avoid circular dependency */
-#define iobarrier() __asm__ __volatile__ ("eieio" : : : "memory")
+#define iobarrier() eieio()
 #endif
 
 #define APUS_WRITE(_a_, _v_)				\
@@ -48,6 +48,7 @@ do {							\
 #define APUS_REG_LOCK		(APUS_IPL_BASE + 0x20)
 #define APUS_REG_INT    	(APUS_IPL_BASE + 0x28)
 #define APUS_IPL_EMU		(APUS_IPL_BASE + 0x30)
+#define APUS_INT_LVL		(APUS_IPL_BASE + 0x38)
 
 #define REGSHADOW_SETRESET	(0x80)
 #define REGSHADOW_SELFRESET	(0x40)
@@ -81,5 +82,8 @@ do {							\
 #define IPLEMU_PPCIPL1		(0x02)
 #define IPLEMU_PPCIPL0		(0x01)
 #define IPLEMU_IPLMASK		(IPLEMU_PPCIPL2|IPLEMU_PPCIPL1|IPLEMU_PPCIPL0)
+
+#define INTLVL_SETRESET         (0x80)
+#define INTLVL_MASK             (0x7f)
 
 #endif /* _M68k_AMIGAPPC_H */
