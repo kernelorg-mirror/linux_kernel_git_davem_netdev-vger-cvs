@@ -92,6 +92,9 @@ CONFIG_IP_MASQUERADE=y
 # CONFIG_IP_TRANSPARENT_PROXY is not set
 # CONFIG_IP_ALWAYS_DEFRAG is not set
 # CONFIG_IP_ACCT is not set
+# CONFIG_IP_ROUTER is not set
+# CONFIG_NET_IPIP is not set
+# CONFIG_IP_MROUTE is not set
 CONFIG_IP_ALIAS=m
 # CONFIG_ARPD is not set
 
