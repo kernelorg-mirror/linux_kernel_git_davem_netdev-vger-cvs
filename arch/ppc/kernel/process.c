@@ -1,5 +1,5 @@
 /*
- * $Id: process.c,v 1.81 1999/05/09 05:47:48 cort Exp $
+ * $Id: process.c,v 1.82 1999/05/09 19:16:40 cort Exp $
  *
  *  linux/arch/ppc/kernel/process.c
  *
@@ -282,7 +282,7 @@ copy_thread(int nr, unsigned long clone_flags, unsigned long usp,
 	extern void ret_from_smpfork(void);
 #else
 	extern void ret_from_syscall(void);
-#endif	
+#endif
 	/* Copy registers */
 	childregs = ((struct pt_regs *)
 		     ((unsigned long)p + sizeof(union task_union)
