@@ -218,7 +218,7 @@ static int DecodeHeader(const int CPUNR, struct http_request *Request)
 	Request->filp = OpenFileForSecurity(Request->FileName);
 	
 	
-	Request->MimeType = ResolveMimeType(Request->FileName,(__kernel_size_t *)&Request->MimeLength);
+	Request->MimeType = ResolveMimeType(Request->FileName,&Request->MimeLength);
 	
 	
 	if (Request->MimeType==NULL) /* Unknown mime-type */
