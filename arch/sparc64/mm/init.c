@@ -1,4 +1,4 @@
-/*  $Id: init.c,v 1.104 1998-11-21 07:37:22 davem Exp $
+/*  $Id: init.c,v 1.105 1998-11-22 04:45:12 davem Exp $
  *  arch/sparc64/mm/init.c
  *
  *  Copyright (C) 1996,1997 David S. Miller (davem@caip.rutgers.edu)
@@ -23,6 +23,7 @@
 #include <asm/io.h>
 #include <asm/mmu_context.h>
 #include <asm/vaddrs.h>
+#include <asm/dma.h>
 
 /* Turn this off if you suspect some place in some physical memory hole
    might get into page tables (something would be broken very much). */
@@ -371,6 +372,12 @@ __u32 mmu_get_scsi_one(char *vaddr, unsigned long len, struct linux_sbus *sbus)
 	volatile u64 *sbctrl = (volatile u64 *) &sregs->sbus_control;
 
 	start &= PAGE_MASK;
+	if (end > MAX_DMA_ADDRESS) {
+		printk("mmu_get_scsi_one: Bogus DMA buffer address [%016lx:%d]\n",
+		       (unsigned long) vaddr, (int)len);
+		panic("DMA address too large, tell DaveM");
+	}
+
 	spin_lock_irqsave(&iommu->iommu_lock, flags);
 	iommu->flushflag = 0;
 	while(start < end) {
@@ -438,6 +445,12 @@ void mmu_get_scsi_sgl(struct mmu_sglist *sg, int sz, struct linux_sbus *sbus)
 	while(sz >= 0) {
 		unsigned long start = (unsigned long)sg[sz].addr;
 		unsigned long end = PAGE_ALIGN(start + sg[sz].len);
+
+		if (end > MAX_DMA_ADDRESS) {
+			printk("mmu_get_scsi_sgl: Bogus DMA buffer address "
+			       "[%016lx:%d]\n", start, (int) sg[sz].len);
+			panic("DMA address too large, tell DaveM");
+		}
 
 		sg[sz--].dvma_addr = __pa(start);
 		start &= PAGE_MASK;

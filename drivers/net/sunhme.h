@@ -606,7 +606,16 @@ extern inline u32 kva_to_hva(struct happy_meal *hp, char *addr)
 		return (u32) virt_to_bus((volatile void *)addr);
 	else
 #endif
+	{
+#ifdef __sparc_v9__
+		if (((unsigned long) addr) >= MAX_DMA_ADDRESS) {
+			printk("sunhme: Bogus DMA buffer address "
+			       "[%016lx]\n", ((unsigned long) addr));
+			panic("DMA address too large, tell DaveM");
+		}
+#endif
 		return (u32) ((unsigned long)addr);
+	}
 }
 
 extern inline unsigned int hme_read32(struct happy_meal *hp,

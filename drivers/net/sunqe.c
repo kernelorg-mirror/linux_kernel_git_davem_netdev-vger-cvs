@@ -502,6 +502,13 @@ static inline void qe_rx(struct sunqe *qep)
 		}
 		skb = qep->rx_skbs[elem];
 #ifdef NEED_DMA_SYNCHRONIZATION
+#ifdef __sparc_v9__
+		if (((unsigned long) skb->data) >= MAX_DMA_ADDRESS) {
+			printk("sunqe: Bogus DMA buffer address "
+			       "[%016lx]\n", ((unsigned long) skb->data));
+			panic("DMA address too large, tell DaveM");
+		}
+#endif
 		mmu_sync_dma(((u32)((unsigned long)skb->data)),
 			     skb->len, qep->qe_sbusdev->my_bus);
 #endif
@@ -740,6 +747,13 @@ static int qe_start_xmit(struct sk_buff *skb, struct device *dev)
 	len = skb->len;
 	entry = qep->tx_new;
 #ifdef NEED_DMA_SYNCHRONIZATION
+#ifdef __sparc_v9__
+	if (((unsigned long) skb->data) >= MAX_DMA_ADDRESS) {
+		printk("sunqe: Bogus DMA buffer address "
+		       "[%016lx]\n", ((unsigned long) skb->data));
+		panic("DMA address too large, tell DaveM");
+	}
+#endif
 	mmu_sync_dma(((u32)((unsigned long)skb->data)),
 		     skb->len, qep->qe_sbusdev->my_bus);
 #endif
