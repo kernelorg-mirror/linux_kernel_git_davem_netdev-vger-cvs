@@ -5,9 +5,10 @@
 int FDTOS(void *rd, void *rs2)
 {
 	FP_DECL_D(A); FP_DECL_S(R);
+	printk("FDTOS\n");
 
-	__FP_UNPACK_D(A, rs2);
-	FP_CONV(S,D,1,2,R,A);
-	__FP_PACK_S(rd, R);
+	FP_UNPACK_D(A, rs2);
+	FP_CONV(S,D,1,2,R,A); /* 1,1 on 64bit */
+	FP_PACK_S(rd, R);
 	return 1;
 }
