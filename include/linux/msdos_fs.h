@@ -87,10 +87,21 @@
  * BE = big-endian, c: W = word (16 bits), L = longword (32 bits)
  */
 
+#ifdef __LITTLE_ENDIAN
 #define CF_LE_W(v) (v)
 #define CF_LE_L(v) (v)
 #define CT_LE_W(v) (v)
 #define CT_LE_L(v) (v)
+#else /* ! __LITTLE_ENDIAN */
+#define CF_LE_W(v) ((((v) & 0xff) << 8) \
+		   | (((v) & 0xff00) >> 8))
+#define CF_LE_L(v) ((((v) & 0xff) << 24) \
+		   | (((v) & 0xff00) << 8) \
+		   | (((v) & 0xff0000) >> 8) \
+		   | (((v) & 0xff000000) >> 24))
+#define CT_LE_W(v) (CF_LE_W(v))
+#define CT_LE_L(v) (CF_LE_L(v))
+#endif /* ! __LITTLE_ENDIAN */
 
 
 struct msdos_boot_sector {
