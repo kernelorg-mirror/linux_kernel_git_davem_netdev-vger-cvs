@@ -32,6 +32,9 @@
 #include <asm/io.h>
 #include <asm/pgtable.h>
 #include <asm/sbus.h>
+#ifdef EBUS
+#include <asm/ebus.h>
+#endif
 
 #include <asm/audioio.h>
 #include "cs4231.h"
@@ -693,9 +696,13 @@ static int cs4231_get_input_error(struct sparcaudio_driver *drv)
 static int cs4231_get_output_samples(struct sparcaudio_driver *drv)
 {
         struct cs4231_chip *cs4231_chip = (struct cs4231_chip *)drv->private;
+#ifdef EBUS
+        int count = 0;
+#else
         int count = 
           cs4231_length_to_samplecount(&cs4231_chip->perchip_info.play, 
                                        cs4231_chip->regs->dmapc);
+#endif
 
         return (cs4231_chip->perchip_info.play.samples - 
                 ((count > cs4231_chip->perchip_info.play.samples) 
@@ -705,9 +712,13 @@ static int cs4231_get_output_samples(struct sparcaudio_driver *drv)
 static int cs4231_get_input_samples(struct sparcaudio_driver *drv)
 {
         struct cs4231_chip *cs4231_chip = (struct cs4231_chip *)drv->private;
+#ifdef EBUS
+        int count = 0;
+#else
         int count = 
           cs4231_length_to_samplecount(&cs4231_chip->perchip_info.record, 
                                        cs4231_chip->regs->dmacc);
+#endif
 
         return (cs4231_chip->perchip_info.record.samples - 
                 ((count > cs4231_chip->perchip_info.record.samples) ?
@@ -891,13 +902,21 @@ static void cs4231_chip_reset(struct sparcaudio_driver *drv)
 
   tprintk(("in cs4231_chip_reset\n"));
 
-  cs4231_chip->regs->dmacsr = CS_CHIP_RESET;
-  cs4231_chip->regs->dmacsr = 0x00;
-  cs4231_chip->regs->dmacsr |= CS_CDC_RESET;
+  if (cs4231_chip->status & CS_STATUS_IS_EBUS) {
+#ifdef EBUS
+    cs4231_chip->eb2p->csr = EB2_CHIP_RESET;
+    cs4231_chip->eb2c->csr = EB2_CHIP_RESET;
+#endif
+  } else {
+    cs4231_chip->regs->dmacsr = APC_CHIP_RESET;
+    cs4231_chip->regs->dmacsr = 0x00;
+    cs4231_chip->regs->dmacsr |= APC_CDC_RESET;
   
-  udelay(20);
+    udelay(20);
   
-  cs4231_chip->regs->dmacsr &= ~(CS_CDC_RESET);
+    cs4231_chip->regs->dmacsr &= ~(APC_CDC_RESET);
+  }
+
   cs4231_chip->regs->iar |= IAR_AUTOCAL_BEGIN;
   
   CHIP_READY
@@ -997,6 +1016,7 @@ static void cs4231_getsamplecount(struct sparcaudio_driver *drv, unsigned int le
   struct audio_prinfo *thisdir;
   unsigned int count, nextcount, curcount;
 
+#ifndef EBUS
   if (direction == 1) /* record */ 
     {
       thisdir = &cs4231_chip->perchip_info.record;
@@ -1013,6 +1033,10 @@ static void cs4231_getsamplecount(struct sparcaudio_driver *drv, unsigned int le
       nextcount = 
 	cs4231_length_to_samplecount(thisdir, cs4231_chip->regs->dmapnc);
     }
+#else
+  curcount = 0;
+  nextcount = 0;
+#endif
   count = thisdir->samples;
   length = cs4231_length_to_samplecount(thisdir, length);
   /* normalize for where we are. */
@@ -1067,7 +1091,7 @@ static void cs4231_release(struct inode * inode, struct file * file, struct spar
       cs4231_chip->input_dma_size = 0;
     }
     if (cs4231_chip->input_next_dma_handle) {
-      mmu_release_scsi_one((u32) ((unsigned long)cs4231_chip->input_next_dma_handle),
+      mmu_release_scsi_one((u32)((unsigned long)cs4231_chip->input_next_dma_handle),
                            cs4231_chip->input_next_dma_size, drv->dev->my_bus);
       cs4231_chip->input_next_dma_handle = 0;
       cs4231_chip->input_next_dma_size = 0;
@@ -1078,13 +1102,13 @@ static void cs4231_release(struct inode * inode, struct file * file, struct spar
     cs4231_chip->perchip_info.play.active =
       cs4231_chip->perchip_info.play.open = 0;
     if (cs4231_chip->output_dma_handle) {
-      mmu_release_scsi_one((u32) ((unsigned long)cs4231_chip->output_dma_handle),
+      mmu_release_scsi_one((u32)((unsigned long)cs4231_chip->output_dma_handle),
                            cs4231_chip->output_dma_size, drv->dev->my_bus);
       cs4231_chip->output_dma_handle = 0;
       cs4231_chip->output_dma_size = 0;
     }
     if (cs4231_chip->output_next_dma_handle) {
-      mmu_release_scsi_one((u32) ((unsigned long)cs4231_chip->output_next_dma_handle),
+      mmu_release_scsi_one((u32)((unsigned long)cs4231_chip->output_next_dma_handle),
                            cs4231_chip->output_next_dma_size, 
                            drv->dev->my_bus);
       cs4231_chip->output_next_dma_handle = 0;
@@ -1111,7 +1135,7 @@ static void cs4231_playintr(struct sparcaudio_driver *drv)
     cs4231_chip->playlen = cs4231_chip->output_size;
 
   if (cs4231_chip->output_dma_handle) {
-    mmu_release_scsi_one((u32) ((unsigned long)cs4231_chip->output_dma_handle), 
+    mmu_release_scsi_one((u32)((unsigned long)cs4231_chip->output_dma_handle), 
                          cs4231_chip->output_dma_size, drv->dev->my_bus);
     cs4231_chip->output_dma_handle = 0;
     cs4231_chip->output_dma_size = 0;
@@ -1175,7 +1199,7 @@ static int cs4231_recintr(struct sparcaudio_driver *drv)
   } 
 
   if (cs4231_chip->input_dma_handle) {
-    mmu_release_scsi_one((u32) ((unsigned long)cs4231_chip->input_dma_handle),
+    mmu_release_scsi_one((u32)((unsigned long)cs4231_chip->input_dma_handle), 
                          cs4231_chip->input_dma_size, drv->dev->my_bus);
     cs4231_chip->input_dma_handle = 0;
     cs4231_chip->input_dma_size = 0;
@@ -1193,7 +1217,7 @@ static int cs4231_recintr(struct sparcaudio_driver *drv)
       !(cs4231_chip->perchip_info.record.pause)) {
     cs4231_recclear(cs4231_chip->perchip_info.record.encoding, 
                     (char *)cs4231_chip->input_ptr, cs4231_chip->input_size);
-    cs4231_chip->input_next_dma_handle = (u32*) (unsigned long)
+    cs4231_chip->input_next_dma_handle = (u32 *) (unsigned long)
       mmu_get_scsi_one((char *) cs4231_chip->input_ptr, 
                        cs4231_chip->input_size, drv->dev->my_bus);
     cs4231_chip->regs->dmacnva = (u32) (unsigned long)
@@ -1232,14 +1256,14 @@ static void cs4231_start_output(struct sparcaudio_driver *drv, __u8 * buffer,
   cs4231_chip->perchip_info.play.active = 1;
   cs4231_chip->playing_count = 0;
 
-  if ((cs4231_chip->regs->dmacsr & CS_PPAUSE) || 
-      !(cs4231_chip->regs->dmacsr & PDMA_READY)) {
-    cs4231_chip->regs->dmacsr &= ~CS_XINT_PLAY;
-    cs4231_chip->regs->dmacsr &= ~CS_PPAUSE;
+  if ((cs4231_chip->regs->dmacsr & APC_PPAUSE) || 
+      !(cs4231_chip->regs->dmacsr & APC_PDMA_READY)) {
+    cs4231_chip->regs->dmacsr &= ~APC_XINT_PLAY;
+    cs4231_chip->regs->dmacsr &= ~APC_PPAUSE;
     
     cs4231_playintr(drv);
 
-    cs4231_chip->regs->dmacsr |= CS_PLAY_SETUP;
+    cs4231_chip->regs->dmacsr |= APC_PLAY_SETUP;
     cs4231_enable_play(drv);
 
     cs4231_ready(drv);
@@ -1255,13 +1279,13 @@ static void cs4231_stop_output(struct sparcaudio_driver *drv)
   cs4231_chip->output_ptr = NULL;
   cs4231_chip->output_size = 0;
   if (cs4231_chip->output_dma_handle) {
-    mmu_release_scsi_one((u32) ((unsigned long)cs4231_chip->output_dma_handle),
+    mmu_release_scsi_one((u32)((unsigned long)cs4231_chip->output_dma_handle),
                          cs4231_chip->output_dma_size, drv->dev->my_bus);
     cs4231_chip->output_dma_handle = 0;
     cs4231_chip->output_dma_size = 0;
   }
   if (cs4231_chip->output_next_dma_handle) {
-    mmu_release_scsi_one((u32) ((unsigned long)cs4231_chip->output_next_dma_handle),
+    mmu_release_scsi_one((u32)((unsigned long)cs4231_chip->output_next_dma_handle),
                          cs4231_chip->output_next_dma_size, drv->dev->my_bus);
     cs4231_chip->output_next_dma_handle = 0;
     cs4231_chip->output_next_dma_size = 0;
@@ -1270,13 +1294,15 @@ static void cs4231_stop_output(struct sparcaudio_driver *drv)
 
 static void cs4231_pollinput(struct sparcaudio_driver *drv)
 {
+#ifndef EBUS
   struct cs4231_chip *cs4231_chip = (struct cs4231_chip *)drv->private;
   int x = 0;
 
-  while (!(cs4231_chip->regs->dmacsr & CS_XINT_COVF) && x <= CS_TIMEOUT) {
+  while (!(cs4231_chip->regs->dmacsr & APC_XINT_COVF) && x <= CS_TIMEOUT) {
     x++;
   }
-  cs4231_chip->regs->dmacsr |= CS_XINT_CEMP;
+  cs4231_chip->regs->dmacsr |= APC_XINT_CEMP;
+#endif
 }
 
 static void cs4231_start_input(struct sparcaudio_driver *drv, __u8 * buffer, 
@@ -1296,14 +1322,14 @@ static void cs4231_start_input(struct sparcaudio_driver *drv, __u8 * buffer,
   cs4231_chip->perchip_info.record.active = 1;
   cs4231_chip->recording_count = 0;
 
-  if ((cs4231_chip->regs->dmacsr & CS_CPAUSE) || 
-      !(cs4231_chip->regs->dmacsr & CDMA_READY)) {
-    cs4231_chip->regs->dmacsr &= ~CS_XINT_CAPT;
-    cs4231_chip->regs->dmacsr &= ~CS_CPAUSE;
+  if ((cs4231_chip->regs->dmacsr & APC_CPAUSE) || 
+      !(cs4231_chip->regs->dmacsr & APC_CDMA_READY)) {
+    cs4231_chip->regs->dmacsr &= ~APC_XINT_CAPT;
+    cs4231_chip->regs->dmacsr &= ~APC_CPAUSE;
 
     cs4231_recintr(drv);
 
-    cs4231_chip->regs->dmacsr |= CS_CAPT_SETUP;
+    cs4231_chip->regs->dmacsr |= APC_CAPT_SETUP;
     cs4231_enable_rec(drv);
 
     cs4231_ready(drv);
@@ -1316,18 +1342,18 @@ static void cs4231_stop_input(struct sparcaudio_driver *drv)
   struct cs4231_chip *cs4231_chip = (struct cs4231_chip *)drv->private;
 
   cs4231_chip->perchip_info.record.active = 0;
-  cs4231_chip->regs->dmacsr |= (CS_CPAUSE);
+  cs4231_chip->regs->dmacsr |= (APC_CPAUSE);
 
   cs4231_chip->input_ptr = NULL;
   cs4231_chip->input_size = 0;
   if (cs4231_chip->input_dma_handle) {
-    mmu_release_scsi_one((u32) ((unsigned long)cs4231_chip->input_dma_handle),
+    mmu_release_scsi_one((u32)((unsigned long)cs4231_chip->input_dma_handle),
                          cs4231_chip->input_dma_size, drv->dev->my_bus);
     cs4231_chip->input_dma_handle = 0;
     cs4231_chip->input_dma_size = 0;
   }
   if (cs4231_chip->input_next_dma_handle) {
-    mmu_release_scsi_one((u32) ((unsigned long)cs4231_chip->input_next_dma_handle),
+    mmu_release_scsi_one((u32)((unsigned long)cs4231_chip->input_next_dma_handle),
                          cs4231_chip->input_next_dma_size, drv->dev->my_bus);
     cs4231_chip->input_next_dma_handle = 0;
     cs4231_chip->input_next_dma_size = 0;
@@ -1455,6 +1481,12 @@ static int cs4231_ioctl(struct inode * inode, struct file * file,
   return retval;
 }
 
+#ifdef EBUS
+/* eb2 audio interrupt handler. */
+void eb4231_interrupt(int irq, void *dev_id, struct pt_regs *regs)
+{
+}
+#endif
 
 /* Audio interrupt handler. */
 void cs4231_interrupt(int irq, void *dev_id, struct pt_regs *regs)
@@ -1473,8 +1505,8 @@ void cs4231_interrupt(int irq, void *dev_id, struct pt_regs *regs)
    * if anything since we may be doing shared interrupts 
    */
 
-  if (dummy & CS_PLAY_INT) {
-    if (dummy & CS_XINT_PNVA) {
+  if (dummy & APC_PLAY_INT) {
+    if (dummy & APC_XINT_PNVA) {
       cs4231_chip->perchip_info.play.samples += 
 	cs4231_length_to_samplecount(&(cs4231_chip->perchip_info.play), 
 				     cs4231_chip->playlen); 
@@ -1483,8 +1515,8 @@ void cs4231_interrupt(int irq, void *dev_id, struct pt_regs *regs)
     /* Any other conditions we need worry about? */
   }
 
-  if (dummy & CS_CAPT_INT) {
-    if (dummy & CS_XINT_CNVA) {
+  if (dummy & APC_CAPT_INT) {
+    if (dummy & APC_XINT_CNVA) {
       cs4231_chip->perchip_info.record.samples += 
 	cs4231_length_to_samplecount(&(cs4231_chip->perchip_info.record), 
 				     cs4231_chip->reclen);
@@ -1494,7 +1526,7 @@ void cs4231_interrupt(int irq, void *dev_id, struct pt_regs *regs)
   }
 
   
-  if (dummy & CS_XINT_CEMP) {
+  if (dummy & APC_XINT_CEMP) {
     if (cs4231_chip->perchip_info.record.active == 0) {
       /* Fix me */
       cs4231_chip->perchip_info.record.active = 0;
@@ -1503,9 +1535,9 @@ void cs4231_interrupt(int irq, void *dev_id, struct pt_regs *regs)
     }
   }
 
-  if (dummy & CS_XINT_EMPT) {
+  if (dummy & APC_XINT_EMPT) {
     if (!cs4231_chip->output_next_dma_handle) {
-      cs4231_chip->regs->dmacsr |= (CS_PPAUSE);
+      cs4231_chip->regs->dmacsr |= (APC_PPAUSE);
       cs4231_disable_play(drv);
       cs4231_chip->perchip_info.play.error = 1;
     }
@@ -1515,7 +1547,7 @@ void cs4231_interrupt(int irq, void *dev_id, struct pt_regs *regs)
     cs4231_getsamplecount(drv, cs4231_chip->playlen, 0);
   }
 
-  if (dummy & CS_GENL_INT) {
+  if (dummy & APC_GENL_INT) {
     /* If we get here we must be sharing an interrupt, but I haven't code 
        to handle this right now */
   }
@@ -1681,13 +1713,99 @@ static int cs4231_attach(struct sparcaudio_driver *drv,
 						  AUDIO_ANALOG_LOOPBACK);
 
   /* Announce the hardware to the user. */
-  printk(KERN_INFO "audio%d: cs4231%c at 0x%lx irq %d\n",
+  printk(KERN_INFO "audio%d: cs4231%c at 0x%x irq %d\n",
          drv->index, (cs4231_chip->status & CS_STATUS_REV_A) ? 'a' : ' ', 
 	 (unsigned long)cs4231_chip->regs, cs4231_chip->irq);
   
   /* Success! */
   return 0;
 }
+
+#ifdef EBUS
+/* Attach to an cs4231 chip given its PROM node. */
+static int eb4231_attach(struct sparcaudio_driver *drv, 
+			 struct linux_ebus_device *edev)
+{
+  struct linux_ebus *ebus = edev->bus;
+  struct cs4231_chip *cs4231_chip;
+  int len, err, nregs;
+  struct linux_prom_registers regs[4];
+
+  /* Allocate our private information structure. */
+  drv->private = kmalloc(sizeof(struct cs4231_chip), GFP_KERNEL);
+  if (!drv->private)
+    return -ENOMEM;
+
+  /* Point at the information structure and initialize it. */
+  drv->ops = &cs4231_ops; /* will be eb4231_ops */
+  cs4231_chip = (struct cs4231_chip *)drv->private;
+  cs4231_chip->input_ptr = cs4231_chip->output_ptr = NULL;
+  cs4231_chip->input_size = cs4231_chip->output_size = 0;
+  cs4231_chip->status = 0;
+
+  len = prom_getproperty(edev->prom_node, "reg", (void *)regs, sizeof(regs));
+
+  if ((len % sizeof(regs[0])) != 0) {
+    printk("eb4231: Strange reg property size %d\n", len);
+    return -ENODEV;
+  }
+
+  nregs = len / sizeof(regs[0]);
+
+  cs4231_chip->regs = edev->base_address[0];
+  cs4231_chip->eb2c = edev->base_address[1];
+  cs4231_chip->eb2p = edev->base_address[2];
+
+  cs4231_chip->status |= CS_STATUS_IS_EBUS;
+
+  /* Attach the interrupt handler to the audio interrupt. */
+  cs4231_chip->irq = edev->irqs[0];
+
+  request_irq(cs4231_chip->irq, eb4231_interrupt, SA_SHIRQ, "cs4231", drv);
+
+  enable_irq(cs4231_chip->irq);
+
+  cs4231_enable_interrupts(drv);
+
+  /* Reset the audio chip. */
+  cs4231_chip_reset(drv);
+
+  /* Register ourselves with the midlevel audio driver. */
+  err = register_sparcaudio_driver(drv, 1);
+
+  if (err < 0) {
+    printk(KERN_ERR "cs4231: unable to register\n");
+    cs4231_disable_interrupts(drv);
+    disable_irq(cs4231_chip->irq);
+    free_irq(cs4231_chip->irq, drv);
+    kfree(drv->private);
+    return -EIO;
+  }
+
+  cs4231_chip->perchip_info.play.active = 
+    cs4231_chip->perchip_info.play.pause = 0;
+
+  cs4231_chip->perchip_info.record.active = 
+    cs4231_chip->perchip_info.record.pause = 0;
+
+  cs4231_chip->perchip_info.play.avail_ports = (AUDIO_HEADPHONE |
+						AUDIO_SPEAKER |
+						AUDIO_LINE_OUT);
+
+  cs4231_chip->perchip_info.record.avail_ports = (AUDIO_INTERNAL_CD_IN |
+						  AUDIO_LINE_IN | 
+						  AUDIO_MICROPHONE |
+						  AUDIO_ANALOG_LOOPBACK);
+
+  /* Announce the hardware to the user. */
+  printk(KERN_INFO "audio%d: cs4231%c(eb2) at 0x%x irq %d\n",
+         drv->index, (cs4231_chip->status & CS_STATUS_REV_A) ? 'a' : ' ', 
+	 (unsigned long)cs4231_chip->regs, cs4231_chip->irq);
+  
+  /* Success! */
+  return 0;
+}
+#endif
 
 /* Probe for the cs4231 chip and then attach the driver. */
 #ifdef MODULE
@@ -1696,13 +1814,17 @@ int init_module(void)
 __initfunc(int cs4231_init(void))
 #endif
 {
-  struct linux_sbus *bus;
+  struct linux_sbus *sbus;
   struct linux_sbus_device *sdev;
-  
+#ifdef EBUS
+  struct linux_ebus *ebus;
+  struct linux_ebus_device *edev;
+#endif
+
   num_drivers = 0;
   
   /* Probe each SBUS for cs4231 chips. */
-  for_all_sbusdev(sdev,bus) {
+  for_all_sbusdev(sdev,sbus) {
     if (!strcmp(sdev->prom_name, "SUNW,CS4231")) {
       /* Don't go over the max number of drivers. */
       if (num_drivers >= MAX_DRIVERS)
@@ -1713,6 +1835,21 @@ __initfunc(int cs4231_init(void))
     }
   }
   
+#ifdef EBUS
+  for_each_ebus(ebus) {
+    for_each_ebusdev(edev, ebus) {
+      if (!strcmp(edev->prom_name, "SUNW,CS4231")) {
+        /* Don't go over the max number of drivers. */
+        if (num_drivers >= MAX_DRIVERS)
+          continue;
+      
+        if (eb4231_attach(&drivers[num_drivers], edev) == 0)
+          num_drivers++;
+      }
+    }
+  }
+#endif
+
   /* Only return success if we found some cs4231 chips. */
   return (num_drivers > 0) ? 0 : -EIO;
 }
@@ -1727,7 +1864,8 @@ static void cs4231_detach(struct sparcaudio_driver *drv)
         unregister_sparcaudio_driver(drv, 1);
         disable_irq(info->irq);
         free_irq(info->irq, drv);
-        sparc_free_io(info->regs, info->regs_size);
+        if (!(info->status & CS_STATUS_IS_EBUS))
+          sparc_free_io(info->regs, info->regs_size);
         kfree(drv->private);
 }
 

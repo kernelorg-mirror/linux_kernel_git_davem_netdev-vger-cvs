@@ -33,10 +33,21 @@ struct cs4231_regs {
   __volatile__ __u32 dmapnc;         /* Playback Next Count */
 };
 
+/* Unless I miss my guess a field of csr allows us to use this in
+   this/next buffer mode, just like APC. Play and capture each have one of 
+   these */
+struct cs4231_eb2 {
+  __volatile__ __u32 csr;            /* csr */
+  __volatile__ __u32 acr;            /* addr */
+  __volatile__ __u32 bcr;            /* count */
+};
+
 /* Our structure for each chip */
 
 struct cs4231_chip {
   struct cs4231_regs *regs;
+  struct cs4231_eb2 *eb2c;
+  struct cs4231_eb2 *eb2p;
   struct audio_info perchip_info;
   unsigned int playlen, reclen;
   int irq;
@@ -68,6 +79,7 @@ struct cs4231_chip {
 #define CS_STATUS_REV_A 0x04
 #define CS_STATUS_INTS_ON 0x08
 #define CS_STATUS_IS_ULTRA 0x10
+#define CS_STATUS_IS_EBUS 0x20
 
 #define CS_TIMEOUT      9000000
 
@@ -221,36 +233,66 @@ struct cs4231_chip {
 /* 30 - Capture Upper */
 /* 31 - Capture Lower */
 
-/* Following are CSR register definitions for the Sparc */
+/* Following are APC CSR register definitions for the Sparc */
 
-#define CS_INT_PENDING 0x800000 /* Interrupt Pending */
-#define CS_PLAY_INT    0x400000 /* Playback interrupt */
-#define CS_CAPT_INT    0x200000 /* Capture interrupt */
-#define CS_GENL_INT    0x100000 /* General interrupt */
-#define CS_XINT_ENA    0x80000  /* General ext int. enable */
-#define CS_XINT_PLAY   0x40000  /* Playback ext intr */
-#define CS_XINT_CAPT   0x20000  /* Capture ext intr */
-#define CS_XINT_GENL   0x10000  /* Error ext intr */
-#define CS_XINT_EMPT   0x8000   /* Pipe empty interrupt */
-#define CS_XINT_PEMP   0x4000   /* Play pipe empty */
-#define CS_XINT_PNVA   0x2000   /* Playback NVA dirty */
-#define CS_XINT_PENA   0x1000   /* play pipe empty Int enable */
-#define CS_XINT_COVF   0x800    /* Cap data dropped on floor */
-#define CS_XINT_CNVA   0x400    /* Capture NVA dirty */
-#define CS_XINT_CEMP   0x200    /* Capture pipe empty interrupt */
-#define CS_XINT_CENA   0x100    /* Cap. pipe empty int enable */
-#define CS_PPAUSE      0x80     /* Pause the play DMA */
-#define CS_CPAUSE      0x40     /* Pause the capture DMA */
-#define CS_CDC_RESET   0x20     /* CODEC RESET */
-#define PDMA_READY     0x08     /* Play DMA Go */
-#define CDMA_READY     0x04     /* Capture DMA Go */
-#define CS_CHIP_RESET  0x01     /* Reset the chip */
+#define APC_INT_PENDING 0x800000 /* Interrupt Pending */
+#define APC_PLAY_INT    0x400000 /* Playback interrupt */
+#define APC_CAPT_INT    0x200000 /* Capture interrupt */
+#define APC_GENL_INT    0x100000 /* General interrupt */
+#define APC_XINT_ENA    0x80000  /* General ext int. enable */
+#define APC_XINT_PLAY   0x40000  /* Playback ext intr */
+#define APC_XINT_CAPT   0x20000  /* Capture ext intr */
+#define APC_XINT_GENL   0x10000  /* Error ext intr */
+#define APC_XINT_EMPT   0x8000   /* Pipe empty interrupt */
+#define APC_XINT_PEMP   0x4000   /* Play pipe empty */
+#define APC_XINT_PNVA   0x2000   /* Playback NVA dirty */
+#define APC_XINT_PENA   0x1000   /* play pipe empty Int enable */
+#define APC_XINT_COVF   0x800    /* Cap data dropped on floor */
+#define APC_XINT_CNVA   0x400    /* Capture NVA dirty */
+#define APC_XINT_CEMP   0x200    /* Capture pipe empty interrupt */
+#define APC_XINT_CENA   0x100    /* Cap. pipe empty int enable */
+#define APC_PPAUSE      0x80     /* Pause the play DMA */
+#define APC_CPAUSE      0x40     /* Pause the capture DMA */
+#define APC_CDC_RESET   0x20     /* CODEC RESET */
+#define APC_PDMA_READY     0x08     /* Play DMA Go */
+#define APC_CDMA_READY     0x04     /* Capture DMA Go */
+#define APC_CHIP_RESET  0x01     /* Reset the chip */
 
-#define CS_INIT_SETUP  (CDMA_READY | PDMA_READY | CS_XINT_ENA | CS_XINT_PLAY | CS_XINT_GENL | CS_INT_PENDING | CS_PLAY_INT | CS_CAPT_INT | CS_GENL_INT) 
+#define APC_INIT_SETUP  (APC_CDMA_READY | APC_PDMA_READY | APC_XINT_ENA | APC_XINT_PLAY | APC_XINT_GENL | APC_INT_PENDING | APC_PLAY_INT | APC_CAPT_INT | APC_GENL_INT) 
 
-#define CS_PLAY_SETUP  (CS_GENL_INT | CS_PLAY_INT | CS_XINT_ENA | CS_XINT_PLAY | CS_XINT_EMPT | CS_XINT_GENL | CS_XINT_PENA | PDMA_READY)
+#define APC_PLAY_SETUP  (APC_GENL_INT | APC_PLAY_INT | APC_XINT_ENA | APC_XINT_PLAY | APC_XINT_EMPT | APC_XINT_GENL | APC_XINT_PENA | APC_PDMA_READY)
 
-#define CS_CAPT_SETUP  (CS_GENL_INT | CS_CAPT_INT | CS_XINT_ENA | CS_XINT_CAPT | CS_XINT_CEMP | CS_XINT_GENL | CDMA_READY)
+#define APC_CAPT_SETUP  (APC_GENL_INT | APC_CAPT_INT | APC_XINT_ENA | APC_XINT_CAPT | APC_XINT_CEMP | APC_XINT_GENL | APC_CDMA_READY)
+
+/* Following are EB2 CSR register definitions for the Sparc */
+
+#define EB2_NADDR               0x8000000       
+#define EB2_ADDR                0x4000000
+#define EB2_DMA_ON              0x2000000  
+#define EB2_CHAIN_ENA           0x1000000
+#define EB2_TCINT_DIS           0x800000 
+#define EB2_DIAG_ENA            0x100000  
+#define EB2_4                   0x80000   
+#define EB2_32                  0x40000   
+#define EB2_CSRDRN_DIS          0x10000
+#define EB2_TC_INT              0x4000
+#define EB2_BYTECNT_ENA         0x2000
+#define EB2_DIAGW               0x1000          
+#define EB2_DIAGR               0x800           
+#define EB2_CYC_PENDING         0x400           
+#define EB2_DMA_READY           0x200
+#define EB2_WRITE               0x100           
+#define EB2_CHIP_RESET          0x80            
+#define EB2_XINT_ENA            0x10
+#define EB2_DRAIN               0x04
+#define EB2_ERR_PENDING         0x02
+#define EB2_INT_PENDING         0x01
+
+#define EB2_64                  (EB2_32 | EB2_4)
+#define EB2_16                  ~(EB2_32 | EB2_4)
+
+#define EB2_PLAY_SETUP (EB2_4|EB2_XINT_ENA|EB2_DMA_READY|EB2_BYTECNT_ENA|EB2_CHAIN_ENA)
+#define EB2_CAPT_SETUP (EB2_4|EB2_XINT_ENA|EB2_DMA_READY|EB2_BYTECNT_ENA|EB2_CHAIN_ENA|EB2_WRITE)
 
 #define CS4231_MIN_ATEN     (0)
 #define CS4231_MAX_ATEN     (31)
