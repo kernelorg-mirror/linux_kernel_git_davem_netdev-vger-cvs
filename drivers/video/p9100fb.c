@@ -106,7 +106,7 @@ static void p9100_margins (struct fb_info_sbusfb *fb, struct display *p, int x_m
 
 static char idstring[60] __initdata = { 0 };
 
-__initfunc(char *p9100fb_init(struct fb_info_sbusfb *fb))
+char __init *p9100fb_init(struct fb_info_sbusfb *fb)
 {
 	struct fb_fix_screeninfo *fix = &fb->fix;
 	struct display *disp = &fb->disp;
@@ -139,7 +139,7 @@ __initfunc(char *p9100fb_init(struct fb_info_sbusfb *fb))
 		disp->screen_base = 
 		  (char *)sparc_alloc_io(phys, 0, type->fb_size, "p9100_ram", 
 					 fb->iospace, 0);
-	fb->s.p9100.fbmem = disp->screen_base;
+	fb->s.p9100.fbmem = (volatile u32 *)disp->screen_base;
 	disp->screen_base += fix->line_length * fb->y_margin + fb->x_margin;
 
 	READCTL(sys_config, tmp);
@@ -171,7 +171,8 @@ __initfunc(char *p9100fb_init(struct fb_info_sbusfb *fb))
 	fb->physbase = phys;
 	fb->mmap_map = p9100_mmap_map;
 	
-	sprintf(idstring, "%s at 0x%x", "p9100", disp->screen_base);
+	sprintf(idstring, "%s at 0x%x", "p9100", 
+		(unsigned int)disp->screen_base);
 
 	return idstring;
 }
