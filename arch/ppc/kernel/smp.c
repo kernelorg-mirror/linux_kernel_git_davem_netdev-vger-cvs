@@ -1,5 +1,5 @@
 /*
- * $Id: smp.c,v 1.29 1998/08/20 15:43:08 cort Exp $
+ * $Id: smp.c,v 1.30 1998/08/20 23:57:16 cort Exp $
  *
  * Smp support for ppc.
  *
@@ -48,6 +48,8 @@ spinlock_t kernel_flag = SPIN_LOCK_UNLOCKED;
 
 unsigned int prof_multiplier[NR_CPUS];
 unsigned int prof_counter[NR_CPUS];
+
+int first_cpu_booted = 0;
 
 int start_secondary(void *);
 
@@ -183,6 +185,9 @@ __initfunc(void smp_boot_cpus(void))
 	struct task_struct *p;
 	
         printk("Entering SMP Mode...\n");
+	
+	first_cpu_booted = 1;
+	dcbf(&first_cpu_booted);
 
 	for (i = 0; i < NR_CPUS; i++) {
 		cpu_number_map[i] = -1;
