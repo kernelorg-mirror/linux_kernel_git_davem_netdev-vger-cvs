@@ -5,23 +5,29 @@
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
  */
 
-#include <asm/processor.h>
+#include <asm/system.h>
 #include <asm/page.h>
 #include <asm/pgtable.h>
 
-unsigned int pmd_shift, pmd_size, pmd_mask, pmd_align;
-unsigned int pgdir_shift, pgdir_size, pgdir_mask, pgdir_align;
+void (*invalidate)(void);
+
+unsigned int pmd_shift, pmd_size, pmd_mask;
+unsigned int (*pmd_align)(unsigned int);
+unsigned int pgdir_shift, pgdir_size, pgdir_mask;
+unsigned int (*pgdir_align)(unsigned int);
 unsigned int ptrs_per_pte, ptrs_per_pmd, ptrs_per_pgd;
 
 pgprot_t page_none, page_shared, page_copy, page_readonly, page_kernel;
 pgprot_t page_invalid;
 
 /* Grrr... function pointers galore... */
-unsigned long (*(pte_page)(pte_t);
-unsigned long (*(pmd_page)(pmd_t);
-unsigned long (*(pgd_page)(pgd_t)
+unsigned long (*pte_page)(pte_t);
+unsigned long (*pmd_page)(pmd_t);
+unsigned long (*pgd_page)(pgd_t);
 
-void (*(sparc_update_rootmmu_dir)(struct task_struct *, pgd_t pgdir);
+void (*sparc_update_rootmmu_dir)(struct task_struct *, pgd_t *pgdir);
+unsigned long (*(vmalloc_start))(void);
+void (*switch_to_context)(int);
 
 int (*pte_none)(pte_t);
 int (*pte_present)(pte_t);
@@ -88,7 +94,7 @@ pte_t (*pte_mkyoung)(pte_t);
 pte_t (*pte_mkcow)(pte_t);
 
 extern void ld_mmu_sun4c(void);
-extern voic ld_mmu_srmmu(void);
+extern void ld_mmu_srmmu(void);
 
 void
 load_mmu(void)
@@ -98,11 +104,7 @@ load_mmu(void)
 		ld_mmu_sun4c();
 		break;
 	case sun4m:
-		ld_mmu_srmmu();
-		break;
 	case sun4d:
-		ld_mmu_srmmu();
-		break;
 	case sun4e:
 		ld_mmu_srmmu();
 		break;
