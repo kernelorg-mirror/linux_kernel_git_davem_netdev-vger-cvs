@@ -1,4 +1,4 @@
-/* $Id: psycho.c,v 1.37 1998-03-24 05:54:19 ecd Exp $
+/* $Id: psycho.c,v 1.38 1998-04-01 20:41:55 ecd Exp $
  * psycho.c: Ultra/AX U2P PCI controller support.
  *
  * Copyright (C) 1997 David S. Miller (davem@caipfs.rutgers.edu)
@@ -720,6 +720,16 @@ __initfunc(static void apb_init(struct linux_psycho *sabre))
 			itmp = APB_PCI_CTL_LOW_ARB_PARK |
 			       APB_PCI_CTL_LOW_ERRINT_EN | 0x0f;
 			pci_write_config_dword(pdev, APB_PCI_CONTROL_LOW, itmp);
+
+			/*
+			 * Setup Registers for Guaranteed Completion.
+			 */
+			pci_write_config_byte(pdev, APB_PRIMARY_MASTER_RETRY_LIMIT, 0);
+			pci_write_config_byte(pdev, APB_SECONDARY_MASTER_RETRY_LIMIT, 0);
+			pci_write_config_byte(pdev, APB_PIO_TARGET_RETRY_LIMIT, 0x80);
+			pci_write_config_byte(pdev, APB_PIO_TARGET_LATENCY_TIMER, 0);
+			pci_write_config_byte(pdev, APB_DMA_TARGET_RETRY_LIMIT, 0x80);
+			pci_write_config_byte(pdev, APB_DMA_TARGET_LATENCY_TIMER, 0);
 		}
 	}
 }
