@@ -440,10 +440,13 @@ extern unsigned long need_resched;
  */
 extern inline void resched_notify(struct task_struct *woken_task)
 {
-	if(woken_task->processor != NO_PROC_ID)
-		set_bit(woken_task->processor, &need_resched);
-	else
-		need_resched = (~(1UL << smp_processor_id()) & cpu_present_map);
+	if (woken_task->policy != SCHED_OTHER ||
+	    woken_task->counter > current->counter + 3) {
+		if(woken_task->processor != NO_PROC_ID)
+			set_bit(woken_task->processor, &need_resched);
+		else
+			need_resched = (~(1UL << smp_processor_id()) & cpu_present_map);
+	}
 }
 
 #define resched_force()	 set_bit(smp_processor_id(), &need_resched)
@@ -453,7 +456,8 @@ extern inline void resched_notify(struct task_struct *woken_task)
 #else
 extern inline void resched_notify(struct task_struct *woken_task)
 {
-	if(woken_task->counter > current->counter + 3)
+	if (woken_task->policy != SCHED_OTHER ||
+	    woken_task->counter > current->counter + 3)
 		need_resched = 1;
 }
 
@@ -472,11 +476,11 @@ extern int securelevel;	/* system security level */
 
 #define CURRENT_TIME (xtime.tv_sec)
 
-extern void sleep_on(struct wait_queue ** p);
-extern void interruptible_sleep_on(struct wait_queue ** p);
-extern void wake_up(struct wait_queue ** p);
-extern void wake_up_interruptible(struct wait_queue ** p);
-extern void wake_up_process(struct task_struct * tsk);
+extern void FASTCALL(sleep_on(struct wait_queue ** p));
+extern void FASTCALL(interruptible_sleep_on(struct wait_queue ** p));
+extern void FASTCALL(wake_up(struct wait_queue ** p));
+extern void FASTCALL(wake_up_interruptible(struct wait_queue ** p));
+extern void FASTCALL(wake_up_process(struct task_struct * tsk));
 
 extern void notify_parent(struct task_struct * tsk, int signal);
 extern void force_sig(unsigned long sig,struct task_struct * p);
