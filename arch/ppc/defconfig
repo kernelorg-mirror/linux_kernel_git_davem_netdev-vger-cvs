@@ -7,9 +7,11 @@
 #
 CONFIG_PPC=y
 CONFIG_NATIVE=y
+CONFIG_MACH_SPECIFIC=y
 # CONFIG_PMAC is not set
 CONFIG_PREP=y
-CONFIG_MCOMMON=y
+# CONFIG_CHRP is not set
+CONFIG_COMMON=y
 
 #
 # General setup
@@ -115,19 +117,21 @@ CONFIG_SCSI_NCR53C8XX_SYNC=5
 #
 # Networking options
 #
+# CONFIG_PACKET is not set
 # CONFIG_NETLINK is not set
 # CONFIG_FIREWALL is not set
 # CONFIG_NET_ALIAS is not set
 CONFIG_INET=y
 # CONFIG_IP_MULTICAST is not set
+# CONFIG_IP_PNP is not set
 # CONFIG_IP_ACCT is not set
+# CONFIG_IP_MASQUERADE is not set
 # CONFIG_IP_ROUTER is not set
 # CONFIG_NET_IPIP is not set
+# CONFIG_IP_ALIAS is not set
 # CONFIG_SYN_COOKIES is not set
-# CONFIG_XTP is not set
 # CONFIG_INET_PCTCP is not set
-# CONFIG_INET_RARP is not set
-CONFIG_PATH_MTU_DISCOVERY=y
+CONFIG_INET_RARP=y
 # CONFIG_IP_NOSR is not set
 CONFIG_SKB_LARGE=y
 # CONFIG_IPV6 is not set
@@ -139,10 +143,13 @@ CONFIG_SKB_LARGE=y
 # CONFIG_BRIDGE is not set
 # CONFIG_LLC is not set
 # CONFIG_WAN_ROUTER is not set
+# CONFIG_CPU_IS_SLOW is not set
+# CONFIG_NET_SCHED is not set
 CONFIG_NETDEVICES=y
 # CONFIG_ARCNET is not set
 # CONFIG_DUMMY is not set
 # CONFIG_EQUALIZER is not set
+# CONFIG_ETHERTAP is not set
 CONFIG_NET_ETHERNET=y
 CONFIG_NET_VENDOR_3COM=y
 # CONFIG_EL1 is not set

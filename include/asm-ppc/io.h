@@ -16,14 +16,38 @@
 #define IBM_L2_INVALIDATE 0x814
 #define IBM_SYS_CTL       0x81c
 
-extern unsigned long io_base;
 #define SLOW_DOWN_IO
-#define _IO_BASE io_base
 
-extern unsigned long pci_dram_offset;
+#define PMAC_IO_BASE 		0
+#define PMAC_PCI_DRAM_OFFSET 	0
+#define CHRP_IO_BASE 		0xf8000000
+#define CHRP_PCI_DRAM_OFFSET 	0
+#define PREP_IO_BASE 		0x80000000
+#define PREP_PCI_DRAM_OFFSET 	0x80000000
+
+#if defined(CONFIG_MACH_SPECIFIC)
+#ifdef CONFIG_PREP
+#define _IO_BASE PREP_IO_BASE
+#define PCI_DRAM_OFFSET PREP_PCI_DRAM_OFFSET
+#endif /* CONFIG_PREP */
+
+#ifdef CONFIG_CHRP
+#define _IO_BASE CHRP_IO_BASE
+#define PCI_DRAM_OFFSET CHRP_PCI_DRAM_OFFSET
+#endif /* CONFIG_CHRP */
+
+#ifdef CONFIG_PMAC
+#define _IO_BASE PMAC_IO_BASE
+#define PCI_DRAM_OFFSET PMAC_PCI_DRAM_OFFSET
+#endif /* CONFIG_PMAC */
+
+#else /* CONFIG_MACH_SPECIFIC */
+extern unsigned long io_base;
+#define _IO_BASE io_base
 #undef PCI_DRAM_OFFSET
 #define PCI_DRAM_OFFSET  pci_dram_offset
-
+extern unsigned long pci_dram_offset;
+#endif /* CONFIG_MACH_SPECIFIC */
 #define readb(addr) (*(volatile unsigned char *) (addr))
 #define readw(addr) ld_le16((volatile unsigned short *)(addr))
 #define readl(addr) ld_le32((volatile unsigned *)addr)

@@ -1,5 +1,5 @@
 /*
- * $Id: idle.c,v 1.5 1997/09/10 20:23:26 cort Exp $
+ * $Id: idle.c,v 1.6 1997/09/11 02:27:07 cort Exp $
  *
  * Idle daemon for PowerPC.  Idle daemon will handle any action
  * that needs to be taken when the system becomes idle.
@@ -161,10 +161,7 @@ int zero_paged(void *unused)
 		 */
 		pageptr = __get_free_pages(GFP_ATOMIC, 0, 0 );
 		if ( !pageptr )
-		{
-			printk("!pageptr in zero_paged\n");
 			goto retry;
-		}
 		
 		if ( resched_needed() )
 			schedule();
@@ -255,8 +252,8 @@ int power_saved(void *unused)
 		current->priority = -99;
 		current->counter = -99;
 		/* go ahead and wakeup page_zerod() */
-		wake_up(&page_zerod_wait);
-		schedule();
+		/*wake_up(&page_zerod_wait);
+		schedule();*/
 		asm volatile(
 			/* clear powersaving modes and set nap mode */
 			"mfspr %3,1008 \n\t"
@@ -288,4 +285,3 @@ int power_saved(void *unused)
 		schedule();
 	}
 }
-

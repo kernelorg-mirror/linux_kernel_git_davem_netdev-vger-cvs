@@ -1,5 +1,5 @@
 /*
- * $Id: pci.c,v 1.13 1997/09/17 04:07:28 cort Exp $
+ * $Id: pci.c,v 1.14 1997/09/17 08:04:42 cort Exp $
  * Common pmac/prep/chrp pci routines. -- Cort
  */
 
@@ -9,14 +9,17 @@
 #include <linux/delay.h>
 #include <linux/string.h>
 #include <linux/init.h>
+#include <linux/config.h>
 
 #include <asm/processor.h>
 #include <asm/io.h>
 #include <asm/prom.h>
 #include <asm/pci-bridge.h>
 
+#if !defined(CONFIG_MACH_SPECIFIC)
 unsigned long io_base;
 unsigned long pci_dram_offset;
+#endif /* CONFIG_MACH_SPECIFIC */
 
 /*
  * It would be nice if we could create a include/asm/pci.h and have just

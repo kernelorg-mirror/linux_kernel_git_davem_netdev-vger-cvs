@@ -1,5 +1,5 @@
 /*
- * $Id: setup.c,v 1.22 1997/09/17 06:44:32 paulus Exp $
+ * $Id: setup.c,v 1.23 1997/09/17 08:04:53 cort Exp $
  * Common prep/pmac/chrp boot and setup code.
  */
 
@@ -206,9 +206,9 @@ identify_machine(unsigned long r3, unsigned long r4, unsigned long r5,
 	switch (_machine)
 	{
 	case _MACH_Pmac:
-		io_base = 0;
-		pci_dram_offset = 0;
 #if !defined(CONFIG_MACH_SPECIFIC)
+		io_base = PMAC_IO_BASE;
+		pci_dram_offset = PMAC_PCI_DRAM_OFFSET;
 		ISA_DMA_THRESHOLD = ~0L;
 		DMA_MODE_READ = 1;
 		DMA_MODE_WRITE = 2;
@@ -216,9 +216,9 @@ identify_machine(unsigned long r3, unsigned long r4, unsigned long r5,
 		prom_init(r3,r4,r5);
 		break;
 	case _MACH_prep:
-		io_base = 0x80000000;
-		pci_dram_offset = 0x80000000;
 #if !defined(CONFIG_MACH_SPECIFIC)
+		io_base = PREP_IO_BASE;
+		pci_dram_offset = PREP_PCI_DRAM_OFFSET;
 		ISA_DMA_THRESHOLD = 0x00ffffff;
 		DMA_MODE_READ = 0x44;
 		DMA_MODE_WRITE = 0x48;
@@ -241,9 +241,9 @@ identify_machine(unsigned long r3, unsigned long r4, unsigned long r5,
 		break;
 	case _MACH_chrp:
 		/* LongTrail */
-		io_base = 0xf8000000;
-		pci_dram_offset = 0;
 #if !defined(CONFIG_MACH_SPECIFIC)
+		io_base = CHRP_IO_BASE;
+		pci_dram_offset = CHRP_PCI_DRAM_OFFSET;
 		ISA_DMA_THRESHOLD = ~0L;
 		DMA_MODE_READ = 0x44;
 		DMA_MODE_WRITE = 0x48;
