@@ -1,4 +1,4 @@
-/* $Id: traps.c,v 1.80 2001-11-16 23:34:19 davem Exp $
+/* $Id: traps.c,v 1.81 2001-11-17 00:10:48 davem Exp $
  * arch/sparc64/kernel/traps.c
  *
  * Copyright (C) 1995,1997 David S. Miller (davem@caip.rutgers.edu)
@@ -70,6 +70,14 @@ void bad_trap_tl1 (struct pt_regs *regs, long lvl)
 	sprintf (buffer, "Bad trap %lx at tl>0", lvl);
 	die_if_kernel (buffer, regs);
 }
+
+#ifdef CONFIG_DEBUG_BUGVERBOSE
+void do_BUG(const char *file, int line)
+{
+	bust_spinlocks(1);
+	printk("kernel BUG at %s:%d!\n", file, line);
+}
+#endif
 
 void instruction_access_exception (struct pt_regs *regs,
 				   unsigned long sfsr, unsigned long sfar)

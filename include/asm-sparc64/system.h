@@ -1,4 +1,4 @@
-/* $Id: system.h,v 1.66 2001-11-15 16:26:16 davem Exp $ */
+/* $Id: system.h,v 1.67 2001-11-17 00:10:48 davem Exp $ */
 #ifndef __SPARC64_SYSTEM_H
 #define __SPARC64_SYSTEM_H
 
@@ -145,9 +145,9 @@ extern void __flushw_user(void);
 #define flush_register_windows flushw_all
 #define prepare_to_switch flushw_all
 
-#ifndef SPIN_LOCK_DEBUG
+#ifndef CONFIG_DEBUG_SPINLOCk
 #define CHECK_LOCKS(PREV)	do { } while(0)
-#else /* SPIN_LOCK_DEBUG */
+#else /* CONFIG_DEBUG_SPINLOCk */
 #define CHECK_LOCKS(PREV)						\
 if ((PREV)->thread.smp_lock_count) {					\
 	unsigned long rpc;						\
@@ -161,7 +161,7 @@ if ((PREV)->thread.smp_lock_count) {					\
 	printk(KERN_CRIT "(%s)[%d]: Sched caller %016lx\n",		\
 	       (PREV)->comm, (PREV)->pid, rpc);				\
 }
-#endif /* !(SPIN_LOCK_DEBUG) */
+#endif /* !(CONFIG_DEBUG_SPINLOCk) */
 
 	/* See what happens when you design the chip correctly?
 	 *

@@ -1,11 +1,12 @@
-/* $Id: dec_and_lock.S,v 1.3 2001-11-15 15:49:25 davem Exp $
+/* $Id: dec_and_lock.S,v 1.4 2001-11-17 00:10:48 davem Exp $
  * dec_and_lock.S: Sparc64 version of "atomic_dec_and_lock()"
  *                 using cas and ldstub instructions.
  *
  * Copyright (C) 2000 David S. Miller (davem@redhat.com)
  */
+#include <linux/config.h>
 
-#ifndef SPIN_LOCK_DEBUG
+#ifndef CONFIG_DEBUG_SPINLOCK
 	.text
 	.align	64
 
@@ -63,4 +64,4 @@ spin_on_lock:
 	 nop
 	nop
 
-#endif /* !(SPIN_LOCK_DEBUG) */
+#endif /* !(CONFIG_DEBUG_SPINLOCK) */

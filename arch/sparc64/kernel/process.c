@@ -1,4 +1,4 @@
-/*  $Id: process.c,v 1.124 2001-11-15 17:02:33 davem Exp $
+/*  $Id: process.c,v 1.125 2001-11-17 00:10:48 davem Exp $
  *  arch/sparc64/kernel/process.c
  *
  *  Copyright (C) 1995, 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -591,7 +591,7 @@ int copy_thread(int nr, unsigned long clone_flags, unsigned long sp,
 	struct thread_struct *t = &p->thread;
 	char *child_trap_frame;
 
-#ifdef SPIN_LOCK_DEBUG
+#ifdef CONFIG_DEBUG_SPINLOCK
 	t->smp_lock_count = 0;
 	t->smp_lock_pc = 0;
 #endif
