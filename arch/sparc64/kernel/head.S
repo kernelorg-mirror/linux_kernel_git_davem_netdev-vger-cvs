@@ -1,4 +1,4 @@
-/* $Id: head.S,v 1.47 1998-01-14 17:14:41 jj Exp $
+/* $Id: head.S,v 1.48 1998-02-22 21:06:13 jj Exp $
  * head.S: Initial boot code for the Sparc64 port of Linux.
  *
  * Copyright (C) 1996,1997 David S. Miller (davem@caip.rutgers.edu)
@@ -326,6 +326,8 @@ sun4u_init:
 	 nop
 	/* Not reached... */
 
+/* IMPORTANT NOTE: Whenever making changes here, check
+ * trampoline.S as well. -jj */
 	.globl	setup_tba
 setup_tba:
 	save	%sp, -160, %sp
