@@ -23,7 +23,7 @@
 #define BUG() do { \
 	printk("kernel BUG at %s:%d!\n", __FILE__, __LINE__); \
 	__asm__ __volatile__(".long 0x0"); \
-}
+} while (0)
 #endif
 #define PAGE_BUG(page) do { BUG(); } while (0)
 
