@@ -33,7 +33,8 @@ kernel.o: $(OBJS)
 	sync
 
 dep:
-	$(CPP) -M *.c *.S > .depend
+	$(CPP) -M *.c > .depend
+	$(CPP) -D__ASSEMBLY__ -ansi *.S >>.depend
 
 dummy:
 
