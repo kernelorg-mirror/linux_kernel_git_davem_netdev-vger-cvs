@@ -162,6 +162,10 @@ int num_registered_fb = 0;
 
 char con2fb_map[MAX_NR_CONSOLES];
 
+static int first_fb_vc = 0;
+static int last_fb_vc = MAX_NR_CONSOLES-1;
+static int fbcon_is_default = 1;
+
 static inline int PROC_CONSOLE(void)
 {
 	if (!current->tty)
@@ -511,7 +515,7 @@ register_framebuffer(struct fb_info *fb_info)
 
 	if (first) {
 		first = 0;
-		take_over_console(&fb_con, 0, MAX_NR_CONSOLES-1, 1);
+		take_over_console(&fb_con, first_fb_vc, last_fb_vc, fbcon_is_default);
 	}
 
 	return 0;
@@ -615,6 +619,15 @@ __initfunc(void video_setup(char *options, int *ints))
 			    con2fb_map[i] = (options[j++]-'0') % FB_MAX;
 		    }
 	    return;
+    }
+
+    if (!strncmp(options, "vc:", 3)) {
+	    options += 3;
+	    if (*options)
+		first_fb_vc = simple_strtoul(options, &options, 10);
+	    if (*options++ == '-')
+		last_fb_vc = simple_strtoul(options, &options, 10);
+	    fbcon_is_default = 0;
     }
 
     if (num_pref_init_funcs == FB_MAX)
