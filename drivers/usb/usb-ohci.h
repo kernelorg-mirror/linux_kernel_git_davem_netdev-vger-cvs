@@ -383,7 +383,7 @@ typedef struct
 
 
 typedef struct ohci {
-	struct ohci_hcca hcca;		/* hcca */
+	struct ohci_hcca *hcca;		/* hcca */
 	dma_addr_t hcca_dma;
 
 	int irq;
