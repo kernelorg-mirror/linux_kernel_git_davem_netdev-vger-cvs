@@ -1,6 +1,14 @@
 #ifndef _ACENIC_H_
 #define _ACENIC_H_
 
+#define USE_ACTIVE_XMIT	 0
+#define USE_HOST_TX_RING 1
+#define USE_TX_COAL_NOW	 0
+
+#ifndef MAX_SKB_FRAGS
+#define MAX_SKB_FRAGS 0
+#endif
+
 /*
  * Addressing:
  *
@@ -258,7 +266,12 @@ typedef struct {
  * DMA config
  */
 
+#define DMA_THRESH_1W		0x10
+#define DMA_THRESH_2W		0x20
+#define DMA_THRESH_4W		0x40
 #define DMA_THRESH_8W		0x80
+#define DMA_THRESH_16W		0x100
+#define DMA_THRESH_32W		0x0	/* not described in doc, but exists. */
 
 
 /*
@@ -399,6 +412,7 @@ struct cmd {
 #define BD_FLG_IP_SUM		0x02
 #define BD_FLG_END		0x04
 #define BD_FLG_JUMBO		0x10
+#define BD_FLG_COAL_NOW		0x800
 #define BD_FLG_MINI		0x1000
 
 
@@ -407,8 +421,10 @@ struct cmd {
  */
 #define RCB_FLG_TCP_UDP_SUM	0x01
 #define RCB_FLG_IP_SUM		0x02
+#define RCB_FLG_NO_PSEUDO_HDR	0x08
 #define RCB_FLG_VLAN_ASSIST	0x10
 #define RCB_FLG_COAL_INT_ONLY	0x20
+#define RCB_FLG_HOST_RING	0x40
 #define RCB_FLG_IEEE_SNAP_SUM	0x80
 #define RCB_FLG_EXT_RX_BD	0x100
 #define RCB_FLG_RNG_DISABLE	0x200
@@ -417,10 +433,6 @@ struct cmd {
 /*
  * TX ring
  */
-#define TX_RING_ENTRIES	128
-#define TX_RING_SIZE	(TX_RING_ENTRIES * sizeof(struct tx_desc))
-#define TX_RING_BASE	0x3800
-
 struct tx_desc{
         aceaddr	addr;
 	u32	flagsize; 
@@ -444,6 +456,14 @@ struct tx_desc{
 	u32	vlanres;
 };
 
+/*
+ * TX ring size can be 128, 256 or 512.
+ * (any other value will result in a crash.)
+ */
+#define TX_RING_ENTRIES	128
+#define TX_RING_SIZE	(TX_RING_ENTRIES * sizeof(struct tx_desc))
+#define TX_RING_END 0x4000
+#define TX_RING_BASE (TX_RING_END - sizeof(struct tx_desc)*TX_RING_ENTRIES)
 
 #define RX_STD_RING_ENTRIES	512
 #define RX_STD_RING_SIZE	(RX_STD_RING_ENTRIES * sizeof(struct rx_desc))
@@ -560,12 +580,29 @@ struct ace_info {
 	aceaddr	stats2_ptr;
 };
 
+#ifdef __i386__
+/* Intel has null pci_unmap_single, no reasons to remember mapping. */
+#define DUMMY_PCI_UNMAP
+#endif
 
 struct ring_info {
 	struct sk_buff		*skb;
+#ifndef DUMMY_PCI_UNMAP
 	dma_addr_t		mapping;
+#endif
 };
 
+/* Funny... As soon as we add maplen on alpha, it starts to work
+ * much slower. Hmm... is it because struct does not fit to one cacheline?
+ * So, split tx_ring_info.
+ */
+struct tx_ring_info {
+	struct sk_buff		*skb;
+#ifndef DUMMY_PCI_UNMAP
+	dma_addr_t		mapping;
+	int			maplen;
+#endif
+};
 
 /*
  * struct ace_skb holding the rings of skb's. This is an awful lot of
@@ -574,7 +611,7 @@ struct ring_info {
  */
 struct ace_skb
 {
-	struct ring_info	tx_skbuff[TX_RING_ENTRIES];
+	struct tx_ring_info	tx_skbuff[TX_RING_ENTRIES];
 	struct ring_info	rx_std_skbuff[RX_STD_RING_ENTRIES];
 	struct ring_info	rx_mini_skbuff[RX_MINI_RING_ENTRIES];
 	struct ring_info	rx_jumbo_skbuff[RX_JUMBO_RING_ENTRIES];
@@ -605,7 +642,10 @@ struct ace_private
 	struct tx_desc		*tx_ring;
 	dma_addr_t		info_dma;
 	u32			tx_prd;
-	volatile u32		tx_full, tx_ret_csm;
+	volatile u32		tx_ret_csm;
+#if USE_ACTIVE_XMIT
+	spinlock_t		tx_lock;
+#endif
 	struct timer_list	timer;
 
 	unsigned long		std_refill_busy
@@ -616,7 +656,7 @@ struct ace_private
 				cur_jumbo_bufs;
 	u32			rx_std_skbprd, rx_mini_skbprd, rx_jumbo_skbprd;
 	u32			cur_rx;
-	struct tq_struct	immediate;
+	struct tasklet_struct	immediate;
 	int			bh_pending, jumbo;
 	/*
 	 * These elements are allocated using consistent PCI dma memory.
@@ -633,6 +673,10 @@ struct ace_private
 	volatile u32		*evt_prd, *rx_ret_prd, *tx_csm;
 	dma_addr_t		evt_prd_dma, rx_ret_prd_dma, tx_csm_dma;
 
+#ifdef USE_HOST_TX_RING
+	dma_addr_t		tx_ring_base_dma;
+#endif
+
 	unsigned char		*trace_buf;
 	struct pci_dev		*pdev;
 	struct net_device	*next;
@@ -647,6 +691,17 @@ struct ace_private
 #endif
 	struct net_device_stats stats;
 };
+
+#define TX_RESERVED	MAX_SKB_FRAGS
+
+static inline int tx_space (u32 csm, u32 prd)
+{
+	return (csm - prd - 1) & (TX_RING_ENTRIES-1);
+}
+
+#define tx_free(ap) tx_space((ap)->tx_ret_csm, (ap)->tx_prd)
+
+#define tx_ring_full(csm, prd) (tx_space(csm, prd) <= TX_RESERVED)
 
 
 static inline void set_aceaddr(aceaddr *aa, dma_addr_t addr)
@@ -709,7 +764,6 @@ static int ace_load_firmware(struct net_device *dev);
 static int ace_open(struct net_device *dev);
 static int ace_start_xmit(struct sk_buff *skb, struct net_device *dev);
 static int ace_close(struct net_device *dev);
-static void ace_timer(unsigned long data);
 static void ace_bh(struct net_device *dev);
 static void ace_dump_trace(struct ace_private *ap);
 static void ace_set_multicast_list(struct net_device *dev);

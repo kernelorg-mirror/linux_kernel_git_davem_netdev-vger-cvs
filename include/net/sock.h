@@ -331,6 +331,8 @@ struct tcp_opt {
 
 	struct tcp_func		*af_specific;	/* Operations which are AF_INET{4,6} specific	*/
 	struct sk_buff		*send_head;	/* Front of stuff to transmit			*/
+	struct page		*sndmsg_page;	/* Cached page for sendmsg			*/
+	u32			sndmsg_off;	/* Cached offset for sendmsg			*/
 
  	__u32	rcv_wnd;	/* Current receiver window		*/
 	__u32	rcv_wup;	/* rcv_nxt on last window update sent	*/
@@ -535,6 +537,7 @@ struct sock {
 	unsigned char		debug;
 	unsigned char		rcvtstamp;
 	unsigned char		userlocks;
+	int			route_caps;
 	int			proc;
 	unsigned long	        lingertime;
 
@@ -838,8 +841,6 @@ extern struct sk_buff 		*sock_alloc_send_skb(struct sock *sk,
 						     int *errcode);
 extern void *sock_kmalloc(struct sock *sk, int size, int priority);
 extern void sock_kfree_s(struct sock *sk, void *mem, int size);
-
-extern int copy_and_csum_toiovec(struct iovec *iov, struct sk_buff *skb, int hlen);
 
 /*
  * Functions to fill in entries in struct proto_ops when a protocol

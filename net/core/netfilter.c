@@ -442,7 +442,10 @@ static void nf_queue(struct sk_buff *skb,
 	}
 }
 
-/* We have BR_NETPROTO_LOCK here */
+/* We have BR_NETPROTO_LOCK here
+ * --- Sorry, Paul. There are no locks at this point,
+ *     unless you are in input path. --ANK
+ */
 int nf_hook_slow(int pf, unsigned int hook, struct sk_buff *skb,
 		 struct net_device *indev,
 		 struct net_device *outdev,
@@ -451,6 +454,15 @@ int nf_hook_slow(int pf, unsigned int hook, struct sk_buff *skb,
 	struct list_head *elem;
 	unsigned int verdict;
 	int ret = 0;
+
+	/* This stopgap cannot be removed until all the hooks are audited. */
+	if (skb_is_nonlinear(skb)) {
+		struct sk_buff *n = skb_copy(skb, GFP_ATOMIC);
+		kfree_skb(skb);
+		if (n == NULL)
+			return -ENOMEM;
+		skb = n;
+	}
 
 #ifdef CONFIG_NETFILTER_DEBUG
 	if (skb->nf_debug & (1 << hook)) {

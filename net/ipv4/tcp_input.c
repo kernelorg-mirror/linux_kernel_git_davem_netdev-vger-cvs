@@ -5,7 +5,7 @@
  *
  *		Implementation of the Transmission Control Protocol(TCP).
  *
- * Version:	$Id: tcp_input.c,v 1.204 2000-12-13 04:10:13 davem Exp $
+ * Version:	$Id: tcp_input.c,v 1.205 2000-12-13 18:31:48 davem Exp $
  *
  * Authors:	Ross Biro, <bir7@leland.Stanford.Edu>
  *		Fred N. van Kempen, <waltje@uWalt.NL.Mugnet.ORG>
@@ -2552,7 +2552,7 @@ static void tcp_data_queue(struct sock *sk, struct sk_buff *skb)
 			__set_current_state(TASK_RUNNING);
 
 			local_bh_enable();
-			if (memcpy_toiovec(tp->ucopy.iov, skb->data, chunk)) {
+			if (skb_copy_datagram_iovec(skb, 0, tp->ucopy.iov, chunk)) {
 				sk->err = EFAULT;
 				sk->error_report(sk);
 			}
@@ -2726,7 +2726,8 @@ static void tcp_collapse_queue(struct sock *sk, struct sk_buff_head *q)
 		    !(tcp_flag_word(skb->h.th)&TCP_DONT_COLLAPSE) &&
 		    !(tcp_flag_word(skb_next->h.th)&TCP_DONT_COLLAPSE)) {
 			/* OK to collapse two skbs to one */
-			memcpy(skb_put(skb, skb_next->len), skb_next->data, skb_next->len);
+			if (skb_copy_bits(skb_next, 0, skb_put(skb, skb_next->len), skb_next->len))
+				BUG();
 			__skb_unlink(skb_next, skb_next->list);
 			scb->end_seq = scb_next->end_seq;
 			__kfree_skb(skb_next);
@@ -2740,9 +2741,10 @@ static void tcp_collapse_queue(struct sock *sk, struct sk_buff_head *q)
 				nskb = skb_copy_expand(skb, skb_headroom(skb), 0, GFP_ATOMIC);
 				if (nskb) {
 					tcp_set_owner_r(nskb, sk);
-					memcpy(nskb->data-skb_headroom(skb),
-					       skb->data-skb_headroom(skb),
-					       skb_headroom(skb));
+					if (skb_copy_bits(skb, -skb_headroom(skb),
+							  nskb->data-skb_headroom(skb),
+							  skb_headroom(skb)))
+						BUG();
 					__skb_append(skb, nskb);
 					__skb_unlink(skb, skb->list);
 					__kfree_skb(skb);
@@ -2823,14 +2825,13 @@ static inline int tcp_rmem_schedule(struct sock *sk, struct sk_buff *skb)
  *	room, then we will just have to discard the packet.
  */
 
-static void tcp_data(struct sk_buff *skb, struct sock *sk, unsigned int len)
+static void tcp_data(struct sk_buff *skb, struct sock *sk)
 {
 	struct tcphdr *th;
 	struct tcp_opt *tp = &(sk->tp_pinfo.af_tcp);
 
 	th = skb->h.th;
-	skb_pull(skb, th->doff*4);
-	skb_trim(skb, len - (th->doff*4));
+	__skb_pull(skb, th->doff*4);
 
         if (skb->len == 0 && !th->fin)
 		goto drop;
@@ -3042,7 +3043,7 @@ static void tcp_check_urg(struct sock * sk, struct tcphdr * th)
 }
 
 /* This is the 'fast' part of urgent handling. */
-static inline void tcp_urg(struct sock *sk, struct tcphdr *th, unsigned long len)
+static inline void tcp_urg(struct sock *sk, struct sk_buff *skb, struct tcphdr *th)
 {
 	struct tcp_opt *tp = &(sk->tp_pinfo.af_tcp);
 
@@ -3055,8 +3056,10 @@ static inline void tcp_urg(struct sock *sk, struct tcphdr *th, unsigned long len
 		u32 ptr = tp->urg_seq - ntohl(th->seq) + (th->doff*4);
 
 		/* Is the urgent pointer pointing into this packet? */	 
-		if (ptr < len) {
-			tp->urg_data = TCP_URG_VALID | *(ptr + (unsigned char *) th);
+		if (ptr < skb->len) {
+			if (skb_copy_bits(skb, ptr, &tp->urg_data, 1))
+				BUG();
+			tp->urg_data |= TCP_URG_VALID;
 			if (!sk->dead)
 				sk->data_ready(sk,0);
 		}
@@ -3071,9 +3074,9 @@ static int tcp_copy_to_iovec(struct sock *sk, struct sk_buff *skb, int hlen)
 
 	local_bh_enable();
 	if (skb->ip_summed==CHECKSUM_UNNECESSARY)
-		err = memcpy_toiovec(tp->ucopy.iov, skb->h.raw + hlen, chunk);
+		err = skb_copy_datagram_iovec(skb, hlen, tp->ucopy.iov, chunk);
 	else
-		err = copy_and_csum_toiovec(tp->ucopy.iov, skb, hlen);
+		err = skb_copy_and_csum_datagram_iovec(skb, hlen, tp->ucopy.iov);
 
 	if (!err) {
 update:
@@ -3364,10 +3367,10 @@ step5:
 		tcp_ack(sk, skb, FLAG_SLOWPATH);
 
 	/* Process urgent data. */
-	tcp_urg(sk, th, len);
+	tcp_urg(sk, skb, th);
 
 	/* step 7: process the segment text */
-	tcp_data(skb, sk, len);
+	tcp_data(skb, sk);
 
 	tcp_data_snd_check(sk);
 	tcp_ack_snd_check(sk);
@@ -3810,7 +3813,7 @@ int tcp_rcv_state_process(struct sock *sk, struct sk_buff *skb,
 
 step6:
 	/* step 6: check the URG bit */
-	tcp_urg(sk, th, len);
+	tcp_urg(sk, skb, th);
 
 	/* step 7: process the segment text */
 	switch (sk->state) {
@@ -3834,7 +3837,7 @@ step6:
 		}
 		/* Fall through */
 	case TCP_ESTABLISHED: 
-		tcp_data(skb, sk, len);
+		tcp_data(skb, sk);
 		queued = 1;
 		break;
 	}

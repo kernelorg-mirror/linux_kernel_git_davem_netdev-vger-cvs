@@ -775,6 +775,7 @@ struct file_operations {
 	int (*lock) (struct file *, int, struct file_lock *);
 	ssize_t (*readv) (struct file *, const struct iovec *, unsigned long, loff_t *);
 	ssize_t (*writev) (struct file *, const struct iovec *, unsigned long, loff_t *);
+	ssize_t (*writepages) (struct file *, struct page **, int, size_t, loff_t *, int);
 };
 
 struct inode_operations {

@@ -71,6 +71,7 @@
 #include <linux/poll.h>
 #include <linux/cache.h>
 #include <linux/module.h>
+#include <linux/highmem.h>
 
 #if defined(CONFIG_KMOD) && defined(CONFIG_NET)
 #include <linux/kmod.h>
@@ -104,6 +105,8 @@ static ssize_t sock_readv(struct file *file, const struct iovec *vector,
 			  unsigned long count, loff_t *ppos);
 static ssize_t sock_writev(struct file *file, const struct iovec *vector,
 			  unsigned long count, loff_t *ppos);
+static ssize_t sock_writepages(struct file *file, struct page **pages,
+			  int offset, size_t size, loff_t *ppos, int more);
 
 
 /*
@@ -122,7 +125,8 @@ static struct file_operations socket_file_ops = {
 	release:	sock_close,
 	fasync:		sock_fasync,
 	readv:		sock_readv,
-	writev:		sock_writev
+	writev:		sock_writev,
+	writepages:	sock_writepages
 };
 
 /*
@@ -600,6 +604,52 @@ static ssize_t sock_write(struct file *file, const char *ubuf,
 	iov.iov_len=size;
 	
 	return sock_sendmsg(sock, &msg, size);
+}
+
+ssize_t sock_writepages(struct file *file, struct page **pages,
+			       int offset, size_t size, loff_t *ppos, int more)
+{
+	struct socket *sock;
+	char *kaddr;
+	int flags;
+
+	if (ppos != &file->f_pos)
+		return -ESPIPE;
+
+	sock = socki_lookup(file->f_dentry->d_inode);
+
+	flags = !(file->f_flags & O_NONBLOCK) ? 0 : MSG_DONTWAIT;
+	if (more)
+		flags |= MSG_MORE;
+
+	if (sock->ops->sendpages &&
+	    (sock->sk->route_caps&NETIF_F_SG)) {
+		return sock->ops->sendpages(sock, pages, offset, size, flags);
+	} else {
+		ssize_t res;
+		struct msghdr msg;
+		struct iovec iov;
+
+		/* For simplicity, easy to change but still not used in any case. */
+		if (offset+size > PAGE_SIZE)
+			return -EFAULT;
+
+		kaddr = kmap(*pages);
+	
+		msg.msg_name=NULL;
+		msg.msg_namelen=0;
+		msg.msg_iov=&iov;
+		msg.msg_iovlen=1;
+		msg.msg_control=NULL;
+		msg.msg_controllen=0;
+		msg.msg_flags=flags;
+		iov.iov_base=(void *)(kaddr+offset);
+		iov.iov_len=size;
+	
+		res = sock_sendmsg(sock, &msg, size);
+		kunmap(*pages);
+		return res;
+	}
 }
 
 int sock_readv_writev(int type, struct inode * inode, struct file * file,

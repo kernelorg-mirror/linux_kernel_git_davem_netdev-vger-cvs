@@ -55,8 +55,10 @@
 #include <linux/init.h>
 #include <linux/delay.h>
 #include <linux/mm.h>
+#include <linux/highmem.h>
 
 #undef INDEX_DEBUG
+#define TX_DEBUG 0
 
 #include <linux/ethtool.h>
 #include <net/sock.h>
@@ -156,7 +158,7 @@ static inline void *pci_alloc_consistent(struct pci_dev *hwdev, size_t size,
  * SoftNet
  */
 #define dev_kfree_skb_irq(a)	dev_kfree_skb(a)
-#define netif_wake_queue(dev)	clear_bit(0, &dev->tbusy)
+#define netif_wake_queue(dev)	do { clear_bit(0, &dev->tbusy); mark_bh(NET_BH); } while (0)
 #define netif_stop_queue(dev)	set_bit(0, &dev->tbusy)
 
 static inline void netif_start_queue(struct net_device *dev)
@@ -166,13 +168,10 @@ static inline void netif_start_queue(struct net_device *dev)
 	dev->start = 1;
 }
 
-#define ace_mark_net_bh(foo)		mark_bh(foo)
 #define netif_queue_stopped(dev)	dev->tbusy
 #define netif_running(dev)		dev->start
 #define ace_if_down(dev)		{do{dev->start = 0;}while (0);}
 #else
-#define NET_BH			0
-#define ace_mark_net_bh(foo)	{do{} while(0);}
 #define ace_if_down(dev)	{do{} while(0);}
 #endif
 
@@ -192,6 +191,10 @@ static inline void netif_start_queue(struct net_device *dev)
 #define MAX_DATA_LEN	2*1024
 
 #include "acenic_firmware.h"
+
+#ifndef tigon2FwReleaseLocal
+#define tigon2FwReleaseLocal 0
+#endif
 
 /*
  * This driver currently supports Tigon I and Tigon II based cards
@@ -375,18 +378,27 @@ static inline void netif_start_queue(struct net_device *dev)
  * Jumbo frames are enabled, the user wants optimal tuning for that case.
  */
 #define DEF_TX_COAL		400 /* 996 */
-#define DEF_TX_MAX_DESC		40
+#define DEF_TX_MAX_DESC		60  /* was 40 */
 #define DEF_RX_COAL		120 /* 1000 */
 #define DEF_RX_MAX_DESC		25
 #define DEF_TX_RATIO		21 /* 24 */
 
-#define DEF_JUMBO_TX_COAL	20
+#define DEF_JUMBO_TX_COAL	400  /* was 20 */
 #define DEF_JUMBO_TX_MAX_DESC	60
-#define DEF_JUMBO_RX_COAL	30
+#define DEF_JUMBO_RX_COAL	90  /* was 30 */
 #define DEF_JUMBO_RX_MAX_DESC	6
 #define DEF_JUMBO_TX_RATIO	21
 
-#define TX_COAL_INTS_ONLY	0	/* seems not worth it */
+#if tigon2FwReleaseLocal < 20001118
+/* Standard firmware and early modifications duplicate
+ * IRQ load without this flag. Note that with this flag
+ * tx_coal should be less than time to xmit full tx ring.
+ * 400usec is not so bad for tx ring size of 128.
+ */
+#define TX_COAL_INTS_ONLY	1	/* seems not worth it */
+#else
+#define TX_COAL_INTS_ONLY	0
+#endif
 #define DEF_TRACE		0
 #define DEF_STAT		(2 * TICKS_PER_SEC)
 
@@ -397,7 +409,7 @@ static int rx_coal_tick[ACE_MAX_MOD_PARMS];
 static int max_tx_desc[ACE_MAX_MOD_PARMS];
 static int max_rx_desc[ACE_MAX_MOD_PARMS];
 static int tx_ratio[ACE_MAX_MOD_PARMS];
-static int dis_pci_mem_inval[ACE_MAX_MOD_PARMS] = {1, 1, 1, 1, 1, 1, 1, 1};
+static int dis_pci_mem_inval[ACE_MAX_MOD_PARMS];
 
 static char version[] __initdata = 
   "acenic.c: v0.47 09/18/2000  Jes Sorensen, linux-acenic@SunSITE.auc.dk\n"
@@ -470,9 +482,18 @@ int __init acenic_probe (struct net_device *dev)
 		ap = dev->priv;
 		ap->pdev = pdev;
 
+#if USE_ACTIVE_XMIT
+		ap->tx_lock = SPIN_LOCK_UNLOCKED;
+#endif
 		dev->irq = pdev->irq;
 		dev->open = &ace_open;
 		dev->hard_start_xmit = &ace_start_xmit;
+		dev->features |= NETIF_F_SG | NETIF_F_IP_CSUM | NETIF_F_HIGHDMA;
+		if (1) {
+			static void ace_watchdog(struct net_device *dev);
+			dev->tx_timeout = &ace_watchdog;
+			dev->watchdog_timeo = 5*HZ;
+		}
 		dev->stop = &ace_close;
 		dev->get_stats = &ace_get_stats;
 		dev->set_multicast_list = &ace_set_multicast_list;
@@ -663,15 +684,17 @@ void __exit ace_module_cleanup(void)
 			struct sk_buff *skb = ap->skb->rx_std_skbuff[i].skb;
 
 			if (skb) {
+#ifndef DUMMY_PCI_UNMAP
 				dma_addr_t mapping;
 
 				mapping = ap->skb->rx_std_skbuff[i].mapping;
-
-				ap->rx_std_ring[i].size = 0;
-				ap->skb->rx_std_skbuff[i].skb = NULL;
 				pci_unmap_single(ap->pdev, mapping,
 						 ACE_STD_BUFSIZE - (2 + 16),
 						 PCI_DMA_FROMDEVICE);
+#endif
+
+				ap->rx_std_ring[i].size = 0;
+				ap->skb->rx_std_skbuff[i].skb = NULL;
 				dev_kfree_skb(skb);
 			}
 		}
@@ -680,14 +703,16 @@ void __exit ace_module_cleanup(void)
 				struct sk_buff *skb = ap->skb->rx_mini_skbuff[i].skb;
 
 				if (skb) {
+#ifndef DUMMY_PCI_UNMAP
 					dma_addr_t mapping;
 
 					mapping = ap->skb->rx_mini_skbuff[i].mapping;
-					ap->rx_mini_ring[i].size = 0;
-					ap->skb->rx_mini_skbuff[i].skb = NULL;
 					pci_unmap_single(ap->pdev, mapping,
 							 ACE_MINI_BUFSIZE - (2 + 16),
 							 PCI_DMA_FROMDEVICE);
+#endif
+					ap->rx_mini_ring[i].size = 0;
+					ap->skb->rx_mini_skbuff[i].skb = NULL;
 					dev_kfree_skb(skb);
 				}
 			}
@@ -695,15 +720,17 @@ void __exit ace_module_cleanup(void)
 		for (i = 0; i < RX_JUMBO_RING_ENTRIES; i++) {
 			struct sk_buff *skb = ap->skb->rx_jumbo_skbuff[i].skb;
 			if (skb) {
+#ifndef DUMMY_PCI_UNMAP
 				dma_addr_t mapping;
 
 				mapping = ap->skb->rx_jumbo_skbuff[i].mapping;
-
-				ap->rx_jumbo_ring[i].size = 0;
-				ap->skb->rx_jumbo_skbuff[i].skb = NULL;
 				pci_unmap_single(ap->pdev, mapping,
 						 ACE_JUMBO_BUFSIZE - (2 + 16),
 						 PCI_DMA_FROMDEVICE);
+#endif
+
+				ap->rx_jumbo_ring[i].size = 0;
+				ap->skb->rx_jumbo_skbuff[i].skb = NULL;
 				dev_kfree_skb(skb);
 			}
 		}
@@ -742,12 +769,11 @@ void cleanup_module(void)
 {
 	ace_module_cleanup();
 }
-#else
-module_init(ace_module_init);
-module_exit(ace_module_cleanup);
 #endif
 #endif
 
+module_init(ace_module_init);
+module_exit(ace_module_cleanup);
 
 static void ace_free_descriptors(struct net_device *dev)
 {
@@ -949,9 +975,9 @@ static int __init ace_init(struct net_device *dev)
 		break;
 #endif
 	case 6:
-		printk(KERN_INFO"  Tigon II (Rev. %i), Firmware: %i.%i.%i, ",
+		printk(KERN_INFO"  Tigon II (Rev. %i), Firmware: %i.%i.%i (ss%i), ",
 		       tig_ver, tigon2FwReleaseMajor, tigon2FwReleaseMinor,
-		       tigon2FwReleaseFix);
+		       tigon2FwReleaseFix, tigon2FwReleaseLocal);
 		writel(readl(&regs->CpuBCtrl) | CPU_HALT, &regs->CpuBCtrl);
 		/*
 		 * The SRAM bank size does _not_ indicate the amount
@@ -1067,10 +1093,21 @@ static int __init ace_init(struct net_device *dev)
 				printk(KERN_INFO "  Disabling PCI memory "
 				       "write and invalidate\n");
 			}
+#ifdef __alpha__
+			/* This maximizes throughput on my alpha. */
+			tmp |= DMA_WRITE_MAX_128;
+#endif
 		} else if (ap->pci_command & PCI_COMMAND_INVALIDATE) {
 			printk(KERN_INFO "  PCI memory write & invalidate "
 			       "enabled by BIOS, enabling counter measures\n");
 			
+#ifdef __alpha__
+			/* All the docs sy MUST NOT. Well, I did.
+			 * Nothing terrible happens, if we load wrong size.
+			 * Bit w&i still works better!
+			 */
+			tmp |= DMA_WRITE_MAX_128;
+#else
 			switch(SMP_CACHE_BYTES) {
 			case 16:
 				tmp |= DMA_WRITE_MAX_16;
@@ -1084,11 +1121,12 @@ static int __init ace_init(struct net_device *dev)
 			default:
 				printk(KERN_INFO "  Cache line size %i not "
 				       "supported, PCI write and invalidate "
-				       "disabled\n", L1_CACHE_BYTES);
+				       "disabled\n", SMP_CACHE_BYTES);
 				ap->pci_command &= ~PCI_COMMAND_INVALIDATE;
 				pci_write_config_word(ap->pdev, PCI_COMMAND,
 						      ap->pci_command);
 			}
+#endif
 		}
 	}
 
@@ -1108,9 +1146,12 @@ static int __init ace_init(struct net_device *dev)
 	tmp |= DMA_READ_MAX_64;
 	tmp |= DMA_WRITE_MAX_64;
 #endif
+#ifdef __alpha__
+	tmp |= DMA_READ_MAX_128;
+#endif
 	writel(tmp, &regs->PciState);
 
-#if 0
+#if 1
 	/*
 	 * I have received reports from people having problems when this
 	 * bit is enabled.
@@ -1203,7 +1244,7 @@ static int __init ace_init(struct net_device *dev)
 
 	set_aceaddr(&info->rx_std_ctrl.rngptr, ap->rx_ring_base_dma);
 	info->rx_std_ctrl.max_len = ACE_STD_MTU + ETH_HLEN + 4;
-	info->rx_std_ctrl.flags = RCB_FLG_TCP_UDP_SUM;
+	info->rx_std_ctrl.flags = RCB_FLG_TCP_UDP_SUM|RCB_FLG_NO_PSEUDO_HDR;
 
 	memset(ap->rx_std_ring, 0,
 	       RX_STD_RING_ENTRIES * sizeof(struct rx_desc));
@@ -1218,7 +1259,7 @@ static int __init ace_init(struct net_device *dev)
 		    (ap->rx_ring_base_dma +
 		     (sizeof(struct rx_desc) * RX_STD_RING_ENTRIES)));
 	info->rx_jumbo_ctrl.max_len = 0;
-	info->rx_jumbo_ctrl.flags = RCB_FLG_TCP_UDP_SUM;
+	info->rx_jumbo_ctrl.flags = RCB_FLG_TCP_UDP_SUM|RCB_FLG_NO_PSEUDO_HDR;
 
 	memset(ap->rx_jumbo_ring, 0,
 	       RX_JUMBO_RING_ENTRIES * sizeof(struct rx_desc));
@@ -1239,7 +1280,7 @@ static int __init ace_init(struct net_device *dev)
 			      (RX_STD_RING_ENTRIES +
 			       RX_JUMBO_RING_ENTRIES))));
 		info->rx_mini_ctrl.max_len = ACE_MINI_SIZE;
-		info->rx_mini_ctrl.flags = RCB_FLG_TCP_UDP_SUM;
+		info->rx_mini_ctrl.flags = RCB_FLG_TCP_UDP_SUM|RCB_FLG_NO_PSEUDO_HDR;
 
 		for (i = 0; i < RX_MINI_RING_ENTRIES; i++)
 			ap->rx_mini_ring[i].flags =
@@ -1269,6 +1310,14 @@ static int __init ace_init(struct net_device *dev)
 	*(ap->rx_ret_prd) = 0;
 
 	writel(TX_RING_BASE, &regs->WinBase);
+#ifdef USE_HOST_TX_RING
+	ap->tx_ring = pci_alloc_consistent(ap->pdev, TX_RING_ENTRIES * sizeof(struct tx_desc),
+					   &ap->tx_ring_base_dma);
+	memset(ap->tx_ring, 0, TX_RING_ENTRIES * sizeof(struct tx_desc));
+	set_aceaddr(&info->tx_ctrl.rngptr, ap->tx_ring_base_dma);
+	info->tx_ctrl.max_len = TX_RING_ENTRIES;
+	info->tx_ctrl.flags = RCB_FLG_TCP_UDP_SUM|RCB_FLG_NO_PSEUDO_HDR|RCB_FLG_HOST_RING;
+#else
 	ap->tx_ring = (struct tx_desc *)regs->Window;
 	for (i = 0; i < (TX_RING_ENTRIES * sizeof(struct tx_desc) / 4); i++) {
 		writel(0, (unsigned long)ap->tx_ring + i * 4);
@@ -1276,10 +1325,10 @@ static int __init ace_init(struct net_device *dev)
 
 	set_aceaddr(&info->tx_ctrl.rngptr, TX_RING_BASE);
 	info->tx_ctrl.max_len = TX_RING_ENTRIES;
+	info->tx_ctrl.flags = RCB_FLG_TCP_UDP_SUM|RCB_FLG_NO_PSEUDO_HDR;
+#endif
 #if TX_COAL_INTS_ONLY
-	info->tx_ctrl.flags = RCB_FLG_COAL_INT_ONLY;
-#else
-	info->tx_ctrl.flags = 0;
+	info->tx_ctrl.flags |= RCB_FLG_COAL_INT_ONLY;
 #endif
 
 	set_aceaddr(&info->tx_csm_ptr, ap->tx_csm_dma);
@@ -1287,8 +1336,8 @@ static int __init ace_init(struct net_device *dev)
 	/*
 	 * Potential item for tuning parameter
 	 */
-	writel(DMA_THRESH_8W, &regs->DmaReadCfg);
-	writel(DMA_THRESH_8W, &regs->DmaWriteCfg);
+	writel(DMA_THRESH_16W, &regs->DmaReadCfg);
+	writel(DMA_THRESH_16W, &regs->DmaWriteCfg);
 
 	writel(0, &regs->MaskInt);
 	writel(1, &regs->IfIdx);
@@ -1319,7 +1368,7 @@ static int __init ace_init(struct net_device *dev)
 		if (trace[board_idx])
 			writel(trace[board_idx], &regs->TuneTrace);
 
-		if ((tx_ratio[board_idx] >= 0) && (tx_ratio[board_idx] < 64))
+		if ((tx_ratio[board_idx] > 0) && (tx_ratio[board_idx] < 64))
 			writel(tx_ratio[board_idx], &regs->TxBufRat);
 	}
 
@@ -1377,8 +1426,10 @@ static int __init ace_init(struct net_device *dev)
 	if (ap->version >= 2)
 		writel(tmp, &regs->TuneFastLink);
 
+#ifndef CONFIG_ACENIC_OMIT_TIGON_I
 	if (ACE_IS_TIGON_I(ap))
 		writel(tigonFwStartAddr, &regs->Pc);
+#endif
 	if (ap->version == 2)
 		writel(tigon2FwStartAddr, &regs->Pc);
 
@@ -1390,7 +1441,6 @@ static int __init ace_init(struct net_device *dev)
 	 * tx ints before we are up and running, which may cause a null
 	 * pointer access in the int handler.
 	 */
-	ap->tx_full = 0;
 	ap->cur_rx = 0;
 	ap->tx_prd = *(ap->tx_csm) = ap->tx_ret_csm = 0;
 
@@ -1499,13 +1549,8 @@ static void ace_set_rxtx_parms(struct net_device *dev, int jumbo)
 	}
 }
 
-
-/*
- * Monitor the card to detect hangs.
- */
-static void ace_timer(unsigned long data)
+static void ace_watchdog(struct net_device *dev)
 {
-	struct net_device *dev = (struct net_device *)data;
 	struct ace_private *ap = dev->priv;
 	struct ace_regs *regs = ap->regs;
 
@@ -1517,12 +1562,12 @@ static void ace_timer(unsigned long data)
 	if (*ap->tx_csm != ap->tx_ret_csm) {
 		printk(KERN_WARNING "%s: Transmitter is stuck, %08x\n",
 		       dev->name, (unsigned int)readl(&regs->HostCtrl));
+		/* This can happen due to ieee flow control. */
+	} else {
+		printk(KERN_DEBUG "%s: BUG... transmitter died. Kicking it.\n", dev->name);
+		netif_wake_queue(dev);
 	}
-
-	ap->timer.expires = jiffies + (5/2*HZ);
-	add_timer(&ap->timer);
 }
-
 
 static void ace_bh(struct net_device *dev)
 {
@@ -1608,7 +1653,9 @@ static void ace_load_std_rx_ring(struct ace_private *ap, int nr_bufs)
 					 ACE_STD_BUFSIZE - (2 + 16),
 					 PCI_DMA_FROMDEVICE);
 		ap->skb->rx_std_skbuff[idx].skb = skb;
+#ifndef DUMMY_PCI_UNMAP
 		ap->skb->rx_std_skbuff[idx].mapping = mapping;
+#endif
 
 		rd = &ap->rx_std_ring[idx];
 		set_aceaddr(&rd->addr, mapping);
@@ -1670,7 +1717,9 @@ static void ace_load_mini_rx_ring(struct ace_private *ap, int nr_bufs)
 					 ACE_MINI_BUFSIZE - (2 + 16),
 					 PCI_DMA_FROMDEVICE);
 		ap->skb->rx_mini_skbuff[idx].skb = skb;
+#ifndef DUMMY_PCI_UNMAP
 		ap->skb->rx_mini_skbuff[idx].mapping = mapping;
+#endif
 
 		rd = &ap->rx_mini_ring[idx];
 		set_aceaddr(&rd->addr, mapping);
@@ -1729,7 +1778,9 @@ static void ace_load_jumbo_rx_ring(struct ace_private *ap, int nr_bufs)
 					 ACE_JUMBO_BUFSIZE - (2 + 16),
 					 PCI_DMA_FROMDEVICE);
 		ap->skb->rx_jumbo_skbuff[idx].skb = skb;
+#ifndef DUMMY_PCI_UNMAP
 		ap->skb->rx_jumbo_skbuff[idx].mapping = mapping;
+#endif
 
 		rd = &ap->rx_jumbo_ring[idx];
 		set_aceaddr(&rd->addr, mapping);
@@ -1759,6 +1810,7 @@ static void ace_load_jumbo_rx_ring(struct ace_private *ap, int nr_bufs)
 	clear_bit(0, &ap->jumbo_refill_busy);
 	return;
  error_out:
+	if (net_ratelimit())
 	printk(KERN_INFO "Out of memory when allocating "
 	       "jumbo receive buffers\n");
 	goto out;
@@ -1791,9 +1843,15 @@ static u32 ace_handle_event(struct net_device *dev, u32 evtcsm, u32 evtprd)
 			u16 code = ap->evt_ring[evtcsm].code;
 			switch (code) {
 			case E_C_LINK_UP:
-				printk(KERN_WARNING "%s: Optical link UP\n",
-				       dev->name);
+			{
+				u32 state = readl(&ap->regs->GigLnkState);
+				printk(KERN_WARNING "%s: Optical link UP (FD%c; FC: TX%c, RX%c)\n",
+				       dev->name,
+				       state&LNK_FULL_DUPLEX ? '+' : '-',
+				       state&LNK_TX_FLOW_CTL_Y ? '+' : '-',
+				       state&LNK_RX_FLOW_CTL_Y ? '+' : '-');
 				break;
+			}
 			case E_C_LINK_DOWN:
 				printk(KERN_WARNING "%s: Optical link DOWN\n",
 				       dev->name);
@@ -1834,15 +1892,13 @@ static u32 ace_handle_event(struct net_device *dev, u32 evtcsm, u32 evtprd)
 				if (ap->skb->rx_jumbo_skbuff[i].skb) {
 					ap->rx_jumbo_ring[i].size = 0;
 					set_aceaddr(&ap->rx_jumbo_ring[i].addr, 0);
-					dev_kfree_skb(ap->skb->rx_jumbo_skbuff[i].skb);
+					dev_kfree_skb_irq(ap->skb->rx_jumbo_skbuff[i].skb);
 					ap->skb->rx_jumbo_skbuff[i].skb = NULL;
 				}
 			}
 			ap->jumbo = 0;
 			printk(KERN_INFO "%s: Jumbo ring flushed\n",
 			       dev->name);
-			if (!ap->tx_full)
-				netif_wake_queue(dev);
 			clear_bit(0, &ap->jumbo_refill_busy);
 			break;
 		}
@@ -1870,12 +1926,13 @@ static void ace_rx_int(struct net_device *dev, u32 rxretprd, u32 rxretcsm)
 		struct sk_buff *skb;
 		struct rx_desc *rxdesc, *retdesc;
 		u32 skbidx;
-		int desc_type, mapsize;
+		int bd_flags, desc_type, mapsize;
 		u16 csum;
 
 		retdesc = &ap->rx_return_ring[idx];
 		skbidx = retdesc->idx;
-		desc_type = retdesc->flags & (BD_FLG_JUMBO | BD_FLG_MINI);
+		bd_flags = retdesc->flags;
+		desc_type = bd_flags & (BD_FLG_JUMBO | BD_FLG_MINI);
 
 		switch(desc_type) {
 			/*
@@ -1912,8 +1969,10 @@ static void ace_rx_int(struct net_device *dev, u32 rxretprd, u32 rxretcsm)
 
 		skb = rip->skb;
 		rip->skb = NULL;
+#ifndef DUMMY_PCI_UNMAP
 		pci_unmap_single(ap->pdev, rip->mapping, mapsize,
 				 PCI_DMA_FROMDEVICE);
+#endif
 		skb_put(skb, retdesc->size);
 #if 0
 		/* unncessary */
@@ -1928,16 +1987,35 @@ static void ace_rx_int(struct net_device *dev, u32 rxretprd, u32 rxretcsm)
 		skb->dev = dev;
 		skb->protocol = eth_type_trans(skb, dev);
 
+#if 1
+		/* So, instead of forcing poor tigon mips cpu to calculate
+		 * pseudo hdr checksum, we do this ourselves.
+		 */
+		if (bd_flags & BD_FLG_TCP_UDP_SUM) {
+			skb->csum = htons(csum);
+			skb->ip_summed = CHECKSUM_HW;
+		} else {
+			skb->ip_summed = CHECKSUM_NONE;
+		}
+#else
 		/*
 		 * If the checksum is correct and this is not a
 		 * fragment, tell the stack that the data is correct.
 		 */
-		if(!(csum ^ 0xffff) &&
-		   (!(((struct iphdr *)skb->data)->frag_off &
-		      __constant_htons(IP_MF|IP_OFFSET))))
-			skb->ip_summed = CHECKSUM_UNNECESSARY;
-		else
+		if (bd_flags & BD_FLG_TCP_UDP_SUM) {
+			if (!(((struct iphdr *)skb->data)->frag_off &
+			      __constant_htons(IP_MF|IP_OFFSET))) {
+				if(!(csum ^ 0xffff))
+					skb->ip_summed = CHECKSUM_UNNECESSARY;
+				else
+					skb->ip_summed = CHECKSUM_NONE;
+			} else {
+				/* What a pity... */
+				skb->ip_summed = CHECKSUM_NONE;
+			}
+		} else
 			skb->ip_summed = CHECKSUM_NONE;
+#endif
 
 		netif_rx(skb);		/* send it up */
 
@@ -1969,6 +2047,72 @@ static void ace_rx_int(struct net_device *dev, u32 rxretprd, u32 rxretcsm)
 }
 
 
+static inline void ace_tx_int(struct net_device *dev,
+			      u32 txcsm, u32 idx)
+{
+	struct ace_private *ap = dev->priv;
+
+	do {
+		struct sk_buff *skb;
+#ifndef DUMMY_PCI_UNMAP
+		dma_addr_t mapping;
+#endif
+		struct tx_ring_info *info;
+
+		info = ap->skb->tx_skbuff + idx;
+		skb = info->skb;
+#ifndef DUMMY_PCI_UNMAP
+		mapping = info->mapping;
+
+		if (mapping) {
+			pci_unmap_single(ap->pdev, mapping, info->maplen,
+					 PCI_DMA_TODEVICE);
+			info->mapping = 0;
+		}
+#endif
+		if (skb) {
+			ap->stats.tx_packets++;
+			ap->stats.tx_bytes += skb->len;
+			dev_kfree_skb_irq(skb);
+			info->skb = NULL;
+		}
+
+		idx = (idx + 1) % TX_RING_ENTRIES;
+	} while (idx != txcsm);
+
+	if (netif_queue_stopped(dev))
+		netif_wake_queue(dev);
+
+	wmb();
+	ap->tx_ret_csm = txcsm;
+
+	/* So... tx_ret_csm is advanced _after_ check for device wakeup.
+	 *
+	 * We could try to make it before. In this case we would get
+	 * the following race condition: hard_start_xmit on other cpu
+	 * enters after we advanced tx_ret_csm and fills space,
+	 * which we have just freed, so that we make illegal device wakeup.
+	 * There is no good way to workaround this (TX_DEBUG at entry
+	 * to ace_start_xmit detects this condition and prevents
+	 * ring corruption, but it is not a good workaround.)
+	 *
+	 * When tx_ret_csm is advanced after, we wake up device _only_
+	 * if we really have some space in ring. Superb!
+	 * BUT! We get another subtle race condition. hard_start_xmit
+	 * may think that ring is full between wakeup and advancing
+	 * tx_ret_csm and will stop device instantly! It is not so bad.
+	 * We are guaranteed that there is something in ring, so that
+	 * the next irq will resume transmission. To speedup this we
+	 * mark descriptor, which closes ring with BD_FLG_COAL_NOW
+	 * (see ace_start_xmit).
+	 *
+	 * Well, this dilemma exists in all lock-free devices.
+	 * We, following scheme used in drivers by Donald Becker,
+	 * select the least dangerous.
+	 *							--ANK
+	 */
+}
+
 static void ace_interrupt(int irq, void *dev_id, struct pt_regs *ptregs)
 {
 	struct ace_private *ap;
@@ -1989,10 +2133,14 @@ static void ace_interrupt(int irq, void *dev_id, struct pt_regs *ptregs)
 	if (!(readl(&regs->HostCtrl) & IN_INT))
 		return;
 
-	/*
-	 * Tell the card not to generate interrupts while we are in here.
+	/* ACK intr now. Otherwise we will lose updates to rx_ret_prd,
+	 * which happened _after_ rxretprd = *ap->rx_ret_prd; but before
+	 * writel(0, &regs->Mb0Lo).
+	 *
+	 * "IRQ avoidance" recommended in docs applies to IRQs served
+	 * threads and it is wrong even for that case.
 	 */
-	writel(1, &regs->Mb0Lo);
+	writel(0, &regs->Mb0Lo);
 
 	/*
 	 * There is no conflict between transmit handling in
@@ -2011,75 +2159,26 @@ static void ace_interrupt(int irq, void *dev_id, struct pt_regs *ptregs)
 	idx = ap->tx_ret_csm;
 
 	if (txcsm != idx) {
-		do {
-			struct sk_buff *skb;
-
-			skb = ap->skb->tx_skbuff[idx].skb;
-			/*
-			 * Race condition between the code cleaning
-			 * the tx queue in the interrupt handler and the
-			 * interface close,
-			 *
-			 * This is a kludge that really should be fixed 
-			 * by preventing the driver from generating a tx
-			 * interrupt when the packet has already been
-			 * removed from the tx queue.
-			 *
-			 * Nailed by Don Dugger and Chip Salzenberg of
-			 * VA Linux.
-			 */
-			if (skb) {
-				dma_addr_t mapping;
-
-				mapping = ap->skb->tx_skbuff[idx].mapping;
-
-				ap->stats.tx_packets++;
-				ap->stats.tx_bytes += skb->len;
-				pci_unmap_single(ap->pdev, mapping, skb->len,
-						 PCI_DMA_TODEVICE);
-				dev_kfree_skb_irq(skb);
-
-				ap->skb->tx_skbuff[idx].skb = NULL;
-			}
-
-			/*
-			 * Question here is whether one should not skip
-			 * these writes - I have never seen any errors
-			 * caused by the NIC actually trying to access
-			 * these incorrectly.
-			 */
-#if (BITS_PER_LONG == 64)
-			writel(0, &ap->tx_ring[idx].addr.addrhi);
+#if USE_ACTIVE_XMIT
+		spin_lock(&ap->tx_lock);
+		txcsm = *ap->tx_csm;
+		idx = ap->tx_ret_csm;
+		if (txcsm != idx) {
 #endif
-			writel(0, &ap->tx_ring[idx].addr.addrlo);
-			writel(0, &ap->tx_ring[idx].flagsize);
-
-			idx = (idx + 1) % TX_RING_ENTRIES;
-		} while (idx != txcsm);
-
-		/*
-		 * Once we actually get to this point the tx ring has
-		 * already been trimmed thus it cannot be full!
-		 * Ie. skip the comparison of the tx producer vs. the
-		 * consumer.
+#if MAX_SKB_FRAGS
+		/* If each skb takes only one descriptor this check degenerates
+		 * to identity, because new space has just been opened.
+		 * But if skbs are fragmented we must check that this index
+		 * update releases enough of space, otherwise we just
+		 * wait for device to make more work.
 		 */
-		if (netif_queue_stopped(dev) && xchg(&ap->tx_full, 0)) {
-			/*
-			 * This does not need to be atomic (and expensive),
-			 * I've seen cases where it would fail otherwise ;-(
-			 */
-			netif_wake_queue(dev);
-			ace_mark_net_bh(NET_BH);
-
-			/*
-			 * TX ring is no longer full, aka the
-			 * transmitter is working fine - kill timer.
-			 */
-			del_timer(&ap->timer);
-		}
-
-		ap->tx_ret_csm = txcsm;
-		wmb();
+		if (!tx_ring_full(txcsm, ap->tx_prd))
+#endif
+			ace_tx_int(dev, txcsm, idx);
+#if USE_ACTIVE_XMIT
+	        }
+		spin_unlock(&ap->tx_lock);
+#endif
 	}
 
 	evtcsm = readl(&regs->EvtCsm);
@@ -2144,17 +2243,10 @@ static void ace_interrupt(int irq, void *dev_id, struct pt_regs *ptregs)
 		}
 		if (run_bh && !ap->bh_pending) {
 			ap->bh_pending = 1;
-			queue_task(&ap->immediate, &tq_immediate);
-			mark_bh(IMMEDIATE_BH);
+			tasklet_schedule(&ap->immediate);
 		}
 	}
-
-	/*
-	 * Allow the card to generate interrupts again
-	 */
-	writel(0, &regs->Mb0Lo);
 }
-
 
 static int ace_open(struct net_device *dev)
 {
@@ -2213,21 +2305,7 @@ static int ace_open(struct net_device *dev)
 
 	MOD_INC_USE_COUNT;
 
-	/*
-	 * Setup the timer
-	 */
-	init_timer(&ap->timer);
-	ap->timer.data = (unsigned long)dev;
-	ap->timer.function = ace_timer;
-
-	/*
-	 * Setup the bottom half rx ring refill handler
-	 */
-	INIT_LIST_HEAD(&ap->immediate.list);
-	ap->immediate.sync = 0;
-	ap->immediate.routine = (void *)(void *)ace_bh;
-	ap->immediate.data = dev;
-
+	tasklet_init(&ap->immediate, (void *)ace_bh, (unsigned long)dev);
 	return 0;
 }
 
@@ -2245,8 +2323,6 @@ static int ace_close(struct net_device *dev)
 
 	ap = dev->priv;
 	regs = ap->regs;
-
-	del_timer(&ap->timer);
 
 	if (ap->promisc) {
 		cmd.evt = C_SET_PROMISC_MODE;
@@ -2270,18 +2346,32 @@ static int ace_close(struct net_device *dev)
 
 	for (i = 0; i < TX_RING_ENTRIES; i++) {
 		struct sk_buff *skb;
+#ifndef DUMMY_PCI_UNMAP
 		dma_addr_t mapping;
+#endif
+		struct tx_ring_info *info;
 
-		skb = ap->skb->tx_skbuff[i].skb;
-		mapping = ap->skb->tx_skbuff[i].mapping;
-		if (skb) {
+		info = ap->skb->tx_skbuff + i;
+		skb = info->skb;
+#ifndef DUMMY_PCI_UNMAP
+		mapping = info->mapping;
+
+		if (mapping) {
+#ifdef USE_HOST_TX_RING
+			memset(ap->tx_ring+i, 0, sizeof(struct tx_desc));
+#else
 			writel(0, &ap->tx_ring[i].addr.addrhi);
 			writel(0, &ap->tx_ring[i].addr.addrlo);
 			writel(0, &ap->tx_ring[i].flagsize);
-			pci_unmap_single(ap->pdev, mapping, skb->len,
+#endif
+			pci_unmap_single(ap->pdev, mapping, info->maplen,
 					 PCI_DMA_TODEVICE);
+			info->mapping = 0;
+		}
+#endif
+		if (skb) {
 			dev_kfree_skb(skb);
-			ap->skb->tx_skbuff[i].skb = NULL;
+			info->skb = NULL;
 		}
 	}
 
@@ -2298,90 +2388,224 @@ static int ace_close(struct net_device *dev)
 	return 0;
 }
 
+/* Following below should be (in more clean form!) in arch/ARCH/kernel/pci_*.
+ * For now, let it stay here.
+ */
+
+#if defined(CONFIG_HIGHMEM) && MAX_SKB_FRAGS
+#ifndef DUMMY_PCI_UNMAP
+#error Sorry, cannot DMA from high memory on this architecture.
+#endif
+
+#define BITS_PER_DMAADDR 64
+
+typedef unsigned long long dmaaddr_high_t;
+
+static inline dmaaddr_high_t
+pci_map_single_high(struct pci_dev *hwdev, struct page *page,
+		    int offset, size_t size, int dir)
+{
+	dmaaddr_high_t phys;
+
+	phys = (page-mem_map) *
+		(unsigned long long) PAGE_SIZE +
+			offset;
+
+	return phys;
+}
+
+#else
+
+typedef unsigned long dmaaddr_high_t;
+
+#define BITS_PER_DMAADDR BITS_PER_LONG
+
+static inline dmaaddr_high_t
+pci_map_single_high(struct pci_dev *hwdev, struct page *page,
+		    int offset, size_t size, int dir)
+{
+	return pci_map_single(hwdev, page_address(page)+offset, size, dir);
+}
+
+#endif
+
+static inline dmaaddr_high_t
+ace_map_tx_skb(struct ace_private *ap, struct sk_buff *skb,
+	       struct sk_buff *tail, u32 idx)
+{
+	unsigned long addr;
+	struct tx_ring_info *info;
+
+	addr = pci_map_single(ap->pdev, skb->data, skb->len, PCI_DMA_TODEVICE);
+
+	info = ap->skb->tx_skbuff + idx;
+	info->skb = tail;
+#ifndef DUMMY_PCI_UNMAP
+	info->mapping = addr;
+	info->maplen = skb->len;
+#endif
+	return addr;
+}
+
+static inline void
+ace_load_tx_bd(struct tx_desc *desc, dmaaddr_high_t addr, u32 flagsize)
+{
+#if USE_TX_COAL_NOW
+	flagsize &= ~BD_FLG_COAL_NOW;
+#endif
+
+#ifndef USE_HOST_TX_RING
+	/* Do not reload addrhi, when it is zero. */
+#if (BITS_PER_DMAADDR == 64)
+	writel(addr >> 32, &desc->addr.addrhi);
+#endif
+	writel(addr & 0xffffffff, &desc->addr.addrlo);
+	writel(flagsize, &desc->flagsize);
+#else
+#if (BITS_PER_DMAADDR == 64)
+	desc->addr.addrhi = addr>>32;
+#endif
+	desc->addr.addrlo = addr;
+	desc->flagsize = flagsize;
+#endif
+}
 
 static int ace_start_xmit(struct sk_buff *skb, struct net_device *dev)
 {
 	struct ace_private *ap = dev->priv;
 	struct ace_regs *regs = ap->regs;
-	unsigned long addr;
+	struct tx_desc *desc;
 	u32 idx, flagsize;
-
-	/*
-	 * ARGH, there is just no pretty way to do this
-	 */
-#if (LINUX_VERSION_CODE < 0x02032b)
-	if (test_and_set_bit(0, &dev->tbusy))
-		return 1;
-#else
-	netif_stop_queue(dev);
-#endif
 
 	idx = ap->tx_prd;
 
-	if ((idx + 1) % TX_RING_ENTRIES == ap->tx_ret_csm) {
-		ap->tx_full = 1;
-#if DEBUG
-		printk("%s: trying to transmit while the tx ring is full "
-		       "- this should not happen!\n", dev->name);
-#endif
+#if TX_DEBUG > 0
+	if (tx_ring_full(ap->tx_ret_csm, idx)) {
+		netif_stop_queue(dev);
+		if (net_ratelimit())
+			printk("%s: trying to transmit while the tx ring is full "
+			       "- this MUST not happen!\n", dev->name);
 		return 1;
 	}
-
-	ap->skb->tx_skbuff[idx].skb = skb;
-	ap->skb->tx_skbuff[idx].mapping =
-		pci_map_single(ap->pdev, skb->data, skb->len,
-			       PCI_DMA_TODEVICE);
-	addr = (unsigned long) ap->skb->tx_skbuff[idx].mapping;
-#if (BITS_PER_LONG == 64)
-	writel(addr >> 32, &ap->tx_ring[idx].addr.addrhi);
 #endif
-	writel(addr & 0xffffffff, &ap->tx_ring[idx].addr.addrlo);
-	flagsize = (skb->len << 16) | (BD_FLG_END) ;
-	writel(flagsize, &ap->tx_ring[idx].flagsize);
-	wmb();
-	idx = (idx + 1) % TX_RING_ENTRIES;
 
-	ap->tx_prd = idx;
-	ace_set_txprd(regs, ap, idx);
+#if MAX_SKB_FRAGS
+	if (!skb_shinfo(skb)->nr_frags)
+#endif
+	{
+		unsigned long addr;
 
-	/*
-	 * tx_csm is set by the NIC whereas we set tx_ret_csm which
-	 * is always trying to catch tx_csm
-	 */
-	if ((idx + 2) % TX_RING_ENTRIES == ap->tx_ret_csm) {
-		ap->tx_full = 1;
-		/*
-		 * Queue is full, add timer to detect whether the
-		 * transmitter is stuck. Use mod_timer as we can get
-		 * into the situation where we risk adding several
-		 * timers.
-		 */
-		mod_timer(&ap->timer, jiffies + (3 * HZ));
-
-		/* The following check will fix a race between the interrupt
-		 * handler increasing the tx_ret_csm and testing for tx_full
-		 * and this tx routine's testing the tx_ret_csm and setting
-		 * the tx_full; note that this fix makes assumptions on the
-		 * ordering of writes (sequential consistency will fly; TSO
-		 * processor order would work too) but that's what lock-less
-		 * programming is all about
-		 */
-		if (((idx + 2) % TX_RING_ENTRIES != ap->tx_ret_csm)
-			&& xchg(&ap->tx_full, 0)) {
-			del_timer(&ap->timer);
-			netif_wake_queue(dev);
+		addr = ace_map_tx_skb(ap, skb, skb, idx);
+		flagsize = (skb->len << 16) | (BD_FLG_END);
+		if (skb->ip_summed == CHECKSUM_HW) {
+			flagsize |= BD_FLG_TCP_UDP_SUM;
+			ap->stats.tx_compressed++;
 		}
-	} else {
+		desc = ap->tx_ring + idx;
+		idx = (idx + 1) % TX_RING_ENTRIES;
+
+		/* Look at ace_tx_int for explanations. */
+		if (tx_ring_full(ap->tx_ret_csm, idx))
+			flagsize |= BD_FLG_COAL_NOW;
+
+		ace_load_tx_bd(desc, addr, flagsize);
+	}
+#if MAX_SKB_FRAGS
+	else {
+		unsigned long addr;
+		int i, len = 0;
+
+		addr = ace_map_tx_skb(ap, skb, NULL, idx);
+		flagsize = ((skb->len - skb->data_len) << 16);
+		if (skb->ip_summed == CHECKSUM_HW) {
+			flagsize |= BD_FLG_TCP_UDP_SUM;
+			ap->stats.tx_compressed++;
+		}
+		ap->stats.rx_compressed++;
+
+		ace_load_tx_bd(ap->tx_ring + idx, addr, flagsize);
+
+		idx = (idx + 1) % TX_RING_ENTRIES;
+
+		for (i = 0; i < skb_shinfo(skb)->nr_frags; i++) {
+			skb_frag_t *frag = &skb_shinfo(skb)->frags[i];
+			struct tx_ring_info *info;
+			dmaaddr_high_t phys;
+
+			len += frag->size;
+			info = ap->skb->tx_skbuff + idx;
+			desc = ap->tx_ring + idx;
+			ap->stats.tx_fifo_errors++;
+
+			phys = pci_map_single_high(ap->pdev, frag->page, frag->page_offset, frag->size, PCI_DMA_TODEVICE);
+
+			flagsize = (frag->size << 16);
+			if (skb->ip_summed == CHECKSUM_HW)
+				flagsize |= BD_FLG_TCP_UDP_SUM;
+			idx = (idx + 1) % TX_RING_ENTRIES;
+
+			if (i == skb_shinfo(skb)->nr_frags-1) {
+				flagsize |= BD_FLG_END;
+				if (tx_ring_full(ap->tx_ret_csm, idx))
+					flagsize |= BD_FLG_COAL_NOW;
+
+				/*
+				 * Only the last fragment frees
+				 * the skb!
+				 */
+				info->skb = skb;
+			} else {
+				info->skb = NULL;
+			}
+#ifndef DUMMY_PCI_UNMAP
+			info->mapping = phys;
+			info->maplen = frag->size;
+#endif
+			ace_load_tx_bd(desc, phys, flagsize);
+		}
+	}
+#endif
+
+ 	wmb();
+ 	ap->tx_prd = idx;
+ 	ace_set_txprd(regs, ap, idx);
+
+	if (flagsize&BD_FLG_COAL_NOW) {
+		netif_stop_queue(dev);
+
+#if USE_ACTIVE_XMIT
+		if (*ap->tx_csm != ap->tx_ret_csm) {
+			u32 txcsm;
+
+			ap->stats.tx_aborted_errors++;
+
+			spin_lock_irq(&ap->tx_lock);
+			txcsm = *ap->tx_csm;
+			if (txcsm != ap->tx_ret_csm) {
+#if MAX_SKB_FRAGS
+				if (!tx_ring_full(txcsm, idx))
+#endif
+					ace_tx_int(dev, txcsm, ap->tx_ret_csm);
+			}
+			spin_unlock_irq(&ap->tx_lock);
+		}
+#endif
+
 		/*
-		 * No need for it to be atomic - seems it needs to be
+		 * A TX-descriptor producer (an IRQ) might have gotten
+		 * inbetween, making the ring free again. Since xmit is
+		 * serialized, this is the only situation we have to
+		 * re-test.
 		 */
-		netif_wake_queue(dev);
+		if (!tx_ring_full(ap->tx_ret_csm, idx))
+			netif_wake_queue(dev);
+		else
+			ap->stats.tx_window_errors++;
 	}
 
 	dev->trans_start = jiffies;
 	return 0;
 }
-
 
 static int ace_change_mtu(struct net_device *dev, int new_mtu)
 {
@@ -2404,7 +2628,6 @@ static int ace_change_mtu(struct net_device *dev, int new_mtu)
 			ace_set_rxtx_parms(dev, 1);
 		}
 	} else {
-		netif_stop_queue(dev);
 		while (test_and_set_bit(0, &ap->jumbo_refill_busy));
 		synchronize_irq();
 		ace_set_rxtx_parms(dev, 0);
@@ -2426,15 +2649,46 @@ static int ace_ioctl(struct net_device *dev, struct ifreq *ifr, int cmd)
 {
 	struct ace_private *ap = dev->priv;
 	struct ace_regs *regs = ap->regs;
+#ifdef ETHTOOL
 	struct ethtool_cmd ecmd;
 	u32 link, speed;
+#endif
 
-#ifdef SPIN_DEBUG
-	if (cmd == (SIOCDEVPRIVATE+0x0e)) {
+	if (cmd == (SIOCDEVPRIVATE+0x01)) {
+		int p[5];
+		p[0] = readl(&regs->TuneTxCoalTicks);
+		p[1] = readl(&regs->TuneMaxTxDesc);
+		p[2] = readl(&regs->TuneRxCoalTicks);
+		p[3] = readl(&regs->TuneMaxRxDesc);
+		p[4] = readl(&regs->TxBufRat);
+
+		if (copy_to_user(ifr->ifr_data, &p, sizeof(p)))
+			return -EFAULT;
+		return 0;
+	} else if (cmd == (SIOCDEVPRIVATE+0x02)) {
+		int p[5];
+		if (copy_from_user(&p, ifr->ifr_data, sizeof(p)))
+			return -EFAULT;
+		writel(p[0], &regs->TuneTxCoalTicks);
+		writel(p[1], &regs->TuneMaxTxDesc);
+		writel(p[2], &regs->TuneRxCoalTicks);
+		writel(p[3], &regs->TuneMaxRxDesc);
+		/* This register not used after tigon is booted.
+		 * We still allow to modify it, because it gives free
+		 * variable, which could be used by modified firmware
+		 * for another purposes.
+		 */
+		writel(p[4], &regs->TxBufRat);
+		return 0;
+	} else if (cmd == (SIOCDEVPRIVATE+0x03)) {
+		if (copy_to_user(ifr->ifr_data, &ap->info->s, sizeof(ap->info->s)))
+			return -EFAULT;
+		return 0;
+	} else if (cmd == (SIOCDEVPRIVATE+0x0e)) {
 		printk(KERN_NOTICE "%s: dumping debug info\n", dev->name);
-		printk(KERN_NOTICE "%s: tbusy %li, tx_ret_csm %i, "
-		       "tx_prd %i\n", dev->name, dev->tbusy,
-		       ap->tx_ret_csm, ap->tx_prd);
+		printk(KERN_NOTICE "%s: tbusy %d, tx_csm %i tx_ret_csm %i, "
+		       "tx_prd %i\n", dev->name, netif_queue_stopped(dev),
+		       *ap->tx_csm, ap->tx_ret_csm, ap->tx_prd);
 		printk(KERN_NOTICE "%s: cur_rx %i, std_refill %li, "
 		       "mini_rx %i, mini_refill %li\n", dev->name,
 		       atomic_read(&ap->cur_rx_bufs), ap->std_refill_busy,
@@ -2443,7 +2697,8 @@ static int ace_ioctl(struct net_device *dev, struct ifreq *ifr, int cmd)
 		       dev->name, readl(&regs->CpuCtrl));
 		return 0;
 	}
-#endif
+
+#ifdef ETHTOOL
 	if (cmd != SIOCETHTOOL)
 		return -EOPNOTSUPP;
 	if (copy_from_user(&ecmd, ifr->ifr_data, sizeof(ecmd)))
@@ -2551,6 +2806,7 @@ static int ace_ioctl(struct net_device *dev, struct ifreq *ifr, int cmd)
 		}
 		return 0;
 	}
+#endif
 
 	return -EOPNOTSUPP;
 }
@@ -2739,12 +2995,14 @@ int __init ace_load_firmware(struct net_device *dev)
 	 */
 	ace_clear(regs, 0x2000, 0x80000-0x2000);
 	if (ACE_IS_TIGON_I(ap)) {
+#ifndef CONFIG_ACENIC_OMIT_TIGON_I
 		ace_copy(regs, tigonFwText, tigonFwTextAddr, tigonFwTextLen);
 		ace_copy(regs, tigonFwData, tigonFwDataAddr, tigonFwDataLen);
 		ace_copy(regs, tigonFwRodata, tigonFwRodataAddr,
 			 tigonFwRodataLen);
 		ace_clear(regs, tigonFwBssAddr, tigonFwBssLen);
 		ace_clear(regs, tigonFwSbssAddr, tigonFwSbssLen);
+#endif
 	}else if (ap->version == 2) {
 		ace_clear(regs, tigon2FwBssAddr, tigon2FwBssLen);
 		ace_clear(regs, tigon2FwSbssAddr, tigon2FwSbssLen);

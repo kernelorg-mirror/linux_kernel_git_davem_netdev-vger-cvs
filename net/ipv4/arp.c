@@ -1,6 +1,6 @@
 /* linux/net/inet/arp.c
  *
- * Version:	$Id: arp.c,v 1.91 2000-12-11 22:50:51 davem Exp $
+ * Version:	$Id: arp.c,v 1.92 2000-12-13 18:31:48 davem Exp $
  *
  * Copyright (C) 1994 by Florian  La Roche
  *
@@ -588,6 +588,13 @@ int arp_rcv(struct sk_buff *skb, struct net_device *dev, struct packet_type *pt)
 
 	if ((skb = skb_share_check(skb, GFP_ATOMIC)) == NULL)
 		goto out_of_mem;
+
+	if (skb_is_nonlinear(skb)) {
+		if ((skb = skb_linearize(skb, GFP_ATOMIC)) == NULL)
+			goto out_of_mem;
+		arp = skb->nh.arph;
+		arp_ptr= (unsigned char *)(arp+1);
+	}
 
 	switch (dev_type) {
 	default:	

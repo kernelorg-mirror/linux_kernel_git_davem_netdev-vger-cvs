@@ -5,7 +5,7 @@
  *
  *		Implementation of the Transmission Control Protocol(TCP).
  *
- * Version:	$Id: tcp.c,v 1.181 2000-12-11 22:50:51 davem Exp $
+ * Version:	$Id: tcp.c,v 1.182 2000-12-13 18:31:48 davem Exp $
  *
  * Authors:	Ross Biro, <bir7@leland.Stanford.Edu>
  *		Fred N. van Kempen, <waltje@uWalt.NL.Mugnet.ORG>
@@ -717,15 +717,50 @@ static long wait_for_tcp_memory(struct sock * sk, long timeo)
 	return timeo;
 }
 
+/* Inlined constant "new" should remove redundant code in compile time. */
+
+static inline int
+skb_add_data(struct sk_buff *skb, char *from, int copy, int new)
+{
+	if (skb->ip_summed == CHECKSUM_HW) {
+		if(copy_from_user(skb_put(skb, copy), from, copy))
+			goto fault;
+	} else {
+		int err = 0;
+		unsigned int csum;
+
+		if(!new && (skb->len&1)) {
+			csum =
+			csum_and_copy_from_user(from, skb_put(skb, copy),
+						copy, 0, &err);
+			csum = csum_block_add(skb->csum, csum, 1);
+		} else {
+			csum =
+			csum_and_copy_from_user(from, skb_put(skb, copy),
+						copy, new?0:skb->csum, &err);
+		}
+		if (err)
+			goto fault;
+		skb->csum = csum;
+	}
+	return 0;
+
+fault:
+	__skb_trim(skb, skb->len-copy);
+	return -EFAULT;
+}
+
 /* When all user supplied data has been queued set the PSH bit */
-#define PSH_NEEDED (seglen == 0 && iovlen == 0)
+#define PSH_NEEDED(flags) (seglen == 0 && iovlen == 0 && !(flags&MSG_MORE))
 
 /*
  *	This routine copies from a user buffer into a socket,
- *	and starts the transmit system.
+ *	and starts the transmit system.  It is used only as a
+ *	last resort when the transmitting device does not support
+ *	scatter-gather.
  */
 
-int tcp_sendmsg(struct sock *sk, struct msghdr *msg, int size)
+static int tcp_sendmsg_copy(struct sock *sk, struct msghdr *msg, int size)
 {
 	struct iovec *iov;
 	struct tcp_opt *tp;
@@ -767,10 +802,7 @@ int tcp_sendmsg(struct sock *sk, struct msghdr *msg, int size)
 		iov++;
 
 		while (seglen > 0) {
-			int copy, tmp, queue_it;
-
-			if (err)
-				goto do_fault2;
+			int copy, queue_it;
 
 			/* Stop on errors. */
 			if (sk->err)
@@ -785,46 +817,21 @@ int tcp_sendmsg(struct sock *sk, struct msghdr *msg, int size)
 			 */
 			skb = sk->write_queue.prev;
 			if (tp->send_head &&
-			    (mss_now - skb->len) > 0) {
-				copy = skb->len;
+			    (copy = mss_now - skb->len) > 0) {
 				if (skb_tailroom(skb) > 0) {
-					int last_byte_was_odd = (copy % 4);
-
-					copy = mss_now - copy;
 					if(copy > skb_tailroom(skb))
 						copy = skb_tailroom(skb);
 					if(copy > seglen)
 						copy = seglen;
-					if(last_byte_was_odd) {
-						if(copy_from_user(skb_put(skb, copy),
-								  from, copy))
-							err = -EFAULT;
-						skb->csum = csum_partial(skb->data,
-									 skb->len, 0);
-					} else {
-						skb->csum =
-							csum_and_copy_from_user(
-							from, skb_put(skb, copy),
-							copy, skb->csum, &err);
-					}
-					/*
-					 * FIXME: the *_user functions should
-					 *	  return how much data was
-					 *	  copied before the fault
-					 *	  occurred and then a partial
-					 *	  packet with this data should
-					 *	  be sent.  Unfortunately
-					 *	  csum_and_copy_from_user doesn't
-					 *	  return this information.
-					 *	  ATM it might send partly zeroed
-					 *	  data in this case.
-					 */
+					err = skb_add_data(skb, from, copy, 0);
+					if (err)
+						goto do_fault2;
 					tp->write_seq += copy;
 					TCP_SKB_CB(skb)->end_seq += copy;
 					from += copy;
 					copied += copy;
 					seglen -= copy;
-					if (PSH_NEEDED ||
+					if (PSH_NEEDED(flags) ||
 					    after(tp->write_seq, tp->pushed_seq+(tp->max_window>>1))) {
 						TCP_SKB_CB(skb)->flags |= TCPCB_FLAG_PSH;
 						tp->pushed_seq = tp->write_seq;
@@ -843,9 +850,7 @@ int tcp_sendmsg(struct sock *sk, struct msghdr *msg, int size)
 
 			copy = min(seglen, mss_now);
 
-			/* Determine how large of a buffer to allocate.  */
-			tmp = MAX_TCP_HEADER + 15 + tp->mss_cache;
-			if (copy < mss_now && !(flags & MSG_OOB)) {
+			if (copy < mss_now) {
 				/* What is happening here is that we want to
 				 * tack on later members of the users iovec
 				 * if possible into a single frame.  When we
@@ -859,7 +864,7 @@ int tcp_sendmsg(struct sock *sk, struct msghdr *msg, int size)
 
 			skb = NULL;
 			if (tcp_memory_free(sk))
-				skb = tcp_alloc_skb(sk, tmp, sk->allocation);
+				skb = tcp_alloc_skb(sk, tp->mss_cache, sk->allocation);
 			if (skb == NULL) {
 				/* If we didn't get any memory, we need to sleep. */
 				set_bit(SOCK_ASYNC_NOSPACE, &sk->socket->flags);
@@ -887,7 +892,7 @@ int tcp_sendmsg(struct sock *sk, struct msghdr *msg, int size)
 			seglen -= copy;
 
 			/* Prepare control bits for TCP header creation engine. */
-			if (PSH_NEEDED ||
+			if (PSH_NEEDED(flags) ||
 			    after(tp->write_seq+copy, tp->pushed_seq+(tp->max_window>>1))) {
 				TCP_SKB_CB(skb)->flags = TCPCB_FLAG_ACK|TCPCB_FLAG_PSH;
 				tp->pushed_seq = tp->write_seq + copy;
@@ -901,14 +906,9 @@ int tcp_sendmsg(struct sock *sk, struct msghdr *msg, int size)
 				tp->snd_up = tp->write_seq + copy;
 			}
 
-			/* TCP data bytes are SKB_PUT() on top, later
-			 * TCP+IP+DEV headers are SKB_PUSH()'d beneath.
-			 * Reserve header space and checksum the data.
-			 */
-			skb_reserve(skb, MAX_TCP_HEADER);
-			skb->csum = csum_and_copy_from_user(from,
-					skb_put(skb, copy), copy, 0, &err);
-
+			if (sk->route_caps&NETIF_F_NO_CSUM)
+				skb->ip_summed = CHECKSUM_HW;
+			err = skb_add_data(skb, from, copy, 1);
 			if (err)
 				goto do_fault;
 
@@ -924,7 +924,7 @@ int tcp_sendmsg(struct sock *sk, struct msghdr *msg, int size)
 	}
 	err = copied;
 out:
-	__tcp_push_pending_frames(sk, tp, mss_now, tp->nonagle);
+	__tcp_push_pending_frames(sk, tp, mss_now, (flags&MSG_MORE) ? 2 : tp->nonagle);
 out_unlock:
 	TCP_CHECK_TIMER(sk);
 	release_sock(sk);
@@ -960,6 +960,377 @@ do_fault2:
 }
 
 #undef PSH_NEEDED
+
+ssize_t do_tcp_sendpages(struct sock *sk, struct page **pages, int poffset, size_t psize, int flags)
+{
+	struct tcp_opt *tp = &(sk->tp_pinfo.af_tcp);
+	struct sk_buff *skb = NULL;
+	int mss_now;
+	int err = 0;
+	ssize_t copied;
+	long timeo = sock_sndtimeo(sk, flags&MSG_DONTWAIT);
+
+	/* Wait for a connection to finish. */
+	if ((1 << sk->state) & ~(TCPF_ESTABLISHED | TCPF_CLOSE_WAIT))
+		if((err = wait_for_tcp_connect(sk, 0, &timeo)) != 0)
+			goto out_err;
+
+	clear_bit(SOCK_ASYNC_NOSPACE, &sk->socket->flags);
+
+	mss_now = tcp_current_mss(sk);
+	copied = 0;
+
+	while (psize > 0) {
+		int offset, size, copy;
+		struct page *page;
+
+		/* Stop on errors. */
+		if (sk->err)
+			goto do_sock_err;
+
+		/* Make sure that we are established. */
+		if (sk->shutdown & SEND_SHUTDOWN)
+			goto do_shutdown;
+
+		page = pages[poffset/PAGE_SIZE];
+		offset = poffset % PAGE_SIZE;
+		size = min(psize, PAGE_SIZE-offset);
+
+		/* Now we need to check if we have a half
+		 * built packet we can tack some data onto.
+		 */
+		skb = sk->write_queue.prev;
+		if (tp->send_head &&
+		    (copy = mss_now - skb->len) > 0) {
+			int i = skb_shinfo(skb)->nr_frags;
+			if (i >= MAX_SKB_FRAGS) {
+				TCP_SKB_CB(skb)->flags |= TCPCB_FLAG_PSH;
+				tp->pushed_seq = tp->write_seq;
+				__tcp_push_pending_frames(sk, tp, mss_now, 1);
+			} else {
+				if (copy > size)
+					copy = size;
+
+				get_page(page);
+				skb_shinfo(skb)->frags[i].page = page;
+				skb_shinfo(skb)->frags[i].page_offset = offset;
+				skb_shinfo(skb)->frags[i].size = copy;
+				skb_shinfo(skb)->nr_frags = i+1;
+				skb->len += copy;
+				skb->data_len += copy;
+				skb->ip_summed = CHECKSUM_HW;
+				copied += copy;
+				psize -= copy;
+				poffset += copy;
+				tp->write_seq += copy;
+				TCP_SKB_CB(skb)->end_seq += copy;
+				if ((psize == 0 && !(flags&MSG_MORE)) ||
+				    after(tp->write_seq, tp->pushed_seq+(tp->max_window>>1))) {
+					TCP_SKB_CB(skb)->flags |= TCPCB_FLAG_PSH;
+					tp->pushed_seq = tp->write_seq;
+				}
+				if (flags & MSG_OOB) {
+					TCP_SKB_CB(skb)->sacked |= TCPCB_URG;
+					tp->urg_mode = 1;
+					tp->snd_up = tp->write_seq;
+				}
+				if (skb->len==mss_now || i==MAX_SKB_FRAGS-1) 
+					__tcp_push_pending_frames(sk, tp, mss_now, 1);
+				continue;
+			}
+		}
+
+		copy = min(size, mss_now);
+
+		skb = NULL;
+		if (tcp_memory_free(sk))
+			skb = tcp_alloc_pskb(sk, 0, tp->mss_cache, sk->allocation);
+		if (skb == NULL) {
+			/* If we didn't get any memory, we need to sleep. */
+			set_bit(SOCK_ASYNC_NOSPACE, &sk->socket->flags);
+			set_bit(SOCK_NOSPACE, &sk->socket->flags);
+
+			__tcp_push_pending_frames(sk, tp, mss_now, 1);
+			if (!timeo) {
+				err = -EAGAIN;
+				goto do_interrupted;
+			}
+			if (signal_pending(current)) {
+				err = sock_intr_errno(timeo);
+				goto do_interrupted;
+			}
+			timeo = wait_for_tcp_memory(sk, timeo);
+
+			/* If SACK's were formed or PMTU events happened,
+			 * we must find out about it.
+			 */
+			mss_now = tcp_current_mss(sk);
+			continue;
+		}
+
+		get_page(page);
+		skb_shinfo(skb)->frags[0].page = page;
+		skb_shinfo(skb)->frags[0].page_offset = offset;
+		skb_shinfo(skb)->frags[0].size = copy;
+		skb_shinfo(skb)->nr_frags = 1;
+		skb->len = copy;
+		skb->data_len = copy;
+		skb->ip_summed = CHECKSUM_HW;
+		copied += copy;
+		poffset += copy;
+		psize -= copy;
+
+		/* Prepare control bits for TCP header creation engine. */
+		if ((psize == 0 && !(flags&MSG_MORE)) ||
+		    after(tp->write_seq+copy, tp->pushed_seq+(tp->max_window>>1))) {
+			TCP_SKB_CB(skb)->flags = TCPCB_FLAG_ACK|TCPCB_FLAG_PSH;
+			tp->pushed_seq = tp->write_seq + copy;
+		} else {
+			TCP_SKB_CB(skb)->flags = TCPCB_FLAG_ACK;
+		}
+		if (flags & MSG_OOB) {
+			TCP_SKB_CB(skb)->sacked |= TCPCB_URG;
+			tp->urg_mode = 1;
+			tp->snd_up = tp->write_seq + copy;
+		}
+		TCP_SKB_CB(skb)->sacked = 0;
+		TCP_SKB_CB(skb)->seq = tp->write_seq;
+		TCP_SKB_CB(skb)->end_seq = TCP_SKB_CB(skb)->seq + copy;
+		tcp_send_skb(sk, skb, copy<mss_now, mss_now);
+	}
+	err = copied;
+out:
+	__tcp_push_pending_frames(sk, tp, mss_now, (flags&MSG_MORE) ? 2 : tp->nonagle);
+out_err:
+	return err;
+
+do_sock_err:
+	if(copied)
+		err = copied;
+	else
+		err = sock_error(sk);
+	goto out;
+do_shutdown:
+	if(copied)
+		err = copied;
+	else {
+		if (!(flags&MSG_NOSIGNAL))
+			send_sig(SIGPIPE, current, 0);
+		err = -EPIPE;
+	}
+	goto out;
+do_interrupted:
+	if(copied)
+		err = copied;
+	goto out_err;
+}
+
+ssize_t tcp_sendpages(struct socket *sock, struct page **pages, int offset, size_t size, int flags)
+{
+	ssize_t res;
+	struct sock *sk = sock->sk;
+
+	lock_sock(sk);
+	TCP_CHECK_TIMER(sk);
+	res = do_tcp_sendpages(sk, pages, offset, size, flags);
+	TCP_CHECK_TIMER(sk);
+	release_sock(sk);
+	return res;
+}
+
+#define TCP_PAGE(sk)	(sk->tp_pinfo.af_tcp.sndmsg_page)
+#define TCP_OFF(sk)	(sk->tp_pinfo.af_tcp.sndmsg_off)
+
+#define MAXPGS 8
+
+int tcp_sendmsg(struct sock *sk, struct msghdr *msg, int size)
+{
+	struct page *page_list[MAXPGS], *page;
+	struct iovec *iov;
+	int copied, iovlen, err, first_off, off;
+	int npages, pending, free_last;
+
+	if ((sk->route_caps & NETIF_F_SG) == 0)
+		return tcp_sendmsg_copy(sk, msg, size);
+
+	npages = 0;
+	copied = 0;
+
+	iov = msg->msg_iov;
+	iovlen = msg->msg_iovlen;
+
+	pending = 0;
+	page = NULL;
+	first_off = off = 0;
+	while (--iovlen >= 0) {
+		int seglen = iov->iov_len;
+		unsigned char *from = iov->iov_base;
+
+		iov++;
+
+		while (seglen > 0) {
+			int copy;
+
+			if (page == NULL) {
+				/* We can use the cached page if we are starting
+				 * a new run of pages or the whole page is available.
+				 */
+				lock_sock(sk);
+				if (TCP_PAGE(sk) &&
+				    (!pending || TCP_OFF(sk) == 0)) {
+					page = TCP_PAGE(sk);
+					TCP_PAGE(sk) = NULL;
+					off = TCP_OFF(sk);
+				}
+				release_sock(sk);
+
+				/* We need to grab a new page if the cached page
+				 * was unsuitable or had no space left (after
+				 * alignment).
+				 */
+				if (page == NULL) {
+					page = alloc_pages(sk->allocation, 0);
+					if (page == NULL) {
+						err = -ENOMEM;
+						goto out_err;
+					}
+					off = 0;
+				}
+				/* When starting a new run of pages, init the
+				 * starting page offset.
+				 */
+				if (!pending)
+					first_off = off;
+			}
+
+			/* Determine the size of this stride, and suck the
+			 * data in from userspace.
+			 */
+			copy = seglen;
+			if (copy > (PAGE_SIZE - off))
+				copy = (PAGE_SIZE - off);
+
+			err = -EFAULT;
+			if (copy_from_user(page_address(page) + off,
+					   from, copy))
+				goto out_err;
+
+			from += copy;
+			seglen -= copy;
+			copied += copy;
+			pending += copy;
+			off += copy;
+
+			/* Have we consumsed the entire current page? */
+			if (off >= PAGE_SIZE) {
+				page_list[npages++] = page;
+				page = NULL;
+				off = 0;
+
+				/* If we filled the local page array, flush
+				 * them out to tcp_sendpages.  Let it know if
+				 * we have more user data coming after this
+				 * round.
+				 */
+				if (npages == MAXPGS) {
+					int flags = msg->msg_flags;
+					int i, pgoff;
+
+					if (seglen || iovlen)
+						flags |= MSG_MORE;
+					if (pending != (PAGE_SIZE*npages)-first_off)
+						BUG();
+					pgoff = 0;
+					do {
+						err = tcp_sendpages(sk->socket, &page_list[pgoff],
+								    first_off, pending, flags);
+						if (err < 0) {
+							copied -= pending;
+							goto out_err;
+						}
+						pending -= err;
+						pgoff += (((first_off + err) >> PAGE_SHIFT) -
+							  (first_off >> PAGE_SHIFT));
+						first_off = (first_off + err) % PAGE_SIZE;
+					} while (pending > 0);
+
+					for (i = 0; i < MAXPGS; i++)
+						__free_page(page_list[i]);
+
+					/* Start a new run of pages. */
+					npages = 0;
+					pending = 0;
+				}
+			}
+		}
+	}
+
+	/* If we are in the middle of a run, and in the middle of
+	 * the current page, add that page to the end of the run.
+	 */
+	free_last = 1;
+	if (pending &&
+	    ((pending + first_off) % PAGE_SIZE) != 0) {
+		if (page == NULL)
+			BUG();
+		page_list[npages++] = page;
+		lock_sock(sk);
+		if (TCP_PAGE(sk) == NULL) {
+			TCP_PAGE(sk) = page;
+			TCP_OFF(sk) = off;
+			page = NULL;
+			free_last = 0;
+		}
+		release_sock(sk);
+	}
+
+	/* Submit the final round of pages to the TCP send engine. */
+	if (pending) {
+		int i, pgoff;
+
+		if (!npages)
+			BUG();
+
+		pgoff = 0;
+		do {
+			err = tcp_sendpages(sk->socket, &page_list[pgoff],
+					    first_off, pending,
+					    msg->msg_flags);
+			if (err < 0) {
+				copied -= pending;
+				if (!free_last)
+					npages--;
+				goto out_err;
+			}
+			pending -= err;
+			pgoff += (((first_off + err) >> PAGE_SHIFT) -
+				  (first_off >> PAGE_SHIFT));
+			first_off = (first_off + err) % PAGE_SIZE;
+		} while (pending > 0);
+
+		if (!free_last)
+			npages--;
+		for (i = 0; i < npages; i++)
+			__free_page(page_list[i]);
+	}
+
+	return copied;
+
+out_err:
+	{
+		int i;
+
+		for (i = 0; i < npages; i++)
+			__free_page(page_list[i]);
+		if (page)
+			__free_page(page);
+	}
+	if (copied)
+		return copied;
+	return err;
+}
+
+#undef MAXPGS
 
 /*
  *	Handle reading urgent data. BSD has very simple semantics for
@@ -1365,7 +1736,7 @@ do_prequeue:
 
 		err = 0;
 		if (!(flags&MSG_TRUNC)) {
-			err = memcpy_toiovec(msg->msg_iov, ((unsigned char *)skb->h.th) + skb->h.th->doff*4 + offset, used);
+			err = skb_copy_datagram_iovec(skb, offset, msg->msg_iov, used);
 			if (err) {
 				/* Exception. Bailout! */
 				if (!copied)
