@@ -3,7 +3,7 @@
  *	
  *		Alan Cox, <alan@cymru.net>
  *
- *	Version: $Id: icmp.c,v 1.48 1999-01-02 16:51:41 davem Exp $
+ *	Version: $Id: icmp.c,v 1.49 1999-02-23 08:12:37 davem Exp $
  *
  *	This program is free software; you can redistribute it and/or
  *	modify it under the terms of the GNU General Public License
@@ -401,6 +401,10 @@ static inline int icmpv4_xrlim_allow(struct rtable *rt, int type, int code)
 	/* Don't limit PMTU discovery. */
 	if (type == ICMP_DEST_UNREACH && code == ICMP_FRAG_NEEDED)
 		return 1;
+
+	/* No rate limit on loopback */
+	if (dst->dev && (dst->dev->flags&IFF_LOOPBACK))
+ 		return 1;
 
 	return xrlim_allow(dst, *(icmp_pointers[type].timeout));
 }

@@ -193,7 +193,6 @@ __initfunc(int pluto_detect(Scsi_Host_Template *tpnt))
 		add_timer(&fc_timer);
 		
 		down(&fc_sem);
-		fc_sem.owner = 0;
 		PLND(("Woken up\n"))
 		if (!atomic_read(&fcss))
 			break; /* All fc channels have answered us */

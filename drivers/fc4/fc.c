@@ -638,7 +638,6 @@ int fcp_initialize(fc_channel *fcchain, int count)
 			add_timer(&l->timer);
 
 			down(&l->sem);
-			l->sem.owner = 0;
 			if (!atomic_read(&l->todo)) {
 				FCND(("All channels answered in time\n"))
 				break; /* All fc channels have answered us */
@@ -1085,7 +1084,6 @@ static int fc_do_els(fc_channel *fc, unsigned int alpa, void *data, int len)
 		l.timer.expires = jiffies + 5 * HZ;
 		add_timer(&l.timer);
 		down(&l.sem);
-		l.sem.owner = 0;
 		del_timer(&l.timer);
 		if (l.status != FC_STATUS_TIMED_OUT) break;
 		if (++i == 3) break;
