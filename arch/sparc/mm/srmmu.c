@@ -427,8 +427,8 @@ int trace)                             /* TODO chop this out when stable */
  * at CTPR later.      --P3
  */
 
-#define KVIRT2PHY(a)  ((a)-0xf8000000)
-#define KPHY2VIRT(a)  ((a)+0xf8000000)
+#define KVIRT2PHY(a)  ((a)-KERNBASE)
+#define KPHY2VIRT(a)  ((a)+KERNBASE)
 
 unsigned long
 srmmu_init_alloc_pte(pte_t *root, unsigned long start_mem,
