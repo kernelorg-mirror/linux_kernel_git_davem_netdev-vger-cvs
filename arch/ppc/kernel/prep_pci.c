@@ -196,14 +196,6 @@ static char Nobis_pci_IRQ_routes[] = {
  */
 #define CAROLINA_IRQ_EDGE_MASK_LO   0x00  /* IRQ's 0-7  */
 #define CAROLINA_IRQ_EDGE_MASK_HI   0xA4  /* IRQ's 8-15 [10,13,15] */
-#define PCI_DEVICE_ID_IBM_CORAL		0x000a
-
-#undef  PCI_DEBUG
-
-#ifdef PCI_STATS
-int PCI_conversions[2];
-#endif
-
 
 int
 prep_pcibios_read_config_dword (unsigned char bus,
@@ -212,9 +204,7 @@ prep_pcibios_read_config_dword (unsigned char bus,
 	unsigned long _val;
 	unsigned long *ptr;
 	dev >>= 3;
-#ifdef PCI_DEBUG	
-	printk("PCI Read config dword[%d.%d.%x] = ", bus, dev, offset);
-#endif	
+	
 	if ((bus != 0) || (dev > MAX_DEVNR))
 	{
 		*val = 0xFFFFFFFF;
@@ -222,14 +212,8 @@ prep_pcibios_read_config_dword (unsigned char bus,
 	} else
 	{
 		ptr = (unsigned long *)(0x80800000 | (1<<dev) | offset);
-#ifdef PCI_DEBUG	
-		printk("[%x] ", ptr);
-#endif		
 		_val = le32_to_cpu(*ptr);
 	}
-#ifdef PCI_DEBUG	
-	printk("%x\n", _val);
-#endif	
 	*val = _val;
 	return PCIBIOS_SUCCESSFUL;
 }
@@ -241,9 +225,6 @@ prep_pcibios_read_config_word (unsigned char bus,
 	unsigned short _val;
 	unsigned short *ptr;
 	dev >>= 3;
-#ifdef PCI_DEBUG
-	printk("PCI Read config word[%d.%d.%x] = ", bus, dev, offset);
-#endif	
 	if ((bus != 0) || (dev > MAX_DEVNR))
 	{
 		*val = (unsigned short)0xFFFFFFFF;
@@ -251,14 +232,8 @@ prep_pcibios_read_config_word (unsigned char bus,
 	} else
 	{
 		ptr = (unsigned short *)(0x80800000 | (1<<dev) | offset);
-#ifdef PCI_DEBUG
-		printk("[%x] ", ptr);
-#endif		
 		_val = le16_to_cpu(*ptr);
 	}
-#ifdef PCI_DEBUG
-	printk("%x\n", _val);
-#endif		
 	*val = _val;
 	return PCIBIOS_SUCCESSFUL;
 }
@@ -277,7 +252,7 @@ prep_pcibios_read_config_byte (unsigned char bus,
 		/*printk("dev %d map %d route %d on board %d\n",
 		  dev,Motherboard_map[dev],
 		  Motherboard_routes[Motherboard_map[dev]],
-		       *(unsigned char *)(0x80800000 | (1<<dev) | (offset /*^ 1*/)));*/
+		       *(unsigned char *)(0x80800000 | (1<<dev) | (offset ^ 1)));*/
 		return PCIBIOS_SUCCESSFUL;
 	}
 	if ((bus != 0) || (dev > MAX_DEVNR))
@@ -301,9 +276,6 @@ prep_pcibios_write_config_dword (unsigned char bus,
 	unsigned long *ptr;
 	dev >>= 3;
 	_val = le32_to_cpu(val);
-#ifdef PCI_DEBUG	
-	printk("PCI Write config dword[%d.%d.%x] = %x\n", bus, dev, offset, _val);
-#endif		
 	if ((bus != 0) || (dev > MAX_DEVNR))
 	{
 		return PCIBIOS_DEVICE_NOT_FOUND;
@@ -323,9 +295,6 @@ prep_pcibios_write_config_word (unsigned char bus,
 	unsigned short *ptr;
 	dev >>= 3;
 	_val = le16_to_cpu(val);
-#ifdef PCI_DEBUG	
-	printk("PCI Write config word[%d.%d.%x] = %x\n", bus, dev, offset, _val);
-#endif		
 	if ((bus != 0) || (dev > MAX_DEVNR))
 	{
 		return PCIBIOS_DEVICE_NOT_FOUND;
@@ -345,9 +314,6 @@ prep_pcibios_write_config_byte (unsigned char bus,
 	unsigned char *ptr;
 	dev >>= 3;
 	_val = val;
-#ifdef PCI_DEBUG	
-	printk("PCI Write config byte[%d.%d.%x] = %x\n", bus, dev, offset, _val);
-#endif		
 	if ((bus != 0) || (dev > MAX_DEVNR))
 	{
 		return PCIBIOS_DEVICE_NOT_FOUND;
