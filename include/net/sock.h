@@ -211,6 +211,7 @@ struct sock
 	unsigned short		max_unacked;
 	unsigned short		window;
 	__u32                   lastwin_seq;    /* sequence number when we last updated the window we offer */
+	__u32			high_seq;	/* sequence number when we did current fast retransmit */
 	volatile unsigned long  ato;            /* ack timeout */
 	volatile unsigned long  lrcvtime;       /* jiffies at last rcv */
 	unsigned short		bytes_rcv;
@@ -222,10 +223,10 @@ struct sock
 	volatile unsigned short	user_mss;  /* mss requested by user in ioctl */
 	volatile unsigned short	max_window;
 	unsigned long 		window_clamp;
+	volatile unsigned short	ssthresh;
 	unsigned short		num;
 	volatile unsigned short	cong_window;
 	volatile unsigned short	cong_count;
-	volatile unsigned short	ssthresh;
 	volatile unsigned short	packets_out;
 	volatile unsigned short	shutdown;
 	volatile unsigned long	rtt;

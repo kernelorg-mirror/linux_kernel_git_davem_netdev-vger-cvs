@@ -259,7 +259,6 @@ C_LABEL(csum_partial_copy):	/* %o0=src %o1=dst %o2=len %o3=sum */
 	sll	%o5, 16, %o5
 	srl	%o3, 16, %o3
 	or	%o5, %o3, %o3
-	srl	%o2, 7, %g7
 2:
 
 	/* Align source on 8 byte boundry if we need to. */

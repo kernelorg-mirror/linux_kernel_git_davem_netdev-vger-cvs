@@ -20,9 +20,12 @@
  * General Public License for more details.
  *
  *
- * $Id: aha152x.c,v 1.15 1996/04/30 14:52:06 fischer Exp fischer $
+ * $Id: aha152x.c,v 1.7 1996/05/10 19:47:25 davem Exp $
  *
  * $Log: aha152x.c,v $
+ * Revision 1.7  1996/05/10 19:47:25  davem
+ * Merge to 1.3.100
+ *
  * Revision 1.15  1996/04/30 14:52:06  fischer
  * - proc info fixed
  * - support for extended translation for >1GB disks
@@ -1827,6 +1830,13 @@ void aha152x_intr(int irqno, void *dev_id, struct pt_regs * regs)
 #if defined(DEBUG_MSGI)
         	if(HOSTDATA(shpnt)->debug & debug_msgi)
         	  printk("inbound message (SAVE DATA POINTERS), ");
+#endif
+	      break;
+
+	    case RESTORE_POINTERS:
+#if defined(DEBUG_MSGI)
+		if(HOSTDATA(shpnt)->debug & debug_msgi)
+		  printk("inbound message (RESTORE DATA POINTERS), ");
 #endif
 	      break;
 
