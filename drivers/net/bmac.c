@@ -1142,9 +1142,13 @@ bmac_probe(struct device *dev)
 	struct bmac_data *bp;
 	struct device_node *bmacs;
 	unsigned char *addr;
+	static struct device_node *all_bmacs = NULL, *next_bmac;
 
-	bmacs = find_devices("bmac");
+	if (all_bmacs == NULL)
+		all_bmacs = next_bmac = find_devices("bmac");
+	bmacs = next_bmac;
 	if (bmacs == NULL) return -ENODEV;
+	next_bmac = bmacs->next;
 
 	bmac_devs = dev; /* KLUDGE!! */
 
