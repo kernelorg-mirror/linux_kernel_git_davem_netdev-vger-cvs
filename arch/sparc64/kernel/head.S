@@ -1,4 +1,4 @@
-/* $Id: head.S,v 1.71 2001-03-20 05:50:01 davem Exp $
+/* $Id: head.S,v 1.72 2001-03-22 00:39:39 davem Exp $
  * head.S: Initial boot code for the Sparc64 port of Linux.
  *
  * Copyright (C) 1996,1997 David S. Miller (davem@caip.rutgers.edu)
@@ -87,7 +87,7 @@ sparc64_boot:
 	 nop
 
 cheetah_boot:
-	mov	DCR_BPE | DCR_RPE | DCR_SI | DCR_MS, %g1
+	mov	DCR_BPE | DCR_RPE | DCR_SI | DCR_IFPOE | DCR_MS, %g1
 	wr	%g1, %asr18
 
 	sethi	%uhi(DCU_ME | DCU_RE | DCU_PE | DCU_HPE | DCU_SPE | DCU_SL | DCU_WE), %g5

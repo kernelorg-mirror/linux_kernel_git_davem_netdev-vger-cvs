@@ -1,4 +1,4 @@
-/* $Id: trampoline.S,v 1.16 2001-03-09 17:56:37 davem Exp $
+/* $Id: trampoline.S,v 1.17 2001-03-22 00:39:39 davem Exp $
  * trampoline.S: Jump start slave processors on sparc64.
  *
  * Copyright (C) 1997 David S. Miller (davem@caip.rutgers.edu)
@@ -41,7 +41,7 @@ sparc64_cpu_startup:
 	 nop
 
 cheetah_startup:
-	mov		DCR_BPE | DCR_RPE | DCR_SI | DCR_MS, %g1
+	mov		DCR_BPE | DCR_RPE | DCR_SI | DCR_IFPOE | DCR_MS, %g1
 	wr		%g1, %asr18
 
 	sethi		%uhi(DCU_ME | DCU_RE | DCU_PE | DCU_HPE | DCU_SPE | DCU_SL | DCU_WE), %g5
