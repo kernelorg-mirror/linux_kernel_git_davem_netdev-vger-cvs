@@ -135,9 +135,9 @@ void clear_page_tables(struct task_struct * tsk)
 		printk("%s trying to clear kernel page-directory: not good\n", tsk->comm);
 		return;
 	}
-	invalidate_mm(tsk->mm);
 	for (i = 0 ; i < USER_PTRS_PER_PGD ; i++)
 		free_one_pgd(page_dir + i);
+	invalidate_mm(tsk->mm);
 }
 
 /*
@@ -170,10 +170,10 @@ int new_page_tables(struct task_struct * tsk)
 
 	if (!(new_pg = pgd_alloc()))
 		return -ENOMEM;
-	invalidate_mm(tsk->mm);
 	page_dir = pgd_offset(&init_mm, 0);
 	memcpy(new_pg + USER_PTRS_PER_PGD, page_dir + USER_PTRS_PER_PGD,
 	       (PTRS_PER_PGD - USER_PTRS_PER_PGD) * sizeof (pgd_t));
+	invalidate_mm(tsk->mm);
 	SET_PAGE_DIR(tsk, new_pg);
 	tsk->mm->pgd = new_pg;
 	return 0;
@@ -282,10 +282,6 @@ int copy_page_range(struct mm_struct *dst, struct mm_struct *src,
 	unsigned long end = vma->vm_end;
 	int error = 0, cow;
 
-	/* Note that the src ptes get c-o-w treatment, so they change too. */
-	invalidate_range(src, vma->vm_start, vma->vm_end);
-	invalidate_range(dst, vma->vm_start, vma->vm_end);
-
 	cow = (vma->vm_flags & (VM_SHARED | VM_WRITE)) == VM_WRITE;
 	src_pgd = pgd_offset(src, address);
 	dst_pgd = pgd_offset(dst, address);
@@ -295,6 +291,9 @@ int copy_page_range(struct mm_struct *dst, struct mm_struct *src,
 			break;
 		address = (address + PGDIR_SIZE) & PGDIR_MASK;
 	}
+	/* Note that the src ptes get c-o-w treatment, so they change too. */
+	invalidate_range(src, vma->vm_start, vma->vm_end);
+	invalidate_range(dst, vma->vm_start, vma->vm_end);
 	return error;
 }
 
@@ -373,13 +372,13 @@ int zap_page_range(struct mm_struct *mm, unsigned long address, unsigned long si
 	pgd_t * dir;
 	unsigned long end = address + size;
 
-	invalidate_range(mm, end - size, end);
 	dir = pgd_offset(mm, address);
 	while (address < end) {
 		zap_pmd_range(dir, address, end - address);
 		address = (address + PGDIR_SIZE) & PGDIR_MASK;
 		dir++;
 	}
+	invalidate_range(mm, end - size, end);
 	return 0;
 }
 
@@ -427,7 +426,6 @@ int zeromap_page_range(unsigned long address, unsigned long size, pgprot_t prot)
 	unsigned long end = address + size;
 	pte_t zero_pte;
 
-	invalidate_range(current->mm, beg, end);
 	zero_pte = pte_wrprotect(mk_pte(ZERO_PAGE, prot));
 	dir = pgd_offset(current->mm, address);
 	while (address < end) {
@@ -441,6 +439,7 @@ int zeromap_page_range(unsigned long address, unsigned long size, pgprot_t prot)
 		address = (address + PGDIR_SIZE) & PGDIR_MASK;
 		dir++;
 	}
+	invalidate_range(current->mm, beg, end);
 	return error;
 }
 
@@ -501,7 +500,6 @@ int remap_page_range(unsigned long from, unsigned long offset, unsigned long siz
 
 	offset -= from;
 	dir = pgd_offset(current->mm, from);
-	invalidate_range(current->mm, beg, from);
 	while (from < end) {
 		pmd_t *pmd = pmd_alloc(dir, from);
 		error = -ENOMEM;
@@ -513,6 +511,7 @@ int remap_page_range(unsigned long from, unsigned long offset, unsigned long siz
 		from = (from + PGDIR_SIZE) & PGDIR_MASK;
 		dir++;
 	}
+	invalidate_range(current->mm, beg, from);
 	return error;
 }
 
@@ -572,7 +571,6 @@ int io_remap_page_range(unsigned long from, unsigned long offset, unsigned long 
 	pgprot_val(prot) = pg_iobits;
 	offset -= from;
 	dir = pgd_offset(current->mm, from);
-	invalidate_range(current->mm, beg, from);
 	while (from < end) {
 		pmd_t *pmd = pmd_alloc(dir, from);
 		error = -ENOMEM;
@@ -584,6 +582,7 @@ int io_remap_page_range(unsigned long from, unsigned long offset, unsigned long 
 		from = (from + PGDIR_SIZE) & PGDIR_MASK;
 		dir++;
 	}
+	invalidate_range(current->mm, beg, from);
 	return error;
 }
 #endif /* __sparc__ */
@@ -599,9 +598,6 @@ static void put_page(pte_t * page_table, pte_t pte)
 		return;
 	}
 /* no need for invalidate */
-#if 1 /* XXX bullshit XXX */
-	invalidate_all();
-#endif
 	set_pte(page_table, pte);
 }
 
@@ -637,10 +633,6 @@ unsigned long put_dirty_page(struct task_struct * tsk, unsigned long page, unsig
 		free_page(page);
 		return 0;
 	}
-#if 1
-	/* XXX bullshit XXX */
-	invalidate_all();
-#endif
 	set_pte(pte, pte_mkwrite(pte_mkdirty(mk_pte(page, PAGE_COPY))));
 /* no need for invalidate */
 	return page;
@@ -699,21 +691,20 @@ void do_wp_page(struct task_struct * tsk, struct vm_area_struct * vma,
 		if (new_page) {
 			if (mem_map[MAP_NR(old_page)].reserved)
 				++vma->vm_mm->rss;
-			/* XXX switched these next two statements XXX */
 			copy_page(old_page,new_page);
-			invalidate_page(vma, address);
 			set_pte(page_table, pte_mkwrite(pte_mkdirty(mk_pte(new_page, vma->vm_page_prot))));
 			free_page(old_page);
+			invalidate_page(vma, address);
 			return;
 		}
-		invalidate_page(vma, address);
 		set_pte(page_table, BAD_PAGE);
 		free_page(old_page);
 		oom(tsk);
+		invalidate_page(vma, address);
 		return;
 	}
-	invalidate_page(vma, address);
 	set_pte(page_table, pte_mkdirty(pte_mkwrite(pte)));
+	invalidate_page(vma, address);
 	if (new_page)
 		free_page(new_page);
 	return;
@@ -947,9 +938,6 @@ static inline void do_swap_page(struct task_struct * tsk,
 		page = pte_wrprotect(page);
 	++vma->vm_mm->rss;
 	++tsk->maj_flt;
-#if 1
-	invalidate_all();
-#endif
 	set_pte(page_table, page);
 	return;
 }
