@@ -7,7 +7,7 @@
 	.text
 
 /*
- * $Id: head.S,v 1.27 1999/03/03 14:54:15 cort Exp $
+ * $Id: head.S,v 1.28 1999/03/06 21:06:21 cort Exp $
  *	
  * Boot loader philosophy:
  *      ROM loads us to some arbitrary location
@@ -23,7 +23,8 @@ start:
 	bl	start_
 start_:
 	mr	r11,r3		/* Save pointer to residual/board data */
-	
+	mr      r25,r5          /* Save OFW pointer */
+
 	mfmsr	r3		/* Turn off interrupts  */
 	li	r4,0
 	ori	r4,r4,MSR_EE
@@ -103,6 +104,7 @@ start_ldr:
 	mr	r4,r7			/* Program length */
 	mr	r5,r6			/* Checksum */
 	mr	r6,r11			/* Residual data */
+	mr      r7,r25                  /* OFW interfaces */
 	bl	decompress_kernel
 	
 	/* changed to use r3 (as firmware does) for kernel
