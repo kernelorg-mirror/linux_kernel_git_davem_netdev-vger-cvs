@@ -209,6 +209,7 @@ retry_cascade:
 		irq = (irq&7) + 8;
 	}
 retry:
+/*if ( irq ) printk("irq %d\n", irq);	*/
 #else
 	/* get the irr from the intr controller */
 	outb(0x0A, 0x20);
@@ -460,9 +461,9 @@ void init_IRQ(void)
 	outb(0xf8, 0x4d0); /* level triggered */
 	outb(0xff, 0x4d1);
 #endif
-#if 0	
+#if 1
 	outb(0x00, 0x4D0); /* All edge triggered */
-	outb(0xCF, 0x4D1); /* Trigger mode */
+	outb(/*0xCF*/0xca, 0x4D1); /* Trigger mode */
 #endif
 	outb(cached_A1, 0xA1);
 	outb(cached_21, 0x21);

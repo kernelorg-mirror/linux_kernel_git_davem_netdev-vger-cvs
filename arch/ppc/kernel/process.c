@@ -150,14 +150,6 @@ switch_to(struct task_struct *prev, struct task_struct *new)
 	check_stack(prev);
 	check_stack(new);
 #endif
-        /*
-	 * turn on fpu if new is last_task_to_run to avoid
-	 * the trap to reload the fpu
-	 */
-	/*if ( last_task_to_run == new )
-		prev->tss.regs->msr &= MSR_FP;*/
-	if ( last_task_used_math != new )
-		prev->tss.regs->msr &= ~MSR_FP;
 	
 #ifdef SHOW_TASK_SWITCHES
 	printk("%s/%d (%x) -> %s/%d (%x) ctx %x\n",

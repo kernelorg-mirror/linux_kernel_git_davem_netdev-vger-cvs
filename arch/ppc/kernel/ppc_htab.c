@@ -1,0 +1,137 @@
+/*
+ *  PowerPC hash table management proc entry
+ *   -- Cort (cort@cs.nmt.edu)
+ */
+#include <linux/errno.h>
+#include <linux/sched.h>
+#include <linux/proc_fs.h>
+#include <linux/stat.h>
+
+#include <asm/uaccess.h>
+#include <asm/bitops.h>
+#include <asm/mmu.h>
+#include <asm/processor.h>
+#include <asm/residual.h>
+#include <asm/io.h>
+#include <asm/pgtable.h>
+
+static long ppc_htab_read(struct inode * inode, struct file * file,
+			   char * buf, unsigned long nbytes);
+static long ppc_htab_write(struct inode * inode, struct file * file,
+			    const char * buffer, unsigned long count);
+static long long ppc_htab_lseek(struct inode * inode, struct file * file, 
+				 long long offset, int orig);
+
+extern PTE *Hash, *Hash_end;
+extern unsigned long Hash_size, Hash_mask;
+
+static struct file_operations ppc_htab_operations = {
+    ppc_htab_lseek,	/* lseek   */
+    ppc_htab_read,	/* read	   */
+    ppc_htab_write,	/* write   */
+    NULL,		/* readdir */
+    NULL,		/* poll    */
+    NULL,		/* ioctl   */
+    NULL,		/* mmap	   */
+    NULL,		/* no special open code	   */
+    NULL,		/* no special release code */
+    NULL		/* can't fsync */
+};
+
+/*
+ * proc files can do almost nothing..
+ */
+struct inode_operations ppc_htab_inode_operations = {
+    &ppc_htab_operations,  /* default proc file-ops */
+    NULL,	    /* create	   */
+    NULL,	    /* lookup	   */
+    NULL,	    /* link	   */
+    NULL,	    /* unlink	   */
+    NULL,	    /* symlink	   */
+    NULL,	    /* mkdir	   */
+    NULL,	    /* rmdir	   */
+    NULL,	    /* mknod	   */
+    NULL,	    /* rename	   */
+    NULL,	    /* readlink	   */
+    NULL,	    /* follow_link */
+    NULL,	    /* readpage	   */
+    NULL,	    /* writepage   */
+    NULL,	    /* bmap	   */
+    NULL,	    /* truncate	   */
+    NULL	    /* permission  */
+};
+
+static long ppc_htab_read(struct inode * inode, struct file * file,
+			   char * buf, unsigned long nbytes)
+{
+	int n = 0;
+	unsigned int kptes = 0, overflow = 0, uptes = 0;
+	PTE *ptr;
+	char temp[256];
+	
+	if (nbytes < 0)
+		return -EINVAL;
+
+	/*
+	 * compute user/kernel pte's table this info can be
+	 * misleading since there can be valid (v bit set) entries
+	 * in the table but their vsid is used by no process (mm->context)
+	 * due to the way tlb invalidation is handled on the ppc
+	 * -- Cort
+	 */
+	for ( ptr = Hash ; ptr < (PTE *)(Hash+Hash_size) ; ptr++)
+	{
+		if (ptr->v)
+		{
+			/* user not allowed read or write */
+			if (ptr->pp == PP_RWXX)
+				kptes++;
+			else
+				uptes++;
+			if (ptr->h == 1)
+				overflow++;
+		}
+	}	
+	
+	n += sprintf( temp + n,
+		      "Size\t\t: %u Kb\n"
+		      "User ptes\t: %u\n"
+		      "Kernel ptes\t: %u\n"
+		      "Overflows\t\t: %u\n"
+		      "Percent full\t: %%%u\n",
+                      Hash_size>>10,
+                      uptes,
+		      kptes,
+		      overflow,
+		      (((kptes+uptes)*100) / (Hash_size/sizeof(PTE))) / 100
+		);
+	n = copy_to_user(buf, temp, n+1);	
+	if (n == 0)
+		return -EFAULT;
+	return n;
+}
+
+static long
+ppc_htab_write(struct inode * inode, struct file * file,
+		const char * buffer, unsigned long count)
+{
+}
+
+
+static long long ppc_htab_lseek(struct inode * inode, struct file * file, 
+				 long long offset, int orig)
+{
+    switch (orig) {
+    case 0:
+	file->f_pos = offset;
+	return(file->f_pos);
+    case 1:
+	file->f_pos += offset;
+	return(file->f_pos);
+    case 2:
+	return(-EINVAL);
+    default:
+	return(-EINVAL);
+    }
+}
+

@@ -23,7 +23,7 @@ LD		= ld$(SUFFIX)
 LINKFLAGS	= -T arch/ppc/ld.script -Ttext 0x90000000 
 HOSTCC		= gcc
 CC		= gcc$(SUFFIX)
-CFLAGSINC	= -D__KERNEL__ -I$(TOPDIR)/include -D__powerpc__
+CFLAGSINC	= -D__KERNEL__ -I$(TOPDIR)/include -D__powerpc__ -DPPC
 CFLAGS		= $(CFLAGSINC) \
 		-Wstrict-prototypes -fomit-frame-pointer \
 		-fno-builtin \

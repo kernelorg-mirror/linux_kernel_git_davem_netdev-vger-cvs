@@ -623,11 +623,6 @@ transfer_to_handler:
  */
 load_up_fpu:
 	bl	giveup_fpu_unmapped
-	/* turn on fpu now */
-	mfmsr	r3
-	ori	r3,r3,MSR_FP
-	mtmsr	r3
-	
 	ori	r23,r23,MSR_FP		/* enable use of FP after return */
 	mfspr	r5,SPRG3		/* current task's TSS (phys) */
 	lfd	fr0,TSS_FPSCR-4(r5)
@@ -1050,19 +1045,12 @@ giveup_fpu:
 	SAVE_32FPRS(0, r4)
 	mffs	fr0
 	stfd	fr0,TSS_FPSCR-4(r4)
-#if 0	
 	lwz	r5,PT_REGS(r4)
 	add	r5,r5,r6
 	lwz	r3,_MSR-STACK_FRAME_OVERHEAD(r5)
 	li	r4,MSR_FP
 	andc	r3,r3,r4		/* disable FP for previous task */
 	stw	r3,_MSR-STACK_FRAME_OVERHEAD(r5)
-#endif
-	/* turn off fpu again */
-	mfmsr	r3
-	li	r4,MSR_FP
-	andc	r3,r3,r4
-	mtmsr	r3
 	blr
 
 /*

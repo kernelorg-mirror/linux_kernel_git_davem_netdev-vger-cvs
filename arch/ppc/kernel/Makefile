@@ -23,7 +23,7 @@
 HOST_CC = gcc
 
 OBJS  = misc.o port_io.o pci.o traps.o process.o \
-	signal.o syscalls.o ptrace.o ksyms.o irq.o bitops.o strcase.o #ppc_htab.o
+	signal.o syscalls.o ptrace.o ksyms.o irq.o bitops.o strcase.o ppc_htab.o
 
 all: head.o kernel.o
 head.o: head.S $(TOPDIR)/include/linux/tasks.h ppc_defs.h
