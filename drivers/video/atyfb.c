@@ -57,8 +57,12 @@ static struct { u_char red, green, blue, pad; } palette[256];
 static char atyfb_name[16] = "ATY Mach64";
 
 struct atyfb_par {
-    int video_mode;
-    int color_mode;
+    int vmode;
+    int cmode;
+    u_int vxres;	/* virtual screen size */
+    u_int vyres;
+    int xoffset;	/* virtual screen position */
+    int yoffset;
 };
 
 
@@ -100,7 +104,10 @@ struct atyfb_par {
 #define CMODE_32		2	/* 32 (actually 24) bits/pixel */
 
 
-static struct atyfb_par default_par = { VMODE_NVRAM, CMODE_NVRAM };
+static int default_video_mode = VMODE_NVRAM;
+static int default_color_mode = CMODE_NVRAM;
+
+static struct atyfb_par default_par;
 static struct atyfb_par current_par;
 
 
@@ -219,7 +226,7 @@ struct rage_regvals {
 };
 
 static int aty_vram_reqd(const struct atyfb_par *par);
-static struct aty_regvals *get_aty_struct(const struct atyfb_par *par);
+static struct aty_regvals *get_aty_struct(int vmode);
 
 static unsigned char *frame_buffer;
 
@@ -262,7 +269,8 @@ static struct aty_regvals *aty_gx_reg_init[20] = {
 	&aty_gx_reg_init_15,
 	NULL,
 	&aty_gx_reg_init_17,
-	NULL, NULL,
+	&aty_gx_reg_init_18,
+	NULL,
 	&aty_gx_reg_init_20
 };
 
@@ -351,8 +359,7 @@ static struct fb_ops atyfb_ops = {
 
 static inline int aty_vram_reqd(const struct atyfb_par *par)
 {
-    return vmode_attrs[par->video_mode-1].vres *
-	(vmode_attrs[par->video_mode-1].hres << par->color_mode);
+    return (par->vxres*par->vyres) << par->cmode;
 }
 
 extern inline unsigned aty_ld_le32(volatile unsigned long addr)
@@ -366,6 +373,7 @@ extern inline unsigned aty_ld_le32(volatile unsigned long addr)
 extern inline void aty_st_le32(volatile unsigned long addr, unsigned val)
 {
     register unsigned long temp = ati_regbase;
+
     asm("stwbrx %0,%1,%2": : "r"(val), "r"(addr), "r"(temp):"memory");
 }
 
@@ -401,9 +409,9 @@ static void aty_st_pll(int offset, char val)
     aty_st_8(CLOCK_CNTL + 1, (offset << 2) & ~PLL_WR_EN);
 }
 
-static struct aty_regvals *get_aty_struct(const struct atyfb_par *par)
+static struct aty_regvals *get_aty_struct(int vmode)
 {
-    int v = par->video_mode - 1;
+    int v = vmode - 1;
 
     switch (chip_type) {
 	case MACH64_GT_ID:
@@ -482,31 +490,31 @@ static void RGB514_Program(int cmode)
     aty_st_514(pDacProgTab->pixel_cntl_index, pDacProgTab->pixel_cntl_v1);
 }
 
-/* handle video scrollback; offset is in # of scanlines */
-static void ati_set_origin(const struct atyfb_par *par, unsigned short lines)
+static void set_off_pitch(const struct atyfb_par *par)
 {
-	int x = (vmode_attrs[par->video_mode-1].hres + 7) & 0xfff8;
-	int reg;
+    u32 pitch, offset;
 
-	reg = ((x >> 3) << 22) |	/* calculate pitch */
-	  ((lines * x * (1<<par->color_mode)) >> 3);
-
-	aty_st_le32(CRTC_OFF_PITCH, reg);
-	aty_st_le32(DST_OFF_PITCH, reg);
-	aty_st_le32(SRC_OFF_PITCH, reg);
+    pitch = par->vxres>>3;
+    offset = ((par->yoffset*par->vxres+par->xoffset)>>3)<<par->cmode;
+    aty_st_le32(CRTC_OFF_PITCH, pitch<<22 | offset);
+    if (chip_type == MACH64_GT_ID) {
+	/* Is this OK for other chips? */
+	aty_st_le32(DST_OFF_PITCH, pitch<<22 | offset);
+	aty_st_le32(SRC_OFF_PITCH, pitch<<22 | offset);
+    }
 }
 
 static void atyfb_set_par(struct atyfb_par *par)
 {
     int i, hres;
-    struct aty_regvals *init = get_aty_struct(par);
+    struct aty_regvals *init = get_aty_struct(par->vmode);
     int vram_type = aty_ld_le32(CONFIG_STAT0) & 7;
 
     if (init == 0)	/* paranoia, shouldn't get here */
-	panic("aty: display mode %d not supported", par->video_mode);
+	panic("aty: display mode %d not supported", par->vmode);
 
     current_par = *par;
-    hres = vmode_attrs[par->video_mode-1].hres;
+    hres = vmode_attrs[par->vmode-1].hres;
 
     /* clear FIFO errors */
     aty_st_le32(BUS_CNTL, aty_ld_le32(BUS_CNTL) | BUS_HOST_ERR_ACK
@@ -550,7 +558,7 @@ static void atyfb_set_par(struct atyfb_par *par)
 	    if (vram_type == 5) {
 		aty_st_pll(0, 0xcd);
 		aty_st_pll(PLL_MACRO_CNTL,
-			   par->video_mode >= VMODE_1024_768_60 ? 0xd3: 0xd5);
+			   par->vmode >= VMODE_1024_768_60 ? 0xd3: 0xd5);
 		aty_st_pll(PLL_REF_DIV, 0x21);
 		aty_st_pll(PLL_GEN_CNTL, 0x44);
 		aty_st_pll(MCLK_FB_DIV, 0xe8);
@@ -582,7 +590,7 @@ static void atyfb_set_par(struct atyfb_par *par)
 	    }
 	    break;
 	default:
-	    RGB514_Program(par->color_mode);
+	    RGB514_Program(par->cmode);
 	    aty_WaitIdleEmpty();
 	    aty_st_514(0x06, 0x02);
 	    aty_st_514(0x10, 0x01);
@@ -599,7 +607,7 @@ static void atyfb_set_par(struct atyfb_par *par)
     aty_WaitIdleEmpty();
 
     aty_st_le32(CRTC_H_TOTAL_DISP, init->crtc_h_tot_disp);
-    aty_st_le32(CRTC_H_SYNC_STRT_WID, init->crtc_h_sync_strt_wid[par->color_mode]);
+    aty_st_le32(CRTC_H_SYNC_STRT_WID, init->crtc_h_sync_strt_wid[par->cmode]);
     aty_st_le32(CRTC_V_TOTAL_DISP, init->crtc_v_tot_disp);
     aty_st_le32(CRTC_V_SYNC_STRT_WID, init->crtc_v_sync_strt_wid);
 
@@ -608,30 +616,26 @@ static void atyfb_set_par(struct atyfb_par *par)
 
     aty_st_le32(CRTC_VLINE_CRNT_VLINE, 0);
 
+    set_off_pitch(par);
+
     if (chip_type == MACH64_GT_ID) {
 	aty_st_le32(BUS_CNTL, 0x7b23a040);
 
-	/* we calculate this so we can use a scrollback buffer.
-	 * this should theoretically work with other ati's
-	 * OFF_PITCH == (((hres + 7) & 0xfff8) >> 3) << 22
-	 */
-	ati_set_origin(par, 0);
-
 	/* need to set DSP values !! assume sdram */
-	i = init->crtc_gen_cntl[0] - (0x100000 * par->color_mode);
+	i = init->crtc_gen_cntl[0] - (0x100000 * par->cmode);
 	if ( vram_type == 5 )
-	    i = init->crtc_gen_cntl[1] - (0x100000 * par->color_mode);
+	    i = init->crtc_gen_cntl[1] - (0x100000 * par->cmode);
 	aty_st_le32(DSP_CONFIG, i);
 
 	i = aty_ld_le32(MEM_CNTL) & MEM_SIZE_ALIAS;
 	if ( vram_type == 5 ) {
-	    i |= ((1 * par->color_mode) << 26) | 0x4215b0;
-	    aty_st_le32(DSP_ON_OFF,sgram_dsp[par->video_mode-1][par->color_mode]);
+	    i |= ((1 * par->cmode) << 26) | 0x4215b0;
+	    aty_st_le32(DSP_ON_OFF,sgram_dsp[par->vmode-1][par->cmode]);
 
 	//aty_st_le32(CLOCK_CNTL,8192);
 	} else {
-	    i |= ((1 * par->color_mode) << 26) | 0x300090;
-	    aty_st_le32(DSP_ON_OFF, init->mem_cntl[par->color_mode]);
+	    i |= ((1 * par->cmode) << 26) | 0x300090;
+	    aty_st_le32(DSP_ON_OFF, init->mem_cntl[par->cmode]);
 	}
 
 	aty_st_le32(MEM_CNTL, i);
@@ -640,7 +644,6 @@ static void atyfb_set_par(struct atyfb_par *par)
 	/* if (total_vram > 0x400000)	
 	    i |= 0x538; this not been verified on > 4Megs!! */
     } else {
-	aty_st_le32(CRTC_OFF_PITCH, init->crtc_off_pitch);
 
 /* The magic constant below translates into:
 * 5   = No RDY delay, 1 wait st for mem write, increment during burst transfer
@@ -661,18 +664,18 @@ static void atyfb_set_par(struct atyfb_par *par)
 
 	switch (total_vram) {
 	    case 0x00100000:
-		aty_st_le32(MEM_CNTL, vt_mem_cntl[0][par->color_mode]);
+		aty_st_le32(MEM_CNTL, vt_mem_cntl[0][par->cmode]);
 		break;
 	    case 0x00200000:
-		aty_st_le32(MEM_CNTL, vt_mem_cntl[1][par->color_mode]);
+		aty_st_le32(MEM_CNTL, vt_mem_cntl[1][par->cmode]);
 		break;
 	    case 0x00400000:
-		aty_st_le32(MEM_CNTL, vt_mem_cntl[2][par->color_mode]);
+		aty_st_le32(MEM_CNTL, vt_mem_cntl[2][par->cmode]);
 		break;
 	    default:
 		i = aty_ld_le32(MEM_CNTL) & 0x000F;
 		aty_st_le32(MEM_CNTL,
-			    (init->mem_cntl[par->color_mode] & 0xFFFFFFF0) | i);
+			    (init->mem_cntl[par->cmode] & 0xFFFFFFF0) | i);
 	}
     }
 /* These magic constants are harder to figure out
@@ -695,7 +698,7 @@ static void atyfb_set_par(struct atyfb_par *par)
     aty_st_le32(DAC_CNTL, i);
     aty_st_8(DAC_MASK, 0xff);
 
-    switch (par->color_mode) {
+    switch (par->cmode) {
 	case CMODE_16:
 	    i = CRTC_PIX_WIDTH_15BPP; break;
 	/*case CMODE_24: */
@@ -709,20 +712,20 @@ static void atyfb_set_par(struct atyfb_par *par)
     if (chip_type != MACH64_GT_ID) {
 	aty_st_le32(CRTC_INT_CNTL, 0x00000002);
 	aty_st_le32(GEN_TEST_CNTL, GUI_ENGINE_ENABLE | BLOCK_WRITE_ENABLE);	/* gui_en block_en */
-	i |= init->crtc_gen_cntl[par->color_mode];
+	i |= init->crtc_gen_cntl[par->cmode];
     }
     /* Gentlemen, start your crtc engine */
-    aty_st_le32(CRTC_GEN_CNTL, CRTC_EXT_DISP_EN | CRTC_EXT_EN | i);
+    aty_st_le32(CRTC_GEN_CNTL, CRTC_EXT_DISP_EN | CRTC_ENABLE | i);
 
 #ifdef CONFIG_FB_COMPAT_XPMAC
-    display_info.height = vmode_attrs[par->video_mode-1].vres;
-    display_info.width = vmode_attrs[par->video_mode-1].hres;
-    display_info.depth = 8<<par->color_mode;
-    display_info.pitch = vmode_attrs[par->video_mode-1].hres<<par->color_mode;
-    display_info.mode = par->video_mode;
+    display_info.height = vmode_attrs[par->vmode-1].vres;
+    display_info.width = vmode_attrs[par->vmode-1].hres;
+    display_info.depth = 8<<par->cmode;
+    display_info.pitch = par->vxres<<par->cmode;
+    display_info.mode = par->vmode;
     strcpy(display_info.name, atyfb_name);
     display_info.fb_address = ((chip_type != MACH64_GT_ID) ?
-	(unsigned long) frame_buffer + init->offset[par->color_mode] :
+	(unsigned long) frame_buffer + init->offset[par->cmode] :
 	(unsigned long) frame_buffer);
     display_info.cmap_adr_address = (unsigned long) &aty_cmap_regs->windex;
     display_info.cmap_data_address = (unsigned long) &aty_cmap_regs->lut;
@@ -754,29 +757,32 @@ static int atyfb_release(struct fb_info *info)
 
 
 static int encode_fix(struct fb_fix_screeninfo *fix,
-		       const struct atyfb_par *par)
+		      const struct atyfb_par *par)
 {
     struct aty_regvals *init;
 
     memset(fix, 0, sizeof(struct fb_fix_screeninfo));
 
     strcpy(fix->id, atyfb_name);
-    init = get_aty_struct(par);
-    fix->smem_start = (char *)
-	((chip_type != MACH64_GT_ID) ?
-	    (unsigned long) frame_buffer + init->offset[par->color_mode] :
-	    (unsigned long) frame_buffer);
+    init = get_aty_struct(par->vmode);
+    /*
+     *  FIXME: This will cause problems on non-GT chips, because the frame
+     *  buffer must be aligned to a page
+     */
+    fix->smem_start = (char *)((chip_type != MACH64_GT_ID)
+	    ? (unsigned long) frame_buffer + init->offset[par->cmode]
+	    : (unsigned long) frame_buffer);
     fix->smem_len = (unsigned long)total_vram-4096;	/* last page is MMIO */
     fix->mmio_start = (char *)((unsigned long)ati_regbase & ~0xfff);
     fix->mmio_len = 4096;
     fix->type = FB_TYPE_PACKED_PIXELS;
     fix->type_aux = 0;
-    fix->line_length = vmode_attrs[par->video_mode-1].hres<<par->color_mode;
-    fix->visual = par->color_mode == CMODE_8 ? FB_VISUAL_PSEUDOCOLOR
-					     : FB_VISUAL_TRUECOLOR;
+    fix->line_length = par->vxres<<par->cmode;
+    fix->visual = par->cmode == CMODE_8 ? FB_VISUAL_PSEUDOCOLOR
+					: FB_VISUAL_TRUECOLOR;
     fix->ywrapstep = 0;
-    fix->xpanstep = 0;
-    fix->ypanstep = 0;
+    fix->xpanstep = 8;
+    fix->ypanstep = 1;
 
     return 0;
 }
@@ -792,39 +798,52 @@ static int decode_var(struct fb_var_screeninfo *var,
 
     /* This should support more video modes */
 
-    /* No virtual screen yet */
-    if (var->xres_virtual > xres || var->yres_virtual > yres)
-	return -EINVAL;
-
     if (xres <= 512 && yres <= 384)
-	par->video_mode = VMODE_512_384_60;	/* 512x384, 60Hz */
+	par->vmode = VMODE_512_384_60;		/* 512x384, 60Hz */
     else if (xres <= 640 && yres <= 480)
-	par->video_mode = VMODE_640_480_67;	/* 640x480, 67Hz */
+	par->vmode = VMODE_640_480_67;		/* 640x480, 67Hz */
     else if (xres <= 640 && yres <= 870)
-	par->video_mode = VMODE_640_870_75P;	/* 640x870, 75Hz (portrait) */
+	par->vmode = VMODE_640_870_75P;		/* 640x870, 75Hz (portrait) */
     else if (xres <= 768 && yres <= 576)
-	par->video_mode = VMODE_768_576_50I;	/* 768x576, 50Hz (PAL full frame) */
+	par->vmode = VMODE_768_576_50I;		/* 768x576, 50Hz (PAL full frame) */
     else if (xres <= 800 && yres <= 600)
-	par->video_mode = VMODE_800_600_75;	/* 800x600, 75Hz */
+	par->vmode = VMODE_800_600_75;		/* 800x600, 75Hz */
     else if (xres <= 832 && yres <= 624)
-	par->video_mode = VMODE_832_624_75;	/* 832x624, 75Hz */
+	par->vmode = VMODE_832_624_75;		/* 832x624, 75Hz */
     else if (xres <= 1024 && yres <= 768)
-	par->video_mode = VMODE_1024_768_75;	/* 1024x768, 75Hz */
+	par->vmode = VMODE_1024_768_75;		/* 1024x768, 75Hz */
     else if (xres <= 1152 && yres <= 870)
-	par->video_mode = VMODE_1152_870_75;	/* 1152x870, 75Hz */
+	par->vmode = VMODE_1152_870_75;		/* 1152x870, 75Hz */
     else if (xres <= 1280 && yres <= 960)
-	par->video_mode = VMODE_1280_960_75;	/* 1280x960, 75Hz */
+	par->vmode = VMODE_1280_960_75;		/* 1280x960, 75Hz */
     else if (xres <= 1280 && yres <= 1024)
-	par->video_mode = VMODE_1280_1024_75;	/* 1280x1024, 75Hz */
+	par->vmode = VMODE_1280_1024_75;	/* 1280x1024, 75Hz */
     else
 	return -EINVAL;
 
+    xres = vmode_attrs[par->vmode-1].hres;
+    yres = vmode_attrs[par->vmode-1].vres;
+
+    if (var->xres_virtual <= xres)
+	par->vxres = xres;
+    else
+	par->vxres = (var->xres_virtual+7) & ~7;
+    if (var->yres_virtual <= yres)
+	par->vyres = yres;
+    else
+	par->vyres = var->yres_virtual;
+
+    par->xoffset = (var->xoffset+7) & ~7;
+    par->yoffset = var->yoffset;
+    if (par->xoffset+xres > par->vxres || par->yoffset+yres > par->vyres)
+	return -EINVAL;
+
     if (bpp <= 8)
-	par->color_mode = CMODE_8;
+	par->cmode = CMODE_8;
     else if (bpp <= 16)
-	par->color_mode = CMODE_16;
+	par->cmode = CMODE_16;
     else if (bpp <= 32)
-	par->color_mode = CMODE_32;
+	par->cmode = CMODE_32;
     else
 	return -EINVAL;
 
@@ -832,10 +851,10 @@ static int decode_var(struct fb_var_screeninfo *var,
 	return -EINVAL;
 
     /* Check if we know about the wanted video mode */
-    init = get_aty_struct(par);
-    if (init == NULL || init->crtc_h_sync_strt_wid[par->color_mode] == 0 ||
+    init = get_aty_struct(par->vmode);
+    if (init == NULL || init->crtc_h_sync_strt_wid[par->cmode] == 0 ||
 	(chip_type != MACH64_GT_ID &&
-	 init->crtc_gen_cntl[par->color_mode] == 0) ||
+	 init->crtc_gen_cntl[par->cmode] == 0) ||
 	(chip_type == MACH64_GT_ID && (aty_ld_le32(CONFIG_STAT0) & 7) == 5 &&
 	 init->crtc_gen_cntl[1] == 0))
 	return -EINVAL;
@@ -848,12 +867,14 @@ static int encode_var(struct fb_var_screeninfo *var,
 {
     memset(var, 0, sizeof(struct fb_var_screeninfo));
 
-    var->xres = var->xres_virtual = vmode_attrs[par->video_mode-1].hres;
-    var->yres = var->yres_virtual = vmode_attrs[par->video_mode-1].vres;
-    var->xoffset = 0;
-    var->yoffset = 0;
+    var->xres = vmode_attrs[par->vmode-1].hres;
+    var->yres = vmode_attrs[par->vmode-1].vres;
+    var->xres_virtual = par->vxres;
+    var->yres_virtual = par->vyres;
+    var->xoffset = par->xoffset;
+    var->yoffset = par->yoffset;
     var->grayscale = 0;
-    switch (par->color_mode) {
+    switch (par->cmode) {
 	case CMODE_8:
 	    var->bits_per_pixel = 8;
 	    var->red.offset = 0;
@@ -878,14 +899,14 @@ static int encode_var(struct fb_var_screeninfo *var,
 	    break;
 	case CMODE_32:	/* RGB 888 */
 	    var->bits_per_pixel = 32;
-	    var->red.offset = 0;
+	    var->red.offset = 16;
 	    var->red.length = 8;
 	    var->green.offset = 8;
 	    var->green.length = 8;
-	    var->blue.offset = 16;
+	    var->blue.offset = 0;
 	    var->blue.length = 8;
-	    var->transp.offset = 0;
-	    var->transp.length = 0;
+	    var->transp.offset = 24;
+	    var->transp.length = 8;
 	    break;
     }
     var->red.msb_right = 0;
@@ -908,11 +929,22 @@ static int encode_var(struct fb_var_screeninfo *var,
     var->pixclock = 1000000000/
 	(var->left_margin+var->xres+var->right_margin+var->hsync_len);
     var->pixclock *= 1000;
-    var->pixclock /= vmode_attrs[par->video_mode-1].vfreq*
+    var->pixclock /= vmode_attrs[par->vmode-1].vfreq*
 	 (var->upper_margin+var->yres+var->lower_margin+var->vsync_len);
     var->sync = 0;
 
     return 0;
+}
+
+
+static void init_par(struct atyfb_par *par, int vmode, int cmode)
+{
+    par->vmode = vmode;
+    par->cmode = cmode;
+    par->vxres = vmode_attrs[vmode-1].hres;
+    par->vyres = vmode_attrs[vmode-1].vres;
+    par->xoffset = 0;
+    par->yoffset = 0;
 }
 
 
@@ -994,7 +1026,7 @@ static int atyfb_set_var(struct fb_var_screeninfo *var, int con,
 	    display->line_length = fix.line_length;
 	    display->can_soft_blank = 1;
 	    display->inverse = 0;
-	    switch (par.color_mode) {
+	    switch (par.cmode) {
 		case CMODE_8:
 #if 1
 		    display->dispsw = &fbcon_cfb8;
@@ -1037,10 +1069,19 @@ static int atyfb_set_var(struct fb_var_screeninfo *var, int con,
 static int atyfb_pan_display(struct fb_var_screeninfo *var, int con,
 			     struct fb_info *info)
 {
-    if (var->xoffset || var->yoffset)
+    u32 xres, yres, xoffset, yoffset;
+    struct atyfb_par *par = &current_par;
+
+    xres = vmode_attrs[par->vmode-1].hres;
+    yres = vmode_attrs[par->vmode-1].vres;
+    xoffset = (var->xoffset+7) & ~7;
+    yoffset = var->yoffset;
+    if (xoffset+xres > par->vxres || yoffset+yres > par->vyres)
 	return -EINVAL;
-    else
-	return 0;
+    par->xoffset = xoffset;
+    par->yoffset = yoffset;
+    set_off_pitch(par);
+    return 0;
 }
 
     /*
@@ -1201,53 +1242,58 @@ unsigned long atyfb_of_init(unsigned long mem_start, struct device_node *dp)
     addr += 0x800000;
     frame_buffer = ioremap(addr, 0x800000);
 
-    if (default_par.video_mode != -1) {
+    if (default_video_mode != -1) {
 	sense = read_aty_sense();
 	printk("monitor sense = %x\n", sense);
-	if (default_par.video_mode == VMODE_NVRAM) {
-	    default_par.video_mode = nvram_read_byte(NV_VMODE);
-	    init = get_aty_struct(&default_par);
-	    if (default_par.video_mode <= 0 ||
-		default_par.video_mode > VMODE_MAX || init == 0)
-		default_par.video_mode = VMODE_CHOOSE;
+	if (default_video_mode == VMODE_NVRAM) {
+	    default_video_mode = nvram_read_byte(NV_VMODE);
+	    init = get_aty_struct(default_video_mode);
+	    if (default_video_mode <= 0 ||
+		default_video_mode > VMODE_MAX || init == 0)
+		default_video_mode = VMODE_CHOOSE;
 	}
-	if (default_par.video_mode == VMODE_CHOOSE)
-	    default_par.video_mode = map_monitor_sense(sense);
+	if (default_video_mode == VMODE_CHOOSE)
+	    default_video_mode = map_monitor_sense(sense);
 
-	init = get_aty_struct(&default_par);
+	init = get_aty_struct(default_video_mode);
 	if (!init)
-	    default_par.video_mode = VMODE_640_480_60;
+	    default_video_mode = VMODE_640_480_60;
     }
 
     /*
      * Reduce the pixel size if we don't have enough VRAM.
      */
 
-    if (default_par.color_mode == CMODE_NVRAM)
-	default_par.color_mode = nvram_read_byte(NV_CMODE);
-    if (default_par.color_mode < CMODE_8 ||
-	default_par.color_mode > CMODE_32)
-	default_par.color_mode = CMODE_8;
+    if (default_color_mode == CMODE_NVRAM)
+	default_color_mode = nvram_read_byte(NV_CMODE);
+    if (default_color_mode < CMODE_8 ||
+	default_color_mode > CMODE_32)
+	default_color_mode = CMODE_8;
 
+    init_par(&default_par, default_video_mode, default_color_mode);
     while (aty_vram_reqd(&default_par) > total_vram) {
-	while (default_par.color_mode > CMODE_8 &&
-	       aty_vram_reqd(&default_par) > total_vram)
-	    --default_par.color_mode;
+	while (default_color_mode > CMODE_8 &&
+	       aty_vram_reqd(&default_par) > total_vram) {
+	    --default_color_mode;
+	    init_par(&default_par, default_video_mode, default_color_mode);
+	}
 	/*
 	 * adjust the video mode smaller if there still is not enough VRAM
 	 */
 	if (aty_vram_reqd(&default_par) > total_vram)
 	    do {
-		default_par.video_mode--;
-		init = get_aty_struct(&default_par);
+		default_video_mode--;
+		init_par(&default_par, default_video_mode, default_color_mode);
+		init = get_aty_struct(default_video_mode);
 	    } while ((init == 0) &&
-		     (default_par.video_mode > VMODE_640_480_60));
+		     (default_video_mode > VMODE_640_480_60));
     }
 
     if (chip_type == MACH64_GT_ID && (aty_ld_le32(CONFIG_STAT0) & 7) == 5
 	&& init->crtc_gen_cntl[1] == 0) {
-	    default_par.video_mode = VMODE_640_480_67;
-	    default_par.color_mode = CMODE_8;
+	    default_video_mode = VMODE_640_480_67;
+	    default_color_mode = CMODE_8;
+	    init_par(&default_par, default_video_mode, default_color_mode);
     }
 
     switch (chip_type) {
@@ -1312,20 +1358,20 @@ void atyfb_setup(char *options, int *ints)
 	if (!strncmp(this_opt, "vmode:", 6)) {
 	    vmode = simple_strtoul(this_opt+6, NULL, 0);
 	    if (vmode > 0 && vmode <= VMODE_MAX)
-		default_par.video_mode = vmode;
+		default_video_mode = vmode;
 	} else if (!strncmp(this_opt, "cmode:", 6)) {
 	    depth = simple_strtoul(this_opt+6, NULL, 0);
 	    switch (depth) {
 		case 8:
-		    default_par.color_mode = CMODE_8;
+		    default_color_mode = CMODE_8;
 		    break;
 		case 15:
 		case 16:
-		    default_par.color_mode = CMODE_16;
+		    default_color_mode = CMODE_16;
 		    break;
 		case 24:
 		case 32:
-		    default_par.color_mode = CMODE_32;
+		    default_color_mode = CMODE_32;
 		    break;
 	    };
 	}
@@ -1355,7 +1401,8 @@ static int atyfbcon_switch(int con, struct fb_info *info)
 
 static int atyfbcon_updatevar(int con, struct fb_info *info)
 {
-    /* Nothing */
+    current_par.yoffset = fb_display[con].var.yoffset;
+    set_off_pitch(&current_par);
     return 0;
 }
 
@@ -1421,7 +1468,7 @@ static int atyfb_setcolreg(u_int regno, u_int red, u_int green, u_int blue,
     aty_st_8(DAC_REGS + DAC_MASK, 0xff);
     eieio();
     scale = ((chip_type != MACH64_GX_ID) &&
-	     (current_par.color_mode == CMODE_16)) ? 3 : 0;
+	     (current_par.cmode == CMODE_16)) ? 3 : 0;
     aty_WaitQueue(4);
     aty_cmap_regs->windex = regno << scale;
     eieio();
@@ -1590,26 +1637,28 @@ static int atyfb_console_setmode(struct vc_mode *mode, int doit)
     int err;
     struct fb_var_screeninfo var;
     struct atyfb_par par;
+    int vmode, cmode;
 
     if (mode->mode <= 0 || mode->mode > VMODE_MAX )
 	return -EINVAL;
-    par.video_mode = mode->mode;
+    vmode = mode->mode;
 
     switch (mode->depth) {
 	case 24:
 	case 32:
-	    par.color_mode = CMODE_32;
+	    cmode = CMODE_32;
 	    break;
 	case 16:
-	    par.color_mode = CMODE_16;
+	    cmode = CMODE_16;
 	    break;
 	case 8:
 	case 0:			/* (default) */
-	    par.color_mode = CMODE_8;
+	    cmode = CMODE_8;
 	    break;
 	default:
 	    return -EINVAL;
     }
+    init_par(&par, vmode, cmode);
     encode_var(&var, &par);
     if ((err = decode_var(&var, &par)))
 	return err;
