@@ -10,10 +10,15 @@
 #include <linux/mm.h>
 #include <linux/dlists.h>
 
-/* Most of these flags are experimental and should finally disappear,
- * giving clearer code ... ;-)
- */
+/* The next two defines can be independently enabled for debugging */
 /*#define DEBUG*/
+/*#define DEAD_BEEF*/
+
+#ifdef DEAD_BEEF
+#define DEBUG_BEEF 1
+#else
+#define DEBUG_BEEF 0
+#endif
 
 #ifdef __SMP__
 #define NR_PROCESSORS  NR_CPUS
@@ -50,25 +55,30 @@ struct header { /* this is at the beginning of each memory region */
 	struct simp * father;
 	struct header * next;
 	struct header * prev;
+#ifdef DEBUG
+	/* 2nd cache line */
+	char magic[32];
+#endif
 };
 
 struct simp {
 	/* 1st cache line */
+	struct elem * anchor[NR_PROCESSORS];
+	void * fill[8-NR_PROCESSORS];
+	/* 2nd cache line */
 	long elem_offset;
 	structor again_ctor;
-	struct header * empty_headers;
-	struct elem * anchor[NR_PROCESSORS];
-	void * fill[8-3-NR_PROCESSORS];
-	/* 2nd cache line */
 	long create_offset;
 	long color;
 	long max_color;
-	structor first_ctor;
 	long real_size;
+	structor first_ctor;
 	long size;
+	/* 3rd */
 	structor dtor;
 	long limitfree;
-	/* 3rd */
+	long fill2[6];
+	/* 4th */
 	char name[32];
 };
 
@@ -84,12 +94,16 @@ struct global_data {
 	struct header * global_headers;
 	long changed_flag;
 	long nr_simps;
-	void * fill[5];
+	void * fill[5+8];
 	/* rest */
 	struct simp simps[MAX_SIMPS];
 };
 
 static struct global_data * global = NULL;
+
+#ifdef DEBUG
+static char global_magic[32] = "SIMP header SdC581oi9rY20051962\n";
+#endif
 
 /* Do *not* inline this, it clobbers too many registers... */
 static void alloc_header(struct simp * simp, struct elem ** anchor)
@@ -106,6 +120,9 @@ static void alloc_header(struct simp * simp, struct elem ** anchor)
 #endif
 
 	memset(hdr, 0, HEADER_SIZE);
+#ifdef DEBUG
+	memcpy(hdr->magic, global_magic, sizeof(global_magic));
+#endif
 	hdr->father = simp;
 	hdr->anchor = anchor;
 	hdr->elem_offset = simp->elem_offset;
@@ -157,7 +174,7 @@ struct simp * simp_create(char * name, long size, long clearable_offset,
 		simp->real_size = fraction;
 		fraction >>= 1;
 	}
-	if(clearable_offset < 0) {
+	if(DEBUG_BEEF || clearable_offset < 0) {
 		simp->create_offset = 0;
 		simp->elem_offset = -((long)ELEM_SIZE);
 		simp->real_size = ALIGN_CACHE(size + ELEM_SIZE);
@@ -211,6 +228,37 @@ void * simp_alloc(struct simp * simp)
 	return res;
 }
 
+#ifdef DEBUG
+long check_header(struct header * hdr, void * ptr)
+{
+	struct elem * elem;
+	struct elem * test;
+	if(!hdr) {
+		printk("SIMP: simp_free() with NULL pointer\n");
+		return 1;
+	}
+	if(strncmp(hdr->magic, global_magic, 32)) {
+		printk("SIMP: simpe_free() with bad ptr %p, or header corruption\n", ptr);
+		return 1;
+	}
+	/* This is brute force, but I don't want to pay for any
+	 * overhead if debugging is not enabled, in particular
+	 * no space overhead for keeping hashtables etc. */
+	elem = (void*)(((char*)ptr) + hdr->elem_offset);
+	test = hdr->mylist;
+	while(SIMP_BASE(test) == hdr) {
+		if(test == elem) {
+			printk("SIMP: trying to simp_free(%p) again\n", ptr);
+			return 1;
+		}
+		test = test->next;
+		if(test == hdr->mylist)
+			break;
+	}
+	return 0;
+}
+#endif
+
 void simp_free(void * objp)
 {
 	struct header * hdr;
@@ -222,6 +270,10 @@ void simp_free(void * objp)
 	long free;
 
 	hdr = SIMP_BASE(objp);
+#ifdef DEBUG
+	if(check_header(hdr, objp))
+		return;
+#endif
 	elem = (void*)(((char*)objp) + hdr->elem_offset);
 	
 	tmp = hdr->again_ctor;
@@ -243,6 +295,14 @@ void simp_free(void * objp)
 	myoldelem->prev = elem;
 	elem->prev = prev;
 	prev->next = elem;
+#ifdef DEAD_BEEF
+	{
+		unsigned int * ptr = (unsigned int*)objp;
+		int count = (hdr->father->real_size - ELEM_SIZE) / sizeof(unsigned int);
+		while(count--)
+			*ptr++ = 0xdeadbeef;
+	}
+#endif
 	return;
 
  use_anchor:
@@ -261,16 +321,29 @@ long simp_garbage(void)
 	if(delinquish) do {
 		struct simp * simp = delinquish->father;
 		if(delinquish->free == simp->limitfree) {
+			struct elem * ptr;
+			struct elem * first;
+			struct elem * last;
 			remove_header(&global->global_headers, delinquish);
-			if(simp->dtor) {
-				struct elem * ptr = delinquish->mylist;
-				while(SIMP_BASE(ptr) == delinquish) {
-					simp->dtor(((char*)ptr) - simp->elem_offset);
-					ptr = ptr->next;
-					if(ptr == delinquish->mylist)
-						break;
+			last = ptr = delinquish->mylist;
+			first = last->prev;
+			while(SIMP_BASE(ptr) == delinquish) {
+				last = ptr;
+				ptr = ptr->next;
+				if(simp->dtor)
+					simp->dtor(((char*)last) - simp->elem_offset);
+				if(ptr == delinquish->mylist) {
+					global->global_headers = NULL;
+					goto done;
 				}
 			}
+			first->next = ptr;
+			ptr->prev = first;
+		done:
+#ifdef DEBUG
+			memset(delinquish, 0, SIMP_SIZE);
+#endif
+			free_pages((unsigned long)delinquish, ORDER);
 			return 1;
 		}
 		delinquish = delinquish->next;
