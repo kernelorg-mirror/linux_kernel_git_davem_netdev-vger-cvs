@@ -1,6 +1,5 @@
 /*
- * Linux/arch/m68k/amiga/retz3fb.c -- Low level implementation of the
- *                                    RetinaZ3 frame buffer device
+ * Linux/drivers/video/retz3fb.c -- RetinaZ3 frame buffer device
  *
  *    Copyright (C) 1997 Jes Sorensen
  *
@@ -22,6 +21,7 @@
  */
 
 
+#include <linux/module.h>
 #include <linux/kernel.h>
 #include <linux/errno.h>
 #include <linux/string.h>
@@ -37,6 +37,7 @@
 #include <asm/system.h>
 #include <asm/irq.h>
 #include <asm/pgtable.h>
+#include <asm/linux_logo.h>
 
 #include "retz3fb.h"
 
@@ -98,10 +99,8 @@ static struct retz3_fb_par current_par;
 static int current_par_valid = 0;
 static int currcon = 0;
 
-static struct display disp[MAX_NR_CONSOLES];
+static struct display disp;
 static struct fb_info fb_info;
-
-static int node;        /* node of the /dev/fb?current file */
 
 
 /*
@@ -134,14 +133,11 @@ static struct fb_hwswitch {
 static char retz3_fb_name[16] = "RetinaZ3";
 
 
-static int z3_key = 0;
 static unsigned char retz3_color_table [256][4];
 static unsigned long z3_mem;
 static unsigned long z3_fbmem;
 static unsigned long z3_size;
 static volatile unsigned char *z3_regs;
-
-static long *memstart;
 
 
 /*
@@ -310,9 +306,10 @@ static int z3fb_mode = 0;
  *    Interface used by the world
  */
 
-int retz3_probe(void);
 void retz3_video_setup(char *options, int *ints);
 
+static int retz3_fb_open(int fbidx);
+static int retz3_fb_release(int fbidx);
 static int retz3_fb_get_fix(struct fb_fix_screeninfo *fix, int con);
 static int retz3_fb_get_var(struct fb_var_screeninfo *var, int con);
 static int retz3_fb_set_var(struct fb_var_screeninfo *var, int con);
@@ -327,7 +324,7 @@ static int retz3_fb_ioctl(struct inode *inode, struct file *file,
  *    Interface to the low level console driver
  */
 
-struct fb_info *retz3_fb_init(long *mem_start); /* Through amiga_fb_init() */
+unsigned long retz3_fb_init(unsigned long mem_start);
 static int z3fb_switch(int con);
 static int z3fb_updatevar(int con);
 static void z3fb_blank(int blank);
@@ -374,16 +371,10 @@ static void retz3_blank(int blank);
 static void retz3_fb_get_par(struct retz3_fb_par *par);
 static void retz3_fb_set_par(struct retz3_fb_par *par);
 static int do_fb_set_var(struct fb_var_screeninfo *var, int isactive);
-static struct fb_cmap *get_default_colormap(int bpp);
-static int do_fb_get_cmap(struct fb_cmap *cmap, struct fb_var_screeninfo *var,
-                          int kspc);
-static int do_fb_set_cmap(struct fb_cmap *cmap, struct fb_var_screeninfo *var,
-                          int kspc);
 static void do_install_cmap(int con);
-static void memcpy_fs(int fsfromto, void *to, void *from, int len);
-static void copy_cmap(struct fb_cmap *from, struct fb_cmap *to, int fsfromto);
-static int alloc_cmap(struct fb_cmap *cmap, int len, int transp);
+/*
 static void retz3_fb_set_disp(int con);
+*/
 static int get_video_mode(const char *name);
 
 
@@ -829,17 +820,10 @@ static int retz3_set_video(struct fb_var_screeninfo *var,
 
 static int retz3_init(void)
 {
-	int i;
+	short i;
 #if 0
 	volatile unsigned long *CursorBase;
 #endif
-	unsigned long board_addr, board_size;
-	struct ConfigDev *cd;
-
-	cd = zorro_get_board (z3_key);
-	zorro_config_board (z3_key, 0);
-	board_addr = (unsigned long)cd->cd_BoardAddr;
-	board_size = (unsigned long)cd->cd_BoardSize;
 
 	for (i = 0; i < 256; i++){
 		for (i = 0; i < 256; i++){
@@ -850,24 +834,9 @@ static int retz3_init(void)
 		}
 	}
 
-	*memstart = (*memstart + PAGE_SIZE - 1) & ~(PAGE_SIZE - 1);
-
-	z3_mem = kernel_map (board_addr, board_size,
-			     KERNELMAP_NOCACHE_SER, memstart);
-
-	z3_regs = (char*) z3_mem;
-	z3_fbmem = z3_mem + VIDEO_MEM_OFFSET;
-
-	/* Get memory size - for now we asume its a 4MB board */
-
-	z3_size = 0x00400000; /* 4 MB */
-
-	memset ((char*)z3_fbmem, 0, z3_size);
-
 	/* Disable hardware cursor */
 
 	seq_w(SEQ_CURSOR_Y_INDEX, 0x00);
-
 
 #if 0
 	/* Initialize hardware cursor */
@@ -899,12 +868,12 @@ static int retz3_init(void)
  */
 
 static int retz3_encode_fix(struct fb_fix_screeninfo *fix,
-                          struct retz3_fb_par *par)
+			    struct retz3_fb_par *par)
 {
-	int i;
+	short i;
 
 	strcpy(fix->id, retz3_fb_name);
-	fix->smem_start = z3_fbmem;
+	fix->smem_start = (char *)z3_fbmem;
 	fix->smem_len = z3_size;
 
 	fix->type = FB_TYPE_PACKED_PIXELS;
@@ -966,7 +935,7 @@ static int retz3_decode_var(struct fb_var_screeninfo *var,
 static int retz3_encode_var(struct fb_var_screeninfo *var,
 			    struct retz3_fb_par *par)
 {
-	int i;
+	short i;
 
 	var->xres = par->xres;
 	var->yres = par->yres;
@@ -1063,7 +1032,7 @@ static int retz3_getcolreg(unsigned int regno, unsigned int *red,
 
 void retz3_blank(int blank)
 {
-	int i;
+	short i;
 
 	if (blank)
 		for (i = 0; i < 256; i++){
@@ -1193,14 +1162,15 @@ void retz3_fill (unsigned short x, unsigned short y, unsigned
 #endif
 
 
-/**************************************************************
+#if 0
+/*
  * Move cursor to x, y
  */
 void retz3_MoveCursor (unsigned short x, unsigned short y)
 {
 	/* Guess we gotta deal with the cursor at some point */
 }
-
+#endif
 
 /* -------------------- Interfaces to hardware functions -------------------- */
 
@@ -1242,134 +1212,16 @@ static int do_fb_set_var(struct fb_var_screeninfo *var, int isactive)
 	if ((err = fbhw->decode_var(var, &par)))
 		return err;
 	activate = var->activate;
+
+	/* XXX ... what to do about isactive ? */
+
 	if ((var->activate & FB_ACTIVATE_MASK) == FB_ACTIVATE_NOW && isactive)
 		retz3_fb_set_par(&par);
 	fbhw->encode_var(var, &par);
 	var->activate = activate;
 
-#if 1
 	retz3_set_video(var, &current_par);
-#endif
-	return 0;
-}
 
-
-/*
- *    Default Colormaps
- */
-
-static unsigned short red16[] =
-	{ 0x0000, 0x0000, 0x0000, 0x0000, 0xc000, 0xc000, 0xc000, 0xc000,
-	  0x8000, 0x0000, 0x0000, 0x0000, 0xffff, 0xffff, 0xffff, 0xffff };
-static unsigned short green16[] =
-	{ 0x0000, 0x0000, 0xc000, 0xc000, 0x0000, 0x0000, 0xc000, 0xc000,
-	  0x8000, 0x0000, 0xffff, 0xffff, 0x0000, 0x0000, 0xffff, 0xffff };
-static unsigned short blue16[] =
-	{ 0x0000, 0xc000, 0x0000, 0xc000, 0x0000, 0xc000, 0x0000, 0xc000,
-	  0x8000, 0xffff, 0x0000, 0xffff, 0x0000, 0xffff, 0x0000, 0xffff };
-
-
-static struct fb_cmap default_16_colors =
-   { 0, 16, red16, green16, blue16, NULL };
-
-
-static struct fb_cmap *get_default_colormap(int bpp)
-{
-	return &default_16_colors;
-}
-
-
-#define CNVT_TOHW(val,width)     ((((val)<<(width))+0x7fff-(val))>>16)
-#define CNVT_FROMHW(val,width)   (((width) ? ((((val)<<16)-(val)) / \
-                                              ((1<<(width))-1)) : 0))
-
-static int do_fb_get_cmap(struct fb_cmap *cmap, struct fb_var_screeninfo *var,
-                          int kspc)
-{
-	int i, start;
-	unsigned short *red, *green, *blue, *transp;
-	unsigned int hred, hgreen, hblue, htransp;
-
-	red = cmap->red;
-	green = cmap->green;
-	blue = cmap->blue;
-	transp = cmap->transp;
-	start = cmap->start;
-
-	if (start < 0)
-		return -EINVAL;
-	for (i = 0; i < cmap->len; i++) {
-		if (fbhw->getcolreg(start++, &hred, &hgreen, &hblue, &htransp))
-			return 0;
-		hred = CNVT_FROMHW(hred, var->red.length);
-		hgreen = CNVT_FROMHW(hgreen, var->green.length);
-		hblue = CNVT_FROMHW(hblue, var->blue.length);
-		htransp = CNVT_FROMHW(htransp, var->transp.length);
-		if (kspc) {
-			*red = hred;
-			*green = hgreen;
-			*blue = hblue;
-			if (transp)
-				*transp = htransp;
-		} else {
-			put_user(hred, red);
-			put_user(hgreen, green);
-			put_user(hblue, blue);
-			if (transp)
-				put_user(htransp, transp);
-		}
-		red++;
-		green++;
-		blue++;
-		if (transp)
-			transp++;
-	}
-	return 0;
-}
-
-
-static int do_fb_set_cmap(struct fb_cmap *cmap, struct fb_var_screeninfo *var,
-                          int kspc)
-{
-	int i, start;
-	unsigned short *red, *green, *blue, *transp;
-	unsigned int hred, hgreen, hblue, htransp;
-
-	red = cmap->red;
-	green = cmap->green;
-	blue = cmap->blue;
-	transp = cmap->transp;
-	start = cmap->start;
-
-	if (start < 0)
-		return -EINVAL;
-	for (i = 0; i < cmap->len; i++) {
-		if (kspc) {
-			hred = *red;
-			hgreen = *green;
-			hblue = *blue;
-			htransp = transp ? *transp : 0;
-		} else {
-			get_user(hred, red);
-			get_user(hgreen, green);
-			get_user(hblue, blue);
-			if (transp)
-				get_user(htransp, transp);
-			else
-				htransp = 0;
-		}
-		hred = CNVT_TOHW(hred, var->red.length);
-		hgreen = CNVT_TOHW(hgreen, var->green.length);
-		hblue = CNVT_TOHW(hblue, var->blue.length);
-		htransp = CNVT_TOHW(htransp, var->transp.length);
-		red++;
-		green++;
-		blue++;
-		if (transp)
-			transp++;
-		if (fbhw->setcolreg(start++, hred, hgreen, hblue, htransp))
-			return 0;
-	}
 	return 0;
 }
 
@@ -1378,86 +1230,33 @@ static void do_install_cmap(int con)
 {
 	if (con != currcon)
 		return;
-	if (disp[con].cmap.len)
-		do_fb_set_cmap(&disp[con].cmap, &disp[con].var, 1);
+	if (fb_display[con].cmap.len)
+		fb_set_cmap(&fb_display[con].cmap, &fb_display[con].var, 1,
+			    fbhw->setcolreg);
 	else
-		do_fb_set_cmap(get_default_colormap(disp[con].var.bits_per_pixel),
-                                          &disp[con].var, 1);
+		fb_set_cmap(fb_default_cmap(fb_display[con].var.bits_per_pixel),
+					    &fb_display[con].var, 1,
+					    fbhw->setcolreg);
 }
 
 
-static void memcpy_fs(int fsfromto, void *to, void *from, int len)
+/*
+ *    Open/Release the frame buffer device
+ */
+
+static int retz3_fb_open(int fbidx)
 {
-	switch (fsfromto) {
-	case 0:
-		memcpy(to, from, len);
-		return;
-	case 1:
-		copy_from_user(to, from, len);
-		return;
-	case 2:
-		copy_to_user(to, from, len);
-		return;
-	}
+	/*
+	 * Nothing, only a usage count for the moment
+	 */
+
+	MOD_INC_USE_COUNT;
+	return 0;
 }
 
-
-static void copy_cmap(struct fb_cmap *from, struct fb_cmap *to, int fsfromto)
+static int retz3_fb_release(int fbidx)
 {
-	int size;
-	int tooff = 0, fromoff = 0;
-
-	if (to->start > from->start)
-		fromoff = to->start-from->start;
-	else
-		tooff = from->start-to->start;
-	size = to->len-tooff;
-	if (size > from->len-fromoff)
-		size = from->len-fromoff;
-	if (size < 0)
-		return;
-	size *= sizeof(unsigned short);
-	memcpy_fs(fsfromto, to->red+tooff, from->red+fromoff, size);
-	memcpy_fs(fsfromto, to->green+tooff, from->green+fromoff, size);
-	memcpy_fs(fsfromto, to->blue+tooff, from->blue+fromoff, size);
-	if (from->transp && to->transp)
-		memcpy_fs(fsfromto, to->transp+tooff,
-			  from->transp+fromoff, size);
-}
-
-
-static int alloc_cmap(struct fb_cmap *cmap, int len, int transp)
-{
-	int size = len*sizeof(unsigned short);
-
-	if (cmap->len != len) {
-		if (cmap->red)
-			kfree(cmap->red);
-		if (cmap->green)
-			kfree(cmap->green);
-		if (cmap->blue)
-			kfree(cmap->blue);
-		if (cmap->transp)
-			kfree(cmap->transp);
-		cmap->red = cmap->green = cmap->blue = cmap->transp = NULL;
-		cmap->len = 0;
-		if (!len)
-			return 0;
-		if (!(cmap->red = kmalloc(size, GFP_ATOMIC)))
-			return -1;
-		if (!(cmap->green = kmalloc(size, GFP_ATOMIC)))
-			return -1;
-		if (!(cmap->blue = kmalloc(size, GFP_ATOMIC)))
-			return -1;
-		if (transp) {
-			if (!(cmap->transp = kmalloc(size, GFP_ATOMIC)))
-				return -1;
-		} else
-			cmap->transp = NULL;
-	}
-	cmap->start = 0;
-	cmap->len = len;
-	copy_cmap(get_default_colormap(len), cmap, 0);
+	MOD_DEC_USE_COUNT;
 	return 0;
 }
 
@@ -1474,7 +1273,7 @@ static int retz3_fb_get_fix(struct fb_fix_screeninfo *fix, int con)
 	if (con == -1)
 		retz3_fb_get_par(&par);
 	else
-		error = fbhw->decode_var(&disp[con].var, &par);
+		error = fbhw->decode_var(&fb_display[con].var, &par);
 	return(error ? error : fbhw->encode_fix(fix, &par));
 }
 
@@ -1492,28 +1291,37 @@ static int retz3_fb_get_var(struct fb_var_screeninfo *var, int con)
 		retz3_fb_get_par(&par);
 		error = fbhw->encode_var(var, &par);
 	} else
-		*var = disp[con].var;
+		*var = fb_display[con].var;
 	return error;
 }
 
 
+#if 1
 static void retz3_fb_set_disp(int con)
 {
 	struct fb_fix_screeninfo fix;
+	struct display *display;
+
+	if (con >= 0)
+		display = &fb_display[con];
+	else
+		display = &disp;	/* used during initialization */
 
 	retz3_fb_get_fix(&fix, con);
+
 	if (con == -1)
 		con = 0;
-	disp[con].screen_base = (unsigned char *)fix.smem_start;
-	disp[con].visual = fix.visual;
-	disp[con].type = fix.type;
-	disp[con].type_aux = fix.type_aux;
-	disp[con].ypanstep = fix.ypanstep;
-	disp[con].ywrapstep = fix.ywrapstep;
-	disp[con].can_soft_blank = 1;
-	disp[con].inverse = z3fb_inverse;
-}
 
+	display->screen_base = (unsigned char *)fix.smem_start;
+	display->visual = fix.visual;
+	display->type = fix.type;
+	display->type_aux = fix.type_aux;
+	display->ypanstep = fix.ypanstep;
+	display->ywrapstep = fix.ywrapstep;
+	display->can_soft_blank = 1;
+	display->inverse = z3fb_inverse;
+}
+#endif
 
 /*
  *    Set the User Defined Part of the Display
@@ -1522,27 +1330,58 @@ static void retz3_fb_set_disp(int con)
 static int retz3_fb_set_var(struct fb_var_screeninfo *var, int con)
 {
 	int err, oldxres, oldyres, oldvxres, oldvyres, oldbpp;
+	struct display *display;
+
+	if (con >= 0)
+		display = &fb_display[con];
+	else
+		display = &disp;	/* used during initialization */
+
+#if 0
+	if (con == -1)
+		con = 0;
+#endif
 
 	if ((err = do_fb_set_var(var, con == currcon)))
 		return err;
 	if ((var->activate & FB_ACTIVATE_MASK) == FB_ACTIVATE_NOW) {
-		oldxres = disp[con].var.xres;
-		oldyres = disp[con].var.yres;
-		oldvxres = disp[con].var.xres_virtual;
-		oldvyres = disp[con].var.yres_virtual;
-		oldbpp = disp[con].var.bits_per_pixel;
-		disp[con].var = *var;
+		oldxres = display->var.xres;
+		oldyres = display->var.yres;
+		oldvxres = display->var.xres_virtual;
+		oldvyres = display->var.yres_virtual;
+		oldbpp = display->var.bits_per_pixel;
+		display->var = *var;
+
 		if (oldxres != var->xres || oldyres != var->yres ||
 		    oldvxres != var->xres_virtual ||
 		    oldvyres != var->yres_virtual ||
 		    oldbpp != var->bits_per_pixel) {
-			retz3_fb_set_disp(con);
-			(*fb_info.changevar)(con);
-			alloc_cmap(&disp[con].cmap, 0, 0);
+
+			struct fb_fix_screeninfo fix;
+			retz3_fb_get_fix(&fix, con);
+
+			display->screen_base = fix.smem_start;
+			display->visual = fix.visual;
+			display->type = fix.type;
+			display->type_aux = fix.type_aux;
+			display->ypanstep = fix.ypanstep;
+			display->ywrapstep = fix.ywrapstep;
+			display->line_length = fix.line_length;
+			display->can_soft_blank = 1;
+			display->inverse = z3fb_inverse;
+/*
+	retz3_fb_set_disp(con);
+*/
+			if (fb_info.changevar)
+				(*fb_info.changevar)(con);
+		}
+
+		if (oldbpp != var->bits_per_pixel) {
+			if ((err = fb_alloc_cmap(&display->cmap, 0, 0)))
+				return err;
 			do_install_cmap(con);
 		}
 	}
-	var->activate = 0;
 	return 0;
 }
 
@@ -1554,12 +1393,13 @@ static int retz3_fb_set_var(struct fb_var_screeninfo *var, int con)
 static int retz3_fb_get_cmap(struct fb_cmap *cmap, int kspc, int con)
 {
 	if (con == currcon) /* current console? */
-		return(do_fb_get_cmap(cmap, &disp[con].var, kspc));
-	else if (disp[con].cmap.len) /* non default colormap? */
-		copy_cmap(&disp[con].cmap, cmap, kspc ? 0 : 2);
+		return(fb_get_cmap(cmap, &fb_display[con].var, kspc,
+				   fbhw->getcolreg));
+	else if (fb_display[con].cmap.len) /* non default colormap? */
+		fb_copy_cmap(&fb_display[con].cmap, cmap, kspc ? 0 : 2);
 	else
-		copy_cmap(get_default_colormap(disp[con].var.bits_per_pixel),
-			  cmap, kspc ? 0 : 2);
+		fb_copy_cmap(fb_default_cmap(fb_display[con].var.bits_per_pixel),
+			     cmap, kspc ? 0 : 2);
 	return 0;
 }
 
@@ -1572,15 +1412,17 @@ static int retz3_fb_set_cmap(struct fb_cmap *cmap, int kspc, int con)
 {
 	int err;
 
-	if (!disp[con].cmap.len) {       /* no colormap allocated? */
-		if ((err = alloc_cmap(&disp[con].cmap,
-				      1<<disp[con].var.bits_per_pixel, 0)))
+	if (!fb_display[con].cmap.len) {       /* no colormap allocated? */
+		if ((err = fb_alloc_cmap(&fb_display[con].cmap,
+					 1<<fb_display[con].var.bits_per_pixel,
+					 0)))
 			return err;
 	}
 	if (con == currcon)              /* current console? */
-		return(do_fb_set_cmap(cmap, &disp[con].var, kspc));
+		return(fb_set_cmap(cmap, &fb_display[con].var, kspc,
+				   fbhw->setcolreg));
 	else
-		copy_cmap(cmap, &disp[con].cmap, kspc ? 0 : 1);
+		fb_copy_cmap(cmap, &fb_display[con].cmap, kspc ? 0 : 1);
 	return 0;
 }
 
@@ -1609,22 +1451,15 @@ static int retz3_fb_ioctl(struct inode *inode, struct file *file,
 
 
 static struct fb_ops retz3_fb_ops = {
-   retz3_fb_get_fix, retz3_fb_get_var, retz3_fb_set_var, retz3_fb_get_cmap,
-   retz3_fb_set_cmap, retz3_fb_pan_display, retz3_fb_ioctl
+	retz3_fb_open, retz3_fb_release, retz3_fb_get_fix, retz3_fb_get_var,
+	retz3_fb_set_var, retz3_fb_get_cmap, retz3_fb_set_cmap,
+	retz3_fb_pan_display, retz3_fb_ioctl
 };
 
 
-int retz3_probe(void)
-{
-	z3_key = zorro_find(MANUF_MACROSYSTEMS2, PROD_RETINA_Z3, 0, 0);
-	return(z3_key);
-}
-
-
-void retz3_video_setup(char *options, int *ints)
+__initfunc(void retz3_video_setup(char *options, int *ints))
 {
 	char *this_opt;
-	int i;
 
 	fb_info.fontname[0] = '\0';
 
@@ -1635,11 +1470,7 @@ void retz3_video_setup(char *options, int *ints)
 	     this_opt = strtok(NULL, ",")){
 		if (!strcmp(this_opt, "inverse")) {
 			z3fb_inverse = 1;
-			for (i = 0; i < 16; i++) {
-				red16[i] = ~red16[i];
-				green16[i] = ~green16[i];
-				blue16[i] = ~blue16[i];
-			}
+			fb_invert_cmaps();
 		} else if (!strncmp(this_opt, "font:", 5))
 			strcpy(fb_info.fontname, this_opt+5);
 		else
@@ -1648,25 +1479,88 @@ void retz3_video_setup(char *options, int *ints)
 }
 
 
+#ifndef MODULE
+__initfunc(static int retz3_show_logo(void))
+{
+	struct retz3_fb_par *par = &current_par;
+	short i;
+	unsigned int next_line;
+	unsigned char *p = (unsigned char *)z3_fbmem;
+
+	next_line = (par->xres_vir * par->bpp / 8);
+
+	if (par->bpp == 8) {
+		for (i = 0; i < LINUX_LOGO_COLORS; i++) {
+			retz3_setcolreg(32 + i,
+					linux_logo_red[i],
+					linux_logo_green[i],
+					linux_logo_blue[i],
+					0);
+		}
+#if 0
+		(*fbinfo [0].loadcmap)(&fbinfo [0], 0, linux_logo_colors + 32);
+#endif
+		for (i = 0; i < 80; i++, p += next_line){
+			memcpy (p, linux_logo + 80 * i, 80);
+		}
+	}
+
+	return(80/fb_display[0].fontheight + 1);
+}
+#endif
+
 /*
  *    Initialization
  */
 
-__initfunc(struct fb_info *retz3_fb_init(long *mem_start))
+__initfunc(unsigned long retz3_fb_init(unsigned long mem_start))
 {
 	int err;
+	unsigned long board_addr, board_size;
+	unsigned int key;
+	const struct ConfigDev *cd;
+
 	struct retz3_fb_par par;
 
-	memstart = mem_start;
+	if (!(key = zorro_find(ZORRO_PROD_MACROSYSTEMS_RETINA_Z3, 0, 0)))
+		return -ENODEV;
+
+	cd = zorro_get_board (key);
+	zorro_config_board (key, 0);
+	board_addr = (unsigned long)cd->cd_BoardAddr;
+	board_size = (unsigned long)cd->cd_BoardSize;
+
+	z3_mem = kernel_map (board_addr, board_size,
+			     KERNELMAP_NOCACHE_SER, &mem_start);
+
+	z3_regs = (char*) z3_mem;
+	z3_fbmem = z3_mem + VIDEO_MEM_OFFSET;
+
+	/* Get memory size - for now we asume its a 4MB board */
+
+	z3_size = 0x00400000; /* 4 MB */
+
+	memset ((char*)z3_fbmem, 0, z3_size);
 
 	fbhw = &retz3_switch;
 
-	err = register_framebuffer(retz3_fb_name, &node, &retz3_fb_ops,
-				   NUM_TOTAL_MODES, retz3_fb_predefined);
-	if (err < 0)
-		panic("Cannot register frame buffer\n");
-
 	fbhw->init();
+
+	strcpy(fb_info.modename, retz3_fb_name);
+	fb_info.changevar = NULL;
+	fb_info.node = -1;
+	fb_info.fbops = &retz3_fb_ops;
+	fb_info.fbvar_num = NUM_TOTAL_MODES;
+	fb_info.fbvar = retz3_fb_predefined;
+	fb_info.disp = &disp;
+	fb_info.switch_con = &z3fb_switch;
+	fb_info.updatevar = &z3fb_updatevar;
+	fb_info.blank = &z3fb_blank;
+	fb_info.setcmap = &z3fb_setcmap;
+
+	err = register_framebuffer(&fb_info);
+	if (err < 0)
+		return mem_start;
 
 	if (z3fb_mode == -1)
 		z3fb_mode = 1;
@@ -1674,29 +1568,35 @@ __initfunc(struct fb_info *retz3_fb_init(long *mem_start))
 	fbhw->decode_var(&retz3_fb_predefined[z3fb_mode], &par);
 	fbhw->encode_var(&retz3_fb_predefined[0], &par);
 
-	strcpy(fb_info.modename, retz3_fb_name);
-	fb_info.disp = disp;
-	fb_info.switch_con = &z3fb_switch;
-	fb_info.updatevar = &z3fb_updatevar;
-	fb_info.blank = &z3fb_blank;
-	fb_info.setcmap = &z3fb_setcmap;
-
 	do_fb_set_var(&retz3_fb_predefined[0], 0);
-	retz3_fb_get_var(&disp[0].var, -1);
+	retz3_fb_get_var(&disp.var, -1);
+
 	retz3_fb_set_disp(-1);
+
 	do_install_cmap(0);
 
-	return &fb_info;
+	printk("%s frame buffer device, using %ldK of video memory\n",
+	       fb_info.modename, z3_size>>10);
+
+	/* TODO: This driver cannot be unloaded yet */
+	MOD_INC_USE_COUNT;
+
+#ifndef MODULE
+	if (!console_show_logo)
+		console_show_logo = retz3_show_logo;
+#endif
+	return mem_start;
 }
 
 
 static int z3fb_switch(int con)
 {
 	/* Do we have to save the colormap? */
-	if (disp[currcon].cmap.len)
-		do_fb_get_cmap(&disp[currcon].cmap, &disp[currcon].var, 1);
+	if (fb_display[currcon].cmap.len)
+		fb_get_cmap(&fb_display[currcon].cmap,
+			    &fb_display[currcon].var, 1, fbhw->getcolreg);
 
-	do_fb_set_var(&disp[con].var, 1);
+	do_fb_set_var(&fb_display[con].var, 1);
 	currcon = con;
 	/* Install new colormap */
 	do_install_cmap(con);
@@ -1743,7 +1643,7 @@ static int z3fb_setcmap(struct fb_cmap *cmap, int con)
 
 static int get_video_mode(const char *name)
 {
-	int i;
+	short i;
 
 	for (i = 1; i <= NUM_PREDEF_MODES; i++)
 		if (!strcmp(name, retz3_fb_modenames[i])){
@@ -1752,3 +1652,28 @@ static int get_video_mode(const char *name)
 		}
 	return -1;
 }
+
+
+#ifdef MODULE
+int init_module(void)
+{
+	return(retz3_fb_init(NULL));
+}
+
+void cleanup_module(void)
+{
+	/*
+	 * Not reached because the usecount will never
+	 * be decremented to zero
+	 */
+	unregister_framebuffer(&fb_info);
+	/* TODO: clean up ... */
+}
+#endif /* MODULE */
+
+
+/*
+ *  Visible symbols for modules
+ */
+
+EXPORT_SYMBOL(retz3_bitblt);

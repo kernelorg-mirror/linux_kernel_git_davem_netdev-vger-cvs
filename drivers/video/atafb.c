@@ -1,5 +1,5 @@
 /*
- * atari/atafb.c -- Low level implementation of Atari frame buffer device
+ * linux/drivers/video/atafb.c -- Atari builtin chipset frame buffer device
  *
  *  Copyright (C) 1994 Martin Schaller & Roman Hodek
  *  
@@ -38,6 +38,7 @@
 #define ATAFB_EXT
 #define ATAFB_FALCON
 
+#include <linux/module.h>
 #include <linux/kernel.h>
 #include <linux/sched.h>
 #include <linux/errno.h>
@@ -71,8 +72,6 @@
 
 
 static int default_par=0;	/* default resolution (0=none) */
-
-static int node;		/* node of the /dev/fb?current file */
 
 static unsigned long default_mem_req=0;
 
@@ -155,7 +154,7 @@ static int currcon=0;
 
 static int mono_moni=0;
 
-static struct display disp[MAX_NR_CONSOLES];
+static struct display disp;
 
 
 #ifdef ATAFB_EXT
@@ -171,7 +170,7 @@ static unsigned long	external_vgaiobase = 0;
 static unsigned int		external_bitspercol = 6;
 
 /* 
-++JOE <joe@amber.dinoco.de>: 
+JOE <joe@amber.dinoco.de>: 
 added card type for external driver, is only needed for
 colormap handling.
 */
@@ -504,7 +503,7 @@ static int tt_encode_fix( struct fb_fix_screeninfo *fix,
 	int mode, i;
 
 	strcpy(fix->id,"Atari Builtin");
-	fix->smem_start=real_screen_base;
+	fix->smem_start = (char *)real_screen_base;
 	fix->smem_len = screen_len;
 	fix->type=FB_TYPE_INTERLEAVED_PLANES;
 	fix->type_aux=2;
@@ -830,7 +829,7 @@ static int falcon_encode_fix( struct fb_fix_screeninfo *fix,
 	int i;
 
 	strcpy(fix->id, "Atari Builtin");
-	fix->smem_start = real_screen_base;
+	fix->smem_start = (char *)real_screen_base;
 	fix->smem_len = screen_len;
 	fix->type = FB_TYPE_INTERLEAVED_PLANES;
 	fix->type_aux = 2;
@@ -1622,7 +1621,7 @@ static int falcon_pan_display( struct fb_var_screeninfo *var,
 							   struct atari_fb_par *par )
 {
 	int xoffset;
-	int bpp = disp[currcon].var.bits_per_pixel;
+	int bpp = fb_display[currcon].var.bits_per_pixel;
 
 	if (bpp == 1)
 		var->xoffset = up(var->xoffset, 32);
@@ -1633,13 +1632,13 @@ static int falcon_pan_display( struct fb_var_screeninfo *var,
 		var->xoffset = up(var->xoffset, 2);
 	}
 	par->hw.falcon.line_offset = bpp *
-	       	(disp[currcon].var.xres_virtual - disp[currcon].var.xres) / 16;
+	       	(fb_display[currcon].var.xres_virtual - fb_display[currcon].var.xres) / 16;
 	if (par->hw.falcon.xoffset)
 		par->hw.falcon.line_offset -= bpp;
 	xoffset = var->xoffset - par->hw.falcon.xoffset;
 
 	par->screen_base = screen_base +
-	        (var->yoffset * disp[currcon].var.xres_virtual + xoffset) * bpp / 8;
+	        (var->yoffset * fb_display[currcon].var.xres_virtual + xoffset) * bpp / 8;
 	if (fbhw->set_screen_base)
 		fbhw->set_screen_base (par->screen_base);
 	else
@@ -1778,16 +1777,16 @@ static int stste_encode_fix( struct fb_fix_screeninfo *fix,
 	int mode, i;
 
 	strcpy(fix->id,"Atari Builtin");
-	fix->smem_start=real_screen_base;
-	fix->smem_len=screen_len;
-	fix->type=FB_TYPE_INTERLEAVED_PLANES;
-	fix->type_aux=2;
-	fix->visual=FB_VISUAL_PSEUDOCOLOR;
+	fix->smem_start = (char *)real_screen_base;
+	fix->smem_len = screen_len;
+	fix->type = FB_TYPE_INTERLEAVED_PLANES;
+	fix->type_aux = 2;
+	fix->visual = FB_VISUAL_PSEUDOCOLOR;
 	mode = par->hw.st.mode & 3;
 	if (mode == ST_HIGH) {
-		fix->type=FB_TYPE_PACKED_PIXELS;
-		fix->type_aux=0;
-		fix->visual=FB_VISUAL_MONO10;
+		fix->type = FB_TYPE_PACKED_PIXELS;
+		fix->type_aux = 0;
+		fix->visual = FB_VISUAL_MONO10;
 	}
 	if (ATARIHW_PRESENT(EXTD_SHIFTER)) {
 		fix->xpanstep = 16;
@@ -2105,7 +2104,7 @@ static int ext_encode_fix( struct fb_fix_screeninfo *fix,
 	int i;
 
 	strcpy(fix->id,"Unknown Extern");
-	fix->smem_start=external_addr;
+	fix->smem_start=(char *)external_addr;
 	fix->smem_len=(external_len + PAGE_SIZE -1) & PAGE_MASK;
 	if (external_depth == 1) {
 		fix->type = FB_TYPE_PACKED_PIXELS;
@@ -2335,8 +2334,8 @@ static int pan_display( struct fb_var_screeninfo *var,
 	else
 		var->xoffset = up(var->xoffset, 16);
 	par->screen_base = screen_base +
-	        (var->yoffset * disp[currcon].var.xres_virtual + var->xoffset)
-	        * disp[currcon].var.bits_per_pixel / 8;
+	        (var->yoffset * fb_display[currcon].var.xres_virtual + var->xoffset)
+	        * fb_display[currcon].var.bits_per_pixel / 8;
 	if (fbhw->set_screen_base)
 		fbhw->set_screen_base (par->screen_base);
 	else
@@ -2410,8 +2409,8 @@ static void atari_fb_set_par( struct atari_fb_par *par )
 static int
 fb_update_var(int con)
 {
-	int off=disp[con].var.yoffset*disp[con].var.xres_virtual*
-			disp[con].var.bits_per_pixel>>3;
+	int off=fb_display[con].var.yoffset*fb_display[con].var.xres_virtual*
+			fb_display[con].var.bits_per_pixel>>3;
 
 	current_par.screen_base=screen_base + off;
 
@@ -2437,229 +2436,41 @@ do_fb_set_var(struct fb_var_screeninfo *var, int isactive)
 
 /* Functions for handling colormap */
 
-/* there seems to be a bug in gcc 2.5.8 which inhibits using an other solution */
-/* I always get a sigsegv */
-
-static short red16[]=
-	{ 0x0000,0x0000,0x0000,0x0000,0xc000,0xc000,0xc000,0xc000,
-	  0x8000,0x0000,0x0000,0x0000,0xffff,0xffff,0xffff,0xffff};
-static short green16[]=
-	{ 0x0000,0x0000,0xc000,0xc000,0x0000,0x0000,0xc000,0xc000,
-	  0x8000,0x0000,0xffff,0xffff,0x0000,0x0000,0xffff,0xffff};
-static short blue16[]=
-	{ 0x0000,0xc000,0x0000,0xc000,0x0000,0xc000,0x0000,0xc000,
-	  0x8000,0xffff,0x0000,0xffff,0x0000,0xffff,0x0000,0xffff};
-
-static short red4[]=
-	{ 0x0000,0xc000,0x8000,0xffff};
-static short green4[]=
-	{ 0x0000,0xc000,0x8000,0xffff};
-static short blue4[]=
-	{ 0x0000,0xc000,0x8000,0xffff};
-
-static short red2[]=
-	{ 0x0000,0xffff};
-static short green2[]=
-	{ 0x0000,0xffff};
-static short blue2[]=
-	{ 0x0000,0xffff};
-
-static struct fb_cmap default_16_colors = {
-    0, 16, red16, green16, blue16, NULL
-};
-static struct fb_cmap default_4_colors = {
-    0, 4, red4, green4, blue4, NULL
-};
-static struct fb_cmap default_2_colors = {
-    0, 2, red2, green2, blue2, NULL
-};
-
-static struct fb_cmap *
-get_default_colormap(int bpp)
-{
-	if (bpp == 1)
-		return &default_2_colors;
-	if (bpp == 2)
-		return &default_4_colors;
-	return &default_16_colors;
-}
-
-#define CNVT_TOHW(val,width)	(((val) << (width)) + 0x7fff - (val)) >> 16
-#define CNVT_FROMHW(val,width) ((width)?((((val) << 16) - (val)) / ((1<<(width))-1)):0)
-
-
-static int
-do_fb_get_cmap(struct fb_cmap *cmap, struct fb_var_screeninfo *var, int kspc)
-{
-	int i,start;
-	unsigned short *red,*green,*blue,*transp;
-	unsigned int hred,hgreen,hblue,htransp;
-
-	red=cmap->red;
-	green=cmap->green;
-	blue=cmap->blue;
-	transp=cmap->transp;
-	start=cmap->start;
-	if (start < 0)
-		return EINVAL;
-	for (i=0 ; i < cmap->len ; i++) {
-		if (fbhw->getcolreg(start++, &hred, &hgreen, &hblue, &htransp))
-			return 0;
-		hred=CNVT_FROMHW(hred,var->red.length);
-		hgreen=CNVT_FROMHW(hgreen,var->green.length);
-		hblue=CNVT_FROMHW(hblue,var->blue.length);
-		htransp=CNVT_FROMHW(htransp,var->transp.length);
-		if (kspc) {
-			*red=hred;
-			*green=hgreen;
-			*blue=hblue;
-			if (transp) *transp=htransp;
-		}
-		else {
-			put_user(hred, red);
-			put_user(hgreen, green);
-			put_user(hblue, blue);
-			if (transp) put_user(htransp, transp);
-		}
-		red++;
-		green++;
-		blue++;
-		if (transp) transp++;
-	}
-	return 0;
-}
-
-static int
-do_fb_set_cmap(struct fb_cmap *cmap, struct fb_var_screeninfo *var, int kspc)
-{
-	int i,start;
-	unsigned short *red,*green,*blue,*transp;
-	unsigned int hred,hgreen,hblue,htransp;
-
-	red=cmap->red;
-	green=cmap->green;
-	blue=cmap->blue;
-	transp=cmap->transp;
-	start=cmap->start;
-
-	if (start < 0)
-		return -EINVAL;
-	for (i=0 ; i < cmap->len ; i++) {
-		if (kspc) {
-			hred=*red;
-			hgreen=*green;
-			hblue=*blue;
-			htransp=(transp) ? *transp : 0;
-		}
-		else {
-			get_user(hred, red);
-			get_user(hgreen, green);
-			get_user(hblue, blue);
-			if (transp)
-				get_user(htransp, transp);
-			else
-				htransp = 0;
-		}
-		hred=CNVT_TOHW(hred,var->red.length);
-		hgreen=CNVT_TOHW(hgreen,var->green.length);
-		hblue=CNVT_TOHW(hblue,var->blue.length);
-		htransp=CNVT_TOHW(htransp,var->transp.length);
-		red++;
-		green++;
-		blue++;
-		if (transp) transp++;
-		if (fbhw->setcolreg(start++, hred, hgreen, hblue, htransp))
-			return 0;
-	}
-	return 0;
-}
-
 static void
 do_install_cmap(int con)
 {
 	if (con != currcon)
 		return;
-	if (disp[con].cmap.len)
-		do_fb_set_cmap(&disp[con].cmap, &(disp[con].var), 1);
+	if (fb_display[con].cmap.len)
+		fb_set_cmap(&fb_display[con].cmap, &(fb_display[con].var), 1,
+			    fbhw->setcolreg);
 	else
-		do_fb_set_cmap(get_default_colormap(
-				disp[con].var.bits_per_pixel), &(disp[con].var), 1);		
+		fb_set_cmap(fb_default_cmap(fb_display[con].var.bits_per_pixel),
+					    &(fb_display[con].var), 1,
+					    fbhw->setcolreg);		
 }
 
-static void
-memcpy_fs(int fsfromto, void *to, void *from, int len)
+
+	/*
+	 * Open/Release the frame buffer device
+	 */
+
+static int atari_fb_open(int fbidx)
 {
-	switch (fsfromto) {
-	case 0:
-		memcpy(to,from,len);
-		return;
-	case 1:
-		copy_from_user(to,from,len);
-		return;
-	case 2:
-		copy_to_user(to,from,len);
-		return;
-	}
+	/*
+	 * Nothing, only a usage count for the moment
+	 */
+
+	MOD_INC_USE_COUNT;
+	return(0);
 }
 
-static void
-copy_cmap(struct fb_cmap *from, struct fb_cmap *to, int fsfromto)
+static int atari_fb_release(int fbidx)
 {
-	int size;
-	int tooff=0, fromoff=0;
-
-	if (to->start > from->start)
-		fromoff=to->start-from->start;
-	else
-		tooff=from->start-to->start;			
-	size=to->len-tooff;
-	if (size > from->len-fromoff)
-		size=from->len-fromoff;
-	if (size < 0)
-		return;
-	size*=sizeof(unsigned short);
-	memcpy_fs(fsfromto, to->red+tooff, from->red+fromoff, size);
-	memcpy_fs(fsfromto, to->green+tooff, from->green+fromoff, size);
-	memcpy_fs(fsfromto, to->blue+tooff, from->blue+fromoff, size);
-	if (from->transp && to->transp)
-		memcpy_fs(fsfromto, to->transp+tooff, from->transp+fromoff, size);
+	MOD_DEC_USE_COUNT;
+	return(0);
 }
- 
-static int
-alloc_cmap(struct fb_cmap *cmap,int len,int transp)
-{
-	int size=len*sizeof(unsigned short);
-	if (cmap->len != len) {
-		if (cmap->red)
-			kfree(cmap->red);
-		if (cmap->green)
-			kfree(cmap->green);
-		if (cmap->blue)
-			kfree(cmap->blue);
-		if (cmap->transp)
-			kfree(cmap->transp);
-		cmap->red=cmap->green=cmap->blue=cmap->transp=NULL;
-		cmap->len=0;
-		if (! len)
-			return 0;
-		if (! (cmap->red=kmalloc(size, GFP_ATOMIC)))
-			return -1;
-		if (! (cmap->green=kmalloc(size, GFP_ATOMIC)))
-			return -1;
-		if (! (cmap->blue=kmalloc(size, GFP_ATOMIC)))
-			return -1;
-		if (transp) {
-			if (! (cmap->transp=kmalloc(size, GFP_ATOMIC)))
-				return -1;
-		}
-		else
-			cmap->transp=NULL;
-	}
-	cmap->start=0;
-	cmap->len=len;
-	copy_cmap(get_default_colormap(len), cmap, 0);
-	return 0;
-}	
+
 
 static int
 atari_fb_get_fix(struct fb_fix_screeninfo *fix, int con)
@@ -2668,7 +2479,7 @@ atari_fb_get_fix(struct fb_fix_screeninfo *fix, int con)
 	if (con == -1)
 		atari_fb_get_par(&par);
 	else
-		fbhw->decode_var(&disp[con].var,&par);
+		fbhw->decode_var(&fb_display[con].var,&par);
 	return fbhw->encode_fix(fix, &par);
 }
 	
@@ -2681,7 +2492,7 @@ atari_fb_get_var(struct fb_var_screeninfo *var, int con)
 		fbhw->encode_var(var, &par);
 	}
 	else
-		*var=disp[con].var;
+		*var=fb_display[con].var;
 	return 0;
 }
 
@@ -2689,23 +2500,29 @@ static void
 atari_fb_set_disp(int con)
 {
 	struct fb_fix_screeninfo fix;
+	struct display *display;
+
+	if (con >= 0)
+		display = &fb_display[con];
+	else
+		display = &disp;	/* used during initialization */
 
 	atari_fb_get_fix(&fix, con);
 	if (con == -1)
 		con=0;
-	disp[con].screen_base = (u_char *)fix.smem_start;
-	disp[con].visual = fix.visual;
-	disp[con].type = fix.type;
-	disp[con].type_aux = fix.type_aux;
-	disp[con].ypanstep = fix.ypanstep;
-	disp[con].ywrapstep = fix.ywrapstep;
-	disp[con].line_length = fix.line_length;
+	display->screen_base = (u_char *)fix.smem_start;
+	display->visual = fix.visual;
+	display->type = fix.type;
+	display->type_aux = fix.type_aux;
+	display->ypanstep = fix.ypanstep;
+	display->ywrapstep = fix.ywrapstep;
+	display->line_length = fix.line_length;
 	if (fix.visual != FB_VISUAL_PSEUDOCOLOR &&
 		fix.visual != FB_VISUAL_DIRECTCOLOR)
-		disp[con].can_soft_blank = 0;
+		display->can_soft_blank = 0;
 	else
-		disp[con].can_soft_blank = 1;
-	disp[con].inverse =
+		display->can_soft_blank = 1;
+	display->inverse =
 	    (fix.visual == FB_VISUAL_MONO01 ? !inverse : inverse);
 }
 
@@ -2717,13 +2534,13 @@ atari_fb_set_var(struct fb_var_screeninfo *var, int con)
 	if ((err=do_fb_set_var(var, con==currcon)))
 		return err;
 	if ((var->activate & FB_ACTIVATE_MASK) == FB_ACTIVATE_NOW) {
-		oldxres=disp[con].var.xres;
-		oldyres=disp[con].var.yres;
-		oldxres_virtual=disp[con].var.xres_virtual;
-		oldyres_virtual=disp[con].var.yres_virtual;
-		oldbpp=disp[con].var.bits_per_pixel;
-		oldyoffset=disp[con].var.yoffset;
-		disp[con].var=*var;
+		oldxres=fb_display[con].var.xres;
+		oldyres=fb_display[con].var.yres;
+		oldxres_virtual=fb_display[con].var.xres_virtual;
+		oldyres_virtual=fb_display[con].var.yres_virtual;
+		oldbpp=fb_display[con].var.bits_per_pixel;
+		oldyoffset=fb_display[con].var.yoffset;
+		fb_display[con].var=*var;
 		if (oldxres != var->xres || oldyres != var->yres 
 		    || oldxres_virtual != var->xres_virtual
 		    || oldyres_virtual != var->yres_virtual
@@ -2731,7 +2548,7 @@ atari_fb_set_var(struct fb_var_screeninfo *var, int con)
 		    || oldyoffset != var->yoffset) {
 			atari_fb_set_disp(con);
 			(*fb_info.changevar)(con);
-			alloc_cmap(&disp[con].cmap, 0, 0);
+			fb_alloc_cmap(&fb_display[con].cmap, 0, 0);
 			do_install_cmap(con);
 		}
 	}
@@ -2745,13 +2562,14 @@ static int
 atari_fb_get_cmap(struct fb_cmap *cmap, int kspc, int con)
 {
 	if (con == currcon) /* current console ? */
-		return do_fb_get_cmap(cmap, &(disp[con].var), kspc);
+		return fb_get_cmap(cmap, &(fb_display[con].var), kspc,
+				   fbhw->getcolreg);
 	else
-		if (disp[con].cmap.len) /* non default colormap ? */
-			copy_cmap(&disp[con].cmap, cmap, kspc ? 0 : 2);
+		if (fb_display[con].cmap.len) /* non default colormap ? */
+			fb_copy_cmap(&fb_display[con].cmap, cmap, kspc ? 0 : 2);
 		else
-			copy_cmap(get_default_colormap(
-			    disp[con].var.bits_per_pixel), cmap, kspc ? 0 : 2);
+			fb_copy_cmap(fb_default_cmap(fb_display[con].var.bits_per_pixel),
+				     cmap, kspc ? 0 : 2);
 	return 0;
 }
 
@@ -2759,15 +2577,17 @@ static int
 atari_fb_set_cmap(struct fb_cmap *cmap, int kspc, int con)
 {
 	int err;
-	if (! disp[con].cmap.len) { /* no colormap allocated ? */
-		if ((err = alloc_cmap(&disp[con].cmap, 
-					1 << disp[con].var.bits_per_pixel, 0)))
+	if (! fb_display[con].cmap.len) { /* no colormap allocated ? */
+		if ((err = fb_alloc_cmap(&fb_display[con].cmap,
+					 1 << fb_display[con].var.bits_per_pixel,
+					 0)))
 		return err;
 	}
 	if (con == currcon) /* current console ? */
-		return do_fb_set_cmap(cmap, &(disp[con].var), kspc);
+		return fb_set_cmap(cmap, &(fb_display[con].var), kspc,
+				   fbhw->setcolreg);
 	else
-		copy_cmap(cmap, &disp[con].cmap, kspc ? 0 : 1);
+		fb_copy_cmap(cmap, &fb_display[con].cmap, kspc ? 0 : 1);
 	return 0;
 }
 
@@ -2778,8 +2598,8 @@ atari_fb_pan_display(struct fb_var_screeninfo *var, int con)
 	int yoffset = var->yoffset;
 	int err;
 
-	if (   xoffset < 0 || xoffset + disp[con].var.xres > disp[con].var.xres_virtual
-	    || yoffset < 0 || yoffset + disp[con].var.yres > disp[con].var.yres_virtual)
+	if (   xoffset < 0 || xoffset + fb_display[con].var.xres > fb_display[con].var.xres_virtual
+	    || yoffset < 0 || yoffset + fb_display[con].var.yres > fb_display[con].var.yres_virtual)
 		return -EINVAL;
 
 	if (con == currcon) {
@@ -2790,8 +2610,8 @@ atari_fb_pan_display(struct fb_var_screeninfo *var, int con)
 		else
 			return -EINVAL;
 	}
-	disp[con].var.xoffset = var->xoffset;
-	disp[con].var.yoffset = var->yoffset;
+	fb_display[con].var.xoffset = var->xoffset;
+	fb_display[con].var.yoffset = var->yoffset;
 	return 0;
 }
 
@@ -2820,8 +2640,9 @@ atari_fb_ioctl(struct inode *inode, struct file *file, unsigned int cmd,
 }
 
 static struct fb_ops atari_fb_ops = {
-	atari_fb_get_fix, atari_fb_get_var, atari_fb_set_var, atari_fb_get_cmap,
-	atari_fb_set_cmap, atari_fb_pan_display, atari_fb_ioctl	
+	atari_fb_open, atari_fb_release, atari_fb_get_fix, atari_fb_get_var,
+	atari_fb_set_var, atari_fb_get_cmap, atari_fb_set_cmap,
+	atari_fb_pan_display, atari_fb_ioctl	
 };
 
 static void
@@ -2869,9 +2690,10 @@ static int
 atafb_switch(int con)
 {
 	/* Do we have to save the colormap ? */
-	if (disp[currcon].cmap.len)
-		do_fb_get_cmap(&disp[currcon].cmap, &(disp[currcon].var), 1);
-	do_fb_set_var(&disp[con].var,1);
+	if (fb_display[currcon].cmap.len)
+		fb_get_cmap(&fb_display[currcon].cmap,
+			    &(fb_display[currcon].var), 1, fbhw->getcolreg);
+	do_fb_set_var(&fb_display[con].var,1);
 	currcon=con;
 	/* Install new colormap */
 	do_install_cmap(con);
@@ -2900,7 +2722,8 @@ atafb_blank(int blank)
 		cmap.transp=NULL;
 		cmap.start=0;
 		cmap.len=16;
-		do_fb_set_cmap(&cmap, &(disp[currcon].var), 1);
+		fb_set_cmap(&cmap, &(fb_display[currcon].var), 1,
+			    fbhw->setcolreg);
 	}
 	else
 		do_install_cmap(currcon);
@@ -2912,19 +2735,16 @@ atafb_setcmap(struct fb_cmap *cmap, int con)
 	return(atari_fb_set_cmap(cmap, 1, con));
 }
 
-__initfunc(struct fb_info *
-atari_fb_init(long *mem_start))
+__initfunc(unsigned long atari_fb_init(unsigned long mem_start))
 {
 	int err;
 	int pad;
 	int detected_mode;
 	unsigned long mem_req;
-	struct fb_var_screeninfo *var;
-	
-	err=register_framebuffer("Atari Builtin", &node, &atari_fb_ops, 
-			num_atari_fb_predefined, atari_fb_predefined);
-	if (err < 0)
-		panic ("Cannot register frame buffer\n");
+
+	if (!MACH_IS_ATARI)
+	        return mem_start;
+
 	do {
 #ifdef ATAFB_EXT
 		if (external_addr) {
@@ -2968,7 +2788,7 @@ atari_fb_init(long *mem_start))
 		mem_req = default_mem_req + ovsc_offset +
 			ovsc_addlen;
 		mem_req = ((mem_req + PAGE_SIZE - 1) & PAGE_MASK) + PAGE_SIZE;
-		screen_base = (unsigned long) atari_stram_alloc(mem_req, mem_start);
+		screen_base = (unsigned long) atari_stram_alloc(mem_req, (unsigned long *)mem_start);
 		memset((char *) screen_base, 0, mem_req);
 		pad = ((screen_base + PAGE_SIZE-1) & PAGE_MASK) - screen_base;
 		screen_base+=pad;
@@ -2988,12 +2808,13 @@ atari_fb_init(long *mem_start))
 		/* Map the video memory (physical address given) to somewhere
 		 * in the kernel address space.
 		 */
-		*mem_start = (*mem_start+PAGE_SIZE-1) & ~(PAGE_SIZE-1);
+		mem_start = PAGE_ALIGN(mem_start);
 		external_addr = kernel_map(external_addr, external_len,
-									KERNELMAP_NO_COPYBACK, mem_start);
+					   KERNELMAP_NO_COPYBACK, &mem_start);
 		if (external_vgaiobase)
 			external_vgaiobase = kernel_map(external_vgaiobase,
-				0x10000, KERNELMAP_NOCACHE_SER, mem_start);
+				0x10000, KERNELMAP_NOCACHE_SER, &mem_start);
+		mem_start += PAGE_SIZE;
 		screen_base      =
 		real_screen_base = external_addr;
 		screen_len       = external_len & PAGE_MASK;
@@ -3002,21 +2823,35 @@ atari_fb_init(long *mem_start))
 #endif /* ATAFB_EXT */
 
 	strcpy(fb_info.modename, "Atari Builtin ");
-	fb_info.disp=disp;
-	fb_info.switch_con=&atafb_switch;
-	fb_info.updatevar=&fb_update_var;
-	fb_info.blank=&atafb_blank;
-	fb_info.setcmap=&atafb_setcmap;
-	var=atari_fb_predefined+default_par-1;
-	do_fb_set_var(var,1);
-	strcat(fb_info.modename,fb_var_names[default_par-1][0]);
+	fb_info.changevar = NULL;
+	fb_info.node = -1;
+	fb_info.fbops = &atari_fb_ops;
+	fb_info.fbvar_num = num_atari_fb_predefined;
+	fb_info.fbvar = atari_fb_predefined;
+	fb_info.disp = &disp;
+	fb_info.switch_con = &atafb_switch;
+	fb_info.updatevar = &fb_update_var;
+	fb_info.blank = &atafb_blank;
+	fb_info.setcmap = &atafb_setcmap;
+	do_fb_set_var(&atari_fb_predefined[default_par-1], 1);
+	strcat(fb_info.modename, fb_var_names[default_par-1][0]);
 
-	atari_fb_get_var(&disp[0].var, -1);
+	err=register_framebuffer(&fb_info);
+	if (err < 0)
+		return(err);
+
+	atari_fb_get_var(&disp.var, -1);
 	atari_fb_set_disp(-1);
 	printk("Determined %dx%d, depth %d\n",
-	       disp[0].var.xres, disp[0].var.yres, disp[0].var.bits_per_pixel );
+	       disp.var.xres, disp.var.yres, disp.var.bits_per_pixel);
 	do_install_cmap(0);
-	return &fb_info;
+	printk("%s frame buffer device, using %dK of video memory\n",
+	       fb_info.modename, screen_len>>10);
+
+	/* TODO: This driver cannot be unloaded yet */
+	MOD_INC_USE_COUNT;
+
+	return mem_start;
 }
 
 /* a strtok which returns empty strings, too */
@@ -3041,7 +2876,7 @@ static char * strtoke(char * s,const char * ct)
   return sbegin;
 }
 
-void atari_video_setup( char *options, int *ints )
+__initfunc(void atari_video_setup( char *options, int *ints ))
 {
     char *this_opt;
     int temp;
@@ -3290,3 +3125,18 @@ void atari_video_setup( char *options, int *ints )
 		;
 	}
 }
+
+#ifdef MODULE
+int init_module(void)
+{
+	return(atari_fb_init(NULL));
+}
+
+void cleanup_module(void)
+{
+	/* Not reached because the usecount will never
+	   be decremented to zero */
+	unregister_framebuffer(&fb_info);
+	/* TODO: clean up ... */
+}
+#endif /* MODULE */

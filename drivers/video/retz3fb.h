@@ -1,6 +1,6 @@
 /*
- * Linux/arch/m68k/amiga/retz3fb.h -- Defines and macros for the
- *                                    RetinaZ3 frame buffer device
+ * linux/drivers/video/retz3fb.h -- Defines and macros for the RetinaZ3 frame
+ *				    buffer device
  *
  *    Copyright (C) 1997 Jes Sorensen
  *

@@ -1,5 +1,5 @@
 /*
- * linux/arch/m68k/console/txtcon.c -- Low level text mode based console driver
+ * linux/drivers/video/txtcon.c -- Low level text mode based console driver
  *
  *    Copyright (C) 1995 Geert Uytterhoeven
  *
@@ -22,7 +22,7 @@
     *    Interface used by the world
     */
 
-static u_long txtcon_startup(u_long kmem_start, const char **display_desc);
+static int txtcon_startup(u_long *kmem_start, const char **display_desc);
 static void txtcon_init(struct vc_data *conp);
 static int txtcon_deinit(struct vc_data *conp);
 static int txtcon_clear(struct vc_data *conp, int sy, int sx, int height,
@@ -41,10 +41,9 @@ static int txtcon_set_font(struct vc_data *conp, int w, int h, char *data);
 static int txtcon_set_palette(struct vc_data *conp, unsigned char *table);
 
 
-static u_long txtcon_startup(u_long kmem_start, const char **display_desc)
+static int txtcon_startup(u_long *kmem_start, const char **display_desc)
 {
-   *display_desc = "Not yet implemented";
-   return(kmem_start);
+   return -ENODEV;
 }
 
 
@@ -144,4 +143,3 @@ struct consw txt_con = {
    txtcon_putcs, txtcon_cursor, txtcon_scroll, txtcon_bmove, txtcon_switch,
    txtcon_blank, txtcon_get_font, txtcon_set_font, txtcon_set_palette
 };
-

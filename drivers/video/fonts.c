@@ -58,7 +58,7 @@ static struct softfontdesc softfonts[] = {
      fontdata_pearl8x8 },
 };
 
-static u_long numsoftfonts = sizeof(softfonts)/sizeof(*softfonts);
+static unsigned int numsoftfonts = sizeof(softfonts)/sizeof(*softfonts);
 
 
    /*
@@ -67,7 +67,7 @@ static u_long numsoftfonts = sizeof(softfonts)/sizeof(*softfonts);
 
 int findsoftfont(char *name, int *width, int *height, u_char *data[])
 {
-   int i;
+   unsigned int i;
 
    for (i = 0; i < numsoftfonts; i++)
       if (!strcmp(softfonts[i].name, name)) {

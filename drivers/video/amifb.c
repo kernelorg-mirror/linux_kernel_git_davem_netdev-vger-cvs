@@ -1,6 +1,5 @@
 /*
- * linux/arch/m68k/amiga/amifb.c -- Low level implementation of the Amiga frame
- *                                  buffer device
+ * linux/drivers/video/amifb.c -- Amiga builtin chipset frame buffer device
  *
  *    Copyright (C) 1995 Geert Uytterhoeven
  *
@@ -41,6 +40,7 @@
  * for more details.
  */
 
+#include <linux/module.h>
 #include <linux/kernel.h>
 #include <linux/errno.h>
 #include <linux/string.h>
@@ -58,37 +58,39 @@
 #include <asm/irq.h>
 #include <asm/amigahw.h>
 #include <asm/amigaints.h>
+#include <asm/setup.h>
+#include <asm/linux_logo.h>
 
 #define DEBUG
 
-#if !defined(CONFIG_AMIFB_OCS) && !defined(CONFIG_AMIFB_ECS) && !defined(CONFIG_AMIFB_AGA)
-#define CONFIG_AMIFB_OCS   /* define at least one fb driver, this will change later */
+#if !defined(CONFIG_FB_AMIGA_OCS) && !defined(CONFIG_FB_AMIGA_ECS) && !defined(CONFIG_FB_AMIGA_AGA)
+#define CONFIG_FB_AMIGA_OCS   /* define at least one fb driver, this will change later */
 #endif
 
-#if !defined(CONFIG_AMIFB_OCS)
+#if !defined(CONFIG_FB_AMIGA_OCS)
 #  define IS_OCS (0)
-#elif defined(CONFIG_AMIFB_ECS) || defined(CONFIG_AMIFB_AGA)
+#elif defined(CONFIG_FB_AMIGA_ECS) || defined(CONFIG_FB_AMIGA_AGA)
 #  define IS_OCS (chipset == TAG_OCS)
 #else
-#  define CONFIG_AMIFB_OCS_ONLY
+#  define CONFIG_FB_AMIGA_OCS_ONLY
 #  define IS_OCS (1)
 #endif
 
-#if !defined(CONFIG_AMIFB_ECS)
+#if !defined(CONFIG_FB_AMIGA_ECS)
 #  define IS_ECS (0)
-#elif defined(CONFIG_AMIFB_OCS) || defined(CONFIG_AMIFB_AGA)
+#elif defined(CONFIG_FB_AMIGA_OCS) || defined(CONFIG_FB_AMIGA_AGA)
 #  define IS_ECS (chipset == TAG_ECS)
 #else
-#  define CONFIG_AMIFB_ECS_ONLY
+#  define CONFIG_FB_AMIGA_ECS_ONLY
 #  define IS_ECS (1)
 #endif
 
-#if !defined(CONFIG_AMIFB_AGA)
+#if !defined(CONFIG_FB_AMIGA_AGA)
 #  define IS_AGA (0)
-#elif defined(CONFIG_AMIFB_OCS) || defined(CONFIG_AMIFB_ECS)
+#elif defined(CONFIG_FB_AMIGA_OCS) || defined(CONFIG_FB_AMIGA_ECS)
 #  define IS_AGA (chipset == TAG_AGA)
 #else
-#  define CONFIG_AMIFB_AGA_ONLY
+#  define CONFIG_FB_AMIGA_AGA_ONLY
 #  define IS_AGA (1)
 #endif
 
@@ -732,10 +734,9 @@ static struct amiga_fb_par {
 
 static int currcon = 0;
 
-static struct display disp[MAX_NR_CONSOLES];
+static struct display disp;
 static struct fb_info fb_info;
 
-static int node;		/* node of the /dev/fb?current file */
 
 	/*
 	 * The minimum period for audio depends on htotal (for OCS/ECS/AGA)
@@ -750,13 +751,13 @@ extern volatile u_short amiga_audio_min_period;
 	 * on AGA, we keep a copy of the current palette.
 	 */
 
-#if defined(CONFIG_AMIFB_AGA)
+#if defined(CONFIG_FB_AMIGA_AGA)
 static struct { u_char red, green, blue, pad; } palette[256];
 #else
 static struct { u_char red, green, blue, pad; } palette[32];
 #endif
 
-#if defined(CONFIG_AMIFB_ECS)
+#if defined(CONFIG_FB_AMIGA_ECS)
 static u_short ecs_palette[32];
 #endif
 
@@ -1170,50 +1171,6 @@ static u_short sprfetchmode[3] = {
 	FMODE_SPAGEM | FMODE_SPR32	/* 4x */
 };
 
-	/*
-	 * Default Colormaps
-	 */
-
-static u_short red2[] =
-	{ 0x0000, 0xc000 };
-static u_short green2[] =
-	{ 0x0000, 0xc000 };
-static u_short blue2[] =
-	{ 0x0000, 0xc000 };
-
-static u_short red4[] =
-	{ 0x0000, 0xc000, 0x8000, 0xffff };
-static u_short green4[] =
-	{ 0x0000, 0xc000, 0x8000, 0xffff };
-static u_short blue4[] =
-	{ 0x0000, 0xc000, 0x8000, 0xffff };
-
-static u_short red8[] =
-	{ 0x0000, 0x0000, 0x0000, 0x0000, 0xc000, 0xc000, 0xc000, 0xc000 };
-static u_short green8[] =
-	{ 0x0000, 0x0000, 0xc000, 0xc000, 0x0000, 0x0000, 0xc000, 0xc000 };
-static u_short blue8[] =
-	{ 0x0000, 0xc000, 0x0000, 0xc000, 0x0000, 0xc000, 0x0000, 0xc000 };
-
-static u_short red16[] =
-	{ 0x0000, 0x0000, 0x0000, 0x0000, 0xc000, 0xc000, 0xc000, 0xc000,
-	  0x8000, 0x0000, 0x0000, 0x0000, 0xffff, 0xffff, 0xffff, 0xffff };
-static u_short green16[] =
-	{ 0x0000, 0x0000, 0xc000, 0xc000, 0x0000, 0x0000, 0xc000, 0xc000,
-	  0x8000, 0x0000, 0xffff, 0xffff, 0x0000, 0x0000, 0xffff, 0xffff };
-static u_short blue16[] =
-	{ 0x0000, 0xc000, 0x0000, 0xc000, 0x0000, 0xc000, 0x0000, 0xc000,
-	  0x8000, 0xffff, 0x0000, 0xffff, 0x0000, 0xffff, 0x0000, 0xffff };
-
-
-static struct fb_cmap default_2_colors =
-	{ 0, 2, red2, green2, blue2, NULL };
-static struct fb_cmap default_8_colors =
-	{ 0, 8, red8, green8, blue8, NULL };
-static struct fb_cmap default_4_colors =
-	{ 0, 4, red4, green4, blue4, NULL };
-static struct fb_cmap default_16_colors =
-	{ 0, 16, red16, green16, blue16, NULL };
 
 	/*
 	 * Interface used by the world
@@ -1221,6 +1178,8 @@ static struct fb_cmap default_16_colors =
 
 void amiga_video_setup(char *options, int *ints);
 
+static int amiga_fb_open(int fbidx);
+static int amiga_fb_release(int fbidx);
 static int amiga_fb_get_fix(struct fb_fix_screeninfo *fix, int con);
 static int amiga_fb_get_var(struct fb_var_screeninfo *var, int con);
 static int amiga_fb_set_var(struct fb_var_screeninfo *var, int con);
@@ -1240,7 +1199,7 @@ static int amiga_fb_set_cursorstate(struct fb_cursorstate *state, int con);
 	 * Interface to the low level console driver
 	 */
 
-struct fb_info *amiga_fb_init(long *mem_start);
+unsigned long amiga_fb_init(unsigned long mem_start);
 static int amifbcon_switch(int con);
 static int amifbcon_updatevar(int con);
 static void amifbcon_blank(int blank);
@@ -1250,15 +1209,7 @@ static int amifbcon_setcmap(struct fb_cmap *cmap, int con);
 	 * Internal routines
 	 */
 
-static struct fb_cmap *get_default_colormap(int bpp);
-static int do_fb_get_cmap(struct fb_cmap *cmap, struct fb_var_screeninfo *var,
-                          int kspc);
-static int do_fb_set_cmap(struct fb_cmap *cmap, struct fb_var_screeninfo *var,
-                          int kspc);
 static void do_install_cmap(int con);
-static void memcpy_fs(int fsfromto, void *to, void *from, int len);
-static void copy_cmap(struct fb_cmap *from, struct fb_cmap *to, int fsfromto);
-static int alloc_cmap(struct fb_cmap *cmap, int len, int transp);
 static int flash_cursor(void);
 static void amifb_interrupt(int irq, void *dev_id, struct pt_regs *fp);
 static void get_video_mode(const char *name);
@@ -1308,73 +1259,17 @@ static void ami_rebuild_copper(void);
 
 extern unsigned short ami_intena_vals[];
 
-	/*
-	 * Support for Graphics Boards
-	 */
-
-#ifdef CONFIG_FB_CYBER			/* Cybervision */
-extern int Cyber_probe(void);
-extern void Cyber_video_setup(char *options, int *ints);
-extern struct fb_info *Cyber_fb_init(long *mem_start);
-
-static int amifb_Cyber = 0;
-#endif
-
-#ifdef CONFIG_FB_RETINAZ3			/* RetinaZ3 */
-extern int retz3_probe(void);
-extern void retz3_video_setup(char *options, int *ints);
-extern struct fb_info *retz3_fb_init(long *mem_start);
-
-static int amifb_retz3 = 0;
-#endif
-
-#ifdef CONFIG_GSP_RESOLVER			/* DMI Resolver */
-extern int resolver_probe(void);
-extern void resolver_video_setup(char *options, int *ints);
-extern struct fb_info *resolver_fb_init(long *mem_start);
-
-static int amifb_resolver = 0;
-#endif
 
 static struct fb_ops amiga_fb_ops = {
-	amiga_fb_get_fix, amiga_fb_get_var, amiga_fb_set_var, amiga_fb_get_cmap,
-	amiga_fb_set_cmap, amiga_fb_pan_display, amiga_fb_ioctl
+	amiga_fb_open, amiga_fb_release, amiga_fb_get_fix, amiga_fb_get_var,
+	amiga_fb_set_var, amiga_fb_get_cmap, amiga_fb_set_cmap,
+	amiga_fb_pan_display, amiga_fb_ioctl
 };
 
-void amiga_video_setup(char *options, int *ints)
+__initfunc(void amiga_video_setup(char *options, int *ints))
 {
 	char *this_opt;
-	int i;
 	char mcap_spec[80];
-
-	/*
-	 * Check for a Graphics Board
-	 */
-
-#ifdef CONFIG_FB_CYBER
-	if (options && *options)
-		if (!strncmp(options, "cyber", 5) && Cyber_probe()) {
-			amifb_Cyber = 1;
-			Cyber_video_setup(options, ints);
-			return;
-		}
-#endif
-#ifdef CONFIG_FB_RETINAZ3
-	if (options && *options)
-		if (!strncmp(options, "retz3", 5) && retz3_probe()) {
-			amifb_retz3 = 1;
-			retz3_video_setup(options, ints);
-			return;
-		}
-#endif
-#ifdef CONFIG_GSP_RESOLVER
-	if (options && *options)
-		if (!strncmp(options, "resolver", 5) && resolver_probe()) {
-			amifb_resolver = 1;
-			resolver_video_setup(options, ints);
-			return;
-		}
-#endif
 
 	mcap_spec[0] = '\0';
 	fb_info.fontname[0] = '\0';
@@ -1387,26 +1282,7 @@ void amiga_video_setup(char *options, int *ints)
 
 		if (!strcmp(this_opt, "inverse")) {
 			amifb_inverse = 1;
-			for (i = 0; i < 16; i++) {
-				red16[i] = ~red16[i];
-				green16[i] = ~green16[i];
-				blue16[i] = ~blue16[i];
-			}
-			for (i = 0; i < 8; i++) {
-				red8[i] = ~red8[i];
-				green8[i] = ~green8[i];
-				blue8[i] = ~blue8[i];
-			}
-			for (i = 0; i < 4; i++) {
-				red4[i] = ~red4[i];
-				green4[i] = ~green4[i];
-				blue4[i] = ~blue4[i];
-			}
-			for (i = 0; i < 2; i++) {
-				red2[i] = ~red2[i];
-				green2[i] = ~green2[i];
-				blue2[i] = ~blue2[i];
-			}
+			fb_invert_cmaps();
 		} else if (!strcmp(this_opt, "ilbm"))
 			amifb_ilbm = 1;
 		else if (!strncmp(this_opt, "monitorcap:", 11))
@@ -1520,6 +1396,27 @@ cap_invalid:
 }
 
 	/*
+	 * Open/Release the frame buffer device
+	 */
+
+static int amiga_fb_open(int fbidx)
+{
+	/*
+	 * Nothing, only a usage count for the moment
+	 */
+
+	MOD_INC_USE_COUNT;
+	return(0);
+}
+
+static int amiga_fb_release(int fbidx)
+{
+	MOD_DEC_USE_COUNT;
+	return(0);
+}
+
+
+	/*
 	 * Get the Fixed Part of the Display
 	 */
 
@@ -1532,7 +1429,7 @@ static int amiga_fb_get_fix(struct fb_fix_screeninfo *fix, int con)
 	else {
 		int err;
 
-		if ((err = ami_decode_var(&disp[con].var, &par)))
+		if ((err = ami_decode_var(&fb_display[con].var, &par)))
 			return err;
 	}
 	return ami_encode_fix(fix, &par);
@@ -1552,7 +1449,7 @@ static int amiga_fb_get_var(struct fb_var_screeninfo *var, int con)
 		ami_get_par(&par);
 		err = ami_encode_var(var, &par);
 	} else
-		*var = disp[con].var;
+		*var = fb_display[con].var;
 	return err;
 }
 
@@ -1566,6 +1463,11 @@ static int amiga_fb_set_var(struct fb_var_screeninfo *var, int con)
 	int oldxres, oldyres, oldvxres, oldvyres, oldbpp;
 	struct amiga_fb_par par;
 
+	struct display *display;
+	if (con >= 0)
+		display = &fb_display[con];
+	else
+		display = &disp;	/* used during initialization */
 
 	/*
 	 * FB_VMODE_CONUPDATE and FB_VMODE_SMOOTH_XPAN are equal!
@@ -1574,44 +1476,44 @@ static int amiga_fb_set_var(struct fb_var_screeninfo *var, int con)
 
 	if (var->vmode & FB_VMODE_CONUPDATE) {
 		var->vmode |= FB_VMODE_YWRAP;
-		var->xoffset = disp[con].var.xoffset;
-		var->yoffset = disp[con].var.yoffset;
+		var->xoffset = display->var.xoffset;
+		var->yoffset = display->var.yoffset;
 	}
 	if ((err = ami_decode_var(var, &par)))
 		return err;
 	ami_encode_var(var, &par);
 	if ((activate & FB_ACTIVATE_MASK) == FB_ACTIVATE_NOW) {
-		oldxres = disp[con].var.xres;
-		oldyres = disp[con].var.yres;
-		oldvxres = disp[con].var.xres_virtual;
-		oldvyres = disp[con].var.yres_virtual;
-		oldbpp = disp[con].var.bits_per_pixel;
-		disp[con].var = *var;
+		oldxres = display->var.xres;
+		oldyres = display->var.yres;
+		oldvxres = display->var.xres_virtual;
+		oldvyres = display->var.yres_virtual;
+		oldbpp = display->var.bits_per_pixel;
+		display->var = *var;
 		if (oldxres != var->xres || oldyres != var->yres ||
 		    oldvxres != var->xres_virtual || oldvyres != var->yres_virtual ||
 		    oldbpp != var->bits_per_pixel) {
 			struct fb_fix_screeninfo fix;
 
 			ami_encode_fix(&fix, &par);
-			disp[con].screen_base = (u_char *)fix.smem_start;
-			disp[con].visual = fix.visual;
-			disp[con].type = fix.type;
-			disp[con].type_aux = fix.type_aux;
-			disp[con].ypanstep = fix.ypanstep;
-			disp[con].ywrapstep = fix.ywrapstep;
-			disp[con].line_length = fix.line_length;
-			disp[con].can_soft_blank = 1;
-			disp[con].inverse = amifb_inverse;
+			display->screen_base = fix.smem_start;
+			display->visual = fix.visual;
+			display->type = fix.type;
+			display->type_aux = fix.type_aux;
+			display->ypanstep = fix.ypanstep;
+			display->ywrapstep = fix.ywrapstep;
+			display->line_length = fix.line_length;
+			display->can_soft_blank = 1;
+			display->inverse = amifb_inverse;
 			if (fb_info.changevar)
 				(*fb_info.changevar)(con);
 		}
 		if (oldbpp != var->bits_per_pixel) {
-			if ((err = alloc_cmap(&disp[con].cmap, 0, 0)))
+			if ((err = fb_alloc_cmap(&display->cmap, 0, 0)))
 				return err;
 			do_install_cmap(con);
 		}
 		if (con == currcon)
-			ami_set_var(&disp[con].var);
+			ami_set_var(&display->var);
 	}
 	return 0;
 }
@@ -1625,25 +1527,25 @@ static int amiga_fb_set_var(struct fb_var_screeninfo *var, int con)
 static int amiga_fb_pan_display(struct fb_var_screeninfo *var, int con)
 {
 	if (var->vmode & FB_VMODE_YWRAP) {
-		if (var->yoffset<0 || var->yoffset >= disp[con].var.yres_virtual || var->xoffset)
+		if (var->yoffset<0 || var->yoffset >= fb_display[con].var.yres_virtual || var->xoffset)
 			return -EINVAL;
 	} else {
 		/*
 		 * TODO: There will be problems when xpan!=1, so some columns
 		 * on the right side will never be seen
 		 */
-		if (var->xoffset+disp[con].var.xres > upx(16<<maxfmode, disp[con].var.xres_virtual) ||
-		    var->yoffset+disp[con].var.yres > disp[con].var.yres_virtual)
+		if (var->xoffset+fb_display[con].var.xres > upx(16<<maxfmode, fb_display[con].var.xres_virtual) ||
+		    var->yoffset+fb_display[con].var.yres > fb_display[con].var.yres_virtual)
 			return -EINVAL;
 	}
 	if (con == currcon)
 		ami_pan_var(var);
-	disp[con].var.xoffset = var->xoffset;
-	disp[con].var.yoffset = var->yoffset;
+	fb_display[con].var.xoffset = var->xoffset;
+	fb_display[con].var.yoffset = var->yoffset;
 	if (var->vmode & FB_VMODE_YWRAP)
-		disp[con].var.vmode |= FB_VMODE_YWRAP;
+		fb_display[con].var.vmode |= FB_VMODE_YWRAP;
 	else
-		disp[con].var.vmode &= ~FB_VMODE_YWRAP;
+		fb_display[con].var.vmode &= ~FB_VMODE_YWRAP;
 	return 0;
 }
 
@@ -1654,12 +1556,13 @@ static int amiga_fb_pan_display(struct fb_var_screeninfo *var, int con)
 static int amiga_fb_get_cmap(struct fb_cmap *cmap, int kspc, int con)
 {
 	if (con == currcon) /* current console? */
-		return do_fb_get_cmap(cmap, &disp[con].var, kspc);
-	else if (disp[con].cmap.len) /* non default colormap? */
-		copy_cmap(&disp[con].cmap, cmap, kspc ? 0 : 2);
+		return fb_get_cmap(cmap, &fb_display[con].var, kspc,
+				   ami_getcolreg);
+	else if (fb_display[con].cmap.len) /* non default colormap? */
+		fb_copy_cmap(&fb_display[con].cmap, cmap, kspc ? 0 : 2);
 	else
-		copy_cmap(get_default_colormap(disp[con].var.bits_per_pixel),
-		          cmap, kspc ? 0 : 2);
+		fb_copy_cmap(fb_default_cmap(fb_display[con].var.bits_per_pixel),
+			     cmap, kspc ? 0 : 2);
 	return 0;
 }
 
@@ -1671,15 +1574,17 @@ static int amiga_fb_set_cmap(struct fb_cmap *cmap, int kspc, int con)
 {
 	int err;
 
-	if (!disp[con].cmap.len) {		/* no colormap allocated? */
-		if ((err = alloc_cmap(&disp[con].cmap,
-		                      1<<disp[con].var.bits_per_pixel, 0)))
+	if (!fb_display[con].cmap.len) {	/* no colormap allocated? */
+		if ((err = fb_alloc_cmap(&fb_display[con].cmap,
+					 1<<fb_display[con].var.bits_per_pixel,
+					 0)))
 			return err;
 	}
 	if (con == currcon)			/* current console? */
-		return do_fb_set_cmap(cmap, &disp[con].var, kspc);
+		return fb_set_cmap(cmap, &fb_display[con].var, kspc,
+				   ami_setcolreg);
 	else
-		copy_cmap(cmap, &disp[con].cmap, kspc ? 0 : 1);
+		fb_copy_cmap(cmap, &fb_display[con].cmap, kspc ? 0 : 1);
 	return 0;
 }
 
@@ -1800,49 +1705,102 @@ static int amiga_fb_set_cursorstate(struct fb_cursorstate *state, int con)
 	return ami_set_cursorstate(state, con);
 }
 
+
+#ifndef MODULE
+__initfunc(static int amifb_show_logo(void))
+{
+    struct amiga_fb_par *par = &currentpar;
+    int x1, x2, y, i, m, colorshift;
+    u_char *fb = (u_char *)videomemory, *p, s, t;
+
+    if (IS_AGA)
+	colorshift = 0;
+    else if (par->clk_shift == TAG_SHRES)
+	colorshift = 6;
+    else
+	colorshift = 4;
+    if (par->bpp == 8) {
+	/* 256 colors */
+	for (i = 0; i < LINUX_LOGO_COLORS; i++)
+	    ami_setcolreg(32+i, linux_logo_red[i]>>colorshift,
+	    		  linux_logo_green[i]>>colorshift,
+	    		  linux_logo_blue[i]>>colorshift, 0);
+	for (y = 0; y < 80; y++)
+	    for (x1 = 0; x1 < 10; x1++) {
+		p = fb+y*par->next_line+x1;
+		for (m = 1; m < 256; m <<= 1, p += par->next_plane) {
+		    t = 0;
+		    for (s = 0x80, x2 = 0; s; s >>= 1, x2++)
+			if (linux_logo[(y*10+x1)*8+x2] & m)
+			    t |= s;
+		    *p = t;
+		}
+	    }
+    } else if (par->bpp >= 4) {
+	/* 16 colors */
+	for (i = 0; i < 16; i++)
+	    ami_setcolreg(par->bpp == 4 ? i : 16+i,
+	    		  linux_logo16_red[i]>>colorshift,
+	    		  linux_logo16_green[i]>>colorshift,
+	    		  linux_logo16_blue[i]>>colorshift, 0);
+	for (y = 0; y < 80; y++) {
+	    for (x1 = 0; x1 < 10; x1++) {
+		p = fb+y*par->next_line+x1;
+		for (m = 1; m < 16; m <<= 1, p += par->next_plane) {
+		    t = 0;
+		    for (s = 0x80, x2 = 0; s; s >>= 1, x2++) {
+			if ((linux_logo16[(y*10+x1)*4+x2]>>4) & m)
+			    t |= s;
+			s >>= 1;
+			if (linux_logo16[(y*10+x1)*4+x2] & m)
+			    t |= s;
+		    }
+		    *p = t;
+		}
+	    }
+	    for (i = 4; i < par->bpp; i++)
+		memset(&fb[y*par->next_line+i*par->next_plane],
+		       i == 4 ? 0xff : 0x00, 10);
+	}
+    } else {
+	/* monochrome */
+	for (y = 0; y < 80; y++)
+	    memcpy(&fb[y*par->next_line], &linux_logo_bw[y*10], 10);
+    }
+    return(80/fb_display[0].fontheight+1);
+}
+#endif /* MODULE */
+
+
 	/*
 	 * Initialisation
 	 */
 
-__initfunc(struct fb_info *amiga_fb_init(long *mem_start))
+__initfunc(unsigned long amiga_fb_init(unsigned long mem_start))
 {
 	int err, tag, i;
 	u_long chipptr;
 
+	if (!MACH_IS_AMIGA || !AMIGAHW_PRESENT(AMI_VIDEO))
+		return mem_start;
+
 	/*
-	 * Check for a Graphics Board
+	 * TODO: where should we put this? The DMI Resolver doesn't have a
+	 *	 frame buffer accessible by the CPU
 	 */
 
-#ifdef CONFIG_FB_CYBER
-	if (amifb_Cyber)
-		return Cyber_fb_init(mem_start);
-#endif
-#ifdef CONFIG_FB_RETINAZ3
-	if (amifb_retz3){
-		custom.dmacon = DMAF_MASTER | DMAF_RASTER | DMAF_COPPER |
-				DMAF_BLITTER | DMAF_SPRITE;
-		return retz3_fb_init(mem_start);
-	}
-#endif
 #ifdef CONFIG_GSP_RESOLVER
 	if (amifb_resolver){
 		custom.dmacon = DMAF_MASTER | DMAF_RASTER | DMAF_COPPER |
 				DMAF_BLITTER | DMAF_SPRITE;
-		return NULL;
+		return mem_start;
 	}
 #endif
-
-	/*
-	 * Use the Builtin Chipset
-	 */
-
-	if (!AMIGAHW_PRESENT(AMI_VIDEO))
-		return NULL;
 
 	custom.dmacon = DMAF_ALL | DMAF_MASTER;
 
 	switch (amiga_chipset) {
-#ifdef CONFIG_AMIFB_OCS
+#ifdef CONFIG_FB_AMIGA_OCS
 		case CS_OCS:
 			strcat(amiga_fb_name, "OCS");
 default_chipset:
@@ -1856,9 +1814,9 @@ default_chipset:
 				               DEFMODE_PAL : DEFMODE_NTSC);
 			videomemorysize = VIDEOMEMSIZE_OCS;
 			break;
-#endif /* CONFIG_AMIFB_OCS */
+#endif /* CONFIG_FB_AMIGA_OCS */
 
-#ifdef CONFIG_AMIFB_ECS
+#ifdef CONFIG_FB_AMIGA_ECS
 		case CS_ECS:
 			strcat(amiga_fb_name, "ECS");
 			chipset = TAG_ECS;
@@ -1880,9 +1838,9 @@ default_chipset:
 			else
 				videomemorysize = VIDEOMEMSIZE_ECS_1M;
 			break;
-#endif /* CONFIG_AMIFB_ECS */
+#endif /* CONFIG_FB_AMIGA_ECS */
 
-#ifdef CONFIG_AMIFB_AGA
+#ifdef CONFIG_FB_AMIGA_AGA
 		case CS_AGA:
 			strcat(amiga_fb_name, "AGA");
 			chipset = TAG_AGA;
@@ -1898,16 +1856,16 @@ default_chipset:
 			else
 				videomemorysize = VIDEOMEMSIZE_AGA_1M;
 			break;
-#endif /* CONFIG_AMIFB_AGA */
+#endif /* CONFIG_FB_AMIGA_AGA */
 
 		default:
-#ifdef CONFIG_AMIFB_OCS
+#ifdef CONFIG_FB_AMIGA_OCS
 			printk("Unknown graphics chipset, defaulting to OCS\n");
 			strcat(amiga_fb_name, "Unknown");
 			goto default_chipset;
-#else /* CONFIG_AMIFB_OCS */
-			panic("Unknown graphics chipset, no default driver");
-#endif /* CONFIG_AMIFB_OCS */
+#else /* CONFIG_FB_AMIGA_OCS */
+			return mem_start;
+#endif /* CONFIG_FB_AMIGA_OCS */
 			break;
 	}
 
@@ -1932,10 +1890,21 @@ default_chipset:
 		}
 	}
 
-	err = register_framebuffer(amiga_fb_name, &node, &amiga_fb_ops,
-	                           NUM_TOTAL_MODES, amiga_fb_predefined);
+	strcpy(fb_info.modename, amiga_fb_name);
+	fb_info.changevar = NULL;
+	fb_info.node = -1;
+	fb_info.fbops = &amiga_fb_ops;
+	fb_info.fbvar_num = NUM_TOTAL_MODES;
+	fb_info.fbvar = amiga_fb_predefined;
+	fb_info.disp = &disp;
+	fb_info.switch_con = &amifbcon_switch;
+	fb_info.updatevar = &amifbcon_updatevar;
+	fb_info.blank = &amifbcon_blank;
+	fb_info.setcmap = &amifbcon_setcmap;
+
+	err = register_framebuffer(&fb_info);
 	if (err < 0)
-		panic("Cannot register frame buffer");
+		return mem_start;
 
 	chipptr = chipalloc(videomemorysize+
 	                    SPRITEMEMSIZE+
@@ -1977,39 +1946,43 @@ default_chipset:
 	custom.intena = IF_VERTB;
 	custom.intena = IF_SETCLR | IF_COPER;
 
-	strcpy(fb_info.modename, amiga_fb_name);
-	fb_info.changevar = NULL;
-	fb_info.disp = disp;
-	fb_info.switch_con = &amifbcon_switch;
-	fb_info.updatevar = &amifbcon_updatevar;
-	fb_info.blank = &amifbcon_blank;
-	fb_info.setcmap = &amifbcon_setcmap;
+	amiga_fb_set_var(&amiga_fb_predefined[0], -1);
 
-	amiga_fb_set_var(&amiga_fb_predefined[0], 0);
+	printk("%s frame buffer device, using %ldK of video memory\n",
+	       fb_info.modename, videomemorysize>>10);
 
-	return &fb_info;
+	/* TODO: This driver cannot be unloaded yet */
+	MOD_INC_USE_COUNT;
+
+#ifndef MODULE
+	if (!console_show_logo)
+	    console_show_logo = amifb_show_logo;
+#endif
+
+	return mem_start;
 }
 
 static int amifbcon_switch(int con)
 {
 	/* Do we have to save the colormap? */
-	if (disp[currcon].cmap.len)
-		do_fb_get_cmap(&disp[currcon].cmap, &disp[currcon].var, 1);
+	if (fb_display[currcon].cmap.len)
+		fb_get_cmap(&fb_display[currcon].cmap,
+			    &fb_display[currcon].var, 1, ami_getcolreg);
 
 	currcon = con;
-	ami_set_var(&disp[con].var);
+	ami_set_var(&fb_display[con].var);
 	/* Install new colormap */
 	do_install_cmap(con);
 	return 0;
 }
 
 	/*
-	 * Update the `var' structure (called by amicon.c)
+	 * Update the `var' structure (called by fbcon.c)
 	 */
 
 static int amifbcon_updatevar(int con)
 {
-	ami_pan_var(&disp[con].var);
+	ami_pan_var(&fb_display[con].var);
 	return 0;
 }
 
@@ -2031,199 +2004,18 @@ static int amifbcon_setcmap(struct fb_cmap *cmap, int con)
 	return(amiga_fb_set_cmap(cmap, 1, con));
 }
 
-/* ---------------------------- Generic routines ---------------------------- */
-
-static struct fb_cmap *get_default_colormap(int bpp)
-{
-	switch (bpp) {
-		case 1:
-			return &default_2_colors;
-			break;
-		case 2:
-			return &default_4_colors;
-			break;
-		case 3:
-			return &default_8_colors;
-			break;
-		default:
-			return &default_16_colors;
-			break;
-	}
-}
-
-#define CNVT_TOHW(val,width)	((((val)<<(width))+0x7fff-(val))>>16)
-#define CNVT_FROMHW(val,width)	(((width) ? ((((val)<<16)-(val)) / \
-                                            ((1<<(width))-1)) : 0))
-
-static int do_fb_get_cmap(struct fb_cmap *cmap, struct fb_var_screeninfo *var,
-                          int kspc)
-{
-	int i, start;
-	u_short *red, *green, *blue, *transp;
-	u_int hred, hgreen, hblue, htransp;
-
-	red = cmap->red;
-	green = cmap->green;
-	blue = cmap->blue;
-	transp = cmap->transp;
-	start = cmap->start;
-	if (start < 0)
-		return -EINVAL;
-	for (i = 0; i < cmap->len; i++) {
-		if (ami_getcolreg(start++, &hred, &hgreen, &hblue, &htransp))
-			return 0;
-		hred = CNVT_FROMHW(hred, var->red.length);
-		hgreen = CNVT_FROMHW(hgreen, var->green.length);
-		hblue = CNVT_FROMHW(hblue, var->blue.length);
-		htransp = CNVT_FROMHW(htransp, var->transp.length);
-		if (kspc) {
-			*red = hred;
-			*green = hgreen;
-			*blue = hblue;
-			if (transp)
-				*transp = htransp;
-		} else {
-			put_user(hred, red);
-			put_user(hgreen, green);
-			put_user(hblue, blue);
-			if (transp)
-				put_user(htransp, transp);
-		}
-		red++;
-		green++;
-		blue++;
-		if (transp)
-			transp++;
-	}
-	return 0;
-}
-
-static int do_fb_set_cmap(struct fb_cmap *cmap, struct fb_var_screeninfo *var,
-                          int kspc)
-{
-	int i, start;
-	u_short *red, *green, *blue, *transp;
-	u_int hred, hgreen, hblue, htransp;
-
-	red = cmap->red;
-	green = cmap->green;
-	blue = cmap->blue;
-	transp = cmap->transp;
-	start = cmap->start;
-
-	if (start < 0)
-		return -EINVAL;
-	for (i = 0; i < cmap->len; i++) {
-		if (kspc) {
-			hred = *red;
-			hgreen = *green;
-			hblue = *blue;
-			htransp = transp ? *transp : 0;
-		} else {
-			get_user(hred, red);
-			get_user(hgreen, green);
-			get_user(hblue, blue);
-			if (transp)
-				get_user(htransp, transp);
-			else
-				htransp = 0;
-		}
-		hred = CNVT_TOHW(hred, var->red.length);
-		hgreen = CNVT_TOHW(hgreen, var->green.length);
-		hblue = CNVT_TOHW(hblue, var->blue.length);
-		htransp = CNVT_TOHW(htransp, var->transp.length);
-		red++;
-		green++;
-		blue++;
-		if (transp)
-			transp++;
-		if (ami_setcolreg(start++, hred, hgreen, hblue, htransp))
-			return 0;
-	}
-	return 0;
-}
 
 static void do_install_cmap(int con)
 {
 	if (con != currcon)
 		return;
-	if (disp[con].cmap.len)
-		do_fb_set_cmap(&disp[con].cmap, &disp[con].var, 1);
+	if (fb_display[con].cmap.len)
+		fb_set_cmap(&fb_display[con].cmap, &fb_display[con].var, 1,
+			    ami_setcolreg);
 	else
-		do_fb_set_cmap(get_default_colormap(disp[con].var.bits_per_pixel),
-		                                    &disp[con].var, 1);
-}
-
-static void memcpy_fs(int fsfromto, void *to, void *from, int len)
-{
-	switch (fsfromto) {
-		case 0:
-			memcpy(to, from, len);
-			return;
-		case 1:
-			copy_from_user(to, from, len);
-			return;
-		case 2:
-			copy_to_user(to, from, len);
-			return;
-	}
-}
-
-static void copy_cmap(struct fb_cmap *from, struct fb_cmap *to, int fsfromto)
-{
-	int size;
-	int tooff = 0, fromoff = 0;
-
-	if (to->start > from->start)
-		fromoff = to->start-from->start;
-	else
-		tooff = from->start-to->start;
-	size = to->len-tooff;
-	if (size > from->len-fromoff)
-		size = from->len-fromoff;
-	if (size < 0)
-		return;
-	size *= sizeof(u_short);
-	memcpy_fs(fsfromto, to->red+tooff, from->red+fromoff, size);
-	memcpy_fs(fsfromto, to->green+tooff, from->green+fromoff, size);
-	memcpy_fs(fsfromto, to->blue+tooff, from->blue+fromoff, size);
-	if (from->transp && to->transp)
-		memcpy_fs(fsfromto, to->transp+tooff, from->transp+fromoff, size);
-}
-
-static int alloc_cmap(struct fb_cmap *cmap, int len, int transp)
-{
-	int size = len*sizeof(u_short);
-
-	if (cmap->len != len) {
-		if (cmap->red)
-			kfree(cmap->red);
-		if (cmap->green)
-			kfree(cmap->green);
-		if (cmap->blue)
-			kfree(cmap->blue);
-		if (cmap->transp)
-			kfree(cmap->transp);
-		cmap->red = cmap->green = cmap->blue = cmap->transp = NULL;
-		cmap->len = 0;
-		if (!len)
-			return 0;
-		if (!(cmap->red = kmalloc(size, GFP_ATOMIC)))
-			return -1;
-		if (!(cmap->green = kmalloc(size, GFP_ATOMIC)))
-			return -1;
-		if (!(cmap->blue = kmalloc(size, GFP_ATOMIC)))
-			return -1;
-		if (transp) {
-			if (!(cmap->transp = kmalloc(size, GFP_ATOMIC)))
-				return -1;
-		} else
-			cmap->transp = NULL;
-	}
-	cmap->start = 0;
-	cmap->len = len;
-	copy_cmap(get_default_colormap(len), cmap, 0);
-	return 0;
+		fb_set_cmap(fb_default_cmap(fb_display[con].var.bits_per_pixel),
+					    &fb_display[con].var, 1,
+					    ami_setcolreg);
 }
 
 static int flash_cursor(void)
@@ -2392,7 +2184,7 @@ static int ami_encode_fix(struct fb_fix_screeninfo *fix,
 	int i;
 
 	strcpy(fix->id, amiga_fb_name);
-	fix->smem_start = videomemory;
+	fix->smem_start = (char *)videomemory;
 	fix->smem_len = videomemorysize;
 
 	if (amifb_ilbm) {
@@ -2993,7 +2785,7 @@ static int ami_getcolreg(u_int regno, u_int *red, u_int *green, u_int *blue,
 static int ami_setcolreg(u_int regno, u_int red, u_int green, u_int blue,
                          u_int transp)
 {
-#if defined(CONFIG_AMIFB_AGA)
+#if defined(CONFIG_FB_AMIGA_AGA)
 	u_short bplcon3 = currentpar.bplcon3;
 
 	if (IS_AGA) {
@@ -3017,7 +2809,7 @@ static int ami_setcolreg(u_int regno, u_int red, u_int green, u_int blue,
 	palette[regno].blue = blue;
 
 	if (regno || !is_blanked) {
-#if defined(CONFIG_AMIFB_AGA)
+#if defined(CONFIG_FB_AMIGA_AGA)
 		if (IS_AGA) {
 			VBlankOff();
 			custom.bplcon3 = bplcon3 | (regno<<8 & 0xe000);
@@ -3029,7 +2821,7 @@ static int ami_setcolreg(u_int regno, u_int red, u_int green, u_int blue,
 		} else
 #endif
 		{
-#if defined(CONFIG_AMIFB_ECS)
+#if defined(CONFIG_FB_AMIGA_ECS)
 			if (currentpar.bplcon0 & BPC0_SHRES) {
 				u_short color, mask;
 				int i;
@@ -3126,7 +2918,7 @@ static void ami_init_display(void)
 static void ami_do_blank(void)
 {
 	struct amiga_fb_par *par = &currentpar;
-#if defined(CONFIG_AMIFB_AGA)
+#if defined(CONFIG_FB_AMIGA_AGA)
 	u_short bplcon3 = par->bplcon3;
 #endif
 	u_char red, green, blue;
@@ -3175,7 +2967,7 @@ static void ami_do_blank(void)
 			custom.beamcon0 = par->beamcon0;
 		}
 	}
-#if defined(CONFIG_AMIFB_AGA)
+#if defined(CONFIG_FB_AMIGA_AGA)
 	if (IS_AGA) {
 		custom.bplcon3 = bplcon3;
 		custom.color[0] = rgb2hw8_high(red, green, blue);
@@ -3185,7 +2977,7 @@ static void ami_do_blank(void)
 	} else
 #endif
 	{
-#if defined(CONFIG_AMIFB_ECS)
+#if defined(CONFIG_FB_AMIGA_ECS)
 		if (par->bplcon0 & BPC0_SHRES) {
 			u_short color, mask;
 			int i;
@@ -3631,3 +3423,19 @@ static void ami_rebuild_copper(void)
 		cops->l = CEND;
 	}
 }
+
+
+#ifdef MODULE
+int init_module(void)
+{
+	return(amiga_fb_init(NULL));
+}
+
+void cleanup_module(void)
+{
+	/* Not reached because the usecount will never
+	   be decremented to zero */
+	unregister_framebuffer(&fb_info);
+	/* TODO: clean up ... */
+}
+#endif /* MODULE */
