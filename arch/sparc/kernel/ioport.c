@@ -1,4 +1,4 @@
-/* $Id: ioport.c,v 1.15 1996-03-12 17:47:34 davem Exp $
+/* $Id: ioport.c,v 1.16 1996-03-14 08:42:01 davem Exp $
  * ioport.c:  Simple io mapping allocator.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -55,7 +55,7 @@ void *sparc_alloc_io (void *address, void *virtual, int len, char *name,
 	unsigned long offset = (addr & (~PAGE_MASK));
 
 	if (virtual)
-		vaddr = ((unsigned long) virtual) & PAGE_MASK;
+		vaddr = (unsigned long) virtual;
 	else
 		vaddr = next_free_region;
 		

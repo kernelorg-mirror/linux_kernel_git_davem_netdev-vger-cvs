@@ -1,4 +1,4 @@
-/* $Id: termios.h,v 1.11 1996-02-10 04:31:03 davem Exp $ */
+/* $Id: termios.h,v 1.12 1996-03-14 08:46:32 davem Exp $ */
 #ifndef _SPARC_TERMIOS_H
 #define _SPARC_TERMIOS_H
 
@@ -192,7 +192,7 @@ struct termios {
 #define VTIME    VEOL
 
 #ifdef __KERNEL__
-/*	intr=^C		quit=^|		erase=del	kill=^U
+/*	intr=^C		quit=^\		erase=del	kill=^U
 	eof/vmin=\1	eol/vtime=\0	eol2=\0		sxtc=\0
 	start=^Q	stop=^S		susp=^Z		dsusp=^Y
 	reprint=^R	discard=^U	werase=^W	lnext=^V

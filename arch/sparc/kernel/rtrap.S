@@ -1,4 +1,4 @@
-/* $Id: rtrap.S,v 1.23 1996-03-12 17:47:39 davem Exp $
+/* $Id: rtrap.S,v 1.24 1996-03-14 08:42:05 davem Exp $
  * rtrap.S: Return from Sparc trap low-level code.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -164,10 +164,6 @@ ret_trap_userwins_ok:
 	LOAD_PT_GLOBALS(sp)
 
 	wr	%t_psr, 0x0, %psr
-	WRITE_PAUSE
-
-	.globl	C_LABEL(hyper_lowflush)
-C_LABEL(hyper_lowflush):
 	WRITE_PAUSE
 
 	jmp	%t_pc

@@ -1,4 +1,4 @@
-/*  $Id: signal.c,v 1.28 1995-12-29 21:47:18 davem Exp $
+/*  $Id: signal.c,v 1.29 1996-03-14 08:42:07 davem Exp $
  *  linux/arch/sparc/kernel/signal.c
  *
  *  Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -260,6 +260,7 @@ asmlinkage int do_signal(unsigned long oldmask, struct pt_regs * regs)
 				/* fall through */
 			default:
 				current->signal |= _S(signr & 0x7f);
+				current->flags |= PF_SIGNALED;
 				do_exit(signr);
 			}
 		}

@@ -45,6 +45,12 @@
 #define NFS_FH(inode)			(&(inode)->u.nfs_i.fhandle)
 #define NFS_READTIME(inode)		((inode)->u.nfs_i.read_cache_jiffies)
 #define NFS_OLDMTIME(inode)		((inode)->u.nfs_i.read_cache_mtime)
+#define NFS_CACHEINV(inode) \
+do { \
+	NFS_READTIME(inode) = jiffies - 1000000; \
+	NFS_OLDMTIME(inode) = 0; \
+} while (0)
+
 
 #ifdef __KERNEL__
 
@@ -119,6 +125,16 @@ extern struct inode_operations nfs_symlink_inode_operations;
 /* linux/fs/nfs/mmap.c */
 
 extern int nfs_mmap(struct inode * inode, struct file * file, struct vm_area_struct * vma);
+
+/* NFS root */
+
+#define NFS_ROOT_NAME_LEN	256
+#define NFS_ROOT_ADDRS_LEN	128
+
+extern int nfs_root_mount(struct super_block *sb);
+extern int nfs_root_init(char *nfsname, char *nfsaddrs);
+extern char nfs_root_name[];
+extern char nfs_root_addrs[];
 
 #endif /* __KERNEL__ */
 

@@ -1,4 +1,4 @@
-/* $Id: srmmu.c,v 1.36 1996-03-12 17:47:55 davem Exp $
+/* $Id: srmmu.c,v 1.37 1996-03-14 08:42:13 davem Exp $
  * srmmu.c:  SRMMU specific routines for memory management.
  *
  * Copyright (C) 1995 David S. Miller  (davem@caip.rutgers.edu)
@@ -1295,8 +1295,6 @@ void poke_hypersparc(void)
 	put_ross_icr(0x3);
 }
 
-extern unsigned long hyper_lowflush;
-
 void init_hypersparc(void)
 {
 	unsigned long mreg = srmmu_get_mmureg();
@@ -1312,7 +1310,6 @@ void init_hypersparc(void)
 	invalidate_page = hypersparc_invalidate_page;
 	invalidate_range = hypersparc_invalidate_range;
 	poke_srmmu = poke_hypersparc;
-	hyper_lowflush = 0xc0a00620; /* wheee... */
 }
 
 void poke_cypress(void)

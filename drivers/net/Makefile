@@ -63,6 +63,15 @@ else
   endif
 endif
 
+ifeq ($(CONFIG_SMC9194),y)
+L_OBJS += smc9194.o
+else
+  ifeq ($(CONFIG_SMC9194),m)
+  M_OBJS += smc9194.o
+  endif
+endif
+
+
 ifeq ($(CONFIG_WD80x3),y)
 L_OBJS += wd.o
 CONFIG_8390_BUILTIN = y
@@ -458,5 +467,8 @@ de600.o: de600.c CONFIG
 
 de620.o: de620.c CONFIG
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(DE620_OPTS) -c $<
+
+lance.o: lance.c CONFIG
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(LANCE_OPTS) -c $<
 
 8390.o: 8390.c 8390.h CONFIG

@@ -1,4 +1,4 @@
-/*  $Id: irq.c,v 1.36 1996-03-12 17:47:36 davem Exp $
+/*  $Id: irq.c,v 1.37 1996-03-14 08:42:03 davem Exp $
  *  arch/sparc/kernel/irq.c:  Interrupt request handling routines. On the
  *                            Sparc the IRQ's are basically 'cast in stone'
  *                            and you are supposed to probe the prom's device
@@ -461,16 +461,11 @@ void sun4m_init_IRQ(void)
 	sparc_alloc_io(int_regs[4].phys_addr, 0,
 		       int_regs[4].reg_size, "interrupts_system",
 		       int_regs[4].which_io, 0x0);
-	prom_printf("about to turn ints on...\n");
-	prom_getchar();
 	sti();
-	prom_printf("ints are on...\n");
-	prom_getchar();
 }
 
 void init_IRQ(void)
 {
-	prom_printf("INIT IRQ\n");
 	switch(sparc_cpu_model) {
 	case sun4c:
 		sun4c_init_IRQ();

@@ -69,6 +69,7 @@ extern int ni65_probe(struct device *);
 extern int SK_init(struct device *);
 extern int seeq8005_probe(struct device *);
 extern int tc59x_probe(struct device *);
+extern int smc_init( struct device * );
 extern int sparc_lance_probe(struct device *);
 
 /* Detachable devices ("pocket adaptors") */
@@ -96,6 +97,9 @@ ethif_probe(struct device *dev)
 #endif	
 #if defined(CONFIG_ULTRA)
 	&& ultra_probe(dev)
+#endif
+#if defined(CONFIG_SMC9194)
+	&& smc_init(dev)
 #endif
 #if defined(CONFIG_WD80x3) || defined(WD80x3)
 	&& wd_probe(dev)

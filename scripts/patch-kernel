@@ -35,10 +35,12 @@ do
         break
     fi
 
-    echo "Applying $patch..."
-    if (gunzip -dc $patchdir/$patch | grep -v '^\\' | patch -p1 -s -E -d $sourcedir)
+    echo -n "Applying $patch... "
+    if gunzip -dc $patchdir/$patch | patch -p1 -s -N -E -d $sourcedir
     then
-        echo "Patch failed.  Clean up yourself."
+	echo "done."
+    else
+        echo "failed.  Clean up yourself."
         break
     fi
     if [ "`find $sourcedir '(' -name '*.rej' -o -name '.*.rej' ')' -print`" ]

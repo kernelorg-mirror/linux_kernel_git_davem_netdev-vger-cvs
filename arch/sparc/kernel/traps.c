@@ -1,4 +1,4 @@
-/* $Id: traps.c,v 1.34 1996-03-12 17:47:45 davem Exp $
+/* $Id: traps.c,v 1.35 1996-03-14 08:42:09 davem Exp $
  * arch/sparc/kernel/traps.c
  *
  * Copyright 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -46,8 +46,6 @@ void die_if_kernel(char *str, struct pt_regs *regs)
 	unsigned long i;
 	unsigned long *pc;
 
-	if(regs->psr & PSR_PS)
-		do_exit(SIGKILL);
 	printk("%s(%d): %s\n", current->comm, current->pid, str);
 	show_regs(regs);
 	printk("Instruction DUMP:");
@@ -55,6 +53,8 @@ void die_if_kernel(char *str, struct pt_regs *regs)
 	for(i = -3; i < 6; i++)
 		printk("%c%08lx%c",i?' ':'<',pc[i],i?' ':'>');
 	printk("\n");
+	if(regs->psr & PSR_PS)
+		do_exit(SIGKILL);
 	do_exit(SIGSEGV);
 }
 
@@ -95,8 +95,12 @@ void do_priv_instruction(struct pt_regs *regs, unsigned long pc, unsigned long n
 void do_memaccess_unaligned(struct pt_regs *regs, unsigned long pc, unsigned long npc,
 			    unsigned long psr)
 {
-	if(regs->psr & PSR_PS)
-		die_if_kernel("Kernel MNA access", regs);
+	if(regs->psr & PSR_PS) {
+		printk("KERNEL MNA at pc %08lx npc %08lx called by %08lx\n", pc, npc,
+		       regs->u_regs[UREG_RETPC]);
+		panic("BOGUS");
+		/* die_if_kernel("Kernel MNA access", regs); */
+	}
 	current->tss.sig_address = pc;
 	current->tss.sig_desc = SUBSIG_PRIVINST;
 	send_sig(SIGBUS, current, 1);
@@ -262,7 +266,6 @@ void trap_init(void)
 {
 	int i;
 
-	prom_printf("TRAP INIT\n");
 	if(linux_num_cpus == 1) {
 		printk("trap_init: Uniprocessor detected.\n");
 		return;

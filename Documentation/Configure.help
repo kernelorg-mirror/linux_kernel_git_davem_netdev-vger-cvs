@@ -11,9 +11,9 @@
 #
 # Format of this file: description<nl>variable<nl>helptext<nl><nl>. 
 # If the question being documented is of type "choice", we list
-# only the first occuring config variable. The help texts
+# only the first occurring config variable. The help texts
 # must not contain empty lines. No variable should occur twice; if it
-# does, only the first occurance will be used by Configure. The lines
+# does, only the first occurrence will be used by Configure. The lines
 # in a help text should be indented two positions. Lines starting with
 # `#' are ignored. To be nice to menuconfig, limit your lines to 70
 # chars. Use emacs' kfill.el to edit this file or you lose.
@@ -79,6 +79,14 @@ CONFIG_BLK_DEV_RAM
   normal users won't need the RAM disk functionality, and can thus say
   N here.
 
+Initial RAM disk (initrd) support
+CONFIG_BLK_DEV_INITRD
+  The initial RAM disk is a RAM disk that is loaded by the boot loader
+  (LOADLIN or LILO) and that is mounted as root before the normal boot
+  procedure. It is typically used to load modules needed to mount the
+  "real" root file system, etc. See Documentation/initrd.txt for
+  details.
+
 Loop device support
 CONFIG_BLK_DEV_LOOP
   Enabling this option will allow you to mount a file as a file system.
@@ -86,9 +94,10 @@ CONFIG_BLK_DEV_LOOP
   burning the CD, or want to use floppy images without first writing
   them to floppy.
   This option also allows one to mount a filesystem with encryption.
-  To use these features, you will need the program losetup, available
-  via ftp (user: anonymous) from sunsite.unc.edu in the package 
-  lo.X.Y.tar.gz.
+  To use these features, you need a recent version of mount, such as
+  the one found at ftp.win.tue.nl:/pub/linux/util/mount-2.5X.tar.gz.
+  If you want to use encryption, you might also be interested in the
+  (old) DES package ftp.funet.fi:/pub/OS/Linux/BETA/loop/des.1.tar.gz.
   Note that this loop device has nothing to do with the loopback
   device used for network connections from the machine to itself.
   Most users will answer N here.
@@ -236,6 +245,35 @@ CONFIG_BLK_DEV_XD
   Very old 8 bit hard disk controllers used in the IBM XT
   computer. Pretty unlikely that you have this: say N.
 
+Multiple devices driver support
+CONFIG_BLK_DEV_MD
+  This driver lets you combine several harddisk partitions into one
+  logical block device. Information about how and why to use it and the
+  necessary tools are available over ftp (user: anonymous) from
+  sweet-smoke.ufr-info-p7.ibp.fr/pub/public/Linux in the md package
+  and the md-FAQ. Please read drivers/block/README.md. If unsure, say
+  N.
+
+Linear (append) mode
+CONFIG_MD_LINEAR
+  If you enable this, then your multiple devices driver will be able
+  to use the so-called linear mode, i.e. it will combine the harddisk
+  partitions by simply appending one to the other. If you want to
+  compile this as a module ( = code which can be inserted in and
+  removed from the running kernel whenever you want), say M here and
+  read Documentation/modules.txt. If unsure, say Y.
+
+RAID-0 (striping) mode
+CONFIG_MD_STRIPED
+  If you enable this, then your multiple devices driver will be able
+  to use the so-called raid0 mode, i.e. it will combine the harddisk
+  partitions into one logical device in such a fashion as to fill them
+  up evenly, one chunk here and one chunk there. This will increase
+  the throughput rate if the partitions reside on distinct disks.  If
+  you want to compile this as a module ( = code which can be inserted
+  in and removed from the running kernel whenever you want), say M
+  here and read Documentation/modules.txt. If unsure, say Y.
+
 Support for Deskstation RPC44 
 CONFIG_DESKSTATION_RPC44
   This is a machine with a R4400 100 MHz CPU. To compile a Linux
@@ -367,7 +405,7 @@ CONFIG_ALPHA_AVANTI
   ** EB66: "Evaluation Board"
   ** EB66+: "Evaluation Board"
 ###
-### Add info about Platform2000
+### Add info about Platform2000, EB164
 ###
 
 Limit memory to low 16MB
@@ -537,7 +575,9 @@ CONFIG_M386
   specify "486" or "Pentium" or "PPro", then the kernel will run on
   486 and Pentium (=586) and Pentium Pro (=686) CPUs. In rare cases,
   it can make sense to specify "Pentium" even if running a 486: the
-  kernel will be smaller but slower.
+  kernel will be smaller but slower. On the other hand, if you use a
+  compiler before gcc 2.7 (say "gcc -v" to find out), then you have to
+  say "486" here even if running on a Pentium machine.
 
 Compile the kernel into the ELF object format 
 CONFIG_ELF_KERNEL
@@ -1039,6 +1079,13 @@ CONFIG_SCSI_CONSTANTS
   understand if you enable this; it will enlarge your kernel by about
   12KB. If in doubt, say Y.
 
+Automatic Disk Geometry Translation 
+CONFIG_SCSI_AUTO_BIOSP
+  When this is set to Y, Linux will examine the partition table to
+  determine the mapping used under the other operating systems (e.g.
+  DOS), and set these parameters to the determined values, or if the
+  disk has no valid partition table, to an optimal value.
+
 AdvanSys SCSI support
 CONFIG_SCSI_ADVANSYS
   This is a driver for all SCSI host adaptors manufactured by
@@ -1524,6 +1571,21 @@ CONFIG_WD80x3
 SMC Ultra support
 CONFIG_ULTRA
   If you have a network (ethernet) card of this type, say Y and read
+  the Ethernet-HOWTO, available via ftp (user: anonymous) in
+  sunsite.unc.edu:/pub/Linux/docs/HOWTO.  This driver is also
+  available as a module ( = code which can be inserted in and removed
+  from the running kernel whenever you want). If you want to compile
+  it as a module, say M here and read Documentation/modules.txt as
+  well as Documentation/networking/net-modules.txt. If you plan to use
+  more than one network card under linux, read the
+  Multiple-Ethernet-mini-HOWTO, available from
+  sunsite.unc.edu:/pub/Linux/docs/HOWTO/mini.
+
+SMC 9194 Support
+CONFIG_SMC9194
+  This has support for the SMC9xxx based Ethernet cards.  Choose this option
+  if you have a DELL laptop with the docking station, or another SMC9192/9194
+  based chipset.  Say Y if you want it compiled into the kernel, and read  
   the Ethernet-HOWTO, available via ftp (user: anonymous) in
   sunsite.unc.edu:/pub/Linux/docs/HOWTO.  This driver is also
   available as a module ( = code which can be inserted in and removed
@@ -2306,7 +2368,8 @@ CONFIG_MSDOS_FS
   NT installed on your MSDOS partitions, you should use the VFAT
   filesystem instead, or you will not be able to see the long
   filenames generated by Windows'95 / Windows NT. This option will
-  enlarge your kernel by about 7 kB. If unsure, say Y.  If you want to
+  enlarge your kernel by about 7 kB. If unsure, say Y. This will only
+  work if you said Y to "fat fs support" as well. If you want to
   compile this as a module however ( = code which can be inserted in
   and removed from the running kernel whenever you want), say M here
   and read Documentation/modules.txt. Note that the filesystem of your
@@ -2319,11 +2382,11 @@ CONFIG_VFAT_FS
   filenames used by Windows'95 and Windows NT fat-based (not NTFS)
   partitions. It does not support Windows'95 compressed filesystems.
   You cannot use the VFAT filesystem for your root partition; use
-  UMSDOS instead. This option enlarges your kernel by about 10 kB. 
+  UMSDOS instead. This option enlarges your kernel by about 10 kB and
+  it only works if you enabled the "fat fs support" above. 
   If unsure, say N. If you want to compile this as a module ( = code 
   which can be inserted in and removed from the running kernel whenever 
-  you want), say M here and read Documentation/modules.txt. Note that 
-  the filesystem of your root partition cannot be a module.
+  you want), say M here and read Documentation/modules.txt.
 
 umsdos: Unix like fs on top of std MSDOS fs
 CONFIG_UMSDOS_FS
@@ -2338,11 +2401,13 @@ CONFIG_UMSDOS_FS
   also allows unix style softlinks and owner/permissions of files on
   MSDOS floppies. You will need a program called umssync in order to
   make use of umsdos. Read Documentation/filesystems/umsdos.txt. This
-  option enlarges your kernel by about 25 kB. If unsure, say N.  If
-  you want to compile this as a module ( = code which can be inserted
-  in and removed from the running kernel whenever you want), say M
-  here and read Documentation/modules.txt. Note that the filesystem of
-  your root partition cannot be a module.
+  option enlarges your kernel by about 25 kB and it only works if you
+  enabled both "fat fs support" and "msdos fs support" above. If
+  unsure, say N.  If you want to compile this as a module ( = code
+  which can be inserted in and removed from the running kernel
+  whenever you want), say M here and read
+  Documentation/modules.txt. Note that the filesystem of your root
+  partition cannot be a module.
 
 /proc filesystem support
 CONFIG_PROC_FS
@@ -2626,22 +2691,19 @@ CONFIG_QIC02_DYNCONF
   program via anonymous ftp which is able to configure this driver
   during runtime. If you want this, say Y.
 
-QIC-117 tape support
+Ftape (QIC-80/Travan) support
 CONFIG_FTAPE
-  This option is obsolete as of Linux v1.3.34. If you would like to
-  use a tape drive that uses the floppy disk controller, like QIC-40,
-  QIC-80, QIC-117, QIC-3010 (examples: Colorado Jumbo or Conner
-  Tape-Stor), you want to read the Ftape-HOWTO, available via ftp
-  (user: anonymous) from sunsite.unc.edu:/pub/Linux/docs/HOWTO. Then
-  get the ftape distribution v2.04 or higher from
-  sunsite.unc.edu:/pub/Linux/kernel/tapes/. Tape drives that attach to
-  the parallel port, like the Colorado Tracker, are not yet supported
-  by Linux.
-
-number of ftape buffers
-NR_FTAPE_BUFFERS 3
-  This option is obsolete since Linux v1.3.34. Upgrade your ftape
-  distribution to v2.04.
+  If you have a tape drive that is connected to your floppy
+  controller, say Y here. Some tape drives (like the Iomega Ditto
+  3200) come with a high speed controller of its own.  These drives
+  (and their companion controller) is also supported. If you have a
+  special controller (such as the CMS FC-10, FC-20, Iomega Mach-II, or
+  Ditto Dash), you must configure it by editing the file
+  drivers/char/ftape/Makefile.  This driver is also available as a
+  runtime loadable module ( = code which can be inserted in and
+  removed from the running kernel whenever you want). If you want to
+  compile it as a module, say M here and read
+  Documentation/modules.txt.
 
 Zilog serial support
 CONFIG_SUN_ZS
@@ -2689,7 +2751,7 @@ CONFIG_WATCHDOG
   result in rebooting the machine. This could be useful for a
   networked machine that needs to come back online as fast as possible
   after a lock-up. There's a watchdog implementation entirely in
-  software (which sometimes fail to reboot the machine) and a driver
+  software (which can sometimes fail to reboot the machine) and a driver
   for hardware watchdog boards, which are more robust and can also
   keep track of the temperature inside your computer. For details,
   read Documentation/watchdog.txt in the kernel source. If unsure, say
@@ -2898,4 +2960,5 @@ CONFIG_ISDN_DRV_TELES
 # LocalWords:  Keepalive linefill RELCOM keepalive analogue CDR conf CDI INIT
 # LocalWords:  OPTi isp irq noisp VFAT vfat NTFS losetup dmsdosfs dosfs ISDN MP
 # LocalWords:  NOWAYOUT behaviour dialin isdn callback BTX Teles ICN EDSS Cisco
-# LocalWords:  ipppd syncppp RFC MPP VJ downloaded icn NICCY Creatix shmem
+# LocalWords:  ipppd syncppp RFC MPP VJ downloaded icn NICCY Creatix shmem ufr
+# LocalWords:  ibp md ARCnet ether encap NDIS arcether ODI Amigas AmiTCP NetBSD

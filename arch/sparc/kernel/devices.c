@@ -56,8 +56,6 @@ device_scan(unsigned long mem_start)
 	};
 	prom_node_cpu = cpu_nds[0];
 
-	prom_printf("setting linux_num_cpus to %d\n", cpu_ctr);
-	prom_getchar();
 	linux_num_cpus = cpu_ctr;
 
 	cpu_probe();

@@ -3,7 +3,7 @@
 #include <linux/nfs_fs_i.h>
 
 struct pipe_inode_info {
-	struct nfs_inode_info dummy;   /* NFS/fifo conflict workaround */
+	struct nfs_inode_info dummy;
 	struct wait_queue * wait;
 	char * base;
 	unsigned int start;
