@@ -16,7 +16,7 @@
  *   along with this program; if not, write to the Free Software
  *   Foundation, Inc., 59 Temple Place, Suite 330, Boston, MA  02111-1307  USA
  *
- * $Id: pnp-config.h,v 1.1 1997-11-19 22:38:23 alan Exp $
+ * $Id: pnp-config.h,v 1.2 1998-04-03 20:49:07 alan Exp $
  */
 
 #ifndef PNP_CONFIG_H
@@ -25,11 +25,6 @@
 /* This parameter is the number assigned to the PnP sysctl interface. 
  * The sysctl interface is registered in the CTL_KERN domain. */
 #define PNP_KERN_PNP 0x20
-
-/* This parameter is the number assigned to the kerneld protocol number
- * for the PnP daemon communication. If it conflicts with something else
- * you have, change it here. */
-#define PNP_KERNELD 0x20
 
 #endif /* PNP_CONFIG_H */
 

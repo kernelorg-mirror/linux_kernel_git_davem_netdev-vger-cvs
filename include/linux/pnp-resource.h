@@ -16,7 +16,7 @@
  *   along with this program; if not, write to the Free Software
  *   Foundation, Inc., 59 Temple Place, Suite 330, Boston, MA  02111-1307  USA
  *
- * $Id: pnp-resource.h,v 1.2 1998-03-29 16:17:14 alan Exp $
+ * $Id: pnp-resource.h,v 1.3 1998-04-03 20:49:08 alan Exp $
  */
 
 #ifndef _LINUX_PNP_RESOURCE_H_
@@ -25,23 +25,12 @@
 #include <linux/config.h>
 #include <asm/ptrace.h>
 
-/* This header file defines the necessary constructs for the PnP resource
-   manager. The PnP resource manager can work in one of two modes:-
-      1 - Completely replace kernel resource management (compatibility
-          functions are available)
-      2 - Complement kernel resource management
-   Mode 1 is preferable as it takes less total memory (everything PnP is
-   allocated twice for mode 2), but it needs a patch to the kernel, and is
-   currently not supported for archtectures other than i386 (due to IRQ
-   management).
-   
-   Resource management for devices known to the PnP subsystem is automatic.
-   However, for IRQs and for memory, additional steps should be taken to
-   actually use the allocated interrupt (IRQs need to allocate the appropriate
-   IDT entry, memory needs to tell the memory manager about it). Also DMAs
-   will need to allocate appropriate buffers.
+/*
+ *	These resource objects are used by the ISAPnP driver to track
+ *	its internal data on a PnP card. This is needed because you
+ *	tend to have to write everything back to the card in one go.
  */
-
+ 
 enum pnp_resource_type
 {
 	PNP_RES_NONE = 0,
@@ -94,7 +83,6 @@ struct pnp_res_config
 };
 
 /* resource.c */
-extern struct pnp_resource *pnp_kernel_resources;
 
 #define PNPSYS_NUM_IRQ 16
 #define PNPSYS_NUM_DMA 8
@@ -108,28 +96,11 @@ extern struct pnp_resource *pnp_kernel_resources;
 #define PNP_FLG_MATCHDEVID 0x10		/* Match dev_id */
 
 /* resource.c */
-extern int pnp_check_resource (struct pnp_resource *r, int is_pnp);
-#define check_resource(r) pnp_check_resource (r, 0)
 extern int register_resource (struct pnp_resource *r);
 extern void unregister_resource (struct pnp_resource *r);
 extern void pnp_resource_freechain (struct pnp_resource *r);
 
-#ifdef CONFIG_KERNEL_PNP_RESOURCE
-extern int check_region (unsigned long from, unsigned long extent);
-extern void request_region (unsigned long from, unsigned long extent, const char *name);
-extern void release_region (unsigned long from, unsigned long extent);
 extern void pnp_reserve_setup (char *str, int *ints);
-extern int request_irq (unsigned int irq, void (*handler)(int, void *, struct pt_regs *),
-	unsigned long flags, const char *device, void *dev_id);
-extern void free_irq (unsigned int irq, void *dev_id);
-extern int request_dma (unsigned int dmanr, const char *device_id);
-extern void free_dma (unsigned int dmanr);
-#else
-#ifndef HAVE_KERNEL_CHECK_IRQ_DMA
-extern int check_irq (unsigned int irq);
-extern int check_dma (unsigned int dmanr);
-#endif
-#endif
 
 #endif /* _LINUX_PNP_RESOURCE_H_ */
 

@@ -16,7 +16,7 @@
  *   along with this program; if not, write to the Free Software
  *   Foundation, Inc., 59 Temple Place, Suite 330, Boston, MA  02111-1307  USA
  *
- * $Id: pnp-sysctl.h,v 1.2 1998-03-29 16:17:15 alan Exp $
+ * $Id: pnp-sysctl.h,v 1.3 1998-04-03 20:49:09 alan Exp $
  */
 
 #ifndef _LINUX_PNP_SYSCTL_H_
@@ -25,7 +25,7 @@
 #include <linux/pnp-resource.h>
 
 /*
- * The Plug'n'Play driver communicates with user-space programs via a
+ * The ISAPnP driver communicates with user-space programs via a
  * sysctl interface.
  */
 
