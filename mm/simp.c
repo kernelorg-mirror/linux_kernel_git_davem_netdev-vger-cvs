@@ -23,8 +23,10 @@
 
 #ifdef __SMP__
 #define NR_PROCESSORS  NR_CPUS
+#define GLOBAL_SIZE SIMP_SIZE
 #else
 #define NR_PROCESSORS  1
+#define GLOBAL_SIZE PAGE_SIZE
 #endif
 
 #define ORDER 2
@@ -37,7 +39,7 @@
 #define ELEM_SIZE ALIGN_CACHE(sizeof(struct elem))
 #define FILL_TYPE(name,wrongsize) char name[ALIGN_CACHE(wrongsize)-(wrongsize)]
 
-#define MAX_SIMPS ((PAGE_SIZE / sizeof(struct simp)) - 1)
+#define MAX_SIMPS ((GLOBAL_SIZE / sizeof(struct simp)) - 1)
 
 struct elem { /* for administration of each object */
 	struct elem * next;
@@ -63,8 +65,12 @@ struct header { /* this is at the beginning of each memory region */
 };
 
 struct anchor {
+	/* don't change the order of this */
 	struct elem * anchor;
-	void * fill[7]; /* fill up to cache line boundary */
+	struct elem * wronglist;
+	spinlock_t lock;
+	char fill[6*sizeof(void*)-sizeof(spinlock_t)];
+	/* fill up to cache line boundary */
 	/* so each processor gets it's own cache line, to avoid trashing */
 };
 
@@ -113,12 +119,26 @@ static char global_magic[32] = "SIMP header SdC581oi9rY20051962\n";
 #endif
 
 /* Do *not* inline this, it clobbers too many registers... */
-static void alloc_header(struct simp * simp, struct elem ** anchor)
+static void alloc_header(struct simp * simp, struct anchor * anchor)
 {
 	struct header * hdr;
 	char * ptr;
 	long rest;
 
+#ifdef __SMP__
+	if(anchor->wronglist) {
+		struct elem * new;
+		struct elem * old;
+		spin_lock(&anchor->lock);
+		new = anchor->wronglist;
+		anchor->wronglist = NULL;
+		spin_unlock(&anchor->lock);
+		old = anchor->anchor;
+		anchor->anchor = new;
+		append_elem(&anchor->anchor, old);
+		return;
+	}
+#endif
 	for(;;) {
 		hdr = (struct header*)__get_free_pages(GFP_KERNEL, ORDER, 0);
 		if(hdr)
@@ -136,7 +156,7 @@ static void alloc_header(struct simp * simp, struct elem ** anchor)
 	memcpy(hdr->magic, global_magic, sizeof(global_magic));
 #endif
 	hdr->father = simp;
-	hdr->anchor = anchor;
+	hdr->anchor = &anchor->anchor;
 	hdr->elem_offset = simp->elem_offset;
 	hdr->again_ctor = simp->again_ctor;
 	
@@ -147,7 +167,7 @@ static void alloc_header(struct simp * simp, struct elem ** anchor)
 	rest = SIMP_SIZE - HEADER_SIZE - simp->real_size;
 	while(rest >= 0) {
 		struct elem * elem = (struct elem*)ptr;
-		append_elem(anchor, elem);
+		append_elem(&anchor->anchor, elem);
 		elem->ctor = simp->first_ctor;
 		hdr->free++;
 		ptr += simp->real_size;
@@ -158,10 +178,10 @@ static void alloc_header(struct simp * simp, struct elem ** anchor)
 		 * polluted after a simp_alloc() anyway,
 		 * and not here. */
 	}
-	spin_lock(global->lock);
+	spin_lock(&global->lock);
 	append_header(&global->global_headers, hdr);
 	global->changed_flag = 1;
-	spin_unlock(global->lock);
+	spin_unlock(&global->lock);
 }
 
 struct simp * simp_create(char * name, long size, long clearable_offset,
@@ -172,12 +192,17 @@ struct simp * simp_create(char * name, long size, long clearable_offset,
 	int cpu;
 
 	if(!global) {
+#ifdef __SMP__
+		global = (struct global_data*)__get_free_pages(GFP_KERNEL, ORDER, 0);
+		memset(global, 0, SIMP_SIZE);
+#else
 		global = (struct global_data*)get_free_page(GFP_KERNEL);
-		spin_lock_init(global->lock);
+#endif
+		spin_lock_init(&global->lock);
 	}
-	spin_lock(global->lock);
+	spin_lock(&global->lock);
 	simp = &global->simps[global->nr_simps++];
-	spin_unlock(global->lock);
+	spin_unlock(&global->lock);
 	if(global->nr_simps >= MAX_SIMPS) {
 		printk("SIMP: too many simps allocated\n");
 		return NULL;
@@ -204,8 +229,8 @@ struct simp * simp_create(char * name, long size, long clearable_offset,
 	simp->dtor = dtor;
 	simp->limitfree = (SIMP_SIZE - HEADER_SIZE) / simp->real_size;
 	simp->max_color = (SIMP_SIZE - HEADER_SIZE) % simp->real_size;
-	for(cpu = 0; cpu < NR_PROCESSORS; cpu++) {
-		alloc_header(simp, &simp->anchor[cpu].anchor);
+	for(cpu = 0; cpu < smp_num_cpus; cpu++) {
+		alloc_header(simp, &simp->anchor[cpu]);
 		if(!simp->anchor[cpu].anchor) {
 			panic("SIMP: no space for initial simp creation");
 		}
@@ -220,15 +245,15 @@ void * simp_alloc(struct simp * simp)
 #else
 	const long cpu = 0;
 #endif
-	struct elem ** anchor;
+	struct anchor * anchor;
 	struct elem * elem;
 	struct elem * next;
 	struct elem * prev;
 	struct header * hdr;
 	char * res;
 
-	anchor = &simp->anchor[cpu].anchor;
-	elem = *anchor;
+	anchor = &simp->anchor[cpu];
+	elem = anchor->anchor;
 
 	hdr = SIMP_BASE(elem);
 	hdr->free--;
@@ -242,7 +267,7 @@ void * simp_alloc(struct simp * simp)
 		}
 	}
 	prev = elem->prev;
-	hdr->mylist = *anchor = next;
+	hdr->mylist = anchor->anchor = next;
 	next->prev = prev;
 	prev->next = next;
 
@@ -303,6 +328,20 @@ void simp_free(void * objp)
 	tmp = hdr->again_ctor;
 	anchor = hdr->anchor;
 	elem->ctor = tmp;
+#ifdef __SMP__
+	{
+		const long cpu = smp_processor_id();
+		if(anchor != &hdr->father->anchor[cpu].anchor) {
+			spinlock_t * spin;
+			anchor++; /* hack to let it point to wronglist */
+			spin = (spinlock_t*)(anchor+1);
+			spin_lock(spin);
+			append_elem(anchor, elem);
+			spin_unlock(spin);
+			return;
+		}
+	}
+#endif
 	free = hdr->free;
 	if(!free)
 		goto use_anchor;
@@ -341,7 +380,7 @@ long simp_garbage(void)
 
 	if(!global->changed_flag)
 		return 0; /* shortcut */
-	spin_lock(global->lock);
+	spin_lock(&global->lock);
 	delinquish = global->global_headers;
 	if(delinquish) do {
 		struct simp * simp = delinquish->father;
@@ -365,7 +404,7 @@ long simp_garbage(void)
 			first->next = ptr;
 			ptr->prev = first;
 		done:
-			spin_unlock(global->lock);
+			spin_unlock(&global->lock);
 #ifdef DEBUG
 			memset(delinquish, 0, SIMP_SIZE);
 #endif
@@ -375,7 +414,7 @@ long simp_garbage(void)
 		delinquish = delinquish->next;
 	} while(delinquish != global->global_headers);
 	global->changed_flag = 0;
-	spin_unlock(global->lock);
+	spin_unlock(&global->lock);
 	return 0;
 }
 
