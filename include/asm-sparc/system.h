@@ -48,7 +48,7 @@ extern struct linux_romvec *romvec;
 
 #define halt() do { \
 			 printk("Entering monitor in file %s at line %d\n", __FILE__, __LINE__); \
-romvec->pv_halt(); } while(0)
+romvec->pv_halt(); } while(1)
 
 #define move_to_user_mode() halt()
 
