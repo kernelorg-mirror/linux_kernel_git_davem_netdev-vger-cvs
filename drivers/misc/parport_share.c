@@ -1,4 +1,4 @@
-/* $Id: parport_share.c,v 1.10 1997/12/22 22:03:36 philip Exp $
+/* $Id: parport_share.c,v 1.14 1998/01/03 18:35:09 philip Exp $
  * Parallel-port resource manager code.
  * 
  * Authors: David Campbell <campbell@tirian.che.curtin.edu.au>
@@ -427,7 +427,7 @@ void parport_release(struct pardevice *dev)
 	/* Nobody was waiting, so walk the list to see if anyone is
 	   interested in being woken up.  */
 	for (pd = port->devices; (port->cad == NULL) && pd; pd = pd->next) {
-		if (pd->wakeup)
+		if (pd->wakeup && pd != dev)
 			pd->wakeup(pd->private);
 	}
 }
