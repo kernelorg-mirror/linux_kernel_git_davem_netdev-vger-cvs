@@ -1,6 +1,6 @@
 /* linux/net/inet/arp.c
  *
- * Version:	$Id: arp.c,v 1.55 1997-11-06 19:24:16 kuznet Exp $
+ * Version:	$Id: arp.c,v 1.56 1997-11-24 12:51:47 freitag Exp $
  *
  * Copyright (C) 1994 by Florian  La Roche
  *
@@ -482,7 +482,9 @@ static int arpd_callback(struct sk_buff *skb, struct sock *sk)
 /*
  *	Invalid mapping: drop it and send ARP broadcast.
  */
-		arp_send(ARPOP_REQUEST, ETH_P_ARP, retreq->ip, dev, dev->pa_addr, NULL, 
+		arp_send(ARPOP_REQUEST, ETH_P_ARP, retreq->ip, dev, 
+			 inet_select_addr(dev, retreq->ip, RT_SCOPE_LINK), 
+			 NULL, 
 			 dev->dev_addr, NULL);
 	}
 	else
