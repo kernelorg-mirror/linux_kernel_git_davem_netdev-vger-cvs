@@ -27,6 +27,7 @@
 #include <linux/bios32.h>
 #include <linux/pci.h>
 #include <linux/init.h>
+#include <linux/console.h>
 
 #include <asm/io.h>
 #include <asm/system.h>
