@@ -16,7 +16,7 @@
  *   along with this program; if not, write to the Free Software
  *   Foundation, Inc., 59 Temple Place, Suite 330, Boston, MA  02111-1307  USA
  *
- * $Id: resource.c,v 1.2 1997-11-19 22:49:59 alan Exp $
+ * $Id: resource.c,v 1.3 1998-03-29 16:26:55 alan Exp $
  */
 
 #include <linux/config.h>
@@ -419,6 +419,39 @@ void free_dma (unsigned int dmanr)
 	t.flags = PNP_FLG_NOMATCHOWNER;
 	unregister_resource (&t);
 }
+
+#else
+
+#ifndef KERNEL_HAVE_CHECK_IRQ
+static void irq_tmp_handler (int irq, void *dev_id, struct pt_regs *r)
+{
+	return;	
+}
+
+int check_irq (unsigned int irq)
+{
+	if (!request_irq (irq, irq_tmp_handler, 0, "IRQ availability check",
+		&irq_tmp_handler))
+	{
+		free_irq (irq, &irq_tmp_handler);
+		return 0;
+	}
+	else
+		return -EBUSY;
+}
+#endif
+
+#ifndef KERNEL_HAVE_CHECK_DMA
+int check_dma (unsigned int dmanr)
+{
+	if (!request_dma (dmanr, "DMA availability check"))
+	{
+		free_dma (dmanr);
+		return 0;
+	}
+	return -EBUSY;
+}
+#endif
 
 #endif /* CONFIG_KERNEL_PNP_RESOURCE */
 

@@ -27,4 +27,8 @@ else
   endif
 endif
 
+ifeq ($(CONFIG_PNP_ISA_COMPAT),y)
+  O_OBJS += compat.o
+endif
+
 include $(TOPDIR)/Rules.make

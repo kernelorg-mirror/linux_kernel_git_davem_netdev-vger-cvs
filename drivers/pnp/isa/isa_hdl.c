@@ -16,7 +16,7 @@
  *   along with this program; if not, write to the Free Software
  *   Foundation, Inc., 59 Temple Place, Suite 330, Boston, MA  02111-1307  USA
  *
- * $Id: isa_hdl.c,v 1.1 1997-11-17 11:20:18 alan Exp $
+ * $Id: isa_hdl.c,v 1.2 1998-03-29 16:27:05 alan Exp $
  */
 
 #include <linux/config.h>
@@ -28,9 +28,23 @@
 #include <linux/delay.h>
 #include <asm/pnp-isa.h>
 
+#include <linux/version.h>
+#if LINUX_VERSION_CODE >= 0x20112
+#define HAS_EXPORT_SYMBOL
+#endif
+
 #ifdef CONFIG_PNP_ISA_COMPAT
+#ifdef HAS_EXPORT_SYMBOL
 EXPORT_SYMBOL(pnp_isa_getdevice);
 EXPORT_SYMBOL(pnp_isa_freedevice);
+#else
+static struct symbol_table pnp_isa_syms = {
+#include <linux/symtab_begin.h>
+	X(pnp_isa_getdevice),
+	X(pnp_isa_freedevice),
+#include <linux/symtab_end.h>
+};
+#endif
 #endif
 
 static struct pnp_resource r1, r2;
@@ -100,6 +114,12 @@ void pnp_isa_init (void)
 	for (c = pnp_isa_cardlist; c != NULL; c = c->next)
 		for (dev = c->devices; dev != NULL; dev = dev->next)
 			pnp_isa_activate (dev, 0, NULL);
+
+#ifdef CONFIG_PNP_ISA_COMPAT
+#ifndef HAS_EXPORT_SYMBOL
+	register_symtab(&pnp_isa_syms);
+#endif
+#endif
 }
 
 int isa_event (struct pnp_device *d, struct pnp_hdl_event *e)

@@ -16,7 +16,7 @@
  *   along with this program; if not, write to the Free Software
  *   Foundation, Inc., 59 Temple Place, Suite 330, Boston, MA  02111-1307  USA
  *
- * $Id: config.c,v 1.1 1997-11-17 12:03:35 alan Exp $
+ * $Id: config.c,v 1.2 1998-03-29 16:26:46 alan Exp $
  */
 
 #include <linux/config.h>
@@ -47,7 +47,7 @@ void pnp_check_devices (void)
 	for (d = pnp_devices; d != NULL; d = d->l.k.next)
 	{
 		d->flags &= ~PNP_DEV_INUSE;
-		if (d->res != NULL)
+		if (d->res != NULL && d->l.k.driver == NULL)
 		{
 			for (r = d->res; r != NULL; r = r->next)
 				if (pnp_check_resource (r, 2))
@@ -65,7 +65,7 @@ void pnp_check_devices (void)
 		{
 			for (d = pnp_devices; d != NULL; d = d->l.k.next)
 				if (d->l.k.driver == NULL && !pnp_cmp_devt (&dr->id, &d->id) &&
-					!(d->flags & PNP_DEV_INUSE))
+					!(d->flags & PNP_DEV_INUSE) && !(d->flags & PNP_DEV_NOAUTO))
 				{
 					pnp_device_deconfig (d);
 					add_device (d, dr);
@@ -79,13 +79,25 @@ void pnp_check_devices (void)
 		{
 			for (d = pnp_devices; d != NULL; d = d->l.k.next)
 				if (d->l.k.driver == NULL && !pnp_cmp_devt (&dr->id, &d->id) &&
-					!(d->flags & PNP_DEV_INUSE))
+					!(d->flags & PNP_DEV_INUSE) && !(d->flags & PNP_DEV_NOAUTO))
 				{
 					pnp_device_deconfig (d);
 					add_device (d, dr);
 				}
 		}
 	}
+}
+
+int pnp_set_driver (struct pnp_device *d, struct pnp_driver *dr)
+{
+	pnp_device_deconfig (d);
+	d->l.k.driver = dr;
+	
+	d->flags |= PNP_DEV_NOAUTO;
+	if (dr != NULL)
+		return add_device (d, dr);
+	else
+		return 0;
 }
 
 static int add_device (struct pnp_device *d, struct pnp_driver *dr)
@@ -98,6 +110,9 @@ static int add_device (struct pnp_device *d, struct pnp_driver *dr)
 	
 	if (d->flags & PNP_DEV_WAITING)
 		return -EBUSY;
+	
+	if (dr == NULL)
+		return 0;
 	
 	if ((retval = pnp_device_config (d)))
 		return retval;
@@ -474,7 +489,7 @@ int pnp_device_config (struct pnp_device *d)
 	}
 	
 	/* Build a linked list of pnp_resource for the device */
-	r_first = r_last = kmalloc (sizeof (struct pnp_resource) * num_res, GFP_KERNEL);
+	r_first = r_last = kmalloc (sizeof (struct pnp_resource), GFP_KERNEL);
 	if (r_first == NULL)
 	{
 		d->res = r_old;
@@ -489,8 +504,7 @@ int pnp_device_config (struct pnp_device *d)
 		r_last->start = conf.io_base_start[i];
 		r_last->end = (r_last->start + c->io_len[i]) - 1;
 		r_last->mask = c->io_mask[i];
-		r_last->next = r_last + 1;
-		r_last++;
+		r_last = r_last->next = kmalloc (sizeof (struct pnp_resource), GFP_KERNEL);
 	}
 
 	for (i = 0; i < PNPRES_NUM_MEM; i++)
@@ -502,8 +516,7 @@ int pnp_device_config (struct pnp_device *d)
 		r_last->start = conf.mem_base_start[i];
 		r_last->end = r_last->start + c->mem_len[i];
 		r_last->mask = c->mem_mask[i];
-		r_last->next = r_last + 1;
-		r_last++;
+		r_last = r_last->next = kmalloc (sizeof (struct pnp_resource), GFP_KERNEL);
 	}
 
 	for (i = 0; i < PNPRES_NUM_IRQ; i++)
@@ -514,8 +527,7 @@ int pnp_device_config (struct pnp_device *d)
 		r_last->type = PNP_RES_IRQ;
 		r_last->start = r_last->end = conf.irq_mask[i];
 		r_last->mask = PNP_MASK_IRQ;
-		r_last->next = r_last + 1;
-		r_last++;
+		r_last = r_last->next = kmalloc (sizeof (struct pnp_resource), GFP_KERNEL);
 	}
 
 	for (i = 0; i < PNPRES_NUM_DMA; i++)
@@ -526,16 +538,25 @@ int pnp_device_config (struct pnp_device *d)
 		r_last->type = PNP_RES_DMA;
 		r_last->start = r_last->end = conf.dma_mask[i];
 		r_last->mask = PNP_MASK_DMA;
-		r_last->next = r_last + 1;
-		r_last++;
+		r_last = r_last->next = kmalloc (sizeof (struct pnp_resource), GFP_KERNEL);
 	}
-	(r_last - 1)->next = NULL;
+	r_last->next = NULL;
 	
 	/* Now we have a linked list of the resources */
 	e.type = PNP_HDL_CONFIG;
 	e.data.config.num_res = num_res;
 	e.data.config.res = r_first;
-	d->l.k.handler->event (d, &e);
+	if (d->l.k.handler->event (d, &e))
+	{
+		for (r_t = r_first; r_t != NULL; r_t = r_q)
+		{
+			r_q = r_t->next;
+			kfree (r_t);
+		}
+		d->res = r_old;
+		return -EIO;
+	}
+	
 	d->res = r_first;
 	d->config_num = k;
 	
@@ -556,16 +577,23 @@ void pnp_device_deconfig (struct pnp_device *d)
 {
 	struct pnp_hdl_event e;
 	struct pnp_drv_event de;
+	struct pnp_resource *r, *r_q;
 	
-	if (d->res != NULL)
-		kfree (d->res);
 	if (d->l.k.driver != NULL)
 	{
 		de.type = PNP_DRV_DISABLE;
 		d->l.k.driver->event (d, &de);
 	}
 	e.type = PNP_HDL_DISABLE;
-	d->l.k.handler->event (d, &e);
+	if (!d->l.k.handler->event (d, &e))
+	{
+		for (r = d->res; r != NULL; r = r_q)
+		{
+			r_q = r->next;
+			kfree (r);
+		}
+		d->res = NULL;
+	}
 }
 
 void pnp_initdevices (void)

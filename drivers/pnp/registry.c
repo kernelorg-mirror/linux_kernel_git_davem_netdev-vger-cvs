@@ -16,9 +16,10 @@
  *   along with this program; if not, write to the Free Software
  *   Foundation, Inc., 59 Temple Place, Suite 330, Boston, MA  02111-1307  USA
  *
- * $Id: registry.c,v 1.3 1997-11-21 01:27:21 davem Exp $
+ * $Id: registry.c,v 1.4 1998-03-29 16:26:54 alan Exp $
  */
 
+#include <linux/config.h>
 #include <linux/pnp.h>
 
 #include <linux/malloc.h>
@@ -120,10 +121,18 @@ int pnp_unregister_driver (struct pnp_driver *drvr)
 {
 	struct pnp_driver *d;
 	struct pnp_device *t;
+	struct pnp_drv_event de;
 	
 	for (t = pnp_devices; t != NULL; t = t->l.k.next)
 		if (t->l.k.driver == drvr && (t->in_use))
 			return -EBUSY;
+		else if (t->l.k.driver == drvr)
+		{
+			de.type = PNP_DRV_DISABLE;
+			drvr->event (t, &de);
+			pnp_device_deconfig (t);
+			t->l.k.driver = NULL;
+		}
 	
 	for (d = pnp_drivers; d != NULL && d->next != drvr; d = d->next)
 		;

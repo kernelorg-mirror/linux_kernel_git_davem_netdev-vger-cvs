@@ -16,9 +16,10 @@
  *   along with this program; if not, write to the Free Software
  *   Foundation, Inc., 59 Temple Place, Suite 330, Boston, MA  02111-1307  USA
  *
- * $Id: isa_isolate.c,v 1.2 1997-11-21 01:27:11 davem Exp $
+ * $Id: isa_isolate.c,v 1.3 1998-03-29 16:27:07 alan Exp $
  */
 
+#include <linux/config.h>
 #include <linux/pnp.h>
 #include <linux/types.h>
 #include <linux/errno.h>
@@ -409,7 +410,7 @@ int pnp_isa_isolate_card (void)
 	unsigned char name, c1, c2, cont = 1, id[9], b;
 	char *tmp;
 	int i;
-	struct pnp_dev_id *dev_id;
+	struct pnp_dev_id *dev_id, *dev_id2;
 	
 	pnp_isa_lfsr = 0x6a;
 	ISASEL (ISA_REG_WAKE);
@@ -562,6 +563,7 @@ int pnp_isa_isolate_card (void)
 	{
 		/* Hacks - AWE32 or AWE64 */
 		if (dev->pnp.id.t.isa.id == PNP_EISAID('C','T','L',0x0021)
+			|| dev->pnp.id.t.isa.id == PNP_EISAID('C','T','L',0x0022)
 			|| dev->pnp.id.t.isa.id == PNP_EISAID('C','T','L',0x0023))
 		{
 			for (cmap = dev->config_map, clist = dev->config_l; cmap != NULL; cmap = cmap->next,
@@ -599,13 +601,19 @@ int pnp_isa_isolate_card (void)
 		/* Check for equivalent IDs */
 		for (i = 0; id_equiv_tbl[i].id != 0; i++)
 		{
-			for (dev_id = &dev->pnp.id; dev_id->next != NULL; dev_id = dev_id->next)
+			for (dev_id = &dev->pnp.id; dev_id != NULL; dev_id = dev_id->next)
+				if (dev_id->t.isa.id == id_equiv_tbl[i].id)
+					break;
+			if (dev_id == NULL)
+				continue;
+			for (dev_id2 = &dev->pnp.id; dev_id2 != NULL; dev_id = dev_id2, dev_id2 = dev_id2->next)
 				if (dev_id->t.isa.id == id_equiv_tbl[i].id_equiv)
 					break;
-			if (dev_id->next == NULL)
+			if (dev_id2 == NULL)
 			{
 				/* Add it */
 				dev_id = dev_id->next = kmalloc (sizeof (struct pnp_dev_id), GFP_KERNEL);
+				dev_id->next = NULL;
 				dev_id->type = PNP_HDL_ISA;
 				dev_id->t.isa.id = id_equiv_tbl[i].id_equiv;
 				dev_id->t.isa.serial = dev->pnp.id.t.isa.serial;

@@ -16,7 +16,7 @@
  *   along with this program; if not, write to the Free Software
  *   Foundation, Inc., 59 Temple Place, Suite 330, Boston, MA  02111-1307  USA
  *
- * $Id: main.c,v 1.1 1997-11-17 12:03:37 alan Exp $
+ * $Id: main.c,v 1.2 1998-03-29 16:26:49 alan Exp $
  */
 
 #include <linux/config.h>
@@ -30,6 +30,13 @@
 #include <linux/pnp-boot.h>
 #include <asm/pnp-isa.h>
 
+#include <linux/init.h>
+
+#include <linux/version.h>
+#if LINUX_VERSION_CODE >= 0x20112
+#define HAS_EXPORT_SYMBOL
+#endif
+
 void pnp_isa_init (void);
 void pnp_isa_uninit (void);
 
@@ -39,7 +46,33 @@ static char pnp_bldconfig_sign[] = {PNP_BTOK_VERSION, 'P', 'n', 'P',
 static void pnp_bldconfig (void);
 #endif
 
-int pnp_init (void)
+#ifdef HAS_EXPORT_SYMBOL
+EXPORT_SYMBOL(pnp_register_device);
+EXPORT_SYMBOL(pnp_unregister_device);
+EXPORT_SYMBOL(pnp_register_handler);
+EXPORT_SYMBOL(pnp_unregister_handler);
+EXPORT_SYMBOL(pnp_register_driver);
+EXPORT_SYMBOL(pnp_unregister_driver);
+#else
+static struct symbol_table pnp_syms = {
+#include <linux/symtab_begin.h>
+	X(pnp_register_device),
+	X(pnp_unregister_device),
+	X(pnp_register_handler),
+	X(pnp_unregister_handler),
+	X(pnp_register_driver),
+	X(pnp_unregister_driver),
+#include <linux/symtab_end.h>
+};
+#endif
+
+#ifdef CONFIG_PNP_BOOTINIT
+static int bootinit __initdata = 1;
+#else
+static int bootinit __initdata = 0;
+#endif
+
+__initfunc(int pnp_init (void))
 {
 	struct pnp_device *d;
 	int i = 0;
@@ -64,11 +97,21 @@ int pnp_init (void)
 		pnp_bldconfig ();
 	}
 #endif
-#ifdef CONFIG_PNP_BOOTINIT
-	for (d = pnp_devices; d != NULL; d = d->l.k.next)
-		pnp_device_config (d);
+	if (bootinit)
+		for (d = pnp_devices; d != NULL; d = d->l.k.next)
+			pnp_device_config (d);
+#ifndef HAS_EXPORT_SYMBOL
+	register_symtab(&pnp_syms);
 #endif
 	return 0;
+}
+
+__initfunc(void pnp_setup (char *str, int *ints))
+{
+	if (!strcmp (str, "bootinit"))
+		bootinit = 1;
+	else if (!strcmp (str, "nobootinit"))
+		bootinit = 0;
 }
 
 #ifdef CONFIG_PNP_BLDCONFIG

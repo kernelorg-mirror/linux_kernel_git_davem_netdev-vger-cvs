@@ -33,14 +33,14 @@ endif
 ifeq ($(CONFIG_PNP_DRV),y)
   LX_OBJS += main.o misc.o registry.o resource.o config.o
   ifeq ($(CONFIG_PNP_SYSCTL),y)
-    LX_OBJS += sysctl.o kerneld.o
+    LX_OBJS += sysctl.o
   endif
 else
   ifeq ($(CONFIG_PNP_DRV),m)
     M_OBJS += pnp_mod.o
     PNP_OBJS := main.o misc.o registry.o resource.o
     ifeq ($(CONFIG_PNP_SYSCTL),y)
-      PNP_OBJS += sysctl.o kerneld.o
+      PNP_OBJS += sysctl.o 
     endif
   endif
 endif
