@@ -241,11 +241,6 @@ extern struct task_struct *last_task_used_math;
  */
 #define TASK_UNMAPPED_BASE	(TASK_SIZE / 8 * 3)
 
-#define COPY_TASK_STRUCT(dst, src) 	\
-do {					\
-	*dst = *src;			\
-} while (0)
-
 typedef struct {
 	unsigned long seg;
 } mm_segment_t;

@@ -30,11 +30,6 @@ typedef struct {
 	unsigned long seg;
 } mm_segment_t;
 
-#define COPY_TASK_STRUCT(dst, src) 	\
-do {					\
-	*dst = *src;			\
-} while (0)
-
 struct thread_struct {
 	/* the fields below are used by PALcode and must match struct pcb: */
 	unsigned long ksp;

@@ -476,7 +476,7 @@ int do_fork(unsigned long clone_flags, unsigned long usp, struct pt_regs *regs)
 	if (nr < 0)
 		goto bad_fork_free;
 
-	COPY_TASK_STRUCT(p, current);
+	*p = *current;
 
 	if (p->exec_domain && p->exec_domain->module)
 		__MOD_INC_USE_COUNT(p->exec_domain->module);
