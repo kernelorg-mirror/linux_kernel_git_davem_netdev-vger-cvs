@@ -76,6 +76,7 @@ static char atyfb_name[16] = "ATY Mach64";
 
 struct atyfb_par {
     union {
+	/* this should contain chipset specific mode information */
 	struct {
 	    int vmode;
 	    int cmode;
@@ -1015,18 +1016,31 @@ static int decode_var(struct fb_var_screeninfo *var,
 }
 
 static int encode_var(struct fb_var_screeninfo *var,
-		      const struct atyfb_par *par)
+		      const struct atyfb_par *par,
+		      struct fb_info_aty *info)
 {
-    memset(var, 0, sizeof(struct fb_var_screeninfo));
+    int vmode = par->hw.gx.vmode;
+    int cmode = par->hw.gx.cmode;
+    struct aty_regvals *init = get_aty_struct(vmode, info);
+    u_int h_total, h_disp;
+    u_int h_sync_strt, h_sync_dly, h_sync_wid, h_sync_pol;
+    u_int v_total, v_disp;
+    u_int v_sync_strt, v_sync_wid, v_sync_pol;
+    u_int xtalin, vclk;
+    u8 pll_ref_div, vclk_fb_div, vclk_post_div, pll_ext_cntl;
 
-    var->xres = vmode_attrs[par->hw.gx.vmode-1].hres;
-    var->yres = vmode_attrs[par->hw.gx.vmode-1].vres;
+    memset(var, 0, sizeof(struct fb_var_screeninfo));
+    if (!init)
+	return -EINVAL;
+
+    var->xres = vmode_attrs[vmode-1].hres;
+    var->yres = vmode_attrs[vmode-1].vres;
     var->xres_virtual = par->vxres;
     var->yres_virtual = par->vyres;
     var->xoffset = par->xoffset;
     var->yoffset = par->yoffset;
     var->grayscale = 0;
-    switch (par->hw.gx.cmode) {
+    switch (cmode) {
 	case CMODE_8:
 	    var->bits_per_pixel = 8;
 	    var->red.offset = 0;
@@ -1071,19 +1085,76 @@ static int encode_var(struct fb_var_screeninfo *var,
     var->width = -1;
     var->vmode = FB_VMODE_NONINTERLACED;
     var->accel_flags = par->accel;
-    var->left_margin = var->right_margin = 64;	/* guesses */
-    var->upper_margin = var->lower_margin = 32;
-    var->hsync_len = 64;
-    var->vsync_len = 2;
 
-    /* no long long support in the kernel :-( */
-    /* this splittig trick will work if xres > 232 */
-    var->pixclock = 1000000000/
-	(var->left_margin+var->xres+var->right_margin+var->hsync_len);
-    var->pixclock *= 1000;
-    var->pixclock /= vmode_attrs[par->hw.gx.vmode-1].vfreq*
-	 (var->upper_margin+var->yres+var->lower_margin+var->vsync_len);
-    var->sync = 0;
+    h_total = (init->crtc_h_tot_disp<<3) & 0xff8;
+    h_disp = (init->crtc_h_tot_disp>>13) & 0x7f8;
+    h_sync_strt = ((init->crtc_h_sync_strt_wid[cmode]<<3) & 0x7f8) |
+		  ((init->crtc_h_sync_strt_wid[cmode]>>1) & 0x800);
+    h_sync_dly = (init->crtc_h_sync_strt_wid[cmode]>>8) & 0x7;
+    h_sync_wid = (init->crtc_h_sync_strt_wid[cmode]>>13) & 0xf8;
+    h_sync_pol = (init->crtc_h_sync_strt_wid[cmode]>>21) & 0x1;
+
+    v_total = init->crtc_v_tot_disp & 0x7ff;
+    v_disp = (init->crtc_v_tot_disp>>16) & 0x7ff;
+    v_sync_strt = init->crtc_v_sync_strt_wid & 0x7ff;
+    v_sync_wid = (init->crtc_v_sync_strt_wid>>16) & 0x1f;
+    v_sync_pol = (init->crtc_v_sync_strt_wid>>21) & 0x1;
+
+    var->left_margin = (h_total+8)-h_sync_strt-h_sync_wid;
+    var->right_margin = h_sync_strt-(h_disp+8);
+    var->upper_margin = (v_total+1)-v_sync_strt-v_sync_wid;
+    var->lower_margin = v_sync_strt-(v_disp+1);
+    var->hsync_len = h_sync_wid;
+    var->vsync_len = v_sync_wid;
+    var->sync = (h_sync_pol ? 0 : FB_SYNC_HOR_HIGH_ACT) |
+		(v_sync_pol ? 0 : FB_SYNC_VERT_HIGH_ACT);
+
+    xtalin = 69841;	/* 14.31818 MHz */
+    switch (info->chip_type) {
+	case MACH64_GT_ID:
+	case MACH64_VT_ID:
+	    if (info->chip_type == MACH64_GT_ID) {
+		pll_ref_div = 0x21;
+		vclk_post_div = init->offset[0];
+		vclk_fb_div = init->offset[1];
+		pll_ext_cntl = init->offset[2];
+	    } else {
+		pll_ref_div = 0x2d;
+		vclk_post_div = init->clock_val[0];
+		vclk_fb_div = init->clock_val[1];
+		pll_ext_cntl = 0x0;
+	    }
+	    vclk = xtalin*pll_ref_div;
+	    switch (vclk_post_div & 3) {
+		case 0:
+		    vclk *= (pll_ext_cntl & 0x10) ? 3 : 1;
+		    break;
+		case 1:
+		    if (pll_ext_cntl & 0x10)
+			return -EINVAL;
+		    vclk *= 2;
+		    break;
+		case 2:
+		    vclk *= (pll_ext_cntl & 0x10) ? 6 : 4;
+		    break;
+		case 3:
+		    vclk *= (pll_ext_cntl & 0x10) ? 12 : 8;
+		    break;
+	    }
+	    vclk /= 2*vclk_fb_div;
+	    break;
+	default: /* MACH64_GX_ID */
+	    /* don't have specs for the IBM RGB514 yet, so just guesses */
+	    /* no long long support in the kernel :-( */
+	    /* this splitting trick will work if xres > 232 */
+	    vclk = 1000000000/
+		(var->left_margin+var->xres+var->right_margin+var->hsync_len);
+	    vclk *= 1000;
+	    vclk /= vmode_attrs[vmode-1].vfreq*
+		 (var->upper_margin+var->yres+var->lower_margin+var->vsync_len);
+	    break;
+    }
+    var->pixclock = vclk;
 
     return 0;
 }
@@ -1128,7 +1199,7 @@ static int atyfb_get_var(struct fb_var_screeninfo *var, int con,
 			 struct fb_info *info)
 {
     if (con == -1)
-	encode_var(var, &default_par);
+	encode_var(var, &default_par, (struct fb_info_aty *)info);
     else
 	*var = fb_display[con].var;
     return 0;
@@ -1157,7 +1228,7 @@ static int atyfb_set_var(struct fb_var_screeninfo *var, int con,
     if ((err = decode_var(var, &par, info2)))
 	return err;
 
-    encode_var(var, &par);
+    encode_var(var, &par, (struct fb_info_aty *)info);
 
     if ((activate & FB_ACTIVATE_MASK) == FB_ACTIVATE_NOW) {
 	oldxres = display->var.xres;
@@ -1497,7 +1568,7 @@ __initfunc(unsigned long atyfb_of_init(unsigned long mem_start,
 	    info->palette[i].blue = default_blu[j];
 	}
 	atyfb_set_par(&default_par, info);
-	encode_var(&var, &default_par);
+	encode_var(&var, &default_par, info);
 	atyfb_set_var(&var, -1, &info->fb_info);
 
 	printk("fb%d: %s frame buffer device on %s\n",
@@ -1850,7 +1921,7 @@ static int atyfb_console_setmode(struct vc_mode *mode, int doit)
 	    return -EINVAL;
     }
     init_par(&par, vmode, cmode);
-    encode_var(&var, &par);
+    encode_var(&var, &par, (struct fb_info_aty *)console_fb_info);
     var.activate = doit ? FB_ACTIVATE_NOW : FB_ACTIVATE_TEST;
     return atyfb_set_var(&var, currcon, console_fb_info);
 }
