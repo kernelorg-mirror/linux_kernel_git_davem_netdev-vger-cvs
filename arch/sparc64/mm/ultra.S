@@ -1,4 +1,4 @@
-/* $Id: ultra.S,v 1.24 1998-05-22 11:02:56 davem Exp $
+/* $Id: ultra.S,v 1.25 1998-09-15 05:57:24 davem Exp $
  * ultra.S: Don't expand these all over the place...
  *
  * Copyright (C) 1997 David S. Miller (davem@caip.rutgers.edu)
@@ -56,6 +56,7 @@ __flush_tlb_range_page_by_page:
 __flush_tlb_range_constant_time: /* %o0=ctx, %o1=start, %o3=end */
 /*IC5*/	rdpr		%pstate, %g1
 	wrpr		%g1, PSTATE_IE, %pstate
+	mov		TLB_TAG_ACCESS, %g3
 	mov		(62 << 3), %g2
 1:	ldxa		[%g2] ASI_ITLB_TAG_READ, %o4
 	and		%o4, 0x3ff, %o5
@@ -80,10 +81,12 @@ __flush_tlb_range_constant_time: /* %o0=ctx, %o1=start, %o3=end */
 	 sub		%g2, (1 << 3), %g2
 /*IC8*/	retl
 	 wrpr		%g1, 0x0, %pstate
-4:	stxa		%g0, [%g2] ASI_ITLB_DATA_ACCESS
+4:	stxa		%g0, [%g3] ASI_IMMU
+	stxa		%g0, [%g2] ASI_ITLB_DATA_ACCESS
 	ba,pt		%xcc, 2b
 	 flush		%g6
-5:	stxa		%g0, [%g2] ASI_DTLB_DATA_ACCESS
+5:	stxa		%g0, [%g3] ASI_DMMU
+	stxa		%g0, [%g2] ASI_DTLB_DATA_ACCESS
 	ba,pt		%xcc, 3b
 	 flush		%g6
 __flush_tlb_mm_slow:
