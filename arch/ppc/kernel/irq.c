@@ -1,13 +1,13 @@
 /*
  *  arch/ppc/kernel/irq.c
  *
- *  Power Macintosh version
- *    Copyright (C) 1996 Paul Mackerras (paulus@cs.anu.edu.au)
- *
  *  Derived from arch/i386/kernel/irq.c
  *    Copyright (C) 1992 Linus Torvalds
  *  Adapted from arch/i386 by Gary Thomas
+ *    Copyright (C) 1995-1996 Gary Thomas (gdt@linuxppc.org)
  *  Modified by Cort Dougan (cort@cs.nmt.edu) 
+ *  Adapted for Power Macintosh by Paul Mackerras
+ *    Copyright (C) 1996 Paul Mackerras (paulus@cs.anu.edu.au)
  *
  * This file contains the code used by various IRQ handling routines:
  * asking for different IRQ's should be done through these routines
@@ -15,7 +15,7 @@
  * shouldn't result in any weird surprises, and installing new handlers
  * should be easier.
  */
-	
+
 /*
  * IRQ's are in fact implemented a bit like signal handlers for the kernel.
  * Naturally it's not a 1:1 relation, but there are similarities.
@@ -43,13 +43,14 @@
 
 #define KEYBOARD_IRQ	20	/* irq number for command-power interrupt */
 
-#undef SHOW_IRQ 1
+#undef SHOW_IRQ
 
 unsigned lost_interrupts = 0;
 
 unsigned int local_irq_count[NR_CPUS];
 static struct irqaction irq_action[32];
 
+#ifdef CONFIG_PREP
 /*
  * This contains the irq mask for both irq controllers
  */
@@ -57,11 +58,16 @@ static unsigned int cached_irq_mask = 0xffff;
 
 #define cached_21	(((char *)(&cached_irq_mask))[0])
 #define cached_A1	(((char *)(&cached_irq_mask))[1])
+#define IRQ_MASK	(((unsigned int)cached_A1)<<8) | (unsigned int)cached_21
+#endif
 
+#ifdef CONFIG_PMAC
+#define IRQ_MASK	(~ld_le32(IRQ_ENABLE))
+#endif
 
 int __ppc_bh_counter;
 
-void *null_handler(int,void *,struct pt_regs *);
+void null_handler(int,void *,struct pt_regs *);
 
 /*
  * disable and enable intrs in software.  This is used
@@ -85,7 +91,7 @@ void _soft_sti(void)
 	}
 }
 
-void *
+void
 null_handler(int a, void *b, struct pt_regs *regs)
 {
 	/*printk("irq.c: null_handler() called.  Should not have happened.\n");*/
@@ -95,11 +101,11 @@ void
 disable_irq(unsigned int irq_nr)
 {
 	int s = _disable_interrupts();
-	unsigned char mask;
-
 #ifdef CONFIG_PMAC
 	out_le32(IRQ_ENABLE, ld_le32(IRQ_ENABLE) & ~(1 << irq_nr));
 #else /* CONFIG_PMAC */
+	unsigned char mask;
+
 	mask = 1 << (irq_nr & 7);
 	if (irq_nr < 8)
 	{
@@ -120,8 +126,7 @@ enable_irq(unsigned int irq_nr)
 	int s = _disable_interrupts();
 #ifdef CONFIG_PMAC
 	unsigned bit = 1U << irq_nr;
-	
-	out_le32(IRQ_ENABLE, ld_le32(IRQ_ENABLE) & ~(1 << irq_nr));
+
 	out_le32(IRQ_ENABLE, ld_le32(IRQ_ENABLE) | bit);
 
 	/*
@@ -184,8 +189,8 @@ asmlinkage void handle_IRQ(struct pt_regs *regs)
 #ifdef CONFIG_PMAC 
 	bits = ld_le32(IRQ_FLAG) | lost_interrupts;
 	lost_interrupts = 0;
-	
-	for (irq = NR_IRQS; irq >= 0; --irq)
+
+	for (irq = NR_IRQS - 1; irq >= 0; --irq)
 		if (bits & (1U << irq))
 			break;
 #else /* CONFIG_PMAC */
@@ -235,14 +240,14 @@ retry:
 	printk("bits %04X lost %04X mask %04x\n",
 	       bits, lost_interrupts,cached_irq_mask);
 	
-	for (irq = NR_IRQS; irq >= 0; --irq)
+	for (irq = NR_IRQS - 1; irq >= 0; --irq)
 		if (bits & (1U << irq))
 			break;
 #endif
 #endif	/* CONFIG_PMAC */
 	
 	if (irq < 0) {
-		printk("Bogus interrupt from PC = %lx, irq %d\n",regs->nip,irq);
+		printk("Bogus interrupt from PC = %lx\n", regs->nip);
 		goto out;
 	}
 
@@ -294,21 +299,9 @@ retry:
 	if ( irq > 7 )
 		goto retry_cascade;
 #endif
-	
-	hardirq_exit(cpu);
-	/*
-	 * This should be conditional: we should really get
-	 * a return code from the irq handler to tell us
-	 * whether the handler wants us to do software bottom
-	 * half handling or not..
-	 */
-	if (1)
-		if (bh_active & bh_mask)
-			do_bottom_half();
-        return;
+	/* do_bottom_half is called if necessary from int_return in head.S */
 out:
 	hardirq_exit(cpu);
-
 }
 
 int request_irq(unsigned int irq, void (*handler)(int, void *, struct pt_regs *),
@@ -322,7 +315,7 @@ int request_irq(unsigned int irq, void (*handler)(int, void *, struct pt_regs *)
 	       irq,handler,devname,dev_id);
 #endif /* SHOW_IRQ */
 	
-	if (irq > NR_IRQS)
+	if (irq >= NR_IRQS)
 		return -EINVAL;
 	action = irq + irq_action;
 	if (action->handler)
@@ -350,7 +343,7 @@ void free_irq(unsigned int irq, void *dev_id)
 	printk("free_irq(): irq %d dev_id %04x\n", irq, dev_id);
 #endif /* SHOW_IRQ */
 	
-	if (irq > NR_IRQS) {
+	if (irq >= NR_IRQS) {
 		printk("Trying to free IRQ%d\n",irq);
 		return;
 	}
@@ -375,7 +368,7 @@ unsigned long probe_irq_on (void)
 	unsigned long delay;
 
 	/* first, snaffle up any unassigned irqs */
-	for (i = 15; i > 0; i--) {
+	for (i = NR_IRQS - 1; i >= 0; i--) {
 		if (!request_irq(i, null_handler, SA_ONESHOT, "probe", NULL)) {
 			enable_irq(i);
 			irqs |= (1 << i);
@@ -386,8 +379,8 @@ unsigned long probe_irq_on (void)
 	for (delay = jiffies + 2; delay > jiffies; );	/* min 10ms delay */
 
 	/* now filter out any obviously spurious interrupts */
-	irqmask = (((unsigned int)cached_A1)<<8) | (unsigned int)cached_21;
-	for (i = 15; i > 0; i--) {
+	irqmask = IRQ_MASK;
+	for (i = NR_IRQS - 1; i >= 0; i--) {
 		if (irqs & (1 << i) & irqmask) {
 			irqs ^= (1 << i);
 			free_irq(i, NULL);
@@ -403,8 +396,8 @@ int probe_irq_off (unsigned long irqs)
 {
 	unsigned int i, irqmask;
 
-	irqmask = (((unsigned int)cached_A1)<<8) | (unsigned int)cached_21;
-	for (i = 15; i > 0; i--) {
+	irqmask = IRQ_MASK;
+	for (i = NR_IRQS - 1; i >= 0; i--) {
 		if (irqs & (1 << i)) {
 			free_irq(i, NULL);
 		}
@@ -427,7 +420,9 @@ void init_IRQ(void)
 	extern void xmon_irq(int, void *, struct pt_regs *);
 
 	*IRQ_ENABLE = 0;
+#ifdef CONFIG_XMON
 	request_irq(KEYBOARD_IRQ, xmon_irq, 0, "NMI", 0);
+#endif	/* CONFIG_XMON */
 #else /* CONFIG_PMAC */
 	/* Initialize interrupt controllers */
 	outb(0x11, 0x20); /* Start init sequence */

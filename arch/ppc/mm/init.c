@@ -41,6 +41,9 @@
 #ifdef CONFIG_PREP
 #include <asm/residual.h>
 #endif
+#ifdef CONFIG_BLK_DEV_INITRD
+#include <linux/blk.h>		/* for initrd_* */
+#endif
 
 int next_mmu_context;
 extern pgd_t swapper_pg_dir[];
@@ -62,7 +65,6 @@ static void inherit_prom_translations(void);
 #endif
 #ifdef CONFIG_PREP
 inline void MMU_invalidate_page(struct mm_struct *mm, unsigned long va);
-int inline MMU_hash_page(struct task_struct *,unsigned long,pte *);     
 #endif
 
 static void hash_init(void);
@@ -399,7 +401,7 @@ void show_mem(void)
 	       "Ctx", "Ctx<<4", "Last Sys", "pc", "task");
 	for_each_task(p)
 	{	
-		printk("%-8.8s %3d %3d %8d %8d %8d %c%08x %08x",
+		printk("%-8.8s %3d %3d %8ld %8ld %8ld %c%08lx %08lx",
 		       p->comm,p->pid,
 		       p->mm->count,p->mm->context,
 		       p->mm->context<<4, p->tss.last_syscall,
@@ -436,7 +438,7 @@ void mem_init(unsigned long start_mem, unsigned long end_mem)
 	unsigned long addr;
 #ifdef CONFIG_PMAC
 	int i;
-	unsigned long lim;
+	unsigned long a, lim;
 #endif
 	int codepages = 0;
 	int datapages = 0;
@@ -444,30 +446,25 @@ void mem_init(unsigned long start_mem, unsigned long end_mem)
 
 	end_mem &= PAGE_MASK;
 	high_memory = (void *) end_mem;
-	num_physpages = max_mapnr = MAP_NR(high_memory);
-	
-	/* clear the zero-page */
-	memset(empty_zero_page, 0, PAGE_SIZE);
-	
+	max_mapnr = MAP_NR(high_memory);
+	num_physpages = max_mapnr;	/* RAM is assumed contiguous */
+
 	/* mark usable pages in the mem_map[] */
 	start_mem = PAGE_ALIGN(start_mem);
-	
+
 #ifdef CONFIG_PMAC
 	remove_mem_piece(&phys_avail, __pa(avail_start),
 			 start_mem - avail_start, 1);
 
-	for (a = KERNELBASE ; a < end_mem; a += PAGE_SIZE)
-		set_bit(PG_reserved, &mem_map[MAP_NR(a)].flags);
+	for (addr = KERNELBASE ; addr < end_mem; addr += PAGE_SIZE)
+		set_bit(PG_reserved, &mem_map[MAP_NR(addr)].flags);
 
 	for (i = 0; i < phys_avail.n_regions; ++i) {
 		a = (unsigned long) __va(phys_avail.regions[i].address);
 		lim = a + phys_avail.regions[i].size;
 		a = PAGE_ALIGN(a);
-		for (; a < lim; a += PAGE_SIZE) {
+		for (; a < lim; a += PAGE_SIZE)
 			clear_bit(PG_reserved, &mem_map[MAP_NR(a)].flags);
-			mem_map[MAP_NR(a)].count = 1;
-			free_page(a);
-		}
 	}
 	phys_avail.n_regions = 0;
 
@@ -476,11 +473,8 @@ void mem_init(unsigned long start_mem, unsigned long end_mem)
 		a = (unsigned long) __va(prom_mem.regions[i].address);
 		lim = a + prom_mem.regions[i].size;
 		a = PAGE_ALIGN(a);
-		for (; a < lim; a += PAGE_SIZE) {
+		for (; a < lim; a += PAGE_SIZE)
 			clear_bit(PG_reserved, &mem_map[MAP_NR(a)].flags);
-			mem_map[MAP_NR(a)].count = 1;
-			free_page(a);
-		}
 	}
 	prom_trashed = 1;
 #endif /* CONFIG_PMAC */
@@ -497,9 +491,10 @@ void mem_init(unsigned long start_mem, unsigned long end_mem)
 		else
 			clear_bit(PG_reserved, &mem_map[MAP_NR(addr)].flags);
 	}
+#endif /* CONFIG_PREP */
 
 	for (addr = PAGE_OFFSET; addr < end_mem; addr += PAGE_SIZE) {
-		if(PageReserved(mem_map + MAP_NR(addr))) {
+		if (PageReserved(mem_map + MAP_NR(addr))) {
 			if (addr < (ulong) etext)
 				codepages++;
 			/*else if((addr >= (unsigned long)&__init_begin && addr < (unsigned long)&__init_end))
@@ -515,9 +510,8 @@ void mem_init(unsigned long start_mem, unsigned long end_mem)
 #endif /* CONFIG_BLK_DEV_INITRD */
 			free_page(addr);
 	}
-	
-#endif /* CONFIG_PREP */
-        printk("Memory: %luk available (%dk kernel code, %dk data, %dk init) [%08lx,%08lx]\n",
+
+        printk("Memory: %luk available (%dk kernel code, %dk data, %dk init) [%08x,%08lx]\n",
 	       (unsigned long) nr_free_pages << (PAGE_SHIFT-10),
 	       codepages << (PAGE_SHIFT-10),
 	       datapages << (PAGE_SHIFT-10), 
@@ -538,6 +532,7 @@ void free_initmem(void)
 	unsigned long a;
 	unsigned long num_freed_pages = 0;
 
+#ifdef CONFIG_PREP
 	/* free unused mmu_pages[] */
 	a = PAGE_ALIGN( (unsigned long) mmu_pages) + (mmu_pages_count*PAGE_SIZE);
 	for ( ; a < PAGE_ALIGN((unsigned long)mmu_pages)+(MAX_MMU_PAGES*PAGE_SIZE); a += PAGE_SIZE )
@@ -547,6 +542,7 @@ void free_initmem(void)
 		free_page(a);
 		num_freed_pages++;
 	}
+#endif
 
 #if 0
 	addr = (unsigned long)(&__init_begin);
@@ -557,7 +553,7 @@ void free_initmem(void)
 		free_page(addr);
 	}
 #endif	
-	printk ("Freeing unused kernel memory: %dk freed\n",
+	printk ("Freeing unused kernel memory: %ldk freed\n",
 		(num_freed_pages * PAGE_SIZE) >> 10);
 }
 
@@ -576,7 +572,7 @@ void si_meminfo(struct sysinfo *val)
 		val->totalram++;
 		if (!atomic_read(&mem_map[i].count))
 			continue;
-		val->sharedram += atomic_read(&mem_map[i].count)-1;
+		val->sharedram += atomic_read(&mem_map[i].count) - 1;
 	}
 	val->totalram <<= PAGE_SHIFT;
 	val->sharedram <<= PAGE_SHIFT;
@@ -854,6 +850,9 @@ static void mapin_ram()
 	    f = _PAGE_PRESENT | _PAGE_ACCESSED;
 	    if ((char *) v < _stext || (char *) v >= etext)
 		f |= _PAGE_RW | _PAGE_DIRTY | _PAGE_HWWRITE;
+	    else
+		/* On the powerpc, no user access forces R/W kernel access */
+		f |= _PAGE_USER;
 	    map_page(&init_task.tss, v, p, f);
 	    v += PAGE_SIZE;
 	    p += PAGE_SIZE;
@@ -889,7 +888,7 @@ static void inherit_prom_translations()
 
 	for (tp = prom_translations, i = 0; i < n_translations; ++i, ++tp) {
 		/* ignore stuff mapped down low */
-		if (tp->virt < 0x10000000)
+		if (tp->virt < 0x10000000 && tp->phys < 0x10000000)
 			continue;
 		/* map PPC mmu flags to linux mm flags */
 		f = (tp->flags & (_PAGE_NO_CACHE | _PAGE_WRITETHRU
@@ -962,10 +961,6 @@ MMU_init(void)
         hash_init();
         _SDR1 = __pa(Hash) | (Hash_mask >> 10);
 #ifdef CONFIG_PMAC
-        /* Force initial page tables */
-	/* this done by INIT_TSS in processor.h on prep -- Cort */
-        init_task.tss.pg_tables = (unsigned long *)swapper_pg_dir;
-
 	/* Map in all of RAM starting at KERNELBASE */
 	mapin_ram();
 	/* Copy mappings from the prom */
@@ -976,26 +971,26 @@ MMU_init(void)
 static void *
 MMU_get_page()
 {
-  void *p;
-  
-  if (mem_init_done) {
-    p = (void *) __get_free_page(GFP_KERNEL);
-    if (p == 0)
-      panic("couldn't get a page in MMU_get_page");
-  } else {
+	void *p;
+
+	if (mem_init_done) {
+		p = (void *) __get_free_page(GFP_KERNEL);
+		if (p == 0)
+			panic("couldn't get a page in MMU_get_page");
+	} else {
 #ifdef CONFIG_PREP
-    mmu_pages_count++;
-    if ( mmu_pages_count > MAX_MMU_PAGES )
-      printk("out of mmu pages!\n");
-    p = (pte *)(PAGE_ALIGN((unsigned long)mmu_pages)+
-		(mmu_pages_count+PAGE_SIZE));
+		mmu_pages_count++;
+		if ( mmu_pages_count > MAX_MMU_PAGES )
+			printk("out of mmu pages!\n");
+		p = (pte *)(PAGE_ALIGN((unsigned long)mmu_pages)+
+			    (mmu_pages_count+PAGE_SIZE));
 #endif
 #ifdef CONFIG_PMAC
-    p = find_mem_piece(PAGE_SIZE, PAGE_SIZE);
+		p = find_mem_piece(PAGE_SIZE, PAGE_SIZE);
 #endif
-  }
-  memset(p, 0, PAGE_SIZE);
-  return p;
+	}
+	memset(p, 0, PAGE_SIZE);
+	return p;
 }
 
 #ifdef CONFIG_PMAC
@@ -1084,7 +1079,7 @@ flush_tlb_mm(struct mm_struct *mm)
 	}
 }
 
-
+#ifndef prep_doesnt_need_mmu_invalidate_page
 void
 flush_tlb_page(struct vm_area_struct *vma, unsigned long vmaddr)
 {
@@ -1093,16 +1088,18 @@ flush_tlb_page(struct vm_area_struct *vma, unsigned long vmaddr)
 	if ( vmaddr < TASK_SIZE) {
 		/*vsid = (vma->vm_mm->context << 4) | (vmaddr >> 28);*/
 		flush_hash_page(vma->vm_mm->context/*vsid*/, vmaddr);
+#ifdef CONFIG_PREP
 		/* this is needed on prep at the moment -- don't know why
 		   -- Cort*/
 		MMU_invalidate_page(vma->vm_mm,vmaddr);
+#endif
 	}
 	else
 	{
 		/*printk("flush_tlb_page() vmaddr > TASK_SIZE %08x\n", vmaddr);*/
 	}
 }
-
+#endif
 
 /* for each page addr in the range, call MMU_invalidate_page()
    if the range is very large and the hash table is small it might be faster to
@@ -1113,15 +1110,15 @@ flush_tlb_page(struct vm_area_struct *vma, unsigned long vmaddr)
 void
 flush_tlb_range(struct mm_struct *mm, unsigned long start, unsigned long end)
 {
-        start &= PAGE_MASK;
+	start &= PAGE_MASK;
 	for (; start < end && start < TASK_SIZE; start += PAGE_SIZE)
 	{
-		/*flush_hash_page(VSID_FROM_CONTEXT( start>>28, mm->context),
-				start );*/
 		flush_hash_page(mm->context, start);
+#ifdef CONFIG_PREP
 		/* this is needed on prep at the moment -- don't know why
 		   -- Cort*/
 		MMU_invalidate_page(mm,start);
+#endif
 	}
 }
 
@@ -1137,15 +1134,18 @@ mmu_context_overflow(void)
 	struct task_struct *tsk;
 	int nr;
 
-	printk(KERN_INFO "mmu_context_overflow\n");
-	for (nr = 0; nr < NR_TASKS; ++nr) {
-		tsk = task[nr];
-		if (tsk && tsk->mm)
+	printk(KERN_DEBUG "mmu_context_overflow\n");
+	read_lock(&tasklist_lock);
+ 	for_each_task(tsk) {
+		if (tsk->mm)
 			tsk->mm->context = NO_CONTEXT;
 	}
+	read_unlock(&tasklist_lock);
 	flush_hash_segments(0x10, 0xffffff);
-	_tlbia();
 	next_mmu_context = 0;
+	/* make sure current always has a context */
+	current->mm->context = MUNGE_CONTEXT(++next_mmu_context);
+	set_context(current->mm->context);
 }
 
 #ifdef CONFIG_PREP

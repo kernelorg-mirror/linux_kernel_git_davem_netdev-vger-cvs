@@ -28,7 +28,7 @@
 #include <linux/ptrace.h>
 #include <linux/malloc.h>
 #include <linux/user.h>
-#include <linux/a.out.h>
+#include <linux/elf.h>
 #include <linux/config.h>
 #include <linux/mc146818rtc.h>
 
@@ -37,8 +37,9 @@
 #include <asm/system.h>
 #include <asm/io.h>
 #include <asm/smp_lock.h>
+#include <asm/processor.h>
 
-int dump_fpu(void);
+int dump_fpu(struct pt_regs *regs, elf_fpregset_t *fpregs);
 void switch_to(struct task_struct *, struct task_struct *);
 void print_backtrace(unsigned long *);
 void show_regs(struct pt_regs * regs);
@@ -60,7 +61,7 @@ task_top(struct task_struct *tsk)
 {
 	return ((unsigned long)tsk) + sizeof(struct task_struct);
 }
-	
+
 static struct vm_area_struct init_mmap = INIT_MMAP;
 static struct fs_struct init_fs = INIT_FS;
 static struct files_struct init_files = INIT_FILES;
@@ -70,9 +71,12 @@ struct mm_struct init_mm = INIT_MM;
 union task_union init_task_union = { INIT_TASK };
 
 int
-dump_fpu(void)
+dump_fpu(struct pt_regs *regs, elf_fpregset_t *fpregs)
 {
-	return (1);
+	if (last_task_used_math == current)
+		giveup_fpu();
+	memcpy(fpregs, &current->tss.fpr[0], sizeof(*fpregs));
+	return 1;
 }
 
 /* check to make sure the kernel stack is healthy */
@@ -81,7 +85,6 @@ int check_stack(struct task_struct *tsk)
 	unsigned long stack_top = kernel_stack_top(tsk);
 	unsigned long tsk_top = task_top(tsk);
 	int ret = 0;
-	unsigned long *i;
 
 #if 0	
 	/* check tss magic */
@@ -99,7 +102,7 @@ int check_stack(struct task_struct *tsk)
 	if ( (tsk->tss.ksp > stack_top) || (tsk->tss.ksp < tsk_top) )
 	{
 		printk("stack out of bounds: %s/%d\n"
-		       " tsk_top %08x ksp %08x stack_top %08x\n",
+		       " tsk_top %08lx ksp %08lx stack_top %08lx\n",
 		       tsk->comm,tsk->pid,
 		       tsk_top, tsk->tss.ksp, stack_top);
 		ret |= 2;
@@ -109,7 +112,7 @@ int check_stack(struct task_struct *tsk)
 	if ( (tsk == current) && ((_get_SP() > stack_top ) || (_get_SP() < tsk_top)) )
 	{
 		printk("current stack ptr out of bounds: %s/%d\n"
-		       " tsk_top %08x sp %08x stack_top %08x\n",
+		       " tsk_top %08lx sp %08lx stack_top %08lx\n",
 		       current->comm,current->pid,
 		       tsk_top, _get_SP(), stack_top);
 		ret |= 4;
@@ -144,13 +147,12 @@ switch_to(struct task_struct *prev, struct task_struct *new)
 {
 	struct thread_struct *new_tss, *old_tss;
 	int s = _disable_interrupts();
-	struct pt_regs *regs = (struct pt_regs *)(new->tss.ksp+STACK_FRAME_OVERHEAD);
 
 #if CHECK_STACK
 	check_stack(prev);
 	check_stack(new);
 #endif
-	
+
 #ifdef SHOW_TASK_SWITCHES
 	printk("%s/%d (%x) -> %s/%d (%x) ctx %x\n",
 	       prev->comm,prev->pid,prev->tss.regs->nip,
@@ -159,14 +161,13 @@ switch_to(struct task_struct *prev, struct task_struct *new)
 	new_tss = &new->tss;
 	old_tss = &current->tss;
 	_switch(old_tss, new_tss, new->mm->context);
-        /* turn off fpu for task last to run */	
 	_enable_interrupts(s);
 }
-	
+
 asmlinkage int sys_debug(long a, long b, long c, long d, long e, long f,struct pt_regs *regs)
 {
 #if 1
-	printk("last %x r3 %x r4 %x r5 %x r6 %x\n",(ulong)last_task_used_math,
+	printk("last %p r3 %lx r4 %lx r5 %lx r6 %lx\n", last_task_used_math,
 	       a,b,c,d);
 	return a;
 #endif	
@@ -378,10 +379,11 @@ void powerd(void)
 		 */
 	}
 }
-	
+
 asmlinkage int sys_idle(void)
 {
 	int ret = -EPERM;
+
 	if (current->pid != 0)
 		goto out;
 
@@ -399,11 +401,11 @@ asmlinkage int sys_idle(void)
 	if(  (_get_PVR()>>16) != 1 )
 		kernel_thread(powerd, NULL, 0);
 #endif /* CONFIG_POWERSAVING */
-	
+
 	/* endless loop with no priority at all */
 	current->priority = -100;
 	current->counter = -100;
-	for (;;) 
+	for (;;)
 	{
 		schedule();
 	}
@@ -416,17 +418,17 @@ void show_regs(struct pt_regs * regs)
 {
 	int i;
 
-	printk("NIP: %08X XER: %08X LR: %08X REGS: %08X TRAP: %04x\n",
+	printk("NIP: %08lX XER: %08lX LR: %08lX REGS: %p TRAP: %04lx\n",
 	       regs->nip, regs->xer, regs->link, regs,regs->trap);
-	printk("MSR: %08x EE: %01x PR: %01x FP: %01x ME: %01x IR/DR: %01x%01x\n",
+	printk("MSR: %08lx EE: %01x PR: %01x FP: %01x ME: %01x IR/DR: %01x%01x\n",
 	       regs->msr, regs->msr&MSR_EE ? 1 : 0, regs->msr&MSR_PR ? 1 : 0,
 	       regs->msr & MSR_FP ? 1 : 0,regs->msr&MSR_ME ? 1 : 0,
 	       regs->msr&MSR_IR ? 1 : 0,
 	       regs->msr&MSR_DR ? 1 : 0);
-	printk("TASK = %x[%d] '%s' mm->pgd %08X ",
+	printk("TASK = %p[%d] '%s' mm->pgd %p ",
 	       current, current->pid, current->comm, current->mm->pgd);
-	printk("Last syscall: %d ", current->tss.last_syscall);
-	printk("\nlast math %08X\n", last_task_used_math);
+	printk("Last syscall: %ld ", current->tss.last_syscall);
+	printk("\nlast math %p\n", last_task_used_math);
 	for (i = 0;  i < 32;  i++)
 	{
 		long r;
@@ -437,7 +439,7 @@ void show_regs(struct pt_regs * regs)
 
 		if ( get_user(r, &(regs->gpr[i])) )
 		    goto out;
-		printk("%08X ", r);
+		printk("%08lX ", r);
 		if ((i % 8) == 7)
 		{
 			printk("\n");
@@ -464,14 +466,14 @@ release_thread(struct task_struct *t)
 }
 
 /*
-  * Copy a thread..
-  */
+ * Copy a thread..
+ */
 int
 copy_thread(int nr, unsigned long clone_flags, unsigned long usp,
 	    struct task_struct * p, struct pt_regs * regs)
 {
-	int i;
 	struct pt_regs * childregs;
+
 	/* Copy registers */
 	childregs = ((struct pt_regs *)
 		     ((unsigned long)p + sizeof(union task_union)
@@ -481,13 +483,13 @@ copy_thread(int nr, unsigned long clone_flags, unsigned long usp,
 	if ((childregs->msr & MSR_PR) == 0)
 		childregs->gpr[2] = (unsigned long) p;	/* `current' in new task */
 	childregs->gpr[3] = 0;  /* Result from fork() */
-	p->tss.ksp = (unsigned long)(childregs) - STACK_FRAME_OVERHEAD;
-	p->tss.regs = (struct pt_regs *)(childregs);
-	if (usp >= (unsigned long)regs)
-	{ /* Stack is in kernel space - must adjust */
-		childregs->gpr[1] = (long)(childregs+1);
-	} else
-	{ /* Provided stack is in user space */
+	p->tss.ksp = (unsigned long) childregs - STACK_FRAME_OVERHEAD;
+	p->tss.regs = childregs;
+	if (usp >= (unsigned long) regs) {
+		/* Stack is in kernel space - must adjust */
+		childregs->gpr[1] = (unsigned long)(childregs + 1);
+	} else {
+		/* Provided stack is in user space */
 		childregs->gpr[1] = usp;
 	}
 
@@ -495,24 +497,38 @@ copy_thread(int nr, unsigned long clone_flags, unsigned long usp,
 
 	/*
 	 * copy fpu info - assume lazy fpu switch now always
-	 * this should really be conditional on whether or
-	 * not the process has used the fpu
 	 *  -- Cort
 	 */
 	if ( last_task_used_math == current )
 		giveup_fpu();
-	
+
 	memcpy(&p->tss.fpr, &current->tss.fpr, sizeof(p->tss.fpr));
 	p->tss.fpscr = current->tss.fpscr;
 	childregs->msr &= ~MSR_FP;
-	
+
 	return 0;
 }
+
+/*
+ * Set up a thread for executing a new program
+ */
+void start_thread(struct pt_regs *regs, unsigned long nip, unsigned long sp)
+{
+	set_fs(USER_DS);
+	regs->nip = nip;
+	if (sp & 15UL)
+		printk("sp not aligned %s/%d %lx\n",
+		       current->comm,current->pid,sp);
+	regs->gpr[1] = sp;
+	regs->msr = MSR_USER;
+}
+
 
 asmlinkage int sys_fork(int p1, int p2, int p3, int p4, int p5, int p6,
 			struct pt_regs *regs)
 {
 	int ret;
+
 	lock_kernel();
 	ret = do_fork(SIGCHLD, regs->gpr[1], regs);
 	unlock_kernel();
@@ -525,26 +541,26 @@ asmlinkage int sys_execve(unsigned long a0, unsigned long a1, unsigned long a2,
 {
 	int error;
 	char * filename;
+
 	filename = getname((char *) a0);
 	error = PTR_ERR(filename);
-	if(IS_ERR(filename))
+	if (IS_ERR(filename))
 		goto out;
 	if ( last_task_used_math == current )
-		last_task_used_math = NULL;
+		giveup_fpu();
 	error = do_execve(filename, (char **) a1, (char **) a2, regs);
-
 	putname(filename);
-
 out:
 	unlock_kernel();
 	return error;
 }
 
-asmlinkage int sys_clone(int p1, int p2, int p3, int p4, int p5, int p6, struct pt_regs *regs)
+asmlinkage int sys_clone(int p1, int p2, int p3, int p4, int p5, int p6,
+			 struct pt_regs *regs)
 {
 	unsigned long clone_flags = p1;
 	int res;
-	
+
 	lock_kernel();
 	res = do_fork(clone_flags, regs->gpr[1], regs);
 	unlock_kernel();
@@ -555,36 +571,23 @@ void
 print_backtrace(unsigned long *sp)
 {
 	int cnt = 0;
-	int i;
+	unsigned long i;
+
 	printk("Call backtrace: ");
-	while ( !get_user(i, sp) && i)
-	{
-		if ( get_user( i, &sp[1] ) )
-			return;
-		printk("%08X ", i);
-		if ( get_user( (ulong)sp, sp) )
-		    return;
-		if (cnt == 6 ) cnt = 7; /* wraparound early -- Cort */
-		if (++cnt == 8)
-		{
+	while (sp) {
+		if (__get_user( i, &sp[1] ))
+			break;
+		if (cnt++ % 7 == 0)
 			printk("\n");
-		}
+		printk("%08lX ", i);
 		if (cnt > 32) break;
+		if (__get_user(sp, (unsigned long **)sp))
+			break;
 	}
 	printk("\n");
 }
 
-inline void start_thread(struct pt_regs * regs,
-                         unsigned long eip, unsigned long esp)
-{
-	set_fs(USER_DS);
-	regs->nip = eip;
-	if ( esp & 15UL ) printk("esp not aligned %s/%d %x\n",
-				 current->comm,current->pid,esp);
-	regs->gpr[1] = esp;
-	regs->msr = MSR_USER;
-}
-
+#ifdef CONFIG_PREP
 /*
  * Low level print for debugging - Cort
  */
@@ -637,3 +640,4 @@ void ll_puts(const char *s)
 	orig_x = x;
 	orig_y = y;
 }
+#endif /* CONFIG_PREP */

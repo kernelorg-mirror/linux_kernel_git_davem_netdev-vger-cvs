@@ -104,7 +104,6 @@ void timer_interrupt(struct pt_regs * regs)
 		set_dec(d + decrementer_count);
 		do_timer(regs);
 	}
-
 }
 
 void

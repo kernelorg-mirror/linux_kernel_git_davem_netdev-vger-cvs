@@ -3,13 +3,15 @@
  */
 #include <linux/kernel.h>
 #include <linux/stddef.h>
+#include <linux/reboot.h>
 #include <asm/ptrace.h>
 #include <asm/io.h>
 #include <asm/cuda.h>
 #include <asm/system.h>
 #include <asm/prom.h>
 
-void hard_reset_now(void)
+/* cmd is ignored for now... */
+void machine_restart(char *cmd)
 {
 	struct cuda_request req;
 
@@ -18,7 +20,16 @@ void hard_reset_now(void)
 		cuda_poll();
 }
 
-void poweroff_now(void)
+void machine_halt(void)
+{
+#if 0
+	prom_exit();		/* doesn't work because prom is trashed */
+#else
+	machine_power_off();	/* for now */
+#endif
+}
+
+void machine_power_off(void)
 {
 	struct cuda_request req;
 
@@ -39,17 +50,20 @@ void nvram_init(void)
 	struct device_node *dp;
 
 	dp = find_devices("nvram");
-	if (dp == NULL)
-		panic("Can't find NVRAM device");
+	if (dp == NULL) {
+		printk(KERN_ERR "Can't find NVRAM device\n");
+		nvram_naddrs = 0;
+		return;
+	}
 	nvram_naddrs = dp->n_addrs;
-	if (nvram_naddrs == 1)
+	if (nvram_naddrs == 1) {
 		nvram_data = ioremap(dp->addrs[0].address, dp->addrs[0].size);
-	else if (nvram_naddrs == 2) {
+	} else if (nvram_naddrs == 2) {
 		nvram_addr = ioremap(dp->addrs[0].address, dp->addrs[0].size);
 		nvram_data = ioremap(dp->addrs[1].address, dp->addrs[1].size);
 	} else {
-		printk("Found %d addresses for NVRAM\n", nvram_naddrs);
-		panic("don't understand NVRAM");
+		printk(KERN_ERR "Don't know how to access NVRAM with %d addresses\n",
+		       nvram_naddrs);
 	}
 }
 
@@ -63,7 +77,7 @@ int nvram_readb(int addr)
 		eieio();
 		return nvram_data[(addr & 0x1f) << 4];
 	}
-	return -1;
+	return 0;
 }
 
 void nvram_writeb(int addr, int val)

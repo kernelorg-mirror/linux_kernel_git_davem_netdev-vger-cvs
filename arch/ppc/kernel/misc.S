@@ -298,7 +298,7 @@ _GLOBAL(abs)
 _GLOBAL(_get_SP)
 	mr	r3,r1		/* Close enough */
 	blr
-	
+
 _GLOBAL(_get_PVR)
 	mfspr	r3,PVR
 	blr
@@ -308,6 +308,7 @@ cvt_fd:
 	lfs	0,0(r3)
 	stfd	0,0(r4)
 	blr
+
 /*
  * Fetch the current SR register
  *   get_SR(int index)
@@ -317,7 +318,6 @@ _GLOBAL(get_SR)
 	mr	r3,r4
 	blr
 
-	
 _GLOBAL(cvt_df)
 cvt_df:
 	lfd	0,0(r3)

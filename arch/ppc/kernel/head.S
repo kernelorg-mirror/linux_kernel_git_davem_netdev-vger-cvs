@@ -198,8 +198,13 @@ __start:
 	blr
 #endif /* CONFIG_PMAC */
 
-
-
+/*
+ * GCC sometimes accesses words at negative offsets from the stack
+ * pointer, although the SysV ABI says it shouldn't.  To cope with
+ * this, we leave this much untouched space on the stack on exception
+ * entry.
+ */
+#define STACK_UNDERHEAD	64
 	
 /*
  * Macros for storing registers into and loading registers from
@@ -319,7 +324,7 @@ DataAccess:
 
 /* Instruction access exception */
 	. = 0x400
-InstructionAccess:	
+InstructionAccess:
 	EXCEPTION_PROLOG
 	andis.	r0,r23,0x4000		/* no pte found? */
 	beq	1f			/* if so, try to put a PTE */
@@ -596,11 +601,6 @@ transfer_to_handler:
 	andi.	r23,r23,MSR_PR
 	mfspr	r23,SPRG3		/* if from user, fix up tss */
 	beq	2f
-#ifdef CONFIG_PMAC	
-	lwz	r24,GPR1(r21)
-	stw	r22,LAST_PC(r23)
-	stw	r24,USER_STACK(r23)
-#endif /* CONFIG_PMAC */
 	addi	r24,r1,STACK_FRAME_OVERHEAD
 	stw	r24,PT_REGS(r23)
 2:	addi	r2,r23,-TSS		/* set r2 to current */
@@ -630,7 +630,7 @@ load_up_fpu:
 	REST_32FPRS(0, r5)
 
 /* use last_task_used_math instead of fpu_tss */
-	lis	r3,last_task_used_math@h/*a*/
+	lis	r3,last_task_used_math@ha
 	addis	r3,r3,-KERNELBASE@h
 	subi	r4,r5,TSS
 	addis	r4,r4,KERNELBASE@h
@@ -654,7 +654,7 @@ load_up_fpu:
 	REST_GPR(20, r21)
 	REST_2GPRS(22, r21)
 	lwz	r21,GPR21(r21)
- 	SYNC
+	SYNC
 	rfi
 
 /*
@@ -988,7 +988,7 @@ _start:
 	mtlr	r7
 	blr
 #endif /* CONFIG_PREP */
-	
+
 /*
  * FP unavailable trap from kernel - print a message, but let
  * the task use FP in the kernel until it returns to user mode.
@@ -1022,26 +1022,19 @@ giveup_fpu_unmapped:
 giveup_fpu:
 	li	r6,0
 1:
-	addis	r3,r6,last_task_used_math@h/*a*/
+	addis	r3,r6,last_task_used_math@ha
 	lwz	r4,last_task_used_math@l(r3)
-#if 0		
-	addis	r3,r6,fpu_tss@ha
-	lwz	r4,fpu_tss@l(r3)
-#endif	
 	mfmsr	r5
 	ori	r5,r5,MSR_FP
 	SYNC
 	mtmsr	r5			/* enable use of fpu now */
 	SYNC
 	cmpi	0,r4,0
-	beqlr				/* if no previous owner, done */
+	beqlr-				/* if no previous owner, done */
 	add	r4,r4,r6
 	addi	r4,r4,TSS	        /* want TSS of last_task_used_math */
 	li	r5,0
 	stw	r5,last_task_used_math@l(r3)
-#if 0	
-	stw	r5,fpu_tss@l(r3)
-#endif
 	SAVE_32FPRS(0, r4)
 	mffs	fr0
 	stfd	fr0,TSS_FPSCR-4(r4)
@@ -1725,7 +1718,6 @@ enter_prom:
 	.data
 	.globl	sdata
 sdata:
-	.space	2*4096
 	.globl	empty_zero_page
 empty_zero_page:
 	.space	4096
