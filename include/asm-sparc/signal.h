@@ -14,34 +14,43 @@ typedef unsigned long sigset_t;		/* at least 32 bits */
 #define SIGABRT		 6
 #define SIGIOT		 6
 #define SIGBUS		 7
+
+/* XXX investigate what exactly causes this one XXX */
+#define SIGEMT           7       /* XXX SunOS: EMT instruction XXX */
+
 #define SIGFPE		 8
 #define SIGKILL		 9
-#define SIGUSR1		10
+#define SIGBUS          10       /* SunOS: Bus error */
 #define SIGSEGV		11
-#define SIGUSR2		12
+#define SIGSYS          12       /* SunOS: Bogon arg to sys-call */
 #define SIGPIPE		13
 #define SIGALRM		14
 #define SIGTERM		15
-#define SIGSTKFLT	16
-#define SIGCHLD		17
-#define SIGCONT		18
-#define SIGSTOP		19
-#define SIGTSTP		20
+#define SIGURG          16       /* SunOS: Urgent condition on I/O channel */
+
+/* SunOS values which deviate from the Linux/i386 ones */
+#define SIGSTOP		17
+#define SIGTSTP		18
+#define SIGCONT		19
+#define SIGCHLD		20
+
 #define SIGTTIN		21
 #define SIGTTOU		22
-#define SIGURG		23
+#define SIGIO		23
+#define SIGPOLL		SIGIO   /* SysV name for SIGIO */
 #define SIGXCPU		24
 #define SIGXFSZ		25
 #define SIGVTALRM	26
 #define SIGPROF		27
 #define SIGWINCH	28
-#define SIGIO		29
-#define SIGPOLL		SIGIO
-/*
 #define SIGLOST		29
-*/
-#define SIGPWR		30
-#define	SIGUNUSED	31
+#define SIGUSR1		30
+#define SIGUSR2		31
+
+/* XXX Linux specific.. is it a problem using sig numbers > 31??? XXX */
+#define SIGPWR		32
+#define	SIGUNUSED	33
+#define SIGSTKFLT	34
 
 /*
  * sa_flags values: SA_STACK is not currently supported, but will allow the
