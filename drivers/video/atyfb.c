@@ -2220,6 +2220,7 @@ static void fbcon_aty_clear(struct vc_data *conp, struct display *p, int sy,
 		 (struct fb_info_aty *)p->fb_info);
 }
 
+#ifdef CONFIG_FBCON_CFB8
 static void fbcon_aty8_putc(struct vc_data *conp, struct display *p, int c,
 			    int yy, int xx)
 {
@@ -2234,6 +2235,13 @@ static void fbcon_aty8_putcs(struct vc_data *conp, struct display *p,
     fbcon_cfb8_putcs(conp, p, s, count, yy, xx);
 }
 
+static struct display_switch fbcon_aty8 = {
+    fbcon_cfb8_setup, fbcon_aty_bmove, fbcon_aty_clear, fbcon_aty8_putc,
+    fbcon_aty8_putcs, fbcon_cfb8_revc, NULL
+};
+#endif
+
+#ifdef CONFIG_FBCON_CFB16
 static void fbcon_aty16_putc(struct vc_data *conp, struct display *p, int c,
 			     int yy, int xx)
 {
@@ -2248,6 +2256,13 @@ static void fbcon_aty16_putcs(struct vc_data *conp, struct display *p,
     fbcon_cfb16_putcs(conp, p, s, count, yy, xx);
 }
 
+static struct display_switch fbcon_aty16 = {
+    fbcon_cfb16_setup, fbcon_aty_bmove, fbcon_aty_clear, fbcon_aty16_putc,
+    fbcon_aty16_putcs, fbcon_cfb16_revc, NULL
+};
+#endif
+
+#ifdef CONFIG_FBCON_CFB32
 static void fbcon_aty32_putc(struct vc_data *conp, struct display *p, int c,
 			     int yy, int xx)
 {
@@ -2262,20 +2277,11 @@ static void fbcon_aty32_putcs(struct vc_data *conp, struct display *p,
     fbcon_cfb32_putcs(conp, p, s, count, yy, xx);
 }
 
-static struct display_switch fbcon_aty8 = {
-    fbcon_cfb8_setup, fbcon_aty_bmove, fbcon_aty_clear, fbcon_aty8_putc,
-    fbcon_aty8_putcs, fbcon_cfb8_revc, NULL
-};
-
-static struct display_switch fbcon_aty16 = {
-    fbcon_cfb16_setup, fbcon_aty_bmove, fbcon_aty_clear, fbcon_aty16_putc,
-    fbcon_aty16_putcs, fbcon_cfb16_revc, NULL
-};
-
 static struct display_switch fbcon_aty32 = {
     fbcon_cfb32_setup, fbcon_aty_bmove, fbcon_aty_clear, fbcon_aty32_putc,
     fbcon_aty32_putcs, fbcon_cfb32_revc, NULL
 };
+#endif
 
 
 #ifdef CONFIG_FB_COMPAT_XPMAC
