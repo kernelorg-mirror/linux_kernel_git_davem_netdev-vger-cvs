@@ -1,4 +1,4 @@
-/* $Id: viking.S,v 1.1 1997-04-20 14:11:50 ecd Exp $
+/* $Id: viking.S,v 1.2 1997-04-20 21:21:49 ecd Exp $
  * viking.S: High speed Viking cache/mmu operations
  *
  * Copyright (C) 1997  Eddie C. Dost  (ecd@skynet.be)
@@ -85,32 +85,35 @@ viking_flush_chunk:
 	sll	%o2, 26, %g5		! block << 26
 6:
 	or	%g5, %g4, %g5
-	ldda	[%g5] (ASI_M_DATAC_TAG), %g2
+	ldda	[%g5] ASI_M_DATAC_TAG, %g2
 	cmp	%g3, %g1		! ptag == ppage?
 	bne,a	7f
 	 inc	%o2
 
 	and	%g2, %o5, %g3		! ptag VALID and DIRTY?
 	cmp	%g3, %o5
-	bne	7f
+	bne,a	7f
 	 inc	%o2
 
 	add	%g4, %o3, %g2		! (KERNBASE + PAGE_SIZE) | (set << 5)
-	ld	[%g2], %g0
+	ld	[%g2], %g3
 	add	%g2, %o0, %g2
-	ld	[%g2], %g0
+	ld	[%g2], %g3
 	add	%g2, %o0, %g2
-	ld	[%g2], %g0
+	ld	[%g2], %g3
 	add	%g2, %o0, %g2
-	ld	[%g2], %g0
+	ld	[%g2], %g3
 	add	%g2, %o0, %g2
-	ld	[%g2], %g0
+	ld	[%g2], %g3
 	add	%g2, %o0, %g2
-	ld	[%g2], %g0
+	ld	[%g2], %g3
 	add	%g2, %o0, %g2
-	ld	[%g2], %g0
+	ld	[%g2], %g3
 	add	%g2, %o0, %g2
-	ld	[%g2], %g0
+	ld	[%g2], %g3
+
+	b	8f
+	 inc	%o1
 
 7:
 	cmp	%o2, 3
@@ -118,6 +121,7 @@ viking_flush_chunk:
 	 sll	%o2, 26, %g5			! block << 26
 
 	inc	%o1
+8:
 	cmp	%o1, 0x7f
 	ble	5b
 	 clr	%o2
@@ -170,8 +174,8 @@ viking_mxcc_flush_page:
 5:
 	sub	%g3, MXCC_STREAM_SIZE, %g3
 6:
-	stda	%g2, [%o2] (ASI_M_MXCC)
-	stda	%g2, [%o3] (ASI_M_MXCC)
+	stda	%g2, [%o2] ASI_M_MXCC
+	stda	%g2, [%o3] ASI_M_MXCC
 	andncc	%g3, PAGE_MASK, %g0
 	bne	6b
 	 sub	%g3, MXCC_STREAM_SIZE, %g3
