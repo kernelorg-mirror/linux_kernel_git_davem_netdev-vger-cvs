@@ -1,4 +1,4 @@
-/* $Id: traps.c,v 1.74 2001-03-28 10:56:34 davem Exp $
+/* $Id: traps.c,v 1.75 2001-03-29 05:57:12 davem Exp $
  * arch/sparc64/kernel/traps.c
  *
  * Copyright (C) 1995,1997 David S. Miller (davem@caip.rutgers.edu)
@@ -446,10 +446,12 @@ void cheetah_ecache_flush_init(void)
 
 	/* Now allocate error trap reporting scoreboard. */
 	highest_cpu = 0;
+#ifdef CONFIG_SMP
 	for (i = 0; i < NR_CPUS; i++) {
 		if ((1UL << i) & cpu_present_map)
 			highest_cpu = i;
 	}
+#endif
 	highest_cpu++;
 	node = highest_cpu * (2 * sizeof(struct cheetah_err_info));
 	for (order = 0; order < MAX_ORDER; order++) {
