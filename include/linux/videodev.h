@@ -196,6 +196,7 @@ struct video_key
 #define VID_HARDWARE_PSEUDO	5
 #define VID_HARDWARE_SAA5249	6
 #define VID_HARDWARE_AZTECH	7
+#define VID_HARDWARE_SF16MI	8
 
 /*
  *	Initialiser list
