@@ -531,10 +531,6 @@ static int lance_tx (struct device *dev)
 			if (td->tmd1_bits & LE_T1_EMORE)
 				lp->stats.collisions += 2;
 
-			/* What to set here? */
-			if (td->tmd1_bits & LE_T1_EDEF)
-				/* EMPTY */ ;
-
 			lp->stats.tx_packets++;
 		}
 	
