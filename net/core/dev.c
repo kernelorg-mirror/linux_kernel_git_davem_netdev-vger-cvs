@@ -572,8 +572,6 @@ static void __inline__ dev_transmit(void)
 			Receiver rotutines
   =======================================================================*/
 
-int dropping = 0;
-
 /*
  *	Receive a packet from a device driver and queue it for the upper
  *	(protocol) levels.  It always succeeds. 
@@ -581,6 +579,8 @@ int dropping = 0;
 
 void netif_rx(struct sk_buff *skb)
 {
+	static int dropping = 0;
+
 	if(skb->stamp.tv_sec==0)
 		get_fast_time(&skb->stamp);
 
