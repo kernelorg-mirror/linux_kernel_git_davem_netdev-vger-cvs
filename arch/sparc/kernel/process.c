@@ -150,12 +150,20 @@ void dump_thread(struct pt_regs * regs, struct user * dump)
 }
 
 /*
- * sys_execve() executes a new program.
+ * sparc_execve() executes a new program after the asm stub has set
+ * things up for us.  This should basically do what I want it to.
  */
-asmlinkage int sys_execve(struct pt_regs regs)
+asmlinkage int sparc_execve(struct pt_regs *regs)
 {
-  printk("sys_execve: halting...\n");
-  halt();
-  return 0;
+	int error;
+	char *filename;
+
+	error = getname((char *) regs->u_regs[8], &filename);
+	if(error)
+		return error;
+	error = do_execve(filename, (char **) regs->u_regs[9],
+			  (char **) regs->u_regs[10], regs);
+	putname(filename);
+	return error;
 }
 
