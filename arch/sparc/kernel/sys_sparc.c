@@ -1,4 +1,4 @@
-/* $Id: sys_sparc.c,v 1.17 1996-07-29 20:56:54 miguel Exp $
+/* $Id: sys_sparc.c,v 1.18 1996-07-30 08:23:30 tridge Exp $
  * linux/arch/sparc/kernel/sys_sparc.c
  *
  * This file contains various random system calls that
@@ -150,8 +150,6 @@ asmlinkage int sys_ipc (uint call, int first, int second, int third, void *ptr, 
 				return 0;
 				}
 			case 1:	/* iBCS2 emulator entry point */
-				if (get_fs() != get_ds())
-					return -EINVAL;
 				return sys_shmat (first, (char *) ptr, second, (ulong *) third);
 			}
 		case SHMDT: 
@@ -239,7 +237,7 @@ open_namei(const char * pathname, int flag, int mode,
 asmlinkage unsigned long
 c_sys_nis_syscall (struct pt_regs *regs)
 {
-	printk ("Unimplemented SPARC system call %d\n",regs->u_regs[1]);
+	printk ("Unimplemented SPARC system call %d\n",(int)regs->u_regs[1]);
 	show_regs (regs);
 	return -ENOSYS;
 }

@@ -1,4 +1,4 @@
-/* $Id: sunos_ioctl.c,v 1.22 1996-06-26 22:31:05 ecd Exp $
+/* $Id: sunos_ioctl.c,v 1.23 1996-07-30 08:23:27 tridge Exp $
  * sunos_ioctl.c: The Linux Operating system: SunOS ioctl compatibility.
  * 
  * Copyright (C) 1995 Miguel de Icaza (miguel@nuclecu.unam.mx)
@@ -39,16 +39,13 @@ asmlinkage int sunos_ioctl (int fd, unsigned long cmd, unsigned long arg)
 
 	/* First handle an easy compat. case for tty ldisc. */
 	if(cmd == TIOCSETD) {
-		int *p, ntty = N_TTY, old_fs;
+		int *p, ntty = N_TTY;
 
 		p = (int *) arg;
 		foo = verify_area(VERIFY_WRITE, p, sizeof(int));
 		if(foo) return foo;
 		if(*p == 2) {
-			old_fs = get_fs();
-			set_fs(KERNEL_DS);
 			foo = sys_ioctl(fd, cmd, (int) &ntty);
-			set_fs(old_fs);
 			return (foo == -EINVAL ? -EOPNOTSUPP : foo);
 		}
 	}

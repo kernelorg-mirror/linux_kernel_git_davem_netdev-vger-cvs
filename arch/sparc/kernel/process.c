@@ -1,4 +1,4 @@
-/*  $Id: process.c,v 1.60 1996-07-08 11:42:34 ecd Exp $
+/*  $Id: process.c,v 1.61 1996-07-30 08:23:21 tridge Exp $
  *  linux/arch/sparc/kernel/process.c
  *
  *  Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -114,15 +114,6 @@ void hard_reset_now(void)
 
 void show_regwindow(struct reg_window *rw)
 {
-	int old_fs = get_fs();
-
-	set_fs(USER_DS);
-	if (verify_area(VERIFY_READ, rw, sizeof(*rw))
-	    || (((unsigned long) rw) & 3)) {
-		set_fs(old_fs);
-		return;
-	}
-
 	printk("l0: %08lx l1: %08lx l2: %08lx l3: %08lx\n"
 	       "l4: %08lx l5: %08lx l6: %08lx l7: %08lx\n",
 	       rw->locals[0], rw->locals[1], rw->locals[2], rw->locals[3],
@@ -131,20 +122,10 @@ void show_regwindow(struct reg_window *rw)
 	       "i4: %08lx i5: %08lx i6: %08lx i7: %08lx\n",
 	       rw->ins[0], rw->ins[1], rw->ins[2], rw->ins[3],
 	       rw->ins[4], rw->ins[5], rw->ins[6], rw->ins[7]);
-	set_fs(old_fs);
 }
 
 void show_regs(struct pt_regs * regs)
 {
-	int old_fs = get_fs();
-
-	set_fs(USER_DS);
-	if (verify_area(VERIFY_READ, regs, sizeof(*regs))
-	    || (((unsigned long) regs) & 3)) {
-		set_fs(old_fs);
-		return;
-	}
-
         printk("PSR: %08lx PC: %08lx NPC: %08lx Y: %08lx\n", regs->psr,
 	       regs->pc, regs->npc, regs->y);
 	printk("g0: %08lx g1: %08lx g2: %08lx g3: %08lx\n",
@@ -160,20 +141,11 @@ void show_regs(struct pt_regs * regs)
 	       regs->u_regs[12], regs->u_regs[13], regs->u_regs[14],
 	       regs->u_regs[15]);
 	show_regwindow((struct reg_window *)regs->u_regs[14]);
-	set_fs(old_fs);
 }
 
 void show_thread(struct thread_struct *tss)
 {
-	int old_fs = get_fs();
 	int i;
-
-	set_fs(USER_DS);
-	if (verify_area(VERIFY_READ, tss, sizeof(*tss))
-	    || (((unsigned long) tss) & 3)) {
-		set_fs(old_fs);
-		return;
-	}
 
 	printk("uwinmask:          0x%08lx\n", tss->uwinmask);
 	printk("kregs:             0x%08lx\n", (unsigned long)tss->kregs);
@@ -209,8 +181,6 @@ void show_thread(struct thread_struct *tss)
 	printk("current_ds:        0x%08x\n", tss->current_ds);
 
 	/* XXX missing: core_exec */
-
-	set_fs(old_fs);
 }
 
 /*

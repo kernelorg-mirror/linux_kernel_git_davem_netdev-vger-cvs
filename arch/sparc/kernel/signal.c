@@ -1,4 +1,4 @@
-/*  $Id: signal.c,v 1.40 1996-07-29 20:55:07 miguel Exp $
+/*  $Id: signal.c,v 1.41 1996-07-30 08:23:24 tridge Exp $
  *  linux/arch/sparc/kernel/signal.c
  *
  *  Copyright (C) 1991, 1992  Linus Torvalds
@@ -469,8 +469,9 @@ asmlinkage int do_signal(unsigned long oldmask, struct pt_regs * regs)
 				continue;
 
 			case SIGQUIT: case SIGILL: case SIGTRAP:
-			case SIGABRT: case SIGFPE: case SIGSEGV:
-				printk ("KERN_EMERG  Received a SIGILL\n");
+			case SIGABRT: case SIGFPE: case SIGSEGV: case SIGBUS:
+				printk("%s[%d] received signal %d\n",
+				       current->comm, current->pid, signr);
 				if(current->binfmt && current->binfmt->core_dump) {
 					if(current->binfmt->core_dump(signr, regs))
 						signr |= 0x80;
