@@ -1,4 +1,4 @@
-/* $Id: pgtable.h,v 1.77 1998-06-09 18:56:47 davem Exp $
+/* $Id: pgtable.h,v 1.78 1998-06-18 01:07:22 davem Exp $
  * pgtable.h: SpitFire page table operations.
  *
  * Copyright 1996,1997 David S. Miller (davem@caip.rutgers.edu)
@@ -242,7 +242,7 @@ extern __inline__ void flush_tlb_page(struct vm_area_struct *vma, unsigned long 
 	(pte_val(_pte) = ((pte_val(_pte) & _PAGE_CHG_MASK) | pgprot_val(newprot)))
 #define pmd_set(pmdp, ptep)		(pmd_val(*(pmdp)) = __pa((unsigned long) (ptep)))
 #define pgd_set(pgdp, pmdp)		(pgd_val(*(pgdp)) = __pa((unsigned long) (pmdp)))
-#define pte_page(pte)	((unsigned long) __va((((pte_val(pte)<<23UL)>>23UL)&~(0xfffUL))))
+#define pte_page(pte)   ((unsigned long) __va(((pte_val(pte)&~PAGE_OFFSET)&~(0xfffUL))))
 #define pmd_page(pmd)			((unsigned long) __va(pmd_val(pmd)))
 #define pgd_page(pgd)			((unsigned long) __va(pgd_val(pgd)))
 #define pte_none(pte) 			(!pte_val(pte))
