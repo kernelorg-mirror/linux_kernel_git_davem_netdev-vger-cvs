@@ -1,5 +1,5 @@
 /*
- * $Id: prom.c,v 1.58 1999/05/24 20:48:32 cort Exp $
+ * $Id: prom.c,v 1.59 1999/05/25 01:35:07 cort Exp $
  *
  * Procedures for interfacing to the Open Firmware PROM on
  * Power Macintosh computers.
@@ -1343,8 +1343,7 @@ void
 abort()
 {
 #ifdef CONFIG_XMON
-	extern void xmon(void *);
-	xmon(0);
+	xmon(NULL);
 #endif
 	prom_exit();
 }
