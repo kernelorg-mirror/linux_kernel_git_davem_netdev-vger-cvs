@@ -31,9 +31,6 @@
 #include <asm/dma.h>
 #include <asm/machdep.h>
 
-#define __KERNEL_SYSCALLS__
-#include <linux/unistd.h>
-
 extern void transfer_to_handler(void);
 extern void int_return(void);
 extern void syscall_trace(void);
@@ -155,7 +152,7 @@ EXPORT_SYMBOL(ide_insw);
 EXPORT_SYMBOL(ide_outsw);
 
 EXPORT_SYMBOL(start_thread);
-EXPORT_SYMBOL(__kernel_thread);
+EXPORT_SYMBOL(kernel_thread);
 
 EXPORT_SYMBOL(__cli);
 EXPORT_SYMBOL(__sti);
