@@ -1,4 +1,4 @@
-/* $Id: sunserial.c,v 1.77 2001-03-20 05:52:39 davem Exp $
+/* $Id: sunserial.c,v 1.78 2001-03-21 22:43:11 davem Exp $
  * serial.c: Serial port driver infrastructure for the Sparc.
  *
  * Copyright (C) 1997  Eddie C. Dost  (ecd@skynet.be)
@@ -161,7 +161,6 @@ int kbd_init(void)
 #ifdef CONFIG_USB
 	if (!serial_console &&
 	    kbd_ops.compute_shiftstate == nop_compute_shiftstate) {
-		/* XXX Add code to get beeper... XXX */
 		printk("kbd_init: Assuming USB keyboard.\n");
 		kbd_ops.compute_shiftstate = pci_compute_shiftstate;
 		kbd_ops.setledstate = pci_setledstate;
