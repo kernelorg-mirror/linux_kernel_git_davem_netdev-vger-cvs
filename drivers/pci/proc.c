@@ -1,9 +1,9 @@
 /*
- *	$Id: proc.c,v 1.2 1997/12/28 12:49:21 mj Exp $
+ *	$Id: proc.c,v 1.3 1998/01/04 15:27:10 mj Exp $
  *
  *	Procfs interface for the PCI bus.
  *
- *	Copyright (c) 1997 Martin Mares <mj@atrey.karlin.mff.cuni.cz>
+ *	Copyright (c) 1997, 1998 Martin Mares <mj@atrey.karlin.mff.cuni.cz>
  */
 
 #include <linux/types.h>
@@ -49,14 +49,27 @@ proc_bus_pci_read(struct file *file, char *buf, size_t nbytes, loff_t *ppos)
 	int pos = *ppos;
 	unsigned char bus = dev->bus->number;
 	unsigned char dfn = dev->devfn;
-	int cnt;
+	int cnt, size;
 
-	if (pos >= PCI_CFG_SPACE_SIZE)
+	/*
+	 * Normal users can read only the standardized portion of the
+	 * configuration space as several chips lock up when trying to read
+	 * undefined locations * (think of Intel PIIX4 as a typical example).
+	 */
+
+	if (fsuser())
+		size = PCI_CFG_SPACE_SIZE;
+	else if (dev->hdr_type == PCI_HEADER_TYPE_CARDBUS)
+		size = 128;
+	else
+		size = 64;
+
+	if (pos >= size)
 		return 0;
-	if (nbytes >= PCI_CFG_SPACE_SIZE)
-		nbytes = PCI_CFG_SPACE_SIZE;
-	if (pos + nbytes > PCI_CFG_SPACE_SIZE)
-		nbytes = PCI_CFG_SPACE_SIZE - pos;
+	if (nbytes >= size)
+		nbytes = size;
+	if (pos + nbytes > size)
+		nbytes = size - pos;
 	cnt = nbytes;
 
 	if (!access_ok(VERIFY_WRITE, buf, cnt))
