@@ -269,11 +269,11 @@ else
   endif
 endif
 
-ifeq ($(CONFIG_MACMOUSE),y)
+ifeq ($(CONFIG_ADBMOUSE),y)
 M = y
 L_OBJS += adbmouse.o
 else
-  ifeq ($(CONFIG_MACMOUSE),m)
+  ifeq ($(CONFIG_ADBMOUSE),m)
     M_OBJS += adbmouse.o
     MM = m
   endif
