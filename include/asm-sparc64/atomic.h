@@ -1,4 +1,5 @@
-/* atomic.h: Thankfully the V9 is at least reasonable for this
+/* $Id: atomic.h,v 1.2 1996-11-20 13:53:48 davem Exp $
+ * atomic.h: Thankfully the V9 is at least reasonable for this
  *           stuff.
  *
  * Copyright (C) 1996 David S. Miller (davem@caip.rutgers.edu)
