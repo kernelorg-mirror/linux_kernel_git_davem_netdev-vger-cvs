@@ -1360,12 +1360,12 @@ keyboard_zsinit(void)
 	/* Test out the leds */
 	sunkbd_type = 255;
 	send_cmd(SKBDCMD_RESET);
-	while((sunkbd_type==255) && timeout < 5000) {
+	while((sunkbd_type==255) && timeout < 500000) {
 		udelay(100);
 		timeout += 20;
 	}
 
-	if(timeout>=5000) {
+	if(timeout>=500000) {
 		printk("keyboard: not present\n");
 		return;
 	}
@@ -1375,7 +1375,7 @@ keyboard_zsinit(void)
 	} else {
 		udelay(200);
 		timeout=0;
-		while(timeout++ < 5000)
+		while(timeout++ < 500000)
 			barrier();
 		printk("Sun TYPE %d keyboard detected ",
 		       ((sunkbd_layout & SUNKBD_LOUT_TYP5_MASK) ? 5 : 4));
