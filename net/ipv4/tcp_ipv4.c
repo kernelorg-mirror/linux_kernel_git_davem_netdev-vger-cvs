@@ -5,7 +5,7 @@
  *
  *		Implementation of the Transmission Control Protocol(TCP).
  *
- * Version:	$Id: tcp_ipv4.c,v 1.152 1998-08-13 18:36:55 freitag Exp $
+ * Version:	$Id: tcp_ipv4.c,v 1.153 1998-08-15 02:08:49 freitag Exp $
  *
  *		IPv4 specific functions
  *
@@ -1737,6 +1737,8 @@ static int tcp_v4_init_sock(struct sock *sk)
 	sk->mtu = 576;
 	sk->mss = 536;
 	tp->rcv_mss = 536; 
+
+	sk->write_space = tcp_write_space; 
 
 	/* Init SYN queue. */
 	tcp_synq_init(tp);

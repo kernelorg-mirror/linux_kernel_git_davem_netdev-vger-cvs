@@ -5,7 +5,7 @@
  *	Authors:
  *	Pedro Roque		<roque@di.fc.ul.pt>	
  *
- *	$Id: tcp_ipv6.c,v 1.84 1998-08-13 18:37:04 freitag Exp $
+ *	$Id: tcp_ipv6.c,v 1.85 1998-08-15 02:08:54 freitag Exp $
  *
  *	Based on: 
  *	linux/net/ipv4/tcp.c
@@ -1354,6 +1354,8 @@ static int tcp_v6_init_sock(struct sock *sk)
 	tcp_synq_init(tp);
 
 	sk->tp_pinfo.af_tcp.af_specific = &ipv6_specific;
+
+	sk->write_space = tcp_write_space;
 
 	return 0;
 }

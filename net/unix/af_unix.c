@@ -102,6 +102,7 @@ unix_socket *unix_socket_table[UNIX_HASH_SIZE+1];
 #define UNIX_ABSTRACT(sk)	((sk)->protinfo.af_unix.addr->hash!=UNIX_HASH_SIZE)
 
 static void unix_destroy_socket(unix_socket *sk);
+static void unix_stream_write_space(struct sock *sk);
 
 extern __inline__ unsigned unix_hash_fold(unsigned hash)
 {
@@ -383,6 +384,7 @@ extern struct proto_ops unix_dgram_ops;
 static int unix_create1(struct socket *sock, struct sock **skp, int protocol)
 {
 	struct sock *sk;
+	int stream = 0; 
 
 	if (protocol && protocol != PF_UNIX)
 		return -EPROTONOSUPPORT;
@@ -395,6 +397,7 @@ static int unix_create1(struct socket *sock, struct sock **skp, int protocol)
 		{
 		case SOCK_STREAM:
 			sock->ops = &unix_stream_ops;
+			stream++;
 			break;
 		/*
 		 *	Believe it or not BSD has AF_UNIX, SOCK_RAW though
@@ -422,6 +425,9 @@ static int unix_create1(struct socket *sock, struct sock **skp, int protocol)
 	sk->protinfo.af_unix.readsem=MUTEX;	/* single task reading lock */
 	sk->mtu=4096;
 	sk->protinfo.af_unix.list=&unix_sockets_unbound;
+	if (stream)
+		sk->write_space = unix_stream_write_space;
+
 	unix_insert_socket(sk);
 	if (skp)
 		*skp =sk;
@@ -1388,10 +1394,19 @@ static unsigned int unix_poll(struct file * file, struct socket *sock, poll_tabl
 	 * we set writable also when the other side has shut down the
 	 * connection. This prevents stuck sockets.
 	 */
-	if (sk->sndbuf - atomic_read(&sk->wmem_alloc) >= MIN_WRITE_SPACE)
+	if (sk->sndbuf - (int)atomic_read(&sk->wmem_alloc) >= MIN_WRITE_SPACE)
 			mask |= POLLOUT | POLLWRNORM | POLLWRBAND;
 
 	return mask;
+}
+
+static void unix_stream_write_space(struct sock *sk)
+{
+	if (sk->dead)  
+		return;
+	wake_up_interruptible(sk->sleep);
+	if (sk->sndbuf - (int)atomic_read(&sk->wmem_alloc) >= MIN_WRITE_SPACE)
+		sock_wake_async(sk->socket, 2);
 }
 
 #ifdef CONFIG_PROC_FS
