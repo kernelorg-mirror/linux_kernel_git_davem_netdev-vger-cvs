@@ -9,21 +9,47 @@
 #include <asm/types.h>
 #include <asm/openprom.h>
 #include <asm/idprom.h>
+#include <asm/asi.h>       /* ldb_sun4m_bypass() */
 
 struct idp_struct idprom;
 extern int num_segmaps, num_contexts;
 
 void get_idprom(void)
 {
-  char* idp_addr;
-  char* knl_idp_addr;
-  int i;
+  {
+    char* idp_addr;
+    char* knl_idp_addr;
+    int i;
 
-  idp_addr = (char *)IDPROM_ADDR;
-  knl_idp_addr = (char *) &idprom;
+    idp_addr = (char *)IDPROM_ADDR;
+    knl_idp_addr = (char *) &idprom;
 
-  for(i = 0; i<IDPROM_SIZE; i++)
+    for(i = 0; i<IDPROM_SIZE; i++)
       *knl_idp_addr++ = *idp_addr++;
+  }
+
+  if (idprom.id_eaddr[0] != 0x08 ||
+      idprom.id_eaddr[1] != 0x00 ||
+      idprom.id_eaddr[2] != 0x20)
+    {
+      /* This can't be the idprom, next try is sun4m */
+      unsigned idp_addr;
+      char* knl_idp_addr;
+      int i;
+
+      idp_addr = IDPROM_ADDR_M;
+      knl_idp_addr = (char *) &idprom;
+
+      for(i = 0; i<IDPROM_SIZE; i++)
+        *knl_idp_addr++ = ldb_sun4m_bypass(idp_addr++);
+    }
+
+/* Enable the following while we are still debugging this stuff. */
+#if 1
+  printk("Ethernet address: %x:%x:%x:%x:%x:%x\n",
+    idprom.id_eaddr[0], idprom.id_eaddr[1], idprom.id_eaddr[2],
+    idprom.id_eaddr[3], idprom.id_eaddr[4], idprom.id_eaddr[5]);
+#endif
 
   return;
 }
