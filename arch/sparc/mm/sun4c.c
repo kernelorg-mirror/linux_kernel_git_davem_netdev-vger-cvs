@@ -413,6 +413,24 @@ sun4c_mapioaddr(unsigned long physaddr, unsigned long virt_addr,
   return;
 }
 
+/* Patch the inline kernel tlb replacement assembly routine. */
+extern unsigned long s4ctlb_patchme1, s4ctlb_patchme2, s4ctlb_patchme3;
+extern unsigned long s4ctlb_patchme4, s4ctlb_patchme5, s4ctlb_patchme6;
+extern unsigned long s4ctlb_pm1big, s4ctlb_pm2big, s4ctlb_pm3big;
+extern unsigned long s4ctlb_pm4big, s4ctlb_pm5big, s4ctlb_pm6big;
+
+void
+sun4c_patch_ktlbhandler(void)
+{
+	/* whee.. */
+	s4ctlb_patchme1 = s4ctlb_pm1big;
+	s4ctlb_patchme2 = s4ctlb_pm2big;
+	s4ctlb_patchme3 = s4ctlb_pm3big;
+	s4ctlb_patchme4 = s4ctlb_pm4big;
+	s4ctlb_patchme5 = s4ctlb_pm5big;
+	s4ctlb_patchme6 = s4ctlb_pm6big;
+	return;
+}
 /* Paging initialization on the Sun4c. */
 extern unsigned long free_area_init(unsigned long, unsigned long);
 extern unsigned long eintstack, intstack;
@@ -442,6 +460,8 @@ sun4c_paging_init(unsigned long start_mem, unsigned long end_mem)
 
 	/* 127 on most sun4c's, 255 on SS2 and IPX. */
 	invalid_segment = (num_segmaps - 1);
+	if(invalid_segment == 255)
+		sun4c_patch_ktlbhandler();
 
 	memset(swapper_pg_dir, 0, PAGE_SIZE);
 	memset(pg0, 0, PAGE_SIZE);
