@@ -1,4 +1,4 @@
-/* $Id: irq.h,v 1.18 1997-05-05 07:04:53 davem Exp $
+/* $Id: irq.h,v 1.19 1997-05-08 20:57:39 davem Exp $
  * irq.h: IRQ registers on the Sparc.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -21,7 +21,7 @@
 /* IRQ handler dispatch entry and exit. */
 #ifdef __SMP__
 #ifdef DEBUG_IRQLOCK
-extern void irq_enter(int cpu, int irq);
+extern void irq_enter(int cpu, int irq, void *regs);
 extern void irq_exit(int cpu, int irq);
 #else
 extern __inline__ void irq_enter(int cpu, int irq)

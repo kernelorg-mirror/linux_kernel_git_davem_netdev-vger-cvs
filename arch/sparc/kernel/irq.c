@@ -1,4 +1,4 @@
-/*  $Id: irq.c,v 1.74 1997-05-08 17:45:13 davem Exp $
+/*  $Id: irq.c,v 1.75 1997-05-08 20:57:37 davem Exp $
  *  arch/sparc/kernel/irq.c:  Interrupt request handling routines. On the
  *                            Sparc the IRQ's are basically 'cast in stone'
  *                            and you are supposed to probe the prom's device
@@ -438,15 +438,39 @@ void __global_restore_flags(unsigned long flags)
 #define STUCK \
 if (!--stuck) {printk("irq_enter stuck (irq=%d, cpu=%d, global=%d)\n",irq,cpu,global_irq_holder); stuck = INIT_STUCK;}
 
-void irq_enter(int cpu, int irq)
+#define VERBOSE_IRQLOCK_DEBUGGING
+
+void irq_enter(int cpu, int irq, void *_opaque)
 {
+#ifdef VERBOSE_IRQLOCK_DEBUGGING
+	extern void smp_show_backtrace_all_cpus(void);
+#endif
 	int stuck = INIT_STUCK;
 
 	hardirq_enter(cpu);
 	barrier();
 	while (*((unsigned char *)&global_irq_lock)) {
 		if ((unsigned char) cpu == global_irq_holder) {
-			printk("BAD! Local interrupts enabled, global disabled\n");
+			struct pt_regs *regs = _opaque;
+			int sbh_cnt = atomic_read(&__sparc_bh_counter);
+			int globl_locked = *((unsigned char *)&global_irq_lock);
+			int globl_icount = atomic_read(&global_irq_count);
+			int local_count = local_irq_count[cpu];
+			unsigned long pc = regs->pc;
+
+			/* It is very important that we load the state variables
+			 * before we do the first call to printk() as printk()
+			 * could end up changing them...
+			 */
+
+			printk("CPU[%d]: BAD! Local IRQ's enabled, global disabled "
+			       "interrupt at PC[%08lx]\n", cpu, pc);
+			printk("CPU[%d]: bhcnt[%d] glocked[%d] gicnt[%d] licnt[%d]\n",
+			       cpu, sbh_cnt, globl_locked, globl_icount, local_count);
+#ifdef VERBOSE_IRQLOCK_DEBUGGING
+			printk("Performing backtrace on all cpus, write this down!\n");
+			smp_show_backtrace_all_cpus();
+#endif
 			break;
 		}
 		STUCK;
@@ -519,7 +543,7 @@ void handler_irq(int irq, struct pt_regs * regs)
 	if(irq < 10)
 		smp_irq_rotate(cpu);
 #endif
-	irq_enter(cpu, cpu_irq);
+	irq_enter(cpu, cpu_irq, regs);
 	action = *(cpu_irq + irq_action);
 	kstat.interrupts[cpu_irq]++;
 	do {
@@ -540,7 +564,7 @@ void sparc_floppy_irq(int irq, void *dev_id, struct pt_regs *regs)
 	int cpu = smp_processor_id();
 
 	disable_pil_irq(irq);
-	irq_enter(cpu, irq);
+	irq_enter(cpu, irq, regs);
 	floppy_interrupt(irq, dev_id, regs);
 	irq_exit(cpu, irq);
 	enable_pil_irq(irq);
