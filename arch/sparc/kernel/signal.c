@@ -81,7 +81,6 @@ asmlinkage void do_sigreturn(struct pt_regs *regs)
 		       sizeof(struct reg_window) & scptr->sigc_oswins);
 		current->tss.w_saved = (wsvd + scptr->sigc_oswins);
 	}
-	return;
 }
 
 /* I love register windows... */
@@ -110,7 +109,6 @@ do_magic_sparc_stuff(void)
 				       ((current->tss.w_saved - this_win) *
 					sizeof(struct reg_window)));
 		}
-	return;
 }
 
 /*
@@ -198,8 +196,6 @@ setup_frame(struct sigaction * sa, struct sigcontext_struct ** fp, unsigned long
 		dtnp->sig_address = 0;
 	}
 	dtnp->sig_scptr = sc;
-	
-	return;
 }
 
 /*
