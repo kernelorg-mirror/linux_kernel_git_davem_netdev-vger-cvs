@@ -233,6 +233,28 @@ extern __inline int smp_processor_id(void)
 	return GET_APIC_ID(apic_read(APIC_ID));
 }
 
+/* These read/change the "processes available" counter in the scheduler. */
+extern __inline__ __volatile__ void inc_smp_counter(volatile int *ctr)
+{
+	while(set_bit(31, ctr))
+		;
+	*ctr++;
+	clear_bit(31, ctr);
+}
+
+extern __inline__ __volatile__ void dec_smp_counter(volatile int *ctr)
+{
+	while(set_bit(31, ctr))
+		;
+	*ctr--;
+	clear_bit(31, ctr);
+}
+
+extern __inline__ __volatile__ int read_smp_counter(volatile int *ctr)
+{
+	return (*ctr & 0x7fffffff);
+}
+
 #endif /* !ASSEMBLY */
 
 #define NO_PROC_ID		0xFF		/* No processor magic marker */
