@@ -1,5 +1,5 @@
 /*
- * $Id: pci.c,v 1.15 1997/09/18 00:36:03 cort Exp $
+ * $Id: pci.c,v 1.16 1997/09/19 07:04:01 paulus Exp $
  * Common pmac/prep/chrp pci routines. -- Cort
  */
 
@@ -155,6 +155,12 @@ int pcibios_present(void)
 __initfunc(unsigned long
 pcibios_init(unsigned long mem_start,unsigned long mem_end))
 {
+	return mem_start;
+}
+
+__initfunc(void
+setup_pci_ptrs(void))
+{
 	switch (_machine) {
 	    case _MACH_prep:
 		ptr_pcibios_read_config_byte = prep_pcibios_read_config_byte;
@@ -187,7 +193,6 @@ pcibios_init(unsigned long mem_start,unsigned long mem_end))
 		ptr_pcibios_find_class = chrp_pcibios_find_class;
 		break;
 	}
-	return mem_start;
 }
 
 __initfunc(unsigned long

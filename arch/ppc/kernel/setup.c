@@ -1,5 +1,5 @@
 /*
- * $Id: setup.c,v 1.25 1997/09/19 07:04:07 paulus Exp $
+ * $Id: setup.c,v 1.26 1997/09/21 23:31:11 cort Exp $
  * Common prep/pmac/chrp boot and setup code.
  */
 
@@ -245,7 +245,11 @@ identify_machine(unsigned long r3, unsigned long r4, unsigned long r5,
 {
 	extern unsigned long initrd_start, initrd_end;
 	extern char cmd_line[256];
+	extern setup_pci_ptrs(void);
 
+	/* so the pmac can use pci to find its console -- Cort */
+	setup_pci_ptrs();
+	
 #ifdef CONFIG_PMAC /* cheat for now - perhaps a check for OF could tell us */
 #ifndef CONFIG_MACH_SPECIFIC	  
 	_machine = _MACH_Pmac;
