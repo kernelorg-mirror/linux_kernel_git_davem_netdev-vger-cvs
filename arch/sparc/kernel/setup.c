@@ -1,4 +1,4 @@
-/*  $Id: setup.c,v 1.45 1995-12-26 03:45:49 davem Exp $
+/*  $Id: setup.c,v 1.46 1995-12-28 19:51:52 miguel Exp $
  *  linux/arch/sparc/kernel/setup.c
  *
  *  Copyright (C) 1995  David S. Miller (davem@caip.rutgers.edu)
@@ -74,6 +74,7 @@ void prom_sync_me(void)
 			     "nop\n\t"
 			     "nop\n\t" : : "r" (&trapbase));
 
+        console_restore_palette ();
 	prom_printf("PROM SYNC COMMAND...\n");
 	show_free_areas();
 	if(current != task[0]) {
