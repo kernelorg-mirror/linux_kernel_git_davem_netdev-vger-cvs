@@ -1,4 +1,4 @@
-# $Id: Makefile,v 1.4 1999-11-19 05:53:03 davem Exp $
+# $Id: Makefile,v 1.5 1999-12-21 04:02:26 davem Exp $
 # Makefile for the Sun Boot PROM interface library under
 # Linux.
 #
@@ -24,6 +24,6 @@ promlib.a: $(OBJS)
 	$(CC) -D__ASSEMBLY__ $(AFLAGS) -ansi -c $< -o $*.o
 
 dep:
-	$(CPP) -M *.c > .depend
+	$(CPP) $(CPPFLAGS) -M *.c > .depend
 
 include $(TOPDIR)/Rules.make
