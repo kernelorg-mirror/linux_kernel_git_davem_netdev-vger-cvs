@@ -1,4 +1,4 @@
-/* $Id: debuglocks.c,v 1.4 1998-10-14 07:04:26 jj Exp $
+/* $Id: debuglocks.c,v 1.5 1998-10-14 09:19:04 jj Exp $
  * debuglocks.c: Debugging versions of SMP locking primitives.
  *
  * Copyright (C) 1997 David S. Miller (davem@caip.rutgers.edu)
@@ -128,10 +128,9 @@ wlock_again:
 		goto wlock_again;
 	}
 
-	(*((unsigned short *)&rw->lock))++;
 	rw->reader_pc[cpu] = caller;
 	barrier();
-	(*(((unsigned short *)&rw->lock)+1)) = 0;
+	rw->lock++;
 }
 
 #undef INIT_STUCK
@@ -159,10 +158,9 @@ wlock_again:
 		goto wlock_again;
 	}
 
-	(*((unsigned short *)&rw->lock))--;
 	rw->reader_pc[cpu] = 0;
 	barrier();
-	(*(((unsigned short *)&rw->lock)+1)) = 0;
+	rw->lock -= 0x1ff;
 }
 
 #undef INIT_STUCK
@@ -192,7 +190,7 @@ wlock_wait:
 	}
 
 	if (rw->lock & ~0xff) {
-		(*(((unsigned short *)&rw->lock)+1)) = 0;
+		*(((unsigned char *)&rw->lock)+3) = 0;
 		barrier();
 		goto wlock_wait;
 	}

@@ -1,7 +1,9 @@
-/* $Id: locks.S,v 1.14 1998-10-14 07:04:29 jj Exp $
+/* $Id: locks.S,v 1.15 1998-10-14 09:18:55 jj Exp $
  * locks.S: SMP low-level lock primitives on Sparc.
  *
  * Copyright (C) 1996 David S. Miller (davem@caip.rutgers.edu)
+ * Copyright (C) 1998 Anton Blanchard (anton@progsoc.uts.edu.au)
+ * Copyright (C) 1998 Jakub Jelinek   (jj@ultra.linux.cz)
  */
 
 #include <asm/cprefix.h>
@@ -61,10 +63,9 @@ ___rw_read_enter:
 	orcc	%g2, 0x0, %g0
 	bne,a	___rw_read_enter_spin_on_wlock
 	 ldub	[%g1 + 3], %g2
-	ldsh	[%g1], %g2
+	ld	[%g1], %g2
 	add	%g2, 1, %g2
-	sth	%g2, [%g1]
-	sth	%g0, [%g1 + 2]
+	st	%g2, [%g1]
 	retl
 	 mov	%g4, %o7
 
@@ -73,10 +74,9 @@ ___rw_read_exit:
 	orcc	%g2, 0x0, %g0
 	bne,a	___rw_read_exit_spin_on_wlock
 	 ldub	[%g1 + 3], %g2
-	ldsh	[%g1], %g2
-	sub	%g2, 1, %g2
-	sth	%g2, [%g1]
-	sth	%g0, [%g1 + 2]
+	ld	[%g1], %g2
+	sub	%g2, 0x1ff, %g2
+	st	%g2, [%g1]
 	retl
 	 mov	%g4, %o7
 
@@ -87,6 +87,6 @@ ___rw_write_enter:
 	 ld	[%g1], %g2
 	andncc	%g2, 0xff, %g0
 	bne,a	___rw_write_enter_spin_on_wlock
-	 sth	%g0, [%g1 + 2]
+	 stb	%g0, [%g1 + 3]
 	retl
 	 mov	%g4, %o7
