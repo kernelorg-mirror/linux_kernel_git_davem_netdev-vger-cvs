@@ -1,4 +1,4 @@
-/* $Id: pgtable.h,v 1.73 1998-02-20 18:08:01 jj Exp $ */
+/* $Id: pgtable.h,v 1.74 1998-03-11 04:08:37 tdyas Exp $ */
 #ifndef _SPARC_PGTABLE_H
 #define _SPARC_PGTABLE_H
 
@@ -492,9 +492,9 @@ BTFIXUPDEF_CALL(void, set_pte, pte_t *, pte_t)
 
 #define set_pte(ptep,pteval) BTFIXUP_CALL(set_pte)(ptep,pteval)
 
-BTFIXUPDEF_CALL(char *, mmu_info, void)
+BTFIXUPDEF_CALL(int, mmu_info, char *)
 
-#define mmu_info() BTFIXUP_CALL(mmu_info)()
+#define mmu_info(p) BTFIXUP_CALL(mmu_info)(p)
 
 /* Fault handler stuff... */
 #define FAULT_CODE_PROT     0x1
