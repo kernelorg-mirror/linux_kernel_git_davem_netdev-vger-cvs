@@ -115,8 +115,10 @@ extern inline volatile void inc_smp_counter(volatile int *ctr)
 	int tmp;
 
 	while((tmp = smp_swap(ctr, -1)) == -1)
-		;
-	smp_swap(ctr, (tmp + 1));
+		while(*ctr == -1)
+			;
+
+	*ctr = (tmp + 1);
 }
 
 extern inline volatile void dec_smp_counter(volatile int *ctr)
@@ -124,8 +126,10 @@ extern inline volatile void dec_smp_counter(volatile int *ctr)
 	int tmp;
 
 	while((tmp = smp_swap(ctr, -1)) == -1)
-		;
-	smp_swap(ctr, (tmp - 1));
+		while(*ctr == -1)
+			;
+
+	*ctr = (tmp - 1);
 }
 
 extern inline volatile int read_smp_counter(volatile int *ctr)
@@ -133,7 +137,8 @@ extern inline volatile int read_smp_counter(volatile int *ctr)
 	int value;
 
 	while((value = *ctr) == -1)
-		;
+			;
+
 	return value;
 }
 

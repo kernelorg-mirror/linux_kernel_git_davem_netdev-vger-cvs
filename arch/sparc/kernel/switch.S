@@ -1,4 +1,4 @@
-/* $Id: switch.S,v 1.18 1996-04-03 02:15:00 davem Exp $
+/* $Id: switch.S,v 1.19 1996-05-01 04:58:39 davem Exp $
  * switch.S: Sparc task switch code.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -31,7 +31,6 @@ C_LABEL(sparc_switch_to):
 
 	/* Save kernel state. */
 	FLUSH_ALL_KERNEL_WINDOWS; 
-	STORE_WINDOW(sp)
 	rd	%psr, %sw_psr
 	LOAD_CURRENT(sw_tmp, sw_wim)
 	rd	%wim, %sw_wim

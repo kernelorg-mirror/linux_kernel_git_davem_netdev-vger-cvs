@@ -1320,7 +1320,6 @@ sparc_console_probe(void)
 	case PROM_V3:
 	case PROM_P1275:
 		for_each_sbusdev(sbdp, SBus_chain) {
-		        prom_printf ("Trying: %s\n", sbdp->prom_name);
 			if (known_card (sbdp->prom_name))
 				break;
 		}
