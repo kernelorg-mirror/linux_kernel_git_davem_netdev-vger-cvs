@@ -250,8 +250,6 @@ asmlinkage void do_IRQ(int irq, struct pt_regs * regs)
  * the do_timer() call we have a special version of do_IRQ for the
  * level 10 interrupt which does these things.
  */
-unsigned long tick_sp;
-
 asmlinkage void do_sparc_timer(int irq, struct pt_regs * regs)
 {
 	struct irqaction *action = irq + irq_action;
