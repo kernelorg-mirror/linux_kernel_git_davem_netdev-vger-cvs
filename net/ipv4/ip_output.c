@@ -5,7 +5,7 @@
  *
  *		The Internet Protocol (IP) output module.
  *
- * Version:	$Id: ip_output.c,v 1.86 2000-10-25 19:48:30 davem Exp $
+ * Version:	$Id: ip_output.c,v 1.87 2000-10-25 20:07:22 davem Exp $
  *
  * Authors:	Ross Biro, <bir7@leland.Stanford.Edu>
  *		Fred N. van Kempen, <waltje@uWalt.NL.Mugnet.ORG>
@@ -175,7 +175,7 @@ static inline int ip_finish_output2(struct sk_buff *skb)
 
 	printk(KERN_DEBUG "khm\n");
 	kfree_skb(skb);
-	return NET_RX_BAD;
+	return -EINVAL;
 }
 
 __inline__ int ip_finish_output(struct sk_buff *skb)
