@@ -1,4 +1,4 @@
-/*  $Id: irq.c,v 1.73 1997-05-05 07:04:50 davem Exp $
+/*  $Id: irq.c,v 1.74 1997-05-08 17:45:13 davem Exp $
  *  arch/sparc/kernel/irq.c:  Interrupt request handling routines. On the
  *                            Sparc the IRQ's are basically 'cast in stone'
  *                            and you are supposed to probe the prom's device
@@ -348,7 +348,7 @@ static inline void wait_on_irq(int cpu, unsigned long where)
 			STUCK;
 			if (atomic_read(&global_irq_count))
 				continue;
-			if (global_irq_lock)
+			if (*((unsigned char *)&global_irq_lock))
 				continue;
 			if (spin_trylock(&global_irq_lock))
 				break;
@@ -377,7 +377,7 @@ static inline void get_irqlock(int cpu, unsigned long where)
 			do {
 				STUCK;
 				barrier();
-			} while (global_irq_lock);
+			} while (*((unsigned char *)&global_irq_lock));
 		} while (!spin_trylock(&global_irq_lock));
 	}
 	/*
@@ -444,7 +444,7 @@ void irq_enter(int cpu, int irq)
 
 	hardirq_enter(cpu);
 	barrier();
-	while (global_irq_lock) {
+	while (*((unsigned char *)&global_irq_lock)) {
 		if ((unsigned char) cpu == global_irq_holder) {
 			printk("BAD! Local interrupts enabled, global disabled\n");
 			break;
