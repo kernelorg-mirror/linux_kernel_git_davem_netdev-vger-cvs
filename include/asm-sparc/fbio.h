@@ -127,6 +127,7 @@ struct fbcursor {
 #define CG6_RAM    0x70016000
 #define CG6_DHC    0x80000000
 
-#endif
+#define CG3_MMAP_OFFSET 0x4000000
+#endif /* KERNEL */
 
-#endif
+#endif /* __LINUX_FBIO_H */
