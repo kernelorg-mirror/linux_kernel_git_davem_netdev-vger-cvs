@@ -104,8 +104,10 @@ repeat:
 		p = &page->next;
 		offset = start - offset;
 		/* partial truncate, clear end of page */
-		if (offset < PAGE_SIZE)
+		if (offset < PAGE_SIZE) {
 			memset((void *) (offset + page_address(page)), 0, PAGE_SIZE - offset);
+			flush_page_to_ram(page_address(page));
+		}
 	}
 }
 
@@ -486,11 +488,15 @@ static unsigned long filemap_nopage(struct vm_area_struct * area, unsigned long 
 	page = fill_page(inode, offset);
 	if (page && no_share) {
 		unsigned long new_page = __get_free_page(GFP_KERNEL);
-		if (new_page)
+		if (new_page) {
 			memcpy((void *) new_page, (void *) page, PAGE_SIZE);
+			flush_page_to_ram(new_page);
+		}
+		flush_page_to_ram(page);
 		free_page(page);
 		return new_page;
 	}
+	flush_page_to_ram(page);
 	return page;
 }
 

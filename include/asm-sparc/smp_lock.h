@@ -31,9 +31,7 @@ extern __inline void lock_kernel(void)
 #ifdef __SMP_PROF__		
 			smp_spins[smp_processor_id()]++;
 #endif			
-			if(test_bit(proc, (unsigned long *)&smp_invalidate_needed))
-				if(clear_bit(proc, (unsigned long *)&smp_invalidate_needed))
-					local_invalidate();
+			barrier();
 		} while(kernel_flag); /* Don't lock the bus more than we have to. */
 	}
 	active_kernel_processor = proc;

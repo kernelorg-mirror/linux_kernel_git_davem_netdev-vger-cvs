@@ -1,4 +1,4 @@
-/* $Id: loadmmu.c,v 1.29 1996-04-04 16:30:37 tridge Exp $
+/* $Id: loadmmu.c,v 1.30 1996-04-08 08:34:02 davem Exp $
  * loadmmu.c:  This code loads up all the mm function pointers once the
  *             machine type has been determined.  It also sets the static
  *             mmu values such as PAGE_NONE, etc.
@@ -50,6 +50,7 @@ void (*local_flush_tlb_mm)(struct mm_struct *);
 void (*local_flush_tlb_range)(struct mm_struct *, unsigned long start,
 			      unsigned long end);
 void (*local_flush_tlb_page)(struct vm_area_struct *, unsigned long address);
+void (*local_flush_page_to_ram)(unsigned long address);
 #endif
 
 void (*flush_cache_all)(void);

@@ -1,4 +1,4 @@
-/* $Id: srmmu.c,v 1.49 1996-04-04 16:30:40 tridge Exp $
+/* $Id: srmmu.c,v 1.50 1996-04-08 08:34:05 davem Exp $
  * srmmu.c:  SRMMU specific routines for memory management.
  *
  * Copyright (C) 1995 David S. Miller  (davem@caip.rutgers.edu)
@@ -32,16 +32,14 @@
 enum mbus_module srmmu_modtype;
 unsigned int hwbug_bitmask;
 int hyper_cache_size;
-
-/* #define DEBUG_HYPERSPARC */
-/* #define DEBUG_COPYBACK_CACHE */
+int hyper_line_size;
 
 #ifdef __SMP__
 extern void smp_capture(void);
 extern void smp_release(void);
 #else
-#define smp_capture
-#define smp_release
+#define smp_capture()
+#define smp_release()
 #endif /* !(__SMP__) */
 
 static void (*ctxd_set)(ctxd_t *ctxp, pgd_t *pgdp);
@@ -231,9 +229,6 @@ static void srmmu_update_rootmmu_dir(struct task_struct *tsk, pgd_t *pgdp)
 
 static void hypersparc_update_rootmmu_dir(struct task_struct *tsk, pgd_t *pgdp) 
 {
-#ifdef DEBUG_HYPERSPARC
-	printk("(hurd");
-#endif
 	if(tsk->mm->context != NO_CONTEXT) {
 #ifdef __SMP__
 		/* XXX need message to tell cpus to get out of this
@@ -243,9 +238,6 @@ static void hypersparc_update_rootmmu_dir(struct task_struct *tsk, pgd_t *pgdp)
 		hyper_flush_whole_icache();
 		ctxd_set(&srmmu_context_table[tsk->mm->context], pgdp);
 	}
-#ifdef DEBUG_HYPERSPARC
-	printk(")");
-#endif
 }
 
 static inline void srmmu_uncache_page(unsigned long addr)
@@ -641,9 +633,8 @@ static void tsunami_flush_cache_range(struct mm_struct *mm, unsigned long start,
 
 static void tsunami_flush_cache_page(struct vm_area_struct *vma, unsigned long page)
 {
-	struct mm_struct *mm = vma->vm_mm;
-
 #ifndef __SMP__
+	struct mm_struct *mm = vma->vm_mm;
 	if(mm->context != NO_CONTEXT) {
 #endif
 		flush_user_windows();
@@ -689,7 +680,6 @@ static void tsunami_flush_tlb_page(struct vm_area_struct *vma, unsigned long pag
 	int octx;
 	struct mm_struct *mm = vma->vm_mm;
 
-	module_stats.invpg++;
 #ifndef __SMP__
 	if(mm->context != NO_CONTEXT) {
 #endif
@@ -701,6 +691,7 @@ static void tsunami_flush_tlb_page(struct vm_area_struct *vma, unsigned long pag
 #ifndef __SMP__
 	}
 #endif
+	module_stats.invpg++;
 }
 
 /* Swift flushes.  It has the recommended SRMMU specification flushing
@@ -740,9 +731,8 @@ static void swift_flush_cache_range(struct mm_struct *mm, unsigned long start, u
 
 static void swift_flush_cache_page(struct vm_area_struct *vma, unsigned long page)
 {
-	struct mm_struct *mm = vma->vm_mm;
-
 #ifndef __SMP__
+	struct mm_struct *mm = vma->vm_mm;
 	if(mm->context != NO_CONTEXT) {
 #endif
 		flush_user_windows();
@@ -785,12 +775,12 @@ static void swift_flush_tlb_range(struct mm_struct *mm, unsigned long start, uns
 
 static void swift_flush_tlb_page(struct vm_area_struct *vma, unsigned long page)
 {
-	struct mm_struct *mm = vma->vm_mm;
-	module_stats.invpg++;
 #ifndef __SMP__
+	struct mm_struct *mm = vma->vm_mm;
 	if(mm->context != NO_CONTEXT)
 #endif
 		srmmu_flush_whole_tlb();
+	module_stats.invpg++;
 }
 
 /* The following are all MBUS based SRMMU modules, and therefore could
@@ -803,9 +793,10 @@ static void swift_flush_tlb_page(struct vm_area_struct *vma, unsigned long page)
  * a crappy mmu.  The on-chip I&D caches only have full flushes, no fine
  * grained cache invalidations.  It only has these "flash clear" things
  * just like the MicroSparcI.  Added to this many revs of the chip are
- * teaming with hardware buggery.
- *
- * XXX need to handle SMP broadcast invalidations! XXX
+ * teaming with hardware buggery.  Someday maybe we'll do direct
+ * diagnostic tag accesses for page level flushes as those should
+ * be painless and will increase performance due to the frequency of
+ * page level flushes.
  */
 
 static void viking_flush_cache_all(void)
@@ -842,9 +833,8 @@ static void viking_flush_cache_range(struct mm_struct *mm, unsigned long start, 
 
 static void viking_flush_cache_page(struct vm_area_struct *vma, unsigned long page)
 {
-	struct mm_struct *mm = vma->vm_mm;
-
 #ifndef __SMP__
+	struct mm_struct *mm = vma->vm_mm;
 	if(mm->context != NO_CONTEXT) {
 #endif
 		flush_user_windows();
@@ -896,7 +886,7 @@ static void viking_flush_tlb_range(struct mm_struct *mm, unsigned long start, un
 		srmmu_set_context(mm->context);
 		start &= SRMMU_PMD_MASK;
 		while(start < end) {
-			srmmu_flush_tlb_region(start);
+			srmmu_flush_tlb_segment(start);
 			start += SRMMU_PMD_SIZE;
 		}
 		srmmu_set_context(octx);
@@ -960,11 +950,13 @@ static void cypress_flush_tlb_range(struct mm_struct *mm, unsigned long start, u
 		srmmu_set_context(mm->context);
 		start &= SRMMU_PMD_MASK;
 		while(start < end) {
-			srmmu_flush_tlb_region(start);
+			srmmu_flush_tlb_segment(start);
 			start += SRMMU_PMD_SIZE;
 		}
 		srmmu_set_context(octx);
+#ifndef __SMP__
 	}
+#endif
 }
 
 static void cypress_flush_tlb_page(struct vm_area_struct *vma, unsigned long page)
@@ -988,52 +980,34 @@ static void cypress_flush_tlb_page(struct vm_area_struct *vma, unsigned long pag
 /* Hypersparc flushes.  Very nice chip... */
 static void hypersparc_flush_cache_all(void)
 {
-#ifdef DEBUG_HYPERSPARC
-	printk("(hfca");
-#endif
 	flush_user_windows();
 	hyper_flush_unconditional_combined();
 	hyper_flush_whole_icache();
-#ifdef DEBUG_HYPERSPARC
-	printk(")");
-#endif
 }
 
 static void hypersparc_flush_cache_mm(struct mm_struct *mm)
 {
-#ifdef DEBUG_HYPERSPARC
-	printk("(hfcm");
-#endif
 #ifndef __SMP__
 	if(mm->context != NO_CONTEXT) {
 #endif
 		flush_user_windows();
-		hyper_flush_cache_user();
+		hyper_flush_unconditional_combined();
 		hyper_flush_whole_icache();
 #ifndef __SMP__
 	}
-#endif
-#ifdef DEBUG_HYPERSPARC
-	printk(")");
 #endif
 }
 
 static void hypersparc_flush_cache_range(struct mm_struct *mm, unsigned long start, unsigned long end)
 {
-#ifdef DEBUG_HYPERSPARC
-	printk("(hfcr");
-#endif
 #ifndef __SMP__
 	if(mm->context != NO_CONTEXT) {
 #endif
 		flush_user_windows();
-		hyper_flush_cache_user();
+		hyper_flush_unconditional_combined();
 		hyper_flush_whole_icache();
 #ifndef __SMP__
 	}
-#endif
-#ifdef DEBUG_HYPERSPARC
-	printk(")");
 #endif
 }
 
@@ -1046,27 +1020,21 @@ static void hypersparc_flush_cache_page(struct vm_area_struct *vma, unsigned lon
 	volatile unsigned long clear;
 	int octx;
 
-#ifdef DEBUG_HYPERSPARC
-	printk("(hfcp");
-#endif
 #ifndef __SMP__
 	if(mm->context != NO_CONTEXT) {
 #endif
 		octx = srmmu_get_context();
 		flush_user_windows();
 		srmmu_set_context(mm->context);
+		hyper_flush_whole_icache();
 		if(!srmmu_hwprobe(page))
 			goto no_mapping;
 		hyper_flush_cache_page(page);
 	no_mapping:
-		hyper_flush_whole_icache();
 		clear = srmmu_get_fstatus();
 		srmmu_set_context(octx);
 #ifndef __SMP__
 	}
-#endif
-#ifdef DEBUG_HYPERSPARC
-	printk(")");
 #endif
 }
 
@@ -1074,49 +1042,33 @@ static void hypersparc_flush_page_to_ram(unsigned long page)
 {
 	volatile unsigned long clear;
 
-#ifdef DEBUG_HYPERSPARC
-	printk("(hptr");
-#endif
 	if(srmmu_hwprobe(page))
 		hyper_flush_cache_page(page);
 	clear = srmmu_get_fstatus();
-#ifdef DEBUG_HYPERSPARC
-	printk(")");
-#endif
 }
 
 static void hypersparc_flush_tlb_all(void)
 {
-#ifdef DEBUG_HYPERSPARC
-	printk("(hfta");
-#endif
 	module_stats.invall++;
 	srmmu_flush_whole_tlb();
-#ifdef DEBUG_HYPERSPARC
-	printk(")");
-#endif
 }
 
 static void hypersparc_flush_tlb_mm(struct mm_struct *mm)
 {
 	int octx;
 
-#ifdef DEBUG_HYPERSPARC
-	printk("(hptm");
-#endif
 	module_stats.invmm++;
 #ifndef __SMP__
 	if(mm->context != NO_CONTEXT) {
 #endif
+
 		octx = srmmu_get_context();
 		srmmu_set_context(mm->context);
 		srmmu_flush_tlb_ctx();
 		srmmu_set_context(octx);
+
 #ifndef __SMP__
 	}
-#endif
-#ifdef DEBUG_HYPERSPARC
-	printk(")");
 #endif
 }
 
@@ -1124,26 +1076,22 @@ static void hypersparc_flush_tlb_range(struct mm_struct *mm, unsigned long start
 {
 	int octx;
 
-#ifdef DEBUG_HYPERSPARC
-	printk("(hftr");
-#endif
 	module_stats.invrnge++;
 #ifndef __SMP__
 	if(mm->context != NO_CONTEXT) {
 #endif
+
 		octx = srmmu_get_context();
 		srmmu_set_context(mm->context);
 		start &= SRMMU_PMD_MASK;
 		while(start < end) {
-			srmmu_flush_tlb_region(start);
+			srmmu_flush_tlb_segment(start);
 			start += SRMMU_PMD_SIZE;
 		}
 		srmmu_set_context(octx);
+
 #ifndef __SMP__
 	}
-#endif
-#ifdef DEBUG_HYPERSPARC
-	printk(")");
 #endif
 }
 
@@ -1152,35 +1100,25 @@ static void hypersparc_flush_tlb_page(struct vm_area_struct *vma, unsigned long 
 	struct mm_struct *mm = vma->vm_mm;
 	int octx;
 
-#ifdef DEBUG_HYPERSPARC
-	printk("(hftp");
-#endif
 	module_stats.invpg++;
 #ifndef __SMP__
 	if(mm->context != NO_CONTEXT) {
 #endif
+
 		octx = srmmu_get_context();
 		srmmu_set_context(mm->context);
 		srmmu_flush_tlb_page(page);
 		srmmu_set_context(octx);
+
 #ifndef __SMP__
 	}
-#endif
-#ifdef DEBUG_HYPERSPARC
-	printk(")");
 #endif
 }
 
 static void hypersparc_ctxd_set(ctxd_t *ctxp, pgd_t *pgdp)
 {
-#ifdef DEBUG_HYPERSPARC
-	printk("(hcs");
-#endif
 	hyper_flush_whole_icache();
 	srmmu_set_entry(ctxp, (SRMMU_ET_PTD | (srmmu_v2p((unsigned long) pgdp) >> 4)));
-#ifdef DEBUG_HYPERSPARC
-	printk(")");
-#endif
 }
 
 static void srmmu_set_pte(pte_t *ptep, pte_t pteval)
@@ -1190,10 +1128,6 @@ static void srmmu_set_pte(pte_t *ptep, pte_t pteval)
 
 static void hypersparc_set_pte(pte_t *ptep, pte_t pteval)
 {
-#ifdef DEBUG_HYPERSPARC
-	printk("(hsp");
-#endif
-	hypersparc_flush_page_to_ram(srmmu_pte_page(pteval));
 	/* xor is your friend */
 	__asm__ __volatile__("rd	%%psr, %%g1\n\t"
 			     "wr	%%g1, %4, %%psr\n\t"
@@ -1204,13 +1138,11 @@ static void hypersparc_set_pte(pte_t *ptep, pte_t pteval)
 			     "=r" (ptep), "=r" (pteval) :
 			     "0" (ptep), "1" (pteval), "i" (PSR_ET) :
 			     "g1");
-#ifdef DEBUG_HYPERSPARC
-	printk(")");
-#endif
 }
 
 static void srmmu_quick_kernel_fault(unsigned long address)
 {
+	printk("Penguin faults at address %08lx\n", address);
 	panic("Srmmu bolixed...");
 }
 
@@ -1688,11 +1620,7 @@ static void srmmu_map_kernel(unsigned long start, unsigned long end)
 		/* Put a real mapping in for the KERNBASE page. */
 		tmp = kbpage;
 		pte = (tmp) >> 4;
-#ifdef DEBUG_COPYBACK_CACHE
-		pte |= (SRMMU_PRIV | SRMMU_VALID);
-#else
 		pte |= (SRMMU_CACHE | SRMMU_PRIV | SRMMU_VALID);
-#endif
 		pte_val(*ptep) = pte;
 	}
 
@@ -1706,11 +1634,7 @@ static void srmmu_map_kernel(unsigned long start, unsigned long end)
 		ptep = srmmu_early_pte_offset(pmdp, start);
 		tmp = srmmu_hwprobe(start);
 		tmp &= ~(0xff);
-#ifdef DEBUG_COPYBACK_CACHE
-		tmp |= (SRMMU_PRIV | SRMMU_VALID);
-#else
 		tmp |= (SRMMU_CACHE | SRMMU_PRIV | SRMMU_VALID);
-#endif
 		pte_val(*ptep) = tmp;
 		start += PAGE_SIZE;
 		tmp = (srmmu_hwprobe(start) & SRMMU_PTE_PMASK) << 4;
@@ -1754,11 +1678,7 @@ static void srmmu_map_kernel(unsigned long start, unsigned long end)
 		ptep = srmmu_early_pte_offset(pmdp, start);
 
 		pteval = (start - KERNBASE + srmmu_map[srmmu_bank].pbase) >> 4;
-#ifdef DEBUG_COPYBACK_CACHE
 		pteval |= (SRMMU_VALID | SRMMU_CACHE | SRMMU_PRIV);
-#else
-		pteval |= (SRMMU_VALID | SRMMU_CACHE | SRMMU_PRIV);
-#endif
 		pte_val(*ptep) = pteval;
 		start += PAGE_SIZE;
 	}
@@ -1791,11 +1711,7 @@ static void srmmu_map_kernel(unsigned long start, unsigned long end)
 			pgdp = srmmu_pgd_offset(init_task.mm, start);
 			pmdp = srmmu_early_pmd_offset(pgdp, start);
 			ptep = srmmu_early_pte_offset(pmdp, start);
-#ifdef DEBUG_COPYBACK_CACHE
-			pte_val(*ptep) = (SRMMU_VALID | SRMMU_PRIV);
-#else
 			pte_val(*ptep) = (SRMMU_VALID | SRMMU_CACHE | SRMMU_PRIV);
-#endif
 			pte_val(*ptep) |= (baddr >> 4);
 
 			baddr += PAGE_SIZE;
@@ -1922,12 +1838,7 @@ unsigned long srmmu_paging_init(unsigned long start_mem, unsigned long end_mem)
 	pte_val(*ptep) &= ~SRMMU_CACHE;
 
 	flush_cache_all();
-	flush_tlb_all();
 	srmmu_set_ctable_ptr((unsigned long) srmmu_ctx_table_phys);
-	nop(); nop(); nop(); nop(); nop(); nop(); nop(); nop();
-	nop(); nop(); nop(); nop(); nop(); nop(); nop(); nop();
-	nop(); nop(); nop(); nop(); nop(); nop(); nop(); nop();
-	flush_cache_all();
 	flush_tlb_all();
 	poke_srmmu();
 
@@ -1998,7 +1909,12 @@ static void hypersparc_exit_hook(void)
 	struct mm_struct *mm = current->mm;
 
 	if(mm->context != NO_CONTEXT) {
-		hyper_flush_whole_icache();
+		/* HyperSparc is copy-back, any data for this
+		 * process in a modified cache line is stale
+		 * and must be written back to main memory now
+		 * else we eat shit later big time.
+		 */
+		flush_cache_mm(current->mm);
 		ctxd_set(&srmmu_context_table[mm->context], swapper_pg_dir);
 		ctx_old = ctx_list_pool + mm->context;
 		remove_from_ctx_list(ctx_old);
@@ -2010,8 +1926,8 @@ static void hypersparc_exit_hook(void)
 static void hypersparc_flush_hook(void)
 {
 	if(current->tss.flags & SPARC_FLAG_KTHREAD) {
-		hyper_flush_whole_icache();
 		alloc_context(current->mm);
+		flush_cache_mm(current->mm);
 		ctxd_set(&srmmu_context_table[current->mm->context], current->mm->pgd);
 		srmmu_set_context(current->mm->context);
 	}
@@ -2034,6 +1950,7 @@ void poke_hypersparc(void)
 	mreg &= ~(HYPERSPARC_CWENABLE);
 	mreg |= (HYPERSPARC_CENABLE | HYPERSPARC_WBENABLE);
 	mreg |= (HYPERSPARC_CMODE);
+
 	srmmu_set_mmureg(mreg);
 	hyper_clear_all_tags();
 
@@ -2048,10 +1965,13 @@ void init_hypersparc(void)
 	unsigned long mreg = srmmu_get_mmureg();
 
 	srmmu_name = "ROSS HyperSparc";
-	if(mreg & HYPERSPARC_CSIZE)
+	if(mreg & HYPERSPARC_CSIZE) {
 		hyper_cache_size = (256 * 1024);
-	else
+		hyper_line_size = 64;
+	} else {
 		hyper_cache_size = (128 * 1024);
+		hyper_line_size = 32;
+	}
 
 	flush_cache_all = hypersparc_flush_cache_all;
 	flush_cache_mm = hypersparc_flush_cache_mm;
@@ -2129,11 +2049,11 @@ void poke_swift(void)
 
 	/* The Swift branch folding logic is completely broken.  At
 	 * trap time, if things are just right, if can mistakedly
-	 * thing that a trap is coming from kernel mode when in fact
-	 * it is coming from user mode (it misexecutes the branch in
+	 * think that a trap is coming from kernel mode when in fact
+	 * it is coming from user mode (it mis-executes the branch in
 	 * the trap code).  So you see things like crashme completely
 	 * hosing your machine which is completely unacceptable.  Turn
-	 * this crap off... nice job Fujitsu.
+	 * this shit off... nice job Fujitsu.
 	 */
 	mreg &= ~(SWIFT_BF);
 	srmmu_set_mmureg(mreg);
@@ -2201,6 +2121,9 @@ void init_swift(void)
 
 	/* Are you now convinced that the Swift is one of the
 	 * biggest VLSI abortions of all time?  Bravo Fujitsu!
+	 * Fujitsu, the !#?!%$'d up processor people.  I bet if
+	 * you examined the microcode of the Swift you'd find
+	 * XXX's all over the place.
 	 */
 	poke_srmmu = poke_swift;
 }
@@ -2521,6 +2444,7 @@ void ld_mmu_srmmu(void)
 	local_flush_tlb_mm = flush_tlb_mm;
 	local_flush_tlb_range = flush_tlb_range;
 	local_flush_tlb_page = flush_tlb_page;
+	local_flush_page_to_ram = flush_page_to_ram;
 
 	flush_cache_all = smp_flush_cache_all;
 	flush_cache_mm = smp_flush_cache_mm;
@@ -2530,5 +2454,6 @@ void ld_mmu_srmmu(void)
 	flush_tlb_mm = smp_flush_tlb_mm;
 	flush_tlb_range = smp_flush_tlb_range;
 	flush_tlb_page = smp_flush_tlb_page;
+	flush_page_to_ram = smp_flush_page_to_ram;
 #endif
 }

@@ -1,4 +1,4 @@
-/*  $Id: process.c,v 1.46 1996-04-04 12:41:30 davem Exp $
+/*  $Id: process.c,v 1.47 1996-04-08 08:33:47 davem Exp $
  *  linux/arch/sparc/kernel/process.c
  *
  *  Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -142,12 +142,20 @@ void show_regs(struct pt_regs * regs)
 void exit_thread(void)
 {
 	flush_user_windows();
+#ifndef __SMP__
 	if(last_task_used_math == current) {
+#else
+	if(current->flags & PF_USEDFPU) {
+#endif
 		/* Keep process from leaving FPU in a bogon state. */
 		put_psr(get_psr() | PSR_EF);
 		fpsave(&current->tss.float_regs[0], &current->tss.fsr,
 		       &current->tss.fpqueue[0], &current->tss.fpqdepth);
+#ifndef __SMP__
 		last_task_used_math = NULL;
+#else
+		current->flags &= ~PF_USEDFPU;
+#endif
 	}
 	mmu_exit_hook();
 }
@@ -170,11 +178,20 @@ void flush_thread(void)
 	current->tss.sstk_info.cur_status = 0;
 	current->tss.sstk_info.the_stack = 0;
 
+#ifndef __SMP__
 	if(last_task_used_math == current) {
+#else
+	if(current->flags & PF_USEDFPU) {
+#endif
 		/* Clean the fpu. */
 		put_psr(get_psr() | PSR_EF);
 		fpsave(&current->tss.float_regs[0], &current->tss.fsr,
 		       &current->tss.fpqueue[0], &current->tss.fpqdepth);
+#ifndef __SMP__
+		last_task_used_math = NULL;
+#else
+		current->flags &= ~PF_USEDFPU;
+#endif
 	}
 
 	memset(&current->tss.reg_window[0], 0,
@@ -208,10 +225,17 @@ void copy_thread(int nr, unsigned long clone_flags, unsigned long sp,
 	struct reg_window *old_stack, *new_stack;
 	unsigned long stack_offset;
 
+#ifndef __SMP__
 	if(last_task_used_math == current) {
+#else
+	if(current->flags & PF_USEDFPU) {
+#endif
 		put_psr(get_psr() | PSR_EF);
 		fpsave(&p->tss.float_regs[0], &p->tss.fsr,
 		       &p->tss.fpqueue[0], &p->tss.fpqdepth);
+#ifdef __SMP__
+		current->flags &= ~PF_USEDFPU;
+#endif
 	}
 
 	/* Calculate offset to stack_frame & pt_regs */

@@ -1,4 +1,4 @@
-/* $Id: traps.c,v 1.40 1996-04-04 16:30:32 tridge Exp $
+/* $Id: traps.c,v 1.41 1996-04-08 08:33:52 davem Exp $
  * arch/sparc/kernel/traps.c
  *
  * Copyright 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -44,10 +44,19 @@ void syscall_trace_exit(struct pt_regs *regs)
 
 void sun4m_nmi(struct pt_regs *regs)
 {
+	unsigned long afsr, afar;
+
 	printk("Aieee: sun4m NMI received!\n");
+	/* XXX HyperSparc hack XXX */
+	__asm__ __volatile__("mov 0x500, %%g1\n\t"
+			     "lda [%%g1] 0x4, %0\n\t"
+			     "mov 0x600, %%g1\n\t"
+			     "lda [%%g1] 0x4, %1\n\t" :
+			     "=r" (afsr), "=r" (afar));
+	printk("afsr=%08lx afar=%08lx\n", afsr, afar);
+	printk("you lose buddy boy...\n");
 	show_regs(regs);
-	while(1)
-		;
+	prom_halt();
 }
 
 void die_if_kernel(char *str, struct pt_regs *regs)
@@ -94,6 +103,8 @@ void do_illegal_instruction(struct pt_regs *regs, unsigned long pc, unsigned lon
 {
 	if(psr & PSR_PS)
 		die_if_kernel("Kernel illegal instruction", regs);
+	printk("Ill instr. at pc=%08lx instruction is %08lx\n",
+	       regs->pc, *(unsigned long *)regs->pc);
 	current->tss.sig_address = pc;
 	current->tss.sig_desc = SUBSIG_ILLINST;
 	send_sig(SIGILL, current, 1);

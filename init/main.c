@@ -844,8 +844,9 @@ static int init(void * unused)
 	 *	With the devices probed and setup we can
 	 *	now enter SMP mode.
 	 */
-	
+	printk("CPU[%d]: Launching other cpus\n", smp_processor_id());
 	smp_begin();
+	printk("CPU[%d]: Back from cpu launch.\n", smp_processor_id());
 #endif	
 
 	#ifdef CONFIG_UMSDOS_FS
@@ -880,6 +881,7 @@ static int init(void * unused)
 	}
 #endif
 
+	printk("CPU[%d]: Opening stdin/stdout/stderr.\n", smp_processor_id());
         if (serial_console) {
                 (void) open("/dev/cua0",O_RDWR,0);
         } else {
@@ -888,6 +890,7 @@ static int init(void * unused)
 	(void) dup(0);
 	(void) dup(0);
 
+	printk("CPU[%d]: About to execve.\n", smp_processor_id());
 	if (!execute_command) {
 		execve("/etc/init",argv_init,envp_init);
 		execve("/bin/init",argv_init,envp_init);
@@ -900,6 +903,7 @@ static int init(void * unused)
 				/* nothing */;
 	}
 
+	printk("CPU[%d]: Trying do_shell instead.\n", smp_processor_id());
 	while (1) {
 		pid = kernel_thread(do_shell,
 			execute_command ? execute_command : "/bin/sh",

@@ -1,4 +1,4 @@
-/* $Id: fault.c,v 1.59 1996-04-03 02:15:20 davem Exp $
+/* $Id: fault.c,v 1.60 1996-04-08 08:33:59 davem Exp $
  * fault.c:  Page fault handlers for the Sparc.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -137,7 +137,7 @@ asmlinkage void do_sparc_fault(struct pt_regs *regs, int text_fault, int write,
 	printk("CPU[%d]: f<pid=%d,tf=%d,wr=%d,addr=%08lx",
 	       smp_processor_id(), current->pid, text_fault,
 	       write, address);
-	printk(",pc=%08lx>\n", regs->pc);
+	printk(",pc=%08lx> ", regs->pc);
 #endif
 
 	if(text_fault)
@@ -190,7 +190,7 @@ good_area:
 	 */
 bad_area:
 	if(from_user) {
-#if 0
+#if 1
 		printk("%s [%d]: segfaults at %08lx pc=%08lx\n",
 		       current->comm, current->pid, address, regs->pc);
 #endif

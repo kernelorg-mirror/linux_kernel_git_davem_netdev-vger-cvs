@@ -1,4 +1,4 @@
-/* $Id: pgtable.h,v 1.42 1996-04-04 16:31:28 tridge Exp $ */
+/* $Id: pgtable.h,v 1.43 1996-04-08 08:34:18 davem Exp $ */
 #ifndef _SPARC_PGTABLE_H
 #define _SPARC_PGTABLE_H
 
@@ -134,7 +134,7 @@ extern unsigned long empty_zero_page;
 
 #define BAD_PAGETABLE __bad_pagetable()
 #define BAD_PAGE __bad_page()
-#define ZERO_PAGE (&empty_zero_page)
+#define ZERO_PAGE ((unsigned long)(&(empty_zero_page)))
 
 /* number of bits that fit into a memory pointer */
 #define BITS_PER_PTR      (8*sizeof(unsigned long))
@@ -255,6 +255,23 @@ extern void (*local_flush_tlb_mm)(struct mm_struct *);
 extern void (*local_flush_tlb_range)(struct mm_struct *, unsigned long start,
 				     unsigned long end);
 extern void (*local_flush_tlb_page)(struct vm_area_struct *, unsigned long address);
+
+extern void (*local_flush_page_to_ram)(unsigned long address);
+
+extern void smp_flush_cache_all(void);
+extern void smp_flush_cache_mm(struct mm_struct *mm);
+extern void smp_flush_cache_range(struct mm_struct *mm,
+				  unsigned long start,
+				  unsigned long end);
+extern void smp_flush_cache_page(struct vm_area_struct *vma, unsigned long page);
+
+extern void smp_flush_tlb_all(void);
+extern void smp_flush_tlb_mm(struct mm_struct *mm);
+extern void smp_flush_tlb_range(struct mm_struct *mm,
+				  unsigned long start,
+				  unsigned long end);
+extern void smp_flush_tlb_page(struct vm_area_struct *mm, unsigned long page);
+extern void smp_flush_page_to_ram(unsigned long page);
 #endif
 
 extern void (*flush_cache_all)(void);
@@ -280,7 +297,13 @@ extern void (*switch_to_context)(struct task_struct *tsk);
  * within a page table are directly modified.  Thus, the following
  * hook is made available.
  */
+
+#if 0 /* XXX try this soon XXX */
+extern void (*set_pte)(struct vm_area_struct *vma, unsigned long address,
+		       pte_t *pteptr, pte_t pteval);
+#else
 extern void (*set_pte)(pte_t *pteptr, pte_t pteval);
+#endif
 
 extern char *(*mmu_info)(void);
 

@@ -50,20 +50,6 @@ extern unsigned long ipi_count;
 extern volatile unsigned long kernel_counter;
 extern volatile unsigned long syscall_count;
 
-extern void smp_flush_cache_all(void);
-extern void smp_flush_cache_mm(struct mm_struct *mm);
-extern void smp_flush_cache_range(struct mm_struct *mm,
-				  unsigned long start,
-				  unsigned long end);
-extern void smp_flush_cache_page(struct mm_struct *mm, unsigned long page);
-
-extern void smp_flush_tlb_all(void);
-extern void smp_flush_tlb_mm(struct mm_struct *mm);
-extern void smp_flush_tlb_range(struct mm_struct *mm,
-				  unsigned long start,
-				  unsigned long end);
-extern void smp_flush_tlb_page(struct mm_struct *mm, unsigned long page);
-
 extern void print_lock_state(void);
 
 /*
@@ -73,8 +59,11 @@ extern void print_lock_state(void);
 extern void smp_callin(void);
 extern void smp_boot_cpus(void);
 extern void smp_store_cpu_info(int id);
+extern void smp_capture(void);
+extern void smp_release(void);
 
 extern volatile int cpu_number_map[NR_CPUS];
+extern volatile int cpu_logical_map[NR_CPUS];
 
 extern __inline int smp_processor_id(void)
 {
@@ -93,7 +82,7 @@ extern volatile unsigned long smp_process_available;
 
 #endif /* !(__ASSEMBLY__) */
 
-/* Sparc speciffic messages. */
+/* Sparc specific messages. */
 #define MSG_CAPTURE            0x0004       /* Park a processor. */
 #define MSG_FLUSH_CACHE_ALL    0x0005
 #define MSG_FLUSH_CACHE_MM     0x0006
@@ -103,6 +92,7 @@ extern volatile unsigned long smp_process_available;
 #define MSG_FLUSH_TLB_MM       0x000a
 #define MSG_FLUSH_TLB_RANGE    0x000b
 #define MSG_FLUSH_TLB_PAGE     0x000c
+#define MSG_FLUSH_PAGE_TO_RAM  0x000d
 
 /* Imperical PROM processor mailbox constants.  If the per-cpu mailbox
  * contains something other than one of these then the ipi is from
@@ -118,7 +108,7 @@ extern volatile unsigned long smp_process_available;
 
 #define NO_PROC_ID            0xFF
 
-#define PROC_CHANGE_PENALTY   20
+#define PROC_CHANGE_PENALTY   80
 
 #define SMP_FROM_INT		1
 #define SMP_FROM_SYSCALL	2

@@ -507,7 +507,7 @@ int remap_page_range(unsigned long from, unsigned long offset, unsigned long siz
 
 	offset -= from;
 	dir = pgd_offset(current->mm, from);
-	flush_cache_range(current->mm, beg, from);
+	flush_cache_range(current->mm, beg, end);
 	while (from < end) {
 		pmd_t *pmd = pmd_alloc(dir, from);
 		error = -ENOMEM;
@@ -519,7 +519,7 @@ int remap_page_range(unsigned long from, unsigned long offset, unsigned long siz
 		from = (from + PGDIR_SIZE) & PGDIR_MASK;
 		dir++;
 	}
-	flush_tlb_range(current->mm, beg, from);
+	flush_tlb_range(current->mm, beg, end);
 	return error;
 }
 
@@ -579,7 +579,7 @@ int io_remap_page_range(unsigned long from, unsigned long offset, unsigned long 
 	pgprot_val(prot) = pg_iobits;
 	offset -= from;
 	dir = pgd_offset(current->mm, from);
-	flush_cache_range(current->mm, beg, from);
+	flush_cache_range(current->mm, beg, end);
 	while (from < end) {
 		pmd_t *pmd = pmd_alloc(dir, from);
 		error = -ENOMEM;
@@ -591,7 +591,7 @@ int io_remap_page_range(unsigned long from, unsigned long offset, unsigned long 
 		from = (from + PGDIR_SIZE) & PGDIR_MASK;
 		dir++;
 	}
-	flush_tlb_range(current->mm, beg, from);
+	flush_tlb_range(current->mm, beg, end);
 	return error;
 }
 #endif /* __sparc__ */
@@ -642,6 +642,7 @@ unsigned long put_dirty_page(struct task_struct * tsk, unsigned long page, unsig
 		free_page(page);
 		return 0;
 	}
+	flush_page_to_ram(page);
 	set_pte(pte, pte_mkwrite(pte_mkdirty(mk_pte(page, PAGE_COPY))));
 /* no need for invalidate */
 	return page;
@@ -836,10 +837,8 @@ static inline void get_empty_page(struct task_struct * tsk, struct vm_area_struc
 			oom(tsk);
 			pte = BAD_PAGE;
 		}
+		flush_page_to_ram(page);
 	}
-	/* ZERO_PAGE is always read only, so we never have to synchronize
-	 * main memory for mappings to it.
-	 */
 	put_page(page_table, pte);
 }
 
@@ -872,12 +871,13 @@ static void partial_clear(struct vm_area_struct *vma, unsigned long address)
 	pte = *page_table;
 	if (!pte_present(pte))
 		return;
+	flush_cache_page(vma, address);
 	address &= ~PAGE_MASK;
 	address += pte_page(pte);
 	if (address >= high_memory)
 		return;
 	memset((void *) address, 0, PAGE_SIZE - (address & ~PAGE_MASK));
-	flush_page_to_ram(address);
+	flush_page_to_ram(pte_page(pte));
 }
 
 /*
@@ -1055,10 +1055,12 @@ static inline void handle_pte_fault(struct vm_area_struct * vma, unsigned long a
 		return;
 	}
 	set_pte(pte, pte_mkyoung(*pte));
+	flush_tlb_page(vma, address);
 	if (!write_access)
 		return;
 	if (pte_write(*pte)) {
 		set_pte(pte, pte_mkdirty(*pte));
+		flush_tlb_page(vma, address);
 		return;
 	}
 	do_wp_page(current, vma, address, write_access);

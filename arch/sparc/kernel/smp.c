@@ -17,17 +17,6 @@
 #include <asm/pgtable.h>
 #include <asm/oplib.h>
 
-/*
- *	Why isnt this somewhere standard ??
- */
- 
-extern __inline int max(int a,int b)
-{
-	if(a>b)
-		return a;
-	return b;
-}
-
 extern ctxd_t *srmmu_ctx_table_phys;
 extern int linux_num_cpus;
 
@@ -45,14 +34,13 @@ volatile unsigned long stuck_pc = 0;
 
 int smp_found_config = 0;
 unsigned long cpu_present_map = 0;
-int smp_num_cpus;
+int smp_num_cpus = 1;
 int smp_threads_ready=0;
 unsigned char mid_xlate[NR_CPUS] = { 0, 0, 0, 0, };
 volatile unsigned long cpu_callin_map[NR_CPUS] = {0,};
 volatile unsigned long smp_invalidate_needed[NR_CPUS] = { 0, };
 volatile unsigned long smp_spinning[NR_CPUS] = { 0, };
 struct cpuinfo_sparc cpu_data[NR_CPUS];
-int smp_top_cpu = 0;
 unsigned char boot_cpu_id = 0;
 static int smp_activated = 0;
 static volatile unsigned char smp_cpu_in_msg[NR_CPUS];
@@ -60,6 +48,7 @@ static volatile unsigned long smp_msg_data;
 static volatile int smp_src_cpu;
 static volatile int smp_msg_id;
 volatile int cpu_number_map[NR_CPUS];
+volatile int cpu_logical_map[NR_CPUS];
 
 /* The only guarenteed locking primitive available on all Sparc
  * processors is 'ldstub [%reg + immediate], %dest_reg' which atomicly
@@ -104,9 +93,9 @@ static char smp_buf[512];
 char *smp_info(void)
 {
 	sprintf(smp_buf,
-"        CPU0\t\tCPU1\t\tCPU2\t\tCPU3\n"
+"\n        CPU0\t\tCPU1\t\tCPU2\t\tCPU3\n"
 "State: %s\t\t%s\t\t%s\t\t%s\n"
-"Lock:  %x\t\t%x\t\t%x\t\t%x\n"
+"Lock:  %08lx\t\t%08lx\t\t%08lx\t\t%08lx\n"
 "\n"
 "klock: %x\n"
 "block: %x\n"
@@ -154,7 +143,11 @@ void smp_commence(void)
 	/*
 	 *	Lets the callin's below out of their loop.
 	 */
+	local_flush_cache_all();
+	local_flush_tlb_all();
 	smp_commenced = 1;
+	local_flush_cache_all();
+	local_flush_tlb_all();
 }
 
 void smp_callin(void)
@@ -162,20 +155,32 @@ void smp_callin(void)
 	int cpuid = smp_processor_id();
 
 	sti();
-	local_invalidate();
+	local_flush_cache_all();
+	local_flush_tlb_all();
 	calibrate_delay();
 	smp_store_cpu_info(cpuid);
-	local_invalidate();
+	local_flush_cache_all();
+	local_flush_tlb_all();
+	cli();
 
 	/* Allow master to continue. */
-	set_bit(cpuid, (unsigned long *)&cpu_callin_map[0]);
+	swap((unsigned long *)&cpu_callin_map[cpuid], 1);
+	local_flush_cache_all();
+	local_flush_tlb_all();
 	while(!smp_commenced)
 		barrier();
+	local_flush_cache_all();
+	local_flush_tlb_all();
 
 	/* Fix idle thread fields. */
 	current->mm->mmap->vm_page_prot = PAGE_SHARED;
 	current->mm->mmap->vm_start = KERNBASE;
 	current->mm->mmap->vm_end = init_task.mm->mmap->vm_end;
+
+	local_flush_cache_all();
+	local_flush_tlb_all();
+
+	sti();
 }
 
 void cpu_panic(void)
@@ -195,7 +200,6 @@ void smp_boot_cpus(void)
 {
 	int cpucount = 0;
 	int i = 0;
-	int topper = 0;
 
 	printk("Entering SparclinuxMultiPenguin(SMP) Mode...\n");
 
@@ -210,17 +214,21 @@ void smp_boot_cpus(void)
 		cpu_present_map |= (1<<i);
 	for(i=0; i < NR_CPUS; i++)
 		cpu_number_map[i] = -1;
+	for(i=0; i < NR_CPUS; i++)
+		cpu_logical_map[i] = -1;
 	mid_xlate[boot_cpu_id] = (linux_cpus[boot_cpu_id].mid & ~8);
+	cpu_number_map[boot_cpu_id] = 0;
+	cpu_logical_map[0] = boot_cpu_id;
 	active_kernel_processor = boot_cpu_id;
 	smp_store_cpu_info(boot_cpu_id);
-	local_invalidate();
+	set_irq_udt(0);
+	local_flush_cache_all();
 	if(linux_num_cpus == 1)
 		return;  /* Not an MP box. */
 	for(i = 0; i < NR_CPUS; i++) {
-		if(i == boot_cpu_id) {
-			topper = max(topper, i);
+		if(i == boot_cpu_id)
 			continue;
-		}
+
 		if(cpu_present_map & (1 << i)) {
 			extern unsigned long sparc_cpu_startup;
 			unsigned long *entry = &sparc_cpu_startup;
@@ -232,31 +240,33 @@ void smp_boot_cpus(void)
 			/* whirrr, whirrr, whirrrrrrrrr... */
 			printk("Starting CPU %d at %p\n", i, entry);
 			mid_xlate[i] = (linux_cpus[i].mid & ~8);
-			local_invalidate();
+			current_set[i] = &init_task;
+			local_flush_cache_all();
 			prom_startcpu(linux_cpus[i].prom_node,
 				      &penguin_ctable, 0, (char *)entry);
 
 			/* wheee... it's going... */
 			for(timeout = 0; timeout < 5000000; timeout++) {
-				if(cpu_callin_map[0]&(1<<i))
+				if(cpu_callin_map[i])
 					break;
 				udelay(100);
 			}
-			if(cpu_callin_map[0]&(1<<i)) {
+			if(cpu_callin_map[i]) {
 				/* Another "Red Snapper". */
 				cpucount++;
 				cpu_number_map[i] = i;
-				topper = max(topper,i);
+				cpu_logical_map[i] = i;
 			} else {
 				printk("Penguin %d is stuck in the bottle.\n", i);
 			}
+			current_set[i] = 0;
 		}
-		if(!(cpu_callin_map[0] & (1<<i))) {
+		if(!(cpu_callin_map[i])) {
 			cpu_present_map &= ~(1 << i);
 			cpu_number_map[i] = -1;
 		}
 	}
-	local_invalidate();
+	local_flush_cache_all();
 	if(cpucount == 0) {
 		printk("Error: only one Penguin found.\n");
 		cpu_present_map = (1 << smp_processor_id());
@@ -273,7 +283,6 @@ void smp_boot_cpus(void)
 		smp_activated = 1;
 		smp_num_cpus = cpucount + 1;
 	}
-	smp_top_cpu = topper;
 }
 
 static inline void send_ipi(unsigned long target_map, int irq)
@@ -306,8 +315,7 @@ void smp_message_pass(int target, int msg, unsigned long data, int wait)
 	unsigned long target_map;
 	int p = smp_processor_id();
 	int irq = 15;
-	int stuck = 0;
-	int map, i, timeout;
+	int i;
 	static volatile int message_cpu = NO_PROC_ID;
 
 	/* During boot up send no messages. */
@@ -326,9 +334,11 @@ void smp_message_pass(int target, int msg, unsigned long data, int wait)
 
 	/* Sanity check we don't re-enter this across CPU's. Only the kernel
 	 * lock holder may send messages. For a STOP_CPU we are bringing the
-	 * entire box to the fastest halt we can.. 
+	 * entire box to the fastest halt we can.. A reschedule carries
+	 * no data and can occur during a flush.. guess what panic
+	 * I got to notice this bug...
 	 */
-	if(message_cpu != NO_PROC_ID && msg != MSG_STOP_CPU) {
+	if(message_cpu != NO_PROC_ID && msg != MSG_STOP_CPU && msg != MSG_RESCHEDULE) {
 		panic("CPU #%d: Message pass %d but pass in progress by %d of %d\n",
 		      smp_processor_id(),msg,message_cpu, smp_msg_id);
 	}
@@ -349,101 +359,37 @@ void smp_message_pass(int target, int msg, unsigned long data, int wait)
 #endif
 
 	/* Set the target requirement. */
-	cpu_callin_map[0] = 0;
+	for(i = 0; i < smp_num_cpus; i++)
+		swap((unsigned long *) &cpu_callin_map[i], 0);
 	if(target == MSG_ALL_BUT_SELF) {
 		target_map = (cpu_present_map & ~(1<<p));
-	} else if(target == MSG_ALL)
+		swap((unsigned long *) &cpu_callin_map[p], 1);
+	} else if(target == MSG_ALL) {
 		target_map = cpu_present_map;
-	else
+	} else {
+		for(i = 0; i < smp_num_cpus; i++)
+			if(i != target)
+				swap((unsigned long *) &cpu_callin_map[i], 1);
 		target_map = (1<<target);
+	}
 
 	/* Fire it off. */
 	send_ipi(target_map, irq);
 
 	switch(wait) {
 	case 1:
-		while(cpu_callin_map[0] != target_map)
-			barrier();
+		for(i = 0; i < smp_num_cpus; i++)
+			while(!cpu_callin_map[i])
+				barrier();
 		break;
 	case 2:
-#ifdef _OLD_CRUFTY_WAY
-		while(smp_invalidate_needed)
-			barrier();
-#endif
-		stuck = 0;
-again:
-		map = 1;
-		timeout = 0;
-		while(map) {
-			map = 0;
-			for(i = 0; i <= smp_top_cpu; i++)
-				map |= smp_invalidate_needed[i];
-			timeout++;
-			if(timeout > 500000)
-				break;
-		}
-		/* XXX Must fix this bug... XXX */
-		if(map) {
-			printk("STUCK<%d>: tmap=%08lx irq=%d top=%d "
-			       "s0=%x s1=%x s2=%x s3=%x\n", smp_processor_id(),
-			       target_map, irq, smp_top_cpu,
-			       smp_invalidate_needed[0], smp_invalidate_needed[1],
-			       smp_invalidate_needed[2], smp_invalidate_needed[3]);
-			printk("STUCK<%d>: cpm = %08lx\n", smp_processor_id(),
-			       cpu_present_map);
-			printk("STUCK<%d>: sipr=%08lx pi0=%08lx pi1=%08lx pi2=%08lx "
-			       "pi3=%08lx\n", smp_processor_id(),
-			       sun4m_interrupts->tbt,
-			       sun4m_interrupts->cpu_intregs[0].tbt,
-			       sun4m_interrupts->cpu_intregs[1].tbt,
-			       sun4m_interrupts->cpu_intregs[2].tbt,
-			       sun4m_interrupts->cpu_intregs[3].tbt);
-			printk("STUCK<%d>: spinning %d %d %d %d\n",
-			       (int) smp_spinning[0],
-			       (int) smp_spinning[0],
-			       (int) smp_spinning[0],
-			       (int) smp_spinning[0]);
-			panic("CPU's are sick\n");
-			printk("Processors not responding, resending IPI\n");
-			stuck = 1;
-			send_ipi(target_map, irq);
-			goto again;
-		}
-		if(stuck)
-			printk("Got processors to respond this time\n");
+		for(i = 0; i < smp_num_cpus; i++)
+			while(smp_invalidate_needed[i])
+				barrier();
 		break;
 	}
 	smp_cpu_in_msg[p]--;
 	message_cpu = NO_PROC_ID;
-}
-
-static volatile unsigned long release = 1;
-static volatile int capture_level = 0;
-
-void smp_capture(void)
-{
-	unsigned long flags;
-
-	save_flags(flags); cli();
-	if(!capture_level) {
-		release = 0;
-		smp_message_pass(MSG_ALL_BUT_SELF, MSG_CAPTURE, 0, 1);
-	}
-	capture_level++;
-	restore_flags(flags);
-}
-
-void smp_release(void)
-{
-	unsigned long flags;
-
-	save_flags(flags); cli();
-	if(!--capture_level) {
-		release = 1;
-		while(cpu_callin_map[0])
-			barrier();
-	}
-	restore_flags(flags);
 }
 
 /* #define DEBUG_SMP_FLUSHES */
@@ -459,11 +405,11 @@ static inline void mark_invalidate_map(int me)
 	int i;
 
 	
-	for(i = 0; i <= smp_top_cpu; i++) {
+	for(i = 0; i < smp_num_cpus; i++) {
 		if((i != me) && ((1<<i) & cpu_present_map))
-			smp_invalidate_needed[i] = 1;
+			swap(&smp_invalidate_needed[i], 1);
 		else
-			smp_invalidate_needed[i] = 0;
+			swap(&smp_invalidate_needed[i], 0);
 	}
 }
 
@@ -473,6 +419,30 @@ static inline void smp_flush_sanity(int me)
 	   me!=active_kernel_processor)
 		panic("CPU #%d:Attempted flush IPI when not AKP(=%d)\n",
 		      me, active_kernel_processor);
+}
+
+inline void smp_flush_page_to_ram(unsigned long page)
+{
+	unsigned long flags;
+	int me = smp_processor_id();
+
+#ifdef DEBUG_SMP_FLUSHES
+	printk("(ca%d", me);
+#endif
+	smp_flush_sanity(me);
+	mark_invalidate_map(me);
+
+	save_flags(flags);
+	cli();
+	smp_flush_page = page;
+	smp_message_pass(MSG_ALL_BUT_SELF, MSG_FLUSH_PAGE_TO_RAM, 0L, 2);
+
+	/* Flush the local CACHE. */
+	local_flush_page_to_ram(page);
+	restore_flags(flags);
+#ifdef DEBUG_SMP_FLUSHES
+	printk(")");
+#endif
 }
 
 inline void smp_flush_cache_all(void)
@@ -503,6 +473,9 @@ inline void smp_flush_cache_mm(struct mm_struct *mm)
 	unsigned long flags;
 	int me = smp_processor_id();
 
+	if(mm->context == NO_CONTEXT)
+		return;
+
 #ifdef DEBUG_SMP_FLUSHES
 	printk("(cm%d", me);
 #endif
@@ -526,6 +499,9 @@ inline void smp_flush_cache_range(struct mm_struct *mm, unsigned long start, uns
 {
 	unsigned long flags;
 	int me = smp_processor_id();
+
+	if(mm->context == NO_CONTEXT)
+		return;
 
 #ifdef DEBUG_SMP_FLUSHES
 	printk("(cr%d", me);
@@ -552,6 +528,9 @@ inline void smp_flush_cache_page(struct vm_area_struct *vma, unsigned long page)
 {
 	unsigned long flags;
 	int me = smp_processor_id();
+
+	if(vma->vm_mm->context == NO_CONTEXT)
+		return;
 
 #ifdef DEBUG_SMP_FLUSHES
 	printk("(cp%d", me);
@@ -601,6 +580,9 @@ inline void smp_flush_tlb_mm(struct mm_struct *mm)
 	unsigned long flags;
 	int me = smp_processor_id();
 
+	if(mm->context == NO_CONTEXT)
+		return;
+
 #ifdef DEBUG_SMP_FLUSHES
 	printk("(tm%d", me);
 #endif
@@ -624,6 +606,9 @@ inline void smp_flush_tlb_range(struct mm_struct *mm, unsigned long start, unsig
 {
 	unsigned long flags;
 	int me = smp_processor_id();
+
+	if(mm->context == NO_CONTEXT)
+		return;
 
 #ifdef DEBUG_SMP_FLUSHES
 	printk("(tr%d", me);
@@ -650,6 +635,9 @@ inline void smp_flush_tlb_page(struct vm_area_struct *vma, unsigned long page)
 {
 	unsigned long flags;
 	int me = smp_processor_id();
+
+	if(vma->vm_mm->context == NO_CONTEXT)
+		return;
 
 #ifdef DEBUG_SMP_FLUSHES
 	printk("(tp%d", me);
@@ -681,11 +669,56 @@ void smp_reschedule_irq(void)
 	need_resched=1;
 }
 
+/* XXX FIXME: this still doesn't work right... XXX */
+
+/* #define DEBUG_CAPTURE */
+
+static volatile unsigned long release = 1;
+static volatile int capture_level = 0;
+
+void smp_capture(void)
+{
+	unsigned long flags;
+
+	if(!smp_activated || !smp_commenced)
+		return;
+#ifdef DEBUG_CAPTURE
+	printk("C<%d>", smp_processor_id());
+#endif
+	save_flags(flags); cli();
+	if(!capture_level) {
+		release = 0;
+		smp_message_pass(MSG_ALL_BUT_SELF, MSG_CAPTURE, 0, 1);
+	}
+	capture_level++;
+	restore_flags(flags);
+}
+
+void smp_release(void)
+{
+	unsigned long flags;
+	int i;
+
+	if(!smp_activated || !smp_commenced)
+		return;
+#ifdef DEBUG_CAPTURE
+	printk("R<%d>", smp_processor_id());
+#endif
+	save_flags(flags); cli();
+	if(!(capture_level - 1)) {
+		release = 1;
+		for(i = 0; i < smp_num_cpus; i++)
+			while(cpu_callin_map[i])
+				barrier();
+	}
+	capture_level -= 1;
+	restore_flags(flags);
+}
+
 /* Park a processor, we must watch for more IPI's to invalidate
- * our cache's and TLB's.  We have to directly watch our interrupt
- * registers becuase if we allowed interrupts to come in we'd lock.
- * And also note we can only wait for "lock-less" IPI's and process
- * those.
+ * our cache's and TLB's. And also note we can only wait for
+ * "lock-less" IPI's and process those, as a result of such IPI's
+ * being non-maskable traps being on is enough to receive them.
  */
 static void park_processor(void)
 {
@@ -746,6 +779,20 @@ void smp_message_irq(void)
 			local_flush_tlb_page(smp_flush_vma, smp_flush_page);
 		break;
 
+	case MSG_FLUSH_PAGE_TO_RAM:
+		if(swap(&smp_invalidate_needed[i], 0))
+			local_flush_page_to_ram(smp_flush_page);
+		break;
+
+		/* Park processor while we perform a critical
+		 * operation.
+		 */
+	case MSG_CAPTURE:
+		swap((unsigned long *)&cpu_callin_map[i], 1);
+		park_processor();
+		swap((unsigned long *)&cpu_callin_map[i], 0);
+		break;
+
 		/*
 		 *	Halt other CPU's for a panic or reboot
 		 */
@@ -753,12 +800,6 @@ void smp_message_irq(void)
 		sti();
 		while(1)
 			barrier();
-
-	case 4:
-		set_bit(i, (unsigned long *)&cpu_callin_map[0]);
-		park_processor();
-		clear_bit(i, (unsigned long *)&cpu_callin_map[0]);
-		break;
 
 	default:
 		printk("CPU #%d sent invalid cross CPU message to CPU #%d: %X(%lX).\n",
