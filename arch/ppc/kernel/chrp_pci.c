@@ -228,7 +228,8 @@ __initfunc(int w83c553f_init(void))
     unsigned short t16;
     unsigned int t32;
     struct pci_dev *pdev;
-    if (pdev = pci_find_device(PCI_VENDOR_ID_WINBOND, PCI_DEVICE_ID_WINBOND_83C553, NULL)) {
+    if ((pdev = pci_find_device(PCI_VENDOR_ID_WINBOND,
+				PCI_DEVICE_ID_WINBOND_83C553, NULL))) {
 	bus = pdev->bus->number;
 	dev = pdev->devfn + 1;
 	chrp_pcibios_read_config_dword(bus, dev, PCI_VENDOR_ID, &t32);
