@@ -1,4 +1,4 @@
-/* $Id: fault.c,v 1.27 1998-11-25 10:04:05 jj Exp $
+/* $Id: fault.c,v 1.28 1999-01-02 16:46:03 davem Exp $
  * arch/sparc64/mm/fault.c: Page fault handlers for the 64-bit Sparc.
  *
  * Copyright (C) 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -78,7 +78,7 @@ void unhandled_fault(unsigned long address, struct task_struct *tsk,
 {
 	if((unsigned long) address < PAGE_SIZE) {
 		printk(KERN_ALERT "Unable to handle kernel NULL "
-		       "pointer dereference");
+		       "pointer dereference\n");
 	} else {
 		printk(KERN_ALERT "Unable to handle kernel paging request "
 		       "at virtual address %016lx\n", (unsigned long)address);

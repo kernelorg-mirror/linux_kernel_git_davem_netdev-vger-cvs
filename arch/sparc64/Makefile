@@ -1,4 +1,4 @@
-# $Id: Makefile,v 1.34 1998-11-19 15:06:13 jj Exp $
+# $Id: Makefile,v 1.35 1999-01-02 16:45:50 davem Exp $
 # sparc64/Makefile
 #
 # Makefile for the architecture dependent flags and dependencies on the
@@ -52,7 +52,7 @@ endif
 # Uncomment this to get spinlock/rwlock debugging on SMP.
 # DEBUG_SPINLOCK = 1
 
-ifdef SMP
+ifdef CONFIG_SMP
   ifdef DEBUG_SPINLOCK
     CFLAGS += -DSPIN_LOCK_DEBUG
     AFLAGS += -DSPIN_LOCK_DEBUG

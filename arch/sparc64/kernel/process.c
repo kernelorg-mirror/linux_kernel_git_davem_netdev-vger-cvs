@@ -1,4 +1,4 @@
-/*  $Id: process.c,v 1.84 1998-12-19 11:05:25 davem Exp $
+/*  $Id: process.c,v 1.85 1999-01-02 16:45:56 davem Exp $
  *  arch/sparc64/kernel/process.c
  *
  *  Copyright (C) 1995, 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -53,11 +53,17 @@ asmlinkage int sys_idle(void)
 
 	/* endless idle loop with no priority at all */
 	current->priority = 0;
-	current->counter = 0;
+	current->counter = -100;
 	for (;;) {
-		check_pgt_cache();
-		run_task_queue(&tq_scheduler);
+		/* If current->need_resched is zero we should really
+		 * setup for a system wakup event and execute a shutdown
+		 * instruction.
+		 *
+		 * But this requires writing back the contents of the
+		 * L2 cache etc. so implement this later. -DaveM
+		 */
 		schedule();
+		check_pgt_cache();
 	}
 	return 0;
 }
@@ -72,20 +78,19 @@ asmlinkage int sys_idle(void)
 asmlinkage int cpu_idle(void)
 {
 	current->priority = 0;
+	current->counter = -100;
 	while(1) {
-		struct task_struct *p;
-
-		check_pgt_cache();
-		run_task_queue(&tq_scheduler);
-		current->counter = 0;
-		if (current->need_resched != 0 ||
-		    ((p = init_task.next_run) != NULL &&
-		     (p->processor == smp_processor_id() ||
-		      (p->tss.flags & SPARC_FLAG_NEWCHILD) != 0))) {
+		if (current->need_resched != 0) {
 			unidle_me();
 			schedule();
+			check_pgt_cache();
 		}
 		idle_me_harder();
+
+		/* The store ordering is so that IRQ handlers on
+		 * other cpus see our increasing idleness for the buddy
+		 * redistribution algorithm.  -DaveM
+		 */
 		membar("#StoreStore | #StoreLoad");
 	}
 }

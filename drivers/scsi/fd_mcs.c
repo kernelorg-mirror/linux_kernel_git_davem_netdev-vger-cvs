@@ -28,7 +28,7 @@
  * Author: Rickard E. Faith, faith@cs.unc.edu
  * Copyright 1992, 1993, 1994, 1995, 1996 Rickard E. Faith
  *
- * $Id: fd_mcs.c,v 1.1 1998/11/13 07:08:53 davem Exp $
+ * $Id: fd_mcs.c,v 1.2 1998/11/16 04:48:55 davem Exp $
 
  * This program is free software; you can redistribute it and/or modify it
  * under the terms of the GNU General Public License as published by the
@@ -472,11 +472,9 @@ int fd_mcs_detect( Scsi_Host_Template *tpnt )
 	/* *************************************************** */	    
 #endif
 
-#if 0
 	/* IBM/ANSI scsi scan ordering */
 	/* Stick this back in when the scsi.c changes are there */
-	shpnt->reverse_scan = 1;
-#endif
+	shpnt->reverse_ordering = 1;
 	
 
 	/* saving info */

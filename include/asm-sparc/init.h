@@ -7,6 +7,7 @@
 #define __initfunc(__arginit) \
 	__arginit __init; \
 	__arginit
+#define __cacheline_aligned __attribute__ ((aligned (32)))
 /* For assembly routines */
 #define __INIT		.section	".text.init",#alloc,#execinstr
 #define __FINIT	.previous
@@ -15,6 +16,7 @@
 #define	__init
 #define __initdata
 #define __initfunc(__arginit) __arginit
+#define __cacheline_aligned
 /* For assembly routines */
 #define __INIT
 #define __FINIT

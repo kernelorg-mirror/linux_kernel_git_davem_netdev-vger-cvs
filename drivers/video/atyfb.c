@@ -1,4 +1,4 @@
-/*  $Id: atyfb.c,v 1.94 1998/12/30 18:22:08 geert Exp $
+/*  $Id: atyfb.c,v 1.95 1998/12/31 09:03:53 geert Exp $
  *  linux/drivers/video/atyfb.c -- Frame buffer device for ATI Mach64
  *
  *	Copyright (C) 1997-1998  Geert Uytterhoeven
@@ -972,6 +972,11 @@ aty_init_cursor(struct fb_info_aty *fb))
 	cursor->ram = (u8 *)addr;
 #endif
 #endif
+
+	if (! cursor->ram) {
+		kfree(cursor);
+		return NULL;
+	}
 
 	if (curblink) {
 		init_timer(cursor->timer);
@@ -2939,6 +2944,11 @@ __initfunc(void atyfb_init(void))
 	    info->ati_regbase = (unsigned long)
 				ioremap(info->ati_regbase_phys, 0x1000);
 
+	    if(!info->ati_regbase) {
+		    kfree(info);
+		    return;
+	    }
+
 	    info->ati_regbase_phys += 0xc00;
 	    info->ati_regbase += 0xc00;
 
@@ -2960,6 +2970,11 @@ __initfunc(void atyfb_init(void))
 	    /* Map in frame buffer */
 	    info->frame_buffer_phys = addr;
 	    info->frame_buffer = (unsigned long)ioremap(addr, 0x800000);
+
+	    if(!info->frame_buffer) {
+		    kfree(info);
+		    return;
+	    }
 
 #endif /* __sparc__ */
 	    /* Philipp Rumpf 981230: 
@@ -3072,6 +3087,13 @@ __initfunc(void atyfb_of_init(struct device_node *dp))
     info->ati_regbase_phys = 0x7ff000+addr;
     info->ati_regbase = (unsigned long)ioremap(info->ati_regbase_phys,
 						   0x1000);
+
+    if(! info->ati_regbase) {
+	    printk("atyfb_init: ioremap() returned NULL\n");
+	    kfree(info);
+	    return;
+    }
+
     info->ati_regbase_phys += 0xc00;
     info->ati_regbase += 0xc00;
 
@@ -3092,6 +3114,12 @@ __initfunc(void atyfb_of_init(struct device_node *dp))
     /* Map in frame buffer */
     info->frame_buffer_phys = addr;
     info->frame_buffer = (unsigned long)ioremap(addr, 0x800000);
+
+    if(! info->frame_buffer) {
+	    printk("atyfb_init: ioremap() returned NULL\n");
+	    kfree(info);
+	    return;
+    }
 
     if (!aty_init(info, dp->full_name)) {
 	kfree(info);

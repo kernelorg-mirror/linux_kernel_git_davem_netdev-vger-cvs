@@ -4,7 +4,7 @@
  *
  * 	Copyright (c) 1994 Pauline Middelink
  *
- *	$Id: ip_masq.c,v 1.30 1998-12-12 02:43:54 davem Exp $
+ *	$Id: ip_masq.c,v 1.31 1999-01-02 16:51:43 davem Exp $
  *
  *
  *	See ip_fw.c for original log
@@ -2295,13 +2295,6 @@ void ip_masq_proc_unregister(struct proc_dir_entry *ent)
 	proc_unregister(proc_net_ip_masq, ent->low_ino);
 }
 
-/*
- *	Wrapper over inet_select_addr()
- */
-u32 ip_masq_select_addr(struct device *dev, u32 dst, int scope)
-{
-	return inet_select_addr(dev, dst, scope);
-}
 
 __initfunc(static void masq_proc_init(void))
 {	
@@ -2320,6 +2313,13 @@ __initfunc(static void masq_proc_init(void))
 	}
 }
 #endif	/* CONFIG_PROC_FS */
+/*
+ *	Wrapper over inet_select_addr()
+ */
+u32 ip_masq_select_addr(struct device *dev, u32 dst, int scope)
+{
+	return inet_select_addr(dev, dst, scope);
+}
 
 /*
  *	Initialize ip masquerading

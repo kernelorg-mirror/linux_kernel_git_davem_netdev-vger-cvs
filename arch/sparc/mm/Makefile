@@ -1,4 +1,4 @@
-# $Id: Makefile,v 1.32 1998-08-16 16:02:25 ecd Exp $
+# $Id: Makefile,v 1.33 1999-01-02 16:45:47 davem Exp $
 # Makefile for the linux Sparc-specific parts of the memory manager.
 #
 # Note! Dependencies are done automagically by 'make dep', which also
@@ -14,7 +14,7 @@ O_OBJS	 += nosrmmu.o
 else
 O_OBJS	 += srmmu.o iommu.o io-unit.o hypersparc.o viking.o tsunami.o
 endif
-ifdef SMP
+ifdef CONFIG_SMP
 O_OBJS   += nosun4c.o
 else
 O_OBJS   += sun4c.o

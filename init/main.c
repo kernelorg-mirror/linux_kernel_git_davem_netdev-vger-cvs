@@ -21,6 +21,7 @@
 #include <linux/init.h>
 #include <linux/smp_lock.h>
 #include <linux/blk.h>
+#include <linux/hdreg.h>
 
 #include <asm/io.h>
 #include <asm/bugs.h>
@@ -39,6 +40,10 @@
 
 #ifdef CONFIG_MTRR
 #  include <asm/mtrr.h>
+#endif
+
+#ifdef CONFIG_APM
+#include <linux/apm_bios.h>
 #endif
 
 /*
@@ -85,6 +90,7 @@ extern void ecard_init(void);
 extern void smp_setup(char *str, int *ints);
 #ifdef __i386__
 extern void ioapic_pirq_setup(char *str, int *ints);
+extern void ioapic_setup(char *str, int *ints);
 #endif
 extern void no_scroll(char *str, int *ints);
 extern void kbd_reset_setup(char *str, int *ints);
@@ -536,6 +542,7 @@ static struct kernel_param cooked_params[] __initdata = {
 	{ "nosmp", smp_setup },
 	{ "maxcpus=", smp_setup },
 #ifdef __i386__
+	{ "noapic", ioapic_setup },
 	{ "pirq=", ioapic_pirq_setup },
 #endif
 #endif
@@ -865,6 +872,9 @@ static struct kernel_param raw_params[] __initdata = {
 #ifdef CONFIG_PARIDE_PG
         { "pg.", pg_setup },
 #endif
+#ifdef CONFIG_APM
+	{ "apm=", apm_setup },
+#endif
 	{ 0, 0 }
 };
 
@@ -1167,6 +1177,7 @@ asmlinkage void __init start_kernel(void)
 	 */
 	smp_init();
 	kernel_thread(init, NULL, CLONE_FS | CLONE_FILES | CLONE_SIGHAND);
+	current->need_resched = 1;
  	cpu_idle(NULL);
 }
 

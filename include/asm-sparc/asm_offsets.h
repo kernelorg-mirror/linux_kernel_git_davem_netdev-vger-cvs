@@ -2,7 +2,9 @@
 #ifndef __ASM_OFFSETS_H__
 #define __ASM_OFFSETS_H__
 
-#ifndef __SMP__
+#include <linux/config.h>
+
+#ifndef CONFIG_SMP
 
 #define AOFF_task_state	0x00000000
 #define ASIZ_task_state	0x00000004
@@ -275,7 +277,7 @@
 #define AOFF_thread_new_signal	0x00000380
 #define ASIZ_thread_new_signal	0x00000004
 
-#else /* __SMP__ */
+#else /* CONFIG_SMP */
 
 #define AOFF_task_state	0x00000000
 #define ASIZ_task_state	0x00000004
@@ -548,6 +550,6 @@
 #define AOFF_thread_new_signal	0x00000380
 #define ASIZ_thread_new_signal	0x00000004
 
-#endif /* __SMP__ */
+#endif /* CONFIG_SMP */
 
 #endif /* __ASM_OFFSETS_H__ */
