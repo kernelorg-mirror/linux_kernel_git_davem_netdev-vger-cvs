@@ -1,4 +1,4 @@
-/* $Id: irq.c,v 1.56 1998-05-23 18:24:52 jj Exp $
+/* $Id: irq.c,v 1.57 1998-05-23 21:56:09 jj Exp $
  * irq.c: UltraSparc IRQ handling/init/registry.
  *
  * Copyright (C) 1997  David S. Miller  (davem@caip.rutgers.edu)
@@ -941,7 +941,7 @@ void init_timers(void (*cfunc)(int, void *, struct pt_regs *),
 		 unsigned long *clock)
 {
 	unsigned long flags;
-	unsigned long timer_tick_offset;
+	extern unsigned long timer_tick_offset;
 	int node, err;
 #ifdef __SMP__
 	extern void smp_tick_init(void);
