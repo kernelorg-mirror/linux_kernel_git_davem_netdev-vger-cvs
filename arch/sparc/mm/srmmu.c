@@ -1,4 +1,4 @@
-/* $Id: srmmu.c,v 1.72 1996-05-29 10:10:02 ecd Exp $
+/* $Id: srmmu.c,v 1.73 1996-06-07 03:08:26 ecd Exp $
  * srmmu.c:  SRMMU specific routines for memory management.
  *
  * Copyright (C) 1995 David S. Miller  (davem@caip.rutgers.edu)
@@ -2347,13 +2347,19 @@ void poke_viking(void)
 				     "r" (MXCC_EREG), "i" (ASI_M_MXCC),
 				     "r" (MXCC_CREG) : "g2", "g3");
 		mxcc_control |= (MXCC_CTL_ECE | MXCC_CTL_PRE | MXCC_CTL_MCE);
-		mxcc_control &= ~(MXCC_CTL_PARE | MXCC_CTL_RRC);
+		mxcc_control &= ~(MXCC_CTL_RRC);
+		__asm__ __volatile__("sta %0, [%1] %2\n\t" : :
+				     "r" (mxcc_control), "r" (MXCC_CREG),
+				     "i" (ASI_M_MXCC));
+		mreg |= VIKING_TCENABLE;
+#if 0	/* must align on 8 bytes to turn of parity. */
+		mxcc_control &= ~(MXCC_CTL_PARE);
 		mreg &= ~(VIKING_PCENABLE);
 		__asm__ __volatile__("sta %0, [%1] %2\n\t" : :
 				     "r" (mxcc_control), "r" (MXCC_CREG),
 				     "i" (ASI_M_MXCC));
 		srmmu_set_mmureg(mreg);
-		mreg |= VIKING_TCENABLE;
+#endif
 	} else {
 		unsigned long bpreg;
 
