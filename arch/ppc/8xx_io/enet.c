@@ -1,5 +1,5 @@
 /*
- * $Id: enet.c,v 1.8 1998-11-15 19:58:07 cort Exp $
+ * $Id: enet.c,v 1.9 1999-01-22 02:56:39 cort Exp $
  * Ethernet driver for Motorola MPC8xx.
  * Copyright (c) 1997 Dan Malek (dmalek@jlc.net)
  *
@@ -263,7 +263,7 @@ cpm_enet_start_xmit(struct sk_buff *skb, struct device *dev)
 	/* Push the data cache so the CPM does not get stale memory
 	 * data.
 	 */
-	/*flush_dcache_range(skb->data, skb->data + skb->len);*/
+	flush_dcache_range(skb->data, skb->data + skb->len);
 
 	/* Send it on its way.  Tell CPM its ready, interrupt when done,
 	 * its the last BD of the frame, and to put the CRC on the end.
@@ -312,12 +312,12 @@ cpm_enet_interrupt(void *dev_id)
 	dev->interrupt = 1;
 
 	/* Get the interrupt events that caused us to be here.
-	*/
+	 */
 	int_events = cep->sccp->scc_scce;
 	must_restart = 0;
 
 	/* Handle receive event in its own function.
-	*/
+	 */
 	if (int_events & SCCE_ENET_RXF)
 		cpm_enet_rx(dev_id);
 
@@ -332,7 +332,7 @@ cpm_enet_interrupt(void *dev_id)
 	if (int_events & SCCE_ENET_TXE) {
 
 		/* Transmission errors.
-		*/
+		 */
 		bdp = cep->dirty_tx;
 #ifndef final_version
 		printk("CPM ENET xmit error %x\n", bdp->cbd_sc);
@@ -359,68 +359,98 @@ cpm_enet_interrupt(void *dev_id)
 		    (BD_ENET_TX_LC | BD_ENET_TX_RL | BD_ENET_TX_UN))
 			must_restart = 1;
 	}
-
+	
 	/* Transmit OK, or non-fatal error.  Update the buffer descriptors.
-	*/
+	 */
 	if (int_events & (SCCE_ENET_TXE | SCCE_ENET_TXB)) {
-		cep->stats.tx_packets++;
+#if 1
 		bdp = cep->dirty_tx;
+		while ((bdp->cbd_sc&BD_ENET_TX_READY)==0) {
+			if (bdp==cep->cur_tx)
+				break;
+			
+			if (bdp->cbd_sc & BD_ENET_TX_HB)        /* No heartbeat */
+				cep->stats.tx_heartbeat_errors++;
+			if (bdp->cbd_sc & BD_ENET_TX_LC)        /* Late collision */
+				cep->stats.tx_window_errors++;
+			if (bdp->cbd_sc & BD_ENET_TX_RL)        /* Retrans limit */
+				cep->stats.tx_aborted_errors++;
+			if (bdp->cbd_sc & BD_ENET_TX_UN)        /* Underrun */
+				cep->stats.tx_fifo_errors++;
+			if (bdp->cbd_sc & BD_ENET_TX_CSL)       /* Carrier lost */
+				cep->stats.tx_carrier_errors++;
+			
+			
+			/* No heartbeat or Lost carrier are not really bad errors.
+			 * The others require a restart transmit command.
+			 */
+			if (bdp->cbd_sc &
+			    (BD_ENET_TX_LC | BD_ENET_TX_RL | BD_ENET_TX_UN)) {
+				must_restart = 1;
+				cep->stats.tx_errors++;
+			}
+			
+			cep->stats.tx_packets++;
+#else	
+			bdp = cep->dirty_tx;
 #ifndef final_version
-		if (bdp->cbd_sc & BD_ENET_TX_READY)
-			printk("HEY! Enet xmit interrupt and TX_READY.\n");
+			if (bdp->cbd_sc & BD_ENET_TX_READY)
+				printk("HEY! Enet xmit interrupt and TX_READY.\n");
 #endif
-		/* Deferred means some collisions occurred during transmit,
-		 * but we eventually sent the packet OK.
-		 */
-		if (bdp->cbd_sc & BD_ENET_TX_DEF)
-			cep->stats.collisions++;
+#endif		
+			/* Deferred means some collisions occurred during transmit,
+			 * but we eventually sent the packet OK.
+			 */
+			if (bdp->cbd_sc & BD_ENET_TX_DEF)
+				cep->stats.collisions++;
+			
+			/* Free the sk buffer associated with this last transmit.
+			 */
+			dev_kfree_skb(cep->tx_skbuff[cep->skb_dirty]/*, FREE_WRITE*/);
+			cep->skb_dirty = (cep->skb_dirty + 1) & TX_RING_MOD_MASK;
+			
+			/* Update pointer to next buffer descriptor to be transmitted.
+			 */
+			if (bdp->cbd_sc & BD_ENET_TX_WRAP)
+				bdp = cep->tx_bd_base;
+			else
+				bdp++;
 
-		/* Free the sk buffer associated with this last transmit.
-		*/
-		dev_kfree_skb(cep->tx_skbuff[cep->skb_dirty]/*, FREE_WRITE*/);
-		cep->skb_dirty = (cep->skb_dirty + 1) & TX_RING_MOD_MASK;
+			/* I don't know if we can be held off from processing these
+			 * interrupts for more than one frame time.  I really hope
+			 * not.  In such a case, we would now want to check the
+			 * currently available BD (cur_tx) and determine if any
+			 * buffers between the dirty_tx and cur_tx have also been
+			 * sent.  We would want to process anything in between that
+			 * does not have BD_ENET_TX_READY set.
+			 */
 
-		/* Update pointer to next buffer descriptor to be transmitted.
-		*/
-		if (bdp->cbd_sc & BD_ENET_TX_WRAP)
-			bdp = cep->tx_bd_base;
-		else
-			bdp++;
+			/* Since we have freed up a buffer, the ring is no longer
+			 * full.
+			 */
+			if (cep->tx_full && dev->tbusy) {
+				cep->tx_full = 0;
+				dev->tbusy = 0;
+				mark_bh(NET_BH);
+			}
 
-		/* I don't know if we can be held off from processing these
-		 * interrupts for more than one frame time.  I really hope
-		 * not.  In such a case, we would now want to check the
-		 * currently available BD (cur_tx) and determine if any
-		 * buffers between the dirty_tx and cur_tx have also been
-		 * sent.  We would want to process anything in between that
-		 * does not have BD_ENET_TX_READY set.
-		 */
-
-		/* Since we have freed up a buffer, the ring is no longer
-		 * full.
-		 */
-		if (cep->tx_full && dev->tbusy) {
-			cep->tx_full = 0;
-			dev->tbusy = 0;
-			mark_bh(NET_BH);
+			cep->dirty_tx = (cbd_t *)bdp;
 		}
 
-		cep->dirty_tx = (cbd_t *)bdp;
-	}
+		if (must_restart) {
+			volatile cpm8xx_t *cp;
 
-	if (must_restart) {
-		volatile cpm8xx_t *cp;
-
-		/* Some transmit errors cause the transmitter to shut
-		 * down.  We now issue a restart transmit.  Since the
-		 * errors close the BD and update the pointers, the restart
-		 * _should_ pick up without having to reset any of our
-		 * pointers either.
-		 */
-		cp = cpmp;
-		cp->cp_cpcr =
-		    mk_cr_cmd(CPM_CR_CH_SCC1, CPM_CR_RESTART_TX) | CPM_CR_FLG;
-		while (cp->cp_cpcr & CPM_CR_FLG);
+			/* Some transmit errors cause the transmitter to shut
+			 * down.  We now issue a restart transmit.  Since the
+			 * errors close the BD and update the pointers, the restart
+			 * _should_ pick up without having to reset any of our
+			 * pointers either.
+			 */
+			cp = cpmp;
+			cp->cp_cpcr =
+				mk_cr_cmd(CPM_CR_CH_SCC1, CPM_CR_RESTART_TX) | CPM_CR_FLG;
+			while (cp->cp_cpcr & CPM_CR_FLG);
+		}
 	}
 
 	/* Check for receive busy, i.e. packets coming but no place to
