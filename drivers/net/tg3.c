@@ -1,4 +1,4 @@
-/* $Id: tg3.c,v 1.7 2001-06-17 09:13:47 jgarzik Exp $
+/* $Id: tg3.c,v 1.8 2001-06-19 03:13:37 davem Exp $
  * tg3.c: Broadcom Tigon3 ethernet driver.
  *
  * Copyright (C) 2001 David S. Miller (davem@redhat.com)
@@ -110,11 +110,7 @@ static int tg3_alloc_rx_skb (struct tg3 *tp, struct tg3_rx_buffer_desc *desc,
 	map->mapping = mapping;
 	skb_reserve (skb, RX_OFFSET);
 
-#if BITS_PER_LONG == 64
-	desc->addr_hi = (mapping >> 32) & 0xffffffff;
-#else
 	desc->addr_hi = 0;
-#endif
 	desc->addr_lo = mapping & 0xffffffff;
 	desc->len = PKT_BUF_SZ;
 	return 0;
