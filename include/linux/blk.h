@@ -94,6 +94,9 @@ extern int ap_init(void);
 #ifdef CONFIG_DDV
 extern int ddv_init(void);
 #endif
+#ifdef CONFIG_AMIGA_Z2RAM
+extern int z2_init(void);
+#endif
 
 extern void set_device_ro(kdev_t dev,int flag);
 void add_blkdev_randomness(int major);

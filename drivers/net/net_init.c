@@ -21,13 +21,8 @@
 		
 	Changed 29/10/95, Alan Cox to pass sockaddr's around for mac addresses.
 	
-	14/06/96 - Paul Gortmaker:	Add generic eth_change_mtu() function.
+	14/06/96 - Paul Gortmaker:	Add generic eth_change_mtu() function. 
 	24/09/96 - Paul Norton: Add token-ring variants of the netdev functions. 
-
-	August 12, 1996 - Lawrence V. Stefani: Added fddi_change_mtu() and
-					  fddi_setup() functions.
-	Sept. 10, 1996  - Lawrence V. Stefani: Increased hard_header_len to
-					  include 3 pad bytes.
 */
 
 #include <linux/config.h>
@@ -40,9 +35,9 @@
 #include <linux/string.h>
 #include <linux/netdevice.h>
 #include <linux/etherdevice.h>
-#include <linux/fddidevice.h>
 #include <linux/trdevice.h>
 #include <linux/if_arp.h>
+#include <linux/fddidevice.h>
 #ifdef CONFIG_NET_ALIAS
 #include <linux/net_alias.h>
 #endif
@@ -241,7 +236,7 @@ void fddi_setup(struct device *dev)
 	dev->mtu				= FDDI_K_SNAP_DLEN;		/* Assume max payload of 802.2 SNAP frame */
 	dev->addr_len			= FDDI_K_ALEN;
 	dev->tx_queue_len		= 100;	/* Long queues on FDDI */
-
+	
 	memset(dev->broadcast, 0xFF, FDDI_K_ALEN);
 
 	/* New-style flags */

@@ -81,10 +81,6 @@
 #include "BusLogic.h"
 #endif
 
-#ifdef CONFIG_SCSI_IBMMCA
-#include "ibmmca.h"
-#endif
-
 #ifdef CONFIG_SCSI_EATA_DMA
 #include "eata_dma.h"
 #endif
@@ -149,6 +145,10 @@
 #include "wd7000.h"
 #endif
 
+#ifdef CONFIG_SCSI_IBMMCA
+#include "ibmmca.h"
+#endif
+
 #ifdef CONFIG_SCSI_EATA
 #include "eata.h"
 #endif
@@ -183,7 +183,7 @@
 
 
 /*
-static const char RCSid[] = "$Header: /vger/u4/cvs/linux/drivers/scsi/hosts.c,v 1.19 1996/11/22 23:37:45 davem Exp $";
+static const char RCSid[] = "$Header: /vger/u4/cvs/linux/drivers/scsi/hosts.c,v 1.20 1996/12/12 19:18:32 davem Exp $";
 */
 
 /*
@@ -294,9 +294,6 @@ static Scsi_Host_Template builtin_scsi_hosts[] =
 #ifdef CONFIG_SCSI_NCR53C8XX
     NCR53C8XX,
 #endif
-#ifdef CONFIG_SCSI_IBMMCA
-    IBMMCA,
-#endif
 #ifdef CONFIG_SCSI_EATA_DMA
     EATA_DMA,
 #endif
@@ -305,6 +302,9 @@ static Scsi_Host_Template builtin_scsi_hosts[] =
 #endif
 #ifdef CONFIG_SCSI_7000FASST
     WD7000,
+#endif
+#ifdef CONFIG_SCSI_IBMMCA
+    IBMMCA,
 #endif
 #ifdef CONFIG_SCSI_EATA
     EATA,

@@ -1,11 +1,10 @@
-/* $Id: cgsix.c,v 1.19 1996-12-19 08:07:35 davem Exp $
+/* $Id: cgsix.c,v 1.20 1996-12-23 05:54:15 davem Exp $
  * cgsix.c: cgsix frame buffer driver
  *
  * Copyright (C) 1996 Miguel de Icaza (miguel@nuclecu.unam.mx)
  * Copyright (C) 1996 Jakub Jelinek (jj@sunsite.mff.cuni.cz)
  * Copyright (C) 1996 Eddie C. Dost (ecd@skynet.be)
  */
-#include <linux/config.h>
 #include <linux/kd.h>
 #include <linux/tty.h>
 #include <linux/malloc.h>

@@ -203,7 +203,7 @@ int copy_thread(int nr, unsigned long clone_flags, unsigned long usp,
 		segs[i].kp = 1;
 		segs[i].vsid = i;
 	}
-
+	
 	/* Copy registers */
 	childregs = ((struct pt_regs *) (p->kernel_stack_page + PAGE_SIZE)) - 2;
 

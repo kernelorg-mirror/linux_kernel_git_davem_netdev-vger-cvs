@@ -245,43 +245,43 @@ extern int proc_register_dynamic(struct proc_dir_entry *,
 				 struct proc_dir_entry *);
 extern int proc_unregister(struct proc_dir_entry *, int);
 
-static inline int proc_net_register(struct proc_dir_entry * arg)
+static inline int proc_net_register(struct proc_dir_entry * x)
 {
-	return proc_register(&proc_net, arg);
+	return proc_register(&proc_net, x);
 }
 
-static inline int proc_net_unregister(int arg)
+static inline int proc_net_unregister(int x)
 {
-	return proc_unregister(&proc_net, arg);
+	return proc_unregister(&proc_net, x);
 }
 
 static inline int proc_scsi_register(struct proc_dir_entry *driver, 
-				     struct proc_dir_entry *arg)
+				     struct proc_dir_entry *x)
 {
-    arg->ops = &proc_scsi_inode_operations;
-    if(arg->low_ino < PROC_SCSI_FILE){
-	return(proc_register(&proc_scsi, arg));
+    x->ops = &proc_scsi_inode_operations;
+    if(x->low_ino < PROC_SCSI_FILE){
+	return(proc_register(&proc_scsi, x));
     }else{
-	return(proc_register(driver, arg));
+	return(proc_register(driver, x));
     }
 }
 
-static inline int proc_scsi_unregister(struct proc_dir_entry *driver, int arg)
+static inline int proc_scsi_unregister(struct proc_dir_entry *driver, int x)
 {
     extern void scsi_init_free(char *ptr, unsigned int size);
 
-    if(arg <= PROC_SCSI_FILE)
-	return(proc_unregister(&proc_scsi, arg));
+    if(x <= PROC_SCSI_FILE)
+	return(proc_unregister(&proc_scsi, x));
     else {
 	struct proc_dir_entry **p = &driver->subdir, *dp;
 	int ret;
 
 	while ((dp = *p) != NULL) {
-		if (dp->low_ino == arg) 
+		if (dp->low_ino == x) 
 		    break;
 		p = &dp->next;
 	}
-	ret = proc_unregister(driver, arg);
+	ret = proc_unregister(driver, x);
 	scsi_init_free((char *) dp, sizeof(struct proc_dir_entry) + 4);
 	return(ret);
     }

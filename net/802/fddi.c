@@ -35,7 +35,6 @@
 #include <linux/fddidevice.h>
 #include <linux/skbuff.h>
 #include <linux/errno.h>
-#include <linux/config.h>
 #include <net/arp.h>
 #include <net/sock.h>
 

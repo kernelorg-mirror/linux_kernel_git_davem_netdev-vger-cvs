@@ -427,6 +427,12 @@ static struct proc_dir_entry proc_root_pci = {
 	S_IFREG | S_IRUGO, 1, 0, 0,
 };
 #endif
+#ifdef CONFIG_ZORRO
+static struct proc_dir_entry proc_root_zorro = {
+	PROC_ZORRO, 5, "zorro",
+	S_IFREG | S_IRUGO, 1, 0, 0,
+};
+#endif
 static struct proc_dir_entry proc_root_cpuinfo = {
 	PROC_CPUINFO, 7, "cpuinfo",
 	S_IFREG | S_IRUGO, 1, 0, 0,
@@ -524,6 +530,9 @@ void proc_root_init(void)
 	proc_register(&proc_root, &proc_root_version);
 #ifdef CONFIG_PCI
 	proc_register(&proc_root, &proc_root_pci);
+#endif
+#ifdef CONFIG_ZORRO
+	proc_register(&proc_root, &proc_root_zorro);
 #endif
 	proc_register(&proc_root, &proc_root_cpuinfo);
 	proc_register(&proc_root, &proc_root_self);

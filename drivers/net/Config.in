@@ -155,8 +155,4 @@ fi
 if [ "$CONFIG_EXPERIMENTAL" = "y" ]; then
   tristate 'Traffic Shaper (EXPERIMENTAL)' CONFIG_SHAPER
 fi
-#bool 'FDDI driver support' CONFIG_FDDI
-#if [ "$CONFIG_FDDI" = "y" ]; then
-#  bool 'Digital DEFEA and DEFPA adapter support' CONFIG_DEFXX
-#fi
 
