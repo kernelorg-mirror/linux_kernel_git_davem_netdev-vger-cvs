@@ -629,4 +629,30 @@ extern inline void hme_write32(struct happy_meal *hp,
 		*reg = val;
 }
 
+#ifdef CONFIG_PCI
+extern inline void pcihme_write_rxd(struct happy_meal_rxd *rp,
+				    unsigned int flags,
+				    unsigned int addr)
+{
+	__asm__ __volatile__("
+	stwa	%3, [%0] %2
+	stwa	%4, [%1] %2
+"	: /* no outputs */
+	: "r" (&rp->rx_addr), "r" (&rp->rx_flags),
+	  "i" (ASI_PL), "r" (addr), "r" (flags));
+}
+
+extern inline void pcihme_write_txd(struct happy_meal_txd *tp,
+				    unsigned int flags,
+				    unsigned int addr)
+{
+	__asm__ __volatile__("
+	stwa	%3, [%0] %2
+	stwa	%4, [%1] %2
+"	: /* no outputs */
+	: "r" (&tp->tx_addr), "r" (&tp->tx_flags),
+	  "i" (ASI_PL), "r" (addr), "r" (flags));
+}
+#endif
+
 #endif /* !(_SUNHME_H) */

@@ -1,4 +1,4 @@
-/* $Id: psycho.c,v 1.17 1997-08-25 07:06:32 davem Exp $
+/* $Id: psycho.c,v 1.18 1997-08-26 04:42:53 davem Exp $
  * psycho.c: Ultra/AX U2P PCI controller support.
  *
  * Copyright (C) 1997 David S. Miller (davem@caipfs.rutgers.edu)
@@ -172,6 +172,10 @@ unsigned long pcibios_init(unsigned long memory_start, unsigned long memory_end)
 		memory_start = psycho_iommu_init(psycho, memory_start);
 
 		is_pbm_a = ((pr_regs[0].phys_addr & 0x6000) == 0x2000);
+
+		/* Enable arbitration for all PCI slots. */
+		psycho->psycho_regs->pci_a_control |= 0x3f;
+		psycho->psycho_regs->pci_b_control |= 0x3f;
 
 	other_pbm:
 		if(is_pbm_a)
