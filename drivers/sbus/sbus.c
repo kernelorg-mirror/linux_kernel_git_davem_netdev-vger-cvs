@@ -1,4 +1,4 @@
-/* $Id: sbus.c,v 1.67 1998-07-21 10:36:43 jj Exp $
+/* $Id: sbus.c,v 1.68 1998-07-28 13:59:56 jj Exp $
  * sbus.c:  SBus support routines.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -194,7 +194,6 @@ no_regs:
  * devices.
  */
 
-extern void sun_console_init(void);
 extern void iommu_init(int iommu_node, struct linux_sbus *sbus);
 extern void iounit_init(int sbi_node, int iounit_node, struct linux_sbus *sbus);
 void sun4_init(void);
@@ -259,11 +258,7 @@ __initfunc(void sbus_init(void))
 		if(nd == 0) {
 #ifdef CONFIG_PCI
 			/* printk("SBUS: No SBUS's found.\n"); */
-#if !defined(CONFIG_FB) && !defined(CONFIG_PROM_CONSOLE)
-			return sun_console_init();
-#else
 			return;
-#endif
 #else
 			prom_printf("YEEE, UltraSparc sbus not found\n");
 			prom_halt();
@@ -408,10 +403,6 @@ __initfunc(void sbus_init(void))
 		sun4d_init_sbi_irq();
 	}
 	
-#if !defined(CONFIG_FB) && !defined(CONFIG_PROM_CONSOLE)
-	sun_console_init(); /* whee... */
-#endif
-
 #ifdef CONFIG_SUN_OPENPROMIO
 	openprom_init();
 #endif
