@@ -1,4 +1,4 @@
-/* $Id: elf.h,v 1.18 1998-09-09 05:36:03 davem Exp $ */
+/* $Id: elf.h,v 1.19 1998-09-09 05:45:49 davem Exp $ */
 #ifndef __ASMSPARC_ELF_H
 #define __ASMSPARC_ELF_H
 
@@ -28,7 +28,6 @@ typedef elf_greg_t elf_gregset_t[ELF_NGREG];
 do {	unsigned long *dest = &(__elf_regs[0]);		\
 	struct pt_regs *src = (__pt_regs);		\
 	unsigned long *sp;				\
-	int i;						\
 	memcpy(&dest[0], &src->u_regs[0],		\
 	       sizeof(unsigned long) * 16);		\
 	/* Don't try this at home kids... */		\
