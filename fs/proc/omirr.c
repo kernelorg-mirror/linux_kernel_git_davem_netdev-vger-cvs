@@ -20,10 +20,10 @@ static int clip_pos, max_pos;
 static struct wait_queue * read_wait = NULL;
 static struct wait_queue * write_wait = NULL;
 
-static /*inline*/
-int reserve_write_space(int len)
+static /*inline*/ int reserve_write_space(int len)
 {
 	int rest = max_pos - write_pos;
+
 	if(rest < len) {
 		clip_pos = write_pos;
 		write_pos = 0;
@@ -37,17 +37,16 @@ int reserve_write_space(int len)
 	return 1;
 }
 
-static /*inline*/
-void write_space(int len)
+static /*inline*/ void write_space(int len)
 {
 	write_pos += len;
 	wake_up_interruptible(&read_wait);
 }
 
-static /*inline*/
-int reserve_read_space(int len)
+static /*inline*/ int reserve_read_space(int len)
 {
 	int rest = clip_pos - read_pos;
+
 	if(!rest) {
 		read_pos = 0;
 		rest = clip_pos;
@@ -64,8 +63,7 @@ int reserve_read_space(int len)
 	return len;
 }
 
-static /*inline*/
-void read_space(int len)
+static /*inline*/ void read_space(int len)
 {
 	read_pos += len;
 	if(read_pos >= clip_pos) {
@@ -75,11 +73,10 @@ void read_space(int len)
 	wake_up_interruptible(&write_wait);
 }
 
-
-static /*inline*/
-void init_buffer(char * initxt)
+static /*inline*/ void init_buffer(char * initxt)
 {
 	int len = initxt ? strlen(initxt) : 0;
+
 	if(!buffer) {
 		buffer = (char*)__get_free_page(GFP_USER);
 		max_pos = clip_pos = PAGE_SIZE;
@@ -140,6 +137,7 @@ done:
 int compute_name(struct dentry * entry, char * buf)
 {
 	int len;
+
 	if(IS_ROOT(entry)) {
 		*buf = '/';
 		return 1;
@@ -232,8 +230,10 @@ int omirr_print(struct dentry * ent1, struct dentry * ent2,
 {
 	va_list args1, args2;
 	int res;
+
 	/* I don't know whether I could make a simple copy of the va_list,
-	 * so for the safe way... */
+	 * so for the safe way...
+	 */
 	va_start(args1, fmt);
 	va_start(args2, fmt);
 	res = _omirr_print(ent1, ent2, suffix, fmt, args1, args2);
@@ -246,6 +246,7 @@ int omirr_printall(struct inode * inode, const char * fmt, ...)
 {
 	int res = 0;
 	struct dentry * tmp = inode->i_dentry;
+
 	if(tmp) do {
 		va_list args1, args2;
 		va_start(args1, fmt);

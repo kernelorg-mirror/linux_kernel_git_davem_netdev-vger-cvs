@@ -13,7 +13,8 @@
 #include <asm/system.h>
 
 /* Taken over from the old code... */
-/* POSIX UID/GID verification for setting inode attributes */
+
+/* POSIX UID/GID verification for setting inode attributes. */
 int inode_change_ok(struct inode *inode, struct iattr *attr)
 {
 	/* If force is set do it anyway. */

@@ -1,5 +1,5 @@
 /*
- * $Id: nametrans.c,v 1.1 1997-06-04 08:26:12 davem Exp $
+ * $Id: nametrans.c,v 1.2 1997-06-04 23:45:44 davem Exp $
  *
  * linux/fs/nametrans.c - context-dependend filename suffixes.
  * Copyright (C) 1997, Thomas Schoebel-Theuer,
@@ -45,17 +45,19 @@ static char * transl_names[] = {
   0, 0
 };
 
-/* convert and do syntax checking */
+/* Convert and do syntax checking. */
 static void convert(char * txt, struct translations * res)
 {
 	char * tmp = txt;
 	char * space = (char*)res + sizeof(struct translations);
+
 	res->count = 0;
 	while(*tmp) {
 		struct qstr * name = &res->name[res->count];
 		struct qstr * c_name = &res->c_name[res->count];
 		int len;
 		char * p = tmp;
+
 		if(*p++ != '#')
 			goto next;
 		while(*p && *p != '=' && *p != ':')
@@ -95,10 +97,10 @@ static void convert(char * txt, struct translations * res)
 	}
 }
 
-static inline
-void trans_to_string(struct translations * trans, char * buf, int maxlen)
+static inline void trans_to_string(struct translations * trans, char * buf, int maxlen)
 {
 	int i;
+
 	for(i = 0; i < trans->count; i++) {
 		int len = trans->name[i].len;
 		if(len < maxlen) {
@@ -113,8 +115,7 @@ void trans_to_string(struct translations * trans, char * buf, int maxlen)
 	*buf = '\0';
 }
 
-static inline
-void default_nametrans(char * buf)
+static inline void default_nametrans(char * buf)
 {
 	char * res = buf;
 	char ** entry;
@@ -140,7 +141,8 @@ void nametrans_setup(char * line)
 		default_trans = (!line[0]);
 		if(!global_trans) {
 			/* This can happen at boot time, and there is no chance
-			 * to allocate memory at this early stage */
+			 * to allocate memory at this early stage.
+			 */
 			strncpy(nametrans_txt, line, MAX_DEFAULT_TRANSLEN);
 		} else {
 			if(default_trans) {
@@ -148,13 +150,14 @@ void nametrans_setup(char * line)
 				line = nametrans_txt;
 			}
 			convert(line, global_trans);
-			/* show what really was recognized after parsing... */
+
+			/* Show what really was recognized after parsing... */
 			trans_to_string(global_trans, nametrans_txt, MAX_DEFAULT_TRANSLEN);
 		}
 	}
 }
 
-/* if the _first_ environment variable is "NAMETRANS", return
+/* If the _first_ environment variable is "NAMETRANS", return
  * a pointer to the list of appendices.
  * You can set the first environment variable using
  * 'env - NAMETRANS=... "`env`" command ...'
@@ -180,7 +183,7 @@ char* env_transl(void)
 	return 0;
 }
 
-/* if name has the correct suffix "#keyword=correct_context#",
+/* If name has the correct suffix "#keyword=correct_context#",
  * return position of the suffix, else 0.
  */
 char *testname(int restricted, char* name)
@@ -248,6 +251,7 @@ static inline void check_dirty(void)
 struct translations * get_translations(char * env)
 {
 	struct translations * res;
+
 	if(env) {
 		char * env_txt = (char*)__get_free_page(GFP_KERNEL);
 
@@ -296,6 +300,7 @@ void init_nametrans(void)
 		return;
 	}
 	nametrans_setup(nametrans_txt);
+
 	/* Notify user for the default/supplied translations.
 	 * Extremely useful for finding translation problems.
 	 */

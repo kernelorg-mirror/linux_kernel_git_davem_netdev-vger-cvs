@@ -299,10 +299,8 @@ retry:
 	     (sb->u.ext2_sb.s_resgid == 0 ||
 	      !in_group_p (sb->u.ext2_sb.s_resgid)))) {
 		unlock_super (sb);
-#ifdef CONFIG_NEW_DCACHE
 		if(sb->s_ibasket && free_ibasket(sb))
 			goto retry;
-#endif
 		return 0;
 	}
 
@@ -394,10 +392,8 @@ repeat:
 	}
 	if (k >= sb->u.ext2_sb.s_groups_count) {
 		unlock_super (sb);
-#ifdef CONFIG_NEW_DCACHE
 		if(sb->s_ibasket && free_ibasket(sb))
 			goto retry;
-#endif
 		return 0;
 	}
 	bitmap_nr = load_block_bitmap (sb, i);

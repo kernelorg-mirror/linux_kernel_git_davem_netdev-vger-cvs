@@ -14,9 +14,7 @@
 #ifdef CONFIG_TRANS_NAMES
 #include <linux/nametrans.h>
 #endif
-#ifdef CONFIG_NEW_DCACHE
 #include <linux/dalloc.h>
-#endif
 #include <linux/smp.h>
 #include <linux/smp_lock.h>
 
@@ -246,7 +244,6 @@ asmlinkage int sys_getdents(unsigned int fd, void * dirent, unsigned int count)
 				goto out;
 		} while(!buf.error && buf.count != oldcount);
 	}
-#ifdef CONFIG_NEW_DCACHE /* retrieve dcache basket */
 	if(!buf.error) {
 		int nr = 0;
 		struct dentry * list = file->f_inode ?
@@ -283,7 +280,6 @@ asmlinkage int sys_getdents(unsigned int fd, void * dirent, unsigned int count)
 			} while(ptr != list);
 		}
 	}
-#endif
 	if (!buf.previous) {
 		error = buf.error;
 	} else {

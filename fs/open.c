@@ -90,9 +90,7 @@ int do_truncate(struct inode *inode, unsigned long length)
 		vmtruncate(inode, length);
 		if (inode->i_op && inode->i_op->truncate)
 			inode->i_op->truncate(inode);
-#ifdef CONFIG_NEW_INODE
 		inode->i_status |= ST_MODIFIED;
-#endif
 	}
 	up(&inode->i_sem);
 	return error;

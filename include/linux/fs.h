@@ -339,10 +339,8 @@ struct inode {
 	struct page *i_pages;
 	struct dquot *i_dquot[MAXQUOTAS];
 
-	/* These are all for CONFIG_NEW_INODE. */
 	struct inode *i_lru_next, *i_lru_prev;
 
-	/* These following two lines are for CONFIG_NEW_DCACHE. */
 	struct inode *i_basket_next, *i_basket_prev;
 	struct dentry * i_dentry;
 
@@ -350,7 +348,6 @@ struct inode {
 	short i_dent_count;
 	unsigned short i_status;
 	unsigned short i_reuse_count;
-	/* End of CONFIG_NEW_INODE specific things. */
 
 	struct inode *i_mount;
 	unsigned int i_flags;
@@ -359,7 +356,6 @@ struct inode {
 	unsigned char i_pipe;
 	unsigned char i_sock;
 
-	/* These two are for CONFIG_NEW_INODE. */
 	unsigned char i_level;
 	unsigned short i_fill/*dummy*/;
 
@@ -513,7 +509,6 @@ struct super_block {
 	struct inode * s_mounted;
 	struct wait_queue * s_wait;
 
-	/* These are for CONFIG_NEW_DCACHE. */
 	struct inode * s_ibasket;
 	short int s_ibasket_count;
 	short int s_ibasket_max;
@@ -706,7 +701,6 @@ extern int open_namei(const char * pathname, int flag, int mode,
 extern int do_mknod(const char * filename, int mode, dev_t dev);
 extern int do_pipe(int *);
 
-#ifdef CONFIG_NEW_INODE
 #include <asm/semaphore.h>
 
 /* Intended for short locks of the global data structures in inode.c.
@@ -743,7 +737,8 @@ extern blocking void __iput(struct inode * inode);
  * Please do not directly manipulate i_count any more.
  * Use iget, iinc and iput.
  * You may test i_count for zero if you are aware that it
- * might change under you. */
+ * might change under you.
+ */
 extern inline void iinc(struct inode * inode)
 {
 	atomic_inc(&inode->i_count);
@@ -763,13 +758,14 @@ extern inline void iinc_zero(struct inode * inode)
 		atomic_inc(&inode->i_count);
 }
 
-extern void _inode_wake_up(struct inode * inode);
 extern blocking void _iput(struct inode * inode);
 extern inline blocking void iput(struct inode * inode)
 {
 	if(inode) {
+		extern void wake_up_interruptible(struct wait_queue **q);
+
 		if(inode->i_pipe)
-			_inode_wake_up(inode);
+			wake_up_interruptible(&inode->u.pipe_i.wait);
 
 		/* It does not matter if somebody re-increments it in between,
 		 * only the _last_ user needs to call _iput().
@@ -811,12 +807,7 @@ extern inline blocking int free_ibasket(struct super_block * sb)
 	vfs_unlock();
 	return res;
 }
-#else /* CONFIG_NEW_INODE */
-extern void iput(struct inode * inode);
-extern struct inode * __iget(struct super_block * sb,int nr,int crsmnt);
-extern struct inode * get_empty_inode(void);
-extern void clear_inode(struct inode *);
-#endif
+
 extern void insert_inode_hash(struct inode *);
 extern blocking struct inode * get_pipe_inode(void);
 extern int get_unused_fd(void);
@@ -884,19 +875,11 @@ extern int dcache_lookup(struct inode *, const char *, int, unsigned long *);
 extern int inode_change_ok(struct inode *, struct iattr *);
 extern void inode_setattr(struct inode *, struct iattr *);
 
-#ifdef CONFIG_NEW_INODE
 extern inline blocking 
 struct inode * iget(struct super_block * sb, unsigned long nr)
 {
 	return __iget(sb, nr, 1);
 }
-#else
-
-extern inline struct inode * iget(struct super_block * sb,int nr)
-{
-	return __iget(sb, nr, 1);
-}
-#endif
 
 /* kludge to get SCSI modules working */
 #include <linux/minix_fs.h>

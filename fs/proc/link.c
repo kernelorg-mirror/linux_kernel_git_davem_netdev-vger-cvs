@@ -138,7 +138,6 @@ static int proc_follow_link(struct inode * dir, struct inode * inode,
 	return 0;
 }
 
-#ifdef CONFIG_NEW_DCACHE
 static int proc_readlink(struct inode * inode, char * buffer, int buflen)
 {
 	int error = proc_follow_link(NULL, inode, 0, 0, &inode);
@@ -146,6 +145,7 @@ static int proc_readlink(struct inode * inode, char * buffer, int buflen)
 		return error;
 	if (!inode)
 		return -EIO;
+
 	/* This will return *one* of the alias names (which is not quite
 	 * correct). I have to rethink the problem, so this is only a
 	 * quick hack...
@@ -165,30 +165,3 @@ static int proc_readlink(struct inode * inode, char * buffer, int buflen)
 	iput(inode);
 	return error;
 }
-
-#else
-
-static int proc_readlink(struct inode * inode, char * buffer, int buflen)
-{
-	int i;
-	unsigned int dev,ino;
-	char buf[64];
-
-	i = proc_follow_link(NULL, inode, 0, 0, &inode);
-	if (i)
-		return i;
-	if (!inode)
-		return -EIO;
-	dev = kdev_t_to_nr(inode->i_dev);
-	ino = inode->i_ino;
-	iput(inode);
-	i = sprintf(buf,"[%04x]:%u", dev, ino);
-	if (buflen > i)
-		buflen = i;
-	i = 0;
-	while (i < buflen)
-		put_user(buf[i++],buffer++);
-	return i;
-}
-
-#endif

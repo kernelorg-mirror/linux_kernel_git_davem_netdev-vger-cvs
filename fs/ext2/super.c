@@ -319,11 +319,10 @@ static void ext2_setup_super (struct super_block * sb,
 			ext2_check_inodes_bitmap (sb);
 		}
 	}
-#ifdef CONFIG_NEW_DCACHE
 	/* [T. Schoebel-Theuer] This limit should be maintained on disk.
-	 * This is just provisionary */
+	 * This is just provisionary.
+	 */
 	sb->s_ibasket_max = 100;
-#endif
 }
 
 static int ext2_check_descriptors (struct super_block * sb)

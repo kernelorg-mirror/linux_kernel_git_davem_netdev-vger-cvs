@@ -33,9 +33,7 @@
 #include <linux/smp.h>
 #include <linux/smp_lock.h>
 #include <linux/fd.h>
-#ifdef CONFIG_NEW_INODE
 #include <linux/dalloc.h>
-#endif
 #include <linux/init.h>
 
 #include <asm/system.h>
@@ -604,12 +602,10 @@ static int do_umount(kdev_t dev,int unmount_root)
 	if (!sb->s_covered->i_mount)
 		printk("VFS: umount(%s): mounted inode has i_mount=NULL\n",
 		       kdevname(dev));
-#ifdef CONFIG_NEW_DCACHE
 	while(sb->s_ibasket)
 		free_ibasket(sb);
 	if(sb->s_mounted->i_dentry)
 		d_del(sb->s_mounted->i_dentry, D_NO_CLEAR_INODE);
-#endif
 	/*
 	 * Before checking if the filesystem is still busy make sure the kernel
 	 * doesn't hold any quotafiles open on that device. If the umount fails
@@ -765,7 +761,6 @@ int do_mount(kdev_t dev, const char * dev_name, const char * dir_name, const cha
 		vfsmnt->mnt_sb = sb;
 		vfsmnt->mnt_flags = flags;
 	}
-#ifdef CONFIG_NEW_DCACHE
 	{
 		struct dentry * old = dir_i->i_dentry;
 		struct dentry * new;
@@ -782,7 +777,6 @@ int do_mount(kdev_t dev, const char * dev_name, const char * dir_name, const cha
 		}
 		vfs_unlock();
 	}
-#endif
 	sb->s_covered = dir_i;
 	dir_i->i_mount = sb->s_mounted;
 	return 0;		/* we don't iput(dir_i) - see umount */
@@ -1015,9 +1009,7 @@ __initfunc(static void do_mount_root(void))
 				sb->s_type = fs_type;
 				current->fs->pwd = inode;
 				current->fs->root = inode;
-#ifdef CONFIG_NEW_DCACHE
 				(void)d_alloc_root(inode);
-#endif
 				ROOT_DEV = sb->s_dev;
 				printk (KERN_NOTICE "VFS: Mounted root (nfs filesystem).\n");
 				vfsmnt = add_vfsmnt(ROOT_DEV, "/dev/root", "/");
@@ -1082,9 +1074,7 @@ __initfunc(static void do_mount_root(void))
 			sb->s_flags = root_mountflags;
 			current->fs->pwd = inode;
 			current->fs->root = inode;
-#ifdef CONFIG_NEW_DCACHE
 			(void)d_alloc_root(inode);
-#endif
 			printk ("VFS: Mounted root (%s filesystem)%s.\n",
 				fs_type->name,
 				(sb->s_flags & MS_RDONLY) ? " readonly" : "");

@@ -660,13 +660,13 @@ int proc_lookup(struct inode * dir,const char * name, int len,
 	/* Either remove this as soon as possible due to security problems,
 	 * or uncomment the root-only usage.
 	 */
-#ifndef CONFIG_NEW_DCACHE
+
 	/* Allow generic inode lookups everywhere.
 	 * No other name in /proc must begin with a '['.
 	 */
 	if(/*!current->uid &&*/ name[0] == '[')
 		return proc_arbitrary_lookup(dir,name,len,result);
-#endif
+
 	/* Special case "." and "..": they aren't on the directory list */
 	*result = dir;
 	if (!len)

@@ -32,7 +32,7 @@
 #include <asm/semaphore.h>
 #include <asm/namei.h>		/* XXX Thomas, we must get this working again. -DaveM */
 
-/* this can be removed after the beta phase */
+/* This can be removed after the beta phase. */
 #define CACHE_SUPERVISE	/* debug the correctness of dcache entries */
 #undef DEBUG		/* some other debugging */
 
@@ -66,12 +66,11 @@
 
 /* [24-Feb-97 T. Schoebel-Theuer] Side effects caused by new implementation:
  * New symlink semantics: when open() is called with flags O_CREAT | O_EXCL
- * and the name already exists in form of a symlink, try to create
- * the new name indicated by the symlink. The old code always
- * complained that the name already exists, due to not following the
- * symlink even if its target is non-existant.
- * The new semantics affects also mknod() and link() when the name
- * is a symlink pointing to a non-existant name.
+ * and the name already exists in form of a symlink, try to create the new
+ * name indicated by the symlink. The old code always complained that the
+ * name already exists, due to not following the symlink even if its target
+ * is non-existant.  The new semantics affects also mknod() and link() when
+ * the name is a symlink pointing to a non-existant name.
  *
  * I don't know which semantics is the right one, since I have no access
  * to standards. But I found by trial that HP-UX 9.0 has the full "new"
@@ -91,8 +90,7 @@ struct semaphore quicklock = MUTEX;
  * should be added or after a number of cycles some pages should
  * be released again ...
  */
-static inline
-char * get_page(void)
+static inline char * get_page(void)
 {
 	char * res;
 	down(&quicklock);
@@ -115,8 +113,7 @@ char * get_page(void)
 	return res;
 }
 
-inline
-void putname(char * name)
+inline void putname(char * name)
 {
 	if(name) {
 		down(&quicklock);
@@ -225,8 +222,7 @@ void put_write_access(struct inode * inode)
 	inode->i_writecount--;
 }
 
-static /*inline */
-int concat(struct qstr * name, struct qstr * appendix, char * buf)
+static /*inline */ int concat(struct qstr * name, struct qstr * appendix, char * buf)
 {
 	int totallen = name->len;
 	if(name->len > MAX_TRANS_FILELEN ||
@@ -240,7 +236,7 @@ int concat(struct qstr * name, struct qstr * appendix, char * buf)
 	return totallen;
 }
 
-/* internal lookup() using the new generic dcache.
+/* Internal lookup() using the new generic dcache.
  * buf must only be supplied if appendix!=NULL.
  */
 static int cached_lookup(struct inode * dir, struct qstr * name,
@@ -250,7 +246,6 @@ static int cached_lookup(struct inode * dir, struct qstr * name,
 {
 	struct qstr tmp = { name->name, name->len };
 	int error;
-#ifdef CONFIG_NEW_DCACHE
 	struct dentry * cached;
 #ifdef CACHE_SUPERVISE
 	struct inode * old = NULL;
@@ -285,7 +280,7 @@ static int cached_lookup(struct inode * dir, struct qstr * name,
 #endif
 	} else
 		vfs_unlock();
-#endif
+
 	if(appendix) {
 		tmp.len = error = concat(name, appendix, buf);
 		tmp.name = buf;
@@ -294,7 +289,6 @@ static int cached_lookup(struct inode * dir, struct qstr * name,
 	}
 	atomic_inc(&dir->i_count);
 	error = dir->i_op->lookup(dir, tmp.name, tmp.len, result);
-#ifdef CONFIG_NEW_DCACHE
 	if(dir->i_dentry && tmp.len &&
 	   (!error || (error == -ENOENT && (!dir->i_sb || !dir->i_sb->s_type ||
 	    !(dir->i_sb->s_type->fs_flags & FS_NO_DCACHE))))) {
@@ -323,7 +317,6 @@ static int cached_lookup(struct inode * dir, struct qstr * name,
 		if(old)
 			iput(old);
 	}
-#endif
 #endif
 done:
 	if(res_name) {
@@ -388,10 +381,10 @@ static int check_suffixes(struct inode * dir, struct qstr * name,
 
 #endif
 
-/* Any operations involving reserved names at the VFS level should go here */
-static /*inline*/
-int reserved_lookup(struct inode * dir, struct qstr * name, int create_mode,
-		    char * buf, struct inode ** result)
+/* Any operations involving reserved names at the VFS level should go here. */
+static /*inline*/ int reserved_lookup(struct inode * dir, struct qstr * name,
+				      int create_mode, char * buf,
+				      struct inode ** result)
 {
 	int error = -ENOENT;
 	if(name->name[0] == '.') {
@@ -403,14 +396,12 @@ int reserved_lookup(struct inode * dir, struct qstr * name, int create_mode,
 				*result = dir;
 				error = 0;
 			}
-#ifdef CONFIG_NEW_DCACHE
 			else if(dir->i_dentry) {
 				*result = dir->i_dentry->d_parent->u.d_inode;
 				if(!*result)
 					panic("dcache parent directory is lost");
 				error = 0;
 			}
-#endif
 		}
 		if(!error)
 			atomic_inc(&(*result)->i_count);
@@ -418,11 +409,10 @@ int reserved_lookup(struct inode * dir, struct qstr * name, int create_mode,
 	return error;
 }
 
-/* In difference to the former version, lookup() no longer eats the dir */
-static /*inline*/
-int lookup(struct inode * dir, struct qstr * name, int create_mode,
-	   char * buf, struct qstr * res_name, struct dentry ** res_entry,
-	   struct inode ** result)
+/* In difference to the former version, lookup() no longer eats the dir. */
+static /*inline*/ int lookup(struct inode * dir, struct qstr * name, int create_mode,
+			     char * buf, struct qstr * res_name,
+			     struct dentry ** res_entry, struct inode ** result)
 {
 	int perm;
 
@@ -430,11 +420,11 @@ int lookup(struct inode * dir, struct qstr * name, int create_mode,
 	perm = -ENOENT;
  	if (!dir)
 		goto done;
-/* check permissions before traversing mount-points */
+
+	/* Check permissions before traversing mount-points. */
 	perm = permission(dir,MAY_EXEC);
  	if (perm)
 		goto done;
-#ifdef CONFIG_NEW_DCACHE
 	perm = reserved_lookup(dir, name, create_mode, buf, result);
 	if(!perm) {
 		if(res_name) {
@@ -443,31 +433,15 @@ int lookup(struct inode * dir, struct qstr * name, int create_mode,
 		}
 		goto done;
 	}
-#endif
 	perm = -ENOTDIR;
 	if (!dir->i_op || !dir->i_op->lookup)
 		goto done;
-#ifndef CONFIG_NEW_DCACHE /* this is now done by reserved_lookup() */
-	if (name->len==2 && name->name[0] == '.' && name->name[1] == '.') {
-		struct inode * new;
-		while (dir->i_sb && (new = dir->i_sb->s_covered) &&
-		       (!new->i_sb || new != new->i_sb->s_covered)) {
-			/* no iput(dir) needed, since dir is a local variable,
-			 * and it will be freed later by the caller.
-			 * new->i_count need not be incremented, since it is
-			 * held by dir (see do_mount()).
-			 */
-			dir = new;
-		}
-	}
-#endif
 #ifdef CONFIG_TRANS_NAMES /* try suffixes */
 	perm = check_suffixes(dir, name, 0, buf, res_name, res_entry, result);
-	if(perm) { /* try original name */
+	if(perm) /* try original name */
 #endif
 		perm = cached_lookup(dir, name, NULL, buf, res_name, res_entry, result);
 #ifdef CONFIG_TRANS_NAMES
-	}
 	if(perm == -ENOENT && create_mode) { /* try the =CREATE# suffix */
 		struct inode * dummy;
 		if(!check_suffixes(dir, name, 1, buf, res_name, NULL, &dummy)) {
@@ -486,15 +460,13 @@ done:
  * Single exeption is procfs, where proc_follow_link() is used
  * internally (and perhaps should be rewritten).
  * Note: [partly obsolete] I removed parameters flag and mode, since now
- * __namei() is called
- * instead of open_namei(). In the old semantics, the _last_ instance of
- * open_namei() did the real create() if O_CREAT was set and the name
- * existed already in form of a symlink. This has been simplified now,
- * and also the semantics when combined with O_EXCL has changed.
+ * __namei() is called instead of open_namei(). In the old semantics,
+ * the _last_ instance of open_namei() did the real create() if O_CREAT was
+ * set and the name existed already in form of a symlink. This has been
+ * simplified now, and also the semantics when combined with O_EXCL has changed.
  ****************************************************************************
- * [13-Feb-97] Complete rewrite -> functionality of
- * reading symlinks factored out into _read_link(). The above notes
- * remain valid in principle.
+ * [13-Feb-97] Complete rewrite -> functionality of reading symlinks factored
+ * out into _read_link(). The above notes remain valid in principle.
  */
 static /*inline*/ int _read_link(struct inode * inode, char ** linkname, int loopcount)
 {
@@ -743,9 +715,7 @@ int open_namei(const char * pathname, int flag, int mode,
 		else if ((error = permission(dir,MAY_WRITE | MAY_EXEC)) != 0)
 			;	/* error is already set! */
 		else {
-#ifdef CONFIG_NEW_DCACHE
 			d_del(d_lookup(dir, &last, NULL), D_REMOVE);
-#endif
 			atomic_inc(&dir->i_count);	/* create eats the dir */
 			if (dir->i_sb && dir->i_sb->dq_op)
 				dir->i_sb->dq_op->initialize(dir, -1);
@@ -795,7 +765,7 @@ int open_namei(const char * pathname, int flag, int mode,
 		}
 	}
 	/*
-	 * An append-only file must be opened in append mode for writing
+	 * An append-only file must be opened in append mode for writing.
 	 */
 	if (IS_APPEND(inode) && ((flag & FMODE_WRITE) && !(flag & O_APPEND))) {
 		error = -EPERM;
@@ -805,7 +775,7 @@ int open_namei(const char * pathname, int flag, int mode,
 		if ((error = get_write_access(inode)))
 			goto exit_inode;
 		/*
-		 * Refuse to truncate files with mandatory locks held on them
+		 * Refuse to truncate files with mandatory locks held on them.
 		 */
 		error = locks_verify_locked(inode);
 		if (error)
@@ -867,9 +837,7 @@ int do_mknod(const char * filename, int mode, dev_t dev)
 	if (dir->i_sb && dir->i_sb->dq_op)
 		dir->i_sb->dq_op->initialize(dir, -1);
 	down(&dir->i_sem);
-#ifdef CONFIG_NEW_DCACHE
 	d_del(d_lookup(dir, &last, NULL), D_REMOVE);
-#endif
 	error = dir->i_op->mknod(dir, last.name, last.len, mode, dev);
 #ifdef CONFIG_OMIRR
 	if(!error)
@@ -917,7 +885,6 @@ out:
 /* [Feb-97 T. Schoebel-Theuer] remove_trailing_slashes() is now obsolete,
  * its functionality is handled by observing trailing slashes in __namei().
  */
-
 static inline int do_mkdir(const char * pathname, int mode)
 {
 	char buf[MAX_TRANS_FILELEN+MAX_TRANS_SUFFIX+2];
@@ -954,9 +921,7 @@ static inline int do_mkdir(const char * pathname, int mode)
 	if (dir->i_sb && dir->i_sb->dq_op)
 		dir->i_sb->dq_op->initialize(dir, -1);
 	down(&dir->i_sem);
-#ifdef CONFIG_NEW_DCACHE
 	d_del(d_lookup(dir, &last, NULL), D_REMOVE);
-#endif
 	mode &= 01777 & ~current->fs->umask;
 	error = dir->i_op->mkdir(dir, last.name, last.len, mode);
 #ifdef CONFIG_OMIRR
@@ -988,8 +953,7 @@ asmlinkage int sys_mkdir(const char * pathname, int mode)
 	return error;
 }
 
-#ifdef CONFIG_NEW_DCACHE
-/* perhaps this could be moved out into a new file */
+/* Perhaps this could be moved out into a new file. */
 static void basket_name(struct inode * dir, struct dentry * entry)
 {
 	char prefix[32];
@@ -1021,7 +985,6 @@ static void basket_name(struct inode * dir, struct dentry * entry)
         vfs_unlock();
 	iput(inode);
 }
-#endif
 
 static inline int do_rmdir(const char * name)
 {
@@ -1031,6 +994,7 @@ static inline int do_rmdir(const char * name)
 	int error;
 	struct inode * dir;
 	struct inode * inode;
+
 	/* [T.Schoebel-Theuer] I'm not sure which flags to use here.
 	 *  Try the following on different platforms:
 	 * [0] rm -rf test test2
@@ -1061,7 +1025,7 @@ static inline int do_rmdir(const char * name)
 	if ((error = permission(dir,MAY_WRITE | MAY_EXEC)) != 0)
 		goto exit_dir;
 	/*
-	 * A subdirectory cannot be removed from an append-only directory
+	 * A subdirectory cannot be removed from an append-only directory.
 	 */
 	if (IS_APPEND(dir)) {
 		error = -EPERM;
@@ -1071,7 +1035,7 @@ static inline int do_rmdir(const char * name)
 		error = -ENOSYS; /* was EPERM */
 		goto exit_dir;
 	}
-	/* Disallow removals of mountpoints */
+	/* Disallow removals of mountpoints. */
 	if(inode->i_mount) {
 		error = -EBUSY;
 		goto exit_dir;
@@ -1080,23 +1044,19 @@ static inline int do_rmdir(const char * name)
 		dir->i_sb->dq_op->initialize(dir, -1);
 
         down(&dir->i_sem);
-#ifdef CONFIG_NEW_DCACHE
 	if(lastent && d_isbasket(lastent)) {
 		d_del(lastent, D_REMOVE);
 		error = 0;
 		goto exit_lock;
 	}
-#endif	
 	atomic_inc(&dir->i_count);
 	error = dir->i_op->rmdir(dir, last.name, last.len);
 #ifdef CONFIG_OMIRR
 	if(!error)
 		omirr_print(lastent, NULL, NULL, " r %ld ", CURRENT_TIME);
 #endif
-#ifdef CONFIG_NEW_DCACHE
 	if(!error && lastent)
 		basket_name(dir, lastent);
-#endif
 exit_lock:
         up(&dir->i_sem);
 exit_dir:
@@ -1129,6 +1089,7 @@ static inline int do_unlink(const char * name)
 	int error;
 	struct inode * dir;
 	struct inode * inode;
+
 	/* HP-UX shows a strange behaviour:
 	 * touch y; ln -s y x; rm x/
 	 * this succeeds and removes the file y, not the symlink x!
@@ -1155,7 +1116,7 @@ static inline int do_unlink(const char * name)
 	if ((error = permission(dir,MAY_WRITE | MAY_EXEC)) != 0)
 		goto exit_dir;
 	/*
-	 * A file cannot be removed from an append-only directory
+	 * A file cannot be removed from an append-only directory.
 	 */
 	if (IS_APPEND(dir)) {
 		error = -EPERM;
@@ -1181,23 +1142,19 @@ static inline int do_unlink(const char * name)
 		       inode->i_ddir_count, inode->i_dent_count);
 	}
 #endif
-#ifdef CONFIG_NEW_DCACHE
 	if(lastent && d_isbasket(lastent)) {
 		d_del(lastent, D_REMOVE);
 		error = 0;
 		goto exit_lock;
 	}
-#endif	
 	atomic_inc(&dir->i_count);
 	error = dir->i_op->unlink(dir, last.name, last.len);
 #ifdef CONFIG_OMIRR
 	if(!error)
 		omirr_print(lastent, NULL, NULL, " u %ld ", CURRENT_TIME);
 #endif
-#ifdef CONFIG_NEW_DCACHE
 	if(!error && lastent)
 		basket_name(dir, lastent);
-#endif
 exit_lock:
         up(&dir->i_sem);
 exit_dir:
@@ -1229,7 +1186,8 @@ static inline int do_symlink(const char * oldname, const char * newname)
 	int error, lasterror;
 	struct inode * dir;
 	struct inode * inode;
-	/* the following works on HP-UX and Solaris, by producing
+
+	/* The following works on HP-UX and Solaris, by producing
 	 * a symlink chain:
 	 * rm -rf ? ; mkdir z ; ln -s z y ; ln -s y x/
 	 * Under old SunOS, the following occurs:
@@ -1269,9 +1227,7 @@ static inline int do_symlink(const char * oldname, const char * newname)
 	if (dir->i_sb && dir->i_sb->dq_op)
 		dir->i_sb->dq_op->initialize(dir, -1);
 	down(&dir->i_sem);
-#ifdef CONFIG_NEW_DCACHE
 	d_del(d_lookup(dir, &last, NULL), D_REMOVE);
-#endif
 	error = dir->i_op->symlink(dir, last.name, last.len, oldname);
 #ifdef CONFIG_OMIRR
 	if(!error)
@@ -1346,7 +1302,7 @@ static inline int do_link(const char * oldname, const char * newname)
 	if ((error = permission(newdir,MAY_WRITE | MAY_EXEC)) != 0)
 		goto new_exit;
 	/*
-	 * A link to an append-only or immutable file cannot be created
+	 * A link to an append-only or immutable file cannot be created.
 	 */
 	if (IS_APPEND(oldinode) || IS_IMMUTABLE(oldinode)) {
 		error = -EPERM;
@@ -1361,9 +1317,7 @@ static inline int do_link(const char * oldname, const char * newname)
 	if (newdir->i_sb && newdir->i_sb->dq_op)
 		newdir->i_sb->dq_op->initialize(newdir, -1);
 	down(&newdir->i_sem);
-#ifdef CONFIG_NEW_DCACHE
 	d_del(d_lookup(newdir, &newlast, NULL), D_REMOVE);
-#endif
 	error = newdir->i_op->link(oldinode, newdir, newlast.name, newlast.len);
 #ifdef CONFIG_OMIRR
 	if(!error)
@@ -1421,7 +1375,7 @@ static inline int do_rename(const char * oldname, const char * newname)
 		error = -EPERM;
 		goto old_exit;
 	}
-	/* Disallow moves of mountpoints */
+	/* Disallow moves of mountpoints. */
 	if(oldinode->i_mount) {
 		error = -EBUSY;
 		goto old_exit;
@@ -1448,7 +1402,7 @@ static inline int do_rename(const char * oldname, const char * newname)
 		goto new_exit;
 	}
 	/*
-	 * A file cannot be removed from an append-only directory
+	 * A file cannot be removed from an append-only directory.
 	 */
 	if (IS_APPEND(olddir)) {
 		error = -EPERM;
@@ -1460,7 +1414,8 @@ static inline int do_rename(const char * oldname, const char * newname)
 	}
 #ifdef CONFIG_TRANS_NAMES
 	/* if oldname has been translated, but newname not (and
-           has not already a suffix), take over the suffix from oldname */
+	 * has not already a suffix), take over the suffix from oldname.
+	 */
 	if(oldlast.name == oldbuf && newlast.name != newbuf &&
 	   newlast.name[newlast.len-1] != '#') {
 		int i = oldlast.len - 2;
@@ -1484,12 +1439,10 @@ static inline int do_rename(const char * oldname, const char * newname)
 		omirr_print(oldent, newdir->i_dentry, &newlast,
 			    " m %ld ", CURRENT_TIME);
 #endif
-#ifdef CONFIG_NEW_DCACHE
 	if(!error) {
 		d_del(d_lookup(newdir, &newlast, NULL), D_REMOVE);
 		d_move(d_lookup(olddir, &oldlast, NULL), newdir, &newlast, NULL);
 	}
-#endif
 	up(&newdir->i_sem);
 new_exit:
 	if(!newlasterror)

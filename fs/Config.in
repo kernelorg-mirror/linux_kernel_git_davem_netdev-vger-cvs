@@ -5,14 +5,8 @@ mainmenu_option next_comment
 comment 'Filesystems'
 
 bool	 'Quota support' CONFIG_QUOTA
-bool	 'New (faster) inode implementation' CONFIG_NEW_INODE
-if [ "$CONFIG_NEW_INODE" = "y" ]; then
-  bool     '  New (generic) dcache implementation' CONFIG_NEW_DCACHE
-  if [ "$CONFIG_NEW_DCACHE" = "y" ]; then
-    bool     '    Preload dcache entries in readdir() [ALPHA, currently dangerous!]' CONFIG_DCACHE_PRELOAD
-    bool     '    Include support for omirr online mirror' CONFIG_OMIRR
-  fi
-fi
+bool     'Preload dcache entries in readdir() [ALPHA, currently dangerous!]' CONFIG_DCACHE_PRELOAD
+bool     'Include support for omirr online mirror' CONFIG_OMIRR
 bool     'Translate filename suffixes' CONFIG_TRANS_NAMES
 if [ "$CONFIG_TRANS_NAMES" = "y" ]; then
   bool '  Restrict translation to specific gid' CONFIG_TRANS_RESTRICT
