@@ -13,6 +13,7 @@
  * 1997-01-09    Adrian Sun
  *      use interval timer if CONFIG_RTC=y
  */
+#include <linux/config.h>
 #include <linux/errno.h>
 #include <linux/sched.h>
 #include <linux/kernel.h>
