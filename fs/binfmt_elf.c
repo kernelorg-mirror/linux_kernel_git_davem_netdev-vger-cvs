@@ -125,6 +125,11 @@ create_elf_tables(char *p, int argc, int envc,
 	if ((unsigned long)csp & 15UL) {
 		sp -= (16UL - ((unsigned long)csp & 15UL)) / sizeof(*sp);
 	}
+	
+#if defined(__powerpc__)
+	/* make sure the stack is aligned to 16 byte boundry -- Cort */
+	sp = (elf_addr_t *) ((unsigned long)csp & ~15UL);
+#endif
 
 	/*
 	 * Put the ELF interpreter info on the stack
