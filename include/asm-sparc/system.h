@@ -1,4 +1,4 @@
-/* $Id: system.h,v 1.61 1997-05-02 05:40:01 davem Exp $ */
+/* $Id: system.h,v 1.62 1997-05-05 07:04:53 davem Exp $ */
 #ifndef __SPARC_SYSTEM_H
 #define __SPARC_SYSTEM_H
 
@@ -212,6 +212,28 @@ extern __inline__ unsigned long read_psr_and_cli(void)
 
 #ifdef __SMP__
 
+/* This goes away after lockups have been found... */
+#ifndef DEBUG_IRQLOCK
+#define DEBUG_IRQLOCK
+#endif
+
+extern unsigned char global_irq_holder;
+
+#define save_flags(x) \
+do {	((x) = ((global_irq_holder == (unsigned char) smp_processor_id()) ? 1 : \
+		((getipl() & PSR_PIL) ? 2 : 0))); } while(0)
+
+#define save_and_cli(flags)   do { save_flags(flags); cli(); } while(0)
+
+#ifdef DEBUG_IRQLOCK
+extern void __global_cli(void);
+extern void __global_sti(void);
+extern void __global_restore_flags(unsigned long flags);
+#define cli()			__global_cli()
+#define sti()			__global_sti()
+#define restore_flags(flags)	__global_restore_flags(flags)
+#else
+
 /* Visit arch/sparc/lib/irqlock.S for all the fun details... */
 #define cli()      __asm__ __volatile__("mov	%%o7, %%g4\n\t"			\
 					"call	___global_cli\n\t"		\
@@ -231,12 +253,6 @@ do {	register unsigned long bits asm("g7");			\
 			       "memory", "cc");			\
 } while(0)
 
-extern unsigned char global_irq_holder;
-
-#define save_flags(x) \
-do {	((x) = ((global_irq_holder == (unsigned char) smp_processor_id()) ? 1 : \
-		((getipl() & PSR_PIL) ? 2 : 0))); } while(0)
-
 #define restore_flags(flags)						\
 do {	register unsigned long bits asm("g7");				\
 	bits = flags;							\
@@ -249,7 +265,7 @@ do {	register unsigned long bits asm("g7");				\
 			       "memory", "cc");				\
 } while(0)
 
-#define save_and_cli(flags)   do { save_flags(flags); cli(); } while(0)
+#endif /* DEBUG_IRQLOCK */
 
 #else
 
