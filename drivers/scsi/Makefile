@@ -147,6 +147,14 @@ else
   endif
 endif
 
+ifeq ($(CONFIG_SCSI_SUNESP),y)
+L_OBJS += esp.o
+else
+  ifeq ($(CONFIG_SCSI_SUNESP),m)
+  M_OBJS += esp.o
+  endif
+endif
+
 ifeq ($(CONFIG_SCSI_DEBUG),y)
 L_OBJS += scsi_debug.o
 else
