@@ -1,4 +1,4 @@
-/* $Id: mmu_context.h,v 1.37 1999-07-30 09:31:16 davem Exp $ */
+/* $Id: mmu_context.h,v 1.38 1999-07-31 00:07:23 davem Exp $ */
 #ifndef __SPARC64_MMU_CONTEXT_H
 #define __SPARC64_MMU_CONTEXT_H
 
@@ -21,7 +21,7 @@ extern unsigned long mmu_context_bmap[];
 #define CTX_FIRST_VERSION	((1UL << CTX_VERSION_SHIFT) + 1UL)
 #define CTX_VALID(__ctx)	\
 	 (!(((__ctx) ^ tlb_context_cache) & CTX_VERSION_MASK))
-#define CTX_HWBITS(__ctx)		((__ctx) & ~CTX_VERSION_MASK)
+#define CTX_HWBITS(__ctx)	((__ctx) & ~CTX_VERSION_MASK)
 
 extern void get_new_mmu_context(struct mm_struct *mm);
 
@@ -98,10 +98,8 @@ do { \
 			     : "r" (0x50), "i" (0x5f), "i" (0x57))
 
 /* Switch the current MM context. */
-static inline void switch_mm(struct mm_struct *old_mm, struct mm_struct *mm, struct task_struct *tsk)
+static inline void switch_mm(struct mm_struct *old_mm, struct mm_struct *mm, struct task_struct *tsk, int cpu)
 {
-	if (current->mm)
-		flushw_user();
 	if (old_mm != mm) {
 		unsigned long vm_mask;
 		int dirty;
@@ -112,7 +110,7 @@ static inline void switch_mm(struct mm_struct *old_mm, struct mm_struct *mm, str
 			dirty = 1;
 		} else
 			dirty = 0;
-		vm_mask = (1UL << smp_processor_id());
+		vm_mask = (1UL << cpu);
 		if (!(mm->cpu_vm_mask & vm_mask)) {
 			mm->cpu_vm_mask |= vm_mask;
 			dirty = 1;
@@ -124,6 +122,24 @@ static inline void switch_mm(struct mm_struct *old_mm, struct mm_struct *mm, str
 			clean_secondary_context();
 		reload_tlbmiss_state(tsk, mm);
 	}
+}
+
+/* Activate a new MM instance for the current task. */
+static inline void activate_mm(struct mm_struct *active_mm, struct mm_struct *mm)
+{
+	unsigned long vm_mask;
+
+	spin_lock(&mm->page_table_lock);
+	if (!CTX_VALID(mm->context))
+		get_new_mmu_context(mm);
+	vm_mask = (1UL << smp_processor_id());
+	if (!(mm->cpu_vm_mask & vm_mask))
+		mm->cpu_vm_mask |= vm_mask;
+	spin_unlock(&mm->page_table_lock);
+
+	load_secondary_context(mm);
+	clean_secondary_context();
+	reload_tlbmiss_state(current, mm);
 }
 
 #endif /* !(__ASSEMBLY__) */

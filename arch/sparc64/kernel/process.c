@@ -1,4 +1,4 @@
-/*  $Id: process.c,v 1.96 1999-07-30 09:35:21 davem Exp $
+/*  $Id: process.c,v 1.97 1999-07-31 00:06:08 davem Exp $
  *  arch/sparc64/kernel/process.c
  *
  *  Copyright (C) 1995, 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -46,7 +46,7 @@
 /*
  * the idle loop on a Sparc... ;)
  */
-asmlinkage int sys_idle(void)
+int cpu_idle(void *unused)
 {
 	if (current->pid != 0)
 		return -EPERM;
@@ -77,7 +77,7 @@ asmlinkage int sys_idle(void)
  */
 #define idle_me_harder()	(cpu_data[current->processor].idle_volume += 1)
 #define unidle_me()		(cpu_data[current->processor].idle_volume = 0)
-asmlinkage int cpu_idle(void)
+int cpu_idle(void *unused)
 {
 	current->priority = 0;
 	current->counter = -100;
@@ -97,15 +97,6 @@ asmlinkage int cpu_idle(void)
 		 */
 		membar("#StoreStore | #StoreLoad");
 	}
-}
-
-asmlinkage int sys_idle(void)
-{
-	if(current->pid != 0)
-		return -EPERM;
-
-	cpu_idle();
-	return 0;
 }
 
 #endif
@@ -421,7 +412,6 @@ void flush_thread(void)
 	struct thread_struct *t = &current->thread;
 
 	if (current->mm) {
-		flush_user_windows();
 		if (t->flags & SPARC_FLAG_32BIT) {
 			struct mm_struct *mm = current->mm;
 			pgd_t *pgd0 = &mm->pgd[0];
@@ -792,6 +782,11 @@ asmlinkage int sparc_execve(struct pt_regs *regs)
 {
 	int error, base = 0;
 	char *filename;
+
+	/* Flush register windows here, so we need not think
+	 * about it anywhere else.
+	 */
+	flush_register_windows();
 
 	/* Check for indirect call. */
 	if(regs->u_regs[UREG_G1] == 0)

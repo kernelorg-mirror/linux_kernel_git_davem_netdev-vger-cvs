@@ -394,6 +394,9 @@ static inline int copy_mm(unsigned long clone_flags, struct task_struct * tsk)
 	if (!mm)
 		goto fail_nomem;
 
+	tsk->mm = mm;
+	tsk->active_mm = mm;
+
 	/*
 	 * child gets a private LDT (if there was an LDT in the parent)
 	 */

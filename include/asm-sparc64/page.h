@@ -1,4 +1,4 @@
-/* $Id: page.h,v 1.26 1999-07-30 09:31:17 davem Exp $ */
+/* $Id: page.h,v 1.27 1999-07-31 00:07:25 davem Exp $ */
 
 #ifndef _SPARC64_PAGE_H
 #define _SPARC64_PAGE_H
@@ -18,9 +18,8 @@
 
 #ifndef __ASSEMBLY__
 
-#define BUG() do { printk("kernel BUG at %s:%d!\n", __FILE__, __LINE__); *(int *)0=0; } while (0)
-#define PAGE_BUG(page) do { \
-				BUG(); } while (0)
+#define BUG()		__builtin_trap()
+#define PAGE_BUG(page)	BUG()
 
 extern void clear_page(unsigned long page);
 extern void copy_page(unsigned long to, unsigned long from);
