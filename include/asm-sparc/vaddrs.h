@@ -1,6 +1,8 @@
 #ifndef _SPARC_VADDRS_H
 #define _SPARC_VADDRS_H
 
+#include <asm/head.h>
+
 /* asm-sparc/vaddrs.h:  Here will be define the virtual addresses at
  *                      which important I/O addresses will be mapped.
  *                      For instance the timer register virtual address
@@ -27,8 +29,16 @@
 #define  DVMA_LEN       0x000c0000  /* Size of the DVMA address space */
 
 /* On sun4m machines we need per-cpu virtual areas */
-#define  PERCPU_VADDR   0xfef00000  /* Base for per-cpu virtual mappings */
-#define  PERCPU_ENTSIZE 0x00010000
-#define  PERCPU_LEN     (PERCPU_VADDR + (PERCPU_ENTSIZE*4))
+#define  PERCPU_VADDR   0xff000000  /* Base for per-cpu virtual mappings */
+#define  PERCPU_ENTSIZE 0x00100000
+#define  PERCPU_LEN     ((PERCPU_ENTSIZE*NCPUS))
+
+/* per-cpu offsets */
+#define  PERCPU_TBR_OFFSET      0x00000      /* %tbr, mainly used for identification. */
+#define  PERCPU_KSTACK_OFFSET   0x01000      /* Beginning of kernel stack for this cpu */
+#define  PERCPU_MBOX_OFFSET     0x02000      /* Prom SMP Mailbox */
+#define  PERCPU_CPUID_OFFSET    0x03000      /* Per-cpu ID number. */
+#define  PERCPU_ISALIVE_OFFSET  0x03004      /* Has CPU been initted yet? */
+#define  PERCPU_ISIDLING_OFFSET 0x03008      /* Is CPU in idle loop spinning? */
 
 #endif /* !(_SPARC_VADDRS_H) */

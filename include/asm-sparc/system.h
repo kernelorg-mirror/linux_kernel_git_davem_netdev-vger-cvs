@@ -21,8 +21,6 @@
 #define EMPTY_PGE	(&empty_bad_page_table)
 #define ZERO_PGE	(&empty_zero_page)
 
-#define NCPUS           4            /* Architectual limit of sun4m. */
-
 #ifndef __ASSEMBLY__
 
 /*
@@ -34,7 +32,8 @@ enum sparc_cpu {
   sun4m       = 0x02,
   sun4d       = 0x03,
   sun4e       = 0x04,
-  sun_unknown = 0x05,
+  sun4u       = 0x05,
+  sun_unknown = 0x06,
 };
 
 extern enum sparc_cpu sparc_cpu_model;
