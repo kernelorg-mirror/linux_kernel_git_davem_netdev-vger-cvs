@@ -1,5 +1,5 @@
 /*
- * $Id$
+ * $Id: idle.c,v 1.1 1997/08/01 17:45:12 cort Exp $
  *
  * Idle daemon for PowerPC.  Idle daemon will handle any action
  * that needs to be taken when the system becomes idle.
@@ -105,6 +105,7 @@ unsigned long get_prezerod_page(void)
 		atomic_inc((atomic_t *)&zeropage_hits);
 		atomic_dec((atomic_t *)&zerocount);
 		wake_up(&page_zerod_wait);
+		need_resched = 1;
 		
 		/* zero out the pointer to next in the page */
 		*(unsigned long *)page = 0;
@@ -138,8 +139,8 @@ int zero_paged(void *unused)
 		/* don't want to be pre-empted by swapper or power_saved */
 		current->priority = -98;
 		current->counter = -98;
-		/* we don't want to run until we're woken up */
-		if ( zerocount >= PAGE_THRESHOLD )
+		/* we don't want to run until we have something to do */
+		while ( zerocount >= PAGE_THRESHOLD )
 			sleep_on(&page_zerod_wait);
 		/*
 		 * Mark a page as reserved so we can mess with it
@@ -236,13 +237,14 @@ int power_saved(void *unused)
 	printk("Power saving daemon started\n");
 	
 	__sti();
-	if ( need_resched )
-		schedule();
 	while (1)
 	{
 		/* don't want to be pre-empted by swapper */
 		current->priority = -99;
 		current->counter = -99;
+		/* go ahead and wakeup page_zerod() */
+		wake_up(&page_zerod_wait);
+		schedule();
 		asm volatile(
 			/* clear powersaving modes and set nap mode */
 			"mfspr %3,1008 \n\t"

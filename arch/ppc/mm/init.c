@@ -501,8 +501,8 @@ void mem_init(unsigned long start_mem, unsigned long end_mem)
 		if (PageReserved(mem_map + MAP_NR(addr))) {
 			if (addr < (ulong) etext)
 				codepages++;
-			/*else if((addr >= (unsigned long)&__init_begin && addr < (unsigned long)&__init_end))
-                                initpages++;*/
+			else if((addr >= (unsigned long)&__init_begin && addr < (unsigned long)&__init_end))
+                                initpages++;
                         else if (addr < (ulong) start_mem)
 				datapages++;
 			continue;
@@ -545,17 +545,15 @@ void free_initmem(void)
 		free_page(a);
 		num_freed_pages++;
 	}
-#endif
+#endif /* CONFIG_PREP */
 
-#if 0
-	addr = (unsigned long)(&__init_begin);
-	for (; addr < (unsigned long)(&__init_end); addr += PAGE_SIZE) {
-		num_freed_pages++;
-		mem_map[MAP_NR(addr)].flags &= ~(1 << PG_reserved);
-		mem_map[MAP_NR(addr)].count = 1;
-		free_page(addr);
+	a = (unsigned long)(&__init_begin);
+	for (; a < (unsigned long)(&__init_end); a += PAGE_SIZE) {
+		mem_map[MAP_NR(a)].flags &= ~(1 << PG_reserved);
+		atomic_set(&mem_map[MAP_NR(a)].count, 1);
+		free_page(a);
 	}
-#endif	
+
 	printk ("Freeing unused kernel memory: %ldk freed\n",
 		(num_freed_pages * PAGE_SIZE) >> 10);
 }
@@ -756,7 +754,7 @@ unsigned long *find_end_of_memory(void)
 		 */
 		printk("Ramsize from residual data was 0 -- Probing for value\n");
 		_TotalMemory = 0x03000000;
-		printk("Ramsize default to be %dM\n", _TotalMemory>>20);
+		printk("Ramsize default to be %ldM\n", _TotalMemory>>20);
 	}
 	
 #if 0
@@ -1131,12 +1129,13 @@ void print_mm_info(void)
 	struct _BATU bu;
 	struct _BATL bl;
 	unsigned long i;
+	extern long get_SR(long);
 
 	for ( i = 0x70000000 ; i <= 0x90000000 ; i+= 0x10000000 )
 	{
 		a = get_SR(i);
 		memcpy(&s,&a,4);
-		printk("sr %2d t:%1d ks:%d kp:%d n:%d vsid:%x  %x\n",
+		printk("sr %2ld t:%1d ks:%d kp:%d n:%d vsid:%x  %lx\n",
 		       i>>28, s.t, s.ks, s.kp, s.n, s.vsid, a);
 	}
 

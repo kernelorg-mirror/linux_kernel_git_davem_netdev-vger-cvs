@@ -5,7 +5,7 @@
  *    Copyright (C) 1992 Linus Torvalds
  *  Adapted from arch/i386 by Gary Thomas
  *    Copyright (C) 1995-1996 Gary Thomas (gdt@linuxppc.org)
- *  Modified by Cort Dougan (cort@cs.nmt.edu) 
+ *  Updated and modified by Cort Dougan (cort@cs.nmt.edu) 
  *  Adapted for Power Macintosh by Paul Mackerras
  *    Copyright (C) 1996 Paul Mackerras (paulus@cs.anu.edu.au)
  *
@@ -435,9 +435,10 @@ unsigned long probe_irq_on (void)
 	unsigned int i, irqs = 0;
 	unsigned long delay;
 
+	return 0;
 	/* first, enable any unassigned irqs */
 	for (i = 15; i > 0; i--) {
-		if (!irq_action[i].handler) {
+		if (! (irq_action + i)->handler) {
 			enable_irq(i);
 			irqs |= (1 << i);
 		}
@@ -448,13 +449,14 @@ unsigned long probe_irq_on (void)
 		/* about 100ms delay */;
 
 	/* now filter out any obviously spurious interrupts */
+printk("probe_irq_on: returning %x\n", irqs&~cached_irq_mask);	
 	return irqs & ~cached_irq_mask;
 }
 
 int probe_irq_off (unsigned long irqs)
 {
 	unsigned int i;
-
+	return 0;
 #ifdef DEBUG
 	printk("probe_irq_off: irqs=0x%04lx irqmask=0x%04x\n", irqs, cached_irq_mask);
 #endif
@@ -464,6 +466,7 @@ int probe_irq_off (unsigned long irqs)
 	i = ffz(~irqs);
 	if (irqs != (irqs & (1 << i)))
 		i = -i;
+printk("probe_irq_off: returning %x\n", i);	
 	return i;
 }
 
@@ -482,7 +485,8 @@ __initfunc(void init_IRQ(void))
 	/* Initialize interrupt controllers */
 	outb(0x11, 0x20); /* Start init sequence */
 	outb(0x40, 0x21); /* Vector base */
-#if 1
+	
+#if 0
 	outb(0x04, 0x21); /* edge tiggered, Cascade (slave) on IRQ2 */
 #else
 	outb(0x0C, 0x21); /* level triggered, Cascade (slave) on IRQ2 */
@@ -493,7 +497,7 @@ __initfunc(void init_IRQ(void))
 
 	outb(0x11, 0xA0); /* Start init sequence */
 	outb(0x48, 0xA1); /* Vector base */
-#if 1
+#if 0
 	outb(0x02, 0xA1); /* edge triggered, Cascade (slave) on IRQ2 */
 #else
 	outb(0x0A, 0x21); /* level triggered, Cascade (slave) on IRQ2 */
@@ -501,20 +505,37 @@ __initfunc(void init_IRQ(void))
 	outb(0x01, 0xA1); /* Select 8086 mode */
 	outb(0xFF, 0xA1); /* Mask all */
 
-#if 0	
 	/*
-	 * Program level mode for irq's that 'can' be level triggered.
-	 * This does not effect irq's 0,1,2 and 8 since they must be
-	 * edge triggered. This is not the PIC controller.  The default
-	 * here is for edge trigger mode.  -- Cort
+	 * According to the Carolina spec from ibm irq's 0,1,2, and 8
+	 * must be edge triggered.  Also, the pci intrs must be level
+	 * triggered and _only_ isa intrs can be level sensitive
+	 * which are 3-7,9-12,14-15. 13 is special - it can be level.
+	 *
+	 * power on default is 0's in both regs - all edge.
+	 *
+	 * These edge/level control regs allow edge/level status
+	 * to be decided on a irq basis instead of on a PIC basis.
+	 * It's still pretty ugly.
+	 * - Cort
 	 */
-	outb(0xf8, 0x4d0); /* level triggered */
-	outb(0xff, 0x4d1);
-#endif
-#if 1
-	outb(0x00, 0x4D0); /* All edge triggered */
-	outb(/*0xCF*/0xca, 0x4D1); /* Trigger mode */
-#endif
+	{
+		unsigned char irq_mode1 = 0, irq_mode2 = 0;
+		/*
+		 * On Carolina, irq 15 and 13 must be level (scsi/ide/net).
+		 */
+		if ( _machine == _MACH_IBM )
+			irq_mode2 |= 0xa0;
+		/*
+		 * Sound on the Powerstack reportedly needs to be edge triggered
+		 */
+		if ( _machine == _MACH_Motorola )
+		{}
+
+		/*outb( irq_mode1 , 0x4d0 );
+		outb( irq_mode2 , 0x4d1 );*/
+	}
+		
+	
 	outb(cached_A1, 0xA1);
 	outb(cached_21, 0x21);
 	if (request_irq(2, null_handler, SA_INTERRUPT, "cascade", NULL))
@@ -532,3 +553,4 @@ __initfunc(void init_IRQ(void))
 	route_pci_interrupts();
 #endif	/* CONFIG_PMAC */
 }
+

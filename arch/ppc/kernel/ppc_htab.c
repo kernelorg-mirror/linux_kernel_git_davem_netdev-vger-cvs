@@ -1,5 +1,5 @@
 /*
- * $Id$
+ * $Id: ppc_htab.c,v 1.2 1997/08/01 17:45:15 cort Exp $
  * PowerPC hash table management proc entry.  Will show information
  * about the current hash table and will allow changes to it.
  *
@@ -73,10 +73,11 @@ struct inode_operations ppc_htab_inode_operations = {
 static long ppc_htab_read(struct inode * inode, struct file * file,
 			   char * buf, unsigned long nbytes)
 {
-	int n = 0;
+	int n = 0, valid;
 	unsigned int kptes = 0, overflow = 0, uptes = 0;
 	PTE *ptr;
 	char temp[256];
+	struct task_struct *p;
 	
 	if (nbytes < 0)
 		return -EINVAL;
@@ -92,6 +93,17 @@ static long ppc_htab_read(struct inode * inode, struct file * file,
 	{
 		if (ptr->v)
 		{
+			/* make sure someone is using this context/vsid */
+			for_each_task(p)
+			{
+				if ( (ptr->vsid >> 4) == p->mm->context )
+				{
+					valid = 1;
+					break;
+				}
+			}
+			if ( !valid )
+				continue;
 			/* user not allowed read or write */
 			if (ptr->pp == PP_RWXX)
 				kptes++;
@@ -152,3 +164,21 @@ static long long ppc_htab_lseek(struct inode * inode, struct file * file,
     }
 }
 
+
+#if 0
+/*
+  for root.c
+  */
+static struct proc_dir_entry proc_root_ppc_htab = {
+	PROC_PPC_HTAB, 8, "ppc_htab",
+	S_IFREG | S_IRUGO, 1, 0, 0,
+	0, &ppc_htab_inode_operations
+};
+#ifdef __powerpc__
+	proc_register(&proc_root, &proc_root_ppc_htab);
+#endif
+
+
+/* add to proc_fs.h
+   	PROC_PPC_HTAB,*/
+#endif

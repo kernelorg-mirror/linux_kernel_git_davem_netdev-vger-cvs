@@ -57,14 +57,14 @@ SECTIONS
     CONSTRUCTORS
   }
   _edata  =  .;
-/*
+
   . = ALIGN(4096);
   __init_begin = .;
   .text.init : { *(.text.init) }
   .data.init : { *(.data.init) }
   . = ALIGN(4096);
   __init_end = .;
-*/
+
   PROVIDE (edata = .);
   __bss_start = .;
   .bss       :

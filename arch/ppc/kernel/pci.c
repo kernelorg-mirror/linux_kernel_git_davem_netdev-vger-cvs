@@ -10,6 +10,8 @@
 #include <linux/types.h>
 #include <linux/bios32.h>
 #include <linux/pci.h>
+#include <linux/kernel.h>
+#include <linux/init.h>
 
 #include <asm/byteorder.h>
 #include <asm/io.h>
@@ -118,67 +120,6 @@ static char Comet_pci_IRQ_routes[] =
    	14,	/* Line 3 */
    	15	/* Line 4 */
 };
-
-/* BeBox */
-static char BeBox_pci_IRQ_map[16] =
-{
-  	0,	/* Slot 0  - unused */
-  	0,	/* Slot 1  - unused */
-  	0,	/* Slot 2  - unused */
-  	0,	/* Slot 3  - unused */
-  	0,	/* Slot 4  - unused */
-  	0,	/* Slot 5  - unused */
-  	0,	/* Slot 6  - unused */
-  	0,	/* Slot 7  - unused */
-  	0,	/* Slot 8  - unused */
-  	0,	/* Slot 9  - unused */
-  	0,	/* Slot 10 - unused */
-  	0,	/* Slot 11 - unused */
-  	16,	/* Slot 12 - SCSI */
-  	0,	/* Slot 13 - unused */
-  	0,	/* Slot 14 - unused */
-  	0,	/* Slot 15 - unused */
-};
-
-static char BeBox_pci_IRQ_routes[] =
-{
-   	0,	/* Line 0 - Unused */
-   	9,	/* Line 1 */
-   	11,	/* Line 2 */
-   	14,	/* Line 3 */
-   	15	/* Line 4 */
-};
-
-/* IBM Nobis */
-static char Nobis_pci_IRQ_map[16] =
-{
-  	0,	/* Slot 0  - unused */
-  	0,	/* Slot 1  - unused */
-  	0,	/* Slot 2  - unused */
-  	0,	/* Slot 3  - unused */
-  	0,	/* Slot 4  - unused */
-  	0,	/* Slot 5  - unused */
-  	0,	/* Slot 6  - unused */
-  	0,	/* Slot 7  - unused */
-  	0,	/* Slot 8  - unused */
-  	0,	/* Slot 9  - unused */
-  	0,	/* Slot 10 - unused */
-  	0,	/* Slot 11 - unused */
-  	3,	/* Slot 12 - SCSI */
-  	0,	/* Slot 13 - unused */
-  	0,	/* Slot 14 - unused */
-  	0,	/* Slot 15 - unused */
-};
-
-static char Nobis_pci_IRQ_routes[] =
-{
-   	0,	/* Line 0 - Unused */
-   	13,	/* Line 1 */
-   	13,	/* Line 2 */
-   	13,	/* Line 3 */
-   	13      /* Line 4 */
-};
-
 
 /*
  * ibm 830 (and 850?).
@@ -324,16 +265,10 @@ pcibios_read_config_byte (unsigned char bus,
 	/* Note: the configuration registers don't always have this right! */
 	if (offset == PCI_INTERRUPT_LINE)
 	{
-		if (Motherboard_map[dev] <= 4)
-		{
-			*val = Motherboard_routes[Motherboard_map[dev]];
-			/*printk("dev %d map %d route %d\n",
-			  dev,Motherboard_map[dev],
-			  Motherboard_routes[Motherboard_map[dev]]);*/
-		} else
-		{ /* Pseudo interrupts [for BeBox] */
-			*val = Motherboard_map[dev];
-		}
+		*val = Motherboard_routes[Motherboard_map[dev]];
+		/*printk("dev %d map %d route %d\n",
+		  dev,Motherboard_map[dev],
+		  Motherboard_routes[Motherboard_map[dev]]);*/
 #ifdef PCI_DEBUG	
 		printk("PCI Read Interrupt Line[%d.%d] = %d\n", bus, dev, *val);
 #endif		
@@ -344,11 +279,11 @@ pcibios_read_config_byte (unsigned char bus,
 #endif		
 	if ((bus != 0) || (dev < 11) || (dev > 16))
 	{
-		*val = 0xFFFFFFFF;
+		*val = (unsigned long) 0xFFFFFFFF;
 		return PCIBIOS_DEVICE_NOT_FOUND;
 	} else
 	{
-		ptr = (unsigned char *)(0x80800000 | (1<<dev) | offset ^ 1);
+		ptr = (unsigned char *)(0x80800000 | (1<<dev) | (offset ^ 1));
 #ifdef PCI_DEBUG	
 		printk("[%x] ", ptr);
 #endif		
@@ -421,7 +356,7 @@ pcibios_write_config_byte (unsigned char bus,
 		return PCIBIOS_DEVICE_NOT_FOUND;
 	} else
 	{
-		ptr = (unsigned char *)(0x80800000 | (1<<dev) | offset ^ 1);
+		ptr = (unsigned char *)(0x80800000 | (1<<dev) | (offset^1));
 		*ptr = _val;
 	}
 	return PCIBIOS_SUCCESSFUL;
@@ -432,7 +367,7 @@ pcibios_find_device (unsigned short vendor, unsigned short device_id,
 		     unsigned short index, unsigned char *bus,
 		     unsigned char *dev)
 {
-	unsigned long w, desired = (device_id << 16) | vendor;
+	unsigned int w, desired = (device_id << 16) | vendor;
 	int devnr;
 
 	if (vendor == 0xffff) {
@@ -514,16 +449,15 @@ const char *pcibios_strerror(int error)
  * Note: This routine has to access the PCI configuration space
  * for the PCI bridge chip (Intel 82378).
  */
-unsigned long pcibios_init(unsigned long mem_start,unsigned long mem_end)
+__initfunc(unsigned long pcibios_init(unsigned long mem_start,unsigned long mem_end))
 {
 	return mem_start;
 }
 
-unsigned long route_pci_interrupts(void)
+__initfunc(unsigned long route_pci_interrupts(void))
 {
 	unsigned char *ibc_pirq = (unsigned char *)0x80800860;
 	unsigned char *ibc_pcicon = (unsigned char *)0x80800840;
-	extern unsigned long isBeBox[];
 	int i;
 	
 	if ( _machine == _MACH_Motorola)
@@ -547,77 +481,74 @@ unsigned long route_pci_interrupts(void)
 			Motherboard_routes = Blackhawk_pci_IRQ_routes;
 			break;
 		}
+	} else if ( _machine == _MACH_IBM )
+	{
+		unsigned char pl_id;
+		unsigned index;
+		unsigned char fn, bus;
+		unsigned int addr;
+		unsigned char dma_mode, ide_mode;
+		
+		Motherboard_map_name = "IBM 8xx (Carolina)";
+		Motherboard_map = ibm8xx_pci_IRQ_map;
+		Motherboard_routes = ibm8xx_pci_IRQ_routes;
+		
+		for (index = 0;
+		     !pcibios_find_device (PCI_VENDOR_ID_IBM, 
+					   PCI_DEVICE_ID_IBM_CORAL, 
+					   index, &bus, &fn); ++index)
+		{
+			pcibios_read_config_dword(bus, fn, 0x10, &addr);
+			addr &= ~0x3;
+			outb(0x26, addr);
+			dma_mode = inb(addr+4);
+			outb(0x25, addr);
+			ide_mode = inb(addr+4);
+			/*printk("CORAL I/O at 0x%x, DMA mode: %x, IDE mode: %x", 
+			  addr, dma_mode, ide_mode);*/
+			/* Make CDROM non-DMA */
+			ide_mode = (ide_mode & 0x0F) | 0x20;
+			outb(0x25, addr);
+			outb(ide_mode, addr+4);
+			dma_mode = dma_mode & ~0x80;
+			outb(0x26, addr);
+			outb(dma_mode, addr+4);
+			outb(0x26, addr);
+			dma_mode = inb(addr+4);
+			outb(0x25, addr);
+			ide_mode = inb(addr+4);
+			/*printk("=> DMA mode: %x, IDE mode: %x\n", 
+			  dma_mode, ide_mode);*/
+		}
+		
+		/* Setup the PCI INT mappings for the Carolina */
+		/* These are PCI Interrupt Route Control [1|2] Register */
+		outb(Carolina_PIRQ_routes[0], 0x0890);
+		outb(Carolina_PIRQ_routes[1], 0x0891);
+		
+		pl_id=inb(0x0852);
+		/*printk("CPU Planar ID is %#0x\n", pl_id);*/
+		
+		if (pl_id == 0x0C) {
+			/* INDI */
+			Motherboard_map[12] = 1;
+		}
+#if 0			
+		/*printk("Changing IRQ mode\n");*/
+		pl_id=inb(0x04d0);
+		/*printk("Low mask is %#0x\n", pl_id);*/
+		outb(pl_id|CAROLINA_IRQ_EDGE_MASK_LO, 0x04d0);
+		
+		pl_id=inb(0x04d1);
+		/*printk("Hi mask is  %#0x\n", pl_id);*/
+		outb(pl_id|CAROLINA_IRQ_EDGE_MASK_HI, 0x04d1);
+		pl_id=inb(0x04d1);
+		/*printk("Hi mask now %#0x\n", pl_id);*/
+#endif			
 	} else
 	{
-		if ( _machine == _MACH_IBM )
-		{
-			unsigned char pl_id;
-			unsigned long flags;
-			unsigned index;
-			unsigned char fn, bus;
-			unsigned int addr;
-			unsigned char dma_mode, ide_mode;
-			int i;
-			
-			Motherboard_map_name = "IBM 8xx (Carolina)";
-			Motherboard_map = ibm8xx_pci_IRQ_map;
-			Motherboard_routes = ibm8xx_pci_IRQ_routes;
-ll_printk("before loop\n");			
-			
-			for (index = 0;
-			     !pcibios_find_device (PCI_VENDOR_ID_IBM, 
-						   PCI_DEVICE_ID_IBM_CORAL, 
-						   index, &bus, &fn); ++index)
-			{
-				pcibios_read_config_dword(bus, fn, 0x10, &addr);
-				addr &= ~0x3;
-				outb(0x26, addr);
-				dma_mode = inb(addr+4);
-				outb(0x25, addr);
-				ide_mode = inb(addr+4);
-				/*printk("CORAL I/O at 0x%x, DMA mode: %x, IDE mode: %x", 
-				       addr, dma_mode, ide_mode);*/
-				/* Make CDROM non-DMA */
-				ide_mode = (ide_mode & 0x0F) | 0x20;
-				outb(0x25, addr);
-				outb(ide_mode, addr+4);
-				dma_mode = dma_mode & ~0x80;
-				outb(0x26, addr);
-				outb(dma_mode, addr+4);
-				outb(0x26, addr);
-				dma_mode = inb(addr+4);
-				outb(0x25, addr);
-				ide_mode = inb(addr+4);
-				/*printk("=> DMA mode: %x, IDE mode: %x\n", 
-				       dma_mode, ide_mode);*/
-			}
-			
-			/* Setup the PCI INT mappings for the Carolina */
-			/* These are PCI Interrupt Route Control [1|2] Register */
-			outb(Carolina_PIRQ_routes[0], 0x0890);
-			outb(Carolina_PIRQ_routes[1], 0x0891);
-			
-			pl_id=inb(0x0852);
-			/*printk("CPU Planar ID is %#0x\n", pl_id);*/
-			
-			if (pl_id == 0x0C) {
-				/* INDI */
-				Motherboard_map[12] = 1;
-			}
-ll_printk("before edge/level\n");			
-#if 0			
-			/*printk("Changing IRQ mode\n");*/
-			pl_id=inb(0x04d0);
-			/*printk("Low mask is %#0x\n", pl_id);*/
-			outb(pl_id|CAROLINA_IRQ_EDGE_MASK_LO, 0x04d0);
-			
-			pl_id=inb(0x04d1);
-			/*printk("Hi mask is  %#0x\n", pl_id);*/
-			outb(pl_id|CAROLINA_IRQ_EDGE_MASK_HI, 0x04d1);
-			pl_id=inb(0x04d1);
-			/*printk("Hi mask now %#0x\n", pl_id);*/
-#endif			
-		}
+		printk("No known machine pci routing!\n");
+		return -1;
 	}
 	
 	/* Set up mapping from slots */
@@ -627,4 +558,5 @@ ll_printk("before edge/level\n");
 	}
 	/* Enable PCI interrupts */
 	*ibc_pcicon |= 0x20;
+	return 0;
 }

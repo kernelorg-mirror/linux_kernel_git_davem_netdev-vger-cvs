@@ -27,7 +27,7 @@ CROSS_COMPILE 	=powerpc-eabi-
 endif
 
 ASFLAGS		=
-LINKFLAGS	= -T arch/ppc/ld.script -Ttext $(KERNELBASE) -Bstatic
+LINKFLAGS	= -T arch/ppc/vmlinux.lds -Ttext $(KERNELBASE) -Bstatic
 CFLAGSINC	= -D__KERNEL__ -I$(TOPDIR)/include -D__powerpc__
 CFLAGS		= $(CFLAGSINC) \
 		-Wall -Wstrict-prototypes -Wno-uninitialized \
