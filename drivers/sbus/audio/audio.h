@@ -259,20 +259,28 @@ struct sparcaudio_operations
 		     struct sparcaudio_driver *);
 
 	/* Ask driver to begin playing a buffer. */
-	void (*start_output)(struct sparcaudio_driver *, __u8 * buffer, size_t count);
+	void (*start_output)(struct sparcaudio_driver *, __u8 *, unsigned long);
 
 	/* Ask driver to stop playing a buffer. */
 	void (*stop_output)(struct sparcaudio_driver *);
 
+	/* Ask driver to begin recording into a buffer. */
+	void (*start_input)(struct sparcaudio_driver *, __u8 *, unsigned long);
+
+	/* Ask driver to stop recording. */
+	void (*stop_input)(struct sparcaudio_driver *);
+
 	/* Return driver name/version to caller. (/dev/audio specific) */
-	void (*audio_getdev)(struct sparcaudio_driver *, audio_device_t *);
+	void (*sunaudio_getdev)(struct sparcaudio_driver *, audio_device_t *);
 };
 
 extern int register_sparcaudio_driver(struct sparcaudio_driver *);
 extern int unregister_sparcaudio_driver(struct sparcaudio_driver *);
 extern void sparcaudio_output_done(struct sparcaudio_driver *);
+extern void sparcaudio_input_done(struct sparcaudio_driver *);
 extern int sparcaudio_init(void);
 extern int amd7930_init(void);
+extern int cs4231_init(void);
 
 #endif
 

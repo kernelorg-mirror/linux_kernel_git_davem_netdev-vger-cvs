@@ -146,6 +146,12 @@ void sparcaudio_output_done(struct sparcaudio_driver * drv)
 	wake_up_interruptible(&drv->output_write_wait);
 }
 
+void sparcaudio_input_done(struct sparcaudio_driver * drv)
+{
+	/* XXX Implement! */
+}
+
+
 
 /*
  *	VFS layer interface
@@ -189,12 +195,8 @@ static int sparcaudio_write(struct inode * inode, struct file * file,
 		if (bytes_to_copy > PAGE_SIZE)
 			bytes_to_copy = PAGE_SIZE;
 
-		err = verify_area(VERIFY_READ, buf, bytes_to_copy);
-		if (err)
-			return err;
-
-		memcpy_fromfs(driver->output_buffers[driver->output_rear],
-			      buf, bytes_to_copy);
+		copy_from_user_ret(driver->output_buffers[driver->output_rear],
+			       buf, bytes_to_copy, -EFAULT);
 
 		printk(KERN_DEBUG "Stuffing %d in %d\n",
 			 bytes_to_copy, driver->output_rear);
@@ -236,16 +238,12 @@ static int sparcaudio_ioctl(struct inode * inode, struct file * file,
 		break;
 
 	case AUDIO_GETDEV:
-		if (driver->ops->audio_getdev) {
+		if (driver->ops->sunaudio_getdev) {
 			audio_device_t tmp;
 
-			driver->ops->audio_getdev(driver, &tmp);
+			driver->ops->sunaudio_getdev(driver, &tmp);
 
-			retval = verify_area(VERIFY_WRITE, (void *)arg, sizeof(audio_device_t));
-			if (retval < 0)
-				break;
-
-			memcpy_tofs((audio_device_t *)arg, &tmp, sizeof(tmp));
+			copy_to_user_ret((audio_device_t *)arg, &tmp, sizeof(tmp), -EFAULT);
 		} else
 			retval = -EINVAL;
 		break;
@@ -347,20 +345,17 @@ static struct file_operations sparcaudio_fops = {
 	sparcaudio_read,
 	sparcaudio_write,
 	NULL,			/* sparcaudio_readdir */
-	NULL,			/* sparcaudio_poll */
+	NULL,			/* sparcaudio_select */
 	sparcaudio_ioctl,
 	NULL,			/* sparcaudio_mmap */
 	sparcaudio_open,
 	sparcaudio_release
 };
 
-static struct symbol_table sparcaudio_syms = {
-#include <linux/symtab_begin.h>
-	X(register_sparcaudio_driver),
-	X(unregister_sparcaudio_driver),
-	X(sparcaudio_output_done),
-#include <linux/symtab_end.h>
-};
+EXPORT_SYMBOL(register_sparcaudio_driver);
+EXPORT_SYMBOL(unregister_sparcaudio_driver);
+EXPORT_SYMBOL(sparcaudio_output_done);
+EXPORT_SYMBOL(sparcaudio_input_done);
 
 #ifdef MODULE
 int init_module(void)
@@ -368,15 +363,16 @@ int init_module(void)
 __initfunc(int sparcaudio_init(void))
 #endif
 {
-	/* Export symbols for use by the low-level drivers. */
-	register_symtab(&sparcaudio_syms);
-
 	/* Register our character device driver with the VFS. */
 	if (register_chrdev(SOUND_MAJOR, "sparcaudio", &sparcaudio_fops))
 		return -EIO;
 
 #ifdef CONFIG_SPARCAUDIO_AMD7930
 	amd7930_init();
+#endif
+
+#ifdef CONFIG_SPARCAUDIO_CS4231
+	cs4231_init();
 #endif
 
 	return 0;

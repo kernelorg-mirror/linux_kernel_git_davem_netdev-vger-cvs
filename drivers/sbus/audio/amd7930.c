@@ -30,9 +30,13 @@
 
 /* Private information we store for each amd7930 chip. */
 struct amd7930_info {
-	/* Current buffer that the driver is sending. */
-	volatile __u8 * ptr;
-	volatile unsigned long count;
+	/* Current buffer that the driver is playing. */
+	volatile __u8 * output_ptr;
+	volatile unsigned long output_count;
+
+	/* Current record buffer. */
+	volatile __u8 * input_ptr;
+	volatile unsigned long input_count;
 
 	/* Device registers information. */
 	struct amd7930 *regs;
@@ -191,21 +195,35 @@ static void amd7930_interrupt(int irq, void *dev_id, struct pt_regs *intr_regs)
 	dummy = regs->ir;
 
 	/* Send the next byte of outgoing data. */
-	if (info->ptr && info->count > 0) {
-		/* Send the next byte and advance the head pointer. */
-		regs->bbtb = *(info->ptr);
-		info->ptr++;
-		info->count--;
+	if (info->output_ptr && info->output_count > 0) {
+		/* Send the next byte and advance buffer pointer. */
+		regs->bbtb = *(info->output_ptr);
+		info->output_ptr++;
+		info->output_count--;
 
 		/* Done with the buffer? Notify the midlevel driver. */
-		if (info->count == 0) {
-			info->ptr = NULL;
-			info->count = 0;
+		if (info->output_count == 0) {
+			info->output_ptr = NULL;
+			info->output_count = 0;
 			sparcaudio_output_done(drv);
 		}
 	}
-}
 
+	/* Read the next byte of incoming data. */
+	if (info->input_ptr && info->input_count > 0) {
+		/* Get the next byte and advance buffer pointer. */
+		*(info->input_ptr) = regs->bbrb;
+		info->input_ptr++;
+		info->input_count--;
+
+		/* Done with the buffer? Notify the midlevel driver. */
+		if (info->input_count == 0) {
+			info->input_ptr = NULL;
+			info->input_count = 0;
+			sparcaudio_input_done(drv);
+		}
+	}
+}
 
 
 static int amd7930_open(struct inode * inode, struct file * file,
@@ -244,12 +262,12 @@ static void amd7930_release(struct inode * inode, struct file * file,
 }
 
 static void amd7930_start_output(struct sparcaudio_driver *drv,
-				 __u8 * buffer, size_t count)
+				 __u8 * buffer, unsigned long count)
 {
 	struct amd7930_info *info = (struct amd7930_info *)drv->private;
 
-	info->ptr = buffer;
-	info->count = count;
+	info->output_ptr = buffer;
+	info->output_count = count;
 	amd7930_enable_ints(drv);
 }
 
@@ -257,12 +275,35 @@ static void amd7930_stop_output(struct sparcaudio_driver *drv)
 {
 	struct amd7930_info *info = (struct amd7930_info *)drv->private;
 
-	amd7930_disable_ints(drv);
-	info->ptr = NULL;
-	info->count = 0;
+	info->output_ptr = NULL;
+	info->output_count = 0;
+
+	if (!info->input_ptr)
+		amd7930_disable_ints(drv);
 }
 
-static void amd7930_audio_getdev(struct sparcaudio_driver *drv,
+static void amd7930_start_input(struct sparcaudio_driver *drv,
+				__u8 * buffer, unsigned long count)
+{
+	struct amd7930_info *info = (struct amd7930_info *)drv->private;
+
+	info->input_ptr = buffer;
+	info->input_count = count;
+	amd7930_enable_ints(drv);
+}
+
+static void amd7930_stop_input(struct sparcaudio_driver *drv)
+{
+	struct amd7930_info *info = (struct amd7930_info *)drv->private;
+
+	info->input_ptr = NULL;
+	info->input_count = 0;
+
+	if (!info->output_ptr)
+		amd7930_disable_ints(drv);
+}
+
+static void amd7930_sunaudio_getdev(struct sparcaudio_driver *drv,
 				 audio_device_t * audinfo)
 {
 	strncpy(audinfo->name, "amd7930", sizeof(audinfo->name) - 1);
@@ -284,12 +325,14 @@ static struct sparcaudio_operations amd7930_ops = {
 	NULL,			/* amd7930_ioctl */
 	amd7930_start_output,
 	amd7930_stop_output,
-	amd7930_audio_getdev,
+	amd7930_start_input,
+	amd7930_stop_input,
+	amd7930_sunaudio_getdev,
 };
 
 /* Attach to an amd7930 chip given its PROM node. */
 static int amd7930_attach(struct sparcaudio_driver *drv, int node,
-			  struct linux_sbus *sbus)
+			  struct linux_sbus *sbus, struct linux_sbus_device *sdev)
 {
 	struct linux_prom_registers regs;
 	struct linux_prom_irqs irq;
@@ -304,14 +347,14 @@ static int amd7930_attach(struct sparcaudio_driver *drv, int node,
 	/* Point at the information structure and initialize it. */
 	drv->ops = &amd7930_ops;
 	info = (struct amd7930_info *)drv->private;
-	info->ptr = NULL;
-	info->count = 0;
+	info->output_ptr = info->input_ptr = NULL;
+	info->output_count = info->input_count = 0;
 	info->ints_on = 1; /* force disable below */
 
 	/* Map the registers into memory. */
 	prom_getproperty(node, "reg", (char *)&regs, sizeof(regs));
-	if (sbus)
-		prom_apply_sbus_ranges(sbus, &regs, 1);
+	if (sbus && sdev)
+		prom_apply_sbus_ranges(sbus, &regs, 1, sdev);
 	info->regs_size = regs.reg_size;
 	info->regs = sparc_alloc_io(regs.phys_addr, 0, regs.reg_size,
 					   "amd7930", regs.which_io, 0);
@@ -398,7 +441,7 @@ __initfunc(int amd7930_init(void))
 	/* Try to find the sun4c "audio" node first. */
 	node = prom_getchild(prom_root_node);
 	node = prom_searchsiblings(node, "audio");
-	if (node && amd7930_attach(&drivers[0], node, NULL) == 0)
+	if (node && amd7930_attach(&drivers[0], node, NULL, NULL) == 0)
 		num_drivers = 1;
 	else
 		num_drivers = 0;
@@ -411,7 +454,7 @@ __initfunc(int amd7930_init(void))
 				continue;
 
 			if (amd7930_attach(&drivers[num_drivers],
-					   sdev->prom_node, sdev->my_bus) == 0)
+					   sdev->prom_node, sdev->my_bus, sdev) == 0)
 				num_drivers++;
 		}
 	}
