@@ -22,6 +22,8 @@
 
 #define PAGE_SIZE       4096
 
+#define NOP_INSN        0x01000000        /* Used to patch sparc_save_state */
+
 /* Here are some trap goodies */
 
 
@@ -49,7 +51,7 @@
  */
 
 #define TRAP_ENTRY_TIMER \
-        mov 10, %l3; rd %psr, %l0; b sparc_timer; nop;
+        rd %psr, %l0; b sparc_timer; nop; nop;
 
 /* Non-maskable interrupt entry macro. You have to turn off all interrupts
  * to not receive this. This is usually due to a asynchronous memory error.
@@ -67,16 +69,21 @@
  *       See TRAP_WIN_CLEAN in entry.S for details.
  */
 
-#define THREAD_UWINDOWS 0x3bc
-#define THREAD_WIM 0x3c0
-#define THREAD_W_SAVED 0x3c4
-#define THREAD_KSP 0x3c8
-#define THREAD_USP 0x3cc
-#define THREAD_PSR 0x3d0
-#define THREAD_PC  0x3d4
-#define THREAD_NPC 0x3d8
-#define THREAD_Y   0x3dc
-#define THREAD_REG_WINDOW 0x3e4
+/* First generic task_struct offsets */
+#define TASK_STATE        0x000
+#define TASK_PRI          0x008
+#define TASK_KSTACK_PG    0x250
+
+#define THREAD_UWINDOWS   0x3b8
+#define THREAD_WIM        0x3bc
+#define THREAD_W_SAVED    0x3c0
+#define THREAD_KSP        0x3c4
+#define THREAD_USP        0x3c8
+#define THREAD_PSR        0x3cc
+#define THREAD_PC         0x3d0
+#define THREAD_NPC        0x3d4
+#define THREAD_Y          0x3d8
+#define THREAD_REG_WINDOW 0x3e0
 
 /* More fun offset macros. These are for pt_regs. */
 
@@ -100,5 +107,11 @@
 #define PT_I5     0x44
 #define PT_I6     0x48
 #define PT_I7     0x4c
+
+/* Fun with fork() */
+#define MSS_WIM       0x0
+#define MSS_UWINDOWS  0x4
+#define MSS_W_SAVED    0x8
+#define MSS_PSR       0xc
 
 #endif __SPARC_HEAD_H
