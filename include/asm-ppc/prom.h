@@ -5,8 +5,6 @@
  * Copyright (C) 1996 Paul Mackerras.
  */
 
-#include <linux/config.h>
-
 typedef void *phandle;
 typedef void *ihandle;
 
@@ -20,6 +18,11 @@ struct address_range {
 	unsigned int space;
 	unsigned int address;
 	unsigned int size;
+};
+
+struct interrupt_info {
+	int	line;
+	int	sense;		/* +ve/-ve logic, edge or level, etc. */
 };
 
 struct reg_property {
@@ -48,7 +51,7 @@ struct device_node {
 	int	n_addrs;
 	struct	address_range *addrs;
 	int	n_intrs;
-	int	*intrs;
+	struct	interrupt_info *intrs;
 	char	*full_name;
 	struct	property *properties;
 	struct	device_node *parent;
