@@ -1,4 +1,4 @@
-/* $Id: leo.c,v 1.22 1997-07-31 07:37:12 davem Exp $
+/* $Id: leo.c,v 1.23 1997-08-20 07:38:38 davem Exp $
  * leo.c: SUNW,leo 24/8bit frame buffer driver
  *
  * Copyright (C) 1996,1997 Jakub Jelinek (jj@sunsite.mff.cuni.cz)
@@ -497,7 +497,7 @@ static void
 leo_reset (fbinfo_t *fb)
 {
 	if (fb->setcursor)
-		sun_hw_hide_cursor ();
+		sbus_hw_hide_cursor ();
 }
 
 

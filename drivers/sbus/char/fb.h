@@ -1,4 +1,4 @@
-/* $Id: fb.h,v 1.29 1997-07-15 09:48:48 jj Exp $
+/* $Id: fb.h,v 1.30 1997-08-20 07:38:34 davem Exp $
  * fb.h: contains the definitions of the structures that various sun
  *       frame buffer can use to do console driver stuff.
  *
@@ -149,6 +149,8 @@ typedef struct fbinfo {
 	void   (*setcursormap)(struct fbinfo *, unsigned char *, 
 			unsigned char *, unsigned char *);
 	unsigned long (*postsetup)(struct fbinfo *, unsigned long);
+	void (*clear_fb)(int);
+	void (*set_other_palette)(int);
 	void	(*blitc)(unsigned short, int, int);
 	void	(*setw)(int, int, unsigned short, int);
 	void	(*cpyw)(int, int, unsigned short *, int);
@@ -196,13 +198,13 @@ extern unsigned long get_phys (unsigned long addr);
 extern int get_iospace (unsigned long addr);
 extern void render_screen(void);
 
-extern void sun_hw_hide_cursor(void);
-extern void sun_hw_set_cursor(int, int);
-extern int sun_hw_scursor(struct fbcursor *,fbinfo_t *);
-extern int sun_hw_cursor_shown;
+extern void sbus_hw_hide_cursor(void);
+extern void sbus_hw_set_cursor(int, int);
+extern int sbus_hw_scursor(struct fbcursor *,fbinfo_t *);
+extern int sbus_hw_cursor_shown;
 extern int sun_prom_console_id;
 
-extern unsigned long sun_cg_postsetup(fbinfo_t *, unsigned long);
+extern unsigned long cg_postsetup(fbinfo_t *, unsigned long);
 
 #define FB_DEV(x) (MINOR(x) / 32)
 

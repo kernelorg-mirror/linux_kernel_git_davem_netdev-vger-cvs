@@ -1,4 +1,4 @@
-/* $Id: cgsix.c,v 1.35 1997-07-17 02:21:45 davem Exp $
+/* $Id: cgsix.c,v 1.36 1997-08-20 07:38:36 davem Exp $
  * cgsix.c: cgsix frame buffer driver
  *
  * Copyright (C) 1996 Miguel de Icaza (miguel@nuclecu.unam.mx)
@@ -410,7 +410,7 @@ cg6_reset (fbinfo_t *fb)
 	unsigned int rev, conf;
 
 	if (fb->setcursor)
-		sun_hw_hide_cursor ();
+		sbus_hw_hide_cursor ();
 	/* Turn off stuff in the Transform Engine. */
 	cg6->tec->tec_matrix = 0;
 	cg6->tec->tec_clip = 0;
@@ -466,7 +466,7 @@ __initfunc(void cg6_setup (fbinfo_t *fb, int slot, u32 cg6, int cg6_io))
 	fb->setcursor = cg6_setcursor;
 	fb->setcursormap = cg6_setcursormap;
 	fb->setcurshape = cg6_setcurshape;
-	fb->postsetup = sun_cg_postsetup;
+	fb->postsetup = cg_postsetup;
 	fb->blitc = cg6_blitc;
 	fb->setw = cg6_setw;
 	fb->cpyw = cg6_cpyw;

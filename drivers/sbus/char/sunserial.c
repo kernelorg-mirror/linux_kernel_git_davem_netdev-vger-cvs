@@ -1,4 +1,4 @@
-/* $Id: sunserial.c,v 1.46 1997-08-12 04:13:06 ecd Exp $
+/* $Id: sunserial.c,v 1.47 1997-08-20 07:38:41 davem Exp $
  * serial.c: Serial port driver for the Sparc.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -22,6 +22,7 @@
 #include <linux/keyboard.h>
 #include <linux/console.h>
 #include <linux/delay.h>
+#include <linux/version.h>
 #include <linux/init.h>
 
 #include <asm/io.h>
@@ -1877,7 +1878,7 @@ int rs_open(struct tty_struct *tty, struct file * filp)
 
 static void show_serial_version(void)
 {
-	char *revision = "$Revision: 1.46 $";
+	char *revision = "$Revision: 1.47 $";
 	char *version, *p;
 
 	version = strchr(revision, ' ');
@@ -2262,6 +2263,15 @@ no_options:
 	termios->c_cflag = cflag;
 }
 
+__initfunc(static void serial_finish_init(void (*printfunc)(const char *, unsigned)))
+{
+	extern unsigned char *linux_serial_image;
+	char buffer[2048];
+	
+	sprintf (buffer, linux_serial_image, UTS_RELEASE);
+	(*printfunc)(buffer, strlen(buffer));
+}
+
 static inline void
 rs_cons_check(struct sun_serial *ss, int channel)
 {
@@ -2286,8 +2296,6 @@ rs_cons_check(struct sun_serial *ss, int channel)
 		o = 1;
 		/* double whee.. */
 		if(!consout_registered) {
-			extern void serial_finish_init (void (*)(const char *, unsigned count));
-
 			serial_finish_init (zs_console_print);
 			register_console(&console);
 			consout_registered = 1;

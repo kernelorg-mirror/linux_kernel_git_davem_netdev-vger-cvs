@@ -110,33 +110,43 @@ static inline unsigned short scr_readw(unsigned short * addr)
 }
 
 #elif defined(CONFIG_SUN_CONSOLE)
-#include <linux/vt_kern.h>
-#include <linux/kd.h>
-extern int sun_blitc(unsigned int, unsigned long);
-extern void memsetw(void * s, unsigned short c, unsigned int count);
-extern void memcpyw(unsigned short *to, unsigned short *from, unsigned int count);
-extern unsigned long video_mem_term;
 
-/* Basically the same as the TGA stuff. */
-static inline void scr_writew(unsigned short val, unsigned short * addr)
-{
-        /*
-         * always deposit the char/attr, then see if it was to "screen" mem.
-	 * if so, then render the char/attr onto the real screen.
-         */
-	if (*addr != val) {
-        	*addr = val;
-		if ((unsigned long)addr < video_mem_term &&
-		    (unsigned long)addr >= video_mem_base &&
-		    vt_cons [fg_console]->vc_mode == KD_TEXT)
-			sun_blitc(val, (unsigned long) addr);
-	}
-}
+struct suncons_operations {
+	void (*memsetw)(void *, unsigned short, unsigned int);
+	void (*memcpyw)(unsigned short *, unsigned short *, unsigned int);
+	void (*scr_writew)(unsigned short, unsigned short *);
+	unsigned short (*scr_readw)(unsigned short *);
+	void (*get_scrmem)(int);
+	void (*set_scrmem)(int, long);
+	void (*set_origin)(unsigned short);
+	void (*hide_cursor)(void);
+	void (*set_cursor)(int);
+	int (*set_get_font)(char *, int, int);
+	int (*con_adjust_height)(unsigned long);
+	int (*set_get_cmap)(unsigned char *, int);
+	void (*set_palette)(void);
+	void (*set_other_palette)(int);
+	void (*console_restore_palette)(void);
+	unsigned long (*con_type_init)(unsigned long, const char **);
+	void (*con_type_init_finish)(void);
 
-static inline unsigned short scr_readw(unsigned short * addr)
-{
-	return *addr;
-}
+	/* VESA powerdown methods */
+	void (*vesa_blank)(void);
+	void (*vesa_unblank)(void);
+	void (*set_vesa_blanking)(const unsigned long);
+	void (*vesa_powerdown)(void);
+
+	void (*clear_screen)(void);
+	void (*render_screen)(void);
+	void (*clear_margin)(void);
+};
+
+extern struct suncons_operations suncons_ops;
+
+#define memsetw(s,c,count)	suncons_ops.memsetw((s),(c),(count))
+#define memcpyw(to,from,count)	suncons_ops.memcpyw((to),(from),(count))
+#define scr_writew(val,addr)	suncons_ops.scr_writew((val),(addr))
+#define scr_readw(addr)		suncons_ops.scr_readw((addr))
 
 #elif defined(CONFIG_PMAC_CONSOLE)
 extern void pmac_blitc(unsigned, unsigned long);

@@ -1,4 +1,4 @@
-/* $Id: creator.c,v 1.8 1997-07-22 06:14:12 davem Exp $
+/* $Id: creator.c,v 1.9 1997-08-20 07:38:40 davem Exp $
  * creator.c: Creator/Creator3D frame buffer driver
  *
  * Copyright (C) 1997 Jakub Jelinek (jj@sunsite.mff.cuni.cz)
@@ -484,7 +484,7 @@ ffb_reset (fbinfo_t *fb)
 	int fifo;
 
 	if (fb->setcursor)
-		sun_hw_hide_cursor ();
+		sbus_hw_hide_cursor ();
 	
 	while ((fifo = (ffb->fbc->ucsr & FFB_UCSR_FIFO_MASK)) < 8);
  	ffb->fbc->ppc = (FFB_PPC_ACE_DISABLE << FFB_PPC_ACE_SHIFT) |
