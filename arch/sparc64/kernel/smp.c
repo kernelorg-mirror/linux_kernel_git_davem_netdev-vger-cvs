@@ -63,7 +63,7 @@ int smp_info(char *buf)
 	for (i = 0; i < NR_CPUS; i++)
 		if(cpu_present_map & (1UL << i))
 			len += sprintf(buf + len,
-					"CPU%d:\t\tonline\n", i
+					"CPU%d:\t\tonline\n", i);
 	return len;
 }
 
