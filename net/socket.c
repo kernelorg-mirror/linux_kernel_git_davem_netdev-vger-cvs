@@ -440,7 +440,6 @@ struct socket *sock_alloc(void)
 	struct socket * sock;
 
 	inode = get_empty_inode();
-
 	if (!inode)
 		return NULL;
 
@@ -1713,10 +1712,6 @@ void __init sock_init(void)
 
 	proto_init();
 
-	/*
-	 *	Register sockfs before anyone below
-	 *	tries to create dummy sockets etc.
-	 */
 	register_filesystem(&sock_fs_type);
 	sock_mnt = kern_mount(&sock_fs_type);
 
