@@ -353,5 +353,7 @@ EXPORT_SYMBOL(dlci_ioctl_hook);
 EXPORT_SYMBOL(qdisc_destroy);
 EXPORT_SYMBOL(qdisc_reset);
 EXPORT_SYMBOL(register_qdisc);
+EXPORT_SYMBOL(unregister_qdisc);
+EXPORT_SYMBOL(noop_qdisc);
 
 #endif  /* CONFIG_NET */
