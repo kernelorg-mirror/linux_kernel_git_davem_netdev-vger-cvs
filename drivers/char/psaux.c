@@ -632,7 +632,10 @@ __initfunc(int psaux_init(void))
 		poll_aux_status();
 #endif /* INITIALIZE_DEVICE */
 		outb_p(KBD_CCMD_MOUSE_DISABLE, KBD_CNTL_REG); /* Disable Aux device */
-		aux_write_dev(AUX_INTS_OFF);		    /* Disable controller interrupts */
+		poll_aux_status();
+		outb_p(KBD_CCMD_WRITE_MODE, KBD_CNTL_REG);    /* Disable controller interrupts */
+		poll_aux_status();
+		outb_p(AUX_INTS_OFF, KBD_DATA_REG);
 		poll_aux_status();
 		aux_end_atomic();
 	}
