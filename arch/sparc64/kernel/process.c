@@ -1,4 +1,4 @@
-/*  $Id: process.c,v 1.34 1997-07-31 02:38:05 davem Exp $
+/*  $Id: process.c,v 1.35 1997-07-31 05:28:13 davem Exp $
  *  arch/sparc64/kernel/process.c
  *
  *  Copyright (C) 1995, 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -280,7 +280,7 @@ void show_regs(struct pt_regs *regs)
 	__show_regs(regs);
 #ifdef __SMP__
 	{
-		extern smp_report_regs(void);
+		extern void smp_report_regs(void);
 
 		smp_report_regs();
 	}

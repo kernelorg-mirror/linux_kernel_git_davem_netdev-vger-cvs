@@ -79,15 +79,13 @@ extern __inline__ void spin_lock(spinlock_t *lock)
 {
 	__asm__ __volatile__("
 1:	ldstub		[%0], %%g2
-	brz,pt		%%g2, 2f
+	brnz,pn		%%g2, 2f
 	 membar		#StoreLoad | #StoreStore
-	b,a		3f
-2:
-	.text		2
-3:	ldub		[%0], %%g2
-	brnz,pt		%%g2, 3b
+	.subsection	2
+2:	ldub		[%0], %%g2
+	brnz,pt		%%g2, 2b
 	 membar		#LoadLoad
-	b,a		1b
+	b,a,pt		%%xcc, 1b
 	.previous
 "	: /* no outputs */
 	: "r" (lock)
@@ -119,15 +117,13 @@ extern __inline__ void spin_lock_irq(spinlock_t *lock)
 	__asm__ __volatile__("
 	wrpr		%%g0, 15, %%pil
 1:	ldstub		[%0], %%g2
-	brz,pt		%%g2, 2f
+	brnz,pn		%%g2, 2f
 	 membar		#StoreLoad | #StoreStore
-	b,a		3f
-2:
-	.text		2
-3:	ldub		[%0], %%g2
-	brnz,pt		%%g2, 3b
+	.subsection	2
+2:	ldub		[%0], %%g2
+	brnz,pt		%%g2, 2b
 	 membar		#LoadLoad
-	b,a		1b
+	b,a,pt		%%xcc, 1b
 	.previous
 "	: /* no outputs */
 	: "r" (lock)
@@ -152,15 +148,13 @@ do {	register spinlock_t *lp asm("g1");			\
 	"\n	rdpr		%%pil, %0\n"			\
 	"	wrpr		%%g0, 15, %%pil\n"		\
 	"1:	ldstub		[%1], %%g2\n"			\
-	"	brz,pt		%%g2, 2f\n"			\
+	"	brnz,pn		%%g2, 2f\n"			\
 	"	 membar		#StoreLoad | #StoreStore\n"	\
-	"	b,a		3f\n"				\
-	"2:\n"							\
-	"	.text		2\n"				\
-	"3:	ldub		[%1], %%g2\n"			\
-	"	brnz,pt		%%g2, 3b\n"			\
+	"	.subsection	2\n"				\
+	"2:	ldub		[%1], %%g2\n"			\
+	"	brnz,pt		%%g2, 2b\n"			\
 	"	 membar		#LoadLoad\n"			\
-	"	b,a		1b\n"				\
+	"	b,a,pt		%%xcc, 1b\n"			\
 	"	.previous\n"					\
 	: "=&r" (flags)						\
 	: "r" (lp)						\
@@ -187,19 +181,17 @@ extern __inline__ void read_lock(rwlock_t *rw)
 {
 	__asm__ __volatile__("
 1:	ldx		[%0], %%g2
-	brgez,pt	%%g2, 4f
-	 add		%%g2, 1, %%g3
-	b,a		2f
-4:	casx		[%0], %%g2, %%g3
+	brlz,pn		%%g2, 2f
+4:	 add		%%g2, 1, %%g3
+	casx		[%0], %%g2, %%g3
 	cmp		%%g2, %%g3
 	bne,pn		%%xcc, 1b
 	 membar		#StoreLoad | #StoreStore
-	.text		2
+	.subsection	2
 2:	ldx		[%0], %%g2
 	brlz,pt		%%g2, 2b
 	 membar		#LoadLoad
-	b		4b
-	 add		%%g2, 1, %%g3
+	b,a,pt		%%xcc, 4b
 	.previous
 "	: /* no outputs */
 	: "r" (rw)
@@ -226,30 +218,25 @@ extern __inline__ void write_lock(rwlock_t *rw)
 	sethi		%%uhi(0x8000000000000000), %%g5
 	sllx		%%g5, 32, %%g5
 1:	ldx		[%0], %%g2
-	brgez,pt	%%g2, 4f
-	 or		%%g2, %%g5, %%g3
-	b,a		5f
-4:	casx		[%0], %%g2, %%g3
+	brlz,pn		%%g2, 5f
+4:	 or		%%g2, %%g5, %%g3
+	casx		[%0], %%g2, %%g3
 	cmp		%%g2, %%g3
 	bne,pn		%%xcc, 1b
 	 andncc		%%g3, %%g5, %%g0
-	be,pt		%%xcc, 2f
+	bne,pn		%%xcc, 7f
 	 membar		#StoreLoad | #StoreStore
-	b,a		7f
-2:
-	.text		2
+	.subsection	2
 7:	ldx		[%0], %%g2
-3:	andn		%%g2, %%g5, %%g3
+	andn		%%g2, %%g5, %%g3
 	casx		[%0], %%g2, %%g3
 	cmp		%%g2, %%g3
-	bne,a,pn	%%xcc, 3b
-	 ldx		[%0], %%g2
-	membar		#StoreLoad | #StoreStore
+	bne,pn		%%xcc, 7b
+	 membar		#StoreLoad | #StoreStore
 5:	ldx		[%0], %%g2
 	brnz,pt		%%g2, 5b
 	 membar		#LoadLoad
-	b		4b
-	 or		%%g2, %%g5, %%g3
+	b,a,pt		%%xcc, 4b
 	.previous
 "	: /* no outputs */
 	: "r" (rw)

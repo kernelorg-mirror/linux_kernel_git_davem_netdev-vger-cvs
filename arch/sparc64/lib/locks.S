@@ -1,4 +1,4 @@
-/* $Id: locks.S,v 1.4 1997-07-29 09:35:38 davem Exp $
+/* $Id: locks.S,v 1.5 1997-07-31 05:28:16 davem Exp $
  * locks.S: SMP low-level lock primitives on Sparc64.
  *
  * Copyright (C) 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -46,7 +46,7 @@ ___lock_reacquire_kernel:
 	 membar		#StoreLoad | #StoreStore
 2:	ldub		[%g1 + 0], %g2
 	brnz,pt		%g2, 2b
-	 membar		#LoadLoad | #LoadStore
+	 membar		#LoadLoad
 	b,pt		%xcc, 1b
 	 ldstub		[%g1 + 0], %g2
 3:	lduw		[%g6 + AOFF_task_processor], %g2
