@@ -11780,14 +11780,6 @@ static int __init sym53c8xx_pci_init(Scsi_Host_Template *tpnt,
 	**	           be skilled enough to understand the PCI specs.
 	*/
 
-	/*
-	**    PCI configuration is based on configuration registers being
-	**    coherent with hardware and software resource identifications.
-	**    This is fairly simple, but seems still too complex for Sparc.
-	*/
-	base = __pa(base);
-	base_2 = __pa(base_2);
-
 	if (!cache_line_size)
 		suggested_cache_line_size = 16;
 
