@@ -1,4 +1,4 @@
-/*  $Id: signal.c,v 1.45 1996-08-21 23:50:32 ecd Exp $
+/*  $Id: signal.c,v 1.46 1996-09-04 23:47:36 davem Exp $
  *  linux/arch/sparc/kernel/signal.c
  *
  *  Copyright (C) 1991, 1992  Linus Torvalds
@@ -27,7 +27,8 @@
 asmlinkage int sys_waitpid(pid_t pid, unsigned long *stat_addr, int options);
 asmlinkage int do_signal(unsigned long oldmask, struct pt_regs * regs);
 
-#define DEBUG_FATAL_SIGNAL 1
+/* This turned off for production... */
+/* #define DEBUG_FATAL_SIGNAL 1 */
 
 #ifdef DEBUG_FATAL_SIGNAL
 extern void instruction_dump (unsigned long *pc);
