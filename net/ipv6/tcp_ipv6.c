@@ -5,7 +5,7 @@
  *	Authors:
  *	Pedro Roque		<roque@di.fc.ul.pt>	
  *
- *	$Id: tcp_ipv6.c,v 1.96 1999-03-05 13:23:13 davem Exp $
+ *	$Id: tcp_ipv6.c,v 1.97 1999-03-10 05:50:37 davem Exp $
  *
  *	Based on: 
  *	linux/net/ipv4/tcp.c
@@ -569,8 +569,15 @@ static int tcp_v6_sendmsg(struct sock *sk, struct msghdr *msg, int len)
 				msg->msg_flags);
 	/* Push out partial tail frames if needed. */
 	tp = &(sk->tp_pinfo.af_tcp);
-	if(tp->send_head && tcp_snd_test(sk, tp->send_head))
-		tcp_write_xmit(sk);
+	if(tp->send_head) {
+		if(tcp_snd_test(sk, tp->send_head))
+			tcp_write_xmit(sk);
+		else if (tp->packets_out == 0 && !tp->pending) {
+			/* We held off on this in tcp_send_skb() */
+			tp->pending = TIME_PROBE0;
+			tcp_reset_xmit_timer(sk, TIME_PROBE0, tp->rto);
+		}
+	}
 	release_sock(sk);
 
 out:
