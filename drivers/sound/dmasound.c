@@ -107,8 +107,8 @@ History:
 #include <asm/prom.h>
 #include <asm/io.h>
 #include <asm/dbdma.h>
-#include <asm/nvram.h>
 #include "awacs_defs.h"
+#include <linux/nvram.h>
 #include <linux/vt_kern.h>
 #endif /* CONFIG_PMAC */
 
@@ -177,7 +177,6 @@ int awacs_reg[5];
 
 #define HAS_16BIT_TABLES
 #undef HAS_8BIT_TABLES
-#define NONEXCLUSIVE_MIXER
 
 /*
  * Stuff for outputting a beep.  The values range from -327 to +327
@@ -3474,10 +3473,6 @@ static void mixer_init(void)
 
 static int mixer_open(int open_mode)
 {
-#ifndef NONEXCLUSIVE_MIXER
-	if (mixer.busy)
-		return(-EBUSY);
-#endif
 	mixer.busy = 1;
 	return(0);
 }
