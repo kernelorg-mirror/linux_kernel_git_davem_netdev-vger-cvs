@@ -138,16 +138,16 @@ static inline int copy_mm(unsigned long clone_flags, struct task_struct * tsk)
 		if (dup_mmap(mm))
 			goto dupmmap_fail;
 		return 0;
+
+	dupmmap_fail:
+		free_page_tables(mm);
+	npt_fail:
+		kfree(mm);
+		return -1;
 	}
 	current->mm->count++;
 	SET_PAGE_DIR(tsk, current->mm->pgd);
 	return 0;
-
-dupmmap_fail:
-	free_page_tables(mm);
-npt_fail:
-	kfree(mm);
-	return -1;
 }
 
 static inline int copy_fs(unsigned long clone_flags, struct task_struct * tsk)
