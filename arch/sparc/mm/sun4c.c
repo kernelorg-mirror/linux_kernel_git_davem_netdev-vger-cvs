@@ -225,8 +225,10 @@ static inline void sun4c_init_pseg_lists(void)
 static inline void sun4c_distribute_kernel_mapping(unsigned long address,
 						   unsigned char pseg)
 {
+	unsigned int flags;
 	int ctx, save_ctx;
 
+	save_flags(flags); cli();
 	save_ctx = get_context();
 	flush_user_windows();
 	for(ctx = 0; ctx < num_contexts; ctx++) {
@@ -234,12 +236,15 @@ static inline void sun4c_distribute_kernel_mapping(unsigned long address,
 		put_segmap(address, pseg);
 	}
 	set_context(save_ctx);
+	restore_flags(flags);
 }
 
 static inline void sun4c_delete_kernel_mapping(unsigned long address)
 {
+	unsigned int flags;
 	int ctx, save_ctx;
 
+	save_flags(flags); cli();
 	save_ctx = get_context();
 	flush_user_windows();
 
@@ -250,6 +255,7 @@ static inline void sun4c_delete_kernel_mapping(unsigned long address)
 		put_segmap(address, invalid_segment);
 	}
 	set_context(save_ctx);
+	restore_flags(flags);
 }
 
 /* NOTE: You can only lock kernel tlb entries, attempts to lock
@@ -474,7 +480,7 @@ pgd_t *sun4c_pgd_alloc(void)
 	return (pgd_t *) new_pgd;
 }
 
-/* Jumping to and fro different contexts, the modifying the pseg lists
+/* Jumping to and fro different contexts, the modifying of the pseg lists
  * must be atomic during the switch, or else...  The flush of the current
  * context happens in the actual context code to make sure the kernel
  * stack remains sane.
@@ -792,10 +798,9 @@ static inline void sun4c_check_for_ss2_cache_bug(void)
 }
 
 extern unsigned long free_area_init(unsigned long, unsigned long);
-extern unsigned long eintstack, intstack;
 
 /* Whee, this is now *ultra* clean and more managable */
-extern unsigned long end, copy_user_window, do_hw_interrupt;
+extern unsigned long end;
 extern void probe_mmu(void);
 
 unsigned long sun4c_paging_init(unsigned long start_mem, unsigned long end_mem)
@@ -839,9 +844,11 @@ unsigned long sun4c_paging_init(unsigned long start_mem, unsigned long end_mem)
 	/* Clean the MMU of excess garbage... */
 	for(ctx=0; ctx<num_contexts;ctx++) {
 		set_context(ctx);
-		for(vaddr = 0; vaddr < 0x20000000; vaddr += SUN4C_REAL_PGDIR_SIZE)
+		for(vaddr = 0; vaddr < 0x20000000;
+		    vaddr += SUN4C_REAL_PGDIR_SIZE)
 			put_segmap(vaddr,invalid_segment);
-		for(vaddr = 0xe0000000; vaddr < KERNBASE; vaddr += SUN4C_REAL_PGDIR_SIZE)
+		for(vaddr = 0xe0000000; vaddr < KERNBASE;
+		    vaddr += SUN4C_REAL_PGDIR_SIZE)
 			put_segmap(vaddr,invalid_segment);
 		for(vaddr = LINUX_OPPROM_ENDVM; vaddr != 0;
 		    vaddr += SUN4C_REAL_PGDIR_SIZE)
@@ -857,7 +864,8 @@ unsigned long sun4c_paging_init(unsigned long start_mem, unsigned long end_mem)
 	memset(swapper_pg_dir, 0, PAGE_SIZE);
 	memset(pg0, 0, PAGE_SIZE);
 	/* This makes us Solaris boot-loader 'safe' */
-	sun4c_pmd_set((pmd_t *) &swapper_pg_dir[KERNBASE>>SUN4C_PGDIR_SHIFT], pg0);
+	sun4c_pmd_set((pmd_t *) &swapper_pg_dir[KERNBASE>>SUN4C_PGDIR_SHIFT],
+		      pg0);
 
 	/* Initialize swapper_pg_dir to map the kernel
 	 * addresses in high memory.  Note that as soon as we get past
@@ -867,7 +875,8 @@ unsigned long sun4c_paging_init(unsigned long start_mem, unsigned long end_mem)
 	 * properly in the software page tables.
 	 */
 	kern_end = PAGE_ALIGN(end_mem);
-	for(kern_begin = KERNBASE; kern_begin < kern_end; kern_begin += PAGE_SIZE) {
+	for(kern_begin = KERNBASE; kern_begin < kern_end;
+	    kern_begin += PAGE_SIZE) {
 		unsigned long pte;
 		pgd_t *pgdp;
 		pmd_t *pmdp;
@@ -981,10 +990,10 @@ static void sun4c_release_hook(void *vtask)
 	unsigned char this_ctx = get_context();
 	unsigned long flags;
 
+	save_flags(flags); cli();
 	if(old_task == &init_task)
 		panic("AIEEE releasing swapper");
 	if(old_task->tss.context != -1) {
-		save_flags(flags); cli();
 
 		/* Clear from the mmu, all notions of this dead task. */
 		flush_user_windows();
@@ -996,11 +1005,10 @@ static void sun4c_release_hook(void *vtask)
 		remove_from_ctx_list(ctx_old);
 		add_to_free_ctxlist(ctx_old);
 		old_task->tss.context = -1;
-
-		restore_flags(flags);
 	}
 	sun4c_unlock_tlb_entry(old_task->kernel_stack_page);
 	sun4c_unlock_tlb_entry((unsigned long) old_task);
+	restore_flags(flags);
 	/* bye bye... */
 }
 
