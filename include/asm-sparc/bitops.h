@@ -1,4 +1,4 @@
-/* $Id: bitops.h,v 1.25 1996-05-08 02:52:01 davem Exp $
+/* $Id: bitops.h,v 1.26 1996-05-24 00:53:20 miguel Exp $
  * bitops.h: Bit string operations on the Sparc.
  *
  * Copyright 1995, David S. Miller (davem@caip.rutgers.edu).
@@ -29,6 +29,13 @@
  * all bit-ops return 0 if bit was previously clear and != 0 otherwise.
  */
 
+/* This hack is required to avoid polluting the user level name space */
+#ifdef __KERNEL__
+#  define __X_PSR_PIL PSR_PIL
+#else
+#  define __X_PSR_PIL 0x00000f00   /* processor interrupt level */
+#endif
+
 extern __inline__ unsigned long set_bit(unsigned long nr, SMPVOL void *addr)
 {
 	int mask;
@@ -50,7 +57,7 @@ extern __inline__ unsigned long set_bit(unsigned long nr, SMPVOL void *addr)
 	nop
 	"
 	: "=&r" (ADDR)
-	: "0" (ADDR), "r" (mask), "i" (PSR_PIL)
+	: "0" (ADDR), "r" (mask), "i" (__X_PSR_PIL)
 	: "g5", "g6", "g7");
 
 	return (unsigned long) ADDR;
@@ -77,7 +84,7 @@ extern __inline__ unsigned long clear_bit(unsigned long nr, SMPVOL void *addr)
 	nop
 	"
 	: "=&r" (ADDR)
-	: "0" (ADDR), "r" (mask), "i" (PSR_PIL)
+	: "0" (ADDR), "r" (mask), "i" (__X_PSR_PIL)
 	: "g5", "g6", "g7");
 
 	return (unsigned long) ADDR;
@@ -104,7 +111,7 @@ extern __inline__ unsigned long change_bit(unsigned long nr, SMPVOL void *addr)
 	nop
 	"
 	: "=&r" (ADDR)
-	: "0" (ADDR), "r" (mask), "i" (PSR_PIL)
+	: "0" (ADDR), "r" (mask), "i" (__X_PSR_PIL)
 	: "g5", "g6", "g7");
 
 	return (unsigned long) ADDR;
@@ -176,6 +183,7 @@ found_middle:
 #define find_first_zero_bit(addr, size) \
         find_next_zero_bit((addr), (size), 0)
 
+#ifdef __KERNEL__
 /* Now for the ext2 filesystem bit operations and helper routines. */
 
 extern __inline__ int ext2_set_bit(int nr,void * addr)
@@ -199,7 +207,7 @@ extern __inline__ int ext2_set_bit(int nr,void * addr)
 	nop
 	"
 	: "=&r" (ADDR)
-	: "0" (ADDR), "r" (mask), "i" (PSR_PIL)
+	: "0" (ADDR), "r" (mask), "i" (__X_PSR_PIL)
 	: "g5", "g6", "g7");
 
 	return (int) ADDR;
@@ -226,7 +234,7 @@ extern __inline__ int ext2_clear_bit(int nr, void * addr)
 	nop
 	"
 	: "=&r" (ADDR)
-	: "0" (ADDR), "r" (mask), "i" (PSR_PIL)
+	: "0" (ADDR), "r" (mask), "i" (__X_PSR_PIL)
 	: "g5", "g6", "g7");
 
 	return (int) ADDR;
@@ -281,6 +289,6 @@ found_middle:
 	tmp = ((tmp>>24) | ((tmp>>8)&0xff00) | ((tmp<<8)&0xff0000) | (tmp<<24));
 	return result + ffz(tmp);
 }
-
+#endif /* __KERNEL__ */
 #endif /* defined(_SPARC_BITOPS_H) */
 
