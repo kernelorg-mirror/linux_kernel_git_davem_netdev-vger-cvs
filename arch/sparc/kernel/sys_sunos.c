@@ -397,12 +397,10 @@ asmlinkage int sunos_nosys(void)
 }
 
 /* This is not a real and complete implementation yet, just to keep
- * easy SunOS binaries happy.
+ * the easy SunOS binaries happy.
  */
 asmlinkage int sunos_fpathconf(int fd, int name)
 {
-	if(fd >= NR_OPEN)
-		return -EBADF;
 	switch(name) {
 	case _PCONF_LINK:
 		return LINK_MAX;
@@ -430,4 +428,9 @@ asmlinkage int sunos_fpathconf(int fd, int name)
 asmlinkage int sunos_pathconf(char *path, int name)
 {
 	return sunos_fpathconf(0, name); /* XXX cheese XXX */
+}
+
+asmlinkage void sunos_nop(void)
+{
+	return;
 }
