@@ -289,6 +289,12 @@ extern void (*pgd_free)(pgd_t *);
 
 extern pgd_t * (*pgd_alloc)(void);
 
+/* Provide translation from a virtual address to a physical address
+ * and the other way around.
+ */
+extern unsigned long (*sparc_virt_to_phys)(unsigned long virt_addr);
+extern unsigned long (*sparc_phys_to_virt)(unsigned long phys_addr);
+
 extern int invalid_segment;
 
 /* Sun4c specific routines.  They can stay inlined. */
