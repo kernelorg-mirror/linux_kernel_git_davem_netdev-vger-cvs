@@ -116,7 +116,6 @@
 #include <linux/signal.h>
 #include <linux/sched.h>
 #include <linux/errno.h>
-#include <linux/bios32.h>
 #include <linux/pci.h>
 #include <linux/string.h>
 #include <linux/malloc.h>
@@ -136,6 +135,7 @@
 #if LINUX_VERSION_CODE >= LinuxVersionCode(2,1,35)
 #include <linux/init.h>
 #else
+#include <linux/bios32.h>
 #ifndef	__initdata
 #define	__initdata
 #endif
@@ -9239,7 +9239,7 @@ if (ncr53c8xx)
 	** the order they are detected.
 	*/
 
-	if (!pcibios_present())
+	if (!pci_present())
 		return 0;
 
 	chips	= sizeof(ncr_chip_ids)	/ sizeof(ncr_chip_ids[0]);
@@ -9324,17 +9324,16 @@ static int ncr53c8xx_pci_init(Scsi_Host_Template *tpnt,
 	ushort vendor_id, device_id, command;
 	uchar cache_line_size, latency_timer;
 	uchar revision;
-#ifdef __sparc__
-	struct pci_dev *dev;
+#if LINUX_VERSION_CODE >= LinuxVersionCode(2,1,85)
+	struct pci_dev *pdev;
 	ulong base, base_2, io_port; 
 	uint irq;
-#else
+#elif LINUX_VERSION_CODE >= LinuxVersionCode(1,3,0) 
 	uchar irq;
-#if LINUX_VERSION_CODE >= LinuxVersionCode(1,3,0)
 	uint base, base_2, io_port; 
 #else
+	uchar irq;
 	ulong base, base_2, io_port; 
-#endif
 #endif
 	int i;
 
@@ -9358,7 +9357,13 @@ static int ncr53c8xx_pci_init(Scsi_Host_Template *tpnt,
 					PCI_DEVICE_ID, &device_id);
 	(void) pcibios_read_config_word(bus, device_fn,
 					PCI_COMMAND, &command);
-#ifndef __sparc__
+#if LINUX_VERSION_CODE >= LinuxVersionCode(2,1,85)
+	pdev = pci_find_slot(bus, device_fn);
+	io_port = pdev->base_address[0];
+	base = pdev->base_address[1];
+	base_2 = pdev->base_address[2];
+	irq = pdev->irq;
+#else
 	(void) pcibios_read_config_dword(bus, device_fn,
 					PCI_BASE_ADDRESS_0, &io_port);	
 	(void) pcibios_read_config_dword(bus, device_fn,
@@ -9396,7 +9401,7 @@ static int ncr53c8xx_pci_init(Scsi_Host_Template *tpnt,
 
 #ifdef __powerpc__
 	/*
-	 *	Severall fix-up for power/pc.
+	 *	Severall fix-ups for power/pc.
 	 *	Should not be performed by the driver.
 	 */
 	if ((command &
@@ -9417,24 +9422,17 @@ static int ncr53c8xx_pci_init(Scsi_Host_Template *tpnt,
 #endif
 #ifdef __sparc__
 	/*
-	 *	Severall fix-up for sparc.
-	 *	Should not be performed by the driver.
+	 *	Severall fix-ups for sparc.
+	 *
+	 *	Should not be performed by the driver, but how can OBP know
+	 *	each and every PCI card, if they don't use Fcode?
 	 */
-	for (dev = pci_devices; dev; dev = dev->next)
-		if (dev->bus->number == bus && dev->devfn == device_fn)
-			break;
-	if (!dev) {
-		printk("ncr52x8xxx: can't find pci_dev struct\n");
-		return -ENODEV;
-	}
 
-	io_port = dev->base_address[0];
-	base = __pa(dev->base_address[1]);
-	base_2 = __pa(dev->base_address[2]);
-	irq = dev->irq;
+	base = __pa(base);
+	base_2 = __pa(base_2);
 
 	if (!(command & PCI_COMMAND_MASTER)) {
-		if (initverbose)
+		if (initverbose >= 2)
 			printk("ncr53c8xx: setting PCI_COMMAND_MASTER bit (fixup)\n");
 		command |= PCI_COMMAND_MASTER;
 		pcibios_write_config_word(bus, device_fn, PCI_COMMAND, command);
@@ -9442,7 +9440,7 @@ static int ncr53c8xx_pci_init(Scsi_Host_Template *tpnt,
 	}
 
 	if ((chip->features & FE_WRIE) && !(command & PCI_COMMAND_INVALIDATE)) {
-		if (initverbose)
+		if (initverbose >= 2)
 			printk("ncr53c8xx: setting PCI_COMMAND_INVALIDATE bit (fixup)\n");
 		command |= PCI_COMMAND_INVALIDATE;
 		pcibios_write_config_word(bus, device_fn, PCI_COMMAND, command);
@@ -9451,7 +9449,7 @@ static int ncr53c8xx_pci_init(Scsi_Host_Template *tpnt,
 
 	if ((chip->features & FE_CLSE) && !cache_line_size) {
 		cache_line_size = 16;
-		if (initverbose)
+		if (initverbose >= 2)
 			printk("ncr53c8xx: setting PCI_CACHE_LINE_SIZE to %d (fixup)\n", cache_line_size);
 		pcibios_write_config_byte(bus, device_fn,
 					  PCI_CACHE_LINE_SIZE, cache_line_size);
@@ -9461,7 +9459,7 @@ static int ncr53c8xx_pci_init(Scsi_Host_Template *tpnt,
 
 	if (!latency_timer) {
 		latency_timer = 248;
-		if (initverbose)
+		if (initverbose >= 2)
 			printk("ncr53c8xx: setting PCI_LATENCY_TIMER to %d bus clocks (fixup)\n", latency_timer);
 		pcibios_write_config_byte(bus, device_fn,
 					  PCI_LATENCY_TIMER, latency_timer);

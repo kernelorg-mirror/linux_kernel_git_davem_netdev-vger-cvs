@@ -45,7 +45,7 @@ struct bttv_window {
   ushort swidth, sheight;
   short cropx, cropy;
   ushort cropwidth, cropheight;
-  int vidadr;
+  unsigned long vidadr;
   ushort freq;
   int norm;
   int interlace;

@@ -24,7 +24,6 @@
 
 #include <linux/init.h>
 #include <linux/module.h>
-#include <linux/bios32.h>
 #include <linux/delay.h>
 #include <linux/errno.h>
 #include <linux/fs.h>
@@ -1355,18 +1354,18 @@ struct vidbases
 };
 
 static struct vidbases vbs[] = {
-	{ PCI_VENDOR_ID_TSENG, 0, "TSENG", PCI_BASE_ADDRESS_0},
+	{ PCI_VENDOR_ID_TSENG, 0, "TSENG", 0},
 	{ PCI_VENDOR_ID_MATROX, PCI_DEVICE_ID_MATROX_MIL,
-		"Matrox Millennium", PCI_BASE_ADDRESS_1},
-	{ PCI_VENDOR_ID_MATROX, 0x051a, "Matrox Mystique", PCI_BASE_ADDRESS_1},
-	{ PCI_VENDOR_ID_S3, 0, "S3", PCI_BASE_ADDRESS_0},
+		"Matrox Millennium", 1},
+	{ PCI_VENDOR_ID_MATROX, 0x051a, "Matrox Mystique", 1},
+	{ PCI_VENDOR_ID_S3, 0, "S3", 0},
 	{ PCI_VENDOR_ID_ATI, PCI_DEVICE_ID_ATI_210888GX,
-		"ATI MACH64 Winturbo", PCI_BASE_ADDRESS_0},
-	{ PCI_VENDOR_ID_CIRRUS, 0, "Cirrus Logic", PCI_BASE_ADDRESS_0},
+		"ATI MACH64 Winturbo", 0},
+	{ PCI_VENDOR_ID_CIRRUS, 0, "Cirrus Logic", 0},
 	{ PCI_VENDOR_ID_N9, PCI_DEVICE_ID_N9_I128, 
-		"Number Nine Imagine 128", PCI_BASE_ADDRESS_0},
+		"Number Nine Imagine 128", 0},
 	{ PCI_VENDOR_ID_DEC, PCI_DEVICE_ID_DEC_TGA,
-		"DEC DC21030", PCI_BASE_ADDRESS_0},
+		"DEC DC21030", 0},
 };
 
 
@@ -1386,48 +1385,36 @@ static uint dec_offsets[4] = {
 
 static int find_vga(void)
 {
-	unsigned int devfn, class, vendev;
-	ushort vendor, device, badr;
-	int found=0, bus=0, i, tga_type;
-	unsigned int vidadr=0;
+	struct pci_dev *pdev = NULL;
+	short badr;
+	int found=0, i, tga_type;
+	unsigned long vidadr=0;
 
-
-	for (devfn = 0; devfn < 0xff; devfn++) 
-	{
-		if (PCI_FUNC(devfn) != 0)
-			continue;
-		pcibios_read_config_dword(bus, devfn, PCI_VENDOR_ID, &vendev);
-		if (vendev == 0xffffffff || vendev == 0x00000000) 
-			continue;
-		pcibios_read_config_word(bus, devfn, PCI_VENDOR_ID, &vendor);
-		pcibios_read_config_word(bus, devfn, PCI_DEVICE_ID, &device);
-		pcibios_read_config_dword(bus, devfn, PCI_CLASS_REVISION, &class);
-		class = class >> 16;
-/*		if (class == PCI_CLASS_DISPLAY_VGA) {*/
-		if ((class>>8) == PCI_BASE_CLASS_DISPLAY ||
+	for(pdev = pci_devices; pdev; pdev = pdev->next)
+		if ((class >> 16) == PCI_BASE_CLASS_DISPLAY ||
 			/* Number 9 GXE64Pro needs this */
-			class == PCI_CLASS_NOT_DEFINED_VGA) 
+			(class >> 8) == PCI_CLASS_NOT_DEFINED_VGA)
 		{
-			badr=0;
+			badr=-1;
 			printk(KERN_INFO "bttv: PCI display adapter: ");
 			for (i=0; i<NR_CARDS; i++) 
 			{
-				if (vendor==vbs[i].vendor) 
+				if (pdev->vendor==vbs[i].vendor) 
 				{
 					if (vbs[i].device) 
-						if (vbs[i].device!=device)
+						if (vbs[i].device!=pdev->device)
 							continue;
 					printk("%s.\n", vbs[i].name);
 					badr=vbs[i].badr;
 					break;
 				}
 			}
-			if (!badr) 
+			if (badr < 0) 
 			{
-				printk(KERN_ERR "bttv: Unknown video memory base address.\n");
+				printk("Unknown.\n");
 				continue;
 			}
-			pcibios_read_config_dword(bus, devfn, badr, &vidadr);
+			vidadr = pdev->base_address[badr];
 			if (vidadr & PCI_BASE_ADDRESS_SPACE_IO) 
 			{
 				printk(KERN_ERR "bttv: Memory seems to be I/O memory.\n");
@@ -1441,10 +1428,9 @@ static int find_vga(void)
 				continue;
 			}
       
-			if (vendor==PCI_VENDOR_ID_DEC)
-				if (device==PCI_DEVICE_ID_DEC_TGA) 
+			if (pdev->vendor==PCI_VENDOR_ID_DEC && pdev->device==PCI_DEVICE_ID_DEC_TGA)
 			{
-				tga_type = (readl((unsigned long)vidadr) >> 12) & 0x0f;
+				tga_type = (readl(vidadr) >> 12) & 0x0f;
 				if (tga_type != 0 && tga_type != 1 && tga_type != 3) 
 				{
 					printk(KERN_ERR "bttv: TGA type (0x%x) unrecognized!\n", tga_type);
@@ -1453,11 +1439,10 @@ static int find_vga(void)
 				vidadr+=dec_offsets[tga_type];
 			}
 
-			DEBUG(printk(KERN_DEBUG "bttv: memory @ 0x%08x, ", vidadr));
+			DEBUG(printk(KERN_DEBUG "bttv: memory @ 0x%08lx, ", vidadr));
 			DEBUG(printk(KERN_DEBUG "devfn: 0x%04x.\n", devfn));
 			found++;
 		}
-	}
   
 	if (vidmem)
 	{
@@ -1479,68 +1464,51 @@ static int find_vga(void)
   
 static void handle_chipset(void)
 {
-	int index;
-  
-	for (index = 0; index < 8; index++)
+	struct pci_dev *dev;
+	unsigned char b, bo;
+ 
+	if (pci_find_device(PCI_VENDOR_ID_SI, PCI_DEVICE_ID_SI_496, NULL))
 	{
-		unsigned char bus, devfn;
-		unsigned char b, bo;
-    
-		/* Beware the SiS 85C496 my friend - rev 49 don't work with a bttv */
-		
-		if (!pcibios_find_device(PCI_VENDOR_ID_SI, PCI_DEVICE_ID_SI_496, index, &bus, &devfn))
-		{
-			printk(KERN_WARNING "BT848 and SIS 85C496 chipset don't always work together.\n");
-		}			
+		printk(KERN_WARNING "BT848 and SIS 85C496 chipset don't always work together.\n");
+	}			
 
-		if (!pcibios_find_device(PCI_VENDOR_ID_INTEL, PCI_DEVICE_ID_INTEL_82441,
-			    index, &bus, &devfn)) 
+	if (dev = pci_find_device(PCI_VENDOR_ID_INTEL, PCI_DEVICE_ID_INTEL_82441, NULL))
+	{
+		pci_read_config_byte(dev, 0x53, &b);
+		DEBUG(printk(KERN_INFO "bttv: Host bridge: 82441FX Natoma, "));
+		DEBUG(printk("bufcon=0x%02x\n",b));
+	}
+
+	if (dev = pci_find_device(PCI_VENDOR_ID_INTEL, PCI_DEVICE_ID_INTEL_82437, NULL))
+	{
+		printk(KERN_INFO "bttv: Host bridge 82437FX Triton PIIX\n");
+		pci_read_config_byte(dev, TRITON_PCON, &b);
+		bo=b;
+		DEBUG(printk(KERN_DEBUG "bttv: 82437FX: PCON: 0x%x\n",b));
+
+		/* 430FX (Triton I) freezes with bus concurrency on -> switch it off */
+		if(!(b & TRITON_BUS_CONCURRENCY)) 
 		{
-			pcibios_read_config_byte(bus, devfn, 0x53, &b);
-			DEBUG(printk(KERN_INFO "bttv: Host bridge: 82441FX Natoma, "));
-			DEBUG(printk("bufcon=0x%02x\n",b));
+			printk(KERN_WARNING "bttv: 82437FX: disabling bus concurrency\n");
+			b |= TRITON_BUS_CONCURRENCY;
 		}
 
-		if (!pcibios_find_device(PCI_VENDOR_ID_INTEL, PCI_DEVICE_ID_INTEL_82441,
-			    index, &bus, &devfn)) 
+		/* still freezes on other boards -> switch off even more */
+		if(b & TRITON_PEER_CONCURRENCY) 
 		{
-			pcibios_read_config_byte(bus, devfn, 0x53, &b);
-			DEBUG(printk(KERN_INFO "bttv: Host bridge: 82441FX Natoma, "));
-			DEBUG(printk("bufcon=0x%02x\n",b));
+			printk(KERN_WARNING "bttv: 82437FX: disabling peer concurrency\n");
+			b &= ~TRITON_PEER_CONCURRENCY;
+		}
+		if(!(b & TRITON_STREAMING)) 
+		{
+			printk(KERN_WARNING "bttv: 82437FX: disabling streaming\n");
+			b |=  TRITON_STREAMING;
 		}
 
-		if (!pcibios_find_device(PCI_VENDOR_ID_INTEL, PCI_DEVICE_ID_INTEL_82437,
-			    index, &bus, &devfn)) 
+		if (b!=bo) 
 		{
-			printk(KERN_INFO "bttv: Host bridge 82437FX Triton PIIX\n");
-			pcibios_read_config_byte(bus, devfn, TRITON_PCON, &b);
-			bo=b;
-			DEBUG(printk(KERN_DEBUG "bttv: 82437FX: PCON: 0x%x\n",b));
-
-			/* 430FX (Triton I) freezes with bus concurrency on -> switch it off */
-			if(!(b & TRITON_BUS_CONCURRENCY)) 
-			{
-				printk(KERN_WARNING "bttv: 82437FX: disabling bus concurrency\n");
-				b |= TRITON_BUS_CONCURRENCY;
-			}
-
-			/* still freezes on other boards -> switch off even more */
-			if(b & TRITON_PEER_CONCURRENCY) 
-			{
-				printk(KERN_WARNING "bttv: 82437FX: disabling peer concurrency\n");
-				b &= ~TRITON_PEER_CONCURRENCY;
-			}
-			if(!(b & TRITON_STREAMING)) 
-			{
-				printk(KERN_WARNING "bttv: 82437FX: disabling streaming\n");
-				b |=  TRITON_STREAMING;
-			}
-
-			if (b!=bo) 
-			{
-				pcibios_write_config_byte(bus, devfn, TRITON_PCON, b); 
-				printk(KERN_DEBUG "bttv: 82437FX: PCON changed to: 0x%x\n",b);
-			}
+			pci_write_config_byte(dev, TRITON_PCON, b); 
+			printk(KERN_DEBUG "bttv: 82437FX: PCON changed to: 0x%x\n",b);
 		}
 	}
 }
@@ -1871,28 +1839,24 @@ static void bttv_irq(int irq, void *dev_id, struct pt_regs * regs)
  
 static int find_bt848(void)
 {
-	short pci_index;    
+	struct pci_dev *dev = NULL;
 	unsigned char command, latency;
 	int result;
-	unsigned char bus, devfn;
 	struct bttv *btv;
 
 	bttv_num=0;
 
-	if (!pcibios_present()) 
+	if (!pci_present()) 
 	{
-		DEBUG(printk(KERN_DEBUG "bttv: PCI-BIOS not present or not accessable!\n"));
+		DEBUG(printk(KERN_DEBUG "bttv: PCI not present or not accessable!\n"));
 		return 0;
 	}
 
-	for (pci_index = 0;
-		!pcibios_find_device(PCI_VENDOR_ID_BROOKTREE, PCI_DEVICE_ID_BT848,
-			    pci_index, &bus, &devfn);
-		++pci_index) 
+	while (dev = pci_find_device(PCI_VENDOR_ID_BROOKTREE, PCI_DEVICE_ID_BT848, dev))
 	{
 		btv=&bttvs[bttv_num];
-		btv->bus=bus;
-		btv->devfn=devfn;
+		btv->bus=dev->bus->number;
+		btv->devfn=dev->devfn;
 		btv->bt848_mem=NULL;
 		btv->vbibuf=NULL;
 		btv->risc_jmp=NULL;
@@ -1901,11 +1865,8 @@ static int find_bt848(void)
 		btv->vbiq=NULL;
 		btv->capq=NULL;
 		btv->vbip=VBIBUF_SIZE;
-
-		pcibios_read_config_byte(btv->bus, btv->devfn,
-			PCI_INTERRUPT_LINE, &btv->irq);
-		pcibios_read_config_dword(btv->bus, btv->devfn, PCI_BASE_ADDRESS_0,
-			&btv->bt848_adr);
+		btv->irq = dev->irq;
+		btv->bt848_adr = dev->base_address[0];
     
 		if (remap&&(!bttv_num))
 		{ 
@@ -1913,18 +1874,15 @@ static int find_bt848(void)
 			remap&=PCI_BASE_ADDRESS_MEM_MASK;
 			printk(KERN_INFO "Remapping to : 0x%08x.\n", remap);
 			remap|=btv->bt848_adr&(~PCI_BASE_ADDRESS_MEM_MASK);
-			pcibios_write_config_dword(btv->bus, btv->devfn, PCI_BASE_ADDRESS_0,
-				 remap);
-			pcibios_read_config_dword(btv->bus, btv->devfn, PCI_BASE_ADDRESS_0,
-				&btv->bt848_adr);
-		}					
+			pci_write_config_dword(dev, PCI_BASE_ADDRESS_0, remap);
+			pci_read_config_dword(dev, PCI_BASE_ADDRESS_0, &btv->bt848_adr);
+			dev->base_address[0] = btv->bt848_adr;
+		}
     
 		btv->bt848_adr&=PCI_BASE_ADDRESS_MEM_MASK;
-		pcibios_read_config_byte(btv->bus, btv->devfn, PCI_CLASS_REVISION,
-			     &btv->revision);
+		pci_read_config_byte(dev, PCI_CLASS_REVISION, &btv->revision);
 		printk(KERN_INFO "bttv: Brooktree Bt848 (rev %d) ",btv->revision);
-		printk("bus: %d, devfn: %d, ",
-			btv->bus, btv->devfn);
+		printk("bus: %d, devfn: %d, ", btv->bus, btv->devfn);
 		printk("irq: %d, ",btv->irq);
 		printk("memory: 0x%08x.\n", btv->bt848_adr);
     
@@ -1946,22 +1904,20 @@ static int find_bt848(void)
 			return result;
 
 		/* Enable bus-mastering */
-		pcibios_read_config_byte(btv->bus, btv->devfn, PCI_COMMAND, &command);
+		pci_read_config_byte(dev, PCI_COMMAND, &command);
 		command|=PCI_COMMAND_MASTER;
-		pcibios_write_config_byte(btv->bus, btv->devfn, PCI_COMMAND, command);
-		pcibios_read_config_byte(btv->bus, btv->devfn, PCI_COMMAND, &command);
-		if (!(command&PCI_COMMAND_MASTER)) 
+		pci_write_config_byte(dev, PCI_COMMAND, command);
+		pci_read_config_byte(dev, PCI_COMMAND, &command);
+		if (!(command&PCI_COMMAND_MASTER))
 		{
 			printk(KERN_ERR "bttv: PCI bus-mastering could not be enabled\n");
 			return -1;
 		}
-		pcibios_read_config_byte(btv->bus, btv->devfn, PCI_LATENCY_TIMER,
-			&latency);
+		pci_read_config_byte(dev, PCI_LATENCY_TIMER, &latency);
 		if (!latency) 
 		{
 			latency=32;
-			pcibios_write_config_byte(btv->bus, btv->devfn, PCI_LATENCY_TIMER,
-				latency);
+			pci_write_config_byte(dev, PCI_LATENCY_TIMER, latency);
 		}
 		DEBUG(printk(KERN_DEBUG "bttv: latency: %02x\n", latency));
 		bttv_num++;

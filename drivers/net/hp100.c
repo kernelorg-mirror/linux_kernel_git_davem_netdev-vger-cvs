@@ -2,7 +2,7 @@
    ** hp100.c 
    ** HP CASCADE Architecture Driver for 100VG-AnyLan Network Adapters
    **
-   ** $Id: hp100.c,v 1.14 1997/11/16 13:57:28 alan Exp $
+   ** $Id: hp100.c,v 1.15 1998/02/12 07:36:12 davem Exp $
    **
    ** Based on the HP100 driver written by Jaroslav Kysela <perex@jcu.cz>
    ** Extended for new busmaster capable chipsets by 
@@ -57,7 +57,6 @@
 #include <linux/malloc.h>
 #include <linux/interrupt.h>
 #include <linux/pci.h>
-#include <linux/bios32.h>
 #include <linux/init.h>
 #include <asm/bitops.h>
 #include <asm/io.h>
@@ -74,6 +73,7 @@
 #define ioremap vremap
 #define iounmap vfree
 typedef struct enet_statistics hp100_stats_t;
+#include <linux/bios32.h>
 #else
 #define LINUX_2_1
 typedef struct net_device_stats hp100_stats_t;
@@ -288,7 +288,7 @@ __initfunc(int hp100_probe(struct device *dev))
 	/* at first - scan PCI bus(es) */
 
 #ifdef CONFIG_PCI
-	if (pcibios_present()) {
+	if (pci_present()) {
 		int pci_index;
 
 #ifdef HP100_DEBUG_PCI
@@ -309,8 +309,15 @@ __initfunc(int hp100_probe(struct device *dev))
 						 &pci_device_fn) != 0))
 				break;
 
+#ifdef LINUX_2_1
+			{
+			struct pci_dev *pdev = pci_find_slot(pci_bus, pci_device_fn);
+			ioaddr = pdev->base_address[0];
+			}
+#else
 			pcibios_read_config_dword(pci_bus, pci_device_fn,
 					    PCI_BASE_ADDRESS_0, &ioaddr);
+#endif
 
 			ioaddr &= ~3;	/* remove I/O space marker in bit 0. */
 
@@ -2611,7 +2618,7 @@ int init_module(void)
 	int i;
 	int ret = 0;
 
-	if (hp100_port == 0 && !EISA_bus && !pcibios_present())
+	if (hp100_port == 0 && !EISA_bus && !pci_present())
 		printk("HP100: You should not use auto-probing with insmod!\n");
 
 	/* Loop on all possible base addresses */

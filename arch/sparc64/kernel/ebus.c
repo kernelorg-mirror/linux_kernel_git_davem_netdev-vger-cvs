@@ -1,4 +1,4 @@
-/* $Id: ebus.c,v 1.20 1998-02-07 08:25:42 ecd Exp $
+/* $Id: ebus.c,v 1.21 1998-02-25 23:50:49 ecd Exp $
  * ebus.c: PCI to EBus bridge device.
  *
  * Copyright (C) 1997  Eddie C. Dost  (ecd@skynet.be)
@@ -199,7 +199,7 @@ __initfunc(unsigned long ebus_init(unsigned long memory_start,
 	int reg, rng, nreg;
 	int num_ebus = 0;
 
-	if (!pcibios_present())
+	if (!pci_present())
 		return memory_start;
 
 	pdev = pci_find_device(PCI_VENDOR_ID_SUN, PCI_DEVICE_ID_SUN_EBUS, 0);

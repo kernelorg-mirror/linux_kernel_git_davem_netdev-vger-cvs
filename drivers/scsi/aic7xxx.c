@@ -107,7 +107,6 @@
 #include <linux/errno.h>
 #include <linux/kernel.h>
 #include <linux/ioport.h>
-#include <linux/bios32.h>
 #include <linux/delay.h>
 #include <linux/sched.h>
 #include <linux/pci.h>
@@ -626,49 +625,6 @@ struct seeprom_config {
 #define aic7xxx_position(cmd)	((cmd)->SCp.have_data_in)
 
 /*
- * "Static" structures. Note that these are NOT initialized
- * to zero inside the kernel - we have to initialize them all
- * explicitly.
- *
- * We support multiple adapter cards per interrupt, but keep a
- * linked list of Scsi_Host structures for each IRQ.  On an interrupt,
- * use the IRQ as an index into aic7xxx_boards[] to locate the card
- * information.
- */
-static struct Scsi_Host *aic7xxx_boards[NR_IRQS + 1];
-
-/*
- * When we detect and register the card, it is possible to
- * have the card raise a spurious interrupt.  Because we need
- * to support multiple cards, we cannot tell which card caused
- * the spurious interrupt.  And, we might not even have added
- * the card info to the linked list at the time the spurious
- * interrupt gets raised.  This variable is suppose to keep track
- * of when we are registering a card and how many spurious
- * interrupts we have encountered.
- *
- *   0 - do not allow spurious interrupts.
- *   1 - allow 1 spurious interrupt
- *   2 - have 1 spurious interrupt, do not allow any more.
- *
- * I've made it an integer instead of a boolean in case we
- * want to allow more than one spurious interrupt for debugging
- * purposes.  Otherwise, it could just go from true to false to
- * true (or something like that).
- *
- * When the driver detects the cards, we'll set the count to 1
- * for each card detection and registration.  After the registration
- * of a card completes, we'll set the count back to 0.  So far, it
- * seems to be enough to allow a spurious interrupt only during
- * card registration; if a spurious interrupt is going to occur,
- * this is where it happens.
- *
- * We should be able to find a way to avoid getting the spurious
- * interrupt.  But until we do, we have to keep this ugly code.
- */
-static int aic7xxx_spurious_count;
-
-/*
  * As of Linux 2.1, the mid-level SCSI code uses virtual addresses
  * in the scatter-gather lists.  We need to convert the virtual
  * addresses to physical addresses.
@@ -792,6 +748,7 @@ typedef struct {
  */
 struct aic7xxx_host {
   struct Scsi_Host        *host;             /* pointer to scsi host */
+  struct aic7xxx_host     *next;             /* pointer to next aic7xxx device */
   int                      host_no;          /* SCSI host number */
   int                      instance;         /* aic7xxx instance number */
   int                      scsi_id;          /* host adapter SCSI ID */
@@ -833,7 +790,6 @@ struct aic7xxx_host {
   unsigned char            qfullcount;
   unsigned char            cmdoutcnt;
   unsigned char            curqincnt;
-  struct Scsi_Host        *next;             /* allow for multiple IRQs */
   unsigned char            activescbs;       /* active scbs */
   scb_queue_type           waiting_scbs;     /*
                                               * SCBs waiting for space in
@@ -963,6 +919,7 @@ static int aic7xxx_irq_trigger = -1;         /*
                                               */
 static int aic7xxx_enable_ultra = 0;         /* enable ultra SCSI speeds */
 static int aic7xxx_verbose = 0;	             /* verbose messages */
+static struct aic7xxx_host *first_aic7xxx = NULL; /* list of all our devices */
 
 
 /****************************************************************************
@@ -3840,48 +3797,21 @@ aic7xxx_handle_scsiint(struct aic7xxx_host *p, unsigned char intstat)
  *
  * Description:
  *   SCSI controller interrupt handler.
- *
- *   NOTE: Since we declared this using SA_INTERRUPT, interrupts should
- *         be disabled all through this function unless we say otherwise.
  *-F*************************************************************************/
 static void
 aic7xxx_isr(int irq, void *dev_id, struct pt_regs *regs)
 {
-  struct aic7xxx_host *p;
+  struct aic7xxx_host *p = (struct aic7xxx_host *) dev_id;
   unsigned char intstat;
   unsigned long flags;
 
-#ifdef __sparc_v9__
-  p = (struct aic7xxx_host *) dev_id;
-  if(!(inb(p->base + INTSTAT) & INT_PEND))
-    return;
-#else
-  p = (struct aic7xxx_host *) aic7xxx_boards[irq]->hostdata;
-
-  /*
-   * Search for the host with a pending interrupt.  If we can't find
-   * one, then we've encountered a spurious interrupt.
-   */
-  while ((p != NULL) && !(inb(p->base + INTSTAT) & INT_PEND))
-  {
-    if (p->next == NULL)
-    {
-      p = NULL;
-    }
-    else
-    {
-      p = (struct aic7xxx_host *) p->next->hostdata;
-    }
-  }
-
-  if (p == NULL)
-    return;
-#endif
   /*
    * Handle all the interrupt sources - especially for SCSI
    * interrupts, we won't get a second chance at them.
    */
   intstat = inb(p->base + INTSTAT);
+  if (! (intstat & INT_PEND))	/* Interrupt for another device */
+    return;
 
   /*
    * Keep track of interrupts for /proc/scsi
@@ -4974,7 +4904,7 @@ aic7xxx_register(Scsi_Host_Template *template, struct aic7xxx_host *p)
 {
   int i;
   unsigned char sblkctl, flags = 0;
-  int max_targets;
+  int max_targets, irq_flags = 0;
   int found = 1;
   char channel_ids[] = {'A', 'B', 'C'};
   unsigned char target_settings;
@@ -5078,7 +5008,6 @@ aic7xxx_register(Scsi_Host_Template *template, struct aic7xxx_host *p)
   p->host = host;
   p->host_no = host->host_no;
   p->isr_count = 0;
-  p->next = NULL;
   p->completeq.head = NULL;
   p->completeq.tail = NULL;
   scbq_init(&p->scb_data->free_scbs);
@@ -5091,65 +5020,21 @@ aic7xxx_register(Scsi_Host_Template *template, struct aic7xxx_host *p)
     p->device_status[i].active_cmds = 0;
     p->device_status[i].last_reset = 0;
   }
-#ifdef __sparc_v9__
-  if(request_irq(p->irq, aic7xxx_isr, SA_SHIRQ, "aic7xxx", p)) {
+
+  /*
+   * Request an IRQ for the board. Only allow sharing IRQs with PCI devices.
+   */
+#ifdef AIC7XXX_OLD_ISR_TYPE
+  irq_flags = SA_INTERRUPT;
+#endif
+  if (p->chip_class != AIC_777x)
+    irq_flags |= SA_SHIRQ;
+  if (request_irq(p->irq, aic7xxx_isr, irq_flags, "aic7xxx", p) < 0)
+  {
     printk(KERN_WARNING "aic7xxx: Couldn't register IRQ %d, ignoring.\n",
            p->irq);
     return (0);
-  } else {
-    p->next = aic7xxx_boards[0];
-    aic7xxx_boards[0] = host;
   }
-#else
-  if (aic7xxx_boards[p->irq] == NULL)
-  {
-    int result;
-    int irq_flags = 0;
-
-#ifdef AIC7XXX_OLD_ISR_TYPE
-    irg_flags = SA_INTERRUPT;
-#endif
-    /*
-     * Warning! This must be done before requesting the irq.  It is
-     * possible for some boards to raise an interrupt as soon as
-     * they are enabled.  So when we request the irq from the Linux
-     * kernel, an interrupt is triggered immediately.  Therefore, we
-     * must ensure the board data is correctly set before the request.
-     */
-    aic7xxx_boards[p->irq] = host;
-
-    /*
-     * Register IRQ with the kernel.  Only allow sharing IRQs with
-     * PCI devices.
-     */
-    if (p->chip_class == AIC_777x)
-    {
-      result = (request_irq(p->irq, aic7xxx_isr, irq_flags, "aic7xxx", NULL));
-    }
-    else
-    {
-      result = (request_irq(p->irq, aic7xxx_isr, irq_flags | SA_SHIRQ,
-                "aic7xxx", NULL));
-    }
-    if (result < 0)
-    {
-      printk(KERN_WARNING "aic7xxx: Couldn't register IRQ %d, ignoring.\n",
-             p->irq);
-      aic7xxx_boards[p->irq] = NULL;
-      return (0);
-    }
-  }
-  else
-  {
-    /*
-     * We have found a host adapter sharing an IRQ of a previously
-     * registered host adapter. Add this host adapter's Scsi_Host
-     * to the beginning of the linked list of hosts at the same IRQ.
-     */
-    p->next = aic7xxx_boards[p->irq];
-    aic7xxx_boards[p->irq] = host;
-  }
-#endif
 
   /*
    * Set the SCSI Id, SXFRCTL0, SXFRCTL1, and SIMODE1, for both channels
@@ -5348,22 +5233,7 @@ aic7xxx_register(Scsi_Host_Template *template, struct aic7xxx_host *p)
       printk("aic7xxx: Unable to allocate hardware SCB array; "
              "failing detection.\n");
       release_region(p->base, MAXREG - MINREG);
-      /*
-       * Ensure that we only free the IRQ when there is _not_ another
-       * aic7xxx adapter sharing this IRQ.  The adapters are always
-       * added to the beginning of the list, so we can grab the next
-       * pointer and place it back in the board array.
-       */
-#ifdef __sparc_v9__
       free_irq(p->irq, p);
-      aic7xxx_boards[0] = p->next;
-#else
-      if (p->next == NULL)
-      {
-        free_irq(p->irq, aic7xxx_isr); /* XXX dev_id == IRQ handler func ptr??? -DaveM */
-      }
-      aic7xxx_boards[p->irq] = p->next;
-#endif
       return(0);
     }
     /* At least the control byte of each SCB needs to be 0. */
@@ -5426,6 +5296,12 @@ aic7xxx_register(Scsi_Host_Template *template, struct aic7xxx_host *p)
    * command is sent to us by the high-level SCSI code.
    */
   unpause_sequencer(p, /* unpause_always */ TRUE);
+
+  /*
+   * Add it to our list of adapters.
+   */
+  p->next = first_aic7xxx;
+  first_aic7xxx = p;
 
   return (found);
 }
@@ -5808,26 +5684,9 @@ aic7xxx_detect(Scsi_Host_Template *template)
   int i;
   struct aic7xxx_host *p;
 
-  /*
-   * Since we may allow sharing of IRQs, it is imperative
-   * that we "null-out" the aic7xxx_boards array. It is
-   * not guaranteed to be initialized to 0 (NULL). We use
-   * a NULL entry to indicate that no prior hosts have
-   * been found/registered for that IRQ.
-   */
-  for (i = 0; i < NUMBER(aic7xxx_boards); i++)
-  {
-    aic7xxx_boards[i] = NULL;
-  }
-
   template->proc_dir = &proc_scsi_aic7xxx;
   template->name = aic7xxx_info(NULL);
   template->sg_tablesize = AIC7XXX_MAX_SG;
-
-  /*
-   * Initialize the spurious count to 0.
-   */
-  aic7xxx_spurious_count = 0;
 
 #if !defined(__sparc_v9__) && !defined(__powerpc__)
   /*
@@ -5864,11 +5723,6 @@ aic7xxx_detect(Scsi_Host_Template *template)
         default:
           break;
       }
-
-      /*
-       * We found a card, allow 1 spurious interrupt.
-       */
-      aic7xxx_spurious_count = 1;
 
       /*
        * Pause the card preserving the IRQ type.  Allow the operator
@@ -6016,10 +5870,6 @@ aic7xxx_detect(Scsi_Host_Template *template)
           aic7xxx_free(p);
         }
       }
-      /*
-       * Disallow spurious interrupts.
-       */
-      aic7xxx_spurious_count = 0;
     }
   }
 #endif /* __sparc_v9__ or __powerpc__ */
@@ -6028,7 +5878,7 @@ aic7xxx_detect(Scsi_Host_Template *template)
   /*
    * PCI-bus probe.
    */
-  if (pcibios_present())
+  if (pci_present())
   {
     struct
     {
@@ -6054,158 +5904,90 @@ aic7xxx_detect(Scsi_Host_Template *template)
     };
 
     int error, flags;
-    int done = 0;
     unsigned short index = 0;
-    unsigned char pci_bus, pci_device_fn;
     unsigned char ultra_enb = 0;
     unsigned int  devconfig, class_revid;
     scb_data_type *shared_scb_data = NULL;
     char rev_id[] = {'B', 'C', 'D'};
-#ifdef __sparc_v9__
-    struct pci_dev *pdev;
-    unsigned long iobase64, mbase64;
-    unsigned int irq32;
-#else
-    unsigned int iobase, mbase;
-#ifdef __powerpc__
-    unsigned char irq = 0;
-#endif
-#endif
+    struct pci_dev *pdev = NULL;
+    unsigned long iobase, mbase;
+    unsigned int irq;
 
     for (i = 0; i < NUMBER(aic7xxx_pci_devices); i++)
-    {
-      done = FALSE;
-      while (!done)
+      while ((pdev = pci_find_device(aic7xxx_pci_devices[i].vendor_id,
+                                     aic7xxx_pci_devices[i].device_id,
+				    pdev)))
       {
-        if (pcibios_find_device(aic7xxx_pci_devices[i].vendor_id,
-                                aic7xxx_pci_devices[i].device_id,
-                                index, &pci_bus, &pci_device_fn))
+        chip_class = aic7xxx_pci_devices[i].chip_class;
+        chip_type = aic7xxx_pci_devices[i].chip_type;
+        chan_num = 0;
+        flags = 0;
+        switch (aic7xxx_pci_devices[i].chip_type)
         {
-          index = 0;
-          done = TRUE;
+          case AIC_7855:
+            flags |= USE_DEFAULTS;
+            break;
+
+          case AIC_7872:  /* 3940 */
+          case AIC_7882:  /* 3940-Ultra */
+            flags |= MULTI_CHANNEL;
+            chan_num = number_of_3940s & 0x1;  /* Has 2 controllers */
+            number_of_3940s++;
+            break;
+
+          case AIC_7873:  /* 3985 */
+          case AIC_7883:  /* 3985-Ultra */
+            chan_num = number_of_3985s;  /* Has 3 controllers */
+            flags |= MULTI_CHANNEL;
+            number_of_3985s++;
+            if (number_of_3985s == 3)
+            {
+              number_of_3985s = 0;
+              shared_scb_data = NULL;
+            }
+            break;
+
+          default:
+            break;
         }
-        else  /* Found an Adaptec PCI device. */
-        {
-#ifdef __sparc_v9__
-          for(pdev = pci_devices; pdev; pdev = pdev->next)
-            if(pdev->bus->number == pci_bus &&
-               pdev->devfn == pci_device_fn)
-              break;
 
-          if(!pdev)
-            panic("aic7xxx: PCI device found, but no matching pdev?!?!");
-#endif
-          chip_class = aic7xxx_pci_devices[i].chip_class;
-          chip_type = aic7xxx_pci_devices[i].chip_type;
-          chan_num = 0;
-          flags = 0;
-          switch (aic7xxx_pci_devices[i].chip_type)
-          {
-            case AIC_7855:
-              flags |= USE_DEFAULTS;
-              break;
+        /*
+         * Read sundry information from PCI BIOS.
+         */
+	iobase = pdev->base_address[0];
+	mbase = pdev->base_address[1];
+	irq = pdev->irq;
+        error = pci_read_config_dword(pdev, DEVCONFIG, &devconfig);
+        error += pci_read_config_dword(pdev, CLASS_PROGIF_REVID, &class_revid);
+        printk("aic7xxx: <%s> at PCI %d\n",
+               board_names[chip_type], PCI_SLOT(pdev->devfn));
 
-            case AIC_7872:  /* 3940 */
-            case AIC_7882:  /* 3940-Ultra */
-              flags |= MULTI_CHANNEL;
-              chan_num = number_of_3940s & 0x1;  /* Has 2 controllers */
-              number_of_3940s++;
-              break;
+        /*
+         * The first bit (LSB) of PCI_BASE_ADDRESS_0 is always set, so
+         * we mask it off.
+         */
+	iobase &= PCI_BASE_ADDRESS_IO_MASK;
+        p = aic7xxx_alloc(template, iobase, mbase, chip_type, flags, shared_scb_data);
+        if(p) {
+          unsigned short pci_command;
 
-            case AIC_7873:  /* 3985 */
-            case AIC_7883:  /* 3985-Ultra */
-              chan_num = number_of_3985s;  /* Has 3 controllers */
-              flags |= MULTI_CHANNEL;
-              number_of_3985s++;
-              if (number_of_3985s == 3)
-              {
-                number_of_3985s = 0;
-                shared_scb_data = NULL;
-              }
-              break;
+          /* Enable bus mastering since this thing must do DMA. */
+          pci_read_config_word(pdev, PCI_COMMAND, &pci_command);
+          pci_command |= PCI_COMMAND_MASTER;
+          pci_write_config_word(pdev, PCI_COMMAND, pci_command);
+        } else {
+          printk(KERN_WARNING "aic7xxx: Unable to allocate device space.\n");
+          continue;
+        }
 
-            default:
-              break;
-          }
-
-          /*
-           * Read sundry information from PCI BIOS.
-           */
-#ifdef __sparc_v9__
-          error = 0;
-          iobase64 = pdev->base_address[0];
-          irq32 = pdev->irq;
-          mbase64 = pdev->base_address[1];
-#else
-          error = pcibios_read_config_dword(pci_bus, pci_device_fn,
-                                            PCI_BASE_ADDRESS_0, &iobase);
-          error += pcibios_read_config_byte(pci_bus, pci_device_fn,
-                                            PCI_INTERRUPT_LINE, &irq);
-          error += pcibios_read_config_dword(pci_bus, pci_device_fn,
-                                            PCI_BASE_ADDRESS_1, &mbase);
-#endif
-          error += pcibios_read_config_dword(pci_bus, pci_device_fn,
-                                             DEVCONFIG, &devconfig);
-          error += pcibios_read_config_dword(pci_bus, pci_device_fn,
-                                             CLASS_PROGIF_REVID, &class_revid);
-          printk("aic7xxx: <%s> at PCI %d\n",
-                 board_names[chip_type], PCI_SLOT(pci_device_fn));
-
-          /*
-           * The first bit (LSB) of PCI_BASE_ADDRESS_0 is always set, so
-           * we mask it off.
-           */
-#ifdef __sparc_v9__
-          iobase64 &= PCI_BASE_ADDRESS_IO_MASK;
-          p = aic7xxx_alloc(template, iobase64, mbase64, chip_type, flags,
-                            shared_scb_data);
-          if(p) {
-            unsigned short pci_command;
-
-            /* Enable bus mastering since this thing must do DMA. */
-            pcibios_read_config_word(pci_bus, pci_device_fn,
-                                     PCI_COMMAND, &pci_command);
-            pci_command |= PCI_COMMAND_MASTER;
-            pcibios_write_config_word(pci_bus, pci_device_fn,
-                                      PCI_COMMAND, pci_command);
-          }
-#else
-#if defined(__powerpc__)
-          /* Enable bus mastering, I/O access and memory access */
-          {
-            unsigned short pci_command;
-
-            pcibios_read_config_word(pci_bus, pci_device_fn,
-                                     PCI_COMMAND, &pci_command);
-            pci_command |= PCI_COMMAND_MASTER | PCI_COMMAND_MEMORY
-                           | PCI_COMMAND_IO;
-            pcibios_write_config_word(pci_bus, pci_device_fn,
-                                      PCI_COMMAND, pci_command);
-          }
-#endif
-          iobase &= PCI_BASE_ADDRESS_IO_MASK;
-          p = aic7xxx_alloc(template, iobase, mbase, chip_type, flags,
-                            shared_scb_data);
-#endif
-
-          if (p == NULL)
-          {
-            printk(KERN_WARNING "aic7xxx: Unable to allocate device space.\n");
-            continue;
-          }
-
-          /* Remember to set the channel number, irq, and chip class. */
-          p->chan_num = chan_num;
-#ifdef __sparc_v9__
-          p->irq = irq32;
-#else
-          p->irq = irq;
-#endif
-          p->chip_class = chip_class;
+        /* Remember to set the channel number, irq, and chip class. */
+        p->chan_num = chan_num;
+        p->irq = irq;
+        p->chip_class = chip_class;
 #ifdef AIC7XXX_PAGE_ENABLE
-          p->flags |= PAGE_ENABLED;
+        p->flags |= PAGE_ENABLED;
 #endif
-          p->instance = found;
+        p->instance = found;
 
           /*
            * Remember how the card was setup in case there is no seeprom.
@@ -6335,13 +6117,6 @@ aic7xxx_detect(Scsi_Host_Template *template)
           }
           printk("\n");
 
-          /*
-           * I don't think we need to bother with allowing
-           * spurious interrupts for the 787x/785x, but what
-           * the hey.
-           */
-          aic7xxx_spurious_count = 1;
-
           if (aic7xxx_extended)
             p->flags |= EXTENDED_TRANSLATION;
 
@@ -6383,13 +6158,7 @@ aic7xxx_detect(Scsi_Host_Template *template)
           }
 
           index++;
-          /*
-           * Disable spurious interrupts.
-           */
-          aic7xxx_spurious_count = 0;
-        }  /* Found an Adaptec PCI device. */
-      }
-    }
+      }  /* Found an Adaptec PCI device. */
   }
 #endif CONFIG_PCI
 
@@ -6685,11 +6454,7 @@ aic7xxx_bus_device_reset(struct aic7xxx_host *p, Scsi_Cmnd *cmd)
   pause_sequencer(p);
   while (inb(p->base + INTSTAT) & INT_PEND);
   {
-#ifdef __sparc_v9__
     aic7xxx_isr(p->irq, (void *) p, (void *) NULL);
-#else
-    aic7xxx_isr(p->irq, (void *) NULL, (void *) NULL);
-#endif
     pause_sequencer(p);
   } 
   if ((cmd != scb->cmd) || ((scb->flags & SCB_ACTIVE) == 0))

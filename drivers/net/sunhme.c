@@ -2699,7 +2699,7 @@ __initfunc(int happy_meal_probe(struct device *dev))
 		}
 	}
 #ifdef CONFIG_PCI
-	if(pcibios_present()) {
+	if(pci_present()) {
 		struct pci_dev *pdev;
 
 		pdev = pci_find_device(PCI_VENDOR_ID_SUN,

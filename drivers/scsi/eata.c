@@ -1012,7 +1012,7 @@ __initfunc (static void add_pci_ports(void)) {
    unsigned char bus, devfn;
    unsigned int addr, k;
 
-   if (!pcibios_present()) return;
+   if (!pci_present()) return;
 
    for (k = 0; k < MAX_PCI; k++) {
 

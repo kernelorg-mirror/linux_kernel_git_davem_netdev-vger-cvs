@@ -1,5 +1,5 @@
 /*
- *	$Id: pci.c,v 1.66 1998/02/18 15:14:16 mj Exp $
+ *	$Id: pci.c,v 1.67 1998/02/23 12:43:17 mj Exp $
  *
  *	PCI Bus Services
  *
@@ -304,7 +304,7 @@ __initfunc(unsigned long pci_init (unsigned long mem_start, unsigned long mem_en
 {
 	mem_start = pcibios_init(mem_start, mem_end);
 
-	if (!pcibios_present()) {
+	if (!pci_present()) {
 		printk("PCI: No PCI bus detected\n");
 		return mem_start;
 	}

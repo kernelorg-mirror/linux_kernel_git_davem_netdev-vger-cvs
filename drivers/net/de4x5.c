@@ -428,6 +428,7 @@ static const char *version = "de4x5.c:V0.534 1998/1/24 davies@maniac.ultranet.co
 #    define cpu_to_le32(a)      (a)
 #  endif  /* __powerpc__ */
 #  include <asm/segment.h>
+#  include <linux/bios32.h>
 #else
 #  include <asm/uaccess.h>
 #  include <linux/init.h>
@@ -2087,14 +2088,10 @@ pci_probe(struct device *dev, u_long ioaddr))
     u_int irq = 0, device, class = DE4X5_CLASS_CODE;
     u_long iobase = 0;                     /* Clear upper 32 bits in Alphas */
     struct bus_type *lp = &bus;
-#ifndef __sparc_v9__
-    u_char tirq;
-    u_int tmp;
-#endif
 
     if (lastPCI == NO_MORE_PCI) return;
 
-    if (!pcibios_present()) {
+    if (!pci_present()) {
 	lastPCI = NO_MORE_PCI;
 	return;          /* No PCI bus in this machine! */
     }
@@ -2115,12 +2112,11 @@ pci_probe(struct device *dev, u_long ioaddr))
 	 index++) {
 	dev_num = PCI_SLOT(dev_fn);
 	if ((!pbus && !dnum) || ((pbus == pb) && (dnum == dev_num))) {
-#if defined(__sparc_v9__) || defined(__powerpc__)
-	    struct pci_dev *pdev;
-	    for (pdev = pci_devices; pdev; pdev = pdev->next) {
-		if ((pdev->bus->number==pb) && (pdev->devfn==dev_fn)) break;
-	    }
-printk("found device %x\n", pdev);	    
+#if LINUX_VERSION_CODE >= LinuxVersionCode(2,1,85)
+	    struct pci_dev *pdev = pci_find_slot(pb, dev_fn);
+#else
+	    u_char tirq;
+	    u_int tmp;
 #endif
 	    device = 0;
 	    pcibios_read_config_word(pb, PCI_DEVICE, PCI_VENDOR_ID, &vendor);
@@ -2148,24 +2144,20 @@ printk("found device %x\n", pdev);
 	    if (is_DC2114x) device |= (cfrv & CFRV_RN);
 	    lp->chipset = device;
 
-	    /* Get the board I/O address (64 bits on sparc64) */
-#ifndef __sparc_v9__ 
+	    /* Get the board I/O address and IRQ */
+#if LINUX_VERSION_CODE < LinuxVersionCode(2,1,85)
 	    pcibios_read_config_dword(pb, PCI_DEVICE, PCI_BASE_ADDRESS_0, &tmp);
 	    iobase = tmp;
-#else
-	    iobase = pdev->base_address[0];
-#endif
-	    iobase &= CBIO_MASK;
-
-	    /* Fetch the IRQ to be used */
-#if !defined(__sparc_v9__) && !defined(__powerpc__)
 	    pcibios_read_config_byte(pb, PCI_DEVICE, PCI_INTERRUPT_LINE, &tirq);
 	    irq = tirq;
 #else
+	    iobase = pdev->base_address[0];
 	    irq = pdev->irq;
 #endif
+	    iobase &= CBIO_MASK;
+
 	    if ((irq == 0) || (irq == 0xff) || ((int)irq == -1)) continue;
-	    
+
 	    /* Check if I/O accesses and Bus Mastering are enabled */
 	    pcibios_read_config_word(pb, PCI_DEVICE, PCI_COMMAND, &status);
 #ifdef __powerpc__
@@ -5765,7 +5757,7 @@ count_adapters(void)
 	if (EISA_signature(name, EISA_ID)) j++;
     }
 #endif
-    if (!pcibios_present()) return j;
+    if (!pci_present()) return j;
 
     for (i=0; 
 	 (pcibios_find_class(class, i, &pb, &dev_fn)!= PCIBIOS_DEVICE_NOT_FOUND);
