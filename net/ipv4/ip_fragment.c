@@ -5,7 +5,7 @@
  *
  *		The IP fragmentation functionality.
  *		
- * Version:	$Id: ip_fragment.c,v 1.33 1998-03-19 08:34:08 davem Exp $
+ * Version:	$Id: ip_fragment.c,v 1.34 1998-04-16 11:39:14 davem Exp $
  *
  * Authors:	Fred N. van Kempen <waltje@uWalt.NL.Mugnet.ORG>
  *		Alan Cox <Alan.Cox@linux.org>
@@ -346,7 +346,7 @@ static struct sk_buff *ip_glue(struct ipq *qp)
 	memcpy(ptr, qp->iph, qp->ihlen);
 	ptr += qp->ihlen;
 
-	count = 0;
+	count = qp->ihlen;
 
 	/* Copy the data portions of all fragments into the new buffer. */
 	fp = qp->fragments;
@@ -376,7 +376,7 @@ static struct sk_buff *ip_glue(struct ipq *qp)
 	/* Done with all fragments. Fixup the new IP header. */
 	iph = skb->nh.iph;
 	iph->frag_off = 0;
-	iph->tot_len = htons((iph->ihl * 4) + count);
+	iph->tot_len = htons(count);
 
 	ip_statistics.IpReasmOKs++;
 	return skb;
