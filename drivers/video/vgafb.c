@@ -38,6 +38,7 @@
 #include <linux/init.h>
 #include <linux/selection.h>
 #include <linux/console.h>
+#include <linux/vt_kern.h>
 
 #include <asm/io.h>
 #include <asm/uaccess.h>
