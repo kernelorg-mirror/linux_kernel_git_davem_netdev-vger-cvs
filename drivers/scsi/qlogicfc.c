@@ -100,7 +100,9 @@ typedef dma_addr_t dma64_addr_t;
 
 #define RELOAD_FIRMWARE		1
 
+#ifndef CONFIG_SPARC64
 #define USE_NVRAM_DEFAULTS      1
+#endif
 
 #define ISP2x00_PORTDB          1
 
