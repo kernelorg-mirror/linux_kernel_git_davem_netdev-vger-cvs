@@ -11,12 +11,6 @@ if [ "$CONFIG_PNP" = "y" ]; then
   if [ "$CONFIG_PARPORT" != "n" ]; then
     dep_tristate '  Auto-probe for parallel devices' CONFIG_PNP_PARPORT $CONFIG_PARPORT
   fi
-  if [ "$CONFIG_EXPERIMENTAL" = "y" ]; then
-    tristate '    PnP ISA device support' CONFIG_PNP_ISA
-    if [ "$CONFIG_SYSCTL" = "y" ]; then
-      bool '    PnP sysctl support (RECOMMENDED)' CONFIG_PNP_SYSCTL
-    fi
-  fi
 fi
 
 endmenu
