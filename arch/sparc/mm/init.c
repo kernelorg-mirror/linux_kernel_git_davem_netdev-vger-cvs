@@ -36,11 +36,6 @@ struct sparc_phys_banks sp_banks[SPARC_PHYS_BANKS];
  */
 unsigned long ptr_in_current_pgd;
 
-/* This keeps track of which physical segments are in use right now. */
-unsigned int phys_seg_map[PSEG_ENTRIES];
-unsigned int phys_seg_life[PSEG_ENTRIES];
-struct pseg_mapping pseg_maps[PSEG_ENTRIES];
-
 /* Context allocation. */
 struct task_struct *ctx_tasks[MAX_CTXS];
 int ctx_tasks_last_frd;
@@ -165,7 +160,7 @@ unsigned long paging_init(unsigned long start_mem, unsigned long end_mem)
 	return start_mem;
 }
 
-extern unsigned long sun4c_test_wp(unsigned long);
+extern void sun4c_test_wp(void);
 extern void srmmu_test_wp(void);
 
 void mem_init(unsigned long start_mem, unsigned long end_mem)
@@ -187,9 +182,16 @@ void mem_init(unsigned long start_mem, unsigned long end_mem)
 		addr += PAGE_SIZE;
 	}
 
-	for(addr = start_mem; addr < end_mem; addr += PAGE_SIZE)
-			mem_map[MAP_NR(addr)] = 0;
-
+	for(addr = start_mem; addr < end_mem; addr += PAGE_SIZE) {
+		for(tmp2=0; sp_banks[tmp2].num_bytes != 0; tmp2++) {
+			unsigned long phys_addr = (addr - PAGE_OFFSET);
+			unsigned long base = sp_banks[tmp2].base_addr;
+			unsigned long limit = base + sp_banks[tmp2].num_bytes;
+			if((phys_addr >= base) && (phys_addr < limit) &&
+			   ((phys_addr + PAGE_SIZE) < limit))
+				mem_map[MAP_NR(addr)] = 0;
+		}
+	}
 	for (addr = PAGE_OFFSET; addr < end_mem; addr += PAGE_SIZE) {
 		if(mem_map[MAP_NR(addr)]) {
 			if (addr < (unsigned long) &etext)
@@ -221,7 +223,7 @@ void mem_init(unsigned long start_mem, unsigned long end_mem)
  */
 	switch(sparc_cpu_model) {
 	case sun4c:
-		start_mem = sun4c_test_wp(start_mem);
+		sun4c_test_wp();
 		break;
 	case sun4m:
 	case sun4d:
