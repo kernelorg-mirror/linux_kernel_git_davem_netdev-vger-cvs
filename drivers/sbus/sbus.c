@@ -5,6 +5,7 @@
 
 #include <linux/kernel.h>
 #include <linux/malloc.h>
+#include <linux/config.h>
 
 #include <asm/system.h>
 #include <asm/sbus.h>
@@ -136,6 +137,9 @@ no_regs:
 extern void sun_console_init(void);
 extern unsigned long iommu_init(int iommu_node, unsigned long memstart,
 				unsigned long memend, struct linux_sbus *sbus);
+#ifdef CONFIG_OPENPROMIO
+extern int openprom_init(void);
+#endif
 
 unsigned long
 sbus_init(unsigned long memory_start, unsigned long memory_end)
@@ -253,5 +257,8 @@ sbus_init(unsigned long memory_start, unsigned long memory_end)
 		}
 	} /* while(this_sbus) */
 	sun_console_init(); /* whee... */
+#ifdef CONFIG_OPENPROMIO
+	openprom_init();
+#endif
 	return memory_start;
 }
