@@ -172,6 +172,7 @@ static int esps_running = 0;
 
 /* Forward declarations. */
 static void esp_intr(int irq, void *dev_id, struct pt_regs *pregs);
+static void esp_intr_4d(int irq, void *dev_id, struct pt_regs *pregs);
 
 /* Debugging routines */
 struct esp_cmdstrings {
@@ -644,9 +645,7 @@ static inline void esp_bootup_reset(struct Sparc_ESP *esp, struct Sparc_ESP_regs
  */
 __initfunc(int esp_detect(Scsi_Host_Template *tpnt))
 {
-#ifdef __sparc_v9__
 	struct devid_cookie dcookie;
-#endif
 	struct Sparc_ESP *esp, *elink;
 	struct Scsi_Host *esp_host;
 	struct linux_sbus *sbus;
@@ -793,17 +792,28 @@ __initfunc(int esp_detect(Scsi_Host_Template *tpnt))
 			esp->ehost->irq = esp->irq = esp->edev->irqs[0].pri;
 
 #ifndef __sparc_v9__
-			/* Allocate the irq only if necessary */
-			for_each_esp(elink) {
-				if((elink != esp) && (esp->irq == elink->irq)) {
-					goto esp_irq_acquired; /* BASIC rulez */
+			if (sparc_cpu_model != sun4d) {
+				/* Allocate the irq only if necessary */
+				for_each_esp(elink) {
+					if((elink != esp) && (esp->irq == elink->irq)) {
+						goto esp_irq_acquired; /* BASIC rulez */
+					}
 				}
-			}
-			if(request_irq(esp->ehost->irq, esp_intr, SA_SHIRQ,
-				       "Sparc ESP SCSI", NULL))
-				panic("Cannot acquire ESP irq line");
+				if(request_irq(esp->ehost->irq, esp_intr, SA_SHIRQ,
+					       "Sparc ESP SCSI", NULL))
+					panic("Cannot acquire ESP irq line");
 esp_irq_acquired:
-			printk("esp%d: IRQ %d ", esp->esp_id, esp->ehost->irq);
+				printk("esp%d: IRQ %d ", esp->esp_id, esp->ehost->irq);
+			} else {
+				dcookie.real_dev_id = esp;
+				dcookie.bus_cookie = esp_dev;
+				if (request_irq(esp->ehost->irq, esp_intr_4d,
+					(SA_SHIRQ | SA_DCOOKIE),
+					"Sparc ESP SCSI", &dcookie))
+					panic("Cannot acquire ESP irq line");
+				printk("esp%d: INO[%x] IRQ %d ", esp->esp_id, dcookie.ret_ino, esp->ehost->irq);
+				esp->ehost->irq = esp->irq = dcookie.ret_ino;
+			}
 #else
 			/* On Ultra we must always call request_irq for each
 			 * esp, so that imap registers get setup etc.
@@ -4091,6 +4101,21 @@ static void esp_intr(int irq, void *dev_id, struct pt_regs *pregs)
 	}
 }
 #endif
+
+static void esp_intr_4d(int irq, void *dev_id, struct pt_regs *pregs)
+{
+	struct Sparc_ESP *esp = dev_id;
+
+	if(DMA_IRQ_P(esp->dregs)) {
+		DMA_INTSOFF(esp->dregs);
+
+		ESPIRQ(("I[%d:%d](", smp_processor_id(), esp->esp_id));
+		esp_handle(esp);
+		ESPIRQ((")"));
+
+		DMA_INTSON(esp->dregs);
+	}
+}
 
 #else /* __sparc_v9__ */
 

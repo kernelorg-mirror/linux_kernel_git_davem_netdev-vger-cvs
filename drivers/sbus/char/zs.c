@@ -1,4 +1,4 @@
-/* $Id: zs.c,v 1.14 1997-12-19 12:37:21 jj Exp $
+/* $Id: zs.c,v 1.15 1997-12-22 16:09:34 jj Exp $
  * zs.c: Zilog serial port driver for the Sparc.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -1819,7 +1819,7 @@ int zs_open(struct tty_struct *tty, struct file * filp)
 
 static void show_serial_version(void)
 {
-	char *revision = "$Revision: 1.14 $";
+	char *revision = "$Revision: 1.15 $";
 	char *version, *p;
 
 	version = strchr(revision, ' ');
@@ -1922,6 +1922,7 @@ get_zs(int chip))
 	int zsnode, tmpnode, iospace, slave, len;
 	int cpunode = 0, bbnode = 0;
 	static int irq = 0;
+	int chipid = chip;
 
 #if CONFIG_AP1000
         printk("No zs chip\n");
@@ -1964,6 +1965,7 @@ get_zs(int chip))
 						cpunode = tmpnode;
 						bbnode = node;
 						zsnode = prom_getchild(node);
+						chipid = (chip & 1);
 						break;
 					}
 				}
@@ -1981,7 +1983,7 @@ get_zs(int chip))
 		while(zsnode) {
 			zsnode = prom_searchsiblings(zsnode, "zs");
 			slave = prom_getintdefault(zsnode, "slave", -1);
-			if(slave == chip) {
+			if(slave == chipid) {
 				/* The one we want */
 				if (sparc_cpu_model != sun4d) {
 					len = prom_getproperty(zsnode, "address",

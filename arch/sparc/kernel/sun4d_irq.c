@@ -1,4 +1,4 @@
-/*  $Id: sun4d_irq.c,v 1.2 1997-12-18 14:21:17 jj Exp $
+/*  $Id: sun4d_irq.c,v 1.3 1997-12-22 16:09:15 jj Exp $
  *  arch/sparc/kernel/sun4d_irq.c: 
  *			SS1000/SC2000 interrupt handling.
  *
@@ -187,16 +187,18 @@ void sun4d_handler_irq(int irq, struct pt_regs * regs)
 		int sbino;
 		struct sbus_action *actionp;
 		unsigned mask, slot;
+		int sbil = (sbusl << 2);
 		
 		bw_clear_intr_mask(sbusl, bus_mask);
+		
 		/* Loop for each pending SBI */
 		for (sbino = 0; bus_mask; sbino++, bus_mask >>= 1)
 			if (bus_mask & 1) {
-				mask = acquire_sbi(SBI2DEVID(sbino), 0xf << sbusl);
-				mask &= (0xf << sbusl);
-				actionp = sbus_actions + (sbino << 5) + (sbusl << 2);
+				mask = acquire_sbi(SBI2DEVID(sbino), 0xf << sbil);
+				mask &= (0xf << sbil);
+				actionp = sbus_actions + (sbino << 5) + (sbil);
 				/* Loop for each pending SBI slot */
-				for (slot = (1 << sbusl); mask; slot <<= 1, actionp++)
+				for (slot = (1 << sbil); mask; slot <<= 1, actionp++)
 					if (mask & slot) {
 						mask &= ~slot;
 						action = actionp->action;

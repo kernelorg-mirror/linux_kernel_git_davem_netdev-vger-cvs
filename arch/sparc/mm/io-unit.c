@@ -1,4 +1,4 @@
-/* $Id: io-unit.c,v 1.4 1997-11-28 14:23:44 jj Exp $
+/* $Id: io-unit.c,v 1.5 1997-12-22 16:09:26 jj Exp $
  * io-unit.c:  IO-UNIT specific routines for memory management.
  *
  * Copyright (C) 1997 Jakub Jelinek    (jj@sunsite.mff.cuni.cz)
@@ -91,8 +91,6 @@ static void iounit_release_scsi_sgl(struct mmu_sglist *sg, int sz, struct linux_
 }
 
 #ifdef CONFIG_SBUS
-static unsigned long dma_malloc_count;
-
 static void iounit_map_dma_area(unsigned long addr, int len)
 {
 	unsigned long page, end;
@@ -119,12 +117,8 @@ static void iounit_map_dma_area(unsigned long addr, int len)
 
 			set_pte(ptep, pte_val(mk_pte(page, dvma_prot)));
 			
-			i = dma_malloc_count + (sun4d_dma_size >> PAGE_SHIFT);
-			if (i >= (IOUNIT_DMA_SIZE >> PAGE_SHIFT))
-				panic("alloc_dvma: Out of dvma resources");
+			i = ((addr - IOUNIT_DMA_BASE) >> PAGE_SHIFT);
 
-			dma_malloc_count++;
-			
 			for_each_sbus(sbus) {
 				struct iounit_struct *iounit = (struct iounit_struct *)sbus->iommu;
 
