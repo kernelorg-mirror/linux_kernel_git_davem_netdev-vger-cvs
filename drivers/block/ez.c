@@ -166,7 +166,6 @@
 #define IDE_ACKCHANGE   0xdb
 #define IDE_IDENTIFY    0xec
 
-int ez_init(void);
 void ez_setup(char * str, int * ints);
 #ifdef MODULE
 void cleanup_module( void );

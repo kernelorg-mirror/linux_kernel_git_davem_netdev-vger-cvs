@@ -140,7 +140,6 @@
 
 #define BP_SPIN		(10000/BP_DELAY)*BP_TMO
 
-int bpcd_init(void);
 void bpcd_setup(char * str, int * ints);
 void cleanup_module( void );
 
