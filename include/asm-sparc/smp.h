@@ -34,10 +34,6 @@ struct cpuinfo_sparc {
 	unsigned long udelay_val; /* that's it */
 	unsigned short next;
 	unsigned short mid;
-	unsigned long *pgd_cache;
-	unsigned long *pmd_cache;
-	unsigned long *pte_cache;
-	unsigned long pgtable_cache_sz;
 };
 
 extern struct cpuinfo_sparc cpu_data[NR_CPUS];
