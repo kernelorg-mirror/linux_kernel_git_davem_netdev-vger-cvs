@@ -1,4 +1,4 @@
-/* $Id: sparc64_ksyms.c,v 1.116 2001-10-26 15:49:21 davem Exp $
+/* $Id: sparc64_ksyms.c,v 1.117 2001-11-14 07:02:21 davem Exp $
  * arch/sparc64/kernel/sparc64_ksyms.c: Sparc64 specific ksyms support.
  *
  * Copyright (C) 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -354,4 +354,4 @@ EXPORT_SYMBOL_NOVERS(memmove);
 
 void VISenter(void);
 /* RAID code needs this */
-EXPORT_SYMBOL(VISenter);
+EXPORT_SYMBOL_NOVERS(VISenter);
