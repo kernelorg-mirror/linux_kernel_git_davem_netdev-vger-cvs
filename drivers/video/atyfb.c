@@ -223,6 +223,17 @@ struct fb_info_aty {
     struct display_switch disp32;
     struct display_switch adisp32;
 #endif
+    union {
+#ifdef FBCON_HAS_CFB16
+	u16 cfb16[16];
+#endif
+#ifdef FBCON_HAS_CFB24
+	u32 cfb24[16];
+#endif
+#ifdef FBCON_HAS_CFB32
+	u32 cfb32[16];
+#endif
+    } fbcon_cmap;
 #ifdef __sparc__
     u8 open;
     u8 mmaped;
@@ -2024,16 +2035,19 @@ static int atyfb_set_var(struct fb_var_screeninfo *var, int con,
 #ifdef FBCON_HAS_CFB16
 		case 16:
 		    display->dispsw = accel ? &info->adisp16 : &info->disp16;
+		    display->dispsw_data = info->fbcon_cmap.cfb16;
 		    break;
 #endif
 #ifdef FBCON_HAS_CFB24
 		case 24:
 		    display->dispsw = accel ? &info->adisp24 : &info->disp24;
+		    display->dispsw_data = info->fbcon_cmap.cfb24;
 		    break;
 #endif
 #ifdef FBCON_HAS_CFB32
 		case 32:
 		    display->dispsw = accel ? &info->adisp32 : &info->disp32;
+		    display->dispsw_data = info->fbcon_cmap.cfb32;
 		    break;
 #endif
 		default:
@@ -3149,18 +3163,20 @@ static int atyfb_setcolreg(u_int regno, u_int red, u_int green, u_int blue,
 	switch (info->current_par.crtc.bpp) {
 #ifdef FBCON_HAS_CFB16
 	    case 16:
-		fbcon_cfb16_cmap[regno] = (regno << 10) | (regno << 5) | regno;
+		info->fbcon_cmap.cfb16[regno] = (regno << 10) | (regno << 5) |
+						regno;
 		break;
 #endif
 #ifdef FBCON_HAS_CFB24
 	    case 24:
-		fbcon_cfb24_cmap[regno] = (regno << 16) | (regno << 8) | regno;
+		info->fbcon_cmap.cfb24[regno] = (regno << 16) | (regno << 8) |
+						regno;
 		break;
 #endif
 #ifdef FBCON_HAS_CFB32
 	    case 32:
 		i = (regno << 8) | regno;
-		fbcon_cfb32_cmap[regno] = (i << 16) | i;
+		info->fbcon_cmap.cfb32[regno] = (i << 16) | i;
 		break;
 #endif
 	    }

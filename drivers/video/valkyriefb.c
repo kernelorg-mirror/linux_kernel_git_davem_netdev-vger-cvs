@@ -101,6 +101,9 @@ struct fb_info_valkyrie {
 	
 	int			sense;
 	unsigned long		total_vram;
+#ifdef FBCON_HAS_CFB16
+	u16 fbcon_cfb16_cmap[16];
+#endif
 };
 
 /*
@@ -410,9 +413,9 @@ static int valkyriefb_setcolreg(u_int regno, u_int red, u_int green, u_int blue,
 		red >>= 3;
 		green >>= 3;
 		blue >>= 3;
-		fbcon_cfb16_cmap[regno] = (red << 10) | (green << 5) | blue;
+		p->fbcon_cfb16_cmap[regno] = (red << 10) | (green << 5) | blue;
 #else
-		fbcon_cfb16_cmap[regno] = (regno << 10) | (regno << 5) | regno;
+		p->fbcon_cfb16_cmap[regno] = (regno << 10) | (regno << 5) | regno;
 #endif
 #endif
 	}
@@ -653,7 +656,7 @@ static int read_valkyrie_sense(struct fb_info_valkyrie *p)
  * This routine takes a user-supplied var,
  * and picks the best vmode/cmode from it.
  */
-static int valkyrie_var_to_par(struct fb_var_screeninfo *var, 
+static int valkyrie_var_to_par(struct fb_var_screeninfo *var,
 	struct fb_par_valkyrie *par, const struct fb_info *fb_info)
 {
 	int xres = var->xres;
@@ -881,7 +884,22 @@ static void valkyrie_par_to_display(struct fb_par_valkyrie *par,
 		printk(KERN_ERR "Scroll mode not YREDRAW in valkyrie_par_to_display\n");
 		disp->scrollmode = SCROLL_YREDRAW;
 	}
-	disp->dispsw = (par->cmode == CMODE_16) ? &fbcon_cfb16 : &fbcon_cfb8;
+	switch (par->cmode) {
+#ifdef FBCON_HAS_CFB8
+                case CMODE_8:
+                        disp->dispsw = &fbcon_cfb8;
+                        break;
+#endif
+#ifdef FBCON_HAS_CFB16
+                case CMODE_16:
+                        disp->dispsw = &fbcon_cfb16;
+                        disp->dispsw_data = p->fbcon_cfb16_cmap;
+                        break;
+#endif
+                default:
+                        disp->dispsw = NULL;
+                        break;
+        }
 }
 
 static void valkyrie_init_info(struct fb_info *info, struct fb_info_valkyrie *p)
@@ -917,7 +935,7 @@ static void valkyrie_par_to_all(struct fb_info_valkyrie *p, int init)
 	}
 }
 
-/* 
+/*
  * Parse user speficied options (`video=valkyriefb:')
  */
 __initfunc(void valkyriefb_setup(char *options, int *ints))

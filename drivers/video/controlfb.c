@@ -88,6 +88,14 @@ struct fb_info_control {
 	
 	int			sense, control_use_bank2;
 	unsigned long		total_vram;
+	union {
+#ifdef FBCON_HAS_CFB16
+		u16 cfb16[16];
+#endif
+#ifdef FBCON_HAS_CFB32
+		u32 cfb32[16];
+#endif
+	} fbcon_cmap;
 };
 
 /*
@@ -375,19 +383,19 @@ static int controlfb_setcolreg(u_int regno, u_int red, u_int green, u_int blue,
 #ifdef FBCON_HAS_CFB16
 			case 16:
 #if 0
-				fbcon_cfb16_cmap[regno] = (red << 10) | (green << 5) | blue;
+				p->fbcon_cmap.cfb16[regno] = (red << 10) | (green << 5) | blue;
 #else
-				fbcon_cfb16_cmap[regno] = (regno << 10) | (regno << 5) | regno;
+				p->fbcon_cmap.cfb16[regno] = (regno << 10) | (regno << 5) | regno;
 #endif
 				break;
 #endif
 #ifdef FBCON_HAS_CFB32
 			case 32:
 #if 0
-				fbcon_cfb32_cmap[regno] = (red << 16) | (green << 8) | blue;
+				p->fbcon_cmap.cfb32[regno] = (red << 16) | (green << 8) | blue;
 #else
 				i = (regno << 8) | regno;
-				fbcon_cfb32_cmap[regno] = (i << 16) | i;
+				p->fbcon_cmap.cfb32[regno] = (i << 16) | i;
 				/* I think */
 #endif
 				break;
@@ -672,7 +680,7 @@ static int read_control_sense(struct fb_info_control *p)
 
 #if 1
 /* This routine takes a user-supplied var, and picks the best vmode/cmode from it. */
-static int control_var_to_par(struct fb_var_screeninfo *var, 
+static int control_var_to_par(struct fb_var_screeninfo *var,
 	struct fb_par_control *par, const struct fb_info *fb_info)
 {
 	int xres = var->xres;
@@ -773,7 +781,7 @@ static int control_var_to_par(struct fb_var_screeninfo *var,
 }
 #else
 /* This routine takes a user-supplied var, and picks the best vmode/cmode from it. */
-static int control_var_to_par(struct fb_var_screeninfo *var, 
+static int control_var_to_par(struct fb_var_screeninfo *var,
 	struct fb_par_control *par, const struct fb_info *fb_info)
 {
 	struct fb_info_control *p = (struct fb_info_control *) fb_info;
@@ -950,8 +958,28 @@ if(disp->scrollmode != SCROLL_YREDRAW) {
 	printk(KERN_ERR "Scroll mode not YREDRAW in control_par_to_display!!\n");
 	disp->scrollmode = SCROLL_YREDRAW;
 }
-	disp->dispsw = (par->cmode == CMODE_32) ? &fbcon_cfb32 :
-		((par->cmode == CMODE_16) ? &fbcon_cfb16 : &fbcon_cfb8);
+	switch (par->cmode) {
+#ifdef FBCON_HAS_CFB8
+		case CMODE_8:
+			disp->dispsw = &fbcon_cfb8;
+			break;
+#endif
+#ifdef FBCON_HAS_CFB16
+		case CMODE_16:
+			disp->dispsw = &fbcon_cfb16;
+			disp->dispsw_data = p->fbcon_cmap.cfb16;
+			break;
+#endif
+#ifdef FBCON_HAS_CFB32
+		case CMODE_32:
+			disp->dispsw = &fbcon_cfb32;
+			disp->dispsw_data = p->fbcon_cmap.cfb32;
+			break;
+#endif
+		default:
+			disp->dispsw = NULL;
+			break;
+	}
 }
 
 static void control_init_info(struct fb_info *info, struct fb_info_control *p)

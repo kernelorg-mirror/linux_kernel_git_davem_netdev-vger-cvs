@@ -78,6 +78,14 @@ static struct fb_var_screeninfo vesafb_defined = {
 static struct display disp;
 static struct fb_info fb_info;
 static struct { u_char red, green, blue, pad; } palette[256];
+static union {
+#ifdef FBCON_HAS_CFB16
+    u16 cfb16[16];
+#endif
+#ifdef FBCON_HAS_CFB32
+    u32 cfb32[16];
+#endif
+} fbcon_cmap;
 
 static int             inverse   = 0;
 static int             currcon   = 0;
@@ -208,11 +216,13 @@ static void vesafb_set_disp(int con)
 	case 15:
 	case 16:
 		sw = &fbcon_cfb16;
+		display->dispsw_data = fbcon_cmap.cfb16;
 		break;
 #endif
 #ifdef FBCON_HAS_CFB32
 	case 32:
 		sw = &fbcon_cfb32;
+		display->dispsw_data = fbcon_cmap.cfb32;
 		break;
 #endif
 	default:
@@ -292,7 +302,7 @@ static int vesa_setcolreg(unsigned regno, unsigned red, unsigned green,
 #ifdef FBCON_HAS_CFB16
 	case 15:
 	case 16:
-		fbcon_cfb16_cmap[regno] =
+		fbcon_cmap.cfb16[regno] =
 			(red << vesafb_defined.red.offset) | (green << 5) | blue;
 		break;
 #endif
@@ -303,7 +313,7 @@ static int vesa_setcolreg(unsigned regno, unsigned red, unsigned green,
 #endif
 #ifdef FBCON_HAS_CFB32
 	case 32:
-		fbcon_cfb32_cmap[regno] =
+		fbcon_cmap.cfb32[regno] =
 			(red   << vesafb_defined.red.offset)   |
 			(green << vesafb_defined.green.offset) |
 			(blue  << vesafb_defined.blue.offset);

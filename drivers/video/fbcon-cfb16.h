@@ -13,7 +13,6 @@
 #endif
 
 extern struct display_switch fbcon_cfb16;
-extern u16 fbcon_cfb16_cmap[16];
 extern void fbcon_cfb16_setup(struct display *p);
 extern void fbcon_cfb16_bmove(struct display *p, int sy, int sx, int dy,
 			      int dx, int height, int width);

@@ -62,6 +62,9 @@ struct fb_info_chips {
 #ifdef CONFIG_PMAC_PBOOK
 	unsigned char *save_framebuffer;
 #endif
+#ifdef FBCON_HAS_CFB16
+	u16 fbcon_cfb16_cmap[16];
+#endif
 };
 
 #define write_xr(num,val)	{ out_8(p->io_base + 0x3D6, num); out_8(p->io_base + 0x3D7, val); }
@@ -303,7 +306,7 @@ static int chipsfb_setcolreg(u_int regno, u_int red, u_int green, u_int blue,
 
 #ifdef FBCON_HAS_CFB16
 	if (regno < 16)
-		fbcon_cfb16_cmap[regno] = (red << 10) | (green << 5) | blue;
+		p->fbcon_cfb16_cmap[regno] = (red << 10) | (green << 5) | blue;
 #endif
 
     return 0;
@@ -345,6 +348,7 @@ static void chips_set_bitdepth(struct fb_info_chips *p, struct display* disp, in
 		
 #ifdef FBCON_HAS_CFB16
 		disp->dispsw = &fbcon_cfb16;
+		disp->dispsw_data = p->fbcon_cfb16_cmap;
 #else
 		disp->dispsw = NULL;
 #endif

@@ -23,8 +23,6 @@
      *  16 bpp packed pixels
      */
 
-u16 fbcon_cfb16_cmap[16];
-
 static u32 tab_cfb16[] = {
 #if defined(__BIG_ENDIAN)
     0x00000000, 0x0000ffff, 0xffff0000, 0xffffffff
@@ -90,7 +88,7 @@ void fbcon_cfb16_clear(struct vc_data *conp, struct display *p, int sy, int sx,
 
     dest = p->screen_base + sy * fontheight(p) * bytes + sx * fontwidth(p) * 2;
 
-    bgx = fbcon_cfb16_cmap[attr_bgcol_ec(p, conp)];
+    bgx = ((u16 *)p->dispsw_data)[attr_bgcol_ec(p, conp)];
     bgx |= (bgx << 16);
 
     width *= fontwidth(p)/4;
@@ -122,8 +120,8 @@ void fbcon_cfb16_putc(struct vc_data *conp, struct display *p, int c, int yy,
 
     dest = p->screen_base + yy * fontheight(p) * bytes + xx * fontwidth(p) * 2;
 
-    fgx = fbcon_cfb16_cmap[attr_fgcol(p, c)];
-    bgx = fbcon_cfb16_cmap[attr_bgcol(p, c)];
+    fgx = ((u16 *)p->dispsw_data)[attr_fgcol(p, c)];
+    bgx = ((u16 *)p->dispsw_data)[attr_bgcol(p, c)];
     fgx |= (fgx << 16);
     bgx |= (bgx << 16);
     eorx = fgx ^ bgx;
@@ -172,8 +170,8 @@ void fbcon_cfb16_putcs(struct vc_data *conp, struct display *p,
     u32 eorx, fgx, bgx;
 
     dest0 = p->screen_base + yy * fontheight(p) * bytes + xx * fontwidth(p) * 2;
-    fgx = fbcon_cfb16_cmap[attr_fgcol(p, *s)];
-    bgx = fbcon_cfb16_cmap[attr_bgcol(p, *s)];
+    fgx = ((u16 *)p->dispsw_data)[attr_fgcol(p, *s)];
+    bgx = ((u16 *)p->dispsw_data)[attr_bgcol(p, *s)];
     fgx |= (fgx << 16);
     bgx |= (bgx << 16);
     eorx = fgx ^ bgx;
@@ -257,7 +255,7 @@ void fbcon_cfb16_clear_margins(struct vc_data *conp, struct display *p)
     unsigned int bottom_start = conp->vc_rows*fontheight(p);
     unsigned int bottom_width = p->var.yres_virtual-bottom_start;
 
-    bgx = fbcon_cfb16_cmap[attr_bgcol_ec(p, conp)];
+    bgx = ((u16 *)p->dispsw_data)[attr_bgcol_ec(p, conp)];
     bgx |= (bgx << 16);
 
     if (right_width) {
@@ -312,4 +310,3 @@ EXPORT_SYMBOL(fbcon_cfb16_clear);
 EXPORT_SYMBOL(fbcon_cfb16_putc);
 EXPORT_SYMBOL(fbcon_cfb16_putcs);
 EXPORT_SYMBOL(fbcon_cfb16_revc);
-EXPORT_SYMBOL(fbcon_cfb16_cmap);

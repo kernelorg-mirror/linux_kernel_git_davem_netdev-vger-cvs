@@ -324,6 +324,17 @@ struct fb_info_imstt {
 	__u32 *dc_regs_phys, *dc_regs;
 	__u8 *cmap_regs_phys, *cmap_regs;
 	__u32 total_vram;
+	union {
+#ifdef FBCON_HAS_CFB16
+		u16 cfb16[16];
+#endif
+#ifdef FBCON_HAS_CFB24
+		u32 cfb24[16];
+#endif
+#ifdef FBCON_HAS_CFB32
+		u32 cfb32[16];
+#endif
+	} fbcon_cmap;
 };
 
 static int currcon = 0;
@@ -379,18 +390,18 @@ imsttfb_setcolreg (u_int regno, u_int red, u_int green, u_int blue,
 		switch (fb_display[currcon].var.bits_per_pixel) {
 #ifdef FBCON_HAS_CFB16
 			case 16:
-				fbcon_cfb16_cmap[regno] = (regno << 10) | (regno << 5) | regno;
+				p->fbcon_cmap.cfb16[regno] = (regno << 10) | (regno << 5) | regno;
 				break;
 #endif
 #ifdef FBCON_HAS_CFB24
 			case 24:
-				fbcon_cfb24_cmap[regno] = (regno << 16) | (regno << 8) | regno;
+				p->fbcon_cmap.cfb24[regno] = (regno << 16) | (regno << 8) | regno;
 				break;
 #endif
 #ifdef FBCON_HAS_CFB32
 			case 32:
 				i = (regno << 8) | regno;
-				fbcon_cfb32_cmap[regno] = (i << 16) | i;
+				p->fbcon_cmap.cfb32[regno] = (i << 16) | i;
 				break;
 #endif
 		}
@@ -535,6 +546,7 @@ imsttfb_set_var (struct fb_var_screeninfo *var, int con, struct fb_info *info)
 				disp->var.transp.length = 0;
 #ifdef FBCON_HAS_CFB16
 				disp->dispsw = &fbcon_cfb16;
+				disp->dispsw_data = p->fbcon_cmap.cfb16;
 #endif
 				break;
 			case 24:	/* RGB 888 */
@@ -548,6 +560,7 @@ imsttfb_set_var (struct fb_var_screeninfo *var, int con, struct fb_info *info)
 				disp->var.transp.length = 0;
 #ifdef FBCON_HAS_CFB24
 				disp->dispsw = &fbcon_cfb24;
+				disp->dispsw_data = p->fbcon_cmap.cfb24;
 #endif
 				break;
 			case 32:	/* RGBA 8888 */
@@ -561,6 +574,7 @@ imsttfb_set_var (struct fb_var_screeninfo *var, int con, struct fb_info *info)
 				disp->var.transp.length = 8;
 #ifdef FBCON_HAS_CFB32
 				disp->dispsw = &fbcon_cfb32;
+				disp->dispsw_data = p->fbcon_cmap.cfb32;
 #endif
 				break;
 		}
@@ -940,16 +954,19 @@ __initfunc(static void init_imstt(struct fb_info_imstt *p))
 #ifdef FBCON_HAS_CFB16
 		case 16:
 			p->disp.dispsw = &fbcon_cfb16;
+			p->disp.dispsw_data = p->fbcon_cmap.cfb16;
 			break;
 #endif
 #ifdef FBCON_HAS_CFB24
 		case 24:
 			p->disp.dispsw = &fbcon_cfb24;
+			p->disp.dispsw_data = p->fbcon_cmap.cfb24;
 			break;
 #endif
 #ifdef FBCON_HAS_CFB32
 		case 32:
 			p->disp.dispsw = &fbcon_cfb32;
+			p->disp.dispsw_data = p->fbcon_cmap.cfb32;
 			break;
 #endif
 		default:

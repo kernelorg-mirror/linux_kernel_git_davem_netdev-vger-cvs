@@ -66,15 +66,6 @@ struct fb_par_platinum {
 struct fb_info_platinum {
 	struct fb_info			fb_info;
 	struct display			disp;
-#ifdef FBCON_HAS_CFB8
-	struct display_switch		disp8;
-#endif
-#ifdef FBCON_HAS_CFB16
-	struct display_switch		disp16;
-#endif
-#ifdef FBCON_HAS_CFB32
-	struct display_switch		disp32;
-#endif
 	struct fb_par_platinum		default_par;
 	struct fb_par_platinum		current_par;
 
@@ -95,6 +86,15 @@ struct fb_info_platinum {
 	unsigned long			total_vram;
 	int				clktype;
 	int				dactype;
+
+	union {
+#ifdef FBCON_HAS_CFB16
+		u16 cfb16[16];
+#endif
+#ifdef FBCON_HAS_CFB32
+		u32 cfb32[16];
+#endif
+	} fbcon_cmap;
 };
 
 /*
@@ -268,17 +268,19 @@ static int platinum_set_var(struct fb_var_screeninfo *var, int con,
 	    switch(par.cmode) {
 #ifdef FBCON_HAS_CFB8
 	     case CMODE_8:
-		display->dispsw = &info->disp8;
+		display->dispsw = &fbcon_cfb8;
 		break;
 #endif
 #ifdef FBCON_HAS_CFB16
 	     case CMODE_16:
-		display->dispsw = &info->disp16;
+		display->dispsw = &fbcon_cfb16;
+		display->dispsw_data = info->fbcon_cmap.cfb16;
 		break;
 #endif
 #ifdef FBCON_HAS_CFB32
 	     case CMODE_32:
-		display->dispsw = &info->disp32;
+		display->dispsw = &fbcon_cfb32;
+		display->dispsw_data = info->fbcon_cmap.cfb32;
 		break;
 #endif
 	     default:
@@ -451,10 +453,10 @@ static int platinum_setcolreg(u_int regno, u_int red, u_int green, u_int blue,
 
 	if(regno < 16) {
 #ifdef FBCON_HAS_CFB16
-		fbcon_cfb16_cmap[regno] = (regno << 10) | (regno << 5) | (regno << 0);
+		info->fbcon_cmap.cfb16[regno] = (regno << 10) | (regno << 5) | (regno << 0);
 #endif
 #ifdef FBCON_HAS_CFB32
-		fbcon_cfb32_cmap[regno] = (regno << 24) | (regno << 16) | (regno << 8) | regno;
+		info->fbcon_cmap.cfb32[regno] = (regno << 24) | (regno << 16) | (regno << 8) | regno;
 #endif
 	}
 	return 0;
@@ -637,17 +639,6 @@ __initfunc(static int init_platinum(struct fb_info_platinum *info))
 		info->palette[j].green = default_grn[k];
 		info->palette[j].blue = default_blu[k];
 	}
-
-#ifdef FBCON_HAS_CFB8
-	info->disp8 = fbcon_cfb8;
-#endif
-#ifdef FBCON_HAS_CFB16
-	info->disp16 = fbcon_cfb16;
-#endif
-#ifdef FBCON_HAS_CFB32
-	info->disp32 = fbcon_cfb32;
-#endif
-
 	platinum_set_var(&var, -1, &info->fb_info);
 
 	if (register_framebuffer(&info->fb_info) < 0)
