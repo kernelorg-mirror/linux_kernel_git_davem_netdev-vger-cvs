@@ -19,11 +19,11 @@
 
 /* Generic trap entry. */
 #define TRAP_ENTRY(type, label) \
-	mov (type), %l3; b label; rd %psr, %l0; nop;
+	rd %psr, %l0; b label; rd %wim, %l3; nop;
 
 /* This is for traps we should NEVER get. */
 #define BAD_TRAP(num) \
-        mov (num), %l3; b bad_trap_handler; rd %psr, %l0; nop;
+        rd %psr, %l0; mov num, %l7; b bad_trap_handler; rd %wim, %l3;
 
 /* Notice that for the system calls we pull a trick.  We load up a
  * different pointer to the system call vector table in %l7, but call
@@ -33,19 +33,31 @@
 
 /* Software trap for Linux system calls. */
 #define LINUX_SYSCALL_TRAP \
-        sethi %hi(C_LABEL(sys_call_table)), %l7; or %l7, %lo(C_LABEL(sys_call_table)), %l7; b linux_sparc_syscall; mov %psr, %l0;
+        sethi %hi(C_LABEL(sys_call_table)), %l7; \
+        or %l7, %lo(C_LABEL(sys_call_table)), %l7; \
+        b linux_sparc_syscall; \
+        rd %psr, %l0;
 
 /* Software trap for SunOS4.1.x system calls. */
 #define SUNOS_SYSCALL_TRAP \
-        sethi %hi(C_LABEL(sunos_sys_table)), %l7; or %l7, %lo(C_LABEL(sys_call_table)), %l7; b linux_sparc_syscall; mov %psr, %l0;
+        sethi %hi(C_LABEL(sunos_sys_table)), %l7; \
+        or %l7, %lo(C_LABEL(sunos_sys_table)), %l7; \
+        b linux_sparc_syscall; \
+        rd %psr, %l0;
 
 /* Software trap for Slowaris system calls. */
 #define SOLARIS_SYSCALL_TRAP \
-        sethi %hi(C_LABEL(sys_call_table)), %l7; or %l7, %lo(C_LABEL(sys_call_table)), %l7; b linux_sparc_syscall; mov %psr, %l0;
+        sethi %hi(C_LABEL(sys_call_table)), %l7; \
+        or %l7, %lo(C_LABEL(sys_call_table)), %l7; \
+        b linux_sparc_syscall; \
+        rd %psr, %l0;
 
 /* Software trap for Sparc-netbsd system calls. */
 #define NETBSD_SYSCALL_TRAP \
-        sethi %hi(C_LABEL(sys_call_table)), %l7; or %l7, %lo(C_LABEL(sys_call_table)), %l7; b linux_sparc_syscall; mov %psr, %l0;
+        sethi %hi(C_LABEL(sys_call_table)), %l7; \
+        or %l7, %lo(C_LABEL(sys_call_table)), %l7; \
+        b linux_sparc_syscall; \
+        rd %psr, %l0;
 
 /* The Get Condition Codes software trap for userland. */
 #define GETCC_TRAP \
@@ -59,13 +71,13 @@
  * gets handled with another macro.
  */
 #define TRAP_ENTRY_INTERRUPT(int_level) \
-        mov int_level, %l3; b real_irq_entry; rd %psr, %l0; nop;
+        mov int_level, %l7; rd %psr, %l0; b real_irq_entry; rd %wim, %l3;
 
 /* This is for software interrupts, which currently (atleast on the sun4c)
  * correspond to IRQ levels 1, 4, and 6.
  */
-#define TRAP_ENTRY_SOFTINT(int_level, bclear) \
-        mov int_level, %l3; rd %psr, %l0; b soft_irq_entry; mov bclear, %l4
+#define TRAP_ENTRY_SOFTINT(int_level) \
+        mov int_level, %l7; rd %psr, %l0; b soft_irq_entry; rd %wim, %l3;
 
 /* NMI's (Non Maskable Interrupts) are special, you can't keep them
  * from coming in, and basically if you get one, the shows over. ;(
@@ -75,12 +87,21 @@
  * command you to do CPU tricks, read your mailbox for more info."
  */
 #define NMI_TRAP \
-        b linux_trap_nmi; mov %psr, %l0; nop; nop
+        rd %wim, %l3; b linux_trap_nmi; mov %psr, %l0; nop;
 
 /* The above two macros are for generic traps. The following is made
  * especially for timer interrupts at IRQ level 14.
  */
 #define TRAP_ENTRY_TIMER \
-        rd %psr, %l0; b sparc_timer; nop; nop;
+        rd %psr, %l0; b sparc_timer; rd %wim, %l3; nop;
+
+/* Window overflows/underflows are special and we need to try and be as
+ * efficient as possible here....
+ */
+#define WINDOW_SPILL \
+        rd %psr, %l0; rd %wim, %l3; b spill_window_entry; andcc %l0, PSR_PS, %g0;
+
+#define WINDOW_FILL \
+        rd %psr, %l0; rd %wim, %l3; b fill_window_entry; andcc %l0, PSR_PS, %g0;
 
 #endif __SPARC_HEAD_H
