@@ -1,4 +1,4 @@
-/* $Id: sys_sunos.c,v 1.64 1996-12-06 01:03:05 ecd Exp $
+/* $Id: sys_sunos.c,v 1.65 1996-12-10 07:08:09 tridge Exp $
  * sys_sunos.c: SunOS specific syscall compatibility support.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -1158,31 +1158,46 @@ extern asmlinkage int sys_sigaction(int, const struct sigaction *, struct sigact
 asmlinkage int sunos_sigaction(int signum, const struct sigaction *action,
 	struct sigaction *oldaction)
 {
-	struct sigaction tmp_sa;
+	struct sigaction tmp_sa, *tmp_sap;
 	const  int sigaction_size = sizeof (struct sigaction) - sizeof (void *);
 	int err;
 	int old_fs;
 
 	current->personality |= PER_BSD;
 
-	if(copy_from_user(&tmp_sa, action, sigaction_size))
-		return -EFAULT;
-	if (tmp_sa.sa_flags & SUNOS_SV_INTERRUPT)
-		tmp_sa.sa_flags &= ~SUNOS_SV_INTERRUPT;
-	else
-		tmp_sa.sa_flags |= SA_RESTART;
-	old_fs = get_fs ();
-	set_fs (get_ds ());
-	err = sys_sigaction (signum, &tmp_sa, oldaction);
+	if (action) {
+		if(copy_from_user(&tmp_sa, action, sigaction_size))
+			return -EFAULT;
+		if (oldaction) {
+			err = verify_area(VERIFY_WRITE,oldaction,sigaction_size);
+			if (err)
+				return err;
+		}
+			
+		if (tmp_sa.sa_flags & SUNOS_SV_INTERRUPT)
+			tmp_sa.sa_flags &= ~SUNOS_SV_INTERRUPT;
+		else
+			tmp_sa.sa_flags |= SA_RESTART;
+		old_fs = get_fs ();
+		set_fs (get_ds ());
+		tmp_sap = &tmp_sa;
+	} else {
+		tmp_sap = action;
+	}
+
+	err = sys_sigaction (signum, tmp_sap, oldaction);
+
 	if (err == 0 && oldaction){
 		if (oldaction->sa_flags & SA_RESTART)
 			oldaction->sa_flags &= ~SA_RESTART;
 		else
 			oldaction->sa_flags |= SUNOS_SV_INTERRUPT;
 	}
-	set_fs (old_fs);
+	if (action)
+		set_fs (old_fs);
 	return err;
 }
+
 
 extern asmlinkage int sys_setsockopt(int fd, int level, int optname, char *optval, int optlen);
 extern asmlinkage int sys_getsockopt(int fd, int level, int optname, char *optval, int *optlen);
