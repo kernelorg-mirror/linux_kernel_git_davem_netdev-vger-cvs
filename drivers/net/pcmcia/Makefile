@@ -8,8 +8,8 @@ SUB_DIRS     :=
 MOD_SUB_DIRS := $(SUB_DIRS)
 ALL_SUB_DIRS := $(SUB_DIRS)
 
-L_TARGET := pcmcia_net.a
-L_OBJS   :=
+O_TARGET := pcmcia_net.o
+O_OBJS   :=
 M_OBJS   :=
 MOD_LIST_NAME := NET_MODULES
 
@@ -21,8 +21,16 @@ else
   endif
 endif
 
+ifeq ($(CONFIG_PCMCIA_3C589),y)
+  O_OBJS += 3c589_cs.o
+else
+  ifeq ($(CONFIG_PCMCIA_3C589),m)
+    MX_OBJS += 3c589_cs.o
+  endif
+endif
+
 ifeq ($(CONFIG_PCMCIA_RAYCS),y)
-LX_OBJS += ray_cs.o
+  OX_OBJS += ray_cs.o
 else
   ifeq ($(CONFIG_PCMCIA_RAYCS),m)
   MX_OBJS += ray_cs.o
