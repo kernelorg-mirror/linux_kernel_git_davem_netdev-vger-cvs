@@ -1,4 +1,4 @@
-/*  $Id: init.c,v 1.79 1998-05-01 10:36:18 davem Exp $
+/*  $Id: init.c,v 1.80 1998-05-02 16:45:12 jj Exp $
  *  arch/sparc64/mm/init.c
  *
  *  Copyright (C) 1996,1997 David S. Miller (davem@caip.rutgers.edu)
@@ -697,7 +697,7 @@ out:	tlb_context_cache = new_ctx;
 }
 
 #ifdef __SMP__
-spinlock_t user_page_lock = SPIN_LOCK_INIT;
+spinlock_t user_page_lock = SPIN_LOCK_UNLOCKED;
 #endif
 struct upcache user_page_cache[2] __attribute__((aligned(32)));
 
