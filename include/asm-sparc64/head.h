@@ -1,4 +1,4 @@
-/* $Id: head.h,v 1.12 1997-03-24 17:44:32 jj Exp $ */
+/* $Id: head.h,v 1.13 1997-03-25 03:58:27 davem Exp $ */
 #ifndef _SPARC64_HEAD_H
 #define _SPARC64_HEAD_H
 
@@ -26,6 +26,11 @@
 	 nop;						\
 	nop;						\
 	nop;
+
+#define TRAP_NOSAVE(routine)				\
+	ba,pt	%xcc, routine;				\
+	 nop;						\
+	nop; nop; nop; nop; nop; nop;
 
 #define TRAPTL1(routine)				\
 	ba,pt	%xcc, etraptl1;				\
@@ -107,7 +112,16 @@
 #define SETCC_TRAP TRAP(setcc)
 #define INDIRECT_SOLARIS_SYSCALL(tlvl) TRAP_ARG(indirect_syscall, tlvl)
 
-#define TRAP_IRQ(routine, level) TRAP_ARG(routine, level)
+#define TRAP_IRQ(routine, level)			\
+	rdpr	%pil, %g4;				\
+	wrpr	%g0, 15, %pil;				\
+	ba,pt	%xcc, etrap_irq;			\
+	 rd	%pc, %g7;				\
+	mov	level, %o0;				\
+	call	routine;				\
+	 add	%sp, STACK_BIAS + REGWIN_SZ, %o1;	\
+	ba,a,pt	%xcc, rtrap;
+
 
 #define BTRAP(lvl) TRAP_ARG(bad_trap, lvl)
 

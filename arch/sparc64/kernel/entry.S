@@ -1,4 +1,4 @@
-/* $Id: entry.S,v 1.4 1997-03-23 03:56:48 davem Exp $
+/* $Id: entry.S,v 1.5 1997-03-25 03:58:15 davem Exp $
  * arch/sparc64/kernel/entry.S:  Sparc64 trap low-level entry points.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -68,6 +68,39 @@ sparc64_itlb_refbit_catch:
 	sllx	%g4, 32, %g4
 	call	prom_cmdline
 	 nop
+
+	/* XXX Write this */
+	.align	4
+	.globl	do_ivec
+do_ivec:
+	ldxa	[%g0] ASI_INTR_RECEIVE, %g1
+	andcc	%g1, 0x20, %g0
+	be,a,pn	%xcc, do_ivec_return
+	 mov	0x40, %g2
+
+	/* Load up Interrupt Vector Data 0 register. */
+	sethi	%uhi(ivector_to_mask), %g4
+	ldxa	[%g2] ASI_UDB_INTR_R, %g3
+	or	%g4, %ulo(ivector_to_mask), %g4
+	and	%g3, 0x7ff, %g3
+	sllx	%g4, 32, %g4
+	sethi	%hi(ivector_to_mask), %g5
+	sllx	%g3, 3, %g3
+	or	%g5, %lo(ivector_to_mask), %g5
+	add	%g5, %g4, %g4
+	ldx	[%g4 + %g3], %g2
+
+	/* No branches, worse case we don't know about this interrupt
+	 * yet, so we would just write a zero into the softint register
+	 * which is completely harmless.
+	 */
+	wr	%g2, 0x0, %asr20
+
+do_ivec_return:
+	/* Acknowledge the UPA */
+	stxa	%g0, [%g0] ASI_INTR_RECEIVE
+	membar	#Sync	/* XXX Not really needed. */
+	retry
 
 breakpoint_t:
 	.asciz	"Breakpoint Trap %lx\n"

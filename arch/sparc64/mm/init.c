@@ -1,4 +1,4 @@
-/*  $Id: init.c,v 1.10 1997-03-24 17:43:55 jj Exp $
+/*  $Id: init.c,v 1.11 1997-03-25 03:58:24 davem Exp $
  *  arch/sparc64/mm/init.c
  *
  *  Copyright (C) 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -438,6 +438,10 @@ __initfunc(void mem_init(unsigned long start_mem, unsigned long end_mem))
 	unsigned long tmp2, addr;
 	unsigned long data_end;
 	extern char etext;
+
+	printk("mem_init: start[%016lx] end[%016lx] halting...\n",
+	       start_mem, end_mem);
+	prom_cmdline();
 
 	end_mem &= PAGE_MASK;
 	max_mapnr = MAP_NR(end_mem);
