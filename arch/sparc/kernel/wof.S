@@ -75,11 +75,7 @@ spill_window_entry:
 	/* Compute what the new %wim will be if we save the
 	 * window properly in this trap handler.
 	 *
-	 * XXX This bit shifting trick to calculate the new %wim is cute,
-	 * XXX but I think there is an even better solution hiding out
-	 * XXX somewhere... think dave think...
-	 *
-	 * Basically... newwim = ((%wim>>1) | (%wim<<(nwindows - 1)));
+	 * newwim = ((%wim>>1) | (%wim<<(nwindows - 1)));
 	 */
 		srl	%t_wim, 0x1, %twin_tmp
 spnwin_patch1:	sll	%t_wim, 7, %glob_tmp
@@ -88,17 +84,13 @@ spnwin_patch2:	and	%glob_tmp, 0xff, %glob_tmp
 
 	/* The trap entry point has set the condition codes
 	 * up for us to see if this is from user or kernel.
-	 * See head.S and include/asm-sparc/head.h for the
-	 * scoop.  We finish the calculation of what the
-	 * new %wim will be in the delay slot.
+	 * Get the load of 'curptr' out of the way.
 	 */
-
-	/* Get this out of the way. */
 	LOAD_CURRENT(curptr)
 
-		andcc	%t_psr, PSR_PS, %g0
-		be	spwin_fromuser			! all user wins, branch
-		nop
+	andcc	%t_psr, PSR_PS, %g0
+	be	spwin_fromuser				! all user wins, branch
+	nop
 	
 	/* See if any user windows are active in the set. */
 	ld	[%curptr + THREAD_UMASK], %twin_tmp	! grab currents win mask
