@@ -285,7 +285,7 @@ static int bp_release (struct inode *inode, struct file *file)
 	if (!bp_access) { 
 	    devp = inode->i_rdev;
 	    fsync_dev(devp);
-	    invalidate_inodes(devp);
+	    invalidate_inodes(inode->i_sb);
 	    invalidate_buffers(devp);
 	    bp_unlock();
 	}
