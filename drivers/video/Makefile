@@ -79,6 +79,11 @@ else
   endif
 endif
 
+ifeq ($(CONFIG_FB_PM2),y)
+L_OBJS += pm2fb.o
+CONFIG_FBGEN_BUILTIN = y
+endif
+
 ifeq ($(CONFIG_FB_APOLLO),y)
 L_OBJS += dnfb.o
 endif
