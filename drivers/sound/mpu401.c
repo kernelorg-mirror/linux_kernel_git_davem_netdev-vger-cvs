@@ -1698,67 +1698,65 @@ mpu_timer_interrupt(void)
 	  }
 }
 
-static void
-timer_ext_event(struct mpu_config *devc, int event, int parm)
+static void timer_ext_event(struct mpu_config *devc, int event, int parm)
 {
-	int             midi_dev = devc->devno;
+	int midi_dev = devc->devno;
 
 	if (!devc->timer_flag)
 		return;
 
 	switch (event)
-	  {
-	  case TMR_CLOCK:
-		  printk("<MIDI clk>");
-		  break;
+	{
+		case TMR_CLOCK:
+			printk("<MIDI clk>");
+			break;
 
-	  case TMR_START:
-		  printk("Ext MIDI start\n");
-		  if (!tmr_running)
-			  if (timer_mode & TMR_EXTERNAL)
-			    {
-				    tmr_running = 1;
-				    setup_metronome(midi_dev);
-				    next_event_time = 0;
-				    STORE(SEQ_START_TIMER());
-			    }
-		  break;
+		case TMR_START:
+			 printk("Ext MIDI start\n");
+			if (!tmr_running)
+				if (timer_mode & TMR_EXTERNAL)
+				{
+					tmr_running = 1;
+					setup_metronome(midi_dev);
+					next_event_time = 0;
+					STORE(SEQ_START_TIMER());
+				}
+			break;
 
-	  case TMR_STOP:
-		  printk("Ext MIDI stop\n");
-		  if (timer_mode & TMR_EXTERNAL)
-		    {
-			    tmr_running = 0;
-			    stop_metronome(midi_dev);
-			    STORE(SEQ_STOP_TIMER());
-		    }
-		  break;
+		case TMR_STOP:
+			printk("Ext MIDI stop\n");
+			if (timer_mode & TMR_EXTERNAL)
+			{
+				tmr_running = 0;
+				stop_metronome(midi_dev);
+				STORE(SEQ_STOP_TIMER());
+			}
+			break;
 
-	  case TMR_CONTINUE:
-		  printk("Ext MIDI continue\n");
-		  if (timer_mode & TMR_EXTERNAL)
-		    {
-			    tmr_running = 1;
-			    setup_metronome(midi_dev);
-			    STORE(SEQ_CONTINUE_TIMER());
-		    }
-		  break;
+		case TMR_CONTINUE:
+			printk("Ext MIDI continue\n");
+			if (timer_mode & TMR_EXTERNAL)
+			{
+				tmr_running = 1;
+				setup_metronome(midi_dev);
+				STORE(SEQ_CONTINUE_TIMER());
+		  	}
+		  	break;
 
-	  case TMR_SPP:
-		  printk("Songpos: %d\n", parm);
-		  if (timer_mode & TMR_EXTERNAL)
-		    {
-			    STORE(SEQ_SONGPOS(parm));
-		    }
-		  break;
-	  }
+		case TMR_SPP:
+			printk("Songpos: %d\n", parm);
+			if (timer_mode & TMR_EXTERNAL)
+			{
+				STORE(SEQ_SONGPOS(parm));
+			}
+			break;
+	}
 }
 
-static int
-mpu_timer_init(int midi_dev)
+static int mpu_timer_init(int midi_dev)
 {
 	struct mpu_config *devc;
-	int             n;
+	int n;
 
 	devc = &dev_conf[midi_dev];
 
@@ -1778,25 +1776,25 @@ mpu_timer_init(int midi_dev)
 	if (devc->version < 0x20)	/* Original MPU-401 */
 		timer_caps = TMR_INTERNAL | TMR_EXTERNAL | TMR_MODE_FSK | TMR_MODE_MIDI;
 	else
-	  {
-		  /*
-		     * The version number 2.0 is used (at least) by the
-		     * MusicQuest cards and the Roland Super-MPU.
-		     *
-		     * MusicQuest has given a special meaning to the bits of the
-		     * revision number. The Super-MPU returns 0.
-		   */
+	{
+		/*
+		 * The version number 2.0 is used (at least) by the
+		 * MusicQuest cards and the Roland Super-MPU.
+		 *
+		 * MusicQuest has given a special meaning to the bits of the
+		 * revision number. The Super-MPU returns 0.
+		 */
 
-		  if (devc->revision)
-			  timer_caps |= TMR_EXTERNAL | TMR_MODE_MIDI;
+		if (devc->revision)
+			timer_caps |= TMR_EXTERNAL | TMR_MODE_MIDI;
 
-		  if (devc->revision & 0x02)
-			  timer_caps |= TMR_MODE_CLS;
+		if (devc->revision & 0x02)
+			timer_caps |= TMR_MODE_CLS;
 
 
-		  if (devc->revision & 0x40)
-			  max_timebase = 10;	/* Has the 216 and 240 ppqn modes */
-	  }
+		if (devc->revision & 0x40)
+			max_timebase = 10;	/* Has the 216 and 240 ppqn modes */
+	}
 
 	timer_mode = (TMR_INTERNAL | TMR_MODE_MIDI) & timer_caps;
 	return n;
@@ -1806,15 +1804,10 @@ mpu_timer_init(int midi_dev)
 #endif
 
 
-static struct symbol_table mpu401_syms =
-{
-#include <linux/symtab_begin.h>
-	X(probe_mpu401),
-	X(attach_mpu401),
-	X(unload_mpu401),
-	X(mpuintr),
-#include <linux/symtab_end.h>
-};
+EXPORT_SYMBOL(probe_mpu401);
+EXPORT_SYMBOL(attach_mpu401);
+EXPORT_SYMBOL(unload_mpu401);
+EXPORT_SYMBOL(mpuintr);
 
 #ifdef MODULE
 
@@ -1822,31 +1815,28 @@ int             io = -1;
 int             irq = -1;
 struct address_info hw;
 
-int
-init_module(void)
+int init_module(void)
 {
 	/* Can be loaded either for module use or to provide functions
 	   to others */
 	if (io != -1 && irq != -1)
-	  {
-		  hw.irq = irq;
-		  hw.io_base = io;
-		  if (probe_mpu401(&hw) == 0)
-			  return -ENODEV;
-		  attach_mpu401(&hw);
-	  }
-	register_symtab(&mpu401_syms);
+	{
+		hw.irq = irq;
+		hw.io_base = io;
+		if (probe_mpu401(&hw) == 0)
+			return -ENODEV;
+		attach_mpu401(&hw);
+	}
 	SOUND_LOCK;
 	return 0;
 }
 
-void
-cleanup_module(void)
+void cleanup_module(void)
 {
 	if (io != -1 && irq != -1)
-	  {
-		  unload_mpu401(&hw);
-	  }
+	{
+		unload_mpu401(&hw);
+	}
 	/*  FREE SYMTAB */
 	SOUND_LOCK_END;
 }

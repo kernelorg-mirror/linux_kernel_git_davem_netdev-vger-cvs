@@ -59,7 +59,7 @@
  */
 
 #include "sound_config.h"
-#include "sound_module.h"
+#include "soundmodule.h"
 
 #ifdef MODULE
 #define MAD16_CDSEL   mad16_cdsel

@@ -94,7 +94,7 @@ softsynth_resample_loop(short *buf, int loops)
 						}
 				      }
 			    }	/* Compute voice */
-#sif 1				/* Delay */
+#if 1				/* Delay */
 		  left += left_delay[delayp];
 		  right += right_delay[delayp];
 

@@ -246,4 +246,6 @@ configure: configure.c
 setup:
 	@echo Compiling Sound Driver v $(VERSION) for Linux
 
+mkscript:
+
 endif

@@ -74,25 +74,28 @@
 #define CMD_ACK			0x80
 
 typedef struct sscape_info
-  {
-	  int             base, irq, dma;
-	  int             ok;	/* Properly detected */
-	  int             failed;
-	  int             dma_allocated;
-	  int             codec_audiodev;
-	  int             opened;
-	  int            *osp;
-  }
-sscape_info;
+{
+	  int   base, irq, dma;
+	  int   ok;	/* Properly detected */
+	  int   failed;
+	  int   dma_allocated;
+	  int   codec_audiodev;
+	  int   opened;
+	  int   *osp;
+	  int	my_audiodev;
+} sscape_info;
 
-static struct sscape_info adev_info =
-{0};
+static struct sscape_info adev_info = {
+	0
+};
+
 static struct sscape_info *devc = &adev_info;
 static int      sscape_mididev = -1;
 
 static struct wait_queue *sscape_sleeper = NULL;
-static volatile struct snd_wait sscape_sleep_flag =
-{0};
+static volatile struct snd_wait sscape_sleep_flag = {
+	0
+};
 
 /* Some older cards have assigned interrupt bits differently than new ones */
 static char     valid_interrupts_old[] =
@@ -111,8 +114,7 @@ static char     old_hardware = 0;
 
 #endif
 
-static unsigned char
-sscape_read(struct sscape_info *devc, int reg)
+static unsigned char sscape_read(struct sscape_info *devc, int reg)
 {
 	unsigned long   flags;
 	unsigned char   val;

@@ -31,15 +31,15 @@ static int      left_fix[ICS_MIXDEVS] =
 static int      right_fix[ICS_MIXDEVS] =
 {2, 2, 2, 1, 2, 1};
 
-static int
-scale_vol(int vol)
+static int scale_vol(int vol)
 {
 	/*
-	   *  Experimental volume scaling by Risto Kankkunen.
-	   *  This should give smoother volume response than just
-	   *  a plain multiplication.
+	 *  Experimental volume scaling by Risto Kankkunen.
+	 *  This should give smoother volume response than just
+	 *  a plain multiplication.
 	 */
-	int             e;
+	 
+	int e;
 
 	if (vol < 0)
 		vol = 0;
@@ -48,39 +48,39 @@ scale_vol(int vol)
 	vol = (31 * vol + 50) / 100;
 	e = 0;
 	if (vol)
-	  {
-		  while (vol < 16)
-		    {
-			    vol <<= 1;
-			    e--;
-		    }
-		  vol -= 16;
-		  e += 7;
-	  }
+	{
+		while (vol < 16)
+		{
+			vol <<= 1;
+			e--;
+		}
+		vol -= 16;
+		e += 7;
+	}
 	return ((e << 4) + vol);
 }
 
-static void
-write_mix(int dev, int chn, int vol)
+static void write_mix(int dev, int chn, int vol)
 {
-	int            *selector;
-	unsigned long   flags;
-	int             ctrl_addr = dev << 3;
-	int             attn_addr = dev << 3;
+	int *selector;
+	unsigned long flags;
+	int ctrl_addr = dev << 3;
+	int attn_addr = dev << 3;
 
 	vol = scale_vol(vol);
 
 	if (chn == CHN_LEFT)
-	  {
-		  selector = left_fix;
-		  ctrl_addr |= 0x00;
-		  attn_addr |= 0x02;
-	} else
-	  {
-		  selector = right_fix;
-		  ctrl_addr |= 0x01;
-		  attn_addr |= 0x03;
-	  }
+	{
+		selector = left_fix;
+		ctrl_addr |= 0x00;
+		attn_addr |= 0x02;
+	}
+	else
+	{
+		selector = right_fix;
+		ctrl_addr |= 0x01;
+		attn_addr |= 0x03;
+	}
 
 	save_flags(flags);
 	cli();
@@ -91,11 +91,10 @@ write_mix(int dev, int chn, int vol)
 	restore_flags(flags);
 }
 
-static int
-set_volumes(int dev, int vol)
+static int set_volumes(int dev, int vol)
 {
-	int             left = vol & 0x00ff;
-	int             right = (vol >> 8) & 0x00ff;
+	int left = vol & 0x00ff;
+	int right = (vol >> 8) & 0x00ff;
 
 	if (left < 0)
 		left = 0;
@@ -114,96 +113,83 @@ set_volumes(int dev, int vol)
 	return vol;
 }
 
-static int
-ics2101_mixer_ioctl(int dev, unsigned int cmd, caddr_t arg)
+static int ics2101_mixer_ioctl(int dev, unsigned int cmd, caddr_t arg)
 {
 	if (((cmd >> 8) & 0xff) == 'M')
-	  {
-		  if (_SIOC_DIR(cmd) & _SIOC_WRITE)
-		    {
-			    int             val;
+	{
+		if (_SIOC_DIR(cmd) & _SIOC_WRITE)
+		{
+			int val;
 
-			    val = *(int *) arg;
+			val = *(int *) arg;
 
-			    switch (cmd & 0xff)
-			      {
-			      case SOUND_MIXER_RECSRC:
-				      return gus_default_mixer_ioctl(dev, cmd, arg);
-				      break;
+			switch (cmd & 0xff)
+			{
+				case SOUND_MIXER_RECSRC:
+					return gus_default_mixer_ioctl(dev, cmd, arg);
 
-			      case SOUND_MIXER_MIC:
-				      return (*(int *) arg = set_volumes(DEV_MIC, val));
-				      break;
+				case SOUND_MIXER_MIC:
+					return (*(int *) arg = set_volumes(DEV_MIC, val));
 
-			      case SOUND_MIXER_CD:
-				      return (*(int *) arg = set_volumes(DEV_CD, val));
-				      break;
+				case SOUND_MIXER_CD:
+					return (*(int *) arg = set_volumes(DEV_CD, val));
 
-			      case SOUND_MIXER_LINE:
-				      return (*(int *) arg = set_volumes(DEV_LINE, val));
-				      break;
+				case SOUND_MIXER_LINE:
+					return (*(int *) arg = set_volumes(DEV_LINE, val));
 
-			      case SOUND_MIXER_SYNTH:
-				      return (*(int *) arg = set_volumes(DEV_GF1, val));
-				      break;
+				case SOUND_MIXER_SYNTH:
+					return (*(int *) arg = set_volumes(DEV_GF1, val));
 
-			      case SOUND_MIXER_VOLUME:
-				      return (*(int *) arg = set_volumes(DEV_VOL, val));
-				      break;
+				case SOUND_MIXER_VOLUME:
+					return (*(int *) arg = set_volumes(DEV_VOL, val));
 
-			      default:
-				      return -EINVAL;
-			      }
-		  } else
-			  switch (cmd & 0xff)	/*
+				default:
+					return -EINVAL;
+			}
+		}
+		else
+		{
+			switch (cmd & 0xff)	/*
 						 * Return parameters
 						 */
-			    {
+			{
 
-			    case SOUND_MIXER_RECSRC:
-				    return gus_default_mixer_ioctl(dev, cmd, arg);
-				    break;
+				case SOUND_MIXER_RECSRC:
+					return gus_default_mixer_ioctl(dev, cmd, arg);
 
-			    case SOUND_MIXER_DEVMASK:
-				    return (*(int *) arg = MIX_DEVS);
-				    break;
+				case SOUND_MIXER_DEVMASK:
+					return (*(int *) arg = MIX_DEVS);
 
-			    case SOUND_MIXER_STEREODEVS:
-				    return (*(int *) arg = SOUND_MASK_LINE | SOUND_MASK_CD | SOUND_MASK_SYNTH | SOUND_MASK_VOLUME | SOUND_MASK_MIC);
-				    break;
+				case SOUND_MIXER_STEREODEVS:
+					return (*(int *) arg = SOUND_MASK_LINE | SOUND_MASK_CD | SOUND_MASK_SYNTH | SOUND_MASK_VOLUME | SOUND_MASK_MIC);
 
-			    case SOUND_MIXER_RECMASK:
-				    return (*(int *) arg = SOUND_MASK_MIC | SOUND_MASK_LINE);
-				    break;
+				case SOUND_MIXER_RECMASK:
+					return (*(int *) arg = SOUND_MASK_MIC | SOUND_MASK_LINE);
 
-			    case SOUND_MIXER_CAPS:
+				case SOUND_MIXER_CAPS:
 				    return (*(int *) arg = 0);
 				    break;
 
-			    case SOUND_MIXER_MIC:
-				    return (*(int *) arg = volumes[DEV_MIC]);
-				    break;
+				case SOUND_MIXER_MIC:
+					return (*(int *) arg = volumes[DEV_MIC]);
 
-			    case SOUND_MIXER_LINE:
-				    return (*(int *) arg = volumes[DEV_LINE]);
-				    break;
+				case SOUND_MIXER_LINE:
+					return (*(int *) arg = volumes[DEV_LINE]);
 
-			    case SOUND_MIXER_CD:
-				    return (*(int *) arg = volumes[DEV_CD]);
-				    break;
+				case SOUND_MIXER_CD:
+					return (*(int *) arg = volumes[DEV_CD]);
 
-			    case SOUND_MIXER_VOLUME:
-				    return (*(int *) arg = volumes[DEV_VOL]);
-				    break;
+				case SOUND_MIXER_VOLUME:
+					return (*(int *) arg = volumes[DEV_VOL]);
 
-			    case SOUND_MIXER_SYNTH:
-				    return (*(int *) arg = volumes[DEV_GF1]);
-				    break;
+				case SOUND_MIXER_SYNTH:
+					return (*(int *) arg = volumes[DEV_GF1]);
 
-			    default:
-				    return -EINVAL;
-			    }
-	  }
+				default:
+					return -EINVAL;
+			}
+		}
+	}
 	return -EINVAL;
 }
 
@@ -217,35 +203,34 @@ static struct mixer_operations ics2101_mixer_operations =
 int
 ics2101_mixer_init(void)
 {
-	int             i;
-	int             n;
+	int i;
+	int n;
 
-	<if ((n = sound_alloc_mixerdev()) != -1)
-	  {
-		  n = num_mixers;
-		  mixer_devs[n] = &ics2101_mixer_operations;
+	if ((n = sound_alloc_mixerdev()) != -1)
+	{
+		n = num_mixers;
+		mixer_devs[n] = &ics2101_mixer_operations;
 
-		  /*
-		     * Some GUS v3.7 cards had some channels flipped. Disable
-		     * the flipping feature if the model id is other than 5.
-		   */
+		/*
+		 * Some GUS v3.7 cards had some channels flipped. Disable
+		 * the flipping feature if the model id is other than 5.
+		 */
 
-		  if (inb(u_MixSelect) != 5)
-		    {
-			    for (i = 0; i < ICS_MIXDEVS; i++)
-				    left_fix[i] = 1;
-			    for (i = 0; i < ICS_MIXDEVS; i++)
-				    right_fix[i] = 2;
-		    }
-		  set_volumes(DEV_GF1, 0x5a5a);
-		  set_volumes(DEV_CD, 0x5a5a);
-		  set_volumes(DEV_MIC, 0x0000);
-		  set_volumes(DEV_LINE, 0x5a5a);
-		  set_volumes(DEV_VOL, 0x5a5a);
-		  set_volumes(DEV_UNUSED, 0x0000);
-	  }
+		if (inb(u_MixSelect) != 5)
+		{
+			for (i = 0; i < ICS_MIXDEVS; i++)
+				left_fix[i] = 1;
+			for (i = 0; i < ICS_MIXDEVS; i++)
+				right_fix[i] = 2;
+		}
+		set_volumes(DEV_GF1, 0x5a5a);
+		set_volumes(DEV_CD, 0x5a5a);
+		set_volumes(DEV_MIC, 0x0000);
+		set_volumes(DEV_LINE, 0x5a5a);
+		set_volumes(DEV_VOL, 0x5a5a);
+		set_volumes(DEV_UNUSED, 0x0000);
+	}
 	return n;
-
 }
 
 #endif

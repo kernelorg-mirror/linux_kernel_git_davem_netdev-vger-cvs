@@ -15,7 +15,7 @@
 #include <linux/module.h>
 
 #include "sound_config.h"
-#include "sound_module.h"
+#include "soundmodule.h"
 #include "sb.h"
 #include "sound_firmware.h"
 

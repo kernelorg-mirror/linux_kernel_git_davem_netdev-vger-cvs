@@ -108,6 +108,8 @@ pas_remove_intr(int mask)
 
 /******************* Begin of the Initialization Code ******************/
 
+extern struct address_info sbhw_config;
+
 static int
 config_pas_hw(struct address_info *hw_config)
 {
@@ -358,8 +360,7 @@ int             sb_dma16 = -1;
 struct address_info config;
 struct address_info sbhw_config;
 
-int 
-init_module(void)
+int init_module(void)
 {
 	printk("MediaTrix audio driver Copyright (C) by Hannu Savolainen 1993-1996\n");
 

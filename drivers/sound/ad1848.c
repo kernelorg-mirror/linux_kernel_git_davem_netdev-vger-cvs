@@ -1819,8 +1819,7 @@ ad1848_init(char *name, int io_base, int irq, int dma_playback, int dma_capture,
 	return my_dev;
 }
 
-void
-ad1848_control(int cmd, int arg)
+void ad1848_control(int cmd, int arg)
 {
 	ad1848_info    *devc;
 
@@ -1869,8 +1868,7 @@ ad1848_control(int cmd, int arg)
 		  }
 		  break;
 	  }
-	MOD_INC_USE_COUNT;
-	return my_dev;
+	return;
 }
 
 void
@@ -1904,8 +1902,7 @@ ad1848_unload(int io_base, int irq, int dma_playback, int dma_capture, int share
 	MOD_DEC_USE_COUNT;
 }
 
-void
-adintr(int irq, void *dev_id, struct pt_regs *dummy)
+void adintr(int irq, void *dev_id, struct pt_regs *dummy)
 {
 	unsigned char   status;
 	ad1848_info    *devc;
@@ -2518,18 +2515,13 @@ ad1848_tmr_install(int dev)
 #endif
 
 
-static struct symbol_table ad1848_syms =
-{
-#include <linux/symtab_begin.h>
-	X(ad1848_detect),
-	X(ad1848_init),
-	X(ad1848_unload),
-	X(ad1848_interrupt),
-	X(probe_ms_sound),
-	X(attach_ms_sound),
-	X(unload_ms_sound),
-#include <linux/symtab_end.h>
-};
+EXPORT_SYMBOL(ad1848_detect);
+EXPORT_SYMBOL(ad1848_init);
+EXPORT_SYMBOL(ad1848_unload);
+EXPORT_SYMBOL(adintr);
+EXPORT_SYMBOL(probe_ms_sound);
+EXPORT_SYMBOL(attach_ms_sound);
+EXPORT_SYMBOL(unload_ms_sound);
 
 #ifdef MODULE
 
@@ -2537,7 +2529,6 @@ int
 init_module(void)
 {
 	printk("ad1848/cs4248 codec driver Copyright (C) by Hannu Savolainen 1993-1996\n");
-	register_symtab(&ad1848_syms);
 	SOUND_LOCK;
 	return 0;
 }

@@ -454,4 +454,3 @@ pas_pcm_interrupt(unsigned char status, int cause)
 }
 
 #endif
-#endif

@@ -3199,7 +3199,7 @@ gus_wave_init(struct address_info *hw_config)
 	gus_initialize();
 
 	if (gus_mem_size > 0)
-		if (dev = sound_alloc_audiodev() != -1)
+		if ((dev = sound_alloc_audiodev()) != -1)
 		  {
 			  hw_config->slots[4] = dev;
 			  if ((gus_devnum = sound_install_audiodrv(AUDIO_DRIVER_VERSION,
