@@ -145,6 +145,9 @@ e_preproc:
 	NOTCASE('l',skippreproc);
 	GETNEXT
 	NOTCASE('i',skippreproc);
+	GETNEXT
+	CASE('f',if_line);
+	goto skippreproc;
 
 i_preproc:
 	GETNEXT
