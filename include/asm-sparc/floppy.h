@@ -17,17 +17,6 @@
 #include <asm/auxio.h>
 #include <asm/irq.h>
 
-#ifndef FD_MODULE
-
-#undef  FLOPPY_IRQ
-#define FLOPPY_IRQ 11
-
-#else
-
-#error Sun floppy driver cannot be compiled as a module yet!
-
-#endif /* FD_MODULE */
-
 /* References:
  * 1) Netbsd Sun floppy driver.
  * 2) NCR 82077 controller manual
@@ -115,7 +104,7 @@ static unsigned char sun_82072_fd_inb(int port)
 		printk("floppy: Asked to read unknown port %d\n", port);
 		panic("floppy: Port bolixed.");
 	case 4: /* FD_STATUS */
-		return sun_fdc->status_82072;
+		return sun_fdc->status_82072 & ~STATUS_DMA;
 	case 5: /* FD_DATA */
 		return sun_fdc->data_82072;
 	case 7: /* FD_DIR */
@@ -142,10 +131,12 @@ static void sun_82072_fd_outb(unsigned char value, int port)
 		 *               drive attached to a Sun controller
 		 *               and it will be at drive zero.
 		 */
-		if(value & 0x10)
+		if(value & 0xf0)
 			set_auxio(AUXIO_FLPY_DSEL, 0);
+#if 0
 		else
 			set_auxio(0, AUXIO_FLPY_DSEL);
+#endif
 		break;
 	case 5: /* FD_DATA */
 		sun_fdc->data_82072 = value;
@@ -167,7 +158,7 @@ static unsigned char sun_82077_fd_inb(int port)
 		printk("floppy: Asked to read unknown port %d\n", port);
 		panic("floppy: Port bolixed.");
 	case 4: /* FD_STATUS */
-		return sun_fdc->status_82077;
+		return sun_fdc->status_82077 & ~STATUS_DMA;
 	case 5: /* FD_DATA */
 		return sun_fdc->data_82077;
 	case 7: /* FD_DIR */
@@ -262,12 +253,16 @@ static inline void sun_fd_enable_dma(void)
 /* Our low-level entry point in arch/sparc/kernel/entry.S */
 extern void floppy_hardint(int irq, struct pt_regs *regs);
 
-static inline int sun_fd_request_irq(void)
+static int sun_fd_request_irq(void)
 {
+	static int once = 0;
 	int error;
 
-	error = request_fast_irq(FLOPPY_IRQ, floppy_hardint, SA_INTERRUPT, "floppy");
-	return ((error == 0) ? 0 : -1);
+	if(!once) {
+		once = 1;
+		error = request_fast_irq(FLOPPY_IRQ, floppy_hardint, SA_INTERRUPT, "floppy");
+		return ((error == 0) ? 0 : -1);
+	} else return 0;
 }
 
 static struct linux_prom_registers fd_regs[2];
@@ -277,6 +272,7 @@ static int sun_floppy_init(void)
 	char state[128];
 	int tnode, fd_node, num_regs;
 
+	FLOPPY_IRQ = 11;
 	/* Forget it if we aren't on a machine that could possibly
 	 * ever have a floppy drive.
 	 */
@@ -295,14 +291,14 @@ static int sun_floppy_init(void)
 	} else {
 		fd_node = prom_searchsiblings(tnode, "fd");
 	}
-	if(fd_node == 0)
+	if(fd_node == 0) {
 		goto no_sun_fdc;
+	}
 
 	/* The sun4m lets us know if the controller is actually usable. */
 	if(sparc_cpu_model == sun4m) {
 		prom_getproperty(fd_node, "status", state, sizeof(state));
 		if(!strcmp(state, "disabled")) {
-			printk("Floppy: Controller found, but no drives attached.\n");
 			goto no_sun_fdc;
 		}
 	}
@@ -333,20 +329,15 @@ static int sun_floppy_init(void)
 	 * Sun floppy driver, origionally Chris Torek of BSDI came
 	 * up with this.  It seems to work pretty well.
 	 */
-	if(sun_82077_fd_inb(2 /* FD_DOR */ ) == 0x80) {
-		sun_82077_fd_outb(2 /* FD_DOR */ , 2);
-		if(sun_82077_fd_inb(2 /* FD_DIR */ ) == 0x80) {
-			/* Ok, it's really an 82077. */
+	if(sun_fdc->dor_82077 == 0x80) {
+		sun_fdc->dor_82077 = 2;
+		if(sun_fdc->dor_82077 == 0x80) {
+			/* Ok, it's really an 82072. */
 			sun_fdops.fd_inb = sun_82072_fd_inb;
 			sun_fdops.fd_outb = sun_82072_fd_outb;
 			fdc_status = &sun_fdc->status_82072;
 		}
 	}
-
-	/* Ok, eject the drive before returning. */
-	set_auxio(AUXIO_FLPY_EJCT, 0);
-	set_auxio(0, AUXIO_FLPY_EJCT);
-	set_auxio(0, AUXIO_FLPY_EJCT);
 
 	/* Success... */
 	return (int) sun_fdc;

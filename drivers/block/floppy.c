@@ -1657,6 +1657,12 @@ static void reset_fdc(void)
 	SET_INTR(reset_interrupt);
 	FDCS->reset = 0;
 	reset_fdc_info(0);
+#ifdef __sparc__
+	fd_outb(0x80, FD_STATUS);
+	udelay(10);
+	fd_outb(0x0, FD_STATUS);
+	udelay(10);
+#else
 	if (FDCS->version >= FDC_82077)
 		fd_outb(0x80 | (FDCS->dtr &3), FD_STATUS);
 	else {
@@ -1664,6 +1670,7 @@ static void reset_fdc(void)
 		udelay(FD_RESET_DELAY);
 		outb(FDCS->dor, FD_DOR);
 	}
+#endif
 }
 
 static void empty(void)
@@ -1775,8 +1782,10 @@ static int start_motor(void (*function)(void) )
 static void floppy_ready(void)
 {
 	CHECK_RESET;
-	if (start_motor(floppy_ready)) return;
-	if (fdc_dtr()) return;
+	if (start_motor(floppy_ready))
+		return;
+	if (fdc_dtr())
+		return;
 
 #ifdef DCL_DEBUG
 	if (DP->flags & FD_DEBUG){
@@ -3644,7 +3653,11 @@ static char get_fdc_version(void)
 	r = result();
 	if ((r == 1) && (reply_buffer[0] == 0x80)){
 		printk("FDC %d is a pre-1991 82077\n", fdc);
+#ifndef __sparc__
 		return FDC_82077_ORIG;	/* Pre-1991 82077 doesn't know LOCK/UNLOCK */
+#else
+		return FDC_82072;       /* On an SS2 it really is an 82072. */
+#endif
 	}
 	if ((r != 1) || (reply_buffer[0] != 0x00)) {
 		printk("FDC init: UNLOCK: unexpected return of %d bytes.\n", r);
