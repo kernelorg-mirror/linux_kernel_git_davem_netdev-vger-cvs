@@ -1,4 +1,4 @@
-/* $Id: openpromfs.c,v 1.22 1997-09-11 08:15:23 ecd Exp $
+/* $Id: openpromfs.c,v 1.23 1997-09-24 01:21:38 tdyas Exp $
  * openpromfs.c: /proc/openprom handling routines
  *
  * Copyright (C) 1996,1997 Jakub Jelinek (jj@sunsite.mff.cuni.cz)
@@ -97,9 +97,9 @@ static long property_read(struct inode *inode, struct file *filp,
 			else
 				p = alias_names [i];
 		} else
-			for (p = prom_firstprop (node, buffer);
+			for (p = prom_firstprop(node);
 			     i && p && *p;
-			     p = prom_nextprop (node, p, buffer), i--)
+			     p = prom_nextprop(node, p), i--)
 				/* nothing */ ;
 		if (!p || !*p)
 			return -EIO;
@@ -652,9 +652,9 @@ static int openpromfs_lookup(struct inode * dir, struct dentry *dentry)
 	if (!ino) {
 		int j = NODEP2INO(NODE(dir->i_ino).first_prop);
 		if (dirnode != aliases) {
-			for (p = prom_firstprop (n, buffer2);
+			for (p = prom_firstprop(n);
 			     p && *p;
-			     p = prom_nextprop (n, p, buffer2)) {
+			     p = prom_nextprop (n, p)) {
 				j++;
 				if ((len == strlen (p))
 				    && !strncmp (p, name, len)) {
@@ -804,9 +804,9 @@ static int openpromfs_readdir(struct file * filp, void * dirent, filldir_t filld
 				}
 			}
 		} else {
-			for (p = prom_firstprop (n, buffer2);
+			for (p = prom_firstprop (n);
 			     p && *p;
-			     p = prom_nextprop (n, p, buffer2)) {
+			     p = prom_nextprop (n, p)) {
 				j++;
 				if (i) i--;
 				else {
@@ -946,15 +946,15 @@ static u16 get_nodes (u16 parent, u32 node)
 		}
 	}
 	if (n != aliases)
-		for (p = prom_firstprop (node, buffer);
+		for (p = prom_firstprop (node);
 		     p && p != (char *)-1 && *p;
-		     p = prom_nextprop (node, p, buffer))
+		     p = prom_nextprop (node, p))
 			first_prop++;
 	else {
 		char *q;
-		for (p = prom_firstprop (node, buffer);
+		for (p = prom_firstprop (node);
 		     p && p != (char *)-1 && *p;
-		     p = prom_nextprop (node, p, buffer)) {
+		     p = prom_nextprop (node, p)) {
 			if (aliases_nodes == ALIASES_NNODES)
 				break;
 			for (i = 0; i < aliases_nodes; i++)
@@ -1044,9 +1044,11 @@ EXPORT_NO_SYMBOLS;
 int init_module (void)
 #endif
 {
+#if 0
 #ifndef __sparc_v9__
 	if (!romvec->pv_romvers)
 		return RET(ENODEV);
+#endif
 #endif
 	nodes = (openpromfs_node *)__get_free_pages(GFP_KERNEL, 0, 0);
 	if (!nodes) {

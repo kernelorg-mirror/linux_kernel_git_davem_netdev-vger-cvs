@@ -1,6 +1,6 @@
 /*
  * Linux/SPARC PROM Configuration Driver
- * Copyright (C) 1996 Thomas K. Dyas (tdyas@noc.rutgers.edu)
+ * Copyright (C) 1996,1997 Thomas K. Dyas (tdyas@eden.rutgers.edu)
  * Copyright (C) 1996 Eddie C. Dost  (ecd@skynet.be)
  *
  * This character device driver allows user programs to access the
@@ -173,7 +173,7 @@ static int openprom_sunos_ioctl(struct inode * inode, struct file * file,
 	case OPROMNXTOPT:
 	case OPROMNXTPROP:
 		save_and_cli(flags);
-		buf = prom_nextprop(node, opp->oprom_array, buffer);
+		buf = prom_nextprop(node, opp->oprom_array);
 		restore_flags(flags);
 
 		len = strlen(buf);
@@ -378,7 +378,7 @@ static int openprom_bsd_ioctl(struct inode * inode, struct file * file,
 			return error;
 
 		save_and_cli(flags);
-		tmp = prom_nextprop(op.op_nodeid,str,buffer);
+		tmp = prom_nextprop(op.op_nodeid,str);
 		restore_flags(flags);
 
 		if (tmp) {
