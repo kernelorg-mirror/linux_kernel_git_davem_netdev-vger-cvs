@@ -36,7 +36,7 @@ AR	=$(CROSS_COMPILE)ar
 NM	=$(CROSS_COMPILE)nm
 STRIP	=$(CROSS_COMPILE)strip
 OBJDUMP	=$(CROSS_COMPILE)objdump
-MAKE	=make
+MAKE	=make -j3
 GENKSYMS=/sbin/genksyms
 
 all:	do-it-all
@@ -131,7 +131,7 @@ DRIVERS := $(DRIVERS) drivers/cdrom/cdrom.a
 endif
 
 ifeq ($(CONFIG_SOUND),y)
-DRIVERS := $(DRIVERS) drivers/sound/sound.a
+DRIVERS := drivers/sound/sound.a $(DRIVERS)
 endif
 
 ifdef CONFIG_PCI
@@ -330,6 +330,7 @@ modules_install:
 	if [ -f NLS_MODULES   ]; then inst_mod NLS_MODULES   fs;    fi; \
 	if [ -f CDROM_MODULES ]; then inst_mod CDROM_MODULES cdrom; fi; \
 	if [ -f HAM_MODULES   ]; then inst_mod HAM_MODULES   net;   fi; \
+	if [ -f SOUND_MODULES   ]; then inst_mod HAM_MODULES   net;   fi; \
 	if [ -f VIDEO_MODULES ]; then inst_mod VIDEO_MODULES video; fi; \
 	if [ -f FC4_MODULES   ]; then inst_mod FC4_MODULES   fc4;   fi; \
 	\
