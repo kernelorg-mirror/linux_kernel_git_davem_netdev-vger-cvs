@@ -377,7 +377,6 @@ void sun4c_pte_free_kernel(pte_t *pte)
 {
 	mem_map[MAP_NR(pte)].reserved = 0;
 	free_page((unsigned long) pte);
-	sun4c_unlock_tlb_entry((unsigned long) pte);
 }
 
 pte_t *sun4c_pte_alloc_kernel(pmd_t *pmd, unsigned long address)
@@ -389,7 +388,6 @@ pte_t *sun4c_pte_alloc_kernel(pmd_t *pmd, unsigned long address)
 			if (page) {
 				pmd_val(*pmd) = PGD_TABLE | (unsigned long) page;
 				mem_map[MAP_NR(page)].reserved = 1;
-				sun4c_lock_tlb_entry((unsigned long) page);
 				return page + address;
 			}
 			pmd_val(*pmd) = PGD_TABLE | (unsigned long) BAD_PAGETABLE;
@@ -422,7 +420,6 @@ pmd_t *sun4c_pmd_alloc_kernel(pgd_t *pgd, unsigned long address)
 void sun4c_pte_free(pte_t *pte)
 {
 	free_page((unsigned long) pte);
-	sun4c_unlock_tlb_entry((unsigned long) pte);
 }
 
 pte_t *sun4c_pte_alloc(pmd_t * pmd, unsigned long address)
@@ -433,7 +430,6 @@ pte_t *sun4c_pte_alloc(pmd_t * pmd, unsigned long address)
 		if (sun4c_pmd_none(*pmd)) {
 			if (page) {
 				pmd_val(*pmd) = PGD_TABLE | (unsigned long) page;
-				sun4c_lock_tlb_entry((unsigned long) page);
 				return page + address;
 			}
 			pmd_val(*pmd) = PGD_TABLE | (unsigned long) BAD_PAGETABLE;
