@@ -8,6 +8,15 @@ date=`date +'%y%m%d'`
 echo zImage-$V.$P.$S-$date
 echo System.map-$V.$P.$S-$date
 
-rcp zImage charon:ppc/dist/kernel-images/zImage-$V.$P.$S-$date
-rcp System.map charon:ppc/dist/kernel-images/System.map-$V.$P.$S-$date
+cp arch/ppc/boot/zImage ~/ppc/dist/kernel-images/zImage-$V.$P.$S-$date
+cp System.map ~/ppc/dist/kernel-images/System.map-$V.$P.$S-$date
+cd ~/ppc/dist/kernel-images/
+rm zImage
+ln -s zImage-$V.$P.$S-$date zImage
+rm System.map
+ln -s System.map-$V.$P.$S-$date System.map
 
+rsh infohost.nmt.edu rm /u/ftp/pub/linuxppc/kernel-images/zImage
+rsh infohost.nmt.edu rm /u/ftp/pub/linuxppc/kernel-images/System.map
+
+tar cf - . | rsh infohost.nmt.edu tar -C /u/ftp/pub/linuxppc/kernel-images/ -xvf -

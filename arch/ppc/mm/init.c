@@ -996,8 +996,8 @@ ioremap(unsigned long addr, unsigned long size)
 	 * space with it. -- Cort
 	 */
 	if ( is_prep )
-		if ( ((addr >= 0xc0000000) && (end < (0xc0000000+(256<<20)))) ||
-		     ((addr >= 0x80000000) && (end < (0x80000000+(256<<20)))) )
+		if ( ((addr >= (BAT1.batu.bepi<<17)) && (end < ((BAT1.batu.bepi<<17)+(256<<20)))) ||
+		     ((addr >= (BAT0.batu.bepi<<17)) && (end < ((BAT0.batu.bepi<<17)+(256<<20)))) )
 			return (void *)addr;
 	for (p = addr & PAGE_MASK; p < end; p += PAGE_SIZE)
 		map_page(&init_task, p, p, pgprot_val(PAGE_KERNEL_CI) | _PAGE_GUARDED);
@@ -1010,9 +1010,9 @@ extern void iounmap(unsigned long *addr)
 	 * BAT mappings on prep cover this already so don't waste
 	 * space with it. -- Cort
 	 */
-	if ( is_prep )
-		if ( (((unsigned long)addr >= 0xc0000000) && ((unsigned long)addr < (0xc0000000+(256<<20)))) ||
-		     (((unsigned long)addr >= 0x80000000) && ((unsigned long)addr < (0x80000000+(256<<20)))) )
+	if ( is_prep || (_machine == _MACH_chrp) )
+		if ( (((unsigned long)addr >= (BAT1.batu.bepi<<17)) && ((unsigned long)addr < ((BAT1.batu.bepi<<17)+(256<<20)))) ||
+		     (((unsigned long)addr >= (BAT0.batu.bepi<<17)) && ((unsigned long)addr < ((BAT1.batu.bepi<<17)+(256<<20)))) )
 			return;
 	/* else unmap it */
 }

@@ -38,6 +38,8 @@
 #include <asm/io.h>
 #include <asm/smp_lock.h>
 #include <asm/processor.h>
+#include <asm/mmu.h>
+#include <asm/prom.h>
 
 int dump_fpu(struct pt_regs *regs, elf_fpregset_t *fpregs);
 void switch_to(struct task_struct *, struct task_struct *);
@@ -398,9 +400,8 @@ int orig_x = 0, orig_y = 0;
 
 void ll_puts(const char *s)
 {
-	extern long mem_init_done;
 	int x,y;
-	char *vidmem = (char *)0xC00B8000;
+	char *vidmem = (char *)((BAT1.batu.bepi<<17) + 0xB8000) /*0xC00B8000*/;
 	char c;
 	extern int mem_init_done;
 

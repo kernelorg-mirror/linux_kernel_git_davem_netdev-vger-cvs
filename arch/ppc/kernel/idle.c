@@ -1,5 +1,5 @@
 /*
- * $Id: idle.c,v 1.6 1997/09/11 02:27:07 cort Exp $
+ * $Id: idle.c,v 1.7 1997/09/18 00:36:00 cort Exp $
  *
  * Idle daemon for PowerPC.  Idle daemon will handle any action
  * that needs to be taken when the system becomes idle.
@@ -67,13 +67,14 @@ asmlinkage int sys_idle(void)
 		return -EPERM;
 
 	idled(NULL);
-	return 0;
+	return 0; /* should never execute this but it makes gcc happy -- Cort */
 }
 
 #ifdef __SMP__
 int cpu_idle(void *unused)
 {
 	idled(unused);
+	return 0; 
 }
 #endif /* __SMP__ */
 

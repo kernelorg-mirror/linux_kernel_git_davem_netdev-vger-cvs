@@ -1,5 +1,5 @@
 /*
- * $Id: locks.c,v 1.2 1997/09/14 17:15:33 cort Exp $
+ * $Id: locks.c,v 1.3 1997/09/19 07:17:41 cort Exp $
  *
  * Locks for smp ppc 
  * 
@@ -22,19 +22,23 @@ if(!--stuck) { ll_printk("spin_lock(%p) CPU#%d stuck at %08lx, owner PC(%08lx):C
 
 void _spin_lock(spinlock_t *lock)
 {
-#if 0	
-	unsigned long caller;
-	unsigned long val;
+	unsigned long nip;
 	int cpu = smp_processor_id();
 	int stuck = INIT_STUCK;
-
-	__asm__ __volatile__("mr %0,31" : "=r" (caller));
-again:
+	
+	__asm__ __volatile__("1010: \n\t"
+			     "lis %0,1010b@h \n\t"
+			     "ori %0,%0,1010b@l \n\t"
+			     : "=r" (nip));
+again:	
 	/* try expensive atomic load/store to get lock */
-	__asm__ __volatile__("10:lwarx %0,0,%1 \n\t"
-			     "stwcx. %2,0,%1 \n\t"
-			     "bne- 10b \n\t"
-			     : "=r" (val) : "r" (&(lock->lock)), "r" (1) );
+	__asm__ __volatile__(
+		"10: \n\t"
+		"lwarx %0,0,%1 \n\t"
+		"stwcx. %2,0,%1 \n\t"
+		"bne- 10b \n\t"
+		: "=r" (val)
+		: "r" (&(lock->lock)), "r" ( (cpu&3)|(nip&~3L);
 	if(val) {
 		/* try cheap load until it's free */
 		while(lock->lock) {
@@ -43,16 +47,17 @@ again:
 		}
 		goto again;
 	}
-	lock->owner_pc = (cpu & 3) | (caller & ~3);
-#endif	
 }
 
-void _spin_unlock(spinlock_t *lock)
+
+void _spin_unlock(spinlock_t *lp)
 {
-	lock->owner_pc = 0;
-	__asm__ __volatile__("stw %1,%0":: "m" (&(lock->lock)), "r" (0) : "memory");
+	lp->owner_pc = 0;		 	 	
+ 	__asm__ __volatile__("stw %1, 0(%0)": 	 	
+			     :"r" (&(lp->lock)), 	
+			     "r" (0) : "memory");
 }
-
+		
 #undef STUCK
 #define STUCK \
 if(!--stuck) { ll_printk("_read_lock(%p) CPU#%d stuck at %08lx, owner PC(%08lx):CPU(%lx)\n", rw, cpu, caller, rw->owner_pc & ~3, rw->owner_pc & 3); stuck = INIT_STUCK; }
@@ -88,10 +93,8 @@ void _write_unlock(rwlock_t *rw)
 
 void __lock_kernel(void)
 {
-	ll_printk("__lock_kernel()\n");
 }
 
 void __unlock_kernel(void)
 {
-	ll_printk("__unlock_kernel()\n");
 }

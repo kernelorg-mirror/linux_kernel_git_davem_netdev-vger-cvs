@@ -27,7 +27,7 @@ znetboot: vmlinux.coff
 	cp vmlinux.coff /tftpboot/vmlinux.coff
 
 znetboot.initrd: vmlinux.coff.initrd
-	cp vmlinux.coff /tftpboot/vmlinux.coff
+	cp vmlinux.coff.initrd /tftpboot/vmlinux.coff
 
 # Should probably mount the floppy and copy the image to it
 floppy: vmlinux.coff

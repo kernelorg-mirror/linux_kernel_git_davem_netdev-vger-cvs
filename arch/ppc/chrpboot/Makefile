@@ -26,6 +26,18 @@ LIBS = $(TOPDIR)/lib/lib.a
 
 all:	$(TOPDIR)/zImage
 
+znetboot: zImage
+#	cp zImage /tftpboot/vmlinux
+
+znetboot.initrd: zImage.initrd
+#	cp zImage.initrd /tftpboot/vmlinux
+
+floppy:
+	# copy to a msdos floppy?
+
+floppy.initrd:
+	# copy to a msdos floppy?
+
 piggyback: piggyback.c
 	$(HOSTCC) -DKERNELBASE=$(KERNELBASE) -o piggyback piggyback.c
 

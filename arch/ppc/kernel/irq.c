@@ -321,8 +321,7 @@ void synchronize_irq(void)
 #undef STUCK
 #define STUCK \
 if (!--stuck) {\
-ll_printk("get_irqlock stuck at %08lx, waiting for %08lx\n", where, previous_irqholder); \
-ll_printk(" global: lock %x holder %x cpu %x\n",global_irq_lock.lock,global_irq_holder,cpu); stuck = INIT_STUCK;}
+ll_printk("get_irqlock stuck at %08lx, waiting for %08lx\n", where, previous_irqholder); stuck = INIT_STUCK;}
 
 void get_irqlock(int cpu, unsigned long where)
 {
@@ -339,6 +338,7 @@ void get_irqlock(int cpu, unsigned long where)
 			} while (*((unsigned char *)&global_irq_lock));
 		} while (!spin_trylock(&global_irq_lock));
 	}
+	
 	/*
 	 * Ok, we got the lock bit.
 	 * But that's actually just the easy part.. Now
@@ -558,6 +558,7 @@ int request_irq(unsigned int irq, void (*handler)(int, void *, struct pt_regs *)
 	restore_flags(flags);
 	return 0;
 }
+
 void free_irq(unsigned int irq, void *dev_id)
 {
 	struct irqaction * action = irq + irq_action;

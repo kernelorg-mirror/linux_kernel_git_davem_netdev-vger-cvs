@@ -70,6 +70,8 @@ vmlinux.gz: $(TOPDIR)/vmlinux
 # just here to match coffboot/Makefile
 vmlinux.coff:
 
+vmlinux.coff.initrd:
+
 
 zvmlinux.initrd: zvmlinux
 	$(OBJCOPY) $(OBJCOPY_ARGS) --add-section=initrd=ramdisk.image.gz \

@@ -168,4 +168,6 @@ extern inline void _tlbie(unsigned long va)
 
 extern void _tlbia(void);		/* invalidate all TLB entries */
 
+extern BAT BAT0, BAT1, BAT2, BAT3;
+extern P601_BAT BAT0_601, BAT1_601, BAT2_601, BAT3_601;
 #endif
