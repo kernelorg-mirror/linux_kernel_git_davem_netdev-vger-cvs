@@ -1901,7 +1901,6 @@ secondary_entry:
 	SYNC
 	rfi				/* enables MMU */
 100:
-/* cort:	works here */	
 	/*
 	 * Enable caches and 604-specific features if necessary.
 	 */
@@ -1938,33 +1937,6 @@ secondary_entry:
 	ori	r11,r11,HID0_BTCD
 5:	mtspr	HID0,r11		/* superscalar exec & br history tbl */
 4:
-	lis	r1,amhere@h
-	ori	r1,r1,amhere@l
-	/*addis	r1,r1,-KERNELBASE@h*/
-	stw	r1,0(r1)
-	li	r2,0
-	dcbf	r2,r1
-	sync
-	isync	
-		
-	/* get ptr to current */
-	lis	r2,current_set@h
-	ori	r2,r2,current_set@l
-	/* assume we're second processor for now */
-	lwz	r2,4(r2)
-	/* stack */
-	addi	r1,r2,TASK_UNION_SIZE
-	li	r0,0
-	stwu	r0,-STACK_FRAME_OVERHEAD(r1)
-		
-	lis	r10,amhere1@h
-	ori	r10,r10,amhere1@l
-	/*addis	r10,r10,-KERNELBASE@h*/
-	stw	r10,0(r10)
-	li	r20,0
-	dcbf	r20,r10
-	sync
-	isync	
 /*
  * init_MMU on the first processor has setup the variables
  * for us - all we need to do is load them -- Cort 
@@ -1982,10 +1954,22 @@ secondary_entry:
 	tophys(r4,r4,r3)
 	li	r3,MSR_KERNEL & ~(MSR_IR|MSR_DR)
 	mtspr	SRR0,r4
-	mtspr	SRR1,r3
+	mtspr	SRR1,r3	
 	rfi
 /* Load up the kernel context */
 2:
+	/* get ptr to current */
+	lis	r2,current_set@h
+	ori	r2,r2,current_set@l
+	/* assume we're second processor for now */
+	tophys(r2,r2,r10)
+	lwz	r2,4(r2)
+	/* stack */
+	addi	r1,r2,TASK_UNION_SIZE
+	li	r0,0
+	tophys(r3,r1,r10)
+	stwu	r0,-STACK_FRAME_OVERHEAD(r3)
+	
 	SYNC			/* Force all PTE updates to finish */
 	tlbia			/* Clear all TLB entries */
 	mtspr	SDR1,r6
@@ -2066,8 +2050,3 @@ swapper_pg_dir:
 	.globl	cmd_line
 cmd_line:
 	.space	512
-
-	.globl amhere
-amhere:	.long 0
-	.globl amhere1
-amhere1:.long 0

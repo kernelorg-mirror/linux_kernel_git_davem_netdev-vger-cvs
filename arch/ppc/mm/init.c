@@ -896,11 +896,6 @@ MMU_init(void)
 		break;
 	case _MACH_Pmac:
 		setbat(0, 0xf3000000, 0xf3000000, 0x100000, IO_PAGE);
-#ifdef __SMP__		
-		/* map in registers used on SMP boards */
-		map_page(&init_task, 0xf8000000, 0xf8000000, IO_PAGE);
-		map_page(&init_task, 0xf2800000, 0xf2800000, IO_PAGE);
-#endif /* __SMP__ */		
 		break;
 	}
 }

@@ -1,5 +1,5 @@
 /*
- * $Id: smp.c,v 1.8 1998/01/06 06:44:57 cort Exp $
+ * $Id: smp.c,v 1.9 1998/01/28 10:47:26 cort Exp $
  *
  * Smp support for ppc.
  *
@@ -82,17 +82,16 @@ void smp_boot_cpus(void)
 		panic("No idle task for secondary processor\n");
 	p->processor = 1;
 	current_set[1] = p;
-printk("entry point reg: %08lx\n", *(volatile unsigned long *)(0xf2800000));
+	/* need to flush here since secondary bat's aren't setup */
+	dcbf((volatile unsigned long *)&current_set[1]);
+	
 	/* setup entry point of secondary processor */
 	*(volatile unsigned long *)(0xf2800000)
 		= (unsigned long)secondary_entry-KERNELBASE;
 	eieio();
-printk("entry point reg: %08lx\n", *(volatile unsigned long *)(0xf2800000));
 	/* interrupt secondary to begin executing code */
-printk("reg: %08lx\n", *(volatile unsigned long *)(0xf80000c0));
 	*(volatile unsigned long *)(0xf80000c0) = 0L;
 	eieio();
-printk("reg: %08lx\n", *(volatile unsigned long *)(0xf80000c0));
 	/* wait to see if the secondary made a callin (is actually up) */
 	for ( timeout = 0; timeout < 15000 ; timeout++ )
 	{
@@ -108,11 +107,6 @@ printk("reg: %08lx\n", *(volatile unsigned long *)(0xf80000c0));
 		smp_num_cpus--;
 		printk("Processor %d is stuck.\n", 1);
 	}
-{
-  extern volatile unsigned long amhere;
-  dcbf((void *)&amhere);
-  printk("amhere: %lx\n", amhere);
-}
 }
 
 void smp_commence(void)
