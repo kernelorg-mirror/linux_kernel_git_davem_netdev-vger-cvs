@@ -13,6 +13,7 @@
 #include <linux/proc_fs.h>
 #include <linux/stat.h>
 #include <linux/config.h>
+#include <linux/pci.h>
 #include <asm/bitops.h>
 #ifdef CONFIG_KMOD
 #include <linux/kmod.h>
@@ -706,6 +707,10 @@ void proc_root_init(void)
 #endif
 
 	proc_bus = create_proc_entry("bus", S_IFDIR, 0);
+
+#ifdef CONFIG_PCI
+	pci_proc_init();
+#endif
 }
 
 /*

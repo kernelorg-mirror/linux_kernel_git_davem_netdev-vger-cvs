@@ -1,5 +1,5 @@
 /*
- *	$Id: pci.c,v 1.75 1998/04/15 14:35:16 mj Exp $
+ *	$Id: pci.c,v 1.76 1998/04/16 05:38:49 davem Exp $
  *
  *	PCI Bus Services
  *
@@ -324,14 +324,18 @@ __initfunc(void pci_init(void))
 #ifdef CONFIG_PCI_OPTIMIZE
 	pci_quirks_init();
 #endif
+}
+
 
 #ifdef CONFIG_PROC_FS
+void pci_proc_init(void)
+{
 	proc_bus_pci_init();
 #ifdef CONFIG_PCI_OLD_PROC
 	proc_old_pci_init();
 #endif
-#endif
 }
+#endif
 
 
 __initfunc(void pci_setup (char *str, int *ints))

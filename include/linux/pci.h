@@ -1,5 +1,5 @@
 /*
- *	$Id: pci.h,v 1.64 1998/04/12 06:17:50 davem Exp $
+ *	$Id: pci.h,v 1.65 1998/04/15 14:35:42 mj Exp $
  *
  *	PCI defines and function prototypes
  *	Copyright 1994, Drew Eckhardt
@@ -1074,6 +1074,7 @@ void pci_init(void);
 void pci_setup(char *str, int *ints);
 void pci_quirks_init(void);
 unsigned int pci_scan_bus(struct pci_bus *bus);
+void pci_proc_init(void);
 void proc_bus_pci_init(void);
 void proc_old_pci_init(void);
 int get_pci_list(char *buf);
