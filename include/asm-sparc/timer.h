@@ -29,8 +29,8 @@ struct sun4c_timer_info {
 
 #define SUN4C_TIMER_PHYSADDR   0xf3000000
 
-/* YUCK YUCK YUCK, grrr... */
-#define  SUN4C_TIMER_STRUCT  ((volatile struct sun4c_timer_info *)((struct sparc_clock_info *) TIMER_VADDR))
+/* All accesses to the sun4c timer registers should use this macro. */
+#define  SUN4C_TIMER_STRUCT  ((volatile struct sun4c_timer_info *) TIMER_VADDR)
 
 /* A sun4m has two blocks of registers which are probably of the same
  * structure. LSI Logic's L64851 is told to _decrement_ from the limit
