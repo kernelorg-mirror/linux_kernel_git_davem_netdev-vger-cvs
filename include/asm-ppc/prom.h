@@ -5,13 +5,23 @@
  * Copyright (C) 1996 Paul Mackerras.
  */
 
+#include <linux/config.h>
+
 typedef void *phandle;
 typedef void *ihandle;
 
 extern ihandle prom_stdout;
 extern ihandle prom_chosen;
 extern phandle cpu_node;
-extern char prom_display_path[];
+#ifdef CONFIG_ABSTRACT_CONSOLE
+#ifndef FB_MAX
+#define FB_MAX	8	/* I don't want to include the whole console stuff */
+#endif
+extern char prom_display_paths[FB_MAX][128];
+extern unsigned int prom_num_displays;
+#else /* !CONFIG_ABSTRACT_CONSOLE */
+extern char prom_display_path[128];
+#endif /* !CONFIG_ABSTRACT_CONSOLE */
 
 struct address_range {
 	unsigned int space;

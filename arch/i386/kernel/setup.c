@@ -35,6 +35,9 @@
 #ifdef CONFIG_PNP_BLDCONFIG
 #include <linux/pnp-boot.h>
 #endif
+#ifdef CONFIG_ABSTRACT_CONSOLE
+#include <linux/console.h>
+#endif
 #include <asm/uaccess.h>
 #include <asm/system.h>
 #include <asm/smp.h>
@@ -231,6 +234,10 @@ __initfunc(void setup_arch(char **cmdline_p,
 	request_region(0x80,0x10,"dma page reg");
 	request_region(0xc0,0x20,"dma2");
 	request_region(0xf0,0x10,"fpu");
+
+#if defined(CONFIG_ABSTRACT_CONSOLE) && defined(CONFIG_VT)
+	conswitchp = &vga_con;
+#endif
 }
 
 /*

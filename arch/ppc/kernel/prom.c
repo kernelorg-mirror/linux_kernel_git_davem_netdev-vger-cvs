@@ -13,6 +13,9 @@
 #include <linux/kernel.h>
 #include <linux/string.h>
 #include <linux/blk.h>
+#ifdef CONFIG_ABSTRACT_CONSOLE
+#include <linux/init.h>
+#endif /* CONFIG_ABSTRACT_CONSOLE */
 #include <asm/prom.h>
 #include <asm/page.h>
 #include <asm/processor.h>
@@ -32,7 +35,12 @@ ihandle prom_chosen;
 
 int screen_initialized = 0;
 
+#ifdef CONFIG_ABSTRACT_CONSOLE
+char prom_display_paths[FB_MAX][128] __initdata = { { 0, } };
+unsigned int prom_num_displays = 0;
+#else /* !CONFIG_ABSTRACT_CONSOLE */
 char prom_display_path[128];
+#endif /* !CONFIG_ABSTRACT_CONSOLE */
 
 struct prom_args {
 	const char *service;
@@ -273,6 +281,7 @@ check_display()
 	ihandle ih;
 	char type[16], name[64], path[128];
 
+#ifndef CONFIG_ABSTRACT_CONSOLE
 	for (node = 0; prom_next_node(&node); ) {
 		type[0] = 0;
 		getpromprop(node, "device_type", type, sizeof(type));
@@ -285,6 +294,8 @@ check_display()
 			return;
 	}
 	printk(KERN_INFO "No supported display found\n");
+#endif /* !CONFIG_ABSTRACT_CONSOLE */
+
 	for (node = 0; prom_next_node(&node); ) {
 		type[0] = 0;
 		getpromprop(node, "device_type", type, sizeof(type));
@@ -311,8 +322,14 @@ check_display()
 		prom_print(" ok\n");
 		printk(KERN_INFO "Opened display device %s using "
 		       "Open Firmware\n", path);
+#ifdef CONFIG_ABSTRACT_CONSOLE
+		strcpy(prom_display_paths[prom_num_displays++], path);
+		if (prom_num_displays >= FB_MAX)
+		    break;
+#else /* !CONFIG_ABSTRACT_CONSOLE */
 		strcpy(prom_display_path, path);
 		break;
+#endif /* !CONFIG_ABSTRACT_CONSOLE */
 	}
 }
 

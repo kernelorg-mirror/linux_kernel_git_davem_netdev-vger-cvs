@@ -1928,7 +1928,10 @@ console_init(long kmem_start, long kmem_end))
 	return kmem_start;
 }
 
-static struct tty_driver dev_tty_driver, dev_console_driver,
+static struct tty_driver dev_tty_driver,
+#ifdef CONFIG_VT
+	dev_console_driver,
+#endif
 	dev_syscons_driver;
 
 /*

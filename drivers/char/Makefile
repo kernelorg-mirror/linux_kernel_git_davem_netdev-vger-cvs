@@ -23,8 +23,22 @@ M_OBJS   :=
 L_OBJS   := tty_io.o n_tty.o tty_ioctl.o pty.o mem.o random.o
 
 ifdef CONFIG_VT
-L_OBJS += console.o vt.o vc_screen.o consolemap.o consolemap_deftbl.o
+L_OBJS += vt.o vc_screen.o consolemap.o consolemap_deftbl.o
 LX_OBJS += selection.o
+ifdef CONFIG_ABSTRACT_CONSOLE
+  L_OBJS += console.new.o
+else
+  L_OBJS += console.o
+  ifdef CONFIG_TGA_CONSOLE
+    L_OBJS += tga.o
+  endif
+  ifdef CONFIG_VGA_CONSOLE
+    L_OBJS += vga.o vesa_blank.o
+  endif
+endif
+ifdef CONFIG_FB
+  LX_OBJS += fbmem.o
+endif
 endif
 
 ifeq ($(CONFIG_SERIAL),y)
@@ -360,15 +374,6 @@ LX_OBJS += misc.o
 else
   ifdef MM
   MX_OBJS += misc.o
-  endif
-endif
-
-ifdef CONFIG_VT
-  ifdef CONFIG_TGA_CONSOLE
-  L_OBJS += tga.o
-  endif
-  ifdef CONFIG_VGA_CONSOLE
-  L_OBJS += vga.o vesa_blank.o
   endif
 endif
 

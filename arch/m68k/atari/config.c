@@ -82,7 +82,6 @@ static void atari_reset( void );
 #ifdef CONFIG_ATARI_FLOPPY
 extern void atari_floppy_setup(char *, int *);
 #endif
-extern struct consw fb_con;
 static void atari_debug_init(void);
 
 static struct console atari_console_driver;

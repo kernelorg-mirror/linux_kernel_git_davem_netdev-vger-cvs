@@ -37,6 +37,9 @@
 #include <linux/delay.h>
 #include <linux/ioport.h>
 #include <linux/major.h>
+#ifdef CONFIG_ABSTRACT_CONSOLE
+#include <linux/console.h>
+#endif
 #include <asm/prom.h>
 #include <asm/system.h>
 #include <asm/pgtable.h>
@@ -91,6 +94,11 @@ pmac_setup_arch(unsigned long *memory_start_p, unsigned long *memory_end_p)
 	*memory_start_p = pmac_find_bridges(*memory_start_p, *memory_end_p);
 	gc_init("gc", 0);
 	gc_init("ohare", 1);
+
+#ifdef CONFIG_ABSTRACT_CONSOLE
+	/* Frame buffer device based console */
+	conswitchp = &fb_con;
+#endif
 }
 
 static void gc_init(const char *name, int isohare)

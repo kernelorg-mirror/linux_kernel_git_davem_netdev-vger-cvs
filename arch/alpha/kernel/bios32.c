@@ -1556,9 +1556,11 @@ static inline void sio_fixup(void)
 }
 
 
+#ifndef CONFIG_ABSTRACT_CONSOLE
 #ifdef CONFIG_TGA_CONSOLE
 extern void tga_console_init(void);
 #endif /* CONFIG_TGA_CONSOLE */
+#endif
 
 unsigned long pcibios_fixup(unsigned long mem_start, unsigned long mem_end)
 {
@@ -1601,8 +1603,10 @@ unsigned long pcibios_fixup(unsigned long mem_start, unsigned long mem_end)
 # error "You must tell me what kind of platform you want."
 #endif
 
+#ifndef CONFIG_ABSTRACT_CONSOLE
 #ifdef CONFIG_TGA_CONSOLE
 	tga_console_init();
+#endif
 #endif
 
 	return mem_start;

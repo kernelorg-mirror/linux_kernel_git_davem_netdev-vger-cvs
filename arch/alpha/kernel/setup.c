@@ -23,6 +23,10 @@
 #include <linux/config.h>	/* CONFIG_ALPHA_LCA etc */
 #include <linux/ioport.h>
 
+#ifdef CONFIG_ABSTRACT_CONSOLE
+#include <linux/console.h>
+#endif
+
 #ifdef CONFIG_RTC
 #include <linux/timex.h>
 #endif
@@ -183,6 +187,16 @@ void setup_arch(char **cmdline_p,
 	*memory_start_p = pyxis_init(*memory_start_p, *memory_end_p);
 #elif defined(CONFIG_ALPHA_T2)
 	*memory_start_p = t2_init(*memory_start_p, *memory_end_p);
+#endif
+
+#ifdef CONFIG_ABSTRACT_CONSOLE
+#ifdef CONFIG_VGA_CONSOLE
+	conswitchp = &vga_con;
+#endif
+#ifdef CONFIG_FB
+	/* Frame buffer device based console */
+	conswitchp = &fb_con;
+#endif
 #endif
 }
 

@@ -46,6 +46,9 @@ struct consw {
 
 extern struct consw *conswitchp;
 
+extern struct consw fb_con;	/* frame buffer based console */
+extern struct consw vga_con;	/* VGA text console */
+
 /* flag bits */
 #define CON_INITED  (1)
 

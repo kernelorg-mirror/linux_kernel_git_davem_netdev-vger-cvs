@@ -9,7 +9,7 @@ extern atomic_t __alpha_bh_counter;
 
 #define get_active_bhs()	(bh_mask & bh_active)
 
-static inline void clear_active_bhs(unsigned long x)
+static inline void clear_active_bhs(unsigned long _x)
 {
 	unsigned long temp;
 	__asm__ __volatile__(
@@ -21,7 +21,7 @@ static inline void clear_active_bhs(unsigned long x)
 	"2:	br 1b\n"
 	".previous"
 	:"=&r" (temp), "=m" (bh_active)
-	:"Ir" (x), "m" (bh_active));
+	:"Ir" (_x), "m" (bh_active));
 }
 
 extern inline void init_bh(int nr, void (*routine)(void))

@@ -18,7 +18,8 @@
  *     'unsigned long con_init(unsigned long)'
  *     'int con_open(struct tty_struct *tty, struct file * filp)'
  *     'void con_write(struct tty_struct * tty)'
- *     'void vt_console_print(const char * b)'
+ *     'void vt_console_print(struct console *co, const char * b,
+ *                            unsigned count)'
  *     'void update_screen(int new_console)'
  *
  *     'void do_blank_screen(int)'
@@ -2130,7 +2131,7 @@ void poke_blanked_console(void)
 }
 
 #ifdef CONFIG_VT_CONSOLE
-void vt_console_print(const char * b, unsigned count)
+void vt_console_print(struct console *co, const char * b, unsigned count)
 {
 	int currcons = fg_console;
 	unsigned char c;
@@ -2210,10 +2211,10 @@ void vt_console_print(const char * b, unsigned count)
 
 static kdev_t vt_console_device(struct console *c)
 {
-	return MKDEV(TTY_MAJOR, c->index ? c->index : fg_console + 1);
+	return MKDEV(TTY_MAJOR, (c->index != -1) ? c->index : fg_console + 1);
 }
 
-extern int keyboard_wait_for_keypress(void);
+extern int keyboard_wait_for_keypress(struct console *);
 
 struct console vt_console_driver = {
 	"tty",
@@ -2224,6 +2225,7 @@ struct console vt_console_driver = {
 	do_unblank_screen,
 	NULL,
 	CON_PRINTBUFFER,
+	-1,
 	0,
 	NULL
 };
@@ -2316,11 +2318,6 @@ __initfunc(unsigned long con_init(unsigned long kmem_start))
 	unsigned int currcons = 0;
 	char q[2] = { 0, 1 };
 
-#ifdef CONFIG_VGA_CONSOLE
-	/* FIX ME: this should be done in architecture specific code */
-	extern struct consw vga_con;
-	conswitchp = &vga_con;
-#endif
 	if (conswitchp)
 		kmem_start = conswitchp->con_startup(kmem_start,
 						     &display_desc);
@@ -2409,13 +2406,6 @@ __initfunc(unsigned long con_init(unsigned long kmem_start))
 	printable = 1;
 	printk("\n");
 
-	/*
-	 * FIXME:
-	 * can't register TGA yet, because PCI bus probe has *not* taken
-	 * place before con_init() gets called. Trigger the real TGA hw
-	 * initialization and register_console() event from
-	 * within the bus probing code... :-(
-	 */
 #ifdef CONFIG_VT_CONSOLE
 	register_console(&vt_console_driver);
 #endif
@@ -2559,13 +2549,9 @@ void update_screen(int new_console)
 
 	clear_selection();
 
-	if (new_console == fg_console)
-	    sw->con_cursor (vc_cons[currcons].d, CM_ERASE);
-	else {
-	    fg_console = new_console;
-	    sw->con_cursor (vc_cons[currcons].d, CM_ERASE);
-	    sw->con_switch (vc_cons[new_console].d);
-	}
+	currcons = fg_console = new_console;
+	sw->con_cursor (vc_cons[currcons].d, CM_ERASE);
+	sw->con_switch (vc_cons[new_console].d);
 	/* Update the screen contents */
 	p = (unsigned short *)video_mem_start;
 	attr_save = attr;
