@@ -5,7 +5,7 @@
  *
  *		The Internet Protocol (IP) module.
  *
- * Version:	$Id: ip_input.c,v 1.52 2000-12-13 18:31:48 davem Exp $
+ * Version:	$Id: ip_input.c,v 1.53 2000-12-18 19:01:50 davem Exp $
  *
  * Authors:	Ross Biro, <bir7@leland.Stanford.Edu>
  *		Fred N. van Kempen, <waltje@uWalt.NL.Mugnet.ORG>
@@ -228,6 +228,13 @@ static inline int ip_local_deliver_finish(struct sk_buff *skb)
 	if (!pskb_may_pull(skb, ihl+8))
 		goto out;
 	__skb_pull(skb, ihl);
+
+#ifdef CONFIG_NETFILTER
+	/* Free reference early: we don't need it any more, and it may
+           hold ip_conntrack module loaded indefinitely. */
+	nf_conntrack_put(skb->nfct);
+	skb->nfct = NULL;
+#endif /*CONFIG_NETFILTER*/
 
         /* Point into the IP datagram, just past the header. */
         skb->h.raw = skb->data;
