@@ -36,7 +36,7 @@ extern int num_segmaps, num_contexts;
  * sanity checking and we'll see when our maps don't match.  Eventually
  * when I trust my code I will just do a direct mmu probe in mk_pte().
  */
-static inline unsigned int sun4c_virt_to_phys(unsigned int vaddr)
+static inline unsigned long sun4c_virt_to_phys(unsigned long vaddr)
 {
 	unsigned int paddr = 0;
 	unsigned int voff = (vaddr - PAGE_OFFSET);
@@ -406,9 +406,10 @@ sun4c_mapioaddr(unsigned long physaddr, unsigned long virt_addr,
   page_entry &= (~PTE_RESV);
 
   /* Maybe have to do something with the bus_type on sun4c's? */
-
-
   put_pte(virt_addr, page_entry);
+  /* And flush this from the cache. */
+  flush_vac_page(virt_addr);
+
   return;
 }
 
@@ -437,9 +438,8 @@ sun4c_paging_init(unsigned long start_mem, unsigned long end_mem)
 	pmd_t *pmdp;
 	pte_t *ptep;
 
-	mempool = start_mem;
+	mempool = PAGE_ALIGN(start_mem);
 
-	printk("In paging_init()...\n");
 	/* 127 on most sun4c's, 255 on SS2 and IPX. */
 	invalid_segment = (num_segmaps - 1);
 
@@ -504,7 +504,7 @@ sun4c_paging_init(unsigned long start_mem, unsigned long end_mem)
 	 * allow for dynamic static kernel data allocation during early
 	 * boot.
 	 */
-	for(addr=kern_begin; addr < (kern_end+SUN4C_REAL_PGDIR_SIZE); addr += SUN4C_REAL_PGDIR_SIZE) {
+	for(addr=kern_begin; addr < (kern_end+(SUN4C_REAL_PGDIR_SIZE*2)); addr += SUN4C_REAL_PGDIR_SIZE) {
 		if(get_segmap(addr) == invalid_segment) {
 			panic("paging_init() AIEEE, Kernel has invalid mapping, halting...");
 		}
@@ -512,10 +512,10 @@ sun4c_paging_init(unsigned long start_mem, unsigned long end_mem)
 		phys_seg_map[phys_seg] = PSEG_KERNEL;
 		/* Map this segment in every context */
 		for(i=0; i<num_contexts; i++)
-			prom_putsegment(i, (char *) addr, phys_seg);
+			prom_putsegment(i, addr, phys_seg);
 	}
 
-	for(addr=((unsigned long) (&empty_zero_page)) + PAGE_SIZE; 
+	for(addr=((unsigned long) (&start)) + PAGE_SIZE; 
 	    addr < ((unsigned long) (&etext)); addr += PAGE_SIZE)
 #if 0
 		put_pte(addr, (get_pte(addr) & (~(PTE_W | PTE_NC))));
@@ -554,7 +554,7 @@ sun4c_paging_init(unsigned long start_mem, unsigned long end_mem)
 
 		/* Map this segment in every context */
 		for(i=0; i<num_contexts; i++)
-			prom_putsegment(i, (char *) addr, phys_seg);
+			prom_putsegment(i, addr, phys_seg);
 	}
 
 	/* Finally, unmap kernel page zero. */
@@ -568,9 +568,51 @@ sun4c_paging_init(unsigned long start_mem, unsigned long end_mem)
 			panic("paging_init() IO segment not aligned, halting...");
 		}
 		phys_seg_map[phys_seg] = PSEG_RSV; /* Don't touch */
-		put_segmap(addr, phys_seg--);
+		put_segmap(addr, phys_seg);
+
+		/* Map this segment in every context */
+		for(i=0; i<num_contexts; i++)
+			prom_putsegment(i, addr, phys_seg);
+		phys_seg--;
 	}
 	phys_seg_map[IOBASE_SUN4C_SEGMAP] = PSEG_RSV;
+
+	/* XXX This DVMA mapping code randomly produces ODD behavior
+	 * XXX during mem_init() and sometimes in buffer_init() which
+	 * XXX does the first vmalloc().  I'm having a hell of a time
+	 * XXX tracking this monster down.  Perhaps time for a cleanup
+	 * XXX of all the sun4c paging code ;-(
+	 */
+
+	/* Hard pin down the DVMA segmaps */
+	for(addr = (DVMA_VADDR); addr < (DVMA_VADDR + DVMA_LEN);
+	    addr+=SUN4C_REAL_PGDIR_SIZE) {
+		if(addr & (~SUN4C_REAL_PGDIR_MASK))
+			panic("paging_init() DVMA segment not aligned");
+		phys_seg_map[phys_seg] = PSEG_RSV; /* Don't touch */
+		put_segmap(addr, phys_seg);
+
+		/* Map this segment in every context */
+		for(i=0; i<num_contexts; i++)
+			prom_putsegment(i, addr, phys_seg);
+		phys_seg--;
+	}
+
+	/* Now place physical pages in the DVMA area from mempool */
+	mempool = PAGE_ALIGN(mempool);
+	for(addr = (DVMA_VADDR); addr < (DVMA_VADDR + DVMA_LEN);
+	    addr += PAGE_SIZE) {
+		unsigned long paddr = 0;
+
+		/* Just like IO pages, must have cacheable bit off */
+		paddr = sun4c_virt_to_phys(mempool);
+		mempool+=PAGE_SIZE;
+		paddr = ((paddr>>PAGE_SHIFT) & _SUN4C_PFN_MASK);
+	        paddr |= (PTE_V | PTE_ACC | PTE_NC | PTE_RMEM);
+		paddr &= (~PTE_RESV);
+		put_pte(addr, paddr);
+		flush_vac_page(addr);
+	}
 
 	/* Initialize pseg_maps[] */
 	for(i=0; i<PSEG_ENTRIES; i++) {
@@ -585,7 +627,6 @@ sun4c_paging_init(unsigned long start_mem, unsigned long end_mem)
 
 	/* That should be it. */
 	invalidate();
-	printk("Done in paging_init()\n");
 
 	return start_mem;
 }
@@ -713,6 +754,9 @@ ld_mmu_sun4c(void)
 	pte_mkdirty = sun4c_pte_mkdirty;
 	pte_mkyoung = sun4c_pte_mkyoung;
 	pte_mkcow = sun4c_pte_mkcow;
+
+	sparc_virt_to_phys = sun4c_virt_to_phys;
+	sparc_phys_to_virt = sun4c_phys_to_virt;
 
 	return;
 }
