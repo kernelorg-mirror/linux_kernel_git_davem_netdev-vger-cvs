@@ -1,5 +1,5 @@
 /*
- *	$Id$
+ *	$Id: zorrosyms.c,v 1.1 1998/06/07 20:21:09 geert Exp $
  *
  *	Zorro Bus Services -- Exported Symbols
  *
@@ -7,6 +7,7 @@
  */
 
 #include <linux/module.h>
+#include <linux/types.h>
 #include <linux/zorro.h>
 
     /* Board configuration */

@@ -1,5 +1,5 @@
 /*
- *	$Id$
+ *	$Id: proc.c,v 1.1 1998/06/07 20:21:08 geert Exp $
  *
  *	Procfs interface for the Zorro bus.
  *
@@ -111,7 +111,7 @@ get_zorro_dev_info(char *buf, char **start, off_t pos, int count, int wr)
 		    prod == ZORRO_PROD(ZORRO_PROD_GVP_EPC_BASE)) {
 		    /* GVP quirk */
 		    u32 addr = (u32)cd->cd_BoardAddr;
-		    epc = *(u16 *)ZTWO_VADDR(addr+0x8000);
+		    epc = (*(u16 *)ZTWO_VADDR(addr+0x8000)) & GVP_PRODMASK;
 		} else
 		    epc = 0;
 		len = sprintf(buf, "%02x\t%04x%02x%02x\t%08x\t%08x\t%02x\n",
