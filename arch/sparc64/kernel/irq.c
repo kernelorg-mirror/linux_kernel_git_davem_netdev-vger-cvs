@@ -1,4 +1,4 @@
-/* $Id: irq.c,v 1.39 1997-08-31 03:11:18 davem Exp $
+/* $Id: irq.c,v 1.40 1997-09-07 00:13:22 davem Exp $
  * irq.c: UltraSparc IRQ handling/init/registry.
  *
  * Copyright (C) 1997 David S. Miller (davem@caip.rutgers.edu)
@@ -938,12 +938,14 @@ extern void floppy_interrupt(int irq, void *dev_cookie, struct pt_regs *regs);
 void sparc_floppy_irq(int irq, void *dev_cookie, struct pt_regs *regs)
 {
 	struct irqaction *action = *(irq + irq_action);
+	struct ino_bucket *bucket;
 	int cpu = smp_processor_id();
 
 	irq_enter(cpu, irq);
+	bucket = (struct ino_bucket *)action->mask;
 	floppy_interrupt(irq, dev_cookie, regs);
-	if(action->flags & SA_IMAP_MASKED)
-		*((unsigned int *)action->mask) = SYSIO_ICLR_IDLE;
+	ivector_to_mask[bucket->ino] &= ~(0x80000000);
+	*(bucket->iclr) = SYSIO_ICLR_IDLE;
 	irq_exit(cpu, irq);
 }
 #endif
@@ -965,7 +967,7 @@ static void install_fast_irq(unsigned int cpu_irq,
 	unsigned int *insns;
 
 	ttent += 0x820;
-	ttent += (cpu_irq - 1) << 5;
+	ttent += (cpu_irq - 1) << 6;
 	insns = (unsigned int *) ttent;
 	insns[0] = SPARC_BRANCH(((unsigned long) handler),
 				((unsigned long)&insns[0]));
@@ -1024,12 +1026,14 @@ int request_fast_irq(unsigned int irq,
 	install_fast_irq(cpu_irq, handler);
 
 	if(imap) {
+		struct ino_bucket *bucket;
+
 		ivindex = (*imap & (SYSIO_IMAP_IGN | SYSIO_IMAP_INO));
 		ivector_to_mask[ivindex] = (1 << cpu_irq);
 		iclr = sysio_imap_to_iclr(imap);
-		action->mask = (unsigned long) iclr;
 		irqflags |= SA_IMAP_MASKED;
-		add_ino_hash(ivindex, imap, iclr, irqflags);
+		bucket = add_ino_hash(ivindex, imap, iclr, irqflags);
+		action->mask = (unsigned long) bucket;
 	} else
 		action->mask = 0;
 

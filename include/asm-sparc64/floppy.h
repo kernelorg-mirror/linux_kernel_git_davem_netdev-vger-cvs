@@ -1,4 +1,4 @@
-/* $Id: floppy.h,v 1.4 1997-09-05 23:00:15 ecd Exp $
+/* $Id: floppy.h,v 1.5 1997-09-07 00:13:44 davem Exp $
  * asm-sparc64/floppy.h: Sparc specific parts of the Floppy driver.
  *
  * Copyright (C) 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -366,12 +366,13 @@ static unsigned long sun_floppy_init(void)
 	struct linux_sbus *bus;
 	struct linux_sbus_device *sdev;
 
-	FLOPPY_IRQ = 11;
 	for_all_sbusdev (sdev, bus) {
 		if (!strcmp(sdev->prom_name, "SUNW,fdtwo")) 
 			break;
 	}
-	if (!bus) {
+	if(bus) {
+		FLOPPY_IRQ = sdev->irqs[0].pri;
+	} else {
 #ifdef CONFIG_PCI
 		struct linux_ebus *ebus;
 		struct linux_ebus_device *edev;
