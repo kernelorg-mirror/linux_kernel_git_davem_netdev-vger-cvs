@@ -1,5 +1,5 @@
 /*
- * $Id: time.c,v 1.41 1999/01/21 08:58:36 cort Exp $
+ * $Id: time.c,v 1.42 1999/01/21 20:12:16 cort Exp $
  * Common time routines among all ppc machines.
  *
  * Written by Cort Dougan (cort@cs.nmt.edu) to merge
@@ -78,7 +78,6 @@ void timer_interrupt(struct pt_regs * regs)
 	unsigned long cpu = smp_processor_id();
 	/* save the HID0 in case dcache was off - see idle.c
 	 * this hack should leave for a better solution -- Cort */
-	unsigned dcache_locked = unlock_dcache();
 	
 	hardirq_enter(cpu);
 #ifdef __SMP__
@@ -136,9 +135,6 @@ void timer_interrupt(struct pt_regs * regs)
 	}
 #endif
 	hardirq_exit(cpu);
-	/* restore the HID0 in case dcache was off - see idle.c
-	 * this hack should leave for a better solution -- Cort */
-	lock_dcache(dcache_locked);
 }
 
 #ifdef CONFIG_MBX
