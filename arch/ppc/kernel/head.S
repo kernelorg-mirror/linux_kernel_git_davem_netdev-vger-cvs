@@ -343,7 +343,7 @@ InstructionAccess:
 	.long	int_return
 
 /* External interrupt */
-	STD_EXCEPTION(0x500, HardwareInterrupt, handle_IRQ)
+	STD_EXCEPTION(0x500, HardwareInterrupt, do_IRQ)
 
 /* Alignment exception */
 	. = 0x600
@@ -811,7 +811,16 @@ start_here:
 	ori	r8,r7,HID0_ICFI
 	bne	3f			/* don't invalidate the D-cache */
 	ori	r8,r8,HID0_DCI		/* unless it wasn't enabled */
-3:	sync
+3:
+#if 0
+	/* I haven't tested this yet so it's off now - Cort */
+	/* turn on dpm for 603 */
+	cmpi	0,r9,3
+	bne	10f
+	ori	r7,r7,HID0_DPM
+10:	
+#endif
+	sync
 	mtspr	HID0,r8			/* enable and invalidate caches */
 	sync
 	mtspr	HID0,r7			/* enable caches */
@@ -1245,7 +1254,7 @@ int_return:
 	cmpi	0,r4,0
 	beq+	1f
 	addi	r3,r1,STACK_FRAME_OVERHEAD
-	bl	handle_IRQ
+	bl	do_IRQ
 	b	3b
 1:	lis	r4,bh_mask@ha
 	lwz	r4,bh_mask@l(r4)
@@ -1318,7 +1327,7 @@ _GLOBAL(fake_interrupt)
 	li	r0,0x0fac
 	stw	r0,TRAP(r1)
 	addi	r3,r1,STACK_FRAME_OVERHEAD
-	bl	handle_IRQ
+	bl	do_IRQ
 	addi	r1,r1,INT_FRAME_SIZE+STACK_UNDERHEAD
 	lwz	r0,4(r1)
 	mtlr	r0

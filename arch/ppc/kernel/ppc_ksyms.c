@@ -23,7 +23,7 @@
 void transfer_to_handler();
 void int_return();
 void syscall_trace();
-void handle_IRQ();
+void do_IRQ();
 void MachineCheckException();
 void AlignmentException();
 void ProgramCheckException();
@@ -35,7 +35,7 @@ EXPORT_SYMBOL(do_signal);
 EXPORT_SYMBOL(syscall_trace);
 EXPORT_SYMBOL(transfer_to_handler);
 EXPORT_SYMBOL(int_return);
-EXPORT_SYMBOL(handle_IRQ);
+EXPORT_SYMBOL(do_IRQ);
 EXPORT_SYMBOL(init_task_union);
 EXPORT_SYMBOL(MachineCheckException);
 EXPORT_SYMBOL(AlignmentException);
@@ -101,13 +101,15 @@ EXPORT_SYMBOL(outb);
 EXPORT_SYMBOL(outw);
 EXPORT_SYMBOL(outl);
 EXPORT_SYMBOL(outsl);
-#endif
+#endif /* CONFIG PREP */
 
+#ifdef CONFIG_PMAC
 EXPORT_SYMBOL(_insw);
 EXPORT_SYMBOL(_outsw);
 EXPORT_SYMBOL(_insl);
 EXPORT_SYMBOL(_outsl);
 EXPORT_SYMBOL(ioremap);
+#endif /* CONFIG_PMAC */
 
 EXPORT_SYMBOL(start_thread);
 

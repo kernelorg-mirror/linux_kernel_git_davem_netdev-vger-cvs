@@ -168,18 +168,6 @@ switch_to(struct task_struct *prev, struct task_struct *new)
 
 asmlinkage int sys_debug(long a, long b, long c, long d, long e, long f,struct pt_regs *regs)
 {
-#if 0
-	/* set the time in the cmos clock */
-	unsigned long hwtime, nowtime;
-	struct rtc_time tm;
-	
-	hwtime = get_cmos_time();
-	to_tm(hwtime, &tm);
-	printk("hw: H:M:S M/D/Y %02d:%02d:%02d %d/%d/%d\n", 
-	       tm.tm_hour, tm.tm_min, tm.tm_sec, tm.tm_mon,
-	       tm.tm_mday, tm.tm_year);
-	return;
-#endif
 	return 0;
 }
 
