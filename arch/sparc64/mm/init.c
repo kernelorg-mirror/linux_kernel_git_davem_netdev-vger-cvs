@@ -1,4 +1,4 @@
-/*  $Id: init.c,v 1.199 2001-10-25 18:48:03 davem Exp $
+/*  $Id: init.c,v 1.200 2001-11-09 21:05:22 kanoj Exp $
  *  arch/sparc64/mm/init.c
  *
  *  Copyright (C) 1996-1999 David S. Miller (davem@caip.rutgers.edu)
@@ -1400,7 +1400,7 @@ void __init paging_init(void)
 	if (second_alias_page)
 		spitfire_flush_dtlb_nucleus_page(second_alias_page);
 
-	flush_tlb_all();
+	__flush_tlb_all();
 
 	{
 		unsigned long zones_size[MAX_NR_ZONES];
