@@ -164,7 +164,6 @@ kd_size_changed(int row, int col)
  * We also return immediately, which is what was implied within the X
  * comments - KDMKTONE doesn't put the process to sleep.
  */
-#ifndef CONFIG_PMAC
 static void
 kd_nosound(unsigned long ignored)
 {
@@ -172,19 +171,10 @@ kd_nosound(unsigned long ignored)
 	outb(inb_p(0x61)&0xFC, 0x61);
 	return;
 }
-#endif
 
 void
 _kd_mksound(unsigned int hz, unsigned int ticks)
 {
-#if CONFIG_PMAC
-
-#if CONFIG_AWACS && CONFIG_AUDIO
-	extern void awacs_beep(void);
-	awacs_beep();
-#endif /* CONFIG_AWACS && CONFIG_AUDIO */
-
-#else /* CONFIG_PMAC */
 	static struct timer_list sound_timer = { NULL, NULL, 0, 0,
 						 kd_nosound };
 
@@ -211,7 +201,6 @@ _kd_mksound(unsigned int hz, unsigned int ticks)
 	} else
 		kd_nosound(0);
 	sti();
-#endif	/* CONFIG_PMAC */
 	return;
 }
 
