@@ -599,9 +599,15 @@ static void cs4231_stop_input(struct sparcaudio_driver *drv)
 static void cs4231_audio_getdev(struct sparcaudio_driver *drv,
                                  audio_device_t * audinfo)
 {
-        strncpy(audinfo->name, "cs4231", sizeof(audinfo->name) - 1);
-        strncpy(audinfo->version, "x", sizeof(audinfo->version) - 1);
-        strncpy(audinfo->config, "audio", sizeof(audinfo->config) - 1);
+    struct cs4231_chip *cs4231_chip = (struct cs4231_chip *)drv->private;
+
+    strncpy(audinfo->name, "SUNW,CS4231", sizeof(audinfo->name) - 1);
+    /* versions: SPARCstation 4/5=a, Ultra=b */
+    if (cs4231_chip->status & CS_STATUS_IS_ULTRA)
+        strncpy(audinfo->version, "b", sizeof(audinfo->version) - 1);
+    else
+        strncpy(audinfo->version, "a", sizeof(audinfo->version) - 1);
+    strncpy(audinfo->config, "onboard1", sizeof(audinfo->config) - 1);
 }
 
 
@@ -745,3 +751,21 @@ void cleanup_module(void)
 }
 #endif
 
+/*
+ * Overrides for Emacs so that we follow Linus's tabbing style.
+ * Emacs will notice this stuff at the end of the file and automatically
+ * adjust the settings for this buffer only.  This must remain at the end
+ * of the file.
+ * ---------------------------------------------------------------------------
+ * Local variables:
+ * c-indent-level: 4
+ * c-brace-imaginary-offset: 0
+ * c-brace-offset: -4
+ * c-argdecl-indent: 4
+ * c-label-offset: -4
+ * c-continued-statement-offset: 4
+ * c-continued-brace-offset: 0
+ * indent-tabs-mode: nil
+ * tab-width: 8
+ * End:
+ */
