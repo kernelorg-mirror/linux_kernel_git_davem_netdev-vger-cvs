@@ -30,14 +30,16 @@ static long next_free_region = IOBASE_VADDR;
  * Returns:
  *  The virtual address where the mapping actually took place.
  */
-#define DEBUG_SPARC_ALLOC_IO
+/* #define DEBUG_SPARC_ALLOC_IO */
 void *sparc_alloc_io (void *address, void *virtual, int len, char *name)
 {
 	unsigned long vaddr, base_address;
 	unsigned long addr = (unsigned long) address;
 
+#ifdef DEBUG_SPARC_ALLOC_IO
 	printk("sparc_alloc_io: address %p virtual %p len %d name %s\n",
 	       address, virtual, len, name);
+#endif
 
 	if (virtual){
 #ifdef DEBUG_SPARC_ALLOC_IO
