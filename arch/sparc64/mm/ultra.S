@@ -1,4 +1,4 @@
-/* $Id: ultra.S,v 1.57 2001-09-06 19:27:17 kanoj Exp $
+/* $Id: ultra.S,v 1.58 2001-09-25 03:44:09 kanoj Exp $
  * ultra.S: Don't expand these all over the place...
  *
  * Copyright (C) 1997, 2000 David S. Miller (davem@redhat.com)
@@ -261,7 +261,7 @@ __flush_icache_page:	/* %o0 = phys_page */
 1:	addx		%g0, %g0, %g0
 	ldda		[%o1 + %o2] ASI_IC_TAG, %g4
 	addx		%g0, %g0, %g0
-	and		%o5, %g2, %g3
+	and		%o4, %g2, %g3
 	cmp		%g3, %o0
 	add		%o1, 0x20, %o1
 	ldda		[%o1] ASI_IC_TAG, %o4
