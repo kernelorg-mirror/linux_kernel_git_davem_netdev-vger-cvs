@@ -5,7 +5,7 @@
  *	Authors:
  *	Pedro Roque		<roque@di.fc.ul.pt>	
  *
- *	$Id: tcp_ipv6.c,v 1.33 1997-06-06 20:38:10 freitag Exp $
+ *	$Id: tcp_ipv6.c,v 1.34 1997-07-19 11:11:36 davem Exp $
  *
  *	Based on: 
  *	linux/net/ipv4/tcp.c
@@ -699,7 +699,6 @@ static int tcp_v6_conn_request(struct sock *sk, struct sk_buff *skb, void *ptr,
 {
 	struct tcp_opt tp;
 	struct open_request *req;
-	__u16 req_mss;
 	
 	/* If the socket is dead, don't accept the connection.	*/
 	if (sk->dead) {

@@ -485,10 +485,12 @@ struct super_block *hpfs_read_super(struct super_block *s,
 	 * all set.  try it out.
 	 */
 
-	s->s_mounted = iget(s, s->s_hpfs_root);
+	/* XXX This is dead wrong. -DaveM */
+	s->s_root->d_inode = iget(s, s->s_hpfs_root);
 	unlock_super(s);
 
-	if (!s->s_mounted) {
+	/* XXX This is dead wrong. -DaveM */
+	if (!s->s_root->d_inode) {
 		printk("HPFS: hpfs_read_super: inode get failed\n");
 		s->s_dev = 0;
 		MOD_DEC_USE_COUNT;
@@ -501,7 +503,8 @@ struct super_block *hpfs_read_super(struct super_block *s,
 
 	root_dno = fnode_dno(dev, s->s_hpfs_root);
 	if (root_dno)
-		de = map_dirent(s->s_mounted, root_dno, "\001\001", 2, &qbh);
+		/* XXX This is dead wrong. -DaveM */
+		de = map_dirent(s->s_root->d_inode, root_dno, "\001\001", 2, &qbh);
 	if (!root_dno || !de) {
 		printk("HPFS: "
 		       "hpfs_read_super: root dir isn't in the root dir\n");
@@ -510,9 +513,10 @@ struct super_block *hpfs_read_super(struct super_block *s,
 		return 0;
 	}
 
-	s->s_mounted->i_atime = local_to_gmt(de->read_date);
-	s->s_mounted->i_mtime = local_to_gmt(de->write_date);
-	s->s_mounted->i_ctime = local_to_gmt(de->creation_date);
+	/* XXX This is dead wrong. -DaveM */
+	s->s_root->d_inode->i_atime = local_to_gmt(de->read_date);
+	s->s_root->d_inode->i_mtime = local_to_gmt(de->write_date);
+	s->s_root->d_inode->i_ctime = local_to_gmt(de->creation_date);
 
 	brelse4(&qbh);
 	return s;

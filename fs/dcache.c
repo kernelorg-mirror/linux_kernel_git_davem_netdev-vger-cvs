@@ -230,6 +230,30 @@ struct dentry * d_lookup(struct dentry * dir, struct qstr * name)
 	return __dlookup(d_hash(dir, name->hash), dir, name);
 }
 
+/* An insecure source has sent us a dentry, here we verify it.
+ *
+ * (This is an NFSD kludge, but Linus did not want me to let you
+ *  know that.... click your heels three times and say
+ *  "bh handler")  -DaveM
+ */
+int d_validate(struct dentry *dentry, struct dentry *dparent,
+	       unsigned int hash, unsigned int len)
+{
+	struct list_head *base = d_hash(dparent, hash);
+	struct list_head *lhp = base;
+
+	while((lhp = lhp->next) != base) {
+		if (dentry != list_entry(lhp, struct dentry, d_hash))
+			continue;
+		if (dentry->d_parent != dparent		||
+		    dentry->d_name.hash != hash		||
+		    dentry->d_name.len != len)
+			break;
+		return 1;
+	}
+	return 0;
+}
+
 static inline void d_insert_to_parent(struct dentry * entry, struct dentry * parent)
 {
 	list_add(&entry->d_hash, d_hash(dget(parent), entry->d_name.hash));

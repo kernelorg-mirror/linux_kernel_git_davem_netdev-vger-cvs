@@ -116,7 +116,8 @@ romfs_read_super(struct super_block *s, void *data, int silent)
 
 	unlock_super(s);
 
-	if (!(s->s_mounted = iget(s, sz)))
+	/* XXX This is dead wrong. -DaveM */
+	if (!(s->s_root->d_inode = iget(s, sz)))
 		goto outnobh;
 
 	/* Ehrhm; sorry.. :)  And thanks to Hans-Joachim Widmaier  :) */
