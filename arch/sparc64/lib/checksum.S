@@ -71,8 +71,9 @@ csum_partial_end_cruft:
 	or	%o5, %o4, %o4			! coalese with hword (if any)
 6:	addcc	%o4, %o2, %o2			! add to sum
 1:	sllx	%g4, 32, %g4			! give gfp back
+	addc	%g0, %o2, %o0			! add final carry into retval
 	retl					! get outta here
-	 addc	%g0, %o2, %o0			! add final carry into retval
+	 srl	%o0, 0, %o0
 
 	/* Also do alignment out of band to get better cache patterns. */
 csum_partial_fix_alignment:
@@ -286,8 +287,9 @@ cc_end_cruft:
 	or	%o5, %o4, %o4
 6:	addcc	%o4, %g7, %g7
 1:	sllx	%g4, 32, %g4
+	addc	%g0, %g7, %o0
 	retl
-	 addc	%g0, %g7, %o0
+	 srl	%o0, 0, %o0
 
 	/* Sun, you just can't beat me, you just can't.  Stop trying,
 	 * give up.  I'm serious, I am going to kick the living shit
@@ -297,7 +299,9 @@ cc_end_cruft:
 	.globl	__csum_partial_copy_sparc_generic
 __csum_partial_copy_sparc_generic:
 					/* %o0=src, %o1=dest, %g1=len, %g7=sum */
+	srl	%g7, 0, %g7		! you neve know...
 	xor	%o0, %o1, %o4		! get changing bits
+	srl	%g1, 0, %g1		! doof scheiss
 	andcc	%o4, 3, %g0		! check for mismatched alignment
 	bne,pn	%icc, ccslow		! better this than unaligned/fixups
 	 andcc	%o0, 7, %g0		! need to align things?
@@ -374,8 +378,9 @@ cctbl:	CSUMCOPY_LASTCHUNK(%o0,%o1,%g7,0x68,%g2,%g3,%g4,%g5)
 ccte:	bne,pn	%icc, cc_end_cruft	! something left, handle it out of band
 	 sethi	%uhi(KERNBASE), %g4	! restore gfp
 	mov	%g7, %o0		! give em the computed checksum
+	sllx	%g4, 32, %g4		! finish gfp restoration
 	retl				! return
-	 sllx	%g4, 32, %g4		! finish gfp restoration
+	 srl	%o0, 0, %o0
 ccdbl:	CSUMCOPY_BIGCHUNK_ALIGNED(%o0,%o1,%g7,0x00,%o4,%o5,%g2,%g3,%g4,%g5,%o2,%o3)
 	CSUMCOPY_BIGCHUNK_ALIGNED(%o0,%o1,%g7,0x20,%o4,%o5,%g2,%g3,%g4,%g5,%o2,%o3)
 	CSUMCOPY_BIGCHUNK_ALIGNED(%o0,%o1,%g7,0x40,%o4,%o5,%g2,%g3,%g4,%g5,%o2,%o3)
@@ -465,8 +470,9 @@ ccslow:	mov	0, %g5
 	sll	%g2, 8, %g2
 	or	%g2, %o4, %g5
 4:	addcc	%g7, %g5, %g7
+	addc	%g0, %g7, %o0
 	retl	
-	 addc	%g0, %g7, %o0
+	 srl	%o0, 0, %o0
 __csum_partial_copy_end:
 
         .section .fixup,#alloc,#execinstr
