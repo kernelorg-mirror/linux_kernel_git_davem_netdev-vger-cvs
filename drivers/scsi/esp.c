@@ -9,6 +9,8 @@
 #include <linux/string.h>
 #include <linux/malloc.h>
 #include <linux/blk.h>
+#include <linux/proc_fs.h>
+#include <linux/stat.h>
 
 #include "scsi.h"
 #include "hosts.h"
@@ -25,7 +27,7 @@
 #include <asm/vaddrs.h>
 #include <asm/io.h>
 
-#define DEBUG_ESP
+/* #define DEBUG_ESP */
 
 #if defined(DEBUG_ESP)
 #define ESPLOG(foo)  printk foo
@@ -49,6 +51,11 @@ enum {
 	in_dataout   = 0x08,  /* Data is transferring over the bus     */
 	in_status    = 0x10,  /* Awaiting status/msg bytes from target */
 	in_finale    = 0x11,  /* Sent Msg ack, awaiting disconnect     */
+};
+
+struct proc_dir_entry proc_scsi_esp = {
+	PROC_SCSI_ESP, 3, "esp",
+	S_IFDIR | S_IRUGO | S_IXUGO, 2
 };
 
 struct Sparc_ESP *espchain;
@@ -248,7 +255,7 @@ esp_bootup_reset(struct Sparc_ESP *esp, struct Sparc_ESP_regs *eregs)
 
 	/* Punt the DVMA into a known state. */
 	dregs->cond_reg |= DMA_RST_SCSI;
-	do_pause(5);
+	do_pause(100);
 	dregs->cond_reg &= ~(DMA_RST_SCSI);
 	if(esp->dma->revision == dvmarev2)
 		if(esp->erev != esp100)
@@ -283,7 +290,7 @@ esp_bootup_reset(struct Sparc_ESP *esp, struct Sparc_ESP_regs *eregs)
 	/* Reset the SCSI bus, but tell ESP not to generate an irq */
 	eregs->esp_cfg1 |= ESP_CONFIG1_SRRDISAB;
 	eregs->esp_cmd = ESP_CMD_RS;
-	do_pause(5);
+	do_pause(200);
 	eregs->esp_cfg1 = esp->config1;
 
 	/* Eat any bitrot in the chip and we are done... */
@@ -720,7 +727,7 @@ esp_updatesoft(struct Sparc_ESP *esp, struct Sparc_ESP_regs *eregs)
 	esp->ireg = eregs->esp_intrpt;   /* Must be last or we lose */
 }
 
-#define ESP_IRQ_TRACE
+/* #define ESP_IRQ_TRACE */
 
 #ifdef ESP_IRQ_TRACE
 #define ETRACE(foo)  printk foo
