@@ -46,42 +46,27 @@
 #define _SUN4C_PAGE_PRIV      0x20000000   /* bit to signify privileged page */
 #define _SUN4C_PAGE_USER      0x00000000   /* User page */
 #define _SUN4C_PAGE_NOCACHE   0x10000000   /* non-cacheable page */
+#define _SUN4C_PAGE_IO        0x04000000   /* I/O page */
 #define _SUN4C_PAGE_REF       0x02000000   /* Page has been accessed/referenced */
 #define _SUN4C_PAGE_DIRTY     0x01000000   /* Page has been modified, is dirty */
 #define _SUN4C_PAGE_COW       0x00800000   /* COW page */
-
-/* Sparc sun4c mmu has only a writable bit. Thus if a page is valid it can be
- * read in a load, and executed as code automatically. Although, the memory 
- * fault hardware does make a distinction between data-read faults and 
- * insn-read faults which is determined by which trap happened plus magic
- * sync/async fault register values which must be checked in the actual
- * fault handler.
- */
-#define _SUN4C_PFN_MASK       0x0000ffff    /* just the page frame number */
-#define _SUN4C_MMU_MASK       0xf3800000    /* just the non-page pte bits */
-
-/* The following are for pgd/pmd's */
-#define _SUN4C_PGD_PFN_MASK   0x00ffffff    /* bits to hold page tables address */
-#define _SUN4C_PGD_MMU_MASK   0xf3000000    /* pgd/pfn protection bits          */
-#define _SUN4C_PGD_PAGE_SHIFT 8             /* bits to shift to obtain address  */
 
 /* Note that the 'non-cacheable' bit is not set in any of these settings,
  * you may want to turn it on for debugging the flushing of the virtual
  * cache on the SUN4C MMU.
  */
-#define _SUN4C_PAGE_TABLE     (_SUN4C_PAGE_VALID | _SUN4C_PAGE_WRITE | _SUN4C_PAGE_USER | _SUN4C_PAGE_REF | _SUN4C_PAGE_DIRTY)
-#define _SUN4C_PAGE_CHG_MASK  (_SUN4C_PFN_MASK | _SUN4C_PAGE_REF | _SUN4C_PAGE_DIRTY)
+#define _SUN4C_PAGE_CHG_MASK  (0xffff | _SUN4C_PAGE_REF | _SUN4C_PAGE_DIRTY)
 
 #define SUN4C_PAGE_NONE     __pgprot(_SUN4C_PAGE_VALID | _SUN4C_PAGE_PRIV | \
 				     _SUN4C_PAGE_REF)
-#define SUN4C_PAGE_SHARED   __pgprot(_SUN4C_PAGE_VALID | _SUN4C_PAGE_USER | \
-				     _SUN4C_PAGE_WRITE | _SUN4C_PAGE_REF)
+#define SUN4C_PAGE_SHARED   __pgprot(_SUN4C_PAGE_VALID | _SUN4C_PAGE_WRITE | \
+				     _SUN4C_PAGE_USER | _SUN4C_PAGE_REF)
 #define SUN4C_PAGE_COPY     __pgprot(_SUN4C_PAGE_VALID | _SUN4C_PAGE_USER | \
 				     _SUN4C_PAGE_REF | _SUN4C_PAGE_COW)
 #define SUN4C_PAGE_READONLY __pgprot(_SUN4C_PAGE_VALID | _SUN4C_PAGE_USER | \
 				     _SUN4C_PAGE_REF)
-#define SUN4C_PAGE_KERNEL   __pgprot(_SUN4C_PAGE_VALID | _SUN4C_PAGE_PRIV | \
-				     _SUN4C_PAGE_WRITE | _SUN4C_PAGE_DIRTY | \
+#define SUN4C_PAGE_KERNEL   __pgprot(_SUN4C_PAGE_VALID | _SUN4C_PAGE_WRITE | \
+				     _SUN4C_PAGE_PRIV | _SUN4C_PAGE_DIRTY | \
 				     _SUN4C_PAGE_REF)
 #define SUN4C_PAGE_INVALID  __pgprot(0)
 
