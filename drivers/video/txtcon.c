@@ -43,7 +43,7 @@ static int txtcon_blank(int blank);
 static int txtcon_get_font(struct vc_data *conp, int *w, int *h, char *data);
 static int txtcon_set_font(struct vc_data *conp, int w, int h, char *data);
 static int txtcon_set_palette(struct vc_data *conp, unsigned char *table);
-static int txtcon_scrolldelta(int lines);
+static int txtcon_scrolldelta(struct vc_data *conp, int lines);
 
 
 __initfunc(static const char *txtcon_startup(void))
@@ -140,7 +140,7 @@ static int txtcon_set_palette(struct vc_data *conp, unsigned char *table)
 }
 
 
-static int txtcon_scrolldelta(int lines)
+static int txtcon_scrolldelta(struct vc_data *conp, int lines)
 {
     return -ENOSYS;
 }

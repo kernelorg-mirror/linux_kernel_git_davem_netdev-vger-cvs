@@ -41,7 +41,7 @@ struct consw {
 	int	(*con_get_font)(struct vc_data *, int *, int *, char *);
 	int	(*con_set_font)(struct vc_data *, int, int, char *);
 	int	(*con_set_palette)(struct vc_data *, unsigned char *);
-	int	(*con_scrolldelta)(int);
+	int	(*con_scrolldelta)(struct vc_data *, int);
 };
 
 extern struct consw *conswitchp;

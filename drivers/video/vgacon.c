@@ -102,7 +102,7 @@ static int vgacon_blank(int blank);
 static int vgacon_get_font(struct vc_data *conp, int *w, int *h, char *data);
 static int vgacon_set_font(struct vc_data *conp, int w, int h, char *data);
 static int vgacon_set_palette(struct vc_data *conp, unsigned char *table);
-static int vgacon_scrolldelta(int lines);
+static int vgacon_scrolldelta(struct vc_data *conp, int lines);
 
 
 /*
@@ -547,7 +547,7 @@ static int vgacon_set_palette(struct vc_data *conp, unsigned char *table)
 	return 0;
 }
 
-static int vgacon_scrolldelta(int lines)
+static int vgacon_scrolldelta(struct vc_data *conp, int lines)
 {
     /* TODO */
     return -ENOSYS;

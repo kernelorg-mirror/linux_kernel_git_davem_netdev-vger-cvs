@@ -107,10 +107,13 @@
  *     int con_get_font(struct vc_data *conp, int *w, int *h, char *data)
  *     int con_set_font(struct vc_data *conp, int w, int h, char *data)
  *     int con_set_palette(struct vc_data *conp, unsigned char *table)
- *     int con_scrolldelta(int lines)
+ *     int con_scrolldelta(struct vc_data *conp, int lines)
  *
  * Support for changeable cursor shape
  * by Pavel Machek <pavel@atrey.karlin.mff.cuni.cz>, August 1997
+ *
+ * Ported to i386 and con_scrolldelta fixed
+ * by Emmanuel Marty <core@ggi-project.org>, April 1998
  */
 
 #include <linux/sched.h>
@@ -595,7 +598,7 @@ static void gotoxay(int currcons, int new_x, int new_y)
 static inline void scrolldelta(int lines)
 {
     int currcons = fg_console;
-    sw->con_scrolldelta(lines);
+    sw->con_scrolldelta(vc_cons[currcons].d, lines);
 }
 
 void scrollback(int lines)
