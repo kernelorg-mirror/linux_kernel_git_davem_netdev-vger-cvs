@@ -212,7 +212,7 @@ int sock_setsockopt(struct socket *sock, int level, int optname,
 			   are treated in BSD as hints */
 			   
 			if (val > sysctl_wmem_max)
-				return 0;
+				val = sysctl_wmem_max;
 
 			sk->sndbuf = max(val*2,2048);
 
@@ -230,7 +230,7 @@ int sock_setsockopt(struct socket *sock, int level, int optname,
 			   are treated in BSD as hints */
 			  
 			if (val > sysctl_rmem_max)
-				return 0;
+				val = sysctl_rmem_max;
 
 			/* FIXME: is this lower bound the right one? */
 			sk->rcvbuf = max(val*2,256);
