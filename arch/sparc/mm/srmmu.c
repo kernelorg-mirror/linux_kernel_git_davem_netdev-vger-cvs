@@ -1,4 +1,4 @@
-/* $Id: srmmu.c,v 1.199 1999-12-23 02:00:51 davem Exp $
+/* $Id: srmmu.c,v 1.200 2000-01-09 09:13:32 anton Exp $
  * srmmu.c:  SRMMU specific routines for memory management.
  *
  * Copyright (C) 1995 David S. Miller  (davem@caip.rutgers.edu)
@@ -877,6 +877,11 @@ struct task_struct *srmmu_alloc_task_struct(void)
 static void srmmu_free_task_struct(struct task_struct *tsk)
 {
 	free_pages((unsigned long)tsk, 1);
+}
+
+static void srmmu_get_task_struct(struct task_struct *tsk)
+{
+	atomic_inc(&mem_map[MAP_NR(tsk)].count);
 }
 
 /* tsunami.S */
@@ -2940,6 +2945,7 @@ void __init ld_mmu_srmmu(void)
 	/* Task struct and kernel stack allocating/freeing. */
 	BTFIXUPSET_CALL(alloc_task_struct, srmmu_alloc_task_struct, BTFIXUPCALL_NORM);
 	BTFIXUPSET_CALL(free_task_struct, srmmu_free_task_struct, BTFIXUPCALL_NORM);
+	BTFIXUPSET_CALL(get_task_struct, srmmu_get_task_struct, BTFIXUPCALL_NORM);
 
 	BTFIXUPSET_CALL(quick_kernel_fault, srmmu_quick_kernel_fault, BTFIXUPCALL_NORM);
 
