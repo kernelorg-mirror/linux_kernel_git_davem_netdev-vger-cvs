@@ -65,6 +65,13 @@ extern int mc146818_set_rtc_time(unsigned long nowtime);
 extern unsigned long mk48t59_get_rtc_time(void);
 extern int mk48t59_set_rtc_time(unsigned long nowtime);
 
+extern unsigned char prep_nvram_read_val(int addr);
+extern void prep_nvram_write_val(int addr,
+				 unsigned char val);
+extern unsigned char rs_nvram_read_val(int addr);
+extern void rs_nvram_write_val(int addr,
+				 unsigned char val);
+
 extern int pckbd_setkeycode(unsigned int scancode, unsigned int keycode);
 extern int pckbd_getkeycode(unsigned int scancode);
 extern int pckbd_pretranslate(unsigned char scancode, char raw_mode);
@@ -224,6 +231,13 @@ prep_setup_arch(unsigned long * memory_start_p, unsigned long * memory_end_p))
 	outb(reg, SIO_CONFIG_RD);
 	outb(reg, SIO_CONFIG_RD);	/* Have to write twice to change! */
 
+	/*
+	 * We need to set up the NvRAM access routines early as prep_init
+	 * has yet to be called
+	 */
+	ppc_md.nvram_read_val = prep_nvram_read_val;
+	ppc_md.nvram_write_val = prep_nvram_write_val;
+
 	/* we should determine this according to what we find! -- Cort */
 	switch ( _prep_type )
 	{
@@ -257,6 +271,20 @@ prep_setup_arch(unsigned long * memory_start_p, unsigned long * memory_end_p))
 		ucBoardRev=inb(0x854);
 		ucBoardRevMaj=ucBoardRev>>5;
 		ucBoardRevMin=ucBoardRev&0x1f;
+
+		/*
+		 * Most Radstone boards have memory mapped NvRAM
+		 */
+		if((ucSystemType==RS_SYS_TYPE_PPC1) && (ucBoardRevMaj<5))
+		{
+			ppc_md.nvram_read_val = prep_nvram_read_val;
+			ppc_md.nvram_write_val = prep_nvram_write_val;
+		}
+		else
+		{
+			ppc_md.nvram_read_val = rs_nvram_read_val;
+			ppc_md.nvram_write_val = rs_nvram_write_val;
+		}
 		break;
 	}
 
@@ -330,6 +358,23 @@ prep_setup_arch(unsigned long * memory_start_p, unsigned long * memory_end_p))
 }
 
 /*
+ * Determine the decrementer frequency from the residual data
+ * This allows for a faster boot as we do not need to calibrate the
+ * decrementer against another clock. This is important for embedded systems.
+ */
+__initfunc(void prep_res_calibrate_decr(void))
+{
+	int freq, divisor;
+
+	freq = res->VitalProductData.ProcessorBusHz;
+	divisor = 4;
+	printk("time_init: decrementer frequency = %d/%d\n", freq, divisor);
+	decrementer_count = freq / HZ / divisor;
+	count_period_num = divisor;
+	count_period_den = freq / 1000000;
+}
+
+/*
  * Uses the on-board timer to calibrate the on-chip decrementer register
  * for prep systems.  On the pmac the OF tells us what the frequency is
  * but on prep we have to figure it out.
@@ -399,29 +444,29 @@ __initfunc(void mk48t59_calibrate_decr(void))
  
 		
 	/* Make sure the time is not stopped. */
-	save_control = prep_nvram_read_val(MK48T59_RTC_CONTROLB);
+	save_control = ppc_md.nvram_read_val(MK48T59_RTC_CONTROLB);
 	
-	prep_nvram_write_val(MK48T59_RTC_CONTROLA,
+	ppc_md.nvram_write_val(MK48T59_RTC_CONTROLA,
 			     (save_control & (~MK48T59_RTC_CB_STOP)));
 
 	/* Now make sure the read bit is off so the value will change. */
-	save_control = prep_nvram_read_val(MK48T59_RTC_CONTROLA);
+	save_control = ppc_md.nvram_read_val(MK48T59_RTC_CONTROLA);
 	save_control &= ~MK48T59_RTC_CA_READ;
-	prep_nvram_write_val(MK48T59_RTC_CONTROLA, save_control);
+	ppc_md.nvram_write_val(MK48T59_RTC_CONTROLA, save_control);
 
 
 	/* Read the seconds value to see when it changes. */
-	sec = prep_nvram_read_val(MK48T59_RTC_SECONDS);
+	sec = ppc_md.nvram_read_val(MK48T59_RTC_SECONDS);
 	for (i = 0 ; i < 1000000 ; i++)	{ /* may take up to 1 second... */
-	   if (prep_nvram_read_val(MK48T59_RTC_SECONDS) != sec) {
+	   if (ppc_md.nvram_read_val(MK48T59_RTC_SECONDS) != sec) {
 	      break;
 	   }
 	}
 	t1 = get_dec();
 
-	sec = prep_nvram_read_val(MK48T59_RTC_SECONDS);
+	sec = ppc_md.nvram_read_val(MK48T59_RTC_SECONDS);
 	for (i = 0 ; i < 1000000 ; i++)	{ /* Should take up 1 second... */
-	   if (prep_nvram_read_val(MK48T59_RTC_SECONDS) != sec) {
+	   if (ppc_md.nvram_read_val(MK48T59_RTC_SECONDS) != sec) {
 	      break;
 	   }
 	}
@@ -455,6 +500,32 @@ prep_restart(char *cmd)
 
         while ( i != 0 ) i++;
         panic("restart failed\n");
+}
+
+/*
+ * This function will restart a board regardless of port 92 functionality
+ */
+void
+prep_direct_restart(char *cmd)
+{
+	u32 jumpaddr=0xfff00100;
+	u32 defaultmsr=MSR_IP;
+
+	/*
+	 * This will ALWAYS work regardless of port 92
+	 * functionality
+	 */
+	_disable_interrupts();
+
+	__asm__ __volatile__("\n\
+	mtspr   26, %1  /* SRR0 */
+	mtspr   27, %0  /* SRR1 */
+	rfi"
+	:
+	: "r" (defaultmsr), "r" (jumpaddr));
+	/*
+	 * Not reached
+	 */
 }
 
 void
@@ -737,7 +808,32 @@ prep_init(unsigned long r3, unsigned long r4, unsigned long r5,
 	ppc_md.halt           = prep_halt;
 
 	ppc_md.time_init      = NULL;
-	if (_prep_type == _PREP_IBM) {
+	if (_prep_type == _PREP_Radstone) {
+		/*
+		 * We require a direct restart as port 92 does not work on
+		 * all Radstone boards
+		 */
+		ppc_md.restart        = prep_direct_restart;
+		/*
+		 * The RTC device used varies according to board type
+		 */
+		if(((ucSystemType==RS_SYS_TYPE_PPC1) && (ucBoardRevMaj>=5)) ||
+		   (ucSystemType==RS_SYS_TYPE_PPC1a))
+		{
+			ppc_md.set_rtc_time   = mk48t59_set_rtc_time;
+			ppc_md.get_rtc_time   = mk48t59_get_rtc_time;
+		}
+		else
+		{
+			ppc_md.set_rtc_time   = mc146818_set_rtc_time;
+			ppc_md.get_rtc_time   = mc146818_get_rtc_time;
+		}
+		/*
+		 * Determine the decrementer rate from the residual data
+		 */
+		ppc_md.calibrate_decr = prep_res_calibrate_decr;
+	}
+	else if (_prep_type == _PREP_IBM) {
 		ppc_md.set_rtc_time   = mc146818_set_rtc_time;
 		ppc_md.get_rtc_time   = mc146818_get_rtc_time;
 		ppc_md.calibrate_decr = prep_calibrate_decr;

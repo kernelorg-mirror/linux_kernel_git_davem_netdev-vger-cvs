@@ -22,6 +22,7 @@
 #include <asm/segment.h>
 #include <asm/io.h>
 #include <asm/processor.h>
+#include <asm/machdep.h>
 #include <asm/prep_nvram.h>
 #include <asm/mk48t59.h>
 
@@ -144,9 +145,9 @@ int mk48t59_set_rtc_time(unsigned long nowtime)
 	to_tm(nowtime, &tm);
 
 	/* tell the clock it's being written */
-	save_control = prep_nvram_read_val(MK48T59_RTC_CONTROLA);
+	save_control = ppc_md.nvram_read_val(MK48T59_RTC_CONTROLA);
 	
-	prep_nvram_write_val(MK48T59_RTC_CONTROLA,
+	ppc_md.nvram_write_val(MK48T59_RTC_CONTROLA,
 			     (save_control | MK48T59_RTC_CA_WRITE));
 
         tm.tm_year = (tm.tm_year - 1900) % 100;
@@ -157,15 +158,15 @@ int mk48t59_set_rtc_time(unsigned long nowtime)
 	BIN_TO_BCD(tm.tm_mday);
 	BIN_TO_BCD(tm.tm_year);
 
-	prep_nvram_write_val(MK48T59_RTC_SECONDS,      tm.tm_sec);
-	prep_nvram_write_val(MK48T59_RTC_MINUTES,      tm.tm_min);
-	prep_nvram_write_val(MK48T59_RTC_HOURS,        tm.tm_hour);
-	prep_nvram_write_val(MK48T59_RTC_MONTH,        tm.tm_mon);
-	prep_nvram_write_val(MK48T59_RTC_DAY_OF_MONTH, tm.tm_mday);
-	prep_nvram_write_val(MK48T59_RTC_YEAR,         tm.tm_year);
+	ppc_md.nvram_write_val(MK48T59_RTC_SECONDS,      tm.tm_sec);
+	ppc_md.nvram_write_val(MK48T59_RTC_MINUTES,      tm.tm_min);
+	ppc_md.nvram_write_val(MK48T59_RTC_HOURS,        tm.tm_hour);
+	ppc_md.nvram_write_val(MK48T59_RTC_MONTH,        tm.tm_mon);
+	ppc_md.nvram_write_val(MK48T59_RTC_DAY_OF_MONTH, tm.tm_mday);
+	ppc_md.nvram_write_val(MK48T59_RTC_YEAR,         tm.tm_year);
 	
 	/* Turn off the write bit. */
-	prep_nvram_write_val(MK48T59_RTC_CONTROLA, save_control);
+	ppc_md.nvram_write_val(MK48T59_RTC_CONTROLA, save_control);
 
 	return 0;
 }
@@ -178,39 +179,39 @@ unsigned long mk48t59_get_rtc_time(void)
 	int i;
 
 	/* Make sure the time is not stopped. */
-	save_control = prep_nvram_read_val(MK48T59_RTC_CONTROLB);
+	save_control = ppc_md.nvram_read_val(MK48T59_RTC_CONTROLB);
 	
-	prep_nvram_write_val(MK48T59_RTC_CONTROLA,
+	ppc_md.nvram_write_val(MK48T59_RTC_CONTROLA,
 			     (save_control & (~MK48T59_RTC_CB_STOP)));
 
 	/* Now make sure the read bit is off so the value will change. */
-	save_control = prep_nvram_read_val(MK48T59_RTC_CONTROLA);
+	save_control = ppc_md.nvram_read_val(MK48T59_RTC_CONTROLA);
 	save_control &= ~MK48T59_RTC_CA_READ;
-	prep_nvram_write_val(MK48T59_RTC_CONTROLA, save_control);
+	ppc_md.nvram_write_val(MK48T59_RTC_CONTROLA, save_control);
 
 	/* Read the seconds value to see when it changes. */
-	sec = prep_nvram_read_val(MK48T59_RTC_SECONDS);
+	sec = ppc_md.nvram_read_val(MK48T59_RTC_SECONDS);
 		
 	/* Wait until the seconds value changes, then read the value. */
 	for (i = 0 ; i < 1000000 ; i++)	{ /* may take up to 1 second... */
-	   if (prep_nvram_read_val(MK48T59_RTC_SECONDS) != sec) {
+	   if (ppc_md.nvram_read_val(MK48T59_RTC_SECONDS) != sec) {
 	      break;
 	   }
 	}
 
 	/* Set the register to read the value. */
-	prep_nvram_write_val(MK48T59_RTC_CONTROLA,
+	ppc_md.nvram_write_val(MK48T59_RTC_CONTROLA,
 			     (save_control | MK48T59_RTC_CA_READ));
 
-	sec = prep_nvram_read_val(MK48T59_RTC_SECONDS);
-	min = prep_nvram_read_val(MK48T59_RTC_MINUTES);
-	hour = prep_nvram_read_val(MK48T59_RTC_HOURS);
-	day = prep_nvram_read_val(MK48T59_RTC_DAY_OF_MONTH);
-	mon = prep_nvram_read_val(MK48T59_RTC_MONTH);
-	year = prep_nvram_read_val(MK48T59_RTC_YEAR);
+	sec = ppc_md.nvram_read_val(MK48T59_RTC_SECONDS);
+	min = ppc_md.nvram_read_val(MK48T59_RTC_MINUTES);
+	hour = ppc_md.nvram_read_val(MK48T59_RTC_HOURS);
+	day = ppc_md.nvram_read_val(MK48T59_RTC_DAY_OF_MONTH);
+	mon = ppc_md.nvram_read_val(MK48T59_RTC_MONTH);
+	year = ppc_md.nvram_read_val(MK48T59_RTC_YEAR);
 
 	/* Let the time values change again. */
-	prep_nvram_write_val(MK48T59_RTC_CONTROLA, save_control);
+	ppc_md.nvram_write_val(MK48T59_RTC_CONTROLA, save_control);
 
 	BCD_TO_BIN(sec);
 	BCD_TO_BIN(min);

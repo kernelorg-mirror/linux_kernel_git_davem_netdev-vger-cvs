@@ -6,13 +6,20 @@
  */
 #include <linux/init.h>
 #include <linux/delay.h>
+#include <linux/malloc.h>
 
 #include <asm/segment.h>
 #include <asm/io.h>
 #include <asm/processor.h>
+#include <asm/machdep.h>
 #include <asm/prep_nvram.h>
 
-static NVRAM_MAP nvram;
+/*
+ * Allow for a maximum of 32K of PReP NvRAM data
+ */
+#define MAX_PREP_NVRAM 0x8000
+static char nvramData[MAX_PREP_NVRAM];
+static NVRAM_MAP *nvram=(NVRAM_MAP *)&nvramData[0];
 
 #define PREP_NVRAM_AS0	0x74
 #define PREP_NVRAM_AS1	0x75
@@ -33,14 +40,64 @@ void prep_nvram_write_val(int           addr,
    	outb(val, PREP_NVRAM_DATA);
 }
   
+/*
+ * Most Radstone boards have NvRAM memory mapped at offset 8M in ISA space
+ */
+unsigned char rs_nvram_read_val(int addr)
+{
+	unsigned char *pcNvRAM=(unsigned char *)(_ISA_MEM_BASE+0x00800000);
+
+	return pcNvRAM[addr];
+}
+  
+void rs_nvram_write_val(int addr,
+			unsigned char val)
+{
+	unsigned char *pcNvRAM=(unsigned char *)(_ISA_MEM_BASE+0x00800000);
+
+	pcNvRAM[addr]=val;
+}
+  
 __initfunc(void init_prep_nvram(void))
 {
 	unsigned char *nvp;
 	int  i;
+	int  nvramSize;
 
-	nvp = (char *) &nvram;
-	for (i=0; i<sizeof(nvram); i++) {
-		*nvp = prep_nvram_read_val(i);
+	/*
+	 * The following could fail if the NvRAM were corrupt but
+	 * we expect the boot firmware to have checked its checksum
+	 * before boot
+	 */
+	nvp = (char *) &nvram->Header;
+	for (i=0; i<sizeof(HEADER); i++)
+	{
+		*nvp = ppc_md.nvram_read_val(i);
+		nvp++;
+	}
+	
+	/*
+	 * The PReP NvRAM may be any size so read in the header to
+	 * determine how much we must read in order to get the complete
+	 * GE area
+	 */
+	nvramSize=(int)nvram->Header.GEAddress+nvram->Header.GELength;
+	if(nvramSize>MAX_PREP_NVRAM)
+	{
+		/*
+		 * NvRAM is too large
+		 */
+		nvram->Header.GELength=0;
+		return;
+	}
+
+	/*
+	 * Read the remainder of the PReP NvRAM
+	 */
+	nvp = (char *) &nvram->GEArea[0];
+	for (i=sizeof(HEADER); i<nvramSize; i++)
+	{
+		*nvp = ppc_md.nvram_read_val(i);
 		nvp++;
 	}
 }
@@ -68,11 +125,11 @@ char *prep_nvram_get_var(const char *name)
 __prep
 char *prep_nvram_first_var(void)
 {
-        if (nvram.Header.GELength == 0) {
+        if (nvram->Header.GELength == 0) {
 		return NULL;
 	} else {
-		return (((char *) &nvram)
-			+ ((unsigned int) nvram.Header.GEAddress));
+		return (((char *)nvram)
+			+ ((unsigned int) nvram->Header.GEAddress));
 	}
 }
 
@@ -83,20 +140,20 @@ char *prep_nvram_next_var(char *name)
 
 
 	cp = name;
-	while (((cp - ((char *) nvram.GEArea)) < nvram.Header.GELength)
+	while (((cp - ((char *) nvram->GEArea)) < nvram->Header.GELength)
 	       && (*cp != '\0'))
 	{
 		cp++;
 	}
 
 	/* Skip over any null characters. */
-	while (((cp - ((char *) nvram.GEArea)) < nvram.Header.GELength)
+	while (((cp - ((char *) nvram->GEArea)) < nvram->Header.GELength)
 	       && (*cp == '\0'))
 	{
 		cp++;
 	}
 
-	if ((cp - ((char *) nvram.GEArea)) < nvram.Header.GELength) {
+	if ((cp - ((char *) nvram->GEArea)) < nvram->Header.GELength) {
 		return cp;
 	} else {
 		return NULL;
