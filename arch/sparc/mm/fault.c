@@ -1,4 +1,4 @@
-/* $Id: fault.c,v 1.97 1998-12-07 09:20:59 anton Exp $
+/* $Id: fault.c,v 1.98 1998-12-08 07:43:04 jj Exp $
  * fault.c:  Page fault handlers for the Sparc.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -30,6 +30,7 @@
 #include <asm/traps.h>
 #include <asm/kdebug.h>
 #include <asm/uaccess.h>
+#include <asm/softirq.h>
 
 #define ELEMENTS(arr) (sizeof (arr)/sizeof (arr[0]))
 
