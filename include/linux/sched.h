@@ -399,6 +399,9 @@ extern __inline__ struct task_struct *find_task_by_pid(int pid)
 	return p;
 }
 
+/* per-UID process charging. */
+extern int charge_uid(struct task_struct *p, int count);
+
 #include <asm/current.h>
 
 extern unsigned long volatile jiffies;
