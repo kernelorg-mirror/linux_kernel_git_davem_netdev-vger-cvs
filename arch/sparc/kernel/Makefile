@@ -34,7 +34,7 @@ kernel.o: $(OBJS)
 
 dep:
 	$(CPP) -M *.c > .depend
-	$(CPP) -D__ASSEMBLY__ -ansi *.S >>.depend
+	$(CPP) -M -D__ASSEMBLY__ -ansi *.S >>.depend
 
 dummy:
 
