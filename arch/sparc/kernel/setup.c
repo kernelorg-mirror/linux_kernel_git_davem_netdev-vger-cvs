@@ -54,25 +54,6 @@ unsigned long bios32_init(unsigned long memory_start, unsigned long memory_end)
 	return memory_start;
 }
 
-/* Lame prom console routines, gets registered below. Thanks for the
- * tip Linus.  We now use a generic putchar prom routine through the
- * linux prom library.
- */
-
-void sparc_console_print(const char * p)
-{
-  unsigned char c;
-
-	while ((c = *(p++)) != 0) {
-		if (c == '\n')
-			prom_putchar('\r');
-		prom_putchar(c);
-	}
-
-  return;
-
-}
-
 /* Typing sync at the prom promptcalls the function pointed to by
  * romvec->pv_synchook which I set to the following function.
  * This should sync all filesystems and return, for now it just
@@ -157,8 +138,6 @@ void setup_arch(char **cmdline_p,
 
 	node = 0;
 	sparc_ttable = (struct tt_entry *) &start;
-
-	register_console(sparc_console_print);
 
 	/* Initialize PROM console and command line. */
 	*cmdline_p = prom_getbootargs();
