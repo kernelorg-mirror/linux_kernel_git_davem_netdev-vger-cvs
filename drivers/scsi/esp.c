@@ -34,6 +34,7 @@
 #include <asm/oplib.h>
 #include <asm/vaddrs.h>
 #include <asm/io.h>
+#include <asm/idprom.h>
 
 #define DEBUG_ESP
 /* #define DEBUG_ESP_HME */
@@ -1304,6 +1305,7 @@ static inline void esp_exec_cmd(struct Sparc_ESP *esp)
 
 	if(SDptr->sync) {
 		/* this targets sync is known */
+do_sync_known:
 		if(SDptr->disconnect)
 			*cmdp++ = IDENTIFY(1, lun);
 		else
@@ -1337,6 +1339,24 @@ static inline void esp_exec_cmd(struct Sparc_ESP *esp)
 		SDptr->sync_min_period = 0;
 	} else {
 		int toshiba_cdrom_hwbug_wkaround = 0;
+
+		/* Never allow disconnects or synchronous transfers on
+		 * SparcStation1 and SparcStation1+.  Allowing those
+		 * to be enabled seems to lockup the machine completely.
+		 */
+		if((idprom->id_machtype == (SM_SUN4C | SM_4C_SS1)) ||
+		   (idprom->id_machtype == (SM_SUN4C | SM_4C_SS1PLUS))) {
+			/* But we are nice and allow tapes to disconnect. */
+			if(SDptr->type == TYPE_TAPE)
+				SDptr->disconnect = 1;
+			else
+				SDptr->disconnect = 0;
+			SDptr->sync_max_offset = 0;
+			SDptr->sync_min_period = 0;
+			SDptr->sync = 1;
+			esp->snip = 0;
+			goto do_sync_known;
+		}
 
 		/* We've talked to this guy before,
 		 * but never negotiated.. lets try,
