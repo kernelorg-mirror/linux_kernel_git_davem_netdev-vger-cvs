@@ -6,7 +6,7 @@
  *
  * (c) 1998 Gerd Knorr <kraxel@cs.tu-berlin.de>
  *
- */ 
+ */
 
 #include <linux/module.h>
 #include <linux/kernel.h>
@@ -29,6 +29,7 @@
 #include <video/fbcon.h>
 #include <video/fbcon-cfb8.h>
 #include <video/fbcon-cfb16.h>
+#include <video/fbcon-cfb24.h>
 #include <video/fbcon-cfb32.h>
 
 #define dac_reg	(0x3c8)
@@ -81,6 +82,9 @@ static struct { u_short blue, green, red, pad; } palette[256];
 static union {
 #ifdef FBCON_HAS_CFB16
     u16 cfb16[16];
+#endif
+#ifdef FBCON_HAS_CFB24
+    u32 cfb24[16];
 #endif
 #ifdef FBCON_HAS_CFB32
     u32 cfb32[16];
@@ -220,6 +224,12 @@ static void vesafb_set_disp(int con)
 		display->dispsw_data = fbcon_cmap.cfb16;
 		break;
 #endif
+#ifdef FBCON_HAS_CFB24
+	case 24:
+		sw = &fbcon_cfb24;
+		display->dispsw_data = fbcon_cmap.cfb24;
+		break;
+#endif
 #ifdef FBCON_HAS_CFB32
 	case 32:
 		sw = &fbcon_cfb32;
@@ -339,7 +349,13 @@ static int vesa_setcolreg(unsigned regno, unsigned red, unsigned green,
 #endif
 #ifdef FBCON_HAS_CFB24
 	case 24:
-		/* FIXME: todo */
+		red   >>= 8;
+		green >>= 8;
+		blue  >>= 8;
+		fbcon_cfb24.cmap[regno] =
+			(red   << vesafb_defined.red.offset)   |
+			(green << vesafb_defined.green.offset) |
+			(blue  << vesafb_defined.blue.offset);
 		break;
 #endif
 #ifdef FBCON_HAS_CFB32
@@ -398,7 +414,7 @@ static int vesafb_set_cmap(struct fb_cmap *cmap, int kspc, int con,
 	return 0;
 }
 
-static int vesafb_ioctl(struct inode *inode, struct file *file, 
+static int vesafb_ioctl(struct inode *inode, struct file *file,
 		       unsigned int cmd, unsigned long arg, int con,
 		       struct fb_info *info)
 {
