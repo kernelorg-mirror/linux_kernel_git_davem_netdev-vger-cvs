@@ -229,18 +229,10 @@ scrdown(int currcons, unsigned int t, unsigned int b, int nr)
 		return;
 	if (IS_VISIBLE && sw->con_scroll(vc_cons[currcons].d, t, b, SM_DOWN, nr))
 		return;
-	s = (unsigned short *) (origin+video_size_row*(b-nr-1));
+	s = (unsigned short *) (origin+video_size_row*t);
 	step = video_num_columns * nr;
-	count = b - t - nr;
-	while (count--) {
-		scr_memcpyw(s + step, s, video_size_row);
-		s -= video_num_columns;
-	}
-	count = nr;
-	while (count--) {
-		s += video_num_columns;
-		scr_memsetw(s, video_erase_char, video_size_row);
-	}
+	scr_memmovew(s + step, s, (b-t-nr)*video_size_row);
+	scr_memsetw(s, video_erase_char, 2*step);
 }
 
 static void update_attr(int currcons)
