@@ -2,6 +2,7 @@
  *  linux/drivers/video/vgafb.c -- VGA frame buffer device
  *
  *	Created 28 Mar 1998 by Geert Uytterhoeven
+ *	Hardware cursor support added on 14 Apr 1998 by Emmanuel Marty
  *
  *  This file is heavily based on vgacon.c. Read about its contributors there.
  *
@@ -333,6 +334,16 @@ static int vgafb_ioctl(struct inode *inode, struct file *file, u_int cmd,
 
 
     /*
+     *  Move hardware vga cursor
+     */
+
+void vga_write_cursor(int location)
+{
+    write_vga(14, location);
+}
+
+
+    /*
      *  Initialisation
      */
 
@@ -451,10 +462,7 @@ __initfunc(void vgafb_init(void))
 		    video_font_height * vga_video_num_lines;
     }
 
-    /* disable the cursor since we don't support hardware cursors yet */
-    write_vga(14, (vga_video_mem_term - vga_video_mem_base - 1)>>1);
-
-    fb_fix.smem_start = (char *)vga_video_mem_base;
+    fb_fix.smem_start = bus_to_virt(vga_video_mem_base);
     fb_fix.smem_len = vga_video_mem_term-vga_video_mem_base;
     fb_fix.type = FB_TYPE_VGA_TEXT;
     fb_fix.type_aux = 0;
