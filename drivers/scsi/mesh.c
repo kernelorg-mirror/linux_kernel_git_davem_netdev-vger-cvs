@@ -21,6 +21,7 @@
 #include <linux/reboot.h>
 #include <asm/dbdma.h>
 #include <asm/io.h>
+#include <asm/pgtable.h>
 #include <asm/prom.h>
 #include <asm/system.h>
 #include <asm/irq.h>
@@ -248,9 +249,9 @@ mesh_detect(Scsi_Host_Template *tp)
 		memset(ms, 0, sizeof(*ms));
 		ms->host = mesh_host;
 		ms->mesh = (volatile struct mesh_regs *)
-			mesh->addrs[0].address;
+			ioremap(mesh->addrs[0].address, 0x1000);
 		ms->dma = (volatile struct dbdma_regs *)
-			mesh->addrs[1].address;
+			ioremap(mesh->addrs[1].address, 0x1000);
 		ms->meshintr = mesh->intrs[0].line;
 		ms->dmaintr = mesh->intrs[1].line;
 

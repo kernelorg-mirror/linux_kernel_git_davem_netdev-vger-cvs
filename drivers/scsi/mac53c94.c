@@ -17,6 +17,7 @@
 #include <linux/stat.h>
 #include <asm/dbdma.h>
 #include <asm/io.h>
+#include <asm/pgtable.h>
 #include <asm/prom.h>
 #include <asm/system.h>
 
@@ -89,10 +90,10 @@ mac53c94_detect(Scsi_Host_Template *tp)
 			panic("no 53c94 state");
 		state->host = host;
 		state->regs = (volatile struct mac53c94_regs *)
-			node->addrs[0].address;
+			ioremap(node->addrs[0].address, 0x1000);
 		state->intr = node->intrs[0].line;
 		state->dma = (volatile struct dbdma_regs *)
-			node->addrs[1].address;
+			ioremap(node->addrs[1].address, 0x1000);
 		state->dmaintr = node->intrs[1].line;
 
 		clkprop = get_property(node, "clock-frequency", &proplen);
