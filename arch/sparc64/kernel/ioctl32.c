@@ -1,4 +1,4 @@
-/* $Id: ioctl32.c,v 1.1 1997-05-23 09:35:45 jj Exp $
+/* $Id: ioctl32.c,v 1.2 1997-05-24 08:44:07 jj Exp $
  * ioctl32.c: Conversion between 32bit and 64bit native ioctls.
  *
  * Copyright (C) 1997 Jakub Jelinek (jj@sunsite.mff.cuni.cz)
@@ -30,8 +30,10 @@ asmlinkage int sys32_ioctl(unsigned int fd, unsigned int cmd, u32 arg)
 	lock_kernel();
 	if (fd >= NR_OPEN || !(filp = current->files->fd[fd]))
 		goto out;
-	if (!filp->f_op || !filp->f_op->ioctl)
-		return sys_ioctl (fd, cmd, (unsigned long)arg);
+	if (!filp->f_op || !filp->f_op->ioctl) {
+		error = sys_ioctl (fd, cmd, (unsigned long)arg);
+		goto out;
+	}
 	error = 0;
 	switch (cmd) {
 		default:
@@ -39,6 +41,9 @@ asmlinkage int sys32_ioctl(unsigned int fd, unsigned int cmd, u32 arg)
 			goto out;
 	}
 out:
+	if (error == -EINVAL) {
+		printk ("sys32_ioctl on %016lx's %08x returns EINVAL\n", filp->f_op ? (long)filp->f_op->ioctl : 0UL, cmd);
+	}
 	unlock_kernel();
 	return error;
 }
