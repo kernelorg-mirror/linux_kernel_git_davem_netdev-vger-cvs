@@ -88,6 +88,7 @@ struct el_common_EV5_uncorrectable_mcheck {
 
 extern void halt(void) __attribute__((noreturn));
 
+#define flush_register_windows()	do { } while(0)
 #define switch_to(prev,next,last)			\
 do {							\
 	unsigned long pcbb;				\
