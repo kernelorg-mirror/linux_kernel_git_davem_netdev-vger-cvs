@@ -44,8 +44,6 @@ do_irq_tl1:	retl;nop
 do_lddfmna:	retl;nop
 	.globl	do_lddfmna_tl1
 do_lddfmna_tl1:	retl;nop
-	.globl	do_mna
-do_mna:	retl;nop
 	.globl	do_mna_tl1
 do_mna_tl1:	retl;nop
 	.globl	do_paw

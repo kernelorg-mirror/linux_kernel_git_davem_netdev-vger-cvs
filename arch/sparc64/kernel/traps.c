@@ -1,4 +1,4 @@
-/* $Id: traps.c,v 1.8 1997-05-17 11:50:57 davem Exp $
+/* $Id: traps.c,v 1.9 1997-05-18 04:16:45 davem Exp $
  * arch/sparc/kernel/traps.c
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -164,6 +164,14 @@ void do_illegal_instruction(struct pt_regs *regs)
 	send_sig(SIGILL, current, 1);
 	unlock_kernel();
 
+	while(1)
+		barrier();
+}
+
+void do_mna(struct pt_regs *regs)
+{
+	printk("AIEEE: do_mna at %016lx\n", regs->tpc);
+	show_regs(regs);
 	while(1)
 		barrier();
 }
