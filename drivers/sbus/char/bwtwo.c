@@ -54,17 +54,14 @@ bwtwo_mmap (struct inode *inode, struct file *file, struct vm_area_struct *vma, 
 }
 
 static void
-bwtwo_blank (void *xx)
+bwtwo_blank (fbinfo_t *fb)
 {
-	fbinfo_t *fb = (fbinfo_t *) xx;
-
 	fb->info.bwtwo.regs->control &= ~BWTWO_ENABLE_VIDEO;
 }
 
 static void
-bwtwo_unblank (void *xx)
+bwtwo_unblank (fbinfo_t *fb)
 {
-	fbinfo_t *fb = (fbinfo_t *) xx;
 	fb->info.bwtwo.regs->control |= BWTWO_ENABLE_VIDEO;
 }
 
@@ -76,6 +73,7 @@ bwtwo_setup (fbinfo_t *fb, int slot, uint bwtwo, int bw2_io)
 	fb->mmap = bwtwo_mmap;
 	fb->loadcmap = 0;
 	fb->ioctl = 0;
+	fb->reset = 0;
 	fb->blank = bwtwo_blank;
 	fb->unblank = bwtwo_unblank;
 	fb->info.bwtwo.regs = sparc_alloc_io ((void *) bwtwo+BWTWO_REGISTER_OFFSET,

@@ -855,6 +855,7 @@ sparc_console_probe(void)
 	fbinfo [0].mmap = 0; 
 	fbinfo [0].loadcmap = 0;
 	fbinfo [0].ioctl = 0;
+	fbinfo [0].reset = 0;
 	fbinfo [0].blank = 0;
 	fbinfo [0].unblank = 0;
 

@@ -69,9 +69,8 @@ cg14_emul_mmap (struct inode *inode, struct file *file, struct vm_area_struct *v
 }
 
 static void
-cg14_cmap (void *fbinfo, int index, int count)
+cg14_cmap (fbinfo_t *fb, int index, int count)
 {
-	fbinfo_t *fb = (fbinfo_t *) fbinfo;
 	struct cg14_clut *clut = fb->info.cg14.clut;
 	int i;
 	
@@ -176,6 +175,7 @@ cg14_setup (fbinfo_t *fb, int slot, uint cg14, int cg14_io, int cg14regs)
 #else
 	fb->ioctl = 0;
 #endif
+	fb->reset = 0;
 	fb->blank = 0;
 	fb->unblank = 0;
 	fb->info.cg14.video_mode = 0;

@@ -105,6 +105,7 @@ weitek_setup(fbinfo_t *fb, int slot, uint addr, int io)
 	fb->mmap		= 0; /* weitek_mmap; */
 	fb->loadcmap		= 0; /* unimplemented */
 	fb->ioctl		= 0; /* no special ioctls */
+	fb->reset		= 0; /* no special reset */
 	
 	/* Map the card registers */
 	if (!fb->base){

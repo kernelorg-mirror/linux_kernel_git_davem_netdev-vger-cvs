@@ -72,7 +72,7 @@ struct weitek_info
 };
 
 /* Array holding the information for the frame buffers */
-typedef struct {
+typedef struct fbinfo {
 	union {
 		struct bwtwo_info bwtwo;
 		struct cg3_info   cg3;
@@ -87,10 +87,11 @@ typedef struct {
 	long   base;		/* frame buffer base    */
 	struct fbtype type;	/* frame buffer type    */
 	int    (*mmap)(struct inode *, struct file *, struct vm_area_struct *, long fb_base, void *);
-	void   (*loadcmap)(void *this, int index, int count);
-	void   (*blank)(void *this);
-	void   (*unblank)(void *this);
-	int    (*ioctl)(struct inode *, struct file *, uint, unsigned long, void *);
+	void   (*loadcmap)(struct fbinfo *fb, int index, int count);
+	void   (*blank)(struct fbinfo *fb);
+	void   (*unblank)(struct fbinfo *fb);
+	int    (*ioctl)(struct inode *, struct file *, uint, unsigned long, struct fbinfo *);
+	void   (*reset)(struct fbinfo *fb);
 } fbinfo_t;
 
 extern fbinfo_t fbinfo [];

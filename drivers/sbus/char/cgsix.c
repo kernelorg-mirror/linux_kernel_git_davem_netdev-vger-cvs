@@ -1,4 +1,4 @@
-/* $Id: cgsix.c,v 1.8 1996-07-31 13:25:22 ecd Exp $
+/* $Id: cgsix.c,v 1.9 1996-08-04 09:06:02 ecd Exp $
  * cgsix.c: cgsix frame buffer driver
  *
  * Copyright (C) 1996 Miguel de Icaza (miguel@nuclecu.unam.mx)
@@ -60,6 +60,11 @@ static int cg6_cursor_shown = 0;
 #define CG6_FHC_CPU_SPARC            (0 << 9)
 #define CG6_FHC_CPU_68020            (1 << 9)
 #define CG6_FHC_CPU_386              (2 << 9)
+#define CG6_FHC_TEST		     (1 << 8)
+#define CG6_FHC_TEST_X_SHIFT	     4
+#define CG6_FHC_TEST_X_MASK	     15
+#define CG6_FHC_TEST_Y_SHIFT	     0
+#define CG6_FHC_TEST_Y_MASK	     15
 
 /* THC definitions */
 #define CG6_THC_MISC_REV_SHIFT       16
@@ -242,9 +247,8 @@ cg6_mmap (struct inode *inode, struct file *file, struct vm_area_struct *vma, lo
 }
 
 static void
-cg6_loadcmap (void *fbinfo, int index, int count)
+cg6_loadcmap (fbinfo_t *fb, int index, int count)
 {
-	fbinfo_t *fb = (fbinfo_t *) fbinfo;
 	struct bt_regs *bt = fb->info.cg6.bt;
 	int i;
 	
@@ -364,10 +368,6 @@ cg6_ioctl (struct inode *inode, struct file *file, unsigned cmd, unsigned long a
 		((struct fbcurpos *) arg)->fby = 32;
 		break;
 
-	case FBIOSVIDEO:
-		/* vesa_blank and vesa_unblank could do the job on fb [0] */
-		break;
-
 	case FBIOSCURSOR:
  		if (fb == fbinfo) {
  			if (vt_cons[fg_console]->vc_mode == KD_TEXT)
@@ -430,12 +430,55 @@ cg6_set_cursor (int xoff, int yoff)
 }
 #endif
 
+static void
+cg6_blank (fbinfo_t *fb)
+{
+	fb->info.cg6.thc->thc_misc &= ~CG6_THC_MISC_VIDEO;
+}
+
+static void
+cg6_unblank (fbinfo_t *fb)
+{
+	fb->info.cg6.thc->thc_misc |= CG6_THC_MISC_VIDEO;
+}
+
+void
+cg6_reset (fbinfo_t *fb)
+{
+	struct cg6_info *cg6 = &(fb->info.cg6);
+	unsigned int rev, conf;
+
+	/* Hide the cursor. */
+	cg6->thc->thc_cursxy = ((65536-32) << 16) | (65536-32);
+	cg6_cursor_shown = 0;
+
+	/* Turn off stuff in the Transform Engine. */
+	cg6->tec->tec_matrix = 0;
+	cg6->tec->tec_clip = 0;
+	cg6->tec->tec_vdc = 0;
+
+	/* Take care of bugs in old revisions. */
+	rev = (*(cg6->fhc) >> CG6_FHC_REV_SHIFT) & CG6_FHC_REV_MASK;
+	if (rev < 5) {
+		conf = (*(cg6->fhc) & CG6_FHC_RES_MASK) |
+			CG6_FHC_CPU_68020 | CG6_FHC_TEST |
+			(11 << CG6_FHC_TEST_X_SHIFT) |
+			(11 << CG6_FHC_TEST_Y_SHIFT);
+		if (rev < 2)
+			conf |= CG6_FHC_DST_DISABLE;
+		*(cg6->fhc) = conf;
+	}
+
+	/* Enable cursor in Brooktree DAC. */
+	cg6->bt->addr = 0x06 << 24;
+	cg6->bt->control |= 0x03 << 24;
+}
+
 void
 cg6_setup (fbinfo_t *fb, int slot, uint cg6, int cg6_io)
 {
 	struct cg6_info *cg6info;
-	unsigned int rev, res, cpu, conf;
-	int tec_initialized = 0;
+	unsigned int rev, cpu, conf;
 
 	printk ("cgsix%d at 0x%8.8x ", slot, (uint) cg6);
 	
@@ -443,9 +486,10 @@ cg6_setup (fbinfo_t *fb, int slot, uint cg6, int cg6_io)
 	fb->type.fb_cmsize = 256;
 	fb->mmap = cg6_mmap;
 	fb->loadcmap = cg6_loadcmap;
-	fb->ioctl = (void *) cg6_ioctl;
-	fb->blank = 0;
-	fb->unblank = 0;
+	fb->ioctl = cg6_ioctl;
+	fb->reset = cg6_reset;
+	fb->blank = cg6_blank;
+	fb->unblank = cg6_unblank;
 	
 	cg6info = (struct cg6_info *) &fb->info.cg6;
 
@@ -484,75 +528,11 @@ cg6_setup (fbinfo_t *fb, int slot, uint cg6, int cg6_io)
 	cg6info->bt->addr = 0x07 << 24;
 	cg6info->bt->control = 0x00 << 24;
 
-	/* Initialize THC
-	 *
-	 * XXX: don't know how to set timings for other than 1152x900.
-	 */
-	if (fb->type.fb_width == 1152) {
-		int hss;	/* horizontal sync start (shifted >> 4) */
-		int hse;	/* horizontal sync end (shifted >> 4) */
-		int hsd;	/* XXX horizontal sync ??? */
-		int hds;	/* horizontal display start (shifted >> 4) */
-		int hde;	/* horizontal display end (shifted >> 4) */
-		int vss;	/* vertical sync start */
-		int vse;	/* vertical sync end */
-		int vds;	/* vertical display start */
-		int vde;	/* vertical display end */
-		int clk;	/* XXX refresh counter ??? */
-		int video = cg6info->thc->thc_misc & CG6_THC_MISC_VIDEO;
-
-		cg6info->thc->thc_misc = CG6_THC_MISC_RESET | CG6_THC_MISC_INIT;
-		cg6info->thc->thc_misc = CG6_THC_MISC_INIT;
-
-		switch (fb->type.fb_width) {
-			case 1024:
-				/* XXX don't know how to set timings. */
-				hss = hse = hsd = hds = hde = 0;
-				vss = vse = vds = vde = clk = 0;
-				break;
-			case 1152:
-			default:
-				hss = 0x01; hse = 0x09;
-				hsd = 0x57;
-				hds = 0x15; hde = 0x5d;
-				vss = 0x01; vse = 0x05;
-				vds = 0x024; vde = 0x3a8;
-				clk = 0x16b;
-				break;
-			case 1280:
-				/* XXX don't know how to set timings. */
-				hss = hse = hsd = hds = hde = 0;
-				vss = vse = vds = vde = clk = 0;
-				break;
-			case 1600:
-				/* XXX don't know how to set timings. */
-				hss = hse = hsd = hds = hde = 0;
-				vss = vse = vds = vde = clk = 0;
-				break;
-		}
-
-		cg6info->thc->thc_hs =      (hss << 16) | hse;
-		cg6info->thc->thc_hsdvs =   (hsd << 16);
-		cg6info->thc->thc_hd =      (hds << 16) | hde;
-		cg6info->thc->thc_vs =      (vss << 16) | vse;
-		cg6info->thc->thc_vd =      (vds << 16) | vde;
-		cg6info->thc->thc_refresh = clk;
-
-		cg6info->thc->thc_misc = CG6_THC_MISC_RESET | CG6_THC_MISC_INIT;
-		cg6info->thc->thc_misc = CG6_THC_MISC_INIT;
-		cg6info->thc->thc_misc = (cg6info->thc->thc_misc &
-						~CG6_THC_MISC_VIDEO) |
-				 	 (video ? CG6_THC_MISC_VIDEO : 0);
-
-		tec_initialized++;
-	}
-
-	printk("TEC Rev %x%s ",
+	printk("TEC Rev %x ",
 		(cg6info->thc->thc_misc >> CG6_THC_MISC_REV_SHIFT) &
-		CG6_THC_MISC_REV_MASK,
-		tec_initialized ? "" : " (unknown display size)");
+		CG6_THC_MISC_REV_MASK);
 
-	/* Initialize FHC */
+	/* Get FHC Revision */
 	conf = *(cg6info->fhc);
 
 	cpu = conf & CG6_FHC_CPU_MASK;
@@ -565,26 +545,13 @@ cg6_setup (fbinfo_t *fb, int slot, uint cg6, int cg6_io)
 		printk("386 ");
 
 	rev = conf >> CG6_FHC_REV_SHIFT & CG6_FHC_REV_MASK;
-	printk("Rev %x", rev);
+	printk("Rev %x\n", rev);
 
-	if (fb->type.fb_width == 1024)
-		res = CG6_FHC_1024;
-	else if (fb->type.fb_width == 1280)
-		res = CG6_FHC_1280;
-	else if (fb->type.fb_width == 1600)
-		res = CG6_FHC_1600;
-	else
-		res = CG6_FHC_1152;
+	/* Reset the cg6 */
+	cg6_reset(fb);
 
-	conf = cpu | res;
-	if (rev <= 1) {
-		printk(", disabling destination cache");
-		conf |= CG6_FHC_DST_DISABLE;
-	}
-
-	*(cg6info->fhc) = conf;
-
-	printk("\n");
+	/* Enable Video */
+	cg6info->thc->thc_misc |= CG6_THC_MISC_VIDEO;
 }
 
 #ifdef CONFIG_SUN_FB_GX_ACCEL

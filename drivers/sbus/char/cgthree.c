@@ -18,9 +18,8 @@
 /* The cg3 palette is loaded with 4 color values at each time  */
 /* so you end up with: (rgb)(r), (gb)(rg), (b)(rgb), and so on */
 static void
-cg3_loadcmap (void *fbinfo, int index, int count)
+cg3_loadcmap (fbinfo_t *fb, int index, int count)
 {
-	fbinfo_t *fb = (fbinfo_t *) fbinfo;
 	struct bt_regs *bt = fb->info.cg3.bt;
 	int *i, steps;
 
@@ -87,6 +86,7 @@ cg3_setup (fbinfo_t *fb, int slot, uint cg3, int cg3_io)
 	fb->mmap = cg3_mmap;
 	fb->loadcmap = cg3_loadcmap;
 	fb->ioctl = 0; /* no special ioctls */
+	fb->reset = 0;
 
 	cg3info = (struct cg3_info *) &fb->info.cg3;
 

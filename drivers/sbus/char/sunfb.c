@@ -190,19 +190,27 @@ static void
 fb_close (struct inode * inode, struct file *filp)
 {
 	int minor = MINOR(inode->i_rdev);
+	fbinfo_t *fb;
 	struct fbcursor cursor;
 	
 	if (minor >= FRAME_BUFFERS)
 		return;
-	if (fbinfo [minor].open)
-		fbinfo [minor].open = 0;
-	vt_cons [fbinfo [minor].vtconsole]->vc_mode = KD_TEXT;
+
+	fb = &fbinfo[minor];
+	if (fb->open)
+		fb->open = 0;
+	vt_cons [fb->vtconsole]->vc_mode = KD_TEXT;
 
 	/* Leaving graphics mode, turn off the cursor */
-	if (fbinfo [minor].mmaped)
+	if (fb->mmaped)
 		sun_clear_screen ();
 	cursor.set    = FB_CUR_SETCUR;
 	cursor.enable = 0;
+
+	/* Reset the driver */
+	if (fb->reset)
+		fb->reset(fb);
+
 	fb_ioctl (inode, filp, FBIOSCURPOS, (unsigned long) &cursor);
 	set_palette ();
 	render_screen ();
