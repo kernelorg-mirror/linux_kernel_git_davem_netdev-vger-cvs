@@ -1,5 +1,5 @@
 /*
- * $Id: smp.c,v 1.44 1999/02/04 01:21:29 cort Exp $
+ * $Id: smp.c,v 1.45 1999/02/07 02:45:53 paulus Exp $
  *
  * Smp support for ppc.
  *
@@ -208,18 +208,26 @@ void smp_message_pass(int target, int msg, unsigned long data, int wait)
 	
 	if ( _machine == _MACH_chrp )
 	{
+		/*
+		 * There has to be some way of doing this better -
+		 * perhaps a sent-to-all or send-to-all-but-self
+		 * in the openpic.  This gets us going for now, though.
+		 * -- Cort
+		 */
 		switch ( target )
 		{
 		case MSG_ALL:
-			openpic_cause_IPI(target, OPENPIC_VEC_IPI, 0xffffffff );
+			for ( i = 0 ; i < smp_num_cpus ; i++ )
+				openpic_cause_IPI(i, 0, 0xffffffff );
 			break;
 		case MSG_ALL_BUT_SELF:
-			openpic_cause_IPI(i, OPENPIC_VEC_IPI,
-					  0xffffffff & ~(1 << smp_processor_id()));
+			for ( i = 0 ; i < smp_num_cpus ; i++ )
+				if ( i != smp_processor_id () )
+					openpic_cause_IPI(i, 0,
+			  0xffffffff & ~(1 << smp_processor_id()));
 			break;
 		default:
-			openpic_cause_IPI(target, OPENPIC_VEC_IPI,
-					  1U << target);
+			openpic_cause_IPI(target, 0, 1U << target);
 			break;
 		}
 	}
@@ -236,7 +244,6 @@ void __init smp_boot_cpus(void)
 	unsigned long a;
 
         printk("Entering SMP Mode...\n");
-	
 	/* let other processors know to not do certain initialization */
 	first_cpu_booted = 1;
 	
@@ -265,6 +272,7 @@ void __init smp_boot_cpus(void)
 		printk("SMP not supported on this machine.\n");
 		return;
 	}
+return;
 	
 	switch ( _machine )
 	{
@@ -275,7 +283,7 @@ void __init smp_boot_cpus(void)
 	case _MACH_chrp:
 		smp_num_cpus = ((openpic_read(&OpenPIC->Global.Feature_Reporting0)
 				 & OPENPIC_FEATURE_LAST_PROCESSOR_MASK) >>
-				OPENPIC_FEATURE_LAST_PROCESSOR_SHIFT);
+				OPENPIC_FEATURE_LAST_PROCESSOR_SHIFT)+1;
 		/* get our processor # - we may not be cpu 0 */
 		printk("SMP %d processors, boot CPU is %d (should be 0)\n",
 		       smp_num_cpus,
