@@ -1,4 +1,4 @@
-/* $Id: math.c,v 1.2 1997-10-02 19:32:18 davem Exp $
+/* $Id: math.c,v 1.3 1997-10-15 07:28:55 jj Exp $
  * arch/sparc64/math-emu/math.c
  *
  * Copyright (C) 1997 Jakub Jelinek (jj@sunsite.mff.cuni.cz)
@@ -14,10 +14,6 @@
 #include <asm/fpumacro.h>
 #include <asm/ptrace.h>
 #include <asm/uaccess.h>
-
-#ifndef MODULE
-#define handle_mathemu do_mathemu
-#endif
 
 #define FLOATFUNC(x) extern int x(void *,void *,void *);
 

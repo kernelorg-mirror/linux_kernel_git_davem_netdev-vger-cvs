@@ -1,4 +1,4 @@
-/* $Id: traps.c,v 1.41 1997-10-14 16:21:24 jj Exp $
+/* $Id: traps.c,v 1.42 1997-10-15 07:28:58 jj Exp $
  * arch/sparc64/kernel/traps.c
  *
  * Copyright (C) 1995,1997 David S. Miller (davem@caip.rutgers.edu)
@@ -286,7 +286,7 @@ void do_fpieee(struct pt_regs *regs)
 #ifdef CONFIG_MATHEMU_MODULE
 volatile int (*handle_mathemu)(struct pt_regs *, struct fpustate *) = NULL;
 #else
-extern int handle_mathemu(struct pt_regs *, struct fpustate *);
+extern int do_mathemu(struct pt_regs *, struct fpustate *);
 #endif
 
 void do_fpother(struct pt_regs *regs)
@@ -306,7 +306,7 @@ void do_fpother(struct pt_regs *regs)
 			ret = handle_mathemu(regs, f);
 #else
 #ifdef CONFIG_MATHEMU
-		ret = handle_mathemu(regs, f);
+		ret = do_mathemu(regs, f);
 #endif
 #endif
 		break;
