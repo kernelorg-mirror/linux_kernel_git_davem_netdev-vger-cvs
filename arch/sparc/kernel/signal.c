@@ -1,4 +1,4 @@
-/*  $Id: signal.c,v 1.22 1995-11-29 12:05:57 davem Exp $
+/*  $Id: signal.c,v 1.23 1995-12-02 20:04:23 davem Exp $
  *  linux/arch/sparc/kernel/signal.c
  *
  *  Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -34,12 +34,13 @@ asmlinkage inline int _sigpause_common(unsigned int set, struct pt_regs *regs)
 
 	mask = current->blocked;
 	current->blocked = set & _BLOCKABLE;
+
 	/* Advance over the syscall instruction for when
 	 * we return.  We want setup_frame to save the proper
 	 * state, but then below we set ourselves backwards
 	 * to compensate for what ret_sys_call does. Ick!
 	 */
-	regs->pc += 4;
+	regs->pc = regs->npc;
 	regs->npc += 4;
 
 	while (1) {
@@ -102,7 +103,7 @@ asmlinkage void do_sigreturn(struct pt_regs *regs)
 		return; /* Nice try. */
 
 	current->blocked = scptr->sigc_mask & _BLOCKABLE;
-	current->tss.sstk_info.cur_status = (scptr->sigc_onstack & 0x1);
+	current->tss.sstk_info.cur_status = (scptr->sigc_onstack & 1);
 	regs->pc = scptr->sigc_pc;
 	regs->npc = scptr->sigc_npc;
 	regs->u_regs[UREG_FP] = scptr->sigc_sp;
@@ -131,22 +132,25 @@ do_magic_sparc_stuff(void)
 	this_win = (current->tss.w_saved - 1);
 	while(this_win >= 0) {
 		sp = current->tss.rwbuf_stkptrs[this_win];
-		if(!(sp & 7) && !verify_area(VERIFY_WRITE, (char *)sp,
-		                             sizeof(struct reg_window)) &&
-		    (sp > PAGE_SIZE)) {
-			/* Check if in vma hole on older suns. */
-			if(!(sparc_cpu_model == sun4 || sparc_cpu_model == sun4c) ||
-			   !(sp < 0xe0000000 && sp >=0x20000000)) {
-				memcpy((char *)sp,
-				       (char *)&current->tss.reg_window[this_win],
-				sizeof(struct reg_window));
-				current->tss.w_saved--;
-				memcpy((char *)&current->tss.reg_window[this_win],
-				       (char *)&current->tss.reg_window[this_win+1],
-				(sizeof(struct reg_window) *
-				 (current->tss.w_saved-this_win)));
-			}
+		if(verify_area(VERIFY_WRITE, (char *)sp, sizeof(struct reg_window))) {
+			this_win--;
+			continue;
 		}
+		/* Check if in vma hole on older suns. */
+		if((sparc_cpu_model == sun4 || sparc_cpu_model == sun4c) &&
+		   (sp < 0xe0000000 && sp >=0x20000000)) {
+			this_win--;
+			continue;
+		}
+		/* Stack looks ok, let it rip. */
+		memcpy((char *)sp,
+		       (char *)&current->tss.reg_window[this_win],
+		       sizeof(struct reg_window));
+		current->tss.w_saved--;
+		memcpy((char *)&current->tss.reg_window[this_win],
+		       (char *)&current->tss.reg_window[this_win+1],
+		       (sizeof(struct reg_window) *
+		       (current->tss.w_saved-this_win)));
 		this_win -= 1;
 	}
 }
@@ -197,7 +201,9 @@ setup_frame(struct sigaction *sa, struct sigcontext_struct **fp,
 		       current->comm, current->pid);
 		printk("Sigstack ptr %p handler at pc<%08lx> for sig<%d>\n",
 		       sframep, pc, signr);
+#if 0 /* Debugging only, clutters the screen. */
 		show_regs(regs);
+#endif
 		/* Don't change signal code and address, so that
 		 * post mortem debuggers can have a look.
 		 */

@@ -511,11 +511,11 @@ fake_volatile:
 	current->flags |= PF_EXITING;
 	del_timer(&current->real_timer);
 	sem_exit();
+	exit_thread();
 	exit_mm();
 	__exit_files(current);
 	__exit_fs(current);
 	__exit_sighand(current);
-	exit_thread();
 	exit_notify();
 	current->state = TASK_ZOMBIE;
 	current->exit_code = code;

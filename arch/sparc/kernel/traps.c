@@ -1,4 +1,4 @@
-/* $Id: traps.c,v 1.22 1995-11-29 12:06:00 davem Exp $
+/* $Id: traps.c,v 1.23 1995-12-02 20:04:32 davem Exp $
  * arch/sparc/kernel/traps.c
  *
  * Copyright 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -87,12 +87,27 @@ void
 do_memaccess_unaligned(struct pt_regs *regs, unsigned long pc, unsigned long npc,
 		       unsigned long psr)
 {
-	if(regs->psr & PSR_PS)
+	if(regs->psr & PSR_PS) {
+		printk("KERNEL MNA TRAP: pc<%08lx> npc<%08lx> psr<%08lx>\n",
+		       pc, npc, psr);
+		show_regs(regs);
 		panic("Kernel does unaligned memory access, yuck!");
+	}
 	current->tss.sig_address = pc;
 	current->tss.sig_desc = SUBSIG_PRIVINST;
 	send_sig(SIGBUS, current, 1);
 }
+
+extern void fpsave(unsigned long *fpregs, unsigned long *fsr,
+		   void *fpqueue, unsigned long *fpqdepth);
+extern void fpload(unsigned long *fpregs, unsigned long *fsr);
+
+static unsigned long init_fsr = 0x0UL;
+static unsigned long init_fregs[32] __attribute__ ((aligned (8))) =
+                { ~0UL, ~0UL, ~0UL, ~0UL, ~0UL, ~0UL, ~0UL, ~0UL,
+		  ~0UL, ~0UL, ~0UL, ~0UL, ~0UL, ~0UL, ~0UL, ~0UL,
+		  ~0UL, ~0UL, ~0UL, ~0UL, ~0UL, ~0UL, ~0UL, ~0UL,
+		  ~0UL, ~0UL, ~0UL, ~0UL, ~0UL, ~0UL, ~0UL, ~0UL };
 
 void
 do_fpd_trap(struct pt_regs *regs, unsigned long pc, unsigned long npc,
@@ -100,143 +115,72 @@ do_fpd_trap(struct pt_regs *regs, unsigned long pc, unsigned long npc,
 {
 	/* Sanity check... */
 	if(psr & PSR_PS)
-		panic("FPE disabled trap from kernel, die die die...");
+		panic("FPU disabled trap from kernel, die die die...");
 
 	put_psr(get_psr() | PSR_EF);    /* Allow FPU ops. */
-	if(last_task_used_math == current) {
-		/* No state save necessary */
-		regs->psr |= PSR_EF;
+	regs->psr |= PSR_EF;
+	if(last_task_used_math == current)
 		return;
-	}
 	if(last_task_used_math) {
 		/* Other processes fpu state, save away */
-		__asm__ __volatile__("st %%fsr, [%0]\n\t" : :
-				     "r" (&current->tss.fsr) : "memory");
-
-		/* Save away the floating point queue if necessary. */
-		if(current->tss.fsr & 0x2000)
-			__asm__ __volatile__("mov 0x0, %%g2\n\t"
-					     "1: std %%fq, [%2 + %%g2]\n\t"
-					     "st %%fsr, [%0]\n\t"
-					     "st %%fsr, [%0]\n\t"
-					     "ld [%0], %%g3\n\t"
-					     "andcc %%g3, %1, %%g0\n\t"
-					     "bne 1b\n\t"
-					     "add %%g2, 0x8, %%g2\n\t"
-					     "srl %%g2, 0x3, %%g2\n\t"
-					     "st %%g2, [%3]\n\t" : :
-					     "r" (&current->tss.fsr), "r" (0x2000),
-					     "r" (&current->tss.fpqueue[0]),
-					     "r" (&current->tss.fpqdepth) :
-					     "g2", "g3", "memory");
-		else
-			current->tss.fpqdepth = 0;
-
-		__asm__ __volatile__("std %%f0, [%0 + 0x00]\n\t"
-				     "std %%f2, [%0 + 0x08]\n\t"
-				     "std %%f4, [%0 + 0x10]\n\t"
-				     "std %%f6, [%0 + 0x18]\n\t"
-				     "std %%f8, [%0 + 0x20]\n\t"
-				     "std %%f10, [%0 + 0x28]\n\t"
-				     "std %%f12, [%0 + 0x30]\n\t"
-				     "std %%f14, [%0 + 0x38]\n\t"
-				     "std %%f16, [%0 + 0x40]\n\t"
-				     "std %%f18, [%0 + 0x48]\n\t"
-				     "std %%f20, [%0 + 0x50]\n\t"
-				     "std %%f22, [%0 + 0x58]\n\t"
-				     "std %%f24, [%0 + 0x60]\n\t"
-				     "std %%f26, [%0 + 0x68]\n\t"
-				     "std %%f28, [%0 + 0x70]\n\t"
-				     "std %%f30, [%0 + 0x78]\n\t" : :
-				     "r" (&current->tss.float_regs[0]) :
-				     "memory");
+		struct task_struct *fptask = last_task_used_math;
+		fpsave(&fptask->tss.float_regs[0], &fptask->tss.fsr,
+		       &fptask->tss.fpqueue[0], &fptask->tss.fpqdepth);
 	}
 	last_task_used_math = current;
 	if(current->used_math) {
-		/* Restore the old state. */
-		__asm__ __volatile__("ld  [%1], %%fsr\n\t"
-				     "ld  [%1], %%fsr\n\t"
-				     "ldd [%0 + 0x00], %%f0\n\t"
-				     "ldd [%0 + 0x08], %%f2\n\t"
-				     "ldd [%0 + 0x10], %%f4\n\t"
-				     "ldd [%0 + 0x18], %%f6\n\t"
-				     "ldd [%0 + 0x20], %%f8\n\t"
-				     "ldd [%0 + 0x28], %%f10\n\t"
-				     "ldd [%0 + 0x30], %%f12\n\t"
-				     "ldd [%0 + 0x38], %%f14\n\t"
-				     "ldd [%0 + 0x40], %%f16\n\t"
-				     "ldd [%0 + 0x48], %%f18\n\t"
-				     "ldd [%0 + 0x50], %%f20\n\t"
-				     "ldd [%0 + 0x58], %%f22\n\t"
-				     "ldd [%0 + 0x60], %%f24\n\t"
-				     "ldd [%0 + 0x68], %%f26\n\t"
-				     "ldd [%0 + 0x70], %%f28\n\t"
-				     "ldd [%0 + 0x78], %%f30\n\t"
-				     "ld  [%1], %%fsr\n\t" : :
-				     "r" (&current->tss.float_regs[0]),
-				     "r" (&current->tss.fsr));
+		fpload(&current->tss.float_regs[0], &current->tss.fsr);
 	} else {
 		/* Set initial sane state. */
-		auto unsigned long init_fsr = 0x0UL;
-		auto unsigned long init_fregs[32] __attribute__ ((aligned (8))) =
-		{ ~0UL, ~0UL, ~0UL, ~0UL, ~0UL, ~0UL, ~0UL, ~0UL,
-		  ~0UL, ~0UL, ~0UL, ~0UL, ~0UL, ~0UL, ~0UL, ~0UL,
-		  ~0UL, ~0UL, ~0UL, ~0UL, ~0UL, ~0UL, ~0UL, ~0UL,
-		  ~0UL, ~0UL, ~0UL, ~0UL, ~0UL, ~0UL, ~0UL, ~0UL };
-		__asm__ __volatile__("ld  [%1], %%fsr\n\t"
-				     "ld  [%1], %%fsr\n\t"
-				     "ldd [%0 + 0x00], %%f0\n\t"
-				     "ldd [%0 + 0x08], %%f2\n\t"
-				     "ldd [%0 + 0x10], %%f4\n\t"
-				     "ldd [%0 + 0x18], %%f6\n\t"
-				     "ldd [%0 + 0x20], %%f8\n\t"
-				     "ldd [%0 + 0x28], %%f10\n\t"
-				     "ldd [%0 + 0x30], %%f12\n\t"
-				     "ldd [%0 + 0x38], %%f14\n\t"
-				     "ldd [%0 + 0x40], %%f16\n\t"
-				     "ldd [%0 + 0x48], %%f18\n\t"
-				     "ldd [%0 + 0x50], %%f20\n\t"
-				     "ldd [%0 + 0x58], %%f22\n\t"
-				     "ldd [%0 + 0x60], %%f24\n\t"
-				     "ldd [%0 + 0x68], %%f26\n\t"
-				     "ldd [%0 + 0x70], %%f28\n\t"
-				     "ldd [%0 + 0x78], %%f30\n\t"
-				     "ld  [%1], %%fsr\n\t" : :
-				     "r" (&init_fregs[0]),
-				     "r" (&init_fsr) : "memory");
+		fpload(&init_fregs[0], &init_fsr);
 		current->used_math = 1;
 	}
 }
+
+static unsigned long fake_regs[32] __attribute__ ((aligned (8)));
+static unsigned long fake_fsr;
+static unsigned long fake_queue[32] __attribute__ ((aligned (8)));
+static unsigned long fake_depth;
 
 void
 do_fpe_trap(struct pt_regs *regs, unsigned long pc, unsigned long npc,
 		       unsigned long psr)
 {
-	auto unsigned long sane_fsr = 0x0UL;
-	unsigned long psr_save, flags;
+	static calls = 0;
+	struct task_struct *fpt = last_task_used_math;
 
+	put_psr(get_psr() | PSR_EF);
+	/* If nobody owns the fpu right now, just clear the
+	 * error into our fake static buffer and hope it don't
+	 * happen again.  Thank you crashme...
+	 */
+	if(!fpt) {
+		fpsave(&fake_regs[0], &fake_fsr, &fake_queue[0], &fake_depth);
+		regs->psr &= ~PSR_EF;
+		return;
+	}
+	fpsave(&fpt->tss.float_regs[0], &fpt->tss.fsr,
+	       &fpt->tss.fpqueue[0], &fpt->tss.fpqdepth);
+	last_task_used_math->tss.sig_address = pc;
+	last_task_used_math->tss.sig_desc = SUBSIG_FPERROR; /* as good as any */
 	if(psr & PSR_PS) {
 		/* The first fsr store/load we tried trapped,
 		 * the second one will not (we hope).
 		 */
-		regs->pc += 4;
+		printk("WARNING: FPU exception from kernel mode. at pc=%08lx\n",
+		       regs->pc);
+		regs->pc = regs->npc;
 		regs->npc += 4;
+		calls++;
+		if(calls > 2)
+			panic("Too many FPU exceptions from kernel mode.");
 		return;
 	}
-	/* We aren't very robust, but stable.  Clear the fsr
-	 * else we trap forever in kernel space.
-	 */
-	save_flags(flags); cli(); psr_save = get_psr();
-	put_psr(psr_save | PSR_EF);
-	__asm__ __volatile__("ld [%0], %%fsr\n\t"
-			     "ld [%0], %%fsr\n\t" : :
-			     "r" (&sane_fsr) : "memory");
-	put_psr(psr_save); restore_flags(flags);
+	last_task_used_math = NULL;
 	regs->psr &= ~PSR_EF;
-	last_task_used_math = (struct task_struct *) 0;
-	current->tss.sig_address = pc;
-	current->tss.sig_desc = SUBSIG_FPERROR; /* as good as any */
-	send_sig(SIGFPE, current, 1);
+	send_sig(SIGFPE, last_task_used_math, 1);
+	if(calls > 0)
+		calls=0;
 }
 
 void

@@ -4,6 +4,8 @@
 ! Author: Paul Mackerras, September 95
 ! Minor beautifications David S. Miller
 
+#include <asm/cprefix.h>
+
 	.globl	C_LABEL(bcopy)
 C_LABEL(bcopy):
 	mov	%o0,%o3
@@ -31,7 +33,7 @@ C_LABEL(memcpy):
 	! first get dest to be word-aligned
 	andcc	%i0,3,%l1
 1:
-	beq,a	Lwalign		! if dest already word-aligned
+	be,a	Lwalign		! if dest already word-aligned
 	cmp	%i2,4
 	mov	4,%l2
 	sub	%l2,%l1,%l2	! #bytes until word-aligned
@@ -53,7 +55,7 @@ Lwalign:			! dest now word aligned
 	orcc	%i2,%g0,%g0
 
 	andcc	%i1,3,%l0
-	beq,a	Ldoword		! if dest word aligned wrt src
+	be,a	Ldoword		! if dest word aligned wrt src
 	andcc	%i0,4,%g0
 
 	! yucky cases where we have to shift
@@ -66,7 +68,7 @@ Lwalign:			! dest now word aligned
 	ld	[%i1-4],%o0	! get first word
 
 	andcc	%i0,4,%g0	! get destination double-word aligned
-	beq,a	1f
+	be,a	1f
 	andcc	%i1,4,%g0
 	ld	[%i1],%o1	! by constructing and storing one word
 	add	%i0,4,%i0
@@ -172,7 +174,7 @@ Lwalign:			! dest now word aligned
 Ldoword:
 	! here both dest and src are word-aligned
 	! make dest double-word aligned
-	beq,a	1f
+	be,a	1f
 	andcc	%i1,4,%g0
 	ld	[%i1],%o0
 	add	%i0,4,%i0
@@ -185,7 +187,7 @@ Ldoword:
 	andcc	%i1,4,%g0
 
 1:
-	beq,a	Ldodble		! if source double-word aligned now
+	be,a	Ldodble		! if source double-word aligned now
 	subcc	%i2,32,%i2
 	ld	[%i1],%o5
 	add	%i1,4,%i1
@@ -275,7 +277,7 @@ Lback:	! Here we have to copy backwards
 	add	%i0,%i2,%i0
 	! first get dest to be word-aligned
 	andcc	%i0,3,%l2	! #bytes until word-aligned
-	beq,a	Lbwal		! if dest already word-aligned
+	be,a	Lbwal		! if dest already word-aligned
 	cmp	%i2,4
 	subcc	%i2,%l2,%i2
 	ble,a	Lbend		! not copying enough to get past word bdry
@@ -295,7 +297,7 @@ Lbwal:				! dest now word aligned
 	orcc	%i2,%g0,%g0
 
 	andcc	%i1,3,%l2
-	beq,a	Lbword		! if dest word aligned wrt src
+	be,a	Lbword		! if dest word aligned wrt src
 	andcc	%i0,4,%g0
 
 	! yucky cases where we have to shift
@@ -309,7 +311,7 @@ Lbwal:				! dest now word aligned
 	ld	[%i1],%o1	! get first word
 
 	andcc	%i0,4,%g0	! get destination double-word aligned
-	beq,a	1f
+	be,a	1f
 	andcc	%i1,4,%g0
 	ld	[%i1-4],%o0	! by constructing and storing one word
 	sub	%i0,4,%i0
@@ -415,7 +417,7 @@ Lbwal:				! dest now word aligned
 Lbword:
 	! here both dest and src are word-aligned
 	! make dest double-word aligned
-	beq,a	1f
+	be,a	1f
 	andcc	%i1,4,%g0
 	ld	[%i1-4],%o0
 	sub	%i0,4,%i0
@@ -428,7 +430,7 @@ Lbword:
 	andcc	%i1,4,%g0
 
 1:
-	beq,a	Lbdble		! if source double-word aligned now
+	be,a	Lbdble		! if source double-word aligned now
 	subcc	%i2,32,%i2
 	ld	[%i1-4],%o4
 	sub	%i1,4,%i1

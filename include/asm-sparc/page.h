@@ -1,4 +1,4 @@
-/* $Id: page.h,v 1.23 1995-11-27 04:40:41 davem Exp $
+/* $Id: page.h,v 1.24 1995-12-02 20:05:28 davem Exp $
  * page.h:  Various defines and such for MMU operations on the Sparc for
  *          the Linux kernel.
  *
@@ -83,12 +83,11 @@ typedef unsigned long pgprot_t;
 
 #endif
 
-/* The current va context is global and known, so all that is needed to
- * do an invalidate is flush the VAC on a sun4c or call the ASI flushing
- * routines on a SRMMU.
- */
-
-extern void (*invalidate)(void);
+/* Fine grained invalidation. */
+extern void (*invalidate_all)(void);
+extern void (*invalidate_mm)(void *);
+extern void (*invalidate_range)(void *, unsigned long start, unsigned long end);
+extern void (*invalidate_page)(void *, unsigned long address);
 
 /* Certain architectures need to do special things when pte's
  * within a page table are directly modified.  Thus, the following

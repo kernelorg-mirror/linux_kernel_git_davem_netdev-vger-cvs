@@ -1,4 +1,4 @@
-/* $Id: ptrace.h,v 1.14 1995-11-25 02:32:33 davem Exp $ */
+/* $Id: ptrace.h,v 1.15 1995-12-02 20:05:34 davem Exp $ */
 #ifndef _SPARC_PTRACE_H
 #define _SPARC_PTRACE_H
 
@@ -73,7 +73,7 @@ extern void show_regs(struct pt_regs *);
 #define REGWIN_SZ         0x40
 #endif
 
-/* First generic task_struct offsets. sizeof(task_struct)=1536 */
+/* First generic task_struct offsets. sizeof(task_struct)=1528 */
 #define TASK_STATE        0x000
 #define TASK_PRIORITY     0x008
 #define TASK_SIGNAL       0x00c
@@ -93,11 +93,11 @@ extern void show_regs(struct pt_regs *);
 #define THREAD_REG_WINDOW 0x230
 #define THREAD_STACK_PTRS 0x430
 #define THREAD_W_SAVED    0x450
-#define THREAD_PGD_PTR    0x454
-#define THREAD_CONTEXT    0x458
-#define THREAD_FLOAT_REGS 0x460
-#define THREAD_FSR        0x560
-#define THREAD_SIGSTK     0x5e8
+#define THREAD_FLOAT_REGS 0x458
+#define THREAD_FSR        0x558
+#define THREAD_SIGSTK     0x5e0
+#define THREAD_MM         0x5f0
+#define THREAD_MM_CTX     0x008
 
 /* These are for pt_regs. */
 #define PT_PSR    0x0

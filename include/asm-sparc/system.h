@@ -1,9 +1,10 @@
-/* $Id: system.h,v 1.19 1995-11-25 02:32:59 davem Exp $ */
+/* $Id: system.h,v 1.20 1995-12-02 20:05:42 davem Exp $ */
 #ifndef __SPARC_SYSTEM_H
 #define __SPARC_SYSTEM_H
 
-#include <asm/segment.h>
+#include <linux/kernel.h>
 
+#include <asm/segment.h>
 #include <asm/page.h>
 #include <asm/openprom.h>
 #include <asm/psr.h>

@@ -280,7 +280,7 @@ set_cursor(int currcons)
  * Only used at startup to avoid the caching that is being done in selection.h
  */
 static void
-render_screen ()
+render_screen(void)
 {
     int count;
     unsigned short *contents;
@@ -289,11 +289,11 @@ render_screen ()
     contents = (unsigned short *) video_mem_base;
     
     for (;count--; contents++)
-	sun_blitc (*contents, contents);
+	sun_blitc (*contents, (unsigned long) contents);
 }
 
 unsigned long
-con_type_init(unsigned long kmem_start, char *display_desc)
+con_type_init(unsigned long kmem_start, const char **display_desc)
 {
         can_do_color = (con_type != BWTWO);
 
@@ -305,9 +305,9 @@ con_type_init(unsigned long kmem_start, char *display_desc)
         video_mem_term = kmem_start;
 
         video_type = VIDEO_TYPE_SUN;
-        display_desc = "SUN";
+        *display_desc = "SUN";
 
-	render_screen ();
+	render_screen();
 	return kmem_start;
 }
 

@@ -585,10 +585,10 @@ void flush_old_exec(struct linux_binprm * bprm)
 	}
 	current->comm[i] = '\0';
 
+	flush_thread();
+
 	/* Release all of the old mmap stuff. */
 	exec_mmap();
-
-	flush_thread();
 
 	if (bprm->e_uid != current->euid || bprm->e_gid != current->egid || 
 	    permission(bprm->inode,MAY_READ))

@@ -1,4 +1,4 @@
-/* $Id: srmmu.c,v 1.22 1995-11-25 00:59:33 davem Exp $
+/* $Id: srmmu.c,v 1.23 1995-12-02 20:04:55 davem Exp $
  * srmmu.c:  SRMMU specific routines for memory management.
  *
  * Copyright (C) 1995 David S. Miller  (davem@caip.rutgers.edu)
@@ -193,18 +193,14 @@ void
 srmmu_update_rootmmu_dir(struct task_struct *tsk, pgd_t *pgdir) 
 {
 	/* See if this process has a context entry already, like after execve() */
-	if(tsk->tss.context != -1) {
+	if(tsk->mm->context != -1) {
 		pgd_t *ctable_ptr = 0;
 		ctable_ptr = (pgd_t *) (srmmu_get_ctable_ptr() + PAGE_OFFSET);
-		ctable_ptr += tsk->tss.context;
+		ctable_ptr += tsk->mm->context;
 		srmmu_pgd_set(ctable_ptr, (pmd_t *) pgdir);
 		/* Should flush caches here too... */
 		srmmu_flush_whole_tlb();
 	}
-
-	tsk->tss.pgd_ptr = (unsigned long) pgdir;
-
-	return;
 }
 
 /*
@@ -365,13 +361,30 @@ srmmu_pgd_alloc(void)
 	return (pgd_t *) get_free_page(GFP_KERNEL);
 }
 
-/* Just flush the whole thing for now. We will need module
- * specific invalidate routines in certain circumstances,
- * because of different flushing facilities and hardware
- * bugs.
- */
+/* We have fined grained invalidation now. */
 void
-srmmu_invalidate(void)
+srmmu_invalidate_all(void)
+{
+	srmmu_flush_whole_tlb();
+	return;
+}
+
+void
+srmmu_invalidate_mm(void *opaque)
+{
+	srmmu_flush_whole_tlb();
+	return;
+}
+
+void
+srmmu_invalidate_range(void *opaque, unsigned long start, unsigned long end)
+{
+	srmmu_flush_whole_tlb();
+	return;
+}
+
+void
+srmmu_invalidate_page(void *opaque, unsigned long page)
 {
 	srmmu_flush_whole_tlb();
 	return;
@@ -389,7 +402,7 @@ void
 srmmu_switch_to_context(void *vtask)
 {
 	struct task_struct *tsk = vtask;
-	printk("switching to context %d\n", tsk->tss.context);
+	printk("switching to context %d\n", tsk->mm->context);
 
 	return;
 }
@@ -865,7 +878,10 @@ ld_mmu_srmmu(void)
 	page_invalid = SRMMU_PAGE_INVALID;
 	
 	/* Functions */
-	invalidate = srmmu_invalidate;
+	invalidate_all = srmmu_invalidate_all;
+	invalidate_mm = srmmu_invalidate_mm;
+	invalidate_range = srmmu_invalidate_range;
+	invalidate_page = srmmu_invalidate_page;
 	set_pte = srmmu_set_pte;
 	switch_to_context = srmmu_switch_to_context;
 	pmd_align = srmmu_pmd_align;

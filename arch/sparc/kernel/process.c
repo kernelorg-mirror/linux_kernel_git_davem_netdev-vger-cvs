@@ -1,4 +1,4 @@
-/*  $Id: process.c,v 1.30 1995-11-27 02:43:05 davem Exp $
+/*  $Id: process.c,v 1.31 1995-12-02 20:04:19 davem Exp $
  *  linux/arch/sparc/kernel/process.c
  *
  *  Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -28,8 +28,6 @@
 #include <asm/pgtable.h>
 #include <asm/processor.h>
 #include <asm/psr.h>
-
-int current_user_segment = USER_DS; /* the return value from get_fs */
 
 /*
  * the idle loop on a Sparc... ;)
@@ -100,18 +98,15 @@ void release_thread(struct task_struct *dead_task)
 void flush_thread(void)
 {
 	/* Make sure old user windows don't get in the way. */
-	mmu_flush_hook(current);
 	flush_user_windows();
-	current->signal &= ~(1<<(SIGILL-1));
+	mmu_flush_hook(current);
 	current->tss.w_saved = 0;
 	current->tss.uwinmask = 0;
-
 	current->tss.sig_address = 0;
 	current->tss.sig_desc = 0;
-
-	/* Signal stack state does not inherit. XXX Really? XXX */
 	current->tss.sstk_info.cur_status = 0;
 	current->tss.sstk_info.the_stack = 0;
+	current->used_math = 0;
 
 	memset(&current->tss.reg_window[0], 0,
 	       (sizeof(struct reg_window) * NSWINS));
@@ -126,6 +121,7 @@ void flush_thread(void)
  * Child  -->  %o0 == parents pid, %o1 == 1
  *
  * I'm feeling sick...
+ * We need to clone the fpu state.
  */
 extern void ret_sys_call(void);
 
@@ -137,7 +133,7 @@ void copy_thread(int nr, unsigned long clone_flags, unsigned long sp,
 	unsigned long stack_offset, kthread_usp = 0;
 
 	mmu_task_cacheflush(current);
-	p->tss.context = -1;
+	p->mm->context = -1;
 
 	/* Calculate offset to stack_frame & pt_regs */
 	stack_offset = (PAGE_SIZE - TRACEREG_SZ);
@@ -217,17 +213,6 @@ void start_thread(struct pt_regs * regs, unsigned long pc, unsigned long sp)
 	regs->npc = regs->pc + 4;
 	regs->psr = saved_psr;
 	regs->u_regs[UREG_G1] = sp; /* Base of arg/env stack area */
-
-	/* XXX More mysterious netbsd garbage... XXX */
 	regs->u_regs[UREG_G2] = regs->u_regs[UREG_G7] = regs->npc;
-
-	/* Allocate one reg window because the first jump into
-	 * user mode will restore one register window by definition
-	 * of the 'rett' instruction.  Also, SunOS crt.o code
-	 * depends upon the arg/envp area being _exactly_ one
-	 * register window above %sp when the process begins
-	 * execution.
-	 */
-	sp -= REGWIN_SZ;
-	regs->u_regs[UREG_FP] = sp;
+	regs->u_regs[UREG_FP] = (sp - REGWIN_SZ);
 }

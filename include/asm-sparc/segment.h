@@ -1,10 +1,6 @@
-/* $Id: segment.h,v 1.7 1995-11-28 05:35:18 miguel Exp $ */
+/* $Id: segment.h,v 1.8 1995-12-02 20:05:36 davem Exp $ */
 #ifndef _ASM_SEGMENT_H
 #define _ASM_SEGMENT_H
-
-/* Sparc is not segmented, these are just place holders. */
-#define KERNEL_DS   0
-#define USER_DS     1
 
 #include <asm/vac-ops.h>
 
@@ -108,11 +104,13 @@ static inline void put_user_long(unsigned long val,int * addr)
 
 #define memcpy_tofs(to, from, n) memcpy((to),(from),(n))
 
-extern int current_user_segment;
+/* Sparc is not segmented, these are just place holders. */
+#define KERNEL_DS   0
+#define USER_DS     1
 
 static inline unsigned long get_fs(void)
 {
-	return current_user_segment;
+	return USER_DS;
 }
 
 static inline unsigned long get_ds(void)
@@ -122,7 +120,6 @@ static inline unsigned long get_ds(void)
 
 static inline void set_fs(unsigned long val)
 {
-	current_user_segment = val;
 }
 
 #endif  /* __ASSEMBLY__ */

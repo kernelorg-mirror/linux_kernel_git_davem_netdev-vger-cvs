@@ -1,4 +1,4 @@
-/* $Id: processor.h,v 1.30 1995-11-28 05:35:04 miguel Exp $
+/* $Id: processor.h,v 1.31 1995-12-02 20:05:30 davem Exp $
  * include/asm-sparc/processor.h
  *
  * Copyright (C) 1994 David S. Miller (davem@caip.rutgers.edu)
@@ -51,15 +51,6 @@ struct thread_struct {
 	unsigned long rwbuf_stkptrs[NSWINS] __attribute__ ((aligned (8)));
 	unsigned long w_saved;
 
-	/* Where our page table lives. */
-	unsigned long pgd_ptr;
-
-	/* The context currently allocated to this process
-	 * or -1 if no context has been allocated to this
-	 * task yet.
-	 */
-	int context;
-
 	/* Floating point regs */
 	unsigned long   float_regs[64] __attribute__ ((aligned (8)));
 	unsigned long   fsr;
@@ -81,8 +72,8 @@ struct thread_struct {
 { { { 0, }, { 0, } }, }, \
 /* rwbuf_stkptrs */  \
 { 0, 0, 0, 0, 0, 0, 0, 0, }, \
-/* w_saved, pgd_ptr,                context */  \
-   0,       (long) &swapper_pg_dir, -1, \
+/* w_saved */ \
+   0, \
 /* FPU regs */   { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, \
                    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, \
                    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, \

@@ -1,4 +1,4 @@
-/* $Id: fault.c,v 1.43 1995-11-29 12:06:04 davem Exp $
+/* $Id: fault.c,v 1.44 1995-12-02 20:04:46 davem Exp $
  * fault.c:  Page fault handlers for the Sparc.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -129,11 +129,17 @@ asmlinkage void do_sparc_fault(struct pt_regs *regs, unsigned long tbr)
 {
 	struct vm_area_struct *vma;
 	unsigned long address, error_code, trap_type;
-	unsigned long from_user;
+	unsigned long from_user, flags;
+	int retval;
 
 	from_user = (((regs->psr & PSR_PS) >> 4) ^ FAULT_CODE_USER);
-	if(get_fault_info(&address, &error_code, from_user))
+
+	save_flags(flags); cli();
+	retval = get_fault_info(&address, &error_code, from_user);
+	restore_flags(flags);
+	if(retval)
 		goto bad_area;
+
 	trap_type = ((tbr>>4)&0xff);
 	if(trap_type == SP_TRAP_TFLT) {
 		/* We play it 'safe'... */
@@ -206,8 +212,8 @@ bad_area:
 	printk(" at virtual address %08lx\n",address);
 	printk("At PC %08lx nPC %08lx\n", (unsigned long) regs->pc,
 	       (unsigned long) regs->npc);
-	printk(KERN_ALERT "current->tss.pgd_ptr = %08lx\n",
-	       (unsigned long) current->tss.pgd_ptr);
+	printk(KERN_ALERT "current->mm->pgd = %08lx\n",
+	       (unsigned long) current->mm->pgd);
 	show_regs(regs);
 	panic("KERNAL FAULT");
 }

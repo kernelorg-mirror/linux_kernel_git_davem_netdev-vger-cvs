@@ -1,4 +1,4 @@
-/* $Id: switch.S,v 1.9 1995-11-25 00:58:32 davem Exp $
+/* $Id: switch.S,v 1.10 1995-12-02 20:04:28 davem Exp $
  * switch.S: Sparc task switch code.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -34,7 +34,7 @@ C_LABEL(sparc_switch_to):
 	FLUSH_ALL_KERNEL_WINDOWS; 
 	STORE_WINDOW(sp)
 	rd	%psr, %sw_psr
-	sethi	%hi(PSR_EF), %sw_tmp
+	set	%hi(PSR_EF), %sw_tmp
 	andn	%sw_psr, %sw_tmp, %sw_psr
 	LOAD_CURRENT(sw_tmp)
 	rd	%wim, %sw_wim
@@ -56,7 +56,8 @@ C_LABEL(sparc_switch_to):
 	mov	%sw_pc, %o7
 
 	/* Jump into the proper context. */
-	ld	[%sw_ntask + THREAD_CONTEXT], %sw_ctx
+	ld	[%sw_ntask + THREAD_MM], %sw_ctx
+	ld	[%sw_ctx + THREAD_MM_CTX], %sw_ctx
 	tst	%sw_ctx
 	bneg	1f			! this must be swapper
 	 nop
