@@ -1,4 +1,4 @@
-/* $Id: system.h,v 1.48 1999-01-02 16:50:28 davem Exp $ */
+/* $Id: system.h,v 1.49 1999-04-29 17:43:27 jj Exp $ */
 #ifndef __SPARC64_SYSTEM_H
 #define __SPARC64_SYSTEM_H
 
@@ -48,7 +48,7 @@ extern unsigned long empty_zero_page;
 ({	unsigned long retval; \
 	__asm__ __volatile__("rdpr	%%pil, %0\n\t" \
 			     "wrpr	%1, %%pil" \
-			     : "=r" (retval) \
+			     : "=&r" (retval) \
 			     : "r" (__new_pil) \
 			     : "memory"); \
 	retval; \
