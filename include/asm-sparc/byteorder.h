@@ -1,4 +1,4 @@
-/* $Id: byteorder.h,v 1.6 1995-11-25 02:31:20 davem Exp $ */
+/* $Id: byteorder.h,v 1.7 1996-05-31 02:26:17 ecd Exp $ */
 #ifndef _SPARC_BYTEORDER_H
 #define _SPARC_BYTEORDER_H
 
@@ -7,9 +7,12 @@
 #define htonl(x) x
 #define htons(x) x
 
-#ifdef __KERNEL__
-#define __BIG_ENDIAN
+#ifndef __BUG_ENDIAN
+#define __BIG_ENDIAN 4321
 #endif
+
+#ifndef __BIG_ENDIAN_BITFIELD
 #define __BIG_ENDIAN_BITFIELD
+#endif
 
 #endif /* !(_SPARC_BYTEORDER_H) */
