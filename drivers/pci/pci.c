@@ -1,5 +1,5 @@
 /*
- *	$Id: pci.c,v 1.58 1998/02/02 14:15:47 mj Exp $
+ *	$Id: pci.c,v 1.59 1998/02/06 19:51:37 mj Exp $
  *
  *	PCI Bus Services
  *
@@ -217,7 +217,7 @@ unsigned int pci_scan_bus(struct pci_bus *bus, unsigned long *mem_startp)
 				goto bad;
 			for (reg = 0; reg < 2; reg++) {
 				pcibios_read_config_dword(bus->number, devfn, PCI_CB_MEMORY_BASE_0 + (reg << 3), &l);
-				dev->base_address[reg] = (l = 0xffffffff) ? 0 : l;
+				dev->base_address[reg] = (l == 0xffffffff) ? 0 : l;
 			}
 			break;
 		default:				    /* unknown header */
