@@ -78,7 +78,7 @@ static int real_msgsnd (int msqid, struct msgbuf *msgp, size_t msgsz, int msgflg
 	if (msq->msg_perm.seq != (unsigned int) msqid / MSGMNI) 
 		return -EIDRM;
 	/*
-	 * Non-root processes may receive from kerneld! 
+	 * Non-root processes may send to kerneld! 
 	 * i.e. no permission check if called from the kernel
 	 * otoh we don't want user level non-root snoopers...
 	 */
