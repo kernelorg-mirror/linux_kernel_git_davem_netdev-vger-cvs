@@ -71,7 +71,7 @@ extern void sock_init(void);
 extern void uidcache_init(void);
 extern void mca_init(void);
 extern void sbus_init(void);
-extern long powermac_init(unsigned long, unsigned long);
+extern void powermac_init(void);
 extern void sysctl_init(void);
 extern void filescache_init(void);
 extern void signals_init(void);

@@ -22,6 +22,7 @@
  */
 
 #include <linux/config.h>
+#include <linux/init.h>
 #include <linux/errno.h>
 #include <linux/sched.h>
 #include <linux/kernel.h>
@@ -134,8 +135,7 @@ int boot_target;
 int boot_part;
 kdev_t boot_dev;
 
-unsigned long
-powermac_init(unsigned long mem_start, unsigned long mem_end)
+__initfunc(void powermac_init(void))
 {
 #ifdef CONFIG_KGDB
 	extern void zs_kgdb_hook(int tty_num);
@@ -150,8 +150,6 @@ powermac_init(unsigned long mem_start, unsigned long mem_end)
 #ifdef CONFIG_PMAC_CONSOLE
 	pmac_find_display();
 #endif
-
-	return mem_start;
 }
 
 void
