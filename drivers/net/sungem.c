@@ -1,4 +1,4 @@
-/* $Id: sungem.c,v 1.5 2001-03-15 04:31:51 davem Exp $
+/* $Id: sungem.c,v 1.6 2001-03-21 00:31:36 davem Exp $
  * sungem.c: Sun GEM ethernet driver.
  *
  * Copyright (C) 2000 David S. Miller (davem@redhat.com)
@@ -73,6 +73,54 @@ static struct pci_device_id gem_pci_tbl[] __devinitdata = {
 };
 
 MODULE_DEVICE_TABLE(pci, gem_pci_tbl);
+
+static u16 phy_read(struct gem *gp, int reg)
+{
+	u32 cmd;
+	int limit = 10000;
+
+	cmd  = (1 << 30);
+	cmd |= (2 << 28);
+	cmd |= (gp->mii_phy_addr << 23) & MIF_FRAME_PHYAD;
+	cmd |= (reg << 18) & MIF_FRAME_REGAD;
+	cmd |= (MIF_FRAME_TAMSB);
+	writel(cmd, gp->regs + MIF_FRAME);
+
+	while (limit--) {
+		cmd = readl(gp->regs + MIF_FRAME);
+		if (cmd & MIF_FRAME_TALSB)
+			break;
+
+		udelay(10);
+	}
+
+	if (!limit)
+		cmd = 0xffff;
+
+	return cmd & MIF_FRAME_DATA;
+}
+
+static void phy_write(struct gem *gp, int reg, u16 val)
+{
+	u32 cmd;
+	int limit = 10000;
+
+	cmd  = (1 << 30);
+	cmd |= (1 << 28);
+	cmd |= (gp->mii_phy_addr << 23) & MIF_FRAME_PHYAD;
+	cmd |= (reg << 18) & MIF_FRAME_REGAD;
+	cmd |= (MIF_FRAME_TAMSB);
+	cmd |= (val & MIF_FRAME_DATA);
+	writel(cmd, gp->regs + MIF_FRAME);
+
+	while (limit--) {
+		cmd = readl(gp->regs + MIF_FRAME);
+		if (cmd & MIF_FRAME_TALSB)
+			break;
+
+		udelay(10);
+	}
+}
 
 static void gem_handle_mif_event(struct gem *gp, u32 reg_val, u32 changed_bits)
 {
@@ -224,16 +272,21 @@ static int gem_pci_interrupt(struct net_device *dev, struct gem *gp, u32 gem_sta
 {
 	u32 pci_estat = readl(gp->regs + GREG_PCIESTAT);
 
-	printk(KERN_ERR "%s: PCI error [%04x] ",
-	       dev->name, pci_estat);
+	if (gp->pdev->device == PCI_DEVICE_ID_SUN_GEM) {
+		printk(KERN_ERR "%s: PCI error [%04x] ",
+		       dev->name, pci_estat);
 
-	if (pci_estat & GREG_PCIESTAT_BADACK)
-		printk("<No ACK64# during ABS64 cycle> ");
-	if (pci_estat & GREG_PCIESTAT_DTRTO)
-		printk("<Delayed transaction timeout> ");
-	if (pci_estat & GREG_PCIESTAT_OTHER)
-		printk("<other>");
-	printk("\n");
+		if (pci_estat & GREG_PCIESTAT_BADACK)
+			printk("<No ACK64# during ABS64 cycle> ");
+		if (pci_estat & GREG_PCIESTAT_DTRTO)
+			printk("<Delayed transaction timeout> ");
+		if (pci_estat & GREG_PCIESTAT_OTHER)
+			printk("<other>");
+		printk("\n");
+	} else {
+		pci_estat |= GREG_PCIESTAT_OTHER;
+		printk(KERN_ERR "%s: PCI error\n", dev->name);
+	}
 
 	if (pci_estat & GREG_PCIESTAT_OTHER) {
 		u16 pci_cfg_stat;
@@ -371,10 +424,11 @@ static __inline__ void gem_tx(struct net_device *dev, struct gem *gp, u32 gem_st
 
 static __inline__ void gem_post_rxds(struct gem *gp, int limit)
 {
-	int cluster_start, curr, count;
+	int cluster_start, curr, count, kick;
 
 	cluster_start = curr = (gp->rx_new & ~(4 - 1));
 	count = 0;
+	kick = -1;
 	while (curr != limit) {
 		curr = NEXT_RX(curr);
 		if (++count == 4) {
@@ -387,9 +441,12 @@ static __inline__ void gem_post_rxds(struct gem *gp, int limit)
 				if (cluster_start == curr)
 					break;
 			}
+			kick = curr;
 			count = 0;
 		}
 	}
+	if (kick >= 0)
+		writel(kick, gp->regs + RXDMA_KICK);
 }
 
 static void gem_rx(struct gem *gp)
@@ -561,6 +618,158 @@ static void gem_stop(struct gem *gp, unsigned long regs)
 		printk(KERN_ERR "gem: SW reset is ghetto.\n");
 }
 
+/* A link-up condition has occurred, initialize and enable the
+ * rest of the chip.
+ */
+static void gem_set_link_modes(struct gem *gp)
+{
+	u32 val;
+	int full_duplex, speed;
+
+	full_duplex = 0;
+	speed = 10;
+	if (gp->phy_type == phy_mii_mdio0 ||
+	    gp->phy_type == phy_mii_mdio1) {
+		if (gp->lstate == aneg_wait) {
+			val = phy_read(gp, PHY_LPA);
+			if (val & (PHY_LPA_10FULL | PHY_LPA_100FULL))
+				full_duplex = 1;
+			if (val & (PHY_LPA_100FULL | PHY_LPA_100HALF))
+				speed = 100;
+		} else {
+			val = phy_read(gp, PHY_CTRL);
+			if (val & PHY_CTRL_FDPLX)
+				full_duplex = 1;
+			if (val & PHY_CTRL_SPD100)
+				speed = 100;
+		}
+	} else {
+		u32 pcs_lpa = readl(gp->regs + PCS_MIILP);
+
+		if (pcs_lpa & PCS_MIIADV_FD)
+			full_duplex = 1;
+		speed = 1000;
+	}
+
+	printk(KERN_INFO "%s: Link is up at %d Mbps, %s-duplex.\n",
+	       gp->dev->name, speed, (full_duplex ? "full" : "half"));
+
+	val = (MAC_TXCFG_EIPG0 | MAC_TXCFG_NGU);
+	if (full_duplex) {
+		val |= (MAC_TXCFG_ICS | MAC_TXCFG_ICOLL);
+	} else {
+		/* MAC_TXCFG_NBO must be zero. */
+	}	
+	writel(val, gp->regs + MAC_TXCFG);
+
+	val = (MAC_XIFCFG_OE | MAC_XIFCFG_LLED);
+	if (!full_duplex &&
+	    (gp->phy_type == phy_mii_mdio0 ||
+	     gp->phy_type == phy_mii_mdio1)) {
+		val |= MAC_XIFCFG_DISE;
+	} else if (full_duplex) {
+		val |= MAC_XIFCFG_FLED;
+	}
+	writel(val, gp->regs + MAC_XIFCFG);
+
+	if (gp->phy_type == phy_serialink ||
+	    gp->phy_type == phy_serdes) {
+		u32 pcs_lpa = readl(gp->regs + PCS_MIILP);
+
+		val = readl(gp->regs + MAC_MCCFG);
+		if (pcs_lpa & (PCS_MIIADV_SP | PCS_MIIADV_AP))
+			val |= (MAC_MCCFG_SPE | MAC_MCCFG_RPE);
+		else
+			val &= ~(MAC_MCCFG_SPE | MAC_MCCFG_RPE);
+		writel(val, gp->regs + MAC_MCCFG);
+
+		/* XXX Set up PCS MII Control and Serialink Control
+		 * XXX registers.
+		 */
+
+		if (!full_duplex)
+			writel(512, gp->regs + MAC_STIME);
+		else
+			writel(64, gp->regs + MAC_STIME);
+	} else {
+		/* Set slot-time of 64. */
+		writel(64, gp->regs + MAC_STIME);
+	}
+
+	/* We are ready to rock, turn everything on. */
+	val = readl(gp->regs + TXDMA_CFG);
+	writel(val | TXDMA_CFG_ENABLE, gp->regs + TXDMA_CFG);
+	val = readl(gp->regs + RXDMA_CFG);
+	writel(val | RXDMA_CFG_ENABLE, gp->regs + RXDMA_CFG);
+	val = readl(gp->regs + MAC_TXCFG);
+	writel(val | MAC_TXCFG_ENAB, gp->regs + MAC_TXCFG);
+	val = readl(gp->regs + MAC_RXCFG);
+	writel(val | MAC_RXCFG_ENAB, gp->regs + MAC_RXCFG);
+}
+
+static int gem_mdio_link_not_up(struct gem *gp)
+{
+	if (gp->lstate == aneg_wait) {
+		u16 val = phy_read(gp, PHY_CTRL);
+
+		/* Try forced modes. */
+		val &= ~(PHY_CTRL_ANRES | PHY_CTRL_ANENAB);
+		val &= ~(PHY_CTRL_FDPLX);
+		val |= PHY_CTRL_SPD100;
+		phy_write(gp, PHY_CTRL, val);
+		gp->timer_ticks = 0;
+		gp->lstate = force_wait;
+		return 1;
+	} else {
+		/* Downgrade from 100 to 10 Mbps if necessary.
+		 * If already at 10Mbps, warn user about the
+		 * situation every 10 ticks.
+		 */
+		u16 val = phy_read(gp, PHY_CTRL);
+		if (val & PHY_CTRL_SPD100) {
+			val &= ~PHY_CTRL_SPD100;
+			phy_write(gp, PHY_CTRL, val);
+			gp->timer_ticks = 0;
+			return 1;
+		} else {
+			printk(KERN_ERR "%s: Link down, cable problem?\n",
+			       gp->dev->name);
+			val |= (PHY_CTRL_ANRES | PHY_CTRL_ANENAB);
+			phy_write(gp, PHY_CTRL, val);
+			gp->timer_ticks = 1;
+			gp->lstate = aneg_wait;
+			return 1;
+		}
+	}
+}
+
+static void gem_link_timer(unsigned long data)
+{
+	struct gem *gp = (struct gem *) data;
+	int restart_timer = 0;
+
+	gp->timer_ticks++;
+	if (gp->phy_type == phy_mii_mdio0 ||
+	    gp->phy_type == phy_mii_mdio1) {
+		u16 val = phy_read(gp, PHY_STAT);
+
+		if (val & PHY_STAT_LSTAT) {
+			gem_set_link_modes(gp);
+		} else if (gp->timer_ticks < 10) {
+			restart_timer = 1;
+		} else {
+			restart_timer = gem_mdio_link_not_up(gp);
+		}
+	} else {
+		/* XXX Code PCS support... XXX */
+	}
+
+	if (restart_timer) {
+		gp->link_timer.expires = jiffies + ((12 * HZ) / 10);
+		add_timer(&gp->link_timer);
+	}
+}
+
 static void gem_clean_rings(struct gem *gp)
 {
 	struct gem_init_block *gb = gp->init_block;
@@ -615,7 +824,7 @@ static void gem_init_rings(struct gem *gp, int from_irq)
 
 	gem_clean_rings(gp);
 
-	for (i = 0; i < (RX_RING_SIZE - 4); i++) {
+	for (i = 0; i < RX_RING_SIZE; i++) {
 		struct sk_buff *skb;
 		struct gem_rxd *rxd = &gb->rxd[i];
 
@@ -645,13 +854,241 @@ static void gem_init_rings(struct gem *gp, int from_irq)
 	}
 }
 
+static void gem_init_phy(struct gem *gp)
+{
+	if (gp->pdev->device == PCI_DEVICE_ID_SUN_GEM) {
+		/* Init datapath mode register. */
+		if (gp->phy_type == phy_mii_mdio0 ||
+		    gp->phy_type == phy_mii_mdio1) {
+			writel(PCS_DMODE_MGM, gp->regs + PCS_DMODE);
+		} else if (gp->phy_type == phy_serialink) {
+			writel(PCS_DMODE_SM, gp->regs + PCS_DMODE);
+		} else {
+			writel(PCS_DMODE_ESM, gp->regs + PCS_DMODE);
+		}
+	}
+
+	if (gp->phy_type == phy_mii_mdio0 ||
+	    gp->phy_type == phy_mii_mdio1) {
+		u16 val = phy_read(gp, PHY_CTRL);
+		int limit = 10000;
+
+		/* Take PHY out of isloate mode and reset it. */
+		val &= ~PHY_CTRL_ISO;
+		val |= PHY_CTRL_RST;
+		phy_write(gp, PHY_CTRL, val);
+
+		while (limit--) {
+			val = phy_read(gp, PHY_CTRL);
+			if ((val & PHY_CTRL_RST) == 0)
+				break;
+			udelay(10);
+		}
+
+		/* Init advertisement and enable autonegotiation. */
+		phy_write(gp, PHY_ADV,
+			  (PHY_ADV_10HALF | PHY_ADV_10FULL |
+			   PHY_ADV_100HALF | PHY_ADV_100FULL));
+
+		val |= (PHY_CTRL_ANRES | PHY_CTRL_ANENAB);
+		phy_write(gp, PHY_CTRL, val);
+	} else {
+		/* XXX Implement me XXX */
+	}
+}
+
+static void gem_init_dma(struct gem *gp)
+{
+	u32 val;
+
+	val = (TXDMA_CFG_RINGSZ_128 | (0x4ff << 10) | TXDMA_CFG_PMODE);
+	writel(val, gp->regs + TXDMA_CFG);
+
+	writel(0, gp->regs + TXDMA_DBHI);
+	writel(gp->gblock_dvma, gp->regs + TXDMA_DBLOW);
+
+	writel(0, gp->regs + TXDMA_KICK);
+
+	val = (RXDMA_CFG_RINGSZ_128 | (2 << 10) |
+	       ((14 / 2) << 13) | RXDMA_CFG_FTHRESH_128);
+	writel(val, gp->regs + RXDMA_CFG);
+
+	writel(0, gp->regs + RXDMA_DBHI);
+	writel((gp->gblock_dvma +
+		(TX_RING_SIZE * sizeof(struct gem_txd))),
+	       gp->regs + RXDMA_DBLOW);
+
+	writel(RX_RING_SIZE - 4, gp->regs + RXDMA_KICK);
+
+	val  = (((gp->rx_pause_off / 64) << 0) & RXDMA_PTHRESH_OFF);
+	val |= (((gp->rx_pause_on / 64) << 12) & RXDMA_PTHRESH_ON);
+	writel(val, gp->regs + RXDMA_PTHRESH);
+
+	/* XXX For now disable RX blanking, do something more intelligent
+	 * XXX later...
+	 */
+	writel(0, gp->regs + RXDMA_BLANK);
+}
+
+#define CRC_POLYNOMIAL_LE 0xedb88320UL  /* Ethernet CRC, little endian */
+
+static void gem_init_mac(struct gem *gp)
+{
+	unsigned char *e = &gp->dev->dev_addr[0];
+	u32 rxcfg;
+
+	if (gp->pdev->device == PCI_DEVICE_ID_SUN_GEM)
+		writel(0x1bf0, gp->regs + MAC_SNDPAUSE);
+
+	writel(0x00, gp->regs + MAC_IPG0);
+	writel(0x08, gp->regs + MAC_IPG1);
+	writel(0x04, gp->regs + MAC_IPG2);
+	writel(0x40, gp->regs + MAC_STIME);
+	writel(0x40, gp->regs + MAC_MINFSZ);
+	writel(0x5ee, gp->regs + MAC_MAXFSZ);
+	writel(0x07, gp->regs + MAC_PASIZE);
+	writel(0x04, gp->regs + MAC_JAMSIZE);
+	writel(0x10, gp->regs + MAC_ATTLIM);
+	writel(0x8808, gp->regs + MAC_MCTYPE);
+
+	writel((e[5] | (e[4] << 8)) & 0x3ff, gp->regs + MAC_RANDSEED);
+
+	writel((e[4] << 8) | e[5], gp->regs + MAC_ADDR0);
+	writel((e[2] << 8) | e[3], gp->regs + MAC_ADDR1);
+	writel((e[0] << 8) | e[1], gp->regs + MAC_ADDR2);
+
+	writel(0, gp->regs + MAC_ADDR3);
+	writel(0, gp->regs + MAC_ADDR4);
+	writel(0, gp->regs + MAC_ADDR5);
+
+	writel(0x0001, gp->regs + MAC_ADDR6);
+	writel(0xc200, gp->regs + MAC_ADDR7);
+	writel(0x0180, gp->regs + MAC_ADDR8);
+
+	writel(0, gp->regs + MAC_AFILT0);
+	writel(0, gp->regs + MAC_AFILT1);
+	writel(0, gp->regs + MAC_AFILT2);
+	writel(0, gp->regs + MAC_AF21MSK);
+	writel(0, gp->regs + MAC_AF0MSK);
+
+	rxcfg = 0;
+	if ((gp->dev->flags & IFF_ALLMULTI) ||
+	    (gp->dev->mc_count > 256)) {
+		writel(0xffff, gp->regs + MAC_HASH0);
+		writel(0xffff, gp->regs + MAC_HASH1);
+		writel(0xffff, gp->regs + MAC_HASH2);
+		writel(0xffff, gp->regs + MAC_HASH3);
+		writel(0xffff, gp->regs + MAC_HASH4);
+		writel(0xffff, gp->regs + MAC_HASH5);
+		writel(0xffff, gp->regs + MAC_HASH6);
+		writel(0xffff, gp->regs + MAC_HASH7);
+		writel(0xffff, gp->regs + MAC_HASH8);
+		writel(0xffff, gp->regs + MAC_HASH9);
+		writel(0xffff, gp->regs + MAC_HASH10);
+		writel(0xffff, gp->regs + MAC_HASH11);
+		writel(0xffff, gp->regs + MAC_HASH12);
+		writel(0xffff, gp->regs + MAC_HASH13);
+		writel(0xffff, gp->regs + MAC_HASH14);
+		writel(0xffff, gp->regs + MAC_HASH15);
+	} else if (gp->dev->flags & IFF_PROMISC) {
+		rxcfg |= MAC_RXCFG_PROM;
+	} else {
+		u16 hash_table[16];
+		u32 crc, poly = CRC_POLYNOMIAL_LE;
+		struct dev_mc_list *dmi = gp->dev->mc_list;
+		int i, j, bit, byte;
+
+		for (i = 0; i < 16; i++)
+			hash_table[i] = 0;
+
+		for (i = 0; i < gp->dev->mc_count; i++) {
+			char *addrs = dmi->dmi_addr;
+
+			dmi = dmi->next;
+
+			if (!(*addrs & 1))
+				continue;
+
+			crc = 0xffffffffU;
+			for (byte = 0; byte < 6; byte++) {
+				for (bit = *addrs++, j = 0; j < 8; j++, bit >>= 1) {
+					int test;
+
+					test = ((bit ^ crc) & 0x01);
+					crc >>= 1;
+					if (test)
+						crc = crc ^ poly;
+				}
+			}
+			crc >>= 24;
+			hash_table[crc >> 4] |= 1 << (crc & 0xf);
+		}
+		writel(hash_table[0], gp->regs + MAC_HASH0);
+		writel(hash_table[1], gp->regs + MAC_HASH1);
+		writel(hash_table[2], gp->regs + MAC_HASH2);
+		writel(hash_table[3], gp->regs + MAC_HASH3);
+		writel(hash_table[4], gp->regs + MAC_HASH4);
+		writel(hash_table[5], gp->regs + MAC_HASH5);
+		writel(hash_table[6], gp->regs + MAC_HASH6);
+		writel(hash_table[7], gp->regs + MAC_HASH7);
+		writel(hash_table[8], gp->regs + MAC_HASH8);
+		writel(hash_table[9], gp->regs + MAC_HASH9);
+		writel(hash_table[10], gp->regs + MAC_HASH10);
+		writel(hash_table[11], gp->regs + MAC_HASH11);
+		writel(hash_table[12], gp->regs + MAC_HASH12);
+		writel(hash_table[13], gp->regs + MAC_HASH13);
+		writel(hash_table[14], gp->regs + MAC_HASH14);
+		writel(hash_table[15], gp->regs + MAC_HASH15);
+	}
+
+	writel(0, gp->regs + MAC_NCOLL);
+	writel(0, gp->regs + MAC_FASUCC);
+	writel(0, gp->regs + MAC_ECOLL);
+	writel(0, gp->regs + MAC_LCOLL);
+	writel(0, gp->regs + MAC_DTIMER);
+	writel(0, gp->regs + MAC_PATMPS);
+	writel(0, gp->regs + MAC_RFCTR);
+	writel(0, gp->regs + MAC_LERR);
+	writel(0, gp->regs + MAC_AERR);
+	writel(0, gp->regs + MAC_FCSERR);
+	writel(0, gp->regs + MAC_RXCVERR);
+
+	/* Clear RX/TX/MAC/XIF config, we will set these up and enable
+	 * them once a link is established.
+	 */
+	writel(0, gp->regs + MAC_TXCFG);
+	writel(rxcfg, gp->regs + MAC_RXCFG);
+	writel(0, gp->regs + MAC_MCCFG);
+	writel(0, gp->regs + MAC_XIFCFG);
+
+	writel((MAC_TXSTAT_URUN | MAC_TXSTAT_MPE |
+		MAC_TXSTAT_NCE | MAC_TXSTAT_ECE |
+		MAC_TXSTAT_LCE | MAC_TXSTAT_FCE |
+		MAC_TXSTAT_DTE | MAC_TXSTAT_PCE), gp->regs + MAC_TXMASK);
+	writel((MAC_RXSTAT_OFLW | MAC_RXSTAT_FCE |
+		MAC_RXSTAT_ACE | MAC_RXSTAT_CCE |
+		MAC_RXSTAT_LCE | MAC_RXSTAT_VCE), gp->regs + MAC_RXMASK);
+	writel(0, gp->regs + MAC_MCMASK);
+}
+
+static void gem_init_hw(struct gem *gp)
+{
+	gem_init_phy(gp);
+	gem_init_dma(gp);
+	gem_init_mac(gp);
+
+	writel(GREG_STAT_TXDONE, gp->regs + GREG_IMASK);
+
+	gp->timer_ticks = 0;
+	gp->lstate = aneg_wait;
+	gp->link_timer.expires = jiffies + ((12 * HZ) / 10);
+	add_timer(&gp->link_timer);
+}
+
 static int gem_open(struct net_device *dev)
 {
 	struct gem *gp = (struct gem *) dev->priv;
 	unsigned long regs = gp->regs;
-#if 0
-	unsigned char *e = &dev->dev_addr[0];
-#endif
 
 	del_timer(&gp->link_timer);
 
@@ -661,6 +1098,7 @@ static int gem_open(struct net_device *dev)
 
 	gem_stop(gp, regs);
 	gem_init_rings(gp, 0);
+	gem_init_hw(gp);
 
 	return 0;
 }
@@ -699,11 +1137,189 @@ static struct net_device_stats *gem_get_stats(struct net_device *dev)
 
 static void gem_set_multicast(struct net_device *dev)
 {
+	struct gem *gp = dev->priv;
+
+	netif_stop_queue(dev);
+
+	if ((gp->dev->flags & IFF_ALLMULTI) ||
+	    (gp->dev->mc_count > 256)) {
+		writel(0xffff, gp->regs + MAC_HASH0);
+		writel(0xffff, gp->regs + MAC_HASH1);
+		writel(0xffff, gp->regs + MAC_HASH2);
+		writel(0xffff, gp->regs + MAC_HASH3);
+		writel(0xffff, gp->regs + MAC_HASH4);
+		writel(0xffff, gp->regs + MAC_HASH5);
+		writel(0xffff, gp->regs + MAC_HASH6);
+		writel(0xffff, gp->regs + MAC_HASH7);
+		writel(0xffff, gp->regs + MAC_HASH8);
+		writel(0xffff, gp->regs + MAC_HASH9);
+		writel(0xffff, gp->regs + MAC_HASH10);
+		writel(0xffff, gp->regs + MAC_HASH11);
+		writel(0xffff, gp->regs + MAC_HASH12);
+		writel(0xffff, gp->regs + MAC_HASH13);
+		writel(0xffff, gp->regs + MAC_HASH14);
+		writel(0xffff, gp->regs + MAC_HASH15);
+	} else if (gp->dev->flags & IFF_PROMISC) {
+		u32 rxcfg = readl(gp->regs + MAC_RXCFG);
+		int limit = 10000;
+
+		writel(rxcfg & ~MAC_RXCFG_ENAB, gp->regs + MAC_RXCFG);
+		while (readl(gp->regs + MAC_RXCFG) & MAC_RXCFG_ENAB) {
+			if (!limit--)
+				break;
+			udelay(10);
+		}
+
+		rxcfg |= MAC_RXCFG_PROM;
+		writel(rxcfg, gp->regs + MAC_RXCFG);
+	} else {
+		u16 hash_table[16];
+		u32 crc, poly = CRC_POLYNOMIAL_LE;
+		struct dev_mc_list *dmi = gp->dev->mc_list;
+		int i, j, bit, byte;
+
+		for (i = 0; i < 16; i++)
+			hash_table[i] = 0;
+
+		for (i = 0; i < dev->mc_count; i++) {
+			char *addrs = dmi->dmi_addr;
+
+			dmi = dmi->next;
+
+			if (!(*addrs & 1))
+				continue;
+
+			crc = 0xffffffffU;
+			for (byte = 0; byte < 6; byte++) {
+				for (bit = *addrs++, j = 0; j < 8; j++, bit >>= 1) {
+					int test;
+
+					test = ((bit ^ crc) & 0x01);
+					crc >>= 1;
+					if (test)
+						crc = crc ^ poly;
+				}
+			}
+			crc >>= 24;
+			hash_table[crc >> 4] |= 1 << (crc & 0xf);
+		}
+		writel(hash_table[0], gp->regs + MAC_HASH0);
+		writel(hash_table[1], gp->regs + MAC_HASH1);
+		writel(hash_table[2], gp->regs + MAC_HASH2);
+		writel(hash_table[3], gp->regs + MAC_HASH3);
+		writel(hash_table[4], gp->regs + MAC_HASH4);
+		writel(hash_table[5], gp->regs + MAC_HASH5);
+		writel(hash_table[6], gp->regs + MAC_HASH6);
+		writel(hash_table[7], gp->regs + MAC_HASH7);
+		writel(hash_table[8], gp->regs + MAC_HASH8);
+		writel(hash_table[9], gp->regs + MAC_HASH9);
+		writel(hash_table[10], gp->regs + MAC_HASH10);
+		writel(hash_table[11], gp->regs + MAC_HASH11);
+		writel(hash_table[12], gp->regs + MAC_HASH12);
+		writel(hash_table[13], gp->regs + MAC_HASH13);
+		writel(hash_table[14], gp->regs + MAC_HASH14);
+		writel(hash_table[15], gp->regs + MAC_HASH15);
+	}
+
+	netif_wake_queue(dev);
 }
 
 static int gem_ioctl(struct net_device *dev, struct ifreq *ifr, int cmd)
 {
 	return -EINVAL;
+}
+
+static int __devinit gem_check_invariants(struct gem *gp)
+{
+	struct pci_dev *pdev = gp->pdev;
+	u32 mif_cfg = readl(gp->regs + MIF_CFG);
+
+	if (pdev->device == PCI_DEVICE_ID_SUN_RIO_GEM
+#if 0
+	    || pdev->device == PCI_DEVICE_ID_SUN_PPC_GEM
+#endif
+		) {
+		/* One of the MII PHYs _must_ be present
+		 * as these chip versions have no gigabit
+		 * PHY.
+		 */
+		if ((mif_cfg & (MIF_CFG_MDI0 | MIF_CFG_MDI1)) == 0) {
+			printk(KERN_ERR PFX "RIO GEM lacks MII phy, mif_cfg[%08x]\n",
+			       mif_cfg);
+			return -1;
+		}
+	}
+
+	/* Determine initial PHY interface type guess.  MDIO1 is the
+	 * external PHY and thus takes precedence over MDIO0.
+	 */
+	if (mif_cfg & MIF_CFG_MDI1)
+		gp->phy_type = phy_mii_mdio1;
+	else if (mif_cfg & MIF_CFG_MDI0)
+		gp->phy_type = phy_mii_mdio0;
+	else
+		gp->phy_type = phy_serialink;
+
+	if (gp->phy_type == phy_mii_mdio1 ||
+	    gp->phy_type == phy_mii_mdio0) {
+		int i;
+
+		for (i = 0; i < 32; i++) {
+			gp->mii_phy_addr = i;
+			if (phy_read(gp, PHY_CTRL) != 0xffff)
+				break;
+		}
+	}
+
+	/* Fetch the FIFO configurations now too. */
+	gp->tx_fifo_sz = readl(gp->regs + TXDMA_FSZ) * 64;
+	gp->rx_fifo_sz = readl(gp->regs + RXDMA_FSZ) * 64;
+
+	if (pdev->device == PCI_DEVICE_ID_SUN_GEM) {
+		if (gp->tx_fifo_sz != (9 * 1024) ||
+		    gp->rx_fifo_sz != (20 * 1024)) {
+			printk(KERN_ERR PFX "GEM has bogus fifo sizes tx(%d) rx(%d)\n",
+			       gp->tx_fifo_sz, gp->rx_fifo_sz);
+			return -1;
+		}
+	} else {
+		if (gp->tx_fifo_sz != (2 * 1024) ||
+		    gp->rx_fifo_sz != (2 * 1024)) {
+			printk(KERN_ERR PFX "RIO GEM has bogus fifo sizes tx(%d) rx(%d)\n",
+			       gp->tx_fifo_sz, gp->rx_fifo_sz);
+			return -1;
+		}
+	}
+
+	/* Calculate pause thresholds.  Setting the OFF threshold to the
+	 * full RX fifo size effectively disables PAUSE generation which
+	 * is what we do for 10/100 only GEMs which have FIFOs too small
+	 * to make real gains from PAUSE.
+	 */
+	if (gp->rx_fifo_sz <= (2 * 1024)) {
+		gp->rx_pause_off = gp->rx_pause_on = gp->rx_fifo_sz;
+	} else {
+		int off = ((gp->rx_fifo_sz * 3) / 4);
+		int on = off - (1 * 1024);
+
+		gp->rx_pause_off = off;
+		gp->rx_pause_on = on;
+	}
+
+	{
+		u32 bifcfg = readl(gp->regs + GREG_BIFCFG);
+
+		/* XXX Might want to print out diagnostic message
+		 * XXX indicating if GREG_BIFCFG_M66EN is set or not.
+		 */
+
+		bifcfg |= GREG_BIFCFG_B64DIS;
+		writel(bifcfg, gp->regs + GREG_BIFCFG);
+	}
+
+	/* XXX Maybe do something interesting with GREG_CFG settings XXX */
+
+	return 0;
 }
 
 static int __devinit gem_init_one(struct pci_dev *pdev,
@@ -762,6 +1378,9 @@ static int __devinit gem_init_one(struct pci_dev *pdev,
 		goto err_out_free_mmio_res;
 	}
 
+	if (gem_check_invariants(gp))
+		goto err_out_iounmap;
+
 	/* It is guarenteed that the returned buffer will be at least
 	 * PAGE_SIZE aligned.
 	 */
@@ -789,10 +1408,8 @@ static int __devinit gem_init_one(struct pci_dev *pdev,
 	printk("\n");
 
 	init_timer(&gp->link_timer);
-#if 0
 	gp->link_timer.function = gem_link_timer;
 	gp->link_timer.data = (unsigned long) gp;
-#endif
 
 	gp->dev = dev;
 	dev->open = gem_open;

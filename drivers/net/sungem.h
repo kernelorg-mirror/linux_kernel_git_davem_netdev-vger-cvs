@@ -1,4 +1,4 @@
-/* $Id: sungem.h,v 1.3 2000-11-02 07:03:41 davem Exp $
+/* $Id: sungem.h,v 1.4 2001-03-21 00:31:36 davem Exp $
  * sungem.h: Definitions for Sun GEM ethernet driver.
  *
  * Copyright (C) 2000 David S. Miller (davem@redhat.com)
@@ -750,6 +750,33 @@
 #define PROM_SIZE	0x0fffffUL	/* Size of ROM			*/
 #define PROM_END	0x200000UL	/* End of ROM			*/
 
+/* MII phy registers */
+#define PHY_CTRL	0x00
+#define PHY_STAT	0x01
+#define PHY_ADV		0x04
+#define PHY_LPA		0x05
+
+#define PHY_CTRL_FDPLX	0x0100		/* Full duplex			*/
+#define PHY_CTRL_ISO	0x0400		/* Isloate MII from PHY		*/
+#define PHY_CTRL_ANRES	0x0200		/* Auto-negotiation restart	*/
+#define PHY_CTRL_ANENAB	0x1000		/* Auto-negotiation enable	*/
+#define PHY_CTRL_SPD100	0x2000		/* Select 100Mbps		*/
+#define PHY_CTRL_RST	0x8000		/* Reset PHY			*/
+
+#define PHY_STAT_LSTAT	0x0004		/* Link status			*/
+#define PHY_STAT_ANEGC	0x0020		/* Auto-negotiation complete	*/
+
+#define PHY_ADV_10HALF	0x0020
+#define PHY_ADV_10FULL	0x0040
+#define PHY_ADV_100HALF	0x0080
+#define PHY_ADV_100FULL	0x0100
+
+#define PHY_LPA_10HALF	0x0020
+#define PHY_LPA_10FULL	0x0040
+#define PHY_LPA_100HALF	0x0080
+#define PHY_LPA_100FULL	0x0100
+#define PHY_LPA_FAULT	0x2000
+
 /* When it can, GEM internally caches 4 aligned TX descriptors
  * at a time, so that it can use full cacheline DMA reads.
  *
@@ -840,6 +867,18 @@ struct gem_init_block {
 	struct gem_rxd	rxd[RX_RING_SIZE];
 };
 
+enum gem_phy_type {
+	phy_mii_mdio0,
+	phy_mii_mdio1,
+	phy_serialink,
+	phy_serdes,
+};
+
+enum link_state {
+	aneg_wait,
+	force_wait,
+};
+
 struct gem {
 	spinlock_t lock;
 	unsigned long regs;
@@ -853,20 +892,39 @@ struct gem {
 
 	struct net_device_stats net_stats;
 
+	enum gem_phy_type	phy_type;
+	int			tx_fifo_sz;
+	int			rx_fifo_sz;
+	int			rx_pause_off;
+	int			rx_pause_on;
+	int			mii_phy_addr;
+
 	/* Diagnostic counters and state. */
 	u64 pause_entered;
 	u16 pause_last_time_recvd;
 
 	struct timer_list link_timer;
+	int timer_ticks;
+	enum link_state lstate;
 
 	dma_addr_t gblock_dvma;
 	struct pci_dev *pdev;
 	struct net_device *dev;
 };
 
+#define ALIGNED_RX_SKB_ADDR(addr) \
+        ((((unsigned long)(addr) + (64UL - 1UL)) & ~(64UL - 1UL)) - (unsigned long)(addr))
 static __inline__ struct sk_buff *gem_alloc_skb(int size, int gfp_flags)
 {
-	return NULL;
+	struct sk_buff *skb = alloc_skb(size + 64, gfp_flags);
+
+	if (skb) {
+		int offset = (int) ALIGNED_RX_SKB_ADDR(skb->data);
+		if (offset)
+			skb_reserve(skb, offset);
+	}
+
+	return skb;
 }
 
 #endif /* _SUNGEM_H */
