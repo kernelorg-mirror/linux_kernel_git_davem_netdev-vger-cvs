@@ -119,7 +119,7 @@ struct s_rxd_os {	// os-specific part of receive descriptor
 
 
 /*
- * So we do not need to make any modifications to the generic driver
+ * So we do not need to make too many modifications to the generic driver
  * parts, we take advantage of the AIX byte swapping macro interface.
  */
 
