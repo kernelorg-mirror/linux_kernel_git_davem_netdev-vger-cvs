@@ -1,4 +1,4 @@
-/* $Id: winfixup.S,v 1.1 1997-05-18 08:42:11 davem Exp $
+/* $Id: winfixup.S,v 1.2 1997-05-18 20:44:08 davem Exp $
  *
  * winfixup.S: Handle cases where user stack pointer is found to be bogus.
  *
@@ -46,7 +46,6 @@ winfix_trampoline:
 	add		%g5, 0x7c, %g5
 	wrpr		%g5, %tnpc
 	done
-	nop
 spill_fixup:
 	sethi	%uhi(KERNBASE), %g2
 	or	%g2, %ulo(KERNBASE), %g2
@@ -55,7 +54,7 @@ spill_fixup:
 	sllx	%g2, 32, %g2
 	ldx	[%g1 + %g2], %g1
 	ldx	[%g1 + AOFF_task_tss + AOFF_thread_w_saved], %g2
-	sll	%g2, 4, %g5
+	sll	%g2, 3, %g5
 
 	ldx	[%g1 + AOFF_task_tss + AOFF_thread_flags], %g7
 	add	%g1, %g5, %g5
