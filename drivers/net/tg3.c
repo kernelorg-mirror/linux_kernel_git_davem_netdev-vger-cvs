@@ -1,4 +1,4 @@
-/* $Id: tg3.c,v 1.24 2001-07-12 01:25:10 davem Exp $
+/* $Id: tg3.c,v 1.25 2001-07-12 09:15:09 davem Exp $
  * tg3.c: Broadcom Tigon3 ethernet driver.
  *
  * Copyright (C) 2001 David S. Miller (davem@redhat.com)
@@ -1010,6 +1010,9 @@ static int __devinit tg3_init_one(struct pci_dev *pdev,
 		MISC_HOST_CTRL_WORD_SWAP |
 		MISC_HOST_CTRL_INDIR_ACCESS |
 		MISC_HOST_CTRL_PCISTATE_RW;
+#ifdef __BIG_ENDIAN
+	tp->misc_host_ctrl |= MISC_HOST_CTRL_BYTE_SWAP;
+#endif
 
 	spin_lock_init(&tp->lock);
 
