@@ -20,8 +20,7 @@
 #include "../../char/console_struct.h"
 #include "fb.h"
 
-__initfunc(void creator_setup (fbinfo_t *fb, int slot, int con_node, unsigned long creator, int cre
-ator_io))
+__initfunc(void creator_setup (fbinfo_t *fb, int slot, int con_node, unsigned long creator, int creator_io))
 {
         uint bases [2];
         unsigned long *p;
