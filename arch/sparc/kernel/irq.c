@@ -248,12 +248,16 @@ asmlinkage void do_IRQ(int irq, struct pt_regs * regs)
 /*
  * Since we need to special things to clear up the clock chip around
  * the do_timer() call we have a special version of do_IRQ for the
- * level 14 interrupt which does these things.
+ * level 10 interrupt which does these things.
  */
 
 asmlinkage void do_sparc_timer(int irq, struct pt_regs * regs)
 {
 	struct irqaction *action = irq + irq_action;
+	register volatile unsigned int clear;
+
+	/* Clear the interrupt. */
+	clear = TIMER_STRUCT->timer_limit10;
 
 	kstat.interrupts[irq]++;
 
