@@ -297,7 +297,6 @@ if [ "$CONFIG_VME" = "n" ]; then
   if [ "$CONFIG_VT" = "y" ]; then
     bool 'Support for console on virtual terminal' CONFIG_VT_CONSOLE
   fi
-  define_bool CONFIG_FB_CONSOLE y
 fi
 
 if [ "$CONFIG_ATARI" = "y" ]; then
