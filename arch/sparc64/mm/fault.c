@@ -1,4 +1,4 @@
-/* $Id: fault.c,v 1.23 1998-09-18 19:50:41 davem Exp $
+/* $Id: fault.c,v 1.24 1998-09-22 03:27:33 davem Exp $
  * arch/sparc64/mm/fault.c: Page fault handlers for the 64-bit Sparc.
  *
  * Copyright (C) 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -103,37 +103,6 @@ void unhandled_fault(unsigned long address, struct task_struct *tsk,
 	lock_kernel();
 	die_if_kernel("Oops", regs);
 	unlock_kernel();
-}
-
-asmlinkage int lookup_fault(unsigned long pc, unsigned long ret_pc, 
-			    unsigned long address)
-{
-	unsigned long g2;
-	int i;
-	unsigned insn;
-	struct pt_regs regs;
-	
-	i = search_exception_table (ret_pc, &g2);
-	switch (i) {
-	/* load & store will be handled by fixup */
-	case 3: return 3;
-	/* store will be handled by fixup, load will bump out */
-	/* for _to_ macros */
-	case 1: insn = *(unsigned *)pc; if ((insn >> 21) & 1) return 1; break;
-	/* load will be handled by fixup, store will bump out */
-	/* for _from_ macros */
-	case 2: insn = *(unsigned *)pc; 
-		if (!((insn >> 21) & 1) || ((insn>>19)&0x3f) == 15) return 2; 
-		break; 
-	default: break;
-	}
-	memset (&regs, 0, sizeof (regs));
-	regs.tpc = pc;
-	regs.tnpc = pc + 4;
-	/* FIXME: Should set up regs->tstate? */
-	unhandled_fault (address, current, &regs);
-	/* Not reached */
-	return 0;
 }
 
 /* #define DEBUG_EXCEPTIONS */
