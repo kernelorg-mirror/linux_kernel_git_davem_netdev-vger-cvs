@@ -407,6 +407,8 @@ void smp_flush_tlb_range(struct mm_struct *mm, unsigned long start,
 {
 	u32 ctx = mm->context & 0x3ff;
 
+	start &= PAGE_MASK;
+	end   &= PAGE_MASK;
 	if(mm == current->mm && atomic_read(&mm->count) == 1) {
 		if(mm->cpu_vm_mask == (1UL << smp_processor_id()))
 			goto local_flush_and_out;
@@ -415,8 +417,6 @@ void smp_flush_tlb_range(struct mm_struct *mm, unsigned long start,
 	smp_cross_call(&xcall_flush_tlb_range, ctx, start, end);
 
 local_flush_and_out:
-	start &= PAGE_MASK;
-	end &= PAGE_MASK;
 	__flush_tlb_range(ctx, start, SECONDARY_CONTEXT, end, PAGE_SIZE, (end-start));
 }
 
@@ -424,6 +424,7 @@ void smp_flush_tlb_page(struct mm_struct *mm, unsigned long page)
 {
 	u32 ctx = mm->context & 0x3ff;
 
+	page &= PAGE_MASK;
 	if(mm == current->mm && atomic_read(&mm->count) == 1) {
 		if(mm->cpu_vm_mask == (1UL << smp_processor_id()))
 			goto local_flush_and_out;
@@ -444,7 +445,7 @@ void smp_flush_tlb_page(struct mm_struct *mm, unsigned long page)
 	smp_cross_call(&xcall_flush_tlb_page, ctx, page, 0);
 
 local_flush_and_out:
-	__flush_tlb_page(ctx, (page & PAGE_MASK), SECONDARY_CONTEXT);
+	__flush_tlb_page(ctx, page, SECONDARY_CONTEXT);
 }
 
 /* CPU capture. */
