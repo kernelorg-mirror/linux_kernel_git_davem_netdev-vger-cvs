@@ -758,7 +758,7 @@ C_LABEL(sys_fork):
 
 	STORE_SWITCH_STACK(sp, g0)
 	mov	0x114, %o0				/* arg1: (COPYVM | SIGCHLD) */
-	ld	[%fp + STACKFRAME_SZ + UREG_FP], %o1	/* arg2: User Stack Ptr     */
+	ld	[%fp + STACKFRAME_SZ + PT_FP], %o1	/* arg2: User Stack Ptr     */
 	add	%fp, STACKFRAME_SZ, %o2			/* arg3: pt_regs ptr        */
 	call	C_LABEL(do_fork)
 	nop
