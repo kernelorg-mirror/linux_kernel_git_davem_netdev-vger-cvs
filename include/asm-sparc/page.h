@@ -1,4 +1,4 @@
-/* $Id: page.h,v 1.27 1996-04-18 01:33:42 davem Exp $
+/* $Id: page.h,v 1.28 1996-10-03 01:02:46 davem Exp $
  * page.h:  Various defines and such for MMU operations on the Sparc for
  *          the Linux kernel.
  *
@@ -104,6 +104,10 @@ typedef unsigned long iopgprot_t;
 #define __iopgprot(x)	(x)
 
 #endif
+
+extern unsigned long sparc_unmapped_base;
+
+#define TASK_UNMAPPED_BASE	(sparc_unmapped_base)
 
 /* to align the pointer to the (next) page boundary */
 #define PAGE_ALIGN(addr)  (((addr)+PAGE_SIZE-1)&PAGE_MASK)

@@ -1,4 +1,4 @@
-/* $Id: sys_sparc.c,v 1.21 1996-09-14 03:54:47 davem Exp $
+/* $Id: sys_sparc.c,v 1.22 1996-10-03 01:02:28 davem Exp $
  * linux/arch/sparc/kernel/sys_sparc.c
  *
  * This file contains various random system calls that
@@ -164,22 +164,7 @@ asmlinkage int sys_ipc (uint call, int first, int second, int third, void *ptr, 
 	return -EINVAL;
 }
 
-unsigned long get_sparc_unmapped_area(unsigned long len)
-{
-	unsigned long addr = 0xE8000000UL;
-	struct vm_area_struct * vmm;
-	
-	if (len > TASK_SIZE)
-		return 0;
-	for (vmm = find_vma(current->mm, addr); ; vmm = vmm->vm_next) {
-		/* At this point:  (!vmm || addr < vmm->vm_end). */
-		if (TASK_SIZE - len < addr)
-			return 0;
-		if (!vmm || addr + len <= vmm->vm_start)
-			return addr;
-		addr = vmm->vm_end;
-	}
-}
+extern unsigned long get_unmapped_area(unsigned long addr, unsigned long len);
 
 /* Linux version of mmap */
 asmlinkage unsigned long sys_mmap(unsigned long addr, unsigned long len,
@@ -195,7 +180,7 @@ asmlinkage unsigned long sys_mmap(unsigned long addr, unsigned long len,
 	    }
 	}
 	if(!(flags & MAP_FIXED) && !addr) {
-		addr = get_sparc_unmapped_area(len);
+		addr = get_unmapped_area(addr, len);
 		if(!addr){
 			return -ENOMEM;
 		}

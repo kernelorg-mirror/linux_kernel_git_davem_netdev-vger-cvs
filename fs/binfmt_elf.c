@@ -43,7 +43,7 @@ extern int dump_fpu (struct pt_regs *, elf_fpregset_t *);
 extern void dump_thread(struct pt_regs *, struct user *);
 
 #ifdef __sparc__
-extern unsigned long get_sparc_unmapped_area(unsigned long len);
+extern unsigned long get_unmapped_area(unsigned long addr, unsigned long len);
 #endif
 
 /*
@@ -266,7 +266,7 @@ static unsigned long load_elf_interp(struct elfhdr * interp_elf_ex,
 	    	vaddr = eppnt->p_vaddr;
 #ifdef __sparc__
 	    } else {
-		load_addr = get_sparc_unmapped_area(eppnt->p_filesz +
+		load_addr = get_unmapped_area(0, eppnt->p_filesz +
 					ELF_PAGEOFFSET(eppnt->p_vaddr));
 #endif
 	    }

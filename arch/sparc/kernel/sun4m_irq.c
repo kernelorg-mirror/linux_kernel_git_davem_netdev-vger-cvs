@@ -238,6 +238,8 @@ static void sun4m_init_timers(void (*counter_fn)(int, void *, struct pt_regs *))
 		       cnt_regs[4].which_io, 0x0);
     
 	sun4m_timers->l10_timer_limit =  (((1000000/HZ) + 1) << 10);
+	master_l10_counter = &sun4m_timers->l10_cur_count;
+	master_l10_limit = &sun4m_timers->l10_timer_limit;
 
 	irq = request_irq(TIMER_IRQ,
 			  counter_fn,

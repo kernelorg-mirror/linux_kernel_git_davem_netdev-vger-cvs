@@ -1,4 +1,4 @@
-/* $Id: sys_sunos.c,v 1.50 1996-09-30 02:22:03 davem Exp $
+/* $Id: sys_sunos.c,v 1.51 1996-10-03 01:02:30 davem Exp $
  * sys_sunos.c: SunOS specific syscall compatibility support.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -70,7 +70,7 @@
 #include <linux/time.h>
 #include <linux/personality.h>
 
-extern unsigned long get_sparc_unmapped_area(unsigned long len);
+extern unsigned long get_unmapped_area(unsigned long addr, unsigned long len);
 
 /* We use the SunOS mmap() semantics. */
 asmlinkage unsigned long sunos_mmap(unsigned long addr, unsigned long len,
@@ -90,7 +90,7 @@ asmlinkage unsigned long sunos_mmap(unsigned long addr, unsigned long len,
 		if (fd >= NR_OPEN || !(file = current->files->fd[fd]))
 			return -EBADF;
 	if(!(flags & MAP_FIXED) && !addr) {
-		addr = get_sparc_unmapped_area(len);
+		addr = get_unmapped_area(addr, len);
 		if(!addr)
 			return -ENOMEM;
 	}

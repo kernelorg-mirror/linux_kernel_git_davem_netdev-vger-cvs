@@ -1,4 +1,4 @@
-/*  $Id: setup.c,v 1.72 1996-09-30 02:21:37 davem Exp $
+/*  $Id: setup.c,v 1.73 1996-10-03 01:02:22 davem Exp $
  *  linux/arch/sparc/kernel/setup.c
  *
  *  Copyright (C) 1995  David S. Miller (davem@caip.rutgers.edu)
@@ -413,6 +413,8 @@ extern char *sparc_fpu_type[];
 
 extern char *smp_info(void);
 
+extern int linux_num_cpus;
+
 int get_cpuinfo(char *buffer)
 {
 	int cpuid=get_cpuid();
@@ -422,6 +424,8 @@ int get_cpuinfo(char *buffer)
             "promlib\t\t: Version %d Revision %d\n"
             "type\t\t: %s\n"
             "Elf Support\t: %s\n"   /* I can't remember when I do --ralp */
+	    "ncpus probed\t: %d\n"
+	    "ncpus active\t: %d\n"
 #ifndef __SMP__
             "BogoMips\t: %lu.%02lu\n"
 #else
@@ -448,6 +452,7 @@ int get_cpuinfo(char *buffer)
 #else
             "no",
 #endif
+	    linux_num_cpus, smp_num_cpus,
 #ifndef __SMP__
             loops_per_sec/500000, (loops_per_sec/5000) % 100,
 #else

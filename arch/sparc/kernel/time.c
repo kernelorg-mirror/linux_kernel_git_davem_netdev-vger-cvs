@@ -1,4 +1,4 @@
-/* $Id: time.c,v 1.16 1996-09-30 02:22:14 davem Exp $
+/* $Id: time.c,v 1.17 1996-10-03 01:02:33 davem Exp $
  * linux/arch/sparc/kernel/time.c
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -13,6 +13,7 @@
 #include <linux/param.h>
 #include <linux/string.h>
 #include <linux/mm.h>
+#include <linux/interrupt.h>
 #include <linux/timex.h>
 
 #include <asm/oplib.h>
@@ -33,6 +34,9 @@ struct mostek48t02 *mstk48t02_regs = 0;
 struct mostek48t08 *mstk48t08_regs = 0;
 static int set_rtc_mmss(unsigned long);
 
+__volatile__ unsigned int *master_l10_counter;
+__volatile__ unsigned int *master_l10_limit;
+
 /*
  * timer_interrupt() needs to keep up the real-time clock,
  * as well as call the "do_timer()" routine every clocktick
@@ -46,7 +50,7 @@ void timer_interrupt(int irq, void *dev_id, struct pt_regs * regs)
 
 	do_timer(regs);
 
-	/* XXX I don't know if this is right for the Sparc yet. XXX */
+	/* Determine when to update the Mostek clock. */
 	if (time_state != TIME_BAD && xtime.tv_sec > last_rtc_update + 660 &&
 	    xtime.tv_usec > 500000 - (tick >> 1) &&
 	    xtime.tv_usec < 500000 + (tick >> 1))
@@ -259,7 +263,21 @@ void time_init(void)
 	return;
 }
 
-/* Nothing fancy on the Sparc yet. */
+#if !CONFIG_AP1000
+static __inline__ unsigned long do_gettimeoffset(void)
+{
+	unsigned long offset = 0;
+	unsigned int count;
+
+	count = (*master_l10_counter >> 10) & 0x1fffff;
+
+	if(test_bit(TIMER_BH, &bh_active))
+		offset = 1000000;
+
+	return offset + count;
+}
+#endif
+
 void do_gettimeofday(struct timeval *tv)
 {
 	unsigned long flags;
@@ -269,12 +287,26 @@ void do_gettimeofday(struct timeval *tv)
 	ap_gettimeofday(&xtime);
 #endif
 	*tv = xtime;
+#if !CONFIG_AP1000
+	tv->tv_usec += do_gettimeoffset();
+	if(tv->tv_usec >= 1000000) {
+		tv->tv_usec -= 1000000;
+		tv->tv_sec++;
+	}
+#endif
 	restore_flags(flags);
 }
 
 void do_settimeofday(struct timeval *tv)
 {
 	cli();
+#if !CONFIG_AP1000
+	tv->tv_usec -= do_gettimeoffset();
+	if(tv->tv_usec < 0) {
+		tv->tv_usec += 1000000;
+		tv->tv_sec--;
+	}
+#endif
 	xtime = *tv;
 	time_state = TIME_BAD;
 	time_maxerror = 0x70000000;
