@@ -664,7 +664,10 @@ __initfunc(void vma_init(void))
 	if(!vm_area_cachep)
 		panic("vma_init: Cannot alloc vm_area_struct cache.");
 
-	mm_cachep = kmem_find_general_cachep(sizeof(struct mm_struct));
+	mm_cachep = kmem_cache_create("mm_struct",
+				      sizeof(struct mm_struct),
+				      0, SLAB_HWCACHE_ALIGN,
+				      NULL, NULL);
 	if(!mm_cachep)
 		panic("vma_init: Cannot alloc mm_struct cache.");
 }

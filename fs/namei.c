@@ -133,7 +133,7 @@ int permission(struct inode * inode,int mask)
 int get_write_access(struct inode * inode)
 {
 	if (inode->i_writecount < 0)
-	    return -ETXTBSY;
+		return -ETXTBSY;
 	inode->i_writecount++;
 	return 0;
 }

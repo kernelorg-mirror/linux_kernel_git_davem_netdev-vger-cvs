@@ -1,4 +1,4 @@
-/*  $Id: process.c,v 1.7 1997-05-04 07:21:03 davem Exp $
+/*  $Id: process.c,v 1.8 1997-05-14 20:45:06 davem Exp $
  *  arch/sparc64/kernel/process.c
  *
  *  Copyright (C) 1995, 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -36,6 +36,8 @@
 #include <asm/pstate.h>
 #include <asm/elf.h>
 #include <asm/fpumacro.h>
+
+struct task_struct *current_set[NR_CPUS] = {&init_task, };
 
 #ifndef __SMP__
 

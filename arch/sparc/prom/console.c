@@ -1,4 +1,4 @@
-/* $Id: console.c,v 1.13 1997-05-04 10:00:45 ecd Exp $
+/* $Id: console.c,v 1.14 1997-05-14 20:44:58 davem Exp $
  * console.c: Routines that deal with sending and receiving IO
  *            to/from the current console device using the PROM.
  *
@@ -13,6 +13,9 @@
 #include <asm/oplib.h>
 #include <asm/system.h>
 #include <linux/string.h>
+
+/* XXX Let's get rid of this thing if we can... */
+extern struct task_struct *current_set[NR_CPUS];
 
 /* Non blocking get character from console input device, returns -1
  * if no input was taken.  This can be used for polling.

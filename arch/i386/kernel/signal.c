@@ -50,7 +50,7 @@ asmlinkage int sys_sigsuspend(int restart, unsigned long oldmask, unsigned long 
 	}
 }
 
-static inline int restore_i387_hard(struct _fpstate *buf)
+static inline void restore_i387_hard(struct _fpstate *buf)
 {
 #ifdef __SMP__
 	if (current->flags & PF_USEDFPU) {
@@ -64,19 +64,19 @@ static inline int restore_i387_hard(struct _fpstate *buf)
 #endif
 	current->used_math = 1;
 	current->flags &= ~PF_USEDFPU;
-	return copy_from_user(&current->tss.i387.hard, buf, sizeof(*buf));
+	copy_from_user(&current->tss.i387.hard, buf, sizeof(*buf));
 }
 
-static int restore_i387(struct _fpstate *buf)
+static void restore_i387(struct _fpstate *buf)
 {
 #ifndef CONFIG_MATH_EMULATION
-	return restore_i387_hard(buf);
+	restore_i387_hard(buf);
 #else
 	if (hard_math) {
-		return restore_i387_hard(buf);
+		restore_i387_hard(buf);
+		return;
 	}
-	restore_i387_soft(buf); /* XXX */ 
-	return 0; 
+	restore_i387_soft(buf);
 #endif	
 }
 	
@@ -129,8 +129,9 @@ __asm__("mov %w0,%%" #seg: :"r" (tmp)); }
 	regs->orig_eax = -1;		/* disable syscall checks */
 	if (context->fpstate) {
 		struct _fpstate * buf = context->fpstate;
-		if (restore_i387(buf))
+		if (verify_area(VERIFY_READ, buf, sizeof(*buf)))
 			goto badframe;
+		restore_i387(buf);
 	}
 	return context->eax;
 
@@ -140,7 +141,7 @@ badframe:
 	unlock_kernel();
 }
 
-static inline int save_i387_hard(struct _fpstate * buf)
+static inline struct _fpstate * save_i387_hard(struct _fpstate * buf)
 {
 #ifdef __SMP__
 	if (current->flags & PF_USEDFPU) {
@@ -157,22 +158,22 @@ static inline int save_i387_hard(struct _fpstate * buf)
 	}
 #endif
 	current->tss.i387.hard.status = current->tss.i387.hard.swd;
+	copy_to_user(buf, &current->tss.i387.hard, sizeof(*buf));
 	current->used_math = 0;
-	return __copy_to_user(buf, &current->tss.i387.hard, sizeof(*buf)); 
+	return buf;
 }
 
-static int save_i387(struct _fpstate * buf)
+static struct _fpstate * save_i387(struct _fpstate * buf)
 {
 	if (!current->used_math)
-		return 0;
+		return NULL;
 
 #ifndef CONFIG_MATH_EMULATION
 	return save_i387_hard(buf);
 #else
 	if (hard_math)
 		return save_i387_hard(buf);
-	save_i387_soft(buf);
-	return 0; 
+	return save_i387_soft(buf);
 #endif
 }
 
@@ -197,6 +198,11 @@ static void setup_frame(struct sigaction * sa,
 #define __CODE ((unsigned long)(frame+24))
 #define CODE(x) ((unsigned long *) ((x)+__CODE))
 	
+    /* XXX Can possible miss a SIGSEGV when frame crosses a page border
+       and a thread unmaps it while we are accessing it. 
+       So either check all put_user() calls or don't do it at all.  
+       We use __put_user() here because the access_ok() call was already
+       done earlier. */  
 	if (__put_user(__CODE,frame))
 		goto segv_and_exit;
 	if (current->exec_domain && current->exec_domain->signal_invmap)
@@ -227,8 +233,7 @@ __asm__("mov %%" #seg",%w0":"=r" (tmp):"0" (tmp)); __put_user(tmp,mem);
 	__put_user(regs->eflags, frame+18);
 	__put_user(regs->esp, frame+19);
 	__put_user(regs->xss, frame+20);
-	__put_user(frame+32, frame+21);
-
+	__put_user((unsigned long) save_i387((struct _fpstate *)(frame+32)),frame+21);
 /* non-iBCS2 extensions.. */
 	__put_user(oldmask, frame+22);
 	__put_user(current->tss.cr2, frame+23);
@@ -236,11 +241,6 @@ __asm__("mov %%" #seg",%w0":"=r" (tmp):"0" (tmp)); __put_user(tmp,mem);
 	__put_user(0x0000b858, CODE(0));	/* popl %eax ; movl $,%eax */
 	__put_user(0x80cd0000, CODE(4));	/* int $0x80 */
 	__put_user(__NR_sigreturn, CODE(2));
-/* catch the case when the frame crosses a page border and the next
-   page is not mapped. This also cures a racing condition. */
-	if (save_i387((struct _fpstate*)(frame+32)))
-		goto segv_and_exit;
-
 #undef __CODE
 #undef CODE
 

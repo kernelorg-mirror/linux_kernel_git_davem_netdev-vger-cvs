@@ -1,4 +1,4 @@
-/* $Id: sunlance.c,v 1.63 1997-05-13 05:43:45 davem Exp $
+/* $Id: sunlance.c,v 1.64 1997-05-14 20:46:40 davem Exp $
  * lance.c: Linux/Sparc/Lance driver
  *
  *	Written 1995, 1996 by Miguel de Icaza
@@ -798,7 +798,7 @@ static int lance_start_xmit (struct sk_buff *skb, struct device *dev)
 	}
 
 	/* Block a timer-based transmit from overlapping. */
-	if (set_bit (0, (void *) &dev->tbusy) != 0) {
+	if (test_and_set_bit (0, (void *) &dev->tbusy) != 0) {
 		printk ("Transmitter access conflict.\n");
 		return -1;
 	}
