@@ -1,10 +1,11 @@
-/* $Id: system.h,v 1.40 1998-05-14 13:36:00 jj Exp $ */
+/* $Id: system.h,v 1.41 1998-06-12 14:54:39 jj Exp $ */
 #ifndef __SPARC64_SYSTEM_H
 #define __SPARC64_SYSTEM_H
 
 #include <asm/ptrace.h>
 #include <asm/processor.h>
 #include <asm/asm_offsets.h>
+#include <asm/visasm.h>
 
 #ifndef __ASSEMBLY__
 /*
@@ -144,7 +145,7 @@ extern __inline__ void flushw_user(void)
 #define switch_to(prev, next)							\
 do {	__label__ switch_continue;						\
 	register unsigned long task_pc asm("o7");				\
-	(prev)->tss.kregs->tstate &= ~TSTATE_PEF;				\
+	save_and_clear_fpu();							\
 	task_pc = ((unsigned long) &&switch_continue) - 0x8;			\
 	(next)->mm->cpu_vm_mask |= (1UL << smp_processor_id());			\
 	__asm__ __volatile__(							\

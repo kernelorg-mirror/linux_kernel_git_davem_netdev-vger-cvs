@@ -1,4 +1,4 @@
-/* $Id: page.h,v 1.22 1998-05-24 02:54:01 davem Exp $ */
+/* $Id: page.h,v 1.23 1998-06-12 14:54:33 jj Exp $ */
 
 #ifndef _SPARC64_PAGE_H
 #define _SPARC64_PAGE_H
@@ -19,18 +19,7 @@
 #ifndef __ASSEMBLY__
 
 #define clear_page(page)		memset((void *)(page), 0, PAGE_SIZE)
-#define copy_page(__to, __from)			\
-do {	register unsigned long _to asm("g1");	\
-	register unsigned long _from asm("g2");	\
-	_to = __to; _from = __from;		\
-	__asm__ __volatile__(			\
-	"mov	%%o7, %%g7\n\t"			\
-	"call	__copy_page\n\t"		\
-	" nop"					\
-	: /* no outputs */			\
-	: "r" (_to), "r" (_from)		\
-	: "g1", "g2", "g7", "g3");		\
-} while(0)
+extern void copy_page(unsigned long to, unsigned long from);
 
 /* GROSS, defining this makes gcc pass these types as aggregates,
  * and thus on the stack, turn this crap off... -DaveM

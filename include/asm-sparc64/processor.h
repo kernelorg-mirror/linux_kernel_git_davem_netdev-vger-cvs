@@ -1,4 +1,4 @@
-/* $Id: processor.h,v 1.43 1998-04-23 08:26:30 davem Exp $
+/* $Id: processor.h,v 1.44 1998-06-12 14:54:30 jj Exp $
  * include/asm-sparc64/processor.h
  *
  * Copyright (C) 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -74,13 +74,15 @@ struct thread_struct {
 	unsigned long sig_address __attribute__ ((aligned (8)));
 	unsigned long sig_desc;
 	struct sigstack sstk_info;
+	
+	unsigned char fpdepth;
+	unsigned char fpsaved[7];
+	unsigned char gsr[7];
+	unsigned long xfsr[7];
 };
 
 #endif /* !(__ASSEMBLY__) */
 
-#define SPARC_FLAG_USEDFPUL	0x01    /* Used f0-f31 */
-#define SPARC_FLAG_USEDFPUU	0x02    /* Used f32-f62 */
-#define SPARC_FLAG_USEDFPU	0x04    /* If ever FEF bit was set while TSTATE_PEF */
 #define SPARC_FLAG_KTHREAD      0x10    /* task is a kernel thread */
 #define SPARC_FLAG_UNALIGNED    0x20    /* is allowed to do unaligned accesses */
 #define SPARC_FLAG_NEWSIGNALS   0x40    /* task wants new-style signals */
@@ -102,6 +104,8 @@ struct thread_struct {
    { 0, 0, 0, 0, 0, 0, 0, 0, },					\
 /* sig_address, sig_desc, sstk_info */				\
    0,           0,        { 0, 0, },				\
+/* fpdepth, fpsaved, gsr,   xfsr */				\
+   0,       { 0 },   { 0 }, { 0 },				\
 }
 
 #ifndef __ASSEMBLY__

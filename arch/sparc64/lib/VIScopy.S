@@ -1,4 +1,4 @@
-/* $Id: VIScopy.S,v 1.17 1998-05-24 02:53:55 davem Exp $
+/* $Id: VIScopy.S,v 1.18 1998-06-12 14:53:55 jj Exp $
  * VIScopy.S: High speed copy operations utilizing the UltraSparc
  *            Visual Instruction Set.
  *
@@ -24,12 +24,15 @@
 	 */
 	 
 #ifdef __KERNEL__
+
+#include <asm/visasm.h>
+
 #define FPU_CLEAN_RETL				\
-	wr		%g0, 0, %fprs;		\
+	VISExit					\
 	retl;					\
 	 clr		%o0;
 #define FPU_RETL				\
-	wr		%g0, 0, %fprs;		\
+	VISExit					\
 	retl;					\
 	 clr		%o0;
 #define NORMAL_RETL				\
@@ -345,7 +348,11 @@ __memcpy_384plus:
 #endif
 VIS_enter:
 	be,pt			%xcc, dest_is_8byte_aligned	! CTI
+#ifdef __KERNEL__
+	 nop							! IEU0	Group
+#else
 	 andcc			%o0, 0x38, %g5			! IEU1	Group
+#endif
 do_dest_8byte_align:
 	mov			8, %g1				! IEU0
 	sub			%g1, %g2, %g2			! IEU0	Group
@@ -380,17 +387,17 @@ do_dest_8byte_align:
 	 EX2(STB		%g3, [%o0 - 1] ASINORMAL,
 				add %g2, 1, %g2,
 				add %o2, %g2)			! Store
+#ifdef __KERNEL__
+3:
+dest_is_8byte_aligned:
+	VISEntry
+	andcc			%o0, 0x38, %g5			! IEU1	Group
+#else
 3:	andcc			%o0, 0x38, %g5			! IEU1	Group
 dest_is_8byte_aligned:
-	be,pt			%icc, dest_is_64byte_aligned	! CTI
-#ifdef __KERNEL__
-	 wr			%g0, FPRS_FEF, %fprs		! FPU	Group
-do_dest_64byte_align:
-	mov			64, %g1				! IEU0	Group
-#else
-	 mov			64, %g1				! IEU0	Group
-do_dest_64byte_align:
 #endif
+	be,pt			%icc, dest_is_64byte_aligned	! CTI
+	 mov			64, %g1				! IEU0
 	fmovd			%f0, %f2			! FPU
 	sub			%g1, %g5, %g5			! IEU0	Group
 	ASI_SETSRC_NOBLK					! LSU	Group
@@ -913,7 +920,7 @@ memcpy_noVIS_misaligned:
 				add %o2, 1)			! Store
 2:
 #ifdef __KERNEL__
-	wr			%g0, FPRS_FEF, %fprs		! FPU	Group
+	VISEntry
 #endif
 	andn			%o2, 7, %g5 			! IEU0	Group
 	and			%o2, 7, %o2			! IEU1
@@ -978,7 +985,7 @@ VIScopyfixup_ret:
 		be,pt		%icc, 1f
 		 andcc		asi_dest, 0x1, %g0
 		bne,pn		%icc, 1f
-		 nop
+		 VISExit
 		save		%sp, -160, %sp
 		mov		%i0, %o0
 		call		__bzero
@@ -986,7 +993,7 @@ VIScopyfixup_ret:
 		restore
 1:		mov		%o1, %o0
 		retl
-		 wr		%g0, 0, %fprs
+		 nop
 VIScopyfixup1:	subcc		%g2, 18, %g2
 		add		%o0, 32, %o0
 		bgeu,a,pt	%icc, VIScopyfixup1
