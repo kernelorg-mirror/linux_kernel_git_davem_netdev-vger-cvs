@@ -639,6 +639,7 @@ int vc_resize(unsigned int lines, unsigned int cols,
 
 		if (console_table[currcons]) {
 			struct winsize ws, *cws = &console_table[currcons]->winsize;
+			memset(&ws, 0, sizeof(ws));
 			ws.ws_row = video_num_lines;
 			ws.ws_col = video_num_columns;
 			if ((ws.ws_row != cws->ws_row || ws.ws_col != cws->ws_col) &&
