@@ -48,12 +48,12 @@ root=/dev/nfs
 
 nfsroot=[<server-ip>:]<root-dir>[,<nfs-options>]
 
-  If the nfsroot parameter is NOT given on the command line, the default
+  If the `nfsroot' parameter is NOT given on the command line, the default
   "/tftpboot/%s" will be used.
 
   <server-ip>	Specifies the IP address of the NFS server. If this field
 		is not given, the default address as determined by the
-		ipconfig variable (see below) is used. One use of this
+		`ip' variable (see below) is used. One use of this
 		parameter is for example to allow using different servers
 		for RARP and NFS. Usually you can leave this blank.
 
@@ -77,12 +77,12 @@ nfsroot=[<server-ip>:]<root-dir>[,<nfs-options>]
 			flags		= hard, nointr, noposix, cto, ac
 
 
-ipconfig=<client-ip>:<server-ip>:<gw-ip>:<netmask>:<hostname>:<device>:<autoconf>
+ip=<client-ip>:<server-ip>:<gw-ip>:<netmask>:<hostname>:<device>:<autoconf>
 
   This parameter tells the kernel how to configure IP addresses of devices
   and also how to set up the IP routing table. It was originally called `nfsaddrs',
   but now the boot-time IP configuration works independently on NFS, so it
-  was renamed to `ipconfig' and the old name remained as an alias for compatibility
+  was renamed to `ip' and the old name remained as an alias for compatibility
   reasons.
 
   If this parameter is missing from the kernel command line, all fields are
@@ -102,7 +102,7 @@ ipconfig=<client-ip>:<server-ip>:<gw-ip>:<netmask>:<hostname>:<device>:<autoconf
 		replies from the specified server are accepted. To use
 		different RARP and NFS server, specify your RARP server
 		here (or leave it blank), and specify your NFS server in
-		the nfsroot parameter (see above). If this entry is blank
+		the `nfsroot' parameter (see above). If this entry is blank
 		the address of the server is used which answered the RARP
 		or BOOTP request.
 
@@ -129,7 +129,7 @@ ipconfig=<client-ip>:<server-ip>:<gw-ip>:<netmask>:<hostname>:<device>:<autoconf
 		so far as they have been enabled during kernel configura-
 		tion. 'off' means no autoconfiguration.
 
-  The <autoconf> parameter can appear alone as the value to the ipconfig
+  The <autoconf> parameter can appear alone as the value to the `ip'
   parameter (without all the ':' characters before) in which case auto-
   configuration is used.
 

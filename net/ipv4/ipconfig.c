@@ -1,5 +1,5 @@
 /*
- *  $Id: ipconfig.c,v 1.2 1997-10-16 19:55:30 mj Exp $
+ *  $Id: ipconfig.c,v 1.3 1997-10-17 12:41:21 mj Exp $
  *
  *  Automatic Configuration of IP -- use BOOTP or RARP or user-supplied
  *  information to configure own IP address and routes.
@@ -10,7 +10,6 @@
  *  originally Copyright (C) 1995, 1996 Gero Kuhlmann and me.
  *
  *  FIXME:	- Is there any reason for AX25 support?
- *		- netmasks when configuring from the PROM
  */
 
 #include <linux/config.h>
@@ -44,10 +43,6 @@
 #include <asm/segment.h>
 #include <asm/uaccess.h>
 
-#ifdef __sparc_v9__
-#include <asm/oplib.h>
-#endif
-
 /* Define this to allow debugging output */
 #undef IPCONFIG_DEBUG
 
@@ -66,15 +61,15 @@
 
 /* IP configuration */
 static char user_dev_name[IFNAMSIZ] __initdata = { 0, };/* Name of user-selected boot device */
-static u32 ic_myaddr __initdata = INADDR_NONE;		/* My IP address */
-static u32 ic_servaddr __initdata = INADDR_NONE;	/* Server IP address */
-static u32 ic_gateway __initdata = INADDR_NONE;		/* Gateway IP address */
-static u32 ic_netmask __initdata = INADDR_NONE;		/* Netmask for local subnet */
-static int bootp_flag __initdata = 1;			/* Use BOOTP */
-static int rarp_flag __initdata = 1;			/* Use RARP */
-static int ic_enable __initdata = 1;			/* Automatic IP configuration enabled */
-static int host_name_set __initdata = 0;		/* Host name configured manually */
-static int ic_set_manually __initdata = 0;		/* IPconfig parameters set manually */
+u32 ic_myaddr __initdata = INADDR_NONE;		/* My IP address */
+u32 ic_servaddr __initdata = INADDR_NONE;	/* Server IP address */
+u32 ic_gateway __initdata = INADDR_NONE;	/* Gateway IP address */
+u32 ic_netmask __initdata = INADDR_NONE;	/* Netmask for local subnet */
+int ic_bootp_flag __initdata = 1;		/* Use BOOTP */
+int ic_rarp_flag __initdata = 1;		/* Use RARP */
+int ic_enable __initdata = 1;			/* Automatic IP configuration enabled */
+int ic_host_name_set __initdata = 0;		/* Host name configured manually */
+int ic_set_manually __initdata = 0;		/* IPconfig parameters set manually */
 
 u32 root_server_addr __initdata = INADDR_NONE;		/* Address of boot server */
 u8 root_server_path[256] __initdata = { 0, };		/* Path to mount as root */
@@ -258,7 +253,7 @@ __initfunc(int ic_setup_routes(void))
 
 __initfunc(int ic_defaults(void))
 {
-	if (!host_name_set)
+	if (!ic_host_name_set)
 		strcpy(system_utsname.nodename, in_ntoa(ic_myaddr));
 
 	if (root_server_addr == INADDR_NONE)
@@ -278,31 +273,6 @@ __initfunc(int ic_defaults(void))
 	}
 
 	return 0;
-}
-
-/*
- *	Fill in default values supplied by firmware.
- */
-
-static inline void ic_prom_defaults(void)
-{
-#ifdef __sparc_v9__
-	int chosen = prom_finddevice ("/chosen");
-	u32 cl, sv, gw;
-	char *p = nfs_root_addrs;
-		
-	cl = prom_getintdefault (chosen, "client-ip", 0);
-	sv = prom_getintdefault (chosen, "server-ip", 0);
-	gw = prom_getintdefault (chosen, "gateway-ip", 0);
-	if (cl && sv) {
-		DBG(("Read cl=%08x sv=%08x gw=%08x from the PROM\n", cl, sv, gw));
-		ic_myaddr = cl;
-		ic_server = sv;
-		if (gw)
-			ic_gateway = gw;
-		ic_bootp = ic_rarp = 0;
-	}
-#endif
 }
 
 /*
@@ -828,7 +798,7 @@ __initfunc(static void ic_do_bootp_ext(u8 *ext))
 			break;
 		case 12:	/* Host name */
 			ic_bootp_string(system_utsname.nodename, ext+1, *ext, __NEW_UTS_LEN);
-			host_name_set = 1;
+			ic_host_name_set = 1;
 			break;
 		case 40:	/* NIS Domain name */
 			ic_bootp_string(system_utsname.domainname, ext+1, *ext, __NEW_UTS_LEN);
@@ -930,30 +900,30 @@ __initfunc(int ic_dynamic(void))
 	 * sing, and without BOOTP and RARP we are not able to get that in-
 	 * formation.
 	 */
-	if (!bootp_flag && !rarp_flag) {
+	if (!ic_bootp_flag && !ic_rarp_flag) {
 		printk(KERN_ERR "IP-Config: Incomplete network configuration information.\n");
 		return -1;
 	}
 
 #ifdef CONFIG_IP_PNP_BOOTP
-	if (bootp_flag && !bootp_dev_count) {
+	if (ic_bootp_flag && !bootp_dev_count) {
 		printk(KERN_ERR "BOOTP: No suitable device found.\n");
-		bootp_flag = 0;
+		ic_bootp_flag = 0;
 	}
 #else
-	bootp_flag = 0;
+	ic_bootp_flag = 0;
 #endif
 
 #ifdef CONFIG_IP_PNP_RARP
-	if (rarp_flag && !rarp_dev_count) {
+	if (ic_rarp_flag && !rarp_dev_count) {
 		printk(KERN_ERR "RARP: No suitable device found.\n");
-		rarp_flag = 0;
+		ic_rarp_flag = 0;
 	}
 #else
-	rarp_flag = 0;
+	ic_rarp_flag = 0;
 #endif
 
-	if (!bootp_flag && !rarp_flag)
+	if (!ic_bootp_flag && !ic_rarp_flag)
 		/* Error message already printed */
 		return -1;
 
@@ -961,11 +931,11 @@ __initfunc(int ic_dynamic(void))
 	 * Setup RARP and BOOTP protocols
 	 */
 #ifdef CONFIG_IP_PNP_RARP
-	if (rarp_flag)
+	if (ic_rarp_flag)
 		ic_rarp_init();
 #endif
 #ifdef CONFIG_IP_PNP_BOOTP
-	if (bootp_flag && ic_bootp_init() < 0) {
+	if (ic_bootp_flag && ic_bootp_init() < 0) {
 		ic_bootp_cleanup();
 		return -1;
 	}
@@ -980,32 +950,32 @@ __initfunc(int ic_dynamic(void))
 	 *  applies.. - AC]
 	 */
 	printk(KERN_NOTICE "Sending %s%s%s requests...",
-		bootp_flag ? "BOOTP" : "",
-		bootp_flag && rarp_flag ? " and " : "",
-		rarp_flag ? "RARP" : "");
+		ic_bootp_flag ? "BOOTP" : "",
+		ic_bootp_flag && ic_rarp_flag ? " and " : "",
+		ic_rarp_flag ? "RARP" : "");
 	start_jiffies = jiffies;
 	retries = CONF_RETRIES;
 	get_random_bytes(&timeout, sizeof(timeout));
 	timeout = CONF_BASE_TIMEOUT + (timeout % (unsigned) CONF_TIMEOUT_RANDOM);
 	for(;;) {
 #ifdef CONFIG_IP_PNP_BOOTP
-		if (bootp_flag && ic_bootp_send(jiffies - start_jiffies) < 0) {
+		if (ic_bootp_flag && ic_bootp_send(jiffies - start_jiffies) < 0) {
 			printk(" BOOTP failed!\n");
 			ic_bootp_cleanup();
-			bootp_flag = 0;
-			if (!rarp_flag)
+			ic_bootp_flag = 0;
+			if (!ic_rarp_flag)
 				break;
 		}
 #endif
 #ifdef CONFIG_IP_PNP_RARP
-		if (rarp_flag)
+		if (ic_rarp_flag)
 			ic_rarp_send();
 #endif
 		printk(".");
 		jiff = jiffies + timeout;
 		while (jiffies < jiff && !ic_got_reply)
 #ifdef CONFIG_IP_PNP_BOOTP
-			if (bootp_flag)
+			if (ic_bootp_flag)
 				ic_bootp_recv();
 #else
 			;
@@ -1024,11 +994,11 @@ __initfunc(int ic_dynamic(void))
 	}
 
 #ifdef CONFIG_IP_PNP_RARP
-	if (rarp_flag)
+	if (ic_rarp_flag)
 		ic_rarp_cleanup();
 #endif
 #ifdef CONFIG_IP_PNP_BOOTP
-	if (bootp_flag)
+	if (ic_bootp_flag)
 		ic_bootp_cleanup();
 #endif
 
@@ -1055,10 +1025,6 @@ __initfunc(int ip_auto_config(void))
 		return 0;
 
 	DBG(("IP-Config: Entered.\n"));
-
-	/* Use defaults provided by firmware if not overriden by the user */
-	if (!ic_set_manually)
-		ic_prom_defaults();
 
 	/* Setup all network devices */
 	if (ic_open_devs() < 0)
@@ -1137,10 +1103,10 @@ __initfunc(void ip_auto_config_setup(char *addrs, int *ints))
 	ic_set_manually = 1;
 
 	if (!strcmp(addrs, "bootp")) {
-		rarp_flag = 0;
+		ic_rarp_flag = 0;
 		return;
 	} else if (!strcmp(addrs, "rarp")) {
-		bootp_flag = 0;
+		ic_bootp_flag = 0;
 		return;
 	} else if (!strcmp(addrs, "both")) {
 		return;
@@ -1181,7 +1147,7 @@ __initfunc(void ip_auto_config_setup(char *addrs, int *ints))
 				}
 				strncpy(system_utsname.nodename, ip, __NEW_UTS_LEN);
 				system_utsname.nodename[__NEW_UTS_LEN] = '\0';
-				host_name_set = 1;
+				ic_host_name_set = 1;
 				break;
 			case 5:
 				strncpy(user_dev_name, ip, IFNAMSIZ);
@@ -1189,11 +1155,11 @@ __initfunc(void ip_auto_config_setup(char *addrs, int *ints))
 				break;
 			case 6:
 				if (!strcmp(ip, "rarp"))
-					bootp_flag = 0;
+					ic_bootp_flag = 0;
 				else if (!strcmp(ip, "bootp"))
-					rarp_flag = 0;
+					ic_rarp_flag = 0;
 				else if (strcmp(ip, "both"))
-					bootp_flag = rarp_flag = 0;
+					ic_bootp_flag = ic_rarp_flag = 0;
 				break;
 			}
 		}

@@ -1,4 +1,4 @@
-/*  $Id: setup.c,v 1.14 1997-10-16 19:55:25 mj Exp $
+/*  $Id: setup.c,v 1.15 1997-10-17 12:41:11 mj Exp $
  *  linux/arch/sparc64/kernel/setup.c
  *
  *  Copyright (C) 1995,1996  David S. Miller (davem@caip.rutgers.edu)
@@ -36,6 +36,10 @@
 #include <asm/pgtable.h>
 #include <asm/idprom.h>
 #include <asm/head.h>
+
+#ifdef CONFIG_IP_PNP
+#include <net/ipconfig.h>
+#endif
 
 struct screen_info screen_info = {
 	0, 0,			/* orig-x, orig-y */
@@ -325,6 +329,24 @@ __initfunc(void setup_arch(char **cmdline_p,
 	init_task.mm->mmap->vm_end = *memory_end_p;
 	init_task.mm->context = (unsigned long) NO_CONTEXT;
 	init_task.tss.kregs = &fake_swapper_regs;
+
+#ifdef CONFIG_IP_PNP
+	if (!ic_set_manually) {
+		int chosen = prom_finddevice ("/chosen");
+		u32 cl, sv, gw;
+		
+		cl = prom_getintdefault (chosen, "client-ip", 0);
+		sv = prom_getintdefault (chosen, "server-ip", 0);
+		gw = prom_getintdefault (chosen, "gateway-ip", 0);
+		if (cl && sv) {
+			ic_myaddr = cl;
+			ic_server = sv;
+			if (gw)
+				ic_gateway = gw;
+			ic_bootp = ic_rarp = 0;
+		}
+	}
+#endif
 
 #ifdef CONFIG_SUN_SERIAL
 	*memory_start_p = sun_serial_setup(*memory_start_p); /* set this up ASAP */
