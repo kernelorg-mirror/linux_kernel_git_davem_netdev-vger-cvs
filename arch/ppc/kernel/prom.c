@@ -1,5 +1,5 @@
 /*
- * $Id: prom.c,v 1.68 1999/08/24 01:23:52 cort Exp $
+ * $Id: prom.c,v 1.69 1999/08/24 22:06:22 cort Exp $
  *
  * Procedures for interfacing to the Open Firmware PROM on
  * Power Macintosh computers.
@@ -281,10 +281,6 @@ prom_init(int r3, int r4, prom_entry pp)
 	int l;
 	char *p, *d;
 
-	/* check if we're prep, return if we are */
-	if ( *(unsigned long *)(0) == 0xdeadc0de )
-		return;
-
 	/* check if we're apus, return if we are */
 	if ( r3 == 0x61707573 )
 		return;
@@ -379,6 +375,10 @@ prom_init(int r3, int r4, prom_entry pp)
 #endif
 		return;
 	}
+
+	/* check if we're prep, return if we are */
+	if ( *(unsigned long *)(0) == 0xdeadc0de )
+		return;
 
 	/* First get a handle for the stdout device */
 	RELOC(prom) = pp;
