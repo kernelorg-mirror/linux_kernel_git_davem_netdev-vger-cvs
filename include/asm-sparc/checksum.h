@@ -128,10 +128,18 @@ extern inline unsigned short ip_compute_csum(unsigned char * buff, int len)
 	return ~from32to16(do_csum(buff,len));
 }
 
-extern inline int csum_partial_copy_fromuser ()
+#define csum_partial_copy_fromuser(s, d, l, w)  \
+                       csum_partial_copy((char *) (s), (d), (l), (w))
+
+/*
+ *	Fold a partial checksum without adding pseudo headers
+ */
+
+static inline unsigned short csum_fold(unsigned int sum)
 {
-    printk ("no csum-from-user-yet\n");
-    return 0;
+	sum = (sum & 0xffff) + (sum >> 16);
+	sum = (sum & 0xffff) + (sum >> 16);
+	return ~sum;
 }
 
 /*
@@ -147,14 +155,6 @@ extern inline unsigned short int csum_tcpudp_magic(unsigned long saddr,
 	return ~from32to16 (((saddr >> 16) + (saddr & 0xffff) + (daddr >> 16)
 			     + (daddr & 0xffff) + (sum >> 16) +
 			     (sum & 0xffff) + proto + len));
-}
-
-
-extern inline unsigned int csum_partial_copyffs( char *src, char *dst, int len, int sum)
-{
-	/* getting there... */
-        printk ("No CSUM_PARTIAL_COPYFFS yet\n");
-	return 0;
 }
 
 #endif /* !(__SPARC_CHECKSUM_H) */
