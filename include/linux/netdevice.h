@@ -163,7 +163,7 @@ struct device
 	unsigned long		mem_end;	/* shared mem end	*/
 	unsigned long		mem_start;	/* shared mem start	*/
 	unsigned long		base_addr;	/* device I/O address	*/
-	unsigned char		irq;		/* device IRQ number	*/
+	unsigned int		irq;		/* device IRQ number	*/
 	
 	/* Low-level status flags. */
 	volatile unsigned char	start,		/* start an operation	*/
