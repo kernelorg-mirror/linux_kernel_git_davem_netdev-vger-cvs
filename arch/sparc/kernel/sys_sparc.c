@@ -1,4 +1,4 @@
-/* $Id: sys_sparc.c,v 1.16 1996-07-27 05:01:16 tridge Exp $
+/* $Id: sys_sparc.c,v 1.17 1996-07-29 20:56:54 miguel Exp $
  * linux/arch/sparc/kernel/sys_sparc.c
  *
  * This file contains various random system calls that
@@ -234,13 +234,19 @@ open_namei(const char * pathname, int flag, int mode,
 	return do_open_namei (pathname, flag, mode, res_inode, base);
 }
 
+
 /* we come to here via sys_nis_syscall so it can setup the regs argument */
 asmlinkage unsigned long
 c_sys_nis_syscall (struct pt_regs *regs)
 {
 	printk ("Unimplemented SPARC system call %d\n",regs->u_regs[1]);
-#if 0
-	show_regs(regs);
-#endif
+	show_regs (regs);
 	return -ENOSYS;
 }
+
+asmlinkage void
+sparc_breakpoint (struct pt_regs *regs)
+{
+	force_sig(SIGTRAP, current);
+}
+
