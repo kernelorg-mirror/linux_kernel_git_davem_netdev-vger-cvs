@@ -105,7 +105,6 @@ prep_get_cpuinfo(char *buffer)
 #define CD(X)		(cpu_data[n].X)  
 #else
 #define CD(X) (X)
-#define CPUN 0
 #endif
   
 	len = sprintf(buffer,"processor\t: %d\n"
@@ -116,7 +115,7 @@ prep_get_cpuinfo(char *buffer)
 		      "bus clock\t: %dMHz\n"
 		      "machine\t\t: %s (sn %s)\n"
 		      "pci map\t\t: %s\n",
-		      CPUN,
+		      0,
 		      model,
 		      MAJOR(pvr), MINOR(pvr),
 		      (inb(IBM_EQUIP_PRESENT) & 2) ? "not upgrade" : "upgrade",
@@ -196,8 +195,8 @@ prep_get_cpuinfo(char *buffer)
 
 
 	len += sprintf(buffer+len, "bogomips\t: %lu.%02lu\n",
-		       CD(loops_per_sec+2500)/500000,
-		       (CD(loops_per_sec+2500)/5000) % 100);
+		       (loops_per_sec+2500)/500000,
+		       (loops_per_sec+2500)/5000 % 100);
   
 	/*
 	 * Ooh's and aah's info about zero'd pages in idle task
@@ -224,7 +223,7 @@ prep_setup_arch(char **cmdline_p, unsigned long * memory_start_p,
 	extern char _etext[], _edata[], _end[];
 	extern int panic_timeout;
 	unsigned char reg;
-
+ll_printk("prep_setup_arch() enter\n");
 	/* Save unparsed command line copy for /proc/cmdline */
 	strcpy( saved_command_line, cmd_line );
 	*cmdline_p = cmd_line;
@@ -262,12 +261,6 @@ prep_setup_arch(char **cmdline_p, unsigned long * memory_start_p,
 	}
 	
 #ifdef CONFIG_BLK_DEV_RAM
-#if 0
-	ROOT_DEV = to_kdev_t(0x0200); /* floppy */  
-	rd_prompt = 1;
-	rd_doload = 1;
-	rd_image_start = 0;
-#endif
 	/* initrd_start and size are setup by boot/head.S and kernel/head.S */
 	if ( initrd_start )
 	{
@@ -281,14 +274,17 @@ prep_setup_arch(char **cmdline_p, unsigned long * memory_start_p,
 	}
 #endif
 
+ll_printk("prep_setup_arch() before printk\n");
 	printk("Boot arguments: %s\n", cmd_line);
 
+ll_printk("prep_setup_arch() mid\n");
 	print_residual_device_info();
-	
-	request_region(0x20,0x20,"pic1");
+ll_printk("prep_setup_arch() before request\n");
+        request_region(0x20,0x20,"pic1");
 	request_region(0xa0,0x20,"pic2");
 	request_region(0x00,0x20,"dma1");
 	request_region(0x40,0x20,"timer");
 	request_region(0x80,0x10,"dma page reg");
 	request_region(0xc0,0x20,"dma2");
+ll_printk("prep_setup_arch() exit\n");
 }

@@ -1062,7 +1062,7 @@ map_page(struct task_struct *tsk, unsigned long va,
  * We use the fact that only kernel mappings use VSIDs 0 - 15.
  */
 void
-flush_tlb_all(void)
+local_flush_tlb_all(void)
 {
 	struct task_struct *tsk;
 
@@ -1083,7 +1083,7 @@ flush_tlb_all(void)
  * that might be in the hash table.
  */
 void
-flush_tlb_mm(struct mm_struct *mm)
+local_flush_tlb_mm(struct mm_struct *mm)
 {
 	mm->context = NO_CONTEXT;
 	if (mm == current->mm) {
@@ -1093,6 +1093,14 @@ flush_tlb_mm(struct mm_struct *mm)
 	}
 }
 
+void
+local_flush_tlb_page(struct vm_area_struct *vma, unsigned long vmaddr)
+{
+	if (vmaddr < TASK_SIZE)
+		flush_hash_page(vma->vm_mm->context, vmaddr);
+}
+
+
 /* for each page addr in the range, call MMU_invalidate_page()
    if the range is very large and the hash table is small it might be faster to
    do a search of the hash table and just invalidate pages that are in the range
@@ -1100,7 +1108,7 @@ flush_tlb_mm(struct mm_struct *mm)
         -- Cort
    */
 void
-flush_tlb_range(struct mm_struct *mm, unsigned long start, unsigned long end)
+local_flush_tlb_range(struct mm_struct *mm, unsigned long start, unsigned long end)
 {
 	start &= PAGE_MASK;
 	for (; start < end && start < TASK_SIZE; start += PAGE_SIZE)

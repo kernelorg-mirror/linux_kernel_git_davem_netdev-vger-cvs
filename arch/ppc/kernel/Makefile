@@ -19,6 +19,10 @@ O_OBJS := misc.o traps.o process.o signal.o syscalls.o \
 	  residual.o prom.o
 OX_OBJS := ppc_ksyms.o
 
+ifdef SMP
+O_OBJS += smp.o
+endif
+
 all: head.o kernel.o
 
 head.o: head.S $(TOPDIR)/include/linux/tasks.h ppc_defs.h

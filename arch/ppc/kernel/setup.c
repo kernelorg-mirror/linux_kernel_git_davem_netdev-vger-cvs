@@ -1,5 +1,5 @@
 /*
- * $Id: setup.c,v 1.17 1997/09/07 23:45:27 cort Exp $
+ * $Id: setup.c,v 1.18 1997/09/09 04:08:34 cort Exp $
  * Common prep/pmac boot and setup code.
  */
 
@@ -172,6 +172,8 @@ identify_machine(unsigned long r3, unsigned long r4, unsigned long r5,
 {
 	extern unsigned long initrd_start, initrd_end;
 	extern char cmd_line[256];
+	extern void prom_init(unsigned long,unsigned long,unsigned long);
+	
 #ifdef CONFIG_PMAC /* cheat for now - perhaps a check for OF could tell us */
 	_machine = _MACH_Pmac;
 #endif /* CONFIG_PMAC */
@@ -254,7 +256,7 @@ __initfunc(void setup_arch(char **cmdline_p,
 	extern void pmac_setup_arch(char **, unsigned long *, unsigned long *);
 	extern void chrp_setup_arch(char **, unsigned long *, unsigned long *);
 	extern void prep_setup_arch(char **, unsigned long *, unsigned long *);
-	
+ll_printk("setup_arch() enter\n");	
 	switch (_machine)
 	{
 	case _MACH_Pmac:
@@ -270,6 +272,7 @@ __initfunc(void setup_arch(char **cmdline_p,
 	default:
 		printk("Unknown machine %d in setup_arch()\n",_machine);
 	}
+ll_printk("setup_arch() done\n");	
 }
 
 

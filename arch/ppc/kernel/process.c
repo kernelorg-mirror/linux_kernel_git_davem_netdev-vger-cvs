@@ -377,7 +377,7 @@ print_backtrace(unsigned long *sp)
 	printk("\n");
 }
 
-#if 0
+#if 1
 /*
  * Low level print for debugging - Cort
  */

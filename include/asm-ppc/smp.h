@@ -1,12 +1,13 @@
 /* smp.h: PPC specific SMP stuff.
  *
- * Copyright (C) 1996 David S. Miller (davem@caip.rutgers.edu)
+ * Taken from asm-sparc/smp.h
  */
 
 #ifndef _PPC_SMP_H
 #define _PPC_SMP_H
 
 #include <linux/kernel.h> /* for panic */
+#include <linux/tasks.h> /* for NR_CPUS */
 
 #ifdef __SMP__
 
@@ -39,16 +40,12 @@ extern unsigned long smp_proc_in_lock[NR_CPUS];
 
 extern __inline__ int hard_smp_processor_id(void)
 {
-	int cpuid;
-	if ( ! have_of() ) /* assume prep */
-		panic("hard_smp_processor_id()\n");
-	else
-		panic("hard_smp_processor_id()\n");
-
+	int cpuid = 0;
+	/* assume cpu # 0 for now */
 	return cpuid;
 }
 
-#define smp_processor_id() hard_smp_processor_id()
+#define smp_processor_id hard_smp_processor_id
 
 #endif /* __ASSEMBLY__ */
 

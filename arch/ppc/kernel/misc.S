@@ -151,6 +151,13 @@ _GLOBAL(atomic_add)
 	stwcx.	r5,0,r4		/* Update with new value */
 	bne-	10b		/* Retry if "reservation" (i.e. lock) lost */
 	blr
+_GLOBAL(atomic_add_return)
+10:	lwarx	r5,0,r4		/* Fetch old value & reserve */
+	add	r5,r5,r3	/* Perform 'add' operation */
+	stwcx.	r5,0,r4		/* Update with new value */
+	bne-	10b		/* Retry if "reservation" (i.e. lock) lost */
+	mr	r3,r5
+	blr
 _GLOBAL(atomic_sub)
 10:	lwarx	r5,0,r4		/* Fetch old value & reserve */
 	sub	r5,r5,r3	/* Perform 'add' operation */
@@ -387,7 +394,7 @@ sys_call_table:
 	.long sys_mknod
 	.long sys_chmod		/* 15 */
 	.long sys_chown
-	.long sys_break
+	.long /*sys_break*/ sys_ni_syscall
 	.long sys_stat
 	.long sys_lseek
 	.long sys_getpid	/* 20 */
@@ -401,11 +408,11 @@ sys_call_table:
 	.long sys_fstat
 	.long sys_pause
 	.long sys_utime		/* 30 */
-	.long sys_stty
-	.long sys_gtty
+	.long /*sys_stty*/ sys_ni_syscall
+	.long /*sys_gtty*/ sys_ni_syscall
 	.long sys_access
 	.long sys_nice
-	.long sys_ftime		/* 35 */
+	.long /*sys_ftime*/ sys_ni_syscall		/* 35 */
 	.long sys_sync
 	.long sys_kill
 	.long sys_rename
@@ -414,7 +421,7 @@ sys_call_table:
 	.long sys_dup
 	.long sys_pipe
 	.long sys_times
-	.long sys_prof
+	.long /*sys_prof*/ sys_ni_syscall
 	.long sys_brk		/* 45 */
 	.long sys_setgid
 	.long sys_getgid
@@ -422,13 +429,13 @@ sys_call_table:
 	.long sys_geteuid
 	.long sys_getegid	/* 50 */
 	.long sys_acct
-	.long sys_phys
-	.long sys_lock
+	.long /*sys_phys*/ sys_ni_syscall
+	.long /*sys_lock*/ sys_ni_syscall
 	.long sys_ioctl
 	.long sys_fcntl		/* 55 */
-	.long sys_mpx
+	.long /*sys_mpx*/ sys_ni_syscall
 	.long sys_setpgid
-	.long sys_ulimit
+	.long /*sys_ulimit*/ sys_ni_syscall
 	.long sys_olduname
 	.long sys_umask		/* 60 */
 	.long sys_chroot
@@ -468,7 +475,7 @@ sys_call_table:
 	.long sys_fchown	/* 95 */
 	.long sys_getpriority
 	.long sys_setpriority
-	.long sys_profil
+	.long /*sys_profil*/ sys_ni_syscall
 	.long sys_statfs
 	.long sys_fstatfs	/* 100 */
 	.long sys_ioperm
@@ -539,6 +546,7 @@ sys_call_table:
 	.long sys_query_module
 	.long sys_poll
 	.long sys_nfsservctl
-	.long sys_debug
+	.long sys_setresgid	
+	.long sys_getresgid	/* 170 */
 	.space (NR_syscalls-170)*4
 

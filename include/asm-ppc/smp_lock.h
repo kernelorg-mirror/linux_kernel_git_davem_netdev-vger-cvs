@@ -1,7 +1,6 @@
 #ifndef __PPC_SMPLOCK_H
 #define __PPC_SMPLOCK_H
 
-#include <linux/kernel.h> /* for panic */
 #ifndef __SMP__
 
 #define lock_kernel()		do { } while (0)
@@ -9,7 +8,7 @@
 #define release_kernel_lock(task, cpu, depth)	((depth) = 1)
 #define reacquire_kernel_lock(task, cpu, depth)	do { } while(0)
 
-#else
+#else /* __SMP__ */
 
 /* Release global kernel lock and global interrupt lock */
 #define release_kernel_lock(task, cpu, depth)		\
@@ -29,10 +28,11 @@ do {							\
 do { if (depth) \
 	{ __cli(); \
 	  __asm__ __volatile__( \
-	  "blr __lock_kernel\n\t" \
+          "bl __lock_kernel\n\t" \
 	  "stw %2,%0\n\t" \
-	  : "=m" (task->lock_depth) \
-	  : "d" (cpu), "c" (depth)); \
+	  :: "m" (task->lock_depth), \
+	   "r" (cpu), "r" (depth) \
+	  : "memory" ); \
 	  __sti(); \
        } \
 } while (0)
@@ -45,13 +45,13 @@ do { if (depth) \
 
 extern __inline__ void lock_kernel(void)
 {
-	panic("lock_kernel()\n");
+	printk("lock_kernel()\n");
 }
 
 /* Release kernel global lock. */
 extern __inline__ void unlock_kernel(void)
 {
-	panic("unlock_kernel()\n");
+	printk("unlock_kernel()\n");
 }
 
 
