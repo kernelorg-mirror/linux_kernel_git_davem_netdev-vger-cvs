@@ -17,8 +17,10 @@
 
 /* to mask away the intra-page address bits */
 #define PAGE_MASK         (~(PAGE_SIZE-1))
+#endif /* !(__ASSEMBLY__)*/
 
 #ifdef __KERNEL__
+#ifndef __ASSEMBLY__
 
 /* The following structure is used to hold the physical
  * memory configuration of the machine.  This is filled
@@ -114,6 +116,8 @@ typedef unsigned long pgprot_t;
 #define PTE_RESV  0x00f80000   /* reserved bits */
 #define PTE_PHYPG 0x0007ffff   /* phys pg number, sun4c only uses 16bits */
 
+#ifndef __ASSEMBLY__
+
 extern __inline__ unsigned long get_segmap(unsigned long addr)
 {
   register unsigned long entry;
@@ -173,6 +177,8 @@ extern __inline__ int get_context(void)
 }
 
 typedef unsigned short mem_map_t;
+
+#endif /* __ASSEMBLY__ */
 
 #endif /* __KERNEL__ */
 
