@@ -1,4 +1,4 @@
-/* $Id: psycho.c,v 1.38 1998-04-01 20:41:55 ecd Exp $
+/* $Id: psycho.c,v 1.39 1998-04-03 22:37:48 ecd Exp $
  * psycho.c: Ultra/AX U2P PCI controller support.
  *
  * Copyright (C) 1997 David S. Miller (davem@caipfs.rutgers.edu)
@@ -1319,14 +1319,35 @@ __initfunc(unsigned int psycho_irq_build(struct linux_pbm_info *pbm, unsigned in
 }
 
 __initfunc(static int pbm_intmap_match(struct linux_pbm_info *pbm,
+				       struct pci_dev *pdev,
 				       struct linux_prom_pci_registers *preg,
 				       unsigned int *interrupt))
 {
+	struct linux_prom_pci_registers ppreg;
 	unsigned int hi, mid, lo, irq;
 	int i;
 
 	if (!pbm->num_pbm_intmap)
 		return 0;
+
+	/*
+	 * Underneath a bridge, use register of parent bridge.
+	 */
+	if (pdev->bus->number != pbm->pci_first_busno) {
+		struct pcidev_cookie *pcp = pdev->bus->self->sysdata;
+		int node;
+
+		if (!pcp)
+			goto out;
+
+		node = pcp->prom_node;
+
+		i = prom_getproperty(node, "reg", &ppreg, sizeof(ppreg));
+		if(i == 0 || i == -1)
+			goto out;
+
+		preg = &ppreg;
+	}
 
 	hi = preg->phys_hi & pbm->pbm_intmask.phys_hi;
 	mid = preg->phys_mid & pbm->pbm_intmask.phys_mid;
@@ -1342,6 +1363,7 @@ __initfunc(static int pbm_intmap_match(struct linux_pbm_info *pbm,
 		}
 	}
 
+out:
 	prom_printf("pbm_intmap_match: IRQ [%08x.%08x.%08x.%08x] "
 		    "not found in interrupt-map\n", preg->phys_hi,
 		    preg->phys_mid, preg->phys_lo, *interrupt);
@@ -1370,7 +1392,7 @@ __initfunc(static void fixup_irq(struct pci_dev *pdev,
 	}
 
 	/* See if we find a matching interrupt-map entry. */
-	if (pbm_intmap_match(pbm, preg, &prom_irq)) {
+	if (pbm_intmap_match(pbm, pdev, preg, &prom_irq)) {
 		pdev->irq = psycho_irq_build(pbm,
 					     (pbm->parent->upa_portid << 6)
 					     | prom_irq);
