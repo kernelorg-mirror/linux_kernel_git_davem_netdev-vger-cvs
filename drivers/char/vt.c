@@ -388,8 +388,7 @@ do_fontx_ioctl(int cmd, struct consolefontdesc *user_cfd, int perm)
 	case PIO_FONTX:
 		if (!perm)
 			return -EPERM;
-		i = con_set_font(cfdarg.chardata, 8, cfdarg.charheight, cfdarg.charcount);
-		return i ? i : 0;
+		return con_set_font(cfdarg.chardata, 8, cfdarg.charheight, cfdarg.charcount);
 	case GIO_FONTX: {
 		int w, h;
 		int c= cfdarg.charcount;
