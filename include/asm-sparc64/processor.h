@@ -1,4 +1,4 @@
-/* $Id: processor.h,v 1.16 1997-04-03 13:03:53 davem Exp $
+/* $Id: processor.h,v 1.17 1997-04-04 00:50:26 davem Exp $
  * include/asm-sparc64/processor.h
  *
  * Copyright (C) 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -10,7 +10,6 @@
 #include <asm/a.out.h>
 #include <asm/pstate.h>
 #include <asm/ptrace.h>
-#include <asm/head.h>
 #include <asm/signal.h>
 #include <asm/segment.h>
 
@@ -29,6 +28,7 @@
 
 #ifndef __ASSEMBLY__
 
+/* XXX Floating point queue does not exist on Ultra, delete me. -DaveM */
 struct fpq {
 	unsigned long *insn_addr;
 	unsigned long insn;
@@ -185,11 +185,16 @@ extern __inline__ void start_thread32(struct pt_regs *regs, unsigned long pc,
 
 #ifdef __KERNEL__
 /* Allocation and freeing of basic task resources. */
+
+/* XXX FIXME For task_struct must use SLAB or something other than
+ * XXX kmalloc() as FPU registers in TSS require that entire structure
+ * XXX be 64-byte aligned as well.
+ */
 #define alloc_kernel_stack(tsk)		__get_free_page(GFP_KERNEL)
 #define free_kernel_stack(stack)	free_page(stack)
 #define alloc_task_struct()		kmalloc(sizeof(struct task_struct), GFP_KERNEL)
 #define free_task_struct(tsk)		kfree(tsk)
-#endif
+#endif /* __KERNEL__ */
 
 #endif /* !(__ASSEMBLY__) */
 

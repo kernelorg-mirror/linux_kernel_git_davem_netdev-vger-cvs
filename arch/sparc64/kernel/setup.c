@@ -1,4 +1,4 @@
-/*  $Id: setup.c,v 1.4 1997-04-01 09:34:30 davem Exp $
+/*  $Id: setup.c,v 1.5 1997-04-04 00:49:52 davem Exp $
  *  linux/arch/sparc64/kernel/setup.c
  *
  *  Copyright (C) 1995,1996  David S. Miller (davem@caip.rutgers.edu)
@@ -304,7 +304,7 @@ __initfunc(void setup_arch(char **cmdline_p,
 	phys_base = lowest_paddr;
 
 	*memory_start_p = PAGE_ALIGN(((unsigned long) &end));
-	*memory_end_p = (end_of_phys_memory + KERNBASE);
+	*memory_end_p = (end_of_phys_memory + PAGE_OFFSET);
 
 #ifndef NO_DAVEM_DEBUGGING
 	prom_printf("phys_base[%016lx] memory_start[%016lx] memory_end[%016lx]\n",
@@ -322,7 +322,7 @@ __initfunc(void setup_arch(char **cmdline_p,
 #ifdef CONFIG_BLK_DEV_INITRD
 	if (ramdisk_image) {
 		initrd_start = ramdisk_image;
-		if (initrd_start < KERNBASE) initrd_start += KERNBASE;
+		if (initrd_start < PAGE_OFFSET) initrd_start += PAGE_OFFSET;
 		initrd_end = initrd_start + ramdisk_size;
 		if (initrd_end > *memory_end_p) {
 			printk(KERN_CRIT "initrd extends beyond end of memory "
@@ -339,7 +339,7 @@ __initfunc(void setup_arch(char **cmdline_p,
 
 	/* Due to stack alignment restrictions and assumptions... */
 	init_task.mm->mmap->vm_page_prot = PAGE_SHARED;
-	init_task.mm->mmap->vm_start = KERNBASE;
+	init_task.mm->mmap->vm_start = PAGE_OFFSET;
 	init_task.mm->mmap->vm_end = *memory_end_p;
 	init_task.mm->context = (unsigned long) NO_CONTEXT;
 	init_task.tss.kregs = &fake_swapper_regs;

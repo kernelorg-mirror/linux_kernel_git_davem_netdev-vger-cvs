@@ -1,4 +1,4 @@
-/* $Id: suncons.c,v 1.57 1997-04-01 03:43:20 davem Exp $
+/* $Id: suncons.c,v 1.58 1997-04-04 00:50:04 davem Exp $
  *
  * suncons.c: Sun SparcStation console support.
  *
@@ -886,7 +886,7 @@ __initfunc(static void
 	fbinfo [n].type.fb_size   = PAGE_ALIGN((linebytes) * (fbinfo [n].type.fb_height));
 	fbinfo [n].space = io;
 	fbinfo [n].blanked = 0;
-	if (con_base >= KERNBASE)
+	if (con_base >= PAGE_OFFSET)
 		fbinfo [n].base = con_base;
 	else
 		fbinfo [n].base = 0;

@@ -1,4 +1,4 @@
-/*  $Id: init.c,v 1.18 1997-04-03 21:58:32 davem Exp $
+/*  $Id: init.c,v 1.19 1997-04-04 00:49:58 davem Exp $
  *  arch/sparc64/mm/init.c
  *
  *  Copyright (C) 1996,1997 David S. Miller (davem@caip.rutgers.edu)
@@ -16,6 +16,7 @@
 #include <asm/oplib.h>
 #include <asm/iommu.h>
 #include <asm/io.h>
+#include <asm/mmu_context.h>
 #include <asm/vaddrs.h>
 
 extern void show_net_buffers(void);
@@ -23,17 +24,13 @@ extern unsigned long device_scan(unsigned long);
 
 struct sparc_phys_banks sp_banks[SPARC_PHYS_BANKS];
 
-struct ctx_list *ctx_list_pool;
-struct ctx_list ctx_free;
-struct ctx_list ctx_used;
-
-#define NUMCTX	2048
-
 /* Ugly, but necessary... -DaveM */
 unsigned long phys_base, null_pmd_table, null_pte_table;
 
 extern unsigned long empty_null_pmd_table;
 extern unsigned long empty_null_pte_table;
+
+unsigned long tlb_context_cache = CTX_FIRST_VERSION;
 
 /*
  * BAD_PAGE is the page that is used for page faults when linux
@@ -274,28 +271,6 @@ char *mmu_info(void)
 	return "MMU Type: Spitfire\n\tFIXME: Write this\n";
 }
 
-__initfunc(
-static unsigned long sparc_context_init(unsigned long start_mem))
-{
-	int ctx;
-
-	ctx_list_pool = (struct ctx_list *) start_mem;
-	start_mem += (NUMCTX * sizeof(struct ctx_list));
-	/* Context 0 is reserved for PROM and uaccess stuff */
-	for(ctx = 1; ctx < NUMCTX; ctx++) {
-		struct ctx_list *clist;
-
-		clist = (ctx_list_pool + ctx);
-		clist->ctx_number = ctx;
-		clist->ctx_mm = 0;
-	}
-	ctx_free.next = ctx_free.prev = &ctx_free;
-	ctx_used.next = ctx_used.prev = &ctx_used;
-	for(ctx = 1; ctx < NUMCTX; ctx++)
-		add_to_free_ctxlist(ctx_list_pool + ctx);
-	return start_mem;
-}
-
 static unsigned long mempool;
 
 struct linux_prom_translation {
@@ -529,11 +504,11 @@ paging_init(unsigned long start_mem, unsigned long end_mem))
 
 	/* Must create 2nd locked DTLB entry if physical ram starts at
 	 * 4MB absolute or higher, kernel image has been placed in the
-	 * right place at KERNBASE but references to start_mem and pages
+	 * right place at PAGE_OFFSET but references to start_mem and pages
 	 * will be to the perfect alias mapping, so set it up now.
 	 */
 	if(phys_base >= (4 * 1024 * 1024)) {
-		unsigned long alias_base = phys_base + KERNBASE;
+		unsigned long alias_base = phys_base + PAGE_OFFSET;
 		unsigned long pte;
 		unsigned long flags;
 
@@ -610,7 +585,7 @@ paging_init(unsigned long start_mem, unsigned long end_mem))
 	membar("#Sync");
 
 	/* Really paranoid. */
-	flushi(KERNBASE);
+	flushi(PAGE_OFFSET);
 	membar("#Sync");
 
 	/* Cleanup the extra locked TLB entry we created since we have the
@@ -618,11 +593,11 @@ paging_init(unsigned long start_mem, unsigned long end_mem))
 	 */
 	if(phys_base >= (4 * 1024 * 1024)) {
 		/* We only created DTLB mapping of this stuff. */
-		spitfire_flush_dtlb_nucleus_page(phys_base + KERNBASE);
+		spitfire_flush_dtlb_nucleus_page(phys_base + PAGE_OFFSET);
 		membar("#Sync");
 
 		/* Paranoid */
-		flushi(KERNBASE);
+		flushi(PAGE_OFFSET);
 		membar("#Sync");
 	}
 
@@ -630,11 +605,7 @@ paging_init(unsigned long start_mem, unsigned long end_mem))
 
 	flush_tlb_all();
 
-	start_mem = PAGE_ALIGN(mempool);
-
-	start_mem = free_area_init(start_mem, end_mem);
-
-	start_mem = sparc_context_init(start_mem);
+	start_mem = free_area_init(PAGE_ALIGN(mempool), end_mem);
 
 	return device_scan (PAGE_ALIGN (start_mem));
 }
@@ -648,7 +619,7 @@ __initfunc(static void taint_real_pages(unsigned long start_mem, unsigned long e
 	unsigned long addr, tmp2 = 0;
 
 	for(addr = PAGE_OFFSET; addr < end_mem; addr += PAGE_SIZE) {
-		if(addr >= KERNBASE && addr < start_mem)
+		if(addr >= PAGE_OFFSET && addr < start_mem)
 			addr = start_mem;
 		for(tmp2=0; sp_banks[tmp2].num_bytes != 0; tmp2++) {
 			unsigned long phys_addr = __pa(addr);
@@ -675,9 +646,9 @@ __initfunc(void mem_init(unsigned long start_mem, unsigned long end_mem))
 	high_memory = (void *) end_mem;
 
 	start_mem = PAGE_ALIGN(start_mem);
-	num_physpages = (start_mem - phys_base - KERNBASE) >> PAGE_SHIFT;
+	num_physpages = (start_mem - phys_base - PAGE_OFFSET) >> PAGE_SHIFT;
 
-	addr = KERNBASE;
+	addr = PAGE_OFFSET;
 	while(addr < start_mem) {
 #ifdef CONFIG_BLK_DEV_INITRD
 		if (initrd_below_start_ok && addr >= initrd_start && addr < initrd_end)
@@ -692,9 +663,9 @@ __initfunc(void mem_init(unsigned long start_mem, unsigned long end_mem))
 	data_end = start_mem - phys_base;
 	for (addr = PAGE_OFFSET; addr < end_mem; addr += PAGE_SIZE) {
 		if(PageReserved(mem_map + MAP_NR(addr))) {
-			if ((addr < (unsigned long) &etext) && (addr >= KERNBASE))
+			if ((addr < (unsigned long) &etext) && (addr >= PAGE_OFFSET))
 				codepages++;
-			else if((addr < data_end) && (addr >= KERNBASE))
+			else if((addr < data_end) && (addr >= PAGE_OFFSET))
 				datapages++;
 			continue;
 		}

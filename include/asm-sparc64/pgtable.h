@@ -1,4 +1,4 @@
-/* $Id: pgtable.h,v 1.24 1997-04-03 12:26:49 davem Exp $
+/* $Id: pgtable.h,v 1.25 1997-04-04 00:50:25 davem Exp $
  * pgtable.h: SpitFire page table operations.
  *
  * Copyright 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -50,6 +50,7 @@
 /* the no. of pointers that fit on a page */
 #define PTRS_PER_PAGE	(1UL << (PAGE_SHIFT-3))
 
+/* NOTE: TLB miss handlers depend heavily upon where this is. */
 #define VMALLOC_START		0xFFFFFc0000000000UL
 #define VMALLOC_VMADDR(x)	((unsigned long)(x))
 
@@ -90,17 +91,26 @@
 #define __ACCESS_BITS	(_PAGE_ACCESSED | _PAGE_READ | _PAGE_R)
 #define __PRIV_BITS	(_PAGE_P | _PAGE_PRIV)
 
-/* David: Please FIXME these. I just define them somehow to get it compile. jj */
-#define PAGE_NONE	__pgprot (_PAGE_VALID | _PAGE_CACHE | __PRIV_BITS | __ACCESS_BITS)
-#define PAGE_SHARED	__pgprot (_PAGE_VALID | _PAGE_CACHE | __ACCESS_BITS | _PAGE_W | _PAGE_WRITE)
-#define PAGE_COPY	__pgprot (_PAGE_VALID | _PAGE_CACHE | __ACCESS_BITS)
-#define PAGE_READONLY	__pgprot (_PAGE_VALID | _PAGE_CACHE | __ACCESS_BITS)
-#define PAGE_KERNEL	__pgprot (_PAGE_VALID | _PAGE_CACHE | __PRIV_BITS | __ACCESS_BITS | __DIRTY_BITS)
+#define PAGE_NONE	__pgprot (_PAGE_PRESENT | _PAGE_VALID | _PAGE_CACHE | \
+				  __PRIV_BITS | __ACCESS_BITS)
+
+#define PAGE_SHARED	__pgprot (_PAGE_PRESENT | _PAGE_VALID | _PAGE_CACHE | \
+				  __ACCESS_BITS | _PAGE_W | _PAGE_WRITE)
+
+#define PAGE_COPY	__pgprot (_PAGE_PRESENT | _PAGE_VALID | _PAGE_CACHE | \
+				  __ACCESS_BITS)
+
+#define PAGE_READONLY	__pgprot (_PAGE_PRESENT | _PAGE_VALID | _PAGE_CACHE | \
+				  __ACCESS_BITS)
+
+#define PAGE_KERNEL	__pgprot (_PAGE_PRESENT | _PAGE_VALID | _PAGE_CACHE | \
+				  __PRIV_BITS | __ACCESS_BITS | __DIRTY_BITS)
+
 #define PAGE_INVALID	__pgprot (0)
 
 #define _PFN_MASK	_PAGE_PADDR
 
-#define _PAGE_CHG_MASK	(_PFN_MASK | _PAGE_MODIFIED | _PAGE_ACCESSED)
+#define _PAGE_CHG_MASK	(_PFN_MASK | _PAGE_MODIFIED | _PAGE_ACCESSED | _PAGE_PRESENT)
 
 #define pg_iobits (_PAGE_VALID | __PRIV_BITS | __ACCESS_BITS | _PAGE_E)
 
@@ -265,7 +275,8 @@ extern __inline__ void flush_tlb_all(void)
 	save_and_cli(flags);
 	__asm__ __volatile__("stxa	%%g0, [%0] %1\n\t"
 			     "stxa	%%g0, [%0] %2"
-			     : : "r" (TLB_TAG_ACCESS), "i" (ASI_IMMU), "i" (ASI_DMMU));
+			     : /* No outputs */
+			     : "r" (TLB_TAG_ACCESS), "i" (ASI_IMMU), "i" (ASI_DMMU));
 	for(entry = 0; entry < 62; entry++) {
 		spitfire_put_dtlb_data(entry, 0x0UL);
 		spitfire_put_itlb_data(entry, 0x0UL);
@@ -400,7 +411,7 @@ extern inline pte_t pte_mkdirty(pte_t pte)
 	if(pte_val(pte) & _PAGE_WRITE)
 		return __pte(pte_val(pte) | (_PAGE_MODIFIED | _PAGE_W));
 	else
-		return __pte(pte_val(pte) | _PAGE_MODIFIED);
+		return __pte(pte_val(pte) | (_PAGE_MODIFIED));
 }
 
 extern inline pte_t pte_mkyoung(pte_t pte)
@@ -408,7 +419,7 @@ extern inline pte_t pte_mkyoung(pte_t pte)
 	if(pte_val(pte) & _PAGE_READ)
 		return __pte(pte_val(pte) | (_PAGE_ACCESSED | _PAGE_R));
 	else
-		return __pte(pte_val(pte) | _PAGE_ACCESSED);
+		return __pte(pte_val(pte) | (_PAGE_ACCESSED));
 }
 
 extern inline void SET_PAGE_DIR(struct task_struct *tsk, pgd_t *pgdir)
@@ -423,7 +434,8 @@ extern inline void SET_PAGE_DIR(struct task_struct *tsk, pgd_t *pgdir)
 			wrpr		%%o4, %1, %%pstate
 			mov		%0, %%g7
 			wrpr		%%o4, 0x0, %%pstate
-		" : : "r" (paddr), "i" (PSTATE_MG|PSTATE_IE)
+		" : /* No outputs */
+		  : "r" (paddr), "i" (PSTATE_MG|PSTATE_IE)
 		  : "o4");
 	}
 }
@@ -651,45 +663,14 @@ extern inline void update_mmu_cache(struct vm_area_struct * vma,
 
 /* Make a non-present pseudo-TTE. */
 extern inline pte_t mk_swap_pte(unsigned long type, unsigned long offset)
-{ pte_t pte; pte_val(pte) = (type) | (offset << 8); return pte; }
+{ pte_t pte; pte_val(pte) = (type<<PAGE_SHIFT)|(offset<<(PAGE_SHIFT+8)); return pte; }
 
 extern inline pte_t mk_pte_io(unsigned long page, pgprot_t prot, int space)
 { pte_t pte; pte_val(pte) = (page) | pgprot_val(prot); return pte; }
 
-extern inline void switch_to_context(struct task_struct *tsk)
-/* FIXME: Write this soon */
-{ }
-
-/* XXX This needs to be fixed. -DaveM */
-#define SWP_TYPE(entry)		(((entry) & 0xff))
-#define SWP_OFFSET(entry)	((entry) >> 8)
+#define SWP_TYPE(entry)		(((entry>>PAGE_SHIFT) & 0xff))
+#define SWP_OFFSET(entry)	((entry) >> (PAGE_SHIFT+8))
 #define SWP_ENTRY(type,offset)	pte_val(mk_swap_pte((type),(offset)))
-
-struct ctx_list {
-	struct ctx_list *next;
-	struct ctx_list *prev;
-	unsigned int ctx_number;
-	struct mm_struct *ctx_mm;
-};
-
-extern struct ctx_list *ctx_list_pool;  /* Dynamically allocated */
-extern struct ctx_list ctx_free;        /* Head of free list */
-extern struct ctx_list ctx_used;        /* Head of used contexts list */
-
-extern __inline__ void remove_from_ctx_list(struct ctx_list *entry)
-{
-	entry->next->prev = entry->prev;
-	entry->prev->next = entry->next;
-}
-
-extern __inline__ void add_to_ctx_list(struct ctx_list *head, struct ctx_list *entry)
-{
-	entry->next = head;
-	(entry->prev = head->prev)->next = entry;
-	head->prev = entry;
-}
-#define add_to_free_ctxlist(entry) add_to_ctx_list(&ctx_free, entry)
-#define add_to_used_ctxlist(entry) add_to_ctx_list(&ctx_used, entry)
 
 #endif /* !(__ASSEMBLY__) */
 

@@ -1,10 +1,8 @@
-/* $Id: irq.h,v 1.3 1997-03-26 18:34:57 jj Exp $
+/* $Id: irq.h,v 1.4 1997-04-04 00:50:20 davem Exp $
  * irq.h: IRQ registers on the 64-bit Sparc.
  *
  * Copyright (C) 1996 David S. Miller (davem@caip.rutgers.edu)
  */
-
-/* XXX Write the sun5 specific code... XXX */
 
 #ifndef _SPARC64_IRQ_H
 #define _SPARC64_IRQ_H
@@ -20,12 +18,14 @@ extern void enable_irq(unsigned int);
 extern void init_timers(void (*lvl10_irq)(int, void *, struct pt_regs *));
 
 #ifdef __SMP__
-extern void (*set_cpu_int)(int, int);
-extern void (*clear_cpu_int)(int, int);
-extern void (*set_irq_udt)(int);
+extern void set_cpu_int(int, int);
+extern void clear_cpu_int(int, int);
+extern void set_irq_udt(int);
 #endif
 
-extern int request_fast_irq(unsigned int irq, void (*handler)(int, void *, struct pt_regs *), unsigned long flags, __const__ char *devname);
+extern int request_fast_irq(unsigned int irq,
+			    void (*handler)(int, void *, struct pt_regs *),
+			    unsigned long flags, __const__ char *devname);
 
 extern __inline__ void set_softint(unsigned long bits)
 {
@@ -45,7 +45,7 @@ extern __inline__ unsigned long get_softint(void)
 {
 	unsigned long retval;
 
-	__asm__ __volatile__("rd	%%softint,%0"
+	__asm__ __volatile__("rd	%%softint, %0"
 			     : "=r" (retval));
 	return retval;
 }
