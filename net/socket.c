@@ -843,7 +843,7 @@ int sock_create(int family, int type, int protocol, struct socket **res)
 	 */
 	if (family < 0 || family >= NPROTO)
 		return -EAFNOSUPPORT;
-	if (type >= SOCK_MAX)
+	if (type < 0 || type >= SOCK_MAX)
 		return -EINVAL;
 
 	/* Compatibility.
