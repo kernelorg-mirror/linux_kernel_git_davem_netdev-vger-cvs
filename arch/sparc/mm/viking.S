@@ -1,4 +1,4 @@
-/* $Id: viking.S,v 1.9 1998-02-13 15:35:05 jj Exp $
+/* $Id: viking.S,v 1.10 1998-02-19 08:43:42 ecd Exp $
  * viking.S: High speed Viking cache/mmu operations
  *
  * Copyright (C) 1997  Eddie C. Dost  (ecd@skynet.be)
@@ -56,6 +56,7 @@ viking_flush_chunk:
 	sethi	%hi(C_LABEL(srmmu_v2p_hash)), %g2
 	srl	%o0, 24, %o1
 	or	%g2, %lo(C_LABEL(srmmu_v2p_hash)), %g2
+	sll	%o1, 2, %o1
 	ld	[%g2 + %o1], %g3
 	and	%o0, PAGE_MASK, %o0
 	cmp	%g3, -1
@@ -130,6 +131,7 @@ viking_mxcc_flush_page:
 	sethi	%hi(C_LABEL(srmmu_v2p_hash)), %g2
 	srl	%o0, 24, %o1
 	or	%g2, %lo(C_LABEL(srmmu_v2p_hash)), %g2
+	sll	%o1, 2, %o1
 	ld	[%g2 + %o1], %g3
 	and	%o0, PAGE_MASK, %o0
 	cmp	%g3, -1
