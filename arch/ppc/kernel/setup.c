@@ -1,5 +1,5 @@
 /*
- * $Id: setup.c,v 1.83 1998/06/07 21:41:56 geert Exp $
+ * $Id: setup.c,v 1.84 1998/06/10 04:41:32 cort Exp $
  * Common prep/pmac/chrp boot and setup code.
  */
 
@@ -29,8 +29,8 @@
 
 /* APUS defs */
 extern unsigned long m68k_machtype;
-extern struct mem_info m68k_ramdisk;
-extern int m68k_parse_bootinfo(const struct bi_record *);
+extern struct mem_info ramdisk = {0, 0};
+extern int parse_bootinfo(const struct bi_record *);
 extern char _end[];
 /* END APUS defs */
 
@@ -496,8 +496,8 @@ int get_cpuinfo(char *buffer)
 		len += chrp_get_cpuinfo(buffer+len);
 		break;
 	case _MACH_apus:
-		len += sprintf (buffer+len, "\nSecondary CPU:\n");
-		len += apus_get_cpuinfo(buffer+len);
+		/* Not much point in printing m68k info when it is not
+                   used. */
 		break;
 	}
 #endif /* ndef CONFIG_MBX */	
@@ -661,15 +661,15 @@ identify_machine(unsigned long r3, unsigned long r4, unsigned long r5,
 	case _MACH_apus:
 		/* Parse bootinfo. The bootinfo is located right after
                    the kernel bss */
-		m68k_parse_bootinfo((const struct bi_record *)&_end);
+		parse_bootinfo((const struct bi_record *)&_end);
 #ifdef CONFIG_BLK_DEV_INITRD
 		/* Take care of initrd if we have one. Use data from
 		   bootinfo to avoid the need to initialize PPC
 		   registers when kernel is booted via a PPC reset. */
-		if ( m68k_ramdisk.addr ) {
-			initrd_start = (unsigned long) __va(m68k_ramdisk.addr);
+		if ( ramdisk.addr ) {
+			initrd_start = (unsigned long) __va(ramdisk.addr);
 			initrd_end = (unsigned long) 
-				__va(m68k_ramdisk.size + m68k_ramdisk.addr);
+				__va(ramdisk.size + ramdisk.addr);
 		}
 		/* Make sure code below is not executed. */
 		r4 = 0;
@@ -678,6 +678,8 @@ identify_machine(unsigned long r3, unsigned long r4, unsigned long r5,
 #if !defined(CONFIG_MACH_SPECIFIC)
 		ISA_DMA_THRESHOLD = 0x00ffffff;
 #endif /* ! CONFIG_MACH_SPECIFIC */
+		break;
+
 	default:
 		printk("Unknown machine type in identify_machine!\n");
 	}
@@ -716,8 +718,8 @@ __initfunc(void setup_arch(char **cmdline_p,
 	extern void pmac_setup_arch(unsigned long *, unsigned long *);
 	extern void chrp_setup_arch(unsigned long *, unsigned long *);
 	extern void prep_setup_arch(unsigned long *, unsigned long *);
-	extern void apus_setup_arch(char **, unsigned long *, unsigned long *);
 	extern void mbx_setup_arch(unsigned long *, unsigned long *);
+	extern void apus_setup_arch(unsigned long *, unsigned long *);
 	extern int panic_timeout;
 	extern char _etext[], _edata[];
 	extern char *klimit;
@@ -758,7 +760,7 @@ __initfunc(void setup_arch(char **cmdline_p,
 		break;
 	case _MACH_apus:
 		m68k_machtype = MACH_AMIGA;
-		apus_setup_arch(cmdline_p,memory_start_p,memory_end_p);
+		apus_setup_arch(memory_start_p,memory_end_p);
 		break;
 	default:
 		printk("Unknown machine %d in setup_arch()\n", _machine);

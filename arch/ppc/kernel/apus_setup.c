@@ -1,11 +1,99 @@
-#include "../../m68k/kernel/setup.c"
+/*
+ *  linux/arch/ppc/kernel/apus_setup.c
+ *
+ *  Copyright (C) 1998  Jesper Skov
+ *
+ *  Basically what is needed to replace functionality found in
+ *  arch/m68k allowing Amiga drivers to work under APUS.
+ *  Bits of code and/or ideas from arch/m68k and arch/ppc files.
+ */
+
+#include <linux/config.h>
+#include <linux/types.h>
+#include <linux/kernel.h>
+#include <linux/sched.h>
+#include <linux/kd.h>
+#include <linux/init.h>
+
+#include <asm/setup.h>
+#include <asm/amigahw.h>
+#include <asm/amigappc.h>
+#include <asm/pgtable.h>
+
+unsigned long m68k_machtype;
+char debug_device[6] = "";
+
+void (*mach_sched_init) (void (*handler)(int, void *, struct pt_regs *)) __initdata;
+/* machine dependent keyboard functions */
+int (*mach_keyb_init) (void) __initdata;
+int (*mach_kbdrate) (struct kbd_repeat *) = NULL;
+void (*mach_kbd_leds) (unsigned int) = NULL;
+/* machine dependent irq functions */
+void (*mach_init_IRQ) (void) __initdata;
+void (*(*mach_default_handler)[]) (int, void *, struct pt_regs *) = NULL;
+void (*mach_get_model) (char *model) = NULL;
+int (*mach_get_hardware_list) (char *buffer) = NULL;
+int (*mach_get_irq_list) (char *) = NULL;
+void (*mach_process_int) (int, struct pt_regs *) = NULL;
+/* machine dependent timer functions */
+unsigned long (*mach_gettimeoffset) (void);
+void (*mach_gettod) (int*, int*, int*, int*, int*, int*);
+int (*mach_hwclk) (int, struct hwclk_time*) = NULL;
+int (*mach_set_clock_mmss) (unsigned long) = NULL;
+void (*mach_reset)( void );
+long mach_max_dma_address = 0x00ffffff; /* default set to the lower 16MB */
+#if defined(CONFIG_AMIGA_FLOPPY) || defined(CONFIG_ATARI_FLOPPY)
+void (*mach_floppy_setup) (char *, int *) __initdata = NULL;
+void (*mach_floppy_eject) (void) = NULL;
+#endif
+#ifdef CONFIG_HEARTBEAT
+void (*mach_heartbeat) (int) = NULL;
+#endif
 
 extern unsigned long amiga_model;
-extern unsigned decrementer_count;	/* count value for 1e6/HZ microseconds */
-extern unsigned count_period_num;	/* 1 decrementer count equals */
-extern unsigned count_period_den;	/* count_period_num / count_period_den us */
+extern unsigned decrementer_count;/* count value for 1e6/HZ microseconds */
+extern unsigned count_period_num; /* 1 decrementer count equals */
+extern unsigned count_period_den; /* count_period_num / count_period_den us */
 
-#include <asm/amigappc.h>
+extern struct mem_info memory[NUM_MEMINFO];/* memory description */
+
+extern void amiga_floppy_setup(char *, int *);
+extern void config_amiga(void);
+
+/*********************************************************** SETUP */
+/* From arch/m68k/kernel/setup.c. */
+__initfunc(void apus_setup_arch(unsigned long * memory_start_p,
+				unsigned long * memory_end_p))
+{
+	extern char cmd_line[];
+	int i;
+	char *p, *q;
+
+	/* Parse the command line for arch-specific options.
+	 * For the m68k, this is currently only "debug=xxx" to enable printing
+	 * certain kernel messages to some machine-specific device.  */
+	for( p = cmd_line; p && *p; ) {
+	    i = 0;
+	    if (!strncmp( p, "debug=", 6 )) {
+		strncpy( debug_device, p+6, sizeof(debug_device)-1 );
+		debug_device[sizeof(debug_device)-1] = 0;
+		if ((q = strchr( debug_device, ' ' ))) *q = 0;
+		i = 1;
+	    }
+
+	    if (i) {
+		/* option processed, delete it */
+		if ((q = strchr( p, ' ' )))
+		    strcpy( p, q+1 );
+		else
+		    *p = 0;
+	    } else {
+		if ((p = strchr( p, ' ' ))) ++p;
+	    }
+	}
+
+	config_amiga();
+}
 
 void apus_calibrate_decr(void)
 {
@@ -74,13 +162,31 @@ void apus_calibrate_decr(void)
         count_period_den = freq / 1000000;
 }
 
-int mm_end_of_chunk (unsigned long addr, int len)
+void arch_gettod(int *year, int *mon, int *day, int *hour,
+		 int *min, int *sec)
 {
-	if (m68k_memory[0].addr + m68k_memory[0].size == addr + len)
-		return 1;
-	return 0;
+	if (mach_gettod)
+		mach_gettod(year, mon, day, hour, min, sec);
+	else
+		*year = *mon = *day = *hour = *min = *sec = 0;
 }
 
+/*********************************************************** FLOPPY */
+#if defined(CONFIG_AMIGA_FLOPPY) || defined(CONFIG_ATARI_FLOPPY)
+__initfunc(void floppy_setup(char *str, int *ints))
+{
+	if (mach_floppy_setup)
+		mach_floppy_setup (str, ints);
+}
+
+void floppy_eject(void)
+{
+	if (mach_floppy_eject)
+		mach_floppy_eject();
+}
+#endif
+
+/*********************************************************** MEMORY */
 extern void
 map_page(struct task_struct *tsk, unsigned long va,
 	 unsigned long pa, int flags);
@@ -145,9 +251,17 @@ exit:
 	return ret;
 }
 
+int mm_end_of_chunk (unsigned long addr, int len)
+{
+	if (memory[0].addr + memory[0].size == addr + len)
+		return 1;
+	return 0;
+}
+
+/*********************************************************** CACHE */
+
 #define L1_CACHE_BYTES 32
 #define MAX_CACHE_SIZE 8192
-
 void cache_push(__u32 addr, int length)
 {
 	addr = mm_ptov(addr);

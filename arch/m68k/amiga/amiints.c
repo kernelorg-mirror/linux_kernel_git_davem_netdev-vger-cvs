@@ -32,11 +32,9 @@
 #include <asm/traps.h>
 #include <asm/amigahw.h>
 #include <asm/amigaints.h>
+
 #ifdef CONFIG_APUS
 #include <asm/amigappc.h>
-/* Rename a few functions. */
-#define amiga_request_irq request_irq
-#define amiga_free_irq free_irq
 #endif
 
 extern int cia_request_irq(struct ciabase *base,int irq,

@@ -28,7 +28,7 @@ ifeq ($(CONFIG_MBX),y)
 O_OBJS += mbx_setup.o mbx_pci.o softemu8xx.o
 else
 ifeq ($(CONFIG_APUS),y)
-O_OBJS += prom.o openpic.o
+O_OBJS += apus_setup.o prom.o openpic.o
 else
 O_OBJS += prep_time.o pmac_time.o chrp_time.o \
 	  prep_setup.o pmac_setup.o pmac_support.o chrp_setup.o \

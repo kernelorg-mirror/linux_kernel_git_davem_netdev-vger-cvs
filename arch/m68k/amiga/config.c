@@ -31,10 +31,6 @@
 #include <asm/machdep.h>
 #include <linux/zorro.h>
 
-#ifdef CONFIG_APUS
-#include <asm/io.h>
-#endif
-
 unsigned long amiga_model;
 unsigned long amiga_eclock;
 unsigned long amiga_masterclock;

@@ -1,5 +1,5 @@
 /*
- *  $Id: init.c,v 1.107 1998/06/07 21:41:57 geert Exp $
+ *  $Id: init.c,v 1.108 1998/06/12 03:23:52 cort Exp $
  *
  *  PowerPC version 
  *    Copyright (C) 1995-1996 Gary Thomas (gdt@linuxppc.org)
@@ -71,9 +71,7 @@ unsigned long avail_start;
 #ifndef __SMP__
 struct pgtable_cache_struct quicklists;
 #endif
-#ifndef CONFIG_APUS
-struct mem_info m68k_memory[NUM_MEMINFO];
-#endif
+struct mem_info memory[NUM_MEMINFO];
 
 void MMU_init(void);
 static void *MMU_get_page(void);
@@ -1273,9 +1271,9 @@ __initfunc(unsigned long *apus_find_end_of_memory(void))
 	 * removed again below.  
 	 * Do it by aligning the size to the nearest 2MB limit upwards.
 	 */
-	m68k_memory[0].size = ((m68k_memory[0].size+0x001fffff) & 0xffe00000);
+	memory[0].size = ((memory[0].size+0x001fffff) & 0xffe00000);
 
-	append_mem_piece(&phys_mem, m68k_memory[0].addr, m68k_memory[0].size);
+	append_mem_piece(&phys_mem, memory[0].addr, memory[0].size);
 
 	phys_avail = phys_mem;
 	kstart = __pa(_stext);
@@ -1288,7 +1286,7 @@ __initfunc(unsigned long *apus_find_end_of_memory(void))
 	 * system has a power-of-two size.
 	 */
 	remove_mem_piece(&phys_avail, 
-			 (m68k_memory[0].addr + m68k_memory[0].size 
+			 (memory[0].addr + memory[0].size 
 			  - HARDWARE_MAPPED_SIZE),
 			 HARDWARE_MAPPED_SIZE, 1);
 
@@ -1296,7 +1294,7 @@ __initfunc(unsigned long *apus_find_end_of_memory(void))
 	 * that the VTOP/PTOV code in head.S would be a mess if it had
 	 * to handle more than one block.
 	 */
-	return __va(m68k_memory[0].addr + m68k_memory[0].size);
+	return __va(memory[0].addr + memory[0].size);
 }
 
 /*
