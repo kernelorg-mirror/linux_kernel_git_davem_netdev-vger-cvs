@@ -55,7 +55,7 @@ struct hpfs_sb_info {
 #define s_hpfs_chk u.hpfs_sb.sb_chk
 #define s_hpfs_was_error u.hpfs_sb.sb_was_error
 #define s_hpfs_chkdsk u.hpfs_sb.sb_chkdsk
-#define s_hpfs_rd_fnode u.hpfs_sb.sb_rd_fnode
+/*#define s_hpfs_rd_fnode u.hpfs_sb.sb_rd_fnode*/
 #define s_hpfs_rd_inode u.hpfs_sb.sb_rd_inode
 #define s_hpfs_cp_table u.hpfs_sb.sb_cp_table
 #define s_hpfs_bmp_dir u.hpfs_sb.sb_bmp_dir
