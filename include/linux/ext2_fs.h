@@ -188,6 +188,7 @@ struct ext2_group_desc
 #define EXT2_SYNC_FL			0x00000008 /* Synchronous updates */
 #define EXT2_IMMUTABLE_FL		0x00000010 /* Immutable file */
 #define EXT2_APPEND_FL			0x00000020 /* writes to file may only append */
+#define EXT2_NODUMP_FL			0x00000040 /* do not dump file */
 #define EXT2_RESERVED_FL		0x80000000 /* reserved for ext2 lib */
 
 /*
