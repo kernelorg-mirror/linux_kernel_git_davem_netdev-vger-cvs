@@ -9,7 +9,7 @@
  *	as published by the Free Software Foundation; either version
  *	2 of the License, or (at your option) any later version.
  *
- *	Version: $Id: ipmr.c,v 1.41 1999-06-03 07:12:37 davem Exp $
+ *	Version: $Id: ipmr.c,v 1.42 1999-06-09 08:29:08 davem Exp $
  *
  *	Fixes:
  *	Michael Chastain	:	Incorrect size of copying.

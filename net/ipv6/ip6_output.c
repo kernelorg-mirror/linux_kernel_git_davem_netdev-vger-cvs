@@ -5,7 +5,7 @@
  *	Authors:
  *	Pedro Roque		<roque@di.fc.ul.pt>	
  *
- *	$Id: ip6_output.c,v 1.18 1999-06-03 07:12:39 davem Exp $
+ *	$Id: ip6_output.c,v 1.19 1999-06-09 08:29:34 davem Exp $
  *
  *	Based on linux/net/ipv4/ip_output.c
  *

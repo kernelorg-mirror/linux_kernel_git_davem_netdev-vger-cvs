@@ -433,8 +433,6 @@ int __init pcnet32_probe (struct device *dev)
 	    
 	    pcibios_read_config_word(pci_bus, pci_device_fn, PCI_VENDOR_ID, &vendor);
 	    pcibios_read_config_word(pci_bus, pci_device_fn, PCI_DEVICE_ID, &device);
-		/* these are mixed up on some of the IBM workstations -- Cort */
-		if ( vendor == PCI_VENDOR_ID_TRIDENT ) vendor = PCI_VENDOR_ID_AMD;
 
 	    for (chip_idx = 0; pcnet32_tbl[chip_idx].vendor_id; chip_idx++)
 		if (vendor == pcnet32_tbl[chip_idx].vendor_id &&

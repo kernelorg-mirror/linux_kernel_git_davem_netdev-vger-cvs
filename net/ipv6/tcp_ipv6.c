@@ -5,7 +5,7 @@
  *	Authors:
  *	Pedro Roque		<roque@di.fc.ul.pt>	
  *
- *	$Id: tcp_ipv6.c,v 1.107 1999-06-02 03:51:02 davem Exp $
+ *	$Id: tcp_ipv6.c,v 1.108 1999-06-09 08:29:43 davem Exp $
  *
  *	Based on: 
  *	linux/net/ipv4/tcp.c
@@ -1394,7 +1394,6 @@ int tcp_v6_rcv(struct sk_buff *skb, unsigned long len)
 
 	tcp_statistics.TcpInSegs++;
 
-	len = skb->len;
 	if (len < sizeof(struct tcphdr))
 		goto bad_packet;
 
@@ -1415,10 +1414,6 @@ int tcp_v6_rcv(struct sk_buff *skb, unsigned long len)
 	default:
 		/* CHECKSUM_UNNECESSARY */
 	};
-
-	if((th->doff * 4) < sizeof(struct tcphdr) ||
-	   len < (th->doff * 4))
-		goto bad_packet;
 
 	SOCKHASH_LOCK_READ_BH();
 	sk = __tcp_v6_lookup(saddr, th->source, daddr, th->dest, tcp_v6_iif(skb));

@@ -3,7 +3,7 @@
  *	
  *		Alan Cox, <alan@redhat.com>
  *
- *	Version: $Id: icmp.c,v 1.55 1999-06-03 07:12:35 davem Exp $
+ *	Version: $Id: icmp.c,v 1.56 1999-06-09 08:28:59 davem Exp $
  *
  *	This program is free software; you can redistribute it and/or
  *	modify it under the terms of the GNU General Public License

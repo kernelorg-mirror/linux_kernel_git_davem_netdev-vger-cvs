@@ -5,7 +5,7 @@
  *	Authors:
  *	Pedro Roque		<roque@di.fc.ul.pt>	
  *
- *	$Id: mcast.c,v 1.21 1999-06-03 07:12:40 davem Exp $
+ *	$Id: mcast.c,v 1.22 1999-06-09 08:29:37 davem Exp $
  *
  *	Based on linux/ipv4/igmp.c and linux/ipv4/ip_sockglue.c 
  *

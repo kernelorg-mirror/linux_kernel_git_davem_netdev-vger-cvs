@@ -5,7 +5,7 @@
  *	Authors:
  *	Pedro Roque		<roque@di.fc.ul.pt>	
  *
- *	$Id: reassembly.c,v 1.12 1999-06-03 07:12:41 davem Exp $
+ *	$Id: reassembly.c,v 1.13 1999-06-09 08:29:40 davem Exp $
  *
  *	Based on: net/ipv4/ip_fragment.c
  *
