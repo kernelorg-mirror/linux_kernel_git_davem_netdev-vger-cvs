@@ -161,10 +161,6 @@ switch_to(struct task_struct *prev, struct task_struct *new)
 	       prev->lock_depth,new->lock_depth);
 #endif
 #ifdef __SMP__
-	/* bad news if last_task_used_math changes processors right now -- Cort */
-	if ( (last_task_used_math == new) &&
-	     (new->processor != new->last_processor) )
-		panic("last_task_used_math switched processors");
 	/*
 	 * Just avoid this complexity for the moment.
 	 * I need to figure out some way of doing lazy fpu switching
@@ -186,6 +182,11 @@ switch_to(struct task_struct *prev, struct task_struct *new)
 		last_task_used_math = prev;
 		giveup_fpu();
 	}
+	/*if ( (last_task_used_math == new) &&
+	     (new->processor != new->last_processor) )
+		smp_message_pass((~smp_processor_id() & 1), MSG_SAVE_FPU, 0, 1);*/
+
+	
 	/* be noisy about processor changes for debugging -- Cort */
 	if ( (new->last_processor != NO_PROC_ID) &&
 	     (new->last_processor != new->processor) )

@@ -1,5 +1,5 @@
 /*
- * $Id: smp.c,v 1.16 1998/03/05 07:53:28 cort Exp $
+ * $Id: smp.c,v 1.17 1998/03/12 08:00:14 cort Exp $
  *
  * Smp support for ppc.
  *
@@ -187,66 +187,55 @@ void smp_message_recv(void)
 	/* make sure msg is for us */
 	if ( msg == -1 ) return;
 	
-	/* reset message */
-	smp_message[smp_processor_id()] = -1;
-	
 	switch( msg )
 	{
 	case MSG_STOP_CPU:
 		__cli();
 		while (1) ;
 		break;
+	case MSG_SAVE_FPU:
+		giveup_fpu();
+		break;
 	default:
 		printk("SMP %d: smp_message_recv(): unknown msg %d\n",
 		       smp_processor_id(), msg);
 		break;
 	}
+	/* reset message */
+	smp_message[smp_processor_id()] = -1;
 }
 
+spinlock_t mesg_pass_lock = SPIN_LOCK_UNLOCKED;
 void smp_message_pass(int target, int msg, unsigned long data, int wait)
 {
 	printk("SMP %d: sending smp message\n", current->processor);
-	
+
+	spin_lock(&mesg_pass_lock);
 	if ( _machine != _MACH_Pmac )
 		return;
+
+#define OTHER (~smp_processor_id() & 1)
 	
-	if ( smp_processor_id() == 0 )
+	switch( target )
 	{
-		switch( target )
-		{
-		case MSG_ALL:
-			smp_message[0] = msg;
-			/* fall through */
-		case MSG_ALL_BUT_SELF:
-			smp_message[1] = msg;
-			break;
-		default:
-			smp_message[target] = msg;
-			break;
-		}
-		/* interrupt secondary processor */
-		*(volatile unsigned long *)(0xf80000c0) = 0xffffffff;
-		eieio();
-		__delay(10);
-		*(volatile unsigned long *)(0xf80000c0) = 0;
+	case MSG_ALL:
+		smp_message[cpu] = msg;
+		/* fall through */
+	case MSG_ALL_BUT_SELF:
+		smp_message[OTHER] = msg;
+		break;
+	default:
+		smp_message[target] = msg;
+		break;
 	}
-	else
-	{
-		switch( target )
-		{
-		case MSG_ALL:
-			smp_message[1] = msg;
-			/* fall through */
-		case MSG_ALL_BUT_SELF:
-			smp_message[0] = msg;
-			break;
-		default:
-			smp_message[target] = msg;
-			break;
-		}
-		/* interrupt primary */
-		*(volatile unsigned long *)(0xf3019000);
-	}
+	/* interrupt secondary processor */
+	*(volatile unsigned long *)(0xf80000c0) = 0xffffffff;
+	eieio();
+	*(volatile unsigned long *)(0xf80000c0) = 0;
+	/* interrupt primary */
+	*(volatile unsigned long *)(0xf3019000);
+
+	spin_unlock(&mesg_pass_lock);	
 }
 
 int setup_profiling_timer(unsigned int multiplier)
