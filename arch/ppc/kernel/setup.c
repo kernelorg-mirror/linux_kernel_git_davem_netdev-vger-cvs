@@ -1,5 +1,5 @@
 /*
- * $Id: setup.c,v 1.86 1998/06/16 23:34:07 cort Exp $
+ * $Id: setup.c,v 1.87 1998/06/17 05:09:34 cort Exp $
  * Common prep/pmac/chrp boot and setup code.
  */
 
@@ -29,7 +29,7 @@
 
 /* APUS defs */
 extern unsigned long m68k_machtype;
-extern struct mem_info ramdisk = {0, 0};
+extern struct mem_info ramdisk;
 extern int parse_bootinfo(const struct bi_record *);
 extern char _end[];
 /* END APUS defs */
@@ -375,17 +375,16 @@ int get_cpuinfo(char *buffer)
 			len += sprintf(len+buffer, "603ev\n");
 			break;
 		case 8:
-			len += sprintf(len+buffer,"750\n");
+			len += sprintf(len+buffer, "750\n");
 			cr = _get_L2CR();
-			len += sprintf(len+buffer,"L2CR\t\t: %lx\n",cr);
-			if ( cr & (0x1<<1)) cr = 256;
-			else if ( cr & (0x2<<1)) cr = 512;
-			else if ( cr & (0x3<<1)) cr = 1024;
+			if ( cr & (0x1<<28)) cr = 256;
+			else if ( cr & (0x2<<28)) cr = 512;
+			else if ( cr & (0x3<<28)) cr = 1024;
 			else cr = 0;
-			len += sprintf(len+buffer,"on-chip l2\t: "
+			len += sprintf(len+buffer, "on-chip l2\t: "
 				       "%ld KB (%s)\n",
-				       cr,(_get_L2CR()&1) ? "on" : "off");
-			len += sprintf(len+buffer,"temperature \t: %lu C\n",
+				       cr,(_get_L2CR()&0x80000000) ? "on" : "off");
+			len += sprintf(len+buffer, "temperature \t: %lu C\n",
 				       cpu_temp());
 			break;
 		case 9:
@@ -740,7 +739,7 @@ __initfunc(void setup_arch(char **cmdline_p,
 
 	*memory_start_p = find_available_memory();
 	*memory_end_p = (unsigned long) end_of_DRAM;
-	
+
 #ifdef CONFIG_BLK_DEV_INITRD
 	/* initrd_start and size are setup by boot/head.S and kernel/head.S */
 	if ( initrd_start )
