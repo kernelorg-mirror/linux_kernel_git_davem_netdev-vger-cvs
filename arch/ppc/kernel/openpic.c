@@ -107,7 +107,7 @@ static inline void out_le32(volatile u_int *addr, u_int val)
 }
 #endif
 
-static inline u_int openpic_read(volatile u_int *addr)
+u_int openpic_read(volatile u_int *addr)
 {
     u_int val;
 
@@ -195,7 +195,7 @@ __initfunc(void openpic_init(int main_pic))
 	    break;
     }
     NumProcessors = ((t & OPENPIC_FEATURE_LAST_PROCESSOR_MASK) >>
-		     OPENPIC_FEATURE_LAST_PROCESSOR_SHIFT) + 1;
+		     OPENPIC_FEATURE_LAST_PROCESSOR_SHIFT);
     NumSources = ((t & OPENPIC_FEATURE_LAST_SOURCE_MASK) >>
 		  OPENPIC_FEATURE_LAST_SOURCE_SHIFT) + 1;
     printk("OpenPIC Version %s (%d CPUs and %d IRQ sources) at %p\n", version,
