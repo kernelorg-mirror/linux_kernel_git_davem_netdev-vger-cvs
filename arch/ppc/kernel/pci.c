@@ -1,5 +1,5 @@
 /*
- * $Id: pci.c,v 1.45 1999/02/06 21:47:50 cort Exp $
+ * $Id: pci.c,v 1.46 1999/02/12 07:06:27 cort Exp $
  * Common pmac/prep/chrp pci routines. -- Cort
  */
 
@@ -174,6 +174,7 @@ void __init setup_pci_ptrs(void)
 			      get_property(find_path_device("/"),
 					   "ibm,model-class", NULL),2) )
 			{
+				isa_io_base = 0x88000000;
 				set_config_access_method(python);
 				python_init();
 			}
@@ -183,6 +184,7 @@ void __init setup_pci_ptrs(void)
 				set_config_access_method(gg2);
 			}
 		}
+isa_io_base = 0x88000000;
 		break;
 	default:
 		printk("setup_pci_ptrs(): unknown machine type!\n");
