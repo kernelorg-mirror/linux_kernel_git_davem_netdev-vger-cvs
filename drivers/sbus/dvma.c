@@ -56,7 +56,7 @@ probe_dma(unsigned long mem_start)
 #ifndef CONFIG_SRMMU  /* not yet */
 	Sparc_DMA.DMA_regs = (struct sparc_dma_registers *)
 		sparc_alloc_io (Sparc_DMA.SBus_dev->reg_addrs[0].phys_addr, 0,
-				PAGE_SIZE, "dma");
+				PAGE_SIZE, "dma", 0x0);
 
 	Sparc_DMA.node = Sparc_DMA.SBus_dev->prom_node;
 	Sparc_DMA.dma_running=0;   /* Not enabled as of yet */
