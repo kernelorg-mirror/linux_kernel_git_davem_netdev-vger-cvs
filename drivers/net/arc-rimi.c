@@ -1,11 +1,8 @@
-/*	$Id: arc-rimi.c,v 1.6 1998/02/12 07:35:04 davem Exp $
+/*	$Id: arc-rimi.c,v 1.7 1998/02/23 02:45:37 davem Exp $
 
         Derived from the original arcnet.c,
         Written 1994-1996 by Avery Pennarun,
 	which was in turn derived from skeleton.c by Donald Becker.
-
-	Contact Avery at: apenwarr@bond.net or
-	RR #5 Pole Line Road, Thunder Bay, ON, Canada P7C 5M9
 
 	**********************
 
@@ -130,7 +127,7 @@ extern int arcnet_num_devs;
 #define SETCONF	writeb(lp->config,_CONFIG)
 
 static const char *version =
-"arc-rimi.c: v3.00 97/11/09 Avery Pennarun <apenwarr@bond.net> et al.\n";
+"arc-rimi.c: v3.00 97/11/09 Avery Pennarun <apenwarr@worldvisions.ca> et al.\n";
 
 /****************************************************************************
  *                                                                          *

@@ -5,7 +5,7 @@
  *
  *		Implementation of the Transmission Control Protocol(TCP).
  *
- * Version:	$Id: tcp.c,v 1.125 1998-10-03 09:37:59 davem Exp $
+ * Version:	$Id: tcp.c,v 1.126 1998-10-04 06:51:12 davem Exp $
  *
  * Authors:	Ross Biro, <bir7@leland.Stanford.Edu>
  *		Fred N. van Kempen, <waltje@uWalt.NL.Mugnet.ORG>
@@ -1493,15 +1493,8 @@ void tcp_close(struct sock *sk, unsigned long timeout)
 	 *  reader process may not have drained the data yet!
 	 */
 	while((skb=__skb_dequeue(&sk->receive_queue))!=NULL) {
-		u32 end = TCP_SKB_CB(skb)->end_seq;
-		u32 start = TCP_SKB_CB(skb)->seq;
-
-		/* Don't count the final FIN.  It doesn't count
-		 * as "unread data".
-		 */
-		if(!(((end - start) == 1) &&
-		     skb->h.th->fin != 0))
-			data_was_unread++;
+		u32 len = TCP_SKB_CB(skb)->end_seq - TCP_SKB_CB(skb)->seq - skb->h.th->fin;
+		data_was_unread += len;
 		kfree_skb(skb);
 	}
 

@@ -1,11 +1,8 @@
-/*      $Id: com90xx.c,v 1.8 1998/02/23 02:45:39 davem Exp $
+/*      $Id: com90xx.c,v 1.9 1998/03/21 18:02:51 alan Exp $
 
    Derived from the original arcnet.c,
    Written 1994-1996 by Avery Pennarun,
    which was in turn derived from skeleton.c by Donald Becker.
-
-   Contact Avery at: apenwarr@bond.net or
-   RR #5 Pole Line Road, Thunder Bay, ON, Canada P7C 5M9
 
    **********************
 
@@ -153,7 +150,7 @@ extern int arcnet_num_devs;
 #define ARCRESET	inb(_RESET)
 
 static const char *version =
-"com90xx.c: v3.00 97/11/09 Avery Pennarun <apenwarr@bond.net> et al.\n";
+"com90xx.c: v3.00 97/11/09 Avery Pennarun <apenwarr@worldvisions.ca> et al.\n";
 
 
 /****************************************************************************

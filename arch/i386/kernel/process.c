@@ -41,12 +41,12 @@
 #include <asm/io.h>
 #include <asm/ldt.h>
 #include <asm/processor.h>
+#include <asm/desc.h>
 #ifdef CONFIG_MATH_EMULATION
 #include <asm/math_emu.h>
 #endif
 
 #include "irq.h"
-#include "desc.h"
 
 spinlock_t semaphore_wake_lock = SPIN_LOCK_UNLOCKED;
 
@@ -519,32 +519,20 @@ void exit_thread(void)
 void flush_thread(void)
 {
 	int i;
+	struct task_struct *tsk = current;
 
 	for (i=0 ; i<8 ; i++)
-		current->tss.debugreg[i] = 0;
+		tsk->tss.debugreg[i] = 0;
 
 	/*
 	 * Forget coprocessor state..
 	 */
-	if (current->flags & PF_USEDFPU) {
-		current->flags &= ~PF_USEDFPU;
-		stts();
-	}
-	current->used_math = 0;
+	clear_fpu(tsk);
+	tsk->used_math = 0;
 }
 
 void release_thread(struct task_struct *dead_task)
 {
-}
-
-static inline void unlazy_fpu(struct task_struct *tsk)
-{
-	if (tsk->flags & PF_USEDFPU) {
-		tsk->flags &= ~PF_USEDFPU;
-		__asm__("fnsave %0":"=m" (tsk->tss.i387));
-		stts();
-		asm volatile("fwait");
-	}
 }
 
 /*
@@ -621,11 +609,12 @@ int copy_thread(int nr, unsigned long clone_flags, unsigned long esp,
 int dump_fpu (struct pt_regs * regs, struct user_i387_struct* fpu)
 {
 	int fpvalid;
+	struct task_struct *tsk = current;
 
-	fpvalid = current->used_math;
+	fpvalid = tsk->used_math;
 	if (fpvalid) {
-		unlazy_fpu(current);
-		memcpy(fpu,&current->tss.i387.hard,sizeof(*fpu));
+		unlazy_fpu(tsk);
+		memcpy(fpu,&tsk->tss.i387.hard,sizeof(*fpu));
 	}
 
 	return fpvalid;
@@ -737,8 +726,11 @@ void __switch_to(struct task_struct *prev, struct task_struct *next)
 		asm volatile("lldt %0": :"g" (*(unsigned short *)&next->tss.ldt));
 
 	/* Re-load page tables */
-	if (next->tss.cr3 != prev->tss.cr3)
-		asm volatile("movl %0,%%cr3": :"r" (next->tss.cr3));
+	{
+		unsigned long new_cr3 = next->tss.cr3;
+		if (new_cr3 != prev->tss.cr3) 
+			asm volatile("movl %0,%%cr3": :"r" (new_cr3));
+	}
 
 	/*
 	 * Restore %fs and %gs.
@@ -790,6 +782,8 @@ asmlinkage int sys_execve(struct pt_regs regs)
 	if (IS_ERR(filename))
 		goto out;
 	error = do_execve(filename, (char **) regs.ecx, (char **) regs.edx, &regs);
+	if (error == 0)
+		current->flags &= ~PF_DTRACE;
 	putname(filename);
 out:
 	unlock_kernel();
