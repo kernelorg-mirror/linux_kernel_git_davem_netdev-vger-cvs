@@ -1175,6 +1175,7 @@ static inline int fbcon_get_font(int unit, struct console_font_op *op)
 #define REFCOUNT(fd)	(((int *)(fd))[-1])
 #define FNTSIZE(fd)	(((int *)(fd))[-2])
 #define FNTCHARCNT(fd)	(((int *)(fd))[-3])
+#define FNTSUM(fd)	(((int *)(fd))[-4])
 
 static int fbcon_do_set_font(int unit, struct console_font_op *op, u8 *data, int userfont)
 {
@@ -1233,7 +1234,7 @@ static int fbcon_do_set_font(int unit, struct console_font_op *op, u8 *data, int
 	update_screen( unit );
 
     if (old_data && (--REFCOUNT(old_data) == 0))
-	kfree( old_data - 3*sizeof(int) );
+	kfree( old_data - 4*sizeof(int) );
 
     return 0;
 }
@@ -1260,23 +1261,40 @@ static inline int fbcon_set_font(int unit, struct console_font_op *op)
     int w = op->width;
     int h = op->height;
     int size = (w+7)/8 * h;
-    int i, j;
-    u8 *new_data, *data = op->data;
+    int i, j, k;
+    u8 *new_data, *data = op->data, c;
 
     if (w != 8 || (op->charcount != 256 && op->charcount != 512))
         return -EINVAL;
     
     size *= op->charcount;
        
-    if (!(new_data = kmalloc( 3*sizeof(int)+size, GFP_USER )))
+    if (!(new_data = kmalloc( 4*sizeof(int)+size, GFP_USER )))
         return -ENOMEM;
-    new_data += 3*sizeof(int);
+    new_data += 4*sizeof(int);
     FNTSIZE(new_data) = size;
     FNTCHARCNT(new_data) = op->charcount;
     REFCOUNT(new_data) = 0; /* usage counter */
+    k = 0;
     for (i = 0; i < op->charcount; i++)
-	for (j = 0; j < h; j++)
-	    new_data[i*h+j] = data[i*32+j];
+	for (j = 0; j < h; j++) {
+	    c = data[i*32+j];
+	    k += c;
+	    new_data[i*h+j] = c;
+	}
+    FNTSUM(new_data) = k;
+    /* Check if the same font is on some other console already */
+    for (i = 0; i < MAX_NR_CONSOLES; i++) {
+    	if (fb_display[i].userfont &&
+    	    fb_display[i].fontdata &&
+    	    FNTSUM(fb_display[i].fontdata) == k &&
+    	    FNTSIZE(fb_display[i].fontdata) == size &&
+	    !memcmp(fb_display[i].fontdata, new_data, size)) {
+	    kfree(new_data - 4*sizeof(int));
+	    new_data = fb_display[i].fontdata;
+	    break;
+    	}
+    }
     return fbcon_do_set_font(unit, op, new_data, 1);
 }
 
