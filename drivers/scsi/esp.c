@@ -374,8 +374,17 @@ int esp_detect(Scsi_Host_Template *tpnt)
 					break;
 			}
 #undef ESP_IS_MY_DVMA
-			if(!dlink)
-				panic("Cannot find dvma for ESP SCSI");
+			/* If we don't know how to handle the dvma, do not use this device */
+			if(!dlink){
+				printk ("Cannot find dvma for ESP SCSI\n");
+				scsi_unregister (esp_host);
+				continue;
+			}
+			if (dlink->allocated){
+				printk ("esp: can't use my espdma\n");
+				scsi_unregister (esp_host);
+				continue;
+			}
 			dlink->allocated = 1;
 			dma = dlink;
 			esp->dma = dma;
