@@ -671,8 +671,6 @@ static u_char Tekram_sync[12] __initdata = {25,31,37,43,50,62,75,125,12,15,18,21
 **	transmit device configuration to the ncr_attach() function.
 */
 typedef struct {
-/* back pointer to pci device */
-	struct pci_dev *dev;
 	int	bus;
 	u_char	device_fn;
 	u_long	base;
@@ -9226,11 +9224,11 @@ static int ncr53c8xx_pci_init(Scsi_Host_Template *tpnt,
 			      uchar bus, uchar device_fn, ncr_device *device)
 )
 {
-	struct pci_dev *dev;
 	ushort vendor_id, device_id, command;
 	uchar cache_line_size, latency_timer;
 	uchar revision;
 #ifdef __sparc__
+	struct pci_dev *dev;
 	ulong base, base_2, io_port; 
 	uint irq;
 #else
@@ -9531,7 +9529,6 @@ static int ncr53c8xx_pci_init(Scsi_Host_Template *tpnt,
 	device->slot.base_2	= base_2;
 	device->slot.io_port	= io_port;
 	device->slot.irq	= irq;
-	device->slot.dev	= dev;
 	device->attached	= 0;
 
 #ifdef SCSI_NCR_NVRAM_SUPPORT
