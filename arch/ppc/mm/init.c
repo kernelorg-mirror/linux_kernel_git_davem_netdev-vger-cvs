@@ -1,5 +1,5 @@
 /*
- *  $Id: init.c,v 1.144 1999/02/12 07:06:35 cort Exp $
+ *  $Id: init.c,v 1.145 1999/02/17 04:02:04 cort Exp $
  *
  *  PowerPC version 
  *    Copyright (C) 1995-1996 Gary Thomas (gdt@linuxppc.org)
@@ -992,7 +992,8 @@ __initfunc(void MMU_init(void))
 		break;
 	case _MACH_chrp:
 		setbat(0, 0xf8000000, 0xf8000000, 0x08000000, IO_PAGE);
-		setbat(1, 0xb0000000, 0xb0000000, 0x10000000, IO_PAGE);
+		setbat(1, 0x80000000, 0x80000000, 0x10000000, IO_PAGE);
+		setbat(3, 0xb0000000, 0xb0000000, 0x10000000, IO_PAGE);
 		break;
 	case _MACH_Pmac:
 		{
@@ -1265,6 +1266,16 @@ __initfunc(unsigned long *pmac_find_end_of_memory(void))
 	a = phys_mem.regions[0].address;
 	if (a != 0)
 		panic("RAM doesn't start at physical address 0");
+	/*
+	 * XXX:
+	 * Make sure ram mappings don't stomp on IO space
+	 * This is a temporary hack to keep this from happening
+	 * until we move the KERNELBASE and can allocate RAM up
+	 * to our nearest IO area.
+	 * -- Cort
+	 */
+	if ( phys_mem.regions[0].size >= (256<<20) )
+		phys_mem.regions[0].size = 256<<20;
 	total = phys_mem.regions[0].size;
 	
 	if (phys_mem.n_regions > 1) {
@@ -1274,17 +1285,6 @@ __initfunc(unsigned long *pmac_find_end_of_memory(void))
 		phys_mem.n_regions = 1;
 	}
 
-	/*
-	 * XXX:
-	 * Make sure ram mappings don't stomp on IO space
-	 * This is a temporary hack to keep this from happening
-	 * until we move the KERNELBASE and can allocate RAM up
-	 * to our nearest IO area.
-	 * -- Cort
-	 */
-	if ( phys_mem.regions[0].size >= (768<<20) )
-		phys_mem.regions[0].size = 768<<20;
- 
 	if (boot_infos == 0) {
 		/* record which bits the prom is using */
 		get_mem_prop("available", &phys_avail);
