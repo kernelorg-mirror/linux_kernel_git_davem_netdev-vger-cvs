@@ -1,4 +1,4 @@
-/* $Id: srmmu.c,v 1.110 1996-12-02 09:40:33 davem Exp $
+/* $Id: srmmu.c,v 1.111 1996-12-03 08:29:20 davem Exp $
  * srmmu.c:  SRMMU specific routines for memory management.
  *
  * Copyright (C) 1995 David S. Miller  (davem@caip.rutgers.edu)
@@ -2979,30 +2979,54 @@ __initfunc(static void init_vac_layout(void))
 {
 	int nd, cache_lines;
 	char node_str[128];
+#ifdef __SMP__
+	int cpu = 0;
+	unsigned long max_size = 0;
+	unsigned long min_line_size = 0x10000000;
+#endif
 
 	nd = prom_getchild(prom_root_node);
 	while((nd = prom_getsibling(nd)) != 0) {
 		prom_getstring(nd, "device_type", node_str, sizeof(node_str));
-		if(!strcmp(node_str, "cpu"))
+		if(!strcmp(node_str, "cpu")) {
+			vac_line_size = prom_getint(nd, "cache-line-size");
+			if (vac_line_size == -1) {
+				prom_printf("can't determine cache-line-size, "
+					    "halting.\n");
+				prom_halt();
+			}
+			cache_lines = prom_getint(nd, "cache-nlines");
+			if (cache_lines == -1) {
+				prom_printf("can't determine cache-nlines, halting.\n");
+				prom_halt();
+			}
+
+			vac_cache_size = cache_lines * vac_line_size;
+			vac_badbits = (vac_cache_size - 1) & PAGE_MASK;
+#ifdef __SMP__
+			if(vac_cache_size > max_size)
+				max_size = vac_cache_size;
+			if(vac_line_size < min_line_size)
+				min_line_size = vac_line_size;
+			cpu++;
+			if(cpu == smp_num_cpus)
+				break;
+#else
 			break;
+#endif
+		}
 	}
 	if(nd == 0) {
 		prom_printf("No CPU nodes found, halting.\n");
 		prom_halt();
 	}
-
-	vac_line_size = prom_getint(nd, "cache-line-size");
-	if (vac_line_size == -1) {
-		prom_printf("can't determine cache-line-size, halting.\n");
-		prom_halt();
-	}
-	cache_lines = prom_getint(nd, "cache-nlines");
-	if (cache_lines == -1) {
-		prom_printf("can't determine cache-nlines, halting.\n");
-		prom_halt();
-	}
-	vac_cache_size = cache_lines * vac_line_size;
+#ifdef __SMP__
+	vac_cache_size = max_size;
+	vac_line_size = min_line_size;
 	vac_badbits = (vac_cache_size - 1) & PAGE_MASK;
+#endif
+	printk("SRMMU: Using VAC size of %d bytes, line size %d bytes.\n",
+	       (int)vac_cache_size, (int)vac_line_size);
 }
 
 static void poke_hypersparc(void)
