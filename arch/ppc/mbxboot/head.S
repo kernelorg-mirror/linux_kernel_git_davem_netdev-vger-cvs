@@ -1,4 +1,3 @@
-#include <linux/config.h>
 #include "../kernel/ppc_defs.h"
 #include "../kernel/ppc_asm.tmpl"
 #include <asm/processor.h>
@@ -7,7 +6,7 @@
 	.text
 
 /*
- * $Id: head.S,v 1.3 1999-03-25 20:05:04 cort Exp $
+ * $Id: head.S,v 1.4 1999-04-22 06:32:09 davem Exp $
  *	
  * This code is loaded by the ROM loader at some arbitrary location.
  * Move it to high memory so that it can load the kernel at 0x0000.

@@ -1,4 +1,3 @@
-#include <linux/config.h>
 #include "../kernel/ppc_defs.h"
 #include "../kernel/ppc_asm.tmpl"
 #include <asm/processor.h>
@@ -7,7 +6,7 @@
 	.text
 
 /*
- * $Id: head.S,v 1.29 1999/03/08 23:41:17 cort Exp $
+ * $Id: head.S,v 1.30 1999/03/21 07:36:00 cort Exp $
  *	
  * Boot loader philosophy:
  *      ROM loads us to some arbitrary location
