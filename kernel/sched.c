@@ -510,27 +510,9 @@ void wake_up_interruptible(struct wait_queue **q)
  * needs to do something only if count was negative before
  * the increment operation.
  *
- * This routine must execute atomically.
- */
-static inline int waking_non_zero(struct semaphore *sem)
-{
-	int ret;
-	long flags;
-
-	save_flags(flags);
-	cli();
-
-	ret = 0;
-	if (atomic_read(&sem->waking) > 0) {
-		atomic_dec(&sem->waking);
-		ret = 1;
-	}
-
-	restore_flags(flags);
-	return ret;
-}
-
-/*
+ * waking_non_zero() (from asm/semaphore.h) must execute
+ * atomically.
+ *
  * When __up() is called, the count was negative before
  * incrementing it, and we need to wake up somebody.
  *
