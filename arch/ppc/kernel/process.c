@@ -1,5 +1,5 @@
 /*
- * $Id: process.c,v 1.88 1999/07/17 04:01:28 cort Exp $
+ * $Id: process.c,v 1.89 1999/07/22 19:11:07 cort Exp $
  *
  *  linux/arch/ppc/kernel/process.c
  *
@@ -310,13 +310,6 @@ copy_thread(int nr, unsigned long clone_flags, unsigned long usp,
 
 #ifdef __SMP__
 	p->last_processor = NO_PROC_ID;
-	/* We should NOT have to do this!  It works around a bug
-	 * that accesses p->processor as an index into a NR_CPUS sized
-	 * array in reschedule_idle_slow() after fork has set p->processor
-	 * to NO_PROC_ID which causes a bad access.
-	 *   -- Cort
-	 */
-	p->processor = smp_processor_id();
 #endif /* __SMP__ */
 	return 0;
 }
