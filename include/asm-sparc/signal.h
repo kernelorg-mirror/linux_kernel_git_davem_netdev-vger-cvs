@@ -14,7 +14,6 @@ typedef unsigned long sigset_t;		/* at least 32 bits */
 #define SIGABRT		 6
 #define SIGIOT		 6
 
-/* XXX investigate what exactly causes this one XXX */
 #define SIGEMT           7       /* XXX SunOS: EMT instruction XXX */
 
 #define SIGFPE		 8
@@ -45,11 +44,6 @@ typedef unsigned long sigset_t;		/* at least 32 bits */
 #define SIGLOST		29
 #define SIGUSR1		30
 #define SIGUSR2		31
-
-/* XXX Linux specific.. is it a problem using sig numbers > 31??? XXX */
-#define SIGPWR		32
-#define	SIGUNUSED	33
-#define SIGSTKFLT	34
 
 /*
  * sa_flags values: SA_STACK is not currently supported, but will allow the
