@@ -344,7 +344,6 @@ EXPORT_SYMBOL(ip_acct_output);
 EXPORT_SYMBOL(dev_base);
 EXPORT_SYMBOL(dev_close);
 EXPORT_SYMBOL(dev_mc_add);
-EXPORT_SYMBOL(dev_restart);
 EXPORT_SYMBOL(arp_find);
 EXPORT_SYMBOL(arp_find_1);
 EXPORT_SYMBOL(n_tty_ioctl);
