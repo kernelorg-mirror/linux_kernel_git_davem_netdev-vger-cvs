@@ -1,5 +1,5 @@
 /*
- * $Id: setup.c,v 1.151 1999/09/11 19:34:43 cort Exp $
+ * $Id: setup.c,v 1.152 1999/09/11 20:07:21 cort Exp $
  * Common prep/pmac/chrp boot and setup code.
  */
 
@@ -71,7 +71,7 @@ extern boot_infos_t *boot_infos;
 extern char cmd_line[512];
 char saved_command_line[256];
 unsigned char aux_device_present;
-
+struct int_control_struct int_control;
 struct ide_machdep_calls ppc_ide_md;
 
 unsigned long ISA_DMA_THRESHOLD;
@@ -447,6 +447,11 @@ identify_machine(unsigned long r3, unsigned long r4, unsigned long r5,
 		cmd_line[sizeof(cmd_line) - 1] = 0;
 	}
 
+	int_control.int_sti = __no_use_sti;
+	int_control.int_cli = __no_use_cli;
+	int_control.int_save_flags = __no_use_save_flags;
+	int_control.int_restore_flags = __no_use_restore_flags;
+	
 	switch (_machine)
 	{
 	case _MACH_Pmac:
