@@ -18,8 +18,8 @@
 
 #define _BLOCKABLE (~(_S(SIGKILL) | _S(SIGSTOP)))
 
-asmlinkage int sys_waitpid(pid_t pid,unsigned long * stat_addr, int options);
-asmlinkage int do_signal(unsigned long oldmask, struct pt_regs * regs);
+asmlinkage int sys_waitpid(pid_t pid, unsigned long *stat_addr, int options);
+asmlinkage int do_signal(unsigned long oldmask, struct pt_regs * regs, struct switch_stack *ssptr);
 
 /*
  * atomically swap in the new signal mask, and wait for a signal.
@@ -35,25 +35,45 @@ asmlinkage int sys_sigsuspend(int restart, unsigned long oldmask, unsigned long 
 	while (1) {
 		current->state = TASK_INTERRUPTIBLE;
 		schedule();
-		if (do_signal(mask,regs))
+		if (do_signal(mask, regs, 0x0))
 			return -EINTR;
 	}
 }
 
 asmlinkage int sys_sigreturn(unsigned long __unused)
 {
-  halt();
-  return 0;
+	printk("sys_sigreturn: duh I don't know what to do\n");
+	halt();
+	return 0;
 }
 
 /*
- * Set up a signal frame... Make the stack look the way iBCS2 expects
- * it to look.
+ * Set up a signal frame... Make the stack look the way SunOS/NetBSD
+ * expects it to look.
  */
-void setup_frame(struct sigaction * sa, unsigned long ** fp, unsigned long eip,
-	struct pt_regs * regs, int signr, unsigned long oldmask)
+static inline void
+setup_frame(struct sigaction * sa, struct sigcontext_struct ** fp, unsigned long pc,
+	    struct pt_regs * regs, struct switch_stack *ssptr, int signr,
+	    unsigned long oldmask)
 {
-  halt();
+#if 0
+	int i;
+#endif
+	struct sigcontext_struct *sc;
+
+	printk("setup_frame: duh I don't know what to do\n");
+	halt();
+
+	sc = *fp;
+	sc--;
+
+#if 0
+	/* Verify the switch stack area of the user... */
+	if(verify_area(VERIFY_WRITE, sc, sizeof(*sc)))
+		do_exit(SIGSEGV);
+#endif
+
+	return;
 }
 
 /*
@@ -65,8 +85,10 @@ void setup_frame(struct sigaction * sa, unsigned long ** fp, unsigned long eip,
  * the kernel can handle, and then we build all the user-level signal handling
  * stack-frames in one go after that.
  */
-asmlinkage int do_signal(unsigned long oldmask, struct pt_regs * regs)
+asmlinkage int do_signal(unsigned long oldmask, struct pt_regs * regs,
+			 struct switch_stack *ssptr)
 {
-  halt();
-  return 1;
+	printk("do_signal: Don't know how to do this yet...\n");
+	halt();
+	return 1;
 }
