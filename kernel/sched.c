@@ -598,6 +598,7 @@ asmlinkage void schedule(void)
 	default:
 		deactivate_task(prev, rq);
 	case TASK_RUNNING:
+		;
 	}
 pick_next_task:
 	if (unlikely(!rq->nr_running)) {
