@@ -105,7 +105,9 @@ dvma_init(struct linux_sbus *sbus, unsigned long memory_start)
 			break;
 		}
 		printk("\n");
+#if 0 /* Clutters up the screen */
 		dump_dma_regs(dma->regs);
+#endif
 	};  /* while(this_dev) */
 
 	return memory_start;
