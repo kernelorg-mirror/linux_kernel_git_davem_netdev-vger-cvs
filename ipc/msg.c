@@ -34,7 +34,7 @@ static unsigned short msg_seq = 0;
 static int used_queues = 0;
 static int max_msqid = 0;
 static struct wait_queue *msg_lock = NULL;
-static int kerneld_msqid = -1;
+int kerneld_msqid = -1;	/* Needed by sparc64 32bit binary compatiblity. */
 
 #define MAX_KERNELDS 20
 static int kerneld_arr[MAX_KERNELDS];
@@ -761,12 +761,12 @@ void kerneld_exit(void)
  * See <linux/kerneld.h> for usage (inline convenience functions)
  *
  */
-int kerneld_send(int msgtype, int ret_size, int msgsz,
+int kerneld_send(__s32 msgtype, int ret_size, int msgsz,
 		const char *text, const char *ret_val)
 {
 	int status = -ENOSYS;
 #ifdef CONFIG_KERNELD
-	static int id = KERNELD_MINSEQ;
+	static __s32 id = KERNELD_MINSEQ;
 	struct kerneld_msg kmsp = { msgtype, NULL_KDHDR, (char *)text };
 	int msgflg = S_IRUSR | S_IWUSR | IPC_KERNELD | MSG_NOERROR;
 	unsigned long flags;
