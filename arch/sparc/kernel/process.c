@@ -136,7 +136,7 @@ extern void sparc_save_state(struct task_struct *this);
 /*
  * Copy a Sparc thread.  The context of a process on the Sparc is
  * composed of the following:
- *  1) status registers  %psr  %wim
+ *  1) status registers  %psr (for condition codes + CWP) and %wim
  *  2) current register window (in's and global registers)
  *  3) the current live stack frame, it contains the register
  *     windows the child may 'restore' into, this is important
@@ -144,7 +144,8 @@ extern void sparc_save_state(struct task_struct *this);
  *  5) The pc and npc the child returns to during a switch
  */
 
-void copy_thread(int nr, unsigned long clone_flags, unsigned long sp, struct task_struct * p, struct pt_regs * regs)
+void copy_thread(int nr, unsigned long clone_flags, unsigned long sp,
+		 struct task_struct * p, struct pt_regs * regs)
 {
 	struct pt_regs *childregs;
 
@@ -195,6 +196,7 @@ asmlinkage int sys_fork(struct pt_regs *regs)
 {
   printk("calling do_fork()\n");
   return do_fork(COPYVM | SIGCHLD, regs->u_regs[14], regs);
+  printk("returning from do_fork()\n");
 }
 
 /*
