@@ -1,4 +1,4 @@
-/* $Id: system.h,v 1.32 1997-07-29 21:11:28 davem Exp $ */
+/* $Id: system.h,v 1.33 1997-08-01 07:20:09 davem Exp $ */
 #ifndef __SPARC64_SYSTEM_H
 #define __SPARC64_SYSTEM_H
 
@@ -190,19 +190,24 @@ do {	__label__ switch_continue;						\
 	  "o0", "o1", "o2", "o3", "o4", "o5");					\
 switch_continue: } while(0)
 
-/* Unlike the hybrid v7/v8 kernel, we can assume swap exists under V9. */
-extern __inline__ unsigned long xchg_u32(__volatile__ unsigned int *m, unsigned int val)
+extern __inline__ unsigned long xchg32(__volatile__ unsigned int *m, unsigned int val)
 {
-	__asm__ __volatile__("swap	[%2], %0"
-			     : "=&r" (val)
-			     : "0" (val), "r" (m)
-			     : "memory");
+	unsigned int temp;
+	__asm__ __volatile__("
+	mov		%0, %%g1
+1:	lduw		[%3], %1
+	cas		[%3], %1, %0
+	cmp		%1, %0
+	bne,a,pn	%%icc, 1b
+	 mov		%%g1, %0
+	membar		#StoreLoad | #StoreStore
+"	: "=&r" (val), "=&r" (temp)
+	: "0" (val), "r" (m)
+	: "g1", "cc", "memory");
 	return val;
 }
 
-/* Bolix, must use casx for 64-bit values. */
-extern __inline__ unsigned long xchg_u64(__volatile__ unsigned long *m,
-					 unsigned long val)
+extern __inline__ unsigned long xchg64(__volatile__ unsigned long *m, unsigned long val)
 {
 	unsigned long temp;
 	__asm__ __volatile__("
@@ -212,6 +217,7 @@ extern __inline__ unsigned long xchg_u64(__volatile__ unsigned long *m,
 	cmp		%1, %0
 	bne,a,pn	%%xcc, 1b
 	 mov		%%g1, %0
+	membar		#StoreLoad | #StoreStore
 "	: "=&r" (val), "=&r" (temp)
 	: "0" (val), "r" (m)
 	: "g1", "cc", "memory");
@@ -228,9 +234,9 @@ static __inline__ unsigned long __xchg(unsigned long x, __volatile__ void * ptr,
 {
 	switch (size) {
 	case 4:
-		return xchg_u32(ptr, x);
+		return xchg32(ptr, x);
 	case 8:
-		return xchg_u64(ptr, x);
+		return xchg64(ptr, x);
 	};
 	__xchg_called_with_bad_pointer();
 	return x;

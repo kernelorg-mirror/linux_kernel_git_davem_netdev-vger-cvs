@@ -1,4 +1,4 @@
-/* $Id: ultra.S,v 1.13 1997-07-31 02:38:18 davem Exp $
+/* $Id: ultra.S,v 1.14 1997-08-01 07:20:05 davem Exp $
  * ultra.S: Don't expand these all over the place...
  *
  * Copyright (C) 1997 David S. Miller (davem@caip.rutgers.edu)
@@ -215,7 +215,7 @@ xcall_tlbcachesync:
 	b,pt		%xcc, etrap_irq
 	 rd		%pc, %g7
 	call		smp_cachesync_callin
-	 nop
+	 add		%sp, STACK_BIAS + REGWIN_SZ, %o0
 	b,pt		%xcc, rtrap
 	 clr		%l6
 

@@ -44,8 +44,8 @@ static inline void release_irqlock(int cpu)
 static inline void hardirq_enter(int cpu)
 {
 	++local_irq_count[cpu];
-	membar("#StoreStore | #StoreLoad");
 	atomic_inc(&global_irq_count);
+	membar("#StoreLoad | #StoreStore");
 }
 
 static inline void hardirq_exit(int cpu)
@@ -60,8 +60,9 @@ static inline int hardirq_trylock(int cpu)
 	unsigned long flags;
 
 	__save_and_cli(flags);
-	if(atomic_add_return(1, &global_irq_count) != 1 ||
-	   *(((unsigned char *)(&global_irq_lock)))) {
+	atomic_inc(&global_irq_count);
+	if(atomic_read(&global_irq_count) != 1 ||
+	   (*(((unsigned char *)(&global_irq_lock)))) != 0) {
 		atomic_dec(&global_irq_count);
 		__restore_flags(flags);
 		return 0;

@@ -283,8 +283,10 @@ again:
 	__asm__ __volatile__("wrpr %0, 0x0, %%pstate"
 			     : : "r" (pstate));
 	if(stuck == 0) {
+#ifdef XCALL_DEBUG
 		printk("CPU[%d]: mondo stuckage result[%016lx]\n",
 		       smp_processor_id(), result);
+#endif
 	} else {
 #ifdef XCALL_DEBUG
 		printk("CPU[%d]: Penguin %d NACK's master.\n", smp_processor_id(), cpu);
@@ -346,15 +348,23 @@ void smp_tlbcachesync(void)
 	__flush_tlb_all();
 }
 
+/* #define CACHESYNC_DEBUG */
+
 extern spinlock_t scheduler_lock;
 
-void smp_cachesync_callin(void)
+void smp_cachesync_callin(struct pt_regs *regs)
 {
 	struct mm_struct *mm = current->mm;
 
+#ifdef CACHESYNC_DEBUG
+	printk("[%d:cachesync:%016lx,", smp_processor_id(), regs->tpc);
+#endif
 	__asm__ __volatile__("flushw");
 	if(!(current->tss.flags & SPARC_FLAG_KTHREAD) &&
 	   mm && (mm->context != NO_CONTEXT)) {
+#ifdef CACHESYNC_DEBUG
+		printk(".");
+#endif
 		spin_lock(&scheduler_lock);
 
 		/* Check for a special case w/clone(). */
@@ -372,7 +382,13 @@ void smp_cachesync_callin(void)
 			}
 		}
 		spin_unlock(&scheduler_lock);
+#ifdef CACHESYNC_DEBUG
+		printk(".");
+#endif
 	}
+#ifdef CACHESYNC_DEBUG
+	printk("]\n");
+#endif
 }
 
 static void smp_cross_call_avoidance(struct mm_struct *mm)
