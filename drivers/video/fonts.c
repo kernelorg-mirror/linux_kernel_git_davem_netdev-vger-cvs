@@ -47,11 +47,15 @@ extern char fontname_sun8x16[];
 extern int fontwidth_sun8x16, fontheight_sun8x16;
 extern u8 fontdata_sun8x16[];
 
+/* Acorn 8x8 */
+extern char acornname_8x8[];
+extern int acornwidth_8x8, acornheight_8x8;
+extern u8 acorndata_8x8[];
+
 /* SUN12x22 */
 extern char fontname_sun12x22[];
 extern int fontwidth_sun12x22, fontheight_sun12x22;
 extern u8 fontdata_sun12x22[];
-
 
 
    /*
@@ -72,7 +76,13 @@ struct softfontdesc {
 #define VGA6x11_IDX	3
 #define SUN8x16_IDX	4
 #define SUN12x22_IDX	5
+#define ACORN8x8_IDX	6
 
+/*
+ * Why not an array of pointers instead of all these exported
+ * names, to save polluting the global namespace?  That would
+ * also clean up the code in here a little - rmk
+ */
 static struct softfontdesc softfonts[] = {
    { VGA8x8_IDX, fontname_8x8, &fontwidth_8x8, &fontheight_8x8, fontdata_8x8 },
 #ifndef __sparc__
@@ -80,8 +90,9 @@ static struct softfontdesc softfonts[] = {
    { PEARL8x8_IDX, fontname_pearl8x8, &fontwidth_pearl8x8, &fontheight_pearl8x8,
      fontdata_pearl8x8 },
    { VGA6x11_IDX, fontname_6x11, &fontwidth_6x11, &fontheight_6x11, fontdata_6x11 },
+   { ACORN8x8_IDX, acornname_8x8, &acornwidth_8x8, &acornheight_8x8, acorndata_8x8 },
 #else
-   { SUN8x16_IDX, fontname_sun8x16, &fontwidth_sun8x16, &fontheight_sun8x16, 
+   { SUN8x16_IDX, fontname_sun8x16, &fontwidth_sun8x16, &fontheight_sun8x16,
      fontdata_sun8x16 },
    { SUN12x22_IDX, fontname_sun12x22, &fontwidth_sun12x22, &fontheight_sun12x22, 
      fontdata_sun12x22 },

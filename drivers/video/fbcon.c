@@ -302,7 +302,7 @@ static const char *fbcon_startup(void)
 #endif /* CONFIG_MAC */
 
 #if defined(__arm__) && defined(IRQ_VSYNCPULSE)
-    irqres = request_irq(IRQ_VSYNCPULSE, fbcon_vbl_handler, 0,
+    irqres = request_irq(IRQ_VSYNCPULSE, fbcon_vbl_handler, SA_SHIRQ,
 			 "console/cursor", fbcon_vbl_handler);
 #endif
 
@@ -1313,6 +1313,7 @@ static int fbcon_set_palette(struct vc_data *conp, unsigned char *table)
 	palette_cmap.len = 1<<p->var.bits_per_pixel;
     else
 	palette_cmap.len = 16;
+    palette_cmap.start = 0;
     return p->fb_info->fbops->fb_set_cmap(&palette_cmap, 1, unit, p->fb_info);
 }
 
