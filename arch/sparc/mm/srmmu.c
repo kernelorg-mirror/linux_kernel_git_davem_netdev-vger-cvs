@@ -166,10 +166,9 @@ srmmu_pte_modify(pte_t pte, pgprot_t newprot)
 
 /* to find an entry in a top-level page table... */
 pgd_t *
-srmmu_pgd_offset(struct task_struct * tsk, unsigned long address)
+srmmu_pgd_offset(struct mm_struct * mm, unsigned long address)
 {
-	return ((pgd_t *) tsk->tss.pgd_ptr) +
-		((address >> SRMMU_PGDIR_SHIFT) & (SRMMU_PTRS_PER_PGD - 1));
+	return mm->pgd + ((address >> SRMMU_PGDIR_SHIFT) & (SRMMU_PTRS_PER_PGD - 1));
 }
 
 /* Find an entry in the second-level page table.. */
@@ -381,7 +380,7 @@ srmmu_invalidate(void)
 void srmmu_set_pte(pte_t *ptep, pte_t pteval)
 {
 	/* More than this is needed. */
-	*ptep = ptrval;
+	*ptep = pteval;
 }
 
 /* XXX Needs to be written */
@@ -411,7 +410,7 @@ srmmu_mapioaddr(unsigned long physaddr, unsigned long virt_addr,
   pmd_t *pmdp;
   pte_t *ptep;
 
-  pgdp = srmmu_pgd_offset(&init_task, virt_addr);
+  pgdp = srmmu_pgd_offset(init_task.mm, virt_addr);
   pmdp = srmmu_pmd_offset(pgdp, virt_addr);
   ptep = srmmu_pte_offset(pmdp, virt_addr);
   pte_val(*ptep) = (physaddr >> SRMMU_PTE_PPN_PADDR_SHIFT) & SRMMU_PTE_PPN_MASK;
@@ -608,7 +607,7 @@ srmmu_paging_init(unsigned long start_mem, unsigned long end_mem)
 
 	/* Make Linux physical page tables. */
 	for(vaddr = KERNBASE; vaddr < end_mem; vaddr+=PAGE_SIZE) {
-		pgdp = srmmu_pgd_offset(&init_task, vaddr);
+		pgdp = srmmu_pgd_offset(init_task.mm, vaddr);
 		if(srmmu_pgd_none(*pgdp)) {
 			pmdp = srmmu_init_alloc(&mempool,
 						SRMMU_PTRS_PER_PMD*sizeof(pmd_t));
@@ -629,7 +628,7 @@ srmmu_paging_init(unsigned long start_mem, unsigned long end_mem)
 	/* Map IO areas. */
 	for(vaddr = IOBASE_VADDR; vaddr < (IOBASE_VADDR+IOBASE_LEN);
 	    vaddr += SRMMU_PMD_SIZE) {
-		pgdp = srmmu_pgd_offset(&init_task, vaddr);
+		pgdp = srmmu_pgd_offset(init_task.mm, vaddr);
 		if(srmmu_pgd_none(*pgdp)) {
 			pmdp = srmmu_init_alloc(&mempool,
 						SRMMU_PTRS_PER_PMD*sizeof(pmd_t));
@@ -646,7 +645,7 @@ srmmu_paging_init(unsigned long start_mem, unsigned long end_mem)
 	/* Map DVMA areas. */
 	for(vaddr = (DVMA_VADDR); vaddr < (DVMA_VADDR + DVMA_LEN);
 	    vaddr += PAGE_SIZE) {
-		pgdp = srmmu_pgd_offset(&init_task, vaddr);
+		pgdp = srmmu_pgd_offset(init_task.mm, vaddr);
 		if(srmmu_pgd_none(*pgdp)) {
 			pmdp = srmmu_init_alloc(&mempool,
 						SRMMU_PTRS_PER_PMD*sizeof(pmd_t));
@@ -673,7 +672,7 @@ srmmu_paging_init(unsigned long start_mem, unsigned long end_mem)
 #endif
 	for(vaddr = PERCPU_VADDR; vaddr < (PERCPU_VADDR + PERCPU_LEN);
 	    vaddr += PERCPU_ENTSIZE) {
-		pgdp = srmmu_pgd_offset(&init_task, vaddr);
+		pgdp = srmmu_pgd_offset(init_task.mm, vaddr);
 		if(srmmu_pgd_none(*pgdp)) {
 			pmdp = srmmu_init_alloc(&mempool,
 						SRMMU_PTRS_PER_PMD*sizeof(pmd_t));
@@ -715,7 +714,7 @@ srmmu_paging_init(unsigned long start_mem, unsigned long end_mem)
 		prom_pte = srmmu_init_twalk(vaddr, 0);
 
 		if(prom_pte) {
-			pgdp = srmmu_pgd_offset(&init_task, vaddr);
+			pgdp = srmmu_pgd_offset(init_task.mm, vaddr);
 			if((prom_pte&0x3) == 0x0) {
 				prom_pte &= ~0x3;
 				prom_pte |= SRMMU_ET_PTE;
@@ -796,7 +795,7 @@ srmmu_test_wp(void)
 	if (wp_works_ok < 0)
 		wp_works_ok = 0;
 
-	pgdp = srmmu_pgd_offset(&init_task, 0x0);
+	pgdp = srmmu_pgd_offset(init_task.mm, 0x0);
 	pgd_val(*pgdp) = 0x0;
 
 	return;

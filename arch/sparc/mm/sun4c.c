@@ -151,9 +151,9 @@ pte_t sun4c_pte_modify(pte_t pte, pgprot_t newprot)
 }
 
 /* to find an entry in a page-table-directory */
-pgd_t *sun4c_pgd_offset(struct task_struct * tsk, unsigned long address)
+pgd_t *sun4c_pgd_offset(struct mm_struct * mm, unsigned long address)
 {
-	return ((pgd_t *) (tsk->tss.pgd_ptr)) + (address >> SUN4C_PGDIR_SHIFT);
+	return mm->pgd + (address >> SUN4C_PGDIR_SHIFT);
 }
 
 /* Find an entry in the second-level page table.. */
@@ -370,7 +370,7 @@ void sun4c_invalidate(void)
 /* We're only updating software tables on the sun4c. */
 void sun4c_set_pte(pte_t *ptep, pte_t pteval)
 {
-	*ptep = ptrval;
+	*ptep = pteval;
 }
 
 /* Update the root mmu directory on the sun4c mmu. */
@@ -720,7 +720,7 @@ void sun4c_update_mmu_cache(struct vm_area_struct * vma,
 		pte_t *ptable;
 		int pnum = 64;
 
-		pgdp = sun4c_pgd_offset(current, segaddr);
+		pgdp = sun4c_pgd_offset(current->mm, segaddr);
 		ptable = sun4c_pte_offset((pmd_t *)pgdp, segaddr);
 		while(pnum--) {
 			put_pte(segaddr, pte_val(*ptable++));
@@ -890,7 +890,7 @@ unsigned long sun4c_paging_init(unsigned long start_mem, unsigned long end_mem)
 		pmd_t *pmdp;
 		pte_t *ptep;
 
-		pgdp = sun4c_pgd_offset(&init_task, kern_begin);
+		pgdp = sun4c_pgd_offset(init_task.mm, kern_begin);
 		pmdp = sun4c_pmd_offset(pgdp, kern_begin); /* The fold */
 		if(sun4c_pmd_none(*pmdp)) {
 			ptep = (pte_t *) start_mem;
