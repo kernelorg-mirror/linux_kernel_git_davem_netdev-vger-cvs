@@ -1,5 +1,5 @@
 /*
- * $Id: setup.c,v 1.107 1998/10/07 16:14:35 cort Exp $
+ * $Id: setup.c,v 1.108 1998/10/10 19:04:00 davem Exp $
  * Common prep/pmac/chrp boot and setup code.
  */
 
@@ -251,9 +251,11 @@ void ide_init_hwif_ports (ide_ioreg_t *p, ide_ioreg_t base, int *irq)
 {
 #if !defined(CONFIG_MBX) && !defined(CONFIG_APUS)
 	switch (_machine) {
+#if defined(CONFIG_BLK_DEV_IDE_PMAC)
 	case _MACH_Pmac:
-		pmac_ide_init_hwif_ports(p,base,irq);
+	  	pmac_ide_init_hwif_ports(p,base,irq);
 		break;
+#endif		
 	case _MACH_chrp:
 		chrp_ide_init_hwif_ports(p,base,irq);
 		break;
