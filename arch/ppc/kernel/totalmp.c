@@ -1,7 +1,7 @@
 /*
- * $Id: totalmp.c,v 1.2 1998-08-18 01:59:27 cort Exp $
+ * $Id: totalmp.c,v 1.3 1998-08-18 02:01:39 cort Exp $
  *
- * Support for Total Impact's TotalMP PowerPC acceleartor board.
+ * Support for Total Impact's TotalMP PowerPC accelerator board.
  *
  * Written by Cort Dougan (cort@cs.nmt.edu)
  *
