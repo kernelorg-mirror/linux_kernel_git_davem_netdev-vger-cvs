@@ -107,7 +107,9 @@ History:
 #include <asm/prom.h>
 #include <asm/io.h>
 #include <asm/dbdma.h>
+#include <asm/nvram.h>
 #include "awacs_defs.h"
+#include <linux/vt_kern.h>
 #endif /* CONFIG_PMAC */
 
 #include "dmasound.h"
@@ -160,6 +162,7 @@ extern u_short amiga_audio_period;
 static int awacs_irq, awacs_tx_irq, awacs_rx_irq;
 static volatile struct awacs_regs *awacs;
 static volatile struct dbdma_regs *awacs_txdma, *awacs_rxdma;
+static int awacs_rate_index;
 
 /*
  * Space for the DBDMA command blocks.
@@ -174,6 +177,57 @@ int awacs_reg[5];
 
 #define HAS_16BIT_TABLES
 #undef HAS_8BIT_TABLES
+#define NONEXCLUSIVE_MIXER
+
+/*
+ * Stuff for outputting a beep.  The values range from -327 to +327
+ * so we can multiply by an amplitude in the range 0..100 to get a
+ * signed short value to put in the output buffer.
+ */
+static short beep_wform[256] = {
+	0,	40,	79,	117,	153,	187,	218,	245,
+	269,	288,	304,	316,	323,	327,	327,	324,
+	318,	310,	299,	288,	275,	262,	249,	236,
+	224,	213,	204,	196,	190,	186,	183,	182,
+	182,	183,	186,	189,	192,	196,	200,	203,
+	206,	208,	209,	209,	209,	207,	204,	201,
+	197,	193,	188,	183,	179,	174,	170,	166,
+	163,	161,	160,	159,	159,	160,	161,	162,
+	164,	166,	168,	169,	171,	171,	171,	170,
+	169,	167,	163,	159,	155,	150,	144,	139,
+	133,	128,	122,	117,	113,	110,	107,	105,
+	103,	103,	103,	103,	104,	104,	105,	105,
+	105,	103,	101,	97,	92,	86,	78,	68,
+	58,	45,	32,	18,	3,	-11,	-26,	-41,
+	-55,	-68,	-79,	-88,	-95,	-100,	-102,	-102,
+	-99,	-93,	-85,	-75,	-62,	-48,	-33,	-16,
+	0,	16,	33,	48,	62,	75,	85,	93,
+	99,	102,	102,	100,	95,	88,	79,	68,
+	55,	41,	26,	11,	-3,	-18,	-32,	-45,
+	-58,	-68,	-78,	-86,	-92,	-97,	-101,	-103,
+	-105,	-105,	-105,	-104,	-104,	-103,	-103,	-103,
+	-103,	-105,	-107,	-110,	-113,	-117,	-122,	-128,
+	-133,	-139,	-144,	-150,	-155,	-159,	-163,	-167,
+	-169,	-170,	-171,	-171,	-171,	-169,	-168,	-166,
+	-164,	-162,	-161,	-160,	-159,	-159,	-160,	-161,
+	-163,	-166,	-170,	-174,	-179,	-183,	-188,	-193,
+	-197,	-201,	-204,	-207,	-209,	-209,	-209,	-208,
+	-206,	-203,	-200,	-196,	-192,	-189,	-186,	-183,
+	-182,	-182,	-183,	-186,	-190,	-196,	-204,	-213,
+	-224,	-236,	-249,	-262,	-275,	-288,	-299,	-310,
+	-318,	-324,	-327,	-327,	-323,	-316,	-304,	-288,
+	-269,	-245,	-218,	-187,	-153,	-117,	-79,	-40,
+};
+
+#define BEEP_SPEED	2	/* 22050 Hz sample rate */
+#define BEEP_BUFLEN	512
+#define BEEP_VOLUME	15	/* 0 - 100 */
+
+static int beep_volume = BEEP_VOLUME;
+static int beep_playing = 0;
+static short *beep_buf;
+static volatile struct dbdma_cmd *beep_dbdma_cmd;
+static void (*orig_mksound)(unsigned int, unsigned int);
 
 #endif /* CONFIG_PMAC */
 
@@ -634,6 +688,8 @@ static void pmac_awacs_intr(int irq, void *devid, struct pt_regs *regs);
 static void awacs_write(int val);
 static int awacs_get_volume(int reg, int lshift);
 static int awacs_volume_setter(int volume, int n, int mute, int lshift);
+static void awacs_mksound(unsigned int hz, unsigned int ticks);
+static void awacs_nosound(unsigned long xx);
 #endif /* CONFIG_PMAC */
 
 /*** Mid level stuff *********************************************************/
@@ -2881,8 +2937,14 @@ static void PMacIrqCleanup(void)
 {
 	/* turn off output dma */
 	out_le32(&awacs_txdma->control, RUN<<16);
+	/* disable interrupts from awacs interface */
+	out_le32(&awacs->control, in_le32(&awacs->control) & 0xfff);
 	free_irq(awacs_irq, pmac_awacs_intr);
 	free_irq(awacs_tx_irq, pmac_awacs_tx_intr);
+	kfree(awacs_tx_cmd_space);
+	if (beep_buf)
+		kfree(beep_buf);
+	kd_mksound = orig_mksound;
 }
 #endif /* MODULE */
 
@@ -2926,6 +2988,7 @@ static void PMacInit(void)
 	else
 		sound.trans = &transAwacsExpand;
 	sound.hard.speed = awacs_freqs[i];
+	awacs_rate_index = i;
 
 	PMacSilence();
 	out_le32(&awacs->control, MASK_IEPC | MASK_IEE | (i << 8) | 0x11);
@@ -3020,6 +3083,15 @@ static void PMacPlay(void)
 	unsigned long flags;
 
 	save_flags(flags); cli();
+	if (beep_playing) {
+		/* sound takes precedence over beeps */
+		out_le32(&awacs_txdma->control, (RUN|PAUSE|FLUSH|WAKE) << 16);
+		out_le32(&awacs->control,
+			 (in_le32(&awacs->control) & ~0x1f00)
+			 || (awacs_rate_index << 8));
+		out_le32(&awacs->byteswap, sound.hard.format != AFMT_S16_BE);
+		beep_playing = 0;
+	}
 	i = sq.front + sq.playing;
 	if (i >= sq.max_count)
 		i -= sq.max_count;
@@ -3092,6 +3164,94 @@ awacs_write(int val)
 	while (in_le32(&awacs->codec_ctrl) & MASK_NEWECMD)
 		;	/* XXX should have timeout */
 	out_le32(&awacs->codec_ctrl, val);
+}
+
+static void awacs_nosound(unsigned long xx)
+{
+	unsigned long flags;
+
+	save_flags(flags); cli();
+	if (beep_playing) {
+		st_le16(&beep_dbdma_cmd->command, DBDMA_STOP);
+		beep_playing = 0;
+	}
+	restore_flags(flags);
+}
+
+static struct timer_list beep_timer = {
+	NULL, NULL, 0, 0, awacs_nosound
+};
+
+static void awacs_mksound(unsigned int hz, unsigned int ticks)
+{
+	unsigned long flags;
+	int srate = awacs_freqs[BEEP_SPEED];
+	int period, ncycles, nsamples;
+	int i, j, f;
+	short *p;
+	static int beep_hz_cache;
+	static int beep_nsamples_cache;
+	static int beep_volume_cache;
+
+	if (hz <= srate / BEEP_BUFLEN || hz > srate / 2) {
+#if 1
+		/* this is a hack for broken X server code */
+		hz = 750;
+		ticks = 12;
+#else
+		/* cancel beep currently playing */
+		awacs_nosound(0);
+		return;
+#endif
+	}
+	save_flags(flags); cli();
+	del_timer(&beep_timer);
+	if (ticks) {
+		beep_timer.expires = jiffies + ticks;
+		add_timer(&beep_timer);
+	}
+	if (beep_playing || sq.playing || beep_buf == NULL) {
+		restore_flags(flags);
+		return;		/* too hard, sorry :-( */
+	}
+	beep_playing = 1;
+	st_le16(&beep_dbdma_cmd->command, OUTPUT_MORE + BR_ALWAYS);
+	restore_flags(flags);
+
+	if (hz == beep_hz_cache && beep_volume == beep_volume_cache) {
+		nsamples = beep_nsamples_cache;
+	} else {
+		period = srate * 256 / hz;	/* fixed point */
+		ncycles = BEEP_BUFLEN * 256 / period;
+		nsamples = (period * ncycles) >> 8;
+		f = ncycles * 65536 / nsamples;
+		j = 0;
+		p = beep_buf;
+		for (i = 0; i < nsamples; ++i, p += 2) {
+			p[0] = p[1] = beep_wform[j >> 8] * beep_volume;
+			j = (j + f) & 0xffff;
+		}
+		beep_hz_cache = hz;
+		beep_volume_cache = beep_volume;
+		beep_nsamples_cache = nsamples;
+	}
+
+	st_le16(&beep_dbdma_cmd->req_count, nsamples*4);
+	st_le16(&beep_dbdma_cmd->xfer_status, 0);
+	st_le32(&beep_dbdma_cmd->cmd_dep, virt_to_bus(beep_dbdma_cmd));
+	st_le32(&beep_dbdma_cmd->phy_addr, virt_to_bus(beep_buf));
+
+	save_flags(flags); cli();
+	if (beep_playing) {	/* i.e. haven't been terminated already */
+		out_le32(&awacs_txdma->control, (RUN|WAKE|FLUSH|PAUSE) << 16);
+		out_le32(&awacs->control,
+			 (in_le32(&awacs->control) & ~0x1f00)
+			 | (BEEP_SPEED << 8));
+		out_le32(&awacs->byteswap, 0);
+		out_le32(&awacs_txdma->cmdptr, virt_to_bus(beep_dbdma_cmd));
+		out_le32(&awacs_txdma->control, RUN | (RUN << 16));
+	}
+	restore_flags(flags);
 }
 
 #endif /* CONFIG_PMAC */
@@ -3314,8 +3474,10 @@ static void mixer_init(void)
 
 static int mixer_open(int open_mode)
 {
+#ifndef NONEXCLUSIVE_MIXER
 	if (mixer.busy)
 		return(-EBUSY);
+#endif
 	mixer.busy = 1;
 	return(0);
 }
@@ -3477,7 +3639,8 @@ static int mixer_ioctl(struct inode *inode, struct file *file, u_int cmd,
 		case SOUND_MIXER_READ_DEVMASK:
 			data = SOUND_MASK_VOLUME | SOUND_MASK_SPEAKER
 				| SOUND_MASK_LINE | SOUND_MASK_MIC
-				| SOUND_MASK_CD | SOUND_MASK_RECLEV;
+				| SOUND_MASK_CD | SOUND_MASK_RECLEV
+				| SOUND_MASK_ALTPCM;
 			return IOCTL_OUT(arg, data);
 		case SOUND_MIXER_READ_RECMASK:
 			data = SOUND_MASK_LINE | SOUND_MASK_MIC
@@ -3527,6 +3690,12 @@ static int mixer_ioctl(struct inode *inode, struct file *file, u_int cmd,
 			IOCTL_IN(arg, data);
 			data = awacs_volume_setter(data, 4, MASK_CMUTE, 6);
 			return IOCTL_OUT(arg, data);
+		case SOUND_MIXER_WRITE_ALTPCM:	/* really bell volume */
+			IOCTL_IN(arg, data);
+			beep_volume = data & 0xff;
+			/* fall through */
+		case SOUND_MIXER_READ_ALTPCM:
+			return IOCTL_OUT(arg, beep_volume);
 		case SOUND_MIXER_WRITE_LINE:
 			IOCTL_IN(arg, data);
 			awacs_reg[0] &= ~MASK_MUX_AUDIN;
@@ -3543,14 +3712,14 @@ static int mixer_ioctl(struct inode *inode, struct file *file, u_int cmd,
 			awacs_reg[0] &= ~(MASK_MUX_MIC | MASK_GAINLINE);
 			if (data >= 25) {
 				awacs_reg[0] |= MASK_MUX_MIC;
-				if (data < 75)
+				if (data >= 75)
 					awacs_reg[0] |= MASK_GAINLINE;
 			}
 			awacs_write(MASK_ADDR0 | awacs_reg[0]);
 			/* fall through */
 		case SOUND_MIXER_READ_MIC:
 			data = (awacs_reg[0] & MASK_MUX_MIC)?
-				(awacs_reg[0] & MASK_GAINLINE? 50: 100): 0;
+				(awacs_reg[0] & MASK_GAINLINE? 100: 50): 0;
 			return IOCTL_OUT(arg, data);
 		case SOUND_MIXER_WRITE_CD:
 			IOCTL_IN(arg, data);
@@ -3627,8 +3796,6 @@ static void sq_init(int numBufs, int bufSize, char **buffers)
 static void
 init_settings(void)
 {
-	sound_silence();
-
 	/* whatever you like as startup mode for /dev/dsp,
 	 * (/dev/audio hasn't got a startup mode). note that
 	 * once changed a new open() will *not* restore these!
@@ -3662,6 +3829,8 @@ init_settings(void)
 	/* before the first open to /dev/dsp this wouldn't be set */
 	sound.soft = sound.dsp;
 	sound.hard = sound.dsp;
+
+	sound_silence();
 }
 
 
@@ -4248,6 +4417,7 @@ void soundcard_init(void)
 
 	np = find_devices("awacs");
 	if (np != NULL && np->n_addrs >= 3 && np->n_intrs >= 3) {
+		int vol;
 		sound.mach = machPMac;
 		has_sound = 1;
 		awacs = (volatile struct awacs_regs *)
@@ -4259,7 +4429,7 @@ void soundcard_init(void)
 		awacs_irq = np->intrs[0].line;
 		awacs_tx_irq = np->intrs[1].line;
 		awacs_rx_irq = np->intrs[2].line;
-		awacs_tx_cmd_space = kmalloc((numBufs + 2) * sizeof(struct dbdma_cmd),
+		awacs_tx_cmd_space = kmalloc((numBufs + 4) * sizeof(struct dbdma_cmd),
 					     GFP_KERNEL);
 		if (awacs_tx_cmd_space == NULL)
 			goto out_of_memory;
@@ -4267,8 +4437,22 @@ void soundcard_init(void)
 			DBDMA_ALIGN(awacs_tx_cmd_space);
 		awacs_reg[0] = MASK_MUX_CD;
 		awacs_reg[1] = MASK_LOOPTHRU | MASK_PAROUT;
-		awacs_reg[2] = 6 + (6 << 6);
-		awacs_reg[4] = 6 + (6 << 6);
+		/* get default volume from nvram */
+		vol = (~nvram_read_byte(0x1308) & 7) << 1;
+		awacs_reg[2] = vol + (vol << 6);
+		awacs_reg[4] = vol + (vol << 6);
+		awacs_write(awacs_reg[0] + MASK_ADDR0);
+		awacs_write(awacs_reg[1] + MASK_ADDR1);
+		awacs_write(awacs_reg[2] + MASK_ADDR2);
+		awacs_write(awacs_reg[4] + MASK_ADDR4);
+
+		/* Initialize beep stuff */
+		beep_dbdma_cmd = awacs_tx_cmds + (numBufs + 1);
+		orig_mksound = kd_mksound;
+		kd_mksound = awacs_mksound;
+		beep_buf = (short *) kmalloc(BEEP_BUFLEN * 2, GFP_KERNEL);
+		if (beep_buf == NULL)
+			printk(KERN_WARNING "dmasound: no memory for beep buffer\n");
 	}
 #endif /* CONFIG_PMAC */
 
