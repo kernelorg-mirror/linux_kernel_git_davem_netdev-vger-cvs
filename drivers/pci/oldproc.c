@@ -1,5 +1,5 @@
 /*
- *	$Id: oldproc.c,v 1.5 1998/01/09 15:03:09 jes Exp $
+ *	$Id: oldproc.c,v 1.6 1998/01/15 12:29:00 jes Exp $
  *
  *	Backward-compatible procfs interface for PCI.
  *
@@ -10,7 +10,6 @@
 #include <linux/config.h>
 #include <linux/types.h>
 #include <linux/kernel.h>
-#include <linux/bios32.h>
 #include <linux/pci.h>
 #include <linux/string.h>
 #include <linux/sched.h>

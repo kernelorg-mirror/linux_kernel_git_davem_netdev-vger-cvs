@@ -1,5 +1,5 @@
 /*
- * $Id: quirks.c,v 1.1 1997/09/20 19:59:13 mj Exp $
+ * $Id: quirks.c,v 1.2 1997/09/20 21:43:34 davem Exp $
  *
  * PCI Chipset-Specific Quirks
  *
@@ -13,7 +13,6 @@
 
 #include <linux/types.h>
 #include <linux/kernel.h>
-#include <linux/bios32.h>
 #include <linux/pci.h>
 #include <linux/string.h>
 #include <linux/init.h>

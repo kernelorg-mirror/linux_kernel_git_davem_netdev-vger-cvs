@@ -1,7 +1,7 @@
 /*
- *	$Id: pci.c,v 1.57 1998/02/02 13:06:36 mj Exp $
+ *	$Id: pci.c,v 1.58 1998/02/02 14:15:47 mj Exp $
  *
- *	PCI services that are built on top of the BIOS32 service.
+ *	PCI Bus Services
  *
  *	Copyright 1993 -- 1998 Drew Eckhardt, Frederic Potter,
  *	David Mosberger-Tang, Martin Mares
@@ -10,7 +10,6 @@
 #include <linux/config.h>
 #include <linux/types.h>
 #include <linux/kernel.h>
-#include <linux/bios32.h>
 #include <linux/pci.h>
 #include <linux/string.h>
 #include <linux/init.h>
@@ -66,6 +65,81 @@ const char *pcibios_strerror(int error)
 			return buf;
 	}
 }
+
+
+struct pci_dev *
+pci_find_slot(unsigned int bus, unsigned int devfn)
+{
+	struct pci_dev *dev;
+
+	for(dev=pci_devices; dev; dev=dev->next)
+		if (dev->bus->number == bus && dev->devfn == devfn)
+			break;
+	return dev;
+}
+
+
+struct pci_dev *
+pci_find_device(unsigned int vendor, unsigned int device, struct pci_dev *from)
+{
+	if (!from)
+		from = pci_devices;
+	else
+		from = from->next;
+	while (from && (from->vendor != vendor || from->device != device))
+		from = from->next;
+	return from;
+}
+
+
+struct pci_dev *
+pci_find_class(unsigned int class, struct pci_dev *from)
+{
+	if (!from)
+		from = pci_devices;
+	else
+		from = from->next;
+	while (from && from->class != class)
+		from = from->next;
+	return from;
+}
+
+
+#ifndef NO_COMPATIBILITY_GLUE
+
+int
+pcibios_find_class(unsigned int class, unsigned short index, unsigned char *bus, unsigned char *devfn)
+{
+	struct pci_dev *dev = NULL;
+	int cnt = 0;
+
+	while ((dev = pci_find_class(class, dev)))
+		if (index++ == cnt) {
+			*bus = dev->bus->number;
+			*devfn = dev->devfn;
+			return PCIBIOS_SUCCESSFUL;
+		}
+	return PCIBIOS_DEVICE_NOT_FOUND;
+}
+
+
+int
+pcibios_find_device(unsigned short vendor, unsigned short device, unsigned short index,
+		    unsigned char *bus, unsigned char *devfn)
+{
+	struct pci_dev *dev = NULL;
+	int cnt = 0;
+
+	while ((dev = pci_find_device(vendor, device, dev)))
+		if (index++ == cnt) {
+			*bus = dev->bus->number;
+			*devfn = dev->devfn;
+			return PCIBIOS_SUCCESSFUL;
+		}
+	return PCIBIOS_DEVICE_NOT_FOUND;
+}
+
+#endif
 
 
 unsigned int pci_scan_bus(struct pci_bus *bus, unsigned long *mem_startp)

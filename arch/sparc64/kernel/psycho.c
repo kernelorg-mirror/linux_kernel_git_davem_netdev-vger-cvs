@@ -1,4 +1,4 @@
-/* $Id: psycho.c,v 1.31 1998-01-10 18:26:15 ecd Exp $
+/* $Id: psycho.c,v 1.32 1998-02-06 19:51:23 mj Exp $
  * psycho.c: Ultra/AX U2P PCI controller support.
  *
  * Copyright (C) 1997 David S. Miller (davem@caipfs.rutgers.edu)
@@ -51,7 +51,6 @@ asmlinkage int sys_pciconfig_write(unsigned long bus,
 
 #include <linux/smp.h>
 #include <linux/smp_lock.h>
-#include <linux/bios32.h>
 #include <linux/pci.h>
 
 #include <asm/io.h>
@@ -95,8 +94,8 @@ static inline unsigned long long_align(unsigned long addr)
 		~(sizeof(unsigned long) - 1));
 }
 
-static unsigned long psycho_iommu_init(struct linux_psycho *psycho,
-				       unsigned long memory_start)
+__initfunc(static unsigned long psycho_iommu_init(struct linux_psycho *psycho,
+						  unsigned long memory_start))
 {
 	unsigned long tsbbase = PAGE_ALIGN(memory_start);
 	unsigned long control, i;
@@ -136,7 +135,7 @@ static unsigned long psycho_iommu_init(struct linux_psycho *psycho,
 
 extern void prom_pbm_ranges_init(int node, struct linux_pbm_info *pbm);
 
-unsigned long pcibios_init(unsigned long memory_start, unsigned long memory_end)
+__initfunc(unsigned long pcibios_init(unsigned long memory_start, unsigned long memory_end))
 {
 	struct linux_prom64_registers pr_regs[3];
 	struct linux_psycho *psycho;
@@ -308,45 +307,6 @@ int pcibios_present(void)
 	return psycho_root != NULL;
 }
 
-int pcibios_find_device (unsigned short vendor, unsigned short device_id,
-			 unsigned short index, unsigned char *bus,
-			 unsigned char *devfn)
-{
-	unsigned int curr = 0;
-	struct pci_dev *dev;
-
-	for (dev = pci_devices; dev; dev = dev->next) {
-		if (dev->vendor == vendor && dev->device == device_id) {
-			if (curr == index) {
-				*devfn = dev->devfn;
-				*bus = dev->bus->number;
-				return PCIBIOS_SUCCESSFUL;
-			}
-			++curr;
-		}
-	}
-	return PCIBIOS_DEVICE_NOT_FOUND;
-}
-
-int pcibios_find_class (unsigned int class_code, unsigned short index,
-			unsigned char *bus, unsigned char *devfn)
-{
-	unsigned int curr = 0;
-	struct pci_dev *dev;
-
-	for (dev = pci_devices; dev; dev = dev->next) {
-		if (dev->class == class_code) {
-			if (curr == index) {
-				*devfn = dev->devfn;
-				*bus = dev->bus->number;
-				return PCIBIOS_SUCCESSFUL;
-			}
-			++curr;
-		}
-	}
-	return PCIBIOS_DEVICE_NOT_FOUND;
-}
-
 static inline struct pci_vma *pci_find_vma(struct linux_pbm_info *pbm,
 					   unsigned long start,
 					   int io)
@@ -414,7 +374,7 @@ static inline void pci_init_alloc_fini(void)
 	pci_alloc_arena = NULL;
 }
 
-static void *pci_init_alloc(int size)
+__initfunc(static void *pci_init_alloc(int size))
 {
 	unsigned long start = long_align(*pci_alloc_arena);
 	void *mp = (void *)start;
@@ -439,8 +399,8 @@ static inline struct pcidev_cookie *pci_devcookie_alloc(void)
 }
 
 
-static void
-pbm_reconfigure_bridges(struct linux_pbm_info *pbm, unsigned char bus)
+__initfunc(static void
+pbm_reconfigure_bridges(struct linux_pbm_info *pbm, unsigned char bus))
 {
 	unsigned int devfn, l, class;
 	unsigned char hdr_type = 0;
@@ -487,7 +447,7 @@ pbm_reconfigure_bridges(struct linux_pbm_info *pbm, unsigned char bus)
 	}
 }
 
-static void pbm_fixup_busno(struct linux_pbm_info *pbm, unsigned char bus)
+__initfunc(static void pbm_fixup_busno(struct linux_pbm_info *pbm, unsigned char bus))
 {
 	unsigned int nbus;
 
@@ -513,7 +473,7 @@ static void pbm_fixup_busno(struct linux_pbm_info *pbm, unsigned char bus)
 }
 
 
-static void pbm_probe(struct linux_pbm_info *pbm, unsigned long *mstart)
+__initfunc(static void pbm_probe(struct linux_pbm_info *pbm, unsigned long *mstart))
 {
 	static struct pci_bus *pchain = NULL;
 	struct pci_bus *pbus = &pbm->pci_bus;
@@ -552,9 +512,9 @@ static void pbm_probe(struct linux_pbm_info *pbm, unsigned long *mstart)
 	}
 }
 
-static int pdev_to_pnode_sibtraverse(struct linux_pbm_info *pbm,
-				     struct pci_dev *pdev,
-				     int node)
+__initfunc(static int pdev_to_pnode_sibtraverse(struct linux_pbm_info *pbm,
+						struct pci_dev *pdev,
+						int node))
 {
 	struct linux_prom_pci_registers pregs[PROMREG_MAX];
 	int err;
@@ -583,7 +543,7 @@ static int pdev_to_pnode_sibtraverse(struct linux_pbm_info *pbm,
 	return 0;
 }
 
-static void pdev_cookie_fillin(struct linux_pbm_info *pbm, struct pci_dev *pdev)
+__initfunc(static void pdev_cookie_fillin(struct linux_pbm_info *pbm, struct pci_dev *pdev))
 {
 	struct pcidev_cookie *pcp;
 	int node = prom_getchild(pbm->prom_node);
@@ -597,7 +557,7 @@ static void pdev_cookie_fillin(struct linux_pbm_info *pbm, struct pci_dev *pdev)
 	pdev->sysdata = pcp;
 }
 
-static void fill_in_pbm_cookies(struct linux_pbm_info *pbm)
+__initfunc(static void fill_in_pbm_cookies(struct linux_pbm_info *pbm))
 {
 	struct pci_bus *pbtmp, *pbus = &pbm->pci_bus;
 	struct pci_dev *pdev;
@@ -614,7 +574,7 @@ static void fill_in_pbm_cookies(struct linux_pbm_info *pbm)
  * properties, and recording them in pci_vma's linked in via
  * PBM->assignments.
  */
-static int gimme_ebus_assignments(int node, struct linux_prom_pci_registers *aregs)
+__initfunc(static int gimme_ebus_assignments(int node, struct linux_prom_pci_registers *aregs))
 {
 	struct linux_prom_ebus_ranges erng[PROMREG_MAX];
 	int err, iter;
@@ -636,7 +596,7 @@ static int gimme_ebus_assignments(int node, struct linux_prom_pci_registers *are
 	return err;
 }
 
-static void assignment_process(struct linux_pbm_info *pbm, int node)
+__initfunc(static void assignment_process(struct linux_pbm_info *pbm, int node))
 {
 	struct linux_prom_pci_registers aregs[PROMREG_MAX];
 	char pname[256];
@@ -691,7 +651,7 @@ static void assignment_process(struct linux_pbm_info *pbm, int node)
 	}
 }
 
-static void assignment_walk_siblings(struct linux_pbm_info *pbm, int node)
+__initfunc(static void assignment_walk_siblings(struct linux_pbm_info *pbm, int node))
 {
 	while(node) {
 		int child = prom_getchild(node);
@@ -704,17 +664,17 @@ static void assignment_walk_siblings(struct linux_pbm_info *pbm, int node)
 	}
 }
 
-static void record_assignments(struct linux_pbm_info *pbm)
+static inline void record_assignments(struct linux_pbm_info *pbm)
 {
 	assignment_walk_siblings(pbm, prom_getchild(pbm->prom_node));
 }
 
-static void fixup_regs(struct pci_dev *pdev,
-		       struct linux_pbm_info *pbm,
-		       struct linux_prom_pci_registers *pregs,
-		       int nregs,
-		       struct linux_prom_pci_registers *assigned,
-		       int numaa)
+__initfunc(static void fixup_regs(struct pci_dev *pdev,
+				  struct linux_pbm_info *pbm,
+				  struct linux_prom_pci_registers *pregs,
+				  int nregs,
+				  struct linux_prom_pci_registers *assigned,
+				  int numaa))
 {
 	int preg, rng;
 	int IO_seen = 0;
@@ -955,7 +915,7 @@ static void fixup_regs(struct pci_dev *pdev,
 #define imap_offset(__member) \
 	((unsigned long)(&(((struct psycho_regs *)0)->__member)))
 
-static unsigned long psycho_pcislot_imap_offset(unsigned long ino)
+__initfunc(static unsigned long psycho_pcislot_imap_offset(unsigned long ino))
 {
 	unsigned int bus, slot;
 
@@ -994,7 +954,7 @@ static unsigned long psycho_pcislot_imap_offset(unsigned long ino)
 }
 
 /* Exported for EBUS probing layer. */
-unsigned int psycho_irq_build(struct linux_pbm_info *pbm, unsigned int full_ino)
+__initfunc(unsigned int psycho_irq_build(struct linux_pbm_info *pbm, unsigned int full_ino))
 {
 	unsigned long imap_off, ign, ino;
 
@@ -1089,9 +1049,9 @@ unsigned int psycho_irq_build(struct linux_pbm_info *pbm, unsigned int full_ino)
 	return pci_irq_encode(imap_off, pbm->parent->index, ign, ino);
 }
 
-static void fixup_irq(struct pci_dev *pdev,
-		      struct linux_pbm_info *pbm,
-		      int node)
+__initfunc(static void fixup_irq(struct pci_dev *pdev,
+				 struct linux_pbm_info *pbm,
+				 int node))
 {
 	unsigned int prom_irq, portid = pbm->parent->upa_portid;
 	unsigned char pci_irq_line = pdev->irq;
@@ -1188,11 +1148,11 @@ static void fixup_irq(struct pci_dev *pdev,
 #endif
 }
 
-static void fixup_doit(struct pci_dev *pdev,
-		       struct linux_pbm_info *pbm,
-		       struct linux_prom_pci_registers *pregs,
-		       int nregs,
-		       int node)
+__initfunc(static void fixup_doit(struct pci_dev *pdev,
+				  struct linux_pbm_info *pbm,
+				  struct linux_prom_pci_registers *pregs,
+				  int nregs,
+				  int node))
 {
 	struct linux_prom_pci_registers assigned[PROMREG_MAX];
 	int numaa, err;
@@ -1212,9 +1172,9 @@ static void fixup_doit(struct pci_dev *pdev,
 	fixup_irq(pdev, pbm, node);
 }
 
-static void fixup_pci_dev(struct pci_dev *pdev,
-			  struct pci_bus *pbus,
-			  struct linux_pbm_info *pbm)
+__initfunc(static void fixup_pci_dev(struct pci_dev *pdev,
+				     struct pci_bus *pbus,
+				     struct linux_pbm_info *pbm))
 {
 	struct linux_prom_pci_registers pregs[PROMREG_MAX];
 	struct pcidev_cookie *pcp = pdev->sysdata;
@@ -1262,7 +1222,7 @@ static void fixup_pci_dev(struct pci_dev *pdev,
 	fixup_doit(pdev, pbm, &pregs[0], nregs, node);
 }
 
-static void fixup_pci_bus(struct pci_bus *pbus, struct linux_pbm_info *pbm)
+__initfunc(static void fixup_pci_bus(struct pci_bus *pbus, struct linux_pbm_info *pbm))
 {
 	struct pci_dev *pdev;
 
@@ -1273,7 +1233,7 @@ static void fixup_pci_bus(struct pci_bus *pbus, struct linux_pbm_info *pbm)
 		fixup_pci_bus(pbus, pbm);
 }
 
-static void fixup_addr_irq(struct linux_pbm_info *pbm)
+__initfunc(static void fixup_addr_irq(struct linux_pbm_info *pbm))
 {
 	struct pci_bus *pbus = &pbm->pci_bus;
 
@@ -1286,14 +1246,14 @@ static void fixup_addr_irq(struct linux_pbm_info *pbm)
 /* Walk all PCI devices probes, fixing up base registers and IRQ registers.
  * We use OBP for most of this work.
  */
-static void psycho_final_fixup(struct linux_psycho *psycho)
+__initfunc(static void psycho_final_fixup(struct linux_psycho *psycho))
 {
 	/* Second, fixup base address registers and IRQ lines... */
 	fixup_addr_irq(&psycho->pbm_A);
 	fixup_addr_irq(&psycho->pbm_B);
 }
 
-unsigned long pcibios_fixup(unsigned long memory_start, unsigned long memory_end)
+__initfunc(unsigned long pcibios_fixup(unsigned long memory_start, unsigned long memory_end))
 {
 	struct linux_psycho *psycho;
 

@@ -1,4 +1,4 @@
-/* $Id: pbm.h,v 1.8 1998-01-10 18:26:10 ecd Exp $
+/* $Id: pbm.h,v 1.9 1998-02-06 19:51:48 mj Exp $
  * pbm.h: U2P PCI bus module pseudo driver software state.
  *
  * Copyright (C) 1997 David S. Miller (davem@caip.rutgers.edu)
@@ -7,7 +7,6 @@
 #ifndef __SPARC64_PBM_H
 #define __SPARC64_PBM_H
 
-#include <linux/bios32.h>
 #include <linux/pci.h>
 
 #include <asm/psycho.h>

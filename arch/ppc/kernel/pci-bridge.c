@@ -14,7 +14,6 @@
 
 #include <linux/kernel.h>
 #include <linux/pci.h>
-#include <linux/bios32.h>
 #include <linux/delay.h>
 #include <linux/string.h>
 #include <linux/init.h>
@@ -330,6 +329,8 @@ int pmac_pcibios_write_config_dword(unsigned char bus, unsigned char dev_fn,
 	return PCIBIOS_SUCCESSFUL;
 }
 
+#if 0
+
 int pmac_pcibios_find_device(unsigned short vendor, unsigned short dev_id,
 			     unsigned short index, unsigned char *bus_ptr,
 			     unsigned char *dev_fn_ptr)
@@ -421,6 +422,8 @@ int pmac_pcibios_find_class(unsigned int class_code, unsigned short index,
 	}
 	return PCIBIOS_DEVICE_NOT_FOUND;
 }
+
+#endif
 
 __initfunc(unsigned long route_pci_interrupts(void))
 {

@@ -1,5 +1,5 @@
 /*
- *	$Id: proc.c,v 1.3 1998/01/04 15:27:10 mj Exp $
+ *	$Id: proc.c,v 1.4 1998/02/02 14:18:42 mj Exp $
  *
  *	Procfs interface for the PCI bus.
  *
@@ -8,7 +8,6 @@
 
 #include <linux/types.h>
 #include <linux/kernel.h>
-#include <linux/bios32.h>
 #include <linux/pci.h>
 #include <linux/proc_fs.h>
 #include <linux/init.h>
