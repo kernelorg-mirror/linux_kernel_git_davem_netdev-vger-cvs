@@ -62,8 +62,9 @@ void sparc_console_print(const char * p)
 
 	while ((c = *(p++)) != 0)
 	  {
-	    if (c == '\n') (*(romvec->pv_putchar))('\r');
-	    (*(romvec->pv_putchar))(c);
+	    if (c == '\n')
+	      prom_putchar('\r');
+	    prom_putchar(c);
 	  }
 
   return;
