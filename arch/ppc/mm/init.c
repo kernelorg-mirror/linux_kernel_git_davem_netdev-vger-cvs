@@ -1,5 +1,5 @@
 /*
- *  $Id: init.c,v 1.110 1998/06/16 20:49:36 cort Exp $
+ *  $Id: init.c,v 1.111 1998/06/17 05:13:38 cort Exp $
  *
  *  PowerPC version 
  *    Copyright (C) 1995-1996 Gary Thomas (gdt@linuxppc.org)
@@ -1076,11 +1076,6 @@ __initfunc(void mem_init(unsigned long start_mem, unsigned long end_mem))
 			clear_bit(PG_reserved, &mem_map[MAP_NR(a)].flags);
 	}
 
-#ifdef CONFIG_MBX	
-	/* mark mem bad on the mbx, my dimm isn't healthy -- Cort*/
-	for (a = 0xc1400000; a < 0xc1ffffff; a+=PAGE_SIZE)
-		set_bit(PG_reserved, &mem_map[MAP_NR(a)].flags);
-#endif /* CONFIG_MBX */	
 	prom_trashed = 1;
 	
 	for (addr = PAGE_OFFSET; addr < end_mem; addr += PAGE_SIZE) {
