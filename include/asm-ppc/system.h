@@ -48,6 +48,7 @@ extern __inline__ void __restore_flags(unsigned long flags)
         }
 }
 
+
 extern void __sti(void);
 extern void __cli(void);
 extern int _disable_interrupts(void);

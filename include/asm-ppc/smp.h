@@ -6,9 +6,8 @@
 #ifndef _PPC_SMP_H
 #define _PPC_SMP_H
 
-#include <linux/kernel.h>
-#include <linux/tasks.h>
-
+#include <linux/kernel.h> /* for panic */
+#include <linux/tasks.h> /* for NR_CPUS */
 
 #ifdef __SMP__
 
