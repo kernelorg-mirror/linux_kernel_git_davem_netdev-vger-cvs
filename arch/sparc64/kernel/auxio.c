@@ -16,6 +16,7 @@
 #include <asm/auxio.h>
 #include <asm/sbus.h>
 #include <asm/ebus.h>
+#include <asm/fhc.h>
 
 /* Probe and map in the Auxiliary I/O register */
 unsigned char *auxio_register;
@@ -49,10 +50,14 @@ __initfunc(void auxio_probe(void))
 					       edev->regs[0].reg_size,
 					       "auxiliaryIO",
 					       edev->regs[0].which_io, 0x0);
-			auxio_register = 0x01;
+			*(auxio_register) = 0x01;
 			return;
 		}
 #endif
+		if(central_bus) {
+			auxio_register = NULL;
+			return;
+		}
 		prom_printf("Cannot find auxio node, cannot continue...\n");
 		prom_halt();
 	}
