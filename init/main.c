@@ -104,6 +104,9 @@ extern void com90xx_setup(char *str, int *ints);
 #ifdef CONFIG_DECNET
 extern void decnet_setup(char *str, int *ints);
 #endif
+#ifdef CONFIG_BLK_DEV_IDE
+extern void ide_setup(char *);
+#endif
 #ifdef CONFIG_BLK_DEV_XD
 extern void xd_setup(char *str, int *ints);
 extern void xd_manual_geo(char *str, int *ints);
