@@ -197,13 +197,6 @@ bad_area:
 		regs->npc += 4;
 		return;
 	}
-	/* Also check for window testing... */
-	if(current->tss.testing_windows) {
-		regs->pc = regs->npc;
-		regs->npc += 4;
-		current->tss.window_test_success = 0;
-		return;
-	}
 	if((unsigned long) address < PAGE_SIZE) {
 		printk(KERN_ALERT "Unable to handle kernel NULL pointer dereference");
 	} else
@@ -224,7 +217,7 @@ bad_area:
  * very odd situation where a 'user fault' happens from
  * kernel space.
  */
-asmlinkage do_sparc_winfault(struct pt_regs *regs, int push)
+asmlinkage void do_sparc_winfault(struct pt_regs *regs, int push)
 {
 	int wincount = 0;
 	int signal = 0;
@@ -235,7 +228,7 @@ asmlinkage do_sparc_winfault(struct pt_regs *regs, int push)
 		flush_user_windows();
 		while(wincount < tsp->w_saved) {
 			if ((tsp->rwbuf_stkptrs[wincount] & 7) ||
-			    (tsp->rwbuf_stkpyts[wincount] > KERNBASE) ||
+			    (tsp->rwbuf_stkptrs[wincount] > KERNBASE) ||
 			    verify_area(VERIFY_WRITE,
 					(char *) tsp->rwbuf_stkptrs[wincount],
 					sizeof(struct reg_window))) {
