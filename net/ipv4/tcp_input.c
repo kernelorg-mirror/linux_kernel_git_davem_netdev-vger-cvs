@@ -5,7 +5,7 @@
  *
  *		Implementation of the Transmission Control Protocol(TCP).
  *
- * Version:	$Id: tcp_input.c,v 1.86 1998-03-18 07:52:05 davem Exp $
+ * Version:	$Id: tcp_input.c,v 1.87 1998-03-18 13:47:48 davem Exp $
  *
  * Authors:	Ross Biro, <bir7@leland.Stanford.Edu>
  *		Fred N. van Kempen, <waltje@uWalt.NL.Mugnet.ORG>
@@ -72,6 +72,7 @@ extern int sysctl_tcp_fin_timeout;
  */
 int sysctl_tcp_timestamps = 1;
 int sysctl_tcp_window_scaling = 1;
+int sysctl_tcp_sack = 1;
 int sysctl_tcp_hoe_retransmits = 1;
 
 int sysctl_tcp_cong_avoidance;
@@ -226,10 +227,7 @@ static int __tcp_sequence(struct tcp_opt *tp, u32 seq, u32 end_seq)
 	return 0;
 }
 
-/*
- *	This functions checks to see if the tcp header is actually acceptable. 
- */
- 
+/* This functions checks to see if the tcp header is actually acceptable. */
 extern __inline__ int tcp_sequence(struct tcp_opt *tp, u32 seq, u32 end_seq)
 {
 	if (seq == tp->rcv_nxt)
@@ -238,11 +236,9 @@ extern __inline__ int tcp_sequence(struct tcp_opt *tp, u32 seq, u32 end_seq)
 	return __tcp_sequence(tp, seq, end_seq);
 }
 
-/*
- *	When we get a reset we do this. This probably is a tcp_output routine
- *	really.
+/* When we get a reset we do this. This probably is a tcp_output routine
+ * really.
  */
-
 static void tcp_reset(struct sock *sk, struct sk_buff *skb)
 {
 	sk->zapped = 1;
@@ -264,14 +260,34 @@ static void tcp_reset(struct sock *sk, struct sk_buff *skb)
 		sk->state_change(sk);
 }
 
-/*
- *	Look for tcp options. Normally only called on SYN and SYNACK packets.
- *	But, this can also be called on packets in the established flow when
- *	the fast version below fails.
- *	FIXME: surely this can be more efficient. -- erics
+/* This tags the retransmission queue when SACKs arrive. */
+static void tcp_sacktag_write_queue(struct sock *sk, struct tcp_sack_block *sp, int nsacks)
+{
+	struct tcp_opt *tp = &(sk->tp_pinfo.af_tcp);
+	int i = nsacks;
+
+	while(i--) {
+		struct sk_buff *skb = skb_peek(&sk->write_queue);
+
+		while((skb != NULL) &&
+		      (skb != tp->send_head) &&
+		      (skb != (struct sk_buff *)&sk->write_queue)) {
+			/* We play conservative, we don't allow SACKS to partially
+			 * tag a sequence space.
+			 */
+			if((sp->start_seq <= skb->seq) && (sp->end_seq >= skb->end_seq))
+				TCP_SKB_CB(skb)->sacked = 1;
+			skb = skb->next;
+		}
+		sp++; /* Move on to next SACK block. */
+	}
+}
+
+/* Look for tcp options. Normally only called on SYN and SYNACK packets.
+ * But, this can also be called on packets in the established flow when
+ * the fast version below fails.
  */
- 
-void tcp_parse_options(struct tcphdr *th, struct tcp_opt *tp, int no_fancy)
+void tcp_parse_options(struct sock *sk, struct tcphdr *th, struct tcp_opt *tp, int no_fancy)
 {
 	unsigned char *ptr;
 	int length=(th->doff*4)-sizeof(struct tcphdr);
@@ -296,34 +312,53 @@ void tcp_parse_options(struct tcphdr *th, struct tcp_opt *tp, int no_fancy)
 	  			if(opsize<=2)	/* Avoid silly options looping forever */
 	  				return;
 	  			switch(opcode) {
-	  				case TCPOPT_MSS:
-	  					if(opsize==TCPOLEN_MSS && th->syn) {
-							tp->in_mss = ntohs(*(__u16 *)ptr);
-							if (tp->in_mss == 0)
-								tp->in_mss = 536;
+				case TCPOPT_MSS:
+					if(opsize==TCPOLEN_MSS && th->syn) {
+						tp->in_mss = ntohs(*(__u16 *)ptr);
+						if (tp->in_mss == 0)
+							tp->in_mss = 536;
+					}
+					break;
+				case TCPOPT_WINDOW:
+					if(opsize==TCPOLEN_WINDOW && th->syn)
+						if (!no_fancy && sysctl_tcp_window_scaling) {
+							tp->wscale_ok = 1;
+							tp->snd_wscale = *(__u8 *)ptr;
 						}
-	  					break;
-					case TCPOPT_WINDOW:
-	  					if(opsize==TCPOLEN_WINDOW && th->syn)
-							if (!no_fancy && sysctl_tcp_window_scaling) {
-								tp->wscale_ok = 1;
-								tp->snd_wscale = *(__u8 *)ptr;
-							}
-						break;
-					case TCPOPT_TIMESTAMP:
-	  					if(opsize==TCPOLEN_TIMESTAMP) {
-							/* Cheaper to set again then to
-							 * test syn. Optimize this?
-							 */
-							if (sysctl_tcp_timestamps && !no_fancy) {
-								tp->tstamp_ok = 1;
-								tp->saw_tstamp = 1;
-								tp->rcv_tsval = ntohl(*(__u32 *)ptr);
-								tp->rcv_tsecr = ntohl(*(__u32 *)(ptr+4));
-							}
+					break;
+				case TCPOPT_TIMESTAMP:
+					if(opsize==TCPOLEN_TIMESTAMP) {
+						if (sysctl_tcp_timestamps && !no_fancy) {
+							tp->tstamp_ok = 1;
+							tp->saw_tstamp = 1;
+							tp->rcv_tsval = ntohl(*(__u32 *)ptr);
+							tp->rcv_tsecr = ntohl(*(__u32 *)(ptr+4));
 						}
-						break;
-	  			}
+					}
+					break;
+				case TCPOPT_SACK_PERM:
+					if(opsize==TCPOLEN_SACK_PERM && th->syn) {
+						if (sysctl_tcp_sack && !no_fancy) {
+							tp->sack_ok = 1;
+							tp->num_sacks = 0;
+						}
+					}
+					break;
+
+				case TCPOPT_SACK:
+					if((opsize >= (TCPOLEN_SACK_BASE + TCPOLEN_SACK_PERBLOCK)) &&
+					   sysctl_tcp_sack && (sk != NULL) && !th->syn) {
+						int sack_bytes = opsize - TCPOLEN_SACK_BASE;
+
+						if(!(sack_bytes % TCPOLEN_SACK_PERBLOCK)) {
+							int num_sacks = sack_bytes >> 3;
+							struct tcp_sack_block *sackp;
+
+							sackp = (struct tcp_sack_block *)ptr;
+							tcp_sacktag_write_queue(sk, sackp, num_sacks);
+						}
+					}
+	  			};
 	  			ptr+=opsize-2;
 	  			length-=opsize;
 	  	};
@@ -331,11 +366,9 @@ void tcp_parse_options(struct tcphdr *th, struct tcp_opt *tp, int no_fancy)
 }
 
 /* Fast parse options. This hopes to only see timestamps.
- * If it is wrong it falls back on tcp_parse_option().
- * This should probably get extended for timestamps as well.
- * Assembly code anyone? -- erics
+ * If it is wrong it falls back on tcp_parse_options().
  */
-static __inline__ int tcp_fast_parse_options(struct tcphdr *th, struct tcp_opt *tp)
+static __inline__ int tcp_fast_parse_options(struct sock *sk, struct tcphdr *th, struct tcp_opt *tp)
 {
 	/* If we didn't send out any options ignore them all */
 	if (tp->tcp_header_len == sizeof(struct tcphdr))
@@ -353,7 +386,7 @@ static __inline__ int tcp_fast_parse_options(struct tcphdr *th, struct tcp_opt *
 			return 1;
 		}
 	}
-	tcp_parse_options(th,tp,0);
+	tcp_parse_options(sk, th, tp, 0);
 	return 1;
 }
 
@@ -1075,6 +1108,104 @@ static void tcp_fin(struct sk_buff *skb, struct sock *sk, struct tcphdr *th)
 	};
 }
 
+/* These routines update the SACK block as out of order packets arrive or
+ * are moved to the in order receive queue.
+ */
+static __inline__ void tcp_sack_swap(struct tcp_sack_block *sack1, struct tcp_sack_block *sack2)
+{
+	__u32 tmp;
+
+	tmp = sack1->start_seq;
+	sack1->start_seq = sack2->start_seq;
+	sack2->start_seq = tmp;
+
+	tmp = sack1->end_seq;
+	sack1->end_seq = sack2->end_seq;
+	sack2->end_seq = tmp;
+}
+
+static void tcp_sack_new_ofo_skb(struct tcp_opt *tp, struct sk_buff *skb)
+{
+	struct tcp_sack_block *sp = &tp->selective_acks[0];
+
+	/* Optimize for the common case, new ofo frames arrive
+	 * "in order". ;-)  This also satisfies the requirements
+	 * of RFC2018 about ordering of SACKs.
+	 */
+	if(sp->end_seq == skb->seq) {
+		sp->end_seq = skb->end_seq;
+	} else if(sp->start_seq == skb->end_seq) {
+		/* Re-ordered arrival, in this case, can be optimized
+		 * as well.
+		 */
+		sp->start_seq = skb->seq;
+	} else {
+		int cur_sacks = tp->num_sacks;
+		int max_sacks = (tp->tstamp_ok ? 3 : 4);
+
+		/* Oh well, we have to move things around.
+		 * Try to find a SACK we can tack this onto.
+		 */
+		if(cur_sacks > 1) {
+			struct tcp_sack_block *swap = sp + 1;
+			int this_sack;
+
+			for(this_sack = 1; this_sack < cur_sacks; this_sack++, swap++) {
+				if((swap->end_seq == skb->seq) ||
+				   (swap->start_seq == skb->end_seq)) {
+					if(swap->end_seq == skb->seq)
+						swap->end_seq = skb->end_seq;
+					else
+						swap->start_seq = skb->seq;
+					tcp_sack_swap(sp, swap);
+					return;
+				}
+			}
+		}
+
+		/* Could not find an adjacent existing SACK, build a new one,
+		 * put it at the front, and shift everyone else down.  We always
+		 * know there is at least one SACK present already here.
+		 */
+		while(cur_sacks > 1) {
+			struct tcp_sack_block *this = &tp->selective_acks[cur_sacks];
+			struct tcp_sack_block *prev = this - 1;
+			*this = *prev;
+			cur_sacks--;
+		}
+
+		/* Build head SACK, and we're done. */
+		sp->start_seq = skb->seq;
+		sp->end_seq = skb->end_seq;
+		if(tp->num_sacks < max_sacks)
+			tp->num_sacks++;
+	}
+}
+
+static void tcp_sack_remove_ofo_skb(struct tcp_opt *tp, struct sk_buff *skb)
+{
+	struct tcp_sack_block *sp = &tp->selective_acks[0];
+	int num_sacks = tp->num_sacks;
+	int this_sack;
+
+	/* We know this removed SKB will eat from the front of a SACK. */
+	for(this_sack = 0; this_sack < num_sacks; this_sack++, sp++) {
+		if(sp->start_seq == skb->seq)
+			break;
+	}
+	if(this_sack >= num_sacks)
+		return;
+	sp->start_seq = skb->end_seq;
+	if(sp->start_seq == sp->end_seq) {
+		/* Zap this SACK, by moving forward any other SACKS. */
+		while(++this_sack < num_sacks) {
+			*sp = *++sp;
+			sp++;
+		}
+		tp->num_sacks--;
+	}
+}
+
 /* This one checks to see if we can put data from the
  * out_of_order queue into the receive_queue.
  */
@@ -1096,6 +1227,8 @@ static void tcp_ofo_queue(struct sock *sk)
 		SOCK_DEBUG(sk, "ofo requeuing : rcv_next %X seq %X - %X\n",
 			   tp->rcv_nxt, skb->seq, skb->end_seq);
 
+		if(tp->sack_ok)
+			tcp_sack_remove_ofo_skb(tp, skb);
 		skb_unlink(skb);
 		skb_queue_tail(&sk->receive_queue, skb);
 		tp->rcv_nxt = skb->end_seq;
@@ -1159,6 +1292,12 @@ static void tcp_data_queue(struct sock *sk, struct sk_buff *skb)
 		   tp->rcv_nxt, skb->seq, skb->end_seq);
 
 	if (skb_peek(&tp->out_of_order_queue) == NULL) {
+		/* Initial out of order segment, build 1 SACK. */
+		if(tp->sack_ok) {
+			tp->num_sacks = 1;
+			tp->selective_acks[0].start_seq = skb->seq;
+			tp->selective_acks[0].end_seq = skb->end_seq;
+		}
 		skb_queue_head(&tp->out_of_order_queue,skb);
 	} else {
 		for(skb1=tp->out_of_order_queue.prev; ; skb1 = skb1->prev) {
@@ -1181,6 +1320,8 @@ static void tcp_data_queue(struct sock *sk, struct sk_buff *skb)
 				break;
 			}
 		}
+		if(tp->sack_ok)
+			tcp_sack_new_ofo_skb(tp, skb);
 	}
 }
 
@@ -1252,6 +1393,7 @@ static __inline__ void __tcp_ack_snd_check(struct sock *sk)
 	 *      - delay time <= 0.5 HZ
 	 *      - we don't have a window update to send
 	 *      - must send at least every 2 full sized packets
+	 *	- must send an ACK if we have any SACKs
 	 *
 	 * With an extra heuristic to handle loss of packet
 	 * situations and also helping the sender leave slow
@@ -1262,8 +1404,10 @@ static __inline__ void __tcp_ack_snd_check(struct sock *sk)
 	if (((tp->rcv_nxt - tp->rcv_wup) >= (sk->mss << 1)) ||
 	    /* We will update the window "significantly" or... */
 	    tcp_raise_window(sk) ||
-	    /* We entered "quick ACK" mode */
-	    tcp_in_quickack_mode(tp)) {
+	    /* We entered "quick ACK" mode or... */
+	    tcp_in_quickack_mode(tp) ||
+	    /* We have pending SACKs */
+	    (tp->sack_ok && tp->num_sacks)) {
 		/* Then ack it now */
 		tcp_send_ack(sk);
 	} else {
@@ -1425,7 +1569,7 @@ int tcp_rcv_established(struct sock *sk, struct sk_buff *skb,
 	/*
 	 * RFC1323: H1. Apply PAWS check first.
 	 */
-	if (tcp_fast_parse_options(th,tp)) {
+	if (tcp_fast_parse_options(sk, th, tp)) {
 		if (tp->saw_tstamp) {
 			if (tcp_paws_discard(tp)) {
 				if (!th->rst) {
@@ -1682,7 +1826,7 @@ int tcp_rcv_state_process(struct sock *sk, struct sk_buff *skb,
 			tp->fin_seq = skb->seq;
 
 			tcp_set_state(sk, TCP_ESTABLISHED);
-			tcp_parse_options(th,tp,0);
+			tcp_parse_options(sk, th, tp, 0);
 
         		if (tp->wscale_ok == 0) {
                 		tp->snd_wscale = tp->rcv_wscale = 0;
@@ -1741,7 +1885,7 @@ int tcp_rcv_state_process(struct sock *sk, struct sk_buff *skb,
 				 * tcp_connect.
 				 */
 				tcp_set_state(sk, TCP_SYN_RECV);
-				tcp_parse_options(th,tp,0);
+				tcp_parse_options(sk, th, tp, 0);
 				if (tp->saw_tstamp) {
 					tp->ts_recent = tp->rcv_tsval;
 					tp->ts_recent_stamp = jiffies;
@@ -1766,7 +1910,7 @@ int tcp_rcv_state_process(struct sock *sk, struct sk_buff *skb,
 	 *   Note that this really has to be here and not later for PAWS
 	 *   (RFC1323) to work.
 	 */
-	if (tcp_fast_parse_options(th,tp)) {
+	if (tcp_fast_parse_options(sk, th, tp)) {
 		/* NOTE: assumes saw_tstamp is never set if we didn't
 		 * negotiate the option. tcp_fast_parse_options() must
 		 * guarantee this.

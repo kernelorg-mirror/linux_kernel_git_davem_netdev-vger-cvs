@@ -5,7 +5,7 @@
  *
  *		Implementation of the Transmission Control Protocol(TCP).
  *
- * Version:	$Id: tcp_output.c,v 1.67 1998-03-18 07:52:08 davem Exp $
+ * Version:	$Id: tcp_output.c,v 1.68 1998-03-18 13:47:49 davem Exp $
  *
  * Authors:	Ross Biro, <bir7@leland.Stanford.Edu>
  *		Fred N. van Kempen, <waltje@uWalt.NL.Mugnet.ORG>
@@ -78,11 +78,19 @@ void tcp_transmit_skb(struct sock *sk, struct sk_buff *skb)
 		struct tcphdr *th;
 
 		if(tcb->flags & TCPCB_FLAG_SYN) {
-			tcp_header_size = sizeof(struct tcphdr) + 4; /* MSS option */
+			tcp_header_size = sizeof(struct tcphdr) + TCPOLEN_MSS;
 			if(sysctl_tcp_timestamps)
 				tcp_header_size += TCPOLEN_TSTAMP_ALIGNED;
 			if(sysctl_tcp_window_scaling)
 				tcp_header_size += TCPOLEN_WSCALE_ALIGNED;
+			if(sysctl_tcp_sack && !sysctl_tcp_timestamps)
+				tcp_header_size += TCPOLEN_SACKPERM_ALIGNED;
+		} else if(tp->sack_ok && tp->num_sacks) {
+			/* A SACK is 2 pad bytes, a 2 byte header, plus
+			 * 2 32-bit sequence numbers for each SACK block.
+			 */
+			tcp_header_size += (TCPOLEN_SACK_BASE_ALIGNED +
+					    (tp->num_sacks * TCPOLEN_SACK_PERBLOCK));
 		}
 		th = (struct tcphdr *) skb_push(skb, tcp_header_size);
 		skb->h.th = th;
@@ -94,6 +102,7 @@ void tcp_transmit_skb(struct sock *sk, struct sk_buff *skb)
 		th->seq			= htonl(skb->seq);
 		th->ack_seq		= htonl(tp->rcv_nxt);
 		th->doff		= (tcp_header_size >> 2);
+		th->res1		= 0;
 		*(((__u8 *)th) + 13)	= tcb->flags;
 		th->window		= htons(tcp_select_window(sk));
 		th->check		= 0;
@@ -102,6 +111,7 @@ void tcp_transmit_skb(struct sock *sk, struct sk_buff *skb)
 			th->window	= htons(tp->rcv_wnd);
 			tcp_syn_build_options((__u32 *)(th + 1), sk->mss,
 					      sysctl_tcp_timestamps,
+					      sysctl_tcp_sack,
 					      sysctl_tcp_window_scaling,
 					      tp->rcv_wscale);
 		} else {
@@ -189,7 +199,10 @@ static int tcp_fragment(struct sock *sk, struct sk_buff *skb, u32 len)
 			flags &= ~(TCPCB_FLAG_URG);
 		}
 	}
+	if(!(flags & TCPCB_FLAG_URG))
+		TCP_SKB_CB(buff)->urg_ptr = 0;
 	TCP_SKB_CB(buff)->flags = flags;
+	TCP_SKB_CB(buff)->sacked = 0;
 
 	/* Copy and checksum data tail into the new buffer. */
 	buff->csum = csum_partial_copy(skb->data + len, skb_put(buff, nsize),
@@ -213,12 +226,20 @@ static int tcp_fragment(struct sock *sk, struct sk_buff *skb, u32 len)
  */
 void tcp_write_xmit(struct sock *sk)
 {
+	struct tcp_opt *tp = &(sk->tp_pinfo.af_tcp);
+	int mss_now = sk->mss;
+
+	/* Account for SACKS, we may need to fragment due to this.
+	 * It is just like the real MSS changing on us midstream.
+	 */
+	if(tp->sack_ok && tp->num_sacks)
+		mss_now -= (4 + (tp->num_sacks * 8));
+
 	/* If we are zapped, the bytes will have to remain here.
 	 * In time closedown will empty the write queue and all
 	 * will be happy.
 	 */
 	if(!sk->zapped) {
-		struct tcp_opt *tp = &(sk->tp_pinfo.af_tcp);
 		struct sk_buff *skb;
 		int sent_pkts = 0;
 
@@ -230,8 +251,8 @@ void tcp_write_xmit(struct sock *sk)
 		 * c) not retransmiting [Nagle]
 		 */
 		while((skb = tp->send_head) && tcp_snd_test(sk, skb)) {
-			if (skb->len > sk->mss) {
-				if (tcp_fragment(sk, skb, sk->mss))
+			if (skb->len > mss_now) {
+				if (tcp_fragment(sk, skb, mss_now))
 					break;
 			}
 
@@ -300,11 +321,7 @@ void tcp_write_xmit(struct sock *sk)
  * Below we obtain similar behavior by forcing the offered window to
  * a multiple of the mss when it is feasible to do so.
  *
- * FIXME: In our current implementation the value returned by sock_rpsace(sk)
- * is the total space we have allocated to the socket to store skbuf's.
- * The current design assumes that up to half of that space will be
- * taken by headers, and the remaining space will be available for TCP data.
- * This should be accounted for correctly instead.
+ * Note, we don't "adjust" for TIMESTAMP or SACK option bytes.
  */
 u32 __tcp_select_window(struct sock *sk)
 {
@@ -346,7 +363,7 @@ u32 __tcp_select_window(struct sock *sk)
 }
 
 /* Attempt to collapse two adjacent SKB's during retransmission. */
-static void tcp_retrans_try_collapse(struct sock *sk, struct sk_buff *skb)
+static void tcp_retrans_try_collapse(struct sock *sk, struct sk_buff *skb, int mss_now)
 {
 	struct sk_buff *next_skb = skb->next;
 
@@ -357,16 +374,20 @@ static void tcp_retrans_try_collapse(struct sock *sk, struct sk_buff *skb)
 		int skb_size = skb->len, next_skb_size = next_skb->len;
 		u16 flags = TCP_SKB_CB(skb)->flags;
 
-		/* Also punt if the first SKB has URG set. */
+		/* Punt if the first SKB has URG set. */
 		if(flags & TCPCB_FLAG_URG)
 			return;
 	
+		/* Also punt if next skb has been SACK'd. */
+		if(TCP_SKB_CB(next_skb)->sacked)
+			return;
+
 		/* Punt if not enough space exists in the first SKB for
 		 * the data in the second, or the total combined payload
 		 * would exceed the MSS.
 		 */
 		if ((next_skb_size > skb_tailroom(skb)) ||
-		    ((skb_size + next_skb_size) > sk->mss))
+		    ((skb_size + next_skb_size) > mss_now))
 			return;
 
 		/* Ok.  We will be able to collapse the packet. */
@@ -441,15 +462,23 @@ void tcp_do_retransmit(struct sock *sk, int all)
 {
 	struct sk_buff *skb;
 	struct tcp_opt *tp = &(sk->tp_pinfo.af_tcp);
+	int mss_now = sk->mss;
 	int ct = 0;
+
+	/* Account for outgoing SACKS, if any. */
+	if(tp->sack_ok && tp->num_sacks)
+		mss_now -= (4 + (tp->num_sacks * 8));
 
 	if (tp->retrans_head == NULL)
 		tp->retrans_head = skb_peek(&sk->write_queue);
 	if (tp->retrans_head == tp->send_head)
 		tp->retrans_head = NULL;
 	while ((skb = tp->retrans_head) != NULL) {
-		if (skb->len > sk->mss) {
-			if (tcp_fragment(sk, skb, sk->mss))
+		/* If it has been ack'd by a SACK block, skip it. */
+		if(TCP_SKB_CB(skb)->sacked)
+			goto next;
+		if (skb->len > mss_now) {
+			if (tcp_fragment(sk, skb, mss_now))
 				return; /* We'll try again later. */
 			tp->packets_out++;
 		}
@@ -457,7 +486,7 @@ void tcp_do_retransmit(struct sock *sk, int all)
 		    skb->len < (sk->mss >> 1) &&
 		    skb->next != tp->send_head &&
 		    skb->next != (struct sk_buff *)&sk->write_queue)
-			tcp_retrans_try_collapse(sk, skb);
+			tcp_retrans_try_collapse(sk, skb, mss_now);
 
 		/* We must be careful.  Normally we can just clone the
 		 * SKB again, but if whoever we passed it down to is
@@ -485,6 +514,7 @@ void tcp_do_retransmit(struct sock *sk, int all)
 		 */
 		if (!all || (skb == NULL) || ct >= tp->snd_cwnd)
 			break;
+next:
 		update_retrans_head(sk);
 	}
 }
@@ -496,11 +526,14 @@ void tcp_send_fin(struct sock *sk)
 {
 	struct tcp_opt *tp = &(sk->tp_pinfo.af_tcp);	
 	struct sk_buff *skb = skb_peek_tail(&sk->write_queue);
+	int mss_now = sk->mss;
 	
 	/* Optimization, tack on the FIN if we have a queue of
-	 * unsent frames.
+	 * unsent frames.  But be careful about outgoing SACKS.
 	 */
-	if((tp->send_head != NULL) && (skb->len < sk->mss)) {
+	if(tp->sack_ok && tp->num_sacks)
+		mss_now -= (4 + (tp->num_sacks * 8));
+	if((tp->send_head != NULL) && (skb->len < mss_now)) {
 		/* tcp_write_xmit() takes care of the rest. */
 		TCP_SKB_CB(skb)->flags |= TCPCB_FLAG_FIN;
 		skb->end_seq++;
@@ -519,6 +552,7 @@ void tcp_send_fin(struct sock *sk)
 		skb_reserve(skb, MAX_HEADER + sk->prot->max_header);
 		skb->csum = 0;
 		TCP_SKB_CB(skb)->flags = (TCPCB_FLAG_ACK | TCPCB_FLAG_FIN);
+		TCP_SKB_CB(skb)->sacked = 0;
 		TCP_SKB_CB(skb)->urg_ptr = 0;
 
 		/* FIN eats a sequence byte, write_seq advanced by tcp_send_skb(). */
@@ -547,6 +581,7 @@ void tcp_send_active_reset(struct sock *sk)
 	skb_reserve(skb, MAX_HEADER + sk->prot->max_header);
 	skb->csum = 0;
 	TCP_SKB_CB(skb)->flags = (TCPCB_FLAG_ACK | TCPCB_FLAG_RST);
+	TCP_SKB_CB(skb)->sacked = 0;
 	TCP_SKB_CB(skb)->urg_ptr = 0;
 
 	/* Send it off. */
@@ -563,8 +598,8 @@ void tcp_send_active_reset(struct sock *sk)
  */
 int tcp_send_synack(struct sock *sk)
 {
-	struct tcp_opt * tp = &(sk->tp_pinfo.af_tcp);
-	struct sk_buff * skb;	
+	struct tcp_opt* tp = &(sk->tp_pinfo.af_tcp);
+	struct sk_buff* skb;	
 	
 	skb = sock_wmalloc(sk,
 			   (MAX_HEADER +
@@ -578,6 +613,7 @@ int tcp_send_synack(struct sock *sk)
 	skb_reserve(skb, MAX_HEADER + sk->prot->max_header);
 	skb->csum = 0;
 	TCP_SKB_CB(skb)->flags = (TCPCB_FLAG_ACK | TCPCB_FLAG_SYN);
+	TCP_SKB_CB(skb)->sacked = 0;
 	TCP_SKB_CB(skb)->urg_ptr = 0;
 
 	/* SYN eats a sequence byte. */
@@ -639,6 +675,7 @@ void tcp_send_ack(struct sock *sk)
 		skb_reserve(buff, MAX_HEADER + sk->prot->max_header);
 		buff->csum = 0;
 		TCP_SKB_CB(buff)->flags = TCPCB_FLAG_ACK;
+		TCP_SKB_CB(buff)->sacked = 0;
 		TCP_SKB_CB(buff)->urg_ptr = 0;
 
 		/* Send it off, this clears delayed acks for us. */
@@ -698,6 +735,7 @@ void tcp_write_wakeup(struct sock *sk)
 			skb_reserve(skb, MAX_HEADER + sk->prot->max_header);
 			skb->csum = 0;
 			TCP_SKB_CB(skb)->flags = TCPCB_FLAG_ACK;
+			TCP_SKB_CB(skb)->sacked = 0;
 			TCP_SKB_CB(skb)->urg_ptr = 0;
 
 			/* Use a previous sequence.  This should cause the other

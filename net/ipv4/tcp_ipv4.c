@@ -5,7 +5,7 @@
  *
  *		Implementation of the Transmission Control Protocol(TCP).
  *
- * Version:	$Id: tcp_ipv4.c,v 1.111 1998-03-18 07:52:01 davem Exp $
+ * Version:	$Id: tcp_ipv4.c,v 1.112 1998-03-18 13:47:46 davem Exp $
  *
  *		IPv4 specific functions
  *
@@ -62,6 +62,7 @@
 
 extern int sysctl_tcp_timestamps;
 extern int sysctl_tcp_window_scaling;
+extern int sysctl_tcp_sack;
 extern int sysctl_tcp_syncookies;
 extern int sysctl_ip_dynaddr;
 
@@ -618,6 +619,7 @@ int tcp_v4_connect(struct sock *sk, struct sockaddr *uaddr, int addr_len)
 		(sysctl_tcp_timestamps ? TCPOLEN_TSTAMP_ALIGNED : 0);
 
 	TCP_SKB_CB(buff)->flags = TCPCB_FLAG_SYN;
+	TCP_SKB_CB(buff)->sacked = 0;
 	TCP_SKB_CB(buff)->urg_ptr = 0;
 	buff->csum = 0;
 	buff->seq = tp->write_seq++;
@@ -1073,7 +1075,8 @@ static void tcp_v4_send_synack(struct sock *sk, struct open_request *req)
 
 	tcp_header_size = (sizeof(struct tcphdr) + 4 /* MSS */ +
 			   (req->tstamp_ok ? TCPOLEN_TSTAMP_ALIGNED : 0) +
-			   (req->wscale_ok ? TCPOLEN_WSCALE_ALIGNED : 0));
+			   (req->wscale_ok ? TCPOLEN_WSCALE_ALIGNED : 0) +
+			   (req->sack_ok ? TCPOLEN_SACKPERM_ALIGNED : 0));
 	skb->h.th = th = (struct tcphdr *) skb_push(skb, tcp_header_size);
 
 	memset(th, 0, sizeof(struct tcphdr));
@@ -1103,7 +1106,7 @@ static void tcp_v4_send_synack(struct sock *sk, struct open_request *req)
 	th->window = htons(req->rcv_wnd);
 
 	tcp_syn_build_options((__u32 *)(th + 1), req->mss, req->tstamp_ok,
-			      req->wscale_ok, req->rcv_wscale);
+			      req->sack_ok, req->wscale_ok, req->rcv_wscale);
 
 	skb->csum = 0;
 	th->doff = (tcp_header_size >> 2);
@@ -1223,15 +1226,16 @@ int tcp_v4_conn_request(struct sock *sk, struct sk_buff *skb, void *ptr,
 	req->rcv_wnd = 0;		/* So that tcp_send_synack() knows! */
 
 	req->rcv_isn = skb->seq;
- 	tp.tstamp_ok = tp.wscale_ok = tp.snd_wscale = 0;
+ 	tp.tstamp_ok = tp.sack_ok = tp.wscale_ok = tp.snd_wscale = 0;
 	tp.in_mss = 536;
-	tcp_parse_options(th,&tp,want_cookie);
+	tcp_parse_options(NULL, th, &tp, want_cookie);
 	req->mss = tp.in_mss;
 	if (tp.saw_tstamp) {
 		req->mss -= TCPOLEN_TSTAMP_ALIGNED;
 		req->ts_recent = tp.rcv_tsval;
 	}
 	req->tstamp_ok = tp.tstamp_ok;
+	req->sack_ok = tp.sack_ok;
 	req->snd_wscale = tp.snd_wscale;
 	req->wscale_ok = tp.wscale_ok;
 	req->rmt_port = th->source;
@@ -1432,6 +1436,8 @@ struct sock * tcp_v4_syn_recv_sock(struct sock *sk, struct sk_buff *skb,
 		newsk->mtu = 64;
 
 	newtp->tstamp_ok = req->tstamp_ok;
+	if((newtp->sack_ok = req->sack_ok) != 0)
+		newtp->num_sacks = 0;
 	newtp->window_clamp = req->window_clamp;
 	newtp->rcv_wnd = req->rcv_wnd;
 	newtp->wscale_ok = req->wscale_ok;
