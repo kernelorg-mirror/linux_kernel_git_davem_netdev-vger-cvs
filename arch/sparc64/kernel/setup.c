@@ -1,4 +1,4 @@
-/*  $Id: setup.c,v 1.38 1998-12-12 08:07:22 ecd Exp $
+/*  $Id: setup.c,v 1.39 1998-12-12 08:12:02 ecd Exp $
  *  linux/arch/sparc64/kernel/setup.c
  *
  *  Copyright (C) 1995,1996  David S. Miller (davem@caip.rutgers.edu)
@@ -42,7 +42,7 @@
 #include <net/ipconfig.h>
 #endif
 
-#undef PROM_DEBUG_CONSOLE
+#define PROM_DEBUG_CONSOLE
 
 struct screen_info screen_info = {
 	0, 0,			/* orig-x, orig-y */
@@ -279,7 +279,7 @@ static unsigned long memory_size = 0;
 
 #ifdef PROM_DEBUG_CONSOLE
 static struct console prom_debug_console = {
-	"prom-debug",
+	"debug",
 	prom_console_write,
 	NULL,
 	NULL,
