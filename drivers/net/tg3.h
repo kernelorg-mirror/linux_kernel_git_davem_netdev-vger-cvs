@@ -1,4 +1,4 @@
-/* $Id: tg3.h,v 1.34 2001-08-07 09:25:12 davem Exp $
+/* $Id: tg3.h,v 1.35 2001-08-07 09:43:21 davem Exp $
  * tg3.h: Definitions for Broadcom Tigon3 ethernet driver.
  *
  * Copyright (C) 2001 David S. Miller (davem@redhat.com)
@@ -17,6 +17,7 @@
 #define  BDINFO_FLAGS_DISABLED		0x0002
 #define TG3_BDINFO_MAXLEN		0xaUL /* 16-bit */
 #define TG3_BDINFO_NIC_ADDR		0xcUL /* 32-bit */
+#define TG3_BDINFO_SIZE			0x10UL
 
 /* First 256 bytes are a mirror of PCI config space. */
 #define TG3PCI_VENDOR			0x00000000
@@ -1157,6 +1158,8 @@
  * exist only in the cards on-chip SRAM.  All 16 send bds are under
  * the same mode, they may not be configured individually.
  *
+ * The mode we use is controlled by TG3_FLAG_HOST_TXDS in tp->tg3_flags.
+ *
  * To use host memory TX descriptors:
  *	1) Set GRC_MODE_HOST_SENDBDS in GRC_MODE register.
  *	   Make sure GRC_MODE_4X_NIC_SEND_RINGS is clear.
@@ -1219,6 +1222,12 @@ struct tg3_tx_buffer_desc {
 		u32			vlan_tag;
 	} u2;
 };
+#define TXD_ADDR			0x00UL /* 64-bit */
+#define TXD_FLAGS			0x08UL /* 16-bit */
+#define TXD_LEN				0x0aUL /* 16-bit */
+#define TXD_VLAN_TAG			0x0cUL /* 16-bit */
+#define TXD_RESV			0x0eUL /* 16-bit */
+#define TXD_SIZE			0x10UL
 
 struct tg3_rx_buffer_desc {
 	u32				addr_hi;
@@ -1424,6 +1433,7 @@ struct tg3 {
 #define TG3_FLAG_PHY_RESET_ON_INIT	0x00000200
 #define TG3_FLAG_PCIX_TARGET_HWBUG	0x00000400
 #define TG3_FLAG_TAGGED_IRQ_STATUS	0x00000800
+#define TG3_FLAG_HOST_TXDS		0x00001000
 
 	struct timer_list		link_timer;
 	int				timer_ticks;
@@ -1481,6 +1491,7 @@ struct tg3 {
 	struct ring_info		*rx_std_buffers;
 	dma_addr_t			rx_std_mapping;
 
+	/* TX descs are only used if TG3_FLAG_HOST_TXDS is set. */
 	struct tg3_tx_buffer_desc	*tx_ring;
 	struct ring_info		*tx_buffers;
 	dma_addr_t			tx_desc_mapping;

@@ -1,4 +1,4 @@
-/* $Id: tg3.c,v 1.39 2001-08-07 08:41:34 davem Exp $
+/* $Id: tg3.c,v 1.40 2001-08-07 09:43:21 davem Exp $
  * tg3.c: Broadcom Tigon3 ethernet driver.
  *
  * Copyright (C) 2001 David S. Miller (davem@redhat.com)
@@ -669,14 +669,27 @@ static void tg3_zero_rings(struct tg3 *tp)
 	memset(tp->rx_std_buffers, 0,
 	       sizeof(struct ring_info) * (TG3_RING_SIZE * 2));
 	memset(tp->rx_std, 0, TG3_RX_RING_BYTES);
-	memset(tp->tx_ring, 0, TG3_TX_RING_BYTES);
+	if (tp->tg3_flags & TG3_FLAG_HOST_TXDS) {
+		memset(tp->tx_ring, 0, TG3_TX_RING_BYTES);
+	} else {
+		long i;
+
+		for (i = 0; i < (TG3_TX_RING_BYTES / 4); i++) {
+			unsigned long addr;
+
+			addr = (NIC_SRAM_WIN_BASE +
+				NIC_SRAM_BUFFER_DESC);
+			addr += i;
+			writel(0, addr);
+		}
+	}
 }
 
 static void tg3_init_rings(struct tg3 *tp)
 {
 	unsigned int i;
 
-	tg3_zero_rings (tp);
+	tg3_zero_rings(tp);
 
 	for (i = 0; i < TG3_RING_SIZE; i++) {
 		struct tg3_rx_buffer_desc *desc = &tp->rx_std[i];
@@ -688,9 +701,19 @@ static void tg3_init_rings(struct tg3 *tp)
 		if (tg3_alloc_rx_skb(tp, &tp->rx_std[i], &tp->rx_std_buffers[i]))
 			break;
 
-	for (i = 0; i < TG3_RING_SIZE; i++) {
-		struct tg3_tx_buffer_desc *desc = &tp->tx_ring[i];
-		desc->u1.s1.flags = TXD_FLAG_END;
+	if (tp->tg3_flags & TG3_FLAG_HOST_TXDS) {
+		for (i = 0; i < TG3_RING_SIZE; i++) {
+			struct tg3_tx_buffer_desc *desc = &tp->tx_ring[i];
+			desc->u1.s1.flags = TXD_FLAG_END;
+		}
+	} else {
+		for (i = 0; i < TG3_RING_SIZE; i++) {
+			unsigned long addr = (NIC_SRAM_WIN_BASE +
+					      NIC_SRAM_BUFFER_DESC);
+
+			addr += (i * TXD_SIZE);
+			writew(TXD_FLAG_END, addr + TXD_FLAGS);
+		}
 	}
 }
 
@@ -1315,21 +1338,30 @@ static int __devinit tg3_alloc_consistent(struct tg3 *tp)
 		return -ENOMEM;
 	tp->tx_buffers = &tp->rx_std_buffers[TG3_RING_SIZE];
 
-	tp->rx_std = pci_alloc_consistent(tp->pdev, TG3_RX_RING_BYTES, &tp->rx_std_mapping);
+	tp->rx_std = pci_alloc_consistent(tp->pdev, TG3_RX_RING_BYTES,
+					  &tp->rx_std_mapping);
 	if (!tp->rx_std)
 		goto err_out;
 
-	tp->tx_ring = pci_alloc_consistent(tp->pdev, TG3_TX_RING_BYTES, &tp->tx_desc_mapping);
-	if (!tp->tx_ring)
-		goto err_out;
+	if (tp->tg3_flags & TG3_FLAG_HOST_TXDS) {
+		tp->tx_ring = pci_alloc_consistent(tp->pdev, TG3_TX_RING_BYTES,
+						   &tp->tx_desc_mapping);
+		if (!tp->tx_ring)
+			goto err_out;
+	} else {
+		tp->tx_ring = NULL;
+		tp->tx_desc_mapping = 0;
+	}
 
 	tp->hw_status = pci_alloc_consistent(tp->pdev,
-		sizeof(struct tg3_hw_status), &tp->status_mapping);
+					     sizeof(struct tg3_hw_status),
+					     &tp->status_mapping);
 	if (!tp->hw_status)
 		goto err_out;
 
 	tp->hw_stats = pci_alloc_consistent(tp->pdev,
-		sizeof(struct tg3_hw_stats), &tp->stats_mapping);
+					    sizeof(struct tg3_hw_stats),
+					    &tp->stats_mapping);
 	if (!tp->hw_stats)
 		goto err_out;
 
@@ -1438,6 +1470,13 @@ static int __devinit tg3_init_one(struct pci_dev *pdev,
 
 	spin_lock_init(&tp->lock);
 	spin_lock_init(&tp->indirect_lock);
+
+	/* For now use txds only in NIC sram memory.
+	 * We may change this later. -DaveM
+	 */
+#if 0
+	tp->tg3_flags |= TG3_FLAG_HOST_TXDS;
+#endif
 
 	err = tg3_alloc_consistent(tp);
 	if (err) {
