@@ -5,7 +5,7 @@
  *
  *		Implementation of the Transmission Control Protocol(TCP).
  *
- * Version:	$Id: tcp.c,v 1.79 1998-01-28 10:01:24 ecd Exp $
+ * Version:	$Id: tcp.c,v 1.80 1998-02-06 11:18:23 freitag Exp $
  *
  * Authors:	Ross Biro, <bir7@leland.Stanford.Edu>
  *		Fred N. van Kempen, <waltje@uWalt.NL.Mugnet.ORG>
@@ -614,7 +614,7 @@ unsigned int tcp_poll(struct socket *sock, poll_table *wait)
 			mask |= POLLIN | POLLRDNORM;
 
 #if 1 /* This needs benchmarking and real world tests */
-		space = sk->dst_cache->pmtu + 128;
+		space = (sk->dst_cache ? sk->dst_cache->pmtu : sk->mss) + 128;
 		if (space < 2048) /* XXX */
 			space = 2048;
 #else /* 2.0 way */
@@ -622,11 +622,10 @@ unsigned int tcp_poll(struct socket *sock, poll_table *wait)
 		space = atomic_read(&sk->wmem_alloc) / 2;
 #endif
 		/* Always wake the user up when an error occured */
-		if (sock_wspace(sk) >= space)
+		if (sock_wspace(sk) >= space || sk->err)
 			mask |= POLLOUT | POLLWRNORM;
-
 		if (sk->urg_data)
-			mask |= POLLPRI;
+		    	mask |= POLLPRI;
 	}
 	return mask;
 }
@@ -664,7 +663,7 @@ int tcp_ioctl(struct sock *sk, int cmd, unsigned long arg)
 			return put_user(amount, (int *)arg);
 		}
 		default:
-			return(-EINVAL);
+			return(-ENOIOCTLCMD);
 	};
 }
 
@@ -716,14 +715,15 @@ static void wait_for_tcp_memory(struct sock * sk)
 	lock_sock(sk);
 }
 
-
+/* 
+ * 	Add more stuff to the end of the skb.
+ */
 static int tcp_append_tail(struct sock *sk, struct sk_buff *skb, u8 *from,
 			   int tcp_size, int seglen)
 {
 	int fault;
 	int copy;
 
-	/* Add more stuff to the end of the skb. */
 	copy = min(sk->mss - tcp_size, skb_tailroom(skb));
 	copy = min(copy, seglen);
 
@@ -1001,14 +1001,6 @@ static int tcp_recv_urg(struct sock * sk, int nonblock,
 		if (!(flags & MSG_PEEK))
 			sk->urg_data = URG_READ;
 			
-		if(len>0)
-		{
-			err = memcpy_toiovec(msg->msg_iov, &c, 1);
-			msg->msg_flags|=MSG_OOB;
-		}
-		else
-			msg->msg_flags|=MSG_TRUNC;
-			
 		if(msg->msg_name)
 			tp->af_specific->addr2sockaddr(sk, (struct sockaddr *)
 						       msg->msg_name);       
@@ -1019,6 +1011,15 @@ static int tcp_recv_urg(struct sock * sk, int nonblock,
 		/* Read urgent data. */
 		msg->msg_flags|=MSG_OOB;
 		release_sock(sk);
+
+		if(len>0)
+		{
+			err = memcpy_toiovec(msg->msg_iov, &c, 1);
+			msg->msg_flags|=MSG_OOB;
+		}
+		else
+			msg->msg_flags|=MSG_TRUNC;
+			
 		return err ? -EFAULT : 1;
 	}
 	release_sock(sk);
@@ -1511,7 +1512,7 @@ struct sock *tcp_accept(struct sock *sk, int flags)
 	struct sock *newsk = NULL;
 	int error;
 
-	lock_sock(sk);
+	lock_sock(sk); 
 
 	/* We need to make sure that this socket is listening,
 	 * and that it has something pending.
@@ -1523,16 +1524,15 @@ struct sock *tcp_accept(struct sock *sk, int flags)
 	/* Find already established connection */
 	req = tcp_find_established(tp, &prev);
 	if (!req) {
-		/* If this is a non blocking socket don't sleep */
-		error = EAGAIN;
-		if (flags & O_NONBLOCK)
-		    goto out;
-
-		error = ERESTARTSYS;
-		req = wait_for_connect(sk, &prev);
-		if (!req)
-		    goto out;
-		error = 0;
+	    /* If this is a non blocking socket don't sleep */
+	    error = EAGAIN;
+	    if (flags & O_NONBLOCK)
+			goto out;
+	    
+	    error = ERESTARTSYS;
+	    req = wait_for_connect(sk, &prev);
+	    if (!req) 
+			goto out;
 	}
 
 	tcp_synq_unlink(tp, req, prev);
@@ -1635,7 +1635,7 @@ void tcp_set_keepalive(struct sock *sk, int val)
 __initfunc(void tcp_init(void))
 {
 	tcp_openreq_cachep = kmem_cache_create("tcp_open_request",
-					       sizeof(struct open_request),
+						   sizeof(struct open_request),
 					       0, SLAB_HWCACHE_ALIGN,
 					       NULL, NULL);
 	if(!tcp_openreq_cachep)
