@@ -1,4 +1,4 @@
-/* $Id: zs.c,v 1.37 1999-01-19 07:55:28 davem Exp $
+/* $Id: zs.c,v 1.38 1999-01-20 15:10:11 jj Exp $
  * zs.c: Zilog serial port driver for the Sparc.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -1844,7 +1844,7 @@ int zs_open(struct tty_struct *tty, struct file * filp)
 
 static void show_serial_version(void)
 {
-	char *revision = "$Revision: 1.37 $";
+	char *revision = "$Revision: 1.38 $";
 	char *version, *p;
 
 	version = strchr(revision, ' ');
@@ -2013,24 +2013,24 @@ get_zs(int chip))
 		zsnode = prom_getchild(prom_root_node);
 		if (sparc_cpu_model == sun4d) {
 			int board, node;
+			int no = 0;
 			
 			tmpnode = zsnode;
 			while (tmpnode && (tmpnode = prom_searchsiblings(tmpnode, "cpu-unit"))) {
-				board = prom_getintdefault (tmpnode, "board#", -1);
-				if (board == (chip >> 1)) {
-					node = prom_getchild(tmpnode);
-					if (node && (node = prom_searchsiblings(node, "bootbus"))) {
-						cpunode = tmpnode;
-						bbnode = node;
-						zsnode = prom_getchild(node);
-						chipid = (chip & 1);
-						break;
-					}
-				}
+				if (no == (chip >> 1))
+					break;
+				no++;
 				tmpnode = prom_getsibling(tmpnode);
 			}
 			if (!tmpnode)
-				panic ("get_zs: couldn't find board%d's bootbus\n", chip >> 1);
+				panic ("get_zs: couldn't find %dth bootbus\n", chip >> 1);
+			node = prom_getchild(tmpnode);
+			if (node && (node = prom_searchsiblings(node, "bootbus"))) {
+				cpunode = tmpnode;
+				bbnode = node;
+				zsnode = prom_getchild(node);
+				chipid = (chip & 1);
+			}
 		} else {
 			tmpnode = prom_searchsiblings(zsnode, "obio");
 			if(tmpnode)
@@ -2124,12 +2124,7 @@ __initfunc(int zs_probe (unsigned long *memory_start))
 	
 	node = prom_getchild(prom_root_node);
 	if (sparc_cpu_model == sun4d) {
-		node = prom_searchsiblings(node, "boards");
-		if (!node)
-			panic ("Cannot find out count of boards");
-		else
-			node = prom_getchild(node);
-		while (node && (node = prom_searchsiblings(node, "bif"))) {
+		while (node && (node = prom_searchsiblings(node, "cpu-unit"))) {
 			NUM_SERIAL += 2;
 			node = prom_getsibling(node);
 		}
@@ -2140,7 +2135,7 @@ __initfunc(int zs_probe (unsigned long *memory_start))
 		int central_node;
 
 		/* Central bus zilogs must be checked for first,
-		 * since Enterprise boxes have SBUS as well.
+		 * since Enterprise boxes might have SBUSes as well.
 		 */
 		central_node = prom_finddevice("/central");
 		if(central_node != 0 && central_node != -1)
