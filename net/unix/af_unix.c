@@ -127,7 +127,7 @@ extern __inline__ void unix_lock(unix_socket *sk)
 
 extern __inline__ int unix_unlock(unix_socket *sk)
 {
-	return sk->sock_readers--;
+	return --sk->sock_readers;
 }
 
 extern __inline__ int unix_locked(unix_socket *sk)
@@ -286,8 +286,8 @@ static void unix_destroy_socket(unix_socket *sk)
 		{
 			unix_socket *osk=skb->sk;
 			osk->state=TCP_CLOSE;
-			kfree_skb(skb);			/* Now surplus - free the skb first before the socket */
 			osk->state_change(osk);		/* So the connect wakes and cleans up (if any) */
+			kfree_skb(skb);			/* we have to free the skb after the last reference to osk is done */
 			/* osk will be destroyed when it gets to close or the timer fires */			
 		}
 		else
@@ -309,6 +309,7 @@ static void unix_destroy_socket(unix_socket *sk)
 	}
 	else
 	{
+		sk->state=TCP_CLOSE;
 		sk->dead=1;
 		unix_delayed_delete(sk);	/* Try every so often until buffers are all freed */
 	}
@@ -399,18 +400,15 @@ static int unix_release(struct socket *sock, struct socket *peer)
 	sk->state_change(sk);
 	sk->dead=1;
 	skpair=unix_peer(sk);
-	if (sock->type==SOCK_STREAM && skpair)
-	{
-		if (unix_our_peer(sk, skpair))
-			skpair->shutdown=SHUTDOWN_MASK;	/* No more writes */
-		if (skpair->state!=TCP_LISTEN)
-			skpair->state_change(skpair);	/* Wake any blocked writes */
-	}
 	if (skpair!=NULL)
-		unix_unlock(skpair);			/* It may now die */
-	unix_peer(sk)=NULL;				/* No pair */
-	unix_destroy_socket(sk);			/* Try to flush out this socket. Throw out buffers at least */
-	unix_gc();					/* Garbage collect fds */	
+	{
+		if (sock->type==SOCK_STREAM && unix_our_peer(sk, skpair))
+			skpair->shutdown=SHUTDOWN_MASK;	/* No more writes*/
+		if (skpair->state!=TCP_LISTEN)
+			skpair->state_change(skpair);	/* Wake any blocked writes*/
+		unix_peer(sk)=NULL;			/* No pair		  */
+		unix_unlock(skpair);			/* It may now die	  */
+	}
 
 	/*
 	 *	FIXME: BSD difference: In BSD all sockets connected to use get ECONNRESET and we die on the spot. In
@@ -422,6 +420,8 @@ static int unix_release(struct socket *sock, struct socket *peer)
 		sock->sk = NULL;
 	}
 	 
+	unix_destroy_socket(sk);			/* Try to flush out this socket. Throw out buffers at least*/
+	unix_gc();					/* Garbage collect fds */	
 	return 0;
 }
 
@@ -685,7 +685,7 @@ static int unix_stream_connect1(struct socket *sock, struct msghdr *msg,
 		 *	Now ready to connect
 		 */
 	 
-		skb=sock_alloc_send_skb(sk, len, 0, nonblock, &err); /* Marker object */
+		skb=sock_alloc_send_skb(sk, len ? len : 1, 0, nonblock, &err); /* Marker object must allocate some memory */
 		if(skb==NULL)
 			goto out;
 		memcpy(&UNIXCB(skb), cmsg, sizeof(*cmsg));
@@ -834,9 +834,27 @@ static int unix_accept(struct socket *sock, struct socket *newsock, int flags)
 
 	tsk=skb->sk;
 	sk->ack_backlog--;
+
+        if (tsk->dead)
+	{
+		kfree_skb(skb); /* Now the peer can finally die */
+		return -ECONNRESET;
+	}
+
 	unix_peer(newsk)=tsk;
 	unix_peer(tsk)=newsk;
 	tsk->state=TCP_ESTABLISHED;
+
+	/* This should be done in next socket call, but only connect
+	   does it, so we do it here */
+	if (tsk->socket)
+	{
+		tsk->socket->state = SS_CONNECTED;
+		if (!tsk->protinfo.af_unix.addr)
+			unix_autobind(tsk->socket);
+	}
+
+	newsock->state=SS_CONNECTED;
 	newsk->state=TCP_ESTABLISHED;
 	memcpy(&newsk->peercred, UNIXCREDS(skb), sizeof(struct ucred));
 	tsk->peercred.pid = current->pid;
@@ -1545,6 +1563,9 @@ void cleanup_module(void)
 	sock_unregister(PF_UNIX);
 #ifdef CONFIG_SYSCTL
 	unix_sysctl_unregister();
+#endif
+#ifdef CONFIG_PROC_FS
+	remove_proc_entry("net/unix", 0);
 #endif
 }
 #endif
