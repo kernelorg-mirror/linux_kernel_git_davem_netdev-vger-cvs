@@ -293,7 +293,7 @@ int get_irq_list(char *buf)
 #ifdef __SMP__
 	len += sprintf(buf+len, "IPI: %10lu\n", ipi_count);
 #endif		
-	len += sprintf(buf+len, "BAD: %10u    spurious or short\n",
+	len += sprintf(buf+len, "BAD: %10u              spurious or short\n",
 		       spurious_interrupts);
 	return len;
 }
