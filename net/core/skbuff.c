@@ -4,7 +4,7 @@
  *	Authors:	Alan Cox <iiitac@pyr.swan.ac.uk>
  *			Florian La Roche <rzsfl@rz.uni-sb.de>
  *
- *	Version:	$Id: skbuff.c,v 1.85 2001-02-22 05:40:06 davem Exp $
+ *	Version:	$Id: skbuff.c,v 1.86 2001-02-28 23:08:56 davem Exp $
  *
  *	Fixes:	
  *		Alan Cox	:	Fixed the worst of the load balancer bugs.
@@ -186,7 +186,7 @@ struct sk_buff *alloc_skb(unsigned int size,int gfp_mask)
 	}
 
 	/* Get the DATA. Size must match skb_add_mtu(). */
-	size = ((size + 15) & ~15); 
+	size = SKB_DATA_ALIGN(size);
 	data = kmalloc(size + sizeof(struct skb_shared_info), gfp_mask);
 	if (data == NULL)
 		goto nodata;
@@ -505,7 +505,8 @@ int skb_linearize(struct sk_buff *skb, int gfp_mask)
 	if (expand <= 0)
 		expand = 0;
 
-	size = (skb->end - skb->head + expand + 15) & ~15; 
+	size = (skb->end - skb->head + expand);
+	size = SKB_DATA_ALIGN(size);
 	data = kmalloc(size + sizeof(struct skb_shared_info), gfp_mask);
 	if (data == NULL)
 		return -ENOMEM;
@@ -626,7 +627,7 @@ int pskb_expand_head(struct sk_buff *skb, int nhead, int ntail, int gfp_mask)
 	if (skb_shared(skb))
 		BUG();
 
-	size = (size+15)&~15;
+	size = SKB_DATA_ALIGN(size);
 
 	data = kmalloc(size + sizeof(struct skb_shared_info), gfp_mask);
 	if (data == NULL)
@@ -676,7 +677,7 @@ skb_realloc_headroom(struct sk_buff *skb, unsigned int headroom)
 
 	skb2 = skb_clone(skb, GFP_ATOMIC);
 	if (skb2 == NULL ||
-	    !pskb_expand_head(skb2, (delta+15)&~15, 0, GFP_ATOMIC))
+	    !pskb_expand_head(skb2, SKB_DATA_ALIGN(delta), 0, GFP_ATOMIC))
 		return skb2;
 
 	kfree_skb(skb2);
@@ -1158,7 +1159,7 @@ unsigned int skb_copy_and_csum_bits(const struct sk_buff *skb, int offset, u8 *t
 void skb_add_mtu(int mtu)
 {
 	/* Must match allocation in alloc_skb */
-	mtu = ((mtu + 15) & ~15) + sizeof(struct skb_shared_info);
+	mtu = SKB_DATA_ALIGN(mtu) + sizeof(struct skb_shared_info);
 
 	kmem_add_cache_size(mtu);
 }
