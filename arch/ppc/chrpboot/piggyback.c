@@ -1,9 +1,8 @@
 #include <stdio.h>
-#include <unistd.h>
 
 extern long ce_exec_config[];
 
-int main(int argc, char *argv[])
+main(int argc, char *argv[])
 {
 	int i, cnt, pos, len;
 	unsigned int cksum, val;

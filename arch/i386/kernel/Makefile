@@ -40,8 +40,16 @@ else
   endif
 endif
 
+ifdef CONFIG_ACPI
+OX_OBJS += pm.o
+else
+ifdef CONFIG_APM
+OX_OBJS += pm.o
+endif
+endif
+
 ifeq ($(CONFIG_ACPI),y)
-  OX_OBJS += acpi.o
+  O_OBJS += acpi.o
 endif
 
 ifeq ($(CONFIG_APM),y)

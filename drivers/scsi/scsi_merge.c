@@ -1069,9 +1069,10 @@ void initialize_merge_fn(Scsi_Device * SDpnt)
 	 * If the host has already selected a merge manager, then don't
 	 * pick a new one.
 	 */
-	if (q->merge_fn != NULL) {
+#if 0
+	if (q->merge_fn != NULL)
 		return;
-	}
+#endif
 	/*
 	 * If this host has an unlimited tablesize, then don't bother with a
 	 * merge manager.  The whole point of the operation is to make sure

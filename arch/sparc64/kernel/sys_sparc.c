@@ -1,4 +1,4 @@
-/* $Id: sys_sparc.c,v 1.34 2000-01-21 11:39:06 jj Exp $
+/* $Id: sys_sparc.c,v 1.35 2000-01-29 07:40:12 davem Exp $
  * linux/arch/sparc64/kernel/sys_sparc.c
  *
  * This file contains various random system calls that
@@ -248,7 +248,7 @@ asmlinkage int sys_getdomainname(char *name, int len)
         int nlen;
 	int err = -EFAULT;
 
- 	down(&uts_sem);
+ 	down_read(&uts_sem);
  	
 	nlen = strlen(system_utsname.domainname) + 1;
 
@@ -260,7 +260,7 @@ asmlinkage int sys_getdomainname(char *name, int len)
 		goto done;
 	err = 0;
 done:
-	up(&uts_sem);
+	up_read(&uts_sem);
 	return err;
 }
 

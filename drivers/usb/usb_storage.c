@@ -37,7 +37,7 @@
 #include "../scsi/sd.h"
 
 #include "usb.h"
-#include "usb_scsi.h"
+#include "usb_storage.h"
 
 /* direction table -- this indicates the direction of the data
  * transfer for each command code -- a 1 indicates input
@@ -957,6 +957,8 @@ static int pop_CB_status(Scsi_Cmnd *srb)
 			return USB_STOR_TRANSPORT_ERROR;
 		}
 	}
+	US_DEBUGP("pop_CB_status, reached end of function\n");
+	return USB_STOR_TRANSPORT_ERROR;
 }
 
 static int Bulk_reset(struct us_data *us)
@@ -1262,6 +1264,7 @@ int usb_stor_proc_info (char *buffer, char **start, off_t offset,
 			SPRINTF("%s\n", tmp_ptr);
 		else
 			SPRINTF("Unknown Product\n");
+		kfree(tmp_ptr);
 	}
 
 	SPRINTF("  Protocol: ");
@@ -1492,9 +1495,15 @@ static void * storage_probe(struct usb_device *dev, unsigned int ifnum)
 
 	/* clear the GUID and fetch the strings */
 	GUID_CLEAR(guid);
-	usb_string(dev, dev->descriptor.iManufacturer, mf, sizeof(mf));
-	usb_string(dev, dev->descriptor.iProduct, prod, sizeof(prod));
-	usb_string(dev, dev->descriptor.iSerialNumber, serial, sizeof(serial));
+	memset(mf, 0, sizeof(mf));
+	memset(prod, 0, sizeof(prod));
+	memset(serial, 0, sizeof(serial));
+	if (dev->descriptor.iManufacturer)
+		usb_string(dev, dev->descriptor.iManufacturer, mf, sizeof(mf));
+	if (dev->descriptor.iProduct)
+		usb_string(dev, dev->descriptor.iProduct, prod, sizeof(prod));
+	if (dev->descriptor.iSerialNumber)
+		usb_string(dev, dev->descriptor.iSerialNumber, serial, sizeof(serial));
 	
 	/* let's examine the device now */
 
