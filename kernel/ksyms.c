@@ -51,6 +51,7 @@
 #include <linux/swap.h>
 #include <linux/ctype.h>
 #include <linux/file.h>
+#include <linux/udma.h>
 
 extern unsigned char aux_device_present, kbd_read_mask;
 
@@ -403,3 +404,9 @@ EXPORT_SYMBOL(disk_name);	/* for md.c */
 /* binfmt_aout */
 EXPORT_SYMBOL(get_write_access);
 EXPORT_SYMBOL(put_write_access);
+
+
+/* support for DMA access to/from user space buffers */
+EXPORT_SYMBOL(udma_lock);
+EXPORT_SYMBOL(udma_unlock);
+EXPORT_SYMBOL(udma_build_sglist);
