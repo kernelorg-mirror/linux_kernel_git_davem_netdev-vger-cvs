@@ -499,9 +499,10 @@ asmlinkage int sys_semctl (int semid, int semnum, int cmd, union semun arg)
 			goto out;
 		copy_from_user (sem_io, array, nsems*sizeof(ushort));
 		for (i = 0; i < nsems; i++)
-			err = -ERANGE;
-			if (sem_io[i] > SEMVMX)
+			if (sem_io[i] > SEMVMX) {
+				err = -ERANGE;
 				goto out;
+			}
 		break;
 	case IPC_STAT:
 		buf = arg.buf;
@@ -640,9 +641,10 @@ asmlinkage int sys_semop (int semid, struct sembuf *tsops, unsigned nsops)
 		if (!un) {
 			size = sizeof(struct sem_undo) + sizeof(short)*sma->sem_nsems;
 			un = (struct sem_undo *) kmalloc(size, GFP_ATOMIC);
-			error = -ENOMEM;
-			if (!un)
+			if (!un) {
+				error = -ENOMEM;
 				goto out;
+			}
 			memset(un, 0, size);
 			un->semadj = (short *) &un[1];
 			un->semid = semid;
