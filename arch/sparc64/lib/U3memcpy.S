@@ -1,4 +1,4 @@
-/* $Id: U3memcpy.S,v 1.1 2000-11-01 07:33:47 davem Exp $
+/* $Id: U3memcpy.S,v 1.2 2000-11-01 09:29:19 davem Exp $
  * U3memcpy.S: UltraSparc-III optimized memcpy.
  *
  * Copyright (C) 1999, 2000 David S. Miller (davem@redhat.com)
@@ -37,10 +37,10 @@
 
 	.globl		U3memcpy
 U3memcpy: /* %o0=dst, %o1=src, %o2=len */
-
+#ifndef __KERNEL__
 	/* Save away original 'dst' for memcpy return value. */
 	mov		%o0, %g3			! A0	Group
-
+#endif
 	/* Anything to copy at all? */
 	cmp		%o2, 0				! A1
 	ble,pn		%icc, U3memcpy_short_ret	! BR
@@ -69,8 +69,13 @@ U3memcpy_short:
 	 stb		%o3, [%o0 + -1]			! MS	Group (1-cycle stall)
 
 U3memcpy_short_ret:
+#ifdef __KERNEL__
+	retl						! BR	Group (0-4 cycle stall)
+	 clr		%o0				! A0
+#else
 	retl						! BR	Group (0-4 cycle stall)
 	 mov		%g3, %o0			! A0
+#endif
 
 	/* Here len >= (6 * 64) and condition codes reflect execution
 	 * of "andcc %o0, 0x7, %g2", done by caller.

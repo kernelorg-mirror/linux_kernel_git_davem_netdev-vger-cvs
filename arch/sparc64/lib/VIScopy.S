@@ -1,4 +1,4 @@
-/* $Id: VIScopy.S,v 1.24 2000-11-01 07:33:47 davem Exp $
+/* $Id: VIScopy.S,v 1.25 2000-11-01 09:29:19 davem Exp $
  * VIScopy.S: High speed copy operations utilizing the UltraSparc
  *            Visual Instruction Set.
  *
@@ -369,10 +369,10 @@ bcopy:		or		%o0, 0, %g3			! IEU0	Group
 	or	%g1, %lo(NEW), %g1; \
 	sethi	%hi(OLD), %g2; \
 	or	%g2, %lo(OLD), %g2; \
-	sub	%g2, %g1, %g1; \
+	sub	%g1, %g2, %g1; \
 	sethi	%hi(BRANCH_ALWAYS), %g3; \
-	srl	%g1, 1, %g1; \
-	or	%g2, %lo(BRANCH_ALWAYS), %g3; \
+	srl	%g1, 2, %g1; \
+	or	%g3, %lo(BRANCH_ALWAYS), %g3; \
 	or	%g3, %g1, %g3; \
 	stw	%g3, [%g2]; \
 	sethi	%hi(NOP), %g3; \
