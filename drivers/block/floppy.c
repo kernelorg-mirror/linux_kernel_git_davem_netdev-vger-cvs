@@ -771,7 +771,9 @@ static void set_fdc(int drive)
 		return;
 	}
 	set_dor(fdc,~0,8);
+#if N_FDC > 1
 	set_dor(1-fdc, ~8, 0);
+#endif
 	if (FDCS->rawcmd == 2)
 		reset_fdc_info(1);
 	if (fd_inb(FD_STATUS) != STATUS_READY)
