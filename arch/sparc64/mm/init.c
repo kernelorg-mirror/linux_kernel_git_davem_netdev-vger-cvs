@@ -1,4 +1,4 @@
-/*  $Id: init.c,v 1.167 2001-03-22 03:36:37 davem Exp $
+/*  $Id: init.c,v 1.168 2001-03-22 03:43:36 davem Exp $
  *  arch/sparc64/mm/init.c
  *
  *  Copyright (C) 1996-1999 David S. Miller (davem@caip.rutgers.edu)
@@ -758,11 +758,9 @@ void prom_reload_locked(void)
 
 void __flush_dcache_range(unsigned long start, unsigned long end)
 {
-	/* Cheetah's D-cache is coherent for these types of
-	 * flushes.
-	 */
+	unsigned long va;
+
 	if (tlb_type == spitfire) {
-		unsigned long va;
 		int n = 0;
 
 		for (va = start; va < end; va += 32) {
@@ -770,6 +768,12 @@ void __flush_dcache_range(unsigned long start, unsigned long end)
 			if (++n >= 512)
 				break;
 		}
+	} else {
+		for (va = start; va < end; va += 32)
+			__asm__ __volatile__("stxa %%g0, [%0] %1"
+					     : /* no outputs */
+					     : "r" (va),
+					       "i" (ASI_DCACHE_INVALIDATE));
 	}
 }
 
