@@ -1,4 +1,4 @@
-/* $Id: uaccess.h,v 1.8 1996-12-02 09:41:26 davem Exp $ */
+/* $Id: uaccess.h,v 1.9 1996-12-03 08:44:54 jj Exp $ */
 #ifndef _ASM_UACCESS_H
 #define _ASM_UACCESS_H
 
@@ -10,6 +10,7 @@
 #include <linux/sched.h>
 #include <linux/string.h>
 #include <asm/vac-ops.h>
+#include <asm/a.out.h>
 #endif
 
 #ifndef __ASSEMBLY__
@@ -34,7 +35,7 @@
  * No one can read/write anything from userland in the kernel space by setting
  * large size and address near to page_offset - a fault will break his intentions.
  */
-#define __user_ok(addr,size) ((addr) < task_size)
+#define __user_ok(addr,size) ((addr) < stack_top)
 #define __kernel_ok (get_fs() == KERNEL_DS)
 #define __access_ok(addr,size) (__user_ok((addr) & get_fs(),(size)))
 #define access_ok(type,addr,size) __access_ok((unsigned long)(addr),(size))

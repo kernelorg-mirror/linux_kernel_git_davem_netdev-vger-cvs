@@ -1,4 +1,4 @@
-/* $Id: processor.h,v 1.51 1996-12-02 09:41:24 davem Exp $
+/* $Id: processor.h,v 1.52 1996-12-03 08:44:56 jj Exp $
  * include/asm-sparc/processor.h
  *
  * Copyright (C) 1994 David S. Miller (davem@caip.rutgers.edu)
@@ -29,11 +29,11 @@
 #define wp_works_ok 1
 #define wp_works_ok__is_a_macro /* for versions in ksyms.c */
 
-/* Whee, this is STACK_TOP and the lowest kernel address - PAGE_SIZE too... 
+/* Whee, this is STACK_TOP + PAGE_SIZE and the lowest kernel address too... 
  * That one page is used to protect kernel from intruders, so that
  * we can make our access_ok test faster
  */
-#define TASK_SIZE	(task_size)
+#define TASK_SIZE	(page_offset)
 
 /* Ok this is hot.  Sparc exception save area. */
 struct exception_struct {

@@ -1,4 +1,4 @@
-/* $Id: sparc_ksyms.c,v 1.29 1996-11-25 03:29:00 ecd Exp $
+/* $Id: sparc_ksyms.c,v 1.30 1996-12-03 08:44:44 jj Exp $
  * arch/sparc/kernel/ksyms.c: Sparc specific ksyms support.
  *
  * Copyright (C) 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -28,6 +28,7 @@
 #ifdef CONFIG_SBUS
 #include <asm/sbus.h>
 #endif
+#include <asm/a.out.h>
 
 struct poll {
 	int fd;
@@ -86,7 +87,7 @@ static struct symbol_table arch_symbol_table = {
 	X(syscall_count),
 #endif
 	X(page_offset),
-	X(task_size),
+	X(stack_top),
 
 	X(udelay),
 	X(mstk48t02_regs),

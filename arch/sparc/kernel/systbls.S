@@ -1,4 +1,4 @@
-/* $Id: systbls.S,v 1.53 1996-11-27 01:46:41 miguel Exp $
+/* $Id: systbls.S,v 1.54 1996-12-03 08:44:37 jj Exp $
  * systbls.S: System call entry point tables for OS compatibility.
  *            The native Linux system call table lives here also.
  *
@@ -229,6 +229,8 @@ C_LABEL(sunos_sys_table):
 /*250*/	.long C_LABEL(sunos_nosys), C_LABEL(sunos_nosys), C_LABEL(sunos_nosys)
 	.long C_LABEL(sunos_nosys), C_LABEL(sunos_nosys)
 
+#if 0
+/* Not used yet - {net, open}bsd is a TODO */
 	/* {net, open}bsd system call table. */
 
 	.align	4
@@ -368,7 +370,10 @@ C_LABEL(bsd_sys_table):
 	.long C_LABEL(sunos_nosys)/*NOTHING*/, C_LABEL(sunos_nosys)/*NOTHING*/
 	.long C_LABEL(sunos_nosys)/*NOTHING*/, C_LABEL(sunos_nosys)/*NOTHING*/
 	.long C_LABEL(sunos_nosys)/*MINHERIT*/, C_LABEL(sunos_nosys)/*RFORK*/
+#endif
 
+#if 0
+/* Not needed - iBCS has its own */
 	/* One thing left, Solaris syscall table, TODO */
 	.globl	C_LABEL(solaris_sys_table)
 C_LABEL(solaris_sys_table):
@@ -476,3 +481,4 @@ C_LABEL(solaris_sys_table):
 /*250*/	.long C_LABEL(sys_nis_syscall), C_LABEL(sys_nis_syscall)
 	.long C_LABEL(sys_nis_syscall), C_LABEL(sys_nis_syscall), C_LABEL(sys_nis_syscall)
 /*255*/	.long C_LABEL(sys_nis_syscall)
+#endif

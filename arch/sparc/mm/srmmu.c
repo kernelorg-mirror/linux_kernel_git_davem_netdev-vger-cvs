@@ -1,4 +1,4 @@
-/* $Id: srmmu.c,v 1.111 1996-12-03 08:29:20 davem Exp $
+/* $Id: srmmu.c,v 1.112 1996-12-03 08:44:48 jj Exp $
  * srmmu.c:  SRMMU specific routines for memory management.
  *
  * Copyright (C) 1995 David S. Miller  (davem@caip.rutgers.edu)
@@ -26,6 +26,7 @@
 #include <asm/iommu.h>
 #include <asm/asi.h>
 #include <asm/msi.h>
+#include <asm/a.out.h>
 
 /* Now the cpu specific definitions. */
 #include <asm/viking.h>
@@ -2717,7 +2718,7 @@ check_and_return:
 	}
 	MKTRACE(("success\n"));
 	init_task.mm->mmap->vm_start = page_offset = low_base;
-	task_size = page_offset;
+	stack_top = page_offset - PAGE_SIZE;
 	return; /* SUCCESS! */
 }
 

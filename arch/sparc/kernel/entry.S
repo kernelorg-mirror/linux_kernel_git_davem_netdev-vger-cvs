@@ -1,9 +1,10 @@
-/* $Id: entry.S,v 1.120 1996-12-02 09:40:24 davem Exp $
+/* $Id: entry.S,v 1.121 1996-12-03 08:44:42 jj Exp $
  * arch/sparc/kernel/entry.S:  Sparc trap low-level entry points.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
  * Copyright (C) 1996 Eddie C. Dost   (ecd@skynet.be)
  * Copyright (C) 1996 Miguel de Icaza (miguel@nuclecu.unam.mx)
+ * Copyright (C) 1996 Jakub Jelinek   (jj@sunsite.mff.cuni.cz)
  */
 
 #include <linux/config.h>
@@ -1245,46 +1246,51 @@ flush_patch_three:
 	call	C_LABEL(do_fork)
 	 mov	%l5, %o7
 
+	.align	4
+linux_sparc_ni_syscall:
+	sethi	%hi(C_LABEL(sys_ni_syscall)), %l7
+	b	syscall_is_too_hard
+	 or	%l7, %lo(C_LABEL(sys_ni_syscall)), %l7
+
+linux_sparc_trace:
+	call	C_LABEL(syscall_trace)
+	 mov	%i0, %l5
+	mov	%i0, %o0
+	mov	%i1, %o1
+	mov	%i2, %o2
+	mov	%i3, %o3
+	b	2f
+	 mov	%i4, %o4
+
 	/* Linux native and SunOS system calls enter here... */
 	.align	4
 	.globl	linux_sparc_syscall
 linux_sparc_syscall:
 	/* Direct access to user regs, must faster. */
 	cmp	%g1, NR_SYSCALLS
-	blu,a	1f
+	bcc	linux_sparc_ni_syscall
 	 sll	%g1, 2, %l4
-
-	sethi	%hi(C_LABEL(sys_ni_syscall)), %l7
-	b	syscall_is_too_hard
-	 or	%l7, %lo(C_LABEL(sys_ni_syscall)), %l7
-
-1:
 	ld	[%l7 + %l4], %l7
 
 	.globl	syscall_is_too_hard
 syscall_is_too_hard:
-	rd	%wim, %l3
-	SAVE_ALL
+	SAVE_ALL_HEAD
+	 rd	%wim, %l3
 	ENTER_SYSCALL
 
 	wr	%l0, PSR_ET, %psr
-	WRITE_PAUSE
+	nop
+	mov	%i0, %o0
+	mov	%i1, %o1
 
 	ld	[%curptr + 0x14], %l5
-	andcc	%l5, 0x20, %g0
-	be,a	2f
-	 mov	%i0, %o0
-
-	call	C_LABEL(syscall_trace)
-	 nop
-
-	mov	%i0, %o0
-2:
-	mov	%i1, %o1
 	mov	%i2, %o2
-	mov	%i0, %l5
+	andcc	%l5, 0x20, %g0
 	mov	%i3, %o3
-	mov	%i4, %o4
+	bne	linux_sparc_trace
+	 mov	%i4, %o4
+	mov	%i0, %l5
+2:
 	call	%l7
 	 mov	%i5, %o5
 
@@ -1292,17 +1298,31 @@ syscall_is_too_hard:
 
 	.globl	C_LABEL(ret_sys_call)
 C_LABEL(ret_sys_call):
-	ld	[%sp + REGWIN_SZ + PT_I0], %o0
+	ld	[%curptr + 0x14], %l5
 	set	PSR_C, %g2
+	ld	[%sp + REGWIN_SZ + PT_PSR], %g3
 	cmp	%o0, -ENOIOCTLCMD
 	bgeu	1f
-	 ld	[%sp + REGWIN_SZ + PT_PSR], %g3
+	 andcc	%l5, 0x20, %g0
 
-	/* System call success, clear Carry condition code. */		
+	/* System call success, clear Carry condition code. */
 	andn	%g3, %g2, %g3
 	clr	%l6
-	b	2f
-	 st	%g3, [%sp + REGWIN_SZ + PT_PSR]	
+	st	%g3, [%sp + REGWIN_SZ + PT_PSR]	
+	bne	linux_sparc_trace2
+	 ld	[%sp + REGWIN_SZ + PT_NPC], %l1 /* pc = npc */
+
+	/* Advance the pc and npc over the trap instruction. */
+
+	add	%l1, 0x4, %l2			/* npc = npc+4 */
+	st	%l1, [%sp + REGWIN_SZ + PT_PC]
+	b	ret_trap_entry
+	 st	%l2, [%sp + REGWIN_SZ + PT_NPC]
+
+	.globl	C_LABEL(ret_from_sys_call)
+C_LABEL(ret_from_sys_call):
+	b	C_LABEL(ret_sys_call)
+	 ld	[%sp + REGWIN_SZ + PT_I0], %o0
 
 1:
 	/* System call failure, set Carry condition code.
@@ -1313,64 +1333,60 @@ C_LABEL(ret_sys_call):
 	st	%o0, [%sp + REGWIN_SZ + PT_I0]
 	mov	1, %l6
 	st	%g3, [%sp + REGWIN_SZ + PT_PSR]
-
-2:
-	ld	[%curptr + 0x14], %g2
-	andcc	%g2, 0x20, %g0
-	be,a	3f
-	 ld	[%sp + REGWIN_SZ + PT_NPC], %l1	/* pc  = npc   */
-
-	call	C_LABEL(syscall_trace)
-	 nop
+	bne	linux_sparc_trace2
+	 ld	[%sp + REGWIN_SZ + PT_NPC], %l1 /* pc = npc */
 
 	/* Advance the pc and npc over the trap instruction. */
-	ld	[%sp + REGWIN_SZ + PT_NPC], %l1	/* pc  = npc   */
-3:
+
 	add	%l1, 0x4, %l2			/* npc = npc+4 */
 	st	%l1, [%sp + REGWIN_SZ + PT_PC]
 	b	ret_trap_entry
 	 st	%l2, [%sp + REGWIN_SZ + PT_NPC]
 
+linux_sparc_trace2:
+	/* Advance the pc and npc over the trap instruction. */
+
+	call	C_LABEL(syscall_trace)
+	 add	%l1, 0x4, %l2			/* npc = npc+4 */
+	st	%l1, [%sp + REGWIN_SZ + PT_PC]
+	b	ret_trap_entry
+	 st	%l2, [%sp + REGWIN_SZ + PT_NPC]
+
+
 	/*
 	 * Solaris system calls and indirect system calls enter here.
          *
 	 * I have named the solaris indirect syscalls like that because
-	*  it seems like Solaris has some fast path syscalls that can
+	 * it seems like Solaris has some fast path syscalls that can
 	 * be handled as indirect system calls. - mig
 	 */
-	
-	.align  4
-	.globl  solaris_indirect_syscall
-solaris_indirect_syscall:
-	/* sethi done on the macro */
-        /* or %l7, %lo(C_LABEL(sys_call_table)), %l7; -- really needed? */
+
+linux_syscall_for_solaris:
+	sethi	%hi(sys_call_table), %l7
+	b	linux_sparc_syscall
+	 or	%l7, %lo(sys_call_table), %l7
 	
 	.align	4
 	.globl	solaris_syscall
 solaris_syscall:
 	cmp	%g1,59
-	be	linux_sparc_syscall
+	be	linux_syscall_for_solaris
 	 cmp	%g1,2
-	be	linux_sparc_syscall
+	be	linux_syscall_for_solaris
 	 cmp    %g1,42
-	be      linux_sparc_syscall
-	 nop
+	be      linux_syscall_for_solaris
+	 cmp	%g1,119
+	be,a	linux_syscall_for_solaris
+	 mov	2, %g1
 1:	
-	rd	%wim, %l3
-	SAVE_ALL
+	SAVE_ALL_HEAD
+	 rd	%wim, %l3
 	ENTER_SYSCALL
 
 	wr	%l0, PSR_ET, %psr
 	WRITE_PAUSE
 
-2:
-	mov	%i0, %o0
-	mov	%i1, %o1
-	mov	%i2, %o2
 	mov	%i0, %l5
-	mov	%i3, %o3
-	mov	%i4, %o4
-	mov	%i5, %o5
 
 	call	C_LABEL(do_solaris_syscall)
 	 add	%sp, REGWIN_SZ, %o0
@@ -1392,12 +1408,6 @@ solaris_syscall:
 	 * Also, get abs(errno) to return to the process.
 	 */
 	sub	%g0, %o0, %o0
-#if 0
-	sethi	%hi(C_LABEL(solaris_xlatb_rorl)), %o3
-	or	%o3, %lo(C_LABEL(solaris_xlatb_rorl)), %o3
-	sll	%o0, 2, %o0
-	ld	[%o3 + %o0], %o0
-#endif
 	mov	1, %l6
 	st	%o0, [%sp + REGWIN_SZ + PT_I0]
 	or	%g3, %g2, %g3

@@ -1,4 +1,4 @@
-/* $Id: page.h,v 1.32 1996-11-21 16:58:02 jj Exp $
+/* $Id: page.h,v 1.33 1996-12-03 08:44:55 jj Exp $
  * page.h:  Various defines and such for MMU operations on the Sparc for
  *          the Linux kernel.
  *
@@ -21,7 +21,6 @@
 #define copy_page(to,from)	memcpy((void *)(to), (void *)(from), PAGE_SIZE)
 
 extern unsigned long page_offset;
-extern unsigned long task_size;
 
 #define PAGE_OFFSET  (page_offset)
 
