@@ -4,8 +4,8 @@
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
  */
 
-#ifndef _SPARC_STRING_H
-#define _SPARC_STRING_H
+#ifndef __SPARC_STRING_H__
+#define __SPARC_STRING_H__
 
 extern __inline__ size_t strlen(const char * str)
 {
@@ -214,4 +214,4 @@ extern __inline__ int memcmp(const void *cs, const void *ct, size_t count)
   return res;
 }
 
-#endif /* !(_SPARC_STRING_H) */
+#endif /* !(__SPARC_STRING_H__) */
