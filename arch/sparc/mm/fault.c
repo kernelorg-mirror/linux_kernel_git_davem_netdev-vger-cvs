@@ -11,6 +11,7 @@
 #include <asm/page.h>
 #include <asm/pgtable.h>
 #include <asm/memreg.h>
+#include <asm/openprom.h>
 
 #define ELEMENTS(arr) (sizeof (arr)/sizeof (arr[0]))
 
@@ -19,8 +20,6 @@ extern struct sparc_phys_banks sp_banks[SPARC_PHYS_BANKS];
 extern int prom_node_root;
 
 extern void die_if_kernel(char *,struct pt_regs *,long);
-extern int node_get_sibling(int node);
-extern int node_get_child(int node);
 
 struct linux_romvec *romvec;
 
@@ -65,9 +64,9 @@ int prom_v3_probe_memory (void)
 
   /* Find the node of RAM */
   mem = 0;
-  nd = node_get_child(prom_node_root);
-  while((nd = node_get_sibling(nd)) != 0) {
-    str = get_str_from_prom(nd, "name");
+  nd = prom_nextchild(prom_node_root);
+  while((nd = prom_nextnode(nd)) != 0) {
+    str = prom_getstr(nd, "name");
     if(strcmp(str, "memory") == 0) {
       if(mem != 0) {
 	printk("Several memories, cannot continue.\n");
@@ -84,7 +83,7 @@ int prom_v3_probe_memory (void)
   printk("v3 memory found.\n");
 
   /* Get the list of regions (SIMMs) */
-  pr_len = romvec->pv_nodeops->no_proplen(mem, "reg");
+  pr_len = prom_proplen(mem, "reg");
   if(pr_len == -1 || pr_len % sizeof(struct mem_reg) != 0) {
     printk("v3 memory probe interface botch.\n");
     halt();
@@ -93,7 +92,7 @@ int prom_v3_probe_memory (void)
     printk("too many SIMMs.\n");
     halt();
   }
-  romvec->pv_nodeops->no_getprop(mem, "reg", (char *) vmem);
+  prom_getprop(mem, "reg", (char *) vmem, sizeof(vmem));
 
   /* Move SPARC-dependent data to the Linux-dependent data. */
   tally=0;
@@ -127,14 +126,14 @@ int prom_v2_probe_memory (void)
   int mem_node, len, total, entries, i;
 
   total = 0;
-  mem_node = find_node (node_get_child (prom_node_root), "memory");
+  mem_node = find_node (prom_nextchild (prom_node_root), "memory");
 
   if (mem_node == 0){
     printk ("Cannot find the 'memory' node\n");
     prom_halt ();
   }
 
-  len = get_prop (mem_node, "available", (void *) prom_meminfo,
+  len = prom_getprop (mem_node, "available", (void *) prom_meminfo,
 		  sizeof (prom_meminfo));
 
   entries = len / sizeof (prom_meminfo [0]);
@@ -201,10 +200,7 @@ int prom_v0_probe_memory (void)
 unsigned long
 probe_memory(void)
 {
-  register struct linux_romvec *lprom;
-
-  lprom = romvec;
-  switch(lprom->pv_romvers)
+  switch(romvec->pv_romvers)
     {
     case 0:
       return prom_v0_probe_memory();
@@ -216,8 +212,8 @@ probe_memory(void)
       return prom_v3_probe_memory();
       break;
     default:
-      printk("unknown prom version %d.\n", lprom->pv_romvers);
-      (*(lprom->pv_halt))();
+      printk("unknown prom version %d.\n", romvec->pv_romvers);
+      prom_halt();
     }
 
   return 0;

@@ -306,21 +306,56 @@ struct linux_nodeops {
 };
 
 /* Property retrieving functions */
-int get_prop (int node, char *name, void *buf, int bufsize);
-unsigned int get_int_from_prom (int node, char *prop_name);
-char *get_str_from_prom (int node, char *prop_name);
+int prom_getprop  (int node, char *name, void *buf, int bufsize);
+int prom_getint   (int node, char *prop_name);
+int prom_getint_default (int node, char *prop, int def);
+char *prom_getstr (int node, char *prop_name);
 
-/* Node operations */
-extern int node_get_sibling(int node);
-extern int node_get_child(int node);
-
-int find_node (int base, char *name);
-void dump_node_names (int base_node);
-void init_prom (struct linux_romvec *r_ptr);
+void prom_init (struct linux_romvec *r_ptr);
 
 /* Utility functions */
 void prom_halt (void);
+int find_node (int base, char *name);
+void dump_node_names (int base_node);
+
 extern int prom_node_root;
 extern int num_segmaps, num_contexts;
+extern struct linux_romvec *romvec;
+
+/* Utility macros to call the prom operations via romvec */
+/* They rely on romvec being initialized */
+
+/* First the node-ops */
+extern __inline__ int prom_nextnode (int node)
+{
+    return (*(romvec->pv_nodeops->no_nextnode))(node);
+}
+
+extern __inline__ int prom_proplen (int node, char *prop_name)
+{
+    return (*(romvec->pv_nodeops->no_proplen))(node, prop_name);
+}
+
+extern __inline__ int prom_nextchild (int node)
+{
+    return (*(romvec->pv_nodeops->no_child))(node);
+}
+
+/* Now, the rest */
+extern __inline__ void prom_putchar (char c)
+{
+    (*(romvec->pv_putchar))(c);
+}
+
+extern __inline__ int prom_getchar (void)
+{
+    (*(romvec->pv_getchar))();
+}
+
+extern __inline__ void prom_halt (void)
+{
+    (*(romvec->pv_halt))();
+}
+
 
 #endif /* !(__SPARC_OPENPROM_H) */
