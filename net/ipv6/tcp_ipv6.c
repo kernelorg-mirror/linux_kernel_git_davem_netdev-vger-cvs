@@ -5,7 +5,7 @@
  *	Authors:
  *	Pedro Roque		<roque@di.fc.ul.pt>	
  *
- *	$Id: tcp_ipv6.c,v 1.17 1997-04-08 04:20:07 davem Exp $
+ *	$Id: tcp_ipv6.c,v 1.18 1997-04-11 05:47:04 schenk Exp $
  *
  *	Based on: 
  *	linux/net/ipv4/tcp.c
@@ -1316,7 +1316,7 @@ static int tcp_v6_init_sock(struct sock *sk)
 	tp->rcv_wnd = 8192;
 
 	/* start with only sending one packet at a time. */
-	sk->cong_window = 1;
+	tp->snd_cwnd = 1;
 	sk->ssthresh = 0x7fffffff;
 
 	sk->priority = 1;

@@ -5,7 +5,7 @@
  *
  *		Implementation of the Transmission Control Protocol(TCP).
  *
- * Version:	$Id: tcp_input.c,v 1.40 1997-04-06 01:58:34 schenk Exp $
+ * Version:	$Id: tcp_input.c,v 1.41 1997-04-11 05:46:58 schenk Exp $
  *
  * Authors:	Ross Biro, <bir7@leland.Stanford.Edu>
  *		Fred N. van Kempen, <waltje@uWalt.NL.Mugnet.ORG>
@@ -151,6 +151,8 @@ extern __inline__ void tcp_rtt_estimator(struct tcp_opt *tp, __u32 mrtt)
 	 */
 			 
 	tp->rto = (tp->srtt >> 3) + tp->mdev;
+	tp->rto += (tp->rto >> 2) + (tp->rto >> (tp->snd_cwnd-1));
+
 
 	if (tp->rto > 120*HZ)
 		tp->rto = 120*HZ;
@@ -310,6 +312,15 @@ static void tcp_fast_retrans(struct sock *sk, u32 ack, int not_dup)
 {
 	struct tcp_opt *tp=&(sk->tp_pinfo.af_tcp);
 
+	/* FIXME: if we are already retransmitting should this code
+	 * be skipped? [Floyd high_seq check sort of does this]
+	 * The case I'm worried about is falling into a fast
+	 * retransmit on a link with a congestion window of 1 or 2.
+	 * There was some evidence in 2.0.x that this was problem
+	 * on really slow links (1200 or 2400 baud). I need to
+	 * try this situation again and see what happens.
+	 */
+
 	/*
 	 * An ACK is a duplicate if:
 	 * (1) it has the same sequence number as the largest number we've 
@@ -335,9 +346,14 @@ static void tcp_fast_retrans(struct sock *sk, u32 ack, int not_dup)
 
 			if (sk->dup_acks == 3)
 			{
-				sk->ssthresh = max(sk->cong_window >> 1, 2);
-				sk->cong_window = sk->ssthresh + 3;
+				sk->ssthresh = max(tp->snd_cwnd >> 1, 2);
+				tp->snd_cwnd = sk->ssthresh + 3;
 				tcp_do_retransmit(sk, 0);
+				/* careful not to timeout just after fast
+				 * retransmit!
+				 */
+				tcp_reset_xmit_timer(sk, TIME_RETRANS,
+						     tp->rto);
 			}
 		}
 
@@ -352,7 +368,7 @@ static void tcp_fast_retrans(struct sock *sk, u32 ack, int not_dup)
 		if (sk->dup_acks >= 3)
 		{
 			sk->dup_acks++;
-			sk->cong_window++;
+			tp->snd_cwnd++;
 		}
 	}
 	else
@@ -365,7 +381,7 @@ static void tcp_fast_retrans(struct sock *sk, u32 ack, int not_dup)
 		if (sk->dup_acks >= 3)
 		{
 			tp->retrans_head = NULL;
-			sk->cong_window = max(sk->ssthresh, 1);
+			tp->snd_cwnd = max(sk->ssthresh, 1);
 			sk->retransmits = 0;
 		}
 		sk->dup_acks = 0;
@@ -433,7 +449,7 @@ static void tcp_cong_avoid_vegas(struct sock *sk, u32 seq, u32 ack,
 	 *      Slow Start
 	 */
 	
-	if (sk->cong_window < sk->ssthresh &&
+	if (tp->snd_cwnd < sk->ssthresh &&
 	    (seq == tp->snd_nxt ||
 	     (expected - actual <= TCP_VEGAS_GAMMA * inv_basebd)))
 	{
@@ -444,7 +460,7 @@ static void tcp_cong_avoid_vegas(struct sock *sk, u32 seq, u32 ack,
 			
 		if (sk->cong_count++)
 		{
-			sk->cong_window++;
+			tp->snd_cwnd++;
 			sk->cong_count = 0;
 		}
 	}
@@ -458,9 +474,9 @@ static void tcp_cong_avoid_vegas(struct sock *sk, u32 seq, u32 ack,
 		{
 			/* Increase Linearly */
 				
-			if (sk->cong_count++ >= sk->cong_window)
+			if (sk->cong_count++ >= tp->snd_cwnd)
 			{
-				sk->cong_window++;
+				tp->snd_cwnd++;
 				sk->cong_count = 0;
 			}
 		}
@@ -469,21 +485,22 @@ static void tcp_cong_avoid_vegas(struct sock *sk, u32 seq, u32 ack,
 		{
 			/* Decrease Linearly */
 
-			if (sk->cong_count++ >= sk->cong_window)
+			if (sk->cong_count++ >= tp->snd_cwnd)
 			{
-				sk->cong_window--;
+				tp->snd_cwnd--;
 				sk->cong_count = 0;
 			}
 
 			/* Never less than 2 segments */
-			if (sk->cong_window < 2)
-				sk->cong_window = 2;
+			if (tp->snd_cwnd < 2)
+				tp->snd_cwnd = 2;
 		}
 	}
 }
 
 static void tcp_cong_avoid_vanj(struct sock *sk, u32 seq, u32 ack, u32 seq_rtt)
 {
+	struct tcp_opt *tp=&(sk->tp_pinfo.af_tcp);
 	
         /* 
          * This is Jacobson's slow start and congestion avoidance. 
@@ -504,25 +521,25 @@ static void tcp_cong_avoid_vanj(struct sock *sk, u32 seq, u32 ack, u32 seq_rtt)
 	 * still be larger than the maximum sending rate we ever achieved.
          */
 
-        if (sk->cong_window <= sk->ssthresh)  
+        if (tp->snd_cwnd <= sk->ssthresh)  
 	{
                 /* 
                  *	In "safe" area, increase
                  */
 
-                sk->cong_window++;
+                tp->snd_cwnd++;
 	}
         else 
 	{
                 /*
                  *	In dangerous area, increase slowly.  
                  *      In theory this is
-                 *  	sk->cong_window += 1 / sk->cong_window
+                 *  	tp->snd_cwnd += 1 / tp->snd_cwnd
                  */
 
-                if (sk->cong_count >= sk->cong_window) {
+                if (sk->cong_count >= tp->snd_cwnd) {
 			
-                        sk->cong_window++;
+                        tp->snd_cwnd++;
                         sk->cong_count = 0;
                 }
                 else 
@@ -794,6 +811,10 @@ static int tcp_ack(struct sock *sk, struct tcphdr *th,
 		tcp_clear_xmit_timer(sk, TIME_RETRANS);
 
 
+	/* FIXME: danger, if we just did a timeout and got the third
+	 * ack on this packet, then this is going to send it again!
+	 * [No. Floyd retransmit war check keeps this from happening. -- erics]
+	 */
 	tcp_fast_retrans(sk, ack, (flag & (FLAG_DATA|FLAG_WIN_UPDATE)));
 
 	/*
@@ -1131,10 +1152,13 @@ static void tcp_data_snd_check(struct sock *sk)
 	if ((skb = tp->send_head))
 	{
 		if (!after(skb->end_seq, tp->snd_una + tp->snd_wnd) &&
-		    sk->packets_out < sk->cong_window )
+		    sk->packets_out < tp->snd_cwnd )
 		{
 			/*
 			 *	Add more data to the send queue.
+			 */
+			/* FIXME: the congestion window is checked
+			 * again in tcp_write_xmit anyway?!
 			 */
 
 			tcp_write_xmit(sk);
@@ -1146,6 +1170,9 @@ static void tcp_data_snd_check(struct sock *sk)
  			/*
  			 *	Data to queue but no room.
  			 */
+			/* FIXME: Is it right to do a zero window probe into
+			 * a congestion window limited window???
+			 */
  			tcp_reset_xmit_timer(sk, TIME_PROBE0, tp->rto);
  		}
 	}

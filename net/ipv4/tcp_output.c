@@ -5,7 +5,7 @@
  *
  *		Implementation of the Transmission Control Protocol(TCP).
  *
- * Version:	$Id: tcp_output.c,v 1.32 1997-04-03 08:52:12 davem Exp $
+ * Version:	$Id: tcp_output.c,v 1.33 1997-04-11 05:47:01 schenk Exp $
  *
  * Authors:	Ross Biro, <bir7@leland.Stanford.Edu>
  *		Fred N. van Kempen, <waltje@uWalt.NL.Mugnet.ORG>
@@ -84,7 +84,7 @@ static __inline__ int tcp_snd_test(struct sock *sk, struct sk_buff *skb)
 		nagle_check = 0;
 	}
 
-	return (nagle_check && sk->packets_out < sk->cong_window &&
+	return (nagle_check && sk->packets_out < tp->snd_cwnd &&
 		!after(skb->end_seq, tp->snd_una + tp->snd_wnd) &&
 		sk->retransmits == 0);
 }
@@ -736,7 +736,7 @@ void tcp_do_retransmit(struct sock *sk, int all)
 		 *	This should cut it off before we send too many packets.
 		 */
 
-		if (ct >= sk->cong_window)
+		if (ct >= tp->snd_cwnd)
 			break;
 
 		/*

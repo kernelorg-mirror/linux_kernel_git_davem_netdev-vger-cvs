@@ -422,9 +422,9 @@ void tcp_retransmit_timer(unsigned long data)
 		 * "one half of the current window but at least 2 segments"
 		 */
 
-		sk->ssthresh = max(sk->cong_window >> 1, 2);
+		sk->ssthresh = max(tp->snd_cwnd >> 1, 2);
 		sk->cong_count = 0;
-		sk->cong_window = 1;
+		tp->snd_cwnd = 1;
 	}
 
 	atomic_inc(&sk->retransmits);

@@ -5,7 +5,7 @@
  *
  *		Implementation of the Transmission Control Protocol(TCP).
  *
- * Version:	$Id: tcp_ipv4.c,v 1.26 1997-04-08 04:19:59 davem Exp $
+ * Version:	$Id: tcp_ipv4.c,v 1.27 1997-04-11 05:47:00 schenk Exp $
  *
  *		IPv4 specific functions
  *
@@ -663,8 +663,8 @@ void tcp_v4_err(struct sk_buff *skb, unsigned char *dp)
 	{
 		struct tcp_opt *tp = &sk->tp_pinfo.af_tcp;
 
-		sk->ssthresh = max(sk->cong_window >> 1, 2);
-		sk->cong_window = sk->ssthresh + 3;
+		sk->ssthresh = max(tp->snd_cwnd >> 1, 2);
+		tp->snd_cwnd = sk->ssthresh + 3;
 		tp->high_seq = tp->snd_nxt;
 
 		return;
@@ -1022,7 +1022,9 @@ struct sock * tcp_v4_syn_recv_sock(struct sock *sk, struct sk_buff *skb,
 	newsk->prot->init(newsk);
 
 	newsk->cong_count = 0;
+#ifdef 0 /* Don't mess up the initialization we did in the init routine! */
 	newsk->ssthresh = 0;
+#endif
 	newtp->backoff = 0;
 	newsk->intr = 0;
 	newsk->proc = 0;
@@ -1422,8 +1424,8 @@ static int tcp_v4_init_sock(struct sock *sk)
 	 * See draft-stevens-tcpca-spec-01 for discussion of the
 	 * initialization of these values.
 	 */
-	sk->cong_window = 1;
-	sk->ssthresh = 0x7fffffff;
+	tp->snd_cwnd = 1;
+	sk->ssthresh = 0x7fffffff;	/* Infinity */
 
 	sk->priority = 1;
 	sk->state = TCP_CLOSE;
