@@ -1,4 +1,4 @@
-/* $Id: pcikbd.c,v 1.60 2001-08-18 08:18:15 davem Exp $
+/* $Id: pcikbd.c,v 1.61 2001-08-18 09:40:46 davem Exp $
  * pcikbd.c: Ultra/AX PC keyboard support.
  *
  * Copyright (C) 1997  Eddie C. Dost  (ecd@skynet.be)
@@ -22,6 +22,7 @@
 #include <linux/miscdevice.h>
 #include <linux/kbd_ll.h>
 #include <linux/kbd_kern.h>
+#include <linux/vt_kern.h>
 #include <linux/delay.h>
 #include <linux/spinlock.h>
 #include <linux/smp_lock.h>
@@ -543,7 +544,7 @@ static int write_kbd_rate(unsigned char r)
 	return 1;
 }
 
-int pcikbd_rate(struct kbd_repeat *rep)
+static int pcikbd_rate(struct kbd_repeat *rep)
 {
 	unsigned char r;
 	struct kbd_repeat old_rep;
@@ -818,6 +819,7 @@ found:
 	}
 
 	kd_mksound = nop_kd_mksound;
+	kbd_rate = pcikbd_rate;
 
 #ifdef __sparc_v9__
 	edev = 0;
