@@ -149,24 +149,28 @@ n:
 #define _machine (_MACH_prep)
 #define is_prep (1)
 #define is_chrp (0)
+#define have_of (0)
 #endif /* CONFIG_PREP */
 
 #ifdef CONFIG_CHRP
 #define _machine (_MACH_chrp)
 #define is_prep (0)
 #define is_chrp (1)
+#define have_of (1)
 #endif /* CONFIG_CHRP */
 
 #ifdef CONFIG_PMAC
 #define _machine (_MACH_Pmac)
 #define is_prep (0)
 #define is_chrp (0)
+#define have_of (1)
 #endif /* CONFIG_PMAC */
 
 #ifdef CONFIG_MBX
-#define _machine (_MACH_MBX)
+#define _machine (_MACH_mbx)
 #define is_prep (0)
 #define is_chrp (0)
+#define have_of (0)
 #endif /* CONFIG_MBX */
 	
 #else /* CONFIG_MACH_SPECIFIC */
@@ -179,10 +183,10 @@ extern int _machine;
 /* if we're a chrp machine */
 #define is_chrp (_machine == _MACH_chrp)
 
-#endif /* CONFIG_MACH_SPECIFIC */
-
 /* if we have openfirmware */
 extern unsigned long have_of;
+#endif /* CONFIG_MACH_SPECIFIC */
+
 /* what kind of prep workstation we are */
 extern int _prep_type;
 

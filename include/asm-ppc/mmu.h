@@ -5,6 +5,7 @@
 #ifndef _PPC_MMU_H_
 #define _PPC_MMU_H_
 
+#ifndef __ASSEMBLY__
 /* Hardware Page Table Entry */
 typedef struct _PTE {
 	unsigned long v:1;	/* Entry is valid */
@@ -157,6 +158,7 @@ extern inline void _tlbie(unsigned long va)
 }
 
 extern void _tlbia(void);		/* invalidate all TLB entries */
+#endif /* __ASSEMBLY__ */
 
 /* Control/status registers for the MPC8xx.
  * A write operation to these registers causes serialized access.

@@ -13,6 +13,7 @@
 #define        L1_CACHE_ALIGN(x)       (((x)+(L1_CACHE_BYTES-1))&~(L1_CACHE_BYTES-1))
 #define L1_CACHE_PAGES		8
 
+#ifndef __ASSEMBLY__
 static inline unsigned long unlock_dcache(void)
 {
 #ifndef CONFIG_8xx	
@@ -44,7 +45,8 @@ static inline void lock_dcache(unsigned long lockit)
 #endif /* ndef CONFIG_8xx */
 }
 
-
+#endif /* __ASSEMBLY__ */
+	  
 #ifdef CONFIG_8xx
 /* Cache control on the MPC8xx is provided through some additional
  * special purpose registers.
