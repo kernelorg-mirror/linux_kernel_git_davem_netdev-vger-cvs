@@ -2,3 +2,166 @@
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
  */
+
+#include <linux/kernel.h>
+
+#include <asm/openprom.h>
+#include <asm/sbus.h>
+
+struct linux_sbus Linux_SBus;   /* Support one SBus for now. */
+
+/* We call this for each SBus device, and fill the structure based
+ * upon the prom device tree.  We return the start of memory after
+ * the things we have allocated.
+ */
+unsigned long
+fill_sbus_device(int nd, struct linux_sbus_device *sbus_dev, unsigned long mem_start)
+{
+  char *lbuf;
+  int grrr, len;
+  unsigned long dev_base_addr, base;
+
+  sbus_dev->prom_node = nd;
+  lbuf = prom_getstr(nd, "name");
+  sbus_dev->prom_name = (char *) mem_start;
+  mem_start += (unsigned long) strlen(lbuf);
+  strcpy(sbus_dev->prom_name, lbuf);
+
+  dev_base_addr = prom_getint_default(nd, "address", 0xdeadbeef);
+  if(dev_base_addr != 0xdeadbeef) {
+    sbus_dev->sbus_addr = dev_base_addr;
+  }
+
+  len = prom_getprop(nd, "reg", (void *) sbus_dev->reg_addrs,
+		     sizeof(sbus_dev->reg_addrs));
+  if(len%sizeof(struct linux_prom_registers)) {
+    printk("WHOOPS:  proplen for %s was %d, need multiple of %d\n",
+	   sbus_dev->prom_name, len, sizeof(struct linux_prom_registers));
+    printk("Halting...\n");
+    prom_halt();
+  }
+  sbus_dev->num_registers = (len/sizeof(struct linux_prom_registers));
+
+  base = (unsigned long) sbus_dev->reg_addrs[0].phys_addr;
+  if(base>=SUN_SBUS_BVADDR) {  /* Ahh, we can determine the slot and offset */
+    sbus_dev->slot = sbus_dev_slot(base);
+    sbus_dev->offset = sbus_dev_offset(base);
+  } else {   /* Grrr, gotta do calculations to fix things up */
+    sbus_dev->slot = sbus_dev->reg_addrs[0].which_io;
+    sbus_dev->offset = base;
+    sbus_dev->reg_addrs[0].phys_addr = 
+      (char *) sbus_devaddr(sbus_dev->slot, base);
+    for(grrr=1; grrr<sbus_dev->num_registers; grrr++)
+      {
+	base = (unsigned long) sbus_dev->reg_addrs[grrr].phys_addr;
+	sbus_dev->reg_addrs[grrr].phys_addr = (char *) 
+	  sbus_devaddr(sbus_dev->slot, base);
+      }
+    /* That surely sucked */
+  }
+  sbus_dev->sbus_addr = (unsigned long) sbus_dev->reg_addrs[0].phys_addr;
+
+  if(len>(sizeof(struct linux_prom_registers)*PROMREG_MAX)) {
+    printk("WHOOPS:  I got too many register addresses for %s  len=%d\n",
+	   sbus_dev->prom_name, len);
+    printk("Trying to continue\n");
+  }
+
+  len = prom_getprop(nd, "address", (void *) sbus_dev->sbus_vaddrs,
+		     sizeof(sbus_dev->sbus_vaddrs));
+  if(len == -1) len=0;
+  if(len&3) {
+    printk("Grrr, I didn't get a multiple of 4 proplen for device %s got %d\n",
+	   sbus_dev->prom_name, len);
+    len=0;
+  }
+  sbus_dev->num_vaddrs = (len/4);
+  
+  len = prom_getprop(nd, "intr", (void *)sbus_dev->irqs,
+		     sizeof(sbus_dev->irqs));
+  if (len == -1) len=0;
+  if (len&7) {
+    printk("Grrr, I didn't get a multiple of 8 proplen for device %s got %d\n",
+	   sbus_dev->prom_name, len);
+    len=0;
+  }
+  sbus_dev->num_irqs=(len/8);
+
+  printk("Found %s at SBUS slot %d offset %08lx irq-level %d\n",
+	 sbus_dev->prom_name, sbus_dev->slot, sbus_dev->offset,
+	 sbus_dev->irqs[0].pri);
+
+  return mem_start;
+}
+
+/* This routine gets called from probe_devices() to scan the SBus
+ * device tree.  It gets passed the PROM tree node which is the
+ * child of the root-cpu tree.  Currently it just prints out the
+ * devices found on the bus, then calls probe_esp() for the ESP
+ * SCSI node.  We return the start of memory after all the kernel
+ * static allocations.
+ */
+unsigned long
+probe_sbus(int cpu_child_node, unsigned long mem_start)
+{
+  register int nd, espnd;
+  register char* lbuf;
+  unsigned int sbus_clock;
+  struct linux_sbus_device *this_dev;
+
+  nd = cpu_child_node;
+
+  lbuf = (char *) 0;
+
+  while((nd = prom_nextnode(nd)) != 0) {
+    lbuf = prom_getstr(nd, "name");
+    if(strcmp(lbuf, "sbus") == 0)
+      break;
+  };
+
+  sbus_clock = prom_getint_default(nd, "clock-frequency", 0xdeadbeef);
+  if(sbus_clock==0xdeadbeef) sbus_clock = (25*1000*1000);
+  printk("SBUS Clock %d.%d MHz\n", (int) ((sbus_clock/1000)/1000),
+	 (int) (((sbus_clock/1000)%1000 != 0) ? 
+		(((sbus_clock/1000)%1000) + 1000) : 0));
+
+  /* For now we only handle one SBus. */
+  Linux_SBus.prom_node = nd;
+  Linux_SBus.prom_name = (char *) mem_start;
+  mem_start += (unsigned long) strlen(lbuf)+1;
+  strcpy(Linux_SBus.prom_name, lbuf);
+  Linux_SBus.clock_freq = sbus_clock;
+
+  nd = prom_nextchild(nd);
+
+  mem_start = STRUCT_ALIGN(mem_start);
+  Linux_SBus.devices = (struct linux_sbus_device *) (mem_start);
+  mem_start += (unsigned long) sizeof(struct linux_sbus_device);
+
+  this_dev = Linux_SBus.devices;
+  this_dev->next = 0;
+
+  mem_start = fill_sbus_device(nd, this_dev, mem_start);
+
+  if(strcmp(lbuf, "esp") == 0) {
+    espnd = nd;
+  };
+
+  while((nd = prom_nextnode(nd)) != 0) {
+    mem_start = STRUCT_ALIGN(mem_start);
+    this_dev->next = (struct linux_sbus_device *) mem_start;
+    mem_start += (unsigned long) sizeof(struct linux_sbus_device);
+    this_dev=this_dev->next;
+    this_dev->next=0;
+
+    mem_start = fill_sbus_device(nd, this_dev, mem_start);
+
+    if(strcmp(lbuf, "esp") == 0) {
+      espnd = nd;
+    };
+  };
+  probe_esp(espnd);
+  printk("\n");
+
+  return STRUCT_ALIGN(mem_start);  /* I take no chances ;) */
+}
