@@ -1,4 +1,4 @@
-/* $Id: uaccess.h,v 1.4 1997-03-01 05:39:28 miguel Exp $ */
+/* $Id: uaccess.h,v 1.5 1997-03-01 05:45:59 miguel Exp $ */
 #ifndef _ASM_UACCESS_H
 #define _ASM_UACCESS_H
 
@@ -203,7 +203,7 @@ __asm__ __volatile(							\
 
 extern int __put_user_bad(void);
 
-#define __get_user_check(x,addr,size,type) ({ \
+#define __get_user_check(data,addr,size,type) ({ \
 register int __gu_ret; \
 register unsigned long __gu_val; \
 if (__access_ok(addr,size)) { \
@@ -213,7 +213,7 @@ case 2: __get_user_asm(__gu_val,uh,addr,__gu_ret); break; \
 case 4: __get_user_asm(__gu_val,uw,addr,__gu_ret); break; \
 case 8: __get_user_asm(__gu_val,x,addr,__gu_ret); break; \
 default: __gu_val = 0; __gu_ret = __get_user_bad(); break; \
-} } else { __gu_val = 0; __gu_ret = -EFAULT; } x = (type) __gu_val; __gu_ret; })
+} } else { __gu_val = 0; __gu_ret = -EFAULT; } data = (type) __gu_val; __gu_ret; })
 
 #define __get_user_check_ret(data,addr,size,type,retval) ({ \
 register unsigned long __gu_val __asm__ ("l1"); \
