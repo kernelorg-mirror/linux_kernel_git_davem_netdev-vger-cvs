@@ -113,12 +113,29 @@
  */
 
 #define SRMMU_CTREG_IMPL_MASK        0xf0000000
+#define SRMMU_CTREG_IMPL_SHIFT       28
 #define SRMMU_CTREG_VERS_MASK        0x0f000000
+#define SRMMU_CTREG_VERS_SHIFT       24
 #define SRMMU_CTREG_SYSCNTRL_MASK    0x00ffff00
+#define SRMMU_CTREG_SYSCNTRL_SHIFT   8
 #define SRMMU_CTREG_PSO_MASK         0x00000080
+#define SRMMU_CTREG_PSO_SHIFT        7
 #define SRMMU_CTREG_RESV_MASK        0x0000007c
+#define SRMMU_CTREG_RESV_SHIFT       2
 #define SRMMU_CTREG_NOFAULT_MASK     0x00000002
+#define SRMMU_CTREG_NOFAULT_SHIFT    1
 #define SRMMU_CTREG_ENABLE_MASK      0x00000001
+#define SRMMU_CTREG_ENABLE_SHIFT     0
+
+/* Get the MMU control register */
+extern inline unsigned int srmmu_get_mmureg(void)
+{
+        register unsigned int retval;
+	__asm__ __volatile__("lda [%%g0] %1, %0\n\t" :
+			     "=r" (retval) :
+			     "i" (ASI_M_MMUREGS));
+	return retval;
+}
 
 /* The SRMMU Context Table Pointer Register:
  * ---------------------------------
@@ -138,6 +155,48 @@
 #define SRMMU_CTP_RESV_MASK          0x00000003
 
 #define SRMMU_SIGBITS_TO_ALIGNMENT(numbits)  ((1 << (numbits + 2)))
+
+
+/* Set the address of the context table */
+extern inline void srmmu_set_ctable_ptr(unsigned long address)
+{
+	__asm__ __volatile__("sta %0, [%1] %2\n\t" : :
+			     "r" (address), "i" (SRMMU_CTXTBL_PTR),
+			     "i" (ASI_M_MMUREGS));
+	return;
+}
+
+
+/* Get the address of the context table */
+extern inline unsigned int srmmu_get_ctable_ptr(void)
+{
+	register unsigned int retval;
+	__asm__ __volatile__("lda [%1] %2, %0\n\t" :
+			     "=r" (retval) :
+			     "i" (SRMMU_CTXTBL_PTR),
+			     "i" (ASI_M_MMUREGS));
+	return retval;
+}
+
+/* Set the context on an SRMMU */
+extern inline void srmmu_set_context(int context)
+{
+	__asm__ __volatile__("sta %0, [%1] %2\n\t" : :
+			     "r" (context), "i" (SRMMU_CTX_REG),
+			     "i" (ASI_M_MMUREGS));
+	return;
+}
+
+/* Get the context on an SRMMU */
+extern inline int srmmu_get_context(void)
+{
+	register int retval;
+	__asm__ __volatile__("lda [%1] %2, %0\n\t" :
+			     "=r" (retval) :
+			     "i" (SRMMU_CTX_REG),
+			     "i" (ASI_M_MMUREGS));
+	return retval;
+}
 
 /* SRMMU diagnostic register:
  * --------------------------------------------------------
@@ -160,7 +219,7 @@
  * -----------------------------------------------------------
  *  31              18 17   11 10  9 8    5  4   2   1     0
  *
- * WARNING!!! On certain VERY BROKEN Viking Sun4d chips this register
+ * WARNING!!! On certain VERY BROKEN Viking Sun4d modules this register
  * is complete TOAST!  During a fault you cannot trust the values
  * contained in this register, you must calculate them yourself
  * by first using the trap program counter to decode the
@@ -170,7 +229,7 @@
  *
  * Reserved:  These bits must be zero.
  * EBE: External bus error bits, implementation dependant (at least
- *      we know what the bits mean on Viking chips) ;)
+ *      we know what the bits mean on sun4d Viking modules) ;)
  * L: The level in tree traversal at which the fault occured. The
  *    values are... 0 = context table
  *                  1 = level-1 page table
@@ -203,12 +262,12 @@
  *     written to more than once by the hardware since software did
  *     a read.  This mean multiple faults have occurred and you have
  *     to a manual page table tree traversal to continue the handling
- *     of the first fault. And on the Viking....
+ *     of the first fault. And on the Viking module....
  *
  * The Fault Address Register is just a 32-bit register representing the
  * virtual address which caused the fault.  It's validity is determined
  * by the following equation:
- * if(chip==VIKING || FSR.FAV==0) forget_it();
+ * if(module==VIKING || FSR.FAV==0) forget_it();
  */
 
 #define SRMMU_FSR_RESV_MASK      0xfffc0000
@@ -218,25 +277,6 @@
 #define SRMMU_FSR_FT_MASK        0x0000001c
 #define SRMMU_FSR_FAV_MASK       0x00000002
 #define SRMMU_FSR_OW_MASK        0x00000001
-
-
-/* Set the address of the context table */
-extern inline void srmmu_set_ctable_ptr(unsigned long address)
-{
-	__asm__ __volatile__("st %0, [%1] %2\n\t" : :
-			     "r" (address), "i" (SRMMU_CTXTBL_PTR),
-			     "i" (ASI_M_MMUREGS));
-	return;
-}
-
-/* Set the context on an SRMMU */
-extern inline void srmmu_set_context(int context)
-{
-	__asm__ __volatile__("st %0, [%1] %2\n\t" : :
-			     "r" (context), "i" (SRMMU_CTX_REG),
-			     "i" (ASI_M_MMUREGS));
-	return;
-}
 
 /* Read the Fault Status Register on the SRMMU */
 extern inline unsigned int srmmu_get_fstatus(void)
@@ -260,4 +300,3 @@ extern inline unsigned int srmmu_get_faddr(void)
 }
 
 #endif /* !(_SPARC_PGTSRMMU_H) */
-
