@@ -188,7 +188,9 @@ typedef struct {
 		     ".text" \
 		     :"=m" (__dummy_lock(&(rw)->lock)))
 
-#define write_unlock(rw)	do { (rw)->lock = 0; } while(0)
+#define write_unlock(rw) \
+	asm volatile("lock ; btrl $31,%0":"=m" (__dummy_lock(&(rw)->lock)))
+
 #define read_lock_irq(lock)	do { __cli(); read_lock(lock); } while (0)
 #define read_unlock_irq(lock)	do { read_unlock(lock); __sti(); } while (0)
 #define write_lock_irq(lock)	do { __cli(); write_lock(lock); } while (0)
