@@ -128,11 +128,6 @@ else
   endif
 endif
 
-ifeq ($(CONFIG_FB_CVPPC),y)
-L_OBJS += cvppcfb.o
-CONFIG_FBGEN_BUILTIN = y
-endif
-
 ifeq ($(CONFIG_FB_MAC),y)
 L_OBJS += macfb.o
 endif
