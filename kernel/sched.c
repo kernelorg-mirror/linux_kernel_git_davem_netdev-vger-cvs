@@ -937,6 +937,13 @@ static void update_process_times(unsigned long ticks, unsigned long system)
 				utime = 0;
 				stime = ticks;
 			}
+
+			if (p->priority < DEF_PRIORITY)
+				kstat.cpu_nice += utime;
+			else
+				kstat.cpu_user += utime;
+			kstat.cpu_system += stime;
+
 			update_one_process(p, ticks, utime, stime);
 
 			p->counter -= ticks;
