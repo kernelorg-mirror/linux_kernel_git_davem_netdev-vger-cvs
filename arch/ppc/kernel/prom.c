@@ -1,5 +1,5 @@
 /*
- * $Id: prom.c,v 1.76 1999/09/13 22:03:20 cort Exp $
+ * $Id: prom.c,v 1.77 1999/09/14 01:13:19 cort Exp $
  *
  * Procedures for interfacing to the Open Firmware PROM on
  * Power Macintosh computers.
@@ -557,7 +557,7 @@ prom_init(int r3, int r4, prom_entry pp)
 		else
 			prom_print(RELOC("...failed\n"));
 	}
-#endif	
+#endif
 }
 
 /*
@@ -754,8 +754,6 @@ finish_device_tree(void)
 	unsigned long mem = (unsigned long) klimit;
 
 	mem = finish_node(allnodes, mem, NULL);
-	printk(KERN_INFO "device tree used %lu bytes\n",
-	       mem - (unsigned long) allnodes);
 	klimit = (char *) mem;
 }
 
@@ -785,7 +783,6 @@ finish_node(struct device_node *np, unsigned long mem_start,
 	    interpret_func *ifunc)
 {
 	struct device_node *child;
-
 	np->name = get_property(np, "name", 0);
 	np->type = get_property(np, "device_type", 0);
 
@@ -832,7 +829,7 @@ finish_node(struct device_node *np, unsigned long mem_start,
 					*p = '/';
 		}
 	}
-
+	
 	for (child = np->child; child != NULL; child = child->sibling)
 		mem_start = finish_node(child, mem_start, ifunc);
 
