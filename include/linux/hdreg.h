@@ -123,24 +123,46 @@ struct hd_driveid {
 	unsigned short	ecc_bytes;	/* for r/w long cmds; 0 = not_specified */
 	unsigned char	fw_rev[8];	/* 0 = not_specified */
 	unsigned char	model[40];	/* 0 = not_specified */
+#ifndef __sparc_v9__
 	unsigned char	max_multsect;	/* 0=not_implemented */
 	unsigned char	vendor3;	/* vendor unique */
+#else
+	unsigned char	vendor3;	/* vendor unique */
+	unsigned char	max_multsect;	/* 0=not_implemented */
+#endif
 	unsigned short	dword_io;	/* 0=not_implemented; 1=implemented */
+#ifndef __sparc_v9__
 	unsigned char	vendor4;	/* vendor unique */
 	unsigned char	capability;	/* bits 0:DMA 1:LBA 2:IORDYsw 3:IORDYsup*/
+#else
+	unsigned char	capability;	/* bits 0:DMA 1:LBA 2:IORDYsw 3:IORDYsup*/
+	unsigned char	vendor4;	/* vendor unique */
+#endif
 	unsigned short	reserved50;	/* reserved (word 50) */
+#ifndef __sparc_v9__
 	unsigned char	vendor5;	/* vendor unique */
 	unsigned char	tPIO;		/* 0=slow, 1=medium, 2=fast */
 	unsigned char	vendor6;	/* vendor unique */
 	unsigned char	tDMA;		/* 0=slow, 1=medium, 2=fast */
+#else
+	unsigned char	tPIO;		/* 0=slow, 1=medium, 2=fast */
+	unsigned char	vendor5;	/* vendor unique */
+	unsigned char	tDMA;		/* 0=slow, 1=medium, 2=fast */
+	unsigned char	vendor6;	/* vendor unique */
+#endif
 	unsigned short	field_valid;	/* bits 0:cur_ok 1:eide_ok */
 	unsigned short	cur_cyls;	/* logical cylinders */
 	unsigned short	cur_heads;	/* logical heads */
 	unsigned short	cur_sectors;	/* logical sectors per track */
 	unsigned short	cur_capacity0;	/* logical total sectors on drive */
 	unsigned short	cur_capacity1;	/*  (2 words, misaligned int)     */
+#ifndef __sparc_v9__
 	unsigned char	multsect;	/* current multiple sector count */
 	unsigned char	multsect_valid;	/* when (bit0==1) multsect is ok */
+#else
+	unsigned char	multsect_valid;	/* when (bit0==1) multsect is ok */
+	unsigned char	multsect;	/* current multiple sector count */
+#endif
 	unsigned int	lba_capacity;	/* total number of sectors */
 	unsigned short	dma_1word;	/* single-word dma info */
 	unsigned short	dma_mword;	/* multiple-word dma info */

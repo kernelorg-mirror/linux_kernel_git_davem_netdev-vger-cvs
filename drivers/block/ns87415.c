@@ -1,4 +1,4 @@
-/* $Id: ns87415.c,v 1.5 1997-08-29 00:00:12 davem Exp $
+/* $Id: ns87415.c,v 1.6 1997-08-29 20:08:45 davem Exp $
  * ns87415.c: National Semiconductor 87415 PCI EIDE controller support.
  *
  * Copyright (C) 1997 David S. Miller (davem@caip.rutgers.edu)
@@ -31,6 +31,9 @@ unsigned int sparc64_ide_irq;
 
 static ide_hwif_t *ns_hwif0, *ns_hwif1;
 static ide_drive_t *ns_drives[4];
+
+static byte ns_active_pci_clocks[4];
+static byte ns_recovery_pci_clocks[4];
 
 /* We need to make modifications to PCI config space while we enable/disable
  * DMA for a channels device.  So we have the following.
@@ -230,7 +233,8 @@ static int config_drive_for_dma(ide_drive_t *drive, ide_ioreg_t dma_base)
 {
 	struct hd_driveid *id = drive->id;
 
-	if(id && (id->field_valid & 2)) {
+	if(id && (id->capability & 1)) {
+		if(id->field_valid & 2) {
 			int bit = (1 << (5 + drive->select.b.unit));
 
 			if((id->dma_mword & 0x404) == 0x404 ||
@@ -238,8 +242,85 @@ static int config_drive_for_dma(ide_drive_t *drive, ide_ioreg_t dma_base)
 				outb((inb(dma_base + 2) & 0x60) | bit, dma_base + 2);
 				return dmaproc(ide_dma_on, drive);
 			}
+		}
 	}
 	return dmaproc(ide_dma_off, drive);
+}
+
+static void ns87415_program_modes(ide_drive_t *drive, unsigned int index)
+{
+	unsigned long flags;
+	int channel, unit;
+	byte cfg_reg, regval;
+
+	channel = HWIF(drive)->io_ports[IDE_DATA_OFFSET] !=
+		sparc64_ide_regbase[0];
+	unit = drive->select.b.unit;
+
+	cfg_reg = (0x44 + (8 * channel) + (4 * unit));
+
+	/* We set both read and write PIO timings to be the same. */
+	regval  = (17 - ns_active_pci_clocks[index]);
+	regval |= ((16 - ns_recovery_pci_clocks[index]) << 4);
+
+	/* Ok, now do it. */
+	save_flags(flags);
+	cli();
+	pcibios_write_config_byte(sparc64_ide_pcibus,
+				  sparc64_ide_pcidevfn,
+				  cfg_reg, regval);
+	pcibios_write_config_byte(sparc64_ide_pcibus,
+				  sparc64_ide_pcidevfn,
+				  cfg_reg + 1, regval);
+	restore_flags(flags);
+}
+
+static void set_ide_modes(ide_drive_t *drive, unsigned int index,
+			  ide_pio_data_t *d, int bus_speed)
+{
+	int setup_time, active_time, cycle_time = d->cycle_time;
+	byte setup_count, active_count, pio_mode = d->pio_mode;
+	byte recovery_count, recovery_count2, cycle_count;
+	int recovery_time, clock_time;
+
+	if(pio_mode > 5)
+		pio_mode = 5;
+
+	setup_time = ide_pio_timings[pio_mode].setup_time;
+	active_time = ide_pio_timings[pio_mode].active_time;
+
+	recovery_time = cycle_time - (setup_time + active_time);
+	clock_time = 1000 / bus_speed;
+
+	cycle_count  = (cycle_time  + clock_time - 1) / clock_time;
+	setup_count  = (setup_time  + clock_time - 1) / clock_time;
+	active_count = (active_time + clock_time - 1) / clock_time;
+
+	if(active_count < 2)
+		active_count = 2;
+
+	recovery_count  = (recovery_time + clock_time - 1) / clock_time;
+	recovery_count2 = cycle_count - (setup_count + active_count);
+
+	if(recovery_count2 > recovery_count)
+		recovery_count = recovery_count2;
+	if(recovery_count < 2)
+		recovery_count = 2;
+	if(recovery_count > 17) {
+		active_count += recovery_count - 17;
+		recovery_count = 17;
+	}
+
+	if(active_count > 16)
+		active_count = 16;
+	if(recovery_count > 16)
+		recovery_count = 16;
+
+	printk("active[%d CLKS] recovery[%d CLKS]\n",
+	       ns_active_pci_clocks[index] = active_count,
+	       ns_recovery_pci_clocks[index] = recovery_count);
+
+	ns87415_program_modes(drive, index);
 }
 
 /* Configure for best PIO mode. */
@@ -247,6 +328,7 @@ static void tune_drive(ide_drive_t *drive, byte mode_wanted)
 {
 	ide_pio_data_t d;
 	unsigned int index = 0;
+	int bus_speed = ide_system_bus_speed();
 
 	while(drive != ns_drives[index] && index <= 3)
 		index++;
@@ -275,22 +357,28 @@ static void tune_drive(ide_drive_t *drive, byte mode_wanted)
 
 	(void) ide_get_best_pio_mode(drive, mode_wanted, 5, &d);
 
-	/* XXX set_ide_modes(index, &d); */
-
-	printk("%s: selected NS87415 PIO mode%d (%dns)%s",
+	printk("%s: selected NS87415 PIO mode%d (%dns)%s ",
 	       drive->name, d.pio_mode, d.cycle_time,
 	       d.overridden ? " (overriding vendor mode)" : "");
-	/* XXX display_clocks(index); */
+
+	set_ide_modes(drive, index, &d, bus_speed);
 }
 
 static void setup_device_ptrs(void)
 {
+	int i;
+
 	ns_hwif0 = &ide_hwifs[0];
 	ns_hwif1 = &ide_hwifs[1];
 	ns_drives[0] = &ns_hwif0->drives[0];
 	ns_drives[1] = &ns_hwif0->drives[1];
 	ns_drives[2] = &ns_hwif1->drives[0];
 	ns_drives[3] = &ns_hwif1->drives[1];
+
+	for(i = 0; i < 4; i++)
+		ns_drives[i]->autotune = 1;
+	ns_hwif0->tuneproc = tune_drive;
+	ns_hwif1->tuneproc = tune_drive;
 }
 
 static void check_if_IO(ide_ioreg_t breg)
@@ -350,7 +438,6 @@ void ide_init_ns87415(byte bus, byte fn)
 	unsigned int ide_control;
 	unsigned short pci_command;
 	unsigned char pfsz;
-	int which;
 
 	for(pdev = pci_devices; pdev; pdev = pdev->next) {
 		if(pdev->devfn == fn && pdev->bus->number == bus)
@@ -370,7 +457,7 @@ void ide_init_ns87415(byte bus, byte fn)
 	printk(version);
 
 	ide_control &= ~((1 << 6) | (1 << 8) | (1 << 9));
-	ide_control |= ((1 << 4) | (1 << 5) /* | (1 << 16) | (1 << 17) */ );
+	ide_control |= ((1 << 4) | (1 << 5) /* | (1 << 16) | (1 << 17) */);
 
 	pcibios_write_config_dword(sparc64_ide_pcibus,
 				   sparc64_ide_pcidevfn,
