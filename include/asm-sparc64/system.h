@@ -1,4 +1,4 @@
-/* $Id: system.h,v 1.20 1997-05-28 14:31:51 davem Exp $ */
+/* $Id: system.h,v 1.21 1997-05-29 12:45:03 jj Exp $ */
 #ifndef __SPARC64_SYSTEM_H
 #define __SPARC64_SYSTEM_H
 
@@ -119,12 +119,6 @@ extern __inline__ void flushw_user(void)
 
 #define SWITCH_ENTER(prev)						\
 	if((prev)->flags & PF_USEDFPU) { 				\
-		__asm__ __volatile__("rdpr	%%pstate, %%g1\n\t"	\
-				     "or	%%g1, %0, %%g1\n\t"	\
-				     "wrpr	%%g1, 0x0, %%pstate\n\t"\
-				     : /* no outputs */			\
-				     : "i" (PSTATE_PEF)			\
-				     : "g1");				\
 		fprs_write(FPRS_FEF);					\
 		fpsave((unsigned long *) &(prev)->tss.float_regs[0],	\
 		       &(prev)->tss.fsr);				\

@@ -1,4 +1,4 @@
-/* $Id: entry.S,v 1.27 1997-05-27 19:30:11 jj Exp $
+/* $Id: entry.S,v 1.28 1997-05-29 12:44:51 jj Exp $
  * arch/sparc64/kernel/entry.S:  Sparc64 trap low-level entry points.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -18,7 +18,7 @@
 #include <asm/signal.h>
 #include <asm/pgtable.h>
 
-/* define SYSCALL_TRACING */
+/* #define SYSCALL_TRACING */
 
 #define curptr      g6
 
@@ -173,18 +173,10 @@ do_ivec_spurious:
 	ba,pt	%xcc, rtrap
 	 nop
 
-breakpoint_t:
-	.asciz	"Breakpoint Trap %lx\n"
-	.align	4
 	.globl	breakpoint_trap
 breakpoint_trap:
-	mov	%o0, %o1
-	sethi	%hi(breakpoint_t), %o0
-	or	%o0, %lo(breakpoint_t), %o0
-	call	prom_printf
-	 add	%o0, %g4, %o0
-	call	prom_cmdline
-	 nop
+	call	sparc_breakpoint
+	 add	%sp, STACK_BIAS + REGWIN_SZ, %o0
 	ba,a,pt	%xcc, rtrap
 
 	.globl	sys_pipe, sys_execve, sys_sigpause, sys_nis_syscall

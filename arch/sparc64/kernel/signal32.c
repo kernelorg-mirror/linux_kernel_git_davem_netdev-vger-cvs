@@ -1,4 +1,4 @@
-/*  $Id: signal32.c,v 1.11 1997-05-28 14:31:42 davem Exp $
+/*  $Id: signal32.c,v 1.12 1997-05-29 12:44:50 jj Exp $
  *  arch/sparc64/kernel/signal32.c
  *
  *  Copyright (C) 1991, 1992  Linus Torvalds
@@ -315,13 +315,6 @@ save_fpu_state32(struct pt_regs *regs, __siginfo_fpu32_t *fpu)
 {
 #ifdef __SMP__
 	if (current->flags & PF_USEDFPU) {
-		__asm__ __volatile__("
-		rdpr	%%pstate, %%g1
-		or	%%g1, %0, %%g1
-		wrpr	%%g1, 0x0, %%pstate
-"		: /* no outputs */
-		: "i" (PSTATE_PEF)
-		: "g1");
 		fprs_write(FPRS_FEF);
 		fpsave32((unsigned long *)&current->tss.float_regs[0],
 			 &current->tss.fsr);
@@ -330,13 +323,6 @@ save_fpu_state32(struct pt_regs *regs, __siginfo_fpu32_t *fpu)
 	}
 #else
 	if (current == last_task_used_math) {
-		__asm__ __volatile__("
-		rdpr	%%pstate, %%g1
-		or	%%g1, %0, %%g1
-		wrpr	%%g1, 0x0, %%pstate
-"		: /* no outputs */
-		: "i" (PSTATE_PEF)
-		: "g1");
 		fprs_write(FPRS_FEF);
 		fpsave32((unsigned long *)&current->tss.float_regs[0],
 			 &current->tss.fsr);

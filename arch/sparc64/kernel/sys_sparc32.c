@@ -1,4 +1,4 @@
-/* $Id: sys_sparc32.c,v 1.18 1997-05-27 06:28:08 davem Exp $
+/* $Id: sys_sparc32.c,v 1.19 1997-05-29 12:44:52 jj Exp $
  * sys_sparc32.c: Conversion between 32bit and 64bit native syscalls.
  *
  * Copyright (C) 1997 Jakub Jelinek (jj@sunsite.mff.cuni.cz)
@@ -672,6 +672,7 @@ asmlinkage int sys32_quotactl(int cmd, u32 special, int id, u32 addr)
 	int err;
 	struct dqblk d;
 	unsigned long old_fs;
+	char *spec;
 	
 	switch (cmds) {
 	case Q_GETQUOTA:
@@ -687,10 +688,13 @@ asmlinkage int sys32_quotactl(int cmd, u32 special, int id, u32 addr)
 	default:
 		return sys_quotactl(cmd, (const char *)A(special), id, (caddr_t)A(addr));
 	}
+	err = getname32 (special, &spec);
+	if (err) return err;
 	old_fs = get_fs ();
 	set_fs (KERNEL_DS);
-	err = sys_quotactl(cmd, (const char *)A(special), id, (caddr_t)A(addr));
+	err = sys_quotactl(cmd, (const char *)spec, id, (caddr_t)A(addr));
 	set_fs (old_fs);
+	putname32 (spec);
 	if (cmds == Q_GETQUOTA) {
 		__kernel_time_t b = d.dqb_btime, i = d.dqb_itime;
 		((struct dqblk32 *)&d)->dqb_itime = i;
@@ -722,11 +726,16 @@ asmlinkage int sys32_statfs(u32 path, u32 buf)
 	int ret;
 	struct statfs s;
 	unsigned long old_fs = get_fs();
+	char *pth;
 	
-	set_fs (KERNEL_DS);
-	ret = sys_statfs((const char *)A(path), &s);
-	set_fs (old_fs);
-	if (put_statfs(buf, &s)) return -EFAULT;
+	ret = getname32 (path, &pth);
+	if (!ret) {
+		set_fs (KERNEL_DS);
+		ret = sys_statfs((const char *)pth, &s);
+		set_fs (old_fs);
+		putname32 (pth);
+		if (put_statfs(buf, &s)) return -EFAULT;
+	}
 	return ret;
 }
 
@@ -1103,6 +1112,7 @@ asmlinkage int sys32_select(int n, u32 inp, u32 outp, u32 exp, u32 tvp)
 	}
 out:
 	free_page ((unsigned long)p);
+	unlock_kernel();
 	return ret;
 }
 
@@ -1284,12 +1294,15 @@ asmlinkage int sys32_wait4(__kernel_pid_t32 pid, u32 stat_addr, int options, u32
 	else {
 		struct rusage r;
 		int ret;
+		unsigned int status;
 		unsigned long old_fs = get_fs();
 		
 		set_fs (KERNEL_DS);
-		ret = sys_wait4(pid, (unsigned int *)A(stat_addr), options, &r);
+		ret = sys_wait4(pid, stat_addr ? &status : NULL, options, &r);
 		set_fs (old_fs);
 		if (put_rusage (ru, &r)) return -EFAULT;
+		if (stat_addr && put_user (status, (unsigned int *)A(stat_addr)))
+			return -EFAULT;
 		return ret;
 	}
 }
@@ -1725,18 +1738,18 @@ asmlinkage int sys32_swapon(u32 specialfile, int swap_flags)
 	return sys_swapon((const char *)A(specialfile), swap_flags);
 }
 
-asmlinkage int sys32_bind(int fd, u32 umyaddr, int addrlen)
+asmlinkage inline int sys32_bind(int fd, u32 umyaddr, int addrlen)
 {
 	/* sockaddr is the same :)) */
 	return sys_bind(fd, (struct sockaddr *)A(umyaddr), addrlen);
 }
 
-asmlinkage int sys32_accept(int fd, u32 upeer_sockaddr, u32 upeer_addrlen)
+asmlinkage inline int sys32_accept(int fd, u32 upeer_sockaddr, u32 upeer_addrlen)
 {
 	return sys_accept(fd, (struct sockaddr *)A(upeer_sockaddr), (int *)A(upeer_addrlen));
 }
 
-asmlinkage int sys32_connect(int fd, u32 uservaddr, int addrlen)
+asmlinkage inline int sys32_connect(int fd, u32 uservaddr, int addrlen)
 {
 	return sys_connect(fd, (struct sockaddr *)A(uservaddr), addrlen);
 }
@@ -1751,27 +1764,27 @@ asmlinkage int sys32_getpeername(int fd, u32 usockaddr, u32 usockaddr_len)
 	return sys_getpeername(fd, (struct sockaddr *)A(usockaddr), (int *)A(usockaddr_len));
 }
 
-asmlinkage int sys32_send(int fd, u32 buff, __kernel_size_t32 len, unsigned flags)
+asmlinkage inline int sys32_send(int fd, u32 buff, __kernel_size_t32 len, unsigned flags)
 {
 	return sys_send(fd, (void *)A(buff), (size_t)len, flags);
 }
 
-asmlinkage int sys32_sendto(int fd, u32 buff, __kernel_size_t32 len, unsigned flags, u32 addr, int addr_len)
+asmlinkage inline int sys32_sendto(int fd, u32 buff, __kernel_size_t32 len, unsigned flags, u32 addr, int addr_len)
 {
 	return sys_sendto(fd, (void *)A(buff), (size_t)len, flags, (struct sockaddr *)A(addr), addr_len);
 }
 
-asmlinkage int sys32_recv(int fd, u32 ubuf, __kernel_size_t32 size, unsigned flags)
+asmlinkage inline int sys32_recv(int fd, u32 ubuf, __kernel_size_t32 size, unsigned flags)
 {
 	return sys_recv(fd, (void *)A(ubuf), (size_t)size, flags);
 }
 
-asmlinkage int sys32_recvfrom(int fd, u32 ubuf, __kernel_size_t32 size, unsigned flags, u32 addr, u32 addr_len)
+asmlinkage inline int sys32_recvfrom(int fd, u32 ubuf, __kernel_size_t32 size, unsigned flags, u32 addr, u32 addr_len)
 {
 	return sys_recvfrom(fd, (void *)A(ubuf), (size_t)size, flags, (struct sockaddr *)A(addr), (int *)A(addr_len));
 }
  
-asmlinkage int sys32_setsockopt(int fd, int level, int optname, u32 optval, int optlen)
+asmlinkage inline int sys32_setsockopt(int fd, int level, int optname, u32 optval, int optlen)
 {
 	/* XXX handle ip_fw32->ip_fw conversion for IP firewalling and accounting.
 	       Do it using some macro in ip_sockglue.c
@@ -1779,7 +1792,7 @@ asmlinkage int sys32_setsockopt(int fd, int level, int optname, u32 optval, int 
 	return sys_setsockopt(fd, level, optname, (char *)A(optval), optlen);
 }
 
-asmlinkage int sys32_getsockopt(int fd, int level, int optname, u32 optval, u32 optlen)
+asmlinkage inline int sys32_getsockopt(int fd, int level, int optname, u32 optval, u32 optlen)
 {
 	return sys_getsockopt(fd, level, optname, (char *)A(optval), (int *)A(optlen));
 }
@@ -1921,87 +1934,64 @@ out:
 	return ret;
 }
 
+/* Argument list sizes for sys_socketcall */
+#define AL(x) ((x) * sizeof(u32))
+static unsigned char nargs[18]={AL(0),AL(3),AL(3),AL(3),AL(2),AL(3),
+                                AL(3),AL(3),AL(4),AL(4),AL(4),AL(6),
+                                AL(6),AL(2),AL(5),AL(5),AL(3),AL(3)};
+#undef AL
+
 asmlinkage int sys32_socketcall(int call, u32 args)
 {
-	static unsigned char nargs[18]={0,3,3,3,2,3,3,3,
-				        4,4,4,6,6,2,5,5,3,3};
 	u32 a[6];
 	u32 a0,a1;
-	int err = -EINVAL;
 	int i;
 				 
-	lock_kernel();
-	if(call<1||call>SYS_RECVMSG)
-		goto out;
-	err = -EFAULT;
-
-	for (i = 0; i < nargs[call]; i++, args += sizeof (u32))
-		if (get_user(a[i], (u32 *)A(args)))
-			goto out;
-		
+	if (call<SYS_SOCKET||call>SYS_RECVMSG)
+		return -EINVAL;
+	if (copy_from_user(a, (u32 *)A(args), nargs[call]))
+		return -EFAULT;
 	a0=a[0];
 	a1=a[1];
 	
 	switch(call) 
 	{
 		case SYS_SOCKET:
-			err = sys_socket(a0, a1, a[2]);
-			break;
+			return sys_socket(a0, a1, a[2]);
 		case SYS_BIND:
-			err = sys32_bind(a0, a1, a[2]);
-			break;
+			return sys32_bind(a0, a1, a[2]);
 		case SYS_CONNECT:
-			err = sys32_connect(a0, a1, a[2]);
-			break;
+			return sys32_connect(a0, a1, a[2]);
 		case SYS_LISTEN:
-			err = sys_listen(a0, a1);
-			break;
+			return sys_listen(a0, a1);
 		case SYS_ACCEPT:
-			err = sys32_accept(a0, a1, a[2]);
-			break;
+			return sys32_accept(a0, a1, a[2]);
 		case SYS_GETSOCKNAME:
-			err = sys32_getsockname(a0, a1, a[2]);
-			break;
+			return sys32_getsockname(a0, a1, a[2]);
 		case SYS_GETPEERNAME:
-			err = sys32_getpeername(a0, a1, a[2]);
-			break;
+			return sys32_getpeername(a0, a1, a[2]);
 		case SYS_SOCKETPAIR:
-			err = sys_socketpair(a0, a1, a[2], (int *)A(a[3]));
-			break;
+			return sys_socketpair(a0, a1, a[2], (int *)A(a[3]));
 		case SYS_SEND:
-			err = sys32_send(a0, a1, a[2], a[3]);
-			break;
+			return sys32_send(a0, a1, a[2], a[3]);
 		case SYS_SENDTO:
-			err = sys32_sendto(a0, a1, a[2], a[3], a[4], a[5]);
-			break;
+			return sys32_sendto(a0, a1, a[2], a[3], a[4], a[5]);
 		case SYS_RECV:
-			err = sys32_recv(a0, a1, a[2], a[3]);
-			break;
+			return sys32_recv(a0, a1, a[2], a[3]);
 		case SYS_RECVFROM:
-			err = sys32_recvfrom(a0, a1, a[2], a[3], a[4], a[5]);
-			break;
+			return sys32_recvfrom(a0, a1, a[2], a[3], a[4], a[5]);
 		case SYS_SHUTDOWN:
-			err = sys_shutdown(a0,a1);
-			break;
+			return sys_shutdown(a0,a1);
 		case SYS_SETSOCKOPT:
-			err = sys32_setsockopt(a0, a1, a[2], a[3], a[4]);
-			break;
+			return sys32_setsockopt(a0, a1, a[2], a[3], a[4]);
 		case SYS_GETSOCKOPT:
-			err = sys32_getsockopt(a0, a1, a[2], a[3], a[4]);
-			break;
+			return sys32_getsockopt(a0, a1, a[2], a[3], a[4]);
 		case SYS_SENDMSG:
-			err = sys32_sendmsg(a0, a1, a[2]);
-			break;
+			return sys32_sendmsg(a0, a1, a[2]);
 		case SYS_RECVMSG:
-			err = sys32_recvmsg(a0, a1, a[2]);
-			break;
-		default:
-			err = -EINVAL;
-			break;
+			return sys32_recvmsg(a0, a1, a[2]);
 	}
-out:
-	unlock_kernel();
-	return err;
+	return -EINVAL;
 }
 
 extern void check_pending(int signum);

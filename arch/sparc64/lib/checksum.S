@@ -154,31 +154,31 @@ __csum_partial_copy_start:
 99:     ba,pt %xcc, 30f;                        \
          a, b, %o3;                             \
         .section __ex_table,z##alloc;           \
-        .align  4;                              \
-        .word   98b, 99b;                       \
+        .align  8;                              \
+        .xword   98b, 99b;                      \
         .text;                                  \
         .align  4
 
 #define EX2(x,y,z)                          	\
 98:     x,y;                                    \
         .section __ex_table,z##alloc;           \
-        .align  4;                              \
-        .word   98b, 30f;                       \
+        .align  8;                              \
+        .xword   98b, 30f;                      \
         .text;                                  \
         .align  4
 
 #define EX3(x,y,z)                          	\
 98:     x,y;                                    \
         .section __ex_table,z##alloc;           \
-        .align  4;                              \
-        .word   98b, 96f;                       \
+        .align  8;                              \
+        .xword   98b, 96f;                      \
         .text;                                  \
         .align  4
 
 #define EXT(start,end,handler,z)                \
         .section __ex_table,z##alloc;           \
-        .align  4;                              \
-        .word   start, 0, end, handler;         \
+        .align  8;                              \
+        .xword   start, 0, end, handler;        \
         .text;                                  \
         .align  4
 
@@ -189,12 +189,12 @@ __csum_partial_copy_start:
 	 * please check the fixup code below as well.
 	 */
 #define CSUMCOPY_BIGCHUNK_ALIGNED(src, dst, sum, off, t0, t1, t2, t3, t4, t5, t6, t7)	\
-	ldd	[src + off + 0x00], t0;							\
-	ldd	[src + off + 0x08], t2;							\
+	ldda	[src + off + 0x00] %asi, t0;						\
+	ldda	[src + off + 0x08] %asi, t2;						\
 	addccc	t0, sum, sum;								\
-	ldd	[src + off + 0x10], t4;							\
+	ldda	[src + off + 0x10] %asi, t4;						\
 	addccc	t1, sum, sum;								\
-	ldd	[src + off + 0x18], t6;							\
+	ldda	[src + off + 0x18] %asi, t6;						\
 	addccc	t2, sum, sum;								\
 	std	t0, [dst + off + 0x00];							\
 	addccc	t3, sum, sum;								\
@@ -211,10 +211,10 @@ __csum_partial_copy_start:
 	 * Viking MXCC into streaming mode.  Ho hum...
 	 */
 #define CSUMCOPY_BIGCHUNK(src, dst, sum, off, t0, t1, t2, t3, t4, t5, t6, t7)	\
-	ldd	[src + off + 0x00], t0;						\
-	ldd	[src + off + 0x08], t2;						\
-	ldd	[src + off + 0x10], t4;						\
-	ldd	[src + off + 0x18], t6;						\
+	ldda	[src + off + 0x00] %asi, t0;					\
+	ldda	[src + off + 0x08] %asi, t2;					\
+	ldda	[src + off + 0x10] %asi, t4;					\
+	ldda	[src + off + 0x18] %asi, t6;					\
 	st	t0, [dst + off + 0x00];						\
 	addccc	t0, sum, sum;							\
 	st	t1, [dst + off + 0x04];						\
@@ -234,8 +234,8 @@ __csum_partial_copy_start:
 
 	/* Yuck, 6 superscalar cycles... */
 #define CSUMCOPY_LASTCHUNK(src, dst, sum, off, t0, t1, t2, t3)	\
-	ldd	[src - off - 0x08], t0;				\
-	ldd	[src - off - 0x00], t2;				\
+	ldda	[src - off - 0x08] %asi, t0;			\
+	ldda	[src - off - 0x00] %asi, t2;			\
 	addccc	t0, sum, sum;					\
 	st	t0, [dst - off - 0x08];				\
 	addccc	t1, sum, sum;					\
@@ -250,7 +250,7 @@ cc_end_cruft:
 	andcc	%o3, 8, %g0		! begin checks for that code
 	be,pn	%icc, 1f
 	 and	%o3, 4, %g5
-	EX(ldd	[%o0 + 0x00], %g2, and %o3, 0xf,#)
+	EX(ldda	[%o0 + 0x00] %asi, %g2, and %o3, 0xf,#)
 	add	%o1, 8, %o1
 	addcc	%g2, %g7, %g7
 	add	%o0, 8, %o0
@@ -260,7 +260,7 @@ cc_end_cruft:
 	EX2(st	%g3, [%o1 - 0x04],#)
 1:	brz,pt	%g5, 1f
 	 andcc	%o3, 3, %o3
-	EX(ld	[%o0 + 0x00], %g2, add %o3, 4,#)
+	EX(lda	[%o0 + 0x00] %asi, %g2, add %o3, 4,#)
 	add	%o1, 4, %o1
 	addcc	%g2, %g7, %g7
 	EX2(st	%g2, [%o1 - 0x04],#)
@@ -272,13 +272,13 @@ cc_end_cruft:
 	 subcc	%o3, 2, %o3
 	ba,pt	%xcc, 4f
 	 clr	%o4
-2:	EX(lduh	[%o0 + 0x00], %o4, add %o3, 2,#)
+2:	EX(lduha [%o0 + 0x00] %asi, %o4, add %o3, 2,#)
 	add	%o0, 2, %o0
 	EX2(sth	%o4, [%o1 + 0x00],#)
 	be,pn	%icc, 6f
 	 add	%o1, 2, %o1
 	sll	%o4, 16, %o4
-4:	EX(ldub	[%o0 + 0x00], %o5, add %g0, 1,#)
+4:	EX(lduba [%o0 + 0x00] %asi, %o5, add %g0, 1,#)
 	EX2(stb	%o5, [%o1 + 0x00],#)
 	sll	%o5, 8, %o5
 	or	%o5, %o4, %o4
@@ -309,7 +309,7 @@ __csum_partial_copy_sparc_generic:
 	 andcc	%o0, 0x2, %g0
 	be,pn	%icc, 1f
 	 andcc	%o0, 0x4, %g0
-	EX(lduh	[%o0 + 0x00], %g4, add %g1, 0,#)
+	EX(lduha [%o0 + 0x00] %asi, %g4, add %g1, 0,#)
 	sub	%g1, 2, %g1
 	EX2(sth	%g4, [%o1 + 0x00],#)
 	add	%o0, 2, %o0
@@ -325,7 +325,7 @@ __csum_partial_copy_sparc_generic:
 	or	%g3, %g7, %g7
 1:	be,pt	%icc, 3f
 	 andn	%g1, 0x7f, %g2
-	EX(ld	[%o0 + 0x00], %g4, add %g1, 0,#)
+	EX(lda	[%o0 + 0x00] %asi, %g4, add %g1, 0,#)
 	sub	%g1, 4, %g1
 	EX2(st	%g4, [%o1 + 0x00],#)
 	add	%o0, 4, %o0
@@ -394,7 +394,7 @@ ccslow:	mov	0, %g5
 	be,a,pt	%icc, 1f
 	 srl	%g1, 1, %o3		
 	sub	%g1, 1, %g1	
-	EX(ldub	[%o0], %g5, add %g1, 1,#)
+	EX(lduba [%o0] %asi, %g5, add %g1, 1,#)
 	add	%o0, 1, %o0	
 	EX2(stb	%g5, [%o1],#)
 	srl	%g1, 1, %o3
@@ -404,7 +404,7 @@ ccslow:	mov	0, %g5
 	andcc	%o0, 2, %g0	
 	be,a,pt	%icc, 1f
 	 srl	%o3, 1, %o3
-	EX(lduh	[%o0], %o4, add %g1, 0,#)
+	EX(lduha [%o0] %asi, %o4, add %g1, 0,#)
 	sub	%g1, 2, %g1	
 	srl	%o4, 8, %g2
 	sub	%o3, 1, %o3	
@@ -416,7 +416,7 @@ ccslow:	mov	0, %g5
 	add	%o1, 2, %o1
 1:	brz,a,pn %o3, 2f		
 	 andcc	%g1, 2, %g0
-	EX3(ld	[%o0], %o4,#)
+	EX3(lda	[%o0] %asi, %o4,#)
 5:	srl	%o4, 24, %g2
 	srl	%o4, 16, %g3
 	EX2(stb	%g2, [%o1],#)
@@ -430,7 +430,7 @@ ccslow:	mov	0, %g5
 	add	%o1, 4, %o1	! is worthy). Maybe some day - with the sll/srl
 	subcc	%o3, 1, %o3	! tricks
 	bne,a,pt %icc, 5b
-	 EX3(ld	[%o0], %o4,#)
+	 EX3(lda [%o0] %asi, %o4,#)
 	sll	%g5, 16, %g2
 	srl	%g5, 16, %g5
 	srl	%g2, 16, %g2
@@ -438,7 +438,7 @@ ccslow:	mov	0, %g5
 	add	%g2, %g5, %g5 
 2:	be,a,pt	%icc, 3f		
 	 andcc	%g1, 1, %g0
-	EX(lduh	[%o0], %o4, and %g1, 3,#)
+	EX(lduha [%o0] %asi, %o4, and %g1, 3,#)
 	andcc	%g1, 1, %g0
 	srl	%o4, 8, %g2
 	add	%o0, 2, %o0	
@@ -448,7 +448,7 @@ ccslow:	mov	0, %g5
 	add	%o1, 2, %o1
 3:	be,a,pt	%icc, 1f		
 	 sll	%g5, 16, %o4
-	EX(ldub	[%o0], %g2, add %g0, 1,#)
+	EX(lduba [%o0] %asi, %g2, add %g0, 1,#)
 	sll	%g2, 8, %o4	
 	EX2(stb	%g2, [%o1],#)
 	add	%g5, %o4, %g5

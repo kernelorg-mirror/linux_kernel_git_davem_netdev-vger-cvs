@@ -21,7 +21,7 @@ extern __inline__ void fprs_write(unsigned long val)
 	__asm__ __volatile__("wr %0, 0x0, %%fprs" : : "r" (val));
 }
 
-extern __inline__ void fpsave32(unsigned long *fpregs, unsigned long *fsr)
+extern __inline__ void fpsave32(unsigned int *fpregs, unsigned long *fsr)
 {
 	__asm__ __volatile__ ("
 	wr	%%g0, %2, %%asi
@@ -31,7 +31,7 @@ extern __inline__ void fpsave32(unsigned long *fpregs, unsigned long *fsr)
 	" : : "r" (fpregs), "r" (fsr), "i" (ASI_BLK_P));
 }
 
-extern __inline__ void fpload32(unsigned long *fpregs, unsigned long *fsr)
+extern __inline__ void fpload32(unsigned int *fpregs, unsigned long *fsr)
 {
 	__asm__ __volatile__ ("
 	wr	%%g0, %2, %%asi
@@ -41,7 +41,27 @@ extern __inline__ void fpload32(unsigned long *fpregs, unsigned long *fsr)
 	" : : "r" (fpregs), "r" (fsr), "i" (ASI_BLK_P));
 }
 
-extern __inline__ void fpsave(unsigned long *fpregs, unsigned long *fsr)
+extern __inline__ void fpsave64hi(unsigned int *fpregs, unsigned long *fsr)
+{
+	__asm__ __volatile__ ("
+	wr	%%g0, %2, %%asi
+	stx	%%fsr, [%1]
+	stda	%%f32, [%0 + 128] %%asi
+	stda	%%f48, [%0 + 192] %%asi
+	" : : "r" (fpregs), "r" (fsr), "i" (ASI_BLK_P));
+}
+
+extern __inline__ void fpload64hi(unsigned int *fpregs, unsigned long *fsr)
+{
+	__asm__ __volatile__ ("
+	wr	%%g0, %2, %%asi
+	ldda	[%0 + 128] %%asi, %%f32
+	ldda	[%0 + 192] %%asi, %%f48
+	ldx	[%1], %%fsr
+	" : : "r" (fpregs), "r" (fsr), "i" (ASI_BLK_P));
+}
+
+extern __inline__ void fpsave(unsigned int *fpregs, unsigned long *fsr)
 {
 	__asm__ __volatile__ ("
 	wr	%%g0, %2, %%asi
@@ -53,7 +73,7 @@ extern __inline__ void fpsave(unsigned long *fpregs, unsigned long *fsr)
 	" : : "r" (fpregs), "r" (fsr), "i" (ASI_BLK_P));
 }
 
-extern __inline__ void fpload(unsigned long *fpregs, unsigned long *fsr)
+extern __inline__ void fpload(unsigned int *fpregs, unsigned long *fsr)
 {
 	__asm__ __volatile__ ("
 	wr	%%g0, %2, %%asi

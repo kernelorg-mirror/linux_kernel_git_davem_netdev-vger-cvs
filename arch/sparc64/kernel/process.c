@@ -1,4 +1,4 @@
-/*  $Id: process.c,v 1.13 1997-05-28 14:31:36 davem Exp $
+/*  $Id: process.c,v 1.14 1997-05-29 12:44:47 jj Exp $
  *  arch/sparc64/kernel/process.c
  *
  *  Copyright (C) 1995, 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -317,13 +317,6 @@ void exit_thread(void)
 #else
 	if(current->flags & PF_USEDFPU) {
 #endif
-		__asm__ __volatile__("
-		rdpr	%%pstate, %%g1
-		or	%%g1, %0, %%g1
-		wrpr	%%g1, 0x0, %%pstate
-"		: /* no outputs */
-		: "i" (PSTATE_PEF)
-		: "g1");
 		fprs_write(FPRS_FEF);
 		if(current->tss.flags & SPARC_FLAG_32BIT)
 			fpsave32((unsigned long *)&current->tss.float_regs[0],
@@ -352,13 +345,6 @@ void flush_thread(void)
 #else
 	if(current->flags & PF_USEDFPU) {
 #endif
-		__asm__ __volatile__("
-		rdpr	%%pstate, %%g1
-		or	%%g1, %0, %%g1
-		wrpr	%%g1, 0x0, %%pstate
-"		: /* no outputs */
-		: "i" (PSTATE_PEF)
-		: "g1");
 		fprs_write(FPRS_FEF);
 		if(current->tss.flags & SPARC_FLAG_32BIT)
 			fpsave32((unsigned long *)&current->tss.float_regs[0],
@@ -537,13 +523,6 @@ int copy_thread(int nr, unsigned long clone_flags, unsigned long sp,
 #else
 	if(current->flags & PF_USEDFPU) {
 #endif
-		__asm__ __volatile__("
-		rdpr	%%pstate, %%g1
-		or	%%g1, %0, %%g1
-		wrpr	%%g1, 0x0, %%pstate
-"		: /* no outputs */
-		: "i" (PSTATE_PEF)
-		: "g1");
 		fprs_write(FPRS_FEF);
 		fpsave((unsigned long *)&p->tss.float_regs[0], &p->tss.fsr);
 #ifdef __SMP__

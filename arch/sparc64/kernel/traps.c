@@ -1,7 +1,7 @@
-/* $Id: traps.c,v 1.14 1997-05-28 14:31:38 davem Exp $
+/* $Id: traps.c,v 1.15 1997-05-29 12:44:50 jj Exp $
  * arch/sparc/kernel/traps.c
  *
- * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
+ * Copyright (C) 1995,1997 David S. Miller (davem@caip.rutgers.edu)
  * Copyright (C) 1997 Jakub Jelinek (jj@sunsite.mff.cuni.cz)
  */
 
@@ -283,14 +283,6 @@ void do_fpdis(struct pt_regs *regs)
 	if(regs->tstate & TSTATE_PRIV)
 		goto out;
 
-	__asm__ __volatile__("
-	rdpr	%%pstate, %%g1
-	or	%%g1, %0, %%g1
-	wrpr	%%g1, 0x0, %%pstate
-"	: /* no outputs */
-	: "i" (PSTATE_PEF)
-	: "g1");
-
 #ifndef __SMP__
 	if(last_task_used_math == current)
 		goto out;
@@ -307,26 +299,26 @@ void do_fpdis(struct pt_regs *regs)
 	last_task_used_math = current;
 	if(current->used_math) {
 		if(current->tss.flags & SPARC_FLAG_32BIT)
-			fpload32((unsigned long *)&current->tss.float_regs[0],
+			fpload32(&current->tss.float_regs[0],
 				 &current->tss.fsr);
 		else
-			fpload((unsigned long *)&current->tss.float_regs[0],
+			fpload(&current->tss.float_regs[0],
 			       &current->tss.fsr);
 	} else {
 		/* Set inital sane state. */
-		fpload((unsigned long *)&init_fregs[0], &init_fsr);
+		fpload(&init_fregs[0], &init_fsr);
 		current->used_math = 1;
 	}
 #else
 	if(!current->used_math) {
-		fpload((unsigned long *)&init_fregs[0], &init_fsr);
+		fpload(&init_fregs[0], &init_fsr);
 		current->used_math = 1;
 	} else {
 		if(current->tss.flags & SPARC_FLAG_32BIT)
-			fpload32((unsigned long *)&current->tss.float_regs[0],
+			fpload32(&current->tss.float_regs[0],
 				 &current->tss.fsr);
 		else
-			fpload((unsigned long *)&current->tss.float_regs[0],
+			fpload(&current->tss.float_regs[0],
 			       &current->tss.fsr);
 	}
 	current->flags |= PF_USEDFPU;
@@ -350,13 +342,6 @@ void do_fpe_common(struct pt_regs *regs)
 #endif
 
 	lock_kernel();
-	__asm__ __volatile__("
-	rdpr	%%pstate, %%g1
-	or	%%g1, %0, %%g1
-	wrpr	%%g1, 0x0, %%pstate
-"	: /* no outputs */
-	: "i" (PSTATE_PEF)
-	: "g1");
 	fprs_write(FPRS_FEF);
 
 #ifndef __SMP__
