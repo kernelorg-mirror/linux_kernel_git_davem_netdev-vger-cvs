@@ -32,3 +32,5 @@ ashrdi3.o: ashrdi3.S
 	$(CC) -c -o ashrdi3.o ashrdi3.S
 
 dep:
+
+include $(TOPDIR)/Rules.make

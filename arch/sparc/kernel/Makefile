@@ -7,25 +7,21 @@
 #
 # Note 2! The CFLAGS definitions are now in the main makefile...
 
-.S.s:
-	$(CPP) -D__ASSEMBLY__ -ansi $< -o $*.s
+#.S.s:
+#	$(CPP) -D__ASSEMBLY__ -ansi $< -o $*.s
 .S.o:
 	$(CC) -D__ASSEMBLY__ -ansi -c $< -o $*.o
 
-OBJS  = entry.o traps.o irq.o process.o signal.o ioport.o setup.o \
-	idprom.o probe.o mp.o c_mp.o sys_sparc.o
-
 all: kernel.o head.o
+O_TARGET := kernel.o
+O_OBJS   := entry.o traps.o irq.o process.o signal.o ioport.o setup.o \
+	    idprom.o probe.o mp.o c_mp.o sys_sparc.o
 
-head.o: head.s
 
-head.s: head.S
-	$(CPP) -D__KERNEL__ -D__ASSEMBLY__ -ansi -o $*.s $<
+#head.o: head.s
 
-kernel.o: $(OBJS)
-	$(LD) -r -o kernel.o $(OBJS)
-	sync
+head.o: head.S
+	$(CC) -D__ASSEMBLY__ -ansi -c $*.S -o $*.o
+#	$(CPP) -D__KERNEL__ -D__ASSEMBLY__ -ansi -o $*.s $<
 
-dep:
-	$(CPP) -M *.c > .depend
-	$(CPP) -M -D__ASSEMBLY__ -ansi *.S >>.depend
+include $(TOPDIR)/Rules.make
