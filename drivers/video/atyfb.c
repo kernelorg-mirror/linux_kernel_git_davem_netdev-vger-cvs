@@ -1,4 +1,4 @@
-/*  $Id: atyfb.c,v 1.79 1998/10/12 18:11:31 cort Exp $
+/*  $Id: atyfb.c,v 1.80 1998/10/13 01:52:09 geert Exp $
  *  linux/drivers/video/atyfb.c -- Frame buffer device for ATI Mach64
  *
  *	Copyright (C) 1997-1998  Geert Uytterhoeven
@@ -324,7 +324,7 @@ static void init_engine(const struct atyfb_par *par,
 			const struct fb_info_aty *info);
 static void aty_st_514(int offset, u8 val, const struct fb_info_aty *info);
 static void aty_st_pll(int offset, u8 val, const struct fb_info_aty *info);
-#ifdef DEBUG
+#ifdef __sparc__
 static u8 aty_ld_pll(int offset, const struct fb_info_aty *info);
 #endif
 static void aty_set_crtc(const struct fb_info_aty *info,
@@ -680,7 +680,7 @@ static void aty_st_pll(int offset, u8 val, const struct fb_info_aty *info)
     aty_st_8(CLOCK_CNTL + 1, (offset << 2) & ~PLL_WR_EN, info);
 }
 
-#ifdef DEBUG
+#ifdef __sparc__
 static u8 aty_ld_pll(int offset, const struct fb_info_aty *info)
 {
     u8 res;
@@ -2808,6 +2808,9 @@ __initfunc(void atyfb_init(void))
 		struct fb_var_screeninfo *var = &default_var;
 		u32 v_total, h_total;
 		struct crtc crtc;
+		u8 pll_regs[16];
+		u8 clock_cntl;
+		unsigned int N, P, Q, M, T;
 
 		crtc.vxres = prom_getintdefault(node, "width", 1024);
 		crtc.vyres = prom_getintdefault(node, "height", 768);
@@ -2820,15 +2823,59 @@ __initfunc(void atyfb_init(void))
 		crtc.gen_cntl = aty_ld_le32(CRTC_GEN_CNTL, info);
 		aty_crtc_to_var(&crtc, var);
 
-		/*
-		 * FIXME: Read the PLL to figure actual Refresh Rate.
-		 *        Default to 66Hz for now.
-		 */
 		h_total = var->xres + var->right_margin +
 			  var->hsync_len + var->left_margin;
 		v_total = var->yres + var->lower_margin +
 			  var->vsync_len + var->upper_margin;
-		default_var.pixclock = 1000000000000ULL/(66*h_total*v_total);
+
+		/*
+		 * Read the PLL to figure actual Refresh Rate.
+		 */
+    		clock_cntl = aty_ld_8(CLOCK_CNTL, info);
+		/* printk("atyfb: CLOCK_CNTL: %02x\n", clock_cntl); */
+		for (i = 0; i < 16; i++) {
+			pll_regs[i] = aty_ld_pll(i, info);
+			/* printk("atyfb: PLL %2d: %02x\n", i, pll_regs[i]); */
+		}
+		/*
+		 * PLL Reference Devider M:
+		 */
+		M = pll_regs[2];
+		/* printk("atyfb: M: %02x\n", M); */
+
+		/*
+		 * PLL Feedback Devider N (Dependant on CLOCK_CNTL):
+		 */
+		N = pll_regs[7 + (clock_cntl & 3)];
+		/* printk("atyfb: N: %02x\n", N); */
+
+		/*
+		 * PLL Post Devider P (Dependant on CLOCK_CNTL):
+		 */
+		P = 1 << (pll_regs[6] >> ((clock_cntl & 3) << 1));
+		/* printk("atyfb: P: %2d\n", P); */
+
+		/*
+		 * PLL Devider Q:
+		 */
+		Q = N / P;
+		/* printk("atyfb: Q: %d\n", Q); */
+
+		/*
+		 * Target Frequency:
+		 *
+		 *      T * M
+		 * Q = -------
+		 *      2 * R
+		 *
+		 * where R is XTALIN (= 14318 kHz).
+		 */
+		T = 2 * Q * 14318 / M;
+		/* printk("atyfb: T: %d\n", T); */
+
+		default_var.pixclock =
+			((1000000000000ULL / v_total) * 1000) / (T * h_total);
+		/* printk("atyfb: pixclock: %d\n", default_var.pixclock); */
 	    }
 
 #else /* __sparc__ */
