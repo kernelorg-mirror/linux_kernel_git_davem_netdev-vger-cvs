@@ -1,4 +1,4 @@
-/* $Id: unaligned.c,v 1.9 1996-10-30 05:46:56 davem Exp $
+/* $Id: unaligned.c,v 1.10 1996-11-10 21:25:47 davem Exp $
  * unaligned.c: Unaligned load/store trap handling with special
  *              cases for the kernel to do them more quickly.
  *
@@ -186,11 +186,10 @@ static inline void do_integer_load(unsigned long *dest_reg, int size,
 	};
 }
 
-static inline void do_integer_store(unsigned long *src_val, int size,
-				    unsigned long *dst_addr)
+static inline void store_common(unsigned long *src_val,
+				int size, unsigned long *dst_addr)
 {
 	unsigned char *daddr = (unsigned char *) dst_addr;
-
 	switch(size) {
 	case 2:
 		daddr[0] = ((*src_val) >> 8) & 0xff;
@@ -209,7 +208,8 @@ static inline void do_integer_store(unsigned long *src_val, int size,
 		daddr[1] = ((*src_val) >> 16) & 0xff;
 		daddr[2] = ((*src_val) >> 8) & 0xff;
 		daddr[3] = (*src_val & 0xff);
-		daddr += 3, src_val++;
+		daddr += 4;
+		src_val++;
 		daddr[0] = ((*src_val) >> 24) & 0xff;
 		daddr[1] = ((*src_val) >> 16) & 0xff;
 		daddr[2] = ((*src_val) >> 8) & 0xff;
@@ -219,6 +219,20 @@ static inline void do_integer_store(unsigned long *src_val, int size,
 	default:
 		panic("Impossible unaligned store.");
 	}
+}
+
+static inline void do_integer_store(int reg_num, int size,
+				    unsigned long *dst_addr,
+				    struct pt_regs *regs)
+{
+	unsigned long *src_val;
+	static unsigned long zero[2] = { 0, 0 };
+
+	if(reg_num)
+		src_val = fetch_reg_addr(reg_num, regs);
+	else
+		src_val = &zero[0];
+	store_common(src_val, size, dst_addr);
 }
 
 static inline void do_atomic(unsigned long *srcdest_reg, unsigned long *mem)
@@ -231,7 +245,7 @@ static inline void do_atomic(unsigned long *srcdest_reg, unsigned long *mem)
 	save_and_cli(flags);
 	tmp = *srcdest_reg;
 	do_integer_load(srcdest_reg, 4, mem, 0);
-	do_integer_store(&tmp, 4, mem);
+	store_common(&tmp, 4, mem);
 	restore_flags(flags);
 }
 
@@ -265,8 +279,8 @@ asmlinkage void kernel_unaligned_trap(struct pt_regs *regs, unsigned int insn)
 		unsigned long addr = compute_effective_address(regs, insn);
 
 #ifdef DEBUG_MNA
-		printk("KMNA: pc=%08lx [dir=%s addr=%08lx size=%d]\n",
-		       regs->pc, dirstrings[dir], addr, size);
+		printk("KMNA: pc=%08lx [dir=%s addr=%08lx size=%d] retpc[%08lx]\n",
+		       regs->pc, dirstrings[dir], addr, size, regs->u_regs[UREG_RETPC]);
 #endif
 		switch(dir) {
 		case load:
@@ -276,8 +290,8 @@ asmlinkage void kernel_unaligned_trap(struct pt_regs *regs, unsigned int insn)
 			break;
 
 		case store:
-			do_integer_store(fetch_reg_addr(((insn>>25)&0x1f), regs), size,
-					 (unsigned long *) addr);
+			do_integer_store(((insn>>25)&0x1f), size,
+					 (unsigned long *) addr, regs);
 			break;
 		case both:
 #if 0 /* unsupported */
@@ -358,8 +372,8 @@ asmlinkage void user_unaligned_trap(struct pt_regs *regs, unsigned int insn)
 			break;
 
 		case store:
-			do_integer_store(fetch_reg_addr(((insn>>25)&0x1f), regs), size,
-					 (unsigned long *) addr);
+			do_integer_store(((insn>>25)&0x1f), size,
+					 (unsigned long *) addr, regs);
 			break;
 
 		case both:

@@ -49,7 +49,7 @@
 
 #if RCS
 static const char *mcdx_c_version
-		= "$Id: mcdx.c,v 1.17 1996/07/27 15:21:19 ecd Exp $";
+		= "$Id: mcdx.c,v 1.18 1996/10/27 08:38:07 davem Exp $";
 #endif
 
 #include <linux/version.h>
@@ -64,6 +64,7 @@ static const char *mcdx_c_version
 #include <linux/mm.h>
 #include <linux/malloc.h>
 #include <asm/io.h>
+#include <asm/uaccess.h>
 
 #include <linux/major.h>
 #define MAJOR_NR MITSUMI_X_CDROM_MAJOR
@@ -1168,7 +1169,7 @@ int mcdx_init(void)
 	xwarn("Version 2.14(hs) \n");
 #endif
 
-	xwarn("$Id: mcdx.c,v 1.17 1996/07/27 15:21:19 ecd Exp $\n");
+	xwarn("$Id: mcdx.c,v 1.18 1996/10/27 08:38:07 davem Exp $\n");
 
 	/* zero the pointer array */
 	for (drive = 0; drive < MCDX_NDRIVES; drive++)
