@@ -1,8 +1,6 @@
-/* $Id: termios.h,v 1.14 1996-05-17 10:38:51 davem Exp $ */
+/* $Id: termios.h,v 1.15 1996-05-18 05:15:57 ecd Exp $ */
 #ifndef _SPARC_TERMIOS_H
 #define _SPARC_TERMIOS_H
-
-#include <linux/string.h>
 
 #include <asm/ioctls.h>
 #include <asm/termbits.h>
@@ -61,6 +59,9 @@ struct winsize {
 #define N_PPP		3
 
 #ifdef __KERNEL__
+
+#include <linux/string.h>
+
 /*	intr=^C		quit=^\		erase=del	kill=^U
 	eof/vmin=\1	eol/vtime=\0	eol2=\0		sxtc=\0
 	start=^Q	stop=^S		susp=^Z		dsusp=^Y
