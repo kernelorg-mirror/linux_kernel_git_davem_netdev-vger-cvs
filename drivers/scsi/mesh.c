@@ -17,6 +17,7 @@
 #include <linux/stat.h>
 #include <linux/tqueue.h>
 #include <linux/interrupt.h>
+#include <linux/reboot.h>
 #include <asm/dbdma.h>
 #include <asm/io.h>
 #include <asm/prom.h>
@@ -31,8 +32,14 @@
 #define KERN_DEBUG KERN_WARNING
 #endif
 
-int mesh_sync_period = 100;	/* ns, i.e. 10MB/s max transfer rate */
+#if CONFIG_SCSI_MESH_SYNC_RATE == 0
+int mesh_sync_period = 100;
+int mesh_sync_offset = 0;
+#else
+int mesh_sync_period = 1000 / CONFIG_SCSI_MESH_SYNC_RATE;	/* ns */
 int mesh_sync_offset = 15;
+#endif
+
 int mesh_sync_targets = 0xff;	/* targets to set synchronous (bitmap) */
 int mesh_resel_targets = 0xff;	/* targets that we let disconnect (bitmap) */
 int mesh_debug_targets = 0;	/* print debug for these targets */
@@ -116,6 +123,7 @@ struct mesh_state {
 static struct mesh_state *all_meshes;
 
 static void mesh_init(struct mesh_state *);
+static int mesh_notify_reboot(struct notifier_block *, unsigned long, void *);
 static void mesh_dump_regs(struct mesh_state *);
 static void mesh_start(struct mesh_state *);
 static void finish_cmds(void *);
@@ -136,11 +144,17 @@ static void set_dma_cmds(struct mesh_state *, Scsi_Cmnd *);
 static void halt_dma(struct mesh_state *);
 static int data_goes_out(Scsi_Cmnd *);
 
+static struct notifier_block mesh_notifier = {
+	mesh_notify_reboot,
+	NULL,
+	0
+};
+
 int
 mesh_detect(Scsi_Host_Template *tp)
 {
 	struct device_node *mesh;
-	int nmeshes, tgt, *cfp;
+	int nmeshes, tgt, *cfp, minper;
 	struct mesh_state *ms, **prev_statep;
 	struct Scsi_Host *mesh_host;
 	void *dma_cmd_space;
@@ -199,19 +213,23 @@ mesh_detect(Scsi_Host_Template *tp)
 		cfp = (int *) get_property(mesh, "clock-frequency", NULL);
 		if (cfp) {
 			ms->clk_freq = *cfp;
-			/* Can't do 10MB/s unless clock >= 50MHz:
-			   reduce it to 5MB/s. */
-			if (ms->clk_freq < 50000000 && mesh_sync_period < 200)
-				mesh_sync_period = 200;
 		} else {
 			printk(KERN_INFO "mesh: assuming 50MHz clock frequency\n");
 			ms->clk_freq = 50000000;
 		}
+		/* The maximum sync rate is clock / 5; increase
+		   mesh_sync_period if necessary. */
+		minper = 1000000000 / (ms->clk_freq / 5);	/* ns */
+		if (mesh_sync_period < minper)
+			mesh_sync_period = minper;
 
 		mesh_init(ms);
 
 		++nmeshes;
 	}
+	if (nmeshes > 0)
+		register_reboot_notifier(&mesh_notifier);
+
 	return nmeshes;
 }
 
@@ -329,6 +347,32 @@ mesh_reset(Scsi_Cmnd *cmd, unsigned how)
 	return ret;
 }
 
+/*
+ * If we leave drives set for synchronous transfers (especially
+ * CDROMs), and reboot to MacOS, it gets confused, poor thing.
+ * So, on reboot we reset the SCSI bus.
+ */
+static int
+mesh_notify_reboot(struct notifier_block *this, unsigned long code, void *x)
+{
+	struct mesh_state *ms;
+	volatile struct mesh_regs *mr;
+
+	if (code == SYS_DOWN || code == SYS_HALT) {
+		printk(KERN_INFO "resetting MESH scsi bus(es)\n");
+		for (ms = all_meshes; ms != 0; ms = ms->next) {
+			mr = ms->mesh;
+			out_8(&mr->intr_mask, 0);
+			out_8(&mr->interrupt,
+			      INT_ERROR | INT_EXCEPTION | INT_CMDDONE);
+			out_8(&mr->bus_status1, BS1_RST);
+			udelay(30);
+			out_8(&mr->bus_status1, 0);
+		}
+	}
+	return NOTIFY_DONE;
+}
+
 int
 mesh_command(Scsi_Cmnd *cmd)
 {
@@ -342,11 +386,11 @@ mesh_init(struct mesh_state *ms)
 	volatile struct mesh_regs *mr = ms->mesh;
 	volatile struct dbdma_regs *md = ms->dma;
 
-	mr->source_id = ms->host->this_id;
-	mr->sel_timeout = 25;	/* 250ms */
 	out_8(&mr->interrupt, 0xff);	/* clear all interrupt bits */
 	out_8(&mr->intr_mask, INT_ERROR | INT_EXCEPTION | INT_CMDDONE);
-	mr->sync_params = ASYNC_PARAMS;	/* asynchronous to start with */
+	out_8(&mr->source_id, ms->host->this_id);
+	out_8(&mr->sel_timeout, 25);	/* 250ms */
+	out_8(&mr->sync_params, ASYNC_PARAMS);	/* asynchronous initially */
 	out_le32(&md->control, (RUN|PAUSE|FLUSH|WAKE) << 16);
 }
 
@@ -414,7 +458,7 @@ finish_cmds(void *data)
 {
 	struct mesh_state *ms = data;
 	Scsi_Cmnd *cmd;
-	unsigned flags;
+	unsigned long flags;
 
 	for (;;) {
 		save_flags(flags);
@@ -970,13 +1014,16 @@ mesh_interrupt(int irq, void *dev_id, struct pt_regs *ptregs)
 			} else if ((err & ERR_SEQERR) && (exc & EXC_RESELECTED)
 				   && ms->phase == arbitrating) {
 				/* This can happen if we issue a command to
-				   get the bus just after the target reselects us. */
+				   get the bus just after the target
+				   reselects us. */
 				static int mesh_resel_seqerr;
 				mesh_resel_seqerr++;
 				reselected(ms);
 				continue;
 			} else {
-				printk(KERN_ERR "mesh: error %x\n", err);
+				printk(KERN_ERR "mesh: error %x (exc = %x)\n",
+				       err, exc);
+				mesh_dump_regs(ms);
 			}
 			if (cmd != 0) {
 				cmd->result = stat;
