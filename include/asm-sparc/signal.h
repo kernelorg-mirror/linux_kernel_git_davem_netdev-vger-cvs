@@ -77,14 +77,7 @@ struct sigaction {
 };
 
 #ifdef __KERNEL__
-
-struct sigcontext_struct {
-	/*
-	 * Have to find out what SUNOS and Solaris do. This could
-	 * get real ugly. David S. Miller (davem@caip.rutgers.edu)
-	 */
-};
-
+#include <asm/sigcontext.h>
 #endif
 
 #endif

@@ -7,6 +7,7 @@
 #ifndef _SPARC_STRING_H
 #define _SPARC_STRING_H
 
+#define __HAVE_ARCH_STRLEN
 extern __inline__ size_t strlen(const char * str)
 {
   const char *sc;
@@ -16,6 +17,7 @@ extern __inline__ size_t strlen(const char * str)
   return sc - str;
 }
 
+#define __HAVE_ARCH_STRCMP
 extern __inline__ int strcmp(const char* str1, const char* str2)
 {
   register signed char __res;
@@ -28,6 +30,7 @@ extern __inline__ int strcmp(const char* str1, const char* str2)
   return __res;
 }
 
+#define __HAVE_ARCH_STRNCMP
 extern __inline__ int strncmp(const char* str1, const char* str2, size_t strlen)
 {
   register signed char __res = 0;
@@ -42,6 +45,7 @@ extern __inline__ int strncmp(const char* str1, const char* str2, size_t strlen)
 }
 
 
+#define __HAVE_ARCH_STRCPY
 extern __inline__ char *strcpy(char* dest, const char* source)
 {
   char *tmp = dest;
@@ -51,6 +55,7 @@ extern __inline__ char *strcpy(char* dest, const char* source)
   return tmp;
 }
 
+#define __HAVE_ARCH_STRNCPY
 extern __inline__ char *strncpy(char *dest, const char *source, size_t cpylen)
 {
   char *tmp = dest;
@@ -61,6 +66,7 @@ extern __inline__ char *strncpy(char *dest, const char *source, size_t cpylen)
   return tmp;
 }
 
+#define __HAVE_ARCH_STRCAT
 extern __inline__ char *strcat(char *dest, const char *src)
 {
   char *tmp = dest;
@@ -73,6 +79,7 @@ extern __inline__ char *strcat(char *dest, const char *src)
   return tmp;
 }
 
+#define __HAVE_ARCH_STRNCAT
 extern __inline__ char *strncat(char *dest, const char *src, size_t len)
 {
   char *tmp = dest;
@@ -89,6 +96,7 @@ extern __inline__ char *strncat(char *dest, const char *src, size_t len)
   return tmp;
 }
 
+#define __HAVE_ARCH_STRCHR
 extern __inline__ char *strchr(const char *src, int c)
 {
   for(; *src != c; ++src)
@@ -97,6 +105,7 @@ extern __inline__ char *strchr(const char *src, int c)
   return (char *) src;
 }
 
+#define __HAVE_ARCH_STRPBRK
 extern __inline__ char *strpbrk(const char *cs, const char *ct)
 {
   const char *sc1,*sc2;
@@ -111,6 +120,7 @@ extern __inline__ char *strpbrk(const char *cs, const char *ct)
 }
 
       
+#define __HAVE_ARCH_STRSPN
 extern __inline__ size_t strspn(const char *s, const char *accept)
 {
   const char *p;
@@ -130,6 +140,7 @@ extern __inline__ size_t strspn(const char *s, const char *accept)
   return count;
 }
 
+#define __HAVE_ARCH_STRTOK
 extern __inline__ char *strtok(char *s, const char *ct)
 {
   char *sbegin, *send;
@@ -151,6 +162,7 @@ extern __inline__ char *strtok(char *s, const char *ct)
 }
 	
 
+#define __HAVE_ARCH_MEMSET
 extern __inline__ void *memset(void *src, int c, size_t count)
 {
   char *xs = (char *) src;
@@ -161,6 +173,7 @@ extern __inline__ void *memset(void *src, int c, size_t count)
   return src;
 }
 
+#define __HAVE_ARCH_MEMCPY
 extern __inline__ void *memcpy(void *dest, const void *src, size_t count)
 {
   char *tmp = (char *) dest, *s = (char *) src;
@@ -171,6 +184,7 @@ extern __inline__ void *memcpy(void *dest, const void *src, size_t count)
   return dest;
 }
 
+#define __HAVE_ARCH_MEMMOVE
 extern __inline__ void *memmove(void *dest, const void *src, size_t count)
 {
   char *tmp, *s;
@@ -191,6 +205,7 @@ extern __inline__ void *memmove(void *dest, const void *src, size_t count)
   return dest;
 }
 
+#define __HAVE_ARCH_MEMCMP
 extern __inline__ int memcmp(const void *cs, const void *ct, size_t count)
 {
   const unsigned char *su1, *su2;

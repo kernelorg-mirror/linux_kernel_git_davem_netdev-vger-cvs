@@ -126,25 +126,16 @@ extern inline unsigned long xchg_u32(volatile int *m, unsigned long val)
 #define xchg(ptr,x) ((__typeof__(*(ptr)))__xchg((unsigned long)(x),(ptr),sizeof(*(ptr))))
 #define tas(ptr) (xchg((ptr),1))
 
+extern void __xchg_called_with_bad_pointer(void);
+
 static inline unsigned long __xchg(unsigned long x, volatile void * ptr, int size)
 {
-	unsigned long flags, retval;
-
-	save_flags(flags);
-	cli();
-
 	switch (size) {
 	case 4:
-		retval=xchg_u32(ptr, x);
-		break;
-	default:
-		printk("Argh.. xchg() with unsupported size\n");
-		retval = x;
-		break;
+		return xchg_u32(ptr, x);
 	};
-
-	restore_flags(flags);
-	return retval;
+	__xchg_called_with_bad_pointer();
+	return x;
 }
 
 #endif /* __ASSEMBLY__ */
