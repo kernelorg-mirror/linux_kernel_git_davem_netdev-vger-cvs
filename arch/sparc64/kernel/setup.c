@@ -1,4 +1,4 @@
-/*  $Id: setup.c,v 1.21 1998-06-04 04:20:25 ecd Exp $
+/*  $Id: setup.c,v 1.22 1998-07-01 15:39:36 jj Exp $
  *  linux/arch/sparc64/kernel/setup.c
  *
  *  Copyright (C) 1995,1996  David S. Miller (davem@caip.rutgers.edu)
@@ -26,6 +26,7 @@
 #include <linux/blk.h>
 #include <linux/init.h>
 #include <linux/inet.h>
+#include <linux/console.h>
 
 #include <asm/segment.h>
 #include <asm/system.h>
@@ -63,7 +64,9 @@ unsigned int phys_bytes_of_ram, end_of_phys_memory;
 
 extern unsigned long sparc64_ttable_tl0;
 #if CONFIG_SUN_CONSOLE
-extern void console_restore_palette(void);
+void console_restore_palette(void) {
+/* FIXME */
+}
 #endif
 asmlinkage void sys_sync(void);	/* it's really int */
 
@@ -102,8 +105,7 @@ unsigned int boot_flags = 0;
 #define BOOTME_KGDB   0x4
 
 #ifdef CONFIG_SUN_CONSOLE
-extern char *console_fb_path;
-static int console_fb = 0;
+static int console_fb __initdata = 0;
 #endif
 static unsigned long memory_size = 0;
 
@@ -191,7 +193,6 @@ __initfunc(static void boot_flags_init(char *commands))
 					prom_printf ("Using /dev/ttyb as console.\n");
 				} else {
 					console_fb = 1;
-					console_fb_path = commands;
 				}
 			} else
 #endif
@@ -240,8 +241,6 @@ unsigned long phys_base;
 static struct pt_regs fake_swapper_regs = { { 0, }, 0, 0, 0, 0 };
 
 #if 0
-#include <linux/console.h>
-
 static void prom_cons_write(struct console *con, const char *str, unsigned count)
 {
         while (count--)
@@ -395,6 +394,10 @@ __initfunc(void setup_arch(char **cmdline_p,
 	*memory_start_p = sun_serial_setup(*memory_start_p); /* set this up ASAP */
 #else
 	serial_console = 0;
+#endif
+#ifdef CONFIG_FB
+	/* Frame buffer device based console */
+	conswitchp = &fb_con;
 #endif
 }
 

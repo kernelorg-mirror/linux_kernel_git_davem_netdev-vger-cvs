@@ -371,8 +371,8 @@ void atyfb_of_init(struct device_node *dp);
 #endif
 void atyfb_setup(char *options, int *ints);
 
-static int atyfb_open(struct fb_info *info);
-static int atyfb_release(struct fb_info *info);
+static int atyfb_open(struct fb_info *info, int user);
+static int atyfb_release(struct fb_info *info, int user);
 static int atyfb_get_fix(struct fb_fix_screeninfo *fix, int con,
 			 struct fb_info *info);
 static int atyfb_get_var(struct fb_var_screeninfo *var, int con,
@@ -1024,7 +1024,7 @@ static void atyfb_set_par(struct atyfb_par *par, struct fb_info_aty *info)
      *  Open/Release the frame buffer device
      */
 
-static int atyfb_open(struct fb_info *info)
+static int atyfb_open(struct fb_info *info, int user)
 
 {
     /*
@@ -1035,7 +1035,7 @@ static int atyfb_open(struct fb_info *info)
     return(0);
 }
 
-static int atyfb_release(struct fb_info *info)
+static int atyfb_release(struct fb_info *info, int user)
 {
     MOD_DEC_USE_COUNT;
     return(0);
@@ -2229,7 +2229,7 @@ static void fbcon_aty8_putc(struct vc_data *conp, struct display *p, int c,
 }
 
 static void fbcon_aty8_putcs(struct vc_data *conp, struct display *p,
-			     const char *s, int count, int yy, int xx)
+			     const unsigned short *s, int count, int yy, int xx)
 {
     wait_for_idle((struct fb_info_aty *)p->fb_info);
     fbcon_cfb8_putcs(conp, p, s, count, yy, xx);
@@ -2250,7 +2250,7 @@ static void fbcon_aty16_putc(struct vc_data *conp, struct display *p, int c,
 }
 
 static void fbcon_aty16_putcs(struct vc_data *conp, struct display *p,
-			      const char *s, int count, int yy, int xx)
+			      const unsigned short *s, int count, int yy, int xx)
 {
     wait_for_idle((struct fb_info_aty *)p->fb_info);
     fbcon_cfb16_putcs(conp, p, s, count, yy, xx);
@@ -2271,7 +2271,7 @@ static void fbcon_aty32_putc(struct vc_data *conp, struct display *p, int c,
 }
 
 static void fbcon_aty32_putcs(struct vc_data *conp, struct display *p,
-			      const char *s, int count, int yy, int xx)
+			      const unsigned short *s, int count, int yy, int xx)
 {
     wait_for_idle((struct fb_info_aty *)p->fb_info);
     fbcon_cfb32_putcs(conp, p, s, count, yy, xx);

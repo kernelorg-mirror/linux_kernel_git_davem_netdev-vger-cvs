@@ -246,7 +246,7 @@ static void hpfb_blank(int blank, struct fb_info *info)
 	/* Not supported */
 }
 
-static int hpfb_open(struct fb_info *info)
+static int hpfb_open(struct fb_info *info, int user)
 {
 	/*
 	 * Nothing, only a usage count for the moment
@@ -281,7 +281,7 @@ static void hpfb_set_disp(int con)
 	display->dispsw = &fbcon_cfb8;
 }
 
-static int hpfb_release(struct fb_info *info)
+static int hpfb_release(struct fb_info *info, int user)
 {
 	MOD_DEC_USE_COUNT;
 	return(0);

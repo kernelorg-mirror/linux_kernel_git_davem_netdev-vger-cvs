@@ -31,8 +31,8 @@ static void txtcon_deinit(struct vc_data *conp);
 static void txtcon_clear(struct vc_data *conp, int sy, int sx, int height,
 			 int width);
 static void txtcon_putc(struct vc_data *conp, int c, int y, int x);
-static void txtcon_putcs(struct vc_data *conp, const char *s, int count, int y,
-			 int x);
+static void txtcon_putcs(struct vc_data *conp, const unsigned short *s, 
+			 int count, int y, int x);
 static void txtcon_cursor(struct vc_data *conp, int mode);
 static void txtcon_scroll(struct vc_data *conp, int t, int b, int dir,
 			  int count);
@@ -83,8 +83,8 @@ static void txtcon_putc(struct vc_data *conp, int c, int y, int x)
 }
 
 
-static void txtcon_putcs(struct vc_data *conp, const char *s, int count, int y,
-			 int x)
+static void txtcon_putcs(struct vc_data *conp, const unsigned short *s, 
+			 int count, int y, int x)
 {
     /* ... */
 }

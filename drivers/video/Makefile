@@ -22,7 +22,7 @@ MOD_LIST_NAME := VIDEO_MODULES
 # Frame Buffer Console
 
 ifeq ($(CONFIG_FB),y)
-  L_OBJS += fonts.o font_8x8.o font_8x16.o pearl_8x8.o font_6x11.o
+  L_OBJS += fonts.o font_8x8.o font_8x16.o pearl_8x8.o font_6x11.o font_sun8x16.o
   LX_OBJS += fbcon.o fbcmap.o fbgen.o
 endif
 
@@ -113,6 +113,28 @@ L_OBJS += virgefb.o
 else
   ifeq ($(CONFIG_FB_VIRGE),m)
   M_OBJS += virgefb.o
+  endif
+endif
+
+ifeq ($(CONFIG_FB_SBUS),y)
+L_OBJS += sbusfb.o
+  ifeq ($(CONFIG_FB_CREATOR),y)
+    L_OBJS += creatorfb.o
+  else
+    ifeq ($(CONFIG_FB_CREATOR),m)
+    M_OBJS += creatorfb.o
+    endif
+  endif
+else
+  ifeq ($(CONFIG_FB_SBUS),m)
+  M_OBJS += sbusfb.o
+    ifeq ($(CONFIG_FB_CREATOR),y)
+      M_OBJS += creatorfb.o
+    else
+      ifeq ($(CONFIG_FB_CREATOR),m)
+      M_OBJS += creatorfb.o
+      endif
+    endif
   endif
 endif
 

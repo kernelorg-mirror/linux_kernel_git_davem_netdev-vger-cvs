@@ -1,4 +1,4 @@
-/* $Id: sunserial.c,v 1.57 1998-04-13 07:27:02 davem Exp $
+/* $Id: sunserial.c,v 1.58 1998-07-01 15:40:19 jj Exp $
  * serial.c: Serial port driver infrastructure for the Sparc.
  *
  * Copyright (C) 1997  Eddie C. Dost  (ecd@skynet.be)
@@ -19,6 +19,13 @@
 #include "sunserial.h"
 
 int serial_console;
+
+#ifdef CONFIG_FB
+__initfunc(int con_is_present(void))
+{
+	return serial_console ? 0 : 1;
+}
+#endif
 
 __initfunc(static void
 nop_rs_kgdb_hook(int channel))

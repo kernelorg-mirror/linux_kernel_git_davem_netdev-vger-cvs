@@ -77,8 +77,8 @@ extern void mdafb_init(void);
 extern void mdafb_setup(char *options, int *ints);
 extern void hpfb_init(void);
 extern void hpfb_setup(char *options, int *ints);
-
-
+extern void sbusfb_init(void);
+extern void sbusfb_setup(char *options, int *ints);
 
 static struct {
 	const char *name;
@@ -133,6 +133,9 @@ static struct {
 #ifdef CONFIG_FB_HP300
 	{ "hpfb", hpfb_init, hpfb_setup },
 #endif 
+#ifdef CONFIG_FB_SBUS
+	{ "sbus", sbusfb_init, sbusfb_setup },
+#endif
 #ifdef CONFIG_GSP_RESOLVER
 	/* Not a real frame buffer device... */
 	{ "resolver", NULL, resolver_video_setup },
@@ -247,9 +250,9 @@ static void set_con2fb_map(int unit, int newidx)
     if (newidx != con2fb_map[unit]) {
        oldfb = registered_fb[oldidx];
        newfb = registered_fb[newidx];
-       if (newfb->fbops->fb_open(newfb))
+       if (newfb->fbops->fb_open(newfb,0))
 	   return;
-       oldfb->fbops->fb_release(oldfb);
+       oldfb->fbops->fb_release(oldfb,0);
        conp = fb_display[unit].conp;
        con2fb_map[unit] = newidx;
        fb_display[unit] = *(newfb->disp);
@@ -426,7 +429,7 @@ fb_open(struct inode *inode, struct file *file)
 #endif /* CONFIG_KMOD */
 	if (!(info = registered_fb[fbidx]))
 		return -ENODEV;
-	return info->fbops->fb_open(info);
+	return info->fbops->fb_open(info,1);
 }
 
 static int 
@@ -435,7 +438,7 @@ fb_release(struct inode *inode, struct file *file)
 	int fbidx = GET_FB_IDX(inode->i_rdev);
 	struct fb_info *info = registered_fb[fbidx];
 
-	info->fbops->fb_release(info);
+	info->fbops->fb_release(info,1);
 	return 0;
 }
 
@@ -473,7 +476,7 @@ register_framebuffer(struct fb_info *fb_info)
 		 */
 		for (j = 0; j < MAX_NR_CONSOLES; j++)
 			if (con2fb_map[j] == i)
-				fb_info->fbops->fb_open(fb_info);
+				fb_info->fbops->fb_open(fb_info,0);
 		fb_ever_opened[i] = 1;
 	}
 	return 0;

@@ -43,7 +43,7 @@ static void compatcon_deinit(struct vc_data *conp);
 static void compatcon_clear(struct vc_data *conp, int sy, int sx, int height,
 			    int width);
 static void compatcon_putc(struct vc_data *conp, int c, int ypos, int xpos);
-static void compatcon_putcs(struct vc_data *conp, const char *s, int count,
+static void compatcon_putcs(struct vc_data *conp, const unsigned short *s, int count,
 			    int ypos, int xpos);
 static void compatcon_cursor(struct vc_data *conp, int mode);
 static void compatcon_scroll(struct vc_data *conp, int t, int b, int dir,
@@ -152,11 +152,11 @@ static void compatcon_putc(struct vc_data *conp, int c, int ypos, int xpos)
 	return;
 
     p = (u16 *)(video_mem_base+ypos*video_size_row+xpos*2);
-    scr_writew(conp->vc_attr << 8 | c, p);
+    scr_writew(c, p);
 }
 
 
-static void compatcon_putcs(struct vc_data *conp, const char *s, int count,
+static void compatcon_putcs(struct vc_data *conp, const unsigned short *s, int count,
 			    int ypos, int xpos)
 {
     u16 *p;
@@ -166,9 +166,8 @@ static void compatcon_putcs(struct vc_data *conp, const char *s, int count,
 	return;
 
     p = (u16 *)(video_mem_base+ypos*video_size_row+xpos*2);
-    sattr = conp->vc_attr << 8;
     while (count--)
-	scr_writew(sattr | ((int) (*s++) & 0xff), p++);
+	scr_writew(*s++, p++);
 }
 
 

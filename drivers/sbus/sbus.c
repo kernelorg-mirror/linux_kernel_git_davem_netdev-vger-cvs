@@ -1,4 +1,4 @@
-/* $Id: sbus.c,v 1.65 1998-06-04 09:55:00 jj Exp $
+/* $Id: sbus.c,v 1.66 1998-07-01 15:40:27 jj Exp $
  * sbus.c:  SBus support routines.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -259,7 +259,11 @@ __initfunc(void sbus_init(void))
 		if(nd == 0) {
 #ifdef CONFIG_PCI
 			/* printk("SBUS: No SBUS's found.\n"); */
+#ifndef CONFIG_FB
 			return sun_console_init();
+#else
+			return;
+#endif
 #else
 			prom_printf("YEEE, UltraSparc sbus not found\n");
 			prom_halt();
@@ -404,7 +408,10 @@ __initfunc(void sbus_init(void))
 		sun4d_init_sbi_irq();
 	}
 	
+#ifndef CONFIG_FB
 	sun_console_init(); /* whee... */
+#endif
+
 #ifdef CONFIG_SUN_OPENPROMIO
 	openprom_init();
 #endif

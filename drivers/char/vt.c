@@ -1274,6 +1274,7 @@ void complete_change_console(unsigned int new_console)
 		set_palette() ;
 	
 #ifdef CONFIG_SUN_CONSOLE
+#if 0
 	if (old_vc_mode != vt_cons[new_console]->vc_mode)
 	{
 	 	if (old_vc_mode == KD_GRAPHICS)
@@ -1285,6 +1286,7 @@ void complete_change_console(unsigned int new_console)
 		else
 			suncons_ops.hide_cursor();
 	}
+#endif
 #endif		
       /*
 	 * Wake anyone waiting for their VT to activate

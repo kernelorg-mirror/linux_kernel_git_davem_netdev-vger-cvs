@@ -96,7 +96,7 @@
  *     int con_clear(struct vc_data *conp, int sy, int sx, int height,
  *		     int width)
  *     int con_putc(struct vc_data *conp, int c, int y, int x)
- *     int con_putcs(struct vc_data *conp, const char *s, int count, int y,
+ *     int con_putcs(struct vc_data *conp, const unsigned short *s, int count, int y,
  *		     int x)
  *     int con_cursor(struct vc_data *conp, int mode)
  *     int con_scroll(struct vc_data *conp, int t, int b, int dir, int count)
@@ -263,8 +263,6 @@ static unsigned short console_charmask = 0x0ff;
        int console_blanked = 0;
 static int blankinterval = 10*60*HZ;
 static int vesa_off_interval = 0;
-
-static char putcs_buf[256];
 
 /*
  * fg_console is the current virtual console,
@@ -1053,32 +1051,12 @@ static inline unsigned short *screenpos(int currcons, int offset, int viewed)
 	return p;
 }
 
-static inline void visual_putc_attr(int currcons, unsigned short new,
-				    int yy, int xx)
-{
-    unsigned short oldattr = attr;
-    attr = new >> 8;
-    sw->con_putc(vc_cons[currcons].d, new & 0xff, yy, xx);
-    attr = oldattr;
-}
-
-static inline void visual_putc_attr_next(int currcons, unsigned short new,
-					 int *yy, int *xx)
-{
-    attr = new >> 8;
-    sw->con_putc(vc_cons[currcons].d, new & 0xff, *yy, *xx);
-    if (++(*xx) == video_num_columns)
-	*xx = 0, ++(*yy);
-}
-
-
 /* Note: inverting the screen twice should revert to the original state */
 void invert_screen(int currcons, int offset, int count, int viewed)
 {
 	unsigned short *p;
 	int xx = (offset >> 1) % video_num_columns;
 	int yy = (offset >> 1) / video_num_columns;
-	unsigned short oldattr = attr;
 
 	count /= 2;
 	p = screenpos(currcons, offset, viewed);
@@ -1088,8 +1066,11 @@ void invert_screen(int currcons, int offset, int count, int viewed)
 			unsigned short new = reverse_video_short(old);
 			scr_writew(new, p);
 			p++;
-			if (currcons == fg_console)
-				visual_putc_attr_next(currcons, new, &yy, &xx);
+			if (currcons == fg_console) {
+				sw->con_putc(vc_cons[currcons].d, new, yy, xx);
+				if (++xx == video_num_columns)
+					xx = 0, ++yy;
+			}
 		}
 	else
 		while (count--) {
@@ -1097,10 +1078,12 @@ void invert_screen(int currcons, int offset, int count, int viewed)
 			unsigned short new = reverse_video_short_mono(old);
 			scr_writew(new, p);
 			p++;
-			if (currcons == fg_console)
-				visual_putc_attr_next(currcons, new, &yy, &xx);
+			if (currcons == fg_console) {
+				sw->con_putc(vc_cons[currcons].d, new, yy, xx);
+				if (++xx == video_num_columns)
+					xx = 0, ++yy;
+			}
 		}
-	attr = oldattr;
 }
 
 /* used by selection: complement pointer position */
@@ -1113,7 +1096,7 @@ void complement_pos(int currcons, int offset)
 	if (p) {
 		scr_writew(old, p);
 		if (currcons == fg_console)
-			visual_putc_attr(currcons, old, oldy, oldx);
+			sw->con_putc(vc_cons[currcons].d, old, oldy, oldx);
 	}
 	if (offset == -1)
 		p = NULL;
@@ -1126,7 +1109,7 @@ void complement_pos(int currcons, int offset)
 		new = complement_video_short(old);
 		scr_writew(new, p);
 		if (currcons == fg_console)
-			visual_putc_attr(currcons, new, oldy, oldx);
+			sw->con_putc(vc_cons[currcons].d, new, oldy, oldx);
 	}
 }
 
@@ -1296,7 +1279,7 @@ static void insert_char(int currcons, unsigned int nr)
 		attr = video_erase_char >> 8;
 		while (nr--)
 			sw->con_putc(vc_cons[currcons].d,
-				     (video_erase_char & 0x00ff),y,x+nr);
+				     video_erase_char,y,x+nr);
 		attr = oldattr;
 	}
 }
@@ -1325,7 +1308,7 @@ static void delete_char(int currcons, unsigned int nr)
 		attr = video_erase_char >> 8;
 		while (nr--)
 			sw->con_putc(vc_cons[currcons].d,
-				     (video_erase_char & 0x00ff), y,
+				     video_erase_char, y,
 				     video_num_columns-1-nr);
 		attr = oldattr;
 	}
@@ -1640,20 +1623,19 @@ static int do_con_write(struct tty_struct * tty, int from_user,
 			/* Only use this for the foreground console,
                            where we really draw the chars */
 
-                        if (count > 2 &&
+			if (count > 2 &&
 			    !decim && !utf && currcons == fg_console) {
-				char   *p     = putcs_buf;
-				int putcs_count  = 1;
-				ushort nextx  = x + 1;
+			    	unsigned short *p = (unsigned short *)pos;
+				unsigned long plast  = (unsigned long)
+					(p + (video_num_columns - x));
 
-				*p++ = tc;
 				scr_writew((attr << 8) + tc,
 					   (unsigned short *)pos);
 				pos+=2;
 
-				if (nextx == video_num_columns) {
+				if (pos == plast) {
 					sw->con_putc(vc_cons[currcons].d,
-						     *putcs_buf, y, x);
+						     (attr << 8) + tc, y, x);
 					pos-=2;
 					need_wrap = decawm;
 					continue;
@@ -1684,25 +1666,21 @@ static int do_con_write(struct tty_struct * tty, int from_user,
 					if (tc & ~console_charmask)
 					  continue; /* Conversion failed */
 
-					*p++ = tc;
 					scr_writew((attr << 8) + tc,
 						   (unsigned short *)pos);
 					pos+=2;
-					++putcs_count;
-					++nextx;
-					if (nextx == video_num_columns ||
-					    putcs_count == sizeof (putcs_buf))
+					if (pos == plast)
 						break;
 				}
 
 				sw->con_putcs(vc_cons[currcons].d,
-					      putcs_buf, putcs_count, y, x);
-				if (nextx == video_num_columns) {
+					      p, (unsigned short *)pos - p, y, x);
+				if (pos == plast) {
 					pos-=2;
 					x         = video_num_columns-1;
 					need_wrap = decawm;
 				} else
-					x += putcs_count;
+					x += (unsigned short *)pos - p;
 				continue;
                         }
 
@@ -1710,12 +1688,12 @@ static int do_con_write(struct tty_struct * tty, int from_user,
 
 			if (decim)
 				insert_char(currcons, 1);
-			scr_writew( video_mode_512ch ?
+			scr_writew(c = video_mode_512ch ?
 			   ((attr & 0xf7) << 8) + ((tc & 0x100) << 3) +
 			   (tc & 0x0ff) : (attr << 8) + tc,
 			   (unsigned short *) pos);
 			if (currcons == fg_console)
-				sw->con_putc(vc_cons[currcons].d, tc, y, x);
+				sw->con_putc(vc_cons[currcons].d, c, y, x);
 
 			if (x == video_num_columns - 1)
 				need_wrap = decawm;
@@ -2135,7 +2113,7 @@ void vt_console_print(struct console *co, const char * b, unsigned count)
 	int currcons = fg_console;
 	unsigned char c;
 	static int printing = 0;
-	const char *start = b;
+	const ushort *start;
 	ushort cnt = 0;
 	ushort myx = x;
 
@@ -2158,36 +2136,37 @@ void vt_console_print(struct console *co, const char * b, unsigned count)
 
 	/* undraw cursor first */
 	hide_cursor(currcons);
+	
+	start = (ushort *)pos;
 
 	/* Contrived structure to try to emulate original need_wrap behaviour
 	 * Problems caused when we have need_wrap set on '\n' character */
 	while (count--) {
 		c = *b++;
 		if (c == 10 || c == 13 || c == 8 || need_wrap) {
-			if ((cnt = b - start - 1) > 0) {
+			if (cnt > 0) {
 				sw->con_putcs(vc_cons[currcons].d, start, cnt, y, x);
 				x += cnt;
 				if (need_wrap)
 					x--;
+				cnt = 0;
 			}
 			if (c == 8) {		/* backspace */
 				bs(currcons);
-				start = b;
+				start = (ushort *)pos;
 				myx = x;
 				continue;
 			}
 			if (c != 13)
 				lf(currcons);
 			cr(currcons);
-			if (c == 10 || c == 13) {
-				start = b;
-				myx = x;
-				continue;
-			}
-			start = b-1;
+			start = (ushort *)pos;
 			myx = x;
+			if (c == 10 || c == 13)
+				continue;
 		}
 		scr_writew((attr << 8) + c, (unsigned short *) pos);
+		cnt++;
 		if (myx == video_num_columns - 1) {
 			need_wrap = 1;
 			continue;
@@ -2195,7 +2174,7 @@ void vt_console_print(struct console *co, const char * b, unsigned count)
 		pos+=2;
 		myx++;
 	}
-	if ((cnt = b - start) > 0) {
+	if (cnt > 0) {
 		sw->con_putcs(vc_cons[currcons].d, start, cnt, y, x);
 		x += cnt;
 		if (x == video_num_columns) {
@@ -2316,6 +2295,7 @@ __initfunc(void con_init(void))
 	const char *display_desc = NULL;
 	unsigned int currcons = 0;
 	char q[2] = { 0, 1 };
+	int i;
 
 	if (conswitchp)
 		display_desc = conswitchp->con_startup();
@@ -2394,7 +2374,11 @@ __initfunc(void con_init(void))
 	update_screen(fg_console);
 	if (console_show_logo)
 	    q[1] += console_show_logo();
-	conswitchp->con_putcs(vc_cons[fg_console].d, linux_logo_banner,
+	pos = origin + (q[1]-1)*video_size_row + (q[0]<<1);
+	for (i = 0; i < sizeof(linux_logo_banner)-1; i++, pos += 2)
+		scr_writew((attr << 8) | linux_logo_banner[i], (ushort *)pos);
+	conswitchp->con_putcs(vc_cons[fg_console].d, (unsigned short *)
+			      (pos - ((sizeof(linux_logo_banner)-1) << 1)),
 			      sizeof(linux_logo_banner)-1, q[1]-1, q[0]);
 	putconsxy(0, q);
 	sw->con_cursor(vc_cons[currcons].d, CM_DRAW);
@@ -2530,9 +2514,8 @@ static void unblank_screen(void)
 void update_screen(int new_console)
 {
 	int currcons = fg_console;
-	int xx, yy, startx, attr_save;
-	char *bufp;
-	unsigned short *p;
+	int xx, yy, startx, attrib;
+	unsigned short *p, *q;
 	static int lock = 0;
 
 	if (lock)
@@ -2551,32 +2534,25 @@ void update_screen(int new_console)
 	sw->con_switch (vc_cons[new_console].d);
 	/* Update the screen contents */
 	p = (unsigned short *)video_mem_start;
-	attr_save = attr;
+	attrib = scr_readw(p) & 0xff00;
 	for (yy = 0; yy < video_num_lines; yy++) {
-	    bufp = putcs_buf;
+	    q = p;
 	    for (startx = xx = 0; xx < video_num_columns; xx++) {
-		if (attr != ((scr_readw(p) >> 8) & 0xff)) {
-		    if (bufp > putcs_buf)
-		      sw->con_putcs (vc_cons[currcons].d, putcs_buf,
-				     bufp - putcs_buf, yy, startx);
+		if (attrib != (scr_readw(p) & 0xff00)) {
+		    if (p > q)
+		      sw->con_putcs (vc_cons[currcons].d, q,
+				     p - q, yy, startx);
 		    startx = xx;
-		    bufp = putcs_buf;
-		    attr = (scr_readw(p) >> 8) & 0xff;
+		    q = p;
+		    attrib = (scr_readw(p) & 0xff00);
 		}
-		*bufp++ = scr_readw(p++);
-		if (bufp == putcs_buf + sizeof (putcs_buf)) {
-		    sw->con_putcs (vc_cons[currcons].d, putcs_buf,
-				   bufp - putcs_buf, yy, startx);
-		    startx = xx + 1;
-		    bufp = putcs_buf;
-		}
+		p++;
 	    }
-	    if (bufp > putcs_buf)
-		sw->con_putcs (vc_cons[currcons].d, putcs_buf,
-			       bufp - putcs_buf, yy, startx);
+	    if (p > q)
+		sw->con_putcs (vc_cons[currcons].d, q,
+			       p - q, yy, startx);
 	}
 	set_cursor (currcons);
-	attr = attr_save;
 	set_leds();
 	compute_shiftstate();
 	lock = 0;

@@ -62,6 +62,14 @@ if [ "$CONFIG_FB" = "y" ]; then
     define_bool CONFIG_VIDEO_SELECT y
     tristate 'MDA dual-headed support' CONFIG_FB_MDA
   fi
+  if [ "$ARCH" = "sparc" -o "$ARCH" = "sparc64" ]; then
+    bool 'SBUS and UPA framebuffers' CONFIG_FB_SBUS
+    if [ "$CONFIG_FB_SBUS" != "n" ]; then
+      if [ "$ARCH" = "sparc64" ]; then
+	bool 'Creator/Creator3D support' CONFIG_FB_CREATOR
+      fi
+    fi
+  fi
   tristate 'Virtual Frame Buffer support (ONLY FOR TESTING!)' CONFIG_FB_VIRTUAL
 
   bool 'Advanced low level driver options' CONFIG_FBCON_ADVANCED

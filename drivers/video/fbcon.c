@@ -25,6 +25,7 @@
  *			   Andreas Schwab
  *
  *  Hardware cursor support added by Emmanuel Marty (core@ggi-project.org)
+ *  Smart redraw scrolling added by Jakub Jelinek (jj@ultra.linux.cz)
  *
  *
  *  The low level operations for the various display memory organizations are
@@ -138,10 +139,6 @@ static __inline__ int CURSOR_UNDRAWN(void)
  *  Scroll Method
  */
 
-#define SCROLL_YWRAP	(0)
-#define SCROLL_YPAN	(1)
-#define SCROLL_YMOVE	(2)
-
 #define divides(a, b)	((!(a) || (b)%(a)) ? 0 : 1)
 
 
@@ -156,7 +153,7 @@ static int fbcon_changevar(int con);
 static void fbcon_clear(struct vc_data *conp, int sy, int sx, int height,
 		       int width);
 static void fbcon_putc(struct vc_data *conp, int c, int ypos, int xpos);
-static void fbcon_putcs(struct vc_data *conp, const char *s, int count,
+static void fbcon_putcs(struct vc_data *conp, const unsigned short *s, int count,
 			int ypos, int xpos);
 static void fbcon_cursor(struct vc_data *conp, int mode);
 static void fbcon_scroll(struct vc_data *conp, int t, int b, int dir,
@@ -353,6 +350,8 @@ static int fbcon_changevar(int con)
 
 static __inline__ void updatescrollmode(struct display *p)
 {
+    if (p->scrollmode == SCROLL_YREDRAW)
+    	return;
     if (divides(p->ywrapstep, p->fontheight) &&
 	divides(p->fontheight, p->var.yres_virtual))
 	p->scrollmode = SCROLL_YWRAP;
@@ -501,7 +500,7 @@ static void fbcon_putc(struct vc_data *conp, int c, int ypos, int xpos)
 }
 
 
-static void fbcon_putcs(struct vc_data *conp, const char *s, int count,
+static void fbcon_putcs(struct vc_data *conp, const unsigned short *s, int count,
 		       int ypos, int xpos)
 {
     int unit = conp->vc_num;
@@ -652,6 +651,140 @@ static __inline__ void ypan_down(int unit, struct vc_data *conp,
 }
 
 
+static void fbcon_redraw(struct vc_data *conp, struct display *p, 
+			 int line, int count)
+{
+    unsigned short *s = (unsigned short *)
+	(conp->vc_origin + conp->vc_size_row * line);
+    while (count--) {
+	unsigned short *start = s;
+	unsigned short *le = (unsigned short *)
+	    ((unsigned long)s + conp->vc_size_row);
+	unsigned short c;
+	int x = 0;
+	int spaces = 0;
+	unsigned short attr = 1;
+
+	do {
+	    c = scr_readw(s);
+	    if (attr != (c & 0xff00)) {
+		attr = c & 0xff00;
+		if (s > start) {
+		    if (spaces >= 4)
+			p->dispsw->clear(conp, p, line, x, 1, s - start);
+		    else
+			p->dispsw->putcs(conp, p, start, s - start, line, x);
+		    x += s - start;
+		    start = s;
+		}
+		spaces = 0;
+	    }
+	    if (c == conp->vc_video_erase_char) {
+	    	spaces++;
+	    	if (spaces == 4 && s > start + 3) {
+	    	    p->dispsw->putcs(conp, p, start, s - start - 3, line, x);
+	    	    x += s - start - 3;
+	    	    start = s - 3;
+	    	}
+	    } else {
+	    	if (spaces >= 4) {
+	    	    p->dispsw->clear(conp, p, line, x, 1, s - start);
+	    	    x += s - start;
+	    	    start = s;
+	    	}
+	    	spaces = 0;
+	    }
+	    s++;
+	} while (s < le);
+	if (spaces >= 4)
+	    p->dispsw->clear(conp, p, line, x, 1, s - start);
+	else
+	    p->dispsw->putcs(conp, p, start, s - start, line, x);
+	line++;
+    }
+}
+
+
+static void fbcon_redraw_check(struct vc_data *conp, struct display *p, 
+			       int line, int count, int offset)
+{
+    unsigned short *s = (unsigned short *)
+	(conp->vc_origin + conp->vc_size_row * line);
+    unsigned short *sc = s + offset;
+    while (count--) {
+	unsigned short *start = s;
+	unsigned short *le = (unsigned short *)
+	    ((unsigned long)s + conp->vc_size_row);
+	unsigned short c;
+	int x = 0;
+	int spaces = 0;
+	int unchanged = 0;
+	unsigned short attr = 1;
+
+	do {
+	    c = scr_readw(s);
+	    if (attr != (c & 0xff00)) {
+		attr = c & 0xff00;
+		if (s > start) {
+		    if (spaces >= 4)
+			p->dispsw->clear(conp, p, line, x, 1, s - start);
+		    else
+			p->dispsw->putcs(conp, p, start, s - start, line, x);
+		    x += s - start;
+		    start = s;
+		}
+		spaces = 0;
+		unchanged = 0;
+	    }
+	    if (c == conp->vc_video_erase_char) {
+	    	spaces++;
+	    	if (spaces == 4 && s > start + 3) {
+	    	    p->dispsw->putcs(conp, p, start, s - start - 3, line, x);
+	    	    x += s - start - 3;
+	    	    start = s - 3;
+	    	    if (unchanged > 3)
+	    	    	unchanged = 3;
+	    	}
+	    } else {
+	    	if (spaces >= 4) {
+	    	    p->dispsw->clear(conp, p, line, x, 1, s - start);
+	    	    x += s - start;
+	    	    start = s;
+	    	    unchanged = 0;
+	    	}
+	    	spaces = 0;
+	    }
+	    if (c == scr_readw(sc)) {
+	    	unchanged++;
+	    	if (unchanged == 4 && s > start + 3) {
+	    	    if (spaces >= 4)
+	    	    	p->dispsw->clear(conp, p, line, x, 1, s - start - 3);
+	    	    else
+	    	    	p->dispsw->putcs(conp, p, start, s - start - 3, line, x);
+	    	    spaces = 0;
+		    x += s - start + 1;
+		    start = s + 1;
+	    	} else if (unchanged >= 4) {
+	    	    spaces = 0;
+	    	    x++;
+	    	    start++;
+	    	}
+	    } else
+	    	unchanged = 0;
+	    s++;
+	    sc++;
+	} while (s < le);
+	if (s > start) {
+	    if (spaces >= 4)
+		p->dispsw->clear(conp, p, line, x, 1, s - start);
+	    else
+		p->dispsw->putcs(conp, p, start, s - start, line, x);
+	}
+	line++;
+    }
+}
+
+
 static void fbcon_scroll(struct vc_data *conp, int t, int b, int dir,
 			 int count)
 {
@@ -712,6 +845,14 @@ static void fbcon_scroll(struct vc_data *conp, int t, int b, int dir,
 			p->dispsw->clear(conp, p, b-count, 0, count,
 					 conp->vc_cols);
 			break;
+		    case SCROLL_YREDRAW:
+		    	fbcon_redraw(conp, p, t, count);
+		    	if (b-t-2*count > 0)
+		    		fbcon_redraw_check(conp, p, t + count, b-t-2*count, 
+		    				   -count*conp->vc_cols);
+		    	p->dispsw->clear(conp, p, b-count, 0, count,
+		    			 conp->vc_cols);
+		    	break;
 		}
 	    else {
 		fbcon_bmove(conp, t+count, 0, t, 0, b-t-count, conp->vc_cols);
@@ -759,6 +900,14 @@ static void fbcon_scroll(struct vc_data *conp, int t, int b, int dir,
 					 conp->vc_cols);
 			p->dispsw->clear(conp, p, t, 0, count, conp->vc_cols);
 			break;
+			
+		    case SCROLL_YREDRAW:
+			p->dispsw->clear(conp, p, t, 0, count, conp->vc_cols);
+		    	if (b-t-2*count > 0)
+		    		fbcon_redraw_check(conp, p, t + count, b-t-2*count, 
+		    				   count*conp->vc_cols);
+		    	fbcon_redraw(conp, p, b-count, count);
+		    	break;
 		}
 	    else {
 		/*
@@ -896,9 +1045,14 @@ static int fbcon_blank(int blank)
 			 p->var.xres_virtual*p->var.yres_virtual*
 			 p->var.bits_per_pixel>>3);
 	     else
+#ifdef __sparc__
+		 p->dispsw->clear(p->conp, p, 0, 0, p->conp->vc_rows, p->conp->vc_cols);
+#else	     
+		/* This does not work if var.xres_virtual is different than next_line */
 		 mymemclear(p->screen_base,
 			    p->var.xres_virtual*p->var.yres_virtual*
 			    p->var.bits_per_pixel>>3);
+#endif
 	    return 0;
 	} else {
 	    /* Tell console.c that it has to restore the screen itself */

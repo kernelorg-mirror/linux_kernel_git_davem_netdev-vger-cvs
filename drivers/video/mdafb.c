@@ -152,13 +152,13 @@ static void mdafbcon_blank(int blank, struct fb_info *info);
      *  Open/Release the frame buffer device
      */
 
-static int mdafb_open(struct fb_info *info)
+static int mdafb_open(struct fb_info *info, int user)
 {
 	MOD_INC_USE_COUNT;
 	return 0;
 }
 
-static int mdafb_release(struct fb_info *info)
+static int mdafb_release(struct fb_info *info, int user)
 {
 	MOD_DEC_USE_COUNT;
 	return 0;

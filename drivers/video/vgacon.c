@@ -90,8 +90,8 @@ static void vgacon_deinit(struct vc_data *conp);
 static void vgacon_clear(struct vc_data *conp, int sy, int sx, int height,
 			 int width);
 static void vgacon_putc(struct vc_data *conp, int c, int ypos, int xpos);
-static void vgacon_putcs(struct vc_data *conp, const char *s, int count,
-			 int ypos, int xpos);
+static void vgacon_putcs(struct vc_data *conp, const unsigned short *s, 
+			 int count, int ypos, int xpos);
 static void vgacon_cursor(struct vc_data *conp, int mode);
 static void vgacon_scroll(struct vc_data *conp, int t, int b, int dir,
 			  int count);
@@ -388,23 +388,21 @@ static void vgacon_putc(struct vc_data *conp, int c, int ypos, int xpos)
 	return;
 
     p = (u16 *)(vga_video_mem_base+ypos*vga_video_size_row+xpos*2);
-    vga_writew(conp->vc_attr << 8 | c, p);
+    vga_writew(c, p);
 }
 
 
-static void vgacon_putcs(struct vc_data *conp, const char *s, int count,
-			 int ypos, int xpos)
+static void vgacon_putcs(struct vc_data *conp, const unsigned short *s, 
+			 int count, int ypos, int xpos)
 {
     u16 *p;
-    u16 sattr;
 
     if (console_blanked)
 	return;
 
     p = (u16 *)(vga_video_mem_base+ypos*vga_video_size_row+xpos*2);
-    sattr = conp->vc_attr << 8;
     while (count--)
-	vga_writew(sattr | ((int) (*s++) & 0xff), p++);
+	vga_writew(*s++, p++);
 }
 
 
