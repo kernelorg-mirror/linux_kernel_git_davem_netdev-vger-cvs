@@ -13,6 +13,7 @@
 #define PMD_SHIFT       18
 #define PMD_SIZE        (1UL << PMD_SHIFT)
 #define PMD_MASK        (~(PMD_SIZE-1))
+#define PMD_ALIGN       (((addr)+PMD_SIZE-1)&PMD_MASK)
 
 /* PGDIR_SHIFT determines what a third-level page table entry can map */
 #define PGDIR_SHIFT       18
@@ -45,6 +46,8 @@
 #define VMALLOC_VMADDR(x) (TASK_SIZE + (unsigned long)(x))
 #else
 #define VMALLOC_START      (0x10000000)
+/* #define VMALLOC_OFFSET  (36*1024*1024) */
+/* #define VMALLOC_START ((TASK_SIZE + VMALLOC_OFFSET) & ~(VMALLOC_OFFSET-1)) */
 #define VMALLOC_VMADDR(x)  ((unsigned long)(x))
 #endif
 
@@ -90,7 +93,7 @@
 #define PAGE_SHARED     __pgprot(_PAGE_VALID | _PAGE_WRITE | _PAGE_REF)
 #define PAGE_COPY       __pgprot(_PAGE_VALID | _PAGE_REF | _PAGE_COW)
 #define PAGE_READONLY   __pgprot(_PAGE_VALID | _PAGE_REF)
-#define PAGE_KERNEL     __pgprot(_PAGE_VALID | _PAGE_WRITE | _PAGE_PRIV | _PAGE_REF)
+#define PAGE_KERNEL     __pgprot(_PAGE_VALID | _PAGE_WRITE | _PAGE_PRIV | _PAGE_REF | _PAGE_DIRTY)
 #define PAGE_INVALID    __pgprot(0)
 
 #define _PAGE_NORMAL(x) __pgprot(_PAGE_VALID | _PAGE_REF | (x))
@@ -202,15 +205,15 @@ extern inline void pte_reuse(pte_t *ptep)
 extern inline int pmd_none(pmd_t pmd)		{ return !pmd_val(pmd); }
 extern inline int pmd_bad(pmd_t pmd)		{ return (pmd_val(pmd) & _PGD_MMU_MASK) != _PAGE_TABLE || pmd_page(pmd) > high_memory; }
 extern inline int pmd_present(pmd_t pmd)	{ return pmd_val(pmd) & _PAGE_VALID; }
-extern inline int pmd_inuse(pmd_t *pmdp)        { pmd_t *foo; foo=pmdp; return 0; }
+extern inline int pmd_inuse(pmd_t *pmdp)        { return 0; }
 extern inline void pmd_clear(pmd_t *pmdp)	{ pmd_val(*pmdp) = 0; }
-extern inline void pmd_reuse(pmd_t * pmdp)      { pmd_t *foo; foo=pmdp; }
+extern inline void pmd_reuse(pmd_t * pmdp)      { }
 
-extern inline int pgd_none(pgd_t pgd)		{ pgd_t foo; foo=pgd; return 0; }
-extern inline int pgd_bad(pgd_t pgd)		{ pgd_t foo; foo=pgd; return 0; }
-extern inline int pgd_present(pgd_t pgd)	{ pgd_t foo; foo=pgd; return 1; }
+extern inline int pgd_none(pgd_t pgd)		{ return 0; }
+extern inline int pgd_bad(pgd_t pgd)		{ return 0; }
+extern inline int pgd_present(pgd_t pgd)	{ return 1; }
 extern inline int pgd_inuse(pgd_t *pgdp)        { return mem_map[MAP_NR(pgdp)] != 1; }
-extern inline void pgd_clear(pgd_t * pgdp)	{ pgd_t *foo; foo=pgdp; }
+extern inline void pgd_clear(pgd_t * pgdp)	{ }
 extern inline void pgd_reuse(pgd_t *pgdp)
 {
   if (!(mem_map[MAP_NR(pgdp)] & MAP_PAGE_RESERVED))
@@ -250,8 +253,10 @@ pte_val(pte) = ((page>>PAGE_SHIFT)&_PFN_MASK) | pgprot_val(pgprot);
 return pte;
 }
 
-extern inline void pgd_set(pgd_t * pgdp, pte_t * ptep)
-{ pgd_val(*pgdp) = _PAGE_TABLE | (unsigned long) ptep; }
+extern inline void pgd_set(pgd_t * pgdp, pte_t * ptep) {
+  pgd_val(*pgdp) = _PAGE_TABLE | 
+    ((((unsigned long) ptep) >> (_PGD_PAGE_SHIFT))&_PGD_PFN_MASK);
+}
 
 extern inline pte_t pte_modify(pte_t pte, pgprot_t newprot) {
 pte_val(pte) = (pte_val(pte) & _PAGE_CHG_MASK) | pgprot_val(newprot);
@@ -267,9 +272,6 @@ extern inline pgd_t * pgd_offset(struct task_struct * tsk, unsigned long address
 /* Find an entry in the second-level page table.. */
 extern inline pmd_t * pmd_offset(pgd_t * dir, unsigned long address)
 {
-  unsigned long foo;
-  foo = address;
-
   return (pmd_t *) dir;
 }
 
@@ -333,17 +335,11 @@ extern inline pte_t *pte_alloc_kernel(pmd_t *pmd, unsigned long address)
  */
 extern inline void pmd_free_kernel(pmd_t *pmd)
 {
-  pmd_t *foo;
-  foo=pmd;
-
   return;
 }
 
 extern inline pmd_t *pmd_alloc_kernel(pgd_t *pgd, unsigned long address)
 {
-  unsigned long foo;
-  foo=address;
-
   return (pmd_t *) pgd;
 }
 
@@ -393,17 +389,11 @@ extern inline pte_t * pte_alloc(pmd_t * pmd, unsigned long address)
  */
 extern inline void pmd_free(pmd_t * pmd)
 {
-  pmd_t *foo;
-  foo=pmd;
-
   return;
 }
 
 extern inline pmd_t * pmd_alloc(pgd_t * pgd, unsigned long address)
 {
-  unsigned long foo;
-  foo=address;
-
   return (pmd_t *) pgd;
 }
 
@@ -426,22 +416,25 @@ extern inline pgd_t *pgd_alloc(void)
 
 extern int invalid_segment;
 
+/*#define DEBUG_UPDATE_CACHE */
 /*
  * Compile dammit!
  */
 extern inline void update_mmu_cache(struct vm_area_struct * vma,
 	unsigned long address, pte_t pte)
 {
-  struct vm_area_struct *foo;
+  unsigned long clr_addr;
   int segmap;
   int i;
 
-  foo=vma;
-
   segmap = (int) get_segmap(address & PGDIR_MASK);
-/*  printk("segmap = %d\n", (int) segmap); */
+#ifdef DEBUG_UPDATE_CACHE
+  printk("segmap = %d\n", (int) segmap);
+#endif
   if(segmap == invalid_segment) {
-/*    printk("looking for free segmap\n"); */
+#ifdef DEBUG_UPDATE_CACHE
+    printk("looking for free segmap\n");
+#endif
     for(i=0; i<invalid_segment; i++) {
       if(*(phys_seg_map + i) == 0) break;
     }
@@ -449,15 +442,39 @@ extern inline void update_mmu_cache(struct vm_area_struct * vma,
       printk("pte_panic: couldn't get free physical segment map!\n");
       halt();
     }
-/*    printk("found segmap %d\n", (int) i); */
+#ifdef DEBUG_UPDATE_CACHE
+    printk("found segmap %d\n", (int) i);
+#endif
     put_segmap((address & PGDIR_MASK), i);
     *(phys_seg_map + i) = 1;
+
+    /* We got a segmap, clear all the pte's in it. */
+    for(clr_addr=(address&PGDIR_MASK); clr_addr<((address&PGDIR_MASK) + PGDIR_SIZE); clr_addr+=PAGE_SIZE) {
+#if 0
+      printk("clearing page at address %08lx\n",
+	     (unsigned long) clr_addr);
+#endif
+      put_pte(clr_addr, 0);
+    }
   }
 
-#if 0
+#ifdef DEBUG_UPDATE_CACHE
   printk("calling putpte(0x%x, 0x%x)\n",
 	 (unsigned int) (address & PAGE_MASK),
 	 (unsigned int) pte_val(pte));
+#endif
+
+#if 0
+  printk("address=%08lx aligned=%08lx pte=%08lx\n",
+	 (unsigned long) address,
+	 (unsigned long) (address&PAGE_MASK),
+	 (unsigned long) pte_val(pte));
+  /* The funny "\r \b" sequence is to ensure the zs fifo drains. */
+  printk("next four pte's  %08lx %08lx %08lx %08lx\n\r \b",
+	 (unsigned long) get_pte(address+PAGE_SIZE),
+	 (unsigned long) get_pte(address+(PAGE_SIZE*2)),
+	 (unsigned long) get_pte(address+(PAGE_SIZE*3)),
+	 (unsigned long) get_pte(address+(PAGE_SIZE*4)));
 #endif
 
   put_pte((address & PAGE_MASK), pte_val(pte));
