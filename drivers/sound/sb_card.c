@@ -121,7 +121,7 @@ int init_module(void)
 void cleanup_module(void)
 {
 	if (smw_free)
-		kfree(smw_free);
+		vfree(smw_free);
 	if (!mad16 && !trix && !pas2)
 		unload_sb(&config);
 	if (sbmpu)

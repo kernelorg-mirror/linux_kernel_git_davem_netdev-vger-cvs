@@ -495,7 +495,7 @@ int init_module(void)
 void cleanup_module(void)
 {
 	if (fw_load && maui_os)
-		kfree(maui_os);
+		vfree(maui_os);
 	unload_maui(&cfg);
 	SOUND_LOCK_END;
 }

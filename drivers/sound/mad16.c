@@ -678,7 +678,7 @@ void attach_mad16_mpu(struct address_info *hw_config)
 {
 	if (board_type < C929)	/* Early chip. No MPU support. Just SB MIDI */
 	{
-#if defined(CONFIG_MIDI)
+#if defined(CONFIG_MIDI) && defined(CONFIG_MAD16_OLDCARD)
 
 		if (mad_read(MC1_PORT) & 0x20)
 			hw_config->io_base = 0x240;
@@ -723,7 +723,7 @@ int probe_mad16_mpu(struct address_info *hw_config)
 	if (board_type < C929)	/* Early chip. No MPU support. Just SB MIDI */
 	{
 
-#if defined(CONFIG_MIDI)
+#if defined(CONFIG_MIDI) && defined(CONFIG_MAD16_OLDCARD)
 		unsigned char   tmp;
 
 		tmp = mad_read(MC3_PORT);
@@ -822,7 +822,7 @@ void unload_mad16(struct address_info *hw_config)
 void
 unload_mad16_mpu(struct address_info *hw_config)
 {
-#if defined(CONFIG_MIDI)
+#if defined(CONFIG_MIDI) && defined(CONFIG_MAD16_OLDCARD)
 	if (board_type < C929)	/* Early chip. No MPU support. Just SB MIDI */
 	{
 		sb_dsp_unload(hw_config);
@@ -837,6 +837,8 @@ unload_mad16_mpu(struct address_info *hw_config)
 
 #ifdef MODULE
 
+int		mpu_io = 0;
+int		mpu_irq = 0;
 int             io = -1;
 int             dma = -1;
 int             dma16 = -1;	/* Set this for modules that need it */
@@ -849,6 +851,8 @@ int             cddma = 3;
 int             opl4 = 0;
 int             joystick = 0;
 
+MODULE_PARM(mpu_io, "i");
+MODULE_PARM(mpu_irq, "i");
 MODULE_PARM(io,"i");
 MODULE_PARM(dma,"i");
 MODULE_PARM(dma16,"i");
@@ -880,6 +884,7 @@ static int irq_map[16] =
 };
 
 struct address_info config;
+struct address_info config_mpu;
 
 int init_module(void)
 {
@@ -997,12 +1002,15 @@ int init_module(void)
 
 	if (!probe_mad16(&config))
 		return -ENODEV;
-	found_mpu = probe_mad16_mpu(&config);
+
+	config_mpu.io_base = mpu_io;
+	config_mpu.irq = mpu_irq;
+	found_mpu = probe_mad16_mpu(&config_mpu);
 
 	attach_mad16(&config);
 
 	if (found_mpu)
-		attach_mad16_mpu(&config);
+		attach_mad16_mpu(&config_mpu);
 
 	SOUND_LOCK;
 	return 0;

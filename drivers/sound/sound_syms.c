@@ -1,6 +1,6 @@
 /*
- *    The sound core exports the following symbols to the rest of
- *      modulespace.
+ *	The sound core exports the following symbols to the rest of
+ *	modulespace.
  *
  *      (C) Copyright 1997      Alan Cox, Licensed under the GNU GPL
  */
@@ -9,6 +9,8 @@
 #include "sound_config.h"
 #define _MIDI_SYNTH_C_
 #include "midi_synth.h"
+#define _SEQUENCER_C_
+#include "tuning.h"
 #include <linux/notifier.h>
 #include "sound_firmware.h"
 
@@ -90,6 +92,11 @@ EXPORT_SYMBOL(midi_synth_load_patch);
 /* Firmware */
 
 EXPORT_SYMBOL(mod_firmware_load);
+
+/* Tuning */
+
+EXPORT_SYMBOL(cent_tuning);
+EXPORT_SYMBOL(semitone_tuning);
 
 MODULE_DESCRIPTION("Sound subsystem");
 MODULE_AUTHOR("Hannu Savolainen, et al.");

@@ -556,7 +556,7 @@ int init_module(void)
 void cleanup_module(void)
 {
 	if (fw_load && trix_boot)
-		kfree(trix_boot);
+		vfree(trix_boot);
 	if (sb)
 		unload_trix_sb(&sb_config);
 	if (mpu)
