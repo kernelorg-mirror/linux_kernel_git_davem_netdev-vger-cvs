@@ -30,6 +30,16 @@ ifeq ($(CONFIG_ALL_PPC),y)
 CONFIG_PREP = y
 endif
 
+ifeq ($(CONFIG_SMP),y)
+TFTPIMAGE=/tftpboot/zImage.prep.smp
+else
+ ifeq ($(CONFIG_PREP),y)
+  TFTPIMAGE=/tftpboot/zImage.prep
+ else
+  TFTPIMAGE=/tftpboot/zImage.mbx
+ endif
+endif
+
 ifeq ($(CONFIG_MBX),y)
 ZLINKFLAGS = -T ../vmlinux.lds -Ttext 0x00100000
 else
@@ -147,11 +157,11 @@ endif
 
 ifeq ($(CONFIG_PREP),y)
 znetboot : zImage
-	cp zImage /tftpboot/zImage.prep
+	cp zImage $(TFTPIMAGE)
 else
 ifeq ($(CONFIG_MBX),y)
 znetboot : zImage
-	cp zImage /tftpboot/zImage.mbx
+	cp zImage $(TFTPIMAGE)
 else
 znetboot :
 endif
@@ -159,10 +169,10 @@ endif
 
 znetboot.initrd : zImage.initrd
 ifeq ($(CONFIG_PREP),y)
-	cp zImage.initrd /tftpboot/zImage.prep
+	cp zImage.initrd $(TFTPIMAGE)
 endif
 ifeq ($(CONFIG_MBX),y)
-	cp zImage.initrd /tftpboot/zImage.mbx
+	cp zImage.initrd $(TFTPIMAGE)
 endif
 
 clean:

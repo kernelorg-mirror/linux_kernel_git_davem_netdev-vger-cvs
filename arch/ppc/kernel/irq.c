@@ -1,5 +1,5 @@
 /*
- * $Id: irq.c,v 1.98 1999/01/19 23:04:52 cort Exp $
+ * $Id: irq.c,v 1.99 1999/01/20 06:09:39 cort Exp $
  *
  *  arch/ppc/kernel/irq.c
  *
@@ -402,7 +402,8 @@ asmlinkage void do_IRQ(struct pt_regs *regs, int isfake)
 	hardirq_enter(cpu);
 #ifndef CONFIG_8xx		  
 #ifdef __SMP__
-	if ( cpu != 0 )
+	/* IPI's are a hack on the powersurge -- Cort */
+	if ( (_machine == _MACH_Pmac) && (cpu != 0) )
 	{
 		if (!isfake)
 		{
