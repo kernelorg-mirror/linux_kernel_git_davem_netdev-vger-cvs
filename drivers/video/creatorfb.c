@@ -1,4 +1,4 @@
-/* $Id: creatorfb.c,v 1.9 1998-07-22 12:45:04 jj Exp $
+/* $Id: creatorfb.c,v 1.10 1998-07-25 22:54:37 davem Exp $
  * creatorfb.c: Creator/Creator3D frame buffer driver
  *
  * Copyright (C) 1997,1998 Jakub Jelinek (jj@ultra.linux.cz)
@@ -243,7 +243,7 @@ static void ffb_putc(struct vc_data *conp, struct display *p, int c, int yy, int
 	}
 #ifdef CONFIG_FBCON_FONTWIDTH8_ONLY
 	fd = p->fontdata + i;
-	xy += (x * 8) + fb->s.ffb.xy_margin;
+	xy += (xx * 8) + fb->s.ffb.xy_margin;
 #else
 	if (p->fontwidth <= 8)
 		fd = p->fontdata + i;
