@@ -5,7 +5,7 @@
  *
  *		Implementation of the Transmission Control Protocol(TCP).
  *
- * Version:	$Id: tcp_input.c,v 1.45 1997-04-20 09:50:33 davem Exp $
+ * Version:	$Id: tcp_input.c,v 1.46 1997-04-20 22:50:50 schenk Exp $
  *
  * Authors:	Ross Biro, <bir7@leland.Stanford.Edu>
  *		Fred N. van Kempen, <waltje@uWalt.NL.Mugnet.ORG>
@@ -57,6 +57,12 @@ static void tcp_cong_avoid_vegas(struct sock *sk, u32 seq, u32 ack,
 				 u32 seq_rtt);
 
 int sysctl_tcp_cong_avoidance = 0;
+int sysctl_tcp_hoe_retransmits = 0;
+int sysctl_tcp_sack = 0;
+int sysctl_tcp_tsack = 0;
+int sysctl_tcp_timestamps = 0;
+int sysctl_tcp_window_scaling = 0;
+ 
 
 static tcp_sys_cong_ctl_t tcp_sys_cong_ctl_f = &tcp_cong_avoid_vanj;
 
@@ -144,7 +150,14 @@ extern __inline__ void tcp_rtt_estimator(struct tcp_opt *tp, __u32 mrtt)
 		tp->mdev = m<<2;	/* make sure rto = 3*rtt */
 	}
 
-	/* Now update timeout.  Note that this removes any backoff. */
+	/* Now update timeout.  Note that this removes any backoff.
+	 * FIXME. Wrong place to do this with timestamps.
+	 * We need to seperate the backoff reset from the calculation
+	 * of the rest of this stuff. Backoff gets reset at the same
+	 * point in the as we end a retransmit phase.
+	 * With timestamps we may be getting new rto measurements
+	 * throughout the retransmit phase. What does BSD do?
+	 */
 	tp->rto = (tp->srtt >> 3) + tp->mdev;
 	tp->rto += (tp->rto >> 2) + (tp->rto >> (tp->snd_cwnd-1));
 
@@ -180,6 +193,14 @@ static int __tcp_sequence(struct tcp_opt *tp, u32 seq, u32 end_seq)
 	}
 
 	return 0;
+}
+
+static __inline__ int tcp_paws_discard(struct tcp_opt *tp)
+{
+	/* FIXME: must check that ts_recent is not
+ 	 * more than 24 days old here. Yuck.
+ 	 */
+	return (tp->rcv_tsval-tp->ts_recent < 0);
 }
 
 /*
@@ -243,32 +264,31 @@ static int tcp_reset(struct sock *sk, struct sk_buff *skb)
 }
 
 /*
- *	Look for tcp options. Parses everything but only knows about MSS.
- *	This routine is always called with the packet containing the SYN.
- *	However it may also be called with the ack to the SYN.  So you
- *	can't assume this is always the SYN.  It's always called after
- *	we have set up sk->mtu to our own MTU.
- *
- *	We need at minimum to add PAWS support here. Possibly large windows
- *	as Linux gets deployed on 100Mb/sec networks.
+ *	Look for tcp options. Normally only called on SYN and SYNACK packets.
+ *	But, this can also be called on packets in the established flow when
+ *	the fast version below fails.
+ *	FIXME: surely this can be more efficient. -- erics
  */
  
-int tcp_parse_options(struct tcphdr *th)
+void tcp_parse_options(struct tcphdr *th, struct tcp_opt *tp)
 {
 	unsigned char *ptr;
 	int length=(th->doff*4)-sizeof(struct tcphdr);
-	int mss = 0;
 
 	ptr = (unsigned char *)(th + 1);
+	tp->sacks = 0;
+	tp->saw_tstamp = 0;
 
 	while(length>0)
 	{
 	  	int opcode=*ptr++;
 	  	int opsize=*ptr++;
+		if (length - opsize < 0)	/* Don't parse partial options */
+			break;
 	  	switch(opcode)
 	  	{
 	  		case TCPOPT_EOL:
-	  			return 0;
+	  			return;
 	  		case TCPOPT_NOP:	/* Ref: RFC 793 section 3.1 */
 	  			length--;
 	  			ptr--;		/* the opsize=*ptr++ above was a mistake */
@@ -276,25 +296,87 @@ int tcp_parse_options(struct tcphdr *th)
 	  		
 	  		default:
 	  			if(opsize<=2)	/* Avoid silly options looping forever */
-	  				return 0;
-	  			switch(opcode)
-	  			{
+	  				return;
+	  			switch(opcode) {
 	  				case TCPOPT_MSS:
-	  					if(opsize==TCPOLEN_MSS && th->syn)
-	  					{
-							mss = ntohs(*(unsigned short *)ptr);
-	  					}
+	  					if(opsize==TCPOLEN_MSS && th->syn) {
+							tp->in_mss = ntohs(*(__u16 *)ptr);
+							if (tp->in_mss == 0)
+								tp->in_mss = 536;
+						}
 	  					break;
-		  				/* Add other options here as people feel the urge to implement stuff like large windows */
+					case TCPOPT_WINDOW:
+	  					if(opsize==TCPOLEN_WINDOW && th->syn)
+							if (sysctl_tcp_window_scaling)
+								tp->snd_wscale = *(__u8 *)ptr;
+						break;
+					case TCPOPT_SACK_PERM:
+	  					if(opsize==TCPOLEN_SACK_PERM && th->syn)
+							if (sysctl_tcp_sack)
+								tp->sack_ok = 1;
+					case TCPOPT_TIMESTAMP:
+	  					if(opsize==TCPOLEN_TIMESTAMP) {
+							/* Cheaper to set again then to
+							 * test syn. Optimize this?
+							 */
+							if (sysctl_tcp_timestamps)
+								tp->tstamp_ok = 1;
+							tp->saw_tstamp = 1;
+							tp->rcv_tsval = ntohl(*(__u32 *)ptr);
+							tp->rcv_tsecr = ntohl(*(__u32 *)(ptr+4));
+						}
+						break;
+					case TCPOPT_SACK:
+						tp->sacks = (opsize-2)>>3;
+						if (tp->sacks<<3 == opsize-2) {
+							int i;
+							for (i = 0; i < tp->sacks; i++) {
+								tp->left_sack[i] = ntohl(((__u32 *)ptr)[2*i]);
+								tp->right_sack[i] = ntohl(((__u32 *)ptr)[2*i+1]);
+							}
+						} else
+							tp->sacks = 0;
 	  			}
 	  			ptr+=opsize-2;
 	  			length-=opsize;
 	  	}
 	}
-
-	return mss;
 }
 
+/* Fast parse options. This hopes to only see timestamps.
+ * If it is wrong it falls back on tcp_parse_option().
+ * This should probably get extended for timestamps + SACK as well.
+ * Assembly code anyone? -- erics
+ */
+static __inline__ int tcp_fast_parse_options(struct tcphdr *th, struct tcp_opt *tp)
+{
+	if (tp->tcp_header_len == sizeof(struct tcphdr))
+		return 0;
+	if (th->doff == sizeof(struct tcphdr)>>2) {
+		tp->saw_tstamp = 0;
+		tp->sacks = 0;
+		return 0;
+	} else if (th->doff == sizeof(struct tcphdr)+3) {
+		__u32 *ptr = (__u32 *)(th + 1);
+		if (*ptr == htonl((TCPOPT_NOP << 24) | (TCPOPT_NOP << 16)
+				  | (TCPOPT_TIMESTAMP << 8) | TCPOLEN_TIMESTAMP)) {
+			tp->saw_tstamp = 1;
+			tp->sacks = 0;
+			tp->rcv_tsval = ntohl(*++ptr);
+			tp->rcv_tsecr = ntohl(*++ptr);
+			return 1;
+		}
+	}
+	tcp_parse_options(th,tp);
+	return 1;
+}
+
+
+#if 0
+
+/*
+ * This is the old fast retransmit code. It will go away eventually. -- erics
+ */
 
 /* 
  *  See draft-stevens-tcpca-spec-01 for documentation.
@@ -363,8 +445,141 @@ static void tcp_fast_retrans(struct sock *sk, u32 ack, int not_dup)
 			tp->snd_cwnd = max(tp->snd_ssthresh, 1);
 			tp->retransmits = 0;
 		}
-		tp->dup_acks = 0;
+		sk->dup_acks = 0;
+
+		/* FIXME: This is wrong if the new ack that arrives
+		 * is below the value for high_seq.
+		 */
 		tp->high_seq = 0;
+	}
+}
+#endif
+
+#define FLAG_DATA		0x01
+#define FLAG_WIN_UPDATE		0x02
+#define FLAG_DATA_ACKED		0x04
+
+static __inline__ void clear_fast_retransmit(struct sock *sk) {
+	struct tcp_opt *tp=&(sk->tp_pinfo.af_tcp);
+	if (sk->dup_acks > 3) {
+		tp->retrans_head = NULL;
+		tp->snd_cwnd = max(tp->snd_ssthresh, 1);
+	}
+	sk->dup_acks = 0;
+}
+
+/*
+ * NOTE: This code assumes that sk->dup_acks gets cleared when a
+ * retransmit timer fires.
+ */
+
+static void tcp_fast_retrans(struct sock *sk, u32 ack, int not_dup)
+{
+	struct tcp_opt *tp=&(sk->tp_pinfo.af_tcp);
+
+	/*
+	 * Note: If not_dup is set this implies we got a
+	 * data carrying packet or a window update.
+	 * This carries no new information about possible
+	 * lost packets, so we have to ignore it for the purposes
+	 * of counting duplicate acks. Ideally this does not imply we
+	 * should stop our fast retransmit phase, more acks may come
+	 * later without data to help us. Unfortunately this would make
+	 * the code below much more complex. For now if I see such
+	 * a packet I clear the fast retransmit phase.
+	 */
+
+	if (ack == tp->snd_una
+	&& tp->packets_out && (not_dup == 0)) {
+		/*
+		 * This is the standard reno style fast retransmit branch.
+		 */
+
+                /*
+                 * 1. When the third duplicate ack is received, set ssthresh 
+                 * to one half the current congestion window, but no less 
+                 * than two segments. Retransmit the missing segment.
+                 */
+		if (tp->high_seq == 0 || after(ack, tp->high_seq)) {
+			sk->dup_acks++;
+			if (sk->dup_acks == 3) {
+				sk->dup_acks++;
+                                tp->snd_ssthresh = max(tp->snd_cwnd >> 1, 2);
+                                tp->snd_cwnd = tp->snd_ssthresh + 3;
+				tp->high_seq = tp->snd_nxt;
+                                tcp_do_retransmit(sk, 0);
+                                tcp_reset_xmit_timer(sk, TIME_RETRANS, tp->rto);
+			}
+		}
+
+                /*
+                 * 2. Each time another duplicate ACK arrives, increment 
+                 * cwnd by the segment size. [...] Transmit a packet...
+                 *
+                 * Packet transmission will be done on normal flow processing
+                 * since we're not in "retransmit mode"
+                 */
+                if (sk->dup_acks > 3)
+                        tp->snd_cwnd++;
+	} else if (tp->high_seq != 0) {
+		/*
+		 * In this branch we deal with clearing the Floyd style
+		 * block on duplicate fast retransmits, and if requested
+		 * we do Hoe style secondardy fast retransmits.
+		 */
+
+		if (!before(ack,tp->high_seq) || (not_dup&FLAG_DATA) != 0)
+		{
+			/*
+			 * Once we have acked all the packets up to high_seq
+			 * we are done this fast retransmit phase.
+			 * Alternatively data arrived. In this case we
+			 * Have to abort the fast retransmit attempt.
+			 * Note that we do want to accept a window
+			 * update since this is expected with Hoe's algorithm.
+			 */
+			clear_fast_retransmit(sk);
+
+			/*
+			 * After we have cleared up to high_seq we can
+			 * clear the Floyd style block.
+			 */
+			if (after(ack,tp->high_seq))
+				tp->high_seq = 0;
+		} else if (sk->dup_acks >= 3) {
+			if (sysctl_tcp_hoe_retransmits) {
+				/*
+				 * Hoe Style. We didn't ack the whole
+				 * window. Take this as a cue that
+				 * another packet was lost and retransmit it.
+				 * Don't muck with the congestion window here.
+				 * Note that we have to be careful not to
+				 * act if this was a window update and it
+				 * didn't ack new data, since this does
+				 * not indicate a packet left the system.
+				 * We can test this by just checking
+				 * if ack changed from snd_una, since
+				 * the only way to get here without changing
+				 * advancing from snd_una is if this was a
+				 * window update.
+				 */
+				if (ack != tp->snd_una && before(ack,tp->high_seq)) {
+                                	tcp_do_retransmit(sk, 0);
+                                	tcp_reset_xmit_timer(sk, TIME_RETRANS,
+						tp->rto);
+				}
+			} else {
+				/*
+				 * Reno style. We didn't ack the whole
+				 * window, now we have to drop out of
+				 * fast retransmit and wait for a timeout.
+				 */
+				clear_fast_retransmit(sk);
+			}
+		}
+	} else {
+		/* clear any aborted fast retransmit starts */
+		sk->dup_acks = 0;
 	}
 }
 
@@ -490,10 +705,6 @@ static void tcp_cong_avoid_vanj(struct sock *sk, u32 seq, u32 ack, u32 seq_rtt)
         }       
 }
 
-
-#define FLAG_DATA		0x01
-#define FLAG_WIN_UPDATE		0x02
-#define FLAG_DATA_ACKED		0x04
 
 static int tcp_clean_rtx_queue(struct sock *sk, __u32 ack, __u32 *seq,
 			       __u32 *seq_rtt)
@@ -652,8 +863,15 @@ static int tcp_ack(struct sock *sk, struct tcphdr *th,
 		 * we reset the backoff and rto.  This allows us to deal
 		 * with a situation where the network delay has increased
 		 * suddenly.  I.e. Karn's algorithm. (SIGCOMM '87, p5.)
+		 * Note: If we have timestamps, then we prefer to use them.
+		 * FIXME: we should be using timestamps on the first packet
+		 * after a retransmit, and possibly sooner. This implies
+		 * changes to the way that the rtt estimator code must work.
 		 */
+
 		if (flag & FLAG_DATA_ACKED) {
+			if (tp->saw_tstamp)
+				seq_rtt = (jiffies-tp->rcv_tsecr);
 			tcp_rtt_estimator(tp, seq_rtt);
 			(*tcp_sys_cong_ctl_f)(sk, seq, ack, seq_rtt);
 		}
@@ -1099,6 +1317,21 @@ int tcp_rcv_established(struct sock *sk, struct sk_buff *skb,
 	 *	We do checksum and copy also but from device to kernel.
 	 */
 
+	tp = &(sk->tp_pinfo.af_tcp); 
+
+	/*
+	 * RFC1323: H1. Apply PAWS check first.
+	 */
+	if (tcp_fast_parse_options(th,tp)) {
+		if (tp->saw_tstamp && tcp_paws_discard(tp)) {
+			if (!th->rst) {
+				tcp_send_ack(sk);
+				kfree_skb(skb, FREE_READ);
+				return 0;
+			}
+		}
+	}
+
 	flg = *(((u32 *)th) + 3);
 		
 	/*
@@ -1111,6 +1344,9 @@ int tcp_rcv_established(struct sock *sk, struct sk_buff *skb,
 
 	if (flg == tp->pred_flags && skb->seq == tp->rcv_nxt) {
 		if (len <= sizeof(struct tcphdr)) {
+			/* Pure ack. Don't even bother checking
+			 * the timestamp here. It can't be relevant.
+			 */
 			if (len == sizeof(struct tcphdr)) {
 				tcp_ack(sk, th, skb->seq, skb->ack_seq, len);
 				tcp_data_snd_check(sk);
@@ -1125,7 +1361,14 @@ int tcp_rcv_established(struct sock *sk, struct sk_buff *skb,
 			
 			skb_queue_tail(&sk->receive_queue, skb);
 			tp->rcv_nxt = skb->end_seq;
+			/* FIXME: this is wrong with timetamps in the packet */
 			tp->bytes_rcv += len - sizeof(struct tcphdr);
+
+			if (tp->saw_tstamp && !before(tp->last_ack_sent,skb->seq)
+			&& before(tp->last_ack_sent,skb->end_seq)) {
+				tp->ts_recent = tp->rcv_tsval;
+				tp->ts_recent_stamp = jiffies;
+			}
 			
 			sk->data_ready(sk, 0);
 			tcp_delack_estimator(tp);
@@ -1137,6 +1380,12 @@ int tcp_rcv_established(struct sock *sk, struct sk_buff *skb,
 
 			return 0;
 		}
+	}
+
+	if (tp->saw_tstamp && !before(tp->last_ack_sent,skb->seq)
+	&& before(tp->last_ack_sent,skb->end_seq)) {
+		tp->ts_recent = tp->rcv_tsval;
+		tp->ts_recent_stamp = jiffies;
 	}
 
 	if (!tcp_sequence(tp, skb->seq, skb->end_seq)) {
@@ -1203,7 +1452,6 @@ int tcp_rcv_state_process(struct sock *sk, struct sk_buff *skb,
 {
 	struct tcp_opt *tp = &(sk->tp_pinfo.af_tcp);
 	int queued = 0;
-	int rcv_mss;
 
 	/*
 	 *	state == CLOSED
@@ -1286,13 +1534,27 @@ int tcp_rcv_state_process(struct sock *sk, struct sk_buff *skb,
 			tp->snd_wl2 = skb->ack_seq;
 
 			tp->fin_seq = skb->seq;
-			tcp_send_ack(sk);
 
 			tcp_set_state(sk, TCP_ESTABLISHED);
-			rcv_mss = tcp_parse_options(th);
-			
-			if (rcv_mss)
-				sk->mss = min(sk->mss, rcv_mss);
+			tcp_parse_options(th,tp);
+			/* FIXME: need to make room for SACK still */
+			if (tp->tstamp_ok) {
+				tp->tcp_header_len = sizeof(struct tcphdr) + 12;	/* FIXME: Define constant! */
+				sk->dummy_th.doff += 3;		/* reserve space of options */
+			} else
+				tp->tcp_header_len = sizeof(struct tcphdr);
+			if (tp->saw_tstamp) {
+				tp->ts_recent = tp->rcv_tsval;
+				tp->ts_recent_stamp = jiffies;
+			}
+
+			/* Can't be earlier, doff would be wrong. */
+			tcp_send_ack(sk);
+
+			if (tp->in_mss)
+				sk->mss = min(sk->mss, tp->in_mss);
+			/* take out space for tcp options */
+			sk->mss -= tp->tcp_header_len - sizeof(struct tcphdr);
 			
 			sk->dummy_th.dest = th->source;
 			sk->copied_seq = tp->rcv_nxt;
@@ -1312,6 +1574,11 @@ int tcp_rcv_state_process(struct sock *sk, struct sk_buff *skb,
 				 * tcp_connect.
 				 */
 				tcp_set_state(sk, TCP_SYN_RECV);
+				tcp_parse_options(th,tp);
+				if (tp->saw_tstamp) {
+					tp->ts_recent = tp->rcv_tsval;
+					tp->ts_recent_stamp = jiffies;
+				}
 				
 				tp->rcv_nxt = skb->seq + 1;
 				tp->rcv_wup = skb->seq + 1;
@@ -1365,6 +1632,32 @@ int tcp_rcv_state_process(struct sock *sk, struct sk_buff *skb,
 		}
 
 		break;
+	}
+
+	/*
+	 *   Parse the tcp_options present on this header.
+	 *   By this point we really only expect timestamps and SACKs.
+	 *   Note that this really has to be here and not later for PAWS
+	 *   (RFC1323) to work.
+	 */
+	if (tcp_fast_parse_options(th,tp)) {
+		if (tp->saw_tstamp) {
+			if (tcp_paws_discard(tp)) {
+				if (!th->rst) {
+					tcp_send_ack(sk);
+					goto discard;
+				}
+			}
+			/*
+			 *	Record changes to ts_recent.
+			 */
+			if (!before(tp->last_ack_sent,skb->seq)
+			&& before(tp->last_ack_sent,skb->end_seq))
+			{
+				tp->ts_recent = tp->rcv_tsval;
+				tp->ts_recent_stamp = jiffies;
+			}
+		}
 	}
 
 	/* step 1: check sequence number */

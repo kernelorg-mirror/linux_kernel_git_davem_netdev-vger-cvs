@@ -5,7 +5,7 @@
  *
  *		Implementation of the Transmission Control Protocol(TCP).
  *
- * Version:	$Id: tcp_output.c,v 1.38 1997-04-20 09:50:35 davem Exp $
+ * Version:	$Id: tcp_output.c,v 1.39 1997-04-20 22:50:55 schenk Exp $
  *
  * Authors:	Ross Biro, <bir7@leland.Stanford.Edu>
  *		Fred N. van Kempen, <waltje@uWalt.NL.Mugnet.ORG>
@@ -33,6 +33,11 @@
  */
 
 #include <net/tcp.h>
+
+extern int sysctl_tcp_sack;
+extern int sysctl_tcp_tsack;
+extern int sysctl_tcp_timestamps;
+extern int sysctl_tcp_window_scaling;
 
 /*
  *	Get rid of any delayed acks, we sent one already..
@@ -89,6 +94,28 @@ static __inline__ int tcp_snd_test(struct sock *sk, struct sk_buff *skb)
 	return (nagle_check && tp->packets_out < tp->snd_cwnd &&
 		!after(skb->end_seq, tp->snd_una + tp->snd_wnd) &&
 		tp->retransmits == 0);
+}
+
+static __inline__ void tcp_build_options(__u32 *ptr, struct tcp_opt *tp)
+{
+	/* FIXME: We will still need to do SACK here. */
+	if (tp->tstamp_ok) {
+		*ptr++ = ntohl((TCPOPT_NOP << 24)
+			| (TCPOPT_NOP << 16)
+                        | (TCPOPT_TIMESTAMP << 8)
+			| TCPOLEN_TIMESTAMP);
+		*ptr++ = htonl(jiffies);
+		*ptr = htonl(tp->ts_recent);
+	}
+}
+
+static __inline__ void tcp_update_options(__u32 *ptr, struct tcp_opt *tp)
+{
+	/* FIXME: We will still need to do SACK here. */
+	if (tp->tstamp_ok) {
+		*++ptr = htonl(jiffies);
+		*++ptr = htonl(tp->ts_recent);
+	}
 }
 
 /*
@@ -154,8 +181,9 @@ int tcp_send_skb(struct sock *sk, struct sk_buff *skb)
 		 *	This is going straight out
 		 */
 
-		th->ack_seq = htonl(tp->rcv_nxt);
+		tp->last_ack_sent = th->ack_seq = htonl(tp->rcv_nxt);
 		th->window = htons(tcp_select_window(sk));
+		tcp_update_options((__u32 *)(th+1),tp);
 
 		tp->af_specific->send_check(sk, th, size, skb);
 
@@ -218,7 +246,7 @@ static int tcp_fragment(struct sock *sk, struct sk_buff *skb, u32 len)
 	th = skb->h.th;
 
 	/* size of new segment */
-	nsize = skb->tail - ((unsigned char *) (th + 1)) - len;
+	nsize = skb->tail - ((unsigned char *)(th)+tp->tcp_header_len) - len;
 
 	if (nsize <= 0)
 	{
@@ -251,11 +279,13 @@ static int tcp_fragment(struct sock *sk, struct sk_buff *skb, u32 len)
 	 *	Move the TCP header over
 	 */
 	
-	nth = (struct tcphdr *) skb_put(buff, sizeof(*th));
+	nth = (struct tcphdr *) skb_put(buff, tp->tcp_header_len);
 
 	buff->h.th = nth;
 	
-	memcpy(nth, th, sizeof(*th));
+	memcpy(nth, th, tp->tcp_header_len);
+
+	/* FIXME: Make sure this gets tcp options right. */
 	
 	/*
 	 *	Correct the new header
@@ -265,27 +295,23 @@ static int tcp_fragment(struct sock *sk, struct sk_buff *skb, u32 len)
 	buff->end_seq = skb->end_seq;
 	nth->seq = htonl(buff->seq);
 	nth->check = 0;
-	nth->doff  = 5; 
+	nth->doff  = th->doff;
 	
 	/* urg data is always an headache */
-	if (th->urg)
-	{
-		if (th->urg_ptr > len)
-		{
+	if (th->urg) {
+		if (th->urg_ptr > len) {
 			th->urg = 0;
 			nth->urg_ptr -= len;
-		}
-		else
-		{
+		} else {
 			nth->urg = 0;
 		}
 	}
 
 	/*
-	 *	Copy TCP options and data start to our new buffer
+	 *	Copy data tail to our new buffer
 	 */
-	
-	buff->csum = csum_partial_copy(((u8 *)(th + 1)) + len,
+
+	buff->csum = csum_partial_copy(((u8 *)(th)+tp->tcp_header_len) + len,
 				       skb_put(buff, nsize),
 				       nsize, 0);
        
@@ -296,7 +322,7 @@ static int tcp_fragment(struct sock *sk, struct sk_buff *skb, u32 len)
 
 	/* remember to checksum this packet afterwards */
 	th->check = 0;
-	skb->csum = csum_partial((u8*) (th + 1), skb->tail - ((u8 *) (th + 1)),
+	skb->csum = csum_partial((u8*)(th) + tp->tcp_header_len, skb->tail - ((u8 *) (th)+tp->tcp_header_len),
 				 0);
 
 	skb_append(skb, buff);
@@ -332,15 +358,12 @@ static int tcp_wrxmit_frag(struct sock *sk, struct sk_buff *skb, int size)
 	SOCK_DEBUG(sk, "tcp_write_xmit: frag needed size=%d mss=%d\n",
 		   size, sk->mss);
 
-	if (tcp_fragment(sk, skb, sk->mss))
-	{
+	if (tcp_fragment(sk, skb, sk->mss)) {
 		/* !tcp_frament Failed! */
 		tp->send_head = skb;
 		tp->packets_out--;
 		return -1;
-	}
-	else
-	{
+	} else {
 		/* 
 		 * If tcp_fragment succeded then
 		 * the send head is the resulting
@@ -419,8 +442,9 @@ void tcp_write_xmit(struct sock *sk)
 				break;
 		}
 
-		th->ack_seq = htonl(tp->rcv_nxt);
+		tp->last_ack_sent = th->ack_seq = htonl(tp->rcv_nxt);
 		th->window = rcv_wnd;
+		tcp_update_options((__u32 *)(th+1),tp);
 
 		tp->af_specific->send_check(sk, th, size, skb);
 
@@ -577,11 +601,11 @@ static int tcp_retrans_try_collapse(struct sock *sk, struct sk_buff *skb)
 	 *  size of tcp payload
 	 */
 
-	size1 = skb->tail - (u8 *) (th1 + 1);
+	size1 = skb->tail - (u8 *) (th1)+(th1->doff<<2);
 	
 	th2 = buff->h.th;
 
-	size2 = buff->tail - (u8 *) (th2 + 1); 
+	size2 = buff->tail - (u8 *) (th2)+(th2->doff<<2); 
 
 	if (size2 > avail || size1 + size2 > sk->mss )
 		return -1;
@@ -614,11 +638,11 @@ static int tcp_retrans_try_collapse(struct sock *sk, struct sk_buff *skb)
 
 	/* 
 	 *	Header checksum will be set by the retransmit procedure
-	 *	after calling rebuild header
+	 *	after calling rebuild header.
 	 */
 
 	th1->check = 0;
-	skb->csum = csum_partial((u8*) (th1+1), size1 + size2, 0);
+	skb->csum = csum_partial((u8*)(th1)+(th1->doff<<2), size1 + size2, 0);
 
 	return 0;
 }
@@ -659,7 +683,7 @@ void tcp_do_retransmit(struct sock *sk, int all)
 
 		th = skb->h.th;
 
-		tcp_size = skb->tail - ((unsigned char *) (th + 1));
+		tcp_size = skb->tail - ((unsigned char *)(th)+tp->tcp_header_len);
 
 		if (tcp_size > sk->mss) {
 			if (tcp_fragment(sk, skb, sk->mss)) {
@@ -688,8 +712,9 @@ void tcp_do_retransmit(struct sock *sk, int all)
 		 *	update ack and window
 		 */
 
-		th->ack_seq = htonl(tp->rcv_nxt);
+		tp->last_ack_sent = th->ack_seq = htonl(tp->rcv_nxt);
 		th->window = ntohs(tcp_select_window(sk));
+		tcp_update_options((__u32 *)(th+1),tp);
 
 		size = skb->tail - (unsigned char *) th;
 		tp->af_specific->send_check(sk, th, size, skb);
@@ -712,8 +737,6 @@ void tcp_do_retransmit(struct sock *sk, int all)
 		ct++;
 		sk->prot->retransmits++;
 		tcp_statistics.TcpRetransSegs++;
-
-		tp->high_seq = tp->snd_nxt;
 
 		/*
 		 *	Only one retransmit requested.
@@ -753,7 +776,7 @@ void tcp_send_fin(struct sock *sk)
 	int tmp;
 	
 		
-	buff = sock_wmalloc(sk, MAX_RESET_SIZE, 1, GFP_KERNEL);
+	buff = sock_wmalloc(sk, BASE_ACK_SIZE + tp->tcp_header_len, 1, GFP_KERNEL);
 
 	if (buff == NULL)
 	{
@@ -778,14 +801,14 @@ void tcp_send_fin(struct sock *sk)
 	{
 		int t;
   		/*
-  		 *	Finish anyway, treat this as a send that got lost. 
-  		 *	(Not good).
+                 * FIXME: We must not throw this out. Eventually we must
+                 * put a FIN into the queue, otherwise it never gets queued.
   		 */
   		 
 		kfree_skb(buff, FREE_WRITE);
 		sk->write_seq++;
 		t=del_timer(&sk->timer);
-		if(t)
+		if (t)
 			add_timer(&sk->timer);
 		else
 			tcp_reset_msl_timer(sk, TIME_CLOSE, TCP_TIMEWAIT_LEN);
@@ -797,8 +820,9 @@ void tcp_send_fin(struct sock *sk)
 	 *	if so simply add the fin to that buffer, not send it ahead.
 	 */
 
-	t1 =(struct tcphdr *)skb_put(buff,sizeof(struct tcphdr));
+	t1 =(struct tcphdr *)skb_put(buff,tp->tcp_header_len);
 	buff->h.th =  t1;
+	tcp_build_options((__u32 *)(t1+1),tp);
 
 	memcpy(t1, th, sizeof(*t1));
 	buff->seq = sk->write_seq;
@@ -844,7 +868,6 @@ int tcp_send_synack(struct sock *sk)
 	struct sk_buff * skb;	
 	struct sk_buff * buff;
 	struct tcphdr *th;
-	unsigned char *ptr;
 	int tmp;
 	
 	skb = sock_wmalloc(sk, MAX_SYN_SIZE, 1, GFP_ATOMIC);
@@ -878,15 +901,13 @@ int tcp_send_synack(struct sock *sk)
 
 	th->window = ntohs(tp->rcv_wnd);
 
-	th->ack_seq = htonl(tp->rcv_nxt);
-	th->doff = sizeof(*th)/4 + 1;
+	tp->last_ack_sent = th->ack_seq = htonl(tp->rcv_nxt);
 
-	ptr = skb_put(skb, TCPOLEN_MSS);
-	ptr[0] = TCPOPT_MSS;
-	ptr[1] = TCPOLEN_MSS;
-	ptr[2] = ((sk->mss) >> 8) & 0xff;
-	ptr[3] = (sk->mss) & 0xff;
-	skb->csum = csum_partial(ptr, TCPOLEN_MSS, 0);
+	tmp = tcp_syn_build_options(skb, sk->mss,
+		tp->sack_ok, tp->tstamp_ok,
+		tp->snd_wscale?tp->rcv_wscale:0);
+	skb->csum = 0;
+	th->doff = sizeof(*th)/4 + (tmp>>2);
 
 	tp->af_specific->send_check(sk, th, sizeof(*th)+4, skb);
 
@@ -964,9 +985,11 @@ void tcp_send_ack(struct sock *sk)
 	/*
 	 * We need to grab some memory, and put together an ack,
 	 * and then put it into the queue to be sent.
+	 * FIXME: is it better to waste memory hear and use a
+	 * constant sized ACK?
 	 */
 
-	buff = sock_wmalloc(sk, MAX_ACK_SIZE, 1, GFP_ATOMIC);
+	buff = sock_wmalloc(sk, BASE_ACK_SIZE + tp->tcp_header_len, 1, GFP_ATOMIC);
 	if (buff == NULL) 
 	{
 		/* 
@@ -1000,9 +1023,9 @@ void tcp_send_ack(struct sock *sk)
 		return;
 	}
 
-	th =(struct tcphdr *)skb_put(buff,sizeof(struct tcphdr));
-
+	th = (struct tcphdr *)skb_put(buff,tp->tcp_header_len);
 	memcpy(th, &sk->dummy_th, sizeof(struct tcphdr));
+	tcp_build_options((__u32 *)(th+1),tp);
 
 	/*
 	 *	Swap the send and the receive. 
@@ -1010,13 +1033,13 @@ void tcp_send_ack(struct sock *sk)
 	 
 	th->window	= ntohs(tcp_select_window(sk));
 	th->seq		= ntohl(tp->snd_nxt);
-	th->ack_seq	= ntohl(tp->rcv_nxt);
+	tp->last_ack_sent = th->ack_seq	= ntohl(tp->rcv_nxt);
 
   	/*
   	 *	Fill in the packet and send it
   	 */
 
-	tp->af_specific->send_check(sk, th, sizeof(struct tcphdr), buff);
+	tp->af_specific->send_check(sk, th, tp->tcp_header_len, buff);
 
 	SOCK_DEBUG(sk, "\rtcp_send_ack: seq %x ack %x\n",
 		   tp->snd_nxt, tp->rcv_nxt);
@@ -1108,7 +1131,7 @@ void tcp_write_wakeup(struct sock *sk)
 	}
 	else
 	{	
-		buff = sock_wmalloc(sk,MAX_ACK_SIZE, 1, GFP_ATOMIC);
+		buff = sock_wmalloc(sk, MAX_ACK_SIZE, 1, GFP_ATOMIC);
 		if (buff == NULL) 
 			return;
 
@@ -1128,6 +1151,9 @@ void tcp_write_wakeup(struct sock *sk)
 
 		t1 = (struct tcphdr *) skb_put(buff, sizeof(struct tcphdr));
 		memcpy(t1,(void *) &sk->dummy_th, sizeof(*t1));
+		/* FIXME: should zero window probes have SACK and/or TIMESTAMP data?
+		 * If so we have to tack them on here.
+		 */
 
 		/*
 		 *	Use a previous sequence.
@@ -1138,6 +1164,7 @@ void tcp_write_wakeup(struct sock *sk)
 /*		t1->fin = 0;	-- We are sending a 'previous' sequence, and 0 bytes of data - thus no FIN bit */
 		t1->ack_seq = htonl(tp->rcv_nxt);
 		t1->window = htons(tcp_select_window(sk));
+		t1->doff = 5;	/* value from dummy_th may be larger */
 
 		tp->af_specific->send_check(sk, t1, sizeof(*t1), buff);
 	}

@@ -5,7 +5,7 @@
  *
  *		Implementation of the Transmission Control Protocol(TCP).
  *
- * Version:	$Id: tcp.c,v 1.57 1997-04-20 09:08:11 davem Exp $
+ * Version:	$Id: tcp.c,v 1.58 1997-04-20 22:50:48 schenk Exp $
  *
  * Authors:	Ross Biro, <bir7@leland.Stanford.Edu>
  *		Fred N. van Kempen, <waltje@uWalt.NL.Mugnet.ORG>
@@ -631,6 +631,9 @@ unsigned int tcp_poll(struct socket *sock, poll_table *wait)
 		     sk->urginline || !sk->urg_data))
 			mask |= POLLIN | POLLRDNORM;
 
+		/* FIXME: this assumed sk->mtu is correctly maintained.
+		 * I see no evidence this is the case. -- erics
+		 */
 		if (!(sk->shutdown & SEND_SHUTDOWN) &&
 		     (sock_wspace(sk) >= sk->mtu+128+sk->prot->max_header))
 			mask |= POLLOUT | POLLWRNORM;
@@ -682,6 +685,8 @@ int tcp_ioctl(struct sock *sk, int cmd, unsigned long arg)
 
 /* 
  *	This routine builds a generic TCP header. 
+ *	It also builds in the RFC1323 Timestamp.
+ *	It can't (unfortunately) do SACK as well.
  */
  
 extern __inline int tcp_build_header(struct tcphdr *th, struct sock *sk, int push)
@@ -692,11 +697,24 @@ extern __inline int tcp_build_header(struct tcphdr *th, struct sock *sk, int pus
 	th->seq = htonl(sk->write_seq);
 	th->psh =(push == 0) ? 1 : 0;
 	tp->bytes_rcv = 0;
-	sk->ack_timed = 0;
 	th->ack_seq = htonl(tp->rcv_nxt);
 	th->window = htons(tcp_select_window(sk));
 
-	return(sizeof(*th));
+	/* FIXME: could use the inline found in tcp_output.c as well.
+	 * Probably that means we should move these up to an include file. --erics
+	 */
+	if (tp->tstamp_ok) {
+		__u32 *ptr = (__u32 *)(th+1);
+		*ptr++ = ntohl((TCPOPT_NOP << 24) | (TCPOPT_NOP << 16)
+			| (TCPOPT_TIMESTAMP << 8) | TCPOLEN_TIMESTAMP);
+		/* FIXME: Not sure it's worth setting these here already, but I'm
+	 	 * also not sure we replace them on all paths later. --erics
+		 */
+		*ptr++ = jiffies;
+		*ptr++ = tp->ts_recent;
+	}
+
+	return(tp->tcp_header_len);
 }
 
 /*
@@ -803,8 +821,7 @@ int tcp_do_sendmsg(struct sock *sk, int iovlen, struct iovec *iov, int flags)
 		if (sk->err)
 			return sock_error(sk);
 
-		if (sk->state != TCP_SYN_SENT && sk->state != TCP_SYN_RECV)
-		{
+		if (sk->state != TCP_SYN_SENT && sk->state != TCP_SYN_RECV) {
 			if (sk->keepopen)
 				send_sig(SIGPIPE, current, 0);
 			return -EPIPE;
@@ -823,15 +840,13 @@ int tcp_do_sendmsg(struct sock *sk, int iovlen, struct iovec *iov, int flags)
 	 *	Ok commence sending
 	 */
 
-	while(--iovlen >= 0)
-	{
+	while(--iovlen >= 0) {
 		int seglen=iov->iov_len;
 		unsigned char * from=iov->iov_base;
 
 		iov++;
 
-		while(seglen > 0)
-		{
+		while(seglen > 0) {
 			unsigned int actual_win;
 			int copy;
 			int tmp;
@@ -842,8 +857,7 @@ int tcp_do_sendmsg(struct sock *sk, int iovlen, struct iovec *iov, int flags)
 			/*
 			 * Stop on errors
 			 */
-			if (sk->err) 
-			{
+			if (sk->err) {
 				if (copied) 
 					return copied;
 				return sock_error(sk);
@@ -852,8 +866,7 @@ int tcp_do_sendmsg(struct sock *sk, int iovlen, struct iovec *iov, int flags)
 			/*
 			 *	Make sure that we are established. 
 			 */
-			if (sk->shutdown & SEND_SHUTDOWN) 
-			{
+			if (sk->shutdown & SEND_SHUTDOWN) {
 				if (copied)
 					return copied;
 				send_sig(SIGPIPE,current,0);
@@ -865,16 +878,16 @@ int tcp_do_sendmsg(struct sock *sk, int iovlen, struct iovec *iov, int flags)
 			 */
 
 			/* if we have queued packets */
-			if (tp->send_head && !(flags & MSG_OOB) ) 
-			{
+			if (tp->send_head && !(flags & MSG_OOB) ) {
 				int tcp_size;
 
 				/* Tail */
 
 				skb = sk->write_queue.prev;
 				tcp_size = skb->tail -
-					(unsigned char *)(skb->h.th + 1);
+					((unsigned char *)(skb->h.th) + tp->tcp_header_len);
 
+				printk("extending buffer\n");
 				/*
 				 * This window_seq test is somewhat dangerous
 				 * If the remote does SWS avoidance we should
@@ -886,8 +899,7 @@ int tcp_do_sendmsg(struct sock *sk, int iovlen, struct iovec *iov, int flags)
 
 				if (skb->end > skb->tail &&
 				    sk->mss - tcp_size > 0 &&
-				    tp->snd_nxt < skb->end_seq) 
-				{
+				    tp->snd_nxt < skb->end_seq) {
 					int tcopy;
 					
 					tcopy = tcp_append_tail(sk, skb, from,
@@ -999,12 +1011,16 @@ int tcp_do_sendmsg(struct sock *sk, int iovlen, struct iovec *iov, int flags)
 				return(tmp);
 			}
 
-			skb->h.th =(struct tcphdr *) 
-			  skb_put(skb,sizeof(struct tcphdr));
+			skb->h.th =(struct tcphdr *)
+			  skb_put(skb,tp->tcp_header_len);
 
 			seglen -= copy;
 			tmp = tcp_build_header(skb->h.th, sk, seglen || iovlen);
+			/* FIXME: still need to think about SACK options here. */
 
+			/* FIXME: This can't happen with current build_header.
+			 * Is this needed for future plans?
+			 */
                         if (tmp < 0) 
                         {
                                 kfree_skb(skb, FREE_WRITE);
@@ -1013,8 +1029,7 @@ int tcp_do_sendmsg(struct sock *sk, int iovlen, struct iovec *iov, int flags)
                                 return(tmp);
                         }
 
-			if (flags & MSG_OOB)
-			{
+			if (flags & MSG_OOB) {
 				skb->h.th->urg = 1;
 				skb->h.th->urg_ptr = ntohs(copy);
 			}
