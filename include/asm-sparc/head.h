@@ -15,6 +15,8 @@
 #define BOOT_MSG_LEN    61
 #define BOOT_MSG2_LEN   50
 
+#define  SUN4_PROM_VECTOR   0xFFE81000
+#define  SUN4_PRINTF   0x84               /* Offset into SUN4_PROM_VECTOR */
 
 #define WRITE_PAUSE     nop; nop; nop;
 
