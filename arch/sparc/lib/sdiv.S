@@ -1,4 +1,4 @@
-/* $Id: sdiv.S,v 1.3 1996-09-07 23:18:15 davem Exp $
+/* $Id: sdiv.S,v 1.4 1996-09-14 07:38:21 davem Exp $
  * sdiv.S:      This routine was taken from glibc-1.09 and is covered
  *              by the GNU Library General Public License Version 2.
  */
@@ -47,7 +47,7 @@
 	! compute sign of result; if neither is negative, no problem
 	orcc	%o1, %o0, %g0	! either negative?
 	bge	2f			! no, go do the divide
-	 xor	%o1, %o0, %g6	! compute sign in any case
+	 xor	%o1, %o0, %g2	! compute sign in any case
 
 	tst	%o1
 	bge	1f
@@ -358,7 +358,7 @@ Lend_regular_divide:
 
 Lgot_result:
 	! check to see if answer should be < 0
-	tst	%g6
+	tst	%g2
 	bl,a	1f
 	 sub %g0, %o2, %o2
 1:

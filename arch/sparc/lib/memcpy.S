@@ -45,7 +45,7 @@ C_LABEL(amemmove):
 C_LABEL(memmove):
 C_LABEL(__memcpy):
 C_LABEL(memcpy):	/* %o0=dst %o1=src %o2=len */
-	mov	%o0, %g6
+	mov	%o0, %g1
 
 	xor	%o0, %o1, %o4
 	andcc	%o4, 3, %g0
@@ -194,6 +194,6 @@ end_bytes:
 
 out:
 	retl
- 	 mov	%g6, %o0
+ 	 mov	%g1, %o0
 
 
