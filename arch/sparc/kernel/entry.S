@@ -286,9 +286,10 @@ bad_trap_handler:
 	.globl sparc_timer
 sparc_timer:
 	ENTER_IRQ(sparc_timer)
-	sethi	%hi(TIMER_VADDR), %l4
-	or	%l4, %lo(TIMER_VADDR), %l4	! read the limit register
-	ld	[%l4 + 0x4], %l5		! to clear the interrupt
+
+	sethi	%hi(C_LABEL(master_l10_limit)), %l4
+	ld	[%l4 + %lo(C_LABEL(master_l10_limit))], %l4
+	ld	[%l4], %g0			! read the limit register
 
 	std	%g2, [%sp + C_STACK + PT_G2]
 	or	%g0, %g1, %l7
