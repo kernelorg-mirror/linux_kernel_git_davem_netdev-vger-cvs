@@ -1,4 +1,4 @@
-/* $Id: sparc64_ksyms.c,v 1.93 2000-10-27 18:38:48 davem Exp $
+/* $Id: sparc64_ksyms.c,v 1.94 2000-10-27 23:02:38 davem Exp $
  * arch/sparc64/kernel/sparc64_ksyms.c: Sparc64 specific ksyms support.
  *
  * Copyright (C) 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -238,7 +238,9 @@ EXPORT_SYMBOL(dump_thread);
 EXPORT_SYMBOL(dump_fpu);
 EXPORT_SYMBOL(get_pmd_slow);
 EXPORT_SYMBOL(get_pte_slow);
+#ifndef CONFIG_SMP
 EXPORT_SYMBOL(pgt_quicklists);
+#endif
 EXPORT_SYMBOL(put_fs_struct);
 
 /* math-emu wants this */
