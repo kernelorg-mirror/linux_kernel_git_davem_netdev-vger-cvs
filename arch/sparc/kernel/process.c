@@ -1,4 +1,4 @@
-/*  $Id: process.c,v 1.140 1999-09-11 11:30:30 anton Exp $
+/*  $Id: process.c,v 1.141 1999-10-24 06:25:02 anton Exp $
  *  linux/arch/sparc/kernel/process.c
  *
  *  Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -55,7 +55,6 @@ int cpu_idle(void)
 {
 	int ret = -EPERM;
 
-	lock_kernel();
 	if (current->pid != 0)
 		goto out;
 
@@ -100,7 +99,6 @@ int cpu_idle(void)
 	}
 	ret = 0;
 out:
-	unlock_kernel();
 	return ret;
 }
 
