@@ -1,4 +1,4 @@
-/* $Id: rtrap.S,v 1.50 2000-07-28 05:53:50 davem Exp $
+/* $Id: rtrap.S,v 1.51 2000-07-28 09:43:39 davem Exp $
  * rtrap.S: Preparing for return from trap on Sparc V9.
  *
  * Copyright (C) 1997,1998 Jakub Jelinek (jj@sunsite.mff.cuni.cz)
@@ -40,8 +40,9 @@ __handle_preemption:
 __handle_user_windows:
 		wrpr			%g0, RTRAP_PSTATE, %pstate
 		call			fault_in_user_windows
-		 add			%sp, STACK_BIAS + REGWIN_SZ, %g0
-		ba,a,pt			%xcc, __handle_user_windows_continue
+		 nop
+		ba,pt			%xcc, __handle_user_windows_continue
+		 nop
 __handle_perfctrs:
 		/* Don't forget to preserve user window invariants. */
 		wrpr			%g0, RTRAP_PSTATE, %pstate
@@ -54,9 +55,9 @@ __handle_perfctrs:
 		wrpr			%g0, RTRAP_PSTATE, %pstate
 
 		call			fault_in_user_windows
-		 add			%sp, STACK_BIAS + REGWIN_SZ, %o0
+		 nop
 		ba,pt			%xcc, __handle_perfctrs_continue
-		 nop			
+		 nop
 __handle_userfpu:
 		rd			%fprs, %l5
 		andcc			%l5, FPRS_FEF, %g0
