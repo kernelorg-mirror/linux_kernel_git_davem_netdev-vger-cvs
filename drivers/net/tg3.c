@@ -1,4 +1,4 @@
-/* $Id: tg3.c,v 1.40 2001-08-07 09:43:21 davem Exp $
+/* $Id: tg3.c,v 1.41 2001-10-01 23:45:42 jgarzik Exp $
  * tg3.c: Broadcom Tigon3 ethernet driver.
  *
  * Copyright (C) 2001 David S. Miller (davem@redhat.com)
@@ -30,7 +30,7 @@
 #define DRV_MODULE_NAME		"tg3"
 #define PFX DRV_MODULE_NAME	": "
 #define DRV_MODULE_VERSION	"0.01"
-#define DRV_MODULE_RELDATE	"June 14, 2001"
+#define DRV_MODULE_RELDATE	"Oct 1, 2001"
 
 #define TG3_DEF_MAC_MODE	0
 #define TG3_DEF_RX_MODE		0
@@ -39,6 +39,11 @@
 #define TG3_RING_SIZE		512
 #define TG3_RX_RING_BYTES	(sizeof(struct tg3_rx_buffer_desc) * TG3_RING_SIZE)
 #define TG3_TX_RING_BYTES	(sizeof(struct tg3_tx_buffer_desc) * TG3_RING_SIZE)
+#define TX_BUFFS_AVAIL(TP)					\
+	(((TP)->tx_cons <= (TP)->tx_prod) ?			\
+	  (TP)->tx_cons + (TG3_RING_SIZE - 1) - (TP)->tx_prod :	\
+	  (TP)->tx_cons - (TP)->tx_prod - 1)
+#define NEXT_TX(N)		(((N) + 1) & (TG3_RING_SIZE - 1))
 
 #define PKT_BUF_SZ		1536    /* Size of each temporary Rx buffer. */
 
@@ -230,7 +235,50 @@ static int tg3_abnormal_irq(struct net_device *dev, struct tg3 *tp)
 
 static void tg3_tx(struct tg3 *tp)
 {
-	/* XXX Implement me XXX */
+	int work = 100;
+	u32 hw_idx = tp->hw_status->idx[0].tx_consumer;
+	u32 sw_idx = tp->tx_cons;
+
+	while (sw_idx != hw_idx) {
+		struct ring_info *ri = &tp->tx_buffers[sw_idx];
+		struct sk_buff *skb = ri->skb;
+		u32 len;
+
+		if (skb == NULL)
+			BUG();
+
+		if (ri->frag > 0) {
+			skb_frag_t *frag = &skb_shinfo(skb)->frags[ri->frag - 1];
+			len = frag->size;
+		} else {
+			len = skb->len;
+		}
+
+		pci_unmap_single(tp->pdev, ri->mapping, len, PCI_DMA_TODEVICE);
+
+		/* if no frags, or on last frag, free the skb */
+		if ((skb_shinfo(skb)->nr_frags == 0) ||
+		    (skb_shinfo(skb)->nr_frags == ri->frag))
+			dev_kfree_skb_irq(skb);
+
+		memset(&ri, 0, sizeof(*ri));
+
+		rmb();
+		hw_idx = tp->hw_status->idx[0].tx_consumer;
+		sw_idx = NEXT_TX(sw_idx);
+
+		work--;
+		if (work <= 0) {
+			printk(KERN_WARNING "%s: tx work limit reached\n",
+			       tp->dev->name);
+			break;
+		}
+	}
+
+	tp->tx_cons = sw_idx;
+
+	if (netif_queue_stopped(tp->dev) && TX_BUFFS_AVAIL(tp))
+		netif_wake_queue(tp->dev);
 }
 
 static int tg3_alloc_rx_skb(struct tg3 *tp, struct tg3_rx_buffer_desc *desc,
@@ -310,8 +358,6 @@ static void tg3_rx(struct tg3 *tp)
 		netif_rx(skb);
 
 		tp->dev->last_rx = jiffies;
-		tp->net_stats.rx_packets++;
-		tp->net_stats.rx_bytes += len;
 
 next_pkt:
 		rx_std_ptr++;
@@ -355,7 +401,7 @@ static void tg3_interrupt_main_work(struct tg3 *tp)
 
 	if (sblk->idx[0].rx_producer != tp->rx_std_ptr)
 		tg3_rx(tp);
-	if (sblk->idx[0].tx_consumer != tp->tx_std_ptr)
+	if (sblk->idx[0].tx_consumer != tp->tx_cons)
 		tg3_tx(tp);
 }
 
@@ -439,8 +485,69 @@ static void tg3_tx_timeout(struct net_device *dev)
 static int tg3_start_xmit(struct sk_buff *skb, struct net_device *dev)
 {
 	struct tg3 *tp = dev->priv;
+	u32 mapping, len, entry = tp->tx_prod;
+	struct tg3_tx_buffer_desc *txd = &tp->tx_ring[entry];
 
-	/* XXX Implement me XXX */
+	spin_lock_irq(&tp->lock);
+
+	/* if full to TG3_RING_SIZE, queue this skb,
+	 * and stop queueing more, until interrupt handler
+	 * reaps Tx descriptors
+	 */
+	if (TX_BUFFS_AVAIL(tp) <= (skb_shinfo(skb)->nr_frags + 1)) {
+		netif_stop_queue(dev);
+		spin_unlock_irq(&tp->lock);
+		return 1;
+	}
+
+	/* queue skb data, a.k.a. the main skb fragment */
+	tp->tx_buffers[entry].skb = skb;
+	txd = &tp->tx_ring[entry];
+
+	len = skb->len;
+	tp->tx_buffers[entry].frag = 0;
+	tp->tx_buffers[entry].mapping =
+	mapping = pci_map_single(tp->pdev, skb->data, len, PCI_DMA_TODEVICE);
+
+	txd->addr_hi = 0; /* FIXME for PCI64 */
+	txd->addr_lo = cpu_to_le32(mapping);
+	txd->u1.len_flags = cpu_to_le32(TXD_FLAG_END | len);
+	txd->u2.vlan_tag = 0;
+
+	entry = NEXT_TX(entry);
+
+	/* now loop through additional data fragments, and queue them */
+	if (skb_shinfo(skb)->nr_frags > 0) {
+		unsigned i;
+
+		for (i = 0; i < skb_shinfo(skb)->nr_frags; i++) {
+			skb_frag_t *frag = &skb_shinfo(skb)->frags[i];
+
+			tp->tx_buffers[entry].skb = skb;
+			tp->tx_buffers[entry].frag = i + 1;
+			txd = &tp->tx_ring[entry];
+
+			len = frag->size;
+			tp->tx_buffers[entry].mapping =
+			mapping = pci_map_single(tp->pdev,
+					(void*)page_address(frag->page) +
+					frag->page_offset,
+					len, PCI_DMA_TODEVICE);
+
+			txd->addr_hi = 0; /* FIXME for PCI64 */
+			txd->addr_lo = cpu_to_le32(mapping);
+			txd->u1.len_flags = cpu_to_le32(TXD_FLAG_END | len);
+			txd->u2.vlan_tag = 0;
+
+			entry = NEXT_TX(entry);
+		}
+	}
+
+	/* packets are ready, update Tx producer idx local and on card */
+	tw32(GRCMBOX_SNDHOST_PROD_IDX_0, entry);
+	tp->tx_prod = entry;
+
+	spin_unlock_irq(&tp->lock);
 
 	return 0;
 }

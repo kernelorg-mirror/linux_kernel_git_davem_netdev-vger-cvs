@@ -1,4 +1,4 @@
-/* $Id: tg3.h,v 1.35 2001-08-07 09:43:21 davem Exp $
+/* $Id: tg3.h,v 1.36 2001-10-01 23:45:42 jgarzik Exp $
  * tg3.h: Definitions for Broadcom Tigon3 ethernet driver.
  *
  * Copyright (C) 2001 David S. Miller (davem@redhat.com)
@@ -1406,6 +1406,8 @@ enum phy_led_mode {
 struct ring_info {
 	struct sk_buff			*skb;
 	dma_addr_t			mapping;
+	unsigned			frag; /* 1 + frag number, or */
+					      /* 0 == main frag */
 };
 
 struct tg3_config_info {
@@ -1414,7 +1416,8 @@ struct tg3_config_info {
 
 struct tg3 {
 	spinlock_t			lock;
-	u32				tx_std_ptr;
+	u32				tx_prod;
+	u32				tx_cons;
 	u32				rx_std_ptr;
 	spinlock_t			indirect_lock;
 
