@@ -27,11 +27,14 @@ void do_hw_interrupt(unsigned long type, unsigned long vector)
   return;
 }
 
+extern int sys_fork(struct pt_regs);
+extern int sys_idle(void);
+
 asmlinkage void do_sparc_syscall(struct pt_regs *regs)
 {
   int i;
 
-  printk("System call: code %d\n", regs->u_regs[8]);
+  printk("System call: code %d\n", (int) regs->u_regs[8]);
   printk("Registers:  FP = %lx  PC = %lx NPC = %lx\n",
 	 regs->u_regs[17], regs->pc, regs->npc);
 
