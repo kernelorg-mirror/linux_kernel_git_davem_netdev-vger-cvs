@@ -63,7 +63,6 @@ extern int rd_image_start;	/* starting block # of image */
 #endif
 
 __prep
-
 int
 prep_get_cpuinfo(char *buffer)
 {
@@ -267,5 +266,3 @@ __initfunc(void prep_ide_init_hwif_ports (ide_ioreg_t *p, ide_ioreg_t base, int 
 	if (irq != NULL)
 		*irq = 0;
 }
-
-
