@@ -299,6 +299,9 @@ extern void nfs_root_setup(char *str, int *ints);
 #ifdef CONFIG_FTAPE
 extern void ftape_setup(char *str, int *ints);
 #endif
+#ifdef CONFIG_MDA_CONSOLE
+extern void mdacon_setup(char *str, int *ints);
+#endif
 
 #if defined(CONFIG_SYSVIPC)
 extern void ipc_init(void);
@@ -532,6 +535,9 @@ static struct kernel_param cooked_params[] __initdata = {
 	{ "console=", console_setup },
 #ifdef CONFIG_VGA_CONSOLE
 	{ "no-scroll", no_scroll },
+#endif
+#ifdef CONFIG_MDA_CONSOLE
+	{ "mdacon=", mdacon_setup },
 #endif
 #ifdef CONFIG_VT
 	{ "kbd-reset", kbd_reset_setup },

@@ -50,6 +50,9 @@ extern void fbmem_init(void);
 #ifdef CONFIG_PROM_CONSOLE
 extern void prom_con_init(void);
 #endif
+#ifdef CONFIG_MDA_CONSOLE
+extern void mda_console_init(void);
+#endif
 #if defined(CONFIG_PMAC) || defined(CONFIG_CHRP) || defined(CONFIG_MAC)
 extern void adbdev_init(void);
 #endif
@@ -558,6 +561,9 @@ __initfunc(int chr_dev_init(void))
 #endif
 #if defined (CONFIG_PROM_CONSOLE)
 	prom_con_init();
+#endif
+#if defined (CONFIG_MDA_CONSOLE)
+	mda_console_init();
 #endif
 	tty_init();
 #if defined (CONFIG_MAC)

@@ -435,6 +435,16 @@ ifdef CONFIG_VGA_CONSOLE
 L_OBJS += vgacon.o
 endif
 
+# MDA Text Console
+
+ifeq ($(CONFIG_MDA_CONSOLE),y)
+L_OBJS += mdacon.o
+else
+  ifeq ($(CONFIG_MDA_CONSOLE),m)
+  M_OBJS += mdacon.o
+  endif
+endif
+
 include $(TOPDIR)/Rules.make
 
 promcon_tbl.c: prom.uni
