@@ -72,8 +72,11 @@ void smp_store_cpu_info(int id)
 	cpu_data[id].last_tlbversion_seen	= tlb_context_cache & CTX_VERSION_MASK;
 }
 
+extern void distribute_irqs(void);
+
 void smp_commence(void)
 {
+	distribute_irqs();
 }
 
 static void smp_setup_percpu_timer(void);
