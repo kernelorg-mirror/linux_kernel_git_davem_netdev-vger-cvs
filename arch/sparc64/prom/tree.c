@@ -1,4 +1,4 @@
-/* $Id: tree.c,v 1.7 1997-09-08 03:09:31 ecd Exp $
+/* $Id: tree.c,v 1.8 1997-10-29 07:43:27 ecd Exp $
  * tree.c: Basic device tree traversal/scanning for the Linux
  *         prom library.
  *
@@ -347,9 +347,9 @@ int
 prom_pathtoinode(char *path)
 {
 	int node, inst;
-	
+
 	inst = prom_devopen (path);
-	if (inst == -1) return 0;
+	if (inst == 0) return 0;
 	node = prom_inst2pkg (inst);
 	prom_devclose (inst);
 	if (node == -1) return 0;
