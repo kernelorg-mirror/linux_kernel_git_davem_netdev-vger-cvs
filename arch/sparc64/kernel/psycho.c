@@ -1,4 +1,4 @@
-/* $Id: psycho.c,v 1.44 1998-04-05 10:50:00 ecd Exp $
+/* $Id: psycho.c,v 1.45 1998-04-05 13:18:46 ecd Exp $
  * psycho.c: Ultra/AX U2P PCI controller support.
  *
  * Copyright (C) 1997 David S. Miller (davem@caipfs.rutgers.edu)
@@ -16,7 +16,7 @@
 #undef PROM_DEBUG
 #undef FIXUP_REGS_DEBUG
 #undef FIXUP_IRQ_DEBUG
-#undef FIXUP_VMA_DEBUG
+#define FIXUP_VMA_DEBUG
 
 #ifdef PROM_DEBUG
 #define dprintf	prom_printf
@@ -528,7 +528,7 @@ static inline struct pci_vma *pci_find_vma(struct linux_pbm_info *pbm,
 	while (vp) {
 		if (assigned && !vp->base_reg)
 			goto next;
-		if (vp->end > start)
+		if (vp->end >= start)
 			break;
 	next:
 		vp = vp->next;
@@ -566,7 +566,7 @@ static inline void pci_add_vma(struct linux_pbm_info *pbm, struct pci_vma *new, 
 		/* Check for programming errors. */
 		if(vp &&
 		   ((vp->start >= new->start && vp->start < new->end) ||
-		    ((vp->end - 1) >= new->start && (vp->end - 1) < new->end))) {
+		    (vp->end >= new->start && vp->end < new->end))) {
 			prom_printf("pci_add_vma: Wheee, overlapping %s PCI vma's\n",
 				    io ? "IO" : "MEM");
 			prom_printf("pci_add_vma: vp[%016lx:%016lx] "
@@ -937,7 +937,7 @@ __initfunc(static void assignment_process(struct linux_pbm_info *pbm, int node))
 		 * XXX either due to it's layout so...
 		 */
 		vp->start = ap->phys_lo;
-		vp->end = vp->start + ap->size_lo;
+		vp->end = vp->start + ap->size_lo - 1;
 		vp->base_reg = breg;
 
 		pci_add_vma(pbm, vp, io);
@@ -959,13 +959,14 @@ __initfunc(static void assignment_walk_siblings(struct linux_pbm_info *pbm, int 
 
 static inline void record_assignments(struct linux_pbm_info *pbm)
 {
+	struct pci_vma *vp;
+
 	if (pbm->parent->pci_bus) {
 		/*
 		 * Disallow anything that is not in our IO/MEM map on SIMBA.
 		 */
 		struct pci_bus *pbus = pbm->parent->pci_bus;
 		struct pci_dev *pdev;
-		struct pci_vma *vp;
 		unsigned char map;
 		int bit;
 
@@ -994,7 +995,7 @@ static inline void record_assignments(struct linux_pbm_info *pbm)
 			if (!(map & (1 << bit))) {
 				vp = pci_vma_alloc();
 				vp->start = (bit << 21);
-				vp->end = vp->start + (1 << 21);
+				vp->end = vp->start + (1 << 21) - 1;
 				vp->base_reg = 0;
 				pci_add_vma(pbm, vp, 1);
 #ifdef FIXUP_VMA_DEBUG
@@ -1011,7 +1012,7 @@ static inline void record_assignments(struct linux_pbm_info *pbm)
 			if (!(map & (1 << bit))) {
 				vp = pci_vma_alloc();
 				vp->start = (bit << 29);
-				vp->end = vp->start + (1 << 29);
+				vp->end = vp->start + (1 << 29) - 1;
 				vp->base_reg = 0;
 				pci_add_vma(pbm, vp, 0);
 #ifdef FIXUP_VMA_DEBUG
@@ -1022,6 +1023,24 @@ static inline void record_assignments(struct linux_pbm_info *pbm)
 		}
 	}
 	assignment_walk_siblings(pbm, prom_getchild(pbm->prom_node));
+#ifdef FIXUP_VMA_DEBUG
+	dprintf("PROM IO assignments for PBM %s:\n",
+		pbm == &pbm->parent->pbm_A ? "A" : "B");
+	vp = pbm->IO_assignments;
+	while (vp) {
+		dprintf("  [%08x,%08x] (%s)\n", vp->start, vp->end,
+			vp->base_reg ? "Register" : "Unmapped");
+		vp = vp->next;
+	}
+	dprintf("PROM MEM assignments for PBM %s:\n",
+		pbm == &pbm->parent->pbm_A ? "A" : "B");
+	vp = pbm->MEM_assignments;
+	while (vp) {
+		dprintf("  [%08x,%08x] (%s)\n", vp->start, vp->end,
+			vp->base_reg ? "Register" : "Unmapped");
+		vp = vp->next;
+	}
+#endif
 }
 
 __initfunc(static void fixup_regs(struct pci_dev *pdev,
@@ -1176,10 +1195,20 @@ __initfunc(static void fixup_regs(struct pci_dev *pdev,
 				}
 				vp = pci_vma_alloc();
 				vp->start = new_base;
-				vp->end = vp->start + size;
+				vp->end = vp->start + size - 1;
 				vp->base_reg = breg;
 
 				pci_add_vma(pbm, vp, io);
+
+#ifdef FIXUP_VMA_DEBUG
+				dprintf("%02x.%02x.%x: BaseReg %02x",
+					pdev->bus->number,
+					PCI_SLOT(pdev->devfn),
+					PCI_FUNC(pdev->devfn),
+					breg);
+				dprintf(" %s vma [%08x,%08x]\n",
+					io ? "I/O" : "MEM", vp->start, vp->end);
+#endif
 
 				rtmp = new_base;
 				if(io)
