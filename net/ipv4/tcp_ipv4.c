@@ -5,7 +5,7 @@
  *
  *		Implementation of the Transmission Control Protocol(TCP).
  *
- * Version:	$Id: tcp_ipv4.c,v 1.69 1997-09-19 02:08:30 davem Exp $
+ * Version:	$Id: tcp_ipv4.c,v 1.70 1997-09-20 20:33:50 freitag Exp $
  *
  *		IPv4 specific functions
  *
@@ -1657,8 +1657,6 @@ static int tcp_v4_init_sock(struct sock *sk)
 	sk->priority = 1;
 	sk->state = TCP_CLOSE;
 
-	/* This is how many unacked bytes we will accept for this socket. */
-	sk->max_unacked = 2048; /* needs to be at most 2 full packets. */
 	sk->max_ack_backlog = SOMAXCONN;
 
 	sk->mtu = 576;
