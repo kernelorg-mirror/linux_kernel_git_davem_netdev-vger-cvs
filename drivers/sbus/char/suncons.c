@@ -668,7 +668,9 @@ sparc_console_probe(void)
 	int fbiospace = 0;
 	int cg14 = 0, cg14regs = 0;
 
-	/* XXX The detection code needs to support multiple video cards in one system */
+	/* XXX The detection code needs to support multiple video cards
+	 * in one system
+	 */
 	con_node = 0;
 	switch(prom_vers) {
 	case PROM_V0:
@@ -796,15 +798,19 @@ sparc_console_probe(void)
 		bytes_per_row = CHAR_HEIGHT * chars_per_line;
 		break;
 	}
+
 	if (!scr_def [i].depth){
 		x_margin = y_margin = 0;
-		prom_printf ("PenguinCon: unknown video resolution %dx%d may be slow\n", con_width, con_height);
+		prom_printf ("console: unknown video resolution %dx%d may be slow\n",
+			      con_width, con_height);
 		prom_halt ();
 	}
+
 	/* P3: I fear this strips 15inch 1024/768 PC-like monitors out. */
 	if ((con_linebytes*8) / con_depth != con_width) {
-		prom_printf("console: UNUSUAL VIDEO, linebytes=%d, width=%d, depth=%d\n",
-			con_linebytes, con_width, con_depth);
+		prom_printf("console: UNUSUAL VIDEO, linebytes=%d, "
+			    " width=%d, height=%d depth=%d\n",
+			    con_linebytes, con_width, con_height, con_depth);
 		return -1;
 	}
 
