@@ -1,7 +1,6 @@
 #ifndef _I386_CHECKSUM_H
 #define _I386_CHECKSUM_H
 
-#include <asm/uaccess.h>
 
 /*
  * computes the checksum of a memory block at buff, length len,
@@ -43,13 +42,14 @@ unsigned int csum_partial_copy_from_user ( const char *src, char *dst,
 {
 	int *dst_err_ptr=NULL;
 
-	if (verify_area(VERIFY_READ, src, len) == 0)
-		return csum_partial_copy_generic ( src, dst, len, sum, err_ptr, dst_err_ptr);
-
-	/* Set err_ptr to not zero, if len != 0, it is enough */
-	*err_ptr = len;
-	return 0;
+	return csum_partial_copy_generic ( src, dst, len, sum, err_ptr, dst_err_ptr);
 }
+
+#if 0
+
+/* Not used at the moment. It is difficult to imagine for what purpose
+   it can be used :-) Please, do not forget to verify_area before it --ANK
+ */
 
 /*
  * This combination is currently not used, but possible:
@@ -61,13 +61,9 @@ unsigned int csum_partial_copy_to_user ( const char *src, char *dst,
 {
 	int *src_err_ptr=NULL;
 
-	if (verify_area(VERIFY_WRITE, dst, len) == 0)
-		return csum_partial_copy_generic ( src, dst, len, sum, src_err_ptr, err_ptr);
-
-	/* Set err_ptr to not zero, if len != 0, it is enough */
-	*err_ptr = len;
-	return 0;
+	return csum_partial_copy_generic ( src, dst, len, sum, src_err_ptr, err_ptr);
 }
+#endif
 
 /*
  * These are the old (and unsafe) way of doing checksums, a warning message will be
