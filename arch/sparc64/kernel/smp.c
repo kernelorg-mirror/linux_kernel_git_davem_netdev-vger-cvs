@@ -510,7 +510,7 @@ void smp_percpu_timer_interrupt(struct pt_regs *regs)
 			sparc64_do_profile(regs->tpc);
 		if(!--prof_counter(cpu)) {
 			if(current->pid) {
-				unsigned int *inc_me;
+				unsigned int *inc, *inc2;
 
 				update_one_process(current, 1, user, !user, cpu);
 				if(--current->counter < 0) {
@@ -519,14 +519,19 @@ void smp_percpu_timer_interrupt(struct pt_regs *regs)
 				}
 
 				if(user) {
-					if(current->priority < DEF_PRIORITY)
-						inc_me = &kstat.cpu_nice;
-					else
-						inc_me = &kstat.cpu_user;
+					if(current->priority < DEF_PRIORITY) {
+						inc = &kstat.cpu_nice;
+						inc2 = &kstat.per_cpu_nice[cpu];
+					} else {
+						inc = &kstat.cpu_user;
+						inc2 = &kstat.per_cpu_user[cpu];
+					}
 				} else {
-					inc_me = &kstat.cpu_system;
+					inc = &kstat.cpu_system;
+					inc2 = &kstat.per_cpu_system[cpu];
 				}
-				atomic_inc((atomic_t *)inc_me);
+				atomic_inc((atomic_t *)inc);
+				atomic_inc((atomic_t *)inc2);
 			}
 			prof_counter(cpu) = prof_multiplier(cpu);
 		}

@@ -635,12 +635,16 @@ void smp_percpu_timer_interrupt(struct pt_regs *regs)
 
 			spin_lock(&ticker_lock);
 			if(user) {
-				if(current->priority < DEF_PRIORITY)
+				if(current->priority < DEF_PRIORITY) {
 					kstat.cpu_nice++;
-				else
+					kstat.per_cpu_nice[cpu]++;
+				} else {
 					kstat.cpu_user++;
+					kstat.per_cpu_user[cpu]++;
+				}
 			} else {
 				kstat.cpu_system++;
+				kstat.per_cpu_system[cpu]++;
 			}
 			spin_unlock(&ticker_lock);
 		}
