@@ -1,4 +1,4 @@
-/* $Id: psycho.c,v 1.77 1999-03-14 18:12:59 davem Exp $
+/* $Id: psycho.c,v 1.78 1999-03-16 20:40:21 ecd Exp $
  * psycho.c: Ultra/AX U2P PCI controller support.
  *
  * Copyright (C) 1997 David S. Miller (davem@caipfs.rutgers.edu)
@@ -163,7 +163,8 @@ static void __init psycho_iommu_init(struct linux_psycho *psycho, int tsbsize)
 
 		if((paddr + num_bytes) >= (((unsigned long) high_memory) - PAGE_OFFSET))
 			num_bytes = (((unsigned long) high_memory) - PAGE_OFFSET) - paddr;
-		for (i = 0; i < (num_bytes >> 16); i++) {
+
+		for (i = 0; i < ((num_bytes + ((1 << 16) - 1)) >> 16); i++) {
 
 			*iopte = (IOPTE_VALID | IOPTE_64K |
 				  IOPTE_CACHE | IOPTE_WRITE);
