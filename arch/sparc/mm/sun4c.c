@@ -3,8 +3,14 @@
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
  */
 
+/* The SUN4C has an MMU based upon a Translation Lookaside Buffer scheme
+ * where only so many translations can be loaded at once.  As Linus said
+ * in Boston, this is a broken way of doing things.
+ */
+
 #include <linux/kernel.h>  /* for printk */
 #include <linux/sched.h>
+#include <linux/malloc.h>
 
 #include <asm/processor.h> /* for wp_works_ok */
 #include <asm/page.h>
@@ -111,23 +117,23 @@ pte_t
 sun4c_mk_pte(unsigned long page, pgprot_t pgprot)
 {
 	pte_t pte;
-	pte_val(pte) = ((page>>PAGE_SHIFT)&_SUN4C_PFN_MASK) |
-		(pgprot_val(pgprot) & _SUN4C_MMU_MASK);
+	pte_val(pte) = ((page>>PAGE_SHIFT)&_SUN4C_PFN_MASK);
+	pte_val(pte) |= (pgprot_val(pgprot) & _SUN4C_MMU_MASK);
 	return pte;
 }
 
 void
 sun4c_pgd_set(pgd_t * pgdp, pte_t * ptep)
 {
-	pgd_val(*pgdp) = (_SUN4C_PAGE_TABLE & _SUN4C_PGD_MMU_MASK) | 
-		((((unsigned long) ptep) >> (_SUN4C_PGD_PAGE_SHIFT)) &
-		 _SUN4C_PGD_PFN_MASK);
+	pgd_val(*pgdp) = (_SUN4C_PAGE_TABLE & _SUN4C_PGD_MMU_MASK);
+	pgd_val(*pgdp) |= ((((unsigned long) ptep) >> (_SUN4C_PGD_PAGE_SHIFT)) & _SUN4C_PGD_PFN_MASK);
 }
 
 pte_t
 sun4c_pte_modify(pte_t pte, pgprot_t newprot)
 {
-	pte_val(pte) = (pte_val(pte) & _SUN4C_PAGE_CHG_MASK) | pgprot_val(newprot);
+	pte_val(pte) = (pte_val(pte) & _SUN4C_PAGE_CHG_MASK);
+	pte_val(pte) |= pgprot_val(newprot);
 	return pte;
 }
 
@@ -135,7 +141,7 @@ sun4c_pte_modify(pte_t pte, pgprot_t newprot)
 pgd_t *
 sun4c_pgd_offset(struct task_struct * tsk, unsigned long address)
 {
-	return ((pgd_t *) (tsk)->tss.pgd_ptr + (address >> SUN4C_PGDIR_SHIFT));
+	return (pgd_t *) tsk->tss.pgd_ptr + (address >> SUN4C_PGDIR_SHIFT);
 }
 
 /* Find an entry in the second-level page table.. */
@@ -149,8 +155,7 @@ sun4c_pmd_offset(pgd_t * dir, unsigned long address)
 pte_t *
 sun4c_pte_offset(pmd_t * dir, unsigned long address)
 {
-	return (pte_t *) sun4c_pmd_page(*dir) +
-		((address >> PAGE_SHIFT) & (SUN4C_PTRS_PER_PTE - 1));
+	return (pte_t *) sun4c_pmd_page(*dir) +	((address >> PAGE_SHIFT) & (SUN4C_PTRS_PER_PTE - 1));
 }
 
 /*
@@ -165,6 +170,14 @@ sun4c_pte_free_kernel(pte_t *pte)
 	free_page((unsigned long) pte);
 }
 
+static inline void
+sun4c_pmd_set(pmd_t * pmdp, pte_t * ptep)
+{
+	pmd_val(*pmdp) = (_SUN4C_PAGE_TABLE & _SUN4C_PGD_MMU_MASK);
+	pmd_val(*pmdp) |= ((((unsigned long) ptep) >> (_SUN4C_PGD_PAGE_SHIFT)) & _SUN4C_PGD_PFN_MASK);
+}
+
+
 /* #define DEBUG_PTE_ALLOC_KERNEL */
 
 pte_t *
@@ -176,91 +189,92 @@ sun4c_pte_alloc_kernel(pmd_t *pmd, unsigned long address)
 	printk("sun4c_pte_alloc_kernel: (pmd = %p, address = %08lx)\n",
 	       pmd, address);
 #endif
+
 	address = (address >> PAGE_SHIFT) & (SUN4C_PTRS_PER_PTE - 1);
+
 #ifdef DEBUG_PTE_ALLOC_KERNEL
 	printk("address after offset calc = %08lx\n", address);
 #endif
+
 	if (sun4c_pmd_none(*pmd)) {
 		/* I hope this works like I intend it to */
+
 #ifdef DEBUG_PTE_ALLOC_KERNEL
 		printk("sun4c_pte_alloc_kernel: pmd_none is true pmd_val(*pmd) = %08lx\n",
 		       (unsigned long) pmd_val(*pmd));
 #endif
-		if((ptr_in_current_pgd&~PAGE_MASK) != 0) {
+
+		/* New scheme, use a whole page, grrr ;( */
+		page = (pte_t *) get_free_page(GFP_KERNEL);
+
 #ifdef DEBUG_PTE_ALLOC_KERNEL
-			printk("sun4c_pte_alloc_kernel: Getting new pgd using existing page ");
+		printk("pte_alloc_kernel: get_free_page returns %p\n", page);
 #endif
-			page = (pte_t *) ptr_in_current_pgd;
-			ptr_in_current_pgd += SUN4C_PAGE_TABLE_SIZE;
-#ifdef DEBUG_PTE_ALLOC_KERNEL
-			printk("= %08lx ptr_in_current_pgd = %08lx\n",
-			       (unsigned long) page,
-			       (unsigned long) ptr_in_current_pgd);
-#endif
-		} else {
-#ifdef DEBUG_PTE_ALLOC_KERNEL
-			printk("sun4c_pte_alloc_kernel: Getting new pgd using get_free_page() ");
-#endif
-			page = (pte_t *) get_free_page(GFP_KERNEL);
-			ptr_in_current_pgd = ((unsigned long) page) + SUN4C_PAGE_TABLE_SIZE;
-#ifdef DEBUG_PTE_ALLOC_KERNEL
-			printk("page = %08lx ptr_in_current_pgd = %08lx\n",
-			       (unsigned long) page,
-			       (unsigned long) ptr_in_current_pgd);
-#endif
-		}
+
 		if (sun4c_pmd_none(*pmd)) {
+
 #ifdef DEBUG_PTE_ALLOC_KERNEL
 			printk("sun4c_pte_alloc_kernel: sun4c_pmd_none is true pmd_val(*pmd) = %08lx\n",
 			       (unsigned long) pmd_val(*pmd));
 #endif
+
 			if (page) {
+
 #ifdef DEBUG_PTE_ALLOC_KERNEL
 				printk("sun4c_pte_alloc_kernel: Page is ok, setting ");
 #endif
-				pmd_val(*pmd) = _SUN4C_PAGE_TABLE |
-					(((((unsigned long) page) >> _SUN4C_PGD_PAGE_SHIFT) &
-					  _SUN4C_PGD_PFN_MASK));
+
+				sun4c_pmd_set(pmd, page);
+
 #ifdef DEBUG_PTE_ALLOC_KERNEL
 				printk("pmd_val(*pmd) to %08lx\n",
 				       (unsigned long) pmd_val(*pmd));
 #endif
+
 				mem_map[MAP_NR(page)] = MAP_PAGE_RESERVED;
+
 #ifdef DEBUG_PTE_ALLOC_KERNEL
 				printk("sun4c_pte_alloc_kernel: Returning page(%08lx) + address(%08lx) = %08lx\n",
 				       (unsigned long) page,
 				       (unsigned long) address,
 				       (unsigned long) (page + address));
 #endif
+
 				return page + address;
 			}
+
 #ifdef DEBUG_PTE_ALLOC_KERNEL
 			printk("sun4c_pte_alloc_kernel: Uh oh making page bad because \"page\" was NULL\n");
 #endif
-			pmd_val(*pmd) = _SUN4C_PAGE_TABLE | 
-				(((((unsigned long) BAD_PAGETABLE) >> _SUN4C_PGD_PAGE_SHIFT) &
-				  _SUN4C_PGD_PFN_MASK));
+
+			sun4c_pmd_set(pmd, (pte_t *) BAD_PAGETABLE);
+
 #ifdef DEBUG_PTE_ALLOC_KERNEL
 			printk("sun4c_pte_alloc_kernel: pmd_val(*pmd) = %08lx  returning NULL\n",
 			       (unsigned long) pmd_val(*pmd));
 #endif
+
 			return NULL;
 		}
+
 #ifdef DEBUG_PTE_ALLOC_KERNEL
 		printk("sun4c_pte_alloc_kernel: Freeing page, aieee\n");
 #endif
+
 		free_page((unsigned long) page);
+
 	}
 	if (sun4c_pmd_bad(*pmd)) {
 		printk("Bad pmd in pte_alloc_kernel: %08lx\n", pmd_val(*pmd));
-		pmd_val(*pmd) = _SUN4C_PAGE_TABLE |
-			(((((unsigned long) BAD_PAGETABLE) >> _SUN4C_PGD_PAGE_SHIFT) &
-			  _SUN4C_PGD_PFN_MASK));
+		sun4c_pmd_set(pmd, (pte_t *) BAD_PAGETABLE);
+
 #ifdef DEBUG_PTE_ALLOC_KERNEL
 		printk("sun4c_pte_alloc_kernel: Returning NULL\n");
 #endif
+
 		return NULL;
 	}
+
 #ifdef DEBUG_PTE_ALLOC_KERNEL
 	printk("sun4c_pte_alloc_kernel: Returning sun4c_pmd_page(*pmd<%08lx,%08lx>)<%08lx> + address<%08lx> = %08lx\n",
 	       (unsigned long) pmd,
@@ -269,6 +283,7 @@ sun4c_pte_alloc_kernel(pmd_t *pmd, unsigned long address)
 	       (unsigned long) address,
 	       (unsigned long) (sun4c_pmd_page(*pmd) + address));
 #endif
+
 	return (pte_t *) sun4c_pmd_page(*pmd) + address;
 }
 
@@ -322,33 +337,23 @@ sun4c_pte_alloc(pmd_t * pmd, unsigned long address)
 
 	address = (address >> PAGE_SHIFT) & (SUN4C_PTRS_PER_PTE - 1);
 	if (sun4c_pmd_none(*pmd)) {
-		/* I hope this works like I intend it to */
-		if((ptr_in_current_pgd&~PAGE_MASK) != 0) {
-			page = (pte_t *) ptr_in_current_pgd;
-			ptr_in_current_pgd += SUN4C_PAGE_TABLE_SIZE;
-		} else {
-			page = (pte_t *) get_free_page(GFP_KERNEL);
-			ptr_in_current_pgd = ((unsigned long) page) + SUN4C_PAGE_TABLE_SIZE;
-		}
+
+		page = (pte_t *) get_free_page(GFP_KERNEL);
+
 		if (sun4c_pmd_none(*pmd)) {
 			if (page) {
-				pmd_val(*pmd) = _SUN4C_PAGE_TABLE |
-					(((((unsigned long) page) >> _SUN4C_PGD_PAGE_SHIFT) &
-					  _SUN4C_PGD_PFN_MASK));
+				sun4c_pmd_set(pmd, page);
 				return page + address;
 			}
-			pmd_val(*pmd) = _SUN4C_PAGE_TABLE |
-				(((((unsigned long) BAD_PAGETABLE) >> _SUN4C_PGD_PAGE_SHIFT) &
-				  _SUN4C_PGD_PFN_MASK));
+			sun4c_pmd_set(pmd, (pte_t *) BAD_PAGETABLE);
 			return NULL;
 		}
 		free_page((unsigned long) page);
+
 	}
 	if (sun4c_pmd_bad(*pmd)) {
 		printk("Bad pmd in pte_alloc: %08lx\n", pmd_val(*pmd));
-		pmd_val(*pmd) = _SUN4C_PAGE_TABLE |
-			((((unsigned long) BAD_PAGETABLE) >> _SUN4C_PGD_PAGE_SHIFT) &
-			 _SUN4C_PGD_PFN_MASK);
+		sun4c_pmd_set(pmd, (pte_t *) BAD_PAGETABLE);
 		halt();
 		return NULL;
 	}
@@ -387,7 +392,7 @@ sun4c_pgd_free(pgd_t *pgd)
 pgd_t *
 sun4c_pgd_alloc(void)
 {
-	return (pgd_t *) __get_free_pages(GFP_KERNEL, 2);
+	return (pgd_t *) kmalloc((16*1024), GFP_KERNEL);
 }
 
 void
@@ -435,7 +440,7 @@ extern unsigned long free_area_init(unsigned long, unsigned long);
 extern int map_the_prom(int);
 extern struct sparc_phys_banks sp_banks[SPARC_PHYS_BANKS];
 
-/* #define DEBUG_PAGING */
+#define DEBUG_PAGING
 unsigned long
 sun4c_paging_init(unsigned long start_mem, unsigned long end_mem)
 {
@@ -476,6 +481,7 @@ sun4c_paging_init(unsigned long start_mem, unsigned long end_mem)
 #ifdef DEBUG_PAGING
 	printk("mapping the prom...\n");
 #endif
+
 	num_segs = map_the_prom(num_segs);
 
 	/* Set up static page tables in kernel space, this will be used
@@ -485,18 +491,11 @@ sun4c_paging_init(unsigned long start_mem, unsigned long end_mem)
 	 */
 
 	pg_dir = swapper_pg_dir;
-	for(i=0; i<=767; i++) {
+	for(i=0; i<=SUN4C_PTRS_PER_PGD; i++) {
 		if(i<16) {
-			/* Identity map at both 0x00000000 and 0xC000000 */
-			pgd_val(pg_dir[i]) = _SUN4C_PAGE_TABLE |
-				((((unsigned long) (pg0+(64*i))) >> (_SUN4C_PGD_PAGE_SHIFT))
-				 &_SUN4C_PGD_PFN_MASK);
-			pgd_val(pg_dir[i+768]) = _SUN4C_PAGE_TABLE |
-				((((unsigned long) (pg0+(64*i))) >> (_SUN4C_PGD_PAGE_SHIFT))
-				 &_SUN4C_PGD_PFN_MASK);
+			sun4c_pgd_set(&pg_dir[i], (pte_t *) (pg0+(64*i)));
 		} else {
 			pgd_val(pg_dir[i])=0;
-			pgd_val(pg_dir[i+768])=0;
 		}
 	}
 
@@ -515,17 +514,14 @@ sun4c_paging_init(unsigned long start_mem, unsigned long end_mem)
 	curseg = curpte = num_inval = ptpp_ctr = 0;
 	pg_dir = swapper_pg_dir;	
 	while(address < end_mem) {
-		if (!pgd_val(pg_dir[768])) {
-			sun4c_pgd_set(&pg_dir[768], (pte_t *) start_mem);
+		if (!pgd_val(pg_dir[0])) {
+			sun4c_pgd_set(&pg_dir[0], (pte_t *) start_mem);
 			start_mem += (SUN4C_PAGE_TABLE_SIZE);
 		}
-		pg_table = (pte_t *) sun4c_pgd_page(pg_dir[768]);
-		sun4c_pgd_set(&pg_dir[768], pg_table);
-		sun4c_pgd_set(&pg_dir[0], pg_table);
+		pg_table = (pte_t *) sun4c_pgd_page(pg_dir[0]);
 		for(i = 0; i < PTRS_PER_PTE; i++,pg_table++) {
 			if(address >= (4*1024*1024))
 				sun4c_pte_clear(pg_table);
-
 			address += PAGE_SIZE;
 		}
 		pg_dir++;
@@ -541,7 +537,6 @@ sun4c_paging_init(unsigned long start_mem, unsigned long end_mem)
 		if(curpte == 0)
 		{
 			put_segmap((address&SUN4C_PGDIR_MASK), curseg);
-			put_segmap(((address+0xC0000000)&SUN4C_PGDIR_MASK), curseg);
 		}
 		for(i=0; sp_banks[i].num_bytes != 0; i++)
 			if((address >= sp_banks[i].base_addr) && 
@@ -555,8 +550,6 @@ sun4c_paging_init(unsigned long start_mem, unsigned long end_mem)
 		if(curpte > 63) {
 			if(curpte == num_inval) {
 				put_segmap((address&SUN4C_PGDIR_MASK), invalid_segment);
-				put_segmap(((address+0xC0000000)&SUN4C_PGDIR_MASK),
-					   invalid_segment);
 			} else {
 				/* Mark as used, in mem_init we'll mark it PSEG_KERNEL
 				 * if necessary.
@@ -573,8 +566,7 @@ sun4c_paging_init(unsigned long start_mem, unsigned long end_mem)
 		/* Create pte entry. */
 		if(address >= end_of_kern_static) {
 			put_pte(address, pte_val(mk_pte(address, SUN4C_PAGE_KERNEL)));
-			pg_table = (pte_t *) sun4c_pgd_page(*sun4c_pgd_offset(&init_task, address));
-			pg_table += ((address >> PAGE_SHIFT) & (SUN4C_PTRS_PER_PTE-1));
+			pg_table = sun4c_pte_offset((pmd_t *) sun4c_pgd_offset(&init_task, address), address);
 			*pg_table = sun4c_mk_pte(address, SUN4C_PAGE_KERNEL);
 		}
 
@@ -604,9 +596,13 @@ sun4c_paging_init(unsigned long start_mem, unsigned long end_mem)
 	printk("Invalidating rest of segmap...");
 #endif
 	address=SUN4C_PGDIR_ALIGN(address);
-	while(address < (0xC000000)) {
+	while(address < (0x1fffffff)) {
 		put_segmap((address&SUN4C_PGDIR_MASK), invalid_segment);
-		put_segmap(((address+0xC000000)&SUN4C_PGDIR_MASK), invalid_segment);
+		address += SUN4C_PGDIR_SIZE;
+	}
+	address=SUN4C_PGDIR_ALIGN(0xe0000000);
+	while(address < (0xf8000000)) {
+		put_segmap((address&SUN4C_PGDIR_MASK), invalid_segment);
 		address += SUN4C_PGDIR_SIZE;
 	}
 #ifdef DEBUG_PAGING
