@@ -208,7 +208,7 @@ bad_area:
     printk(KERN_ALERT "Unable to handle kernel paging request");
   printk(" at virtual address %08lx\n",address);
   printk(KERN_ALERT "curren->tss.pgd_ptr = %08lx\n",
-	 (unsigned int) current->tss.pgd_ptr);
+	 (unsigned long) current->tss.pgd_ptr);
   page = current->tss.pgd_ptr;
   page = ((unsigned long *) page)[address >> PGDIR_SHIFT];
   printk(KERN_ALERT "*pde = %08lx\n", page);
@@ -293,7 +293,7 @@ bad_area:
     printk(KERN_ALERT "Unable to handle kernel paging request");
   printk(" at virtual address %08lx\n",address);
   printk(KERN_ALERT "current->tss.pgd_ptr = %08lx\n",
-	 (unsigned int) current->tss.pgd_ptr);
+	 (unsigned long) current->tss.pgd_ptr);
   page = current->tss.pgd_ptr;
   page = ((unsigned long *) page)[address >> PGDIR_SHIFT];
   printk(KERN_ALERT "*pde = %08lx\n", page);
