@@ -1,4 +1,4 @@
-/* $Id: flash.c,v 1.1 1997-09-13 17:31:50 ecd Exp $
+/* $Id: flash.c,v 1.2 1997-09-15 20:08:26 ecd Exp $
  * flash.c: Allow mmap access to the OBP Flash, for OBP updates.
  *
  * Copyright (C) 1997  Eddie C. Dost  (ecd@skynet.be)
@@ -17,6 +17,8 @@
 #include <asm/system.h>
 #include <asm/uaccess.h>
 #include <asm/pgtable.h>
+#include <asm/io.h>
+#include <asm/sbus.h>
 #include <asm/ebus.h>
 
 static struct {
@@ -154,32 +156,65 @@ int init_module(void)
 __initfunc(int flash_init(void))
 #endif
 {
+	struct linux_sbus *sbus;
+	struct linux_sbus_device *sdev = 0;
 	struct linux_ebus *ebus;
 	struct linux_ebus_device *edev = 0;
 	struct linux_prom_registers regs[2];
 	int len, err;
 
+	for_all_sbusdev(sdev, sbus) {
+		if (!strcmp(sdev->prom_name, "flashprom")) {
+			prom_apply_sbus_ranges(sdev->my_bus, &sdev->reg_addrs[0],
+					       sdev->num_registers, sdev);
+			if (sdev->reg_addrs[0].phys_addr == sdev->reg_addrs[1].phys_addr) {
+				flash.read_base = (unsigned long)sparc_alloc_io(sdev->reg_addrs[0].phys_addr, 0,
+								 sdev->reg_addrs[0].reg_size, "flashprom",
+								 sdev->reg_addrs[0].which_io, 0);
+				flash.read_size = sdev->reg_addrs[0].reg_size;
+				flash.write_base = flash.read_base;
+				flash.write_size = flash.read_size;
+			} else {
+				flash.read_base = (unsigned long)sparc_alloc_io(sdev->reg_addrs[0].phys_addr, 0,
+								 sdev->reg_addrs[0].reg_size, "flashprom",
+								 sdev->reg_addrs[0].which_io, 0);
+				flash.read_size = sdev->reg_addrs[0].reg_size;
+				flash.write_base = (unsigned long)sparc_alloc_io(sdev->reg_addrs[1].phys_addr, 0,
+								 sdev->reg_addrs[1].reg_size, "flashprom",
+								 sdev->reg_addrs[1].which_io, 0);
+				flash.write_size = sdev->reg_addrs[1].reg_size;
+			}
+			flash.busy = 0;
+		}
+	}
+	if (!sdev) {
 #ifdef CONFIG_PCI
-	for_all_ebusdev(edev, ebus)
-		if (!strcmp(edev->prom_name, "flashprom"))
-			break;
-#endif
-	if (!edev)
-		return -ENODEV;
+		for_all_ebusdev(edev, ebus)
+			if (!strcmp(edev->prom_name, "flashprom"))
+				break;
+		if (!edev)
+			return -ENODEV;
 
-	len = prom_getproperty(edev->prom_node, "reg", (void *)regs, sizeof(regs));
-	if (len != sizeof(regs)) {
-		printk("flash: Strange reg property size %d\n", len);
+		len = prom_getproperty(edev->prom_node, "reg", (void *)regs, sizeof(regs));
+		if (len != sizeof(regs)) {
+			printk("flash: Strange reg property size %d\n", len);
+			return -ENODEV;
+		}
+
+		flash.read_base = edev->base_address[0];
+		flash.read_size = regs[0].reg_size;
+		flash.write_base = edev->base_address[1];
+		flash.write_size = regs[1].reg_size;
+		flash.busy = 0;
+
+#else
 		return -ENODEV;
+#endif
 	}
 
-	flash.read_base = edev->base_address[0];
-	flash.read_size = regs[0].reg_size;
-	flash.write_base = edev->base_address[1];
-	flash.write_size = regs[1].reg_size;
-	flash.busy = 0;
-
-	printk("flash: %016lx [%lx]\n", __pa(flash.read_base), flash.read_size);
+	printk("OBP Flash: RD %lx[%lx] WR %lx[%lx]\n",
+	       __pa(flash.read_base), flash.read_size,
+	       __pa(flash.write_base), flash.write_size);
 
 	err = misc_register(&flash_dev);
 	if (err) {
