@@ -962,7 +962,7 @@ static void intr_handler(int irq, void *dev_instance, struct pt_regs *rgs)
 									 skb->len, PCI_DMA_TODEVICE);
 
 					/* Scavenge the descriptor. */
-					kfree_skb(skb);
+					dev_kfree_skb_irq(skb);
 					np->tx_info[entry].skb = NULL;
 					np->tx_info[entry].mapping = 0;
 					np->dirty_tx++;
@@ -1325,7 +1325,7 @@ static int netdev_close(struct net_device *dev)
 		np->rx_ring[i].rxaddr = cpu_to_le32(0xBADF00D0); /* An invalid address. */
 		if (np->rx_info[i].skb != NULL) {
 			pci_unmap_single(np->pdev, np->rx_info[i].mapping, np->rx_buf_sz, PCI_DMA_FROMDEVICE);
-			kfree_skb(np->rx_info[i].skb);
+			dev_kfree_skb(np->rx_info[i].skb);
 		}
 		np->rx_info[i].skb = NULL;
 		np->rx_info[i].mapping = 0;
@@ -1336,7 +1336,7 @@ static int netdev_close(struct net_device *dev)
 			pci_unmap_single(np->pdev,
 							 np->tx_info[i].mapping,
 							 skb->len, PCI_DMA_TODEVICE);
-			kfree_skb(skb);
+			dev_kfree_skb(skb);
 		}
 		np->tx_info[i].skb = NULL;
 		np->tx_info[i].mapping = 0;
