@@ -159,8 +159,6 @@ asmlinkage int sys_getpriority(int which, int who)
 }
 
 
-extern asmlinkage int sys_kill(int, int);
-
 /*
  * Reboot system call: for obvious reasons only root may call it,
  * and even root needs to set up some magic numbers in the registers
@@ -168,7 +166,6 @@ extern asmlinkage int sys_kill(int, int);
  * You can also set the meaning of the ctrl-alt-del-key here.
  *
  * reboot doesn't sync: do that yourself before calling this.
- *
  */
 asmlinkage int sys_reboot(int magic1, int magic2, int cmd, void * arg)
 {
