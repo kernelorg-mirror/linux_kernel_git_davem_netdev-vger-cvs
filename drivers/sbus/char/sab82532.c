@@ -1,4 +1,4 @@
-/* $Id: sab82532.c,v 1.39 1999-12-02 09:55:18 davem Exp $
+/* $Id: sab82532.c,v 1.40 1999-12-19 23:28:08 davem Exp $
  * sab82532.c: ASYNC Driver for the SIEMENS SAB82532 DUSCC.
  *
  * Copyright (C) 1997  Eddie C. Dost  (ecd@skynet.be)
@@ -2139,7 +2139,7 @@ ebus_done:
 		}
 		memset(sab, 0, sizeof(struct sab82532));
 
-		sab->regs = (union sab82532_async_regs *)(regs + offset);
+		sab->regs = ioremap(regs + offset, sizeof(union sab82532_async_regs));
 		sab->irq = edev->irqs[0];
 		sab->line = 1 - i;
 		sab->xmit_fifo_size = 32;
@@ -2163,7 +2163,7 @@ static void __init sab82532_kgdb_hook(int line)
 
 static inline void __init show_serial_version(void)
 {
-	char *revision = "$Revision: 1.39 $";
+	char *revision = "$Revision: 1.40 $";
 	char *version, *p;
 
 	version = strchr(revision, ' ');
@@ -2368,6 +2368,7 @@ int init_module(void)
 
 void cleanup_module(void) 
 {
+	struct sab82532 *sab;
 	unsigned long flags;
 	int e1, e2;
 
@@ -2390,6 +2391,8 @@ void cleanup_module(void)
 		free_page((unsigned long) tmp_buf);
 		tmp_buf = NULL;
 	}
+	for (sab = sab82532_chain; sab; sab = sab->next)
+		iounmap(sab->regs);
 }
 #endif /* MODULE */
 

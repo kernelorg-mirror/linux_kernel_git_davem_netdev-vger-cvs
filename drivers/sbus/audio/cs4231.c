@@ -1,4 +1,4 @@
-/* $Id: cs4231.c,v 1.40 1999-09-21 14:37:23 davem Exp $
+/* $Id: cs4231.c,v 1.41 1999-12-19 23:28:03 davem Exp $
  * drivers/sbus/audio/cs4231.c
  *
  * Copyright 1996, 1997, 1998, 1999 Derrick J Brashear (shadow@andrew.cmu.edu)
@@ -2243,9 +2243,9 @@ static int eb4231_attach(struct sparcaudio_driver *drv,
         }
 
         nregs = len / sizeof(regs[0]);
-        cs4231_chip->regs = edev->resource[0].start;
-        cs4231_chip->eb2p = edev->resource[1].start;
-        cs4231_chip->eb2c = edev->resource[2].start;
+        cs4231_chip->regs = (unsigned long)ioremap(edev->resource[0].start, 0x10);
+        cs4231_chip->eb2p = (unsigned long)ioremap(edev->resource[1].start, 0x10);
+        cs4231_chip->eb2c = (unsigned long)ioremap(edev->resource[2].start, 0x10);
 
         cs4231_chip->status |= CS_STATUS_IS_EBUS;
 
@@ -2364,6 +2364,9 @@ static void cs4231_detach(struct sparcaudio_driver *drv)
                 sbus_iounmap(cs4231_chip->regs, cs4231_chip->regs_size);
         } else {
 #ifdef EB4231_SUPPORT
+                iounmap(cs4231_chip->regs);
+                iounmap(cs4231_chip->eb2p);
+                iounmap(cs4231_chip->eb2c);
                 disable_irq(cs4231_chip->irq2);
                 free_irq(cs4231_chip->irq2, drv);
 #endif
