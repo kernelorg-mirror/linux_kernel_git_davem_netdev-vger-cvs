@@ -247,18 +247,19 @@ void smp_message_pass(int target, int msg, unsigned long data, int wait)
 static inline void xcall_deliver(u64 data0, u64 data1, u64 data2, u64 pstate, int cpu)
 {
 	u64 result, target = (((unsigned long)linux_cpus[cpu].mid) << 14) | 0x70;
+	int stuck;
 
 #ifdef XCALL_DEBUG
 	printk("CPU[%d]: xcall(data[%016lx:%016lx:%016lx],tgt[%016lx])\n",
 	       smp_processor_id(), data0, data1, data2, target);
 #endif
-again:
 	__asm__ __volatile__("
 	wrpr	%0, %1, %%pstate
 	wr	%%g0, %2, %%asi
 	stxa	%3, [0x40] %%asi
 	stxa	%4, [0x50] %%asi
 	stxa	%5, [0x60] %%asi
+	membar	#Sync
 	stxa	%%g0, [%6] %%asi
 	membar	#Sync"
 	: /* No outputs */
@@ -266,17 +267,37 @@ again:
 	  "r" (data0), "r" (data1), "r" (data2), "r" (target));
 
 	/* NOTE: PSTATE_IE is still clear. */
+again:
+	stuck = 100000;
 	do {
 		__asm__ __volatile__("ldxa [%%g0] %1, %0"
 			: "=r" (result)
 			: "i" (ASI_INTR_DISPATCH_STAT));
-	} while(result == 0x1);
+		if(result == 0) {
+			__asm__ __volatile__("wrpr %0, 0x0, %%pstate"
+					     : : "r" (pstate));
+			return;
+		}
+		stuck -= 1;
+		if(stuck == 0)
+			break;
+	} while(result & 0x1);
 	__asm__ __volatile__("wrpr %0, 0x0, %%pstate"
 			     : : "r" (pstate));
-	if(result & 0x2) {
+	if(stuck == 0) {
+		printk("CPU[%d]: mondo stuckage result[%016lx]\n",
+		       smp_processor_id(), result);
+	} else {
 #ifdef XCALL_DEBUG
 		printk("CPU[%d]: Penguin %d NACK's master.\n", smp_processor_id(), cpu);
 #endif
+		udelay(2);
+		__asm__ __volatile__("
+		wrpr	%0, %1, %%pstate
+		stxa	%%g0, [%2] %3
+		membar	#Sync"
+		: /* no outputs */
+		: "r" (pstate), "i" (PSTATE_IE), "r" (target), "i" (ASI_UDB_INTR_W));
 		goto again;
 	}
 }
@@ -324,21 +345,40 @@ void smp_tlbcachesync(void)
 	__flush_tlb_all();
 }
 
+static void smp_cross_call_avoidance(struct mm_struct *mm)
+{
+	init_new_context(mm);
+	mm->cpu_vm_mask = (1UL << smp_processor_id());
+	if(current->tss.current_ds) {
+		u32 ctx = mm->context & 0x1fff;
+
+		current->tss.ctx = ctx;
+		spitfire_set_secondary_context(ctx);
+		__asm__ __volatile__("flush %g6");
+	}
+}
+
 void smp_flush_tlb_mm(struct mm_struct *mm)
 {
 	u32 ctx = mm->context & 0x1fff;
-	if(mm->cpu_vm_mask != (1UL << smp_processor_id()))
+	if(mm->cpu_vm_mask == (1UL << smp_processor_id()))
+		__flush_tlb_mm(ctx);
+	else if(mm == current->mm && mm->count == 1)
+		smp_cross_call_avoidance(mm);
+	else
 		smp_cross_call(&xcall_flush_tlb_mm, ctx, 0, 0);
-	__flush_tlb_mm(ctx);
 }
 
 void smp_flush_tlb_range(struct mm_struct *mm, unsigned long start,
 			 unsigned long end)
 {
 	u32 ctx = mm->context & 0x1fff;
-	if(mm->cpu_vm_mask != (1UL << smp_processor_id()))
+	if(mm->cpu_vm_mask == (1UL << smp_processor_id()))
+		__flush_tlb_range(ctx, start, end);
+	else if(mm == current->mm && mm->count == 1)
+		smp_cross_call_avoidance(mm);
+	else
 		smp_cross_call(&xcall_flush_tlb_range, ctx, start, end);
-	__flush_tlb_range(ctx, start, end);
 }
 
 void smp_flush_tlb_page(struct vm_area_struct *vma, unsigned long page)
@@ -346,9 +386,12 @@ void smp_flush_tlb_page(struct vm_area_struct *vma, unsigned long page)
 	struct mm_struct *mm = vma->vm_mm;
 	u32 ctx = mm->context & 0x1fff;
 
-	if(mm->cpu_vm_mask != (1UL << smp_processor_id()))
+	if(mm->cpu_vm_mask == (1UL << smp_processor_id()))
+		__flush_tlb_page(ctx, page);
+	else if(mm == current->mm && mm->count == 1)
+		smp_cross_call_avoidance(mm);
+	else
 		smp_cross_call(&xcall_flush_tlb_page, ctx, page, 0);
-	__flush_tlb_page(ctx, page);
 }
 
 static spinlock_t ticker_lock = SPIN_LOCK_UNLOCKED;

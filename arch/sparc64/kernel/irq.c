@@ -1,4 +1,4 @@
-/* $Id: irq.c,v 1.21 1997-07-28 02:57:30 davem Exp $
+/* $Id: irq.c,v 1.22 1997-07-28 05:56:48 davem Exp $
  * irq.c: UltraSparc IRQ handling/init/registry.
  *
  * Copyright (C) 1997 David S. Miller (davem@caip.rutgers.edu)
@@ -412,14 +412,17 @@ static inline void wait_on_irq(int cpu)
 	int local_count = local_irq_count[cpu];
 
 	while(local_count != atomic_read(&global_irq_count)) {
+		membar("#LoadLoad");
 		atomic_sub(local_count, &global_irq_count);
 		spin_unlock(&global_irq_lock);
 		for(;;) {
-			barrier();
+			membar("#StoreLoad | #LoadLoad");
 			if (atomic_read(&global_irq_count))
 				continue;
+			membar("#LoadLoad");
 			if (*((unsigned char *)&global_irq_lock))
 				continue;
+			membar("#LoadLoad | #LoadStore");
 			if (spin_trylock(&global_irq_lock))
 				break;
 		}
@@ -430,10 +433,11 @@ static inline void wait_on_irq(int cpu)
 static inline void get_irqlock(int cpu)
 {
 	if (!spin_trylock(&global_irq_lock)) {
+		membar("#StoreLoad | #LoadLoad");
 		if ((unsigned char) cpu == global_irq_holder)
 			return;
 		do {
-			barrier();
+			membar("#LoadStore | #StoreStore");
 		} while (!spin_trylock(&global_irq_lock));
 	}
 	wait_on_irq(cpu);
@@ -476,7 +480,7 @@ void irq_enter(int cpu, int irq)
 		if ((unsigned char) cpu == global_irq_holder)
 			printk("irq_enter: Frosted Lucky Charms, "
 			       "they're magically delicious!\n");
-		barrier();
+		membar("#StoreLoad | #LoadLoad");
 	}
 }
 

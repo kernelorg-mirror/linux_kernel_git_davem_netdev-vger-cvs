@@ -76,13 +76,13 @@ extern __inline__ void spin_lock(spinlock_t *lock)
 	__asm__ __volatile__("
 1:	ldstub		[%0], %%g2
 	brz,pt		%%g2, 2f
-	 membar		#LoadLoad | #LoadStore
+	 membar		#StoreLoad | #StoreStore
 	b,a		%%xcc, 3f
 2:
 	.text		2
 3:	ldub		[%0], %%g2
-4:	brnz,a,pt	%%g2, 4b
-	 ldub		[%0], %%g2
+	brnz,pt		%%g2, 3b
+	 membar		#LoadLoad
 	b,a		1b
 	.previous
 "	: /* no outputs */
@@ -94,7 +94,7 @@ extern __inline__ int spin_trylock(spinlock_t *lock)
 {
 	unsigned int result;
 	__asm__ __volatile__("ldstub [%1], %0\n\t"
-			     "membar #LoadLoad | #LoadStore"
+			     "membar #StoreLoad | #StoreStore"
 			     : "=r" (result)
 			     : "r" (lock)
 			     : "memory");
@@ -116,13 +116,13 @@ extern __inline__ void spin_lock_irq(spinlock_t *lock)
 	wrpr		%%g0, 15, %%pil
 1:	ldstub		[%0], %%g2
 	brz,pt		%%g2, 2f
-	 membar		#LoadLoad | #LoadStore
+	 membar		#StoreLoad | #StoreStore
 	b,a		3f
 2:
 	.text		2
 3:	ldub		[%0], %%g2
-4:	brnz,a,pt	%%g2, 4b
-	 ldub		[%0], %%g2
+	brnz,pt		%%g2, 3b
+	 membar		#LoadLoad
 	b,a		1b
 	.previous
 "	: /* no outputs */
@@ -149,13 +149,13 @@ do {	register spinlock_t *lp asm("g1");			\
 	"	wrpr		%%g0, 15, %%pil\n"		\
 	"1:	ldstub		[%1], %%g2\n"			\
 	"	brz,pt		%%g2, 2f\n"			\
-	"	 membar		#LoadLoad | #LoadStore\n"	\
+	"	 membar		#StoreLoad | #StoreStore\n"	\
 	"	b,a		3f\n"				\
 	"2:\n"							\
 	"	.text		2\n"				\
 	"3:	ldub		[%1], %%g2\n"			\
-	"4:	brnz,a,pt	%%g2, 4b\n"			\
-	"	 ldub		[%1], %%g2\n"			\
+	"	brnz,pt		%%g2, 3b\n"			\
+	"	 membar		#LoadLoad\n"			\
 	"	b,a		1b\n"				\
 	"	.previous\n"					\
 	: "=&r" (flags)						\
@@ -190,11 +190,11 @@ extern __inline__ void read_lock(rwlock_t *rw)
 	cmp		%%g2, %%g3
 	bne,a,pn	%%xcc, 1b
 	 ldx		[%0], %%g2
-	membar		#LoadLoad | #LoadStore
+	membar		#StoreLoad | #StoreStore
 	.text		2
 2:	ldx		[%0], %%g2
-3:	brlz,a,pt	%%g2, 3b
-	 ldx		[%0], %%g2
+	brlz,pt		%%g2, 2b
+	 membar		#LoadLoad
 	b		4b
 	 add		%%g2, 1, %%g3
 	.previous
@@ -213,6 +213,7 @@ extern __inline__ void read_unlock(rwlock_t *rw)
 	cmp		%%g2, %%g3
 	bne,a,pn	%%xcc, 1b
 	 ldx		[%0], %%g2
+	membar		#StoreLoad | #StoreStore
 "	: /* no outputs */
 	: "r" (rw)
 	: "g2", "g3", "cc", "memory");
@@ -233,7 +234,7 @@ extern __inline__ void write_lock(rwlock_t *rw)
 	 ldx		[%0], %%g2
 	andncc		%%g3, %%g5, %%g0
 	be,pt		%%xcc, 2f
-	 membar		#LoadLoad | #LoadStore
+	 membar		#StoreLoad | #StoreStore
 	b,a		7f
 2:
 	.text		2
@@ -243,10 +244,10 @@ extern __inline__ void write_lock(rwlock_t *rw)
 	cmp		%%g2, %%g3
 	bne,a,pn	%%xcc, 3b
 	 ldx		[%0], %%g2
-	membar		#LoadLoad | #LoadStore
+	membar		#StoreLoad | #StoreStore
 5:	ldx		[%0], %%g2
-6:	brlz,a,pt	%%g2, 6b
-	 ldx		[%0], %%g2
+	brnz,pt		%%g2, 5b
+	 membar		#LoadLoad
 	b		4b
 	 or		%%g2, %%g5, %%g3
 	.previous
@@ -267,6 +268,7 @@ extern __inline__ void write_unlock(rwlock_t *rw)
 	cmp		%%g2, %%g3
 	bne,a,pn	%%xcc, 1b
 	 ldx		[%0], %%g2
+	membar		#StoreLoad | #StoreStore
 "	: /* no outputs */
 	: "r" (rw)
 	: "g2", "g3", "g5", "memory", "cc");
