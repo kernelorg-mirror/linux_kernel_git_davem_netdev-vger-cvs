@@ -5,7 +5,7 @@
  *	Authors:
  *	Pedro Roque		<roque@di.fc.ul.pt>	
  *
- *	$Id: reassembly.c,v 1.24 2000-12-20 21:50:08 davem Exp $
+ *	$Id: reassembly.c,v 1.25 2001-01-10 16:19:12 davem Exp $
  *
  *	Based on: net/ipv4/ip_fragment.c
  *
@@ -387,18 +387,12 @@ static void ip6_frag_queue(struct frag_queue *fq, struct sk_buff *skb,
 		 * Required by the RFC.
 		 */
 		if (end & 0x7) {
-			printk(KERN_DEBUG "fragment not rounded to 8bytes\n");
-
-			/*
-			   It is not in specs, but I see no reasons
-			   to send an error in this case. --ANK
+			/* RFC2460 says always send parameter problem in
+			 * this case. -DaveM
 			 */
-			if (offset == 0) {
-				icmpv6_param_prob(skb, ICMPV6_HDR_FIELD, 
-						  offsetof(struct ipv6hdr, payload_len));
-				return;
-			}
-			goto err;
+			icmpv6_param_prob(skb, ICMPV6_HDR_FIELD, 
+					  offsetof(struct ipv6hdr, payload_len));
+			return;
 		}
 		if (end > fq->len) {
 			/* Some bits beyond end -> corruption. */
