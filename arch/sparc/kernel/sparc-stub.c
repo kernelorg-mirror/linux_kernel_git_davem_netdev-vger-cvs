@@ -1,4 +1,4 @@
-/* $Id: sparc-stub.c,v 1.17 1996-05-10 19:40:19 davem Exp $
+/* $Id: sparc-stub.c,v 1.18 1996-05-16 06:25:20 davem Exp $
  * sparc-stub.c:  KGDB support for the Linux kernel.
  *
  * Modifications to run under Linux
@@ -673,16 +673,16 @@ breakpoint(void)
 	if (!initialized)
 		return;
 
-	/* Again, watch those c-prefixes for solaris/elf kernels */
-#ifndef __svr4__
-	asm("	.globl _breakinst
-
-	     _breakinst: ta 1
-            ");
-#else
+	/* Again, watch those c-prefixes for ELF kernels */
+#if defined(__svr4__) || defined(__ELF__)
 	asm("	.globl breakinst
 
 	     breakinst: ta 1
+            ");
+#else
+	asm("	.globl _breakinst
+
+	     _breakinst: ta 1
             ");
 #endif
 }

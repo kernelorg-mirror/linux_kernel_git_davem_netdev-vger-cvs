@@ -14,7 +14,10 @@
 1.5:
         Added multiple card detection.
 
-	4/17/97: Burst sizes and tpe selection on sun4m by Christian Dost
+	4/17/96: Burst sizes and tpe selection on sun4m by Eddie C. Dost
+	         (ecd@pool.informatik.rwth-aachen.de)
+
+	5/15/96: auto carrier detection on sun4m by Eddie C. Dost
 	         (ecd@pool.informatik.rwth-aachen.de)
 */
 #undef DEBUG_DRIVER
@@ -178,6 +181,7 @@ struct lance_private {
 	struct Linux_SBus_DMA *ledma; /* if set this points to ledma and arch=4m */
 
 	int tpe;		      /* cable-selection is TPE */
+	int auto_select;	      /* cable-selection by carrier */
 	int burst_sizes;	      /* ledma SBus burst sizes */
 };
 
@@ -442,8 +446,23 @@ static int lance_tx (struct device *dev)
 	    
 			lp->stats.tx_errors++;
 			if (status & LE_T3_RTY)  lp->stats.tx_aborted_errors++;
-			if (status & LE_T3_CLOS) lp->stats.tx_carrier_errors++;
 			if (status & LE_T3_LCOL) lp->stats.tx_window_errors++;
+
+			if (status & LE_T3_CLOS) {
+				lp->stats.tx_carrier_errors++;
+				if (lp->auto_select) {
+					lp->tpe = 1 - lp->tpe;
+					printk("%s: Carrier Lost, trying %s\n",
+					       dev->name, lp->tpe?"TPE":"AUI");
+					/* Stop the lance */
+					ll->rap = LE_CSR0;
+					ll->rdp = LE_C0_STOP;
+					lance_init_ring (dev);
+					load_csrs (lp);
+					init_restart_lance (lp);
+					return 0;
+				}
+			}
 
 			/* buffer errors and underflows turn off the transmitter */
 			/* Restart the adapter */
@@ -833,10 +852,32 @@ int sparc_lance_init (struct device *dev, struct linux_sbus_device *sdev,
 		/* Get the cable-selection property */
 		prom_getstring(ledma->SBus_dev->prom_node, "cable-selection",
 			       cable_prop, sizeof(cable_prop));
-		if (!strcmp(cable_prop, "aui"))
+		if (cable_prop[0] == 0) {
+			/* XXX
+			 * Check (tpe-link-test? == true) here.
+			 * Is this found at /options .attributes in all
+			 * Prom versions?
+			 */
+			printk("%s: using auto-carrier-detection.\n",
+			       dev->name);
+			/* XXX
+			 * Print this only, if tpe-link-test? is false.
+			 */
+			printk("%s: please verify tpe-link-test? is 'true'.\n",
+			       dev->name);
+			printk("%s: ok 'printenv' to check this property.\n",
+			       dev->name);
+			printk("%s: ok 'setenv tpe-link-test? true' to set.\n",
+			       dev->name);
+			lp->auto_select = 1;
 			lp->tpe = 0;
-		else
+		} else if (!strcmp(cable_prop, "aui")) {
+			lp->auto_select = 0;
+			lp->tpe = 0;
+		} else {
+			lp->auto_select = 0;
 			lp->tpe = 1;
+		}
 
 		/* Reset ledma */
 		lp->ledma->regs->cond_reg |= DMA_RST_ENET;

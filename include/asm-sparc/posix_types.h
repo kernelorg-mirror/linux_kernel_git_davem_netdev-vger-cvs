@@ -8,11 +8,11 @@
  */
 
 /* When cross-compilation is no longer an issue, fix this. */
-#ifdef __svr4__
-typedef unsigned int           __kernel_size_t;      /* solaris sucks */
+#if defined(__svr4__) || defined(__ELF__)
+typedef unsigned int           __kernel_size_t;
 #else
-typedef long unsigned int      __kernel_size_t;      /* sunos is much better */
-#endif /* !(__svr4__) */
+typedef long unsigned int      __kernel_size_t;
+#endif /* !(__svr4__ || __ELF__) */
 
 typedef int                    __kernel_ssize_t;
 typedef long int               __kernel_ptrdiff_t;
