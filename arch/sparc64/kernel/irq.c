@@ -1,4 +1,4 @@
-/* $Id: irq.c,v 1.102 2001-11-08 00:40:32 kanoj Exp $
+/* $Id: irq.c,v 1.103 2001-11-08 04:51:33 davem Exp $
  * irq.c: UltraSparc IRQ handling/init/registry.
  *
  * Copyright (C) 1997  David S. Miller  (davem@caip.rutgers.edu)
@@ -107,7 +107,7 @@ int get_irq_list(char *buf)
 			len += sprintf(buf + len, "%10u ",
 				       kstat.irqs[cpu_logical_map(j)][i]);
 #endif
-		len += sprintf(buf + len, "   %s", action->name);
+		len += sprintf(buf + len, " %s", action->name);
 		for(action = action->next; action; action = action->next) {
 			len += sprintf(buf+len, ", %s", action->name);
 		}
