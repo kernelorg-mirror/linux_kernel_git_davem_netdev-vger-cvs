@@ -109,7 +109,7 @@ stb_sun4m_bypass(unsigned char value, unsigned int addr)
 extern __inline__ void
 stw_sun4m_bypass(unsigned int value, unsigned int addr)
 {
-  __asm__("sta %0, [%2] %1\n\t" :
+  __asm__("sta %0, [%2] %1\n\t" : :
           "r" (value), "i" (ASI_M_BYPASS), "r" (addr) :
 	  "memory");
 }
