@@ -1,4 +1,4 @@
-/* $Id: U3copy_from_user.S,v 1.1 2000-11-01 07:33:47 davem Exp $
+/* $Id: U3copy_from_user.S,v 1.2 2000-11-01 07:38:48 davem Exp $
  * U3memcpy.S: UltraSparc-III optimized copy from userspace.
  *
  * Copyright (C) 1999, 2000 David S. Miller (davem@redhat.com)
@@ -40,7 +40,7 @@
 	and %o2, (0x40 - 1), %o1;	\
 	add %o1, %o4, %o1;		\
 	ba,pt %xcc, U3cfu_fixup;	\
-	 add %o1, 0x140, %o1;		\
+	 add %o1, 0x1c0, %o1;		\
 	.section __ex_table;		\
 	.align 4;			\
 	.word 98b, 99b;			\

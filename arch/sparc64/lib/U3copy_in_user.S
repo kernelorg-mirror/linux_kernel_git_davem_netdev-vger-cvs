@@ -1,4 +1,4 @@
-/* $Id: U3copy_in_user.S,v 1.1 2000-11-01 07:33:47 davem Exp $
+/* $Id: U3copy_in_user.S,v 1.2 2000-11-01 07:38:48 davem Exp $
  * U3memcpy.S: UltraSparc-III optimized copy within userspace.
  *
  * Copyright (C) 1999, 2000 David S. Miller (davem@redhat.com)
@@ -60,7 +60,7 @@
 	.section .fixup;		\
 	.align 4;			\
 99:	VISExitHalf;			\
-	add %o4, 0x140, %o1;		\
+	add %o4, 0x1c0, %o1;		\
 	and %o2, (0x40 - 1), %o2;	\
 	retl;				\
 	 add %o1, %o2, %o0;		\
