@@ -1,4 +1,4 @@
-/* $Id: sun4c.c,v 1.107 1996-08-14 07:46:37 zaitcev Exp $
+/* $Id: sun4c.c,v 1.108 1996-08-22 00:07:31 ecd Exp $
  * sun4c.c: Doing in software what should be done in hardware.
  *
  * Copyright (C) 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -1760,6 +1760,7 @@ unsigned long sun4c_paging_init(unsigned long start_mem, unsigned long end_mem)
 {
 	int i, cnt;
 	unsigned long kernel_end;
+	extern unsigned long sparc_iobase_vaddr;
 
 	kernel_end = (unsigned long) &end;
 	kernel_end += (SUN4C_REAL_PGDIR_SIZE * 3);
@@ -1771,7 +1772,7 @@ unsigned long sun4c_paging_init(unsigned long start_mem, unsigned long end_mem)
 	sun4c_init_map_kernelprom(kernel_end);
 	sun4c_init_clean_mmu(kernel_end);
 	sun4c_init_fill_kernel_ring(SUN4C_KERNEL_BUCKETS);
-	sun4c_init_lock_area(IOBASE_VADDR, IOBASE_END);
+	sun4c_init_lock_area(sparc_iobase_vaddr, IOBASE_END);
 	sun4c_init_lock_area(DVMA_VADDR, DVMA_END);
 	start_mem = sun4c_init_lock_areas(start_mem);
 	sun4c_init_fill_user_ring();

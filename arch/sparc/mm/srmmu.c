@@ -1,4 +1,4 @@
-/* $Id: srmmu.c,v 1.83 1996-08-14 07:46:32 zaitcev Exp $
+/* $Id: srmmu.c,v 1.84 1996-08-22 00:07:37 ecd Exp $
  * srmmu.c:  SRMMU specific routines for memory management.
  *
  * Copyright (C) 1995 David S. Miller  (davem@caip.rutgers.edu)
@@ -657,35 +657,6 @@ void srmmu_mapioaddr(unsigned long physaddr, unsigned long virt_addr, int bus_ty
 	srmmu_set_entry(ptep, tmp);
 	flush_tlb_all();
 }
-
-#if 0  /* zaitcev: unused for now, 19960813 */
-/* Low level IO area allocation on the SRMMU. */
-void srmmu_mapioaddr_priv(struct task_struct *tsk,
-			  unsigned long physaddr, unsigned long virt_addr, 
-			  int bus_type, int priv)
-{
-	pgd_t *pgdp;
-	pmd_t *pmdp;
-	pte_t *ptep;
-	unsigned long tmp;
-
-	physaddr &= PAGE_MASK;
-	pgdp = srmmu_pgd_offset(tsk->mm, virt_addr);
-	pmdp = srmmu_pmd_offset(pgdp, virt_addr);
-	ptep = srmmu_pte_offset(pmdp, virt_addr);
-	tmp = (physaddr >> 4) | SRMMU_ET_PTE;
-
-	/* I need to test whether this is consistent over all
-	 * sun4m's.  The bus_type represents the upper 4 bits of
-	 * 36-bit physical address on the I/O space lines...
-	 */
-	tmp |= (bus_type << 28);
-	tmp |= priv;
-	flush_page_to_ram(virt_addr);
-	srmmu_set_entry(ptep, tmp);
-	flush_tlb_all();
-}
-#endif
 
 void srmmu_unmapioaddr(unsigned long virt_addr)
 {
@@ -1963,6 +1934,7 @@ unsigned long srmmu_paging_init(unsigned long start_mem, unsigned long end_mem)
 	pgd_t *pgdp;
 	pmd_t *pmdp;
 	pte_t *ptep;
+	extern unsigned long sparc_iobase_vaddr;
 
 	physmem_mapped_contig = 0; /* for init.c:taint_real_pages() */
 
@@ -1999,7 +1971,7 @@ unsigned long srmmu_paging_init(unsigned long start_mem, unsigned long end_mem)
 
 	srmmu_allocate_ptable_skeleton(KERNBASE, end_mem);
 #if CONFIG_SUN_IO
-	srmmu_allocate_ptable_skeleton(IOBASE_VADDR, IOBASE_END);
+	srmmu_allocate_ptable_skeleton(sparc_iobase_vaddr, IOBASE_END);
 	srmmu_allocate_ptable_skeleton(DVMA_VADDR, DVMA_END);
 #endif
 
