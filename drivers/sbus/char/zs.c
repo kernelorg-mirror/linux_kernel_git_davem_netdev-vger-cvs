@@ -1,4 +1,4 @@
-/* $Id: zs.c,v 1.35 1998-12-09 15:15:32 davem Exp $
+/* $Id: zs.c,v 1.36 1998-12-18 09:58:03 davem Exp $
  * zs.c: Zilog serial port driver for the Sparc.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -283,8 +283,13 @@ static inline void zs_put_char(struct sun_zschannel *channel, char ch)
 {
 	int loops = ZS_PUT_CHAR_MAX_DELAY;
 
+	/* Do not change this to use ZSDELAY as this is
+	 * a timed polling loop and on sparc64 ZSDELAY
+	 * is a nop.  -DaveM
+	 */
 	while((channel->control & Tx_BUF_EMP) == 0 && --loops)
-		ZSDELAY();
+		udelay(5);
+
 	channel->data = ch;
 	ZSDELAY();
 	ZS_WSYNC(channel);
@@ -1031,7 +1036,7 @@ void putDebugChar(char kgdb_char)
 	struct sun_zschannel *chan = zs_kgdbchan;
 
 	while((chan->control & Tx_BUF_EMP)==0)
-		ZSDELAY();
+		udelay(5);
 	chan->data = kgdb_char;
 	ZS_WSYNC(chan);
 }
@@ -1041,7 +1046,7 @@ char getDebugChar(void)
 	struct sun_zschannel *chan = zs_kgdbchan;
 
 	while((chan->control & Rx_CH_AV)==0)
-		ZSDELAY();
+		udelay(5);
 	return chan->data;
 }
 
@@ -1836,7 +1841,7 @@ int zs_open(struct tty_struct *tty, struct file * filp)
 
 static void show_serial_version(void)
 {
-	char *revision = "$Revision: 1.35 $";
+	char *revision = "$Revision: 1.36 $";
 	char *version, *p;
 
 	version = strchr(revision, ' ');
@@ -2570,7 +2575,7 @@ zs_console_putchar(struct sun_serial *info, char ch)
 	save_flags(flags); cli();
 	zs_put_char(info->zs_channel, ch);
 	while (!(read_zsreg(info->zs_channel, R1) & ALL_SNT) && --loops)
-		ZSDELAY();
+		udelay(5);
 	restore_flags(flags);
 }
 
