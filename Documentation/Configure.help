@@ -360,18 +360,6 @@ CONFIG_BLK_DEV_NBD
 
   If unsure, say N.
 
-Snapshot device support
-CONFIG_BLK_DEV_SNAP
-  The snapshot block device is a virtual representation of a source
-  which you wish to "freeze in time."  At the point when the snapshot
-  device is made active, all writes to the source device ("srcdev")
-  cause -overwritten- blocks on the srcdev to be stored on one or
-  more log devices ("logdevs").  By storing the overwritten block
-  on a logdev, this driver in effect maintains the state of the srcdev
-  as it was when the snapshot began.
-
-  If unsure, say N.
-
 ATA/IDE/MFM/RLL support
 CONFIG_IDE
   If you say Y here, your kernel will be able to manage low cost mass
