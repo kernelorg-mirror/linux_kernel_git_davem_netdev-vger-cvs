@@ -1022,16 +1022,10 @@ CONFIG_PCI_OLD_PROC
   Older kernels supported a /proc/pci file containing brief textual
   description of all PCI devices in the system. Several programs tried
   to parse this file, so it became almost impossible to add new
-  entries without breaking compatibility. So a new /proc interface to
-  PCI (/proc/bus/pci) has been implemented and the old one supported
+  fields without breaking compatibility. So a new /proc interface to
+  PCI (/proc/bus/pci) has been implemented and the old one is supported
   for compatibility reasons only (you can disable it here, gaining
   some memory).  If unsure, say Y.
-
-Backward-compatible /proc/pci
-CONFIG_PCI_OLD_PROC
-  If you say Y here and to the "/proc filesystem support" below, you
-  will get a directory /proc/pci with information about your PCI
-  hardware. If unsure, say Y.
 
 MCA support
 CONFIG_MCA
