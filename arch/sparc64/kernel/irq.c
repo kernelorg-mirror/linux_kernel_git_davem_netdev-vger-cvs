@@ -1,4 +1,4 @@
-/* $Id: irq.c,v 1.42 1997-09-07 15:30:05 ecd Exp $
+/* $Id: irq.c,v 1.43 1997-10-01 21:10:41 davem Exp $
  * irq.c: UltraSparc IRQ handling/init/registry.
  *
  * Copyright (C) 1997 David S. Miller (davem@caip.rutgers.edu)
@@ -913,21 +913,22 @@ void handler_irq(int irq, struct pt_regs *regs)
 		unexpected_irq(irq, 0, regs);
 	} else {
 		do {
+			unsigned long *swmask = NULL;
+
 			if(action->flags & SA_IMAP_MASKED) {
 				bucket = (struct ino_bucket *)action->mask;
 
-				ino = bucket->ino;
-				if(!(ivector_to_mask[ino] & 0x80000000))
+				swmask = &ivector_to_mask[bucket->ino];
+				if(!(*swmask & 0x80000000))
 					continue;
 			}
 
 			action->handler(irq, action->dev_id, regs);
-			if(bucket)
+			if(swmask) {
+				*swmask &= ~(0x80000000);
 				*(bucket->iclr) = SYSIO_ICLR_IDLE;
+			}
 		} while((action = action->next) != NULL);
-
-		if(bucket)
-			ivector_to_mask[ino] &= ~(0x80000000);
 	}
 	irq_exit(cpu, irq);
 }
