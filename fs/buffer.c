@@ -685,15 +685,15 @@ static void refill_freelist(int size)
 		needed -= PAGE_SIZE;
 
 repeat:
+	if(needed <= 0)
+		return;
+
 	/* OK, we cannot grow the buffer cache, now try to get some
 	 * from the lru list.
 	 *
 	 * First set the candidate pointers to usable buffers.  This
 	 * should be quick nearly all of the time.
 	 */
-
-	if(needed <= 0)
-		return;
 
 	for(i=0; i<BUF_DIRTY; i++) {
 		buffers[i] = nr_buffers_type[i];
@@ -731,12 +731,8 @@ repeat:
 				candidate[i] = find_candidate(candidate[i],
 							      &buffers[i], size);
 		}
-		if (needed >= 0)
-			goto repeat;
+		goto repeat;
 	}
-	
-	if(needed <= 0)
-		return;
 	
 	/* Too bad, that was not enough. Try a little harder to grow some. */
 	if (nr_free_pages > min_free_pages + 5) {
@@ -747,9 +743,10 @@ repeat:
 	}
 	
 	/* And repeat until we find something good. */
-	if (!grow_buffers(GFP_ATOMIC, size))
+	if (grow_buffers(GFP_ATOMIC, size))
+		needed -= PAGE_SIZE;
+	else
 		wakeup_bdflush(1);
-	needed -= PAGE_SIZE;
 	goto repeat;
 }
 
@@ -995,6 +992,7 @@ static void put_unused_buffer_head(struct buffer_head * bh)
 		kmem_cache_free(bh_cachep, bh);
 		return;
 	}
+
 	memset(bh,0,sizeof(*bh));
 	nr_unused_buffer_heads++;
 	bh->b_next_free = unused_list;
@@ -1044,7 +1042,10 @@ static inline void recover_reusable_buffer_heads(void)
 {
 	if (reuse_list) {
 		struct buffer_head *head;
+		unsigned long flags;
 
+		save_flags(flags);
+		cli();
 		head = xchg(&reuse_list, NULL);
 	
 		do {
@@ -1052,6 +1053,7 @@ static inline void recover_reusable_buffer_heads(void)
 			head = head->b_next_free;
 			put_unused_buffer_head(bh);
 		} while (head);
+		restore_flags(flags);
 	}
 }
 
