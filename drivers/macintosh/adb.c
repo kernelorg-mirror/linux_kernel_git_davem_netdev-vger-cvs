@@ -176,8 +176,8 @@ static long long adb_lseek(struct file *file, loff_t offset, int origin)
 	return -ESPIPE;
 }
 
-static long adb_read(struct inode *inode, struct file *file,
-		     char *buf, unsigned long count)
+static ssize_t adb_read(struct file *file, char *buf,
+			size_t count, loff_t *ppos)
 {
 	int ret;
 	struct adbdev_state *state = file->private_data;
@@ -205,8 +205,8 @@ static long adb_read(struct inode *inode, struct file *file,
 	return ret;
 }
 
-static long adb_write(struct inode *inode, struct file *file,
-		      const char *buf, unsigned long count)
+static ssize_t adb_write(struct file *file, const char *buf,
+			 size_t count, loff_t *ppos)
 {
 	int ret, i;
 	struct adbdev_state *state = file->private_data;
