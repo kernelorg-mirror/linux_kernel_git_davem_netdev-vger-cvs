@@ -1,4 +1,4 @@
-/* $Id: ultra.S,v 1.61 2001-09-25 18:04:51 kanoj Exp $
+/* $Id: ultra.S,v 1.62 2001-10-17 18:26:58 davem Exp $
  * ultra.S: Don't expand these all over the place...
  *
  * Copyright (C) 1997, 2000 David S. Miller (davem@redhat.com)
@@ -500,6 +500,20 @@ xcall_report_regs:
 109:	 or		%g7, %lo(109b), %g7
 	call		__show_regs
 	 add		%sp, STACK_BIAS + REGWIN_SZ, %o0
+	b,pt		%xcc, rtrap
+	 clr		%l6
+
+	.globl		xcall_flush_dcache_page
+xcall_flush_dcache_page:
+	rdpr		%pstate, %g2
+	wrpr		%g2, PSTATE_IG | PSTATE_AG, %pstate
+	rdpr		%pil, %g2
+	wrpr		%g0, 15, %pil
+	sethi		%hi(109f), %g7
+	b,pt		%xcc, etrap_irq
+109:	 or		%g7, %lo(109b), %g7
+	call		smp_flush_dcache_page_client
+	 nop
 	b,pt		%xcc, rtrap
 	 clr		%l6
 
