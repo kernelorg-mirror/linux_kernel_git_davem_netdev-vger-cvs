@@ -1,5 +1,5 @@
 /*
- *  $Id: init.c,v 1.96 1998/05/07 05:10:33 cort Exp $
+ *  $Id: init.c,v 1.97 1998/05/07 17:46:54 cort Exp $
  *
  *  PowerPC version 
  *    Copyright (C) 1995-1996 Gary Thomas (gdt@linuxppc.org)
@@ -1127,7 +1127,7 @@ __initfunc(unsigned long *mbx_find_end_of_memory(void))
 	bd_t	*binfo;
 	unsigned long dimm_bank_size;
 	volatile memctl8xx_t	*mcp;
-	unsigned long *res;
+	unsigned long *ret;
 	
 	binfo = (bd_t *)&res;
 
@@ -1168,7 +1168,7 @@ __initfunc(unsigned long *mbx_find_end_of_memory(void))
 		phys_mem.regions[phys_mem.n_regions].address = 2*dimm_bank_size;
 		phys_mem.regions[phys_mem.n_regions++].size = 0x00400000;
 
-		res = __va(phys_mem.regions[phys_mem.n_regions-1].address+
+		ret = __va(phys_mem.regions[phys_mem.n_regions-1].address+
 			phys_mem.regions[phys_mem.n_regions-1].size);
 	}
 	/* no DIMM */
@@ -1177,7 +1177,7 @@ __initfunc(unsigned long *mbx_find_end_of_memory(void))
 		phys_mem.n_regions = 1;
 		phys_mem.regions[0].address = 0;
 		phys_mem.regions[0].size = 0x00400000;
-		res = __va(phys_mem.regions[0].size);
+		ret = __va(phys_mem.regions[0].size);
 	}
 
 	phys_avail = phys_mem;
@@ -1185,7 +1185,7 @@ __initfunc(unsigned long *mbx_find_end_of_memory(void))
 	kstart = __pa(_stext);	/* should be 0 */
 	ksize = PAGE_ALIGN(_end - _stext);
 	remove_mem_piece(&phys_avail, kstart, ksize, 0);
-	return res;
+	return ret;
 }
 #endif /* CONFIG_MBX */
 #ifndef CONFIG_8xx

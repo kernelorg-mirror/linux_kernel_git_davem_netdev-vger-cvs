@@ -1548,9 +1548,6 @@ start_here:
 	mr	r6,r28
 	mr	r7,r27
 	bl	identify_machine
-#ifdef CONFIG_MBX
-	bl	set_mbx_memory
-#endif
 	bl	MMU_init
 /*
  * Go back to running unmapped so we can load up new values
