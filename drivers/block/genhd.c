@@ -89,7 +89,7 @@ char *disk_name (struct gendisk *hd, int minor, char *buf)
 	part = minor & ((1 << hd->minor_shift) - 1);
 	if (hd->major == SCSI_DISK_MAJOR && unit > 'z') {
 		unit -= 'a';
-		sprintf(buf, "sd%c%c", 'a' + unit / 26 - 1, 'a' + unit % 26, part);
+		sprintf(buf, "sd%c%c%d", 'a' + unit / 26 - 1, 'a' + unit % 26, part);
 		if (part)
 			sprintf(buf + 4, "%d", part);
 	} else if (part)
