@@ -1,5 +1,5 @@
 /*
- *  $Id: init.c,v 1.124 1998/10/06 20:11:18 cort Exp $
+ *  $Id: init.c,v 1.125 1998/10/08 01:17:25 cort Exp $
  *
  *  PowerPC version 
  *    Copyright (C) 1995-1996 Gary Thomas (gdt@linuxppc.org)
@@ -804,9 +804,9 @@ __initfunc(static void mapin_ram(void))
 	int i;
 	unsigned long v, p, s, f;
 #ifndef CONFIG_8xx
+#ifndef MAP_RAM_WITH_SEGREGS
 	unsigned long tot, mem_base, bl, done;
 
-#ifndef MAP_RAM_WITH_SEGREGS
 	/* Set up BAT2 and if necessary BAT3 to cover RAM. */
 	mem_base = __pa(KERNELBASE);
 	tot = (unsigned long)end_of_DRAM - KERNELBASE;
