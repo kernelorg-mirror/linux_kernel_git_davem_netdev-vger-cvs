@@ -40,11 +40,13 @@
  * is, give me time.
  */
 
+#include <linux/version.h>
+
 #include <asm/cprefix.h>
 #include <asm/head.h>
-#include <linux/version.h>
 #include <asm/asi.h>
 #include <asm/contregs.h>
+#include <asm/ptrace.h>
 #include <asm/psr.h>
 #include <asm/page.h>
 #include <asm/kdebug.h>
@@ -155,10 +157,8 @@ sun4u_notsup:
 _start:   /* danger danger */
 start:
 C_LABEL(trapbase):
-/* XXX Grrr, this table is basically sun4c specific, sort of... XXX */
 /* We get control passed to us here at t_zero. */
 t_zero:	b gokernel; nop; nop; nop;
-
 t_tflt:	TRAP_ENTRY(0x1, sparc_text_fault)    /* Inst. Access Exception        */
 t_bins:	TRAP_ENTRY(0x2, bad_instruction)     /* Illegal Instruction           */
 t_pins:	TRAP_ENTRY(0x3, bad_instruction)     /* Privileged Instruction        */
@@ -170,11 +170,7 @@ t_fpe:	TRAP_ENTRY(0x8, fpe_trap_handler)    /* Floating Point Exception      */
 t_dflt:	TRAP_ENTRY(0x9, sparc_data_fault)    /* Data Miss Exception           */
 t_tio:	TRAP_ENTRY(0xa, do_tag_overflow)     /* Tagged Instruction Ovrflw     */
 t_wpt:	TRAP_ENTRY(0xb, do_watchpoint)       /* Watchpoint Detected           */
-t_badc:	TRAP_ENTRY(0xc, bad_trap_handler)    /* Undefined...                  */
-t_badd:	TRAP_ENTRY(0xd, bad_trap_handler)    /* Undefined...                  */
-t_bade:	TRAP_ENTRY(0xe, bad_trap_handler)    /* Undefined...                  */
-t_badf:	TRAP_ENTRY(0xf, bad_trap_handler)    /* Undefined...                  */
-t_bad10:TRAP_ENTRY(0x10, bad_trap_handler)   /* Undefined...                  */
+t_badc:	BAD_TRAP(0xc) BAD_TRAP(0xd) BAD_TRAP(0xe) BAD_TRAP(0xf) BAD_TRAP(0x10)
 t_irq1:	TRAP_ENTRY_INTERRUPT(1)	             /* IRQ Software/SBUS Level 1     */
 t_irq2:	TRAP_ENTRY_INTERRUPT(2)              /* IRQ SBUS Level 2              */
 t_irq3:	TRAP_ENTRY_INTERRUPT(3)              /* IRQ SCSI/DMA/SBUS Level 3     */
@@ -192,100 +188,33 @@ t_irq14:TRAP_ENTRY_INTERRUPT(14)             /* IRQ Timer #2                  */
 t_nmi:	NMI_TRAP                             /* Level 15 (NMI)                */
 t_racc:	TRAP_ENTRY(0x20, do_reg_access)      /* General Register Access Error */
 t_iacce:TRAP_ENTRY(0x21, do_iacc_error)      /* Instruction Access Error      */
-t_bad22:TRAP_ENTRY(0x22, bad_trap_handler)   /* Undefined...                  */
-t_bad23:TRAP_ENTRY(0x23, bad_trap_handler)   /* Undefined...                  */
+t_bad22:BAD_TRAP(0x22) BAD_TRAP(0x23)
 t_cpdis:TRAP_ENTRY(0x24, do_cp_disabled)     /* Co-Processor Disabled         */
 t_uflsh:TRAP_ENTRY(0x25, do_bad_flush)       /* Unimplemented FLUSH inst.     */
-t_bad26:TRAP_ENTRY(0x26, bad_trap_handler)   /* Undefined...                  */
-t_bad27:TRAP_ENTRY(0x27, bad_trap_handler)   /* Undefined...                  */
+t_bad26:BAD_TRAP(0x26) BAD_TRAP(0x27)
 t_cpexc:TRAP_ENTRY(0x28, do_cp_exception)    /* Co-Processor Exception        */
 t_dacce:TRAP_ENTRY(0x29, do_dacc_error)      /* Data Access Error             */
 t_hwdz:	TRAP_ENTRY(0x2a, do_hw_divzero)      /* Division by zero, you lose... */
 t_dserr:TRAP_ENTRY(0x2b, do_dstore_err)      /* Data Store Error              */
 t_daccm:TRAP_ENTRY(0x2c, do_dacc_mmu_miss)   /* Data Access MMU-Miss          */
-t_bad2d:TRAP_ENTRY(0x2d, bad_trap_handler)   /* Undefined...                  */
-t_bad2e:TRAP_ENTRY(0x2e, bad_trap_handler)   /* Undefined...                  */
-t_bad2f:TRAP_ENTRY(0x2f, bad_trap_handler)   /* Undefined...                  */
-t_bad30:TRAP_ENTRY(0x30, bad_trap_handler)   /* Undefined...                  */
-t_bad31:TRAP_ENTRY(0x31, bad_trap_handler)   /* Undefined...                  */
-t_bad32:TRAP_ENTRY(0x32, bad_trap_handler)   /* Undefined...                  */
-t_bad33:TRAP_ENTRY(0x33, bad_trap_handler)   /* Undefined...                  */
-t_bad34:TRAP_ENTRY(0x34, bad_trap_handler)   /* Undefined...                  */
-t_bad35:TRAP_ENTRY(0x35, bad_trap_handler)   /* Undefined...                  */
-t_bad36:TRAP_ENTRY(0x36, bad_trap_handler)   /* Undefined...                  */
-t_bad37:TRAP_ENTRY(0x37, bad_trap_handler)   /* Undefined...                  */
-t_bad38:TRAP_ENTRY(0x38, bad_trap_handler)   /* Undefined...                  */
-t_bad39:TRAP_ENTRY(0x39, bad_trap_handler)   /* Undefined...                  */
-t_bad3a:TRAP_ENTRY(0x3a, bad_trap_handler)   /* Undefined...                  */
-t_bad3b:TRAP_ENTRY(0x3b, bad_trap_handler)   /* Undefined...                  */
+t_bad2d:BAD_TRAP(0x2d) BAD_TRAP(0x2e) BAD_TRAP(0x2f) BAD_TRAP(0x30) BAD_TRAP(0x31)
+t_bad32:BAD_TRAP(0x32) BAD_TRAP(0x33) BAD_TRAP(0x34) BAD_TRAP(0x35) BAD_TRAP(0x36)
+t_bad37:BAD_TRAP(0x37) BAD_TRAP(0x38) BAD_TRAP(0x39) BAD_TRAP(0x3a) BAD_TRAP(0x3b)
 t_iaccm:TRAP_ENTRY(0x3c, do_iacc_mmu_miss)   /* Instruction Access MMU-Miss   */
-t_bad3d:TRAP_ENTRY(0x3d, bad_trap_handler)   /* Undefined...                  */
-t_bad3e:TRAP_ENTRY(0x3e, bad_trap_handler)   /* Undefined...                  */
-t_bad3f:TRAP_ENTRY(0x3f, bad_trap_handler)   /* Undefined...                  */
-t_bad40:TRAP_ENTRY(0x40, bad_trap_handler)   /* Undefined...                  */
-t_bad41:TRAP_ENTRY(0x41, bad_trap_handler)   /* Undefined...                  */
-t_bad42:TRAP_ENTRY(0x42, bad_trap_handler)   /* Undefined...                  */
-t_bad43:TRAP_ENTRY(0x43, bad_trap_handler)   /* Undefined...                  */
-t_bad44:TRAP_ENTRY(0x44, bad_trap_handler)   /* Undefined...                  */
-t_bad45:TRAP_ENTRY(0x45, bad_trap_handler)   /* Undefined...                  */
-t_bad46:TRAP_ENTRY(0x46, bad_trap_handler)   /* Undefined...                  */
-t_bad47:TRAP_ENTRY(0x47, bad_trap_handler)   /* Undefined...                  */
-t_bad48:TRAP_ENTRY(0x48, bad_trap_handler)   /* Undefined...                  */
-t_bad49:TRAP_ENTRY(0x49, bad_trap_handler)   /* Undefined...                  */
-t_bad4a:TRAP_ENTRY(0x4a, bad_trap_handler)   /* Undefined...                  */
-t_bad4b:TRAP_ENTRY(0x4b, bad_trap_handler)   /* Undefined...                  */
-t_bad4c:TRAP_ENTRY(0x4c, bad_trap_handler)   /* Undefined...                  */
-t_bad4d:TRAP_ENTRY(0x4d, bad_trap_handler)   /* Undefined...                  */
-t_bad4e:TRAP_ENTRY(0x4e, bad_trap_handler)   /* Undefined...                  */
-t_bad4f:TRAP_ENTRY(0x4f, bad_trap_handler)   /* Undefined...                  */
-t_bad50:TRAP_ENTRY(0x50, bad_trap_handler)   /* Undefined...                  */
-t_bad51:TRAP_ENTRY(0x51, bad_trap_handler)   /* Undefined...                  */
-t_bad52:TRAP_ENTRY(0x52, bad_trap_handler)   /* Undefined...                  */
-t_bad53:TRAP_ENTRY(0x53, bad_trap_handler)   /* Undefined...                  */
-t_bad54:TRAP_ENTRY(0x54, bad_trap_handler)   /* Undefined...                  */
-t_bad55:TRAP_ENTRY(0x55, bad_trap_handler)   /* Undefined...                  */
-t_bad56:TRAP_ENTRY(0x56, bad_trap_handler)   /* Undefined...                  */
-t_bad57:TRAP_ENTRY(0x57, bad_trap_handler)   /* Undefined...                  */
-t_bad58:TRAP_ENTRY(0x58, bad_trap_handler)   /* Undefined...                  */
-t_bad59:TRAP_ENTRY(0x59, bad_trap_handler)   /* Undefined...                  */
-t_bad5a:TRAP_ENTRY(0x5a, bad_trap_handler)   /* Undefined...                  */
-t_bad5b:TRAP_ENTRY(0x5b, bad_trap_handler)   /* Undefined...                  */
-t_bad5c:TRAP_ENTRY(0x5c, bad_trap_handler)   /* Undefined...                  */
-t_bad5d:TRAP_ENTRY(0x5d, bad_trap_handler)   /* Undefined...                  */
-t_bad5e:TRAP_ENTRY(0x5e, bad_trap_handler)   /* Undefined...                  */
-t_bad5f:TRAP_ENTRY(0x5f, bad_trap_handler)   /* Undefined...                  */
-t_bad60:TRAP_ENTRY(0x60, bad_trap_handler)   /* Impl-Dep Exception            */
-t_bad61:TRAP_ENTRY(0x61, bad_trap_handler)   /* Impl-Dep Exception            */
-t_bad62:TRAP_ENTRY(0x62, bad_trap_handler)   /* Impl-Dep Exception            */
-t_bad63:TRAP_ENTRY(0x63, bad_trap_handler)   /* Impl-Dep Exception            */
-t_bad64:TRAP_ENTRY(0x64, bad_trap_handler)   /* Impl-Dep Exception            */
-t_bad65:TRAP_ENTRY(0x65, bad_trap_handler)   /* Impl-Dep Exception            */
-t_bad66:TRAP_ENTRY(0x66, bad_trap_handler)   /* Impl-Dep Exception            */
-t_bad67:TRAP_ENTRY(0x67, bad_trap_handler)   /* Impl-Dep Exception            */
-t_bad68:TRAP_ENTRY(0x68, bad_trap_handler)   /* Impl-Dep Exception            */
-t_bad69:TRAP_ENTRY(0x69, bad_trap_handler)   /* Impl-Dep Exception            */
-t_bad6a:TRAP_ENTRY(0x6a, bad_trap_handler)   /* Impl-Dep Exception            */
-t_bad6b:TRAP_ENTRY(0x6b, bad_trap_handler)   /* Impl-Dep Exception            */
-t_bad6c:TRAP_ENTRY(0x6c, bad_trap_handler)   /* Impl-Dep Exception            */
-t_bad6d:TRAP_ENTRY(0x6d, bad_trap_handler)   /* Impl-Dep Exception            */
-t_bad6e:TRAP_ENTRY(0x6e, bad_trap_handler)   /* Impl-Dep Exception            */
-t_bad6f:TRAP_ENTRY(0x6f, bad_trap_handler)   /* Impl-Dep Exception            */
-t_bad70:TRAP_ENTRY(0x70, bad_trap_handler)   /* Impl-Dep Exception            */
-t_bad71:TRAP_ENTRY(0x71, bad_trap_handler)   /* Impl-Dep Exception            */
-t_bad72:TRAP_ENTRY(0x72, bad_trap_handler)   /* Impl-Dep Exception            */
-t_bad73:TRAP_ENTRY(0x73, bad_trap_handler)   /* Impl-Dep Exception            */
-t_bad74:TRAP_ENTRY(0x74, bad_trap_handler)   /* Impl-Dep Exception            */
-t_bad75:TRAP_ENTRY(0x75, bad_trap_handler)   /* Impl-Dep Exception            */
-t_bad76:TRAP_ENTRY(0x76, bad_trap_handler)   /* Impl-Dep Exception            */
-t_bad77:TRAP_ENTRY(0x77, bad_trap_handler)   /* Impl-Dep Exception            */
-t_bad78:TRAP_ENTRY(0x78, bad_trap_handler)   /* Impl-Dep Exception            */
-t_bad79:TRAP_ENTRY(0x79, bad_trap_handler)   /* Impl-Dep Exception            */
-t_bad7a:TRAP_ENTRY(0x7a, bad_trap_handler)   /* Impl-Dep Exception            */
-t_bad7b:TRAP_ENTRY(0x7b, bad_trap_handler)   /* Impl-Dep Exception            */
-t_bad7c:TRAP_ENTRY(0x7c, bad_trap_handler)   /* Impl-Dep Exception            */
-t_bad7d:TRAP_ENTRY(0x7d, bad_trap_handler)   /* Impl-Dep Exception            */
-t_bad7e:TRAP_ENTRY(0x7e, bad_trap_handler)   /* Impl-Dep Exception            */
-t_bad7f:TRAP_ENTRY(0x7f, bad_trap_handler)   /* Impl-Dep Exception            */
+t_bad3d:BAD_TRAP(0x3d) BAD_TRAP(0x3e) BAD_TRAP(0x3f) BAD_TRAP(0x40) BAD_TRAP(0x41)
+t_bad42:BAD_TRAP(0x42) BAD_TRAP(0x43) BAD_TRAP(0x44) BAD_TRAP(0x45) BAD_TRAP(0x46)
+t_bad47:BAD_TRAP(0x47) BAD_TRAP(0x48) BAD_TRAP(0x49) BAD_TRAP(0x4a) BAD_TRAP(0x4b)
+t_bad4c:BAD_TRAP(0x4c) BAD_TRAP(0x4d) BAD_TRAP(0x4e) BAD_TRAP(0x4f) BAD_TRAP(0x50)
+t_bad51:BAD_TRAP(0x51) BAD_TRAP(0x52) BAD_TRAP(0x53) BAD_TRAP(0x54) BAD_TRAP(0x55)
+t_bad56:BAD_TRAP(0x56) BAD_TRAP(0x57) BAD_TRAP(0x58) BAD_TRAP(0x59) BAD_TRAP(0x5a)
+t_bad5b:BAD_TRAP(0x5b) BAD_TRAP(0x5c) BAD_TRAP(0x5d) BAD_TRAP(0x5e) BAD_TRAP(0x5f)
+t_bad60:BAD_TRAP(0x60) BAD_TRAP(0x61) BAD_TRAP(0x62) BAD_TRAP(0x63) BAD_TRAP(0x64)
+t_bad65:BAD_TRAP(0x65) BAD_TRAP(0x66) BAD_TRAP(0x67) BAD_TRAP(0x68) BAD_TRAP(0x69)
+t_bad6a:BAD_TRAP(0x6a) BAD_TRAP(0x6b) BAD_TRAP(0x6c) BAD_TRAP(0x6d) BAD_TRAP(0x6e)
+t_bad6f:BAD_TRAP(0x6f) BAD_TRAP(0x70) BAD_TRAP(0x71) BAD_TRAP(0x72) BAD_TRAP(0x73)
+t_bad74:BAD_TRAP(0x74) BAD_TRAP(0x75) BAD_TRAP(0x76) BAD_TRAP(0x77) BAD_TRAP(0x78)
+t_bad79:BAD_TRAP(0x79) BAD_TRAP(0x7a) BAD_TRAP(0x7b) BAD_TRAP(0x7c) BAD_TRAP(0x7d)
+t_bad7e:BAD_TRAP(0x7e) BAD_TRAP(0x7f)
 t_sunos:SUNOS_SYSCALL_TRAP                   /* SunOS System Call             */
 t_sbkpt:TRAP_ENTRY(0x81, bad_trap_handler)   /* Software Breakpoint           */
 t_divz:	TRAP_ENTRY(0x82, bad_trap_handler)   /* Divide by zero trap           */
@@ -296,124 +225,32 @@ t_funal:TRAP_ENTRY(0x86, bad_trap_handler)   /* Fix Unaligned Access Trap     */
 t_iovf:	TRAP_ENTRY(0x87, bad_trap_handler)   /* Integer Overflow Trap         */
 t_slowl:SOLARIS_SYSCALL_TRAP                 /* Slowaris System Call          */
 t_netbs:NETBSD_SYSCALL_TRAP                  /* Net-B.S. System Call          */
-t_bad8a:TRAP_ENTRY(0x8a, bad_trap_handler)   /* Software Trap                 */
-t_bad8b:TRAP_ENTRY(0x8b, bad_trap_handler)   /* Software Trap                 */
-t_bad8c:TRAP_ENTRY(0x8c, bad_trap_handler)   /* Software Trap                 */
-t_bad8d:TRAP_ENTRY(0x8d, bad_trap_handler)   /* Software Trap                 */
-t_bad8e:TRAP_ENTRY(0x8e, bad_trap_handler)   /* Software Trap                 */
-t_bad8f:TRAP_ENTRY(0x8f, bad_trap_handler)   /* Software Trap                 */
+t_bad8a:BAD_TRAP(0x8a) BAD_TRAP(0x8b) BAD_TRAP(0x8c) BAD_TRAP(0x8d) BAD_TRAP(0x8e)
+t_bad8f:BAD_TRAP(0x8f)
 t_linux:LINUX_SYSCALL_TRAP                   /* Linux System Call             */
-t_bad91:TRAP_ENTRY(0x91, bad_trap_handler)   /* Software Trap                 */
-t_bad92:TRAP_ENTRY(0x92, bad_trap_handler)   /* Software Trap                 */
-t_bad93:TRAP_ENTRY(0x93, bad_trap_handler)   /* Software Trap                 */
-t_bad94:TRAP_ENTRY(0x94, bad_trap_handler)   /* Software Trap                 */
-t_bad95:TRAP_ENTRY(0x95, bad_trap_handler)   /* Software Trap                 */
-t_bad96:TRAP_ENTRY(0x96, bad_trap_handler)   /* Software Trap                 */
-t_bad97:TRAP_ENTRY(0x97, bad_trap_handler)   /* Software Trap                 */
-t_bad98:TRAP_ENTRY(0x98, bad_trap_handler)   /* Software Trap                 */
-t_bad99:TRAP_ENTRY(0x99, bad_trap_handler)   /* Software Trap                 */
-t_bad9a:TRAP_ENTRY(0x9a, bad_trap_handler)   /* Software Trap                 */
-t_bad9b:TRAP_ENTRY(0x9b, bad_trap_handler)   /* Software Trap                 */
-t_bad9c:TRAP_ENTRY(0x9c, bad_trap_handler)   /* Software Trap                 */
-t_bad9d:TRAP_ENTRY(0x9d, bad_trap_handler)   /* Software Trap                 */
-t_bad9e:TRAP_ENTRY(0x9e, bad_trap_handler)   /* Software Trap                 */
-t_bad9f:TRAP_ENTRY(0x9f, bad_trap_handler)   /* Software Trap                 */
+t_bad91:BAD_TRAP(0x91) BAD_TRAP(0x92) BAD_TRAP(0x93) BAD_TRAP(0x94) BAD_TRAP(0x95)
+t_bad96:BAD_TRAP(0x96) BAD_TRAP(0x97) BAD_TRAP(0x98) BAD_TRAP(0x99) BAD_TRAP(0x9a)
+t_bad9b:BAD_TRAP(0x9b) BAD_TRAP(0x9c) BAD_TRAP(0x9d) BAD_TRAP(0x9e) BAD_TRAP(0x9f)
 t_getcc:GETCC_TRAP                           /* Get Condition Codes           */
 t_setcc:SETCC_TRAP                           /* Set Condition Codes           */
-t_bada2:TRAP_ENTRY(0xa2, bad_trap_handler)   /* Software Trap                 */
-t_bada3:TRAP_ENTRY(0xa3, bad_trap_handler)   /* Software Trap                 */
-t_bada4:TRAP_ENTRY(0xa4, bad_trap_handler)   /* Software Trap                 */
-t_bada5:TRAP_ENTRY(0xa5, bad_trap_handler)   /* Software Trap                 */
-t_bada6:TRAP_ENTRY(0xa6, bad_trap_handler)   /* Software Trap                 */
-t_bada7:TRAP_ENTRY(0xa7, bad_trap_handler)   /* Software Trap                 */
-t_bada8:TRAP_ENTRY(0xa8, bad_trap_handler)   /* Software Trap                 */
-t_bada9:TRAP_ENTRY(0xa9, bad_trap_handler)   /* Software Trap                 */
-t_badaa:TRAP_ENTRY(0xaa, bad_trap_handler)   /* Software Trap                 */
-t_badab:TRAP_ENTRY(0xab, bad_trap_handler)   /* Software Trap                 */
-t_badac:TRAP_ENTRY(0xac, bad_trap_handler)   /* Software Trap                 */
-t_badad:TRAP_ENTRY(0xad, bad_trap_handler)   /* Software Trap                 */
-t_badae:TRAP_ENTRY(0xae, bad_trap_handler)   /* Software Trap                 */
-t_badaf:TRAP_ENTRY(0xaf, bad_trap_handler)   /* Software Trap                 */
-t_badb0:TRAP_ENTRY(0xb0, bad_trap_handler)   /* Software Trap                 */
-t_badb1:TRAP_ENTRY(0xb1, bad_trap_handler)   /* Software Trap                 */
-t_badb2:TRAP_ENTRY(0xb2, bad_trap_handler)   /* Software Trap                 */
-t_badb3:TRAP_ENTRY(0xb3, bad_trap_handler)   /* Software Trap                 */
-t_badb4:TRAP_ENTRY(0xb4, bad_trap_handler)   /* Software Trap                 */
-t_badb5:TRAP_ENTRY(0xb5, bad_trap_handler)   /* Software Trap                 */
-t_badb6:TRAP_ENTRY(0xb6, bad_trap_handler)   /* Software Trap                 */
-t_badb7:TRAP_ENTRY(0xb7, bad_trap_handler)   /* Software Trap                 */
-t_badb8:TRAP_ENTRY(0xb8, bad_trap_handler)   /* Software Trap                 */
-t_badb9:TRAP_ENTRY(0xb9, bad_trap_handler)   /* Software Trap                 */
-t_badba:TRAP_ENTRY(0xba, bad_trap_handler)   /* Software Trap                 */
-t_badbb:TRAP_ENTRY(0xbb, bad_trap_handler)   /* Software Trap                 */
-t_badbc:TRAP_ENTRY(0xbc, bad_trap_handler)   /* Software Trap                 */
-t_badbd:TRAP_ENTRY(0xbd, bad_trap_handler)   /* Software Trap                 */
-t_badbe:TRAP_ENTRY(0xbe, bad_trap_handler)   /* Software Trap                 */
-t_badbf:TRAP_ENTRY(0xbf, bad_trap_handler)   /* Software Trap                 */
-t_badc0:TRAP_ENTRY(0xc0, bad_trap_handler)   /* Software Trap                 */
-t_badc1:TRAP_ENTRY(0xc1, bad_trap_handler)   /* Software Trap                 */
-t_badc2:TRAP_ENTRY(0xc2, bad_trap_handler)   /* Software Trap                 */
-t_badc3:TRAP_ENTRY(0xc3, bad_trap_handler)   /* Software Trap                 */
-t_badc4:TRAP_ENTRY(0xc4, bad_trap_handler)   /* Software Trap                 */
-t_badc5:TRAP_ENTRY(0xc5, bad_trap_handler)   /* Software Trap                 */
-t_badc6:TRAP_ENTRY(0xc6, bad_trap_handler)   /* Software Trap                 */
-t_badc7:TRAP_ENTRY(0xc7, bad_trap_handler)   /* Software Trap                 */
-t_badc8:TRAP_ENTRY(0xc8, bad_trap_handler)   /* Software Trap                 */
-t_badc9:TRAP_ENTRY(0xc9, bad_trap_handler)   /* Software Trap                 */
-t_badca:TRAP_ENTRY(0xca, bad_trap_handler)   /* Software Trap                 */
-t_badcb:TRAP_ENTRY(0xcb, bad_trap_handler)   /* Software Trap                 */
-t_badcc:TRAP_ENTRY(0xcc, bad_trap_handler)   /* Software Trap                 */
-t_badcd:TRAP_ENTRY(0xcd, bad_trap_handler)   /* Software Trap                 */
-t_badce:TRAP_ENTRY(0xce, bad_trap_handler)   /* Software Trap                 */
-t_badcf:TRAP_ENTRY(0xcf, bad_trap_handler)   /* Software Trap                 */
-t_badd0:TRAP_ENTRY(0xd0, bad_trap_handler)   /* Software Trap                 */
-t_badd1:TRAP_ENTRY(0xd1, bad_trap_handler)   /* Software Trap                 */
-t_badd2:TRAP_ENTRY(0xd2, bad_trap_handler)   /* Software Trap                 */
-t_badd3:TRAP_ENTRY(0xd3, bad_trap_handler)   /* Software Trap                 */
-t_badd4:TRAP_ENTRY(0xd4, bad_trap_handler)   /* Software Trap                 */
-t_badd5:TRAP_ENTRY(0xd5, bad_trap_handler)   /* Software Trap                 */
-t_badd6:TRAP_ENTRY(0xd6, bad_trap_handler)   /* Software Trap                 */
-t_badd7:TRAP_ENTRY(0xd7, bad_trap_handler)   /* Software Trap                 */
-t_badd8:TRAP_ENTRY(0xd8, bad_trap_handler)   /* Software Trap                 */
-t_badd9:TRAP_ENTRY(0xd9, bad_trap_handler)   /* Software Trap                 */
-t_badda:TRAP_ENTRY(0xda, bad_trap_handler)   /* Software Trap                 */
-t_baddb:TRAP_ENTRY(0xdb, bad_trap_handler)   /* Software Trap                 */
-t_baddc:TRAP_ENTRY(0xdc, bad_trap_handler)   /* Software Trap                 */
-t_baddd:TRAP_ENTRY(0xdd, bad_trap_handler)   /* Software Trap                 */
-t_badde:TRAP_ENTRY(0xde, bad_trap_handler)   /* Software Trap                 */
-t_baddf:TRAP_ENTRY(0xdf, bad_trap_handler)   /* Software Trap                 */
-t_bade0:TRAP_ENTRY(0xe0, bad_trap_handler)   /* Software Trap                 */
-t_bade1:TRAP_ENTRY(0xe1, bad_trap_handler)   /* Software Trap                 */
-t_bade2:TRAP_ENTRY(0xe2, bad_trap_handler)   /* Software Trap                 */
-t_bade3:TRAP_ENTRY(0xe3, bad_trap_handler)   /* Software Trap                 */
-t_bade4:TRAP_ENTRY(0xe4, bad_trap_handler)   /* Software Trap                 */
-t_bade5:TRAP_ENTRY(0xe5, bad_trap_handler)   /* Software Trap                 */
-t_bade6:TRAP_ENTRY(0xe6, bad_trap_handler)   /* Software Trap                 */
-t_bade7:TRAP_ENTRY(0xe7, bad_trap_handler)   /* Software Trap                 */
-t_bade8:TRAP_ENTRY(0xe8, bad_trap_handler)   /* Software Trap                 */
-t_bade9:TRAP_ENTRY(0xe9, bad_trap_handler)   /* Software Trap                 */
-t_badea:TRAP_ENTRY(0xea, bad_trap_handler)   /* Software Trap                 */
-t_badeb:TRAP_ENTRY(0xeb, bad_trap_handler)   /* Software Trap                 */
-t_badec:TRAP_ENTRY(0xec, bad_trap_handler)   /* Software Trap                 */
-t_baded:TRAP_ENTRY(0xed, bad_trap_handler)   /* Software Trap                 */
-t_badee:TRAP_ENTRY(0xee, bad_trap_handler)   /* Software Trap                 */
-t_badef:TRAP_ENTRY(0xef, bad_trap_handler)   /* Software Trap                 */
-t_badf0:TRAP_ENTRY(0xf0, bad_trap_handler)   /* Software Trap                 */
-t_badf1:TRAP_ENTRY(0xf1, bad_trap_handler)   /* Software Trap                 */
-t_badf2:TRAP_ENTRY(0xf2, bad_trap_handler)   /* Software Trap                 */
-t_badf3:TRAP_ENTRY(0xf3, bad_trap_handler)   /* Software Trap                 */
-t_badf4:TRAP_ENTRY(0xf4, bad_trap_handler)   /* Software Trap                 */
-t_badf5:TRAP_ENTRY(0xf5, bad_trap_handler)   /* Software Trap                 */
-t_badf6:TRAP_ENTRY(0xf6, bad_trap_handler)   /* Software Trap                 */
-t_badf7:TRAP_ENTRY(0xf7, bad_trap_handler)   /* Software Trap                 */
-t_badf8:TRAP_ENTRY(0xf8, bad_trap_handler)   /* Software Trap                 */
-t_badf9:TRAP_ENTRY(0xf9, bad_trap_handler)   /* Software Trap                 */
-t_badfa:TRAP_ENTRY(0xfa, bad_trap_handler)   /* Software Trap                 */
-t_badfb:TRAP_ENTRY(0xfb, bad_trap_handler)   /* Software Trap                 */
-t_badfc:TRAP_ENTRY(0xfc, bad_trap_handler)   /* Software Trap                 */
-t_badfd:TRAP_ENTRY(0xfd, bad_trap_handler)   /* Software Trap                 */
-dbtrap:	TRAP_ENTRY(0xfe, bad_trap_handler)   /* Debugger/PROM breakpoint #1   */
-dbtrap2:TRAP_ENTRY(0xff, bad_trap_handler)   /* Debugger/PROM breakpoint #2   */	
+t_bada2:BAD_TRAP(0xa2) BAD_TRAP(0xa3) BAD_TRAP(0xa4) BAD_TRAP(0xa5) BAD_TRAP(0xa6)
+t_bada7:BAD_TRAP(0xa7) BAD_TRAP(0xa8) BAD_TRAP(0xa9) BAD_TRAP(0xaa) BAD_TRAP(0xab)
+t_badac:BAD_TRAP(0xac) BAD_TRAP(0xad) BAD_TRAP(0xae) BAD_TRAP(0xaf) BAD_TRAP(0xb0)
+t_badb1:BAD_TRAP(0xb1) BAD_TRAP(0xb2) BAD_TRAP(0xb3) BAD_TRAP(0xb4) BAD_TRAP(0xb5)
+t_badb6:BAD_TRAP(0xb6) BAD_TRAP(0xb7) BAD_TRAP(0xb8) BAD_TRAP(0xb9) BAD_TRAP(0xba)
+t_badbb:BAD_TRAP(0xbb) BAD_TRAP(0xbc) BAD_TRAP(0xbd) BAD_TRAP(0xbe) BAD_TRAP(0xbf)
+t_badc0:BAD_TRAP(0xc0) BAD_TRAP(0xc1) BAD_TRAP(0xc2) BAD_TRAP(0xc3) BAD_TRAP(0xc4)
+t_badc5:BAD_TRAP(0xc5) BAD_TRAP(0xc6) BAD_TRAP(0xc7) BAD_TRAP(0xc8) BAD_TRAP(0xc9)
+t_badca:BAD_TRAP(0xca) BAD_TRAP(0xcb) BAD_TRAP(0xcc) BAD_TRAP(0xcd) BAD_TRAP(0xce)
+t_badcf:BAD_TRAP(0xcf) BAD_TRAP(0xd0) BAD_TRAP(0xd1) BAD_TRAP(0xd2) BAD_TRAP(0xd3)
+t_badd4:BAD_TRAP(0xd4) BAD_TRAP(0xd5) BAD_TRAP(0xd6) BAD_TRAP(0xd7) BAD_TRAP(0xd8)
+t_badd9:BAD_TRAP(0xd9) BAD_TRAP(0xda) BAD_TRAP(0xdb) BAD_TRAP(0xdc) BAD_TRAP(0xdd)
+t_badde:BAD_TRAP(0xde) BAD_TRAP(0xdf) BAD_TRAP(0xf0) BAD_TRAP(0xf1) BAD_TRAP(0xf2)
+t_badf3:BAD_TRAP(0xf3) BAD_TRAP(0xf4) BAD_TRAP(0xf5) BAD_TRAP(0xf6) BAD_TRAP(0xf7)
+t_badf8:BAD_TRAP(0xf8) BAD_TRAP(0xf9) BAD_TRAP(0xfa) BAD_TRAP(0xfb) BAD_TRAP(0xfc)
+t_badfd:BAD_TRAP(0xfd)
+dbtrap:	BAD_TRAP(0xfe)                       /* Debugger/PROM breakpoint #1   */
+dbtrap2:BAD_TRAP(0xff)                       /* Debugger/PROM breakpoint #2   */	
 
 	.globl	C_LABEL(end_traptable)
 C_LABEL(end_traptable):
@@ -543,6 +380,19 @@ copy_prom_bpoint:
 		std	%g4, [%g3 + 0x10]
 		ldd	[%g2 + 0x18], %g4
 		std	%g4, [%g3 + 0x18]
+
+		/* Turn the trap 0 into a BAD_TRAP entry
+		 * just in case we get it again...
+		 */
+trap_zero_fix:
+		set	t_badc, %g2
+		sub	%g2, %l6, %g2
+		set	C_LABEL(trapbase), %g3
+		sub	%g3, %l6, %g3
+		ldd	[%g2], %g4
+		std	%g4, [%g3]
+		ldd	[%g2 + 0x8], %g4
+		std	%g4, [%g3 + 0x8]
 
 copy_prom_done:
 		ld	[%o0 + 0x4], %g1
@@ -968,10 +818,11 @@ sun4c_continue_boot:
 /* I want a kernel stack NOW! */
 /* Grrr, gotta be real careful about alignment here */
 
-		set	( C_LABEL(init_user_stack) + PAGE_SIZE - 96 - 96 - 80), %g1
-		andn	%g1, 0x7, %g1
-		or	%g1, 0x0, %fp
-		add	%fp, (96+80), %sp
+		set	( C_LABEL(init_user_stack) + PAGE_SIZE - STACKFRAME_SZ - TRACEREG_SZ), %g1
+		andn	%g1, 0x7, %sp
+
+		/* And for good luck */
+		or	%g0, %g0, %fp
 
 		/* Enable traps. */
 		rd	%psr, %l0
@@ -986,18 +837,14 @@ sun4c_continue_boot:
 		set	C_LABEL(edata) , %o0	! First address of BSS
 		set	C_LABEL(end) , %o1	! Last address of BSS
 
-		/* Argh, ELF gets me again... */
-		andn	%o0, 0x3, %o0
-		andn	%o1, 0x3, %o1
 
 /* Friggin' bzero() kludge. */
-
+		add	%o0, 0x1, %o0
 1:	
-		st	%g0, [%o0]
-		add	%o0, 0x4, %o0
+		stb	%g0, [%o0]
 		subcc	%o0, %o1, %g0
 		bl	1b
-		nop
+		add	%o0, 0x1, %o0
 
 /* Compute NWINDOWS and stash it away. Now uses %wim trick explained
  * in the V8 manual. Ok, this method seems to work, Sparc is cool...
