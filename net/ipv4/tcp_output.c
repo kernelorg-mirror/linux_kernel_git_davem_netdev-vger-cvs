@@ -5,7 +5,7 @@
  *
  *		Implementation of the Transmission Control Protocol(TCP).
  *
- * Version:	$Id: tcp_output.c,v 1.72 1998-03-21 06:39:55 davem Exp $
+ * Version:	$Id: tcp_output.c,v 1.73 1998-03-22 13:29:26 davem Exp $
  *
  * Authors:	Ross Biro, <bir7@leland.Stanford.Edu>
  *		Fred N. van Kempen, <waltje@uWalt.NL.Mugnet.ORG>
@@ -231,9 +231,13 @@ void tcp_write_xmit(struct sock *sk)
 
 	/* Account for SACKS, we may need to fragment due to this.
 	 * It is just like the real MSS changing on us midstream.
+	 * We also handle things correctly when the user adds some
+	 * IP options mid-stream.  Silly to do, but cover it.
 	 */
 	if(tp->sack_ok && tp->num_sacks)
 		mss_now -= (4 + (tp->num_sacks * 8));
+	if(sk->opt && sk->opt->optlen)
+		mss_now -= sk->opt->optlen;
 
 	/* If we are zapped, the bytes will have to remain here.
 	 * In time closedown will empty the write queue and all
@@ -465,9 +469,11 @@ void tcp_do_retransmit(struct sock *sk, int all)
 	int mss_now = sk->mss;
 	int ct = 0;
 
-	/* Account for outgoing SACKS, if any. */
+	/* Account for outgoing SACKS and IP options, if any. */
 	if(tp->sack_ok && tp->num_sacks)
 		mss_now -= (4 + (tp->num_sacks * 8));
+	if(sk->opt && sk->opt->optlen)
+		mss_now -= sk->opt->optlen;
 
 	if (tp->retrans_head == NULL)
 		tp->retrans_head = skb_peek(&sk->write_queue);
@@ -532,10 +538,13 @@ void tcp_send_fin(struct sock *sk)
 	int mss_now = sk->mss;
 	
 	/* Optimization, tack on the FIN if we have a queue of
-	 * unsent frames.  But be careful about outgoing SACKS.
+	 * unsent frames.  But be careful about outgoing SACKS
+	 * and IP options.
 	 */
 	if(tp->sack_ok && tp->num_sacks)
 		mss_now -= (4 + (tp->num_sacks * 8));
+	if(sk->opt && sk->opt->optlen)
+		mss_now -= sk->opt->optlen;
 	if((tp->send_head != NULL) && (skb->len < mss_now)) {
 		/* tcp_write_xmit() takes care of the rest. */
 		TCP_SKB_CB(skb)->flags |= TCPCB_FLAG_FIN;

@@ -5,7 +5,7 @@
  *
  *		Implementation of the Transmission Control Protocol(TCP).
  *
- * Version:	$Id: tcp.c,v 1.100 1998-03-21 07:27:59 davem Exp $
+ * Version:	$Id: tcp.c,v 1.101 1998-03-22 13:29:19 davem Exp $
  *
  * Authors:	Ross Biro, <bir7@leland.Stanford.Edu>
  *		Fred N. van Kempen, <waltje@uWalt.NL.Mugnet.ORG>
@@ -744,10 +744,12 @@ int tcp_do_sendmsg(struct sock *sk, int iovlen, struct iovec *iov, int flags)
 			return err;
 
 	/* The socket is locked, nothing can change the state of pending
-	 * SACKs.
+	 * SACKs or IP options.
 	 */
 	if(tp->sack_ok && tp->num_sacks)
 		mss_now -= (4 + (tp->num_sacks * 8));
+	if(sk->opt && sk->opt->optlen)
+		mss_now -= (sk->opt->optlen);
 
 	/* Ok commence sending. */
 	while(--iovlen >= 0) {
