@@ -1,4 +1,4 @@
-/* $Id: sys_sparc32.c,v 1.53 1997-08-31 02:32:56 ecd Exp $
+/* $Id: sys_sparc32.c,v 1.54 1997-09-01 02:45:16 ecd Exp $
  * sys_sparc32.c: Conversion between 32bit and 64bit native syscalls.
  *
  * Copyright (C) 1997 Jakub Jelinek (jj@sunsite.mff.cuni.cz)
@@ -317,7 +317,7 @@ asmlinkage int sys32_ipc (u32 call, int first, int second, int third, u32 ptr, u
 		switch (call) {
 		case MSGSND:
 			{
-				struct msgbuf *p = kmalloc (second + sizeof (struct msgbuf), GFP_KERNEL);
+				struct msgbuf *p = kmalloc (second + sizeof (struct msgbuf) + 4, GFP_KERNEL);
 				
 				if (!p) err = -ENOMEM;
 				else {
@@ -328,6 +328,8 @@ asmlinkage int sys32_ipc (u32 call, int first, int second, int third, u32 ptr, u
 						    __copy_from_user(&p->mtext[4], &(((struct msgbuf32 *)A(ptr))->mtext[0]), 4) ||
 						    __copy_from_user(&p->mtext[8], &(((struct msgbuf32 *)A(ptr))->mtext[4]), second-4))
 							err = -EFAULT;
+						else
+							second += 4;
 					} else {
 						if (get_user(p->mtype, &(((struct msgbuf32 *)A(ptr))->mtype)) ||
 						    __copy_from_user(p->mtext, &(((struct msgbuf32 *)A(ptr))->mtext), second))
@@ -360,23 +362,31 @@ asmlinkage int sys32_ipc (u32 call, int first, int second, int third, u32 ptr, u
 					ptr = tmp.msgp;
 					msgtyp = tmp.msgtyp;
 				}
-				p = kmalloc (second + sizeof (struct msgbuf), GFP_KERNEL);
+
+				p = kmalloc (second + sizeof (struct msgbuf) + 4, GFP_KERNEL);
 				if (!p) {
 					err = -EFAULT;
 					goto out;
 				}
+
 				old_fs = get_fs();
 				set_fs (KERNEL_DS);
-				err = sys_msgrcv (first, p, second, msgtyp, third);
+				err = sys_msgrcv (first, p, second + 4, msgtyp, third);
 				set_fs (old_fs);
+
+				if (err < 0)
+					goto out;
+
 				if (first == kerneld_msqid) {
 					if (put_user (p->mtype, &(((struct msgbuf32 *)A(ptr))->mtype)) ||
 					    __copy_to_user(&(((struct msgbuf32 *)A(ptr))->mtext[0]), &p->mtext[4], 4) ||
-					    __copy_to_user(&(((struct msgbuf32 *)A(ptr))->mtext[4]), &p->mtext[8], second-4))
+					    __copy_to_user(&(((struct msgbuf32 *)A(ptr))->mtext[4]), &p->mtext[8], err-8))
 						err = -EFAULT;
+					else
+						err -= 4;
 				} else {
 					if (put_user (p->mtype, &(((struct msgbuf32 *)A(ptr))->mtype)) ||
-					    __copy_to_user(&(((struct msgbuf32 *)A(ptr))->mtext), p->mtext, second))
+					    __copy_to_user(&(((struct msgbuf32 *)A(ptr))->mtext), p->mtext, err))
 						err = -EFAULT;
 				}
 				kfree (p);
