@@ -19,6 +19,13 @@
 #define __prepfunc(__argprep) \
 	__argprep __prep; \
 	__argprep
+
+/* this is actually just common chrp/prep code, not OF code -- Cort */
+#define __openfirmware __attribute__ ((__section__ (".text.openfirmware")))
+#define __openfirmwaredata __attribute__ ((__section__ (".data.openfirmware")))
+#define __openfirmwarefunc(__argopenfirmware) \
+	__argopenfirmware __openfirmware; \
+	__argopenfirmware
 	
 #define __INIT		.section	".text.init",#alloc,#execinstr
 #define __FINIT	.previous
@@ -41,5 +48,9 @@
 #define __prep
 #define __prepdata
 #define __prepfunc(x) x
+
+#define __openfirmware
+#define __openfirmwaredata
+#define __openfirmwarefunc(x) x
 #endif /* egcs */
 #endif
