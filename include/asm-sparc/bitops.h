@@ -23,10 +23,10 @@
 extern __inline__ int set_bit(int nr, void *addr)
 {
 	int		mask, retval, flags;
-	unsigned char	*ADDR = (unsigned char *) addr;
+	unsigned long	*ADDR = (unsigned long *) addr;
 
-	ADDR += nr >> 3;
-	mask = 1 << (nr & 0x07);
+	ADDR += nr >> 5;
+	mask = 1 << (nr & 31);
 	save_flags(flags); cli();
 	retval = (mask & *ADDR) != 0;
 	*ADDR |= mask;
@@ -37,10 +37,10 @@ extern __inline__ int set_bit(int nr, void *addr)
 extern __inline__ int clear_bit(int nr, void *addr)
 {
 	int		mask, retval, flags;
-	unsigned char	*ADDR = (unsigned char *) addr;
+	unsigned long	*ADDR = (unsigned long *) addr;
 
-	ADDR += nr >> 3;
-	mask = 1 << (nr & 0x07);
+	ADDR += nr >> 5;
+	mask = 1 << (nr & 31);
 	save_flags(flags); cli();
 	retval = (mask & *ADDR) != 0;
 	*ADDR &= ~mask;
@@ -51,10 +51,10 @@ extern __inline__ int clear_bit(int nr, void *addr)
 extern __inline__ int change_bit(int nr, void *addr)
 {
 	int		mask, retval, flags;
-	unsigned char	*ADDR = (unsigned char *) addr;
+	unsigned long	*ADDR = (unsigned long *) addr;
 
-	ADDR += nr >> 3;
-	mask = 1 << (nr & 0x07);
+	ADDR += nr >> 5;
+	mask = 1 << (nr & 31);
 	save_flags(flags); cli();
 	retval = (mask & *ADDR) != 0;
 	*ADDR ^= mask;
@@ -67,10 +67,10 @@ extern __inline__ int change_bit(int nr, void *addr)
 extern __inline__ unsigned int test_bit(int nr, void *addr)
 {
 	int			mask;
-	const unsigned char	*ADDR = (const unsigned char *) addr;
+	const unsigned long	*ADDR = (const unsigned long *) addr;
 
-	ADDR += nr >> 3;
-	mask = 1 << (nr & 0x07);
+	ADDR += nr >> 5;
+	mask = 1 << (nr & 31);
 	return ((mask & *ADDR) != 0);
 }
 
