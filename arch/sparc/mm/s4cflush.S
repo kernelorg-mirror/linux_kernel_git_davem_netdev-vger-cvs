@@ -136,7 +136,7 @@ C_LABEL(s4ctlb_pm7big):
 	.globl C_LABEL(sun4c_ktlb_loadend)
 	.align 4
 
-/* #define DEBUG_KTLB_RELOAD */
+#define DEBUG_KTLB_RELOAD
 
 C_LABEL(sun4c_ktlb_load):
 	/* Entire routine:
@@ -152,6 +152,8 @@ C_LABEL(sun4c_ktlb_load):
 	nop
 #endif
 
+	/* If kadb debugging this, set your breakpoint here */
+s4ctlb_bkpt:
 	sethi	%hi(AC_SYNC_ERR), %l4
 	add	%l4, 0x4, %l4
 	lda	[%l4] ASI_CONTROL, %l3
