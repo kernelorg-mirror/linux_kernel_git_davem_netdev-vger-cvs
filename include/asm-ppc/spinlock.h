@@ -20,12 +20,12 @@
 #define spin_trylock(lock)	(1)
 #define spin_unlock_wait(lock)	do { } while(0)
 #define spin_unlock(lock)	do { } while(0)
-#define spin_lock_irq(lock)	cli()
+#define spin_lock_irq(lock)	do { cli(); (void)(lock); } while (0)
 #define spin_unlock_irq(lock)	sti()
 #define spin_lock_bh(lock)	local_bh_disable()
 #define spin_unlock_bh(lock)	local_bh_enable()
 #define spin_lock_irqsave(lock, flags) \
-	do { save_flags(flags); cli(); } while (0)
+	do { save_flags(flags); cli(); (void)(lock); } while (0)
 
 #define spin_unlock_irqrestore(lock, flags) \
 	restore_flags(flags)
@@ -54,9 +54,9 @@
 #define read_unlock(lock)	do { } while(0)
 #define write_lock(lock)	(void)(lock)	/* Likewise */
 #define write_unlock(lock)	do { } while(0)
-#define read_lock_irq(lock)	cli()
+#define read_lock_irq(lock)	do { cli(); (void)(lock); } while (0)
 #define read_unlock_irq(lock)	sti()
-#define write_lock_irq(lock)	cli()
+#define write_lock_irq(lock)	do { cli(); (void)(lock); } while (0)
 #define write_unlock_irq(lock)	sti()
 #define read_lock_bh(lock)	local_bh_disable()
 #define read_unlock_bh(lock)	local_bh_enable()
@@ -64,11 +64,11 @@
 #define write_unlock_bh(lock)	local_bh_enable()
 
 #define read_lock_irqsave(lock, flags)	\
-	do { save_flags(flags); cli(); } while (0)
+	do { save_flags(flags); cli(); (void)(lock); } while (0)
 #define read_unlock_irqrestore(lock, flags) \
 	restore_flags(flags)
 #define write_lock_irqsave(lock, flags)	\
-	do { save_flags(flags); cli(); } while (0)
+	do { save_flags(flags); cli(); (void)(lock); } while (0)
 #define write_unlock_irqrestore(lock, flags) \
 	restore_flags(flags)
 
