@@ -97,7 +97,7 @@ asmlinkage int sys_sigpending(sigset_t *set)
  * isn't actually ignored, but does automatic child reaping, while
  * SIG_DFL is explicitly said by POSIX to force the signal to be ignored..
  */
-static inline void check_pending(int signum)
+inline void check_pending(int signum)
 {
 	struct sigaction *p;
 
@@ -142,28 +142,22 @@ asmlinkage unsigned long sys_signal(int signum, __sighandler_t handler)
 }
 #endif
 
-#ifndef SIGACTION_SIZE
-#define SIGACTION_SIZE(personality) sizeof(struct sigaction)
-#endif
-
+#ifndef __sparc__
 asmlinkage int sys_sigaction(int signum, const struct sigaction * action,
 	struct sigaction * oldaction)
 {
 	struct sigaction new_sa, *p;
-	int sigaction_size = SIGACTION_SIZE(current->personality);
 
 	if (signum<1 || signum>32)
 		return -EINVAL;
 	p = signum - 1 + current->sig->action;
 	if (action) {
-		int err = verify_area(VERIFY_READ,action,sigaction_size);
+		int err = verify_area(VERIFY_READ, action, sizeof(*action));
 		if (err)
 			return err;
 		if (signum==SIGKILL || signum==SIGSTOP)
 			return -EINVAL;
-		memset((char *)&new_sa,0,sizeof(new_sa));
-		copy_from_user(&new_sa, action, sigaction_size);
-		if (copy_from_user(&new_sa, action, sigaction_size))
+		if (copy_from_user(&new_sa, action, sizeof(struct sigaction)))
 			return -EFAULT;	
 		if (new_sa.sa_handler != SIG_DFL && new_sa.sa_handler != SIG_IGN) {
 			err = verify_area(VERIFY_READ, new_sa.sa_handler, 1);
@@ -172,7 +166,7 @@ asmlinkage int sys_sigaction(int signum, const struct sigaction * action,
 		}
 	}
 	if (oldaction) {
-		if (copy_to_user(oldaction, p, sigaction_size))
+		if (copy_to_user(oldaction, p, sizeof(struct sigaction)))
 			return -EFAULT;	
 	}
 	if (action) {
@@ -181,3 +175,4 @@ asmlinkage int sys_sigaction(int signum, const struct sigaction * action,
 	}
 	return 0;
 }
+#endif
