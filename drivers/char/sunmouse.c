@@ -212,6 +212,7 @@ int sun_mouse_init(void)
 	sunmouse.delta_x = sunmouse.delta_y = 0;
 	sunmouse.button_state = 0x80;
 	sunmouse.wait = NULL;
+	return 0;
 }
 
 void
