@@ -5,7 +5,7 @@
  *
  *		AF_INET protocol family socket handler.
  *
- * Version:	$Id: af_inet.c,v 1.70 1998-04-15 21:21:24 freitag Exp $
+ * Version:	$Id: af_inet.c,v 1.71 1998-04-16 05:38:16 davem Exp $
  *
  * Authors:	Ross Biro, <bir7@leland.Stanford.Edu>
  *		Fred N. van Kempen, <waltje@uWalt.NL.Mugnet.ORG>
@@ -1052,7 +1052,7 @@ static struct proc_dir_entry proc_net_udp = {
 #endif		/* CONFIG_PROC_FS */
 
 extern void tcp_init(void);
-extern void tcp_v4_init(struct net_family_ops *);
+extern void tcp_v4_init(struct net_proto_family *);
 
 
 /*
