@@ -1,4 +1,4 @@
-/* $Id: ioctl32.c,v 1.50 1998-08-20 17:15:57 jj Exp $
+/* $Id: ioctl32.c,v 1.51 1998-09-25 01:09:34 davem Exp $
  * ioctl32.c: Conversion between 32bit and 64bit native ioctls.
  *
  * Copyright (C) 1997  Jakub Jelinek  (jj@sunsite.mff.cuni.cz)
@@ -550,8 +550,13 @@ static int fb_ioctl_trans(unsigned int fd, unsigned int cmd, unsigned long arg)
 			goto out;
 		break;
 	default:
-		printk("%s: Unknown fb ioctl cmd fd(%d) cmd(%08x) arg(%08lx)\n",
-		       __FUNCTION__, fd, cmd, arg);
+		do {
+			static int count = 0;
+			if (++count <= 20)
+				printk("%s: Unknown fb ioctl cmd fd(%d) "
+				       "cmd(%08x) arg(%08lx)\n",
+				       __FUNCTION__, fd, cmd, arg);
+		} while(0);
 		return -ENOSYS;
 	}
 	set_fs(KERNEL_DS);
@@ -960,8 +965,13 @@ static int ppp_ioctl_trans(unsigned int fd, unsigned int cmd, unsigned long arg)
 		karg = &data;
 		break;
 	default:
-		printk("ppp_ioctl: Unknown cmd fd(%d) cmd(%08x) arg(%08x)\n",
-		       (int)fd, (unsigned int)cmd, (unsigned int)arg);
+		do {
+			static int count = 0;
+			if (++count <= 20)
+				printk("ppp_ioctl: Unknown cmd fd(%d) "
+				       "cmd(%08x) arg(%08x)\n",
+				       (int)fd, (unsigned int)cmd, (unsigned int)arg);
+		} while(0);
 		return -EINVAL;
 	}
 	set_fs (KERNEL_DS);
@@ -1065,8 +1075,13 @@ static int mt_ioctl_trans(unsigned int fd, unsigned int cmd, unsigned long arg)
 			return -EFAULT;
 		break;
 	default:
-		printk("mt_ioctl: Unknown cmd fd(%d) cmd(%08x) arg(%08x)\n",
-		       (int)fd, (unsigned int)cmd, (unsigned int)arg);
+		do {
+			static int count = 0;
+			if (++count <= 20)
+				printk("mt_ioctl: Unknown cmd fd(%d) "
+				       "cmd(%08x) arg(%08x)\n",
+				       (int)fd, (unsigned int)cmd, (unsigned int)arg);
+		} while(0);
 		return -EINVAL;
 	}
 	set_fs (KERNEL_DS);
@@ -1158,8 +1173,13 @@ static int cdrom_ioctl_trans(unsigned int fd, unsigned int cmd, unsigned long ar
 		cdreadaudio.buf = data;
 		break;
 	default:
-		printk("cdrom_ioctl: Unknown cmd fd(%d) cmd(%08x) arg(%08x)\n",
-		       (int)fd, (unsigned int)cmd, (unsigned int)arg);
+		do {
+			static int count = 0;
+			if (++count <= 20)
+				printk("cdrom_ioctl: Unknown cmd fd(%d) "
+				       "cmd(%08x) arg(%08x)\n",
+				       (int)fd, (unsigned int)cmd, (unsigned int)arg);
+		} while(0);
 		return -EINVAL;
 	}
 	set_fs (KERNEL_DS);
@@ -1841,8 +1861,13 @@ asmlinkage int sys32_ioctl(unsigned int fd, unsigned int cmd, unsigned long arg)
 		goto out;
 
 	default:
-		printk("sys32_ioctl: Unknown cmd fd(%d) cmd(%08x) arg(%08x)\n",
-		       (int)fd, (unsigned int)cmd, (unsigned int)arg);
+		do {
+			static int count = 0;
+			if (++count <= 20)
+				printk("sys32_ioctl: Unknown cmd fd(%d) "
+				       "cmd(%08x) arg(%08x)\n",
+				       (int)fd, (unsigned int)cmd, (unsigned int)arg);
+		} while(0);
 		error = -EINVAL;
 		break;
 	}

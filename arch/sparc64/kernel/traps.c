@@ -1,4 +1,4 @@
-/* $Id: traps.c,v 1.53 1998-09-23 02:05:20 davem Exp $
+/* $Id: traps.c,v 1.54 1998-09-25 01:09:02 davem Exp $
  * arch/sparc64/kernel/traps.c
  *
  * Copyright (C) 1995,1997 David S. Miller (davem@caip.rutgers.edu)
@@ -278,14 +278,20 @@ void bad_trap_tl1 (struct pt_regs *regs, long lvl)
 	unlock_kernel();
 }
 
-void instruction_access_exception (struct pt_regs *regs)
+void instruction_access_exception (struct pt_regs *regs,
+				   unsigned long sfsr, unsigned long sfar)
 {
 	lock_kernel();
-	force_sig(SIGSEGV, current);
+#if 1
+	printk("instruction_access_exception: Shit SFSR[%016lx] SFAR[%016lx], going.\n",
+	       sfsr, sfar);
+#endif
+	die_if_kernel("Iax", regs);
 	unlock_kernel();
 }
 
-void data_access_exception (struct pt_regs *regs)
+void data_access_exception (struct pt_regs *regs,
+			    unsigned long sfsr, unsigned long sfar)
 {
 	if (regs->tstate & TSTATE_PRIV) {
 		/* Test if this comes from uaccess places. */
@@ -304,6 +310,12 @@ void data_access_exception (struct pt_regs *regs)
 			regs->u_regs[UREG_G2] = g2;
 			return;
 		}
+		/* Shit... */
+#if 1
+		printk("data_access_exception: Shit SFSR[%016lx] SFAR[%016lx], going.\n",
+		       sfsr, sfar);
+#endif
+		die_if_kernel("Dax", regs);
 	}
 #if 0
 	else
