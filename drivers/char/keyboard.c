@@ -59,9 +59,6 @@
 #endif
 
 extern void ctrl_alt_del(void);
-extern void reset_vc(unsigned int new_console);
-extern void scrollback(int);
-extern void scrollfront(int);
 
 struct wait_queue * keypress_wait = NULL;
 struct console;
