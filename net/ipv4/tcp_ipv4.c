@@ -5,7 +5,7 @@
  *
  *		Implementation of the Transmission Control Protocol(TCP).
  *
- * Version:	$Id: tcp_ipv4.c,v 1.79 1998-01-15 22:40:47 freitag Exp $
+ * Version:	$Id: tcp_ipv4.c,v 1.80 1998-01-18 13:51:45 freitag Exp $
  *
  *		IPv4 specific functions
  *
@@ -811,7 +811,9 @@ static inline void do_pmtu_discovery(struct sock *sk, struct iphdr *ip)
 			 * discovery.
 			 */
 			if (!sk->sock_readers) {
+				lock_sock(sk); 
 				tcp_simple_retransmit(sk);
+				release_sock(sk);
 			} /* else let the usual retransmit timer handle it */
 		}
 	}
@@ -873,10 +875,11 @@ void tcp_v4_err(struct sk_buff *skb, unsigned char *dp, int len)
 
 	switch (type) {
 	case ICMP_SOURCE_QUENCH:
-		/* This is deprecated and could be removed. */
+#ifndef OLD_SOURCE_QUENCH /* This is deprecated */
 		tp->snd_ssthresh = max(tp->snd_cwnd >> 1, 2);
 		tp->snd_cwnd = tp->snd_ssthresh;
 		tp->high_seq = tp->snd_nxt;
+#endif
 		return;
 	case ICMP_PARAMETERPROB:
 		sk->err=EPROTO;
@@ -1256,6 +1259,8 @@ int tcp_v4_conn_request(struct sock *sk, struct sk_buff *skb, void *ptr,
 	tcp_v4_send_synack(sk, req);
 
 	if (want_cookie) {
+		if (req->af.v4_req.opt)
+			kfree(req->af.v4_req.opt);
 		tcp_v4_or_free(req); 
 	   	tcp_openreq_free(req); 
 	} else {
