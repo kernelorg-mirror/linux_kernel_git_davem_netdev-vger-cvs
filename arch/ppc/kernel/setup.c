@@ -1,5 +1,5 @@
 /*
- * $Id: setup.c,v 1.93 1998/07/10 04:13:14 cort Exp $
+ * $Id: setup.c,v 1.94 1998/07/20 18:42:39 geert Exp $
  * Common prep/pmac/chrp boot and setup code.
  */
 
@@ -89,7 +89,7 @@ __initfunc(void pmac_find_display(void))
  */
 struct screen_info screen_info = {
 	0, 25,			/* orig-x, orig-y */
-	{ 0, 0 },		/* unused */
+	0,			/* unused */
 	0,			/* orig-video-page */
 	0,			/* orig-video-mode */
 	80,			/* orig-video-cols */
