@@ -1,4 +1,4 @@
-/* $Id: fb.h,v 1.25 1997-04-14 17:04:53 jj Exp $
+/* $Id: fb.h,v 1.26 1997-04-17 02:29:33 miguel Exp $
  * fb.h: contains the definitions of the structures that various sun
  *       frame buffer can use to do console driver stuff.
  *
@@ -204,7 +204,7 @@ extern void bwtwo_setup (fbinfo_t *, int, u32, int,
 			 struct linux_sbus_device *);
 extern void leo_setup (fbinfo_t *, int, u32, int);
 extern void tcx_setup (fbinfo_t *, int, int, u32, struct linux_sbus_device *);
-
+extern void creator_setup (fbinfo_t *, int, int, unsigned long, int);
 extern int io_remap_page_range(unsigned long from, unsigned long offset, unsigned long size, pgprot_t prot, int space);
 
 #endif __SPARC_FB_H_
