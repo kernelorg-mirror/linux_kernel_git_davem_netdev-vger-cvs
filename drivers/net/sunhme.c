@@ -3269,7 +3269,7 @@ __initfunc(static int happy_meal_ether_init(struct device *dev, struct linux_sbu
 }
 
 #ifdef CONFIG_PCI
-__initfunc(static int happy_meal_pci_init(struct device *dev, struct pci_dev *pdev, int is_qfe))
+__initfunc(static int happy_meal_pci_init(struct device *dev, struct pci_dev *pdev))
 {
 	struct quattro *qp = NULL;
 	struct pcidev_cookie *pcp;
@@ -3277,8 +3277,18 @@ __initfunc(static int happy_meal_pci_init(struct device *dev, struct pci_dev *pd
 	unsigned long hpreg_base;
 	unsigned short pci_command;
 	int i, node, qfe_slot = -1;
+	char prom_name[64];
 
-	if(is_qfe) {
+	/* Now make sure pci_dev cookie is there. */
+	pcp = pdev->sysdata;
+	if(pcp == NULL || pcp->prom_node == -1) {
+		printk("happymeal(PCI): Some PCI device info missing\n");
+		return ENODEV;
+	}
+	node = pcp->prom_node;
+	
+	prom_getstring(node, "name", prom_name, sizeof(prom_name));
+	if (!strcmp(prom_name, "SUNW,qfe") || !strcmp(prom_name, "qfe")) {
 		qp = quattro_pci_find(pdev);
 		if(qp == NULL)
 			return ENODEV;
@@ -3326,19 +3336,12 @@ __initfunc(static int happy_meal_pci_init(struct device *dev, struct pci_dev *pd
 	}
 	hpreg_base &= PCI_BASE_ADDRESS_MEM_MASK;
 
-	/* Now make sure pci_dev cookie is there. */
-	pcp = pdev->sysdata;
-	if(pcp == NULL || pcp->prom_node == -1) {
-		printk("happymeal(PCI): Some PCI device info missing\n");
-		return ENODEV;
-	}
-	node = pcp->prom_node;
-
-	/* XXX Check for local-mac-address property on Quattro... -DaveM */
+	if (qfe_slot != -1 && prom_getproplen(node, "local-mac-address") == 6)
+		prom_getproperty(node, "local-mac-address", dev->dev_addr, 6);
+	else
+		memcpy(dev->dev_addr, idprom->id_ethaddr, 6);
 	for(i = 0; i < 6; i++)
-		printk("%2.2x%c",
-		       dev->dev_addr[i] = idprom->id_ethaddr[i],
-		       i == 5 ? ' ' : ':');
+		printk("%2.2x%c", dev->dev_addr[i], i == 5 ? ' ' : ':');
 
 	printk("\n");
 
@@ -3465,35 +3468,11 @@ __initfunc(int happy_meal_probe(struct device *dev))
 			if(cards)
 				dev = NULL;
 			cards++;
-			if((v = happy_meal_pci_init(dev, pdev, 0)))
+			if((v = happy_meal_pci_init(dev, pdev)))
 				return v;
 			pdev = pci_find_device(PCI_VENDOR_ID_SUN,
 					       PCI_DEVICE_ID_SUN_HAPPYMEAL,
 					       pdev);
-		}
-
-		/* XXX Grotty and kludgy way to find PCI Quattro cards.
-		 * XXX Fix me when I find out what the device IDs are.  --DaveM
-		 */
-		for(pdev = pci_devices; pdev != NULL; pdev = pdev->next) {
-			struct pcidev_cookie *info = pdev->sysdata;
-			char buf[128];
-			int node;
-
-			if(info == NULL)
-				continue;
-			node = info->prom_node;
-			if(node == -1 || node == 0)
-				continue;
-			prom_getstring(node, "name", buf, sizeof(buf));
-			if(!strcmp(buf, "qfe") ||
-			   !strcmp(buf, "SUNW,qfe")) {
-				if(cards)
-					dev = NULL;
-				cards++;
-				if((v = happy_meal_pci_init(dev, pdev, 1)))
-					return v;
-			}
 		}
 	}
 #endif
