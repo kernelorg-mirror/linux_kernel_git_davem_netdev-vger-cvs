@@ -45,6 +45,7 @@
 #include <asm/machdep.h>
 #include <asm/irq.h>
 #include <asm/adb.h>
+#include <asm/hydra.h>
 
 #include "time.h"
 #include "local_irq.h"
@@ -84,8 +85,6 @@ extern int mackbd_translate(unsigned char scancode, unsigned char *keycode,
 extern char mackbd_unexpected_up(unsigned char keycode);
 extern void mackbd_leds(unsigned char leds);
 extern void mackbd_init_hw(void);
-
-extern void hydra_init(void);
 
 /* for the mac fs */
 kdev_t boot_dev;

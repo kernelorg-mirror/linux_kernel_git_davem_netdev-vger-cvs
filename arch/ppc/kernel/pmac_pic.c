@@ -296,7 +296,6 @@ static void __init pmac_fix_gatwick_interrupts(struct device_node *gw, int irq_b
 __initfunc(void
 pmac_pic_init(void))
 {
-        extern void xmon_irq(int, void *, struct pt_regs *);
         int i;
         struct device_node *irqctrler;
         unsigned long addr;
