@@ -24,3 +24,4 @@ extern void fbcon_cfb32_putc(struct vc_data *conp, struct display *p, int c,
 extern void fbcon_cfb32_putcs(struct vc_data *conp, struct display *p,
 			      const unsigned short *s, int count, int yy, int xx);
 extern void fbcon_cfb32_revc(struct display *p, int xx, int yy);
+extern void fbcon_cfb32_clear_margins(struct vc_data *conp, struct display *p);
