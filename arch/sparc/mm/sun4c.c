@@ -46,7 +46,7 @@ static inline unsigned int sun4c_virt_to_phys(unsigned int vaddr)
 			paddr += sp_banks[i].num_bytes;
 	}
 	/* Shit, gotta consult the MMU, this shouldn't happen... */
-	printk("sun4c_virt_to_phys: Consulting MMU for translation...do the twist %08lx\n", vaddr);
+	printk("sun4c_virt_to_phys: Consulting MMU for translation...do the twist %08lx\n", (unsigned long) vaddr);
 	return (get_pte(vaddr) & PTE_PHYPG) << PAGE_SHIFT;
 }		
 
@@ -556,7 +556,6 @@ sun4c_paging_init(unsigned long start_mem, unsigned long end_mem)
 			if(addr >= first_phys) {
 				put_segmap(vaddr, phys_seg);
 				/* Grrr, REAL PARANOID!!! */
-				printk("addr %08lx vaddr %08lx\n", addr, vaddr);
 				if(addr != sun4c_virt_to_phys(vaddr))
 					panic("v-to-p maps don't match, GRRR!");
 				vaddr += SUN4C_PGDIR_SIZE;
