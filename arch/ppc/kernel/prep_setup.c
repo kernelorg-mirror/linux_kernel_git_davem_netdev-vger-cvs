@@ -303,6 +303,8 @@ prep_setup_arch(char **cmdline_p, unsigned long * memory_start_p,
 #endif
 
 	printk("Boot arguments: %s\n", cmd_line);
+
+	print_residual_device_info();
 	
 	request_region(0x20,0x20,"pic1");
 	request_region(0xa0,0x20,"pic2");

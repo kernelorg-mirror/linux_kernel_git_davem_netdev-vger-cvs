@@ -1,5 +1,5 @@
 /*
- * $Id: idle.c,v 1.2 1997/08/02 20:57:37 cort Exp $
+ * $Id: idle.c,v 1.3 1997/08/10 04:49:08 davem Exp $
  *
  * Idle daemon for PowerPC.  Idle daemon will handle any action
  * that needs to be taken when the system becomes idle.
@@ -276,3 +276,4 @@ int power_saved(void *unused)
 		schedule();
 	}
 }
+

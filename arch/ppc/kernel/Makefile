@@ -15,7 +15,7 @@ O_OBJS := misc.o traps.o process.o signal.o syscalls.o \
 	  align.o ptrace.o irq.o bitops.o ppc_htab.o idle.o prom.o \
 	  time.o prep_time.o pmac_time.o \
 	  setup.o pmac_setup.o pmac_support.o \
-	  pci.o prep_pci.o pmac_pci.o
+	  pci.o prep_pci.o pmac_pci.o residual.o
 OX_OBJS := ppc_ksyms.o
 
 all: head.o kernel.o

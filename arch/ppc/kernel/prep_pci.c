@@ -1,9 +1,10 @@
 /*
- * PCI support
- * -- rough emulation of "PCI BIOS" functions
+ * $Id$
+ * PReP pci functions.
+ * Originally by Gary Thomas
+ * rewritten and updated by Cort Dougan (cort@cs.nmt.edu)
  *
- * Note: these are very motherboard specific!  Some way needs to
- * be worked out to handle the differences.
+ * The motherboard routes/maps will disappear shortly. -- Cort
  */
 
 #include <linux/config.h>
@@ -20,9 +21,6 @@
 
 #define MAX_DEVNR 22
 
-/*
- * PCI interrupt configuration.  This is motherboard specific.
- */
 /* Which PCI interrupt line does a given device [slot] use? */
 /* Note: This really should be two dimensional based in slot/pin used */
 unsigned char *Motherboard_map;
@@ -249,10 +247,10 @@ prep_pcibios_read_config_byte (unsigned char bus,
 	if (offset == PCI_INTERRUPT_LINE)
 	{
 		*val = Motherboard_routes[Motherboard_map[dev]];
-		/*printk("dev %d map %d route %d on board %d\n",
-		  dev,Motherboard_map[dev],
-		  Motherboard_routes[Motherboard_map[dev]],
-		       *(unsigned char *)(0x80800000 | (1<<dev) | (offset ^ 1)));*/
+/*printk("dev %d map %d route %d on board %d\n",
+  dev,Motherboard_map[dev],
+  Motherboard_routes[Motherboard_map[dev]],
+  *(unsigned char *)(0x80800000 | (1<<dev) | (offset ^ 1)));*/
 		return PCIBIOS_SUCCESSFUL;
 	}
 	if ((bus != 0) || (dev > MAX_DEVNR))
@@ -331,8 +329,11 @@ int prep_pcibios_find_device (unsigned short vendor, unsigned short device_id,
 {
     unsigned int curr = 0;
     struct pci_dev *dev;
-
+/*printk("pcibios_find_device(): vendor %04x devid %04x index %d\n",    
+       vendor,device_id,index);*/
     for (dev = pci_devices; dev; dev = dev->next) {
+/*printk("   dev->vendor %04x dev->device %04x\n",
+       dev->vendor,dev->device);*/
 	if (dev->vendor == vendor && dev->device == device_id) {
 	    if (curr == index) {
 		*devfn = dev->devfn;
