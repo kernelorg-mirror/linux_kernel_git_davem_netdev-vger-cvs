@@ -5,7 +5,7 @@
  *
  *		Implementation of the Transmission Control Protocol(TCP).
  *
- * Version:	$Id: tcp_ipv4.c,v 1.96 1998-03-08 05:56:39 davem Exp $
+ * Version:	$Id: tcp_ipv4.c,v 1.97 1998-03-08 20:52:41 davem Exp $
  *
  *		IPv4 specific functions
  *
@@ -1455,8 +1455,7 @@ struct sock * tcp_v4_syn_recv_sock(struct sock *sk, struct sk_buff *skb,
 	return newsk;
 
 exit:
-	if (dst) 
-		dst_release(dst);
+	dst_release(dst);
 	return NULL;
 }
 
