@@ -1,4 +1,4 @@
-/* $Id: entry.S,v 1.148 1998-03-18 09:15:36 jj Exp $
+/* $Id: entry.S,v 1.149 1998-03-19 15:36:30 jj Exp $
  * arch/sparc/kernel/entry.S:  Sparc trap low-level entry points.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -425,11 +425,7 @@ linux_trap_ipi15_sun4m:
 	/* SMP per-cpu ticker interrupts are handled specially. */
 smp4d_ticker:
 	SAVE_ALL
-	set	(BW_LOCAL_BASE|BW_INTR_TABLE), %o0
-	lduha	[%o0] ASI_M_CTL, %o1
-	andcc	%o1, 1, %o1			/* Profile IRQ */
-	be	smp4d_stop_cpu
-	 or	%l0, PSR_PIL, %g2
+	or	%l0, PSR_PIL, %g2
 	sethi	%hi(CC_ICLR), %o0
 	sethi	%hi(1 << 14), %o1
 	or	%o0, %lo(CC_ICLR), %o0
@@ -440,21 +436,6 @@ smp4d_ticker:
 	WRITE_PAUSE
 	call	C_LABEL(smp4d_percpu_timer_interrupt)
 	 add	%sp, REGWIN_SZ, %o0
-	wr	%l0, PSR_ET, %psr
-	WRITE_PAUSE
-	RESTORE_ALL
-
-smp4d_stop_cpu:
-	sethi	%hi(CC_ICLR), %o0
-	sethi	%hi(1 << 14), %o1
-	or	%o0, %lo(CC_ICLR), %o0
-	stha	%o1, [%o0] ASI_M_MXCC	/* Clear PIL 14 in MXCC's ICLR */
-	wr	%g2, 0x0, %psr
-	WRITE_PAUSE
-	wr	%g2, PSR_ET, %psr
-	WRITE_PAUSE
-	call	C_LABEL(smp_stop_cpu_irq)
-	 nop
 	wr	%l0, PSR_ET, %psr
 	WRITE_PAUSE
 	RESTORE_ALL

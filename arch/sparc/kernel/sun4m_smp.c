@@ -58,6 +58,7 @@ extern struct klock_info klock_info;
 extern volatile unsigned long ipi_count;
 extern volatile int smp_process_available;
 extern volatile int smp_commenced;
+extern int __smp4m_processor_id(void);
 
 /*#define SMP_DEBUG*/
 
@@ -540,4 +541,5 @@ __initfunc(void sun4m_init_smp(void))
 	BTFIXUPSET_CALL(smp_message_pass, smp4m_message_pass, BTFIXUPCALL_NORM);
 	BTFIXUPSET_CALL(smp_bogo_info, smp4m_bogo_info, BTFIXUPCALL_NORM);
 	BTFIXUPSET_CALL(smp_info, smp4m_info, BTFIXUPCALL_NORM);
+	BTFIXUPSET_CALL(__smp_processor_id, __smp4m_processor_id, BTFIXUPCALL_NORM);
 }

@@ -1,4 +1,4 @@
-/* $Id: trampoline.S,v 1.11 1998-03-09 14:03:31 jj Exp $
+/* $Id: trampoline.S,v 1.12 1998-03-19 15:36:38 jj Exp $
  * trampoline.S: SMP cpu boot-up trampoline code.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -15,8 +15,8 @@
 #include <asm/contregs.h>
 #include <asm/init.h>
 
-	.globl C_LABEL(sun4m_cpu_startup)
-	.globl C_LABEL(sun4d_cpu_startup)
+	.globl C_LABEL(sun4m_cpu_startup), C_LABEL(__smp4m_processor_id)
+	.globl C_LABEL(sun4d_cpu_startup), C_LABEL(__smp4d_processor_id)
 
 	__INIT
 	.align 4
@@ -93,6 +93,18 @@ smp_do_cpu_idle:
 
 	call	C_LABEL(cpu_panic)
 	 nop
+
+C_LABEL(__smp4m_processor_id):
+	rd	%tbr, %g2
+	srl	%g2, 12, %g2
+	and	%g2, 3, %g2
+	retl
+	 mov	%g1, %o7
+
+C_LABEL(__smp4d_processor_id):
+	lda	[%g0] ASI_M_VIKING_TMP1, %g2
+	retl
+	 mov	%g1, %o7
 
 /* CPUID in bootbus can be found at PA 0xff0140000 */
 #define SUN4D_BOOTBUS_CPUID	0xf0140000

@@ -1,4 +1,4 @@
-/*  $Id: sun4d_irq.c,v 1.11 1998-03-11 09:34:47 jj Exp $
+/*  $Id: sun4d_irq.c,v 1.12 1998-03-19 15:36:36 jj Exp $
  *  arch/sparc/kernel/sun4d_irq.c:
  *			SS1000/SC2000 interrupt handling.
  *
@@ -409,8 +409,8 @@ __initfunc(void sun4d_distribute_irqs(void))
 		set_sbi_tid(sbus->devid, sbus_tid[sbus->board] << 3);
 	}
 #else
-	int cpuid = cpu_logical_map(1);
 	struct linux_sbus *sbus;
+	int cpuid = cpu_logical_map(1);
 
 	if (cpuid == -1)
 		cpuid = cpu_logical_map(0);

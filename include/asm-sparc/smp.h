@@ -77,6 +77,7 @@ void smp_store_cpu_info(int);
 
 BTFIXUPDEF_CALL(void, smp_cross_call, smpfunc_t, unsigned long, unsigned long, unsigned long, unsigned long, unsigned long)
 BTFIXUPDEF_CALL(void, smp_message_pass, int, int, unsigned long, int)
+BTFIXUPDEF_CALL(int, __smp_processor_id, void)
 BTFIXUPDEF_BLACKBOX(smp_processor_id)
 BTFIXUPDEF_BLACKBOX(load_current)
 
@@ -133,6 +134,7 @@ extern __inline__ int hard_smp4d_processor_id(void)
 	return cpuid;
 }
 
+#ifndef MODULE
 extern __inline__ int hard_smp_processor_id(void)
 {
 	int cpuid;
@@ -154,6 +156,17 @@ extern __inline__ int hard_smp_processor_id(void)
 			     "=&r" (cpuid));
 	return cpuid;
 }
+#else
+extern __inline__ int hard_smp_processor_id(void)
+{
+	int cpuid __asm__ ("g2");
+	
+	__asm__ __volatile__("mov %%o7, %%g1\n\t"
+			     "call ___f___smp_processor_id\n\t"
+			     " nop\n\t" : "=r"(cpuid) : : "g1");
+	return cpuid;
+}
+#endif
 
 #define smp_processor_id() hard_smp_processor_id()
 
