@@ -447,13 +447,13 @@ static void fbcon_setup(int con, int init, int logo)
 
 	    r = q - step - conp->vc_cols;
     	    for (cnt = conp->vc_rows - logo_lines; cnt > 0; cnt--) {
-    	    	memcpyw(r + step, r, conp->vc_size_row);
+    	    	scr_memcpyw(r + step, r, conp->vc_size_row);
     	    	r -= conp->vc_cols;
     	    }
     	    conp->vc_y += logo_lines;
     	    conp->vc_pos += logo_lines * conp->vc_size_row;
     	}
-    	memsetw((unsigned short *)conp->vc_origin, conp->vc_video_erase_char, 
+    	scr_memsetw((unsigned short *)conp->vc_origin, conp->vc_video_erase_char, 
     		conp->vc_size_row * logo_lines);
     }
     
@@ -1096,7 +1096,7 @@ static int fbcon_switch(struct vc_data *conp)
 
     if (info && info->switch_con)
 	(*info->switch_con)(conp->vc_num, info);
-    return 0;
+    return 1;
 }
 
 
@@ -1291,6 +1291,8 @@ static int fbcon_scrolldelta(struct vc_data *conp, int lines)
 {
     int unit, offset, limit, scrollback_old;
     struct display *p;
+
+    /* FIXME: Sync to new code, remember to set visible_origin */
 
     if (!scrollback_phys_max)
 	return -ENOSYS;
@@ -1630,7 +1632,6 @@ __initfunc(static int fbcon_show_logo( void ))
     return done ? (LOGO_H + p->fontheight - 1) / p->fontheight : 0 ;
 }
 
-
 /*
  *  Dummy console driver
  *
@@ -1684,6 +1685,9 @@ struct consw fb_con = {
     (void *)dummycon_dummy,	/* con_set_font */
     (void *)dummycon_dummy,	/* con_set_palette */
     (void *)dummycon_dummy,	/* con_scrolldelta */
+    NULL,			/* con_set_origin */
+    (void *)dummycon_dummy,	/* con_save_screen */
+    (void *)dummycon_dummy,	/* con_vram_scroll */
 };
 
 
