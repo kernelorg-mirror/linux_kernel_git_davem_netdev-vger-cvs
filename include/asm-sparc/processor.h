@@ -31,39 +31,50 @@ extern char wp_works_ok;
 
 /* The Sparc processor specific thread struct. */
 struct thread_struct {
-	unsigned long uwinmask;
-	unsigned long w_saved;
-	unsigned long ksp;
+	unsigned long uwinmask; /* While in kernel mode, mask of live user
+				 * windows.
+				 */
 
-	unsigned long testing_windows;
+	unsigned long w_saved;  /* How many windows in the save buffer */
+	unsigned long ksp;      /* Saved %sp for context switch */
 
 	/* For signal handling */
 	unsigned long sig_address;
 	unsigned long sig_desc;
 
+	/* Architecture specific flags. */
 	unsigned long tss_flags;
 
-	/* Find me a Sparc in production with > 8 windows and
-	 * I'll change the following to something more appropriate.
+	/* for window/stkptr buffer 8-byte alignment */
+	unsigned long pad;
+
+	/* A place to store user windows and stack pointers
+	 * when the stack needs inspection.
 	 */
 #define NUM_SPARCWINS 8
 	struct reg_window reg_window[NUM_SPARCWINS];
 	unsigned long rwbuf_stkptrs[NUM_SPARCWINS];
+
+	/* Where our page table lives. */
 	unsigned long pgd_ptr;
+
+	/* The context currently allocated to this process
+	 * or -1 if no context has been allocated to this
+	 * task yet.
+	 */
 	int context;
 
 	/* Floating point regs */
 	unsigned long float_regs[64];
 	unsigned long fsr;
-	int window_test_success;
 };
 
 #define INIT_MMAP { &init_task, (0xf0000000UL), (0xffffffffUL), \
 		    __pgprot(0x0) , VM_READ | VM_WRITE | VM_EXEC }
 
 #define INIT_TSS  { \
-/* uwinmask, w_saved, ksp, testing_windows, sig_address, sig_desc, tss_flags, */  \
-   0,        0,       0,   0,               0,           0,        0, \
+/* uwinmask, w_saved, ksp, sig_address, sig_desc, tss_flags, */  \
+   0,        0,       0,   0,           0,        0, \
 /* reg_window */  \
 { { { 0, }, { 0, } }, }, \
 /* rwbuf_stkptrs */  \
@@ -74,8 +85,8 @@ struct thread_struct {
                    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, \
                    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, \
                    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, }, \
-/* float status reg, window_test_success */ \
-   0, 0, \
+/* float status reg */ \
+   0, \
 }
 
 /* Return saved PC of a blocked thread. */
