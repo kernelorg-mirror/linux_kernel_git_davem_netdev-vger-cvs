@@ -132,7 +132,7 @@ extern inline void * bus_to_virt(unsigned long address)
  */
 extern void *__ioremap(unsigned long address, unsigned long size,
 		       unsigned long flags);
-#define ioremap(addr, size)	__ioremap((addr), (size), _PAGE_NO_CACHE)
+extern void *ioremap(unsigned long address, unsigned long size);
 extern void iounmap(void *addr);
 extern unsigned long iopa(unsigned long addr);
 
