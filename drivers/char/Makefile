@@ -380,11 +380,22 @@ else
   endif
 endif
 
+ifeq ($(CONFIG_RADIO_AZTECH),y)
+L_OBJS += radio-aztech.o
+else
+  ifeq ($(CONFIG_RADIO_AZTECH),m)
+  M_OBJS += radio-aztech.o
+  endif
+endif                                             
+
 ifeq ($(CONFIG_MISC_RADIO),y)
 L_OBJS += radio.o
   ifeq ($(CONFIG_RADIO_RTRACK),y)
   L_OBJS += rtrack.o
   endif
+  ifeq ($(CONFIG_RADIO_AZTECH),y)
+  L_OBJS += aztech.o
+  endif                                             
 endif
 
 ifeq ($(CONFIG_QIC02_TAPE),y)
