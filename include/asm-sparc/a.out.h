@@ -1,6 +1,9 @@
 #ifndef __SPARC_A_OUT_H__
 #define __SPARC_A_OUT_H__
 
+#undef linux
+#define linux
+
 struct exec
 {
   unsigned long a_info;		/* Use macros N_MAGIC, etc for access */
