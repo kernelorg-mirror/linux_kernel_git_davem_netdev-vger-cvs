@@ -103,7 +103,7 @@ found:
 	if (!sma) {
 		semary[id] = (struct semid_ds *) IPC_UNUSED;
 		used_sems -= nsems;
-		if (sem_lock)
+		if (sem_lock && sem_lock != WAIT_QUEUE_HEAD(&sem_lock))
 			wake_up (&sem_lock);
 		return -ENOMEM;
 	}
@@ -124,7 +124,7 @@ found:
 		max_semid = id;
 	used_semids++;
 	semary[id] = sma;
-	if (sem_lock)
+	if (sem_lock && sem_lock != WAIT_QUEUE_HEAD(&sem_lock))
 		wake_up (&sem_lock);
 	return (unsigned int) sma->sem_perm.seq * SEMMNI + id;
 }

@@ -193,7 +193,7 @@ static int real_msgsnd (int msqid, struct msgbuf *msgp, size_t msgsz, int msgflg
 	msq->msg_lspid = current->pid;
 	msq->msg_stime = CURRENT_TIME;
 	restore_flags(flags);
-	if (msq->rwait)
+	if (msq->rwait && msq->rwait != WAIT_QUEUE_HEAD(&msq->rwait))
 		wake_up (&msq->rwait);
 	return 0;
 }
@@ -350,7 +350,7 @@ static int real_msgrcv (int msqid, struct msgbuf *msgp, size_t msgsz, long msgty
 			msghdrs--; 
 			msq->msg_cbytes -= nmsg->msg_ts;
 			restore_flags(flags);
-			if (msq->wwait)
+			if (msq->wwait && msq->wwait != WAIT_QUEUE_HEAD(&msq->wwait))
 				wake_up (&msq->wwait);
 			/*
 			 * Calls from kernel level (IPC_KERNELD set)
@@ -438,7 +438,7 @@ found:
 	msq = (struct msqid_ds *) kmalloc (sizeof (*msq), GFP_KERNEL);
 	if (!msq) {
 		msgque[id] = (struct msqid_ds *) IPC_UNUSED;
-		if (msg_lock)
+		if (msg_lock && msg_lock != WAIT_QUEUE_HEAD(&msg_lock))
 			wake_up (&msg_lock);
 		return -ENOMEM;
 	}
@@ -459,7 +459,7 @@ found:
 		max_msqid = id;
 	msgque[id] = msq;
 	used_queues++;
-	if (msg_lock)
+	if (msg_lock && msg_lock != WAIT_QUEUE_HEAD(&msg_lock))
 		wake_up (&msg_lock);
 	return (unsigned int) msq->msg_perm.seq * MSGMNI + id;
 }
@@ -525,10 +525,11 @@ static void freeque (int id)
 		while (max_msqid && (msgque[--max_msqid] == IPC_UNUSED));
 	msgque[id] = (struct msqid_ds *) IPC_UNUSED;
 	used_queues--;
-	while (msq->rwait || msq->wwait) {
-		if (msq->rwait)
+	while ((msq->rwait && msq->rwait != WAIT_QUEUE_HEAD(&msq->rwait)) ||
+	       (msq->wwait && msq->wwait != WAIT_QUEUE_HEAD(&msq->wwait))) {
+		if (msq->rwait && msq->rwait != WAIT_QUEUE_HEAD(&msq->rwait))
 			wake_up (&msq->rwait); 
-		if (msq->wwait)
+		if (msq->wwait && msq->wwait != WAIT_QUEUE_HEAD(&msq->wwait))
 			wake_up (&msq->wwait);
 		schedule(); 
 	}
