@@ -264,7 +264,7 @@ static struct initvalues ibm_initregs[] = {
 	{ SYSCLKM,	0x4f },
 	{ SYSCLKP,	0x00 },
 	{ SYSCLKC,	0x00 },
-	{ CURSCTL,	0x00 },
+	{ CURSCTL,	0x02 },
 	{ CURS2R,	0xff },
 	{ CURS2G,	0xff },
 	{ CURS2B,	0xff },
@@ -364,6 +364,12 @@ struct fb_info_imstt {
 #define CURSOR_DRAW_DELAY	2
 
 static int currcon = 0;
+static char fontname[40] __initdata = { 0 };
+static char curblink __initdata = 1;
+static char accel __initdata = 0;
+#if defined(CONFIG_PPC)
+static signed char init_vmode __initdata = -1, init_cmode __initdata = -1;
+#endif
 
 static struct imstt_regvals tvp_reg_init_2 = {
 	512,
@@ -765,8 +771,8 @@ imstt_set_cursor (struct fb_info_imstt *p, int on)
 
 	p->cmap_regs[PIDXHI] = 0;
 	if (!on) {
-		p->cmap_regs[PIDXLO] = CURSCTL;
-		p->cmap_regs[PIDXDATA] = 0x00;
+		p->cmap_regs[PIDXLO] = CURSACAEN;
+		p->cmap_regs[PIDXDATA] = 0x01;
 	} else {
 		p->cmap_regs[PIDXLO] = CURSXHI;
 		p->cmap_regs[PIDXDATA] = c->x >> 8;
@@ -776,8 +782,8 @@ imstt_set_cursor (struct fb_info_imstt *p, int on)
 		p->cmap_regs[PIDXDATA] = c->y >> 8;
 		p->cmap_regs[PIDXLO] = CURSYLO;
 		p->cmap_regs[PIDXDATA] = c->y & 0xff;
-		p->cmap_regs[PIDXLO] = CURSCTL;
-		p->cmap_regs[PIDXDATA] = 0x02;
+		p->cmap_regs[PIDXLO] = CURSACAEN;
+		p->cmap_regs[PIDXDATA] = 0x00;
 	}
 }
 
@@ -851,11 +857,13 @@ imstt_cursor_init (struct fb_info_imstt *p))
 	c->vbl_cnt = CURSOR_DRAW_DELAY;
 	c->x = c->y = 0;
 
-	init_timer(&c->timer);
-	c->timer.expires = jiffies + (HZ / 50);
-	c->timer.data = (unsigned long)p;
-	c->timer.function = imstt_cursor_timer_handler;
-	add_timer(&c->timer);
+	if (curblink) {
+		init_timer(&c->timer);
+		c->timer.expires = jiffies + (HZ / 50);
+		c->timer.data = (unsigned long)p;
+		c->timer.function = imstt_cursor_timer_handler;
+		add_timer(&c->timer);
+	}
 }
 
 static void
@@ -1507,14 +1515,18 @@ init_imstt(struct fb_info_imstt *p))
 
 #if USE_NV_MODES && defined(CONFIG_PPC)
 	{
-		int vmode, cmode;
+		int vmode = init_vmode, cmode = init_cmode;
 
-		vmode = nvram_read_byte(NV_VMODE);
-		if (vmode <= 0 || vmode > VMODE_MAX)
-			vmode = VMODE_640_480_67;
-		cmode = nvram_read_byte(NV_CMODE);
-		if (cmode < CMODE_8 || cmode > CMODE_32)
-			cmode = CMODE_8;
+		if (vmode == -1) {
+			vmode = nvram_read_byte(NV_VMODE);
+			if (vmode <= 0 || vmode > VMODE_MAX)
+				vmode = VMODE_640_480_67;
+		}
+		if (cmode == -1) {
+			cmode = nvram_read_byte(NV_CMODE);
+			if (cmode < CMODE_8 || cmode > CMODE_32)
+				cmode = CMODE_8;
+		}
 		if (mac_vmode_to_var(vmode, cmode, &p->disp.var)) {
 			p->disp.var.xres = p->disp.var.xres_virtual = INIT_XRES;
 			p->disp.var.yres = p->disp.var.yres_virtual = INIT_YRES;
@@ -1534,9 +1546,9 @@ init_imstt(struct fb_info_imstt *p))
 	p->disp.var.hsync_len = p->disp.var.vsync_len = 8;
 	p->disp.var.accel_flags = 0; /* FB_ACCELF_TEXT; */
 
-	set_dispsw(&p->disp, p);
 	if (p->ramdac == IBM)
 		imstt_cursor_init(p);
+	set_dispsw(&p->disp, p);
 
 	if (p->disp.var.green.length == 6)
 		set_565(p);
@@ -1579,10 +1591,10 @@ init_imstt(struct fb_info_imstt *p))
 	p->disp.scrollmode = SCROLL_YREDRAW;
 
 	strcpy(p->info.modename, p->fix.id);
+	strcpy(p->info.fontname, fontname);
 	p->info.node = -1;
 	p->info.fbops = &imsttfb_ops;
 	p->info.disp = &p->disp;
-	p->info.fontname[0] = 0;
 	p->info.changevar = 0;
 	p->info.switch_con = &imsttfbcon_switch;
 	p->info.updatevar = &imsttfbcon_updatevar;
@@ -1617,7 +1629,7 @@ init_imstt(struct fb_info_imstt *p))
 #endif /* CONFIG_FB_COMPAT_XPMAC */
 }
 
-#if defined(CONFIG_FB_OF) || defined(CONFIG_PPC)
+#if defined(CONFIG_FB_OF)
 __initfunc(void
 imsttfb_of_init(struct device_node *dp))
 {
@@ -1667,22 +1679,60 @@ imsttfb_of_init(struct device_node *dp))
 __initfunc(void
 imsttfb_init(void))
 {
-#if defined(CONFIG_PPC)
-	u_int i;
-	struct device_node *dp;
-	char *names[4] = {"IMS,tt128mb","IMS,tt128mbA","IMS,tt128mb8","IMS,tt128mb8A"};
-
-#ifdef CONFIG_FB_OF
-	if (prom_num_displays)
-		return;
-#endif
-
-	for (i = 0; i < 4; i++) {
-		dp = find_devices(names[i]);
-		if (dp)
-			imsttfb_of_init(dp);
-	}
-#else
+#if !defined(CONFIG_FB_OF)
 	/* ... */
 #endif
+}
+
+__initfunc(void
+imsttfb_setup(char *options, int *ints))
+{
+	char *this_opt;
+
+	if (!options || !*options)
+		return;
+
+	for (this_opt = strtok(options, ","); this_opt;
+	     this_opt = strtok(NULL, ",")) {
+		if (!strncmp(this_opt, "font:", 5)) {
+			char *p;
+			int i;
+
+			p = this_opt + 5;
+			for (i = 0; i < sizeof(fontname) - 1; i++)
+				if (!*p || *p == ' ' || *p == ',')
+					break;
+			memcpy(fontname, this_opt + 5, i);
+			fontname[i] = 0;
+		} else if (!strncmp(this_opt, "noblink", 7)) {
+			curblink = 0;
+		} else if (!strncmp(this_opt, "accel", 5)) {
+			accel = 1;
+		}
+#if defined(CONFIG_PPC)
+		else if (!strncmp(this_opt, "vmode:", 6)) {
+			int vmode = simple_strtoul(this_opt+6, NULL, 0);
+			if (vmode > 0 && vmode <= VMODE_MAX)
+				init_vmode = vmode;
+		} else if (!strncmp(this_opt, "cmode:", 6)) {
+			int cmode = simple_strtoul(this_opt+6, NULL, 0);
+			switch (cmode) {
+				case CMODE_8:
+				case 8:
+					init_cmode = CMODE_8;
+					break;
+				case CMODE_16:
+				case 15:
+				case 16:
+					init_cmode = CMODE_16;
+					break;
+				case CMODE_32:
+				case 24:
+				case 32:
+					init_cmode = CMODE_32;
+					break;
+			}
+		}
+#endif
+	}
 }
