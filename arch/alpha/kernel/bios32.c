@@ -40,13 +40,15 @@ int pcibios_present(void)
 {
 	return 0;
 }
+
 asmlinkage int sys_pciconfig_read()
 {
-	return 0;
+	return -ENOSYS;
 }
+
 asmlinkage int sys_pciconfig_write()
 {
-	return 0;
+	return -ENOSYS;
 }
 
 #else /* CONFIG_PCI */
@@ -1616,6 +1618,9 @@ asmlinkage int sys_pciconfig_read(unsigned long bus, unsigned long dfn,
 	unsigned int uint;
 	long err = 0;
 
+	if (!suser())
+		return -EPERM;
+
 	lock_kernel();
 	switch (len) {
 	case 1:
@@ -1653,6 +1658,9 @@ asmlinkage int sys_pciconfig_write(unsigned long bus, unsigned long dfn,
 	unsigned short ushort;
 	unsigned int uint;
 	long err = 0;
+
+	if (!suser())
+		return -EPERM;
 
 	lock_kernel();
 	switch (len) {
