@@ -3,6 +3,9 @@
  *	PCI probing mechanism work. [mj]
  */
 
+#ifndef BIOS32_H
+#define BIOS32_H
+
 #warning This driver uses the old PCI interface, please fix it (see Documentation/pci.txt)
 
 #include <linux/pci.h>
@@ -27,3 +30,5 @@ extern inline int __pcibios_read_config_byte(unsigned char bus,
 
 #define pcibios_read_config_byte(b,d,w,p) \
 	(((w) == PCI_INTERRUPT_LINE) ? __pcibios_read_irq(b,d,p) : __pcibios_read_config_byte(b,d,w,p))
+
+#endif
