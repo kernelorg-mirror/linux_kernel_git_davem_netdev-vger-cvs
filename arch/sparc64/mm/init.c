@@ -1,4 +1,4 @@
-/*  $Id: init.c,v 1.93 1998-08-04 20:49:25 davem Exp $
+/*  $Id: init.c,v 1.94 1998-08-12 22:19:25 ecd Exp $
  *  arch/sparc64/mm/init.c
  *
  *  Copyright (C) 1996,1997 David S. Miller (davem@caip.rutgers.edu)
@@ -718,6 +718,18 @@ void prom_reload_locked(void)
 	membar("#Sync");
 	spitfire_put_itlb_data(prom_itlb_ent, prom_itlb_data);
 	membar("#Sync");
+}
+
+void __flush_dcache_range(unsigned long start, unsigned long end)
+{
+	unsigned long va;
+	int n = 0;
+
+	for (va = start; va < end; va += 32) {
+		spitfire_put_dcache_tag(va & 0x3fe0, 0x0);
+		if (++n >= 512)
+			break;
+	}
 }
 
 void __flush_cache_all(void)

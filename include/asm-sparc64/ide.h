@@ -1,4 +1,4 @@
-/* $Id: ide.h,v 1.10 1998-08-10 05:55:37 ecd Exp $
+/* $Id: ide.h,v 1.11 1998-08-12 22:19:37 ecd Exp $
  * ide.h: Ultra/PCI specific IDE glue.
  *
  * Copyright (C) 1997  David S. Miller (davem@caip.rutgers.edu)
@@ -9,6 +9,8 @@
 #define _SPARC64_IDE_H
 
 #ifdef __KERNEL__
+
+#include <asm/pgtable.h>
 
 typedef unsigned long ide_ioreg_t;
 
@@ -121,6 +123,7 @@ static __inline__ void ide_insw(unsigned long port,
 				unsigned long count)
 {
 	volatile unsigned short *data_port;
+	unsigned long end = (unsigned long)dst + count;
 	u16 *ps = dst;
 	u32 *pi;
 
@@ -142,6 +145,8 @@ static __inline__ void ide_insw(unsigned long port,
 	ps = (u16 *)pi;
 	if(count)
 		*ps++ = *data_port;
+
+	__flush_dcache_range((unsigned long)dst, end);
 }
 
 static __inline__ void ide_outsw(unsigned long port,
@@ -149,6 +154,7 @@ static __inline__ void ide_outsw(unsigned long port,
 				 unsigned long count)
 {
 	volatile unsigned short *data_port;
+	unsigned long end = (unsigned long)src + count;
 	const u16 *ps = src;
 	const u32 *pi;
 
@@ -170,6 +176,8 @@ static __inline__ void ide_outsw(unsigned long port,
 	ps = (const u16 *)pi;
 	if(count)
 		*data_port = *ps;
+
+	__flush_dcache_range((unsigned long)src, end);
 }
 
 #define T_CHAR          (0x0000)        /* char:  don't touch  */
