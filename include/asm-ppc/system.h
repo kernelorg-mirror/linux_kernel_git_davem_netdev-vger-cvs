@@ -102,6 +102,7 @@ extern void dump_regs(struct pt_regs *);
 #define sti()	__sti()
 #define save_flags(flags)	__save_flags(flags)
 #define restore_flags(flags)	__restore_flags(flags)
+#define save_and_cli(flags)	__save_and_cli(flags)
 
 #else /* __SMP__ */
 

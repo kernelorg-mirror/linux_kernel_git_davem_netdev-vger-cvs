@@ -565,12 +565,12 @@ static int init_irq (ide_hwif_t *hwif)
 	printk("%s at 0x%016lx-0x%016lx,0x%016lx on irq %x", hwif->name,
 		hwif->io_ports[IDE_DATA_OFFSET], hwif->io_ports[IDE_DATA_OFFSET]+7, hwif->io_ports[IDE_CONTROL_OFFSET], hwif->irq);
 #else
-#ifndef __mc68000__
+#if !defined(__mc68000__) && !defined(CONFIG_APUS)
 	printk("%s at 0x%03x-0x%03x,0x%03x on irq %d", hwif->name,
 		hwif->io_ports[IDE_DATA_OFFSET], hwif->io_ports[IDE_DATA_OFFSET]+7, hwif->io_ports[IDE_CONTROL_OFFSET], hwif->irq);
 #else
 	printk("%s at %p on irq 0x%08x", hwif->name, hwif->io_ports[IDE_DATA_OFFSET], hwif->irq);
-#endif /* __mc68000__ */
+#endif /* __mc68000__ && CONFIG_APUS */
 #endif /* __sparc_v9__ */
 	if (match)
 		printk(" (%sed with %s)", hwif->sharing_irq ? "shar" : "serializ", match->name);

@@ -7,6 +7,7 @@
  *  Modifications by Paul Mackerras (PowerMac) (paulus@cs.anu.edu.au)
  *  and Cort Dougan (PReP) (cort@cs.nmt.edu)
  *    Copyright (C) 1996 Paul Mackerras
+ *  Amiga/APUS changes by Jesper Skov (jskov@cygnus.co.uk).
  *
  *  Derived from "arch/i386/mm/init.c"
  *    Copyright (C) 1991, 1992, 1993, 1994  Linus Torvalds
@@ -53,6 +54,13 @@ unsigned long _SDR1;
 PTE *Hash, *Hash_end;
 unsigned long Hash_size, Hash_mask;
 #endif /* CONFIG_8xx */
+
+/* ifdef APUS specific stuff until the merge is completed. -jskov */
+#ifdef CONFIG_APUS
+#include <asm/setup.h>
+#include <asm/amigahw.h>
+#endif
+
 int prom_trashed;
 int next_mmu_context;
 unsigned long *end_of_DRAM;
@@ -448,6 +456,40 @@ unsigned long *pmac_find_end_of_memory(void)
 	return __va(total);
 }
 #endif /* CONFIG_8xx */
+
+#ifdef CONFIG_APUS
+#define HARDWARE_MAPPED_SIZE (512*1024)
+unsigned long *apus_find_end_of_memory(void)
+{
+	unsigned long kstart, ksize;
+
+	/* Add the chunk that ADOS does not see. Removed again below. */
+	m68k_memory[0].size += HARDWARE_MAPPED_SIZE;
+
+	append_mem_piece(&phys_mem, m68k_memory[0].addr, m68k_memory[0].size);
+
+	phys_avail = phys_mem;
+	kstart = __pa(_stext);
+	ksize = PAGE_ALIGN(klimit - _stext);
+	remove_mem_piece(&phys_avail, kstart, ksize, 1);
+
+	/* Remove the upper HARDWARE_MAPPED_SIZE bytes where the address
+	 * range 0xfff00000-0xfffx0000 is mapped to.
+	 * We do it this way to ensure that the memory registered in the
+	 * system has a power-of-two size.
+	 */
+	remove_mem_piece(&phys_avail, 
+			 (m68k_memory[0].addr + m68k_memory[0].size 
+			  - HARDWARE_MAPPED_SIZE),
+			 HARDWARE_MAPPED_SIZE, 1);
+
+	/* FIXME:APUS: Only handles one block of memory! Problem is
+	 * that the VTOP/PTOV code in head.S would be a mess if it had
+	 * to handle more than one block.
+	 */
+	return __va(m68k_memory[0].addr + m68k_memory[0].size);
+}
+#endif
 
 /*
  * Find some memory for setup_arch to return.
@@ -854,7 +896,7 @@ static void mapin_ram()
 	int i;
 	unsigned long v, p, s, f;
 #ifndef CONFIG_8xx
-	unsigned long tot, bl, done;
+	unsigned long tot, mem_base, bl, done;
 
 #ifndef MAP_RAM_WITH_SEGREGS
 	/* Set up BAT2 and if necessary BAT3 to cover RAM. */
@@ -862,15 +904,17 @@ static void mapin_ram()
 	for (bl = 128<<10; bl < 256<<20; bl <<= 1)
 		if (bl * 2 > tot)
 			break;
-	setbat(2, KERNELBASE, 0, bl, RAM_PAGE);
-	done = __pa(bat_addrs[2].limit) + 1;
+
+	mem_base = __pa(KERNELBASE);
+	setbat(2, KERNELBASE, mem_base, bl, RAM_PAGE);
+	done = (unsigned long)bat_addrs[2].limit - KERNELBASE + 1;
 	if (done < tot) {
 		/* use BAT3 to cover a bit more */
 		tot -= done;
 		for (bl = 128<<10; bl < 256<<20; bl <<= 1)
 			if (bl * 2 > tot)
 				break;
-		setbat(3, KERNELBASE+done, done, bl, RAM_PAGE);
+		setbat(3, KERNELBASE+done, mem_base+done, bl, RAM_PAGE);
 	}
 #endif
 
@@ -1008,6 +1052,10 @@ MMU_init(void)
 #ifndef CONFIG_8xx
 	if (have_of)
 		end_of_DRAM = pmac_find_end_of_memory();
+#ifdef CONFIG_APUS
+	else if (_machine == _MACH_apus )
+		end_of_DRAM = apus_find_end_of_memory();
+#endif
 	else /* prep */
 		end_of_DRAM = prep_find_end_of_memory();
 
@@ -1037,6 +1085,17 @@ MMU_init(void)
 		setbat(0, 0xf3000000, 0xf3000000, 0x100000, IO_PAGE);
 		ioremap_base = 0xf0000000;
 		break;
+#ifdef CONFIG_APUS
+	case _MACH_apus:
+		/* Map Cyberstorm PPC registers. */
+		/* FIXME:APUS: Performance penalty here. Restrict it
+		 *             to the Cyberstorm registers.
+		 */
+		setbat(0, 0xfff00000, 0xfff00000, 0x00080000, IO_PAGE);
+		/* Map chip and ZorroII memory */
+		setbat(1, zTwoBase,   0x00000000, 0x01000000, IO_PAGE);
+		break;
+#endif
 	}
 	ioremap_bot = ioremap_base;
 #else /* CONFIG_8xx */
