@@ -1,5 +1,5 @@
 /*
- *  $Id: init.c,v 1.173 1999/07/30 09:34:56 davem Exp $
+ *  $Id: init.c,v 1.174 1999/08/03 19:16:52 cort Exp $
  *
  *  PowerPC version 
  *    Copyright (C) 1995-1996 Gary Thomas (gdt@linuxppc.org)
@@ -460,13 +460,12 @@ map_page(struct task_struct *tsk, unsigned long va,
 {
 	pmd_t *pd;
 	pte_t *pg;
-	
+#if 0	
 	if (tsk->mm->pgd == NULL) {
 		/* Allocate upper level page map */
 		tsk->mm->pgd = (pgd_t *) MMU_get_page();
 	}
-	/* Use upper 10 bits of VA to index the first level map */
-	pd = (pmd_t *) (tsk->mm->pgd + (va >> PGDIR_SHIFT));
+	pd = pmd_offset(tsk->mm->pgd, va);
 	if (pmd_none(*pd)) {
 		if ( v_mapped_by_bats(va) )
 			return;
@@ -476,6 +475,11 @@ map_page(struct task_struct *tsk, unsigned long va,
 	/* Use middle 10 bits of VA to index the second-level map */
 	pg = pte_offset(pd, va);
 	set_pte(pg, mk_pte_phys(pa & PAGE_MASK, __pgprot(flags)));
+#endif	
+	pte_t * pte;
+return;
+	pte = pte_offset(pmd_offset(pgd_offset_k(va), va), va);
+	set_pte(pte, mk_pte_phys(pa, __pgprot(flags)));
 #ifndef CONFIG_8xx
 	flush_hash_page(0, va);
 #endif	
