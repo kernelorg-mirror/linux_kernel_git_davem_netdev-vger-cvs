@@ -735,6 +735,7 @@ EOM
 		fi
 
 		. ./MCradiolists		#Source the menu's functions
+
 		. ./MCmenu 2>MCdialog.out	#Activate the lxdialog menu
 		ret=$?
 
@@ -1111,28 +1112,11 @@ save_configuration () {
 	echo "#define _LINUX_AUTOCONF_H" >> $CONFIG_H
 	echo "#define AUTOCONF_INCLUDED" >> $CONFIG_H
 
-	MAKE=:	#To prevent sound Makefile from running.
-
 	echo -n "."
 	if . $CONFIG_IN >>.menuconfig.log 2>&1
 	then
 		if [ "$DEF_CONFIG" = ".config" ]
 		then
-			#
-			# Create the sound driver's config files for cards
-			# Which are compatible with the new config method.
-			#
-			if [ "_$CONFIG_TRIX"   != "_y" -a\
-			     "_$CONFIG_PSS"    != "_y" -a\
-			     "_$CONFIG_SMWAVE" != "_y"   ]
-			then
-				echo -n ", sound..."
-				make -C drivers/sound kernelconfig >>.menuconfig.log 2>&1
-			fi
-
-			echo "" >> $CONFIG_H
-			echo "#endif  /* _LINUX_AUTOCONF_H */" >> $CONFIG_H
-
 			mv $CONFIG_H $DEF_CONFIG_H
 		fi
 
