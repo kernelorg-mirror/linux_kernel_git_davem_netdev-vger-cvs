@@ -1,4 +1,4 @@
-/*  $Id: signal32.c,v 1.16 1997-06-20 11:54:26 davem Exp $
+/*  $Id: signal32.c,v 1.17 1997-06-23 05:20:18 davem Exp $
  *  arch/sparc64/kernel/signal32.c
  *
  *  Copyright (C) 1991, 1992  Linus Torvalds
@@ -401,13 +401,7 @@ static inline void new_setup_frame32(struct sigaction *sa, struct pt_regs *regs,
 	/* Flush instruction space. */
 	__asm__ __volatile__("
 	membar		#StoreStore
-	stxa		%%g0, [%0] %2
-	stxa		%%g0, [%1] %2
-	flush		%%g4
-	" : /* no outputs */
-	  : "r" (((unsigned long)&(sf->insns[0])) & ~(PAGE_MASK)),
-	    "r" ((((unsigned long)&(sf->insns[0])) & ~(PAGE_MASK)) + PAGE_SIZE),
-	    "i" (ASI_IC_TAG));
+	flush		%g4");
 }
 
 /* Setup a Solaris stack frame */

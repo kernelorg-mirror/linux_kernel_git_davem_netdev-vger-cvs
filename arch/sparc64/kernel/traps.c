@@ -1,4 +1,4 @@
-/* $Id: traps.c,v 1.24 1997-06-20 11:54:31 davem Exp $
+/* $Id: traps.c,v 1.25 1997-06-23 05:20:20 davem Exp $
  * arch/sparc/kernel/traps.c
  *
  * Copyright (C) 1995,1997 David S. Miller (davem@caip.rutgers.edu)
@@ -280,17 +280,15 @@ void die_if_kernel(char *str, struct pt_regs *regs)
 		struct reg_window *rw = (struct reg_window *)
 			(regs->u_regs[UREG_FP] + STACK_BIAS);
 
-		if(rw) {
+		/* Stop the back trace when we hit userland or we
+		 * find some badly aligned kernel stack.
+		 */
+		while(rw					&&
+		      (((unsigned long) rw) >= PAGE_OFFSET)	&&
+		      !(((unsigned long) rw) & 0x7)) {
 			printk("Caller[%016lx]\n", rw->ins[7]);
 			rw = (struct reg_window *)
 				(rw->ins[6] + STACK_BIAS);
-			if(rw) {
-				printk("Caller[%016lx]\n", rw->ins[7]);
-				rw = (struct reg_window *)
-					(rw->ins[6] + STACK_BIAS);
-				if(rw)
-					printk("Caller[%016lx]\n", rw->ins[7]);
-			}
 		}
 	}
 	printk("Instruction DUMP:");
