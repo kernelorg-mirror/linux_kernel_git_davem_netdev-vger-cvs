@@ -1,4 +1,4 @@
-/* $Id: irq.c,v 1.18 1997-07-23 10:37:51 davem Exp $
+/* $Id: irq.c,v 1.19 1997-07-24 12:15:04 davem Exp $
  * irq.c: UltraSparc IRQ handling/init/registry.
  *
  * Copyright (C) 1997 David S. Miller (davem@caip.rutgers.edu)
@@ -77,7 +77,7 @@ int get_irq_list(char *buf)
 }
 
 /* INO number to Sparc PIL level. */
-static unsigned char ino_to_pil[] = {
+unsigned char ino_to_pil[] = {
 	0, 1, 2, 3, 5, 7, 8, 9,		/* SBUS slot 0 */
 	0, 1, 2, 3, 5, 7, 8, 9,		/* SBUS slot 1 */
 	0, 1, 2, 3, 5, 7, 8, 9,		/* SBUS slot 2 */
@@ -393,7 +393,7 @@ int __sparc64_bh_counter = 0;
 
 #else
 
-atomic_t __sparc_bh_counter = ATOMIC_INIT(0);
+atomic_t __sparc64_bh_counter = ATOMIC_INIT(0);
 
 /* Who has global_irq_lock. */
 unsigned char global_irq_holder = NO_PROC_ID;

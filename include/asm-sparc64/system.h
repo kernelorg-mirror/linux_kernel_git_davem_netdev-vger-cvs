@@ -1,4 +1,4 @@
-/* $Id: system.h,v 1.27 1997-07-22 05:51:46 davem Exp $ */
+/* $Id: system.h,v 1.28 1997-07-24 12:15:17 davem Exp $ */
 #ifndef __SPARC64_SYSTEM_H
 #define __SPARC64_SYSTEM_H
 
@@ -75,7 +75,9 @@ extern unsigned long empty_zero_page;
 #define save_and_cli(x) __save_and_cli(x)
 #else
 
+#ifndef __ASSEMBLY__
 extern unsigned char global_irq_holder;
+#endif
 
 #define save_flags(x) \
 do {	((x) = ((global_irq_holder == (unsigned char) smp_processor_id()) ? 1 : \
@@ -83,9 +85,12 @@ do {	((x) = ((global_irq_holder == (unsigned char) smp_processor_id()) ? 1 : \
 
 #define save_and_cli(flags)   do { save_flags(flags); cli(); } while(0)
 
+#ifndef __ASSEMBLY__
 extern void __global_cli(void);
 extern void __global_sti(void);
 extern void __global_restore_flags(unsigned long flags);
+#endif
+
 #define cli()			__global_cli()
 #define sti()			__global_sti()
 #define restore_flags(flags)	__global_restore_flags(flags)

@@ -212,8 +212,7 @@ extern __inline__ void write_lock(rwlock_t *rw)
 	sethi		%%uhi(0x8000000000000000), %%g5
 	ldx		[%0], %%g2
 	sllx		%%g5, 32, %%g5
-1:
-	brlz,pn		%%g2, 5f
+1:	brlz,pn		%%g2, 5f
 4:	 or		%%g2, %%g5, %%g3
 	casx		[%0], %%g2, %%g3
 	cmp		%%g2, %%g3
@@ -224,8 +223,7 @@ extern __inline__ void write_lock(rwlock_t *rw)
 	 ldx		[%0], %%g2
 	membar		#LoadLoad | #LoadStore
 	.text		2
-3:
-	andn		%%g2, %%g5, %%g3
+3:	andn		%%g2, %%g5, %%g3
 	casx		[%0], %%g2, %%g3
 	cmp		%%g2, %%g3
 	bne,a,pn	%%xcc, 3b
@@ -234,7 +232,9 @@ extern __inline__ void write_lock(rwlock_t *rw)
 5:	ldx		[%0], %%g2
 6:	brlz,pt		%%g2, 6b
 	 ldx		[%0], %%g2
-	b,a,pt		%%xcc, 4b
+	b,pt		%%xcc, 4b
+	 nop
+	.previous
 "	: /* no outputs */
 	: "r" (rw)
 	: "g2", "g3", "g5", "memory", "cc");
@@ -247,8 +247,7 @@ extern __inline__ void write_unlock(rwlock_t *rw)
 	sethi		%%uhi(0x8000000000000000), %%g5
 	ldx		[%0], %%g2
 	sllx		%%g5, 32, %%g5
-1:
-	andn		%%g2, %%g5, %%g3
+1:	andn		%%g2, %%g5, %%g3
 	casx		[%0], %%g2, %%g3
 	cmp		%%g2, %%g3
 	bne,a,pn	%%xcc, 1b
