@@ -1483,8 +1483,6 @@ int register_netdevice(struct device *dev)
 		return 0;
 	}
 
-	printk(KERN_INFO "Initialization of device %s\n", dev->name);
-
 	dev->iflink = -1;
 
 	/* Init, if this function is available */
