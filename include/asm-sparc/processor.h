@@ -135,7 +135,13 @@ extern inline void end_bh_atomic(void)
 static inline void start_thread(struct pt_regs * regs, unsigned long sp,
 				unsigned long fp)
 {
-	halt();
+  struct pt_regs *foo_regs;
+  unsigned long foo_sp, foo_fp;
+  foo_regs = regs;
+  foo_sp = sp;
+  foo_fp = fp;
+  
+  halt();
 }
 
 #endif /* __ASM_SPARC_PROCESSOR_H */
