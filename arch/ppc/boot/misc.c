@@ -4,7 +4,7 @@
  * Adapted for PowerPC by Gary Thomas
  *
  * Rewritten by Cort Dougan (cort@cs.nmt.edu)
- * Soon to be replaced by a single bootloader for chrp/prep/pmac. -- Cort
+ * One day to be replaced by a single bootloader for chrp/prep/pmac. -- Cort
  */
 
 #include "../coffboot/zlib.h"
@@ -18,9 +18,8 @@
 /* this is where the INITRD gets moved to for safe keeping */
 #define INITRD_DESTINATION /*0x00f00000*/ 0x01800000
 #ifdef CONFIG_8xx
-char *avail_ram = (char *) 0x00200000; /* start with 8M */
+char *avail_ram = (char *) 0x00200000;
 char *end_avail = (char *) 0x00400000;
-char *def_cmd_line = "root=/dev/nfs ip=bootp nfsroot=/sys/mbxroot";
 #else /* CONFIG_8xx */
 /* this will do for now - Cort */
 char *avail_ram = (char *) 0x00800000; /* start with 8M */
@@ -28,11 +27,11 @@ char *avail_ram = (char *) 0x00800000; /* start with 8M */
 char *end_avail = (char *) INITRD_DESTINATION; 
 #endif /* CONFIG_8xx */
 
+char cmd_line[256];
 RESIDUAL hold_residual;
 unsigned long initrd_start = 0, initrd_end = 0;
 char *zimage_start;
 int zimage_size;
-char cmd_line[256];
 
 char *vidmem = (char *)0xC00B8000;
 int lines, cols;
@@ -304,22 +303,19 @@ decompress_kernel(unsigned long load_addr, int num_words, unsigned long cksum, R
 	extern unsigned long start;
 	char *cp, ch;
 	unsigned long i;
-	
-	
+
 	lines = 25;
 	cols = 80;
 	orig_x = 0;
 	orig_y = 24;
 	
 	
+#ifndef CONFIG_8xx
 	/* Turn off MMU.  Since we are mapped 1-1, this is OK. */
 	flush_instruction_cache();
-#ifndef CONFIG_8xx
 	_put_HID0(_get_HID0() & ~0x0000C000);
 	_put_MSR(_get_MSR() & ~0x0030);
-#endif	
 
-#ifndef CONFIG_MBX	
 	vga_init(0xC0000000);
 	/*clear_screen();*/
 	/* copy the residual data */
@@ -359,7 +355,6 @@ decompress_kernel(unsigned long load_addr, int num_words, unsigned long cksum, R
 	}
 #ifndef CONFIG_MBX
 	CRT_tstc();  /* Forces keyboard to be initialized */
-	strcpy(cmd_line,def_cmd_line);
 #endif	
 	puts("\nLinux/PPC load: ");
 	timer = 0;
@@ -392,9 +387,8 @@ decompress_kernel(unsigned long load_addr, int num_words, unsigned long cksum, R
 	if ( initrd_start > (16<<20))
 		puts("initrd_start located > 16M\n");
        
-  
 	puts("Uncompressing Linux...");
-	gunzip(0, 0x400000, zimage_start, &zimage_size);  
+	gunzip(0, 0x400000, zimage_start, &zimage_size);
 	puts("done.\n");
 	puts("Now booting the kernel\n");
 	return (unsigned long)&hold_residual;

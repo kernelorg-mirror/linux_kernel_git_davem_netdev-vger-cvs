@@ -93,7 +93,6 @@ relocate:
 	blr
 start_ldr:	
 #else /* CONFIG_MBX */
-
         lis     r8, IDC_INVALL@h        /* Invalidate I-cache */
         mtspr   IC_CST, r8
         lis     r8, IDC_ENABLE@h        /* Enable I-cache */
@@ -141,7 +140,6 @@ start_ldr:
 	mr	r5,r6			/* Checksum */
 	mr	r6,r11			/* Residual data */
 	bl	decompress_kernel
-	
 	/* changed to use r3 (as firmware does) for kernel
 	   as ptr to residual -- Cort*/
 	lis	r6,cmd_line@h
