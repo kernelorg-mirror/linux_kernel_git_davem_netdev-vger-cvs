@@ -1,4 +1,4 @@
-/* $Id: keyboard.h,v 1.5 2001-08-17 23:26:40 davem Exp $
+/* $Id: keyboard.h,v 1.6 2001-08-18 01:45:41 davem Exp $
  * linux/include/asm-sparc/keyboard.h
  *
  * sparc64 Created Aug 29 1997 by Eddie C. Dost (ecd@skynet.be)
@@ -30,6 +30,10 @@ extern void pcikbd_leds(unsigned char leds);
 extern int pcikbd_rate(struct kbd_repeat *rep);
 extern void pcikbd_init_hw(void);
 extern unsigned char pcikbd_sysrq_xlate[128];
+static inline int nonpcikbd_rate(struct kbd_repeat *rep)
+{
+	return -EINVAL;
+}
 
 #define kbd_setkeycode			pcikbd_setkeycode
 #define kbd_getkeycode			pcikbd_getkeycode
@@ -39,7 +43,7 @@ extern unsigned char pcikbd_sysrq_xlate[128];
 #ifdef CONFIG_PCI
 #define kbd_rate			pcikbd_rate
 #else
-#define kbd_rate			NULL
+#define kbd_rate			nonpcikbd_rate
 #endif
 #define kbd_init_hw			pcikbd_init_hw
 #define kbd_sysrq_xlate			pcikbd_sysrq_xlate
