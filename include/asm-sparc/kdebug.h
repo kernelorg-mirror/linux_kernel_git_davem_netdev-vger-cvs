@@ -58,7 +58,10 @@ extern __inline__ void sp_enter_debugger(void)
 			     "r" (0xffc00000 + 4096) : "o7", "memory");
 }
 
-#define SP_ENTER_DEBUGGER     sp_enter_debugger()
+#define SP_ENTER_DEBUGGER do { \
+	     if((linux_dbvec!=0) && ((*(short *)linux_dbvec)!=-1)) \
+	       sp_enter_debugger(); \
+		       } while(0)
 
 #endif /* !(__ASSEMBLY__) */
 
