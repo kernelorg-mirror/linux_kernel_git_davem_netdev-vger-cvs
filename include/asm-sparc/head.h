@@ -35,7 +35,7 @@
  */
 
 #define TRAP_ENTRY_INTERRUPT(int_level) \
-        mov int_level, %l3; b stray_irq_entry; rd %psr, %l0; nop;
+        mov int_level, %l3; b real_irq_entry; rd %psr, %l0; nop;
 
 /* Here is the macro for soft interrupts (ie. not as urgent as hard ones)
  * which need to jump to a different handler.
