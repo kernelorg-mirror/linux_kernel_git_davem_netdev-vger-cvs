@@ -23,7 +23,7 @@
 
 
 #ZLINKFLAGS = -T ../vmlinux.lds -Ttext 0x00800000
-ZLINKFLAGS = -T ../vmlinux.lds -Ttext 0x00400000
+ZLINKFLAGS = -T ../vmlinux.lds -Ttext 0x00600000
 GZIP_FLAGS = -v9
 
 OBJECTS := head.o inflate.o unzip.o misc.o vreset.o kbd.o
