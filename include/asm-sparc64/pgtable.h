@@ -1,4 +1,4 @@
-/* $Id: pgtable.h,v 1.75 1998-05-24 02:54:03 davem Exp $
+/* $Id: pgtable.h,v 1.76 1998-05-25 16:59:30 davem Exp $
  * pgtable.h: SpitFire page table operations.
  *
  * Copyright 1996,1997 David S. Miller (davem@caip.rutgers.edu)
@@ -260,17 +260,38 @@ extern __inline__ void flush_tlb_page(struct vm_area_struct *vma, unsigned long 
 /* The following only work if pte_present() is true.
  * Undefined behaviour if not..
  */
-#define pte_read(pte)			(pte_val(pte) & _PAGE_READ)
-#define pte_write(pte)			(pte_val(pte) & _PAGE_WRITE)
-#define pte_dirty(pte)			(pte_val(pte) & _PAGE_MODIFIED)
-#define pte_young(pte)			(pte_val(pte) & _PAGE_ACCESSED)
-#define pte_wrprotect(pte)		(__pte(pte_val(pte) & ~(_PAGE_WRITE|_PAGE_W)))
-#define pte_rdprotect(pte)		(__pte(((pte_val(pte)<<1UL)>>1UL) & ~_PAGE_READ))
-#define pte_mkclean(pte)		(__pte(pte_val(pte) & ~(_PAGE_MODIFIED|_PAGE_W)))
+#define pte_read(pte)		(pte_val(pte) & _PAGE_READ)
+#define pte_write(pte)		(pte_val(pte) & _PAGE_WRITE)
+#define pte_dirty(pte)		(pte_val(pte) & _PAGE_MODIFIED)
+#define pte_young(pte)		(pte_val(pte) & _PAGE_ACCESSED)
+#define pte_wrprotect(pte)	(__pte(pte_val(pte) & ~(_PAGE_WRITE|_PAGE_W)))
+#define pte_rdprotect(pte)	(__pte(((pte_val(pte)<<1UL)>>1UL) & ~_PAGE_READ))
+#define pte_mkclean(pte)	(__pte(pte_val(pte) & ~(_PAGE_MODIFIED|_PAGE_W)))
 #define pte_mkold(pte)		(__pte(((pte_val(pte)<<1UL)>>1UL)&~_PAGE_ACCESSED))
-#define pte_mkwrite(pte)		(__pte(pte_val(pte) | (_PAGE_WRITE|_PAGE_MODIFIED|_PAGE_W)))
-#define pte_mkdirty(pte)		(__pte(pte_val(pte) | (_PAGE_MODIFIED)))
-#define pte_mkyoung(pte)		(__pte(pte_val(pte) | (_PAGE_ACCESSED)))
+static __inline__ pte_t pte_mkyoung(pte_t __pte)
+{	pte_t __ret;
+	if(pte_val(__pte) & _PAGE_READ)
+		__ret = __pte(pte_val(__pte)|(_PAGE_ACCESSED|_PAGE_R));
+	else
+		__ret = __pte(pte_val(__pte)|(_PAGE_ACCESSED));
+	return __ret;
+}
+static __inline__ pte_t pte_mkwrite(pte_t __pte)
+{	pte_t __ret;
+	if(pte_val(__pte) & _PAGE_MODIFIED)
+		__ret = __pte(pte_val(__pte)|(_PAGE_WRITE|_PAGE_W));
+	else
+		__ret = __pte(pte_val(__pte)|(_PAGE_WRITE));
+	return __ret;
+}
+static __inline__ pte_t pte_mkdirty(pte_t __pte)
+{	pte_t __ret;
+	if(pte_val(__pte) & _PAGE_WRITE)
+		__ret = __pte(pte_val(__pte)|(_PAGE_MODIFIED|_PAGE_W));
+	else
+		__ret = __pte(pte_val(__pte)|(_PAGE_MODIFIED));
+	return __ret;
+}
 
 /* to find an entry in a page-table-directory. */
 #define pgd_offset(mm, address) ((mm)->pgd + ((address >> PGDIR_SHIFT) & (PTRS_PER_PGD)))
