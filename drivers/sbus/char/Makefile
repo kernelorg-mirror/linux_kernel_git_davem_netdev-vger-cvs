@@ -55,5 +55,13 @@ else
   endif
 endif
 
+ifeq ($(CONFIG_SUN_MOSTEK_RTC),y)
+O_OBJS += rtc.o
+else
+  ifeq ($(CONFIG_SUN_MOSTEK_RTC),m)
+  M_OBJS += rtc.o
+  endif
+endif
+
 include $(TOPDIR)/Rules.make
 
