@@ -7,8 +7,11 @@
  * the mmu control register from ASI_M_MMUREG alternate adress space and
  * shift the value right 28 bits.
  */
+/* IMPL field means the company which produced the chip. */
 #define MBUS_VIKING        0x4   /* bleech, Texas Instruments Module */
 #define MBUS_ROSS          0x1   /* Ross is nice */
+#define MBUS_LSI           0x3   /* LSI Logics */
+#define MBUS_FMI           0x0   /* Fujitsu Microelectronics Inc. */
 
 /* Now the memory controller definitions */
 #define MBUS_MEMCTL_MMC         0x1  /* This be the galaxy */
@@ -23,9 +26,15 @@
 #define ROSS_605_REV_B          0xe   /* revision b */
 
 /* TI Viking Module versions */
-#define VIKING_REV_12           0x1   /* Version 1.2 */
+#define VIKING_REV_12           0x1   /* Version 1.2 or SPARCclassic's CPU */
 #define VIKING_REV_2            0x2   /* Version 2.1, 2.2, 2.3, and 2.4 */
 #define VIKING_REV_30           0x3   /* Version 3.0 */
+
+/* LSI Logics. */
+#define LSI_L64815		0x0
+
+/* Fujitsu */
+#define FMI_AURORA		0x4   /* MB8690x */
 
 /* For multiprocessor support we need to be able to obtain the CPU id and
  * the MBUS Module id.
