@@ -234,9 +234,8 @@ struct super_block *
 
 	ncp_init_root(server);
 
-	/* XXX I know this is dead wrong. -DaveM */
-	if (!(sb->s_root->d_inode = iget(sb, ncp_info_ino(server,
-						    &(server->root))))) {
+        if (!(sb->s_root = d_alloc_root(iget(sb,ncp_info_ino(server,
+						    &(server->root))),NULL))) {
 		sb->s_dev = 0;
 		printk("ncp_read_super: get root inode failed\n");
 		goto disconnect;

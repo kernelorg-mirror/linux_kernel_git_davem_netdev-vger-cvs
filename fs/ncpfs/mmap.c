@@ -32,8 +32,7 @@ static inline int min(int a, int b)
 static unsigned long ncp_file_mmap_nopage(struct vm_area_struct *area,
 				     unsigned long address, int no_share)
 {
-	struct dentry *dentry = area->vm_dentry;
-	struct inode *inode = dentry->d_inode;
+	struct inode *inode = area->vm_dentry->d_inode;
 	unsigned long page;
 	unsigned int clear;
 	unsigned long tmp;

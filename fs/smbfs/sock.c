@@ -122,15 +122,13 @@ int
 smb_catch_keepalive(struct smb_server *server)
 {
 	struct file *file;
-	struct dentry *dentry;
 	struct inode *inode;
 	struct socket *sock;
 	struct sock *sk;
 
 	if ((server == NULL)
 	    || ((file = server->sock_file) == NULL)
-	    || ((dentry = file->f_dentry) == NULL)
-	    || ((inode = dentry->d_inode) == NULL)
+	    || ((inode = file->f_dentry->d_inode) == NULL)
 	    || (!S_ISSOCK(inode->i_mode)))
 	{
 		printk("smb_catch_keepalive: did not get valid server!\n");
@@ -171,15 +169,13 @@ int
 smb_dont_catch_keepalive(struct smb_server *server)
 {
 	struct file *file;
-	struct dentry *dentry;
 	struct inode *inode;
 	struct socket *sock;
 	struct sock *sk;
 
 	if ((server == NULL)
 	    || ((file = server->sock_file) == NULL)
-	    || ((dentry = file->f_dentry) == NULL)
-	    || ((inode = dentry->d_inode) == NULL)
+	    || ((inode = file->f_dentry->d_inode) == NULL)
 	    || (!S_ISSOCK(inode->i_mode)))
 	{
 		printk("smb_dont_catch_keepalive: "
@@ -320,16 +316,13 @@ static struct socket *
 server_sock(struct smb_server *server)
 {
 	struct file *file;
-	struct dentry *dentry;
 	struct inode *inode;
 
 	if (server == NULL)
 		return NULL;
 	if ((file = server->sock_file) == NULL)
 		return NULL;
-	if ((dentry = file->f_dentry) == NULL)
-		return NULL;
-	if ((inode = dentry->d_inode) == NULL)
+	if ((inode = file->f_dentry->d_inode) == NULL)
 		return NULL;
 	return &(inode->u.socket_i);
 }

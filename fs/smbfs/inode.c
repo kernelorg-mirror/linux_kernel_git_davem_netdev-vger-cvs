@@ -305,8 +305,8 @@ smb_read_super(struct super_block *sb, void *raw_data, int silent)
 	}
 	smb_init_root_dirent(server, &(server->root.finfo));
 
-	/* XXX I know this is dead wrong. -DaveM */
-	if (!(sb->s_root->d_inode = iget(sb, smb_info_ino(&(server->root)))))
+	if (!(sb->s_root = d_alloc_root(iget(sb, 
+	                                smb_info_ino(&(server->root))),NULL)))
 	{
 		sb->s_dev = 0;
 		printk("smb_read_super: get root inode failed\n");

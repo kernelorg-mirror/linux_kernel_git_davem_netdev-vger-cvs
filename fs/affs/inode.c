@@ -595,13 +595,11 @@ nobitmap:
 
 	s->s_dev       = dev;
 	s->s_op        = &affs_sops;
-	/* XXX This is dead wrong. -DaveM */
-	s->s_root->d_inode   = iget(s,root_block);
+	s->s_root      = d_alloc_root(iget(s,root_block),NULL);
 	s->s_dirt      = 1;
 	unlock_super(s);
 
-	/* XXX This is dead wrong. -DaveM */
-	if (!(s->s_root->d_inode)) {
+	if (!(s->s_root)) {
 		s->s_dev = 0;
 		printk(KERN_ERR "AFFS: get root inode failed\n");
 		MOD_DEC_USE_COUNT;
@@ -611,9 +609,7 @@ nobitmap:
 	/* create data zones if the fs is mounted r/w */
 
 	if (!(s->s_flags & MS_RDONLY)) {
-		/* XXX This is dead wrong. -DaveM */
 		ROOT_END(s->u.affs_sb.s_root_bh->b_data,s->s_root->d_inode)->bm_flag = 0;
-		/* XXX This is dead wrong. -DaveM */
 		secs_to_datestamp(CURRENT_TIME,&ROOT_END(s->u.affs_sb.s_root_bh->b_data,
 				  s->s_root->d_inode)->disk_altered);
 		affs_fix_checksum(s->s_blocksize,s->u.affs_sb.s_root_bh->b_data,5);
