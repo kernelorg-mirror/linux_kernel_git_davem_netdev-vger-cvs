@@ -46,7 +46,7 @@ search_one_table(const struct exception_table_entry *start,
 		if (walk->fixup)
 			continue;
 
-		if (walk[0].insn < value &&
+		if (walk[0].insn <= value &&
 		    walk[1].insn > value) {
 			*g2 = (value - walk[0].insn) / 4;
 			return walk[1].fixup;
