@@ -127,7 +127,7 @@ prom_exit()
 }
 
 void
-prom_enter()
+prom_enter(void)
 {
 	struct prom_args args;
 	unsigned long offset = reloc_offset();
@@ -595,8 +595,8 @@ interpret_macio_props(struct device_node *np, unsigned long mem_start)
 		np->n_intrs = l / (2 * sizeof(int));
 		mem_start += np->n_intrs * sizeof(struct interrupt_info);
 		for (i = 0; i < np->n_intrs; ++i) {
-			np->intrs[i].sense = *ip++;
 			np->intrs[i].line = openpic_to_irq(*ip++);
+			np->intrs[i].sense = *ip++;
 		}
 	}
 
