@@ -1,5 +1,5 @@
 /*
- *  $Id: init.c,v 1.134 1998/11/16 15:46:38 cort Exp $
+ *  $Id: init.c,v 1.135 1998/11/19 09:26:35 paulus Exp $
  *
  *  PowerPC version 
  *    Copyright (C) 1995-1996 Gary Thomas (gdt@linuxppc.org)
@@ -1490,9 +1490,9 @@ __initfunc(static void hash_init(void))
 	else {
 		Hash_end = 0;
 		/*
-		 * XXX Put a blr (procedure return) instruction at the
-		 * start of hash_page, since we can still get into
-		 * hash_page even on the 603 for some reason.
+		 * Put a blr (procedure return) instruction at the
+		 * start of hash_page, since we can still get DSI
+		 * exceptions on a 603.
 		 */
 		*b(hash_page) = 0x4e800020;
 		flush_icache_range((unsigned long) b(hash_page),
