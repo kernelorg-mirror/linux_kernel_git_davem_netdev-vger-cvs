@@ -30,10 +30,11 @@
 #include <linux/malloc.h>
 #include <linux/delay.h>
 #include <linux/fb.h>
+#include <linux/zorro.h>
+#include <linux/init.h>
 #include <asm/uaccess.h>
 #include <asm/system.h>
 #include <asm/irq.h>
-#include <linux/zorro.h>
 #include <asm/pgtable.h>
 
 #include "retz3fb.h"
