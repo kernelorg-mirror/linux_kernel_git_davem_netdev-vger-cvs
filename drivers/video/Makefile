@@ -95,6 +95,10 @@ ifeq ($(CONFIG_FB_ATY),y)
 L_OBJS += atyfb.o
 endif
 
+ifeq ($(CONFIG_FB_IGA),y)
+L_OBJS += igafb.o
+endif
+
 ifeq ($(CONFIG_FB_CONTROL),y)
 L_OBJS += controlfb.o
 endif
