@@ -1,4 +1,4 @@
-/* $Id: entry64.S,v 1.2 1997-08-29 17:36:16 jj Exp $
+/* $Id: entry64.S,v 1.3 1997-09-03 12:29:12 jj Exp $
  * entry64.S:  Solaris syscall emulation entry point.
  *
  * Copyright (C) 1996,1997 Jakub Jelinek   (jj@sunsite.mff.cuni.cz)
@@ -17,6 +17,8 @@
 #include <asm/pgtable.h>
 #include <asm/processor.h>
 
+#include "conv.h"
+
 #define NR_SYSCALLS	256
 
 	.text
@@ -33,15 +35,16 @@ solaris_syscall_trace:
 solaris_sucks:
 /* Solaris is a big system which needs to be able to do all the things
  * in Inf+1 different ways */
+	add		%i6, 0x5c, %o0
 	mov		%i0, %g1
-	mov		0x5c, %o0
 	mov		%i1, %i0
 	mov		%i2, %i1
+	srl		%o0, 0, %o0
 	mov		%i3, %i2
 	mov		%i4, %i3
 	mov		%i5, %i4
 	ba,pt		%xcc, solaris_sparc_syscall
-exen:	 lduwa		[%i6 + %o0] ASI_S, %i5
+exen:	 lduwa		[%o0] ASI_S, %i5
 
 exenf:	ba,pt		%xcc, solaris_sparc_syscall
 	 clr		%i5
@@ -55,25 +58,26 @@ solaris_reg:
 	 mov		%i0, %o0
 
 linux_syscall_for_solaris:
-	call		linux_sparc_syscall
-	 sethi		%hi(sys_call_table32), %l7
+	sll		%l7, 2, %l4
+	ba,pt		%xcc, 10f
+	 lduw		[%l6 + %l4], %l7
 
 	/* Solaris system calls enter here... */
 	.align	32
 	.globl	solaris_sparc_syscall
 solaris_sparc_syscall:
 #ifdef DEBUG_SOLARIS
-	call		in_printk
-	 add		%sp, STACK_BIAS + REGWIN_SZ, %o0
+	mov		%g1, %o0
+	call		entry_printk
+	 add		%sp, STACK_BIAS + REGWIN_SZ, %o1
 #endif
-	ldx		[%g6 + AOFF_task_personality], %l0
+	ldub		[%g6 + AOFF_task_personality + ASIZ_task_personality - 1], %l0
 	cmp		%g1, 255
 	bg,pn		%icc, solaris_unimplemented
 	 srl		%g1, 0, %g1
 	sethi		%hi(solaris_sys_table), %l7
 	brz,pn		%g1, solaris_sucks
 	 mov		%i0, %o0
-	andcc		%l0, 0xff, %l0
 	sll		%g1, 2, %l4
 	cmp		%l0, 1
 	bne,pn		%icc, solaris_reg
@@ -81,14 +85,14 @@ solaris_sparc_syscall:
 	lduw		[%l7 + %l4], %l7
 	mov		%i2, %o2				
 	ldx		[%g6 + AOFF_task_flags], %l5
-	st		%g0, [%sp + STACK_BIAS + REGWIN_SZ + PT_V9_FPRS]
+!	st		%g0, [%sp + STACK_BIAS + REGWIN_SZ + PT_V9_FPRS]
 	cmp		%l7, NR_SYSCALLS
 	bleu,a,pn	%xcc, linux_syscall_for_solaris
-	 mov		%l7, %g1
-	andcc		%l7, 3, %l6
-	bne,a,pn	%icc, 1f
+	 sethi		%hi(sys_call_table32), %l6
+	andcc		%l7, 1, %g0
+	bne,a,pn	%icc, 10f
 	 add		%sp, STACK_BIAS + REGWIN_SZ, %o0
-1:	mov		%i3, %o3				
+10:	mov		%i3, %o3
 	mov		%i4, %o4
 	andn		%l7, 3, %l7
 	andcc		%l5, 0x20, %g0				
@@ -98,15 +102,11 @@ solaris_sparc_syscall:
 	 mov		%i5, %o5
 ret_from_solaris:
 #ifdef DEBUG_SOLARIS
-	call		out_printk
+	call		exit_printk
 	 mov		%o0, %l0
 	mov		%l0, %o0
 #endif
-	andcc		%l6, 2, %g0
-	be,a,pt		%icc, ret_from_solaris2
-	 stx		%o0, [%sp + STACK_BIAS + REGWIN_SZ + PT_V9_I0]
-	ldx		[%sp + STACK_BIAS + REGWIN_SZ + PT_V9_I0], %o0
-ret_from_solaris2:
+	stx		%o0, [%sp + STACK_BIAS + REGWIN_SZ + PT_V9_I0]
 	ldx		[%g6 + AOFF_task_flags], %l6
 	sra		%o0, 0, %o0
 	mov		%ulo(TSTATE_XCARRY | TSTATE_ICARRY), %g2
@@ -132,7 +132,15 @@ ret_from_solaris2:
 	 */
 	sub		%g0, %o0, %o0
 	or		%g3, %g2, %g3
-	stx		%o0, [%sp + STACK_BIAS + REGWIN_SZ + PT_V9_I0]
+	cmp		%o0, ERANGE	/* 0-ERANGE are identity mapped */
+	bleu,pt		%icc, 1f
+	 cmp		%o0, EMEDIUMTYPE
+	bgu,pn		%icc, 1f
+	 sethi		%hi(solaris_err_table), %l6
+	sll		%o0, 2, %o0
+	or		%l6, %lo(solaris_err_table), %l6
+	ldsw		[%l6 + %o0], %o0
+1:	stx		%o0, [%sp + STACK_BIAS + REGWIN_SZ + PT_V9_I0]
 	mov		1, %l6
 	stx		%g3, [%sp + STACK_BIAS + REGWIN_SZ + PT_V9_TSTATE]
 	bne,pn		%icc, solaris_syscall_trace2
@@ -164,25 +172,22 @@ solaris_getpid:
 	call		sys_getppid	/* This is tricky, so don't do it in assembly */
 	 nop
 	stx		%o0, [%sp + STACK_BIAS + REGWIN_SZ + PT_V9_I1]
-	lduw		[%g6 + AOFF_task_pid], %o0
-	b,pt		%xcc, ret_from_solaris2
-	 stx		%o0, [%sp + STACK_BIAS + REGWIN_SZ + PT_V9_I0]
+	b,pt		%xcc, ret_from_solaris
+	 lduw		[%g6 + AOFF_task_pid], %o0
 
 	.globl	solaris_getuid
 solaris_getuid:
 	lduh		[%g6 + AOFF_task_euid], %o1
 	lduh		[%g6 + AOFF_task_uid], %o0
-	stx		%o1, [%sp + STACK_BIAS + REGWIN_SZ + PT_V9_I1]
-	b,pt		%xcc, ret_from_solaris2
-	 stx		%o0, [%sp + STACK_BIAS + REGWIN_SZ + PT_V9_I0]
+	b,pt		%xcc, ret_from_solaris
+	 stx		%o1, [%sp + STACK_BIAS + REGWIN_SZ + PT_V9_I1]
 
 	.globl	solaris_getgid
 solaris_getgid:
 	lduh		[%g6 + AOFF_task_egid], %o1
 	lduh		[%g6 + AOFF_task_gid], %o0
-	stx		%o1, [%sp + STACK_BIAS + REGWIN_SZ + PT_V9_I1]
-	b,pt		%xcc, ret_from_solaris2
-	 stx		%o0, [%sp + STACK_BIAS + REGWIN_SZ + PT_V9_I0]
+	b,pt		%xcc, ret_from_solaris
+	 stx		%o1, [%sp + STACK_BIAS + REGWIN_SZ + PT_V9_I1]
 
 	.globl		solaris_unimplemented
 solaris_unimplemented:

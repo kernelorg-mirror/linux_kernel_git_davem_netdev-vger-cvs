@@ -1,4 +1,4 @@
-/* $Id: fs.c,v 1.1 1997-08-29 15:51:47 jj Exp $
+/* $Id: fs.c,v 1.2 1997-09-03 12:29:14 jj Exp $
  * fs.c: fs related syscall emulation for Solaris
  *
  * Copyright (C) 1997 Jakub Jelinek (jj@sunsite.mff.cuni.cz)
@@ -8,6 +8,8 @@
 #include <linux/fs.h>
 #include <linux/stat.h>
 #include <linux/smp_lock.h>
+#include <linux/limits.h>
+#include <linux/resource.h>
 
 #include <asm/uaccess.h>
 #include <asm/string.h>
@@ -365,3 +367,319 @@ asmlinkage int solaris_open(u32 filename, int flags, u32 mode)
 	if (flags & 0x800) fl |= O_NOCTTY;
 	return sys_open((const char *)A(filename), fl, mode);
 }
+
+#define SOL_F_SETLK	6
+#define SOL_F_SETLKW	7
+#define SOL_F_FREESP    11
+#define SOL_F_ISSTREAM  13
+#define SOL_F_GETLK     14
+#define SOL_F_PRIV      15
+#define SOL_F_NPRIV     16
+#define SOL_F_QUOTACTL  17
+#define SOL_F_BLOCKS    18
+#define SOL_F_BLKSIZE   19
+#define SOL_F_GETOWN    23
+#define SOL_F_SETOWN    24
+
+struct sol_flock {
+	short	l_type;
+	short	l_whence;
+	u32	l_start;
+	u32	l_len;
+	s32	l_sysid;
+	s32	l_pid;
+	s32	l_pad[4];
+};
+
+asmlinkage int solaris_fcntl(unsigned fd, unsigned cmd, u32 arg)
+{
+	int (*sys_fcntl)(unsigned,unsigned,unsigned long) = 
+		(int (*)(unsigned,unsigned,unsigned long))SYS(fcntl);
+	int ret, flags;
+
+	switch (cmd) {
+	case F_DUPFD:
+	case F_GETFD:
+	case F_SETFD: return sys_fcntl(fd, cmd, (unsigned long)arg);
+	case F_GETFL:
+		flags = sys_fcntl(fd, cmd, 0);
+		ret = flags & 0xf;
+		if (flags & O_SYNC) ret |= 0x8050;
+		if (flags & O_NONBLOCK) ret |= 0x80;
+		return ret;
+	case F_SETFL:
+		flags = arg & 0xf;
+		if (arg & 0x8050) flags |= O_SYNC;
+		if (arg & 0x80) flags |= O_NONBLOCK;
+		return sys_fcntl(fd, cmd, (long)flags);
+	case SOL_F_GETLK:
+	case SOL_F_SETLK:
+	case SOL_F_SETLKW:
+		{
+			struct flock f;
+			unsigned long old_fs = get_fs();
+
+			switch (cmd) {
+			case SOL_F_GETLK: cmd = F_GETLK; break;
+			case SOL_F_SETLK: cmd = F_SETLK; break;
+			case SOL_F_SETLKW: cmd = F_SETLKW; break;
+			}
+
+			get_user_ret (f.l_type, &((struct sol_flock *)A(arg))->l_type, -EFAULT);
+			__get_user_ret (f.l_whence, &((struct sol_flock *)A(arg))->l_whence, -EFAULT);
+			__get_user_ret (f.l_start, &((struct sol_flock *)A(arg))->l_start, -EFAULT);
+			__get_user_ret (f.l_len, &((struct sol_flock *)A(arg))->l_len, -EFAULT);
+			__get_user_ret (f.l_pid, &((struct sol_flock *)A(arg))->l_sysid, -EFAULT);
+			set_fs(KERNEL_DS);
+			ret = sys_fcntl(fd, cmd, (unsigned long)&f);
+			set_fs(old_fs);
+			__put_user_ret (f.l_type, &((struct sol_flock *)A(arg))->l_type, -EFAULT);
+			__put_user_ret (f.l_whence, &((struct sol_flock *)A(arg))->l_whence, -EFAULT);
+			__put_user_ret (f.l_start, &((struct sol_flock *)A(arg))->l_start, -EFAULT);
+			__put_user_ret (f.l_len, &((struct sol_flock *)A(arg))->l_len, -EFAULT);
+			__put_user_ret (f.l_pid, &((struct sol_flock *)A(arg))->l_pid, -EFAULT);
+			__put_user_ret (0, &((struct sol_flock *)A(arg))->l_sysid, -EFAULT);
+			return ret;
+		}
+	}
+	return -EINVAL;
+}
+
+asmlinkage int solaris_ulimit(int cmd, int val)
+{
+	switch (cmd) {
+	case 1: /* UL_GETFSIZE - in 512B chunks */
+		return current->rlim[RLIMIT_FSIZE].rlim_cur >> 9;
+	case 2: /* UL_SETFSIZE */
+		if ((unsigned long)val > (LONG_MAX>>9)) return -ERANGE;
+		val <<= 9;
+		lock_kernel();
+		if (val > current->rlim[RLIMIT_FSIZE].rlim_max) {
+			if (!suser()) {
+				unlock_kernel();
+				return -EPERM;
+			}
+			current->rlim[RLIMIT_FSIZE].rlim_max = val;
+		}
+		current->rlim[RLIMIT_FSIZE].rlim_cur = val;
+		unlock_kernel();
+		return 0;
+	case 3: /* UL_GMEMLIM */
+		return current->rlim[RLIMIT_DATA].rlim_cur;
+	case 4: /* UL_GDESLIM */
+		return NR_OPEN;
+	}
+	return -EINVAL;
+}
+
+static int chown_common(struct dentry * dentry, uid_t user, gid_t group)
+{
+	struct inode * inode;
+	struct iattr newattrs;
+	int error;
+
+	error = -ENOENT;
+	if (!(inode = dentry->d_inode)) {
+		printk("chown_common: NULL inode\n");
+		goto out;
+	}
+	error = -EROFS;
+	if (IS_RDONLY(inode))
+		goto out;
+	error = -EPERM;
+	if (IS_IMMUTABLE(inode) || IS_APPEND(inode))
+		goto out;
+	if (user == (uid_t) -1)
+		user = inode->i_uid;
+	if (group == (gid_t) -1)
+		group = inode->i_gid;
+	newattrs.ia_mode = inode->i_mode;
+	newattrs.ia_uid = user;
+	newattrs.ia_gid = group;
+	newattrs.ia_valid =  ATTR_UID | ATTR_GID | ATTR_CTIME;
+	/*
+	 * If the owner has been changed, remove the setuid bit
+	 */
+	if (inode->i_mode & S_ISUID) {
+		newattrs.ia_mode &= ~S_ISUID;
+		newattrs.ia_valid |= ATTR_MODE;
+	}
+	/*
+	 * If the group has been changed, remove the setgid bit
+	 *
+	 * Don't remove the setgid bit if no group execute bit.
+	 * This is a file marked for mandatory locking.
+	 */
+	if (((inode->i_mode & (S_ISGID | S_IXGRP)) == (S_ISGID | S_IXGRP))) {
+		newattrs.ia_mode &= ~S_ISGID;
+		newattrs.ia_valid |= ATTR_MODE;
+	}
+	if (inode->i_sb && inode->i_sb->dq_op) {
+		inode->i_sb->dq_op->initialize(inode, -1);
+		error = -EDQUOT;
+		if (inode->i_sb->dq_op->transfer(inode, &newattrs, 0))
+			goto out;
+		error = notify_change(inode, &newattrs);
+		if (error)
+			inode->i_sb->dq_op->transfer(inode, &newattrs, 1);
+	} else
+		error = notify_change(inode, &newattrs);
+out:
+	return error;
+}
+
+/* Linux chown works like Solaris lchown. Solaris chown does follow symlink */
+asmlinkage int solaris_chown(u32 filename, s32 user, s32 group)
+{
+	struct dentry * dentry;
+	int error;
+
+	lock_kernel();
+	dentry = namei((const char *)A(filename));
+
+	error = PTR_ERR(dentry);
+	if (!IS_ERR(dentry)) {
+		error = chown_common(dentry, user, group);
+		dput(dentry);
+	}
+	unlock_kernel();
+	return error;
+}
+
+/* At least at the time I'm writing this, Linux doesn't have ACLs, so we
+   just fake this */
+asmlinkage int solaris_acl(u32 filename, int cmd, int nentries, u32 aclbufp)
+{
+	return -ENOSYS;
+}
+
+asmlinkage int solaris_facl(unsigned int fd, int cmd, int nentries, u32 aclbufp)
+{
+	return -ENOSYS;
+}
+
+asmlinkage int solaris_pread(int fd, u32 buf, u32 nbyte, s32 offset)
+{
+	off_t temp;
+	int retval;
+	struct file * file;
+	long (*sys_read)(unsigned int, char *, unsigned long) =
+		(long (*)(unsigned int, char *, unsigned long))SYS(read);
+	long (*sys_lseek)(unsigned int, off_t, unsigned int) =
+		(long (*)(unsigned int, off_t, unsigned int))SYS(lseek);
+	
+	lock_kernel();
+	retval = -EBADF;
+	if (fd >= NR_OPEN ||
+            !(file = current->files->fd[fd]))
+		goto bad;
+	temp = file->f_pos;
+	if (temp != offset) {
+		retval = sys_lseek(fd, offset, 0);
+		if (retval < 0) goto bad;
+	}
+	retval = sys_read(fd, (char *)A(buf), nbyte);
+	if (file->f_pos != temp) {
+		if (!retval)
+			retval = sys_lseek(fd, temp, 0);
+		else
+			sys_lseek(fd, temp, 0);
+	}
+bad:
+	unlock_kernel();
+	return retval;
+}
+
+asmlinkage int solaris_pwrite(int fd, u32 buf, u32 nbyte, s32 offset)
+{
+	off_t temp;
+	int retval;
+	struct file * file;
+	long (*sys_write)(unsigned int, char *, unsigned long) =
+		(long (*)(unsigned int, char *, unsigned long))SYS(read);
+	long (*sys_lseek)(unsigned int, off_t, unsigned int) =
+		(long (*)(unsigned int, off_t, unsigned int))SYS(lseek);
+	
+	lock_kernel();
+	retval = -EBADF;
+	if (fd >= NR_OPEN ||
+            !(file = current->files->fd[fd]))
+		goto bad;
+	temp = file->f_pos;
+	if (temp != offset) {
+		retval = sys_lseek(fd, offset, 0);
+		if (retval < 0) goto bad;
+	}
+	retval = sys_write(fd, (char *)A(buf), nbyte);
+	if (file->f_pos != temp) {
+		if (!retval)
+			retval = sys_lseek(fd, temp, 0);
+		else
+			sys_lseek(fd, temp, 0);
+	}
+bad:
+	unlock_kernel();
+	return retval;
+}
+
+/* POSIX.1 names */
+#define _PC_LINK_MAX    1
+#define _PC_MAX_CANON   2
+#define _PC_MAX_INPUT   3
+#define _PC_NAME_MAX    4
+#define _PC_PATH_MAX    5
+#define _PC_PIPE_BUF    6
+#define _PC_NO_TRUNC    7
+#define _PC_VDISABLE    8
+#define _PC_CHOWN_RESTRICTED    9
+/* POSIX.4 names */
+#define _PC_ASYNC_IO    10
+#define _PC_PRIO_IO     11
+#define _PC_SYNC_IO     12
+#define _PC_LAST        12
+
+/* This is not a real and complete implementation yet, just to keep
+ * the easy Solaris binaries happy.
+ */
+asmlinkage int solaris_fpathconf(int fd, int name)
+{
+	int ret;
+
+	switch(name) {
+	case _PC_LINK_MAX:
+		ret = LINK_MAX;
+		break;
+	case _PC_MAX_CANON:
+		ret = MAX_CANON;
+		break;
+	case _PC_MAX_INPUT:
+		ret = MAX_INPUT;
+		break;
+	case _PC_NAME_MAX:
+		ret = NAME_MAX;
+		break;
+	case _PC_PATH_MAX:
+		ret = PATH_MAX;
+		break;
+	case _PC_PIPE_BUF:
+		ret = PIPE_BUF;
+		break;
+	case _PC_CHOWN_RESTRICTED:
+		ret = 1;
+		break;
+	case _PC_NO_TRUNC:
+	case _PC_VDISABLE:
+		ret = 0;
+		break;
+	default:
+		ret = -EINVAL;
+		break;
+	}
+	return ret;
+}
+
+asmlinkage int solaris_pathconf(u32 path, int name)
+{
+	return solaris_fpathconf(0, name);
+}
+

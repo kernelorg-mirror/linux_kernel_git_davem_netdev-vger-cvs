@@ -1,4 +1,4 @@
-/* $Id: sparc64_ksyms.c,v 1.20 1997-08-29 15:51:36 jj Exp $
+/* $Id: sparc64_ksyms.c,v 1.21 1997-09-03 12:29:07 jj Exp $
  * arch/sparc64/kernel/sparc64_ksyms.c: Sparc64 specific ksyms support.
  *
  * Copyright (C) 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -66,7 +66,9 @@ extern void sys_sigsuspend(void);
 extern int sys_getppid(void);
 extern int svr4_getcontext(svr4_ucontext_t *uc, struct pt_regs *regs);
 extern int svr4_setcontext(svr4_ucontext_t *uc, struct pt_regs *regs);
-
+extern int sys_ioctl(unsigned int fd, unsigned int cmd, unsigned long arg);
+extern int sys32_ioctl(unsigned int fd, unsigned int cmd, u32 arg);
+                
 extern void bcopy (const char *, char *, int);
 extern int __ashrdi3(int, int);
 
@@ -183,6 +185,9 @@ EXPORT_SYMBOL(sys_sigsuspend);
 EXPORT_SYMBOL(sys_getppid);
 EXPORT_SYMBOL(svr4_getcontext);
 EXPORT_SYMBOL(svr4_setcontext);
+EXPORT_SYMBOL(linux_cpus);
+EXPORT_SYMBOL(sys_ioctl);
+EXPORT_SYMBOL(sys32_ioctl);
 #endif
 
 /* Special internal versions of library functions. */

@@ -1,4 +1,4 @@
-/* $Id: systbl.S,v 1.2 1997-08-29 17:36:22 jj Exp $
+/* $Id: systbl.S,v 1.3 1997-09-03 12:29:22 jj Exp $
  * systbl.S: System call entry point table for Solaris compatibility.
  *
  * Copyright (C) 1997 Jakub Jelinek (jj@sunsite.mff.cuni.cz)
@@ -14,27 +14,13 @@
 #define REGS(name)	name+1
 
 /* Hack till all be implemented */
-#define solaris_access		solaris_unimplemented
-#define solaris_fcntl		solaris_unimplemented
-#define solaris_getdents	solaris_unimplemented
-#define solaris_getgroups	solaris_unimplemented
 #define solaris_getmsg		solaris_unimplemented
 #define solaris_getpmsg		solaris_unimplemented
 #define solaris_hrtsys		solaris_unimplemented
-#define solaris_ioctl		solaris_unimplemented
 #define solaris_msgsys		solaris_unimplemented
-#define solaris_procids		solaris_unimplemented
 #define solaris_putmsg		solaris_unimplemented
 #define solaris_putpmsg		solaris_unimplemented
 #define solaris_semsys		solaris_unimplemented
-#define solaris_setgroups	solaris_unimplemented
-#define solaris_shmsys		solaris_unimplemented
-#define solaris_sysconf		solaris_unimplemented
-#define solaris_syslocal	solaris_unimplemented
-#define solaris_ulimit		solaris_unimplemented
-#define solaris_wait		solaris_unimplemented
-#define solaris_waitid		solaris_unimplemented
-#define solaris_poll		solaris_unimplemented
 
         .data
         .align  1024
@@ -47,7 +33,7 @@ solaris_sys_table:
 	.word CHAIN(write)		/* write	dpd	4	*/
 	.word solaris_open		/* open		soo	5	*/
 	.word CHAIN(close)		/* close	d	6	*/
-	.word REGS(solaris_wait)	/* wait		xxx	7	*/
+	.word solaris_wait		/* wait		xxx	7	*/
 	.word CHAIN(creat)		/* creat	so	8	*/
 	.word CHAIN(link)		/* link		ss	9	*/
 	.word CHAIN(unlink)		/* unlink	s	10	*/
@@ -56,7 +42,7 @@ solaris_sys_table:
 	.word CHAIN(time)		/* time			13	*/
 	.word solaris_mknod		/* mknod	sox	14	*/
 	.word CHAIN(chmod)		/* chmod	so	15	*/ 
-	.word CHAIN(chown)		/* chown	sdd	16	*/
+	.word solaris_chown		/* chown	sdd	16	*/
 	.word solaris_brk		/* brk/break	x	17	*/
 	.word solaris_stat		/* stat		sp	18	*/
 	.word CHAIN(lseek)		/* seek/lseek	ddd	19	*/
@@ -77,13 +63,13 @@ solaris_sys_table:
 	.word CHAIN(utime)		/* utime	xx	30	*/
 	.word solaris_unimplemented	/* stty			31	*/
 	.word solaris_unimplemented	/* gtty			32	*/
-	.word solaris_access		/* access	so	33	*/
+	.word CHAIN(access)		/* access	so	33	*/
 	.word CHAIN(nice)		/* nice		d	34	*/
 	.word solaris_statfs		/* statfs	spdd	35	*/
 	.word CHAIN(sync)		/* sync			36	*/
 	.word solaris_kill		/* kill		dd	37	*/
 	.word solaris_fstatfs		/* fstatfs	dpdd	38	*/
-	.word REGS(solaris_procids)	/* pgrpsys	ddd	39	*/
+	.word solaris_procids		/* pgrpsys	ddd	39	*/
 	.word solaris_unimplemented	/* xenix		40	*/
 	.word CHAIN(dup)		/* dup		d	41	*/
 	.word CHAIN(pipe)		/* pipe			42	*/
@@ -96,9 +82,9 @@ solaris_sys_table:
 	.word REGS(solaris_msgsys)	/* msgsys	dxddd	49	*/
 	.word solaris_unimplemented	/* syssun/3b		50	*/
 	.word CHAIN(acct)		/* acct/sysacct	x	51	*/
-	.word REGS(solaris_shmsys)	/* shmsys	ddxo	52	*/
+	.word solaris_shmsys		/* shmsys	ddxo	52	*/
 	.word REGS(solaris_semsys)	/* semsys	dddx	53	*/
-	.word REGS(solaris_ioctl)	/* ioctl	dxx	54	*/
+	.word solaris_ioctl		/* ioctl	dxx	54	*/
 	.word solaris_unimplemented	/* uadmin	xxx	55	*/
 	.word solaris_unimplemented	/* reserved:exch	56	*/
 	.word solaris_utssys		/* utssys	x	57	*/
@@ -106,7 +92,7 @@ solaris_sys_table:
 	.word CHAIN(execve)		/* execv	spp	59	*/
 	.word CHAIN(umask)		/* umask	o	60	*/
 	.word CHAIN(chroot)		/* chroot	s	61	*/
-	.word REGS(solaris_fcntl)	/* fcntl	dxx	62	*/
+	.word solaris_fcntl		/* fcntl	dxx	62	*/
 	.word solaris_ulimit		/* ulimit	xx	63	*/
 	.word solaris_unimplemented	/* ?			64	*/
 	.word solaris_unimplemented	/* ?			65	*/
@@ -125,23 +111,23 @@ solaris_sys_table:
 	.word solaris_unimplemented	/* rfsys		78	*/
 	.word CHAIN(rmdir)		/* rmdir	s	79	*/
 	.word CHAIN(mkdir)		/* mkdir	so	80	*/
-	.word solaris_getdents		/* getdents	dxd	81	*/
+	.word CHAIN(getdents)		/* getdents	dxd	81	*/
 	.word solaris_unimplemented	/* libattach		82	*/
 	.word solaris_unimplemented	/* libdetach		83	*/
 	.word CHAIN(sysfs)		/* sysfs	dxx	84	*/
 	.word REGS(solaris_getmsg)	/* getmsg	dxxx	85	*/
 	.word REGS(solaris_putmsg)	/* putmsg	dxxd	86	*/
-	.word solaris_poll		/* poll		xdd	87	*/
+	.word CHAIN(poll)		/* poll		xdd	87	*/
 	.word solaris_lstat		/* lstat	sp	88	*/
 	.word CHAIN(symlink)		/* symlink	ss	89	*/
 	.word CHAIN(readlink)		/* readlink	spd	90	*/
-	.word solaris_setgroups		/* setgroups	dp	91	*/
-	.word solaris_getgroups		/* getgroups	dp	92	*/
+	.word CHAIN(setgroups)		/* setgroups	dp	91	*/
+	.word CHAIN(getgroups)		/* getgroups	dp	92	*/
 	.word CHAIN(fchmod)		/* fchmod	do	93	*/
 	.word CHAIN(fchown)		/* fchown	ddd	94	*/
 	.word solaris_sigprocmask	/* sigprocmask	dxx	95	*/
 	.word solaris_sigsuspend	/* sigsuspend	x	96	*/
-	.word solaris_unimplemented	/* sigaltstack	xx	97	*/
+	.word solaris_sigaltstack	/* sigaltstack	xx	97	*/
 	.word solaris_sigaction		/* sigaction	dxx	98	*/
 	.word solaris_sigpending	/* sigpending	dd	99	*/
 	.word REGS(solaris_context)	/* context		100	*/
@@ -157,12 +143,12 @@ solaris_sys_table:
 	.word solaris_unimplemented	/* acancel	dxd	110	*/
 	.word solaris_unimplemented	/* async		111	*/
 	.word solaris_unimplemented	/* priocntlsys		112	*/
-	.word solaris_unimplemented	/* pathconf	sd	113	*/
+	.word solaris_pathconf		/* pathconf	sd	113	*/
 	.word solaris_unimplemented	/* mincore	xdx	114	*/
 	.word solaris_mmap		/* mmap		xxxxdx	115	*/
 	.word CHAIN(mprotect)		/* mprotect	xdx	116	*/
 	.word CHAIN(munmap)		/* munmap	xd	117	*/
-	.word solaris_unimplemented	/* fpathconf	dd	118	*/
+	.word solaris_fpathconf		/* fpathconf	dd	118	*/
 	.word CHAIN(fork)		/* fork			119	*/
 	.word solaris_unimplemented	/* fchdir	d	120	*/
 	.word CHAIN(readv)		/* readv	dxd	121	*/
@@ -171,10 +157,10 @@ solaris_sys_table:
 	.word solaris_lxstat		/* lxstat	dsx	124	*/
 	.word solaris_fxstat		/* fxstat	ddx	125	*/
 	.word solaris_xmknod		/* xmknod	dsox	126	*/
-	.word REGS(solaris_syslocal)	/* syslocal	d	127	*/
+	.word solaris_unimplemented	/* syslocal	d	127	*/
 	.word solaris_unimplemented	/* setrlimit		128	*/
 	.word solaris_unimplemented	/* getrlimit		129	*/
-	.word solaris_unimplemented	/* lchown	sdd	130	*/
+	.word CHAIN(chown)		/* lchown	sdd	130	*/
 	.word solaris_unimplemented	/* memcntl		131	*/
 	.word solaris_getpmsg		/* getpmsg	dxxxx	132	*/
 	.word solaris_putpmsg		/* putpmsg	dxxdd	133	*/
@@ -217,8 +203,8 @@ solaris_sys_table:
 	.word solaris_unimplemented	/* lwp-xxx		170	*/
 	.word solaris_unimplemented	/* lwp-xxx		171	*/
 	.word solaris_unimplemented	/* lwp-xxx		172	*/
-	.word solaris_unimplemented	/* pread		173	*/
-	.word solaris_unimplemented	/* pwrite		174	*/
+	.word solaris_pread		/* pread	dpdd	173	*/
+	.word solaris_pwrite		/* pwrite	dpdd	174	*/
 	.word CHAIN(lseek)		/* seek/lseek	ddd	175	*/
 	.word solaris_unimplemented	/* lwpself		176	*/
 	.word solaris_unimplemented	/* lwpinfo		177	*/
@@ -229,7 +215,7 @@ solaris_sys_table:
 	.word solaris_unimplemented	/* sync_mailbox		182	*/
 	.word solaris_unimplemented	/* prepblock		183	*/
 	.word solaris_unimplemented	/* block		184	*/
-	.word solaris_unimplemented	/* rdblock		185	*/
+	.word solaris_acl		/* acl		sddp	185	*/
 	.word solaris_unimplemented	/* unblock		186	*/
 	.word solaris_unimplemented	/* cancelblock		187	*/
 	.word solaris_unimplemented	/* ?			188	*/
@@ -244,7 +230,7 @@ solaris_sys_table:
 	.word solaris_unimplemented	/* 			197	*/
 	.word solaris_unimplemented	/* 			198	*/
 	.word CHAIN(nanosleep)		/* nanosleep	dd	199	*/
-	.word solaris_unimplemented	/* 			200	*/
+	.word solaris_facl		/* facl		dddp	200	*/
 	.word solaris_unimplemented	/* 			201	*/
 	.word solaris_unimplemented	/* 			202	*/
 	.word solaris_unimplemented	/* 			203	*/

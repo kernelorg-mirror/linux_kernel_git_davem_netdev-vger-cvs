@@ -1,4 +1,4 @@
-/* $Id: sys_sparc.c,v 1.4 1997-08-29 15:51:31 jj Exp $
+/* $Id: sys_sparc.c,v 1.5 1997-09-03 12:29:05 jj Exp $
  * linux/arch/sparc64/kernel/sys_sparc.c
  *
  * This file contains various random system calls that
@@ -191,9 +191,12 @@ out:
 asmlinkage unsigned long
 c_sys_nis_syscall (struct pt_regs *regs)
 {
+	static int count=0;
 	lock_kernel();
-	printk ("Unimplemented SPARC system call %ld\n",regs->u_regs[1]);
-	show_regs (regs);
+	if (++count <= 20) { /* Don't make the system unusable, if someone goes stuck */
+		printk ("Unimplemented SPARC system call %ld\n",regs->u_regs[1]);
+		show_regs (regs);
+	}
 	unlock_kernel();
 	return -ENOSYS;
 }

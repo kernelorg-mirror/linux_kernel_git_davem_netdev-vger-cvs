@@ -1,8 +1,12 @@
-/* $Id: conv.h,v 1.1 1997-08-29 15:51:45 jj Exp $
+/* $Id: conv.h,v 1.2 1997-09-03 12:29:13 jj Exp $
  * conv.h: Utility macros for Solaris emulation
  *
  * Copyright (C) 1997 Jakub Jelinek (jj@sunsite.mff.cuni.cz)
  */
+ 
+/* #define DEBUG_SOLARIS */
+
+#ifndef __ASSEMBLY__
 
 #include <asm/unistd.h>
 
@@ -21,3 +25,4 @@ extern unsigned sunos_sys_table[];
 #define SYS(name) ((long)sys_call_table[__NR_##name])
 #define SUNOS(x) ((long)sunos_sys_table[x])
 
+#endif /* __ASSEMBLY__ */
