@@ -1,4 +1,4 @@
-/* $Id: sys_sparc32.c,v 1.34 1997-06-21 18:32:26 davem Exp $
+/* $Id: sys_sparc32.c,v 1.35 1997-06-27 14:53:07 jj Exp $
  * sys_sparc32.c: Conversion between 32bit and 64bit native syscalls.
  *
  * Copyright (C) 1997 Jakub Jelinek (jj@sunsite.mff.cuni.cz)
@@ -30,6 +30,7 @@
 #include <linux/ncp_fs.h>
 #include <linux/quota.h>
 #include <linux/file.h>
+#include <linux/module.h>
 
 #include <asm/types.h>
 #include <asm/poll.h>
@@ -2739,8 +2740,118 @@ asmlinkage int sparc32_execve(struct pt_regs *regs)
         return error;
 }
 
-/* Modules will be supported with 64bit modutils only */
-asmlinkage int sys32_no_modules(void)
+#ifdef CONFIG_MODULES
+
+extern asmlinkage unsigned long sys_create_module(const char *name_user, size_t size);
+
+asmlinkage unsigned long sys32_create_module(u32 name_user, __kernel_size_t32 size)
+{
+	return sys_create_module((const char *)A(name_user), (size_t)size);
+}
+
+extern asmlinkage int sys_init_module(const char *name_user, struct module *mod_user);
+
+/* Hey, when you're trying to init module, take time and prepare us a nice 64bit
+ * module structure, even if from 32bit modutils... Why to pollute kernel... :))
+ */
+asmlinkage int sys32_init_module(u32 nameuser, u32 mod_user)
+{
+	return sys_init_module((const char *)A(nameuser), (struct module *)A(mod_user));
+}
+
+extern asmlinkage int sys_delete_module(const char *name_user);
+
+asmlinkage int sys32_delete_module(u32 name_user)
+{
+	return sys_delete_module((const char *)A(name_user));
+}
+
+extern asmlinkage int sys_query_module(const char *name_user, int which, char *buf, size_t bufsize, size_t *ret);
+
+asmlinkage int sys32_query_module(u32 name_user, int which, u32 buf, __kernel_size_t32 bufsize, u32 ret)
+{
+	char *buff;
+	unsigned long old_fs = get_fs();
+	size_t val;
+	int ret;
+	char *usernam;
+	
+	switch (which) {
+	case 0:	return sys_query_module ((const char *)A(name_user), which, (char *)A(buf), (size_t)bufsize, (size_t *)A(ret));
+	case QM_MODULES:
+	case QM_REFS:
+	case QM_DEPS:
+		if ((ret = getname32 (name_user, &usernam)))
+			return ret;
+		buff = kmalloc (bufsize, GFP_KERNEL);
+		set_fs (KERNEL_DS);
+		ret = sys_query_module (usernam, which, buff, bufsize, &val);
+		set_fs (old_fs);
+		if (ret == -ENOSPC || !ret) {
+			if (put_user (val, (__kernel_size_t32 *)A(ret)))
+				ret = -EFAULT;
+		}
+		if (!ret) {
+			if (copy_to_user ((char *)A(buf), buff, bufsize))
+				ret = -EFAULT;
+		}
+		kfree (buff);
+		putname32 (usernam);
+		return ret;
+	/* XXX Write these ASAP -jj */
+	case QM_SYMBOLS:
+	case QM_INFO:
+		break;
+	default:
+		return -EINVAL;
+	}
+	return -ENOSYS;
+}
+		 
+extern asmlinkage int sys_get_kernel_syms(struct kernel_sym *table);
+
+asmlinkage int sys32_get_kernel_syms(u32 table)
+{
+	/* XXX Support this... */
+	return -ENOSYS;
+}
+
+#else /* CONFIG_MODULES */
+
+asmlinkage unsigned long
+sys_create_module(const char *name_user, size_t size)
 {
 	return -ENOSYS;
 }
+
+asmlinkage int
+sys_init_module(const char *name_user, struct module *mod_user)
+{
+	return -ENOSYS;
+}
+
+asmlinkage int
+sys_delete_module(const char *name_user)
+{
+	return -ENOSYS;
+}
+
+asmlinkage int
+sys_query_module(const char *name_user, int which, char *buf, size_t bufsize,
+		 size_t *ret)
+{
+	/* Let the program know about the new interface.  Not that
+	   it'll do them much good.  */
+	if (which == 0)
+		return 0;
+
+	return -ENOSYS;
+}
+
+asmlinkage int
+sys_get_kernel_syms(struct kernel_sym *table)
+{
+	return -ENOSYS;
+}
+
+#endif  /* CONFIG_MODULES */

@@ -1,4 +1,4 @@
-/* $Id: VIScopy.S,v 1.6 1997-06-24 18:23:46 jj Exp $
+/* $Id: VIScopy.S,v 1.7 1997-06-27 14:53:20 jj Exp $
  * VIScopy.S: High speed copy operations utilizing the UltraSparc
  *            Visual Instruction Set.
  *
@@ -263,26 +263,18 @@
 		.section	__ex_table,#alloc
 		.section	.fixup,#alloc,#execinstr
 #endif
+
 		.text
 		.align			32
 		.globl			memcpy
 		.type			memcpy,@function
-memcpy_private:
-#ifndef __KERNEL__
-memcpy:		mov		%o0, %g6			! IEU0	Group
-		brnz,pt		%o2, __memcpy_entry		! CTI
-		 wr		%g0, ASI_BLK_P, %asi		! LSU	Group
-		retl
-		 nop
-#else
+
+		.globl			bcopy
+		.type			bcopy,@function
+
+#ifdef __KERNEL__
 		.globl			__memcpy
 		.type			__memcpy,@function
-__memcpy:
-memcpy:		mov		ASI_BLK_P, asi_src		! IEU0	Group
-		brnz,pt		%o2, __memcpy_entry		! CTI
-		 mov		ASI_BLK_P, asi_dest		! IEU1
-		retl
-		 clr		%o0
 
 		.globl			__memcpy_384plus
 		.type			__memcpy_384plus,@function
@@ -298,6 +290,15 @@ memcpy:		mov		ASI_BLK_P, asi_src		! IEU0	Group
 
 		.globl			copy_page
 		.type			copy_page,@function
+
+memcpy_private:
+__memcpy:
+memcpy:		mov		ASI_BLK_P, asi_src		! IEU0	Group
+		brnz,pt		%o2, __memcpy_entry		! CTI
+		 mov		ASI_BLK_P, asi_dest		! IEU1
+		retl
+		 clr		%o0
+
 copy_page:	wr		%g0, FPRS_FEF, %fprs		! FPU	Group
 		sethi		%hi(8192), %o2			! IEU0	Group
 		mov		ASI_BLK_P, asi_src		! IEU1
@@ -319,9 +320,6 @@ __copy_to_user:	mov		ASI_BLK_P, asi_src		! IEU0	Group
 		retl						! CTI	Group
 		 clr		%o0				! IEU0	Group
 #endif
-
-		.globl		bcopy
-		.type		bcopy,@function
 
 bcopy:		or		%o0, 0, %g3			! IEU0	Group
 		addcc		%o1, 0, %o0			! IEU1
@@ -630,6 +628,12 @@ __memcpy_short:
 short_ret:
 	NORMAL_RETL
 
+#ifndef __KERNEL__
+memcpy_private:
+memcpy:	mov		%o0, %g6				! IEU0	Group
+	brz,pn		%o2, short_ret				! CTI
+	 wr		%g0, ASI_BLK_P, %asi			! LSU	Group
+#endif
 __memcpy_entry:
 	cmp		%o2, 15					! IEU1	Group
 	bleu,pn		%xcc, __memcpy_short			! CTI
@@ -1011,8 +1015,14 @@ VIScopyfixup_vis4:
 #ifdef __KERNEL__
 		.text
 		.align		32
+
 		.globl		__memmove
 		.type		__memmove,@function
+
+		.globl		memmove
+		.type		memmove,@function
+
+memmove:
 __memmove:	cmp		%o0, %o1
 		blu,pt		%xcc, memcpy_private
 		 sub		%o0, %o1, %g5

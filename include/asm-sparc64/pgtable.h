@@ -1,4 +1,4 @@
-/* $Id: pgtable.h,v 1.42 1997-06-27 04:18:32 davem Exp $
+/* $Id: pgtable.h,v 1.43 1997-06-27 14:55:10 jj Exp $
  * pgtable.h: SpitFire page table operations.
  *
  * Copyright 1996,1997 David S. Miller (davem@caip.rutgers.edu)
@@ -174,7 +174,26 @@ spitfire_put_icache_tag(va,0x0);\
 /* This operation in unnecessary on the SpitFire since D-CACHE is write-through. */
 #define flush_page_to_ram(page)		do { } while (0)
 
-extern void flush_tlb_all(void);
+extern __inline__ void flush_tlb_all(void)
+{
+	unsigned long flags;
+	int entry;
+
+	/* Invalidate all non-locked TTE's in both the dtlb and itlb. */
+	save_and_cli(flags);
+	__asm__ __volatile__("stxa	%%g0, [%0] %1\n\t"
+			     "stxa	%%g0, [%0] %2"
+			     : /* No outputs */
+			     : "r" (TLB_TAG_ACCESS), "i" (ASI_IMMU), "i" (ASI_DMMU));
+	for(entry = 0; entry < 61; entry++) {
+		spitfire_put_dtlb_data(entry, 0x0UL);
+		spitfire_put_itlb_data(entry, 0x0UL);
+	}
+	spitfire_put_itlb_data(61, 0x0UL);
+	membar("#Sync");
+	__asm__ __volatile__("flush %g0");
+	restore_flags(flags);
+}
 
 extern void __flush_tlb_mm(unsigned long context);
 extern __inline__ void flush_tlb_mm(struct mm_struct *mm)
@@ -557,6 +576,9 @@ __get_iospace (unsigned long addr)
 {
 	return ((sun4u_get_pte (addr) & 0xf0000000) >> 28);
 }
+
+extern void * module_map (unsigned long size);
+extern void module_unmap (void *addr);
 
 #endif /* !(__ASSEMBLY__) */
 

@@ -1,4 +1,4 @@
-/* $Id: VIS.h,v 1.2 1997-06-24 17:29:08 jj Exp $
+/* $Id: VIS.h,v 1.3 1997-06-27 14:53:18 jj Exp $
  * VIS.h: High speed copy/clear operations utilizing the UltraSparc
  *        Visual Instruction Set.
  *
@@ -20,6 +20,9 @@
 	 * IEU registers, if you compile it with 64bit gcc (ie. define
 	 * __sparc_v9__), the code will use full 64bit.
 	 */
+
+#ifndef __VIS_H
+#define __VIS_H
 	 
 #ifdef __KERNEL__
 #include <asm/head.h>
@@ -105,4 +108,6 @@
 
 #ifndef REGS_64BIT
 #define	xcc	icc
+#endif
+
 #endif

@@ -1,4 +1,4 @@
-/* $Id: VISmemset.S,v 1.1 1997-06-25 10:12:17 jj Exp $
+/* $Id: VISmemset.S,v 1.2 1997-06-27 14:53:24 jj Exp $
  * VISmemset.S: High speed memset operations utilizing the UltraSparc
  *        Visual Instruction Set.
  *
@@ -26,6 +26,11 @@
 	stw	source, [base - offset + 0x04];
 #endif
 
+#ifndef __KERNEL__
+/* So that the brz,a,pt in memset doesn't have to get through PLT, here we go... */
+#include "VISbzero.S"
+#endif
+
 #ifdef __KERNEL__
 #define RETL	clr %o0
 #else
@@ -42,6 +47,8 @@ __memset:
 	.globl		memset
 memset:
 #ifndef __KERNEL__
+	brz,a,pt	%o1, bzero_private
+	 mov		%o2, %o1
 	mov		%o0, %g3
 #endif
 	cmp		%o2, 7

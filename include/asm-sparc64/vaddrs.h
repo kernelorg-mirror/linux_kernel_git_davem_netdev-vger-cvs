@@ -1,4 +1,4 @@
-/* $Id: vaddrs.h,v 1.7 1997-06-26 12:48:59 jj Exp $ */
+/* $Id: vaddrs.h,v 1.8 1997-06-27 14:55:13 jj Exp $ */
 #ifndef _SPARC64_VADDRS_H
 #define _SPARC64_VADDRS_H
 
@@ -20,6 +20,9 @@
 #define  DVMA_VADDR     0x0000007000000000ULL  /* Base area of the DVMA on suns */
 #define  DVMA_LEN       0x0000001000000000ULL  /* Size of the DVMA address space */
 #define  DVMA_END       0x0000008000000000ULL
+#define  MODULES_VADDR	0x0000000001000000ULL  /* Where to map modules */
+#define  MODULES_LEN	0x000000007f000000ULL
+#define  MODULES_END	0x0000000080000000ULL
 
 #endif /* !(_SPARC_VADDRS_H) */
 

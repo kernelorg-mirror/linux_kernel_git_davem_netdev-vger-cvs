@@ -768,4 +768,7 @@ extern inline void update_mmu_cache(struct vm_area_struct * vma,
 
 #endif /* __ASSEMBLY__ */
 
+#define module_map      vmalloc
+#define module_unmap    vfree
+
 #endif /* _M68K_PGTABLE_H */
