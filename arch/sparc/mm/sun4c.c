@@ -1,4 +1,4 @@
-/* $Id: sun4c.c,v 1.57 1995-11-26 05:51:43 davem Exp $
+/* $Id: sun4c.c,v 1.58 1995-11-27 04:40:27 davem Exp $
  * sun4c.c:  Sun4C specific mm routines.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -582,7 +582,7 @@ char *sun4c_get_scsi_buffer(char *bufptr, unsigned long len)
 	/* Uncache and flush all the pages. */
 	for(; first_page <= last_page; first_page += PAGE_SIZE) {
 		sun4c_flush_page(first_page);
-		put_pte(first_page, get_pte(first_page) | PTE_NC);
+		put_pte(first_page, get_pte(first_page) | _SUN4C_PAGE_NOCACHE);
 	}
 	return bufptr;
 }
@@ -595,7 +595,7 @@ void sun4c_release_scsi_buffer(char *bufptr, unsigned long len)
 
 	/* Recache all the pages. */
 	for(; first_page <= last_page; first_page += PAGE_SIZE)
-		put_pte(first_page, get_pte(first_page) & ~PTE_NC);
+		put_pte(first_page, get_pte(first_page) & ~_SUN4C_PAGE_NOCACHE);
 
 	sun4c_unlockarea(bufptr, len);
 }
@@ -788,7 +788,7 @@ static inline void sun4c_check_for_ss2_cache_bug(void)
 		printk("SS2 cache bug detected, uncaching trap table page\n");
 		sun4c_flush_page((unsigned int) &start);
 		put_pte(((unsigned long) &start),
-			(get_pte((unsigned long) &start) | PTE_NC));
+			(get_pte((unsigned long) &start) | _SUN4C_PAGE_NOCACHE));
 	}
 }
 
@@ -954,7 +954,7 @@ void sun4c_test_wp(void)
 	wp_works_ok = -1;
 
 	/* Let it rip... */
-	put_pte((unsigned long) 0x0, (PTE_V | PTE_P));
+	put_pte((unsigned long) 0x0, (_SUN4C_PAGE_VALIE | _SUN4C_PAGE_PRIV));
 	__asm__ __volatile__("st %%g0, [0x0]\n\t": : :"memory");
 	put_pte((unsigned long) 0x0, 0x0);
 	if (wp_works_ok < 0)
