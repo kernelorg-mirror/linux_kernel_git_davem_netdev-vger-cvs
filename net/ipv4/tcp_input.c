@@ -5,7 +5,7 @@
  *
  *		Implementation of the Transmission Control Protocol(TCP).
  *
- * Version:	$Id: tcp_input.c,v 1.171 1999-08-20 11:06:04 davem Exp $
+ * Version:	$Id: tcp_input.c,v 1.172 1999-08-23 06:30:35 davem Exp $
  *
  * Authors:	Ross Biro, <bir7@leland.Stanford.Edu>
  *		Fred N. van Kempen, <waltje@uWalt.NL.Mugnet.ORG>
@@ -606,8 +606,10 @@ static __inline__ int tcp_fast_parse_options(struct sock *sk, struct tcphdr *th,
 		if (*ptr == __constant_ntohl((TCPOPT_NOP << 24) | (TCPOPT_NOP << 16)
 					     | (TCPOPT_TIMESTAMP << 8) | TCPOLEN_TIMESTAMP)) {
 			tp->saw_tstamp = 1;
-			tp->rcv_tsval = ntohl(*++ptr);
-			tp->rcv_tsecr = ntohl(*++ptr);
+			++ptr;
+			tp->rcv_tsval = ntohl(*ptr);
+			++ptr;
+			tp->rcv_tsecr = ntohl(*ptr);
 			return 1;
 		}
 	}
@@ -1315,6 +1317,9 @@ static void __tcp_tw_hashdance(struct sock *sk, struct tcp_tw_bucket *tw)
 	sk->prot->inuse--;
 }
 
+/* 
+ * Move a socket to time-wait.
+ */ 
 void tcp_time_wait(struct sock *sk)
 {
 	struct tcp_tw_bucket *tw;
@@ -1678,7 +1683,7 @@ static void tcp_data_queue(struct sock *sk, struct sk_buff *skb)
 		/* Turn on fast path. */ 
 		if (skb_queue_len(&tp->out_of_order_queue) == 0)
 			tp->pred_flags = htonl(((tp->tcp_header_len >> 2) << 28) |
-					       (0x10 << 16) |
+					       ntohl(TCP_FLAG_ACK) |
 					       tp->snd_wnd);
 		return;
 	}
@@ -1840,6 +1845,10 @@ static __inline__ void tcp_data_snd_check(struct sock *sk)
  * It means that super-low mtu links will be aggressively delacked.
  * Seems, it is even good. If they have so low mtu, they are weirdly
  * slow.
+ *
+ * AK: BTW it may be useful to add an option to lock the rcv_mss.
+ *     this way the beowulf people wouldn't need ugly patches to get the
+ *     ack frequencies they want and it would be an elegant way to tune delack.
  */ 
 static __inline__ void tcp_measure_rcv_mss(struct sock *sk, struct sk_buff *skb)
 {
@@ -1878,7 +1887,7 @@ static __inline__ void tcp_measure_rcv_mss(struct sock *sk, struct sk_buff *skb)
 /*
  * Check if sending an ack is needed.
  */
-static __inline__ void __tcp_ack_snd_check(struct sock *sk)
+static __inline__ void __tcp_ack_snd_check(struct sock *sk, int ofo_possible)
 {
 	struct tcp_opt *tp = &(sk->tp_pinfo.af_tcp);
 
@@ -1903,7 +1912,7 @@ static __inline__ void __tcp_ack_snd_check(struct sock *sk)
 	    /* We entered "quick ACK" mode or... */
 	    tcp_in_quickack_mode(tp) ||
 	    /* We have out of order data */
-	    (skb_peek(&tp->out_of_order_queue) != NULL)) {
+	    (ofo_possible && (skb_peek(&tp->out_of_order_queue) != NULL))) {
 		/* Then ack it now */
 		tcp_send_ack(sk);
 	} else {
@@ -1919,7 +1928,7 @@ static __inline__ void tcp_ack_snd_check(struct sock *sk)
 		/* We sent a data segment already. */
 		return;
 	}
-	__tcp_ack_snd_check(sk);
+	__tcp_ack_snd_check(sk, 1);
 }
 
 
@@ -2049,6 +2058,13 @@ static int prune_queue(struct sock *sk)
 	 * complex for anyones sanity.  So we don't do it anymore.  But
 	 * if we are really having our buffer space abused we stop accepting
 	 * new receive data.
+	 *
+	 * FIXME: it should recompute SACK state and only remove enough
+	 *        buffers to get into bounds again. The current scheme loses
+     *        badly sometimes on links with large RTT, especially when 
+     *        the driver has high overhead per skb.
+     *        (increasing the rcvbuf is not enough because it inflates the
+     *         the window too, disabling flow control effectively) -AK
 	 */
 	if(atomic_read(&sk->rmem_alloc) < (sk->rcvbuf << 1))
 		return 0;
@@ -2064,7 +2080,7 @@ static int prune_queue(struct sock *sk)
  * 	disabled when:
  *	- A zero window was announced from us - zero window probing
  *        is only handled properly in the slow path. 
- *      - Out of order segments arrived.
+ *  - Out of order segments arrived.
  *	- Urgent data is expected.
  *	- There is no buffer space left
  *	- Unexpected TCP flags/window values/header lengths are received
@@ -2072,6 +2088,7 @@ static int prune_queue(struct sock *sk)
  *	- Data is sent in both directions. Fast path only supports pure senders
  *	  or pure receivers (this means either the sequence number or the ack
  *	  value must stay constant)
+ *  - Unexpected TCP option.
  *
  *	When these conditions are not satisfied it drops into a standard 
  *	receive procedure patterned after RFC793 to handle all cases.
@@ -2083,12 +2100,10 @@ int tcp_rcv_established(struct sock *sk, struct sk_buff *skb,
 			struct tcphdr *th, unsigned len)
 {
 	struct tcp_opt *tp = &(sk->tp_pinfo.af_tcp);
-	int queued;
-	u32 flg;
 
 	/*
 	 *	Header prediction.
-	 *	The code follows the one in the famous 
+	 *	The code losely follows the one in the famous 
 	 *	"30 instruction TCP receive" Van Jacobson mail.
 	 *	
 	 *	Van's trick is to deposit buffers into socket queue 
@@ -2107,18 +2122,17 @@ int tcp_rcv_established(struct sock *sk, struct sk_buff *skb,
 	 */
 	tp->saw_tstamp = 0;
 
-	flg = *(((u32 *)th) + 3) & ~htonl(0xFC8 << 16);
-
 	/*	pred_flags is 0xS?10 << 16 + snd_wnd
 	 *	if header_predition is to be made
 	 *	'S' will always be tp->tcp_header_len >> 2
-	 *	'?' will be 0 else it will be !0
-	 *	(when there are holes in the receive 
+	 *	'?' will be 0 for the fast path, otherwise pred_flags is 0 to
+	 *  turn it off	(when there are holes in the receive 
 	 *	 space for instance)
 	 *	PSH flag is ignored.
-         */
+	 */
 
-	if (flg == tp->pred_flags && TCP_SKB_CB(skb)->seq == tp->rcv_nxt) {
+	if ((tcp_flag_word(th) & ~(TCP_RESERVED_BITS|TCP_FLAG_PSH)) == tp->pred_flags &&
+		TCP_SKB_CB(skb)->seq == tp->rcv_nxt) {
 		int tcp_header_len = th->doff*4;
 
 		/* Timestamp header prediction */
@@ -2137,8 +2151,10 @@ int tcp_rcv_established(struct sock *sk, struct sk_buff *skb,
 				goto slow_path;
 
 			tp->saw_tstamp = 1;
-			tp->rcv_tsval = ntohl(*++ptr);
-			tp->rcv_tsecr = ntohl(*++ptr);
+			++ptr; 
+			tp->rcv_tsval = ntohl(*ptr);
+			++ptr;
+			tp->rcv_tsecr = ntohl(*ptr);
 
 			/* If PAWS failed, check it more carefully in slow path */
 			if ((s32)(tp->rcv_tsval - tp->ts_recent) < 0)
@@ -2176,6 +2192,7 @@ int tcp_rcv_established(struct sock *sk, struct sk_buff *skb,
 
 			/* DO NOT notify forward progress here.
 			 * It saves dozen of CPU instructions in fast path. --ANK
+			 * And where is it signaled then ? -AK
 			 */
 			__skb_queue_tail(&sk->receive_queue, skb);
 			tp->rcv_nxt = TCP_SKB_CB(skb)->end_seq;
@@ -2189,7 +2206,7 @@ int tcp_rcv_established(struct sock *sk, struct sk_buff *skb,
 
 			tcp_remember_ack(tp, th, skb); 
 
-			__tcp_ack_snd_check(sk);
+			__tcp_ack_snd_check(sk, 0);
 			return 0;
 		}
 		/* Packet is in sequence, flags are trivial;
@@ -2262,8 +2279,9 @@ step5:
 	/* Process urgent data. */
 	tcp_urg(sk, th, len);
 
+	{
 	/* step 7: process the segment text */
-	queued = tcp_data(skb, sk, len);
+	int queued = tcp_data(skb, sk, len);
 
 	tcp_measure_rcv_mss(sk, skb); 
 
@@ -2276,6 +2294,7 @@ step5:
 	if (!queued) {
 	discard:
 		kfree_skb(skb);
+	}
 	}
 
 	return 0;
@@ -2455,7 +2474,7 @@ struct sock *tcp_check_req(struct sock *sk,struct sk_buff *skb,
 {
 	struct tcphdr *th = skb->h.th;
 	struct tcp_opt *tp = &(sk->tp_pinfo.af_tcp);
-	u32 flg = ((u32 *)th)[3] & __constant_htonl(0x00160000);
+	u32 flg = tcp_flag_word(th) & (TCP_FLAG_RST|TCP_FLAG_SYN|TCP_FLAG_ACK);
 	int paws_reject = 0;
 	struct tcp_opt ttp;
 
@@ -2479,7 +2498,7 @@ struct sock *tcp_check_req(struct sock *sk,struct sk_buff *skb,
 
 	/* Check for pure retransmited SYN. */
 	if (TCP_SKB_CB(skb)->seq == req->rcv_isn &&
-	    flg == __constant_htonl(0x00020000) &&
+	    flg == TCP_FLAG_SYN &&
 	    !paws_reject) {
 		/*
 		 * RFC793 draws (Incorrectly! It was fixed in RFC1122)
@@ -2523,13 +2542,12 @@ struct sock *tcp_check_req(struct sock *sk,struct sk_buff *skb,
 	if (paws_reject || !tcp_in_window(TCP_SKB_CB(skb)->seq, TCP_SKB_CB(skb)->end_seq,
 					  req->rcv_isn+1, req->rcv_isn+1+req->rcv_wnd)) {
 		/* Out of window: send ACK and drop. */
-		if (!(flg & __constant_htonl(0x00040000)))
+		if (!(flg & TCP_FLAG_RST))
 			req->class->send_ack(skb, req);
 		return NULL;
 	}
 
 	/* In sequence, PAWS is OK. */
-
 
 	if (ttp.saw_tstamp && !after(TCP_SKB_CB(skb)->seq, req->rcv_isn+1))
 		req->ts_recent = ttp.rcv_tsval;
@@ -2537,18 +2555,18 @@ struct sock *tcp_check_req(struct sock *sk,struct sk_buff *skb,
 	if (TCP_SKB_CB(skb)->seq == req->rcv_isn) {
 		/* Truncate SYN, it is out of window starting
 		   at req->rcv_isn+1. */
-		flg &= ~__constant_htonl(0x00020000);
+		flg &= ~TCP_FLAG_SYN;
 	}
 
 	/* RFC793: "second check the RST bit" and
 	 *	   "fourth, check the SYN bit"
 	 */
-	if (flg & __constant_htonl(0x00060000))
-		goto embrionic_reset;
+	if (flg & (TCP_FLAG_RST|TCP_FLAG_SYN))
+		goto embryonic_reset;
 
 	/* RFC793: "fifth check the ACK field" */
 
-	if (!(flg & __constant_htonl(0x00100000)))
+	if (!(flg & TCP_FLAG_ACK))
 		return NULL;
 
 	/* Invalid ACK: reset will be sent by listening socket */
@@ -2569,13 +2587,13 @@ struct sock *tcp_check_req(struct sock *sk,struct sk_buff *skb,
 	req->sk = sk;
 	return sk;
 
-embrionic_reset:
+embryonic_reset:
 	tcp_synq_unlink(tp, req, prev);
 	tp->syn_backlog--;
 	tcp_dec_slow_timer(TCP_SLT_SYNACK);
 
 	net_statistics.EmbryonicRsts++;
-	if (!(flg & __constant_htonl(0x00040000)))
+	if (!(flg & TCP_FLAG_RST))
 		req->class->send_reset(skb);
 
 	req->class->destructor(req);

@@ -5,7 +5,7 @@
  *
  *		PACKET - implements raw packet sockets.
  *
- * Version:	$Id: af_packet.c,v 1.22 1999-08-20 11:06:49 davem Exp $
+ * Version:	$Id: af_packet.c,v 1.23 1999-08-23 06:30:40 davem Exp $
  *
  * Authors:	Ross Biro, <bir7@leland.Stanford.Edu>
  *		Fred N. van Kempen, <waltje@uWalt.NL.Mugnet.ORG>
@@ -71,6 +71,7 @@
 #endif
 
 #ifdef CONFIG_BRIDGE
+#include <linux/smp_lock.h>
 #include <net/br.h>
 #endif
 
@@ -191,6 +192,7 @@ static void packet_flush_mclist(struct sock *sk);
 struct packet_opt
 {
 	struct packet_type	prot_hook;
+	spinlock_t		bind_lock;
 	char			running;	/* prot_hook is attached*/
 	int			ifindex;	/* bound device		*/
 	struct tpacket_stats	stats;
@@ -272,7 +274,7 @@ static int packet_rcv_spkt(struct sk_buff *skb, struct net_device *dev,  struct 
 	 */
 
 	spkt->spkt_family = dev->type;
-	strncpy(spkt->spkt_device, dev->name, 15);
+	strncpy(spkt->spkt_device, dev->name, sizeof(spkt->spkt_device));
 	spkt->spkt_protocol = skb->protocol;
 
 	if (skb->rx_dev) {
@@ -310,13 +312,6 @@ static int packet_sendmsg_spkt(struct socket *sock, struct msghdr *msg, int len,
 	unsigned short proto=0;
 	int err;
 	
-	/*
-	 *	Check the flags. 
-	 */
-
-	if (msg->msg_flags&~MSG_DONTWAIT)
-		return(-EINVAL);
-
 	/*
 	 *	Get and verify the address. 
 	 */
@@ -424,6 +419,7 @@ static int packet_rcv(struct sk_buff *skb, struct net_device *dev,  struct packe
 {
 	struct sock *sk;
 	struct sockaddr_ll *sll;
+	struct packet_opt *po;
 	u8 * skb_head = skb->data;
 #ifdef CONFIG_FILTER
 	unsigned snaplen;
@@ -433,6 +429,7 @@ static int packet_rcv(struct sk_buff *skb, struct net_device *dev,  struct packe
 		goto drop;
 
 	sk = (struct sock *) pt->data;
+	po = sk->protinfo.af_packet;
 
 	skb->dev = dev;
 
@@ -470,8 +467,6 @@ static int packet_rcv(struct sk_buff *skb, struct net_device *dev,  struct packe
 			snaplen = res;
 	}
 #endif /* CONFIG_FILTER */
-
-	sk->protinfo.af_packet->stats.tp_packets++;
 
 	if (atomic_read(&sk->rmem_alloc) + skb->truesize >= (unsigned)sk->rcvbuf)
 		goto drop_n_acct;
@@ -511,12 +506,17 @@ static int packet_rcv(struct sk_buff *skb, struct net_device *dev,  struct packe
 #endif
 
 	skb_set_owner_r(skb, sk);
-	skb_queue_tail(&sk->receive_queue, skb);
+	spin_lock(&sk->receive_queue.lock);
+	po->stats.tp_packets++;
+	__skb_queue_tail(&sk->receive_queue, skb);
+	spin_unlock(&sk->receive_queue.lock);
 	sk->data_ready(sk,skb->len);
 	return 0;
 
 drop_n_acct:
-	sk->protinfo.af_packet->stats.tp_drops++;
+	spin_lock(&sk->receive_queue.lock);
+	po->stats.tp_drops++;
+	spin_unlock(&sk->receive_queue.lock);
 
 #ifdef CONFIG_FILTER
 drop_n_restore:
@@ -539,6 +539,7 @@ static int tpacket_rcv(struct sk_buff *skb, struct net_device *dev,  struct pack
 	struct tpacket_hdr *h;
 	u8 * skb_head = skb->data;
 	unsigned snaplen;
+	unsigned long losing;
 
 	if (skb->pkt_type == PACKET_LOOPBACK)
 		goto drop;
@@ -574,16 +575,16 @@ static int tpacket_rcv(struct sk_buff *skb, struct net_device *dev,  struct pack
 	}
 #endif
 	spin_lock(&sk->receive_queue.lock);
-	po->stats.tp_packets++;
 	h = po->iovec[po->head];
 
-	if (test_bit(0, &h->tp_status)) {
-		po->stats.tp_drops++;
-		spin_unlock(&sk->receive_queue.lock);
-
-		sk->data_ready(sk, 0);
-		goto drop_n_restore;
-	}
+	if (h->tp_status)
+		goto ring_is_full;
+	po->head = po->head != po->iovmax ? po->head+1 : 0;
+	po->stats.tp_packets++;
+	losing = TP_STATUS_LOSING;
+	if (!po->stats.tp_drops)
+		losing = 0;
+	spin_unlock(&sk->receive_queue.lock);
 
 	if (sk->type == SOCK_DGRAM) {
 		h->tp_mac = h->tp_net = TPACKET_ALIGN(TPACKET_HDRLEN) + 16;
@@ -616,9 +617,8 @@ static int tpacket_rcv(struct sk_buff *skb, struct net_device *dev,  struct pack
 	sll->sll_pkttype = skb->pkt_type;
 	sll->sll_ifindex = dev->ifindex;
 
-	po->head = po->head != po->iovmax ? po->head+1 : 0;
-	set_bit(0, &h->tp_status);
-	spin_unlock(&sk->receive_queue.lock);
+	h->tp_status = losing|TP_STATUS_USER;
+	mb();
 
 	sk->data_ready(sk, 0);
 
@@ -630,6 +630,13 @@ drop_n_restore:
 drop:
         kfree_skb(skb);
 	return 0;
+
+ring_is_full:
+	po->stats.tp_drops++;
+	spin_unlock(&sk->receive_queue.lock);
+
+	sk->data_ready(sk, 0);
+	goto drop_n_restore;
 }
 
 #endif
@@ -647,14 +654,6 @@ static int packet_sendmsg(struct socket *sock, struct msghdr *msg, int len,
 	int ifindex, err, reserve = 0;
 
 	/*
-	 *	Check the flags. 
-	 */
-
-	err = -EINVAL;
-	if (msg->msg_flags&~MSG_DONTWAIT)
-		goto out;
-
-	/*
 	 *	Get and verify the address. 
 	 */
 	 
@@ -663,6 +662,7 @@ static int packet_sendmsg(struct socket *sock, struct msghdr *msg, int len,
 		proto	= sk->num;
 		addr	= NULL;
 	} else {
+		err = -EINVAL;
 		if (msg->msg_namelen < sizeof(struct sockaddr_ll))
 			goto out;
 		ifindex	= saddr->sll_ifindex;
@@ -718,7 +718,10 @@ static int packet_sendmsg(struct socket *sock, struct msghdr *msg, int len,
 	 *	Now send it
 	 */
 
-	dev_queue_xmit(skb);
+	err = dev_queue_xmit(skb);
+	if (err > 0 && (err = net_xmit_errno(err)) != 0)
+		goto out_unlock;
+
 	dev_put(dev);
 
 	return(len);
@@ -788,7 +791,6 @@ static int packet_release(struct socket *sock)
 	sock->sk = NULL;
 	sk->socket = NULL;
 	sk->dead = 1;
-	wake_up_interruptible(sk->sleep); /* It is useless. Just for sanity. */
 	sk->sleep = NULL;
 	write_unlock_irq(&sk->callback_lock);
 
@@ -813,6 +815,7 @@ static int packet_do_bind(struct sock *sk, struct net_device *dev, int protocol)
 
 	lock_sock(sk);
 
+	spin_lock(&sk->protinfo.af_packet->bind_lock);
 	if (sk->protinfo.af_packet->running) {
 		dev_remove_pack(&sk->protinfo.af_packet->prot_hook);
 		__sock_put(sk);
@@ -845,6 +848,7 @@ static int packet_do_bind(struct sock *sk, struct net_device *dev, int protocol)
 	}
 
 out_unlock:
+	spin_unlock(&sk->protinfo.af_packet->bind_lock);
 	release_sock(sk);
 	return 0;
 }
@@ -959,6 +963,7 @@ static int packet_create(struct socket *sock, int protocol)
 	 *	Attach a protocol block
 	 */
 
+	spin_lock_init(&sk->protinfo.af_packet->bind_lock);
 	sk->protinfo.af_packet->prot_hook.func = packet_rcv;
 #ifdef CONFIG_SOCK_PACKET
 	if (sock->type == SOCK_PACKET)
@@ -1303,12 +1308,22 @@ int packet_getsockopt(struct socket *sock, int level, int optname,
 
 	switch(optname)	{
 	case PACKET_STATISTICS:
+	{
+		struct tpacket_stats st;
+
 		if (len > sizeof(struct tpacket_stats))
 			len = sizeof(struct tpacket_stats);
-		if (copy_to_user(optval, &sk->protinfo.af_packet->stats, len))
+		spin_lock_bh(&sk->receive_queue.lock);
+		st = sk->protinfo.af_packet->stats;
+		memset(&sk->protinfo.af_packet->stats, 0, sizeof(st));
+		spin_unlock_bh(&sk->receive_queue.lock);
+		st.tp_packets += st.tp_drops;
+
+		if (copy_to_user(optval, &st, len))
 			return -EFAULT;
 		break;
-	default:	
+	}
+	default:
 		return -ENOPROTOOPT;
 	}
 
@@ -1332,7 +1347,7 @@ static int packet_notifier(struct notifier_block *this, unsigned long msg, void 
 		case NETDEV_DOWN:
 		case NETDEV_UNREGISTER:
 			if (dev->ifindex == po->ifindex) {
-				lock_sock(sk);
+				spin_lock(&po->bind_lock);
 				if (po->running) {
 					dev_remove_pack(&po->prot_hook);
 					__sock_put(sk);
@@ -1345,7 +1360,7 @@ static int packet_notifier(struct notifier_block *this, unsigned long msg, void 
 					po->ifindex = -1;
 					po->prot_hook.dev = NULL;
 				}
-				release_sock(sk);
+				spin_unlock(&po->bind_lock);
 			}
 #ifdef CONFIG_PACKET_MULTICAST
 			if (po->mclist)
@@ -1353,13 +1368,13 @@ static int packet_notifier(struct notifier_block *this, unsigned long msg, void 
 #endif
 			break;
 		case NETDEV_UP:
-			lock_sock(sk);
+			spin_lock(&po->bind_lock);
 			if (dev->ifindex == po->ifindex && sk->num && po->running==0) {
 				dev_add_pack(&po->prot_hook);
 				sock_hold(sk);
 				po->running = 1;
 			}
-			release_sock(sk);
+			spin_unlock(&po->bind_lock);
 #ifdef CONFIG_PACKET_MULTICAST
 			if (po->mclist)
 				packet_dev_mclist(dev, po->mclist, +1);
@@ -1426,8 +1441,11 @@ static int packet_ioctl(struct socket *sock, unsigned int cmd, unsigned long arg
 
 		case SIOCGIFBR:
 		case SIOCSIFBR:
-#ifdef CONFIG_BRIDGE		
-			return(br_ioctl(cmd,(void *) arg));
+#ifdef CONFIG_BRIDGE
+			lock_kernel();
+			err = br_ioctl(cmd,(void *) arg);
+			unlock_kernel();
+			return err;
 #else
 			return -ENOPKG;
 #endif						
@@ -1468,13 +1486,8 @@ static int packet_ioctl(struct socket *sock, unsigned int cmd, unsigned long arg
 }
 
 #ifndef CONFIG_PACKET_MMAP
-static int packet_mmap(struct file * file, struct socket *sock, struct vm_area_struct * vma)
-{
-	return -ENODEV;
-}
-
+#define packet_mmap sock_no_mmap
 #define packet_poll datagram_poll
-
 #else
 
 unsigned int packet_poll(struct file * file, struct socket *sock, poll_table *wait)
@@ -1483,17 +1496,14 @@ unsigned int packet_poll(struct file * file, struct socket *sock, poll_table *wa
 	struct packet_opt *po = sk->protinfo.af_packet;
 	unsigned int mask = datagram_poll(file, sock, wait);
 
+	spin_lock_bh(&sk->receive_queue.lock);
 	if (po->iovec) {
-		unsigned last;
+		unsigned last = po->head ? po->head-1 : po->iovmax;
 
-		/* This lock redundant, is not it? */
-		spin_lock_bh(&sk->receive_queue.lock);
-		last = po->head ? po->head-1 : po->iovmax;
-
-		if (test_bit(0, &po->iovec[last]->tp_status))
+		if (po->iovec[last]->tp_status)
 			mask |= POLLIN | POLLRDNORM;
-		spin_unlock_bh(&sk->receive_queue.lock);
 	}
+	spin_unlock_bh(&sk->receive_queue.lock);
 	return mask;
 }
 
@@ -1586,18 +1596,18 @@ static int packet_set_ring(struct sock *sk, struct tpacket_req *req, int closing
 		while ((PAGE_SIZE<<order) < req->tp_block_size)
 			order++;
 
+		err = -ENOMEM;
+
 		pg_vec = kmalloc(req->tp_block_nr*sizeof(unsigned long*), GFP_KERNEL);
 		if (pg_vec == NULL)
-			return -ENOMEM;
+			goto out;
 		memset(pg_vec, 0, req->tp_block_nr*sizeof(unsigned long*));
 
 		for (i=0; i<req->tp_block_nr; i++) {
 			unsigned long map, mapend;
 			pg_vec[i] = __get_free_pages(GFP_KERNEL, order);
-			if (!pg_vec[i]) {
-				free_pg_vec(pg_vec, order, i);
-				return -ENOMEM;
-			}
+			if (!pg_vec[i])
+				goto out_free_pgvec;
 
 			mapend = MAP_NR(pg_vec[i] + (PAGE_SIZE << order) - 1);
 			for (map = MAP_NR(pg_vec[i]); map <= mapend; map++)
@@ -1607,10 +1617,8 @@ static int packet_set_ring(struct sock *sk, struct tpacket_req *req, int closing
 
 		/* Draw frames */
 		io_vec = kmalloc(req->tp_frame_nr*sizeof(struct tpacket_hdr*), GFP_KERNEL);
-		if (io_vec == NULL) {
-			free_pg_vec(pg_vec, order, req->tp_block_nr);
-			return -ENOMEM;
-		}
+		if (io_vec == NULL)
+			goto out_free_pgvec;
 		memset(io_vec, 0, req->tp_frame_nr*sizeof(struct tpacket_hdr*));
 
 		l = 0;
@@ -1620,7 +1628,7 @@ static int packet_set_ring(struct sock *sk, struct tpacket_req *req, int closing
 
 			for (k=0; k<frames_per_block; k++, l++) {
 				io_vec[l] = (struct tpacket_hdr*)ptr;
-				io_vec[l]->tp_status = 0;
+				io_vec[l]->tp_status = TP_STATUS_KERNEL;
 				ptr += req->tp_frame_size;
 			}
 		}
@@ -1633,23 +1641,28 @@ static int packet_set_ring(struct sock *sk, struct tpacket_req *req, int closing
 	lock_sock(sk);
 
 	/* Detach socket from network */
+	spin_lock(&po->bind_lock);
 	if (po->running)
 		dev_remove_pack(&po->prot_hook);
+	spin_unlock(&po->bind_lock);
 
 	err = -EBUSY;
 	if (closing || atomic_read(&po->mapped) == 0) {
 		err = 0;
 #define XC(a, b) ({ __typeof__ ((a)) __t; __t = (a); (a) = (b); __t; })
+
+		spin_lock_bh(&sk->receive_queue.lock);
 		pg_vec = XC(po->pg_vec, pg_vec);
 		io_vec = XC(po->iovec, io_vec);
-		req->tp_frame_nr = XC(po->iovmax, req->tp_frame_nr-1) + 1;
+		po->iovmax = req->tp_frame_nr-1;
+		po->head = 0;
+		po->frame_size = req->tp_frame_size;
+		spin_unlock_bh(&sk->receive_queue.lock);
+
 		order = XC(po->pg_vec_order, order);
 		req->tp_block_nr = XC(po->pg_vec_len, req->tp_block_nr);
-		req->tp_frame_size = XC(po->frame_size, req->tp_frame_size);
 
 		po->pg_vec_pages = req->tp_block_size/PAGE_SIZE;
-		po->head = 0;
-		memset(&po->stats, 0, sizeof(po->stats));
 		po->prot_hook.func = po->iovec ? tpacket_rcv : packet_rcv;
 		skb_queue_purge(&sk->receive_queue);
 #undef XC
@@ -1657,17 +1670,20 @@ static int packet_set_ring(struct sock *sk, struct tpacket_req *req, int closing
 			printk(KERN_DEBUG "packet_mmap: vma is busy: %d\n", atomic_read(&po->mapped));
 	}
 
+	spin_lock(&po->bind_lock);
 	if (po->running)
 		dev_add_pack(&po->prot_hook);
+	spin_unlock(&po->bind_lock);
 
 	release_sock(sk);
 
-	if (err == 0) {
-		if (pg_vec)
-			free_pg_vec(pg_vec, order, req->tp_block_nr);
-		if (io_vec)
-			kfree(io_vec);
-	}
+	if (io_vec)
+		kfree(io_vec);
+
+out_free_pgvec:
+	if (pg_vec)
+		free_pg_vec(pg_vec, order, req->tp_block_nr);
+out:
 	return err;
 }
 
@@ -1775,19 +1791,21 @@ static int packet_read_proc(char *buffer, char **start, off_t offset,
 	int len=0;
 	struct sock *s;
 	
-	len+= sprintf(buffer,"sk       RefCnt Type Proto  Iface R Rmem\n");
-	
+	len+= sprintf(buffer,"sk       RefCnt Type Proto  Iface R Rmem   User   Inode\n");
+
 	read_lock(&packet_sklist_lock);
 
 	for (s = packet_sklist; s; s = s->next) {
-		len+=sprintf(buffer+len,"%p %-6d %-4d %04x   %-5d %1d %u",
+		len+=sprintf(buffer+len,"%p %-6d %-4d %04x   %-5d %1d %-6u %-6u %-6lu",
 			     s,
 			     atomic_read(&s->refcnt),
 			     s->type,
 			     ntohs(s->num),
 			     s->protinfo.af_packet->ifindex,
 			     s->protinfo.af_packet->running,
-			     atomic_read(&s->rmem_alloc)
+			     atomic_read(&s->rmem_alloc),
+			     s->socket->inode->i_uid,
+			     s->socket->inode->i_ino
 			     );
 
 		buffer[len++]='\n';
