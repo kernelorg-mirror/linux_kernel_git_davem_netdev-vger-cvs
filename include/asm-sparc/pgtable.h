@@ -42,7 +42,7 @@
  * The vmalloc() routines leaves a hole of 4kB between each vmalloced
  * area for the same reason. ;)
  */
-#if 0
+#if 1
 #define VMALLOC_OFFSET  (8*1024*1024)
 #define VMALLOC_START ((high_memory + VMALLOC_OFFSET) & ~(VMALLOC_OFFSET-1))
 #define VMALLOC_VMADDR(x) (TASK_SIZE + (unsigned long)(x))
@@ -132,7 +132,30 @@ extern pgd_t swapper_pg_dir[1024];
 extern unsigned long pg0[1024];
 
 extern unsigned long ptr_in_current_pgd;
-extern unsigned int *phys_seg_map;
+
+/* The Sun4c mmu physical segment map allocation data structure.
+ * For each physical segmap available on the mmu we have one entry,
+ * 127 on the sun4c and 512 on the sun4.  Each segmap can be in
+ * various stages of allocation.
+ */
+#define PSEG_ENTRIES  513     /* We allocate 513 entries for simplicity */
+extern unsigned int phys_seg_map[PSEG_ENTRIES];
+extern unsigned int phys_seg_life[PSEG_ENTRIES];
+
+/* for phys_seg_map entries */
+#define PSEG_AVL      0x0     /* Physical segment is available/free */
+#define PSEG_USED     0x1     /* A segmap currently being used */
+#define PSEG_RSV      0x2     /* This segmap is reserved (used for proms addr space) */
+#define PSEG_KERNEL   0x3     /* This is a kernel hard segment, cannot deallocate */
+
+/* for phys_seg_life entries */
+/* The idea is, every call to update_mmu_cache we increment all the life
+ * counters.  When we re-allocate or allocate a physical segment for the
+ * first time we set the phys_seg_life entry to PSEG_BORN.  Also, when we
+ * fill a pte for a segment already loaded we *decrease* the life count
+ * by two for that segment.  We'll see how this works.
+ */
+#define PSEG_BORN     0x00     /* Just allocated */
 
 /*
  * BAD_PAGETABLE is used when we need a bogus page-table, while
@@ -380,6 +403,7 @@ extern inline pte_t * pte_alloc(pmd_t * pmd, unsigned long address)
     printk("Bad pmd in pte_alloc: %08lx\n", pmd_val(*pmd));
     pmd_val(*pmd) = _PAGE_TABLE |
       ((((unsigned long) BAD_PAGETABLE) >> _PGD_PAGE_SHIFT)&_PGD_PFN_MASK);
+    halt();
     return NULL;
   }
   return (pte_t *) pmd_page(*pmd) + address;
@@ -418,6 +442,36 @@ extern inline pgd_t *pgd_alloc(void)
 
 extern int invalid_segment;
 
+extern inline int alloc_sun4c_pseg(void)
+{
+	int oldseg, i;
+	/* First see if any are free already */
+	for(i=0; i<PSEG_ENTRIES; i++)
+		if(phys_seg_map[i]==PSEG_AVL) return i;
+
+	/* Uh-oh, gotta unallocate a TLB pseg */
+	oldseg=0;
+	for(i=0; i<PSEG_ENTRIES; i++) {
+		/* Can not touch PSEG_KERNEL and PSEG_RSV segmaps */
+		if(phys_seg_map[i]!=PSEG_USED) continue;
+		/* Ok, take a look at it's lifespan */
+		oldseg = (phys_seg_life[i]>oldseg) ? phys_seg_life[i] : oldseg;
+	}
+	phys_seg_life[oldseg]=PSEG_BORN;
+	return oldseg;
+}
+
+/* Age all psegs except pseg_skip */
+extern inline void age_sun4c_psegs(int pseg_skip)
+{
+	int i;
+
+	for(i=0; i<pseg_skip; i++) phys_seg_life[i]++;
+	i++;
+	while(i<PSEG_ENTRIES) phys_seg_life[i++]++;
+	return;
+}
+
 /*#define DEBUG_UPDATE_CACHE */
 /*
  * Compile dammit!
@@ -427,38 +481,27 @@ extern inline void update_mmu_cache(struct vm_area_struct * vma,
 {
   unsigned long clr_addr;
   int segmap;
-  int i;
 
   segmap = (int) get_segmap(address & PGDIR_MASK);
 #ifdef DEBUG_UPDATE_CACHE
   printk("segmap = %d\n", (int) segmap);
 #endif
   if(segmap == invalid_segment) {
+    segmap = alloc_sun4c_pseg();
 #ifdef DEBUG_UPDATE_CACHE
-    printk("looking for free segmap\n");
+    printk("found segmap %d\n", (int) segmap);
 #endif
-    for(i=0; i<invalid_segment; i++) {
-      if(*(phys_seg_map + i) == 0) break;
-    }
-    if(i == invalid_segment) {
-      printk("pte_panic: couldn't get free physical segment map!\n");
-      halt();
-    }
-#ifdef DEBUG_UPDATE_CACHE
-    printk("found segmap %d\n", (int) i);
-#endif
-    put_segmap((address & PGDIR_MASK), i);
-    *(phys_seg_map + i) = 1;
+    put_segmap((address & PGDIR_MASK), segmap);
+    phys_seg_map[segmap] = PSEG_USED;
 
     /* We got a segmap, clear all the pte's in it. */
-    for(clr_addr=(address&PGDIR_MASK); clr_addr<((address&PGDIR_MASK) + PGDIR_SIZE); clr_addr+=PAGE_SIZE) {
-#if 0
-      printk("clearing page at address %08lx\n",
-	     (unsigned long) clr_addr);
-#endif
-      put_pte(clr_addr, 0);
-    }
+    for(clr_addr=(address&PGDIR_MASK); clr_addr<((address&PGDIR_MASK) + PGDIR_SIZE); 
+	clr_addr+=PAGE_SIZE)
+	    put_pte(clr_addr, 0);
   }
+
+  /* Do aging */
+  age_sun4c_psegs(segmap);
 
 #ifdef DEBUG_UPDATE_CACHE
   printk("calling putpte(0x%x, 0x%x)\n",
