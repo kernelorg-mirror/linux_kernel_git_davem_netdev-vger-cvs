@@ -5,7 +5,7 @@
  *
  *		The Internet Protocol (IP) output module.
  *
- * Version:	$Id: ip_output.c,v 1.55 1998-04-16 17:00:24 freitag Exp $
+ * Version:	$Id: ip_output.c,v 1.56 1998-04-17 02:36:46 davem Exp $
  *
  * Authors:	Ross Biro, <bir7@leland.Stanford.Edu>
  *		Fred N. van Kempen, <waltje@uWalt.NL.Mugnet.ORG>
@@ -858,6 +858,7 @@ static int ip_reply_glue_bits(const void *dptr, char *to, unsigned int offset,
 			      unsigned int fraglen)
 {
         struct ip_reply_arg *dp = (struct ip_reply_arg*)dptr;
+	u16 *pktp = (u16 *)to;
 	struct iovec *iov; 
 	int len; 
 	int hdrflag = 1; 
@@ -892,9 +893,8 @@ static int ip_reply_glue_bits(const void *dptr, char *to, unsigned int offset,
 	dp->csum = csum_partial_copy_nocheck(iov->iov_base+offset, to, fraglen, 
 					     dp->csum); 
 
-	if (hdrflag && dp->hdrcsum)   
-		*(dp->hdrcsum) = csum_fold(dp->csum); /* fill in checksum */
-			     
+	if (hdrflag && dp->csumoffset)
+		*(pktp + dp->csumoffset) = csum_fold(dp->csum); /* fill in checksum */
 	return 0;	       
 }
 
