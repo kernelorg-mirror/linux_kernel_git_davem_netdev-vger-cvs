@@ -1,4 +1,4 @@
-/* $Id: suncons.c,v 1.72 1997-08-24 14:04:10 ecd Exp $
+/* $Id: suncons.c,v 1.73 1997-08-25 07:50:33 jj Exp $
  * suncons.c: Sparc platform console generic layer.
  *
  * Copyright (C) 1997 David S. Miller (davem@caip.rutgers.edu)
@@ -22,8 +22,12 @@
 
 #include "fb.h"
 
+#include <asm/linux_logo.h>
+
 fbinfo_t *fbinfo;
 int fbinfos;
+unsigned int linux_logo_colors __initdata = LINUX_LOGO_COLORS;
+char logo_banner[] __initdata = linux_logo_banner;
 
 extern struct console vt_console_driver;
 

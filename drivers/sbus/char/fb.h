@@ -1,4 +1,4 @@
-/* $Id: fb.h,v 1.32 1997-08-24 12:13:02 ecd Exp $
+/* $Id: fb.h,v 1.33 1997-08-25 07:50:29 jj Exp $
  * fb.h: contains the definitions of the structures that various sun
  *       frame buffer can use to do console driver stuff.
  *
@@ -227,5 +227,7 @@ extern unsigned char linux_logo_green[];
 extern unsigned char linux_logo_blue[];
 extern unsigned char linux_logo[];
 extern unsigned char linux_logo_bw[];
+extern unsigned int linux_logo_colors;
+extern char logo_banner[];
 
 #endif __SPARC_FB_H_

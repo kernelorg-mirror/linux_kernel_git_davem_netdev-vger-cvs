@@ -1,4 +1,4 @@
-/* $Id: pcicons.c,v 1.5 1997-08-24 15:58:06 ecd Exp $
+/* $Id: pcicons.c,v 1.6 1997-08-25 07:50:32 jj Exp $
  * pcicons.c: PCI specific probing and console operations layer.
  *
  * Copyright (C) 1997 David S. Miller (davem@caip.rutgers.edu)
@@ -28,8 +28,6 @@
 #include <linux/console_struct.h>
 #include <linux/selection.h>
 #include <linux/vt_kern.h>
-
-#include <asm/linux_logo.h>
 
 #include "pcicons.h"
 #include "fb.h"
@@ -537,12 +535,12 @@ __initfunc(static void pci_con_type_init_finish(void))
 	else
 #endif
 	if (fb->type.fb_depth == 8 && fb->loadcmap) {
-		for (i = 0; i < LINUX_LOGO_COLORS; i++) {
+		for (i = 0; i < linux_logo_colors; i++) {
 			fb->color_map CM(i + 32, 0) = linux_logo_red[i];
 			fb->color_map CM(i + 32, 1) = linux_logo_green[i];
 			fb->color_map CM(i + 32, 2) = linux_logo_blue[i];
 		}
-		fb->loadcmap(fb, 32, LINUX_LOGO_COLORS);
+		fb->loadcmap(fb, 32, linux_logo_colors);
 		for (i = 0; i < 80; i++, p += fb->linebytes) {
 			for (cpu = 0; cpu < ncpus; cpu++)
 				memcpy(p + (cpu * 88), linux_logo + 80 * i, 80);
@@ -559,7 +557,7 @@ __initfunc(static void pci_con_type_init_finish(void))
 	ush = (unsigned short *)video_mem_base + video_num_columns * 2 + 20
 				+ 10 * (ncpus - 1);
 
-	for (p = linux_logo_banner; *p; p++, ush++) {
+	for (p = logo_banner; *p; p++, ush++) {
 		*ush = (attr << 8) + *p;
 		pci_blitc(*ush, (unsigned long)ush);
 	}

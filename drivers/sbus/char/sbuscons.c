@@ -1,4 +1,4 @@
-/* $Id: sbuscons.c,v 1.4 1997-08-24 12:13:11 ecd Exp $
+/* $Id: sbuscons.c,v 1.5 1997-08-25 07:50:30 jj Exp $
  * sbuscons.c: Routines specific to SBUS frame buffer consoles.
  *
  * Copyright (C) 1995 Peter Zaitcev (zaitcev@lab.ipmce.su)
@@ -85,7 +85,6 @@
 #define cmapsz 8192
 
 #include "suncons_font.h"
-#include <asm/linux_logo.h>
 
 #define ASM_BLITC
 
@@ -402,12 +401,12 @@ __initfunc(static void sbus_con_type_init_finish(void))
 	if (fbinfo[0].draw_penguin) {
 		(*fbinfo[0].draw_penguin)(x_margin, y_margin, ncpus);
 	} else if (con_depth == 8 && fbinfo[0].loadcmap) {
-		for (i = 0; i < LINUX_LOGO_COLORS; i++) {
+		for (i = 0; i < linux_logo_colors; i++) {
 			fbinfo[0].color_map CM(i+32,0) = linux_logo_red [i];
 			fbinfo[0].color_map CM(i+32,1) = linux_logo_green [i];
 			fbinfo[0].color_map CM(i+32,2) = linux_logo_blue [i];
 		}
-		(*fbinfo [0].loadcmap)(&fbinfo [0], 0, LINUX_LOGO_COLORS + 32);
+		(*fbinfo [0].loadcmap)(&fbinfo [0], 0, linux_logo_colors + 32);
 		for (i = 0; i < 80; i++, p += chars_per_line){
 		        for (cpu = 0; cpu < ncpus; cpu++){
 				memcpy (p + (cpu * 88), linux_logo + 80 * i, 80);
@@ -420,7 +419,7 @@ __initfunc(static void sbus_con_type_init_finish(void))
 	putconsxy(0, q);
 	ush = (unsigned short *) video_mem_base + video_num_columns * 2 + 20 + 11 * (ncpus - 1);
 
-	p = linux_logo_banner;
+	p = logo_banner;
 	for (; *p; p++, ush++) {
 		*ush = (attr << 8) + *p;
 		sbus_blitc (*ush, (unsigned long) ush);

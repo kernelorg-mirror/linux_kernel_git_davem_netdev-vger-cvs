@@ -1,4 +1,4 @@
-/* $Id: mach64.c,v 1.7 1997-08-25 06:01:13 davem Exp $
+/* $Id: mach64.c,v 1.8 1997-08-25 07:50:34 jj Exp $
  * mach64.c: Ultra/PCI Mach64 console driver.
  *
  * Just about all of this is from the PPC/mac driver, see that for
@@ -22,7 +22,6 @@
 #include <asm/pbm.h>
 #include <asm/fbio.h>
 #include <asm/sbus.h>
-#include <asm/linux_logo.h>
 
 #include "pcicons.h"
 #include "mach64.h"
