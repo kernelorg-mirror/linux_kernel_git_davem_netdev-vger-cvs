@@ -792,3 +792,9 @@ asmlinkage int sunos_killpg(int pgrp, int sig)
 {
 	return kill_pg(pgrp, sig, 0);
 }
+
+extern asmlinkage sunos_audit ()
+{
+	printk ("sys_audit\n");
+	return -1;
+}

@@ -452,7 +452,7 @@ C_LABEL(sunos_sys_table):
 	.long C_LABEL(sunos_nosys)		/* semsys */
 	.long C_LABEL(sunos_nosys)		/* msgsys -- 170 */
 	.long C_LABEL(sunos_nosys)		/* shmsys */
-	.long C_LABEL(sunos_nosys)		/* auditsys */
+	.long C_LABEL(sunos_audit)		/* auditsys */
 	.long C_LABEL(sunos_nosys)		/* rfssys */
 	.long C_LABEL(sunos_getdents)
 	.long C_LABEL(sys_setsid)		/* 175 */
