@@ -40,8 +40,6 @@
 
 #include <linux/openpromio.h>
 
-#define OPENPROM_MISC_MINOR 40
-
 static int openprom_options_node = 0;
 
 /*
@@ -78,6 +76,36 @@ static int copyin(struct openpromio *info, struct openpromio **opp_p)
 	return bufsize;
 }
 
+static int getstrings(struct openpromio *info, struct openpromio **opp_p)
+{
+	int n, bufsize;
+	char c;
+
+	if (!info || !opp_p)
+		return -EFAULT;
+
+	if (!(*opp_p = kmalloc(sizeof(int) + OPROMMAXPARAM + 1, GFP_KERNEL)))
+		return -ENOMEM;
+
+	memset(*opp_p, 0, sizeof(int) + OPROMMAXPARAM + 1);
+	(*opp_p)->oprom_size = 0;
+
+	n = bufsize = 0;
+	while ((n < 2) && (bufsize < OPROMMAXPARAM)) {
+		if (verify_area(VERIFY_READ, &info->oprom_array[bufsize], 1)) {
+			kfree(*opp_p);
+			return -EFAULT;
+		}
+		if ((c = get_user(&info->oprom_array[bufsize])) == '\0')
+			n++;
+		(*opp_p)->oprom_array[bufsize++] = c;
+	}
+	if (!n) {
+		kfree(*opp_p);
+		return -EINVAL;
+	}
+	return bufsize;
+}
 
 /*
  * Copy an openpromio structure in kernel space back to user space.
@@ -106,7 +134,11 @@ static int openprom_sunos_ioctl(struct inode * inode, struct file * file,
 	unsigned long flags;
 	int bufsize, len, error = 0;
 
-	bufsize = copyin((void *)arg, &opp);
+	if (cmd == OPROMSETOPT)
+		bufsize = getstrings((void *)arg, &opp);
+	else
+		bufsize = copyin((void *)arg, &opp);
+
 	if (bufsize < 0)
 		return bufsize;
 
@@ -126,8 +158,8 @@ static int openprom_sunos_ioctl(struct inode * inode, struct file * file,
 		len = prom_getproperty(node, opp->oprom_array, buffer, bufsize);
 		restore_flags(flags);
 
-		memset(opp->oprom_array, 0, bufsize);
 		memcpy(opp->oprom_array, buffer, len);
+		opp->oprom_array[len] = '\0';
 		opp->oprom_size = len;
 
 		error = copyout((void *)arg, opp, sizeof(int) + bufsize);
@@ -135,11 +167,6 @@ static int openprom_sunos_ioctl(struct inode * inode, struct file * file,
 
 	case OPROMNXTOPT:
 	case OPROMNXTPROP:
-		if ((file->f_mode & 1) == 0) {
-			error = -EBADF;
-			goto done;
-		}
-
 		save_flags(flags); cli();
 		buf = prom_nextprop(node, opp->oprom_array);
 		restore_flags(flags);
@@ -150,8 +177,8 @@ static int openprom_sunos_ioctl(struct inode * inode, struct file * file,
 			break;
 		}
 
-		memset(opp->oprom_array, 0, bufsize);
 		memcpy(opp->oprom_array, buf, len);
+		opp->oprom_array[len] = '\0';
 		opp->oprom_size = ++len;
 
 		error = copyout((void *)arg, opp, sizeof(int) + bufsize);
@@ -159,16 +186,8 @@ static int openprom_sunos_ioctl(struct inode * inode, struct file * file,
 
 	case OPROMSETOPT:
 	case OPROMSETOPT2:
-		if ((file->f_mode & 2) == 0) {
-			error = -EBADF;
-			goto done;
-		}
-
 		buf = opp->oprom_array + strlen(opp->oprom_array) + 1;
-		if (cmd == OPROMSETOPT)
-			len = strlen(buf) + 1;
-		else
-			len = opp->oprom_array + bufsize - buf;
+		len = opp->oprom_array + bufsize - buf;
 
 		printk(KERN_DEBUG "OPROMSETOPT%s %s='%s'\n",
 		       (cmd == OPROMSETOPT) ? "" : "2", opp->oprom_array, buf);
@@ -184,14 +203,9 @@ static int openprom_sunos_ioctl(struct inode * inode, struct file * file,
 
 	case OPROMNEXT:
 	case OPROMCHILD:
-		if ((file->f_mode & 1) == 0) {
-			error = -EBADF;
-			goto done;
-		}
-
 		if (bufsize < sizeof(int)) {
 			error = -EINVAL;
-			goto done;
+			break;
 		}
 
 		save_flags(flags); cli();
@@ -199,9 +213,9 @@ static int openprom_sunos_ioctl(struct inode * inode, struct file * file,
 			node = prom_nodeops->no_nextnode(*((int *)opp->oprom_array));
 		else
 			node = prom_nodeops->no_child(*((int *)opp->oprom_array));
+		*((int *)file->private_data) = node;
 		restore_flags(flags);
 
-		*((int *)file->private_data) = node;
 		*((int *)opp->oprom_array) = node;
 		opp->oprom_size = sizeof(int);
 
@@ -217,7 +231,7 @@ static int openprom_sunos_ioctl(struct inode * inode, struct file * file,
 
 		if (len > bufsize) {
 			error = -EINVAL;
-			goto done;
+			break;
 		}
 
 		strcpy(opp->oprom_array, buf);
@@ -238,7 +252,6 @@ static int openprom_sunos_ioctl(struct inode * inode, struct file * file,
 		break;
 	}
 
-done:
 	kfree(opp);
 	return error;
 }
@@ -573,7 +586,7 @@ static struct file_operations openprom_fops = {
 };
 
 static struct miscdevice misc_openprom = {
-	OPENPROM_MISC_MINOR, "openprom", &openprom_fops
+	SUN_OPENPROM_MINOR, "openprom", &openprom_fops
 };
 
 
