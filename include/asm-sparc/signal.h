@@ -1,8 +1,12 @@
-/* $Id: signal.h,v 1.25 1996-07-06 07:51:14 tridge Exp $ */
+/* $Id: signal.h,v 1.26 1996-07-07 09:16:35 tridge Exp $ */
 #ifndef _ASMSPARC_SIGNAL_H
 #define _ASMSPARC_SIGNAL_H
 
 #include <asm/sigcontext.h>
+
+#ifndef __ASSEMBLY__
+#include <linux/personality.h>
+#endif
 
 /* On the Sparc the signal handlers get passed a 'sub-signal' code
  * for certain signal types, which we document here.
@@ -154,13 +158,16 @@ struct sigaction {
 	__sighandler_t  sa_handler;
 	sigset_t        sa_mask;
 	unsigned long   sa_flags;
-#if 0
-	/* tridge: I pulled this one out as its unused and including it
-	   caused several sunos apps (including tcsh) to misbehave 
-	   badly. */
 	void (*sa_restorer) (void);     /* not used by Linux/SPARC yet */
-#endif
 };
+
+
+/* use the following macro to get the size of a sigaction struct
+   when copying to/from userland */
+#define SIGACTION_SIZE(personality) (((personality) & PER_BSD)?\
+				     sizeof(struct sigaction)-sizeof(void *):\
+				     sizeof(struct sigaction))
+
 
 #endif /* !(__ASSEMBLY__) */
 
