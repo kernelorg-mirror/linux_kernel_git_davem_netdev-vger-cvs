@@ -1,4 +1,4 @@
-/* $Id: fault.c,v 1.47 1995-12-20 21:24:11 davem Exp $
+/* $Id: fault.c,v 1.48 1995-12-25 23:20:01 davem Exp $
  * fault.c:  Page fault handlers for the Sparc.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -32,10 +32,6 @@ extern void die_if_kernel(char *,struct pt_regs *,long);
 
 struct linux_romvec *romvec;
 
-/* foo */
-
-int tbase_needs_unmapping;
-
 /* At boot time we determine these two values necessary for setting
  * up the segment maps and page table entries (pte's).
  */
@@ -48,13 +44,6 @@ int invalid_segment;
 int vac_size, vac_linesize, vac_do_hw_vac_flushes;
 int vac_entries_per_context, vac_entries_per_segment;
 int vac_entries_per_page;
-
-/*
- * Define this if things work differently on a i386 and a i486:
- * it will (on a i486) warn about kernel memory accesses that are
- * done without a 'verify_area(VERIFY_WRITE,..)'
- */
-#undef CONFIG_TEST_VERIFY_AREA
 
 /* Nice, simple, prom library does all the sweating for us. ;) */
 int prom_probe_memory (void)
@@ -125,10 +114,10 @@ asmlinkage void sparc_lvl15_nmi(struct pt_regs *regs, unsigned long serr,
 }
 
 /* Whee, looks like an i386 to me ;-) */
-asmlinkage void do_sparc_fault(struct pt_regs *regs, unsigned long tbr)
+asmlinkage void do_sparc_fault(struct pt_regs *regs)
 {
 	struct vm_area_struct *vma;
-	unsigned long address, error_code, trap_type;
+	unsigned long address, error_code;
 	unsigned long from_user = FAULT_CODE_USER;
 
 	if(regs->psr & PSR_PS)
@@ -136,20 +125,6 @@ asmlinkage void do_sparc_fault(struct pt_regs *regs, unsigned long tbr)
 
 	if(get_fault_info(&address, &error_code, from_user))
 		goto bad_area;
-
-	trap_type = ((tbr>>4)&0xff);
-	if(trap_type == SP_TRAP_TFLT) {
-		/* We play it 'safe'... */
-		address = regs->pc;
-		error_code = (from_user); /* no page, read */
-	} else if(trap_type != SP_TRAP_DFLT) {
-		panic("Bad sparc trap, trap_type not data or text fault...");
-	}
-
-#if 0
-	printk("<%s,%08lx,%c,%08lx>", current->comm,
-	       regs->pc, (from_user ? 'U' : 'K'), address);
-#endif
 
 	/* Now actually handle the fault.  Do kernel faults special,
 	 * because on the sun4c we could have faulted trying to read
@@ -219,124 +194,4 @@ bad_area:
 	       (unsigned long) current->mm->pgd);
 	show_regs(regs);
 	panic("KERNAL FAULT");
-}
-
-#if 1
-extern unsigned long sunos_sys_table[256];
-
-void check_wins(void)
-{
-	struct thread_struct *tsp = &current->tss;
-	int wincount=0;
-	unsigned long flags;
-
-	save_flags(flags); cli();
-	while(wincount < tsp->w_saved) {
-		if((tsp->reg_window[wincount].locals[7] >=
-		   (unsigned long) &sunos_sys_table[0]) &&
-		   (tsp->reg_window[wincount].locals[7] <
-		    (unsigned long) &sunos_sys_table[255])) {
-			printk("check_wins called from %p\n", __builtin_return_address(0));
-			breakpoint();
-		}
-		wincount++;
-	}
-	restore_flags(flags);
-}
-
-void kwin_fuckup(unsigned long sp)
-{
-	printk("Kernel regs written to user space! sp=%08lx\n", sp);
-	panic("Bad register windows.");
-}
-
-#endif
-
-/* When the user does not have a mapped stack and we either
- * need to read the users register window from that stack or
- * we need to save a window to that stack, control flow
- * ends up here to investigate the situation.  This is a
- * very odd situation where a 'user fault' happens from
- * kernel space.
- */
-
-/* #define DEBUG_WINFAULT */
-extern void show_regwindow(struct reg_window *);
-asmlinkage void do_sparc_winfault(struct pt_regs *regs, int push,
-				  unsigned long umask, unsigned long psr)
-{
-	int wincount = 0;
-	int signal = 0;
-	struct thread_struct *tsp = &current->tss;
-
-	flush_user_windows();
-#ifdef DEBUG_WINFAULT
-	{
-		int i;
-		printk("%s [%d]wfault<%d>: caller<%p> ", current->comm,
-		       current->pid, push, __builtin_return_address(0));
-		for(i = 0; i < tsp->w_saved; i++) {
-			printk("w[%d]sp<%08lx>: \n ",
-			       i, tsp->rwbuf_stkptrs[i]);
-			show_regwindow(&tsp->reg_window[i]);
-		}
-		if(push!=1)
-			printk("w[XXX]sp<%08lx>", regs->u_regs[UREG_FP]);
-		if(push!=2)
-			printk("\n");
-	}
-#endif
-	while(wincount < tsp->w_saved) {
-		if ((tsp->rwbuf_stkptrs[wincount] & 7) ||
-		    (tsp->rwbuf_stkptrs[wincount] > KERNBASE) ||
-		    verify_area(VERIFY_WRITE,
-				(char *) tsp->rwbuf_stkptrs[wincount],
-				sizeof(struct reg_window)) ||
-		    (tsp->rwbuf_stkptrs[wincount] < PAGE_SIZE)) {
-			signal = SIGILL;
-			break;
-		}			
-		/* Do it! */
-		memcpy((char *) tsp->rwbuf_stkptrs[wincount],
-		       (char *)&tsp->reg_window[wincount],
-		       sizeof(struct reg_window));
-		wincount++;
-	}
-	if(push != 1) {
-		/* We failed to pull a window from users stack.
-		 * For a window underflow from userland we need
-		 * to verify two stacks, for a return from trap
-		 * we need only inspect the one at UREG_FP.
-		 */
-		if((regs->u_regs[UREG_FP] & 7) ||
-		   (regs->u_regs[UREG_FP] > KERNBASE) ||
-		   verify_area(VERIFY_READ,
-			       (char *) regs->u_regs[UREG_FP],
-			       sizeof(struct reg_window)) ||
-		   (regs->u_regs[UREG_FP] < PAGE_SIZE))
-			signal = SIGILL;
-		else
-			memcpy((char *)&tsp->reg_window[0],
-			       (char *) regs->u_regs[UREG_FP],
-			       sizeof(struct reg_window));
-		if(push==2 && !signal) {
-			unsigned long sp = tsp->reg_window[0].ins[6];
-#ifdef DEBUG_WINFAULT
-			printk(", w[YYY]sp<%08lx>\n", sp);
-			show_regwindow(&tsp->reg_window[0]);
-#endif
-			if((sp & 7) || (sp > KERNBASE) ||
-			   verify_area(VERIFY_READ, (char *) sp,
-				       sizeof(struct reg_window)) ||
-			   (sp < PAGE_SIZE))
-				signal = SIGILL;
-			else
-				memcpy((char *)&tsp->reg_window[1],
-				       (char *) sp, sizeof(struct reg_window));
-		}
-	}
-	if(signal)
-		do_exit(signal);
-	else
-		tsp->w_saved = 0;
 }

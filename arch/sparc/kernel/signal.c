@@ -1,4 +1,4 @@
-/*  $Id: signal.c,v 1.25 1995-12-17 09:00:57 davem Exp $
+/*  $Id: signal.c,v 1.26 1995-12-25 23:19:55 davem Exp $
  *  linux/arch/sparc/kernel/signal.c
  *
  *  Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -88,12 +88,8 @@ do_magic_sparc_stuff(void)
 	while(this_win >= 0) {
 		sp = current->tss.rwbuf_stkptrs[this_win];
 		if(verify_area(VERIFY_WRITE, (char *)sp, sizeof(struct reg_window))) {
-			this_win--;
-			continue;
-		}
-		/* Check if in vma hole on older suns. */
-		if((sparc_cpu_model == sun4 || sparc_cpu_model == sun4c) &&
-		   (sp < 0xe0000000 && sp >=0x20000000)) {
+			printk("Skipping window %d in do_magic_sparc_stuff\n",
+			       this_win);
 			this_win--;
 			continue;
 		}
@@ -115,9 +111,7 @@ asmlinkage void do_sigreturn(struct pt_regs *regs)
 	struct sigcontext_struct *scptr =
 		(struct sigcontext_struct *) regs->u_regs[UREG_I0];
 
-	/* Make the stack consistant. */
-	flush_user_windows();
-	do_magic_sparc_stuff();
+	synchronize_user_stack();
 
 	/* Check sanity of the user arg. */
 	if(verify_area(VERIFY_READ, scptr, sizeof(struct sigcontext_struct)) ||
@@ -177,6 +171,7 @@ setup_frame(struct sigaction *sa, struct sigcontext_struct **fp,
 	int window = 0;
 	int old_status = current->tss.sstk_info.cur_status;
 
+	synchronize_user_stack();
 	sframep = (struct signal_sframe *) *fp;
 	sframep = (struct signal_sframe *) (((unsigned long) sframep)-SF_ALIGNEDSZ);
 	sc = &sframep->sig_context;
@@ -198,7 +193,6 @@ setup_frame(struct sigaction *sa, struct sigcontext_struct **fp,
 		return;
 	}
 	*fp = (struct sigcontext_struct *) sframep;
-	do_magic_sparc_stuff();
 
 	sc->sigc_onstack = old_status;
 	sc->sigc_mask = oldmask;

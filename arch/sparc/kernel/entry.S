@@ -1,4 +1,4 @@
-/* $Id: entry.S,v 1.70 1995-12-20 21:23:52 davem Exp $
+/* $Id: entry.S,v 1.71 1995-12-25 23:19:41 davem Exp $
  * arch/sparc/kernel/entry.S:  Sparc trap low-level entry points.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -119,7 +119,6 @@ C_LABEL(trap_low):
 	STORE_PT_YREG(sp, g2)
 	STORE_PT_PRIV(sp, l1, l2, l3, l6)
 
-	/* Cross your fingers... */
 	RESTORE_ALL
 
 
@@ -297,6 +296,7 @@ floppy_dosoftint:
 	.globl	bad_trap_handler
 bad_trap_handler:
 	SAVE_ALL
+
 	wr	%l0, PSR_ET, %psr
 	WRITE_PAUSE
 
@@ -304,6 +304,7 @@ bad_trap_handler:
 	mov	%l0, %o1		! psr
 	call	C_LABEL(do_hw_interrupt)
 	 mov	%l1, %o2		! pc
+
 	RESTORE_ALL
 	
 /* For now all IRQ's not registered get sent here. handler_irq() will
@@ -341,6 +342,7 @@ rie_checkbh:
 	subcc	%l5, 0x1, %l5
 	bne	2f	/* IRQ within IRQ, get out of here... */
 	 nop
+
 	sethi	%hi(C_LABEL(bh_active)), %l3
 	ld	[%l3 + %lo(C_LABEL(bh_active))], %g2
 	sethi	%hi(C_LABEL(bh_mask)), %l3
@@ -348,6 +350,7 @@ rie_checkbh:
 	andcc	%g2, %g3, %g0
 	be	2f
 	 nop
+
 	/* do_bottom_half must run at normal kernel priority, ie. all
 	 * IRQ's on.
 	 */
@@ -357,61 +360,12 @@ rie_checkbh:
 	WRITE_PAUSE
 	call	C_LABEL(do_bottom_half)	
 	 nop
+
 	/* Try again... */
 	b	rie_checkbh
 	 nop
 	
 2:
-	st	%l5, [%l4 + %lo(C_LABEL(intr_count))]
-	RESTORE_ALL
-
-/* Soft IRQ's are handled just like hard IRQ's except that we
- * need to clear the IRQ line ourselves (in the interrupt reg)
- * and we don't take care of bottom-half handlers here.  We'll
- * just deal with it at the next clock tick, and since software
- * IRQ's relatively don't happen that often....
- * XXX BIG XXX Turn the software IRQ bit we need to clear into
- * XXX BIG XXX an element reference in an array that we can set
- * XXX BIG XXX a boot time based upon arch type
- * XXX BIG XXX OR... rewrite the appropriate IRQ trap table
- * XXX BIG XXX entries once the arch is detected (sun4/4c or sun4m)
- *
- * XXX EVEN BIGGER XXX Linux has bh_handlers for software interrupts
- * XXX EVEN BIGGER XXX so we do not even have to worry about this
- * XXX EVEN BIGGER XXX brain damaged software interrupt mechanism.
- */
-
-	.align	4
-	.globl	soft_irq_entry
-soft_irq_entry:
-	SAVE_ALL
-
-	/* We have tucked the bit to clear in the int reg into
-	 * %l4, take care of it now before we do anything else.
-	 */
-	sethi	%hi(INTREG_VADDR), %l5
-	ldsb	[%l5 + %lo(INTREG_VADDR)], %l6
-	andn	%l6, %l4, %l6
-	stb	%l6, [%l5 + %lo(INTREG_VADDR)]
-
-	/* start atomic operation with respect to software interrupts */
-	sethi	%hi(C_LABEL(intr_count)), %l4
-	ld	[%l4 + %lo(C_LABEL(intr_count))], %l5
-	add	%l5, 0x1, %l5
-	st	%l5, [%l4 + %lo(C_LABEL(intr_count))]
-
-	or	%l0, PSR_PIL, %l4
-	wr	%l4, 0x0, %psr		! grrr!
-	wr	%l4, PSR_ET, %psr	! double grrr!
-
-	mov	%l7, %o0	
-	add	%sp, REGWIN_SZ, %o1
-	call	C_LABEL(handler_irq)
-	 nop
-
-	sethi	%hi(C_LABEL(intr_count)), %l4
-	ld	[%l4 + %lo(C_LABEL(intr_count))], %l5
-	subcc	%l5, 0x1, %l5
 	st	%l5, [%l4 + %lo(C_LABEL(intr_count))]
 
 	RESTORE_ALL
@@ -423,6 +377,7 @@ soft_irq_entry:
 	.globl	bad_instruction
 bad_instruction:
 	SAVE_ALL
+
 	wr	%l0, PSR_ET, %psr		! re-enable traps
 	WRITE_PAUSE
 
@@ -437,6 +392,7 @@ bad_instruction:
 	.globl	priv_instruction
 priv_instruction:
 	SAVE_ALL
+
 	wr	%l0, PSR_ET, %psr
 	WRITE_PAUSE
 
@@ -445,6 +401,7 @@ priv_instruction:
 	mov	%l2, %o2
 	call	C_LABEL(do_priv_instruction)
 	 mov	%l0, %o3
+
 	RESTORE_ALL
 
 	/* This routine handles unaligned data accesses.
@@ -453,6 +410,7 @@ priv_instruction:
 	.globl	mna_handler
 mna_handler:
 	SAVE_ALL
+
 	wr	%l0, PSR_ET, %psr		! re-enable traps
 	WRITE_PAUSE
 
@@ -461,6 +419,7 @@ mna_handler:
 	mov	%l2, %o2
 	call	C_LABEL(do_memaccess_unaligned)
 	 mov	%l0, %o3
+
 	RESTORE_ALL
 
 	/* This routine handles floating point disabled traps. */
@@ -468,6 +427,7 @@ mna_handler:
 	.globl	fpd_trap_handler
 fpd_trap_handler:
 	SAVE_ALL
+
 	wr	%l0, PSR_ET, %psr		! re-enable traps
 	WRITE_PAUSE
 
@@ -476,6 +436,7 @@ fpd_trap_handler:
 	mov	%l2, %o2
 	call	C_LABEL(do_fpd_trap)
 	 mov	%l0, %o3
+
 	RESTORE_ALL
 
 	/* This routine handles Floating Point Exceptions. */
@@ -494,6 +455,7 @@ fpe_trap_handler:
 
 1:
 	SAVE_ALL
+
 	wr	%l0, PSR_ET, %psr		! re-enable traps
 	WRITE_PAUSE
 
@@ -502,6 +464,7 @@ fpe_trap_handler:
 	mov	%l2, %o2
 	call	C_LABEL(do_fpe_trap)
 	 mov	%l0, %o3
+
 	RESTORE_ALL
 
 	/* This routine handles Tag Overflow Exceptions. */
@@ -509,6 +472,7 @@ fpe_trap_handler:
 	.globl	do_tag_overflow
 do_tag_overflow:
 	SAVE_ALL
+
 	wr	%l0, PSR_ET, %psr		! re-enable traps
 	WRITE_PAUSE
 
@@ -517,6 +481,7 @@ do_tag_overflow:
 	mov	%l2, %o2
 	call	C_LABEL(handle_tag_overflow)
 	 mov	%l0, %o3
+
 	RESTORE_ALL
 
 	/* This routine handles Watchpoint Exceptions. */
@@ -524,6 +489,7 @@ do_tag_overflow:
 	.globl	do_watchpoint
 do_watchpoint:
 	SAVE_ALL
+
 	wr	%l0, PSR_ET, %psr		! re-enable traps
 	WRITE_PAUSE
 
@@ -532,6 +498,7 @@ do_watchpoint:
 	mov	%l2, %o2
 	call	C_LABEL(handle_watchpoint)
 	 mov	%l0, %o3
+
 	RESTORE_ALL
 
 	/* This routine handles Register Access Exceptions. */
@@ -539,6 +506,7 @@ do_watchpoint:
 	.globl	do_reg_access
 do_reg_access:
 	SAVE_ALL
+
 	wr	%l0, PSR_ET, %psr		! re-enable traps
 	WRITE_PAUSE
 
@@ -547,6 +515,7 @@ do_reg_access:
 	mov	%l2, %o2
 	call	C_LABEL(handle_reg_access)
 	 mov	%l0, %o3
+
 	RESTORE_ALL
 
 	/* This routine handles Co-Processor Disabled Exceptions. */
@@ -554,6 +523,7 @@ do_reg_access:
 	.globl	do_cp_disabled
 do_cp_disabled:
 	SAVE_ALL
+
 	wr	%l0, PSR_ET, %psr		! re-enable traps
 	WRITE_PAUSE
 
@@ -562,6 +532,7 @@ do_cp_disabled:
 	mov	%l2, %o2
 	call	C_LABEL(handle_cp_disabled)
 	 mov	%l0, %o3
+
 	RESTORE_ALL
 
 	/* This routine handles Unimplemented FLUSH Exceptions. */
@@ -569,6 +540,7 @@ do_cp_disabled:
 	.globl	do_bad_flush
 do_bad_flush:
 	SAVE_ALL
+
 	wr	%l0, PSR_ET, %psr		! re-enable traps
 	WRITE_PAUSE
 
@@ -577,6 +549,7 @@ do_bad_flush:
 	mov	%l2, %o2
 	call	C_LABEL(handle_bad_flush)
 	 mov	%l0, %o3
+
 	RESTORE_ALL
 
 	/* This routine handles Co-Processor Exceptions. */
@@ -584,6 +557,7 @@ do_bad_flush:
 	.globl	do_cp_exception
 do_cp_exception:
 	SAVE_ALL
+
 	wr	%l0, PSR_ET, %psr		! re-enable traps
 	WRITE_PAUSE
 
@@ -592,6 +566,7 @@ do_cp_exception:
 	mov	%l2, %o2
 	call	C_LABEL(handle_cp_exception)
 	 mov	%l0, %o3
+
 	RESTORE_ALL
 
 	/* This routine handles Hardware Divide By Zero Exceptions. */
@@ -599,6 +574,7 @@ do_cp_exception:
 	.globl	do_hw_divzero
 do_hw_divzero:
 	SAVE_ALL
+
 	wr	%l0, PSR_ET, %psr		! re-enable traps
 	WRITE_PAUSE
 
@@ -607,6 +583,7 @@ do_hw_divzero:
 	mov	%l2, %o2
 	call	C_LABEL(handle_hw_divzero)
 	 mov	%l0, %o3
+
 	RESTORE_ALL
 
 	.align	4
@@ -653,6 +630,7 @@ setcc_trap_handler:
 	andn	%l0, %l5, %l0	! clear ICC bits in current %psr
 	and	%l4, %l5, %l4	! clear non-ICC bits in user value
 	or	%l4, %l0, %l4	! or them in... mix mix mix
+
 	wr	%l4, 0x0, %psr	! set new %psr
 	WRITE_PAUSE		! TI scumbags...
 
@@ -663,6 +641,7 @@ setcc_trap_handler:
 	.globl	linux_trap_nmi
 linux_trap_nmi:
 	SAVE_ALL
+
 	/* Ugh, we need to clear the IRQ line.  This is now
 	 * a very sun4c specific trap hanler...
 	 */
@@ -699,13 +678,13 @@ linux_trap_nmi:
 	.globl	sparc_fault
 sparc_fault:
 	SAVE_ALL
-	rd	%tbr, %o1
 
 	wr	%l0, PSR_ET, %psr
 	WRITE_PAUSE
 
 	call	C_LABEL(do_sparc_fault)
 	 add	%sp, REGWIN_SZ, %o0
+
 	RESTORE_ALL
 
 	/* SunOS uses syscall zero as the 'indirect syscall' it looks
@@ -716,7 +695,7 @@ sparc_fault:
 C_LABEL(sunos_indir):
 	ld	[%sp + REGWIN_SZ + PT_I0], %g1
 	cmp	%g1, NR_SYSCALLS
-	bleu,a	1f
+	blu,a	1f
 	 sll	%g1, 0x2, %g1
 
 	set	C_LABEL(sunos_nosys), %l6
@@ -763,6 +742,7 @@ C_LABEL(sys_sigpause):
 	 add	%sp, REGWIN_SZ, %o1
 
 	st	%o0, [%sp + REGWIN_SZ + PT_I0]
+
 	RESTORE_ALL
 
 	.align	4
@@ -772,6 +752,7 @@ C_LABEL(sys_sigsuspend):
 	 add	%sp, REGWIN_SZ, %o1
 
 	st	%o0, [%sp + REGWIN_SZ + PT_I0]
+
 	RESTORE_ALL
 
 	.align	4
@@ -854,7 +835,7 @@ linux_sparc_syscall:
 	/* SAVE_ALL may have blown away %g1, reload it. */
 	ld	[%sp + REGWIN_SZ + PT_G1], %g1
 	cmp	%g1, NR_SYSCALLS
-	bleu,a	1f
+	blu,a	1f
 	 sll	%g1, 0x2, %g1
 
 	set	C_LABEL(sys_ni_syscall), %l6
@@ -904,7 +885,7 @@ C_LABEL(ret_sys_call):
 	 */
 2:
 	ld	[%sp + REGWIN_SZ + PT_NPC], %l1	/* pc  = npc   */
-	add	%l1, 0x4, %l2				/* npc = npc+4 */
+	add	%l1, 0x4, %l2			/* npc = npc+4 */
 	st	%l1, [%sp + REGWIN_SZ + PT_PC]
 	st	%l2, [%sp + REGWIN_SZ + PT_NPC]
 
@@ -915,28 +896,6 @@ C_LABEL(ret_sys_call):
 #endif
 
 	RESTORE_ALL
-
-	.globl	C_LABEL(flush_user_windows)
-C_LABEL(flush_user_windows):
-	LOAD_CURRENT(g2)
-	ld	[%g2 + THREAD_UMASK], %g1
-	orcc	%g0, %g1, %g0
-	be	3f
-	 clr	%g3
-1:
-	_SV
-	LOAD_CURRENT(g2)
-	ld	[%g2 + THREAD_UMASK], %g1
-	orcc	%g0, %g1, %g0
-	bne	1b
-	 add	%g3, 1, %g3
-2:
-	subcc	%g3, 1, %g3
-	bne	2b
-	 _RS
-3:
-	jmp	%o7 + 0x8
-	 nop
 
 /* Saving and restoring the FPU state is best done from lowlevel code.
  *

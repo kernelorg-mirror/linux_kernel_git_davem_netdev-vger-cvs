@@ -1,4 +1,4 @@
-/* $Id: rtrap.S,v 1.15 1995-12-20 21:23:58 davem Exp $
+/* $Id: rtrap.S,v 1.16 1995-12-25 23:19:48 davem Exp $
  * rtrap.S: Return from Sparc trap low-level code.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -53,7 +53,7 @@ ret_trap_entry:
 	sethi	%hi(C_LABEL(need_resched)), %twin_tmp1
 	ld	[%twin_tmp1 + %lo(C_LABEL(need_resched))], %twin_tmp2
 
-	cmp	%twin_tmp2, 0x0
+	cmp	%twin_tmp2, 0
 	be	signal_p
 	 nop
 
@@ -76,15 +76,13 @@ signal_p:
 	 nop
 
 	ld	[%twin_tmp1 + TASK_SIGNAL], %twin_tmp2
-	ld	[%twin_tmp1 + TASK_BLOCKED], %twin_tmp3
-	andncc	%twin_tmp2, %twin_tmp3, %twin_tmp2
+	ld	[%twin_tmp1 + TASK_BLOCKED], %o0
+	andncc	%twin_tmp2, %o0, %g0
 	be	ret_trap_continue
 	 nop
 
-	mov	%twin_tmp3, %o0		! oldmask
-	add	%sp, REGWIN_SZ, %o1	! pt_regs ptr
 	call	C_LABEL(do_signal)
-	 nop
+	 add	%sp, REGWIN_SZ, %o1	! pt_regs ptr
 
 	/* Fall through... */
 ret_trap_continue:
@@ -102,11 +100,10 @@ ret_trap_continue:
 	wr	%t_psr, PSR_ET, %psr
 	WRITE_PAUSE
 
-	mov	1, %o1
-	call	C_LABEL(do_sparc_winfault)
-	 add	%sp, REGWIN_SZ, %o0
+	call	C_LABEL(try_to_clear_window_buffer)
+	 nop
 
-	b	ret_trap_entry
+	b	ret_trap_continue
 	 nop
 
 ret_trap_nobufwins:
@@ -172,7 +169,7 @@ ret_trap_unaligned_pc:
 	call	C_LABEL(do_memaccess_unaligned)
 	 nop
 
-	b	ret_trap_entry
+	b	ret_trap_entry			! maybe signal posted
 	 nop
 
 ret_trap_kernel:
@@ -223,12 +220,10 @@ ret_trap_user_stack_is_bolixed:
 	wr	%t_psr, PSR_ET, %psr
 	WRITE_PAUSE
 
-	mov	0, %o1
-	call	C_LABEL(do_sparc_winfault)
+	call	C_LABEL(try_to_grab_rett_window)
 	 add	%sp, REGWIN_SZ, %o0
 
-	/* Try it all again. */
-	b	ret_trap_entry
+	b	ret_trap_continue
 	 nop
 
 	.globl	C_LABEL(sun4c_rett_stackchk)

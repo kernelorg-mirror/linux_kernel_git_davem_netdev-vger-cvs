@@ -1,4 +1,4 @@
-/* $Id: wof.S,v 1.17 1995-12-17 09:01:18 davem Exp $
+/* $Id: wof.S,v 1.18 1995-12-25 23:19:51 davem Exp $
  * wof.S: Sparc window overflow handler.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -249,9 +249,8 @@ spnwin_patch3:	and	%twin_tmp, 0xff, %twin_tmp	! patched on 7win Sparcs
 	wr	%t_psr, PSR_ET, %psr
 	WRITE_PAUSE
 
-	mov	1, %o1
-	call	C_LABEL(do_sparc_winfault)
-	 add	%sp, REGWIN_SZ, %o0
+	call	C_LABEL(try_to_clear_window_buffer)
+	 nop
 
 	/* Return from trap if C-code actually fixes things, if it
 	 * doesn't then we never get this far as the process will

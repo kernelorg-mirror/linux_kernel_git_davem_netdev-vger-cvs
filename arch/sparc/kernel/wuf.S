@@ -1,4 +1,4 @@
-/* $Id: wuf.S,v 1.15 1995-12-10 06:24:57 davem Exp $
+/* $Id: wuf.S,v 1.16 1995-12-25 23:19:53 davem Exp $
  * wuf.S: Window underflow trap handler for the Sparc.
  *
  * Copyright (C) 1995 David S. Miller
@@ -181,14 +181,9 @@ fwin_user_stack_is_bolixed:
 	wr	%t_psr, PSR_ET, %psr			! enable traps
 	WRITE_PAUSE
 
-	mov	2, %o1
-	call	C_LABEL(do_sparc_winfault)		! call c-code
-	 add	%sp, REGWIN_SZ, %o0			! pt_regs ptr is arg0
+	call	C_LABEL(try_to_grab_wuf_windows)
+	 add	%sp, REGWIN_SZ, %o0
 
-	/* Return from trap if C-code actually fixes things, if it
-	 * doesn't then we never get this far as the process will
-	 * be given the look of death from Commander Peanut.
-	 */
 	b	ret_trap_entry
 	 nop
 
