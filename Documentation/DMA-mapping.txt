@@ -695,7 +695,7 @@ On many platforms, pci_unmap_{single,page}() is simply a nop.
 Therefore, keeping track of the mapping address and length is a waste
 of space.  Instead of filling your drivers up with ifdefs and the like
 to "work around" this (which would defeat the whole purpose of a
-portable) the following facilities are provided.
+portable API) the following facilities are provided.
 
 Actually, instead of describing the macros one by one, we'll
 transform some example code.
