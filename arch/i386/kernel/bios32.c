@@ -1,7 +1,7 @@
 /*
  * bios32.c - Low-Level PCI Access
  *
- * $Id: bios32.c,v 1.23 1998/02/13 14:15:48 mj Exp $
+ * $Id: bios32.c,v 1.24 1998/02/13 14:41:55 mj Exp $
  *
  * Sponsored by
  *	iX Multiuser Multitasking Magazine
@@ -127,8 +127,11 @@ int pcibios_read_config_byte (unsigned char bus,
 {
 	if (where == PCI_INTERRUPT_LINE) {
 		struct pci_dev *dev = pci_find_slot(bus, device_fn);
-		*value = (dev ? dev->irq : 0);
-		return 0;
+
+		if (dev) {
+			*value = dev->irq;
+			return 0;
+		}
 	}
 
 	return access_pci->read_config_byte(bus, device_fn, where, value);
