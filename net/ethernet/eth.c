@@ -132,9 +132,7 @@ int eth_header(struct sk_buff *skb, struct device *dev, unsigned short type,
 
 	if (dev->flags & IFF_LOOPBACK) 
 	{
-		int i;
-		for(i = 0; i < dev->addr_len; i++)
-			eth->h_dest[i] = 0;
+		memset(eth->h_dest, 0, dev->addr_len);
 		return(dev->hard_header_len);
 	}
 	
