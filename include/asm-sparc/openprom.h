@@ -305,6 +305,22 @@ struct linux_nodeops {
 	char* 	(*no_nextprop)(int node, char*  name);
 };
 
+/* More fun PROM structures for device probing. */
+#define PROMREG_MAX     8
+#define PROMVADDR_MAX   8
+#define PROMINTR_MAX    8
+
+struct linux_prom_registers {
+  int which_io;         /* is this in OBIO space? */
+  char *phys_addr;      /* The physical address of this register */
+  int reg_size;         /* How many bytes does this register take up? */
+};
+
+struct linux_prom_irqs {
+  int pri;    /* IRQ priority */
+  int vector; /* This is foobar, what does it do? */
+};
+
 /* Property retrieving functions */
 int prom_getprop  (int node, char *name, void *buf, int bufsize);
 int prom_getint   (int node, char *prop_name);
