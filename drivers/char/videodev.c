@@ -39,6 +39,9 @@ static struct video_device *video_device[VIDEO_NUM_DEVICES];
 #ifdef CONFIG_VIDEO_BT848
 extern int init_bttv_cards(struct video_init *);
 #endif
+#ifdef CONFIG_VIDEO_SAA5249
+extern int init_saa_5249(struct video_init *);
+#endif	
 #ifdef CONFIG_VIDEO_CQCAM
 extern int init_colour_qcams(struct video_init *);
 #endif
@@ -50,6 +53,9 @@ static struct video_init video_init_list[]={
 #ifdef CONFIG_VIDEO_BT848
 	{"bttv", init_bttv_cards},
 #endif	
+#ifdef CONFIG_VIDEO_SAA5249
+	{"saa5249", init_saa_5249},
+#endif	
 #ifdef CONFIG_VIDEO_CQCAM
 	{"c-qcam", init_colour_qcams},
 #endif	
@@ -57,7 +63,7 @@ static struct video_init video_init_list[]={
 	{"bw-qcam", init_bw_qcams},
 #endif	
 #ifdef CONFIG_VIDEO_PMS
-	{"PMS", init_pms_cards}, 	/* not defined anywhere */
+	{"PMS", init_pms_cards}, 
 #endif	
 	{"end", NULL}
 };
@@ -179,6 +185,10 @@ int video_register_device(struct video_device *vfd, int type)
 		case VFL_TYPE_GRABBER:
 			base=0;
 			end=64;
+			break;
+		case VFL_TYPE_VTX:
+			base=192;
+			end=224;
 			break;
 		case VFL_TYPE_VBI:
 			base=224;
