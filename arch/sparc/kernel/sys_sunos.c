@@ -227,7 +227,7 @@ asmlinkage int sunos_mincore(unsigned long addr, unsigned long len, char *array)
 	/* Wheee, go through pte's */
 	pnum = 0;
 	for(limit = addr + len; addr < limit; addr += PAGE_SIZE, pnum++) {
-		pgdp = pgd_offset(current, addr);
+		pgdp = pgd_offset(current->mm, addr);
 		if(pgd_none(*pgdp))
 			return -ENOMEM; /* As per SunOS manpage */
 		pmdp = pmd_offset(pgdp, addr);
@@ -274,7 +274,7 @@ struct sunos_dirent {
 };
 
 struct sunos_dirent_callback {
-    struct sunos_dirent *current;
+    struct sunos_dirent *curr;
     struct sunos_dirent *previous;
     int count;
     int error;
@@ -296,7 +296,7 @@ static int sunos_filldir(void * __buf, const char * name, int namlen,
 	dirent = buf->previous;
 	if (dirent)
 		put_user(offset, &dirent->d_off);
-	dirent = buf->current;
+	dirent = buf->curr;
 	buf->previous = dirent;
 	put_user(ino, &dirent->d_ino);
 	put_user((strlen(name)), &dirent->d_namlen);
@@ -304,7 +304,7 @@ static int sunos_filldir(void * __buf, const char * name, int namlen,
 	memcpy_tofs(dirent->d_name, name, namlen);
 	put_user(0, dirent->d_name + namlen);
 	((char *) dirent) += reclen;
-	buf->current = dirent;
+	buf->curr = dirent;
 	buf->count -= reclen;
 	return 0;
 }
@@ -325,7 +325,7 @@ asmlinkage int sunos_getdents(unsigned int fd, void * dirent, int cnt)
 	if(cnt < (sizeof(struct sunos_dirent) + 255))
 		return -EINVAL;
 
-	buf.current = (struct sunos_dirent *) dirent;
+	buf.curr = (struct sunos_dirent *) dirent;
 	buf.previous = NULL;
 	buf.count = cnt;
 	buf.error = 0;
