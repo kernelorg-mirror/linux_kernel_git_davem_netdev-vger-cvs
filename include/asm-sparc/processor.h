@@ -132,7 +132,8 @@ extern inline void end_bh_atomic(void)
 /*
  * Do necessary setup to start up a newly executed thread.
  */
-void start_thread(struct pt_regs * regs, unsigned long sp, unsigned long fp)
+static inline void start_thread(struct pt_regs * regs, unsigned long sp,
+				unsigned long fp)
 {
 	halt();
 }
