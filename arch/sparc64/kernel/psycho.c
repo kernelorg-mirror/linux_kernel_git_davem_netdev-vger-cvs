@@ -1,4 +1,4 @@
-/* $Id: psycho.c,v 1.10 1997-08-18 21:49:18 davem Exp $
+/* $Id: psycho.c,v 1.11 1997-08-19 05:44:25 davem Exp $
  * psycho.c: Ultra/AX U2P PCI controller support.
  *
  * Copyright (C) 1997 David S. Miller (davem@caipfs.rutgers.edu)
@@ -524,6 +524,10 @@ static void fixup_regs(struct pci_dev *pdev,
 			prom_printf("fixup_doit: YIEEE, cannot find PBM ranges\n");
 		}
 		pdev->base_address[brindex] = (unsigned long)__va(pci_addr);
+
+		/* Preserve I/O space bit. */
+		if(bustype == 0x1)
+			pdev->base_address[brindex] |= 1;
 	}
 
 	/* Now handle assignments PROM did not take care of. */
@@ -557,6 +561,8 @@ static void fixup_regs(struct pci_dev *pdev,
 				pcibios_read_config_dword(pdev->bus->number,
 							  pdev->devfn,
 							  breg, &size);
+				if(io)
+					size &= ~1;
 				size = (~(size) + 1);
 				if(!size)
 					continue;
@@ -617,6 +623,10 @@ static void fixup_regs(struct pci_dev *pdev,
 						    "PBM ranges\n");
 				}
 				pdev->base_address[ridx] = (unsigned long)__va(pci_addr);
+
+				/* Preserve I/O space bit. */
+				if(io)
+					pdev->base_address[ridx] |= 1;
 			}
 		}
 	}
