@@ -403,7 +403,7 @@ __initfunc(void vesafb_init(void))
 	video_linelength    = screen_info.lfb_linelength;
 	video_size          = video_linelength * video_height /* screen_info.lfb_size */;
 	video_visual = (video_bpp == 8) ?
-		FB_VISUAL_PSEUDOCOLOR : FB_VISUAL_DIRECTCOLOR;
+		FB_VISUAL_PSEUDOCOLOR : FB_VISUAL_TRUECOLOR;
         video_vbase = ioremap((unsigned long)video_base, video_size);
 
 	printk("vesafb: %dx%dx%d, linelength=%d\n",
