@@ -93,6 +93,9 @@ pte_t (*pte_mkdirty)(pte_t);
 pte_t (*pte_mkyoung)(pte_t);
 pte_t (*pte_mkcow)(pte_t);
 
+unsigned long (*sparc_virt_to_phys)(unsigned long);
+unsigned long (*sparc_phys_to_virt)(unsigned long);
+
 extern void ld_mmu_sun4c(void);
 extern void ld_mmu_srmmu(void);
 
