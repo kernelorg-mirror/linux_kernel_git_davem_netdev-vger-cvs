@@ -79,13 +79,13 @@ fill_window_entry:
 	/* Compute what the new %wim is going to be if we retrieve
 	 * the proper window off of the stack.
 	 */
-fnwin_patch1:	srl	%t_wim, 7, %twin_tmp2
 		sll	%t_wim, 1, %twin_tmp1
+fnwin_patch1:	srl	%t_wim, 7, %twin_tmp2
 		or	%twin_tmp1, %twin_tmp2, %twin_tmp1
 fnwin_patch2:	and	%twin_tmp1, 0xff, %twin_tmp1
 
-		wr	%twin_tmp1, 0x0, %wim	/* Make window 'I' invalid */
-		WRITE_PAUSE
+	wr	%twin_tmp1, 0x0, %wim	/* Make window 'I' invalid */
+	WRITE_PAUSE
 
 	andcc	%t_psr, PSR_PS, %g0
 	be	fwin_from_user
