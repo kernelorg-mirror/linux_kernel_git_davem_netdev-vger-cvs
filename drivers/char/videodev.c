@@ -80,6 +80,8 @@ static ssize_t video_read(struct file *file,
 	return vfl->read(vfl, buf, count, file->f_flags&O_NONBLOCK);
 }
 
+
+
 /*
  *	Write for now does nothing. No reason it shouldnt do overlay setting
  *	for some boards I guess..
@@ -168,6 +170,16 @@ static int video_ioctl(struct inode *inode, struct file *file,
 /*
  *	We need to do MMAP support
  */
+ 
+ 
+int video_mmap(struct file *file, struct vm_area_struct *vma)
+{
+	struct video_device *vfl=video_device[MINOR(file->f_dentry->d_inode->i_rdev)];
+	if(vfl->mmap)
+		return vfl->mmap(vfl, (char *)vma->vm_start, 
+				(unsigned long)(vma->vm_end-vma->vm_start));
+	return -EINVAL;
+}
 
 /*
  *	Video For Linux device drivers request registration here.
@@ -245,7 +257,7 @@ static struct file_operations video_fops=
 	NULL,	/* readdir */
 	NULL,	/* poll */
 	video_ioctl,
-	NULL,	/* mmap */
+	video_mmap,
 	video_open,
 	video_release
 };
