@@ -50,6 +50,11 @@ extern unsigned int BIOS_revision;
  */
 #define TASK_UNMAPPED_BASE	(TASK_SIZE / 3)
 
+#define COPY_TASK_STRUCT(dst, src) 	\
+do {					\
+	*dst = *src;			\
+} while (0)
+
 /*
  * Size of io_bitmap in longwords: 32 is ports 0-0x3ff.
  */

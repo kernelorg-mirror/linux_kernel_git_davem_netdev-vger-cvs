@@ -1,4 +1,4 @@
-/* $Id: processor.h,v 1.60 1997-09-18 10:41:59 rth Exp $
+/* $Id: processor.h,v 1.61 1997-10-22 09:25:42 jj Exp $
  * include/asm-sparc/processor.h
  *
  * Copyright (C) 1994 David S. Miller (davem@caip.rutgers.edu)
@@ -34,6 +34,11 @@
  * we can make our access_ok test faster
  */
 #define TASK_SIZE	(page_offset)
+
+#define COPY_TASK_STRUCT(dst, src) 	\
+do {					\
+	*dst = *src;			\
+} while (0)
 
 struct fpq {
 	unsigned long *insn_addr;

@@ -27,6 +27,11 @@
 #define EISA_bus 0
 #define MCA_bus 0
 
+#define COPY_TASK_STRUCT(dst, src) 	\
+do {					\
+	*dst = *src;			\
+} while (0)
+
 /* 
  * if you change this structure, you must change the code and offsets
  * in m68k/machasm.S
