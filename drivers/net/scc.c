@@ -1,4 +1,4 @@
-#define RCS_ID "$Id: scc.c,v 1.7 1997/04/11 08:55:15 davem Exp $"
+#define RCS_ID "$Id: scc.c,v 1.8 1997/04/15 09:01:52 davem Exp $"
 
 #define VERSION "3.0"
 #define BANNER  "Z8530 SCC driver version "VERSION".dl1bke (experimental) by DL1BKE\n"
@@ -153,6 +153,7 @@
 #include <linux/if_ether.h>
 #include <linux/if_arp.h>
 #include <linux/socket.h>
+#include <linux/init.h>
 
 #include <linux/scc.h>
 #include "z8530.h"
@@ -2153,7 +2154,7 @@ struct proc_dir_entry scc_proc_dir_entry =
 /* * 			Init SCC driver 			      * */
 /* ******************************************************************** */
 
-int scc_init (void)
+__initfunc(int scc_init (void))
 {
 	int chip, chan, k, result;
 	char devname[10];

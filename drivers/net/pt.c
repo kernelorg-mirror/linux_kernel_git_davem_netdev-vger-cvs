@@ -92,6 +92,7 @@
 #include <linux/timer.h>
 #include <linux/if_arp.h>
 #include <linux/pt.h>
+#include <linux/init.h>
 #include "z8530.h"
 #include <net/ax25.h>
 
@@ -480,12 +481,12 @@ static void chipset_init(struct device *dev)
 
 
 
-int pt_init(void)
+__initfunc(int pt_init(void))
 {
     int *port;
     int ioaddr = 0;
     int card_type = 0;
-    int ports[] =
+    int ports[] __initdata =
     { 0x230, 0x240, 0x250, 0x260, 0x270, 0x280, 0x290, 0x2a0,
       0x2b0, 0x300, 0x330, 0x3f0,  0};
 
@@ -542,7 +543,7 @@ int pt_init(void)
 /*
  * Probe for PT card.  Also initialises the timers
  */
-static int hw_probe(int ioaddr)
+__initfunc(static int hw_probe(int ioaddr))
 {
     int time = 1000;		/* Number of milliseconds to test */
     int a = 1;

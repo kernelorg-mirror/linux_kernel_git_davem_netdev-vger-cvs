@@ -3907,8 +3907,8 @@ wavelan_close(device *	dev)
  * device structure
  * (called by wavelan_probe() & via init_module())
  */
-static int
-wavelan_config(device *	dev)
+__initfunc(static int
+wavelan_config(device *	dev))
 {
   u_short	ioaddr = dev->base_addr;
   u_char	irq_mask;
@@ -4023,8 +4023,8 @@ wavelan_config(device *	dev)
  * As this function is called outside the wavelan module, it should be
  * declared extern, but it seem to cause troubles...
  */
-/* extern */ int
-wavelan_probe(device *	dev)
+/* extern */ __initfunc(int
+wavelan_probe(device *	dev))
 {
   short		base_addr;
   mac_addr	mac;		/* Mac address (check wavelan existence) */
