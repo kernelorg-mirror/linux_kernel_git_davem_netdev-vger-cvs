@@ -49,7 +49,7 @@
 #undef USE_STATIC_SCSI_MEMORY
 
 /*
-static const char RCSid[] = "$Header: /vger/u4/cvs/linux/drivers/scsi/scsi.c,v 1.1.1.1 1995/10/27 00:46:26 davem Exp $";
+static const char RCSid[] = "$Header: /vger/u4/cvs/linux/drivers/scsi/scsi.c,v 1.2 1995/11/10 20:02:10 davem Exp $";
 */
 
 
@@ -3107,12 +3107,6 @@ void cleanup_module( void)
 
     timer_table[SCSI_TIMER].fn = NULL;
     timer_table[SCSI_TIMER].expires = 0;
-    /*
-     * Supposedly you just do this, and the last symtab registered will
-     * be removed.  If someone else registered a symtab, this could
-     * blow up in our faces.  FIXME.
-     */
-    register_symtab(0);
 }
 #endif /* MODULE */
 

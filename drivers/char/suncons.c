@@ -113,49 +113,41 @@ __set_origin(unsigned short offset)
 	 */
 }
 
-/* our stupid cursor 8x16 bitmap */
-static unsigned char con_cursor[] = {
-	0x0, 0x0, 0x0, 0x0, 0x0, 0x0, 0x0, 0x0,
-	0x0, 0x0, 0x0, 0x0, 0x0, 0x0, 0xf, 0xf,
-};
-
-static unsigned char cursor_save[] = {
-	0x0, 0x0, 0x0, 0x0, 0x0, 0x0, 0x0, 0x0,
-	0x0, 0x0, 0x0, 0x0, 0x0, 0x0, 0x0, 0x0,
-};
-
-/*
+/* For the cursor, we just invert the 8x16 block at the cursor
+ * location.  Easy enough...
+ *
  * Hide the cursor from view, during blanking, usually...
  */
-static int cursor_pos = 0;
+static int cursor_pos = -1;
 void
 hide_cursor(void)
 {
-#if 0 /* THIS NEEDS WORK */
 	unsigned long flags;
 	unsigned char *dst;
 	int j;
 
 	save_flags(flags); cli();
 
-	dst = (unsigned char *)((unsigned long)con_fb_base + FBUF_OFFSET(cursor_pos));
-	/* We just zero out the area for now.  Certain graphics
-	 * cards like the cg6 have a hardware cursor that we could
-	 * use, but this is an optimization for some time later.
-	 */
-	if(con_type == BWTWO) { /* 1-plane */
-		for(j = 0; j < 16; j++, dst += CHARS_PER_LINE)
-			*dst = 0;
+	if(cursor_pos != -1) {
+		dst = (unsigned char *)((unsigned long)con_fb_base +
+					FBUF_OFFSET(cursor_pos));
+		/* We just zero out the area for now.  Certain graphics
+		 * cards like the cg6 have a hardware cursor that we could
+		 * use, but this is an optimization for some time later.
+		 */
+		if(con_type == BWTWO) { /* 1-plane */
+			for(j = 0; j < 16; j++, dst += CHARS_PER_LINE)
+				*dst = 0;
+		}
 	}
+	cursor_pos = -1;
 
 	restore_flags(flags);
-#endif
 }
 
 void
 set_cursor(int currcons)
 {
-#if 0 /* THIS NEEDS WORK */
 	int j, idx, oldpos;
 	unsigned char *dst, *opos;
 	unsigned long flags;
@@ -174,24 +166,30 @@ set_cursor(int currcons)
 	if (deccm) {
 		dst = (unsigned char *)((unsigned long)con_fb_base + FBUF_OFFSET(idx));
 		opos = (unsigned char *)((unsigned long)con_fb_base + FBUF_OFFSET(oldpos));
+
 		if (con_type == BWTWO) { /* 1-plane */
-			for(j=0; j < 16; j++, dst+=CHARS_PER_LINE, opos+=CHARS_PER_LINE) {
-				*opos = cursor_save[j];
-				cursor_save[j] = *dst;
-				*dst = con_cursor[j];
+			if(oldpos != -1) {
+				/* Restore what was at the old position */
+				for(j=0; j < 16; j++, dst += CHARS_PER_LINE,
+					    opos += CHARS_PER_LINE) {
+					*opos = ~*opos;
+				}
+			}
+			for(j=0; j < 16; j++, dst+=CHARS_PER_LINE,
+				    opos+=CHARS_PER_LINE) {
+				*dst = ~*dst;
 			}
 		}
 	} else
 		hide_cursor();
 
 	restore_flags(flags);
-#endif
 }
 
 unsigned long
 con_type_init(unsigned long kmem_start, char *display_desc)
 {
-        can_do_color = 0; /* XXX */
+        can_do_color = (con_type != BWTWO);
 
         /*
 	 * fake the screen memory with some CPU memory
@@ -460,21 +458,17 @@ sun_console_init(void)
 int
 sun_blitc(unsigned int charattr, unsigned long addr)
 {
-	int j;
+	int j, idx;
 	unsigned char *dst, *font_row;
 
-	/* Character resolution is always 128 x 54 so this is cheap.
-	 * GCC's cse pass will do justice to the following.
-	 */
-	dst = (unsigned char *)(((unsigned long)con_fb_base) +
-				FBUF_OFFSET(((addr - video_mem_base)>>1)));
+	idx = (addr - video_mem_base) >> 1;
+
+	/* Invalidate the cursor position if necessary. */
+	if(idx == cursor_pos)
+		cursor_pos = -1;
+	dst = (unsigned char *)(((unsigned long)con_fb_base) + FBUF_OFFSET(idx));
 	font_row = &vga_font[(charattr & 0xff) << 4];
-#if 0
-	prom_printf("sun_blitc: con_fb_base<%08lx>dst<%08lx>font_row<%08lx>index<%d>\n",
-		    con_fb_base, dst, font_row, (addr - video_mem_base)>>1);
-	prom_printf("           video_mem_base<%08lx>video_mem_term<%08lx>addr<%08lx>\n",
-		    video_mem_base, video_mem_term, addr);
-#endif
+
 	if (con_type == BWTWO) {
 		for(j = 0; j < 16; j++, font_row++, dst+=CHARS_PER_LINE)
 			*dst = *font_row;

@@ -49,7 +49,7 @@
  *     install a new bsd_comp.c file. Don't change the format of that
  *     line otherwise, so the installation script can recognize it.
  *
- * $Id: bsd_comp.c,v 1.1.1.1 1995/10/27 00:46:04 davem Exp $
+ * $Id: bsd_comp.c,v 1.2 1995/11/10 19:59:35 davem Exp $
  */
 
 #ifndef MODULE
@@ -1197,8 +1197,5 @@ init_module(void)
 void
 cleanup_module(void)
 {
-	if (MOD_IN_USE)
-		printk("ppp_bsd_comp: device busy, remove delayed\n");
-	else
-		ppp_unregister_compressor (&ppp_bsd_compress);
+	ppp_unregister_compressor (&ppp_bsd_compress);
 }
