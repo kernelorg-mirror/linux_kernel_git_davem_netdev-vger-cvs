@@ -1,5 +1,5 @@
 /*
- * $Id: locks.c,v 1.13 1998/02/06 10:18:08 cort Exp $
+ * $Id: locks.c,v 1.14 1998/03/12 07:32:13 cort Exp $
  *
  * Locks for smp ppc 
  * 
@@ -26,7 +26,6 @@ void _spin_lock(spinlock_t *lock)
 #ifdef DEBUG_LOCKS
 	int stuck = INIT_STUCK;
 #endif /* DEBUG_LOCKS */
-	
 	/* try expensive atomic load/store to get lock */
 	while((unsigned long )xchg_u32((void *)&lock->lock,0xffffffff)) {
 		/* try cheap load until it's free */
@@ -35,7 +34,7 @@ void _spin_lock(spinlock_t *lock)
 			if(!--stuck)
 			{
 				printk("_spin_lock(%p) CPU#%d NIP %p"
-				       " lock cpu %ld pc %08lX\n",
+				       " holder: cpu %ld pc %08lX\n",
 				       lock, cpu, __builtin_return_address(0),
 				       lock->owner_cpu,lock->owner_pc);
 				stuck = INIT_STUCK;

@@ -65,7 +65,7 @@ static unsigned int cached_irq_mask = 0xffffffff;
 static unsigned int cached_irq_mask = 0xffffffff;
 #endif
 static void no_action(int cpl, void *dev_id, struct pt_regs *regs) { }
-spinlock_t irq_controller_lock = SPIN_LOCK_UNLOCKED;
+/*spinlock_t irq_controller_lock = SPIN_LOCK_UNLOCKED;*/
 #ifdef __SMP__
 atomic_t __ppc_bh_counter = ATOMIC_INIT(0);
 #else
@@ -80,7 +80,7 @@ extern volatile unsigned long ipi_count;
 /*
  * These are set to the appropriate functions by init_IRQ()
  */
-#ifndef CONFIG_MBX8xx
+#ifndef CONFIG_8xx
 void (*mask_and_ack_irq)(int irq_nr);
 void (*mask_irq)(unsigned int irq_nr);
 void (*unmask_irq)(unsigned int irq_nr);
@@ -147,7 +147,7 @@ void irq_kfree(void *ptr)
 #ifndef CONFIG_8xx	
 void i8259_mask_and_ack_irq(int irq_nr)
 {
-	spin_lock(&irq_controller_lock);
+  /*	spin_lock(&irq_controller_lock);*/
 	cached_irq_mask |= 1 << irq_nr;
 	if (irq_nr > 7) {
 		inb(0xA1);	/* DUMMY */
@@ -162,20 +162,22 @@ void i8259_mask_and_ack_irq(int irq_nr)
 		outb(0x60|irq_nr,0x20); /* specific eoi */
 		  
 	}
-	spin_unlock(&irq_controller_lock);
+	/*	spin_unlock(&irq_controller_lock);*/
 }
 
 void pmac_mask_and_ack_irq(int irq_nr)
 {
 	unsigned long bit = 1UL << irq_nr;
 
-	spin_lock(&irq_controller_lock);
+	/*	spin_lock(&irq_controller_lock);*/
 	cached_irq_mask |= bit;
 	lost_interrupts &= ~bit;
 	out_le32(IRQ_ACK, bit);
 	out_le32(IRQ_ENABLE, ~cached_irq_mask);
 	out_le32(IRQ_ACK, bit);
-	spin_unlock(&irq_controller_lock);
+	/*	spin_unlock(&irq_controller_lock);*/
+	/*if ( irq_controller_lock.lock )
+  panic("irq controller lock still held in mask and ack\n");*/
 }
 
 void chrp_mask_and_ack_irq(int irq_nr)
@@ -258,21 +260,21 @@ static void chrp_unmask_irq(unsigned int irq_nr)
 
 void disable_irq(unsigned int irq_nr)
 {
-	unsigned long flags;
+	/*unsigned long flags;*/
 
-	spin_lock_irqsave(&irq_controller_lock, flags);
+	/*	spin_lock_irqsave(&irq_controller_lock, flags);*/
 	mask_irq(irq_nr);
-	spin_unlock_irqrestore(&irq_controller_lock, flags);
+	/*	spin_unlock_irqrestore(&irq_controller_lock, flags);*/
 	synchronize_irq();
 }
 
 void enable_irq(unsigned int irq_nr)
 {
-	unsigned long flags;
+	/*unsigned long flags;*/
 
-	spin_lock_irqsave(&irq_controller_lock, flags);
+	/*	spin_lock_irqsave(&irq_controller_lock, flags);*/
 	unmask_irq(irq_nr);
-	spin_unlock_irqrestore(&irq_controller_lock, flags);
+	/*	spin_unlock_irqrestore(&irq_controller_lock, flags);*/
 }
 
 int get_irq_list(char *buf)
@@ -494,10 +496,21 @@ asmlinkage void do_IRQ(struct pt_regs *regs)
 
 	/* save the HID0 in case dcache was off - see idle.c
 	 * this hack should leave for a better solution -- Cort */
-	unsigned dcache_locked = unlock_dcache();
+	unsigned dcache_locked;
 	
-	hardirq_enter(cpu);
+#ifdef __SMP__	
+	if ( cpu != 0 )
+	{
+		/* here due to a do_fake_interrupt call but we don't
+		   mess with the controller from the second cpu -- Cort */
+		/*printk("SMP %d: do_IRQ() entered\n",cpu);*/
+		return;		
+	}
 
+#endif /* __SMP__ */
+
+	dcache_locked = unlock_dcache();	
+	hardirq_enter(cpu);
 	/*
 	 * I'll put this ugly mess of code into a function
 	 * such as get_pending_irq() or some such clear thing
@@ -510,7 +523,7 @@ asmlinkage void do_IRQ(struct pt_regs *regs)
 	{
 	case _MACH_Pmac:
 		bits = ld_le32(IRQ_FLAG) | lost_interrupts;
-#ifdef __SMP__		
+#if 0/*def __SMP__*/
 		/*
 		 * If no interrupt is pending in the intr controller
 		 * then we've received a smp message. -- Cort
@@ -611,9 +624,9 @@ retry_cascade:
 				  add_interrupt_randomness(irq);*/
 			action = action->next;
 		} while ( action );
-		spin_lock(&irq_controller_lock);
+		/*		spin_lock(&irq_controller_lock);*/
 		unmask_irq(irq);
-		spin_unlock(&irq_controller_lock);
+		/*		spin_unlock(&irq_controller_lock);*/
 		__cli(); /* in case the handler turned them on */
 	} else {
 #ifndef CONFIG_8xx	  
