@@ -13,7 +13,7 @@
 #include <asm/io.h>
 #include <asm/system.h>
 
-extern unsigned int  *pci_config_addr;
+extern unsigned int  *pci_config_address;
 extern unsigned char *pci_config_data;
 
 int indirect_pcibios_read_config_byte(unsigned char bus, unsigned char dev_fn,
@@ -23,7 +23,7 @@ int indirect_pcibios_read_config_byte(unsigned char bus, unsigned char dev_fn,
 
 	save_flags(flags); cli();
 	
-	out_be32(pci_config_addr, 
+	out_be32(pci_config_address, 
 		 ((offset&0xfc)<<24) | (dev_fn<<16) | (bus<<8) | 0x80);
 
 	*val= in_8(pci_config_data + (offset&3));
@@ -41,7 +41,7 @@ int indirect_pcibios_read_config_word(unsigned char bus, unsigned char dev_fn,
 
 	save_flags(flags); cli();
 	
-	out_be32(pci_config_addr, 
+	out_be32(pci_config_address, 
 		 ((offset&0xfc)<<24) | (dev_fn<<16) | (bus<<8) | 0x80);
 
 	*val= in_le16((unsigned short *)(pci_config_data + (offset&3)));
@@ -59,7 +59,7 @@ int indirect_pcibios_read_config_dword(unsigned char bus, unsigned char dev_fn,
 
 	save_flags(flags); cli();
 	
-	out_be32(pci_config_addr, 
+	out_be32(pci_config_address, 
 		 ((offset&0xfc)<<24) | (dev_fn<<16) | (bus<<8) | 0x80);
 
 	*val= in_le32((unsigned *)pci_config_data);
@@ -75,7 +75,7 @@ int indirect_pcibios_write_config_byte(unsigned char bus, unsigned char dev_fn,
 
 	save_flags(flags); cli();
 	
-	out_be32(pci_config_addr, 
+	out_be32(pci_config_address, 
 		 ((offset&0xfc)<<24) | (dev_fn<<16) | (bus<<8) | 0x80);
 
 	out_8(pci_config_data + (offset&3), val);
@@ -93,7 +93,7 @@ int indirect_pcibios_write_config_word(unsigned char bus, unsigned char dev_fn,
 
 	save_flags(flags); cli();
 	
-	out_be32(pci_config_addr, 
+	out_be32(pci_config_address, 
 		 ((offset&0xfc)<<24) | (dev_fn<<16) | (bus<<8) | 0x80);
 
 	out_le16((unsigned short *)(pci_config_data + (offset&3)), val);
@@ -111,7 +111,7 @@ int indirect_pcibios_write_config_dword(unsigned char bus, unsigned char dev_fn,
 
 	save_flags(flags); cli();
 	
-	out_be32(pci_config_addr, 
+	out_be32(pci_config_address, 
 		 ((offset&0xfc)<<24) | (dev_fn<<16) | (bus<<8) | 0x80);
 
 	out_le32((unsigned *)pci_config_data, val);
