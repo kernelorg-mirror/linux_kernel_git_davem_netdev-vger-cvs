@@ -352,7 +352,7 @@ asmlinkage void schedule(void)
  */
 /* this is the scheduler proper: */
 	c = -1000;
-	next = task[this_cpu];
+	next = idle_task;
 	while (p != &init_task) {
 		int weight = goodness(p, prev, this_cpu);
 		if (weight > c)
@@ -556,20 +556,20 @@ void add_timer(struct timer_list * timer)
 
 int del_timer(struct timer_list * timer)
 {
-        int ret = 0;
-        if (timer->next) {
-                unsigned long flags;
-                struct timer_list * next;
-                save_flags(flags);
-                cli();
-                if ((next = timer->next) != NULL) {
-                        (next->prev = timer->prev)->next = next;
-                        timer->next = timer->prev = NULL;
-                        ret = 1;
-                }
-                restore_flags(flags);
-        }
-        return ret;
+	int ret = 0;
+	if (timer->next) {
+		unsigned long flags;
+		struct timer_list * next;
+		save_flags(flags);
+		cli();
+		if ((next = timer->next) != NULL) {
+			(next->prev = timer->prev)->next = next;
+			timer->next = timer->prev = NULL;
+			ret = 1;
+		}
+		restore_flags(flags);
+	}
+	return ret;
 }
 
 static inline void run_timer_list(void)
