@@ -12139,7 +12139,7 @@ CONFIG_NTFS_RW
 
   If unsure, say N.
 
-System V and Coherent file system support (read only)
+System V/Xenix/V7/Coherent file system support
 CONFIG_SYSV_FS
   SCO, Xenix and Coherent are commercial Unix systems for Intel
   machines. Saying Y here would allow you to read from their floppies
