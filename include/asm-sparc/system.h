@@ -1,4 +1,4 @@
-/* $Id: system.h,v 1.60 1997-05-01 02:26:56 davem Exp $ */
+/* $Id: system.h,v 1.61 1997-05-02 05:40:01 davem Exp $ */
 #ifndef __SPARC_SYSTEM_H
 #define __SPARC_SYSTEM_H
 
@@ -86,6 +86,7 @@ extern void fpsave(unsigned long *fpregs, unsigned long *fsr,
 	if(!(next->tss.flags & SPARC_FLAG_KTHREAD) &&					\
 	   !(next->flags & PF_EXITING))							\
 		switch_to_context(next);						\
+	next->mm->cpu_vm_mask |= (1 << smp_processor_id());				\
 	task_pc = ((unsigned long) &&here) - 0x8;					\
 	__asm__ __volatile__(								\
 	"rd	%%psr, %%g4\n\t"							\
