@@ -904,7 +904,7 @@ asmlinkage long sys_swapon(const char * specialfile, int swap_flags)
 	swap_file = filp_open(name, O_RDWR, 0);
 	putname(name);
 	error = PTR_ERR(swap_file);
-	if (error)
+	if (IS_ERR(swap_file))
 		goto bad_swap_2;
 
 	p->swap_file = swap_file;
