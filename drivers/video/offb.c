@@ -279,6 +279,9 @@ extern void atyfb_of_init(struct device_node *dp);
 #ifdef CONFIG_FB_S3TRIO
 extern void s3triofb_init_of(struct device_node *dp);
 #endif /* CONFIG_FB_S3TRIO */
+#ifdef CONFIG_FB_IMSTT
+extern void imsttfb_of_init(struct device_node *dp);
+#endif
 #ifdef CONFIG_FB_CT65550
 extern void chips_of_init(struct device_node *dp);
 #endif /* CONFIG_FB_CT65550 */
@@ -319,6 +322,12 @@ __initfunc(void offb_init(void))
             if (s3triofb_init_of(dp))
                 continue;
 #endif /* CONFIG_FB_S3TRIO */
+#ifdef CONFIG_FB_IMSTT
+	    if (!strncmp(dp->name, "IMS,tt128mb", 11)) {
+		imsttfb_of_init(dp);
+		continue;
+	    }
+#endif
 #ifdef CONFIG_FB_CT65550
 	    if (!strcmp(dp->name, "chips65550")) {
 		chips_of_init(dp);
