@@ -1,5 +1,5 @@
 /*
- * $Id: setup.c,v 1.31 1997/09/25 05:28:28 cort Exp $
+ * $Id: setup.c,v 1.32 1997/09/26 04:56:11 cort Exp $
  * Common prep/pmac/chrp boot and setup code.
  */
 
@@ -261,39 +261,39 @@ identify_machine(unsigned long r3, unsigned long r4, unsigned long r5,
 	extern unsigned long initrd_start, initrd_end;
 	extern char cmd_line[256];
 	extern setup_pci_ptrs(void);
+	unsigned long boot_sdr1;
 
-	/* so the pmac can use pci to find its console -- Cort */
-	setup_pci_ptrs();
-	
-#ifdef CONFIG_PMAC /* cheat for now - perhaps a check for OF could tell us */
-#ifndef CONFIG_MACH_SPECIFIC	  
-	_machine = _MACH_Pmac;
-#endif	
-#endif /* CONFIG_PMAC */
-#ifdef CONFIG_PREP
-	/* make a copy of residual data */
-	if ( r3 )
-		memcpy( (void *)&res,(void *)(r3+KERNELBASE), sizeof(RESIDUAL) );
-	if (!strncmp(res.VitalProductData.PrintableModel,"IBM",3))
+	asm("mfspr %0,25\n\t" :"=r" (boot_sdr1));
+
+#ifndef CONFIG_MACH_SPECIFIC
+	/* 
+	 * if we have a sdr1 then we have openfirmware 
+	 * and can ask it what machine we are (chrp/pmac).
+	 * otherwise we're prep. -- Cort
+	 */
+	if ( !boot_sdr1 )
 	{
-#ifndef CONFIG_MACH_SPECIFIC	  
 		_machine = _MACH_prep;
-#endif		
-		_prep_type = _PREP_IBM;
 	}
 	else
 	{
-#ifndef CONFIG_MACH_SPECIFIC	  
-		_machine = _MACH_prep;
-#endif		
-		_prep_type = _PREP_Motorola;
-	}
-#endif /* CONFIG_PREP */
-#ifdef CONFIG_CHRP 
-#ifndef CONFIG_MACH_SPECIFIC	  
-	_machine = _MACH_chrp;
-#endif	
+		/*
+		 * should init prom here, then ask the openfirmware
+		 * what machine we are. -- Cort
+		 */
+#ifdef CONFIG_CHRP		
+		_machine = _MACH_chrp;
 #endif /* CONFIG_CHRP */
+#ifdef CONFIG_PMAC		
+		_machine = _MACH_Pmac;
+#endif /* CONFIG_PMAC */
+		
+	}
+#endif /* !CONFIG_MACH_SPECIFIC */
+	
+
+	/* so the pmac can use pci to find its console -- Cort */
+	setup_pci_ptrs();
 	
 	switch (_machine)
 	{
@@ -317,6 +317,15 @@ identify_machine(unsigned long r3, unsigned long r4, unsigned long r5,
 		DMA_MODE_READ = 0x44;
 		DMA_MODE_WRITE = 0x48;
 #endif /* ! CONFIG_MACH_SPECIFIC */
+		/* make a copy of residual data */
+		if ( r3 )
+			memcpy( (void *)&res,(void *)(r3+KERNELBASE), sizeof(RESIDUAL) );
+		/* figure out what kind of prep workstation we are */
+		if (!strncmp(res.VitalProductData.PrintableModel,"IBM",3))
+			_prep_type = _PREP_IBM;
+		else
+			_prep_type = _PREP_Motorola;
+
 #ifdef CONFIG_BLK_DEV_RAM
 		/* take care of initrd if we have one */
 		if ( r4 )
@@ -328,7 +337,6 @@ identify_machine(unsigned long r3, unsigned long r4, unsigned long r5,
 		/* take care of cmd line */
 		if ( r6 )
 		{
-			
 			*(char *)(r7+KERNELBASE) = 0;
 			strcpy(cmd_line, (char *)(r6+KERNELBASE));
 		}
