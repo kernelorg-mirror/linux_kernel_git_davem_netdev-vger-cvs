@@ -1,7 +1,7 @@
 /*
  * misc.c
  *
- * $Id: misc.c,v 1.44 1998/06/10 07:21:30 davem Exp $
+ * $Id: misc.c,v 1.45 1998/06/10 14:29:57 cort Exp $
  * 
  * Adapted for PowerPC by Gary Thomas
  *
@@ -20,19 +20,6 @@ bd_t	hold_board_info;
 #endif
 
 /*
- * MBX: loads at:      	0x00200000
- *      board data at: 	end of ram
- * PREP:
- *  powerstack 1:
- *      network load at:   configurable - should set to link addr-0x400
- *                         exec. addr set to link addr
- *            such as load: 0x005ffc00 exec 0x00600000
- *      hd/floppy/tape load at:
- *  powerstack 2:
- *      loads at:       0x00400000
- *  IBM 830 (carolina):
- *      loads at:	0x00324690
- *
  * Please send me load/board info and such data for hardware not
  * listed here so I can keep track since things are getting tricky
  * with the different load addrs with different firmware.  This will
@@ -340,9 +327,9 @@ decompress_kernel(unsigned long load_addr, int num_words, unsigned long cksum, R
 #endif /* CONFIG_MBX */
 
 	/* MBX/prep sometimes put the residual/board info at the end of mem 
-	 * assume 8M for now  -- Cort
+	 * assume 16M for now  -- Cort
 	 */
-	end_avail = (char *)0x00800000;
+	end_avail = (char *)0x01000000;
 	/* let residual data tell us it's higher */
 	if ( (unsigned long)residual > 0x00800000 )
 		end_avail = (char *)PAGE_ALIGN((unsigned long)residual);
