@@ -1,4 +1,4 @@
-/* $Id: central.c,v 1.1 1997-08-08 04:24:55 davem Exp $
+/* $Id: central.c,v 1.2 1997-08-09 03:29:06 davem Exp $
  * central.c: Central FHC driver for Sunfire/Starfire/Wildfire.
  *
  * Copyright (C) 1997 David S. Miller (davem@caip.rutgers.edu)
@@ -29,21 +29,29 @@ unsigned long central_probe(unsigned long memory_start)
 	char namebuf[128];
 	int cnode, fnode, err;
 
+	prom_printf("CENTRAL: ");
 	printk("CENTRAL: ");
 	cnode = prom_finddevice("/central");
 	if(cnode == 0 || cnode == -1) {
+		prom_printf("no central found.\n");
 		printk("no central found.\n");
 		return memory_start;
 	}
+	prom_printf("found central PROM node.\n");
+	printk("found central PROM node.\n");
 
 	/* Ok we got one, grab some memory for software state. */
 	memory_start = long_align(memory_start);
 	central_bus = (struct linux_central *) (memory_start);
 
+	prom_printf("CENTRAL: central_bus[%p] ", central_bus);
 	memory_start += sizeof(struct linux_central);
 	memory_start = long_align(memory_start);
 	fhc = (struct linux_fhc *)(memory_start);
 	memory_start += sizeof(struct linux_fhc);
+	memory_start = long_align(memory_start);
+
+	prom_printf("fhc[%p] ");
 
 	/* First init central. */
 	central_bus->child = fhc;
@@ -52,13 +60,14 @@ unsigned long central_probe(unsigned long memory_start)
 	prom_getstring(cnode, "name", namebuf, sizeof(namebuf));
 	strcpy(central_bus->prom_name, namebuf);
 
+	prom_printf("init_central_ranges ");
 	prom_central_ranges_init(cnode, central_bus);
 
 	/* And then central's FHC. */
 	fhc->next = NULL;
 	fhc->parent = central_bus;
 	fnode = prom_searchsiblings(prom_getchild(cnode), "fhc");
-	if(fnode == 0) {
+	if(fnode == 0 || fnode == -1) {
 		prom_printf("Critical error, central board lacks fhc.\n");
 		prom_halt();
 	}
@@ -66,6 +75,7 @@ unsigned long central_probe(unsigned long memory_start)
 	prom_getstring(fnode, "name", namebuf, sizeof(namebuf));
 	strcpy(fhc->prom_name, namebuf);
 
+	prom_printf("cnode[%x] fnode[%x] init_fhc_ranges\n");
 	prom_fhc_ranges_init(fnode, fhc);
 
 	/* Finally, map in FHC register set.  (From the prtconf dumps
@@ -78,6 +88,14 @@ unsigned long central_probe(unsigned long memory_start)
 		prom_halt();
 	}
 	prom_apply_central_ranges(central_bus, &fpregs[0], 6);
+	prom_printf("CENTRAL: FHC_REGS[(%08x,%08x) (%08x,%08x) "
+		    "(%08x,%08x) (%08x,%08x) (%08x,%08x) (%08x,%08x)]\n",
+		    fpregs[0].which_io, fpregs[0].phys_addr,
+		    fpregs[1].which_io, fpregs[1].phys_addr,
+		    fpregs[2].which_io, fpregs[2].phys_addr,
+		    fpregs[3].which_io, fpregs[3].phys_addr,
+		    fpregs[4].which_io, fpregs[4].phys_addr,
+		    fpregs[5].which_io, fpregs[5].phys_addr);
 	fhc->fhc_regs.pregs = (struct fhc_internal_regs *)
 		__va((((unsigned long)fpregs[0].which_io)<<32) |
 		     (((unsigned long)fpregs[0].phys_addr)));
@@ -96,8 +114,14 @@ unsigned long central_probe(unsigned long memory_start)
 	fhc->fhc_regs.tregs = (struct fhc_tod_regs *)
 		__va((((unsigned long)fpregs[5].which_io)<<32) |
 		     (((unsigned long)fpregs[5].phys_addr)));
+	prom_printf("CENTRAL: FHC_REGS[%p %p %p %p %p %p]\n",
+		    fhc->fhc_regs.pregs, fhc->fhc_regs.ireg,
+		    fhc->fhc_regs.ffregs, fhc->fhc_regs.sregs,
+		    fhc->fhc_regs.uregs, fhc->fhc_regs.tregs);
 
+	prom_printf("CENTRAL: reading FHC_ID register... ");
 	err = fhc->fhc_regs.pregs->fhc_id;
+	prom_printf("VALUE[%x]\n", err);
 	printk("FHC Version[%x] PartID[%x] Manufacturer[%x]\n",
 	       ((err & FHC_ID_VERS) >> 28),
 	       ((err & FHC_ID_PARTID) >> 12),
