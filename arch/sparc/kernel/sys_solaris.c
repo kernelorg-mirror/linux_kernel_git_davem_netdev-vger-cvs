@@ -15,7 +15,7 @@
 #include <linux/mm.h>
 
 asmlinkage int
-solaris_syscall (struct pt_regs *regs)
+do_solaris_syscall (struct pt_regs *regs)
 {
 	current->personality = PER_SVR4;
 	current->exec_domain = lookup_exec_domain(PER_SVR4);
