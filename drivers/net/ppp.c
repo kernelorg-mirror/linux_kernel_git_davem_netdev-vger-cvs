@@ -51,7 +51,7 @@
 #define PPP_MAX_DEV	256
 #endif
 
-/* $Id: ppp.c,v 1.21 1996/12/19 08:07:16 davem Exp $
+/* $Id: ppp.c,v 1.22 1996/12/29 20:47:23 davem Exp $
  * Added dynamic allocation of channels to eliminate
  *   compiled-in limits on the number of channels.
  *
@@ -164,6 +164,9 @@ static int  rcv_proto_ccp (struct ppp *, __u16, __u8 *, int);
 
 static int  flag_time = OPTIMIZE_FLAG_TIME;
 static int  max_dev   = PPP_MAX_DEV;
+
+MODULE_PARM(flag_time, "i");
+MODULE_PARM(max_dev, "i");
 
 /*
  * The "main" procedure to the ppp device

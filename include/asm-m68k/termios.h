@@ -59,17 +59,17 @@ struct termio {
 /*
  * Translate a "termio" structure into a "termios". Ugh.
  */
-#define user_termio_to_kernel_termios(termios, termio, skeleton) \
+#define user_termio_to_kernel_termios(termios, termio) \
 do { \
 	unsigned short tmp; \
 	get_user(tmp, &(termio)->c_iflag); \
-	(termios)->c_iflag = (0xffff0000 & ((skeleton)->c_iflag)) | tmp; \
+	(termios)->c_iflag = (0xffff0000 & ((termios)->c_iflag)) | tmp; \
 	get_user(tmp, &(termio)->c_oflag); \
-	(termios)->c_oflag = (0xffff0000 & ((skeleton)->c_oflag)) | tmp; \
+	(termios)->c_oflag = (0xffff0000 & ((termios)->c_oflag)) | tmp; \
 	get_user(tmp, &(termio)->c_cflag); \
-	(termios)->c_cflag = (0xffff0000 & ((skeleton)->c_cflag)) | tmp; \
+	(termios)->c_cflag = (0xffff0000 & ((termios)->c_cflag)) | tmp; \
 	get_user(tmp, &(termio)->c_lflag); \
-	(termios)->c_lflag = (0xffff0000 & ((skeleton)->c_lflag)) | tmp; \
+	(termios)->c_lflag = (0xffff0000 & ((termios)->c_lflag)) | tmp; \
 	get_user((termios)->c_line, &(termio)->c_line); \
 	copy_from_user((termios)->c_cc, (termio)->c_cc, NCC); \
 } while(0)

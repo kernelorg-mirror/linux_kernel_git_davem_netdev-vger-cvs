@@ -160,8 +160,8 @@ static int set_termios(struct tty_struct * tty, unsigned long arg, int opt)
 		retval = verify_area(VERIFY_READ, (void *) arg, sizeof(struct termio));
 		if (retval)
 			return retval;
-		user_termio_to_kernel_termios(&tmp_termios, (struct termio *) arg,
-					      tty->termios);
+		memcpy(&tmp_termios, tty->termios, sizeof(struct termios));
+		user_termio_to_kernel_termios(&tmp_termios, (struct termio *) arg);
 	} else {
 		retval = verify_area(VERIFY_READ, (void *) arg, sizeof(struct termios));
 		if (retval)

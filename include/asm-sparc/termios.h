@@ -1,4 +1,4 @@
-/* $Id: termios.h,v 1.23 1996-12-30 06:17:03 davem Exp $ */
+/* $Id: termios.h,v 1.24 1996-12-31 22:35:45 davem Exp $ */
 #ifndef _SPARC_TERMIOS_H
 #define _SPARC_TERMIOS_H
 
@@ -87,23 +87,18 @@ struct winsize {
 /*
  * Translate a "termio" structure into a "termios". Ugh.
  */
-#define user_termio_to_kernel_termios(termios, termio, skeleton) \
+#define user_termio_to_kernel_termios(termios, termio) \
 do { \
 	unsigned short tmp; \
 	get_user(tmp, &(termio)->c_iflag); \
-	(termios)->c_iflag = (0xffff0000 & ((skeleton)->c_iflag)) | tmp; \
+	(termios)->c_iflag = (0xffff0000 & ((termios)->c_iflag)) | tmp; \
 	get_user(tmp, &(termio)->c_oflag); \
-	(termios)->c_oflag = (0xffff0000 & ((skeleton)->c_oflag)) | tmp; \
+	(termios)->c_oflag = (0xffff0000 & ((termios)->c_oflag)) | tmp; \
 	get_user(tmp, &(termio)->c_cflag); \
-	(termios)->c_cflag = (0xffff0000 & ((skeleton)->c_cflag)) | tmp; \
+	(termios)->c_cflag = (0xffff0000 & ((termios)->c_cflag)) | tmp; \
 	get_user(tmp, &(termio)->c_lflag); \
-	(termios)->c_lflag = (0xffff0000 & ((skeleton)->c_lflag)) | tmp; \
-	(termios)->c_line = (skeleton)->c_line; \
+	(termios)->c_lflag = (0xffff0000 & ((termios)->c_lflag)) | tmp; \
 	copy_from_user((termios)->c_cc, (termio)->c_cc, NCC); \
-	for(tmp = NCC; tmp < NCCS; tmp++) \
-		(termios)->c_cc[tmp] = (skeleton)->c_cc[tmp]; \
-	(termios)->_x_cc[0] = (skeleton)->_x_cc[0]; \
-	(termios)->_x_cc[1] = (skeleton)->_x_cc[1]; \
 } while(0)
 
 /*

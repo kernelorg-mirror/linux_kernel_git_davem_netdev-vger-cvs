@@ -85,20 +85,18 @@ struct termio {
 /*
  * Translate a "termio" structure into a "termios". Ugh.
  */
-#define user_termio_to_kernel_termios(termios, termio, skeleton) \
+#define SET_LOW_TERMIOS_BITS(termios, termio, x) { \
+	unsigned short __tmp; \
+	get_user(__tmp,&(termio)->x); \
+	*(unsigned short *) &(termios)->x = __tmp; \
+}
+
+#define user_termio_to_kernel_termios(termios, termio) \
 do { \
-	unsigned short tmp; \
-	get_user(tmp, &(termio)->c_iflag); \
-	(termios)->c_iflag = (0xffff0000 & ((skeleton)->c_iflag)) | tmp; \
-	get_user(tmp, &(termio)->c_oflag); \
-	(termios)->c_oflag = (0xffff0000 & ((skeleton)->c_oflag)) | tmp; \
-	get_user(tmp, &(termio)->c_cflag); \
-	(termios)->c_cflag = (0xffff0000 & ((skeleton)->c_cflag)) | tmp; \
-	get_user(tmp, &(termio)->c_lflag); \
-	(termios)->c_lflag = (0xffff0000 & ((skeleton)->c_lflag)) | tmp; \
-	(termios)->c_line = (skeleton)->c_line; \
-	(termios)->c_ispeed = (skeleton)->c_ispeed; \
-	(termios)->c_ospeed = (skeleton)->c_ospeed; \
+	SET_LOW_TERMIOS_BITS(termios, termio, c_iflag); \
+	SET_LOW_TERMIOS_BITS(termios, termio, c_oflag); \
+	SET_LOW_TERMIOS_BITS(termios, termio, c_cflag); \
+	SET_LOW_TERMIOS_BITS(termios, termio, c_lflag); \
 	get_user((termios)->c_cc[VINTR], &(termio)->c_cc[_VINTR]); \
 	get_user((termios)->c_cc[VQUIT], &(termio)->c_cc[_VQUIT]); \
 	get_user((termios)->c_cc[VERASE], &(termio)->c_cc[_VERASE]); \

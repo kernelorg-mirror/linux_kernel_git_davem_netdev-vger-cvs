@@ -21,16 +21,6 @@ struct termio {
 	unsigned char c_cc[NCC];	/* control characters */
 };
 
-#ifdef __KERNEL__
-/*	intr=^C		quit=^\		erase=del	kill=^U
-	eof=^D		vtime=\0	vmin=\1		sxtc=\0
-	start=^Q	stop=^S		susp=^Z		eol=\0
-	reprint=^R	discard=^U	werase=^W	lnext=^V
-	eol2=\0
-*/
-#define INIT_C_CC "\003\034\177\025\004\0\1\0\021\023\032\0\022\017\027\026\0"
-#endif
-
 /* modem lines */
 #define TIOCM_LE	0x001
 #define TIOCM_DTR	0x002
@@ -56,27 +46,31 @@ struct termio {
 
 #ifdef __KERNEL__
 
+/*	intr=^C		quit=^\		erase=del	kill=^U
+	eof=^D		vtime=\0	vmin=\1		sxtc=\0
+	start=^Q	stop=^S		susp=^Z		eol=\0
+	reprint=^R	discard=^U	werase=^W	lnext=^V
+	eol2=\0
+*/
+#define INIT_C_CC "\003\034\177\025\004\0\1\0\021\023\032\0\022\017\027\026\0"
+
 /*
  * Translate a "termio" structure into a "termios". Ugh.
  */
-#define SET_LOW_BITS(x,y)	(*(unsigned short *)(&x) = (y))
+#define SET_LOW_TERMIOS_BITS(termios, termio, x) { \
+	unsigned short __tmp; \
+	get_user(__tmp,&(termio)->x); \
+	*(unsigned short *) &(termios)->x = __tmp; \
+}
 
-#define user_termio_to_kernel_termios(termios, termio, skeleton) \
+#define user_termio_to_kernel_termios(termios, termio) \
 do { \
-	unsigned short tmp; \
-	get_user(tmp, &(termio)->c_iflag); \
-	SET_LOW_BITS((termios)->c_iflag, tmp); \
-	get_user(tmp, &(termio)->c_oflag); \
-	SET_LOW_BITS((termios)->c_oflag, tmp); \
-	get_user(tmp, &(termio)->c_cflag); \
-	SET_LOW_BITS((termios)->c_cflag, tmp); \
-	get_user(tmp, &(termio)->c_lflag); \
-	SET_LOW_BITS((termios)->c_lflag, tmp); \
-	(termios)->c_line = (skeleton)->c_line; \
+	SET_LOW_TERMIOS_BITS(termios, termio, c_iflag); \
+	SET_LOW_TERMIOS_BITS(termios, termio, c_oflag); \
+	SET_LOW_TERMIOS_BITS(termios, termio, c_cflag); \
+	SET_LOW_TERMIOS_BITS(termios, termio, c_lflag); \
 	copy_from_user((termios)->c_cc, (termio)->c_cc, NCC); \
 } while(0)
-
-#undef SET_LOW_BITS
 
 /*
  * Translate a "termios" structure into a "termio". Ugh.
