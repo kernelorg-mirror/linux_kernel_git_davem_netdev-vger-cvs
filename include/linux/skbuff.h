@@ -22,7 +22,6 @@
 
 #define HAVE_ALLOC_SKB		/* For the drivers to know */
 #define HAVE_ALIGNABLE_SKB	/* Ditto 8)		   */
-#define SLAB_SKB 		/* Slabified skbuffs 	   */
 
 #define CHECKSUM_NONE 0
 #define CHECKSUM_HW 1
@@ -91,7 +90,7 @@ struct sk_buff
 	unsigned int	csum;			/* Checksum 					*/
 	volatile char 	used;
 	unsigned char	tries,			/* Times tried					*/
-			cloned, 		/* cloned head. */
+  			inclone,		/* Inline clone					*/
   			pkt_type,		/* Packet class					*/
   			pkt_bridged,		/* Tracker for bridging 			*/
   			ip_summed;		/* Driver fed us an IP checksum			*/
@@ -101,15 +100,15 @@ struct sk_buff
 	unsigned short	security;		/* Security level of packet			*/
 	unsigned int	truesize;		/* Buffer size 					*/
 
-#ifndef SLAB_SKB
 	atomic_t	count;			/* reference count				*/
 	struct sk_buff	*data_skb;		/* Link to the actual data skb			*/
-#endif
 	unsigned char	*head;			/* Head of buffer 				*/
 	unsigned char	*data;			/* Data head pointer				*/
 	unsigned char	*tail;			/* Tail pointer					*/
 	unsigned char 	*end;			/* End pointer					*/
 	void 		(*destructor)(struct sk_buff *);	/* Destruct function		*/
+#define SKB_CLONE_ORIG		1
+#define SKB_CLONE_INLINE	2
 	
 #if defined(CONFIG_SHAPER) || defined(CONFIG_SHAPER_MODULE)
 	__u32		shapelatency;		/* Latency on frame */
@@ -175,26 +174,14 @@ extern __inline__ void kfree_skb(struct sk_buff *skb)
 		__kfree_skb(skb);
 }
 
-extern __inline__ void kfree_skb_fast(struct sk_buff *skb)
-{
-	if (atomic_dec_and_test(&skb->users))
-		kfree_skbmem(skb);	
-}
-
 extern __inline__ int skb_cloned(struct sk_buff *skb)
 {
-	return skb->cloned;
+	return (atomic_read(&skb->data_skb->count) != 1);
 }
 
 extern __inline__ int skb_shared(struct sk_buff *skb)
 {
 	return (atomic_read(&skb->users) != 1);
-}
-
-/* Internal */
-extern __inline__ atomic_t *skb_datarefp(struct sk_buff *skb)
-{
-	return (atomic_t *)(skb->end);
 }
 
 /*
@@ -555,9 +542,6 @@ extern unsigned int		datagram_poll(struct file *file, struct socket *sock, struc
 extern int			skb_copy_datagram(struct sk_buff *from, int offset, char *to,int size);
 extern int			skb_copy_datagram_iovec(struct sk_buff *from, int offset, struct iovec *to,int size);
 extern void			skb_free_datagram(struct sock * sk, struct sk_buff *skb);
-
-extern void skb_init(void);
-extern void skb_add_mtu(int mtu);
 
 #endif	/* __KERNEL__ */
 #endif	/* _LINUX_SKBUFF_H */
