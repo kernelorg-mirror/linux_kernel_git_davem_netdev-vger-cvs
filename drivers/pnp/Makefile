@@ -13,8 +13,8 @@
 # there to allay suspicion.
 
 SUB_DIRS     := 
-MOD_SUB_DIRS := $(SUB_DIRS)
-ALL_SUB_DIRS := $(SUB_DIRS)
+MOD_SUB_DIRS :=
+ALL_SUB_DIRS := isa
 
 L_TARGET := pnp.a
 MX_OBJS  :=
@@ -30,4 +30,39 @@ else
   endif
 endif
 
+ifeq ($(CONFIG_PNP_DRV),y)
+  LX_OBJS += main.o misc.o registry.o resource.o config.o
+  ifeq ($(CONFIG_PNP_SYSCTL),y)
+    LX_OBJS += sysctl.o kerneld.o
+  endif
+else
+  ifeq ($(CONFIG_PNP_DRV),m)
+    M_OBJS += pnp_mod.o
+    PNP_OBJS := main.o misc.o registry.o resource.o
+    ifeq ($(CONFIG_PNP_SYSCTL),y)
+      PNP_OBJS += sysctl.o kerneld.o
+    endif
+  endif
+endif
+
+ifeq ($(CONFIG_PNP_LEGACY),y)
+  LX_OBJS += pnp_legacy.o
+else
+  ifeq ($(CONFIG_PNP_LEGACY),m)
+    MX_OBJS += pnp_legacy.o
+  endif
+endif
+
+ifeq ($(CONFIG_PNP_ISA),y)
+  L_OBJS += isa/isa.o
+  SUB_DIRS += isa
+else
+  ifeq ($(CONFIG_PNP_ISA),m)
+    MOD_SUB_DIRS += isa
+  endif
+endif
+
 include $(TOPDIR)/Rules.make
+
+pnp_mod.o: $(PNP_OBJS)
+	$(LD) $(LD_RFLAG) -r -o $@ $(PNP_OBJS)
