@@ -1843,7 +1843,7 @@ struct ncb {
 	/*
 	**	address of the ncr control registers in io space
 	*/
-	u_int		port;
+	u_long		port;
 
 	/*
 	**	irq level
@@ -9406,8 +9406,13 @@ static int ncr53c8xx_pci_init(Scsi_Host_Template *tpnt,
 	base_2 &= PCI_BASE_ADDRESS_MEM_MASK;
 
 	if (io_port && check_region (io_port, 128)) {
+#ifdef __sparc__
+		printk("ncr53c8xx: IO region 0x%lx to 0x%lx is in use\n",
+			io_port, (io_port + 127));
+#else
 		printk("ncr53c8xx: IO region 0x%x to 0x%x is in use\n",
 			(int) io_port, (int) (io_port + 127));
+#endif
 		return -1;
 	}
 	
