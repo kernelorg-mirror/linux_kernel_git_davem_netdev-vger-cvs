@@ -1478,6 +1478,7 @@ void proto_init(void)
 	/* We're all done... */
 }
 
+extern void sk_init(void);
 
 void sock_init(void)
 {
@@ -1490,6 +1491,12 @@ void sock_init(void)
 	 */
 	 
 	for (i = 0; i < NPROTO; i++) net_families[i] = NULL;
+
+	/*
+	 *	Initialize sock SLAB cache.
+	 */
+	 
+	sk_init();
 	
 	/*
 	 *	The netlink device handler may be needed early.
