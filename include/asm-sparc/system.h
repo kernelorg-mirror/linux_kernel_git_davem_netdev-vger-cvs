@@ -1,4 +1,4 @@
-/* $Id: system.h,v 1.38 1996-09-22 08:32:55 davem Exp $ */
+/* $Id: system.h,v 1.39 1996-09-24 01:58:53 davem Exp $ */
 #ifndef __SPARC_SYSTEM_H
 #define __SPARC_SYSTEM_H
 
@@ -73,31 +73,18 @@ extern void fpsave(unsigned long *fpregs, unsigned long *fsr,
 #define switch_to(prev, next) do {							\
 	__label__ here;									\
 	register unsigned long task_pc asm("o7");					\
-	register int ctr asm("g5");							\
 	SWITCH_ENTER									\
-	ctr = 0;									\
+	SWITCH_DO_LAZY_FPU								\
 	__asm__ __volatile__(								\
-	"\n1:\tld [%%g6 + %2], %%g4\n\t"						\
-	"orcc %%g0, %%g4, %%g0\n\t"							\
-	"add %0, 1, %0\n\t"								\
-	"bne 1b\n\t"									\
-	" save %%sp, -64, %%sp\n"							\
-	"2:\tsubcc %0, 1, %0\n\t"							\
-	"bne 2b\n\t"									\
-	" restore %%g0, %%g0, %%g0"							\
-	: "=&r" (ctr) : "0" (ctr),							\
-	  "i" ((const unsigned long)(&(((struct task_struct *)0)->tss.uwinmask)))	\
-	: "g4");									\
+	"save %sp, -0x40, %sp; save %sp, -0x40, %sp; save %sp, -0x40, %sp\n\t"		\
+	"save %sp, -0x40, %sp; save %sp, -0x40, %sp; save %sp, -0x40, %sp\n\t"		\
+	"save %sp, -0x40, %sp\n\t"							\
+	"restore; restore; restore; restore; restore; restore; restore");		\
 	if(!(next->tss.flags & SPARC_FLAG_KTHREAD) &&					\
 	   !(next->flags & PF_EXITING))							\
 		switch_to_context(next);						\
-	SWITCH_DO_LAZY_FPU								\
 	task_pc = ((unsigned long) &&here) - 0x8;					\
 	__asm__ __volatile__(								\
-	"save %%sp, -0x40, %%sp; save %%sp, -0x40, %%sp; save %%sp, -0x40, %%sp\n\t"	\
-	"save %%sp, -0x40, %%sp; save %%sp, -0x40, %%sp; save %%sp, -0x40, %%sp\n\t"	\
-	"save %%sp, -0x40, %%sp\n\t"							\
-	"restore; restore; restore; restore; restore; restore; restore\n\t"		\
 	"rd %%psr, %%g4\n\t"								\
 	"rd %%wim, %%g5\n\t"								\
 	"std %%g4, [%%g6 + %2]\n\t"							\
