@@ -1,4 +1,4 @@
-/* $Id: time.c,v 1.30 2000-09-21 05:49:23 anton Exp $
+/* $Id: time.c,v 1.31 2000-09-21 06:25:14 anton Exp $
  * time.c: UltraSparc timer and TOD clock support.
  *
  * Copyright (C) 1997 David S. Miller (davem@caip.rutgers.edu)
@@ -30,6 +30,7 @@
 #include <asm/fhc.h>
 #include <asm/pbm.h>
 #include <asm/ebus.h>
+#include <asm/starfire.h>
 
 extern rwlock_t xtime_lock;
 

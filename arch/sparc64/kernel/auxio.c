@@ -18,8 +18,7 @@
 #include <asm/sbus.h>
 #include <asm/ebus.h>
 #include <asm/fhc.h>
-
-extern int this_is_starfire;
+#include <asm/starfire.h>
 
 /* Probe and map in the Auxiliary I/O register */
 unsigned long auxio_register = 0;
