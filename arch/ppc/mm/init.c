@@ -78,7 +78,6 @@ unsigned long *prep_find_end_of_memory(void);
 unsigned long *pmac_find_end_of_memory(void);
 extern unsigned long *find_end_of_memory(void);
 static void mapin_ram(void);
-static void *MMU_get_page(void);
 void map_page(struct task_struct *, unsigned long va,
 		     unsigned long pa, int flags);
 extern void die_if_kernel(char *,struct pt_regs *,long);
@@ -936,7 +935,7 @@ void local_flush_cache_range(struct mm_struct *mm, unsigned long start,
 }
 #endif
 
-__initfunc(static void *MMU_get_page())
+__initfunc(static void *MMU_get_page(void))
 {
 	void *p;
 
