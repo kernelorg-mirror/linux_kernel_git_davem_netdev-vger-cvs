@@ -703,7 +703,7 @@ int do_fork(unsigned long clone_flags, unsigned long stack_start,
 		 * runqueue lock is not a problem.
 		 */
 		current->time_slice = 1;
-		expire_task(current);
+		scheduler_tick(current);
 	}
 	p->sleep_timestamp = p->run_timestamp = jiffies;
 	p->hist[0] = p->hist[1] = p->hist[2] = p->hist[3] = 0;

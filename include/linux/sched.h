@@ -144,8 +144,7 @@ extern void trap_init(void);
 extern void update_process_times(int user);
 extern void update_one_process(struct task_struct *p, unsigned long user,
 			       unsigned long system, int cpu);
-extern void expire_task(struct task_struct *p);
-extern void idle_tick(void);
+extern void scheduler_tick(struct task_struct *p);
 
 #define	MAX_SCHEDULE_TIMEOUT	LONG_MAX
 extern signed long FASTCALL(schedule_timeout(signed long timeout));
@@ -481,14 +480,11 @@ struct task_struct {
 
 /*
  * Scales user-nice values [ -20 ... 0 ... 19 ]
- * to static priority [ 24 ... 63 (MAX_PRIO-1) ]
+ * to static priority [ 128 ... 167 (MAX_PRIO-1) ]
  *
- * User-nice value of -20 == static priority 24, and
- * user-nice value 19 == static priority 63. The lower
+ * User-nice value of -20 == static priority 128, and
+ * user-nice value 19 == static priority 167. The lower
  * the priority value, the higher the task's priority.
- *
- * Note that while static priority cannot go below 24,
- * the priority of a process can go as low as 0.
  */
 #define NICE_TO_PRIO(n)	(MAX_PRIO-1 + (n) - 19)
 
@@ -496,16 +492,16 @@ struct task_struct {
 
 /*
  * Default timeslice is 90 msecs, maximum is 150 msecs.
- * Minimum timeslice is 20 msecs.
+ * Minimum timeslice is 30 msecs.
  */
-#define MIN_TIMESLICE	( 20 * HZ / 1000)
+#define MIN_TIMESLICE	( 30 * HZ / 1000)
 #define MAX_TIMESLICE	(150 * HZ / 1000)
 
 #define USER_PRIO(p) ((p)-MAX_RT_PRIO)
 #define MAX_USER_PRIO (USER_PRIO(MAX_PRIO))
 
 /*
- * PRIO_TO_TIMESLICE scales priority values [ 100 ... 139  ]
+ * PRIO_TO_TIMESLICE scales priority values [ 128 ... 167  ]
  * to initial time slice values [ MAX_TIMESLICE (150 msec) ... 2 ]
  *
  * The higher a process's priority, the bigger timeslices
