@@ -63,7 +63,7 @@
 #undef USE_STATIC_SCSI_MEMORY
 
 /*
-static const char RCSid[] = "$Header: /vger/u4/cvs/linux/drivers/scsi/scsi.c,v 1.27 1996/09/03 06:58:43 davem Exp $";
+static const char RCSid[] = "$Header: /vger/u4/cvs/linux/drivers/scsi/scsi.c,v 1.28 1996/09/21 09:11:06 davem Exp $";
 */
 
 
@@ -269,6 +269,7 @@ static struct dev_info device_list[] =
 {"HP", "C1750A", "3226", BLIST_NOLUN},          /* scanjet iic */
 {"HP", "C1790A", "", BLIST_NOLUN},              /* scanjet iip */
 {"HP", "C2500A", "", BLIST_NOLUN},              /* scanjet iicx */
+{"YAMAHA", "CDR102", "1.00", BLIST_NOLUN},	/* extra reset */
 
 /*
  * Other types of devices that have special flags.

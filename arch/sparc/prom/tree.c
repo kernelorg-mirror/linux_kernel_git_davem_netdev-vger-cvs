@@ -1,4 +1,4 @@
-/* $Id: tree.c,v 1.10 1996-09-19 20:27:31 davem Exp $
+/* $Id: tree.c,v 1.11 1996-09-25 03:50:19 davem Exp $
  * tree.c: Basic device tree traversal/scanning for the Linux
  *         prom library.
  *
@@ -230,6 +230,7 @@ prom_nodematch(int node, char *name)
 int
 prom_searchsiblings(int node_start, char *nodename)
 {
+
 	int thisnode, error;
 
 	for(thisnode = node_start; thisnode;
@@ -241,6 +242,25 @@ prom_searchsiblings(int node_start, char *nodename)
 		if(strcmp(nodename, promlib_buf)==0) return thisnode;
 	}
 
+	return 0;
+}
+
+/* Gets name in the form prom v2+ uses it (name@x,yyyyy or name (if no reg)) */
+int 
+prom_getname (int node, char *buffer, int len)
+{
+	int i;
+	struct linux_prom_registers reg[PROMREG_MAX];
+	
+	i = prom_getproperty (node, "name", buffer, len);
+	if (i <= 0) return -1;
+	buffer [i] = 0;
+	len -= i;
+	i = prom_getproperty (node, "reg", (char *)reg, sizeof (reg));
+	if (i <= 0) return 0;
+	if (len < 11) return -1;
+	buffer = strchr (buffer, 0);
+	sprintf (buffer, "@%x,%x", reg[0].which_io, (uint)reg[0].phys_addr);
 	return 0;
 }
 

@@ -73,8 +73,10 @@ else
   endif
 endif
 
+# There may be some modules in proc dir
 ifdef CONFIG_PROC_FS
 SUB_DIRS += proc
+MOD_SUB_DIRS += proc
 endif
 
 ifeq ($(CONFIG_ISO9660_FS),y)

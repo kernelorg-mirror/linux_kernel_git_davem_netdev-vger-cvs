@@ -1,4 +1,4 @@
-/*  $Id: process.c,v 1.64 1996-09-21 04:07:34 davem Exp $
+/*  $Id: process.c,v 1.65 1996-09-25 03:50:10 davem Exp $
  *  linux/arch/sparc/kernel/process.c
  *
  *  Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -100,14 +100,43 @@ int cpu_idle(void *unused)
 
 #endif
 
-extern char saved_command_line[];
+extern char reboot_command [];
 
-void hard_reset_now(void)
+#if CONFIG_SUN_CONSOLE
+extern void console_restore_palette (void);
+extern int serial_console;
+#endif
+
+void halt_now(void)
 {
 	sti();
 	udelay(8000);
 	cli();
-	prom_feval("reset");
+#if CONFIG_SUN_CONSOLE
+	if (!serial_console)
+		console_restore_palette ();
+#endif
+	prom_die();
+	panic("Halt failed!");
+}
+
+void hard_reset_now(void)
+{
+	char *p;
+	
+	sti();
+	udelay(8000);
+	cli();
+
+	p = strchr (reboot_command, '\n');
+	if (p) *p = 0;
+#if CONFIG_SUN_CONSOLE
+	if (!serial_console)
+		console_restore_palette ();
+#endif
+	if (*reboot_command)
+		prom_reboot (reboot_command);
+	prom_feval ("reset");
 	panic("Reboot failed!");
 }
 

@@ -1,4 +1,4 @@
-/*  $Id: setup.c,v 1.68 1996-08-21 23:29:34 ecd Exp $
+/*  $Id: setup.c,v 1.69 1996-09-25 03:50:03 davem Exp $
  *  linux/arch/sparc/kernel/setup.c
  *
  *  Copyright (C) 1995  David S. Miller (davem@caip.rutgers.edu)
@@ -228,6 +228,7 @@ extern unsigned ramdisk_size;
 extern int root_mountflags;
 
 char saved_command_line[256];
+char reboot_command[256];
 enum sparc_cpu sparc_cpu_model;
 
 struct tt_entry *sparc_ttable;

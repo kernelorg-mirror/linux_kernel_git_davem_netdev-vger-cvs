@@ -1,4 +1,5 @@
 #include <linux/module.h>
+#include <linux/config.h>
 #include <linux/fs.h>
 #include <linux/proc_fs.h>
 
@@ -30,6 +31,10 @@ static struct symbol_table procfs_syms = {
 	X(proc_scsi),
 	X(proc_scsi_inode_operations),
 	X(dispatch_scsi_info_ptr),
+	
+#if defined(CONFIG_SUN_OPENPROMFS_MODULE)
+	X(proc_openprom_register),
+#endif	
 #include <linux/symtab_end.h>
 };
 

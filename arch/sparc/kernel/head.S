@@ -1,4 +1,4 @@
-/* $Id: head.S,v 1.63 1996-09-19 20:26:54 davem Exp $
+/* $Id: head.S,v 1.64 1996-09-25 03:50:06 davem Exp $
  * head.S: The initial boot code for the Sparc port of Linux.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -431,9 +431,13 @@ C_LABEL(empty_zero_page):		.skip 0x1000
 	.global C_LABEL(ramdisk_image)
 	.global C_LABEL(ramdisk_size)
 
+/* This stuff has to be in sync with SILO and other potential boot loaders
+ * Fields should be kept upward compatible and whenever any change is made,
+ * HdrS version should be incremented.
+ */
 	.ascii	"HdrS"
 	.word	LINUX_VERSION_CODE
-	.half	0x0200		/* HdrS version */
+	.half	0x0201		/* HdrS version */
 C_LABEL(root_flags):
 	.half	1
 C_LABEL(root_dev):
@@ -444,6 +448,7 @@ C_LABEL(ramdisk_image):
 	.word	0
 C_LABEL(ramdisk_size):
 	.word	0
+	.word	reboot_command
 
 /* Cool, here we go. Pick up the romvec pointer in %o0 and stash it in
  * %g7 and at prom_vector_p. And also quickly check whether we are on
