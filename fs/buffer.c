@@ -551,7 +551,7 @@ static inline void insert_into_queues(struct buffer_head * bh)
 	}
 }
 
-static inline struct buffer_head * find_buffer(kdev_t dev, int block, int size)
+struct buffer_head * find_buffer(kdev_t dev, int block, int size)
 {		
 	struct buffer_head * next;
 
@@ -567,11 +567,6 @@ static inline struct buffer_head * find_buffer(kdev_t dev, int block, int size)
 		break;
 	}
 	return next;
-}
-
-struct buffer_head *efind_buffer(kdev_t dev, int block, int size)
-{
-	return find_buffer(dev, block, size);
 }
 
 /*
