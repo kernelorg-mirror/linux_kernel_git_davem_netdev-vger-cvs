@@ -27,8 +27,6 @@ extern void show_net_buffers(void);
 
 struct sparc_phys_banks sp_banks[SPARC_PHYS_BANKS];
 
-extern int invalid_segment, num_segmaps, num_contexts;
-
 /*
  * BAD_PAGE is the page that is used for page faults when linux
  * is out-of-memory. Older versions of linux just did a
@@ -114,7 +112,7 @@ unsigned long paging_init(unsigned long start_mem, unsigned long end_mem)
 		printk("paging_init: Cannot init paging on this Sparc\n");
 		printk("paging_init: sparc_cpu_model = %d\n", sparc_cpu_model);
 		printk("paging_init: Halting...\n");
-		halt();
+		panic("paging_init");
 	};
 
 	/* Initialize the protection map with non-constant values
@@ -136,10 +134,7 @@ unsigned long paging_init(unsigned long start_mem, unsigned long end_mem)
 	protection_map[13] = PAGE_READONLY;
 	protection_map[14] = PAGE_SHARED;
 	protection_map[15] = PAGE_SHARED;
-
-	start_mem = probe_devices(start_mem);
-
-	return start_mem;
+	return probe_devices(start_mem);
 }
 
 extern void sun4c_test_wp(void);
@@ -194,9 +189,6 @@ void mem_init(unsigned long start_mem, unsigned long end_mem)
 	       codepages << (PAGE_SHIFT-10),
 	       datapages << (PAGE_SHIFT-10));
 
-/* Heh, test write protection just like the i386, this is bogus but it is
- * fun to do ;)
- */
 	switch(sparc_cpu_model) {
 	case sun4c:
 	case sun4e:
@@ -211,10 +203,8 @@ void mem_init(unsigned long start_mem, unsigned long end_mem)
 		printk("mem_init: Could not test WP bit on this machine.\n");
 		printk("mem_init: sparc_cpu_model = %d\n", sparc_cpu_model);
 		printk("mem_init: Halting...\n");
-		halt();
+		panic("mem_init()");
 	};
-
-	return;
 }
 
 void si_meminfo(struct sysinfo *val)
@@ -236,5 +226,4 @@ void si_meminfo(struct sysinfo *val)
 	}
 	val->totalram <<= PAGE_SHIFT;
 	val->sharedram <<= PAGE_SHIFT;
-	return;
 }

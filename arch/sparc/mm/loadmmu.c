@@ -5,13 +5,15 @@
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
  */
 
+#include <linux/kernel.h>
+
 #include <asm/system.h>
 #include <asm/page.h>
 #include <asm/pgtable.h>
 
-struct ctx_list *ctx_list_pool;  /* Dynamically allocated */
-struct ctx_list ctx_free;       /* Free list */
-struct ctx_list ctx_used;       /* Used list of contexts */
+struct ctx_list *ctx_list_pool;
+struct ctx_list ctx_free;
+struct ctx_list ctx_used;
 
 void (*mmu_exit_hook)(void *);
 void (*mmu_fork_hook)(void *);
@@ -33,7 +35,6 @@ unsigned int ptrs_per_pte, ptrs_per_pmd, ptrs_per_pgd;
 pgprot_t page_none, page_shared, page_copy, page_readonly, page_kernel;
 pgprot_t page_invalid;
 
-/* Grrr... function pointers galore... */
 unsigned long (*pte_page)(pte_t);
 unsigned long (*pmd_page)(pmd_t);
 unsigned long (*pgd_page)(pgd_t);
@@ -82,10 +83,6 @@ void (*pgd_free)(pgd_t *);
 
 pgd_t * (*pgd_alloc)(void);
 
-/*
- * The following only work if pte_present() is true.
- * Undefined behaviour if not..
- */
 int (*pte_read)(pte_t);
 int (*pte_write)(pte_t);
 int (*pte_exec)(pte_t);
@@ -125,10 +122,9 @@ load_mmu(void)
 		ld_mmu_srmmu();
 		break;
 	default:
-		prom_printf("load_mmu:MMU support not available for this architecture\n");
-		prom_printf("load_mmu:sparc_cpu_model = %d\n", (int) sparc_cpu_model);
-		prom_printf("load_mmu:Halting...\n");
-		halt();
+		printk("load_mmu:MMU support not available for this architecture\n");
+		printk("load_mmu:sparc_cpu_model = %d\n", (int) sparc_cpu_model);
+		printk("load_mmu:Halting...\n");
+		panic("load_mmu()");
 	};
-	return;
 }

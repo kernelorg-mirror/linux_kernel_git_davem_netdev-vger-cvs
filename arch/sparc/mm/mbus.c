@@ -176,12 +176,10 @@ probe_mbus(void)
 		printk("MMU_CREG: impl=%x vers=%x\n", mod_typ, mod_rev);
 		printk("PSR: impl=%x vers=%x\n", ((get_psr()>>28)&0xf),
 		       ((get_psr()>>24)&0xf));
-		prom_halt();
+		panic("probe_mbus()");
 	}
 
 	/* AIEEE, should get this from the prom... */
 	printk("Boot processor ID %d Module ID %d (%s MBUS)\n",
 	       get_cpuid(), get_modid(), (get_modid() == 0x8 ? "Level 1" : "Level 2"));
-
-	return;
 }
