@@ -286,45 +286,45 @@ __initfunc(void
 	if ( !strncmp("MOT", get_property(find_path_device("/"),
 					  "model", NULL),3) )
 		*memory_start_p = pmac_find_bridges(*memory_start_p, *memory_end_p);
+
+
+	/* turn on the L2 for processor 0 */
+	if ( rtas_data )
+	{
+		struct device_node *device;
+		device = find_type_devices("cache");
+		printk("cache-control on %s returned %d\n",
+			       device->full_name,
+			       call_rtas( "cache-control", 2, 1, NULL,
+					  device->node, 1 /* copy back */ ) );
+	}
 }
 
 void
 chrp_restart(char *cmd)
 {
-#if 0
-	extern unsigned int rtas_entry, rtas_data, rtas_size;
 	printk("RTAS system-reboot returned %d\n",
 	       call_rtas("system-reboot", 0, 1, NULL));
-	printk("rtas_entry: %08lx rtas_data: %08lx rtas_size: %08lx\n",
-	       rtas_entry,rtas_data,rtas_size);
 	for (;;);
-#else
-	printk("System Halted\n");
-	while(1);
-#endif
 }
 
 void
 chrp_power_off(void)
 {
-	/* RTAS doesn't seem to work on Longtrail.
-	   For now, do it the same way as the PReP. */
-#if 0
-	extern unsigned int rtas_entry, rtas_data, rtas_size;
+	/* allow power on only with power button press */
+#define	PWR_FIELD(x) (0x8000000000000000 >> ((x)-96))
 	printk("RTAS power-off returned %d\n",
-	       call_rtas("power-off", 2, 1, NULL, 0, 0));
-	printk("rtas_entry: %08lx rtas_data: %08lx rtas_size: %08lx\n",
-	       rtas_entry,rtas_data,rtas_size);
+	       call_rtas("power-off", 2, 1, NULL,
+			 ((PWR_FIELD(96)|PWR_FIELD(97))>>32)&0xffffffff,
+			 (PWR_FIELD(96)|PWR_FIELD(97))&0xffffffff));
+#undef PWR_FIELD	
 	for (;;);
-#else
-	chrp_restart(NULL);
-#endif
 }
 
 void
 chrp_halt(void)
 {
-	chrp_restart(NULL);
+	chrp_power_off();
 }
 
 u_int
@@ -569,6 +569,9 @@ __initfunc(void
 	   chrp_init(unsigned long r3, unsigned long r4, unsigned long r5,
 		     unsigned long r6, unsigned long r7))
 {
+	char tag[] = "Linux/PPC";
+	int i;
+	
 	chrp_setup_pci_ptrs();
 #ifdef CONFIG_BLK_DEV_INITRD
 	/* take care of initrd if we have one */
@@ -653,5 +656,28 @@ __initfunc(void
         ppc_ide_md.ide_init_hwif = chrp_ide_init_hwif_ports;
 
         ppc_ide_md.io_base = _IO_BASE;
-#endif		
+#endif
+#if 0	
+	/*
+	 * Print the banner, then scroll down so boot progress
+	 * can be printed.  -- Cort 
+	 */
+	call_rtas( "display-character", 1, 1, NULL, '\r' );
+	for ( i = 0; i <= strlen(tag) ; i++ )
+		call_rtas( "display-character", 1, 1, NULL, tag[i] );
+	call_rtas( "display-character", 1, 1, NULL, '\n' );
+#endif	
+}
+
+void chrp_progress(char *s)
+{
+	extern unsigned int rtas_data;
+	char *p;
+	
+	if ( !(_machine == _MACH_chrp) || !rtas_data )
+		return;
+	
+	call_rtas( "display-character", 1, 1, NULL, '\r' );
+	while ( *p )
+		call_rtas( "display-character", 1, 1, NULL, *p++ );
 }

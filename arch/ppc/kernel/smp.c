@@ -1,5 +1,5 @@
 /*
- * $Id: smp.c,v 1.48 1999/03/16 10:40:32 cort Exp $
+ * $Id: smp.c,v 1.49 1999/03/18 04:16:31 cort Exp $
  *
  * Smp support for ppc.
  *
@@ -388,9 +388,25 @@ asmlinkage int __init start_secondary(void *unused)
 
 void __init smp_callin(void)
 {
+	int i;
+	
 	printk("SMP %d: smp_callin()\n",current->processor);
         smp_store_cpu_info(current->processor);
 	set_dec(decrementer_count);
+	
+	/* enable the l2 */
+	if ( rtas_data )
+	{
+		struct device_node *device;
+		device = find_type_devices("cache");
+		i = smp_processor_id();
+		while ( i-- && device ) device = device->next;
+		if ( device )
+			printk("cache-control on %s returned %d\n",
+			       device->full_name,
+			       call_rtas( "cache-control", 2, 1, NULL,
+					  device->node, 1 /* copy back */ ) );
+	}
 #if 0
 	current->mm->mmap->vm_page_prot = PAGE_SHARED;
 	current->mm->mmap->vm_start = PAGE_OFFSET;
