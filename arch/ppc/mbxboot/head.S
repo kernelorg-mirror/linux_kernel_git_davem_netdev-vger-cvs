@@ -7,7 +7,7 @@
 	.text
 
 /*
- * $Id: head.S,v 1.5 1999-09-14 05:48:51 dmalek Exp $
+ * $Id: head.S,v 1.6 1999-09-15 00:02:25 dmalek Exp $
  *	
  * This code is loaded by the ROM loader at some arbitrary location.
  * Move it to high memory so that it can load the kernel at 0x0000.
@@ -47,6 +47,9 @@ start_:
 #ifndef CONFIG_MBX
 	lis	r11, local_bd_info@h
 	ori	r11, r11, local_bd_info@l
+#else
+	mr	r11, r3
+#endif
 
 	mfmsr	r3		/* Turn off interrupts  */
 	li	r4,0
@@ -61,11 +64,14 @@ start_:
 	mflr	r3
 	subi	r3,r3,4		/* we get the nip, not the ip of the branch */
 	mr	r8,r3
+#if 0
 	cmp	0,r3,r4
 	beq	start_ldr	/* Branch if loaded OK */
+#endif
 
 /* 
  * no matter where we're loaded, move ourselves to -Ttext address
+ * This computes the sizes we need to determine other things.
  */
 	lis	r5,end@h
 	ori	r5,r5,end@l
@@ -86,9 +92,6 @@ start_:
 	ori	r3,r3,start_ldr@l
 	mtlr	r3			/* Easiest way to do an absolute jump */
 	blr
-#else
-	mr	r11,r3		/* Save pointer to residual/board data */
-#endif /* ndef CONFIG_MBX */
 
 start_ldr:
 /* Most 8xx boards don't boot up with the I-cache enabled.  Do that
@@ -144,17 +147,14 @@ start_ldr:
 	mr	r6, r24
 
 #ifdef CONFIG_MBX
-	lis	r8, 0xfa200000@h	/* Disable Ethernet SCC */
+	lis	r18, 0xfa200000@h	/* Disable Ethernet SCC */
 	li	r0, 0
-	stw	r0, 0x0a00(r8)
+	stw	r0, 0x0a00(r18)
 
-	mr      r11, r21
-	lis	r8,start@h
-	ori	r8,r8,start@l
-	lis	r9,end@h
-	ori	r9,r9,end@l
-	sub	r7,r8,r9
-	srwi	r7,r7,2
+	/* On the MBX (or anything that will TFTP load an ELF image),
+	 * we have to find the intermediate address.  The ELF loader
+	 * only moves the Linux boostrap/decompress, not the zImage.
+	 */
 #define ILAP_ADDRESS    0xfa000020
         lis     r8, ILAP_ADDRESS@h
         lwz     r8, ILAP_ADDRESS@l(r8)
@@ -166,7 +166,7 @@ start_ldr:
 	mr	r5,r6			/* Checksum */
 	mr	r6,r11			/* Residual data */
 	bl	decompress_kernel
-	
+
 	/* changed to use r3 (as firmware does) for kernel
 	   as ptr to residual -- Cort*/
 	lis	r6,cmd_line@h
@@ -185,13 +185,9 @@ start_ldr:
 	ori	r2,r2,initrd_end@l
 	lwz	r5,0(r2)
 	
-	/* tell kernel we're prep */
-	/* 
-	 * get start address of kernel code which is stored as a coff
-	 * entry.  see boot/head.S -- Cort 
-	 */
+	/* The world starts from the beginning.
+	*/
 	li	r9,0x0
-	lwz	r9,0(r9)
 	mtlr	r9
 
 	/* Invalidate the instruction cache because we just copied a
