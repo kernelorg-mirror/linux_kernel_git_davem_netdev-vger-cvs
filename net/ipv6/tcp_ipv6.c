@@ -5,7 +5,7 @@
  *	Authors:
  *	Pedro Roque		<roque@di.fc.ul.pt>	
  *
- *	$Id: tcp_ipv6.c,v 1.132 2001-02-28 02:24:39 davem Exp $
+ *	$Id: tcp_ipv6.c,v 1.133 2001-03-06 06:42:19 davem Exp $
  *
  *	Based on: 
  *	linux/net/ipv4/tcp.c
@@ -636,8 +636,6 @@ static int tcp_v6_connect(struct sock *sk, struct sockaddr *uaddr,
 
 	ip6_dst_store(sk, dst, NULL);
 	sk->route_caps = dst->dev->features&~NETIF_F_IP_CSUM;
-	if (!(sk->route_caps&(NETIF_F_HW_CSUM|NETIF_F_NO_CSUM)))
-		sk->route_caps &= ~NETIF_F_SG;
 
 	if (saddr == NULL) {
 		err = ipv6_get_saddr(dst, &np->daddr, &saddr_buf);
@@ -1305,8 +1303,6 @@ static struct sock * tcp_v6_syn_recv_sock(struct sock *sk, struct sk_buff *skb,
 
 	ip6_dst_store(newsk, dst, NULL);
 	sk->route_caps = dst->dev->features&~NETIF_F_IP_CSUM;
-	if (!(sk->route_caps&(NETIF_F_HW_CSUM|NETIF_F_NO_CSUM)))
-		sk->route_caps &= ~NETIF_F_SG;
 
 	newtp = &(newsk->tp_pinfo.af_tcp);
 
@@ -1686,8 +1682,6 @@ static int tcp_v6_rebuild_header(struct sock *sk)
 
 		ip6_dst_store(sk, dst, NULL);
 		sk->route_caps = dst->dev->features&~NETIF_F_IP_CSUM;
-		if (!(sk->route_caps&(NETIF_F_HW_CSUM|NETIF_F_NO_CSUM)))
-			sk->route_caps &= ~NETIF_F_SG;
 	}
 
 	return 0;
