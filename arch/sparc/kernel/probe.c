@@ -7,7 +7,9 @@
 #include <linux/mm.h>
 #include <linux/sched.h>
 #include <linux/string.h>
+
 #include <asm/vac-ops.h>
+#include <asm/idprom.h>
 #include <asm/io.h>
 #include <asm/vaddrs.h>
 #include <asm/param.h>
@@ -38,6 +40,9 @@ struct cpu_fp_info {
   char* fp_name;
 };
 
+/* In order to get the fpu type correct, you need to take the IDPROM's
+ * machine type value into consideration too.  I will fix this.
+ */
 struct cpu_fp_info linux_sparc_fpu[] = {
   { 0, 0, "Fujitsu MB86910 or Weitek WTL1164/5"},
   { 0, 1, "Fujitsu MB86911 or Weitek WTL1164/5 or LSI L64831"},
