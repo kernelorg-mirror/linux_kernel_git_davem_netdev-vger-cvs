@@ -1,4 +1,4 @@
-/* $Id: entry.S,v 1.122 1996-12-05 17:10:04 ecd Exp $
+/* $Id: entry.S,v 1.123 1996-12-06 01:02:57 ecd Exp $
  * arch/sparc/kernel/entry.S:  Sparc trap low-level entry points.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -1285,30 +1285,20 @@ flush_patch_three:
 	call	C_LABEL(do_fork)
 	 mov	%l5, %o7
 
-	.align	4
-linux_sparc_ni_syscall:
-	sethi	%hi(C_LABEL(sys_ni_syscall)), %l7
-	b	syscall_is_too_hard
-	 or	%l7, %lo(C_LABEL(sys_ni_syscall)), %l7
-
-linux_sparc_trace:
-	call	C_LABEL(syscall_trace)
-	 mov	%i0, %l5
-	mov	%i0, %o0
-	mov	%i1, %o1
-	mov	%i2, %o2
-	mov	%i3, %o3
-	b	2f
-	 mov	%i4, %o4
-
 	/* Linux native and SunOS system calls enter here... */
 	.align	4
 	.globl	linux_sparc_syscall
 linux_sparc_syscall:
 	/* Direct access to user regs, must faster. */
 	cmp	%g1, NR_SYSCALLS
-	bcc	linux_sparc_ni_syscall
+	blu,a	1f
 	 sll	%g1, 2, %l4
+
+	sethi	%hi(C_LABEL(sys_ni_syscall)), %l7
+	b	syscall_is_too_hard
+	 or	%l7, %lo(C_LABEL(sys_ni_syscall)), %l7
+
+1:
 	ld	[%l7 + %l4], %l7
 
 	.globl	syscall_is_too_hard
@@ -1318,18 +1308,23 @@ syscall_is_too_hard:
 	ENTER_SYSCALL
 
 	wr	%l0, PSR_ET, %psr
-	nop
-	mov	%i0, %o0
-	mov	%i1, %o1
+	WRITE_PAUSE
 
 	ld	[%curptr + 0x14], %l5
-	mov	%i2, %o2
 	andcc	%l5, 0x20, %g0
-	mov	%i3, %o3
-	bne	linux_sparc_trace
-	 mov	%i4, %o4
-	mov	%i0, %l5
+	be,a	2f
+	 mov	%i0, %o0
+
+	call	C_LABEL(syscall_trace)
+	 nop
+
+	mov	%i0, %o0
 2:
+	mov	%i1, %o1
+	mov	%i2, %o2
+	mov	%i0, %l5
+	mov	%i3, %o3
+	mov	%i4, %o4
 	call	%l7
 	 mov	%i5, %o5
 
@@ -1337,31 +1332,17 @@ syscall_is_too_hard:
 
 	.globl	C_LABEL(ret_sys_call)
 C_LABEL(ret_sys_call):
-	ld	[%curptr + 0x14], %l5
+	ld	[%sp + REGWIN_SZ + PT_I0], %o0
 	set	PSR_C, %g2
-	ld	[%sp + REGWIN_SZ + PT_PSR], %g3
 	cmp	%o0, -ENOIOCTLCMD
 	bgeu	1f
-	 andcc	%l5, 0x20, %g0
+	 ld	[%sp + REGWIN_SZ + PT_PSR], %g3
 
 	/* System call success, clear Carry condition code. */
 	andn	%g3, %g2, %g3
 	clr	%l6
-	st	%g3, [%sp + REGWIN_SZ + PT_PSR]	
-	bne	linux_sparc_trace2
-	 ld	[%sp + REGWIN_SZ + PT_NPC], %l1 /* pc = npc */
-
-	/* Advance the pc and npc over the trap instruction. */
-
-	add	%l1, 0x4, %l2			/* npc = npc+4 */
-	st	%l1, [%sp + REGWIN_SZ + PT_PC]
-	b	ret_trap_entry
-	 st	%l2, [%sp + REGWIN_SZ + PT_NPC]
-
-	.globl	C_LABEL(ret_from_sys_call)
-C_LABEL(ret_from_sys_call):
-	b	C_LABEL(ret_sys_call)
-	 ld	[%sp + REGWIN_SZ + PT_I0], %o0
+	b	2f
+	 st	%g3, [%sp + REGWIN_SZ + PT_PSR]	
 
 1:
 	/* System call failure, set Carry condition code.
@@ -1372,25 +1353,23 @@ C_LABEL(ret_from_sys_call):
 	st	%o0, [%sp + REGWIN_SZ + PT_I0]
 	mov	1, %l6
 	st	%g3, [%sp + REGWIN_SZ + PT_PSR]
-	bne	linux_sparc_trace2
+
+2:
+	ld	[%curptr + 0x14], %g2
+	andcc	%g2, 0x20, %g0
+	be,a	3f
 	 ld	[%sp + REGWIN_SZ + PT_NPC], %l1 /* pc = npc */
 
-	/* Advance the pc and npc over the trap instruction. */
+	call	C_LABEL(syscall_trace)
+	 nop
 
+	/* Advance the pc and npc over the trap instruction. */
+	ld	[%sp + REGWIN_SZ + PT_NPC], %l1 /* pc = npc */
+3:
 	add	%l1, 0x4, %l2			/* npc = npc+4 */
 	st	%l1, [%sp + REGWIN_SZ + PT_PC]
 	b	ret_trap_entry
 	 st	%l2, [%sp + REGWIN_SZ + PT_NPC]
-
-linux_sparc_trace2:
-	/* Advance the pc and npc over the trap instruction. */
-
-	call	C_LABEL(syscall_trace)
-	 add	%l1, 0x4, %l2			/* npc = npc+4 */
-	st	%l1, [%sp + REGWIN_SZ + PT_PC]
-	b	ret_trap_entry
-	 st	%l2, [%sp + REGWIN_SZ + PT_NPC]
-
 
 	/*
 	 * Solaris system calls and indirect system calls enter here.
@@ -1425,7 +1404,14 @@ solaris_syscall:
 	wr	%l0, PSR_ET, %psr
 	WRITE_PAUSE
 
+2:
+	mov	%i0, %o0
+	mov	%i1, %o1
+	mov	%i2, %o2
 	mov	%i0, %l5
+	mov	%i3, %o3
+	mov	%i4, %o4
+	mov	%i5, %o5
 
 	call	C_LABEL(do_solaris_syscall)
 	 add	%sp, REGWIN_SZ, %o0
@@ -1452,13 +1438,15 @@ solaris_syscall:
 	or	%g3, %g2, %g3
 	st	%g3, [%sp + REGWIN_SZ + PT_PSR]
 
-	/* Advance the pc and npc over the trap instruction. */
-	/* If the npc is unaligned (has a 1 in the lower byte), it means */
-	/* the kernel does not want us to play magic (ie, skipping over traps) */
-	/* Mainly when the Solaris code wants to set some PC and nPC (setcontext) */
+	/* Advance the pc and npc over the trap instruction.
+	 * If the npc is unaligned (has a 1 in the lower byte), it means
+	 * the kernel does not want us to play magic (ie, skipping over
+	 * traps).  Mainly when the Solaris code wants to set some PC and
+	 * nPC (setcontext).
+	 */
 2:
 	ld	[%sp + REGWIN_SZ + PT_NPC], %l1	/* pc  = npc   */
-	andcc	%l1,1,%g0
+	andcc	%l1, 1, %g0
 	bne	1f
 	 add	%l1, 0x4, %l2			/* npc = npc+4 */
 	st	%l1, [%sp + REGWIN_SZ + PT_PC]
@@ -1467,9 +1455,9 @@ solaris_syscall:
 
 	/* kernel knows what it is doing, fixup npc and continue */
 1:
-	sub	%l1,1,%l1
+	sub	%l1, 1, %l1
  	b	ret_trap_entry	
-	 st	%l1,[%sp + REGWIN_SZ + PT_NPC]
+	 st	%l1, [%sp + REGWIN_SZ + PT_NPC]
 
 	/* {net, open}bsd system calls enter here... */
 	.align	4

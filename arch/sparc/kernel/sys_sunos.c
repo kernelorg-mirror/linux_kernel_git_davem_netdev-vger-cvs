@@ -1,4 +1,4 @@
-/* $Id: sys_sunos.c,v 1.63 1996-12-02 09:40:27 davem Exp $
+/* $Id: sys_sunos.c,v 1.64 1996-12-06 01:03:05 ecd Exp $
  * sys_sunos.c: SunOS specific syscall compatibility support.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -1162,7 +1162,9 @@ asmlinkage int sunos_sigaction(int signum, const struct sigaction *action,
 	const  int sigaction_size = sizeof (struct sigaction) - sizeof (void *);
 	int err;
 	int old_fs;
-	
+
+	current->personality |= PER_BSD;
+
 	if(copy_from_user(&tmp_sa, action, sigaction_size))
 		return -EFAULT;
 	if (tmp_sa.sa_flags & SUNOS_SV_INTERRUPT)
