@@ -17,12 +17,10 @@
 #include <linux/mm.h>
 
 #include <asm/uaccess.h>
+#include <asm/namei.h>
 
 #define ACC_MODE(x) ("\000\004\002\006"[(x)&O_ACCMODE])
 
-#ifdef __sparc__
-#include "../arch/sparc/kernel/sparc_namei.c"
-#endif
 
 /*
  * In order to reduce some races, while at the same time doing additional
@@ -268,11 +266,7 @@ static int _namei(const char * pathname, struct inode * base,
 	int namelen,error;
 	struct inode * inode;
 
-#ifdef __sparc__
-	if ((current->personality & (PER_BSD|PER_SVR4)) && !base && *pathname == '/') {
-		if (!sparc_namei(&pathname, &base, follow_links, res_inode)) return 0;
-	}
-#endif
+	gnemul_namei(pathname, base, follow_links, res_inode);
 	*res_inode = NULL;
 	error = dir_namei(pathname, &namelen, &basename, base, &base);
 	if (error)
@@ -347,11 +341,7 @@ open_namei(const char * pathname, int flag, int mode,
 	int namelen,error;
 	struct inode * dir, *inode;
 
-#ifdef __sparc__
-	if (!base && (current->personality & (PER_BSD|PER_SVR4)) && *pathname == '/') {
-		if (!sparc_open_namei(&pathname, flag, mode, res_inode, &base)) return 0;
-	}
-#endif
+	gnemul_open_namei(pathname, flag, mode, res_inode, base);
 	mode &= S_IALLUGO & ~current->fs->umask;
 	mode |= S_IFREG;
 	error = dir_namei(pathname, &namelen, &basename, base, &dir);

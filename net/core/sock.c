@@ -339,13 +339,14 @@ int sock_getsockopt(struct socket *sock, int level, int optname,
 		{
 			static struct timeval tm={0,0};
 			int err=copy_to_user(optval,&tm,sizeof(tm));
-			if(err!=sizeof(struct timeval))
+			if(err)
 				return -EFAULT;
 			return 0;
 		}
 		case SO_RCVLOWAT:
 		case SO_SNDLOWAT:
 			val=1;
+			break;
 
 		case SO_PASSCRED:
 			val = sock->passcred;
@@ -354,7 +355,7 @@ int sock_getsockopt(struct socket *sock, int level, int optname,
 		case SO_PEERCRED:
 			err = put_user(sizeof(sk->peercred), optlen);
 			if (!err)
-				err = copy_to_user((void*)optval, &sk->peercred, sizeof(struct ucred));
+				err = copy_to_user((void*)optval, &sk->peercred, sizeof(struct ucred)) ? -EFAULT : 0;
 			return err;
 
 		default:
