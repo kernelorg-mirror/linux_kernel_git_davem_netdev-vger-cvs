@@ -364,5 +364,7 @@ struct floppy_raw_cmd {
 #define FDTWADDLE _IO(2, 0x59)
 /* flicker motor-on bit before reading a sector. Experimental */
 
+#define FDEJECT _IO(2, 0x5a)
+/* eject the disk */
 
 #endif
