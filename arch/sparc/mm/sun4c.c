@@ -546,73 +546,62 @@ void sun4c_mapioaddr(unsigned long physaddr, unsigned long virt_addr,
 	put_pte(virt_addr, page_entry);
 }
 
-/* These routines are used to lock and unlock tlb entries.  They
- * are used (for instance) when a DVMA/pseudo_DMA transfer is about
- * to be initiated and we need to guarentee the pages will be there
- * throughout the entire transfer.
- * XXX THIS IS ALL A MESS XXX
+/* These routines are used to lock down and unlock data transfer
+ * areas in the sun4c tlb.  If the pages need to be uncached the
+ * caller must do that himself.
  */
 char *sun4c_lockarea(char *vaddr, unsigned long size)
 {
-	unsigned long addr, saddr, retval, flags;
+	unsigned long addr, flags;
 	unsigned long orig_addr = (unsigned long) vaddr;
-	unsigned long first_page = (orig_addr & PAGE_MASK);
+	unsigned long first_seg = (orig_addr & SUN4C_REAL_PGDIR_MASK);
 	unsigned long last_page = ((orig_addr + size) & PAGE_MASK);
-	int num_pages = ((last_page - first_page) >> PAGE_SHIFT) + 1;
-	int p;
+	unsigned long last_seg = (last_page & SUN4C_REAL_PGDIR_MASK);
 
-	/* Fault the pages in, just in case. */
 	save_flags(flags); cli();
-	for(addr = first_page; addr <= last_page; addr += PAGE_SIZE)
-		__asm__ __volatile__("ldub [%0], %%g0\n\t" : : "r" (addr) : "memory");
-	saddr = SWIOMMU_VADDR;
-try_lock_again:
-	for(addr = saddr; addr < SWIOMMU_END; addr += PAGE_SIZE)
-		if(!(get_pte(addr) & PTE_V))
-			break;
-	if(addr >= (SWIOMMU_END - size)) goto lock_failure;
-	/* See if we can have it all */
-	for(saddr = addr, p=0; p < num_pages; saddr += PAGE_SIZE, p++)
-		if(get_pte(saddr) & PTE_V)
-			goto try_lock_again;
-	/* Whee, load it up, but first flush cache at orig mapping */
-	retval = addr | (orig_addr & ~PAGE_MASK);
-	saddr = first_page;
-	while(saddr <= last_page) {
-		/* Kernel addresses need only be flushed in one ctx. */
-		sun4c_flush_page(saddr);
-		saddr += PAGE_SIZE;
-	}
-	/* Make new mappings */
-	saddr = first_page;
-	for(; addr <= (retval + size); addr += PAGE_SIZE, saddr += PAGE_SIZE)
-		put_pte(addr, (get_pte(saddr) | PTE_NC)); /* no flush needed later */
-	/* Whee, we're done */
+	for(; first_seg <= last_seg; first_page += SUN4C_REAL_PGDIR_SIZE)
+		sun4c_lock_tlb_entry(first_seg);
+
 	restore_flags(flags);
-	return (char *) retval;
-lock_failure:
-	restore_flags(flags);
-	panic("Cannot lock dma buffer into sun4c tlb\n");
+	return (char *) vaddr;
 }
 
 /* Note that when calling unlockarea you pass as 'vaddr' the address that
  * was returned to you by lockarea for this pool above.
- * XXX THIS IS A MESS TOO XXX
  */
 void sun4c_unlockarea(char *vaddr, unsigned long size)
 {
-	unsigned long addr;
 	unsigned long orig_addr = (unsigned long) vaddr;
-	unsigned long first_page = (orig_addr & PAGE_MASK);
-	unsigned long last_page = ((orig_addr + size) & PAGE_MASK);
+	unsigned long first_seg = (orig_addr & SUN4C_REAL_PGDIR_MASK);
+	unsigned long last_seg = ((orig_addr + size) & SUN4C_REAL_PGDIR_MASK);
 
-	addr = first_page;
-	if(addr < SWIOMMU_VADDR || (addr + size) >= SWIOMMU_END) {
-		printk("addr<%08lx> is not in buffer lock area!\n", addr);
-		panic("sun4c_unlock fuckup\n");
-	}
-	for(; addr <= last_page; addr += PAGE_SIZE)
-		put_pte(addr, 0);
+	for(; first_seg <= last_seg; first_seg += SUN4C_REAL_PGDIR_MASK)
+		sun4c_unlock_tlb_entry(first_seg);
+}
+
+/* Getting and Releasing scsi dvma buffers. */
+char *sun4c_get_scsi_buffer(char *bufptr, unsigned long len)
+{
+	unsigned long first_page = ((unsigned long) bufptr) & PAGE_MASK;
+	unsigned long last_page = (((unsigned long) bufptr) + len) & PAGE_MASK;
+
+	/* First lock down the area. */
+	bufptr = sun4c_lockarea(bufptr, len);
+
+	/* Uncache all the pages. */
+	for(; first_page <= last_page; first_page += PAGE_SIZE)
+		put_pte(first_page, get_pte(first_page) | PTE_NC);
+	return bufptr;
+}
+
+void sun4c_release_scsi_buffer(char *bufptr, unsigned long len)
+{
+	/* We don't need to re-cache the pages, the next tlb load
+	 * of the kernel segmap will do this for us.
+	 */
+
+	/* Unlock tlb entries. */
+	sun4c_unlockarea(bufptr, len);
 }
 
 /* Code to fill the sun4c tlb during a fault.  Plus fault helper routine. */
@@ -858,7 +847,6 @@ unsigned long sun4c_paging_init(unsigned long start_mem, unsigned long end_mem)
 	sun4c_free_all_nonlocked_psegs();
 	/* Lock I/O and DVMA areas for the system. */
 	sun4c_init_lock_area(IOBASE_VADDR, IOBASE_END);
-	sun4c_init_lock_area(SWIOMMU_VADDR, SWIOMMU_END);
 	sun4c_init_lock_area(DVMA_VADDR, DVMA_END);
 	/* Zero out swapper_pg_dir and pg0 */
 	memset(swapper_pg_dir, 0, PAGE_SIZE);
@@ -1131,4 +1119,8 @@ void ld_mmu_sun4c(void)
 	mmu_release_hook = sun4c_release_hook;
 	mmu_flush_hook = sun4c_flush_hook;
 	mmu_task_cacheflush = sun4c_task_cacheflush;
+	mmu_lockarea = sun4c_lockarea;
+	mmu_unlockarea = sun4c_unlockarea;
+	mmu_get_scsi_buffer = sun4c_get_scsi_buffer;
+	mmu_release_scsi_buffer = sun4c_release_scsi_buffer;
 }
