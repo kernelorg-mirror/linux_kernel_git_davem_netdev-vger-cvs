@@ -1,5 +1,5 @@
 /*
- *  $Id: init.c,v 1.93 1998/05/04 00:45:22 cort Exp $
+ *  $Id: init.c,v 1.94 1998/05/06 02:07:36 paulus Exp $
  *
  *  PowerPC version 
  *    Copyright (C) 1995-1996 Gary Thomas (gdt@linuxppc.org)
@@ -45,12 +45,8 @@
 #include <asm/mmu.h>
 #include <asm/residual.h>
 #include <asm/uaccess.h>
-#ifdef CONFIG_8xx
 #include <asm/8xx_immap.h>
-#endif
-#ifdef CONFIG_MBX
 #include <asm/mbx.h>
-#endif
 #ifdef CONFIG_APUS /* ifdef APUS specific stuff until the merge is completed. -jskov */
 #include <asm/setup.h>
 #include <asm/amigahw.h>
@@ -82,6 +78,9 @@ static void *MMU_get_page(void);
 unsigned long *prep_find_end_of_memory(void);
 unsigned long *pmac_find_end_of_memory(void);
 extern unsigned long *find_end_of_memory(void);
+#ifdef CONFIG_MBX
+void mbx_find_end_of_memory(void);
+#endif /* CONFIG_MBX */
 static void mapin_ram(void);
 void map_page(struct task_struct *, unsigned long va,
 		     unsigned long pa, int flags);
@@ -107,9 +106,6 @@ struct batrange {		/* stores address ranges mapped by BATs */
 	unsigned long phys;
 } bat_addrs[4];
 #endif /* CONFIG_8xx */
-#ifdef CONFIG_MBX
-void set_mbx_memory(void);
-#endif /* CONFIG_MBX */
 
 /*
  * this tells the system to map all of ram with the segregs
@@ -165,7 +161,6 @@ unsigned long empty_bad_page_table;
 
 pte_t * __bad_pagetable(void)
 {
-	/*memset((void *)empty_bad_page_table, 0, PAGE_SIZE);*/
 	__clear_user((void *)empty_bad_page_table, PAGE_SIZE);
 	return (pte_t *) empty_bad_page_table;
 }
@@ -174,7 +169,6 @@ unsigned long empty_bad_page;
 
 pte_t __bad_page(void)
 {
-	/*memset((void *)empty_bad_page, 0, PAGE_SIZE);*/
 	__clear_user((void *)empty_bad_page, PAGE_SIZE);
 	return pte_mkdirty(mk_pte(empty_bad_page, PAGE_SHARED));
 }
@@ -425,7 +419,6 @@ local_flush_tlb_all(void)
 {
 #ifndef CONFIG_8xx
 	__clear_user(Hash, Hash_size);
-	/*memset(Hash, 0, Hash_size);*/
 	_tlbia();
 #else
 	asm volatile ("tlbia" : : );
@@ -770,11 +763,7 @@ __initfunc(void setbat(int index, unsigned long virt, unsigned long phys,
 }
 
 #define IO_PAGE	(_PAGE_NO_CACHE | _PAGE_GUARDED | _PAGE_RW)
-#ifdef __SMP__
-#define RAM_PAGE (_PAGE_COHERENT | _PAGE_RW)
-#else
 #define RAM_PAGE (_PAGE_RW)
-#endif
 
 #endif /* CONFIG_8xx */
 
@@ -941,10 +930,8 @@ __initfunc(void MMU_init(void))
 	 */
 	switch (_machine) {
 	case _MACH_prep:
-		setbat(0, 0x80000000, 0x80000000, 0x10000000,
-		       IO_PAGE + ((_prep_type == _PREP_IBM)? _PAGE_USER: 0));
-		setbat(1, 0xd0000000, 0xc0000000, 0x10000000,
-		       IO_PAGE + ((_prep_type == _PREP_IBM)? _PAGE_USER: 0));
+		setbat(0, 0x80000000, 0x80000000, 0x10000000, IO_PAGE);
+		setbat(1, 0xd0000000, 0xc0000000, 0x10000000, IO_PAGE);
 		break;
 	case _MACH_chrp:
 		setbat(0, 0xf8000000, 0xf8000000, 0x20000, IO_PAGE);
@@ -967,7 +954,9 @@ __initfunc(void MMU_init(void))
 	}
 	ioremap_bot = ioremap_base;
 #else /* CONFIG_8xx */
-
+#ifdef CONFIG_MBX
+	end_of_DRAM = mbx_find_end_of_memory();
+#endif /* CONFIG_MBX */
         /* Map in all of RAM starting at KERNELBASE */
         mapin_ram();
 
@@ -982,83 +971,6 @@ __initfunc(void MMU_init(void))
         ioremap(PCI_CSR_ADDR, PCI_CSR_SIZE);
 #endif /* CONFIG_8xx */
 }
-
-#ifdef CONFIG_MBX
-/*
- * This is a big hack right now, but it may turn into something real
- * someday.
- *
- * For the MBX860 (at this time anyway), there is nothing to initialize
- * associated the the PROM.  Rather than include all of the prom.c
- * functions in the image just to get prom_init, all we really need right
- * now is the initialization of the physical memory region.
- */
-__initfunc(void set_mbx_memory(void))
-{
-	unsigned long kstart, ksize;
-	bd_t	*binfo;
-	unsigned long dimm_bank_size;
-	volatile memctl8xx_t	*mcp;
-
-	binfo = (bd_t *)&res;
-
-	/*
-	 * the mbx comes with 4M, 8M or 16M.  assume 4M here even though
-	 * we could be clever with the DRAM control regs and figure things out
-	 * -- Cort
-	 */
-	dimm_bank_size = (binfo->bi_memsize - 0x00400000)/2;
-
-	/*
-	 * The MBX does weird things with the mmaps for ram.
-	 * If there's no DIMM, it puts the onboard DRAM at
-	 * 0, if there is a DIMM it sticks it at 0 and puts
-	 * the DRAM at the end of the DIMM.
-	 *
-	 * In fact, it might be the best idea to just read the DRAM
-	 * config registers and set the mem areas accordingly.
-	 * -- Cort
-	 */
-	mcp = (memctl8xx_t *)(&(((immap_t *)MBX_IMAP_ADDR)->im_memctl));
-#if 0	
-	printk("orc1 %x br1 %x\n",
-	       mcp->memc_or1,mcp->memc_br1);
-	printk("orc2 %x br2 %x\n",
-	       mcp->memc_or2,mcp->memc_br2);
-	printk("orc3 %x br3 %x\n",
-	       mcp->memc_or3,mcp->memc_br3);
-#endif /* 0 */
-	/* found a DIMM */
-	if ( dimm_bank_size )
-	{
-		printk("DIMM detected: %ldk\n", (dimm_bank_size*2)>>10);
-		phys_mem.regions[phys_mem.n_regions].address = 0;
-		phys_mem.regions[phys_mem.n_regions++].size = dimm_bank_size;
-		phys_mem.regions[phys_mem.n_regions].address = dimm_bank_size;
-		phys_mem.regions[phys_mem.n_regions++].size = dimm_bank_size;
-		phys_mem.regions[phys_mem.n_regions].address = 2*dimm_bank_size;
-		phys_mem.regions[phys_mem.n_regions++].size = 0x00400000;
-
-		end_of_DRAM = __va(phys_mem.regions[phys_mem.n_regions-1].address+
-			phys_mem.regions[phys_mem.n_regions-1].size);
-	}
-	/* no DIMM */
-	else
-	{
-		phys_mem.n_regions = 1;
-		phys_mem.regions[0].address = 0;
-		phys_mem.regions[0].size = 0x00400000;
-		end_of_DRAM = __va(phys_mem.regions[0].size);
-	}
-
-	phys_avail = phys_mem;
-
-	kstart = __pa(_stext);	/* should be 0 */
-	ksize = PAGE_ALIGN(_end - _stext);
-	remove_mem_piece(&phys_avail, kstart, ksize, 0);
-}
-#endif /* CONFIG_MBX */
-
 
 /*
  * Find some memory for setup_arch to return.
@@ -1190,6 +1102,83 @@ __initfunc(void mem_init(unsigned long start_mem, unsigned long end_mem))
 	mem_init_done = 1;
 }
 
+#ifdef CONFIG_MBX
+/*
+ * This is a big hack right now, but it may turn into something real
+ * someday.
+ *
+ * For the MBX860 (at this time anyway), there is nothing to initialize
+ * associated the the PROM.  Rather than include all of the prom.c
+ * functions in the image just to get prom_init, all we really need right
+ * now is the initialization of the physical memory region.
+ */
+__initfunc(unsigned long *mbx_find_end_of_memory(void))
+{
+	unsigned long kstart, ksize;
+	bd_t	*binfo;
+	unsigned long dimm_bank_size;
+	volatile memctl8xx_t	*mcp;
+	unsigned long *res;
+	
+	binfo = (bd_t *)&res;
+
+	/*
+	 * the mbx comes with 4M, 8M or 16M.  assume 4M here even though
+	 * we could be clever with the DRAM control regs and figure things out
+	 * -- Cort
+	 */
+	dimm_bank_size = (binfo->bi_memsize - 0x00400000)/2;
+
+	/*
+	 * The MBX does weird things with the mmaps for ram.
+	 * If there's no DIMM, it puts the onboard DRAM at
+	 * 0, if there is a DIMM it sticks it at 0 and puts
+	 * the DRAM at the end of the DIMM.
+	 *
+	 * In fact, it might be the best idea to just read the DRAM
+	 * config registers and set the mem areas accordingly.
+	 * -- Cort
+	 */
+	mcp = (memctl8xx_t *)(&(((immap_t *)MBX_IMAP_ADDR)->im_memctl));
+#if 0	
+	printk("orc1 %x br1 %x\n",
+	       mcp->memc_or1,mcp->memc_br1);
+	printk("orc2 %x br2 %x\n",
+	       mcp->memc_or2,mcp->memc_br2);
+	printk("orc3 %x br3 %x\n",
+	       mcp->memc_or3,mcp->memc_br3);
+#endif /* 0 */
+	/* found a DIMM */
+	if ( dimm_bank_size )
+	{
+		printk("DIMM detected: %ldk\n", (dimm_bank_size*2)>>10);
+		phys_mem.regions[phys_mem.n_regions].address = 0;
+		phys_mem.regions[phys_mem.n_regions++].size = dimm_bank_size;
+		phys_mem.regions[phys_mem.n_regions].address = dimm_bank_size;
+		phys_mem.regions[phys_mem.n_regions++].size = dimm_bank_size;
+		phys_mem.regions[phys_mem.n_regions].address = 2*dimm_bank_size;
+		phys_mem.regions[phys_mem.n_regions++].size = 0x00400000;
+
+		res = __va(phys_mem.regions[phys_mem.n_regions-1].address+
+			phys_mem.regions[phys_mem.n_regions-1].size);
+	}
+	/* no DIMM */
+	else
+	{
+		phys_mem.n_regions = 1;
+		phys_mem.regions[0].address = 0;
+		phys_mem.regions[0].size = 0x00400000;
+		res = __va(phys_mem.regions[0].size);
+	}
+
+	phys_avail = phys_mem;
+
+	kstart = __pa(_stext);	/* should be 0 */
+	ksize = PAGE_ALIGN(_end - _stext);
+	remove_mem_piece(&phys_avail, kstart, ksize, 0);
+	return res;
+}
+#endif /* CONFIG_MBX */
 #ifndef CONFIG_8xx
 /*
  * On systems with Open Firmware, collect information about
