@@ -284,9 +284,6 @@ my_trap_handler:
 	.align 4
 	.globl sparc_timer
 sparc_timer:
-	sethi	%hi(TIMER_VADDR), %l4
-	or	%l4, %lo(TIMER_VADDR), %l4	! read the limit register
-	ld	[%l4 + 0x4], %l4		! to clear the interrupt
 	rd	%wim, %l4
 	or	%g0, 0x1, %l5
 	sll	%l5, %l0, %l5
@@ -327,6 +324,17 @@ st5:
 st2:
 	sub	%l7, 0xb0, %sp
 st3:
+	sethi	%hi(TIMER_VADDR), %l4
+	or	%l4, %lo(TIMER_VADDR), %l4	! read the limit register
+	ld	[%l4 + 0x4], %l4		! to clear the interrupt
+
+	/* Flip the front panel light */
+	set	AUXIO_VADDR, %l4
+	ldub	[%l4], %l5
+	xor	%l5, 0x1, %l5			! flip the LED bit
+	or	%l5, 0xf0, %l5			! these must be set
+	stb	%l5, [%l4]			! store it back
+
 	std	%g2, [%sp + C_STACK + PT_G2]
 	or	%g0, %g1, %l7
 	rd	%y, %l6
@@ -364,11 +372,15 @@ st3:
 	call	C_LABEL(do_sparc_timer)
 	nop
 
+	set	C_LABEL(tick_sp), %g1
+	st	%sp, [%g1]
+	
 	or	%g0, %l7, %g1
 	wr	%l6, 0x0, %y
 	ldd	[%sp + C_STACK + PT_G2], %g2
 	ldd	[%sp + C_STACK + PT_G4], %g4
 	ldd	[%sp + C_STACK + PT_G6], %g6
+
 	b	ret_trap_entry
 	wr	%l0, 0x0, %psr
 
