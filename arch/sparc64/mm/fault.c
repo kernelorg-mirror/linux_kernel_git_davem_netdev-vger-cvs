@@ -1,4 +1,4 @@
-/* $Id: fault.c,v 1.32 1999-03-06 08:02:02 davem Exp $
+/* $Id: fault.c,v 1.33 1999-03-15 23:49:10 davem Exp $
  * arch/sparc64/mm/fault.c: Page fault handlers for the 64-bit Sparc.
  *
  * Copyright (C) 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -96,8 +96,23 @@ void unhandled_fault(unsigned long address, struct task_struct *tsk,
 
 static inline u32 get_user_insn(unsigned long tpc)
 {
-	register unsigned long pte asm("l1");
 	u32 insn;
+#if 1
+	pgd_t *pgdp = pgd_offset(current->mm, tpc);
+	pmd_t *pmdp;
+	pte_t *ptep;
+
+	if(pgd_none(*pgdp))
+		return 0;
+	pmdp = pmd_offset(pgdp, tpc);
+	if(pmd_none(*pmdp))
+		return 0;
+	ptep = pte_offset(pmdp, tpc);
+	if(!pte_present(*ptep))
+		return 0;
+	insn = *(unsigned int *)(pte_page(*ptep) + (tpc & ~PAGE_MASK));
+#else
+	register unsigned long pte asm("l1");
 
 	/* So that we don't pollute TLB, we read the instruction
 	 * using PHYS bypass. For that, we of course need
@@ -119,6 +134,8 @@ static inline u32 get_user_insn(unsigned long tpc)
 
 	pte = (pte & _PAGE_PADDR) + (tpc & ~PAGE_MASK);
 	asm ("lduwa	[%1] %2, %0" : "=r" (insn) : "r" (pte), "i" (ASI_PHYS_USE_EC));
+#endif
+
 	return insn;
 }
 
