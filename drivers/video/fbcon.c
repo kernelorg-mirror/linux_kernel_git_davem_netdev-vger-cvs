@@ -275,6 +275,8 @@ static const char *fbcon_startup(void)
         */
        irqres = request_irq(IRQ_MAC_VBL, fbcon_vbl_detect, 0,
                             "console/cursor", fbcon_vbl_detect);
+       vbl_detected = 0;
+
        /*
         * ... and spin for 20 ms ...
         */
