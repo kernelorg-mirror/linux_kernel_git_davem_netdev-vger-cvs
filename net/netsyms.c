@@ -29,7 +29,6 @@
 #include <net/scm.h>
 #include <net/inet_common.h>
 #include <linux/inet.h>
-#include <linux/net_alias.h>
 #include <linux/mroute.h>
 
 extern struct net_proto_family inet_family_ops;
@@ -47,9 +46,7 @@ extern struct net_proto_family inet_family_ops;
 #include <net/netlink.h>
 #endif
 
-#ifdef CONFIG_NET_ALIAS
-#include <linux/net_alias.h>
-#endif
+#include <linux/rtnetlink.h>
 
 #include <net/scm.h>
 
@@ -72,6 +69,10 @@ extern void destroy_8023_client(struct datalink_proto *);
 
 #ifdef CONFIG_ATALK_MODULE
 #include <net/sock.h>
+#endif
+
+#ifdef CONFIG_NET_IPIP
+#include <net/ipip.h>
 #endif
 
 /* Skbuff symbols. */
@@ -169,12 +170,10 @@ EXPORT_SYMBOL(init_etherdev);
 EXPORT_SYMBOL(ip_route_output);
 EXPORT_SYMBOL(icmp_send);
 EXPORT_SYMBOL(ip_options_compile);
-EXPORT_SYMBOL(ip_rt_put);
 EXPORT_SYMBOL(arp_send);
 EXPORT_SYMBOL(ip_id_count);
 EXPORT_SYMBOL(ip_send_check);
 EXPORT_SYMBOL(ip_fragment);
-EXPORT_SYMBOL(ip_dev_find_tunnel);
 EXPORT_SYMBOL(inet_family_ops);
 EXPORT_SYMBOL(in_aton);
 EXPORT_SYMBOL(in_ntoa);
@@ -249,7 +248,7 @@ EXPORT_SYMBOL(tcp_v4_conn_request);
 EXPORT_SYMBOL(tcp_v4_syn_recv_sock);
 EXPORT_SYMBOL(tcp_v4_do_rcv);
 EXPORT_SYMBOL(tcp_v4_connect);
-EXPORT_SYMBOL(__ip_chk_addr);
+EXPORT_SYMBOL(inet_addr_type);
 EXPORT_SYMBOL(net_reset_timer);
 EXPORT_SYMBOL(net_delete_timer);
 EXPORT_SYMBOL(udp_prot);
@@ -257,6 +256,11 @@ EXPORT_SYMBOL(tcp_prot);
 EXPORT_SYMBOL(tcp_openreq_cachep);
 EXPORT_SYMBOL(ipv4_specific);
 #endif
+
+#ifdef CONFIG_NET_IPIP
+EXPORT_SYMBOL(ipip_tunnel_init);
+#endif
+
 
 #if	defined(CONFIG_ULTRA)	||	defined(CONFIG_WD80x3)		|| \
 	defined(CONFIG_EL2)	||	defined(CONFIG_NE2000)		|| \
@@ -282,14 +286,10 @@ EXPORT_SYMBOL(tr_freedev);
 EXPORT_SYMBOL(tr_reformat);
 #endif
                   
-#ifdef CONFIG_NET_ALIAS
-#include <linux/net_alias.h>
-#endif
-
 /* Used by at least ipip.c.  */
 EXPORT_SYMBOL(ipv4_config);
 #ifdef CONFIG_IP_MROUTE
-EXPORT_SYMBOL(ip_mr_find_tunnel);
+EXPORT_SYMBOL(ipip_tunnel_init_hook);
 #endif
 
 #endif  /* CONFIG_INET */
@@ -298,13 +298,10 @@ EXPORT_SYMBOL(ip_mr_find_tunnel);
 EXPORT_SYMBOL(register_netdevice_notifier);
 EXPORT_SYMBOL(unregister_netdevice_notifier);
 
-#ifdef CONFIG_NET_ALIAS
-EXPORT_SYMBOL(register_net_alias_type);
-EXPORT_SYMBOL(unregister_net_alias_type);
-#endif
-
 /* support for loadable net drivers */
 #ifdef CONFIG_NET
+EXPORT_SYMBOL(register_netdevice);
+EXPORT_SYMBOL(unregister_netdevice);
 EXPORT_SYMBOL(register_netdev);
 EXPORT_SYMBOL(unregister_netdev);
 EXPORT_SYMBOL(ether_setup);
@@ -341,6 +338,9 @@ EXPORT_SYMBOL(kill_fasync);
 EXPORT_SYMBOL(ip_rcv);
 EXPORT_SYMBOL(arp_rcv);
 
+EXPORT_SYMBOL(rtnl_lock);
+EXPORT_SYMBOL(rtnl_unlock);
+
 EXPORT_SYMBOL(if_port_text);
 
 #if defined(CONFIG_ATALK) || defined(CONFIG_ATALK_MODULE) 
@@ -358,6 +358,5 @@ EXPORT_SYMBOL(dlci_ioctl_hook);
 #ifdef CONFIG_NETLINK
 EXPORT_SYMBOL(netlink_attach);
 EXPORT_SYMBOL(netlink_detach);
-EXPORT_SYMBOL(netlink_donothing);
 EXPORT_SYMBOL(netlink_post);
 #endif /* CONFIG_NETLINK */

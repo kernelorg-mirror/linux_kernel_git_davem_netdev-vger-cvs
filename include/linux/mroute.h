@@ -147,15 +147,12 @@ extern int ipmr_ioctl(struct sock *sk, int cmd, unsigned long arg);
 extern void mroute_close(struct sock *sk);
 extern void ipmr_forward(struct sk_buff *skb, int is_frag);
 extern int ip_mr_find_tunnel(__u32, __u32);
+extern void ip_mr_init(void);
 
 
 struct vif_device
 {
-	union
-	{
-		struct device 	*dev;		/* Device we are using */
-		struct rtable	*rt;		/* Route for tunnel    */
-	} u;
+	struct device 	*dev;			/* Device we are using */
 	unsigned long	bytes_in,bytes_out;
 	unsigned long	pkt_in,pkt_out;		/* Statistics 			*/
 	unsigned long	rate_limit;		/* Traffic shaping (NI) 	*/
@@ -163,6 +160,7 @@ struct vif_device
 	unsigned short	flags;			/* Control flags 		*/
 	unsigned long	local,remote;		/* Addresses(remote for tunnels)*/
 	unsigned long	uptime;
+	int		link;			/* Physical interface index	*/
 };
 
 struct mfc_cache 

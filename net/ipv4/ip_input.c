@@ -153,8 +153,7 @@
 #endif
 #include <linux/firewall.h>
 #include <linux/mroute.h>
-#include <net/netlink.h>
-#include <linux/net_alias.h>
+#include <linux/netlink.h>
 #include <linux/ipsec.h>
 
 /*
@@ -183,6 +182,22 @@ int ip_ioctl(struct sock *sk, int cmd, unsigned long arg)
 #if defined(CONFIG_IP_TRANSPARENT_PROXY) && !defined(CONFIG_IP_ALWAYS_DEFRAG)
 #define CONFIG_IP_ALWAYS_DEFRAG 1
 #endif
+
+/*
+ *	0 - deliver
+ *	1 - block
+ */
+static __inline__ int icmp_filter(struct sock *sk, struct sk_buff *skb)
+{
+	int    type;
+
+	type = skb->h.icmph->type;
+	if (type < 32)
+		return test_bit(type, &sk->tp_pinfo.tp_raw4.filter);
+
+	/* Do not block unknown ICMP types */
+	return 0;
+}
 
 
 int ip_local_deliver(struct sk_buff *skb)
@@ -262,16 +277,17 @@ int ip_local_deliver(struct sk_buff *skb)
 				/* Find the next */
 				sknext = raw_v4_lookup(raw_sk->next, iph->protocol,
 						       iph->saddr, iph->daddr);
-				if(sknext)
+				if (iph->protocol != IPPROTO_ICMP || !icmp_filter(raw_sk, skb)) {
+					if (sknext == NULL)
+						break;
 					skb1 = skb_clone(skb, GFP_ATOMIC);
-				else
-					break;	/* One pending raw socket left */
-				if(skb1)
-				{
-					if(ipsec_sk_policy(raw_sk,skb1))	
-						raw_rcv(raw_sk, skb1);
-					else
-						kfree_skb(skb1, FREE_WRITE);
+					if(skb1)
+					{
+						if(ipsec_sk_policy(raw_sk,skb1))	
+							raw_rcv(raw_sk, skb1);
+						else
+							kfree_skb(skb1, FREE_WRITE);
+					}
 				}
 				raw_sk = sknext;
 			} while(raw_sk!=NULL);
@@ -350,15 +366,6 @@ int ip_rcv(struct sk_buff *skb, struct device *dev, struct packet_type *pt)
 	struct ip_options * opt = NULL;
 	int err;
 
-#ifdef CONFIG_NET_IPV6
-	/* 
-	 *	Intercept IPv6 frames. We dump ST-II and invalid types just below..
-	 */
-	 
-	if(iph->version == 6)
-		return ipv6_rcv(skb,dev,pt);
-#endif
-
 	/*
 	 * When interface is in promisc. mode, drop all the crap
 	 * that it receives, do not truing to analyse it.
@@ -405,6 +412,12 @@ int ip_rcv(struct sk_buff *skb, struct device *dev, struct packet_type *pt)
 		err = ip_route_input(skb, iph->daddr, iph->saddr, iph->tos, dev);
 		if (err)
 			goto drop;
+#ifdef CONFIG_CPU_IS_SLOW
+		if (net_cpu_congestion > 10 && !(iph->tos&IPTOS_RELIABILITY) &&
+		    IPTOS_PREC(iph->tos) < IPTOS_PREC_INTERNETCONTROL) {
+			goto drop;
+		}
+#endif
 	}
 
 #ifdef CONFIG_IP_ALWAYS_DEFRAG
@@ -430,7 +443,7 @@ int ip_rcv(struct sk_buff *skb, struct device *dev, struct packet_type *pt)
 					       ntohl(iph->saddr), ntohl(iph->daddr));
 				goto drop;
 			}
-			if (RT_LOCALADDR(((struct rtable*)skb->dst)->rt_flags) &&
+			if (((struct rtable*)skb->dst)->rt_type == RTN_LOCAL &&
 			    ip_options_rcv_srr(skb))
 				goto drop;
 		}

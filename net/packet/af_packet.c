@@ -34,6 +34,7 @@
  *		Alan Cox	:	New buffers. Use sk->mac.raw.
  *		Alan Cox	:	sendmsg/recvmsg support.
  *		Alan Cox	:	Protocol setting support
+ *	Alexey Kuznetsov	:	Untied from IPv4 stack.
  *
  *		This program is free software; you can redistribute it and/or
  *		modify it under the terms of the GNU General Public License
@@ -42,6 +43,7 @@
  *
  */
  
+#include <linux/config.h>
 #include <linux/types.h>
 #include <linux/sched.h>
 #include <linux/mm.h>
@@ -61,11 +63,13 @@
 #include <asm/uaccess.h>
 
 
+extern struct proto_ops packet_ops;
+
 /*
  *	This should be the easiest of all, all we do is copy it into a buffer. 
  */
  
-int packet_rcv(struct sk_buff *skb, struct device *dev,  struct packet_type *pt)
+static int packet_rcv(struct sk_buff *skb, struct device *dev,  struct packet_type *pt)
 {
 	struct sock *sk;
 	
@@ -112,8 +116,10 @@ int packet_rcv(struct sk_buff *skb, struct device *dev,  struct packet_type *pt)
  *	protocol layers and you must therefore supply it with a complete frame
  */
  
-static int packet_sendmsg(struct sock *sk, struct msghdr *msg, int len)
+static int packet_sendmsg(struct socket *sock, struct msghdr *msg, int len,
+			  struct scm_cookie *scm)
 {
+	struct sock *sk = sock->sk;
 	struct sk_buff *skb;
 	struct device *dev;
 	struct sockaddr_pkt *saddr=(struct sockaddr_pkt *)msg->msg_name;
@@ -214,27 +220,43 @@ static int packet_sendmsg(struct sock *sk, struct msghdr *msg, int len)
 	return(len);
 }
 
+static void packet_destroy_timer(unsigned long data)
+{
+	struct sock *sk=(struct sock *)data;
+
+	if (!atomic_read(&sk->wmem_alloc) && !atomic_read(&sk->rmem_alloc)) {
+		sk_free(sk);
+		return;
+	}
+
+	sk->timer.expires=jiffies+10*HZ;
+	add_timer(&sk->timer);
+	printk(KERN_DEBUG "packet sk destroy delayed\n");
+}
+
+
 /*
  *	Close a SOCK_PACKET socket. This is fairly simple. We immediately go
  *	to 'closed' state and remove our protocol entry in the device list.
- *	The release_sock() will destroy the socket if a user has closed the
- *	file side of the object.
  */
 
-static void packet_close(struct sock *sk, unsigned long timeout)
+static int packet_release(struct socket *sock, struct socket *peersock)
 {
-	/*
-	 *	Stop more data and kill the socket off.
-	 */
+	struct sk_buff	*skb;
+	struct sock *sk = sock->sk;
 
-	lock_sock(sk);
-	sk->state = TCP_CLOSE;
+	if (!sk)
+		return 0;
 
 	/*
 	 *	Unhook the notifier
 	 */
 
 	unregister_netdevice_notifier(&sk->protinfo.af_packet.notifier);
+
+	/*
+	 *	Unhook packet receive handler.
+	 */
 
 	if(sk->protinfo.af_packet.prot_hook)
 	{
@@ -251,17 +273,41 @@ static void packet_close(struct sock *sk, unsigned long timeout)
 		kfree_s((void *)sk->protinfo.af_packet.prot_hook, sizeof(struct packet_type));
 		sk->protinfo.af_packet.prot_hook = NULL;
 	}
-	
-	release_sock(sk);
+
+	/*
+	 *	Now the socket is dead. No more input will appear.
+	 */
+
+	sk->state_change(sk);	/* It is useless. Just for sanity. */
+
+	sock->sk = NULL;
+	sk->socket = NULL;
 	sk->dead = 1;
-	destroy_sock(sk);
+
+	/* Purge queues */
+
+	while ((skb=skb_dequeue(&sk->receive_queue))!=NULL)
+		kfree_skb(skb,FREE_READ);
+	while ((skb=skb_dequeue(&sk->write_queue))!=NULL)
+		kfree_skb(skb,FREE_WRITE);
+
+	if (atomic_read(&sk->rmem_alloc) || atomic_read(&sk->wmem_alloc)) {
+		sk->timer.data=(unsigned long)sk;
+		sk->timer.expires=jiffies+HZ;
+		sk->timer.function=packet_destroy_timer;
+		add_timer(&sk->timer);
+		return 0;
+	}
+
+	sk_free(sk);
+	return 0;
 }
 
 /*
  *	Attach a packet hook to a device.
  */
 
-int packet_attach(struct sock *sk, struct device *dev)
+static int packet_attach(struct sock *sk, struct device *dev)
 {
 	struct packet_type *p = (struct packet_type *) kmalloc(sizeof(*p), GFP_KERNEL);
 	if (p == NULL) 
@@ -279,15 +325,16 @@ int packet_attach(struct sock *sk, struct device *dev)
    
 	sk->protinfo.af_packet.prot_hook = p;
 	sk->protinfo.af_packet.bound_dev = dev;
-	return 0;	
+	return 0;
 }
- 
+
 /*
  *	Bind a packet socket to a device
  */
 
-static int packet_bind(struct sock *sk, struct sockaddr *uaddr, int addr_len)
+static int packet_bind(struct socket *sock, struct sockaddr *uaddr, int addr_len)
 {
+	struct sock *sk=sock->sk;
 	char name[15];
 	struct device *dev;
 	
@@ -378,15 +425,42 @@ static int packet_unbind(struct notifier_block *this, unsigned long msg, void *d
  *	Create a packet of type SOCK_PACKET. 
  */
 
-static int packet_init(struct sock *sk)
+static int packet_create(struct socket *sock, int protocol)
 {
+	int err;
+	struct sock *sk;
+
+	if (!suser())
+		return -EPERM;
+	if (sock->type != SOCK_DGRAM && sock->type != SOCK_RAW &&
+	    sock->type != SOCK_PACKET)
+		return -ESOCKTNOSUPPORT;
+
+	if (!protocol)
+		return -EPROTONOSUPPORT;
+
+	sock->state = SS_UNCONNECTED;
+	sk = sk_alloc(AF_PACKET, GFP_KERNEL);
+	if (sk == NULL)
+		return -ENOBUFS;
+
+	sk->reuse = 1;
+	sk->num = protocol;
+	sock->ops = &packet_ops;
+	sock_init_data(sock,sk);
+	sk->zapped=0;
+	sk->family = AF_PACKET;
+	sk->protocol = protocol;
+
 	/*
 	 *	Attach a protocol block
 	 */
 	 
-	int err=packet_attach(sk, NULL);
-	if(err)
+	err=packet_attach(sk, NULL);
+	if (err) {
+		sk_free(sk);
 		return err;
+	}
 		
 	/*
 	 *	Set up the per socket notifier.
@@ -405,10 +479,21 @@ static int packet_init(struct sock *sk)
  *	Pull a packet from our receive queue and hand it to the user.
  *	If necessary we block.
  */
- 
-int packet_recvmsg(struct sock *sk, struct msghdr *msg, int len,
-	        int noblock, int flags,int *addr_len)
+
+/*
+ *	NOTE about lock_* & release_* primitives.
+ *	I do not understand why skb_recv_datagram locks socket.
+ *	My analysis show that it is useless for datagram services:
+ *	i.e. here, udp, raw and netlink. FIX ME if I am wrong,
+ *	but lock&release are necessary only for SOCK_STREAM
+ *	and SOCK_SEQPACKET.
+ *							--ANK
+ */
+
+static int packet_recvmsg(struct socket *sock, struct msghdr *msg, int len,
+			  int flags, struct scm_cookie *scm)
 {
+	struct sock *sk = sock->sk;
 	int copied=0;
 	struct sk_buff *skb;
 	struct sockaddr_pkt *saddr=(struct sockaddr_pkt *)msg->msg_name;
@@ -426,8 +511,7 @@ int packet_recvmsg(struct sock *sk, struct msghdr *msg, int len,
 	 *	it in now.
 	 */
 
-	if (addr_len) 
-		*addr_len=sizeof(*saddr);
+	msg->msg_namelen=sizeof(*saddr);
 	
 	/*
 	 *	Call the generic datagram receiver. This handles all sorts
@@ -435,7 +519,7 @@ int packet_recvmsg(struct sock *sk, struct msghdr *msg, int len,
 	 *	in the protocol layers.
 	 */
 	 
-	skb=skb_recv_datagram(sk,flags,noblock,&err);
+	skb=skb_recv_datagram(sk,flags,flags&MSG_DONTWAIT,&err);
 	
 	/*
 	 *	An error occurred so return it. Because skb_recv_datagram() 
@@ -488,41 +572,142 @@ int packet_recvmsg(struct sock *sk, struct msghdr *msg, int len,
 	return(copied);
 }
 
-/*
- *	This structure declares to the lower layer socket subsystem currently
- *	incorrectly embedded in the IP code how to behave. This interface needs
- *	a lot of work and will change.
- */
- 
-struct proto packet_prot = 
+static int packet_getname(struct socket *sock, struct sockaddr *uaddr,
+			  int *uaddr_len, int peer)
 {
-	(struct sock *)&packet_prot,	/* sklist_next */
-	(struct sock *)&packet_prot,	/* sklist_prev */
-	packet_close,			/* close */
-	NULL,				/* connect */
-	NULL,				/* accept */
-	NULL,				/* retransmit */
-	NULL,				/* write_wakeup */
-	NULL,				/* read_wakeup */
-	datagram_poll,			/* poll */
-	NULL,				/* ioctl */
-	packet_init,			/* init */
-	NULL,				/* destroy */
-	NULL,				/* shutdown */
-	NULL,				/* setsockopt */
-	NULL,				/* getsockopt */
-	packet_sendmsg,			/* Sendmsg */
-	packet_recvmsg,			/* Recvmsg */
-	packet_bind,			/* bind */
-	NULL,				/* backlog_rcv */
-	NULL,				/* hash */
-	NULL,				/* unhash */
-	NULL,				/* rehash */
-	NULL,				/* good_socknum */
-	NULL,				/* verify_bind */
-	128,				/* max_header */
-	0,				/* retransmits */
-	"PACKET",			/* name */
-	0,				/* inuse */
-	0				/* highestinuse */
+	struct sock *sk		= sock->sk;
+
+	if (peer)
+		return -EOPNOTSUPP;
+
+	uaddr->sa_family = AF_PACKET;
+	strncpy(uaddr->sa_data, sk->protinfo.af_packet.device_name, 15);
+	*uaddr_len = sizeof(*uaddr);
+
+	return 0;
+}
+
+static int packet_ioctl(struct socket *sock, unsigned int cmd, unsigned long arg)
+{
+	struct sock *sk = sock->sk;
+	int err;
+	int pid;
+
+	switch(cmd) 
+	{
+		case FIOSETOWN:
+		case SIOCSPGRP:
+			err = get_user(pid, (int *) arg);
+			if (err)
+				return err; 
+			if (current->pid != pid && current->pgrp != -pid && !suser())
+				return -EPERM;
+			sk->proc = pid;
+			return(0);
+		case FIOGETOWN:
+		case SIOCGPGRP:
+			return put_user(sk->proc, (int *)arg);
+			return(0);			
+		case SIOCGSTAMP:
+			if(sk->stamp.tv_sec==0)
+				return -ENOENT;
+			err = copy_to_user((void *)arg,&sk->stamp,sizeof(struct timeval));
+			if (err)
+				err = -EFAULT;
+			return err;
+		case SIOCGIFFLAGS:
+		case SIOCSIFFLAGS:
+		case SIOCGIFCONF:
+		case SIOCADDMULTI:
+		case SIOCDELMULTI:
+		case SIOCGIFMETRIC:
+		case SIOCSIFMETRIC:
+		case SIOCGIFMEM:
+		case SIOCSIFMEM:
+		case SIOCGIFMTU:
+		case SIOCSIFMTU:
+		case SIOCSIFLINK:
+		case SIOCGIFHWADDR:
+		case SIOCSIFHWADDR:
+		case SIOCSIFMAP:
+		case SIOCGIFMAP:
+		case SIOCSIFSLAVE:
+		case SIOCGIFSLAVE:
+		case SIOCGIFINDEX:
+		case SIOCGIFNAME:
+		case SIOCGIFCOUNT:
+		case SIOCSIFHWBROADCAST:
+			return(dev_ioctl(cmd,(void *) arg));
+
+		case SIOCGIFBR:
+		case SIOCSIFBR:
+#ifdef CONFIG_BRIDGE		
+			return(br_ioctl(cmd,(void *) arg));
+#else
+			return -ENOPKG;
+#endif						
+			
+		case SIOCADDDLCI:
+		case SIOCDELDLCI:
+#ifdef CONFIG_DLCI
+			return(dlci_ioctl(cmd, (void *) arg));
+#endif
+
+#ifdef CONFIG_DLCI_MODULE
+
+#ifdef CONFIG_KERNELD
+			if (dlci_ioctl_hook == NULL)
+				request_module("dlci");
+#endif
+
+			if (dlci_ioctl_hook)
+				return((*dlci_ioctl_hook)(cmd, (void *) arg));
+#endif
+			return -ENOPKG;
+
+		default:
+			if ((cmd >= SIOCDEVPRIVATE) &&
+			    (cmd <= (SIOCDEVPRIVATE + 15)))
+				return(dev_ioctl(cmd,(void *) arg));
+
+#ifdef CONFIG_NET_RADIO
+			if((cmd >= SIOCIWFIRST) && (cmd <= SIOCIWLAST))
+				return(dev_ioctl(cmd,(void *) arg));
+#endif
+			return -EOPNOTSUPP;
+	}
+	/*NOTREACHED*/
+	return(0);
+}
+
+
+struct proto_ops packet_ops = {
+	AF_PACKET,
+
+	sock_no_dup,
+	packet_release,
+	packet_bind,
+	sock_no_connect,
+	NULL,
+	NULL,
+	packet_getname, 
+	datagram_poll,
+	packet_ioctl,
+	sock_no_listen,
+	sock_no_shutdown,
+	sock_no_setsockopt,
+	sock_no_getsockopt,
+	sock_no_fcntl,
+	packet_sendmsg,
+	packet_recvmsg
 };
+
+static struct net_proto_family packet_family_ops = {
+	AF_PACKET,
+	packet_create
+};
+
+void packet_proto_init(struct net_proto *pro)
+{
+	sock_register(&packet_family_ops);
+}

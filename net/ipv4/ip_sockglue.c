@@ -27,6 +27,7 @@
 #include <net/icmp.h>
 #include <linux/tcp.h>
 #include <linux/udp.h>
+#include <linux/igmp.h>
 #include <linux/firewall.h>
 #include <linux/ip_fw.h>
 #include <net/checksum.h>
@@ -118,7 +119,7 @@ void ip_cmsg_recv(struct msghdr *msg, struct sk_buff *skb)
 		ip_cmsg_recv_localaddr(msg, skb, 0);
 }
 
-int ip_cmsg_send(struct msghdr *msg, struct ipcm_cookie *ipc, struct device **devp)
+int ip_cmsg_send(struct msghdr *msg, struct ipcm_cookie *ipc)
 {
 	int err;
 	struct cmsghdr *cmsg;
@@ -144,10 +145,7 @@ int ip_cmsg_send(struct msghdr *msg, struct ipcm_cookie *ipc, struct device **de
 			if (cmsg->cmsg_len != CMSG_LEN(sizeof(struct in_pktinfo)))
 				return -EINVAL;
 			info = (struct in_pktinfo *)CMSG_DATA(cmsg);
-			if (info->ipi_ifindex && !devp)
-				return -EINVAL;
-			if ((*devp = dev_get_by_index(info->ipi_ifindex)) == NULL)
-				return -ENODEV;
+			ipc->oif = info->ipi_ifindex;
 			ipc->addr = info->ipi_spec_dst.s_addr;
 			break;
 		}
@@ -335,8 +333,6 @@ int ip_setsockopt(struct sock *sk, int level, int optname, char *optval, int opt
 				
 			if(copy_from_user(&addr,optval,sizeof(addr)))
 				return -EFAULT; 
-
-			
 			
 			/*
 			 *	What address has been requested
@@ -345,6 +341,7 @@ int ip_setsockopt(struct sock *sk, int level, int optname, char *optval, int opt
 			if (addr.s_addr==INADDR_ANY)	/* Default */
 			{
 				sk->ip_mc_index = 0;
+				sk->ip_mc_addr = 0;
 				return 0;
 			}
 			
@@ -352,7 +349,7 @@ int ip_setsockopt(struct sock *sk, int level, int optname, char *optval, int opt
 			 *	Find the device
 			 */
 			 
-			dev=ip_dev_find(addr.s_addr, NULL);
+			dev=ip_dev_find(addr.s_addr);
 						
 			/*
 			 *	Did we find one
@@ -361,104 +358,15 @@ int ip_setsockopt(struct sock *sk, int level, int optname, char *optval, int opt
 			if(dev) 
 			{
 				sk->ip_mc_index = dev->ifindex;
+				sk->ip_mc_addr = 0;
 				return 0;
 			}
 			return -EADDRNOTAVAIL;
 		}
-
-		
-		case IP_ADD_MEMBERSHIP: 
-		{
-		
-/*
- *	FIXME: Add/Del membership should have a semaphore protecting them from re-entry
- */
-			struct ip_mreq mreq;
-			struct rtable *rt;
-			struct device *dev=NULL;
-			
-			/*
-			 *	Check the arguments.
-			 */
-			 
-			if(optlen<sizeof(mreq))
-				return -EINVAL;
-			if(copy_from_user(&mreq,optval,sizeof(mreq)))
-				return -EFAULT; 
-
-			/* 
-			 *	Get device for use later
-			 */
-
-			if (mreq.imr_interface.s_addr==INADDR_ANY) {
-				err = ip_route_output(&rt, mreq.imr_multiaddr.s_addr, 0, 1, NULL);
-				if (err)
-					return err;
-				dev = rt->u.dst.dev;
-				ip_rt_put(rt);
-			} else
-				dev = ip_dev_find(mreq.imr_interface.s_addr, NULL);
-			
-			/*
-			 *	No device, no cookies.
-			 */
-			 
-			if(!dev)
-				return -ENODEV;
-				
-			/*
-			 *	Join group.
-			 */
-			 
-			return ip_mc_join_group(sk,dev,mreq.imr_multiaddr.s_addr);
-		}
-		
-		case IP_DROP_MEMBERSHIP: 
-		{
-			struct ip_mreq mreq;
-			struct rtable *rt;
-			struct device *dev=NULL;
-
-			/*
-			 *	Check the arguments
-			 */
-			 
-			if(optlen<sizeof(mreq))
-				return -EINVAL;
-			if(copy_from_user(&mreq,optval,sizeof(mreq)))
-				return -EFAULT; 
-
-			/*
-			 *	Get device for use later 
-			 */
- 
-			if (mreq.imr_interface.s_addr==INADDR_ANY) {
-				err = ip_route_output(&rt, mreq.imr_multiaddr.s_addr, 0, 1, NULL);
-				if (err)
-					return err;
-				dev = rt->u.dst.dev;
-				ip_rt_put(rt);
-			} else
-				dev = ip_dev_find(mreq.imr_interface.s_addr, NULL);
-			
-			/*
-			 *	Did we find a suitable device.
-			 */
-			 
-			if(!dev)
-				return -ENODEV;
-				
-			/*
-			 *	Leave group
-			 */
-			 
-			return ip_mc_leave_group(sk,dev,mreq.imr_multiaddr.s_addr);
-		}
-
 		case IP_MULTICAST_IFN:
 		{
 			struct ip_mreqn mreq;
-			struct device *dev = NULL;
+			struct device *dev;
 			
 			if(optlen<sizeof(mreq))
 				return -EINVAL;
@@ -471,7 +379,7 @@ int ip_setsockopt(struct sock *sk, int level, int optname, char *optval, int opt
 					sk->ip_mc_addr  = 0;
 					return 0;
 				}
-				dev = ip_dev_find(mreq.imr_address.s_addr, NULL);
+				dev = ip_dev_find(mreq.imr_address.s_addr);
 			} else
 				dev = dev_get_by_index(mreq.imr_ifindex);
 
@@ -482,41 +390,48 @@ int ip_setsockopt(struct sock *sk, int level, int optname, char *optval, int opt
 			sk->ip_mc_addr  = mreq.imr_address.s_addr;
 			return 0;
 		}
-		case IP_ADD_MEMBERSHIPN:
+		
+		case IP_ADD_MEMBERSHIP: 
+		case IP_DROP_MEMBERSHIP: 
 		{
-			struct ip_mreqn mreq;
-			struct device *dev = NULL;
-
+			struct ip_mreq mreq;
+			struct ip_mreqn mreqn;
+			
+			/*
+			 *	Check the arguments.
+			 */
+			 
 			if(optlen<sizeof(mreq))
-				return -EINVAL;			
+				return -EINVAL;
 			if(copy_from_user(&mreq,optval,sizeof(mreq)))
 				return -EFAULT; 
-			dev = dev_get_by_index(mreq.imr_ifindex);
-			if (!dev)
-				return -ENODEV;
-			return ip_mc_join_group(sk,dev,mreq.imr_multiaddr.s_addr);
+
+			mreqn.imr_multiaddr = mreq.imr_multiaddr;
+			mreqn.imr_address = mreq.imr_interface;
+			mreqn.imr_ifindex = 0;
+
+			if (optname == IP_ADD_MEMBERSHIP)
+				return ip_mc_join_group(sk,&mreqn);
+			else
+				return ip_mc_leave_group(sk,&mreqn);
 		}
 		
+		case IP_ADD_MEMBERSHIPN:
 		case IP_DROP_MEMBERSHIPN: 
 		{
 			struct ip_mreqn mreq;
-			struct device *dev=NULL;
-
-			/*
-			 *	Check the arguments
-			 */
-
+			
 			if(optlen<sizeof(mreq))
-				return -EINVAL;			 
+				return -EINVAL;
 			if(copy_from_user(&mreq,optval,sizeof(mreq)))
 				return -EFAULT; 
 
-			dev=dev_get_by_index(mreq.imr_ifindex);
-			if(!dev)
-				return -ENODEV;
-			 
-			return ip_mc_leave_group(sk,dev,mreq.imr_multiaddr.s_addr);
+			if (optname == IP_ADD_MEMBERSHIPN)
+				return ip_mc_join_group(sk,&mreq);
+			else
+				return ip_mc_leave_group(sk,&mreq);
 		}
+		
 #ifdef CONFIG_IP_FIREWALL
 		case IP_FW_INSERT_IN:
 		case IP_FW_INSERT_OUT:

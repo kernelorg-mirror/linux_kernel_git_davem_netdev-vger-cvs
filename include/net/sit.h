@@ -28,6 +28,8 @@ struct sit_vif {
 	struct sit_vif		*next;
 };
 
+#define SIT_PEER(dev)		(*(u32*)(dev)->dev_addr)
+
 extern int				sit_init(void);
 extern void				sit_cleanup(void);
 

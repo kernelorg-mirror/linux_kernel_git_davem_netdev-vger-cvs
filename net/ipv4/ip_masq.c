@@ -377,7 +377,9 @@ struct ip_masq * ip_masq_new(struct device *dev, int proto, __u32 saddr, __u16 s
                 ms->flags |= IP_MASQ_F_NO_DADDR;
 
         /* get masq address from rif */
+/* ANK-FIX-IT
         ms->maddr	   = dev->pa_addr;
+ */
 
         for (ports_tried = 0; ports_tried < *free_ports_p; ports_tried++){
                 save_flags(flags);
@@ -937,6 +939,7 @@ int ip_fw_demasquerade(struct sk_buff **skb_p, struct device *dev)
  	return 0;
 }
 
+#ifdef CONFIG_PROC_FS
 /*
  *	/proc/net entry
  */
@@ -999,7 +1002,6 @@ done:
 	return len;
 }
 
-#ifdef CONFIG_PROC_FS
 static struct proc_dir_entry proc_net_ipmsqhst = {
 	PROC_NET_IPMSQHST, 13, "ip_masquerade",
 	S_IFREG | S_IRUGO, 1, 0, 0,

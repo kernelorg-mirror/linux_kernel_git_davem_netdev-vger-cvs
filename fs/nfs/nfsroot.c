@@ -1,5 +1,5 @@
 /*
- *  $Id: nfsroot.c,v 1.37 1997/06/04 08:28:10 davem Exp $
+ *  $Id: nfsroot.c,v 1.38 1997/07/17 03:21:06 davem Exp $
  *
  *  Copyright (C) 1995, 1996  Gero Kuhlmann <gero@gkminix.han.de>
  *
@@ -90,6 +90,7 @@
 #include <linux/skbuff.h>
 #include <linux/ip.h>
 #include <linux/socket.h>
+#include <linux/inetdevice.h>
 #include <linux/route.h>
 #include <linux/sunrpc/clnt.h>
 #include <linux/nfs.h>
@@ -183,7 +184,6 @@ __initfunc(static int root_dev_open(void))
 	last = &open_base;
 	for (dev = dev_base; dev != NULL; dev = dev->next) {
 		if (dev->type < ARPHRD_SLIP &&
-		    dev->family == AF_INET &&
 		    !(dev->flags & (IFF_LOOPBACK | IFF_POINTOPOINT)) &&
 		    (0 != strncmp(dev->name, "dummy", 5)) &&
 		    (!user_dev_name[0] || !strcmp(dev->name, user_dev_name))) {
@@ -1337,20 +1337,6 @@ __initfunc(static int root_nfs_setup(void))
 	/* Set the correct netmask */
 	if (netmask == INADDR_NONE)
 		netmask = ip_get_mask(myaddr);
-
-	/* Setup the device correctly */
-	root_dev->family     = AF_INET;
-	root_dev->pa_addr    = myaddr;
-	root_dev->pa_mask    = netmask;
-	root_dev->pa_brdaddr = root_dev->pa_addr | ~root_dev->pa_mask;
-	root_dev->pa_dstaddr = 0;
-
-	/* Sticky situation, but it has a solution.  We opened it earlier,
-	 * but before we knew what pa_addr etc. to give to it, thus the
-	 * routing code did not add a RTF_LOCAL route for it (how could
-	 * it?) so we send the pseudo device state change event now.  -DaveM
-	 */
-	ip_rt_event(NETDEV_CHANGE, root_dev);
 
 	/*
 	 * Now add a route to the server. If there is no gateway given,

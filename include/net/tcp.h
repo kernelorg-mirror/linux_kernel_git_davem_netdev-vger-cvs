@@ -330,10 +330,8 @@ struct tcp_func {
 	void			(*addr2sockaddr)	(struct sock *sk,
 							 struct sockaddr *);
 
-	void			(*send_reset)		(struct sk_buff *skb);
-
-	struct open_request *   (*search_open_req)	(struct tcp_opt *, void *, 
-							 struct tcphdr *,
+	struct open_request *   (*search_open_req)	(struct tcp_opt *,
+							 struct sk_buff *,
 							 struct open_request **);
 
 	struct sock *		(*cookie_check)		(struct sock *, struct sk_buff *,

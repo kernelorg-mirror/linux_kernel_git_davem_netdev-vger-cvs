@@ -5,7 +5,7 @@
  *	Authors:
  *	Pedro Roque		<roque@di.fc.ul.pt>	
  *
- *	$Id: addrconf.c,v 1.21 1997-08-09 03:44:24 davem Exp $
+ *	$Id: addrconf.c,v 1.22 1997-09-14 08:32:00 davem Exp $
  *
  *	This program is free software; you can redistribute it and/or
  *      modify it under the terms of the GNU General Public License
@@ -31,6 +31,7 @@
 #include <linux/netdevice.h>
 #include <linux/if_arp.h>
 #include <linux/route.h>
+#include <linux/inetdevice.h>
 #include <linux/init.h>
 
 #include <linux/proc_fs.h>
@@ -675,17 +676,17 @@ static void sit_route_add(struct device *dev)
 	rtmsg.rtmsg_type			= RTMSG_NEWROUTE;
 	rtmsg.rtmsg_metric			= IP6_RT_PRIO_ADDRCONF;
 
-	if (dev->pa_dstaddr == 0) {
+	if (SIT_PEER(dev) == 0) {
 		ADBG(("pa_dstaddr=0, "));
 		/* prefix length - 96 bytes "::d.d.d.d" */
 		rtmsg.rtmsg_dst_len		= 96;
 		rtmsg.rtmsg_flags		= RTF_NONEXTHOP|RTF_UP;
 	} else {
-		ADBG(("pa_dstaddr=%08x, ", dev->pa_dstaddr));
+		ADBG(("pa_dstaddr=%08x, ", SIT_PEER(dev)));
 		rtmsg.rtmsg_dst_len 		= 10;
 		rtmsg.rtmsg_dst.s6_addr32[0]	= __constant_htonl(0xfe800000);
-		rtmsg.rtmsg_dst.s6_addr32[3]	= dev->pa_dstaddr;
-		rtmsg.rtmsg_gateway.s6_addr32[3]= dev->pa_dstaddr;
+		rtmsg.rtmsg_dst.s6_addr32[3]	= SIT_PEER(dev);
+		rtmsg.rtmsg_gateway.s6_addr32[3]= SIT_PEER(dev);
 		rtmsg.rtmsg_flags		= RTF_UP;
 	}
 
@@ -700,7 +701,7 @@ static void sit_route_add(struct device *dev)
 	}
 
 	ADBG(("sit_route_add(cont): "));
-	if (dev->pa_dstaddr) {
+	if (SIT_PEER(dev)) {
 		struct rt6_info *mrt;
 
 		ADBG(("pa_dstaddr != 0, "));
@@ -740,33 +741,41 @@ static void sit_add_v4_addrs(struct inet6_dev *idev)
 
 	memset(&addr, 0, sizeof(struct in6_addr));
 
-	if (idev->dev->pa_dstaddr) {
+	if (SIT_PEER(idev->dev)) {
 		addr.s6_addr32[0] = __constant_htonl(0xfe800000);
 		scope = IFA_LINK;
 	} else {
 		scope = IPV6_ADDR_COMPATv4;
 	}
 
-        for (dev = dev_base; dev != NULL; dev = dev->next) {
-		if (dev->family == AF_INET && (dev->flags & IFF_UP)) {
+        for (dev = dev_base; dev != NULL; dev = dev->next) 
+        {
+		if (dev->ip_ptr && (dev->flags & IFF_UP))
+		{
+			struct in_device * in_dev = dev->ip_ptr;
+			struct in_ifaddr * ifa;
+
 			int flag = scope;
 			
-			addr.s6_addr32[3] = dev->pa_addr;
-
-			if (dev->flags & IFF_LOOPBACK) {
-				if (idev->dev->pa_dstaddr)
-					continue;
+			for (ifa = in_dev->ifa_list; ifa; ifa = ifa->ifa_next)
+			{
+				addr.s6_addr32[3] = ifa->ifa_local;
 				
-				flag |= IFA_HOST;
+				if (dev->flags & IFF_LOOPBACK)
+				{
+					if (SIT_PEER(idev->dev))
+						continue;
+					flag |= IFA_HOST;
+				}
+
+				ifp = ipv6_add_addr(idev, &addr, flag);
+			
+				if (ifp == NULL)
+					continue;
+
+				ifp->flags |= ADDR_PERMANENT;
+				ip6_rt_addr_add(&ifp->addr, dev);
 			}
-
-			ifp = ipv6_add_addr(idev, &addr, flag);
-
-			if (ifp == NULL)
-				continue;
-
-			ifp->flags |= ADDR_PERMANENT;
-			ip6_rt_addr_add(&ifp->addr, dev);
 		}
         }
 }
@@ -934,7 +943,6 @@ static int addrconf_ifdown(struct device *dev)
 	}
 
 	if (idev == NULL) {
-		printk(KERN_DEBUG "addrconf_ifdown: device not found\n");
 		end_bh_atomic();
 		return -ENODEV;
 	}
@@ -958,8 +966,14 @@ static int addrconf_ifdown(struct device *dev)
 				ifa = *bifa;
 				continue;
 			}
+#ifdef NO_ANK_FIX
 			ifa = ifa->lst_next;
 			bifa = &ifa->lst_next;
+#else
+/* Oh, I said "Pedro, why do you use so strange list walking style???" */
+			bifa = &ifa->lst_next;
+			ifa = *bifa;
+#endif
 		}
 	}
 

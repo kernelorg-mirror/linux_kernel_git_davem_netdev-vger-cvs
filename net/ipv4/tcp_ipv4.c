@@ -5,7 +5,7 @@
  *
  *		Implementation of the Transmission Control Protocol(TCP).
  *
- * Version:	$Id: tcp_ipv4.c,v 1.63 1997-09-07 05:36:39 davem Exp $
+ * Version:	$Id: tcp_ipv4.c,v 1.64 1997-09-14 08:28:54 davem Exp $
  *
  *		IPv4 specific functions
  *
@@ -521,7 +521,7 @@ int tcp_v4_connect(struct sock *sk, struct sockaddr *uaddr, int addr_len)
 	if (tmp < 0)
 		return tmp;
 
-	if (rt->rt_flags&(RTF_MULTICAST|RTF_BROADCAST)) {
+	if (rt->rt_flags&(RTCF_MULTICAST|RTCF_BROADCAST)) {
 		ip_rt_put(rt);
 		return -ENETUNREACH;
 	}
@@ -539,7 +539,7 @@ int tcp_v4_connect(struct sock *sk, struct sockaddr *uaddr, int addr_len)
 		sk->saddr = rt->rt_src;
 	sk->rcv_saddr = sk->saddr;
 
-	if (sk->priority == SOPRI_NORMAL)
+	if (sk->priority == 0)
 		sk->priority = rt->u.dst.priority;
 
 	sk->dummy_th.dest = usin->sin_port;
@@ -586,7 +586,7 @@ int tcp_v4_connect(struct sock *sk, struct sockaddr *uaddr, int addr_len)
 	sk->mtu = rt->u.dst.pmtu;
 	if ((sk->ip_pmtudisc == IP_PMTUDISC_DONT ||
 	     (sk->ip_pmtudisc == IP_PMTUDISC_WANT &&
-	      rt->rt_flags&RTF_NOPMTUDISC)) &&
+	      rt->rt_flags&RTCF_NOPMTUDISC)) &&
 	    rt->u.dst.pmtu > 576)
 		sk->mtu = 576;
 
@@ -690,14 +690,13 @@ out:
  * Do a linear search in the socket open_request list. 
  * This should be replaced with a global hash table.
  */
-static struct open_request *tcp_v4_search_req(struct tcp_opt *tp, 
-				      void *header,
-				      struct tcphdr *th,
-				      struct open_request **prevp)
+struct open_request *tcp_v4_search_req(struct tcp_opt *tp, 
+				       struct sk_buff *skb,
+				       struct open_request **prevp)
 {
-	struct iphdr *iph = header;
+	struct iphdr *iph = skb->nh.iph;
 	struct open_request *req, *prev;  
-	__u16 rport = th->source; 
+	__u16 rport = skb->h.th->source; 
 
 	/*	assumption: the socket is not in use.
 	 *	as we checked the user count on tcp_rcv and we're
@@ -793,8 +792,20 @@ void tcp_v4_err(struct sk_buff *skb, unsigned char *dp)
 	/* pointless, because we have no way to retry when sk is locked.
 	   But the socket should be really locked here for better interaction
 	   with the socket layer. This needs to be solved for SMP
-	   (I would prefer an "ICMP backlog"). */
-	/* lock_sock(sk); */ 
+	   (I would prefer an "ICMP backlog").
+
+	   tcp_v4_err is called only from bh, so that lock_sock is pointless,
+	   even in commented form :-) --ANK
+
+	   Couple of notes about backlogging:
+	   - error_queue could be used for it.
+	   - could, but MUST NOT :-), because:
+	     a) it is not clear,
+	        who will process deferred messages.
+	     b) ICMP is not reliable by design, so that you can safely
+	        drop ICMP messages. Besides that, if ICMP really arrived
+		it is very unlikely, that socket is locked. 	--ANK
+	*/
 	tp = &sk->tp_pinfo.af_tcp;
 
 	seq = ntohl(th->seq);
@@ -848,8 +859,10 @@ void tcp_v4_err(struct sk_buff *skb, unsigned char *dp)
 				 */
 				goto out;
 			}
- 
-			req = tcp_v4_search_req(tp, iph, th, &prev); 
+
+			skb->nh.iph = iph;
+			skb->h.th = th;
+			req = tcp_v4_search_req(tp, skb, &prev); 
 			if (!req)
 				goto out;
 #ifdef ICMP_PARANOIA
@@ -885,7 +898,6 @@ void tcp_v4_err(struct sk_buff *skb, unsigned char *dp)
 	}
 
 out:
-	/* release_sock(sk); */
 }
 
 /* This routine computes an IPv4 TCP checksum. */
@@ -1304,7 +1316,7 @@ struct sock * tcp_v4_syn_recv_sock(struct sock *sk, struct sk_buff *skb,
 		if (ip_route_output(&rt,
 				    newsk->opt && newsk->opt->srr ? 
 				    newsk->opt->faddr : newsk->daddr,
-				    newsk->saddr, newsk->ip_tos, NULL)) {
+				    newsk->saddr, newsk->ip_tos, 0)) {
 			sk_free(newsk);
 			return NULL;
 		}
@@ -1401,7 +1413,7 @@ int tcp_v4_do_rcv(struct sock *sk, struct sk_buff *skb)
 
 		if (tcp_rcv_state_process(sk, skb, skb->h.th, 
 					  &(IPCB(skb)->opt), skb->len))
-			goto reset; 
+			goto reset;
 	}
 	release_sock(sk); 
 	return 0;
@@ -1501,7 +1513,7 @@ int tcp_v4_rebuild_header(struct sock *sk, struct sk_buff *skb)
 	rt = (struct rtable*)skb->dst;
 	if (rt->u.dst.obsolete) {
 		int err;
-		err = ip_route_output(&rt, rt->rt_dst, rt->rt_src, rt->key.tos, rt->key.dst_dev);
+		err = ip_route_output(&rt, rt->rt_dst, rt->rt_src, rt->key.tos, rt->key.oif);
 		if (err) {
 			sk->err_soft=-err;
 			sk->error_report(skb->sk);
@@ -1547,7 +1559,6 @@ struct tcp_func ipv4_specific = {
 	ip_setsockopt,
 	ip_getsockopt,
 	v4_addr2sockaddr,
-	tcp_v4_send_reset,
 	tcp_v4_search_req,
 #ifdef CONFIG_SYNCOOKIES
 	cookie_v4_check,

@@ -105,7 +105,6 @@
 #include <net/netrom.h>
 #endif
 #endif
-#include <linux/net_alias.h>
 #ifdef CONFIG_ARPD
 #include <net/netlink.h>
 #endif
@@ -251,6 +250,7 @@ static atomic_t arp_unres_size = ATOMIC_INIT(0);
 #ifdef CONFIG_ARPD
 static int arpd_not_running;
 static int arpd_stamp;
+struct sock *arpd_sk;
 #endif
 
 static void arp_check_expire (unsigned long);  
@@ -457,7 +457,7 @@ static __inline__ void arpd_flush(struct device * dev)
 }
 
 
-static int arpd_callback(int minor, struct sk_buff *skb)
+static int arpd_callback(struct sk_buff *skb, struct sock *sk)
 {
 	struct device * dev;
 	struct arpd_request *retreq;
@@ -658,8 +658,8 @@ static void arp_check_expire(unsigned long dummy)
 				entry->timer.expires = jiffies + ARP_CONFIRM_TIMEOUT;
 				add_timer(&entry->timer);
 				arp_send(ARPOP_REQUEST, ETH_P_ARP, entry->ip,
-					 dev, dev->pa_addr, entry->u.neigh.ha,
-					 dev->dev_addr, NULL);
+					 dev, inet_select_addr(dev, entry->ip, RT_SCOPE_LINK),
+					 entry->u.neigh.ha, dev->dev_addr, NULL);
 #if RT_CACHE_DEBUG >= 2
 				printk("arp_expire: %08x requires confirmation\n", entry->ip);
 #endif
@@ -710,7 +710,8 @@ static void arp_expire_request (unsigned long arg)
 		/* Set new timer. */
 		entry->timer.expires = jiffies + sysctl_arp_res_time;
 		add_timer(&entry->timer);
-		arp_send(ARPOP_REQUEST, ETH_P_ARP, entry->ip, dev, dev->pa_addr,
+		arp_send(ARPOP_REQUEST, ETH_P_ARP, entry->ip, dev,
+			 inet_select_addr(dev, entry->ip, RT_SCOPE_LINK),
 			 entry->retries > sysctl_arp_max_tries ? entry->u.neigh.ha : NULL,
 			 dev->dev_addr, NULL);
 		return;
@@ -749,7 +750,8 @@ static void arp_expire_request (unsigned long arg)
 
 		entry->timer.expires = jiffies + sysctl_arp_dead_res_time;
 		add_timer(&entry->timer);
-		arp_send(ARPOP_REQUEST, ETH_P_ARP, entry->ip, dev, dev->pa_addr, 
+		arp_send(ARPOP_REQUEST, ETH_P_ARP, entry->ip, dev,
+			 inet_select_addr(dev, entry->ip, RT_SCOPE_LINK), 
 			 NULL, dev->dev_addr, NULL);
 		return;
 	}
@@ -960,11 +962,11 @@ static int arp_set_predefined(int addr_hint, unsigned char * haddr, u32 paddr, s
 {
 	switch (addr_hint)
 	{
-		case IS_MYADDR:
+		case RTN_LOCAL:
 			printk(KERN_DEBUG "ARP: arp called for own IP address\n");
 			memcpy(haddr, dev->dev_addr, dev->addr_len);
 			return 1;
-		case IS_MULTICAST:
+		case RTN_MULTICAST:
 			if(dev->type==ARPHRD_ETHER || dev->type==ARPHRD_IEEE802 
 			   || dev->type==ARPHRD_FDDI)
 			{
@@ -984,7 +986,7 @@ static int arp_set_predefined(int addr_hint, unsigned char * haddr, u32 paddr, s
 		 *	If a device does not support multicast broadcast the stuff (eg AX.25 for now)
 		 */
 		
-		case IS_BROADCAST:
+		case RTN_BROADCAST:
 			memcpy(haddr, dev->broadcast, dev->addr_len);
 			return 1;
 	}
@@ -1006,7 +1008,8 @@ static void arp_start_resolution(struct arp_table *entry)
 	else
 #endif
 		arp_send(ARPOP_REQUEST, ETH_P_ARP, entry->ip, dev,
-			 dev->pa_addr, NULL, dev->dev_addr, NULL);
+			 inet_select_addr(dev, entry->ip, RT_SCOPE_LINK), NULL,
+			 dev->dev_addr, NULL);
 }
 
 /*
@@ -1057,7 +1060,7 @@ int arp_find(unsigned char *haddr, struct sk_buff *skb)
 
 	paddr = ((struct rtable*)skb->dst)->rt_gateway;
 
-	if (arp_set_predefined(__ip_chk_addr(paddr), haddr, paddr, dev)) {
+	if (arp_set_predefined(inet_addr_type(paddr), haddr, paddr, dev)) {
 		if (skb)
 			skb->arp = 1;
 		return 0;
@@ -1132,7 +1135,7 @@ int arp_find_1(unsigned char *haddr, struct dst_entry *dst,
 
 	if (!neigh)
 	{
-		if ((rt->rt_flags & RTF_MULTICAST) &&
+		if (rt->rt_type == RTN_MULTICAST &&
 		    (dev->type==ARPHRD_ETHER || dev->type==ARPHRD_IEEE802))
 		{
 			u32 taddr;
@@ -1147,12 +1150,12 @@ int arp_find_1(unsigned char *haddr, struct dst_entry *dst,
 			haddr[3]=taddr&0x7f;
 			return 1;
 		}
-		if (rt->rt_flags & (RTF_BROADCAST|RTF_MULTICAST))
+		if (rt->rt_flags & (RTCF_BROADCAST|RTCF_MULTICAST))
 		{
 			memcpy(haddr, dev->broadcast, dev->addr_len);
 			return 1;
 		}
-		if (rt->rt_flags & RTF_LOCAL)
+		if (rt->rt_flags & RTCF_LOCAL)
 		{
 			printk(KERN_DEBUG "ARP: arp called for own IP address\n");
 			memcpy(haddr, dev->dev_addr, dev->addr_len);
@@ -1192,7 +1195,7 @@ struct neighbour* arp_find_neighbour(struct dst_entry *dst, int resolve)
 		return NULL;
 
 	if ((dev->flags & (IFF_LOOPBACK|IFF_NOARP)) ||
-	    (rt->rt_flags & (RTF_LOCAL|RTF_BROADCAST|RTF_MULTICAST)))
+	    (rt->rt_flags & (RTCF_LOCAL|RTCF_BROADCAST|RTCF_MULTICAST)))
 		return NULL;
 
 	hash = HASH(paddr);
@@ -1443,17 +1446,6 @@ int arp_rcv(struct sk_buff *skb, struct device *dev, struct packet_type *pt)
 		kfree_skb(skb, FREE_READ);
 		return 0;
 	}
-	if (ip_route_input(skb, tip, sip, 0, dev)) {
-		kfree_skb(skb, FREE_READ);
-		return 0;
-	}
-	dev = skb->dev;
-	rt = (struct rtable*)skb->dst;
-	if (dev->type != ntohs(arp->ar_hrd) || dev->flags&IFF_NOARP ||
-	    rt->rt_flags&RTF_BROADCAST) {
-		kfree_skb(skb, FREE_READ);
-		return 0;
-	}
 
 /*
  *  Process entry.  The idea here is we want to send a reply if it is a
@@ -1473,6 +1465,8 @@ int arp_rcv(struct sk_buff *skb, struct device *dev, struct packet_type *pt)
  */
 
 	if (arp->ar_op == htons(ARPOP_REQUEST)) {
+		int addr_type;
+#ifdef is_it_obsolete__not_sure
 		struct arp_table *entry;
 
 		for (entry = arp_proxy_list; entry; entry = entry->u.next) {
@@ -1486,15 +1480,52 @@ int arp_rcv(struct sk_buff *skb, struct device *dev, struct packet_type *pt)
 		if (entry && !(entry->flags & ATF_DONTPUB)) {
 			char *ha = (entry->flags & ATF_COM) ? entry->u.neigh.ha : dev->dev_addr;
 
-			if (rt->rt_flags&(RTF_LOCAL|RTF_NAT) ||
+			if (ip_route_input(skb, tip, sip, 0, dev)) {
+				kfree_skb(skb, FREE_READ);
+				return 0;
+			}
+			rt = (struct rtable*)skb->dst;
+			addr_type = rt->rt_type;
+
+			if (addr_type == RTN_BROADCAST) {
+				kfree_skb(skb, FREE_READ);
+				return 0;
+			}
+
+			if (addr_type == RTN_LOCAL || addr_type == RTN_NAT ||
 			    (!(rt->rt_flags&RTCF_DOREDIRECT) &&
-			     rt->u.dst.dev != dev))
+			    rt->u.dst.dev != dev))
 				arp_send(ARPOP_REPLY,ETH_P_ARP,sip,dev,tip,sha,ha,sha);
+		}
+#else
+		if (ip_route_input(skb, tip, sip, 0, dev)) {
+			kfree_skb(skb, FREE_READ);
+			return 0;
+		}
+		rt = (struct rtable*)skb->dst;
+		addr_type = rt->rt_type;
+
+		if (addr_type == RTN_BROADCAST) {
+			kfree_skb(skb, FREE_READ);
+			return 0;
+		}
+
+		if (addr_type == RTN_LOCAL || (rt->rt_flags&RTCF_DNAT) ||
+		    (addr_type == RTN_UNICAST && dev->ip_ptr &&
+		     (rt->u.dst.dev != dev || !(rt->rt_flags&RTCF_DOREDIRECT)) &&
+		     IN_DEV_FORWARD((struct in_device*)dev->ip_ptr) &&
+		     IN_DEV_PROXY_ARP((struct in_device*)dev->ip_ptr)))
+			arp_send(ARPOP_REPLY,ETH_P_ARP,sip,dev,tip,sha,dev->dev_addr,sha);
+#endif
+	} else {
+		if (arp->ar_op != htons(ARPOP_REPLY) || inet_addr_type(sip) != RTN_UNICAST) {
+			kfree_skb(skb, FREE_READ);
+			return 0;
 		}
 	}
 
 	start_bh_atomic();
-	arp_update(sip, sha, dev, 0, !RT_LOCALADDR(rt->rt_flags) && dev->type != ARPHRD_METRICOM);
+	arp_update(sip, sha, dev, 0, arp->ar_op == htons(ARPOP_REPLY));
 	end_bh_atomic();
 	kfree_skb(skb, FREE_READ);
 	return 0;
@@ -1553,13 +1584,13 @@ int arp_req_set(struct arpreq *r, struct device * dev)
 
 		if ((r->arp_flags & ATF_PERM) && !(r->arp_flags & ATF_COM))
 			return -EINVAL;
-		err = ip_route_output(&rt, ip, 0, 1, dev);
+		err = ip_route_output(&rt, ip, 0, 1, dev->ifindex);
 		if (err)
 			return err;
 		if (!dev)
 			dev = rt->u.dst.dev;
-		if (rt->rt_flags&(RTF_LOCAL|RTF_BROADCAST|RTF_MULTICAST|RTCF_NAT)) {
-			if (rt->rt_flags&RTF_BROADCAST &&
+		if (rt->rt_flags&(RTCF_LOCAL|RTCF_BROADCAST|RTCF_MULTICAST|RTCF_DNAT)) {
+			if (rt->rt_flags&RTCF_BROADCAST &&
 			    dev->type == ARPHRD_METRICOM &&
 			    r->arp_ha.sa_family == ARPHRD_METRICOM) {
 				memcpy(dev->broadcast, r->arp_ha.sa_data, dev->addr_len);
@@ -1679,6 +1710,13 @@ int arp_req_set(struct arpreq *r, struct device * dev)
 
 	neigh_release(&entry->u.neigh);
 	end_bh_atomic();
+#if 1
+	if ((r->arp_flags&ATF_PUBL) && dev && IS_ROUTER) {
+		struct in_device *in_dev = dev->ip_ptr;
+		if (in_dev)
+			in_dev->flags |= IFF_IP_PROXYARP;
+	}
+#endif
 	return 0;
 }
 
@@ -1990,7 +2028,7 @@ __initfunc(void arp_init (void))
 #endif
 
 #ifdef CONFIG_ARPD
-	netlink_attach(NETLINK_ARPD, arpd_callback);
+	arpd_sk = netlink_kernel_create(NETLINK_ARPD, arpd_callback);
 #endif
 }
 

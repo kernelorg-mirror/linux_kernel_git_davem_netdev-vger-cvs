@@ -5,7 +5,7 @@
  *
  *		Implementation of the Transmission Control Protocol(TCP).
  *
- * Version:	$Id: tcp_input.c,v 1.56 1997-08-31 08:24:54 freitag Exp $
+ * Version:	$Id: tcp_input.c,v 1.57 1997-09-14 08:28:50 davem Exp $
  *
  * Authors:	Ross Biro, <bir7@leland.Stanford.Edu>
  *		Fred N. van Kempen, <waltje@uWalt.NL.Mugnet.ORG>
@@ -1458,8 +1458,28 @@ tcp_check_req(struct sock *sk, struct sk_buff *skb, void *opt)
 	 *	as we checked the user count on tcp_rcv and we're
 	 *	running from a soft interrupt.
 	 */
+#ifdef NO_ANK_FIX
+	/* Who did it? You broke IPv6 hosts!
+
+	   af_specific calls should not be used in receive path,
+	   where demultiplexing is made not by socket family,
+	   but by protocol of incoming skb.
+
+	   Particularly, search_open_req SHOULD NOT be in af_specific
+	   at all. Another bug is reset processing below (fixed).
+
+	   I put temorary patch making IPv6 sockets operational in
+	   the first approxination, but it would be better to
+	   return some parts of tcp to their native state.
+	   Now it contains more inter-references between IPv6 and IPv4,
+	   than in Pedro's variant. --ANK
+	 */
+
 	req = tp->af_specific->search_open_req(tp, (void *)skb->nh.raw, skb->h.th, 
 					       &dummy); 
+#else
+	req = tp->af_specific->search_open_req(tp, skb, &dummy); 
+#endif
 	if (req) {
 		if (req->sk) {
 			/*	socket already created but not
@@ -1481,14 +1501,24 @@ tcp_check_req(struct sock *sk, struct sk_buff *skb, void *opt)
 				return NULL;
 			}
 		      
+#ifdef NO_ANK_FIX
+/* IPv6/v4 clash again!
+
+   About af_specific->send_reset. It is me who introduced
+   it in 2.1.15. Pedro fixed it, but forgot to delete this
+   wrong element from af_specific.
+
+   One more alert: Where is the check for ACK flag? --ANK
+ */
 			/* In theory the packet could be for a cookie, but
 			 * TIME_WAIT should guard us against this. 
 			 * XXX: Nevertheless check for cookies?
 			 */ 
 			if (skb->ack_seq != req->snt_isn+1) {
 				tp->af_specific->send_reset(skb);
-				return NULL; 
+				return NULL;
 			}
+#endif
 
 			sk = tp->af_specific->syn_recv_sock(sk, skb, req, NULL);
 			tcp_dec_slow_timer(TCP_SLT_SYNACK);
@@ -1516,7 +1546,7 @@ static void tcp_rst_req(struct tcp_opt *tp, struct sk_buff *skb)
 {
 	struct open_request *req, *prev;
 
-	req = tp->af_specific->search_open_req(tp,skb->nh.iph,skb->h.th,&prev);
+	req = tp->af_specific->search_open_req(tp,skb,&prev);
 	if (!req)
 		return;
 	/* Sequence number check required by RFC793 */
@@ -1548,8 +1578,8 @@ int tcp_rcv_state_process(struct sock *sk, struct sk_buff *skb,
 		/* These use the socket TOS.. 
 		 * might want to be the received TOS 
 		 */
-		if(th->ack)  
-			return 1; 
+		if(th->ack)
+			return 1;
 		
 		if(th->syn) {
 			if(tp->af_specific->conn_request(sk, skb, opt, 0) < 0)

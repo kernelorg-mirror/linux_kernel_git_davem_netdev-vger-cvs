@@ -881,7 +881,11 @@ tulip_start_xmit(struct sk_buff *skb, struct device *dev)
 	 */
 	if (skb == (struct sk_buff *) -1) {
 		daddr = virt_to_bus((char *)tp->setup_frame);
+#ifdef NO_ANK_FIX
 		len = 192;
+#else
+		len = 192 | 0x08000000;
+#endif
 		skb = NULL;
 	} else {
 		daddr = virt_to_bus(skb->data);

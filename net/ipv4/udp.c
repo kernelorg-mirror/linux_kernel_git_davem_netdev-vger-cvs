@@ -519,7 +519,6 @@ struct udpfakehdr
 	u32 daddr;
 	u32 other;
 	struct iovec *iov;
-	int nriov;
 	u32 wcheck;
 };
 
@@ -533,46 +532,23 @@ struct udpfakehdr
 static int udp_getfrag(const void *p, char * to, unsigned int offset, unsigned int fraglen) 
 {
 	struct udpfakehdr *ufh = (struct udpfakehdr *)p;
-	struct iovec *iov;
-	char *src;
-	char *dst = to;
-	unsigned int len;
-
-	if (offset == 0) {
-		fraglen -= sizeof(struct udphdr);
-		dst += sizeof(struct udphdr);
-	}
-
-	iov = ufh->iov;
-	do {
-		if ((len = iov->iov_len) > fraglen)
-			len = fraglen;
-		src = (char *) iov->iov_base + iov->iov_len - len;
-		ufh->wcheck = csum_partial_copy_fromuser(src,
-						dst + fraglen - len, len,
-						ufh->wcheck);
-		if ((iov->iov_len -= len) == 0) {
-			if (--(ufh->nriov) < 0) {
-				printk(KERN_NOTICE "udp_getfrag: nriov = %d\n",
-							ufh->nriov);
-				return -EINVAL;
-			}
-			iov--;
-		}
-		fraglen -= len;
-	} while (fraglen);
-	ufh->iov = iov;
-
-	if (offset == 0) {
+	if (offset==0) {
+		if (csum_partial_copy_fromiovecend(to+sizeof(struct udphdr), ufh->iov, offset,
+						   fraglen-sizeof(struct udphdr), &ufh->wcheck))
+			return -EFAULT;
  		ufh->wcheck = csum_partial((char *)ufh, sizeof(struct udphdr),
- 				   ufh->wcheck);
+					   ufh->wcheck);
 		ufh->uh.check = csum_tcpudp_magic(ufh->saddr, ufh->daddr, 
 					  ntohs(ufh->uh.len),
 					  IPPROTO_UDP, ufh->wcheck);
 		if (ufh->uh.check == 0)
 			ufh->uh.check = -1;
 		memcpy(to, ufh, sizeof(struct udphdr));
+		return 0;
 	}
+	if (csum_partial_copy_fromiovecend(to, ufh->iov, offset-sizeof(struct udphdr),
+					   fraglen, &ufh->wcheck))
+		return -EFAULT;
 	return 0;
 }
 
@@ -586,45 +562,19 @@ static int udp_getfrag(const void *p, char * to, unsigned int offset, unsigned i
 static int udp_getfrag_nosum(const void *p, char * to, unsigned int offset, unsigned int fraglen) 
 {
 	struct udpfakehdr *ufh = (struct udpfakehdr *)p;
-	struct iovec *iov;
-	char *src;
-	char *dst = to;
-	int err;
-	unsigned int len;
 
-	if (offset == 0) {
-		fraglen -= sizeof(struct udphdr);
-	 	dst += sizeof(struct udphdr);
-	}
-
-	iov = ufh->iov;
-	do {
-		if ((len = iov->iov_len) > fraglen)
-			len = fraglen;
-		src = (char *) iov->iov_base + iov->iov_len - len;
-		err = copy_from_user(dst + fraglen - len, src, len);
-		fraglen -= len;
-		if ((iov->iov_len -= len) == 0) {
-			if (--(ufh->nriov) < 0) {
-				printk(KERN_NOTICE "udp_getfrag: nriov = %d\n",
-							ufh->nriov);
-				return -EINVAL;
-			}
-			iov--;
-		}
-	} while (fraglen && err >= 0);
-	ufh->iov = iov;
-
-	if (offset == 0) 
+	if (offset==0) {
 		memcpy(to, ufh, sizeof(struct udphdr));
-	return err;
+		return memcpy_fromiovecend(to+sizeof(struct udphdr), ufh->iov, offset,
+					   fraglen-sizeof(struct udphdr));
+	}
+	return memcpy_fromiovecend(to, ufh->iov, offset-sizeof(struct udphdr),
+				   fraglen);
 }
-
 
 int udp_sendmsg(struct sock *sk, struct msghdr *msg, int len)
 {
 	int ulen = len + sizeof(struct udphdr);
-	struct device *dev = NULL;
 	struct ipcm_cookie ipc;
 	struct udpfakehdr ufh;
 	struct rtable *rt;
@@ -674,8 +624,9 @@ int udp_sendmsg(struct sock *sk, struct msghdr *msg, int len)
 
 	ipc.addr = sk->saddr;
 	ipc.opt = NULL;
+	ipc.oif = 0;
 	if (msg->msg_controllen) {
-		err = ip_cmsg_send(msg, &ipc, &dev);
+		err = ip_cmsg_send(msg, &ipc);
 		if (err)
 			return err;
 		if (ipc.opt)
@@ -695,17 +646,21 @@ int udp_sendmsg(struct sock *sk, struct msghdr *msg, int len)
 	tos = RT_TOS(sk->ip_tos) | (sk->localroute || (msg->msg_flags&MSG_DONTROUTE) ||
 				    (ipc.opt && ipc.opt->is_strictroute));
 
-	if (MULTICAST(daddr) && sk->ip_mc_index && dev == NULL)
-		err = ip_route_output_dev(&rt, daddr, ufh.saddr, tos, sk->ip_mc_index);
-	else
-		err = ip_route_output(&rt, daddr, ufh.saddr, tos, dev);
+	if (MULTICAST(daddr)) {
+		if (!ipc.oif)
+			ipc.oif = sk->ip_mc_index;
+		if (!ufh.saddr)
+			ufh.saddr = sk->ip_mc_addr;
+	}
+
+	err = ip_route_output(&rt, daddr, ufh.saddr, tos, ipc.oif);
 
 	if (err) {
 		if (free) kfree(ipc.opt);
 		return err;
 	}
 
-	if (rt->rt_flags&RTF_BROADCAST && !sk->broadcast) {
+	if (rt->rt_flags&RTCF_BROADCAST && !sk->broadcast) {
 		if (free) kfree(ipc.opt);
 		ip_rt_put(rt);
 		return -EACCES;
@@ -718,8 +673,7 @@ int udp_sendmsg(struct sock *sk, struct msghdr *msg, int len)
 	ufh.uh.len = htons(ulen);
 	ufh.uh.check = 0;
 	ufh.other = (htons(ulen) << 16) + IPPROTO_UDP*256;
-	ufh.iov = msg->msg_iov + msg->msg_iovlen - 1;
-	ufh.nriov = msg->msg_iovlen;
+	ufh.iov = msg->msg_iov;
 	ufh.wcheck = 0;
 
 	/* RFC1122: OK.  Provides the checksumming facility (MUST) as per */
@@ -910,7 +864,7 @@ int udp_connect(struct sock *sk, struct sockaddr *uaddr, int addr_len)
 			       sk->ip_tos|sk->localroute);
 	if (err)
 		return err;
-	if ((rt->rt_flags&RTF_BROADCAST) && !sk->broadcast) {
+	if ((rt->rt_flags&RTCF_BROADCAST) && !sk->broadcast) {
 		ip_rt_put(rt);
 		return -EACCES;
 	}
@@ -1113,7 +1067,7 @@ int udp_rcv(struct sk_buff *skb, unsigned short len)
 	skb_trim(skb,len);
 
 
-	if(rt->rt_flags & (RTF_BROADCAST|RTF_MULTICAST))
+	if(rt->rt_flags & (RTCF_BROADCAST|RTCF_MULTICAST))
 		return udp_v4_mcast_deliver(skb, uh, saddr, daddr);
 
 #ifdef CONFIG_IP_TRANSPARENT_PROXY

@@ -657,7 +657,12 @@ static void x25_asy_close_tty(struct tty_struct *tty)
 	if (!sl || sl->magic != X25_ASY_MAGIC)
 		return;
 
-	(void) dev_close(sl->dev);
+	if (dev->flags & IFF_UP)
+	{
+		dev_lock_wait();
+		(void) dev_close(sl->dev);
+		dev_unlock_list();
+	}
 
 	tty->disc_data = 0;
 	sl->tty = NULL;

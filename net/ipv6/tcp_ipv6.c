@@ -5,7 +5,7 @@
  *	Authors:
  *	Pedro Roque		<roque@di.fc.ul.pt>	
  *
- *	$Id: tcp_ipv6.c,v 1.37 1997-08-22 19:15:40 freitag Exp $
+ *	$Id: tcp_ipv6.c,v 1.38 1997-09-14 08:32:22 davem Exp $
  *
  *	Based on: 
  *	linux/net/ipv4/tcp.c
@@ -957,10 +957,6 @@ static struct sock * tcp_v6_syn_recv_sock(struct sock *sk, struct sk_buff *skb,
 	return newsk;
 }
 
-static void tcp_v6_reply_reset(struct sk_buff *skb)
-{
-}
-
 static void tcp_v6_send_reset(struct in6_addr *saddr, struct in6_addr *daddr, 
 			      struct tcphdr *th, struct proto *prot, 
 			      struct ipv6_options *opt,
@@ -1025,13 +1021,15 @@ static void tcp_v6_send_reset(struct in6_addr *saddr, struct in6_addr *daddr,
 }
 
 static struct open_request *tcp_v6_search_req(struct tcp_opt *tp,
-					      void *header, 
-					      struct tcphdr *th,
+					      struct sk_buff *skb,
 					      struct open_request **prevp)
 {
-	struct ipv6hdr *ip6h = header; 
+	struct ipv6hdr *ip6h = skb->nh.ipv6h; 
 	struct open_request *req, *prev; 
-	__u16 rport = th->source; 
+	__u16 rport = skb->h.th->source;
+
+	if (skb->protocol == __constant_htons(ETH_P_IP))
+		return ipv4_specific.search_open_req(tp, skb, prevp);
 
 	/*	assumption: the socket is not in use.
 	 *	as we checked the user count on tcp_rcv and we're
@@ -1302,7 +1300,6 @@ static struct tcp_func ipv6_specific = {
 	ipv6_setsockopt,
 	ipv6_getsockopt,
 	v6_addr2sockaddr,
-	tcp_v6_reply_reset,
 	tcp_v6_search_req,
 	/* not implemented yet: */ cookie_v6_check,
 	sizeof(struct sockaddr_in6)
@@ -1323,7 +1320,6 @@ static struct tcp_func ipv6_mapped = {
 	ipv6_setsockopt,
 	ipv6_getsockopt,
 	v6_addr2sockaddr,
-	tcp_v6_reply_reset,
 	tcp_v6_search_req,
 	cookie_v6_check, /* not implemented yet. */
 	sizeof(struct sockaddr_in6)

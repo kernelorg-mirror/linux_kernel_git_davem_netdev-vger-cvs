@@ -6,7 +6,7 @@
  *	Pedro Roque		<roque@di.fc.ul.pt>	
  *	Mike Shaver		<shaver@ingenia.com>
  *
- *	$Id: ndisc.c,v 1.15 1997-04-29 09:38:48 mj Exp $
+ *	$Id: ndisc.c,v 1.16 1997-09-14 08:32:12 davem Exp $
  *
  *	This program is free software; you can redistribute it and/or
  *      modify it under the terms of the GNU General Public License
@@ -24,7 +24,7 @@
  */
 
 /* Set to 3 to get tracing... */
-#define ND_DEBUG 2
+#define ND_DEBUG 1
 
 #if ND_DEBUG >= 3
 #define NDBG(x) printk x
@@ -1472,24 +1472,36 @@ int ndisc_rcv(struct sk_buff *skb, struct device *dev,
 	case NDISC_NEIGHBOUR_SOLICITATION:
 		NDBG(("NS "));
 		if ((ifp = ipv6_chk_addr(&msg->target))) {
-			int addr_type;
+			int addr_type = ipv6_addr_type(saddr);
 
 			if (ifp->flags & DAD_INCOMPLETE) {
-				/*
-				 *	DAD failed
+				/* Address is tentative. If the source
+				   is unspecified address, it is someone
+				   does DAD, otherwise we ignore solicitations
+				   until DAD timer expires.
 				 */
+				if (addr_type == IPV6_ADDR_ANY) {
+					printk(KERN_INFO "%s: duplicate address detected!\n",
+					       ifp->idev->dev->name);
+					del_timer(&ifp->timer);
+				}
+				return 0;
+			}
+			if (addr_type == IPV6_ADDR_ANY) {
+				/* An idiot does DAD on our address.
+				   We MUST reply with advertisement
+				   to all-nodes multicast address to tell
+				   him that address is busy.
 
-				/* XXX Check if this came in over same interface
-				 * XXX we just sent an NS from!  That is valid! -DaveM
+				   Seems, current code is not enough flexible
+				   to make it, so that we just print warning
+				   and return.
 				 */
-
-				printk(KERN_DEBUG "%s: duplicate address\n",
+				printk(KERN_INFO "%s: someone tries to reuse our address\n",
 				       ifp->idev->dev->name);
-				del_timer(&ifp->timer);
 				return 0;
 			}
 
-			addr_type = ipv6_addr_type(saddr);
 			if (addr_type & IPV6_ADDR_UNICAST) {
 				int inc;
 
@@ -1521,6 +1533,22 @@ int ndisc_rcv(struct sk_buff *skb, struct device *dev,
 
 	case NDISC_NEIGHBOUR_ADVERTISEMENT:
 		NDBG(("NA "));
+		if ((ifp = ipv6_chk_addr(&msg->target))) {
+			if (ifp->flags & DAD_INCOMPLETE) {
+				/* Address is duplicate. */
+				printk(KERN_INFO "%s: duplicate address detected!\n",
+				       ifp->idev->dev->name);
+				del_timer(&ifp->timer);
+				return 0;
+			}
+			/* What should we make now? The advertisement
+			   is invalid, but ndisc specs say nothing
+			   about it.
+			 */
+			printk(KERN_DEBUG "%s: someone avertise our address!\n",
+			       ifp->idev->dev->name);
+			return 0;
+		}
 		neigh_table_lock(&nd_tbl);	       
 		ndn = (struct nd_neigh *) 
 			neigh_lookup(&nd_tbl, (void *) &msg->target,

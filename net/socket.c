@@ -80,13 +80,10 @@
 #include <linux/kerneld.h>
 #endif
 
-#include <net/netlink.h>
-
 #include <asm/system.h>
 #include <asm/uaccess.h>
 
 #include <linux/inet.h>
-#include <linux/netdevice.h>
 #include <net/ip.h>
 #include <net/protocol.h>
 #include <net/rarp.h>
@@ -1176,11 +1173,11 @@ asmlinkage int sys_sendmsg(int fd, struct msghdr *msg, unsigned flags)
 		msg_sys.msg_control = ctl_buf;
 	}
 	msg_sys.msg_flags = flags;
-	if (current->files->fd[fd]->f_flags & O_NONBLOCK)
-		msg_sys.msg_flags |= MSG_DONTWAIT;
 
 	if ((sock = sockfd_lookup(fd,&err))!=NULL)
 	{
+		if (current->files->fd[fd]->f_flags & O_NONBLOCK)
+			msg_sys.msg_flags |= MSG_DONTWAIT;
 		err = sock_sendmsg(sock, &msg_sys, total_len);
 		sockfd_put(sock);
 	}
@@ -1246,11 +1243,10 @@ asmlinkage int sys_recvmsg(int fd, struct msghdr *msg, unsigned int flags)
 	cmsg_ptr = (unsigned long)msg_sys.msg_control;
 	msg_sys.msg_flags = 0;
 	
-	if (current->files->fd[fd]->f_flags&O_NONBLOCK)
-		flags |= MSG_DONTWAIT;
-
 	if ((sock = sockfd_lookup(fd, &err))!=NULL)
 	{
+		if (current->files->fd[fd]->f_flags&O_NONBLOCK)
+			flags |= MSG_DONTWAIT;
 		err=sock_recvmsg(sock, &msg_sys, total_len, flags);
 		if(err>=0)
 			len=err;
@@ -1392,9 +1388,10 @@ asmlinkage int sys_socketcall(int call, unsigned long *args)
  
 int sock_register(struct net_proto_family *ops)
 {
-	if (ops->family < 0 || ops->family >= NPROTO)
-		return -1;
-
+	if (ops->family >= NPROTO) {
+		printk(KERN_CRIT "protocol %d >= NPROTO(%d)\n", ops->family, NPROTO);
+		return -ENOBUFS;
+	}
 	net_families[ops->family]=ops;
 	return 0;
 }
@@ -1450,13 +1447,6 @@ __initfunc(void sock_init(void))
 	 
 	sk_init();
 	
-	/*
-	 *	The netlink device handler may be needed early.
-	 */
-
-#ifdef CONFIG_NETLINK
-	init_netlink();
-#endif
 
 	/*
 	 *	Wan router layer. 
@@ -1479,6 +1469,17 @@ __initfunc(void sock_init(void))
 	 */
 
 	proto_init();
+
+	/*
+	 *	The netlink device handler may be needed early.
+	 */
+
+#ifdef  CONFIG_RTNETLINK
+	rtnetlink_init();
+#endif
+#ifdef CONFIG_NETLINK_DEV
+	init_netlink();
+#endif
 }
 
 int socket_get_info(char *buffer, char **start, off_t offset, int length)

@@ -5,7 +5,7 @@
  *	Authors:
  *	Pedro Roque		<roque@di.fc.ul.pt>	
  *
- *	$Id: sit.c,v 1.14 1997-04-29 09:38:52 mj Exp $
+ *	$Id: sit.c,v 1.15 1997-09-14 08:32:18 davem Exp $
  *
  *	This program is free software; you can redistribute it and/or
  *      modify it under the terms of the GNU General Public License
@@ -169,8 +169,6 @@ static void sit_mtu_cache_gc(void)
 
 static int sit_init_dev(struct device *dev)
 {
-	int i;
-
 	dev->open	= sit_open;
 	dev->stop	= sit_close;
 
@@ -183,10 +181,6 @@ static int sit_init_dev(struct device *dev)
 		return -ENOMEM;
 
 	memset(dev->priv, 0, sizeof(struct net_device_stats));
-
-
-	for (i = 0; i < DEV_NUMBUFFS; i++)
-		skb_queue_head_init(&dev->buffs[i]);
 
 	dev->hard_header	= NULL;
 	dev->rebuild_header 	= NULL;
@@ -204,23 +198,16 @@ static int sit_init_dev(struct device *dev)
 	memset(dev->broadcast, 0, MAX_ADDR_LEN);
 	memset(dev->dev_addr,  0, MAX_ADDR_LEN);
 
-	dev->flags		= IFF_NOARP;	
-
-	dev->family		= AF_INET6;
-	dev->pa_addr		= 0;
-	dev->pa_brdaddr 	= 0;
-	dev->pa_dstaddr		= 0;
-	dev->pa_mask		= 0;
-	dev->pa_alen		= 4;
+	dev->flags		= IFF_NOARP;
+	dev->iflink		= 0;
 
 	return 0;
 }
 
 static int sit_init_vif(struct device *dev)
 {
-	int i;
-
-	dev->flags = IFF_NOARP|IFF_POINTOPOINT|IFF_MULTICAST;
+	dev->flags = IFF_NOARP|IFF_POINTOPOINT;
+	dev->iflink = 0;
 	dev->priv = kmalloc(sizeof(struct net_device_stats), GFP_KERNEL);
 
 	if (dev->priv == NULL)
@@ -228,9 +215,6 @@ static int sit_init_vif(struct device *dev)
 
 	memset(dev->priv, 0, sizeof(struct net_device_stats));
 
-	for (i = 0; i < DEV_NUMBUFFS; i++)
-		skb_queue_head_init(&dev->buffs[i]);
-		
 	return 0;
 }
 
@@ -250,7 +234,7 @@ __initfunc(int sit_init(void))
 
 	/* register device */
 
-	if (register_netdev(&sit_device) != 0)
+	if (register_netdevice(&sit_device) != 0)
 		return -EIO;
 
 	inet_add_protocol(&sit_protocol);
@@ -285,7 +269,7 @@ struct device *sit_add_tunnel(__u32 dstaddr)
 
 	memcpy(dev, &sit_device, sizeof(struct device));
 	dev->init = sit_init_vif;
-	dev->pa_dstaddr = dstaddr;
+	SIT_PEER(dev) = dstaddr;
 
 	dev->name = vif->name;
 	sprintf(vif->name, "sit%d", ++vif_num);
@@ -369,7 +353,7 @@ static int sit_rcv(struct sk_buff *skb, unsigned short len)
 	skb->protocol = __constant_htons(ETH_P_IPV6);
 
 	for (vif = vif_list; vif; vif = vif->next) {
-		if (saddr == vif->dev->pa_dstaddr) {
+		if (saddr == SIT_PEER(vif->dev)) {
 			dev = vif->dev;
 			break;
 		}
@@ -408,7 +392,8 @@ static int sit_xmit(struct sk_buff *skb, struct device *dev)
 
 	stats = (struct net_device_stats *)dev->priv;
 
-	daddr = dev->pa_dstaddr;
+	daddr = SIT_PEER(dev);
+
 	if (daddr == 0) {
 		struct nd_neigh *neigh = NULL;
 
@@ -435,16 +420,13 @@ static int sit_xmit(struct sk_buff *skb, struct device *dev)
 		daddr = addr6->s6_addr32[3];
 	}
 
-	if (ip_route_output(&rt, daddr, 0, 0, NULL)) {
+	if (ip_route_output(&rt, daddr, 0, 0, 0)) {
 		printk(KERN_DEBUG "sit: no route to host\n");
 		goto on_error;
 	}
 
 	minfo = sit_mtu_lookup(daddr);
 
-	/* IP should calculate pmtu correctly,
-	 * let's check it...
-	 */
 #if 0
 	if (minfo)
 		mtu = minfo->mtu;

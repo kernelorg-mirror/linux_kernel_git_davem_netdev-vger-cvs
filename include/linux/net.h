@@ -22,7 +22,7 @@
 
 struct poll_table_struct;
 
-#define NPROTO		16		/* should be enough for now..	*/
+#define NPROTO		32		/* should be enough for now..	*/
 
 
 #define SYS_SOCKET	1		/* sys_socket(2)		*/

@@ -63,7 +63,6 @@
 #include <linux/ip.h>
 #include <linux/udp.h>
 #include <linux/tcp.h>
-#include <linux/net_alias.h>
 
 /* --------------------------------------------------------------------- */
 
@@ -908,11 +907,6 @@ static int hdlcdrv_probe(struct device *dev)
 
 	/* New style flags */
 	dev->flags = 0;
-	dev->family = AF_INET;
-	dev->pa_addr = 0;
-	dev->pa_brdaddr = 0;
-	dev->pa_mask = 0;
-	dev->pa_alen = sizeof(unsigned long);
 
 	return 0;
 }

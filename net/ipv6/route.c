@@ -5,7 +5,7 @@
  *	Authors:
  *	Pedro Roque		<roque@di.fc.ul.pt>	
  *
- *	$Id: route.c,v 1.13 1997-07-19 11:11:35 davem Exp $
+ *	$Id: route.c,v 1.14 1997-09-14 08:32:16 davem Exp $
  *
  *	This program is free software; you can redistribute it and/or
  *      modify it under the terms of the GNU General Public License
@@ -23,6 +23,7 @@
 #include <linux/netdevice.h>
 #include <linux/in6.h>
 #include <linux/init.h>
+#include <linux/netlink.h>
 
 #ifdef 	CONFIG_PROC_FS
 #include <linux/proc_fs.h>
@@ -34,7 +35,7 @@
 #include <net/ip6_route.h>
 #include <net/ndisc.h>
 #include <net/addrconf.h>
-#include <net/netlink.h>
+#include <linux/netlink.h>
 
 #include <asm/uaccess.h>
 
@@ -808,7 +809,9 @@ static void rt6_sndrtmsg(struct in6_rtmsg *rtmsg)
 	memcpy(skb_put(skb, sizeof(struct in6_rtmsg)), &rtmsg,
 	       sizeof(struct in6_rtmsg));
 	
+#ifdef CONFIG_NETLINK
 	if (netlink_post(NETLINK_ROUTE6, skb))
+#endif
 		kfree_skb(skb, FREE_WRITE);
 }
 
@@ -848,7 +851,9 @@ void rt6_sndmsg(int type, struct in6_addr *dst, struct in6_addr *src,
 
 	msg->rtmsg_flags = flags;
 
+#ifdef CONFIG_NETLINK
 	if (netlink_post(NETLINK_ROUTE6, skb))
+#endif
 		kfree_skb(skb, FREE_WRITE);
 }
 
@@ -1581,7 +1586,9 @@ __initfunc(void ip6_route_init(void))
 	proc_net_register(&proc_rt6_stats);
 	proc_net_register(&proc_rt6_tree);
 #endif
+#ifdef CONFIG_NETLINK
 	netlink_attach(NETLINK_ROUTE6, rt6_msgrcv);
+#endif
 }
 
 #ifdef MODULE
@@ -1592,7 +1599,9 @@ void ip6_route_cleanup(void)
 	proc_net_unregister(PROC_NET_RT6_TREE);
 	proc_net_unregister(PROC_NET_RT6_STATS);
 #endif
+#ifdef CONFIG_NETLINK
 	netlink_detach(NETLINK_ROUTE6);
+#endif
 #if 0
 	fib6_flush();
 #endif

@@ -5,7 +5,7 @@
  *
  *		Implementation of the Transmission Control Protocol(TCP).
  *
- * Version:	$Id: tcp_output.c,v 1.46 1997-08-24 16:22:28 freitag Exp $
+ * Version:	$Id: tcp_output.c,v 1.47 1997-09-14 08:28:56 davem Exp $
  *
  * Authors:	Ross Biro, <bir7@leland.Stanford.Edu>
  *		Fred N. van Kempen, <waltje@uWalt.NL.Mugnet.ORG>
@@ -471,8 +471,12 @@ unsigned short tcp_select_window(struct sock *sk)
 	if (tp->window_clamp) {
 		free_space = min(tp->window_clamp, free_space);
 		mss = min(tp->window_clamp, mss);
-	} else
+	} 
+#ifdef NO_ANK_FIX
+	/* I am tired of this message */
+	  else
 		printk(KERN_DEBUG "Clamp failure. Water leaking.\n");
+#endif
 
 	if (mss < 1) {
 		mss = 1;
@@ -487,8 +491,11 @@ unsigned short tcp_select_window(struct sock *sk)
 
 	if (cur_win < 0) {
 		cur_win = 0;
+#ifdef NO_ANK_FIX
+	/* And this too. */
 		printk(KERN_DEBUG "TSW: win < 0 w=%d 1=%u 2=%u\n",
 		       tp->rcv_wnd, tp->rcv_nxt, tp->rcv_wup);
+#endif
 	}
 
 	if (free_space < sk->rcvbuf/4 && free_space < mss/2)

@@ -44,8 +44,10 @@
 #include <net/if_inet6.h>	/* struct ipv6_mc_socklist */
 #endif
 
+#if defined(CONFIG_INET) || defined (CONFIG_INET_MODULE)
+#include <linux/icmp.h>
+#endif
 #include <linux/tcp.h>		/* struct tcphdr */
-#include <linux/config.h>
 
 #include <linux/netdevice.h>
 #include <linux/skbuff.h>	/* struct sk_buff */
@@ -75,8 +77,6 @@
 #include <net/dn.h>
 #endif
 
-#include <linux/igmp.h>
-
 #include <asm/atomic.h>
 
 /*
@@ -98,6 +98,22 @@ struct unix_opt
 	int			inflight;
 };
 
+#ifdef CONFIG_NETLINK
+struct netlink_callback;
+
+struct netlink_opt
+{
+	pid_t			pid;
+	unsigned		groups;
+	pid_t			dst_pid;
+	unsigned		dst_groups;
+	int			(*handler)(int unit, struct sk_buff *skb);
+	atomic_t		locks;
+	struct netlink_callback	*cb;
+};
+#endif
+
+#if defined (CONFIG_PACKET) || defined(CONFIG_PACKET_MODULE)
 /*
  *	IP packet socket options
  */
@@ -110,6 +126,7 @@ struct inet_packet_opt
 	struct packet_type	*prot_hook;
 	char			device_name[15];
 };
+#endif
 
 /*
  *	Once the IPX ncpd patches are in these are going into protinfo
@@ -183,6 +200,12 @@ struct raw6_opt {
 };
 
 #endif /* IPV6 */
+
+#if defined(CONFIG_INET) || defined(CONFIG_INET_MODULE)
+struct raw_opt {
+	struct icmp_filter	filter;
+};
+#endif
 
 
 struct tcp_opt
@@ -422,6 +445,9 @@ struct sock
 
 	union {
 		struct tcp_opt		af_tcp;
+#if defined(CONFIG_INET) || defined (CONFIG_INET_MODULE)
+		struct raw_opt		tp_raw4;
+#endif
 #if defined(CONFIG_IPV6) || defined (CONFIG_IPV6_MODULE)
 		struct raw6_opt		tp_raw;
 #endif
@@ -435,8 +461,8 @@ struct sock
 	volatile unsigned char	state;
 	unsigned short		ack_backlog;
 	unsigned short		max_ack_backlog;
-	unsigned char		priority;
 	unsigned char		debug;
+	__u32			priority;
 	int			rcvbuf;
 	int			sndbuf;
 	unsigned short		type;
@@ -454,7 +480,9 @@ struct sock
 
 	union
 	{
+#ifdef NO_ANK_FIX
 		void *destruct_hook;
+#endif
 	  	struct unix_opt	af_unix;
 #if defined(CONFIG_ATALK) || defined(CONFIG_ATALK_MODULE)
 		struct atalk_sock	af_at;
@@ -462,8 +490,10 @@ struct sock
 #if defined(CONFIG_IPX) || defined(CONFIG_IPX_MODULE)
 		struct ipx_opt		af_ipx;
 #endif
-#ifdef CONFIG_INET
+#if defined (CONFIG_PACKET) || defined(CONFIG_PACKET_MODULE)
 		struct inet_packet_opt  af_packet;
+#endif
+#ifdef CONFIG_INET
 #ifdef CONFIG_NUTCP		
 		struct tcp_opt		af_tcp;
 #endif		
@@ -482,6 +512,9 @@ struct sock
 #endif
 #if defined(CONFIG_DECNET) || defined(CONFIG_DECNET_MODULE)
 	        dn_cb                    *dn;
+#endif
+#ifdef CONFIG_NETLINK
+		struct netlink_opt	af_netlink;
 #endif
 	} protinfo;  		
 

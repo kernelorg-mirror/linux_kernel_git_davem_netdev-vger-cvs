@@ -90,10 +90,10 @@ struct sk_buff
 			arp;			/* Has IP/ARP resolution finished		*/
 	unsigned char	tries,			/* Times tried					*/
   			inclone,		/* Inline clone					*/
-  			priority,
   			pkt_type,		/* Packet class					*/
   			pkt_bridged,		/* Tracker for bridging 			*/
   			ip_summed;		/* Driver fed us an IP checksum			*/
+	__u32		priority;
 #define PACKET_HOST		0		/* To us					*/
 #define PACKET_BROADCAST	1		/* To all					*/
 #define PACKET_MULTICAST	2		/* To group					*/
@@ -513,6 +513,13 @@ extern __inline__ void skb_orphan(struct sk_buff *skb)
 		skb->destructor(skb);
 	skb->destructor = NULL;
 	skb->sk = NULL;
+}
+
+extern __inline__ void skb_queue_purge(struct sk_buff_head *list)
+{
+	struct sk_buff *skb;
+	while ((skb=skb_dequeue(list))!=NULL)
+		kfree_skb(skb,0);
 }
 
 extern struct sk_buff *		skb_recv_datagram(struct sock *sk,unsigned flags,int noblock, int *err);

@@ -530,7 +530,7 @@ static void icmp_reply(struct icmp_bxm *icmp_param, struct sk_buff *skb)
 	ipc.opt = &icmp_param->replyopts;
 	if (ipc.opt->srr)
 		daddr = icmp_param->replyopts.faddr;
-	if (ip_route_output(&rt, daddr, rt->rt_spec_dst, RT_TOS(skb->nh.iph->tos), NULL))
+	if (ip_route_output(&rt, daddr, rt->rt_spec_dst, RT_TOS(skb->nh.iph->tos), 0))
 		return;
 	ip_build_xmit(sk, icmp_glue_bits, icmp_param, 
 		icmp_param->data_len+sizeof(struct icmphdr),
@@ -578,7 +578,7 @@ void icmp_send(struct sk_buff *skb_in, int type, int code, unsigned long info)
 	 */
 	if (!rt)
 		return;
-	if (rt->rt_flags&(RTF_BROADCAST|RTF_MULTICAST))
+	if (rt->rt_flags&(RTCF_BROADCAST|RTCF_MULTICAST))
 		return;
 	 
 		
@@ -624,14 +624,14 @@ void icmp_send(struct sk_buff *skb_in, int type, int code, unsigned long info)
 	 */
 	
 	saddr = iph->daddr;
-	if (!(rt->rt_flags&RTF_LOCAL))
+	if (!(rt->rt_flags&RTCF_LOCAL))
 		saddr = 0;
 
 	tos = icmp_pointers[type].error ?
 		((iph->tos & IPTOS_TOS_MASK) | IPTOS_PREC_INTERNETCONTROL) :
 			iph->tos;
 
-	if (ip_route_output(&rt, iph->saddr, saddr, RT_TOS(tos), NULL))
+	if (ip_route_output(&rt, iph->saddr, saddr, RT_TOS(tos), 0))
 		return;
 	
 	if (ip_options_echo(&icmp_param.replyopts, skb_in)) {
@@ -655,7 +655,7 @@ void icmp_send(struct sk_buff *skb_in, int type, int code, unsigned long info)
 	ipc.opt = &icmp_param.replyopts;
 	if (icmp_param.replyopts.srr) {
 		ip_rt_put(rt);
-		if (ip_route_output(&rt, icmp_param.replyopts.faddr, saddr, RT_TOS(tos), NULL))
+		if (ip_route_output(&rt, icmp_param.replyopts.faddr, saddr, RT_TOS(tos), 0))
 			return;
 	}
 
@@ -753,7 +753,7 @@ static void icmp_unreach(struct icmphdr *icmph, struct sk_buff *skb, int len)
 	 *	get the other vendor to fix their kit.
 	 */
 	 
-	if(__ip_chk_addr(iph->daddr)==IS_BROADCAST)
+	if (inet_addr_type(iph->daddr) == RTN_BROADCAST)
 	{
 		if (net_ratelimit())
 			printk("%s sent an invalid ICMP error to a broadcast.\n",
@@ -928,32 +928,16 @@ static void icmp_timestamp(struct icmphdr *icmph, struct sk_buff *skb, int len)
  * Gratuitous mask announcements suffer from the same problem.
  * RFC1812 explains it, but still allows to use ADDRMASK,
  * that is pretty silly. --ANK
+ *
+ * All these rules are so bizarre, that I removed kernel addrmask
+ * support at all. It is wrong, it is obsolete, nobody uses it in
+ * any case. --ANK
  */
- 
+
 static void icmp_address(struct icmphdr *icmph, struct sk_buff *skb, int len)
 {
-	struct icmp_bxm icmp_param;
-	struct rtable *rt = (struct rtable*)skb->dst;
-	struct device *dev = skb->dev;
-
-	if (!ipv4_config.addrmask_agent ||
-	    len < 4 ||
-	    ZERONET(rt->rt_src) ||
-	    rt->rt_src_dev != rt->u.dst.dev ||
-	    !(rt->rt_flags&RTCF_DIRECTSRC) ||
-	    (rt->rt_flags&RTF_GATEWAY) ||
-	    !(dev->ip_flags&IFF_IP_ADDR_OK) ||
-	    !(dev->ip_flags&IFF_IP_MASK_OK)) {
-		icmp_statistics.IcmpInErrors++;
-		return;
-	}
-
-	icmp_param.icmph.type=ICMP_ADDRESSREPLY;
-	icmp_param.icmph.code=0;
-	icmp_param.icmph.un.echo = icmph->un.echo;
-	icmp_param.data_ptr=&dev->pa_mask;
-	icmp_param.data_len=4;
-	icmp_reply(&icmp_param, skb);
+	if (net_ratelimit())
+		printk(KERN_DEBUG "a guy asks for address mask. Who is it?\n");
 }
 
 /*
@@ -965,27 +949,29 @@ static void icmp_address_reply(struct icmphdr *icmph, struct sk_buff *skb, int l
 {
 	struct rtable *rt = (struct rtable*)skb->dst;
 	struct device *dev = skb->dev;
+	struct in_device *in_dev = dev->ip_ptr;
+	struct in_ifaddr *ifa;
 	u32 mask;
 
 	if (!ipv4_config.log_martians ||
+	    !IS_ROUTER ||
+	    !in_dev || !in_dev->ifa_list ||
 	    len < 4 ||
-	    !(rt->rt_flags&RTCF_DIRECTSRC) ||
-	    (rt->rt_flags&RTF_GATEWAY) ||
-	    !(dev->ip_flags&IFF_IP_ADDR_OK) ||
-	    !(dev->ip_flags&IFF_IP_MASK_OK)) {
-		icmp_statistics.IcmpInErrors++;
+	    !(rt->rt_flags&RTCF_DIRECTSRC))
 		return;
-	}
 
 	mask = *(u32*)&icmph[1];
-	if (mask != dev->pa_mask && net_ratelimit())
+	for (ifa=in_dev->ifa_list; ifa; ifa = ifa->ifa_next) {
+		if (mask == ifa->ifa_mask && inet_ifa_match(rt->rt_src, ifa))
+			return;
+	}
+	if (net_ratelimit())
 		printk(KERN_INFO "Wrong address mask %08lX from %08lX/%s\n",
 		       ntohl(mask), ntohl(rt->rt_src), dev->name);
 }
 
 static void icmp_discard(struct icmphdr *icmph, struct sk_buff *skb, int len)
 {
-	return; 
 }
 
 #ifdef CONFIG_IP_TRANSPARENT_PROXY
@@ -1033,7 +1019,7 @@ int icmp_chkaddr(struct sk_buff *skb)
 
 			sk = udp_v4_lookup(iph->daddr, uh->dest, iph->saddr, uh->source);
 			if (!sk) return 0;
-			if (sk->saddr != iph->saddr && __ip_chk_addr(iph->saddr) != IS_MYADDR)
+			if (sk->saddr != iph->saddr && inet_addr_type(iph->saddr) != RTN_LOCAL)
 				return 0;
 			/*
 			 * This packet may have come from us.
@@ -1077,7 +1063,7 @@ int icmp_rcv(struct sk_buff *skb, unsigned short len)
 	 *	Parse the ICMP message 
 	 */
 
-	if (rt->rt_flags&(RTF_BROADCAST|RTF_MULTICAST)) {
+	if (rt->rt_flags&(RTCF_BROADCAST|RTCF_MULTICAST)) {
 		/*
 		 *	RFC 1122: 3.2.2.6 An ICMP_ECHO to broadcast MAY be silently ignored (we don't as it is used
 		 *	by some network mapping tools).

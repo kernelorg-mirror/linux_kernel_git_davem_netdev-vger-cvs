@@ -45,6 +45,8 @@
 #include <linux/in.h>
 #include <linux/inet.h>
 #include <linux/netdevice.h>
+#include <linux/inetdevice.h>
+#include <linux/igmp.h>
 #include <linux/proc_fs.h>
 #include <linux/mroute.h>
 #include <linux/init.h>
@@ -55,6 +57,8 @@
 #include <net/icmp.h>
 #include <net/udp.h>
 #include <linux/notifier.h>
+#include <linux/if_arp.h>
+#include <net/ipip.h>
 #include <net/checksum.h>
 
 /*
@@ -67,6 +71,63 @@ static int maxvif;
 int mroute_do_pim = 0;					/* Set in PIM assert	*/
 static struct mfc_cache *mfc_cache_array[MFC_LINES];	/* Forwarding cache	*/
 int cache_resolve_queue_len = 0;			/* Size of unresolved	*/
+
+#ifdef CONFIG_NET_IPIP
+extern int ipip_tunnel_init(struct device *dev);
+int (*ipip_tunnel_hook)(struct device*) = ipip_tunnel_init;
+#else
+int (*ipip_tunnel_hook)(struct device*);
+#endif
+
+static
+struct device *ipmr_new_tunnel(struct vifctl *v)
+{
+	struct device  *dev;
+	int size;
+	struct iphdr *iph;
+	struct rtable *rt;
+	int link;
+
+	if (ipip_tunnel_hook == NULL)
+		return NULL;
+
+	if (ip_route_output(&rt, v->vifc_rmt_addr.s_addr,
+			    v->vifc_lcl_addr.s_addr, 1, 0))
+		return NULL;
+	link = rt->u.dst.dev->ifindex;
+	ip_rt_put(rt);
+
+	size = sizeof(*dev)+sizeof(struct ipip_tunnel)+IFNAMSIZ;
+	dev = kmalloc(size, GFP_ATOMIC);
+	if (!dev)
+		return NULL;
+
+	memset(dev, 0, size);
+
+	dev->priv = dev+1;
+	dev->name = ((struct ipip_tunnel*)dev->priv)->name;
+	sprintf(dev->name, "dvmrp%d", v->vifc_vifi);
+	dev->init = ipip_tunnel_hook;
+
+	if (register_netdev(dev)) {
+		kfree(dev);
+		return NULL;
+	}
+
+	dev->flags |= IFF_MULTICAST|IFF_ALLMULTI;
+
+	((struct ipip_tunnel*)dev->priv)->parms.link = link;
+	iph = &((struct ipip_tunnel*)dev->priv)->parms.iph;
+	iph->saddr = v->vifc_lcl_addr.s_addr;
+	iph->daddr = v->vifc_rmt_addr.s_addr;
+
+	if (dev_open(dev)) {
+		unregister_netdev(dev);
+		kfree(dev);
+		return NULL;
+	}
+	return dev;
+}
 
 /*
  *	Delete a VIF entry
@@ -84,13 +145,14 @@ static int vif_delete(int vifi)
 	start_bh_atomic();
 
 	if (!(v->flags&VIFF_TUNNEL)) {
-		v->u.dev->flags &= ~IFF_ALLMULTI;
-		dev_mc_upload(v->u.dev);
-		ip_rt_multicast_event(v->u.dev);
-		v->u.dev = NULL;
+		v->dev->flags &= ~IFF_ALLMULTI;
+		dev_mc_upload(v->dev);
+		ip_rt_multicast_event(v->dev->ip_ptr);
+		v->dev = NULL;
 	} else {
-		ip_rt_put(v->u.rt);
-		v->u.rt = NULL;
+		v->dev = NULL;
+		unregister_netdev(v->dev);
+		kfree(v->dev);
 	}
 
 	vifc_map&=~(1<<vifi);
@@ -514,24 +576,27 @@ int ip_mroute_setsockopt(struct sock *sk,int optname,char *optval,int optlen)
 				if(vifc_map&(1<<vif.vifc_vifi))
 					return -EADDRINUSE;
 				/* Find the interface */
-				dev=ip_dev_find(vif.vifc_lcl_addr.s_addr, NULL);
-				if(!dev)
-					return -EADDRNOTAVAIL;
 				/* Must be tunnelled or multicastable */
 				if(vif.vifc_flags&VIFF_TUNNEL)
 				{
 					if(vif.vifc_flags&VIFF_SRCRT)
 						return -EOPNOTSUPP;
+					dev = ipmr_new_tunnel(&vif);
+					if (!dev)
+						return -ENOBUFS;
 				}
 				else
 				{
+					dev=ip_dev_find(vif.vifc_lcl_addr.s_addr);
+					if(!dev)
+						return -EADDRNOTAVAIL;
 					if(dev->flags&IFF_MULTICAST)
 					{
 						/* Most ethernet cards don't know
 						   how to do this yet.. */
 						dev->flags|=IFF_ALLMULTI;
 						dev_mc_upload(dev);
-						ip_rt_multicast_event(dev);
+						ip_rt_multicast_event(dev->ip_ptr);
 					}
 					else
 					{
@@ -548,13 +613,12 @@ int ip_mroute_setsockopt(struct sock *sk,int optname,char *optval,int optlen)
 				v->remote=vif.vifc_rmt_addr.s_addr;
 				v->flags=vif.vifc_flags;
 				v->threshold=vif.vifc_threshold;
-				v->u.dev=NULL;
-				if (!(vif.vifc_flags&VIFF_TUNNEL))
-					v->u.dev=dev;
+				v->dev=dev;
 				v->bytes_in = 0;
 				v->bytes_out = 0;
 				v->pkt_in = 0;
 				v->pkt_out = 0;
+				v->link = 0;
 				vifc_map|=(1<<vif.vifc_vifi);
 				if (vif.vifc_vifi+1 > maxvif)
 					maxvif = vif.vifc_vifi+1;
@@ -716,7 +780,7 @@ static int ipmr_device_event(struct notifier_block *this, unsigned long event, v
 	v=&vif_table[0];
 	for(ct=0;ct<maxvif;ct++)
 	{
-		if(vifc_map&(1<<ct) && !(v->flags&VIFF_TUNNEL) && v->u.dev==ptr)
+		if(vifc_map&(1<<ct) && !(v->flags&VIFF_TUNNEL) && v->dev==ptr)
 			vif_delete(ct);
 		v++;
 	}
@@ -772,22 +836,12 @@ static void ipmr_queue_xmit(struct sk_buff *skb, struct mfc_cache *c,
 	int    err;
 		
 	if (vif->flags&VIFF_TUNNEL) {
-		rt = vif->u.rt;
-		if (!rt || rt->u.dst.obsolete) {
-			ip_rt_put(rt);
-			vif->u.rt = NULL;
-			err = ip_route_output(&rt, vif->remote, vif->local, RT_TOS(iph->tos), NULL);
-			if (err)
-				return;
-			vif->u.rt = rt;
-		}
-		dst_clone(&rt->u.dst);
+		err = ip_route_output(&rt, vif->remote, vif->local, RT_TOS(iph->tos), vif->link);
+		if (err)
+			return;
 		encap = sizeof(struct iphdr);
 	} else {
-		dev = vif->u.dev;
-		if (dev == NULL)
-			return;
-		err = ip_route_output(&rt, iph->daddr, 0, RT_TOS(iph->tos), dev);
+		err = ip_route_output(&rt, iph->daddr, 0, RT_TOS(iph->tos), vif->link);
 		if (err)
 			return;
 	}
@@ -826,10 +880,40 @@ static void ipmr_queue_xmit(struct sk_buff *skb, struct mfc_cache *c,
 	iph = skb2->nh.iph;
 	ip_decrease_ttl(iph);
 
-	if (vif->flags & VIFF_TUNNEL)
+	if (vif->flags & VIFF_TUNNEL) {
 		ip_encap(skb2, vif->local, vif->remote);
+		((struct ipip_tunnel *)vif->dev->priv)->stat.tx_packets++;
+		((struct ipip_tunnel *)vif->dev->priv)->stat.tx_bytes+=skb2->len;
+	}
 
-	ip_send(skb2);
+	IPCB(skb2)->flags |= IPSKB_FORWARDED;
+#if 1
+	/*
+	 * RFC1584 teaches, that DVMRP/PIM router must deliver packets locally
+	 * not only before forwarding, but after forwarding on all output
+	 * interfaces. It is clear, if mrouter runs a multicasting
+	 * program, it should receive packets not depending to what interface
+	 * program is joined.
+	 * If we will not make it, the program will have to join on all
+	 * interfaces. On the other hand, multihoming host (or router, but
+	 * not mrouter) cannot join to more than one interface - it will
+	 * result in receiving multiple packets.
+	 */
+	ip_ll_header(skb);
+	skb->dst->output(skb);
+#else
+	ip_send(skb);
+#endif
+}
+
+int ipmr_find_vif(struct device *dev)
+{
+	int ct;
+	for (ct=0; ct<maxvif; ct++) {
+		if (vifc_map&(1<<ct) && vif_table[ct].dev == dev)
+			return ct;
+	}
+	return ALL_VIFS;
 }
 
 /*
@@ -842,7 +926,6 @@ int ip_mr_input(struct sk_buff *skb)
 	int psend = -1;
 	int vif, ct;
 	int local = 0;
-	int tunneled = IPCB(skb)->flags&IPSKB_TUNNELED;
 
 	cache = ipmr_cache_find(skb->nh.iph->saddr, skb->nh.iph->daddr);
 	
@@ -851,7 +934,7 @@ int ip_mr_input(struct sk_buff *skb)
 	 */
 	 
 	if (cache==NULL || (cache->mfc_flags&MFC_QUEUED)) {
-		ipmr_cache_unresolved(cache, ALL_VIFS, skb);
+		ipmr_cache_unresolved(cache, ipmr_find_vif(skb->dev), skb);
 		return -EAGAIN;
 	}
 
@@ -863,23 +946,19 @@ int ip_mr_input(struct sk_buff *skb)
 	 * Wrong interface: drop packet and (maybe) send PIM assert.
 	 */
 	if (vif >= maxvif || !(vifc_map&(1<<vif)) ||
-	    (tunneled && IPCB(skb)->vif != vif) ||
-	    (!tunneled && (vif_table[vif].flags&VIFF_TUNNEL ||
-	     vif_table[vif].u.dev != skb->dev))) {
+	     vif_table[vif].dev != skb->dev) {
 		cache->mfc_wrong_if++;
 		if (vif < MAXVIFS && mroute_do_pim &&
 		    !(vif_table[vif].flags&VIFF_TUNNEL) &&
 		    skb->dev->flags&IFF_BROADCAST &&
 		    jiffies - cache->mfc_last_assert > MFC_ASSERT_THRESH) {
 			cache->mfc_last_assert = jiffies;
-			/*
-			 *	It is wrong! Routing daemon can
-			 *	determine vif itself, but it cannot
-			 *	determine REAL device.
-			 *	BSD bug. Fix it later, PIM does not
-			 *	work in any case 8) _ANK_
+
+			/* FIXME. Multicast-3.5 and FreeBSD pass
+			 * pass vif, that PIMD knows and without
+			 * help from kernel. --ANK
 			 */
-			ipmr_cache_report(skb, vif, 1);
+			ipmr_cache_report(skb, ipmr_find_vif(skb->dev), 1);
 		}
 		kfree_skb(skb, FREE_WRITE);
 		return -EINVAL;
@@ -889,9 +968,12 @@ int ip_mr_input(struct sk_buff *skb)
 	vif_table[vif].bytes_in+=skb->len;
 
 	if (IPCB(skb)->opt.router_alert ||
-	    ((struct rtable*)skb->dst)->rt_flags&RTF_LOCAL ||
+	    ((struct rtable*)skb->dst)->rt_flags&RTCF_LOCAL ||
 	    skb->nh.iph->protocol == IPPROTO_IGMP)
 		local = 1;
+
+	if (IPCB(skb)->flags&IPSKB_FORWARDED)
+		goto dont_forward;
 
 	/*
 	 *	Forward the frame
@@ -910,25 +992,13 @@ int ip_mr_input(struct sk_buff *skb)
 	}
 	if (psend != -1)
 		ipmr_queue_xmit(skb, cache, psend, 1);
+
+dont_forward:
 	if (!local) {
 		kfree_skb(skb, FREE_READ);
 		return 0;
 	}
 	return ip_local_deliver(skb);
-}
-
-int ip_mr_find_tunnel(u32 local, u32 remote)
-{
-	int ct;
-	struct vif_device *vif;
-
-	for (ct=0; ct<maxvif; ct++) {
-		vif = &vif_table[ct];
-		if (vifc_map&(1<<ct) && vif->flags&VIFF_TUNNEL &&
-		    vif->local == local && vif->remote == remote)
-			return ct;
-	}
-	return -1;
 }
 
 /*
@@ -954,7 +1024,7 @@ int ipmr_vif_info(char *buffer, char **start, off_t offset, int length, int dumm
 		if(!(vifc_map&(1<<ct)))
 			continue;
         	size = sprintf(buffer+len, "%2d %-10s %8ld  %7ld  %8ld   %7ld   %05X %08lX %08lX\n",
-        		ct, vif->flags&VIFF_TUNNEL ? "Tunnel" : vif->u.dev->name, vif->bytes_in, vif->pkt_in, vif->bytes_out, vif->pkt_out,
+        		ct, vif->dev->name, vif->bytes_in, vif->pkt_in, vif->bytes_out, vif->pkt_out,
         		vif->flags, vif->local, vif->remote);
 		len+=size;
 		pos+=size;
@@ -998,12 +1068,8 @@ int ipmr_mfc_info(char *buffer, char **start, off_t offset, int length, int dumm
 			/*
 			 *	Device name
 			 */
-			if(mfc->mfc_parent < maxvif && vifc_map&(1<<mfc->mfc_parent)) {
-				if (vif_table[mfc->mfc_parent].flags&VIFF_TUNNEL)
-					name="Tunnel";
-				else
-					name=vif_table[mfc->mfc_parent].u.dev->name;
-			}
+			if(mfc->mfc_parent < maxvif && vifc_map&(1<<mfc->mfc_parent))
+				name=vif_table[mfc->mfc_parent].dev->name;
 			/*
 			 *	Interface forwarding map
 			 */
