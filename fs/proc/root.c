@@ -555,6 +555,14 @@ static struct proc_dir_entry proc_root_ppc_htab = {
 	NULL, NULL,                		/* get_info, fill_inode */
 	NULL,					/* next */
 	NULL, NULL				/* parent, subdir */
+};
+static struct proc_dir_entry proc_root_config = {
+	PROC_CONFIG, 6, "config",
+	S_IFREG | S_IRUSR|S_IRGRP|S_IROTH, 1, 0, 0,
+	0, &proc_config_inode_operations,
+	NULL, NULL,                		/* get_info, fill_inode */
+	NULL,					/* next */
+	NULL, NULL				/* parent, subdir */
 
 };
 #endif
@@ -631,6 +639,7 @@ void proc_root_init(void)
 	proc_tty_init();
 #ifdef __powerpc__
 	proc_register(&proc_root, &proc_root_ppc_htab);
+	proc_register(&proc_root, &proc_root_config);
 #endif
 #ifdef CONFIG_PROC_DEVICETREE
 	proc_device_tree_init();
