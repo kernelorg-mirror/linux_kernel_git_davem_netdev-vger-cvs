@@ -270,6 +270,9 @@ struct tcp_opt {
 	__u32	urg_seq;
 	__u32	urg_data;
 
+	__u32	last_seg_size;	/* Size of last incoming segment */
+	__u32	rcv_mss;	/* MSS used for delayed ACK decisions */ 
+
 	struct open_request	*syn_wait_queue;
 	struct open_request	**syn_wait_last;
 

@@ -5,7 +5,7 @@
  *
  *		Implementation of the Transmission Control Protocol(TCP).
  *
- * Version:	$Id: tcp_input.c,v 1.122 1998-07-29 20:09:15 freitag Exp $
+ * Version:	$Id: tcp_input.c,v 1.123 1998-08-04 23:58:34 davem Exp $
  *
  * Authors:	Ross Biro, <bir7@leland.Stanford.Edu>
  *		Fred N. van Kempen, <waltje@uWalt.NL.Mugnet.ORG>
@@ -50,6 +50,9 @@
  *		Andi Kleen:		Make sure we never ack data there is not
  *					enough room for. Also make this condition
  *					a fatal error if it might still happen.
+ *		Andi Kleen:		Add tcp_measure_rcv_mss to make 
+ *					connections with MSS<min(MTU,ann. MSS)
+ *					work without delayed acks. 
  */
 
 #include <linux/config.h>
@@ -1464,6 +1467,25 @@ static void tcp_data_snd_check(struct sock *sk)
 	}
 }
 
+/* 
+ * Adapt the MSS value used to make delayed ack decision to the 
+ * real world. 
+ */ 
+static __inline__ void tcp_measure_rcv_mss(struct sock *sk, struct sk_buff *skb)
+{
+	struct tcp_opt *tp = &(sk->tp_pinfo.af_tcp);
+	unsigned int len = skb->len; 
+
+	if (len > tp->rcv_mss)
+		tp->rcv_mss = len; 
+	if (len == tp->last_seg_size)
+		tp->rcv_mss = len; 
+
+	tp->last_seg_size = 0; 
+	if (len >= 536)
+		tp->last_seg_size = len; 
+}
+
 /*
  * Check if sending an ack is needed.
  */
@@ -1486,7 +1508,7 @@ static __inline__ void __tcp_ack_snd_check(struct sock *sk)
 	 */
 
 	    /* Two full frames received or... */
-	if (((tp->rcv_nxt - tp->rcv_wup) >= sk->mss * MAX_DELAY_ACK) ||
+	if (((tp->rcv_nxt - tp->rcv_wup) >= tp->rcv_mss * MAX_DELAY_ACK) ||
 	    /* We will update the window "significantly" or... */
 	    tcp_raise_window(sk) ||
 	    /* We entered "quick ACK" mode or... */
@@ -1712,6 +1734,8 @@ int tcp_rcv_established(struct sock *sk, struct sk_buff *skb,
 			
 			skb_pull(skb,th->doff*4);
 
+			tcp_measure_rcv_mss(sk, skb); 
+
 			/* DO NOT notify forward progress here.
 			 * It saves dozen of CPU instructions in fast path. --ANK
 			 */
@@ -1772,6 +1796,11 @@ int tcp_rcv_established(struct sock *sk, struct sk_buff *skb,
 
 	/* step 7: process the segment text */
 	queued = tcp_data(skb, sk, len);
+
+	/* This must be after tcp_data() does the skb_pull() to
+	 * remove the header size from skb->len.
+	 */
+	tcp_measure_rcv_mss(sk, skb); 
 
 	/* Be careful, tcp_data() may have put this into TIME_WAIT. */
 	if(sk->state != TCP_CLOSE) {
@@ -1973,21 +2002,6 @@ int tcp_rcv_state_process(struct sock *sk, struct sk_buff *skb,
 			 */
 			if((tp->tstamp_ok == 0) && sysctl_tcp_timestamps)
 				sk->mss += TCPOLEN_TSTAMP_ALIGNED;
-			
-			/* Now limit it if the other end negotiated a smaller
-			 * value.
-			 */
-			if (tp->in_mss) {
-				int real_mss = tp->in_mss;
-
-				/* We store MSS locally with the timestamp bytes
-				 * subtracted, TCP's advertise it with them
-				 * included.  Account for this fact.
-				 */
-				if(tp->tstamp_ok)
-					real_mss -= TCPOLEN_TSTAMP_ALIGNED;
-				sk->mss = min(sk->mss, real_mss);
-			}
 
 			sk->dport = th->source;
 			tp->copied_seq = tp->rcv_nxt;
@@ -1996,9 +2010,6 @@ int tcp_rcv_state_process(struct sock *sk, struct sk_buff *skb,
 				sk->state_change(sk);
 				sock_wake_async(sk->socket, 0);
 			}
-
-			/* Drop through step 6 */
-			goto step6;
 		} else {
 			if(th->syn && !th->rst) {
 				/* The previous version of the code
@@ -2023,11 +2034,31 @@ int tcp_rcv_state_process(struct sock *sk, struct sk_buff *skb,
 				tp->snd_wl1 = TCP_SKB_CB(skb)->seq;
 				
 				tcp_send_synack(sk);
-				goto discard;
-			}		
-
+			} else
+				break; 
 		}
-		break;
+
+		/* Now limit it if the other end negotiated a smaller
+		 * value.
+		 */
+		if (tp->in_mss) {
+			int real_mss = tp->in_mss;
+			
+			/* We store MSS locally with the timestamp bytes
+			 * subtracted, TCP's advertise it with them
+			 * included.  Account for this fact.
+			 */
+			if(tp->tstamp_ok)
+				real_mss -= TCPOLEN_TSTAMP_ALIGNED;
+			sk->mss = min(sk->mss, real_mss);
+		}
+		
+		tp->rcv_mss = sk->mss; 
+		
+		if (sk->state == TCP_SYN_RECV)
+			goto discard;
+		
+		goto step6; 
 	}
 
 	/*   Parse the tcp_options present on this header.
@@ -2173,6 +2204,11 @@ step6:
 		
 	case TCP_ESTABLISHED: 
 		queued = tcp_data(skb, sk, len);
+
+		/* This must be after tcp_data() does the skb_pull() to
+		 * remove the header size from skb->len.
+		 */
+		tcp_measure_rcv_mss(sk, skb); 
 		break;
 	}
 

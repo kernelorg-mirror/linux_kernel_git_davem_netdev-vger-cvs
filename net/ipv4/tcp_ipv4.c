@@ -5,7 +5,7 @@
  *
  *		Implementation of the Transmission Control Protocol(TCP).
  *
- * Version:	$Id: tcp_ipv4.c,v 1.150 1998-07-28 17:45:07 freitag Exp $
+ * Version:	$Id: tcp_ipv4.c,v 1.151 1998-08-04 23:58:37 davem Exp $
  *
  *		IPv4 specific functions
  *
@@ -1242,6 +1242,8 @@ struct sock *tcp_create_openreq_child(struct sock *sk, struct open_request *req,
 		newtp->urg_data = 0;
 		tcp_synq_init(newtp);
 		newtp->syn_backlog = 0;
+		if (skb->len >= 536)
+			newtp->last_seg_size = skb->len; 
 
 		/* Back to base struct sock members. */
 		newsk->err = 0;
@@ -1282,7 +1284,7 @@ struct sock *tcp_create_openreq_child(struct sock *sk, struct open_request *req,
 		if (sk->user_mss)
 			snd_mss = min(snd_mss, sk->user_mss);
 
-		newsk->mss = min(req->mss, snd_mss);
+		newtp->rcv_mss = newsk->mss = min(req->mss, snd_mss);
 
 	}
 	return newsk;
@@ -1696,6 +1698,7 @@ static int tcp_v4_init_sock(struct sock *sk)
 	sk->max_ack_backlog = SOMAXCONN;
 	sk->mtu = 576;
 	sk->mss = 536;
+	tp->rcv_mss = 536; 
 
 	/* Init SYN queue. */
 	tcp_synq_init(tp);

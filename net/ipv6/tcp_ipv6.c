@@ -5,7 +5,7 @@
  *	Authors:
  *	Pedro Roque		<roque@di.fc.ul.pt>	
  *
- *	$Id: tcp_ipv6.c,v 1.82 1998-06-11 03:15:52 davem Exp $
+ *	$Id: tcp_ipv6.c,v 1.83 1998-08-04 23:58:40 davem Exp $
  *
  *	Based on: 
  *	linux/net/ipv4/tcp.c
@@ -1343,6 +1343,7 @@ static int tcp_v6_init_sock(struct sock *sk)
 	sk->max_ack_backlog = SOMAXCONN;
 	sk->mtu = 576;
 	sk->mss = 536;
+	tp->rcv_mss = 536; 
 
 	/* Init SYN queue. */
 	tcp_synq_init(tp);
