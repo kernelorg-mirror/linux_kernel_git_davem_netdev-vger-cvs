@@ -91,6 +91,7 @@ prep_get_cpuinfo(char *buffer)
 		break;
 	case L2CACHE_NONE:
 		len += sprintf(buffer+len,"none\n");
+		goto no_l2;
 		break;
 	default:
 		len += sprintf(buffer+len,"%x\n", *((unsigned char *)CACHECRBA));
@@ -113,7 +114,7 @@ prep_get_cpuinfo(char *buffer)
 	default:len += sprintf(buffer+len,"synchronous,pipelined,no parity\n");
 		break;
 	}
-	
+no_l2:	
 	if ( res->ResidualLength == 0 )
 		return len;
 	
