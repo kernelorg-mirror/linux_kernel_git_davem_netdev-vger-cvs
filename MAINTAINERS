@@ -313,6 +313,7 @@ S:	Maintained
 JOYSTICK DRIVER
 P:	Vojtech Pavlik
 M:	vojtech@atrey.karlin.mff.cuni.cz
+L:	linux-joystick@atrey.karlin.mff.cuni.cz
 S:	Maintained
 
 KERNEL AUTOMOUNTER (AUTOFS)
