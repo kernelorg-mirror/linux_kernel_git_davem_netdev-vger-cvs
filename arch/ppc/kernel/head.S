@@ -1,7 +1,7 @@
 /*
  *  arch/ppc/kernel/head.S
  *
- *  $Id: head.S,v 1.98 1998/07/26 21:28:48 geert Exp $
+ *  $Id: head.S,v 1.99 1998/08/11 18:50:57 cort Exp $
  *
  *  PowerPC version 
  *    Copyright (C) 1995-1996 Gary Thomas (gdt@linuxppc.org)
@@ -509,7 +509,7 @@ HardwareInterrupt:
 
 	li	r20,(IPLEMU_SETRESET|IPLEMU_DISABLEINT)
 	stb	r20,APUS_IPL_EMU@l(r3)
-	sync
+	eieio
 
 	lbz	r3,APUS_IPL_EMU@l(r3)
 

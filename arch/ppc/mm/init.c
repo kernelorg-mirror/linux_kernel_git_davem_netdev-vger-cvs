@@ -1,5 +1,5 @@
 /*
- *  $Id: init.c,v 1.114 1998/07/28 01:42:55 cort Exp $
+ *  $Id: init.c,v 1.115 1998/08/04 20:48:38 davem Exp $
  *
  *  PowerPC version 
  *    Copyright (C) 1995-1996 Gary Thomas (gdt@linuxppc.org)
@@ -806,11 +806,6 @@ __initfunc(static void mapin_ram(void))
 	for (bl = 128<<10; bl < 256<<20; bl <<= 1) {
 		if (bl * 2 > tot)
 			break;
-		/* On some APUS systems, memory grows downwards, i.e.,
-		   24MB will be 8MB aligned. Handle that properly by
-		   mapping first 8MB, then 16MB. */
-		if (((bl * 2) - 1) & mem_base)
-			break;
 	}
 
 	setbat(2, KERNELBASE, mem_base, bl, RAM_PAGE);
@@ -1275,36 +1270,69 @@ __initfunc(unsigned long *prep_find_end_of_memory(void))
 #define HARDWARE_MAPPED_SIZE (512*1024)
 __initfunc(unsigned long *apus_find_end_of_memory(void))
 {
-	unsigned long kstart, ksize;
+	int shadow = 0;
 
-	/* Add the chunk that ADOS does not see.  This may also
-	 * include a ROM mapping which we reclaim. The top 512KB is
-	 * removed again below.  
-	 * Do it by aligning the size to the nearest 2MB limit upwards.
-	 */
-	memory[0].size = ((memory[0].size+0x001fffff) & 0xffe00000);
+	/* The memory size reported by ADOS excludes the 512KB
+	   reserved for PPC exception registers and possibly 512KB
+	   containing a shadow of the ADOS ROM. */
+	{
+		unsigned long size = memory[0].size;
 
-	append_mem_piece(&phys_mem, memory[0].addr, memory[0].size);
+		/* If 2MB aligned, size was probably user
+                   specified. We can't tell anything about shadowing
+                   in this case so skip shadow assignment. */
+		if (0 != (size & 0x1fffff)){
+			/* Align to 512KB to ensure correct handling
+			   of both memfile and system specified
+			   sizes. */
+			size = ((size+0x0007ffff) & 0xfff80000);
+			/* If memory is 1MB aligned, assume
+                           shadowing. */
+			shadow = !(size & 0x80000);
+		}
 
-	phys_avail = phys_mem;
-	kstart = __pa(_stext);
-	ksize = PAGE_ALIGN(klimit - _stext);
-	remove_mem_piece(&phys_avail, kstart, ksize, 1);
+		/* Add the chunk that ADOS does not see. by aligning
+                   the size to the nearest 2MB limit upwards.  */
+		memory[0].size = ((size+0x001fffff) & 0xffe00000);
+	}
 
-	/* Remove the upper HARDWARE_MAPPED_SIZE bytes where the address
-	 * range 0xfff00000-0xfffx0000 is mapped to.
-	 * We do it this way to ensure that the memory registered in the
-	 * system has a power-of-two size.
-	 */
-	remove_mem_piece(&phys_avail, 
-			 (memory[0].addr + memory[0].size 
-			  - HARDWARE_MAPPED_SIZE),
-			 HARDWARE_MAPPED_SIZE, 1);
+	/* Now register the memory block. */
+	{
+		unsigned long kstart, ksize;
+
+		append_mem_piece(&phys_mem, memory[0].addr, memory[0].size);
+		phys_avail = phys_mem;
+		kstart = __pa(_stext);
+		ksize = PAGE_ALIGN(klimit - _stext);
+		remove_mem_piece(&phys_avail, kstart, ksize, 1);
+	}
+
+	/* Remove the memory chunks that are controlled by special
+           Phase5 hardware. */
+	{
+		unsigned long top = memory[0].addr + memory[0].size;
+
+		/* Remove the upper 512KB if it contains a shadow of
+		   the ADOS ROM. FIXME: It might be possible to
+		   disable this shadow HW. Check the booter
+		   (ppc_boot.c) */
+		if (shadow)
+		{
+			top -= HARDWARE_MAPPED_SIZE;
+			remove_mem_piece(&phys_avail, top,
+					 HARDWARE_MAPPED_SIZE, 1);
+		}
+
+		/* Remove the upper 512KB where the PPC exception
+                   vectors are mapped. */
+		top -= HARDWARE_MAPPED_SIZE;
+		remove_mem_piece(&phys_avail, top,
+				 HARDWARE_MAPPED_SIZE, 1);
+	}
 
 	/* FIXME:APUS: Only handles one block of memory! Problem is
-	 * that the VTOP/PTOV code in head.S would be a mess if it had
-	 * to handle more than one block.
-	 */
+	   that the VTOP/PTOV code in head.S would be a mess if it had
+	   to handle more than one block.  */
 	return __va(memory[0].addr + memory[0].size);
 }
 
