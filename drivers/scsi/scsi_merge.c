@@ -56,14 +56,9 @@
  * Returns:     1 on success.
  *
  * Lock status: 
- *
- * Notes:	The generic block layer takes care of ISA bounce
- *		buffering issues for us.
  */
 int scsi_init_io(Scsi_Cmnd *SCpnt)
 {
-	struct bio	   * bio;
-	char		   * buff;
 	int		     count;
 	struct request     * req;
 	struct scatterlist * sgpnt;
@@ -133,19 +128,15 @@ int scsi_init_io(Scsi_Cmnd *SCpnt)
 	}
 
 	SCpnt->use_sg = count;
-
 	return 1;
 
 single_segment:
-
 	/*
 	 * Come here if for any reason we choose to do this as a single
-	 * segment.
+	 * segment. FIXME: remember to handle highmem bouncing
 	 */
-	bio = req->bio;
-	buff = req->buffer = bio_data(bio);
 	SCpnt->request_bufflen = this_count << 9;
-	SCpnt->request_buffer = buff;
+	SCpnt->request_buffer = bio_data(req->bio);
 	SCpnt->use_sg = 0;
 	return 1;
 }

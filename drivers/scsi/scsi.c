@@ -185,12 +185,12 @@ void  scsi_initialize_queue(Scsi_Device * SDpnt, struct Scsi_Host * SHpnt)
 	blk_init_queue(q, scsi_request_fn, &SHpnt->host_lock);
 	q->queuedata = (void *) SDpnt;
 
-        /* Hardware imposed limit. */
+	/* Hardware imposed limit. */
 	blk_queue_max_hw_segments(q, SHpnt->sg_tablesize);
 
-        /* If we stopped using scsi_malloc for the scatterlists
-         * we could eliminate this limit too.
-         */
+	/*
+	 * When we remove scsi_malloc soonish, this can die too
+	 */
 	blk_queue_max_phys_segments(q, PAGE_SIZE / sizeof(struct scatterlist));
 
 	blk_queue_max_sectors(q, SHpnt->max_sectors);
