@@ -41,7 +41,7 @@ _GLOBAL(reloc_offset)
 1:	mflr	r3
 	lis	r4,1b@ha
 	addi	r4,r4,1b@l
-	sub	r3,r4,r3
+	subf	r3,r4,r3
 	mtlr	r0
 	blr
 
@@ -409,6 +409,9 @@ SYSCALL(execve)
 SYSCALL(open)
 SYSCALL(close)
 SYSCALL(waitpid)
+SYSCALL(fork)
+SYSCALL(delete_module)
+SYSCALL(_exit)
 
 
 /* Why isn't this a) automatic, b) written in 'C'? */	
