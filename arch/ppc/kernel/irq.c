@@ -39,7 +39,6 @@
 #include <linux/malloc.h>
 #include <linux/openpic.h>
 #include <linux/pci.h>
-#include <linux/openpic.h>
 
 #include <asm/hydra.h>
 #include <asm/system.h>
@@ -49,6 +48,7 @@
 #include <asm/bitops.h>
 #include <asm/gg2.h>
 #include <asm/cache.h>
+#include <asm/prom.h>
 #ifdef CONFIG_8xx
 #include <asm/8xx_immap.h>
 #include <asm/mbx.h>
@@ -71,12 +71,14 @@ extern void amiga_enable_irq(unsigned int irq);
 
 #undef SHOW_IRQ
 
-unsigned lost_interrupts = 0;
+unsigned lost_interrupts = 0, lost_interrupts2 = 0;
+int max_irqs;
 unsigned int local_irq_count[NR_CPUS];
 static struct irqaction *irq_action[NR_IRQS];
 static int spurious_interrupts = 0;
 #ifndef CONFIG_8xx
 static unsigned int cached_irq_mask = 0xffffffff;
+static unsigned int cached_irq_mask2 = 0xffffffff;
 #else
 static unsigned int cached_irq_mask = 0xffffffff;
 #endif
@@ -119,6 +121,10 @@ void (*unmask_irq)(unsigned int irq_nr);
 #define IRQ_ENABLE	((unsigned *)0xf3000024)
 #define IRQ_ACK		((unsigned *)0xf3000028)
 #define IRQ_LEVEL	((unsigned *)0xf300002c)
+#define IRQ_FLAG2	((unsigned *)0xf3000010)
+#define IRQ_ENABLE2	((unsigned *)0xf3000014)
+#define IRQ_ACK2	((unsigned *)0xf3000018)
+#define IRQ_LEVEL2	((unsigned *)0xf300001c)
 #define KEYBOARD_IRQ	20	/* irq number for command-power interrupt */
 #define PMAC_IRQ_MASK	(~ld_le32(IRQ_ENABLE))
 
@@ -182,14 +188,22 @@ void i8259_mask_and_ack_irq(int irq_nr)
 
 void pmac_mask_and_ack_irq(int irq_nr)
 {
-	unsigned long bit = 1UL << irq_nr;
+	unsigned long bit = 1UL << (irq_nr & 0x1f);
 
 	/*	spin_lock(&irq_controller_lock);*/
-	cached_irq_mask |= bit;
-	lost_interrupts &= ~bit;
-	out_le32(IRQ_ACK, bit);
-	out_le32(IRQ_ENABLE, ~cached_irq_mask);
-	out_le32(IRQ_ACK, bit);
+	if (irq_nr < 32) {
+		cached_irq_mask |= bit;
+		lost_interrupts &= ~bit;
+		out_le32(IRQ_ACK, bit);
+		out_le32(IRQ_ENABLE, ~cached_irq_mask);
+		out_le32(IRQ_ACK, bit);
+	} else {
+		cached_irq_mask2 |= bit;
+		lost_interrupts2 &= ~bit;
+		out_le32(IRQ_ACK2, bit);
+		out_le32(IRQ_ENABLE2, ~cached_irq_mask2);
+		out_le32(IRQ_ACK2, bit);
+	}
 	/*	spin_unlock(&irq_controller_lock);*/
 	/*if ( irq_controller_lock.lock )
   panic("irq controller lock still held in mask and ack\n");*/
@@ -214,18 +228,31 @@ static void i8259_set_irq_mask(int irq_nr)
 
 static void pmac_set_irq_mask(int irq_nr)
 {
-	unsigned long bit = 1UL << irq_nr;
+	unsigned long bit = 1UL << (irq_nr & 0x1f);
 
-	/* this could be being enabled or disabled - so use cached_irq_mask */
-	out_le32(IRQ_ENABLE, ~cached_irq_mask /* enable all unmasked */ );
-	/*
-	 * Unfortunately, setting the bit in the enable register
-	 * when the device interrupt is already on *doesn't* set
-	 * the bit in the flag register or request another interrupt.
-	 */
-	if ((bit & ~cached_irq_mask)
-	    && (ld_le32(IRQ_LEVEL) & bit) && !(ld_le32(IRQ_FLAG) & bit))
-		lost_interrupts |= bit;
+	if (irq_nr < 32) {
+		/* this could be being enabled or disabled - so use cached_irq_mask */
+		out_le32(IRQ_ENABLE, ~cached_irq_mask /* enable all unmasked */ );
+		/*
+		 * Unfortunately, setting the bit in the enable register
+		 * when the device interrupt is already on *doesn't* set
+		 * the bit in the flag register or request another interrupt.
+		 */
+		if ((bit & ~cached_irq_mask)
+		    && (ld_le32(IRQ_LEVEL) & bit) && !(ld_le32(IRQ_FLAG) & bit))
+			lost_interrupts |= bit;
+	} else {
+		/* this could be being enabled or disabled - so use cached_irq_mask */
+		out_le32(IRQ_ENABLE2, ~cached_irq_mask2 /* enable all unmasked */ );
+		/*
+		 * Unfortunately, setting the bit in the enable register
+		 * when the device interrupt is already on *doesn't* set
+		 * the bit in the flag register or request another interrupt.
+		 */
+		if ((bit & ~cached_irq_mask2)
+		    && (ld_le32(IRQ_LEVEL2) & bit) && !(ld_le32(IRQ_FLAG2) & bit))
+			lost_interrupts2 |= bit;
+	}
 }
 
 /*
@@ -246,13 +273,19 @@ static void i8259_unmask_irq(unsigned int irq_nr)
 
 static void pmac_mask_irq(unsigned int irq_nr)
 {
-	cached_irq_mask |= 1 << irq_nr;
+	if (irq_nr < 32)
+		cached_irq_mask |= 1 << irq_nr;
+	else
+		cached_irq_mask2 |= 1 << (irq_nr - 32);
 	pmac_set_irq_mask(irq_nr);
 }
 
 static void pmac_unmask_irq(unsigned int irq_nr)
 {
-	cached_irq_mask &= ~(1 << irq_nr);
+	if (irq_nr < 32)
+		cached_irq_mask &= ~(1 << irq_nr);
+	else
+		cached_irq_mask2 &= ~(1 << (irq_nr - 32));
 	pmac_set_irq_mask(irq_nr);
 }
 
@@ -526,7 +559,7 @@ void __global_restore_flags(unsigned long flags)
 asmlinkage void do_IRQ(struct pt_regs *regs)
 {
 	int irq;
-	unsigned long bits;
+	unsigned long bits, bits2;
 	struct irqaction *action;
 	int cpu = smp_processor_id();
 	int status;
@@ -561,8 +594,10 @@ asmlinkage void do_IRQ(struct pt_regs *regs)
 	{
 	case _MACH_Pmac:
 		bits = ld_le32(IRQ_FLAG) | lost_interrupts;
+		if (max_irqs > 32)
+			bits2 = ld_le32(IRQ_FLAG2) | lost_interrupts2;
 		for (irq = NR_IRQS - 1; irq >= 0; --irq)
-			if (bits & (1U << irq))
+			if ((irq < 32 ? bits : bits2) & (1U << (irq & 0x1f)))
 				break;
 		break;
 	case _MACH_chrp:
@@ -824,7 +859,14 @@ __initfunc(void init_IRQ(void))
 		mask_irq = pmac_mask_irq;
 		unmask_irq = pmac_unmask_irq;
 		
+		max_irqs = (find_devices("mac-io") ? 64 : 32);
+
 		*IRQ_ENABLE = 0;
+		if (max_irqs > 32) {
+			*IRQ_ENABLE2 = 0;
+			printk("System has 64 possible interrupts\n");
+		} else
+			printk("System has 32 possible interrupts\n");
 #ifdef CONFIG_XMON
 		request_irq(KEYBOARD_IRQ, xmon_irq, 0, "NMI", 0);
 #endif	/* CONFIG_XMON */

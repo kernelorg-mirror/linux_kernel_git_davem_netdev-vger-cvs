@@ -16,7 +16,11 @@
  * so it is the max of them all - which happens to be chrp
  * -- Cort
  */
+#if 0
 #define NR_IRQS			(NUM_8259_INTERRUPTS+NUM_OPENPIC_INTERRUPTS)
+#else
+#define NR_IRQS 64  /* PowerMac G3 has 64 irq's */
+#endif
 #endif /* CONFIG_APUS */
 
 #define NUM_8259_INTERRUPTS	16
