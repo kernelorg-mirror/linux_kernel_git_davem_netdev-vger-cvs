@@ -1,4 +1,4 @@
-/* $Id: isdn_common.c,v 1.12 1997/02/28 10:46:16 davem Exp $
+/* $Id: isdn_common.c,v 1.34 1997/02/10 20:12:43 fritz Exp $
 
  * Linux ISDN subsystem, common used functions (linklevel).
  *
@@ -21,9 +21,6 @@
  * Foundation, Inc., 675 Mass Ave, Cambridge, MA 02139, USA.
  *
  * $Log: isdn_common.c,v $
- * Revision 1.12  1997/02/28 10:46:16  davem
- * Merge to 2.1.27
- *
  * Revision 1.34  1997/02/10 20:12:43  fritz
  * Changed interface for reporting incoming calls.
  *
@@ -185,7 +182,7 @@
 
 isdn_dev *dev = (isdn_dev *) 0;
 
-static char *isdn_revision = "$Revision: 1.12 $";
+static char *isdn_revision = "$Revision: 1.34 $";
 
 extern char *isdn_net_revision;
 extern char *isdn_tty_revision;
