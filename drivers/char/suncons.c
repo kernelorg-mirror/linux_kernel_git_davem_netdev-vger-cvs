@@ -417,6 +417,10 @@ void set_vesa_blanking(const unsigned long arg)
 {
 }
 
+void vesa_powerdown(void)
+{
+}
+
 static int
 sparc_console_probe(void)
 {

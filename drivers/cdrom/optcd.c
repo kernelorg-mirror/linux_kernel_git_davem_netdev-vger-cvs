@@ -1,4 +1,4 @@
-/*	$Id: optcd.c,v 1.1.1.1 1995/10/27 00:47:06 davem Exp $
+/*	$Id: optcd.c,v 1.2 1995/11/10 23:07:04 davem Exp $
 	linux/drivers/block/optcd.c - Optics Storage 8000 AT CDROM driver
 
 	Copyright (C) 1995 Leo Spiekman (spiekman@dutette.et.tudelft.nl)
@@ -998,7 +998,7 @@ static void do_optcd_request(void) {
 	opt_transfer_is_active = 1;
 	while (CURRENT_VALID) {
 		if (CURRENT->bh) {
-			if (!CURRENT->bh->b_lock)
+			if (!buffer_locked(CURRENT->bh))
 				panic(DEVICE_NAME ": block not locked");
 		}
 		opt_transfer();	/* First try to transfer block from buffers */

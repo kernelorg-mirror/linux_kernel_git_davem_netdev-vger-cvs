@@ -1,5 +1,5 @@
 #define AZT_VERSION "2.0"
-/*      $Id: aztcd.c,v 2.0 1995/11/10 19:33:41 root Exp root $
+/*      $Id: aztcd.c,v 1.4 1995/11/26 00:55:17 davem Exp $
 	linux/drivers/block/aztcd.c - AztechCD268 CDROM driver
 
 	Copyright (C) 1994,1995 Werner Zimmermann (zimmerma@rz.fht-esslingen.de)
@@ -1005,7 +1005,7 @@ static void do_aztcd_request(void)
   azt_transfer_is_active = 1;
   while (CURRENT_VALID) {
     if (CURRENT->bh) {
-      if (!CURRENT->bh->b_lock)
+      if (!buffer_locked(CURRENT->bh))
 	panic(DEVICE_NAME ": block not locked");
     }
     azt_transfer();
