@@ -1,5 +1,5 @@
 /*
- *	$Id: pci.c,v 1.52 1997/12/16 19:16:34 davem Exp $
+ *	$Id: pci.c,v 1.53 1997/12/22 17:22:29 mj Exp $
  *
  *	PCI services that are built on top of the BIOS32 service.
  *
@@ -35,6 +35,38 @@ __initfunc(static void *pci_malloc(long size, unsigned long *mem_startp))
 	memset(mem, 0, size);
 	return mem;
 }
+
+
+const char *pcibios_strerror(int error)
+{
+	static char buf[32];
+
+	switch (error) {
+		case PCIBIOS_SUCCESSFUL:
+		case PCIBIOS_BAD_VENDOR_ID:
+			return "SUCCESSFUL";
+
+		case PCIBIOS_FUNC_NOT_SUPPORTED:
+			return "FUNC_NOT_SUPPORTED";
+
+		case PCIBIOS_DEVICE_NOT_FOUND:
+			return "DEVICE_NOT_FOUND";
+
+		case PCIBIOS_BAD_REGISTER_NUMBER:
+			return "BAD_REGISTER_NUMBER";
+
+                case PCIBIOS_SET_FAILED:          
+			return "SET_FAILED";
+
+                case PCIBIOS_BUFFER_TOO_SMALL:    
+			return "BUFFER_TOO_SMALL";
+
+		default:
+			sprintf (buf, "PCI ERROR 0x%x", error);
+			return buf;
+	}
+}
+
 
 unsigned int pci_scan_bus(struct pci_bus *bus, unsigned long *mem_startp)
 {

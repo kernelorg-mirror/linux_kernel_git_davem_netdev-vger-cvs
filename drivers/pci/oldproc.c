@@ -1,5 +1,5 @@
 /*
- *	$Id$
+ *	$Id: oldproc.c,v 1.1 1997/12/22 17:22:26 mj Exp $
  *
  *	Backward-compatible procfs interface for PCI.
  *
@@ -466,7 +466,7 @@ static struct pci_dev_info *pci_lookup_dev(unsigned int vendor, unsigned int dev
 	}
 }
 
-const char *pci_strclass (unsigned int class)
+static const char *pci_strclass (unsigned int class)
 {
 	switch (class >> 8) {
 	      case PCI_CLASS_NOT_DEFINED:		return "Non-VGA device";
@@ -543,7 +543,7 @@ const char *pci_strclass (unsigned int class)
 }
 
 
-const char *pci_strvendor(unsigned int vendor)
+static const char *pci_strvendor(unsigned int vendor)
 {
 	switch (vendor) {
 	      case PCI_VENDOR_ID_COMPAQ:	return "Compaq";
@@ -661,43 +661,12 @@ const char *pci_strvendor(unsigned int vendor)
 }
 
 
-const char *pci_strdev(unsigned int vendor, unsigned int device)
+static const char *pci_strdev(unsigned int vendor, unsigned int device)
 {
 	struct pci_dev_info *info;
 
 	info = 	pci_lookup_dev(vendor, device);
 	return info ? info->name : "Unknown device";
-}
-
-
-const char *pcibios_strerror(int error)
-{
-	static char buf[32];
-
-	switch (error) {
-		case PCIBIOS_SUCCESSFUL:
-		case PCIBIOS_BAD_VENDOR_ID:
-			return "SUCCESSFUL";
-
-		case PCIBIOS_FUNC_NOT_SUPPORTED:
-			return "FUNC_NOT_SUPPORTED";
-
-		case PCIBIOS_DEVICE_NOT_FOUND:
-			return "DEVICE_NOT_FOUND";
-
-		case PCIBIOS_BAD_REGISTER_NUMBER:
-			return "BAD_REGISTER_NUMBER";
-
-                case PCIBIOS_SET_FAILED:          
-			return "SET_FAILED";
-
-                case PCIBIOS_BUFFER_TOO_SMALL:    
-			return "BUFFER_TOO_SMALL";
-
-		default:
-			sprintf (buf, "PCI ERROR 0x%x", error);
-			return buf;
-	}
 }
 
 
