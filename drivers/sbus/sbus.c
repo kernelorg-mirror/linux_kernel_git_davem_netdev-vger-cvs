@@ -1,4 +1,4 @@
-/* $Id: sbus.c,v 1.85 2000-03-16 08:23:02 anton Exp $
+/* $Id: sbus.c,v 1.86 2000-03-16 09:23:57 jj Exp $
  * sbus.c:  SBus support routines.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -314,7 +314,9 @@ void __init sbus_init(void)
 	struct sbus_dev *this_dev;
 	int num_sbus = 0;  /* How many did we find? */
 
+#ifndef __sparc_v9__
 	register_proc_sparc_ioport();
+#endif
 
 #ifdef CONFIG_SUN4
 	return sun4_dvma_init();
