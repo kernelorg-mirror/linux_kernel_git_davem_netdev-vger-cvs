@@ -6,6 +6,8 @@
  * as published by the Free Software Foundation; either version
  * 2 of the License, or (at your option) any later version.
  */
+#include <stdarg.h>
+
 int (*prom)();
 
 void *chosen_handle;
@@ -249,10 +251,30 @@ getchar()
     return *lineptr++;
 }
 
-printk(char *fmt, int a1, int a2)
-{
-    char buf[128];
+extern int vsprintf(char *buf, const char *fmt, va_list args);
+static char sprint_buf[1024];
 
-    sprintf(buf, fmt, a1, a2);
-    write(stdout, buf, strlen(buf));
+void
+printk(char *fmt, ...)
+{
+	va_list args;
+	int n;
+
+	va_start(args, fmt);
+	n = vsprintf(sprint_buf, fmt, args);
+	va_end(args);
+	write(stdout, sprint_buf, n);
+}
+
+int
+printf(char *fmt, ...)
+{
+	va_list args;
+	int n;
+
+	va_start(args, fmt);
+	n = vsprintf(sprint_buf, fmt, args);
+	va_end(args);
+	write(stdout, sprint_buf, n);
+	return n;
 }

@@ -20,7 +20,8 @@ OBJCOPY_ARGS = -O aixcoff-rs6000 -R .stab -R .stabstr -R .comment \
 LD_ARGS = -e _start -T ld.script -Ttext 500000 -Tdata 510000 -Bstatic
 GZIP = gzip -9
 
-OBJS = crt0.o start.o main.o misc.o subr_prf.o string.o zlib.o
+OBJS = crt0.o start.o main.o misc.o string.o zlib.o
+LIBS = $(TOPDIR)/lib/lib.a
 
 vmlinux.coff: coffboot hack-coff zImage
 	$(OBJCOPY) $(OBJCOPY_ARGS) coffboot $@
@@ -32,7 +33,7 @@ vmlinux.coff.initrd: coffboot hack-coff zImage ramdisk.image.gz
 	./hack-coff $@
 
 coffboot: $(OBJS) ld.script
-	$(LD) -o coffboot $(LD_ARGS) $(OBJS)
+	$(LD) -o coffboot $(LD_ARGS) $(OBJS) $(LIBS)
 
 zImage: $(TOPDIR)/vmlinux elfextract
 	./elfextract $(TOPDIR)/vmlinux | $(GZIP) >zImage
