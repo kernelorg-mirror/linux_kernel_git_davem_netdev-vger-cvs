@@ -11,6 +11,7 @@
 #include <asm/semaphore.h>
 #include <asm/processor.h>
 #include <asm/uaccess.h>
+#include <asm/ide.h>
 #include <asm/io.h>
 #include <asm/atomic.h>
 #include <asm/bitops.h>
@@ -137,6 +138,9 @@ EXPORT_SYMBOL(_outsl_ns);
 EXPORT_SYMBOL(ioremap);
 EXPORT_SYMBOL(__ioremap);
 EXPORT_SYMBOL(iounmap);
+
+EXPORT_SYMBOL(ide_insw);
+EXPORT_SYMBOL(ide_outsw);
 
 EXPORT_SYMBOL(start_thread);
 EXPORT_SYMBOL(__kernel_thread);
