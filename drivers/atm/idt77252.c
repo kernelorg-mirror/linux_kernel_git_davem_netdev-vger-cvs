@@ -1,8 +1,8 @@
 /******************************************************************* 
- * ident "$Id: idt77252.c,v 1.2 2001-11-11 08:13:54 ecd Exp $"
+ * ident "$Id: idt77252.c,v 1.3 2001-11-17 00:30:19 ecd Exp $"
  *
  * $Author: ecd $
- * $Date: 2001-11-11 08:13:54 $
+ * $Date: 2001-11-17 00:30:19 $
  *
  * Copyright (c) 2000 ATecoM GmbH 
  *
@@ -30,7 +30,7 @@
  *
  *******************************************************************/
 static char const rcsid[] =
-"$Id: idt77252.c,v 1.2 2001-11-11 08:13:54 ecd Exp $";
+"$Id: idt77252.c,v 1.3 2001-11-17 00:30:19 ecd Exp $";
 
 
 #include <linux/module.h>
@@ -782,7 +782,9 @@ out:
 	if (jiffies - scq->trans_start > HZ) {
 		printk("%s: Error pushing TBD for %d.%d\n",
 		       card->name, vc->tx_vcc->vpi, vc->tx_vcc->vci);
+#ifdef CONFIG_ATM_IDT77252_DEBUG
 		idt77252_tx_dump(card);
+#endif
 		scq->trans_start = jiffies;
 	}
 
