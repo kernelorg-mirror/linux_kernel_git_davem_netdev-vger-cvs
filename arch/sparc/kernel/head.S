@@ -193,15 +193,15 @@ C_LABEL(clock_reg_addr):	.skip	(PAGE_SIZE*5)
 	.globl C_LABEL(int_reg_addr)
 C_LABEL(int_reg_addr):		.skip	(PAGE_SIZE*5)
 
-	.globl C_LABEL(bootup_stack)
-	.globl C_LABEL(bootup_kstack)
+	.globl C_LABEL(init_kernel_stack)
+	.globl C_LABEL(init_user_stack)
 	.globl C_LABEL(pg0)
 	.globl C_LABEL(empty_bad_page)
 	.globl C_LABEL(empty_bad_page_table)
 	.globl C_LABEL(empty_zero_page)
 	.globl C_LABEL(swapper_pg_dir)
-C_LABEL(bootup_stack):			.skip 0x1000
-C_LABEL(bootup_kstack):			.skip 0x1000
+C_LABEL(init_kernel_stack):		.skip 0x1000
+C_LABEL(init_user_stack):		.skip 0x1000
 C_LABEL(swapper_pg_dir):		.skip 0x1000
 C_LABEL(pg0):				.skip 0x1000
 C_LABEL(empty_bad_page):		.skip 0x1000
@@ -232,7 +232,7 @@ gokernel:
 		/* Jump to it, and pray... */
 current_pc:
 		call	1f
-		nop
+		 nop
 
 1:
 		mov	%o7, %g3
@@ -248,7 +248,7 @@ got_pc:
 		set	current_pc, %g5
 		cmp	%g3, %g5
 		be	already_mapped
-		nop
+		 nop 
 
 		/* %l6 will hold the offset we have to subtract
 		 * from absolute symbols in order to access areas
@@ -258,7 +258,7 @@ got_pc:
 		 */
 		set	PAGE_OFFSET, %l6
 		b	copy_prom_lvl14
-		nop
+		 nop
 
 already_mapped:
 		mov	0, %l6
@@ -303,25 +303,25 @@ copy_prom_bpoint:
 copy_prom_done:
 		cmp	%l6, 0
 		be	go_to_highmem		! this will be a nop then
-		nop
+		 nop
 
 		set	LOAD_ADDR, %g6
 		cmp	%g7, %g6
 		bne	remap_not_a_sun4	! This is not a Sun4
-		nop
+		 nop
 
 		or	%g0, 0x1, %g1
 		lduba	[%g1] ASI_CONTROL, %g1	! Only safe to try on Sun4.
 		subcc	%g1, 0x24, %g0		! Is this a mutant Sun4/400???
 		be	sun4_mutant_remap	! Ugh, it is...
-		nop
+		 nop
 
 remap_not_a_sun4:
 		lda	[%g0] ASI_M_MMUREGS, %g1 ! same as ASI_PTE on sun4c
 		and	%g1, 0x1, %g1		! Test SRMMU Enable bit ;-)
 		cmp	%g1, 0x0
 		be	sun4c_remap		! A sun4c MMU or normal Sun4
-		nop
+		 nop
 srmmu_remap:
 		/* First, check for a viking (TI) module. */
 		set	0x40000000, %g2
@@ -329,7 +329,7 @@ srmmu_remap:
 		and	%g2, %g3, %g3
 		subcc	%g3, 0x0, %g0
 		bz	srmmu_nviking
-		nop
+		 nop
 
 		/* Figure out what kind of viking we are on.
 		 * We need to know if we have to play with the
@@ -344,7 +344,7 @@ srmmu_remap:
 		and	%g2, %g3, %g3
 		subcc	%g3, 0x0, %g0
 		bnz	srmmu_nviking			! is in mbus mode
-		nop
+		 nop
 		
 		rd	%psr, %g3			! DONT TOUCH %g3
 		andn	%g3, PSR_ET, %g2
@@ -410,7 +410,7 @@ srmmu_remap:
 		 * place to another...  Jump to high memory.
 		 */
 		b	go_to_highmem
-		nop
+		 nop
 
 		/* This works on viking's in Mbus mode and all
 		 * other MBUS modules.  It is virtually the same as
@@ -429,7 +429,7 @@ srmmu_nviking:
 		add	%g1, 0x3c0, %g3			! XXX AWAY WITH IMPERICALS
 		sta	%g2, [%g3] ASI_M_BYPASS		! place at KERNBASE entry
 		b	go_to_highmem
-		nop					! wheee....
+		 nop					! wheee....
 
 		/* This remaps the kernel on Sun4/4xx machines
 		 * that have the Sun Mutant Three Level MMU.
@@ -462,9 +462,9 @@ sun4_mutant_loop:
 		add	%g4, %l6, %g4		! Move up high memory ptr
 		subcc	%g3, %g5, %g0		! Reached our limit?
 		blu	sun4_mutant_loop	! Nope, loop again
-		add	%g3, %l6, %g3		! delay, Move up low ptr
+		 add	%g3, %l6, %g3		! delay, Move up low ptr
 		b	go_to_highmem		! Jump to high memory.
-		nop
+		 nop
 
 /* The following works for normal (ie. non Sun4/400) Sun4 MMU's */
 sun4c_remap:
@@ -479,13 +479,13 @@ sun4c_remap_loop:
 		add	%g3, %l6, %g3		! Increment source ptr
 		subcc	%g3, %g5, %g0		! Reached limit?
 		bl	sun4c_remap_loop	! Nope, loop again
-		add	%g4, %l6, %g4		! delay, Increment dest ptr
+		 add	%g4, %l6, %g4		! delay, Increment dest ptr
 
 /* Now do a non-relative jump so that PC is in high-memory */
 go_to_highmem:
 		set	execute_in_high_mem, %g1
 		jmpl	%g1, %g0
-		nop
+		 nop
 
 /* Acquire boot time privileged register values, this will help debugging.
  * I figure out and store nwindows and nwindowsm1 later on.
@@ -505,12 +505,12 @@ execute_in_high_mem:
 
 		cmp	%o3, 0x2			! a v2 prom?
 		be	found_version
-		nop
+		 nop
 
 		/* paul@sfe.com.au */
 		cmp	%o3, 0x3			! a v3 prom?
 		be	found_version
-		nop
+		 nop
 
 /* Old sun4's pass our load address into %o0 instead of the prom
  * pointer. On sun4's you have to hard code the romvec pointer into
@@ -521,7 +521,7 @@ execute_in_high_mem:
 		set	LOAD_ADDR, %g6
 		cmp	%o0, %g6		! an old sun4?
 		be	no_sun4_here
-		nop
+		 nop
 
 found_version:
 
@@ -532,7 +532,7 @@ found_version:
 		ld	[%l1], %l0
 		ld	[%l0], %l0
 		call 	%l0
-		or	%g0, %g0, %o0		! next_node(0) = first_node
+		 or	%g0, %g0, %o0		! next_node(0) = first_node
 		or	%o0, %g0, %g6
 
 		sethi	%hi( C_LABEL(cputypvar) ), %o1	! First node has cpu-arch
@@ -542,13 +542,13 @@ found_version:
 		ld	[%l1], %l0		! 'compatibility' tells
 		ld	[%l0 + 0xc], %l0	! that we want 'sun4x' where
 		call	%l0			! x is one of '', 'c', 'm',
-		nop				! 'd' or 'e'. %o2 holds pointer
+		 nop				! 'd' or 'e'. %o2 holds pointer
 						! to a buf where above string
 						! will get stored by the prom.
 
 		subcc	%o0, %g0, %g0
 		bpos	got_prop		! Got the property
-		nop
+		 nop
 
 		or	%g6, %g0, %o0
 		sethi	%hi( C_LABEL(cputypvar_sun4m) ), %o1
@@ -558,7 +558,7 @@ found_version:
 		ld	[%l1], %l0
 		ld	[%l0 + 0xc], %l0
 		call	%l0
-		nop
+		 nop
 
 got_prop:
 		set	C_LABEL(cputypval), %o2
@@ -566,22 +566,22 @@ got_prop:
 
 		cmp	%l1, 'c'		! We already know we are not
 		be	1f			! on a plain sun4 because of
-		nop				! the check for 0x4000 in %o0
+		 nop				! the check for 0x4000 in %o0
 
 		cmp	%l1, 'm'		! at start
 		be	1f
-		nop
+		 nop
 
 		cmp	%l1, 'd'
 		be	no_sun4d_here		! God bless the person who
-		nop				! tried to run this on sun4d.
+		 nop				! tried to run this on sun4d.
 	
 		cmp	%l1, 'e'
 		be	no_sun4e_here		! Could be a sun4e.
-		nop
+		 nop
 
 		b	no_sun4u_here		! AIEEE, a V9 sun4u...
-		nop
+		 nop
 
 
 1:
@@ -589,14 +589,14 @@ got_prop:
 		ldub	[%l1 + 0x4], %l1
 		cmp	%l1, 'm'		! Test for sun4d, sun4e ?
 		be	sun4m_init
-		nop
+		 nop
 
 		/* Jump into mmu context zero. */
 		set	AC_CONTEXT, %g1
 		stba	%g0, [%g1] ASI_CONTROL
 
 		b	sun4c_continue_boot
-		nop
+		 nop
 
 sun4m_init:
 
@@ -611,7 +611,7 @@ sun4m_init:
 
 		subcc	%o1, 4, %g0		! TI: Viking or MicroSPARC
 		be	sun4c_continue_boot
-		nop
+		 nop
 
 		set	AC_M_SFSR, %o0
 		lda	[%o0] ASI_M_MMUREGS, %g0
@@ -621,13 +621,13 @@ sun4m_init:
 		/* Fujitsu MicroSPARC-II has no asynchronous flavors of FARs */
 		subcc	%o1, 0, %g0
 		be	sun4c_continue_boot
-		nop
+		 nop
 
 		set	AC_M_AFSR, %o0
 		lda	[%o0] ASI_M_MMUREGS, %g0
 		set	AC_M_AFAR, %o0
 		lda	[%o0] ASI_M_MMUREGS, %g0
-		nop
+		 nop
 
 
 sun4c_continue_boot:
@@ -652,7 +652,7 @@ sun4c_continue_boot:
 		WRITE_PAUSE
 
 		/* I want a kernel stack NOW! */
-		set	(C_LABEL(bootup_stack)), %g1
+		set	C_LABEL(init_user_stack), %g1
 		add	%g1, (PAGE_SIZE - STACKFRAME_SZ - TRACEREG_SZ), %sp
 		mov	0, %fp			/* And for good luck */
 
@@ -664,7 +664,7 @@ sun4c_continue_boot:
 		stb	%g0, [%o0]
 		subcc	%o0, %o1, %g0
 		bl	1b
-		add	%o0, 0x1, %o0
+		 add	%o0, 0x1, %o0
 
 /* Compute NWINDOWS and stash it away. Now uses %wim trick explained
  * in the V8 manual. Ok, this method seems to work, Sparc is cool...
@@ -689,7 +689,7 @@ sun4c_continue_boot:
 
 		cmp	%g3, 0x7
 		bne	2f
-		nop
+		 nop
 
 		/* Adjust our window handling routines to
 		 * do things correctly on 7 window Sparcs.
@@ -750,14 +750,14 @@ sun4c_continue_boot:
 		sethi	%hi( C_LABEL(prom_vector_p) ), %g5
 		ld	[%g5 + %lo( C_LABEL(prom_vector_p) )], %o0
 		call	C_LABEL(prom_init)
-		nop
+		 nop
 
 		call 	C_LABEL(start_kernel)
-		nop
+		 nop
 	
 		/* We should not get here. */
 		call	halt_me
-		nop
+		 nop
 
 /* There, happy now Adrian? */
 
@@ -767,39 +767,39 @@ no_sun4_here:
 		ld	[%o1 + %lo(SUN4_PROM_VECTOR+SUN4_PRINTF)], %o1
 		set	sun4_notsup, %o0
 		call	%o1
-		nop
+		 nop
 1:
 		ba	1b			! Cannot exit into KMON
-		nop
+		 nop
 
 no_sun4d_here:
 		ld	[%g7 + 0x68], %o1
 		set	sun4d_notsup, %o0
 		call	%o1
-		nop
+		 nop
 		b	halt_me
-		nop
+		 nop
 
 no_sun4e_here:
 		ld	[%g7 + 0x68], %o1
 		set	sun4e_notsup, %o0
 		call	%o1
-		nop
+		 nop
 		b	halt_me
-		nop
+		 nop
 
 no_sun4u_here:
 		ld	[%g7 + 0x68], %o1
 		set	sun4u_notsup, %o0
 		call	%o1
-		nop
+		 nop
 		b	halt_me
-		nop
+		 nop
 
 halt_me:
 		ld	[%g7 + 0x74], %o0
 		call	%o0			! Get us out of here...
-		nop				! Apparently Solaris is better.
+		 nop				! Apparently Solaris is better.
 
 	.data
 	.align 4
@@ -831,6 +831,7 @@ C_LABEL(nwindowsm1):
 	.align 4
 	.globl	C_LABEL(linux_dbvec)
 C_LABEL(linux_dbvec):
+	.word	0
 	.word	0
 
 	.align 4
