@@ -1,4 +1,4 @@
-/* $Id: uaccess.h,v 1.10 1997-04-01 03:43:12 davem Exp $ */
+/* $Id: uaccess.h,v 1.11 1997-04-07 18:57:16 jj Exp $ */
 #ifndef _ASM_UACCESS_H
 #define _ASM_UACCESS_H
 
@@ -255,10 +255,11 @@ __asm__ __volatile__(							\
 
 extern int __get_user_bad(void);
 
-extern __kernel_size_t __copy_user(void *to, void *from, __kernel_size_t size);
+extern __kernel_size_t __copy_to_user(void *to, void *from, __kernel_size_t size);
+extern __kernel_size_t __copy_from_user(void *to, void *from, __kernel_size_t size);
 
 #define copy_to_user(to,from,n) \
-	__copy_user((void *)(to), \
+	__copy_to_user((void *)(to), \
 	(void *) (from), (__kernel_size_t)(n))
 
 #define copy_to_user_ret(to,from,n,retval) ({ \
@@ -266,27 +267,19 @@ if (copy_to_user(to,from,n)) \
 	return retval; \
 })
 
-#define __copy_to_user(to,from,n)		\
-	__copy_user((void *)(to),	\
-		    (void *)(from), (n))
-
 #define __copy_to_user_ret(to,from,n,retval) ({ \
 if (__copy_to_user(to,from,n)) \
 	return retval; \
 })
 
 #define copy_from_user(to,from,n)		\
-	__copy_user((void *)(to),	\
+	__copy_from_user((void *)(to),	\
 		    (void *)(from), (__kernel_size_t)(n))
 
 #define copy_from_user_ret(to,from,n,retval) ({ \
 if (copy_from_user(to,from,n)) \
 	return retval; \
 })
-
-#define __copy_from_user(to,from,n)		\
-	__copy_user((void *)(to),	\
-		    (void *)(from), n)
 
 #define __copy_from_user_ret(to,from,n,retval) ({ \
 if (__copy_from_user(to,from,n)) \

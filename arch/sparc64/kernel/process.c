@@ -1,4 +1,4 @@
-/*  $Id: process.c,v 1.5 1997-04-03 13:03:50 davem Exp $
+/*  $Id: process.c,v 1.6 1997-04-07 18:57:07 jj Exp $
  *  arch/sparc64/kernel/process.c
  *
  *  Copyright (C) 1995, 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -35,8 +35,7 @@
 #include <asm/processor.h>
 #include <asm/pstate.h>
 #include <asm/elf.h>
-
-extern void fpsave(unsigned long *, unsigned long *, void *, unsigned long *);
+#include <asm/fpumacro.h>
 
 #ifndef __SMP__
 
@@ -297,8 +296,6 @@ void show_thread(struct thread_struct *tss)
 
 	/* XXX missing: float_regs */
 	printk("fsr:               0x%016lx\n", tss->fsr);
-	printk("fpqdepth:          0x%016lx\n", tss->fpqdepth);
-	/* XXX missing: fpqueue */
 
 	printk("sstk_info.stack:   0x%016lx\n",
 	        (unsigned long)tss->sstk_info.the_stack);
@@ -315,33 +312,22 @@ void show_thread(struct thread_struct *tss)
  */
 void exit_thread(void)
 {
-#if 0
-	kill_user_windows();
 #ifndef __SMP__
 	if(last_task_used_math == current) {
 #else
 	if(current->flags & PF_USEDFPU) {
 #endif
-		/* Keep process from leaving FPU in a bogon state. */
-		put_psr(get_psr() | PSR_EF);
-		fpsave(&current->tss.float_regs[0], &current->tss.fsr,
-		       &current->tss.fpqueue[0], &current->tss.fpqdepth);
 #ifndef __SMP__
 		last_task_used_math = NULL;
 #else
 		current->flags &= ~PF_USEDFPU;
 #endif
 	}
-	mmu_exit_hook();
-#endif	
 }
 
 void flush_thread(void)
 {
-#if 0
-	kill_user_windows();
 	current->tss.w_saved = 0;
-	current->tss.uwinmask = 0;
 	current->tss.sstk_info.cur_status = 0;
 	current->tss.sstk_info.the_stack = 0;
 
@@ -352,18 +338,13 @@ void flush_thread(void)
 #else
 	if(current->flags & PF_USEDFPU) {
 #endif
-		/* Clean the fpu. */
-		put_psr(get_psr() | PSR_EF);
-		fpsave(&current->tss.float_regs[0], &current->tss.fsr,
-		       &current->tss.fpqueue[0], &current->tss.fpqdepth);
 #ifndef __SMP__
 		last_task_used_math = NULL;
 #else
 		current->flags &= ~PF_USEDFPU;
 #endif
 	}
-	mmu_flush_hook();
-#endif
+	
 	/* Now, this task is no longer a kernel thread. */
 	current->tss.flags &= ~SPARC_FLAG_KTHREAD;
 	current->tss.current_ds = USER_DS;
@@ -464,8 +445,7 @@ int copy_thread(int nr, unsigned long clone_flags, unsigned long sp,
 	if(current->flags & PF_USEDFPU) {
 #endif
 		put_psr(get_psr() | PSR_EF);
-		fpsave(&p->tss.float_regs[0], &p->tss.fsr,
-		       &p->tss.fpqueue[0], &p->tss.fpqdepth);
+		fpsave(&p->tss.float_regs[0], &p->tss.fsr);
 #ifdef __SMP__
 		current->flags &= ~PF_USEDFPU;
 #endif
@@ -552,13 +532,6 @@ int copy_thread(int nr, unsigned long clone_flags, unsigned long sp,
 	return 0;
 }
 
-void child_report(void)
-{
-	printk("I am child\n");
-	while(1)
-		barrier();
-}
-
 /*
  * fill in the user structure for a core dump..
  */
@@ -585,9 +558,6 @@ void dump_thread(struct pt_regs * regs, struct user * dump)
 	memcpy(&dump->fpu.fpstatus.fregs.regs[0], &current->tss.float_regs[0], (sizeof(unsigned long) * 32));
 	dump->fpu.fpstatus.fsr = current->tss.fsr;
 	dump->fpu.fpstatus.flags = dump->fpu.fpstatus.extra = 0;
-	dump->fpu.fpstatus.fpq_count = current->tss.fpqdepth;
-	memcpy(&dump->fpu.fpstatus.fpq[0], &current->tss.fpqueue[0],
-	       ((sizeof(unsigned long) * 2) * 16));
 	dump->sigcode = current->tss.sig_desc;
 #endif	
 }

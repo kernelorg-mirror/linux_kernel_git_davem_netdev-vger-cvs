@@ -1,4 +1,4 @@
-/* $Id: processor.h,v 1.17 1997-04-04 00:50:26 davem Exp $
+/* $Id: processor.h,v 1.18 1997-04-07 18:57:14 jj Exp $
  * include/asm-sparc64/processor.h
  *
  * Copyright (C) 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -28,12 +28,6 @@
 
 #ifndef __ASSEMBLY__
 
-/* XXX Floating point queue does not exist on Ultra, delete me. -DaveM */
-struct fpq {
-	unsigned long *insn_addr;
-	unsigned long insn;
-};
-
 #define NSWINS		8
 
 /* The Sparc processor specific thread struct. */
@@ -45,8 +39,6 @@ struct thread_struct {
 	   is multiplied by 512 to get the amount of wasted kernel memory. */
 	unsigned int    float_regs[64] __attribute__ ((aligned (64)));
 	unsigned long   fsr;
-	unsigned long   fpqdepth;
-	struct fpq	fpqueue[16];
 	
 	/* Context switch saved kernel state. */
 	unsigned long ksp, kpc, wstate, cwp;
@@ -86,8 +78,8 @@ struct thread_struct {
                    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,	\
                    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,	\
                    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, },	\
-/* FPU status, FPU qdepth, FPU queue */ 				\
-   0,          0,          { { 0, 0, }, }, 				\
+/* FPU status */ 							\
+   0, 									\
 /* ksp, kpc, wstate, cwp */ 						\
    0,   0,   0,	     0,							\
 /* reg_window */							\

@@ -4,8 +4,6 @@
    to compile... */
 	.text
 	.align	8
-	.globl	__copy_user
-__copy_user:	retl;nop
 	.globl	_sigpause_common
 _sigpause_common:	retl;nop
 	.globl	breakpoint

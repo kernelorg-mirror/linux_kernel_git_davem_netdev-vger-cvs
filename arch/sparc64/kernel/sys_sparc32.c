@@ -1,4 +1,4 @@
-/* $Id: sys_sparc32.c,v 1.1 1997-03-26 18:34:37 jj Exp $
+/* $Id: sys_sparc32.c,v 1.2 1997-04-07 18:57:09 jj Exp $
  * sys_sparc32.c: Conversion between 32bit and 64bit native syscalls.
  *
  * Copyright (C) 1997 Jakub Jelinek (jj@sunsite.mff.cuni.cz)
@@ -25,10 +25,9 @@
  * produce warnings */
 #define A(x) ((unsigned long)x)
  
-/* FIXME: All struct * etc. stuff should be examined and proper structure convertsions
+/* FIXME: All struct * etc. stuff should be examined and proper structure conversions
  * added ASAP -JJ */
 
-extern asmlinkage int sys_sigstack(struct sigstack *ssptr, struct sigstack *ossptr);
 extern asmlinkage int sys_ioperm(unsigned long from, unsigned long num, int on);
 extern asmlinkage int sys_ipc (uint call, int first, int second, int third, void *ptr, long fifth);
 extern asmlinkage unsigned long sys_mmap(unsigned long addr, unsigned long len, unsigned long prot, unsigned long flags, unsigned long fd, unsigned long off);
@@ -131,11 +130,6 @@ extern asmlinkage int sys_getsockopt(int fd, int level, int optname, char *optva
 extern asmlinkage int sys_sendmsg(int fd, struct msghdr *msg, unsigned flags);
 extern asmlinkage int sys_recvmsg(int fd, struct msghdr *msg, unsigned int flags);
 extern asmlinkage int sys_socketcall(int call, unsigned long *args);
-
-asmlinkage int sys32_sigstack(u32 ssptr, u32 ossptr)
-{
-	return sys_sigstack((struct sigstack *)A(ssptr), (struct sigstack *)A(ossptr));
-}
 
 asmlinkage int sys32_ioperm(u32 from, u32 num, int on)
 {
