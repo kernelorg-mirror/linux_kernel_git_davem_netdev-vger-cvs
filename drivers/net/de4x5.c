@@ -5788,7 +5788,6 @@ static int
 count_adapters(void)
 {
     int i, j=0;
-    char name[DE4X5_STRLEN];
     u_char pb, dev_fn;
     u_short vendor;
     u_int class = DE4X5_CLASS_CODE;
@@ -5796,6 +5795,7 @@ count_adapters(void)
     struct pci_dev *pdev;
 
 #if !defined(__sparc_v9__) && !defined(__powerpc__)
+    char name[DE4X5_STRLEN];
     u_long iobase = 0x1000;
 
     for (i=1; i<MAX_EISA_SLOTS; i++, iobase+=EISA_SLOT_INC) {
