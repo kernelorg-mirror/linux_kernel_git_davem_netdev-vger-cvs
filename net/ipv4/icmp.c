@@ -3,7 +3,7 @@
  *	
  *		Alan Cox, <alan@cymru.net>
  *
- *	Version: $Id: icmp.c,v 1.33 1997-10-17 00:11:26 freitag Exp $
+ *	Version: $Id: icmp.c,v 1.34 1997-10-17 01:21:16 davem Exp $
  *
  *	This program is free software; you can redistribute it and/or
  *	modify it under the terms of the GNU General Public License
@@ -83,7 +83,7 @@
  *   	[Solaris 2.X seems to assert EPROTO when this occurs] -- AC
  * 3.2.2.6 (Echo Request/Reply)
  *   MUST reply to ECHO_REQUEST, and give app to do ECHO stuff (OK, OK)
- *   MAY discard broadcast ECHO_REQUESTs. (We don't, but that's OK.)
+ *   MAY discard broadcast ECHO_REQUESTs. (Configurable with a sysctl.)
  *   MUST reply using same source address as the request was sent to.
  *     We're OK for unicast ECHOs, and it doesn't say anything about
  *     how to handle broadcast ones, since it's optional.
@@ -297,6 +297,38 @@ struct icmp_err icmp_err_convert[] = {
   { EHOSTUNREACH,	1 },	/*	ICMP_PKT_FILTERED	*/
   { EHOSTUNREACH,	1 },	/*	ICMP_PREC_VIOLATION	*/
   { EHOSTUNREACH,	1 }	/*	ICMP_PREC_CUTOFF	*/
+};
+
+/* Control parameters for ECHO relies. */
+int sysctl_icmp_echo_ignore_all = 0;
+int sysctl_icmp_echo_ignore_broadcasts = 0;
+
+/*
+ *	ICMP transmit rate limit control structures. We use a relatively simple
+ *	approach to the problem: For each type of ICMP message with rate limit
+ *	we count the number of messages sent during some time quantum. If this
+ *	count exceeds given maximal value, we ignore all messages not separated
+ *	from the last message sent at least by specified time.
+ */
+
+#define XRLIM_CACHE_SIZE 16		/* How many destination hosts do we cache */
+
+struct icmp_xrl_cache			/* One entry of the ICMP rate cache */
+{
+	__u32 daddr;			/* Destination address */
+	unsigned long counter;		/* Message counter */
+	unsigned long next_reset;	/* Time of next reset of the counter */
+	unsigned long last_access;	/* Time of last access to this entry (LRU) */
+	unsigned int restricted;	/* Set if we're in restricted mode */
+	unsigned long next_packet;	/* When we'll allow a next packet if restricted */
+};
+
+struct icmp_xrlim
+{
+	unsigned long timeout;		/* Time quantum for rate measuring */
+	unsigned long limit;		/* Maximal number of messages per time quantum allowed */
+	unsigned long delay;		/* How long we wait between packets when restricting */
+	struct icmp_xrl_cache cache[XRLIM_CACHE_SIZE];	/* Rate cache */
 };
 
 /*
@@ -769,18 +801,18 @@ static void icmp_redirect(struct icmphdr *icmph, struct sk_buff *skb, int len)
  *	RFC 1812: 4.3.3.6 SHOULD have a config option for silently ignoring echo requests, MUST have default=NOT.
  *	See also WRT handling of options once they are done and working.
  */
- 
+
 static void icmp_echo(struct icmphdr *icmph, struct sk_buff *skb, int len)
 {
-#ifndef CONFIG_IP_IGNORE_ECHO_REQUESTS
-	struct icmp_bxm icmp_param;
+	if (!sysctl_icmp_echo_ignore_all) {
+		struct icmp_bxm icmp_param;
 
-	icmp_param.icmph=*icmph;
-	icmp_param.icmph.type=ICMP_ECHOREPLY;
-	icmp_param.data_ptr=(icmph+1);
-	icmp_param.data_len=len;
-	icmp_reply(&icmp_param, skb);
-#endif
+		icmp_param.icmph=*icmph;
+		icmp_param.icmph.type=ICMP_ECHOREPLY;
+		icmp_param.data_ptr=(icmph+1);
+		icmp_param.data_len=len;
+		icmp_reply(&icmp_param, skb);
+	}
 }
 
 /*
@@ -984,10 +1016,17 @@ int icmp_rcv(struct sk_buff *skb, unsigned short len)
 
 	if (rt->rt_flags&(RTCF_BROADCAST|RTCF_MULTICAST)) {
 		/*
-		 *	RFC 1122: 3.2.2.6 An ICMP_ECHO to broadcast MAY be silently ignored (we don't as it is used
-		 *	by some network mapping tools).
-		 *	RFC 1122: 3.2.2.8 An ICMP_TIMESTAMP MAY be silently discarded if to broadcast/multicast.
+		 *	RFC 1122: 3.2.2.6 An ICMP_ECHO to broadcast MAY be
+		 *	  silently ignored (we let user decide with a sysctl).
+		 *	RFC 1122: 3.2.2.8 An ICMP_TIMESTAMP MAY be silently
+		 *	  discarded if to broadcast/multicast.
 		 */
+		if (icmph->type == ICMP_ECHO &&
+		    sysctl_icmp_echo_ignore_broadcasts) {
+			/* what stat counter should be inc'ed? */
+			kfree_skb(skb, FREE_READ);
+			return 0;
+		}
 		if (icmph->type != ICMP_ECHO &&
 		    icmph->type != ICMP_TIMESTAMP &&
 		    icmph->type != ICMP_ADDRESS &&
