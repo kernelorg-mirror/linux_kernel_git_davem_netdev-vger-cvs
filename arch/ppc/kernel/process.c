@@ -1,5 +1,5 @@
 /*
- * $Id: process.c,v 1.95 1999/08/31 06:54:07 davem Exp $
+ * $Id: process.c,v 1.96 1999/09/11 20:07:17 cort Exp $
  *
  *  linux/arch/ppc/kernel/process.c
  *
@@ -162,7 +162,7 @@ _switch_to(struct task_struct *prev, struct task_struct *new,
 	  struct task_struct **last)
 {
 	struct thread_struct *new_thread, *old_thread;
-	int s;
+	unsigned long s;
 	
 	__save_flags(s);
 	__cli();

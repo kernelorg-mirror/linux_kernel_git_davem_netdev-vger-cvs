@@ -1,5 +1,5 @@
 /*
- * $Id: smp.c,v 1.65 1999/09/14 00:51:53 cort Exp $
+ * $Id: smp.c,v 1.66 1999/09/14 01:01:10 cort Exp $
  *
  * Smp support for ppc.
  *
@@ -300,7 +300,7 @@ void __init smp_boot_cpus(void)
 		break;
 	case _MACH_gemini:
                 cpu_nr = (readb(GEMINI_CPUSTAT) & GEMINI_CPU_COUNT_MASK)>>2;
-                cpu_nr = (smp_num_cpus == 0) ? 4 : smp_num_cpus;
+                cpu_nr = (cpu_nr == 0) ? 4 : cpu_nr;
 		break;
 	}
 

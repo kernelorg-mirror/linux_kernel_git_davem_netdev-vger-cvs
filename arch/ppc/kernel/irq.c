@@ -1,5 +1,5 @@
 /*
- * $Id: irq.c,v 1.110 1999/09/14 01:13:11 cort Exp $
+ * $Id: irq.c,v 1.111 1999/09/14 05:26:43 dmalek Exp $
  *
  *  arch/ppc/kernel/irq.c
  *
@@ -480,7 +480,7 @@ static inline void get_irqlock(int cpu)
  */
 void __global_cli(void)
 {
-	unsigned int flags;
+	unsigned long flags;
 	
 	__save_flags(flags);
 	if (flags & (1 << 15)) {
