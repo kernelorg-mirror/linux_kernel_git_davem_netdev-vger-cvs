@@ -4,6 +4,8 @@
  *
  * (c) 1998 Petr Vandrovec <vandrove@vc.cvut.cz>
  *
+ * Version: 0.01 1998/10/21 
+ *
  * MTRR stuff: 1998 Tom Rini <tmrini@ntplx.net>
  *
  * Contributors: "menion?" <menion@mindless.com>
@@ -265,13 +267,13 @@ struct matrox_fb_info {
 			      } mtrr;
 #endif
 	struct {
-		int		noaccel;
 		int		precise_width;
 		int		mga_24bpp_fix;
 		int		novga;
 		int		nobios;
 		int		nopciretry;
 		int		inverse;
+		int		accelerator;
 			      } devflags;
 #if defined(FBCON_HAS_CFB16) || defined(FBCON_HAS_CFB24) || defined(FBCON_HAS_CFB32)
 	union {
@@ -680,14 +682,6 @@ struct matrox_fb_info {
 
 #endif
 
-#ifdef CONFIG_FB_MATROX_G100
-
-#define	MGAG100_INDEX		0x00
-
-#define MGAG100_X_DATAREG	0x0A
-
-#endif
-
 #ifdef __LITTLE_ENDIAN
 #define MX_OPTION_BSWAP		0x00000000
 
@@ -713,27 +707,25 @@ struct matrox_fb_info {
 #define mga_inb(addr)	(*(volatile u_int8_t*)(ACCESS_FBINFO(mmio)+(addr)))
 /* #define mga_inw(addr)	*(volatile u_int16_t*)(ACCESS_FBINFO(mmio)+(addr)) */
 #define mga_inl(addr)	(*(volatile u_int32_t*)(ACCESS_FBINFO(mmio)+(addr)))
-#define mga_readr(port,idx) (mga_outb((port),(idx)), mga_inb((port)+1))
 #define mga_outb(addr,val) *(volatile u_int8_t*)(ACCESS_FBINFO(mmio)+(addr))=(val)
 /* #define mga_outw(addr,val) *(volatile u_int16_t*)(ACCESS_FBINFO(mmio)+(addr))=(val) */
 #define mga_outl(addr,val) *(volatile u_int32_t*)(ACCESS_FBINFO(mmio)+(addr))=(val)
+#define mga_readr(port,idx) (mga_outb((port),(idx)), mga_inb((port)+1))
+#ifdef __LITTLE_ENDIAN
+#define __mga_outw(addr,val) *(volatile u_int16_t*)(ACCESS_FBINFO(mmio)+(addr))=(val)
+#define mga_setr(addr,port,val) __mga_outw(addr, ((val)<<8) | (port))
+#else
 #define mga_setr(addr,port,val) do { mga_outb(addr, port); mga_outb((addr)+1, val); } while (0)
+#endif
 
+#ifdef __LITTLE_ENDIAN
 #define mga_fifo(n)	do {} while (mga_inb(M_FIFOSTATUS) < (n))
-
+#else
+#define mga_fifo(n)	do {} while ((mga_inl(M_FIFOSTATUS) & 0xFF) < (n))
+#endif
 
 static void WaitTillIdle(const struct matrox_fb_info* minfo) {
-#if 0
-	/* looks unnecessary complicated, can anyone comment on this? */
-	int tries = 2;
-	while (tries--) {
-		do {} while (!(mga_inl(M_FIFOSTATUS) & 0x200));
-		do {} while (mga_inl(M_STATUS) & 0x10000);
-		mga_outb(M_CRTC_INDEX, 0);
-	}
-#else
 	do {} while (mga_inl(M_STATUS) & 0x10000);
-#endif
 }
 
 /* code speedup */
@@ -746,10 +738,14 @@ static void WaitTillIdle(const struct matrox_fb_info* minfo) {
 #define isMillenium(x)	 (0)
 #define isMilleniumII(x) (0)
 #endif
-#if defined(CONFIG_FB_MATROX_MYSTIQUE) && !defined(CONFIG_FB_MATROX_MILLENIUM) && !defined(CONFIG_FB_MATROX_G100)
+#ifdef CONFIG_FB_MATROX_MYSTIQUE
+#if !defined(CONFIG_FB_MATROX_MILLENIUM) && !defined(CONFIG_FB_MATROX_G100)
 #define isMystique(x)	 (1)	/* mystique is always mystique */
 #else
 #define isMystique(x)	 (x->mystique)
+#endif
+#else
+#define isMystique(x)	 (0)
 #endif
 
 static void matrox_cfbX_init(struct matrox_fb_info* minfo) {
@@ -1033,7 +1029,11 @@ static void matrox_cfbX_putc(u_int32_t fgx, u_int32_t bgx, struct display* p, in
 				mga_outl(M_AR0, ar0);
 				mga_outl(M_AR3, 0);
 				mga_outl(M_YDSTLEN | M_EXEC, ydstlen_tmp);
+#ifdef __LITTLE_ENDIAN
 				*(u_int32_t*)ACCESS_FBINFO(mmio) = *chardata++;
+#else
+				*(u_int32_t*)ACCESS_FBINFO(mmio) = (*chardata++) << 24;
+#endif
 				ydstlen_tmp += 0x10000;
 			}
 			break;
@@ -1043,7 +1043,11 @@ static void matrox_cfbX_putc(u_int32_t fgx, u_int32_t bgx, struct display* p, in
 				mga_outl(M_AR0, ar0);
 				mga_outl(M_AR3, 0);
 				mga_outl(M_YDSTLEN | M_EXEC, ydstlen_tmp);
-				*(u_int32_t*)ACCESS_FBINFO(mmio) = (chardata[0] << 8) | chardata[1];
+#ifdef __LITTLE_ENDIAN
+				*(u_int32_t*)ACCESS_FBINFO(mmio) = *(u_int16_t*)chardata;
+#else
+				*(u_int32_t*)ACCESS_FBINFO(mmio) = (*(u_int16_t*)chardata) << 16;
+#endif
 				ydstlen_tmp += 0x10000;
 				chardata += 2;
 			}
@@ -1054,8 +1058,7 @@ static void matrox_cfbX_putc(u_int32_t fgx, u_int32_t bgx, struct display* p, in
 				mga_outl(M_AR0, ar0);
 				mga_outl(M_AR3, 0);
 				mga_outl(M_YDSTLEN | M_EXEC, ydstlen_tmp);
-				/* TODO: and for BE? */
-				*(u_int32_t*)ACCESS_FBINFO(mmio) = (chardata[0] << 24) | (chardata[1] << 16) | (chardata[2] << 8) | chardata[3];
+				*(u_int32_t*)ACCESS_FBINFO(mmio) = *(u_int32_t*)chardata;
 				ydstlen_tmp += 0x10000;
 				chardata += 4;
 			}
@@ -1157,7 +1160,11 @@ static void matrox_cfbX_putcs(u_int32_t fgx, u_int32_t bgx, struct display* p, c
 						mga_outl(M_AR0, ar0);
 						mga_outl(M_AR3, 0);
 						mga_outl(M_YDSTLEN | M_EXEC, ydstlen_tmp);
+#ifdef __LITTLE_ENDIAN
 						*(u_int32_t*)ACCESS_FBINFO(mmio) = *chardata++;
+#else
+						*(u_int32_t*)ACCESS_FBINFO(mmio) = (*chardata++) << 24;
+#endif
 						ydstlen_tmp += 0x10000;
 					}
 					break;
@@ -1167,8 +1174,11 @@ static void matrox_cfbX_putcs(u_int32_t fgx, u_int32_t bgx, struct display* p, c
 						mga_outl(M_AR0, ar0);
 						mga_outl(M_AR3, 0);
 						mga_outl(M_YDSTLEN | M_EXEC, ydstlen_tmp);
-						/* TODO: and for BE? */
-						*(u_int32_t*)ACCESS_FBINFO(mmio) = (chardata[0] << 8) | chardata[1];
+#ifdef __LITTLE_ENDIAN
+						*(u_int32_t*)ACCESS_FBINFO(mmio) = *(u_int16_t*)chardata;
+#else
+						*(u_int32_t*)ACCESS_FBINFO(mmio) = (*(u_int16_t*)chardata) << 32;
+#endif
 						ydstlen_tmp += 0x10000;
 						chardata += 2;
 					}
@@ -1179,8 +1189,7 @@ static void matrox_cfbX_putcs(u_int32_t fgx, u_int32_t bgx, struct display* p, c
 						mga_outl(M_AR0, ar0);
 						mga_outl(M_AR3, 0);
 						mga_outl(M_YDSTLEN | M_EXEC, ydstlen_tmp);
-						/* TODO: and for BE? */
-						*(u_int32_t*)ACCESS_FBINFO(mmio) = (chardata[0] << 24) | (chardata[1] << 16) | (chardata[2] << 8) | chardata[3];
+						*(u_int32_t*)ACCESS_FBINFO(mmio) = *(u_int32_t*)chardata;
 						ydstlen_tmp += 0x10000;
 						chardata += 4;
 					}
@@ -1283,39 +1292,33 @@ static void matrox_cfbX_revc(struct display* p, int xx, int yy) {
 }
 
 static void matrox_cfbX_clear_margins(struct vc_data* conp, struct display* p, int bottom_only) {
-	unsigned int bottom_start = conp->vc_rows * fontheight(p);
-	/* signed int just to be sure... */
-	int bottom_height = p->var.yres - bottom_start;
+	unsigned int bottom_height, right_width;
+	unsigned int bottom_start, right_start;
+	unsigned int cell_h, cell_w;
 
-	if (!bottom_only) {
-		unsigned int right_start = conp->vc_cols * fontwidth(p);
-		/* signed int just to be sure... */
-		int right_width = p->var.xres - right_start;
-
-		if (right_width > 0) {
-			/* if width is not multiple of char cell, clear it */
-			matroxfb_accel_clear(		  PMXINFO(p)
-					     /* color */  0x00000000,
-					     /* y */      0, 
-					     /* x */      right_start, 
-					     /* height */ bottom_start,
-					     /* width */  right_width);
-		}
+	cell_w = fontwidth(p);
+	if (!cell_w) return;	/* PARANOID */
+	right_width = p->var.xres % cell_w;
+	right_start = p->var.xres - right_width;
+	if (!bottom_only && right_width) {
+		matroxfb_accel_clear(     PMXINFO(p)
+			     /* color */  0x00000000,
+			     /* y */      p->var.yoffset,
+			     /* x */      p->var.xoffset + right_start,
+			     /* height */ p->var.yres,
+			     /* width */  right_width);
 	}
-	if (bottom_height > 0) {
-		/* if height is not multiple of char cell, clear visible 
-                   portions. We do not have to clear everything from
-		   bottom_height to var.yres_virtual because of it is then
-                   cleared only for first YPAN/YWRAP. After pan/wrap goes
-                   second and subsequent round, there is garbage again.
-                   if you do not want garbage, set yres to multiple of
-		   character cell height. */
+	cell_h = fontheight(p);
+	if (!cell_h) return;	/* PARANOID */
+	bottom_height = p->var.yres % cell_h;
+	if (bottom_height) {
+		bottom_start = p->var.yres - bottom_height;
 		matroxfb_accel_clear(		  PMXINFO(p)
 				     /* color */  0x00000000,
-				     /* y */	  bottom_start,
-				     /* x */	  0,
+				     /* y */	  p->var.yoffset + bottom_start,
+				     /* x */	  p->var.xoffset,
 				     /* height */ bottom_height,
-				     /* width */  p->var.xres);
+				     /* width */  right_start);
 	}
 }
 
@@ -1332,6 +1335,7 @@ static struct display_switch matroxfb_cfb4 = {
 	fbcon_cfb4_setup,     matrox_cfb4_bmove,  matrox_cfb4_clear,
 	fbcon_cfb4_putc,      fbcon_cfb4_putcs,	  matrox_cfb4_revc,
 	NULL,		      NULL,		  NULL,
+	/* cursor... */       /* set_font... */
 	FONTWIDTH(8) /* fix, fix, fix it */
 };
 #endif
@@ -1381,7 +1385,7 @@ static void initMatrox(WPMINFO int con, struct display* p) {
 	struct display_switch *swtmp;
 
 	p->dispsw_data = NULL;
-	if (ACCESS_FBINFO(devflags.noaccel)) {
+	if ((p->var.accel_flags & FB_ACCELF_TEXT) != FB_ACCELF_TEXT) {
 		switch (p->var.bits_per_pixel) {
 #ifdef FBCON_HAS_CFB4
 			case 4:
@@ -1475,7 +1479,7 @@ static struct fb_var_screeninfo vesafb_defined __initdata = {
 	0,		/* standard pixel format */
 	FB_ACTIVATE_NOW,
 	-1,-1,
-	0,
+	FB_ACCELF_TEXT,	/* accel flags */
 	0L,0L,0L,0L,0L,
 	0L,0L,0,	/* No sync info */
 	FB_VMODE_NONINTERLACED,
@@ -2546,14 +2550,13 @@ __initfunc(static void ti3026_setMCLK(CPMINFO struct matrox_hw_state* hw, int fo
 	outTi3026(PMINFO TVP3026_XPIXPLLDATA, pclk_p);
 
 	/* wait for PLL to lock */
-	tmout = 100000;
-	while ((inTi3026(PMINFO TVP3026_XPIXPLLDATA) & 0x40) == 0) {
-		if (--tmout) {
-			printk(KERN_ERR "matroxfb: Memory PLL timeout (too fast CPU or too slow MGA?)\n");
+	for (tmout = 100000; tmout; tmout--) {
+		if (inTi3026(PMINFO TVP3026_XPIXPLLDATA) & 0x40)
 			break;
-		}
 		udelay(10);
-	};
+	}
+	if (!tmout)
+		printk(KERN_ERR "matroxfb: Memory PLL timeout (too fast CPU or too slow MGA?)\n");
 }
 
 __initfunc(static void ti3026_ramdac_init(WPMINFO struct matrox_hw_state* hw)) {
@@ -2639,6 +2642,7 @@ __initfunc(static void MGA1064_reset(WPMINFO struct matrox_hw_state* hw)) {
 static int x7AF4 = 0;    /* flags */
 static int def50 = 0;	/* reg50, & 0x0F, & 0x3000 (only 0x0000, 0x1000, 0x2000 (0x3000 disallowed and treated as 0) */
 
+#if 0
 __initfunc(static int G100_ReadFeatureConn(const struct matrox_fb_info* minfo)) {
 	int ret;
 
@@ -2647,6 +2651,7 @@ __initfunc(static int G100_ReadFeatureConn(const struct matrox_fb_info* minfo)) 
 	mga_outb(M_3DA_WR, 0x02);
 	return ret | ((mga_inb(M_3C2_RD) >> 3) & 0x0C);
 }
+#endif
 
 __initfunc(static void MGAG100_progPixClock(CPMINFO int flags, int m, int n, int p)) {
 	int reg;
@@ -2704,7 +2709,7 @@ __initfunc(static int MGAG100_preinit(WPMINFO struct matrox_hw_state* hw)) {
 	/* ACCESS_FBINFO(capable.cfb4) = 0; ... preinitialized by 0 */
 	ACCESS_FBINFO(capable.vxres) = vxres_g100;
 	/* we know nothing about accelerator... unfortunately */
-	ACCESS_FBINFO(devflags.noaccel) = 1;
+	vesafb_defined.accel_flags = 0;
 	if (pci_find_device(PCI_VENDOR_ID_INTEL, PCI_DEVICE_ID_INTEL_82437, NULL))
 		ACCESS_FBINFO(devflags.nopciretry) = 1;
 	hw->MXoptionReg &= 0xC0000100;
@@ -2993,14 +2998,13 @@ static void Ti3026_restore(CPMINFO struct matrox_hw_state* hw, struct matrox_hw_
 		if (hw->MiscOutReg & 0x08) {
 			int tmout;
 			outTi3026(PMINFO TVP3026_XPLLADDR, 0x3F);
-			tmout = 100000;
-			while (!(inTi3026(PMINFO TVP3026_XPIXPLLDATA) & 0x40)) {
-				if (!--tmout) {
-					printk(KERN_ERR "matroxfb: Pixel PLL not locked (too fast CPU or too slow MGA)\n");
+			for (tmout = 100000; tmout; --tmout) {
+				if (inTi3026(PMINFO TVP3026_XPIXPLLDATA) & 0x40) 
 					break;
-				}
 				udelay(10);
 			}
+			if (!tmout)
+				printk(KERN_ERR "matroxfb: Pixel PLL not locked (too fast CPU or too slow MGA)\n");
 		}
 		outTi3026(PMINFO TVP3026_XMEMPLLCTRL, hw->DACreg[POS3026_XMEMPLLCTRL]);
 		outTi3026(PMINFO TVP3026_XPLLADDR, 0x00);
@@ -3010,14 +3014,13 @@ static void Ti3026_restore(CPMINFO struct matrox_hw_state* hw, struct matrox_hw_
 			int tmout;
 
 			outTi3026(PMINFO TVP3026_XPLLADDR, 0x3F);
-			tmout = 100000;
-			while (!(inTi3026(PMINFO TVP3026_XLOOPPLLDATA) & 0x40)) {
-				if (!--tmout) {
-					printk(KERN_ERR "matroxfb: Loop PLL not locked (too fast CPU or too slow MGA)\n");
+			for (tmout = 100000; tmout; --tmout) {
+				if (inTi3026(PMINFO TVP3026_XLOOPPLLDATA) & 0x40) 
 					break;
-				}
 				udelay(10);
 			}
+			if (!tmout)
+				printk(KERN_ERR "matroxfb: Loop PLL not locked (too fast CPU or too slow MGA)\n");
 		}
 	}
 
@@ -3050,6 +3053,7 @@ static int matroxfb_get_fix(struct fb_fix_screeninfo *fix, int con,
 	fix->line_length = (ACCESS_FBINFO(curr.var.xres_virtual) * ACCESS_FBINFO(curr.var.bits_per_pixel)) >> 3;
 	fix->mmio_start = (void*)ACCESS_FBINFO(mmio_base);
 	fix->mmio_len = ACCESS_FBINFO(mmio_len);
+	fix->accel = ACCESS_FBINFO(devflags.accelerator);
 	return 0;
 #undef minfo
 }
@@ -3244,7 +3248,8 @@ static struct fb_ops matroxfb_ops = {
 	matroxfb_get_cmap,
 	matroxfb_set_cmap,
 	matroxfb_pan_display,
-	matroxfb_ioctl
+	matroxfb_ioctl,
+	NULL			/* mmap */
 };
 
 static int matroxfb_switch(int con, struct fb_info *info)
@@ -3695,6 +3700,9 @@ __initfunc(static int initMatrox2(struct pci_dev* dev, struct matrox_fb_info* mi
 	struct matrox_hw_state* hw = ACCESS_FBINFO(currenthw);
 	int swaps;
 
+	/* set default values... */
+	vesafb_defined.accel_flags = FB_ACCELF_TEXT;
+
 	ACCESS_FBINFO(pcidev) = dev;
 	ACCESS_FBINFO(hw_switch) = known_devs[i].lowlevel;
 	/* ACCESS_FBINFO(milleniumII) = 0 */
@@ -3708,16 +3716,19 @@ __initfunc(static int initMatrox2(struct pci_dev* dev, struct matrox_fb_info* mi
 		if (dev->device == PCI_DEVICE_ID_MATROX_MIL) {
 			dname = "Millenium";
 			swaps = 0;
+			ACCESS_FBINFO(devflags.accelerator) = FB_ACCEL_MATROX_MGA2064W;
 			ACCESS_FBINFO(millenium) = 1;
 		} else 
 		if (dev->device == PCI_DEVICE_ID_MATROX_MIL_2) {
 			dname = "Millenium II";
+			ACCESS_FBINFO(devflags.accelerator) = FB_ACCEL_MATROX_MGA2164W;
 			ACCESS_FBINFO(millenium) = 1;
 			ACCESS_FBINFO(milleniumII) = 1;
 			swaps = 1;
 		} else 
 		if (dev->device == PCI_DEVICE_ID_MATROX_MIL_2_AGP) {
 			dname = "Millenium II (AGP)";
+			ACCESS_FBINFO(devflags.accelerator) = FB_ACCEL_MATROX_MGA2164W_AGP;
 			ACCESS_FBINFO(millenium) = 1;
 			ACCESS_FBINFO(milleniumII) = 1;
 			swaps = 1;
@@ -3725,6 +3736,7 @@ __initfunc(static int initMatrox2(struct pci_dev* dev, struct matrox_fb_info* mi
 #endif
 #ifdef CONFIG_FB_MATROX_MYSTIQUE
 		if (dev->device == PCI_DEVICE_ID_MATROX_MYS) {
+			ACCESS_FBINFO(devflags.accelerator) = FB_ACCEL_MATROX_MGA1064SG;
 			ACCESS_FBINFO(mystique) = 1;
 			if (rev < 3) {
 				dname = "Mystique";
@@ -3739,10 +3751,12 @@ __initfunc(static int initMatrox2(struct pci_dev* dev, struct matrox_fb_info* mi
 #ifdef CONFIG_FB_MATROX_G100
 		if (dev->device == PCI_DEVICE_ID_MATROX_G100) {
 			dname = "Productiva G100";
+			ACCESS_FBINFO(devflags.accelerator) = FB_ACCEL_MATROX_MGAG100;
 			swaps = 1;
 		} else 
 		if (dev->device == PCI_DEVICE_ID_MATROX_G100_AGP) {
 			dname = "Productiva G100 (AGP)";
+			ACCESS_FBINFO(devflags.accelerator) = FB_ACCEL_MATROX_MGAG100;
 			swaps = 1;
 		} else
 #endif
@@ -3942,7 +3956,7 @@ __initfunc(static int initMatrox2(struct pci_dev* dev, struct matrox_fb_info* mi
 	vesafb_defined.green = colors[depth-1].green;
 	vesafb_defined.blue = colors[depth-1].blue;
 	vesafb_defined.bits_per_pixel = colors[depth-1].bits_per_pixel;
-	if (pixclock < 3000)		/* > 330MHz */
+	if (pixclock < 2000)		/* > 500MHz */
 		pixclock = 4000;	/* 250MHz */
 	if (pixclock > 1000000)
 		pixclock = 1000000;	/* 1MHz */
@@ -3980,6 +3994,8 @@ __initfunc(static int initMatrox2(struct pci_dev* dev, struct matrox_fb_info* mi
 
 	if (!ACCESS_FBINFO(devflags.novga))
 		request_region(0x3c0, 32, "matrox");
+	if (noaccel)
+		vesafb_defined.accel_flags &= ~FB_ACCELF_TEXT;
 
 	strcpy(ACCESS_FBINFO(fbcon.modename), "MATROX VGA");
 	ACCESS_FBINFO(fbcon.changevar) = NULL;
@@ -4054,7 +4070,6 @@ __initfunc(static int matrox_init(void)) {
 				/* CMDLINE */
 				memcpy(ACCESS_FBINFO(fbcon.fontname), fontname, sizeof(ACCESS_FBINFO(fbcon.fontname)));
 				/* DEVFLAGS */
-				ACCESS_FBINFO(devflags.noaccel) = noaccel;
 				ACCESS_FBINFO(devflags.inverse) = inverse;
 				ACCESS_FBINFO(devflags.novga) = novga;
 				ACCESS_FBINFO(devflags.nobios) = nobios;
