@@ -55,7 +55,7 @@ int mesh_sync_offset = 15;
 
 int mesh_sync_targets = 0xff;	/* targets to set synchronous (bitmap) */
 int mesh_resel_targets = 0xff;	/* targets that we let disconnect (bitmap) */
-int mesh_debug_targets = 1;	/* print debug for these targets */
+int mesh_debug_targets = 0;	/* print debug for these targets */
 unsigned char use_active_neg = 0;  /* bit mask for SEQ_ACTIVE_NEG if used */
 
 #define ALLOW_SYNC(tgt)		((mesh_sync_targets >> (tgt)) & 1)
@@ -68,7 +68,7 @@ struct proc_dir_entry proc_scsi_mesh = {
 	S_IFDIR | S_IRUGO | S_IXUGO, 2
 };
 
-#define MESH_DBG
+#undef MESH_DBG
 #define N_DBG_LOG	50
 #define N_DBG_SLOG	20
 #define NUM_DBG_EVENTS	13
