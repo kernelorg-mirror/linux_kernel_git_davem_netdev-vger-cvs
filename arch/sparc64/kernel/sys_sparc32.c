@@ -1,4 +1,4 @@
-/* $Id: sys_sparc32.c,v 1.8 1997-04-18 14:34:34 jj Exp $
+/* $Id: sys_sparc32.c,v 1.9 1997-04-21 08:34:24 jj Exp $
  * sys_sparc32.c: Conversion between 32bit and 64bit native syscalls.
  *
  * Copyright (C) 1997 Jakub Jelinek (jj@sunsite.mff.cuni.cz)
@@ -104,7 +104,6 @@ extern asmlinkage long sys_times(struct tms * tbuf);
 extern asmlinkage int sys_getgroups(int gidsetsize, gid_t *grouplist);
 extern asmlinkage int sys_setgroups(int gidsetsize, gid_t *grouplist);
 extern asmlinkage int sys_newuname(struct new_utsname * name);
-extern asmlinkage int sys_uname(struct old_utsname * name);
 extern asmlinkage int sys_olduname(struct oldold_utsname * name);
 extern asmlinkage int sys_sethostname(char *name, int len);
 extern asmlinkage int sys_gethostname(char *name, int len);
@@ -672,53 +671,81 @@ asmlinkage long sys32_write(unsigned int fd, u32 buf, u32 count)
 	return sys_write(fd, (const char *)A(buf), (unsigned long)count);
 }
 
+struct iovec32 { u32 iov_base; __kernel_size_t32 iov_len; };
+
 asmlinkage long sys32_readv(u32 fd, u32 vector, u32 count)
 {
-	struct iovec32 { u32 iov_base; __kernel_size_t32 iov_len; };
 	struct iovec *v;
+	struct iovec vf[UIO_FASTIOV];
 	u32 i;
 	long ret;
 	unsigned long old_fs;
 	
 	if (!count) return 0; if (count > UIO_MAXIOV) return -EINVAL;
-	v = kmalloc (count * sizeof (struct iovec), GFP_KERNEL); if (!v) return -ENOMEM;
+	if (count <= UIO_FASTIOV)
+		v = vf;
+	else {
+		lock_kernel ();
+		v = kmalloc (count * sizeof (struct iovec), GFP_KERNEL);
+		if (!v) {
+			ret = -ENOMEM;
+			goto out;
+		}
+	}
 	for (i = 0; i < count; i++) {
 		if (__get_user ((unsigned long)(v[i].iov_base), &((((struct iovec32 *)A(vector))+i)->iov_base)) ||
 		    __get_user (v[i].iov_len, &((((struct iovec32 *)A(vector))+i)->iov_len))) {
-			kfree (v);
-			return -EFAULT;
+		    	ret = -EFAULT;
+		    	goto out;
 		}
 	}
 	old_fs = get_fs();
 	set_fs (KERNEL_DS);
 	ret = sys_readv((unsigned long)fd, v, (unsigned long)count);
 	set_fs (old_fs);
-	kfree (v);
+out:
+	if (count > UIO_FASTIOV) {
+		kfree (v);
+		unlock_kernel ();
+	}
 	return ret;
 }
 
 asmlinkage long sys32_writev(u32 fd, u32 vector, u32 count)
 {
-	struct iovec32 { u32 iov_base; __kernel_size_t32 iov_len; };
 	struct iovec *v;
+	struct iovec vf[UIO_FASTIOV];
 	u32 i;
 	long ret;
 	unsigned long old_fs;
 	
 	if (!count) return 0; if (count > UIO_MAXIOV) return -EINVAL;
-	v = kmalloc (count * sizeof (struct iovec), GFP_KERNEL); if (!v) return -ENOMEM;
+	if (count <= UIO_FASTIOV)
+		v = vf;
+	else {
+		lock_kernel ();
+		v = kmalloc (count * sizeof (struct iovec), GFP_KERNEL);
+		if (!v) {
+			ret = -ENOMEM;
+			goto out;
+		}
+	}
 	for (i = 0; i < count; i++) {
 		if (__get_user ((unsigned long)(v[i].iov_base), &((((struct iovec32 *)A(vector))+i)->iov_base)) ||
 		    __get_user (v[i].iov_len, &((((struct iovec32 *)A(vector))+i)->iov_len))) {
-			kfree (v);
-			return -EFAULT;
+			ret = -EFAULT;
+			goto out;
 		}
 	}
 	old_fs = get_fs();
 	set_fs (KERNEL_DS);
 	ret = sys_writev((unsigned long)fd, v, (unsigned long)count);
 	set_fs (old_fs);
-	kfree (v);
+out:	
+	if (count > UIO_FASTIOV) {
+		kfree (v);
+		unlock_kernel ();
+	}
 	return ret;
 }
 
@@ -1187,6 +1214,7 @@ asmlinkage int sys32_nanosleep(u32 rqtp, u32 rmtp)
 		if (__put_user (t.tv_sec, &(((struct timespec32 *)A(rmtp))->tv_sec)) ||
 	    	    __put_user (t.tv_nsec, &(((struct timespec32 *)A(rmtp))->tv_nsec)))
 			return -EFAULT;
+	}
 	return ret;
 }
 
@@ -1227,7 +1255,6 @@ asmlinkage int sys32_reboot(int magic1, int magic2, int cmd, u32 arg)
 	return sys_reboot(magic1, magic2, cmd, (void *)A(arg));
 }
 
-/* Continue here */
 asmlinkage int sys32_acct(u32 name)
 {
 	return sys_acct((const char *)A(name));
@@ -1235,32 +1262,82 @@ asmlinkage int sys32_acct(u32 name)
 
 asmlinkage int sys32_getresuid(u32 ruid, u32 euid, u32 suid)
 {
-	return sys_getresuid((uid_t *)A(ruid), (uid_t *)A(euid), (uid_t *)A(suid));
+	uid_t a, b, c;
+	int ret;
+	unsigned long old_fs = get_fs();
+		
+	set_fs (KERNEL_DS);
+	ret = sys_getresuid(&a, &b, &c);
+	set_fs (old_fs);
+	if (put_user (a, (__kernel_uid_t32 *)A(ruid)) ||
+	    put_user (b, (__kernel_uid_t32 *)A(euid)) ||
+	    put_user (c, (__kernel_uid_t32 *)A(suid)))
+		return -EFAULT;
+	return ret;
 }
 
+struct tms32 {
+	__kernel_clock_t32 tms_utime;
+	__kernel_clock_t32 tms_stime;
+	__kernel_clock_t32 tms_cutime;
+	__kernel_clock_t32 tms_cstime;
+};
+                                
 asmlinkage long sys32_times(u32 tbuf)
 {
-	return sys_times((struct tms *)A(tbuf));
+	struct tms t;
+	long ret;
+	unsigned long old_fs = get_fs ();
+	
+	set_fs (KERNEL_DS);
+	ret = sys_times(tbuf ? &t : NULL);
+	set_fs (old_fs);
+	if (tbuf && (
+	    put_user (t.tms_utime, &(((struct tms32 *)A(tbuf))->tms_utime)) ||
+	    __put_user (t.tms_stime, &(((struct tms32 *)A(tbuf))->tms_stime)) ||
+	    __put_user (t.tms_cutime, &(((struct tms32 *)A(tbuf))->tms_cutime)) ||
+	    __put_user (t.tms_cstime, &(((struct tms32 *)A(tbuf))->tms_cstime))))
+		return -EFAULT;
+	return ret;
 }
 
 asmlinkage int sys32_getgroups(int gidsetsize, u32 grouplist)
 {
-	return sys_getgroups(gidsetsize, (gid_t *)A(grouplist));
+	gid_t gl[NGROUPS];
+	int ret, i;
+	unsigned long old_fs = get_fs ();
+	
+	set_fs (KERNEL_DS);
+	ret = sys_getgroups(gidsetsize, gl);
+	set_fs (old_fs);
+	if (ret > 0 && ret <= NGROUPS)
+		for (i = 0; i < ret; i++, grouplist += sizeof(__kernel_gid_t32))
+			if (__put_user (gl[i], (__kernel_gid_t32 *)A(grouplist)))
+				return -EFAULT;
+	return ret;
 }
 
 asmlinkage int sys32_setgroups(int gidsetsize, u32 grouplist)
 {
-	return sys_setgroups(gidsetsize, (gid_t *)A(grouplist));
+	gid_t gl[NGROUPS];
+	int ret, i;
+	unsigned long old_fs = get_fs ();
+	
+	if ((unsigned) gidsetsize > NGROUPS)
+		return -EINVAL;
+	for (i = 0; i < gidsetsize; i++, grouplist += sizeof(__kernel_gid_t32))
+		if (__get_user (gl[i], (__kernel_gid_t32 *)A(grouplist)))
+			return -EFAULT;
+        set_fs (KERNEL_DS);
+	ret = sys_setgroups(gidsetsize, gl);
+	set_fs (old_fs);
+	return ret;
 }
 
 asmlinkage int sys32_newuname(u32 name)
 {
+	/* utsname is the same :)) */
 	return sys_newuname((struct new_utsname *)A(name));
-}
-
-asmlinkage int sys32_uname(u32 name)
-{
-	return sys_uname((struct old_utsname *)A(name));
 }
 
 asmlinkage int sys32_olduname(u32 name)
@@ -1283,14 +1360,41 @@ asmlinkage int sys32_setdomainname(u32 name, int len)
 	return sys_setdomainname((char *)A(name), len);
 }
 
+struct rlimit32 {
+	s32	rlim_cur;
+	s32	rlim_max;
+};
+
 asmlinkage int sys32_getrlimit(unsigned int resource, u32 rlim)
 {
-	return sys_getrlimit(resource, (struct rlimit *)A(rlim));
+	struct rlimit r;
+	int ret;
+	unsigned long old_fs = get_fs ();
+	
+	set_fs (KERNEL_DS);
+	ret = sys_getrlimit(resource, &r);
+	set_fs (old_fs);
+	if (!ret && (
+	    put_user (r.rlim_cur, &(((struct rlimit32 *)A(rlim))->rlim_cur)) ||
+	    __put_user (r.rlim_max, &(((struct rlimit32 *)A(rlim))->rlim_max))))
+		return -EFAULT;
+	return ret;
 }
 
 asmlinkage int sys32_setrlimit(unsigned int resource, u32 rlim)
 {
-	return sys_setrlimit(resource, (struct rlimit *)A(rlim));
+	struct rlimit r;
+	int ret;
+	unsigned long old_fs = get_fs ();
+
+	if (resource >= RLIM_NLIMITS) return -EINVAL;	
+	if (get_user (r.rlim_cur, &(((struct rlimit32 *)A(rlim))->rlim_cur)) ||
+	    __get_user (r.rlim_max, &(((struct rlimit32 *)A(rlim))->rlim_max)))
+		return -EFAULT;
+	set_fs (KERNEL_DS);
+	ret = sys_setrlimit(resource, &r);
+	set_fs (old_fs);
+	return ret;
 }
 
 asmlinkage int sys32_getrusage(int who, u32 ru)
@@ -1313,6 +1417,7 @@ asmlinkage int sys32_time(u32 tloc)
 
 asmlinkage int sys32_gettimeofday(u32 tv, u32 tz)
 {
+	/* both timeval and timezone are ok :)) */
 	return sys_gettimeofday((struct timeval *)A(tv), (struct timezone *)A(tz));
 }
 
@@ -1321,22 +1426,86 @@ asmlinkage int sys32_settimeofday(u32 tv, u32 tz)
 	return sys_settimeofday((struct timeval *)A(tv), (struct timezone *)A(tz));
 }
 
+struct timex32 {
+	unsigned int modes;
+	s32 offset;
+	s32 freq;
+	s32 maxerror;
+	s32 esterror;
+	int status;
+	s32 constant;
+	s32 precision;
+	s32 tolerance;
+	struct timeval time;
+	s32 tick;
+	s32 ppsfreq;
+	s32 jitter;
+	int shift;
+	s32 stabil;
+	s32 jitcnt;
+	s32 calcnt;
+	s32 errcnt;
+	s32 stbcnt;
+	int  :32; int  :32; int  :32; int  :32;
+	int  :32; int  :32; int  :32; int  :32;
+	int  :32; int  :32; int  :32; int  :32;
+};
+
 asmlinkage int sys32_adjtimex(u32 txc_p)
 {
-	return sys_adjtimex((struct timex *)A(txc_p));
+	struct timex t;
+	int ret;
+	unsigned long old_fs = get_fs ();
+
+	if (get_user (t.modes, &(((struct timex32 *)A(txc_p))->modes)) ||
+	    __get_user (t.offset, &(((struct timex32 *)A(txc_p))->offset)) ||
+	    __get_user (t.freq, &(((struct timex32 *)A(txc_p))->freq)) ||
+	    __get_user (t.maxerror, &(((struct timex32 *)A(txc_p))->maxerror)) ||
+	    __get_user (t.esterror, &(((struct timex32 *)A(txc_p))->esterror)) ||
+	    __get_user (t.status, &(((struct timex32 *)A(txc_p))->status)) ||
+	    __get_user (t.constant, &(((struct timex32 *)A(txc_p))->constant)) ||
+	    __get_user (t.tick, &(((struct timex32 *)A(txc_p))->tick)) ||
+	    __get_user (t.shift, &(((struct timex32 *)A(txc_p))->shift)))
+		return -EFAULT;
+	set_fs (KERNEL_DS);
+	ret = sys_adjtimex(&t);
+	set_fs (old_fs);
+	if ((unsigned)ret >= 0 && (
+	    __put_user (t.modes, &(((struct timex32 *)A(txc_p))->modes)) ||
+	    __put_user (t.offset, &(((struct timex32 *)A(txc_p))->offset)) ||
+	    __put_user (t.freq, &(((struct timex32 *)A(txc_p))->freq)) ||
+	    __put_user (t.maxerror, &(((struct timex32 *)A(txc_p))->maxerror)) ||
+	    __put_user (t.esterror, &(((struct timex32 *)A(txc_p))->esterror)) ||
+	    __put_user (t.status, &(((struct timex32 *)A(txc_p))->status)) ||
+	    __put_user (t.constant, &(((struct timex32 *)A(txc_p))->constant)) ||
+	    __put_user (t.precision, &(((struct timex32 *)A(txc_p))->precision)) ||
+	    __put_user (t.tolerance, &(((struct timex32 *)A(txc_p))->tolerance)) ||
+	    __put_user (t.time.tv_sec, &(((struct timex32 *)A(txc_p))->time.tv_sec)) ||
+	    __put_user (t.time.tv_usec, &(((struct timex32 *)A(txc_p))->time.tv_usec)) ||
+	    __put_user (t.tick, &(((struct timex32 *)A(txc_p))->tick)) ||
+	    __put_user (t.ppsfreq, &(((struct timex32 *)A(txc_p))->ppsfreq)) ||
+	    __put_user (t.jitter, &(((struct timex32 *)A(txc_p))->jitter)) ||
+	    __put_user (t.shift, &(((struct timex32 *)A(txc_p))->shift)) ||
+	    __put_user (t.stabil, &(((struct timex32 *)A(txc_p))->stabil)) ||
+	    __put_user (t.jitcnt, &(((struct timex32 *)A(txc_p))->jitcnt)) ||
+	    __put_user (t.calcnt, &(((struct timex32 *)A(txc_p))->calcnt)) ||
+	    __put_user (t.errcnt, &(((struct timex32 *)A(txc_p))->errcnt)) ||
+	    __put_user (t.stbcnt, &(((struct timex32 *)A(txc_p))->stbcnt))))
+		return -EFAULT;
+	return ret;
 }
 
-asmlinkage int sys32_msync(u32 start, u32 len, int flags)
+asmlinkage int sys32_msync(u32 start, __kernel_size_t32 len, int flags)
 {
 	return sys_msync((unsigned long)start, (size_t)len, flags);
 }
 
-asmlinkage int sys32_mlock(u32 start, u32 len)
+asmlinkage int sys32_mlock(u32 start, __kernel_size_t32 len)
 {
 	return sys_mlock((unsigned long)start, (size_t)len);
 }
 
-asmlinkage int sys32_munlock(u32 start, u32 len)
+asmlinkage int sys32_munlock(u32 start, __kernel_size_t32 len)
 {
 	return sys_munlock((unsigned long)start, (size_t)len);
 }
@@ -1346,12 +1515,12 @@ asmlinkage unsigned long sparc32_brk(u32 brk)
 	return sys_brk((unsigned long)brk);
 }
 
-asmlinkage int sys32_munmap(u32 addr, u32 len)
+asmlinkage int sys32_munmap(u32 addr, __kernel_size_t32 len)
 {
 	return sys_munmap((unsigned long)addr, (size_t)len);
 }
 
-asmlinkage int sys32_mprotect(u32 start, u32 len, u32 prot)
+asmlinkage int sys32_mprotect(u32 start, __kernel_size_t32 len, u32 prot)
 {
 	return sys_mprotect((unsigned long)start, (size_t)len, (unsigned long)prot);
 }
@@ -1373,6 +1542,7 @@ asmlinkage int sys32_swapon(u32 specialfile, int swap_flags)
 
 asmlinkage int sys32_bind(int fd, u32 umyaddr, int addrlen)
 {
+	/* sockaddr is the same :)) */
 	return sys_bind(fd, (struct sockaddr *)A(umyaddr), addrlen);
 }
 
@@ -1396,28 +1566,31 @@ asmlinkage int sys32_getpeername(int fd, u32 usockaddr, u32 usockaddr_len)
 	return sys_getpeername(fd, (struct sockaddr *)A(usockaddr), (int *)A(usockaddr_len));
 }
 
-asmlinkage int sys32_send(int fd, u32 buff, u32 len, unsigned flags)
+asmlinkage int sys32_send(int fd, u32 buff, __kernel_size_t32 len, unsigned flags)
 {
 	return sys_send(fd, (void *)A(buff), (size_t)len, flags);
 }
 
-asmlinkage int sys32_sendto(int fd, u32 buff, u32 len, unsigned flags, u32 addr, int addr_len)
+asmlinkage int sys32_sendto(int fd, u32 buff, __kernel_size_t32 len, unsigned flags, u32 addr, int addr_len)
 {
 	return sys_sendto(fd, (void *)A(buff), (size_t)len, flags, (struct sockaddr *)A(addr), addr_len);
 }
 
-asmlinkage int sys32_recv(int fd, u32 ubuf, u32 size, unsigned flags)
+asmlinkage int sys32_recv(int fd, u32 ubuf, __kernel_size_t32 size, unsigned flags)
 {
 	return sys_recv(fd, (void *)A(ubuf), (size_t)size, flags);
 }
 
-asmlinkage int sys32_recvfrom(int fd, u32 ubuf, u32 size, unsigned flags, u32 addr, u32 addr_len)
+asmlinkage int sys32_recvfrom(int fd, u32 ubuf, __kernel_size_t32 size, unsigned flags, u32 addr, u32 addr_len)
 {
 	return sys_recvfrom(fd, (void *)A(ubuf), (size_t)size, flags, (struct sockaddr *)A(addr), (int *)A(addr_len));
 }
  
 asmlinkage int sys32_setsockopt(int fd, int level, int optname, u32 optval, int optlen)
 {
+	/* XXX handle ip_fw32->ip_fw conversion for IP firewalling and accounting.
+	       Do it using some macro in ip_sockglue.c
+	   Other optval arguments are mostly just ints or 32<->64bit transparent */
 	return sys_setsockopt(fd, level, optname, (char *)A(optval), optlen);
 }
 
@@ -1426,6 +1599,7 @@ asmlinkage int sys32_getsockopt(int fd, int level, int optname, u32 optval, u32 
 	return sys_getsockopt(fd, level, optname, (char *)A(optval), (int *)A(optlen));
 }
 
+/* Continue here */
 asmlinkage int sys32_sendmsg(int fd, u32 msg, unsigned flags)
 {
 	return sys_sendmsg(fd, (struct msghdr *)A(msg), flags);
@@ -1476,7 +1650,7 @@ asmlinkage int sparc32_sigaction (int signum, u32 action, u32 oldaction)
 	if (oldaction) {
 		err = -EFAULT;
 		old_sa.sa_handler = (unsigned)(u64)(p->sa_handler);
-		old_sa.sa_mask = (sigset32_t)(p->sa_mask);
+		old_sa.sa_mask = (sigset_t32)(p->sa_mask);
 		old_sa.sa_flags = (unsigned)(p->sa_flags);
 		old_sa.sa_restorer = (unsigned)(u64)(p->sa_restorer);
 		if (copy_to_user(A(oldaction), p, sizeof(struct sigaction32)))
@@ -1533,7 +1707,7 @@ void *do_ncp_super_data_conv(void *raw_data)
 	return raw_data;
 }
 
-truct smb_mount_data32 {
+struct smb_mount_data32 {
         int version;
         unsigned int fd;
         __kernel_uid_t32 mounted_uid;
@@ -1561,7 +1735,7 @@ void *do_smb_super_data_conv(void *raw_data)
 	s->file_mode = s32->file_mode;
 	s->gid = s32->gid;
 	s->uid = s32->uid;
-	memmove (&s->addr, &s32->addr, (&s->uid - &s->addr));
+	memmove (&s->addr, &s32->addr, (((long)&s->uid) - ((long)&s->addr)));
 	s->mounted_uid = s32->mounted_uid;
 	return raw_data;
 }
