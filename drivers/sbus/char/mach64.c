@@ -1,4 +1,4 @@
-/* $Id: mach64.c,v 1.2 1997-08-21 08:03:21 davem Exp $
+/* $Id: mach64.c,v 1.3 1997-08-23 10:03:52 ecd Exp $
  * mach64.c: Ultra/PCI Mach64 console driver.
  *
  * Just about all of this is from the PPC/mac driver, see that for
@@ -42,7 +42,7 @@ static struct mach64_regvals mach64_reg_init_20 = {
 	{ 0, 0, 0 },
 	{ 0x2e02a7, 0x2e02a7, 0x2e02a7},
 	{ 0x3070200, 0x3070200, 0x3070200},
-	{ 0xa00cb22, 0xb00cb23, 0xe00cb24 },
+	{ 0x200cb22, 0x300cb23, 0x600cb24 },
 	
 	0x9f00d2, 0x3ff0429, 0x30400, 0x28000000,
 	{ 0x00, 0xaa }
@@ -53,7 +53,7 @@ static struct mach64_regvals mach64_reg_init_18 = {
 	{ 0, 0, 0 },
 	{ 0x300295, 0x300194, 0x300194 },
 	{ 0x3060200, 0x30e0300, 0x30e0300 },
-	{ 0xa00cb21, 0xb00cb22, 0xe00cb23 },
+	{ 0x200cb21, 0x300cb22, 0x600cb23 },
     
     0x8f00b5, 0x3650392, 0x230368, 0x24000000,
     { 0x00, 0x9d }
@@ -66,7 +66,7 @@ static struct mach64_regvals mach64_reg_init_17 = {
 
     { 0x2c0283, 0x2c0182, 0x2c0182 },
     { 0x3060200, 0x30a0300, 0x30a0300 },
-    { 0xa00cb21, 0xb00cb22, 0xe00cb23 },
+    { 0x200cb21, 0x300cb22, 0x600cb23 },
     
     0x7f00a3, 0x2ff031f, 0x30300, 0x20000000,
     { 0x01, 0xf7 }
@@ -78,7 +78,7 @@ static struct mach64_regvals mach64_reg_init_15 = {
 
     { 0x310284, 0x310183, 0x310183 },
     { 0x3060200, 0x3090300, 0x3090600 },
-    { 0xa00cb21, 0xb00cb22, 0xe00cb23 },
+    { 0x200cb21, 0x300cb22, 0x600cb23 },
     
     0x7f00a5, 0x2ff0325, 0x260302, 0x20000000,
     { 0x01, 0xeb }
@@ -89,7 +89,7 @@ static struct mach64_regvals mach64_reg_init_14 = {
 	{ 0, 0, 0 },
     { 0x310284, 0x310183, 0x310183 },
     { 0x3060200, 0x3080300, 0x30f0600 },
-    { 0xa00cb21, 0xb00cb22, 0xe00cb23 },
+    { 0x200cb21, 0x300cb22, 0x600cb23 },
     
     0x7f00a7, 0x2ff0325, 0x260302, 0x20000000,
     { 0x01, 0xcc }
@@ -101,7 +101,7 @@ static struct mach64_regvals mach64_reg_init_13 = {
 
     { 0x28026d, 0x28016c, 0x28016c },
     { 0x3060200, 0x3080300, 0x30f0600 },
-    { 0xa00cb21, 0xb00cb21, 0xe00cb22 },
+    { 0x200cb21, 0x300cb21, 0x600cb22 },
     
     0x67008f, 0x26f029a, 0x230270, 0x1a000000,
     { 0x01, 0xb4 }
@@ -112,7 +112,7 @@ static struct mach64_regvals mach64_reg_init_12 = {
 	{ 0, 0, 0 },
     { 0x2a0267, 0x2a0166, 0x2a0565 },
     { 0x3040200, 0x3060300, 0x30d0600 },
-    { 0xa00cb21, 0xb00cb21, 0xe00cb22 },
+    { 0x200cb21, 0x300cb21, 0x600cb22 },
     
     0x630083, 0x2570270, 0x30258, 0x19000000,
     { 0x01, 0x9c }
@@ -123,9 +123,9 @@ static struct mach64_regvals mach64_reg_init_12 = {
 static struct mach64_regvals mach64_reg_init_11 = {
 	{ 0, 0, 0 },
     
-    { 0x2f026c, 0x2f016b, 0x2f056a },
-    { 0x3040200, 0x3060300, 0x30d0600 },
-    { 0xa00cb21, 0xb00cb21, 0xe00cb22 },
+    { 0x002f026c, 0x002f016b, 0x002f056a },
+    { 0x03040200, 0x03060300, 0x030d0600 },
+    { 0x0207cb21, 0x0307cb21, 0x0607cb22 },
     
     0x630081, 0x257029b, 0x6027c, 0x19000000,
     { 0x01, 0x9d }
@@ -137,7 +137,7 @@ static struct mach64_regvals mach64_reg_init_10 = {
 	{ 0, 0, 0 },
     { 0x30026a, 0x300169, 0x300568 },
     { 0x3030200, 0x3050300, 0x30b0600 },
-    { 0xa00cb21, 0xb00cb21, 0xe00cb22 },
+    { 0x200cb21, 0x300cb21, 0x600cb22 },
     
     0x630083, 0x2570273, 0x40258, 0x19000000,
     { 0x02, 0xfb }
@@ -150,7 +150,7 @@ static struct mach64_regvals mach64_reg_init_6 = {
 
     { 0x280259, 0x280158, 0x280557 },
     { 0x3030200, 0x3040300, 0x3080600 },
-    { 0xa00cb21, 0xb00cb21, 0xe00cb22 },
+    { 0x200cb21, 0x300cb21, 0x600cb22 },
     
     0x4f006b, 0x1df020c, 0x2301e2, 0x14000000,
     { 0x02, 0xbe }
@@ -162,7 +162,7 @@ static struct mach64_regvals mach64_reg_init_5 = {
 	
     { 0x2c0253, 0x2c0152, 0x2c0551 },
     { 0x3030200, 0x3040300, 0x3060600 },
-    { 0xa00cb21, 0xb00cb21, 0xe00cb22 },
+    { 0x200cb21, 0x300cb21, 0x600cb22 },
     
     0x4f0063, 0x1df020c, 0x2201e9, 0x14000000,
     { 0x02, 0x9e }
@@ -290,7 +290,7 @@ static char mstr[] = "Hello World!";
 static void mach64_hello(void)
 {
 	unsigned long fbuff = pcivga_membase + MACH64_FBOFF + 0x1000;
-	unsigned long *fb;
+	unsigned int *fb;
 	unsigned int bg = 0;
 	unsigned int fg = 0xffffffff;
 	unsigned char *fp, *msg;
@@ -300,16 +300,16 @@ static void mach64_hello(void)
 	while(*msg) {
 		int l;
 
-		fb = (unsigned long *) (fbuff + (8 * i++));
+		fb = (unsigned int *) (fbuff + (16 * i++));
 
 		fp = &vga_font[*msg * 16];
 		for(l = 0; l < 16; l++) {
 			int bits = *fp++;
-			fb[3] = (expand_bits_16[bits >> 6] & fg) ^ bg;
-			fb[2] = (expand_bits_16[(bits >> 4) & 3] & fg) ^ bg;
-			fb[1] = (expand_bits_16[(bits >> 2) & 3] & fg) ^ bg;
-			fb[0] = (expand_bits_16[bits & 3] & fg) ^ bg;
-			fb = (unsigned long *)
+			fb[0] = (expand_bits_16[bits >> 6] & fg) ^ bg;
+			fb[1] = (expand_bits_16[(bits >> 4) & 3] & fg) ^ bg;
+			fb[2] = (expand_bits_16[(bits >> 2) & 3] & fg) ^ bg;
+			fb[3] = (expand_bits_16[bits & 3] & fg) ^ bg;
+			fb = (unsigned int *)
 				(((unsigned long)fb) + 1600);
 		}
 		msg++;
@@ -323,10 +323,12 @@ int mach64_init(void)
 	struct mach64_regvals *init;
 	struct pci_dev *pdev;
 	unsigned long addr, tmp;
+	unsigned short cmd;
 	int mode, cmode;
+	int i;
 
 	/* XXX Tweak these */
-	mode = 9;
+	mode = 10;
 	cmode = 1;
 
 	init = mach64_reg_init[mode];
@@ -341,6 +343,10 @@ int mach64_init(void)
 		return -1;
 
 	/* PSYCHO probing/fixup code has enabled IO/MEM in config space for us. */
+	pcibios_read_config_word(pdev->bus->number, pdev->devfn,
+				 PCI_COMMAND, &cmd);
+	printk("%s: cmd = %04x\n", __FUNCTION__, cmd);
+
 	addr = pdev->base_address[0];
 	pcivga_iobase = pcivga_membase = 0;
 	if((addr & PCI_BASE_ADDRESS_SPACE) == PCI_BASE_ADDRESS_SPACE_IO)
@@ -358,10 +364,11 @@ int mach64_init(void)
 		prom_printf("mach64_init: I/O or MEM baseaddr is missing\n");
 		prom_printf("mach64_init: ba[0]=%016lx ba[1]=%016lx\n",
 			    pdev->base_address[0], pdev->base_address[1]);
+		prom_halt();
 	}
 
-	prom_printf("mach64_init: IOBASE[%016lx] MEMBASE[%016lx]\n",
-		    pcivga_iobase, pcivga_membase);
+	printk("mach64_init: IOBASE[%016lx] MEMBASE[%016lx]\n",
+		pcivga_iobase, pcivga_membase);
 
 	switch(pcivga_readl(MACH64_REGOFF + MEM_CNTL) & MEM_SIZE_ALIAS) {
 	case MEM_SIZE_512K:
@@ -387,11 +394,15 @@ int mach64_init(void)
 		break;
 	}
 
-	is_vt_chip = (pcivga_readl(MACH64_REGOFF + CONFIG_CHIP_ID) & CFG_CHIP_TYPE) ==
-		MACH64_VT_ID;
+	is_vt_chip = (pcivga_readl(MACH64_REGOFF + CONFIG_CHIP_ID)
+					& CFG_CHIP_TYPE) == MACH64_VT_ID;
 
-	prom_printf("mach64_init: total_vram[%08x] is_vt_chip[%d]\n",
-		    total_vram, is_vt_chip);
+	printk("mach64_init: MEM_CNTL[%lx]: %08x\n",
+		pcivga_membase + MACH64_REGOFF + MEM_CNTL,
+		pcivga_readl(MACH64_REGOFF + MEM_CNTL));
+
+	printk("mach64_init: total_vram[%08x] is_vt_chip[%d]\n",
+		total_vram, is_vt_chip);
 
 	/* Ack any pending host/fifo errors. */
 	pcivga_writel(pcivga_readl(MACH64_REGOFF+BUS_CNTL)|BUS_HOST_ERR_ACK|BUS_FIFO_ERR_ACK,
@@ -409,6 +420,10 @@ int mach64_init(void)
 
 	tmp = pcivga_readb(MACH64_REGOFF + CRTC_GEN_CNTL + 3);
 	pcivga_writeb(tmp | (CRTC_EXT_DISP_EN >> 24), MACH64_REGOFF + CRTC_GEN_CNTL + 3);
+
+	/* Turn off Vesa blanking. */
+	tmp = pcivga_readb(MACH64_REGOFF + CRTC_GEN_CNTL);
+	pcivga_writeb(tmp & ~(0x4c), MACH64_REGOFF + CRTC_GEN_CNTL);
 
 	tmp = pcivga_readb(MACH64_REGOFF + GEN_TEST_CNTL);
 	pcivga_writeb(tmp | GEN_OVR_OUTPUT_EN, MACH64_REGOFF + GEN_TEST_CNTL);
@@ -428,15 +443,17 @@ int mach64_init(void)
 	} else {
 		int i;
 
+#if 1
 		mach64_waitq(2);
 		pcivga_writeb(0xff, MACH64_REGOFF + DAC_MASK);
 		pcivga_writeb(0x0, MACH64_REGOFF + DAC_W_INDEX);
 		for(i = 0; i < 256; i++) {
-			mach64_waitq(2);
+			mach64_waitq(3);
 			pcivga_writeb(i, MACH64_REGOFF + DAC_DATA);
 			pcivga_writeb(i, MACH64_REGOFF + DAC_DATA);
 			pcivga_writeb(i, MACH64_REGOFF + DAC_DATA);
 		}
+#endif
 
 		mach64_st_pll(PLL_MACRO_CNTL, 0xb5);
 		mach64_st_pll(PLL_REF_DIV, 0x2d);
@@ -474,12 +491,18 @@ int mach64_init(void)
 	pcivga_writel(0x590e10ff, MACH64_REGOFF + BUS_CNTL);
 
 	tmp = pcivga_readl(MACH64_REGOFF + MEM_CNTL) & MEM_SIZE_ALIAS;
-	tmp |= (0xe00cb23 & ~MEM_SIZE_ALIAS);
+	tmp |= (init->mem_cntl[cmode] & ~MEM_SIZE_ALIAS);
+#if 1
 	if(total_vram >= 0x400000) {
-		tmp &= 0xffff0000;
+		tmp &= (0xffff0000 | MEM_SIZE_ALIAS);
 		tmp |= 0x0538;
 	}
+#endif
 	pcivga_writel(tmp, MACH64_REGOFF + MEM_CNTL);
+
+	printk("mach64_init: MEM_CNTL[%lx]: %08x\n",
+		pcivga_membase + MACH64_REGOFF + MEM_CNTL,
+		pcivga_readl(MACH64_REGOFF + MEM_CNTL));
 
 	pcivga_writel(0x2, MACH64_REGOFF + CRTC_INT_CNTL);
 
@@ -499,16 +522,22 @@ int mach64_init(void)
 	pcivga_writeb(((char *)&init->crtc_gen_cntl[cmode])[0],
 		      MACH64_REGOFF + CRTC_EXT_DISP);
 
-	pcivga_writel(0x300, MACH64_REGOFF + GEN_TEST_CNTL);
+	pcivga_writel(GUI_ENGINE_ENABLE|BLOCK_WRITE_ENABLE|GEN_OVR_OUTPUT_EN,
+		      MACH64_REGOFF + GEN_TEST_CNTL);
 
+#if 1
 	mach64_set_palette(&default_red[0], &default_grn[0],
 			   &default_blu[0], 0, 16);
+#endif
 
-	memset((char *)pcivga_membase + MACH64_FBOFF, 0, (4 * 1024 * 1024));
+	for (i = (600 * 1600 * 2) / sizeof(unsigned); i; --i)
+		pcivga_writel(0, MACH64_FBOFF + i * sizeof(unsigned));
 
 	mach64_hello();
 
+#if 0
 	prom_halt();
+#endif
 
 	return 0;
 }
