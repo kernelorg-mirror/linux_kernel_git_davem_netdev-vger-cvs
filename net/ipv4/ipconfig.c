@@ -1,5 +1,5 @@
 /*
- *  $Id: ipconfig.c,v 1.36 2001-04-30 04:51:46 davem Exp $
+ *  $Id: ipconfig.c,v 1.37 2001-04-30 18:54:12 davem Exp $
  *
  *  Automatic Configuration of IP -- use DHCP, BOOTP, RARP, or
  *  user-supplied information to configure own IP address and routes.
@@ -94,10 +94,16 @@
  * Public IP configuration
  */
 
+/* This is used by platforms which might be able to set the ipconfig
+ * variabled using firmware environment vars.  If this is set, it will
+ * ignore such firmware variables.
+ */
+int ic_set_manually __initdata = 0;		/* IPconfig parameters set manually */
+
 int ic_enable __initdata = 0;			/* IP config enabled? */
 
 /* Protocol choice */
-static int ic_proto_enabled __initdata = 0
+int ic_proto_enabled __initdata = 0
 #ifdef IPCONFIG_BOOTP
 			| IC_BOOTP
 #endif
@@ -466,19 +472,6 @@ static void __init ic_rarp_send_if(struct ic_device *d)
 	arp_send(ARPOP_RREQUEST, ETH_P_RARP, 0, dev, 0, NULL,
 		 dev->dev_addr, dev->dev_addr);
 }
-
-/*
- *  Send RARP request packet over all devices which allow RARP.
- */
-static void __init ic_rarp_send(void)
-{
-	struct ic_device *d;
-
-	for (d=ic_first_dev; d; d=d->next)
-		if (d->able & IC_RARP)
-			ic_rarp_send_if(d);
-}
-
 #endif
 
 /*
@@ -702,20 +695,6 @@ static void __init ic_bootp_send_if(struct ic_device *d, u32 jiffies)
 	     dev->hard_header(skb, dev, ntohs(skb->protocol), dev->broadcast, dev->dev_addr, skb->len) < 0) ||
 	    dev_queue_xmit(skb) < 0)
 		printk("E");
-}
-
-
-/*
- *  Send DHCP/BOOTP requests to all interfaces.
- */
-static void __init ic_bootp_send(u32 jiffies)
-{
-	struct ic_device *d;
-
-	for(d = ic_first_dev; d; d=d->next) {
-		if (d->able & IC_BOOTP)
-			ic_bootp_send_if(d, jiffies);
-	}
 }
 
 
@@ -1071,7 +1050,7 @@ static int __init ic_dynamic(void)
 #ifdef CONFIG_PROC_FS
 
 static int pnp_get_info(char *buffer, char **start,
-			off_t offset, int length, int dummy)
+			off_t offset, int length)
 {
 	int len;
 
@@ -1294,6 +1273,8 @@ static int __init ip_auto_config_setup(char *addrs)
 {
 	char *cp, *ip, *dp;
 	int num = 0;
+
+	ic_set_manually = 1;
 
 	ic_enable = (*addrs && 
 		(strcmp(addrs, "off") != 0) && 
