@@ -1032,7 +1032,7 @@ static int elf_core_dump(long signr, struct pt_regs * regs)
 	struct file file;
 	struct dentry *dentry;
 	struct inode *inode;
-	unsigned short fs;
+	unsigned long fs;
 	char corefile[6+sizeof(current->comm)];
 	int segs;
 	int i;
