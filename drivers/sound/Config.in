@@ -135,6 +135,15 @@ if [ "$CONFIG_SOUND_MAUI" = "y" ]; then
     fi
 fi
 
+dep_tristate 'Support for Aztech Sound Galaxy (non-PnP) cards' CONFIG_SGALAXY $CONFIG_SOUND
+if [ "$CONFIG_SGALAXY" = "y" ]; then
+    hex 'SGALAXY audio I/O base 530, 604, E80 or F40' CONFIG_SGALAXY_BASE 530
+    int 'SGALAXY audio IRQ 5, 7, 9, 11, 12 or 15' CONFIG_SGALAXY_IRQ 11
+    int 'SGALAXY audio DMA 0, 1 or 3' CONFIG_SGALAXY_DMA 0
+    int 'SGALAXY second (duplex) DMA 0, 1 or 3' CONFIG_SGALAXY_DMA2 3
+    hex 'SGALAXY SB I/O base 220 or 240' CONFIG_SGALAXY_SGBASE 220
+fi
+
 dep_tristate 'Yamaha OPL3-SA1 audio controller' CONFIG_SOUND_OPL3SA1 $CONFIG_SOUND
 if [ "$CONFIG_SOUND_OPL3SA1" = "y" ]; then
     hex 'OPL3-SA1 audio I/O base 530, 604, E80 or F40' CONFIG_OPL3SA1_BASE 530
