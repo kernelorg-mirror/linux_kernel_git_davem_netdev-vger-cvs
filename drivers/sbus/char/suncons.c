@@ -1,4 +1,4 @@
-/* $Id: suncons.c,v 1.45 1997-02-02 02:12:47 ecd Exp $
+/* $Id: suncons.c,v 1.46 1997-02-02 21:07:11 ecd Exp $
  *
  * suncons.c: Sun SparcStation console support.
  *
@@ -399,7 +399,7 @@ __initfunc(void con_type_init_finish(void))
 		rects [1] = 0;
 		rects [2] = con_width;
 		rects [3] = con_height;
-		(*fbinfo[0].fill)(0, 1, rects);
+		(*fbinfo[0].fill)(reverse_color_table[0], 1, rects);
 		return; /* Dunno how to display logo on leo/zx yet */
 	}
 	if (con_depth == 8 && fbinfo[0].loadcmap) {
@@ -584,7 +584,7 @@ sun_clear_screen(void)
 		rects [1] = 0;
 		rects [2] = con_width;
 		rects [3] = con_height;
-		(*fbinfo[0].fill)(0, 1, rects);
+		(*fbinfo[0].fill)(reverse_color_table[0], 1, rects);
 	} else if (fbinfo[0].base && fbinfo[0].base_depth)
 		memset (con_fb_base,
 			(con_depth == 1) ? ~(0) : reverse_color_table[0],
@@ -609,7 +609,7 @@ sun_clear_fb(int n)
 		rects [1] = 0;
 		rects [2] = fbinfo[n].type.fb_width;
 		rects [3] = fbinfo[n].type.fb_height;
-		(*fbinfo[n].fill)(0, 1, rects);
+		(*fbinfo[n].fill)(reverse_color_table[0], 1, rects);
 	} 
 #endif		
 	else if (fbinfo[n].base && fbinfo[n].base_depth) {
@@ -630,7 +630,7 @@ sun_clear_margin(void)
 	if (fbinfo[0].fill) {
 		int rects [16];
 
-		memset (rects, reverse_color_table[0], sizeof (rects));
+		memset (rects, 0, sizeof (rects));
 		rects [2] = con_width;
 		rects [3] = y_margin;
 		rects [5] = y_margin;
@@ -644,7 +644,7 @@ sun_clear_margin(void)
 		rects [13] = con_height - y_margin;
 		rects [14] = con_width - x_margin;
 		rects [15] = con_height;
-		(*fbinfo[0].fill)(0, 4, rects);
+		(*fbinfo[0].fill)(reverse_color_table[0], 4, rects);
 	} else {
 		memset (con_fb_base, 
 			(con_depth == 1) ? ~(0) : reverse_color_table[0],
