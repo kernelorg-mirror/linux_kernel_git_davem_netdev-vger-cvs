@@ -357,16 +357,16 @@ static void do_rw_disk (ide_drive_t *drive, struct request *rq, unsigned long bl
 	}
 #endif /* CONFIG_BLK_DEV_PROMISE */
 	if (rq->cmd == READ) {
-#ifdef CONFIG_BLK_DEV_TRITON
+#if defined(CONFIG_BLK_DEV_TRITON) || defined(CONFIG_BLK_DEV_NS87415)
 		if (drive->using_dma && !(HWIF(drive)->dmaproc(ide_dma_read, drive)))
 			return;
-#endif /* CONFIG_BLK_DEV_TRITON */
+#endif /* CONFIG_BLK_DEV_TRITON || CONFIG_BLK_DEV_NS87415 */
 		ide_set_handler(drive, &read_intr, WAIT_CMD);
 		OUT_BYTE(drive->mult_count ? WIN_MULTREAD : WIN_READ, IDE_COMMAND_REG);
 		return;
 	}
 	if (rq->cmd == WRITE) {
-#ifdef CONFIG_BLK_DEV_TRITON
+#if defined(CONFIG_BLK_DEV_TRITON) || defined(CONFIG_BLK_DEV_NS87415)
 		if (drive->using_dma && !(HWIF(drive)->dmaproc(ide_dma_write, drive)))
 			return;
 #endif /* CONFIG_BLK_DEV_TRITON */
