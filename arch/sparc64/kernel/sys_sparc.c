@@ -1,4 +1,4 @@
-/* $Id: sys_sparc.c,v 1.24 1998-10-11 06:58:08 davem Exp $
+/* $Id: sys_sparc.c,v 1.25 1998-10-21 03:21:15 davem Exp $
  * linux/arch/sparc64/kernel/sys_sparc.c
  *
  * This file contains various random system calls that
@@ -382,6 +382,22 @@ sys_rt_sigaction(int sig, const struct sigaction *act, struct sigaction *oact,
 	return ret;
 }
 
+/* Invoked by rtrap code to update performance counters in
+ * user space.
+ */
+asmlinkage void
+update_perfctrs(void)
+{
+	unsigned long pic, tmp;
+
+	read_pic(pic);
+	tmp = (current->tss.kernel_cntd0 += (unsigned int)pic);
+	__put_user(tmp, current->tss.user_cntd0);
+	tmp = (current->tss.kernel_cntd1 += (pic >> 32));
+	__put_user(tmp, current->tss.user_cntd1);
+	reset_pic();
+}
+
 asmlinkage int
 sys_perfctr(int opcode, unsigned long arg0, unsigned long arg1, unsigned long arg2)
 {
@@ -392,6 +408,8 @@ sys_perfctr(int opcode, unsigned long arg0, unsigned long arg1, unsigned long ar
 		current->tss.pcr_reg = arg2;
 		current->tss.user_cntd0 = (u64 *) arg0;
 		current->tss.user_cntd1 = (u64 *) arg1;
+		current->tss.kernel_cntd0 =
+			current->tss.kernel_cntd1 = 0;
 		write_pcr(arg2);
 		reset_pic();
 		current->tss.flags |= SPARC_FLAG_PERFCTR;
@@ -417,11 +435,9 @@ sys_perfctr(int opcode, unsigned long arg0, unsigned long arg1, unsigned long ar
 			break;
 		}
 		read_pic(pic);
-		err |= __get_user(tmp, current->tss.user_cntd0);
-		tmp += (unsigned int)pic;
+		tmp = (current->tss.kernel_cntd0 += (unsigned int)pic);
 		err |= __put_user(tmp, current->tss.user_cntd0);
-		err |= __get_user(tmp, current->tss.user_cntd1);
-		tmp += (pic >> 32);
+		tmp = (current->tss.kernel_cntd1 += (pic >> 32));
 		err |= __put_user(tmp, current->tss.user_cntd1);
 		reset_pic();
 		break;
@@ -432,6 +448,8 @@ sys_perfctr(int opcode, unsigned long arg0, unsigned long arg1, unsigned long ar
 			err = -EINVAL;
 			break;
 		}
+		current->tss.kernel_cntd0 =
+			current->tss.kernel_cntd1 = 0;
 		reset_pic();
 		break;
 
@@ -443,6 +461,8 @@ sys_perfctr(int opcode, unsigned long arg0, unsigned long arg1, unsigned long ar
 		}
 		err |= __get_user(current->tss.pcr_reg, user_pcr);
 		write_pcr(current->tss.pcr_reg);
+		current->tss.kernel_cntd0 =
+			current->tss.kernel_cntd1 = 0;
 		reset_pic();
 		break;
 	}

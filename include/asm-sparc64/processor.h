@@ -1,4 +1,4 @@
-/* $Id: processor.h,v 1.50 1998-10-07 01:28:05 davem Exp $
+/* $Id: processor.h,v 1.51 1998-10-21 03:21:19 davem Exp $
  * include/asm-sparc64/processor.h
  *
  * Copyright (C) 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -63,6 +63,7 @@ struct thread_struct {
 	
 	/* Performance counter state */
 	u64 *user_cntd0, *user_cntd1;
+	u64 kernel_cntd0, kernel_cntd1;
 	u64 pcr_reg;
 
 	unsigned char fpdepth;
@@ -96,8 +97,8 @@ struct thread_struct {
    { 0, 0, 0, 0, 0, 0, 0, },					\
 /* sig_address, sig_desc */					\
    0,           0,						\
-/* user_cntd0, user_cndd1, pcr_reg */				\
-   0,          0,          0,					\
+/* user_cntd0, user_cndd1, kernel_cntd0, kernel_cntd0, pcr_reg */ \
+   0,          0,          0,		 0,            0,	\
 /* fpdepth, fpsaved, gsr,   xfsr */				\
    0,       { 0 },   { 0 }, { 0 },				\
 }

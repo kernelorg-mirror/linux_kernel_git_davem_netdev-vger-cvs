@@ -1,4 +1,4 @@
-/* $Id: rtrap.S,v 1.41 1998-10-16 03:19:16 davem Exp $
+/* $Id: rtrap.S,v 1.42 1998-10-21 03:21:17 davem Exp $
  * rtrap.S: Preparing for return from trap on Sparc V9.
  *
  * Copyright (C) 1997,1998 Jakub Jelinek (jj@sunsite.mff.cuni.cz)
@@ -161,6 +161,13 @@ check_user_wins:
 		call			rtrap_check
 		 add			%sp, STACK_BIAS + REGWIN_SZ, %o0
 #endif
+		lduh			[%g6 + AOFF_task_tss + AOFF_thread_flags], %l5
+		andcc			%l5, 0x200, %g0
+		be,pt			%xcc, 1f
+		 nop
+		call			update_perfctrs
+		 nop
+1:
 		andcc			%l1, %l6, %g0
 		be,pt			%xcc, rt_continue
 		 stb			%g0, [%g6 + AOFF_task_tss + AOFF_thread_fpdepth] ! This is neccessary for non-syscall rtraps only

@@ -1,4 +1,4 @@
-/* $Id: system.h,v 1.46 1998-10-10 20:31:13 davem Exp $ */
+/* $Id: system.h,v 1.47 1998-10-21 03:21:20 davem Exp $ */
 #ifndef __SPARC64_SYSTEM_H
 #define __SPARC64_SYSTEM_H
 
@@ -141,16 +141,12 @@ extern __inline__ void flushw_user(void)
 	 */
 #define switch_to(prev, next)							\
 do {	if (current->tss.flags & SPARC_FLAG_PERFCTR) {				\
-		unsigned long __tmp, __tmp2;					\
+		unsigned long __tmp;						\
 		read_pcr(__tmp);						\
 		current->tss.pcr_reg = __tmp;					\
 		read_pic(__tmp);						\
-		__get_user(__tmp2, current->tss.user_cntd0);			\
-		__tmp2 += (unsigned int)(__tmp);				\
-		__put_user(__tmp2, current->tss.user_cntd0);			\
-		__get_user(__tmp2, current->tss.user_cntd1);			\
-		__tmp2 += (__tmp >> 32);					\
-		__put_user(__tmp2, current->tss.user_cntd1);			\
+		current->tss.kernel_cntd0 += (unsigned int)(__tmp);		\
+		current->tss.kernel_cntd1 += ((__tmp) >> 32);			\
 	}									\
 	save_and_clear_fpu();							\
 	__asm__ __volatile__(							\
