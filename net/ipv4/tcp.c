@@ -5,7 +5,7 @@
  *
  *		Implementation of the Transmission Control Protocol(TCP).
  *
- * Version:	$Id: tcp.c,v 1.189 2001-02-18 09:07:58 davem Exp $
+ * Version:	$Id: tcp.c,v 1.190 2001-02-18 09:16:38 davem Exp $
  *
  * Authors:	Ross Biro, <bir7@leland.Stanford.Edu>
  *		Fred N. van Kempen, <waltje@uWalt.NL.Mugnet.ORG>
@@ -692,6 +692,8 @@ static long wait_for_tcp_memory(struct sock * sk, long timeo)
 
 		set_current_state(TASK_INTERRUPTIBLE);
 
+		if (!timeo)
+			break;
 		if (signal_pending(current))
 			break;
 		if (tcp_memory_free(sk) && !vm_wait)
