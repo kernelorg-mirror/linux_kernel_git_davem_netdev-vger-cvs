@@ -1,4 +1,4 @@
-/* $Id: rtrap.S,v 1.16 1995-12-25 23:19:48 davem Exp $
+/* $Id: rtrap.S,v 1.17 1995-12-26 03:37:50 davem Exp $
  * rtrap.S: Return from Sparc trap low-level code.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -96,14 +96,18 @@ ret_trap_continue:
 	be	ret_trap_nobufwins
 	 nop
 
-	wr	%t_psr, 0x0, %psr
 	wr	%t_psr, PSR_ET, %psr
 	WRITE_PAUSE
 
 	call	C_LABEL(try_to_clear_window_buffer)
 	 nop
 
-	b	ret_trap_continue
+	wr	%t_psr, 0x0, %psr
+	WRITE_PAUSE
+
+	LOAD_PT_INS(sp)
+
+	b	ret_trap_pull_one_window
 	 nop
 
 ret_trap_nobufwins:
@@ -123,6 +127,7 @@ ret_trap_nobufwins:
 		/* Calculate new %wim, we have to pull a register
 		 * window from the users stack.
 		 */
+ret_trap_pull_one_window:
 		rd	%wim, %t_wim
 		sll	%t_wim, 0x1, %twin_tmp1
 rtrap_patch1:	srl	%t_wim, 0x7, %twin_tmp2
@@ -162,7 +167,9 @@ ret_trap_unaligned_pc:
 	ld	[%sp + REGWIN_SZ + PT_NPC], %o2
 	ld	[%sp + REGWIN_SZ + PT_PSR], %o3
 
-	wr	%t_psr, 0x0, %psr
+	wr	%t_wim, 0x0, %wim		! or else...
+	WRITE_PAUSE
+
 	wr	%t_psr, PSR_ET, %psr
 	WRITE_PAUSE
 
@@ -216,14 +223,16 @@ ret_trap_user_stack_is_bolixed:
 	wr	%t_wim, 0x0, %wim
 	WRITE_PAUSE
 
-	wr	%t_psr, 0x0, %psr
 	wr	%t_psr, PSR_ET, %psr
 	WRITE_PAUSE
 
 	call	C_LABEL(try_to_grab_rett_window)
 	 add	%sp, REGWIN_SZ, %o0
 
-	b	ret_trap_continue
+	wr	%t_psr, 0x0, %psr
+	WRITE_PAUSE
+
+	b	ret_trap_pull_one_window
 	 nop
 
 	.globl	C_LABEL(sun4c_rett_stackchk)
