@@ -1,10 +1,8 @@
-/* $Id: ultra.S,v 1.35 1999-11-19 05:52:59 davem Exp $
+/* $Id: ultra.S,v 1.36 1999-12-15 15:45:18 davem Exp $
  * ultra.S: Don't expand these all over the place...
  *
  * Copyright (C) 1997 David S. Miller (davem@caip.rutgers.edu)
  */
-
-#include <linux/config.h>
 
 #include <asm/asi.h>
 #include <asm/pgtable.h>

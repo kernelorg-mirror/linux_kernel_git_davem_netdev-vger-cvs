@@ -1,10 +1,9 @@
-/* $Id: uctrl.c,v 1.4 1999-11-23 08:56:19 davem Exp $
+/* $Id: uctrl.c,v 1.5 1999-12-15 15:48:24 davem Exp $
  * uctrl.c: TS102 Microcontroller interface on Tadpole Sparcbook 3
  *
  * Copyright 1999 Derrick J Brashear (shadow@dementia.org)
  */
 
-#include <linux/config.h>
 #include <linux/module.h>
 #include <linux/sched.h>
 #include <linux/errno.h>

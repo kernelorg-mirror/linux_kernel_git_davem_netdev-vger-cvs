@@ -1,12 +1,10 @@
 /*
- * $Id: irq_control.h,v 1.8 1999-09-15 23:58:48 cort Exp $
+ * $Id: irq_control.h,v 1.9 1999-12-15 15:50:35 davem Exp $
  *
  * Copyright (C) 1999 Cort Dougan <cort@cs.nmt.edu>
  */
 #ifndef _PPC_IRQ_CONTROL_H
 #define _PPC_IRQ_CONTROL_H
-
-#include <linux/config.h>
 
 #include <asm/irq.h>
 #include <asm/atomic.h>

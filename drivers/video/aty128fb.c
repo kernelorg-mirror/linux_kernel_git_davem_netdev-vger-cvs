@@ -1,4 +1,4 @@
-/* $Id$
+/* $Id: aty128fb.c,v 1.1 1999/10/12 11:00:43 geert Exp $
  *  linux/drivers/video/aty128fb.c -- Frame buffer device for ATI Rage128
  *
  *  Copyright (C) Summer 1999, Anthony Tong <atong@uiuc.edu>
@@ -24,7 +24,7 @@
  * example code and hardware. Thanks Nitya.	-atong
  */
 
-
+#include <linux/config.h>
 #include <linux/module.h>
 #include <linux/kernel.h>
 #include <linux/errno.h>

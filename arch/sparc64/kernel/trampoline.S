@@ -1,10 +1,8 @@
-/* $Id: trampoline.S,v 1.11 1999-11-19 05:52:56 davem Exp $
+/* $Id: trampoline.S,v 1.12 1999-12-15 15:45:12 davem Exp $
  * trampoline.S: Jump start slave processors on sparc64.
  *
  * Copyright (C) 1997 David S. Miller (davem@caip.rutgers.edu)
  */
-
-#include <linux/config.h>
 
 #include <asm/head.h>
 #include <asm/asi.h>

@@ -1,5 +1,5 @@
 /*
- * $Id: helper.c,v 1.2 1999/12/01 10:45:42 davem Exp $
+ * $Id: helper.c,v 1.3 1999/12/09 00:44:03 davem Exp $
  *
  * drivers/pci/helper.c
  *
@@ -8,7 +8,6 @@
  *
  */
 
-#include <linux/config.h>
 #include <linux/kernel.h>
 #include <linux/pci.h>
 
