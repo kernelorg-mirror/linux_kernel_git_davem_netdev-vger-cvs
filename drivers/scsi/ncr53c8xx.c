@@ -314,9 +314,11 @@ typedef	int		vm_size_t;
 */
 
 #ifdef __sparc__
-#define remap_pci_mem(base, size) ((vm_offset_t) (base))
+#define remap_pci_mem(base, size)	((vm_offset_t) __va(base))
 #define unmap_pci_mem(vaddr, size)
+#define pcivtophys(p)			((p) & 0x7fffffff)
 #else	/* __sparc__ */
+#define pcivtophys(p)			(p)
 #ifndef NCR_IOMAPPED
 __initfunc(
 static vm_offset_t remap_pci_mem(u_long base, u_long size)
@@ -3788,7 +3790,8 @@ static void ncr_script_copy_and_bind (ncb_p np, ncrcmd *src, ncrcmd *dst, int le
 
 				switch (old & RELOC_MASK) {
 				case RELOC_REGISTER:
-					new = (old & ~RELOC_MASK) + np->paddr;
+					new = (old & ~RELOC_MASK)
+							+ pcivtophys(np->paddr);
 					break;
 				case RELOC_LABEL:
 					new = (old & ~RELOC_MASK) + np->p_script;
@@ -4542,7 +4545,7 @@ printf(KERN_INFO "ncr53c%s-%d: rev=0x%02x, base=0x%lx, io_port=0x%lx, irq=%d\n",
 	np->p_scripth	= vtophys(np->scripth);
 
 	np->script	= (np->vaddr2) ? (struct script *) np->vaddr2 : np->script0;
-	np->p_script	= (np->vaddr2) ? np->paddr2 : vtophys(np->script0);
+	np->p_script	= (np->vaddr2) ? pcivtophys(np->paddr2) : vtophys(np->script0);
 
 	ncr_script_copy_and_bind (np, (ncrcmd *) &script0, (ncrcmd *) np->script0, sizeof(struct script));
 	ncr_script_copy_and_bind (np, (ncrcmd *) &scripth0, (ncrcmd *) np->scripth0, sizeof(struct scripth));
@@ -8164,13 +8167,13 @@ static	void ncr_alloc_ccb (ncb_p np, u_long target, u_long lun)
 			cpu_to_scr(SCR_COPY(1)):cpu_to_scr(SCR_COPY_F(1));
 		tp->getscr[1] = cpu_to_scr(vtophys (&tp->sval));
 		tp->getscr[2] =
-		cpu_to_scr(np->paddr + offsetof (struct ncr_reg, nc_sxfer));
+		cpu_to_scr(pcivtophys(np->paddr) + offsetof (struct ncr_reg, nc_sxfer));
 
 		tp->getscr[3] =	(np->features & FE_PFEN) ?
 			cpu_to_scr(SCR_COPY(1)):cpu_to_scr(SCR_COPY_F(1));
 		tp->getscr[4] = cpu_to_scr(vtophys (&tp->wval));
 		tp->getscr[5] =
-		cpu_to_scr(np->paddr + offsetof (struct ncr_reg, nc_scntl3));
+		cpu_to_scr(pcivtophys(np->paddr) + offsetof (struct ncr_reg, nc_scntl3));
 
 		assert (( (offsetof(struct ncr_reg, nc_sxfer) ^
 			offsetof(struct tcb    , sval    )) &3) == 0);
@@ -9332,8 +9335,8 @@ static int ncr53c8xx_pci_init(Scsi_Host_Template *tpnt,
 	}
 
 	io_port = dev->base_address[0];
-	base = dev->base_address[1];
-	base_2 = dev->base_address[2];
+	base = __pa(dev->base_address[1]);
+	base_2 = __pa(dev->base_address[2]);
 	irq = dev->irq;
 
 	if (!(command & PCI_COMMAND_MASTER)) {
@@ -9351,7 +9354,7 @@ static int ncr53c8xx_pci_init(Scsi_Host_Template *tpnt,
 	}
 
 	if ((chip->features & FE_CLSE) && !cache_line_size) {
-		cache_line_size = 64;
+		cache_line_size = 16;
 		printk("ncr53c8xx: setting PCI_CACHE_LINE_SIZE to %d (fixup)\n", cache_line_size);
 		pcibios_write_config_byte(bus, device_fn,
 					  PCI_CACHE_LINE_SIZE, cache_line_size);
