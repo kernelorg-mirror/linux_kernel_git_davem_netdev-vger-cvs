@@ -836,6 +836,8 @@ static void sun4c_unlockpage(char *vaddr, unsigned long _unused)
 }
 #endif
 
+/* #define DEBUG_LOCKING */
+
 /*
  * XXX Deduced comments:
  * Alias our pages so they do not cause a trap.
@@ -853,6 +855,10 @@ static char *sun4c_lockarea(char *vaddr, unsigned long size)
 	npages = (((unsigned long)vaddr & ~PAGE_MASK) +
 		  size + (PAGE_SIZE-1)) >> PAGE_SHIFT;
 
+#ifdef DEBUG_LOCKING
+	printk("lock<va=%p,sz=%d,np=%d,", vaddr, (int) size, (int) npages);
+#endif
+
 	scan = 0;
 	for (;;) {
 		scan = find_next_zero_bit(sun4c_iobuffer_map,
@@ -867,6 +873,9 @@ static char *sun4c_lockarea(char *vaddr, unsigned long size)
 
 found:
 	vpage = ((unsigned long) vaddr) & PAGE_MASK;
+#ifdef DEBUG_LOCKING
+	printk("bas=%d,vp=%08lx,", (int) base, vpage);
+#endif
 	for (scan = base; scan < base+npages; scan++) {
 		pte = ((vpage-PAGE_OFFSET) >> PAGE_SHIFT);
  		pte |= pgprot_val(SUN4C_PAGE_KERNEL);
@@ -877,6 +886,10 @@ found:
 		sun4c_put_pte(apage, pte);
 		vpage += PAGE_SIZE;
 	}
+#ifdef DEBUG_LOCKING
+	printk("ret=%p>", (char *) ((base << PAGE_SHIFT) + sun4c_iobuffer_start +
+				      (((unsigned long) vaddr) & ~PAGE_MASK)));
+#endif
 	return (char *) ((base << PAGE_SHIFT) + sun4c_iobuffer_start +
 			 (((unsigned long) vaddr) & ~PAGE_MASK));
 
@@ -892,7 +905,11 @@ static void sun4c_unlockarea(char *vaddr, unsigned long size)
 
 	vpage = (unsigned long)vaddr & PAGE_MASK;
 	npages = (((unsigned long)vaddr & ~PAGE_MASK) +
-		  size + PAGE_SIZE-1) >> PAGE_SHIFT;
+		  size + (PAGE_SIZE-1)) >> PAGE_SHIFT;
+#ifdef DEBUG_LOCKING
+	printk("unlock<%p,%d,%08lx,%d>",
+	       vaddr, (int) size, vpage, (int) npages);
+#endif
 	while (npages != 0) {
 		--npages;
 		sun4c_put_pte(vpage, 0);
@@ -920,7 +937,7 @@ static char *sun4c_get_scsi_buffer(char *bufptr, unsigned long len, struct linux
 	}
 	if(page1 > high_memory)
 		return bufptr; /* already locked */
-	return sun4c_lockarea(bufptr, PAGE_SIZE);
+	return sun4c_lockarea(bufptr, len);
 }
 
 static void sun4c_release_scsi_buffer(char *bufptr, unsigned long len, struct linux_sbus *sbus)
@@ -929,7 +946,7 @@ static void sun4c_release_scsi_buffer(char *bufptr, unsigned long len, struct li
 
 	if(page < sun4c_iobuffer_start)
 		return; /* On kernel stack or similar, see above */
-	sun4c_unlockarea(bufptr, PAGE_SIZE);
+	sun4c_unlockarea(bufptr, len);
 }
 
 #define TASK_ENTRY_SIZE    BUCKET_SIZE /* see above */
@@ -953,7 +970,7 @@ static unsigned long sun4c_init_lock_areas(unsigned long start_mem)
 	}
 
 	sun4c_iobuffer_start = SUN4C_REAL_PGDIR_ALIGN(sun4c_taskstack_end);
-	sun4c_iobuffer_end = sun4c_iobuffer_start + SUN4C_REAL_PGDIR_SIZE;
+	sun4c_iobuffer_end = SUN4C_LOCK_END;
 	bitmap_size = (sun4c_iobuffer_end - sun4c_iobuffer_start) >> PAGE_SHIFT;
 	bitmap_size = (bitmap_size + 7) >> 3;
 	bitmap_size = LONG_ALIGN(bitmap_size);
