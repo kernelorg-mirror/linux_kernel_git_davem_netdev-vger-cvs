@@ -1,4 +1,4 @@
-/* $Id: bitops.h,v 1.3 1996-12-02 00:01:01 davem Exp $
+/* $Id: bitops.h,v 1.4 1996-12-12 15:50:14 davem Exp $
  * bitops.h: Bit string operations on the V9.
  *
  * Copyright 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -26,7 +26,7 @@ extern __inline__ unsigned long set_bit(unsigned long nr, void *addr)
 	unsigned int * m = ((unsigned int *) addr) + (nr >> 5);
 
 	__asm__ __volatile__("
-	ld		[%2], %0
+	lduw		[%2], %0
 1:
 	andcc		%0, %4, %3
 	bne,pn		%%icc, 2f
@@ -34,7 +34,7 @@ extern __inline__ unsigned long set_bit(unsigned long nr, void *addr)
 	cas 		[%2], %0, %1
 	cmp		%0, %1
 	bne,a,pn	%%icc, 1b
-	 ld		[%2], %0
+	 lduw		[%2], %0
 2:
 "	: "=&r" (temp0), "=&r" (temp1), "=r" (m), "=&r" (oldbit)
 	: "ir" (1UL << (nr & 31)), "r" (m));
@@ -48,7 +48,7 @@ extern __inline__ unsigned long clear_bit(unsigned long nr, void *addr)
 	unsigned int * m = ((unsigned int *) addr) + (nr >> 5);
 
 	__asm__ __volatile__("
-	ld		[%2], %0
+	lduw		[%2], %0
 1:
 	andcc		%0, %4, %3
 	be,pn		%%icc, 2f
@@ -56,7 +56,7 @@ extern __inline__ unsigned long clear_bit(unsigned long nr, void *addr)
 	cas 		[%2], %0, %1
 	cmp		%0, %1
 	bne,a,pn	%%icc, 1b
-	 ld		[%2], %0
+	 lduw		[%2], %0
 2:
 "	: "=&r" (temp0), "=&r" (temp1), "=r" (m), "=&r" (oldbit)
 	: "ir" (1UL << (nr & 31)), "r" (m));
@@ -70,14 +70,14 @@ extern __inline__ unsigned long change_bit(unsigned long nr, void *addr)
 	unsigned int * m = ((unsigned int *) addr) + (nr >> 5);
 
 	__asm__ __volatile__("
-	ld		[%2], %0
+	lduw		[%2], %0
 1:
 	andcc		%0, %4, %3
 	xor		%0, %4, %1
 	cas 		[%2], %0, %1
 	cmp		%0, %1
 	bne,a,pn	%%icc, 1b
-	 ld		[%2], %0
+	 lduw		[%2], %0
 "	: "=&r" (temp0), "=&r" (temp1), "=r" (m), "=&r" (oldbit)
 	: "ir" (1UL << (nr & 31)), "r" (m));
 	return oldbit != 0;
@@ -154,7 +154,7 @@ extern __inline__ int set_le_bit(int nr,void * addr)
 	unsigned int * m = ((unsigned int *) addr) + (nr >> 5);
 
 	__asm__ __volatile__("
-	lda		[%2] %5, %0
+	lduwa		[%2] %5, %0
 1:
 	andcc		%0, %4, %3
 	bne,pn		%%icc, 2f
@@ -162,7 +162,7 @@ extern __inline__ int set_le_bit(int nr,void * addr)
 	casa 		[%2] %5, %0, %1
 	cmp		%0, %1
 	bne,a,pn	%%icc, 1b
-	 lda		[%2] %5, %0
+	 lduwa		[%2] %5, %0
 2:
 "	: "=&r" (temp0), "=&r" (temp1), "=r" (m), "=&r" (oldbit)
 	: "ir" (1UL << (nr & 31)), "r" (m), "i" (ASI_PL));
@@ -176,7 +176,7 @@ extern __inline__ int clear_le_bit(int nr, void * addr)
 	unsigned int * m = ((unsigned int *) addr) + (nr >> 5);
 
 	__asm__ __volatile__("
-	lda		[%2] %5, %0
+	lduwa		[%2] %5, %0
 1:
 	andcc		%0, %4, %3
 	be,pn		%%icc, 2f
@@ -184,7 +184,7 @@ extern __inline__ int clear_le_bit(int nr, void * addr)
 	casa 		[%2] %5, %0, %1
 	cmp		%0, %1
 	bne,a,pn	%%icc, 1b
-	 lda		[%2] %5, %0
+	 lduwa		[%2] %5, %0
 2:
 "	: "=&r" (temp0), "=&r" (temp1), "=r" (m), "=&r" (oldbit)
 	: "ir" (1UL << (nr & 31)), "r" (m), "i" (ASI_PL));
@@ -204,16 +204,26 @@ extern __inline__ int test_le_bit(int nr, __const__ void * addr)
 #define find_first_zero_le_bit(addr, size) \
         find_next_zero_le_bit((addr), (size), 0)
 
-extern __inline__ unsigned long __swab32(unsigned long value)
+---------------------------------------------------------
+| byte | byte | byte | byte | byte | byte | byte | byte |
+---------------------------------------------------------
+ 63  56 55  48 47  40 39  32 31  24 23  16 15   8 7    0
+extern __inline__ unsigned long __swab64(unsigned long value)
 {
-	return((value>>24) | ((value>>8)&0xff00) |
-	       ((value<<8)&0xff0000) | (value<<24));
+	return (((value>>56) & 0x00000000000000ff) |
+		((value>>40) & 0x000000000000ff00) |
+		((value>>24) & 0x0000000000ff0000) |
+		((value>>8)  & 0x00000000ff000000) |
+		((value<<8)  & 0x000000ff00000000) |
+		((value<<24) & 0x0000ff0000000000) |
+		((value<<40) & 0x00ff000000000000) |
+		((value<<56) & 0xff00000000000000));
 }     
 
 extern __inline__ unsigned long find_next_zero_le_bit(void *addr, unsigned long size, unsigned long offset)
 {
 	unsigned long *p = ((unsigned long *) addr) + (offset >> 5);
-	unsigned long result = offset & ~31UL;
+	unsigned long result = offset & ~63UL;
 	unsigned long tmp;
 
 	if (offset >= size)
@@ -222,19 +232,19 @@ extern __inline__ unsigned long find_next_zero_le_bit(void *addr, unsigned long 
 	offset &= 31UL;
 	if(offset) {
 		tmp = *(p++);
-		tmp |= __swab32(~0UL >> (32-offset));
-		if(size < 32)
+		tmp |= __swab64(~0UL >> (64-offset));
+		if(size < 64)
 			goto found_first;
 		if(~tmp)
 			goto found_middle;
-		size -= 32;
-		result += 32;
+		size -= 64;
+		result += 64;
 	}
-	while(size & ~31UL) {
+	while(size & ~63UL) {
 		if(~(tmp = *(p++)))
 			goto found_middle;
-		result += 32;
-		size -= 32;
+		result += 64;
+		size -= 64;
 	}
 	if(!size)
 		return result;
