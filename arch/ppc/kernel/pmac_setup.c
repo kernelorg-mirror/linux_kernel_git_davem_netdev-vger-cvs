@@ -483,7 +483,9 @@ void note_bootable_part(kdev_t dev, int part)
 void
 pmac_restart(char *cmd)
 {
+#ifdef CONFIG_ADB_CUDA
 	struct adb_request req;
+#endif /* CONFIG_ADB_CUDA */
 
 	switch (sys_ctrler) {
 #ifdef CONFIG_ADB_CUDA
@@ -506,7 +508,9 @@ pmac_restart(char *cmd)
 void
 pmac_power_off(void)
 {
+#ifdef CONFIG_ADB_CUDA
 	struct adb_request req;
+#endif /* CONFIG_ADB_CUDA */
 
 	switch (sys_ctrler) {
 #ifdef CONFIG_ADB_CUDA
