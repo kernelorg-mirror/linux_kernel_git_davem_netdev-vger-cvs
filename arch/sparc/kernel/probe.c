@@ -591,7 +591,8 @@ probe_devices(unsigned long mem_start)
   probe_mmu(prom_node_cpu);
   phys_bytes_of_ram = probe_memory();
 
-  printk("Physical Memory: %d bytes\n", (int) phys_bytes_of_ram);
+  printk("Physical Memory: %d bytes (in hex %08lx)\n", (int) phys_bytes_of_ram,
+	 (unsigned long) phys_bytes_of_ram);
 
 #define DEBUG_SPARC_PHYSMEM
   for(i=0; sp_banks[i].num_bytes != 0; i++) {
