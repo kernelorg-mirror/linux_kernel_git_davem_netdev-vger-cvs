@@ -8,7 +8,6 @@
 
 #include <asm/oplib.h>  /* For linux_prom_registers and linux_prom_irqs */
 
-extern int sbus_initted;
 extern long sbus_init(long, long);
 
 /* We scan which devices are on the SBus using the PROM node device
