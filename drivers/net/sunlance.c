@@ -1,5 +1,5 @@
-/* $Id: sunlance.c,v 1.51 1997-01-25 23:10:19 ecd Exp $
- * lance.c: Linux/Sparc/Lance driver */
+/* $Id: sunlance.c,v 1.52 1997-01-25 23:29:56 ecd Exp $
+ * lance.c: Linux/Sparc/Lance driver
  *
  *	Written 1995, 1996 by Miguel de Icaza
  * Sources:
@@ -221,8 +221,8 @@ struct lance_private {
 	int rx_old, tx_old;
     
 	struct enet_statistics stats;
-	struct Linux_SBus_DMA *ledma; /* If set this points to ledma 
-					 and arch=4m			*/
+	struct Linux_SBus_DMA *ledma; /* If set this points to ledma    */
+				      /* and arch = sun4m		*/
 
 	int tpe;		      /* cable-selection is TPE		*/
 	int auto_select;	      /* cable-selection by carrier	*/
@@ -941,9 +941,11 @@ int sparc_lance_init (struct device *dev, struct linux_sbus_device *sdev,
 	if (dev == NULL) {
 		dev = init_etherdev (0, sizeof (struct lance_private) + 8);
 	} else {
-		dev->priv = kmalloc (sizeof (struct lance_private) + 8, GFP_KERNEL);
+		dev->priv = kmalloc (sizeof (struct lance_private) + 8,
+				     GFP_KERNEL);
 		if (dev->priv == NULL)
 			return -ENOMEM;
+		memset(dev->priv, 0, sizeof (struct lance_private) + 8);
 	}
 	if (sparc_lance_debug && version_printed++ == 0)
 		printk (version);
