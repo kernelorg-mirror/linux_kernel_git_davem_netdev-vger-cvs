@@ -279,6 +279,7 @@ void wake_up_forked_process(task_t * p)
 		p->prio = effective_prio(p);
 	}
 	spin_lock_irq(&rq->lock);
+	p->cpu = smp_processor_id();
 	activate_task(p, rq);
 	spin_unlock_irq(&rq->lock);
 }
