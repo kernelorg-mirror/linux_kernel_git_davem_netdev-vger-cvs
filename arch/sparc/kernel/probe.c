@@ -135,8 +135,6 @@ static int find_mmu_num_contexts(int cpu)
 	int nctx;
 
 	if((nctx = prom_getint(cpu, "mmu-nctx")) == 0xdeadbeef) {
-		/* I do not use prom_getint_default() in order to print the warning. */
-		printk("Cannot figure out the number of contexts, defaults to 8\n");
 		return 8;   /* Will work anyway, only slower :-) */
 	}
 
@@ -522,21 +520,25 @@ unsigned int phys_bytes_of_ram, end_of_phys_memory;
 extern unsigned long probe_sbus(int, unsigned long);
 extern void probe_mbus(void);
 
+/* #define DEBUG_PROBE_DEVICES */
+
 unsigned long
 probe_devices(unsigned long mem_start)
 {
   register int nd, i, eeprom_node, prom_node_cpu;
   register char* str;
 
-  printk("PROBING DEVICES:\n");
-
+#ifdef DEBUG_PROBE_DEVICES
   printk("Mapping in auxiliary IO register.\n");
+#endif
   sparc_alloc_io((char *) AUXIO_IOADDR, (char *) AUXIO_VADDR, 0x4, "auxio");
 
   nd = prom_node_root;
   str = prom_getstr(nd, "device_type");
   if(strcmp(str, "cpu") == 0) {
+#ifdef DEBUG_PROBE_DEVICES
     printk("Found CPU root prom device tree node.\n");
+#endif
   } else {
     int scan;
     scan = prom_nextchild(nd);
@@ -555,7 +557,9 @@ probe_devices(unsigned long mem_start)
       printk("CPU not found, cannot continue.\n");
       halt();
     }
+#ifdef DEBUG_PROBE_DEVICES
     printk("Found one CPU prom device tree node.\n");
+#endif
   };
   prom_node_cpu = nd;
 

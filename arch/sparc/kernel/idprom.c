@@ -10,6 +10,7 @@
 #include <asm/openprom.h>
 #include <asm/idprom.h>
 #include <asm/asi.h>       /* ldb_sun4m_bypass() */
+#include <asm/machines.h>  /* Fun with Sun released architectures. */
 
 struct idp_struct *idprom;
 static struct idp_struct idprom_buff;
@@ -17,7 +18,50 @@ static struct idp_struct idprom_buff;
 /* The address of the EEPROM */
 int    eeprom_address;
 
+/* Here is the master table of Sun machines which use some implementation
+ * of the Sparc CPU and have a meaningful IDPROM machtype value that we
+ * know about.  See asm-sparc/machines.h for imperical constants.
+ */
+struct Sun_Machine_Models Sun_Machines[NUM_SUN_MACHINES] = {
+/* First, Sun4's */
+{ "Sun 4/200 Series", (SM_SUN4 | SM_4_260) },
+{ "Sun 4/100 Series", (SM_SUN4 | SM_4_110) },
+{ "Sun 4/300 Series", (SM_SUN4 | SM_4_330) },
+{ "Sun 4/400 Series", (SM_SUN4 | SM_4_470) },
+/* Now, Sun4c's */
+{ "Sun4c SparcStation 1", (SM_SUN4C | SM_4C_SS1) },
+{ "Sun4c SparcStation IPC", (SM_SUN4C | SM_4C_IPC) },
+{ "Sun4c SparcStation 1+", (SM_SUN4C | SM_4C_SS1PLUS) },
+{ "Sun4c SparcStation SLC", (SM_SUN4C | SM_4C_SLC) },
+{ "Sun4c SparcStation 2", (SM_SUN4C | SM_4C_SS2) },
+{ "Sun4c SparcStation ELC", (SM_SUN4C | SM_4C_ELC) },
+{ "Sun4c SparcStation IPX", (SM_SUN4C | SM_4C_IPX) },
+/* Finally, early Sun4m's */
+{ "Sun4m SparcSystem 600", (SM_SUN4M | SM_4M_SS60) },
+{ "Sun4m ??? SS50 ???", (SM_SUN4M | SM_4M_SS50) },
+{ "Sun4m ??? SS40 ???", (SM_SUN4M | SM_4M_SS40) },
+/* One entry for the OBP arch's which are sun4d, sun4e, and newer sun4m's */
+{ "Sun4M OBP based system", (SM_SUN4M_OBP | 0x0) } };
+
+void
+sparc_display_systype(unsigned char machtyp)
+{
+	int i;
+
+	for(i = 0; i<NUM_SUN_MACHINES; i++) {
+		if(Sun_Machines[i].id_machtype == machtyp) {
+			printk("Machine: %s\n", Sun_Machines[i].name);
+			break;
+		}
+	}
+	if(i == NUM_SUN_MACHINES)
+		printk("Uh oh, IDPROM had bogus id_machtype value <%x>\n", machtyp);
+	return;
+}
+
 extern int num_segmaps, num_contexts;
+
+/* #define DEBUG_GET_IDPROM */
 
 void get_idprom(void)
 {
@@ -25,7 +69,9 @@ void get_idprom(void)
   
   eeprom_node = find_node (prom_nextchild (prom_node_root), "eeprom");
   if(eeprom_node != 0) {
+#ifdef DEBUG_GET_IDPROM
 	  printk("EEPROM node: 0x%x\n", eeprom_node);
+#endif
 	  eeprom_address = prom_getint (eeprom_node, "address");
 	  idprom = (struct idp_struct *) (eeprom_address + IDPROM_OFFSET);
   } else if(prom_getprop(prom_node_root,"idprom", &idprom_buff, 
@@ -35,6 +81,8 @@ void get_idprom(void)
   } else {
 	  printk("cannot find IDPROM.\n");
   }
+
+  sparc_display_systype(idprom->id_machtype);
 
 /* Enable the following while we are still debugging this stuff. */
 #if 1
