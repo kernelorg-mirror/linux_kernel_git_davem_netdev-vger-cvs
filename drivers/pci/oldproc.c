@@ -1,5 +1,5 @@
 /*
- *	$Id: oldproc.c,v 1.24 1998/10/11 15:13:04 mj Exp $
+ *	$Id: oldproc.c,v 1.25 1998/11/08 11:15:21 davem Exp $
  *
  *	Backward-compatible procfs interface for PCI.
  *
@@ -880,7 +880,7 @@ static int sprint_dev_config(struct pci_dev *dev, char *buf, int size)
 		if (len + 40 > size) {
 			return -1;
 		}
-		len += sprintf(buf + len, "IRQ %x.  ", dev->irq);
+		len += sprintf(buf + len, "IRQ %d.  ", dev->irq);
 	}
 
 	if (dev->master) {
