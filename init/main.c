@@ -432,7 +432,7 @@ static struct dev_name_struct {
 	{ NULL, 0 }
 };
 
-__initfunc(dev_t name_to_dev_t(char *line))
+__initfunc(kdev_t name_to_kdev_t(char *line))
 {
 	int base = 0;
 	if (strncmp(line,"/dev/",5) == 0) {
@@ -453,7 +453,7 @@ __initfunc(dev_t name_to_dev_t(char *line))
 
 __initfunc(static void root_dev_setup(char *line, int *num))
 {
-	ROOT_DEV = name_to_dev_t(line);
+	ROOT_DEV = name_to_kdev_t(line);
 }
 
 /*
