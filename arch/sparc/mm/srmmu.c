@@ -1,4 +1,4 @@
-/* $Id: srmmu.c,v 1.127 1997-01-06 06:52:54 davem Exp $
+/* $Id: srmmu.c,v 1.128 1997-01-12 12:07:00 davem Exp $
  * srmmu.c:  SRMMU specific routines for memory management.
  *
  * Copyright (C) 1995 David S. Miller  (davem@caip.rutgers.edu)
@@ -44,14 +44,6 @@ int vac_line_size;
 int vac_badbits;
 
 extern unsigned long sparc_iobase_vaddr;
-
-#ifdef __SMP__
-extern void smp_capture(void);
-extern void smp_release(void);
-#else
-#define smp_capture()
-#define smp_release()
-#endif /* !(__SMP__) */
 
 #ifdef __SMP__
 #define FLUSH_BEGIN(mm)

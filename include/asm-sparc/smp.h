@@ -168,6 +168,11 @@ extern __inline__ __volatile__ int read_smp_counter(volatile int *ctr)
 #define SMP_FROM_INT		1
 #define SMP_FROM_SYSCALL	2
 
+#else /* !(__SMP__) */
+
+#define smp_capture()		do { } while(0)
+#define smp_release()		do { } while(0)
+ 
 #endif /* !(__SMP__) */
 
 #endif /* !(_SPARC_SMP_H) */
