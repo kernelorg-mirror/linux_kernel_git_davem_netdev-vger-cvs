@@ -11,6 +11,7 @@
 #include <asm/contregs.h>   /* for switch_to_context */
 
 #define PAGE_SHIFT   12             /* This is the virtual page... */
+#define PAGE_OFFSET    0xf8000000
 
 #ifndef __ASSEMBLY__
 #define PAGE_SIZE    (1UL << PAGE_SHIFT)
@@ -89,7 +90,6 @@ extern void (*invalidate)(void);
 /* to align the pointer to the (next) page boundary */
 #define PAGE_ALIGN(addr)  (((addr)+PAGE_SIZE-1)&PAGE_MASK)
 
-#define PAGE_OFFSET    0xf8000000
 /* We now put the free page pool mapped contiguously in high memory above
  * the kernel.
  */
