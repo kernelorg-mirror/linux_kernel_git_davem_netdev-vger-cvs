@@ -252,3 +252,4 @@ EXPORT_SYMBOL(screen_info);
 EXPORT_SYMBOL(int_control);
 EXPORT_SYMBOL(timer_interrupt_intercept);
 EXPORT_SYMBOL(timer_interrupt);
+EXPORT_SYMBOL(irq_desc);

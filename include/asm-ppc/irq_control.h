@@ -1,5 +1,5 @@
 /*
- * $Id: irq_control.h,v 1.6 1999-09-15 01:05:53 cort Exp $
+ * $Id: irq_control.h,v 1.7 1999-09-15 21:48:55 cort Exp $
  *
  * Copyright (C) 1999 Cort Dougan <cort@cs.nmt.edu>
  */
@@ -10,6 +10,24 @@
 
 #include <asm/irq.h>
 #include <asm/atomic.h>
+
+/* Structure describing interrupts */
+struct hw_interrupt_type {
+	const char * typename;
+	void (*startup)(unsigned int irq);
+	void (*shutdown)(unsigned int irq);
+	void (*enable)(unsigned int irq);
+	void (*disable)(unsigned int irq);
+	void (*mask_and_ack)(unsigned int irq);
+	int irq_offset;
+};
+
+struct irqdesc {
+	struct irqaction *action;
+	struct hw_interrupt_type *ctl;
+};
+
+extern struct irqdesc irq_desc[NR_IRQS];
 
 struct int_control_struct
 {
