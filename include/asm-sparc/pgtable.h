@@ -1,4 +1,4 @@
-/* $Id: pgtable.h,v 1.52 1996-11-17 01:47:09 davem Exp $ */
+/* $Id: pgtable.h,v 1.53 1996-11-24 17:11:49 ecd Exp $ */
 #ifndef _SPARC_PGTABLE_H
 #define _SPARC_PGTABLE_H
 
@@ -254,6 +254,8 @@ extern pmd_t * (*pmd_alloc)(pgd_t *, unsigned long);
 extern void (*pgd_free)(pgd_t *);
 
 extern pgd_t * (*pgd_alloc)(void);
+
+extern void (*pgd_flush)(pgd_t *);
 
 /* Fine grained cache/tlb flushing. */
 

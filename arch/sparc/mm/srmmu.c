@@ -1,4 +1,4 @@
-/* $Id: srmmu.c,v 1.106 1996-11-21 16:57:45 jj Exp $
+/* $Id: srmmu.c,v 1.107 1996-11-24 17:11:24 ecd Exp $
  * srmmu.c:  SRMMU specific routines for memory management.
  *
  * Copyright (C) 1995 David S. Miller  (davem@caip.rutgers.edu)
@@ -52,6 +52,7 @@ extern void smp_release(void);
 
 /* #define USE_CHUNK_ALLOC 1 */
 
+static unsigned long (*mmu_getpage)(void);
 static void (*ctxd_set)(ctxd_t *ctxp, pgd_t *pgdp);
 static void (*pmd_set)(pmd_t *pmdp, pte_t *ptep);
 
@@ -328,7 +329,7 @@ static inline void srmmu_recache_page(unsigned long addr)
 	flush_tlb_page_for_cbit(addr);
 }
 
-static inline unsigned long srmmu_getpage(void)
+static unsigned long srmmu_getpage(void)
 {
 	unsigned long page = get_free_page(GFP_KERNEL);
 
@@ -586,9 +587,9 @@ static inline void free_big_chunk(unsigned long *it)
 #else
 
 /* The easy versions. */
-#define NEW_PGD() (pgd_t *) srmmu_getpage()
-#define NEW_PMD() (pmd_t *) srmmu_getpage()
-#define NEW_PTE() (pte_t *) srmmu_getpage()
+#define NEW_PGD() (pgd_t *) mmu_getpage()
+#define NEW_PMD() (pmd_t *) mmu_getpage()
+#define NEW_PTE() (pte_t *) mmu_getpage()
 #define FREE_PGD(chunk) srmmu_putpage((unsigned long)(chunk))
 #define FREE_PMD(chunk) srmmu_putpage((unsigned long)(chunk))
 #define FREE_PTE(chunk) srmmu_putpage((unsigned long)(chunk))
@@ -724,6 +725,10 @@ static pgd_t *srmmu_pgd_alloc(void)
 	return NEW_PGD();
 }
 
+static void srmmu_pgd_flush(pgd_t *pgdp)
+{
+}
+
 static void srmmu_set_pte_cacheable(pte_t *ptep, pte_t pteval)
 {
 	srmmu_set_entry(ptep, pte_val(pteval));
@@ -769,12 +774,11 @@ static void srmmu_set_pte_nocache_cypress(pte_t *ptep, pte_t pteval)
 
 static void srmmu_set_pte_nocache_nomxccvik(pte_t *ptep, pte_t pteval)
 {
-	unsigned long paddr = srmmu_v2p(((unsigned long)ptep));
 	unsigned long vaddr;
 	int set;
 	int i;
 
-	set = (paddr >> 5) & 0x7f;
+	set = ((unsigned long)ptep >> 5) & 0x7f;
 	vaddr = (KERNBASE + PAGE_SIZE) | (set << 5);
 	srmmu_set_entry(ptep, pteval);
 	for (i = 0; i < 8; i++) {
@@ -1317,6 +1321,19 @@ static void viking_no_mxcc_flush_page(unsigned long page)
 /* Viking is IO cache coherent, but really only on MXCC. */
 static void viking_flush_page_for_dma(unsigned long page)
 {
+}
+
+static unsigned long viking_no_mxcc_getpage(void)
+{
+	unsigned long page = get_free_page(GFP_KERNEL);
+
+	viking_no_mxcc_flush_page(page);
+	return page;
+}
+
+static void viking_no_mxcc_pgd_flush(pgd_t *pgdp)
+{
+	viking_no_mxcc_flush_page((unsigned long)pgdp);
 }
 
 static void viking_flush_tlb_all(void)
@@ -1997,6 +2014,8 @@ unsigned long iommu_init(int iommund, unsigned long memory_start,
 
 	/* Initialize new table. */
 	flush_cache_all();
+	memset(iommu->page_table, 0, ptsize);
+	srmmu_map_dvma_pages_for_iommu(iommu, memory_end);
 	if(viking_mxcc_present) {
 		unsigned long start = (unsigned long) iommu->page_table;
 		unsigned long end = (start + ptsize);
@@ -2012,8 +2031,6 @@ unsigned long iommu_init(int iommund, unsigned long memory_start,
 			start += PAGE_SIZE;
 		}
 	}
-	memset(iommu->page_table, 0, ptsize);
-	srmmu_map_dvma_pages_for_iommu(iommu, memory_end);
 	flush_tlb_all();
 	iommu->regs->base = srmmu_v2p((unsigned long) iommu->page_table) >> 4;
 	iommu_invalidate(iommu->regs);
@@ -2039,6 +2056,7 @@ void iommu_sun4d_init(int sbi_node, struct linux_sbus *sbus)
 
 	/* Initialize new table. */
 	flush_cache_all();
+	memset(iommu, 0, 16 * PAGE_SIZE);
 	if(viking_mxcc_present) {
 		unsigned long start = (unsigned long) iommu;
 		unsigned long end = (start + 16 * PAGE_SIZE);
@@ -2054,7 +2072,6 @@ void iommu_sun4d_init(int sbi_node, struct linux_sbus *sbus)
 			start += PAGE_SIZE;
 		}
 	}
-	memset(iommu, 0, 16 * PAGE_SIZE);
 	flush_tlb_all();
 
 	sbus->iommu = (struct iommu_struct *)iommu;
@@ -3201,7 +3218,6 @@ static void poke_viking(void)
 #endif
 	srmmu_set_mmureg(mreg);
 
-
 #ifdef __SMP__
 	/* Avoid unnecessary cross calls. */
 	flush_cache_all = local_flush_cache_all;
@@ -3225,13 +3241,16 @@ __initfunc(static void init_viking(void))
 
 		srmmu_name = "TI Viking";
 		viking_mxcc_present = 0;
-		set_pte = srmmu_set_pte_nocache_nomxccvik;
 
 		bpreg = viking_get_bpreg();
 		bpreg &= ~(VIKING_ACTION_MIX);
 		viking_set_bpreg(bpreg);
 
 		msi_set_sync();
+
+		mmu_getpage = viking_no_mxcc_getpage;
+		set_pte = srmmu_set_pte_nocache_nomxccvik;
+		pgd_flush = viking_no_mxcc_pgd_flush;
 
 		flush_cache_page_to_uncache = viking_no_mxcc_flush_page;
 
@@ -3408,6 +3427,7 @@ __initfunc(void ld_mmu_srmmu(void))
 	pg_iobits = SRMMU_VALID | SRMMU_WRITE | SRMMU_REF;
 	    
 	/* Functions */
+	mmu_getpage = srmmu_getpage;
 	set_pte = srmmu_set_pte_cacheable;
 	switch_to_context = srmmu_switch_to_context;
 	pmd_align = srmmu_pmd_align;
@@ -3452,6 +3472,7 @@ __initfunc(void ld_mmu_srmmu(void))
 	pmd_alloc = srmmu_pmd_alloc;
 	pgd_free = srmmu_pgd_free;
 	pgd_alloc = srmmu_pgd_alloc;
+	pgd_flush = srmmu_pgd_flush;
 
 	pte_write = srmmu_pte_write;
 	pte_dirty = srmmu_pte_dirty;
