@@ -5,7 +5,7 @@
  *	Authors:
  *	Pedro Roque		<roque@di.fc.ul.pt>	
  *
- *	$Id: addrconf.c,v 1.41 1998-05-08 21:06:31 davem Exp $
+ *	$Id: addrconf.c,v 1.42 1998-06-19 13:22:47 davem Exp $
  *
  *	This program is free software; you can redistribute it and/or
  *      modify it under the terms of the GNU General Public License
@@ -1034,7 +1034,7 @@ static void addrconf_dev_config(struct device *dev)
 	struct inet6_dev    * idev;
 
 	if (dev->type != ARPHRD_ETHER) {
-		/* Alas, we support only ethernet autoconfiguration. */
+		/* Alas, we support only Ethernet autoconfiguration. */
 		return;
 	}
 
