@@ -8,14 +8,25 @@
 CONFIG_PPC=y
 CONFIG_6xx=y
 # CONFIG_PPC64 is not set
+# CONFIG_82xx is not set
 # CONFIG_8xx is not set
+# CONFIG_MPC821 is not set
+# CONFIG_MPC823 is not set
+# CONFIG_MPC850 is not set
+# CONFIG_MPC855 is not set
+# CONFIG_MPC860 is not set
+# CONFIG_MPC860T is not set
+# CONFIG_RPXLITE is not set
+# CONFIG_RPXCLASSIC is not set
+# CONFIG_BSEIP is not set
+# CONFIG_MBX is not set
+# CONFIG_WINCEPT is not set
 # CONFIG_PMAC is not set
 # CONFIG_PREP is not set
 # CONFIG_CHRP is not set
 # CONFIG_ALL_PPC is not set
 CONFIG_GEMINI=y
 # CONFIG_APUS is not set
-# CONFIG_MBX is not set
 # CONFIG_SMP is not set
 CONFIG_MACH_SPECIFIC=y
 CONFIG_6xx=y
@@ -391,6 +402,6 @@ CONFIG_MSDOS_PARTITION=y
 #
 # Kernel hacking
 #
-CONFIG_MAGIC_SYSRQ=y
+# CONFIG_MAGIC_SYSRQ is not set
 # CONFIG_KGDB is not set
 # CONFIG_XMON is not set
