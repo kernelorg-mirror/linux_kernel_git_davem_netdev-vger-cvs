@@ -5,7 +5,7 @@
  *
  *		Implementation of the Transmission Control Protocol(TCP).
  *
- * Version:	$Id: tcp_ipv4.c,v 1.233 2001-10-18 09:47:45 davem Exp $
+ * Version:	$Id: tcp_ipv4.c,v 1.234 2001-10-18 09:49:08 davem Exp $
  *
  *		IPv4 specific functions
  *
@@ -190,7 +190,7 @@ static inline int tcp_bind_conflict(struct sock *sk, struct tcp_bind_bucket *tb)
 			}
 		}
 	}
-	return (int) sk2; 
+	return sk2 != NULL; 
 } 
 
 /* Obtain a reference to a local port for the given sock,
