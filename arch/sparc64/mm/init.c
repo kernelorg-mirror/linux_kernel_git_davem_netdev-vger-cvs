@@ -1,4 +1,4 @@
-/*  $Id: init.c,v 1.78 1998-05-01 09:32:43 davem Exp $
+/*  $Id: init.c,v 1.79 1998-05-01 10:36:18 davem Exp $
  *  arch/sparc64/mm/init.c
  *
  *  Copyright (C) 1996,1997 David S. Miller (davem@caip.rutgers.edu)
@@ -703,26 +703,25 @@ struct upcache user_page_cache[2] __attribute__((aligned(32)));
 
 unsigned long get_user_page_slow(int which)
 {
-	unsigned long chunk = __get_free_pages(GFP_KERNEL, 1);
+	unsigned long chunk;
+	struct upcache *up = &user_page_cache[!which];
+	struct page *p;
 
-	if(chunk != 0) {
-		struct upcache *up = &user_page_cache[!which];
-		struct page *p = mem_map + MAP_NR(chunk);
-		atomic_set(&p->count, 1);
-		atomic_set(&(p+1)->count, 1);
-		p->age = (p+1)->age = PAGE_INITIAL_AGE;
-		spin_lock(&user_page_lock);
-		if(up->count < USER_PAGE_WATER) {
-			struct page *new = p + !which;
-			new->next = up->list;
-			up->list = new;
-			up->count++;
-		} else
-			free_pages((chunk+(PAGE_SIZE*(!which))), 0);
-		spin_unlock(&user_page_lock);
-		return page_address(p + which);
-	}
-	return 0;
+	do { chunk = __get_free_pages(GFP_KERNEL, 1); } while(chunk==0);
+	p = mem_map + MAP_NR(chunk);
+	atomic_set(&p->count, 1);
+	atomic_set(&(p+1)->count, 1);
+	p->age = (p+1)->age = PAGE_INITIAL_AGE;
+	spin_lock(&user_page_lock);
+	if(up->count < USER_PAGE_WATER) {
+		struct page *new = p + !which;
+		new->next = up->list;
+		up->list = new;
+		up->count++;
+	} else
+		free_pages((chunk+(PAGE_SIZE*(!which))), 0);
+	spin_unlock(&user_page_lock);
+	return page_address(p + which);
 }
 
 #ifndef __SMP__
