@@ -1015,7 +1015,6 @@ static void cs4231_chip_reset(struct sparcaudio_driver *drv)
 
   /* see what we can turn on */
   vers = CS4231_READ8(cs4231_chip, &(cs4231_chip->regs->idr));
-  printk("cs4231: version is %02x\n", vers);
   if (vers & CS4231A) {
     tprintk(("This is a CS4231A\n"));
     cs4231_chip->status |= CS_STATUS_REV_A;
@@ -1548,9 +1547,10 @@ static void cs4231_stop_output(struct sparcaudio_driver *drv)
     cs4231_chip->output_next_dma_handle = 0;
     cs4231_chip->output_next_dma_size = 0;
   }
-
+#if 0 /* Not safe without shutting off the DMA controller as well. -DaveM */
   /* Else subsequent speed setting changes are ignored by the chip. */
   cs4231_disable_play(drv);
+#endif
 }
 
 #ifdef EB4231_SUPPORT
