@@ -6,7 +6,7 @@
  * Laboratory for Computer Science Research Computing Facility
  * Rutgers, The State University of New Jersey
  *
- * $Id: ufs_file.c,v 1.5 1996-05-03 04:01:57 davem Exp $
+ * $Id: ufs_file.c,v 1.6 1996-05-19 03:55:48 krioles Exp $
  *
  */
 

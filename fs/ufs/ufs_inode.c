@@ -6,7 +6,7 @@
  * Laboratory for Computer Science Research Computing Facility
  * Rutgers, The State University of New Jersey
  *
- * $Id: ufs_inode.c,v 1.5 1996-05-14 04:27:11 davem Exp $
+ * $Id: ufs_inode.c,v 1.6 1996-05-19 03:55:49 krioles Exp $
  *
  */
 
@@ -48,7 +48,7 @@ static inline int block_bmap (struct inode *inode, int block, int nr)
 	if (!bh)
 		return 0;
 	nr &= ~(inode->i_sb->u.ufs_sb.s_fmask) >> 2;
-	tmp = ((__u32 *)bh->b_data)[nr];
+	tmp = ufs_swab32(((__u32 *)bh->b_data)[nr]);
 	brelse (bh);
 	return tmp;
 }
@@ -144,8 +144,8 @@ void ufs_read_inode(struct inode * inode)
 	/*
 	 * Copy data to the in-core inode.
 	 */
-	inode->i_mode = ufsip->ui_mode;
-	inode->i_nlink = ufsip->ui_nlink;
+	inode->i_mode = ufs_swab16(ufsip->ui_mode);
+	inode->i_nlink = ufs_swab16(ufsip->ui_nlink);
 	if (inode->i_nlink == 0) {
 	        /* XXX */
 	        printk("ufs_read_inode: zero nlink ino %lu  dev %u/%u\n",
@@ -158,7 +158,7 @@ void ufs_read_inode(struct inode * inode)
 	               MAJOR(inode->i_dev), MINOR(inode->i_dev));
 	}
 	/* XXX - debugging */
-	if (ufsip->ui_gen == 0) {
+	if (ufs_swab32(ufsip->ui_gen) == 0) {
 	        printk("ufs_read_inode: zero gen ino %lu pblk %lu dev %u/%u\n",
 	               inode->i_ino,
 	               ufs_cgimin(inode->i_sb, ufs_ino2cg(inode)) +
@@ -172,23 +172,23 @@ void ufs_read_inode(struct inode * inode)
 	 * random users can't get at these files, since they get dynamically
 	 * "chown()ed" to root.
 	 */
-	if (ufsip->ui_suid == UFS_USEEFT) {
+	if (ufs_swab16(ufsip->ui_suid) == UFS_USEEFT) {
 	        /* EFT */
 	        inode->i_uid = 0;
 	        printk("ufs_read_inode: EFT uid %u ino %lu dev %u/%u, using %u\n",
-	               ufsip->ui_uid, inode->i_ino, MAJOR(inode->i_dev), MINOR(inode->i_dev),
+	               ufs_swab32(ufsip->ui_uid), inode->i_ino, MAJOR(inode->i_dev), MINOR(inode->i_dev),
 	               inode->i_uid);
 	} else {
-	        inode->i_uid = ufsip->ui_suid;
+	        inode->i_uid = ufs_swab16(ufsip->ui_suid);
 	}
-	if (ufsip->ui_sgid == UFS_USEEFT) {
+	if (ufs_swab16(ufsip->ui_sgid) == UFS_USEEFT) {
 	        /* EFT */
 	        inode->i_gid = 0;
 	        printk("ufs_read_inode: EFT gid %u ino %lu dev %u/%u, using %u\n",
-	               ufsip->ui_gid, inode->i_ino, MAJOR(inode->i_dev), MINOR(inode->i_dev),
+	               ufs_swab32(ufsip->ui_gid), inode->i_ino, MAJOR(inode->i_dev), MINOR(inode->i_dev),
 	               inode->i_gid);
 	} else {
-	        inode->i_gid = ufsip->ui_sgid;
+	        inode->i_gid = ufs_swab16(ufsip->ui_sgid);
 	}
 
 	/*
@@ -197,14 +197,13 @@ void ufs_read_inode(struct inode * inode)
 	 * for the rw code, we may want to mark these inodes as read-only.
 	 * XXX - bug Linus to make i_size a __u64 instead of a __u32.
 	 */
-	inode->u.ufs_i.i_size = ((__u64)(ufsip->ui_size.val[0])<<32) |
-				 (__u64)(ufsip->ui_size.val[1]);
-	inode->i_size = ufsip->ui_size.val[1]; /* XXX - endianity */
-	if (ufsip->ui_size.val[0] != 0) {
-	        inode->i_size = 0xffffffff;
-	        printk("ufs_read_inode: file too big ino %lu dev %u/%u, faking size\n",
-	               inode->i_ino, MAJOR(inode->i_dev), MINOR(inode->i_dev));
-	}
+	inode->u.ufs_i.i_size = ((__u64)(ufs_swab32(ufsip->ui_size.val[0]))<<32) |
+				 (__u64)(ufs_swab32(ufsip->ui_size.val[1]));
+	/* KRR - Just type cast inode->u.ufs_i.i_size into off_t and
+	 * worry about overflow later
+         */
+	inode->i_size = (off_t)inode->u.ufs_i.i_size;
+
 	/*
 	 * Linux doesn't keep tv_usec around in the kernel, so we discard it.
 	 * XXX - I'm not sure what I should do about writing things.  I may
@@ -215,7 +214,7 @@ void ufs_read_inode(struct inode * inode)
 	inode->i_mtime = ufsip->ui_mtime.tv_sec;
 	inode->i_ctime = ufsip->ui_ctime.tv_sec;
 	inode->i_blksize = sb->u.ufs_sb.s_fsize;
-	inode->i_blocks = ufsip->ui_blocks;
+	inode->i_blocks = ufs_swab32(ufsip->ui_blocks);
 	inode->i_version = ++event; /* see linux/kernel/sched.c */
 
 	if (S_ISREG(inode->i_mode)) {
@@ -247,27 +246,33 @@ void ufs_read_inode(struct inode * inode)
 	        int i;
 
 	        for (i = 0; i < UFS_NDADDR; i++) {
-	                inode->u.ufs_i.i_data[i] = ufsip->ui_db[i];
+	                inode->u.ufs_i.i_data[i] = ufs_swab32(ufsip->ui_db[i]);
 	        }
 	        for (i = 0; i < UFS_NINDIR; i++) {
 	                inode->u.ufs_i.i_data[UFS_IND_BLOCK + i] =
-							ufsip->ui_ib[i];
+							ufs_swab32(ufsip->ui_ib[i]);
 	        }
 	}
 
+	/* KRR - I need to check the SunOS header files, but for the time
+	 * being, I'm going to tread ui_db[0] and [1] as a __u64 and swab
+	 * them appropriately.  This should clean up any real endian problems,
+	 * but we'll still need to add size checks in the write portion of
+	 * the code.
+	 */
 	if (S_ISCHR(inode->i_mode) || S_ISBLK(inode->i_mode)) {
-	        /* XXX - should be ui_db[1] on little endian ufs filesystems */
-	        inode->i_rdev = to_kdev_t(ufsip->ui_db[0]);
+		inode->i_rdev = (kdev_t)((__u64)(ufs_swab32(ufsip->ui_db[0]))<<32) |
+				 (__u64)(ufs_swab32(ufsip->ui_db[1]));
 	}
 
 	/* XXX - implement fast and slow symlinks */
 
-	inode->u.ufs_i.i_flags = ufsip->ui_flags;
-	inode->u.ufs_i.i_gen = ufsip->ui_gen; /* XXX - is this i_version? */
-	inode->u.ufs_i.i_shadow = ufsip->ui_shadow; /* XXX */
-	inode->u.ufs_i.i_uid = ufsip->ui_uid;
-	inode->u.ufs_i.i_gid = ufsip->ui_gid;
-	inode->u.ufs_i.i_oeftflag = ufsip->ui_oeftflag;
+	inode->u.ufs_i.i_flags = ufs_swab32(ufsip->ui_flags);
+	inode->u.ufs_i.i_gen = ufs_swab32(ufsip->ui_gen); /* XXX - is this i_version? */
+	inode->u.ufs_i.i_shadow = ufs_swab32(ufsip->ui_shadow); /* XXX */
+	inode->u.ufs_i.i_uid = ufs_swab32(ufsip->ui_uid);
+	inode->u.ufs_i.i_gid = ufs_swab32(ufsip->ui_gid);
+	inode->u.ufs_i.i_oeftflag = ufs_swab32(ufsip->ui_oeftflag);
 
 	brelse(bh);
 
