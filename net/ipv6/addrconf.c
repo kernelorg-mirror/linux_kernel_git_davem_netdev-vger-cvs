@@ -1326,6 +1326,7 @@ static int iface_proc_info(char *buffer, char **start, off_t offset,
 	return len;
 }
 
+#ifdef CONFIG_PROC_FS
 struct proc_dir_entry iface_proc_entry =
 {
         0, 8, "if_inet6",
@@ -1333,7 +1334,7 @@ struct proc_dir_entry iface_proc_entry =
         0, NULL,
         &iface_proc_info
 };
-
+#endif
 
 /*
  *	Periodic address status verification
@@ -1394,7 +1395,7 @@ void addrconf_init()
 
 	memset(inet6_mcast_lst, 0, IN6_ADDR_HSIZE * sizeof(struct ifmcaddr6 *));
 
-	memset(inet6_dev_lst, 0, IN6_ADDR_HSIZE * sizeof(struct inet6_dev));
+	memset(inet6_dev_lst, 0, IN6_ADDR_HSIZE * sizeof(struct inet6_dev *));
 
 	/*
 	 *	Init loopback device
@@ -1415,7 +1416,9 @@ void addrconf_init()
 	if (dev && (dev->flags & IFF_UP))
 		addrconf_eth_config(dev);
 	
+#ifdef CONFIG_PROC_FS
 	proc_net_register(&iface_proc_entry);
+#endif
 	
 	addr_chk_timer.expires = jiffies + ADDR_CHECK_FREQUENCY;
 	add_timer(&addr_chk_timer);
