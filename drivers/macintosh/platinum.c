@@ -13,6 +13,7 @@
 #include <linux/delay.h>
 #include <linux/string.h>
 #include <linux/vc_ioctl.h>
+#include <linux/nvram.h>
 #include <asm/prom.h>
 #include <asm/io.h>
 #include <linux/selection.h>
@@ -429,7 +430,7 @@ map_platinum(struct device_node *dp)
 
 	sense = read_platinum_sense();
 	if (video_mode == VMODE_NVRAM) {
-		video_mode = nvram_readb(NV_VMODE);
+		video_mode = nvram_read_byte(NV_VMODE);
 		if (video_mode <= 0 || video_mode > VMODE_MAX
 		    || platinum_reg_init[video_mode-1] == 0)
 			video_mode = VMODE_CHOOSE;
@@ -441,7 +442,7 @@ map_platinum(struct device_node *dp)
 	printk("Monitor sense value = 0x%x, ", sense);
 
 	if (color_mode == CMODE_NVRAM)
-                color_mode = nvram_readb(NV_CMODE);
+                color_mode = nvram_read_byte(NV_CMODE);
         if (color_mode < CMODE_8 || color_mode > CMODE_32)
                 color_mode = CMODE_8;
 	/*

@@ -18,7 +18,7 @@
 #include <asm/prom.h>
 #include <asm/pgtable.h>
 #include <asm/io.h>
-#include <asm/segment.h>
+#include <asm/uaccess.h>
 #include <asm/cuda.h>
 #include <asm/linux_logo.h>
 #include <linux/selection.h>

@@ -17,6 +17,7 @@
 #include <linux/vc_ioctl.h>
 #include <linux/pci.h>
 #include <linux/bios32.h>
+#include <linux/nvram.h>
 #include <asm/prom.h>
 #include <asm/io.h>
 #include <asm/pci-bridge.h>
@@ -273,7 +274,7 @@ map_aty_display(struct device_node *dp)
      /*	sense = read_aty_sense(); XXX not yet, just give it mine */
      sense = 0x62b;
      if (video_mode == VMODE_NVRAM) {
-	  video_mode = nvram_readb(NV_VMODE);
+	  video_mode = nvram_read_byte(NV_VMODE);
 	  if (video_mode <= 0 || video_mode > VMODE_MAX
 	      || ((is_vt_chip) ? aty_vt_reg_init[video_mode-1] : aty_gt_reg_init[video_mode-1]) == 0)
 	       video_mode = VMODE_CHOOSE;
@@ -288,7 +289,7 @@ map_aty_display(struct device_node *dp)
       */
 
      if (color_mode == CMODE_NVRAM)
-        color_mode = nvram_readb(NV_CMODE);
+        color_mode = nvram_read_byte(NV_CMODE);
      if (color_mode < CMODE_8 || color_mode > CMODE_32)
 	color_mode = CMODE_8;
      while (aty_vram_reqd(video_mode, color_mode) > total_vram) {

@@ -13,6 +13,7 @@
 #include <linux/delay.h>
 #include <linux/string.h>
 #include <linux/vc_ioctl.h>
+#include <linux/nvram.h>
 #include <asm/prom.h>
 #include <asm/io.h>
 #include <asm/cuda.h>
@@ -183,7 +184,7 @@ map_valkyrie_display(struct device_node *dp)
 	/* Read the monitor sense value and choose the video mode */
 	sense = read_valkyrie_sense();
 	if (video_mode == VMODE_NVRAM) {
-		video_mode = nvram_readb(NV_VMODE);
+		video_mode = nvram_read_byte(NV_VMODE);
 		if (video_mode <= 0 || video_mode > VMODE_MAX
 		    || valkyrie_reg_init[video_mode-1] == 0)
 			video_mode = VMODE_CHOOSE;
@@ -197,7 +198,7 @@ map_valkyrie_display(struct device_node *dp)
 	 * Reduce the pixel size if we don't have enough VRAM.
 	 */
 	if (color_mode == CMODE_NVRAM)
-		color_mode = nvram_readb(NV_CMODE);
+		color_mode = nvram_read_byte(NV_CMODE);
 	if (color_mode < CMODE_8 || color_mode > CMODE_16
 	    || valkyrie_reg_init[video_mode-1]->pitch[color_mode] == 0)
 		color_mode = CMODE_8;
