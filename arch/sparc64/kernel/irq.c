@@ -1,4 +1,4 @@
-/* $Id: irq.c,v 1.20 1997-07-26 18:38:55 davem Exp $
+/* $Id: irq.c,v 1.21 1997-07-28 02:57:30 davem Exp $
  * irq.c: UltraSparc IRQ handling/init/registry.
  *
  * Copyright (C) 1997 David S. Miller (davem@caip.rutgers.edu)
@@ -415,6 +415,7 @@ static inline void wait_on_irq(int cpu)
 		atomic_sub(local_count, &global_irq_count);
 		spin_unlock(&global_irq_lock);
 		for(;;) {
+			barrier();
 			if (atomic_read(&global_irq_count))
 				continue;
 			if (*((unsigned char *)&global_irq_lock))

@@ -11,6 +11,7 @@
 #include <linux/interrupt.h>
 #include <linux/kernel_stat.h>
 
+#include <asm/head.h>
 #include <asm/ptrace.h>
 #include <asm/atomic.h>
 
@@ -73,25 +74,31 @@ void smp_store_cpu_info(int id)
 
 void smp_commence(void)
 {
-	flush_cache_all();
-	flush_tlb_all();
+	__flush_cache_all();
+	__flush_tlb_all();
 	smp_commenced = 1;
-	flush_cache_all();
-	flush_tlb_all();
+	__flush_cache_all();
+	__flush_tlb_all();
 }
 
 static void smp_setup_percpu_timer(void);
 
 static volatile unsigned long callin_flag = 0;
 
+extern void inherit_locked_prom_mappings(int save_p);
+
 void smp_callin(void)
 {
 	int cpuid = hard_smp_processor_id();
 
-	flush_cache_all();
-	flush_tlb_all();
+	inherit_locked_prom_mappings(0);
+
+	__flush_cache_all();
+	__flush_tlb_all();
 
 	smp_setup_percpu_timer();
+
+	__sti();
 
 	calibrate_delay();
 	smp_store_cpu_info(cpuid);
@@ -99,14 +106,8 @@ void smp_callin(void)
 	__asm__ __volatile__("membar #Sync\n\t"
 			     "flush  %%g6" : : : "memory");
 
-	while(!task[cpuid])
-		barrier();
-	current = task[cpuid];
-
 	while(!smp_commenced)
 		barrier();
-
-	__sti();
 }
 
 extern int cpu_idle(void *unused);
@@ -133,13 +134,20 @@ void cpu_panic(void)
 static void smp_tickoffset_init(void);
 
 extern struct prom_cpuinfo linux_cpus[NR_CPUS];
-extern unsigned long sparc64_cpu_startup;
+
+extern unsigned long smp_trampoline;
+
+/* #define SMP_DEBUG */
 
 void smp_boot_cpus(void)
 {
 	int cpucount = 0, i;
 
 	printk("Entering UltraSMPenguin Mode...\n");
+#ifdef SMP_DEBUG
+	printk("BOOT_CPU[%d]: smp_processor_id[%d] hard_smp_processor_id[%d]\n",
+	       boot_cpu_id, smp_processor_id(), hard_smp_processor_id());
+#endif
 	smp_tickoffset_init();
 	__sti();
 	cpu_present_map = 0;
@@ -159,26 +167,39 @@ void smp_boot_cpus(void)
 	if(linux_num_cpus == 1)
 		return;
 
+#ifdef SMP_DEBUG
+	for(i = 0; i < linux_num_cpus; i++) {
+		printk("LINUX_CPU[%d]: prom_node[%d] mid[%d]\n", i,
+		       linux_cpus[i].prom_node, linux_cpus[i].mid);
+	}
+#endif
+
 	for(i = 0; i < NR_CPUS; i++) {
 		if(i == boot_cpu_id)
 			continue;
 
 		if(cpu_present_map & (1UL << i)) {
+			unsigned long entry = (unsigned long)(&smp_trampoline);
 			struct task_struct *p;
 			int timeout;
 
+			entry -= KERNBASE;
+#ifdef SMP_DEBUG
+			printk("LAUNCH: cpu[%d] node[%d] mid[%d] insn[%016lx]...",
+			       i, linux_cpus[i].prom_node, linux_cpus[i].mid, (entry));
+#endif
 			kernel_thread(start_secondary, NULL, CLONE_PID);
 			p = task[++cpucount];
 			p->processor = i;
+			callin_flag = 0;
 			prom_startcpu(linux_cpus[i].prom_node,
-				      ((unsigned long)&sparc64_cpu_startup),
-				      ((unsigned long)p));
+				      entry, ((unsigned long)p));
 			for(timeout = 0; timeout < 5000000; timeout++) {
-				if(cpu_callin_map[i])
+				if(callin_flag)
 					break;
 				udelay(100);
 			}
-			if(cpu_callin_map[i]) {
+			if(callin_flag) {
 				/* XXX fix this */
 				cpu_number_map[i] = i;
 				cpu_logical_map[i] = i;
@@ -187,7 +208,7 @@ void smp_boot_cpus(void)
 				printk("Processor %d is stuck.\n", i);
 			}
 		}
-		if(!(cpu_callin_map[i])) {
+		if(!callin_flag) {
 			cpu_present_map &= ~(1UL << i);
 			cpu_number_map[i] = -1;
 		}
@@ -221,10 +242,17 @@ void smp_message_pass(int target, int msg, unsigned long data, int wait)
 		barrier();
 }
 
+/* #define XCALL_DEBUG */
+
 static inline void xcall_deliver(u64 data0, u64 data1, u64 data2, u64 pstate, int cpu)
 {
-	u64 result, target = (cpu_number_map[cpu] << 14) | 0x70;
+	u64 result, target = (((unsigned long)linux_cpus[cpu].mid) << 14) | 0x70;
 
+#ifdef XCALL_DEBUG
+	printk("CPU[%d]: xcall(data[%016lx:%016lx:%016lx],tgt[%016lx])\n",
+	       smp_processor_id(), data0, data1, data2, target);
+#endif
+again:
 	__asm__ __volatile__("
 	wrpr	%0, %1, %%pstate
 	wr	%%g0, %2, %%asi
@@ -242,11 +270,15 @@ static inline void xcall_deliver(u64 data0, u64 data1, u64 data2, u64 pstate, in
 		__asm__ __volatile__("ldxa [%%g0] %1, %0"
 			: "=r" (result)
 			: "i" (ASI_INTR_DISPATCH_STAT));
-	} while(result & 0x1);
+	} while(result == 0x1);
 	__asm__ __volatile__("wrpr %0, 0x0, %%pstate"
 			     : : "r" (pstate));
-	if(result & 0x2)
-		panic("Penguin NACK's master!");
+	if(result & 0x2) {
+#ifdef XCALL_DEBUG
+		printk("CPU[%d]: Penguin %d NACK's master.\n", smp_processor_id(), cpu);
+#endif
+		goto again;
+	}
 }
 
 void smp_cross_call(unsigned long *func, u32 ctx, u64 data1, u64 data2)
@@ -269,6 +301,7 @@ extern unsigned long xcall_flush_tlb_page;
 extern unsigned long xcall_flush_tlb_mm;
 extern unsigned long xcall_flush_tlb_range;
 extern unsigned long xcall_flush_tlb_all;
+extern unsigned long xcall_tlbcachesync;
 extern unsigned long xcall_flush_cache_all;
 
 void smp_flush_cache_all(void)
@@ -280,6 +313,14 @@ void smp_flush_cache_all(void)
 void smp_flush_tlb_all(void)
 {
 	smp_cross_call(&xcall_flush_tlb_all, 0, 0, 0);
+	__flush_tlb_all();
+}
+
+void smp_tlbcachesync(void)
+{
+	smp_cross_call(&xcall_tlbcachesync, 0, 0, 0);
+
+	/* Master need only flush his local tlb. */
 	__flush_tlb_all();
 }
 
@@ -381,6 +422,13 @@ static void smp_setup_percpu_timer(void)
 	int cpu = smp_processor_id();
 
 	prof_counter[cpu] = prof_multiplier[cpu] = 1;
+
+	__asm__ __volatile__("rd	%%tick, %%g1\n\t"
+			     "add	%%g1, %0, %%g1\n\t"
+			     "wr	%%g1, 0x0, %%tick_cmpr"
+			     : /* no outputs */
+			     : "r" (current_tick_offset)
+			     : "g1");
 }
 
 static void smp_tickoffset_init(void)

@@ -1,4 +1,4 @@
-/* $Id: ultra.S,v 1.9 1997-07-24 12:15:08 davem Exp $
+/* $Id: ultra.S,v 1.10 1997-07-28 02:57:34 davem Exp $
  * ultra.S: Don't expand these all over the place...
  *
  * Copyright (C) 1997 David S. Miller (davem@caip.rutgers.edu)
@@ -182,6 +182,99 @@ xcall_flush_tlb_range:
 	 stxa		%g7, [%g4] ASI_DMMU
 1:	b,pt		%xcc, do_ivec_return
 	 flush		%g1	
+
+	.globl		xcall_tlbcachesync
+xcall_tlbcachesync:
+	clr		%g2
+	clr		%g3
+1:	ldxa		[%g3] ASI_DTLB_DATA_ACCESS, %g4
+	and		%g4, _PAGE_L, %g5
+	brnz,pn		%g5, 2f
+	 mov		TLB_TAG_ACCESS, %g7
+	stxa		%g0, [%g7] ASI_DMMU
+	membar		#Sync
+
+	stxa		%g0, [%g3] ASI_DTLB_DATA_ACCESS
+	membar		#Sync
+2:	ldxa		[%g3] ASI_ITLB_DATA_ACCESS, %g4
+	and		%g4, _PAGE_L, %g5
+	brnz,pn		%g5, 2f
+	 mov		TLB_TAG_ACCESS, %g7
+	stxa		%g0, [%g7] ASI_IMMU
+	membar		#Sync
+
+	stxa		%g0, [%g3] ASI_ITLB_DATA_ACCESS
+2:	add		%g2, 1, %g2
+	cmp		%g2, 63
+	ble,pt		%icc, 1b
+	 sll		%g2, 3, %g3
+
+	/* Now acknowledge UPA, so that master knows our TLB is clean. */
+	stxa		%g0, [%g0] ASI_INTR_RECEIVE
+	membar		#Sync
+
+	/* The following means that PSTATE_IE is always off when the
+	 * alternate globals are in a volatile state...
+	 */
+	rdpr		%pstate, %g2
+	wrpr		%g2, PSTATE_IG | PSTATE_AG, %pstate
+
+	/* See if we need to get ourselves a new context. */
+	ldx		[%g6 + AOFF_task_mm], %g1
+	ldx		[%g1 + AOFF_mm_context], %g3
+	brz,pn		%g3, tlbsync_out
+	 sethi		%hi(scheduler_lock), %g7
+
+	/* Wait until scheduler lock is released by master. */
+	ldub		[%g7 + %lo(scheduler_lock)], %g2
+1:	brnz,a,pt	%g2, 1b
+	 ldub		[%g7 + %lo(scheduler_lock)], %g2
+
+	/* Now try to get it for ourselves. */
+	ldstub		[%g7 + %lo(scheduler_lock)], %g2	
+	brnz,pn		%g2, 1b
+	 membar		#LoadLoad | #LoadStore
+
+	/* We got it, get a new context. */
+	sethi		%hi(tlb_context_cache), %g3
+	or		%g3, %lo(tlb_context_cache), %g3
+1:	lduw		[%g3], %g4
+	add		%g4, 1, %g5
+	cas		[%g3], %g4, %g5
+	cmp		%g4, %g5
+	bne,pn		%icc, 1b
+	 nop
+
+	ldx		[%g6 + AOFF_task_processor], %g5
+	mov		1, %g2
+	stx		%g4, [%g1 + AOFF_mm_context]
+	sllx		%g2, %g5, %g2
+	stx		%g2, [%g1 + AOFF_mm_cpu_vm_mask]
+
+	sethi		%hi(0x1fff), %g1
+	or		%g1, %lo(0x1fff), %g1
+	membar		#StoreStore | #LoadStore
+	and		%g4, %g1, %g4
+	stb		%g0, [%g7 + %lo(scheduler_lock)]
+
+	rdpr		%tstate, %g1
+	andcc		%g1, TSTATE_PRIV, %g0
+	be,pt		%xcc, install_primary
+	 wr		%g0, ASI_DMMU, %asi
+	ldx		[%g6 + AOFF_task_tss + AOFF_thread_current_ds], %g1
+	brz,pn		%g1, tlbupdate_out
+	 nop
+install_secondary:
+	b,pt		%xcc, tlbupdate_flush_out
+	 stxa		%g4, [%g0 + SECONDARY_CONTEXT] %asi
+install_primary:
+	stxa		%g4, [%g0 + PRIMARY_CONTEXT] %asi
+tlbupdate_flush_out:
+	flush		%g6
+tlbupdate_out:
+	stw		%g4, [%g6 + AOFF_task_tss + AOFF_thread_ctx]
+tlbsync_out:
+	retry
 
 	/* These two are not performance critical... */
 	.globl		xcall_flush_tlb_all

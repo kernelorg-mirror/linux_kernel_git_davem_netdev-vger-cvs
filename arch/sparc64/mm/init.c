@@ -1,4 +1,4 @@
-/*  $Id: init.c,v 1.41 1997-07-26 18:38:59 davem Exp $
+/*  $Id: init.c,v 1.42 1997-07-28 02:57:34 davem Exp $
  *  arch/sparc64/mm/init.c
  *
  *  Copyright (C) 1996,1997 David S. Miller (davem@caip.rutgers.edu)
@@ -32,7 +32,7 @@ unsigned long phys_base, null_pmd_table, null_pte_table;
 extern unsigned long empty_null_pmd_table;
 extern unsigned long empty_null_pte_table;
 
-unsigned long tlb_context_cache = CTX_FIRST_VERSION;
+atomic_t tlb_context_cache = ATOMIC_INIT(CTX_FIRST_VERSION);
 
 /* References to section boundaries */
 extern char __init_begin, __init_end, etext, __bss_start;
@@ -340,7 +340,7 @@ int prom_itlb_ent, prom_dtlb_ent;
 unsigned long prom_itlb_tag, prom_itlb_data;
 unsigned long prom_dtlb_tag, prom_dtlb_data;
 
-static inline void inherit_locked_prom_mappings(void)
+void inherit_locked_prom_mappings(int save_p)
 {
 	int i;
 	int dtlb_seen = 0;
@@ -367,9 +367,12 @@ static inline void inherit_locked_prom_mappings(void)
 		data = spitfire_get_dtlb_data(i);
 		if(!dtlb_seen && (data & _PAGE_L)) {
 			unsigned long tag = spitfire_get_dtlb_tag(i);
-			prom_dtlb_ent = i;
-			prom_dtlb_tag = tag;
-			prom_dtlb_data = data;
+
+			if(save_p) {
+				prom_dtlb_ent = i;
+				prom_dtlb_tag = tag;
+				prom_dtlb_data = data;
+			}
 			__asm__ __volatile__("stxa %%g0, [%0] %1"
 					     : : "r" (TLB_TAG_ACCESS), "i" (ASI_DMMU));
 			membar("#Sync");
@@ -390,9 +393,12 @@ static inline void inherit_locked_prom_mappings(void)
 		data = spitfire_get_itlb_data(i);
 		if(!itlb_seen && (data & _PAGE_L)) {
 			unsigned long tag = spitfire_get_itlb_tag(i);
-			prom_itlb_ent = i;
-			prom_itlb_tag = tag;
-			prom_itlb_data = data;
+
+			if(save_p) {
+				prom_itlb_ent = i;
+				prom_itlb_tag = tag;
+				prom_itlb_data = data;
+			}
 			__asm__ __volatile__("stxa %%g0, [%0] %1"
 					     : : "r" (TLB_TAG_ACCESS), "i" (ASI_IMMU));
 			membar("#Sync");
@@ -468,16 +474,23 @@ void __flush_tlb_all(void)
 	restore_flags(flags);
 }
 
-void get_new_mmu_context(struct mm_struct *mm, unsigned long ctx)
+#ifdef __SMP__
+extern void smp_tlbcachesync(void);
+#define SYNC_TLBS()	smp_tlbcachesync()
+#else
+#define SYNC_TLBS()	flush_tlb_all()
+#endif
+
+void get_new_mmu_context(struct mm_struct *mm, atomic_t *ctx)
 {
-	if((ctx & ~(CTX_VERSION_MASK)) == 0) {
-		flush_tlb_all();
-		ctx = (ctx & CTX_VERSION_MASK) + CTX_FIRST_VERSION;
-		if(ctx == 1)
-			ctx = CTX_FIRST_VERSION;
+	if((atomic_read(ctx) & ~(CTX_VERSION_MASK)) == 0) {
+		atomic_add(CTX_FIRST_VERSION, ctx);
+		if(atomic_read(ctx) == 1)
+			atomic_set(ctx, CTX_FIRST_VERSION);
+		SYNC_TLBS();
 	}
-	tlb_context_cache = ctx + 1;
-	mm->context = ctx;
+	mm->context = atomic_read(ctx);
+	atomic_inc(ctx);
 }
 
 __initfunc(static void
@@ -658,7 +671,7 @@ paging_init(unsigned long start_mem, unsigned long end_mem))
 	flushi((long)&empty_zero_page);
 	membar("#Sync");
 
-	inherit_locked_prom_mappings();
+	inherit_locked_prom_mappings(1);
 	
 	flush_tlb_all();
 	

@@ -1,4 +1,4 @@
-/* $Id: head.h,v 1.28 1997-07-26 18:39:03 davem Exp $ */
+/* $Id: head.h,v 1.29 1997-07-28 02:57:36 davem Exp $ */
 #ifndef _SPARC64_HEAD_H
 #define _SPARC64_HEAD_H
 
@@ -119,7 +119,7 @@
 	b,pt	%xcc, etrap_irq;			\
 	 rd	%pc, %g7;				\
 	call	smp_percpu_timer_interrupt;		\
-	 add	%sp, STACK_BIAS + REGWIN_SZ, %o1;	\
+	 add	%sp, STACK_BIAS + REGWIN_SZ, %o0;	\
 	b,pt	%xcc, rtrap;				\
 	 clr	%l6;
 #else

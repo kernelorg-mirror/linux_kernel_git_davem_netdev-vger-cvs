@@ -1,4 +1,4 @@
-/* $Id: mmu_context.h,v 1.17 1997-07-13 19:13:39 davem Exp $ */
+/* $Id: mmu_context.h,v 1.18 1997-07-28 02:57:36 davem Exp $ */
 #ifndef __SPARC64_MMU_CONTEXT_H
 #define __SPARC64_MMU_CONTEXT_H
 
@@ -13,18 +13,23 @@
 
 #define destroy_context(mm)	do { } while(0)
 
-extern unsigned long tlb_context_cache;
+extern atomic_t tlb_context_cache;
 
 #define CTX_VERSION_SHIFT	PAGE_SHIFT
-#define CTX_VERSION_MASK	((~0UL) << CTX_VERSION_SHIFT)
-#define CTX_FIRST_VERSION	((1UL << CTX_VERSION_SHIFT) + 1UL)
+#define CTX_VERSION_MASK	((~0U) << CTX_VERSION_SHIFT)
+#define CTX_FIRST_VERSION	((1U << CTX_VERSION_SHIFT) + 1U)
 
-extern void get_new_mmu_context(struct mm_struct *mm, unsigned long ctx);
+extern void get_new_mmu_context(struct mm_struct *mm, atomic_t *ctx);
 
 /* Initialize the context related info for a new mm_struct
  * instance.
  */
-#define init_new_context(mm)	get_new_mmu_context((mm), tlb_context_cache)
+#define init_new_context(mm)				\
+do {	extern spinlock_t scheduler_lock;		\
+	spin_lock(&scheduler_lock);			\
+	get_new_mmu_context((mm), &tlb_context_cache);	\
+	spin_unlock(&scheduler_lock);			\
+} while(0)
 
 extern __inline__ void get_mmu_context(struct task_struct *tsk)
 {
@@ -34,9 +39,9 @@ extern __inline__ void get_mmu_context(struct task_struct *tsk)
 	flushw_user();
 	if(!(tsk->tss.flags & SPARC_FLAG_KTHREAD)	&&
 	   !(tsk->flags & PF_EXITING)) {
-		unsigned long ctx = tlb_context_cache;
+		int ctx = atomic_read(&tlb_context_cache);
 		if((mm->context ^ ctx) & CTX_VERSION_MASK)
-			get_new_mmu_context(mm, ctx);
+			get_new_mmu_context(mm, &tlb_context_cache);
 
 		/* Don't worry, set_fs() will restore it... */
 		tsk->tss.ctx = (tsk->tss.current_ds ?

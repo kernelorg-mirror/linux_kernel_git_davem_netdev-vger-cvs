@@ -1,4 +1,4 @@
-/* $Id: entry.S,v 1.52 1997-07-26 18:38:54 davem Exp $
+/* $Id: entry.S,v 1.53 1997-07-28 02:57:28 davem Exp $
  * arch/sparc64/kernel/entry.S:  Sparc64 trap low-level entry points.
  *
  * Copyright (C) 1995,1997 David S. Miller (davem@caip.rutgers.edu)
@@ -239,7 +239,7 @@ do_ivec_return:
 do_ivec_xcall:
 	srlx		%g3, 32, %g5
 	add		%g2, 0x10, %g2
-	sra		%g3, 0, %g3
+	srl		%g3, 0, %g3
 	ldxa		[%g2] ASI_UDB_INTR_R, %g6
 	add		%g2, 0x10, %g2
 	jmpl		%g3, %g0
