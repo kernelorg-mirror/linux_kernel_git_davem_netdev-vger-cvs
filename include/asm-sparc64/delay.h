@@ -1,4 +1,4 @@
-/* $Id: delay.h,v 1.2 1996-12-02 00:01:06 davem Exp $
+/* $Id: delay.h,v 1.3 1996-12-12 15:53:48 davem Exp $
  * delay.h: Linux delay routines on the V9.
  *
  * Copyright (C) 1996 David S. Miller (davem@caip.rutgers.edu).
@@ -22,12 +22,14 @@ extern __inline__ void __delay(unsigned long loops)
 
 extern __inline__ void udelay(unsigned long usecs)
 {
-	usecs *= 0x000010c6f7a0b5edUL;		/* 2**64 / 1000000 */
+	usecs *= 0x00000000000010c6UL;		/* 2**32 / 1000000 */
+
 	__asm__ __volatile__("
 	mulx	%1, %2, %0
 	srlx	%0, 32, %0
 "	: "=r" (usecs)
 	: "r" (usecs), "r" (loops_per_sec));
+
 	__delay(usecs);
 }
 
