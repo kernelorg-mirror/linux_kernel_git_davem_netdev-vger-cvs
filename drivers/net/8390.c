@@ -43,6 +43,7 @@
 static const char *version =
     "8390.c:v1.10 9/23/94 Donald Becker (becker@cesdis.gsfc.nasa.gov)\n";
 
+#include <linux/config.h>
 #include <linux/module.h>
 #include <linux/kernel.h>
 #include <linux/sched.h>
@@ -55,7 +56,7 @@ static const char *version =
 #include <asm/bitops.h>
 #include <asm/io.h>
 #include <asm/irq.h>
-#include <asm/delay.h>
+#include <linux/delay.h>
 #include <linux/errno.h>
 #include <linux/fcntl.h>
 #include <linux/in.h>
@@ -289,7 +290,7 @@ static int ei_start_xmit(struct sk_buff *skb, struct device *dev)
    Handle the ether interface interrupts. */
 void ei_interrupt(int irq, void *dev_id, struct pt_regs * regs)
 {
-	struct device *dev = dev_id;
+    struct device *dev = dev_id;
     int e8390_base;
     int interrupts, nr_serviced = 0;
     struct ei_device *ei_local;
@@ -298,6 +299,7 @@ void ei_interrupt(int irq, void *dev_id, struct pt_regs * regs)
 		printk ("net_interrupt(): irq %d for unknown device.\n", irq);
 		return;
     }
+    
     e8390_base = dev->base_addr;
     ei_local = (struct ei_device *) dev->priv;
     if (dev->interrupt || ei_local->irqlock) {
@@ -357,9 +359,11 @@ void ei_interrupt(int irq, void *dev_id, struct pt_regs * regs)
 		outb_p(E8390_NODMA+E8390_PAGE0+E8390_START, e8390_base + E8390_CMD);
     }
     
-    if (interrupts && ei_debug) {
+	if (interrupts && ei_debug) 
+	{
 		outb_p(E8390_NODMA+E8390_PAGE0+E8390_START, e8390_base + E8390_CMD);
-		if (nr_serviced >= MAX_SERVICE) {
+		if (nr_serviced >= MAX_SERVICE) 
+		{
 			printk("%s: Too much work at interrupt, status %#2.2x\n",
 				   dev->name, interrupts);
 			outb_p(ENISR_ALL, e8390_base + EN0_ISR); /* Ack. most intrs. */
@@ -384,9 +388,9 @@ void ei_interrupt(int irq, void *dev_id, struct pt_regs * regs)
 static void ei_tx_err(struct device *dev)
 {
     int e8390_base = dev->base_addr;
+    struct ei_device *ei_local = (struct ei_device *) dev->priv;
     unsigned char txsr = inb_p(e8390_base+EN0_TSR);
     unsigned char tx_was_aborted = txsr & (ENTSR_ABT+ENTSR_FU);
-    struct ei_device *ei_local = (struct ei_device *) dev->priv;
 
 #ifdef VERBOSE_ERROR_DUMP
     printk(KERN_DEBUG "%s: transmitter error (%#2x): ", dev->name, txsr);
@@ -420,8 +424,8 @@ static void ei_tx_err(struct device *dev)
 static void ei_tx_intr(struct device *dev)
 {
     int e8390_base = dev->base_addr;
-    int status = inb(e8390_base + EN0_TSR);
     struct ei_device *ei_local = (struct ei_device *) dev->priv;
+    int status = inb(e8390_base + EN0_TSR);
     
     outb_p(ENISR_TX, e8390_base + EN0_ISR); /* Ack intr. */
 
@@ -529,6 +533,11 @@ static void ei_receive(struct device *dev)
 		current_offset = this_frame << 8;
 		ei_get_8390_hdr(dev, &rx_frame, this_frame);
 		
+#if 0		
+		printk("RXF: status=%d, next=%d,  count=%d\n",
+			rx_frame.status, rx_frame.next, rx_frame.count);
+#endif			
+		
 		pkt_len = rx_frame.count - sizeof(struct e8390_pkt_hdr);
 		pkt_stat = rx_frame.status;
 		
@@ -569,6 +578,18 @@ static void ei_receive(struct device *dev)
 				skb->dev = dev;
 				skb_put(skb, pkt_len);	/* Make room */
 				ei_block_input(dev, pkt_len, skb, current_offset + sizeof(rx_frame));
+#if 0				
+				{
+					int z=0;
+					while(z<skb->len)
+					{
+						printk("%X.",(unsigned int)skb->data[z]);
+						if(z%24==0)
+							printk("\n");
+						z++;
+					}
+				}
+#endif				
 				skb->protocol=eth_type_trans(skb,dev);
 				netif_rx(skb);
 				ei_local->stat.rx_packets++;
@@ -675,7 +696,7 @@ static void ei_rx_overrun(struct device *dev)
 
 static struct net_device_stats *get_stats(struct device *dev)
 {
-    short ioaddr = dev->base_addr;
+    int ioaddr = dev->base_addr;
     struct ei_device *ei_local = (struct ei_device *) dev->priv;
     
     /* If the card is stopped, just return the present stats. */
@@ -696,7 +717,6 @@ static inline u32 update_crc(u8 byte, u32 current_crc)
 {
 	int bit;
 	u8 ah = 0;
-
 	for (bit=0; bit<8; bit++) {
 		u8 carry = (current_crc>>31);
 		current_crc <<= 1;
@@ -741,18 +761,24 @@ static inline void make_mc_bits(u8 *bits, struct device *dev)
  
 static void set_multicast_list(struct device *dev)
 {
-	short ioaddr = dev->base_addr;
+	int e8390_base = dev->base_addr;
 	int i;
 	unsigned long flags;
-	struct ei_device *ei = (struct ei_device*)dev->priv;
+	struct ei_device *ei_local = (struct ei_device*)dev->priv;
 
 	if (!(dev->flags&(IFF_PROMISC|IFF_ALLMULTI))) {
-		memset(ei->mcfilter, 0, 8);
+		memset(ei_local->mcfilter, 0, 8);
 		if (dev->mc_list)
-			make_mc_bits(ei->mcfilter, dev);
+			make_mc_bits(ei_local->mcfilter, dev);
 	} else
-		memset(ei->mcfilter, 0xFF, 8);	/* mcast set to accept-all */
+		memset(ei_local->mcfilter, 0xFF, 8);	/* mcast set to accept-all */
 
+	/* MSch debug */
+	printk("Multicast list: %x %x %x %x %x %x %x %x \n", 
+		ei_local->mcfilter[0], ei_local->mcfilter[1], 
+		ei_local->mcfilter[2], ei_local->mcfilter[3], 
+		ei_local->mcfilter[4], ei_local->mcfilter[5], 
+		ei_local->mcfilter[6], ei_local->mcfilter[7] );
 	/* 
 	 * DP8390 manuals don't specify any magic sequence for altering
 	 * the multicast regs on an already running card. To be safe, we
@@ -761,21 +787,24 @@ static void set_multicast_list(struct device *dev)
 	 * to stopping the NIC, loading the table and then restarting.
 	 */
 	if (dev->start)
-		outb_p(E8390_RXCONFIG, ioaddr + EN0_RXCR);
+		outb_p(E8390_RXCONFIG, e8390_base + EN0_RXCR);
 	save_flags(flags);
 	cli();
-	outb_p(E8390_NODMA + E8390_PAGE1, ioaddr + E8390_CMD);
-	for(i = 0; i < 8; i++)
-		outb_p(ei->mcfilter[i], ioaddr + EN1_MULT + i);
-	outb_p(E8390_NODMA + E8390_PAGE0, ioaddr + E8390_CMD);
+	outb_p(E8390_NODMA + E8390_PAGE1, e8390_base + E8390_CMD);
+	for(i = 0; i < 8; i++) {
+		outb_p(ei_local->mcfilter[i], e8390_base + EN1_MULT_SHIFT(i));
+		if(inb_p(e8390_base + EN1_MULT_SHIFT(i))!=ei_local->mcfilter[i])
+			printk("Multicast filter read/write mismap %d\n",i);
+	}
+	outb_p(E8390_NODMA + E8390_PAGE0, e8390_base + E8390_CMD);
 	restore_flags(flags);
 
-	if(dev->flags&IFF_PROMISC)
-		outb_p(E8390_RXCONFIG | 0x18, ioaddr + EN0_RXCR);
+  	if(dev->flags&IFF_PROMISC)
+  		outb_p(E8390_RXCONFIG | 0x18, e8390_base + EN0_RXCR);
 	else if(dev->flags&IFF_ALLMULTI || dev->mc_list)
-		outb_p(E8390_RXCONFIG | 0x08, ioaddr + EN0_RXCR);
-	else
-		outb_p(E8390_RXCONFIG, ioaddr + EN0_RXCR);
+  		outb_p(E8390_RXCONFIG | 0x08, e8390_base + EN0_RXCR);
+  	else
+  		outb_p(E8390_RXCONFIG, e8390_base + EN0_RXCR);
 }
 
 /* Initialize the rest of the 8390 device structure. */
@@ -804,6 +833,44 @@ __initfunc(int ethdev_init(struct device *dev))
 }
 
 
+
+static void hunt_the_mac_addr(volatile unsigned char *ptr)
+{
+#if 0
+	int ct;
+	printk("Hunting\n");
+	for(ct=0;ct<8192;ct+=4)
+	{
+		if(ct==0x18)
+			continue;
+		if(nubus_hwreg_present(ptr+ct)==0)
+			continue;
+		if(ptr[ct]==0xC0)
+		{
+			printk("base at %p\n",ptr+ct);
+			if(nubus_hwreg_present(ptr+ct+1)==0)
+				continue;
+			if(nubus_hwreg_present(ptr+ct+2)==0)
+				continue;
+			if(nubus_hwreg_present(ptr+ct+3)==0)
+				continue;
+			
+			if(memcmp(ptr[ct],"\xC0\xC1\xC2",3)==0)
+				printk("hit at %p (scale0)\n",ptr+ct);
+			if(nubus_hwreg_present(ptr+ct+4)==0)
+				continue;
+			if(ptr[ct]==0xC0 && ptr[2]==0xC1 && ptr[4]==0xC2)
+				printk("hit at %p (scale1)\n",ptr+ct);
+			if(nubus_hwreg_present(ptr+ct+8)==0)
+				continue;
+			if(ptr[ct]==0xC0 && ptr[4]==0xC1 && ptr[8]==0xC2)
+				printk("hit at %p (scale2)\n",ptr+ct);
+		}
+	}
+	printk("Hunt done\n");
+#endif	
+}
+
 /* This page of functions should be 8390 generic */
 /* Follow National Semi's recommendations for initializing the "NIC". */
 void NS8390_init(struct device *dev, int startp)
@@ -814,8 +881,10 @@ void NS8390_init(struct device *dev, int startp)
     int endcfg = ei_local->word16 ? (0x48 | ENDCFG_WTS) : 0x48;
     unsigned long flags;
     
+    if(sizeof(struct e8390_pkt_hdr)!=4)
+    	panic("8390.c: header struct mispacked\n");    
     /* Follow National Semi's recommendations for initing the DP83902. */
-    outb_p(E8390_NODMA+E8390_PAGE0+E8390_STOP, e8390_base); /* 0x21 */
+    outb_p(E8390_NODMA+E8390_PAGE0+E8390_STOP, e8390_base+E8390_CMD); /* 0x21 */
     outb_p(endcfg, e8390_base + EN0_DCFG);	/* 0x48 or 0x49 */
     /* Clear the remote byte count registers. */
     outb_p(0x00,  e8390_base + EN0_RCNTLO);
@@ -837,13 +906,15 @@ void NS8390_init(struct device *dev, int startp)
     /* Copy the station address into the DS8390 registers. */
     save_flags(flags);
     cli();
-    outb_p(E8390_NODMA + E8390_PAGE1 + E8390_STOP, e8390_base); /* 0x61 */
+    outb_p(E8390_NODMA + E8390_PAGE1 + E8390_STOP, e8390_base+E8390_CMD); /* 0x61 */
     for(i = 0; i < 6; i++) {
-		outb_p(dev->dev_addr[i], e8390_base + EN1_PHYS + i);
+		outb_p(dev->dev_addr[i], e8390_base + EN1_PHYS_SHIFT(i));
+		if(inb_p(e8390_base + EN1_PHYS_SHIFT(i))!=dev->dev_addr[i])
+			printk("Hw. address read/write mismap %d\n",i);
     }
-    
+
     outb_p(ei_local->rx_start_page, e8390_base + EN1_CURPAG);
-    outb_p(E8390_NODMA+E8390_PAGE0+E8390_STOP, e8390_base);
+    outb_p(E8390_NODMA+E8390_PAGE0+E8390_STOP, e8390_base+E8390_CMD);
     restore_flags(flags);
     dev->tbusy = 0;
     dev->interrupt = 0;
@@ -852,12 +923,13 @@ void NS8390_init(struct device *dev, int startp)
     if (startp) {
 		outb_p(0xff,  e8390_base + EN0_ISR);
 		outb_p(ENISR_ALL,  e8390_base + EN0_IMR);
-		outb_p(E8390_NODMA+E8390_PAGE0+E8390_START, e8390_base);
+		outb_p(E8390_NODMA+E8390_PAGE0+E8390_START, e8390_base+E8390_CMD);
 		outb_p(E8390_TXCONFIG, e8390_base + EN0_TXCR); /* xmit on. */
 		/* 3c503 TechMan says rxconfig only after the NIC is started. */
 		outb_p(E8390_RXCONFIG,	e8390_base + EN0_RXCR); /* rx on,  */
 		set_multicast_list(dev);	/* (re)load the mcast table */
     }
+    hunt_the_mac_addr((volatile unsigned char *)dev->base_addr);
     return;
 }
 
@@ -865,9 +937,10 @@ void NS8390_init(struct device *dev, int startp)
 static void NS8390_trigger_send(struct device *dev, unsigned int length,
 								int start_page)
 {
+	struct ei_device *ei_local = (struct ei_device *) dev->priv;
     int e8390_base = dev->base_addr;
     
-    outb_p(E8390_NODMA+E8390_PAGE0, e8390_base);
+    outb_p(E8390_NODMA+E8390_PAGE0, e8390_base+E8390_CMD);
     
     if (inb_p(e8390_base) & E8390_TRANS) {
 		printk("%s: trigger_send() called with the transmitter busy.\n",
@@ -877,7 +950,7 @@ static void NS8390_trigger_send(struct device *dev, unsigned int length,
     outb_p(length & 0xff, e8390_base + EN0_TCNTLO);
     outb_p(length >> 8, e8390_base + EN0_TCNTHI);
     outb_p(start_page, e8390_base + EN0_TPSR);
-    outb_p(E8390_NODMA+E8390_TRANS+E8390_START, e8390_base);
+    outb_p(E8390_NODMA+E8390_TRANS+E8390_START, e8390_base+E8390_CMD);
     return;
 }
 
