@@ -1,4 +1,4 @@
-/* $Id: VISmemset.S,v 1.3 1997-06-28 17:21:23 jj Exp $
+/* $Id: VISmemset.S,v 1.4 1997-07-02 19:00:39 jj Exp $
  * VISmemset.S: High speed memset operations utilizing the UltraSparc
  *        Visual Instruction Set.
  *
@@ -8,7 +8,7 @@
 
 #include "VIS.h"
 
-#ifdef REGS_64BITS
+#ifdef REGS_64BIT
 #define SET_BLOCKS(base, offset, source)	\
 	stx	source, [base - offset - 0x18];	\
 	stx	source, [base - offset - 0x10];	\

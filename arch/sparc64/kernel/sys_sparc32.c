@@ -1,4 +1,4 @@
-/* $Id: sys_sparc32.c,v 1.40 1997-07-01 14:26:31 davem Exp $
+/* $Id: sys_sparc32.c,v 1.41 1997-07-02 19:00:34 jj Exp $
  * sys_sparc32.c: Conversion between 32bit and 64bit native syscalls.
  *
  * Copyright (C) 1997 Jakub Jelinek (jj@sunsite.mff.cuni.cz)
@@ -2281,7 +2281,7 @@ asmlinkage int sys32_query_module(u32 name_user, int which, u32 buf, __kernel_si
 	size_t val;
 	int ret, i, j;
 	unsigned long *p;
-	char *usernam;
+	char *usernam = NULL;
 	int bufsiz = bufsize;
 	struct module_info mi;
 	
@@ -2292,9 +2292,13 @@ asmlinkage int sys32_query_module(u32 name_user, int which, u32 buf, __kernel_si
 	case QM_MODULES:
 	case QM_REFS:
 	case QM_DEPS:
-		if ((ret = getname32 (name_user, &usernam)))
+		if (name_user && (ret = getname32 (name_user, &usernam)))
 			return ret;
 		buff = kmalloc (bufsiz, GFP_KERNEL);
+		if (!buff) {
+			if (name_user) putname32 (usernam);
+			return -ENOMEM;
+		}
 qmsym_toshort:
 		set_fs (KERNEL_DS);
 		ret = sys_query_module (usernam, which, buff, bufsiz, &val);
@@ -2319,10 +2323,10 @@ qmsym_toshort:
 					ret = -EFAULT;
 			}
 			if (!ret) {
-				j = val * 4;
+				j = val * 8;
 				for (i = 0; i < val; i++, p += 2) {
 					if (bufsize < (2 * sizeof (u32))) {
-						bufsize = 0;
+						bufsiz = 0;
 						goto qmsym_toshort;
 					}
 					if (put_user (p[0], (u32 *)A(buf)) ||
@@ -2335,24 +2339,25 @@ qmsym_toshort:
 				}
 			}
 			if (!ret && val) {
-				j = *(p - 1) - val * 4;
+				char *strings = buff + ((unsigned long *)buff)[1];
+				j = *(p - 1) - ((unsigned long *)buff)[1];
 				j = j + strlen (buff + j) + 1;
 				if (bufsize < j) {
-					bufsize = 0;
+					bufsiz = 0;
 					goto qmsym_toshort;
 				}
-				if (copy_to_user ((char *)A(buf), (char *)p, j))
+				if (copy_to_user ((char *)A(buf), strings, j))
 					ret = -EFAULT;
 			}
 		}
 		kfree (buff);
-		putname32 (usernam);
+		if (name_user) putname32 (usernam);
 		return ret;
 	case QM_INFO:
-		if ((ret = getname32 (name_user, &usernam)))
+		if (name_user && (ret = getname32 (name_user, &usernam)))
 			return ret;
 		set_fs (KERNEL_DS);
-		ret = sys_query_module (usernam, which, &mi, sizeof (mi), &val);
+		ret = sys_query_module (usernam, which, (char *)&mi, sizeof (mi), &val);
 		set_fs (old_fs);
 		if (!ret) {
 			if (put_user (sizeof (struct module_info32), (__kernel_size_t32 *)A(retv)))
@@ -2367,7 +2372,7 @@ qmsym_toshort:
 			    __put_user (mi.usecount, &(((struct module_info32 *)A(buf))->usecount)))
 				ret = -EFAULT;
 		}
-		putname32 (usernam);
+		if (name_user) putname32 (usernam);
 		return ret;
 	default:
 		return -EINVAL;

@@ -1,4 +1,4 @@
-/* $Id: fault.c,v 1.15 1997-07-01 21:15:13 jj Exp $
+/* $Id: fault.c,v 1.16 1997-07-02 19:00:42 jj Exp $
  * arch/sparc64/mm/fault.c: Page fault handlers for the 64-bit Sparc.
  *
  * Copyright (C) 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -224,17 +224,29 @@ bad_area:
 	/* Is this in ex_table? */
 	
 	g2 = regs->u_regs[UREG_G2];
-	if (!from_user && 
-	    /* Look in asi.h: All _S asis have LS bit set */
-	    (sfsr & 0x10000) &&
-	    (fixup = search_exception_table (regs->tpc, &g2))) {
-		printk("Exception: PC<%016lx> faddr<%016lx>\n", regs->tpc, address);
-		printk("EX_TABLE: insn<%016lx> fixup<%016lx> g2<%016lx>\n",
-			regs->tpc, fixup, g2);
-		regs->tpc = fixup;
-		regs->tnpc = regs->tpc + 4;
-		regs->u_regs[UREG_G2] = g2;
-		goto out;
+	if (!from_user) {
+		unsigned char asi = ASI_P;
+		unsigned int insn;
+		
+		insn = *(unsigned int *)regs->tpc;
+		if ((insn & 0xc0800000) == 0xc0800000) {
+			if (insn & 0x2000)
+				asi = (regs->tstate >> 24);
+			else
+				asi = (insn >> 5);
+		}
+	
+	        /* Look in asi.h: All _S asis have LS bit set */
+	    	if ((asi & 0x1) &&
+	            (fixup = search_exception_table (regs->tpc, &g2))) {
+			printk("Exception: PC<%016lx> faddr<%016lx>\n", regs->tpc, address);
+			printk("EX_TABLE: insn<%016lx> fixup<%016lx> g2<%016lx>\n",
+				regs->tpc, fixup, g2);
+			regs->tpc = fixup;
+			regs->tnpc = regs->tpc + 4;
+			regs->u_regs[UREG_G2] = g2;
+			goto out;
+		}
 	}
 	if(from_user) {
 #if 1
