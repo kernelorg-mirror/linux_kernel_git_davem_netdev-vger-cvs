@@ -946,7 +946,7 @@ pbook_pci_restore(void)
 			for (j = 0; j < 6; ++j)
 				pci_write_config_dword(pd,
 					PCI_BASE_ADDRESS_0 + j*4,
-					pd->base_address[j]);
+					pd->resource[j].start);
 			pci_write_config_dword(pd, PCI_ROM_ADDRESS,
 				pd->rom_address);
 			pci_write_config_word(pd, PCI_CACHE_LINE_SIZE,
