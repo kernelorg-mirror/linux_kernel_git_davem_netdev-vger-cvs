@@ -872,7 +872,6 @@ start_here:
  * Initialize the prom stuff and the MMU.
  */
 	bl	identify_machine
-	bl	prom_init
 	bl	MMU_init
 
 /*

@@ -54,17 +54,6 @@ extern char etext[], _stext[];
 extern char __init_begin, __init_end;
 extern RESIDUAL res;
 
-/* Hardwired MMU segments */
-#if defined(CONFIG_PREP) || defined(CONFIG_PMAC)
-#define MMU_SEGMENT_1		0x80000000
-#define MMU_SEGMENT_2		0xc0000000
-#endif /* CONFIG_PREP || CONFIG_PMAC */
-#ifdef CONFIG_CHRP
-#define MMU_SEGMENT_1		0xf0000000	/* LongTrail */
-#define MMU_SEGMENT_2		0xc0000000
-#endif /* CONFIG_CHRP */
-
-
 void *find_mem_piece(unsigned, unsigned);
 static void mapin_ram(void);
 static void inherit_prom_translations(void);
@@ -568,13 +557,13 @@ void si_meminfo(struct sysinfo *val)
 BAT BAT0 =
 {
   {
-    MMU_SEGMENT_1>>17, 	/* bepi */
+    /* gets set by MMU_init() */ 0>>17, 	/* bepi */
     BL_256M,		/* bl */
     1,			/* vs -- supervisor mode valid */
     1,			/* vp -- user mode valid */
   },
   {
-    MMU_SEGMENT_1>>17,		/* brpn */
+    /* gets set by MMU_init() */ 0>>17,		/* brpn */
     1,			/* write-through */
     1,			/* cache-inhibited */
     0,			/* memory coherence */
@@ -585,13 +574,13 @@ BAT BAT0 =
 BAT BAT1 =
 {
   {
-    MMU_SEGMENT_2>>17, 	/* bepi */
+    /* gets set by MMU_init() */ 0>>17, 	/* bepi */
     BL_256M,		/* bl */
     1,			/* vs */
     1,			/* vp */
   },
   {
-    MMU_SEGMENT_2>>17,		/* brpn */
+    /* gets set by MMU_init() */ 0>>17,		/* brpn */
     1,			/* w */
     1,			/* i (cache disabled) */
     0,			/* m */
@@ -656,13 +645,13 @@ P601_BAT BAT0_601 =
 P601_BAT BAT1_601 =
 {
   {
-    MMU_SEGMENT_2>>17, 	/* bepi */
+    /* gets set by MMU_init() */ 0>>17, 	/* bepi */
     1,1,0, /* wim */
     1, 0, /* vs, vp */
     BPP_RW, /* pp */
   },
   {
-    MMU_SEGMENT_2>>17,		/* brpn */
+    /* gets set by MMU_init() */ 0>>17,		/* brpn */
     1, /* v */
     BL_8M, /* bl */
   }
@@ -942,6 +931,33 @@ MMU_init(void)
 	if ( _machine == _MACH_Pmac )
 		/* Copy mappings from the prom */
 		inherit_prom_translations();
+
+	/*
+	 * Setup the bat mappings we're going to load.
+	 * This just sets up io areas right now since
+	 * the kernel is at the same place on chrp/prep
+	 * and the pmac doesn't use the bats while running yet.
+	 * -- Cort
+	 */
+	switch (_machine)
+	{
+	case _MACH_IBM:
+	case _MACH_Motorola:
+		BAT0.batu.bepi = BAT0.batl.brpn = 0x80000000>>17;
+		BAT1.batu.bepi = BAT1.batl.brpn = 0xc0000000>>17;
+		/* 601 bat regs */
+		BAT1_601.batu.bepi = BAT1_601.batl.brpn = BAT0.batu.bepi;
+		BAT0_601.batu.bepi = BAT0_601.batl.brpn = BAT1.batu.bepi;
+		break;
+	case _MACH_chrp:
+		BAT0.batu.bepi = BAT0.batl.brpn = 0xf0000000>>17;
+		BAT1.batu.bepi = BAT1.batl.brpn = 0xc0000000>>17;
+		/* 601 bat regs */
+		BAT0_601.batu.bepi = BAT0_601.batl.brpn = BAT0.batu.bepi;
+		BAT1_601.batu.bepi = BAT1_601.batl.brpn = BAT1.batu.bepi;
+		break;
+		
+	}
 }
 
 static void *
