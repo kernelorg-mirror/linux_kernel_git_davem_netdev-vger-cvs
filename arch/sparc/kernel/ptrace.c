@@ -149,7 +149,7 @@ static struct vm_area_struct * find_extend_vma(struct task_struct * tsk,
 	struct vm_area_struct * vma;
 
 	addr &= PAGE_MASK;
-	vma = find_vma(tsk,addr);
+	vma = find_vma(tsk->mm,addr);
 	if (!vma)
 		return NULL;
 	if (vma->vm_start <= addr)
@@ -800,8 +800,10 @@ asmlinkage void do_ptrace(struct pt_regs *regs)
 				pt_error_return(regs, EINVAL);
 				return;
 			}
-			printk ("Original: %lx %xl\n", child->tss.kregs->pc, child->tss.kregs->npc);
-			printk ("Continuing with %lx %lx\n", addr, addr+4);
+#ifdef DEBUG_PTRACE
+			printk ("Original: %08lx %08lx\n", child->tss.kregs->pc, child->tss.kregs->npc);
+			printk ("Continuing with %08lx %08lx\n", addr, addr+4);
+#endif
 			child->tss.kregs->pc = addr;
 			child->tss.kregs->npc = addr + 4;
 		}

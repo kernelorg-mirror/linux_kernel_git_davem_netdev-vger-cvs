@@ -1,4 +1,4 @@
-/* $Id: sys_sparc.c,v 1.20 1996-09-05 01:11:59 davem Exp $
+/* $Id: sys_sparc.c,v 1.21 1996-09-14 03:54:47 davem Exp $
  * linux/arch/sparc/kernel/sys_sparc.c
  *
  * This file contains various random system calls that
@@ -171,7 +171,7 @@ unsigned long get_sparc_unmapped_area(unsigned long len)
 	
 	if (len > TASK_SIZE)
 		return 0;
-	for (vmm = find_vma(current, addr); ; vmm = vmm->vm_next) {
+	for (vmm = find_vma(current->mm, addr); ; vmm = vmm->vm_next) {
 		/* At this point:  (!vmm || addr < vmm->vm_end). */
 		if (TASK_SIZE - len < addr)
 			return 0;

@@ -1,4 +1,4 @@
-/* $Id: sun4c.c,v 1.111 1996-09-14 01:56:44 davem Exp $
+/* $Id: sun4c.c,v 1.112 1996-09-14 03:54:58 davem Exp $
  * sun4c.c: Doing in software what should be done in hardware.
  *
  * Copyright (C) 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -725,7 +725,7 @@ static inline void alloc_user_segment(unsigned long address, unsigned char ctx)
  * XXX for this process, which we currently don't lock into the mmu
  * XXX so we would fault with traps off... must think about this...
  */
-static void sun4c_update_mmu_cache(struct vm_area_struct *vma, unsigned long address, pte_t pte)
+void sun4c_update_mmu_cache(struct vm_area_struct *vma, unsigned long address, pte_t pte)
 {
 	unsigned long flags;
 #if 0
@@ -1653,7 +1653,7 @@ static unsigned long sun4c_pmd_page(pmd_t pmd)
 }
 
 /* to find an entry in a page-table-directory */
-static pgd_t *sun4c_pgd_offset(struct mm_struct * mm, unsigned long address)
+pgd_t *sun4c_pgd_offset(struct mm_struct * mm, unsigned long address)
 {
 	return mm->pgd + (address >> SUN4C_PGDIR_SHIFT);
 }
@@ -1665,7 +1665,7 @@ static pmd_t *sun4c_pmd_offset(pgd_t * dir, unsigned long address)
 }
 
 /* Find an entry in the third-level page table.. */ 
-static pte_t *sun4c_pte_offset(pmd_t * dir, unsigned long address)
+pte_t *sun4c_pte_offset(pmd_t * dir, unsigned long address)
 {
 	return (pte_t *) sun4c_pmd_page(*dir) +	((address >> PAGE_SHIFT) & (SUN4C_PTRS_PER_PTE - 1));
 }

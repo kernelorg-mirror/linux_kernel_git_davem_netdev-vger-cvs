@@ -1,4 +1,4 @@
-/* $Id: sys_sunos.c,v 1.48 1996-08-14 01:39:51 tridge Exp $
+/* $Id: sys_sunos.c,v 1.49 1996-09-14 03:54:50 davem Exp $
  * sys_sunos.c: SunOS specific syscall compatibility support.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -158,7 +158,7 @@ asmlinkage int sunos_brk(unsigned long brk)
 	/*
 	 * Check against existing mmap mappings.
 	 */
-	if (find_vma_intersection(current, oldbrk, newbrk+PAGE_SIZE))
+	if (find_vma_intersection(current->mm, oldbrk, newbrk+PAGE_SIZE))
 		return -ENOMEM;
 
 	/*
