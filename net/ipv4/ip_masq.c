@@ -4,7 +4,7 @@
  *
  * 	Copyright (c) 1994 Pauline Middelink
  *
- *	$Id: ip_masq.c,v 1.25 1998-09-16 13:31:04 jj Exp $
+ *	$Id: ip_masq.c,v 1.26 1998-09-24 03:38:58 davem Exp $
  *
  *
  *	See ip_fw.c for original log
@@ -41,6 +41,8 @@
  *	Juan Jose Ciarlante	: 	user timeout handling again
  *	Juan Jose Ciarlante	: 	make new modules support optional
  *	Juan Jose Ciarlante	: 	u-space context => locks reworked
+ *	Juan Jose Ciarlante	: 	fixed stupid SMP locking bug
+ *	Juan Jose Ciarlante	: 	fixed "tap"ing in demasq path by copy-on-w
  *	
  */
 
@@ -505,6 +507,8 @@ static int ip_masq_unhash(struct ip_masq *ms)
  * 	phoenix and get a reply from any other interface(==dst)!
  *
  * 	[Only for UDP] - AC
+ *	
+ *	Caller must lock tables
  */
 
 static struct ip_masq * __ip_masq_in_get(int protocol, __u32 s_addr, __u16 s_port, __u32 d_addr, __u16 d_port)
@@ -514,7 +518,6 @@ static struct ip_masq * __ip_masq_in_get(int protocol, __u32 s_addr, __u16 s_por
 
         hash = ip_masq_hash_key(protocol, d_addr, d_port);
 
-	read_lock(&__ip_masq_lock);
 
         for(ms = ip_masq_m_tab[hash]; ms ; ms = ms->m_link) {
  		if (protocol==ms->protocol &&
@@ -539,7 +542,6 @@ static struct ip_masq * __ip_masq_in_get(int protocol, __u32 s_addr, __u16 s_por
 	       d_port);
 
 out:
-	read_unlock(&__ip_masq_lock);
         return ms;
 }
 
@@ -555,6 +557,8 @@ out:
  *	hash is keyed on source port so if the first lookup fails then try again
  *	with a zero port, this time only looking at entries marked "no source
  *	port".
+ *	
+ *	Caller must lock tables
  */
 
 static struct ip_masq * __ip_masq_out_get(int protocol, __u32 s_addr, __u16 s_port, __u32 d_addr, __u16 d_port)
@@ -567,8 +571,6 @@ static struct ip_masq * __ip_masq_out_get(int protocol, __u32 s_addr, __u16 s_po
 	 */
         hash = ip_masq_hash_key(protocol, s_addr, s_port);
 	
-	read_lock(&__ip_masq_lock);
-
         for(ms = ip_masq_s_tab[hash]; ms ; ms = ms->s_link) {
 		if (protocol == ms->protocol &&
 		    s_addr == ms->saddr && s_port == ms->sport &&
@@ -614,7 +616,6 @@ static struct ip_masq * __ip_masq_out_get(int protocol, __u32 s_addr, __u16 s_po
 	       d_port);
 
 out:
-	read_unlock(&__ip_masq_lock);
         return ms;
 }
 
@@ -622,6 +623,8 @@ out:
 /*
  *	Returns ip_masq for given proto,m_addr,m_port.
  *      called by allocation routine to find an unused m_port.
+ *	
+ *	Caller must lock tables
  */
 
 static struct ip_masq * __ip_masq_getbym(int protocol, __u32 m_addr, __u16 m_port)
@@ -630,8 +633,6 @@ static struct ip_masq * __ip_masq_getbym(int protocol, __u32 m_addr, __u16 m_por
         struct ip_masq *ms = NULL;
 
         hash = ip_masq_hash_key(protocol, m_addr, m_port);
-
-	read_lock(&__ip_masq_lock);
 
         for(ms = ip_masq_m_tab[hash]; ms ; ms = ms->m_link) {
  		if ( protocol==ms->protocol &&
@@ -642,7 +643,6 @@ static struct ip_masq * __ip_masq_getbym(int protocol, __u32 m_addr, __u16 m_por
         }
 
 out:
-	read_unlock(&__ip_masq_lock);
         return ms;
 }
 #endif
@@ -650,7 +650,11 @@ out:
 struct ip_masq * ip_masq_out_get(int protocol, __u32 s_addr, __u16 s_port, __u32 d_addr, __u16 d_port) 
 {
 	struct ip_masq *ms;
+
+	read_lock(&__ip_masq_lock);
 	ms = __ip_masq_out_get(protocol, s_addr, s_port, d_addr, d_port);
+	read_unlock(&__ip_masq_lock);
+
 	if (ms)
 		__ip_masq_set_expire(ms, 0);
 	return ms;
@@ -659,7 +663,11 @@ struct ip_masq * ip_masq_out_get(int protocol, __u32 s_addr, __u16 s_port, __u32
 struct ip_masq * ip_masq_in_get(int protocol, __u32 s_addr, __u16 s_port, __u32 d_addr, __u16 d_port)
 {
 	struct ip_masq *ms;
+
+	read_lock(&__ip_masq_lock);
 	ms =  __ip_masq_in_get(protocol, s_addr, s_port, d_addr, d_port);
+	read_unlock(&__ip_masq_lock);
+
 	if (ms)
 		__ip_masq_set_expire(ms, 0);
 	return ms;
@@ -1323,11 +1331,13 @@ int ip_fw_masq_icmp(struct sk_buff **skb_p, __u32 maddr)
 		       ntohs(icmp_id(cicmph)),
 		       cicmph->type);
 
+		read_lock(&__ip_masq_lock);
 		ms = __ip_masq_out_get(ciph->protocol, 
 				      ciph->daddr,
 				      icmp_id(cicmph),
 				      ciph->saddr,
 				      icmp_hv_rep(cicmph));
+		read_unlock(&__ip_masq_lock);
 
 		if (ms == NULL)
 			return 0;
@@ -1396,11 +1406,13 @@ int ip_fw_masq_icmp(struct sk_buff **skb_p, __u32 maddr)
 	/* This is pretty much what __ip_masq_in_get_iph() does */
 	ms = __ip_masq_in_get(ciph->protocol, ciph->saddr, pptr[0], ciph->daddr, pptr[1]);
 #endif
+	read_lock(&__ip_masq_lock);
 	ms = __ip_masq_out_get(ciph->protocol,
 			       ciph->daddr,
 			       pptr[1],
 			       ciph->saddr,
 			       pptr[0]);
+	read_unlock(&__ip_masq_lock);
 
 	if (ms == NULL)
 		return 0;
@@ -1429,6 +1441,30 @@ int ip_fw_masq_icmp(struct sk_buff **skb_p, __u32 maddr)
 
 
 	return 1;
+}
+
+
+/*
+ *	Own skb_cow() beast, tweaked for rewriting commonly
+ *	used pointers in masq code
+ */
+static struct sk_buff * masq_skb_cow(struct sk_buff **skb_p, 
+			struct iphdr **iph_p, unsigned char **t_p) {
+	struct sk_buff *skb=(*skb_p);
+	if (skb_cloned(skb)) {
+		skb = skb_copy(skb, GFP_ATOMIC);
+		if (skb) {
+			/*
+			 *	skb changed, update other pointers
+			 */
+			struct iphdr *iph = skb->nh.iph;
+			kfree_skb(*skb_p);
+			*skb_p = skb;
+			*iph_p = iph;
+			*t_p = (char*) iph + iph->ihl * 4;
+		}
+	}
+	return skb;
 }
 
 /*
@@ -1479,6 +1515,11 @@ int ip_fw_demasq_icmp(struct sk_buff **skb_p)
                  *	got reply, so clear flag
                  */
                 ms->flags &= ~IP_MASQ_F_NO_REPLY;
+
+		if ((skb=masq_skb_cow(skb_p, &iph, (unsigned char**)&icmph)) == NULL) {
+			ip_masq_put(ms);
+			return -1;
+		}
 
 		/* Reset source address */
 		iph->daddr = ms->saddr;
@@ -1535,14 +1576,22 @@ int ip_fw_demasq_icmp(struct sk_buff **skb_p)
 		       ntohs(icmp_id(cicmph)),
 		       cicmph->type);
 
+		read_lock(&__ip_masq_lock);
 		ms = __ip_masq_in_get(ciph->protocol, 
 				      ciph->daddr, 
 				      icmp_hv_req(cicmph),
 				      ciph->saddr, 
 				      icmp_id(cicmph));
+		read_unlock(&__ip_masq_lock);
 
 		if (ms == NULL)
 			return 0;
+
+		if ((skb=masq_skb_cow(skb_p, &iph, (unsigned char**)&icmph)) == NULL) {
+			__ip_masq_put(ms);
+			return -1;
+		}
+		ciph = (struct iphdr *) (icmph + 1);
 
 		/* Now we do real damage to this packet...! */
 		/* First change the dest IP address, and recalc checksum */
@@ -1602,14 +1651,22 @@ int ip_fw_demasq_icmp(struct sk_buff **skb_p)
 
 
 	/* This is pretty much what __ip_masq_in_get_iph() does, except params are wrong way round */
+	read_lock(&__ip_masq_lock);
 	ms = __ip_masq_in_get(ciph->protocol,
 			      ciph->daddr,
 			      pptr[1],
 			      ciph->saddr,
 			      pptr[0]);
+	read_unlock(&__ip_masq_lock);
 
 	if (ms == NULL)
 		return 0;
+
+	if ((skb=masq_skb_cow(skb_p, &iph, (unsigned char**)&icmph)) == NULL) {
+		__ip_masq_put(ms);
+		return -1;
+	}
+	ciph = (struct iphdr *) (icmph + 1);
 
 	/* Now we do real damage to this packet...! */
 	/* First change the dest IP address, and recalc checksum */
@@ -1777,6 +1834,10 @@ int ip_fw_demasquerade(struct sk_buff **skb_p)
                                ntohl(ms->daddr));
 
                 }
+		if ((skb=masq_skb_cow(skb_p, &iph, &h.raw)) == NULL) {
+			ip_masq_put(ms);
+			return -1;
+		}
                 iph->daddr = ms->saddr;
                 h.portp[1] = ms->sport;
 
