@@ -1058,8 +1058,6 @@ struct proto_ops inet_xtp_ops = {
 #endif
 
 
-extern unsigned long seq_offset;
-
 #ifdef CONFIG_PROC_FS
 #ifdef CONFIG_INET_RARP
 static struct proc_dir_entry proc_net_rarp = {
@@ -1128,8 +1126,6 @@ __initfunc(void inet_proto_init(struct net_proto *pro))
 	 */
    
   	(void) sock_register(&inet_family_ops);
-
-  	seq_offset = CURRENT_TIME*250;
 
 	/*
 	 *	Add all the protocols. 
