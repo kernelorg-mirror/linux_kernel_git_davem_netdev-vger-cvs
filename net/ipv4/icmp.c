@@ -3,7 +3,7 @@
  *	
  *		Alan Cox, <alan@cymru.net>
  *
- *	Version: $Id: icmp.c,v 1.51 1999-03-21 05:22:35 davem Exp $
+ *	Version: $Id: icmp.c,v 1.52 1999-03-21 12:04:11 davem Exp $
  *
  *	This program is free software; you can redistribute it and/or
  *	modify it under the terms of the GNU General Public License
@@ -414,10 +414,6 @@ static inline int icmpv4_xrlim_allow(struct rtable *rt, int type, int code)
 
 	/* Redirect has its own rate limit mechanism */
 	if (type == ICMP_REDIRECT)
-		return 1;
-
-	/* No rate limit on loopback */
-	if (dst->dev && (dst->dev->flags&IFF_LOOPBACK))
 		return 1;
 
 	/* No rate limit on loopback */
