@@ -1,4 +1,4 @@
-/*  $Id: signal.c,v 1.46 1996-09-04 23:47:36 davem Exp $
+/*  $Id: signal.c,v 1.47 1996-09-05 10:39:24 davem Exp $
  *  linux/arch/sparc/kernel/signal.c
  *
  *  Copyright (C) 1991, 1992  Linus Torvalds
@@ -235,7 +235,9 @@ setup_svr4_frame(struct sigaction *sa, struct sigcontext_struct **fp,
 	sfp = (svr4_signal_frame_t *) (((unsigned long) sfp)-SVR4_SF_ALIGNED);
 
 	if (invalid_frame_pointer (sfp, sizeof (*sfp))){
+#if 0
 		printk ("Invalid stack frame\n");
+#endif
 		do_exit(SIGILL);
 		return;
 	}
