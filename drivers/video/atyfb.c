@@ -1,4 +1,4 @@
-/*  $Id: atyfb.c,v 1.119 1999/08/28 06:48:39 ecd Exp $
+/*  $Id: atyfb.c,v 1.120 1999/08/30 10:12:18 davem Exp $
  *  linux/drivers/video/atyfb.c -- Frame buffer device for ATI Mach64
  *
  *	Copyright (C) 1997-1998  Geert Uytterhoeven
@@ -2234,7 +2234,9 @@ struct atyclk {
 static int atyfb_ioctl(struct inode *inode, struct file *file, u_int cmd,
 		       u_long arg, int con, struct fb_info *info2)
 {
+#if defined(__sparc__) || defined(DEBUG)
     struct fb_info_aty *info = (struct fb_info_aty *)info2;
+#endif /* __sparc__ || DEBUG */
 #ifdef __sparc__
     struct fbtype fbtyp;
     struct display *disp;
