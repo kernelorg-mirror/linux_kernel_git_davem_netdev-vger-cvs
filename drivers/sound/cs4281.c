@@ -2038,9 +2038,9 @@ static int drain_adc(struct cs4281_state *s, int nonblock)
 
 	if (s->dma_adc.mapped)
 		return 0;
-	current->state = TASK_INTERRUPTIBLE;
 	add_wait_queue(&s->dma_adc.wait, &wait);
 	for (;;) {
+		set_current_state(TASK_INTERRUPTIBLE);
 		spin_lock_irqsave(&s->lock, flags);
 		count = s->dma_adc.count;
 		CS_DBGOUT(CS_FUNCTION, 2,
@@ -2086,9 +2086,9 @@ static int drain_dac(struct cs4281_state *s, int nonblock)
 
 	if (s->dma_dac.mapped)
 		return 0;
-	current->state = TASK_INTERRUPTIBLE;
 	add_wait_queue(&s->dma_dac.wait, &wait);
 	for (;;) {
+		set_current_state(TASK_INTERRUPTIBLE);
 		spin_lock_irqsave(&s->lock, flags);
 		count = s->dma_dac.count;
 		spin_unlock_irqrestore(&s->lock, flags);
@@ -3478,9 +3478,9 @@ static int cs4281_midi_release(struct inode *inode, struct file *file)
 	VALIDATE_STATE(s);
 
 	if (file->f_mode & FMODE_WRITE) {
-		current->state = TASK_INTERRUPTIBLE;
 		add_wait_queue(&s->midi.owait, &wait);
 		for (;;) {
+			set_current_state(TASK_INTERRUPTIBLE);
 			spin_lock_irqsave(&s->lock, flags);
 			count = s->midi.ocnt;
 			spin_unlock_irqrestore(&s->lock, flags);
