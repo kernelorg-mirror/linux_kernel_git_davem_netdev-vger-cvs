@@ -1,4 +1,4 @@
-/* $Id: zs.c,v 1.23 1998-05-23 12:48:07 davem Exp $
+/* $Id: zs.c,v 1.24 1998-05-29 06:00:27 ecd Exp $
  * zs.c: Zilog serial port driver for the Sparc.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -1832,7 +1832,7 @@ int zs_open(struct tty_struct *tty, struct file * filp)
 
 static void show_serial_version(void)
 {
-	char *revision = "$Revision: 1.23 $";
+	char *revision = "$Revision: 1.24 $";
 	char *version, *p;
 
 	version = strchr(revision, ' ');
@@ -2456,8 +2456,8 @@ __initfunc(int zs_init(void))
 		info->normal_termios = serial_driver.init_termios;
 		info->open_wait = 0;
 		info->close_wait = 0;
-		printk("tty%02d at 0x%04x (irq = %d,%08x)", info->line, 
-		       info->port, __irq_pil(info->irq), __irq_ino(info->irq));
+		printk("tty%02d at 0x%04x (irq = %s)", info->line, 
+		       info->port, __irq_itoa(info->irq));
 		printk(" is a Zilog8530\n");
 	}
 

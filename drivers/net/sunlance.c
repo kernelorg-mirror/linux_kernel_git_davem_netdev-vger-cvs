@@ -1,4 +1,4 @@
-/* $Id: sunlance.c,v 1.76 1998-05-22 14:33:20 jj Exp $
+/* $Id: sunlance.c,v 1.77 1998-05-29 06:00:19 ecd Exp $
  * lance.c: Linux/Sparc/Lance driver
  *
  *	Written 1995, 1996 by Miguel de Icaza
@@ -688,7 +688,7 @@ static int lance_open (struct device *dev)
 #endif 
 	if (request_irq (dev->irq, &lance_interrupt, SA_SHIRQ,
 			 lancestr, (void *) dev)) {
-		printk ("Lance: Can't get irq %d\n", __irq_pil(dev->irq));
+		printk ("Lance: Can't get irq %s\n", __irq_itoa(dev->irq));
 		return -EAGAIN;
 	}
 

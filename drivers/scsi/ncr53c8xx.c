@@ -315,6 +315,7 @@ typedef	int		vm_size_t;
 */
 
 #ifdef __sparc__
+#include <asm/irq.h>
 #define remap_pci_mem(base, size)	((vm_offset_t) __va(base))
 #define unmap_pci_mem(vaddr, size)
 #define pcivtophys(p)			((p) & pci_dvma_mask)
@@ -4403,9 +4404,9 @@ static int ncr_attach (Scsi_Host_Template *tpnt, int unit, ncr_device *device)
 	ncr_nvram *nvram = device->nvram;
 
 #ifdef __sparc__
-printf(KERN_INFO "ncr53c%s-%d: rev=0x%02x, base=0x%lx, io_port=0x%lx, irq=0x%x\n",
+printf(KERN_INFO "ncr53c%s-%d: rev=0x%02x, base=0x%lx, io_port=0x%lx, irq=%s\n",
 	device->chip.name, unit, device->chip.revision_id, device->slot.base,
-	device->slot.io_port, device->slot.irq);
+	device->slot.io_port, __irq_itoa(device->slot.irq));
 #else
 printf(KERN_INFO "ncr53c%s-%d: rev=0x%02x, base=0x%lx, io_port=0x%lx, irq=%d\n",
 	device->chip.name, unit, device->chip.revision_id, device->slot.base,
@@ -5540,7 +5541,7 @@ static int ncr_detach(ncb_p np)
 
 #ifdef DEBUG_NCR53C8XX
 #ifdef __sparc__
-	printf("%s: freeing irq 0x%x\n", ncr_name(np), np->irq);
+	printf("%s: freeing irq %s\n", ncr_name(np), __irq_itoa(np->irq));
 #else
 	printf("%s: freeing irq %d\n", ncr_name(np), np->irq);
 #endif

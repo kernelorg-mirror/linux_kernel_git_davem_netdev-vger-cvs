@@ -1,4 +1,4 @@
-/* $Id: irq.c,v 1.57 1998-05-23 21:56:09 jj Exp $
+/* $Id: irq.c,v 1.58 1998-05-29 06:00:12 ecd Exp $
  * irq.c: UltraSparc IRQ handling/init/registry.
  *
  * Copyright (C) 1997  David S. Miller  (davem@caip.rutgers.edu)
@@ -796,7 +796,7 @@ void handler_irq(int irq, struct pt_regs *regs)
 				if(!(ivector_to_mask[bucket->ino] & 0x80000000))
 					continue;
 			}
-			act->handler(irq, act->dev_id, regs);
+			act->handler(__irq(bucket), act->dev_id, regs);
 		} while((act = act->next) != NULL);
 		act = action;
 		do {

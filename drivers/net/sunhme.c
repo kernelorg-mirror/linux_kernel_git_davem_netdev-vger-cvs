@@ -2177,8 +2177,8 @@ static int happy_meal_open(struct device *dev)
 		if(request_irq(dev->irq, &pci_happy_meal_interrupt,
 			       SA_SHIRQ, "HAPPY MEAL (PCI)", dev)) {
 		HMD(("EAGAIN\n"));
-		printk("happy_meal(PCI: Can't order irq %d to go.\n",
-			       __irq_pil(dev->irq));
+		printk("happy_meal(PCI: Can't order irq %s to go.\n",
+		       __irq_itoa(dev->irq));
 			return -EAGAIN;
 		}
 	} else
@@ -2187,7 +2187,8 @@ static int happy_meal_open(struct device *dev)
 	if(request_irq(dev->irq, &happy_meal_interrupt,
 		       SA_SHIRQ, "HAPPY MEAL", (void *)dev)) {
 		HMD(("EAGAIN\n"));
-		printk("happy_meal(SBUS): Can't order irq %d to go.\n", __irq_pil(dev->irq));
+		printk("happy_meal(SBUS): Can't order irq %s to go.\n",
+		       __irq_itoa(dev->irq));
 		return -EAGAIN;
 	}
 	HMD(("Init happy timer\n"));

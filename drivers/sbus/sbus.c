@@ -1,4 +1,4 @@
-/* $Id: sbus.c,v 1.63 1998-05-23 12:48:09 davem Exp $
+/* $Id: sbus.c,v 1.64 1998-05-29 06:00:21 ecd Exp $
  * sbus.c:  SBus support routines.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -152,8 +152,7 @@ no_regs:
 	prom_printf("Found %s at SBUS slot %x offset %016lx ",
 	       sbus_dev->prom_name, sbus_dev->slot, sbus_dev->offset);
 	if (sbus_dev->irqs[0])
-		prom_printf("irq %d,%08x\n",
-			__irq_pil(sbus_dev->irqs[0]), __irq_ino(sbus_dev->irqs[0]));
+		prom_printf("irq %s\n", __irq_itoa(sbus_dev->irqs[0]));
 	else
 		prom_printf("\n");
 	prom_printf("Base address %016lx\n", sbus_dev->sbus_addr);
@@ -253,7 +252,7 @@ __initfunc(void sbus_init(void))
 		nd = prom_searchsiblings(topnd, "sbus");
 		if(nd == 0) {
 #ifdef CONFIG_PCI
-			printk("SBUS: No SBUS's found.\n");
+			/* printk("SBUS: No SBUS's found.\n"); */
 			return sun_console_init();
 #else
 			prom_printf("YEEE, UltraSparc sbus not found\n");

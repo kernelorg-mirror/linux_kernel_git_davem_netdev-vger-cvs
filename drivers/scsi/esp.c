@@ -791,8 +791,8 @@ esp_irq_acquired:
 	if(request_irq(esp->ehost->irq, esp_intr,
 		       SA_SHIRQ, "Sparc ESP SCSI", esp))
 		panic("Cannot acquire ESP irq line");
-	printk("esp%d: INO[%x] IRQ %d ",
-	       esp->esp_id, __irq_ino(esp->ehost->irq), __irq_pil(esp->ehost->irq));
+	printk("esp%d: IRQ %s ",
+	       esp->esp_id, __irq_itoa(esp->ehost->irq));
 #endif
 
 	/* Figure out our scsi ID on the bus */

@@ -1,4 +1,4 @@
-/* $Id: irq.h,v 1.23 1998-05-22 14:33:37 jj Exp $
+/* $Id: irq.h,v 1.24 1998-05-29 06:00:37 ecd Exp $
  * irq.h: IRQ registers on the Sparc.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -25,6 +25,14 @@ struct devid_cookie {
 
 #define __irq_ino(irq) irq
 #define __irq_pil(irq) irq
+
+static __inline__ char *__irq_itoa(unsigned int irq)
+{
+	static char buff[16];
+
+	sprintf(buff, "%d", __irq_pil(irq));
+	return buff;
+}
 
 #define NR_IRQS    15
 

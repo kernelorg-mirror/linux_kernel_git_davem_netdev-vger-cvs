@@ -1,4 +1,4 @@
-/* $Id: ebus.c,v 1.27 1998-05-06 21:17:28 ecd Exp $
+/* $Id: ebus.c,v 1.28 1998-05-29 06:00:11 ecd Exp $
  * ebus.c: PCI to EBus bridge device.
  *
  * Copyright (C) 1997  Eddie C. Dost  (ecd@skynet.be)
@@ -146,7 +146,7 @@ __initfunc(void fill_ebus_child(int node, struct linux_prom_registers *preg,
 	if (dev->num_irqs) {
 		dprintf("        IRQ%s", dev->num_irqs > 1 ? "s" : "");
 		for (i = 0; i < dev->num_irqs; i++)
-			dprintf(" %08x", dev->irqs[i]);
+			dprintf(" %s", __irq_itoa(dev->irqs[i]));
 		dprintf("\n");
 	}
 #endif
@@ -200,7 +200,7 @@ __initfunc(void fill_ebus_device(int node, struct linux_ebus_device *dev))
 	if (dev->num_irqs) {
 		dprintf("  IRQ%s", dev->num_irqs > 1 ? "s" : "");
 		for (i = 0; i < dev->num_irqs; i++)
-			dprintf(" %08x", dev->irqs[i]);
+			dprintf(" %s", __irq_itoa(dev->irqs[i]));
 		dprintf("\n");
 	}
 #endif

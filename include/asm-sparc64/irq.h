@@ -1,4 +1,4 @@
-/* $Id: irq.h,v 1.9 1998-05-22 14:33:38 jj Exp $
+/* $Id: irq.h,v 1.10 1998-05-29 06:00:39 ecd Exp $
  * irq.h: IRQ registers on the 64-bit Sparc.
  *
  * Copyright (C) 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -9,6 +9,7 @@
 #define _SPARC64_IRQ_H
 
 #include <linux/linkage.h>
+#include <linux/kernel.h>
 
 struct devid_cookie {
 	int dummy;
@@ -25,6 +26,14 @@ struct ino_bucket {
 
 #define __irq_ino(irq) ((struct ino_bucket *)(unsigned long)(irq))->ino
 #define __irq_pil(irq) ((struct ino_bucket *)(unsigned long)(irq))->pil
+
+static __inline__ char *__irq_itoa(unsigned int irq)
+{
+	static char buff[16];
+
+	sprintf(buff, "%d,%x", __irq_pil(irq), __irq_ino(irq));
+	return buff;
+}
 
 #define NR_IRQS    15
 

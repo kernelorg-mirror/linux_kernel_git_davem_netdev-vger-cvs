@@ -696,8 +696,8 @@ qpti_irq_acquired:
 				/* XXX Unmap regs, unregister scsi host, free things. */
 				continue;
 			}
-			printk("qpti%d: INO[%x] IRQ %d ",
-			       qpti->qpti_id, __irq_ino(qpti->qhost->irq), __irq_pil(qpti->qhost->irq));
+			printk("qpti%d: IRQ %s ",
+			       qpti->qpti_id, __irq_itoa(qpti->qhost->irq));
 #endif
 
 			/* Figure out our scsi ID on the bus */
