@@ -26,7 +26,6 @@
 #include <linux/sched.h>
 #include <linux/config.h>
 
-#if defined(CONFIG_QUOTA)
 #include <linux/types.h>
 #include <linux/string.h>
 #include <linux/fcntl.h>
@@ -1311,12 +1310,3 @@ out:
 	unlock_kernel();
 	return ret;
 }
-#else
-int nr_dquots = 0, nr_free_dquots = 0;
-int max_dquots = 0;
-
-asmlinkage int sys_quotactl(int cmd, const char *special, int id, caddr_t addr)
-{
-	return(-ENOSYS);
-}
-#endif
