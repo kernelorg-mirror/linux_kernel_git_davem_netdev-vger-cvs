@@ -18,7 +18,7 @@
 #define t_wim        l3 /* Set by caller */
 #define t_kstack     l5 /* Set right before pt_regs frame is built */
 #define t_retpc      l6 /* If you change this, change winmacro.h header file */
-#define t_systable   l7 /* Never touch this. */
+#define t_systable   l7 /* Never touch this, could be the syscall table ptr. */
 #define curptr       g4 /* Set after pt_regs frame is built */
 
 /* Registers that are available. */
@@ -26,6 +26,39 @@
 
 	.text
 	.align 4
+
+	/* SEVEN WINDOW PATCH INSTRUCTIONS */
+	.globl	tsetup_7win_patch1, tsetup_7win_patch2
+	.globl	tsetup_7win_patch3, tsetup_7win_patch4
+tsetup_7win_patch1:
+	sll	%t_wim, 0x6, %t_wim
+
+tsetup_7win_patch2:
+	and	%g2, 0x7f, %g2
+
+tsetup_7win_patch3:
+	and	%g1, 0x7f, %g1
+
+tsetup_7win_patch4:
+	sll	%t_wim, 0x6, %t_wim
+	/* END OF PATCH INSTRUCTIONS */
+
+	/* At trap time, interrupts and all generic traps do the
+	 * following:
+	 *
+	 * rd	%psr, %l0
+	 * b	some_handler
+	 * rd	%wim, %l3
+	 * nop
+	 *
+	 * Then 'some_handler' if it needs a trap frame (ie. it has
+	 * to call c-code and the trap cannot be handled in-window)
+	 * then it does the SAVE_ALL macro in entry.S which does:
+	 *
+	 * sethi	%hi(trap_setup), %l4
+	 * jmpl		%l4 + %lo(trap_setup), %l6
+	 * mov		1, %l4
+	 */
 
 	/* 2 3 4    <-- window number
 	 * -----
@@ -41,7 +74,8 @@
 	 * %l4 (%twin_tmp) contains the value '1'.
 	 */
 
-	.globl	trap_setup
+	.globl	trap_setup, tsetup_patch1, tsetup_patch2
+	.globl	tsetup_patch3, tsetup_patch4
 trap_setup:
 
 	/* Caller has executed 'mov 1, %twin_tmp' */
@@ -106,6 +140,7 @@ trap_setup_kernel_spill:
 	/* Spill from kernel, but only kernel windows, adjust %wim
 	 * and go.
 	 */
+tsetup_patch1:
 	sll	%t_wim, 0x7, %t_wim	! patched on 7 window Sparcs
 	or	%t_wim, %g2, %t_wim
 	save	%g0, %g0, %g0
@@ -118,7 +153,6 @@ trap_setup_kernel_spill:
 	mov	%t_kstack, %sp		! and onto new kernel stack
 
 trap_setup_from_user:
-
 	/* From user:
 	 * 1) Grab kernel stack, don't jump onto it yet
 	 * 2) Build pt_regs trap frame
@@ -126,8 +160,13 @@ trap_setup_from_user:
 	 * 4) Branch based upon whether we are in invalid
 	 *    trap window
 	 */
-	set	C_LABEL(current), %curptr
-	ld	[%curptr + TASK_KSTACK_PG], %t_kstack
+
+	/* Caller has executed: andcc %twin_tmp, %t_wim, %g0 */
+
+	/* We can't use %curptr yet. */
+	sethi	%hi(C_LABEL(current)), %t_kstack
+	ld	[%t_kstack + %lo(C_LABEL(current))], %t_kstack
+	ld	[%t_kstack + TASK_KSTACK_PG], %t_kstack
 	add	%t_kstack, (PAGE_SIZE - STACKFRAME_SZ - TRACEREG_SZ), %t_kstack
 	andn	%t_kstack, 0x7, %t_kstack
 
@@ -146,6 +185,9 @@ trap_setup_from_user:
 	std	%i6, [%t_kstack + STACKFRAME_SZ + PT_I6]
 	st	%g2, [%t_kstack + STACKFRAME_SZ + PT_Y]
 
+	sethi	%hi(C_LABEL(current)), %curptr
+	ld	[%curptr + %lo(C_LABEL(current))], %curptr
+
 	/* Condition codes say if we are in the trap window */
 	bne	trap_setup_user_spill		! yep we are
 	st	%g0, [%curptr + THREAD_W_SAVED]	! delay slot
@@ -158,25 +200,35 @@ trap_setup_from_user:
 	sub	%g2, 0x1, %g2
 1:
 	andn	%g2, %twin_tmp, %g2
+tsetup_patch2:
 	and	%g2, 0xff, %g2			! patched on 7win Sparcs
 	st	%g2, [%curptr + THREAD_UMASK]	! store new umask
 	jmpl	%t_retpc, %g0			! return to caller
 	mov	%t_kstack, %sp			! and onto kernel stack
 
 trap_setup_user_spill:
-
 	/* From user trapped into invalid window:
 	 * 1) Store new uwinmask
 	 * 2) Save
 	 * 3) Set new %wim
 	 * 4) Check user stack with mmu-specific routine
 	 */
-	sll	%t_wim, 7, %t_wim
+	xnor	%twin_tmp, %g0, %g1
+
+tsetup_patch3:
+	and	%g1, 0xff, %g1		! patched on 7win Sparcs
+	srl	%t_wim, 0x1, %g2
+
+tsetup_patch4:
+	sll	%t_wim, 0x7, %t_wim	! patched on 7win Sparcs
 	or	%t_wim, %g2, %g2
-	andn	%umask, %g2, %umask
-	st	%umask, [%curptr + THREAD_UMASK]
+	andn	%g1, %g2, %g1
+	st	%g1, [%curptr + THREAD_UMASK]
+
 	save	%g0, %g0, %g0
+
 	wr	%g2, 0x0, %wim
+	WRITE_PAUSE
 
 	/* Call MMU-architecture dependant stack checking
 	 * routine.
@@ -187,12 +239,11 @@ C_LABEL(tsetup_mmu_patchme):
 	andcc	%sp, 0x7, %g0		! first test
 
 trap_setup_user_stack_is_bolixed:
-
 	/* From user/kernel into invalid window w/bad user stack:
-	 * 1) Place %sp and register window into tss save
-	 *    area
-	 * 2) Update tss.w_saved counter
-	 * 3) Return to caller
+	 * 1) Place %sp into tss save area
+	 * 2) Place register window into tss save area
+	 * 3) Update tss.w_saved counter
+	 * 4) Return to caller
 	 */
 	ld	[%curptr + THREAD_W_SAVED], %g3
 	sll	%g3, 0x2, %g3
@@ -213,8 +264,7 @@ trap_setup_user_stack_is_bolixed:
 	mov	%t_kstack, %sp
 
 trap_setup_good_ustack:
-	std	%l0, [%sp + RW_L0]
-trap_setup_good_ustack_entry2:
+	/* Caller has executed:	std %l0, [%sp + RW_L0] */
 	std	%l2, [%sp + RW_L2]
 	std	%l4, [%sp + RW_L4]
 	std	%l6, [%sp + RW_L6]
@@ -279,7 +329,7 @@ tsetup_sun4c_twopages:
 tsetup_sun4c_onepage:
 	srl	%glob_tmp, 29, %glob_tmp
 	cmp	%glob_tmp, 0x6				! can user write to it?
-	be,a	trap_setup_good_ustack_entry2		! success
+	be,a	trap_setup_good_ustack			! success
 	std	%l0, [%sp + RW_L0]			! fill them slots...
 
 	b,a	trap_setup_user_stack_is_bolixed
