@@ -41,6 +41,7 @@ if [ "$CONFIG_AMD_K6" = "y" ]; then
     bool '      No write allocate between 15MB-16MB' CONFIG_AMD_K6_WTALLOC_WAE15M
   fi
 fi
+bool 'Math emulation' CONFIG_MATH_EMULATION
 endmenu
 
 mainmenu_option next_comment
@@ -55,7 +56,6 @@ endmenu
 mainmenu_option next_comment
 comment 'General setup'
 
-bool 'Kernel math emulation' CONFIG_MATH_EMULATION
 bool 'Networking support' CONFIG_NET
 bool 'PCI support' CONFIG_PCI
 if [ "$CONFIG_PCI" = "y" ]; then

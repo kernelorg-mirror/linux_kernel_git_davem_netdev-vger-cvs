@@ -17,6 +17,7 @@ CONFIG_M586=y
 # CONFIG_CYRIX is not set
 # CONFIG_AMD_K5 is not set
 # CONFIG_AMD_K6 is not set
+# CONFIG_MATH_EMULATION is not set
 
 #
 # Loadable module support
@@ -26,7 +27,6 @@ CONFIG_M586=y
 #
 # General setup
 #
-# CONFIG_MATH_EMULATION is not set
 CONFIG_NET=y
 CONFIG_PCI=y
 CONFIG_PCI_BIOS=y
