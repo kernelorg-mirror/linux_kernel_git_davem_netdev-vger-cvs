@@ -68,6 +68,7 @@ union _FP_UNION_D
 #define FP_SUB_D(R,X,Y)		_FP_SUB(D,2,R,X,Y)
 #define FP_MUL_D(R,X,Y)		_FP_MUL(D,2,R,X,Y)
 #define FP_DIV_D(R,X,Y)		_FP_DIV(D,2,R,X,Y)
+#define FP_SQRT_D(R,X)		_FP_SQRT(D,2,R,X)
 
 #define FP_CMP_D(r,X,Y,un)	_FP_CMP(D,2,r,X,Y,un)
 #define FP_CMP_EQ_D(r,X,Y)	_FP_CMP_EQ(D,2,r,X,Y)
@@ -114,6 +115,7 @@ union _FP_UNION_D
 #define FP_SUB_D(R,X,Y)		_FP_SUB(D,1,R,X,Y)
 #define FP_MUL_D(R,X,Y)		_FP_MUL(D,1,R,X,Y)
 #define FP_DIV_D(R,X,Y)		_FP_DIV(D,1,R,X,Y)
+#define FP_SQRT_D(R,X)		_FP_SQRT(D,1,R,X)
 
 /* The implementation of _FP_MUL_D and _FP_DIV_D should be chosen by
    the target machine.  */

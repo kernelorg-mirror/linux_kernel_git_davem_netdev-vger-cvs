@@ -289,7 +289,7 @@ do {							\
   {							\
   case _FP_CLS_COMBINE(FP_CLS_NORMAL,FP_CLS_NORMAL):	\
     R##_c = FP_CLS_NORMAL;				\
-    R##_e = X##_e + Y##_e;				\
+    R##_e = X##_e + Y##_e + 1;				\
 							\
     _FP_MUL_MEAT_##fs(R,X,Y);				\
 							\
@@ -458,12 +458,13 @@ do {							\
 
 #define _FP_SQRT(fs, wc, R, X)						\
 do {									\
-    _FP_DECL(wc, T);							\
-    switch (X##c)							\
+    _FP_FRAC_DECL_##wc(T); _FP_FRAC_DECL_##wc(S);			\
+    _FP_W_TYPE q;							\
+    switch (X##_c)							\
     {									\
     case FP_CLS_NAN:							\
     	R##_s = 0;							\
-    	R##_s = FP_CLS_NAN;						\
+    	R##_c = FP_CLS_NAN;						\
     	_FP_FRAC_SET_##wc(X, _FP_ZEROFRAC_##wc);			\
     	break;								\
     case FP_CLS_INF:							\
@@ -481,18 +482,23 @@ do {									\
     case FP_CLS_ZERO:							\
 	R##_s = X##_s;							\
     	R##_c = FP_CLS_ZERO; /* sqrt(+-0) = +-0 */			\
-	breal;								\
+	break;								\
     case FP_CLS_NORMAL:							\
+    	R##_s = 0;							\
         if (X##_s)							\
           {								\
-    	    R##_s = 0;							\
 	    R##_c = FP_CLS_NAN; /* sNAN */				\
 	    break;							\
           }								\
-        _FP_FRAC_COPY_##wc(T, X);					\
+    	R##_c = FP_CLS_NORMAL;						\
         if (X##_e & 1)							\
-          _FP_FRAC_SLL_##wc(T, 1);					\
+          _FP_FRAC_SLL_##wc(X, 1);					\
         R##_e = X##_e >> 1;						\
+        _FP_FRAC_SET_##wc(S, _FP_ZEROFRAC_##wc);			\
+        _FP_FRAC_SET_##wc(R, _FP_ZEROFRAC_##wc);			\
+        q = _FP_OVERFLOW_##fs;						\
+        _FP_SQRT_MEAT_##wc(R, S, T, X, q);				\
+        _FP_FRAC_SRL_##wc(R, 1);					\
     }									\
   } while (0)
 

@@ -57,6 +57,7 @@ union _FP_UNION_S
 #define FP_SUB_S(R,X,Y)		_FP_SUB(S,1,R,X,Y)
 #define FP_MUL_S(R,X,Y)		_FP_MUL(S,1,R,X,Y)
 #define FP_DIV_S(R,X,Y)		_FP_DIV(S,1,R,X,Y)
+#define FP_SQRT_S(R,X)		_FP_SQRT(S,1,R,X)
 
 #define FP_CMP_S(r,X,Y,un)	_FP_CMP(S,1,r,X,Y,un)
 #define FP_CMP_EQ_S(r,X,Y)	_FP_CMP_EQ(S,1,r,X,Y)

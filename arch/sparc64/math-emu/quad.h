@@ -62,6 +62,7 @@ union _FP_UNION_Q
 #define FP_SUB_Q(R,X,Y)		_FP_SUB(Q,2,R,X,Y)
 #define FP_MUL_Q(R,X,Y)		_FP_MUL(Q,2,R,X,Y)
 #define FP_DIV_Q(R,X,Y)		_FP_DIV(Q,2,R,X,Y)
+#define FP_SQRT_Q(R,X)		_FP_SQRT(Q,2,R,X)
 
 #define FP_CMP_Q(r,X,Y,un)	_FP_CMP(Q,2,r,X,Y,un)
 #define FP_CMP_EQ_Q(r,X,Y)	_FP_CMP_EQ(Q,2,r,X,Y)
