@@ -23,6 +23,7 @@
 #include <linux/interrupt.h>
 #include <asm/softirq.h>
 #include <asm/fpu.h>
+#include <asm/irq.h>
 
 #define __KERNEL_SYSCALLS__
 #include <asm/unistd.h>
