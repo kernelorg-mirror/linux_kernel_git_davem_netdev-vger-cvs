@@ -1,6 +1,8 @@
 /* sunmouse.c: Sun mouse driver for the Sparc
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
+ *
+ * 19/12/95 Added SunOS mouse ioctls - miguel
  */
 
 /* The mouse is run off of one of the Zilog serial ports.  On
@@ -22,9 +24,10 @@
 #include <linux/sched.h>
 #include <linux/signal.h>
 #include <linux/errno.h>
-
+#include <linux/mm.h>
 #include <asm/segment.h>
 #include <asm/system.h>
+#include <linux/mouse.h>
 
 /* The following keeps track of software state for the Sun
  * mouse.
@@ -191,6 +194,33 @@ static int sun_mouse_select(struct inode *inode, struct file *file, int sel_type
 	select_wait(&sunmouse.wait, wait);
 	return 0;
 }
+int
+sun_mouse_ioctl (struct inode *inode, struct file *file, unsigned int cmd, unsigned long arg)
+{
+	int i;
+	
+	switch (cmd){
+		/* VUIDGFORMAT - Get input device byte stream format */
+	case _IOR('v', 2, int):
+		i = verify_area (VERIFY_WRITE, (void *)arg, sizeof (int));
+		if (i) return i;
+		*(int *)arg = 1; /* VUID_FIRMEVENT */
+		break;
+
+		/* VUIDSFORMAT - Set input device byte stream format*/
+	case _IOW('v', 1, int):
+		i = verify_area (VERIFY_READ, (void *)arg, sizeof (int));
+	        if (i) return i;
+		if (*(int *)arg != 1)
+			return -EINVAL;
+		break;
+		
+	default:
+		printk ("[MOUSE-ioctl: %8.8x]\n", cmd);
+		return -1;
+	}
+	return 0;
+}
 
 struct file_operations sun_mouse_fops = {
 	NULL,
@@ -198,10 +228,14 @@ struct file_operations sun_mouse_fops = {
 	sun_mouse_write,
 	NULL,
 	sun_mouse_select,
-	NULL,
+	sun_mouse_ioctl,
 	NULL,
 	sun_mouse_open,
 	sun_mouse_close,
+};
+
+static struct mouse sun_mouse_mouse = {
+	SUN_MOUSE_MINOR, "sunmouse", &sun_mouse_fops
 };
 
 int sun_mouse_init(void)
@@ -212,6 +246,7 @@ int sun_mouse_init(void)
 	sunmouse.delta_x = sunmouse.delta_y = 0;
 	sunmouse.button_state = 0x80;
 	sunmouse.wait = NULL;
+	mouse_register (&sun_mouse_mouse);
 	return 0;
 }
 
