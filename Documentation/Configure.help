@@ -7933,6 +7933,11 @@ CONFIG_VIDEO_BT848
   want). If you want to compile it as a module, say M here and read
   Documentation/modules.txt.
 
+SAA5249 Teletext processor
+CONFIG_VIDEO_SAA5249
+  Support for I2C bus based teletext using the SAA5249 chip. At the moment
+  this is only useful on some european WinTV cards.
+
 Quickcam BW Video For Linux
 CONFIG_VIDEO_BWQCAM
   Say Y have if you the black and white version of the QuickCam
