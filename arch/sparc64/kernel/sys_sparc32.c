@@ -1,4 +1,4 @@
-/* $Id: sys_sparc32.c,v 1.55 1997-09-04 01:54:51 davem Exp $
+/* $Id: sys_sparc32.c,v 1.56 1997-09-07 15:18:50 ecd Exp $
  * sys_sparc32.c: Conversion between 32bit and 64bit native syscalls.
  *
  * Copyright (C) 1997 Jakub Jelinek (jj@sunsite.mff.cuni.cz)
@@ -2509,7 +2509,7 @@ qmsym_toshort:
 			if (!ret && val) {
 				char *strings = buff + ((unsigned long *)buff)[1];
 				j = *(p - 1) - ((unsigned long *)buff)[1];
-				j = j + strlen (buff + j) + 1;
+				j = j + strlen (strings + j) + 1;
 				if (bufsize < j) {
 					bufsiz = 0;
 					goto qmsym_toshort;
