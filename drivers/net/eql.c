@@ -17,7 +17,7 @@
  */
 
 static const char *version = 
-	"Equalizer1996: $Revision: 1.2 $ $Date: 1996/04/11 17:51:52 $ Simon Janes (simon@ncm.com)\n";
+	"Equalizer1996: $Revision: 1.6 $ $Date: 1996/04/20 07:53:05 $ Simon Janes (simon@ncm.com)\n";
 
 /*
  * Sources:
@@ -31,6 +31,9 @@ static const char *version =
 
 /*
  * $Log: eql.c,v $
+ * Revision 1.6  1996/04/20 07:53:05  davem
+ * Merge to Greased HedgeHog(tm) and SMP fixes.
+ *
  * Revision 1.2  1996/04/11 17:51:52  guru
  * Added one-line eql_remove_slave patch.
  *
@@ -474,7 +477,7 @@ static int eql_enslave(struct device *dev, slaving_request_t *srqp)
 		}
 #ifdef EQL_DEBUG
 	if (eql_debug >= 20)
-		printk ("EQL enslsave: slave is master or slave is already slave\n");
+		printk ("EQL enslave: slave is master or slave is already slave\n");
 #endif  
 
 		return -EINVAL;

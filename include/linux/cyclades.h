@@ -6,6 +6,9 @@
  *
  * This file contains the general definitions for the cyclades.c driver
  *$Log: cyclades.h,v $
+ *Revision 1.2  1995/11/17 01:05:24  davem
+ *Merge to 1.3.42
+ *
  * Revision 1.5  1995/11/13  21:13:31  bentson
  * changes suggested by Michael Chastain <mec@duracef.shout.net>
  * to support use of this file in non-kernel applications
@@ -15,16 +18,6 @@
 
 #ifndef _LINUX_CYCLADES_H
 #define _LINUX_CYCLADES_H
-
-/* PCI vendor and device ID's */
-
-#ifndef PCI_VENDOR_ID_CYCLADES
-#define	PCI_VENDOR_ID_CYCLADES	0x120e
-#endif
-
-#ifndef PCI_DEVICE_ID_CYCLOMY
-#define	PCI_DEVICE_ID_CYCLOMY	0x0100
-#endif
 
 struct cyclades_monitor {
         unsigned long           int_count;

@@ -316,25 +316,25 @@ extern const char *esp_info(struct Scsi_Host *);
 extern int esp_queue(Scsi_Cmnd *, void (*done)(Scsi_Cmnd *));
 extern int esp_command(Scsi_Cmnd *);
 extern int esp_abort(Scsi_Cmnd *);
-extern int esp_reset(Scsi_Cmnd *, int);
+extern int esp_reset(Scsi_Cmnd *, unsigned int);
 
 extern struct proc_dir_entry proc_scsi_esp;
 
 #define SCSI_SPARC_ESP {                                                               \
 /* struct SHT *next */                                         NULL,                   \
-/* int *usage_count */                                         NULL,                   \
+/* long *usage_count */                                        NULL,                   \
 /* struct proc_dir_entry *proc_dir */                          &proc_scsi_esp,         \
 /* int (*proc_info)(char *, char **, off_t, int, int, int) */  NULL,                   \
-/* char *name */                                               "Sun ESP 100/100a/200", \
+/* const char *name */                                         "Sun ESP 100/100a/200", \
 /* int detect(struct SHT *) */                                 esp_detect,             \
 /* int release(struct Scsi_Host *) */                          NULL,                   \
 /* const char *info(struct Scsi_Host *) */                     esp_info,               \
 /* int command(Scsi_Cmnd *) */                                 esp_command,            \
 /* int queuecommand(Scsi_Cmnd *, void (*done)(Scsi_Cmnd *)) */ esp_queue,              \
 /* int abort(Scsi_Cmnd *) */                                   esp_abort,              \
-/* int reset(Scsi_Cmnd *) */                                   esp_reset,              \
+/* int reset(Scsi_Cmnd *, int) */                              esp_reset,              \
 /* int slave_attach(int, int) */                               NULL,                   \
-/* int bios_param(Disk *, int, int[]) */                       NULL,                   \
+/* int bios_param(Disk *, kdev_t, int[]) */                    NULL,                   \
 /* int can_queue */                                            10,                     \
 /* int this_id */                                              7,                      \
 /* short unsigned int sg_tablesize */                          SG_ALL,                 \

@@ -1,4 +1,4 @@
-/* $Id: srmmu.c,v 1.57 1996-04-20 10:15:38 davem Exp $
+/* $Id: srmmu.c,v 1.58 1996-04-21 07:55:51 davem Exp $
  * srmmu.c:  SRMMU specific routines for memory management.
  *
  * Copyright (C) 1995 David S. Miller  (davem@caip.rutgers.edu)
@@ -805,9 +805,6 @@ static void swift_flush_tlb_page_for_cbit(unsigned long page)
 static void viking_flush_cache_all(void)
 {
 	viking_flush_icache();
-#if 0
-	viking_flush_dcache();
-#endif
 }
 
 static void viking_flush_cache_mm(struct mm_struct *mm)
@@ -817,9 +814,6 @@ static void viking_flush_cache_mm(struct mm_struct *mm)
 #endif
 		flush_user_windows();
 		viking_flush_icache();
-#if 0
-		viking_flush_dcache();
-#endif
 #ifndef __SMP__
 	}
 #endif
@@ -832,9 +826,6 @@ static void viking_flush_cache_range(struct mm_struct *mm, unsigned long start, 
 #endif
 		flush_user_windows();
 		viking_flush_icache();
-#if 0
-		viking_flush_dcache();
-#endif
 #ifndef __SMP__
 	}
 #endif
@@ -849,9 +840,6 @@ static void viking_flush_cache_page(struct vm_area_struct *vma, unsigned long pa
 		flush_user_windows();
 		if(vma->vm_flags & VM_EXEC)
 			viking_flush_icache();
-#if 0
-		viking_flush_dcache();
-#endif
 #ifndef __SMP__
 	}
 #endif
@@ -2251,6 +2239,7 @@ void init_tsunami(void)
 void poke_viking(void)
 {
 	unsigned long mreg = srmmu_get_mmureg();
+	static int smp_catch = 0;
 
 	if(viking_mxcc_present) {
 		unsigned long mxcc_control;
@@ -2271,7 +2260,20 @@ void poke_viking(void)
 		srmmu_set_mmureg(mreg);
 		mreg |= VIKING_TCENABLE;
 	} else {
+		unsigned long bpreg;
+
 		mreg &= ~(VIKING_TCENABLE);
+		if(smp_catch++) {
+			/* Must disable mixed-cmd mode here for
+			 * other cpu's.
+			 */
+			bpreg = viking_get_bpreg();
+			bpreg &= ~(VIKING_ACTION_MIX);
+			viking_set_bpreg(bpreg);
+
+			/* Just in case PROM does something funny. */
+			msi_set_sync();
+		}
 	}
 
 	viking_unlock_icache();
@@ -2286,6 +2288,9 @@ void poke_viking(void)
 	mreg &= ~(VIKING_ACENABLE);
 #if CONFIG_AP1000
         mreg &= ~(VIKING_SBENABLE);
+#endif
+#ifdef __SMP__
+	mreg &= ~(VIKING_SBENABLE);
 #endif
 	srmmu_set_mmureg(mreg);
 }
