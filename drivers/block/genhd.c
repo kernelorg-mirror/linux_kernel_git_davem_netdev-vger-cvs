@@ -48,10 +48,7 @@
 				 | (((__u32)(x) & 0xFF000000) >> 24) \
 				 : (__u32)(x))
 
-#define SYS_IND(p)	({ __typeof__(p->sys_ind) __a = \
-				get_unaligned(&p->sys_ind); \
-				SWAP32(__a); \
-			})
+#define SYS_IND(p)	(get_unaligned(&p->sys_ind))
 #define NR_SECTS(p)	({ __typeof__(p->nr_sects) __a = \
 				get_unaligned(&p->nr_sects); \
 				SWAP32(__a); \
