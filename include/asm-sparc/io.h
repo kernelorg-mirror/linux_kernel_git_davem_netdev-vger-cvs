@@ -1,4 +1,4 @@
-/* $Id: io.h,v 1.13 1997-04-10 03:02:48 davem Exp $ */
+/* $Id: io.h,v 1.14 1997-04-10 05:13:22 davem Exp $ */
 #ifndef __SPARC_IO_H
 #define __SPARC_IO_H
 
@@ -143,10 +143,10 @@ extern void *_sparc_dvma_malloc (int sz, char *name);
 /* Returns CPU visible address, dvmaaddr_p is a pointer to where
  * the DVMA visible (ie. SBUS/PSYCO+PCI) address should be stored.
  */
-static __inline__ void *sparc_dvma_malloc(int size, char *name, char **dvmaaddr_p)
+static __inline__ void *sparc_dvma_malloc(int size, char *name, __u32 *dvmaaddr_p)
 {
 	void *cpuaddr = _sparc_dvma_malloc(size, name);
-	*dvmaaddr_p = (char *) cpuaddr;
+	*dvmaaddr_p = (__u32) cpuaddr;
 	return cpuaddr;
 }
 

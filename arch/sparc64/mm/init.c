@@ -1,4 +1,4 @@
-/*  $Id: init.c,v 1.20 1997-04-10 03:07:19 davem Exp $
+/*  $Id: init.c,v 1.21 1997-04-10 05:13:02 davem Exp $
  *  arch/sparc64/mm/init.c
  *
  *  Copyright (C) 1996,1997 David S. Miller (davem@caip.rutgers.edu)
@@ -96,6 +96,10 @@ void show_mem(void)
 
 /* IOMMU support, the ideas are right, the code should be cleaned a bit still... */
 
+/* XXX Also, play with the streaming buffers at some point, both
+ * XXX Fusion and Sunfire both have them aparently... -DaveM
+ */
+
 /* This keeps track of pages used in sparc_alloc_dvma() invocations. */
 static unsigned long dvma_map_pages[0x10000000 >> 16] = { 0, };
 static unsigned long dvma_pages_current_offset = 0;
@@ -162,7 +166,7 @@ __initfunc(unsigned long iommu_init(int iommu_node, unsigned long memory_start,
 		iopte++;
 	}
 
-	/* Clear all dynamic and sparc_alloc_dvma() maps. */
+	/* Clear all sparc_alloc_dvma() maps. */
 	for( ; i < 65536; i++)
 		*iopte++ = 0;
 
@@ -172,7 +176,7 @@ __initfunc(unsigned long iommu_init(int iommu_node, unsigned long memory_start,
 	return memory_start;
 }
 
-void mmu_map_dma_area(unsigned long addr, int len, char **dvma_addr)
+void mmu_map_dma_area(unsigned long addr, int len, __u32 *dvma_addr)
 {
 	struct iommu_struct *iommu = SBus_chain->iommu; /* GROSS ME OUT! */
 	pgd_t *pgdp;
@@ -207,10 +211,9 @@ void mmu_map_dma_area(unsigned long addr, int len, char **dvma_addr)
 	}
 
 	/* Get this out of the way. */
-	*dvma_addr = (char *)
-		((0xf0000000) +
-		(dvma_pages_current_index << 16) +
-		dvma_pages_current_offset);
+	*dvma_addr = (__u32) ((0xf0000000) +
+			      (dvma_pages_current_index << 16) +
+			      (dvma_pages_current_offset));
 
 	while(len > 0) {
 		while((len > 0) && (dvma_pages_current_offset < (1 << 16))) {
@@ -235,29 +238,26 @@ void mmu_map_dma_area(unsigned long addr, int len, char **dvma_addr)
 	}
 }
 
-char *mmu_get_scsi_one(char *vaddr, unsigned long len, struct linux_sbus *sbus)
+__u32 mmu_get_scsi_one(char *vaddr, unsigned long len, struct linux_sbus *sbus)
 {
-	unsigned long sbus_addr = (unsigned long) vaddr;
+	__u32 sbus_addr = (__u32) __pa(vaddr);
 
-	sbus_addr = __pa(sbus_addr);
 	if((sbus_addr < 0xf0000000) &&
 	   ((sbus_addr + len) < 0xf0000000))
-		return (char *)sbus_addr;
+		return sbus_addr;
 
 	/* "can't happen"... GFP_DMA assures this. */
 	panic("Very high scsi_one mappings should never happen.");
-        return vaddr;
+        return (__u32)0;
 }
 
 void mmu_get_scsi_sgl(struct mmu_sglist *sg, int sz, struct linux_sbus *sbus)
 {
-	unsigned long page;
-
 	while(sz >= 0) {
-		page = ((unsigned long) sg[sz].addr);
-		if((__pa(page) < 0xf0000000) &&
-		   (__pa(page) + sg[sz].len) < 0xf0000000) {
-			sg[sz].dvma_addr = (char *) __pa(page);
+		__u32 page = (__u32) __pa(((unsigned long) sg[sz].addr));
+		if((page < 0xf0000000) &&
+		   (page + sg[sz].len) < 0xf0000000) {
+			sg[sz].dvma_addr = page;
 		} else {
 			/* "can't happen"... GFP_DMA assures this. */
 			panic("scsi_sgl high mappings should never happen.");

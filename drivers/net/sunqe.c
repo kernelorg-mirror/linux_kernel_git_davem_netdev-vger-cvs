@@ -201,8 +201,8 @@ static int qe_init(struct sunqe *qep, int from_irq)
 		return -EAGAIN;
 
 	/* Setup initial rx/tx init block pointers. */
-	cregs->rxds = (unsigned int) &qep->qblock_dvma->qe_rxd[0];
-	cregs->txds = (unsigned int) &qep->qblock_dvma->qe_txd[0];
+	cregs->rxds = qep->qblock_dvma + qib_offset(qe_rxd, 0);
+	cregs->txds = qep->qblock_dvma + qib_offset(qe_txd, 0);
 
 	/* Enable the various irq's. */
 	cregs->rimask = 0;
@@ -558,7 +558,7 @@ static inline void sun4c_qe_rx(struct sunqe *qep)
 	struct qe_rxd *rxbase = &qep->qe_block->qe_rxd[0];
 	struct qe_rxd *this;
 	struct sunqe_buffers *qbufs = qep->sun4c_buffers;
-	struct sunqe_buffers *qbufs_dvma = qep->s4c_buf_dvma;
+	__u32 qbufs_dvma = qep->s4c_buf_dvma;
 	int elem = qep->rx_new, drops = 0;
 
 	this = &rxbase[elem];
@@ -566,8 +566,8 @@ static inline void sun4c_qe_rx(struct sunqe *qep)
 		struct sk_buff *skb;
 		unsigned char *this_qbuf =
 			qbufs->rx_buf[elem & (SUN4C_RX_RING_SIZE - 1)];
-		unsigned char *this_qbuf_dvma =
-			qbufs_dvma->rx_buf[elem & (SUN4C_RX_RING_SIZE - 1)];
+		__u32 this_qbuf_dvma = qbufs_dvma +
+			qebuf_offset(rx_buf, (elem & (SUN4C_RX_RING_SIZE - 1)));
 		struct qe_rxd *end_rxd =
 			&rxbase[(elem+SUN4C_RX_RING_SIZE)&(RX_RING_SIZE-1)];
 		unsigned int flags = this->rx_flags;
@@ -594,7 +594,7 @@ static inline void sun4c_qe_rx(struct sunqe *qep)
 				qep->net_stats.rx_packets++;
 			}
 		}
-		end_rxd->rx_addr = (unsigned int) this_qbuf_dvma;
+		end_rxd->rx_addr = this_qbuf_dvma;
 		end_rxd->rx_flags = (RXD_OWN | (SUN4C_RX_BUFF_SIZE & RXD_LENGTH));
 		
 		elem = NEXT_RX(elem);
@@ -755,8 +755,8 @@ static int sun4c_qe_start_xmit(struct sk_buff *skb, struct device *dev)
 {
 	struct sunqe *qep = (struct sunqe *) dev->priv;
 	struct sunqe_buffers *qbufs = qep->sun4c_buffers;
-	struct sunqe_buffers *qbufs_dvma = qep->s4c_buf_dvma;
-	unsigned char *txbuf, *txbuf_dvma;
+	__u32 txbuf_dvma, qbufs_dvma = qep->s4c_buf_dvma;
+	unsigned char *txbuf;
 	int len, entry;
 
 	if(dev->tbusy)
@@ -774,14 +774,15 @@ static int sun4c_qe_start_xmit(struct sk_buff *skb, struct device *dev)
 	entry = qep->tx_new;
 
 	txbuf = &qbufs->tx_buf[entry & (SUN4C_TX_RING_SIZE - 1)][0];
-	txbuf_dvma = &qbufs_dvma->tx_buf[entry & (SUN4C_TX_RING_SIZE - 1)][0];
+	txbuf_dvma = qbufs_dvma +
+		qebuf_offset(tx_buf, (entry & (SUN4C_TX_RING_SIZE - 1)));
 
 	/* Avoid a race... */
 	qep->qe_block->qe_txd[entry].tx_flags = TXD_UPDATE;
 
 	memcpy(txbuf, skb->data, len);
 
-	qep->qe_block->qe_txd[entry].tx_addr = (unsigned int) txbuf_dvma;
+	qep->qe_block->qe_txd[entry].tx_addr = txbuf_dvma;
 	qep->qe_block->qe_txd[entry].tx_flags =
 		(TXD_OWN | TXD_SOP | TXD_EOP | (len & TXD_LENGTH));
 	qep->tx_new = NEXT_TX(entry);
@@ -1067,13 +1068,13 @@ static int qec_ether_init(struct device *dev, struct linux_sbus_device *sdev)
 
 		qeps[i]->qe_block = (struct qe_init_block *)
 			sparc_dvma_malloc(PAGE_SIZE, "QE Init Block",
-					  (char **)&qeps[i]->qblock_dvma);
+					  &qeps[i]->qblock_dvma);
 
 		if(sparc_cpu_model == sun4c)
 			qeps[i]->sun4c_buffers = (struct sunqe_buffers *)
 				sparc_dvma_malloc(sizeof(struct sunqe_buffers),
 						  "QE RX/TX Buffers",
-						  (char **)&qeps[i]->s4c_buf_dvma);
+						  qeps[i]->s4c_buf_dvma);
 		else
 			qeps[i]->sun4c_buffers = 0;
 

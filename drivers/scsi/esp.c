@@ -769,7 +769,7 @@ int esp_detect(Scsi_Host_Template *tpnt)
 				panic("ESP registers unmappable");
 			esp->esp_command =
 				sparc_dvma_malloc(16, "ESP DVMA Cmd Block",
-						  (char **)&esp->esp_command_dvma);
+						  &esp->esp_command_dvma);
 			if(!esp->esp_command || !esp->esp_command_dvma)
 				panic("ESP DVMA transport area unmappable");
 
@@ -1524,10 +1524,13 @@ int esp_queue(Scsi_Cmnd *SCpnt, void (*done)(Scsi_Cmnd *))
 			(struct scatterlist *) SCpnt->request_buffer;
 		SCpnt->SCp.buffers_residual = 0;
 		/* Sneaky. */
-		SCpnt->SCp.have_data_in = (int) SCpnt->SCp.ptr =
-			mmu_get_scsi_one((char *)SCpnt->SCp.buffer,
-					 SCpnt->SCp.this_residual,
-					 esp->edev->my_bus);
+		SCpnt->SCp.have_data_in = mmu_get_scsi_one((char *)SCpnt->SCp.buffer,
+							   SCpnt->SCp.this_residual,
+							   esp->edev->my_bus);
+		/* XXX The casts are extremely gross, but with 64-bit kernel
+		 * XXX and 32-bit SBUS what am I to do? -DaveM
+		 */
+		SCpnt->SCp.ptr = (char *)((unsigned long)SCpnt->SCp.have_data_in);
 	} else {
 		ESPQUEUE(("use_sg "));
 #ifdef DEBUG_ESP_SG
@@ -1540,7 +1543,8 @@ int esp_queue(Scsi_Cmnd *SCpnt, void (*done)(Scsi_Cmnd *))
 		mmu_get_scsi_sgl((struct mmu_sglist *) SCpnt->SCp.buffer,
 				 SCpnt->SCp.buffers_residual,
 				 esp->edev->my_bus);
-		SCpnt->SCp.ptr              = (char *) SCpnt->SCp.buffer->dvma_address;
+		/* XXX Again these casts are sick... -DaveM */
+		SCpnt->SCp.ptr=(char *)((unsigned long)SCpnt->SCp.buffer->dvma_address);
 	}
 	SCpnt->SCp.Status           = CHECK_CONDITION;
 	SCpnt->SCp.Message          = 0xff;
@@ -1591,7 +1595,7 @@ static inline void esp_dump_state(struct Sparc_ESP *esp, struct Sparc_ESP_regs *
 #endif
 
 	ESPLOG(("esp%d: dumping state\n", esp->esp_id));
-	ESPLOG(("esp%d: dma -- cond_reg<%08x> addr<%p>\n",
+	ESPLOG(("esp%d: dma -- cond_reg<%08x> addr<%08x>\n",
 		esp->esp_id, dregs->cond_reg, dregs->st_addr));
 	ESPLOG(("esp%d: SW [sreg<%02x> sstep<%02x> ireg<%02x>]\n",
 		esp->esp_id, esp->sreg, esp->seqreg, esp->ireg));
@@ -1733,7 +1737,7 @@ static void esp_done(struct Sparc_ESP *esp, int error)
 		/* Free dvma entry. */
 		if(!done_SC->use_sg) {
 			/* Sneaky. */
-			mmu_release_scsi_one((char *)done_SC->SCp.have_data_in,
+			mmu_release_scsi_one(done_SC->SCp.have_data_in,
 					     done_SC->request_bufflen,
 					     esp->edev->my_bus);
 		} else {
@@ -1924,7 +1928,7 @@ static inline int skipahead2(struct Sparc_ESP *esp, struct Sparc_ESP_regs *eregs
 
 /* Now some dma helpers. */
 static inline void dma_setup(struct sparc_dma_registers *dregs, enum dvma_rev drev,
-			     char *addr, int count, int write)
+			     __u32 addr, int count, int write)
 {
 	unsigned long nreg = dregs->cond_reg;
 	if(write)
@@ -1935,8 +1939,8 @@ static inline void dma_setup(struct sparc_dma_registers *dregs, enum dvma_rev dr
 	dregs->cond_reg = nreg;
 	if(drev == dvmaesc1) {
 		/* This ESC gate array sucks! */
-		unsigned long src = ((unsigned long) addr);
-		unsigned long dest = src + count;
+		__u32 src = addr;
+		__u32 dest = src + count;
 
 		if(dest & (PAGE_SIZE - 1))
 			count = PAGE_ALIGN(count);
@@ -1994,14 +1998,14 @@ static inline void dma_flashclear(struct sparc_dma_registers *dregs, enum dvma_r
 
 static inline int dma_can_transfer(Scsi_Cmnd *sp, enum dvma_rev drev)
 {
-	unsigned long base, end, sz;
+	__u32 base, end, sz;
 
 	if(drev == dvmarev3) {
 		sz = sp->SCp.this_residual;
 		if(sz > 0x1000000)
 			sz = 0x1000000;
 	} else {
-		base = (unsigned long) sp->SCp.ptr;
+		base = ((__u32)sp->SCp.ptr);
 		base &= (0x1000000 - 1);
 		end = (base + sp->SCp.this_residual);
 		if(end > 0x1000000)
@@ -2212,8 +2216,7 @@ static inline int esp_bytes_sent(struct Sparc_ESP *esp,
 				 struct sparc_dma_registers *dregs,
 				 int fifo_count)
 {
-	int rval = (((unsigned long)dregs->st_addr) -
-		    ((unsigned long)esp->esp_command_dvma));
+	int rval = dregs->st_addr - esp->esp_command_dvma;
 
 	if(esp->dma->revision == dvmarev1)
 		rval -= (4 - ((dregs->cond_reg & DMA_READ_AHEAD)>>11));
@@ -2225,7 +2228,7 @@ static inline void advance_sg(Scsi_Cmnd *sp)
 	++sp->SCp.buffer;
 	--sp->SCp.buffers_residual;
 	sp->SCp.this_residual = sp->SCp.buffer->length;
-	sp->SCp.ptr = sp->SCp.buffer->dvma_address;
+	sp->SCp.ptr = (char *)((unsigned long)sp->SCp.buffer->dvma_address);
 }
 
 /* Please note that the way I've coded these routines is that I _always_
@@ -2272,11 +2275,11 @@ static inline int esp_do_data(struct Sparc_ESP *esp, struct Sparc_ESP_regs *ereg
 			tmp |= DMA_ST_WRITE;
 		else
 			tmp &= ~(DMA_ST_WRITE);
-		dregs->st_addr = SCptr->SCp.ptr;
+		dregs->st_addr = ((__u32)SCptr->SCp.ptr);
 		dregs->cond_reg = tmp;
 	} else {
 		esp_setcount(eregs, hmuch, 0);
-		dma_setup(dregs, esp->dma->revision, SCptr->SCp.ptr,
+		dma_setup(dregs, esp->dma->revision, ((__u32)SCptr->SCp.ptr),
 			  hmuch, (thisphase == in_datain));
 		ESPDATA(("DMA|TI --> do_intr_end\n"));
 		esp_cmd(esp, eregs, ESP_CMD_DMA | ESP_CMD_TI);
@@ -3496,7 +3499,7 @@ static int esp_do_cmdbegin(struct Sparc_ESP *esp, struct Sparc_ESP_regs *eregs,
 		tmp |= (DMA_SCSI_DISAB | DMA_ENABLE);
 		tmp &= ~(DMA_ST_WRITE);
 		dregs->cnt = i;
-		dregs->st_addr = &esp->esp_command_dvma[0];
+		dregs->st_addr = esp->esp_command_dvma;
 		dregs->cond_reg = tmp;
 	} else {
 		esp_cmd(esp, eregs, ESP_CMD_FLUSH);
@@ -3544,7 +3547,7 @@ static int esp_do_msgout(struct Sparc_ESP *esp, struct Sparc_ESP_regs *eregs,
 			esp_cmd(esp, eregs, ESP_CMD_TI);
 		} else {
 			dma_setup(dregs, esp->dma->revision,
-				  (char *) esp->esp_command_dvma, 2, 0);
+				  esp->esp_command_dvma, 2, 0);
 			esp_setcount(eregs, 2, 0);
 			esp_cmd(esp, eregs, ESP_CMD_DMA | ESP_CMD_TI);
 		}
@@ -3561,7 +3564,7 @@ static int esp_do_msgout(struct Sparc_ESP *esp, struct Sparc_ESP_regs *eregs,
 			esp_cmd(esp, eregs, ESP_CMD_TI);
 		} else {
 			dma_setup(dregs, esp->dma->revision,
-				  (char *) esp->esp_command_dvma, 4, 0);
+				  esp->esp_command_dvma, 4, 0);
 			esp_setcount(eregs, 4, 0);
 			esp_cmd(esp, eregs, ESP_CMD_DMA | ESP_CMD_TI);
 		}
@@ -3579,7 +3582,7 @@ static int esp_do_msgout(struct Sparc_ESP *esp, struct Sparc_ESP_regs *eregs,
 			esp_cmd(esp, eregs, ESP_CMD_TI);
 		} else {
 			dma_setup(dregs, esp->dma->revision,
-				  (char *) esp->esp_command_dvma, 5, 0);
+				  esp->esp_command_dvma, 5, 0);
 			esp_setcount(eregs, 5, 0);
 			esp_cmd(esp, eregs, ESP_CMD_DMA | ESP_CMD_TI);
 		}
@@ -3796,7 +3799,7 @@ static inline void esp_handle(struct Sparc_ESP *esp)
 		 * translation it did get pointed to a bogus
 		 * page.  Ho hum...
 		 */
-		ESPLOG(("esp%d: DMA error %08lx\n", esp->esp_id,
+		ESPLOG(("esp%d: DMA error %08x\n", esp->esp_id,
 			dregs->cond_reg));
 
 		/* DMA gate array itself must be reset to clear the
@@ -3947,8 +3950,7 @@ again:
 		if(esp->current_SC) {
 			Scsi_Cmnd *SCptr = esp->current_SC;
 			if(!SCptr->use_sg)
-				mmu_release_scsi_one((char *)
-						     SCptr->SCp.have_data_in,
+				mmu_release_scsi_one(SCptr->SCp.have_data_in,
 						     SCptr->request_bufflen,
 						     esp->edev->my_bus);
 			else
@@ -3966,8 +3968,7 @@ again:
 			Scsi_Cmnd *SCptr;
 			while((SCptr = remove_first_SC(&esp->disconnected_SC))) {
 				if(!SCptr->use_sg)
-					mmu_release_scsi_one((char *)
-							     SCptr->SCp.have_data_in,
+					mmu_release_scsi_one(SCptr->SCp.have_data_in,
 							     SCptr->request_bufflen,
 							     esp->edev->my_bus);
 				else

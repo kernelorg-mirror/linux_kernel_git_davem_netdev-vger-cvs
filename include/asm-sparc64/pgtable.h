@@ -1,4 +1,4 @@
-/* $Id: pgtable.h,v 1.25 1997-04-04 00:50:25 davem Exp $
+/* $Id: pgtable.h,v 1.26 1997-04-10 05:13:30 davem Exp $
  * pgtable.h: SpitFire page table operations.
  *
  * Copyright 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -592,10 +592,10 @@ struct mmu_sglist {
 	char *addr;
 	char *__dont_touch;
 	unsigned int len;
-	char *dvma_addr;
+	__u32 dvma_addr;
 };
 
-extern char *mmu_get_scsi_one(char *, unsigned long, struct linux_sbus *sbus);
+extern __u32 mmu_get_scsi_one(char *, unsigned long, struct linux_sbus *sbus);
 extern void  mmu_get_scsi_sgl(struct mmu_sglist *, int, struct linux_sbus *sbus);
 
 /* These do nothing with the way I have things setup. */

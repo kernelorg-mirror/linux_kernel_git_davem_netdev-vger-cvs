@@ -283,8 +283,8 @@ static int qlogicpti_reset_hardware(struct Scsi_Host *host)
 
 	param[0] = MBOX_INIT_RES_QUEUE;
 	param[1] = RES_QUEUE_LEN + 1;
-	param[2] = (u_short) (((u_int) qpti->res_dvma)>>16);
-	param[3] = (u_short) (((u_int) qpti->res_dvma) & 0xffff);
+	param[2] = (u_short) (qpti->res_dvma >> 16);
+	param[3] = (u_short) (qpti->res_dvma & 0xffff);
 	param[4] = param[5] = 0;
 	if(qlogicpti_mbox_command(qpti, param, 1)) {
 		printk(KERN_EMERG "qlogicpti%d: Cannot init response queue.\n",
@@ -295,8 +295,8 @@ static int qlogicpti_reset_hardware(struct Scsi_Host *host)
 
 	param[0] = MBOX_INIT_REQ_QUEUE;
 	param[1] = QLOGICISP_REQ_QUEUE_LEN + 1;
-	param[2] = (u_short) (((u_int) qpti->req_dvma)>>16);
-	param[3] = (u_short) (((u_int) qpti->req_dvma) & 0xffff);
+	param[2] = (u_short) (qpti->req_dvma >> 16);
+	param[3] = (u_short) (qpti->req_dvma & 0xffff);
 	param[4] = param[5] = 0;
 	if(qlogicpti_mbox_command(qpti, param, 1)) {
 		printk(KERN_EMERG "qlogicpti%d: Cannot init request queue.\n",
@@ -417,6 +417,7 @@ static int qlogicpti_load_firmware(struct qlogicpti *qpti)
 
 	/* Load the firmware. */
 #ifndef MODULE
+	/* XXX THIS SHIT DOES NOT WORK ON ULTRA... FIXME -DaveM */
 	dvma_addr = (unsigned long) mmu_lockarea((char *)&risc_code01[0],
 						 (sizeof(u_short) * risc_code_length01));
 	param[0] = MBOX_LOAD_RAM;
@@ -431,6 +432,7 @@ static int qlogicpti_load_firmware(struct qlogicpti *qpti)
 		restore_flags(flags);
 		return 1;
 	}
+	/* XXX THIS SHIT DOES NOT WORK ON ULTRA... FIXME -DaveM */
 	mmu_unlockarea((char *)dvma_addr, (sizeof(u_short) * risc_code_length01));
 #else
 	for(i = 0; i < risc_code_length01; i++) {
@@ -700,10 +702,10 @@ qpti_irq_acquired:
 
 			qpti->res_cpu = sparc_dvma_malloc(QSIZE(RES_QUEUE_LEN),
 							  "PTISP Response Queue",
-							  (char **)&qpti->res_dvma);
+							  qpti->res_dvma);
 			qpti->req_cpu = sparc_dvma_malloc(QSIZE(QLOGICISP_REQ_QUEUE_LEN),
 							  "PTISP Request Queue",
-							  (char **)&qpti->req_dvma);
+							  qpti->req_dvma);
 
 #undef QSIZE
 
@@ -858,9 +860,13 @@ static inline u_int load_cmd(Scsi_Cmnd *Cmnd, struct Command_Entry *cmd,
 			sg_count -= n;
 		}
 	} else {
-		Cmnd->SCp.ptr = mmu_get_scsi_one((char *)Cmnd->request_buffer,
-						 Cmnd->request_bufflen,
-						 qpti->qdev->my_bus);
+		/* XXX Casts are extremely gross, but with 64-bit cpu addresses
+		 * XXX and 32-bit SBUS DVMA addresses what am I to do? -DaveM
+		 */
+		Cmnd->SCp.ptr = (char *)((unsigned long)
+					 mmu_get_scsi_one((char *)Cmnd->request_buffer,
+							  Cmnd->request_bufflen,
+							  qpti->qdev->my_bus));
 
 		cmd->dataseg[0].d_base = (u_int) Cmnd->SCp.ptr;
 		cmd->dataseg[0].d_count = Cmnd->request_bufflen;
@@ -1054,8 +1060,7 @@ repeat:
 							     Cmnd->use_sg - 1,
 							     qpti->qdev->my_bus);
 				else
-					mmu_release_scsi_one((char *)
-							     Cmnd->SCp.ptr,
+					mmu_release_scsi_one((__u32)Cmnd->SCp.ptr,
 							     Cmnd->request_bufflen,
 							     qpti->qdev->my_bus);
 

@@ -1,4 +1,4 @@
-/* $Id: ioport.c,v 1.6 1997-04-10 03:02:36 davem Exp $
+/* $Id: ioport.c,v 1.7 1997-04-10 05:13:01 davem Exp $
  * ioport.c:  Simple io mapping allocator.
  *
  * Copyright (C) 1995,1996 David S. Miller (davem@caip.rutgers.edu)
@@ -22,7 +22,7 @@
 static unsigned long dvma_next_free   = DVMA_VADDR;
 unsigned long sparc_iobase_vaddr = IOBASE_VADDR;
 
-extern void mmu_map_dma_area(unsigned long addr, int len, char **dvma_addr);
+extern void mmu_map_dma_area(unsigned long addr, int len, __u32 *dvma_addr);
 
 /*
  * sparc_alloc_io:
@@ -109,7 +109,7 @@ void sparc_free_io (void *virtual, int len)
  * Returns CPU visible address for the buffer returned, dvma_addr is
  * set to the DVMA visible address.
  */
-void *sparc_dvma_malloc (int len, char *name, char **dvma_addr)
+void *sparc_dvma_malloc (int len, char *name, __u32 *dvma_addr)
 {
 	unsigned long vaddr, base_address;
 

@@ -1,4 +1,4 @@
-/* $Id: scatterlist.h,v 1.3 1997-04-03 12:26:48 davem Exp $ */
+/* $Id: scatterlist.h,v 1.4 1997-04-10 05:13:32 davem Exp $ */
 #ifndef _SPARC64_SCATTERLIST_H
 #define _SPARC64_SCATTERLIST_H
 
@@ -10,7 +10,7 @@ struct scatterlist {
 			 * dma indirect buffer.  NULL otherwise */
     unsigned int length;
 
-    char * dvma_address; /* A place to hang host-specific addresses at. */
+    __u32 dvma_address; /* A place to hang host-specific addresses at. */
 };
 
 #define ISA_DMA_THRESHOLD ((0xf0000000) + PAGE_OFFSET)
