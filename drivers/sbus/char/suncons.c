@@ -1,10 +1,13 @@
-/* suncons.c: Sun SparcStation console support.
+/* $Id: suncons.c,v 1.34 1996-11-03 17:09:22 ecd Exp $
+ *
+ * suncons.c: Sun SparcStation console support.
  *
  * Copyright (C) 1995 Peter Zaitcev (zaitcev@lab.ipmce.su)
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
  * Copyright (C) 1995, 1996 Miguel de Icaza (miguel@nuclecu.unam.mx)
  * Copyright (C) 1996 Dave Redman (djhr@tadpole.co.uk)
  * Copyright (C) 1996 Jakub Jelinek (jj@sunsite.mff.cuni.cz)
+ * Copyright (C) 1996 Eddie C. Dost (ecd@skynet.be)
  *
  * Added font loading Nov/21, Miguel de Icaza (miguel@nuclecu.unam.mx)
  * Added render_screen and faster scrolling Nov/27, miguel
@@ -14,7 +17,7 @@
  * Added 4m, and cg3 driver Feb/96, miguel
  * Fixed the cursor on color displays Feb/96, miguel.
  * Cleaned up the detection code, generic 8bit depth display 
- * code, Mar/96 miguel
+ *   code, Mar/96 miguel
  * Hacked support for cg14 video cards -- Apr/96, miguel.
  * Color support for cg14 video cards -- May/96, miguel.
  * Code split, Dave Redman, May/96
@@ -23,6 +26,8 @@
  * Added TurboGX+ detection (cgthree+), Aug/96, Iain Lea (iain@sbs.de)
  * Added TCX support (8/24bit), Aug/96, jj.
  * Support for multiple framebuffers, Sep/96, jj.
+ * Fix bwtwo inversion and handle inverse monochrome cells in
+ *   sun_blitc, Nov/96, ecd.
  * 
  * This file contains the frame buffer device drivers.
  * Each driver is kept together in case we would like to
@@ -1138,6 +1143,7 @@ fontmask_bits[16] = {
 int
 sun_blitc(uint charattr, unsigned long addr)
 {
+	unsigned long fgmask, bgmask, attrib;
 	int j, idx;
 	unsigned char *font_row;
 
@@ -1162,13 +1168,17 @@ sun_blitc(uint charattr, unsigned long addr)
 		register unsigned char *dst;
 		
 		dst = (unsigned char *)(((unsigned long)con_fb_base) + FBUF_OFFSET(idx));
+		attrib = (charattr >> 8) & 0x0ff;
+		fgmask = attrib & 0x0f;
+		bgmask = (attrib >> 4) & 0x0f;
+
 		for(j = 0; j < CHAR_HEIGHT; j++, font_row++, dst+=CHARS_PER_LINE)
-			*dst = *font_row;
+			*dst = bgmask ? ~(*font_row) : *font_row;
 		break;
 	}
 	case 8: {
 		register unsigned long *dst;
-		unsigned long fgmask, bgmask, data, rowbits, attrib;
+		unsigned long data, rowbits;
 		const int ipl = ints_per_line;
 		
 		dst = (unsigned long *)(((unsigned long)con_fb_base) + COLOR_FBUF_OFFSET(idx));
