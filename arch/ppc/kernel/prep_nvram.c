@@ -71,6 +71,7 @@ __initfunc(void init_prep_nvram(void))
 	if ( _prep_type == _PREP_Radstone )
 		rs_pcNvRAM = (unsigned char *)ioremap(_ISA_MEM_BASE+0x00800000,
 						      0x10000);
+	request_region(PREP_NVRAM_AS0, 0x8, "PReP NVRAM");
 	/*
 	 * The following could fail if the NvRAM were corrupt but
 	 * we expect the boot firmware to have checked its checksum
