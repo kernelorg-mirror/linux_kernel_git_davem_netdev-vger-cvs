@@ -1,4 +1,4 @@
-/* $Id: sun4c.c,v 1.138 1997-01-27 22:43:17 ecd Exp $
+/* $Id: sun4c.c,v 1.139 1997-01-31 08:05:59 davem Exp $
  * sun4c.c: Doing in software what should be done in hardware.
  *
  * Copyright (C) 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -1878,6 +1878,7 @@ static pte_t *sun4c_pte_alloc_kernel(pmd_t *pmd, unsigned long address)
 {
 	if(address >= SUN4C_LOCK_VADDR)
 		return NULL;
+	address = (address >> PAGE_SHIFT) & (SUN4C_PTRS_PER_PTE - 1);
 	if (sun4c_pmd_none(*pmd))
 		panic("sun4c_pmd_none for kernel pmd, can't happen...");
 	if (sun4c_pmd_bad(*pmd)) {
