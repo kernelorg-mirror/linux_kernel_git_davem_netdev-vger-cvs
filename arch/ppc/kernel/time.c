@@ -1,5 +1,5 @@
 /*
- * $Id: time.c,v 1.15 1997/10/17 10:07:24 cort Exp $
+ * $Id: time.c,v 1.16 1997/10/30 23:32:27 paulus Exp $
  * Common time routines among all ppc machines.
  *
  * Written by Cort Dougan (cort@cs.nmt.edu) to merge
@@ -40,22 +40,6 @@ unsigned long last_rtc_update = 0;
 unsigned decrementer_count;	/* count value for 1e6/HZ microseconds */
 unsigned count_period_num;	/* 1 decrementer count equals */
 unsigned count_period_den;	/* count_period_num / count_period_den us */
-
-/* Accessor functions for the decrementer register. */
-inline unsigned long
-get_dec(void)
-{
-	int ret;
-
-	asm volatile("mfspr %0,22" : "=r" (ret) :);
-	return ret;
-}
-
-inline void
-set_dec(int val)
-{
-	asm volatile("mtspr 22,%0" : : "r" (val));
-}
 
 /*
  * timer_interrupt - gets called when the decrementer overflows,
@@ -125,23 +109,6 @@ void do_settimeofday(struct timeval *tv)
 void
 time_init(void)
 {
-	/* pmac hasn't yet called via_cuda_init() */
-	if ( _machine != _MACH_Pmac )
-	{
-
-		if ( _machine == _MACH_chrp ) {
-			chrp_time_init();
-			xtime.tv_sec = chrp_get_rtc_time();
-		} else /* assume prep */
-			xtime.tv_sec = prep_get_rtc_time();
-		xtime.tv_usec = 0;
-		/*
-		 * mark the rtc/on-chip timer as in sync
-		 * so we don't update right away
-		 */
-		last_rtc_update = xtime.tv_sec;
-	}
-
 	if ((_get_PVR() >> 16) == 1) {
 		/* 601 processor: dec counts down by 128 every 128ns */
 		decrementer_count = DECREMENTER_COUNT_601;
@@ -151,20 +118,32 @@ time_init(void)
 
 	switch (_machine) {
 	case _MACH_Pmac:
+		/* can't call pmac_get_rtc_time() yet,
+		   because via-cuda isn't initialized yet. */
 		if ((_get_PVR() >> 16) != 1)
 			pmac_calibrate_decr();
 		set_rtc_time = pmac_set_rtc_time;
 		break;
-	case _MACH_prep:
-		prep_calibrate_decr();
-		set_rtc_time = prep_set_rtc_time;
-		break;
 	case _MACH_chrp:
+		chrp_time_init();
+		xtime.tv_sec = chrp_get_rtc_time();
 		if ((_get_PVR() >> 16) != 1)
 			chrp_calibrate_decr();
 		set_rtc_time = chrp_set_rtc_time;
 		break;
+	case _MACH_prep:
+		xtime.tv_sec = prep_get_rtc_time();
+		prep_calibrate_decr();
+		set_rtc_time = prep_set_rtc_time;
+		break;
 	}
+	xtime.tv_usec = 0;
+
+	/*
+	 * mark the rtc/on-chip timer as in sync
+	 * so we don't update right away
+	 */
+	last_rtc_update = xtime.tv_sec;
 
 	set_dec(decrementer_count);
 }
@@ -243,9 +222,9 @@ if ( (t2>>20) > 100 )
  * machines were long is 32-bit! (However, as time_t is signed, we
  * will already get problems at other places on 2038-01-19 03:14:08)
  */
-inline unsigned long mktime(unsigned int year, unsigned int mon,
-				   unsigned int day, unsigned int hour,
-				   unsigned int min, unsigned int sec)
+unsigned long mktime(unsigned int year, unsigned int mon,
+		     unsigned int day, unsigned int hour,
+		     unsigned int min, unsigned int sec)
 {
 	
 	if (0 >= (int) (mon -= 2)) {	/* 1..12 -> 11,12,1..10 */
@@ -260,3 +239,45 @@ inline unsigned long mktime(unsigned int year, unsigned int mon,
 		)*60 + sec; /* finally seconds */
 }
 
+#define TICK_SIZE tick
+#define FEBRUARY	2
+#define	STARTOFTIME	1970
+#define SECDAY		86400L
+#define SECYR		(SECDAY * 365)
+#define	leapyear(year)		((year) % 4 == 0)
+#define	days_in_year(a) 	(leapyear(a) ? 366 : 365)
+#define	days_in_month(a) 	(month_days[(a) - 1])
+
+static int month_days[12] = {
+	31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31
+};
+
+void to_tm(int tim, struct rtc_time * tm)
+{
+	register int    i;
+	register long   hms, day;
+
+	day = tim / SECDAY;
+	hms = tim % SECDAY;
+
+	/* Hours, minutes, seconds are easy */
+	tm->tm_hour = hms / 3600;
+	tm->tm_min = (hms % 3600) / 60;
+	tm->tm_sec = (hms % 3600) % 60;
+
+	/* Number of years in days */
+	for (i = STARTOFTIME; day >= days_in_year(i); i++)
+		day -= days_in_year(i);
+	tm->tm_year = i;
+
+	/* Number of months in days left */
+	if (leapyear(tm->tm_year))
+		days_in_month(FEBRUARY) = 29;
+	for (i = 1; day >= days_in_month(i); i++)
+		day -= days_in_month(i);
+	days_in_month(FEBRUARY) = 28;
+	tm->tm_mon = i;
+
+	/* Days are what is left over (+1) from all that. */
+	tm->tm_mday = day + 1;
+}

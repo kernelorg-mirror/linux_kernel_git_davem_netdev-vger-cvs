@@ -32,6 +32,11 @@
 #include <asm/system.h>
 
 /*
+ * Set of msr bits that gdb can change on behalf of a process.
+ */
+#define MSR_DEBUGCHANGE	(MSR_FE0 | MSR_SE | MSR_BE | MSR_FE1)
+
+/*
  * does not yet catch signals sent when the child dies.
  * in exit.c or in signal.c.
  */
@@ -41,7 +46,7 @@
  */
 static inline long get_reg(struct task_struct *task, int regno)
 {
-	if (regno <= PT_CCR)
+	if (regno <= PT_MQ)
 		return ((unsigned long *)task->tss.regs)[regno];
 	return (0);
 }
@@ -52,7 +57,10 @@ static inline long get_reg(struct task_struct *task, int regno)
 static inline int put_reg(struct task_struct *task, int regno,
 			  unsigned long data)
 {
-	if (regno <= PT_CCR) {
+	if (regno <= PT_MQ) {
+		if (regno == PT_MSR)
+			data = (data & MSR_DEBUGCHANGE)
+				| (task->tss.regs->msr & ~MSR_DEBUGCHANGE);
 		((unsigned long *)task->tss.regs)[regno] = data;
 		return 0;
 	}
@@ -408,13 +416,6 @@ asmlinkage int sys_ptrace(long request, long pid, long addr, long data)
 			    
 			if (addr == PT_ORIG_R3)
 				goto out;
-#if 0 /* Let this check be in 'put_reg' */				
-			if (addr == PT_SR) {
-				data &= SR_MASK;
-				data <<= 16;
-				data |= get_reg(child, PT_SR) & ~(SR_MASK << 16);
-			}
-#endif			
 			if (addr < PT_FPR0) {
 				if (put_reg(child, addr, data))
 					goto out;
