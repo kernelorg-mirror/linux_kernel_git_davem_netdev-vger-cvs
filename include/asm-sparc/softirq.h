@@ -107,7 +107,7 @@ do {	int ent = nr;		\
 	bh_mask |= 1 << ent;	\
 } while(0)
 
-#define release_bh(nr)		\
+#define remove_bh(nr)		\
 do {	int ent = nr;		\
 	bh_base[ent] = NULL;	\
 	bh_mask &= ~(1 << ent);	\
