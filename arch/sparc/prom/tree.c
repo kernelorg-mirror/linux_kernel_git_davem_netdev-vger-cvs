@@ -1,4 +1,4 @@
-/* $Id: tree.c,v 1.8 1996-04-04 16:31:09 tridge Exp $
+/* $Id: tree.c,v 1.9 1996-05-10 19:40:40 davem Exp $
  * tree.c: Basic device tree traversal/scanning for the Linux
  *         prom library.
  *
@@ -83,7 +83,7 @@ prom_getproperty(int node, char *prop, char *buffer, int bufsize)
 	return prom_nodeops->no_getprop(node, prop, buffer);
 }
 
-/* Acquire an integer property and return it's value.  Returns -1
+/* Acquire an integer property and return its value.  Returns -1
  * on failure.
  */
 int

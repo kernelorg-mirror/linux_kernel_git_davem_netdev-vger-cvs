@@ -389,7 +389,7 @@ void dama_enquiry_response(ax25_cb *ax25)
 
 	/* The FLEXNET DAMA master implementation refuses to send us ANY */
 	/* I frame for this connection if we send a REJ here, probably   */
-	/* due to it's frame collector scheme? A simple RR or  RNR will  */
+	/* due to its frame collector scheme? A simple RR or  RNR will   */
 	/* invoke the retransmission, and in fact REJs are superfluous   */
 	/* in DAMA mode anyway...					 */
 	
@@ -405,6 +405,9 @@ void dama_enquiry_response(ax25_cb *ax25)
 	/* gives better performance on FLEXNET nodes. (Why, Gunter?)	  */
 
 	for (ax25o = ax25_list; ax25o != NULL; ax25o = ax25o->next) {
+		if (ax25o == ax25)
+			continue;
+
 		if (ax25o->device != ax25->device)
 			continue;
 

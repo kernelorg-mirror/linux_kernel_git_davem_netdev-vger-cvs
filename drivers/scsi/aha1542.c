@@ -1,4 +1,4 @@
-/* $Id: aha1542.c,v 1.4 1996/04/04 12:46:57 davem Exp $
+/* $Id: aha1542.c,v 1.5 1996/04/16 08:08:54 davem Exp $
  *  linux/kernel/aha1542.c
  *
  *  Copyright (C) 1992  Tommy Thorn
@@ -48,7 +48,7 @@ struct proc_dir_entry proc_scsi_aha1542 = {
 #define DEB(x)
 #endif
 /*
-static const char RCSid[] = "$Header: /vger/u4/cvs/linux/drivers/scsi/aha1542.c,v 1.4 1996/04/04 12:46:57 davem Exp $";
+static const char RCSid[] = "$Header: /vger/u4/cvs/linux/drivers/scsi/aha1542.c,v 1.5 1996/04/16 08:08:54 davem Exp $";
 */
 
 /* The adaptec can be configured for quite a number of addresses, but
@@ -1214,7 +1214,7 @@ int aha1542_reset(Scsi_Cmnd * SCpnt, unsigned int reset_flags)
 	setup_mailboxes(SCpnt->host->io_port, SCpnt->host);
 
 	/*
-	 * Now try and pick up the pieces.  Restart all commands
+	 * Now try to pick up the pieces.  Restart all commands
 	 * that are currently active on the bus, and reset all of
 	 * the datastructures.  We have some time to kill while
 	 * things settle down, so print a nice message.

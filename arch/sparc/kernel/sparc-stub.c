@@ -1,4 +1,4 @@
-/* $Id: sparc-stub.c,v 1.16 1996-04-25 06:09:01 davem Exp $
+/* $Id: sparc-stub.c,v 1.17 1996-05-10 19:40:19 davem Exp $
  * sparc-stub.c:  KGDB support for the Linux kernel.
  *
  * Modifications to run under Linux
@@ -13,7 +13,7 @@
 		THIS SOFTWARE IS NOT COPYRIGHTED
 
    HP offers the following for use in the public domain.  HP makes no
-   warranty with regard to the software or it's performance and the
+   warranty with regard to the software or its performance and the
    user accepts the software "AS IS" with all faults.
 
    HP DISCLAIMS ANY WARRANTIES, EXPRESS OR IMPLIED, WITH REGARD

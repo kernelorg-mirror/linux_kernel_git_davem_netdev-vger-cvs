@@ -1,4 +1,4 @@
-/* $Id: wof.S,v 1.24 1996-05-01 03:06:23 davem Exp $
+/* $Id: wof.S,v 1.25 1996-05-10 19:40:26 davem Exp $
  * wof.S: Sparc window overflow handler.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -129,7 +129,7 @@ spwin_exist_uwins:
 	/* Wow, user windows have to be dealt with, this is dirty
 	 * and messy as all hell.  And difficult to follow if you
 	 * are approaching the infamous register window trap handling
-	 * problem for the first time. DONT LOOK!
+	 * problem for the first time. DON'T LOOK!
 	 *
 	 * Note that how the execution path works out, the new %wim
 	 * will be left for us in the global temporary register,

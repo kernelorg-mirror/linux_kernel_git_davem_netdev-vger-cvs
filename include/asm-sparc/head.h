@@ -1,4 +1,4 @@
-/* $Id: head.h,v 1.27 1996-04-25 06:13:06 davem Exp $ */
+/* $Id: head.h,v 1.28 1996-05-10 19:52:33 davem Exp $ */
 #ifndef __SPARC_HEAD_H
 #define __SPARC_HEAD_H
 
@@ -90,7 +90,7 @@
 #define NMI_TRAP \
         rd %wim, %l3; b linux_trap_nmi_sun4c; mov %psr, %l0; nop;
 
-/* Window overflows/underflows are special and we need to try and be as
+/* Window overflows/underflows are special and we need to try to be as
  * efficient as possible here....
  */
 #define WINDOW_SPILL \

@@ -1713,12 +1713,7 @@ static inline int esp100_sync_hwbug(struct Sparc_ESP *esp,
 		return 0;
 	} else {
 		/* Async mode for this guy. */
-		esp->cur_msgout[0] = EXTENDED_MESSAGE; /* what this is         */
-		esp->cur_msgout[1] = 3;                /* length of msg        */
-		esp->cur_msgout[2] = EXTENDED_SDTR;    /* sync nego. msg       */
-		esp->cur_msgout[3] = 0;                /* period               */
-		esp->cur_msgout[4] = 0;                /* offset (esp fifo sz) */
-		esp->msgout_len = 5;
+		build_sync_nego_msg(esp, 0, 0);
 
 		/* Ack the bogus byte, but set ATN first. */
 		esp_cmd(esp, eregs, ESP_CMD_SATN);
@@ -2293,7 +2288,7 @@ static int esp_do_phase_determine(struct Sparc_ESP *esp,
 			return esp_do_msgin(esp, eregs, dregs);
 
 		case ESP_CMDP:
-			/* ugh, we're running a non-standard command the
+			/* Ugh, we're running a non-standard command the
 			 * ESP doesn't understand, one byte at a time.
 			 */
 			ESPPHASE(("to cmd phase\n"));
@@ -2681,6 +2676,53 @@ static inline int check_singlebyte_msg(struct Sparc_ESP *esp,
 	};
 }
 
+/* Target negotiates for synchronous transfers before we do, this
+ * is legal although very strange.  What is even funnier is that
+ * the SCSI2 standard specifically recommends against targets doing
+ * this because so many initiators cannot cope with this occuring.
+ */
+static inline int target_with_ants_in_pants(struct Sparc_ESP *esp,
+					    Scsi_Cmnd *SCptr,
+					    Scsi_Device *SDptr)
+{
+	if(SDptr->sync || SDptr->borken) {
+		/* sorry, no can do */
+		ESPSDTR(("forcing to async, "));
+		build_sync_nego_msg(esp, 0, 0);
+		SDptr->sync = 1;
+		esp->snip = 1;
+		ESPLOG(("hoping for msgout\n"));
+		esp_advance_phase(SCptr, in_the_dark);
+		return EXTENDED_MESSAGE;
+	}
+
+	/* Ok, we'll check them out... */
+	return 0;
+}
+
+static inline void sync_report(struct Sparc_ESP *esp)
+{
+	int msg3, msg4;
+
+	msg3 = esp->cur_msgin[3];
+	msg4 = esp->cur_msgin[4];
+	if(msg4) {
+		int hz = 1000000000 / (msg3 * 4);
+		int integer = hz / 1000000;
+		int fraction = (hz - (integer * 1000000)) / 10000;
+		printk("esp: target %d [period %dns offset %d %d.%02dMHz %s SCSI%s\n",
+		       esp->current_SC->target,
+		       (int) msg3 * 4,
+		       (int) msg4,
+		       integer, fraction,
+		       (((msg3 * 4) < 200) ? "FAST" : "synchronous"),
+		       (((msg3 * 4) < 200) ? "-II" : ""));
+	} else {
+		printk("esp: target %d asynchronous\n",
+		       esp->current_SC->target);
+	}
+}
+
 static inline int check_multibyte_msg(struct Sparc_ESP *esp,
 				       struct Sparc_ESP_regs *eregs,
 				       struct sparc_dma_registers *dregs)
@@ -2697,51 +2739,31 @@ static inline int check_multibyte_msg(struct Sparc_ESP *esp,
 
 		ESPSDTR(("is sync nego response, "));
 		if(!esp->snip) {
+			int rval;
+
 			/* Target negotiates first! */
 			ESPSDTR(("target jumps the gun, "));
 			message_out = EXTENDED_MESSAGE; /* we must respond */
-
-			/* If the target is bolixed, or we think we already
-			 * know it's sync capabilities (ie. we have forced
-			 * async for this target) just send the target back
-			 * a message saying it should not be trying to speak
-			 * async with us.
-			 */
-			if(SDptr->sync || SDptr->borken) {
-				/* sorry, no can do */
-				ESPSDTR(("forcing to async, "));
-				esp->cur_msgout[0] = EXTENDED_MESSAGE;
-				esp->cur_msgout[1] = 3;
-				esp->cur_msgout[2] = EXTENDED_SDTR;
-				esp->cur_msgout[3] = 0;
-				esp->cur_msgout[4] = 0;
-				esp->msgout_len = 5;
-				SDptr->sync = 1;
-				esp->snip = 1;
-				ESPLOG(("hoping for msgout\n"));
-				esp_advance_phase(SCptr, in_the_dark);
-				return EXTENDED_MESSAGE;
-			}
-			/* Fall through to verify whether we can handle this. */
+			rval = target_with_ants_in_pants(esp, SCptr, SDptr);
+			if(rval)
+				return rval;
 		}
 
 		ESPSDTR(("examining sdtr, "));
 
 		/* Offset cannot be larger than ESP fifo size. */
 		if(offset > 15) {
-			ESPLOG(("offset too big %2x, ", offset));
+			ESPSDTR(("offset too big %2x, ", offset));
 			offset = 15;
+			ESPSDTR(("sending back new offset\n"));
+			build_sync_nego_msg(esp, period, offset);
+			return EXTENDED_MESSAGE;
 		}
 
 		if(offset && period > esp->max_period) {
 			/* Yeee, async for this slow device. */
 			ESPSDTR(("period too long %2x, ", period));
-			esp->cur_msgout[0] = EXTENDED_MESSAGE; /* what this is         */
-			esp->cur_msgout[1] = 3;                /* length of msg        */
-			esp->cur_msgout[2] = EXTENDED_SDTR;    /* sync nego. msg       */
-			esp->cur_msgout[3] = 0;                /* period               */
-			esp->cur_msgout[4] = 0;                /* offset (esp fifo sz) */
-			esp->msgout_len = 5;
+			build_sync_nego_msg(esp, 0, 0);
 			ESPSDTR(("hoping for msgout\n"));
 			esp_advance_phase(esp->current_SC, in_the_dark);
 			return EXTENDED_MESSAGE;
@@ -2766,7 +2788,6 @@ static inline int check_multibyte_msg(struct Sparc_ESP *esp,
 		}
 
 		if(offset) {
-			int speed, divisor, remainder;
 			unchar bit;
 
 			SDptr->sync_min_period = (regval & 0x1f);
@@ -2790,22 +2811,6 @@ static inline int check_multibyte_msg(struct Sparc_ESP *esp,
 				SDptr->sync_min_period,
 				esp->config3[SCptr->target]));
 
-			/* print out synchronous transfer rate */
-			speed = (1000000000) / ((regval * esp->ccycle)/1000);
-			speed += 999;
-			speed /= 1000;
-			divisor   = speed / 1000;
-			remainder = speed % 1000;
-			if(remainder > 99) {
-				printk("esp: target %d synchronous at %d.%d MB/s\n",
-				       SCptr->target, divisor, remainder);
-			} else if(remainder > 9) {
-				printk("esp: target %d synchronous at %d.0%d MB/s\n",
-				       SCptr->target, divisor, remainder);
-			} else {
-				printk("esp: target %d synchronous at %d.00%d MB/s\n",
-				       SCptr->target, divisor, remainder);
-			}
 			esp->snip = 0;
 		} else if(SDptr->sync_max_offset) {
 			unchar bit;
@@ -2824,21 +2829,16 @@ static inline int check_multibyte_msg(struct Sparc_ESP *esp,
 				esp->config3[SCptr->target] &= ~bit;
 				eregs->esp_cfg3 = esp->config3[SCptr->target];
 			}
-		} else {
-			printk("esp: target %d asynchronous\n", SCptr->target);
 		}
+
+		sync_report(esp);
 
 		ESPSDTR(("chk multibyte msg: sync is known, "));
 		SDptr->sync = 1;
 
 		if(message_out) {
 			ESPLOG(("sending sdtr back, hoping for msgout\n"));
-			esp->cur_msgout[0] = EXTENDED_MESSAGE;
-			esp->cur_msgout[1] = 3;
-			esp->cur_msgout[2] = EXTENDED_SDTR;
-			esp->cur_msgout[3] = period;
-			esp->cur_msgout[4] = offset;
-			esp->msgout_len = 5;
+			build_sync_nego_msg(esp, period, offset);
 			esp_advance_phase(SCptr, in_the_dark);
 			return EXTENDED_MESSAGE;
 		}

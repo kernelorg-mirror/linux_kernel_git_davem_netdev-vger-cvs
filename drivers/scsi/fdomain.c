@@ -4,7 +4,7 @@
  * Author: Rickard E. Faith, faith@cs.unc.edu
  * Copyright 1992, 1993, 1994, 1995, 1996 Rickard E. Faith
  *
- * $Id: fdomain.c,v 1.6 1996/04/08 19:11:05 davem Exp $
+ * $Id: fdomain.c,v 1.7 1996/04/16 08:09:26 davem Exp $
 
  * This program is free software; you can redistribute it and/or modify it
  * under the terms of the GNU General Public License as published by the
@@ -275,7 +275,7 @@ struct proc_dir_entry proc_scsi_fdomain = {
     S_IFDIR | S_IRUGO | S_IXUGO, 2
 };
   
-#define VERSION          "$Revision: 1.6 $"
+#define VERSION          "$Revision: 1.7 $"
 
 /* START OF USER DEFINABLE OPTIONS */
 
@@ -594,7 +594,7 @@ static int fdomain_is_valid_port( int port )
 #else
 
 				/* That should have worked, but appears to
-				   have problems.  Lets assume it is an
+				   have problems.  Let's assume it is an
 				   18c30 if the RAM is disabled. */
 
       if (inb( port + Configuration2 ) & 0x02) {
@@ -1913,7 +1913,7 @@ int fdomain_16x0_reset( Scsi_Cmnd *SCpnt )
 }
 
 #include "sd.h"
-#include "scsi_ioctl.h"
+#include <scsi/scsi_ioctl.h>
 
 int fdomain_16x0_biosparam( Scsi_Disk *disk, kdev_t dev, int *info_array )
 {

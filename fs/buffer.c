@@ -87,7 +87,7 @@ union bdflush_param{
 				activate bdflush */
 		int ndirty;  /* Maximum number of dirty blocks to write out per
 				wake-cycle */
-		int nrefill; /* Number of clean buffers to try and obtain
+		int nrefill; /* Number of clean buffers to try to obtain
 				each time we call refill */
 		int nref_dirt; /* Dirty buffer threshold for activating bdflush
 				  when trying to refill buffers. */
@@ -573,7 +573,7 @@ void refill_freelist(int size)
 	   now so as to ensure that there are still clean buffers available
 	   for user processes to use (and dirty) */
 	
-	/* We are going to try and locate this much memory */
+	/* We are going to try to locate this much memory */
 	needed =bdf_prm.b_un.nrefill * size;  
 
 	while (nr_free_pages > min_free_pages*2 && needed > 0 &&
@@ -593,7 +593,7 @@ void refill_freelist(int size)
 		 if(needed <= 0) return;
 	 };
 
-	/* OK, we cannot grow the buffer cache, now try and get some
+	/* OK, we cannot grow the buffer cache, now try to get some
 	   from the lru list */
 
 	/* First set the candidate pointers to usable buffers.  This
@@ -722,11 +722,17 @@ repeat0:
 	
 	/* Too bad, that was not enough. Try a little harder to grow some. */
 	
-	if (grow_buffers(GFP_ATOMIC, size)) {
-                needed -= PAGE_SIZE;
-		goto repeat0;
+	if (nr_free_pages > min_free_pages + 5) {
+		if (grow_buffers(GFP_BUFFER, size)) {
+	                needed -= PAGE_SIZE;
+			goto repeat0;
+		};
 	}
-	wakeup_bdflush(1);
+
+	/* and repeat until we find something good */
+	if (!grow_buffers(GFP_ATOMIC, size))
+		wakeup_bdflush(1);
+	needed -= PAGE_SIZE;
 	goto repeat0;
 }
 
@@ -880,8 +886,7 @@ struct buffer_head * bread(kdev_t dev, int block, int size)
 	struct buffer_head * bh;
 
 	if (!(bh = getblk(dev, block, size))) {
-		printk("VFS: bread: READ error on device %s\n",
-			kdevname(dev));
+		printk("VFS: bread: impossible error\n");
 		return NULL;
 	}
 	if (buffer_uptodate(bh))
@@ -1063,11 +1068,11 @@ static struct buffer_head * get_unused_buffer_head(void)
 static struct buffer_head * create_buffers(unsigned long page, unsigned long size)
 {
 	struct buffer_head *bh, *head;
-	unsigned long offset;
+	long offset;
 
 	head = NULL;
 	offset = PAGE_SIZE;
-	while ((offset -= size) < PAGE_SIZE) {
+	while ((offset -= size) >= 0) {
 		bh = get_unused_buffer_head();
 		if (!bh)
 			goto no_grow;
@@ -1223,21 +1228,18 @@ void mark_buffer_uptodate(struct buffer_head * bh, int on)
 {
 	if (on) {
 		struct buffer_head *tmp = bh;
-		int page_uptodate = 1;
 		set_bit(BH_Uptodate, &bh->b_state);
 		/* If a page has buffers and all these buffers are uptodate,
 		 * then the page is uptodate. */
 		do {
-			if (!test_bit(BH_Uptodate, &tmp->b_state)) {
-				page_uptodate = 0;
-				break;
-			}
+			if (!test_bit(BH_Uptodate, &tmp->b_state))
+				return;
 			tmp=tmp->b_this_page;
 		} while (tmp && tmp != bh);
-		if (page_uptodate)
-			set_bit(PG_uptodate, &mem_map[MAP_NR(bh->b_data)].flags);
-	} else
-		clear_bit(BH_Uptodate, &bh->b_state);
+		set_bit(PG_uptodate, &mem_map[MAP_NR(bh->b_data)].flags);
+		return;
+	}
+	clear_bit(BH_Uptodate, &bh->b_state);
 }
 
 /*
@@ -1361,9 +1363,9 @@ static int grow_buffers(int pri, int size)
 		else
 			break;
 	}
+	tmp->b_this_page = bh;
 	free_list[isize] = bh;
 	mem_map[MAP_NR(page)].buffers = bh;
-	tmp->b_this_page = bh;
 	buffermem += PAGE_SIZE;
 	return 1;
 }
@@ -1845,14 +1847,17 @@ void buffer_init(void)
 	int isize = BUFSIZE_INDEX(BLOCK_SIZE);
 	long memsize = MAP_NR(high_memory) << PAGE_SHIFT;
 
-	if (memsize >= 4*1024*1024) {
-		if(memsize >= 16*1024*1024)
-			 nr_hash = 16381;
-		else
-			 nr_hash = 4093;
-	} else {
-		nr_hash = 997;
-	};
+	if (memsize >= 64*1024*1024)
+		nr_hash = 65521;
+	else if (memsize >= 32*1024*1024)
+		nr_hash = 32749;
+	else if (memsize >= 16*1024*1024)
+		nr_hash = 16381;
+	else if (memsize >= 8*1024*1024)
+		nr_hash = 8191;
+	else if (memsize >= 4*1024*1024)
+		nr_hash = 4093;
+	else nr_hash = 997;
 	
 	hash_table = (struct buffer_head **) vmalloc(nr_hash * 
 						     sizeof(struct buffer_head *));
@@ -1888,7 +1893,7 @@ static void wakeup_bdflush(int wait)
 
 
 /* 
- * Here we attempt to write back old buffers.  We also try and flush inodes 
+ * Here we attempt to write back old buffers.  We also try to flush inodes 
  * and supers as well, since this function is essentially "update", and 
  * otherwise there would be no way of ensuring that these quantities ever 
  * get written back.  Ideally, we would have a timestamp on the inodes

@@ -6,13 +6,16 @@
  * Laboratory for Computer Science Research Computing Facility
  * Rutgers, The State University of New Jersey
  *
- * $Id: ufs_super.c,v 1.8 1996-05-03 04:02:06 davem Exp $
+ * $Id: ufs_super.c,v 1.9 1996-05-10 19:51:19 davem Exp $
  *
  */
 
 /*
  * Kernel module support added on 96/04/26 by
  * Stefan Reinauer <stepan@home.culture.mipt.ru>
+ *
+ * Module usage counts added on 96/04/29 by
+ * Gertjan van Wingerde <gertjan@cs.vu.nl>
  */
 
 #include <linux/module.h>

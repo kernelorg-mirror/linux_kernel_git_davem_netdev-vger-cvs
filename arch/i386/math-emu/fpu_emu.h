@@ -57,7 +57,9 @@
 
 #ifndef __ASSEMBLY__
 
-#include <linux/math_emu.h>
+#include <asm/sigcontext.h>	/* for struct _fpstate */
+#include <asm/math_emu.h>
+
 #include <linux/linkage.h>
 
 /*

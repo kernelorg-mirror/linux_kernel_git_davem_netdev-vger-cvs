@@ -1,4 +1,4 @@
-/* $Id: fcntl.h,v 1.6 1996-01-28 02:09:23 davem Exp $ */
+/* $Id: fcntl.h,v 1.7 1996-05-10 19:52:29 davem Exp $ */
 #ifndef _SPARC_FCNTL_H
 #define _SPARC_FCNTL_H
 
@@ -51,6 +51,7 @@
 #ifdef __KERNEL__
 #define F_POSIX		1
 #define F_FLOCK		2
+#define F_BROKEN	4	/* broken flock() emulation */
 #endif /* __KERNEL__ */
 
 struct flock {

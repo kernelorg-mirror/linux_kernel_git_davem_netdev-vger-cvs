@@ -6,12 +6,12 @@
  *
  * Module         : sk_g16.c
  *
- * Version        : $Revision: 1.6 $
+ * Version        : $Revision: 1.7 $
  *
  * Author         : Patrick J.D. Weichmann
  *
  * Date Created   : 94/05/26
- * Last Updated   : $Date: 1996/04/16 08:07:21 $
+ * Last Updated   : $Date: 1996/04/17 05:46:28 $
  *
  * Description    : Schneider & Koch G16 Ethernet Device Driver for
  *                  Linux Kernel >= 1.1.22
@@ -19,7 +19,7 @@
  *
 -*/
 
-static const char *rcsid = "$Id: sk_g16.c,v 1.6 1996/04/16 08:07:21 davem Exp $";
+static const char *rcsid = "$Id: sk_g16.c,v 1.7 1996/04/17 05:46:28 davem Exp $";
 
 /*
  * The Schneider & Koch (SK) G16 Network device driver is based
@@ -112,7 +112,7 @@ static const char *rcsid = "$Id: sk_g16.c,v 1.6 1996/04/16 08:07:21 davem Exp $"
 
 /* 
  * In POS3 are bits A14-A19 of the address bus. These bits can be set
- * to choose the RAM address. Thats why we only can choose the RAM address
+ * to choose the RAM address. That's why we only can choose the RAM address
  * in 16KB steps.
  */
 
@@ -1441,7 +1441,7 @@ static void SK_txintr(struct device *dev)
         /* 
          * Here I have a problem.
          * I only know that there must be one or up to 15 collisions.
-         * Thats why TX_MORE is set, because after 16 attempts TX_RTRY
+         * That's why TX_MORE is set, because after 16 attempts TX_RTRY
          * will be set which means couldn't send packet aborted transfer.
          *
          * First I did not have this in but then I thought at minimum

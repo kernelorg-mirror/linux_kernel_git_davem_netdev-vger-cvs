@@ -1,4 +1,4 @@
-/* $Id: srmmu.c,v 1.69 1996-05-04 03:09:55 davem Exp $
+/* $Id: srmmu.c,v 1.70 1996-05-10 19:40:31 davem Exp $
  * srmmu.c:  SRMMU specific routines for memory management.
  *
  * Copyright (C) 1995 David S. Miller  (davem@caip.rutgers.edu)
@@ -1932,7 +1932,7 @@ unsigned long srmmu_paging_init(unsigned long start_mem, unsigned long end_mem)
 	}
 #endif
 	if(!num_contexts) {
-		prom_printf("Something wrong, cant find cpu node in paging_init.\n");
+		prom_printf("Something wrong, can't find cpu node in paging_init.\n");
 		prom_halt();
 	}
 		

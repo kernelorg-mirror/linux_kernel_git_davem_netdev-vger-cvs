@@ -1,4 +1,4 @@
-/* $Id: scsi_debug.c,v 1.1.1.1 1995/10/27 00:46:26 davem Exp $
+/* $Id: scsi_debug.c,v 1.2 1996/02/25 06:54:48 davem Exp $
  *  linux/kernel/scsi_debug.c
  *
  *  Copyright (C) 1992  Eric Youngdale
@@ -422,7 +422,7 @@ int scsi_debug_queuecommand(Scsi_Cmnd * SCpnt, void (*done)(Scsi_Cmnd *))
 	    do_done[i] = done;
     }
     else
-	printk("scsi_debug_queuecommand: done cant be NULL\n");
+	printk("scsi_debug_queuecommand: done can't be NULL\n");
     
 #ifdef IMMEDIATE
     if( !scsi_debug_lockup )

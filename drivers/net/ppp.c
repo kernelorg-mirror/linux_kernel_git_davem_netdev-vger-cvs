@@ -51,7 +51,7 @@
 #define PPP_MAX_DEV	256
 #endif
 
-/* $Id: ppp.c,v 1.10 1996/04/16 08:07:04 davem Exp $
+/* $Id: ppp.c,v 1.11 1996/04/25 06:11:24 davem Exp $
  * Added dynamic allocation of channels to eliminate
  *   compiled-in limits on the number of channels.
  *
@@ -91,7 +91,7 @@ typedef struct sk_buff	     sk_buff;
 #include <linux/ip.h>
 #include <linux/tcp.h>
 #include <linux/if_arp.h>
-#include "slhc.h"
+#include <net/slhc_vj.h>
 
 #define fcstab	ppp_crc16_table		/* Name of the table in the kernel */
 #include <linux/ppp_defs.h>

@@ -1,4 +1,4 @@
-/*  $Id: irq.c,v 1.45 1996-05-05 03:01:11 zaitcev Exp $
+/*  $Id: irq.c,v 1.46 1996-05-10 19:40:14 davem Exp $
  *  arch/sparc/kernel/irq.c:  Interrupt request handling routines. On the
  *                            Sparc the IRQ's are basically 'cast in stone'
  *                            and you are supposed to probe the prom's device
@@ -82,7 +82,7 @@ void (*set_irq_udt)(int);
  * equally sucky but at least we'll never try to free statically allocated
  * space or call kmalloc before kmalloc_init :(.
  * 
- * In fact its the timer10 that attaches first.. then timer14
+ * In fact it's the timer10 that attaches first.. then timer14
  * then kmalloc_init is called.. then the tty interrupts attach.
  * hmmm....
  *

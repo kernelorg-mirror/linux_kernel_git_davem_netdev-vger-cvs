@@ -163,7 +163,7 @@
 
 
 /*
-static const char RCSid[] = "$Header: /usr/src/linux-1.3.95/drivers/scsi/RCS/hosts.c,v 1.7 1996/04/25 22:21:56 root Exp root $";
+static const char RCSid[] = "$Header: /vger/u4/cvs/linux/drivers/scsi/hosts.c,v 1.11 1996/04/28 02:08:15 davem Exp $";
 */
 
 /*
@@ -332,7 +332,7 @@ scsi_unregister(struct Scsi_Host * sh){
 
 /* We call this when we come across a new host adapter. We only do this
  * once we are 100% sure that we want to use this host adapter -  it is a
- * pain to reverse this, so we try and avoid it 
+ * pain to reverse this, so we try to avoid it 
  */
 
 struct Scsi_Host * scsi_register(Scsi_Host_Template * tpnt, int j){

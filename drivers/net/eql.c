@@ -17,7 +17,7 @@
  */
 
 static const char *version = 
-	"Equalizer1996: $Revision: 1.6 $ $Date: 1996/04/20 07:53:05 $ Simon Janes (simon@ncm.com)\n";
+	"Equalizer1996: $Revision: 1.7 $ $Date: 1996/04/21 07:56:27 $ Simon Janes (simon@ncm.com)\n";
 
 /*
  * Sources:
@@ -31,6 +31,9 @@ static const char *version =
 
 /*
  * $Log: eql.c,v $
+ * Revision 1.7  1996/04/21 07:56:27  davem
+ * Merge to 1.3.92
+ *
  * Revision 1.6  1996/04/20 07:53:05  davem
  * Merge to Greased HedgeHog(tm) and SMP fixes.
  *
@@ -69,7 +72,7 @@ static const char *version =
  * printk's trimmed out.
  *
  * Revision 3.6  1995/01/19  21:49:56  guru
- * This is working pretty well. I gained 1 K/s in speed.. now its just
+ * This is working pretty well. I gained 1 K/s in speed.. now it's just
  * robustness and printk's to be diked out.
  *
  * Revision 3.5  1995/01/18  22:29:59  guru

@@ -1,4 +1,4 @@
-/* $Id: isdn.h,v 1.3 1996/04/20 16:54:58 fritz Exp $
+/* $Id: isdn.h,v 1.3 1996/04/21 16:46:50 davem Exp $
  *
  * Main header for the Linux ISDN subsystem (linklevel).
  *
@@ -21,6 +21,9 @@
  * Foundation, Inc., 675 Mass Ave, Cambridge, MA 02139, USA. 
  *
  * $Log: isdn.h,v $
+ * Revision 1.3  1996/04/21 16:46:50  davem
+ * No sleep for me, its 1.3.93
+ *
  * Revision 1.3  1996/04/20 16:54:58  fritz
  * Increased maximum number of channels.
  * Added some flags for isdn_net to handle callback more reliable.
@@ -184,7 +187,7 @@ typedef struct {
 #ifdef CONFIG_ISDN_PPP
 
 #ifdef CONFIG_ISDN_PPP_VJ
-#  include "/usr/src/linux/drivers/net/slhc.h"
+#  include <net/slhc_vj.h>
 #endif
 
 #include <linux/ppp_defs.h>

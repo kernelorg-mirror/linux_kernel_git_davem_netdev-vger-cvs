@@ -1,4 +1,4 @@
-/* $Id: system.h,v 1.32 1996-05-08 02:52:09 davem Exp $ */
+/* $Id: system.h,v 1.33 1996-05-10 19:52:41 davem Exp $ */
 #ifndef __SPARC_SYSTEM_H
 #define __SPARC_SYSTEM_H
 
@@ -40,7 +40,7 @@ extern struct linux_romvec *romvec;
 #define halt() romvec->pv_halt()
 
 /* When a context switch happens we must flush all user windows so that
- * the windows of the current process are flushed onto it's stack. This
+ * the windows of the current process are flushed onto its stack. This
  * way the windows are all clean for the next process and the stack
  * frames are up to date.
  */

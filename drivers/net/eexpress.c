@@ -1,4 +1,4 @@
-/* $Id: eexpress.c,v 1.10 1996-04-17 05:46:20 davem Exp $
+/* $Id: eexpress.c,v 1.11 1996-05-10 19:45:43 davem Exp $
  *
  * Intel EtherExpress device driver for Linux
  *
@@ -903,7 +903,7 @@ static unsigned short eexp_hw_lasttxstat(struct device *dev)
 
 /* 
  * This should never happen. It is called when some higher
- * routine detects the CU has stopped, to try and restart
+ * routine detects the CU has stopped, to try to restart
  * it from the last packet we knew we were working on,
  * or the idle loop if we had finished for the time.
  */
