@@ -32,6 +32,27 @@ __start:
 	halt
 	.end __start
 
+#ifdef __SMP__
+	.align 3
+	.globl	__start_cpu
+	.ent	__start_cpu
+	/* on entry here from SRM console, the HWPCB of this processor */
+	/* has been loaded, and $27 contains the task pointer */
+__start_cpu:
+	/* first order of business, load the GP */
+	br	$26,1f
+1:	ldgp	$29,0($26)
+	/* We need to get current loaded up with our first task...  */
+	lda	$8,0($27)
+	/* set FEN */
+	lda	$16,1($31)
+	call_pal PAL_wrfen
+	/* ... and then we can start the processor.  */
+	jsr	$26,start_secondary
+	halt
+	.end __start_cpu
+#endif /* __SMP__ */
+
 	.align 3
 	.globl	wrent
 	.ent	wrent
@@ -96,21 +117,19 @@ wripir:
 	ret     ($26)
 	.end wripir
 
-# the following two functions are needed for supporting SRM PALcode
-# on the PC164 (at least), since that PALcode manages the interrupt
-# masking, and we cannot duplicate the effort without causing problems
+	#
+	# The following two functions are needed for supporting SRM PALcode
+	# on the PC164 (at least), since that PALcode manages the interrupt
+	# masking, and we cannot duplicate the effort without causing problems
+	#
 
 	.align 3
 	.globl	cserve_ena
 	.ent	cserve_ena
 cserve_ena:
-	lda	$30,-8($30)
-	stq	$17,0($30)
 	bis	$16,$16,$17
 	lda	$16,52($31)
 	call_pal PAL_cserve
-	ldq	$17,0($30)
-	lda	$30,8($30)
 	ret	($26)
 	.end	cserve_ena
 
@@ -118,12 +137,8 @@ cserve_ena:
 	.globl	cserve_dis
 	.ent	cserve_dis
 cserve_dis:
-	lda	$30,-8($30)
-	stq	$17,0($30)
 	bis	$16,$16,$17
 	lda	$16,53($31)
 	call_pal PAL_cserve
-	ldq	$17,0($30)
-	lda	$30,8($30)
 	ret	($26)
 	.end	cserve_dis

@@ -26,8 +26,8 @@
 */
 
 
-#define BusLogic_DriverVersion		"2.0.11"
-#define BusLogic_DriverDate		"31 January 1998"
+#define BusLogic_DriverVersion		"2.0.12"
+#define BusLogic_DriverDate		"29 March 1998"
 
 
 #include <linux/version.h>
@@ -41,6 +41,10 @@
 #include <linux/sched.h>
 #include <linux/stat.h>
 #include <linux/pci.h>
+#include <linux/bios32.h>
+
+#include <linux/blk.h>
+
 #include <asm/dma.h>
 #include <asm/io.h>
 #include <asm/irq.h>
@@ -111,12 +115,12 @@ static BusLogic_HostAdapter_T
 
 
 /*
-  BusLogic_RegisteredHostAdapters is a linked lists of all the
-  registered BusLogic Host Adapters.
+  BusLogic_RegisteredHostAdapters is an array of linked lists of all the
+  registered BusLogic Host Adapters, indexed by IRQ Channel.
 */
 
 static BusLogic_HostAdapter_T
-  *BusLogic_RegisteredHostAdapters =		NULL;
+  *BusLogic_RegisteredHostAdapters[NR_IRQS] =	{ NULL };
 
 
 /*
@@ -214,16 +218,16 @@ static void BusLogic_RegisterHostAdapter(BusLogic_HostAdapter_T *HostAdapter)
       BusLogic_LastRegisteredHostAdapter = HostAdapter;
     }
   HostAdapter->Next = NULL;
-  if (BusLogic_RegisteredHostAdapters != NULL)
+  if (BusLogic_RegisteredHostAdapters[HostAdapter->IRQ_Channel] != NULL)
     {
       BusLogic_HostAdapter_T *LastHostAdapter =
-	BusLogic_RegisteredHostAdapters;
+	BusLogic_RegisteredHostAdapters[HostAdapter->IRQ_Channel];
       BusLogic_HostAdapter_T *NextHostAdapter;
       while ((NextHostAdapter = LastHostAdapter->Next) != NULL)
 	LastHostAdapter = NextHostAdapter;
       LastHostAdapter->Next = HostAdapter;
     }
-  else BusLogic_RegisteredHostAdapters = HostAdapter;
+  else BusLogic_RegisteredHostAdapters[HostAdapter->IRQ_Channel] = HostAdapter;
 }
 
 
@@ -252,17 +256,18 @@ static void BusLogic_UnregisterHostAdapter(BusLogic_HostAdapter_T *HostAdapter)
 	PreviousHostAdapter->NextAll = HostAdapter->NextAll;
     }
   HostAdapter->NextAll = NULL;
-  if (BusLogic_RegisteredHostAdapters != HostAdapter)
+  if (BusLogic_RegisteredHostAdapters[HostAdapter->IRQ_Channel] != HostAdapter)
     {
       BusLogic_HostAdapter_T *PreviousHostAdapter =
-	BusLogic_RegisteredHostAdapters;
+	BusLogic_RegisteredHostAdapters[HostAdapter->IRQ_Channel];
       while (PreviousHostAdapter != NULL &&
 	     PreviousHostAdapter->Next != HostAdapter)
 	PreviousHostAdapter = PreviousHostAdapter->Next;
       if (PreviousHostAdapter != NULL)
 	PreviousHostAdapter->Next = HostAdapter->Next;
     }
-  else BusLogic_RegisteredHostAdapters = HostAdapter->Next;
+  else BusLogic_RegisteredHostAdapters[HostAdapter->IRQ_Channel] =
+	 HostAdapter->Next;
   HostAdapter->Next = NULL;
 }
 
@@ -792,11 +797,12 @@ static int BusLogic_InitializeMultiMasterProbeInfo(BusLogic_HostAdapter_T
   boolean ForceBusDeviceScanningOrder = false;
   boolean ForceBusDeviceScanningOrderChecked = false;
   boolean StandardAddressSeen[6];
-  unsigned long BaseAddress0, BaseAddress1;
-  unsigned int IRQ_Channel;
+  unsigned char Bus, DeviceFunction;
+  unsigned int BaseAddress0, BaseAddress1;
+  unsigned char IRQ_Channel;
   BusLogic_IO_Address_T IO_Address;
   BusLogic_PCI_Address_T PCI_Address;
-  struct pci_dev *PCIDev = NULL;
+  unsigned short Index = 0;
   int i;
   if (BusLogic_ProbeInfoCount >= BusLogic_MaxHostAdapters) return 0;
   BusLogic_ProbeInfoCount++;
@@ -815,144 +821,147 @@ static int BusLogic_InitializeMultiMasterProbeInfo(BusLogic_HostAdapter_T
     particular standard ISA I/O Address need not be probed.
   */
   PrimaryProbeInfo->IO_Address = 0;
-  while ((PCIDev = pci_find_device(PCI_VENDOR_ID_BUSLOGIC,
-				   PCI_DEVICE_ID_BUSLOGIC_MULTIMASTER,
-				   PCIDev)))
-    {
-      BusLogic_HostAdapter_T *HostAdapter = PrototypeHostAdapter;
-      BusLogic_PCIHostAdapterInformation_T PCIHostAdapterInformation;
-      BusLogic_ModifyIOAddressRequest_T ModifyIOAddressRequest;
-      BaseAddress0 = PCIDev->base_address[0];
-      BaseAddress1 = PCIDev->base_address[1];
-      IRQ_Channel = PCIDev->irq;
-      IO_Address = BaseAddress0 & PCI_BASE_ADDRESS_IO_MASK;
-      PCI_Address = BaseAddress1 & PCI_BASE_ADDRESS_MEM_MASK;
-      if ((BaseAddress0 & PCI_BASE_ADDRESS_SPACE)
-	  != PCI_BASE_ADDRESS_SPACE_IO)
-	{
-	  BusLogic_Error("BusLogic: Base Address0 0x%X not I/O for "
-			 "MultiMaster Host Adapter\n", NULL, BaseAddress0);
-	  BusLogic_Error("at PCI Bus %d Device %d I/O Address 0x%X\n",
-			 NULL, PCIDev->bus->number, PCIDev->devfn, IO_Address);
-	  continue;
-	}
-      if ((BaseAddress1 & PCI_BASE_ADDRESS_SPACE)
-	  != PCI_BASE_ADDRESS_SPACE_MEMORY)
-	{
-	  BusLogic_Error("BusLogic: Base Address1 0x%X not Memory for "
-			 "MultiMaster Host Adapter\n", NULL, BaseAddress1);
-	  BusLogic_Error("at PCI Bus %d Device %d PCI Address 0x%X\n",
-			 NULL, PCIDev->bus->number, PCIDev->devfn, IO_Address);
-	  continue;
-	}
-      if (IRQ_Channel == 0)
-	{
-	  BusLogic_Error("BusLogic: IRQ Channel %d illegal for "
-			 "MultiMaster Host Adapter\n", NULL, IRQ_Channel);
-	  BusLogic_Error("at PCI Bus %d Device %d I/O Address 0x%X\n",
-			 NULL, PCIDev->bus->number, PCIDev->devfn, IO_Address);
-	  continue;
-	}
-      if (BusLogic_GlobalOptions.TraceProbe)
-	{
-	  BusLogic_Notice("BusLogic: PCI MultiMaster Host Adapter "
-			  "detected at\n", NULL);
-	  BusLogic_Notice("BusLogic: PCI Bus %d Device %d I/O Address "
-			  "0x%X PCI Address 0x%X\n", NULL,
-			  PCIDev->bus->number, PCIDev->devfn,
-			  IO_Address, PCI_Address);
-	}
-      /*
-	Issue the Inquire PCI Host Adapter Information command to determine
-	the ISA Compatible I/O Port.  If the ISA Compatible I/O Port is
-	known and enabled, note that the particular Standard ISA I/O
-	Address should not be probed.
-      */
-      HostAdapter->IO_Address = IO_Address;
-      if (BusLogic_Command(HostAdapter,
-			   BusLogic_InquirePCIHostAdapterInformation,
-			   NULL, 0, &PCIHostAdapterInformation,
-			   sizeof(PCIHostAdapterInformation))
-	  == sizeof(PCIHostAdapterInformation))
-	{
-	  if (PCIHostAdapterInformation.ISACompatibleIOPort < 6)
-	    StandardAddressSeen[PCIHostAdapterInformation
-				.ISACompatibleIOPort] = true;
-	}
-      else PCIHostAdapterInformation.ISACompatibleIOPort =
-	     BusLogic_IO_Disable;
-      /*
-	Issue the Modify I/O Address command to disable the ISA Compatible
-	I/O Port.
-      */
-      ModifyIOAddressRequest = BusLogic_IO_Disable;
-      BusLogic_Command(HostAdapter, BusLogic_ModifyIOAddress,
-		       &ModifyIOAddressRequest,
-		       sizeof(ModifyIOAddressRequest), NULL, 0);
-      /*
-	For the first MultiMaster Host Adapter enumerated, issue the Fetch
-	Host Adapter Local RAM command to read byte 45 of the AutoSCSI area,
-	for the setting of the "Use Bus And Device # For PCI Scanning Seq."
-	option.  Issue the Inquire Board ID command since this option is
-	only valid for the BT-948/958/958D.
-      */
-      if (!ForceBusDeviceScanningOrderChecked)
-	{
-	  BusLogic_FetchHostAdapterLocalRAMRequest_T
-	    FetchHostAdapterLocalRAMRequest;
-	  BusLogic_AutoSCSIByte45_T AutoSCSIByte45;
-	  BusLogic_BoardID_T BoardID;
-	  FetchHostAdapterLocalRAMRequest.ByteOffset =
-	    BusLogic_AutoSCSI_BaseOffset + 45;
-	  FetchHostAdapterLocalRAMRequest.ByteCount =
-	    sizeof(AutoSCSIByte45);
-	  BusLogic_Command(HostAdapter,
-			   BusLogic_FetchHostAdapterLocalRAM,
-			   &FetchHostAdapterLocalRAMRequest,
-			   sizeof(FetchHostAdapterLocalRAMRequest),
-			   &AutoSCSIByte45, sizeof(AutoSCSIByte45));
-	  BusLogic_Command(HostAdapter, BusLogic_InquireBoardID,
-			   NULL, 0, &BoardID, sizeof(BoardID));
-	  if (BoardID.FirmwareVersion1stDigit == '5')
-	    ForceBusDeviceScanningOrder =
-	      AutoSCSIByte45.ForceBusDeviceScanningOrder;
-	  ForceBusDeviceScanningOrderChecked = true;
-	}
-      /*
-	Determine whether this MultiMaster Host Adapter has its ISA
-	Compatible I/O Port enabled and is assigned the Primary I/O Address.
-	If it does, then it is the Primary MultiMaster Host Adapter and must
-	be recognized first.  If it does not, then it is added to the list
-	for probing after any Primary MultiMaster Host Adapter is probed.
-      */
-      if (PCIHostAdapterInformation.ISACompatibleIOPort == BusLogic_IO_330)
-	{
-	  PrimaryProbeInfo->HostAdapterType = BusLogic_MultiMaster;
-	  PrimaryProbeInfo->HostAdapterBusType = BusLogic_PCI_Bus;
-	  PrimaryProbeInfo->IO_Address = IO_Address;
-	  PrimaryProbeInfo->PCI_Address = PCI_Address;
-	  PrimaryProbeInfo->Bus = PCIDev->bus->number;
-	  PrimaryProbeInfo->Device = PCIDev->devfn;
-	  PrimaryProbeInfo->IRQ_Channel = IRQ_Channel;
-	  PCIMultiMasterCount++;
-	}
-      else if (BusLogic_ProbeInfoCount < BusLogic_MaxHostAdapters)
-	{
-	  BusLogic_ProbeInfo_T *ProbeInfo =
-	    &BusLogic_ProbeInfoList[BusLogic_ProbeInfoCount++];
-	  ProbeInfo->HostAdapterType = BusLogic_MultiMaster;
-	  ProbeInfo->HostAdapterBusType = BusLogic_PCI_Bus;
-	  ProbeInfo->IO_Address = IO_Address;
-	  ProbeInfo->PCI_Address = PCI_Address;
-	  ProbeInfo->Bus = PCIDev->bus->number;
-	  ProbeInfo->Device = PCIDev->devfn;
-	  ProbeInfo->IRQ_Channel = IRQ_Channel;
-	  NonPrimaryPCIMultiMasterCount++;
-	  PCIMultiMasterCount++;
-	}
-      else BusLogic_Warning("BusLogic: Too many Host Adapters "
-			    "detected\n", NULL);
-    }
+  while (pcibios_find_device(PCI_VENDOR_ID_BUSLOGIC,
+			     PCI_DEVICE_ID_BUSLOGIC_MULTIMASTER,
+			     Index++, &Bus, &DeviceFunction) == 0)
+    if (pcibios_read_config_dword(Bus, DeviceFunction,
+				  PCI_BASE_ADDRESS_0, &BaseAddress0) == 0 &&
+	pcibios_read_config_dword(Bus, DeviceFunction,
+				  PCI_BASE_ADDRESS_1, &BaseAddress1) == 0 &&
+	pcibios_read_config_byte(Bus, DeviceFunction,
+				 PCI_INTERRUPT_LINE, &IRQ_Channel) == 0)
+      {
+	BusLogic_HostAdapter_T *HostAdapter = PrototypeHostAdapter;
+	BusLogic_PCIHostAdapterInformation_T PCIHostAdapterInformation;
+	BusLogic_ModifyIOAddressRequest_T ModifyIOAddressRequest;
+	unsigned char Device = DeviceFunction >> 3;
+	IO_Address = BaseAddress0 & PCI_BASE_ADDRESS_IO_MASK;
+	PCI_Address = BaseAddress1 & PCI_BASE_ADDRESS_MEM_MASK;
+	if ((BaseAddress0 & PCI_BASE_ADDRESS_SPACE)
+	    != PCI_BASE_ADDRESS_SPACE_IO)
+	  {
+	    BusLogic_Error("BusLogic: Base Address0 0x%X not I/O for "
+			   "MultiMaster Host Adapter\n", NULL, BaseAddress0);
+	    BusLogic_Error("at PCI Bus %d Device %d I/O Address 0x%X\n",
+			   NULL, Bus, Device, IO_Address);
+	    continue;
+	  }
+	if ((BaseAddress1 & PCI_BASE_ADDRESS_SPACE)
+	    != PCI_BASE_ADDRESS_SPACE_MEMORY)
+	  {
+	    BusLogic_Error("BusLogic: Base Address1 0x%X not Memory for "
+			   "MultiMaster Host Adapter\n", NULL, BaseAddress1);
+	    BusLogic_Error("at PCI Bus %d Device %d PCI Address 0x%X\n",
+			   NULL, Bus, Device, PCI_Address);
+	    continue;
+	  }
+	if (IRQ_Channel == 0 || IRQ_Channel >= NR_IRQS)
+	  {
+	    BusLogic_Error("BusLogic: IRQ Channel %d illegal for "
+			   "MultiMaster Host Adapter\n", NULL, IRQ_Channel);
+	    BusLogic_Error("at PCI Bus %d Device %d I/O Address 0x%X\n",
+			   NULL, Bus, Device, IO_Address);
+	    continue;
+	  }
+	if (BusLogic_GlobalOptions.TraceProbe)
+	  {
+	    BusLogic_Notice("BusLogic: PCI MultiMaster Host Adapter "
+			    "detected at\n", NULL);
+	    BusLogic_Notice("BusLogic: PCI Bus %d Device %d I/O Address "
+			    "0x%X PCI Address 0x%X\n", NULL,
+			    Bus, Device, IO_Address, PCI_Address);
+	  }
+	/*
+	  Issue the Inquire PCI Host Adapter Information command to determine
+	  the ISA Compatible I/O Port.  If the ISA Compatible I/O Port is
+	  known and enabled, note that the particular Standard ISA I/O
+	  Address should not be probed.
+	*/
+	HostAdapter->IO_Address = IO_Address;
+	if (BusLogic_Command(HostAdapter,
+			     BusLogic_InquirePCIHostAdapterInformation,
+			     NULL, 0, &PCIHostAdapterInformation,
+			     sizeof(PCIHostAdapterInformation))
+	    == sizeof(PCIHostAdapterInformation))
+	  {
+	    if (PCIHostAdapterInformation.ISACompatibleIOPort < 6)
+	      StandardAddressSeen[PCIHostAdapterInformation
+				  .ISACompatibleIOPort] = true;
+	  }
+	else PCIHostAdapterInformation.ISACompatibleIOPort =
+	       BusLogic_IO_Disable;
+	/*
+	  Issue the Modify I/O Address command to disable the ISA Compatible
+	  I/O Port.
+	*/
+	ModifyIOAddressRequest = BusLogic_IO_Disable;
+	BusLogic_Command(HostAdapter, BusLogic_ModifyIOAddress,
+			 &ModifyIOAddressRequest,
+			 sizeof(ModifyIOAddressRequest), NULL, 0);
+	/*
+	  For the first MultiMaster Host Adapter enumerated, issue the Fetch
+	  Host Adapter Local RAM command to read byte 45 of the AutoSCSI area,
+	  for the setting of the "Use Bus And Device # For PCI Scanning Seq."
+	  option.  Issue the Inquire Board ID command since this option is
+	  only valid for the BT-948/958/958D.
+	*/
+	if (!ForceBusDeviceScanningOrderChecked)
+	  {
+	    BusLogic_FetchHostAdapterLocalRAMRequest_T
+	      FetchHostAdapterLocalRAMRequest;
+	    BusLogic_AutoSCSIByte45_T AutoSCSIByte45;
+	    BusLogic_BoardID_T BoardID;
+	    FetchHostAdapterLocalRAMRequest.ByteOffset =
+	      BusLogic_AutoSCSI_BaseOffset + 45;
+	    FetchHostAdapterLocalRAMRequest.ByteCount =
+	      sizeof(AutoSCSIByte45);
+	    BusLogic_Command(HostAdapter,
+			     BusLogic_FetchHostAdapterLocalRAM,
+			     &FetchHostAdapterLocalRAMRequest,
+			     sizeof(FetchHostAdapterLocalRAMRequest),
+			     &AutoSCSIByte45, sizeof(AutoSCSIByte45));
+	    BusLogic_Command(HostAdapter, BusLogic_InquireBoardID,
+			     NULL, 0, &BoardID, sizeof(BoardID));
+	    if (BoardID.FirmwareVersion1stDigit == '5')
+	      ForceBusDeviceScanningOrder =
+		AutoSCSIByte45.ForceBusDeviceScanningOrder;
+	    ForceBusDeviceScanningOrderChecked = true;
+	  }
+	/*
+	  Determine whether this MultiMaster Host Adapter has its ISA
+	  Compatible I/O Port enabled and is assigned the Primary I/O Address.
+	  If it does, then it is the Primary MultiMaster Host Adapter and must
+	  be recognized first.  If it does not, then it is added to the list
+	  for probing after any Primary MultiMaster Host Adapter is probed.
+	*/
+	if (PCIHostAdapterInformation.ISACompatibleIOPort == BusLogic_IO_330)
+	  {
+	    PrimaryProbeInfo->HostAdapterType = BusLogic_MultiMaster;
+	    PrimaryProbeInfo->HostAdapterBusType = BusLogic_PCI_Bus;
+	    PrimaryProbeInfo->IO_Address = IO_Address;
+	    PrimaryProbeInfo->PCI_Address = PCI_Address;
+	    PrimaryProbeInfo->Bus = Bus;
+	    PrimaryProbeInfo->Device = Device;
+	    PrimaryProbeInfo->IRQ_Channel = IRQ_Channel;
+	    PCIMultiMasterCount++;
+	  }
+	else if (BusLogic_ProbeInfoCount < BusLogic_MaxHostAdapters)
+	  {
+	    BusLogic_ProbeInfo_T *ProbeInfo =
+	      &BusLogic_ProbeInfoList[BusLogic_ProbeInfoCount++];
+	    ProbeInfo->HostAdapterType = BusLogic_MultiMaster;
+	    ProbeInfo->HostAdapterBusType = BusLogic_PCI_Bus;
+	    ProbeInfo->IO_Address = IO_Address;
+	    ProbeInfo->PCI_Address = PCI_Address;
+	    ProbeInfo->Bus = Bus;
+	    ProbeInfo->Device = Device;
+	    ProbeInfo->IRQ_Channel = IRQ_Channel;
+	    NonPrimaryPCIMultiMasterCount++;
+	    PCIMultiMasterCount++;
+	  }
+	else BusLogic_Warning("BusLogic: Too many Host Adapters "
+			      "detected\n", NULL);
+      }
   /*
     If the AutoSCSI "Use Bus And Device # For PCI Scanning Seq." option is ON
     for the first enumerated MultiMaster Host Adapter, and if that host adapter
@@ -1014,6 +1023,38 @@ static int BusLogic_InitializeMultiMasterProbeInfo(BusLogic_HostAdapter_T
 	   : check_region(0x134, BusLogic_MultiMasterAddressCount) == 0))
 	BusLogic_AppendProbeAddressISA(0x134);
     }
+  /*
+    Iterate over the older non-compliant MultiMaster PCI Host Adapters,
+    noting the PCI bus location and assigned IRQ Channel.
+  */
+  Index = 0;
+  while (pcibios_find_device(PCI_VENDOR_ID_BUSLOGIC,
+			     PCI_DEVICE_ID_BUSLOGIC_MULTIMASTER_NC,
+			     Index++, &Bus, &DeviceFunction) == 0)
+    if (pcibios_read_config_dword(Bus, DeviceFunction,
+				  PCI_BASE_ADDRESS_0, &BaseAddress0) == 0 &&
+	pcibios_read_config_byte(Bus, DeviceFunction,
+				 PCI_INTERRUPT_LINE, &IRQ_Channel) == 0)
+      {
+	unsigned char Device = DeviceFunction >> 3;
+	IO_Address = BaseAddress0 & PCI_BASE_ADDRESS_IO_MASK;
+	if (IO_Address == 0 || IRQ_Channel == 0 || IRQ_Channel >= NR_IRQS)
+	  continue;
+	for (i = 0; i < BusLogic_ProbeInfoCount; i++)
+	  {
+	    BusLogic_ProbeInfo_T *ProbeInfo = &BusLogic_ProbeInfoList[i];
+	    if (ProbeInfo->IO_Address == IO_Address &&
+		ProbeInfo->HostAdapterType == BusLogic_MultiMaster)
+	      {
+		ProbeInfo->HostAdapterBusType = BusLogic_PCI_Bus;
+		ProbeInfo->PCI_Address = 0;
+		ProbeInfo->Bus = Bus;
+		ProbeInfo->Device = Device;
+		ProbeInfo->IRQ_Channel = IRQ_Channel;
+		break;
+	      }
+	  }
+      }
   return PCIMultiMasterCount;
 }
 
@@ -1029,84 +1070,87 @@ static int BusLogic_InitializeFlashPointProbeInfo(BusLogic_HostAdapter_T
 						  *PrototypeHostAdapter)
 {
   int FlashPointIndex = BusLogic_ProbeInfoCount, FlashPointCount = 0;
-  unsigned long BaseAddress0, BaseAddress1;
-  unsigned int IRQ_Channel;
+  unsigned char Bus, DeviceFunction;
+  unsigned int BaseAddress0, BaseAddress1;
+  unsigned char IRQ_Channel;
   BusLogic_IO_Address_T IO_Address;
   BusLogic_PCI_Address_T PCI_Address;
-  struct pci_dev *PCIDev = NULL;
+  unsigned short Index = 0;
   /*
     Interrogate PCI Configuration Space for any FlashPoint Host Adapters.
   */
-  while ((PCIDev = pci_find_device(PCI_VENDOR_ID_BUSLOGIC,
-				   PCI_DEVICE_ID_BUSLOGIC_FLASHPOINT,
-				   PCIDev)))
-    {
-      BaseAddress0 = PCIDev->base_address[0];
-      BaseAddress1 = PCIDev->base_address[1];
-      IRQ_Channel = PCIDev->irq;
-      IO_Address = BaseAddress0 & PCI_BASE_ADDRESS_IO_MASK;
-      PCI_Address = BaseAddress1 & PCI_BASE_ADDRESS_MEM_MASK;
+  while (pcibios_find_device(PCI_VENDOR_ID_BUSLOGIC,
+			     PCI_DEVICE_ID_BUSLOGIC_FLASHPOINT,
+			     Index++, &Bus, &DeviceFunction) == 0)
+    if (pcibios_read_config_dword(Bus, DeviceFunction,
+				  PCI_BASE_ADDRESS_0, &BaseAddress0) == 0 &&
+	pcibios_read_config_dword(Bus, DeviceFunction,
+				  PCI_BASE_ADDRESS_1, &BaseAddress1) == 0 &&
+	pcibios_read_config_byte(Bus, DeviceFunction,
+				 PCI_INTERRUPT_LINE, &IRQ_Channel) == 0)
+      {
+	unsigned char Device = DeviceFunction >> 3;
+	IO_Address = BaseAddress0 & PCI_BASE_ADDRESS_IO_MASK;
+	PCI_Address = BaseAddress1 & PCI_BASE_ADDRESS_MEM_MASK;
 #ifndef CONFIG_SCSI_OMIT_FLASHPOINT
-      if ((BaseAddress0 & PCI_BASE_ADDRESS_SPACE)
-	  != PCI_BASE_ADDRESS_SPACE_IO)
-	{
-	  BusLogic_Error("BusLogic: Base Address0 0x%X not I/O for "
-			 "FlashPoint Host Adapter\n", NULL, BaseAddress0);
-	  BusLogic_Error("at PCI Bus %d Device %d I/O Address 0x%X\n",
-			 NULL, Bus, Device, IO_Address);
-	  continue;
-	}
-      if ((BaseAddress1 & PCI_BASE_ADDRESS_SPACE)
-	  != PCI_BASE_ADDRESS_SPACE_MEMORY)
-	{
-	  BusLogic_Error("BusLogic: Base Address1 0x%X not Memory for "
-			 "FlashPoint Host Adapter\n", NULL, BaseAddress1);
-	  BusLogic_Error("at PCI Bus %d Device %d PCI Address 0x%X\n",
-			 NULL, Bus, Device, PCI_Address);
-	  continue;
-	}
-      if (IRQ_Channel == 0)
-	{
-	  BusLogic_Error("BusLogic: IRQ Channel %d illegal for "
-			 "FlashPoint Host Adapter\n", NULL, IRQ_Channel);
-	  BusLogic_Error("at PCI Bus %d Device %d I/O Address 0x%X\n",
-			 NULL, Bus, Device, IO_Address);
-	  continue;
-	}
-      if (BusLogic_GlobalOptions.TraceProbe)
-	{
-	  BusLogic_Notice("BusLogic: FlashPoint Host Adapter "
-			  "detected at\n", NULL);
-	  BusLogic_Notice("BusLogic: PCI Bus %d Device %d I/O Address "
-			  "0x%X PCI Address 0x%X\n", NULL,
-			  PCIDev->bus->number, PCIDev->devfn,
-			  IO_Address, PCI_Address);
-	}
-      if (BusLogic_ProbeInfoCount < BusLogic_MaxHostAdapters)
-	{
-	  BusLogic_ProbeInfo_T *ProbeInfo =
-	    &BusLogic_ProbeInfoList[BusLogic_ProbeInfoCount++];
-	  ProbeInfo->HostAdapterType = BusLogic_FlashPoint;
-	  ProbeInfo->HostAdapterBusType = BusLogic_PCI_Bus;
-	  ProbeInfo->IO_Address = IO_Address;
-	  ProbeInfo->PCI_Address = PCI_Address;
-	  ProbeInfo->Bus = PCIDev->bus->number;
-	  ProbeInfo->Device = PCIDev->devfn;
-	  ProbeInfo->IRQ_Channel = IRQ_Channel;
-	  FlashPointCount++;
-	}
-      else BusLogic_Warning("BusLogic: Too many Host Adapters "
-			    "detected\n", NULL);
+	if ((BaseAddress0 & PCI_BASE_ADDRESS_SPACE)
+	    != PCI_BASE_ADDRESS_SPACE_IO)
+	  {
+	    BusLogic_Error("BusLogic: Base Address0 0x%X not I/O for "
+			   "FlashPoint Host Adapter\n", NULL, BaseAddress0);
+	    BusLogic_Error("at PCI Bus %d Device %d I/O Address 0x%X\n",
+			   NULL, Bus, Device, IO_Address);
+	    continue;
+	  }
+	if ((BaseAddress1 & PCI_BASE_ADDRESS_SPACE)
+	    != PCI_BASE_ADDRESS_SPACE_MEMORY)
+	  {
+	    BusLogic_Error("BusLogic: Base Address1 0x%X not Memory for "
+			   "FlashPoint Host Adapter\n", NULL, BaseAddress1);
+	    BusLogic_Error("at PCI Bus %d Device %d PCI Address 0x%X\n",
+			   NULL, Bus, Device, PCI_Address);
+	    continue;
+	  }
+	if (IRQ_Channel == 0 || IRQ_Channel >= NR_IRQS)
+	  {
+	    BusLogic_Error("BusLogic: IRQ Channel %d illegal for "
+			   "FlashPoint Host Adapter\n", NULL, IRQ_Channel);
+	    BusLogic_Error("at PCI Bus %d Device %d I/O Address 0x%X\n",
+			   NULL, Bus, Device, IO_Address);
+	    continue;
+	  }
+	if (BusLogic_GlobalOptions.TraceProbe)
+	  {
+	    BusLogic_Notice("BusLogic: FlashPoint Host Adapter "
+			    "detected at\n", NULL);
+	    BusLogic_Notice("BusLogic: PCI Bus %d Device %d I/O Address "
+			    "0x%X PCI Address 0x%X\n", NULL,
+			    Bus, Device, IO_Address, PCI_Address);
+	  }
+	if (BusLogic_ProbeInfoCount < BusLogic_MaxHostAdapters)
+	  {
+	    BusLogic_ProbeInfo_T *ProbeInfo =
+	      &BusLogic_ProbeInfoList[BusLogic_ProbeInfoCount++];
+	    ProbeInfo->HostAdapterType = BusLogic_FlashPoint;
+	    ProbeInfo->HostAdapterBusType = BusLogic_PCI_Bus;
+	    ProbeInfo->IO_Address = IO_Address;
+	    ProbeInfo->PCI_Address = PCI_Address;
+	    ProbeInfo->Bus = Bus;
+	    ProbeInfo->Device = Device;
+	    ProbeInfo->IRQ_Channel = IRQ_Channel;
+	    FlashPointCount++;
+	  }
+	else BusLogic_Warning("BusLogic: Too many Host Adapters "
+			      "detected\n", NULL);
 #else
-      BusLogic_Error("BusLogic: FlashPoint Host Adapter detected at "
-		     "PCI Bus %d Device %d\n", NULL,
-		     PCIDev->bus->number, PCIDev->devfn);
-      BusLogic_Error("BusLogic: I/O Address 0x%X PCI Address 0x%X, "
-		     "but FlashPoint\n", NULL, IO_Address, PCI_Address);
-      BusLogic_Error("BusLogic: support was omitted in this kernel "
-		     "configuration.\n", NULL);
+	BusLogic_Error("BusLogic: FlashPoint Host Adapter detected at "
+		       "PCI Bus %d Device %d\n", NULL, Bus, Device);
+	BusLogic_Error("BusLogic: I/O Address 0x%X PCI Address 0x%X, "
+		       "but FlashPoint\n", NULL, IO_Address, PCI_Address);
+	BusLogic_Error("BusLogic: support was omitted in this kernel "
+		       "configuration.\n", NULL);
 #endif
-    }
+      }
   /*
     The FlashPoint BIOS will scan for FlashPoint Host Adapters in the order of
     increasing PCI Bus and Device Number, so sort the probe information into
@@ -1138,7 +1182,7 @@ static void BusLogic_InitializeProbeInfoList(BusLogic_HostAdapter_T
     If a PCI BIOS is present, interrogate it for MultiMaster and FlashPoint
     Host Adapters; otherwise, default to the standard ISA MultiMaster probe.
   */
-  if (!BusLogic_ProbeOptions.NoProbePCI && pci_present())
+  if (!BusLogic_ProbeOptions.NoProbePCI && pcibios_present())
     {
       if (BusLogic_ProbeOptions.MultiMasterFirst)
 	{
@@ -1941,10 +1985,12 @@ static boolean BusLogic_ReadHostAdapterConfiguration(BusLogic_HostAdapter_T
   */
 Common:
   /*
-    Initialize the Host Adapter Full Model Name field from the Model Name.
+    Initialize the Host Adapter Full Model Name and Interrupt Label fields
+    from the Model Name.
   */
   strcpy(HostAdapter->FullModelName, "BusLogic ");
   strcat(HostAdapter->FullModelName, HostAdapter->ModelName);
+  strcpy(HostAdapter->InterruptLabel, HostAdapter->FullModelName);
   /*
     Select an appropriate value for the Tagged Queue Depth either from a
     BusLogic Driver Options specification, or based on whether this Host
@@ -1965,6 +2011,12 @@ Common:
   if (HostAdapter->BounceBuffersRequired)
     HostAdapter->UntaggedQueueDepth = BusLogic_UntaggedQueueDepthBB;
   else HostAdapter->UntaggedQueueDepth = BusLogic_UntaggedQueueDepth;
+  if (HostAdapter->DriverOptions != NULL)
+    HostAdapter->CommonQueueDepth =
+      HostAdapter->DriverOptions->CommonQueueDepth;
+  if (HostAdapter->CommonQueueDepth > 0 &&
+      HostAdapter->CommonQueueDepth < HostAdapter->UntaggedQueueDepth)
+    HostAdapter->UntaggedQueueDepth = HostAdapter->CommonQueueDepth;
   /*
     Tagged Queuing is only allowed if Disconnect/Reconnect is permitted.
     Therefore, mask the Tagged Queuing Permitted Default bits with the
@@ -2256,6 +2308,8 @@ static boolean BusLogic_ReportHostAdapterConfiguration(BusLogic_HostAdapter_T
 
 static boolean BusLogic_AcquireResources(BusLogic_HostAdapter_T *HostAdapter)
 {
+  BusLogic_HostAdapter_T *FirstHostAdapter =
+    BusLogic_RegisteredHostAdapters[HostAdapter->IRQ_Channel];
   if (HostAdapter->IRQ_Channel == 0)
     {
       BusLogic_Error("NO LEGAL INTERRUPT CHANNEL ASSIGNED - DETACHING\n",
@@ -2263,15 +2317,24 @@ static boolean BusLogic_AcquireResources(BusLogic_HostAdapter_T *HostAdapter)
       return false;
     }
   /*
-    Acquire shared access to the IRQ Channel.
+    Acquire exclusive or shared access to the IRQ Channel if necessary.
   */
-  if (request_irq(HostAdapter->IRQ_Channel, BusLogic_InterruptHandler,
-		  SA_INTERRUPT | SA_SHIRQ,
-		  HostAdapter->FullModelName, HostAdapter) < 0)
+  if (FirstHostAdapter->Next == NULL)
     {
-      BusLogic_Error("UNABLE TO ACQUIRE IRQ CHANNEL %d - DETACHING\n",
-		     HostAdapter, HostAdapter->IRQ_Channel);
-      return false;
+      if (request_irq(HostAdapter->IRQ_Channel, BusLogic_InterruptHandler,
+		      SA_INTERRUPT | SA_SHIRQ,
+		      HostAdapter->InterruptLabel, NULL) < 0)
+	{
+	  BusLogic_Error("UNABLE TO ACQUIRE IRQ CHANNEL %d - DETACHING\n",
+			 HostAdapter, HostAdapter->IRQ_Channel);
+	  return false;
+	}
+    }
+  else if (strlen(FirstHostAdapter->InterruptLabel) + 11
+	   < sizeof(FirstHostAdapter->InterruptLabel))
+    {
+      strcat(FirstHostAdapter->InterruptLabel, " + ");
+      strcat(FirstHostAdapter->InterruptLabel, HostAdapter->ModelName);
     }
   HostAdapter->IRQ_ChannelAcquired = true;
   /*
@@ -2304,11 +2367,14 @@ static boolean BusLogic_AcquireResources(BusLogic_HostAdapter_T *HostAdapter)
 
 static void BusLogic_ReleaseResources(BusLogic_HostAdapter_T *HostAdapter)
 {
+  BusLogic_HostAdapter_T *FirstHostAdapter =
+    BusLogic_RegisteredHostAdapters[HostAdapter->IRQ_Channel];
   /*
-    Release shared access to the IRQ Channel.
+    Release exclusive or shared access to the IRQ Channel.
   */
   if (HostAdapter->IRQ_ChannelAcquired)
-    free_irq(HostAdapter->IRQ_Channel, NULL);
+    if (FirstHostAdapter->Next == NULL)
+      free_irq(HostAdapter->IRQ_Channel, NULL);
   /*
     Release exclusive access to the DMA Channel.
   */
@@ -2657,17 +2723,26 @@ static void BusLogic_SelectQueueDepths(SCSI_Host_T *Host,
   for (TargetID = 0; TargetID < HostAdapter->MaxTargetDevices; TargetID++)
     if (HostAdapter->TargetFlags[TargetID].TargetExists)
       {
-	int QueueDepth = HostAdapter->UntaggedQueueDepth;
+	int QueueDepth = HostAdapter->QueueDepth[TargetID];
 	if (HostAdapter->TargetFlags[TargetID].TaggedQueuingSupported &&
 	    (HostAdapter->TaggedQueuingPermitted & (1 << TargetID)))
 	  {
-	    QueueDepth = HostAdapter->QueueDepth[TargetID];
 	    TaggedDeviceCount++;
 	    if (QueueDepth == 0) AutomaticTaggedDeviceCount++;
 	  }
-	else UntaggedDeviceCount++;
-	HostAdapter->QueueDepth[TargetID] = QueueDepth;
+	else
+	  {
+	    UntaggedDeviceCount++;
+	    if (QueueDepth == 0 ||
+		QueueDepth > HostAdapter->UntaggedQueueDepth)
+	      {
+		QueueDepth = HostAdapter->UntaggedQueueDepth;
+		HostAdapter->QueueDepth[TargetID] = QueueDepth;
+	      }
+	  }
 	AllocatedQueueDepth += QueueDepth;
+	if (QueueDepth == 1)
+	  HostAdapter->TaggedQueuingPermitted &= ~(1 << TargetID);
       }
   HostAdapter->TargetDeviceCount = TaggedDeviceCount + UntaggedDeviceCount;
   if (AutomaticTaggedDeviceCount > 0)
@@ -3193,105 +3268,131 @@ static void BusLogic_ProcessCompletedCCBs(void)
 
 /*
   BusLogic_InterruptHandler handles hardware interrupts from BusLogic Host
-  Adapters. It gets called separately for each host even in case of shared
-  interrupts.
+  Adapters.
 */
-
-static void BusLogic_InterruptHandler(int IRQ_Channel,
+static void do_BusLogic_InterruptHandler(int IRQ_Channel,
 				      void *DeviceIdentifier,
 				      Registers_T *InterruptRegisters)
 {
+  BusLogic_HostAdapter_T *FirstHostAdapter =
+    BusLogic_RegisteredHostAdapters[IRQ_Channel];
   boolean HostAdapterResetRequired = false;
-  BusLogic_HostAdapter_T *HostAdapter = DeviceIdentifier;
+  BusLogic_HostAdapter_T *HostAdapter;
   BusLogic_Lock_T Lock;
   /*
-    Accept any Incoming Mailbox entries and save the completed CCBs for
-    processing.  This interrupt handler is installed as a fast interrupt,
-    so interrupts are disabled when the interrupt handler is entered.
+    Iterate over the installed BusLogic Host Adapters accepting any Incoming
+    Mailbox entries and saving the completed CCBs for processing.  This
+    interrupt handler is installed as a fast interrupt, so interrupts are
+    disabled when the interrupt handler is entered.
   */
-  /*
-    Acquire exclusive access to Host Adapter.
-  */
-  BusLogic_AcquireHostAdapterLockID(HostAdapter, &Lock);
-  /*
-    Handle Interrupts appropriately for each Host Adapter type.
-  */
-  if (BusLogic_MultiMasterHostAdapterP(HostAdapter))
+  for (HostAdapter = FirstHostAdapter;
+       HostAdapter != NULL;
+       HostAdapter = HostAdapter->Next)
     {
-      BusLogic_InterruptRegister_T InterruptRegister;
       /*
-	Read the Host Adapter Interrupt Register.
+	Acquire exclusive access to Host Adapter.
       */
-      InterruptRegister.All = BusLogic_ReadInterruptRegister(HostAdapter);
-      if (InterruptRegister.Bits.InterruptValid)
+      BusLogic_AcquireHostAdapterLockID(HostAdapter, &Lock);
+      /*
+	Handle Interrupts appropriately for each Host Adapter type.
+      */
+      if (BusLogic_MultiMasterHostAdapterP(HostAdapter))
+	{
+	  BusLogic_InterruptRegister_T InterruptRegister;
+	  /*
+	    Read the Host Adapter Interrupt Register.
+	  */
+	  InterruptRegister.All = BusLogic_ReadInterruptRegister(HostAdapter);
+	  if (InterruptRegister.Bits.InterruptValid)
+	    {
+	      /*
+		Acknowledge the interrupt and reset the Host Adapter
+		Interrupt Register.
+	      */
+	      BusLogic_InterruptReset(HostAdapter);
+	      /*
+		Process valid External SCSI Bus Reset and Incoming Mailbox
+		Loaded Interrupts.  Command Complete Interrupts are noted,
+		and Outgoing Mailbox Available Interrupts are ignored, as
+		they are never enabled.
+	      */
+	      if (InterruptRegister.Bits.ExternalBusReset)
+		{
+		  HostAdapter->HostAdapterExternalReset = true;
+		  HostAdapterResetRequired = true;
+		}
+	      else if (InterruptRegister.Bits.IncomingMailboxLoaded)
+		BusLogic_ScanIncomingMailboxes(HostAdapter);
+	      else if (InterruptRegister.Bits.CommandComplete)
+		HostAdapter->HostAdapterCommandCompleted = true;
+	    }
+	}
+      else
 	{
 	  /*
-	    Acknowledge the interrupt and reset the Host Adapter
-	    Interrupt Register.
+	    Check if there is a pending interrupt for this Host Adapter.
 	  */
-	  BusLogic_InterruptReset(HostAdapter);
-	  /*
-	    Process valid External SCSI Bus Reset and Incoming Mailbox
-	    Loaded Interrupts.  Command Complete Interrupts are noted,
-	    and Outgoing Mailbox Available Interrupts are ignored, as
-	    they are never enabled.
-	  */
-	  if (InterruptRegister.Bits.ExternalBusReset)
-	    {
-	      HostAdapter->HostAdapterExternalReset = true;
-	      HostAdapterResetRequired = true;
-	    }
-	  else if (InterruptRegister.Bits.IncomingMailboxLoaded)
-	    BusLogic_ScanIncomingMailboxes(HostAdapter);
-	  else if (InterruptRegister.Bits.CommandComplete)
-	    HostAdapter->HostAdapterCommandCompleted = true;
+	  if (FlashPoint_InterruptPending(HostAdapter->CardHandle))
+	    switch (FlashPoint_HandleInterrupt(HostAdapter->CardHandle))
+	      {
+	      case FlashPoint_NormalInterrupt:
+		break;
+	      case FlashPoint_ExternalBusReset:
+		HostAdapter->HostAdapterExternalReset = true;
+		HostAdapterResetRequired = true;
+		break;
+	      case FlashPoint_InternalError:
+		BusLogic_Warning("Internal FlashPoint Error detected"
+				 " - Resetting Host Adapter\n", HostAdapter);
+		HostAdapter->HostAdapterInternalError = true;
+		HostAdapterResetRequired = true;
+		break;
+	      }
 	}
-    }
-  else
-    {
       /*
-	Check if there is a pending interrupt for this Host Adapter.
+	Release exclusive access to Host Adapter.
       */
-      if (FlashPoint_InterruptPending(HostAdapter->CardHandle))
-	switch (FlashPoint_HandleInterrupt(HostAdapter->CardHandle))
-	  {
-	  case FlashPoint_NormalInterrupt:
-	    break;
-	  case FlashPoint_ExternalBusReset:
-	    HostAdapter->HostAdapterExternalReset = true;
-	    HostAdapterResetRequired = true;
-	    break;
-	  case FlashPoint_InternalError:
-	    BusLogic_Warning("Internal FlashPoint Error detected"
-			     " - Resetting Host Adapter\n", HostAdapter);
-	    HostAdapter->HostAdapterInternalError = true;
-	    HostAdapterResetRequired = true;
-	    break;
-	  }
+      BusLogic_ReleaseHostAdapterLockID(HostAdapter, &Lock);
     }
-  /*
-    Release exclusive access to Host Adapter.
-  */
-  BusLogic_ReleaseHostAdapterLockID(HostAdapter, &Lock);
   /*
     Process any completed CCBs.
   */
   if (BusLogic_FirstCompletedCCB != NULL)
     BusLogic_ProcessCompletedCCBs();
   /*
-    Perform any requested Host Adapter Resets.
+    Iterate over the Host Adapters performing any requested
+    Host Adapter Resets.
   */
   if (HostAdapterResetRequired)
-    if (HostAdapter->HostAdapterExternalReset ||
-	HostAdapter->HostAdapterInternalError)
-      {
-	BusLogic_ResetHostAdapter(HostAdapter, NULL, 0);
-	HostAdapter->HostAdapterExternalReset = false;
-	HostAdapter->HostAdapterInternalError = false;
-	scsi_mark_host_reset(HostAdapter->SCSI_Host);
-      }
+    for (HostAdapter = FirstHostAdapter;
+	 HostAdapter != NULL;
+	 HostAdapter = HostAdapter->Next)
+      if (HostAdapter->HostAdapterExternalReset ||
+	  HostAdapter->HostAdapterInternalError)
+	{
+	  BusLogic_ResetHostAdapter(HostAdapter, NULL, 0);
+	  HostAdapter->HostAdapterExternalReset = false;
+	  HostAdapter->HostAdapterInternalError = false;
+	  scsi_mark_host_reset(HostAdapter->SCSI_Host);
+	}
 }
 
+/*
+ * This is the low-level interrupt handler:
+ * we get the io request lock here to guarantee
+ * that all of this is atomic wrt the setup
+ * functions.
+ */
+static void BusLogic_InterruptHandler(int IRQ_Channel,
+				      void *DeviceIdentifier,
+				      Registers_T *InterruptRegisters)
+{
+	unsigned long flags;
+
+	spin_lock_irqsave(&io_request_lock, flags);
+	do_BusLogic_InterruptHandler(IRQ_Channel, DeviceIdentifier, InterruptRegisters);
+	spin_unlock_irqrestore(&io_request_lock, flags);
+}
 
 /*
   BusLogic_WriteOutgoingMailbox places CCB and Action Code into an Outgoing
@@ -4531,14 +4632,18 @@ static boolean BusLogic_ParseKeyword(char **StringPointer, char *Keyword)
   QueueDepth:<integer>
 
     The "QueueDepth:" or QD:" option specifies the Queue Depth to use for all
-    Target Devices that support Tagged Queuing.  If no Queue Depth option is
-    provided, the Queue Depth will be determined automatically based on the
-    Host Adapter's Total Queue Depth and the number, type, speed, and
+    Target Devices that support Tagged Queuing, as well as the maximum Queue
+    Depth for devices that do not support Tagged Queuing.  If no Queue Depth
+    option is provided, the Queue Depth will be determined automatically based
+    on the Host Adapter's Total Queue Depth and the number, type, speed, and
     capabilities of the detected Target Devices.  For Host Adapters that
     require ISA Bounce Buffers, the Queue Depth is automatically set by default
-    to BusLogic_QueueDepthBounceBuffers to avoid excessive preallocation of DMA
-    Bounce Buffer memory.  Target Devices that do not support Tagged Queuing
-    always use a Queue Depth of BusLogic_UntaggedQueueDepth.
+    to BusLogic_TaggedQueueDepthBB or BusLogic_UntaggedQueueDepthBB to avoid
+    excessive preallocation of DMA Bounce Buffer memory.  Target Devices that
+    do not support Tagged Queuing always have their Queue Depth set to
+    BusLogic_UntaggedQueueDepth or BusLogic_UntaggedQueueDepthBB, unless a
+    lower Queue Depth option is provided.  A Queue Depth of 1 automatically
+    disables Tagged Queuing.
 
   QueueDepth:[<integer>,<integer>...]
 
@@ -4790,6 +4895,7 @@ static void BusLogic_ParseDriverOptions(char *OptionsString)
 				 NULL, QueueDepth);
 		  return;
 		}
+	      DriverOptions->CommonQueueDepth = QueueDepth;
 	      for (TargetID = 0;
 		   TargetID < BusLogic_MaxTargetDevices;
 		   TargetID++)

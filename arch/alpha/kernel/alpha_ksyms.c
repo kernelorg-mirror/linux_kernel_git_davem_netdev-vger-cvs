@@ -13,6 +13,7 @@
 #include <linux/socket.h>
 #include <linux/in.h>
 #include <linux/in6.h>
+#include <linux/pci.h>
 
 #include <asm/io.h>
 #include <asm/hwrpb.h>
@@ -21,13 +22,11 @@
 #include <asm/checksum.h>
 #include <linux/interrupt.h>
 #include <asm/softirq.h>
-#include <asm/irq.h>
 #include <asm/fpu.h>
 
 #define __KERNEL_SYSCALLS__
 #include <asm/unistd.h>
 
-extern void bcopy (const char *src, char *dst, int len);
 extern struct hwrpb_struct *hwrpb;
 extern void dump_thread(struct pt_regs *, struct user *);
 extern int dump_fpu(struct pt_regs *, elf_fpregset_t *);
@@ -44,8 +43,6 @@ extern void __remqu (void);
 
 EXPORT_SYMBOL(local_bh_count);
 EXPORT_SYMBOL(local_irq_count);
-EXPORT_SYMBOL(enable_irq);
-EXPORT_SYMBOL(disable_irq);
 
 /* platform dependent support */
 EXPORT_SYMBOL(_inb);
@@ -121,11 +118,6 @@ extern long (*alpha_fp_emul_imprecise)(struct pt_regs *, unsigned long);
 EXPORT_SYMBOL(alpha_fp_emul_imprecise);
 #endif
 
-#ifdef CONFIG_MATHEMU_MODULE
-extern long (*alpha_fp_emul_imprecise)(struct pt_regs *, unsigned long);
-EXPORT_SYMBOL(alpha_fp_emul_imprecise);
-#endif
-
 /*
  * The following are specially called from the uaccess assembly stubs.
  */
@@ -141,7 +133,6 @@ EXPORT_SYMBOL(__strlen_user);
  * interface isn't gonna change any time soon now, so it's OK
  * to leave it out of version control.
  */
-# undef bcopy
 # undef memcpy
 # undef memset
 EXPORT_SYMBOL_NOVERS(__divl);

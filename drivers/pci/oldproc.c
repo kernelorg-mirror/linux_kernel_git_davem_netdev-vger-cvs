@@ -1,5 +1,5 @@
 /*
- *	$Id: oldproc.c,v 1.9 1998/03/08 05:51:52 davem Exp $
+ *	$Id: oldproc.c,v 1.10 1998/03/15 13:50:11 ecd Exp $
  *
  *	Backward-compatible procfs interface for PCI.
  *
@@ -13,6 +13,8 @@
 #include <linux/pci.h>
 #include <linux/string.h>
 #include <linux/sched.h>
+#include <linux/init.h>
+#include <linux/proc_fs.h>
 #include <asm/page.h>
 
 #ifdef CONFIG_PROC_FS
@@ -212,6 +214,7 @@ struct pci_dev_info dev_info[] = {
 	DEVICE( CYRIX,		CYRIX_5530_VIDEO,"5530 Kahlua Video"),
 	DEVICE( LEADTEK,	LEADTEK_805,	"S3 805"),
 	DEVICE( CONTAQ,		CONTAQ_82C599,	"82C599"),
+	DEVICE( CONTAQ,		CONTAQ_82C693,	"82C693"),
 	DEVICE( OLICOM,		OLICOM_OC3136,	"OC-3136/3137"),
 	DEVICE( OLICOM,		OLICOM_OC2315,	"OC-2315"),
 	DEVICE( OLICOM,		OLICOM_OC2325,	"OC-2325"),
@@ -909,6 +912,17 @@ int get_pci_list(char *buf)
 		len += nprinted;
 	}
 	return len;
+}
+
+static struct proc_dir_entry proc_old_pci = {
+	PROC_PCI, 3, "pci",
+	S_IFREG | S_IRUGO, 1, 0, 0,
+	0, &proc_array_inode_operations
+};
+
+__initfunc(void proc_old_pci_init(void))
+{
+	proc_register(&proc_root, &proc_old_pci);
 }
 
 #endif /* CONFIG_PROC_FS */

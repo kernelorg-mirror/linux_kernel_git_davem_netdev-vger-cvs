@@ -8,8 +8,6 @@
 #ifndef _ASM_DMA_H
 #define _ASM_DMA_H
 
-#include <linux/config.h>
-
 #include <asm/io.h>		/* need byte IO */
 
 
@@ -265,12 +263,9 @@ static __inline__ int get_dma_residue(unsigned int dmanr)
 }
 
 
-#ifndef CONFIG_KERNEL_PNP_RESOURCE
 /* These are in kernel/dma.c: */
 extern int request_dma(unsigned int dmanr, const char * device_id);	/* reserve a DMA channel */
 extern void free_dma(unsigned int dmanr);	/* release it again */
-#define KERNEL_HAVE_CHECK_DMA
-extern int check_dma(unsigned int dmanr);
-#endif
+
 
 #endif /* _ASM_DMA_H */

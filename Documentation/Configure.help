@@ -1099,7 +1099,7 @@ CONFIG_BINFMT_ELF
   want to say Y here. Information about ELF is on the WWW at
   http://www.sjc.ox.ac.uk/users/barlow/elf-howto.html (To browse the
   WWW, you need to have access to a machine on the Internet that has a
-  programs like lynx or netscape).  If you find that after upgrading
+  program like lynx or netscape).  If you find that after upgrading
   from Linux kernel 1.2 and saying Y here, you still can't run any ELF
   binaries (they just crash), then you'll have to install the newest
   ELF runtime libraries, including ld.so (check the file
@@ -1218,7 +1218,7 @@ CONFIG_M386
   the line "SMP=1" is not commented out and read Documentation/smp and
   Documentation/IO-APIC.txt and the SMP-FAQ on the WWW at
   http://www.irisa.fr/prive/mentre/smp-faq/ (to browse the WWW, you
-  need to have access to a machine on the Internet that has a programs
+  need to have access to a machine on the Internet that has a program
   like lynx or netscape). People using multiprocessor machines should
   also say Y to "Enhanced Real Time Clock Support", below.
   If you want to compile a kernel that should work on both single
@@ -1253,7 +1253,7 @@ CONFIG_PARPORT
   extensive information about drivers for many devices attaching to
   the parallel port see http://www.torque.net/linux-pp.html on the WWW
   (To browse the WWW, you need to have access to a machine on the
-  Internet that has a programs like lynx or netscape). It is possible
+  Internet that has a program like lynx or netscape). It is possible
   to share a single parallel port among several devices and it is safe
   to compile all the corresponding drivers into the kernel. If you
   want to compile parallel port support as a module ( = code which can
@@ -3564,6 +3564,14 @@ CONFIG_MKISS
   whenever you want), say M here and read
   Documentation/modules.txt. The module will be called mkiss.o.
 
+Serial port 6PACK driver for AX.25
+CONFIG_6PACK
+6pack is a protocol that attaches a TNC connected to a serial interface
+to be used as a network device. 6pack can be used as an alternative to KISS,
+but has some extended functionality. Note that this driver is still
+experimental and might cause problems. For details about the features
+and the usage of the driver, read Documentation/networking/6pack.txt.
+
 PLIP (parallel port) support
 CONFIG_PLIP
   PLIP (Parallel Line Internet Protocol) is used to create a
@@ -5350,7 +5358,7 @@ CONFIG_ROMFS_FS
   M here and read Documentation/modules.txt. If you don't know whether
   you need it, then you don't need it: say N.
 
-Kernel automounter support (experimental)
+Kernel automounter support
 CONFIG_AUTOFS_FS
   The automounter is a tool to automatically mount remote filesystems
   on demand.  This implementation is partially kernel-based to reduce
@@ -5428,6 +5436,13 @@ CONFIG_ADFS_FS
   inserted in and removed from the running kernel whenever you want).
   If you want to compile it as a module, say M here and read
   Documentation/modules.txt.
+
+/dev/pts filesystem
+CONFIG_DEVPTS_FS
+  A filesystem which when mounted on /dev/pts and used in conjunction
+  with the /dev/ptmx multiplexing pty device, should allow full
+  support for Unix98 pty's without requiring setuid or daemons.  glibc
+  2.1 contains the requisite support for this mode of operation.
 
 Macintosh partition map support
 CONFIG_MAC_PARTITION
@@ -6697,7 +6712,7 @@ CONFIG_RTC
   fashion. (They should also Documentation/smp and
   Documentation/IO-APIC.txt and the SMP-FAQ on the WWW at
   http://www.irisa.fr/prive/mentre/smp-faq/ (to browse the WWW, you
-  need to have access to a machine on the Internet that has a programs
+  need to have access to a machine on the Internet that has a program
   like lynx or netscape)).
   If you think you have a use for such a device (such as periodic data
   sampling), then say Y here, and go read the file

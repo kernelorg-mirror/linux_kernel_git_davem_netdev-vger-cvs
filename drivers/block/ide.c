@@ -1,5 +1,5 @@
 /*
- *  linux/drivers/block/ide.c	Version 6.12  January  2, 1998
+ *  linux/drivers/block/ide.c	Version 6.13  March 29, 1998
  *
  *  Copyright (C) 1994-1998  Linus Torvalds & authors (see below)
  */
@@ -10,29 +10,14 @@
  *            and Gadi Oxman <gadio@netvision.net.il>
  *
  * This is the multiple IDE interface driver, as evolved from hd.c.
- * It supports up to four IDE interfaces, on one or more IRQs (usually 14 & 15).
+ * It supports up to MAX_HWIFS IDE interfaces, on one or more IRQs (usually 14 & 15).
  * There can be up to two drives per interface, as per the ATA-2 spec.
  *
  * Primary:    ide0, port 0x1f0; major=3;  hda is minor=0; hdb is minor=64
  * Secondary:  ide1, port 0x170; major=22; hdc is minor=0; hdd is minor=64
  * Tertiary:   ide2, port 0x???; major=33; hde is minor=0; hdf is minor=64
  * Quaternary: ide3, port 0x???; major=34; hdg is minor=0; hdh is minor=64
- *
- * It is easy to extend ide.c to handle more than four interfaces:
- *
- *	Change the MAX_HWIFS constant in ide.h.
- *
- *	Define some new major numbers (in major.h), and insert them into
- *	the ide_hwif_to_major table in ide.c.
- *
- *	Fill in the extra values for the new interfaces into the two tables
- *	inside ide.c:  default_io_base[]  and  default_irqs[].
- *
- *	Create the new request handlers by cloning "do_ide3_request()"
- *	for each new interface, and add them to the switch statement
- *	in the ide_init() function in ide.c.
- *
- *	Recompile, create the new /dev/ entries, and it will probably work.
+ * ...
  *
  *  From hd.c:
  *  |
@@ -100,6 +85,7 @@
  *			mask all hwgroup interrupts on each irq entry
  * Version 6.12		integrate ioctl and proc interfaces
  *			fix parsing of "idex=" command line parameter
+ * Version 6.13		add support for ide4/ide5 courtesy rjones@orchestream.com
  *
  *  Some additional driver compile-time options are in ide.h
  *
@@ -130,10 +116,6 @@
 #include <asm/io.h>
 #include <asm/bitops.h>
 
-#if defined(CONFIG_PNPISA) || (defined(CONFIG_PNPISA_MODULE) && defined(CONFIG_BLK_DEV_IDE_MODULE))
-#include <linux/pnp.h>
-#endif /* CONFIG_PNPISA */
-
 #include "ide.h"
 #include "ide_modes.h"
 
@@ -141,7 +123,7 @@
 #include <linux/kmod.h>
 #endif /* CONFIG_KMOD */
 
-static const byte	ide_hwif_to_major[] = {IDE0_MAJOR, IDE1_MAJOR, IDE2_MAJOR, IDE3_MAJOR};
+static const byte	ide_hwif_to_major[] = {IDE0_MAJOR, IDE1_MAJOR, IDE2_MAJOR, IDE3_MAJOR, IDE4_MAJOR, IDE5_MAJOR };
 
 static int	idebus_parameter; /* holds the "idebus=" parameter */
 static int	system_bus_speed; /* holds what we think is VESA/PCI bus speed */
@@ -1186,6 +1168,20 @@ void do_ide3_request (void)	/* invoked with __cli() */
 }
 #endif /* MAX_HWIFS > 3 */
 
+#if MAX_HWIFS > 4
+void do_ide4_request (void)	/* invoked with cli() */
+{
+	do_hwgroup_request (ide_hwifs[4].hwgroup);
+}
+#endif /* MAX_HWIFS > 4 */
+
+#if MAX_HWIFS > 5
+void do_ide5_request (void)	/* invoked with cli() */
+{
+	do_hwgroup_request (ide_hwifs[5].hwgroup);
+}
+#endif /* MAX_HWIFS > 5 */
+
 void ide_timer_expiry (unsigned long data)
 {
 	ide_hwgroup_t *hwgroup = (ide_hwgroup_t *) data;
@@ -1269,10 +1265,7 @@ static void unexpected_intr (int irq, ide_hwgroup_t *hwgroup)
 #define IDE_IRQ_EQUAL(irq1, irq2)	((irq1) == (irq2))
 #endif
 
-/*
- * entry point for all interrupts, caller does __cli() for us
- */
-void ide_intr (int irq, void *dev_id, struct pt_regs *regs)
+static void do_ide_intr (int irq, void *dev_id, struct pt_regs *regs)
 {
 	unsigned long flags;
 	ide_hwgroup_t *hwgroup = dev_id;
@@ -1307,13 +1300,11 @@ void ide_intr (int irq, void *dev_id, struct pt_regs *regs)
 			ide_sti(); HACK */
 		handler(drive);
 		/* this is necessary, as next rq may be different irq */
-		spin_lock_irqsave(&io_request_lock,flags);
 		if (hwgroup->handler == NULL) {
 			set_recovery_timer(HWIF(drive));
 			drive->service_time = jiffies - drive->service_start;
 			ide_do_request(hwgroup);
 		}
-		spin_unlock_irqrestore(&io_request_lock,flags);
 	} else {
 		unexpected_intr(irq, hwgroup);
 	}
@@ -1323,6 +1314,18 @@ void ide_intr (int irq, void *dev_id, struct pt_regs *regs)
 		if (!IDE_IRQ_EQUAL(hwif->irq, irq))
 			enable_irq(hwif->irq);
 	} while ((hwif = hwif->next) != hwgroup->hwif);
+}
+
+/*
+ * entry point for all interrupts, caller does __cli() for us
+ */
+void ide_intr (int irq, void *dev_id, struct pt_regs *regs)
+{
+	unsigned long flags;
+
+	spin_lock_irqsave(&io_request_lock, flags);
+	do_ide_intr(irq, dev_id, regs);
+	spin_unlock_irqrestore(&io_request_lock, flags);
 }
 
 /*
@@ -1694,13 +1697,6 @@ void ide_unregister (unsigned int index)
 		kfree(gd->part);
 		kfree(gd);
 	}
-#if defined(CONFIG_PNPISA) || (defined(CONFIG_PNPISA_MODULE) && defined(CONFIG_BLK_DEV_IDE_MODULE))
-	if (hwif->pnp_device)
-	{
-		pnp_freedevice (hwif->pnp_device);
-		hwif->pnp_device = NULL;
-	}
-#endif /* CONFIG_PNPISA */
 	init_hwif_data (index);	/* restore hwif data to pristine status */
 abort:
 	__restore_flags(flags);
@@ -2601,7 +2597,7 @@ __initfunc(void ide_init_builtin_drivers (void))
 #endif /* CONFIG_BLK_DEV_IDE */
 
 #ifdef CONFIG_PROC_FS
-	proc_ide_init();
+	proc_ide_create();
 #endif
 
 	/*
@@ -2717,10 +2713,12 @@ search:
 	return NULL;
 }
 
+#ifdef CONFIG_PROC_FS
 static ide_proc_entry_t generic_subdriver_entries[] = {
-	{ "capacity", proc_ide_read_capacity, NULL },
-	{ NULL, NULL, NULL }
+	{ "capacity",	S_IFREG|S_IRUGO,	proc_ide_read_capacity,	NULL },
+	{ NULL, 0, NULL, NULL }
 };
+#endif
 
 int ide_register_subdriver (ide_drive_t *drive, ide_driver_t *driver, int version)
 {
@@ -2743,8 +2741,10 @@ int ide_register_subdriver (ide_drive_t *drive, ide_driver_t *driver, int versio
 		drive->nice1 = 1;
 	}
 	drive->revalidate = 1;
-	ide_add_proc_entries(drive, generic_subdriver_entries);
-	ide_add_proc_entries(drive, driver->proc);
+#ifdef CONFIG_PROC_FS
+	ide_add_proc_entries(drive->proc, generic_subdriver_entries, drive);
+	ide_add_proc_entries(drive->proc, driver->proc, drive);
+#endif
 	return 0;
 }
 
@@ -2758,8 +2758,10 @@ int ide_unregister_subdriver (ide_drive_t *drive)
 		__restore_flags(flags);
 		return 1;
 	}
-	ide_remove_proc_entries(drive, DRIVER(drive)->proc);
-	ide_remove_proc_entries(drive, generic_subdriver_entries);
+#ifdef CONFIG_PROC_FS
+	ide_remove_proc_entries(drive->proc, DRIVER(drive)->proc);
+	ide_remove_proc_entries(drive->proc, generic_subdriver_entries);
+#endif
 	auto_remove_settings(drive);
 	drive->driver = NULL;
 	__restore_flags(flags);
@@ -2829,6 +2831,12 @@ EXPORT_SYMBOL(do_ide2_request);
 #if MAX_HWIFS > 3
 EXPORT_SYMBOL(do_ide3_request);
 #endif /* MAX_HWIFS > 3 */
+#if MAX_HWIFS > 4
+EXPORT_SYMBOL(do_ide4_request);
+#endif /* MAX_HWIFS > 4 */
+#if MAX_HWIFS > 5
+EXPORT_SYMBOL(do_ide5_request);
+#endif /* MAX_HWIFS > 5 */
 
 /*
  * Driver module
@@ -2854,11 +2862,13 @@ EXPORT_SYMBOL(ide_revalidate_disk);
 EXPORT_SYMBOL(ide_cmd);
 EXPORT_SYMBOL(ide_wait_cmd);
 EXPORT_SYMBOL(ide_stall_queue);
+#ifdef CONFIG_PROC_FS
 EXPORT_SYMBOL(ide_add_proc_entries);
 EXPORT_SYMBOL(ide_remove_proc_entries);
+EXPORT_SYMBOL(proc_ide_read_geometry);
+#endif
 EXPORT_SYMBOL(ide_add_setting);
 EXPORT_SYMBOL(ide_remove_setting);
-EXPORT_SYMBOL(proc_ide_read_geometry);
 
 EXPORT_SYMBOL(ide_register);
 EXPORT_SYMBOL(ide_unregister);
@@ -2907,30 +2917,8 @@ void cleanup_module (void)
 
 	for (index = 0; index < MAX_HWIFS; ++index)
 		ide_unregister(index);
+#ifdef CONFIG_PROC_FS
+	proc_ide_destroy();
+#endif
 }
 #endif /* MODULE */
-
-#if defined(CONFIG_PNPISA) || (defined(CONFIG_PNPISA_MODULE) && defined(CONFIG_BLK_DEV_IDE_MODULE))
-void ide_pnpproc (enum pnp_event e, unsigned long data,
-	struct pnp_device *dev)
-{
-	ide_hwif_t *hwif = dev->driverinfo;
-	int i;
-	
-	switch (e)
-	{
-		case PNP_EVNT_RECONFIG:
-		release_region (hwif->io_ports[IDE_DATA_OFFSET], 8);
-		release_region (hwif->io_ports[IDE_CONTROL_OFFSET], 1);
-		free_irq (hwif->irq, hwif->hwgroup);
-		for (i = 0; i < 8; i++)
-			hwif->io_ports[i] = dev->io[0] + i;
-		hwif->io_ports[IDE_CONTROL_OFFSET] = dev->io[1];
-		hwif->irq = dev->irq[0];
-		request_region (hwif->io_ports[IDE_DATA_OFFSET], 8, hwif->name);
-		request_region (hwif->io_ports[IDE_CONTROL_OFFSET], 1, hwif->name);
-		request_irq (hwif->irq, ide_intr, SA_INTERRUPT, hwif->name, hwif->hwgroup);
-		break;
-	}
-}
-#endif /* CONFIG_PNPISA */

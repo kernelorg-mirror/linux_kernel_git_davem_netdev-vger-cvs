@@ -1,4 +1,4 @@
-# $Id: config.in,v 1.44 1998-04-06 16:10:35 jj Exp $
+# $Id: config.in,v 1.45 1998-04-12 06:20:30 davem Exp $
 # For a description of the syntax of this configuration file,
 # see the Configure script.
 #
@@ -216,17 +216,6 @@ if [ "$CONFIG_NET" = "y" ]; then
 #		fi
 	fi
 	endmenu
-fi
-
-# Conditionally compile in the Uniform CD-ROM driver
-if [ "$CONFIG_BLK_DEV_IDECD" = "y" -o "$CONFIG_BLK_DEV_SR" = "y" ]; then
-  define_bool CONFIG_CDROM y
-else
-  if [ "$CONFIG_BLK_DEV_IDECD" = "m" -o "$CONFIG_BLK_DEV_SR" = "m" ]; then
-    define_bool CONFIG_CDROM m
-  else
-    define_bool CONFIG_CDROM n
-  fi
 fi
 
 source fs/Config.in

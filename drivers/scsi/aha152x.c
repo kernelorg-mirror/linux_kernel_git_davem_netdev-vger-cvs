@@ -1442,7 +1442,7 @@ int aha152x_biosparam(Scsi_Disk * disk, kdev_t dev, int *info_array)
       
       if(info[0]==255 && !EXT_TRANS) {
         printk("aha152x: current partition table is using extended translation.\n"
-               "         using it also, although it's not explicitly enabled.\n");
+               "         using it also, although it's not explicty enabled.\n");
       }
     }
   }

@@ -1,5 +1,5 @@
 /*
- *	$Id: pci.c,v 1.71 1998/03/30 11:14:35 mj Exp $
+ *	$Id: pci.c,v 1.72 1998/04/10 12:29:50 ecd Exp $
  *
  *	PCI Bus Services
  *
@@ -13,29 +13,16 @@
 #include <linux/pci.h>
 #include <linux/string.h>
 #include <linux/init.h>
+#include <linux/malloc.h>
 
 #include <asm/page.h>
 
 struct pci_bus pci_root;
 struct pci_dev *pci_devices = NULL;
 static struct pci_dev **pci_last_dev_p = &pci_devices;
+static int pci_reverse __initdata = 0;
 
 #undef DEBUG
-
-/*
- * pci_malloc() returns initialized memory of size SIZE.  Can be
- * used only while pci_init() is active.
- */
-__initfunc(static void *pci_malloc(long size, unsigned long *mem_startp))
-{
-	void *mem;
-
-	mem = (void*) *mem_startp;
-	*mem_startp += (size + sizeof(void*) - 1) & ~(sizeof(void*) - 1);
-	memset(mem, 0, size);
-	return mem;
-}
-
 
 const char *pcibios_strerror(int error)
 {
@@ -106,7 +93,7 @@ pci_find_class(unsigned int class, struct pci_dev *from)
 }
 
 
-__initfunc(unsigned int pci_scan_bus(struct pci_bus *bus, unsigned long *mem_startp))
+__initfunc(unsigned int pci_scan_bus(struct pci_bus *bus))
 {
 	unsigned int devfn, l, max, class;
 	unsigned char cmd, irq, tmp, hdr_type, is_multi = 0;
@@ -135,7 +122,8 @@ __initfunc(unsigned int pci_scan_bus(struct pci_bus *bus, unsigned long *mem_sta
 			continue;
 		}
 
-		dev = pci_malloc(sizeof(*dev), mem_startp);
+		dev = kmalloc(sizeof(*dev), GFP_ATOMIC);
+		memset(dev, 0, sizeof(*dev));
 		dev->bus = bus;
 		dev->devfn  = devfn;
 		dev->vendor = l & 0xffff;
@@ -208,8 +196,13 @@ __initfunc(unsigned int pci_scan_bus(struct pci_bus *bus, unsigned long *mem_sta
 		 * Put it into the global PCI device chain. It's used to
 		 * find devices once everything is set up.
 		 */
-		*pci_last_dev_p = dev;
-		pci_last_dev_p = &dev->next;
+		if (!pci_reverse) {
+			*pci_last_dev_p = dev;
+			pci_last_dev_p = &dev->next;
+		} else {
+			dev->next = pci_devices;
+			pci_devices = dev;
+		}
 
 		/*
 		 * Now insert it into the list of devices held
@@ -217,6 +210,17 @@ __initfunc(unsigned int pci_scan_bus(struct pci_bus *bus, unsigned long *mem_sta
 		 */
 		dev->sibling = bus->devices;
 		bus->devices = dev;
+
+		/*
+		 * In case the latency timer value is less than 32,
+		 * which makes everything very sllooowww, set it to
+		 * 32. Pciutils should be used to fine-tune it later.
+		 * Note that we don't check if the device is a bus-master:
+		 * if it isn't, write to the latency timer should be ignored.
+		 */
+		pcibios_read_config_byte(bus->number, dev->devfn, PCI_LATENCY_TIMER, &tmp);
+		if (tmp < 32)
+			pcibios_write_config_byte(bus->number, dev->devfn, PCI_LATENCY_TIMER, 32);
 
 		/*
 		 * If it's a bridge, scan the bus behind it.
@@ -228,7 +232,8 @@ __initfunc(unsigned int pci_scan_bus(struct pci_bus *bus, unsigned long *mem_sta
 			/*
 			 * Insert it into the tree of buses.
 			 */
-			child = pci_malloc(sizeof(*child), mem_startp);
+			child = kmalloc(sizeof(*child), GFP_ATOMIC);
+			memset(child, 0, sizeof(*child));
 			child->next = bus->children;
 			bus->children = child;
 			child->self = dev;
@@ -263,7 +268,7 @@ __initfunc(unsigned int pci_scan_bus(struct pci_bus *bus, unsigned long *mem_sta
 			    child->secondary = (buses >> 8) & 0xFF;
 			    child->subordinate = (buses >> 16) & 0xFF;
 			    child->number = child->secondary;
-			    cmax = pci_scan_bus(child, mem_startp);
+			    cmax = pci_scan_bus(child);
 			    if (cmax > max) max = cmax;
 			  }
 			else
@@ -280,7 +285,7 @@ __initfunc(unsigned int pci_scan_bus(struct pci_bus *bus, unsigned long *mem_sta
 			    /*
 			     * Now we can scan all subordinate buses:
 			     */
-			    max = pci_scan_bus(child, mem_startp);
+			    max = pci_scan_bus(child);
 			    /*
 			     * Set the subordinate bus number to its real
 			     * value:
@@ -307,34 +312,50 @@ __initfunc(unsigned int pci_scan_bus(struct pci_bus *bus, unsigned long *mem_sta
 }
 
 
-__initfunc(unsigned long pci_init (unsigned long mem_start, unsigned long mem_end))
+__initfunc(void pci_init(void))
 {
-	mem_start = pcibios_init(mem_start, mem_end);
+	pcibios_init();
 
 	if (!pci_present()) {
 		printk("PCI: No PCI bus detected\n");
-		return mem_start;
+		return;
 	}
 
 	printk("PCI: Probing PCI hardware.\n");
 
 	memset(&pci_root, 0, sizeof(pci_root));
-	pci_root.subordinate = pci_scan_bus(&pci_root, &mem_start);
+	pci_root.subordinate = pci_scan_bus(&pci_root);
 
 	/* give BIOS a chance to apply platform specific fixes: */
-	mem_start = pcibios_fixup(mem_start, mem_end);
+	pcibios_fixup();
 
 #ifdef CONFIG_PCI_OPTIMIZE
 	pci_quirks_init();
 #endif
 
-	return mem_start;
+#ifdef CONFIG_PROC_FS
+	proc_bus_pci_init();
+#ifdef CONFIG_PCI_OLD_PROC
+	proc_old_pci_init();
+#endif
+#endif
 }
 
 
 __initfunc(void pci_setup (char *str, int *ints))
 {
 	str = pcibios_setup(str);
-	if (*str)
-		printk(KERN_ERR "PCI: Unknown option `%s'\n", str);
+	while (str) {
+		char *k = strchr(str, ',');
+		if (k)
+			*k++ = 0;
+		if (*str) {
+			if (!(str = pcibios_setup(str)) || !*str)
+				continue;
+			if (!strcmp(str, "reverse"))
+				pci_reverse = 1;
+			else printk(KERN_ERR "PCI: Unknown option `%s'\n", str);
+		}
+		str = k;
+	}
 }

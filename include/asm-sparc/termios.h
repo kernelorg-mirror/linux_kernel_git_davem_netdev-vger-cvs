@@ -1,4 +1,4 @@
-/* $Id: termios.h,v 1.25 1997-03-04 19:36:18 davem Exp $ */
+/* $Id: termios.h,v 1.26 1998-04-12 06:27:19 davem Exp $ */
 #ifndef _SPARC_TERMIOS_H
 #define _SPARC_TERMIOS_H
 
@@ -61,6 +61,8 @@ struct winsize {
 #define N_PPP		3
 #define N_STRIP		4
 #define N_AX25		5
+#define N_X25		6
+#define N_6PACK		7
 
 #ifdef __KERNEL__
 

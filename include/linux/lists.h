@@ -32,7 +32,7 @@
 	(node)->listnam.dl_prev = (new);			\
 	} while (0)
 
-#define DLIST_DELETE(node, listnam)	do {			\
+#define DLIST_DELETE(node, listnam)	do {		\
 	node->listnam.dl_prev->listnam.dl_next =		\
 		node->listnam.dl_next;				\
 	node->listnam.dl_next->listnam.dl_prev =		\

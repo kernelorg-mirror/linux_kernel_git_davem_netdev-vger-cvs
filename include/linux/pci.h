@@ -1,5 +1,5 @@
 /*
- *	$Id: pci.h,v 1.62 1998/03/15 13:50:05 ecd Exp $
+ *	$Id: pci.h,v 1.63 1998/04/10 12:30:11 ecd Exp $
  *
  *	PCI defines and function prototypes
  *	Copyright 1994, Drew Eckhardt
@@ -97,8 +97,8 @@
 #define  PCI_BASE_ADDRESS_MEM_TYPE_1M	0x02	/* Below 1M */
 #define  PCI_BASE_ADDRESS_MEM_TYPE_64	0x04	/* 64 bit address */
 #define  PCI_BASE_ADDRESS_MEM_PREFETCH	0x08	/* prefetchable? */
-#define  PCI_BASE_ADDRESS_MEM_MASK	(~0x0f)
-#define  PCI_BASE_ADDRESS_IO_MASK	(~0x03)
+#define  PCI_BASE_ADDRESS_MEM_MASK	(~0x0fUL)
+#define  PCI_BASE_ADDRESS_IO_MASK	(~0x03UL)
 /* bit 1 is reserved if address_space = 1 */
 
 /* Header type 0 (normal devices) */
@@ -109,7 +109,7 @@
 #define  PCI_ROM_ADDRESS_ENABLE	0x01	/* Write 1 to enable ROM,
 					   bits 31..11 are address,
 					   10..2 are reserved */
-#define PCI_ROM_ADDRESS_MASK	(~0x7ff)
+#define PCI_ROM_ADDRESS_MASK	(~0x7ffUL)
 
 /* 0x34-0x3b are reserved */
 #define PCI_INTERRUPT_LINE	0x3c	/* 8 bits */
@@ -540,7 +540,7 @@
 
 #define PCI_VENDOR_ID_CONTAQ		0x1080
 #define PCI_DEVICE_ID_CONTAQ_82C599	0x0600
-/* ??? Alpha SX164 has reference to device nr 0xc693 as a CYPRESS bridge.  */
+#define PCI_DEVICE_ID_CONTAQ_82C693	0xC693
 
 #define PCI_VENDOR_ID_FOREX		0x1083
 
@@ -994,8 +994,8 @@
 /* Direct configuration space access */
 
 int pcibios_present (void);
-unsigned long pcibios_init (unsigned long memory_start, unsigned long memory_end);
-unsigned long pcibios_fixup (unsigned long memory_start, unsigned long memory_end);
+void pcibios_init(void);
+void pcibios_fixup(void);
 char *pcibios_setup (char *str);
 int pcibios_read_config_byte (unsigned char bus, unsigned char dev_fn,
 			      unsigned char where, unsigned char *val);
@@ -1074,10 +1074,12 @@ struct pci_bus {
 extern struct pci_bus	pci_root;	/* root bus */
 extern struct pci_dev	*pci_devices;	/* list of all devices */
 
-unsigned long pci_init (unsigned long mem_start, unsigned long mem_end);
-void pci_setup (char *str, int *ints);
-void pci_quirks_init (void);
-unsigned int pci_scan_bus (struct pci_bus *bus, unsigned long *mem_startp);
+void pci_init(void);
+void pci_setup(char *str, int *ints);
+void pci_quirks_init(void);
+unsigned int pci_scan_bus(struct pci_bus *bus);
+void proc_bus_pci_init(void);
+void proc_old_pci_init(void);
 
 struct pci_dev *pci_find_device (unsigned int vendor, unsigned int device, struct pci_dev *from);
 struct pci_dev *pci_find_class (unsigned int class, struct pci_dev *from);

@@ -6,9 +6,9 @@
 #ifndef BIOS32_H
 #define BIOS32_H
 
-#warning This driver uses the old PCI interface, please fix it (see Documentation/pci.txt)
-
 #include <linux/pci.h>
+
+#warning This driver uses the old PCI interface, please fix it (see Documentation/pci.txt)
 
 extern inline int __pcibios_read_irq(unsigned char bus, unsigned char dev_fn, unsigned char *to)
 {

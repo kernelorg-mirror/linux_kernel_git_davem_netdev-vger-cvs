@@ -1,4 +1,4 @@
-/* $Id: wd7000.c,v 1.10 1998/01/15 16:16:06 ecd Exp $
+/* $Id: wd7000.c,v 1.11 1998/03/27 06:55:55 davem Exp $
  *  linux/drivers/scsi/wd7000.c
  *
  *  Copyright (C) 1992  Thomas Wuensche
@@ -513,7 +513,7 @@ typedef struct icbRevLvl {
 typedef struct icbUnsMask {	/* I'm totally guessing here */
     unchar op;
     volatile unchar mask[14];	/* mask bits                 */
-#ifdef 0
+#if 0
     unchar rsvd[12];		/* reserved                  */
 #endif
     volatile unchar vue;	/* vendor-unique error code  */

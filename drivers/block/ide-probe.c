@@ -249,7 +249,6 @@ static int do_probe (ide_drive_t *drive, byte cmd)
 {
 	int rc;
 	ide_hwif_t *hwif = HWIF(drive);
-
 	if (drive->present) {	/* avoid waiting for inappropriate probes */
 		if ((drive->media != ide_disk) && (cmd == WIN_IDENTIFY))
 			return 4;
@@ -561,23 +560,14 @@ static int init_irq (ide_hwif_t *hwif)
 	hwgroup->hwif = HWIF(hwgroup->drive);
 	restore_flags(flags);	/* safe now that hwif->hwgroup is set up */
 
-#ifdef __sparc_v9__
-	printk("%s at 0x%016lx-0x%016lx,0x%016lx on irq %x", hwif->name,
-		hwif->io_ports[IDE_DATA_OFFSET], hwif->io_ports[IDE_DATA_OFFSET]+7, hwif->io_ports[IDE_CONTROL_OFFSET], hwif->irq);
-#else
-#if !defined(__mc68000__) && !defined(CONFIG_APUS)
+#ifndef __mc68000__
 	printk("%s at 0x%03x-0x%03x,0x%03x on irq %d", hwif->name,
 		hwif->io_ports[IDE_DATA_OFFSET], hwif->io_ports[IDE_DATA_OFFSET]+7, hwif->io_ports[IDE_CONTROL_OFFSET], hwif->irq);
 #else
 	printk("%s at %p on irq 0x%08x", hwif->name, hwif->io_ports[IDE_DATA_OFFSET], hwif->irq);
-#endif /* __mc68000__ && CONFIG_APUS */
-#endif /* __sparc_v9__ */
+#endif /* __mc68000__ */
 	if (match)
 		printk(" (%sed with %s)", hwif->sharing_irq ? "shar" : "serializ", match->name);
-#if defined(CONFIG_PNPISA) || (defined(CONFIG_PNPISA_MODULE) && defined(CONFIG_BLK_DEV_IDE_MODULE))
-	if (hwif->pnp_device)
-		printk(" (PnP ISA)");
-#endif /* CONFIG_PNPISA */
 	printk("\n");
 	return 0;
 }
@@ -672,6 +662,12 @@ static int hwif_init (ide_hwif_t *hwif)
 #if MAX_HWIFS > 3
 	case IDE3_MAJOR: rfn = &do_ide3_request; break;
 #endif
+#if MAX_HWIFS > 4
+	case IDE4_MAJOR: rfn = &do_ide4_request; break;
+#endif
+#if MAX_HWIFS > 5
+	case IDE5_MAJOR: rfn = &do_ide5_request; break;
+#endif
 	default:
 		printk("%s: request_fn NOT DEFINED\n", hwif->name);
 		return (hwif->present = 0);
@@ -706,10 +702,6 @@ int ideprobe_init (void)
 {
 	unsigned int index;
 	int probe[MAX_HWIFS];
-#if defined(CONFIG_PNPISA) || (defined(CONFIG_PNPISA_MODULE) && defined(CONFIG_BLK_DEV_IDE_MODULE))
-	struct pnp_device *pnp_device;
-	int i;
-#endif /* CONFIG_PNPISA */
 	
 	MOD_INC_USE_COUNT;
 	memset(probe, 0, MAX_HWIFS * sizeof(int));
@@ -721,10 +713,10 @@ int ideprobe_init (void)
 	 */
 	for (index = 0; index < MAX_HWIFS; ++index)
 		if (probe[index])
-			probe_hwif (&ide_hwifs[index]);
+			probe_hwif(&ide_hwifs[index]);
 	for (index = 0; index < MAX_HWIFS; ++index)
 		if (probe[index])
-			hwif_init (&ide_hwifs[index]);
+			hwif_init(&ide_hwifs[index]);
 	ide_register_module(&ideprobe_module);
 	MOD_DEC_USE_COUNT;
 	return 0;

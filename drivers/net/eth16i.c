@@ -266,7 +266,7 @@ static char *version =
 
 
 /* Macro to slow down io between EEPROM clock transitions */
-#define eeprom_slow_io()	udelay(100)	/* FIXME: smaller but right value here */
+#define eeprom_slow_io() 	udelay(100)	/* FIXME: smaller but right value here */
 
 /* Jumperless Configuration Register (BMPR19) */
 #define JUMPERLESS_CONFIG      19

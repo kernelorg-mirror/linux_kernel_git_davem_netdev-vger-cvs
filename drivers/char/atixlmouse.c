@@ -145,7 +145,7 @@ static ssize_t write_mouse(struct file * file, const char * buffer,
 static ssize_t read_mouse(struct file * file, char * buffer,
        size_t count, loff_t *ppos)
 {
-	ssize_t i;
+       ssize_t i;
 
 	if (count < 3)
 		return -EINVAL;

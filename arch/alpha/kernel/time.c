@@ -12,6 +12,10 @@
  *      precision CMOS clock update
  * 1997-01-09    Adrian Sun
  *      use interval timer if CONFIG_RTC=y
+ * 1997-10-29    John Bowman (bowman@math.ualberta.ca)
+ *      fixed tick loss calculation in timer_interrupt
+ *      (round system clock to nearest tick instead of truncating)
+ *      fixed algorithm in time_init for getting time from CMOS clock
  */
 #include <linux/config.h>
 #include <linux/errno.h>
@@ -78,10 +82,21 @@ void timer_interrupt(int irq, void *dev, struct pt_regs * regs)
 	__u32 now;
 	long nticks;
 
+#ifdef __SMP__
+	extern void smp_percpu_timer_interrupt(struct pt_regs *);
+	extern unsigned int boot_cpu_id;
+	/* when SMP, do this for *all* CPUs, 
+	   but only do the rest for the boot CPU */
+	smp_percpu_timer_interrupt(regs);
+	if (smp_processor_id() != boot_cpu_id)
+	  return;
+#endif
+
 	/*
 	 * Estimate how many ticks have passed since the last update.
 	 * Round the result, .5 to even.  When we loose ticks due to
-	 * say using IDE, the clock runs up to 15% slow if we truncate.
+	 * say using IDE, the clock has been seen to run up to 15% slow
+	 * if we truncate.
 	 */
 	now = rpcc();
 	delta = now - state.last_time;
@@ -102,8 +117,8 @@ void timer_interrupt(int irq, void *dev, struct pt_regs * regs)
 	 */
 	if (time_state != TIME_BAD
 	    && xtime.tv_sec > state.last_rtc_update + 660
-	    && xtime.tv_usec > 500000 - (tick >> 1)
-	    && xtime.tv_usec < 500000 + (tick >> 1)) {
+	    && xtime.tv_usec >= 500000 - (tick >> 1)
+	    && xtime.tv_usec <= 500000 + (tick >> 1)) {
 		int tmp = set_rtc_mmss(xtime.tv_sec);
 		state.last_rtc_update = xtime.tv_sec - (tmp ? 600 : 0);
 	}
@@ -149,14 +164,16 @@ void time_init(void)
         void (*irq_handler)(int, void *, struct pt_regs *);
 	unsigned int year, mon, day, hour, min, sec, cc1, cc2;
 
-	/* The Linux interpretation of the CMOS clock register contents:
+	/*
+	 * The Linux interpretation of the CMOS clock register contents:
 	 * When the Update-In-Progress (UIP) flag goes from 1 to 0, the
 	 * RTC registers show the second which has precisely just started.
 	 * Let's hope other operating systems interpret the RTC the same way.
 	 */
-	/* Read RTC exactly on falling edge of update flag */
 	do { } while (!(CMOS_READ(RTC_FREQ_SELECT) & RTC_UIP));
 	do { } while (CMOS_READ(RTC_FREQ_SELECT) & RTC_UIP);
+
+	/* Read cycle counter exactly on falling edge of update flag */
 	cc1 = rpcc();
 
 	/* If our cycle frequency isn't valid, go another round and give
@@ -174,9 +191,11 @@ void time_init(void)
 	}
 
 	/* From John Bowman <bowman@math.ualberta.ca>: allow the values
-	   to settle.  2.2ms is a good target.  */
+	   to settle, as the Update-In-Progress bit going low isn't good
+	   enough on some hardware.  2ms is our guess; we havn't found 
+	   bogomips yet, but this is close on a 500Mhz box.  */
 	__delay(1000000);
-		
+
 	sec = CMOS_READ(RTC_SECONDS);
 	min = CMOS_READ(RTC_MINUTES);
 	hour = CMOS_READ(RTC_HOURS);

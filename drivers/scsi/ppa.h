@@ -12,8 +12,6 @@
 
 #define   PPA_VERSION   "1.39a"
 
-#include <linux/config.h>
-
 /* Use the following to enable certain chipset support
  * Default is PEDANTIC = 3
  */

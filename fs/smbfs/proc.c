@@ -23,6 +23,8 @@
 #include <linux/smbno.h>
 #include <linux/smb_mount.h>
 
+#include <asm/string.h>
+
 #define SMBFS_PARANOIA 1
 /* #define SMBFS_DEBUG_TIMESTAMP 1 */
 /* #define SMBFS_DEBUG_VERBOSE 1 */

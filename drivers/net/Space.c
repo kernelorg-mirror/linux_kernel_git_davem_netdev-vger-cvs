@@ -295,8 +295,8 @@ __initfunc(static int ethif_probe(struct device *dev))
 #ifdef CONFIG_ARM_AM79C961A
 	&& am79c961_probe(dev)
 #endif
-#ifdef CONFIG_EPIC
-        && epic100_probe(dev)
+#ifdef CONFIG_EPIC100
+	&& epic100_probe(dev)
 #endif
 #ifdef CONFIG_RTL8139
         && rtl8139_probe(dev)
@@ -438,9 +438,9 @@ static struct device eth4_dev = {
 static struct device eth3_dev = {
     "eth3", 0,0,0,0,ETH_NOPROBE_ADDR /* I/O base*/, 0,0,0,0, &eth4_dev, ethif_probe };
 static struct device eth2_dev = {
-    "eth2", 0,0,0,0,ETH_NOPROBE_ADDR /* I/O base*/, 0,0,0,0, &eth3_dev, ethif_probe };
+    "eth2", 0,0,0,0,ETH0_ADDR /* I/O base*/, 0,0,0,0, &eth3_dev, ethif_probe };
 static struct device eth1_dev = {
-    "eth1", 0,0,0,0,ETH_NOPROBE_ADDR /* I/O base*/, 0,0,0,0, &eth2_dev, ethif_probe };
+    "eth1", 0,0,0,0,ETH0_ADDR /* I/O base*/, 0,0,0,0, &eth2_dev, ethif_probe };
 
 static struct device eth0_dev = {
     "eth0", 0, 0, 0, 0, ETH0_ADDR, ETH0_IRQ, 0, 0, 0, &eth1_dev, ethif_probe };

@@ -418,14 +418,6 @@ else
   endif
 endif
 
-ifeq ($(CONFIG_EPIC),y)
-L_OBJS += epic100.o
-else
-  ifeq ($(CONFIG_EPIC),m)
-  M_OBJS += epic100.o
-  endif
-endif
-
 ifeq ($(CONFIG_RTL8139),y)
 L_OBJS += rtl8139.o
 else
@@ -601,6 +593,14 @@ L_OBJS += lapbether.o
 else
   ifeq ($(CONFIG_LAPBETHER),m)
   M_OBJS += lapbether.o
+  endif
+endif
+
+ifeq ($(CONFIG_EPIC100),y)
+L_OBJS += epic100.o
+else
+  ifeq ($(CONFIG_EPIC100),m)
+  M_OBJS += epic100.o
   endif
 endif
 

@@ -16,7 +16,6 @@
 #include "tables.h"
 
 extern struct file_operations fat_dir_operations;
-extern int fat_get_cluster(struct inode *, int);
 
 EXPORT_SYMBOL(fat_add_cluster);
 EXPORT_SYMBOL(fat_bmap);

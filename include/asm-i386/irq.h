@@ -21,11 +21,4 @@
 extern void disable_irq(unsigned int);
 extern void enable_irq(unsigned int);
 
-extern int set_irq_handler(unsigned int irq,
-                           void (*handler)(int, void *, struct pt_regs *),
-                           unsigned long flags,
-                           const char *device,
-                           void *dev_id);
-#include <linux/pnp-resource.h>
-
 #endif /* _ASM_IRQ_H */

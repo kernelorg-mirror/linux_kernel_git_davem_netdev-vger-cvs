@@ -7,18 +7,12 @@
  * Kernel io-region resource management
  */
 
-#include <linux/config.h>
 #include <linux/sched.h>
 #include <linux/kernel.h>
 #include <linux/errno.h>
 #include <linux/types.h>
 #include <linux/ioport.h>
 #include <linux/init.h>
-
-/*
- *	FIXME: for 2.2 this ought to be dynamic. With 256 serial ports
- *	this just doesnt rock..
- */
 
 #define IOTABLE_SIZE 128
 
@@ -74,19 +68,6 @@ static resource_entry_t *find_gap(resource_entry_t *root,
 }
 
 /*
- *	The PnP drivers replaces this code. Messy for now but we should
- *	move solely to the PnP drivers ASAP. The existing scheme doesn't
- *	tag memory regions and cannot cope with partially decoded devices
- *	(like some thicker ISA bus junk).
- *
- *	Dave - can you fold the sun memory area devices into PnP resource
- *	ok ?
- */
- 
- 
-#ifndef CONFIG_KERNEL_PNP_RESOURCE
-
-/*
  * Call this from the device driver to register the ioport region.
  */
 void request_region(unsigned long from, unsigned long num, const char *name)
@@ -138,8 +119,6 @@ int check_region(unsigned long from, unsigned long num)
 {
 	return (find_gap(&iolist, from, num) == NULL) ? -EBUSY : 0;
 }
-
-#endif
 
 #ifdef __sparc__   /* Why to carry unused code on other architectures? */
 /*

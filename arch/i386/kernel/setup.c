@@ -32,9 +32,6 @@
 #ifdef CONFIG_BLK_DEV_RAM
 #include <linux/blk.h>
 #endif
-#ifdef CONFIG_PNP_BLDCONFIG
-#include <linux/pnp-boot.h>
-#endif
 #ifdef CONFIG_ABSTRACT_CONSOLE
 #include <linux/console.h>
 #endif
@@ -43,7 +40,7 @@
 #include <asm/smp.h>
 
 /*
- * Machine setup.
+ * Machine setup..
  */
 
 char ignore_irq13 = 0;		/* set if exception 16 works */
@@ -105,9 +102,7 @@ extern char empty_zero_page[PAGE_SIZE];
 #define KERNEL_START (*(unsigned long *) (PARAM+0x214))
 #define INITRD_START (*(unsigned long *) (PARAM+0x218))
 #define INITRD_SIZE (*(unsigned long *) (PARAM+0x21c))
-#define PNP_BLD_START (*(unsigned long *) (PARAM+0x220))
-#define PNP_BLD_SIZE (*(unsigned long *) (PARAM+0x224))
-#define SYS_DESC_TABLE (*(struct sys_desc_table_struct*)(PARAM+0x228))
+#define SYS_DESC_TABLE (*(struct sys_desc_table_struct*)(PARAM+0x220))
 #define COMMAND_LINE ((char *) (PARAM+2048))
 #define COMMAND_LINE_SIZE 256
 
@@ -215,16 +210,6 @@ __initfunc(void setup_arch(char **cmdline_p,
 			    initrd_end,memory_end);
 			initrd_start = 0;
 		}
-	}
-#endif
-#ifdef CONFIG_PNP_BLDCONFIG
-	pnpinfo_start = PNP_BLD_START ? PNP_BLD_START + PAGE_OFFSET : 0;
-	pnpinfo_end = pnpinfo_start+PNP_BLD_SIZE;
-	if (pnpinfo_end > memory_end)
-	{
-		printk("PnP info extends beyond end of memory "
-			"(0x%08lx > 0x%08lx)\ndisabling PnP info\n",
-			pnpinfo_end,memory_end);
 	}
 #endif
 
