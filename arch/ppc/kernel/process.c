@@ -30,6 +30,7 @@
 #include <linux/user.h>
 #include <linux/elf.h>
 #include <linux/elf.h>
+#include <linux/init.h>
 
 #include <asm/pgtable.h>
 #include <asm/uaccess.h>
@@ -439,7 +440,7 @@ print_backtrace(unsigned long *sp)
 /*
  * Low level print for debugging - Cort
  */
-int ll_printk(const char *fmt, ...)
+__initfunc(int ll_printk(const char *fmt, ...))
 {
         va_list args;
 	char buf[256];
@@ -455,7 +456,7 @@ int ll_printk(const char *fmt, ...)
 int lines = 24, cols = 80;
 int orig_x = 0, orig_y = 0;
 
-void ll_puts(const char *s)
+__initfunc(void ll_puts(const char *s))
 {
 	int x,y;
 	char *vidmem = (char *)/*(_ISA_MEM_BASE + 0xB8000) */0xD00B8000;
