@@ -1,7 +1,8 @@
-/* $Id: bitops.h,v 1.30 1996-06-02 00:02:08 ecd Exp $
+/* $Id: bitops.h,v 1.31 1996-08-04 08:54:35 ecd Exp $
  * bitops.h: Bit string operations on the Sparc.
  *
- * Copyright 1995, David S. Miller (davem@caip.rutgers.edu).
+ * Copyright 1995 David S. Miller (davem@caip.rutgers.edu)
+ * Copyright 1996 Eddie C. Dost   (ecd@skynet.be)
  */
 
 #ifndef _SPARC_BITOPS_H
@@ -166,7 +167,7 @@ extern __inline__ unsigned long find_next_zero_bit(void *addr, unsigned long siz
 	tmp = *p;
 
 found_first:
-	tmp |= ~0UL >> size;
+	tmp |= ~0UL << size;
 found_middle:
 	return result + ffz(tmp);
 }
@@ -245,6 +246,12 @@ extern __inline__ int ext2_test_bit(int nr, const void * addr)
 	return ((mask & *ADDR) != 0);
 }
 
+extern __inline__ unsigned long __swab32(unsigned long value)
+{
+        return ((value >> 24) | ((value >> 8) & 0xff00) |
+               ((value << 8) & 0xff0000) | (value << 24));
+}     
+
 #define ext2_find_first_zero_bit(addr, size) \
         ext2_find_next_zero_bit((addr), (size), 0)
 
@@ -260,7 +267,7 @@ extern __inline__ unsigned long ext2_find_next_zero_bit(void *addr, unsigned lon
 	offset &= 31UL;
 	if(offset) {
 		tmp = *(p++);
-		tmp |= ~0UL << (32-offset);
+		tmp |= __swab32(~0UL >> (32-offset));
 		if(size < 32)
 			goto found_first;
 		if(~tmp)
@@ -279,10 +286,9 @@ extern __inline__ unsigned long ext2_find_next_zero_bit(void *addr, unsigned lon
 	tmp = *p;
 
 found_first:
-	tmp |= ~0UL << size;
+	return result + ffz(__swab32(tmp) | (~0UL << size));
 found_middle:
-	tmp = ((tmp>>24) | ((tmp>>8)&0xff00) | ((tmp<<8)&0xff0000) | (tmp<<24));
-	return result + ffz(tmp);
+	return result + ffz(__swab32(tmp));
 }
 
 #endif /* __KERNEL__ */
