@@ -1,4 +1,4 @@
-# $Id: config.in,v 1.67 1998/08/15 06:50:53 paulus Exp $
+# $Id: config.in,v 1.68 1998/08/16 21:50:39 geert Exp $
 # For a description of the syntax of this configuration file,
 # see the Configure script.
 #
@@ -93,6 +93,7 @@ bool 'Support for PowerMac ADB mouse' CONFIG_ADBMOUSE
 bool 'Support for Open Firmware device tree in /proc' CONFIG_PROC_DEVICETREE
 bool 'Include kgdb kernel debugger' CONFIG_KGDB
 bool 'Include xmon kernel debugger' CONFIG_XMON
+bool 'Support for TotalImpact TotalMP' CONFIG_TOTALMP
 
 if [ "$CONFIG_APUS" = "y" ]; then
   define_bool CONFIG_FB_CONSOLE y

@@ -23,6 +23,9 @@ endif
 ifdef CONFIG_KGDB
 O_OBJS += ppc-stub.o
 endif
+ifdef CONFIG_TOTALMP
+O_OBJS += totalmp.o
+endif
 
 ifeq ($(CONFIG_MBX),y)
 O_OBJS += mbx_setup.o mbx_pci.o softemu8xx.o
