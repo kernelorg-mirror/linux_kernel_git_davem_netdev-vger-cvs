@@ -421,11 +421,8 @@ static inline int setup(void)
 extern int sys_waitpid(int, int *, int);
 static inline pid_t wait(int * wait_stat)
 {
-	long retval, i;
-	printk("[%d]wait(%p)\n", current->pid, wait_stat);
+	long retval;
 	retval = waitpid(-1,wait_stat,0);
-	printk("[%d]wait(%p) returned %ld\n", current->pid, wait_stat, retval);
-	for (i = 0; i < 1000000000; i++);
 	return retval;
 }
 
