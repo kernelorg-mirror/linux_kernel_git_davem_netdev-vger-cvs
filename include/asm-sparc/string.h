@@ -132,7 +132,7 @@ extern __inline__ char *strncpy(char *dest, const char *source, size_t cpylen)
 
 extern __inline__ char *strcat(char *dest, const char *src)
 {
-  register char *retval;
+  register char *retval = 0;
   register char temp=0;
 
   __asm__ __volatile__("or %%g0, %1, %0\n\t"
@@ -326,8 +326,8 @@ extern __inline__ void *memcpy(void *dest, const void *src, size_t count)
 
 extern __inline__ void *memmove(void *dest, const void *src, size_t count)
 {
-  register void *retval;
-  register char tmp;
+  register void *retval = 0;
+  register char tmp = 0;
 
   __asm__ __volatile__("or %%g0, %1, %1\n\t"
 		       "add %3, -1, %3\n\t"
