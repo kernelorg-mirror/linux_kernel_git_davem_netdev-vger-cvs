@@ -219,9 +219,11 @@ unsigned long paging_init(unsigned long start_mem, unsigned long end_mem)
 	  continue;
 
 	  good_address:
-	  /* create pte entry */
-	  if(address >= (((unsigned long) &end) + 524288))
+	  /* Create pte entry and bzero out that page. */
+	  if(address >= (((unsigned long) &end) + 524288)) {
 	    put_pte(address, pte_val(mk_pte(address, PAGE_KERNEL)));
+	    memset((void *) address, 0, PAGE_SIZE);
+	  }
 
 	  curpte++;
 	  if(curpte > 63) {
