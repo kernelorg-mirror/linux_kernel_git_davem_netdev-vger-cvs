@@ -1,4 +1,4 @@
-/* $Id: pgtable.h,v 1.56 1997-08-10 06:06:27 davem Exp $
+/* $Id: pgtable.h,v 1.57 1997-08-13 04:44:20 paulus Exp $
  * pgtable.h: SpitFire page table operations.
  *
  * Copyright 1996,1997 David S. Miller (davem@caip.rutgers.edu)
@@ -165,6 +165,7 @@ extern void *sparc_init_alloc(unsigned long *kbrk, unsigned long size);
 
 /* This operation in unnecessary on the SpitFire since D-CACHE is write-through. */
 #define flush_page_to_ram(page)			do { } while (0)
+#define flush_icache_range(start, end)		do { } while (0)
 
 extern void __flush_cache_all(void);
 

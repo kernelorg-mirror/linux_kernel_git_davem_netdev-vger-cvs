@@ -18,6 +18,7 @@ extern void flush_tlb_range(struct mm_struct *mm, unsigned long start,
 #define flush_cache_mm(mm)		do { } while (0)
 #define flush_cache_range(mm, a, b)	do { } while (0)
 #define flush_cache_page(vma, p)	do { } while (0)
+extern void flush_icache_range(unsigned long, unsigned long);
 
 /*
  * For the page specified, write modified lines in the data cache
