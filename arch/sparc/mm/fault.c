@@ -96,7 +96,7 @@ int prom_v3_probe_memory (void)
     printk("too many SIMMs.\n");
     halt();
   }
-  prom_getprop(mem, "reg", (char *) vmem, sizeof(vmem));
+  prom_getprop(mem, "available", (char *) vmem, sizeof(vmem));
 
   /* Move SPARC-dependent data to the Linux-dependent data. */
   tally=0;
