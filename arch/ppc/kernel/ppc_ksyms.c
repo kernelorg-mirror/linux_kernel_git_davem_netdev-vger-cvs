@@ -32,6 +32,7 @@ extern void SingleStepException(struct pt_regs *regs);
 extern int sys_sigreturn(struct pt_regs *regs);
 extern unsigned lost_interrupts;
 extern void do_lost_interrupts(unsigned long);
+extern int do_signal(sigset_t *, struct pt_regs *);
 
 EXPORT_SYMBOL(do_signal);
 EXPORT_SYMBOL(syscall_trace);
