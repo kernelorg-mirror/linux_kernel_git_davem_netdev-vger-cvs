@@ -798,29 +798,9 @@ soundcard_init(void)
 
 static unsigned int irqs = 0;
 
-#ifdef MODULE
-static void
-free_all_irqs(void)
-{
-	int i;
-
-	for (i = 0; i < 31; i++)
-	{
-		if (irqs & (1ul << i))
-		{
-			printk(KERN_WARNING "Sound warning: IRQ%d was left allocated - fixed.\n", i);
-			snd_release_irq(i, NULL);
-		}
-	}
-	irqs = 0;
-}
-
-char            kernel_version[] = UTS_RELEASE;
-
-#endif
-
-static int      sound[20] =
-{0};
+static int      sound[20] = {
+	0
+};
 
 int init_module(void)
 {
@@ -884,7 +864,6 @@ void cleanup_module(void)
 	}
 #endif
 	sound_unload_drivers();
-	free_all_irqs();	/* If something was left allocated by accident */
 	sequencer_unload();
 
 	for (i = 0; i < MAX_DMA_CHANNELS; i++)
@@ -902,35 +881,6 @@ void cleanup_module(void)
 
 }
 #endif
-
-int snd_set_irq_handler(int interrupt_level, void (*iproc) (int, void *, struct pt_regs *), char *name, int *osp, void *dev_id)
-{
-	int retcode;
-	unsigned long flags;
-
-	save_flags(flags);
-	cli();
-	retcode = request_irq(interrupt_level, iproc, 0, name, dev_id);
-	
-	if (retcode < 0)
-	{
-		printk(KERN_ERR "Sound: IRQ%d already in use\n", interrupt_level);
-	}
-	else
-		irqs |= (1ul << interrupt_level);
-
-	restore_flags(flags);
-	return retcode;
-}
-
-void snd_release_irq(int vect, void *dev_id)
-{
-	if (!(irqs & (1ul << vect)))
-		return;
-
-	irqs &= ~(1ul << vect);
-	free_irq(vect, dev_id);
-}
 
 int sound_alloc_dma(int chn, char *deviceID)
 {
