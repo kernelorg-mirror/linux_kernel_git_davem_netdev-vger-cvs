@@ -1,9 +1,9 @@
-/* $Id: srmmu.c,v 1.71 1996-05-11 20:17:49 davem Exp $
+/* $Id: srmmu.c,v 1.72 1996-05-29 10:10:02 ecd Exp $
  * srmmu.c:  SRMMU specific routines for memory management.
  *
  * Copyright (C) 1995 David S. Miller  (davem@caip.rutgers.edu)
  * Copyright (C) 1995 Peter A. Zaitcev (zaitcev@ithil.mcst.ru)
- * Copyright (C) 1996 Eddie C. Dost    (ecd@pool.informatik.rwth-aachen.de)
+ * Copyright (C) 1996 Eddie C. Dost    (ecd@skynet.be)
  */
 
 #include <linux/config.h>

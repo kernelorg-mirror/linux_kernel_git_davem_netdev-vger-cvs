@@ -1,8 +1,8 @@
-/* $Id: msi.h,v 1.1 1996-04-20 10:14:32 davem Exp $
+/* $Id: msi.h,v 1.2 1996-05-29 10:05:52 ecd Exp $
  * msi.h:  Defines specific to the MBus - Sbus - Interface.
  *
  * Copyright (C) 1996 David S. Miller (davem@caip.rutgers.edu)
- * Copyright (C) 1996 Eddie C. Dost   (ecd@pool.informatik.rwth-aachen.de)
+ * Copyright (C) 1996 Eddie C. Dost   (ecd@skynet.be)
  */
 
 #ifndef _SPARC_MSI_H
