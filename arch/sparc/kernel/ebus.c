@@ -1,4 +1,4 @@
-/* $Id: ebus.c,v 1.6 1999-10-18 01:46:41 zaitcev Exp $
+/* $Id: ebus.c,v 1.7 1999-10-25 01:48:47 zaitcev Exp $
  * ebus.c: PCI to EBus bridge device.
  *
  * Copyright (C) 1997  Eddie C. Dost  (ecd@skynet.be)
@@ -167,8 +167,9 @@ void __init fill_ebus_device(int node, struct linux_ebus_device *dev)
 		dev->resource[i].start = 0;
 		if ((baseaddr = dev->bus->self->resource[n].start +
 		    regs[i].phys_addr) != 0) {
-			/* dev->resource[i].name = dev->prom_name; */	/* aliases */
-			if ((baseaddr = ioremap(baseaddr, regs[i].reg_size)) == 0) {
+			/* dev->resource[i].name = dev->prom_name; */
+			if ((baseaddr = (unsigned long) ioremap(baseaddr,
+			    regs[i].reg_size)) == 0) {
 				panic("ebus: unable to remap dev %s",
 				    dev->prom_name);
 			}
