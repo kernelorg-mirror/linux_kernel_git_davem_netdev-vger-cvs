@@ -39,11 +39,8 @@ asmlinkage int sys_idle(void)
 
 	/* endless idle loop with no priority at all */
 	current->counter = -100;
-	for (;;) {
-		TURN_ON_LED;
+	for (;;)
 		schedule();
-		TURN_OFF_LED;
-	}
 }
 
 void hard_reset_now(void)
@@ -211,5 +208,4 @@ void start_thread(struct pt_regs * regs, unsigned long pc, unsigned long sp)
 	 */
 	sp -= REGWIN_SZ;
 	regs->u_regs[UREG_FP] = sp;
-	/* XXX Someday we will need to deal with the FPU state XXX */
 }

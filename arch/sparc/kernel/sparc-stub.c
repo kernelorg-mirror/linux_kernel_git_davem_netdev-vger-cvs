@@ -158,7 +158,6 @@ unsigned long get_sun4csegmap(unsigned long addr)
 	__asm__ __volatile__("\n\tlduba [%1] %2, %0\n\t" : 
 			     "=r" (entry) :
 			     "r" (addr), "i" (ASI_SEGMAP));
-
 	return entry;
 }
 
@@ -173,8 +172,6 @@ static inline void copy_ttentry(struct tt_entry *src, struct tt_entry *dest)
 	dest->inst_two = src->inst_two;
 	dest->inst_three = src->inst_three;
 	dest->inst_four = src->inst_four;
-
-	return;
 }
 
 /* Initialize the kgdb_savettable so that debugging can commence */
@@ -183,12 +180,9 @@ static void eh_init(void)
 	int i, flags;
 
 	save_flags(flags); cli();
-
 	for(i=0; i < 256; i++)
 		copy_ttentry(&sparc_ttable[i], &kgdb_savettable[i]);
-
 	restore_flags(flags);
-	return;
 }
 
 /* Install an exception handler for kgdb */
@@ -208,28 +202,10 @@ static void exceptionHandler(int tnum, trapfunc_t trap_entry)
 	sparc_ttable[tnum].inst_three = SPARC_NOP;
 	sparc_ttable[tnum].inst_four = SPARC_NOP;
 
-	/* we be done */
 	restore_flags(flags);
-	return;
 }
-
-#if 0
-/* Restore handler we have saved. */
-static void restoreHandler(int tnum)
-{
-	int flags;
-
-	save_flags(flags); cli();
-
-	copy_ttentry(&kgdb_savettable[tnum], &sparc_ttable[tnum]);
-
-	restore_flags(flags);
-	return;
-}
-#endif
 
 /* Convert ch from a hex digit to an int */
-
 static int
 hex(unsigned char ch)
 {
@@ -243,7 +219,6 @@ hex(unsigned char ch)
 }
 
 /* scan for the sequence $<data>#<checksum>     */
-
 static void
 getpacket(char *buffer)
 {
@@ -380,7 +355,6 @@ hex2mem(char *buf, char *mem, int count)
 		ch |= hex(*buf++);
 		*mem++ = ch;
 	}
-
 	return mem;
 }
 

@@ -8,18 +8,6 @@
  *  Copyright (C) 1995 Pete A. Zaitcev (zaitcev@jamica.lab.ipmce.su)
  */
 
-/*
- * IRQ's are in fact implemented a bit like signal handlers for the kernel.
- * The same sigaction struct is used, and with similar semantics (ie there
- * is a SA_INTERRUPT flag etc). Naturally it's not a 1:1 relation, but there
- * are similarities.
- *
- * sa_handler(int irq_NR) is the default function called (0 if no).
- * sa_mask is horribly ugly (I won't even mention it)
- * sa_flags contains various info: SA_INTERRUPT etc
- * sa_restorer is the unused
- */
-
 #include <linux/config.h>
 #include <linux/ptrace.h>
 #include <linux/errno.h>
@@ -42,24 +30,19 @@
 #include <asm/io.h>
 
 /* Pointer to the interrupt enable byte */
-/* XXX Ugh, this is so sun4c specific it's driving me nuts. XXX */
 unsigned char *interrupt_enable = 0;
 struct sun4m_intregs *sun4m_interrupts;
 
-/* XXX Needs to handle Sun4m semantics XXX */
 void
 disable_irq(unsigned int irq_nr)
 {
 	unsigned long flags;
 	unsigned char current_mask, new_mask;
 
-	if(sparc_cpu_model != sun4c) return;
-
-	save_flags(flags);
-	cli();
-
+	if(sparc_cpu_model != sun4c)
+		return;
+	save_flags(flags); cli();
 	current_mask = *interrupt_enable;
-
 	switch(irq_nr) {
 	case 1:
 		new_mask = ((current_mask) & (~(SUN4C_INT_E1)));
@@ -79,25 +62,19 @@ disable_irq(unsigned int irq_nr)
 	};
   
 	*interrupt_enable = new_mask;
-
 	restore_flags(flags);
-	return;
 }
 
-/* XXX Needs to handle sun4m semantics XXX */
 void
 enable_irq(unsigned int irq_nr)
 {
 	unsigned long flags;
 	unsigned char current_mask, new_mask;
 
-	if(sparc_cpu_model != sun4c) return;
-
-	save_flags(flags);
-	cli();
-
+	if(sparc_cpu_model != sun4c)
+		return;
+	save_flags(flags); cli();
 	current_mask = *interrupt_enable;
-
 	switch(irq_nr) {
 	case 1:
 		new_mask = ((current_mask) | SUN4C_INT_E1);
@@ -117,10 +94,7 @@ enable_irq(unsigned int irq_nr)
 	};
 
 	*interrupt_enable = new_mask;
-
 	restore_flags(flags);
-
-	return;
 }
 
 /*
@@ -176,8 +150,7 @@ free_irq(unsigned int irq)
                 printk("Trying to free free IRQ%d\n", irq);
                 return;
         }
-        save_flags(flags);
-        cli();
+        save_flags(flags); cli();
         disable_irq(irq);
         action->handler = NULL;
         action->flags = 0;
@@ -191,16 +164,16 @@ unexpected_irq(int irq, struct pt_regs * regs)
 {
         int i;
 
-        prom_printf("IO device interrupt, irq = %d\n", irq);
-        prom_printf("PC = %08lx NPC = %08lx FP=%08lx\n", regs->pc, 
+        printk("IO device interrupt, irq = %d\n", irq);
+        printk("PC = %08lx NPC = %08lx FP=%08lx\n", regs->pc, 
 		    regs->npc, regs->u_regs[14]);
-        prom_printf("Expecting: ");
+        printk("Expecting: ");
         for (i = 0; i < 16; i++)
                 if (irq_action[i].handler)
                         prom_printf("[%s:%d:0x%x] ", irq_action[i].name, (int) i,
 			       (unsigned int) irq_action[i].handler);
-        prom_printf("AIEEE\n");
-	prom_halt();
+        printk("AIEEE\n");
+	panic("bogus interrupt received");
 }
 
 void
@@ -208,13 +181,10 @@ handler_irq(int irq, struct pt_regs * regs)
 {
 	struct irqaction * action = irq_action + irq;
 
-	if(irq==4) printk("Soft IRQ level 4 taken, handler=%p\n",
-			  action->handler);
-	if (!action->handler) {
+	if (!action->handler)
 		unexpected_irq(irq, regs);
-		return;
-	}
-	action->handler(irq, regs);
+	else
+		action->handler(irq, regs);
 }
 
 /*
@@ -258,16 +228,13 @@ request_fast_irq(unsigned int irq, void (*handler)(int, struct pt_regs *),
 
 	if(irq > 14)
 		return -EINVAL;
-
 	action = irq + irq_action;
 	if(action->handler)
 		return -EBUSY;
-
 	if(!handler)
 		return -EINVAL;
 
-	save_flags(flags);
-	cli();
+	save_flags(flags); cli();
 
 	/* Dork with trap table if we get this far. */
 	sparc_ttable[SP_TRAP_IRQ1+(irq-1)].inst_one =
@@ -293,37 +260,27 @@ request_irq(unsigned int irq, void (*handler)(int, struct pt_regs *),
 	struct irqaction *action;
 	unsigned long flags;
 
-	if(irq > 14)  /* Only levels 1-14 are valid on the Sparc. */
+	if(irq > 14)
 		return -EINVAL;
 
 	/* sched_init() requesting the timer IRQ */
-	if(irq == 0) {
+	if(irq == 0)
 		irq = 10;
-	}
-
 	action = irq + irq_action;
-
 	if(action->handler)
 		return -EBUSY;
-
 	if(!handler)
 		return -EINVAL;
 
-	save_flags(flags);
-	cli();
-
+	save_flags(flags); cli();
 	action->handler = handler;
 	action->flags = irqflags;
 	action->mask = 0;
 	action->name = devname;
-
 	enable_irq(irq);
-
-	/* Init the timer/clocks if necessary. */
-	if(irq == 10) probe_clock();
-
+	if(irq == 10)
+		probe_clock();
 	restore_flags(flags);
-
 	return 0;
 }
 
@@ -335,10 +292,8 @@ sun4c_init_IRQ(void)
 
 	ie_node = prom_searchsiblings (prom_getchild(prom_root_node),
 				       "interrupt-enable");
-	if(ie_node == 0) {
-		prom_printf("Cannot find /interrupt-enable node\n");
-		prom_halt();
-	}
+	if(ie_node == 0)
+		panic("Cannot find /interrupt-enable node");
 	/* Depending on the "address" property is bad news... */
 	prom_getproperty(ie_node, "reg", (char *) int_regs, sizeof(int_regs));
 	sparc_alloc_io(int_regs[0].phys_addr, (void *) INTREG_VADDR,
@@ -350,7 +305,6 @@ sun4c_init_IRQ(void)
 	/* Default value, accept interrupts, but no one is actually active */
 	*interrupt_enable = (SUN4C_INT_ENABLE);
 	sti(); /* Turn irq's on full-blast. */
-	return;
 }
 
 void
@@ -366,10 +320,7 @@ sun4m_init_IRQ(void)
 	if((ie_node = prom_searchsiblings(prom_getchild(prom_root_node), "obio")) == 0 ||
 	   (ie_node = prom_getchild (ie_node)) == 0 ||
 	   (ie_node = prom_searchsiblings (ie_node, "interrupt")) == 0)
-	{
-		prom_printf("Cannot find /obio/interrupt node\n");
-		prom_halt();
-	}
+		panic("Cannot find /obio/interrupt node\n");
 	num_regs = prom_getproperty(ie_node, "reg", (char *) int_regs,
 				    sizeof(int_regs));
 	num_regs = (num_regs/sizeof(struct linux_prom_registers));
@@ -389,27 +340,7 @@ sun4m_init_IRQ(void)
 		       int_regs[num_regs-1].which_io, 0x0);
 
 	sun4m_interrupts = (struct sun4m_intregs *) INTREG_VADDR;
-
-#if 0
-	prom_printf("Interrupt register dump...\n");
-
-	for(i=0; i<NCPUS; i++)
-		prom_printf("cpu%d: tbt %08x\n", i,
-		       sun4m_interrupts->cpu_intregs[i].tbt);
-
-	prom_printf("Master tbt %08x\n", sun4m_interrupts->tbt);
-	prom_printf("Master irqs %08x\n", sun4m_interrupts->irqs);
-	prom_printf("Master set %08x\n", sun4m_interrupts->set);
-	prom_printf("Master clear %08x\n", sun4m_interrupts->clear);
-	prom_printf("Undirected ints taken by: %08x\n",
-	       sun4m_interrupts->undirected_target);
-
-	prom_halt();
-#endif
-
 	sti();
-
-	return;
 }
 
 void
@@ -423,10 +354,7 @@ init_IRQ(void)
 		sun4m_init_IRQ();
 		break;
 	default:
-		prom_printf("Cannot initialize IRQ's on this Sun machine...\n");
-		halt();
+		panic("Cannot initialize IRQ's on this Sun machine...");
 		break;
 	};
-
-	return;
 }

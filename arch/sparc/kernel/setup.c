@@ -4,10 +4,6 @@
  *  Copyright (C) 1995  David S. Miller (davem@caip.rutgers.edu)
  */
 
-/*
- * bootup setup stuff..
- */
-
 #include <linux/errno.h>
 #include <linux/sched.h>
 #include <linux/kernel.h>
@@ -26,16 +22,14 @@
 #include <asm/io.h>
 #include <asm/kgdb.h>
 #include <asm/processor.h>
-#include <asm/oplib.h>    /* The PROM is your friend... */
+#include <asm/oplib.h>
 #include <asm/page.h>
 #include <asm/pgtable.h>
 #include <asm/traps.h>
 #include <asm/vaddrs.h>
 #include <asm/kdebug.h>
 
-/*
- * Gcc is hard to keep happy ;-)
- */
+/* XXX Do we still need this? XXX */
 struct screen_info screen_info = {
 	0, 0,			/* orig-x, orig-y */
 	{ 0, 0, },		/* unused */
@@ -61,6 +55,7 @@ unsigned long bios32_init(unsigned long memory_start, unsigned long memory_end)
 
 extern unsigned long trapbase;
 
+/* Pretty sick eh? */
 void prom_sync_me(void)
 {
 	unsigned long prom_tbr, flags;
@@ -202,35 +197,21 @@ void setup_arch(char **cmdline_p,
 		  break;
 	  };
 
-	/* sparc_cpu_model needs to be set properly before the call
-	 * to boot_flags_init().
-	 */
 	boot_flags_init(*cmdline_p);
-
-	/* Synchronize with debugger if necessary.  Grrr, have to check
-	 * the boot flags too. ;(
-	 */
 	if((boot_flags&BOOTME_DEBUG) && (linux_dbvec!=0) && 
 	   ((*(short *)linux_dbvec) != -1)) {
 		printk("Booted under KADB. Syncing trap table.\n");
 		(*(linux_dbvec->teach_debugger))();
 	}
-
 	if((boot_flags & BOOTME_KGDB)) {
 		set_debug_traps();
 		breakpoint();
 	}
 
-	/* probe_devices() expects this to be done. */
 	get_idprom();
-
-	/* Set pointers to memory management routines. */
 	load_mmu();
-
-	/* Probe for memory. */
 	total = prom_probe_memory();
 	*memory_start_p = (((unsigned long) &end));
-
 	printk("Physical Memory: %d bytes (in hex %08lx)\n", (int) total,
 		    (unsigned long) total);
 
@@ -243,20 +224,14 @@ void setup_arch(char **cmdline_p,
 		end_of_phys_memory = sp_banks[i].base_addr + sp_banks[i].num_bytes;
 	}
 
-	/* Set prom sync hook pointer */
 	prom_setsync(prom_sync_me);
 
 	/* Due to stack alignment restrictions and assumptions... */
 	init_task.kernel_stack_page = (unsigned long) &bootup_kstack;
 	bootup_kstack = STACK_MAGIC;
 	bootup_stack = STACK_MAGIC;
-
-	/* Since not all paging information is known at boot time. */
 	init_task.mm[0].mmap->vm_page_prot = PAGE_SHARED;
-
 	*memory_end_p = (end_of_phys_memory + PAGE_OFFSET);
-
-	return;
 }
 
 asmlinkage int sys_ioperm(unsigned long from, unsigned long num, int on)

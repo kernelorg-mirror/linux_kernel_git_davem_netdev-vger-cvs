@@ -189,8 +189,6 @@ probe_cpu(void)
 
 	printk("cpu%d CPU: %s \n", cpuid, sparc_cpu_type[cpuid]);
 	printk("cpu%d FPU: %s \n", cpuid, sparc_fpu_type[cpuid]);
-
-	return;
 }
 
 void
@@ -297,8 +295,6 @@ probe_mmu(void)
 		printk("cpu%d probe_mmu: sparc_cpu_model botch\n", cpuid);
 		break;
 	};
-
-	return;
 }
 
 /* Clock probing, we probe the timers here also. */
@@ -454,7 +450,6 @@ probe_auxio(void)
 	printk("Mapped AUXIO at paddr %08lx vaddr %08lx\n",
 		    (unsigned long) auxregs[0].phys_addr,
 		    (unsigned long) AUXIO_VADDR);
-	return;
 }
 
 extern unsigned long probe_memory(void);

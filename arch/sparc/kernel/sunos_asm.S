@@ -17,56 +17,66 @@
 	/* SunOS getpid() returns pid in %o0 and ppid in %o1 */
 	.globl	C_LABEL(sunos_getpid)
 C_LABEL(sunos_getpid):
-	call	C_LABEL(sys_getppid)
-	nop	
-
-	mov	%o0, %l7
-
+	save	%sp, STACKFRAME_SZ, %sp
 	call	C_LABEL(sys_getpid)
 	nop
 
-	mov	%l7, %o1
-	b	scall_store_args
-	nop
+	mov	%o0, i0
+
+	call	C_LABEL(sys_getppid)
+	nop	
+
+	mov	%o0, %i1
+
+	ret
+	restore
 
 	/* SunOS getuid() returns uid in %o0 and euid in %o1 */
 	.globl	C_LABEL(sunos_getuid)
 C_LABEL(sunos_getuid):
-	call	C_LABEL(sys_geteuid)
-	nop
-
-	mov	%o0, %l7
-
+	save	%sp, -STACKFRAME_SZ, %sp
 	call	C_LABEL(sys_getuid)
 	nop
 
-	mov	%l7, %o1
-	b	scall_store_args
+	mov	%o0, %i0
+
+	call	C_LABEL(sys_geteuid)
 	nop
+
+	mov	%o0, %i1
+
+	ret
+	restore
 
 	/* SunOS getgid() returns gid in %o0 and egid in %o1 */
 	.globl	C_LABEL(sunos_getgid)
 C_LABEL(sunos_getgid):
-	call	C_LABEL(sys_getegid)
-	nop
-
-	mov	%o0, %l7
-
+	save	%sp, -STACKFRAME_SZ, %sp
 	call	C_LABEL(sys_getgid)
 	nop
 
-	mov	%l7, %o1
-	b	scall_store_args
+	mov	%o0, %i0
+
+	call	C_LABEL(sys_getegid)
 	nop
+
+	mov	%o0, %i1
+
+	ret
+	restore
 
 	/* SunOS's execv() call only specifies the argv argument, the
 	 * environment settings are the same as the calling processes.
 	 */
 	.globl	C_LABEL(sunos_execv)
 C_LABEL(sunos_execv):
-	st	%g0, [%sp + STACKFRAME_SZ + PT_I2]
+	save	%sp, -STACKFRAME_SZ, %sp
+
+	st	%g0, [%fp + STACKFRAME_SZ + PT_I2]
 	call	C_LABEL(sparc_execve)
-	add	%sp, STACKFRAME_SZ, %o0
-	/* We only get here on a failure to exec() */
-	b	scall_store_args
-	nop
+	add	%fp, STACKFRAME_SZ, %o0
+
+	mov	%o0, %i0
+
+	ret
+	restore
