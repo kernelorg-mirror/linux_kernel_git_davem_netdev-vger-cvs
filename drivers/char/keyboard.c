@@ -19,6 +19,7 @@
  * parts by Geert Uytterhoeven, May 1997
  *
  * 27-05-97: Added support for the Magic SysRq Key (Martin Mares)
+ * 16-01-97: Dead-key-twice behavior now configurable (Jiri Hanika)
  */
 
 #include <linux/config.h>
@@ -543,8 +544,8 @@ static void do_self(unsigned char value, char up_flag)
 static unsigned char ret_diacr[NR_DEAD] =
 	{A_GRAVE, A_ACUTE, A_CFLEX, A_TILDE, A_DIAER, A_CEDIL };
 
-/* If a dead key pressed twice, output a character corresponding to it,	*/
-/* otherwise just remember the dead key.				*/
+/* If a dead key pressed twice, output a character corresponding to it,    */
+/* unless overriden in accent_table; otherwise just remember the dead key. */
 
 static void do_dead(unsigned char value, char up_flag)
 {
@@ -553,8 +554,7 @@ static void do_dead(unsigned char value, char up_flag)
 
 	value = ret_diacr[value];
 	if (diacr == value) {   /* pressed twice */
-		diacr = 0;
-		put_queue(value);
+		put_queue(handle_diacr(value));
 		return;
 	}
 	diacr = value;
@@ -578,7 +578,8 @@ unsigned char handle_diacr(unsigned char ch)
 			return accent_table[i].result;
 	}
 
-	put_queue(d);
+	if (ch != d)	/* dead key pressed twice, put once */
+		put_queue(d);
 	return ch;
 }
 
