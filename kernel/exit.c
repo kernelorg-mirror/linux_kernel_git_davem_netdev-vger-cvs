@@ -140,8 +140,7 @@ void release(struct task_struct * p)
 			/* Cheesy, but kills the window... -DaveM */
 			while(p->processor != NO_PROC_ID)
 				barrier();
-			spin_lock(&scheduler_lock);
-			spin_unlock(&scheduler_lock);
+			spin_unlock_wait(&scheduler_lock);
 #endif
 			nr_tasks--;
 			task[i] = NULL;
