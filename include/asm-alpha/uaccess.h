@@ -10,6 +10,10 @@
  * performed or not.  If get_fs() == USER_DS, checking is performed, with
  * get_fs() == KERNEL_DS, checking is bypassed.
  *
+ * Or at least it did once upon a time.  Nowadays it is a mask that
+ * defines which bits of the address space are off limits.  This is a
+ * wee bit faster than the above.
+ *
  * For historical reasons, these macros are grossly misnamed.
  */
 
@@ -20,8 +24,16 @@
 #define VERIFY_WRITE	1
 
 #define get_fs()  (current->tss.fs)
-#define set_fs(x) (current->tss.fs = (x))
 #define get_ds()  (KERNEL_DS)
+
+/* Our scheme relies on all bits being preserved.  Trap those evil 
+   Intellists in their plot to use unsigned short.  */
+
+extern unsigned long __bad_fs_size(void);
+
+#define set_fs(x) (current->tss.fs =				\
+		   sizeof(x) == sizeof(unsigned long) ? (x) 	\
+		   : __bad_fs_size())
 
 /*
  * Is a address valid? This does a straighforward calculation rather
@@ -400,7 +412,7 @@ if (copy_from_user(to,from,n)) \
 	return retval; \
 })
 
-extern void __clear_user(void);
+extern void __do_clear_user(void);
 
 #define clear_user(to,n)						\
 ({									\
@@ -408,11 +420,23 @@ extern void __clear_user(void);
 	register long __cl_len __asm__("$0") = (n);			\
 	if (__access_ok(((long)__cl_to),__cl_len,__access_mask)) {	\
 		__asm__ __volatile__(					\
-			"jsr $28,(%2),__clear_user"			\
+			"jsr $28,(%2),__do_clear_user"			\
 			: "=r"(__cl_len), "=r"(__cl_to)			\
-			: "r"(__clear_user), "0"(__cl_len), "1"(__cl_to)\
+			: "r"(__do_clear_user), "0"(__cl_len), "1"(__cl_to)\
 			: "$1","$2","$3","$4","$5","$28","memory");	\
 	}								\
+	__cl_len;							\
+})
+
+#define __clear_user(to,n)						\
+({									\
+	register void * __cl_to __asm__("$6") = (to);			\
+	register long __cl_len __asm__("$0") = (n);			\
+	__asm__ __volatile__(						\
+		"jsr $28,(%2),__do_clear_user"				\
+		: "=r"(__cl_len), "=r"(__cl_to)				\
+		: "r"(__do_clear_user), "0"(__cl_len), "1"(__cl_to)	\
+		: "$1","$2","$3","$4","$5","$28","memory");		\
 	__cl_len;							\
 })
 
