@@ -1,4 +1,4 @@
-/* $Id: signal.h,v 1.23 1996-05-27 17:29:51 ecd Exp $ */
+/* $Id: signal.h,v 1.24 1996-06-09 16:20:32 miguel Exp $ */
 #ifndef _ASMSPARC_SIGNAL_H
 #define _ASMSPARC_SIGNAL_H
 
@@ -154,6 +154,7 @@ struct sigaction {
 	__sighandler_t  sa_handler;
 	sigset_t        sa_mask;
 	unsigned long   sa_flags;
+	void (*sa_restorer) (void);     /* not used by Linux/SPARC yet */
 };
 
 #endif /* !(__ASSEMBLY__) */
