@@ -1,4 +1,5 @@
-/* sun4c.c: Doing in software what should be done in hardware.
+/* $Id: sun4c.c,v 1.104 1996-07-27 17:56:37 ecd Exp $
+ * sun4c.c: Doing in software what should be done in hardware.
  *
  * Copyright (C) 1996 David S. Miller (davem@caip.rutgers.edu)
  * Copyright (C) 1996 Eddie C. Dost (ecd@skynet.be)
@@ -126,30 +127,66 @@ static inline void sun4c_flush_context(void)
 	} else {
 		/* AJT: possibly read the tags and avoid flushing the ones that 
 		   are above 0xf0000000 so the kernel isn't flushed all the time */
-		int incr = sun4c_vacinfo.linesize;
-		for(vaddr=0; vaddr < sun4c_vacinfo.num_bytes; vaddr+=incr)
-			__asm__ __volatile__("sta %%g0, [%0] %1\n\t" : :
-					     "r" (vaddr), "i" (ASI_FLUSHCTX));
+		__asm__ __volatile__("add	%1, %1, %%g1\n\t"
+				     "add	%1, %%g1, %%g2\n\t"
+				     "add	%1, %%g2, %%g3\n\t"
+				     "add	%1, %%g3, %%g4\n\t"
+				     "add	%1, %%g4, %%g5\n\t"
+				     "add	%1, %%g5, %%o4\n\t"
+				     "add	%1, %%o4, %%o5\n"
+				     "1:\n\t"
+				     "subcc	%0, %%o5, %0\n\t"
+				     "sta	%%g0, [%0] %2\n\t"
+				     "sta	%%g0, [%0 + %1] %2\n\t"
+				     "sta	%%g0, [%0 + %%g1] %2\n\t"
+				     "sta	%%g0, [%0 + %%g2] %2\n\t"
+				     "sta	%%g0, [%0 + %%g3] %2\n\t"
+				     "sta	%%g0, [%0 + %%g4] %2\n\t"
+				     "sta	%%g0, [%0 + %%g5] %2\n\t"
+				     "bg	1b\n\t"
+				     " sta	%%g0, [%0 + %%o4] %2\n\t" : :
+				     "r" (sun4c_vacinfo.num_bytes),
+				     "r" (sun4c_vacinfo.linesize),
+				     "i" (ASI_FLUSHCTX) :
+				     "g1", "g2", "g3", "g4", "g5", "o4", "o5");
 	}
 }
 
 /* Scrape the segment starting at ADDR from the virtual cache. */
 static inline void sun4c_flush_segment(unsigned long addr)
 {
-	unsigned long end;
-
 	segflushes++;
 	addr &= SUN4C_REAL_PGDIR_MASK;
-	end = (addr + sun4c_vacinfo.num_bytes);
 	if(sun4c_vacinfo.do_hwflushes) {
+		unsigned long end = (addr + sun4c_vacinfo.num_bytes);
+
 		for( ; addr < end; addr += PAGE_SIZE)
 			__asm__ __volatile__("sta %%g0, [%0] %1\n\t" : :
 					     "r" (addr), "i" (ASI_HWFLUSHSEG));
 	} else {
-		int incr = sun4c_vacinfo.linesize;
-		for( ; addr < end; addr += incr)
-			__asm__ __volatile__("sta %%g0, [%0] %1\n\t" : :
-					     "r" (addr), "i" (ASI_FLUSHSEG));
+		__asm__ __volatile__("add	%2, %2, %%g1\n\t"
+				     "add	%2, %%g1, %%g2\n\t"
+				     "add	%2, %%g2, %%g3\n\t"
+				     "add	%2, %%g3, %%g4\n\t"
+				     "add	%2, %%g4, %%g5\n\t"
+				     "add	%2, %%g5, %%o4\n\t"
+				     "add	%2, %%o4, %%o5\n"
+				     "1:\n\t"
+				     "subcc	%1, %%o5, %1\n\t"
+				     "sta	%%g0, [%0] %3\n\t"
+				     "sta	%%g0, [%0 + %2] %3\n\t"
+				     "sta	%%g0, [%0 + %%g1] %3\n\t"
+				     "sta	%%g0, [%0 + %%g2] %3\n\t"
+				     "sta	%%g0, [%0 + %%g3] %3\n\t"
+				     "sta	%%g0, [%0 + %%g4] %3\n\t"
+				     "sta	%%g0, [%0 + %%g5] %3\n\t"
+				     "sta	%%g0, [%0 + %%o4] %3\n\t"
+				     "bg	1b\n\t"
+				     " add	%0, %%o5, %0\n\t" : :
+				     "r" (addr), "r" (sun4c_vacinfo.num_bytes),
+				     "r" (sun4c_vacinfo.linesize),
+				     "i" (ASI_FLUSHSEG) :
+				     "g1", "g2", "g3", "g4", "g5", "o4", "o5");
 	}
 }
 
@@ -163,12 +200,29 @@ static inline void sun4c_flush_page(unsigned long addr)
 		__asm__ __volatile__("sta %%g0, [%0] %1\n\t" : :
 				     "r" (addr), "i" (ASI_HWFLUSHPAGE));
 	} else {
-		unsigned long end = addr + PAGE_SIZE;
-		int incr = sun4c_vacinfo.linesize;
-
-		for( ; addr < end; addr += incr)
-			__asm__ __volatile__("sta %%g0, [%0] %1\n\t" : :
-					     "r" (addr), "i" (ASI_FLUSHPG));
+		__asm__ __volatile__("add	%2, %2, %%g1\n\t"
+				     "add	%2, %%g1, %%g2\n\t"
+				     "add	%2, %%g2, %%g3\n\t"
+				     "add	%2, %%g3, %%g4\n\t"
+				     "add	%2, %%g4, %%g5\n\t"
+				     "add	%2, %%g5, %%o4\n\t"
+				     "add	%2, %%o4, %%o5\n"
+				     "1:\n\t"
+				     "subcc	%1, %%o5, %1\n\t"
+				     "sta	%%g0, [%0] %3\n\t"
+				     "sta	%%g0, [%0 + %2] %3\n\t"
+				     "sta	%%g0, [%0 + %%g1] %3\n\t"
+				     "sta	%%g0, [%0 + %%g2] %3\n\t"
+				     "sta	%%g0, [%0 + %%g3] %3\n\t"
+				     "sta	%%g0, [%0 + %%g4] %3\n\t"
+				     "sta	%%g0, [%0 + %%g5] %3\n\t"
+				     "sta	%%g0, [%0 + %%o4] %3\n\t"
+				     "bg	1b\n\t"
+				     " add	%0, %%o5, %0\n\t" : :
+				     "r" (addr), "r" (PAGE_SIZE),
+				     "r" (sun4c_vacinfo.linesize),
+				     "i" (ASI_FLUSHPG) :
+				     "g1", "g2", "g3", "g4", "g5", "o4", "o5");
 	}
 }
 
@@ -1069,36 +1123,48 @@ static unsigned long sun4c_init_lock_areas(unsigned long start_mem)
 /* Cache flushing on the sun4c. */
 static void sun4c_flush_cache_all(void)
 {
-	unsigned long start, end;
-
 	/* Clear all tags in the sun4c cache.
 	 * The cache is write through so this is safe.
 	 */
-	start = AC_CACHETAGS;
-	end = start + sun4c_vacinfo.num_bytes;
 	flush_user_windows();
-	while(start < end) {
-		__asm__ __volatile__("sta %%g0, [%0] %1\n\t" : :
-				     "r" (start), "i" (ASI_CONTROL));
-		start += sun4c_vacinfo.linesize;
-	}
+	__asm__ __volatile__("add	%2, %2, %%g1\n\t"
+			     "add	%2, %%g1, %%g2\n\t"
+			     "add	%2, %%g2, %%g3\n\t"
+			     "add	%2, %%g3, %%g4\n\t"
+			     "add	%2, %%g4, %%g5\n\t"
+			     "add	%2, %%g5, %%o4\n\t"
+			     "add	%2, %%o4, %%o5\n"
+			     "1:\n\t"
+			     "subcc	%1, %%o5, %1\n\t"
+			     "sta	%%g0, [%0] %3\n\t"
+			     "sta	%%g0, [%0 + %2] %3\n\t"
+			     "sta	%%g0, [%0 + %%g1] %3\n\t"
+			     "sta	%%g0, [%0 + %%g2] %3\n\t"
+			     "sta	%%g0, [%0 + %%g3] %3\n\t"
+			     "sta	%%g0, [%0 + %%g4] %3\n\t"
+			     "sta	%%g0, [%0 + %%g5] %3\n\t"
+			     "sta	%%g0, [%0 + %%o4] %3\n\t"
+			     "bg	1b\n\t"
+			     " add	%0, %%o5, %0\n\t" : :
+			     "r" (AC_CACHETAGS),
+			     "r" (sun4c_vacinfo.num_bytes),
+			     "r" (sun4c_vacinfo.linesize),
+			     "i" (ASI_CONTROL) :
+			     "g1", "g2", "g3", "g4", "g5", "o4", "o5");
 }
 
 static void sun4c_flush_cache_mm(struct mm_struct *mm)
 {
-	unsigned long flags;
 	int octx;
 
 #ifndef __SMP__
 	if(mm->context != NO_CONTEXT) {
 #endif
 		octx = sun4c_get_context();
-		save_flags(flags); cli();
 		flush_user_windows();
 		sun4c_set_context(mm->context);
 		sun4c_flush_context();
 		sun4c_set_context(octx);
-		restore_flags(flags);
 #ifndef __SMP__
 	}
 #endif
@@ -1166,7 +1232,6 @@ static void sun4c_flush_cache_range(struct mm_struct *mm, unsigned long start, u
 
 static void sun4c_flush_cache_page(struct vm_area_struct *vma, unsigned long page)
 {
-	unsigned long flags;
 	int octx;
 	struct mm_struct *mm = vma->vm_mm;
 
@@ -1182,12 +1247,10 @@ static void sun4c_flush_cache_page(struct vm_area_struct *vma, unsigned long pag
 	if(mm->context != NO_CONTEXT) {
 #endif
 		octx = sun4c_get_context();
-		save_flags(flags); cli();
 		flush_user_windows();
 		sun4c_set_context(mm->context);
 		sun4c_flush_page(page);
 		sun4c_set_context(octx);
-		restore_flags(flags);
 #ifndef __SMP__
 	}
 #endif
