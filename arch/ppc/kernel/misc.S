@@ -57,30 +57,26 @@ _GLOBAL(__no_use_restore_flags)
  * Just set/clear the MSR_EE bit through restore/flags but do not
  * change anything else.  This is needed by the RT system and makes
  * sense anyway.
- *
- * The logic here is a mess, it should be redone cleanly.
- *
  *    -- Cort
  */
 	mfmsr 	r4
-	 /* We should check if things are setup the way we want _already_. */
+	/* Copy all except the MSR_EE bit from r4 (current MSR value)
+	   to r3.  This is the sort of thing the rlwimi instruction is
+	   designed for.  -- paulus. */
+	rlwimi	r3,r4,0,17,15
+	 /* Check if things are setup the way we want _already_. */
+	cmpw	0,r3,r4
+	beqlr
+	/* are we enabling interrupts? */
+	rlwinm.	r0,r3,0,16,16
+	beq	1f
+	/* if so, check if there are any lost interrupts */
 	lis	r7,ppc_n_lost_interrupts@ha
 	lwz	r7,ppc_n_lost_interrupts@l(r7)
 	cmpi	0,r7,0		/* lost interrupts to process first? */
 	bne-	do_lost_interrupts
-10:	sync
-	
-	/* r6 <- flags & MSR_EE */
-	li	r7,0 /* doing a "li r7,MSR_EE@l" causes sign problems -- Cort */
-	ori	r7,r7,0x8000@l
-	and	r6,r3,r7
-	
-	/* r5 <- msr & ~MSR_EE */
-	andc	r5,r4,r7
-	
-	/* r6 - r6|r5 */
-	or	r6,r6,r5
-	mtmsr	r6
+1:	sync
+	mtmsr	r3
 	isync
 	blr
 	
