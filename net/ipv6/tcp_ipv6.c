@@ -5,7 +5,7 @@
  *	Authors:
  *	Pedro Roque		<roque@di.fc.ul.pt>	
  *
- *	$Id: tcp_ipv6.c,v 1.16 1997-04-01 02:23:35 davem Exp $
+ *	$Id: tcp_ipv6.c,v 1.17 1997-04-08 04:20:07 davem Exp $
  *
  *	Based on: 
  *	linux/net/ipv4/tcp.c
@@ -516,7 +516,7 @@ void tcp_v6_err(int type, int code, unsigned char *header, __u32 info,
 	int err;
 	int opening;
 
-	sk = tcp_v6_lookup(saddr, th->source, daddr, th->dest);
+	sk = tcp_v6_lookup(daddr, th->dest, saddr, th->source);
 
 	if (sk == NULL)
 		return;

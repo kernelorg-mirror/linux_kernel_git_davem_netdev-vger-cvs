@@ -5,7 +5,7 @@
  *
  *		Implementation of the Transmission Control Protocol(TCP).
  *
- * Version:	$Id: tcp_ipv4.c,v 1.25 1997-04-03 08:52:10 davem Exp $
+ * Version:	$Id: tcp_ipv4.c,v 1.26 1997-04-08 04:19:59 davem Exp $
  *
  *		IPv4 specific functions
  *
@@ -654,7 +654,7 @@ void tcp_v4_err(struct sk_buff *skb, unsigned char *dp)
 	int code = skb->h.icmph->code;
 	struct sock *sk;
 
-	sk = tcp_v4_lookup(iph->saddr, th->source, iph->daddr, th->dest);
+	sk = tcp_v4_lookup(iph->daddr, th->dest, iph->saddr, th->source);
 
 	if (sk == NULL)
 		return;
