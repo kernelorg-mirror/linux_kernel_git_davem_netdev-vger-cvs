@@ -54,10 +54,10 @@ extern char etext[], _stext[];
 extern char __init_begin, __init_end;
 extern RESIDUAL res;
 char *klimit = _end;
+struct device_node *memory_node;
 
 void *find_mem_piece(unsigned, unsigned);
 static void mapin_ram(void);
-static void inherit_prom_translations(void);
 static void hash_init(void);
 static void *MMU_get_page(void);
 void map_page(struct task_struct *, unsigned long va,
@@ -71,6 +71,7 @@ extern unsigned long *find_end_of_memory(void);
  * (i.e. page tables) instead of the bats.
  */
 #undef MAP_RAM_WITH_SEGREGS 1
+
 /* optimization for 603 to load the tlb directly from the linux table */
 #define NO_RELOAD_HTAB 1 /* change in kernel/head.S too! */
 
@@ -109,7 +110,6 @@ pte_t __bad_page(void)
  * procedures for manipulating them.
  */
 #define MAX_MEM_REGIONS	32
-phandle memory_pkg;
 
 struct mem_pieces {
 	int n_regions;
@@ -280,15 +280,18 @@ find_mem_piece(unsigned size, unsigned align)
 static void
 get_mem_prop(char *name, struct mem_pieces *mp)
 {
+	struct reg_property *rp;
 	int s;
 
-	s = (int) call_prom("getprop", 4, 1, memory_pkg, name,
-			    mp->regions, sizeof(mp->regions));
-	if (s < sizeof(mp->regions[0])) {
-		printk("getprop /memory %s returned %d\n", name, s);
+	rp = (struct reg_property *) get_property(memory_node, name, &s);
+	if (rp == NULL) {
+		prom_print("error: couldn't get ");
+		prom_print(name);
+		prom_print(" property on /memory\n");
 		abort();
 	}
 	mp->n_regions = s / sizeof(mp->regions[0]);
+	memcpy(mp->regions, rp, s);
 
 	/* Make sure the pieces are sorted. */
 	sort_mem_pieces(mp);
@@ -308,9 +311,11 @@ unsigned long *pmac_find_end_of_memory(void)
 	unsigned long kstart, ksize;
 	int i;
 
-	memory_pkg = call_prom("finddevice", 1, 1, "/memory");
-	if (memory_pkg == (void *) -1)
-		panic("can't find memory package");
+	memory_node = find_devices("memory");
+	if (memory_node == NULL) {
+		prom_print("can't find memory node\n");
+		abort();
+	}
 
 	/*
 	 * Find out where physical memory is, and check that it
@@ -447,9 +452,9 @@ unsigned long paging_init(unsigned long start_mem, unsigned long end_mem)
 	/*
 	 * Grab some memory for bad_page and bad_pagetable to use.
 	 */
-	empty_bad_page = start_mem;
-	empty_bad_page_table = start_mem + PAGE_SIZE;
-	start_mem += 2 * PAGE_SIZE;
+	empty_bad_page = PAGE_ALIGN(start_mem);
+	empty_bad_page_table = empty_bad_page + PAGE_SIZE;
+	start_mem = empty_bad_page + 2 * PAGE_SIZE;
 
 	/* note: free_area_init uses its second argument
 	   to size the mem_map array. */
@@ -720,52 +725,6 @@ static void mapin_ram()
 	}	    
 }
 
-#define MAX_PROM_TRANSLATIONS	64
-
-static struct translation_property prom_translations[MAX_PROM_TRANSLATIONS];
-int n_translations;
-phandle mmu_pkg;
-extern ihandle prom_chosen;
-
-static void inherit_prom_translations()
-{
-	int s, i, f;
-	unsigned long v, p, n;
-	struct translation_property *tp;
-	ihandle mmu_inst;
-
-	if ((int) call_prom("getprop", 4, 1, prom_chosen, "mmu",
-			    &mmu_inst, sizeof(mmu_inst)) != sizeof(mmu_inst))
-		panic("couldn't get /chosen mmu property");
-	mmu_pkg = call_prom("instance-to-package", 1, 1, mmu_inst);
-	if (mmu_pkg == (phandle) -1)
-		panic("couldn't get mmu package");
-	s = (int) call_prom("getprop", 4, 1, mmu_pkg, "translations",
-			    &prom_translations, sizeof(prom_translations));
-	if (s < sizeof(prom_translations[0]))
-		panic("couldn't get mmu translations property");
-	n_translations = s / sizeof(prom_translations[0]);
-
-	for (tp = prom_translations, i = 0; i < n_translations; ++i, ++tp) {
-		/* ignore stuff mapped down low */
-		if (tp->virt < 0x80000000 || tp->phys < 0x80000000)
-			continue;
-		/* map PPC mmu flags to linux mm flags */
-		f = (tp->flags & (_PAGE_NO_CACHE | _PAGE_WRITETHRU
-				  | _PAGE_COHERENT | _PAGE_GUARDED))
-			| pgprot_val(PAGE_KERNEL);
-		/* add these pages to the mappings */
-		v = tp->virt;
-		p = tp->phys;
-		n = tp->size;
-		for (; n != 0; n -= PAGE_SIZE) {
-			map_page(&init_task, v, p, f);
-			v += PAGE_SIZE;
-			p += PAGE_SIZE;
-		}
-	}
-}
-
 /*
  * Initialize the hash table and patch the instructions in head.S.
  */
@@ -847,7 +806,7 @@ MMU_init(void)
 {
 	if (have_of)
 		end_of_DRAM = pmac_find_end_of_memory();
-	else /* prep and chrp */
+	else /* prep */
 		end_of_DRAM = prep_find_end_of_memory();
 
         hash_init();
@@ -855,9 +814,6 @@ MMU_init(void)
 
 	/* Map in all of RAM starting at KERNELBASE */
 	mapin_ram();
-	if (have_of)
-		/* Copy mappings from the prom */
-		inherit_prom_translations();
 
 	/*
 	 * Setup the bat mappings we're going to load that cover
@@ -876,7 +832,7 @@ MMU_init(void)
 		setbat(1, 0xf8000000, 0xf8000000, 0x20000, IO_PAGE);
 		break;
 	case _MACH_Pmac:
-		/* pmac doesn't use bats for io areas */
+		setbat(0, 0xf3000000, 0xf3000000, 0x100000, IO_PAGE);
 		break;
 	}
 }
@@ -970,21 +926,8 @@ map_page(struct task_struct *tsk, unsigned long va,
 void
 local_flush_tlb_all(void)
 {
-#if 0
-	struct task_struct *tsk;
-
-	read_lock(&tasklist_lock);
-	for_each_task(tsk) {
-		if (tsk->mm)
-			tsk->mm->context = NO_CONTEXT;
-	}
-	read_unlock(&tasklist_lock);
-	get_mmu_context(current);
-	set_context(current->mm->context);
-#else
 	memset(Hash, 0, Hash_size);
 	_tlbia();
-#endif
 }
 
 

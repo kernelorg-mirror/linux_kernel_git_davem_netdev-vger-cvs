@@ -122,6 +122,10 @@ chrp_setup_arch(unsigned long * memory_start_p, unsigned long * memory_end_p))
 	request_region(0x80,0x10,"dma page reg");
 	request_region(0xc0,0x20,"dma2");
 
+	/* PCI bridge config space access area -
+	 * appears to be not in devtree on longtrail. */
+	ioremap(0xfec00000, 0x80000);
+
 	/*
 	 *  Temporary fixes for PCI devices.
 	 *  -- Geert

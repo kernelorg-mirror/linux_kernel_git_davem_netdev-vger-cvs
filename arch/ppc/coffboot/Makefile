@@ -55,8 +55,7 @@ vmlinux.coff.initrd: coffboot hack-coff vmlinux.gz ramdisk.image.gz
 	./hack-coff $@
 
 vmlinux.gz: $(TOPDIR)/vmlinux
-	cp $(TOPDIR)/vmlinux vmlinux
-	$(OBJCOPY) -R -S -O binary vmlinux vmlinux
+	$(OBJCOPY) -S -O binary $(TOPDIR)/vmlinux vmlinux
 	gzip -vf9 vmlinux
 
 clean:

@@ -12,7 +12,14 @@
 # Rewritten by Cort Dougan and Paul Mackerras
 #
 
+ifdef CONFIG_CHRP
+# XXX for now
+KERNELBASE	=0x90000000
+KERNELLOAD	=0x90010000
+else
 KERNELBASE	=0xc0000000 
+KERNELLOAD	=0xc0000000 
+endif
 
 # PowerPC (cross) tools
 ifneq ($(shell uname -m),ppc)
@@ -22,7 +29,7 @@ CHECKS		= checks
 endif
 
 ASFLAGS		=
-LINKFLAGS	= -T arch/ppc/vmlinux.lds -Ttext $(KERNELBASE) -Bstatic
+LINKFLAGS	= -T arch/ppc/vmlinux.lds -Ttext $(KERNELLOAD) -Bstatic
 CFLAGSINC	= -D__KERNEL__ -I$(TOPDIR)/include -D__powerpc__
 CFLAGS		:= $(CFLAGS) -D__powerpc__ -fsigned-char -msoft-float -pipe \
 		-fno-builtin -ffixed-r2 -Wno-uninitialized -mmultiple -mstring \

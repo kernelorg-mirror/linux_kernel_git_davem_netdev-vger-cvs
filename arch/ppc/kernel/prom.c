@@ -65,6 +65,10 @@ extern int prom_trashed;
 extern char *klimit;
 char bootpath[256];
 char bootdevice[256];
+extern char cmd_line[512];
+
+unsigned int rtas_data;
+unsigned int rtas_entry;
 
 static int prom_callback(struct prom_args *);
 static unsigned long inspect_node(phandle, struct device_node *, unsigned long,
@@ -73,7 +77,7 @@ static void check_display(void);
 static int prom_next_node(phandle *);
 
 extern int pmac_display_supported(const char *);
-extern void enter_prom(void *);
+extern void enter_rtas(void *);
 
 void
 prom_exit()
@@ -83,7 +87,7 @@ prom_exit()
 	args.service = "exit";
 	args.nargs = 0;
 	args.nret = 0;
-	enter_prom(&args);
+	prom_entry(&args);
 	for (;;)			/* should never get here */
 		;
 }
@@ -105,8 +109,43 @@ call_prom(const char *service, int nargs, int nret, ...)
 	va_end(list);
 	for (i = 0; i < nret; ++i)
 		prom_args.args[i + nargs] = 0;
-	enter_prom(&prom_args);
+	prom_entry(&prom_args);
 	return prom_args.args[nargs];
+}
+
+int
+call_rtas(const char *service, int nargs, int nret,
+	  unsigned long *outputs, ...)
+{
+	va_list list;
+	int i;
+	struct device_node *rtas;
+	int *tokp;
+	union {
+		unsigned long words[16];
+		double align;
+	} u;
+
+	rtas = find_devices("rtas");
+	if (rtas == NULL)
+		return -1;
+	tokp = (int *) get_property(rtas, service, NULL);
+	if (tokp == NULL) {
+		printk(KERN_ERR "No RTAS service called %s\n", service);
+		return -1;
+	}
+	u.words[0] = *tokp;
+	u.words[1] = nargs;
+	u.words[2] = nret;
+	va_start(list, outputs);
+	for (i = 0; i < nargs; ++i)
+		u.words[i+3] = va_arg(list, unsigned long);
+	va_end(list);
+	enter_rtas(&u);
+	if (nret > 1 && outputs != NULL)
+		for (i = 0; i < nret-1; ++i)
+			outputs[i] = u.words[i+nargs+4];
+	return u.words[nargs+3];
 }
 
 void
@@ -137,7 +176,8 @@ void
 prom_init(char *params, int unused, void (*pp)(void *))
 {
 	unsigned long mem;
-	extern char cmd_line[512];
+	ihandle prom_rtas;
+	unsigned int rtas_size;
 
 	/* First get a handle for the stdout device */
 	prom_entry = pp;
@@ -192,8 +232,30 @@ prom_init(char *params, int unused, void (*pp)(void *))
 	prom_print("copying OF device tree...");
 	mem = (unsigned long) klimit;
 	mem = copy_device_tree(mem, mem + (1<<20));
-	klimit = (char *) mem;
 	prom_print(" done\n");
+
+	prom_rtas = call_prom("finddevice", 1, 1, "/rtas");
+	if (prom_rtas != (void *) -1) {
+		rtas_size = 0;
+		call_prom("getprop", 4, 1, prom_rtas, "rtas-size",
+			  &rtas_size, sizeof(rtas_size));
+		prom_print("instantiating rtas...");
+		if (rtas_size == 0) {
+			rtas_data = 0;
+		} else {
+			mem = (mem + 4095) & -4096; /* round to page bdry */
+			rtas_data = mem - KERNELBASE;
+			mem += rtas_size;
+		}
+		rtas_entry = (unsigned int)
+			call_prom("instantiate-rtas", 1, 1, rtas_data);
+		if (rtas_entry == -1)
+			prom_print(" failed\n");
+		else
+			prom_print(" done\n");
+	}
+
+	klimit = (char *) mem;
 }
 
 /*
@@ -451,7 +513,7 @@ inspect_node(phandle node, struct device_node *dad, unsigned long base_address,
 }
 
 /*
- * Construct a return a list of the device_nodes with a given name.
+ * Construct and return a list of the device_nodes with a given name.
  */
 struct device_node *
 find_devices(const char *name)
@@ -470,7 +532,7 @@ find_devices(const char *name)
 }
 
 /*
- * Construct a return a list of the device_nodes with a given type.
+ * Construct and return a list of the device_nodes with a given type.
  */
 struct device_node *
 find_type_devices(const char *type)
@@ -489,7 +551,7 @@ find_type_devices(const char *type)
 }
 
 /*
- * Construct a return a list of the device_nodes with a given type
+ * Construct and return a list of the device_nodes with a given type
  * and compatible property.
  */
 struct device_node *
@@ -523,6 +585,20 @@ find_path_device(const char *path)
 
 	for (np = allnodes; np != 0; np = np->allnext)
 		if (np->full_name != 0 && strcasecmp(np->full_name, path) == 0)
+			return np;
+	return NULL;
+}
+
+/*
+ * Find the device_node with a given phandle.
+ */
+struct device_node *
+find_phandle(phandle ph)
+{
+	struct device_node *np;
+
+	for (np = allnodes; np != 0; np = np->allnext)
+		if (np->node == ph)
 			return np;
 	return NULL;
 }

@@ -1,5 +1,5 @@
 /*
- * $Id: setup.c,v 1.36 1997/10/17 10:07:20 cort Exp $
+ * $Id: setup.c,v 1.37 1997/10/17 10:59:33 cort Exp $
  * Common prep/pmac/chrp boot and setup code.
  */
 
@@ -70,6 +70,7 @@ void machine_restart(char *cmd)
 	struct adb_request req;
 	unsigned long flags;
 	unsigned long i = 10000;
+	int err;
 
 	switch(_machine)
 	{
@@ -78,6 +79,13 @@ void machine_restart(char *cmd)
 		for (;;)
 			cuda_poll();
 		break;
+	case _MACH_chrp:
+#if 0		/* RTAS doesn't seem to work on Longtrail.
+		   For now, do it the same way as the PReP. */
+		err = call_rtas("system-reboot", 0, 1, NULL);
+		printk("RTAS system-reboot returned %d\n", err);
+		for (;;);
+#endif
 	case _MACH_prep:
 		_disable_interrupts();
 		
@@ -93,24 +101,27 @@ void machine_restart(char *cmd)
 		while ( i != 0 ) i++;
 		panic("restart failed\n");
 		break;
-	case _MACH_chrp:
-		printk("need to call rtas to restart\n");
-		for (;;);
 	}
 }
 
 void machine_power_off(void)
 {
 	struct adb_request req;
+	int err;
 
-	if ( _machine == _MACH_Pmac )
-	{
+	switch (_machine) {
+	case _MACH_Pmac:
 		cuda_request(&req, NULL, 2, CUDA_PACKET, CUDA_POWERDOWN);
 		for (;;)
 			cuda_poll();
-	}
-	else /* prep or chrp */
-	{
+	case _MACH_chrp:
+#if 0		/* RTAS doesn't seem to work on Longtrail.
+		   For now, do it the same way as the PReP. */
+		err = call_rtas("power-off", 2, 1, NULL, 0, 0);
+		printk("RTAS system-reboot returned %d\n", err);
+		for (;;);
+#endif
+	case _MACH_prep:
 		machine_restart(NULL);
 	}
 }

@@ -13,6 +13,7 @@
 #include <asm/io.h>
 #include <asm/irq.h>
 #include <asm/hydra.h>
+#include <asm/prom.h>
 
 /* LongTrail */
 #define pci_config_addr(bus, dev, offset) \
@@ -160,29 +161,27 @@ static u_char hydra_openpic_initsenses[] __initdata = {
 
 __initfunc(int hydra_init(void))
 {
-    u_char bus, dev;
-    if (pcibios_find_device(PCI_VENDOR_ID_APPLE,
-				 PCI_DEVICE_ID_APPLE_HYDRA, 0, &bus, &dev)
-	== PCIBIOS_SUCCESSFUL) {
-	chrp_pcibios_read_config_dword(bus, dev, PCI_BASE_ADDRESS_0,
-				       (unsigned int *)&Hydra);
-	    if (Hydra) {
-		printk("Hydra Mac I/O at %p\n", Hydra);
-		out_le32(&Hydra->Feature_Control, HYDRA_FC_SCC_CELL_EN |
-						  HYDRA_FC_SCSI_CELL_EN |
-						  HYDRA_FC_SCCA_ENABLE |
-						  HYDRA_FC_SCCB_ENABLE |
-						  HYDRA_FC_ARB_BYPASS |
-						  HYDRA_FC_MPIC_ENABLE |
-						  HYDRA_FC_SLOW_SCC_PCLK |
-						  HYDRA_FC_MPIC_IS_MASTER);
-		OpenPIC = (volatile struct OpenPIC *)&Hydra->OpenPIC;
-		OpenPIC_InitSenses = hydra_openpic_initsenses;
-		OpenPIC_NumInitSenses = sizeof(hydra_openpic_initsenses);
-		return 1;
-	    }
+	struct device_node *np;
+
+	np = find_devices("mac-io");
+	if (np == NULL || np->n_addrs == 0) {
+		printk(KERN_WARNING "Warning: no mac-io found\n");
+		return 0;
 	}
-    return 0;
+	Hydra = ioremap(np->addrs[0].address, np->addrs[0].size);
+	printk("Hydra Mac I/O at %x\n", np->addrs[0].address);
+	out_le32(&Hydra->Feature_Control, (HYDRA_FC_SCC_CELL_EN |
+					   HYDRA_FC_SCSI_CELL_EN |
+					   HYDRA_FC_SCCA_ENABLE |
+					   HYDRA_FC_SCCB_ENABLE |
+					   HYDRA_FC_ARB_BYPASS |
+					   HYDRA_FC_MPIC_ENABLE |
+					   HYDRA_FC_SLOW_SCC_PCLK |
+					   HYDRA_FC_MPIC_IS_MASTER));
+	OpenPIC = (volatile struct OpenPIC *)&Hydra->OpenPIC;
+	OpenPIC_InitSenses = hydra_openpic_initsenses;
+	OpenPIC_NumInitSenses = sizeof(hydra_openpic_initsenses);
+	return 1;
 }
 
 
@@ -195,7 +194,7 @@ __initfunc(int w83c553f_init(void))
     unsigned short t16;
     unsigned int t32;
     if (pcibios_find_device(PCI_VENDOR_ID_WINBOND,
-				 PCI_DEVICE_ID_WINBOND_83C553, 0, &bus, &dev)
+			    PCI_DEVICE_ID_WINBOND_83C553, 0, &bus, &dev)
 	== PCIBIOS_SUCCESSFUL) {
 	dev++;
 	chrp_pcibios_read_config_dword(bus, dev, PCI_VENDOR_ID, &t32);

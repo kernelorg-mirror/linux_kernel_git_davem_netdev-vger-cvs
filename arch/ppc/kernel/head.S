@@ -1356,7 +1356,7 @@ int_return:
 	SYNC
 2:	lwz	r3,_MSR(r1)	/* Returning to user mode? */
 	andi.	r3,r3,MSR_PR
-	beq+	11f		/* if so, check need_resched and signals */
+	beq+	10f		/* if so, check need_resched and signals */
 	lis	r3,need_resched@ha
 	lwz	r3,need_resched@l(r3)
 	cmpi	0,r3,0		/* check need_resched flag */
@@ -1372,15 +1372,8 @@ int_return:
 	b	0b
 8:	addi	r4,r1,INT_FRAME_SIZE+STACK_UNDERHEAD	/* size of frame */
 	stw	r4,TSS+KSP(r2)	/* save kernel stack pointer */
-	b	12f
-
-11:	lis	r3,prom_sp@ha	/* check if we are back to the level */
-	lwz	r3,prom_sp@l(r3) /* where we called open firmware */
-	cmpw	0,r3,r1
-	bne+	10f
-12:	addis	r3,r1,-KERNELBASE@h
+	addis	r3,r1,-KERNELBASE@h
 	mtspr	SPRG2,r3	/* phys exception stack pointer */
-
 10:	lwz	r2,_CTR(r1)
 	lwz	r0,_LINK(r1)
 	mtctr	r2
@@ -1610,32 +1603,45 @@ _GLOBAL(__main)
 	blr
 
 /*
- * When entering open firmware, we have to set sprg2 to an appropriate
- * exception frame address, because OF might use r1 for its own purposes.
+ * On CHRP, the Run-Time Abstraction Services (RTAS) have to be
+ * called with the MMU off.
  */
-	.globl	enter_prom
-enter_prom:
+	.globl	enter_rtas
+enter_rtas:
 	stwu	r1,-16(r1)
 	mflr	r0
 	stw	r0,20(r1)
-	lis	r8,prom_entry@ha
-	lwz	r8,prom_entry@l(r8)
-	subi	r9,r1,INT_FRAME_SIZE+STACK_UNDERHEAD
-	addis	r9,r9,-KERNELBASE@h
-	lis	r7,prom_sp@ha
-	stw	r9,prom_sp@l(r7)
-	mtspr	SPRG2,r9
-	mtlr	r8
-	blrl
-	lis	r7,prom_sp@ha
+	addis	r3,r3,-KERNELBASE@h
+	lis	r4,rtas_data@ha
+	lwz	r4,rtas_data@l(r4)
+	lis	r6,1f@ha	/* physical return address for rtas */
+	addi	r6,r6,1f@l
+	addis	r6,r6,-KERNELBASE@h
+	subi	r7,r1,INT_FRAME_SIZE+STACK_UNDERHEAD
+	addis	r7,r7,-KERNELBASE@h
+	lis	r8,rtas_entry@ha
+	lwz	r8,rtas_entry@l(r8)
+	mfmsr	r9
+	stw	r9,8(r1)
 	li	r0,0
-	stw	r0,prom_sp@l(r7)
+	ori	r0,r0,MSR_EE|MSR_SE|MSR_BE
+	andc	r0,r9,r0
+	andi.	r9,r9,MSR_ME|MSR_RI
+	sync			/* disable interrupts so SRR0/1 */
+	mtmsr	r0		/* don't get trashed */
+	mtlr	r6
+	mtspr	SPRG2,r7
+	mtspr	SRR0,r8
+	mtspr	SRR1,r9
+	rfi
+1:	addis	r9,r1,-KERNELBASE@h
+	lwz	r8,20(r9)	/* get return address */
+	lwz	r9,8(r9)	/* original msr value */
+	li	r0,0
 	mtspr	SPRG2,r0
-	lwz	r0,20(r1)
-	mtlr	r0
-	addi	r1,r1,16
-	blr
-	.comm	prom_sp,4
+	mtspr	SRR0,r8
+	mtspr	SRR1,r9
+	rfi			/* return to caller */
 
 /*
  * We put a few things here that have to be page-aligned.

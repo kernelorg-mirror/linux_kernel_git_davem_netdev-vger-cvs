@@ -60,6 +60,7 @@ unsigned char drive_info;
 
 #define DEFAULT_ROOT_DEVICE 0x0801	/* sda1 - slightly silly choice */
 
+static void gc_init(const char *, int);
 
 void
 pmac_setup_arch(unsigned long *memory_start_p, unsigned long *memory_end_p)
@@ -86,6 +87,24 @@ pmac_setup_arch(unsigned long *memory_start_p, unsigned long *memory_end_p)
 		} else
 			loops_per_sec = 50000000;
 	}
+
+	*memory_start_p = pmac_find_bridges(*memory_start_p, *memory_end_p);
+	gc_init("gc", 0);
+	gc_init("ohare", 1);
+}
+
+static void gc_init(const char *name, int isohare)
+{
+	struct device_node *np;
+
+	for (np = find_devices(name); np != NULL; np = np->next) {
+		if (np->n_addrs > 0)
+			ioremap(np->addrs[0].address, np->addrs[0].size);
+		if (isohare) {
+			printk(KERN_INFO "Twiddling the magic ohare bits\n");
+			out_le32(OMAGICPLACE, OMAGICCONT);
+		}
+	}
 }
 
 extern char bootpath[256];
@@ -98,16 +117,6 @@ kdev_t boot_dev;
 unsigned long
 powermac_init(unsigned long mem_start, unsigned long mem_end)
 {
-	struct device_node *ohare_np;
-
-	if (_machine == _MACH_Pmac) {
-		mem_start = pmac_find_bridges(mem_start, mem_end);
-		ohare_np = find_devices("ohare");
-		if (ohare_np != NULL) {
-			printk(KERN_INFO "Twiddling the magic ohare bits\n");
-			out_le32(OMAGICPLACE, OMAGICCONT);
-		}
-	}
 	pmac_nvram_init();
 	adb_init();
 	if (_machine == _MACH_Pmac) {
