@@ -1,4 +1,4 @@
-/* $Id: sparc64_ksyms.c,v 1.2 1997-03-14 21:04:31 jj Exp $
+/* $Id: sparc64_ksyms.c,v 1.3 1997-03-18 17:59:10 jj Exp $
  * arch/sparc/kernel/ksyms.c: Sparc specific ksyms support.
  *
  * Copyright (C) 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -126,10 +126,8 @@ EXPORT_SYMBOL(prom_getstring);
 EXPORT_SYMBOL(prom_apply_sbus_ranges);
 EXPORT_SYMBOL(prom_getint);
 EXPORT_SYMBOL(prom_getintdefault);
-#if 0
 EXPORT_SYMBOL(__prom_getchild);
 EXPORT_SYMBOL(__prom_getsibling);
-#endif
 
 /* sparc library symbols */
 EXPORT_SYMBOL(bcopy);

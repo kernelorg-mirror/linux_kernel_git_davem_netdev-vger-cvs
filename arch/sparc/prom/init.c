@@ -1,4 +1,4 @@
-/* $Id: init.c,v 1.10 1997-03-15 07:47:47 davem Exp $
+/* $Id: init.c,v 1.11 1997-03-18 17:58:24 jj Exp $
  * init.c:  Initialize internal variables used by the PROM
  *          library functions.
  *
@@ -51,11 +51,6 @@ __initfunc(void prom_init(struct linux_romvec *rp))
 	case 3:
 		prom_vers = PROM_V3;
 		break;
-	case 4:
-		prom_vers = PROM_P1275;
-		prom_printf("PROMLIB: Sun IEEE Prom not supported yet\n");
-		prom_halt();
-		break;
 	case 42: /* why not :-) */
 		prom_vers = PROM_AP1000;
 		break;
@@ -83,6 +78,7 @@ __initfunc(void prom_init(struct linux_romvec *rp))
 		prom_stdout = *romvec->pv_v2bootargs.fd_stdout;
 		prom_stdin  = *romvec->pv_v2bootargs.fd_stdin;
 	}
+	
 	prom_meminit();
 
 	prom_ranges_init();

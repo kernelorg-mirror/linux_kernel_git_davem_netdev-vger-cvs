@@ -1,4 +1,4 @@
-/* $Id: head.S,v 1.16 1997-03-13 16:24:57 jj Exp $
+/* $Id: head.S,v 1.17 1997-03-18 17:59:37 jj Exp $
  * head.S: Initial boot code for the Sparc64 port of Linux.
  *
  * Copyright (C) 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -107,24 +107,24 @@ create_mappings:
 
 	stxa	%g4, [%g3] ASI_IMMU           /* 0x50 */
 	stxa	%g5, [%g0] ASI_ITLB_DATA_IN   /* 0x54 */
-	MEMBAR  #Sync
+	membar  #Sync
 
 	/* Put KERNBASE into the I/D Tag Access Register (TAR) */
 	stxa	%g4, [%g3] ASI_DMMU           /* 0x58 */
 	stxa    %g5, [%g0] ASI_DTLB_DATA_IN
-	MEMBAR  #Sync
+	membar  #Sync
 
 	nop
 	nop	
-	MEMBAR	#Sync
+	membar	#Sync
 	
-	b	go_to_highmem
+	ba,pt	%xcc, go_to_highmem
 	 nop
 
 /* Now do a non-relative jump so that PC is in high-memory */
 go_to_highmem:
 	set	sun4u_init, %g1
-	jmpl     %g1 + %g4,%g0
+	jmpl     %g1 + %g4, %g0
 	 nop
 
 sun4u_init:
@@ -142,11 +142,15 @@ sun4u_init:
 	stxa	%g3, [%g6] ASI_IMMU
 	stxa	%g5, [%g0] ASI_ITLB_DATA_IN
 	membar	#Sync
-	flush	%g3
+
 	stxa	%g3, [%g6] ASI_DMMU
 	stxa	%g5, [%g0] ASI_DTLB_DATA_IN
 	membar	#Sync
 	flush	%g3
+
+	nop
+	nop
+	membar	#Sync
 	
 	/* Compute the number of windows in this machine
 	 * store this in nwindows and nwindowsm1
@@ -163,7 +167,8 @@ sun4u_init:
 	sethi	%hi(init_task), %g6
 	or	%g6, %lo(init_task), %g6
 	add	%g6, %g4, %g6			! g6 usage is fixed as well
-	mov	%sp, %o1
+	mov	%sp, %l6
+	mov	%o4, %l7
 
 #if 0
 /* This is to dangerous for now... To many traps unfilled yet... */
@@ -188,8 +193,27 @@ sun4u_init:
 	fzero	%f60
 	fzero	%f62
 
+	/* Clear the bss */
+	sethi	%hi(8191), %l2
+	or	%l2, %lo(8191), %l2
+	sethi	%hi(__bss_start), %l0
+	or	%l0, %lo(__bss_start), %l0
+	sethi	%hi(_end), %l1
+	or	%l1, %lo(_end), %l1
+	add	%l1, %l2, %l1
+	andn	%l1, %l2, %l1
+	add	%l2, 1, %l2
+	add	%l0, %g4, %o0
+1:
+	call	bzero_1page
+	 add	%l0, %l2, %l0
+	cmp	%l0, %l1
+	blu,pt	%xcc, 1b
+	 add	%l0, %g4, %o0
+
+	mov	%l6, %o1			! OpenPROM stack
 	call	prom_init
-	 mov	%o4, %o0			! OpenPROM cif handler
+	 mov	%l7, %o0			! OpenPROM cif handler
 
 	/* Off we go.... */
 	call	start_kernel

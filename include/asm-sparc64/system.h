@@ -1,4 +1,4 @@
-/* $Id: system.h,v 1.6 1997-03-14 21:05:30 jj Exp $ */
+/* $Id: system.h,v 1.7 1997-03-18 18:02:41 jj Exp $ */
 #ifndef __SPARC64_SYSTEM_H
 #define __SPARC64_SYSTEM_H
 
@@ -139,6 +139,8 @@ static __inline__ unsigned long __xchg(unsigned long x, __volatile__ void * ptr,
 	__xchg_called_with_bad_pointer();
 	return x;
 }
+
+extern void die_if_kernel(char *str, struct pt_regs *regs) __attribute__ ((noreturn));
 
 #endif /* !(__ASSEMBLY__) */
 

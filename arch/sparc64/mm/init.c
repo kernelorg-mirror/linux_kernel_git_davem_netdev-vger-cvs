@@ -1,4 +1,4 @@
-/*  $Id: init.c,v 1.3 1997-03-11 17:37:07 jj Exp $
+/*  $Id: init.c,v 1.4 1997-03-18 17:59:48 jj Exp $
  *  arch/sparc64/mm/init.c
  *
  *  Copyright (C) 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -15,6 +15,7 @@
 #include <asm/pgtable.h>
 
 extern void show_net_buffers(void);
+extern unsigned long device_scan(unsigned long);
 
 struct sparc_phys_banks sp_banks[SPARC_PHYS_BANKS];
 
@@ -97,7 +98,7 @@ __initfunc(unsigned long sparc_context_init(unsigned long start_mem, int numctx)
 __initfunc(unsigned long 
 paging_init(unsigned long start_mem, unsigned long end_mem))
 {
-	return 0;
+	return device_scan (start_mem);
 }
 
 extern int min_free_pages;

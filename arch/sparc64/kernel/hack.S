@@ -32,8 +32,6 @@ ctx_list_pool:	.skip	32
 ctx_used:	.skip	32
 	.globl	destroy_context
 destroy_context:	retl;nop
-	.globl	die_if_kernel
-die_if_kernel:	retl;nop
 	.globl	disable_irq
 disable_irq:	retl;nop
 	.globl	do_cee
@@ -190,12 +188,6 @@ sparc64_dtlb_fault:	retl;nop
 sparc64_dtlb_refbit_catch:	retl;nop
 	.globl	sparc64_itlb_refbit_catch
 sparc64_itlb_refbit_catch:	retl;nop
-	.globl	sparc_alloc_io
-sparc_alloc_io:	retl;nop
-	.globl	sparc_dvma_malloc
-sparc_dvma_malloc:	retl;nop
-	.globl	sparc_free_io
-sparc_free_io:	retl;nop
 	.globl	spitfire_get_new_context
 spitfire_get_new_context:	retl;nop
 	.globl	sunos_mmap
@@ -218,5 +210,137 @@ time_init:	retl;nop
 translate_namei:	retl;nop
 	.globl	translate_open_namei
 translate_open_namei:	retl;nop
-	.globl	trap_init
-trap_init:	retl;nop
+	.globl	sparc_brk
+sparc_brk:	retl;nop
+	.globl	sparc_sigaction
+sparc_sigaction:	retl;nop
+	.globl	sunos_accept
+sunos_accept:	retl;nop
+	.globl	sunos_audit
+sunos_audit:	retl;nop
+	.globl	sunos_brk
+sunos_brk:	retl;nop
+	.globl	sunos_execv
+sunos_execv:	retl;nop
+	.globl	sunos_fpathconf
+sunos_fpathconf:	retl;nop
+	.globl	sunos_getdents
+sunos_getdents:	retl;nop
+	.globl	sunos_getdirentries
+sunos_getdirentries:	retl;nop
+	.globl	sunos_getdomainname
+sunos_getdomainname:	retl;nop
+	.globl	sunos_getdtablesize
+sunos_getdtablesize:	retl;nop
+	.globl	sunos_getgid
+sunos_getgid:	retl;nop
+	.globl	sunos_gethostid
+sunos_gethostid:	retl;nop
+	.globl	sunos_getpid
+sunos_getpid:	retl;nop
+	.globl	sunos_getsockopt
+sunos_getsockopt:	retl;nop
+	.globl	sunos_getuid
+sunos_getuid:	retl;nop
+	.globl	sunos_indir
+sunos_indir:	retl;nop
+	.globl	sunos_ioctl
+sunos_ioctl:	retl;nop
+	.globl	sunos_killpg
+sunos_killpg:	retl;nop
+	.globl	sunos_madvise
+sunos_madvise:	retl;nop
+	.globl	sunos_mctl
+sunos_mctl:	retl;nop
+	.globl	sunos_mincore
+sunos_mincore:	retl;nop
+	.globl	sunos_mount
+sunos_mount:	retl;nop
+	.globl	sunos_nop
+sunos_nop:	retl;nop
+	.globl	sunos_nosys
+sunos_nosys:	retl;nop
+	.globl	sunos_open
+sunos_open:	retl;nop
+	.globl	sunos_pathconf
+sunos_pathconf:	retl;nop
+	.globl	sunos_poll
+sunos_poll:	retl;nop
+	.globl	sunos_read
+sunos_read:	retl;nop
+	.globl	sunos_readv
+sunos_readv:	retl;nop
+	.globl	sunos_recv
+sunos_recv:	retl;nop
+	.globl	sunos_sbrk
+sunos_sbrk:	retl;nop
+	.globl	sunos_select
+sunos_select:	retl;nop
+	.globl	sunos_semsys
+sunos_semsys:	retl;nop
+	.globl	sunos_send
+sunos_send:	retl;nop
+	.globl	sunos_setpgrp
+sunos_setpgrp:	retl;nop
+	.globl	sunos_setsockopt
+sunos_setsockopt:	retl;nop
+	.globl	sunos_shmsys
+sunos_shmsys:	retl;nop
+	.globl	sunos_sigaction
+sunos_sigaction:	retl;nop
+	.globl	sunos_sigblock
+sunos_sigblock:	retl;nop
+	.globl	sunos_sigsetmask
+sunos_sigsetmask:	retl;nop
+	.globl	sunos_sstk
+sunos_sstk:	retl;nop
+	.globl	sunos_sysconf
+sunos_sysconf:	retl;nop
+	.globl	sunos_uname
+sunos_uname:	retl;nop
+	.globl	sunos_vadvise
+sunos_vadvise:	retl;nop
+	.globl	sunos_wait4
+sunos_wait4:	retl;nop
+	.globl	sunos_write
+sunos_write:	retl;nop
+	.globl	sunos_writev
+sunos_writev:	retl;nop
+	.globl	sys_aplib
+sys_aplib:	retl;nop
+	.globl	sys_clone
+sys_clone:	retl;nop
+	.globl	sys_execve
+sys_execve:	retl;nop
+	.globl	sys_fork
+sys_fork:	retl;nop
+	.globl	sys_getpagesize
+sys_getpagesize:	retl;nop
+	.globl	sys_ipc
+sys_ipc:	retl;nop
+	.globl	sys_mmap
+sys_mmap:	retl;nop
+	.globl	sys_nis_syscall
+sys_nis_syscall:	retl;nop
+	.globl	sys_pipe
+sys_pipe:	retl;nop
+	.globl	sys_ptrace
+sys_ptrace:	retl;nop
+	.globl	sys_sigpause
+sys_sigpause:	retl;nop
+	.globl	sys_sigreturn
+sys_sigreturn:	retl;nop
+	.globl	sys_sigstack
+sys_sigstack:	retl;nop
+	.globl	sys_sigsuspend
+sys_sigsuspend:	retl;nop
+	.globl	sys_vfork
+sys_vfork:	retl;nop
+	.globl	syscall_trace
+syscall_trace:	retl;nop
+	.globl	sparc_ultra_mapioaddr
+sparc_ultra_mapioaddr:	retl;nop
+	.globl	sparc_ultra_unmapioaddr
+sparc_ultra_unmapioaddr:	retl;nop
+	.globl	mmu_map_dma_area
+mmu_map_dma_area:	retl;nop

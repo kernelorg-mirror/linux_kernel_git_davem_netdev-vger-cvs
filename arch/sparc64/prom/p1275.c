@@ -1,4 +1,4 @@
-/* $Id: p1275.c,v 1.6 1997-03-11 17:37:11 jj Exp $
+/* $Id: p1275.c,v 1.7 1997-03-18 17:59:55 jj Exp $
  * p1275.c: Sun IEEE 1275 PROM low level interface routines
  *
  * Copyright (C) 1996,1997 Jakub Jelinek (jj@sunsite.mff.cuni.cz)
@@ -87,7 +87,7 @@ long p1275_cmd (char *service, long fmt, ...)
 	for (i = 0; i < nargs; i++, attrs >>= 3) {
 		switch (attrs & 0x7) {
 		case P1275_ARG_NUMBER:
-			low->prom_args[i + 3] = va_arg(list, long); break;
+			low->prom_args[i + 3] = (unsigned)va_arg(list, long); break;
 		case P1275_ARG_IN_STRING:
 			strcpy (p, va_arg(list, char *));
 			low->prom_args[i + 3] = (unsigned long)p;

@@ -1,4 +1,4 @@
-/* $Id: io.h,v 1.4 1997-03-14 21:05:28 jj Exp $ */
+/* $Id: io.h,v 1.5 1997-03-18 18:04:00 jj Exp $ */
 #ifndef __SPARC64_IO_H
 #define __SPARC64_IO_H
 
@@ -83,12 +83,12 @@ extern __inline__ void writel(unsigned int b, unsigned long addr)
 #define inb_p inb
 #define outb_p outb
 
-extern void sparc_ultra_mapioaddr   (unsigned long physaddr, unsigned long virt_addr, int bus, int rdonly);
+extern void sparc_ultra_mapioaddr   (unsigned long physaddr, unsigned long virt_addr, int rdonly);
 extern void sparc_ultra_unmapioaddr (unsigned long virt_addr);
 
-extern __inline__ void mapioaddr (unsigned long physaddr, unsigned long virt_addr, int bus, int rdonly)
+extern __inline__ void mapioaddr (unsigned long physaddr, unsigned long virt_addr, int rdonly)
 {
-	sparc_ultra_mapioaddr (physaddr, virt_addr, bus, rdonly);
+	sparc_ultra_mapioaddr (physaddr, virt_addr, rdonly);
 	return;
 }
 
@@ -98,7 +98,7 @@ extern __inline__ void unmapioaddr(unsigned long virt_addr)
 	return;
 }
 
-extern void *sparc_alloc_io (void *, void *, int, char *, int, int);
+extern void *sparc_alloc_io (void *, void *, int, char *, unsigned, int);
 extern void sparc_free_io (void *, int);
 extern void *sparc_dvma_malloc (int, char *);
 

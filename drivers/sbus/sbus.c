@@ -22,7 +22,7 @@ struct linux_sbus *SBus_chain;
 
 static char lbuf[128];
 
-extern void prom_sbus_ranges_init (int, struct linux_sbus *);
+extern void prom_sbus_ranges_init (struct linux_sbus *);
 
 /* Perhaps when I figure out more about the iommu we'll put a
  * device registration routine here that probe_sbus() calls to
@@ -152,6 +152,9 @@ extern int rtc_init(void);
 #ifdef CONFIG_SPARCAUDIO
 extern int sparcaudio_init(void);
 #endif
+#ifdef CONFIG_SUN_AUXIO
+extern void auxio_probe(void);
+#endif
 
 __initfunc(static unsigned long 
 sbus_do_child_siblings(unsigned long memory_start, int start_node,
@@ -191,7 +194,7 @@ sbus_do_child_siblings(unsigned long memory_start, int start_node,
 __initfunc(unsigned long
 sbus_init(unsigned long memory_start, unsigned long memory_end))
 {
-	register int nd, this_sbus, sbus_devs, topnd, iommund;
+	register int nd, this_sbus, sbus_devs, topnd;
 	unsigned int sbus_clock;
 	struct linux_sbus *sbus;
 	struct linux_sbus_device *this_dev;
@@ -202,20 +205,8 @@ sbus_init(unsigned long memory_start, unsigned long memory_end))
 	topnd = prom_getchild(prom_root_node);
 
 	/* Finding the first sbus is a special case... */
-	iommund = 0;
-	if (sparc_cpu_model == sun4d) {
-		if((iommund = prom_searchsiblings(topnd, "io-unit")) == 0 ||
-		   (nd = prom_getchild(iommund)) == 0 ||
-		   (nd = prom_searchsiblings(nd, "sbi")) == 0) {
-		   	panic("sbi not found");
-		}
-	} else if((nd = prom_searchsiblings(topnd, "sbus")) == 0) {
-		if((iommund = prom_searchsiblings(topnd, "iommu")) == 0 ||
-		   (nd = prom_getchild(iommund)) == 0 ||
-		   (nd = prom_searchsiblings(nd, "sbus")) == 0) {
-			/* No reason to run further - the data access trap will occur. */
-			panic("sbus not found");
-		}
+	if((nd = prom_finddevice ("/sbus")) == 0) {
+		panic("sbus not found");
 	}
 
 	/* Ok, we've found the first one, allocate first SBus struct
@@ -226,112 +217,82 @@ sbus_init(unsigned long memory_start, unsigned long memory_end))
 	sbus->next = 0;
 	this_sbus=nd;
 
-	/* Have IOMMU will travel. XXX grrr - this should be per sbus... */
-	if(iommund) {
-		if (sparc_cpu_model == sun4d)
-			iommu_sun4d_init(this_sbus, sbus);
-		else
-			memory_start = iommu_init(iommund, memory_start, memory_end, sbus);
+	printk("sbus%d: ", num_sbus);
+	sbus_clock = prom_getint(this_sbus, "clock-frequency");
+	if(sbus_clock==-1) sbus_clock = (25*1000*1000);
+	printk("Clock %d.%d MHz\n", (int) ((sbus_clock/1000)/1000),
+		(int) (((sbus_clock/1000)%1000 != 0) ? 
+			(((sbus_clock/1000)%1000) + 1000) : 0));
+
+	prom_getstring(this_sbus, "name", lbuf, sizeof(lbuf));
+	sbus->prom_node = this_sbus;
+	strcpy(sbus->prom_name, lbuf);
+	sbus->clock_freq = sbus_clock;
+		
+	prom_sbus_ranges_init (sbus);
+
+	sbus_devs = prom_getchild(this_sbus);
+
+	sbus->devices = (struct linux_sbus_device *) memory_start;
+	memory_start += sizeof(struct linux_sbus_device);
+
+	this_dev = sbus->devices;
+	this_dev->next = 0;
+
+	fill_sbus_device(sbus_devs, this_dev);
+	this_dev->my_bus = sbus;
+
+	/* Should we traverse for children? */
+	if(prom_getchild(sbus_devs)) {
+		/* Allocate device node */
+		this_dev->child = (struct linux_sbus_device *) memory_start;
+		memory_start += sizeof(struct linux_sbus_device);
+		/* Fill it */
+		fill_sbus_device(prom_getchild(sbus_devs), this_dev->child);
+		this_dev->child->my_bus = sbus;
+		memory_start = sbus_do_child_siblings(memory_start,
+						      prom_getchild(sbus_devs),
+						      this_dev->child,
+						      sbus);
+	} else {
+		this_dev->child = 0;
 	}
 
-	/* Loop until we find no more SBUS's */
-	while(this_sbus) {
-		printk("sbus%d: ", num_sbus);
-		sbus_clock = prom_getint(this_sbus, "clock-frequency");
-		if(sbus_clock==-1) sbus_clock = (25*1000*1000);
-		printk("Clock %d.%d MHz\n", (int) ((sbus_clock/1000)/1000),
-		       (int) (((sbus_clock/1000)%1000 != 0) ? 
-			      (((sbus_clock/1000)%1000) + 1000) : 0));
-
-		prom_getstring(this_sbus, "name", lbuf, sizeof(lbuf));
-		sbus->prom_node = this_sbus;
-		strcpy(sbus->prom_name, lbuf);
-		sbus->clock_freq = sbus_clock;
-		
-		prom_sbus_ranges_init (iommund, sbus);
-
-		sbus_devs = prom_getchild(this_sbus);
-
-		sbus->devices = (struct linux_sbus_device *) memory_start;
+	while((sbus_devs = prom_getsibling(sbus_devs)) != 0) {
+		/* Allocate device node */
+		this_dev->next = (struct linux_sbus_device *) memory_start;
 		memory_start += sizeof(struct linux_sbus_device);
+		this_dev=this_dev->next;
+		this_dev->next=0;
 
-		this_dev = sbus->devices;
-		this_dev->next = 0;
-
+		/* Fill it */
 		fill_sbus_device(sbus_devs, this_dev);
 		this_dev->my_bus = sbus;
 
-		/* Should we traverse for children? */
+		/* Is there a child node hanging off of us? */
 		if(prom_getchild(sbus_devs)) {
-			/* Allocate device node */
-			this_dev->child = (struct linux_sbus_device *) memory_start;
+			/* Get new device struct */
+			this_dev->child =
+				(struct linux_sbus_device *) memory_start;
 			memory_start += sizeof(struct linux_sbus_device);
+
 			/* Fill it */
-			fill_sbus_device(prom_getchild(sbus_devs), this_dev->child);
+			fill_sbus_device(prom_getchild(sbus_devs),
+					 this_dev->child);
 			this_dev->child->my_bus = sbus;
-			memory_start = sbus_do_child_siblings(memory_start,
-							      prom_getchild(sbus_devs),
-							      this_dev->child,
-							      sbus);
+			memory_start = sbus_do_child_siblings(
+					     memory_start,
+					     prom_getchild(sbus_devs),
+					     this_dev->child,
+					     sbus);
 		} else {
 			this_dev->child = 0;
 		}
+	}
 
-		while((sbus_devs = prom_getsibling(sbus_devs)) != 0) {
-			/* Allocate device node */
-			this_dev->next = (struct linux_sbus_device *) memory_start;
-			memory_start += sizeof(struct linux_sbus_device);
-			this_dev=this_dev->next;
-			this_dev->next=0;
-
-			/* Fill it */
-			fill_sbus_device(sbus_devs, this_dev);
-			this_dev->my_bus = sbus;
-
-			/* Is there a child node hanging off of us? */
-			if(prom_getchild(sbus_devs)) {
-				/* Get new device struct */
-				this_dev->child =
-					(struct linux_sbus_device *) memory_start;
-				memory_start += sizeof(struct linux_sbus_device);
-
-				/* Fill it */
-				fill_sbus_device(prom_getchild(sbus_devs),
-						 this_dev->child);
-				this_dev->child->my_bus = sbus;
-				memory_start = sbus_do_child_siblings(
-						     memory_start,
-						     prom_getchild(sbus_devs),
-						     this_dev->child,
-						     sbus);
-			} else {
-				this_dev->child = 0;
-			}
-		}
-
-		memory_start = dvma_init(sbus, memory_start);
-
-		num_sbus++;
-		if (sparc_cpu_model == sun4d) {
-			iommund = prom_getsibling(iommund);
-			if(!iommund) break;
-			iommund = prom_searchsiblings(iommund, "io-unit");
-			if(!iommund) break;
-			this_sbus = prom_searchsiblings(prom_getchild(iommund), "sbi");
-		} else {
-			this_sbus = prom_getsibling(this_sbus);
-			if(!this_sbus) break;
-			this_sbus = prom_searchsiblings(this_sbus, "sbus");
-		}
-		if(this_sbus) {
-			sbus->next = (struct linux_sbus *) memory_start;
-			memory_start += sizeof(struct linux_sbus);
-			sbus = sbus->next;
-			sbus->next = 0;
-		} else {
-			break;
-		}
-	} /* while(this_sbus) */
+	memory_start = dvma_init(sbus, memory_start);
+	num_sbus++;
+	
 	memory_start = sun_console_init(memory_start); /* whee... */
 #ifdef CONFIG_SUN_OPENPROMIO
 	openprom_init();
@@ -344,6 +305,9 @@ sbus_init(unsigned long memory_start, unsigned long memory_end))
 #endif
 #ifdef CONFIG_SUN_BPP
 	bpp_init();
+#endif
+#ifdef CONFIG_SUN_AUXIO
+	auxio_probe();
 #endif
 	return memory_start;
 }

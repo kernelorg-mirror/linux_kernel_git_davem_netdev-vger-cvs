@@ -1,4 +1,4 @@
-/* $Id: srmmu.c,v 1.131 1997-03-10 09:16:54 davem Exp $
+/* $Id: srmmu.c,v 1.132 1997-03-18 17:56:47 jj Exp $
  * srmmu.c:  SRMMU specific routines for memory management.
  *
  * Copyright (C) 1995 David S. Miller  (davem@caip.rutgers.edu)
@@ -727,7 +727,6 @@ static void srmmu_quick_kernel_fault(unsigned long address)
 	       smp_processor_id(), address);
 	while (1) ;
 #else
-	extern void die_if_kernel(char *str, struct pt_regs *regs);
 	printk("Kernel faults at addr=0x%08lx\n", address);
 	printk("PTE=%08lx\n", srmmu_hwprobe((address & PAGE_MASK)));
 	die_if_kernel("SRMMU bolixed...", current->tss.kregs);

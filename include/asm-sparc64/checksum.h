@@ -1,4 +1,4 @@
-/* $Id: checksum.h,v 1.4 1997-03-14 21:05:29 jj Exp $ */
+/* $Id: checksum.h,v 1.5 1997-03-18 18:00:28 jj Exp $ */
 #ifndef __SPARC64_CHECKSUM_H
 #define __SPARC64_CHECKSUM_H
 
@@ -127,7 +127,7 @@ extern __inline__ unsigned short ip_fast_csum(__const__ unsigned char *iph,
 	 *       both operands.
 	 */
 	__asm__ __volatile__("
-	sub		%2, 4, %%g4
+	sub		%2, 4, %%g7
 	lduw		[%1 + 0x00], %0
 	lduw		[%1 + 0x04], %%g2
 	lduw		[%1 + 0x08], %%g3
@@ -141,7 +141,7 @@ extern __inline__ unsigned short ip_fast_csum(__const__ unsigned char *iph,
 	addcc		%%g3, %0, %0
 	add		%1, 4, %1
 	addccc		%0, %%g0, %0
-	subcc		%%g4, 1, %%g4
+	subcc		%%g7, 1, %%g7
 	be,a,pt		%%icc, 2f
 	 sll		%0, 16, %%g2
 	ba,pt		%%xcc, 1b
@@ -153,7 +153,7 @@ extern __inline__ unsigned short ip_fast_csum(__const__ unsigned char *iph,
 	xnor		%%g0, %0, %0
 "	: "=r" (sum), "=&r" (iph)
 	: "r" (ihl), "1" (iph)
-	: "g2", "g3", "g4");
+	: "g2", "g3", "g7");
 	return sum;
 }
 
@@ -205,29 +205,29 @@ static __inline__ unsigned short int csum_ipv6_magic(struct in6_addr *saddr,
 						     unsigned int sum) 
 {
 	__asm__ __volatile__ ("
-	addcc		%3, %4, %%g4
-	addccc		%5, %%g4, %%g4
+	addcc		%3, %4, %%g7
+	addccc		%5, %%g7, %%g7
 	lduw		[%2 + 0x0c], %%g2
 	lduw		[%2 + 0x08], %%g3
-	addccc		%%g2, %%g4, %%g4
+	addccc		%%g2, %%g7, %%g7
 	lduw		[%2 + 0x04], %%g2
-	addccc		%%g3, %%g4, %%g4
+	addccc		%%g3, %%g7, %%g7
 	lduw		[%2 + 0x00], %%g3
-	addccc		%%g2, %%g4, %%g4
+	addccc		%%g2, %%g7, %%g7
 	lduw		[%1 + 0x0c], %%g2
-	addccc		%%g3, %%g4, %%g4
+	addccc		%%g3, %%g7, %%g7
 	lduw		[%1 + 0x08], %%g3
-	addccc		%%g2, %%g4, %%g4
+	addccc		%%g2, %%g7, %%g7
 	lduw		[%1 + 0x04], %%g2
-	addccc		%%g3, %%g4, %%g4
+	addccc		%%g3, %%g7, %%g7
 	lduw		[%1 + 0x00], %%g3
-	addccc		%%g2, %%g4, %%g4
-	addccc		%%g3, %%g4, %0
+	addccc		%%g2, %%g7, %%g7
+	addccc		%%g3, %%g7, %0
 	addc		0, %0, %0
 "	: "=&r" (sum)
 	: "r" (saddr), "r" (daddr), "r"(htonl((__u32) (len))),
 	  "r"(htonl(proto)), "r"(sum)
-	: "g2", "g3", "g4");
+	: "g2", "g3", "g7");
 
 	return csum_fold(sum);
 }
