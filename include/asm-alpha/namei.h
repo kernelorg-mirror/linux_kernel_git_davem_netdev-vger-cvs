@@ -1,3 +1,4 @@
+
 /* $Id: namei.h,v 1.1 1996/12/13 14:48:23 jj Exp $
  * linux/include/asm-alpha/namei.h
  *
