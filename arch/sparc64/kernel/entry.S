@@ -1,7 +1,7 @@
-/* $Id: entry.S,v 1.32 1997-06-20 11:54:21 davem Exp $
+/* $Id: entry.S,v 1.33 1997-06-21 11:52:44 jj Exp $
  * arch/sparc64/kernel/entry.S:  Sparc64 trap low-level entry points.
  *
- * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
+ * Copyright (C) 1995,1997 David S. Miller (davem@caip.rutgers.edu)
  * Copyright (C) 1996 Eddie C. Dost   (ecd@skynet.be)
  * Copyright (C) 1996 Miguel de Icaza (miguel@nuclecu.unam.mx)
  * Copyright (C) 1996,1997 Jakub Jelinek   (jj@sunsite.mff.cuni.cz)
@@ -123,17 +123,14 @@ sparc64_itlb_refbit_catch:
 	.align		32
 	.globl		do_fpdis
 do_fpdis:
-	rdpr		%tstate, %g3
-	andcc		%g3, TSTATE_PRIV, %g0
-	bne,pt		%xcc, fpdis_exit
-	 wr		%g0, FPRS_FEF, %fprs
 	rd		%pic, %g3
-	sethi		%hi(0x00100000), %g4		! XXX PF_USEDFPU
+	wr		%g0, FPRS_FEF, %fprs
 	ldx		[%g3 + AOFF_task_flags], %g2
+	sethi		%hi(0x00100000), %g4		! XXX PF_USEDFPU
 	andcc		%g2, %g4, %g0
 
-	bne,pt		%xcc, fpload_fromkstk
-	 nop
+	bne,a,pt	%xcc, fpload_fromkstk
+	 sethi		%hi((((PAGE_SIZE<<1)-((64*4)+(2*8))) & ~(64 - 1))), %g2
 	fzero		%f0
 	fzero		%f2
 	faddd		%f0, %f2, %f4
@@ -159,27 +156,26 @@ do_fpdis:
 	faddd		%f0, %f2, %f40
 	fmuld		%f0, %f2, %f42
 
+	sethi		%uhi(KERNBASE), %g5		! wheee, empty_zero_page
 	faddd		%f0, %f2, %f44
 	fmuld		%f0, %f2, %f46
+	ldx		[%g3 + AOFF_task_flags], %g2
 	faddd		%f0, %f2, %f48
 	fmuld		%f0, %f2, %f50
+	sllx		%g5, 32, %g5
+	or		%g2, %g4, %g2
 	faddd		%f0, %f2, %f52
 	fmuld		%f0, %f2, %f54
+	stx		%g2, [%g3 + AOFF_task_flags]
 	faddd		%f0, %f2, %f56
 	fmuld		%f0, %f2, %f58
 
 	faddd		%f0, %f2, %f60
-	sethi		%uhi(KERNBASE), %g5		! wheee, empty_zero_page
-	sllx		%g5, 32, %g5
 	ldx		[%g5], %fsr
-	wr		%g0, 0, %gsr
-	ldx		[%g3 + AOFF_task_flags], %g2
-	or		%g2, %g4, %g2
-
 	b,pt		%xcc, fpdis_exit
-	 stx		%g2, [%g3 + AOFF_task_flags]
+	 wr		%g0, 0, %gsr
+
 fpload_fromkstk:
-	sethi		%hi((((PAGE_SIZE<<1)-((64*4)+(2*8))) & ~(64 - 1))), %g2
 	or		%g2, %lo((((PAGE_SIZE<<1)-((64*4)+(2*8))) & ~(64 - 1))), %g2
 	add		%g3, %g2, %g2
 	mov		SECONDARY_CONTEXT, %g3
@@ -456,9 +452,9 @@ ret_sys_call:
 	ldx		[%curptr + AOFF_task_flags], %l6
 	ld		[%curptr + AOFF_task_tss + AOFF_thread_flags], %l2
 	mov		%ulo(TSTATE_XCARRY | TSTATE_ICARRY), %g2
-	and		%l2, SPARC_FLAG_32BIT, %l2
+	andcc		%l2, SPARC_FLAG_32BIT, %g0
 	ldx		[%sp + STACK_BIAS + REGWIN_SZ + PT_V9_TSTATE], %g3
-	brnz,a,pn	%l2, 1f
+	bne,a,pn	%icc, 1f
 	 sra		%o0, 0, %o0
 1:
 	cmp		%o0, -ENOIOCTLCMD

@@ -1,4 +1,4 @@
-/* $Id: etrap.S,v 1.23 1997-06-20 11:54:22 davem Exp $
+/* $Id: etrap.S,v 1.24 1997-06-21 11:52:45 jj Exp $
  * etrap.S: Preparing for entry into the kernel on Sparc V9.
  *
  * Copyright (C) 1996, 1997 David S. Miller (davem@caip.rutgers.edu)
@@ -12,12 +12,14 @@
 #include <asm/spitfire.h>
 #include <asm/head.h>
 
-		.text
-		.align			32
-		.globl			etrap, etrap_irq, etraptl1
 #define		FPUREG_SZ		((64 * 4) + (2 * 8))
 #define		TASK_REGOFF		((((PAGE_SIZE<<1)-FPUREG_SZ)&~(64-1)) - \
 					 TRACEREG_SZ-REGWIN_SZ)
+
+		.text
+		.align			32
+		.globl			etrap, etrap_irq, etraptl1
+
 etrap:		rdpr			%pil, %g2
 etrap_irq:	rdpr			%tstate, %g1
 		sllx			%g2, 20, %g2
