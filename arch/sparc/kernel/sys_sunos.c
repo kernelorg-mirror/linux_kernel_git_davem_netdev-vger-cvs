@@ -1,4 +1,4 @@
-/* $Id: sys_sunos.c,v 1.61 1996-11-03 20:58:11 davem Exp $
+/* $Id: sys_sunos.c,v 1.62 1996-11-15 12:20:52 roque Exp $
  * sys_sunos.c: SunOS specific syscall compatibility support.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -1175,4 +1175,43 @@ asmlinkage int sunos_sigaction(int signum, const struct sigaction *action,
 	}
 	set_fs (old_fs);
 	return err;
+}
+
+extern asmlinkage int sys_setsockopt(int fd, int level, int optname, char *optval, int optlen);
+extern asmlinkage int sys_getsockopt(int fd, int level, int optname, char *optval, int *optlen);
+
+asmlinkage int sunos_setsockopt(int fd, int level, int optname, char *optval,
+				int optlen)
+{
+	int tr_opt = optname;
+
+	if (level == SOL_IP)
+	{
+		/*
+		 *	Multicast socketopts (ttl, membership)
+		 */
+		if (tr_opt >=2 && tr_opt <= 6)
+		{
+			tr_opt += 30;
+		}
+	}
+	return sys_setsockopt(fd, level, tr_opt, optval, optlen);
+}
+
+asmlinkage int sunos_getsockopt(int fd, int level, int optname, char *optval,
+				int *optlen)
+{
+	int tr_opt = optname;
+
+	if (level == SOL_IP)
+	{
+		/*
+		 *	Multicast socketopts (ttl, membership)
+		 */
+		if (tr_opt >=2 && tr_opt <= 6)
+		{
+			tr_opt += 30;
+		}
+	}
+	return sys_getsockopt(fd, level, tr_opt, optval, optlen);
 }
