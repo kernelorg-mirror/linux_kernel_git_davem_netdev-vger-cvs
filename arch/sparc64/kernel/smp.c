@@ -516,7 +516,7 @@ retry:
 /* Send cross call to all processors mentioned in MASK
  * except self.
  */
-void smp_cross_call_masked(unsigned long *func, u32 ctx, u64 data1, u64 data2, unsigned long mask)
+static void smp_cross_call_masked(unsigned long *func, u32 ctx, u64 data1, u64 data2, unsigned long mask)
 {
 	if (smp_processors_ready) {
 		u64 data0 = (((u64)ctx)<<32 | (((u64)func) & 0xffffffff));
@@ -672,14 +672,14 @@ void smp_flush_tlb_mm(struct mm_struct *mm)
          * have been (current->mm != mm).
          *                                              Kanoj Sarcar
          */
-        if (atomic_read(&mm->mm_users) != 1)
+        if (atomic_read(&mm->mm_users) == 0)
                 return;
 
 	{
 		u32 ctx = CTX_HWBITS(mm->context);
 		int cpu = smp_processor_id();
 
-		if (mm == current->active_mm && atomic_read(&mm->mm_users) == 1) {
+		if (atomic_read(&mm->mm_users) == 1) {
 			/* See smp_flush_tlb_page for info about this. */
 			mm->cpu_vm_mask = (1UL << cpu);
 			goto local_flush_and_out;
