@@ -1873,6 +1873,11 @@ static int sparcaudio_open(struct inode * inode, struct file * file)
 	if (!drv)
 		return -ENODEV;
 
+#ifdef S_ZERO_WR
+        /* This is how 2.0 ended up dealing with 0 len writes */
+        inode->i_flags |= S_ZERO_WR;
+#endif
+
 	switch (minor & 0xf) {
 	case SPARCAUDIO_AUDIOCTL_MINOR:
 	  file->f_op = &sparcaudioctl_fops;
