@@ -56,6 +56,14 @@ typedef struct { } rwlock_t;
 /* All of these locking primitives are expected to work properly
  * even in an RMO memory model, which currently is what the kernel
  * runs in.
+ *
+ * There is another issue.  Because we play games to save cycles
+ * in the non-contention case, we need to be extra careful about
+ * branch targets into the "spinning" code.  They live in their
+ * own section, but the newer V9 branches have a shorter range
+ * than the traditional 32-bit sparc branch variants.  The rule
+ * is that the branches that go into and out of the spinner sections
+ * must be pre-V9 branches.
  */
 
 typedef unsigned char spinlock_t;
@@ -67,14 +75,15 @@ extern __inline__ void spin_lock(spinlock_t *lock)
 {
 	__asm__ __volatile__("
 1:	ldstub		[%0], %%g2
-	brnz,a,pn	%%g2, 2f
-	 ldub		[%0], %%g2
-	membar		#LoadLoad | #LoadStore
+	brz,pt		%%g2, 2f
+	 membar		#LoadLoad | #LoadStore
+	b,a		%%xcc, 3f
+2:
 	.text		2
-2:	brnz,a,pt	%%g2, 2b
+3:	ldub		[%0], %%g2
+4:	brnz,a,pt	%%g2, 4b
 	 ldub		[%0], %%g2
-	b,pt		%%xcc, 1b
-	 nop
+	b,a		1b
 	.previous
 "	: /* no outputs */
 	: "r" (lock)
@@ -106,14 +115,15 @@ extern __inline__ void spin_lock_irq(spinlock_t *lock)
 	__asm__ __volatile__("
 	wrpr		%%g0, 15, %%pil
 1:	ldstub		[%0], %%g2
-	brnz,a,pn	%%g2, 2f
-	 ldub		[%0], %%g2
-	membar		#LoadLoad | #LoadStore
+	brz,pt		%%g2, 2f
+	 membar		#LoadLoad | #LoadStore
+	b,a		3f
+2:
 	.text		2
-2:	brnz,a,pt	%%g2, 2b
+3:	ldub		[%0], %%g2
+4:	brnz,a,pt	%%g2, 4b
 	 ldub		[%0], %%g2
-	b,pt		%%xcc, 1b
-	 nop
+	b,a		1b
 	.previous
 "	: /* no outputs */
 	: "r" (lock)
@@ -138,14 +148,15 @@ do {	register spinlock_t *lp asm("g1");			\
 	"\n	rdpr		%%pil, %0\n"			\
 	"	wrpr		%%g0, 15, %%pil\n"		\
 	"1:	ldstub		[%1], %%g2\n"			\
-	"	brnz,a,pn	%%g2, 2f\n"			\
-	"	 ldub		[%1], %%g2\n"			\
-	"	membar		#LoadLoad | #LoadStore\n"	\
+	"	brz,pt		%%g2, 2f\n"			\
+	"	 membar		#LoadLoad | #LoadStore\n"	\
+	"	b,a		3f\n"				\
+	"2:\n"							\
 	"	.text		2\n"				\
-	"2:	brnz,a,pt	%%g2, 2b\n"			\
+	"3:	ldub		[%1], %%g2\n"			\
+	"4:	brnz,a,pt	%%g2, 4b\n"			\
 	"	 ldub		[%1], %%g2\n"			\
-	"	b,pt		%%xcc, 1b\n"			\
-	"	 nop\n"						\
+	"	b,a		1b\n"				\
 	"	.previous\n"					\
 	: "=&r" (flags)						\
 	: "r" (lp)						\
@@ -172,8 +183,9 @@ extern __inline__ void read_lock(rwlock_t *rw)
 {
 	__asm__ __volatile__("
 	ldx		[%0], %%g2
-1:	brlz,pn		%%g2, 2f
+1:	brgez,pt	%%g2, 4f
 	 add		%%g2, 1, %%g3
+	b,a		2f
 4:	casx		[%0], %%g2, %%g3
 	cmp		%%g2, %%g3
 	bne,a,pn	%%xcc, 1b
@@ -181,9 +193,9 @@ extern __inline__ void read_lock(rwlock_t *rw)
 	membar		#LoadLoad | #LoadStore
 	.text		2
 2:	ldx		[%0], %%g2
-3:	brlz,pt		%%g2, 3b
+3:	brlz,a,pt	%%g2, 3b
 	 ldx		[%0], %%g2
-	b,pt		%%xcc, 4b
+	b		4b
 	 add		%%g2, 1, %%g3
 	.previous
 "	: /* no outputs */
@@ -212,17 +224,20 @@ extern __inline__ void write_lock(rwlock_t *rw)
 	sethi		%%uhi(0x8000000000000000), %%g5
 	ldx		[%0], %%g2
 	sllx		%%g5, 32, %%g5
-1:	brlz,pn		%%g2, 5f
-4:	 or		%%g2, %%g5, %%g3
-	casx		[%0], %%g2, %%g3
+1:	brgez,pt	%%g2, 4f
+	 or		%%g2, %%g5, %%g3
+	b,a		5f
+4:	casx		[%0], %%g2, %%g3
 	cmp		%%g2, %%g3
 	bne,a,pn	%%xcc, 1b
 	 ldx		[%0], %%g2
 	andncc		%%g3, %%g5, %%g0
-	bne,a,pn	%%xcc, 3f
-	 ldx		[%0], %%g2
-	membar		#LoadLoad | #LoadStore
+	be,pt		%%xcc, 2f
+	 membar		#LoadLoad | #LoadStore
+	b,a		7f
+2:
 	.text		2
+7:	ldx		[%0], %%g2
 3:	andn		%%g2, %%g5, %%g3
 	casx		[%0], %%g2, %%g3
 	cmp		%%g2, %%g3
@@ -230,10 +245,10 @@ extern __inline__ void write_lock(rwlock_t *rw)
 	 ldx		[%0], %%g2
 	membar		#LoadLoad | #LoadStore
 5:	ldx		[%0], %%g2
-6:	brlz,pt		%%g2, 6b
+6:	brlz,a,pt	%%g2, 6b
 	 ldx		[%0], %%g2
-	b,pt		%%xcc, 4b
-	 nop
+	b		4b
+	 or		%%g2, %%g5, %%g3
 	.previous
 "	: /* no outputs */
 	: "r" (rw)
