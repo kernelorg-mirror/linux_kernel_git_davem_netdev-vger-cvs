@@ -1,4 +1,4 @@
-/* $Id: delay.h,v 1.10 2001-01-01 01:46:15 davem Exp $
+/* $Id: delay.h,v 1.11 2001-01-02 08:15:32 davem Exp $
  * delay.h: Linux delay routines on the V9.
  *
  * Copyright (C) 1996 David S. Miller (davem@caip.rutgers.edu).
@@ -8,6 +8,7 @@
 #define __SPARC64_DELAY_H
 
 #include <linux/config.h>
+#include <linux/param.h>
 #ifdef CONFIG_SMP
 #include <linux/sched.h>
 #include <asm/smp.h>
