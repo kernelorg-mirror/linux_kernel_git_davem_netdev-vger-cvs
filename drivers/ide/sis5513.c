@@ -1,7 +1,7 @@
 /*
- * linux/drivers/ide/sis5513.c		Version 0.10	Mar. 18, 2000
+ * linux/drivers/ide/sis5513.c		Version 0.11	June 9, 2000
  *
- * Copyright (C) 1999-2000	Andre Hedrick (andre@suse.com)
+ * Copyright (C) 1999-2000	Andre Hedrick <andre@linux-ide.org>
  * May be copied or modified under the terms of the GNU General Public License
  *
  * Thanks to SIS Taiwan for direct support and hardware.

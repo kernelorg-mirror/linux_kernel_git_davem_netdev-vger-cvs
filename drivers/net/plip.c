@@ -1334,7 +1334,6 @@ static void plip_attach (struct parport *port)
 		dev_plip[i]->priv = port;
 		if (plip_init_dev(dev_plip[i],port) ||
 		    register_netdev(dev_plip[i])) {
-			kfree(dev_plip[i]->name);
 			kfree(dev_plip[i]);
 			dev_plip[i] = NULL;
 		} else {
@@ -1371,7 +1370,6 @@ static void __exit plip_cleanup_module (void)
 				parport_release(nl->pardev);
 			parport_unregister_device(nl->pardev);
 			kfree(dev_plip[i]->priv);
-			kfree(dev_plip[i]->name);
 			kfree(dev_plip[i]);
 			dev_plip[i] = NULL;
 		}

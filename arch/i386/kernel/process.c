@@ -343,7 +343,7 @@ void machine_power_off(void)
 
 void show_regs(struct pt_regs * regs)
 {
-	long cr0 = 0L, cr2 = 0L, cr3 = 0L;
+	long cr0 = 0L, cr2 = 0L, cr3 = 0L, cr4 = 0L;
 
 	printk("\n");
 	printk("EIP: %04x:[<%08lx>]",0xffff & regs->xcs,regs->eip);
@@ -360,7 +360,15 @@ void show_regs(struct pt_regs * regs)
 	__asm__("movl %%cr0, %0": "=r" (cr0));
 	__asm__("movl %%cr2, %0": "=r" (cr2));
 	__asm__("movl %%cr3, %0": "=r" (cr3));
-	printk("CR0: %08lx CR2: %08lx CR3: %08lx\n", cr0, cr2, cr3);
+	printk("CR0: %08lx CR2: %08lx CR3: %08lx", cr0, cr2, cr3);
+	if (current_cpu_data.x86_capability &
+	    (X86_FEATURE_VME | X86_FEATURE_DE | X86_FEATURE_PSE |
+	     X86_FEATURE_TSC | X86_FEATURE_PAE | X86_FEATURE_MCE |
+	     X86_FEATURE_PGE | X86_FEATURE_FXSR | X86_FEATURE_XMM)) {
+		__asm__("movl %%cr4, %0": "=r" (cr4));
+		printk(" CR4: %08lx\n", cr4);
+	}
+	printk("\n");
 }
 
 /*
@@ -505,24 +513,29 @@ int copy_thread(int nr, unsigned long clone_flags, unsigned long esp,
 /*
  * fill in the FPU structure for a core dump.
  */
-#ifndef MIN
-#define MIN(a, b)	(((a) < (b)) ? (a) : (b))
-#endif
 int dump_fpu (struct pt_regs * regs, struct user_i387_struct* fpu)
 {
 	int fpvalid;
 	struct task_struct *tsk = current;
-
+#ifdef CONFIG_X86_FXSR
+	unsigned short *to;
+	unsigned short *from;
+	int i;
+#endif
 	fpvalid = tsk->used_math;
 	if (fpvalid) {
 		unlazy_fpu(tsk);
-		memcpy(fpu, &tsk->thread.i387.hard,
-		       MIN(sizeof(struct user_i387_struct),
-			   sizeof(struct i387_hard_struct)));
 #ifdef CONFIG_X86_FXSR
-		fpu->magic = X86_FXSR_MAGIC;
+		memcpy(fpu, &tsk->thread.i387.hard, 7 * sizeof(long));
+
+		to = (unsigned short *)&fpu->st_space[0];
+		from = (unsigned short *)&tsk->thread.i387.hard.st_space[0];
+		for (i = 0; i < 8; i++, to += 5, from += 8) {
+			memcpy(to, from, 5 * sizeof(unsigned short));
+		}
 #else
-		fpu->magic = 0;
+		memcpy(fpu, &tsk->thread.i387.hard,
+		       sizeof(struct user_i387_struct));
 #endif
 	}
 
@@ -711,7 +724,7 @@ asmlinkage int sys_execve(struct pt_regs regs)
 		goto out;
 	error = do_execve(filename, (char **) regs.ecx, (char **) regs.edx, &regs);
 	if (error == 0)
-		current->flags &= ~PF_DTRACE;
+		current->ptrace &= ~PT_DTRACE;
 	putname(filename);
 out:
 	return error;

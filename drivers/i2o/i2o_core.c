@@ -3211,7 +3211,7 @@ void cleanup_module(void)
 		stat = kill_proc(evt_pid, SIGTERM, 1);
 		if(!stat) {
 			int count = 10 * 100;
-			while(evt_running && count) {
+			while(evt_running && count--) {
 				current->state = TASK_INTERRUPTIBLE;
 				schedule_timeout(1);
 			}
@@ -3279,9 +3279,6 @@ int __init i2o_init(void)
 	i2o_config_init();
 #ifdef CONFIG_I2O_BLOCK
 	i2o_block_init();
-#endif
-#ifdef CONFIG_I2O_SCSI
-	i2o_scsi_init();
 #endif
 #ifdef CONFIG_I2O_LAN
 	i2o_lan_init();

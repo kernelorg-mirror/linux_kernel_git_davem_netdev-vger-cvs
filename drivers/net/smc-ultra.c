@@ -114,7 +114,7 @@ int __init ultra_probe(struct net_device *dev)
 	if (base_addr > 0x1ff)		/* Check a single specified location. */
 		return ultra_probe1(dev, base_addr);
 	else if (base_addr != 0)	/* Don't probe at all. */
-		return ENXIO;
+		return -ENXIO;
 
 	for (i = 0; ultra_portlist[i]; i++) {
 		int ioaddr = ultra_portlist[i];
@@ -124,7 +124,7 @@ int __init ultra_probe(struct net_device *dev)
 			return 0;
 	}
 
-	return ENODEV;
+	return -ENODEV;
 }
 #endif
 
@@ -143,7 +143,7 @@ int __init ultra_probe1(struct net_device *dev, int ioaddr)
 	/* Check the ID nibble. */
 	if ((idreg & 0xF0) != 0x20 			/* SMC Ultra */
 		&& (idreg & 0xF0) != 0x40) 		/* SMC EtherEZ */
-		return ENODEV;
+		return -ENODEV;
 
 	/* Select the station address register set. */
 	outb(reg4, ioaddr + 4);
@@ -151,7 +151,7 @@ int __init ultra_probe1(struct net_device *dev, int ioaddr)
 	for (i = 0; i < 8; i++)
 		checksum += inb(ioaddr + 8 + i);
 	if ((checksum & 0xff) != 0xFF)
-		return ENODEV;
+		return -ENODEV;
 
 	if (dev == NULL)
 		dev = init_etherdev(0, 0);

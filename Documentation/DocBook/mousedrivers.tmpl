@@ -277,6 +277,9 @@ static int open_mouse(struct inode *inode, struct file *file)
 {
         if(mouse_users++)
                 return 0;
+
+	MOD_INC_USE_COUNT;
+
         if(request_irq(mouse_intr, OURMOUSE_IRQ, 0, "ourmouse", NULL))
         {
                 mouse_users--;
@@ -298,6 +301,11 @@ static int open_mouse(struct inode *inode, struct file *file)
     <returnvalue>0</returnvalue> for success.
   </para>
   <para>
+    Firstly we use <function>MOD_INC_USE_COUNT</function> to ensure that 
+    while the mouse is open nobody will unload it and cause a nasty crash.
+    We must do this before we sleep - and grabbing the interrupt might sleep.
+  </para>
+  <para>
     We grab the interrupt and thus start mouse interrupts. If the interrupt 
     has been borrowed by some other driver then <function>request_irq</function>
     will fail and we will return an error. If we were capable of sharing an 
@@ -310,10 +318,6 @@ static int open_mouse(struct inode *inode, struct file *file)
     We do the housekeeping. We make the current mouse position the starting
     point for accumulated changes and declare that nothing has happened
     since the mouse driver was opened.
-  </para>
-  <para>
-    Finally we use <function>MOD_INC_USE_COUNT</function> to ensure that 
-    while the mouse is open nobody will unload it and cause a nasty crash.
   </para>
   <para>
     The release function needs to unwind all these:
@@ -499,7 +503,7 @@ static ssize_t mouse_read(struct file *file, char *buffer,
 
         dx = mouse_dx;
         dy = mouse_dy;
-        button = mouse_buttons
+        button = mouse_buttons;
 
         if(dx&lt;=-127)
                 dx=-127;
@@ -990,8 +994,7 @@ static void ourmouse_interrupt(int irq, void *dev_id, struct pt_regs *regs)
                 spin_unlock(&amp;mouse_lock);
 
                 /* Now we do asynchronous I/O */
-                if(mouse_fasync)
-                        kill_fasync(mouse_fasync, SIGIO); ***FIXME***
+                kill_fasync(&amp;mouse_fasync, SIGIO); 
                 
                 wake_up_interruptible(&amp;mouse_wait);
         }

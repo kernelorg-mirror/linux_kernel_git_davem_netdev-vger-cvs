@@ -18,7 +18,9 @@
 	#undef DEBUG
 #endif
 #include <linux/usb.h>
+#include <linux/usbdevice_fs.h>
 
+#include <asm/semaphore.h>
 #include <asm/uaccess.h>
 #include <asm/byteorder.h>
 
@@ -26,6 +28,7 @@
 
 /* Wakes up khubd */
 static spinlock_t hub_event_lock = SPIN_LOCK_UNLOCKED;
+static DECLARE_MUTEX(usb_address0_sem);
 
 static LIST_HEAD(hub_event_list);	/* List of hubs needing servicing */
 static LIST_HEAD(hub_list);		/* List containing all of the hubs (for cleanup) */
@@ -335,6 +338,37 @@ static void hub_disconnect(struct usb_device *dev, void *ptr)
 	kfree(hub);
 }
 
+static int hub_ioctl (struct usb_device *hub, unsigned int code, void *user_data)
+{
+	/* assert ifno == 0 (part of hub spec) */
+	switch (code) {
+	case USBDEVFS_HUB_PORTINFO: {
+		struct usbdevfs_hub_portinfo *info = user_data;
+		unsigned long flags;
+		int i;
+
+		spin_lock_irqsave (&hub_event_lock, flags);
+		if (hub->devnum <= 0)
+			info->nports = 0;
+		else {
+			info->nports = hub->maxchild;
+			for (i = 0; i < info->nports; i++) {
+				if (hub->children [i] == NULL)
+					info->port [i] = 0;
+				else
+					info->port [i] = hub->children [i]->devnum;
+			}
+		}
+		spin_unlock_irqrestore (&hub_event_lock, flags);
+
+		return info->nports + 1;
+		}
+
+	default:
+		return -ENOSYS;
+	}
+}
+
 static void usb_hub_port_connect_change(struct usb_device *hub, int port)
 {
 	struct usb_device *usb;
@@ -366,19 +400,20 @@ static void usb_hub_port_connect_change(struct usb_device *hub, int port)
 		if (!(portstatus & USB_PORT_STAT_CONNECTION))
 			return;
 	}
-	wait_ms(400);	
+	wait_ms(400);
+
+	down(&usb_address0_sem);
 
 #define MAX_TRIES 5
-
 	/* Reset the port */
 	for (tries = 0; tries < MAX_TRIES ; tries++) {
 		usb_set_port_feature(hub, port + 1, USB_PORT_FEAT_RESET);
-		wait_ms(200);	
+		wait_ms(200);
 
 		ret = usb_get_port_status(hub, port + 1, &portsts);
 		if (ret < 0) {
 			err("get_port_status(%d) failed (err = %d)", port + 1, ret);
-			return;
+			goto out;
 		}
 
 		portstatus = le16_to_cpu(portsts.wPortStatus);
@@ -388,7 +423,7 @@ static void usb_hub_port_connect_change(struct usb_device *hub, int port)
 
 		if ((portchange & USB_PORT_STAT_C_CONNECTION) ||
 		    !(portstatus & USB_PORT_STAT_CONNECTION))
-			return;
+			goto out;
 
 		if (portstatus & USB_PORT_STAT_ENABLE)
 			break;
@@ -399,7 +434,7 @@ static void usb_hub_port_connect_change(struct usb_device *hub, int port)
 	if (tries >= MAX_TRIES) {
 		err("Cannot enable port %i after %i retries, disabling port.", port+1, MAX_TRIES);
 		err("Maybe the USB cable is bad?");
-		return;
+		goto out;
 	}
 
 	usb_clear_port_feature(hub, port + 1, USB_PORT_FEAT_C_RESET);
@@ -408,7 +443,7 @@ static void usb_hub_port_connect_change(struct usb_device *hub, int port)
 	usb = usb_alloc_dev(hub, hub->bus);
 	if (!usb) {
 		err("couldn't allocate usb_device");
-		return;
+		goto out;
 	}
 
 	usb->slow = (portstatus & USB_PORT_STAT_LOW_SPEED) ? 1 : 0;
@@ -435,6 +470,9 @@ static void usb_hub_port_connect_change(struct usb_device *hub, int port)
 				USB_PORT_FEAT_ENABLE);
 		}
 	}
+
+out:
+	up(&usb_address0_sem);
 }
 
 static void usb_hub_events(void)
@@ -545,10 +583,6 @@ he_unlock:
 
 static int usb_hub_thread(void *__hub)
 {
-/*
-	MOD_INC_USE_COUNT;
-*/
-	
 	khubd_running = 1;
 
 	lock_kernel();
@@ -569,10 +603,6 @@ static int usb_hub_thread(void *__hub)
 		interruptible_sleep_on(&khubd_wait);
 	} while (!signal_pending(current));
 
-/*
-	MOD_DEC_USE_COUNT;
-*/
-
 	dbg("usb_hub_thread exiting");
 	khubd_running = 0;
 
@@ -582,6 +612,7 @@ static int usb_hub_thread(void *__hub)
 static struct usb_driver hub_driver = {
 	name:		"hub",
 	probe:		hub_probe,
+	ioctl:		hub_ioctl,
 	disconnect:	hub_disconnect
 };
 
@@ -640,28 +671,130 @@ void usb_hub_cleanup(void)
 	usb_deregister(&hub_driver);
 } /* usb_hub_cleanup() */
 
+/*
+ * WARNING - If a driver calls usb_reset_device, you should simulate a
+ * disconnect() and probe() for other interfaces you doesn't claim. This
+ * is left up to the driver writer right now. This insures other drivers
+ * have a chance to re-setup their interface.
+ *
+ * Take a look at proc_resetdevice in devio.c for some sample code to
+ * do this.
+ */
 int usb_reset_device(struct usb_device *dev)
 {
 	struct usb_device *parent = dev->parent;
-	int i;
+	struct usb_device_descriptor descriptor;
+	int i, ret, port = -1;
 
 	if (!parent) {
 		err("attempting to reset root hub!");
 		return -EINVAL;
 	}
 
-	for (i = 0; i < parent->maxchild; i++) {
+	for (i = 0; i < parent->maxchild; i++)
 		if (parent->children[i] == dev) {
-			usb_set_port_feature(parent, i + 1,
-				USB_PORT_FEAT_RESET);
-
-			usb_disconnect(&dev);
-			usb_hub_port_connect_change(parent, i);
-
-			return 0;
+			port = i;
+			break;
 		}
+
+	if (port < 0)
+		return -ENOENT;
+
+	down(&usb_address0_sem);
+
+	/* Send a reset to the device */
+	usb_set_port_feature(parent, port + 1, USB_PORT_FEAT_RESET);
+
+	wait_ms(200);
+
+	usb_clear_port_feature(parent, port + 1, USB_PORT_FEAT_C_RESET);
+
+	/* Reprogram the Address */
+	ret = usb_set_address(dev);
+	if (ret < 0) {
+		err("USB device not accepting new address (error=%d)", ret);
+		clear_bit(dev->devnum, &dev->bus->devmap.devicemap);
+		dev->devnum = -1;
+		up(&usb_address0_sem);
+		return ret;
 	}
 
-	return -ENOENT;
+	wait_ms(10);	/* Let the SET_ADDRESS settle */
+
+	up(&usb_address0_sem);
+
+	/*
+	 * Now we fetch the configuration descriptors for the device and
+	 * see if anything has changed. If it has, we dump the current
+	 * parsed descriptors and reparse from scratch. Then we leave
+	 * the device alone for the caller to finish setting up.
+	 *
+	 * If nothing changed, we reprogram the configuration and then
+	 * the alternate settings.
+	 */
+	ret = usb_get_descriptor(dev, USB_DT_DEVICE, 0, &descriptor,
+			sizeof(descriptor));
+	if (ret < 0)
+		return ret;
+
+	le16_to_cpus(&descriptor.bcdUSB);
+	le16_to_cpus(&descriptor.idVendor);
+	le16_to_cpus(&descriptor.idProduct);
+	le16_to_cpus(&descriptor.bcdDevice);
+
+	if (memcmp(&dev->descriptor, &descriptor, sizeof(descriptor))) {
+		usb_destroy_configuration(dev);
+
+		ret = usb_get_device_descriptor(dev);
+		if (ret < sizeof(dev->descriptor)) {
+			if (ret < 0)
+				err("unable to get device descriptor (error=%d)", ret);
+			else
+				err("USB device descriptor short read (expected %i, got %i)", sizeof(dev->descriptor), ret);
+        
+			clear_bit(dev->devnum, &dev->bus->devmap.devicemap);
+			dev->devnum = -1;
+			return -EIO;
+		}
+
+		ret = usb_get_configuration(dev);
+		if (ret < 0) {
+			err("unable to get configuration (error=%d)", ret);
+			clear_bit(dev->devnum, &dev->bus->devmap.devicemap);
+			dev->devnum = -1;
+			return 1;
+		}
+
+		dev->actconfig = dev->config;
+		usb_set_maxpacket(dev);
+
+		return 1;
+	} else {
+		ret = usb_set_configuration(dev,
+			dev->actconfig->bConfigurationValue);
+		if (ret < 0) {
+			err("failed to set active configuration (error=%d)",
+				ret);
+			return ret;
+		}
+
+		for (i = 0; i < dev->actconfig->bNumInterfaces; i++) {
+			struct usb_interface *intf =
+				&dev->actconfig->interface[i];
+			struct usb_interface_descriptor *as =
+				&intf->altsetting[intf->act_altsetting];
+
+			ret = usb_set_interface(dev, as->bInterfaceNumber,
+				as->bAlternateSetting);
+			if (ret < 0) {
+				err("failed to set active alternate setting for interface %d (error=%d)", i, ret);
+				return ret;
+			}
+		}
+
+		return 0;
+	}
+
+	return 0;
 }
 

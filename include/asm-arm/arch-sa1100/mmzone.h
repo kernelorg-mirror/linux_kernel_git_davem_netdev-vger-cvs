@@ -15,7 +15,7 @@
 
 
 /*
- * Currently defined in arch/arm/mm/init.c
+ * Currently defined in arch/arm/mm/mm-sa1100.c
  */
 extern pg_data_t sa1100_node_data[];
 

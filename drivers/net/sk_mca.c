@@ -1087,7 +1087,7 @@ int skmca_probe(struct SKMCA_NETDEV *dev)
 	/* can't work without an MCA bus ;-) */
 
 	if (MCA_bus == 0)
-		return ENODEV;
+		return -ENODEV;
 
 	/* start address of 1 --> forced detection */
 

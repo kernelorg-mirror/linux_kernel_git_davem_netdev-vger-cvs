@@ -152,7 +152,7 @@ static void __init check_fpu(void)
 	/*
 	 * Verify that the FXSAVE/FXRSTOR data will be 16-byte aligned.
 	 */
-	if (offsetof(struct task_struct, thread.i387.hard) & 15)
+	if (offsetof(struct task_struct, thread.i387.hard.fxsr_space[0]) & 15)
 		panic("Kernel compiled for PII/PIII+ with FXSR, data not 16-byte aligned!");
 
 	if (cpu_has_fxsr) {

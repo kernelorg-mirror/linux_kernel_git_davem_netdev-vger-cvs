@@ -234,13 +234,6 @@ static int msr_open(struct inode *inode, struct file *file)
   if ( !(c->x86_capability & X86_FEATURE_MSR) )
     return -EIO;		/* MSR not supported */
   
-  MOD_INC_USE_COUNT;
-  return 0;
-}
-
-static int msr_release(struct inode *inode, struct file *file)
-{
-  MOD_DEC_USE_COUNT;
   return 0;
 }
 
@@ -248,11 +241,11 @@ static int msr_release(struct inode *inode, struct file *file)
  * File operations we support
  */
 static struct file_operations msr_fops = {
+  owner:	THIS_MODULE,
   llseek:	msr_seek,
   read:		msr_read,
   write:	msr_write,
   open:		msr_open,
-  release:	msr_release,
 };
 
 int __init msr_init(void)

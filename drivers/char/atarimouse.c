@@ -56,7 +56,6 @@ static int release_mouse(struct inode *inode, struct file *file)
 {
 	ikbd_mouse_disable();
 	atari_mouse_interrupt_hook = NULL;
-	MOD_DEC_USE_COUNT;
 	return 0;
 }
 
@@ -66,13 +65,12 @@ static int open_mouse(struct inode *inode, struct file *file)
 	ikbd_mouse_y0_top ();
 	ikbd_mouse_thresh (mouse_threshold[0], mouse_threshold[1]);
 	ikbd_mouse_rel_pos();
-	MOD_INC_USE_COUNT;
 	atari_mouse_interrupt_hook = atari_mouse_interrupt;
 	return 0;
 }
 
 static struct busmouse atarimouse = {
-	ATARIMOUSE_MINOR, "atarimouse", open_mouse, release_mouse, 0
+	ATARIMOUSE_MINOR, "atarimouse", THIS_MODULE, open_mouse, release_mouse, 0
 };
 
 static int __init atari_mouse_init(void)

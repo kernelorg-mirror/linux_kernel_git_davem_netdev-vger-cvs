@@ -9,6 +9,7 @@
 #include <linux/slab.h>
 #include <linux/file.h>
 #include <linux/init.h>
+#include <linux/module.h>
 #include <linux/smp_lock.h>
 
 /* SLAB cache for filp's. */
@@ -97,7 +98,8 @@ struct file * get_empty_filp(void)
 /*
  * Clear and initialize a (private) struct file for the given dentry,
  * and call the open function (if any).  The caller must verify that
- * inode->i_fop is not NULL.
+ * inode->i_fop is not NULL. The only user is nfsfh.c and this function
+ * will eventually go away.
  */
 int init_private_file(struct file *filp, struct dentry *dentry, int mode)
 {
@@ -125,6 +127,7 @@ static void __fput(struct file *filp)
 
 	if (filp->f_op && filp->f_op->release)
 		filp->f_op->release(inode, filp);
+	fops_put(filp->f_op);
 	filp->f_dentry = NULL;
 	filp->f_vfsmnt = NULL;
 	if (filp->f_mode & FMODE_WRITE)

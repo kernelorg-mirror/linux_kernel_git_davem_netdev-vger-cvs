@@ -1260,6 +1260,7 @@ static struct cdrom_device_info cm206_info = {
   &cm206_dops,                  /* device operations */
   NULL,				/* link */
   NULL,				/* handle (not used by cm206) */
+  0,				/* devfs handle */
   0,				/* dev */
   0,				/* mask */
   2,				/* maximum speed */

@@ -84,9 +84,7 @@ start:
 		b	1f
 		.word	0x016f2818		@ Magic numbers to help the loader
 		.word	start	
-1:		adr	r8, start		@ get the start address of the code
-						@ (used for locating the page tables)
-
+1:
 		/*
 		 * some architecture specific code can be inserted
 		 * by the linker here, but it should preserve r0, r1

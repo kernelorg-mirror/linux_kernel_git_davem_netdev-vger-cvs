@@ -147,8 +147,7 @@ extern inline void cpuid(int op, int *eax, int *ebx, int *ecx, int *edx)
 		  "=b" (*ebx),
 		  "=c" (*ecx),
 		  "=d" (*edx)
-		: "a" (op)
-		: "cc");
+		: "a" (op));
 }
 
 
@@ -267,24 +266,29 @@ struct i387_hard_struct {
 
 #else
 
+/* It doesn't matter if the CPU writes only part of this struct;  it gets
+ * copied by do_fork, so the unimplemented area never changes from what
+ * init_task.i387 is initialized to (all zeroes).  */
+
 struct i387_hard_struct {
-	unsigned short	cwd;
-	unsigned short	swd;
-	unsigned short	twd;
-	unsigned short	fop;
+	long	cwd;
+	long	swd;
+	long	twd;
 	long	fip;
 	long	fcs;
 	long	foo;
 	long	fos;
+	long	status;		/* software status information */
+	long	fxsr_space[6];	/* FXSR FPU environment must not be used */
 	long	mxcsr;
 	long	reserved;
 	long	st_space[32];	/* 8*16 bytes for each FP-reg = 128 bytes */
 	long	xmm_space[32];	/* 8*16 bytes for each XMM-reg = 128 bytes */
 	long	padding[56];
-	long	status;		/* software status information */
 } __attribute__ ((aligned (16)));
 
-#define X86_FXSR_MAGIC		0xbebafeca
+#define X86_FXSR_MAGIC		0x0000
+#define X86_FXSR_SIZE		512
 #endif
 
 struct i387_soft_struct {
@@ -440,22 +444,25 @@ extern void forget_segments(void);
 #else /* CONFIG_X86_FXSR */
 
 #define save_fpu(tsk) do { \
-	asm volatile("fxsave %0 ; fwait" \
-		     : "=m" (tsk->thread.i387.hard)); \
+	asm volatile("fnstenv %0 ; fxsave %1 ; fwait" \
+		     : "=m" (tsk->thread.i387.hard), \
+		       "=m" (tsk->thread.i387.hard.fxsr_space[0])); \
 	tsk->flags &= ~PF_USEDFPU; \
 	stts(); \
 } while (0)
 
 #define save_init_fpu(tsk) do { \
-	asm volatile("fxsave %0 ; fnclex" \
-		     : "=m" (tsk->thread.i387.hard)); \
+	asm volatile("fnstenv %0 ; fxsave %1 ; fnclex" \
+		     : "=m" (tsk->thread.i387.hard), \
+		       "=m" (tsk->thread.i387.hard.fxsr_space[0])); \
 	tsk->flags &= ~PF_USEDFPU; \
 	stts(); \
 } while (0)
 
 #define restore_fpu(tsk) do { \
-	asm volatile("fxrstor %0" \
-		     : : "m" (tsk->thread.i387.hard)); \
+	asm volatile("fxrstor %0 ; fldenv %1" \
+		     : : "m" (tsk->thread.i387.hard.fxsr_space[0]), \
+		         "m" (tsk->thread.i387.hard)); \
 } while (0)
 
 #endif /* CONFIG_X86_FXSR */
@@ -471,39 +478,6 @@ extern void forget_segments(void);
 		stts(); \
 	} \
 } while (0)
-
-/*
- * FPU state initialization..
- */
-#ifdef CONFIG_X86_FXSR
-
-#define set_fpu_cwd(tsk, val) do { \
-	tsk->thread.i387.hard.cwd = (unsigned short)(val); \
-} while (0)
-
-#define set_fpu_swd(tsk, val) do { \
-	tsk->thread.i387.hard.swd = (unsigned short)(val); \
-} while (0)
-
-#define set_fpu_twd(tsk, val) do { \
-	tsk->thread.i387.hard.twd = (unsigned short)(val); \
-} while (0)
-
-#else /* CONFIG_X86_FXSR */
-
-#define set_fpu_cwd(tsk, val) do { \
-	tsk->thread.i387.hard.cwd = ((long)(val) | 0xffff0000); \
-} while (0)
-
-#define set_fpu_swd(tsk, val) do { \
-	tsk->thread.i387.hard.swd = ((long)(val) | 0xffff0000); \
-} while (0)
-
-#define set_fpu_twd(tsk, val) do { \
-	tsk->thread.i387.hard.twd = ((long)(val) | 0xffff0000); \
-} while (0)
-
-#endif /* CONFIG_X86_FXSR */
 
 #ifdef CONFIG_X86_XMM
 #define XMM_DEFAULT_MXCSR	0x1f80

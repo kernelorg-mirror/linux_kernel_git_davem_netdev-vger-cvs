@@ -86,6 +86,26 @@
 #define SA1100_NAME	"SA1100"
 #define NR_MONTYPES	1
 
+static inline void
+sa1100fb_assabet_set_truecolor(u_int is_true_color)
+{
+#ifdef CONFIG_SA1100_ASSABET
+#if 1
+	// phase 4 or newer Assabet's
+        if (is_true_color)
+		BCR_set(BCR_LCD_12RGB);
+	else
+		BCR_clear(BCR_LCD_12RGB);
+#else
+	// older Assabet's
+        if (is_true_color)
+		BCR_clear(BCR_LCD_12RGB);
+	else
+		BCR_set(BCR_LCD_12RGB);
+#endif
+#endif
+}
+
 static u_char *VideoMemRegion;
 static u_char *VideoMemRegion_phys;
 
@@ -137,8 +157,6 @@ static struct fb_var_screeninfo __initdata init_var = {};
 static struct sa1100fb_lcd_reg lcd_shadow;
 
 
-static int  sa1100fb_open(struct fb_info *info, int user);
-static int  sa1100fb_release(struct fb_info *info, int user);
 static int  sa1100fb_get_fix(struct fb_fix_screeninfo *fix, int con, struct fb_info *info);
 static int  sa1100fb_ioctl(struct inode *ino, struct file *file, unsigned int cmd,
 	       		  unsigned long arg, int con, struct fb_info *info);
@@ -156,17 +174,15 @@ static void sa1100fb_enable_lcd_controller(void);
 static void sa1100fb_disable_lcd_controller(void);
 
 static struct fb_ops sa1100fb_ops = {
-	sa1100fb_open,
-	sa1100fb_release,
-	sa1100fb_get_fix,		      
-	sa1100fb_get_var,		      
-	sa1100fb_set_var,		      
-	sa1100fb_get_cmap,		      
-	sa1100fb_set_cmap,		      
-	sa1100fb_pan_display,		      
-	sa1100fb_ioctl			      
+	owner:		THIS_MODULE,
+	fb_get_fix:	sa1100fb_get_fix,
+	fb_get_var:	sa1100fb_get_var,
+	fb_set_var:	sa1100fb_set_var,
+	fb_get_cmap:	sa1100fb_get_cmap,
+	fb_set_cmap	sa1100fb_set_cmap,
+	fb_pan_display:	sa1100fb_pan_display,
+	fb_ioctl:	sa1100fb_ioctl,
 };
-
 
 
 /*
@@ -335,14 +351,14 @@ sa1100fb_encode_var(struct fb_var_screeninfo *var,
 		break;
 	case 12:          // This case should differ for Active/Passive mode  
 	case 16:
-        	var->red.length    = 
-        	var->blue.length   =
-        	var->green.length  = 5;
-        	var->transp.length = 0;
-        	var->red.offset    = 10;
-        	var->green.offset  = 5;
-        	var->blue.offset   = 0;
-        	var->transp.offset = 0;
+		var->red.length    = 5;
+		var->green.length  = 6;
+		var->blue.length   = 5;
+		var->transp.length = 0;
+		var->red.offset    = 11;
+		var->green.offset  = 5;
+		var->blue.offset   = 0;
+		var->transp.offset = 0;
 		break;
 	}
 	return 0;
@@ -395,7 +411,7 @@ sa1100fb_decode_var(struct fb_var_screeninfo *var,
 		break;
 #endif
 #ifdef FBCON_HAS_CFB16
-	case 16:  /* RGB 555 */
+	case 16:  /* RGB 565 */
 		par->visual = FB_VISUAL_TRUECOLOR;
 		par->palette_size = 0; 
 		break;
@@ -521,11 +537,13 @@ sa1100fb_set_var(struct fb_var_screeninfo *var, int con, struct fb_info *info)
 	if (chgvar && info && info->changevar)
 		info->changevar(con);
 
-        // If the current console is selected and it's not truecolor, update the palette 
-	if ((con == current_par.currcon) && (current_par.visual != FB_VISUAL_TRUECOLOR))
-        {
+        /* If the current console is selected and it's not truecolor, 
+	 *  update the palette 
+	 */
+	if ((con == current_par.currcon) &&
+	    (current_par.visual != FB_VISUAL_TRUECOLOR)) {
 		struct fb_cmap *cmap;
-
+		
 		current_par = par;
 		if (display->cmap.len)
 			cmap = &display->cmap;
@@ -534,9 +552,12 @@ sa1100fb_set_var(struct fb_var_screeninfo *var, int con, struct fb_info *info)
                 DPRINTK("visual=%d palette_size=%d cmap=%p\n", current_par.visual, current_par.palette_size, cmap);
 
 		fb_set_cmap(cmap, 1, sa1100fb_setcolreg, info);
-
-		sa1100fb_activate_var(var);
 	}
+
+	/* If the current console is selected, activate the new var. */
+	if (con == current_par.currcon)
+		sa1100fb_activate_var(var);
+	
 	return 0;
 }
 
@@ -833,6 +854,9 @@ sa1100fb_activate_var(struct fb_var_screeninfo *var)
 			LCCR3_OutEnH + LCCR3_PixFlEdg + LCCR3_VrtSnchH + 
 			LCCR3_HorSnchH + LCCR3_ACBsCntOff + 
 			LCCR3_ACBsDiv(2) + LCCR3_PixClkDiv(28);
+
+		/* Set board control register to handle new color depth */
+		sa1100fb_assabet_set_truecolor(var->bits_per_pixel >= 16);
 	} else if (machine_is_bitsy()) {
 		DPRINTK("Configuring  Bitsy LCD\n");
 		lcd_shadow.lccr0 = LCCR0_LEN + LCCR0_Color + LCCR0_Sngl + LCCR0_Act +
@@ -1071,23 +1095,6 @@ static void sa1100fb_enable_lcd_controller(void)
 	restore_flags(flags);
 }
 
-
-
-static int
-sa1100fb_open(struct fb_info *info, int user)
-{
-	MOD_INC_USE_COUNT;
-	return 0;
-}
-
-static int
-sa1100fb_release(struct fb_info *info, int user)
-{
-	MOD_DEC_USE_COUNT;
-	return 0;
-}
-
-
 static int
 sa1100fb_pan_display(struct fb_var_screeninfo *var, int con,
 		    struct fb_info *info)
@@ -1135,13 +1142,13 @@ sa1100fb_switch(int con, struct fb_info *info)
   	DPRINTK("con=%d info->modename=%s\n", con, info->modename);
         if (current_par.visual != FB_VISUAL_TRUECOLOR) {
                 struct fb_cmap *cmap;
-	if (current_par.currcon >= 0) {
-                // Get the colormap for the selected console 
-		cmap = &fb_display[current_par.currcon].cmap;
-
-		if (cmap->len)
-			fb_get_cmap(cmap, 1, sa1100fb_getcolreg, info);
-	}
+		if (current_par.currcon >= 0) {
+			// Get the colormap for the selected console 
+			cmap = &fb_display[current_par.currcon].cmap;
+			
+			if (cmap->len)
+				fb_get_cmap(cmap, 1, sa1100fb_getcolreg, info);
+		}
         }
 
 	current_par.currcon = con;
@@ -1171,11 +1178,10 @@ void __init sa1100fb_init(void)
 	disable_irq(IRQ_LCD);
 
 	if (machine_is_assabet()) {
-#ifdef CONFIG_SA1100_ASSABET
 		GPDR |= 0x3fc;
 		GAFR |= 0x3fc;
-		BCR_clear(BCR_LCD_12RGB);
-#endif
+		sa1100fb_assabet_set_truecolor(current_par.visual ==
+					       FB_VISUAL_TRUECOLOR);
 	} else if (machine_is_bitsy()) {
 		GPDR = (GPIO_LDD15 | GPIO_LDD14 | GPIO_LDD13 | GPIO_LDD12 | GPIO_LDD11 | GPIO_LDD10 | GPIO_LDD9 | GPIO_LDD8);
 		GAFR |= (GPIO_LDD15 | GPIO_LDD14 | GPIO_LDD13 | GPIO_LDD12 | GPIO_LDD11 | GPIO_LDD10 | GPIO_LDD9 | GPIO_LDD8);

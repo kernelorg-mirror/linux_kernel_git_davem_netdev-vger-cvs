@@ -177,10 +177,7 @@ static int usblp_open(struct inode *inode, struct file *file)
 	if (usblp->used)
 		return -EBUSY;
 
-	MOD_INC_USE_COUNT;
-
 	if ((retval = usblp_check_status(usblp))) {
-		MOD_DEC_USE_COUNT;
 		return retval;
 	}
 
@@ -208,14 +205,12 @@ static int usblp_release(struct inode *inode, struct file *file)
 		if (usblp->bidir)
         		usb_unlink_urb(&usblp->readurb);
         	usb_unlink_urb(&usblp->writeurb);
-		MOD_DEC_USE_COUNT;
 		return 0;
 	}
 
 	usblp_table[usblp->minor] = NULL;
 	kfree(usblp->device_id_string);
 	kfree(usblp);
-	MOD_DEC_USE_COUNT;
 
 	return 0;
 }
@@ -499,6 +494,7 @@ static void usblp_disconnect(struct usb_device *dev, void *ptr)
 }
 
 static struct file_operations usblp_fops = {
+	owner:		THIS_MODULE,
 	read:		usblp_read,
 	write:		usblp_write,
 	poll:		usblp_poll,

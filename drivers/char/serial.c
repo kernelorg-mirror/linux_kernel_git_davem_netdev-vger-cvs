@@ -4904,7 +4904,7 @@ static int _INLINE_ serial_pnp_guess_board(struct pci_dev *dev,
 	   !(check_compatible_id(dev)))
 	       return 1;
 
-       if (res->next)
+       if (!res || res->next)
 	       return 1;
 
        for (resa = res->alt; resa; resa = resa->alt) {

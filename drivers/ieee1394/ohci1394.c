@@ -723,6 +723,7 @@ static int ohci_release(struct inode *inode, struct file *file)
 
 static struct file_operations ohci_fops=
 {
+	owner:		THIS_MODULE,
 	ioctl:		ohci_ioctl,
 	mmap:		ohci_mmap,
 	open:		ohci_open,

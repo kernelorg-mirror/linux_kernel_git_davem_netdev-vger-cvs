@@ -1,5 +1,5 @@
 /*
- *  linux/drivers/ide/ide-pci.c		Version 1.04	July 27, 1999
+ *  linux/drivers/ide/ide-pci.c		Version 1.05	June 9, 2000
  *
  *  Copyright (c) 1998-2000  Andre Hedrick <andre@linux-ide.org>
  *
@@ -293,7 +293,7 @@ typedef struct ide_pci_enablebit_s {
 
 typedef struct ide_pci_device_s {
 	ide_pci_devid_t		devid;
-	const char		*name;
+	char			*name;
 	unsigned int		(*init_chipset)(struct pci_dev *dev, const char *name);
 	unsigned int		(*ata66_check)(ide_hwif_t *hwif);
 	void 			(*init_hwif)(ide_hwif_t *hwif);
@@ -521,6 +521,14 @@ check_if_enabled:
 
 	pci_read_config_dword(dev, PCI_CLASS_REVISION, &class_rev);
 	class_rev &= 0xff;
+
+	if (IDE_PCI_DEVID_EQ(d->devid, DEVID_HPT34X)) {
+		/* see comments in hpt34x.c on why..... */
+		char *chipset_names[] = {"HPT343", "HPT345"};
+		strcpy(d->name, chipset_names[(pcicmd & PCI_COMMAND_MEMORY)]);
+		d->bootable = (pcicmd & PCI_COMMAND_MEMORY) ? OFF_BOARD : NEVER_BOARD;
+	}
+
 	printk("%s: chipset revision %d\n", d->name, class_rev);
 
 	/*
@@ -552,10 +560,7 @@ check_if_enabled:
 		printk("%s: 100%% native mode on irq %d\n", d->name, pciirq);
 #endif
 	}
-	if (IDE_PCI_DEVID_EQ(d->devid, DEVID_HPT34X)) {
-		/* see comments in hpt34x.c on why..... */
-		d->bootable = (pcicmd & PCI_COMMAND_MEMORY) ? OFF_BOARD : NEVER_BOARD;
-	}
+
 	/*
 	 * Set up the IDE ports
 	 */
@@ -571,7 +576,7 @@ check_if_enabled:
 			base = dev->resource[2*port].start;
 			if (!(ctl & PCI_BASE_ADDRESS_IO_MASK) ||
 			    !(base & PCI_BASE_ADDRESS_IO_MASK)) {
-				printk("%s: IO baseregs (BIOS) are reported as MEM, report to <andre@suse.com>.\n", d->name);
+				printk("%s: IO baseregs (BIOS) are reported as MEM, report to <andre@linux-ide.org>.\n", d->name);
 #if 0
 				/* FIXME! This really should check that it really gets the IO/MEM part right! */
 				continue;
@@ -602,9 +607,7 @@ check_if_enabled:
 		if (mate) {
 			hwif->mate = mate;
 			mate->mate = hwif;
-			if (IDE_PCI_DEVID_EQ(d->devid, DEVID_AEC6210) ||
-			   (IDE_PCI_DEVID_EQ(d->devid, DEVID_HPT366) &&
-			    (class_rev == 0x03))) {
+			if (IDE_PCI_DEVID_EQ(d->devid, DEVID_AEC6210)) {
 				hwif->serialized = 1;
 				mate->serialized = 1;
 			}
@@ -616,7 +619,7 @@ check_if_enabled:
 			goto bypass_umc_dma;
 		}
 		if (hwif->udma_four) {
-			printk("%s: ATA-66 forced bit set (WARNING)!!\n", d->name);
+			printk("%s: ATA-66/100 forced bit set (WARNING)!!\n", d->name);
 		} else {
 			hwif->udma_four = (d->ata66_check) ? d->ata66_check(hwif) : 0;
 		}
@@ -681,6 +684,7 @@ static void __init hpt366_device_order_fixup (struct pci_dev *dev, ide_pci_devic
 	ide_pci_device_t *d2;
 	unsigned char pin1 = 0, pin2 = 0;
 	unsigned int class_rev;
+	char *chipset_names[] = {"HPT366", "HPT366", "HPT368", "HPT370", "HPT370A"};
 
 	if (PCI_FUNC(dev->devfn) & 1)
 		return;
@@ -688,12 +692,13 @@ static void __init hpt366_device_order_fixup (struct pci_dev *dev, ide_pci_devic
 	pci_read_config_dword(dev, PCI_CLASS_REVISION, &class_rev);
 	class_rev &= 0xff;
 
+	strcpy(d->name, chipset_names[class_rev]);
+
 	switch(class_rev) {
 		case 4:
-		case 3:	printk("HPT370%s: IDE controller on PCI bus %02x dev %02x\n", (class_rev == 4) ? "A" : "", dev->bus->number, dev->devfn);
+		case 3:	printk("%s: IDE controller on PCI bus %02x dev %02x\n", d->name, dev->bus->number, dev->devfn);
 			ide_setup_pci_device(dev, d);
 			return;
-		case 2: printk("HPT368: IDE controller on PCI bus %02x dev %02x\n", dev->bus->number, dev->devfn);
 		default:	break;
 	}
 
@@ -720,15 +725,6 @@ static void __init hpt366_device_order_fixup (struct pci_dev *dev, ide_pci_devic
 		return;
 	d2 = d;
 	printk("%s: IDE controller on PCI bus %02x dev %02x\n", d2->name, dev2->bus->number, dev2->devfn);
-	if (hpt363_shared_pin && !hpt363_shared_irq) {
-		printk("%s: IDE controller run unsupported mode three!!!\n", d2->name);
-#ifndef CONFIG_HPT366_MODE3
-		printk("%s: IDE controller report to <andre@suse.com>\n", d->name);
-		return;
-#else /* CONFIG_HPT366_MODE3 */
-		printk("%s: OVERRIDE IDE controller not advisable this mode!!!\n", d2->name);
-#endif /* CONFIG_HPT366_MODE3 */
-	}
 	ide_setup_pci_device(dev2, d2);
 }
 

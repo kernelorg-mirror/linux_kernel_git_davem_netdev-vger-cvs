@@ -34,17 +34,15 @@
  * Pentium III FXSR, SSE support
  *	Gareth Hughes <gareth@valinux.com>, May 2000
  *
- * To enable an ELF-compatible FPU context dump that includes the SIMD FPU
- * state, we must have room for the regular i387 FPU state as well as the
- * new extended SIMD FPU state format.  The magic field can be used to
- * determine in what format the FPU was dumped, and thus SIMD FPU core
- * dumps can be correctly interpreted by non-PIII+ processors.  We use the
- * following convention: a non-zero magic field implies an extended FXSAVE
- * FPU state format, while a zero magic field implies a regular FSAVE
- * format.
+ * Provide support for the GDB 5.0 PTRACE_*XFPREGS requests for interacting
+ * with the FXSR-format floating point environment.  Floating point data
+ * can be accessed in the regular FSAVE format in the usual manner, and the
+ * XMM register/control data can be accessed via the new ptrace requests.
+ * Note that the floating point environment contained in the FXSR format
+ * is ignored and any changes to these fields will be lost.
  */
 
-struct user_i387_fsave {
+struct user_i387_struct {
 	long	cwd;
 	long	swd;
 	long	twd;
@@ -55,28 +53,21 @@ struct user_i387_fsave {
 	long	st_space[20];	/* 8*10 bytes for each FP-reg = 80 bytes */
 };
 
-struct user_i387_fxsave {
-	unsigned short	cwd;
-	unsigned short	swd;
-	unsigned short	twd;
-	unsigned short	fop;
+struct user_xfpregs_struct {
+	long	cwd;
+	long	swd;
+	long	twd;
 	long	fip;
 	long	fcs;
 	long	foo;
 	long	fos;
+	long	__reserved_00;
+	long	fxsr_space[6];	/* FXSR FPU environment must not be used */
 	long	mxcsr;
-	long	reserved;
+	long	__reserved_01;
 	long	st_space[32];	/* 8*16 bytes for each FP-reg = 128 bytes */
 	long	xmm_space[32];	/* 8*16 bytes for each XMM-reg = 128 bytes */
-	long	padding[56];
-};
-
-struct user_i387_struct {
-	union {
-		struct user_i387_fsave	fsave;
-		struct user_i387_fxsave	fxsave;
-	} fpregs;
-	unsigned long	magic;	/* FPU save format: 0 = FSAVE, else FXSAVE */
+	long	__reserved_02[56];
 };
 
 /*

@@ -679,10 +679,10 @@ static int msp3400c_thread(void *data)
 #endif
     
 	exit_mm(current);
+	exit_fs(current);
 	current->session = 1;
 	current->pgrp = 1;
 	sigfillset(&current->blocked);
-	current->fs->umask = 0;
 	strcpy(current->comm,"msp3400");
 
 	msp->thread = current;
@@ -931,10 +931,10 @@ static int msp3410d_thread(void *data)
 #endif
     
 	exit_mm(current);
+	exit_fs(current);
 	current->session = 1;
 	current->pgrp = 1;
 	sigfillset(&current->blocked);
-	current->fs->umask = 0;
 	strcpy(current->comm,"msp3410 [auto]");
 
 	msp->thread = current;
@@ -1255,7 +1255,6 @@ msp3400c_mixer_open(struct inode *inode, struct file *file)
 	if (client->adapter->inc_use)
 		client->adapter->inc_use(client->adapter);
 	
-        MOD_INC_USE_COUNT;
         return 0;
 }
 
@@ -1266,7 +1265,6 @@ msp3400c_mixer_release(struct inode *inode, struct file *file)
 
 	if (client->adapter->dec_use) 
 		client->adapter->dec_use(client->adapter);
-        MOD_DEC_USE_COUNT;
         return 0;
 }
 
@@ -1277,6 +1275,7 @@ msp3400c_mixer_llseek(struct file *file, loff_t offset, int origin)
 }
 
 static struct file_operations msp3400c_mixer_fops = {
+	owner:		THIS_MODULE,
 	llseek:         msp3400c_mixer_llseek,
 	ioctl:          msp3400c_mixer_ioctl,
 	open:           msp3400c_mixer_open,

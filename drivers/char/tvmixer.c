@@ -53,6 +53,7 @@ static struct i2c_driver driver = {
 };
 
 static struct file_operations tvmixer_fops = {
+	owner:		THIS_MODULE,
 	llseek:         tvmixer_llseek,
 	ioctl:          tvmixer_ioctl,
 	open:           tvmixer_open,
@@ -213,7 +214,6 @@ static int tvmixer_open(struct inode *inode, struct file *file)
 	file->private_data = mix;
 	if (client->adapter->inc_use)
 		client->adapter->inc_use(client->adapter);
-        MOD_INC_USE_COUNT;
         return 0;
 }
 
@@ -227,7 +227,6 @@ static int tvmixer_release(struct inode *inode, struct file *file)
 
 	if (client->adapter->dec_use) 
 		client->adapter->dec_use(client->adapter);
-        MOD_DEC_USE_COUNT;
         return 0;
 }
 

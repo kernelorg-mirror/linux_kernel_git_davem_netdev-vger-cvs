@@ -379,13 +379,14 @@ static struct fbgen_hwswitch pm2fb_hwswitch={
 	pm2fb_blank, pm2fb_set_disp
 };
 
-static int pm2fb_open(struct fb_info* info, int user);
-static int pm2fb_release(struct fb_info* info, int user);
-
 static struct fb_ops pm2fb_ops={
-	pm2fb_open, pm2fb_release, fbgen_get_fix, fbgen_get_var,
-	fbgen_set_var, fbgen_get_cmap, fbgen_set_cmap, fbgen_pan_display,
-	NULL /* fb_ioctl() */, NULL /* fb_mmap() */
+	owner:		THIS_MODULE,
+	fb_get_fix:	fbgen_get_fix,
+	fb_get_var:	fbgen_get_var,
+	fb_set_var:	fbgen_set_var,
+	fb_get_cmap:	fbgen_get_cmap,
+	fb_set_cmap:	fbgen_set_cmap,
+	fb_pan_display:	fbgen_pan_display,
 };
 
 /***************************************************************************
@@ -1807,18 +1808,6 @@ static void pm2fb_set_disp(const void* par, struct display* disp,
 			break;
 	}
 	restore_flags(flags);
-}
-
-static int pm2fb_open(struct fb_info* info, int user) {
-
-	MOD_INC_USE_COUNT;
-	return 0;
-}
-
-static int pm2fb_release(struct fb_info* info, int user) {
-
-	MOD_DEC_USE_COUNT;
-	return 0;
 }
 
 #ifdef PM2FB_HW_CURSOR

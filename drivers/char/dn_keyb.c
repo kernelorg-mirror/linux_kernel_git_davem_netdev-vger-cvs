@@ -447,20 +447,8 @@ void write_keyb_cmd(u_short length, u_char *cmd) {
 
 }
 
-static int release_mouse(struct inode * inode, struct file * file)
-{
-        MOD_DEC_USE_COUNT;
-        return 0;
-}
-
-static int open_mouse(struct inode * inode, struct file * file)
-{
-        MOD_INC_USE_COUNT;
-        return 0;
-}
-
 static struct busmouse apollo_mouse = {
-        APOLLO_MOUSE_MINOR, "apollomouse", open_mouse, release_mouse,7
+        APOLLO_MOUSE_MINOR, "apollomouse", THIS_MODULE, NULL, NULL, 7
 };
 
 int __init dn_keyb_init(void){

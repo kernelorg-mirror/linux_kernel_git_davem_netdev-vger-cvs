@@ -56,7 +56,7 @@ ifeq ($(ARCH),m68k)
    ifdef CONFIG_AMIGA
       KEYBD = amikeyb.o
    else
-      KEYBD    =
+      KEYBD =
    endif
    SERIAL   =
 endif
@@ -65,7 +65,6 @@ ifeq ($(ARCH),arm)
   KEYMAP   =
   KEYBD    =
   CONSOLE  =
-  SERIAL   =
 endif
 
 ifeq ($(ARCH),sh)
@@ -73,6 +72,11 @@ ifeq ($(ARCH),sh)
   KEYBD    =
   CONSOLE  =
   SERIAL =
+  ifeq ($(CONFIG_SH_HP600),y)
+  KEYMAP   = defkeymap.o
+  KEYBD    = scan_keyb.o hp600_keyb.o
+  CONSOLE  = console.o
+  endif
   ifeq ($(CONFIG_SERIAL),y)
   SERIAL = generic_serial.o sh-sci.o
   else
@@ -182,6 +186,7 @@ obj-$(CONFIG_SOFT_WATCHDOG) += softdog.o
 obj-$(CONFIG_PCWATCHDOG) += pcwd.o
 obj-$(CONFIG_ACQUIRE_WDT) += acquirewdt.o
 obj-$(CONFIG_MIXCOMWD) += mixcomwd.o
+obj-$(CONFIG_60XX_WDT) += sbc60xxwdt.o
 obj-$(CONFIG_AMIGAMOUSE) += amigamouse.o
 obj-$(CONFIG_ATARIMOUSE) += atarimouse.o
 obj-$(CONFIG_ADBMOUSE) += adbmouse.o
@@ -199,6 +204,7 @@ obj-$(CONFIG_VIDEO_DEV) += videodev.o
 obj-$(CONFIG_21285_WATCHDOG) += wdt285.o
 obj-$(CONFIG_977_WATCHDOG) += wdt977.o
 obj-$(CONFIG_DS1620) += ds1620.o
+obj-$(CONFIG_INTEL_RNG) += i810_rng.o
 
 #
 # for external dependencies in arm/config.in and video/config.in

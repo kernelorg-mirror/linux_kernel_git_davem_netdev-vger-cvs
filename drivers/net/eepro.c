@@ -560,7 +560,7 @@ int __init eepro_probe(struct net_device *dev)
 		return eepro_probe1(dev, base_addr);
 
 	else if (base_addr != 0)	/* Don't probe at all. */
-		return ENXIO;
+		return -ENXIO;
 
 
 	for (i = 0; eepro_portlist[i]; i++) {
@@ -572,7 +572,7 @@ int __init eepro_probe(struct net_device *dev)
 			return 0;
 	}
 
-	return ENODEV;
+	return -ENODEV;
 }
 #endif
 
@@ -766,7 +766,7 @@ int eepro_probe1(struct net_device *dev, short ioaddr)
 				}
 				if (dev->irq < 2) {
 					printk(" Duh! illegal interrupt vector stored in EEPROM.\n");
-						return ENODEV;
+						return -ENODEV;
 				} else 
 				
 				if (dev->irq==2)
@@ -819,11 +819,11 @@ int eepro_probe1(struct net_device *dev, short ioaddr)
 
 			return 0;
 			}
-		else return ENODEV;
+		else return -ENODEV;
 		}
 	else if (net_debug > 3)
 		printk ("EtherExpress Pro probed failed!\n");
-	return ENODEV;
+	return -ENODEV;
 }
 
 /* Open/initialize the board.  This is called (in the current kernel)

@@ -150,6 +150,9 @@ struct ac97_codec {
 	u16  (*codec_read)  (struct ac97_codec *codec, u8 reg);
 	void (*codec_write) (struct ac97_codec *codec, u8 reg, u16 val);
 
+	/* Wait for codec-ready.  Ok to sleep here.  */
+	void  (*codec_wait)  (struct ac97_codec *codec);
+
 	/* OSS mixer masks */
 	int modcnt;
 	int supported_mixers;

@@ -839,7 +839,6 @@ static int cfg_open(struct inode *inode, struct file *file)
 	open_files = tmp;
 	spin_unlock_irqrestore(&i2o_config_lock, flags);
 	
-	MOD_INC_USE_COUNT;
 	return 0;
 }
 
@@ -872,7 +871,6 @@ static int cfg_release(struct inode *inode, struct file *file)
 	}
 	spin_unlock_irqrestore(&i2o_config_lock, flags);
 
-	MOD_DEC_USE_COUNT;
 	return 0;
 }
 
@@ -893,6 +891,7 @@ static int cfg_fasync(int fd, struct file *fp, int on)
 
 static struct file_operations config_fops =
 {
+	owner:		THIS_MODULE,
 	llseek:		cfg_llseek,
 	read:		cfg_read,
 	write:		cfg_write,

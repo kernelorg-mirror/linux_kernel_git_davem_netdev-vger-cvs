@@ -31,6 +31,7 @@ enum aper_size_type {
 	U8_APER_SIZE,
 	U16_APER_SIZE,
 	U32_APER_SIZE,
+	LVL2_APER_SIZE,
 	FIXED_APER_SIZE
 };
 
@@ -62,6 +63,12 @@ typedef struct _aper_size_info_32 {
 	int page_order;
 	u32 size_value;
 } aper_size_info_32;
+
+typedef struct _aper_size_info_lvl2 {
+	int size;
+	int num_entries;
+	u32 size_value;
+} aper_size_info_lvl2;
 
 typedef struct _aper_size_info_fixed {
 	int size;
@@ -124,10 +131,12 @@ struct agp_bridge_data {
 #define A_SIZE_8(x)	((aper_size_info_8 *) x)
 #define A_SIZE_16(x)	((aper_size_info_16 *) x)
 #define A_SIZE_32(x)	((aper_size_info_32 *) x)
+#define A_SIZE_LVL2(x)  ((aper_size_info_lvl2 *) x)
 #define A_SIZE_FIX(x)	((aper_size_info_fixed *) x)
 #define A_IDX8()	(A_SIZE_8(agp_bridge.aperture_sizes) + i)
 #define A_IDX16()	(A_SIZE_16(agp_bridge.aperture_sizes) + i)
 #define A_IDX32()	(A_SIZE_32(agp_bridge.aperture_sizes) + i)
+#define A_IDXLVL2()	(A_SIZE_LVL2(agp_bridge.aperture_sizes) + i)
 #define A_IDXFIX()	(A_SIZE_FIX(agp_bridge.aperture_sizes) + i)
 #define MAXKEY		(4096 * 32)
 

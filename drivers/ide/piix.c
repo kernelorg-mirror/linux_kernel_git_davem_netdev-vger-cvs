@@ -1,8 +1,8 @@
 /*
- *  linux/drivers/ide/piix.c		Version 0.31	Mar. 18, 2000
+ *  linux/drivers/ide/piix.c		Version 0.32	June 9, 2000
  *
  *  Copyright (C) 1998-1999 Andrzej Krzysztofowicz, Author and Maintainer
- *  Copyright (C) 1998-2000 Andre Hedrick (andre@suse.com)
+ *  Copyright (C) 1998-2000 Andre Hedrick <andre@linux-ide.org>
  *  May be copied or modified under the terms of the GNU General Public License
  *
  *  PIO mode setting function for Intel chipsets.  

@@ -1,7 +1,7 @@
 /*
- * linux/drivers/ide/aec62xx.c		Version 0.08	Mar. 28, 2000
+ * linux/drivers/ide/aec62xx.c		Version 0.09	June. 9, 2000
  *
- * Copyright (C) 2000	Andre Hedrick (andre@suse.com)
+ * Copyright (C) 1999-2000	Andre Hedrick (andre@linux-ide.org)
  * May be copied or modified under the terms of the GNU General Public License
  *
  */

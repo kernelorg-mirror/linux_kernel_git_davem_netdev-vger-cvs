@@ -1,6 +1,6 @@
 /*
  *
- *	Trident 4D-Wave/SiS 7018 OSS driver for Linux 2.2.x
+ *	Trident 4D-Wave/SiS 7018/ALi 5451 OSS driver for Linux 2.2.x
  *
  *	Driver: Alan Cox <alan@redhat.com>
  *
@@ -12,6 +12,7 @@
  *  Hacked up by:
  *	Aaron Holtzman <aholtzma@ess.engr.uvic.ca>
  *	Ollie Lho <ollie@sis.com.tw> SiS 7018 Audio Core Support
+ *	Ching Ling Lee <cling-li@ali.com.tw> ALi 5451 Audio Core Support 
  *
  *
  *	This program is free software; you can redistribute it and/or modify
@@ -318,7 +319,6 @@ static void trident_ac97_set(struct ac97_codec *codec, u8 reg, u16 val);
 static u16 trident_ac97_get(struct ac97_codec *codec, u8 reg);
 
 static int trident_open_mixdev(struct inode *inode, struct file *file);
-static int trident_release_mixdev(struct inode *inode, struct file *file);
 static int trident_ioctl_mixdev(struct inode *inode, struct file *file, unsigned int cmd,
 				unsigned long arg);
 static loff_t trident_llseek(struct file *file, loff_t offset, int origin);
@@ -1913,7 +1913,6 @@ static int trident_open(struct inode *inode, struct file *file)
 	struct trident_state *state = NULL;
 	struct dmabuf *dmabuf = NULL;
 
-	MOD_INC_USE_COUNT;
 	/* find an avaiable virtual channel (instance of /dev/dsp) */
 	while (card != NULL) {
 		down(&card->open_sem);
@@ -1922,7 +1921,6 @@ static int trident_open(struct inode *inode, struct file *file)
 				state = card->states[i] = (struct trident_state *)
 					kmalloc(sizeof(struct trident_state), GFP_KERNEL);
 				if (state == NULL) {
-					MOD_DEC_USE_COUNT;
 					return -ENOMEM;
 				}
 				memset(state, 0, sizeof(struct trident_state));
@@ -1935,7 +1933,6 @@ static int trident_open(struct inode *inode, struct file *file)
 	}
 	/* no more virtual channel avaiable */
 	if (!state) {
-		MOD_DEC_USE_COUNT;
 		return -ENODEV;
 	}
  found_virt:
@@ -1948,7 +1945,6 @@ static int trident_open(struct inode *inode, struct file *file)
 	if (dmabuf->channel == NULL) {
 		kfree (card->states[i]);
 		card->states[i] = NULL;
-		MOD_DEC_USE_COUNT;
 		return -ENODEV;
 	}
 
@@ -2043,11 +2039,11 @@ static int trident_release(struct inode *inode, struct file *file)
 	/* we're covered by the open_sem */
 	up(&card->open_sem);
 
-	MOD_DEC_USE_COUNT;
 	return 0;
 }
 
 static /*const*/ struct file_operations trident_audio_fops = {
+	owner:		THIS_MODULE,
 	llseek:		trident_llseek,
 	read:		trident_read,
 	write:		trident_write,
@@ -2265,7 +2261,6 @@ static int trident_open_mixdev(struct inode *inode, struct file *file)
 	int minor = MINOR(inode->i_rdev);
 	struct trident_card *card = devs;
 
-	MOD_INC_USE_COUNT;
 	for (card = devs; card != NULL; card = card->next)
 		for (i = 0; i < NR_AC97; i++)
 			if (card->ac97_codec[i] != NULL &&
@@ -2273,19 +2268,12 @@ static int trident_open_mixdev(struct inode *inode, struct file *file)
 				goto match;
 
 	if (!card) {
-		MOD_DEC_USE_COUNT;
 		return -ENODEV;
 	}
  match:
 	file->private_data = card->ac97_codec[i];
 
 
-	return 0;
-}
-
-static int trident_release_mixdev(struct inode *inode, struct file *file)
-{
-	MOD_DEC_USE_COUNT;
 	return 0;
 }
 
@@ -2298,10 +2286,10 @@ static int trident_ioctl_mixdev(struct inode *inode, struct file *file, unsigned
 }
 
 static /*const*/ struct file_operations trident_mixer_fops = {
+	owner:		THIS_MODULE,
 	llseek:		trident_llseek,
 	ioctl:		trident_ioctl_mixdev,
 	open:		trident_open_mixdev,
-	release:	trident_release_mixdev,
 };
 
 /* AC97 codec initialisation. */
@@ -2476,7 +2464,7 @@ static int __init trident_probe(struct pci_dev *pci_dev, const struct pci_device
 	if (card->pci_id == PCI_DEVICE_ID_ALI_5451) {
 		/* edited by HMSEO for GT sound */
 #ifdef CONFIG_ALPHA_NAUTILUS
-		ac97_data = trident_ac97_get (card->ac97_codec[0], AC97_POWER_CONTROL);
+		u16 ac97_data = trident_ac97_get (card->ac97_codec[0], AC97_POWER_CONTROL);
 		trident_ac97_set (card->ac97_codec[0], AC97_POWER_CONTROL,
 				  ac97_data | ALI_EAPD_POWER_DOWN);
 #endif

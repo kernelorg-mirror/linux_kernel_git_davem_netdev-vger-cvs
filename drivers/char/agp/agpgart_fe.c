@@ -687,7 +687,6 @@ static int agp_release(struct inode *inode, struct file *file)
 	}
 	agp_remove_file_private(priv);
 	kfree(priv);
-	MOD_DEC_USE_COUNT;
 	AGP_UNLOCK();
 	return 0;
 }
@@ -700,7 +699,6 @@ static int agp_open(struct inode *inode, struct file *file)
 	int rc = -ENXIO;
 
 	AGP_LOCK();
-	MOD_INC_USE_COUNT;
 
 	if (minor != AGPGART_MINOR)
 		goto err_out;
@@ -731,7 +729,6 @@ static int agp_open(struct inode *inode, struct file *file)
 err_out_nomem:
 	rc = -ENOMEM;
 err_out:
-	MOD_DEC_USE_COUNT;
 	AGP_UNLOCK();
 	return rc;
 }
@@ -1064,6 +1061,7 @@ ioctl_out:
 
 static struct file_operations agp_fops =
 {
+	owner:		THIS_MODULE,
 	llseek:		agp_lseek,
 	read:		agp_read,
 	write:		agp_write,

@@ -1,3 +1,7 @@
+2000-06-13  Tim Waugh  <twaugh@redhat.com>
+
+	* procfs.c: Break 'hardware' out into separate files.
+
 2000-05-28  Gunther Mayer  <gunther.mayer@braunschweig.okersurf.de>
 
 	* Fix PCI ID printk for non-superio PCI cards.

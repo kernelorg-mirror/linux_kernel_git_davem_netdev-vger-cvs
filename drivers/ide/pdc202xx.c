@@ -1,7 +1,7 @@
 /*
  *  linux/drivers/ide/pdc202xx.c	Version 0.30	Mar. 18, 2000
  *
- *  Copyright (C) 1998-2000	Andre Hedrick (andre@linux-ide.org)
+ *  Copyright (C) 1998-2000	Andre Hedrick <andre@linux-ide.org>
  *  May be copied or modified under the terms of the GNU General Public License
  *
  *  Promise Ultra33 cards with BIOS v1.20 through 1.28 will need this
@@ -11,6 +11,8 @@
  *
  *  Promise Ultra66 cards with BIOS v1.11 this
  *  compiled into the kernel if you have more than one card installed.
+ *
+ *  Promise Ultra100 cards.
  *
  *  The latest chipset code will support the following ::
  *  Three Ultra33 controllers and 12 drives.

@@ -165,7 +165,7 @@ static ssize_t ppc_htab_read(struct file * file, char * buf,
 			valid = 0;
 			for_each_task(p)
 			{
-				if ( (ptr->vsid >> 4) == p->mm->context )
+				if (p->mm && (ptr->vsid >> 4) == p->mm->context)
 				{
 					valid = 1;
 					break;
@@ -582,7 +582,7 @@ int proc_dol2crvec(ctl_table *table, int write, struct file *filp,
 			p += sprintf(p, "%s", (val>>14)&1 ? ", diff clock" :"");
 			p += sprintf(p, "%s", (val>>13)&1 ? ", DLL bypass" :"");
 			
-			p += sprintf(p, "\n");
+			p += sprintf(p,"\n");
 			
 			len = strlen(buf);
 			if (len > left)

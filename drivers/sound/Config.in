@@ -3,9 +3,6 @@
 # 18 Apr 1998, Michael Elizabeth Chastain, <mailto:mec@shout.net>
 # More hacking for modularisation.
 #
-# See drivers/sound/README.CONFIG for more information.
-
-
 
 # Prompt user for primary drivers.
 

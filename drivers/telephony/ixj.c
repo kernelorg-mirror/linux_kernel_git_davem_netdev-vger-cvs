@@ -1040,8 +1040,6 @@ int ixj_open(struct phone_device *p, struct file *file_p)
 	if (file_p->f_mode & FMODE_WRITE)
 		j->writers++;
 
-	MOD_INC_USE_COUNT;
-
 	if (ixjdebug > 0)
 //    printk(KERN_INFO "Opening board %d\n", NUM(inode->i_rdev));
 		printk(KERN_INFO "Opening board %d\n", p->board);
@@ -1191,7 +1189,6 @@ int ixj_release(struct inode *inode, struct file *file_p)
 	j->rec_frame_size = j->play_frame_size = 0;
 	ixj_fasync(-1, file_p, 0);	// remove from list of async notification
 
-	MOD_DEC_USE_COUNT;
 	return 0;
 }
 
@@ -3942,6 +3939,7 @@ static int ixj_fasync(int fd, struct file *file_p, int mode)
 
 struct file_operations ixj_fops =
 {
+	owner:		THIS_MODULE,
 	read:		ixj_enhanced_read,
 	write:		ixj_enhanced_write,
 	poll:		ixj_poll,

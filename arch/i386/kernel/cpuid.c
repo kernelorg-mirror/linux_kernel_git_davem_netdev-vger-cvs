@@ -127,13 +127,6 @@ static int cpuid_open(struct inode *inode, struct file *file)
   if ( c->cpuid_level < 0 )
     return -EIO;		/* CPUID not supported */
   
-  MOD_INC_USE_COUNT;
-  return 0;
-}
-
-static int cpuid_release(struct inode *inode, struct file *file)
-{
-  MOD_DEC_USE_COUNT;
   return 0;
 }
 
@@ -141,10 +134,10 @@ static int cpuid_release(struct inode *inode, struct file *file)
  * File operations we support
  */
 static struct file_operations cpuid_fops = {
+  owner:	THIS_MODULE,
   llseek:	cpuid_seek,
   read:		cpuid_read,
   open:		cpuid_open,
-  release:	cpuid_release,
 };
 
 int __init cpuid_init(void)

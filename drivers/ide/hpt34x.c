@@ -1,7 +1,7 @@
 /*
- * linux/drivers/ide/hpt34x.c		Version 0.30	Mar. 18, 2000
+ * linux/drivers/ide/hpt34x.c		Version 0.31	June. 9, 2000
  *
- * Copyright (C) 1998-2000	Andre Hedrick (andre@suse.com)
+ * Copyright (C) 1998-2000	Andre Hedrick <andre@linux-ide.org>
  * May be copied or modified under the terms of the GNU General Public License
  *
  *

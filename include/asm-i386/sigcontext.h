@@ -11,7 +11,7 @@
  * Pentium III FXSR, SSE support
  *	Gareth Hughes <gareth@valinux.com>, May 2000
  *
- * The FPU state data structures have had to grow to accomodate the
+ * The FPU state data structure has had to grow to accomodate the
  * extended FPU state required by the Streaming SIMD Extensions.
  * There is no documented standard to accomplish this at the moment.
  */
@@ -30,7 +30,8 @@ struct _xmmreg {
 	unsigned long element[4];
 };
 
-struct _fpstate_fsave {
+struct _fpstate {
+	/* Regular FPU environment */
 	unsigned long 	cw;
 	unsigned long	sw;
 	unsigned long	tag;
@@ -39,32 +40,16 @@ struct _fpstate_fsave {
 	unsigned long	dataoff;
 	unsigned long	datasel;
 	struct _fpreg	_st[8];
-	unsigned long	status;
-};
+	unsigned short	status;
+	unsigned short	magic;		/* 0xffff = regular FPU data only */
 
-struct _fpstate_fxsave {
-	unsigned short 	cw;
-	unsigned short	sw;
-	unsigned short	tag;
-	unsigned short	opcode;
-	unsigned long	ipoff;
-	unsigned long	cssel;
-	unsigned long	dataoff;
-	unsigned long	datasel;
+	/* FXSR FPU environment */
+	unsigned long	_fxsr_env[6];	/* FXSR FPU env is ignored */
 	unsigned long	mxcsr;
 	unsigned long	reserved;
-	struct _fpxreg	_st[8];
+	struct _fpxreg	_fxsr_st[8];	/* FXSR FPU reg data is ignored */
 	struct _xmmreg	_xmm[8];
 	unsigned long	padding[56];
-	unsigned long	status;
-};
-
-struct _fpstate {
-	union {
-		struct _fpstate_fsave	fsave;
-		struct _fpstate_fxsave	fxsave;
-	} fpregs;
-	unsigned long	magic;	/* FPU save format: 0 = FSAVE, else FXSAVE */
 };
 
 struct sigcontext {

@@ -1287,7 +1287,6 @@ static int do_release(struct inode * inode, struct file * filp)
 			as1->next = as->next;
 	}
 	kfree_s(as, sizeof(*as));
-	MOD_DEC_USE_COUNT;
 	return 0;
 }
 
@@ -1295,13 +1294,10 @@ static int do_open(struct inode * inode, struct file * filp)
 {
 	struct apm_user *	as;
 
-	MOD_INC_USE_COUNT;
-
 	as = (struct apm_user *)kmalloc(sizeof(*as), GFP_KERNEL);
 	if (as == NULL) {
 		printk(KERN_ERR "apm: cannot allocate struct of size %d bytes\n",
 		       sizeof(*as));
-		MOD_DEC_USE_COUNT;
 		return -ENOMEM;
 	}
 	as->magic = APM_BIOS_MAGIC;
@@ -1548,6 +1544,7 @@ static int __init apm_setup(char *str)
 __setup("apm=", apm_setup);
 
 static struct file_operations apm_bios_fops = {
+	owner:		THIS_MODULE,
 	read:		do_read,
 	poll:		do_poll,
 	ioctl:		do_ioctl,

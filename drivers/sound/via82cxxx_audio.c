@@ -1097,8 +1097,6 @@ static int via_mixer_open (struct inode *inode, struct file *file)
 	
 	DPRINTK ("ENTER\n");
 
-	MOD_INC_USE_COUNT;
-
 	pci_for_each_dev(pdev) {
 		drvr = pci_dev_driver (pdev);
 		if (drvr == &via_driver) {
@@ -1111,7 +1109,6 @@ static int via_mixer_open (struct inode *inode, struct file *file)
 	}
 
 	DPRINTK ("EXIT, returning -ENODEV\n");
-	MOD_DEC_USE_COUNT;
 	return -ENODEV;
 
 match:
@@ -1120,18 +1117,6 @@ match:
 	DPRINTK ("EXIT, returning 0\n");
 	return 0;
 }
-
-
-static int via_mixer_release (struct inode *inode, struct file *file)
-{
-	DPRINTK ("ENTER\n");
-
-	MOD_DEC_USE_COUNT;
-
-	DPRINTK ("EXIT, returning 0\n");
-	return 0;
-}
-
 
 static int via_mixer_ioctl (struct inode *inode, struct file *file, unsigned int cmd,
 			    unsigned long arg)
@@ -1157,8 +1142,8 @@ static loff_t via_llseek(struct file *file, loff_t offset, int origin)
 
 
 static struct file_operations via_mixer_fops = {
+	owner:		THIS_MODULE,
 	open:		via_mixer_open,
-	release:	via_mixer_release,
 	llseek:		via_llseek,
 	ioctl:		via_mixer_ioctl,
 };
@@ -1485,6 +1470,7 @@ static void via_interrupt_cleanup (struct via_info *card)
  */
  
 static struct file_operations via_dsp_fops = {
+	owner:		THIS_MODULE,
 	open:		via_dsp_open,
 	release:	via_dsp_release,
 	read:		via_dsp_read,
@@ -2116,8 +2102,6 @@ static int via_dsp_open (struct inode *inode, struct file *file)
 
 	DPRINTK ("ENTER, minor=%d, file->f_mode=0x%x\n", minor, file->f_mode);
 	
-	MOD_INC_USE_COUNT;
-	
 	if (file->f_mode & FMODE_READ) /* no input ATM */
 		goto err_out;
 
@@ -2207,7 +2191,6 @@ err_out_clear_mode:
 	card->open_mode &= ~file->f_mode;
 	spin_unlock_irqrestore (&card->lock, flags);
 err_out:
-	MOD_DEC_USE_COUNT;
 	DPRINTK("ERROR EXIT, returning %d\n", rc);
 	return rc;
 }
@@ -2237,7 +2220,6 @@ static int via_dsp_release(struct inode *inode, struct file *file)
 	spin_unlock_irqrestore (&card->lock, flags);
 
  	wake_up (&card->open_wait);
-	MOD_DEC_USE_COUNT;
 
 	DPRINTK("EXIT, returning 0\n");
 	return 0;
@@ -2617,12 +2599,9 @@ static int __init init_via82cxxx_audio(void)
 	int rc;
 
 	DPRINTK ("ENTER\n");
-	
-	MOD_INC_USE_COUNT;
 
 	rc = via_init_proc ();
 	if (rc) {
-		MOD_DEC_USE_COUNT;
 		DPRINTK ("EXIT, returning %d\n", rc);
 		return rc;
 	}
@@ -2632,12 +2611,9 @@ static int __init init_via82cxxx_audio(void)
 		if (rc == 0)
 			pci_unregister_driver (&via_driver);
 		via_cleanup_proc ();
-		MOD_DEC_USE_COUNT;
 		DPRINTK ("EXIT, returning -ENODEV\n");
 		return -ENODEV;
 	}
-
-	MOD_DEC_USE_COUNT;
 
 	DPRINTK ("EXIT, returning 0\n");
 	return 0;

@@ -118,7 +118,7 @@ int __init ultramca_probe(struct net_device *dev)
 	int irq = dev ? dev->irq : 0;
 
 	if (!MCA_bus) {
-		return ENODEV;
+		return -ENODEV;
 	}
 
 	if (base_addr || irq) {

@@ -97,7 +97,7 @@ an MMIO register read.
 #include <asm/io.h>
 
 
-#define RTL8139_VERSION "0.9.6"
+#define RTL8139_VERSION "0.9.7"
 #define RTL8139_MODULE_NAME "8139too"
 #define RTL8139_DRIVER_NAME   RTL8139_MODULE_NAME " Fast Ethernet driver " RTL8139_VERSION
 #define PFX RTL8139_MODULE_NAME ": "
@@ -1143,19 +1143,6 @@ static void rtl8139_hw_start (struct net_device *dev)
 	RTL_W32_F (MAC0 + 0, cpu_to_le32 (*(u32 *) (dev->dev_addr + 0)));
 	RTL_W32_F (MAC0 + 4, cpu_to_le32 (*(u32 *) (dev->dev_addr + 4)));
 
-	/* unlock Config[01234] and BMCR register writes */
-	RTL_W8_F (Cfg9346, Cfg9346_Unlock);
-	udelay (100);
-
-	tp->cur_rx = 0;
-
-	/* init Rx ring buffer DMA address */
-	RTL_W32_F (RxBuf, tp->rx_ring_dma);
-
-	/* init Tx buffer DMA addresses */
-	for (i = 0; i < NUM_TX_DESC; i++)
-		RTL_W32_F (TxAddr0 + (i * 4), tp->tx_bufs_dma + (tp->tx_buf[i] - tp->tx_bufs));
-
 	/* Must enable Tx/Rx before setting transfer thresholds! */
 	RTL_W8_F (ChipCmd, (RTL_R8 (ChipCmd) & ChipCmdClear) |
 			   CmdRxEnb | CmdTxEnb);
@@ -1167,47 +1154,43 @@ static void rtl8139_hw_start (struct net_device *dev)
 	/* Check this value: the documentation for IFG contradicts ifself. */
 	RTL_W32 (TxConfig, (TX_DMA_BURST << 8));
 
-#if 0
-	/* if link status not ok... */
-	if ((RTL_R16 (BasicModeStatus) & (1<<2)) == 0) {
-		printk (KERN_INFO "%s: no link, starting NWay\n", dev->name);
+	/* unlock Config[01234] and BMCR register writes */
+	RTL_W8_F (Cfg9346, Cfg9346_Unlock);
+	udelay (10);
 
-		/* Reset N-Way to chipset defaults */
-		RTL_W16 (BasicModeCtrl, RTL_R16 (BasicModeCtrl) | (1<<15));
-		for (i = 1000; i > 0; i--)
-			if ((RTL_R8 (BasicModeCtrl) & (1<<15)) == 0)
-				break;
-	
-		/* Set N-Way to sane defaults */
-		RTL_W16_F (FIFOTMS, RTL_R16 (FIFOTMS) & ~(1<<7));
-		RTL_W16_F (NWayAdvert, RTL_R16 (NWayAdvert) |
-			  (1<<13)|(1<<8)|(1<<7)|(1<<6)|(1<<5)|(1<<0));
-		RTL_W16_F (BasicModeCtrl, RTL_R16 (BasicModeCtrl) |
-			(1<<13)|(1<<12)|(1<<9)|(1<<8));
-		RTL_W8_F (MediaStatus, RTL_R8 (MediaStatus) | (1<<7) | (1<<6));
-	
-		/* check_duplex() here. */
-		/* XXX writing Config1 here is flat out wrong */
-		/* RTL_W8 (Config1, tp->full_duplex ? 0x60 : 0x20); */
-	}
-#endif
+	tp->cur_rx = 0;
 
-	if (tp->chipset > CH_8139) {
+	if (tp->chipset >= CH_8139A) {
 		tmp = RTL_R8 (Config1) & Config1Clear;
+		tmp |= Cfg1_Driver_Load;
 		tmp |= (tp->chipset == CH_8139B) ? 3 : 1; /* Enable PM/VPD */
 		RTL_W8_F (Config1, tmp);
+	} else {
+		u8 foo = RTL_R8 (Config1) & Config1Clear;
+		RTL_W8 (Config1, tp->full_duplex ? (foo|0x60) : (foo|0x20));
 	}
 
-	if (tp->chipset == CH_8139B) {
+	if (tp->chipset >= CH_8139B) {
 		tmp = RTL_R8 (Config4) & ~(1<<2);
 		/* chip will clear Rx FIFO overflow automatically */
 		tmp |= (1<<7);  
 		RTL_W8 (Config4, tmp);
-	}
 	
-	/* disable magic packet scanning, which is enabled
-	 * when PM is enabled above (Config1) */
-	RTL_W8 (Config3, RTL_R8 (Config3) & ~(1<<5));
+		/* disable magic packet scanning, which is enabled
+		 * when PM is enabled above (Config1) */
+		RTL_W8 (Config3, RTL_R8 (Config3) & ~(1<<5));
+	}
+
+	/* Lock Config[01234] and BMCR register writes */
+	RTL_W8_F (Cfg9346, Cfg9346_Lock);
+	udelay (10);
+
+	/* init Rx ring buffer DMA address */
+	RTL_W32_F (RxBuf, tp->rx_ring_dma);
+
+	/* init Tx buffer DMA addresses */
+	for (i = 0; i < NUM_TX_DESC; i++)
+		RTL_W32_F (TxAddr0 + (i * 4), tp->tx_bufs_dma + (tp->tx_buf[i] - tp->tx_bufs));
 
 	RTL_W32_F (RxMissed, 0);
 
@@ -1215,6 +1198,10 @@ static void rtl8139_hw_start (struct net_device *dev)
 
 	/* no early-rx interrupts */
 	RTL_W16 (MultiIntr, RTL_R16 (MultiIntr) & MultiIntrClear);
+
+	/* make sure RxTx has started */
+	RTL_W8_F (ChipCmd, (RTL_R8 (ChipCmd) & ChipCmdClear) |
+			   CmdRxEnb | CmdTxEnb);
 
 	/* Enable all known interrupts by setting the interrupt mask. */
 	RTL_W16_F (IntrMask, rtl8139_intr_mask);
@@ -1353,6 +1340,7 @@ static void rtl8139_timer (unsigned long data)
 
 	mii_reg5 = mdio_read (dev, tp->phys[0], 5);
 
+#if 0
 	if (!tp->duplex_lock && mii_reg5 != 0xffff) {
 		int duplex = (mii_reg5 & 0x0100)
 		    || (mii_reg5 & 0x01C0) == 0x0040;
@@ -1365,8 +1353,10 @@ static void rtl8139_timer (unsigned long data)
 				tp->phys[0], mii_reg5);
 			RTL_W8 (Cfg9346, Cfg9346_Unlock);
 			RTL_W8 (Config1, tp->full_duplex ? 0x60 : 0x20);
+			RTL_W8 (Cfg9346, Cfg9346_Lock);
 		}
 	}
+#endif
 
 	rtl8139_tune_twister (dev, tp);
 

@@ -161,23 +161,32 @@ CONFIG_LEDS
 
   If you are compiling a kernel for a NetWinder or EBSA-285, you will
   be able to select which LEDs are active using the options below. If
-  you are compiling a kernel for the EBSA-110 however, the red LED
-  will simply flash regularly to indicate that the system is still
-  functional. It is safe to say Y here if you have a CATS system, but
-  the driver will do nothing.
+  you are compiling a kernel for the EBSA-110 or the LART however, the
+  red LED will simply flash regularly to indicate that the system is
+  still functional. It is safe to say Y here if you have a CATS
+  system, but the driver will do nothing.
 
 Timer LED
 CONFIG_LEDS_TIMER
   If you say Y here, one of the system LEDs (the green one on the
-  NetWinder or the amber one on the EBSA285) will flash regularly to
-  indicate that the system is still operational. This is mainly
-  useful to kernel hackers who are debugging unstable kernels.
+  NetWinder, the amber one on the EBSA285, or the red one on the LART)
+  will flash regularly to indicate that the system is still
+  operational. This is mainly useful to kernel hackers who are
+  debugging unstable kernels.
+
+  The LART uses the same LED for both Timer LED and CPU usage LED
+  functions. You may choose to use both, but the Timer LED function
+  will overrule the CPU usage LED.
 
 CPU usage LED
 CONFIG_LEDS_CPU
   If you say Y here, the red LED will be used to give a good real
   time indication of CPU usage, by lighting whenever the idle task
   is not currently executing.
+
+  The LART uses the same LED for both Timer LED and CPU usage LED
+  functions. You may choose to use both, but the Timer LED function
+  will overrule the CPU usage LED.
 
 Kernel FP software completion (EXPERIMENTAL)
 CONFIG_MATHEMU
@@ -358,7 +367,7 @@ CONFIG_IDE
   Western Digital and Compaq Computer in 1984. It was then named
   ST506. Quite a number of disks use the IDE interface.
 	
-  AT Attachment (ATA) is a subset of the IDE specifications.
+  AT Attachment (ATA) is the superset of the IDE specifications.
   ST506 was also called ATA-1.
 
   Fast-IDE is ATA-2 (also named Fast ATA), Enhanced IDE (EIDE) is
@@ -707,7 +716,6 @@ CONFIG_IDEDMA_IVB
 
   It is normally safe to answer Y; however, the default is N.
 
-
 Various ATA, Work(s) In Progress (EXPERIMENTAL)
 CONFIG_IDEDMA_PCI_WIP
   If you enable this you will be able to use and test highly
@@ -772,7 +780,7 @@ CONFIG_WDC_ALI15X3
 
   SAY NO!
 
-AMD7409 chipset support (EXPERIMENTAL)
+AMD7409 chipset support
 CONFIG_BLK_DEV_AMD7409
   This driver ensures (U)DMA support for the AMD756 Viper chipset.
 
@@ -793,12 +801,7 @@ CONFIG_BLK_DEV_CMD64X
   Say Y here if you have an IDE controller which uses any of these
   chipsets: CMD643, CMD646, or CMD648.
 
-CMD64X chipset RAID support (WIP)
-CONFIG_CMD64X_RAID
-  Work in progress for hardware raid ata-33/66..........rev 7 minimum.
-  Say N for now.
-
-CY82C693 chipset support (EXPERIMENTAL)
+CY82C693 chipset support
 CONFIG_BLK_DEV_CY82C693
   This driver adds detection and support for the CY82C693 chipset
   used on Digital's PC-Alpha 164SX boards.
@@ -835,11 +838,13 @@ CONFIG_HPT34X_AUTODMA
 HPT366 chipset support
 CONFIG_BLK_DEV_HPT366
   HPT366 is an Ultra DMA chipset for ATA-66.
-  
+  HPT368 is an Ultra DMA chipset for ATA-66 RAID Based.
+  HPT370 is an Ultra DMA chipset for ATA-100.
+ 
   This driver adds up to 4 more EIDE devices sharing a single
   interrupt. 
 
-  The HPT366 chipset in its current form is non-bootable. One solution
+  The HPT366 chipset in its current form is bootable. One solution
   for this problem are special LILO commands for redirecting the
   reference to device 0x80. The other solution is to say Y to "Boot
   off-board chipsets first support" (CONFIG_BLK_DEV_OFFBOARD) unless
@@ -850,15 +855,6 @@ CONFIG_BLK_DEV_HPT366
   This driver requires dynamic tuning of the chipset during the
   ide-probe at boot. It is reported to support DVD II drives, by the
   manufacturer.
-
-HPT366 Fast Interrupts (WIP)
-CONFIG_HPT366_FIP
-  If unsure, say N.
-
-HPT366 mode three unsupported (EXPERIMENTAL) (WIP)
-CONFIG_HPT366_MODE3
-  This is an undocumented mode that the HA366 can default to in many
-  cases. If unsure, say N.
 
 NS87415 support (EXPERIMENTAL)
 CONFIG_BLK_DEV_NS87415
@@ -886,7 +882,7 @@ CONFIG_BLK_DEV_PIIX
 
   If unsure, say N.
 
-PIIXn Tuning support (EXPERIMENTAL)
+PIIXn Tuning support
 CONFIG_PIIX_TUNING
   This driver extension adds DMA mode setting and tuning for all PIIX
   IDE controllers by Intel. Since the BIOS can sometimes improperly
@@ -898,9 +894,11 @@ CONFIG_PIIX_TUNING
 
   If unsure, say N.
 
-PROMISE PDC20246/PDC20262 support
+PROMISE PDC20246/PDC20262/PDC20267 support
 CONFIG_BLK_DEV_PDC202XX
   Promise Ultra33 or PDC20246
+  Promise Ultra66 or PDC20262
+  Promise Ultra100 or PDC20267
 
   This driver adds up to 4 more EIDE devices sharing a single
   interrupt. This add-on card is a bootable PCI UDMA controller. Since
@@ -911,14 +909,6 @@ CONFIG_BLK_DEV_PDC202XX
   for more than one card. This card may require that you say Y to
   "Special UDMA Feature (EXPERIMENTAL)".
 
-  Promise Ultra66 or PDC20262
-
-  This driver adds up to 4 more EIDE devices sharing a single
-  interrupt. This add-on card is a bootable PCI UDMA ATA-66
-  controller. The driver attempts to dynamic tuning of the chipset at
-  boot-time for max-speed. Note tested limits are UDMA-2. Ultra66 BIOS
-  1.11 or newer required.
-
   If you say Y here, you need to say Y to "Use DMA by default when
   available" as well.
 
@@ -928,20 +918,15 @@ CONFIG_BLK_DEV_PDC202XX
 
 Special UDMA Feature (EXPERIMENTAL)
 CONFIG_PDC202XX_BURST
-  For PDC20246 and PDC20262 Ultra DMA chipsets. Designed originally
-  for PDC20246/Ultra33 that has BIOS setup failures when using 3 or
-  more cards.
+  For PDC20246, PDC20262 and PDC20267 Ultra DMA chipsets. Designed
+  originally for PDC20246/Ultra33 that has BIOS setup failures when
+  using 3 or more cards.
+
+  Unknown for PDC20267 Ultra DMA 100.
 
   Please read the comments at the top of drivers/ide/pdc202xx.c
 
   If unsure, say N.
-
-Special Mode Feature (WIP)
-CONFIG_PDC202XX_MASTER
-  For PDC20246 and PDC20262 Ultra DMA chipsets. This is reserved for
-  possible Hardware RAID 0,1 for the FastTrak Series.
-
-  Say N. 
 
 SiS5513 chipset support
 CONFIG_BLK_DEV_SIS5513
@@ -967,7 +952,7 @@ CONFIG_BLK_DEV_TRM290
   needed for further tweaking and development.
   Please read the comments at the top of drivers/ide/trm290.c.
 
-VIA82CXXX chipset support (EXPERIMENTAL)
+VIA82CXXX chipset support
 CONFIG_BLK_DEV_VIA82CXXX
   This allows you to to configure your chipset for a better use while
   running (U)DMA: it will allow you to enable efficiently the second
@@ -1560,11 +1545,19 @@ CONFIG_MD_RAID5
 
   If unsure, say Y.
 
-Boot support (linear, striped)
+RAID Boot support
 CONFIG_MD_BOOT
-  To boot with an initial linear or striped md device you have to
-  answer Y here. For lilo and loadlin options see the file
-  Documentation/md.txt.
+  To boot with an initial raid volume (any type) you can select
+  autodetect, or answer Y here and appropriate options to the kernel
+  at boot time.
+  For lilo and loadlin options see the file Documentation/md.txt.
+
+RAID AutoDetect support
+CONFIG_AUTODETECT_RAID
+  An alternative to "Raid Boot support" is autodetect support.
+  With this selected, any partitons of type 0xFD will be considered for
+  inclusion in a RAID array.  Information in the RAID-superblock on
+  the partition will determine how it is included.
 
 Support for Acer PICA 1 chipset
 CONFIG_ACER_PICA_61
@@ -2099,6 +2092,8 @@ CONFIG_ALPHA_GENERIC
   SX164               AlphaPC164-SX
   Sable               AS 2000, AS 2100
   Takara              Takara
+  Titan               Privateer
+  Wildfire            AlphaServer GS 40/80/160/320
 
   If you don't know what to do, choose "generic".
 
@@ -2754,9 +2749,10 @@ CONFIG_M386
    - "Pentium-Pro" for the Intel Pentium Pro/Celeron/Pentium II.
    - "Pentium-III" for the Intel Pentium III.
    - "K6" for the AMD K6, K6-II and K6-III (aka K6-3D).
-   - "Crusoe" for the Transmeta Crusoe series.
    - "Athlon" for the AMD Athlon (K7).
+   - "Crusoe" for the Transmeta Crusoe series.
    - "Winchip-C6" for original IDT Winchip.
+   - "Winchip-2" for IDT Winchip 2.
    - "Winchip-2A/3" for IDT Winchips with 3dNow! capabilities.
 
   If you don't know what to do, choose "386".
@@ -3077,7 +3073,7 @@ CONFIG_FB_COMPAT_XPMAC
   (XF68_FBDev).
 
 HGA monochrome support (EXPERIMENTAL)
-CONFIG_FBCON_HGA
+CONFIG_FB_HGA
   Say Y here if you have a Hercules mono graphics card.
 
   This driver is also available as a module ( = code which can be
@@ -3345,6 +3341,11 @@ CONFIG_FBCON_MAC
   bits per pixel packed pixels on Mac. It supports variable font
   widths for low resolution screens.
   
+HGA monochrome support (EXPERIMENTAL)
+CONFIG_FBCON_HGA
+  This is the low level frame buffer console driver for Hercules mono 
+  graphics cards.
+
 VGA characters/attributes support
 CONFIG_FBCON_VGA
   This is the low level frame buffer console driver for VGA text mode;
@@ -9969,6 +9970,17 @@ CONFIG_USB_DEVICEFS
 
   Most users want to say Y here.
 
+USB Bandwidth allocation
+CONFIG_USB_BANDWIDTH
+  If you say Y here, the USB subsystem enforces USB bandwidth
+  allocation and will prevent some device opens from succeeding
+  if they would cause USB bandwidth usage to go above 90% of
+  the bus bandwidth.
+
+  If you say N here, these conditions will cause warning messages
+  about USB bandwidth usage to be logged and some devices or
+  drivers may not work correctly.
+
 DABUSB driver
 CONFIG_USB_DABUSB
   A Digital Audio Broadcasting (DAB) Receiver for USB and Linux
@@ -10476,7 +10488,7 @@ CONFIG_NFSD_V3
 Provide NFS over TCP server support DEVELOPER ONLY
 CONFIG_NFSD_TCP
   If you are a developer and want to work on fixing problems with
-  NFS server over TCP support, say Y here.  If unsure, say Y.
+  NFS server over TCP support, say Y here.  If unsure, say N.
 
   Some problems can be found by looking for FIXME in net/sunrpc/svcsock.c
 
@@ -12358,6 +12370,22 @@ CONFIG_APPLICOM
 
   If unsure, say N.
 
+Intel Random Number Generator support
+CONFIG_INTEL_RNG
+  This driver provides kernel-side support for the Random Number
+  Generator hardware found on Intel i8xx-based motherboards.
+
+  Both a character driver, used to read() entropy data, and a timer
+  function which automatically adds entropy directly into the
+  kernel pool, are exported by this driver.
+
+  To compile this driver as a module ( = code which can be inserted in
+  and removed from the running kernel whenever you want), say M here
+  and read Documentation/modules.txt. The module will be called
+  i810_rng.o.
+
+  If unsure, say N.
+
 Power Management support
 CONFIG_PM
   "Power Management" means that parts of your computer are shut
@@ -13643,7 +13671,9 @@ CONFIG_MAGIC_SYSRQ
   if the system crashes for example during kernel debugging (e.g., you
   will be able to flush the buffer cache to disk, reboot the system
   immediately or dump some status information). This is accomplished
-  by pressing various keys while holding SysRq (Alt+PrintScreen). The
+  by pressing various keys while holding SysRq (Alt+PrintScreen). It
+  also works on a serial console (on PC hardware at least), if you
+  send a BREAK and then within 5 seconds a command keypress. The
   keys are documented in Documentation/sysrq.txt. Don't say Y unless
   you really know what this hack does.
 
@@ -14769,11 +14799,19 @@ CONFIG_DIO
 
 Processor Type
 CONFIG_6xx
-  There are three types of PowerPC chips supported. The more common
+  There are four types of PowerPC chips supported. The more common
   types (601, 603, 604, 740, 750), the Motorola embedded versions
-  (821, 823, 850, 855, 860), and the IBM embedded versions (403 and
-  405). Unless you are building a kernel for one of the embedded
-  processor systems, choose 6xx.
+  (821, 823, 850, 855, 860), the IBM embedded versions (403 and
+  405) and the high end 64 bit Power processors (Power 3, Power 4). 
+  Unless you are building a kernel for one of the embedded 
+  processor systems, or a 64 bit IBM RS/6000, choose 6xx.
+
+CONFIG_PPC64BRIDGE
+  Currently there is not a 64 bit PowerPC Linux kernel. As a result
+  if you choose the CONFIG_POWER3 or CONFIG_POWER4 options you 
+  must choose this option as well. This enables gcc to emit
+  both 32 and 64 bit instructions as well as cause your kernel
+  to be built as a 32 bit kernel.
 
 Machine Type
 CONFIG_PMAC
@@ -14784,6 +14822,22 @@ CONFIG_PMAC
   embedded MBX boards from Motorola. Currently, a single kernel binary
   only supports one type or the other. However, there is very early
   work on support for CHRP, PReP and PowerMac's from a single binary.
+
+Power management support for PowerBooks
+CONFIG_PMAC_PBOOK
+  This provides support for putting a PowerBook to sleep; it also
+  enables media bay support.  Power management works on the
+  PB2400/3400/3500, Wallstreet, Lombard, and Bronze PowerBook G3. You
+  must get the power management daemon, pmud, to make it work and you
+  must have the /dev/pmu device (see the pmud README).
+
+  Get pmud from ftp://linuxcare.com.au/pub/ppclinux/pmud/
+
+  If you have a PowerBook, you should say Y.
+
+  You may also want to compile the dma sound driver as a module and
+  have it autoloaded. The act of removing the module shuts down the
+  sound hardware for more power savings.
 
 Support for Open Firmware device tree in /proc
 CONFIG_PROC_DEVICETREE
@@ -15258,6 +15312,11 @@ CONFIG_VIDEO_PMS
   from the running kernel whenever you want). If you want to compile
   it as a module, say M here and read Documentation/modules.txt.
 
+SAB3036 tuner support
+CONFIG_TUNER_3036
+  Say Y here to include support for Philips SAB3036 compatible tuners.
+  If in doubt, say N.
+
 Compaq SMART2 support
 CONFIG_BLK_CPQ_DA
    This is the driver for Compaq Smart Array controllers.  
@@ -15276,23 +15335,18 @@ CONFIG_ARCH_ARC
   to set this option to, please consult any information supplied with
   your system.
 
-Include support for the NetWinder
-CONFIG_ARCH_NETWINDER
-  Say Y here if you intend to run this kernel on the NetWinder.
+Include support for the CATS
+CONFIG_ARCH_CATS
+  Say Y here if you intend to run this kernel on the CATS.
 
-Include support for the Compaq Personal Server
-CONFIG_ARCH_PERSONAL_SERVER
-  Say Y here if you intend to run this kernel on the Compaq
-  Personal Server.
-  
-  The Compaq Personal Server is not available for purchase. 
-  There are no product plans beyond the current research
-  prototypes at this time.  Information is available at:
-  
-  http://crl.research.compaq.com/projects/personalserver
-  
-  If you have any questions or comments about the  Compaq Personal
-  Server, send e-mail to skiff@crl.dec.com
+  Saying N will reduce the size of the Footbridge kernel.
+
+Include support for the EBSA285
+CONFIG_ARCH_EBSA285
+  Say Y here if you intend to run this kernel on the EBSA285 card
+  in host ("central function") mode.
+
+  Saying N will reduce the size of the Footbridge kernel.
 
 Include support for the LinkUp Systems L7200 SDB
 CONFIG_ARCH_L7200
@@ -15304,6 +15358,31 @@ CONFIG_ARCH_L7200
 
   If you have any questions or comments about the Linux kernel port
   to this board, send e-mail to sjhill@cotw.com
+
+Include support for the NetWinder
+CONFIG_ARCH_NETWINDER
+  Say Y here if you intend to run this kernel on the Rebel.COM
+  NetWinder.  Information about this machine can be found at:
+
+  http://www.netwinder.org/
+
+  Saying N will reduce the size of the Footbridge kernel.
+
+Include support for the Compaq Personal Server
+CONFIG_ARCH_PERSONAL_SERVER
+  Say Y here if you intend to run this kernel on the Compaq
+  Personal Server.
+  
+  Saying N will reduce the size of the Footbridge kernel.
+
+  The Compaq Personal Server is not available for purchase. 
+  There are no product plans beyond the current research
+  prototypes at this time.  Information is available at:
+  
+  http://crl.research.compaq.com/projects/personalserver
+  
+  If you have any questions or comments about the  Compaq Personal
+  Server, send e-mail to skiff@crl.dec.com
 
 Math emulation
 CONFIG_NWFPE
@@ -15456,6 +15535,41 @@ CONFIG_BLK_DEV_MFM_AUTODETECT
   the cylinders/heads/sectors count on your hard drive. WARNING: This
   sometimes doesn't work and it also does some dodgy stuff which
   potentially might damage your drive.
+
+NetWinder /dev/flash support
+CONFIG_NWFLASH
+  If you say Y here and create a character device /dev/flash with
+  major 10 and minor 160 you can manipulate the flash ROM containing
+  the NetWinder firmware. Be careful as accidentally overwriting the
+  flash contents can render your computer unbootable. On no account
+  allow random users access to this device. :-)
+
+  This driver is also available as a module ( = code which can be
+  inserted in and removed from the running kernel whenever you want).
+  The module will be called nwflash.o. If you want to compile it as a
+  module, say M here and read Documentation/modules.txt.
+
+  If you're not sure, say N.
+
+Footbridge internal watchdog
+CONFIG_21285_WATCHDOG
+  The Intel Footbridge chip contains a builtin watchdog circuit. Say Y 
+  here if you wish to use this. Alternatively say M to compile the
+  driver as a module, which will be called wdt285.o.
+
+  This driver does not work on all machines. In particular, early CATS 
+  boards have hardware problems that will cause the machine to simply 
+  lock up if the watchdog fires.
+
+  "If in doubt, leave it out" - say N.
+
+NetWinder WB977 watchdog
+CONFIG_977_WATCHDOG
+  Say Y here to include support for the WB977 watchdog included in 
+  NetWinder machines. Alternatively say M to compile the driver as
+  a module, which will be called wdt977.o.
+
+  Not sure? It's safe to say N.
 
 IrDA subsystem support
 CONFIG_IRDA

@@ -480,18 +480,17 @@ int clgen_of_init (struct device_node *dp);
 #endif
 
 /* function table of the above functions */
-static struct fb_ops clgenfb_ops =
-{
-	clgenfb_open,
-	clgenfb_release,
-	fbgen_get_fix,		/* using the generic functions */
-	fbgen_get_var,		/* makes things much easier... */
-	fbgen_set_var,
-	fbgen_get_cmap,
-	fbgen_set_cmap,
-	fbgen_pan_display,
-	clgenfb_ioctl,
-	NULL
+static struct fb_ops clgenfb_ops = {
+	owner:		THIS_MODULE,
+	fb_open:	clgenfb_open,
+	fb_release:	clgenfb_release,
+	fb_get_fix:	fbgen_get_fix,
+	fb_get_var:	fbgen_get_var,
+	fb_set_var:	fbgen_set_var,
+	fb_get_cmap:	fbgen_get_cmap,
+	fb_set_cmap	fbgen_set_cmap,
+	fb_pan_display:	fbgen_pan_display,
+	fb_ioctl:	clgenfb_ioctl,
 };
 
 /*--- Hardware Specific Routines -------------------------------------------*/
@@ -643,7 +642,6 @@ static int opencount = 0;
 /*--- Open /dev/fbx ---------------------------------------------------------*/
 static int clgenfb_open (struct fb_info *info, int user)
 {
-	MOD_INC_USE_COUNT;
 	if (opencount++ == 0)
 		switch_monitor ((struct clgenfb_info *) info, 1);
 	return 0;
@@ -654,7 +652,6 @@ static int clgenfb_release (struct fb_info *info, int user)
 {
 	if (--opencount == 0)
 		switch_monitor ((struct clgenfb_info *) info, 0);
-	MOD_DEC_USE_COUNT;
 	return 0;
 }
 

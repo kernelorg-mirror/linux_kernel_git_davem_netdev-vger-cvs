@@ -77,6 +77,7 @@ static char *mc_applied; /* holds an array of applied microcode blocks */
 static unsigned int mc_fsize;
 
 static struct file_operations microcode_fops = {
+	owner:		THIS_MODULE,
 	read:		microcode_read,
 	write:		microcode_write,
 	ioctl:		microcode_ioctl,
@@ -139,14 +140,12 @@ static int microcode_open(struct inode *inode, struct file *file)
 	if (test_and_set_bit(MICROCODE_IS_OPEN, &microcode_status))
 		return -EBUSY;
 
-	MOD_INC_USE_COUNT;
 	return 0;
 }
 
 static int microcode_release(struct inode *inode, struct file *file)
 {
 	clear_bit(MICROCODE_IS_OPEN, &microcode_status);
-	MOD_DEC_USE_COUNT;
 	return 0;
 }
 
@@ -227,7 +226,7 @@ static void do_update_one(void *arg)
 				}
 
 				wrmsr(0x79, (unsigned int)(m->bits), 0);
-				__asm__ __volatile__ ("cpuid");
+				__asm__ __volatile__ ("cpuid" : : : "ax", "bx", "cx", "dx", "cc");
 				rdmsr(0x8B, val[0], val[1]);
 
 				req->err = 0;

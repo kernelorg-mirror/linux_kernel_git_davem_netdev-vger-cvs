@@ -479,21 +479,6 @@ cyber2000fb_update_start(struct cfb_info *cfb, struct fb_var_screeninfo *var)
 }
 
 /*
- *  Open/Release the frame buffer device
- */
-static int cyber2000fb_open(struct fb_info *info, int user)
-{
-	MOD_INC_USE_COUNT;
-	return 0;
-}
-
-static int cyber2000fb_release(struct fb_info *info, int user)
-{
-	MOD_DEC_USE_COUNT;
-	return 0;
-}
-
-/*
  * Set the Colormap
  */
 static int
@@ -1104,10 +1089,8 @@ gen_get_var(struct fb_var_screeninfo *var, int con, struct fb_info *info)
 	return 0;
 }
 
-static struct fb_ops cyber2000fb_ops =
-{
-	fb_open:	cyber2000fb_open,
-	fb_release:	cyber2000fb_release,
+static struct fb_ops cyber2000fb_ops = {
+	owner:		THIS_MODULE,
 	fb_set_var:	cyber2000fb_set_var,
 	fb_set_cmap:	cyber2000fb_set_cmap,
 	fb_pan_display:	cyber2000fb_pan_display,
