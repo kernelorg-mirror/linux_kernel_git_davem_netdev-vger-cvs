@@ -2084,11 +2084,15 @@ eisa_probe(struct device *dev, u_long ioaddr))
 __initfunc(static void
 pci_probe(struct device *dev, u_long ioaddr))
 {
-    u_char pb, pbus, dev_num, dnum, dev_fn, timer, tirq;
+    u_char pb, pbus, dev_num, dnum, dev_fn, timer;
     u_short dev_id, vendor, index, status;
-    u_int tmp, irq = 0, device, class = DE4X5_CLASS_CODE;
+    u_int irq = 0, device, class = DE4X5_CLASS_CODE;
     u_long iobase = 0;                     /* Clear upper 32 bits in Alphas */
     struct bus_type *lp = &bus;
+#ifndef __sparc_v9__
+    u_char tirq;
+    u_int tmp;
+#endif
 
     if (lastPCI == NO_MORE_PCI) return;
 
@@ -2226,6 +2230,7 @@ srom_search(int index))
     int i, j;
     struct bus_type *lp = &bus;
 #ifndef __sparc_v9__
+    u_char tirq;
     u_int tmp;
 #endif
 
@@ -2271,13 +2276,8 @@ srom_search(int index))
 
 	/* Fetch the IRQ to be used */
 #ifndef __sparc_v9__
-	{
-	    u_char tmp;
-
-	    pcibios_read_config_byte(pb, PCI_DEVICE, PCI_INTERRUPT_LINE,
-				     &tmp);
-	    irq = tmp;
-	}
+	pcibios_read_config_byte(pb, PCI_DEVICE, PCI_INTERRUPT_LINE, &tirq);
+	irq = tirq;
 #else
 	irq = pdev->irq;
 #endif

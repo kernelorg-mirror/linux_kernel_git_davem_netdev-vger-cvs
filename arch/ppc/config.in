@@ -1,4 +1,4 @@
-# $Id: config.in,v 1.36 1997/12/29 21:36:52 geert Exp $
+# $Id: config.in,v 1.37 1998/02/04 06:26:15 cort Exp $
 # For a description of the syntax of this configuration file,
 # see the Configure script.
 #
@@ -130,7 +130,7 @@ if [ "$CONFIG_NET" = "y" ]; then
   endmenu
 fi
 
-source drivers/net/hamradio/Config.in
+source net/ax25/Config.in
 
 mainmenu_option next_comment
 comment 'ISDN subsystem'
