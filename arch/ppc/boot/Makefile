@@ -27,7 +27,7 @@ GZIP_FLAGS = -v9
 
 SYSTEM = $(TOPDIR)/vmlinux
 
-OBJECTS = head.o inflate.o unzip.o misc.o vreset.o
+OBJECTS = head.o inflate.o unzip.o misc.o vreset.o kbd.o
 
 CFLAGS = -O2 -DSTDC_HEADERS -I$(TOPDIR)/include
 

@@ -8,6 +8,7 @@
  * puts by Nick Holloway 1993
  *
  * Adapted for PowerPC by Gary Thomas
+ * Updated and modified by Cort Dougan (cort@cs.nmt.edu)
  */
 
 #include "gzip.h"
@@ -26,6 +27,7 @@ unsigned outcnt;
 unsigned insize;
 unsigned inptr;
 
+char cmd_line[256];
 extern char input_data[];
 extern int input_len;
 
@@ -56,6 +58,9 @@ int lines, cols;
 int orig_x, orig_y;
 
 void puts(const char *);
+void putc(const char c);
+void puthex(unsigned long val);
+void _bcopy(char *src, char *dst, int len);
 
 void *malloc(int size)
 {
@@ -113,6 +118,53 @@ static void scroll()
 	memcpy ( vidmem, vidmem + cols * 2, ( lines - 1 ) * cols * 2 );
 	for ( i = ( lines - 1 ) * cols * 2; i < lines * cols * 2; i += 2 )
 		vidmem[i] = ' ';
+}
+
+tstc(void)
+{
+	return (CRT_tstc() );
+}
+
+getc(void)
+{
+	while (1) {
+		if (CRT_tstc()) return (CRT_getc());
+	}
+}
+
+void 
+putc(const char c)
+{
+	int x,y;
+
+	x = orig_x;
+	y = orig_y;
+
+	if ( c == '\n' ) {
+		x = 0;
+		if ( ++y >= lines ) {
+			scroll();
+			y--;
+		}
+	} else if (c == '\b') {
+		if (x > 0) {
+			x--;
+		}
+	} else {
+		vidmem [ ( x + cols * y ) * 2 ] = c; 
+		if ( ++x >= cols ) {
+			x = 0;
+			if ( ++y >= lines ) {
+				scroll();
+				y--;
+			}
+		}
+	}
+
+	cursor(x, y);
+
+	orig_x = x;
+	orig_y = y;
 }
 
 void puts(const char *s)
@@ -313,7 +365,9 @@ void error(char *x)
 unsigned long
 decompress_kernel(unsigned long load_addr, int num_words, unsigned long cksum, RESIDUAL *residual)
 {
+  int timer;
   unsigned long TotalMemory;
+  char *cp, ch;
   output_data = (char *)0x0;	/* Points to 0 */
   lines = 25;
   cols = 80;
@@ -342,14 +396,43 @@ decompress_kernel(unsigned long load_addr, int num_words, unsigned long cksum, R
   puts("Loaded at ");  puthex(load_addr);  puts(", ");  puthex(num_words);  puts(" words");
   puts(", cksum = ");  puthex(cksum);  puts("\n");
   if (residual) {
-    _bcopy(residual, &hold_residual, sizeof(hold_residual));
-    puts("Residual data at ");  puthex(residual);  puts("\n");
+    _bcopy((char *)residual, (char *)&hold_residual, sizeof(hold_residual));
+    puts("Residual data at ");  puthex((unsigned long)residual);  puts("\n");
     show_residual_data(residual);
     TotalMemory = residual->TotalMemory;
   } else {
     TotalMemory = 0x01000000;
   }
 
+  /*
+   * This from gary thomas. -- Cort
+   */
+  /* Display current 'command line' and let the person edit it */
+  CRT_tstc();  /* Forces keyboard to be initialized */
+  puts("\nload: ");
+  /* See if he/she wants to change it */
+  timer = 0;
+  cp = (char *)cmd_line;
+  while (timer++ < 10*1000) {
+	  if (tstc()) {
+		  /* Now wait until he types '\n' */
+		  while ((ch = getc()) != '\n' && ch != '\r') {
+			  if (ch == '\b') {
+				  if (cp != cmd_line) {
+					  cp--;
+					  puts("\b \b");
+				  }
+			  } else {
+				  *cp++ = ch;
+				  putc(ch);
+			  }
+			  *cp = '\0';
+		  }
+		  break;  /* Exit 'timer' loop */
+	  }
+	  udelay(1000);  /* 1 msec */
+  }
+  puts("\nArgs: "); puts(cmd_line); puts("\n");
   puts("Uncompressing Linux...");
 
   method = get_method(0);
@@ -359,7 +442,7 @@ decompress_kernel(unsigned long load_addr, int num_words, unsigned long cksum, R
   puts("done.\n");
   puts("Now booting the kernel\n");
   /*return (TotalMemory);*/              /* Later this can be a pointer to saved residual data */
-  return &hold_residual;
+  return (unsigned long)&hold_residual;
 }
 
 show_residual_data(RESIDUAL *res)
@@ -407,14 +490,14 @@ cksum_data()
 {
   unsigned int *ptr, len, cksum, cnt;
   cksum = cnt = 0;
-  ptr = input_data;
+  ptr = (unsigned int *)input_data;
   puts("Checksums: ");
   for (len = 0;  len < input_len;  len += 4) {
     cksum ^= *ptr++;
     if (len && ((len & 0x0FFF) == 0)) {
       if (cnt == 0) {
 	puts("\n  [");
-	puthex(ptr-1);
+	puthex((unsigned long)ptr-1);
 	puts("] ");
       }
       puthex(cksum);
@@ -442,7 +525,7 @@ cksum_text()
     if (len && ((len & 0x0FFF) == 0)) {
       if (cnt == 0) {
 	puts("\n  [");
-	puthex(ptr-1);
+	puthex((unsigned long)ptr-1);
 	puts("] ");
       }
       puthex(cksum);
@@ -462,19 +545,19 @@ verify_data(unsigned long load_addr)
   extern int start, etext;
   unsigned int *orig_ptr, *copy_ptr, len, errors;
   errors = 0;
-  copy_ptr = input_data;
+  copy_ptr = (unsigned int *)input_data;
   orig_ptr = (unsigned int *)(load_addr + ((unsigned int)input_data - (unsigned int)&start));
   for (len = 0;  len < input_len;  len += 4) {
     if (*copy_ptr++ != *orig_ptr++) {
       errors++;
     }    
   }
-  copy_ptr = input_data;
+  copy_ptr = (unsigned int *)input_data;
   orig_ptr = (unsigned int *)(load_addr + ((unsigned int)input_data - (unsigned int)&start));
   for (len = 0;  len < input_len;  len += 4) {
     if (*copy_ptr++ != *orig_ptr++) {
-      dump_buf(copy_ptr-1, 128);
-      dump_buf(orig_ptr-1, 128);
+      dump_buf((unsigned char *) (copy_ptr-1), 128);
+      dump_buf((unsigned char *) (orig_ptr-1), 128);
       puts("Total errors = ");  puthex(errors*4);  puts("\n");
       while (1) ;
     }    
@@ -486,7 +569,7 @@ test_data(unsigned long load_addr)
   extern int start, etext;
   unsigned int *orig_ptr, *copy_ptr, len, errors;
   errors = 0;
-  copy_ptr = input_data;
+  copy_ptr = (unsigned int *)input_data;
   orig_ptr = (unsigned int *)(load_addr + ((unsigned int)input_data - (unsigned int)&start));
   for (len = 0;  len < input_len;  len += 4) {
     if (*copy_ptr++ != *orig_ptr++) {
@@ -532,7 +615,7 @@ void dump_buf(unsigned char *p, int s)
    }
    while (s > 0)
    {
-      puthex(p);  puts(": ");
+      puthex((unsigned long)p);  puts(": ");
       for (i = 0;  i < 16;  i++)
       {
          if (i < s)
