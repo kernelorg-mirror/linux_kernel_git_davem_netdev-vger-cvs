@@ -1,4 +1,4 @@
-/*  $Id: signal.c,v 1.58 2002-01-31 03:30:06 davem Exp $
+/*  $Id: signal.c,v 1.59 2002-02-08 03:57:14 davem Exp $
  *  arch/sparc64/kernel/signal.c
  *
  *  Copyright (C) 1991, 1992  Linus Torvalds
@@ -807,10 +807,7 @@ static int do_signal(sigset_t *oldset, struct pt_regs * regs,
 #endif
 				/* fall through */
 			default:
-				sigaddset(&current->pending.signal, signr);
-				recalc_sigpending(current);
-				current->flags |= PF_SIGNALED;
-				do_exit(exit_code);
+				sig_exit(signr, exit_code, &info);
 				/* NOT REACHED */
 			}
 		}
