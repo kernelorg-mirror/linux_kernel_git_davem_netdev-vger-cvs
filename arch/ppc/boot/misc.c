@@ -1,7 +1,7 @@
 /*
  * misc.c
  *
- * $Id: misc.c,v 1.47 1998/07/12 21:04:14 cort Exp $
+ * $Id: misc.c,v 1.48 1998/07/21 02:43:51 cort Exp $
  * 
  * Adapted for PowerPC by Gary Thomas
  *
@@ -412,7 +412,7 @@ decompress_kernel(unsigned long load_addr, int num_words, unsigned long cksum, R
 	 * don't relocate the zimage if it was loaded above 16M since
 	 * things get weird if we try to relocate -- Cort
 	 */
-	if ( zimage_start <= 0x01000000 )
+	if ( (unsigned long)zimage_start <= 0x01000000 )
 	{
 		memcpy ((void *)PAGE_ALIGN(-PAGE_SIZE+(unsigned long)end_avail-zimage_size),
 			(void *)zimage_start, zimage_size );	
