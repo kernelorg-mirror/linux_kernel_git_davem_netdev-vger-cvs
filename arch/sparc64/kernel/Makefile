@@ -1,4 +1,4 @@
-# $Id: Makefile,v 1.26 1997-07-04 07:44:20 davem Exp $
+# $Id: Makefile,v 1.27 1997-07-04 11:33:02 davem Exp $
 # Makefile for the linux kernel.
 #
 # Note! Dependencies are done automagically by 'make dep', which also
@@ -28,6 +28,10 @@ endif
 
 ifdef CONFIG_BINFMT_ELF32
   O_OBJS += binfmt_elf32.o
+endif
+
+ifdef CONFIG_BINFMT_AOUT32
+  O_OBJS += binfmt_aout32.o
 endif
 
 head.o: head.S ttable.S itlb_miss.S dtlb_miss.S dtlb_prot.S etrap.S rtrap.S \

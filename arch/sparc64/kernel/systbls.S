@@ -1,4 +1,4 @@
-/* $Id: systbls.S,v 1.19 1997-07-04 07:44:30 davem Exp $
+/* $Id: systbls.S,v 1.20 1997-07-04 11:33:03 davem Exp $
  * systbls.S: System call entry point tables for OS compatibility.
  *            The native Linux system call table lives here also.
  *
@@ -130,7 +130,7 @@ sys_call_table:
 
 	/* Now the 32-bit SunOS syscall table. */
 
-	.align 4
+	.align 8
 	.globl sunos_sys_table
 sunos_sys_table:
 /*0*/	.xword sunos_indir, sys_exit, sys_fork
