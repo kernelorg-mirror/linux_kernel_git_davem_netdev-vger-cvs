@@ -93,6 +93,9 @@ void copy_thread(int nr, unsigned long clone_flags, unsigned long sp,
 	unsigned char *new_stack;
 	int i;
 
+	/* This process has no context yet. */
+	p->tss.context = -1;
+
 	/* Grrr, Sparc stack alignment restrictions make things difficult. */
 	childregs = ((struct pt_regs *) 
 		     ((p->kernel_stack_page + PAGE_SIZE - 80)&(~7)));
