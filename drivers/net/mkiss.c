@@ -629,7 +629,7 @@ static void ax25_close(struct tty_struct *tty)
 		return;
 
 	mkiss = ax->mode;
-	if (dev->flags & IFF_UP)
+	if (ax->dev->flags & IFF_UP)
 	{
 		dev_lock_wait();
 		dev_close(ax->dev);
