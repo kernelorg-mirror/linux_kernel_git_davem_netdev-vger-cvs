@@ -5,7 +5,7 @@
  *
  *		Implementation of the Transmission Control Protocol(TCP).
  *
- * Version:	$Id: tcp_input.c,v 1.89 1998-03-19 06:01:14 davem Exp $
+ * Version:	$Id: tcp_input.c,v 1.90 1998-03-19 07:48:34 davem Exp $
  *
  * Authors:	Ross Biro, <bir7@leland.Stanford.Edu>
  *		Fred N. van Kempen, <waltje@uWalt.NL.Mugnet.ORG>
@@ -277,7 +277,7 @@ static void tcp_sacktag_write_queue(struct sock *sk, struct tcp_sack_block *sp, 
 			/* We play conservative, we don't allow SACKS to partially
 			 * tag a sequence space.
 			 */
-			if((start_seq <= skb->seq) && (end_seq >= skb->end_seq))
+			if(!after(start_seq, skb->seq) && !before(end_seq, skb->end_seq))
 				TCP_SKB_CB(skb)->sacked = 1;
 			skb = skb->next;
 		}
