@@ -285,11 +285,11 @@ probe_clock(int fchild)
 	  }
 
 	  printk("Mostek %s\n", node_str);
-	  sparc_alloc_io (TIMER_PHYSADDR, TIMER_VADDR,
+	  sparc_alloc_io ((char *) TIMER_PHYSADDR, (char *) TIMER_VADDR,
 			  sizeof (*TIMER_STRUCT), "timer");
 
 	  /* Have both the level 10 and level 14 clocks tick at 100HZ */
-	  TIMER_STRUCT->timer_limit10 = ((((1000000/HZ) + 1) << 10) & 0x7ffffc00);
+	  TIMER_STRUCT->timer_limit10 = ((((1000000/HZ)) << 10) & 0x7ffffc00);
   } else {
 	  /* Aurora has two counters at levels 0x0F and 0x0E. Which is which?   */
 	  /* Galaxy and Campus-2 follows the same scheme, probably all sun4m's  */
@@ -327,7 +327,7 @@ probe_clock(int fchild)
 
 	  printk("Mapping counters at 0x%x and 0x%x\n", base0, base1);
 
-	  sparc_alloc_io (base0, TIMER_VADDR, leng0, "timer0");
+	  sparc_alloc_io ((char *) base0, (char *) TIMER_VADDR, leng0, "timer0");
 	  /* Cannot map them both in one page, they are too sparse. */
 	  /* sparc_alloc_io (base1, TIMER_VADDR+0x1000, leng1, "timer1"); */
 
@@ -343,6 +343,7 @@ extern unsigned long probe_memory(void);
 extern struct sparc_phys_banks sp_banks[SPARC_PHYS_BANKS];
 unsigned int phys_bytes_of_ram, end_of_phys_memory;
 extern unsigned long probe_sbus(int, unsigned long);
+extern void probe_mbus(void);
 
 unsigned long
 probe_devices(unsigned long mem_start)
@@ -400,6 +401,7 @@ probe_devices(unsigned long mem_start)
 
   probe_cpu();
   if(sparc_cpu_model == sun4c) probe_vac();
+  if(sparc_cpu_model != sun4c) probe_mbus();
   probe_mmu();
   phys_bytes_of_ram = probe_memory();
 
