@@ -559,7 +559,6 @@ C_LABEL(__csum_partial_copy_end):
 	be	2f
 	 mov	%i0, %o1
 	mov	%i1, %o0
-5:
 	call	C_LABEL(__memcpy)
 	 mov	%i2, %o2
 	tst	%o0
@@ -575,7 +574,3 @@ C_LABEL(__csum_partial_copy_end):
 	st	%i5, [%o2]
 	ret
 	 restore
-
-        .section __ex_table,#alloc
-        .align 4
-        .word 5b,2
