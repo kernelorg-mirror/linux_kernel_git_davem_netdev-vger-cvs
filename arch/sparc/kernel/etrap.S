@@ -64,8 +64,7 @@ tsetup_7win_patch6:	and	%g2, 0x7f, %g2
 	 *
 	 * Before execution gets here, it must be guarenteed that
 	 * %l0 contains trap time %psr, %l1 and %l2 contain the
-	 * trap pc and npc, %l3 contains the trap time %wim, and
-	 * %l4 (%t_twinmask) contains the value '1'.
+	 * trap pc and npc, and %l3 contains the trap time %wim.
 	 */
 
 	.globl	trap_setup, tsetup_patch1, tsetup_patch2
@@ -76,10 +75,10 @@ trap_setup:
 	 * or kernel and branch conditionally.
 	 */
 	mov	1, %t_twinmask
-	sll	%t_twinmask, %t_psr, %t_twinmask	! t_twinmask = (1 << psr)
-	andcc	%t_psr, PSR_PS, %g0			! fromsupv_p = (psr & PSR_PS)
-	be	trap_setup_from_user			! nope, from user mode
-	nop
+	sll	%t_twinmask, %t_psr, %t_twinmask ! t_twinmask = (1 << psr)
+	andcc	%t_psr, PSR_PS, %g0		 ! fromsupv_p = (psr & PSR_PS)
+	be	trap_setup_from_user		 ! nope, from user mode
+	 nop
 
 	/* From kernel, allocate more kernel stack and
 	 * build a pt_regs trap frame.
@@ -90,10 +89,10 @@ trap_setup:
 	/* See if we are in the trap window. */
 	andcc	%t_twinmask, %t_wim, %g0
 	be	1f
-	nop
+	 nop
 
 	b	trap_setup_kernel_spill		! in trap window, clean up
-	nop
+	 nop
 
 	/* Trap from kernel with a window available.
 	 * Just do it...
@@ -101,14 +100,14 @@ trap_setup:
 1:
 	mov	%t_kstack, %sp		! jump onto new stack
 	jmpl	%t_retpc + 0x8, %g0	! return to caller
-	nop
+	 nop
 
 trap_setup_kernel_spill:
 	LOAD_CURRENT(curptr)
 	ld	[%curptr + THREAD_UMASK], %g1
 	orcc	%g0, %g1, %g0
 	bne	trap_setup_user_spill	! there are some user windows, yuck
-	nop
+	 nop
 
 		/* Spill from kernel, but only kernel windows, adjust
 		 * %wim and go.
@@ -131,7 +130,7 @@ tsetup_patch2:	and	%g2, 0xff, %g2		! patched on 7 window Sparcs
 
 	mov	%t_kstack, %sp		! and onto new kernel stack
 	jmpl	%t_retpc + 0x8, %g0	! return to caller
-	nop
+	 nop
 
 trap_setup_from_user:
 	/* We can't use %curptr yet. */
@@ -149,7 +148,7 @@ trap_setup_from_user:
 	/* See if we are in the trap window. */
 	andcc	%t_twinmask, %t_wim, %g0
 	bne	trap_setup_user_spill		! yep we are
-	orn	%g0, %t_twinmask, %g1		! negate trap win mask into %g1
+	 orn	%g0, %t_twinmask, %g1		! negate trap win mask into %g1
 
 		/* Trap from user, but not into the invalid window.
 		 * Calculate new umask.  The way this works is,
@@ -170,7 +169,7 @@ trap_setup_from_user:
 		 */
 		subcc	%t_wim, %t_twinmask, %g2
 		bneg,a	1f
-		sub	%g2, 0x1, %g2
+		 sub	%g2, 0x1, %g2
 1:
 		andn	%g2, %t_twinmask, %g2
 tsetup_patch3:	and	%g2, 0xff, %g2			! patched on 7win Sparcs
@@ -178,10 +177,10 @@ tsetup_patch3:	and	%g2, 0xff, %g2			! patched on 7win Sparcs
 
 		mov	%t_kstack, %sp			! and onto kernel stack
 		jmpl	%t_retpc + 0x8, %g0		! return to caller
-		nop
+		 nop
 
 trap_setup_user_spill:
-		/* A spill occured from either kenel or user mode
+		/* A spill occured from either kernel or user mode
 		 * and there exist some user windows to deal with.
 		 * A mask of the currently valid user windows
 		 * is in %g1 upon entry to here.
@@ -205,7 +204,7 @@ tsetup_patch6:	and	%g2, 0xff, %g2		! patched on 7win Sparcs
 	 */
 	.globl	C_LABEL(tsetup_mmu_patchme)
 C_LABEL(tsetup_mmu_patchme):	b	C_LABEL(tsetup_sun4c_stackchk)
-				andcc	%sp, 0x7, %g0
+				 andcc	%sp, 0x7, %g0
 
 trap_setup_user_stack_is_bolixed:
 	/* From user/kernel into invalid window w/bad user
@@ -215,7 +214,7 @@ trap_setup_user_stack_is_bolixed:
 	restore	%g0, %g0, %g0
 	mov	%t_kstack, %sp
 	jmpl	%t_retpc + 0x8, %g0
-	nop
+	 nop
 
 trap_setup_good_ustack:
 	STORE_WINDOW(sp)
@@ -224,7 +223,7 @@ trap_setup_finish_up:
 	restore %g0, %g0, %g0
 	mov	%t_kstack, %sp
 	jmpl	%t_retpc + 0x8, %g0
-	nop
+	 nop
 
 	/* Architecture specific stack checking routines.  When either
 	 * of these routines are called, the globals are free to use
@@ -238,19 +237,19 @@ trap_setup_finish_up:
 C_LABEL(tsetup_sun4c_stackchk):
 	/* Done by caller: andcc %sp, 0x7, %g0 */
 	be	1f
-	sra	%sp, 29, %glob_tmp
+	 sra	%sp, 29, %glob_tmp
 
 	b	trap_setup_user_stack_is_bolixed
-	nop
+	 nop
 
 1:
 	add	%glob_tmp, 0x1, %glob_tmp
 	andncc	%glob_tmp, 0x1, %g0
 	be	1f
-	and	%sp, 0xfff, %glob_tmp		! delay slot
+	 and	%sp, 0xfff, %glob_tmp		! delay slot
 
 	b	trap_setup_user_stack_is_bolixed
-	nop
+	 nop
 
 	/* See if our dump area will be on more than one
 	 * page.
@@ -259,27 +258,27 @@ C_LABEL(tsetup_sun4c_stackchk):
 	add	%glob_tmp, 0x38, %glob_tmp
 	andncc	%glob_tmp, 0xff8, %g0
 	be	tsetup_sun4c_onepage		! only one page to check
-	lda	[%sp] ASI_PTE, %glob_tmp	! have to check first page anyways
+	 lda	[%sp] ASI_PTE, %glob_tmp	! have to check first page anyways
 
 tsetup_sun4c_twopages:
 	/* Is first page ok permission wise? */
 	srl	%glob_tmp, 29, %glob_tmp
 	cmp	%glob_tmp, 0x6
 	be	1f
-	add	%sp, 38, %glob_tmp		/* Is second page in vma hole? */
+	 add	%sp, 38, %glob_tmp		/* Is second page in vma hole? */
 
 	b	trap_setup_user_stack_is_bolixed
-	nop
+	 nop
 
 1:
 	sra	%glob_tmp, 29, %glob_tmp
 	add	%glob_tmp, 0x1, %glob_tmp
 	andncc	%glob_tmp, 0x1, %g0
 	be	1f
-	add	%sp, 38, %glob_tmp
+	 add	%sp, 38, %glob_tmp
 
 	b	trap_setup_user_stack_is_bolixed
-	nop
+	 nop
 
 1:
 	lda	[%glob_tmp] ASI_PTE, %glob_tmp
@@ -288,17 +287,18 @@ tsetup_sun4c_onepage:
 	srl	%glob_tmp, 29, %glob_tmp
 	cmp	%glob_tmp, 0x6				! can user write to it?
 	be	trap_setup_good_ustack			! success
-	nop
+	 nop
 
 	b	trap_setup_user_stack_is_bolixed
-	nop
+	 nop
 
 C_LABEL(tsetup_srmmu_stackchk):
 	/* Check results of callers andcc %sp, 0x7, %g0 */
 	bne	trap_setup_user_stack_is_bolixed
-	sethi	%hi(KERNBASE), %glob_tmp
+	 sethi	%hi(KERNBASE), %glob_tmp
 	cmp	%glob_tmp, %sp
 	bleu	trap_setup_user_stack_is_bolixed
+	 nop
 
 	/* Clear the fault status and turn on the no_fault bit. */
 	mov	AC_M_SFSR, %glob_tmp			! delay from above...
@@ -319,7 +319,7 @@ C_LABEL(tsetup_srmmu_stackchk):
 	lda	[%glob_tmp] ASI_M_MMUREGS, %glob_tmp
 	andcc	%glob_tmp, 0x2, %g0			! did we fault?
 	be	trap_setup_finish_up			! cool beans, success
-	nop
+	 nop
 
 	b	trap_setup_user_stack_is_bolixed	! we faulted, ugh
-	nop
+	 nop
