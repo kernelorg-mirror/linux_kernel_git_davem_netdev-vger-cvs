@@ -1,4 +1,4 @@
-/*	$Id: com90io.c,v 1.3 1997/09/21 08:22:19 mj Exp $
+/*	$Id: com90io.c,v 1.4 1997/10/28 00:59:48 davem Exp $
 
         Written 1997 by David Woodhouse <dwmw2@cam.ac.uk>
 
@@ -314,7 +314,7 @@ __initfunc(int arc90io_found(struct device *dev,int ioaddr,int airq))
   dev->priv = kmalloc(sizeof(struct arcnet_local), GFP_KERNEL);
   if (dev->priv == NULL)
     {
-      free_irq(airq,NULL);
+      free_irq(airq,dev);
       release_region(ioaddr,ARCNET_TOTAL_SIZE);
       return -ENOMEM;
     }
@@ -904,7 +904,7 @@ void cleanup_module(void)
 
   if (dev->irq)
     {
-      free_irq(dev->irq,NULL);
+      free_irq(dev->irq,dev);
     }
 
   if (dev->base_addr) release_region(dev->base_addr,ARCNET_TOTAL_SIZE);

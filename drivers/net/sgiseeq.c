@@ -1,4 +1,4 @@
-/* $Id: sgiseeq.c,v 1.17 1996/08/16 04:43:32 dm Exp $
+/* $Id: sgiseeq.c,v 1.1 1997/06/09 08:34:30 ralf Exp $
  * sgiseeq.c: Seeq8003 ethernet driver for SGI machines.
  *
  * Copyright (C) 1996 David S. Miller (dm@engr.sgi.com)
@@ -468,7 +468,7 @@ static int sgiseeq_close(struct device *dev)
 	/* Shutdown the Seeq. */
 	reset_hpc3_and_seeq(sp->hregs, sregs);
 
-	free_irq(dev->irq, NULL);
+	free_irq(dev->irq, dev);
 
 	return 0;
 }
