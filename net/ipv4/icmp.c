@@ -294,12 +294,6 @@ struct icmp_err icmp_err_convert[] = {
 };
 
 /*
- *	A spare long used to speed up statistics updating
- */
- 
-unsigned long dummy;
-
-/*
  *	ICMP transmit rate limit control structures. We use a relatively simple
  *	approach to the problem: For each type of ICMP message with rate limit
  *	we count the number of messages sent during some time quantum. If this
@@ -1085,6 +1079,12 @@ int icmp_rcv(struct sk_buff *skb, unsigned short len)
 	kfree_skb(skb, FREE_READ); 
 	return 0;
 }
+
+/*
+ *	A spare long used to speed up statistics updating
+ */
+ 
+static unsigned long dummy;
 
 /*
  *	This table defined limits of ICMP sending rate for various ICMP messages.
