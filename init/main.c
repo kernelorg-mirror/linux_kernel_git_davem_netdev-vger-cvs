@@ -117,7 +117,7 @@ static unsigned long memory_end = 0;
 int rows, cols;
 
 int ramdisk_size;
-int root_mountflags = 0;
+int root_mountflags = MS_RDONLY;
 
 static char * argv_init[MAX_INIT_ARGS+2] = { "init", NULL, };
 static char * envp_init[MAX_INIT_ENVS+2] = { "HOME=/", "TERM=linux", NULL, };
