@@ -86,6 +86,7 @@ static void smp_setup_percpu_timer(void);
 static volatile unsigned long callin_flag = 0;
 
 extern void inherit_locked_prom_mappings(int save_p);
+extern void cpu_probe(void);
 
 void smp_callin(void)
 {
@@ -95,6 +96,20 @@ void smp_callin(void)
 
 	__flush_cache_all();
 	__flush_tlb_all();
+
+	cpu_probe();
+
+	/* Master did this already, now is the time for us to do it. */
+	__asm__ __volatile__("
+	sethi	%%hi(0x80000000), %%g1
+	sllx	%%g1, 32, %%g1
+	rd	%%tick, %%g2
+	add	%%g2, 6, %%g2
+	andn	%%g2, %%g1, %%g2
+	wrpr	%%g2, 0, %%tick
+"	: /* no outputs */
+	: /* no inputs */
+	: "g1", "g2");
 
 	smp_setup_percpu_timer();
 
@@ -339,6 +354,9 @@ void smp_flush_tlb_all(void)
 
 void smp_tlbcachesync(void)
 {
+#ifdef XCALL_DEBUG
+	printk("CPU[%d]: TLB cache sync MONDO!\n", smp_processor_id());
+#endif
 	smp_cross_call(&xcall_tlbcachesync, 0, 0, 0);
 
 	/* Master need only flush his local tlb. */
@@ -361,24 +379,30 @@ static void smp_cross_call_avoidance(struct mm_struct *mm)
 void smp_flush_tlb_mm(struct mm_struct *mm)
 {
 	u32 ctx = mm->context & 0x1fff;
-	if(mm->cpu_vm_mask == (1UL << smp_processor_id()))
-		__flush_tlb_mm(ctx);
-	else if(mm == current->mm && mm->count == 1)
+	if(mm->cpu_vm_mask == (1UL << smp_processor_id())) {
+		goto local_flush_and_out;
+	} else if(mm == current->mm && mm->count == 1) {
 		smp_cross_call_avoidance(mm);
-	else
+	} else {
 		smp_cross_call(&xcall_flush_tlb_mm, ctx, 0, 0);
+	local_flush_and_out:
+		__flush_tlb_mm(ctx);
+	}
 }
 
 void smp_flush_tlb_range(struct mm_struct *mm, unsigned long start,
 			 unsigned long end)
 {
 	u32 ctx = mm->context & 0x1fff;
-	if(mm->cpu_vm_mask == (1UL << smp_processor_id()))
-		__flush_tlb_range(ctx, start, end);
-	else if(mm == current->mm && mm->count == 1)
+	if(mm->cpu_vm_mask == (1UL << smp_processor_id())) {
+		goto local_flush_and_out;
+	} else if(mm == current->mm && mm->count == 1) {
 		smp_cross_call_avoidance(mm);
-	else
+	} else {
 		smp_cross_call(&xcall_flush_tlb_range, ctx, start, end);
+	local_flush_and_out:
+		__flush_tlb_range(ctx, start, end);
+	}
 }
 
 void smp_flush_tlb_page(struct vm_area_struct *vma, unsigned long page)
@@ -386,12 +410,15 @@ void smp_flush_tlb_page(struct vm_area_struct *vma, unsigned long page)
 	struct mm_struct *mm = vma->vm_mm;
 	u32 ctx = mm->context & 0x1fff;
 
-	if(mm->cpu_vm_mask == (1UL << smp_processor_id()))
-		__flush_tlb_page(ctx, page);
-	else if(mm == current->mm && mm->count == 1)
+	if(mm->cpu_vm_mask == (1UL << smp_processor_id())) {
+		goto local_flush_and_out;
+	} else if(mm == current->mm && mm->count == 1) {
 		smp_cross_call_avoidance(mm);
-	else
+	} else {
 		smp_cross_call(&xcall_flush_tlb_page, ctx, page, 0);
+	local_flush_and_out:
+		__flush_tlb_page(ctx, page);
+	}
 }
 
 static spinlock_t ticker_lock = SPIN_LOCK_UNLOCKED;

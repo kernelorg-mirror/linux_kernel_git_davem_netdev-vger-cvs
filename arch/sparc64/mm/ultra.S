@@ -1,4 +1,4 @@
-/* $Id: ultra.S,v 1.10 1997-07-28 02:57:34 davem Exp $
+/* $Id: ultra.S,v 1.11 1997-07-29 09:35:45 davem Exp $
  * ultra.S: Don't expand these all over the place...
  *
  * Copyright (C) 1997 David S. Miller (davem@caip.rutgers.edu)
@@ -132,8 +132,8 @@ xcall_flush_tlb_page:
 	be,pt		%icc, 1f
 	 stxa		%g0, [%g4] ASI_IMMU_DEMAP
 	stxa		%g3, [%g2] ASI_DMMU
-1:	b,pt		%xcc, do_ivec_return
-	 flush		%g1
+1:	flush		%g1
+	retry
 
 	.align		32
 	.globl		xcall_flush_tlb_mm
@@ -150,8 +150,8 @@ xcall_flush_tlb_mm:
 	be,pt		%icc, 1f
 	 stxa		%g0, [%g4] ASI_IMMU_DEMAP
 	stxa		%g3, [%g2] ASI_DMMU
-1:	b,pt		%xcc, do_ivec_return
-	 flush		%g1
+1:	flush		%g1
+	retry
 
 	.align		32
 	.globl		xcall_flush_tlb_range
@@ -180,8 +180,8 @@ xcall_flush_tlb_range:
 	 sub		%g3, %g2, %g3
 	bne,a,pn	%icc, 1f
 	 stxa		%g7, [%g4] ASI_DMMU
-1:	b,pt		%xcc, do_ivec_return
-	 flush		%g1	
+1:	flush		%g1	
+	retry
 
 	.globl		xcall_tlbcachesync
 xcall_tlbcachesync:
@@ -208,10 +208,6 @@ xcall_tlbcachesync:
 	cmp		%g2, 63
 	ble,pt		%icc, 1b
 	 sll		%g2, 3, %g3
-
-	/* Now acknowledge UPA, so that master knows our TLB is clean. */
-	stxa		%g0, [%g0] ASI_INTR_RECEIVE
-	membar		#Sync
 
 	/* The following means that PSTATE_IE is always off when the
 	 * alternate globals are in a volatile state...
@@ -302,8 +298,8 @@ xcall_flush_tlb_all:
 	cmp		%g2, 63
 	ble,pt		%icc, 1b
 	 sll		%g2, 3, %g3
-	b,pt		%xcc, do_ivec_return
-	 flush		%g1
+	flush		%g1
+	retry
 
 	.globl		xcall_flush_cache_all
 xcall_flush_cache_all:
@@ -315,6 +311,6 @@ xcall_flush_cache_all:
 	cmp		%g3, %g2
 	bleu,pt		%xcc, 1b
 	 nop
-	b,pt		%xcc, do_ivec_return
-	 flush		%g1
+	flush		%g1
+	retry
 #endif /* __SMP__ */

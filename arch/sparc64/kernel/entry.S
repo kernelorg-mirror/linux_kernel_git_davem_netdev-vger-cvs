@@ -1,4 +1,4 @@
-/* $Id: entry.S,v 1.53 1997-07-28 02:57:28 davem Exp $
+/* $Id: entry.S,v 1.54 1997-07-29 09:34:45 davem Exp $
  * arch/sparc64/kernel/entry.S:  Sparc64 trap low-level entry points.
  *
  * Copyright (C) 1995,1997 David S. Miller (davem@caip.rutgers.edu)
@@ -183,13 +183,13 @@ fpload_fromkstk:
 	ldda		[%g2 + 0x0c0] %asi, %f48
 	ldx		[%g2 + 0x100], %fsr
 	ldx		[%g2 + 0x108], %g2
-	membar		#Sync
 	wr		%g2, 0, %gsr
 fpdis_exit:
 	rdpr		%tstate, %g3
 	sethi		%hi(TSTATE_PEF), %g4
 	or		%g3, %g4, %g3		! anal...
 	wrpr		%g3, %tstate
+	membar		#Sync
 	retry
 
 #ifdef __SMP__
@@ -206,19 +206,20 @@ fpdis_exit:
 	 * flushing very quickly.
 	 */
 	.align	32
-	.globl	do_ivec, do_ivec_return
+	.globl	do_ivec
 do_ivec:
 	ldxa		[%g0] ASI_INTR_RECEIVE, %g5
 	andcc		%g5, 0x20, %g0
-	be,pn		%xcc, do_ivec_return
+	be,pn		%xcc, do_ivec_return_ack
 	 mov		0x40, %g2
 
 	/* Load up Interrupt Vector Data 0 register. */
 	sethi		%hi(KERNBASE), %g4
 	ldxa		[%g2] ASI_UDB_INTR_R, %g3
 	cmp		%g3, %g4
+	stxa		%g0, [%g0] ASI_INTR_RECEIVE
 	bgeu,pn		%xcc, do_ivec_xcall
-	 nop
+	 membar		#Sync
 	and		%g3, 0x7ff, %g3
 	sllx		%g3, 3, %g3
 	ldx		[%g1 + %g3], %g2
@@ -230,9 +231,9 @@ do_ivec:
 	 * which is completely harmless.
 	 */
 	wr		%g2, 0x0, %set_softint
-
 do_ivec_return:
-	/* Acknowledge the UPA */
+	retry
+do_ivec_return_ack:
 	stxa		%g0, [%g0] ASI_INTR_RECEIVE
 	membar		#Sync
 	retry
@@ -245,8 +246,6 @@ do_ivec_xcall:
 	jmpl		%g3, %g0
 	 ldxa		[%g2] ASI_UDB_INTR_R, %g7
 do_ivec_spurious:
-	stxa		%g0, [%g0] ASI_INTR_RECEIVE
-	membar		#Sync
 	rdpr		%pstate, %g5
 	wrpr		%g5, PSTATE_IG | PSTATE_AG, %pstate
 	ba,pt		%xcc, etrap

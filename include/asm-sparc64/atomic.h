@@ -1,4 +1,4 @@
-/* $Id: atomic.h,v 1.16 1997-07-28 05:57:07 davem Exp $
+/* $Id: atomic.h,v 1.17 1997-07-29 09:35:51 davem Exp $
  * atomic.h: Thankfully the V9 is at least reasonable for this
  *           stuff.
  *
@@ -28,10 +28,10 @@ extern __inline__ void atomic_add(int i, atomic_t *v)
 	cas		[%1], %%g1, %%g2
 	sub		%%g1, %%g2, %%g1
 	brnz,pn		%%g1, 1b
-	 membar		#StoreLoad | #StoreStore"
+	 nop"
 	: /* No outputs */
 	: "HIr" (i), "r" (__atomic_fool_gcc(v))
-	: "g1", "g2");
+	: "g1", "g2", "memory");
 }
 
 extern __inline__ void atomic_sub(int i, atomic_t *v)
@@ -42,10 +42,10 @@ extern __inline__ void atomic_sub(int i, atomic_t *v)
 	cas		[%1], %%g1, %%g2
 	sub		%%g1, %%g2, %%g1
 	brnz,pn		%%g1, 1b
-	 membar		#StoreLoad | #StoreStore"
+	 nop"
 	: /* No outputs */
 	: "HIr" (i), "r" (__atomic_fool_gcc(v))
-	: "g1", "g2");
+	: "g1", "g2", "memory");
 }
 
 /* Same as above, but return the result value. */
@@ -58,11 +58,10 @@ extern __inline__ int atomic_add_return(int i, atomic_t *v)
 	cas		[%2], %%g1, %%g2
 	sub		%%g1, %%g2, %%g1
 	brnz,pn		%%g1, 1b
-	 membar		#StoreLoad | #StoreStore
-	add		%%g2, %1, %0"
+	 add		%%g2, %1, %0"
 	: "=&r" (oldval)
 	: "HIr" (i), "r" (__atomic_fool_gcc(v))
-	: "g1", "g2");
+	: "g1", "g2", "memory");
 	return (int)oldval;
 }
 
@@ -75,11 +74,10 @@ extern __inline__ int atomic_sub_return(int i, atomic_t *v)
 	cas		[%2], %%g1, %%g2
 	sub		%%g1, %%g2, %%g1
 	brnz,pn		%%g1, 1b
-	 membar		#StoreLoad | #StoreStore
-	sub		%%g2, %1, %0"
+	 sub		%%g2, %1, %0"
 	: "=&r" (oldval)
 	: "HIr" (i), "r" (__atomic_fool_gcc(v))
-	: "g1", "g2");
+	: "g1", "g2", "memory");
 	return (int)oldval;
 }
 

@@ -1,4 +1,4 @@
-/*  $Id: process.c,v 1.32 1997-07-28 02:57:30 davem Exp $
+/*  $Id: process.c,v 1.33 1997-07-29 09:34:54 davem Exp $
  *  arch/sparc64/kernel/process.c
  *
  *  Copyright (C) 1995, 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -441,10 +441,14 @@ void fault_in_user_windows(struct pt_regs *regs)
 			struct reg_window *rwin = &tp->reg_window[window];
 
 			if(copy_to_user((char *)sp, rwin, winsize))
-				do_exit(SIGILL);
+				goto barf;
 		} while(window--);
 	}
 	current->tss.w_saved = 0;
+	return;
+barf:
+	lock_kernel();
+	do_exit(SIGILL);
 }
 
 /* Copy a Sparc thread.  The fork() return value conventions

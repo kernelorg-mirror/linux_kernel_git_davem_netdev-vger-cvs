@@ -1,4 +1,4 @@
-/* $Id: VISmemset.S,v 1.4 1997-07-02 19:00:39 jj Exp $
+/* $Id: VISmemset.S,v 1.5 1997-07-29 09:35:34 davem Exp $
  * VISmemset.S: High speed memset operations utilizing the UltraSparc
  *        Visual Instruction Set.
  *
@@ -172,7 +172,7 @@ memset:
 #ifdef __KERNEL__
 	wr		%g0, 0, %fprs
 #endif
-	membar		#Sync
+	membar		#StoreLoad | #StoreStore
 9:	andcc		%o2, 0x78, %g5
 	be,pn		%xcc, 13f
 	 andcc		%o2, 7, %o2

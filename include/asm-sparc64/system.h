@@ -1,4 +1,4 @@
-/* $Id: system.h,v 1.30 1997-07-28 05:57:11 davem Exp $ */
+/* $Id: system.h,v 1.31 1997-07-29 09:36:00 davem Exp $ */
 #ifndef __SPARC64_SYSTEM_H
 #define __SPARC64_SYSTEM_H
 
@@ -103,7 +103,7 @@ extern void __global_restore_flags(unsigned long flags);
 
 #define membar(type)	__asm__ __volatile__ ("membar " type : : : "memory");
 
-#define flushi(addr)	__asm__ __volatile__ ("flush %0" : : "r" (addr))
+#define flushi(addr)	__asm__ __volatile__ ("flush %0" : : "r" (addr) : "memory")
 
 #define flushw_all()	__asm__ __volatile__("flushw")
 
@@ -187,7 +187,8 @@ extern __inline__ unsigned long xchg_u32(__volatile__ unsigned int *m, unsigned 
 {
 	__asm__ __volatile__("swap	[%2], %0"
 			     : "=&r" (val)
-			     : "0" (val), "r" (m));
+			     : "0" (val), "r" (m)
+			     : "memory");
 	return val;
 }
 
@@ -205,7 +206,7 @@ extern __inline__ unsigned long xchg_u64(__volatile__ unsigned long *m,
 	 mov		%%g1, %0
 "	: "=&r" (val), "=&r" (temp)
 	: "0" (val), "r" (m)
-	: "g1", "cc");
+	: "g1", "cc", "memory");
 	return val;
 }
 

@@ -68,8 +68,12 @@ typedef struct { } rwlock_t;
 
 typedef unsigned char spinlock_t;
 #define SPIN_LOCK_UNLOCKED	0
-#define spin_lock_init(lock)	(*(lock) = 0)
-#define spin_unlock_wait(lock)	do { barrier(); } while(*(volatile spinlock_t *)lock)
+
+#define spin_lock_init(lock)	(*((unsigned char *)(lock)) = 0)
+
+#define spin_unlock_wait(lock)	\
+do {	membar("#LoadLoad");	\
+} while(*((volatile unsigned char *)lock))
 
 extern __inline__ void spin_lock(spinlock_t *lock)
 {
@@ -77,7 +81,7 @@ extern __inline__ void spin_lock(spinlock_t *lock)
 1:	ldstub		[%0], %%g2
 	brz,pt		%%g2, 2f
 	 membar		#StoreLoad | #StoreStore
-	b,a		%%xcc, 3f
+	b,a		3f
 2:
 	.text		2
 3:	ldub		[%0], %%g2
@@ -104,7 +108,7 @@ extern __inline__ int spin_trylock(spinlock_t *lock)
 extern __inline__ void spin_unlock(spinlock_t *lock)
 {
 	__asm__ __volatile__("membar	#StoreStore | #LoadStore\n\t"
-			     "stb	%%g0, [%0]"
+			     "stb	%%g0, [%0]\n\t"
 			     : /* No outputs */
 			     : "r" (lock)
 			     : "memory");
@@ -182,15 +186,14 @@ typedef unsigned long rwlock_t;
 extern __inline__ void read_lock(rwlock_t *rw)
 {
 	__asm__ __volatile__("
-	ldx		[%0], %%g2
-1:	brgez,pt	%%g2, 4f
+1:	ldx		[%0], %%g2
+	brgez,pt	%%g2, 4f
 	 add		%%g2, 1, %%g3
 	b,a		2f
 4:	casx		[%0], %%g2, %%g3
 	cmp		%%g2, %%g3
-	bne,a,pn	%%xcc, 1b
-	 ldx		[%0], %%g2
-	membar		#StoreLoad | #StoreStore
+	bne,pn		%%xcc, 1b
+	 membar		#StoreLoad | #StoreStore
 	.text		2
 2:	ldx		[%0], %%g2
 	brlz,pt		%%g2, 2b
@@ -206,14 +209,12 @@ extern __inline__ void read_lock(rwlock_t *rw)
 extern __inline__ void read_unlock(rwlock_t *rw)
 {
 	__asm__ __volatile__("
-	membar		#StoreStore | #LoadStore
-	ldx		[%0], %%g2
-1:	sub		%%g2, 1, %%g3
+1:	ldx		[%0], %%g2
+	sub		%%g2, 1, %%g3
 	casx		[%0], %%g2, %%g3
 	cmp		%%g2, %%g3
-	bne,a,pn	%%xcc, 1b
-	 ldx		[%0], %%g2
-	membar		#StoreLoad | #StoreStore
+	bne,pn		%%xcc, 1b
+	 membar		#StoreLoad | #StoreStore
 "	: /* no outputs */
 	: "r" (rw)
 	: "g2", "g3", "cc", "memory");
@@ -223,16 +224,15 @@ extern __inline__ void write_lock(rwlock_t *rw)
 {
 	__asm__ __volatile__("
 	sethi		%%uhi(0x8000000000000000), %%g5
-	ldx		[%0], %%g2
 	sllx		%%g5, 32, %%g5
-1:	brgez,pt	%%g2, 4f
+1:	ldx		[%0], %%g2
+	brgez,pt	%%g2, 4f
 	 or		%%g2, %%g5, %%g3
 	b,a		5f
 4:	casx		[%0], %%g2, %%g3
 	cmp		%%g2, %%g3
-	bne,a,pn	%%xcc, 1b
-	 ldx		[%0], %%g2
-	andncc		%%g3, %%g5, %%g0
+	bne,pn		%%xcc, 1b
+	 andncc		%%g3, %%g5, %%g0
 	be,pt		%%xcc, 2f
 	 membar		#StoreLoad | #StoreStore
 	b,a		7f
@@ -259,16 +259,14 @@ extern __inline__ void write_lock(rwlock_t *rw)
 extern __inline__ void write_unlock(rwlock_t *rw)
 {
 	__asm__ __volatile__("
-	membar		#StoreStore | #LoadStore
 	sethi		%%uhi(0x8000000000000000), %%g5
-	ldx		[%0], %%g2
 	sllx		%%g5, 32, %%g5
-1:	andn		%%g2, %%g5, %%g3
+1:	ldx		[%0], %%g2
+	andn		%%g2, %%g5, %%g3
 	casx		[%0], %%g2, %%g3
 	cmp		%%g2, %%g3
-	bne,a,pn	%%xcc, 1b
-	 ldx		[%0], %%g2
-	membar		#StoreLoad | #StoreStore
+	bne,pn		%%xcc, 1b
+	 membar		#StoreLoad | #StoreStore
 "	: /* no outputs */
 	: "r" (rw)
 	: "g2", "g3", "g5", "memory", "cc");

@@ -1,4 +1,4 @@
-/* $Id: time.c,v 1.5 1997-07-23 11:32:06 davem Exp $
+/* $Id: time.c,v 1.6 1997-07-29 09:35:18 davem Exp $
  * time.c: UltraSparc timer and TOD clock support.
  *
  * Copyright (C) 1997 David S. Miller (davem@caip.rutgers.edu)
@@ -307,8 +307,11 @@ void do_gettimeofday(struct timeval *tv)
 	sethi	%hi(xtime), %g2
 	ldx	[%o1 + %lo(linux_timers)], %g3
 1:	ldd	[%g2 + %lo(xtime)], %o4
+	membar	#LoadLoad | #MemIssue
 	ldx	[%g3], %o1
+	membar	#LoadLoad | #MemIssue
 	ldd	[%g2 + %lo(xtime)], %o2
+	membar	#LoadLoad
 	xor	%o4, %o2, %o2
 	xor	%o5, %o3, %o3
 	orcc	%o2, %o3, %g0

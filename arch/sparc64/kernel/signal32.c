@@ -1,4 +1,4 @@
-/*  $Id: signal32.c,v 1.26 1997-07-14 03:10:31 davem Exp $
+/*  $Id: signal32.c,v 1.27 1997-07-29 09:35:04 davem Exp $
  *  arch/sparc64/kernel/signal32.c
  *
  *  Copyright (C) 1991, 1992  Linus Torvalds
@@ -555,6 +555,7 @@ svr4_getcontext32(svr4_ucontext_t *uc, struct pt_regs *regs)
 	synchronize_user_stack();
 	if (current->tss.w_saved){
 		printk ("Uh oh, w_saved is not zero (%ld)\n", current->tss.w_saved);
+		lock_kernel();
 		do_exit (SIGSEGV);
 	}
 	if(clear_user(uc, sizeof (*uc)))
