@@ -1,4 +1,4 @@
-/* $Id: traps.c,v 1.52 1997-01-12 09:07:05 davem Exp $
+/* $Id: traps.c,v 1.53 1997-01-25 02:43:05 miguel Exp $
  * arch/sparc/kernel/traps.c
  *
  * Copyright 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -370,7 +370,6 @@ void handle_hw_divzero(struct pt_regs *regs, unsigned long pc, unsigned long npc
 
 extern void sparc_cpu_startup(void);
 
-extern int linux_num_cpus;
 extern ctxd_t *srmmu_ctx_table_phys;
 
 int linux_smp_still_initting;
