@@ -1,4 +1,4 @@
-/* $Id: rtrap.S,v 1.37 1996-10-11 00:59:49 davem Exp $
+/* $Id: rtrap.S,v 1.38 1996-10-13 13:38:42 davem Exp $
  * rtrap.S: Return from Sparc trap low-level code.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -19,15 +19,14 @@
 #define t_npc     l2
 #define t_wim     l3
 #define twin_tmp1 l4
-#define twin_tmp2 l5
-#define twin_tmp3 l6
+#define glob_tmp  g4
 #define curptr    g6
 
 	/* 7 WINDOW SPARC PATCH INSTRUCTIONS */
 	.globl	rtrap_7win_patch1, rtrap_7win_patch2, rtrap_7win_patch3
 	.globl	rtrap_7win_patch4, rtrap_7win_patch5
-rtrap_7win_patch1:	srl	%t_wim, 0x6, %twin_tmp2
-rtrap_7win_patch2:	and	%twin_tmp2, 0x7f, %twin_tmp2
+rtrap_7win_patch1:	srl	%t_wim, 0x6, %glob_tmp
+rtrap_7win_patch2:	and	%glob_tmp, 0x7f, %glob_tmp
 rtrap_7win_patch3:	srl	%g1, 7, %g2
 rtrap_7win_patch4:	srl	%g2, 6, %g2
 rtrap_7win_patch5:	and	%g1, 0x7f, %g1
@@ -97,8 +96,8 @@ signal_p:
 
 	/* Fall through. */
 	ld	[%sp + REGWIN_SZ + PT_PSR], %t_psr
-ret_trap_continue:
 	clr	%l6
+ret_trap_continue:
 	wr	%t_psr, 0x0, %psr
 
 	ld	[%curptr + THREAD_W_SAVED], %twin_tmp1
@@ -113,8 +112,7 @@ ret_trap_continue:
 	call	C_LABEL(try_to_clear_window_buffer)
 	 add	%sp, REGWIN_SZ, %o0
 
-	b	signal_p
-	 clr	%l6
+	b,a	signal_p
 
 ret_trap_nobufwins:
 	/* Load up the user's out registers so we can pull
@@ -136,11 +134,11 @@ ret_trap_nobufwins:
 ret_trap_pull_one_window:
 		rd	%wim, %t_wim
 		sll	%t_wim, 0x1, %twin_tmp1
-rtrap_patch1:	srl	%t_wim, 0x7, %twin_tmp2
-		or	%twin_tmp2, %twin_tmp1, %twin_tmp2
-rtrap_patch2:	and	%twin_tmp2, 0xff, %twin_tmp2
+rtrap_patch1:	srl	%t_wim, 0x7, %glob_tmp
+		or	%glob_tmp, %twin_tmp1, %glob_tmp
+rtrap_patch2:	and	%glob_tmp, 0xff, %glob_tmp
 
-		wr	%twin_tmp2, 0x0, %wim
+		wr	%glob_tmp, 0x0, %wim
 
 				/* Here comes the architecture specific 
 				 * branch to the user stack checking routine
@@ -186,8 +184,7 @@ ret_trap_unaligned_pc:
 	call	C_LABEL(do_memaccess_unaligned)
 	 nop
 
-	b	signal_p
-	 clr	%l6
+	b,a	signal_p
 
 ret_trap_kernel:
 		/* Will the rett land us in the invalid window? */
@@ -236,8 +233,7 @@ ret_trap_user_stack_is_bolixed:
 	call	C_LABEL(window_ret_fault)
 	 add	%sp, REGWIN_SZ, %o0
 
-	b	signal_p
-	 clr	%l6
+	b,a	signal_p
 
 	.globl	C_LABEL(sun4c_rett_stackchk)
 C_LABEL(sun4c_rett_stackchk):
