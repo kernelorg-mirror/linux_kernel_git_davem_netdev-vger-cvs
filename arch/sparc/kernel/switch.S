@@ -32,17 +32,16 @@ C_LABEL(sparc_switch_to):
 	/* Save kernel state. */
 	FLUSH_ALL_KERNEL_WINDOWS; 
 	STORE_WINDOW(sp)
-	sethi	%hi(C_LABEL(current)), %sw_tmp
+	LOAD_CURRENT(sw_tmp)
 	rd	%psr, %sw_psr
-	ld	[%sw_tmp + %lo(C_LABEL(current))], %sw_tmp
 	rd	%wim, %sw_wim
 	std	%sw_psr, [%sw_tmp + THREAD_KPSR]
 	std	%sp, [%sw_tmp + THREAD_KSP]
 
 	/* Load new kernel state. */
 	wr	%sw_psr, PSR_ET, %psr
-	sethi	%hi(C_LABEL(current)), %sw_tmp
-	st	%sw_ntask, [%sw_tmp + %lo(C_LABEL(current))]
+	sethi	%hi(C_LABEL(current_set)), %sw_tmp
+	st	%sw_ntask, [%sw_tmp + %lo(C_LABEL(current_set))]
 	ldd	[%sw_ntask + THREAD_KPSR], %sw_psr
 	ldd	[%sw_ntask + THREAD_KSP], %sw_sp
 	wr	%sw_psr, PSR_ET, %psr
