@@ -1,4 +1,4 @@
-# $Id: config.in,v 1.60 1998/07/06 21:16:44 mj Exp $
+# $Id: config.in,v 1.61 1998/07/08 19:50:34 cort Exp $
 # For a description of the syntax of this configuration file,
 # see the Configure script.
 #
@@ -80,8 +80,8 @@ fi
 bool 'Support for frame buffer devices' CONFIG_FB
 if [ "$CONFIG_FB" = "y" ]; then
   bool 'Backward compatibility mode for Xpmac' CONFIG_FB_COMPAT_XPMAC
-else
-  define_bool CONFIG_ABSCON_COMPAT y
+#else
+#  define_bool CONFIG_ABSCON_COMPAT y
 fi
 if [ "$CONFIG_FB" != "y" ]; then
   bool 'Support for PowerMac Console' CONFIG_PMAC_CONSOLE y
