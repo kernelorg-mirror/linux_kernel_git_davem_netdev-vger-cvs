@@ -1131,7 +1131,7 @@ static inline void esp_exec_cmd(struct Sparc_ESP *esp)
 			if((SDptr->type == TYPE_ROM) &&
 			   (!strncmp(SDptr->vendor, "TOSHIBA", 7))) {
 				/* Nice try sucker... */
-				printk("esp%d: Disabling sync for buggy "
+				printk(KERN_INFO "esp%d: Disabling sync for buggy "
 				       "Toshiba CDROM.\n", esp->esp_id);
 				toshiba_cdrom_hwbug_wkaround = 1;
 				build_sync_nego_msg(esp, 0, 0);
@@ -1169,8 +1169,8 @@ static inline void esp_exec_cmd(struct Sparc_ESP *esp)
 		 */
 		if((SDptr->scsi_level < 3) || toshiba_cdrom_hwbug_wkaround ||
 		   SDptr->borken) {
-			printk("esp%d: Disabling DISCONNECT for target %d lun %d\n",
-			       esp->esp_id, SCptr->target, SCptr->lun);
+			printk(KERN_INFO "esp%d: Disabling DISCONNECT for target %d "
+			       "lun %d\n", esp->esp_id, SCptr->target, SCptr->lun);
 			SDptr->disconnect = 0;
 			*cmdp++ = IDENTIFY(0, lun);
 		} else {
@@ -2788,7 +2788,7 @@ static inline void sync_report(struct Sparc_ESP *esp)
 		int hz = 1000000000 / (msg3 * 4);
 		int integer = hz / 1000000;
 		int fraction = (hz - (integer * 1000000)) / 10000;
-		printk("esp%d: target %d [period %dns offset %d %d.%02dMHz %s SCSI%s]\n",
+		printk(KERN_INFO "esp%d: target %d [period %dns offset %d %d.%02dMHz %s SCSI%s]\n",
 		       esp->esp_id, esp->current_SC->target,
 		       (int) msg3 * 4,
 		       (int) msg4,
@@ -2796,7 +2796,7 @@ static inline void sync_report(struct Sparc_ESP *esp)
 		       (((msg3 * 4) < 200) ? "FAST" : "synchronous"),
 		       (((msg3 * 4) < 200) ? "-II" : ""));
 	} else {
-		printk("esp%d: target %d asynchronous\n",
+		printk(KERN_INFO "esp%d: target %d asynchronous\n",
 		       esp->esp_id, esp->current_SC->target);
 	}
 }
