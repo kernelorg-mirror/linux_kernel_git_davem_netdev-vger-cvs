@@ -127,23 +127,23 @@ static struct open_dev *open_base __initdata = NULL;
 
 /* IP configuration */
 static struct device *root_dev __initdata = NULL;	/* Device selected for booting */
-static char user_dev_name[IFNAMSIZ] __initdata;		/* Name of user-selected boot device */
-static __u32 myaddr __initdata;				/* My IP address */
-static __u32 servaddr __initdata;			/* Server IP address */
-static __u32 gateway __initdata;			/* Gateway IP address */
-static __u32 netmask __initdata;			/* Netmask for local subnet */
+static char user_dev_name[IFNAMSIZ] __initdata = { 0, };/* Name of user-selected boot device */
+static __u32 myaddr __initdata = 0;			/* My IP address */
+static __u32 servaddr __initdata = 0;			/* Server IP address */
+static __u32 gateway __initdata = 0;			/* Gateway IP address */
+static __u32 netmask __initdata = 0;			/* Netmask for local subnet */
 
 
 /* BOOTP/RARP variables */
-static int bootp_flag __initdata;		/* User said: Use BOOTP! */
-static int rarp_flag __initdata;		/* User said: Use RARP! */
+static int bootp_flag __initdata = 0;		/* User said: Use BOOTP! */
+static int rarp_flag __initdata = 0;		/* User said: Use RARP! */
 static int bootp_dev_count __initdata = 0;	/* Number of devices allowing BOOTP */
 static int rarp_dev_count __initdata = 0;	/* Number of devices allowing RARP */
-static __u32 rarp_serv __initdata;		/* IP address of RARP server */
+static __u32 rarp_serv __initdata = 0;		/* IP address of RARP server */
 
 #if defined(CONFIG_RNFS_BOOTP) || defined(CONFIG_RNFS_RARP)
 #define CONFIG_RNFS_DYNAMIC			/* Enable dynamic IP config */
-static volatile int pkt_arrived __initdata;	/* BOOTP/RARP packet detected */
+static volatile int pkt_arrived __initdata = 0;	/* BOOTP/RARP packet detected */
 
 #define ARRIVED_BOOTP	1
 #define ARRIVED_RARP	2
@@ -151,10 +151,10 @@ static volatile int pkt_arrived __initdata;	/* BOOTP/RARP packet detected */
 
 
 /* NFS-related data */
-static struct nfs_mount_data nfs_data __initdata;	/* NFS mount info */
-static char	nfs_path[NFS_MAXPATHLEN] __initdata;	/* Name of directory to mount */
-static int	nfs_port __initdata;			/* Port to connect to for NFS */
-static int	mount_port __initdata;			/* Mount daemon port number */
+static struct nfs_mount_data nfs_data __initdata = { 0, };/* NFS mount info */
+static char	nfs_path[NFS_MAXPATHLEN] __initdata = { 0, };/* Name of directory to mount */
+static int	nfs_port __initdata = 0;		/* Port to connect to for NFS */
+static int	mount_port __initdata = 0;		/* Mount daemon port number */
 
 
 /* Yes, we use sys_socket, but there's no include file for it */
@@ -460,8 +460,8 @@ __initfunc(static void root_rarp_send(void))
 
 static struct device *bootp_dev __initdata = NULL;	/* Device selected as best BOOTP target */
 
-static struct socket *bootp_xmit_sock __initdata;	/* BOOTP send socket */
-static struct socket *bootp_recv_sock __initdata;	/* BOOTP receive socket */
+static struct socket *bootp_xmit_sock __initdata = NULL;/* BOOTP send socket */
+static struct socket *bootp_recv_sock __initdata = NULL;/* BOOTP receive socket */
 
 struct bootp_pkt {		/* BOOTP packet format */
 	u8 op;			/* 1=request, 2=reply */
@@ -484,8 +484,8 @@ struct bootp_pkt {		/* BOOTP packet format */
 #define BOOTP_REQUEST 1
 #define BOOTP_REPLY 2
 
-static struct bootp_pkt *xmit_bootp __initdata;	/* Packet being transmitted */
-static struct bootp_pkt *recv_bootp __initdata;	/* Packet being received */
+static struct bootp_pkt *xmit_bootp __initdata = NULL;	/* Packet being transmitted */
+static struct bootp_pkt *recv_bootp __initdata = NULL;	/* Packet being received */
 
 static int bootp_have_route __initdata = 0;	/* BOOTP route installed */
 
