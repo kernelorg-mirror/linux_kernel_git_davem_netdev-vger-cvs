@@ -67,11 +67,8 @@ static __inline__ int irq_cannonicalize(int irq)
  *                                                      01/11/97 - Jes
  */
 
-#ifndef CONFIG_APUS
-/* Allow this file to be included from asm-ppc/irc.h without conflicts. */
 extern void (*enable_irq)(unsigned int);
 extern void (*disable_irq)(unsigned int);
-#endif
 
 extern int sys_request_irq(unsigned int, 
 	void (*)(int, void *, struct pt_regs *), 
