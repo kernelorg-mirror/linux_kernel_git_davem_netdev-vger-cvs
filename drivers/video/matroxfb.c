@@ -4095,7 +4095,7 @@ static int matroxfb_set_var(struct fb_var_screeninfo *var, int con,
 				display_info.height = var->yres;
 				display_info.depth = var->bits_per_pixel;
 				display_info.pitch = (var->xres_virtual)*(var->bits_per_pixel)/8;
-				if (mac_var_to_vmode(var, &vmode, &cmode)
+				if (mac_var_to_vmode(var, &vmode, &cmode))
 					display_info.mode = 0;
 				else
 					display_info.mode = vmode;
