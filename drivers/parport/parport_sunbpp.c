@@ -1,4 +1,4 @@
-/* $Id: parport_sunbpp.c,v 1.2 1999-08-11 06:11:35 shadow Exp $
+/* $Id: parport_sunbpp.c,v 1.3 1999-08-11 08:40:48 shadow Exp $
  * Parallel-port routines for Sun architecture
  * 
  * Author: Derrick J. Brashear <shadow@dementia.org>
@@ -81,11 +81,15 @@ control_pc_to_sunbpp(struct parport *p, unsigned char status)
   unsigned char value_tcr = regs->p_tcr;
   unsigned char value_or = regs->p_or;
 
-  if (status & PARPORT_CONTROL_STROBE) value_tcr |= P_TCR_DS;
-  if (status & PARPORT_CONTROL_AUTOFD) value_or |= P_OR_AFXN;
-  if (!(status & PARPORT_CONTROL_INIT)) value_or |= P_OR_INIT;
-  if (!(status & PARPORT_CONTROL_SELECT)) value_or |= P_OR_SLCT_IN;
-  
+  if (status & PARPORT_CONTROL_STROBE) 
+    value_tcr |= P_TCR_DS;
+  if (status & PARPORT_CONTROL_AUTOFD) 
+    value_or |= P_OR_AFXN;
+  if (status & PARPORT_CONTROL_INIT) 
+    value_or &= ~P_OR_INIT;
+  if (status & PARPORT_CONTROL_SELECT) 
+    value_or &= ~P_OR_SLCT_IN;
+
   regs->p_or = value_or;
   regs->p_tcr = value_tcr;
 }
@@ -135,12 +139,41 @@ parport_sunbpp_read_control(struct parport *p)
   return control_sunbpp_to_pc(p);
 }
 
-/* XXX */
 unsigned char 
 parport_sunbpp_frob_control(struct parport *p, unsigned char mask,
 			    unsigned char val)
 {
-  return 0;
+  struct bpp_regs *regs = (struct bpp_regs *)p->base;
+  unsigned char value_tcr = regs->p_tcr;
+  unsigned char value_or = regs->p_or;
+
+  if (mask & PARPORT_CONTROL_STROBE) {
+    if (val & PARPORT_CONTROL_STROBE)
+      value_tcr |= P_TCR_DS;
+    else
+      value_tcr &= ~P_TCR_DS;
+  }
+  if (mask & PARPORT_CONTROL_AUTOFD) {
+    if (val & PARPORT_CONTROL_AUTOFD)
+      value_or |= P_OR_AFXN;
+    else
+      value_or &= ~P_OR_AFXN;
+  }
+  if (mask & PARPORT_CONTROL_INIT) {
+    if (val & PARPORT_CONTROL_INIT)
+      value_or &= ~P_OR_INIT;
+    else
+      value_or |= P_OR_INIT;
+  }
+  if (mask & PARPORT_CONTROL_SELECT) {
+    if (val & PARPORT_CONTROL_SELECT)
+      value_or &= ~P_OR_SLCT_IN;
+    else
+      value_or |= P_OR_SLCT_IN;
+  }
+  regs->p_or = value_or;
+  regs->p_tcr = value_tcr;
+  return parport_sunbpp_read_control(p);
 }
 
 unsigned char 
