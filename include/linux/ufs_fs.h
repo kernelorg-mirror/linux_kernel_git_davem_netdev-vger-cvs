@@ -6,7 +6,7 @@
  * Laboratory for Computer Science Research Computing Facility
  * Rutgers, The State University of New Jersey
  *
- * $Id: ufs_fs.h,v 1.1 1996-04-21 14:45:11 davem Exp $
+ * $Id: ufs_fs.h,v 1.2 1996-04-25 09:12:15 davem Exp $
  *
  */
 
@@ -50,7 +50,7 @@
 
 /* Test if the inode number is valid. */
 #define ufs_ino_ok(inode)  ((inode->i_ino < 2) &&  \
-                            (inode->i_ino > (inode->i_sb->u.ufs_sb.s_ncg * inode->i_sb->u.ufs_sb.s_ipg - 1)))
+	                    (inode->i_ino > (inode->i_sb->u.ufs_sb.s_ncg * inode->i_sb->u.ufs_sb.s_ipg - 1)))
 
 /* Convert (sb,cg) to the first physical block number for that cg. */
 #define ufs_cgstart(sb, cg)   \
@@ -77,26 +77,26 @@ struct direct {
 #define MAXCSBUFS 32
 
 struct csum {
-	long	cs_ndir;	/* number of directories */
-	long	cs_nbfree;	/* number of free blocks */
-	long	cs_nifree;	/* number of free inodes */
-	long	cs_nffree;	/* number of free frags */
+	__u32	cs_ndir;	/* number of directories */
+	__u32	cs_nbfree;	/* number of free blocks */
+	__u32	cs_nifree;	/* number of free inodes */
+	__u32	cs_nffree;	/* number of free frags */
 };
 
 typedef struct _ufsquad {
-	long val[2];
+	__u32 val[2];
 } ufsquad;
 
 /*
  * This is the actual superblock, as it is laid out on the disk.
  */
 struct ufs_superblock {
-        __u32	fs_link;	/* UNUSED */
-        __u32	fs_rlink;	/* UNUSED */
-        __u32	fs_sblkno;
-        __u32	fs_cblkno;
-        __u32	fs_iblkno;
-        __u32	fs_dblkno;
+	__u32	fs_link;	/* UNUSED */
+	__u32	fs_rlink;	/* UNUSED */
+	__u32	fs_sblkno;
+	__u32	fs_cblkno;
+	__u32	fs_iblkno;
+	__u32	fs_dblkno;
 	__u32	fs_cgoffset;
 	__u32	fs_cgmask;
 	time_t	fs_time;	/* XXX - check type */
@@ -124,7 +124,7 @@ struct ufs_superblock {
 	__u32	fs_inopb;
 	__u32	fs_nspf;
 	__u32	fs_optim;
-        __u32	fs_XXX1;
+	__u32	fs_XXX1;
 	__u32	fs_interleave;
 	__u32	fs_trackskew;
 	__u32	fs_id[2];
@@ -138,7 +138,7 @@ struct ufs_superblock {
 	__u32	fs_cpg;
 	__u32	fs_ipg;
 	__u32	fs_fpg;
-        struct csum fs_cstotal;
+	struct csum fs_cstotal;
 	__u8	fs_fmod;
 	__u8	fs_clean;
 	__u8	fs_ronly;
@@ -147,7 +147,7 @@ struct ufs_superblock {
 	__u32	fs_cgrotor;
 	struct csum * fs_csp[MAXCSBUFS];
 	__u32	fs_cpc;
-        __u16	fs_opostbl[16][8];	/* old rotation block list head */
+	__u16	fs_opostbl[16][8];	/* old rotation block list head */
 	__s32	fs_sparecon[55];	/* reserved for future constants */
 	__s32	fs_state;		/* file system state time stamp */
 	ufsquad	fs_qbmask;		/* ~usb_bmask - for use with __s64 size */

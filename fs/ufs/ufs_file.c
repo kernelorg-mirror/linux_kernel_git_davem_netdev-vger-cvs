@@ -6,7 +6,7 @@
  * Laboratory for Computer Science Research Computing Facility
  * Rutgers, The State University of New Jersey
  *
- * $Id: ufs_file.c,v 1.2 1996-04-25 06:12:17 davem Exp $
+ * $Id: ufs_file.c,v 1.3 1996-04-25 09:12:02 davem Exp $
  *
  */
 
@@ -75,13 +75,13 @@ int ufs_bmap (struct inode * inode, int block)
 	                bh = bread(inode->i_dev, inode->u.ufs_i.ui_ib[0],
 	                           BLOCK_SIZE);
 	                if (bh == NULL) {
-	                        printk("ufs_bmap: can't map block %lu, ino %lu\n",
+	                        printk("ufs_bmap: can't map block %u, ino %lu\n",
 	                               block + UFS_NDADDR, inode->i_ino);
 	                        return(0);
 	                }
 	                phys_block = ((__u32 *)bh->b_data)[block];
 	                brelse(bh);
-	                printk("ufs_bmap: imap ino %lu block %lu phys %lu\n",
+	                printk("ufs_bmap: imap ino %lu block %u phys %lu\n",
 	                       inode->i_ino, block + UFS_NDADDR, phys_block);
 	                return(phys_block);
 	        } else {

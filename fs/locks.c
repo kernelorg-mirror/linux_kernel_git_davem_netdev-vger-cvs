@@ -273,9 +273,11 @@ int fcntl_setlk(unsigned int fd, unsigned int cmd, struct flock *l)
 		break;
 	case F_SHLCK :
 	case F_EXLCK :
+#ifndef __sparc__
 		printk(KERN_WARNING
 		       "fcntl_setlk() called by process %d with broken flock() emulation\n",
 		       current->pid);
+#endif
 		if (!(filp->f_mode & 3))
 			return (-EBADF);
 		break;

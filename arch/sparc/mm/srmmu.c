@@ -1,4 +1,4 @@
-/* $Id: srmmu.c,v 1.61 1996-04-25 06:09:36 davem Exp $
+/* $Id: srmmu.c,v 1.62 1996-04-25 09:11:47 davem Exp $
  * srmmu.c:  SRMMU specific routines for memory management.
  *
  * Copyright (C) 1995 David S. Miller  (davem@caip.rutgers.edu)
@@ -604,11 +604,14 @@ static void tsunami_flush_cache_page_to_uncache(unsigned long page)
 /* Tsunami does not have a Copy-back style virtual cache. */
 static void tsunami_flush_page_to_ram(unsigned long page)
 {
+	tsunami_flush_icache();
+	tsunami_flush_dcache();
 }
 
 /* However, Tsunami is not IO coherent. */
 static void tsunami_flush_page_for_dma(unsigned long page)
 {
+	tsunami_flush_icache();
 	tsunami_flush_dcache();
 }
 

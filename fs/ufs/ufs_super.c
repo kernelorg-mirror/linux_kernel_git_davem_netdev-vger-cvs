@@ -6,7 +6,7 @@
  * Laboratory for Computer Science Research Computing Facility
  * Rutgers, The State University of New Jersey
  *
- * $Id: ufs_super.c,v 1.2 1996-04-25 06:12:23 davem Exp $
+ * $Id: ufs_super.c,v 1.3 1996-04-25 09:12:09 davem Exp $
  *
  */
 
@@ -46,6 +46,7 @@ init_ufs_fs(void)
 	return(register_filesystem(&ufs_fs_type));
 }
 
+#if 0 /* unused */
 static void
 ufs_print_super_stuff(struct super_block * sb, struct ufs_superblock * usb)
 {
@@ -65,6 +66,7 @@ ufs_print_super_stuff(struct super_block * sb, struct ufs_superblock * usb)
 
 	return;
 }
+#endif
 
 struct super_block *
 ufs_read_super(struct super_block * sb, void * data, int silent)
@@ -203,7 +205,7 @@ ufs_read_super(struct super_block * sb, void * data, int silent)
 	sb->u.ufs_sb.s_fsfrag = usb->fs_frag; /* XXX - rename this later */
 	sb->s_mounted = iget(sb, UFS_ROOTINO);
 
-	printk("ufs_read_super: inopb %lu\n", sb->u.ufs_sb.s_inopb);
+	printk("ufs_read_super: inopb %u\n", sb->u.ufs_sb.s_inopb);
 	/*
 	 * XXX - read cg structs?
 	 */
