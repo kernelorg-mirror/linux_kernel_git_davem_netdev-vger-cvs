@@ -15,7 +15,7 @@
 all: kernel.o head.o
 O_TARGET := kernel.o
 O_OBJS   := entry.o traps.o irq.o process.o signal.o ioport.o setup.o \
-	    idprom.o probe.o mp.o c_mp.o sys_sparc.o
+	    idprom.o probe.o mp.o c_mp.o sys_sparc.o sparc-stub.o
 
 
 #head.o: head.s
