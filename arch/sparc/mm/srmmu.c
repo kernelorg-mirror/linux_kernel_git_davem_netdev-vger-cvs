@@ -521,9 +521,9 @@ srmmu_init_alloc_pte(pte_t *root, unsigned long start_mem,
 	int ctx, unsigned virt,        /* Where to map               */
 	pte_t pe)                      /* What to map                */
 {
-	register pgd_t *g1;
-	register pmd_t *g2;
-	register pte_t *g3;
+	register pgd_t *pgdp;
+	register pmd_t *pmdp;
+	register pte_t *ptep;
 	register unsigned x;
 
 	if((pte_val(root[ctx]) & SRMMU_PTE_ET_MASK) == SRMMU_ET_INVALID) {
@@ -532,35 +532,35 @@ srmmu_init_alloc_pte(pte_t *root, unsigned long start_mem,
 		pte_val(root[ctx]) = (KVIRT2PHY((unsigned)t1) >> 4) | SRMMU_ET_PTD;
 	}
 
-	g1 = (pgd_t *) KPHY2VIRT((pte_val(root[ctx]) & SRMMU_PTD_PTP_MASK) << 4);
+	pgdp = (pgd_t *) KPHY2VIRT((pte_val(root[ctx]) & SRMMU_PTD_PTP_MASK) << 4);
 	x = (virt & SRMMU_IDX1_MASK) >> SRMMU_IDX1_SHIFT;
-	if((pgd_val(g1[x]) & SRMMU_PTE_ET_MASK) == SRMMU_ET_INVALID) {
+	if((pgd_val(pgdp[x]) & SRMMU_PTE_ET_MASK) == SRMMU_ET_INVALID) {
 		register pmd_t *t2;
 		t2 = srmmu_init_alloc(&start_mem, 256*sizeof(pmd_t));
-		pgd_val(g1[x]) = (KVIRT2PHY((unsigned)t2) >> 4) | SRMMU_ET_PTD;
+		pgd_val(pgdp[x]) = (KVIRT2PHY((unsigned)t2) >> 4) | SRMMU_ET_PTD;
 	}
 
-	g2 = (pmd_t *) KPHY2VIRT((pgd_val(g1[x]) & SRMMU_PTD_PTP_MASK) << 4);
+	pmdp = (pmd_t *) KPHY2VIRT((pgd_val(pgdp[x]) & SRMMU_PTD_PTP_MASK) << 4);
 	x = (virt & SRMMU_IDX2_MASK) >> SRMMU_IDX2_SHIFT;
-	if((pmd_val(g2[x]) & SRMMU_PTE_ET_MASK) == SRMMU_ET_INVALID) {
+	if((pmd_val(pmdp[x]) & SRMMU_PTE_ET_MASK) == SRMMU_ET_INVALID) {
 		register pte_t *t3;
 		t3 = srmmu_init_alloc(&start_mem, 256*sizeof(pte_t));
-		pmd_val(g2[x]) = (KVIRT2PHY((unsigned)t3) >> 4) | SRMMU_ET_PTD;
+		pmd_val(pmdp[x]) = (KVIRT2PHY((unsigned)t3) >> 4) | SRMMU_ET_PTD;
 	}
 
-	g3 = (pte_t *) KPHY2VIRT((pmd_val(g2[x]) & SRMMU_PTD_PTP_MASK) << 4);
+	ptep = (pte_t *) KPHY2VIRT((pmd_val(pmdp[x]) & SRMMU_PTD_PTP_MASK) << 4);
 	x = (virt & SRMMU_IDX3_MASK) >> SRMMU_IDX3_SHIFT;
-	if((pte_val(g3[x]) & SRMMU_PTE_ET_MASK) != SRMMU_ET_INVALID) {
+	if((pte_val(ptep[x]) & SRMMU_PTE_ET_MASK) != SRMMU_ET_INVALID) {
 		printk("panic: srmmu_init_alloc_pte botch 1\n");
 		prom_halt();
 	}
-	pte_val(g3[x]) = (pte_val(pe) & (SRMMU_PTE_PPN_MASK|SRMMU_PTE_C_MASK))
+	pte_val(ptep[x]) = (pte_val(pe) & (SRMMU_PTE_PPN_MASK|SRMMU_PTE_C_MASK))
 		| SRMMU_ACC_S_RDWREXEC | SRMMU_ET_PTE;
 
 	return start_mem;
 }
 
-/* Copy the PROM mappings for its virtual address.
+/* Copy the PROM and possible DEBUGGER mappings for its virtual address.
  * In present it is mapped into current context only.
  *
  * Note how we lose higher four bits when converting virtual addresses
@@ -574,7 +574,7 @@ srmmu_map_the_prom(unsigned long start_mem, pte_t *root)
 	unsigned ctx = srmmu_get_context();
 	unsigned ctpr = srmmu_get_ctable_ptr();
 
-	for(pt = LINUX_OPPROM_BEGVM; pt < LINUX_OPPROM_ENDVM; pt += PAGE_SIZE) {
+	for(pt = KADB_DEBUGGER_BEGVM; pt < LINUX_OPPROM_ENDVM; pt += PAGE_SIZE) {
 		pte_t pe;
 		pe = srmmu_init_twalk(ctpr << 4, ctx, pt, 0);
 		if((pte_val(pe) & SRMMU_PTE_ET_MASK) != SRMMU_ET_INVALID) {
