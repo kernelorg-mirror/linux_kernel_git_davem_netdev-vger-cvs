@@ -1,4 +1,4 @@
-/* $Id: misc.c,v 1.17 1999-12-15 15:30:16 davem Exp $
+/* $Id: misc.c,v 1.18 1999-12-15 15:33:56 davem Exp $
  * misc.c: Miscelaneous syscall emulation for Solaris
  *
  * Copyright (C) 1997,1998 Jakub Jelinek (jj@sunsite.mff.cuni.cz)
@@ -486,7 +486,7 @@ asmlinkage int solaris_getrlimit(unsigned int resource, struct rlimit32 *rlim)
 	int ret;
 	mm_segment_t old_fs = get_fs ();
 	int (*sys_getrlimit)(unsigned int, struct rlimit *) =
-		(int (*)(unsigned int, struct rlimit *))SYS(getrlimit);
+		(int (*)(unsigned int, struct rlimit *))SYS(old_getrlimit);
 
 	if (resource > RLIMIT_SOL_VMEM)
 		return -EINVAL;	
@@ -519,7 +519,7 @@ asmlinkage int solaris_setrlimit(unsigned int resource, struct rlimit32 *rlim)
 	int ret;
 	mm_segment_t old_fs = get_fs ();
 	int (*sys_getrlimit)(unsigned int, struct rlimit *) =
-		(int (*)(unsigned int, struct rlimit *))SYS(getrlimit);
+		(int (*)(unsigned int, struct rlimit *))SYS(old_getrlimit);
 	int (*sys_setrlimit)(unsigned int, struct rlimit *) =
 		(int (*)(unsigned int, struct rlimit *))SYS(setrlimit);
 
@@ -560,7 +560,7 @@ asmlinkage int solaris_getrlimit64(unsigned int resource, struct rlimit *rlim)
 	int ret;
 	mm_segment_t old_fs = get_fs ();
 	int (*sys_getrlimit)(unsigned int, struct rlimit *) =
-		(int (*)(unsigned int, struct rlimit *))SYS(getrlimit);
+		(int (*)(unsigned int, struct rlimit *))SYS(old_getrlimit);
 
 	if (resource > RLIMIT_SOL_VMEM)
 		return -EINVAL;	
@@ -589,7 +589,7 @@ asmlinkage int solaris_setrlimit64(unsigned int resource, struct rlimit *rlim)
 	int ret;
 	mm_segment_t old_fs = get_fs ();
 	int (*sys_getrlimit)(unsigned int, struct rlimit *) =
-		(int (*)(unsigned int, struct rlimit *))SYS(getrlimit);
+		(int (*)(unsigned int, struct rlimit *))SYS(old_getrlimit);
 	int (*sys_setrlimit)(unsigned int, struct rlimit *) =
 		(int (*)(unsigned int, struct rlimit *))SYS(setrlimit);
 
