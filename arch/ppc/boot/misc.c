@@ -350,7 +350,7 @@ decompress_kernel(unsigned long load_addr, int num_words, unsigned long cksum, R
 
 	puts("loaded at:     "); puthex(load_addr);
 	puts(" "); puthex((unsigned long)(load_addr + (4*num_words))); puts("\n");
-	if ( load_addr != &start )
+	if ( (unsigned long)load_addr != (unsigned long)&start )
 	{
 		puts("relocated to:  "); puthex((unsigned long)&start);
 		puts(" ");
@@ -383,6 +383,8 @@ decompress_kernel(unsigned long load_addr, int num_words, unsigned long cksum, R
 		puts("\n");
 	}
 
+	/* we have to subtract 0x10000 here to correct for objdump including the
+	   size of the elf header which we strip -- Cort */
 	zimage_start = (char *)(load_addr - 0x10000 + ZIMAGE_OFFSET);
 	zimage_size = ZIMAGE_SIZE;
 	puts("zimage at:     "); puthex((unsigned long)zimage_start);
