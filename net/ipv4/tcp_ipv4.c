@@ -5,7 +5,7 @@
  *
  *		Implementation of the Transmission Control Protocol(TCP).
  *
- * Version:	$Id: tcp_ipv4.c,v 1.37 1997-04-21 20:20:26 schenk Exp $
+ * Version:	$Id: tcp_ipv4.c,v 1.38 1997-04-22 01:06:33 davem Exp $
  *
  *		IPv4 specific functions
  *
@@ -473,10 +473,7 @@ int tcp_v4_connect(struct sock *sk, struct sockaddr *uaddr, int addr_len)
 	if (sk->state != TCP_CLOSE) 
 		return(-EISCONN);
 
-	/*
-	 *	Don't allow a double connect.
-	 */
-
+	/* Don't allow a double connect. */
 	if (sk->daddr)
 		return -EINVAL;
 
@@ -541,12 +538,8 @@ int tcp_v4_connect(struct sock *sk, struct sockaddr *uaddr, int addr_len)
 		return(-ENOBUFS);
 	}
 
-	/*
-	 *	Put in the IP header and routing stuff.
-	 */
-
+	/* Put in the IP header and routing stuff. */
 	tmp = ip_build_header(buff, sk);
-
 	if (tmp < 0) {
 		kfree_skb(buff, FREE_WRITE);
 		release_sock(sk);
@@ -565,8 +558,7 @@ int tcp_v4_connect(struct sock *sk, struct sockaddr *uaddr, int addr_len)
 	t1->window = htons(512);
 	t1->syn = 1;
 
-	/* use 512 or whatever user asked for */
-
+	/* Use 512 or whatever user asked for. */
 	tp->window_clamp = rt->u.dst.window;
 
 	sk->mtu = rt->u.dst.pmtu;
@@ -604,7 +596,7 @@ int tcp_v4_connect(struct sock *sk, struct sockaddr *uaddr, int addr_len)
 
 	tcp_init_xmit_timers(sk);
 
-	/* Now works the right way instead of a hacked initial setting */
+	/* Now works the right way instead of a hacked initial setting. */
 	tp->retransmits = 0;
 
 	skb_queue_tail(&sk->write_queue, buff);
@@ -615,7 +607,7 @@ int tcp_v4_connect(struct sock *sk, struct sockaddr *uaddr, int addr_len)
 	skb1 = skb_clone(buff, GFP_KERNEL);
 	ip_queue_xmit(skb1);
 
-	/* Timer for repeating the SYN until an answer  */
+	/* Timer for repeating the SYN until an answer. */
 	tcp_reset_xmit_timer(sk, TIME_RETRANS, tp->rto);
 	tcp_statistics.TcpActiveOpens++;
 	tcp_statistics.TcpOutSegs++;
@@ -628,10 +620,7 @@ static int tcp_v4_sendmsg(struct sock *sk, struct msghdr *msg, int len)
 {
 	int retval = -EINVAL;
 
-	/*
-	 *	Do sanity checking for sendmsg/sendto/send
-	 */
-
+	/* Do sanity checking for sendmsg/sendto/send. */
 	if (msg->msg_flags & ~(MSG_OOB|MSG_DONTROUTE|MSG_DONTWAIT))
 		goto out;
 	if (msg->msg_name) {
@@ -685,17 +674,14 @@ void tcp_v4_err(struct sk_buff *skb, unsigned char *dp)
 		return;
 
 	tp = &sk->tp_pinfo.af_tcp;
-	if (type == ICMP_SOURCE_QUENCH)
-	{
+	if (type == ICMP_SOURCE_QUENCH) {
 		tp->snd_ssthresh = max(tp->snd_cwnd >> 1, 2);
 		tp->snd_cwnd = tp->snd_ssthresh;
 		tp->high_seq = tp->snd_nxt;
-
 		return;
 	}
 
-	if (type == ICMP_PARAMETERPROB)
-	{
+	if (type == ICMP_PARAMETERPROB) {
 		sk->err=EPROTO;
 		sk->error_report(sk);
 	}
@@ -711,24 +697,18 @@ void tcp_v4_err(struct sk_buff *skb, unsigned char *dp)
 		return;
 	}
 
-	/*
-	 * If we've already connected we will keep trying
+	/* If we've already connected we will keep trying
 	 * until we time out, or the user gives up.
 	 */
-
-	if (code <= NR_ICMP_UNREACH)
-	{
-		if(icmp_err_convert[code].fatal || sk->state == TCP_SYN_SENT || sk->state == TCP_SYN_RECV)
-		{
+	if (code <= NR_ICMP_UNREACH) {
+		if(icmp_err_convert[code].fatal || sk->state == TCP_SYN_SENT || sk->state == TCP_SYN_RECV) {
 			sk->err = icmp_err_convert[code].errno;
-			if (sk->state == TCP_SYN_SENT || sk->state == TCP_SYN_RECV)
-			{
+			if (sk->state == TCP_SYN_SENT || sk->state == TCP_SYN_RECV) {
 				tcp_statistics.TcpAttemptFails++;
 				tcp_set_state(sk,TCP_CLOSE);
 				sk->error_report(sk);		/* Wake people up to see the error (see connect in sock.c) */
 			}
-		}
-		else	/* Only an error on timeout */
+		} else	/* Only an error on timeout */
 			sk->err_soft = icmp_err_convert[code].errno;
 	}
 }
@@ -771,10 +751,7 @@ static void tcp_v4_send_reset(struct sk_buff *skb)
 	skb1->h.th = th1 = (struct tcphdr *)skb_put(skb1, sizeof(struct tcphdr));
 	memset(th1, 0, sizeof(*th1));
 
-	/*
-	 *	Swap the send and the receive.
-	 */
-
+	/* Swap the send and the receive. */
 	th1->dest = th->source;
 	th1->source = th->dest;
 	th1->doff = sizeof(*th1)/4;
@@ -846,6 +823,7 @@ static void tcp_v4_send_synack(struct sock *sk, struct open_request *req)
 	if (sk->user_mss)
 		mss = min(mss, sk->user_mss);
 	skb->h.th = th = (struct tcphdr *) skb_put(skb, sizeof(struct tcphdr));
+
 	/* Don't offer more than they did.
 	 * This way we don't have to memorize who said what.
 	 */
@@ -910,16 +888,14 @@ int tcp_v4_conn_request(struct sock *sk, struct sk_buff *skb, void *ptr, __u32 i
 	__u32 daddr = skb->nh.iph->daddr;
 
 	/* If the socket is dead, don't accept the connection.	*/
-	if (sk->dead)
-	{
+	if (sk->dead) {
 		SOCK_DEBUG(sk, "Reset on %p: Connect on dead socket.\n",sk);
 		tcp_statistics.TcpAttemptFails++;
 		return -ENOTCONN;
 	}
 
 	if (sk->ack_backlog >= sk->max_ack_backlog ||
-	    tcp_v4_syn_filter(sk, skb, saddr))
-	{
+	    tcp_v4_syn_filter(sk, skb, saddr)) {
 		SOCK_DEBUG(sk, "dropping syn ack:%d max:%d\n", sk->ack_backlog,
 			   sk->max_ack_backlog);
 #ifdef CONFIG_IP_TCPSF
@@ -1008,10 +984,7 @@ struct sock * tcp_v4_syn_recv_sock(struct sock *sk, struct sk_buff *skb,
 	skb_queue_head_init(&newsk->out_of_order_queue);
 	skb_queue_head_init(&newsk->error_queue);
 
-	/*
-	 *	Unused
-	 */
-
+	/* Unused */
 	newtp = &(newsk->tp_pinfo.af_tcp);
 	newtp->send_head = NULL;
 	newtp->retrans_head = NULL;
@@ -1076,9 +1049,7 @@ struct sock * tcp_v4_syn_recv_sock(struct sock *sk, struct sk_buff *skb,
 	newsk->saddr = req->af.v4_req.loc_addr;
 	newsk->rcv_saddr = req->af.v4_req.loc_addr;
 
-	/*
-	 *	options / mss / route_cache
-	 */
+	/* options / mss / route_cache */
 	newsk->opt = req->af.v4_req.opt;
 	if (ip_route_output(&rt,
 			    newsk->opt && newsk->opt->srr ? newsk->opt->faddr : newsk->daddr,
@@ -1115,7 +1086,7 @@ struct sock * tcp_v4_syn_recv_sock(struct sock *sk, struct sk_buff *skb,
 	if (sk->user_mss)
 		snd_mss = min(snd_mss, sk->user_mss);
 
-	/* Make sure our mtu is adjusted for headers */
+	/* Make sure our mtu is adjusted for headers. */
 	newsk->mss = min(req->mss, snd_mss) + sizeof(struct tcphdr) - newtp->tcp_header_len;
 
 	tcp_v4_hash(newsk);
@@ -1132,10 +1103,10 @@ struct sock *tcp_v4_check_req(struct sock *sk, struct sk_buff *skb)
 	 *	as we checked the user count on tcp_rcv and we're
 	 *	running from a soft interrupt.
 	 */
-	if (!req)
+	if(!req)
 		return sk;
 
-	do {
+	while(req) {
 		if (req->af.v4_req.rmt_addr == skb->nh.iph->saddr &&
 		    req->af.v4_req.loc_addr == skb->nh.iph->daddr &&
 		    req->rmt_port == skb->h.th->source) {
@@ -1169,7 +1140,8 @@ struct sock *tcp_v4_check_req(struct sock *sk, struct sk_buff *skb)
 			req->sk = sk;
 			break;
 		}
-	} while ((req = req->dl_next) != tp->syn_wait_queue);
+		req = req->dl_next;
+	}
 
 	skb_orphan(skb);
 	skb_set_owner_r(skb, sk);
@@ -1193,20 +1165,13 @@ int tcp_v4_do_rcv(struct sock *sk, struct sk_buff *skb)
 		goto ok;
 	}
 
-	if (sk->state == TCP_LISTEN)
-	{
+	if (sk->state == TCP_LISTEN) {
 		struct sock *nsk;
 
-		/*
-		 *	find possible connection requests
-		 */
-
+		/* Find possible connection requests. */
 		nsk = tcp_v4_check_req(sk, skb);
-
 		if (nsk == NULL)
-		{
 			goto discard_it;
-		}
 
 		release_sock(sk);
 		lock_sock(nsk);
@@ -1220,9 +1185,7 @@ reset:
 	tcp_v4_send_reset(skb);
 
 discard_it:
-	/*
-	 *	Discard frame
-	 */
+	/* Discard frame. */
 	kfree_skb(skb, FREE_READ);
 
 ok:
@@ -1246,18 +1209,11 @@ int tcp_v4_rcv(struct sk_buff *skb, unsigned short len)
 	if (skb->pkt_type!=PACKET_HOST)
 		goto discard_it;
 
-	/*
-	 *	Pull up the IP header.
-	 */
-
+	/* Pull up the IP header. */
 	skb_pull(skb, skb->h.raw-skb->data);
 
-	/*
-	 *	Try to use the device checksum if provided.
-	 */
-
-	switch (skb->ip_summed)
-	{
+	/* Try to use the device checksum if provided. */
+	switch (skb->ip_summed) {
 	case CHECKSUM_NONE:
 		skb->csum = csum_partial((char *)th, len, 0);
 	case CHECKSUM_HW:
@@ -1304,9 +1260,7 @@ no_tcp_socket:
 	tcp_v4_send_reset(skb);
 
 discard_it:
-	/*
- 	 *	Discard frame
-	 */
+	/* Discard frame. */
 	kfree_skb(skb, FREE_READ);
   	return 0;
 }
@@ -1338,10 +1292,7 @@ int tcp_v4_rebuild_header(struct sock *sk, struct sk_buff *skb)
 		skb->dst = &rt->u.dst;
 	}
 
-	/*
-	 *	Discard the surplus MAC header
-	 */
-
+	/* Discard the surplus MAC header. */
 	skb_pull(skb, skb->nh.raw-skb->data);
 
 	iph = skb->nh.iph;
@@ -1414,19 +1365,20 @@ static int tcp_v4_init_sock(struct sock *sk)
 	sk->priority = 1;
 	sk->state = TCP_CLOSE;
 
-	/* this is how many unacked bytes we will accept for this socket.  */
+	/* This is how many unacked bytes we will accept for this socket. */
 	sk->max_unacked = 2048; /* needs to be at most 2 full packets. */
 	sk->max_ack_backlog = SOMAXCONN;
 
 	sk->mtu = 576;
 	sk->mss = 536;
 
-	/*
-	 *	Speed up by setting some standard state for the dummy_th.
-	 */
-
+	/* Speed up by setting some standard state for the dummy_th. */
   	sk->dummy_th.ack=1;
   	sk->dummy_th.doff=sizeof(struct tcphdr)>>2;
+
+	/* Init SYN queue. */
+	tp->syn_wait_queue = NULL;
+	tp->syn_wait_last = &tp->syn_wait_queue;
 
 	sk->tp_pinfo.af_tcp.af_specific = &ipv4_specific;
 
@@ -1440,21 +1392,13 @@ static int tcp_v4_destroy_sock(struct sock *sk)
 	tcp_clear_xmit_timers(sk);
 
 	if (sk->keepopen)
-	{
 		tcp_dec_slow_timer(TCP_SLT_KEEPALIVE);
-	}
 
-	/*
-	 *	Cleanup up the write buffer.
-	 */
-
+	/* Cleanup up the write buffer. */
   	while((skb = skb_dequeue(&sk->write_queue)) != NULL)
 		kfree_skb(skb, FREE_WRITE);
 
-	/*
-	 *  Cleans up our, hopefuly empty, out_of_order_queue
-	 */
-
+	/* Cleans up our, hopefuly empty, out_of_order_queue. */
   	while((skb = skb_dequeue(&sk->out_of_order_queue)) != NULL)
 		kfree_skb(skb, FREE_READ);
 

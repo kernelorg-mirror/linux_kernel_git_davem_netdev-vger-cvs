@@ -5,7 +5,7 @@
  *
  *		Implementation of the Transmission Control Protocol(TCP).
  *
- * Version:	$Id: tcp_input.c,v 1.47 1997-04-21 20:19:51 schenk Exp $
+ * Version:	$Id: tcp_input.c,v 1.48 1997-04-22 01:06:32 davem Exp $
  *
  * Authors:	Ross Biro, <bir7@leland.Stanford.Edu>
  *		Fred N. van Kempen, <waltje@uWalt.NL.Mugnet.ORG>
@@ -78,9 +78,7 @@ static void tcp_delack_estimator(struct tcp_opt *tp)
 {
 	int m;
 
-	/*
-	 *	Delayed ACK time estimator.
-	 */
+	/* Delayed ACK time estimator. */
 	
 	m = jiffies - tp->lrcvtime;
 
@@ -89,8 +87,7 @@ static void tcp_delack_estimator(struct tcp_opt *tp)
 	if (m < 0)
 		return;
 
-	/*
-	 * if the mesured value is bigger than
+	/* if the mesured value is bigger than
 	 * twice the round trip time ignore it.
 	 */
 	if ((m << 2) <= tp->srtt) {
@@ -130,9 +127,7 @@ static __inline__ void tcp_rtt_estimator(struct tcp_opt *tp, __u32 mrtt)
 	 *	are scaled versions of rtt and mean deviation.
 	 *	This is designed to be as fast as possible 
 	 *	m stands for "measurement".
-	 */
-
-	/*
+	 *
 	 *	On a 1990 paper the rto value is changed to:
 	 *	RTO = rtt + 4 * mdev
 	 */
@@ -237,9 +232,8 @@ static int __tcp_sequence(struct tcp_opt *tp, u32 seq, u32 end_seq)
 extern __inline__ int tcp_sequence(struct tcp_opt *tp, u32 seq, u32 end_seq)
 {
 	if (seq == tp->rcv_nxt)
-	{
 		return (tp->rcv_wnd || (end_seq == seq));
-	}
+
 	return __tcp_sequence(tp, seq, end_seq);
 }
 
@@ -251,9 +245,8 @@ extern __inline__ int tcp_sequence(struct tcp_opt *tp, u32 seq, u32 end_seq)
 static int tcp_reset(struct sock *sk, struct sk_buff *skb)
 {
 	sk->zapped = 1;
-	/*
-	 *	We want the right error as BSD sees it (and indeed as we do).
-	 */
+
+	/* We want the right error as BSD sees it (and indeed as we do). */
 	switch (sk->state) {
 		case TCP_TIME_WAIT:
 			break;
@@ -265,7 +258,7 @@ static int tcp_reset(struct sock *sk, struct sk_buff *skb)
 			break;
 		default:
 			sk->err = ECONNRESET;
-	}
+	};
 #ifdef CONFIG_TCP_RFC1337
 	/*
 	 *	Time wait assassination protection [RFC1337]
@@ -275,8 +268,7 @@ static int tcp_reset(struct sock *sk, struct sk_buff *skb)
 	 *	Ian Heavens has since shown this is an inadequate fix for the protocol
 	 *	bug in question.
 	 */
-	if(sk->state!=TCP_TIME_WAIT)
-	{	
+	if(sk->state!=TCP_TIME_WAIT) {
 		tcp_set_state(sk,TCP_CLOSE);
 		sk->shutdown = SHUTDOWN_MASK;
 	}
@@ -306,14 +298,12 @@ void tcp_parse_options(struct tcphdr *th, struct tcp_opt *tp)
 	tp->sacks = 0;
 	tp->saw_tstamp = 0;
 
-	while(length>0)
-	{
+	while(length>0) {
 	  	int opcode=*ptr++;
 	  	int opsize=*ptr++;
 		if (length - opsize < 0)	/* Don't parse partial options */
 			break;
-	  	switch(opcode)
-	  	{
+	  	switch(opcode) {
 	  		case TCPOPT_EOL:
 	  			return;
 	  		case TCPOPT_NOP:	/* Ref: RFC 793 section 3.1 */
@@ -366,7 +356,7 @@ void tcp_parse_options(struct tcphdr *th, struct tcp_opt *tp)
 	  			}
 	  			ptr+=opsize-2;
 	  			length-=opsize;
-	  	}
+	  	};
 	}
 }
 
@@ -518,12 +508,9 @@ static void tcp_fast_retrans(struct sock *sk, u32 ack, int not_dup)
 
 	if (ack == tp->snd_una
 	&& tp->packets_out && (not_dup == 0)) {
-		/*
-		 * This is the standard reno style fast retransmit branch.
-		 */
+		/* This is the standard reno style fast retransmit branch. */
 
-                /*
-                 * 1. When the third duplicate ack is received, set ssthresh 
+                /* 1. When the third duplicate ack is received, set ssthresh 
                  * to one half the current congestion window, but no less 
                  * than two segments. Retransmit the missing segment.
                  */
@@ -539,8 +526,7 @@ static void tcp_fast_retrans(struct sock *sk, u32 ack, int not_dup)
 			}
 		}
 
-                /*
-                 * 2. Each time another duplicate ACK arrives, increment 
+                /* 2. Each time another duplicate ACK arrives, increment 
                  * cwnd by the segment size. [...] Transmit a packet...
                  *
                  * Packet transmission will be done on normal flow processing
@@ -549,16 +535,12 @@ static void tcp_fast_retrans(struct sock *sk, u32 ack, int not_dup)
                 if (sk->dup_acks > 3)
                         tp->snd_cwnd++;
 	} else if (tp->high_seq != 0) {
-		/*
-		 * In this branch we deal with clearing the Floyd style
+		/* In this branch we deal with clearing the Floyd style
 		 * block on duplicate fast retransmits, and if requested
 		 * we do Hoe style secondardy fast retransmits.
 		 */
-
-		if (!before(ack,tp->high_seq) || (not_dup&FLAG_DATA) != 0)
-		{
-			/*
-			 * Once we have acked all the packets up to high_seq
+		if (!before(ack,tp->high_seq) || (not_dup&FLAG_DATA) != 0) {
+			/* Once we have acked all the packets up to high_seq
 			 * we are done this fast retransmit phase.
 			 * Alternatively data arrived. In this case we
 			 * Have to abort the fast retransmit attempt.
@@ -567,16 +549,14 @@ static void tcp_fast_retrans(struct sock *sk, u32 ack, int not_dup)
 			 */
 			clear_fast_retransmit(sk);
 
-			/*
-			 * After we have cleared up to high_seq we can
+			/* After we have cleared up to high_seq we can
 			 * clear the Floyd style block.
 			 */
 			if (after(ack,tp->high_seq))
 				tp->high_seq = 0;
 		} else if (sk->dup_acks >= 3) {
 			if (sysctl_tcp_hoe_retransmits) {
-				/*
-				 * Hoe Style. We didn't ack the whole
+				/* Hoe Style. We didn't ack the whole
 				 * window. Take this as a cue that
 				 * another packet was lost and retransmit it.
 				 * Don't muck with the congestion window here.
@@ -596,8 +576,7 @@ static void tcp_fast_retrans(struct sock *sk, u32 ack, int not_dup)
 						tp->rto);
 				}
 			} else {
-				/*
-				 * Reno style. We didn't ack the whole
+				/* Reno style. We didn't ack the whole
 				 * window, now we have to drop out of
 				 * fast retransmit and wait for a timeout.
 				 */
@@ -605,7 +584,7 @@ static void tcp_fast_retrans(struct sock *sk, u32 ack, int not_dup)
 			}
 		}
 	} else {
-		/* clear any aborted fast retransmit starts */
+		/* Clear any aborted fast retransmit starts. */
 		sk->dup_acks = 0;
 	}
 }
@@ -627,11 +606,9 @@ static void tcp_cong_avoid_vegas(struct sock *sk, u32 seq, u32 ack,
 	unsigned int inv_rtt, inv_basertt, inv_basebd;
 	u32 snt_bytes;
 
-	/*
-	 *	From:
+	/*	From:
 	 *      TCP Vegas: New Techniques for Congestion 
 	 *	Detection and Avoidance.
-	 *
 	 *
 	 *	Warning: This code is a scratch implementation taken
 	 *	from the paper only. The code they distribute seams
@@ -699,8 +676,7 @@ static void tcp_cong_avoid_vanj(struct sock *sk, u32 seq, u32 ack, u32 seq_rtt)
 {
 	struct tcp_opt *tp = &(sk->tp_pinfo.af_tcp);
 	
-        /* 
-         * This is Jacobson's slow start and congestion avoidance. 
+        /* This is Jacobson's slow start and congestion avoidance. 
          * SIGCOMM '88, p. 328.  Because we keep cong_window in 
          * integral mss's, we can't do cwnd += 1 / cwnd.  
          * Instead, maintain a counter and increment it once every 
@@ -970,7 +946,6 @@ uninteresting_ack:
 	return 0;
 }
 
-
 /*
  * 	Process the FIN bit. This now behaves as it is supposed to work
  *	and the FIN takes effect when it is validly part of sequence
@@ -1024,8 +999,7 @@ static int tcp_fin(struct sk_buff *skb, struct sock *sk, struct tcphdr *th)
 			tcp_reset_msl_timer(sk, TIME_CLOSE, TCP_TIMEWAIT_LEN);
 			return(0);
 		case TCP_FIN_WAIT1:
-			/*
-			 * This case occurs when a simultaneous close
+			/* This case occurs when a simultaneous close
 			 * happens, we must ack the received FIN and
 			 * enter the CLOSING state.
 			 *
@@ -1097,6 +1071,7 @@ static void tcp_data_queue(struct sock *sk, struct sk_buff *skb)
 	 */
 	if (skb->seq == tp->rcv_nxt) {
 		/* Ok. In sequence. */
+queue_and_out:
 		skb_queue_tail(&sk->receive_queue, skb);
 		tp->rcv_nxt = skb->end_seq;
 		tcp_ofo_queue(sk);
@@ -1115,18 +1090,12 @@ static void tcp_data_queue(struct sock *sk, struct sk_buff *skb)
 		return;
 	}
 
-
 	if (before(skb->seq, tp->rcv_nxt)) {
 		/* Partial packet, seq < rcv_next < end_seq */
 		SOCK_DEBUG(sk, "partial packet: rcv_next %X seq %X - %X\n",
 			   tp->rcv_nxt, skb->seq, skb->end_seq);
 
-		skb_queue_tail(&sk->receive_queue, skb);
-		tp->rcv_nxt = skb->end_seq;
-		tcp_ofo_queue(sk);
-		if (skb_queue_len(&sk->out_of_order_queue) == 0)
-			tp->pred_flags = htonl((0x5010 << 16) | tp->snd_wnd);
-		return;
+		goto queue_and_out;
 	}
 
 	/* Ok. This is an out_of_order segment, force an ack. */
@@ -1184,11 +1153,6 @@ static int tcp_data(struct sk_buff *skb, struct sock *sk, unsigned int len)
 		return(0);
 
 	/* FIXME: don't accept data after the receved fin. */
-
-	/* The bytes in the receive read/assembly queue has increased. 
-	 * Needed for the low memory discard algorithm 
-	 */
-	tp->bytes_rcv += skb->len;
 
 	/* We no longer have anyone receiving data on this connection. */
 	tcp_data_queue(sk, skb);
@@ -1405,8 +1369,6 @@ int tcp_rcv_established(struct sock *sk, struct sk_buff *skb,
 			
 			skb_queue_tail(&sk->receive_queue, skb);
 			tp->rcv_nxt = skb->end_seq;
-
-			tp->bytes_rcv += len - th->doff*4;
 
 			sk->data_ready(sk, 0);
 			tcp_delack_estimator(tp);
@@ -1797,7 +1759,7 @@ int tcp_rcv_state_process(struct sock *sk, struct sk_buff *skb,
 	
 	case TCP_FIN_WAIT1:
 	case TCP_FIN_WAIT2:
-		/* RFC 793 says to queue data in this states,
+		/* RFC 793 says to queue data in these states,
 		 * RFC 1122 says we MUST send a reset. 
 		 * BSD 4.4 also does reset.
 		 */

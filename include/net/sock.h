@@ -211,9 +211,6 @@ struct tcp_opt
  	__u32	snd_ssthresh;	/* Slow start size threshold		*/
 	__u16	snd_cwnd_cnt;
 
-	/* Bytes of received data we still have not acked */
-	__u16	bytes_rcv;
-
 /*
  *      Options received (usually on last packet, some only on SYN packets).
  */
@@ -277,6 +274,7 @@ struct tcp_opt
 	__u32	probes_out;		/* unanswered 0 window probes	   */
 
 	struct open_request	*syn_wait_queue;
+	struct open_request	**syn_wait_last;
 	struct tcp_func		*af_specific;
 };
 

@@ -5,7 +5,7 @@
  *	Authors:
  *	Pedro Roque		<roque@di.fc.ul.pt>	
  *
- *	$Id: tcp_ipv6.c,v 1.25 1997-04-20 22:50:45 schenk Exp $
+ *	$Id: tcp_ipv6.c,v 1.26 1997-04-22 01:06:37 davem Exp $
  *
  *	Based on: 
  *	linux/net/ipv4/tcp.c
@@ -981,7 +981,7 @@ struct sock *tcp_v6_check_req(struct sock *sk, struct sk_buff *skb)
 	if (!req)
 		return sk;
 
-	do {
+	while(req) {
 		if (!ipv6_addr_cmp(&req->af.v6_req.rmt_addr, &skb->nh.ipv6h->saddr) &&
 		    !ipv6_addr_cmp(&req->af.v6_req.loc_addr, &skb->nh.ipv6h->daddr) &&
 		    req->rmt_port == skb->h.th->source) {
@@ -1018,7 +1018,8 @@ struct sock *tcp_v6_check_req(struct sock *sk, struct sk_buff *skb)
 			req->sk = sk;
 			break;
 		}
-	} while ((req = req->dl_next) != tp->syn_wait_queue);
+		req = req->dl_next;
+	}
 	return sk;
 }
 
@@ -1329,6 +1330,10 @@ static int tcp_v6_init_sock(struct sock *sk)
 	 */
   	sk->dummy_th.ack=1;
   	sk->dummy_th.doff=sizeof(struct tcphdr)>>2;
+
+	/* Init SYN queue. */
+	tp->syn_wait_queue = NULL;
+	tp->syn_wait_last = &tp->syn_wait_queue;
 
 	sk->tp_pinfo.af_tcp.af_specific = &ipv6_specific;
 

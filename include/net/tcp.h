@@ -218,7 +218,7 @@ struct tcp_v6_open_req {
 
 struct open_request {
 	struct open_request	*dl_next;
-	struct open_request	*dl_prev;
+	struct open_request	**dl_pprev;
 	__u32			rcv_isn;
 	__u32			snt_isn;
 	__u16			rmt_port;
@@ -587,42 +587,19 @@ extern __inline__ int tcp_syn_build_options(struct sk_buff *skb, int mss, int sa
 
 extern __inline__ void tcp_synq_unlink(struct tcp_opt *tp, struct open_request *req)
 {
-	if (req->dl_next == req)
-	{
-		tp->syn_wait_queue = NULL;
-	}
+	if(req->dl_next)
+		req->dl_next->dl_pprev = req->dl_pprev;
 	else
-	{
-		req->dl_prev->dl_next = req->dl_next;
-		req->dl_next->dl_prev = req->dl_prev;
-		
-		if (tp->syn_wait_queue == req)
-		{
-			tp->syn_wait_queue = req->dl_next;
-		}
-	}
-
-	req->dl_prev = req->dl_next = NULL;
+		tp->syn_wait_last = req->dl_pprev;
+	*req->dl_pprev = req->dl_next;
 }
 
 extern __inline__ void tcp_synq_queue(struct tcp_opt *tp, struct open_request *req)
 {
-	if (!tp->syn_wait_queue)
-	{
-		req->dl_next = req;
-		req->dl_prev = req;
-		tp->syn_wait_queue = req;
-	}
-	else
-	{
-		struct open_request *list = tp->syn_wait_queue;
-		
-		req->dl_next = list;
-		req->dl_prev = list->dl_prev;
-		list->dl_prev->dl_next = req;
-		list->dl_prev = req;
-	}
-
+	req->dl_next = NULL;
+	req->dl_pprev = tp->syn_wait_last;
+	*tp->syn_wait_last = req;
+	tp->syn_wait_last = &req->dl_next;
 }
 
 extern void __tcp_inc_slow_timer(struct tcp_sl_timer *slt);
