@@ -63,7 +63,9 @@ enum
 	KERN_SPARC_REBOOT,	/* reboot command on Sparc */
 	KERN_CTLALTDEL,		/* int: allow ctl-alt-del to reboot */
 	KERN_PRINTK,            /* sturct: control printk logging parameters */
-	KERN_NAMETRANS		/* Name translation */
+	KERN_NAMETRANS,		/* Name translation */
+	KERN_PPC_HTABRECLAIM,	/* turn htab reclaimation on/off on PPC */
+	KERN_PPC_ZEROPAGED	/* turn idle page zeroing on/off on PPC */
 };
 
 

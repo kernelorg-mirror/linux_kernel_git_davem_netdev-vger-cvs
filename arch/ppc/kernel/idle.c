@@ -1,5 +1,5 @@
 /*
- * $Id: idle.c,v 1.23 1998/02/27 21:46:02 cort Exp $
+ * $Id: idle.c,v 1.24 1998/03/02 19:29:34 cort Exp $
  *
  * Idle daemon for PowerPC.  Idle daemon will handle any action
  * that needs to be taken when the system becomes idle.
@@ -39,6 +39,9 @@ void zero_paged(void);
 void inline power_save(void);
 void inline htab_reclaim(void);
 
+unsigned long htab_reclaim_on = 0;
+unsigned long zero_paged_on = 0;
+
 int idled(void *unused)
 {
 	int ret = -EPERM;
@@ -52,23 +55,9 @@ int idled(void *unused)
 		current->counter = -100;
 		
 		check_pgt_cache();
-#if 0		
-		if (tq_scheduler) {
-			lock_kernel();
-			run_task_queue(&tq_scheduler);
-			unlock_kernel();
-		}
-#endif
 
-		/*
-		 * It would be a good idea if we allowed the user to
-		 * specify their priorities here.  A portable user
-		 * might want to ignore the zero pages and hash table
-		 * reclaim in favor of saving power.  Perhaps a boot
-		 * argument lowpower. -- Cort
-		 */
-		/* if ( !need_resched ) zero_paged(); */
-		/* if ( !need_resched ) htab_reclaim(); */
+		if ( !need_resched && zero_paged_on ) zero_paged();
+		if ( !need_resched && htab_reclaim_on ) htab_reclaim();
 		/*
 		 * Only processor 1 may sleep now since processor 2 would
 		 * never wake up.  Need to add timer code for processor 2
@@ -96,7 +85,7 @@ void inline htab_reclaim(void)
 	unsigned long valid = 0;
 	extern PTE *Hash, *Hash_end;
 	extern unsigned long Hash_size;
-	static dir = 1;
+	static int dir = 1;
 
 	/* if we don't have a htab */
 	if ( Hash_size == 0 )
