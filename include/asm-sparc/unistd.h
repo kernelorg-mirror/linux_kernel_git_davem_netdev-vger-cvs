@@ -439,24 +439,25 @@ static inline pid_t kernel_thread(int (*fn)(void *), void * arg, unsigned long f
 {
 	long retval;
 
-	__asm__ __volatile("mov %3, %%g2\n\t"    /* Set aside fn ptr... */
-			   "mov %4, %%g3\n\t"    /* and arg. */
-			   "mov %0, %%g1\n\t"
-			   "mov %1, %%o0\n\t"    /* Clone flags. */
+	__asm__ __volatile("mov %4, %%g2\n\t"    /* Set aside fn ptr... */
+			   "mov %5, %%g3\n\t"    /* and arg. */
+			   "mov %1, %%g1\n\t"
+			   "mov %2, %%o0\n\t"    /* Clone flags. */
+			   "mov 0, %%o1\n\t"     /* usp arg == 0 */
 			   "t 0x10\n\t"          /* Linux/Sparc clone(). */
 			   "orcc %%g0, %%o0, %0\n\t"
-			   "be 1f\n\t"           /* The parent, just return. */
+			   "bne 1f\n\t"          /* The parent, just return. */
 			   " nop\n\t"            /* Delay slot. */
 			   "jmpl %%g2, %%o7\n\t" /* Call the function. */
 			   " mov %%g3, %%o0\n\t" /* Get back the arg in delay. */
-			   "mov %2, %%g1\n\t"
+			   "mov %3, %%g1\n\t"
 			   "t 0x10\n\t"          /* Linux/Sparc exit(). */
 			   /* Notreached by child. */
 			   "1:\n\t" :
 			   "=r" (retval) :
-			   "0" (__NR_clone), "r" (flags | CLONE_VM),
+			   "i" (__NR_clone), "r" (flags | CLONE_VM),
 			   "i" (__NR_exit),  "r" (fn), "r" (arg) :
-			   "g1", "g2", "g3", "o0", "memory");
+			   "g1", "g2", "g3", "o0", "o1", "memory");
 	return retval;
 }
 
