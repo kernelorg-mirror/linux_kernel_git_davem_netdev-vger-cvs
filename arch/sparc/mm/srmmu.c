@@ -1,4 +1,4 @@
-/* $Id: srmmu.c,v 1.167 1998-02-23 11:18:42 jj Exp $
+/* $Id: srmmu.c,v 1.168 1998-03-03 12:31:11 jj Exp $
  * srmmu.c:  SRMMU specific routines for memory management.
  *
  * Copyright (C) 1995 David S. Miller  (davem@caip.rutgers.edu)
@@ -52,10 +52,6 @@ int vac_line_size;
 int vac_badbits;
 
 extern unsigned long sparc_iobase_vaddr;
-
-extern unsigned long sun4d_dma_base;
-extern unsigned long sun4d_dma_size;
-extern unsigned long sun4d_dma_vbase;
 
 #ifdef __SMP__
 #define FLUSH_BEGIN(mm)
@@ -214,6 +210,12 @@ __initfunc(void srmmu_frob_mem_map(unsigned long start_mem))
 	/* First, mark all pages as invalid. */
 	for(addr = PAGE_OFFSET; MAP_NR(addr) < max_mapnr; addr += PAGE_SIZE)
 		mem_map[MAP_NR(addr)].flags |= (1<<PG_reserved);
+		
+	/* Next, pg[0-3] is sun4c cruft, so we can free it... */
+	mem_map[MAP_NR(pg0)].flags &= ~(1<<PG_reserved);
+	mem_map[MAP_NR(pg1)].flags &= ~(1<<PG_reserved);
+	mem_map[MAP_NR(pg2)].flags &= ~(1<<PG_reserved);
+	mem_map[MAP_NR(pg3)].flags &= ~(1<<PG_reserved);
 
 	start_mem = PAGE_ALIGN(start_mem);
 	for(i = 0; srmmu_map[i].size; i++) {
@@ -258,12 +260,6 @@ __initfunc(void srmmu_frob_mem_map(unsigned long start_mem))
 			mem_map[MAP_NR(bank_end)].next_hash = mem_map;
 			PGSKIP_DEBUG(MAP_NR(bank_end), 0);
 		}
-	}
-	
-	if (sparc_cpu_model == sun4d) {
-		for (addr = PAGE_OFFSET; MAP_NR(addr) < max_mapnr; addr += PAGE_SIZE)
-			if (addr < sun4d_dma_vbase || addr >= sun4d_dma_vbase + sun4d_dma_size)
-				clear_bit(PG_DMA, &mem_map[MAP_NR(addr)].flags);
 	}
 }
 
@@ -1893,34 +1889,6 @@ check_and_return:
 			BTFIXUPSET_CALL(flush_chunk, viking_s_flush_chunk, BTFIXUPCALL_NORM);
 	}
 	btfixup();
-	
-	if (sparc_cpu_model == sun4d) {
-		int i, j = -1;
-		unsigned long bank_start, bank_end;
-		
-		sun4d_dma_vbase = 0;
-		sun4d_dma_size = IOUNIT_DMA_SIZE - IOUNIT_DVMA_SIZE;
-		for (i = 0; srmmu_map[i].size; i++) {
-			bank_start = srmmu_map[i].vbase;
-			bank_end = bank_start + srmmu_map[i].size;
-			if (bank_start <= KERNBASE && bank_end > KERNBASE)
-				j = i;
-			else if (srmmu_map[i].size >= sun4d_dma_size) {
-				sun4d_dma_vbase = srmmu_map[i].vbase;
-				break;
-			}
-		}
-		if (!sun4d_dma_vbase && j != -1) {
-			if (srmmu_map[j].size >= sun4d_dma_size + 0x1000000)
-				sun4d_dma_vbase = srmmu_map[j].vbase + 0x1000000;
-			else {
-				sun4d_dma_vbase = srmmu_map[j].vbase;
-				if (srmmu_map[j].size < sun4d_dma_size)
-					sun4d_dma_size = srmmu_map[j].size;
-			}
-		}
-		sun4d_dma_base = IOUNIT_DMA_BASE - srmmu_v2p(sun4d_dma_vbase);
-	}
 
 	return; /* SUCCESS! */
 }
