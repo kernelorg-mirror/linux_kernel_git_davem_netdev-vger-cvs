@@ -84,12 +84,11 @@ typedef		__u8		uint8_t;
 typedef		__u16		uint16_t;
 typedef		__u32		uint32_t;
 
-/* Define these unconditionally since the libc5 headers have
- * them commented out.
- */
+#if defined(__GNUC__) && !defined(__STRICT_ANSI__)
 typedef		__u64		uint64_t;
 typedef		__u64		u_int64_t;
 typedef		__s64		int64_t;
+#endif
 
 #endif /* __KERNEL_STRICT_NAMES */
 
