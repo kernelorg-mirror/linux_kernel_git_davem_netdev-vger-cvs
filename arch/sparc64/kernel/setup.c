@@ -1,4 +1,4 @@
-/*  $Id: setup.c,v 1.23 1998-07-04 12:35:58 ecd Exp $
+/*  $Id: setup.c,v 1.24 1998-07-05 22:50:34 ecd Exp $
  *  linux/arch/sparc64/kernel/setup.c
  *
  *  Copyright (C) 1995,1996  David S. Miller (davem@caip.rutgers.edu)
@@ -240,28 +240,12 @@ extern unsigned long phys_base;
 
 static struct pt_regs fake_swapper_regs = { { 0, }, 0, 0, 0, 0 };
 
-#if 0
-static void prom_cons_write(struct console *con, const char *str, unsigned count)
-{
-        while (count--)
-                prom_printf("%c", *str++);
-}
-
-static struct console prom_console = {
-        "PROM", prom_cons_write, 0, 0, 0, 0, 0, CON_PRINTBUFFER, 0, 0, 0
-};
-#endif
-
 __initfunc(void setup_arch(char **cmdline_p,
 	unsigned long * memory_start_p, unsigned long * memory_end_p))
 {
 	extern int serial_console;  /* in console.c, of course */
 	unsigned long lowest_paddr;
 	int total, i;
-
-#if 0
-	register_console(&prom_console);
-#endif
 
 	/* Initialize PROM console and command line. */
 	*cmdline_p = prom_getbootargs();

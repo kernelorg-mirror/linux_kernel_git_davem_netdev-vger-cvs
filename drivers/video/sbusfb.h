@@ -41,7 +41,9 @@ struct fb_info_sbusfb {
 	struct linux_sbus_device *sbdp;
 	int prom_node, prom_parent;
 	union {
+#ifdef CONFIG_FB_CREATOR
 		struct fb_info_creator ffb;
+#endif
 	} s;
 	unsigned char *color_map;
 	struct cg_cursor cursor;

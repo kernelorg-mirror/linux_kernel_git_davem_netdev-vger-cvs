@@ -1,4 +1,4 @@
-# $Id: config.in,v 1.48 1998-07-01 15:39:27 jj Exp $
+# $Id: config.in,v 1.49 1998-07-05 22:50:31 ecd Exp $
 # For a description of the syntax of this configuration file,
 # see the Configure script.
 #
@@ -48,6 +48,7 @@ else
 	define_bool CONFIG_SUN_AUXIO y
 	define_bool CONFIG_SUN_IO y
 	define_bool CONFIG_PCI y
+	define_bool CONFIG_PCI_CONSOLE y
 	source drivers/sbus/char/Config.in
 	source drivers/sbus/audio/Config.in
 fi

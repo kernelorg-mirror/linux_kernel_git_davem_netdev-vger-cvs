@@ -116,6 +116,14 @@ else
   endif
 endif
 
+ifeq ($(CONFIG_FB_PROM),y)
+L_OBJS += promfb.o
+else
+  ifeq ($(CONFIG_FB_PROM),m)
+  M_OBJS += promfb.o
+  endif
+endif
+
 ifeq ($(CONFIG_FB_SBUS),y)
 L_OBJS += sbusfb.o
   ifeq ($(CONFIG_FB_CREATOR),y)
