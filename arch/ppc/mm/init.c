@@ -1,5 +1,5 @@
  /*
- *  $Id: init.c,v 1.148 1999/02/26 18:12:07 cort Exp $
+ *  $Id: init.c,v 1.149 1999/03/03 04:34:25 paulus Exp $
  *
  *  PowerPC version 
  *    Copyright (C) 1995-1996 Gary Thomas (gdt@linuxppc.org)
@@ -1243,8 +1243,9 @@ __initfunc(unsigned long *pmac_find_end_of_memory(void))
 	unsigned long a, total;
 	unsigned long kstart, ksize;
 	int i;
-/* max amount of RAM we allow -- Cort */
-#define RAM_LIMIT (256<<20)	
+	
+	/* max amount of RAM we allow -- Cort */
+#define RAM_LIMIT (768<<20)	
 
 	memory_node = find_devices("memory");
 	if (memory_node == NULL) {
