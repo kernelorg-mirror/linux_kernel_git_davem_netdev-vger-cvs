@@ -221,7 +221,7 @@ probe_memory(void)
 		printk("unknown prom version %d.\n", romvec->pv_romvers);
 		prom_halt();
 	}
-	
+
 	/* Sort the banks for sanity of paging_init(). */
 	swapi=0;
 	for(i=0; sp_banks[i+1].num_bytes != 0; i++) {
@@ -231,6 +231,7 @@ probe_memory(void)
 				lowest = sp_banks[mitr].base_addr;
 				swapi = mitr;
 			}
+		if(lowest == sp_banks[i].base_addr) continue;
 		tmpaddr = sp_banks[swapi].base_addr;
 		tmpsize = sp_banks[swapi].num_bytes;
 		for(mitr = swapi; mitr > i; mitr--) {
