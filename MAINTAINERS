@@ -411,9 +411,9 @@ S:	Maintained
 
 ETHERNET BRIDGE
 P:	Lennert Buytenhek
-M:	buytenh@openrock.net
-L:	bridge@openrock.net
-W:	http://openrock.net/bridge
+M:	buytenh@gnu.org
+L:	bridge@math.leidenuniv.nl
+W:	http://www.math.leidenuniv.nl/~buytenh/bridge
 S:	Maintained
 
 ETHERTEAM 16I DRIVER
