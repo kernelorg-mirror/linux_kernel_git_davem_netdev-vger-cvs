@@ -1,4 +1,4 @@
-/* $Id: traps.c,v 1.35 1996-03-14 08:42:09 davem Exp $
+/* $Id: traps.c,v 1.36 1996-03-23 02:39:26 davem Exp $
  * arch/sparc/kernel/traps.c
  *
  * Copyright 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -122,7 +122,7 @@ void do_fpd_trap(struct pt_regs *regs, unsigned long pc, unsigned long npc,
 {
 	/* Sanity check... */
 	if(psr & PSR_PS)
-		die_if_kernel("Kernel gets Penguin-FPU disabled trap", regs);
+		die_if_kernel("Kernel gets FloatingPenguinUnit disabled trap", regs);
 
 	put_psr(get_psr() | PSR_EF);    /* Allow FPU ops. */
 	regs->psr |= PSR_EF;
@@ -229,6 +229,7 @@ void handle_bad_flush(struct pt_regs *regs, unsigned long pc, unsigned long npc,
 {
 	printk("Unimplemented FLUSH Exception at PC %08lx NPC %08lx PSR %08lx\n",
 	       pc, npc, psr);
+	printk("INSTRUCTION=%08lx\n", *((unsigned long *) regs->pc));
 	send_sig(SIGILL, current, 1);
 }
 
@@ -243,8 +244,10 @@ void handle_cp_exception(struct pt_regs *regs, unsigned long pc, unsigned long n
 void handle_hw_divzero(struct pt_regs *regs, unsigned long pc, unsigned long npc,
 		       unsigned long psr)
 {
+#if 0
 	printk("Divide By Zero Exception at PC %08lx NPC %08lx PSR %08lx\n",
 	       pc, npc, psr);
+#endif
 	send_sig(SIGILL, current, 1);
 }
 

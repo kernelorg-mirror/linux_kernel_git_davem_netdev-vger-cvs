@@ -1,4 +1,4 @@
-/* $Id: systbls.S,v 1.32 1996-03-16 05:24:19 davem Exp $
+/* $Id: systbls.S,v 1.33 1996-03-23 02:39:20 davem Exp $
  * systbls.S: System call entry point tables for OS compatability.
  *            The native Linux system call table lives here also.
  *
@@ -366,3 +366,20 @@ C_LABEL(bsd_sys_table):
 	.long C_LABEL(sunos_nosys)/*MINHERIT*/, C_LABEL(sunos_nosys)/*RFORK*/
 
 	/* One thing left, Solaris syscall table, TODO */
+	.globl	C_LABEL(solaris_sys_table)
+C_LABEL(solaris_sys_table):
+	.long C_LABEL(sys_ni_syscall), C_LABEL(sys_exit), C_LABEL(sys_fork)
+	.long C_LABEL(sys_read), C_LABEL(sys_write)
+	.long C_LABEL(solaris_open), C_LABEL(sys_close), C_LABEL(sys_wait4)
+	.long C_LABEL(sys_creat), C_LABEL(sys_link), C_LABEL(sys_unlink)
+	.long C_LABEL(sys_ni_syscall), C_LABEL(sys_chdir), C_LABEL(sys_time)
+	.long C_LABEL(sys_mknod), C_LABEL(sys_chmod), C_LABEL(sys_chown)
+	.long C_LABEL(sys_brk), C_LABEL(sys_stat), C_LABEL(sys_lseek),
+	.long C_LABEL(sunos_getpid), C_LABEL(sys_ni_syscall)
+	.long C_LABEL(sys_ni_syscall), C_LABEL(sys_setuid),
+	.long C_LABEL(sunos_getuid), C_LABEL(sys_stime), C_LABEL(sys_ni_syscall)
+	.long C_LABEL(sys_alarm), C_LABEL(sys_ni_syscall), C_LABEL(sys_pause)
+	.long C_LABEL(sys_utime), C_LABEL(sys_ni_syscall), C_LABEL(sys_ni_syscall),
+	.long C_LABEL(sys_access), C_LABEL(sys_nice), C_LABEL(sys_ni_syscall)
+	.long C_LABEL(sys_sync), C_LABEL(sys_kill), C_LABEL(sys_ni_syscall)
+

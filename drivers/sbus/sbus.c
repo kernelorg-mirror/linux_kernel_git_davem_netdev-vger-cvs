@@ -105,7 +105,7 @@ fill_sbus_device(int nd, struct linux_sbus_device *sbus_dev)
 	if(sbus_dev->num_irqs == 0) sbus_dev->irqs[0].pri=0;
 
 #ifdef DEBUG_FILL
-	prom_printf("Found %s at SBUS slot %d offset %08lx irq-level %d\n",
+	prom_printf("Found %s at SBUS slot %x offset %08lx irq-level %d\n",
 	       sbus_dev->prom_name, sbus_dev->slot, sbus_dev->offset,
 	       sbus_dev->irqs[0].pri);
 	prom_printf("Base address %08lx\n", sbus_dev->sbus_addr);

@@ -1,4 +1,4 @@
-/* $Id: ioport.c,v 1.16 1996-03-14 08:42:01 davem Exp $
+/* $Id: ioport.c,v 1.17 1996-03-23 02:39:13 davem Exp $
  * ioport.c:  Simple io mapping allocator.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -31,7 +31,7 @@ static long next_free_region = IOBASE_VADDR;
 static long dvma_next_free   = DVMA_VADDR;
 
 /*
- * sparc_alloc_dev:
+ * sparc_alloc_io:
  * Map and allocates an obio device.
  * Implements a simple linear allocator, you can force the function
  * to use your own mapping, but in practice this should not be used.

@@ -1,4 +1,4 @@
-/* $Id: entry.S,v 1.81 1996-03-10 19:35:04 davem Exp $
+/* $Id: entry.S,v 1.82 1996-03-23 02:39:07 davem Exp $
  * arch/sparc/kernel/entry.S:  Sparc trap low-level entry points.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -715,23 +715,18 @@ sun4c_fault:
 	.align	4
 	.globl	C_LABEL(srmmu_fault)
 C_LABEL(srmmu_fault):
-	/* Slot 1 */
 	mov	0x400, %l5
 	mov	0x300, %l4
 
-	/* Slot 2 */
 	lda	[%l5] ASI_M_MMUREGS, %l6	! read sfar first
 	lda	[%l4] ASI_M_MMUREGS, %l5	! read sfsr last
 
-	/* Slot 3 */
 	andn	%l6, 0xfff, %l6
 	srl	%l5, 6, %l5			! and encode all info into l7
 
-	/* Slot 4 */
 	and	%l5, 2, %l5
 	or	%l5, %l6, %l6
 
-	/* Slot 5 */
 	or	%l6, %l7, %l7			! l7 = [addr,write,txtfault]
 
 	SAVE_ALL
@@ -774,11 +769,12 @@ C_LABEL(sunos_indir):
 	ld	[%sp + REGWIN_SZ + PT_I1], %o0
 	ld	[%sp + REGWIN_SZ + PT_I2], %o1
 	ld	[%sp + REGWIN_SZ + PT_I3], %o2
+	mov	%o7, %l5
 	ld	[%sp + REGWIN_SZ + PT_I4], %o3
 	call	%l6
 	 ld	[%sp + REGWIN_SZ + PT_I5], %o4
 
-	b	scall_store_args		/* so stupid... */
+	jmp	%l5 + 0x8		/* so stupid... */
 	 nop
 
 #if 0 /* work in progress */
@@ -794,19 +790,22 @@ C_LABEL(sys_ptrace):
 	.align	4
 	.globl	C_LABEL(sys_execve)
 C_LABEL(sys_execve):
+	mov	%o7, %l5
 	call	C_LABEL(sparc_execve)
 	 add	%sp, REGWIN_SZ, %o0		! pt_regs *regs arg
 
-	b	scall_store_args
+	jmp	%l5 + 0x8
 	 nop
 
 	.align	4
 	.globl	C_LABEL(sys_pipe)
 C_LABEL(sys_pipe):
+	mov	%o7, %l5
+
 	call	C_LABEL(sparc_pipe)
 	 add	%sp, REGWIN_SZ, %o0		! pt_regs *regs arg
 
-	b	C_LABEL(ret_sys_call)
+	jmp	%l5 + 0x8
 	 nop
 
 	.align	4
@@ -850,6 +849,8 @@ C_LABEL(sys_sigreturn):
 	.globl	C_LABEL(sys_fork), C_LABEL(sys_vfork)
 C_LABEL(sys_vfork):
 C_LABEL(sys_fork):
+	mov	%o7, %l5
+
 	/* Save the kernel state as of now. */
 	FLUSH_ALL_KERNEL_WINDOWS;
 	STORE_WINDOW(sp)
@@ -863,12 +864,14 @@ C_LABEL(sys_fork):
 	call	C_LABEL(do_fork)
 	 add	%sp, REGWIN_SZ, %o2		! arg2:	pt_regs ptr
 
-	b	scall_store_args
+	jmp	%l5 + 0x8
 	 nop
 	
 	/* Whee, kernel threads! */
 	.globl	C_LABEL(sys_clone)
 C_LABEL(sys_clone):
+	mov	%o7, %l5
+
 	/* Save the kernel state as of now. */
 	FLUSH_ALL_KERNEL_WINDOWS;
 	STORE_WINDOW(sp)
@@ -885,10 +888,10 @@ C_LABEL(sys_clone):
 	call	C_LABEL(do_fork)
 	 add	%sp, REGWIN_SZ, %o2		! arg2:	pt_regs ptr
 
-	b	scall_store_args
+	jmp	%l5 + 0x8
 	 nop
 
-	/* All system calls enter here... */
+	/* Linux native and SunOS system calls enter here... */
 	.align	4
 	.globl	linux_sparc_syscall
 linux_sparc_syscall:
@@ -945,12 +948,10 @@ syscall_is_too_hard:
 	call	%l7
 	 ldd	[%sp + REGWIN_SZ + PT_I4], %o4
 
-scall_store_args:
 	st	%o0, [%sp + REGWIN_SZ + PT_I0]
 
 	.globl	C_LABEL(ret_sys_call)
 C_LABEL(ret_sys_call):
-	ld	[%sp + REGWIN_SZ + PT_I0], %o0
 	set	PSR_C, %l6
 	cmp	%o0, -ENOIOCTLCMD
 	bgeu	1f
@@ -966,6 +967,188 @@ C_LABEL(ret_sys_call):
 	 * Also, get abs(errno) to return to the process.
 	 */
 	sub	%g0, %o0, %o0
+	st	%o0, [%sp + REGWIN_SZ + PT_I0]
+	or	%l5, %l6, %l5
+	st	%l5, [%sp + REGWIN_SZ + PT_PSR]
+
+	/* Advance the pc and npc over the trap instruction. */
+2:
+	ld	[%sp + REGWIN_SZ + PT_NPC], %l1	/* pc  = npc   */
+	add	%l1, 0x4, %l2			/* npc = npc+4 */
+	st	%l1, [%sp + REGWIN_SZ + PT_PC]
+	st	%l2, [%sp + REGWIN_SZ + PT_NPC]
+
+	RESTORE_ALL
+
+	/* Solaris system calls enter here... */
+	.align	4
+	.globl	solaris_syscall
+solaris_syscall:
+	/* While we are here trying to optimize our lives
+	 * away, handle the easy bogus cases like a
+	 * ni_syscall or sysnum > NR_SYSCALLS etc.
+	 * In the cases where we cannot optimize the
+	 * call inline we don't really lose anything
+	 * performance wise because we are doing here
+	 * things which we did anyway in the original
+	 * routine.  The only added complexity is a
+	 * bit test, compare, and branch to decide
+	 * if we need to save process state or not.
+	 */
+
+	/* XXX TODO: When we have ptrace working test
+	 * XXX       test for PF_TRACESYS in task flags.
+	 */
+
+	/* Direct access to user regs, must faster. */
+	cmp	%g1, NR_SYSCALLS
+	blu,a	1f
+	 sll	%g1, 2, %l4
+
+	b	solaris_is_too_hard
+	 set	C_LABEL(sys_ni_syscall), %l7
+
+1:
+	ld	[%l7 + %l4], %l7
+
+	/* If bit-1 is set, this is a "fast" syscall.
+	 * This is the _complete_ overhead of this optimization,
+	 * and we save ourselves a load, so it evens out to nothing.
+	 */
+	andcc	%l7, 0x1, %g0
+	be	solaris_is_too_hard
+	 andn	%l7, 0x1, %l7
+
+	jmpl	%l7, %g0
+	 nop
+
+	.globl	solaris_is_too_hard
+solaris_is_too_hard:
+	rd	%wim, %l3
+	SAVE_ALL
+
+	wr	%l0, PSR_ET, %psr
+	WRITE_PAUSE
+
+2:
+	ldd	[%sp + REGWIN_SZ + PT_I0], %o0
+	st	%o0, [%sp + REGWIN_SZ + PT_G0]	! for restarting syscalls
+	ldd	[%sp + REGWIN_SZ + PT_I2], %o2
+	call	%l7
+	 ldd	[%sp + REGWIN_SZ + PT_I4], %o4
+
+	st	%o0, [%sp + REGWIN_SZ + PT_I0]
+	set	PSR_C, %l6
+	cmp	%o0, -ENOIOCTLCMD
+	bgeu	1f
+	 ld	[%sp + REGWIN_SZ + PT_PSR], %l5
+
+	/* System call success, clear Carry condition code. */		
+	andn	%l5, %l6, %l5
+	b	2f
+	 st	%l5, [%sp + REGWIN_SZ + PT_PSR]	
+
+1:
+	/* System call failure, set Carry condition code.
+	 * Also, get abs(errno) to return to the process.
+	 */
+	sub	%g0, %o0, %o0
+	sethi	%hi(C_LABEL(solaris_xlatb_rorl)), %o3
+	or	%o3, %lo(C_LABEL(solaris_xlatb_rorl)), %o3
+	sll	%o0, 2, %o0
+	ld	[%o3 + %o0], %o0
+	st	%o0, [%sp + REGWIN_SZ + PT_I0]
+	or	%l5, %l6, %l5
+	st	%l5, [%sp + REGWIN_SZ + PT_PSR]
+
+	/* Advance the pc and npc over the trap instruction. */
+2:
+	ld	[%sp + REGWIN_SZ + PT_NPC], %l1	/* pc  = npc   */
+	add	%l1, 0x4, %l2			/* npc = npc+4 */
+	st	%l1, [%sp + REGWIN_SZ + PT_PC]
+	st	%l2, [%sp + REGWIN_SZ + PT_NPC]
+
+	RESTORE_ALL
+
+	/* {net, open}bsd system calls enter here... */
+	.align	4
+	.globl	bsd_syscall
+bsd_syscall:
+	/* While we are here trying to optimize our lives
+	 * away, handle the easy bogus cases like a
+	 * ni_syscall or sysnum > NR_SYSCALLS etc.
+	 * In the cases where we cannot optimize the
+	 * call inline we don't really lose anything
+	 * performance wise because we are doing here
+	 * things which we did anyway in the original
+	 * routine.  The only added complexity is a
+	 * bit test, compare, and branch to decide
+	 * if we need to save process state or not.
+	 */
+
+	/* XXX TODO: When we have ptrace working test
+	 * XXX       test for PF_TRACESYS in task flags.
+	 */
+
+	/* Direct access to user regs, must faster. */
+	cmp	%g1, NR_SYSCALLS
+	blu,a	1f
+	 sll	%g1, 2, %l4
+
+	b	bsd_is_too_hard
+	 set	C_LABEL(sys_ni_syscall), %l7
+
+1:
+	ld	[%l7 + %l4], %l7
+
+	/* If bit-1 is set, this is a "fast" syscall.
+	 * This is the _complete_ overhead of this optimization,
+	 * and we save ourselves a load, so it evens out to nothing.
+	 */
+	andcc	%l7, 0x1, %g0
+	be	bsd_is_too_hard
+	 andn	%l7, 0x1, %l7
+
+	jmpl	%l7, %g0
+	 nop
+
+	.globl	bsd_is_too_hard
+bsd_is_too_hard:
+	rd	%wim, %l3
+	SAVE_ALL
+
+	wr	%l0, PSR_ET, %psr
+	WRITE_PAUSE
+
+2:
+	ldd	[%sp + REGWIN_SZ + PT_I0], %o0
+	st	%o0, [%sp + REGWIN_SZ + PT_G0]	! for restarting syscalls
+	ldd	[%sp + REGWIN_SZ + PT_I2], %o2
+	call	%l7
+	 ldd	[%sp + REGWIN_SZ + PT_I4], %o4
+
+	st	%o0, [%sp + REGWIN_SZ + PT_I0]
+	set	PSR_C, %l6
+	cmp	%o0, -ENOIOCTLCMD
+	bgeu	1f
+	 ld	[%sp + REGWIN_SZ + PT_PSR], %l5
+
+	/* System call success, clear Carry condition code. */		
+	andn	%l5, %l6, %l5
+	b	2f
+	 st	%l5, [%sp + REGWIN_SZ + PT_PSR]	
+
+1:
+	/* System call failure, set Carry condition code.
+	 * Also, get abs(errno) to return to the process.
+	 */
+	sub	%g0, %o0, %o0
+#if 0 /* XXX todo XXX */
+	sethi	%hi(C_LABEL(bsd_xlatb_rorl), %o3
+	or	%o3, %lo(C_LABEL(bsd_xlatb_rorl)), %o3
+	sll	%o0, 2, %o0
+	ld	[%o3 + %o0], %o0
+#endif
 	st	%o0, [%sp + REGWIN_SZ + PT_I0]
 	or	%l5, %l6, %l5
 	st	%l5, [%sp + REGWIN_SZ + PT_PSR]

@@ -1,4 +1,4 @@
-/* $Id: head.h,v 1.24 1996-03-07 06:37:56 davem Exp $ */
+/* $Id: head.h,v 1.25 1996-03-23 02:40:04 davem Exp $ */
 #ifndef __SPARC_HEAD_H
 #define __SPARC_HEAD_H
 
@@ -54,14 +54,14 @@
 #define SOLARIS_SYSCALL_TRAP \
         sethi %hi(C_LABEL(sys_call_table)), %l7; \
         or %l7, %lo(C_LABEL(sys_call_table)), %l7; \
-        b linux_sparc_syscall; \
+        b solaris_syscall; \
         rd %psr, %l0;
 
 /* Software trap for Sparc-netbsd system calls. */
 #define NETBSD_SYSCALL_TRAP \
         sethi %hi(C_LABEL(sys_call_table)), %l7; \
         or %l7, %lo(C_LABEL(sys_call_table)), %l7; \
-        b linux_sparc_syscall; \
+        b bsd_syscall; \
         rd %psr, %l0;
 
 /* The Get Condition Codes software trap for userland. */

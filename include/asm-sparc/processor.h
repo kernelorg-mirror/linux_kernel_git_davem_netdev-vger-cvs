@@ -1,4 +1,4 @@
-/* $Id: processor.h,v 1.42 1996-03-18 12:22:50 davem Exp $
+/* $Id: processor.h,v 1.43 1996-03-23 02:40:05 davem Exp $
  * include/asm-sparc/processor.h
  *
  * Copyright (C) 1994 David S. Miller (davem@caip.rutgers.edu)
@@ -122,8 +122,6 @@ extern inline void start_thread(struct pt_regs * regs, unsigned long pc, unsigne
 	regs->pc = ((pc & (~3)) - 4);
 	regs->npc = regs->pc + 4;
 	regs->psr = saved_psr;
-	regs->u_regs[UREG_G1] = sp; /* Base of arg/env stack area */
-	regs->u_regs[UREG_G2] = regs->u_regs[UREG_G7] = regs->npc;
 	regs->u_regs[UREG_FP] = (sp - REGWIN_SZ);
 }
 

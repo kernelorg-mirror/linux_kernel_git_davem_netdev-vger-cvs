@@ -1,4 +1,4 @@
-/* $Id: time.c,v 1.9 1996-03-12 17:47:43 davem Exp $
+/* $Id: time.c,v 1.10 1996-03-23 02:39:23 davem Exp $
  * linux/arch/sparc/kernel/time.c
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -220,6 +220,11 @@ static void clock_probe(void)
 		master_l10_limit = real_limit;
 		master_l10_counter = real_limit + 1;
 		*master_l10_limit =  (((1000000/HZ) + 1) << 10);
+
+		/* Kill the PROM's level 14 time clicks or else we lose
+		 * keyboard strokes all over the place. GRRR.
+		 */
+		sun4m_timers->cpu_timers[0].l14_timer_limit = 0;
 	}
 }
 

@@ -1,4 +1,4 @@
-/* $Id: fault.c,v 1.55 1996-03-18 12:20:43 davem Exp $
+/* $Id: fault.c,v 1.56 1996-03-23 02:39:30 davem Exp $
  * fault.c:  Page fault handlers for the Sparc.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -171,7 +171,10 @@ good_area:
 	 */
 bad_area:
 	if(from_user) {
-		printk("USER faults at %08lx pc=%08lx\n", address, regs->pc);
+#if 0
+		printk("%s [%d]: faults at %08lx pc=%08lx\n",
+		       current->comm, current->pid, address, regs->pc);
+#endif
 		current->tss.sig_address = address;
 		current->tss.sig_desc = SUBSIG_NOMAPPING;
 		send_sig(SIGSEGV, current, 1);

@@ -863,7 +863,7 @@ cg6_mmap (struct inode *inode, struct file *file, struct vm_area_struct *vma, lo
 		case CG6_RAM:
 			map_size = size-page;
 			map_offset = get_phys ((uint) con_fb_base);
-			if (map_size > fb->type.fb_size)
+			if (map_size < fb->type.fb_size)
 				map_size = fb->type.fb_size;
 			break;
 		default:
@@ -1350,7 +1350,7 @@ sparc_console_probe(void)
 	fbinfo [0].type.fb_height = con_height;
 	fbinfo [0].type.fb_width  = con_width;
 	fbinfo [0].type.fb_depth  = con_depth;
-	fbinfo [0].type.fb_size   = (con_linebytes) * (con_height);
+	fbinfo [0].type.fb_size   = PAGE_ALIGN((con_linebytes) * (con_height));
 	fbinfo [0].base = (long) con_fb_base;
 	fbinfo [0].blanked = 0;
 
@@ -1428,8 +1428,6 @@ fontmask_bits[16] = {
     0xffffff00,
     0xffffffff
 };
-
-#define DEBUGGING_X
 
 int
 sun_blitc(unsigned int charattr, unsigned long addr)

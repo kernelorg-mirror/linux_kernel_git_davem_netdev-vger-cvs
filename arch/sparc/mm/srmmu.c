@@ -1,4 +1,4 @@
-/* $Id: srmmu.c,v 1.42 1996-03-18 12:20:48 davem Exp $
+/* $Id: srmmu.c,v 1.43 1996-03-23 02:39:33 davem Exp $
  * srmmu.c:  SRMMU specific routines for memory management.
  *
  * Copyright (C) 1995 David S. Miller  (davem@caip.rutgers.edu)
@@ -50,121 +50,7 @@ static struct srmmu_trans {
 	int size;
 } srmmu_map[SPARC_PHYS_BANKS];
 
-/* We avoid using complete pages for ptp/pte tables with this. */
-struct ptable_list {
-	struct ptable_list *next;
-};
-
-static struct ptable_list *little_chunks = 0; /* 256 bytes/morsel  */
-static struct ptable_list *big_chunks = 0;    /* 1024 bytes/morsel */
-
-static inline void *alloc_little_chunk(void)
-{
-	struct ptable_list *retval;
-	unsigned long addr, flags;
-
-	save_flags(flags); cli();
-	if(!little_chunks) {
-		struct ptable_list *follow;
-
-		retval = (struct ptable_list *) get_free_page(GFP_KERNEL);
-		if(!retval) {
-			restore_flags(flags);
-			return 0;
-		}
-		little_chunks = (struct ptable_list *)
-			(((unsigned long)retval) + SRMMU_PTE_TABLE_SIZE);
-
-		follow = little_chunks;
-		for(addr = (((unsigned long)little_chunks)+SRMMU_PTE_TABLE_SIZE);
-		    addr < (((unsigned long)retval) + PAGE_SIZE);
-		    addr += SRMMU_PTE_TABLE_SIZE) {
-			follow->next = (struct ptable_list *) addr;
-			follow = follow->next;
-		}
-		follow->next = 0;
-
-		restore_flags(flags);
-		return retval;
-	}
-	retval = little_chunks;
-	little_chunks = little_chunks->next;
-	for(addr = (unsigned long) retval;
-	    addr < ((unsigned long) retval) + SRMMU_PTE_TABLE_SIZE;
-	    addr += 4)
-		(*(unsigned long *)addr) = 0;
-	restore_flags(flags);
-	return retval;
-}
-
-static inline void *alloc_big_chunk(void)
-{
-	struct ptable_list *retval;
-	unsigned long addr, flags;
-
-	save_flags(flags); cli();
-	if(!big_chunks) {
-		struct ptable_list *follow;
-
-		retval = (struct ptable_list *) get_free_page(GFP_KERNEL);
-		if(!retval) {
-			restore_flags(flags);
-			return 0;
-		}
-		big_chunks = (struct ptable_list *)
-			(((unsigned long)retval) + SRMMU_PGD_TABLE_SIZE);
-
-		follow = big_chunks;
-		for(addr = (((unsigned long)big_chunks)+SRMMU_PGD_TABLE_SIZE);
-		    addr < (((unsigned long)retval) + PAGE_SIZE);
-		    addr += SRMMU_PGD_TABLE_SIZE) {
-			follow->next = (struct ptable_list *) addr;
-			follow = follow->next;
-		}
-		follow->next = 0;
-
-		restore_flags(flags);
-		return retval;
-	}
-	retval = big_chunks;
-	big_chunks = big_chunks->next;
-	for(addr = (unsigned long) retval;
-	    addr < ((unsigned long) retval) + SRMMU_PGD_TABLE_SIZE;
-	    addr += 4)
-		(*(unsigned long *)addr) = 0;
-	restore_flags(flags);
-	return retval;
-}
-
-#define NEW_PGD   (pgd_t *) alloc_big_chunk
-#define NEW_PMD   (pmd_t *) alloc_little_chunk
-#define NEW_PTE   (pte_t *) alloc_little_chunk
-
-static inline void free_little_chunk(void *morsel)
-{
-	struct ptable_list *real = morsel;
-	unsigned long flags;
-
-	save_flags(flags); cli();
-	real->next = little_chunks;
-	little_chunks = real;
-	restore_flags(flags);
-}
-
-static inline void free_big_chunk(void *morsel)
-{
-	struct ptable_list *real = morsel;
-	unsigned long flags;
-
-	save_flags(flags); cli();
-	real->next = big_chunks;
-	big_chunks = real;
-	restore_flags(flags);
-}
-
-#define FREE_PGD(chunk)  free_big_chunk((void *)(chunk))
-#define FREE_PMD(chunk)  free_little_chunk((void *)(chunk))
-#define FREE_PTE(chunk)  free_little_chunk((void *)(chunk))
+static int can_cache_ptables = 1; /* Grrr... */
 
 /* Physical memory can be _very_ non-contiguous on the sun4m, especially
  * the SS10/20 class machines and with the latest openprom revisions.
@@ -389,6 +275,218 @@ static void srmmu_update_rootmmu_dir(struct task_struct *tsk, pgd_t *pgdp)
 		srmmu_ctxd_set(&srmmu_context_table[tsk->mm->context], pgdp);
 }
 
+#if 0 /* XXX There are some 'leaks' in this stuff. XXX */
+
+/* We avoid wasting complete pages for ptp/pte tables with this. */
+struct ptable_list {
+	struct ptable_list *next;
+};
+
+static struct ptable_list *little_chunks = 0; /* 256 bytes/morsel  */
+static struct ptable_list *big_chunks = 0;    /* 1024 bytes/morsel */
+static int num_little_chunks = 0;
+static int num_big_chunks = 0;
+
+/* For garbage collection. */
+#define LITTLE_CHUNK_WATER     160
+#define BIG_CHUNK_WATER         40
+
+static inline void srmmu_uncache_page(unsigned long addr)
+{
+	pgd_t *pgdp = srmmu_pgd_offset(init_task.mm, addr);
+	pmd_t *pmdp = srmmu_pmd_offset(pgdp, addr);
+	pte_t *ptep = srmmu_pte_offset(pmdp, addr);
+
+	pte_val(*ptep) &= ~SRMMU_CACHE;
+	invalidate_all();
+}
+
+static inline void srmmu_recache_page(unsigned long addr)
+{
+	pgd_t *pgdp = srmmu_pgd_offset(init_task.mm, addr);
+	pmd_t *pmdp = srmmu_pmd_offset(pgdp, addr);
+	pte_t *ptep = srmmu_pte_offset(pmdp, addr);
+
+	pte_val(*ptep) |= SRMMU_CACHE;
+	invalidate_all();
+}
+
+static inline void *alloc_little_chunk(void)
+{
+	struct ptable_list *retval;
+	unsigned long addr, flags;
+
+	save_flags(flags); cli();
+	if(!little_chunks) {
+		struct ptable_list *follow;
+
+		retval = (struct ptable_list *) get_free_page(GFP_KERNEL);
+		if(!retval) {
+			restore_flags(flags);
+			return 0;
+		}
+		if(!can_cache_ptables)
+			srmmu_uncache_page((unsigned long) retval);
+		little_chunks = (struct ptable_list *)
+			(((unsigned long)retval) + SRMMU_PTE_TABLE_SIZE);
+
+		follow = little_chunks;
+		for(addr = (((unsigned long)little_chunks)+SRMMU_PTE_TABLE_SIZE);
+		    addr < (((unsigned long)retval) + PAGE_SIZE);
+		    addr += SRMMU_PTE_TABLE_SIZE) {
+			follow->next = (struct ptable_list *) addr;
+			follow = follow->next;
+		}
+		follow->next = 0;
+		num_little_chunks = 15;
+
+		restore_flags(flags);
+		return retval;
+	}
+	retval = little_chunks;
+	little_chunks = little_chunks->next;
+	for(addr = (unsigned long) retval;
+	    addr < ((unsigned long) retval) + SRMMU_PTE_TABLE_SIZE;
+	    addr += 4)
+		(*(unsigned long *)addr) = 0;
+
+	num_little_chunks--;
+	restore_flags(flags);
+	return retval;
+}
+
+static inline void *alloc_big_chunk(void)
+{
+	struct ptable_list *retval;
+	unsigned long addr, flags;
+
+	save_flags(flags); cli();
+	if(!big_chunks) {
+		struct ptable_list *follow;
+
+		retval = (struct ptable_list *) get_free_page(GFP_KERNEL);
+		if(!retval) {
+			restore_flags(flags);
+			return 0;
+		}
+		if(!can_cache_ptables)
+			srmmu_uncache_page((unsigned long) retval);
+		big_chunks = (struct ptable_list *)
+			(((unsigned long)retval) + SRMMU_PGD_TABLE_SIZE);
+
+		follow = big_chunks;
+		for(addr = (((unsigned long)big_chunks)+SRMMU_PGD_TABLE_SIZE);
+		    addr < (((unsigned long)retval) + PAGE_SIZE);
+		    addr += SRMMU_PGD_TABLE_SIZE) {
+			follow->next = (struct ptable_list *) addr;
+			follow = follow->next;
+		}
+		follow->next = 0;
+
+		num_big_chunks = 3;
+		restore_flags(flags);
+		return retval;
+	}
+	retval = big_chunks;
+	big_chunks = big_chunks->next;
+	for(addr = (unsigned long) retval;
+	    addr < ((unsigned long) retval) + SRMMU_PGD_TABLE_SIZE;
+	    addr += 4)
+		(*(unsigned long *)addr) = 0;
+
+	num_big_chunks--;
+	restore_flags(flags);
+	return retval;
+}
+
+#define NEW_PGD   (pgd_t *) alloc_big_chunk
+#define NEW_PMD   (pmd_t *) alloc_little_chunk
+#define NEW_PTE   (pte_t *) alloc_little_chunk
+
+#define SAME_PAGE(a, b) ((((unsigned long)(a))&PAGE_MASK) == (b))
+
+static inline void gc_little_chunks(void)
+{
+	struct ptable_list *pl = little_chunks;
+	struct ptable_list *ptmp, *prev = 0;
+	unsigned long page;
+	int cnt = 16;
+	
+	while(pl) {
+		ptmp = pl;
+		page = ((unsigned long) ptmp) & PAGE_MASK;
+		cnt--;
+		ptmp = ptmp->next;
+		while(ptmp) {
+			if(SAME_PAGE(ptmp, page))
+				cnt--;
+			ptmp = ptmp->next;
+		}
+		if(!cnt) {
+			/* free them */
+			ptmp = pl;
+			if(!prev)
+				little_chunks = little_chunks->next;
+			else
+				prev->next = ptmp->next;
+
+		}
+		prev = pl;
+		pl = pl->next;
+		cnt = 16;
+	}
+}
+
+static inline void gc_big_chunks(void)
+{
+	struct ptable_list *pl = big_chunks;
+	struct ptable_list *ptmp;
+}
+
+static inline void free_little_chunk(void *morsel)
+{
+	struct ptable_list *real = morsel;
+	unsigned long flags;
+
+	save_flags(flags); cli();
+	real->next = little_chunks;
+	little_chunks = real;
+
+	if(++num_little_chunks > LITTLE_CHUNK_WATER)
+		gc_little_chunks();
+	restore_flags(flags);
+}
+
+static inline void free_big_chunk(void *morsel)
+{
+	struct ptable_list *real = morsel;
+	unsigned long flags;
+
+	save_flags(flags); cli();
+	real->next = big_chunks;
+	big_chunks = real;
+
+	if(++num_big_chunks > BIG_CHUNK_WATER)
+		gc_big_chunks();
+	restore_flags(flags);
+}
+
+#define FREE_PGD(chunk)  free_big_chunk((void *)(chunk))
+#define FREE_PMD(chunk)  free_little_chunk((void *)(chunk))
+#define FREE_PTE(chunk)  free_little_chunk((void *)(chunk))
+
+#else
+
+/* The easy versions. */
+#define NEW_PGD() (pgd_t *) get_free_page(GFP_KERNEL)
+#define NEW_PMD() (pmd_t *) get_free_page(GFP_KERNEL)
+#define NEW_PTE() (pte_t *) get_free_page(GFP_KERNEL)
+#define FREE_PGD(chunk) free_page((unsigned long)(chunk))
+#define FREE_PMD(chunk) free_page((unsigned long)(chunk))
+#define FREE_PTE(chunk) free_page((unsigned long)(chunk))
+
+#endif
+
 /*
  * Allocate and free page tables. The xxx_kernel() versions are
  * used to allocate a kernel page table - this turns on ASN bits
@@ -597,7 +695,9 @@ static void swift_anal_set_pte(pte_t *ptep, pte_t pteval)
 #endif
 
 /* The following are all MBUS based SRMMU modules, and therefore could
- * be found in a multiprocessor configuration.
+ * be found in a multiprocessor configuration.  On the whole, these
+ * chips seems to be much more touchy about DVMA and page tables
+ * with respect to cache coherency.
  */
 
 /* Viking invalidates.  For Sun's mainline MBUS processor it is pretty much
@@ -665,7 +765,7 @@ static void cypress_invalidate_page(struct vm_area_struct *vmp, unsigned long pa
 static inline void hypersparc_invalidate_all(void)
 {
 	module_stats.invall++;
-	hyper_flush_all_combined();
+	hyper_flush_unconditional_combined();
 	hyper_flush_whole_icache();
 	srmmu_flush_whole_tlb();
 }
@@ -673,7 +773,7 @@ static inline void hypersparc_invalidate_all(void)
 static void hypersparc_invalidate_mm(struct mm_struct *mm)
 {
 	module_stats.invmm++;
-	hyper_flush_all_combined();
+	hyper_flush_unconditional_combined();
 	hyper_flush_whole_icache();
 	srmmu_flush_whole_tlb();
 }
@@ -681,7 +781,7 @@ static void hypersparc_invalidate_mm(struct mm_struct *mm)
 static void hypersparc_invalidate_range(struct mm_struct *mm, unsigned long start, unsigned long end)
 {
 	module_stats.invrnge++;
-	hyper_flush_all_combined();
+	hyper_flush_unconditional_combined();
 	hyper_flush_whole_icache();
 	srmmu_flush_whole_tlb();
 }
@@ -689,7 +789,7 @@ static void hypersparc_invalidate_range(struct mm_struct *mm, unsigned long star
 static void hypersparc_invalidate_page(struct vm_area_struct *vmp, unsigned long page)
 {
 	module_stats.invpg++;
-	hyper_flush_all_combined();
+	hyper_flush_unconditional_combined();
 	hyper_flush_whole_icache();
 	srmmu_flush_whole_tlb();
 }
@@ -858,12 +958,12 @@ unsigned long iommu_init(int iommund, unsigned long memory_start,
 	memory_start += ptsize;
 
 	/* Initialize new table. */
+	srmmu_uncache_iommu_page_table((unsigned long) iommu->page_table, ptsize);
+	invalidate_all();
 	memset(iommu->page_table, 0, ptsize);
 	srmmu_map_dvma_pages_for_iommu(iommu);
 	iommu->regs->base = srmmu_v2p((unsigned long) iommu->page_table) >> 4;
-	srmmu_uncache_iommu_page_table((unsigned long) iommu->page_table, ptsize);
 	iommu_invalidate(iommu->regs);
-	invalidate_all();
 
 	sbus->iommu = iommu;
 	printk("IOMMU: impl %d vers %d page table at %p of size %d bytes\n",
@@ -898,8 +998,8 @@ static char *srmmu_get_scsi_buffer(char *vaddr, unsigned long len, struct linux_
 
 	vaddr = (char *) (start | offset);
 	iopte_val(*iopte) = MKIOPTE(srmmu_v2p(page));
-	iommu_invalidate(iommu->regs);
 	invalidate_all();
+	iommu_invalidate(iommu->regs);
 
 	return vaddr;
 }
@@ -915,8 +1015,8 @@ static void srmmu_release_scsi_buffer(char *vaddr, unsigned long len, struct lin
 	page &= PAGE_MASK;
 	iopte = iommu->page_table + ((page - iommu->start) >> PAGE_SHIFT);
 	iopte_val(*iopte) = 0;
-	iommu_invalidate(iommu->regs);
 	invalidate_all();
+	iommu_invalidate(iommu->regs);
 }
 
 /* On the SRMMU we do not have the problems with limited tlb entries
@@ -1128,7 +1228,6 @@ static inline void srmmu_map_dvma_pages_for_cpu(unsigned long first, unsigned lo
 		pmdp = srmmu_pmd_offset(pgdp, start);
 		ptep = srmmu_pte_offset(pmdp, start);
 
-		/* Map with cacheable bit clear. */
 		srmmu_set_entry(ptep, pte_val(srmmu_mk_pte(first, dvma_prot)));
 
 		first += PAGE_SIZE;
@@ -1264,6 +1363,7 @@ static void (*poke_srmmu)(void);
 
 unsigned long srmmu_paging_init(unsigned long start_mem, unsigned long end_mem)
 {
+	unsigned long ptables_start;
 	int i, cpunode;
 	char node_str[128];
 
@@ -1284,7 +1384,7 @@ unsigned long srmmu_paging_init(unsigned long start_mem, unsigned long end_mem)
 		prom_halt();
 	}
 		
-	mempool = start_mem;
+	ptables_start = mempool = PAGE_ALIGN(start_mem);
 	memset(swapper_pg_dir, 0, PAGE_SIZE);
 	kbpage = (srmmu_hwprobe(KERNBASE) & SRMMU_PTE_PMASK) << 4;
 	srmmu_allocate_ptable_skeleton(KERNBASE, end_mem);
@@ -1305,6 +1405,21 @@ unsigned long srmmu_paging_init(unsigned long start_mem, unsigned long end_mem)
 	for(i = 0; i < num_contexts; i++)
 		srmmu_ctxd_set(&srmmu_context_table[i], swapper_pg_dir);
 
+	start_mem = PAGE_ALIGN(mempool);
+
+	/* Some SRMMU's are _very_ stupid indeed. */
+	if(!can_cache_ptables) {
+		for( ; ptables_start < start_mem; ptables_start += PAGE_SIZE) {
+			pgd_t *pgdp =
+				srmmu_pgd_offset(init_task.mm, ptables_start);
+			pmd_t *pmdp =
+				srmmu_early_pmd_offset(pgdp, ptables_start);
+			pte_t *ptep =
+				srmmu_early_pte_offset(pmdp, ptables_start);
+			pte_val(*ptep) &= ~SRMMU_CACHE;
+		}
+	}
+
 	invalidate_all();
 	srmmu_set_ctable_ptr((unsigned long) srmmu_ctx_table_phys);
 	nop(); nop(); nop(); nop(); nop(); nop(); nop(); nop();
@@ -1313,7 +1428,6 @@ unsigned long srmmu_paging_init(unsigned long start_mem, unsigned long end_mem)
 	invalidate_all();
 	poke_srmmu();
 
-	start_mem = PAGE_ALIGN(mempool);
 	start_mem = sparc_context_init(start_mem, num_contexts);
 	start_mem = free_area_init(start_mem, end_mem);
 
@@ -1329,13 +1443,22 @@ static char *srmmu_mmu_info(void)
 		"invmm\t\t: %d\n"
 		"invrnge\t\t: %d\n"
 		"invpg\t\t: %d\n"
-		"contexts\t: %d\n",
+		"contexts\t: %d\n"
+		"big_chunks\t: %d\n"
+		"little_chunks\t: %d\n",
 		srmmu_name,
 		module_stats.invall,
 		module_stats.invmm,
 		module_stats.invrnge,
 		module_stats.invpg,
-		num_contexts);
+		num_contexts,
+#if 0
+		num_big_chunks,
+		num_little_chunks
+#else
+		0, 0
+#endif
+		);
 	return srmmuinfo;
 }
 
@@ -1376,23 +1499,16 @@ void srmmu_is_bad(void)
 void poke_hypersparc(void)
 {
 	unsigned long mreg = srmmu_get_mmureg();
-	unsigned long addr;
 
-	/* Invalidate combined cache tags. */
-	for(addr = 0; addr < hyper_cache_size; addr += 32)
-		__asm__ __volatile("sta %%g0, [%0] 0xe\n\t" : :
-				   "r" (addr));
+	hyper_flush_unconditional_combined();
 
-	/* Keep things sane for now, cache in write-through mode. */
-	mreg &= ~(HYPERSPARC_CWENABLE | HYPERSPARC_CMODE | HYPERSPARC_WBENABLE);
-	mreg |= (HYPERSPARC_CENABLE);
+	mreg &= ~(HYPERSPARC_CWENABLE);
+	mreg |= (HYPERSPARC_CENABLE | HYPERSPARC_WBENABLE | HYPERSPARC_CMODE);
 	srmmu_set_mmureg(mreg);
+	hyper_clear_all_tags();
 
-	/* Carefully... very carefully... enable the ICACHE. */
 	hyper_flush_whole_icache();
-	put_ross_icr(0x2);
-	hyper_flush_whole_icache();
-	put_ross_icr(0x3);
+	put_ross_icr(HYPERSPARC_ICCR_FTD | HYPERSPARC_ICCR_ICE);
 }
 
 void init_hypersparc(void)
@@ -1400,6 +1516,7 @@ void init_hypersparc(void)
 	unsigned long mreg = srmmu_get_mmureg();
 
 	srmmu_name = "ROSS HyperSparc";
+	can_cache_ptables = 0; /* Grrr! */
 	if(mreg & HYPERSPARC_CSIZE)
 		hyper_cache_size = (256 * 1024);
 	else
@@ -1423,6 +1540,7 @@ void poke_cypress(void)
 
 void init_cypress_common(void)
 {
+	can_cache_ptables = 0; /* Grrr! */
 	invalidate_all = cypress_invalidate_all;
 	invalidate_mm = cypress_invalidate_mm;
 	invalidate_page = cypress_invalidate_page;
@@ -1521,6 +1639,7 @@ void init_swift(void)
 		srmmu_modtype = Swift_ok;
 		break;
 	};
+	can_cache_ptables = 1;
 	invalidate_all = swift_invalidate_all;
 	invalidate_mm = swift_invalidate_mm;
 	invalidate_page = swift_invalidate_page;
@@ -1552,6 +1671,7 @@ void init_tsunami(void)
 
 	srmmu_name = "TI Tsunami";
 	srmmu_modtype = Tsunami;
+	can_cache_ptables = 1;
 	invalidate_all = tsunami_invalidate_all;
 	invalidate_mm = tsunami_invalidate_mm;
 	invalidate_page = tsunami_invalidate_page;
@@ -1576,6 +1696,7 @@ void poke_viking(void)
 				     "r" (MXCC_EREG), "i" (ASI_M_MXCC),
 				     "r" (MXCC_CREG) : "g2", "g3");
 		mxcc_control |= (MXCC_CTL_ECE | MXCC_CTL_PRE | MXCC_CTL_MCE);
+		mxcc_control &= ~(MXCC_CTL_RRC);
 		__asm__ __volatile__("sta %0, [%1] %2\n\t" : :
 				     "r" (mxcc_control), "r" (MXCC_CREG),
 				     "i" (ASI_M_MXCC));
@@ -1585,6 +1706,11 @@ void poke_viking(void)
 	}
 
 	/* prefetch is not safe, for now... */
+	viking_unlock_icache();
+	viking_flush_icache();
+	viking_unlock_dcache();
+	viking_flush_dcache();
+	mreg |= VIKING_SPENABLE;
 	mreg |= (VIKING_DCENABLE | VIKING_ICENABLE);
 	mreg |= (VIKING_SBENABLE | VIKING_PSO);
 	mreg &= ~(VIKING_ACENABLE);
@@ -1597,6 +1723,7 @@ void init_viking(void)
 
 	/* Ahhh, the viking.  SRMMU VLSI abortion number two... */
 
+	can_cache_ptables = 1;
 	if(mreg & VIKING_MMODE) {
 		srmmu_name = "TI Viking";
 		viking_mxcc_present = 0;
@@ -1698,6 +1825,7 @@ static void patch_window_trap_handlers(void)
 	PATCH_BRANCH(rtrap_mmu_patchme, srmmu_rett_stackchk);
 	PATCH_BRANCH(sparc_ttable[SP_TRAP_TFLT].inst_three, srmmu_fault);
 	PATCH_BRANCH(sparc_ttable[SP_TRAP_DFLT].inst_three, srmmu_fault);
+	PATCH_BRANCH(sparc_ttable[SP_TRAP_DACC].inst_three, srmmu_fault);
 }
 
 /* Load up routines and constants for sun4m mmu */

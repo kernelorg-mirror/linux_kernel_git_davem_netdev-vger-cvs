@@ -1,10 +1,11 @@
-/* $Id: system.h,v 1.26 1996-03-08 01:19:41 miguel Exp $ */
+/* $Id: system.h,v 1.27 1996-03-23 02:40:12 davem Exp $ */
 #ifndef __SPARC_SYSTEM_H
 #define __SPARC_SYSTEM_H
 
 #include <linux/kernel.h>
 
 #include <asm/segment.h>
+
 #ifdef __KERNEL__
 #include <asm/page.h>
 #include <asm/oplib.h>
@@ -51,6 +52,8 @@ extern void sparc_switch_to(void *new_task);
 		          switch_to_context(next); \
 			  prev->tss.current_ds = active_ds; \
                           active_ds = next->tss.current_ds; \
+			  if(last_task_used_math != next) \
+				  next->tss.kregs->psr &= ~PSR_EF; \
                           sparc_switch_to(next); \
                      } while(0)
 

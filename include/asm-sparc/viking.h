@@ -1,4 +1,4 @@
-/* $Id: viking.h,v 1.8 1996-03-12 17:48:19 davem Exp $
+/* $Id: viking.h,v 1.9 1996-03-23 02:40:14 davem Exp $
  * viking.h:  Defines specific to the GNU/Viking MBUS module.
  *            This is SRMMU stuff.
  *
@@ -103,6 +103,18 @@ extern inline void viking_flush_dcache(void)
 {
 	__asm__ __volatile__("sta %%g0, [%%g0] %0\n\t" : :
 			     "i" (ASI_M_DC_FLCLEAR));
+}
+
+extern inline void viking_unlock_icache(void)
+{
+	__asm__ __volatile__("sta %%g0, [%0] %1\n\t" : :
+			     "r" (0x80000000), "i" (ASI_M_IC_FLCLEAR));
+}
+
+extern inline void viking_unlock_dcache(void)
+{
+	__asm__ __volatile__("sta %%g0, [%0] %1\n\t" : :
+			     "r" (0x80000000), "i" (ASI_M_DC_FLCLEAR));
 }
 
 /* MXCC stuff... */

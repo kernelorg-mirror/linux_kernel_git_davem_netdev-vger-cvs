@@ -17,6 +17,7 @@ static char *version =
 	"sunlance.c:v1.4 17/Feb/96 Miguel de Icaza (miguel@nuclecu.unam.mx)\n";
 
 static char *lancestr = "LANCE";
+static char *lanceDMA = "LANCE DMA";
 
 #include <linux/kernel.h>
 #include <linux/sched.h>
@@ -521,6 +522,7 @@ lance_open (struct device *dev)
     status = init_restart_lance (lp);
     if (lp->ledma)
 	lp->ledma->regs->cond_reg |= DMA_INT_ENAB;
+
 #if 0
     /* To emulate SunOS, we add a route to the local network */
     rt_add (RTF_UP,
@@ -569,8 +571,10 @@ lance_reset (struct device *dev)
 	lp->ledma->regs->cond_reg &= ~DMA_RST_ENET;
 	lp->ledma->regs->cond_reg |= DMA_INT_ENAB;
     }
+
     lance_init_ring (dev);
     load_csrs (lp);
+
     dev->trans_start = jiffies;
     dev->interrupt = 0;
     dev->start = 1;
@@ -720,6 +724,8 @@ int sparc_lance_probe (struct device *dev)
     static unsigned version_printed = 0;
     int    i;
     int    found = 0;
+    int    aui = 0;
+    char   cselect[64];
     struct linux_sbus *bus;
     struct linux_sbus_device *sdev = 0;
     struct Linux_SBus_DMA *ledma = 0;
@@ -738,6 +744,10 @@ int sparc_lance_probe (struct device *dev)
 	    if (strcmp (sdev->prom_name, "ledma") == 0){
 		ledma = find_ledma (sdev);
 		found = 1;
+		prom_getstring(sdev->prom_node, "cable-selection", cselect,
+			       sizeof(cselect));
+		if(!strcmp(cselect, "aui"))
+			aui = 1;
 		sdev = sdev->child;
 		break;
 	    }
@@ -782,11 +792,12 @@ int sparc_lance_probe (struct device *dev)
     memset ((char *)dev->priv, 0, sizeof (struct lance_private));
     
     lp->init_block = (void *)
-	sparc_dvma_malloc (sizeof (struct lance_init_block), lancestr);
+	sparc_dvma_malloc (sizeof (struct lance_init_block), lanceDMA);
     
     lp->ll = ll;
     lp->name = lancestr;
     lp->ledma = ledma;
+
 
     /* This should never happen. */
     if ((int)(lp->init_block->brx_ring) & 0x07) {
