@@ -5,7 +5,7 @@
  *
  *		Implementation of the Transmission Control Protocol(TCP).
  *
- * Version:	$Id: tcp_ipv4.c,v 1.178 1999-05-30 01:16:27 davem Exp $
+ * Version:	$Id: tcp_ipv4.c,v 1.179 1999-06-02 03:50:58 davem Exp $
  *
  *		IPv4 specific functions
  *
@@ -1698,6 +1698,7 @@ int tcp_v4_rcv(struct sk_buff *skb, unsigned short len)
 	/* Count it even if it's bad */
 	tcp_statistics.TcpInSegs++;
 
+	len = skb->len;
 	if (len < sizeof(struct tcphdr))
 		goto bad_packet;
 
@@ -1723,6 +1724,10 @@ int tcp_v4_rcv(struct sk_buff *skb, unsigned short len)
 	default:
 		/* CHECKSUM_UNNECESSARY */
 	}
+
+	if((th->doff * 4) < sizeof(struct tcphdr) ||
+	   len < (th->doff * 4))
+		goto bad_packet;
 
 #ifdef CONFIG_IP_TRANSPARENT_PROXY
 	if (IPCB(skb)->redirport)
