@@ -132,6 +132,11 @@ int unregister_sparcaudio_driver(struct sparcaudio_driver *drv)
 	kfree(driver->output_buffers);
 	kfree(driver->output_sizes);
 
+        /* Deallocate the queue of input buffers. */
+        for (i = 0; i < driver->num_input_buffers; i++)
+                free_page((unsigned long) driver->input_buffers[i]);
+        kfree(driver->input_buffers);
+
 	MOD_DEC_USE_COUNT;
 
 	driver = NULL;
@@ -795,6 +800,9 @@ static int sparcaudio_open(struct inode * inode, struct file * file)
 
 static int sparcaudio_release(struct inode * inode, struct file * file)
 {
+        /* Anything in the queue? */
+        sparcaudio_sync_output(driver);
+
 	/* Stop input */
 	driver->ops->stop_input(driver);
 	driver->input_active = 0;
