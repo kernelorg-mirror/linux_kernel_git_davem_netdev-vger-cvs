@@ -163,7 +163,7 @@ static void bfs_delete_inode(struct inode * inode)
 	if (di->i_ino) {
 		s->su_freeb += BFS_FILEBLOCKS(di);
 		s->su_freei++;
-		clear_bit(di->i_ino, (long *) s->su_imap);
+		clear_bit(di->i_ino, s->su_imap);
 		dump_imap("delete_inode", s);
 	}
 	di->i_ino = 0;
@@ -227,7 +227,7 @@ void dump_imap(const char *prefix, struct super_block * s)
 		return;
 	for (i=s->su_lasti; i>=0; i--) {
 		if (i>PAGE_SIZE-100) break;
-		if (test_bit(i, (long *) s->su_imap))
+		if (test_bit(i, s->su_imap))
 			strcat(tmpbuf, "1");
 		else
 			strcat(tmpbuf, "0");
@@ -276,7 +276,7 @@ static struct super_block * bfs_read_super(struct super_block * s,
 		goto out;
 	memset(s->su_imap, 0, imap_len);
 	for (i=0; i<BFS_ROOT_INO; i++) 
-		set_bit(i, (long *) s->su_imap);
+		set_bit(i, s->su_imap);
 
 	s->s_op = &bfs_sops;
 	inode = iget(s, BFS_ROOT_INO);
@@ -302,7 +302,7 @@ static struct super_block * bfs_read_super(struct super_block * s,
 		if (inode->iu_dsk_ino == 0)
 			s->su_freei++;
 		else {
-			set_bit(i, (long *) s->su_imap);
+			set_bit(i, s->su_imap);
 			s->su_freeb -= inode->i_blocks;
 			if (inode->iu_eblock > s->su_lf_eblk) {
 				s->su_lf_eblk = inode->iu_eblock;
