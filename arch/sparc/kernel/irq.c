@@ -1,4 +1,4 @@
-/*  $Id: irq.c,v 1.90 1998-10-13 03:50:40 jj Exp $
+/*  $Id: irq.c,v 1.91 1998-10-14 07:04:17 jj Exp $
  *  arch/sparc/kernel/irq.c:  Interrupt request handling routines. On the
  *                            Sparc the IRQ's are basically 'cast in stone'
  *                            and you are supposed to probe the prom's device
@@ -268,11 +268,11 @@ static inline void wait_on_irq(int cpu, unsigned long where)
 
 		for (;;) {
 			STUCK;
-#if 0
+
 			__sti();
 			SYNC_OTHER_CORES(cpu);
 			__cli();
-#endif
+
 			if (atomic_read(&global_irq_count))
 				continue;
 			if (*((unsigned char *)&global_irq_lock))
@@ -405,15 +405,13 @@ void __global_sti(void)
 unsigned long __global_save_flags(void)
 {
 	int retval;
-	int local_enabled;
+	int local_enabled = 0;
 	unsigned long flags;
 
 	__save_flags(flags);
 
 	if ((flags & PSR_PIL) != PSR_PIL)
 		local_enabled = 1;
-	else
-		local_enabled = 0;
 
 	/* default to local */
 	retval = 2 + local_enabled;
@@ -610,12 +608,13 @@ int request_fast_irq(unsigned int irq,
 	/* If this is flagged as statically allocated then we use our
 	 * private struct which is never freed.
 	 */
-	if (irqflags & SA_STATIC_ALLOC)
+	if (irqflags & SA_STATIC_ALLOC) {
 	    if (static_irq_count < MAX_STATIC_ALLOC)
 		action = &static_irqaction[static_irq_count++];
 	    else
 		printk("Fast IRQ%d (%s) SA_STATIC_ALLOC failed using kmalloc\n",
 		       irq, devname);
+	}
 	
 	if (action == NULL)
 	    action = (struct irqaction *)kmalloc(sizeof(struct irqaction),
@@ -703,11 +702,12 @@ int request_irq(unsigned int irq,
 	/* If this is flagged as statically allocated then we use our
 	 * private struct which is never freed.
 	 */
-	if (irqflags & SA_STATIC_ALLOC)
+	if (irqflags & SA_STATIC_ALLOC) {
 	    if (static_irq_count < MAX_STATIC_ALLOC)
 		action = &static_irqaction[static_irq_count++];
 	    else
 		printk("Request for IRQ%d (%s) SA_STATIC_ALLOC failed using kmalloc\n",irq, devname);
+	}
 	
 	if (action == NULL)
 	    action = (struct irqaction *)kmalloc(sizeof(struct irqaction),

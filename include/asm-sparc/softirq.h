@@ -120,6 +120,11 @@ static inline void softirq_endlock(int cpu)
 #define clear_active_bhs(x)	(bh_active &= ~(x))
 #define mark_bh(nr)		(bh_active |= (1 << (nr)))
 
+/* These are for the irq's testing the lock */
+#define softirq_trylock(cpu)	(local_bh_count[cpu] ? 0 : (local_bh_count[cpu]=1))
+#define softirq_endlock(cpu)	(local_bh_count[cpu] = 0)
+#define synchronize_bh()	barrier()
+
 /*
  * These use a mask count to correctly handle
  * nested disable/enable calls
@@ -161,11 +166,6 @@ extern inline void end_bh_atomic(void)
 	barrier();
 	local_bh_count[smp_processor_id()]--;
 }
-
-/* These are for the irq's testing the lock */
-#define softirq_trylock(cpu)	(local_bh_count[cpu] ? 0 : (local_bh_count[cpu]=1))
-#define softirq_endlock(cpu)	(local_bh_count[cpu] = 0)
-#define synchronize_bh()	barrier()
 
 #endif	/* SMP */
 

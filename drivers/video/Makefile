@@ -451,7 +451,7 @@ endif
 
 include $(TOPDIR)/Rules.make
 
-promcon_tbl.c: prom.uni
+promcon_tbl.c: prom.uni ../char/conmakehash
 	../char/conmakehash prom.uni | \
 	sed -e '/#include <[^>]*>/p' -e 's/types/init/' \
 	    -e 's/dfont\(_uni.*\]\)/promfont\1 __initdata/' > promcon_tbl.c

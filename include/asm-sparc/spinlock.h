@@ -310,7 +310,7 @@ extern __inline__ void _read_unlock(rwlock_t *rw)
 	__asm__ __volatile__("
 	mov	%%o7, %%g4
 	call	___rw_read_exit
-	 ldstub	[%%g1 + 2], %%g2
+	 ldstub	[%%g1 + 3], %%g2
 "	: /* no outputs */
 	: "r" (lp)
 	: "g2", "g4", "g7", "memory", "cc");
