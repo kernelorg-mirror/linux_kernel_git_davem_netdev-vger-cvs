@@ -1,5 +1,5 @@
 /*
- * $Id: pci.c,v 1.41 1997/08/16 07:47:12 davem Exp $
+ * $Id: pci.c,v 1.42 1997/08/17 22:39:55 ecd Exp $
  *
  * PCI services that are built on top of the BIOS32 service.
  *
@@ -827,7 +827,7 @@ static int sprint_dev_config(struct pci_dev *dev, char *buf, int size)
 		if (len + 40 > size) {
 			return -1;
 		}
-		len += sprintf(buf + len, "IRQ %d.  ", dev->irq);
+		len += sprintf(buf + len, "IRQ %x.  ", dev->irq);
 	}
 
 	if (dev->master) {

@@ -1,4 +1,4 @@
-/* $Id: psycho.c,v 1.19 1997-08-29 13:01:51 davem Exp $
+/* $Id: psycho.c,v 1.20 1997-08-31 03:11:17 davem Exp $
  * psycho.c: Ultra/AX U2P PCI controller support.
  *
  * Copyright (C) 1997 David S. Miller (davem@caipfs.rutgers.edu)
@@ -799,11 +799,11 @@ static unsigned long psycho_pcislot_imap_offset(unsigned long ino)
 		case 0:
 			return imap_offset(imap_b_slot0);
 		case 1:
-			return imap_offset(imap_b_slot0);
+			return imap_offset(imap_b_slot1);
 		case 2:
-			return imap_offset(imap_b_slot0);
+			return imap_offset(imap_b_slot2);
 		case 3:
-			return imap_offset(imap_b_slot0);
+			return imap_offset(imap_b_slot3);
 		default:
 			prom_printf("pcislot_imap: IMPOSSIBLE [%d:%d]\n",
 				    bus, slot);
@@ -909,7 +909,7 @@ unsigned int psycho_irq_build(unsigned int full_ino)
 	return pci_irq_encode(imap_off, 0 /* XXX */, ign, ino);
 }
 
-/* #define FIXUP_IRQ_DEBUG */
+#define FIXUP_IRQ_DEBUG
 
 static void fixup_irq(struct pci_dev *pdev,
 		      struct linux_pbm_info *pbm,
@@ -920,9 +920,9 @@ static void fixup_irq(struct pci_dev *pdev,
 	int err;
 
 #ifdef FIXUP_IRQ_DEBUG
-	prom_printf("fixup_irq[%s:%s]: ",
-		    pci_strvendor(pdev->vendor),
-		    pci_strdev(pdev->vendor, pdev->device));
+	printk("fixup_irq[%s:%s]: ",
+	       pci_strvendor(pdev->vendor),
+	       pci_strdev(pdev->vendor, pdev->device));
 #endif
 	err = prom_getproperty(node, "interrupts", (void *)&prom_irq, sizeof(prom_irq));
 	if(err == 0 || err == -1) {
@@ -936,8 +936,8 @@ static void fixup_irq(struct pci_dev *pdev,
 	if(((prom_irq & PSYCHO_IMAP_IGN) >> 6) == pbm->parent->upa_portid) {
 		pdev->irq = psycho_irq_build(prom_irq);
 #ifdef FIXUP_IRQ_DEBUG
-		prom_printf("fully specified prom_irq[%x] pdev->irq[%x]",
-			    prom_irq, pdev->irq);
+		printk("fully specified prom_irq[%x] pdev->irq[%x]",
+		       prom_irq, pdev->irq);
 #endif
 	} else {
 		unsigned int bus, slot, line;
@@ -949,7 +949,10 @@ static void fixup_irq(struct pci_dev *pdev,
 		 * the easy case first.
 		 */
 		if(pdev->bus->number == pbm->pci_first_busno) {
-			slot = (pdev->devfn >> 3) - 1;
+			if(pbm == &pbm->parent->pbm_A)
+				slot = (pdev->devfn >> 3) - 1;
+			else
+				slot = ((pdev->devfn >> 3) >> 1) - 1;
 		} else {
 			/* Underneath a bridge, use slot number of parent
 			 * bridge.
@@ -975,15 +978,15 @@ static void fixup_irq(struct pci_dev *pdev,
 						       pdev->devfn,
 						       PCI_INTERRUPT_LINE,
 						       &iline);
-			prom_printf("FIXED portid[%x] bus[%x] slot[%x] line[%x] irq[%x] "
-				    "iline[%x] ipin[%x] prom_irq[%x]",
-				    portid, bus>>4, slot>>2, line, pdev->irq,
-				    iline, ipin, prom_irq);
+			printk("FIXED portid[%x] bus[%x] slot[%x] line[%x] irq[%x] "
+			       "iline[%x] ipin[%x] prom_irq[%x]",
+			       portid, bus>>4, slot>>2, line, pdev->irq,
+			       iline, ipin, prom_irq);
 		} while(0);
 #endif
 	}
 #ifdef FIXUP_IRQ_DEBUG
-	prom_printf("\n");
+	printk("\n");
 #endif
 }
 

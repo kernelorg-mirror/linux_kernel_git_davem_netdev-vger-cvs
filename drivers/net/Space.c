@@ -108,6 +108,12 @@ __initfunc(static int ethif_probe(struct device *dev))
 	return 1;		/* ENXIO */
 
     if (1
+#ifdef CONFIG_HAPPYMEAL
+	/* Please keep this one first, we'd like the on-board ethernet
+	 * to be probed first before other PCI cards on Ultra/PCI.  -DaveM
+	 */
+	&& happy_meal_probe(dev)
+#endif
 #ifdef CONFIG_DGRS
 	&& dgrs_probe(dev)
 #endif
@@ -251,9 +257,6 @@ __initfunc(static int ethif_probe(struct device *dev))
 #endif
 #ifdef CONFIG_TLAN
 	&& tlan_probe(dev)
-#endif
-#ifdef CONFIG_HAPPYMEAL
-	&& happy_meal_probe(dev)
 #endif
 #ifdef CONFIG_SUNQE
 	&& qec_probe(dev)

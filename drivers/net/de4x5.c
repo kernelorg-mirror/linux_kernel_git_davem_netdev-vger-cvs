@@ -440,7 +440,6 @@ static c_char srom_repair_info[][100] = {
      0x00,0x18,}
 };
 
-
 #ifdef DE4X5_DEBUG
 static int de4x5_debug = DE4X5_DEBUG;
 #else
@@ -675,7 +674,7 @@ struct de4x5_private {
     struct {
 	void *priv;                         /* Original kmalloc'd mem addr  */
 	void *buf;                          /* Original kmalloc'd mem addr  */
-	int lock;                           /* Lock the cache accesses      */
+	unsigned long lock;                 /* Lock the cache accesses      */
 	s32 csr0;                           /* Saved Bus Mode Register      */
 	s32 csr6;                           /* Saved Operating Mode Reg.    */
 	s32 csr7;                           /* Saved IRQ Mask Register      */
@@ -843,7 +842,9 @@ static int     get_hw_addr(struct device *dev);
 static void    srom_repair(struct device *dev, int card);
 static int     test_bad_enet(struct device *dev, int status);
 
+#ifndef __sparc_v9__
 static void    eisa_probe(struct device *dev, u_long iobase);
+#endif
 static void    pci_probe(struct device *dev, u_long iobase);
 static struct  device *alloc_device(struct device *dev, u_long iobase);
 static struct  device *insert_device(struct device *dev, u_long iobase,
@@ -884,7 +885,9 @@ static int autoprobed = 0, loading_module = 0;
 #endif /* MODULE */
 
 static char name[DE4X5_NAME_LENGTH + 1];
+#ifndef __sparc_v9__
 static u_char de4x5_irq[] = EISA_ALLOWED_IRQ_LIST;
+#endif
 static int num_de4x5s = 0, num_eth = 0;
 static int cfrv = 0, useSROM = 0;
 
@@ -952,7 +955,9 @@ de4x5_probe(struct device *dev))
     int status = -ENODEV;
     u_long iobase = dev->base_addr;
 
+#ifndef __sparc_v9__
     eisa_probe(dev, iobase);
+#endif
     pci_probe(dev, iobase);
     
     /*
@@ -1080,7 +1085,7 @@ de4x5_hw_init(struct device *dev, u_long iobase))
 	** Set up the RX descriptor ring (Intels)
 	** Allocate contiguous receive buffers, long word aligned (Alphas) 
 	*/
-#if !defined(__alpha__) && !defined(__powerpc__) && !defined(DE4X5_DO_MEMCPY)
+#if !defined(__alpha__) && !defined(__powerpc__) && !defined(__sparc_v9__) && !defined(DE4X5_DO_MEMCPY)
 	for (i=0; i<NUM_RX_DESC; i++) {
 	    lp->rx_ring[i].status = 0;
 	    lp->rx_ring[i].des1 = RX_BUFF_SZ;
@@ -1156,7 +1161,7 @@ de4x5_hw_init(struct device *dev, u_long iobase))
 	    mii_get_phy(dev);
 	}
 	
-	printk("      and requires IRQ%d (provided by %s).\n", dev->irq,
+	printk("      and requires IRQ %x (provided by %s).\n", dev->irq,
 	       ((lp->bus == PCI) ? "PCI BIOS" : "EISA CNFG"));
     }
     
@@ -1889,6 +1894,7 @@ SetMulticastFilter(struct device *dev)
     return;
 }
 
+#ifndef __sparc_v9__
 /*
 ** EISA bus I/O device probe. Probe from slot 1 since slot 0 is usually
 ** the motherboard. Upto 15 EISA devices are supported.
@@ -1954,6 +1960,7 @@ eisa_probe(struct device *dev, u_long ioaddr))
     
     return;
 }
+#endif /* !(__sparc_v9__) */
 
 /*
 ** PCI bus I/O device probe
@@ -1973,11 +1980,12 @@ eisa_probe(struct device *dev, u_long ioaddr))
 __initfunc(static void
 pci_probe(struct device *dev, u_long ioaddr))
 {
-    u_char irq;
     u_char pb, pbus, dev_num, dnum, dev_fn;
     u_short dev_id, vendor, index, status;
+    u_int irq;
     u_int class = DE4X5_CLASS_CODE;
-    u_int device, iobase;
+    u_int device;
+    u_long iobase;
     struct bus_type *lp = &bus;
     struct device *tmp;
 
@@ -2001,6 +2009,14 @@ pci_probe(struct device *dev, u_long ioaddr))
 	dev_num = PCI_SLOT(dev_fn);
 
 	if ((!pbus && !dnum) || ((pbus == pb) && (dnum == dev_num))) {
+#ifdef __sparc_v9__
+	    struct pci_dev *pdev;
+
+	    for(pdev = pci_devices; pdev; pdev = pdev->next)
+		    if(pdev->bus->number == pb &&
+		       pdev->devfn == dev_fn)
+			    break;
+#endif
 	    device = 0;
 	    pcibios_read_config_word(pb, PCI_DEVICE, PCI_VENDOR_ID, &vendor);
 	    pcibios_read_config_word(pb, PCI_DEVICE, PCI_DEVICE_ID, &dev_id);
@@ -2027,12 +2043,21 @@ pci_probe(struct device *dev, u_long ioaddr))
 	    }
 
 	    /* Get the board I/O address */
+#ifdef __sparc_v9__
+	    iobase = pdev->base_address[0];
+#else
 	    pcibios_read_config_dword(pb, PCI_DEVICE, PCI_BASE_ADDRESS_0, &iobase);
+#endif
 	    iobase &= CBIO_MASK;
 
 	    /* Fetch the IRQ to be used */
+#ifdef __sparc_v9__
+	    irq = pdev->irq;
+#else
 	    pcibios_read_config_byte(pb, PCI_DEVICE, PCI_INTERRUPT_LINE, &irq);
-	    if ((irq == 0) || (irq == (u_char) 0xff)) continue;
+	    if ((irq == 0) || (irq == (u_char) 0xff))
+		    continue;
+#endif
 	    
 	    /* Check if I/O accesses and Bus Mastering are enabled */
 	    pcibios_read_config_word(pb, PCI_DEVICE, PCI_COMMAND, &status);
@@ -2593,7 +2618,8 @@ static int
 dc21140m_autoconf(struct device *dev)
 {
     struct de4x5_private *lp = (struct de4x5_private *)dev->priv;
-    int ana, anlpa, cap, cr, slnk, sr, iobase = dev->base_addr;
+    int ana, anlpa, cap, cr, slnk, sr;
+    u_long iobase = dev->base_addr;
     int next_tick = DE4X5_AUTOSENSE_MS;
     u_long imr, omr;
 
@@ -2944,7 +2970,7 @@ static int
 test_sym_link(struct device *dev, int msec)
 {
     struct de4x5_private *lp = (struct de4x5_private *)dev->priv;
-    int iobase = dev->base_addr;
+    u_long iobase = dev->base_addr;
     int gep = 0;
     
     if (lp->timeout < 0) {
@@ -2973,7 +2999,8 @@ static int
 test_mii_reg(struct device *dev, int reg, int mask, int pol, long msec)
 {
     struct de4x5_private *lp = (struct de4x5_private *)dev->priv;
-    int test, iobase = dev->base_addr;
+    int test;
+    u_long iobase = dev->base_addr;
     
     if (lp->timeout < 0) {
 	lp->timeout = msec/100;
@@ -3116,7 +3143,7 @@ de4x5_alloc_rx_buff(struct device *dev, int index, int len)
     struct de4x5_private *lp = (struct de4x5_private *)dev->priv;
     struct sk_buff *p;
 
-#if !defined(__alpha__) && !defined(__powerpc__) && !defined(DE4X5_DO_MEMCPY)
+#if !defined(__alpha__) && !defined(__powerpc__) && !defined(__sparc_v9__) && !defined(DE4X5_DO_MEMCPY)
     struct sk_buff *ret;
     u_long i=0, tmp;
 
@@ -4381,7 +4408,7 @@ static int
 mii_get_phy(struct device *dev)
 {
     struct de4x5_private *lp = (struct de4x5_private *)dev->priv;
-    int iobase = dev->base_addr;
+    u_long iobase = dev->base_addr;
     int i, j, k, n, limit=sizeof(phy_info)/sizeof(struct phy_table);
     int id;
     
@@ -4477,7 +4504,7 @@ static long
 de4x5_switch_mac_port(struct device *dev)
 {
     struct de4x5_private *lp = (struct de4x5_private *)dev->priv;
-    int iobase = dev->base_addr;
+    u_long iobase = dev->base_addr;
     s32 omr;
 
     /* Assert the OMR_PS bit in CSR6 */
@@ -4531,7 +4558,7 @@ static void
 yawn(struct device *dev, int state)
 {
     struct de4x5_private *lp = (struct de4x5_private *)dev->priv;
-    int iobase = dev->base_addr;
+    u_long iobase = dev->base_addr;
 
     if ((lp->chipset == DC21040) || (lp->chipset == DC21140)) return;
 
@@ -4630,7 +4657,7 @@ static void
 de4x5_dbg_mii(struct device *dev, int k)
 {
     struct de4x5_private *lp = (struct de4x5_private *)dev->priv;
-    int iobase = dev->base_addr;
+    u_long iobase = dev->base_addr;
     
     if (de4x5_debug & DEBUG_MII) {
 	printk("\nMII CR:  %x\n",mii_rd(MII_CR,lp->phy[k].addr,DE4X5_MII));
