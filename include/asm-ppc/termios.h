@@ -397,6 +397,9 @@ extern inline void trans_to_termio(struct termios * termios,
 	}
 }
 
+#define termios_to_userland(d, s) copy_to_user((d), (s), sizeof(struct termios))
+#define termios_from_userland(s, d) memcpy((d), (s), sizeof(struct termios))
+
 #endif	/* __KERNEL__ */
 
 #endif	/* _PPC_TERMIOS_H */

@@ -44,6 +44,9 @@ extern inline void trans_to_termio(struct termios * termios,
 	memcpy(termio->c_cc, termios->c_cc, NCC);
 }
 
+#define termios_to_userland(d, s) copy_to_user((d), (s), sizeof(struct termios))
+#define termios_from_userland(s, d) memcpy((d), (s), sizeof(struct termios))
+
 #endif	/* __KERNEL__ */
 
 #endif /* __ASM_MIPS_TERMIOS_H */
