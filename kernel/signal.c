@@ -162,11 +162,12 @@ asmlinkage int sys_sigaction(int signum, const struct sigaction * action,
 		return -EINVAL;
 	p = signum - 1 + current->sig->action;
 	if (action) {
-		int err = verify_area(VERIFY_READ, action,sigaction_size);
+		int err = verify_area(VERIFY_READ,action,sigaction_size);
 		if (err)
 			return err;
 		if (signum==SIGKILL || signum==SIGSTOP)
 			return -EINVAL;
+		memset((char *)&new_sa,0,sizeof(new_sa));
 		copy_from_user(&new_sa, action, sigaction_size);
 		if (new_sa.sa_handler != SIG_DFL && new_sa.sa_handler != SIG_IGN) {
 			err = verify_area(VERIFY_READ, new_sa.sa_handler, 1);
