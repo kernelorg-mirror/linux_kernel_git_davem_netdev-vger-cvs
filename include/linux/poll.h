@@ -54,6 +54,7 @@ extern inline void poll_wait(struct file * filp, struct wait_queue ** wait_addre
  * long-word (in fact, we'll round to 64 bytes).
  */
 
+
 #define KFDS_64BLOCK ((PAGE_SIZE/(6*64))*64)
 #define KFDS_NR (KFDS_64BLOCK*8 > NR_OPEN ? NR_OPEN : KFDS_64BLOCK*8)
 typedef unsigned long kernel_fd_set[KFDS_NR/__NFDBITS];
