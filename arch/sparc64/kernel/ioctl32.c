@@ -1,4 +1,4 @@
-/* $Id: ioctl32.c,v 1.32 1998-03-29 18:54:19 ecd Exp $
+/* $Id: ioctl32.c,v 1.33 1998-04-01 21:19:37 ecd Exp $
  * ioctl32.c: Conversion between 32bit and 64bit native ioctls.
  *
  * Copyright (C) 1997 Jakub Jelinek (jj@sunsite.mff.cuni.cz)
@@ -1311,6 +1311,7 @@ asmlinkage int sys32_ioctl(unsigned int fd, unsigned int cmd, u32 arg)
 	case SCSI_IOCTL_TAGGED_ENABLE:
 	case SCSI_IOCTL_TAGGED_DISABLE:
 	case SCSI_IOCTL_GET_BUS_NUMBER:
+	case SCSI_IOCTL_SEND_COMMAND:
 	
 	/* Big V */
 	case VT_SETMODE:
