@@ -525,6 +525,7 @@ void mem_init(unsigned long start_mem, unsigned long end_mem)
 	int codepages = 0;
 	int datapages = 0;
 	int initpages = 0;
+	extern unsigned int rtas_data, rtas_size;
 
 	end_mem &= PAGE_MASK;
 	high_memory = (void *) end_mem;
@@ -575,7 +576,10 @@ void mem_init(unsigned long start_mem, unsigned long end_mem)
 		if (!initrd_start ||
 		    addr < (initrd_start & PAGE_MASK) || addr >= initrd_end)
 #endif /* CONFIG_BLK_DEV_INITRD */
-			free_page(addr);
+			if ( !rtas_data ||
+			     addr < (rtas_data & PAGE_MASK) ||
+			     addr >= (rtas_data+rtas_size))
+				free_page(addr);
 	}
 
         printk("Memory: %luk available (%dk kernel code, %dk data, %dk init) [%08x,%08lx]\n",

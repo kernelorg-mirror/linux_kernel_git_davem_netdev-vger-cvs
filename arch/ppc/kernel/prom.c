@@ -77,6 +77,7 @@ char *bootdevice = 0;
 
 unsigned int rtas_data = 0;
 unsigned int rtas_entry = 0;
+unsigned int rtas_size = 0;
 
 static struct device_node *allnodes = 0;
 
@@ -196,7 +197,6 @@ prom_init(int r3, int r4, prom_entry pp)
 {
 	unsigned long mem;
 	ihandle prom_rtas;
-	unsigned int rtas_size;
 	unsigned long offset = reloc_offset();
 	int l;
 	char *p, *d;
