@@ -1,4 +1,4 @@
-/* $Id: srmmu.c,v 1.97 1996-10-12 05:47:45 davem Exp $
+/* $Id: srmmu.c,v 1.98 1996-10-12 08:56:18 davem Exp $
  * srmmu.c:  SRMMU specific routines for memory management.
  *
  * Copyright (C) 1995 David S. Miller  (davem@caip.rutgers.edu)
@@ -729,32 +729,47 @@ static void srmmu_set_pte_nocache_hyper(pte_t *ptep, pte_t pteval)
 
 	save_and_cli(flags);
 	srmmu_set_entry(ptep, pte_val(pteval));
-#if 0 /* XXX doesnt work */
-	__asm__ __volatile__("sta %%g0, [%0] %1\n\t" : :
-			     "r" (((unsigned long)(ptep)) & ~(vac_line_size - 1)),
-			     "i" (ASI_M_FLUSH_PAGE));
-#endif
 	hyper_flush_cache_page(((unsigned long)ptep) & PAGE_MASK);
 	restore_flags(flags);
 }
 
 static void srmmu_set_pte_nocache_cypress(pte_t *ptep, pte_t pteval)
 {
+	register unsigned long a, b, c, d, e, f, g;
+	unsigned long line, page;
+
 	srmmu_set_entry(ptep, pte_val(pteval));
-	__asm__ __volatile__("sta %%g0, [%0] %1" : :
-			     "r" (((unsigned long)ptep)&~0x1f),
-			     "i" (ASI_M_FLUSH_PAGE));
+	page = ((unsigned long)ptep) & PAGE_MASK;
+	line = (page + PAGE_SIZE) - 0x100;
+	a = 0x20; b = 0x40; c = 0x60; d = 0x80; e = 0xa0; f = 0xc0; g = 0xe0;
+	goto inside;
+	do {
+		line -= 0x100;
+	inside:
+		__asm__ __volatile__("sta %%g0, [%0] %1\n\t"
+				     "sta %%g0, [%0 + %2] %1\n\t"
+				     "sta %%g0, [%0 + %3] %1\n\t"
+				     "sta %%g0, [%0 + %4] %1\n\t"
+				     "sta %%g0, [%0 + %5] %1\n\t"
+				     "sta %%g0, [%0 + %6] %1\n\t"
+				     "sta %%g0, [%0 + %7] %1\n\t"
+				     "sta %%g0, [%0 + %8] %1\n\t" : :
+				     "r" (line),
+				     "i" (ASI_M_FLUSH_PAGE),
+				     "r" (a), "r" (b), "r" (c), "r" (d),
+				     "r" (e), "r" (f), "r" (g));
+	} while(line != page);
 }
 
 static void srmmu_set_pte_nocache_nomxccvik(pte_t *ptep, pte_t pteval)
 {
-	unsigned long ppage = srmmu_hwprobe((unsigned long)ptep) >> 8;
+	unsigned long paddr = srmmu_v2p(((unsigned long)ptep));
 	unsigned long vaddr;
 	int set;
 	int i;
 
-	set = (ppage >> 5) & 0x7f;
-	vaddr = KERNBASE | (set << 5);
+	set = (paddr >> 5) & 0x7f;
+	vaddr = (KERNBASE + PAGE_SIZE) | (set << 5);
 	srmmu_set_entry(ptep, pteval);
 	for (i = 0; i < 8; i++) {
 		__asm__ __volatile__ ("ld [%0], %%g0" : : "r" (vaddr));
@@ -1186,14 +1201,14 @@ static void viking_flush_page_to_ram(unsigned long page)
 
 static void viking_mxcc_flush_page(unsigned long page)
 {
-	unsigned long ppage = srmmu_hwprobe(page);
+	unsigned long ppage = srmmu_v2p(page & PAGE_MASK);
 	unsigned long paddr0, paddr1;
 
-	if (!ppage)
+	if (ppage == 0xffffffffUL)
 		return;
 
-	paddr0 = (ppage >> 28) | 0x10;		/* Set cacheable bit. */
-	paddr1 = (ppage << 4) & PAGE_MASK;
+	paddr0 = 0x10;			/* Set cacheable bit. */
+	paddr1 = ppage;
 
 	/* Read the page's data through the stream registers,
 	 * and write it back to memory. This will issue
@@ -1227,14 +1242,15 @@ static void viking_mxcc_flush_page(unsigned long page)
 
 static void viking_no_mxcc_flush_page(unsigned long page)
 {
-	unsigned long ppage = srmmu_hwprobe(page) >> 8;
+	unsigned long ppage = srmmu_v2p(page & PAGE_MASK);
 	int set, block;
 	unsigned long ptag[2];
 	unsigned long vaddr;
 	int i;
 
-	if (!ppage)
+	if (ppage == 0xffffffffUL)
 		return;
+	ppage >>= 12;
 
 	for (set = 0; set < 128; set++) {
 		for (block = 0; block < 4; block++) {
@@ -1934,6 +1950,21 @@ unsigned long iommu_init(int iommund, unsigned long memory_start,
 
 	/* Initialize new table. */
 	flush_cache_all();
+	if(viking_mxcc_present) {
+		unsigned long start = (unsigned long) iommu->page_table;
+		unsigned long end = (start + ptsize);
+		while(start < end) {
+			viking_mxcc_flush_page(start);
+			start += PAGE_SIZE;
+		}
+	} else if(flush_page_for_dma == viking_no_mxcc_flush_page) {
+		unsigned long start = (unsigned long) iommu->page_table;
+		unsigned long end = (start + ptsize);
+		while(start < end) {
+			viking_no_mxcc_flush_page(start);
+			start += PAGE_SIZE;
+		}
+	}
 	memset(iommu->page_table, 0, ptsize);
 	srmmu_map_dvma_pages_for_iommu(iommu, memory_end);
 	flush_tlb_all();
@@ -2115,6 +2146,7 @@ static void srmmu_map_dma_area(unsigned long addr, int len)
 	pgprot_t dvma_prot;
 	struct iommu_struct *iommu = SBus_chain->iommu;
 	iopte_t *iopte = iommu->page_table;
+	iopte_t *iopte_first = iopte;
 
 	if(viking_mxcc_present)
 		dvma_prot = __pgprot(SRMMU_CACHE | SRMMU_ET_PTE | SRMMU_PRIV);
@@ -2144,11 +2176,26 @@ static void srmmu_map_dma_area(unsigned long addr, int len)
 		addr += PAGE_SIZE;
 	}
 	flush_cache_all();
+	if(viking_mxcc_present) {
+		unsigned long start = ((unsigned long) iopte_first) & PAGE_MASK;
+		unsigned long end = PAGE_ALIGN(((unsigned long) iopte));
+		while(start < end) {
+			viking_mxcc_flush_page(start);
+			start += PAGE_SIZE;
+		}
+	} else if(flush_page_for_dma == viking_no_mxcc_flush_page) {
+		unsigned long start = ((unsigned long) iopte_first) & PAGE_MASK;
+		unsigned long end = PAGE_ALIGN(((unsigned long) iopte));
+		while(start < end) {
+			viking_no_mxcc_flush_page(start);
+			start += PAGE_SIZE;
+		}
+	}
 	flush_tlb_all();
 	iommu_invalidate(iommu->regs);
 }
 
-#define DEBUG_MAP_KERNEL
+/* #define DEBUG_MAP_KERNEL */
 
 #ifdef DEBUG_MAP_KERNEL
 #define MKTRACE(foo) prom_printf foo
@@ -2560,6 +2607,15 @@ unsigned long srmmu_paging_init(unsigned long start_mem, unsigned long end_mem)
 	start_mem = PAGE_ALIGN(mempool);
 
 	flush_cache_all();
+	if(flush_page_for_dma == viking_no_mxcc_flush_page) {
+		unsigned long start = ptables_start;
+		unsigned long end = start_mem;
+
+		while(start < end) {
+			viking_no_mxcc_flush_page(start);
+			start += PAGE_SIZE;
+		}
+	}
 	srmmu_set_ctable_ptr((unsigned long) srmmu_ctx_table_phys);
 	flush_tlb_all();
 	poke_srmmu();
