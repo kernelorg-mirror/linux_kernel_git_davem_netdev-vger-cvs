@@ -1,4 +1,4 @@
-/* $Id: sab82532.h,v 1.1 1997-08-03 23:32:36 ecd Exp $
+/* $Id: sab82532.h,v 1.2 1997-08-12 04:13:15 ecd Exp $
  * sab82532.h: Register Definitions for the Siemens SAB82532 DUSCC
  *
  * Copyright (C) 1997  Eddie C. Dost  (ecd@skynet.be)
@@ -8,6 +8,7 @@
 #define _SPARC64_SAB82532_H
 
 #include <linux/types.h>
+#include <linux/serial.h>
 
 struct sab82532_async_rd_regs {
 	u8	rfifo[0x20];	/* Receive FIFO				*/
@@ -76,15 +77,111 @@ struct sab82532_async_wr_regs {
 	u8	ccr4;
 };
 
-
-#define SAB82532_CHANNEL_A		0
-#define SAB82532_CHANNEL_B		1
-
-union sab82532_async_regs {
-	struct sab82532_async_rd_regs	r[2];
-	struct sab82532_async_wr_regs	w[2];
+struct sab82532_async_rw_regs {	/* Read/Write registers			*/
+	u8	__pad1[0x20];
+	u8	__pad2;
+	u8	__pad3;
+	u8	mode;
+	u8	timr;
+	u8	xon;
+	u8	xoff;
+	u8	tcr;
+	u8	dafo;
+	u8	rfc;
+	u8	__pad4;
+	u8	__pad5;
+	u8	__pad6;
+	u8	ccr0;
+	u8	ccr1;
+	u8	ccr2;
+	u8	ccr3;
+	u8	__pad7;
+	u8	__pad8;
+	u8	__pad9;
+	u8	__pad10;
+	u8	__pad11;
+	u8	__pad12;
+	u8	__pad13;
+	u8	__pad14;
+	u8	__pad15;
+	u8	ipc;
+	u8	__pad16;
+	u8	__pad17;
+	u8	pvr;
+	u8	__pad18;
+	u8	pcr;
+	u8	ccr4;
 };
 
+union sab82532_async_regs {
+	__volatile__ struct sab82532_async_rd_regs	r;
+	__volatile__ struct sab82532_async_wr_regs	w;
+	__volatile__ struct sab82532_async_rw_regs	rw;
+};
+
+#define NR_PORTS			 2
+
+union sab82532_irq_status {
+	unsigned long			 stat;
+	struct {
+		unsigned char		 isr0;
+		unsigned char		 isr1;
+		unsigned char		 ddsr;
+	} sreg;
+};
+
+struct sab82532 {
+	int				 magic;
+	int				 baud_base;
+	union sab82532_async_regs	*regs;
+	int				 irq;
+	int				 flags;		/* defined in tty.h */
+	int				 type;		/* SAB82532 version */
+	struct tty_struct		*tty;
+	int				 read_status_mask;
+	int				 ignore_status_mask;
+	int				 timeout;
+	int				 xmit_fifo_size;
+	int				 custom_divisor;
+	int				 quot;
+	int				 x_char;
+	int				 close_delay;
+	unsigned short			 closing_wait;
+	unsigned short			 closing_wait2;
+	int				 all_sent;
+	int				 is_console;
+	unsigned char			 interrupt_mask0;
+	unsigned char			 interrupt_mask1;
+	unsigned char			 pvr_dtr_bit;
+	unsigned char			 pvr_dsr_bit;
+	unsigned long			 event;
+	unsigned long			 last_active;
+	int				 line;
+	int				 count;
+	int				 blocked_open;
+	long				 session;
+	long				 pgrp;
+	unsigned char			*xmit_buf;
+	int				 xmit_head;
+	int				 xmit_tail;
+	int				 xmit_cnt;
+	struct tq_struct		 tqueue;
+	struct tq_struct		 tqueue_hangup;
+	struct async_icount		 icount;
+	struct termios			 normal_termios;
+	struct termios			 callout_termios;
+	struct wait_queue		*open_wait;
+	struct wait_queue		*close_wait;
+	struct wait_queue		*delta_msr_wait;
+	struct sab82532			*next;
+	struct sab82532			*prev;
+};
+
+
+/* RFIFO Status Byte */
+#define SAB82532_RSTAT_PE		0x80
+#define SAB82532_RSTAT_FE		0x40
+#define SAB82532_RSTAT_PARITY		0x01
 
 /* Status Register (STAR) */
 #define SAB82532_STAR_XDOV		0x80
@@ -257,6 +354,12 @@ union sab82532_async_regs {
 #define SAB82532_IMR1_XMR		0x02
 #define SAB82532_IMR1_XPR		0x01
 #define SAB82532_IMR1_OR_ME_IN		0xc0
+
+/* Port Interrupt Status Register (PIS) */
+#define SAB82532_PIS_SYNC_B		0x08
+#define SAB82532_PIS_DTR_B		0x04
+#define SAB82532_PIS_DTR_A		0x02
+#define SAB82532_PIS_SYNC_A		0x01
 
 /* Channel Configuration Register 4 (CCR4) */
 #define SAB82532_CCR4_MCK4		0x80

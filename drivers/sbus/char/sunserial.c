@@ -1,4 +1,4 @@
-/* $Id: sunserial.c,v 1.45 1997-08-08 04:26:01 davem Exp $
+/* $Id: sunserial.c,v 1.46 1997-08-12 04:13:06 ecd Exp $
  * serial.c: Serial port driver for the Sparc.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -1877,7 +1877,7 @@ int rs_open(struct tty_struct *tty, struct file * filp)
 
 static void show_serial_version(void)
 {
-	char *revision = "$Revision: 1.45 $";
+	char *revision = "$Revision: 1.46 $";
 	char *version, *p;
 
 	version = strchr(revision, ' ');
@@ -2386,6 +2386,11 @@ __initfunc(int rs_init(void))
         return 0;
 #endif
 
+#ifdef CONFIG_PCI
+	if (prom_searchsiblings(prom_getchild(prom_root_node), "pci"))
+		return 0;
+#endif
+
 	/* Setup base handler, and timer table. */
 	init_bh(SERIAL_BH, do_serial_bh);
 	timer_table[RS_TIMER].fn = rs_timer;
@@ -2706,6 +2711,11 @@ void
 rs_cons_hook(int chip, int out, int line)
 {
 	int channel;
+
+#ifdef CONFIG_PCI
+	if (prom_searchsiblings(prom_getchild(prom_root_node), "pci"))
+		return;
+#endif
 
 	if(chip)
 		panic("rs_cons_hook called with chip not zero");

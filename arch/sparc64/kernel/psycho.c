@@ -1,4 +1,4 @@
-/* $Id: psycho.c,v 1.1 1997-08-11 14:35:30 davem Exp $
+/* $Id: psycho.c,v 1.2 1997-08-12 04:12:39 ecd Exp $
  * psycho.c: Ultra/AX U2P PCI controller support.
  *
  * Copyright (C) 1997 David S. Miller (davem@caipfs.rutgers.edu)
@@ -7,6 +7,8 @@
 #include <linux/config.h>
 #include <linux/kernel.h>
 #include <linux/types.h>
+
+#include <asm/ebus.h>
 
 #ifndef CONFIG_PCI
 
@@ -240,8 +242,7 @@ unsigned long pcibios_fixup(unsigned long memory_start, unsigned long memory_end
 #if 0 /* XXX write this */
 	pci_add_psycho_ptrs(&pci_root);
 #endif
-
-	return memory_start;
+	return ebus_init(memory_start, memory_end);
 }
 
 /* "PCI: The emerging standard..." 8-( */

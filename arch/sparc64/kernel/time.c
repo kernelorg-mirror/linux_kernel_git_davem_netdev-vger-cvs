@@ -1,4 +1,4 @@
-/* $Id: time.c,v 1.8 1997-08-09 04:36:29 davem Exp $
+/* $Id: time.c,v 1.9 1997-08-12 04:12:40 ecd Exp $
  * time.c: UltraSparc timer and TOD clock support.
  *
  * Copyright (C) 1997 David S. Miller (davem@caip.rutgers.edu)
@@ -26,6 +26,8 @@
 #include <asm/io.h>
 #include <asm/sbus.h>
 #include <asm/fhc.h>
+#include <asm/pbm.h>
+#include <asm/ebus.h>
 
 struct mostek48t02 *mstk48t02_regs = 0;
 struct mostek48t08 *mstk48t08_regs = 0;
@@ -193,7 +195,9 @@ __initfunc(void clock_probe(void))
 		busnd = central_bus->child->prom_node;
 	}
 #ifdef CONFIG_PCI
-	/* XXX Eddie: Add EBUS Mostek bus PROM node acquisition here. */
+	else if (ebus_chain != NULL) {
+		busnd = ebus_chain->prom_node;
+	}
 #endif
 	else {
 		busnd = SBus_chain->prom_node;
@@ -231,7 +235,19 @@ __initfunc(void clock_probe(void))
 			prom_apply_central_ranges(central_bus, clk_reg, 1);
 		}
 #ifdef CONFIG_PCI
-		/* XXX Eddie: Add EBUS Mostek probing here. */
+		else if (ebus_chain) {
+			struct linux_ebus_device *edev;
+
+			for_each_ebusdev(edev, ebus_chain)
+				if (edev->prom_node == node)
+					break;
+			if (!edev) {
+				prom_printf("%s: Mostek not probed by EBUS\n");
+				prom_halt();
+			}
+
+			clk_reg[0] = edev->regs[0];
+		}
 #endif
 		else {
 			prom_adjust_regs(clk_reg, 1,

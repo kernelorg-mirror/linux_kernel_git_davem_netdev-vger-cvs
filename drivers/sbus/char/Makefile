@@ -86,6 +86,14 @@ else
   endif
 endif
 
+ifeq ($(CONFIG_SAB82532),y)
+O_OBJS += sab82532.o
+else
+  ifeq ($(CONFIG_SAB82532),m)
+  M_OBJS += sab82532.o
+  endif
+endif
+
 include $(TOPDIR)/Rules.make
 
 vfc.o: vfc_dev.o vfc_i2c.o

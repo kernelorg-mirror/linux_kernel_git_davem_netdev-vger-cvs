@@ -1,4 +1,4 @@
-/* $Id: pbm.h,v 1.1 1997-08-11 14:35:39 davem Exp $
+/* $Id: pbm.h,v 1.2 1997-08-12 04:13:14 ecd Exp $
  * pbm.h: U2P PCI bus module pseudo driver software state.
  *
  * Copyright (C) 1997 David S. Miller (davem@caip.rutgers.edu)
@@ -8,6 +8,7 @@
 #define __SPARC64_PBM_H
 
 #include <asm/psycho.h>
+#include <asm/oplib.h>
 
 struct linux_psycho;
 
@@ -32,5 +33,7 @@ struct linux_psycho {
 extern void prom_apply_pbm_ranges(struct linux_pbm_info *pbm,
 				  struct linux_prom_registers *regs,
 				  int nregs);
+
+extern struct linux_psycho *psycho_root;
 
 #endif /* !(__SPARC64_PBM_H) */
