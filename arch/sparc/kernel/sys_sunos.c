@@ -1,0 +1,218 @@
+/* sys_sunos.c: SunOS specific syscall compatability support.
+ *
+ * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
+ */
+
+#include <linux/kernel.h>
+#include <linux/sched.h>
+#include <linux/types.h>
+#include <linux/mman.h>
+#include <linux/errno.h>
+#include <linux/mm.h>
+#include <linux/resource.h>
+#include <linux/signal.h>
+#include <linux/uio.h>
+
+#include <asm/page.h>
+#include <asm/pgtable.h>
+
+/* We use the SunOS mmap() semantics. */
+asmlinkage unsigned long sunos_mmap(unsigned long addr, unsigned long len,
+				    unsigned long prot, unsigned long flags,
+				    unsigned long fd, unsigned long off)
+{
+	struct file * file = NULL;
+
+	if(flags & MAP_NORESERVE)
+		printk("%s: unimplemented SunOS MAP_NORESERVE mmap() flag\n",
+		       current->comm);
+	if(!(flags & MAP_ANONYMOUS))
+		if (fd >= NR_OPEN || !(file = current->files->fd[fd]))
+			return -EBADF;
+	return do_mmap(file, addr, len, prot, flags, off);
+}
+
+/* XXX The SunOS readv/writev system calls uses these weird iovec[] things,
+ * XXX implement this later.  Also, investigation into providing pseudo
+ * XXX streams should be looked into, yeech! ;( Basically these iovec[]
+ * XXX things do scatter-gather in userland, this kind of makes sense
+ * XXX because the process knows better about it's I/O patterns and
+ * XXX buffer layout than the kernel does.
+ */
+asmlinkage int sunos_readv(int fd, struct iovec *ivptr, int num_iovec)
+{
+	/* Basically we want to:
+	 * 1) verify_area(ivptr, (sizeof(struct iovec) * num_iovec))
+	 * 2) for each iovec, call read keeping a running tally
+	 *    and if any errors occur along the way stop right there
+	 *    and then.  sys_read() will verify each user buffer along
+	 *    the way so we do not need to do this explicitly.
+	 *
+	 * But for now... same for sunos_writev() too...
+	 */
+
+	printk("%s: Call to sunos_readv(fd<%d>, ivptr<%p>, num_iovec<%d>) "
+	       "is unsupported\n", current->comm, fd, ivptr, num_iovec);
+	return -EINVAL;
+};
+
+asmlinkage int sunos_writev(int fd, struct iovec *ivptr, int num_iovec)
+{
+	printk("%s: Call to sunos_writev(fd<%d>, ivptr<%p>, num_iovec<%d>) "
+	       "is unsupported\n", current->comm, fd, ivptr, num_iovec);
+	return -EINVAL;
+};
+
+/* Weird SunOS mm control function.. */
+asmlinkage int sunos_mctl(unsigned long addr, unsigned long len, int function, char *arg)
+{
+	printk("%s: Call to sunos_mctl(addr<%08lx>, len<%08lx>, function<%d>, arg<%p>) "
+	       "is unsupported\n", current->comm, addr, len, function, arg);
+	return -EAGAIN;
+}
+
+/* XXX This won't be necessary when I sync up to never kernel in 1.3.x series
+ * XXX which has the sys_msync() system call implemented properly.
+ */
+asmlinkage int sunos_msync(unsigned long addr, unsigned long len, unsigned long flags)
+{
+	printk("%s: Call to sunos_msync(addr<%08lx>, len<%08lx>, flags<%08lx>) "
+	       "is unsupported\n", current->comm, addr, len, flags);
+	return -EINVAL;
+}
+
+extern asmlinkage unsigned long sys_brk(unsigned long);
+
+asmlinkage unsigned long sunos_sbrk(int increment)
+{
+	/* This should do it hopefully... */
+	return sys_brk(((int) current->mm->brk) + increment);
+}
+
+/* XXX Completely undocumented, and completely magic...
+ * XXX I belive it is to increase the size of the stack by
+ * XXX argument 'increment' and return the new end of stack
+ * XXX area.  Wheee...
+ */
+asmlinkage unsigned long sunos_sstk(int increment)
+{
+	printk("%s: Call to sunos_sstk(increment<%d>) is unsupported\n",
+	       current->comm, increment);
+	return -1;
+}
+
+/* Give hints to the kernel as to what paging strategy to use...
+ * Completely bogus, don't remind me.
+ */
+#define VA_NORMAL     0 /* Normal vm usage expected */
+#define VA_ABNORMAL   1 /* Abnormal/random vm usage probable */
+#define VA_SEQUENTIAL 2 /* Accesses will be of a sequential nature */
+#define VA_INVALIDATE 3 /* Page table entries should be flushed ??? */
+static char *vstrings[] = {
+	"VA_NORMAL",
+	"VA_ABNORMAL",
+	"VA_SEQUENTIAL",
+	"VA_INVALIDATE",
+};
+
+asmlinkage void sunos_vadvise(unsigned long strategy)
+{
+	/* I wanna see who uses this... */
+	printk("%s: Advises us to use %s paging strategy\n",
+	       current->comm,
+	       strategy <= 3 ? vstrings[strategy] : "BOGUS");
+	return; /* We don't do diddly... */
+}
+
+/* Same as vadvise, and just as bogus, but for a range of virtual
+ * process address space.
+ */
+#define MADV_NORMAL      0 /* Nothing special... */
+#define MADV_RANDOM      1 /* I am emacs... */
+#define MADV_SEQUENTIAL  2 /* I am researcher code... */
+#define MADV_WILLNEED    3 /* Pages in this range will be needed */
+#define MADV_DONTNEED    4 /* Pages in this range won't be needed */
+
+static char *mstrings[] = {
+	"MADV_NORMAL",
+	"MADV_RANDOM",
+	"MADV_SEQUENTIAL",
+	"MADV_WILLNEED",
+	"MADV_DONTNEED",
+};
+
+asmlinkage void sunos_madvise(unsigned long address, unsigned long len,
+			      unsigned long strategy)
+{
+	/* I wanna see who uses this... */
+	printk("%s: Advises us to use %s paging strategy for addr<%08lx> len<%08lx>\n",
+	       current->comm,
+	       strategy <= 4 ? mstrings[strategy] : "BOGUS",
+	       address, len);
+	return; /* We don't do diddly... */
+}
+
+/* Places into character array, the status of all the pages in the passed
+ * range from 'addr' to 'addr + len'.  -1 on failure, 0 on success...
+ * The encoding in each character is:
+ * low-bit is zero == Page is not in physical ram right now
+ * low-bit is one  == Page is currently residing in core
+ * All other bits are undefined within the character so there...
+ * Also, if you try to get stats on an area outside of the user vm area
+ * *or* the passed base address is not aligned on a page boundry you
+ * get an error.
+ */
+asmlinkage int sunos_mincore(unsigned long addr, unsigned long len, char *array)
+{
+	pgd_t *pgdp;
+	pmd_t *pmdp;
+	pte_t *ptep;
+	unsigned long limit;
+	int num_pages, pnum;
+
+	if(addr & (PAGE_SIZE - 1))
+		return -EINVAL;
+
+	num_pages = (len / PAGE_SIZE);
+	if(verify_area(VERIFY_WRITE, array, num_pages))
+		return -EFAULT; /* bum array, you lose... */
+	if((addr >= KERNBASE) || ((addr + len) > KERNBASE))
+		return -ENOMEM; /* I'm sure you're curious about kernel mappings.. */
+
+	/* Wheee, go through pte's */
+	pnum = 0;
+	for(limit = addr + len; addr < limit; addr += PAGE_SIZE, pnum++) {
+		pgdp = pgd_offset(current, addr);
+		if(pgd_none(*pgdp))
+			return -ENOMEM; /* As per SunOS manpage */
+		pmdp = pmd_offset(pgdp, addr);
+		if(pmd_none(*pmdp))
+			return -ENOMEM; /* As per SunOS manpage */
+		ptep = pte_offset(pmdp, addr);
+		if(pte_none(*ptep))
+			return -ENOMEM; /* As per SunOS manpage */
+		/* Page in core or Swapped page? */
+		array[pnum] = pte_present(*ptep) ? 1 : 0;
+	}
+	return 0; /* Success... I think... */
+}
+
+/* This just wants the soft limit (ie. rlim_cur element) of the RLIMIT_NOFILE
+ * resource limit and is for backwards compatability with older sunos
+ * revs.
+ */
+asmlinkage long sunos_getdtablesize(void)
+{
+	return current->rlim[RLIMIT_NOFILE].rlim_cur; /* easy enough.. */
+}
+#define _S(nr) (1<<((nr)-1))
+
+#define _BLOCKABLE (~(_S(SIGKILL) | _S(SIGSTOP)))
+
+asmlinkage int sunos_sigblock(int blk_mask)
+{
+	int old=current->blocked;
+
+	current->blocked |= blk_mask & _BLOCKABLE;
+	return old;
+}
