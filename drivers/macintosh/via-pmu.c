@@ -28,6 +28,9 @@
 #include <asm/init.h>
 #include <asm/irq.h>
 
+/* Misc minor number allocated for /dev/pmu */
+#define PMU_MINOR	154
+
 static volatile unsigned char *via;
 
 /* VIA registers - spaced 0x200 bytes apart */
