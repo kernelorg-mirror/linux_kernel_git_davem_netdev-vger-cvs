@@ -41,8 +41,6 @@
  * from the gdb distribution.  This is also dual-purpose
  * as a software trap for userlevel programs.
  */
-	.reserve	trapstack, 1000 * 4, "bss", 8
-
 	.data
 	.align	4
 
@@ -61,48 +59,11 @@ in_trap_handler:
 C_LABEL(trap_low):
 	rd	%psr, %l0
 	rd	%wim, %l3
+	SAVE_ALL
 
-	srl	%l3, %l0, %l4		! wim >> cwp
-	cmp	%l4, 1
-	bne	window_fine		! Branch if not in the invalid window
-	nop
-
-! Handle window overflow
-
-	mov	%g1, %l4		! Save g1, we use it to hold the wim
-	srl	%l3, 1, %g1		! Rotate wim right
-	tst	%g1
-	bg	good_wim		! Branch if new wim is non-zero
-	nop
-
-! At this point, we need to bring a 1 into the high order bit of the wim.
-! We have to be careful because the write all ones into wim trick does not
-! work with certain V7 Sparc chips.
-
-	sethi	%hi(C_LABEL(nwindowsm1)), %g1
-	ld	[%g1 + %lo(C_LABEL(nwindowsm1))], %g1
-	sll	%l3, %g1, %g1		! %g1 is now most significant %wim bit
-
-good_wim:
-	wr	%g0, 0x0, %wim		! Clear wim for the subsequent save
-	WRITE_PAUSE
-	save	%g0, %g0, %g0		! Slip into next window
-	wr	%g1, 0x0, %wim		! Install the new wim
-	WRITE_PAUSE
-	STORE_WINDOW(sp)
-	restore	%g0, %g0, %g0		! Go back to trap window.
-	mov	%l4, %g1		! Restore %g1
-
-window_fine:
 	sethi	%hi(in_trap_handler), %l4
 	ld	[%lo(in_trap_handler) + %l4], %l5
-	tst	%l5
-	bg	recursive_trap
 	inc	%l5
-
-	set	trapstack+1000*4, %sp	! Switch to trap stack
-
-recursive_trap:
 	st	%l5, [%lo(in_trap_handler) + %l4]
 	sub	%sp,(16+1+6+1+72)*4,%sp	! Make room for input & locals
  					! + hidden arg + arg spill
@@ -111,20 +72,19 @@ recursive_trap:
 	SAVE_KGDB_GLOBALS(sp)
 	SAVE_KGDB_INS(sp)
 
-#if 0 /* Not yet... have to write the support code in sparc-stub.c first */
-	andcc	%l0, PSR_EF, %g0
-	be	fp_nogood
-	nop
-
-	SAVE_KGDB_FPREGS(sp)
-fp_nogood:
-#endif
+        /* No FPU reg support yet. */
 
 	rd	%y, %l4
 	rd	%tbr, %l5
+	rd	%psr, %l0
+	rd	%wim, %l3
 	SAVE_KGDB_SREGS(sp, l4, l0, l3, l5, l1, l2)
+
 	/* CPSR and FPSR not impl. */
-	wr	%l0, PSR_PIL, %psr      /* We are increasing PIL, so two writes. */
+	
+	or	%l0, PSR_PIL, %l0
+	/* We are increasing PIL, so two writes. */
+	wr	%l0, 0, %psr
 	wr	%l0, (PSR_PIL | PSR_ET), %psr
 	WRITE_PAUSE
 
@@ -136,19 +96,26 @@ fp_nogood:
 	LOAD_KGDB_GLOBALS(sp)
 	LOAD_KGDB_INS(sp)
 	LOAD_KGDB_SREGS(sp, l0, l2)
-	restore	%g0, %g0, %g0		! Ensure that previous window is valid
-	save	%g0, %g0, %g0		!  by causing a window_underflow trap
+	ld	[%sp + STACKFRAME_SZ + KGDB_WIM], %l6
 	wr	%l0, 0x0, %y
-	wr	%l1, 0x0, %psr		! Make sure that traps are disabled
-	WRITE_PAUSE			! for rett
 
 	sethi	%hi(in_trap_handler), %l4
 	ld	[%lo(in_trap_handler) + %l4], %l5
 	dec	%l5
 	st	%l5, [%lo(in_trap_handler) + %l4]
 
-	jmpl	%l2, %g0		! Restore old PC
-	rett	%l3			! Restore old nPC
+	add	%sp,(16+1+6+1+72)*4,%sp	! Undo the kgdb trap frame.
+
+	/* Now take what kgdb did and place it into the pt_regs
+	 * frame which SparcLinux RESTORE_ALL understands.,
+	 */
+	STORE_PT_INS(sp)
+	STORE_PT_GLOBALS(sp)
+	STORE_PT_YREG(sp, g2)
+	STORE_PT_PRIV(sp, l1, l2, l3, l6)
+
+	/* Cross your fingers... */
+	RESTORE_ALL
 
 	/* Low level floppy interrupt handler. */
 	.align	4
