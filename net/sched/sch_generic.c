@@ -252,7 +252,6 @@ static void dev_do_watchdog(unsigned long dummy)
 		struct Qdisc *q = (struct Qdisc*)h;
 		struct device *dev = q->dev;
 		if (dev->tbusy && jiffies - q->tx_last > q->tx_timeo) {
-			printk(KERN_DEBUG "dev_watchdog: transmit on %s timed out, kicking...\n", dev->name);
 			qdisc_restart(dev);
 		}
 	}
@@ -385,8 +384,10 @@ int qdisc_restart(struct device *dev)
 			q->tx_last = jiffies;
 			return -1;
 		}
+#if 0
 		if (net_ratelimit())
 			printk(KERN_DEBUG "netdevice %s defers output.\n", dev->name);
+#endif
 		skb_queue_head(&q->failure_q, skb);
 		return -1;
 	}
