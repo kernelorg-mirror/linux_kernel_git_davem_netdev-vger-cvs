@@ -1,5 +1,5 @@
 /*
- * $Id: setup.c,v 1.87 1998/06/17 05:09:34 cort Exp $
+ * $Id: setup.c,v 1.88 1998/06/17 06:02:33 cort Exp $
  * Common prep/pmac/chrp boot and setup code.
  */
 
@@ -653,6 +653,7 @@ identify_machine(unsigned long r3, unsigned long r4, unsigned long r5,
 		DMA_MODE_WRITE = 0x48;
 #endif /* ! CONFIG_MACH_SPECIFIC */
 		break;
+#ifdef CONFIG_APUS		
 	case _MACH_apus:
 		/* Parse bootinfo. The bootinfo is located right after
                    the kernel bss */
@@ -674,7 +675,7 @@ identify_machine(unsigned long r3, unsigned long r4, unsigned long r5,
 		ISA_DMA_THRESHOLD = 0x00ffffff;
 #endif /* ! CONFIG_MACH_SPECIFIC */
 		break;
-
+#endif
 	default:
 		printk("Unknown machine type in identify_machine!\n");
 	}
@@ -767,10 +768,12 @@ __initfunc(void setup_arch(char **cmdline_p,
 	case _MACH_chrp:
 		chrp_setup_arch(memory_start_p, memory_end_p);
 		break;
+#ifdef CONFIG_APUS		
 	case _MACH_apus:
 		m68k_machtype = MACH_AMIGA;
 		apus_setup_arch(memory_start_p,memory_end_p);
 		break;
+#endif		
 	default:
 		printk("Unknown machine %d in setup_arch()\n", _machine);
 	}

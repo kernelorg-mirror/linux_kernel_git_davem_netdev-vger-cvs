@@ -650,6 +650,7 @@ retry_cascade:
 		}
 		bits = 1UL << irq;
 		break;
+#ifdef CONFIG_APUS		
 	case _MACH_apus:
 	{
 		int old_level, new_level;
@@ -679,6 +680,7 @@ apus_out:
 		APUS_WRITE(APUS_IPL_EMU, IPLEMU_DISABLEINT);
 		goto out2;
 	}
+#endif	
 	}
 	
 	if (irq < 0) {
@@ -921,11 +923,13 @@ __initfunc(void init_IRQ(void))
 
 		}
 		break;
+#ifdef CONFIG_APUS		
 	case _MACH_apus:
 		mask_irq = amiga_disable_irq;
 		unmask_irq = amiga_enable_irq;
 		apus_init_IRQ();
 		break;
+#endif	
 	}
 #endif /* CONFIG_8xx */
 }

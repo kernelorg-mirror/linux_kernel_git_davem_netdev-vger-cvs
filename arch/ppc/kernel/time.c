@@ -1,5 +1,5 @@
 /*
- * $Id: time.c,v 1.32 1998/04/24 12:29:38 davem Exp $
+ * $Id: time.c,v 1.33 1998/05/25 22:00:20 geert Exp $
  * Common time routines among all ppc machines.
  *
  * Written by Cort Dougan (cort@cs.nmt.edu) to merge
@@ -199,6 +199,7 @@ __initfunc(void time_init(void))
 		prep_calibrate_decr();
 		set_rtc_time = prep_set_rtc_time;
 		break;
+#ifdef CONFIG_APUS		
 	case _MACH_apus:
 	{
 		xtime.tv_sec = apus_get_rtc_time();
@@ -206,6 +207,7 @@ __initfunc(void time_init(void))
 		set_rtc_time = apus_set_rtc_time;
  		break;
 	}
+#endif	
 	}
 	xtime.tv_usec = 0;
 #else /* CONFIG_MBX */
