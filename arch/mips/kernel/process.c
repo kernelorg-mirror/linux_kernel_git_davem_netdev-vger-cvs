@@ -7,9 +7,8 @@
  *
  * Copyright (C) 1994 - 1998 by Ralf Baechle and others.
  *
- * $Id: process.c,v 1.9 1998/05/01 01:34:06 ralf Exp $
+ * $Id: process.c,v 1.10 1998/05/04 09:17:53 ralf Exp $
  */
-#include <linux/config.h>
 #include <linux/errno.h>
 #include <linux/sched.h>
 #include <linux/kernel.h>

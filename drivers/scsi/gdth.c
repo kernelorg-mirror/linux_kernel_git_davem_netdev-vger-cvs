@@ -23,6 +23,9 @@
  * Tested with Linux 1.2.13, ..., 2.1.61                                *
  *                                                                      *
  * $Log: gdth.c,v $
+ * Revision 1.5  1998/04/23 08:24:07  davem
+ * Merge to 2.1.97
+ *
  * Revision 1.4  1998/04/15 14:35:26  mj
  * PCI fixes.
  *
@@ -91,7 +94,7 @@
  * Initial revision
  *
  *
- * $Id: gdth.c,v 1.4 1998/04/15 14:35:26 mj Exp $ 
+ * $Id: gdth.c,v 1.5 1998/04/23 08:24:07 davem Exp $ 
  ************************************************************************/
 
 #ifdef MODULE
@@ -2721,7 +2724,7 @@ void gdth_timeout(void)
 
     timer_table[GDTH_TIMER].expires = jiffies + 30*HZ;
     timer_active |= 1<<GDTH_TIMER;
-    sti();
+    restore_flags(flags);
 }
 #endif
 

@@ -57,7 +57,7 @@
 #define HOST_RESET_SETTLE_TIME  10*HZ
 
 
-static const char RCSid[] = "$Header: /vger/u4/cvs/linux/drivers/scsi/scsi_error.c,v 1.6 1998/03/27 06:55:43 davem Exp $";
+static const char RCSid[] = "$Header: /vger/u4/cvs/linux/drivers/scsi/scsi_error.c,v 1.7 1998/05/07 20:49:55 davem Exp $";
 
 STATIC int         scsi_check_sense (Scsi_Cmnd * SCpnt);
 STATIC int         scsi_request_sense(Scsi_Cmnd *);
@@ -200,6 +200,9 @@ static void do_scsi_times_out (Scsi_Cmnd * SCpnt)
          SCpnt->host->hostt->queuecommand (SCpnt, NULL);
      }
 #endif
+
+    /* Set the serial_number_at_timeout to the current serial_number */
+    SCpnt->serial_number_at_timeout = SCpnt->serial_number;
 
     SCpnt->state = SCSI_STATE_TIMEOUT;
     SCpnt->owner = SCSI_OWNER_ERROR_HANDLER;
