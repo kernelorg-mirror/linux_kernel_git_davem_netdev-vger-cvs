@@ -1,4 +1,4 @@
-/* $Id: etrap.S,v 1.18 1997-05-19 05:58:51 davem Exp $
+/* $Id: etrap.S,v 1.19 1997-06-01 05:46:06 davem Exp $
  * etrap.S: Preparing for entry into the kernel on Sparc V9.
  *
  * Copyright (C) 1996, 1997 David S. Miller (davem@caip.rutgers.edu)
@@ -45,8 +45,8 @@ etrap_irq:
 
 	stx		%g3, [%g2 + REGWIN_SZ + PT_V9_TNPC]
 	stx		%g1, [%g2 + REGWIN_SZ + PT_V9_Y]
-	rdpr		%pstate, %g1
-	save		%g2, -STACK_BIAS, %sp
+	save		%g2, -STACK_BIAS, %sp	! The ordering of these two instructions
+	rdpr		%pstate, %g1		! is critical, see winfixup.S for details
 	bne,pn		%xcc, 1f
 	 rdpr		%canrestore, %g3
 	rdpr		%wstate, %g6
