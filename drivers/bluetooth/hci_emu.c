@@ -25,7 +25,7 @@
 /*
  * BlueZ HCI virtual device driver.
  *
- * $Id: hci_emu.c,v 1.1.1.1 2001/05/04 00:45:38 maxk Exp $ 
+ * $Id: hci_emu.c,v 1.1 2001/06/01 08:12:10 davem Exp $ 
  */
 
 #include <linux/config.h>
@@ -220,11 +220,6 @@ static ssize_t hci_emu_chr_read(struct file * file, char * buf, size_t count, lo
 	return ret;
 }
 
-static loff_t hci_emu_chr_lseek(struct file * file, loff_t offset, int origin)
-{
-	return -ESPIPE;
-}
-
 static int hci_emu_chr_ioctl(struct inode *inode, struct file *file, unsigned int cmd, unsigned long arg)
 {
 	return -EINVAL;
@@ -295,7 +290,7 @@ static int hci_emu_chr_close(struct inode *inode, struct file *file)
 
 static struct file_operations hci_emu_fops = {
 	owner:	THIS_MODULE,	
-	llseek:	hci_emu_chr_lseek,
+	llseek:	no_llseek,
 	read:	hci_emu_chr_read,
 	write:	hci_emu_chr_write,
 	poll:	hci_emu_chr_poll,

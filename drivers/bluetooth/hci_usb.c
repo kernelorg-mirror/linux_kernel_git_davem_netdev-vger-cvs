@@ -28,7 +28,7 @@
  *    Copyright (c) 2000 Greg Kroah-Hartman        <greg@kroah.com>
  *    Copyright (c) 2000 Mark Douglas Corner       <mcorner@umich.edu>
  *
- * $Id: hci_usb.c,v 1.2 2001/05/04 23:45:02 maxk Exp $    
+ * $Id: hci_usb.c,v 1.1 2001/06/01 08:12:10 davem Exp $    
  */
 
 #include <linux/config.h>
@@ -45,7 +45,7 @@
 #include <linux/ptrace.h>
 #include <linux/poll.h>
 
-#include <linux/malloc.h>
+#include <linux/slab.h>
 #include <linux/tty.h>
 #include <linux/errno.h>
 #include <linux/string.h>

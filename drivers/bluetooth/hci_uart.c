@@ -25,7 +25,7 @@
 /*
  * BlueZ HCI UART driver.
  *
- * $Id: hci_uart.c,v 1.1.1.1 2001/05/04 00:45:37 maxk Exp $    
+ * $Id: hci_uart.c,v 1.1 2001/06/01 08:12:10 davem Exp $    
  */
 
 #include <linux/config.h>
@@ -42,7 +42,7 @@
 #include <linux/ptrace.h>
 #include <linux/poll.h>
 
-#include <linux/malloc.h>
+#include <linux/slab.h>
 #include <linux/tty.h>
 #include <linux/errno.h>
 #include <linux/string.h>
