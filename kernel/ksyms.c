@@ -174,14 +174,12 @@ EXPORT_SYMBOL(tty_register_driver);
 EXPORT_SYMBOL(tty_unregister_driver);
 EXPORT_SYMBOL(tty_std_termios);
 
-#ifndef __sparc__
 #if defined(CONFIG_BLK_DEV_IDECD) || \
     defined(CONFIG_BLK_DEV_SR) || \
     defined(CONFIG_CM206)
 EXPORT_SYMBOL(register_cdrom);
 EXPORT_SYMBOL(unregister_cdrom);
 EXPORT_SYMBOL(cdrom_fops);
-#endif
 #endif
 
 /* block device driver support */
