@@ -259,7 +259,7 @@ static __inline__ void ide_fix_driveid (struct hd_driveid *id) {
 #define insw(port, buf, ns) 	do {				\
 	if ( _machine & (_MACH_chrp|_MACH_mbx) )		\
 		 ide_insw((port)+_IO_BASE, (buf), (ns));  	\
-	else if ( _machine & _MACH_Pmac )			\
+	else if ( _machine & (_MACH_Pmac|_MACH_apus) )		\
 		 ide_insw((port), (buf), (ns));  		\
 	else							\
 		/* this must be the same as insw in io.h!! */	\
@@ -270,7 +270,7 @@ static __inline__ void ide_fix_driveid (struct hd_driveid *id) {
 #define outsw(port, buf, ns) 	do {				\
 	if ( _machine & (_MACH_chrp|_MACH_mbx) ) 		\
 		ide_outsw((port)+_IO_BASE, (buf), (ns)); 	\
-	else if ( _machine & _MACH_Pmac ) 			\
+	else if ( _machine & (_MACH_Pmac|_MACH_apus) )		\
 		ide_outsw((port), (buf), (ns)); 		\
 	else							\
 		/* this must be the same as outsw in io.h!! */	\
