@@ -248,7 +248,7 @@ extern __inline__ unsigned long get_segmap(unsigned long addr)
 {
   register unsigned long entry;
 
-  __asm__ __volatile__("lduba [%1] %2, %0" : 
+  __asm__ __volatile__("\n\tlduba [%1] %2, %0\n\t" : 
 		       "=r" (entry) :
 		       "r" (addr), "i" (ASI_SEGMAP));
 
@@ -258,7 +258,8 @@ extern __inline__ unsigned long get_segmap(unsigned long addr)
 extern __inline__ void put_segmap(unsigned long addr, unsigned long entry)
 {
 
-  __asm__ __volatile__("stba %1, [%0] %2" : : "r" (addr), "r" (entry&0xff),
+  __asm__ __volatile__("\n\tstba %1, [%0] %2\n\t" : :
+		       "r" (addr), "r" (entry&0xff),
 		       "i" (ASI_SEGMAP));
 
   return;
@@ -268,7 +269,7 @@ extern __inline__ unsigned long get_pte(unsigned long addr)
 {
   register unsigned long entry;
 
-  __asm__ __volatile__("lda [%1] %2, %0" : 
+  __asm__ __volatile__("\n\tlda [%1] %2, %0\n\t" : 
 		       "=r" (entry) :
 		       "r" (addr), "i" (ASI_PTE));
   return entry;
@@ -276,7 +277,7 @@ extern __inline__ unsigned long get_pte(unsigned long addr)
 
 extern __inline__ void put_pte(unsigned long addr, unsigned long entry)
 {
-  __asm__ __volatile__("sta %1, [%0] %2" : :
+  __asm__ __volatile__("\n\tsta %1, [%0] %2\n\t" : :
 		       "r" (addr), 
 		       "r" (entry), "i" (ASI_PTE));
 
@@ -289,7 +290,16 @@ extern __inline__ int get_context(void)
 {
   register int ctx;
 
-  __asm__ __volatile__("lduba [%1] %2, %0" :
+  __asm__ __volatile__("\n\tlduba [%1] %2, %0\n\t" :
+		       "=r" (ctx) :
+		       "r" (AC_CONTEXT), "i" (ASI_CONTROL));
+
+  return ctx;
+}
+
+extern __inline__ int set_context(int ctx)
+{
+  __asm__ __volatile__("\n\tstba %0, [%1] %2\n\t" :
 		       "=r" (ctx) :
 		       "r" (AC_CONTEXT), "i" (ASI_CONTROL));
 
