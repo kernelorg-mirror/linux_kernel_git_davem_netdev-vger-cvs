@@ -15,6 +15,12 @@
 	bypassing all the SIA interface when you usa MII or SYM (see
 	figure 1-1 in the data book if your're visually oriented)
 
+2001-07-03  Jeff Golds  <jgolds@resilience.com>
+
+	* tulip_core.c (tulip_clean_tx_ring):
+	Clear status for in-progress Tx's, and count
+	Tx errors for all packets being released.
+
 2001-06-16  Jeff Garzik  <jgarzik@mandrakesoft.com>
 
 	* tulip.h, tulip_core.c:
