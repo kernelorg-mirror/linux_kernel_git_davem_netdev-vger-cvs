@@ -95,9 +95,6 @@ SECTIONS
   . = ALIGN(4096);
   __openfirmware_end = .;
 
-  . = ALIGN(32);
-  .data.cacheline_aligned : { *(.data.cacheline_aligned) }
-
   __bss_start = .;
   .bss       :
   {
