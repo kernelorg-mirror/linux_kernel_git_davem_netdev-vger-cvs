@@ -47,6 +47,7 @@
 #include <asm/contregs.h>
 #include <asm/psr.h>
 #include <asm/page.h>
+#include <asm/kdebug.h>
 
 	.data
 
@@ -197,15 +198,15 @@ C_LABEL(trapbase):
 	/* Grrr, this table is basically sun4c specific XXX */
 	b gokernel; nop; nop; nop;	! we never get trap #0 it is special 
 
-	TRAP_ENTRY(0x1, sparc_text_fault) /* Instruction Access Exception */
+	TRAP_ENTRY(0x1, sparc_text_fault)/* Instruction Access Exception */
 	TRAP_ENTRY(0x2, bad_instruction) /* Illegal Instruction */
 	TRAP_ENTRY(0x3, bad_instruction) /* Privileged Instruction */
 	TRAP_ENTRY(0x4, my_trap_handler) /* Floating Point Disabled */
-	TRAP_ENTRY(0x5, spill_window_entry)   /* Window Overflow */
+	TRAP_ENTRY(0x5, spill_window_entry) /* Window Overflow */
 	TRAP_ENTRY(0x6, fill_window_entry)  /* Window Underflow */
-	TRAP_ENTRY(0x7, mna_handler) /* Memory Address Not Aligned */
+	TRAP_ENTRY(0x7, mna_handler)     /* Memory Address Not Aligned */
 	TRAP_ENTRY(0x8, my_trap_handler) /* Floating Point Exception */
-	TRAP_ENTRY(0x9, sparc_data_fault) /* Data Miss Exception */
+	TRAP_ENTRY(0x9, sparc_data_fault)/* Data Miss Exception */
 	TRAP_ENTRY(0xa, my_trap_handler) /* Tagged Instruction Overflow */
 	TRAP_ENTRY(0xb, my_trap_handler) /* Watchpoint Detected */
 	TRAP_ENTRY(0xc, my_trap_handler) /* Undefined... */
@@ -455,8 +456,8 @@ prmclk:	TRAP_ENTRY_INTERRUPT(14)            /* IRQ Timer #2               */
 	TRAP_ENTRY(0xfb, my_trap_handler)   /* Software Trap                 */
 	TRAP_ENTRY(0xfc, my_trap_handler)   /* Software Trap                 */
 	TRAP_ENTRY(0xfd, my_trap_handler)   /* Software Trap                 */
-	TRAP_ENTRY(0xfe, my_trap_handler)   /* Software Trap                 */
-	TRAP_ENTRY(0xff, my_trap_handler)   /* Software Trap                 */	
+dbtrap:	TRAP_ENTRY(0xfe, my_trap_handler)   /* Debugger/PROM breakpoint #1   */
+	TRAP_ENTRY(0xff, my_trap_handler)   /* Debugger/PROM breakpoint #2   */	
 
 	.skip 4096
 
@@ -479,8 +480,14 @@ C_LABEL(empty_zero_page):		.skip 0x1000
 
 /* Cool, here we go. Pick up the romvec pointer in %o0 and stash it in
  * %g7 and at prom_vector_p. And also quickly check whether we are on
- * a v0, v2, or v3 prom.
+ * a v0, v2, or v3 prom.  We also get a debug structure of some sort from
+ * the boot loader (or is it the prom?) in %o1.  Finally a call back vector
+ * is passed in %o2.  I think this is how you register yourself with a
+ * debugger.  I do know that it wants my %o7 (return PC - 8) as it's
+ * first argument.  I will poke around and figure out what the debug
+ * vector is, it could contain useful stuff.
  */
+
 /* Grrr, in order to be Sparc ABI complient, the kernel has to live in
  * an address space above 0xe0000000  ;(  Must remain position independant
  * until we 'remap' ourselves from low to high addresses.  We only map the
@@ -495,7 +502,42 @@ gokernel:
 		rd	%wim, %l3		! wim
 		rd	%tbr, %l4		! tbr
 		or	%g0, %o2, %l5		! and the possible magic func
-	
+
+		/* Copy over the Prom's level 14 clock handler. */
+		rd	%tbr, %g1
+		andn	%g1, 0xfff, %g1		! proms trap table base
+		or	%g0, (0x1e<<4), %g2	! offset to lvl14 intr
+		or	%g1, %g2, %g2
+		set	prmclk-PAGE_OFFSET, %g3
+		ldd	[%g2], %g4
+		std	%g4, [%g3]
+		ldd	[%g2 + 0x8], %g4
+		std	%g4, [%g3 + 0x8]	! Copy proms handler
+
+		/* Copy over the Prom/debugger's breakpoint trap entry. But
+		 * we only do this if the debug vector is valid.
+		 */
+		subcc	%l1, 0x0, %g0
+		bz	no_debug
+		nop
+		ldsh	[%l1], %g2
+		subcc	%g2, -1, %g0
+		be	no_debug
+		nop
+		/* Ok, we can safely copy things over. */
+		or	%g0, (0xff<<4), %g2
+		or	%g1, %g2, %g2
+		set	dbtrap-PAGE_OFFSET, %g3
+		ldd	[%g2], %g4
+		std	%g4, [%g3]
+		ldd	[%g2 + 0x8], %g4
+		std	%g4, [%g3 + 0x8]
+		ldd	[%g2 + 0x10], %g4
+		std	%g4, [%g3 + 0x10]
+		ldd	[%g2 + 0x18], %g4
+		std	%g4, [%g3 + 0x18]
+
+no_debug:
 		ld	[%o0 + 0x4], %g1
 		and	%g1, 0x3, %g1
 		subcc	%g1, 0x0, %g0
@@ -508,9 +550,18 @@ gokernel:
 		jmpl    %o2, %o7		! call boot setup func
 		add	%o7, 0x8, %o0
 
+		/* We need traps on to do debugging, but must preserve CWP. */
+		rd	%psr, %g2
+		and	%g2, 0x1f, %g2
+		set	(PSR_S|PSR_ET|PSR_PIL), %g1
+		or	%g1, %g2, %g1
+		wr	%g1, 0x0, %psr
+		
+
 1:
 /* Must determine whether we are on a sun4c MMU, SRMMU, or SUN4/400 MUTANT
- * MMU so we can remap ourselves properly.
+ * MMU so we can remap ourselves properly.  DONT TOUCH %l0 thru %l5 in these
+ * remapping routines, we need their values afterwards!
  */
 		sethi	%hi(LOAD_ADDR), %g6
 		subcc	%g7, %g6, %g0
@@ -525,12 +576,118 @@ gokernel:
 
 no_sun4_remap:
 		lda	[%g0] ASI_M_MMUREGS, %g1 ! same as ASI_PTE on sun4c
-		and	%g1, 0x1, %g1		! Test SRMMU enable bit ;-)
+		and	%g1, 0x1, %g1		! Test SRMMU Enable bit ;-)
 		subcc	%g1, 0x0, %g0
-		be	sun4c_remap		! A sun4c MMU or normal Sun4
+		bz	sun4c_remap		! A sun4c MMU or normal Sun4
 		nop
 srmmu_remap:
-		set	AC_M_CTPR, %g1
+		/* First, check for a viking (TI) module. */
+		set	0x40000000, %g2
+		rd	%psr, %g3
+		and	%g2, %g3, %g3
+		subcc	%g3, 0x0, %g0
+		bz	srmmu_nviking
+		nop
+
+		/* The PROM gives (guarentees) us a 16MB virtual
+		 * linear mapping of ram starting at 0x0 using
+		 * a level 1 pte.  We want to be up in
+		 * the 0xf8000000 area, so we take the 0x0 slot
+		 * in the level 1 table and poke it into the
+		 * 0xf8 slot (using magic imperical shift constant
+		 * in head.h) so we have a dual mapping.  paging_init()
+		 * will set up a real Linux page table later on.
+		 */
+
+#if 0		/* MMU CREG on TI,TMS390Z55 module 0x03015701 */
+		/* Are we really mapped in low ram on an MP sun4m??? */
+		lda	[%g0] ASI_M_MMUREGS, %g5
+
+		ld	[%g7 + 0x74], %o1
+		call	%o1
+		nop
+#endif
+
+		/* Figure out what kind of viking we are on.
+		 * We need to know if we have to play with the
+		 * AC bit and disable traps or not.
+		 */
+		set	0x800, %g2
+		lda	[%g0] ASI_M_MMUREGS, %g3	! peek in the control reg
+		and	%g2, %g3, %g3
+		subcc	%g3, 0x0, %g0
+		bz	srmmu_nviking			! not in mbus mode
+		nop
+		
+		/* Ok, we first turn off traps.  Sometimes my
+		 * SparcClassics end up here, and I know they should
+		 * not... XXX
+		 */
+		rd	%psr, %g3			! DONT TOUCH %g3
+		andn	%g3, PSR_ET, %g2
+		wr	%g2, 0x0, %psr
+		WRITE_PAUSE
+		
+		/* Get context table pointer, then convert to
+		 * a physical address, which is 36 bits.
+		 */
+		set	AC_M_CTPR, %g4
+		lda	[%g4] ASI_M_MMUREGS, %g4
+		sll	%g4, 0x4, %g4			! We use this below
+							! DONT TOUCH %g4
+
+		/* Set the AC bit in the Viking's MMU control reg. */
+		lda	[%g0] ASI_M_MMUREGS, %g5	! DONT TOUCH %g5
+		set	0x8000, %g6			! We reset mmu creg with it
+		or	%g5, %g6, %g6			! Turn on the AC bit
+		sta	%g6, [%g0] ASI_M_MMUREGS	! Close your eyes...
+
+		/* Grrr, why does it seem like every other load/store
+		 * on the sun4m is in some ASI space...
+		 * Fine with me, let's get the pointer to the level 1
+		 * page table directory and fetch it's entry.
+		 */
+		lda	[%g4] ASI_M_BYPASS, %o1		! This is a level 1 ptr
+		srl	%o1, 0x4, %o1			! Clear low 4 bits
+		sll	%o1, 0x8, %o1			! Make physical
+		
+		/* Ok, pull in the PTD. */
+		lda	[%o1] ASI_M_BYPASS, %o2		! This is the 0x0 16MB pte
+
+		/* Calculate to 0xf8000000 entry. */
+		add	%o1, SRMMU_L1_KBASE_OFFSET, %o3
+		
+		/* Poke the entry into the calculated address. */
+		sta	%o2, [%o3] ASI_M_BYPASS
+
+		/* I don't get it Sun, if you engineered all these
+		 * PROM's (thank you for the debugging features btw)
+		 * why did you not have it load kernel images up in high
+		 * address space, since this is necessary for ABI
+		 * compliance anyways?  Does this low-mapping provide
+		 * enhanced interoperability?
+		 *
+		 * "The PROM is the computer."
+		 */
+		/* Ok, restore the MMU control register we saved in %g5 */
+		sta	%g5, [%g0] ASI_M_MMUREGS	! POW... ouch
+
+		/* Turn traps back on.  We saved it in %g3 earlier. */
+		wr	%g3, 0x0, %psr			! tick tock, tick tock
+		/* Now we burn precious CPU cycles due to bad engineering. */
+		WRITE_PAUSE
+		/* Wow, all that just to move a 32-bit value from one
+		 * place to another...  Jump to high memory.
+		 */
+		b	go_to_highmem
+		nop
+
+		/* This works on viking's not in Mbus mode and all
+		 * other MBUS modules.  It is virtually the same as
+		 * the above madness sans turning traps off and flipping
+		 * the AC bit.
+		 */
+srmmu_nviking:	set	AC_M_CTPR, %g1
 		lda	[%g1] ASI_M_MMUREGS, %g1	! get ctx table ptr
 		sll	%g1, 0x4, %g1			! make physical addr
 		lda	[%g1] ASI_M_BYPASS, %g1		! ptr to level 1 pg_table
@@ -543,6 +700,17 @@ srmmu_remap:
 		b	go_to_highmem
 		nop					! wheee....
 
+		/* This remaps the kernel on Sun4/4xx machines
+		 * that have the Sun Mutant Three Level MMU.
+		 * It's like a platypus, Sun didn't have the
+		 * SRMMU in conception so they kludged a three
+		 * level logic in the regular Sun4 MMU probably.
+		 *
+		 * Basically, you take each entry in the top level
+		 * directory that maps the low 3MB starting at
+		 * address zero and put the mapping in the 0xf8000000
+		 * slots.  These top level pgd's are called regmaps.
+		 */
 sun4_mutant_remap:
 		or	%g0, %g0, %g3		! source base
 		sethi	%hi(0xf8000000), %g4	! destination base
@@ -553,14 +721,18 @@ sun4_mutant_remap:
 		sll	%l6, 24, %l6
 		add	%g3, 0x2, %g3
 		add	%g4, 0x2, %g4
+
+		/* Main remapping loop on Sun4-Mutant-MMU.
+		 * "I am not an animal..." -Famous Mutant Person
+		 */
 sun4_mutant_loop:
-		lduha	[%g3] ASI_REGMAP, %g2
-		stha	%g2, [%g4] ASI_REGMAP
-		add	%g4, %l6, %g4
-		subcc	%g3, %g5, %g0
-		blu	sun4_mutant_loop
-		add	%g3, %l6, %g3
-		b	go_to_highmem
+		lduha	[%g3] ASI_REGMAP, %g2	! Get lower entry
+		stha	%g2, [%g4] ASI_REGMAP	! Store in high entry
+		add	%g4, %l6, %g4		! Move up high memory ptr
+		subcc	%g3, %g5, %g0		! Reached our limit?
+		blu	sun4_mutant_loop	! Nope, loop again
+		add	%g3, %l6, %g3		! delay, Move up low ptr
+		b	go_to_highmem		! Jump to high memory.
 		nop
 
 /* The following works for normal (ie. non Sun4/400) Sun4 MMU's */
@@ -575,10 +747,10 @@ sun4c_remap:
 sun4c_remap_loop:
 		lda	[%g3] ASI_SEGMAP, %g6	! load phys_seg
 		sta	%g6, [%g4] ASI_SEGMAP   ! store new virt mapping
-		add	%g3, %l6, %g3
-		subcc	%g3, %g5, %g0
-		bl	sun4c_remap_loop	! loop
-		add	%g4, %l6, %g4
+		add	%g3, %l6, %g3		! Increment source ptr
+		subcc	%g3, %g5, %g0		! Reached limit?
+		bl	sun4c_remap_loop	! Nope, loop again
+		add	%g4, %l6, %g4		! delay, Increment dest ptr
 
 /* Now do a non-relative jump so that PC is in high-memory */
 go_to_highmem:
@@ -592,26 +764,23 @@ go_to_highmem:
 execute_in_high_mem:
 		or	%g0, %l0, %o0		! put back romvec
 		or	%g0, %l1, %o1		! and debug_vec
+
 		sethi	%hi( C_LABEL(prom_vector_p) ), %g1
 		st	%o0, [%g1 + %lo( C_LABEL(prom_vector_p) )]
+
+		sethi	%hi( C_LABEL(linux_dbvec) ), %g1
+		st	%o1, [%g1 + %lo( C_LABEL(linux_dbvec) )]
+
 		sethi	%hi( C_LABEL(boot_psr) ), %l1
 		st	%l2, [%l1 + %lo( C_LABEL(boot_psr) )]
+
 		sethi	%hi( C_LABEL(boot_wim) ), %l1
 		st	%l3, [%l1 + %lo( C_LABEL(boot_wim) )]
+
 		sethi	%hi( C_LABEL(boot_tbr) ), %l1
 		st	%l4, [%l1 + %lo( C_LABEL(boot_tbr) )]
 		sethi	%hi( C_LABEL(boot_smp_ptr) ), %l1
 		st	%l5, [%l1 + %lo( C_LABEL(boot_smp_ptr) )]
-
-		rd	%tbr, %l3
-		andn	%l3, 0xfff, %g1		! proms trap table base
-		or	%g0, (0x1e<<4), %g2	! offset to lvl14 intr
-		or	%g1, %g2, %g2
-		set	prmclk, %g3
-		ldd	[%g2], %g4
-		std	%g4, [%g3]
-		ldd	[%g2 + 0x8], %g4
-		std	%g4, [%g3 + 0x8]	! Copy proms handler
 
 		ld	[%o0 + 0x4], %o3
 		and	%o3, 0x3, %o5			! store the version
@@ -1040,17 +1209,20 @@ C_LABEL(nwindows):	.skip 4
 C_LABEL(nwindowsm1):	.skip 4
 
 	.align 4
-/* Boot time privileged register values, plus magic %o2 value */
+/* Boot time privileged register values, plus magic %o2 value and
+ * debug vector.
+ */
 
 	.globl C_LABEL(boot_wim)
 	.globl C_LABEL(boot_psr)
 	.globl C_LABEL(boot_tbr)
 	.globl C_LABEL(boot_smp_ptr)
+	.globl C_LABEL(linux_dbvec)
 C_LABEL(boot_wim):		.skip 4
 C_LABEL(boot_psr):		.skip 4
 C_LABEL(boot_tbr):		.skip 4
 C_LABEL(boot_smp_ptr):		.skip 4
-
+C_LABEL(linux_dbvec):		.skip 4
 
 	.align 4
 /* Miscellaneous pieces of information saved at kernel startup. */
