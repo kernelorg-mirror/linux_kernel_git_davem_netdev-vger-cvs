@@ -220,12 +220,12 @@ C_LABEL(trapbase):
 
 /* Level'd interrupt entry points, see macro defs above */
 
-        TRAP_ENTRY_INTERRUPT_SOFT(1, 0x101) /* IRQ Software/SBUS Level 1  */
+        TRAP_ENTRY_INTERRUPT(1)	            /* IRQ Software/SBUS Level 1  */
         TRAP_ENTRY_INTERRUPT(2)             /* IRQ SBUS Level 2           */
         TRAP_ENTRY_INTERRUPT(3)             /* IRQ SCSI/DMA/SBUS Level 3  */
-        TRAP_ENTRY_INTERRUPT_SOFT(4, 0x104) /* IRQ Software Level 4       */
+        TRAP_ENTRY_INTERRUPT(4)             /* IRQ Software Level 4       */
         TRAP_ENTRY_INTERRUPT(5)             /* IRQ SBUS/Ethernet Level 5  */
-        TRAP_ENTRY_INTERRUPT_SOFT(6, 0x106) /* IRQ Software Level 6       */
+        TRAP_ENTRY_INTERRUPT(6)             /* IRQ Software Level 6       */
         TRAP_ENTRY_INTERRUPT(7)             /* IRQ Video/SBUS Level 5     */
         TRAP_ENTRY_INTERRUPT(8)             /* IRQ SBUS Level 6           */
         TRAP_ENTRY_INTERRUPT(9)             /* IRQ SBUS Level 7           */
