@@ -16,7 +16,7 @@ comment 'SCSI low-level drivers'
 
 if [ "$CONFIG_SBUS" != "n" ]; then
 
-dep_tristate 'Sparc ESP Scsi Driver' CONFIG_SCSI_AHA152X $CONFIG_SCSI
+dep_tristate 'Sparc ESP Scsi Driver' CONFIG_SCSI_SUNESP $CONFIG_SCSI
 
 fi
 
