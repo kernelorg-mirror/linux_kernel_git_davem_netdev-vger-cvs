@@ -227,7 +227,7 @@ m8xx_cpm_hostalloc(uint size)
  * The internal baud rate clock is the system clock divided by 16.
  * This assumes the baudrate is 16x oversampled by the uart.
  */
-#define BRG_INT_CLK	(((bd_t *)res)->bi_intfreq * 1000000)
+#define BRG_INT_CLK	(((bd_t *)__res)->bi_intfreq * 1000000)
 #define BRG_UART_CLK	(BRG_INT_CLK/16)
 
 void

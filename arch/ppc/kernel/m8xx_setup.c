@@ -1,5 +1,5 @@
 /*
- * $Id: m8xx_setup.c,v 1.2 1999/09/15 00:46:04 dmalek Exp $
+ * $Id: m8xx_setup.c,v 1.3 1999/09/17 17:22:57 cort Exp $
  *
  *  linux/arch/ppc/kernel/setup.c
  *
@@ -64,7 +64,7 @@ extern void mackbd_init_hw(void);
 
 extern unsigned long loops_per_sec;
 
-unsigned char __res[sizeof(bd_t)] = {0,};
+unsigned char __res[sizeof(bd_t)];
 unsigned long empty_zero_page[1024];
 
 #ifdef CONFIG_BLK_DEV_RAM
@@ -138,7 +138,7 @@ abort(void)
  */
 void __init m8xx_calibrate_decr(void)
 {
-	bd_t	*binfo = (bd_t *)res;
+	bd_t	*binfo = (bd_t *)__res;
 	int freq, fp, divisor;
 
 	/* Unlock the SCCR.
@@ -249,9 +249,8 @@ int m8xx_setup_residual(char *buffer)
 {
         int     len = 0;
 	bd_t	*bp;
-	extern	RESIDUAL *res;
-			
-	bp = (bd_t *)res;
+
+	bp = (bd_t *)__res;
 			
 	len += sprintf(len+buffer,"clock\t\t: %dMHz\n"
 		       "bus clock\t: %dMHz\n",
@@ -271,7 +270,7 @@ void __init
 m8xx_init_IRQ(void)
 {
 	int i;
-	void cpm_interrupt_init();
+	void cpm_interrupt_init(void);
 
         ppc8xx_pic.irq_offset = 0;
         for ( i = 0 ; i < NR_SIU_INTS ; i++ )
@@ -443,7 +442,7 @@ m8xx_init(unsigned long r3, unsigned long r4, unsigned long r5,
 {
 
 	if ( r3 )
-		memcpy( (void *)res,(void *)(r3+KERNELBASE), sizeof(bd_t) );
+		memcpy( (void *)__res,(void *)(r3+KERNELBASE), sizeof(bd_t) );
 	
 #ifdef CONFIG_PCI
 	m8xx_setup_pci_ptrs();

@@ -1,5 +1,5 @@
 /*
- *  $Id: init.c,v 1.186 1999/09/14 06:19:31 dmalek Exp $
+ *  $Id: init.c,v 1.187 1999/09/17 17:23:14 cort Exp $
  *
  *  PowerPC version 
  *    Copyright (C) 1995-1996 Gary Thomas (gdt@linuxppc.org)
@@ -1582,8 +1582,9 @@ unsigned long __init *m8xx_find_end_of_memory(void)
 	unsigned long kstart, ksize;
 	bd_t	*binfo;
 	unsigned long *ret;
+	extern unsigned char __res[];
 	
-	binfo = (bd_t *)res;
+	binfo = (bd_t *)__res;
 
 	phys_mem.regions[0].address = 0;
 	phys_mem.regions[0].size = binfo->bi_memsize;	

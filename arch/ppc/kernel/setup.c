@@ -1,5 +1,5 @@
 /*
- * $Id: setup.c,v 1.157 1999/09/15 00:05:07 dmalek Exp $
+ * $Id: setup.c,v 1.158 1999/09/17 17:23:10 cort Exp $
  * Common prep/pmac/chrp boot and setup code.
  */
 
@@ -284,15 +284,6 @@ int get_cpuinfo(char *buffer)
 			if ( !fp ) break;
 			len += sprintf(len+buffer, "clock\t\t: %dMHz\n",
 				       *fp / 1000000);
-		}
-#else
-		{
-			bd_t	*binfo;
-			
-			binfo = (bd_t *)__res;
-
-			len += sprintf(len+buffer, "clock\t\t: %dMHz\n",
-							binfo->bi_intfreq);
 		}
 #endif
 

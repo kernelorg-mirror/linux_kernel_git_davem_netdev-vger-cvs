@@ -678,7 +678,7 @@ int __init cpm_enet_init(void)
 
 	immap = (immap_t *)IMAP_ADDR;	/* and to internal registers */
 
-	bd = (bd_t *)res;
+	bd = (bd_t *)__res;
 
 	/* Allocate some private information.
 	*/

@@ -820,7 +820,7 @@ static void set_multicast_list(struct net_device *dev)
 
 /* Initialize the FEC Ethernet on 860T.
  */
-__initfunc(int fec_enet_init(void))
+int __init fec_enet_init(void)
 {
 	struct net_device *dev;
 	struct fec_enet_private *fep;
@@ -832,12 +832,10 @@ __initfunc(int fec_enet_init(void))
 	cbd_t		*cbd_base;
 	volatile	immap_t	*immap;
 	volatile	fec_t	*fecp;
-#if 1
 	unsigned char	*iap;
 	bd_t		*bd;
 
-	bd = (bd_t *)res;
-#endif
+	bd = (bd_t *)__res;
 
 	immap = (immap_t *)IMAP_ADDR;	/* pointer to internal registers */
 

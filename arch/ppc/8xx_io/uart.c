@@ -2645,7 +2645,7 @@ static int __init serial_console_setup(struct console *co, char *options)
 #ifndef CONFIG_MBX
 	bd_t				*bd;
 
-	bd = (bd_t *)res;
+	bd = (bd_t *)__res;
 
 	for (bidx = 0; bidx < (sizeof(baud_table) / sizeof(int)); bidx++)
 		if (bd->bi_baudrate == baud_table[bidx])
