@@ -1,4 +1,4 @@
-/* $Id: ultra.S,v 1.25 1998-09-15 05:57:24 davem Exp $
+/* $Id: ultra.S,v 1.26 1998-09-24 03:21:47 davem Exp $
  * ultra.S: Don't expand these all over the place...
  *
  * Copyright (C) 1997 David S. Miller (davem@caip.rutgers.edu)
@@ -124,6 +124,34 @@ __flush_tlb_range_pbp_slow:
 	flush		%g6
 	retl
 	 wrpr		%g1, 0x0, %pstate
+
+	/* Unfortunately, it is necessary. */
+	.globl		flush_page_to_ram
+flush_page_to_ram:	/* %o0 = page */
+	sethi		%hi(dcache_aliases_found), %g1
+	ldx		[%g1 + %lo(dcache_aliases_found)], %g2
+	sethi		%hi(1<<13), %o1
+	sub		%o0, %g4, %o0		! Get phys_page
+	and		%o0, %o1, %o2		! Mask 8k bit
+	xor		%o2, %o1, %o2		! This is alias area begin
+	add		%o2, %o1, %o1		! This is alias area end
+1:	ldxa		[%o2] ASI_DCACHE_TAG, %o3
+	andcc		%o3, 0x3, %g0		! Valid bits set?
+	be,pn		%xcc, 2f		! Nope, skip this one
+	 andn		%o3, 0x3, %o3		! Mask out valid bits
+	sllx		%o3, (13 - 2), %o3	! Shift into physaddr
+	cmp		%o3, %o0		! Match?
+	bne,pt		%xcc, 2f		! Nope, skip to next
+	 nop
+	stxa		%g0, [%o2] ASI_DCACHE_TAG
+	membar		#Sync
+	add		%g2, 1, %g2		! Increment alias counter
+2:	add		%o2, (1<<5), %o2	! 32-bytes per full line
+	cmp		%o2, %o1
+	bne,pt		%xcc, 1b
+	 nop
+	retl
+	 stx		%g2, [%g1 + %lo(dcache_aliases_found)]
 
 #ifdef __SMP__
 	/* These are all called by the slaves of a cross call, at

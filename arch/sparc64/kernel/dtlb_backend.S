@@ -1,4 +1,4 @@
-/* $Id: dtlb_backend.S,v 1.5 1998-09-24 01:47:03 davem Exp $
+/* $Id: dtlb_backend.S,v 1.6 1998-09-24 03:21:32 davem Exp $
  * dtlb_backend.S: Back end to DTLB miss replacement strategy.
  *                 This is included directly into the trap table.
  *
@@ -32,12 +32,7 @@
 	mov		TSB_REG, %g1			! Grab TSB reg
 
 /* TLB1 ** ICACHE line 2: Quick VPTE miss	  	*/
-#if 0
 	ldxa		[%g1] ASI_DMMU, %g5		! Doing PGD caching?
-#else
-	/* Disable PGD caching for now... */
-	clr		%g5
-#endif
 	srlx		%g6, (PMD_SHIFT - 1), %g1	! Position PMD offset
 	be,pn		%xcc, sparc64_vpte_nucleus	! Is it from Nucleus?
 	 and		%g1, 0xffe, %g1			! Mask PMD offset bits

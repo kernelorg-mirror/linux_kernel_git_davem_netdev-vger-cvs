@@ -1,4 +1,4 @@
-/* $Id: mmu_context.h,v 1.30 1998-09-22 20:20:01 davem Exp $ */
+/* $Id: mmu_context.h,v 1.31 1998-09-24 03:22:01 davem Exp $ */
 #ifndef __SPARC64_MMU_CONTEXT_H
 #define __SPARC64_MMU_CONTEXT_H
 
@@ -87,7 +87,8 @@ extern __inline__ void __get_mmu_context(struct task_struct *tsk)
 	spitfire_set_secondary_context(tsk->tss.ctx);
 	__asm__ __volatile__("flush %g6");
 	paddr = __pa(mm->pgd);
-	if(tsk->tss.flags & SPARC_FLAG_32BIT)
+	if((tsk->tss.flags & (SPARC_FLAG_32BIT|SPARC_FLAG_KTHREAD)) ==
+	   (SPARC_FLAG_32BIT))
 		pgd_cache = (unsigned long) mm->pgd[0];
 	else
 		pgd_cache = 0;
