@@ -555,7 +555,7 @@ int vc_allocate(unsigned int currcons, int init)	/* return 0 on success */
 	    }
 	    screenbuf = (unsigned short *) q;
 	    screenbuf_size = video_screen_size;
-	    vc_init(currcons, video_num_lines, video_num_columns, init);
+	    vc_init(currcons, video_num_lines, video_num_columns, !init);
 	}
 	return 0;
 }
