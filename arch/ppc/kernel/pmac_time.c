@@ -55,7 +55,9 @@ __pmac
 
 unsigned long pmac_get_rtc_time(void)
 {
+#ifdef CONFIG_ADB
 	struct adb_request req;
+#endif
 
 	/* Get the time from the RTC */
 	switch (sys_ctrler) {
