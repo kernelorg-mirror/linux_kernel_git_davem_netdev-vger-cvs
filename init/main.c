@@ -33,6 +33,7 @@
 #include <linux/mm.h>
 #include <linux/major.h>
 #include <linux/blk.h>
+#include <linux/slab.h>
 #ifdef CONFIG_ROOT_NFS
 #include <linux/nfs_fs.h>
 #endif
@@ -68,7 +69,7 @@ extern int kswapd(void *);
 extern void init_IRQ(void);
 extern void init_modules(void);
 extern long console_init(long, long);
-extern long kmalloc_init(long,long);
+extern void kmalloc_init(void);
 extern void sock_init(void);
 extern long pci_init(long, long);
 extern long sbus_init(long, long);
@@ -829,12 +830,10 @@ asmlinkage void start_kernel(void)
 #ifdef CONFIG_PCI
 	memory_start = pci_init(memory_start,memory_end);
 #endif
-	memory_start = kmalloc_init(memory_start,memory_end);
+ 	kmem_cache_init();
+	kmalloc_init();
 	sti();
 	calibrate_delay();
-	memory_start = inode_init(memory_start,memory_end);
-	memory_start = file_table_init(memory_start,memory_end);
-	memory_start = name_cache_init(memory_start,memory_end);
 #ifdef CONFIG_BLK_DEV_INITRD
 	if (initrd_start && !initrd_below_start_ok && initrd_start < memory_start) {
 		printk(KERN_CRIT "initrd overwritten (0x%08lx < 0x%08lx) - "
@@ -843,6 +842,9 @@ asmlinkage void start_kernel(void)
 	}
 #endif
 	mem_init(memory_start,memory_end);
+	inode_init();
+	file_table_init();
+	name_cache_init();
 	buffer_init();
 	sock_init();
 #if defined(CONFIG_SYSVIPC) || defined(CONFIG_KERNELD)

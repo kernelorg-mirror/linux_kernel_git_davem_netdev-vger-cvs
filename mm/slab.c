@@ -16,6 +16,7 @@
 
 #include	<linux/mm.h>
 #include	<linux/interrupt.h>
+#include	<linux/kernel.h>
 #include	<linux/slab.h>
 #include	<asm/system.h>
 #include	<asm/atomic.h>
@@ -192,20 +193,15 @@ kmem_own_cache_init(kmem_cache_t *cachep)
 }/*own_cache_init*/
 
 
-/*
- * Initialisation
- * Set up all internal caches
- */
-long
-kmem_cache_init(long start, long end)
+/* Initialisation, set up all internal caches. */
+void kmem_cache_init(void)
 {
+	printk("Linux Slab Allocator v1.0, written by Mark Hemment.\n");
 	kmem_own_cache_init(&cache_cache);
 	kmem_own_cache_init(&cache_slab);
 	kmem_own_cache_init(&cache_bufctl);
 	kmem_own_cache_init(&cache_hash);
-
-	return start;
-}/*kmem_cache_init*/
+}
 
 /*
  * Interface to system's page allocator.

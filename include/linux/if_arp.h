@@ -55,9 +55,7 @@
 #define ARPHRD_LOCALTLK 773		/* Localtalk device		*/
 #define ARPHRD_FDDI	774		/* Fiber Distributed Data Interface */
 #define ARPHRD_BIF      775             /* AP1000 BIF                   */
-
-/* GRRR, discuss with Pedro... */
-#define ARPHRD_SIT	774		/* sit0 device - IPv6-in-IPv4	*/
+#define ARPHRD_SIT	776		/* sit0 device - IPv6-in-IPv4	*/
 
 /* ARP protocol opcodes. */
 #define	ARPOP_REQUEST	1		/* ARP request			*/

@@ -308,7 +308,7 @@ smb_read_super(struct super_block *sb, void *raw_data, int silent)
 	return sb;
 
  fail:
-	filp->f_count -= 1; 
+	free_filp(filp);
 	smb_dont_catch_keepalive(server);
         smb_kfree_s(SMB_SBP(sb), sizeof(struct smb_sb_info));
         return NULL;

@@ -1,4 +1,4 @@
-/* $Id: unaligned.c,v 1.10 1996-11-10 21:25:47 davem Exp $
+/* $Id: unaligned.c,v 1.11 1996-11-12 05:19:57 davem Exp $
  * unaligned.c: Unaligned load/store trap handling with special
  *              cases for the kernel to do them more quickly.
  *
@@ -208,12 +208,11 @@ static inline void store_common(unsigned long *src_val,
 		daddr[1] = ((*src_val) >> 16) & 0xff;
 		daddr[2] = ((*src_val) >> 8) & 0xff;
 		daddr[3] = (*src_val & 0xff);
-		daddr += 4;
 		src_val++;
-		daddr[0] = ((*src_val) >> 24) & 0xff;
-		daddr[1] = ((*src_val) >> 16) & 0xff;
-		daddr[2] = ((*src_val) >> 8) & 0xff;
-		daddr[3] = (*src_val & 0xff);
+		daddr[4] = ((*src_val) >> 24) & 0xff;
+		daddr[5] = ((*src_val) >> 16) & 0xff;
+		daddr[6] = ((*src_val) >> 8) & 0xff;
+		daddr[7] = (*src_val & 0xff);
 		break;
 
 	default:

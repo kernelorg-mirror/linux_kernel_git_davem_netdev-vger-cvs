@@ -130,6 +130,7 @@ struct symbol_table symbol_table = {
 	X(putname),
 	X(__iget),
 	X(iput),
+	X(free_filp),
 	X(namei),
 	X(lnamei),
 	X(open_namei),

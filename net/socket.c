@@ -188,7 +188,6 @@ static int get_fd(struct inode *inode)
 		file->f_op = &socket_file_ops;
 		file->f_mode = 3;
 		file->f_flags = O_RDWR;
-		file->f_count = 1;
 		file->f_inode = inode;
 		if (inode) 
 			inode->i_count++;
@@ -1437,12 +1436,19 @@ void proto_init(void)
 	/* We're all done... */
 }
 
+extern void sk_init(void);
 
 void sock_init(void)
 {
 	int i;
 
 	printk(KERN_INFO "Swansea University Computer Society NET3.035 for Linux 2.0\n");
+
+	/*
+	 *	Initialize the sk slab cache.
+	 */
+
+	sk_init();
 
 	/*
 	 *	Initialize all address (protocol) families. 

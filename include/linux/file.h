@@ -13,13 +13,14 @@ extern inline struct file * fget(unsigned long fd)
 }
 
 extern void __fput(struct file *, struct inode *);
+extern void free_filp(struct file *f);
 
 extern inline void fput(struct file *file, struct inode *inode)
 {
 	int count = file->f_count-1;
 	if (!count)
 		__fput(file, inode);
-	file->f_count = count;
+	free_filp(file);
 }
 
 #endif

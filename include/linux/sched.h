@@ -126,15 +126,15 @@ struct files_struct {
 }
 
 struct fs_struct {
+	struct inode * root, * pwd;
 	int count;
 	unsigned short umask;
-	struct inode * root, * pwd;
 };
 
 #define INIT_FS { \
+	NULL, NULL, \
 	1, \
 	0022, \
-	NULL, NULL \
 }
 
 struct mm_struct {

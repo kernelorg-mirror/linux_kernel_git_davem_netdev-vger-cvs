@@ -1718,7 +1718,7 @@ static int ipx_create(struct socket *sock, int protocol)
 		case SOCK_DGRAM:
 			break;
 		default:
-			kfree_s((void *)sk,sizeof(*sk));
+			sk_free((struct sock *)sk);
 			return(-ESOCKTNOSUPPORT);
 	}
 	sk->rcvbuf=SK_RMEM_MAX;
@@ -1935,7 +1935,7 @@ static int ipx_socketpair(struct socket *sock1, struct socket *sock2)
 static int ipx_accept(struct socket *sock, struct socket *newsock, int flags)
 {
 	if(newsock->data) {
-		kfree_s(newsock->data,sizeof(ipx_socket));
+		sk_free((struct sock *)newsock->data);
 		MOD_DEC_USE_COUNT;
 	}
 	return -EOPNOTSUPP;

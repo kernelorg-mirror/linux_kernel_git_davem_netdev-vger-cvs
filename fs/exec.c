@@ -38,6 +38,7 @@
 #include <linux/malloc.h>
 #include <linux/binfmts.h>
 #include <linux/personality.h>
+#include <linux/slab.h>
 
 #include <asm/system.h>
 #include <asm/uaccess.h>
@@ -134,7 +135,7 @@ int open_inode(struct inode * inode, int mode)
 		if (f->f_op->open) {
 			int error = f->f_op->open(inode,f);
 			if (error) {
-				f->f_count--;
+				free_filp(f);
 				put_unused_fd(fd);
 				return error;
 			}

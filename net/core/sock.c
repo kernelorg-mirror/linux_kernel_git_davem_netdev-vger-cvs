@@ -96,6 +96,7 @@
 #include <linux/fcntl.h>
 #include <linux/mm.h>
 #include <linux/interrupt.h>
+#include <linux/slab.h>
 
 #include <asm/uaccess.h>
 #include <asm/system.h>
@@ -335,20 +336,53 @@ int sock_getsockopt(struct sock *sk, int level, int optname,
   	return(0);
 }
 
+#if 0
+kmem_cache_t *sk_slab_cache;
+
+int sk_ctor(void *buf, int size, unsigned long flags)
+{
+	struct sock *newsk = (struct sock *) buf;
+	memset(newsk, 0, sizeof(*newsk));
+	return 0;
+}
+#endif
+
 struct sock *sk_alloc(int priority)
 {
+#if 0
+	struct sock *sk=(struct sock *)kmem_cache_alloc(sk_slab_cache, priority);
+	if(!sk)
+		return NULL;
+	return sk;
+#else
 	struct sock *sk=(struct sock *)kmalloc(sizeof(*sk), priority);
 	if(!sk)
 		return NULL;
 	memset(sk, 0, sizeof(*sk));
 	return sk;
+#endif
 }
 
 void sk_free(struct sock *sk)
 {
+#if 0
+	/* This is the 'constructed' state, warm up the cache for
+	 * the next guy.
+	 */
+	memset(sk,0,sizeof(*sk));
+	kmem_cache_free(sk_slab_cache, sk);
+#else
 	kfree_s(sk,sizeof(*sk));
+#endif
 }
 
+void sk_init(void)
+{
+#if 0
+	sk_slab_cache = kmem_cache_create("sock", sizeof(struct sock), 0, 0,
+					  sk_ctor, NULL);
+#endif
+}
 
 struct sk_buff *sock_wmalloc(struct sock *sk, unsigned long size, int force, int priority)
 {

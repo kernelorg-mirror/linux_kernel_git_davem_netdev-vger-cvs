@@ -108,7 +108,7 @@ typedef struct kmem_cache_s {
 #define	SLAB_C_MASK		(SLAB_DEBUG_FREE|SLAB_DEBUG_INITIAL|SLAB_DWORD_ALIGN|SLAB_RED_ZONE)
 
 /* prototypes */
-extern long kmem_cache_init(long, long);
+extern void kmem_cache_init(void);
 extern kmem_cache_t *kmem_cache_create(const char *, int, int, unsigned long, int (*)(void *, int, unsigned long), int (*)(void *, int, unsigned long));
 extern int kmem_cache_destroy(kmem_cache_t *, unsigned long);
 extern void *kmem_cache_alloc(kmem_cache_t *, unsigned long);
