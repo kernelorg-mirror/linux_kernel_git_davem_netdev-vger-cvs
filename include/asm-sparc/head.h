@@ -82,18 +82,18 @@
 /* First generic task_struct offsets */
 #define TASK_STATE        0x000
 #define TASK_PRI          0x008
-#define TASK_KSTACK_PG    0x250
+#define TASK_KSTACK_PG    0x258
 
-#define THREAD_UWINDOWS   0x3b8
-#define THREAD_WIM        0x3bc
-#define THREAD_W_SAVED    0x3c0
-#define THREAD_KSP        0x3c4
-#define THREAD_USP        0x3c8
-#define THREAD_PSR        0x3cc
-#define THREAD_PC         0x3d0
-#define THREAD_NPC        0x3d4
-#define THREAD_Y          0x3d8
-#define THREAD_REG_WINDOW 0x3e0
+#define THREAD_UWINDOWS   0x3c0
+#define THREAD_WIM        0x3c4
+#define THREAD_W_SAVED    0x3c8
+#define THREAD_KSP        0x3cc
+#define THREAD_USP        0x3d0
+#define THREAD_PSR        0x3d4
+#define THREAD_PC         0x3d8
+#define THREAD_NPC        0x3dc
+#define THREAD_Y          0x3e0
+#define THREAD_REG_WINDOW 0x3e8
 
 /* More fun offset macros. These are for pt_regs. */
 
