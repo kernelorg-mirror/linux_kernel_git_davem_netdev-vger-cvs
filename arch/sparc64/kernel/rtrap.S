@@ -1,4 +1,4 @@
-/* $Id: rtrap.S,v 1.49 2000-03-29 09:55:31 davem Exp $
+/* $Id: rtrap.S,v 1.50 2000-07-28 05:53:50 davem Exp $
  * rtrap.S: Preparing for return from trap on Sparc V9.
  *
  * Copyright (C) 1997,1998 Jakub Jelinek (jj@sunsite.mff.cuni.cz)
@@ -69,9 +69,16 @@ __handle_signal:
 		mov			%l6, %o3
 		call			do_signal
 		 add			%sp, STACK_BIAS + REGWIN_SZ, %o1
+		clr			%l6
+
+		/* Signal delivery can modify pt_regs tstate, so we must
+		 * reload it.
+		 */
+		ldx			[%sp + PTREGS_OFF + PT_V9_TSTATE], %l1
+		sethi			%hi(0xf << 20), %l4
+		and			%l1, %l4, %l4
 		ba,pt			%xcc, __handle_signal_continue
-		 clr			%l6
-		nop
+		 andn			%l1, %l4, %l1
 
 		.align			64
 		.globl			rtrap_clr_l6, rtrap
