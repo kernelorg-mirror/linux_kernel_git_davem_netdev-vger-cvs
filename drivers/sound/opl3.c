@@ -156,8 +156,10 @@ int opl3_detect(int ioaddr, int *osp)
 	int             i;
 
 	if (devc != NULL)
+	{
+		printk(KERN_ERR "opl3: Only one OPL3 supported.\n");
 		return 0;
-
+	}
 
 	devc = (struct opl_devinfo *) (sound_mem_blocks[sound_nblocks] = vmalloc(sizeof(*devc)));
 	sound_mem_sizes[sound_nblocks] = sizeof(*devc);
@@ -167,7 +169,8 @@ int opl3_detect(int ioaddr, int *osp)
 	if (devc == NULL)
 	{
 		printk(KERN_ERR "OPL3: Can't allocate memory for the device control "
-			"structure \n "); return 0;
+			"structure \n ");
+		return 0;
 	}
 	devc->osp = osp;
 	devc->base = ioaddr;
@@ -183,7 +186,7 @@ int opl3_detect(int ioaddr, int *osp)
 	if (signature != 0x00 && signature != 0x06 && signature != 0x02 &&
 		signature != 0x0f)
 	{
-		DDB(printk("OPL3 not detected %x\n", signature));
+		MDB(printk(KERN_INFO "OPL3 not detected %x\n", signature));
 		return 0;
 	}
 
@@ -242,7 +245,7 @@ int opl3_detect(int ioaddr, int *osp)
 	opl3_command(ioaddr, PERCOSSION_REGISTER, 0x00);	/*
 								 * Melodic mode.
 								 */
-	 return 1;
+	return 1;
 }
 
 static int opl3_kill_note  (int devno, int voice, int note, int velocity)
@@ -1187,8 +1190,10 @@ int init_module (void)
 	printk("YM3812 and OPL-3 driver Copyright (C) by Hannu Savolainen, Rob Hooft 1993-1996\n");
 	if (io != -1)	/* User loading pure OPL3 module */
 	{
-		if (opl3_detect(io, NULL))
+		if (!opl3_detect(io, NULL))
+		{
 			return -ENODEV;
+		}
 		me = opl3_init(io, NULL);
 	}
 	SOUND_LOCK;
@@ -1213,3 +1218,4 @@ void cleanup_module(void)
 
 EXPORT_SYMBOL(opl3_init);
 EXPORT_SYMBOL(opl3_detect);
+MODULE_PARM(io, "i");
