@@ -33,6 +33,7 @@
 #include <linux/smp.h>
 #include <linux/smp_lock.h>
 #include <linux/init.h>
+#include <linux/config.h>
 
 #include <asm/system.h>
 #include <asm/io.h>
