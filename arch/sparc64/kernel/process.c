@@ -1,4 +1,4 @@
-/*  $Id: process.c,v 1.44 1997-10-14 16:21:26 jj Exp $
+/*  $Id: process.c,v 1.45 1997-10-19 06:12:22 davem Exp $
  *  arch/sparc64/kernel/process.c
  *
  *  Copyright (C) 1995, 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -368,8 +368,6 @@ void show_thread(struct thread_struct *tss)
 	        (unsigned long)tss->sstk_info.cur_status);
 	printk("flags:             0x%08x\n", tss->flags);
 	printk("current_ds:        0x%016lx\n", tss->current_ds.seg);
-
-	/* XXX missing: core_exec */
 }
 
 /* Free current thread data structures etc.. */
@@ -603,7 +601,6 @@ void dump_thread(struct pt_regs * regs, struct user * dump)
 	dump->regs.y = regs->y;
 	/* fuck me plenty */
 	memcpy(&dump->regs.regs[0], &regs->u_regs[1], (sizeof(unsigned long) * 15));
-	dump->uexec = current->tss.core_exec;
 	dump->u_tsize = (((unsigned long) current->mm->end_code) -
 		((unsigned long) current->mm->start_code)) & ~(PAGE_SIZE - 1);
 	dump->u_dsize = ((unsigned long) (current->mm->brk + (PAGE_SIZE-1)));

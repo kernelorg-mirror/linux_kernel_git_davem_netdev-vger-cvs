@@ -280,7 +280,6 @@ static inline int do_load_aout32_binary(struct linux_binprm * bprm,
 
 	/* OK, This is the point of no return */
 	flush_old_exec(bprm);
-	memcpy(&current->tss.core_exec, &ex, sizeof(struct exec));
 
 	current->mm->end_code = ex.a_text +
 		(current->mm->start_code = N_TXTADDR(ex));

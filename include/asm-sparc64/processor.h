@@ -1,4 +1,4 @@
-/* $Id: processor.h,v 1.36 1997-10-16 23:33:16 davem Exp $
+/* $Id: processor.h,v 1.37 1997-10-19 06:12:26 davem Exp $
  * include/asm-sparc64/processor.h
  *
  * Copyright (C) 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -55,7 +55,6 @@ struct thread_struct {
 	unsigned long sig_address __attribute__ ((aligned (8)));
 	unsigned long sig_desc;
 	struct sigstack sstk_info;
-	struct exec core_exec;     /* just what it says. */
 	unsigned long *utraps;
 };
 
@@ -72,19 +71,19 @@ struct thread_struct {
 #define INIT_MMAP { &init_mm, 0xfffff80000000000, 0xfffff80001000000, \
 		    PAGE_SHARED , VM_READ | VM_WRITE | VM_EXEC, NULL, &init_mm.mmap }
 
-#define INIT_TSS  {							\
-/* ksp, kpc, wstate, cwp, secctx */ 					\
-   0,   0,   0,	     0,	  0,						\
-/* flags,              new_signal, current_ds, */			\
-   SPARC_FLAG_KTHREAD, 0,          KERNEL_DS,				\
-/* w_saved, kregs, */							\
-   0,       0,								\
-/* reg_window */							\
-   { { { 0, }, { 0, } }, }, 						\
-/* rwbuf_stkptrs */							\
-   { 0, 0, 0, 0, 0, 0, 0, 0, },						\
-/* sig_address, sig_desc, sstk_info, core_exec, utraps */		\
-   0,           0,        { 0, 0, }, { 0, },	0,			\
+#define INIT_TSS  {					\
+/* ksp, kpc, wstate, cwp, secctx */ 			\
+   0,   0,   0,	     0,	  0,				\
+/* flags,              new_signal, current_ds, */	\
+   SPARC_FLAG_KTHREAD, 0,          KERNEL_DS,		\
+/* w_saved, kregs, */					\
+   0,       0,						\
+/* reg_window */					\
+   { { { 0, }, { 0, } }, }, 				\
+/* rwbuf_stkptrs */					\
+   { 0, 0, 0, 0, 0, 0, 0, 0, },				\
+/* sig_address, sig_desc, sstk_info, utraps */		\
+   0,           0,        { 0, 0, }, 0,			\
 }
 
 #ifndef __ASSEMBLY__
