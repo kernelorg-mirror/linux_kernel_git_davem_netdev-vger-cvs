@@ -1,4 +1,4 @@
-/* $Id: cgfourteen.c,v 1.9 1996-10-02 21:31:12 davem Exp $
+/* $Id: cgfourteen.c,v 1.10 1996-10-03 04:48:22 miguel Exp $
  * cgfourteen.c: Sun SparcStation console support.
  *
  * Copyright (C) 1995 Miguel de Icaza (miguel@nuclecu.unam.mx)
@@ -6,11 +6,6 @@
  *
  * TODO:
  *
- * Fix the sizes for the mappings
- * Get the memory on the chip (cg14->regs.vca has this info)
- * Compute the size of the maps
- * Add the rest of the mapings.
- * Compute the number of cluts available
  * Add the ioctls for CLUT manipulation.
  * Map only the amount requested, not a constant amount.
  * XBGR mapping.
@@ -231,6 +226,11 @@ cg14_mmap (struct inode *inode, struct file *file,
 			map_offset = get_phys ((uint) fb->base) | 0x3c00000;
 			break;
 
+		case MDI_CURSOR_MAP:
+			map_size = PAGE_SIZE;
+			map_offset = get_phys ((uint) fb->info.cg14.cursor_regs);
+			break;
+			
 		case CG14_REGS:
 		        printk ("Wee!  They are mapping the register, report this to miguel@gnu.ai.mit.edu\n");
 			map_size = PAGE_SIZE;
@@ -343,15 +343,28 @@ cg14_ioctl (struct inode *inode, struct file *file, unsigned cmd, unsigned long 
 		i = verify_area (VERIFY_WRITE, (void *) arg, sizeof (struct mdi_cfginfo));
 		if (i) return i;
 		mdii = (struct mdi_cfginfo *) arg;
-		
-		mdii->mdi_ncluts = 2; /* FIXME: Compute this */
+
+#if 0
+		mdii->mdi_ncluts = 2;
+		switch (fb->info.cg14.regs->rev & CG14_REV_IMPL_MASK){
+		case 0:
+		case 2:
+		    break;
+		    
+		case 1:
+		case 3:
+		    mdii->mdi_ncluts = 3;
+		    break;
+		default:
+		    printk ("Unknown implementation number\n");
+		}
+#endif
 		mdii->mdi_type   = FBTYPE_MDICOLOR;
 		mdii->mdi_height = fb->type.fb_height;
 		mdii->mdi_width  = fb->type.fb_width;
 		mdii->mdi_mode   = fb->info.cg14.video_mode;
 		mdii->mdi_pixfreq= 72; /* FIXME */
-		/* FIXME: Should determine available RAM in the thing */
-		mdii->mdi_size   = (fb->type.fb_width * fb->type.fb_height) * (fb->info.cg14.video_mode);
+		mdii->mdi_size   = fb->info.cg14.ramsize;
 	}
 	break;
 
@@ -401,17 +414,34 @@ cg14_switch_from_graph (void)
 }
 
 void
+cg14_reset (fbinfo_t *fb)
+{
+	volatile char *mcr = &(fb->info.cg14.regs->mcr);
+
+	*mcr = (*mcr & ~(CG14_MCR_PIXMODE_MASK));
+}
+
+void
 cg14_setup (fbinfo_t *fb, int slot, int con_node, uint cg14, int cg14_io)
 {
 	struct cg14_info *cg14info;
 	uint bases [2];
 	uint cg14regs = 0;
+	struct cg14_regs *regs = 0;
 
 	if (!cg14) {
 		prom_getproperty (con_node, "address", (char *) &bases[0], 8);
 		cg14 = bases[1];
 		cg14regs = bases[0];
 		fb->base = cg14;
+		fb->info.cg14.regs = (struct cg14_regs *) cg14regs;
+		regs = (struct cg14_regs *) cg14regs;
+	}
+	
+	if (!cg14regs){
+		printk ("The PROM does not have mapped the frame buffer or the registers\n"
+			"The Penguin can't use that");
+		prom_halt ();
 	}
 	
 	fb->type.fb_cmsize = 256;
@@ -423,27 +453,18 @@ cg14_setup (fbinfo_t *fb, int slot, int con_node, uint cg14, int cg14_io)
 	fb->ioctl = cg14_ioctl;
 	fb->switch_from_graph = cg14_switch_from_graph;
 	fb->postsetup = sun_cg_postsetup;
-	fb->reset = 0;
+	fb->reset = cg14_reset;
 	fb->blank = 0;
 	fb->unblank = 0;
 	fb->info.cg14.video_mode = 8;
 	fb->emulations [1] = FBTYPE_SUN3COLOR;
 	fb->type.fb_depth = 24;
 	cg14info = (struct cg14_info *) &fb->info.cg14;
+	cg14info->clut = (void *) (cg14regs + CG14_CLUT1);
+	cg14info->cursor_regs = (void *) (cg14regs + CG14_CURSORREGS);
 
-	if (cg14regs){
-		struct cg14_regs *regs = (void *) cg14regs;
-		
-		cg14info->regs = regs;
-		cg14info->clut = (void *) (cg14regs + CG14_CLUT1);
-		cg14info->cursor_regs = (void *) (cg14regs + CG14_CURSORREGS);
-
-		/* If the bit is turned on, the card has 8 mb of ram, otherwise just 4 */
-		cg14info->ramsize = (regs->vca & CG14_VCA_8MB_MASK ? 8 : 4) * 1024 * 1024;
-	} else {
-		printk ("The PROM does not have mapped the frame buffer or the registers\n"
-			"The Penguin can't use that");
-		prom_halt ();
-	}
-	printk ("cgfourteen%d at 0x%8.8x with %d megs of ram\n", slot, cg14, cg14info->ramsize/1024*1024);
+	/* If the bit is turned on, the card has 8 mb of ram, otherwise just 4 */
+	cg14info->ramsize = (regs->vca & CG14_VCA_8MB_MASK ? 8 : 4) * 1024 * 1024;
+	printk ("cgfourteen%d at 0x%8.8x with %d megs of RAM rev=%d, impl=%d\n",
+		slot, cg14, cg14info->ramsize/(1024*1024), regs->rev >> 4, regs->rev & 0xf);
 }
