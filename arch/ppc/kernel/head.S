@@ -1586,7 +1586,7 @@ start_here:
 /* Load up the kernel context */
 2:
 	SYNC			/* Force all PTE updates to finish */
-	tlbia			/* Clear all TLB entries */
+	/*tlbia*/			/* Clear all TLB entries */
 #ifndef CONFIG_8xx
 	mtspr	SDR1,r6
 	li	r0,16		/* load up segment register values */
