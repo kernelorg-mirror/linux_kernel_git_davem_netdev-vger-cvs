@@ -381,6 +381,7 @@ void sun4c_update_rootmmu_dir(struct task_struct *tsk, pgd_t *pgdir)
 void sun4c_pte_free_kernel(pte_t *pte)
 {
 	mem_map[MAP_NR(pte)] = 1;
+	sun4c_unlock_tlb_entry((unsigned long) pte);
 	free_page((unsigned long) pte);
 }
 
@@ -393,6 +394,7 @@ pte_t *sun4c_pte_alloc_kernel(pmd_t *pmd, unsigned long address)
 			if (page) {
 				sun4c_pmd_set(pmd, page);
 				mem_map[MAP_NR(page)] = MAP_PAGE_RESERVED;
+				sun4c_lock_tlb_entry((unsigned long) page);
 				return page + address;
 			}
 			sun4c_pmd_set(pmd, (pte_t *) BAD_PAGETABLE);
@@ -424,6 +426,7 @@ pmd_t *sun4c_pmd_alloc_kernel(pgd_t *pgd, unsigned long address)
 
 void sun4c_pte_free(pte_t *pte)
 {
+	sun4c_unlock_tlb_entry((unsigned long) pte);
 	free_page((unsigned long) pte);
 }
 
@@ -435,6 +438,7 @@ pte_t *sun4c_pte_alloc(pmd_t * pmd, unsigned long address)
 		if (sun4c_pmd_none(*pmd)) {
 			if (page) {
 				sun4c_pmd_set(pmd, page);
+				sun4c_lock_tlb_entry((unsigned long) page);
 				return page + address;
 			}
 			sun4c_pmd_set(pmd, (pte_t *) BAD_PAGETABLE);
