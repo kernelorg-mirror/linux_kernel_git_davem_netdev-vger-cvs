@@ -1,4 +1,4 @@
-/* $Id: sab82532.c,v 1.50 2000-09-03 12:07:26 ecd Exp $
+/* $Id: sab82532.c,v 1.51 2000-09-04 19:41:26 ecd Exp $
  * sab82532.c: ASYNC Driver for the SIEMENS SAB82532 DUSCC.
  *
  * Copyright (C) 1997  Eddie C. Dost  (ecd@skynet.be)
@@ -1969,7 +1969,7 @@ line_info(char *buf, struct sab82532 *info)
 	char stat_buf[30];
 	int ret;
 
-	ret = sprintf(buf, "%d: uart:SAB82532 ", info->line);
+	ret = sprintf(buf, "%u: uart:SAB82532 ", info->line);
 	switch (info->type) {
 		case 0:
 			ret += sprintf(buf+ret, "V1.0 ");
@@ -2015,19 +2015,22 @@ line_info(char *buf, struct sab82532 *info)
 	restore_flags(flags);
 
 	if (info->baud)
-		ret += sprintf(buf+ret, " baud:%d", info->baud);
+		ret += sprintf(buf+ret, " baud:%u", info->baud);
+
+	ret += sprintf(buf+ret, " tx:%u rx:%u",
+		       info->icount.tx, info->icount.rx);
 
 	if (info->icount.frame)
-		ret += sprintf(buf+ret, " fe:%d", info->icount.frame);
+		ret += sprintf(buf+ret, " fe:%u", info->icount.frame);
 
 	if (info->icount.parity)
-		ret += sprintf(buf+ret, " pe:%d", info->icount.parity);
+		ret += sprintf(buf+ret, " pe:%u", info->icount.parity);
 
 	if (info->icount.brk)
-		ret += sprintf(buf+ret, " brk:%d", info->icount.brk);
+		ret += sprintf(buf+ret, " brk:%u", info->icount.brk);
 
 	if (info->icount.overrun)
-		ret += sprintf(buf+ret, " oe:%d", info->icount.overrun);
+		ret += sprintf(buf+ret, " oe:%u", info->icount.overrun);
 
 	/*
 	 * Last thing is the RS-232 status lines.
@@ -2130,7 +2133,7 @@ static void __init sab82532_kgdb_hook(int line)
 
 static inline void __init show_serial_version(void)
 {
-	char *revision = "$Revision: 1.50 $";
+	char *revision = "$Revision: 1.51 $";
 	char *version, *p;
 
 	version = strchr(revision, ' ');
@@ -2207,7 +2210,11 @@ int __init sab82532_init(void)
 	 * major number and the subtype code.
 	 */
 	callout_driver = serial_driver;
+#ifdef CONFIG_DEVFS_FS
 	callout_driver.name = "cua/%d";
+#else
+	callout_driver.name = "cua";
+#endif
 	callout_driver.major = TTYAUX_MAJOR;
 	callout_driver.subtype = SERIAL_TYPE_CALLOUT;
 	callout_driver.read_proc = 0;
