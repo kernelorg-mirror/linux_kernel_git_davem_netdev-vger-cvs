@@ -1,4 +1,4 @@
-/*  $Id: init.c,v 1.96 1998-09-23 02:05:28 davem Exp $
+/*  $Id: init.c,v 1.97 1998-09-24 01:47:10 davem Exp $
  *  arch/sparc64/mm/init.c
  *
  *  Copyright (C) 1996,1997 David S. Miller (davem@caip.rutgers.edu)
@@ -776,11 +776,7 @@ void __flush_tlb_all(void)
 }
 
 #define CTX_BMAP_SLOTS (1UL << (CTX_VERSION_SHIFT - 6))
-unsigned long mmu_context_bmap[CTX_BMAP_SLOTS]
-	= { 1, 0, 0, 0,
-	    0, 0, 0, 0,
-	    0, 0, 0, 0,
-	    0, 0, 0, 0, };
+unsigned long mmu_context_bmap[CTX_BMAP_SLOTS];
 
 /* We are always protected by scheduler_lock under SMP.
  * Caller does TLB context flushing on local CPU if necessary.
@@ -813,7 +809,7 @@ void get_new_mmu_context(struct mm_struct *mm)
 			/* Don't call memset, for 16 entries that's just
 			 * plain silly...
 			 */
-			mmu_context_bmap[0] = 1;
+			mmu_context_bmap[0] = 3;
 			mmu_context_bmap[1] = 0;
 			mmu_context_bmap[2] = 0;
 			mmu_context_bmap[3] = 0;
