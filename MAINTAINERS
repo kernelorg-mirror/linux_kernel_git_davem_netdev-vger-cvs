@@ -539,6 +539,12 @@ M:	io8-linux@specialix.co.uk
 L:	linux-kernel@vger.rutgers.edu ?
 S:	Supported
 
+SPX NETWORK LAYER
+P:	Jay Schulist
+M:	Jay.Schulist@spacs.k12.wi.us
+L:	linux-net@vger.rutgers.edu
+S:	Supported
+
 STALLION TECHNOLOGIES MULTIPORT SERIAL BOARDS
 P:	Greg Ungerer
 M:	support@stallion.oz.au
@@ -571,8 +577,9 @@ S:	Supported
 
 TOKEN-RING NETWORK DRIVER
 P:	Paul Norton
-M:	pnorton@cts.com
+M:	p.norton@computer.org
 L:	linux-net@vger.rutgers.edu
+L:	linux-tr@emissary.aus-etc.com
 S:	Maintained
 
 U14-34F SCSI DRIVER
