@@ -1,5 +1,5 @@
 /*
- * $Id: pci.c,v 1.56 1999/08/31 15:42:37 cort Exp $
+ * $Id: pci.c,v 1.57 1999/09/02 12:40:11 paulus Exp $
  * Common pmac/prep/chrp pci routines. -- Cort
  */
 
@@ -69,12 +69,8 @@ void __init pcibios_init(void)
 {
 	printk("PCI: Probing PCI hardware\n");
 	pci_scan_bus(0, &generic_pci_ops, NULL);
-	
-}
-
-void __init pcibios_fixup(void)
-{
-	ppc_md.pcibios_fixup();
+	if ( ppc_md.pcibios_fixup )
+		ppc_md.pcibios_fixup();
 }
 
 void __init pcibios_fixup_bus(struct pci_bus *bus)
