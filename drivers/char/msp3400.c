@@ -523,7 +523,6 @@ static int msp3400c_thread(void *data)
 	current->fs->umask = 0;
 	strcpy(current->comm,"msp3400");
 
-	init_waitqueue_head(&msp->wq);
 	msp->thread = current;
 
 #ifdef __SMP__
@@ -844,7 +843,7 @@ done:
 static struct msp3400c *mspmix = NULL;  /* ugly hack, should do something more sensible */
 static int mixer_num;
 static int mixer_modcnt = 0;
-static struct semaphore mixer_sem = MUTEX;
+static DECLARE_MUTEX(mixer_sem);
 
 static int mix_to_v4l(int i)
 {
@@ -1030,6 +1029,7 @@ static int msp3400c_attach(struct i2c_device *device)
 	msp->right  = 65535;
 	msp->bass   = 32768;
 	msp->treble = 32768;
+	init_waitqueue_head(&msp->wq);
 
 	LOCK_I2C_BUS(msp->bus);
 	if (-1 == msp3400c_reset(msp->bus)) {
@@ -1069,7 +1069,6 @@ static int msp3400c_attach(struct i2c_device *device)
 
 	/* startup control thread */
 	MOD_INC_USE_COUNT;
-	init_waitqueue_head(&msp->wq);
 	msp->notify = &sem;
 	kernel_thread(msp3400c_thread, (void *)msp, 0);
 	down(&sem);
