@@ -5,7 +5,7 @@
 
 SUB_DIRS     := 
 MOD_SUB_DIRS := $(SUB_DIRS)
-ALL_SUB_DIRS := $(SUB_DIRS) hamradio irda fc
+ALL_SUB_DIRS := $(SUB_DIRS) hamradio irda fc pcmcia
 
 L_TARGET := net.a
 L_OBJS   := auto_irq.o
@@ -28,6 +28,11 @@ CONFIG_85230_BUILTIN :=
 CONFIG_85230_MODULE  :=
 CONFIG_SYNCPPP_BUILTIN :=
 CONFIG_SYNCPPP_MODULE  :=
+
+ifneq ($(CONFIG_PCMCIA),n)
+  SUB_DIRS += pcmcia
+  MOD_SUB_DIRS += pcmcia
+endif
 
 ifeq ($(CONFIG_ISDN),y)
   ifeq ($(CONFIG_ISDN_PPP),y)

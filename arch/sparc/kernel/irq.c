@@ -1,4 +1,4 @@
-/*  $Id: irq.c,v 1.96 1999-08-31 06:54:21 davem Exp $
+/*  $Id: irq.c,v 1.97 1999-09-10 10:40:21 davem Exp $
  *  arch/sparc/kernel/irq.c:  Interrupt request handling routines. On the
  *                            Sparc the IRQ's are basically 'cast in stone'
  *                            and you are supposed to probe the prom's device
@@ -26,6 +26,7 @@
 #include <linux/smp_lock.h>
 #include <linux/delay.h>
 #include <linux/threads.h>
+#include <linux/spinlock.h>
 
 #include <asm/ptrace.h>
 #include <asm/processor.h>
@@ -40,7 +41,6 @@
 #include <asm/irq.h>
 #include <asm/io.h>
 #include <asm/pgtable.h>
-#include <asm/spinlock.h>
 #include <asm/hardirq.h>
 #include <asm/softirq.h>
 #include <asm/pcic.h>

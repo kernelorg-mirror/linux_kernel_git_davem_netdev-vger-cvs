@@ -94,7 +94,7 @@ static int debug = -1;			/* The debug level */
 #include <linux/bios32.h>		/* Ignore the bogus warning in 2.1.100+ */
 #endif
 #endif
-#include <asm/spinlock.h>
+#include <linux/spinlock.h>
 #include <asm/bitops.h>
 #include <asm/io.h>
 

@@ -1,4 +1,4 @@
-/* $Id: parport_share.c,v 1.15 1998/01/11 12:06:17 philip Exp $
+/* $Id: share.c,v 1.2 1999/08/08 01:37:32 davem Exp $
  * Parallel-port resource manager code.
  * 
  * Authors: David Campbell <campbell@tirian.che.curtin.edu.au>
@@ -26,7 +26,7 @@
 #include <linux/sched.h>
 #include <linux/kmod.h>
 
-#include <asm/spinlock.h>
+#include <linux/spinlock.h>
 #include <asm/irq.h>
 
 #undef PARPORT_PARANOID

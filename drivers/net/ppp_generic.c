@@ -22,7 +22,7 @@
  * ==FILEVERSION 990806==
  */
 
-/* $Id: ppp_generic.c,v 1.2 1999/08/20 00:31:06 davem Exp $ */
+/* $Id: ppp_generic.c,v 1.3 1999/09/02 05:30:12 paulus Exp $ */
 
 #include <linux/config.h>
 #include <linux/module.h>
@@ -40,8 +40,8 @@
 #include <linux/if_arp.h>
 #include <linux/ip.h>
 #include <linux/tcp.h>
+#include <linux/spinlock.h>
 #include <net/slhc_vj.h>
-#include <asm/spinlock.h>
 
 #define PPP_VERSION	"2.4.0"
 

@@ -4,7 +4,7 @@
 #include <linux/atm.h>
 #include <linux/atmmpc.h>
 #include <linux/skbuff.h>
-#include <asm/spinlock.h>
+#include <linux/spinlock.h>
 #include "mpoa_caches.h"
 
 /* kernel -> mpc-daemon */

@@ -84,9 +84,9 @@ typedef enum {
 #ifdef __KERNEL__
 
 #include <linux/wait.h>
+#include <linux/spinlock.h>
 #include <asm/system.h>
 #include <asm/ptrace.h>
-#include <asm/spinlock.h>
 #include <asm/semaphore.h>
 #include <linux/proc_fs.h>
 #include <linux/config.h>

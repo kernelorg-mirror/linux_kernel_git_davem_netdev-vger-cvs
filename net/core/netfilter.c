@@ -16,7 +16,7 @@
 #include <linux/interrupt.h>
 #include <linux/if.h>
 #include <linux/netdevice.h>
-#include <asm/spinlock.h>
+#include <linux/spinlock.h>
 
 #define __KERNEL_SYSCALLS__
 #include <linux/unistd.h>
