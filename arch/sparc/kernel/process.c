@@ -1,4 +1,4 @@
-/*  $Id: process.c,v 1.84 1996-12-12 21:10:41 jj Exp $
+/*  $Id: process.c,v 1.85 1996-12-18 06:33:42 tridge Exp $
  *  linux/arch/sparc/kernel/process.c
  *
  *  Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -215,6 +215,9 @@ void show_stackframe(struct sparc_stackf *sf)
 
 void show_regs(struct pt_regs * regs)
 {
+#if __MPP__
+	printk("CID: %d\n",mpp_cid());
+#endif
         printk("PSR: %08lx PC: %08lx NPC: %08lx Y: %08lx\n", regs->psr,
 	       regs->pc, regs->npc, regs->y);
 	printk("g0: %08lx g1: %08lx g2: %08lx g3: %08lx\n",

@@ -1,4 +1,4 @@
-/* $Id: entry.S,v 1.127 1996-12-12 21:10:37 jj Exp $
+/* $Id: entry.S,v 1.128 1996-12-18 06:33:39 tridge Exp $
  * arch/sparc/kernel/entry.S:  Sparc trap low-level entry points.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -29,7 +29,7 @@
 
 #define curptr      g6
 
-#define NR_SYSCALLS 255      /* Each OS is different... */
+#define NR_SYSCALLS 256      /* Each OS is different... */
 
 /* First, KGDB low level things.  This is a rewrite
  * of the routines found in the sparc-stub.c asm() statement
