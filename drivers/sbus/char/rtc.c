@@ -1,4 +1,4 @@
-/* $Id: rtc.c,v 1.7 1996-12-30 21:18:49 tdyas Exp $
+/* $Id: rtc.c,v 1.8 1997-01-25 23:32:23 ecd Exp $
  *
  * Linux/SPARC Real Time Clock Driver
  * Copyright (C) 1996 Thomas K. Dyas (tdyas@eden.rutgers.edu)
@@ -137,7 +137,7 @@ static struct file_operations rtc_fops = {
 
 static struct miscdevice rtc_dev = { RTC_MINOR, "rtc", &rtc_fops };
 
-EXPORT_NO_SYMBOLS
+EXPORT_NO_SYMBOLS;
 
 #ifdef MODULE
 int init_module(void)
