@@ -817,6 +817,10 @@ sun4c_continue_boot:
 
 /* Friggin' bzero() kludge. */
 
+		sethi	%hi(524288), %g1
+		or	%g1, %lo(524288), %g1
+		add	%o1, %g1, %o1
+		or	%g0, %g0, %g1
 1:	
 		st	%g0, [%o0]
 		add	%o0, 0x4, %o0
