@@ -16,21 +16,9 @@
 
 /* #define DEBUG_PROBING */
 
-char promstr_buf[64];         /* overkill */
-unsigned int promint_buf[1];
-
-extern int prom_node_root;
-extern int num_segmaps, num_contexts;
-
-extern int node_get_sibling(int node);
-extern int node_get_child(int node);
-extern char* get_str_from_prom(int node, char* name, char* value);
-extern unsigned int* get_int_from_prom(int node, char* name, unsigned int *value);
-
 int first_descent;
 
 /* Cpu-type information and manufacturer strings */
-
 
 struct cpu_iu_info {
   int psr_impl;
@@ -277,7 +265,7 @@ probe_clock(int fchild)
   type = 0;
   for(node = fchild ; ; )
     {
-      node_str = get_str_from_prom(node, "model", promstr_buf);
+      node_str = get_str_from_prom(node, "model");
       if(strcmp(node_str, "mk48t02") == 0)
 	{
 	  type = 2;
@@ -320,13 +308,12 @@ probe_esp(register int esp_node)
   nd = node_get_child(esp_node);
 
   printk("\nProbing ESP:\n");
-  lbuf = get_str_from_prom(nd, "name", promstr_buf);
+  lbuf = get_str_from_prom(nd, "name");
 
-  if(*get_int_from_prom(nd, "name", promint_buf) != 0)
   printk("Node: 0x%x Name: %s\n", nd, lbuf);
 
   while((nd = node_get_sibling(nd)) != 0) {
-    lbuf = get_str_from_prom(nd, "name", promstr_buf);
+    lbuf = get_str_from_prom(nd, "name");
     printk("Node: 0x%x Name: %s\n", nd, lbuf);
   }
 
@@ -346,7 +333,7 @@ probe_sbus(register int cpu_child_node)
   lbuf = (char *) 0;
 
   while((nd = node_get_sibling(nd)) != 0) {
-    lbuf = get_str_from_prom(nd, "name", promstr_buf);
+    lbuf = get_str_from_prom(nd, "name");
     if(strcmp(lbuf, "sbus") == 0)
       break;
   };
@@ -354,7 +341,7 @@ probe_sbus(register int cpu_child_node)
   nd = node_get_child(nd);
 
   printk("Node: 0x%x Name: %s\n", nd,
-	 get_str_from_prom(nd, "name", promstr_buf));
+	 get_str_from_prom(nd, "name"));
 
   if(strcmp(lbuf, "esp") == 0) {
     probe_esp(nd);
@@ -362,7 +349,7 @@ probe_sbus(register int cpu_child_node)
 
   while((nd = node_get_sibling(nd)) != 0) {
     printk("Node: 0x%x Name: %s\n", nd,
-	   lbuf = get_str_from_prom(nd, "name", promstr_buf));
+	   lbuf = get_str_from_prom(nd, "name"));
     
     if(strcmp(lbuf, "esp") == 0) {
       savend = nd;
@@ -376,7 +363,7 @@ probe_sbus(register int cpu_child_node)
 }
 
 extern unsigned long probe_memory(void);
-extern struct sparc_phys_banks sp_banks[14];
+extern struct sparc_phys_banks sp_banks[SPARC_PHYS_BANKS];
 unsigned int phys_bytes_of_ram, end_of_phys_memory;
 
 void
@@ -388,7 +375,7 @@ probe_devices(void)
   printk("PROBING DEVICES:\n");
 
   nd = prom_node_root;
-  str = get_str_from_prom(nd, "device_type", promstr_buf);
+  str = get_str_from_prom(nd, "device_type");
   if(strcmp(str, "cpu") == 0) {
     printk("Found CPU root prom device tree node.\n");
   } else {
@@ -396,7 +383,7 @@ probe_devices(void)
     scan = node_get_child(nd);
     nd = 0;
     while((scan = node_get_sibling(scan)) != 0) {
-      str = get_str_from_prom(scan, "device_type", promstr_buf);
+      str = get_str_from_prom(scan, "device_type");
       if(strcmp(str, "cpu") == 0) {
         if(nd != 0) {
           printk("Several CPUs, cannot continue.\n");
@@ -417,7 +404,7 @@ probe_devices(void)
   printk("str[0] = %c  str[1] = %c  str[2] = %c \n", str[0], str[1], str[2]);
 #endif
 
-  str = get_str_from_prom(nd, "name", promstr_buf);
+  str = get_str_from_prom(nd, "name");
 
 #ifdef DEBUG_PROBING
   printk("String address for name: 0x%x\n", (unsigned int) str);
@@ -447,11 +434,11 @@ probe_devices(void)
   }
 
   printk("PROM Root Child Node: 0x%x Name: %s \n", nd,
-	 get_str_from_prom(nd, "name", promstr_buf));
+	 get_str_from_prom(nd, "name"));
 
   while((nd = node_get_sibling(nd)) != 0) {
     printk("Node: 0x%x Name: %s", nd,
-	   get_str_from_prom(nd, "name", promstr_buf));
+	   get_str_from_prom(nd, "name"));
     printk("\n");
   };
 
