@@ -1,4 +1,4 @@
-/* $Id: elf.h,v 1.12 1997-09-26 18:37:36 tdyas Exp $ */
+/* $Id: elf.h,v 1.13 1997-10-03 18:44:14 davem Exp $ */
 #ifndef __ASM_SPARC64_ELF_H
 #define __ASM_SPARC64_ELF_H
 
@@ -45,7 +45,7 @@ typedef unsigned long elf_fpregset_t;
    that it will "exec", and that there is sufficient room for the brk.  */
 
 #ifndef ELF_ET_DYN_BASE
-#define ELF_ET_DYN_BASE         (2 * TASK_SIZE / 3)
+#define ELF_ET_DYN_BASE         0x50000000000
 #endif
 
 
