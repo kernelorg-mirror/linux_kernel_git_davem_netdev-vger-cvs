@@ -1,4 +1,4 @@
-/* $Id: sys_sunos.c,v 1.52 1996-10-09 15:39:14 miguel Exp $
+/* $Id: sys_sunos.c,v 1.53 1996-10-11 01:00:01 davem Exp $
  * sys_sunos.c: SunOS specific syscall compatibility support.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -109,7 +109,7 @@ asmlinkage unsigned long sunos_mmap(unsigned long addr, unsigned long len,
 	if(ret_type)
 		return retval;
 	else
-		return ((retval < KERNBASE) ? 0 : retval);
+		return ((retval < PAGE_OFFSET) ? 0 : retval);
 }
 
 /* lmbench calls this, just say "yeah, ok" */
@@ -284,7 +284,7 @@ asmlinkage int sunos_mincore(unsigned long addr, unsigned long len, char *array)
 	num_pages = (len / PAGE_SIZE);
 	if(verify_area(VERIFY_WRITE, array, num_pages))
 		return -EFAULT; /* bum array, you lose... */
-	if((addr >= KERNBASE) || ((addr + len) > KERNBASE))
+	if((addr >= PAGE_OFFSET) || ((addr + len) > PAGE_OFFSET))
 		return -ENOMEM; /* I'm sure you're curious about kernel mappings.. */
 
 	/* Wheee, go through pte's */

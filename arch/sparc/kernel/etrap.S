@@ -1,4 +1,4 @@
-/* $Id: etrap.S,v 1.20 1996-09-19 20:26:49 davem Exp $
+/* $Id: etrap.S,v 1.21 1996-10-11 00:59:40 davem Exp $
  * etrap.S: Sparc trap window preparation for entry into the
  *          Linux kernel.
  *
@@ -285,8 +285,9 @@ tsetup_sun4c_onepage:
 	.globl	C_LABEL(tsetup_srmmu_stackchk)
 C_LABEL(tsetup_srmmu_stackchk):
 	/* Check results of callers andcc %sp, 0x7, %g0 */
+	sethi	%hi(C_LABEL(page_offset)), %glob_tmp
 	be	1f
-	 sethi	%hi(KERNBASE), %glob_tmp
+	 ld	[%glob_tmp + %lo(C_LABEL(page_offset))], %glob_tmp
 
 	b,a	trap_setup_user_stack_is_bolixed
 1:

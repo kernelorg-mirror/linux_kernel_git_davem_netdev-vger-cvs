@@ -1,4 +1,4 @@
-/* $Id: ioport.c,v 1.21 1996-10-05 06:23:57 davem Exp $
+/* $Id: ioport.c,v 1.22 1996-10-11 00:59:46 davem Exp $
  * ioport.c:  Simple io mapping allocator.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -25,7 +25,7 @@
 #include <asm/pgtable.h>
 
 /* This points to the next to use virtual memory for io mappings */
-static long dvma_next_free   = DVMA_VADDR;
+static unsigned long dvma_next_free   = DVMA_VADDR;
 unsigned long sparc_iobase_vaddr = IOBASE_VADDR;
 
 /*

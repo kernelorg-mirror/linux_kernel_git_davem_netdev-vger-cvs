@@ -1,4 +1,4 @@
-/* $Id: fault.c,v 1.73 1996-09-14 03:55:02 davem Exp $
+/* $Id: fault.c,v 1.74 1996-10-11 01:00:12 davem Exp $
  * fault.c:  Page fault handlers for the Sparc.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -140,7 +140,7 @@ asmlinkage void do_sparc_fault(struct pt_regs *regs, int text_fault, int write,
 	if(text_fault)
 		address = regs->pc;
 
-#if 0
+#if 1
 	printk(KERN_DEBUG "f<pid=%d,tf=%d,wr=%d,addr=%08lx,pc=%08lx>\n",
 	       tsk->pid, text_fault, write, address, regs->pc);
 #endif
@@ -149,7 +149,7 @@ asmlinkage void do_sparc_fault(struct pt_regs *regs, int text_fault, int write,
 	 * the vma area of the task and without the following code
 	 * we'd fault recursively until all our stack is gone. ;-(
 	 */
-	if(!from_user && address >= KERNBASE) {
+	if(!from_user && address >= PAGE_OFFSET) {
 		quick_kernel_fault(address);
 		return;
 	}

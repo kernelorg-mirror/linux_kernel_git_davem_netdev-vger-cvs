@@ -1,4 +1,4 @@
-/* $Id: processor.h,v 1.46 1996-09-30 02:23:16 davem Exp $
+/* $Id: processor.h,v 1.47 1996-10-11 01:00:38 davem Exp $
  * include/asm-sparc/processor.h
  *
  * Copyright (C) 1994 David S. Miller (davem@caip.rutgers.edu)
@@ -30,7 +30,7 @@
 #define wp_works_ok__is_a_macro /* for versions in ksyms.c */
 
 /* Whee, this is STACK_TOP and the lowest kernel address too... */
-#define TASK_SIZE	(KERNBASE)
+#define TASK_SIZE	(page_offset)
 
 /* The Sparc processor specific thread struct. */
 struct thread_struct {

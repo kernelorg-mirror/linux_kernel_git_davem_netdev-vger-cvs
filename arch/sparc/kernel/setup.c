@@ -1,4 +1,4 @@
-/*  $Id: setup.c,v 1.73 1996-10-03 01:02:22 davem Exp $
+/*  $Id: setup.c,v 1.74 1996-10-11 00:59:52 davem Exp $
  *  linux/arch/sparc/kernel/setup.c
  *
  *  Copyright (C) 1995  David S. Miller (davem@caip.rutgers.edu)
@@ -215,6 +215,7 @@ extern void sun4c_probe_vac(void);
 extern char cputypval;
 extern unsigned long start, end;
 extern void panic_setup(char *, int *);
+extern unsigned long srmmu_endmem_fixup(unsigned long);
 
 extern unsigned short root_flags;
 extern unsigned short root_dev;
@@ -261,37 +262,36 @@ void setup_arch(char **cmdline_p,
 	if(!strcmp(&cputypval,"sun4u")) { sparc_cpu_model=sun4u; }
 	printk("ARCH: ");
 	packed = 0;
-	switch(sparc_cpu_model)
-	  {
-	  case sun4:
-                  printk("SUN4\n");
-                  sun4c_probe_vac();
-                  packed = 0;
-                  break;
-	  case sun4c:
-		  printk("SUN4C\n");
-		  sun4c_probe_vac();
-		  packed = 0;
-		  break;
-          case sun4m:
-		  printk("SUN4M\n");
-		  packed = 1;
-		  break;
-	  case sun4d:
-		  printk("SUN4D\n");
-		  packed = 1;
-		  break;
-	  case sun4e:
-		  printk("SUN4E\n");
-		  packed = 0;
-		  break;
-	  case sun4u:
-		  printk("SUN4U\n");
-		  break;
-	  default:
-		  printk("UNKNOWN!\n");
-		  break;
-	  };
+	switch(sparc_cpu_model) {
+	case sun4:
+		printk("SUN4\n");
+		sun4c_probe_vac();
+		packed = 0;
+		break;
+	case sun4c:
+		printk("SUN4C\n");
+		sun4c_probe_vac();
+		packed = 0;
+		break;
+	case sun4m:
+		printk("SUN4M\n");
+		packed = 1;
+		break;
+	case sun4d:
+		printk("SUN4D\n");
+		packed = 1;
+		break;
+	case sun4e:
+		printk("SUN4E\n");
+		packed = 0;
+		break;
+	case sun4u:
+		printk("SUN4U\n");
+		break;
+	default:
+		printk("UNKNOWN!\n");
+		break;
+	};
 
 	boot_flags_init(*cmdline_p);
 	if((boot_flags&BOOTME_DEBUG) && (linux_dbvec!=0) && 
@@ -324,28 +324,13 @@ void setup_arch(char **cmdline_p,
 
 	prom_setsync(prom_sync_me);
 
-	*memory_end_p = (end_of_phys_memory + PAGE_OFFSET);
-	if(*memory_end_p > IOBASE_VADDR)
+	*memory_end_p = (end_of_phys_memory + KERNBASE);
+	if(end_of_phys_memory >= 0x0e000000) {
 		*memory_end_p = IOBASE_VADDR;
-	else {
-		/* Quick hack to allow more than 2M of io space,
-		 * particularly 4, 8 and 16M.
-		 * XXX Needs to be rewritten ASAP.
-		 */
-		extern unsigned long sparc_iobase_vaddr;
-		
-/* Kills sun4c ... Ok, lets do a quick hack for sun4m only */
-		i = IOBASE_VADDR - *memory_end_p;
-		if (sparc_cpu_model != sun4m)
-			sparc_iobase_vaddr = IOBASE_VADDR;
-		else if (i >= 0xe00000)
-			sparc_iobase_vaddr = IOBASE_VADDR - 0xe00000;
-		else if (i >= 0x600000)
-			sparc_iobase_vaddr = IOBASE_VADDR - 0x600000;
-		else if (i >= 0x200000)
-			sparc_iobase_vaddr = IOBASE_VADDR - 0x200000;
-		else
-			sparc_iobase_vaddr = IOBASE_VADDR;
+	} else {
+		if((sparc_cpu_model == sun4m) ||
+		   (sparc_cpu_model == sun4d))
+			*memory_end_p = srmmu_endmem_fixup(*memory_end_p);
 	}
 		
 	if (!root_flags)

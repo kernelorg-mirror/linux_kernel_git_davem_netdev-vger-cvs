@@ -1,4 +1,4 @@
-/*  $Id: init.c,v 1.40 1996-10-03 01:02:37 davem Exp $
+/*  $Id: init.c,v 1.41 1996-10-11 01:00:14 davem Exp $
  *  linux/arch/sparc/mm/init.c
  *
  *  Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -162,6 +162,7 @@ struct cache_palias *sparc_aliases;
 extern int min_free_pages;
 extern int free_pages_low;
 extern int free_pages_high;
+extern void srmmu_frob_mem_map(unsigned long);
 
 int physmem_mapped_contig = 1;
 
@@ -170,7 +171,9 @@ static void taint_real_pages(unsigned long start_mem, unsigned long end_mem)
 	unsigned long addr, tmp2 = 0;
 
 	if(physmem_mapped_contig) {
-		for(addr = start_mem; addr < end_mem; addr += PAGE_SIZE) {
+		for(addr = PAGE_OFFSET; addr < end_mem; addr += PAGE_SIZE) {
+			if(addr >= KERNBASE && addr < start_mem)
+				addr = start_mem;
 			for(tmp2=0; sp_banks[tmp2].num_bytes != 0; tmp2++) {
 				unsigned long phys_addr = (addr - PAGE_OFFSET);
 				unsigned long base = sp_banks[tmp2].base_addr;
@@ -182,8 +185,12 @@ static void taint_real_pages(unsigned long start_mem, unsigned long end_mem)
 			}
 		}
 	} else {
-		for(addr = start_mem; addr < end_mem; addr += PAGE_SIZE)
-			mem_map[MAP_NR(addr)].flags &= ~(1<<PG_reserved);
+		if((sparc_cpu_model == sun4m) || (sparc_cpu_model == sun4d)) {
+			srmmu_frob_mem_map(start_mem);
+		} else {
+			for(addr = start_mem; addr < end_mem; addr += PAGE_SIZE)
+				mem_map[MAP_NR(addr)].flags &= ~(1<<PG_reserved);
+		}
 	}
 }
 
@@ -202,7 +209,7 @@ void mem_init(unsigned long start_mem, unsigned long end_mem)
 
 	start_mem = PAGE_ALIGN(start_mem);
 
-	addr = PAGE_OFFSET;
+	addr = KERNBASE;
 	while(addr < start_mem) {
 #ifdef CONFIG_BLK_DEV_INITRD
 		if (initrd_below_start_ok && addr >= initrd_start && addr < initrd_end)
@@ -216,9 +223,9 @@ void mem_init(unsigned long start_mem, unsigned long end_mem)
 	taint_real_pages(start_mem, end_mem);
 	for (addr = PAGE_OFFSET; addr < end_mem; addr += PAGE_SIZE) {
 		if(PageReserved(mem_map + MAP_NR(addr))) {
-			if (addr < (unsigned long) &etext)
+			if ((addr < (unsigned long) &etext) && (addr >= KERNBASE))
 				codepages++;
-			else if(addr < start_mem)
+			else if((addr < start_mem) && (addr >= KERNBASE))
 				datapages++;
 			continue;
 		}
@@ -232,17 +239,16 @@ void mem_init(unsigned long start_mem, unsigned long end_mem)
 
 	tmp2 = nr_free_pages << PAGE_SHIFT;
 
-	printk("Memory: %luk available (%dk kernel code, %dk data)\n",
+	printk("Memory: %luk available (%dk kernel code, %dk data) [%08lx,%08lx]\n",
 	       tmp2 >> 10,
 	       codepages << (PAGE_SHIFT-10),
-	       datapages << (PAGE_SHIFT-10));
+	       datapages << (PAGE_SHIFT-10), PAGE_OFFSET, end_mem);
 
 	min_free_pages = nr_free_pages >> 7;
 	if(min_free_pages < 16)
 		min_free_pages = 16;
 	free_pages_low = min_free_pages + (min_free_pages >> 1);
 	free_pages_high = min_free_pages + min_free_pages;
-
 }
 
 void si_meminfo(struct sysinfo *val)

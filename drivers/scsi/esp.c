@@ -1205,7 +1205,7 @@ static inline void esp_exec_cmd(struct Sparc_ESP *esp)
 	if(esp->dma->revision == dvmaesc1) {
 		if(i) /* Workaround ESC gate array SBUS rerun bug. */
 			dregs->cnt = (PAGE_SIZE);
-	} else {
+	} else if(esp->dma->revision == dvmahme) {
 		/* HME does not have the SBUS rerun bug. */
 		dregs->cnt = i;
 	}

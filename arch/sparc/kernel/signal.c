@@ -1,4 +1,4 @@
-/*  $Id: signal.c,v 1.51 1996-10-06 02:01:32 davem Exp $
+/*  $Id: signal.c,v 1.52 1996-10-11 00:59:57 davem Exp $
  *  linux/arch/sparc/kernel/signal.c
  *
  *  Copyright (C) 1991, 1992  Linus Torvalds
@@ -116,7 +116,7 @@ int invalid_frame_pointer (void *fp, int fplen)
 {
 	if (verify_area (VERIFY_WRITE, fp, fplen) ||
 	   (((unsigned long) fp) & 7) ||
-	   (((unsigned long) fp) >= KERNBASE) ||
+	   (((unsigned long) fp) >= PAGE_OFFSET) ||
 	   ((sparc_cpu_model == sun4 || sparc_cpu_model == sun4c) &&
 	    ((unsigned long) fp < 0xe0000000 && (unsigned long) fp >= 0x20000000)))
 		return 1;

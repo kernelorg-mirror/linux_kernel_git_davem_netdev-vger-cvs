@@ -1,4 +1,4 @@
-/* $Id: wuf.S,v 1.26 1996-10-05 23:09:30 davem Exp $
+/* $Id: wuf.S,v 1.27 1996-10-11 01:00:06 davem Exp $
  * wuf.S: Window underflow trap handler for the Sparc.
  *
  * Copyright (C) 1995 David S. Miller
@@ -296,8 +296,9 @@ C_LABEL(srmmu_fwin_stackchk):
 	/* LOCATION: Window 'W' */
 
 	/* Caller did 'andcc %sp, 0x7, %g0' */
+	sethi	%hi(C_LABEL(page_offset)), %l5
 	bne	fwin_user_stack_is_bolixed
-	 sethi	%hi(KERNBASE), %l5
+	 ld	[%l5 + %lo(C_LABEL(page_offset))], %l5
 
 	/* Check if the users stack is in kernel vma, then our
 	 * trial and error technique below would succeed for

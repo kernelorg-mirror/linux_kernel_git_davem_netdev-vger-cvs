@@ -1,4 +1,4 @@
-/* $Id: loadmmu.c,v 1.34 1996-10-05 06:24:01 davem Exp $
+/* $Id: loadmmu.c,v 1.35 1996-10-11 01:00:16 davem Exp $
  * loadmmu.c:  This code loads up all the mm function pointers once the
  *             machine type has been determined.  It also sets the static
  *             mmu values such as PAGE_NONE, etc.
@@ -12,6 +12,8 @@
 #include <asm/system.h>
 #include <asm/page.h>
 #include <asm/pgtable.h>
+
+unsigned long page_offset = 0xf0000000;
 
 struct ctx_list *ctx_list_pool;
 struct ctx_list ctx_free;
@@ -151,7 +153,6 @@ load_mmu(void)
 		break;
 	case sun4m:
 	case sun4d:
-	case sun4e:
 		ld_mmu_srmmu();
 		break;
 	default:
