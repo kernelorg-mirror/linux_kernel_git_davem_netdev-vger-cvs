@@ -52,6 +52,8 @@ extern struct consw vga_con;	/* VGA text console */
 extern struct consw compat_con;	/* console wrapper */
 extern struct consw prom_con;	/* SPARC PROM console */
 
+void take_over_console(struct consw *sw, int first, int last, int deflt);
+
 /* flag bits */
 #define CON_INITED  (1)
 
