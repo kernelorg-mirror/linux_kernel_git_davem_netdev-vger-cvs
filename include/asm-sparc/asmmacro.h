@@ -152,6 +152,7 @@
 	GET_PROCESSOR_ID(l4) \
 	set	C_LABEL(active_kernel_processor), %l5; \
 	stb	%l4, [%l5]; \
+	GET_PROCESSOR_MID(l4, l5) \
 	set	C_LABEL(irq_rcvreg), %l5; \
 	ld	[%l5], %l5; \
 	st	%l4, [%l5]; \
