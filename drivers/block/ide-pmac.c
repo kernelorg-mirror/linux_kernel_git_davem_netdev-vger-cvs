@@ -91,9 +91,17 @@ void pmac_ide_tuneproc(ide_drive_t *drive, byte pio)
 {
 	ide_pio_data_t d;
 
+	if (_machine != _MACH_Pmac)
+		return;
 	pio = ide_get_best_pio_mode(drive, pio, 4, &d);
-	if (pio == 4 && _machine == _MACH_Pmac)
+	switch (pio) {
+	case 4:
 		out_le32((unsigned *)(IDE_DATA_REG + 0x200), 0x211025);
+		break;
+	default:
+		out_le32((unsigned *)(IDE_DATA_REG + 0x200), 0x2f8526);
+		break;
+	}
 }
 
 __initfunc(void
