@@ -1,4 +1,4 @@
-/* $Id: io.h,v 1.2 1997-03-01 05:40:47 miguel Exp $ */
+/* $Id: io.h,v 1.3 1997-03-03 16:51:53 jj Exp $ */
 #ifndef __SPARC64_IO_H
 #define __SPARC64_IO_H
 
@@ -12,29 +12,13 @@ extern void sparc_ultra_unmapioaddr (unsigned long virt_addr);
 
 extern __inline__ void mapioaddr (unsigned long physaddr, unsigned long virt_addr, int bus, int rdonly)
 {
-	switch(sparc_cpu_model) {
-	case v9_ultra:
-		sparc_ultra_mapioaddr (physaddr, virt_addr, bus, rdonly);
-		break;
-	default:
-		printk("mapioaddr: Trying to map IO space for unsupported machine.\n");
-		printk("mapioaddr: sparc_cpu_model = %d\n", sparc_cpu_model);
-		printk("mapioaddr: Halting...\n");
-		halt();
-	};
+	sparc_ultra_mapioaddr (physaddr, virt_addr, bus, rdonly);
 	return;
 }
 
 extern __inline__ void unmapioaddr(unsigned long virt_addr)
 {
-	switch(sparc_cpu_model) {
-	case v9_ultra:
-		sparc_ultra_unmapioaddr (virt_addr);
-		break;
-	default:
-		printk("unmapioaddr: sparc_cpu_model = %d, halt...\n", sparc_cpu_model);
-		halt();
-	};
+	sparc_ultra_unmapioaddr (virt_addr);
 	return;
 }
 

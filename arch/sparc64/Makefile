@@ -1,4 +1,4 @@
-# $Id: Makefile,v 1.4 1997-02-25 12:40:32 jj Exp $
+# $Id: Makefile,v 1.5 1997-03-03 16:51:49 jj Exp $
 # sparc64/Makefile
 #
 # Makefile for the architecture dependent flags and dependencies on the
@@ -40,3 +40,13 @@ LIBS := $(TOPDIR)/lib/lib.a $(LIBS) $(TOPDIR)/arch/sparc64/prom/promlib.a \
 archclean:
 
 archdep:
+
+# <hack> Temporary hack, until we get a clean compile of everything...
+vmlinux64: $(CONFIGURATION) init/main.o init/version.o
+	set -e; for i in arch/sparc64/kernel arch/sparc64/lib arch/sparc64/prom; do $(MAKE) -C $$i; done
+	$(LD) $(LINKFLAGS) $(HEAD) init/main.o init/version.o \
+		arch/sparc64/kernel/kernel.o \
+		arch/sparc64/prom/promlib.a arch/sparc64/lib/lib.a \
+		-o vmlinux
+	$(NM) vmlinux | grep -v '\(compiled\)\|\(\.o$$\)\|\( a \)\|\(\.\.ng$$\)' | sort > System.map
+# </hack>

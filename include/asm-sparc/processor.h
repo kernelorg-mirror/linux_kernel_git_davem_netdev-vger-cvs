@@ -1,4 +1,4 @@
-/* $Id: processor.h,v 1.54 1996-12-24 09:19:49 davem Exp $
+/* $Id: processor.h,v 1.55 1997-03-03 16:51:51 jj Exp $
  * include/asm-sparc/processor.h
  *
  * Copyright (C) 1994 David S. Miller (davem@caip.rutgers.edu)
@@ -71,7 +71,7 @@ struct thread_struct {
 	unsigned long w_saved;
 
 	/* Floating point regs */
-	unsigned long   float_regs[64] __attribute__ ((aligned (8)));
+	unsigned long   float_regs[32] __attribute__ ((aligned (8)));
 	unsigned long   fsr;
 	unsigned long   fpqdepth;
 	struct fpq {

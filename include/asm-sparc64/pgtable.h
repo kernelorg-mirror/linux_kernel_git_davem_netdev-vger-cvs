@@ -1,4 +1,4 @@
-/* $Id: pgtable.h,v 1.9 1997-02-25 20:00:31 jj Exp $
+/* $Id: pgtable.h,v 1.10 1997-03-03 16:51:54 jj Exp $
  * pgtable.h: SpitFire page table operations.
  *
  * Copyright 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -11,6 +11,9 @@
  * the SpitFire page tables.
  */
 
+#ifndef __ASSEMBLY__
+#include <linux/mm.h>
+#endif
 #include <asm/spitfire.h>
 #include <asm/asi.h>
 #include <asm/mmu_context.h>
@@ -375,7 +378,7 @@ extern inline void SET_PAGE_DIR(struct task_struct *tsk, pgd_t *pgdir)
 			wrpr		%%g1, %2, %%pstate
 			mov		%0, %%g7
 			wrpr		%%g1, 0x0, %%pstate
-		" : : "r" (paddr), "i" (PSTATE_MG|PSTATE_IE),
+		" : : "r" (paddr), "i" (PSTATE_MG|PSTATE_IE)
 		  : "g1", "g2");
 	}
 }

@@ -1,4 +1,4 @@
-/* $Id: sparc_ksyms.c,v 1.46 1997-02-19 15:50:54 jj Exp $
+/* $Id: sparc_ksyms.c,v 1.47 1997-03-03 16:51:41 jj Exp $
  * arch/sparc/kernel/ksyms.c: Sparc specific ksyms support.
  *
  * Copyright (C) 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -45,9 +45,7 @@ extern unsigned long sunos_mmap(unsigned long, unsigned long, unsigned long,
 				unsigned long, unsigned long, unsigned long);
 void _sigpause_common (unsigned int set, struct pt_regs *);
 extern void __copy_1page(void *, const void *);
-extern void __memcpy(void *, const void *, __kernel_size_t);
 extern void __memmove(void *, const void *, __kernel_size_t);
-extern void *__memset(void *, int, __kernel_size_t);
 extern void *bzero_1page(void *);
 extern void *__bzero(void *, size_t);
 extern void *__memscan_zero(void *, size_t);
@@ -55,9 +53,6 @@ extern void *__memscan_generic(void *, int, size_t);
 extern int __memcmp(const void *, const void *, __kernel_size_t);
 extern int __strncmp(const char *, const char *, __kernel_size_t);
 extern unsigned int __csum_partial_copy_sparc_generic (const char *, char *);
-
-extern __kernel_size_t __copy_user(void *to, void *from, __kernel_size_t size);
-extern int __strncpy_from_user(unsigned long dest, unsigned long src, int count);
 
 extern void bcopy (const char *, char *, int);
 extern int __ashrdi3(int, int);
