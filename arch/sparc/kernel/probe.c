@@ -256,12 +256,11 @@ probe_clock(int fchild)
 {
   register int node, type;
   register char *node_str;
+  register unsigned int phys_addr;
 
   /* This will basically traverse the node-tree of the prom to see
    * which timer chip is on this machine.
    */
-
-  printk("Probing timer chip... ");
 
   if(sparc_cpu_model == sun4c) {
 	  type = 0;
@@ -289,7 +288,7 @@ probe_clock(int fchild)
 			  sizeof (*TIMER_STRUCT), "timer");
 
 	  /* Have both the level 10 and level 14 clocks tick at 100HZ */
-	  TIMER_STRUCT->timer_limit10 = ((((1000000/HZ)) << 10) & 0x7ffffc00);
+	  TIMER_STRUCT->timer_limit10 = (((1000000/HZ) + 1) << 10);
   } else {
 	  /* Aurora has two counters at levels 0x0F and 0x0E. Which is which?   */
 	  /* Galaxy and Campus-2 follows the same scheme, probably all sun4m's  */
@@ -345,11 +344,16 @@ unsigned int phys_bytes_of_ram, end_of_phys_memory;
 extern unsigned long probe_sbus(int, unsigned long);
 extern void probe_mbus(void);
 
+#define AUXIO_IOADDR  0xf7400000
+
 unsigned long
 probe_devices(unsigned long mem_start)
 {
   register int nd, i, eeprom_node;
   register char* str;
+
+  printk("Mapping in auxiliary IO register.\n");
+  sparc_alloc_io((char *) AUXIO_IOADDR, (char *) AUXIO_VADDR, 0x4, "auxio");
 
   printk("PROBING DEVICES:\n");
 
