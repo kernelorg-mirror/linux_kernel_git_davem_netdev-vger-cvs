@@ -31,12 +31,8 @@ typedef struct boot_infos
 	/* backward compatible down to version: */
 	unsigned long	compatible_version;
 	
-	/* Physical addresses of this structure, the boot stack _bottom_ (32k stack),
-	 * and the kernel image (you).
-	 * Not used any more. */
-	void*		phys_me;
-	void*		phys_stack;
-	void*		phys_kernel;
+	/* Set to 0 by current BootX */
+	unsigned long	unused[3];
 	
 	/* The device tree (internal addresses relative to the beginning of the tree,
 	 * device tree offset relative to the beginning of this structure). */
