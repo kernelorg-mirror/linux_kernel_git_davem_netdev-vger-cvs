@@ -286,6 +286,7 @@ EXPORT_SYMBOL(timer_active);
 EXPORT_SYMBOL(timer_table);
 
 #ifdef __SMP__
+EXPORT_SYMBOL(smp_num_cpus);
 /* Various random spinlocks we want to export */
 EXPORT_SYMBOL(tqueue_lock);
 EXPORT_SYMBOL(waitqueue_lock);
