@@ -291,12 +291,6 @@ __initfunc(static int ethif_probe(struct device *dev))
 #ifdef CONFIG_HPLANCE		/* HP300 internal Ethernet */
 	&& hplance_probe(dev)
 #endif
-#ifdef CONFIG_ATARI_BIONET	/* Atari Bionet Ethernet board */
-	&& bionet_probe(dev)
-#endif
-#ifdef CONFIG_ATARI_PAMSNET	/* Atari PAMsNet Ethernet board */
-	&& pamsnet_probe(dev)
-#endif
 #ifdef CONFIG_SUNLANCE
 	&& sparc_lance_probe(dev)
 #endif
