@@ -13,8 +13,6 @@
 #ifndef __LINUX_UFS_FS_SB_H
 #define __LINUX_UFS_FS_SB_H
 
-#include <linux/ufs_fs.h>
-
 struct ufs_sb_info {
 	struct ufs_superblock * s_raw_sb;
 	__u32	s_flags; /* internal flags for UFS code */
