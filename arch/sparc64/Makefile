@@ -1,10 +1,11 @@
-# $Id: Makefile,v 1.31 1998-10-13 09:08:04 davem Exp $
+# $Id: Makefile,v 1.32 1998-10-19 04:42:58 jj Exp $
 # sparc64/Makefile
 #
 # Makefile for the architecture dependent flags and dependencies on the
 # 64-bit Sparc.
 #
-# Copyright (C) 1996 David S. Miller (davem@caip.rutgers.edu)
+# Copyright (C) 1996,1998 David S. Miller (davem@caip.rutgers.edu)
+# Copyright (C) 1998 Jakub Jelinek (jj@ultra.linux.cz)
 #
 
 # If the solaris /bin/sh wasn't so broken, I wouldn't need the following
@@ -13,8 +14,14 @@ SHELL  =/bin/bash
 
 CC		= sparc64-linux-gcc -D__KERNEL__ -I$(TOPDIR)/include
 
+CC_HAS_ARGS := $(shell if echo "$(CC)" | grep '\(__KERNEL__\| 	\)' > /dev/null; then echo y; else echo n; fi)
 IS_EGCS := $(shell if $(CC) --version 2>&1 | grep 'egcs' > /dev/null; then echo y; else echo n; fi)
 NEW_GAS := $(shell if $(LD) --version 2>&1 | grep 'elf64_sparc' > /dev/null; then echo y; else echo n; fi)
+
+ifneq ($(CC_HAS_ARGS),y)
+override CC	:= $(CC) -D__KERNEL__ -I$(TOPDIR)/include
+MAKEOVERRIDES	:= $(shell echo "$(MAKEOVERRIDES)" | sed 's/\(^\|[ 	]\)CC=[^ 	]*//')
+endif
 
 ifneq ($(NEW_GAS),y)
 AS		= sparc64-linux-as
