@@ -1,4 +1,4 @@
-/* $Id: system.h,v 1.34 1996-06-03 13:04:39 ecd Exp $ */
+/* $Id: system.h,v 1.35 1996-08-29 09:48:53 davem Exp $ */
 #ifndef __SPARC_SYSTEM_H
 #define __SPARC_SYSTEM_H
 
@@ -83,7 +83,7 @@ extern void fpsave(unsigned long *fpregs, unsigned long *fsr,
 #endif
 
 /* Changing the IRQ level on the Sparc. */
-extern inline void setipl(int __new_ipl)
+extern __inline__ void setipl(int __new_ipl)
 {
 	__asm__ __volatile__("\n\trd %%psr, %%g6\n\t"
 			     "andn %%g6, %1, %%g6\n\t"
@@ -94,7 +94,7 @@ extern inline void setipl(int __new_ipl)
 			     "g6", "memory");
 }
 
-extern inline void cli(void)
+extern __inline__ void cli(void)
 {
 	__asm__ __volatile__("\n\trd %%psr, %%g6\n\t"
 			     "or %%g6, %0, %%g6\n\t"
@@ -104,7 +104,7 @@ extern inline void cli(void)
 			     "g6", "memory");
 }
 
-extern inline void sti(void)
+extern __inline__ void sti(void)
 {
 	__asm__ __volatile__("\n\trd %%psr, %%g6\n\t"
 			     "andn %%g6, %0, %%g6\n\t"
@@ -114,7 +114,7 @@ extern inline void sti(void)
 			     "g6", "memory");
 }
 
-extern inline int getipl(void)
+extern __inline__ int getipl(void)
 {
 	int retval;
 
@@ -123,7 +123,7 @@ extern inline int getipl(void)
 	return retval & PSR_PIL;
 }
 
-extern inline int swpipl(int __new_ipl)
+extern __inline__ int swpipl(int __new_ipl)
 {
 	int retval;
 
@@ -151,7 +151,7 @@ extern char spdeb_buf[256];
 
 #define nop() __asm__ __volatile__ ("nop");
 
-extern inline unsigned long xchg_u32(volatile unsigned long *m, unsigned long val)
+extern __inline__ unsigned long xchg_u32(__volatile__ unsigned long *m, unsigned long val)
 {
 	__asm__ __volatile__("
 	rd	%%psr, %%g7
@@ -177,7 +177,7 @@ extern inline unsigned long xchg_u32(volatile unsigned long *m, unsigned long va
 
 extern void __xchg_called_with_bad_pointer(void);
 
-static inline unsigned long __xchg(unsigned long x, volatile void * ptr, int size)
+static __inline__ unsigned long __xchg(unsigned long x, __volatile__ void * ptr, int size)
 {
 	switch (size) {
 	case 4:

@@ -1,4 +1,4 @@
-/* $Id: auxio.h,v 1.12 1996-05-29 10:07:31 ecd Exp $
+/* $Id: auxio.h,v 1.13 1996-08-29 09:48:01 davem Exp $
  * auxio.h:  Definitions and code for the Auxiliary I/O register.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -43,7 +43,7 @@ extern unsigned char *auxio_register;
 #define FLPY_TCNTOFF  *AUXREG = ((*AUXREG | AUXIO_ORMEIN) & (~AUXIO_FLPY_TCNT))
 
 #ifndef __ASSEMBLY__
-extern inline void set_auxio(unsigned char bits_on, unsigned char bits_off)
+extern __inline__ void set_auxio(unsigned char bits_on, unsigned char bits_off)
 {
 	unsigned char regval;
 	unsigned long flags;

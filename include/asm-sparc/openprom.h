@@ -1,4 +1,4 @@
-/* $Id: openprom.h,v 1.17 1996-06-26 23:25:32 ecd Exp $ */
+/* $Id: openprom.h,v 1.18 1996-08-29 09:48:29 davem Exp $ */
 #ifndef __SPARC_OPENPROM_H
 #define __SPARC_OPENPROM_H
 
@@ -117,7 +117,7 @@ struct linux_romvec {
 
 	/* Miscellany. */
 	void (*pv_reboot)(char *bootstr);
-	void (*pv_printf)(const char *fmt, ...);
+	void (*pv_printf)(__const__ char *fmt, ...);
 	void (*pv_abort)(void);
 	int *pv_ticks;
 	void (*pv_halt)(void);

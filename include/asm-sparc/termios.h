@@ -1,4 +1,4 @@
-/* $Id: termios.h,v 1.18 1996-06-09 16:32:31 miguel Exp $ */
+/* $Id: termios.h,v 1.19 1996-08-29 09:48:56 davem Exp $ */
 #ifndef _SPARC_TERMIOS_H
 #define _SPARC_TERMIOS_H
 
@@ -87,8 +87,8 @@ struct winsize {
 /*
  * Translate a "termio" structure into a "termios". Ugh.
  */
-extern inline void trans_from_termio(struct termio * termio,
-	struct termios * termios)
+extern __inline__ void trans_from_termio(struct termio * termio,
+					 struct termios * termios)
 {
 #define SET_LOW_BITS(x,y)	((x) = (0xffff0000 & (x)) | (y))
 	SET_LOW_BITS(termios->c_iflag, termio->c_iflag);
@@ -104,8 +104,8 @@ extern inline void trans_from_termio(struct termio * termio,
  *
  * Note the "fun" _VMIN overloading.
  */
-extern inline void trans_to_termio(struct termios * termios,
-	struct termio * termio)
+extern __inline__ void trans_to_termio(struct termios * termios,
+				       struct termio * termio)
 {
 	termio->c_iflag = termios->c_iflag;
 	termio->c_oflag = termios->c_oflag;
@@ -119,7 +119,7 @@ extern inline void trans_to_termio(struct termios * termios,
 	}
 }
 
-extern inline void termios_to_userland(struct termios *dest, struct termios *source)
+extern __inline__ void termios_to_userland(struct termios *dest, struct termios *source)
 {
 	dest->c_iflag = source->c_iflag;
 	dest->c_oflag = source->c_oflag;
@@ -139,8 +139,8 @@ extern inline void termios_to_userland(struct termios *dest, struct termios *sou
 /*
  * termios to termios handling SunOS overloading of eof,eol/vmin,vtime
  */
-extern inline void termios_from_userland(struct termios * source,
-	struct termios * dest)
+extern __inline__ void termios_from_userland(struct termios * source,
+					     struct termios * dest)
 {
 	dest->c_iflag = source->c_iflag;
 	dest->c_oflag = source->c_oflag;

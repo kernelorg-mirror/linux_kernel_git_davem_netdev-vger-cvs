@@ -1,4 +1,4 @@
-/* $Id: segment.h,v 1.10 1996-03-08 01:19:38 miguel Exp $ */
+/* $Id: segment.h,v 1.11 1996-08-29 09:48:43 davem Exp $ */
 #ifndef _ASM_SEGMENT_H
 #define _ASM_SEGMENT_H
 
@@ -24,7 +24,7 @@
 extern int bad_user_access_length(void);
 
 /* I should make this use unaligned transfers etc.. */
-static inline void __put_user(unsigned long x, void * y, int size)
+static __inline__ void __put_user(unsigned long x, void * y, int size)
 {
 	switch (size) {
 		case 1:
@@ -42,7 +42,7 @@ static inline void __put_user(unsigned long x, void * y, int size)
 }
 
 /* I should make this use unaligned transfers etc.. */
-static inline unsigned long __get_user(const void * y, int size)
+static __inline__ unsigned long __get_user(__const__ void * y, int size)
 {
 	switch (size) {
 		case 1:
@@ -60,42 +60,42 @@ static inline unsigned long __get_user(const void * y, int size)
  * Deprecated routines
  */
 
-static inline unsigned char get_user_byte(const char * addr)
+static __inline__ unsigned char get_user_byte(__const__ char * addr)
 {
 	return *addr;
 }
 
 #define get_fs_byte(addr) get_user_byte((char *)(addr))
 
-static inline unsigned short get_user_word(const short *addr)
+static __inline__ unsigned short get_user_word(__const__ short *addr)
 {
 	return *addr;
 }
 
 #define get_fs_word(addr) get_user_word((short *)(addr))
 
-static inline unsigned long get_user_long(const int *addr)
+static __inline__ unsigned long get_user_long(__const__ int *addr)
 {
 	return *addr;
 }
 
 #define get_fs_long(addr) get_user_long((int *)(addr))
 
-static inline void put_user_byte(char val,char *addr)
+static __inline__ void put_user_byte(char val,char *addr)
 {
 	*addr = val;
 }
 
 #define put_fs_byte(x,addr) put_user_byte((x),(char *)(addr))
 
-static inline void put_user_word(short val,short * addr)
+static __inline__ void put_user_word(short val,short * addr)
 {
 	*addr = val;
 }
 
 #define put_fs_word(x,addr) put_user_word((x),(short *)(addr))
 
-static inline void put_user_long(unsigned long val,int * addr)
+static __inline__ void put_user_long(unsigned long val,int * addr)
 {
 	*addr = val;
 }
@@ -114,17 +114,17 @@ static inline void put_user_long(unsigned long val,int * addr)
 
 extern int active_ds;
 
-static inline int get_fs(void)
+static __inline__ int get_fs(void)
 {
 	return active_ds;
 }
 
-static inline int get_ds(void)
+static __inline__ int get_ds(void)
 {
 	return KERNEL_DS;
 }
 
-static inline void set_fs(int val)
+static __inline__ void set_fs(int val)
 {
 	active_ds = val;
 }

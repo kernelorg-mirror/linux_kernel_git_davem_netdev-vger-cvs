@@ -1,4 +1,4 @@
-/* $Id: checksum.h,v 1.18 1996-08-04 16:37:25 ecd Exp $ */
+/* $Id: checksum.h,v 1.19 1996-08-29 09:48:07 davem Exp $ */
 #ifndef __SPARC_CHECKSUM_H
 #define __SPARC_CHECKSUM_H
 
@@ -44,7 +44,8 @@ extern unsigned int csum_partial_copy(char *src, char *dst, int len, int sum);
 /* ihl is always 5 or greater, almost always is 5, and iph is not always
  * word aligned, although that case is seldom.
  */
-extern inline unsigned short ip_fast_csum(const unsigned char *iph, unsigned int ihl)
+extern __inline__ unsigned short ip_fast_csum(__const__ unsigned char *iph,
+					      unsigned int ihl)
 {
 	unsigned long tmp1, tmp2, tmp3, tmp4;
 	unsigned short sum;
@@ -156,9 +157,11 @@ extern inline unsigned short ip_fast_csum(const unsigned char *iph, unsigned int
  * computes the checksum of the TCP/UDP pseudo-header
  * returns a 16-bit checksum, already complemented
  */
-extern inline unsigned short csum_tcpudp_magic(unsigned long saddr, unsigned long daddr,
-					       unsigned int len, unsigned short proto,
-					       unsigned int sum)
+extern __inline__ unsigned short csum_tcpudp_magic(unsigned long saddr,
+						   unsigned long daddr,
+						   unsigned int len,
+						   unsigned short proto,
+						   unsigned int sum)
 {
 	__asm__ __volatile__("
 		addcc	%1, %0, %0
@@ -179,7 +182,7 @@ extern inline unsigned short csum_tcpudp_magic(unsigned long saddr, unsigned lon
 /*
  *	Fold a partial checksum without adding pseudo headers
  */
-extern inline unsigned int csum_fold(unsigned int sum)
+extern __inline__ unsigned int csum_fold(unsigned int sum)
 {
 	unsigned int tmp;
 
@@ -198,7 +201,7 @@ extern inline unsigned int csum_fold(unsigned int sum)
  * this routine is used for miscellaneous IP-like checksums, mainly
  * in icmp.c
  */
-extern inline unsigned short ip_compute_csum(unsigned char * buff, int len)
+extern __inline__ unsigned short ip_compute_csum(unsigned char * buff, int len)
 {
 	return csum_fold(csum_partial(buff, len, 0));
 }

@@ -1,4 +1,4 @@
-/* $Id: dma.h,v 1.19 1996-05-17 03:31:07 davem Exp $
+/* $Id: dma.h,v 1.20 1996-08-29 09:48:11 davem Exp $
  * include/asm-sparc/dma.h
  *
  * Copyright 1995 (C) David S. Miller (davem@caip.rutgers.edu)
@@ -28,10 +28,10 @@
 
 /* Structure to describe the current status of DMA registers on the Sparc */
 struct sparc_dma_registers {
-  volatile unsigned long cond_reg;   /* DMA condition register */
-  volatile char * st_addr;           /* Start address of this transfer */
-  volatile unsigned long cnt;        /* How many bytes to transfer */
-  volatile unsigned long dma_test;   /* DMA test register */
+  __volatile__ unsigned long cond_reg;   /* DMA condition register */
+  __volatile__ char * st_addr;           /* Start address of this transfer */
+  __volatile__ unsigned long cnt;        /* How many bytes to transfer */
+  __volatile__ unsigned long dma_test;   /* DMA test register */
 };
 
 /* DVMA chip revisions */
@@ -164,8 +164,8 @@ extern unsigned long dvma_init(struct linux_sbus *, unsigned long);
 /* Pause until counter runs out or BIT isn't set in the DMA condition
  * register.
  */
-extern inline void sparc_dma_pause(struct sparc_dma_registers *regs,
-				   unsigned long bit)
+extern __inline__ void sparc_dma_pause(struct sparc_dma_registers *regs,
+				       unsigned long bit)
 {
 	int ctr = 50000;   /* Let's find some bugs ;) */
 
@@ -199,7 +199,7 @@ extern inline void sparc_dma_pause(struct sparc_dma_registers *regs,
         for((dma) = dma_chain; (dma); (dma) = (dma)->next)
 
 extern int get_dma_list(char *);
-extern int request_dma(unsigned int, const char *);
+extern int request_dma(unsigned int, __const__ char *);
 extern void free_dma(unsigned int);
 
 #endif /* !(_ASM_SPARC_DMA_H) */

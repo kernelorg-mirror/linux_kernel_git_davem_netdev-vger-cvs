@@ -1,4 +1,4 @@
-/* $Id: sbus.h,v 1.9 1996-02-15 09:13:03 davem Exp $
+/* $Id: sbus.h,v 1.10 1996-08-29 09:48:42 davem Exp $
  * sbus.h:  Defines for the Sun SBus.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -24,17 +24,17 @@
  * numbers + offsets, and vice versa.
  */
 
-extern inline unsigned long sbus_devaddr(int slotnum, unsigned long offset)
+extern __inline__ unsigned long sbus_devaddr(int slotnum, unsigned long offset)
 {
   return (unsigned long) (SUN_SBUS_BVADDR+((slotnum)<<25)+(offset));
 }
 
-extern inline int sbus_dev_slot(unsigned long dev_addr)
+extern __inline__ int sbus_dev_slot(unsigned long dev_addr)
 {
   return (int) (((dev_addr)-SUN_SBUS_BVADDR)>>25);
 }
 
-extern inline unsigned long sbus_dev_offset(unsigned long dev_addr)
+extern __inline__ unsigned long sbus_dev_offset(unsigned long dev_addr)
 {
   return (unsigned long) (((dev_addr)-SUN_SBUS_BVADDR)&SBUS_OFF_MASK);
 }
@@ -75,7 +75,7 @@ struct linux_sbus {
 
 extern struct linux_sbus *SBus_chain;
 
-extern inline int
+extern __inline__ int
 sbus_is_slave(struct linux_sbus_device *dev)
 {
 	/* Have to write this for sun4c's */

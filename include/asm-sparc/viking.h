@@ -1,4 +1,4 @@
-/* $Id: viking.h,v 1.15 1996-06-09 22:12:50 ecd Exp $
+/* $Id: viking.h,v 1.16 1996-08-29 09:49:10 davem Exp $
  * viking.h:  Defines specific to the GNU/Viking MBUS module.
  *            This is SRMMU stuff.
  *
@@ -107,38 +107,38 @@
 #define VIKING_PTAG_DIRTY   0x00010000   /* Block has been modified */
 #define VIKING_PTAG_SHARED  0x00000100   /* Shared with some other cache */
 
-extern inline void viking_flush_icache(void)
+extern __inline__ void viking_flush_icache(void)
 {
 	__asm__ __volatile__("sta %%g0, [%%g0] %0\n\t" : :
 			     "i" (ASI_M_IC_FLCLEAR));
 }
 
-extern inline void viking_flush_dcache(void)
+extern __inline__ void viking_flush_dcache(void)
 {
 	__asm__ __volatile__("sta %%g0, [%%g0] %0\n\t" : :
 			     "i" (ASI_M_DC_FLCLEAR));
 }
 
-extern inline void viking_unlock_icache(void)
+extern __inline__ void viking_unlock_icache(void)
 {
 	__asm__ __volatile__("sta %%g0, [%0] %1\n\t" : :
 			     "r" (0x80000000), "i" (ASI_M_IC_FLCLEAR));
 }
 
-extern inline void viking_unlock_dcache(void)
+extern __inline__ void viking_unlock_dcache(void)
 {
 	__asm__ __volatile__("sta %%g0, [%0] %1\n\t" : :
 			     "r" (0x80000000), "i" (ASI_M_DC_FLCLEAR));
 }
 
-extern inline void viking_set_bpreg(unsigned long regval)
+extern __inline__ void viking_set_bpreg(unsigned long regval)
 {
 	__asm__ __volatile__("sta %0, [%%g0] %1\n\t" : :
 			     "r" (regval),
 			     "i" (ASI_M_ACTION));
 }
 
-extern inline unsigned long viking_get_bpreg(void)
+extern __inline__ unsigned long viking_get_bpreg(void)
 {
 	unsigned long regval;
 
@@ -148,8 +148,8 @@ extern inline unsigned long viking_get_bpreg(void)
 	return regval;
 }
 
-extern inline void viking_get_dcache_ptag(int set, int block,
-					  unsigned long *data)
+extern __inline__ void viking_get_dcache_ptag(int set, int block,
+					      unsigned long *data)
 {
 	unsigned long ptag = ((set & 0x7f) << 5) | ((block & 0x3) << 26) |
 			     0x80000000;
@@ -165,8 +165,8 @@ extern inline void viking_get_dcache_ptag(int set, int block,
 	data[1] = page;
 }
 
-extern inline void viking_mxcc_turn_off_parity(unsigned long *mregp,
-					       unsigned long *mxcc_cregp)
+extern __inline__ void viking_mxcc_turn_off_parity(unsigned long *mregp,
+						   unsigned long *mxcc_cregp)
 {
 	unsigned long mreg = *mregp;
 	unsigned long mxcc_creg = *mxcc_cregp;

@@ -1,4 +1,4 @@
-/* $Id: memreg.h,v 1.7 1996-08-29 06:17:10 ecd Exp $ */
+/* $Id: memreg.h,v 1.8 1996-08-29 09:48:23 davem Exp $ */
 #ifndef _SPARC_MEMREG_H
 #define _SPARC_MEMREG_H
 /* memreg.h:  Definitions of the values found in the synchronous
@@ -36,7 +36,7 @@
 
 /* Memory parity error register with associated bit constants. */
 #ifndef __ASSEMBLY__
-extern volatile unsigned long *sun4c_memerr_reg;
+extern __volatile__ unsigned long *sun4c_memerr_reg;
 #endif
 
 #define	SUN4C_MPE_ERROR	0x80	/* Parity error detected. (ro) */

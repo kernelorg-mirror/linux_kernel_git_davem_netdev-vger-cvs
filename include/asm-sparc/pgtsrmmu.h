@@ -1,4 +1,4 @@
-/* $Id: pgtsrmmu.h,v 1.22 1996-07-18 07:37:56 ecd Exp $
+/* $Id: pgtsrmmu.h,v 1.23 1996-08-29 09:48:34 davem Exp $
  * pgtsrmmu.h:  SRMMU page table defines and code.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -107,7 +107,7 @@
 #endif
 
 /* Accessing the MMU control register. */
-extern inline unsigned int srmmu_get_mmureg(void)
+extern __inline__ unsigned int srmmu_get_mmureg(void)
 {
         unsigned int retval;
 	__asm__ __volatile__("lda [%%g0] %1, %0\n\t" :
@@ -116,14 +116,14 @@ extern inline unsigned int srmmu_get_mmureg(void)
 	return retval;
 }
 
-extern inline void srmmu_set_mmureg(unsigned long regval)
+extern __inline__ void srmmu_set_mmureg(unsigned long regval)
 {
 	__asm__ __volatile__("sta %0, [%%g0] %1\n\t" : :
 			     "r" (regval), "i" (ASI_M_MMUREGS) : "memory");
 
 }
 
-extern inline void srmmu_set_ctable_ptr(unsigned long paddr)
+extern __inline__ void srmmu_set_ctable_ptr(unsigned long paddr)
 {
 	paddr = ((paddr >> 4) & SRMMU_CTX_PMASK);
 #if MEM_BUS_SPACE
@@ -135,7 +135,7 @@ extern inline void srmmu_set_ctable_ptr(unsigned long paddr)
 			     "memory");
 }
 
-extern inline unsigned long srmmu_get_ctable_ptr(void)
+extern __inline__ unsigned long srmmu_get_ctable_ptr(void)
 {
 	unsigned int retval;
 
@@ -146,7 +146,7 @@ extern inline unsigned long srmmu_get_ctable_ptr(void)
 	return (retval & SRMMU_CTX_PMASK) << 4;
 }
 
-extern inline void srmmu_set_context(int context)
+extern __inline__ void srmmu_set_context(int context)
 {
 	__asm__ __volatile__("sta %0, [%1] %2\n\t" : :
 			     "r" (context), "r" (SRMMU_CTX_REG),
@@ -158,7 +158,7 @@ extern inline void srmmu_set_context(int context)
 #endif
 }
 
-extern inline int srmmu_get_context(void)
+extern __inline__ int srmmu_get_context(void)
 {
 	register int retval;
 	__asm__ __volatile__("lda [%1] %2, %0\n\t" :
@@ -168,7 +168,7 @@ extern inline int srmmu_get_context(void)
 	return retval;
 }
 
-extern inline unsigned int srmmu_get_fstatus(void)
+extern __inline__ unsigned int srmmu_get_fstatus(void)
 {
 	unsigned int retval;
 
@@ -178,7 +178,7 @@ extern inline unsigned int srmmu_get_fstatus(void)
 	return retval;
 }
 
-extern inline unsigned int srmmu_get_faddr(void)
+extern __inline__ unsigned int srmmu_get_faddr(void)
 {
 	unsigned int retval;
 
@@ -189,7 +189,7 @@ extern inline unsigned int srmmu_get_faddr(void)
 }
 
 /* This is guaranteed on all SRMMU's. */
-extern inline void srmmu_flush_whole_tlb(void)
+extern __inline__ void srmmu_flush_whole_tlb(void)
 {
 #if CONFIG_AP1000
 	extern void mc_tlb_flush_all(void);
@@ -202,7 +202,7 @@ extern inline void srmmu_flush_whole_tlb(void)
 }
 
 /* These flush types are not available on all chips... */
-extern inline void srmmu_flush_tlb_ctx(void)
+extern __inline__ void srmmu_flush_tlb_ctx(void)
 {
 #if CONFIG_AP1000
 	mc_tlb_flush_ctx();
@@ -213,7 +213,7 @@ extern inline void srmmu_flush_tlb_ctx(void)
 
 }
 
-extern inline void srmmu_flush_tlb_region(unsigned long addr)
+extern __inline__ void srmmu_flush_tlb_region(unsigned long addr)
 {
 #if CONFIG_AP1000
 	mc_tlb_flush_region();
@@ -226,7 +226,7 @@ extern inline void srmmu_flush_tlb_region(unsigned long addr)
 }
 
 
-extern inline void srmmu_flush_tlb_segment(unsigned long addr)
+extern __inline__ void srmmu_flush_tlb_segment(unsigned long addr)
 {
 #if CONFIG_AP1000
 	mc_tlb_flush_segment();
@@ -238,7 +238,7 @@ extern inline void srmmu_flush_tlb_segment(unsigned long addr)
 
 }
 
-extern inline void srmmu_flush_tlb_page(unsigned long page)
+extern __inline__ void srmmu_flush_tlb_page(unsigned long page)
 {
 #if CONFIG_AP1000
 	mc_tlb_flush_page(page);
@@ -250,7 +250,7 @@ extern inline void srmmu_flush_tlb_page(unsigned long page)
 
 }
 
-extern inline unsigned long srmmu_hwprobe(unsigned long vaddr)
+extern __inline__ unsigned long srmmu_hwprobe(unsigned long vaddr)
 {
 	unsigned long retval;
 
