@@ -1,4 +1,4 @@
-/*  $Id: signal.c,v 1.26 1995-12-25 23:19:55 davem Exp $
+/*  $Id: signal.c,v 1.27 1995-12-26 03:57:30 davem Exp $
  *  linux/arch/sparc/kernel/signal.c
  *
  *  Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -66,44 +66,6 @@ asmlinkage int do_sigsuspend(unsigned int *sigmaskp, struct pt_regs *regs)
 		return -EFAULT;
 	set = *sigmaskp;
 	return _sigpause_common(set, regs);
-}
-
-extern unsigned long nwindows;
-
-/* I love register windows...
- * Basically, this tries to get as many of the current user
- * windows on the stack as possible, even if unaligned.  Failing
- * that the windows end up in the per-task window save buffer
- * in the thread struct, these will be copied onto the signal
- * stack for possible inspection by the process.
- */
-static inline void
-do_magic_sparc_stuff(void)
-{
-	unsigned long sp;
-	int this_win;
-
-	flush_user_windows();
-	this_win = (current->tss.w_saved - 1);
-	while(this_win >= 0) {
-		sp = current->tss.rwbuf_stkptrs[this_win];
-		if(verify_area(VERIFY_WRITE, (char *)sp, sizeof(struct reg_window))) {
-			printk("Skipping window %d in do_magic_sparc_stuff\n",
-			       this_win);
-			this_win--;
-			continue;
-		}
-		/* Stack looks ok, let it rip. */
-		memcpy((char *)sp,
-		       (char *)&current->tss.reg_window[this_win],
-		       sizeof(struct reg_window));
-		current->tss.w_saved--;
-		memcpy((char *)&current->tss.reg_window[this_win],
-		       (char *)&current->tss.reg_window[this_win+1],
-		       (sizeof(struct reg_window) *
-		       (current->tss.w_saved-this_win)));
-		this_win -= 1;
-	}
 }
 
 asmlinkage void do_sigreturn(struct pt_regs *regs)
@@ -261,22 +223,6 @@ asmlinkage int do_signal(unsigned long oldmask, struct pt_regs * regs)
 		clear_bit(signr, &current->signal);
 		sa = current->sig->action + signr;
 		signr++;
-		if((current->flags & PF_PTRACED) && signr != SIGKILL) {
-			current->exit_code = signr;
-			current->state = TASK_STOPPED;
-			notify_parent(current);
-			schedule();
-			if(!(signr = current->exit_code))
-				continue;
-			current->exit_code = 0;
-			if(signr == SIGSTOP)
-				continue;
-			if(_S(signr) & current->blocked) {
-				current->signal |= _S(signr);
-				continue;
-			}
-			sa = current->sig->action + signr - 1;
-		}
 		if(sa->sa_handler == SIG_IGN) {
 			if(signr != SIGCHLD)
 				continue;
@@ -291,8 +237,6 @@ asmlinkage int do_signal(unsigned long oldmask, struct pt_regs * regs)
 				continue;
 
 			case SIGSTOP: case SIGTSTP: case SIGTTIN: case SIGTTOU:
-				if(current->flags & PF_PTRACED)
-					continue;
 				current->state = TASK_STOPPED;
 				current->exit_code = signr;
 				if(!(current->p_pptr->sig->action[SIGCHLD-1].sa_flags &
