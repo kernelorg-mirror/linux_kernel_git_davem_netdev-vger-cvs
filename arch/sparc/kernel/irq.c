@@ -37,7 +37,7 @@
 #include <asm/openprom.h>
 #include <asm/irq.h>
 
-#define DEBUG_IRQ
+/* #define DEBUG_IRQ */
 
 /* Pointer to the interrupt enable byte */
 unsigned char *interrupt_enable = 0;

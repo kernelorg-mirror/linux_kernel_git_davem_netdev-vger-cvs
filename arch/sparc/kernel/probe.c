@@ -361,6 +361,7 @@ clock_panic(char *msg)
 }
 
 /* Clock probing, we probe the timers here also. */
+/* #define DEBUG_PROBE_CLOCK */
 void
 probe_clock(int fchild)
 {
@@ -385,7 +386,9 @@ probe_clock(int fchild)
 		  node_str = prom_getstr(node, "model");
 		  if(strcmp(node_str, "mk48t02") == 0) {
 			  sp_clock_typ = MSTK48T02;
+#ifdef DEBUG_PROBE_CLOCK
 			  printk("Mostek %s\n", node_str);
+#endif
 			  phys_addr = prom_getprop(node, "reg", clk_reg, sizeof(clk_reg));
 			  if(phys_addr == -1) {
 				  printk("probe_clock: FAILED!\n");
@@ -410,7 +413,9 @@ probe_clock(int fchild)
 
 		  if(strcmp(node_str, "mk48t08") == 0) {
 			  sp_clock_typ = MSTK48T08;
+#ifdef DEBUG_PROBE_CLOCK
 			  printk("Mostek %s\n", node_str);
+#endif
 			  phys_addr = prom_getprop(node, "reg", clk_reg, sizeof(clk_reg));
 			  if(phys_addr == 0xdeadbeef) {
 				  printk("probe_clock: FAILED!\n");
