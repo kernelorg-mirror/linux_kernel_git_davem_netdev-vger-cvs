@@ -1,13 +1,7 @@
 /* arch/sparc/kernel/entry.S:  Sparc trap low-level entry points.
  *
- * Sparc traps are so ugly, this code is going to go through a lot
- * of changes as I find out more interesting things. See head.S for
- * the trap table and how it works, this will show you how we get
- * to these routines.
- *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
  */
-
 
 #include <asm/head.h>
 #include <asm/asi.h>
@@ -58,12 +52,6 @@ in_trap_handler:
 	.text
 	.align	4
 
-	.globl	C_LABEL(software_trap)
-C_LABEL(software_trap):
-	SAVE_ALL
-
-
-
 ! This function is called when any SPARC trap (except window overflow or
 ! underflow) occurs.  It makes sure that the invalid register window is still
 ! available before jumping into C code.  It will also restore the world if you
@@ -93,12 +81,11 @@ C_LABEL(trap_low):
 
 	sethi	%hi(C_LABEL(nwindowsm1)), %g1
 	ld	[%g1 + %lo(C_LABEL(nwindowsm1))], %g1
-	mov	0x1, %l4
-	sll	%l4, %g1, %g1		! %g1 is now most significant %wim bit
-	wr	%g0, 0x0, %wim		! Clear wim for the subsequent save
-	WRITE_PAUSE
+	sll	%l3, %g1, %g1		! %g1 is now most significant %wim bit
 
 good_wim:
+	wr	%g0, 0x0, %wim		! Clear wim for the subsequent save
+	WRITE_PAUSE
 	save	%g0, %g0, %g0		! Slip into next window
 	wr	%g1, 0x0, %wim		! Install the new wim
 	WRITE_PAUSE
@@ -137,8 +124,8 @@ fp_nogood:
 	rd	%tbr, %l5
 	SAVE_KGDB_SREGS(sp, l4, l0, l3, l5, l1, l2)
 	/* CPSR and FPSR not impl. */
-	or	%l0, (PSR_PIL | PSR_ET), %l4
-	wr	%l4, 0x0, %psr		! Turn on traps, disable interrupts
+	wr	%l0, PSR_PIL, %psr      /* We are increasing PIL, so two writes. */
+	wr	%l0, (PSR_PIL | PSR_ET), %psr
 	WRITE_PAUSE
 
 	call	C_LABEL(handle_exception)
@@ -212,9 +199,6 @@ next_byte:
 	nop
 
 floppy_write:
-	/* Chuck writes for now... they shouldnt happen */
-	st	%g0, [%g0]	! barf
-
 	/* Ok, actually write this byte */
 	ldub	[%l4], %l7
 	orcc	%g0, %l6, %g0
@@ -650,20 +634,8 @@ do_flush_windows:
 	wr	%l0, PSR_ET, %psr
 	WRITE_PAUSE
 
-	save	%sp, -STACKFRAME_SZ, %sp
-	save	%sp, -STACKFRAME_SZ, %sp
-	save	%sp, -STACKFRAME_SZ, %sp
-	save	%sp, -STACKFRAME_SZ, %sp
-	save	%sp, -STACKFRAME_SZ, %sp
-	save	%sp, -STACKFRAME_SZ, %sp
-	save	%sp, -STACKFRAME_SZ, %sp
-	restore	%g0, %g0, %g0
-	restore	%g0, %g0, %g0
-	restore	%g0, %g0, %g0
-	restore	%g0, %g0, %g0
-	restore	%g0, %g0, %g0
-	restore	%g0, %g0, %g0
-	restore	%g0, %g0, %g0
+	call	C_LABEL(flush_user_windows)
+	nop
 
 	/* Advance over the trap instruction. */
 	ld	[%sp + STACKFRAME_SZ + PT_NPC], %l1
@@ -680,9 +652,8 @@ do_flush_windows:
 	.align	4
 	.globl	getcc_trap_handler
 getcc_trap_handler:
-	/* Shit, one more instruction and I could do this inline. */
-	sll	%l0, 0x8, %g1	! give user
-	srl	%g1, 28, %g1	! only ICC bits in %psr
+	srl	%l0, 20, %g1	! give user
+	and	%g1, 0xf, %g1	! only ICC bits in %psr
 	jmp	%l2		! advance over trap instruction
 	rett	%l2 + 0x4	! like this...
 
@@ -743,7 +714,7 @@ linux_trap_nmi:
 	.globl	sparc_fault
 sparc_fault:
 	SAVE_ALL
-	rd	%tbr, %o1
+	rd	%tbr, %o1		/* XXX Is this safe? XXX */
 	wr	%l0, PSR_ET, %psr
 	WRITE_PAUSE
 
