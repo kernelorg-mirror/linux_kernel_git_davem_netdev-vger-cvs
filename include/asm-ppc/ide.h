@@ -12,6 +12,7 @@
 #define __ASMPPC_IDE_H
 
 #include <linux/config.h>
+#include <linux/version.h>
 #ifdef CONFIG_APUS
 #include <linux/hdreg.h>
 
@@ -148,7 +149,7 @@ static __inline__ void ide_release_region (ide_ioreg_t from, unsigned int extent
    chars are endian independant, of course, but strings need to be flipped.
    (Despite what it says in drivers/block/ide.h, they come up as little endian...)
    Changes to linux/hdreg.h may require changes here. */
-#if LINUX_VERSION_CODE >= 131584 /* 2.2.0 */
+#if LINUX_VERSION_CODE >= 0x020200 /* 2.2.0 */
 static __inline__ void ide_fix_driveid (struct hd_driveid *id) {
 	if (( _machine == _MACH_Pmac ) || (_machine == _MACH_chrp)|| (_machine == _MACH_mbx) ) {
 		int i;

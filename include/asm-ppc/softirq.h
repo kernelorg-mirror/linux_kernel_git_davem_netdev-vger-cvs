@@ -3,6 +3,7 @@
 
 #include <asm/atomic.h>
 #include <asm/hardirq.h>
+#include <linux/version.h>
 
 extern unsigned int local_bh_count[NR_CPUS];
 
@@ -119,3 +120,4 @@ extern inline void enable_bh(int nr)
 }
 
 #endif
+
