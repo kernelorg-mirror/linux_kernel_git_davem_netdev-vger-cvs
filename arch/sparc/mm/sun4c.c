@@ -571,7 +571,7 @@ static inline struct sun4c_mmu_entry *sun4c_user_strategy(void)
 {
 	struct ctx_list *next_one;
 	struct sun4c_mmu_ring *rp = 0;
-	unsigned char ctx = 0;
+	unsigned char ctx;
 
 	/* If some are free, return first one. */
 	if(sun4c_ufree_ring.num_entries)
@@ -579,12 +579,13 @@ static inline struct sun4c_mmu_entry *sun4c_user_strategy(void)
 
 	/* Grab one from the LRU context. */
 	next_one = ctx_used.next;
-	while (sun4c_context_ring[next_one->ctx_number].num_entries == 0) {
+	while (sun4c_context_ring[next_one->ctx_number].num_entries == 0)
 		next_one = next_one->next;
-	}
-	rp = &sun4c_context_ring[next_one->ctx_number];
-	sun4c_demap_one(rp,ctx);
 
+	ctx = next_one->ctx_number;
+	rp = &sun4c_context_ring[ctx];
+
+	sun4c_demap_one(rp,ctx);
 	return sun4c_ufree_ring.ringhd.next;
 }
 
@@ -931,8 +932,8 @@ static void sun4c_unlockarea(char *vaddr, unsigned long size)
 		scan -= 32;
 	scan += 32;
 	high = sun4c_iobuffer_start + (scan << PAGE_SHIFT);
-	high = SUN4C_REAL_PGDIR_ALIGN(high);
-	while (high + SUN4C_REAL_PGDIR_SIZE < sun4c_iobuffer_high) {
+	high = SUN4C_REAL_PGDIR_ALIGN(high) + SUN4C_REAL_PGDIR_SIZE;
+	while (high < sun4c_iobuffer_high) {
 		sun4c_iobuffer_high -= SUN4C_REAL_PGDIR_SIZE;
 		free_locked_segment(sun4c_iobuffer_high);
 	}
@@ -1066,30 +1067,33 @@ static void sun4c_flush_cache_range(struct mm_struct *mm, unsigned long start, u
 #ifndef __SMP__
 	if(mm->context != NO_CONTEXT) {
 #endif
-		size = start - end;
-
-		flush_user_windows();
-
+		size = end - start;
 		if(size >= sun4c_vacinfo.num_bytes)
 			goto flush_it_all;
 
-		save_flags(flags); cli();
 		octx = sun4c_get_context();
+		save_flags(flags); cli();
+		flush_user_windows();
 		sun4c_set_context(mm->context);
 
+#if 0
 		if(size <= (PAGE_SIZE << 1)) {
 			start &= PAGE_MASK;
 			while(start < end) {
 				sun4c_flush_page(start);
 				start += PAGE_SIZE;
-			};
+			}
 		} else {
+#endif
 			start &= SUN4C_REAL_PGDIR_MASK;
 			while(start < end) {
 				sun4c_flush_segment(start);
 				start += SUN4C_REAL_PGDIR_SIZE;
 			}
+#if 0
 		}
+#endif
+
 		sun4c_set_context(octx);
 		restore_flags(flags);
 #ifndef __SMP__
