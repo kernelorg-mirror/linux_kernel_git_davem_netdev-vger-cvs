@@ -4,7 +4,7 @@
  *	Authors:	Alan Cox <iiitac@pyr.swan.ac.uk>
  *			Florian La Roche <rzsfl@rz.uni-sb.de>
  *
- *	Version:	$Id: skbuff.c,v 1.77 2000-12-21 23:58:01 davem Exp $
+ *	Version:	$Id: skbuff.c,v 1.78 2000-12-22 19:51:50 davem Exp $
  *
  *	Fixes:	
  *		Alan Cox	:	Fixed the worst of the load balancer bugs.
@@ -445,7 +445,7 @@ static void copy_skb_header(struct sk_buff *new, const struct sk_buff *old)
 }
 
 /**
- *	skb_copy	-	copy an sk_buff
+ *	skb_copy	-	create private copy of an sk_buff
  *	@skb: buffer to copy
  *	@gfp_mask: allocation priority
  *
@@ -454,8 +454,11 @@ static void copy_skb_header(struct sk_buff *new, const struct sk_buff *old)
  *	data to alter. Returns %NULL on failure or the pointer to the buffer
  *	on success. The returned buffer has a reference count of 1.
  *
- *	You must pass %GFP_ATOMIC as the allocation priority if this function
- *	is called from an interrupt.
+ *	As by-product this function converts non-linear &sk_buff to linear
+ *	one, so that &sk_buff becomes completely private and caller is allowed
+ *	to modify all the data of returned buffer. This means that this
+ *	function is not recommended for use in circumstances when only
+ *	header is going to be modified. Use pskb_copy() instead.
  */
  
 struct sk_buff *skb_copy(const struct sk_buff *skb, int gfp_mask)
@@ -535,6 +538,10 @@ int skb_linearize(struct sk_buff *skb, int gfp_mask)
 
 		/* We are no longer a clone, even if we were. */
 		skb->cloned = 0;
+	} else {
+		/* Copy only fragmented data. */
+		if (skb_copy_bits(skb, skb_headlen(skb), skb->tail, skb->data_len))
+			BUG();
 	}
 
 	skb->tail += skb->data_len;
@@ -543,9 +550,19 @@ int skb_linearize(struct sk_buff *skb, int gfp_mask)
 }
 
 
-/* Copy paged skb. All the page are read-only by _definition_
- * (design decision), so that only head is really copied.
+/**
+ *	pskb_copy	-	create copy of an sk_buff with private head.
+ *	@skb: buffer to copy
+ *	@gfp_mask: allocation priority
+ *
+ *	Make a copy of both an &sk_buff and part of its data, located
+ *	in header. Fragmented data remain shared. This is used when
+ *	the caller wishes to modify only header of &sk_buff and needs
+ *	private copy of the header to alter. Returns %NULL on failure
+ *	or the pointer to the buffer on success.
+ *	The returned buffer has a reference count of 1.
  */
+
 struct sk_buff *pskb_copy(struct sk_buff *skb, int gfp_mask)
 {
 	struct sk_buff *n;
@@ -589,7 +606,21 @@ struct sk_buff *pskb_copy(struct sk_buff *skb, int gfp_mask)
 	return n;
 }
 
-/* Copy data part of skb, leaving head intact. */
+/**
+ *	pskb_expand_head - reallocate header of &sk_buff
+ *	@skb: buffer to reallocate
+ *	@nhead: room to add at head
+ *	@ntail: room to add at tail
+ *	@gfp_mask: allocation priority
+ *
+ *	Expands (or creates identical copy, if &nhead and &ntail are zero)
+ *	header of skb. &sk_buff itself is not changed. &sk_buff MUST have
+ *	reference count of 1. Returns zero in the case of success or error,
+ *	if expansion failed. In the last case, &sk_buff is not changed.
+ *
+ *	All the pointers pointing into skb header may change and must be
+ *	reloaded after call to this function.
+ */
 
 int pskb_expand_head(struct sk_buff *skb, int nhead, int ntail, int gfp_mask)
 {
@@ -757,6 +788,24 @@ int ___pskb_trim(struct sk_buff *skb, unsigned int len, int realloc)
 	return 0;
 }
 
+/**
+ *	__pskb_pull_tail - advance tail of skb header 
+ *	@skb: buffer to reallocate
+ *	@delta: number of bytes to advance tail
+ *
+ *	The function makes a sense only on a fragmented &sk_buff,
+ *	it expands header moving its tail forward and copying necessary
+ *	data from fragmented part.
+ *
+ *	&sk_buff MUST have reference count of 1.
+ *
+ *	Returns %NULL (and &sk_buff does not change) if pull failed
+ *	or value of new tail of skb in the case of success.
+ *
+ *	All the pointers pointing into skb header may change and must be
+ *	reloaded after call to this function.
+ */
+
 /* Moves tail of skb head forward, copying data from fragmented part,
  * when it is necessary.
  * 1. It may fail due to malloc failure.
@@ -769,18 +818,18 @@ unsigned char * __pskb_pull_tail(struct sk_buff *skb, int delta)
 	int i, k, eat;
 
 	/* If skb has not enough free space at tail, get new one
-	 * plus 128 bytes for future expansions.
+	 * plus 128 bytes for future expansions. If we have enough
+	 * room at tail, reallocate without expansion only if skb is cloned.
 	 */
 	eat = (skb->tail+delta) - skb->end;
-	if (eat > 0 && !pskb_expand_head(skb, 0, eat+128, GFP_ATOMIC))
-		return NULL;
+
+	if (eat > 0 || skb_cloned(skb)) {
+		if (pskb_expand_head(skb, 0, eat>0 ? eat+128 : 0, GFP_ATOMIC))
+			return NULL;
+	}
 
 	if (skb_copy_bits(skb, skb_headlen(skb), skb->tail, delta))
 		BUG();
-
-	/* Changes of fragmented part are impossible on clones. */
-	if (skb_cloned(skb) && !pskb_expand_head(skb, 0, 0, GFP_ATOMIC))
-		return NULL;
 
 	/* Optimization: no fragments, no reasons to preestimate
 	 * size of pulled pages. Superb.
