@@ -202,15 +202,15 @@ extern inline void pte_reuse(pte_t *ptep)
 extern inline int pmd_none(pmd_t pmd)		{ return !pmd_val(pmd); }
 extern inline int pmd_bad(pmd_t pmd)		{ return (pmd_val(pmd) & _PGD_MMU_MASK) != _PAGE_TABLE || pmd_page(pmd) > high_memory; }
 extern inline int pmd_present(pmd_t pmd)	{ return pmd_val(pmd) & _PAGE_VALID; }
-extern inline int pmd_inuse(pmd_t *pmdp)        { return 0; }
+extern inline int pmd_inuse(pmd_t *pmdp)        { pmd_t *foo; foo=pmdp; return 0; }
 extern inline void pmd_clear(pmd_t *pmdp)	{ pmd_val(*pmdp) = 0; }
-extern inline void pmd_reuse(pmd_t * pmdp)      { }
+extern inline void pmd_reuse(pmd_t * pmdp)      { pmd_t *foo; foo=pmdp; }
 
-extern inline int pgd_none(pgd_t pgd)		{ return 0; }
-extern inline int pgd_bad(pgd_t pgd)		{ return 0; }
-extern inline int pgd_present(pgd_t pgd)	{ return 1; }
+extern inline int pgd_none(pgd_t pgd)		{ pgd_t foo; foo=pgd; return 0; }
+extern inline int pgd_bad(pgd_t pgd)		{ pgd_t foo; foo=pgd; return 0; }
+extern inline int pgd_present(pgd_t pgd)	{ pgd_t foo; foo=pgd; return 1; }
 extern inline int pgd_inuse(pgd_t *pgdp)        { return mem_map[MAP_NR(pgdp)] != 1; }
-extern inline void pgd_clear(pgd_t * pgdp)	{ }
+extern inline void pgd_clear(pgd_t * pgdp)	{ pgd_t *foo; foo=pgdp; }
 extern inline void pgd_reuse(pgd_t *pgdp)
 {
   if (!(mem_map[MAP_NR(pgdp)] & MAP_PAGE_RESERVED))
@@ -261,13 +261,16 @@ return pte;
 /* to find an entry in a page-table-directory */
 extern inline pgd_t * pgd_offset(struct task_struct * tsk, unsigned long address)
 {
-	return (pgd_t *) (tsk)->tss.pgd_ptr + (address >> PGDIR_SHIFT);
+  return (pgd_t *) (tsk)->tss.pgd_ptr + (address >> PGDIR_SHIFT);
 }
 
 /* Find an entry in the second-level page table.. */
 extern inline pmd_t * pmd_offset(pgd_t * dir, unsigned long address)
 {
-	return (pmd_t *) dir;
+  unsigned long foo;
+  foo = address;
+
+  return (pmd_t *) dir;
 }
 
 /* Find an entry in the third-level page table.. */ 
@@ -330,10 +333,17 @@ extern inline pte_t *pte_alloc_kernel(pmd_t *pmd, unsigned long address)
  */
 extern inline void pmd_free_kernel(pmd_t *pmd)
 {
+  pmd_t *foo;
+  foo=pmd;
+
+  return;
 }
 
 extern inline pmd_t *pmd_alloc_kernel(pgd_t *pgd, unsigned long address)
 {
+  unsigned long foo;
+  foo=address;
+
   return (pmd_t *) pgd;
 }
 
@@ -383,10 +393,17 @@ extern inline pte_t * pte_alloc(pmd_t * pmd, unsigned long address)
  */
 extern inline void pmd_free(pmd_t * pmd)
 {
+  pmd_t *foo;
+  foo=pmd;
+
+  return;
 }
 
 extern inline pmd_t * pmd_alloc(pgd_t * pgd, unsigned long address)
 {
+  unsigned long foo;
+  foo=address;
+
   return (pmd_t *) pgd;
 }
 
@@ -404,7 +421,7 @@ extern inline void pgd_free(pgd_t *pgd)
 
 extern inline pgd_t *pgd_alloc(void)
 {
-  return (pgd_t *) get_free_page(GFP_KERNEL);
+  return (pgd_t *) __get_free_pages(GFP_KERNEL,2);
 }
 
 extern int invalid_segment;
@@ -415,10 +432,13 @@ extern int invalid_segment;
 extern inline void update_mmu_cache(struct vm_area_struct * vma,
 	unsigned long address, pte_t pte)
 {
-  unsigned long segmap;
+  struct vm_area_struct *foo;
+  int segmap;
   int i;
 
-  segmap = get_segmap(address & PGDIR_MASK);
+  foo=vma;
+
+  segmap = (int) get_segmap(address & PGDIR_MASK);
 /*  printk("segmap = %d\n", (int) segmap); */
   if(segmap == invalid_segment) {
 /*    printk("looking for free segmap\n"); */
