@@ -5,7 +5,7 @@
  *	Authors:
  *	Pedro Roque		<roque@di.fc.ul.pt>	
  *
- *	$Id: ip6_output.c,v 1.28 2000-12-13 18:31:50 davem Exp $
+ *	$Id: ip6_output.c,v 1.29 2001-02-22 00:46:46 davem Exp $
  *
  *	Based on linux/net/ipv4/ip_output.c
  *
@@ -113,7 +113,7 @@ int ip6_output(struct sk_buff *skb)
 			   is not supported in any case.
 			 */
 			if (newskb)
-				NF_HOOK(PF_INET, NF_IP6_POST_ROUTING, newskb, NULL,
+				NF_HOOK(PF_INET6, NF_IP6_POST_ROUTING, newskb, NULL,
 					newskb->dev,
 					ip6_dev_loopback_xmit);
 
