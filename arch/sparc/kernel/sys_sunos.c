@@ -89,7 +89,7 @@ asmlinkage int sunos_msync(unsigned long addr, unsigned long len, unsigned long 
  * ENOMEM.  For sys_sbrk() it wants the new brk value as a return
  * on success and ENOMEM as before on failure.
  */
-asmlinkage unsigned long sunos_brk(unsigned long brk)
+asmlinkage int sunos_brk(unsigned long brk)
 {
 	int freepages;
 	unsigned long rlim;
@@ -147,8 +147,14 @@ asmlinkage unsigned long sunos_brk(unsigned long brk)
 
 asmlinkage unsigned long sunos_sbrk(int increment)
 {
+	int error;
+
 	/* This should do it hopefully... */
-	return sunos_brk(((int) current->mm->brk) + increment);
+	error = sunos_brk(((int) current->mm->brk) + increment);
+	if(error >= 0)
+		return current->mm->brk;
+	else
+		return error;
 }
 
 /* XXX Completely undocumented, and completely magic...
