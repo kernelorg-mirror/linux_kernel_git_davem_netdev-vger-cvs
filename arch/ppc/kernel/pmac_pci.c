@@ -22,7 +22,7 @@
 #include <asm/prom.h>
 #include <asm/pci-bridge.h>
 
-static struct bridge_data **bridges, *bridge_list;
+struct bridge_data **bridges, *bridge_list;
 static int max_bus;
 
 static void add_bridges(struct device_node *dev, unsigned long *mem_ptr);
