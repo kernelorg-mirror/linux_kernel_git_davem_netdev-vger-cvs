@@ -4577,7 +4577,7 @@ void __init dmasound_init(void)
 		awacs_write(awacs_reg[4] + MASK_ADDR4);
 
 		/* Initialize recent versions of the awacs */
-		if (awacs_revision != 0) {
+		if (awacs_revision == 0) {
 			awacs_revision =
 				(in_le32(&awacs->codec_stat) >> 12) & 0xf;
 			if (awacs_revision == 3) {
