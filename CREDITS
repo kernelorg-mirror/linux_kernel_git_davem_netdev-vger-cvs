@@ -1505,15 +1505,17 @@ S: Santa Clara, CA 95052
 S: USA
 
 N: Martin Mares
-E: mj@atrey.karlin.mff.cuni.cz
+E: mj@suse.cz
+E: mj@ucw.cz
 W: http://atrey.karlin.mff.cuni.cz/~mj/
 D: BIOS video mode handling code
 D: MOXA C-218 serial board driver
 D: Network autoconfiguration
+D: PCI subsystem
 D: Random kernel hacking
 S: Kankovskeho 1241
 S: 182 00 Praha 8
-S: Czech Republic 
+S: Czech Republic
 
 N: John A. Martin
 E: jam@acm.org
@@ -2487,6 +2489,14 @@ D: Original moderator of c.o.l.announce and c.o.l.answers
 S: Computer Science Division
 S: UC Berkeley
 S: Berkeley, CA 94720-1776
+S: USA
+
+N: Bill Wendling
+E: wendling@ganymede.isdn.uiuc.edu
+W: http://www.ncsa.uiuc.edu/~wendling/
+D: Various random hacks. Mostly on poll/select logic.
+S: 605 E. Springfield Ave.
+S: Champaign, IL 61820
 S: USA
 
 N: Mike Westall
