@@ -158,7 +158,8 @@ __start:
 
 /*
  * Use the first pair of BAT registers to map the 1st 16MB
- * of RAM to KERNELBASE.
+ * of RAM to KERNELBASE.  From this point on we can't safely
+ * call OF any more.
  */
 	mfspr	r9,PVR
 	rlwinm	r9,r9,16,16,31		/* r9 = 1 for 601, 4 for 604 */
@@ -186,6 +187,44 @@ __start:
 5:	mtspr	IBAT0U,r11
 	mtspr	IBAT0L,r8
 	isync
+
+#ifndef CONFIG_APUS
+/*
+ * We need to run with _start at physical address 0.
+ * On CHRP, we are loaded at 0x10000 since OF on CHRP uses
+ * the exception vectors at 0 (and therefore this copy
+ * overwrites OF's exception vectors with our own).
+ * If the MMU is already turned on, we copy stuff to KERNELBASE,
+ * otherwise we copy it to 0.
+ */
+	bl	reloc_offset
+	mr	r26,r3
+	addis	r4,r3,KERNELBASE@h	/* current address of _start */
+	cmpwi	0,r4,0			/* are we already running at 0? */
+	beq	2f			/* assume it's OK if so */
+	li	r3,0
+	mfmsr	r0
+	andi.	r0,r0,MSR_DR		/* MMU enabled? */
+	beq	7f
+	lis	r3,KERNELBASE@h		/* if so, are we */
+	cmpw	0,r4,r3			/* already running at KERNELBASE? */
+	beq	2f
+	rlwinm	r4,r4,0,8,31		/* translate source address */
+	add	r4,r4,r3		/* to region mapped with BATs */
+7:	addis	r9,r26,klimit@ha	/* fetch klimit */
+	lwz	r25,klimit@l(r9)
+	addis	r25,r25,-KERNELBASE@h	/* # bytes of memory to copy */
+	li	r5,0x4000		/* copy the first 0x4000 bytes */
+	li	r6,0			/* initially, then jump to the */
+	bl	copy_and_flush		/* copy and do the rest */
+	addi	r0,r3,4f@l		/* address of 4f in copy */
+	mtctr	r0
+	bctr				/* jump to the copy */
+4:	mr	r5,r25
+	bl	copy_and_flush		/* copy the rest */
+2:
+#endif
+	
 /*
  * we now have the 1st 16M of ram mapped with the bats.
  * prep needs the mmu to be turned on here, but pmac already has it on.
@@ -1076,6 +1115,33 @@ hash_page_out:
 next_slot:
 	.long	0
 
+#ifndef CONFIG_APUS
+/*
+ * Copy routine used to copy the kernel to start at physical address 0
+ * and flush and invalidate the caches as needed.
+ * r3 = dest addr, r4 = source addr, r5 = copy limit, r6 = start offset
+ * on exit, r3, r4, r5 are unchanged, r6 is updated to be >= r5.
+ */
+copy_and_flush:
+	addi	r5,r5,-4
+	addi	r6,r6,-4
+4:	li	r0,8
+	mtctr	r0
+3:	addi	r6,r6,4			/* copy a cache line */
+	lwzx	r0,r6,r4
+	stwx	r0,r6,r3
+	bdnz	3b
+	dcbst	r6,r3			/* write it to memory */
+	sync
+	icbi	r6,r3			/* flush the icache line */
+	cmplw	0,r6,r5
+	blt	4b
+	isync
+	addi	r5,r5,4
+	addi	r6,r6,4
+	blr
+#endif
+
 #ifdef CONFIG_APUS
 	/* On APUS the first 0x4000 bytes of the kernel	will be mapped
 	 * at a different physical address than the rest. For this
@@ -1205,36 +1271,6 @@ start_here:
 	mtspr	SPRG3,r4
 	li	r3,0
 	mtspr	SPRG2,r3	/* 0 => r1 has kernel sp */
-
-/* On CHRP copy exception vectors down to 0 */
-	lis	r5,_stext@ha
-	addi	r5,r5,_stext@l
-	addis	r5,r5,-KERNELBASE@h
-	cmpwi	0,r5,0
-	beq	77f		/* vectors are already at 0 */
-	li	r3,0x1000
-	mtctr	r3
-	li	r4,-4
-	addi	r5,r5,-4
-74:	lwzu	r0,4(r5)
-	stwu	r0,4(r4)
-	bdnz	74b
-	/* need to flush/invalidate caches too */
-	li	r3,0x4000/CACHE_LINE_SIZE
-	li	r4,0
-	mtctr	r3
-73:	dcbst	0,r4
-	addi	r4,r4,CACHE_LINE_SIZE
-	bdnz	73b
-	sync
-	li	r4,0
-	mtctr	r3
-72:	icbi	0,r4
-	addi	r4,r4,CACHE_LINE_SIZE
-	bdnz	72b
-	sync
-	isync
-77:
 
 /* Now turn on the MMU for real! */
 	li	r4,MSR_KERNEL
