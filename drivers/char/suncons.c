@@ -439,7 +439,8 @@ set_get_cmap(unsigned char * arg, int set)
 void
 sun_clear_screen(void)
 {
-	memset (con_fb_base, 0, (con_depth * con_height * con_width) / 8);
+	memset (con_fb_base, (con_depth == 1 ? ~(0) : (0)),
+		(con_depth * con_height * con_width) / 8);
 	/* also clear out the "shadow" screen memory */
 	memset((char *)video_mem_base, 0, (video_mem_term - video_mem_base));
 }
@@ -1427,6 +1428,8 @@ fontmask_bits[16] = {
     0xffffff00,
     0xffffffff
 };
+
+#define DEBUGGING_X
 
 int
 sun_blitc(unsigned int charattr, unsigned long addr)
