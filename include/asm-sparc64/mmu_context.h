@@ -1,4 +1,4 @@
-/* $Id: mmu_context.h,v 1.38 1999-07-31 00:07:23 davem Exp $ */
+/* $Id: mmu_context.h,v 1.39 1999-08-02 08:39:57 davem Exp $ */
 #ifndef __SPARC64_MMU_CONTEXT_H
 #define __SPARC64_MMU_CONTEXT_H
 
@@ -7,8 +7,6 @@
 #include <asm/system.h>
 #include <asm/spitfire.h>
 #include <asm/spinlock.h>
-
-#define NO_CONTEXT     0
 
 #ifndef __ASSEMBLY__
 
@@ -29,7 +27,7 @@ extern void get_new_mmu_context(struct mm_struct *mm);
  * address space instance (unique or shared) is instantiated.
  * A fresh mm_struct is cleared out to zeros, so this need not
  * do anything on Sparc64 since the only thing we care about
- * is that mm->context is NO_CONTEXT (ie. zero).
+ * is that mm->context is an invalid context (ie. zero).
  */
 #define init_new_context(__tsk, __mm)	do { } while(0)
 
@@ -100,28 +98,31 @@ do { \
 /* Switch the current MM context. */
 static inline void switch_mm(struct mm_struct *old_mm, struct mm_struct *mm, struct task_struct *tsk, int cpu)
 {
-	if (old_mm != mm) {
-		unsigned long vm_mask;
-		int dirty;
+	long dirty;
 
-		spin_lock(&mm->page_table_lock);
-		if (!CTX_VALID(mm->context)) {
+	spin_lock(&mm->page_table_lock);
+	if (CTX_VALID(mm->context))
+		dirty = 0;
+	else
+		dirty = 1;
+	if (dirty || (old_mm != mm)) {
+		unsigned long vm_mask;
+
+		if (dirty)
 			get_new_mmu_context(mm);
-			dirty = 1;
-		} else
-			dirty = 0;
+
 		vm_mask = (1UL << cpu);
 		if (!(mm->cpu_vm_mask & vm_mask)) {
 			mm->cpu_vm_mask |= vm_mask;
 			dirty = 1;
 		}
-		spin_unlock(&mm->page_table_lock);
 
 		load_secondary_context(mm);
 		if (dirty != 0)
 			clean_secondary_context();
 		reload_tlbmiss_state(tsk, mm);
 	}
+	spin_unlock(&mm->page_table_lock);
 }
 
 /* Activate a new MM instance for the current task. */

@@ -396,6 +396,9 @@ void smp_flush_tlb_all(void)
  * are flush_tlb_*() routines, and these run after flush_cache_*()
  * which performs the flushw.
  *
+ * XXX I diked out the fancy flush avoidance code for the
+ * XXX swapping cases for now until the new MM code stabilizes. -DaveM
+ *
  * The SMP TLB coherency scheme we use works as follows:
  *
  * 1) mm->cpu_vm_mask is a bit mask of which cpus an address
@@ -436,9 +439,9 @@ void smp_flush_tlb_mm(struct mm_struct *mm)
 {
 	u32 ctx = CTX_HWBITS(mm->context);
 
-	if(mm == current->active_mm &&
-	   atomic_read(&mm->mm_users) == 1 &&
-	   (mm->cpu_vm_mask == (1UL << smp_processor_id())))
+	if (mm == current->active_mm &&
+	    atomic_read(&mm->mm_users) == 1 &&
+	    (mm->cpu_vm_mask == (1UL << smp_processor_id())))
 		goto local_flush_and_out;
 
 	smp_cross_call(&xcall_flush_tlb_mm, ctx, 0, 0);
@@ -474,26 +477,8 @@ void smp_flush_tlb_page(struct mm_struct *mm, unsigned long page)
 	   atomic_read(&mm->mm_users) == 1 &&
 	   (mm->cpu_vm_mask == (1UL << smp_processor_id()))) {
 		goto local_flush_and_out;
-	} else if (spin_trylock(&mm->page_table_lock)) {
-		int local_only;
-
-		/* Try to handle two special cases to avoid cross calls
-		 * in common scenerios where we are swapping process
-		 * pages out.
-		 */
-		if (!CTX_VALID(mm->context) || (mm->cpu_vm_mask == 0)) {
-			/* A dead context cannot ever become "alive" until
-			 * a task switch is done to it.
-			 */
-			spin_unlock(&mm->page_table_lock);
-			return; /* It's dead, nothing to do. */
-		}
-		local_only = (mm->cpu_vm_mask == (1UL << smp_processor_id()));
-		spin_unlock(&mm->page_table_lock);
-
-		if (local_only)
-			goto local_flush_and_out;
 	}
+
 	smp_cross_call(&xcall_flush_tlb_page, ctx, page, 0);
 
 local_flush_and_out:

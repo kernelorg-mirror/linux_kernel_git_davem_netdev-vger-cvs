@@ -1,4 +1,4 @@
-/* $Id: system.h,v 1.51 1999-07-30 09:31:23 davem Exp $ */
+/* $Id: system.h,v 1.52 1999-08-02 08:39:59 davem Exp $ */
 #ifndef __SPARC64_SYSTEM_H
 #define __SPARC64_SYSTEM_H
 
@@ -145,12 +145,11 @@ do {	if (current->thread.flags & SPARC_FLAG_PERFCTR) {			\
 		current->thread.kernel_cntd1 += ((__tmp) >> 32);		\
 	}									\
 	save_and_clear_fpu();							\
-	if (next->thread.current_ds.seg !=					\
-	    current->thread.current_ds.seg)					\
-		__asm__ __volatile__("wr %%g0, %0, %%asi"			\
-				     : : "r" (next->thread.current_ds.seg));	\
+	/* If you are tempted to conditionalize the following */		\
+	/* so that ASI is only written if it changes, think again. */		\
+	__asm__ __volatile__("wr %%g0, %0, %%asi"				\
+			     : : "r" (next->thread.current_ds.seg));		\
 	__asm__ __volatile__(							\
-	"flushw\n\t"								\
 	"mov	%%g6, %%g5\n\t"							\
 	"wrpr	%%g0, 0x95, %%pstate\n\t"					\
 	"stx	%%i6, [%%sp + 2047 + 0x70]\n\t"					\

@@ -1,4 +1,4 @@
-/* $Id: sys_sparc32.c,v 1.116 1999-07-31 00:06:12 davem Exp $
+/* $Id: sys_sparc32.c,v 1.117 1999-08-02 08:39:40 davem Exp $
  * sys_sparc32.c: Conversion between 32bit and 64bit native syscalls.
  *
  * Copyright (C) 1997,1998 Jakub Jelinek (jj@sunsite.mff.cuni.cz)
@@ -2836,10 +2836,7 @@ asmlinkage int sparc32_execve(struct pt_regs *regs)
         int error, base = 0;
         char *filename;
 
-	/* Flush register windows here, so we need not think
-	 * about it anywhere else.
-	 */
-	flush_register_windows();
+	/* User register window flush is done by entry.S */
 
         /* Check for indirect call. */
         if((u32)regs->u_regs[UREG_G1] == 0)

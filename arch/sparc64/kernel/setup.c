@@ -1,4 +1,4 @@
-/*  $Id: setup.c,v 1.45 1999-07-30 09:35:23 davem Exp $
+/*  $Id: setup.c,v 1.46 1999-08-02 08:39:36 davem Exp $
  *  linux/arch/sparc64/kernel/setup.c
  *
  *  Copyright (C) 1995,1996  David S. Miller (davem@caip.rutgers.edu)
@@ -538,7 +538,6 @@ __initfunc(void setup_arch(char **cmdline_p,
 	init_mm.mmap->vm_page_prot = PAGE_SHARED;
 	init_mm.mmap->vm_start = PAGE_OFFSET;
 	init_mm.mmap->vm_end = *memory_end_p;
-	init_mm.context = (unsigned long) NO_CONTEXT;
 	init_task.thread.kregs = &fake_swapper_regs;
 
 #ifdef CONFIG_IP_PNP
