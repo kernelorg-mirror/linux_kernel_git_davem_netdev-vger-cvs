@@ -8,19 +8,11 @@
 #
 # Note 2! The CFLAGS definitions are now in the main makefile...
 
-.c.s:
-	$(CC) $(CFLAGS) -S $<
-.s.o:
-	$(AS) -o $*.o $<
 .c.o:
 	$(CC) $(CFLAGS) -c $<
-.S.s:
-	$(CPP) -D__ASSEMBLY__ -ansi $< -o $*.s
-.S.o:
-	$(CC) -D__ASSEMBLY__ -ansi -c $< -o $*.o
 
 OBJS  = bootstr.o devmap.o devops.o init.o memory.o misc.o mp.o \
-        palloc.o ranges.o segment.o tree.o
+        palloc.o ranges.o segment.o tree.o console.o printf.o
 
 all: promlib.a
 
