@@ -1,5 +1,5 @@
 /*
- * $Id: setup.c,v 1.114 1998/10/27 00:33:03 cort Exp $
+ * $Id: setup.c,v 1.115 1998/10/28 11:41:14 cort Exp $
  * Common prep/pmac/chrp boot and setup code.
  */
 
@@ -469,7 +469,6 @@ identify_machine(unsigned long r3, unsigned long r4, unsigned long r5,
 		 unsigned long r6, unsigned long r7))
 {
 	extern void setup_pci_ptrs(void);
-	char *model;
 	
 #ifdef __SMP__
 	if ( first_cpu_booted ) return 0;
@@ -489,6 +488,8 @@ identify_machine(unsigned long r3, unsigned long r4, unsigned long r5,
 		_machine = _MACH_prep;
 		have_of = 0;
 	} else {
+		char *model;
+
 		have_of = 1;
 		/* ask the OF info if we're a chrp or pmac */
 		model = get_property(find_path_device("/"), "device_type", NULL);
