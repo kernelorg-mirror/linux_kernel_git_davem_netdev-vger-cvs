@@ -56,7 +56,6 @@ start_:
 	bne	00b
 	mflr	r21
 	mfctr	r22
-	bl	flush_instruction_cache
 	mtlr	r21
 	mtctr	r22
 	bctr			/* Jump to code */
@@ -93,12 +92,7 @@ relocate:
 	mtlr	r3			/* Easiest way to do an absolute jump */
 	blr
 start_ldr:	
-#else /* CONFIG_MBX */
-        lis     r8, IDC_INVALL@h        /* Invalidate I-cache */
-        mtspr   IC_CST, r8
-        lis     r8, IDC_ENABLE@h        /* Enable I-cache */
-        mtspr   IC_CST, r8
-#endif /* CONFIG_MBX */
+#endif /* ndef CONFIG_MBX */
 	
 /* Clear all of BSS */
 	lis	r3,edata@h
@@ -120,16 +114,8 @@ start_ldr:
 	andc	r1,r1,r2
 /* Run loader */
 #ifdef CONFIG_MBX
-        /* Find our intermediate load address wo the worker functions
-         * can get a handle on the ELF header.  This address is stored
-         * in NVRAM at the offset 0x20.  We have to add 64K to this
-         * address because decompress_kernel subtracts that much from
-         * the 'load point' to get to the header.
-         */
         bl      serial_init             /* Init MBX serial port */
-
 #define ILAP_ADDRESS    0xfa000020
-
         lis     r8, ILAP_ADDRESS@h
         lwz     r8, ILAP_ADDRESS@l(r8)
 	li	r9,end@h
@@ -165,8 +151,13 @@ start_ldr:
 	lis	r10,0xdeadc0de@h
 	ori	r10,r10,0xdeadc0de@l
 	stw	r10,0(r9)
-#endif			
-	li	r9,0x00c		/* Kernel code starts here */
+#endif
+	/* 
+	 * get start address of kernel code which is stored as a coff
+	 * entry.  see boot/head.S -- Cort 
+	 */
+	li	r9,0x0
+	lwz	r9,0(r9)
 	mtlr	r9
 	blr	
 hang:
@@ -245,100 +236,4 @@ udelay:
 	blt	2b
 3:	blr		
 	
-/*
- * This space [buffer] is used to forceably flush the data cache when
- * running in copyback mode.  This is necessary IFF the data cache could
- * contain instructions for which the instruction cache has stale data.
- * Since the instruction cache NEVER snoops the data cache, memory must
- * be made coherent with the data cache to insure that the instruction
- * cache gets a valid instruction stream.  Note that this flushing is
- * only performed when switching from system to user mode since this is
- * the only juncture [as far as the OS goes] where the data cache may
- * contain instructions, e.g. after a disk read.
- */
-#define NUM_CACHE_LINES 128*8
-#define CACHE_LINE_SIZE 32 
-#if 0
-cache_flush_buffer:
-	.space	NUM_CACHE_LINES*CACHE_LINE_SIZE	/* CAUTION! these need to match hardware */
-#else
-#define cache_flush_buffer 0x1000
-#endif
-
-
-/*
- * Flush instruction cache
- * *** I'm really paranoid here!
- */
-_GLOBAL(flush_instruction_cache)
-	mflr	r5
-	bl	flush_data_cache
-#ifndef CONFIG_MBX
-	mfspr	r3,HID0	/* Caches are controlled by this register */
-	li	r4,0
-	ori	r4,r4,(HID0_ICE|HID0_ICFI)
-	or	r3,r3,r4	/* Need to enable+invalidate to clear */
-	mtspr	HID0,r3
-	andc	r3,r3,r4
-	ori	r3,r3,HID0_ICE	/* Enable cache */
-	mtspr	HID0,r3
-#endif	
-	mtlr	r5
-	blr
-
-/*
- * Flush data cache
- * *** I'm really paranoid here!
- */
-_GLOBAL(flush_data_cache)
-	lis	r3,cache_flush_buffer@h
-	ori	r3,r3,cache_flush_buffer@l
-	li	r4,NUM_CACHE_LINES
-	mtctr	r4
-#if 0
-00:	dcbz	0,r3			/* Flush cache line with minimal BUS traffic */
-#else
-00:	lwz	r4,0(r3)
-#endif
-	addi	r3,r3,CACHE_LINE_SIZE	/* Next line, please */
-	bdnz	00b	
-10:	blr
-
-/*
- * Flush a particular page from the DATA cache
- * Note: this is necessary because the instruction cache does *not*
- * snoop from the data cache.
- *	void flush_page(void *page)
- */
-_GLOBAL(flush_page)
-	li	r4,0x0FFF
-	andc	r3,r3,r4		/* Get page base address */
-	li	r4,4096/CACHE_LINE_SIZE	/* Number of lines in a page */
-	mtctr	r4
-00:	dcbf	0,r3			/* Clear line */
-	icbi	0,r3
-	addi	r3,r3,CACHE_LINE_SIZE
-	bdnz	00b
-	blr
-
-/*
- * Execute a [foreign] function
- *
- * run(p1, p2, cp, ep, entry)
- *
- */
- 	.globl	run
-run:
-	mtctr	r7			/* Entry point */
-#define IS_PreP 0x50726550		/* 'PreP' */	
-	lis	r30,IS_PreP>>16
-	ori	r30,r30,IS_PreP&0xFFFF
-	mr	11,r5
-	mr	12,r6
-	mr	r28,r5
-	mr	r29,r6
-	mr	11,r5
-	mr	12,r6
-	bctr
-
 	.comm	.stack,4096*2,4
