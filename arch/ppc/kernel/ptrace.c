@@ -81,6 +81,7 @@ clear_single_step(struct task_struct *task)
 	regs->msr &= ~MSR_SE;
 }
 
+#if 0
 /*
  * This routine gets a long from any process space by following the page
  * tables. NOTE! You should check that the long isn't on a page boundary,
@@ -190,7 +191,6 @@ repeat:
 	flush_tlb_all();
 }
 
-#if 0
 /*
  * This routine checks the page boundaries, and that the offset is
  * within the task area. It then calls get_long() to read a long.

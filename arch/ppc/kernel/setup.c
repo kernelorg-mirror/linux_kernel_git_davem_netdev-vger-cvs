@@ -1,5 +1,5 @@
 /*
- * $Id: setup.c,v 1.135 1999/06/08 19:55:35 geert Exp $
+ * $Id: setup.c,v 1.136 1999/06/18 07:11:35 cort Exp $
  * Common prep/pmac/chrp boot and setup code.
  */
 
@@ -484,7 +484,8 @@ identify_machine(unsigned long r3, unsigned long r4, unsigned long r5,
 		extern int __map_without_bats;
 		__map_without_bats = 1;
 	}
-	
+
+	if ( ppc_md.progress ) ppc_md.progress("id mach(): done", 0x1ff);
 	return 0;
 }
 
