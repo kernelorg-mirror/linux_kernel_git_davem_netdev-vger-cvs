@@ -351,7 +351,7 @@ int fcntl_setlk(unsigned int fd, unsigned int cmd, struct flock *l)
 		break;
 	case F_SHLCK:
 	case F_EXLCK:
-#if 1
+#ifdef __sparc__
 /* warn a bit for now, but don't overdo it */
 {
 	static int count = 0;
@@ -366,6 +366,7 @@ int fcntl_setlk(unsigned int fd, unsigned int cmd, struct flock *l)
 		if (!(filp->f_mode & 3))
 			return (-EBADF);
 		break;
+#endif
 	default:
 		return -EINVAL;
 	}
