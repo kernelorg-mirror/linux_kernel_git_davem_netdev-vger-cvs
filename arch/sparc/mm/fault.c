@@ -285,8 +285,8 @@ asmlinkage void do_sparc_winfault(struct pt_regs *regs, int push)
 		}
 	}
 	if(signal) {
-		printk("%s[%d]: User has trashed stack pointer pc<%08lx>\n",
-		       current->comm, current->pid, regs->pc);
+		printk("%s[%d]: User has trashed stack pointer pc<%08lx>sp<%08lx>\n",
+		       current->comm, current->pid, regs->pc, regs->u_regs[UREG_FP]);
 		tsp->sig_address = regs->pc;
 		tsp->sig_desc = SUBSIG_STACK;
 		send_sig(signal, current, 1);
