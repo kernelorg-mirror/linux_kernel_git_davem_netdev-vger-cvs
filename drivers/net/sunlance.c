@@ -1,4 +1,4 @@
-/* $Id: sunlance.c,v 1.54 1997-02-04 07:28:43 davem Exp $
+/* $Id: sunlance.c,v 1.55 1997-02-07 09:41:07 ecd Exp $
  * lance.c: Linux/Sparc/Lance driver
  *
  *	Written 1995, 1996 by Miguel de Icaza
@@ -477,6 +477,8 @@ static int lance_rx (struct device *dev)
 				return 0;
 			}
 	    
+			lp->stats.rx_bytes += len;
+
 			skb->dev = dev;
 			skb_reserve (skb, 2);		/* 16 byte align */
 			skb_put (skb, len);		/* make room */
@@ -803,7 +805,7 @@ static int lance_start_xmit (struct sk_buff *skb, struct device *dev)
 
 	len = (skblen <= ETH_ZLEN) ? ETH_ZLEN : skblen;
 	
-	lp->stats.tx_bytes+=len;
+	lp->stats.tx_bytes += len;
 	
 	entry = lp->tx_new & TX_RING_MOD_MASK;
 	ib->btx_ring [entry].length = (-len) | 0xf000;
