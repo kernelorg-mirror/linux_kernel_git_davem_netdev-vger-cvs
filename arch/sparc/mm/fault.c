@@ -124,28 +124,11 @@ asmlinkage void sparc_lvl15_nmi(struct pt_regs *regs, unsigned long serr,
 }
 
 /* Whee, looks like an i386 to me ;-) */
-#define DEBUG_RECURSIVE_FAULTING
 asmlinkage void do_sparc_fault(struct pt_regs *regs, unsigned long tbr)
 {
 	struct vm_area_struct *vma;
 	unsigned long address, error_code, trap_type;
 	unsigned long from_user;
-#ifdef DEBUG_RECURSIVE_FAULTING
-#define MAX_FAULT_PCS 8
-	static int rflt_lvl = 0; unsigned long fault_pc[MAX_FAULT_PCS];
-
-	rflt_lvl++;
-	fault_pc[(rflt_lvl - 1)] = regs->pc;
-	if(rflt_lvl > 2) {
-		int i;
-		printk("do_sparc_fault: Real deep fault recursion. backtrace..\n");
-		i = rflt_lvl;
-		while(--i >= 0)
-			printk("Fault[%d]: at PC %08lx\n", i, fault_pc[i]);
-		if(rflt_lvl > MAX_FAULT_PCS)
-			panic("Fault recursion too deeply nested.");
-	}
-#endif
 
 	from_user = (((regs->psr & PSR_PS) >> 4) ^ FAULT_CODE_USER);
 	if(get_fault_info(&address, &error_code, from_user))
@@ -167,9 +150,6 @@ asmlinkage void do_sparc_fault(struct pt_regs *regs, unsigned long tbr)
 	 */
 	if(!from_user && address > KERNBASE) {
 		update_mmu_cache(0, address, __pte(0));
-#ifdef DEBUG_RECURSIVE_FAULTING
-		rflt_lvl--;
-#endif
 		return;
 	}
 
@@ -198,9 +178,6 @@ good_area:
 			goto bad_area;
 	}
 	handle_mm_fault(vma, address, error_code & FAULT_CODE_WRITE);
-#ifdef DEBUG_RECURSIVE_FAULTING
-	rflt_lvl--;
-#endif
 	return;
 	/*
 	 * Something tried to access memory that isn't in our memory map..
@@ -211,9 +188,6 @@ bad_area:
 		current->tss.sig_address = address;
 		current->tss.sig_desc = SUBSIG_NOMAPPING;
 		send_sig(SIGSEGV, current, 1);
-#ifdef DEBUG_RECURSIVE_FAULTING
-		rflt_lvl--;
-#endif
 		return;
 	}
 	/* Uh oh, a kernel fault.  Check for bootup wp_test... */
@@ -224,9 +198,6 @@ bad_area:
 		/* Advance program counter over the store. */
 		regs->pc = regs->npc;
 		regs->npc += 4;
-#ifdef DEBUG_RECURSIVE_FAULTING
-		rflt_lvl--;
-#endif
 		return;
 	}
 	if((unsigned long) address < PAGE_SIZE) {
@@ -261,13 +232,16 @@ asmlinkage void do_sparc_winfault(struct pt_regs *regs, int push)
 #ifdef DEBUG_WINFAULT
 	int i;
 	printk("wfault<%d>: WINDOW DUMP\n", push);
-	for(i = 0; i < tsp->w_saved; i++)
-		printk("window[%d] usp<%08lx>\n",
-		       i, tsp->rwbuf_stkptrs[i]);
+	if(push)
+		for(i = 0; i < tsp->w_saved; i++)
+			printk("window[%d] usp<%08lx>\n",
+			       i, tsp->rwbuf_stkptrs[i]);
+	else
+		printk("window[0] usp<%08lx>\n", regs->u_regs[UREG_FP]);
 #endif
-	if(push) {
+	flush_user_windows();
+	if(push==1) {
 		/* We failed to push a window to users stack. */
-		flush_user_windows();
 		while(wincount < tsp->w_saved) {
 			if ((tsp->rwbuf_stkptrs[wincount] & 7) ||
 			    (tsp->rwbuf_stkptrs[wincount] > KERNBASE) ||
@@ -284,7 +258,11 @@ asmlinkage void do_sparc_winfault(struct pt_regs *regs, int push)
 			wincount++;
 		}
 	} else {
-		/* We failed to pull a window from users stack. */
+		/* We failed to pull a window from users stack.
+		 * For a window underflow from userland we need
+		 * to verify two stacks, for a return from trap
+		 * we need only inspect the one at UREG_FP.
+		 */
 		if((regs->u_regs[UREG_FP] & 7) ||
 		   (regs->u_regs[UREG_FP] > KERNBASE) ||
 		   verify_area(VERIFY_READ,
@@ -295,6 +273,16 @@ asmlinkage void do_sparc_winfault(struct pt_regs *regs, int push)
 			memcpy((char *)&tsp->reg_window[0],
 			       (char *) regs->u_regs[UREG_FP],
 			       sizeof(struct reg_window));
+		if(push==2 && !signal) {
+			unsigned long sp = tsp->reg_window[0].ins[6];
+			if((sp & 7) || (sp > KERNBASE) ||
+			   verify_area(VERIFY_READ, (char *) sp,
+				       sizeof(struct reg_window)))
+				signal = SIGILL;
+			else
+				memcpy((char *)&tsp->reg_window[1],
+				       (char *) sp, sizeof(struct reg_window));
+		}
 	}
 	if(signal) {
 		printk("%s[%d]: User has trashed stack pointer pc<%08lx>\n",
