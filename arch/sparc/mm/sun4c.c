@@ -678,10 +678,7 @@ static inline void sun4c_alloc_pseg(unsigned long address)
 void sun4c_update_mmu_cache(struct vm_area_struct * vma,
 			    unsigned long address, pte_t pte)
 {
-	unsigned int flags;
-	unsigned long segmap;
-	unsigned long segaddr;
-	unsigned long clean;
+	unsigned long flags, segmap, segaddr, clean;
 
 	save_flags(flags); cli();
 	address &= PAGE_MASK;

@@ -148,7 +148,7 @@ asmlinkage void do_sparc_fault(struct pt_regs *regs, unsigned long tbr)
 	 *
 	 * XXX I think there are races with this maneuver. XXX
 	 */
-	if(!from_user && address > KERNBASE) {
+	if(!from_user && address >= KERNBASE) {
 		update_mmu_cache(0, address, __pte(0));
 		return;
 	}
