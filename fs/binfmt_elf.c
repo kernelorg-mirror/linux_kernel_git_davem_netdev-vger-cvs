@@ -103,19 +103,21 @@ unsigned long * create_elf_tables(char *p, int argc, int envc,
 {
 	char **argv, **envp;
 	unsigned long *sp;
-	unsigned long *csp;
 
 	/*
 	 * Force 16 byte alignment here for generality.
 	 */
 	sp = (unsigned long *) (~15UL & (unsigned long) p);
 #ifdef __sparc__
+{
+	unsigned long *csp;
 	csp = sp;
 	csp -= exec ? DLINFO_ITEMS*2 : 2;
 	csp -= envc+1;
 	csp -= argc+1;
 	if (!(((unsigned long) csp) & 4))
 		sp--;
+}
 #endif
 
 	/*
@@ -783,7 +785,7 @@ do_load_elf_library(int fd){
 
 	/* First of all, some simple consistency checks */
 	if (elf_ex.e_type != ET_EXEC || elf_ex.e_phnum > 2 ||
-	   (!elf_check_arch(elf_ex.e_machine)) ||
+	   !elf_check_arch(elf_ex.e_machine) ||
 	   (!inode->i_op || !inode->i_op->default_file_ops->mmap))
 		return -ENOEXEC;
 	
