@@ -1,7 +1,7 @@
 /*
  * misc.c
  *
- * $Id: misc.c,v 1.65 1999/05/17 19:11:13 cort Exp $
+ * $Id: misc.c,v 1.66 1999/08/03 19:16:04 cort Exp $
  * 
  * Adapted for PowerPC by Gary Thomas
  *
@@ -306,7 +306,6 @@ void gunzip(void *dst, int dstlen, unsigned char *src, int *lenp)
 		exit();
 	}
 	*lenp = s.next_out - (unsigned char *) dst;
-puts("len "); puthex(*lenp); puts("\n");
 	inflateEnd(&s);
 }
 
