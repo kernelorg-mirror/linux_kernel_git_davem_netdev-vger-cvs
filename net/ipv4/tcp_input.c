@@ -5,7 +5,7 @@
  *
  *		Implementation of the Transmission Control Protocol(TCP).
  *
- * Version:	$Id: tcp_input.c,v 1.93 1998-03-20 02:14:37 davem Exp $
+ * Version:	$Id: tcp_input.c,v 1.94 1998-03-20 07:52:29 davem Exp $
  *
  * Authors:	Ross Biro, <bir7@leland.Stanford.Edu>
  *		Fred N. van Kempen, <waltje@uWalt.NL.Mugnet.ORG>
@@ -1108,8 +1108,8 @@ static void tcp_fin(struct sk_buff *skb, struct sock *sk, struct tcphdr *th)
 	};
 }
 
-/* These routines update the SACK block as out of order packets arrive or
- * are moved to the in order receive queue.
+/* These routines update the SACK block as out-of-order packets arrive or
+ * in-order packets close up the sequence space.
  */
 static __inline__ void tcp_sack_swap(struct tcp_sack_block *sack1, struct tcp_sack_block *sack2)
 {
@@ -1124,8 +1124,9 @@ static __inline__ void tcp_sack_swap(struct tcp_sack_block *sack1, struct tcp_sa
 	sack2->end_seq = tmp;
 }
 
-static void tcp_sack_new_ofo_skb(struct tcp_opt *tp, struct sk_buff *skb)
+static void tcp_sack_new_ofo_skb(struct sock *sk, struct sk_buff *skb)
 {
+	struct tcp_opt *tp = &(sk->tp_pinfo.af_tcp);
 	struct tcp_sack_block *sp = &tp->selective_acks[0];
 
 	/* Optimize for the common case, new ofo frames arrive
@@ -1164,13 +1165,14 @@ static void tcp_sack_new_ofo_skb(struct tcp_opt *tp, struct sk_buff *skb)
 		}
 
 		/* Could not find an adjacent existing SACK, build a new one,
-		 * put it at the front, and shift everyone else down.  We always
-		 * know there is at least one SACK present already here.
+		 * put it at the front, and shift everyone else down.  We
+		 * always know there is at least one SACK present already here.
 		 */
-		while(cur_sacks > 1) {
+		while(cur_sacks >= 1) {
 			struct tcp_sack_block *this = &tp->selective_acks[cur_sacks];
-			struct tcp_sack_block *prev = this - 1;
-			*this = *prev;
+			struct tcp_sack_block *prev = (this - 1);
+			this->start_seq = prev->start_seq;
+			this->end_seq = prev->end_seq;
 			cur_sacks--;
 		}
 
@@ -1182,7 +1184,7 @@ static void tcp_sack_new_ofo_skb(struct tcp_opt *tp, struct sk_buff *skb)
 	}
 }
 
-static void tcp_sack_remove_ofo_skb(struct tcp_opt *tp, struct sk_buff *skb)
+static void tcp_sack_remove_skb(struct tcp_opt *tp, struct sk_buff *skb)
 {
 	struct tcp_sack_block *sp = &tp->selective_acks[0];
 	int num_sacks = tp->num_sacks;
@@ -1193,17 +1195,36 @@ static void tcp_sack_remove_ofo_skb(struct tcp_opt *tp, struct sk_buff *skb)
 		if(sp->start_seq == skb->seq)
 			break;
 	}
+
+	/* This should only happen if so many SACKs get built that some get
+	 * pushed out before we get here, or we eat some in sequence packets
+	 * which are before the first SACK block.
+	 */
 	if(this_sack >= num_sacks)
 		return;
+
 	sp->start_seq = skb->end_seq;
-	if(sp->start_seq == sp->end_seq) {
+	if(!before(sp->start_seq, sp->end_seq)) {
 		/* Zap this SACK, by moving forward any other SACKS. */
-		while(++this_sack < num_sacks) {
+		while(++this_sack < num_sacks)
 			*sp = *++sp;
-			sp++;
-		}
 		tp->num_sacks--;
 	}
+}
+
+static void tcp_sack_extend(struct tcp_opt *tp, struct sk_buff *old_skb, struct sk_buff *new_skb)
+{
+	struct tcp_sack_block *sp = &tp->selective_acks[0];
+	int num_sacks = tp->num_sacks;
+	int this_sack;
+
+	for(this_sack = 0; this_sack < num_sacks; this_sack++, tp++) {
+		if(sp->end_seq == old_skb->end_seq)
+			break;
+	}
+	if(this_sack >= num_sacks)
+		return;
+	sp->end_seq = new_skb->end_seq;
 }
 
 /* This one checks to see if we can put data from the
@@ -1228,7 +1249,7 @@ static void tcp_ofo_queue(struct sock *sk)
 			   tp->rcv_nxt, skb->seq, skb->end_seq);
 
 		if(tp->sack_ok)
-			tcp_sack_remove_ofo_skb(tp, skb);
+			tcp_sack_remove_skb(tp, skb);
 		skb_unlink(skb);
 		skb_queue_tail(&sk->receive_queue, skb);
 		tp->rcv_nxt = skb->end_seq;
@@ -1261,6 +1282,9 @@ static void tcp_data_queue(struct sock *sk, struct sk_buff *skb)
 			if(skb->h.th->psh && (skb->len < (sk->mss >> 1)))
 				tp->ato = HZ/50;
 		}
+		/* This may have eaten into a SACK block. */
+		if(tp->sack_ok && tp->num_sacks)
+			tcp_sack_remove_skb(tp, skb);
 		tcp_ofo_queue(sk);
 		if (skb_queue_len(&tp->out_of_order_queue) == 0)
 			tp->pred_flags = htonl(((tp->tcp_header_len >> 2) << 28) |
@@ -1307,26 +1331,37 @@ static void tcp_data_queue(struct sock *sk, struct sk_buff *skb)
 	} else {
 		for(skb1=tp->out_of_order_queue.prev; ; skb1 = skb1->prev) {
 			/* Already there. */
-			if (skb->seq == skb1->seq && skb->len >= skb1->len) {
- 				skb_append(skb1, skb);
- 				skb_unlink(skb1);
- 				kfree_skb(skb1);
+			if (skb->seq == skb1->seq) {
+				if (skb->len >= skb1->len) {
+					if(tp->sack_ok)
+						tcp_sack_extend(tp, skb1, skb);
+					skb_append(skb1, skb);
+					skb_unlink(skb1);
+					kfree_skb(skb1);
+				} else {
+					/* A duplicate, smaller than what is in the
+					 * out-of-order queue right now, toss it.
+					 */
+					kfree_skb(skb);
+				}
 				break;
 			}
 			
 			if (after(skb->seq, skb1->seq)) {
 				skb_append(skb1,skb);
+				if(tp->sack_ok)
+					tcp_sack_new_ofo_skb(sk, skb);
 				break;
 			}
 
                         /* See if we've hit the start. If so insert. */
 			if (skb1 == skb_peek(&tp->out_of_order_queue)) {
 				skb_queue_head(&tp->out_of_order_queue,skb);
+				if(tp->sack_ok)
+					tcp_sack_new_ofo_skb(sk, skb);
 				break;
 			}
 		}
-		if(tp->sack_ok)
-			tcp_sack_new_ofo_skb(tp, skb);
 	}
 }
 
