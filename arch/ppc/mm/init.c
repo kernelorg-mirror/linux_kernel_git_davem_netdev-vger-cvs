@@ -1,5 +1,5 @@
  /*
- *  $Id: init.c,v 1.149 1999/03/03 04:34:25 paulus Exp $
+ *  $Id: init.c,v 1.150 1999/03/10 08:16:33 cort Exp $
  *
  *  PowerPC version 
  *    Copyright (C) 1995-1996 Gary Thomas (gdt@linuxppc.org)
@@ -324,6 +324,15 @@ void *
 __ioremap(unsigned long addr, unsigned long size, unsigned long flags)
 {
 	unsigned long p, v, i;
+
+	/*
+	 * Make sure the address is in the PCI Mem space.
+	 * Since some cards have addrs PCI Mem base relative
+	 * and others absolute this keeps us from needing to
+	 * do a lot of fixups in the pcibios fixup routine.
+	 * -- Cort
+	 */
+	if ( addr < isa_mem_base ) addr += isa_mem_base;
 
 	/*
 	 * Choose an address to map it to.
