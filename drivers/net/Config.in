@@ -172,10 +172,6 @@ if [ "$CONFIG_NET_RADIO" != "n" ]; then
       bool 'Soundmodem support for 9600 baud FSK G3RUH modulation' CONFIG_SOUNDMODEM_FSK9600
     fi
     tristate 'Shortwave radio modem driver' CONFIG_HFMODEM
-    if [ "$CONFIG_HFMODEM" != "n" ]; then
-      bool 'HFmodem support for Soundblaster and compatible cards' CONFIG_HFMODEM_SBC
-      bool 'HFmodem support for WSS and Crystal cards' CONFIG_HFMODEM_WSS
-    fi
     tristate 'Shortwave radio modem driver' CONFIG_HFMODEM
     if [ "$CONFIG_HFMODEM" != "n" ]; then
       bool 'HFmodem support for Soundblaster and compatible cards' CONFIG_HFMODEM_SBC
@@ -208,7 +204,7 @@ if [ "$CONFIG_WAN_ROUTER" != "n" ]; then
   bool 'WAN drivers' CONFIG_WAN_DRIVERS
   if [ "$CONFIG_WAN_DRIVERS" = "y" ]; then
     dep_tristate 'Sangoma WANPIPE(tm) multiprotocol cards' CONFIG_VENDOR_SANGOMA $CONFIG_WAN_DRIVERS
-    if [ "$CONFIG_VENDOR_SANGOMA" = "y" ]; then
+    if [ "$CONFIG_VENDOR_SANGOMA" != "n" ]; then
       int  '  Maximum number of cards' CONFIG_WANPIPE_CARDS 1
       bool '  WANPIPE X.25 support' CONFIG_WANPIPE_X25
       bool '  WANPIPE Frame Relay support' CONFIG_WANPIPE_FR
