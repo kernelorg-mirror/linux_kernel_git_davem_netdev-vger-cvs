@@ -386,8 +386,9 @@ int skb_copy_and_csum_datagram_iovec(const struct sk_buff *skb, int hlen, struct
 			goto fault;
 	} else {
 		csum = csum_partial(skb->data, hlen, skb->csum);
-		if (skb_copy_and_csum_datagram(skb, hlen, iov->iov_base, chunk, &csum)
-		    || ((unsigned short)csum_fold(csum)))
+		if (skb_copy_and_csum_datagram(skb, hlen, iov->iov_base, chunk, &csum))
+			goto fault;
+		if ((unsigned short)csum_fold(csum))
 			goto csum_error;
 		iov->iov_len -= chunk;
 		iov->iov_base += chunk;
