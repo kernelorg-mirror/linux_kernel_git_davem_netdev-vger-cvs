@@ -2203,7 +2203,7 @@ static int ext3_do_update_inode(handle_t *handle,
 	/* If we are not tracking these fields in the in-memory inode,
 	 * then preserve them on disk, but still initialise them to zero
 	 * for new inodes. */
-	if (inode->u.ext3_i.i_state & EXT3_STATE_NEW) {
+	if (inode->u.ext3_i.i_state & (1UL << EXT3_STATE_NEW)) {
 		raw_inode->i_faddr = 0;
 		raw_inode->i_frag = 0;
 		raw_inode->i_fsize = 0;
@@ -2249,7 +2249,7 @@ static int ext3_do_update_inode(handle_t *handle,
 	rc = ext3_journal_dirty_metadata(handle, bh);
 	if (!err)
 		err = rc;
-	inode->u.ext3_i.i_state &= ~EXT3_STATE_NEW;
+	inode->u.ext3_i.i_state &= ~(1UL << EXT3_STATE_NEW);
 
 out_brelse:
 	brelse (bh);

@@ -508,7 +508,7 @@ repeat:
 	insert_inode_hash(inode);
 	inode->i_generation = event++;
 
-	inode->u.ext3_i.i_state = EXT3_STATE_NEW;
+	inode->u.ext3_i.i_state = (1UL << EXT3_STATE_NEW);
 	err = ext3_mark_inode_dirty(handle, inode);
 	if (err) goto fail;
 	

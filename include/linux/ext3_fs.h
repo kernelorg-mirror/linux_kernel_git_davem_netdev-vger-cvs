@@ -209,10 +209,10 @@ struct ext3_group_desc
 #define EXT3_FL_USER_MODIFIABLE		0x000000FF /* User modifiable flags */
 
 /*
- * Inode dynamic state flags
+ * Inode dynamic state bit positions
  */
-#define EXT3_STATE_JDATA		0x00000001 /* journaled data exists */
-#define EXT3_STATE_NEW			0x00000002 /* inode is newly created */
+#define EXT3_STATE_JDATA		0 /* journaled data exists */
+#define EXT3_STATE_NEW			1 /* inode is newly created */
 
 /*
  * ioctl commands
