@@ -3631,33 +3631,6 @@ CONFIG_ISP16_CDI
   be called isp16.o. If you want to compile it as a module, say M here
   and read Documentation/modules.txt.
 
-New inode implementation
-CONFIG_NEW_INODE
-  This option should disappear in future when the new inode cache
-  becomes standard. For the meantime, you may switch back to the old
-  code if you have trouble with the new one.
-
-New dcache implementation
-CONFIG_NEW_DCACHE
-  The new dcache is a generic one. In contrast to the old dcache,
-  it operates on the VFS level, independently from the concrete
-  filesystems. One benefit of this option is that all symlinks
-  in /proc/<pid>/fd now point to the real file location, with
-  full absolute path.
-  The main benefit of this option is the *basket*:
-  Any deleted file "foo" will be automatically renamed to
-  ".deleted-<some-number>.foo" in a non-permanent way, so that it remains
-  accessible as long as the machine is not rebooted. Currently, a
-  maximum number of 100 files can be kept in the basket (the limit
-  is because it eats up inodes). If space gets low on the filesystem,
-  the basket will (should) be automatically cleared until enough
-  space is available. This currently works only with ext2, but other
-  filesystems need only little modification to support this also.
-  Please check whether (and in which cases) you get
-  speedups by the new code. Before making measurements, be sure that
-  all debugging code is #undef'ed from fs/ndcache.c, fs/ninode.c,
-  and fs/namei.c . 
-
 Preload dcache
 CONFIG_DCACHE_PRELOAD
   Preloading will create dcache entries when a directory is scanned
