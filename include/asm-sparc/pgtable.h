@@ -1,4 +1,4 @@
-/* $Id: pgtable.h,v 1.38 1996-03-25 14:51:42 miguel Exp $ */
+/* $Id: pgtable.h,v 1.39 1996-03-25 20:13:06 davem Exp $ */
 #ifndef _SPARC_PGTABLE_H
 #define _SPARC_PGTABLE_H
 
@@ -189,7 +189,7 @@ extern pte_t (*pte_mkyoung)(pte_t);
  * and a page entry and page directory to the page they refer to.
  */
 extern pte_t (*mk_pte)(unsigned long, pgprot_t);
-extern pte_t (*mk_pte_io)(unsigned long, pgprot_t);
+extern pte_t (*mk_pte_io)(unsigned long, pgprot_t, int);
 
 extern void (*pgd_set)(pgd_t *, pmd_t *);
 
