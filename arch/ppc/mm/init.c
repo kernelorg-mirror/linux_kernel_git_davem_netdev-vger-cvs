@@ -79,6 +79,8 @@ extern unsigned long *find_end_of_memory(void);
 #else
 #undef MAP_RAM_WITH_SEGREGS 1
 #endif
+/* optimization for 603 to load the tlb directly from the linux table */
+#define NO_RELOAD_HTAB 1 /* change in kernel/head.S too! */
 
 /*
  * BAD_PAGE is the page that is used for page faults when linux
@@ -363,7 +365,6 @@ unsigned long *pmac_find_end_of_memory(void)
 	remove_mem_piece(&phys_avail, 0, 0x4000, 0);
 	remove_mem_piece(&prom_mem, 0, 0x4000, 0);
 
-	res.TotalMemory = total;
 	return __va(total);
 }
 
@@ -656,26 +657,27 @@ setbat(int index, unsigned long virt, unsigned long phys,
 unsigned long *prep_find_end_of_memory(void)
 {
 	unsigned long kstart, ksize;
+	unsigned long total;
+	total = res.TotalMemory;
 
-	if (res.TotalMemory == 0 )
+	if (total == 0 )
 	{
 		/*
 		 * I need a way to probe the amount of memory if the residual
 		 * data doesn't contain it. -- Cort
 		 */
 		printk("Ramsize from residual data was 0 -- Probing for value\n");
-		/*res.TotalMemory = 0x03000000;*/
-		res.TotalMemory = 0x02000000;
-		printk("Ramsize default to be %ldM\n", res.TotalMemory>>20);
+		total = 0x02000000;
+		printk("Ramsize default to be %ldM\n", total>>20);
 	}
-	append_mem_piece(&phys_mem, 0, res.TotalMemory);
+	append_mem_piece(&phys_mem, 0, total);
 	phys_avail = phys_mem;
 	kstart = __pa(_stext);	/* should be 0 */
 	ksize = PAGE_ALIGN(klimit - _stext);
 	remove_mem_piece(&phys_avail, kstart, ksize, 0);
 	remove_mem_piece(&phys_avail, 0, 0x4000, 0);
 
-	return (__va(res.TotalMemory));
+	return (__va(total));
 }
 
 
@@ -791,7 +793,19 @@ static void hash_init(void)
 		;
 	Hash_size = h;
 	Hash_mask = (h >> 6) - 1;
-
+#if 0/*def NO_RELOAD_HTAB*/
+	switch ( _get_PVR()>>16 )
+	{
+	case 3:
+	case 6:
+	case 7:
+		/*Hash_size = HASH_TABLE_SIZE_64K;
+		Hash_mask = HASH_TABLE_MASK_64K;*/
+		break;
+	default:
+		break;
+ 	}
+#endif /* NO_RELOAD_HTAB */
 	/* Find some memory for the hash table. */
 	Hash = find_mem_piece(Hash_size, Hash_size);
 
