@@ -1,4 +1,4 @@
-/*	$Id: com20020.c,v 1.8 1998/02/23 02:45:38 davem Exp $
+/*	$Id: com20020.c,v 1.6 1997/11/09 11:04:58 mj Exp $
 
         Written 1997 by David Woodhouse <dwmw2@cam.ac.uk>
 

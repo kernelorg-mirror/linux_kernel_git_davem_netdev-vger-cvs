@@ -10,7 +10,7 @@
  *
  * <achim@vortex.de>
  *
- * $Id: gdth.h,v 1.2 1997/11/12 23:58:53 davem Exp $
+ * $Id: gdth.h,v 1.9 1997/11/04 09:55:42 achim Exp $
  */
 
 #include <linux/version.h>

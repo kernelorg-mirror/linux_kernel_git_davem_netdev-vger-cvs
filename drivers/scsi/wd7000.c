@@ -1,4 +1,4 @@
-/* $Id: wd7000.c,v 1.16 1998/08/04 20:50:03 davem Exp $
+/* $Id: $
  *  linux/drivers/scsi/wd7000.c
  *
  *  Copyright (C) 1992  Thomas Wuensche

@@ -1,4 +1,4 @@
-/* $Id: parport_ieee1284.c,v 1.5 1997/12/01 03:36:51 davem Exp $
+/* $Id: parport_ieee1284.c,v 1.4 1997/10/19 21:37:21 philip Exp $
  * IEEE-1284 implementation for parport.
  *
  * Authors: Phil Blundell <Philip.Blundell@pobox.com>

@@ -1,4 +1,4 @@
-/* $Id: aha1542.c,v 1.2 1998/01/01 14:36:39 phil Exp $
+/* $Id: aha1542.c,v 1.1 1992/07/24 06:27:38 root Exp root $
  *  linux/kernel/aha1542.c
  *
  *  Copyright (C) 1992  Tommy Thorn

@@ -1,4 +1,4 @@
-/* $Id: scsi_debug.c,v 1.2 1998/01/01 14:37:01 phil Exp $
+/* $Id: scsi_debug.c,v 1.1 1992/07/24 06:27:38 root Exp root $
  *  linux/kernel/scsi_debug.c
  *
  *  Copyright (C) 1992  Eric Youngdale

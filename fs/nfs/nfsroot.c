@@ -1,5 +1,5 @@
 /*
- *  $Id: nfsroot.c,v 1.46 1998/04/24 17:19:00 jj Exp $
+ *  $Id: nfsroot.c,v 1.45 1998/03/07 10:44:46 mj Exp $
  *
  *  Copyright (C) 1995, 1996  Gero Kuhlmann <gero@gkminix.han.de>
  *

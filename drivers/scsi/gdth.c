@@ -23,35 +23,6 @@
  * Tested with Linux 1.2.13, ..., 2.1.61                                *
  *                                                                      *
  * $Log: gdth.c,v $
- * Revision 1.7  1998/06/10 07:27:09  davem
- * Merge to 2.1.105, it builds but I have not
- * done a test boot yet as my Ultras are really busy
- * building SRPMS...
- *
- * Revision 1.6  1998/05/15 13:06:34  davem
- * Merge to 2.1.102
- *
- * Revision 1.5  1998/04/23 08:24:07  davem
- * Merge to 2.1.97
- *
- * Revision 1.4  1998/04/15 14:35:26  mj
- * PCI fixes.
- *
- * 	- Latency timer setting is gone. Drivers needing latency timer and
- * 	  bus mastering enable to be set should call pci_set_master().
- *
- * 	- pcibios_error() is gone. It wasn't SMP safe and almost nobody checks
- * 	  the error codes anyway (I've changed the few drivers that did check
- * 	  to write numeric error codes instead which are comparably comprehensible
- * 	  to an ordinary user as the original messages were.)
- *
- * 	- ROM addresses are also read from type 1 headers.
- *
- * 	- Fixed offsets in CardBus header definition.
- *
- * More to come tomorrow (especially some kludge for device ordering problems
- * on the PC).
- *
  * Revision 1.3  1998/02/25 23:52:32  ecd
  * Final round of PCI device driver patches by Martin Mares.
  *
@@ -102,7 +73,7 @@
  * Initial revision
  *
  *
- * $Id: gdth.c,v 1.7 1998/06/10 07:27:09 davem Exp $ 
+ * $Id: gdth.c,v 1.4 1998/04/15 14:35:26 mj Exp $ 
  ************************************************************************/
 
 #ifdef MODULE

@@ -1,4 +1,4 @@
-/*	$Id: arcnet.c,v 1.40 1998/09/05 13:08:47 mj Exp $
+/*	$Id: arcnet.c,v 1.34 1997/11/09 11:04:55 mj Exp $
 
 	Written 1994-1996 by Avery Pennarun,
 	derived from skeleton.c by Donald Becker.

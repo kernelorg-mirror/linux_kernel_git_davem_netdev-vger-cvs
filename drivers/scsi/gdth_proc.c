@@ -1,5 +1,5 @@
 /* gdth_proc.c 
- * $Id: gdth_proc.c,v 1.2 1997/11/12 23:58:55 davem Exp $
+ * $Id: gdth_proc.c,v 1.6 1997/10/31 10:36:24 achim Exp $
  */
 
 #include "gdth_ioctl.h"
