@@ -153,4 +153,6 @@ extern inline void mapioaddr(unsigned long physaddr, unsigned long virt_addr)
   return;
 }
 
+void *sparc_alloc_io (void *address, void *virtual, int len, char *name);
+
 #endif /* !(__SPARC_IO_H) */
