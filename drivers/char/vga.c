@@ -84,6 +84,8 @@
 #include <linux/selection.h>
 #include <linux/console_struct.h>
 
+#include "console_macros.h"
+
 #define CAN_LOAD_EGA_FONTS    /* undefine if the user must not do this */
 #define CAN_LOAD_PALETTE      /* undefine if the user must not do this */
 
