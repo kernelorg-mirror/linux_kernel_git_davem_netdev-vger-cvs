@@ -126,6 +126,7 @@ struct Qdisc_ops prio_ops =
 };
 
 #ifdef MODULE
+#include <linux/module.h>
 int init_module(void)
 {
 	int err;
