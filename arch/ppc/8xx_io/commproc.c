@@ -92,7 +92,7 @@ mbx_cpm_reset(uint host_page_addr)
 	host_end = host_page_addr + PAGE_SIZE;
 	pte = va_to_pte(&init_task, host_page_addr);
 	pte_val(*pte) |= _PAGE_NO_CACHE;
-	/*flush_tlb_page(current->mm->mmap, host_buffer);*/
+	flush_tlb_page(current->mm->mmap, host_buffer);
 
 	/* Tell everyone where the comm processor resides.
 	*/
