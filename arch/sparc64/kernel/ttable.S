@@ -1,4 +1,4 @@
-/* $Id: ttable.S,v 1.1 1996-12-26 10:16:39 davem Exp $
+/* $Id: ttable.S,v 1.2 1996-12-26 11:47:09 davem Exp $
  * ttable.S: Sparc V9 Trap Table(s) with SpitFire extensions.
  *
  * Copyright (C) 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -56,6 +56,10 @@ tl0_ivec:	TRAP(do_ivec)
 tl0_paw:	TRAP(do_paw)
 tl0_vaw:	TRAP(do_vaw)
 tl0_cee:	TRAP(do_cee)
-tl0_iamiss:	/* 32 instructions */
-tl0_damiss:	/* 32 instructions */
-tl0_daprot:	/* 32 instructions */
+tl0_iamiss:
+#include	"itlb_miss.S"
+tl0_damiss:
+#include	"dtlb_miss.S"
+tl0_daprot:
+#include	"dtlb_prot.S"
+
