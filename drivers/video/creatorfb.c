@@ -1,4 +1,4 @@
-/* $Id: creatorfb.c,v 1.19 1999-02-22 16:20:25 jj Exp $
+/* $Id: creatorfb.c,v 1.20 1999-02-23 22:32:49 davem Exp $
  * creatorfb.c: Creator/Creator3D frame buffer driver
  *
  * Copyright (C) 1997,1998,1999 Jakub Jelinek (jj@ultra.linux.cz)
@@ -283,8 +283,7 @@ static __inline__ void FFBFifo(struct fb_info_sbusfb *fb, int n)
 
 	if (cache - n < 0) {
 		fbc = fb->s.ffb.fbc;
-		do {
-			cache = (fbc->ucsr & FFB_UCSR_FIFO_MASK) - 4;
+		do {	cache = (fbc->ucsr & FFB_UCSR_FIFO_MASK) - 8;
 		} while (cache - n < 0);
 	}
 	fb->s.ffb.fifo_cache = cache - n;
@@ -531,6 +530,58 @@ static void ffb_putcs(struct vc_data *conp, struct display *p, const unsigned sh
 	}
 }
 
+static void ffb_bmove(struct display *p, int sy, int sx, int dy, int dx,
+		      int height, int width)
+{
+	/* If x coordinate does not change, use vert scroll drawop. */
+	if(sx == dx) {
+		struct fb_info_sbusfb *fb = (struct fb_info_sbusfb *)p->fb_info;
+		struct ffb_fbc *fbc = fb->s.ffb.fbc;
+		u64 syx, dyx, hw;
+
+		if(fontwidthlog(p)) {
+			sx <<= fontwidthlog(p);
+			width <<= fontwidthlog(p);
+		} else {
+			sx *= fontwidth(p);
+			width *= fontwidth(p);
+		}
+		if(fontheightlog(p)) {
+			sy <<= fontheightlog(p);
+			dy <<= fontheightlog(p);
+			height <<= fontheightlog(p);
+		} else {
+			sy *= fontheight(p);
+			dy *= fontheight(p);
+			height *= fontheight(p);
+		}
+		/* Merge into 64-bit values. */
+		syx = ((u64)sy)<<32 | ((u64)sx);
+		dyx = ((u64)dy)<<32 | ((u64)sx);
+		hw = ((u64)height)<<32 | ((u64)width);
+
+		/* Finally scale to pixel coordinates and rop it. */
+		syx <<= 2;
+		dyx <<= 2;
+		hw <<= 2;
+
+		FFBFifo(fb, 8);
+		fbc->rop = 0x85;
+		fbc->drawop = FFB_DRAWOP_VSCROLL;
+		*((volatile u64 *)&fbc->by) = syx;
+		*((volatile u64 *)&fbc->dy) = dyx;
+		*((volatile u64 *)&fbc->bh) = hw;
+
+		FFBWait(fbc); /* Necessary to avoid corruption. */
+
+		/* Restore default drawop/rop values. */
+		FFBFifo(fb, 2);
+		fbc->rop = FFB_ROP_NEW;
+		fbc->drawop = FFB_DRAWOP_RECTANGLE;
+	} else
+		fbcon_redraw_bmove(p, sy, sx, dy, dx, height, width);
+}
+
 static void ffb_revc(struct display *p, int xx, int yy)
 {
 	/* Not used if hw cursor */
@@ -556,7 +607,7 @@ static void ffb_loadcmap (struct fb_info_sbusfb *fb, struct display *p, int inde
 }
 
 static struct display_switch ffb_dispsw __initdata = {
-	ffb_setup, fbcon_redraw_bmove, ffb_clear, ffb_putc, ffb_putcs, ffb_revc, 
+	ffb_setup, ffb_bmove, ffb_clear, ffb_putc, ffb_putcs, ffb_revc, 
 	NULL, NULL, NULL, FONTWIDTHRANGE(1,16) /* Allow fontwidths up to 16 */
 };
 
@@ -689,7 +740,7 @@ __initfunc(char *creatorfb_init(struct fb_info_sbusfb *fb))
 	var->blue.offset = 16;
 	var->accel_flags = FB_ACCELF_TEXT;
 	
-	disp->scrollmode = SCROLL_YREDRAW;
+	disp->scrollmode = SCROLL_YNOMOVE;
 	disp->screen_base = (char *)__va(regs[0].phys_addr) + FFB_DFB24_POFF + 8192 * fb->y_margin + 4 * fb->x_margin;
 	fb->s.ffb.xy_margin = (fb->y_margin << 16) + fb->x_margin;
 	fb->s.ffb.yx_margin = (((u64)fb->y_margin) << 32) + fb->x_margin;
