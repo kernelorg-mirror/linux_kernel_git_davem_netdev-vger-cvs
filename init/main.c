@@ -102,7 +102,10 @@ extern void com90xx_setup(char *str, int *ints);
 #ifdef CONFIG_DECNET
 extern void decnet_setup(char *str, int *ints);
 #endif
+#ifdef CONFIG_BLK_DEV_XD
 extern void xd_setup(char *str, int *ints);
+extern void xd_manual_geo(char *str, int *ints);
+#endif
 #ifdef CONFIG_BLK_DEV_EZ
 extern void ez_setup(char *str, int *ints);
 #endif
@@ -443,6 +446,7 @@ struct {
 #endif
 #ifdef CONFIG_BLK_DEV_XD
 	{ "xd=", xd_setup },
+	{ "xd_geo=", xd_manual_geo },
 #endif
 #ifdef CONFIG_BLK_DEV_EZ
 	{ "ez=", ez_setup },
