@@ -1,4 +1,4 @@
-/* $Id: srmmu.c,v 1.182 1999-02-23 13:23:44 jj Exp $
+/* $Id: srmmu.c,v 1.183 1999-03-16 11:36:16 davem Exp $
  * srmmu.c:  SRMMU specific routines for memory management.
  *
  * Copyright (C) 1995 David S. Miller  (davem@caip.rutgers.edu)
@@ -1346,9 +1346,9 @@ static void viking_update_rootmmu_dir(struct task_struct *tsk, pgd_t *pgdp)
 {
 	viking_flush_page((unsigned long)pgdp);
 	if(tsk->mm->context != NO_CONTEXT) {
-		flush_cache_mm(current->mm);
+		flush_cache_mm(tsk->mm);
 		ctxd_set(&srmmu_context_table[tsk->mm->context], pgdp);
-		flush_tlb_mm(current->mm);
+		flush_tlb_mm(tsk->mm);
 	}
 }
 
@@ -1380,9 +1380,9 @@ static void cypress_update_rootmmu_dir(struct task_struct *tsk, pgd_t *pgdp)
 	} while(line != page);
 
 	if(tsk->mm->context != NO_CONTEXT) {
-		flush_cache_mm(current->mm);
+		flush_cache_mm(tsk->mm);
 		ctxd_set(&srmmu_context_table[tsk->mm->context], pgdp);
-		flush_tlb_mm(current->mm);
+		flush_tlb_mm(tsk->mm);
 	}
 }
 
