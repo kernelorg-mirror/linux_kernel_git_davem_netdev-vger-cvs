@@ -1,4 +1,4 @@
-# $Id: config.in,v 1.74 1999-10-13 11:47:50 jj Exp $
+# $Id: config.in,v 1.75 1999-11-19 04:12:07 davem Exp $
 # For a description of the syntax of this configuration file,
 # see the Configure script.
 #
@@ -82,7 +82,7 @@ mainmenu_option next_comment
 comment 'Floppy, IDE, and other block devices'
 
 bool 'Normal floppy disk support' CONFIG_BLK_DEV_FD
-
+define_bool CONFIG_BLK_DEV_IDE n
 bool 'Multiple devices driver support' CONFIG_BLK_DEV_MD
 if [ "$CONFIG_BLK_DEV_MD" = "y" ]; then
   tristate '   Linear (append) mode' CONFIG_MD_LINEAR

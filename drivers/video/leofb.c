@@ -1,4 +1,4 @@
-/* $Id: leofb.c,v 1.8 1999-09-21 14:38:58 davem Exp $
+/* $Id: leofb.c,v 1.9 1999-11-19 04:12:19 davem Exp $
  * leofb.c: Leo (ZX) 24/8bit frame buffer driver
  *
  * Copyright (C) 1996-1999 Jakub Jelinek (jj@ultra.linux.cz)
@@ -249,7 +249,7 @@ static void leo_putc(struct vc_data *conp, struct display *p, int c, int yy, int
 	sbus_writel(attr_fgcol(p,c) << 24, &ss->fg);
 	sbus_writel(attr_bgcol(p,c) << 24, &ss->bg);
 	sbus_writel(0xFFFFFFFF<<(32-fontwidth(p)),
-		    &us->fontmask);
+		    &us->fontmsk);
 	u = ((u32 *)p->screen_base) + y + x;
 	if (fontwidth(p) <= 8) {
 		for (i = 0; i < fontheight(p); i++, u += 2048) {
@@ -329,7 +329,7 @@ static void leo_putcs(struct vc_data *conp, struct display *p, const unsigned sh
 			}
 		}
 	} else {
-		sbus_writel(0xFFFFFFFF<<(32-2*fontwidth(p)), &us->fontmask);
+		sbus_writel(0xFFFFFFFF<<(32-2*fontwidth(p)), &us->fontmsk);
 		x = 2*fontwidth(p) - fontheight(p)*2048;
 		while (count >= 2) {
 			count -= 2;
@@ -412,12 +412,12 @@ static void leo_loadcmap (struct fb_info_sbusfb *fb, struct display *p, int inde
 			(fb->color_map CM(i,1) << 8) |
 			(fb->color_map CM(i,2) << 16);
 
-		sbus_writel(val, &lx_kern->krn_value); /* Throw colors there :)) */
+		sbus_writel(val, &lx_krn->krn_value); /* Throw colors there :)) */
 	}
 	sbus_writel(LEO_KRN_TYPE_CLUT0, &lx_krn->krn_type);
-	tmp = sbus_readl(&lx_kern->krn_csr);
+	tmp = sbus_readl(&lx_krn->krn_csr);
 	tmp |= (LEO_KRN_CSR_UNK|LEO_KRN_CSR_UNK2);
-	sbus_writel(tmp, &lx_kern->krn_csr);
+	sbus_writel(tmp, &lx_krn->krn_csr);
 }
 
 static void leo_restore_palette (struct fb_info_sbusfb *fb)

@@ -1,4 +1,4 @@
-/* $Id: cgthreefb.c,v 1.6 1999-09-21 14:38:52 davem Exp $
+/* $Id: cgthreefb.c,v 1.7 1999-11-19 04:12:17 davem Exp $
  * cgthreefb.c: CGthree frame buffer driver
  *
  * Copyright (C) 1996,1998 Jakub Jelinek (jj@ultra.linux.cz)
@@ -256,7 +256,7 @@ char __init *cgthreefb_init(struct fb_info_sbusfb *fb)
 			sbus_writeb(p[1], regp);
 		}
 		for (p = cg3_dacvals; *p; p += 2) {
-			volatile *u8 regp;
+			volatile u8 *regp;
 
 			regp = (volatile u8 *)&fb->s.cg3.regs->cmap.addr;
 			sbus_writeb(p[0], regp);

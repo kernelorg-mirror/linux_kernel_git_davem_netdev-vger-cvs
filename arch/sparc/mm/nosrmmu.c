@@ -1,4 +1,4 @@
-/* $Id: nosrmmu.c,v 1.4 1999-09-21 14:35:40 davem Exp $
+/* $Id: nosrmmu.c,v 1.5 1999-11-19 04:11:54 davem Exp $
  * nosrmmu.c: This file is a bunch of dummies for sun4 compiles, 
  *         so that it does not need srmmu and avoid ifdefs.
  *
@@ -13,6 +13,8 @@
 static char shouldnothappen[] __initdata = "SUN4 kernel can only run on SUN4\n";
 
 enum mbus_module srmmu_modtype;
+
+int vac_cache_size = 0;
 
 static void __init should_not_happen(void)
 {

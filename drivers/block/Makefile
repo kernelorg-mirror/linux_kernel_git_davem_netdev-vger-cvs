@@ -26,7 +26,11 @@ MOD_LIST_NAME := BLOCK_MODULES
 LX_OBJS := ll_rw_blk.o blkpg.o
 MX_OBJS :=
 
-ifneq ($(CONFIG_BLK_DEV_IDE),n)
+ifeq ($(CONFIG_BLK_DEV_IDE),y)
+L_OBJS += cmos-probe.o
+endif
+
+ifeq ($(CONFIG_BLK_DEV_IDE),m)
 L_OBJS += cmos-probe.o
 endif
 
