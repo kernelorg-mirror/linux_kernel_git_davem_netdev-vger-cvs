@@ -16,10 +16,9 @@
  *   along with this program; if not, write to the Free Software
  *   Foundation, Inc., 59 Temple Place, Suite 330, Boston, MA  02111-1307  USA
  *
- * $Id: kerneld.c,v 1.1 1997-11-17 12:03:36 alan Exp $
+ * $Id: kerneld.c,v 1.2 1997-11-21 01:27:18 davem Exp $
  */
 
-#include <linux/config.h>
 #include <linux/pnp.h>
 
 #include <linux/stddef.h>

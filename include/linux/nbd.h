@@ -15,7 +15,6 @@
 #ifdef MAJOR_NR
 
 #include <linux/locks.h>
-#include <linux/config.h>
 
 #define LOCAL_END_REQUEST
 

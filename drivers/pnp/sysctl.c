@@ -16,11 +16,10 @@
  *   along with this program; if not, write to the Free Software
  *   Foundation, Inc., 59 Temple Place, Suite 330, Boston, MA  02111-1307  USA
  *
- * $Id: sysctl.c,v 1.1 1997-11-19 20:10:30 alan Exp $
+ * $Id: sysctl.c,v 1.2 1997-11-21 01:27:22 davem Exp $
  */
 
 #include <stdarg.h>
-#include <linux/config.h>
 #include <linux/pnp.h>
 #include <linux/pnp-sysctl.h>
 

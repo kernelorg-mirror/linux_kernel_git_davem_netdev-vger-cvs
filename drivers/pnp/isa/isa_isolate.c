@@ -16,10 +16,9 @@
  *   along with this program; if not, write to the Free Software
  *   Foundation, Inc., 59 Temple Place, Suite 330, Boston, MA  02111-1307  USA
  *
- * $Id: isa_isolate.c,v 1.1 1997-11-17 11:20:19 alan Exp $
+ * $Id: isa_isolate.c,v 1.2 1997-11-21 01:27:11 davem Exp $
  */
 
-#include <linux/config.h>
 #include <linux/pnp.h>
 #include <linux/types.h>
 #include <linux/errno.h>

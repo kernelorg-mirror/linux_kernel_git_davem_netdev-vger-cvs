@@ -1,6 +1,8 @@
 #ifndef __irq_h
 #define __irq_h
 
+#include <linux/config.h>
+
 /*
  * Various low-level irq details needed by irq.c and smp.c
  *
