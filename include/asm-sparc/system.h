@@ -36,6 +36,20 @@
 
 #ifndef __ASSEMBLY__
 
+/*
+ * Sparc (general) CPU types
+ */
+enum sparc_cpu {
+  sun4        = 0x00,
+  sun4c       = 0x01,
+  sun4m       = 0x02,
+  sun4d       = 0x03,
+  sun4e       = 0x04,
+  sun_unknown = 0x05,
+};
+
+extern enum sparc_cpu sparc_cpu_model;
+
 extern unsigned long empty_bad_page;
 extern unsigned long empty_bad_page_table;
 extern unsigned long empty_zero_page;
