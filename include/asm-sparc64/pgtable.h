@@ -1,4 +1,4 @@
-/* $Id: pgtable.h,v 1.69 1998-05-11 06:24:02 davem Exp $
+/* $Id: pgtable.h,v 1.70 1998-05-12 07:03:17 davem Exp $
  * pgtable.h: SpitFire page table operations.
  *
  * Copyright 1996,1997 David S. Miller (davem@caip.rutgers.edu)
@@ -591,10 +591,11 @@ __asm__ __volatile__( \
 	"ba,pt	%%xcc, 2f\n\t" \
 	" stxa	%4, [%%g0] %6\n\t" \
 "1:	stxa	%3, [%%g2] %7\n\t" \
-"	stxa	%4, [%%g2] %8\n\t" \
+"	stxa	%4, [%%g0] %8\n\t" \
 "2:	wrpr	%%g1, 0x0, %%pstate\n" \
 	: /* no outputs */ \
-	: "i" (PSTATE_IE), "r" ((__vma)->vm_flags & VM_EXECUTABLE), \
+	: "i" (PSTATE_IE), \
+          "r" (((__vma)->vm_flags&(VM_READ|VM_WRITE|VM_EXEC))==(VM_READ|VM_EXEC)), \
 	  "i" (TLB_TAG_ACCESS), \
 	  "r" ((__address) | ((__vma)->vm_mm->context & 0x3ff)), \
 	  "r" (pte_val(__pte)), "i" (ASI_IMMU), "i" (ASI_ITLB_DATA_IN), \
