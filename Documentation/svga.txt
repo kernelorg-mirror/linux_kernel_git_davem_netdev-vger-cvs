@@ -108,7 +108,7 @@ The ID numbers can be divided to three regions:
 	(as presented to INT 10, function 00) increased by 0x0100.
 
    0x0200 to 0x08ff - VESA BIOS modes. The ID is a VESA mode ID increased by
-	0x0100. All VESA modes should be autodetected and shown on the menu.
+	0x0200. All VESA modes should be autodetected and shown on the menu.
 
    0x0900 to 0x09ff - Video7 special modes. Set by calling INT 0x10, AX=0x6f05.
 	(Usually 940=80x43, 941=132x25, 942=132x44, 943=80x60, 944=100x60,
