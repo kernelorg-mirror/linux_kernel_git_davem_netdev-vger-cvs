@@ -1,4 +1,4 @@
-# $Id: config.in,v 1.14 1996-05-23 02:28:49 davem Exp $
+# $Id: config.in,v 1.15 1996-06-09 14:34:32 ecd Exp $
 # For a description of the syntax of this configuration file,
 # see the Configure script.
 #
@@ -85,7 +85,7 @@ if [ "$CONFIG_SCSI" != "n" ]; then
 	mainmenu_option next_comment
 	comment 'SCSI low-level drivers'
 
-	dep_tristate 'Sparc ESP Scsi Driver' CONFIG_SCSI_SUNESP $CONFIG_SCSI
+	bool 'Sparc ESP Scsi Driver' CONFIG_SCSI_SUNESP $CONFIG_SCSI
 fi
 endmenu
 
