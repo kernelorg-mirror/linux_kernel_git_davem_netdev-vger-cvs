@@ -389,7 +389,7 @@ S:	Maintained
 
 SVGA HANDLING:
 P:	Martin Mares
-M:	mj@k332.feld.cvut.cz
+M:	mj@atrey.karlin.mff.cuni.cz
 L:	linux-video@atrey.karlin.mff.cuni.cz
 S:	Maintained
 
@@ -549,6 +549,12 @@ S:	Maintained
 NETWORK BLOCK DEVICE
 P:	Pavel Machek
 M:	pavel@atrey.karlin.mff.cuni.cz
+S:	Maintained
+
+PCI SUBSYSTEM
+P:	Martin Mares
+M:	mj@atrey.karlin.mff.cuni.cz
+L:	linux-kernel@vger.rutgers.edu
 S:	Maintained
 
 REST:
