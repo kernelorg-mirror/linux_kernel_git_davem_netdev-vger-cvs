@@ -133,7 +133,6 @@ static int sbusfb_open(struct fb_info *info, int user)
 	if (user) {
 		if (fb->open == 0) {
 			fb->mmaped = 0;
-			fb->open = 1;
 			fb->vtconsole = -1;
 		}
 		fb->open++;
@@ -160,7 +159,6 @@ static int sbusfb_release(struct fb_info *info, int user)
 			if (fb->reset)
 				fb->reset(fb);
 		}
-		fb->open = 0;
 	} else
 		fb->consolecnt--;
 	MOD_DEC_USE_COUNT;
