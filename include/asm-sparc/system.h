@@ -1,4 +1,4 @@
-/* $Id: system.h,v 1.63 1997-05-05 08:17:25 davem Exp $ */
+/* $Id: system.h,v 1.64 1997-05-12 23:45:10 davem Exp $ */
 #ifndef __SPARC_SYSTEM_H
 #define __SPARC_SYSTEM_H
 
@@ -286,6 +286,12 @@ do {	register unsigned long bits asm("g7");				\
 
 extern __inline__ unsigned long xchg_u32(__volatile__ unsigned long *m, unsigned long val)
 {
+#ifdef __SMP__
+	__asm__ __volatile__("swap [%2], %0"
+			     : "=&r" (val)
+			     : "0" (val), "r" (m));
+	return val;
+#else
 	register unsigned long *ptr asm("g1");
 	register unsigned long ret asm("g2");
 
@@ -301,6 +307,7 @@ extern __inline__ unsigned long xchg_u32(__volatile__ unsigned long *m, unsigned
 	: "g3", "g4", "g7", "memory", "cc");
 
 	return ret;
+#endif
 }
 
 #define xchg(ptr,x) ((__typeof__(*(ptr)))__xchg((unsigned long)(x),(ptr),sizeof(*(ptr))))
