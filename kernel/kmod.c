@@ -27,6 +27,18 @@ static struct wait_queue * kmod_queue = NULL;
 static struct timer_list kmod_unload_timer;
 
 /*
+	Call modprobe with module_name.  If execve returns,
+	print out an error.
+ */
+ 
+int kmod_modprobe(void * data)
+{
+	execve(modprobe_path, argv, envp);
+	printk("kmod: failed to load module %s\n", module_name);
+	return 0;
+}
+
+/*
 	kmod_thread is the thread that does most of the work.  kmod_unload and
 	request_module tell it to wake up and do work.
 */
@@ -60,25 +72,13 @@ int kmod_thread(void * data)
 		if (module_name[0] == '\0') {
 			delete_module(NULL);
 		} else {
-			pid = fork();
+			pid = kernel_thread(kmod_modprobe, NULL, SIGCHLD);
 			if (pid > 0) {
 				waitpid(pid, NULL, 0);
 				module_name[0] = '\0';
 				wake_up(&kmod_queue);
 			} else
-			if (pid == 0) {
-
-				/*
-					Call modprobe with module_name.  If execve returns,
-					print out an error.
-				*/
-				execve(modprobe_path, argv, envp);
-
-				printk("kmod: failed to load module %s\n", module_name);
-				_exit(0);
-			} else {
 				printk("error, fork failed in kmod\n");
-			}
 		}
 	}
 
