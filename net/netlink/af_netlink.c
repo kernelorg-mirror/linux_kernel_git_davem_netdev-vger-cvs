@@ -761,6 +761,11 @@ int netlink_post(int unit, struct sk_buff *skb)
 	}
 	return -EUNATCH;;
 }
+
+EXPORT_SYMBOL(netlink_attach);
+EXPORT_SYMBOL(netlink_detach);
+EXPORT_SYMBOL(netlink_post);
+
 #endif
 
 #if 0

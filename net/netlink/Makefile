@@ -10,7 +10,8 @@
 O_TARGET := netlink.o
 MOD_LIST_NAME := NET_MISC_MODULES
 
-O_OBJS := af_netlink.o
+O_OBJS  := 
+OX_OBJS := af_netlink.o
 
 M_OBJS :=
 
