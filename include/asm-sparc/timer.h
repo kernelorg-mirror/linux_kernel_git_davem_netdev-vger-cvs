@@ -1,11 +1,11 @@
-/* clock.h:  Definitions for the clock/timer chips on the Sparc.
+/* timer.h:  Definitions for the timer chips on the Sparc.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
  */
 #ifndef _SPARC_TIMER_H
 #define _SPARC_TIMER_H
 
-/* Clock timer structures. The interrupt timer has two properties which
+/* Timer structures. The interrupt timer has two properties which
  * are the counter (which is handled in do_timer in sched.c) and the limit.
  * This limit is where the timer's counter 'wraps' around. Oddly enough,
  * the sun4c timer when it hits the limit wraps back to 1 and not zero
@@ -15,8 +15,9 @@
 
 /* Note that I am only going to use the timer that interrupts at
  * Sparc IRQ 10.  There is another one available that can fire at
- * IRQ 14. If I can think of some creative uses for it this may
- * change. It might make a nice kernel/user profiler etc.
+ * IRQ 14. Currently it is left untouched, we keep the PROM's limit
+ * register value and let the prom take these interrupts.  This allows
+ * L1-A to work.
  */
 
 struct sun4c_timer_info {
