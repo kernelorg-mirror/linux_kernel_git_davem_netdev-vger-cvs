@@ -1,44 +1,46 @@
 /* lance.c: Linux/Sparc/Lance driver */
 /*
-	Written 1995, 1996 by Miguel de Icaza
+	 Written 1995, 1996 by Miguel de Icaza
   Sources:
-	The Linux  depca driver
-	The Linux  lance driver.
-	The Linux  skeleton driver.
-        The NetBSD Sparc/Lance driver.
-	Theo de Raadt (deraadt@openbsd.org)
-	NCR92C990 Lan Controller manual
+	 The Linux  depca driver
+	 The Linux  lance driver.
+	 The Linux  skeleton driver.
+         The NetBSD Sparc/Lance driver.
+	 Theo de Raadt (deraadt@openbsd.org)
+	 NCR92C990 Lan Controller manual
 
 1.4:
-	Added support to run with a ledma on the Sun4m
+	 Added support to run with a ledma on the Sun4m
 1.5:
-        Added multiple card detection.
+         Added multiple card detection.
 
-	4/17/96: Burst sizes and tpe selection on sun4m by Eddie C. Dost
-	         (ecd@skynet.be)
+	 4/17/96: Burst sizes and tpe selection on sun4m by Eddie C. Dost
+	          (ecd@skynet.be)
 
-	5/15/96: auto carrier detection on sun4m by Eddie C. Dost
-	         (ecd@skynet.be)
+	 5/15/96: auto carrier detection on sun4m by Eddie C. Dost
+	          (ecd@skynet.be)
 
-        5/17/96: lebuffer on scsi/ether cards now work David S. Miller
-		 (davem@caip.rutgers.edu)
+         5/17/96: lebuffer on scsi/ether cards now work David S. Miller
+		  (davem@caip.rutgers.edu)
 
-	5/29/96: override option 'tpe-link-test?', if it is 'false', as
-		 this disables auto carrier detection on sun4m. Eddie C. Dost
-	         (ecd@skynet.be)
+	 5/29/96: override option 'tpe-link-test?', if it is 'false', as
+		  this disables auto carrier detection on sun4m. Eddie C. Dost
+	          (ecd@skynet.be)
 1.7:
-	6/26/96: Bug fix for multiple ledmas, miguel.
+	 6/26/96: Bug fix for multiple ledmas, miguel.
 1.8:
-        Stole multicast code from depca.c, fixed lance_tx.
+         Stole multicast code from depca.c, fixed lance_tx.
 1.9:
-        Fixed the multicast code (Pedro Roque)
+         Fixed the multicast code (Pedro Roque)
 
-	8/28/96: Send fake packet in lance_open() if auto_select is true,
-		 so we can detect the carrier loss condition in time.
-		 Eddie C. Dost (ecd@skynet.be)
+	 8/28/96: Send fake packet in lance_open() if auto_select is true,
+		  so we can detect the carrier loss condition in time.
+		  Eddie C. Dost (ecd@skynet.be)
 
-	9/15/96: Align rx_buf so that eth_copy_and_sum() won't cause an
-		 MNA trap during chksum_partial_copy(). (ecd@skynet.be)
+	 9/15/96: Align rx_buf so that eth_copy_and_sum() won't cause an
+		  MNA trap during chksum_partial_copy(). (ecd@skynet.be)
+
+	11/17/96: Handle LE_C0_MERR in lance_interrupt(). (ecd@skynet.be)
 
 */
 #undef DEBUG_DRIVER
@@ -350,8 +352,11 @@ static int init_restart_lance (struct lance_private *lp)
 		struct sparc_dma_registers *dregs = lp->ledma->regs;
 		unsigned long creg;
 
-		while (dregs->cond_reg & DMA_FIFO_ISDRAIN) /* E-Cache draining */
-			barrier();
+		if (!(dregs->cond_reg & DMA_HNDL_ERROR)) {
+			/* E-Cache draining */
+			while (dregs->cond_reg & DMA_FIFO_ISDRAIN)
+				barrier();
+		}
 
 		creg = dregs->cond_reg;
 		if (lp->burst_sizes & DMA_BURST32)
@@ -398,7 +403,6 @@ static int lance_rx (struct device *dev)
 {
 	struct lance_private *lp = (struct lance_private *) dev->priv;
 	volatile struct lance_init_block *ib = lp->init_block;
-	volatile struct lance_regs *ll = lp->ll;
 	volatile struct lance_rx_desc *rd;
 	unsigned char bits;
 	int len = 0;			/* XXX shut up gcc warnings */
@@ -417,7 +421,6 @@ static int lance_rx (struct device *dev)
 	printk ("]");
 #endif
     
-	ll->rdp = LE_C0_RINT|LE_C0_INEA;
 	for (rd = &ib->brx_ring [lp->rx_new];
 	     !((bits = rd->rmd1_bits) & LE_R1_OWN);
 	     rd = &ib->brx_ring [lp->rx_new]) {
@@ -476,10 +479,6 @@ static int lance_tx (struct device *dev)
 	int i, j;
 	int status;
 
-	/* csr0 is 2f3 */
-	ll->rdp = LE_C0_TINT | LE_C0_INEA;
-	/* csr0 is 73 */
-
 	j = lp->tx_old;
 	for (i = j; i != lp->tx_new; i = j) {
 		td = &ib->btx_ring [i];
@@ -511,8 +510,9 @@ static int lance_tx (struct device *dev)
 				}
 			}
 
-			/* buffer errors and underflows turn off the transmitter */
-			/* Restart the adapter */
+			/* Buffer errors and underflows turn off the
+			 * transmitter, restart the adapter.
+			 */
 			if (status & (LE_T3_BUF|LE_T3_UFL)) {
 				lp->stats.tx_fifo_errors++;
 
@@ -546,43 +546,31 @@ static int lance_tx (struct device *dev)
 		j = (j + 1) & TX_RING_MOD_MASK;
 	}
 	lp->tx_old = j;
-	ll->rdp = LE_C0_TINT | LE_C0_INEA;
 	return 0;
 }
 
 static void lance_interrupt (int irq, void *dev_id, struct pt_regs *regs)
 {
-	struct device *dev;
-	struct lance_private *lp;
-	volatile struct lance_regs *ll;
+	struct device *dev = (struct device *)dev_id;
+	struct lance_private *lp = (struct lance_private *)dev->priv;
+	volatile struct lance_regs *ll = lp->ll;
 	int csr0;
     
-	dev = (struct device *) dev_id;
-
-	lp = (struct lance_private *) dev->priv;
-	ll = lp->ll;
-
-	if (lp->ledma) {
-		if (lp->ledma->regs->cond_reg & DMA_HNDL_ERROR) {
-			printk ("%s: should reset my ledma (dmacsr=%8.8x, csr=%4.4x\n",
-				dev->name, (unsigned int) lp->ledma->regs->cond_reg,
-				ll->rdp); 
-			printk ("send mail to miguel@nuclecu.unam.mx\n");
-		}
-	}
 	if (dev->interrupt)
 		printk ("%s: again", dev->name);
     
 	dev->interrupt = 1;
 
+	ll->rap = LE_CSR0;
 	csr0 = ll->rdp;
 
 	/* Acknowledge all the interrupt sources ASAP */
-	ll->rdp = csr0 & 0x004f;
+	ll->rdp = csr0 & (LE_C0_INTR | LE_C0_TINT | LE_C0_RINT);
     
 	if ((csr0 & LE_C0_ERR)) {
 		/* Clear the error condition */
-		ll->rdp = LE_C0_BABL|LE_C0_ERR|LE_C0_MISS|LE_C0_INEA;
+		ll->rdp = LE_C0_BABL | LE_C0_ERR | LE_C0_MISS |
+			  LE_C0_CERR | LE_C0_MERR;
 	}
     
 	if (csr0 & LE_C0_RINT)
@@ -595,9 +583,28 @@ static void lance_interrupt (int irq, void *dev_id, struct pt_regs *regs)
 		dev->tbusy = 0;
 		mark_bh (NET_BH);
 	}
-	ll->rap = LE_CSR0;
-	ll->rdp = 0x7940;
 
+	if (csr0 & LE_C0_BABL)
+		lp->stats.tx_errors++;
+
+	if (csr0 & LE_C0_MISS)
+		lp->stats.rx_errors++;
+
+	if (csr0 & LE_C0_MERR) {
+		printk ("%s: Memory error, status %04x\n", dev->name, csr0);
+
+		ll->rdp = LE_C0_STOP;
+
+		if (lp->ledma)
+			lp->ledma->regs->cond_reg |= DMA_FIFO_INV;
+
+		lance_init_ring (dev);
+		load_csrs (lp);
+		init_restart_lance (lp);
+		dev->tbusy = 0;
+	}
+
+	ll->rdp = LE_C0_INEA;
 	dev->interrupt = 0;
 }
 
@@ -611,7 +618,7 @@ static int lance_open (struct device *dev)
 
 	last_dev = dev;
 
-	if (request_irq (dev->irq, &lance_interrupt, 0, lancestr, (void *) dev)) {
+	if (request_irq (dev->irq, &lance_interrupt, SA_SHIRQ, lancestr, (void *) dev)) {
 		printk ("Lance: Can't get irq %d\n", dev->irq);
 		return -EAGAIN;
 	}
