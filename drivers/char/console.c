@@ -122,10 +122,6 @@
 #define MIN(a,b)	((a) < (b) ? (a) : (b))
 #endif
 
-#if defined(CONFIG_PMAC)
-int serial_console;
-#endif
-
 struct tty_driver console_driver;
 static int console_refcount;
 static struct tty_struct *console_table[MAX_NR_CONSOLES];
@@ -2013,19 +2009,6 @@ __initfunc(unsigned long con_init(unsigned long kmem_start))
 	int currcons = 0;
 	int orig_x = ORIG_X;
 	int orig_y = ORIG_Y;
-
-#if defined(CONFIG_PMAC)
-	if (serial_console) {
-		fg_console = 0;
-
-#if (CONFIG_PMAC && CONFIG_SERIAL)
-		rs_cons_hook(0, 0, serial_console);
-		rs_cons_hook(0, 1, serial_console);
-#endif
-
-		return kmem_start;
-	}
-#endif
 
 	memset(&console_driver, 0, sizeof(struct tty_driver));
 	console_driver.magic = TTY_DRIVER_MAGIC;
