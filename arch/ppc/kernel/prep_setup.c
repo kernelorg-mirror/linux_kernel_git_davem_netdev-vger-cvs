@@ -93,6 +93,9 @@ prep_get_cpuinfo(char *buffer)
 		      res.VitalProductData.Serial,
 		      Motherboard_map_name
 		);
+	
+	if ( res.ResidualLength == 0 )
+		return len;
 
 	/* print info about SIMMs */
 	len += sprintf(buffer+len,"simms\t\t: ");

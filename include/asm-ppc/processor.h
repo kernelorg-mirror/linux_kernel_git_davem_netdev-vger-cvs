@@ -76,19 +76,16 @@
 #ifdef CONFIG_PREP
 #define _machine (_MACH_prep)
 #define is_prep (1)
-extern __inline__ int have_of(void) {return 0;}
 #endif /* CONFIG_PREP */
 
 #ifdef CONFIG_CHRP
 #define _machine (_MACH_chrp)
 #define is_prep (0)
-extern __inline__ int have_of(void) {return 1;}
 #endif /* CONFIG_CHRP */
 
 #ifdef CONFIG_PMAC
 #define _machine (_MACH_Pmac)
 #define is_prep (0)
-extern __inline__ int have_of(void) {return 1;}
 #endif /* CONFIG_PMAC */
 
 #else /* CONFIG_MACH_SPECIFIC */
@@ -97,21 +94,12 @@ extern int _machine;
 
 /* if we're a prep machine */
 #define is_prep (_machine == _MACH_prep)
-/*
- * if we have openfirmware - pmac/chrp have it implicitly
- * but we have to check residual data to know on prep
- */
-extern __inline__ int have_of(void)
-{
-	if ( (_machine & (_MACH_Pmac|_MACH_chrp)) /*||
-	     ( is_prep && (res.VitalProductData.FirmwareSupplier & OpenFirmware))*/)
-		return 1; 
-	else 
-		return 0;
-}
 
 #endif /* CONFIG_MACH_SPECIFIC */
 
+/* if we have openfirmware */
+extern unsigned long have_of;
+/* what kind of prep workstation we are */
 extern int _prep_type;
 
 struct task_struct;

@@ -851,7 +851,7 @@ static void hash_init(void)
 void
 MMU_init(void)
 {
-	if (have_of())
+	if (have_of)
 		end_of_DRAM = pmac_find_end_of_memory();
 	else /* prep and chrp */
 		end_of_DRAM = prep_find_end_of_memory();
@@ -861,7 +861,7 @@ MMU_init(void)
 
 	/* Map in all of RAM starting at KERNELBASE */
 	mapin_ram();
-	if (have_of())
+	if (have_of)
 		/* Copy mappings from the prom */
 		inherit_prom_translations();
 

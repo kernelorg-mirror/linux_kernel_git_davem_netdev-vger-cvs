@@ -1,5 +1,5 @@
 /*
- * $Id: setup.c,v 1.35 1997/10/17 07:38:21 cort Exp $
+ * $Id: setup.c,v 1.36 1997/10/17 10:07:20 cort Exp $
  * Common prep/pmac/chrp boot and setup code.
  */
 
@@ -30,6 +30,8 @@ int _machine;
 /* copy of the residual data */
 RESIDUAL res;
 int _prep_type;
+/* if we have openfirmware */
+unsigned long have_of;
 
 /*
  * Perhaps we can put the pmac screen_info[] here
@@ -190,7 +192,7 @@ int get_cpuinfo(char *buffer)
 			break;
 		}
 
-		if ( have_of() )
+		if ( have_of )
 		{
 			struct device_node *cpu_node;
 			int *fp;
@@ -277,12 +279,13 @@ identify_machine(unsigned long r3, unsigned long r4, unsigned long r5,
 	{
 		/* we know for certain we're prep if no of */
 		printk("PReP: No openfirmware\n");
-#ifndef CONFIG_MACH_SPECIFIC
-		_machine = _MACH_prep;
-#endif /* CONFIG_MACH_SPECIFIC */
+		have_of = 0;
 		/* make a copy of residual data */
 		if ( r3 )
 			memcpy((void *)&res,(void *)(r3+KERNELBASE),sizeof(RESIDUAL));
+#ifndef CONFIG_MACH_SPECIFIC
+		_machine = _MACH_prep;
+#endif /* CONFIG_MACH_SPECIFIC */
 	}
 	else
 	{
@@ -290,7 +293,8 @@ identify_machine(unsigned long r3, unsigned long r4, unsigned long r5,
 		 * should init prom here, then ask the openfirmware
 		 * what machine we are (prep/chrp/pmac). -- Cort
 		 */
-#ifndef CONFIG_PREP		
+#ifndef CONFIG_PREP		/* don't use of on prep yet */
+		have_of = 1;
 		prom_init( (char *)r3, (int)r4, (void(*)(void *))r5);
 #endif /* CONFIG_PREP */
 		

@@ -140,7 +140,7 @@ prom_init(char *params, int unused, void (*pp)(void *))
 	extern char cmd_line[512];
 
 	/* First get a handle for the stdout device */
-	if ( ! have_of() )
+	if ( ! have_of )
 		return;
 	prom_entry = pp;
 	prom_chosen = call_prom("finddevice", 1, 1, "/chosen");

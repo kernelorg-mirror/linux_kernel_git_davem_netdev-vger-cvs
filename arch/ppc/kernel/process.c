@@ -1,3 +1,4 @@
+
 /*
  *  linux/arch/ppc/kernel/process.c
  *
@@ -411,7 +412,7 @@ void ll_puts(const char *s)
 		return;
 	}
 	
-	if ( have_of() )
+	if ( have_of )
 	{
 		prom_print(s);
 		return;
