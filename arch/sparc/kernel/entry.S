@@ -1,4 +1,4 @@
-/* $Id: entry.S,v 1.80 1996-03-07 06:26:40 davem Exp $
+/* $Id: entry.S,v 1.81 1996-03-10 19:35:04 davem Exp $
  * arch/sparc/kernel/entry.S:  Sparc trap low-level entry points.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -684,7 +684,7 @@ linux_trap_nmi_sun4c:
 	RESTORE_ALL
 
 	.align	4
-	.globl	sun4m_ipi
+	.globl	linux_trap_nmi_sun4m
 linux_trap_nmi_sun4m:
 	SAVE_ALL
 
