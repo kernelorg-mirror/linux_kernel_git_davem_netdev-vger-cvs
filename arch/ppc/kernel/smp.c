@@ -1,5 +1,5 @@
 /*
- * $Id: smp.c,v 1.66 1999/09/14 01:01:10 cort Exp $
+ * $Id: smp.c,v 1.67 1999/09/14 19:07:45 cort Exp $
  *
  * Smp support for ppc.
  *
@@ -366,6 +366,7 @@ void __init smp_boot_cpus(void)
 			break;
 		case _MACH_gemini:
 			openpic_init_processor( 1<<i );
+			openpic_init_processor( 0 );
 			break;
 		}
 		
