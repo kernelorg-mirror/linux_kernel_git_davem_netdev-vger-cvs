@@ -311,7 +311,7 @@ note_scsi_host(struct device_node *node, void *host))
 }
 #endif
 
-#ifdef CONFIG_BLK_DEV_IDE
+#ifdef CONFIG_BLK_DEV_IDE_PMAC
 extern int pmac_ide_count;
 extern struct device_node *pmac_ide_node[];
 static int ide_majors[] = { 3, 22, 33, 34, 56, 57 };
@@ -341,7 +341,7 @@ __initfunc(kdev_t find_ide_boot(void))
 
 	return 0;
 }
-#endif /* CONFIG_BLK_DEV_IDE */
+#endif /* CONFIG_BLK_DEV_IDE_PMAC */
 
 __initfunc(void find_boot_device(void))
 {
@@ -352,7 +352,7 @@ __initfunc(void find_boot_device(void))
 			return;
 	}
 #endif
-#ifdef CONFIG_BLK_DEV_IDE
+#ifdef CONFIG_BLK_DEV_IDE_PMAC
 	boot_dev = find_ide_boot();
 #endif
 }
