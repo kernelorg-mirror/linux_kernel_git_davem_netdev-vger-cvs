@@ -134,20 +134,21 @@ static __inline__ int tcp_lport_inuse(int num)
  */
 unsigned short tcp_good_socknum(void)
 {
-	static int start = 0;
+	static int start = PROT_SOCK;
 	static int binding_contour = 0;
 	int best = 0;
 	int size = 32767; /* a big num. */
 	int retval = 0, i, end, bc;
 
 	SOCKHASH_LOCK();
-	end = i = tcp_bhashfn(start);
+	i = tcp_bhashfn(start);
+	end = i + TCP_BHTABLE_SIZE;
 	bc = binding_contour;
 	do {
-		struct sock *sk = tcp_bound_hash[i];
+		struct sock *sk = tcp_bound_hash[tcp_bhashfn(i)];
 		if(!sk) {
-			retval = (i + PROT_SOCK);
-			start  = (i + 1);
+			retval = (start + i);
+			start  = (retval + 1);
 
 			/* Check for decreasing load. */
 			if(bc != 0)
@@ -157,14 +158,15 @@ unsigned short tcp_good_socknum(void)
 			int j = 0;
 			do { sk = sk->prev; } while(++j < size && sk);
 			if(j < size) {
-				best = i;
+				best = (start + i);
 				size = j;
-				if(bc && size <= bc)
+				if(bc && size <= bc) {
+					start = best + 1;
 					goto verify;
+				}
 			}
 		}
-		i = ((i + 1) & (TCP_BHTABLE_SIZE - 1));
-	} while(i != end);
+	} while(++i != end);
 
 	/* Socket load is increasing, adjust our load average. */
 	binding_contour = size;
@@ -172,13 +174,16 @@ verify:
 	if(size < binding_contour)
 		binding_contour = size;
 
-	best += PROT_SOCK;
+	if(best > 32767)
+		best -= (32768 - PROT_SOCK);
 
-	/* Handle port space exhaustion properly under high load. */
-	while(tcp_lport_inuse(best) && best < 65536)
+	while(tcp_lport_inuse(best))
 		best += TCP_BHTABLE_SIZE;
 	retval = best;
 done:
+	if(start > 32767)
+		start -= (32768 - PROT_SOCK);
+
 	SOCKHASH_UNLOCK();
 
 	return retval;
