@@ -1,4 +1,4 @@
-/* $Id: io.h,v 1.21 1999-08-30 10:14:44 davem Exp $ */
+/* $Id: io.h,v 1.22 1999-09-05 04:58:10 davem Exp $ */
 #ifndef __SPARC64_IO_H
 #define __SPARC64_IO_H
 
@@ -15,9 +15,6 @@
 
 
 #define PCI_DVMA_HASHSZ	256
-
-extern unsigned long pci_dvma_offset;
-extern unsigned long pci_dvma_mask;
 
 extern unsigned long pci_dvma_v2p_hash[PCI_DVMA_HASHSZ];
 extern unsigned long pci_dvma_p2v_hash[PCI_DVMA_HASHSZ];
@@ -49,11 +46,11 @@ extern __inline__ void *phys_to_virt(unsigned long addr)
 #define virt_to_bus virt_to_phys
 #define bus_to_virt phys_to_virt
 
-extern __inline__ unsigned long bus_dvma_to_mem(unsigned long vaddr)
-{
-	return vaddr & pci_dvma_mask;
-}
-
+/* All PCI controllers we support have their PCI MEM
+ * space mapped to a 4GB aligned area, so just chop off
+ * the top 32-bits.
+ */
+#define bus_dvma_to_mem(__vaddr) ((__vaddr) & 0xffffffffUL)
 
 extern __inline__ unsigned int inb(unsigned long addr)
 {
