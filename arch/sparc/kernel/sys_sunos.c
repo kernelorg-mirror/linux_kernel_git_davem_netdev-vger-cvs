@@ -1,4 +1,4 @@
-/* $Id: sys_sunos.c,v 1.67 1996-12-18 06:33:46 tridge Exp $
+/* $Id: sys_sunos.c,v 1.68 1996-12-19 05:25:43 davem Exp $
  * sys_sunos.c: SunOS specific syscall compatibility support.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -113,8 +113,7 @@ asmlinkage unsigned long sunos_mmap(unsigned long addr, unsigned long len,
 		return -EINVAL;
 
 	if(sparc_cpu_model == sun4c) {
-		if(((addr >= 0x20000000) && (addr < 0xe0000000)) ||
-		   (((addr+len) >= 0x20000000) && ((addr+len) < 0xe0000000)))
+		if(((addr >= 0x20000000) && (addr < 0xe0000000)))
 			return current->mm->brk;
 	}
 

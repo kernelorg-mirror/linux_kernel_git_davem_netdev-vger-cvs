@@ -1,4 +1,4 @@
-/* $Id: sys_sparc.c,v 1.31 1996-12-18 09:47:34 jj Exp $
+/* $Id: sys_sparc.c,v 1.32 1996-12-19 05:25:46 davem Exp $
  * linux/arch/sparc/kernel/sys_sparc.c
  *
  * This file contains various random system calls that
@@ -170,8 +170,7 @@ asmlinkage unsigned long sys_mmap(unsigned long addr, unsigned long len,
 		return -EINVAL;
 
 	if(sparc_cpu_model == sun4c) {
-		if(((addr >= 0x20000000) && (addr < 0xe0000000)) ||
-		   (((addr+len) >= 0x20000000) && ((addr+len) < 0xe0000000)))
+		if(((addr >= 0x20000000) && (addr < 0xe0000000)))
 			return current->mm->brk;
 	}
 
