@@ -1,11 +1,14 @@
-/* $Id: rtc.c,v 1.1 1996-08-10 17:49:20 ecd Exp $
+/* $Id: rtc.c,v 1.2 1996-08-21 23:15:43 ecd Exp $
  *
  * Linux/SPARC Real Time Clock Driver
  * Copyright (C) 1996 Thomas K. Dyas (tdyas@eden.rutgers.edu)
  *
  * This is a little driver that lets a user-level program access
  * the SPARC Mostek real time clock chip. It is no use unless you
- * use the hacked-up clock utility also provided to do anything.
+ * use the modified clock utility.
+ *
+ * Get the modified clock utility from:
+ *   ftp://vger.rutgers.edu/pub/linux/Sparc/userland/clock.c
  */
 
 #include <linux/module.h>
@@ -16,7 +19,6 @@
 #include <linux/fcntl.h>
 #include <asm/mostek.h>
 #include <asm/system.h>
-
 #include <asm/rtc.h>
 
 static int rtc_busy = 0;
@@ -53,13 +55,13 @@ void set_rtc_time(struct rtc_time *t)
 	cli();
 	regs->creg |= MSTK_CREG_WRITE;
 
-	regs->sec = BIN_TO_BCD(t->sec & MSTK_SEC_MASK);
-	regs->min = BIN_TO_BCD(t->min & MSTK_MIN_MASK);
-	regs->hour = BIN_TO_BCD(t->hour & MSTK_HOUR_MASK);
-	regs->dow = BIN_TO_BCD(t->dow & MSTK_DOW_MASK);
-	regs->dom = BIN_TO_BCD(t->dom & MSTK_DOM_MASK);
-	regs->month = BIN_TO_BCD(t->month & MSTK_MONTH_MASK);
-	regs->year = BIN_TO_BCD((t->year - MSTK_YEAR_ZERO) & MSTK_YEAR_MASK);
+	MSTK_SET_REG_SEC(regs,t->sec);
+	MSTK_SET_REG_MIN(regs,t->min);
+	MSTK_SET_REG_HOUR(regs,t->hour);
+	MSTK_SET_REG_DOW(regs,t->dow);
+	MSTK_SET_REG_DOM(regs,t->dom);
+	MSTK_SET_REG_MONTH(regs,t->month);
+	MSTK_SET_REG_YEAR(regs,t->year - MSTK_YEAR_ZERO);
 
 	regs->creg &= ~MSTK_CREG_WRITE;
 	restore_flags(flags);
@@ -140,7 +142,7 @@ static struct file_operations rtc_fops = {
 	rtc_release
 };
 
-static struct miscdevice rtc_dev = { SUN_MOSTEK_RTC_MINOR, "rtc", &rtc_fops };
+static struct miscdevice rtc_dev = { RTC_MINOR, "rtc", &rtc_fops };
 
 #ifdef MODULE
 int init_module(void)

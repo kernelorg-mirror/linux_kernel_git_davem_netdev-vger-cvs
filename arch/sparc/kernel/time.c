@@ -1,7 +1,8 @@
-/* $Id: time.c,v 1.14 1996-08-04 10:55:28 ecd Exp $
+/* $Id: time.c,v 1.15 1996-08-21 23:08:30 ecd Exp $
  * linux/arch/sparc/kernel/time.c
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
+ * Copyright (C) 1996 Thomas K. Dyas (tdyas@eden.rutgers.edu)
  *
  * This file handles the Sparc specific time handling details.
  */
@@ -24,14 +25,6 @@
 
 #if CONFIG_AP1000
 #include <asm/ap1000/apservice.h>
-#endif
-
-#ifndef BCD_TO_BIN
-#define BCD_TO_BIN(val) (((val)&15) + ((val)>>4)*10)
-#endif
-
-#ifndef BIN_TO_BCD
-#define BIN_TO_BCD(val) ((((val)/10)<<4) + (val)%10)
 #endif
 
 
@@ -123,13 +116,13 @@ static void kick_start_clock(void)
 	/* Turn off kick start and set a "valid" time and date. */
 	regs->creg |= MSTK_CREG_WRITE;
 	regs->hour &= ~MSTK_KICK_START;
-	regs->sec = BIN_TO_BCD(0);
-	regs->min = BIN_TO_BCD(0);
-	regs->hour = BIN_TO_BCD(0);
-	regs->dow = BIN_TO_BCD(5);
-	regs->dom = BIN_TO_BCD(1);
-	regs->month = BIN_TO_BCD(8);
-	regs->year = BIN_TO_BCD(1996 - MSTK_YEAR_ZERO);
+	MSTK_SET_REG_SEC(regs,0);
+	MSTK_SET_REG_MIN(regs,0);
+	MSTK_SET_REG_HOUR(regs,0);
+	MSTK_SET_REG_DOW(regs,5);
+	MSTK_SET_REG_DOM(regs,1);
+	MSTK_SET_REG_MONTH(regs,8);
+	MSTK_SET_REG_YEAR(regs,1996 - MSTK_YEAR_ZERO);
 	regs->creg &= ~MSTK_CREG_WRITE;
 
 	/* Ensure the kick start bit is off. If it isn't, turn it off. */
@@ -292,30 +285,37 @@ void do_settimeofday(struct timeval *tv)
 
 static int set_rtc_mmss(unsigned long nowtime)
 {
-	int retval = 0;
 	int real_seconds, real_minutes, mostek_minutes;
-	struct mostek48t02 *mregs = mstk48t02_regs;
+	struct mostek48t02 *regs = mstk48t02_regs;
 
-	if(!mregs)
-		retval = -1;
-	else {
-		mregs->creg |= MSTK_CREG_READ;
-		mostek_minutes = MSTK_REG_MIN(mregs);
-		mregs->creg &= ~MSTK_CREG_READ;
+	/* Not having a register set can lead to trouble. */
+	if (!regs) 
+		return -1;
 
-		real_seconds = nowtime % 60;
-		real_minutes = nowtime / 60;
-		if (((abs(real_minutes - mostek_minutes) + 15)/30) & 1)
-			real_minutes += 30;
-		real_minutes %= 60;
-		if (abs(real_minutes - mostek_minutes) < 30) {
-			mregs->creg |= MSTK_CREG_WRITE;
-			mregs->sec = real_seconds;
-			mregs->min = real_minutes;
-			mregs->creg &= ~MSTK_CREG_WRITE;
-		} else
-			retval = -1;
-	}
+	/* Read the current RTC minutes. */
+	regs->creg |= MSTK_CREG_READ;
+	mostek_minutes = MSTK_REG_MIN(regs);
+	regs->creg &= ~MSTK_CREG_READ;
 
-	return retval;
+	/*
+	 * since we're only adjusting minutes and seconds,
+	 * don't interfere with hour overflow. This avoids
+	 * messing with unknown time zones but requires your
+	 * RTC not to be off by more than 15 minutes
+	 */
+	real_seconds = nowtime % 60;
+	real_minutes = nowtime / 60;
+	if (((abs(real_minutes - mostek_minutes) + 15)/30) & 1)
+		real_minutes += 30;	/* correct for half hour time zone */
+	real_minutes %= 60;
+
+	if (abs(real_minutes - mostek_minutes) < 30) {
+		regs->creg |= MSTK_CREG_WRITE;
+		MSTK_SET_REG_SEC(regs,real_seconds);
+		MSTK_SET_REG_MIN(regs,real_minutes);
+		regs->creg &= ~MSTK_CREG_WRITE;
+	} else
+		return -1;
+
+	return 0;
 }

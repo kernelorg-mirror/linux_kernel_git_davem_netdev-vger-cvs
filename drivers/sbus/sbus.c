@@ -140,6 +140,9 @@ extern unsigned long iommu_init(int iommu_node, unsigned long memstart,
 #ifdef CONFIG_SUN_OPENPROMIO
 extern int openprom_init(void);
 #endif
+#ifdef CONFIG_SUN_MOSTEK_RTC
+extern int rtc_init(void);
+#endif
 
 unsigned long
 sbus_init(unsigned long memory_start, unsigned long memory_end)
@@ -259,6 +262,9 @@ sbus_init(unsigned long memory_start, unsigned long memory_end)
 	sun_console_init(); /* whee... */
 #ifdef CONFIG_SUN_OPENPROMIO
 	openprom_init();
+#endif
+#ifdef CONFIG_SUN_MOSTEK_RTC
+	rtc_init();
 #endif
 	return memory_start;
 }
