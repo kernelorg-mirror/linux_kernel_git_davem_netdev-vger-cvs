@@ -147,6 +147,7 @@ struct ipv4_config
 };
 
 extern struct ipv4_config ipv4_config;
+extern int sysctl_local_port_range[2];
 
 #define IS_ROUTER	(ip_statistics.IpForwarding == 1)
 

@@ -173,20 +173,24 @@ unsigned short udp_good_socknum(void)
 	int i, best, best_size_so_far;
 
 	SOCKHASH_LOCK();
+        if (start > sysctl_local_port_range[1] || start < sysctl_local_port_range[0])
+                start = sysctl_local_port_range[0];
 
-	/* Select initial not-so-random "best" */
-	best = PROT_SOCK + 1 + (start & 1023);
 	best_size_so_far = 32767;	/* "big" num */
-	result = best;
-	for (i = 0; i < UDP_HTABLE_SIZE; i++, result++) {
+        best = result = start;
+
+        for(i = 0; i < UDP_HTABLE_SIZE; i++, result++) {
 		struct sock *sk;
 		int size;
 
 		sk = udp_hash[result & (UDP_HTABLE_SIZE - 1)];
 
-		/* No clashes - take it */
-		if (!sk)
+                if(!sk) {
+                        if (result > sysctl_local_port_range[1])
+                                result = sysctl_local_port_range[0]
+                                        + ((result - sysctl_local_port_range[0]) & (UDP_HTABLE_SIZE - 1));
 			goto out;
+                }
 
 		/* Is this one better than our best so far? */
 		size = 0;
@@ -196,12 +200,19 @@ unsigned short udp_good_socknum(void)
 		} while((sk = sk->next) != NULL);
 		best_size_so_far = size;
 		best = result;
-next:
+        next:
 	}
 
-	while (udp_lport_inuse(best))
-		best += UDP_HTABLE_SIZE;
 	result = best;
+
+        for(;; result += UDP_HTABLE_SIZE) {
+                /* Get into range (but preserve hash bin)... */
+                if (result > sysctl_local_port_range[1])
+                        result = sysctl_local_port_range[0]
+                                + ((result - sysctl_local_port_range[0]) & (UDP_HTABLE_SIZE - 1));
+                if (!udp_lport_inuse(result))
+                        break;
+        }
 out:
 	start = result;
 	SOCKHASH_UNLOCK();

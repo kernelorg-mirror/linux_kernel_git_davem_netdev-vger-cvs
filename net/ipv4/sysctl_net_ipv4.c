@@ -215,6 +215,9 @@ ctl_table ipv4_table[] = {
 	 sizeof(int), 0644, NULL, &proc_dointvec},
 	{NET_TCP_MAX_SYN_BACKLOG, "tcp_max_syn_backlog", &sysctl_max_syn_backlog,
 	 sizeof(int), 0644, NULL, &proc_dointvec},
+         {NET_IPV4_LOCAL_PORT_RANGE, "ip_local_port_range",
+          &sysctl_local_port_range, sizeof(sysctl_local_port_range), 0644, 
+	  NULL, &proc_dointvec},
 	{0}
 };
 

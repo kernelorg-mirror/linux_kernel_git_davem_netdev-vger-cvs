@@ -143,10 +143,16 @@ tcp_syn_taildrop  - BOOLEAN
 tcp_max_syn_backlog - INTEGER
 	Undocumented (work in progress)
 
+ip_local_port_range - 2 INTEGERS
+	Defines the local port range that is used by TCP and UDP to
+	choose the local port. The first number is the first, the 
+	second the last local port number. For high-usage systems
+	change this to 32768-61000.
+
 Alexey Kuznetsov.
 kuznet@ms2.inr.ac.ru
 
 Updated by:
 Andi Kleen
 ak@muc.de
-$Id: ip-sysctl.txt,v 1.3 1997-08-22 19:22:00 freitag Exp $
+$Id: ip-sysctl.txt,v 1.4 1997-09-16 20:28:45 freitag Exp $

@@ -5,7 +5,7 @@
  *
  *		Implementation of the Transmission Control Protocol(TCP).
  *
- * Version:	$Id: tcp_ipv4.c,v 1.66 1997-09-16 17:16:28 freitag Exp $
+ * Version:	$Id: tcp_ipv4.c,v 1.67 1997-09-16 20:28:26 freitag Exp $
  *
  *		IPv4 specific functions
  *
@@ -88,6 +88,13 @@ struct sock *tcp_listening_hash[TCP_LHTABLE_SIZE];
  */
 struct sock *tcp_bound_hash[TCP_BHTABLE_SIZE];
 
+/*
+ * This array holds the first and last local port number.
+ * For high-usage systems, use sysctl to change this to
+ * 32768-61000
+ */
+int sysctl_local_port_range[2] = { 1024, 4999 };
+
 static __inline__ int tcp_hashfn(__u32 laddr, __u16 lport,
 				 __u32 faddr, __u16 fport)
 {
@@ -161,13 +168,15 @@ static __inline__ int tcp_lport_inuse(int num)
  */
 unsigned short tcp_good_socknum(void)
 {
-	static int start = PROT_SOCK;
+	static int start = 0;
 	static int binding_contour = 0;
 	int best = 0;
 	int size = 32767; /* a big num. */
 	int retval = 0, i, end, bc;
 
 	SOCKHASH_LOCK();
+        if (start > sysctl_local_port_range[1] || start < sysctl_local_port_range[0])
+		start = sysctl_local_port_range[0];
         i = tcp_bhashfn(start);
         end = i + TCP_BHTABLE_SIZE;
         bc = binding_contour;
@@ -207,8 +216,8 @@ verify:
 	best = retval;	/* mark the starting point to avoid infinite loops */
         while(tcp_lport_inuse(retval)) {
                	retval = tcp_bhashnext(retval,i);
-		if (retval > 32767)	/* Upper bound */
-			retval = tcp_bhashnext(PROT_SOCK,i);
+		if (retval > sysctl_local_port_range[1]) /* Upper bound */
+			retval = tcp_bhashnext(sysctl_local_port_range[0],i);
 		if (retval == best) {
 			/* This hash chain is full. No answer. */
 			retval = 0;
@@ -218,8 +227,6 @@ verify:
 
 done:
         start = (retval + 1);
-        if (start > 32767 || start < PROT_SOCK)
-                start = PROT_SOCK;
 	SOCKHASH_UNLOCK();
 
 	return retval;
