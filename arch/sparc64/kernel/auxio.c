@@ -55,7 +55,7 @@ found_sdev:
 			return;
 		}
 #endif
-		if(central_bus) {
+		if(central_bus || this_is_starfire) {
 			auxio_register = 0UL;
 			return;
 		}
