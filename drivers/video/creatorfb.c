@@ -1,4 +1,4 @@
-/* $Id: creatorfb.c,v 1.5 1998-07-13 12:47:12 jj Exp $
+/* $Id: creatorfb.c,v 1.6 1998-07-20 21:39:11 geert Exp $
  * creatorfb.c: Creator/Creator3D frame buffer driver
  *
  * Copyright (C) 1997,1998 Jakub Jelinek (jj@ultra.linux.cz)
@@ -390,7 +390,7 @@ static void ffb_loadcmap (struct fb_info_sbusfb *fb, int index, int count)
 
 static struct display_switch ffb_dispsw __initdata = {
 	ffb_setup, fbcon_redraw_bmove, ffb_clear, ffb_putc, ffb_putcs, ffb_revc, 
-	NULL, NULL, FONTWIDTHRANGE(1,16) /* Allow fontwidths up to 16 */
+	NULL, NULL, NULL, FONTWIDTHRANGE(1,16) /* Allow fontwidths up to 16 */
 };
 
 static void ffb_margins (struct fb_info_sbusfb *fb, struct display *p, int x_margin, int y_margin)

@@ -1,4 +1,4 @@
-/* $Id: cgsixfb.c,v 1.2 1998-07-13 12:47:14 jj Exp $
+/* $Id: cgsixfb.c,v 1.3 1998-07-20 21:39:09 geert Exp $
  * cgsixfb.c: CGsix (GX,GXplus) frame buffer driver
  *
  * Copyright (C) 1996,1998 Jakub Jelinek (jj@ultra.linux.cz)
@@ -450,7 +450,7 @@ static void cg6_loadcmap (struct fb_info_sbusfb *fb, int index, int count)
 
 static struct display_switch cg6_dispsw __initdata = {
 	cg6_setup, fbcon_redraw_bmove, cg6_clear, cg6_putc, cg6_putcs, cg6_revc, 
-	NULL, NULL, FONTWIDTHRANGE(1,16) /* Allow fontwidths up to 16 */
+	NULL, NULL, NULL, FONTWIDTHRANGE(1,16) /* Allow fontwidths up to 16 */
 };
 
 static void cg6_setcursormap (struct fb_info_sbusfb *fb, u8 *red, u8 *green, u8 *blue)

@@ -1103,6 +1103,8 @@ static int fbcon_switch(struct vc_data *conp)
 
     if (info && info->switch_con)
 	(*info->switch_con)(conp->vc_num, info);
+    if (p->dispsw && p->dispsw->clear_margins)
+	p->dispsw->clear_margins(conp, p);
     return 1;
 }
 
