@@ -110,7 +110,7 @@ function comment () {
 }
 
 #
-# Define a boolean to a specific value
+# Define a boolean to a specific value.
 #
 function define_bool () {
 	eval $1=$2
