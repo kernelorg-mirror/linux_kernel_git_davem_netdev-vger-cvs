@@ -1,4 +1,4 @@
-/* $Id: ptifddi.c,v 1.4 1997-04-01 02:21:07 davem Exp $
+/* $Id: ptifddi.c,v 1.5 1997-04-16 10:27:27 jj Exp $
  * ptifddi.c: Network driver for Performance Technologies single-attach
  *            and dual-attach FDDI sbus cards.
  *
@@ -7,6 +7,8 @@
 
 static char *version =
         "ptifddi.c:v1.0 10/Dec/96 David S. Miller (davem@caipfs.rutgers.edu)\n";
+
+#include <linux/init.h>
 
 #include "ptifddi.h"
 
@@ -38,7 +40,7 @@ static inline void pti_clear_dpram(struct ptifddi *pp)
 
 #define CARD_TEST_TIMEOUT	100000
 
-static int pti_card_test(struct ptifddi *pp)
+static inline int pti_card_test(struct ptifddi *pp)
 {
 	struct dfddi_ram *rp	= pp->dpram;
 	unsigned char *code	= &rp->loader;
@@ -75,7 +77,7 @@ static int pti_card_test(struct ptifddi *pp)
 	return 1;
 }
 
-static void pti_init_firmware_loader(struct ptifddi *pp)
+static inline void pti_init_firmware_loader(struct ptifddi *pp)
 {
 	struct dfddi_ram *rp = pp->dpram;
 	int i;
@@ -84,7 +86,7 @@ static void pti_init_firmware_loader(struct ptifddi *pp)
 		rp->loader.loader_firmware[i] = firmware_loader[i];
 }
 
-static void pti_load_main_firmware(struct ptifddi *pp)
+static inline void pti_load_main_firmware(struct ptifddi *pp)
 {
 	struct dfddi_ram *rp		= pp->dpram;
 	struct dpram_loader *lp		= &rp.loader;
@@ -146,7 +148,7 @@ static void pti_set_multicast(struct device *dev)
 {
 }
 
-static int pti_fddi_init(struct device *dev, struct linux_sbus_device *sdev, int num)
+static inline int pti_fddi_init(struct device *dev, struct linux_sbus_device *sdev, int num)
 {
 	static unsigned version_printed = 0;
 	struct ptifddi *pp;
@@ -210,7 +212,7 @@ static int pti_fddi_init(struct device *dev, struct linux_sbus_device *sdev, int
 	pti_load_main_firmware(pp);
 }
 
-int ptifddi_sbus_probe(struct device *dev)
+__initfunc(int ptifddi_sbus_probe(struct device *dev))
 {
 	struct linux_sbus *bus;
 	struct linux_sbus_device *sdev = 0;

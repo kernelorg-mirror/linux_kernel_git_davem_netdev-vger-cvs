@@ -22,6 +22,8 @@ extern void __up(struct semaphore * sem);
 
 #define sema_init(sem, val)	atomic_set(&((sem)->count), val)
 
+#define wake_one_more(sem)      atomic_inc(&sem->waking);
+
 extern __inline__ int waking_non_zero(struct semaphore *sem)
 {
         unsigned long flags;

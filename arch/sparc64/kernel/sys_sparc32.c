@@ -1,4 +1,4 @@
-/* $Id: sys_sparc32.c,v 1.4 1997-04-14 17:04:45 jj Exp $
+/* $Id: sys_sparc32.c,v 1.5 1997-04-16 10:27:16 jj Exp $
  * sys_sparc32.c: Conversion between 32bit and 64bit native syscalls.
  *
  * Copyright (C) 1997 Jakub Jelinek (jj@sunsite.mff.cuni.cz)
@@ -72,7 +72,6 @@ extern asmlinkage long sys_read(unsigned int fd, char * buf, unsigned long count
 extern asmlinkage long sys_write(unsigned int fd, const char * buf, unsigned long count);
 extern asmlinkage long sys_readv(unsigned long fd, const struct iovec * vector, unsigned long count);
 extern asmlinkage long sys_writev(unsigned long fd, const struct iovec * vector, unsigned long count);
-extern asmlinkage int sys_getdents(unsigned int fd, void * dirent, unsigned int count);
 extern asmlinkage int sys_select(int n, fd_set *inp, fd_set *outp, fd_set *exp, struct timeval *tvp);
 extern asmlinkage int sys_poll(struct pollfd * ufds, unsigned int nfds, int timeout);
 extern asmlinkage int sys_newstat(char * filename, struct stat * statbuf);
@@ -565,15 +564,186 @@ asmlinkage long sys32_writev(u32 fd, u32 vector, u32 count)
 	return ret;
 }
 
-/* Continue here... */
+/* readdir & getdents */
+
+#define NAME_OFFSET(de) ((int) ((de)->d_name - (char *) (de)))
+#define ROUND_UP(x) (((x)+sizeof(long)-1) & ~(sizeof(long)-1))
+
+struct old_linux_dirent32 {
+	u32		d_ino;
+	u32		d_offset;
+	unsigned short	d_namlen;
+	char		d_name[1];
+};
+
+struct readdir_callback32 {
+	struct old_linux_dirent32 * dirent;
+	int count;
+};
+
+static int fillonedir(void * __buf, const char * name, int namlen, off_t offset, ino_t ino)
+{
+	struct readdir_callback32 * buf = (struct readdir_callback32 *) __buf;
+	struct old_linux_dirent32 * dirent;
+
+	if (buf->count)
+		return -EINVAL;
+	buf->count++;
+	dirent = buf->dirent;
+	put_user(ino, &dirent->d_ino);
+	put_user(offset, &dirent->d_offset);
+	put_user(namlen, &dirent->d_namlen);
+	copy_to_user(dirent->d_name, name, namlen);
+	put_user(0, dirent->d_name + namlen);
+	return 0;
+}
+
+asmlinkage int old32_readdir(unsigned int fd, u32 dirent, unsigned int count)
+{
+	int error = -EBADF;
+	struct file * file;
+	struct readdir_callback32 buf;
+
+	lock_kernel();
+	if (fd >= NR_OPEN || !(file = current->files->fd[fd]))
+		goto out;
+	error = -ENOTDIR;
+	if (!file->f_op || !file->f_op->readdir)
+		goto out;
+	error = verify_area(VERIFY_WRITE, A(dirent), sizeof(struct old_linux_dirent32));
+	if (error)
+		goto out;
+	buf.count = 0;
+	buf.dirent = (struct old_linux_dirent32 *)A(dirent);
+	error = file->f_op->readdir(file->f_inode, file, &buf, fillonedir);
+	if (error < 0)
+		goto out;
+	error = buf.count;
+out:
+	unlock_kernel();
+	return error;
+}
+
+struct linux_dirent32 {
+	u32		d_ino;
+	u32		d_off;
+	unsigned short	d_reclen;
+	char		d_name[1];
+};
+
+struct getdents_callback32 {
+	struct linux_dirent32 * current_dir;
+	struct linux_dirent32 * previous;
+	int count;
+	int error;
+};
+
+static int filldir(void * __buf, const char * name, int namlen, off_t offset, ino_t ino)
+{
+	struct linux_dirent32 * dirent;
+	struct getdents_callback32 * buf = (struct getdents_callback32 *) __buf;
+	int reclen = ROUND_UP(NAME_OFFSET(dirent) + namlen + 1);
+
+	buf->error = -EINVAL;	/* only used if we fail.. */
+	if (reclen > buf->count)
+		return -EINVAL;
+	dirent = buf->previous;
+	if (dirent)
+		put_user(offset, &dirent->d_off);
+	dirent = buf->current_dir;
+	buf->previous = dirent;
+	put_user(ino, &dirent->d_ino);
+	put_user(reclen, &dirent->d_reclen);
+	copy_to_user(dirent->d_name, name, namlen);
+	put_user(0, dirent->d_name + namlen);
+	((char *) dirent) += reclen;
+	buf->current_dir = dirent;
+	buf->count -= reclen;
+	return 0;
+}
+
 asmlinkage int sys32_getdents(unsigned int fd, u32 dirent, unsigned int count)
 {
-	return sys_getdents(fd, (void *)A(dirent), count);
+	struct file * file;
+	struct linux_dirent32 * lastdirent;
+	struct getdents_callback32 buf;
+	int error = -EBADF;
+
+	lock_kernel();
+	if (fd >= NR_OPEN || !(file = current->files->fd[fd]))
+		goto out;
+	error = -ENOTDIR;
+	if (!file->f_op || !file->f_op->readdir)
+		goto out;
+	error = verify_area(VERIFY_WRITE, A(dirent), count);
+	if (error)
+		goto out;
+	buf.current_dir = (struct linux_dirent32 *) A(dirent);
+	buf.previous = NULL;
+	buf.count = count;
+	buf.error = 0;
+	error = file->f_op->readdir(file->f_inode, file, &buf, filldir);
+	if (error < 0)
+		goto out;
+	lastdirent = buf.previous;
+	if (!lastdirent) {
+		error = buf.error;
+	} else {
+		put_user(file->f_pos, &lastdirent->d_off);
+		error = count - buf.count;
+	}
+out:
+	unlock_kernel();
+	return error;
 }
+
+/* end of readdir & getdents */
 
 asmlinkage int sys32_select(int n, u32 inp, u32 outp, u32 exp, u32 tvp)
 {
-	return sys_select(n, (fd_set *)A(inp), (fd_set *)A(outp), (fd_set *)A(exp), (struct timeval *)A(tvp));
+	unsigned long old_fs;
+	char *p;
+	u32 *q;
+	int i, ret = -EINVAL, nn;
+	u32 *Inp, *Outp, *Exp;
+	
+	if (n < 0 || n > PAGE_SIZE*2) return -EINVAL;
+	lock_kernel ();
+	p = __get_free_page (GFP_KERNEL);
+	if (!p) goto out;
+	q = (u32 *)p;
+	nn = (n + 8 * sizeof(unsigned long) - 1) / (8 * sizeof (unsigned long));
+	Inp = (u32 *)A(inp); Outp = (u32 *)A(outp); Exp = (u32 *)A(exp);
+	ret = -EFAULT;
+	for (i = 0; i < ret; i++, Inp += 2, Outp += 2, Exp += 2, q += 2) {
+		if (__get_user (q[1], Inp) ||
+		    __get_user (q[0], Inp+1) ||
+		    __get_user (q[1+PAGE_SIZE/4], Outp) ||
+		    __get_user (q[PAGE_SIZE/4], Outp+1) ||
+		    __get_user (q[1+PAGE_SIZE/2], Exp) ||
+		    __get_user (q[PAGE_SIZE/2], Exp+1))
+			goto out;
+	}
+	old_fs = get_fs ();
+	set_fs (KERNEL_DS);
+	ret = sys_select(n, (fd_set *)p, (fd_set *)(p + PAGE_SIZE/4), (fd_set *)(p + PAGE_SIZE/2), (struct timeval *)A(tvp));
+	set_fs (old_fs);
+	q = (u32 *)p;
+	Inp = (u32 *)A(inp); Outp = (u32 *)A(outp); Exp = (u32 *)A(exp);
+	for (i = 0; i < ret; i++, Inp += 2, Outp += 2, Exp += 2, q += 2) {
+		if (__put_user (q[1], Inp) ||
+		    __put_user (q[0], Inp+1) ||
+		    __put_user (q[1+PAGE_SIZE/4], Outp) ||
+		    __put_user (q[PAGE_SIZE/4], Outp+1) ||
+		    __put_user (q[1+PAGE_SIZE/2], Exp) ||
+		    __put_user (q[PAGE_SIZE/2], Exp+1)) {
+		    	ret = -EFAULT;
+			goto out;
+		}
+	}
+out:
+	free_page ((unsigned long)p);
+	return ret;
 }
 
 asmlinkage int sys32_poll(u32 ufds, unsigned int nfds, int timeout)
@@ -581,6 +751,7 @@ asmlinkage int sys32_poll(u32 ufds, unsigned int nfds, int timeout)
 	return sys_poll((struct pollfd *)A(ufds), nfds, timeout);
 }
 
+/* Continue here */
 asmlinkage int sys32_newstat(u32 filename, u32 statbuf)
 {
 	return sys_newstat((char *)A(filename), (struct stat *)A(statbuf));
