@@ -259,7 +259,7 @@ void EndSysctl(void)
 static int proc_dosecurestring(ctl_table *table, int write, struct file *filp,
 		  void *buffer, size_t *lenp)
 {
-	int len;
+	size_t len;
 	char *p, c=0;
 	char String[256];
 	
