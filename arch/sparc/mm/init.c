@@ -1,4 +1,4 @@
-/*  $Id: init.c,v 1.54 1998-02-05 14:19:27 jj Exp $
+/*  $Id: init.c,v 1.55 1998-02-12 15:48:58 jj Exp $
  *  linux/arch/sparc/mm/init.c
  *
  *  Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -34,9 +34,7 @@ extern void show_net_buffers(void);
 struct sparc_phys_banks sp_banks[SPARC_PHYS_BANKS];
 unsigned long sparc_unmapped_base;
 
-#ifndef __SMP__
 struct pgtable_cache_struct pgt_quicklists;
-#endif
 
 /* References to section boundaries */
 extern char __init_begin, __init_end, etext;

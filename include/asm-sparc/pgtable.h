@@ -1,4 +1,4 @@
-/* $Id: pgtable.h,v 1.70 1998-02-05 14:19:57 jj Exp $ */
+/* $Id: pgtable.h,v 1.71 1998-02-12 15:49:18 jj Exp $ */
 #ifndef _SPARC_PGTABLE_H
 #define _SPARC_PGTABLE_H
 
@@ -22,6 +22,7 @@
 #include <asm/oplib.h>
 #include <asm/sbus.h>
 #include <asm/btfixup.h>
+#include <asm/spinlock.h>
 
 extern void load_mmu(void);
 extern int io_remap_page_range(unsigned long from, unsigned long to,
@@ -329,34 +330,35 @@ BTFIXUPDEF_CALL(pte_t *, pte_offset, pmd_t *, unsigned long)
 /* Find an entry in the third-level page table.. */ 
 #define pte_offset(dir,addr) BTFIXUP_CALL(pte_offset)(dir,addr)
 
-#ifdef __SMP__
-#include <asm/smp.h>
-#define pgt_quicklists	(cpu_data[smp_processor_id()])
-#else
 extern struct pgtable_cache_struct {
 	unsigned long *pgd_cache;
-	unsigned long *pmd_cache;
 	unsigned long *pte_cache;
 	unsigned long pgtable_cache_sz;
+	spinlock_t pgd_spinlock;
+	spinlock_t pte_spinlock;
 } pgt_quicklists;
-#endif
 #define pgd_quicklist           (pgt_quicklists.pgd_cache)
-#define pmd_quicklist           (pgt_quicklists.pmd_cache)
+#define pmd_quicklist           ((unsigned long *)0)
 #define pte_quicklist           (pgt_quicklists.pte_cache)
+#define pgd_spinlock		(pgt_quicklists.pgd_spinlock)
+#define pte_spinlock		(pgt_quicklists.pte_spinlock)
 #define pgtable_cache_size      (pgt_quicklists.pgtable_cache_sz)
 
 BTFIXUPDEF_CALL(pte_t *, get_pte_fast, void)
-BTFIXUPDEF_CALL(pmd_t *, get_pmd_fast, void)
 BTFIXUPDEF_CALL(pgd_t *, get_pgd_fast, void)
 BTFIXUPDEF_CALL(void,    free_pte_slow, pte_t *)
-BTFIXUPDEF_CALL(void,    free_pmd_slow, pmd_t *)
 BTFIXUPDEF_CALL(void,    free_pgd_slow, pgd_t *)
 
 #define get_pte_fast() BTFIXUP_CALL(get_pte_fast)()
-#define get_pmd_fast() BTFIXUP_CALL(get_pmd_fast)()
+extern __inline__ pmd_t *get_pmd_fast(void)
+{
+	return (pmd_t *)0;
+}
 #define get_pgd_fast() BTFIXUP_CALL(get_pgd_fast)()
 #define free_pte_slow(pte) BTFIXUP_CALL(free_pte_slow)(pte)
-#define free_pmd_slow(pmd) BTFIXUP_CALL(free_pmd_slow)(pmd)
+extern __inline__ void free_pmd_slow(pmd_t *pmd)
+{
+}
 #define free_pgd_slow(pgd) BTFIXUP_CALL(free_pgd_slow)(pgd)
 
 /*

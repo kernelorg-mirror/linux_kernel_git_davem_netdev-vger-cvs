@@ -1,4 +1,4 @@
-/* $Id: sun4c.c,v 1.158 1998-02-08 07:58:52 ecd Exp $
+/* $Id: sun4c.c,v 1.159 1998-02-12 15:49:08 jj Exp $
  * sun4c.c: Doing in software what should be done in hardware.
  *
  * Copyright (C) 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -2503,10 +2503,6 @@ static void sun4c_free_pte_slow(pte_t *pte)
 	free_page((unsigned long)pte);
 }
 
-static void sun4c_free_pmd_slow(pmd_t *pmd)
-{
-}
-
 static void sun4c_free_pgd_slow(pgd_t *pgd)
 {
 	free_page((unsigned long)pgd);
@@ -2529,8 +2525,8 @@ extern __inline__ pgd_t *sun4c_get_pgd_fast(void)
 {
 	unsigned long *ret;
 
-	if((ret = pgd_quicklist) != NULL) {
-		pgd_quicklist = (unsigned long *)(*ret);
+	if((ret = pte_quicklist) != NULL) {
+		pte_quicklist = (unsigned long *)(*ret);
 		ret[0] = ret[1];
 		pgtable_cache_size--;
 	} else
@@ -2540,8 +2536,8 @@ extern __inline__ pgd_t *sun4c_get_pgd_fast(void)
 
 extern __inline__ void sun4c_free_pgd_fast(pgd_t *pgd)
 {
-	*(unsigned long *)pgd = (unsigned long) pgd_quicklist;
-	pgd_quicklist = (unsigned long *) pgd;
+	*(unsigned long *)pgd = (unsigned long) pte_quicklist;
+	pte_quicklist = (unsigned long *) pgd;
 	pgtable_cache_size++;
 }
 
@@ -2624,11 +2620,6 @@ static void sun4c_pgd_free(pgd_t *pgd)
 static pgd_t *sun4c_pgd_alloc(void)
 {
 	return sun4c_get_pgd_fast();
-}
-
-static pmd_t *sun4c_get_pmd_fast(void)
-{
-	return (pmd_t *)0;
 }
 
 /* There are really two cases of aliases to watch out for, and these
@@ -2796,10 +2787,8 @@ __initfunc(void ld_mmu_sun4c(void))
 	
 	/* Functions */
 	BTFIXUPSET_CALL(get_pte_fast, sun4c_pte_get, BTFIXUPCALL_NORM);
-	BTFIXUPSET_CALL(get_pmd_fast, sun4c_get_pmd_fast, BTFIXUPCALL_RETINT(0));
 	BTFIXUPSET_CALL(get_pgd_fast, sun4c_pgd_alloc, BTFIXUPCALL_NORM);
 	BTFIXUPSET_CALL(free_pte_slow, sun4c_free_pte_slow, BTFIXUPCALL_NORM);
-	BTFIXUPSET_CALL(free_pmd_slow, sun4c_free_pmd_slow, BTFIXUPCALL_NOP);
 	BTFIXUPSET_CALL(free_pgd_slow, sun4c_free_pgd_slow, BTFIXUPCALL_NORM);
 
 	BTFIXUPSET_CALL(flush_cache_all, sun4c_flush_cache_all, BTFIXUPCALL_NORM);

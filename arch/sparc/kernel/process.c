@@ -1,4 +1,4 @@
-/*  $Id: process.c,v 1.106 1998-02-08 07:58:41 ecd Exp $
+/*  $Id: process.c,v 1.107 1998-02-12 15:48:52 jj Exp $
  *  linux/arch/sparc/kernel/process.c
  *
  *  Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -40,6 +40,7 @@
 #include <asm/elf.h>
 
 extern void fpsave(unsigned long *, unsigned long *, void *, unsigned long *);
+extern void srmmu_check_pgt_cache(void);
 
 struct task_struct *current_set[NR_CPUS] = {&init_task, };
 
@@ -91,9 +92,9 @@ asmlinkage int sys_idle(void)
 				}
 			}
 			restore_flags(flags);
-		}
-		
-		check_pgt_cache();
+			check_pgt_cache();
+		} else
+			srmmu_check_pgt_cache();
 		schedule();
 	}
 	ret = 0;
@@ -111,7 +112,7 @@ int cpu_idle(void *unused)
 
 	current->priority = -100;
 	while(1) {
-		check_pgt_cache();
+		srmmu_check_pgt_cache();
 		/*
 		 * tq_scheduler currently assumes we're running in a process
 		 * context (ie that we hold the kernel lock..)

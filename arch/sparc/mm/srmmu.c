@@ -1,4 +1,4 @@
-/* $Id: srmmu.c,v 1.161 1998-02-05 14:19:10 jj Exp $
+/* $Id: srmmu.c,v 1.162 1998-02-12 15:49:02 jj Exp $
  * srmmu.c:  SRMMU specific routines for memory management.
  *
  * Copyright (C) 1995 David S. Miller  (davem@caip.rutgers.edu)
@@ -30,6 +30,7 @@
 #include <asm/a.out.h>
 #include <asm/mmu_context.h>
 #include <asm/io-unit.h>
+#include <asm/spinlock.h>
 
 /* Now the cpu specific definitions. */
 #include <asm/viking.h>
@@ -106,8 +107,8 @@ static struct srmmu_trans {
 #define SRMMU_HASHSZ	256
 
 /* Not static, viking.S uses it. */
-struct srmmu_trans *srmmu_v2p_hash[SRMMU_HASHSZ];
-static struct srmmu_trans *srmmu_p2v_hash[SRMMU_HASHSZ];
+unsigned long srmmu_v2p_hash[SRMMU_HASHSZ];
+static unsigned long srmmu_p2v_hash[SRMMU_HASHSZ];
 
 #define srmmu_ahashfn(addr)	((addr) >> 24)
 
@@ -121,20 +122,20 @@ int viking_mxcc_present = 0;
  */
 static inline unsigned long srmmu_v2p(unsigned long vaddr)
 {
-	struct srmmu_trans *tp = srmmu_v2p_hash[srmmu_ahashfn(vaddr)];
-
-	if(tp)
-		return (vaddr - tp->vbase + tp->pbase);
+	unsigned long off = srmmu_v2p_hash[srmmu_ahashfn(vaddr)];
+	
+	if (off != 0xffffffffUL)
+		return (vaddr + off);
 	else
 		return 0xffffffffUL;
 }
 
 static inline unsigned long srmmu_p2v(unsigned long paddr)
 {
-	struct srmmu_trans *tp = srmmu_p2v_hash[srmmu_ahashfn(paddr)];
-
-	if(tp)
-		return (paddr - tp->pbase + tp->vbase);
+	unsigned long off = srmmu_p2v_hash[srmmu_ahashfn(paddr)];
+	
+	if (off != 0xffffffffUL)
+		return (paddr - off);
 	else
 		return 0xffffffffUL;
 }
@@ -373,364 +374,132 @@ static void srmmu_update_rootmmu_dir(struct task_struct *tsk, pgd_t *pgdp)
 	}
 }
 
-static inline void srmmu_putpage(unsigned long page)
+static inline pte_t *srmmu_get_pte_fast(void)
 {
-	free_page(page);
-}
-
-#define LC_HIGH_WATER	128
-#define BC_HIGH_WATER	32
-
-static unsigned long *lcnks = 0;
-static unsigned long *bcnks = 0;
-static int lcwater = 0;
-static int bcwater = 0;
-static int chunk_pages = 0;
-static int clct_pages = 0;
-
-#define RELAX_JIFFIES	16
-
-static int lcjiffies;
-static int bcjiffies;
-
-struct chunk {
-	struct chunk *next;
-	struct chunk *prev;
-	struct chunk *npage;
-	struct chunk *ppage;
-	int count;
-};
-
-static int garbage_calls = 0;
-
-#define OTHER_PAGE(p,q)	(((unsigned long)(p) ^ (unsigned long)(q)) & PAGE_MASK)
-
-static int garbage_collect(unsigned long **cnks, int n, int cpp)
-{
-	struct chunk *root = (struct chunk *)*cnks;
-	struct chunk *p, *q, *curr, *next;
-	int water = n;
-
-	next = root->next;
-	curr = root->prev = root->next = root->npage = root->ppage = root;
-	root->count = 1;
-
-	garbage_calls++;
-
-	while (--n) {
-		p = next;
-		next = next->next;
-
-		if (OTHER_PAGE(p, curr)) {
-
-			q = curr->npage;
-			while (q != curr) {
-				if (!OTHER_PAGE(p, q))
-					break;
-				q = q->npage;
-			}
-
-			if (q == curr) {
-
-				(p->npage = curr->npage)->ppage = p;
-				curr->npage = p;
-				p->ppage = curr;
-
-				p->next = p->prev = p;
-				p->count = 1;
-
-				curr = p;
-
-				continue;
-			}
-			curr = q;
-		}
-
-		(p->next = curr->next)->prev = p;
-		curr->next = p;
-		p->prev = curr;
-
-		if (++curr->count == cpp) {
-
-			q = curr->npage;
-			if (curr == q) {
-
-				srmmu_putpage((unsigned long)curr & PAGE_MASK);
-				water -= cpp;
-
-				clct_pages++;
-				chunk_pages--;
-
-				if (--n) {
-					p = next;
-					next = next->next;
-
-					curr = root->prev =
-						root->next = root->npage =
-						root->ppage = root = p;
-					root->count = 1;
-
-					continue;
-				}
-				return 0;
-			}
-
-			if (curr == root)
-				root = q;
-
-			curr->ppage->npage = q;
-			q->ppage = curr->ppage;
-
-			srmmu_putpage((unsigned long)curr & PAGE_MASK);
-			water -= cpp;
-
-			clct_pages++;
-			chunk_pages--;
-
-			curr = q;
-		}
+	struct page *ret;
+	
+	spin_lock(&pte_spinlock);
+	if ((ret = (struct page *)pte_quicklist) != NULL) {
+		unsigned int mask = (unsigned int)ret->pprev_hash;
+		unsigned int tmp, off;
+		
+		if (mask & 0xff)
+			for (tmp = 0x001, off = 0; (mask & tmp) == 0; tmp <<= 1, off += 256);
+		else
+			for (tmp = 0x100, off = 2048; (mask & tmp) == 0; tmp <<= 1, off += 256);
+		(unsigned int)ret->pprev_hash = mask & ~tmp;
+		if (!(mask & ~tmp))
+			pte_quicklist = (unsigned long *)ret->next_hash;
+		ret = (struct page *)(PAGE_OFFSET + (ret->map_nr << PAGE_SHIFT) + off);
+		pgtable_cache_size--;
 	}
+	spin_unlock(&pte_spinlock);
+	return (pte_t *)ret;
+}
 
-	p = root;
-	while (p->npage != root) {
-		p->prev->next = p->npage;
-		p = p->npage;
+static inline pte_t *srmmu_get_pte_slow(void)
+{
+	pte_t *ret;
+	struct page *page;
+	
+	ret = (pte_t *)get_free_page(GFP_KERNEL);
+	if (ret) {
+		page = mem_map + MAP_NR(ret);
+		flush_chunk((unsigned long)ret);
+		(unsigned int)page->pprev_hash = 0xfffe;
+		spin_lock(&pte_spinlock);
+		(unsigned long *)page->next_hash = pte_quicklist;
+		pte_quicklist = (unsigned long *)page;
+		pgtable_cache_size += 15;
 	}
-
-	*cnks = (unsigned long *)root;
-	return water;
+	return ret;
 }
 
-static unsigned long *get_small_chunk(void)
+static inline pgd_t *srmmu_get_pgd_fast(void)
 {
-	unsigned long *rval;
-	unsigned long flags;
+	struct page *ret;
 
-	save_and_cli(flags);
-	if(lcwater) {
-		lcwater--;
-		rval = lcnks;
-		lcnks = (unsigned long *) *rval;
-	} else {
-		rval = (unsigned long *) __get_free_page(GFP_KERNEL);
-
-		if(!rval) {
-			restore_flags(flags);
-			return 0;
-		}
-		chunk_pages++;
-
-		lcnks = (rval + 64);
-
-		/* Cache stomping, I know... */
-		*(rval + 64) = (unsigned long) (rval + 128);
-		*(rval + 128) = (unsigned long) (rval + 192);
-		*(rval + 192) = (unsigned long) (rval + 256);
-		*(rval + 256) = (unsigned long) (rval + 320);
-		*(rval + 320) = (unsigned long) (rval + 384);
-		*(rval + 384) = (unsigned long) (rval + 448);
-		*(rval + 448) = (unsigned long) (rval + 512);
-		*(rval + 512) = (unsigned long) (rval + 576);
-		*(rval + 576) = (unsigned long) (rval + 640);
-		*(rval + 640) = (unsigned long) (rval + 704);
-		*(rval + 704) = (unsigned long) (rval + 768);
-		*(rval + 768) = (unsigned long) (rval + 832);
-		*(rval + 832) = (unsigned long) (rval + 896);
-		*(rval + 896) = (unsigned long) (rval + 960);
-		*(rval + 960) = 0;
-		lcwater = 15;
+	spin_lock(&pgd_spinlock);	
+	if ((ret = (struct page *)pgd_quicklist) != NULL) {
+		unsigned int mask = (unsigned int)ret->pprev_hash;
+		unsigned int tmp, off;
+		
+		for (tmp = 0x001, off = 0; (mask & tmp) == 0; tmp <<= 1, off += 1024);
+		(unsigned int)ret->pprev_hash = mask & ~tmp;
+		if (!(mask & ~tmp))
+			pgd_quicklist = (unsigned long *)ret->next_hash;
+		ret = (struct page *)(PAGE_OFFSET + (ret->map_nr << PAGE_SHIFT) + off);
+		pgtable_cache_size--;
 	}
-	lcjiffies = jiffies;
-	restore_flags(flags);
-	memset(rval, 0, 256);
-	flush_chunk((unsigned long)rval);
-	return rval;
+	spin_unlock(&pgd_spinlock);
+	return (pte_t *)ret;
 }
 
-static inline void free_small_chunk(unsigned long *it)
+static inline pgd_t *srmmu_get_pgd_slow(void)
 {
-	unsigned long flags;
-
-	save_and_cli(flags);
-	*it = (unsigned long) lcnks;
-	lcnks = it;
-	lcwater++;
-
-	if ((lcwater > LC_HIGH_WATER) &&
-	    (jiffies > lcjiffies + RELAX_JIFFIES))
-		lcwater = garbage_collect(&lcnks, lcwater, 16);
-
-	restore_flags(flags);
-}
-
-static unsigned long *get_big_chunk(void)
-{
-	unsigned long *rval;
-	unsigned long flags;
-
-	save_and_cli(flags);
-	if(bcwater) {
-		bcwater--;
-		rval = bcnks;
-		bcnks = (unsigned long *) *rval;
-	} else {
-		rval = (unsigned long *) __get_free_page(GFP_KERNEL);
-
-		if(!rval) {
-			restore_flags(flags);
-			return 0;
-		}
-		chunk_pages++;
-
-		bcnks = (rval + 256);
-
-		/* Cache stomping, I know... */
-		*(rval + 256) = (unsigned long) (rval + 512);
-		*(rval + 512) = (unsigned long) (rval + 768);
-		*(rval + 768) = 0;
-		bcwater = 3;
+	pgd_t *ret;
+	struct page *page;
+	
+	ret = (pgd_t *)get_free_page(GFP_KERNEL);
+	if (ret) {
+		page = mem_map + MAP_NR(ret);
+		flush_chunk((unsigned long)ret);
+		(unsigned int)page->pprev_hash = 0xe;
+		spin_lock(&pgd_spinlock);
+		(unsigned long *)page->next_hash = pgd_quicklist;
+		pgd_quicklist = (unsigned long *)page;
+		pgtable_cache_size += 3;
 	}
-	bcjiffies = jiffies;
-	restore_flags(flags);
-	memset(rval, 0, 1024);
-	flush_chunk((unsigned long)rval);
-	return rval;
-}
-
-static inline void free_big_chunk(unsigned long *it)
-{
-	unsigned long flags;
-
-	save_and_cli(flags);
-	*it = (unsigned long) bcnks;
-	bcnks = it;
-	bcwater++;
-
-	if ((bcwater > BC_HIGH_WATER) &&
-	    (jiffies > bcjiffies + RELAX_JIFFIES))
-		bcwater = garbage_collect(&bcnks, bcwater, 4);
-
-	restore_flags(flags);
-}
-
-#define NEW_PGD() (pgd_t *) get_big_chunk()
-#define NEW_PMD() (pmd_t *) get_small_chunk()
-#define NEW_PTE() (pte_t *) get_small_chunk()
-#define FREE_PGD(chunk) free_big_chunk((unsigned long *)(chunk))
-#define FREE_PMD(chunk) free_small_chunk((unsigned long *)(chunk))
-#define FREE_PTE(chunk) free_small_chunk((unsigned long *)(chunk))
-
-static pte_t *srmmu_get_pte_fast(void)
-{
-	return (pte_t *)0;
-}
-
-static pmd_t *srmmu_get_pmd_fast(void)
-{
-	return (pmd_t *)0;
-}
-
-static pgd_t *srmmu_get_pgd_fast(void)
-{
-	return (pgd_t *)0;
+	return ret;
 }
 
 static void srmmu_free_pte_slow(pte_t *pte)
 {
-/* TBD */
-}
-
-static void srmmu_free_pmd_slow(pmd_t *pmd)
-{
-/* TBD */
 }
 
 static void srmmu_free_pgd_slow(pgd_t *pgd)
 {
-/* TBD */
 }
 
-/*
- * Allocate and free page tables. The xxx_kernel() versions are
- * used to allocate a kernel page table - this turns on ASN bits
- * if any, and marks the page tables reserved.
- */
-static void srmmu_pte_free_kernel(pte_t *pte)
+static inline void srmmu_pte_free(pte_t *pte)
 {
-	FREE_PTE(pte);
-}
+	struct page *page = mem_map + MAP_NR(pte);
 
-static pte_t *srmmu_pte_alloc_kernel(pmd_t *pmd, unsigned long address)
-{
-	address = (address >> PAGE_SHIFT) & (SRMMU_PTRS_PER_PTE - 1);
-	if(srmmu_pmd_none(*pmd)) {
-		pte_t *page = NEW_PTE();
-		if(srmmu_pmd_none(*pmd)) {
-			if(page) {
-				pmd_set(pmd, page);
-				return page + address;
-			}
-			pmd_set(pmd, BAD_PAGETABLE);
-			return NULL;
-		}
-		FREE_PTE(page);
+	spin_lock(&pte_spinlock);	
+	if (!page->pprev_hash) {
+		(unsigned long *)page->next_hash = pte_quicklist;
+		pte_quicklist = (unsigned long *)page;
 	}
-	if(srmmu_pmd_bad(*pmd)) {
-		printk("Bad pmd in pte_alloc: %08lx\n", pmd_val(*pmd));
-		pmd_set(pmd, BAD_PAGETABLE);
-		return NULL;
-	}
-	return (pte_t *) pmd_page(*pmd) + address;
-}
-
-static void srmmu_pmd_free_kernel(pmd_t *pmd)
-{
-	FREE_PMD(pmd);
-}
-
-static pmd_t *srmmu_pmd_alloc_kernel(pgd_t *pgd, unsigned long address)
-{
-	address = (address >> SRMMU_PMD_SHIFT) & (SRMMU_PTRS_PER_PMD - 1);
-	if(srmmu_pgd_none(*pgd)) {
-		pmd_t *page;
-		page = NEW_PMD();
-		if(srmmu_pgd_none(*pgd)) {
-			if(page) {
-				pgd_set(pgd, page);
-				return page + address;
-			}
-			pgd_set(pgd, (pmd_t *) BAD_PAGETABLE);
-			return NULL;
-		}
-		FREE_PMD(page);
-	}
-	if(srmmu_pgd_bad(*pgd)) {
-		printk("Bad pgd in pmd_alloc_kernel: %08lx\n", pgd_val(*pgd));
-		pgd_set(pgd, (pmd_t *) BAD_PAGETABLE);
-		return NULL;
-	}
-	return (pmd_t *) pgd_page(*pgd) + address;
-}
-
-static void srmmu_pte_free(pte_t *pte)
-{
-	FREE_PTE(pte);
+	(unsigned int)page->pprev_hash |= (1 << ((((unsigned long)pte) >> 8) & 15));
+	pgtable_cache_size++;
+	spin_unlock(&pte_spinlock);
 }
 
 static pte_t *srmmu_pte_alloc(pmd_t * pmd, unsigned long address)
 {
 	address = (address >> PAGE_SHIFT) & (SRMMU_PTRS_PER_PTE - 1);
 	if(srmmu_pmd_none(*pmd)) {
-		pte_t *page = NEW_PTE();
+		pte_t *page = srmmu_get_pte_fast();
+		
+		if (page) {
+			pmd_set(pmd, page);
+			return page + address;
+		}
+		page = srmmu_get_pte_slow();
 		if(srmmu_pmd_none(*pmd)) {
 			if(page) {
+				spin_unlock(&pte_spinlock);
 				pmd_set(pmd, page);
 				return page + address;
 			}
 			pmd_set(pmd, BAD_PAGETABLE);
 			return NULL;
 		}
-		FREE_PTE(page);
+		if (page) {
+			(unsigned int)(((struct page *)pte_quicklist)->pprev_hash) = 0xffff;
+			pgtable_cache_size++;
+			spin_unlock(&pte_spinlock);
+		}
 	}
 	if(srmmu_pmd_bad(*pmd)) {
 		printk("Bad pmd in pte_alloc: %08lx\n", pmd_val(*pmd));
@@ -743,23 +512,34 @@ static pte_t *srmmu_pte_alloc(pmd_t * pmd, unsigned long address)
 /* Real three-level page tables on SRMMU. */
 static void srmmu_pmd_free(pmd_t * pmd)
 {
-	FREE_PMD(pmd);
+	return srmmu_pte_free((pte_t *)pmd);
 }
 
 static pmd_t *srmmu_pmd_alloc(pgd_t * pgd, unsigned long address)
 {
 	address = (address >> SRMMU_PMD_SHIFT) & (SRMMU_PTRS_PER_PMD - 1);
 	if(srmmu_pgd_none(*pgd)) {
-		pmd_t *page = NEW_PMD();
+		pmd_t *page = (pmd_t *)srmmu_get_pte_fast();
+		
+		if (page) {
+			pgd_set(pgd, page);
+			return page + address;
+		}
+		page = (pmd_t *)srmmu_get_pte_slow();
 		if(srmmu_pgd_none(*pgd)) {
 			if(page) {
+				spin_unlock(&pte_spinlock);
 				pgd_set(pgd, page);
 				return page + address;
 			}
 			pgd_set(pgd, (pmd_t *) BAD_PAGETABLE);
 			return NULL;
 		}
-		FREE_PMD(page);
+		if (page) {
+			(unsigned int)(((struct page *)pte_quicklist)->pprev_hash) = 0xffff;
+			pgtable_cache_size++;
+			spin_unlock(&pte_spinlock);
+		}
 	}
 	if(srmmu_pgd_bad(*pgd)) {
 		printk("Bad pgd in pmd_alloc: %08lx\n", pgd_val(*pgd));
@@ -771,12 +551,25 @@ static pmd_t *srmmu_pmd_alloc(pgd_t * pgd, unsigned long address)
 
 static void srmmu_pgd_free(pgd_t *pgd)
 {
-	FREE_PGD(pgd);
+	struct page *page = mem_map + MAP_NR(pgd);
+
+	spin_lock(&pgd_spinlock);
+	if (!page->pprev_hash) {
+		(unsigned long *)page->next_hash = pgd_quicklist;
+		pgd_quicklist = (unsigned long *)page;
+	}
+	(unsigned int)page->pprev_hash |= (1 << ((((unsigned long)pgd) >> 10) & 3));
+	pgtable_cache_size++;
+	spin_unlock(&pgd_spinlock);
 }
 
 static pgd_t *srmmu_pgd_alloc(void)
 {
-	return NEW_PGD();
+	pgd_t *ret;
+	
+	ret = srmmu_get_pgd_fast();
+	if (ret) return ret;
+	return srmmu_get_pgd_slow();
 }
 
 static void srmmu_set_pte_cacheable(pte_t *ptep, pte_t pteval)
@@ -1937,18 +1730,20 @@ check_and_return:
 
 	/* Now setup the p2v/v2p hash tables. */
 	for(entry = 0; entry < SRMMU_HASHSZ; entry++)
-		srmmu_v2p_hash[entry] = srmmu_p2v_hash[entry] = NULL;
+		srmmu_v2p_hash[entry] = srmmu_p2v_hash[entry] = 0xffffffffUL;
 	for(entry = 0; srmmu_map[entry].size; entry++) {
 		unsigned long addr;
 
 		for(addr = srmmu_map[entry].vbase;
 		    addr < (srmmu_map[entry].vbase + srmmu_map[entry].size);
 		    addr += (1 << 24))
-			srmmu_v2p_hash[srmmu_ahashfn(addr)] = &srmmu_map[entry];
+			srmmu_v2p_hash[srmmu_ahashfn(addr)] =
+				srmmu_map[entry].pbase - srmmu_map[entry].vbase;
 		for(addr = srmmu_map[entry].pbase;
 		    addr < (srmmu_map[entry].pbase + srmmu_map[entry].size);
 		    addr += (1 << 24))
-			srmmu_p2v_hash[srmmu_ahashfn(addr)] = &srmmu_map[entry];
+			srmmu_p2v_hash[srmmu_ahashfn(addr)] = 
+				srmmu_map[entry].pbase - srmmu_map[entry].vbase;
 	}
 
 	BTFIXUPSET_SETHI(page_contig_offset, page_offset - (0xfd000000 - KERNBASE));
@@ -2865,6 +2660,66 @@ __initfunc(static void get_srmmu_type(void))
 	srmmu_is_bad();
 }
 
+/* Low and high watermarks for page table cache.
+   The system should try to have pgt_water[0] <= cache elements <= pgt_water[1]
+ */
+extern int pgt_cache_water[2];
+
+void srmmu_check_pgt_cache(void)
+{
+	if(pgtable_cache_size > pgt_cache_water[0]) {
+		struct page *page, *page2;
+
+		spin_lock(&pte_spinlock);
+		for (page2 = NULL, page = (struct page *)pte_quicklist; page;) {
+			if ((unsigned int)page->pprev_hash == 0xffff) {
+				if (page2)
+					page2->next_hash = page->next_hash;
+				else
+					(struct page *)pte_quicklist = page->next_hash;
+				page->next_hash = NULL;
+				page->pprev_hash = NULL;
+				pgtable_cache_size -= 16;
+				free_page(PAGE_OFFSET + (page->map_nr << PAGE_SHIFT));
+				if (page2)
+					page = page2->next_hash;
+				else
+					page = (struct page *)pte_quicklist;
+				if (pgtable_cache_size <= pgt_cache_water[1])
+					break;
+				continue;
+			}
+			page2 = page;
+			page = page->next_hash;
+		}
+		spin_unlock(&pte_spinlock);
+		
+		spin_lock(&pgd_spinlock);
+		for (page2 = NULL, page = (struct page *)pgd_quicklist; page;) {
+			if ((unsigned int)page->pprev_hash == 0xf) {
+				if (page2)
+					page2->next_hash = page->next_hash;
+				else
+					(struct page *)pgd_quicklist = page->next_hash;
+				page->next_hash = NULL;
+				page->pprev_hash = NULL;
+				pgtable_cache_size -= 4;
+				free_page(PAGE_OFFSET + (page->map_nr << PAGE_SHIFT));
+				if (page2)
+					page = page2->next_hash;
+				else
+					page = (struct page *)pgd_quicklist;
+				if (pgtable_cache_size <= pgt_cache_water[1])
+					break;
+				continue;
+			}
+			page2 = page;
+			page = page->next_hash;
+		}
+		spin_unlock(&pte_spinlock);
+	}
+}
+
 extern unsigned long spwin_mmu_patchme, fwin_mmu_patchme,
 	tsetup_mmu_patchme, rtrap_mmu_patchme;
 
@@ -2877,7 +2732,7 @@ extern unsigned long srmmu_fault;
 		iaddr = &(insn); \
 		daddr = &(dest); \
 		*iaddr = SPARC_BRANCH((unsigned long) daddr, (unsigned long) iaddr); \
-        } while(0);
+	} while(0);
 
 __initfunc(static void patch_window_trap_handlers(void))
 {
@@ -2928,10 +2783,8 @@ __initfunc(void ld_mmu_srmmu(void))
 	
 	/* Functions */
 	BTFIXUPSET_CALL(get_pte_fast, srmmu_get_pte_fast, BTFIXUPCALL_RETINT(0));
-	BTFIXUPSET_CALL(get_pmd_fast, srmmu_get_pmd_fast, BTFIXUPCALL_RETINT(0));
 	BTFIXUPSET_CALL(get_pgd_fast, srmmu_get_pgd_fast, BTFIXUPCALL_RETINT(0));
 	BTFIXUPSET_CALL(free_pte_slow, srmmu_free_pte_slow, BTFIXUPCALL_NOP);
-	BTFIXUPSET_CALL(free_pmd_slow, srmmu_free_pmd_slow, BTFIXUPCALL_NOP);
 	BTFIXUPSET_CALL(free_pgd_slow, srmmu_free_pgd_slow, BTFIXUPCALL_NOP);
 	    
 	BTFIXUPSET_CALL(set_pte, srmmu_set_pte_cacheable, BTFIXUPCALL_SWAPO0O1);
@@ -2967,10 +2820,10 @@ __initfunc(void ld_mmu_srmmu(void))
 	BTFIXUPSET_CALL(pgd_offset, srmmu_pgd_offset, BTFIXUPCALL_NORM);
 	BTFIXUPSET_CALL(pmd_offset, srmmu_pmd_offset, BTFIXUPCALL_NORM);
 	BTFIXUPSET_CALL(pte_offset, srmmu_pte_offset, BTFIXUPCALL_NORM);
-	BTFIXUPSET_CALL(pte_free_kernel, srmmu_pte_free_kernel, BTFIXUPCALL_NORM);
-	BTFIXUPSET_CALL(pmd_free_kernel, srmmu_pmd_free_kernel, BTFIXUPCALL_NORM);
-	BTFIXUPSET_CALL(pte_alloc_kernel, srmmu_pte_alloc_kernel, BTFIXUPCALL_NORM);
-	BTFIXUPSET_CALL(pmd_alloc_kernel, srmmu_pmd_alloc_kernel, BTFIXUPCALL_NORM);
+	BTFIXUPSET_CALL(pte_free_kernel, srmmu_pte_free, BTFIXUPCALL_NORM);
+	BTFIXUPSET_CALL(pmd_free_kernel, srmmu_pmd_free, BTFIXUPCALL_NORM);
+	BTFIXUPSET_CALL(pte_alloc_kernel, srmmu_pte_alloc, BTFIXUPCALL_NORM);
+	BTFIXUPSET_CALL(pmd_alloc_kernel, srmmu_pmd_alloc, BTFIXUPCALL_NORM);
 	BTFIXUPSET_CALL(pte_free, srmmu_pte_free, BTFIXUPCALL_NORM);
 	BTFIXUPSET_CALL(pte_alloc, srmmu_pte_alloc, BTFIXUPCALL_NORM);
 	BTFIXUPSET_CALL(pmd_free, srmmu_pmd_free, BTFIXUPCALL_NORM);
@@ -2991,8 +2844,8 @@ __initfunc(void ld_mmu_srmmu(void))
 	BTFIXUPSET_CALL(destroy_context, srmmu_destroy_context, BTFIXUPCALL_NORM);
 	
 	BTFIXUPSET_CALL(mmu_info, srmmu_mmu_info, BTFIXUPCALL_NORM);
-        BTFIXUPSET_CALL(mmu_v2p, srmmu_v2p, BTFIXUPCALL_NORM);
-        BTFIXUPSET_CALL(mmu_p2v, srmmu_p2v, BTFIXUPCALL_NORM);
+	BTFIXUPSET_CALL(mmu_v2p, srmmu_v2p, BTFIXUPCALL_NORM);
+	BTFIXUPSET_CALL(mmu_p2v, srmmu_p2v, BTFIXUPCALL_NORM);
 
 	/* Task struct and kernel stack allocating/freeing. */
 	BTFIXUPSET_CALL(alloc_task_struct, srmmu_alloc_task_struct, BTFIXUPCALL_NORM);
