@@ -21,8 +21,10 @@
 #include <linux/selection.h>
 #include <linux/ioport.h>
 #include <linux/init.h>
+#include <linux/config.h>
 
 #include <asm/io.h>
+#include <asm/mtrr.h>
 
 #include "fbcon.h"
 #include "fbcon-cfb8.h"
@@ -77,17 +79,14 @@ static struct display disp;
 static struct fb_info fb_info;
 static struct { u_char red, green, blue, pad; } palette[256];
 
-static int inverse = 0;
+static int             inverse   = 0;
+static int             currcon   = 0;
 
-static int currcon = 0;
+static int             ypan,ywrap = 0;
+static unsigned short  *pmi_base  = 0;
+static void            (*pmi_start)(void);
+static void            (*pmi_pal)(void);
 
-/* --------------------------------------------------------------------- */
-/* speed up scrolling                                                    */
-
-#define USE_REDRAW   1
-#define USE_MEMMOVE  2
-  
-static int vesafb_scroll = USE_REDRAW;
 static struct display_switch vesafb_sw;
 
 /* --------------------------------------------------------------------- */
@@ -111,8 +110,38 @@ static int vesafb_release(struct fb_info *info, int user)
 	return(0);
 }
 
-static int fb_update_var(int con, struct fb_info *info)
+static int vesafb_pan_display(struct fb_var_screeninfo *var, int con,
+                            struct fb_info *info)
 {
+	int offset;
+
+	if (var->xoffset)
+		return -EINVAL;
+	if (ypan && var->yoffset+var->yres > var->yres_virtual)
+		return -EINVAL;
+	if (ywrap && var->yoffset > var->yres_virtual)
+		return -EINVAL;
+
+	/* printk("vesafb: pan: x,y=%d,%d\n",var->xoffset,var->yoffset); */
+	offset = (var->yoffset * video_linelength + var->xoffset) / 4;
+
+        __asm__ __volatile__(
+                "call *(%%edi)"
+                : /* no return value */
+                : "a" (0x4f07),         /* EAX */
+                  "b" (0),              /* EBX */
+                  "c" (offset),         /* ECX */
+                  "d" (offset >> 16),   /* EDX */
+                  "D" (&pmi_start));    /* EDI */
+	return 0;
+}
+
+static int vesafb_update_var(int con, struct fb_info *info)
+{
+	if (con == currcon && (ywrap || ypan)) {
+		struct fb_var_screeninfo *var = &fb_display[currcon].var;
+		return vesafb_pan_display(var,con,info);
+	}
 	return 0;
 }
 
@@ -126,9 +155,9 @@ static int vesafb_get_fix(struct fb_fix_screeninfo *fix, int con,
 	fix->smem_len=video_size;
 	fix->type = video_type;
 	fix->visual = video_visual;
-	fix->xpanstep=0;
-	fix->ypanstep=0;
-	fix->ywrapstep=0;
+	fix->xpanstep  = 0;
+	fix->ypanstep  = ypan  ? 1 : 0;
+	fix->ywrapstep = ywrap ? 1 : 0;
 	fix->line_length=video_linelength;
 	return 0;
 }
@@ -191,7 +220,7 @@ static void vesafb_set_disp(int con)
 	}
 	memcpy(&vesafb_sw, sw, sizeof(*sw));
 	display->dispsw = &vesafb_sw;
-	if (vesafb_scroll == USE_REDRAW) {
+	if (!ypan && !ywrap) {
 		display->scrollmode = SCROLL_YREDRAW;
 		vesafb_sw.bmove = fbcon_redraw_bmove;
 	}
@@ -317,13 +346,6 @@ static int vesafb_set_cmap(struct fb_cmap *cmap, int kspc, int con,
 	return 0;
 }
 
-static int vesafb_pan_display(struct fb_var_screeninfo *var, int con,
-			     struct fb_info *info)
-{
-	/* no panning */
-	return -EINVAL;
-}
-
 static int vesafb_ioctl(struct inode *inode, struct file *file, 
 		       unsigned int cmd, unsigned long arg, int con,
 		       struct fb_info *info)
@@ -360,9 +382,11 @@ void vesafb_setup(char *options, int *ints)
 		if (! strcmp(this_opt, "inverse"))
 			inverse=1;
 		else if (! strcmp(this_opt, "redraw"))
-			vesafb_scroll = USE_REDRAW;
-		else if (! strcmp(this_opt, "memmove"))
-			vesafb_scroll = USE_MEMMOVE;
+			ywrap=0,ypan=0;
+		else if (! strcmp(this_opt, "ypan"))
+			ywrap=0,ypan=1;
+		else if (! strcmp(this_opt, "ywrap"))
+			ywrap=1,ypan=0;
 		else if (!strncmp(this_opt, "font:", 5))
 			strcpy(fb_info.fontname, this_opt+5);
 	}
@@ -378,6 +402,7 @@ static int vesafb_switch(int con, struct fb_info *info)
 	currcon = con;
 	/* Install new colormap */
 	do_install_cmap(con, info);
+	vesafb_update_var(con,info);
 	return 0;
 }
 
@@ -400,23 +425,60 @@ __initfunc(void vesafb_init(void))
 	video_width         = screen_info.lfb_width;
 	video_height        = screen_info.lfb_height;
 	video_linelength    = screen_info.lfb_linelength;
-	video_size          = video_linelength * video_height /* screen_info.lfb_size */;
+	video_size          = screen_info.lfb_size * 65536;
 	video_visual = (video_bpp == 8) ?
 		FB_VISUAL_PSEUDOCOLOR : FB_VISUAL_TRUECOLOR;
         video_vbase = ioremap((unsigned long)video_base, video_size);
 
-	printk("vesafb: %dx%dx%d, linelength=%d\n",
-	       video_width, video_height, video_bpp, video_linelength);
-	printk("vesafb: framebuffer at 0x%p, mapped to 0x%p, size %d\n",
-	       video_base, video_vbase, video_size);
-	if (vesafb_scroll == USE_REDRAW)  printk("vesafb: scrolling=redraw\n");
-	if (vesafb_scroll == USE_MEMMOVE) printk("vesafb: scrolling=memmove\n");
-	 
+	printk("vesafb: framebuffer at 0x%p, mapped to 0x%p, size %dk\n",
+	       video_base, video_vbase, video_size/1024);
+	printk("vesafb: mode is %dx%dx%d, linelength=%d, pages=%d\n",
+	       video_width, video_height, video_bpp, video_linelength, screen_info.pages);
+
+	if (screen_info.vesapm_seg) {
+		printk("vesafb: protected mode interface info at %04x:%04x\n",
+		       screen_info.vesapm_seg,screen_info.vesapm_off);
+	}
+	if (screen_info.vesapm_seg < 0xc000)
+		ywrap = ypan = 0; /* not available or some DOS TSR ... */
+	if (screen_info.pages < 2)
+		ywrap = ypan = 0; /* need at least two screen pages */
+
+	if (ypan || ywrap) {
+		pmi_base  = (unsigned short*)(__PAGE_OFFSET+((unsigned long)screen_info.vesapm_seg << 4) + screen_info.vesapm_off);
+		pmi_start = (void*)((char*)pmi_base + pmi_base[1]);
+		pmi_pal   = (void*)((char*)pmi_base + pmi_base[2]);
+		printk("vesafb: pmi: set display start = %p, set palette = %p\n",pmi_start,pmi_pal);
+		printk("vesafb: pmi: ports = ");
+			for (i = pmi_base[3]/2; pmi_base[i] != 0xffff; i++)
+				printk("%x ",pmi_base[i]);
+		printk(", memory = ");
+			for (i++; pmi_base[i] != 0xffff; i+=3)
+				printk("%lx+%x ",
+				       ((unsigned long)pmi_base[i]<<16)
+					   + pmi_base[i+1], pmi_base[i+3]);
+		printk("\n");
+	}
+
 	vesafb_defined.xres=video_width;
 	vesafb_defined.yres=video_height;
 	vesafb_defined.xres_virtual=video_width;
 	vesafb_defined.yres_virtual=video_height;
 	vesafb_defined.bits_per_pixel=video_bpp;
+
+	if (ypan) {
+		printk("vesafb: scrolling: ypan using protected mode interface\n");
+		vesafb_defined.yres_virtual = video_height * screen_info.pages;
+	} else if (ywrap) {
+		printk("vesafb: scrolling: ywrap using protected mode interface\n");
+#if 0
+		vesafb_defined.yres_virtual = video_height * screen_info.pages; /* available pages */
+#else
+		vesafb_defined.yres_virtual = video_size / video_linelength; /* whole video memory */
+#endif
+	} else {
+		printk("vesafb: scrolling: redraw\n");
+	}
 
 	if (video_bpp > 8) {
 		vesafb_defined.red.offset    = screen_info.red_pos;
@@ -451,6 +513,9 @@ __initfunc(void vesafb_init(void))
 		video_cmap_len = 256;
 	}
 	request_region(0x3c0, 32, "vga+");
+#ifdef CONFIG_MTRR
+        mtrr_add((unsigned long)video_base, video_size, MTRR_TYPE_WRCOMB, 1);
+#endif
 	
 	strcpy(fb_info.modename, "VESA VGA");
 	fb_info.changevar = NULL;
@@ -458,7 +523,7 @@ __initfunc(void vesafb_init(void))
 	fb_info.fbops = &vesafb_ops;
 	fb_info.disp=&disp;
 	fb_info.switch_con=&vesafb_switch;
-	fb_info.updatevar=&fb_update_var;
+	fb_info.updatevar=&vesafb_update_var;
 	fb_info.blank=&vesafb_blank;
 	vesafb_set_disp(-1);
 

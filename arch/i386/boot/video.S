@@ -85,6 +85,9 @@
 #define PARAM_LFB_SIZE		0x1c
 #define PARAM_LFB_LINELENGTH	0x24
 #define PARAM_LFB_COLORS	0x26
+#define PARAM_VESAPM_SEG	0x2e
+#define PARAM_VESAPM_OFF	0x30
+#define PARAM_LFB_PAGES		0x32
 
 ! Define DO_STORE according to CONFIG_VIDEO_RETAIN
 #ifdef CONFIG_VIDEO_RETAIN
@@ -236,13 +239,14 @@ mopar_gr:
 	seg	fs
 	mov	[PARAM_LFB_DEPTH],ax
 
+	mov	al,(di+29)
+	mov	ah,#0
+	seg	fs
+	mov	[PARAM_LFB_PAGES],ax
+
 	mov	eax,(di+40)
 	seg	fs
 	mov	[PARAM_LFB_BASE],eax
-
-	mov	eax,(di+44)
-	seg	fs
-	mov	[PARAM_LFB_SIZE],eax
 
 	mov	eax,(di+31)
 	seg	fs
@@ -251,7 +255,30 @@ mopar_gr:
 	mov	eax,(di+35)
 	seg	fs
 	mov	[PARAM_LFB_COLORS+4],eax
-	
+
+	! get video mem size
+	lea	di,modelist+1024
+	mov	ax,#0x4f00
+	int	0x10
+
+	xor	eax,eax	
+	mov	ax,(di+18)
+	seg	fs
+	mov	[PARAM_LFB_SIZE],eax
+
+	! get protected mode interface informations	
+	mov	ax,#0x4f0a
+	xor	bx,bx
+	xor	di,di
+	int	0x10
+	cmp	ax,#0x004f
+	jnz	no_pm
+	seg	fs
+	mov	[PARAM_VESAPM_SEG],es
+	seg	fs
+	mov	[PARAM_VESAPM_OFF],di
+
+no_pm:
 	ret
 
 !

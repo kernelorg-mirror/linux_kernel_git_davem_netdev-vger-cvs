@@ -69,7 +69,10 @@ struct screen_info {
 	unsigned char  blue_pos;		/* 0x2b */
 	unsigned char  rsvd_size;		/* 0x2c */
 	unsigned char  rsvd_pos;		/* 0x2d */
-						/* 0x2e -- 0x3f reserved for future expansion */
+	unsigned short vesapm_seg;		/* 0x2e */
+	unsigned short vesapm_off;		/* 0x30 */
+	unsigned short pages;			/* 0x32 */
+						/* 0x34 -- 0x3f reserved for future expansion */
 };
 
 extern struct screen_info screen_info;
