@@ -3034,7 +3034,7 @@ static void __devinit bttv_remove(struct pci_dev *pci_dev)
         struct bttv *btv = PCI_GET_DRIVER_DATA(pci_dev);
 
         /* unregister i2c_bus */
-	if (btv->i2c_ok)
+	if (0 == btv->i2c_ok)
 		i2c_bit_del_bus(&btv->i2c_adap);
 
         /* turn off all capturing, DMA and IRQs */
