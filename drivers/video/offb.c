@@ -284,7 +284,7 @@ static const char *aty_names[] = {
 };
 #endif /* CONFIG_FB_ATY */
 #ifdef CONFIG_FB_S3TRIO
-extern void long s3triofb_init_of(struct device_node *dp);
+extern void s3triofb_init_of(struct device_node *dp);
 #endif /* CONFIG_FB_S3TRIO */
 
 
