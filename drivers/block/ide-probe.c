@@ -165,9 +165,7 @@ static int try_to_identify (ide_drive_t *drive, byte cmd)
 	a = IN_BYTE(IDE_ALTSTATUS_REG);
 	s = IN_BYTE(IDE_STATUS_REG);
 	if ((a ^ s) & ~INDEX_STAT) {
-#ifndef __sparc_v9__
 		printk("%s: probing with STATUS(0x%02x) instead of ALTSTATUS(0x%02x)\n", drive->name, s, a);
-#endif
 		hd_status = IDE_STATUS_REG;	/* ancient Seagate drives, broken interfaces */
 	} else
 		hd_status = IDE_ALTSTATUS_REG;	/* use non-intrusive polling */
@@ -251,6 +249,7 @@ static int do_probe (ide_drive_t *drive, byte cmd)
 {
 	int rc;
 	ide_hwif_t *hwif = HWIF(drive);
+
 	if (drive->present) {	/* avoid waiting for inappropriate probes */
 		if ((drive->media != ide_disk) && (cmd == WIN_IDENTIFY))
 			return 4;

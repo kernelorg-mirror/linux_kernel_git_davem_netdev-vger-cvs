@@ -19,44 +19,39 @@ int chrp_ide_ports_known = 0;
 ide_ioreg_t chrp_ide_regbase[MAX_HWIFS];
 ide_ioreg_t chrp_idedma_regbase;
 
-void ide_init_sl82c105(byte bus, byte fn) {
+void ide_init_sl82c105(struct pci_dev *dev) {
 
 	unsigned short t16;
 	unsigned int t32;
 
-	pcibios_read_config_word(bus, fn, PCI_COMMAND, &t16);
+	pci_read_config_word(dev, PCI_COMMAND, &t16);
 	printk("SL82C105 command word: %x\n",t16);
         t16 |= PCI_COMMAND_IO;
-        pcibios_write_config_word(bus, fn, PCI_COMMAND, t16);
+        pci_write_config_word(dev, PCI_COMMAND, t16);
 	/* IDE timing */
-	pcibios_read_config_dword(bus, fn, 0x44, &t32);
+	pci_read_config_dword(dev, 0x44, &t32);
 	printk("IDE timing: %08x, resetting to PIO0 timing\n",t32);
-	pcibios_write_config_dword(bus, fn, 0x44, 0x03e4);
-	pcibios_read_config_dword(bus, fn, 0x40, &t32);
+	pci_write_config_dword(dev, 0x44, 0x03e4);
+	pci_read_config_dword(dev, 0x40, &t32);
 	printk("IDE control/status register: %08x\n",t32);
-	pcibios_write_config_dword(bus, fn, 0x40, 0x10ff08a1);
+	pci_write_config_dword(dev, 0x40, 0x10ff08a1);
 }
 
 
 void ide_probe_for_sl82c105(void)
 {
-        byte index, bus, fn;
+	struct pci_dev *dev = NULL;
 
-        for (index = 0; !pcibios_find_device(PCI_VENDOR_ID_WINBOND, PCI_DEVICE_ID_WINBOND_82C105, index, &bus, &fn); ++index)
-                ide_init_sl82c105(bus, fn);
+        while ((dev = pci_find_device(PCI_VENDOR_ID_WINBOND, PCI_DEVICE_ID_WINBOND_82C105, dev)))
+                ide_init_sl82c105(dev);
 }
 
 void chrp_ide_probe(void) {
 
-	struct pci_dev *pdev;
+	struct pci_dev *pdev = pci_find_device(PCI_VENDOR_ID_WINBOND, PCI_DEVICE_ID_WINBOND_82C105, NULL);
 
 	chrp_ide_ports_known = 1;
 
-        for(pdev = pci_devices; pdev; pdev = pdev->next) {
-                if(pdev->vendor ==  PCI_VENDOR_ID_WINBOND &&
-                   pdev->device == PCI_DEVICE_ID_WINBOND_82C105)
-                        break;
-        }
         if(pdev) {
 		chrp_ide_regbase[0]=pdev->base_address[0] &
 			PCI_BASE_ADDRESS_IO_MASK;

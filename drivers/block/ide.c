@@ -280,7 +280,7 @@ int ide_system_bus_speed (void)
 		if (idebus_parameter)
 			system_bus_speed = idebus_parameter;	/* user supplied value */
 #ifdef CONFIG_PCI
-		else if (pcibios_present())
+		else if (pci_present())
 			system_bus_speed = 40;	/* safe default value for PCI */
 #endif /* CONFIG_PCI */
 		else
@@ -2536,14 +2536,11 @@ int ide_xlate_1024 (kdev_t i_rdev, int xparm, const char *msg)
 
 /*
  * probe_for_hwifs() finds/initializes "known" IDE interfaces
- *
- * This routine should ideally be using pcibios_find_class() to find all
- * PCI IDE interfaces, but that function causes some systems to "go weird".
  */
 __initfunc(static void probe_for_hwifs (void))
 {
 #ifdef CONFIG_PCI
-	if (pcibios_present())
+	if (pci_present())
 	{
 #ifdef CONFIG_BLK_DEV_IDEPCI
 		ide_scan_pcibus();
@@ -2554,12 +2551,6 @@ __initfunc(static void probe_for_hwifs (void))
 			ide_probe_for_rz100x();
 		}
 #endif /* CONFIG_BLK_DEV_RZ1000 */
-#ifdef CONFIG_BLK_DEV_NS87415_AX
-		{
-			extern void ide_probe_for_ns87415_ax(void);
-			ide_probe_for_ns87415_ax();
-		}
-#endif /* CONFIG_BLK_DEV_NS87415_AX */
 #ifdef CONFIG_BLK_DEV_SL82C105
 		{
 			extern void ide_probe_for_sl82c105(void);
