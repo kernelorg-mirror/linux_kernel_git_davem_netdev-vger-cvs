@@ -1,4 +1,4 @@
-/* $Id: elf.h,v 1.15 1998-02-12 07:41:06 davem Exp $ */
+/* $Id: elf.h,v 1.16 1998-03-23 08:41:38 jj Exp $ */
 #ifndef __ASM_SPARC64_ELF_H
 #define __ASM_SPARC64_ELF_H
 
@@ -50,7 +50,8 @@ typedef unsigned long elf_fpregset_t;
 
 /* On Ultra, we support all of the v8 capabilities. */
 #define ELF_HWCAP	(HWCAP_SPARC_FLUSH | HWCAP_SPARC_STBAR | \
-			 HWCAP_SPARC_SWAP | HWCAP_SPARC_MULDIV)
+			 HWCAP_SPARC_SWAP | HWCAP_SPARC_MULDIV | \
+			 HWCAP_SPARC_V9)
 
 /* This yields a string that ld.so will use to load implementation
    specific libraries for optimization.  This is more specific in
