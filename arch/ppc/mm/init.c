@@ -691,7 +691,7 @@ static void mapin_ram()
 
 #ifndef MAP_RAM_WITH_SEGREGS
 	/* Set up BAT2 and if necessary BAT3 to cover RAM. */
-	tot = __pa(end_of_DRAM);
+	tot = (unsigned long)end_of_DRAM - KERNELBASE;
 	for (bl = 128<<10; bl < 256<<20; bl <<= 1)
 		if (bl * 2 > tot)
 			break;
@@ -740,7 +740,8 @@ static void hash_init(void)
 	 * Allow 64k of hash table for every 16MB of memory,
 	 * up to a maximum of 2MB.
 	 */
-	for (h = 64<<10; h < (ulong)__pa(end_of_DRAM) / 256 && h < 2<<20; h *= 2)
+	for (h = 64<<10; 
+	     h < ((ulong)end_of_DRAM - KERNELBASE) / 256 && h < 2<<20; h *= 2)
 		;
 	Hash_size = h;
 	Hash_mask = (h >> 6) - 1;
@@ -768,7 +769,7 @@ static void hash_init(void)
 		Hash = 0;
 
 	printk("Total memory = %ldMB; using %ldkB for hash table (at %p)\n",
-	       __pa(end_of_DRAM) >> 20, Hash_size >> 10, Hash);
+	       ((ulong)end_of_DRAM - KERNELBASE) >> 20, Hash_size >> 10, Hash);
 	if ( Hash_size )
 	{
 		memset(Hash, 0, Hash_size);
