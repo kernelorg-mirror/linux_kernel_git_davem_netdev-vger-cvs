@@ -1,4 +1,4 @@
-/* $Id: ultra.S,v 1.19 1997-09-09 02:11:21 davem Exp $
+/* $Id: ultra.S,v 1.20 1997-10-03 20:42:46 davem Exp $
  * ultra.S: Don't expand these all over the place...
  *
  * Copyright (C) 1997 David S. Miller (davem@caip.rutgers.edu)
@@ -46,26 +46,29 @@ __flush_tlb_range:	/* %o0 == (mm->context & 0x1fff), %o1 == start, %o2 == end */
 	cmp		%o4, 96
 	bgu,pn		%icc, 9b
 	 mov		SECONDARY_CONTEXT, %g7
-	rdpr		%pstate, %g1
-	wrpr		%g1, PSTATE_IE, %pstate
 	ldxa		[%g7] ASI_DMMU, %g2
-	cmp		%g2, %o0
 
+	nop
+	nop
+	cmp		%g2, %o0
 	be,pt		%icc, 1f
 	 sub		%o3, %g5, %o3
+	rdpr		%pstate, %g1
+	wrpr		%g1, PSTATE_IE, %pstate
 	stxa		%o0, [%g7] ASI_DMMU
+
 1:	stxa		%g0, [%o1 + %o3] ASI_DMMU_DEMAP
 	stxa		%g0, [%o1 + %o3] ASI_IMMU_DEMAP
 	brnz,pt		%o3, 1b
 	 sub		%o3, %g5, %o3
 	flush		%g6
-
 	be,pt		%icc, 1f
 	 nop
 	stxa		%g2, [%g7] ASI_DMMU
-1:	flush		%g6
+
+	flush		%g6
 	wrpr		%g1, 0, %pstate
-	retl
+1:	retl
 	 nop
 
 	.align		32
