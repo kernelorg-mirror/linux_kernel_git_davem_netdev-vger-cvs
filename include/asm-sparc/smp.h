@@ -52,6 +52,9 @@ extern volatile unsigned long syscall_count;
 
 extern void print_lock_state(void);
 
+typedef void (*smpfunc_t)(unsigned long, unsigned long, unsigned long,
+		       unsigned long, unsigned long);
+
 /*
  *	General functions that each host system must provide.
  */
@@ -59,8 +62,25 @@ extern void print_lock_state(void);
 extern void smp_callin(void);
 extern void smp_boot_cpus(void);
 extern void smp_store_cpu_info(int id);
+extern void smp_cross_call(smpfunc_t, func, unsigned long arg1, unsigned long arg2,
+			   unsigned long arg3, unsigned long arg4, unsigned long arg5);
 extern void smp_capture(void);
 extern void smp_release(void);
+
+extern inline void xc0(smpfunc_t func) { smp_cross_call(func, 0, 0, 0, 0, 0); }
+extern inline void xc1(smpfunc_t func, unsigned long arg1)
+{ smp_cross_call(func, arg1, 0, 0, 0, 0); }
+extern inline void xc2(smpfunc_t func, unsigned long arg1, unsigned long arg2)
+{ smp_cross_call(func, arg1, arg2, 0, 0, 0); }
+extern inline void xc3(smpfunc_t func, unsigned long arg1, unsigned long arg2,
+		       unsigned long arg3)
+{ smp_cross_call(func, arg1, arg2, arg3, 0, 0); }
+extern inline void xc4(smpfunc_t func, unsigned long arg1, unsigned long arg2,
+		       unsigned long arg3, unsigned long arg4)
+{ smp_cross_call(func, arg1, arg2, arg3, arg4, 0); }
+extern inline void xc5(smpfunc_t func, unsigned long arg1, unsigned long arg2,
+		       unsigned long arg3, unsigned long arg4, unsigned long arg5)
+{ smp_cross_call(func, arg1, arg2, arg3, arg4, arg5); }
 
 extern volatile int cpu_number_map[NR_CPUS];
 extern volatile int cpu_logical_map[NR_CPUS];
@@ -84,15 +104,7 @@ extern volatile unsigned long smp_process_available;
 
 /* Sparc specific messages. */
 #define MSG_CAPTURE            0x0004       /* Park a processor. */
-#define MSG_FLUSH_CACHE_ALL    0x0005
-#define MSG_FLUSH_CACHE_MM     0x0006
-#define MSG_FLUSH_CACHE_RANGE  0x0007
-#define MSG_FLUSH_CACHE_PAGE   0x0008
-#define MSG_FLUSH_TLB_ALL      0x0009
-#define MSG_FLUSH_TLB_MM       0x000a
-#define MSG_FLUSH_TLB_RANGE    0x000b
-#define MSG_FLUSH_TLB_PAGE     0x000c
-#define MSG_FLUSH_PAGE_TO_RAM  0x000d
+#define MSG_CROSS_CALL         0x0005       /* run func on cpus */
 
 /* Imperical PROM processor mailbox constants.  If the per-cpu mailbox
  * contains something other than one of these then the ipi is from

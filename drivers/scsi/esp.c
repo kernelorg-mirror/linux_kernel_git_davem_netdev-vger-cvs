@@ -28,6 +28,7 @@
 #include <asm/io.h>
 
 #define DEBUG_ESP
+/* #define DEBUG_ESP_SG */
 
 #if defined(DEBUG_ESP)
 #define ESPLOG(foo)  printk foo
@@ -105,8 +106,7 @@ struct esp_cmdstrings {
 #define NUM_ESP_COMMANDS  ((sizeof(esp_cmd_strings)) / (sizeof(struct esp_cmdstrings)))
 
 /* Print textual representation of an ESP command */
-static inline void
-esp_print_cmd(unchar espcmd)
+static inline void esp_print_cmd(unchar espcmd)
 {
 	unchar dma_bit = espcmd & ESP_CMD_DMA;
 	int i;
@@ -123,8 +123,7 @@ esp_print_cmd(unchar espcmd)
 }
 
 /* Print the status register's value */
-static inline void
-esp_print_statreg(unchar statreg)
+static inline void esp_print_statreg(unchar statreg)
 {
 	unchar phase;
 
@@ -151,8 +150,7 @@ esp_print_statreg(unchar statreg)
 }
 
 /* Print the interrupt register's value */
-static inline void
-esp_print_ireg(unchar intreg)
+static inline void esp_print_ireg(unchar intreg)
 {
 	printk("INTREG< ");
 	if(intreg & ESP_INTR_S)
@@ -175,8 +173,7 @@ esp_print_ireg(unchar intreg)
 }
 
 /* Print the sequence step registers contents */
-static inline void
-esp_print_seqreg(unchar stepreg)
+static inline void esp_print_seqreg(unchar stepreg)
 {
 	stepreg &= ESP_STEP_VBITS;
 	printk("STEP<%s>",
@@ -193,8 +190,7 @@ esp_print_seqreg(unchar stepreg)
  * Note that these are per-ESP queues, not global queues like
  * the aha152x driver uses.
  */
-static inline void
-append_SC(Scsi_Cmnd **SC, Scsi_Cmnd *new_SC)
+static inline void append_SC(Scsi_Cmnd **SC, Scsi_Cmnd *new_SC)
 {
 	Scsi_Cmnd *end;
 	unsigned long flags;
@@ -211,8 +207,7 @@ append_SC(Scsi_Cmnd **SC, Scsi_Cmnd *new_SC)
 	restore_flags(flags);
 }
 
-static inline Scsi_Cmnd *
-remove_first_SC(Scsi_Cmnd **SC)
+static inline Scsi_Cmnd *remove_first_SC(Scsi_Cmnd **SC)
 {
 	Scsi_Cmnd *ptr;
 	unsigned long flags;
@@ -225,8 +220,7 @@ remove_first_SC(Scsi_Cmnd **SC)
 	return ptr;
 }
 
-static inline Scsi_Cmnd *
-remove_SC(Scsi_Cmnd **SC, int target, int lun)
+static inline Scsi_Cmnd *remove_SC(Scsi_Cmnd **SC, int target, int lun)
 {
 	Scsi_Cmnd *ptr, *prev;
 	unsigned long flags;
@@ -246,8 +240,7 @@ remove_SC(Scsi_Cmnd **SC, int target, int lun)
 	return ptr;
 }
 
-static inline void
-do_pause(unsigned amount)
+static inline void do_pause(unsigned amount)
 {
 	unsigned long the_time = jiffies + amount;
 
@@ -256,8 +249,7 @@ do_pause(unsigned amount)
 }
 
 /* This places the ESP into a known state at boot time. */
-static inline void
-esp_bootup_reset(struct Sparc_ESP *esp, struct Sparc_ESP_regs *eregs)
+static inline void esp_bootup_reset(struct Sparc_ESP *esp, struct Sparc_ESP_regs *eregs)
 {
 	struct sparc_dma_registers *dregs = esp->dregs;
 	volatile unchar trash;
@@ -525,6 +517,9 @@ esp_irq_acquired:
 			esp_bootup_reset(esp, eregs);
 
 			nesps++;
+#ifdef THREADED_ESP_DRIVER
+			kernel_thread(esp_kernel_thread, esp, 0);
+#endif
 		} /* for each sbusdev */
 	} /* for each sbus */
 	return nesps;
@@ -535,8 +530,7 @@ esp_irq_acquired:
  * information the developer sees fit.  If not provided, then
  * the name field will be used instead.
  */
-const char *
-esp_info(struct Scsi_Host *host)
+const char *esp_info(struct Scsi_Host *host)
 {
 	struct Sparc_ESP *esp;
 
@@ -578,13 +572,7 @@ static inline void esp_exec_cmd(struct Sparc_ESP *esp)
 	if(!SCptr)
 		goto bad;
 	SCptr->SCp.phase = in_selection;
-#if 0
-	printk("esp_exec: buffer %p bufflen %d\n", SCptr->SCp.ptr,
-	       SCptr->SCp.this_residual);
-#endif
-	esp->dvma_hold = mmu_get_scsi_buffer(SCptr->SCp.ptr,
-					     SCptr->SCp.this_residual,
-					     esp->edev->my_bus);
+
 	/* NCR docs say:
 	 * 1) Load select/reselect Bus ID register with target ID
 	 * 2) Load select/reselect Timeout Reg with desired value
@@ -632,12 +620,11 @@ static inline void esp_exec_cmd(struct Sparc_ESP *esp)
 	return;
 
 bad:
-	panic("esp: esp_exec_cmd() called with no commands in issue queue");
+	panic("esp: daaarrrkk starrr crashesss....");
 }
 
 /* Queue a SCSI command delivered from the mid-level Linux SCSI code. */
-int
-esp_queue(Scsi_Cmnd *SCpnt, void (*done)(Scsi_Cmnd *))
+int esp_queue(Scsi_Cmnd *SCpnt, void (*done)(Scsi_Cmnd *))
 {
 	struct Sparc_ESP *esp;
 	unsigned long flags;
@@ -648,30 +635,50 @@ esp_queue(Scsi_Cmnd *SCpnt, void (*done)(Scsi_Cmnd *))
 	SCpnt->scsi_done = done;
 	SCpnt->SCp.phase = not_issued;
 
-	/* We use the scratch area, no scatter gather yet though. */
-	SCpnt->SCp.ptr              = (char *) SCpnt->request_buffer;
-	SCpnt->SCp.this_residual    = SCpnt->request_bufflen;
-	SCpnt->SCp.buffer           = NULL;
-	SCpnt->SCp.buffers_residual = 0;
-	SCpnt->SCp.Status           = CHECK_CONDITION;
-	SCpnt->SCp.Message          = 0;
-	SCpnt->SCp.have_data_in     = 0;
-	SCpnt->SCp.sent_command     = 0;
+	esp = (struct Sparc_ESP *) SCpnt->host->hostdata;
 
-	/* Sanity checks... */
-	if(SCpnt->request_bufflen > (64 * 1024)) {
-		ESPLOG(("esp: BIG request buffer size <%d>\n", SCpnt->request_bufflen));
-		ESPLOG(("esp: The machine is probably about to crash.\n"));
+	/* We use the scratch area. */
+	if(!SCpnt->use_sg) {
+		SCpnt->SCp.this_residual    = SCpnt->request_bufflen;
+		SCpnt->SCp.buffer           =
+			(struct scatterlist *) SCpnt->request_buffer;
+		SCpnt->SCp.buffers_residual = 0;
+		SCpnt->SCp.Status           = CHECK_CONDITION;
+		SCpnt->SCp.Message          = 0;
+		SCpnt->SCp.have_data_in     = 0;
+		SCpnt->SCp.sent_command     = 0;
+		SCpnt->SCp.ptr = mmu_get_scsi_buffer((char *)SCpnt->SCp.buffer,
+						     SCpnt->SCp.this_residual,
+						     esp->edev->my_bus);
+	} else {
+		struct scatterlist *scl;
+		int i;
+
+#ifdef DEBUG_ESP_SG
+		printk("esp: sglist at %p with %d buffers\n",
+		       SCpnt->buffer, SCpnt->use_sg);
+#endif
+		/* A scatter gather chain, perform DVMA mapping now. */
+		SCpnt->SCp.buffer           = (struct scatterlist *) SCpnt->buffer;
+		SCpnt->SCp.buffers_residual = SCpnt->use_sg - 1;
+		SCpnt->SCp.this_residual    = SCpnt->SCp.buffer->length;
+		scl = SCpnt->SCp.buffer;
+		i = SCpnt->SCp.buffers_residual;
+		while(i >= 0) {
+			scl[i].alt_address =
+				mmu_get_scsi_buffer(scl[i].address,
+						    scl[i].length,
+						    esp->edev->my_bus);
+#ifdef DEBUG_ESP_SG
+			printk("esp: mapped sg %d length %d to %08lx\n",
+			       i, scl[i].length, scl[i].alt_address);
+#endif
+			i--;
+		}
+		SCpnt->SCp.ptr              = (char *) SCpnt->SCp.buffer->alt_address;
 	}
-	if((0x01000000 - (((unsigned long)SCpnt->request_buffer) & 0x00ffffff)) <
-	   (SCpnt->request_bufflen)) {
-		ESPLOG(("esp: Requested transfer crosses 16MB virtual boundry ptr<%p>\n", SCpnt->request_buffer));
-		ESPLOG(("esp: The machine is probably about to crash.\n"));
-	}
-	   
 
 	/* Place into our queue. */
-	esp = (struct Sparc_ESP *) SCpnt->host->hostdata;
 	append_SC(&esp->issue_SC, SCpnt);
 
 	/* Run it now if we can */
@@ -683,8 +690,7 @@ esp_queue(Scsi_Cmnd *SCpnt, void (*done)(Scsi_Cmnd *))
 }
 
 /* Only queuing supported in this ESP driver. */
-int
-esp_command(Scsi_Cmnd *SCpnt)
+int esp_command(Scsi_Cmnd *SCpnt)
 {
 	ESPLOG(("esp: esp_command() called...\n"));
 	return -1;
@@ -693,8 +699,7 @@ esp_command(Scsi_Cmnd *SCpnt)
 /* Abort a command.  Those that are on the bus force a SCSI bus
  * reset.
  */
-int
-esp_abort(Scsi_Cmnd *SCpnt)
+int esp_abort(Scsi_Cmnd *SCpnt)
 {
 	ESPLOG(("esp_abort: Not implemented yet\n"));
 	return SCSI_ABORT_ERROR;
@@ -703,16 +708,14 @@ esp_abort(Scsi_Cmnd *SCpnt)
 /* Reset ESP chip, reset hanging bus, then kill active and
  * disconnected commands for targets without soft reset.
  */
-int
-esp_reset(Scsi_Cmnd *SCptr)
+int esp_reset(Scsi_Cmnd *SCptr)
 {
 	ESPLOG(("esp_reset: Not implemented yet\n"));
 	return SCSI_RESET_ERROR;
 }
 
 /* Internal ESP done function. */
-static inline void
-esp_done(struct Sparc_ESP *esp, int error)
+static inline void esp_done(struct Sparc_ESP *esp, int error)
 {
 	unsigned long flags;
 	Scsi_Cmnd *done_SC;
@@ -723,8 +726,34 @@ esp_done(struct Sparc_ESP *esp, int error)
 		done_SC = esp->current_SC;
 		esp->current_SC = NULL;
 		/* Free dvma entry. */
-		mmu_release_scsi_buffer(esp->dvma_hold, done_SC->SCp.this_residual,
-					esp->edev->my_bus);
+		if(!done_SC->use_sg) {
+			mmu_release_scsi_buffer(done_SC->SCp.ptr,
+						done_SC->SCp.this_residual,
+						esp->edev->my_bus);
+		} else {
+			struct scatterlist *scl = (struct scatterlist *)done_SC->buffer;
+			int i;
+
+#ifdef DEBUG_ESP_SG
+			printk("esp: unmapping sg ");
+#endif
+			for(i = 0; i < done_SC->use_sg; i++) {
+				mmu_release_scsi_buffer(scl[i].alt_address,
+							scl[i].length,
+							esp->edev->my_bus);
+
+				/* Need to clear this else target driver
+				 * gets pissed.
+				 */
+				scl[i].alt_address = NULL;
+#ifdef DEBUG_ESP_SG
+				printk("%d ", i);
+#endif
+			}
+#ifdef DEBUG_ESP_SG
+			printk("done.\n");
+#endif
+		}
 		done_SC->result = error;
 		if(done_SC->scsi_done)
 			done_SC->scsi_done(done_SC);
@@ -741,9 +770,35 @@ esp_done(struct Sparc_ESP *esp, int error)
 		panic("esp: done() called with NULL esp->current_SC");
 }
 
+#ifdef THREADED_ESP_DRIVER /* planning stage... */
+
+/* With multiple lots of commands being processed I frequently
+ * see a situation where we see galloping esp herds.  esp_done()
+ * wakes the entire world up and each interrupt causes a reschedule.
+ * This kernel thread fixes some of these unwanted effects during
+ * IO intensive activity.... I hope...
+ */
+
+static void esp_kernel_thread(void *opaque)
+{
+	struct Sparc_ESP *esp = opaque;
+
+	for(;;) {
+		unsigned long flags;
+
+		while(esp->eatme_SC) {
+			struct Scsi_Cmnd *SCpnt;
+
+			SCpnt = remove_first_SC(esp->eatme_SC);
+			esp_done(esp, error, SCpnt);
+		}
+		sleep();
+	}
+}
+#endif
+
 /* Read the interrupt status registers on this ESP board */
-static inline void
-esp_updatesoft(struct Sparc_ESP *esp, struct Sparc_ESP_regs *eregs)
+static inline void esp_updatesoft(struct Sparc_ESP *esp, struct Sparc_ESP_regs *eregs)
 {
 	/* Update our software copies of the three ESP status
 	 * registers for this ESP.  Be careful, reading the
@@ -783,8 +838,7 @@ esp_updatesoft(struct Sparc_ESP *esp, struct Sparc_ESP_regs *eregs)
 static char last_fflags, last_status, last_msg;
 
 /* Main interrupt handler for an esp adapter. */
-static inline void
-esp_handle(struct Sparc_ESP *esp)
+static inline void esp_handle(struct Sparc_ESP *esp)
 {
 	struct sparc_dma_registers *dregs;
 	struct Sparc_ESP_regs *eregs;
@@ -801,7 +855,7 @@ esp_handle(struct Sparc_ESP *esp)
 
 	/* Check for errors. */
 	if(!SCptr)
-		panic("esp_handle: current_SC is null within interrupt!");
+		panic("esp_handle: current_SC == penguin within interrupt!");
 
 	/* At this point in time, this esp driver should not see
 	 * scsibus resets, parity errors, or gross errors unless
@@ -840,13 +894,19 @@ esp_handle(struct Sparc_ESP *esp)
 	case in_selection:
 		if(esp->ireg & ESP_INTR_RSEL) {
 			/* XXX Some day XXX */
-			panic("ESP should not be reselected in async mode.");
+			panic("ESP penguin reselected in async mode.");
 		} else if(esp->ireg & ESP_INTR_DC) {
 			/* Either we are scanning the bus and no-one
 			 * lives at this target or it didn't respond.
 			 */
 			ETRACE(("DISCONNECT\n"));
+#ifdef THREADED_ESP_DRIVER
+			append_SC(esp->eatme_SC, esp->current_SC);
+			esp->current_SC = 0;
+			wake_up(esp_kernel_thread);
+#else
 			esp_done(esp, (DID_NO_CONNECT << 16));
+#endif
 			goto esp_handle_done;
 		} else if((esp->ireg & (ESP_INTR_FDONE | ESP_INTR_BSERV)) ==
 			  (ESP_INTR_FDONE | ESP_INTR_BSERV)) {
@@ -854,10 +914,10 @@ esp_handle(struct Sparc_ESP *esp)
 			/* XXX I know, I know... add error recovery.  XXX */
 			switch(esp->seqreg & ESP_STEP_VBITS) {
 			case ESP_STEP_NCMD:
-				panic("esp: target didn't enter cmd phase.");
+				panic("esp: penguin didn't enter cmd phase.");
 				break;
 			case ESP_STEP_PPC:
-				panic("esp: target prematurely changed from cmd phase.");
+				panic("esp: penguin prematurely changed from cmd phase.");
 				break;
 			case ESP_STEP_FINI:
 				/* At the completion of every command
@@ -876,7 +936,7 @@ esp_handle(struct Sparc_ESP *esp)
 				switch(esp->sreg & ESP_STAT_PMASK) {
 				default:
 					printk("esp: Not datain/dataout/status.\n");
-					panic("esp: weird phase transition after selection.");
+					panic("esp: penguin phase transition after selection.");
 					break;
 				case ESP_DOP:
 					/* Data out phase. */
@@ -884,10 +944,22 @@ esp_handle(struct Sparc_ESP *esp)
 					while(dregs->cond_reg & DMA_FIFO_ISDRAIN)
 						barrier();
 					SCptr->SCp.phase = in_dataout;
+#ifdef DEBUG_ESP_SG
+					if(SCptr->use_sg)
+						printk("esp: sg-start <%p,%d>",
+						       SCptr->SCp.ptr,
+						       SCptr->SCp.this_residual);
+#endif
 					eregs->esp_tclow = SCptr->SCp.this_residual;
 					eregs->esp_tcmed = (SCptr->SCp.this_residual>>8);
 					eregs->esp_cmd = (ESP_CMD_DMA | ESP_CMD_NULL);
-					dregs->st_addr = esp->dvma_hold;
+
+					/* This is either the one buffer dvma ptr,
+					 * or the first one in the scatter gather
+					 * list.  Check out esp_queue to see how
+					 * this is set up.
+					 */
+					dregs->st_addr = SCptr->SCp.ptr;
 					dregs->cond_reg &= ~(DMA_ST_WRITE);
 					dregs->cond_reg |= (DMA_ENABLE | DMA_INT_ENAB);
 					eregs->esp_cmd = (ESP_CMD_DMA | ESP_CMD_TI);
@@ -899,10 +971,22 @@ esp_handle(struct Sparc_ESP *esp)
 					while(dregs->cond_reg & DMA_FIFO_ISDRAIN)
 						barrier();
 					SCptr->SCp.phase = in_datain;
+#ifdef DEBUG_ESP_SG
+					if(SCptr->use_sg)
+						printk("esp: sg-start <%p,%d>",
+						       SCptr->SCp.ptr,
+						       SCptr->SCp.this_residual);
+#endif
 					eregs->esp_tclow = SCptr->SCp.this_residual;
 					eregs->esp_tcmed = (SCptr->SCp.this_residual>>8);
 					eregs->esp_cmd = (ESP_CMD_DMA | ESP_CMD_NULL);
-					dregs->st_addr = esp->dvma_hold;
+
+					/* This is either the one buffer dvma ptr,
+					 * or the first one in the scatter gather
+					 * list.  Check out esp_queue to see how
+					 * this is set up.
+					 */
+					dregs->st_addr = SCptr->SCp.ptr;
 					dregs->cond_reg |= (DMA_ENABLE | DMA_ST_WRITE | DMA_INT_ENAB);
 					eregs->esp_cmd = (ESP_CMD_DMA | ESP_CMD_TI);
 					ETRACE(("DATA_IN\n"));
@@ -924,32 +1008,69 @@ esp_handle(struct Sparc_ESP *esp)
 			panic("esp: Did not get bus service during selection.");
 			goto esp_handle_done;
 		}
-		/* XXX Fix the logic in this driver please dave... XXX */
-		panic("esp: How did I get here?");
-		/* XXX Pretty please! XXX */
-	case in_datain:
-		/* Drain the fifo for reads. */
-		switch(esp->dma->revision) {
-		case dvmarev1:
-			/* Do a drain. */
-			dregs->cond_reg = (DMA_FIFO_STDRAIN | DMA_INT_ENAB);
+		panic("esp: Mr. Potatoe Head is on the loose!");
 
-			/* Fall through. */
+	case in_datain:
+		/* Drain the fifo for writes to memory. */
+		switch(esp->dma->revision) {
+		case dvmarev0:
+		case dvmarev1:
 		case dvmarevplus:
 		case dvmarev2:
+		case dvmarev3:
+			/* Force a drain. */
+			dregs->cond_reg |= DMA_FIFO_STDRAIN;
+
+			/* fall through */
+		case dvmaesc1:
 			/* Wait for the fifo to drain completely. */
 			while(dregs->cond_reg & DMA_FIFO_ISDRAIN)
 				barrier();
-			break;
-		default:
 			break;
 		};
 
 	case in_dataout:
 		dregs->cond_reg &= ~DMA_ENABLE;
 
+		/* We may be pipelining an sg-list. */
+		if(SCptr->use_sg) {
+			if(SCptr->SCp.buffers_residual) {
+				/* If we do not see a BUS SERVICE interrupt
+				 * at this point, or we see that we have left
+				 * the current data phase, then we lose.
+				 */
+				if(!(esp->ireg & ESP_INTR_BSERV) ||
+				   ((esp->sreg & ESP_STAT_PMASK) > 1))
+					panic("esp: Aiee penguin on the SCSI-bus.");
+
+				++SCptr->SCp.buffer;
+				--SCptr->SCp.buffers_residual;
+				SCptr->SCp.this_residual = SCptr->SCp.buffer->length;
+				SCptr->SCp.ptr = SCptr->SCp.buffer->alt_address;
+
+#ifdef DEBUG_ESP_SG
+				printk("<%p,%d> ", SCptr->SCp.ptr,
+				       SCptr->SCp.this_residual);
+#endif
+
+				/* Latch in new esp counters... */
+				eregs->esp_tclow = SCptr->SCp.this_residual;
+				eregs->esp_tcmed = (SCptr->SCp.this_residual>>8);
+				eregs->esp_cmd = (ESP_CMD_DMA | ESP_CMD_NULL);
+
+				/* Reload DVMA gate array with new vaddr and enab. */
+				dregs->st_addr = SCptr->SCp.ptr;
+				dregs->cond_reg |= DMA_ENABLE;
+
+				/* Tell the esp to start transferring. */
+				eregs->esp_cmd = (ESP_CMD_DMA | ESP_CMD_TI);
+				goto esp_handle_done;
+			}
+#ifdef DEBUG_ESP_SG
+			printk("done.\n");
+#endif
+		}
 		/* Take a look at what happened. */
-		SCptr->SCp.ptr += (SCptr->SCp.this_residual - (eregs->esp_tclow | (eregs->esp_tcmed<<8)));
 		if(esp->ireg & ESP_INTR_DC) {
 			panic("esp: target disconnects during data transfer.");
 			goto esp_handle_done;
@@ -966,12 +1087,12 @@ esp_handle(struct Sparc_ESP *esp)
 			printk("esp: did not get bus service after data transfer.");
 			printk("esp_status: intr<%2x> stat<%2x> seq<%2x>\n",
 			       esp->ireg, esp->sreg, esp->seqreg);
-			panic("esp: cannot continue.");
+			panic("esp: penguin data transfer.");
 			goto esp_handle_done;
 		}
 	case in_status:
 		if(esp->ireg & ESP_INTR_DC) {
-			panic("esp: target disconnects in status phase.");
+			panic("esp: penguin disconnects in status phase.");
 			goto esp_handle_done;
 		} else if (esp->ireg & ESP_INTR_FDONE) {
 			/* Status and Message now sit in the fifo for us. */
@@ -982,39 +1103,45 @@ esp_handle(struct Sparc_ESP *esp)
 			eregs->esp_cmd = ESP_CMD_MOK;
 			ETRACE(("FINALE\n"));
 			goto esp_handle_done;
+		} else {
+			panic("esp: penguin status phase.");
 		}
 	case in_finale:
 		if(esp->ireg & ESP_INTR_BSERV) {
-			panic("esp: target doesn't connect after status received.");
+			panic("esp: penguin doesn't disconnect after status msg-ack.");
 			goto esp_handle_done;
 		} else if(esp->ireg & ESP_INTR_DC) {
 			/* Nexus is complete. */
+#ifdef THREADED_ESP_DRIVER
+			append_SC(esp->eatme_SC, esp->current_SC);
+			esp->current_SC = 0;
+			wake_up(esp_kernel_thread);
+#else
 			esp_done(esp, ((SCptr->SCp.Status & 0xff) |
 				 ((SCptr->SCp.Message & 0xff) << 8) |
 				 (DID_OK << 16)));
+#endif
 			ETRACE(("NEXUS_COMPLETE\n"));
 			goto esp_handle_done;
 		} else {
 			printk("esp: wacky state while in in_finale phase.\n");
 			printk("esp_status: intr<%2x> stat<%2x> seq<%2x>\n",
 			       esp->ireg, esp->sreg, esp->seqreg);
-			panic("esp: cannot continue.");
+			panic("esp: penguin esp state.");
 			goto esp_handle_done;
 		}
 	default:
-		panic("esp: SCptr->SCp.phase makes no sense.");
+		panic("esp: detected penguin phase.");
 		goto esp_handle_done;
 	}
-	/* XXX fix fix fix! XXX */
-	panic("esp: How did I get here?");
+	panic("esp: Heading to the promised land.");
 
 esp_handle_done:
 	DMA_IRQ_EXIT(esp->dma, dregs);
 	return;
 }
 
-static void
-esp_intr(int irq, void *dev_id, struct pt_regs *pregs)
+static void esp_intr(int irq, void *dev_id, struct pt_regs *pregs)
 {
 	struct Sparc_ESP *esp;
 

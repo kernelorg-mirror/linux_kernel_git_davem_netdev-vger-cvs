@@ -166,7 +166,7 @@ sbus_init(unsigned long memory_start, unsigned long memory_end)
 	sbus->next = 0;
 	this_sbus=nd;
 
-	/* Have IOMMU will travel. */
+	/* Have IOMMU will travel. XXX grrr - this should be per sbus... */
 	if(iommund)
 		memory_start = iommu_init(iommund, memory_start, memory_end, sbus);
 
@@ -231,6 +231,8 @@ sbus_init(unsigned long memory_start, unsigned long memory_end)
 				fill_sbus_device(prom_getchild(sbus_devs),
 						 this_dev->child);
 				this_dev->child->my_bus = sbus;
+			} else {
+				this_dev->child = 0;
 			}
 		}
 

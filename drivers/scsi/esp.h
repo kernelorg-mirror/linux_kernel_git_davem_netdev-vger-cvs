@@ -133,6 +133,10 @@ struct Sparc_ESP {
   Scsi_Cmnd *current_SC;         /* Who is currently working the bus */
   Scsi_Cmnd *disconnected_SC;    /* Commands disconnected from the bus */
 
+#ifdef THREADED_ESP_DRIVER
+  Scsi_Cmnd *eatme_SC;           /* Cmds waiting for esp thread to process. */
+#endif
+
   /* Abortion status */
   int aborting, abortion_complete, abort_result;
 };
@@ -331,9 +335,9 @@ extern struct proc_dir_entry proc_scsi_esp;
 /* int reset(Scsi_Cmnd *) */                                   esp_reset,              \
 /* int slave_attach(int, int) */                               NULL,                   \
 /* int bios_param(Disk *, int, int[]) */                       NULL,                   \
-/* int can_queue */                                            1,                      \
+/* int can_queue */                                            10,                     \
 /* int this_id */                                              7,                      \
-/* short unsigned int sg_tablesize */                          SG_NONE,                \
+/* short unsigned int sg_tablesize */                          SG_ALL,                 \
 /* short cmd_per_lun */                                        1,                      \
 /* unsigned char present */                                    0,                      \
 /* unsigned unchecked_isa_dma:1 */                             0,                      \

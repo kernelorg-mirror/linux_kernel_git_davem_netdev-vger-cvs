@@ -1,4 +1,4 @@
-/* $Id: fault.c,v 1.60 1996-04-08 08:33:59 davem Exp $
+/* $Id: fault.c,v 1.61 1996-04-12 06:52:35 davem Exp $
  * fault.c:  Page fault handlers for the Sparc.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -190,7 +190,7 @@ good_area:
 	 */
 bad_area:
 	if(from_user) {
-#if 1
+#if 0
 		printk("%s [%d]: segfaults at %08lx pc=%08lx\n",
 		       current->comm, current->pid, address, regs->pc);
 #endif

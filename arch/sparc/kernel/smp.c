@@ -318,8 +318,10 @@ void smp_message_pass(int target, int msg, unsigned long data, int wait)
 	int i;
 	static volatile int message_cpu = NO_PROC_ID;
 
-	/* During boot up send no messages. */
-	if(!smp_activated || !smp_commenced)
+	/* Before processors have been placed into their initial
+	 * patterns do not send messages.
+	 */
+	if(!smp_processors_ready)
 		return;
 
 	/* Skip the reschedule if we are waiting to clear a
@@ -392,272 +394,139 @@ void smp_message_pass(int target, int msg, unsigned long data, int wait)
 	message_cpu = NO_PROC_ID;
 }
 
-/* #define DEBUG_SMP_FLUSHES */
+struct smp_funcall {
+	smpfunc_t func;
+	unsigned long arg1;
+	unsigned long arg2;
+	unsigned long arg3;
+	unsigned long arg4;
+	unsigned long arg5;
+	unsigned long processors_in[NR_CPUS];  /* Set when ipi entered. */
+	unsigned long processors_out[NR_CPUS]; /* Set when ipi exited. */
+} ccall_info;
 
-static struct vm_area_struct *smp_flush_vma;
-static struct mm_struct *smp_flush_mm;
-static unsigned long smp_flush_start;
-static unsigned long smp_flush_end;
-static unsigned long smp_flush_page;
+/* Returns failure code if for example any of the cpu's failed to respond
+ * within a certain timeout period.
+ */
 
-static inline void mark_invalidate_map(int me)
+#define CCALL_TIMEOUT   5000000 /* enough for initial testing */
+
+/* Some nice day when we really thread the kernel I'd like to synchronize
+ * this with either a broadcast conditional variable, a resource adaptive
+ * generic mutex, or a convoy semaphore scheme of some sort.  No reason
+ * we can't let multiple processors in here if the appropriate locking
+ * is done.
+ */
+void smp_cross_call(smpfunc_t func, unsigned long arg1, unsigned long arg2,
+		    unsigned long arg3, unsigned long arg4, unsigned long arg5)
 {
-	int i;
+	unsigned long me = smp_processor_id();
+	int i, timeout;
 
-	
-	for(i = 0; i < smp_num_cpus; i++) {
-		if((i != me) && ((1<<i) & cpu_present_map))
-			swap(&smp_invalidate_needed[i], 1);
-		else
-			swap(&smp_invalidate_needed[i], 0);
+	if(smp_processors_ready) {
+		if(me != active_kernel_processor)
+			goto cross_call_not_master;
+
+		/* Init function glue. */
+		ccall_info.func = func;
+		ccall_info.arg1 = arg1;
+		ccall_info.arg2 = arg2;
+		ccall_info.arg3 = arg3;
+		ccall_info.arg4 = arg4;
+		ccall_info.arg5 = arg5;
+
+		/* Init receive/complete mapping. */
+		for(i = 0; i < smp_num_cpus; i++) {
+			ccall_info.processors_in[i] = 0;
+			ccall_info.processors_out[i] = 0;
+		}
+		ccall_info.processors_in[me] = 1;
+		ccall_info.processors_out[me] = 1;
+
+		/* Fire it off. */
+		smp_message_pass(MSG_ALL_BUT_SELF, MSG_CROSS_CALL, 0, 0);
+
+		/* For debugging purposes right now we can timeout
+		 * on both callin and callexit.
+		 */
+		timeout = CCALL_TIMEOUT;
+		for(i = 0; i < smp_num_cpus; i++) {
+			while(!ccall_info.processors_in[i] && timeout-- > 0)
+				barrier();
+			if(!ccall_info.processors_in[i])
+				goto procs_time_out;
+		}
+
+		/* Run local copy. */
+		func(arg1, arg2, arg3, arg4, arg5);
+
+		/* Spin on proc dispersion. */
+		timeout = CCALL_TIMEOUT;
+		for(i = 0; i < smp_num_cpus; i++) {
+			while(!ccall_info.processors_out[i] && timeout-- > 0)
+				barrier();
+			if(!ccall_info.processors_out[i])
+				goto procs_time_out;
+		}
+		return; /* made it... */
+
+procs_time_out:
+		printk("smp: Wheee, penguin drops off the bus\n");
+		return; /* why me... why me... */
 	}
+
+	/* Just need to run local copy. */
+	func(arg1, arg2, arg3, arg4, arg5);
+	return;
+
+cross_call_not_master:
+	printk("Cross call initiated by non master cpu\n");
+	printk("akp=%x me=%08lx\n", active_kernel_processor, me);
+	panic("penguin cross call");
 }
 
-static inline void smp_flush_sanity(int me)
+void smp_flush_cache_all(void)
+{ xc0((smpfunc_t) local_flush_cache_all); }
+
+void smp_flush_tlb_all(void)
+{ xc0((smpfunc_t) local_flush_tlb_all); }
+
+void smp_flush_cache_mm(struct mm_struct *mm)
+{ 
+	if(mm->context != NO_CONTEXT)
+		xc1((smpfunc_t) local_flush_cache_mm, (unsigned long) mm);
+}
+
+void smp_flush_tlb_mm(struct mm_struct *mm)
 {
-	if(smp_activated &&
-	   me!=active_kernel_processor)
-		panic("CPU #%d:Attempted flush IPI when not AKP(=%d)\n",
-		      me, active_kernel_processor);
+	if(mm->context != NO_CONTEXT)
+		xc1((smpfunc_t) local_flush_tlb_mm, (unsigned long) mm);
 }
 
-inline void smp_flush_page_to_ram(unsigned long page)
+void smp_flush_cache_range(struct mm_struct *mm, unsigned long start,
+			   unsigned long end)
 {
-	unsigned long flags;
-	int me = smp_processor_id();
-
-#ifdef DEBUG_SMP_FLUSHES
-	printk("(ca%d", me);
-#endif
-	smp_flush_sanity(me);
-	mark_invalidate_map(me);
-
-	save_flags(flags);
-	cli();
-	smp_flush_page = page;
-	smp_message_pass(MSG_ALL_BUT_SELF, MSG_FLUSH_PAGE_TO_RAM, 0L, 2);
-
-	/* Flush the local CACHE. */
-	local_flush_page_to_ram(page);
-	restore_flags(flags);
-#ifdef DEBUG_SMP_FLUSHES
-	printk(")");
-#endif
+	if(mm->context != NO_CONTEXT)
+		xc3((smpfunc_t) local_flush_cache_range, (unsigned long) mm,
+		    start, end);
 }
 
-inline void smp_flush_cache_all(void)
+void smp_flush_tlb_range(struct mm_struct *mm, unsigned long start,
+			 unsigned long end)
 {
-	unsigned long flags;
-	int me = smp_processor_id();
-
-#ifdef DEBUG_SMP_FLUSHES
-	printk("(ca%d", me);
-#endif
-	smp_flush_sanity(me);
-	mark_invalidate_map(me);
-
-	save_flags(flags);
-	cli();
-	smp_message_pass(MSG_ALL_BUT_SELF, MSG_FLUSH_CACHE_ALL, 0L, 2);
-
-	/* Flush the local CACHE. */
-	local_flush_cache_all();
-	restore_flags(flags);
-#ifdef DEBUG_SMP_FLUSHES
-	printk(")");
-#endif
+	if(mm->context != NO_CONTEXT)
+		xc3((smpfunc_t) local_flush_tlb_range, (unsigned long) mm,
+		    start, end);
 }
 
-inline void smp_flush_cache_mm(struct mm_struct *mm)
-{
-	unsigned long flags;
-	int me = smp_processor_id();
+void smp_flush_cache_page(struct vm_area_struct *vma, unsigned long page)
+{ xc2((smpfunc_t) local_flush_cache_page, (unsigned long) vma, page); }
 
-	if(mm->context == NO_CONTEXT)
-		return;
+void smp_flush_tlb_page(struct vm_area_struct *vma, unsigned long page)
+{ xc2((smpfunc_t) local_flush_tlb_page, (unsigned long) vma, page); }
 
-#ifdef DEBUG_SMP_FLUSHES
-	printk("(cm%d", me);
-#endif
-	smp_flush_sanity(me);
-	mark_invalidate_map(me);
-
-	save_flags(flags);
-	cli();
-	smp_flush_mm = mm;
-	smp_message_pass(MSG_ALL_BUT_SELF, MSG_FLUSH_CACHE_MM, 0L, 2);
-
-	/* Flush the local CACHE. */
-	local_flush_cache_mm(mm);
-	restore_flags(flags);
-#ifdef DEBUG_SMP_FLUSHES
-	printk(")");
-#endif
-}
-
-inline void smp_flush_cache_range(struct mm_struct *mm, unsigned long start, unsigned long end)
-{
-	unsigned long flags;
-	int me = smp_processor_id();
-
-	if(mm->context == NO_CONTEXT)
-		return;
-
-#ifdef DEBUG_SMP_FLUSHES
-	printk("(cr%d", me);
-#endif
-	smp_flush_sanity(me);
-	mark_invalidate_map(me);
-
-	save_flags(flags);
-	cli();
-	smp_flush_mm = mm;
-	smp_flush_start = start;
-	smp_flush_end = end;
-	smp_message_pass(MSG_ALL_BUT_SELF, MSG_FLUSH_CACHE_RANGE, 0L, 2);
-
-	/* Flush the local CACHE. */
-	local_flush_cache_range(mm, start, end);
-	restore_flags(flags);
-#ifdef DEBUG_SMP_FLUSHES
-	printk(")");
-#endif
-}
-
-inline void smp_flush_cache_page(struct vm_area_struct *vma, unsigned long page)
-{
-	unsigned long flags;
-	int me = smp_processor_id();
-
-	if(vma->vm_mm->context == NO_CONTEXT)
-		return;
-
-#ifdef DEBUG_SMP_FLUSHES
-	printk("(cp%d", me);
-#endif
-	smp_flush_sanity(me);
-	mark_invalidate_map(me);
-
-	save_flags(flags);
-	cli();
-	smp_flush_vma = vma;
-	smp_flush_page = page;
-	smp_message_pass(MSG_ALL_BUT_SELF, MSG_FLUSH_CACHE_PAGE, 0L, 2);
-
-	/* Flush the local CACHE. */
-	local_flush_cache_page(vma, page);
-	restore_flags(flags);
-#ifdef DEBUG_SMP_FLUSHES
-	printk(")");
-#endif
-}
-
-inline void smp_flush_tlb_all(void)
-{
-	unsigned long flags;
-	int me = smp_processor_id();
-
-#ifdef DEBUG_SMP_FLUSHES
-	printk("(ta%d", me);
-#endif
-	smp_flush_sanity(me);
-	mark_invalidate_map(me);
-
-	save_flags(flags);
-	cli();
-	smp_message_pass(MSG_ALL_BUT_SELF, MSG_FLUSH_TLB_ALL, 0L, 2);
-
-	/* Flush the local TLB. */
-	local_flush_tlb_all();
-	restore_flags(flags);
-#ifdef DEBUG_SMP_FLUSHES
-	printk(")");
-#endif
-}
-
-inline void smp_flush_tlb_mm(struct mm_struct *mm)
-{
-	unsigned long flags;
-	int me = smp_processor_id();
-
-	if(mm->context == NO_CONTEXT)
-		return;
-
-#ifdef DEBUG_SMP_FLUSHES
-	printk("(tm%d", me);
-#endif
-	smp_flush_sanity(me);
-	mark_invalidate_map(me);
-
-	save_flags(flags);
-	cli();
-	smp_flush_mm = mm;
-	smp_message_pass(MSG_ALL_BUT_SELF, MSG_FLUSH_TLB_MM, 0L, 2);
-
-	/* Flush the local TLB. */
-	local_flush_tlb_mm(mm);
-	restore_flags(flags);
-#ifdef DEBUG_SMP_FLUSHES
-	printk(")");
-#endif
-}
-
-inline void smp_flush_tlb_range(struct mm_struct *mm, unsigned long start, unsigned long end)
-{
-	unsigned long flags;
-	int me = smp_processor_id();
-
-	if(mm->context == NO_CONTEXT)
-		return;
-
-#ifdef DEBUG_SMP_FLUSHES
-	printk("(tr%d", me);
-#endif
-	smp_flush_sanity(me);
-	mark_invalidate_map(me);
-
-	save_flags(flags);
-	cli();
-	smp_flush_mm = mm;
-	smp_flush_start = start;
-	smp_flush_end = end;
-	smp_message_pass(MSG_ALL_BUT_SELF, MSG_FLUSH_TLB_RANGE, 0L, 2);
-
-	/* Flush the local TLB. */
-	local_flush_tlb_range(mm, start, end);
-	restore_flags(flags);
-#ifdef DEBUG_SMP_FLUSHES
-	printk(")");
-#endif
-}
-
-inline void smp_flush_tlb_page(struct vm_area_struct *vma, unsigned long page)
-{
-	unsigned long flags;
-	int me = smp_processor_id();
-
-	if(vma->vm_mm->context == NO_CONTEXT)
-		return;
-
-#ifdef DEBUG_SMP_FLUSHES
-	printk("(tp%d", me);
-#endif
-	smp_flush_sanity(me);
-	mark_invalidate_map(me);
-
-	save_flags(flags);
-	cli();
-	smp_flush_vma = vma;
-	smp_flush_page = page;
-	smp_message_pass(MSG_ALL_BUT_SELF, MSG_FLUSH_TLB_PAGE, 0L, 2);
-
-	/* Flush the local TLB. */
-	local_flush_tlb_page(vma, page);
-	restore_flags(flags);
-#ifdef DEBUG_SMP_FLUSHES
-	printk(")");
-#endif
-}
+void smp_flush_page_to_ram(unsigned long page)
+{ xc1((smpfunc_t) local_flush_page_to_ram, page); }
 
 /* Reschedule call back. */
 void smp_reschedule_irq(void)
@@ -732,65 +601,12 @@ void smp_message_irq(void)
 	int i=smp_processor_id();
 
 	switch(smp_msg_id) {
-
-		/* Flushing caches. */
-	case MSG_FLUSH_CACHE_ALL:
-		if(swap(&smp_invalidate_needed[i], 0))
-			local_flush_cache_all();
-		break;
-			
-	case MSG_FLUSH_CACHE_MM:
-		if(swap(&smp_invalidate_needed[i], 0))
-			local_flush_cache_mm(smp_flush_mm);
-		break;
-			
-	case MSG_FLUSH_CACHE_RANGE:
-		if(swap(&smp_invalidate_needed[i], 0))
-			local_flush_cache_range(smp_flush_mm,
-						smp_flush_start,
-						smp_flush_end);
-		break;
-			
-	case MSG_FLUSH_CACHE_PAGE:
-		if(swap(&smp_invalidate_needed[i], 0))
-			local_flush_cache_page(smp_flush_vma, smp_flush_page);
-		break;
-			
-		/* Flushing tlbs. */
-	case MSG_FLUSH_TLB_ALL:
-		if(swap(&smp_invalidate_needed[i], 0))
-			local_flush_tlb_all();
-		break;
-			
-	case MSG_FLUSH_TLB_MM:
-		if(swap(&smp_invalidate_needed[i], 0))
-			local_flush_tlb_mm(smp_flush_mm);
-		break;
-			
-	case MSG_FLUSH_TLB_RANGE:
-		if(swap(&smp_invalidate_needed[i], 0))
-			local_flush_tlb_range(smp_flush_mm,
-					      smp_flush_start,
-					      smp_flush_end);
-		break;
-			
-	case MSG_FLUSH_TLB_PAGE:
-		if(swap(&smp_invalidate_needed[i], 0))
-			local_flush_tlb_page(smp_flush_vma, smp_flush_page);
-		break;
-
-	case MSG_FLUSH_PAGE_TO_RAM:
-		if(swap(&smp_invalidate_needed[i], 0))
-			local_flush_page_to_ram(smp_flush_page);
-		break;
-
-		/* Park processor while we perform a critical
-		 * operation.
-		 */
-	case MSG_CAPTURE:
-		swap((unsigned long *)&cpu_callin_map[i], 1);
-		park_processor();
-		swap((unsigned long *)&cpu_callin_map[i], 0);
+	case MSG_CROSS_CALL:
+		/* Do it to it. */
+		ccall_info.processors_in[i] = 1;
+		ccall_info.func(ccall_info.arg1, ccall_info.arg2, ccall_info.arg3,
+				ccall_info.arg4, ccall_info.arg5);
+		ccall_info.processors_out[i] = 1;
 		break;
 
 		/*
