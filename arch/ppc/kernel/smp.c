@@ -1,5 +1,5 @@
 /*
- * $Id: smp.c,v 1.27 1998/07/28 07:37:47 cort Exp $
+ * $Id: smp.c,v 1.28 1998/08/04 04:47:45 cort Exp $
  *
  * Smp support for ppc.
  *
@@ -234,7 +234,9 @@ __initfunc(void smp_boot_cpus(void))
 	 * calibrate_delay() so use this value that I found through
 	 * experimentation.  -- Cort
 	 */
-	udelay(1);
+	for ( i = 1000; i && !cpu_callin_map[1] ; i-- )
+		udelay(100);
+	  
 	if(cpu_callin_map[1]) {
 		cpu_number_map[1] = 1;
 		__cpu_logical_map[i] = 1;
