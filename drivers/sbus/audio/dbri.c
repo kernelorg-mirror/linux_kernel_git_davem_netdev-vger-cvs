@@ -69,7 +69,7 @@
 #include "../../isdn/hisax/foreign.h"
 #endif
 
-/* #define DBRI_DEBUG */
+#define DBRI_DEBUG
 
 #ifdef DBRI_DEBUG
 
@@ -80,7 +80,10 @@
 #define D_MM	(1<<3)
 #define D_USR	(1<<4)
 
-static int dbri_debug = D_GEN|D_INT|D_CMD|D_MM|D_USR;
+/* static int dbri_debug = D_GEN|D_INT|D_CMD|D_MM|D_USR; */
+static int dbri_debug = 0;
+MODULE_PARM(dbri_debug, "i");
+
 static char *cmds[] = { 
   "WAIT", "PAUSE", "JUMP", "IIQ", "REX", "SDP", "CDP", "DTS",
   "SSP", "CHI", "NT", "TE", "CDEC", "TEST", "CDM", "RESRV"
@@ -105,6 +108,14 @@ static char *cmds[] = {
 
 static struct sparcaudio_driver drivers[MAX_DRIVERS];
 static int num_drivers = 0;
+
+
+/*
+****************************************************************************
+************** DBRI initialization and command synchronization *************
+****************************************************************************
+*/
+
 
 /*
  * Commands are sent to the DBRI by building a list of them in memory,
@@ -198,7 +209,6 @@ static void dbri_initialize(struct dbri *dbri)
 	volatile int *cmd;
 
         dbri_reset(dbri);
-	dbri->wait = NULL;
 
 	dprintk(D_GEN, ("DBRI: init: cmd: %x, int: %x\n",
 			(int)dbri->dma->cmd, (int)dbri->dma->intr));
@@ -227,28 +237,126 @@ static void dbri_initialize(struct dbri *dbri)
         dbri_cmdsend(dbri, cmd);
 }
 
+
+/*
+****************************************************************************
+*************************** DBRI interrupt handler *************************
+****************************************************************************
+*/
+
+
 /*
  * Short data pipes transmit LSB first. The CS4215 receives MSB first. Grrr.
- * So we have to reverse the bits. Note: only 1, 2 or 4 bytes are supported.
+ * So we have to reverse the bits. Note: not all bit lengths are supported
  */
 static __u32 reverse_bytes(__u32 b, int len)
 {
 	switch(len) {
-		case 4: b= ((b & 0xffff0000) >> 16) | ((b & 0x0000ffff) << 16);
-		case 2: b= ((b & 0xff00ff00) >>  8) | ((b & 0x00ff00ff) <<  8);
-		case 1: b= ((b & 0xf0f0f0f0) >>  4) | ((b & 0x0f0f0f0f) <<  4);
-			b= ((b & 0xcccccccc) >>  2) | ((b & 0x33333333) <<  2);
-			b= ((b & 0xaaaaaaaa) >>  1) | ((b & 0x55555555) <<  1);
+        case 32:
+                b = ((b & 0xffff0000) >> 16) | ((b & 0x0000ffff) << 16);
+        case 16:
+                b = ((b & 0xff00ff00) >>  8) | ((b & 0x00ff00ff) <<  8);
+        case 8:
+                b = ((b & 0xf0f0f0f0) >>  4) | ((b & 0x0f0f0f0f) <<  4);
+        case 4:
+                b = ((b & 0xcccccccc) >>  2) | ((b & 0x33333333) <<  2);
+        case 2:
+                b = ((b & 0xaaaaaaaa) >>  1) | ((b & 0x55555555) <<  1);
+        case 1:
+                break;
+        default:
+                printk("DBRI reverse_bytes: unsupported length\n");
 	}
 	return b;
 }
 
-/* dbri_intr() - the interrupt handler */
+/* transmission_complete_intr()
+ *
+ * Called by main interrupt handler when DBRI signals transmission complete
+ * on a pipe.
+ *
+ * Walks through the pipe's list of transmit buffer descriptors, releasing
+ * each one's DMA buffer (if present) and signaling its callback routine
+ * (if present), before flaging the descriptor available and proceeding
+ * to the next one.
+ *
+ * Assumes that only the last in a chain of descriptors will have FINT
+ * sent to signal an interrupt, so that the chain will be completely
+ * transmitted by the time we get here, and there's no need to save
+ * any of the descriptors.  In particular, use of the DBRI's CDP command
+ * is precluded, but I've not been able to get CDP working reliably anyway.
+ */
+
+static void transmission_complete_intr(struct dbri *dbri, int pipe)
+{
+        int td = dbri->pipes[pipe].desc;
+        int status;
+        void *buffer;
+        void (*callback)(void *, int);
+
+        dbri->pipes[pipe].desc = -1;
+
+        for (; td >= 0; td = dbri->descs[td].next) {
+
+                if (td >= DBRI_NO_DESCS) {
+                        printk("DBRI: invalid td on pipe %d\n", pipe);
+                        return;
+                }
+
+                status = dbri->dma->desc[td].word4;
+
+                buffer = dbri->descs[td].buffer;
+                if (buffer) {
+                        mmu_release_scsi_one(sbus_dvma_addr(buffer),
+                                             dbri->descs[td].len,
+                                             dbri->sdev->my_bus);
+                }
+
+                callback = dbri->descs[td].output_callback;
+                if (callback != NULL) {
+                        callback(dbri->descs[td].output_callback_arg,
+                                 DBRI_TD_STATUS(status) & 0xe);
+                }
+
+                dbri->descs[td].inuse = 0;
+        }
+}
+
+static void reception_complete_intr(struct dbri *dbri, int pipe)
+{
+        int rd = dbri->pipes[pipe].desc;
+        int status;
+        void *buffer;
+        void (*callback)(void *, int, unsigned int);
+
+        if (rd < 0 || rd >= DBRI_NO_DESCS) {
+                printk("DBRI: invalid rd on pipe %d\n", pipe);
+                return;
+        }
+
+        dbri->descs[rd].inuse = 0;
+        dbri->pipes[pipe].desc = -1;
+        status = dbri->dma->desc[rd].word1;
+
+        buffer = dbri->descs[rd].buffer;
+        if (buffer) {
+                mmu_release_scsi_one(sbus_dvma_addr(buffer),
+                                     dbri->descs[rd].len,
+                                     dbri->sdev->my_bus);
+        }
+
+        callback = dbri->descs[rd].input_callback;
+        if (callback != NULL) {
+                callback(dbri->descs[rd].input_callback_arg,
+                         DBRI_RD_STATUS(status),
+                         DBRI_RD_CNT(status)-2);
+        }
+}
 
 static void dbri_intr(int irq, void *opaque, struct pt_regs *regs)
 {
 	struct dbri *dbri = (struct dbri *)opaque;
-	int x, val;
+	int x;
 	
 	/*
 	 * Read it, so the interrupt goes away.
@@ -270,6 +378,9 @@ static void dbri_intr(int irq, void *opaque, struct pt_regs *regs)
 
 	x = dbri->dma->intr[dbri->dbri_irqp];
 	while (x != 0) {
+                int val = D_INTR_GETVAL(x);
+                int channel = D_INTR_GETCHAN(x);
+
 		dbri->dma->intr[dbri->dbri_irqp] = 0;
 
 		if(D_INTR_GETCHAN(x) == D_INTR_CMD) {
@@ -280,8 +391,6 @@ static void dbri_intr(int irq, void *opaque, struct pt_regs *regs)
 				D_INTR_GETCHAN(x), D_INTR_GETCODE(x),
 				D_INTR_GETRVAL(x)));
 		}
-
-		val = D_INTR_GETVAL(x);
 
                 if (D_INTR_GETCODE(x) == D_INTR_SBRI) {
 
@@ -294,70 +403,11 @@ static void dbri_intr(int irq, void *opaque, struct pt_regs *regs)
                 }
 
                 if (D_INTR_GETCODE(x) == D_INTR_BRDY) {
-
-                        /* BRDY - Receive buffer ready */
-
-                        int pipe = D_INTR_GETCHAN(x);
-                        int rd = dbri->pipes[pipe].desc;
-                        int status;
-                        void *buffer;
-                        void (*callback)(void *, int, unsigned int);
-
-                        if (rd < 0 || rd >= DBRI_NO_DESCS) {
-                                printk("DBRI: invalid rd on pipe %d\n", pipe);
-                                continue;
-                        }
-
-                        dbri->descs[rd].inuse = 0;
-                        dbri->pipes[pipe].desc = -1;
-                        status = dbri->dma->desc[rd].word1;
-
-                        buffer = dbri->descs[rd].buffer;
-                        if (buffer) {
-                                mmu_release_scsi_one(sbus_dvma_addr(buffer),
-                                                     dbri->descs[rd].len,
-                                                     dbri->sdev->my_bus);
-                        }
-
-                        callback = dbri->descs[rd].input_callback;
-                        if (callback != NULL) {
-                                callback(dbri->descs[rd].input_callback_arg,
-                                         DBRI_RD_STATUS(status),
-                                         DBRI_RD_CNT(status)-2);
-                        }
+                        reception_complete_intr(dbri, channel);
                 }
 
                 if (D_INTR_GETCODE(x) == D_INTR_XCMP) {
-
-                        /* XCMP - Buffer transmission complete */
-
-                        int pipe = D_INTR_GETCHAN(x);
-                        int td = dbri->pipes[pipe].desc;
-                        int status;
-                        void *buffer;
-                        void (*callback)(void *, int);
-
-                        if (td < 0 || td >= DBRI_NO_DESCS) {
-                                printk("DBRI: invalid td on pipe %d\n", pipe);
-                                continue;
-                        }
-
-                        dbri->descs[td].inuse = 0;
-                        dbri->pipes[pipe].desc = -1;
-                        status = dbri->dma->desc[td].word4;
-
-                        buffer = dbri->descs[td].buffer;
-                        if (buffer) {
-                                mmu_release_scsi_one(sbus_dvma_addr(buffer),
-                                                     dbri->descs[td].len,
-                                                     dbri->sdev->my_bus);
-                        }
-
-                        callback = dbri->descs[td].output_callback;
-                        if (callback != NULL) {
-                                callback(dbri->descs[td].output_callback_arg,
-                                         DBRI_TD_STATUS(status) & 0xe);
-                        }
+                        transmission_complete_intr(dbri, channel);
                 }
 
                 if (D_INTR_GETCODE(x) == D_INTR_FXDT) {
@@ -365,26 +415,12 @@ static void dbri_intr(int irq, void *opaque, struct pt_regs *regs)
                         /* FXDT - Fixed data change */
 
                         if (dbri->pipes[D_INTR_GETCHAN(x)].sdp & D_SDP_MSB) {
-                                val = reverse_bytes(val, dbri->pipes[D_INTR_GETCHAN(x)].length/8);
+                                val = reverse_bytes(val, dbri->pipes[channel].length);
                         }
 
                         if (dbri->pipes[D_INTR_GETCHAN(x)].recv_fixed_ptr) {
-                                * dbri->pipes[D_INTR_GETCHAN(x)].recv_fixed_ptr = val;
+                                * dbri->pipes[channel].recv_fixed_ptr = val;
                         }
-#if 0
-			if (D_INTR_GETCHAN(x) == D_P_18) {
-                                /* Pipe 18 - receive CS4215 status */
-				if(val != 0) {
-					dbri->mm.status[0] = (val>>8) & 0xff;
-					dbri->mm.status[1] = val & 0xff;
-				}
-                        } else if (D_INTR_GETCHAN(x) == D_P_19) {
-                                /* Pipe 19 - receive CS4215 version */
-				if(val != 0) {
-					dbri->mm.version = val & 0xf;
-				}
-                        }
-#endif
                 }
 
 
@@ -396,6 +432,14 @@ static void dbri_intr(int irq, void *opaque, struct pt_regs *regs)
 		x = dbri->dma->intr[dbri->dbri_irqp];
 	}
 }
+
+
+/*
+****************************************************************************
+************************** DBRI data pipe management ***********************
+****************************************************************************
+*/
+
 
 /* reset_pipe(dbri, pipe)
  *
@@ -560,7 +604,7 @@ static void xmit_fixed(struct dbri *dbri, int pipe, unsigned int data)
 {
         volatile int *cmd;
 
-        if (pipe < 0 || pipe > 31) {
+        if (pipe < 16 || pipe > 31) {
                 printk("DBRI: xmit_fixed called with illegal pipe number\n");
                 return;
         }
@@ -578,7 +622,7 @@ static void xmit_fixed(struct dbri *dbri, int pipe, unsigned int data)
         /* DBRI short pipes always transmit LSB first */
 
         if (dbri->pipes[pipe].sdp & D_SDP_MSB) {
-                data = reverse_bytes(data, dbri->pipes[pipe].length/8);
+                data = reverse_bytes(data, dbri->pipes[pipe].length);
         }
 
         cmd = dbri_cmdlock(dbri);
@@ -594,6 +638,7 @@ static void xmit_fixed(struct dbri *dbri, int pipe, unsigned int data)
  * Receive data on a "fixed" pipe - i.e, one whose contents are not
  * expected to change much, and which we don't need to read constantly
  * into a buffer.  The DBRI only interrupts us when the data changes.
+ * Only short pipes (numbers 16-31) can be used in fixed data mode.
  *
  * Pass this function a pointer to a 32-bit field, no matter how large
  * the actual time slot is.  The interrupt handler takes care of bit
@@ -604,7 +649,7 @@ static void xmit_fixed(struct dbri *dbri, int pipe, unsigned int data)
 
 static void recv_fixed(struct dbri *dbri, int pipe, __u32 *ptr)
 {
-        if (pipe < 0 || pipe > 31) {
+        if (pipe < 16 || pipe > 31) {
                 printk("DBRI: recv_fixed called with illegal pipe number\n");
                 return;
         }
@@ -628,9 +673,12 @@ static void xmit_on_pipe(struct dbri *dbri, int pipe,
                          void (*callback)(void *, int), void * callback_arg)
 {
         volatile int *cmd;
+        int td = 0;
         int first_td = -1;
+        int last_td;
+        __u32 dvma_buffer;
 
-        if (pipe < 0 || pipe > 31) {
+        if (pipe < 0 || pipe > 15) {
                 printk("DBRI: xmit_on_pipe called with illegal pipe number\n");
                 return;
         }
@@ -654,40 +702,70 @@ static void xmit_on_pipe(struct dbri *dbri, int pipe,
                 return;
         }
 
-        /* XXX Fix this XXX
-         * Use multiple descriptors, if needed, to fit in all the data
-         */
+        dvma_buffer = mmu_get_scsi_one(buffer, len, dbri->sdev->my_bus);
 
-        if (len > (1 << 13) - 1) {
-                printk("xmit_on_pipe called with len=%d; truncated\n", len);
-                len = (1 << 13) - 1;
+        while (len > 0) {
+                int mylen;
+
+                for (td; td < DBRI_NO_DESCS; td ++) {
+                        if (! dbri->descs[td].inuse) break;
+                }
+                if (td == DBRI_NO_DESCS) {
+                        break;
+                }
+
+                if (len > (1 << 13) - 1) {
+                        mylen = (1 << 13) - 1;
+                } else {
+                        mylen = len;
+                }
+
+                dbri->descs[td].inuse = 1;
+                dbri->descs[td].next = -1;
+                dbri->descs[td].buffer = NULL;
+                dbri->descs[td].output_callback = NULL;
+                dbri->descs[td].input_callback = NULL;
+
+                dbri->dma->desc[td].word1 = DBRI_TD_CNT(mylen);
+                dbri->dma->desc[td].ba = dvma_buffer;
+                dbri->dma->desc[td].nda = 0;
+                dbri->dma->desc[td].word4 = 0;
+
+                if (first_td == -1) {
+                        first_td = td;
+                } else {
+                        dbri->descs[last_td].next = td;
+                        dbri->dma->desc[last_td].nda =
+                                (int) & dbri->dma_dvma->desc[td];
+                }
+
+                last_td = td;
+                dvma_buffer += mylen;
+                len -= mylen;
         }
 
-        for (td = 0; td < DBRI_NO_DESCS; td ++) {
-                if (! dbri->descs[td].inuse) break;
-        }
-        if (td == DBRI_NO_DESCS) {
-                printk("DBRI xmit_on_pipe: No descriptors available\n");
+        if (first_td == -1) {
+                printk("xmit_on_pipe: No descriptors available\n");
                 return;
         }
 
-        dbri->dma->desc[td].word1 = DBRI_TD_I | DBRI_TD_F | DBRI_TD_B | DBRI_TD_CNT(len);
-        dbri->dma->desc[td].ba = mmu_get_scsi_one(buffer, len,
-                                                  dbri->sdev->my_bus);
-        dbri->dma->desc[td].nda = 0;
-        dbri->dma->desc[td].word4 = 0;
+        if (len > 0) {
+                printk("xmit_on_pipe: Insufficient descriptors; data truncated\n");
+        }
 
-        dbri->descs[td].buffer = buffer;
-        dbri->descs[td].len = len;
-        dbri->descs[td].output_callback = callback;
-        dbri->descs[td].output_callback_arg = callback_arg;
+        dbri->dma->desc[last_td].word1 |= DBRI_TD_I | DBRI_TD_F | DBRI_TD_B;
 
-        dbri->pipes[pipe].desc = td;
+        dbri->descs[last_td].buffer = buffer;
+        dbri->descs[last_td].len = len;
+        dbri->descs[last_td].output_callback = callback;
+        dbri->descs[last_td].output_callback_arg = callback_arg;
+
+        dbri->pipes[pipe].desc = first_td;
 
         cmd = dbri_cmdlock(dbri);
 
         *(cmd++) = DBRI_CMD(D_SDP, 0, dbri->pipes[pipe].sdp | D_SDP_P | D_SDP_C);
-        *(cmd++) = (int) & dbri->dma_dvma->desc[td];
+        *(cmd++) = (int) & dbri->dma_dvma->desc[first_td];
 
         dbri_cmdsend(dbri, cmd);
 }
@@ -700,7 +778,7 @@ static void recv_on_pipe(struct dbri *dbri, int pipe,
         volatile int *cmd;
         int rd;
 
-        if (pipe < 0 || pipe > 31) {
+        if (pipe < 0 || pipe > 15) {
                 printk("DBRI: recv_on_pipe called with illegal pipe number\n");
                 return;
         }
@@ -764,6 +842,13 @@ static void recv_on_pipe(struct dbri *dbri, int pipe,
 
         dbri_cmdsend(dbri, cmd);
 }
+
+
+/*
+****************************************************************************
+*********************** CS4215 audio codec management **********************
+****************************************************************************
+*/
 
 
 static void mmcodec_default(struct cs4215 *mm)
@@ -952,33 +1037,6 @@ static int mmcodec_init(struct sparcaudio_driver *drv)
 	mmcodec_init_data(dbri);
 
 	return 0;
-}
-
-void dbri_isdn_init(struct dbri *dbri)
-{
-        /* Pipe  0: Receive D channel
-         * Pipe  8: Receive B1 channel
-         * Pipe  9: Receive B2 channel
-         * Pipe  1: Transmit D channel
-         * Pipe 10: Transmit B1 channel
-         * Pipe 11: Transmit B2 channel
-         */
-
-        setup_pipe(dbri, 0, D_SDP_HDLC | D_SDP_FROM_SER | D_SDP_LSB);
-        setup_pipe(dbri, 8, D_SDP_HDLC | D_SDP_FROM_SER | D_SDP_LSB);
-        setup_pipe(dbri, 9, D_SDP_HDLC | D_SDP_FROM_SER | D_SDP_LSB);
-
-        setup_pipe(dbri, 1, D_SDP_HDLC_D | D_SDP_TO_SER | D_SDP_LSB);
-        setup_pipe(dbri,10, D_SDP_HDLC | D_SDP_TO_SER | D_SDP_LSB);
-        setup_pipe(dbri,11, D_SDP_HDLC | D_SDP_TO_SER | D_SDP_LSB);
-
-        link_time_slot(dbri, 0, PIPEinput, 0, 2, 17);
-        link_time_slot(dbri, 8, PIPEinput, 8, 8, 0);
-        link_time_slot(dbri, 9, PIPEinput, 9, 8, 8);
-
-        link_time_slot(dbri,  1, PIPEoutput,  1, 2, 17);
-        link_time_slot(dbri, 10, PIPEoutput,  1, 8, 0);
-        link_time_slot(dbri, 11, PIPEoutput, 10, 8, 8);
 }
 
 
@@ -1272,11 +1330,40 @@ static struct sparcaudio_operations dbri_ops = {
 	dbri_get_output_muted,
 };
 
+
 /*
 ****************************************************************************
 ************************** ISDN (Hisax) Interface **************************
 ****************************************************************************
 */
+
+
+void dbri_isdn_init(struct dbri *dbri)
+{
+        /* Pipe  0: Receive D channel
+         * Pipe  8: Receive B1 channel
+         * Pipe  9: Receive B2 channel
+         * Pipe  1: Transmit D channel
+         * Pipe 10: Transmit B1 channel
+         * Pipe 11: Transmit B2 channel
+         */
+
+        setup_pipe(dbri, 0, D_SDP_HDLC | D_SDP_FROM_SER | D_SDP_LSB);
+        setup_pipe(dbri, 8, D_SDP_HDLC | D_SDP_FROM_SER | D_SDP_LSB);
+        setup_pipe(dbri, 9, D_SDP_HDLC | D_SDP_FROM_SER | D_SDP_LSB);
+
+        setup_pipe(dbri, 1, D_SDP_HDLC_D | D_SDP_TO_SER | D_SDP_LSB);
+        setup_pipe(dbri,10, D_SDP_HDLC | D_SDP_TO_SER | D_SDP_LSB);
+        setup_pipe(dbri,11, D_SDP_HDLC | D_SDP_TO_SER | D_SDP_LSB);
+
+        link_time_slot(dbri, 0, PIPEinput, 0, 2, 17);
+        link_time_slot(dbri, 8, PIPEinput, 8, 8, 0);
+        link_time_slot(dbri, 9, PIPEinput, 9, 8, 8);
+
+        link_time_slot(dbri,  1, PIPEoutput,  1, 2, 17);
+        link_time_slot(dbri, 10, PIPEoutput,  1, 8, 0);
+        link_time_slot(dbri, 11, PIPEoutput, 10, 8, 8);
+}
 
 int dbri_get_irqnum(int dev)
 {

@@ -48,15 +48,16 @@ struct dbri_dma {
 
 struct dbri_pipe {
         u32 sdp;				/* SDP command word */
-        int nextpipe;
-        int cycle;
-        int length;
-        int desc;
-        __u32 *recv_fixed_ptr;
+        int nextpipe;				/* Next pipe in linked list */
+        int cycle;				/* Offset of timeslot (bits) */
+        int length;				/* Length of timeslot (bits) */
+        int desc;				/* Index of active descriptor*/
+        __u32 *recv_fixed_ptr;			/* Ptr to receive fixed data */
 };
 
 struct dbri_desc {
-        int inuse;
+        int inuse;				/* Boolean flag */
+        int next;				/* Index of next desc, or -1 */
         void *buffer;
         unsigned int len;
         void (*output_callback)(void *, int);
@@ -83,7 +84,9 @@ struct dbri {
 
   struct cs4215 mm;				/* mmcodec special info */
 
+#if 0
   struct wait_queue *wait, *int_wait;		/* Where to sleep if busy */
+#endif
   struct audio_info perchip_info;
 
   /* Track ISDN LIU and notify changes */
