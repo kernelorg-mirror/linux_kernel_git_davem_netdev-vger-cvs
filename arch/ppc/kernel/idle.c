@@ -1,5 +1,5 @@
 /*
- * $Id: idle.c,v 1.15 1998/01/28 09:52:09 ecd Exp $
+ * $Id: idle.c,v 1.16 1998/01/31 19:44:54 cort Exp $
  *
  * Idle daemon for PowerPC.  Idle daemon will handle any action
  * that needs to be taken when the system becomes idle.
@@ -57,13 +57,7 @@ printk("SMP %d: in idle.  current = %s/%d [%p]\n",
 
 		/* if ( !need_resched ) zero_paged(); */
 		/* if ( !need_resched ) htab_reclaim(); */
-		/*
-		 * Can't do this on smp since second processor
-		 * will never wake up.  Maybe we need a
-		 * MSG_WAKEUP message to wake other processors up.
-		 * -- Cort
-		 */
-		/* if ( !need_resched && !smp_processor_id() ) power_save(); */
+		/* if ( !need_resched ) power_save(); */
 		schedule();
 	}
 	ret = 0;

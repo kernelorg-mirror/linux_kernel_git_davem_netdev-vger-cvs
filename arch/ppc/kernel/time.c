@@ -1,5 +1,5 @@
 /*
- * $Id: time.c,v 1.17 1997/12/28 22:47:21 paulus Exp $
+ * $Id: time.c,v 1.18 1998/01/22 23:38:59 cort Exp $
  * Common time routines among all ppc machines.
  *
  * Written by Cort Dougan (cort@cs.nmt.edu) to merge
@@ -58,6 +58,10 @@ void timer_interrupt(struct pt_regs * regs)
 		while ((d = get_dec()) == dval)
 			;
 		set_dec(d + decrementer_count);
+#ifdef __SMP__
+		/* only call do_timer() on main cpu -- Cort */
+		if ( !smp_processor_id() ) 
+#endif /* __SMP__ */
 		do_timer(regs);
 		/*
 		 * update the rtc when needed

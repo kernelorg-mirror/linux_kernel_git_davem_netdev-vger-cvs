@@ -1,5 +1,5 @@
 /*
- * $Id: smp.c,v 1.10 1998/01/29 12:23:42 cort Exp $
+ * $Id: smp.c,v 1.11 1998/01/31 19:44:56 cort Exp $
  *
  * Smp support for ppc.
  *
@@ -29,6 +29,8 @@
 #include <asm/softirq.h>
 #include <asm/init.h>
 #include <asm/io.h>
+
+#include "time.h"
 
 int smp_threads_ready = 0;
 volatile int smp_commenced = 0;
@@ -135,6 +137,7 @@ void initialize_secondary(void)
 int start_secondary(void *unused)
 {
 	printk("SMP %d: start_secondary()\n",current->processor);
+	set_dec(decrementer_count);
 	smp_callin();
 	return cpu_idle(NULL);
 }
