@@ -218,12 +218,22 @@ bad_area:
  * very odd situation where a 'user fault' happens from
  * kernel space.
  */
+
+/* #define DEBUG_WINFAULT */
+
 asmlinkage void do_sparc_winfault(struct pt_regs *regs, int push)
 {
 	int wincount = 0;
 	int signal = 0;
 	struct thread_struct *tsp = &current->tss;
 
+#ifdef DEBUG_WINFAULT
+	int i;
+	printk("wfault<%d>: WINDOW DUMP\n", push);
+	for(i = 0; i < tsp->w_saved; i++)
+		printk("window[%d] usp<%08lx>\n",
+		       i, tsp->rwbuf_stkptrs[i]);
+#endif
 	if(push) {
 		/* We failed to push a window to users stack. */
 		flush_user_windows();
