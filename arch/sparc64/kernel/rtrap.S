@@ -1,4 +1,4 @@
-/* $Id: rtrap.S,v 1.18 1997-05-27 06:28:05 davem Exp $
+/* $Id: rtrap.S,v 1.19 1997-06-01 10:27:25 davem Exp $
  * rtrap.S: Preparing for return from trap on Sparc V9.
  *
  * Copyright (C) 1997 Jakub Jelinek (jj@sunsite.mff.cuni.cz)
@@ -102,7 +102,6 @@ to_user:
 check_signal:
 	ldx	[%g6 + AOFF_task_blocked], %o0
 
-	or	%l7, PSTATE_AG, %l7		! Will need this for setting back wstate
 	andncc	%l0, %o0, %g0
 	be,pt	%xcc, check_user_wins
 	 mov	%l5, %o2  
@@ -110,17 +109,14 @@ check_signal:
 	call	do_signal
 	 add	%sp, STACK_BIAS + REGWIN_SZ, %o1
 check_user_wins:
-#if 0
-	call	user_rtrap_report
-	 add	%sp, STACK_BIAS + REGWIN_SZ, %o0
-#endif
 	ldx	[%g6 + AOFF_task_tss + AOFF_thread_w_saved], %o2
+	nop
 
 	brz,pt	%o2, 3b
-	 add	%sp, STACK_BIAS + REGWIN_SZ, %o1
+	 nop
 	call	fault_in_user_windows
-	 add	%o7, 3b-.-4, %o7
-	nop
+	 add	%sp, STACK_BIAS + REGWIN_SZ, %o0
+	ba,a,pt	%xcc, 3b
 	nop
 	nop
 	nop

@@ -1,4 +1,4 @@
-/* $Id: etrap.S,v 1.19 1997-06-01 05:46:06 davem Exp $
+/* $Id: etrap.S,v 1.20 1997-06-01 10:27:24 davem Exp $
  * etrap.S: Preparing for entry into the kernel on Sparc V9.
  *
  * Copyright (C) 1996, 1997 David S. Miller (davem@caip.rutgers.edu)
@@ -22,7 +22,7 @@
 
 	.text
 	.align	32
-	.globl	etrap, etrap_irq
+	.globl	etrap, etrap_irq, etraptl1
 etrap:
 	rdpr		%pil, %g2
 etrap_irq:
@@ -47,7 +47,7 @@ etrap_irq:
 	stx		%g1, [%g2 + REGWIN_SZ + PT_V9_Y]
 	save		%g2, -STACK_BIAS, %sp	! The ordering of these two instructions
 	rdpr		%pstate, %g1		! is critical, see winfixup.S for details
-	bne,pn		%xcc, 1f
+	bne,pn		%xcc, 2f
 	 rdpr		%canrestore, %g3
 	rdpr		%wstate, %g6
 	wrpr		%g0, 0, %canrestore
@@ -60,7 +60,7 @@ etrap_irq:
 	mov		PRIMARY_CONTEXT, %g2
 	stxa		%g0, [%g2] ASI_DMMU
 	flush		%g3
-1:
+2:
 	wrpr		%g0, 0x0, %tl
 	mov		%g1, %l1
 	mov		%g4, %l4
@@ -90,12 +90,10 @@ etrap_irq:
 
 	jmpl		%l2 + 0x4, %g0
 	 sllx		%g4, 32, %g4
-
-	.globl	etraptl1
 etraptl1:
 	rdpr	%tstate, %g1
+	sub	%sp, REGWIN_SZ + TRACEREG_SZ - STACK_BIAS, %g2
 	ba,pt	%xcc, 1b
-	 sub	%sp, REGWIN_SZ + TRACEREG_SZ - STACK_BIAS, %g2
-	nop
+	 andcc	%g1, TSTATE_PRIV, %g0
 	nop
 	nop

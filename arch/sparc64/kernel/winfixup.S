@@ -1,4 +1,4 @@
-/* $Id: winfixup.S,v 1.6 1997-06-01 05:46:10 davem Exp $
+/* $Id: winfixup.S,v 1.7 1997-06-01 10:27:26 davem Exp $
  *
  * winfixup.S: Handle cases where user stack pointer is found to be bogus.
  *
@@ -111,7 +111,7 @@ spill_fixup:
 
 	stx	%i6, [%g3 + AOFF_task_tss + AOFF_thread_reg_window + 0x70]
 	stx	%i7, [%g3 + AOFF_task_tss + AOFF_thread_reg_window + 0x78]
-	b,a,pt	%xcc, 2f
+	b,pt	%xcc, 2f
 	 add	%g2, 1, %g2
 1:	std	%l0, [%g3 + AOFF_task_tss + AOFF_thread_reg_window + 0x00]
 	std	%l2, [%g3 + AOFF_task_tss + AOFF_thread_reg_window + 0x08]
@@ -127,6 +127,7 @@ spill_fixup:
 	rdpr	%tstate, %g1
 	nop
 
+	or	%g4, 0x4, %g4			! we know it was a write
 	andcc	%g1, TSTATE_PRIV, %g0
 	saved
 	be,pn	%xcc, window_scheisse_from_user_common

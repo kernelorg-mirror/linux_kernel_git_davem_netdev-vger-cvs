@@ -1,4 +1,4 @@
-/* $Id: system.h,v 1.21 1997-05-29 12:45:03 jj Exp $ */
+/* $Id: system.h,v 1.22 1997-06-01 10:27:28 davem Exp $ */
 #ifndef __SPARC64_SYSTEM_H
 #define __SPARC64_SYSTEM_H
 
@@ -150,26 +150,29 @@ do {											\
 	SWITCH_DO_LAZY_FPU(next);							\
 	task_pc = ((unsigned long) &&switch_continue) - 0x8;				\
 	__asm__ __volatile__(								\
+	"rdpr	%%pstate, %%g2\n\t"							\
+	"wrpr	%%g2, 0x2, %%pstate\n\t"						\
 	"flushw\n\t"									\
 	"stx	%%i6, [%%sp + 2047 + 0x70]\n\t"						\
 	"stx	%%i7, [%%sp + 2047 + 0x78]\n\t"						\
-	"stx	%%o6, [%%g6 + %3]\n\t"							\
 	"rdpr	%%wstate, %%o5\n\t"							\
-	"stx	%%o7, [%%g6 + %4]\n\t"							\
+	"stx	%%o6, [%%g6 + %3]\n\t"							\
 	"stx	%%o5, [%%g6 + %2]\n\t"							\
 	"rdpr	%%cwp, %%o5\n\t"							\
+	"stx	%%o7, [%%g6 + %4]\n\t"							\
 	"stx	%%o5, [%%g6 + %5]\n\t"							\
 	"mov	%0, %%g6\n\t"								\
+	"ldx	[%0 + %5], %%g1\n\t"							\
 	"wr	%0, 0x0, %%pic\n\t"							\
-	"ldx	[%%g6 + %5], %%g1\n\t"							\
 	"wrpr	%%g1, %%cwp\n\t"							\
 	"ldx	[%%g6 + %2], %%o5\n\t"							\
 	"ldx	[%%g6 + %3], %%o6\n\t"							\
 	"ldx	[%%g6 + %4], %%o7\n\t"							\
 	"wrpr	%%o5, 0x0, %%wstate\n\t"						\
 	"ldx	[%%sp + 2047 + 0x70], %%i6\n\t"						\
+	"ldx	[%%sp + 2047 + 0x78], %%i7\n\t"						\
 	"jmpl	%%o7 + 0x8, %%g0\n\t"							\
-	" ldx	[%%sp + 2047 + 0x78], %%i7\n\t"						\
+	" wrpr	%%g2, 0x0, %%pstate\n\t"						\
 	: /* No outputs */								\
 	: "r" (next), "r" (task_pc),							\
 	  "i" ((const unsigned long)(&((struct task_struct *)0)->tss.wstate)),		\

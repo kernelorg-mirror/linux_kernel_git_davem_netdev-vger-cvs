@@ -1,4 +1,4 @@
-/*  $Id: process.c,v 1.15 1997-05-30 00:27:43 davem Exp $
+/*  $Id: process.c,v 1.16 1997-06-01 10:27:25 davem Exp $
  *  arch/sparc64/kernel/process.c
  *
  *  Copyright (C) 1995, 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -484,7 +484,7 @@ void synchronize_user_stack(void)
 void fault_in_user_windows(struct pt_regs *regs)
 {
 	struct thread_struct *tp = &current->tss;
-	unsigned long window = tp->w_saved;
+	unsigned long window;
 	int winsize = REGWIN_SZ;
 
 #ifdef DEBUG_WINFIXUPS
@@ -492,7 +492,8 @@ void fault_in_user_windows(struct pt_regs *regs)
 #endif
 	if(tp->flags & SPARC_FLAG_32BIT)
 		winsize = REGWIN32_SZ;
-	if(window) {
+	flush_user_windows();
+	if((window = tp->w_saved) != 0) {
 		window -= 1;
 		do {
 			unsigned long sp = tp->rwbuf_stkptrs[window];
