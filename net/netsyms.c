@@ -149,6 +149,9 @@ EXPORT_SYMBOL(destroy_EII_client);
 
 #ifdef CONFIG_ATALK_MODULE
 EXPORT_SYMBOL(sklist_destroy_socket);
+#endif
+
+#if defined(CONFIG_ATALK_MODULE) || defined(CONFIG_PACKET_MODULE)
 EXPORT_SYMBOL(sklist_insert_socket);
 #endif
 
@@ -254,6 +257,14 @@ EXPORT_SYMBOL(tcp_simple_retransmit);
 
 #ifdef CONFIG_PACKET_MODULE
 EXPORT_SYMBOL(memcpy_toiovec);
+EXPORT_SYMBOL(dev_set_allmulti);
+EXPORT_SYMBOL(dev_set_promiscuity);
+EXPORT_SYMBOL(dev_mc_delete);
+EXPORT_SYMBOL(sklist_remove_socket);
+EXPORT_SYMBOL(rtnl_wlockct);
+EXPORT_SYMBOL(rtnl_wait);
+EXPORT_SYMBOL(rtnl_rlockct);
+EXPORT_SYMBOL(rtnl);
 #endif
 
 #if defined(CONFIG_IPV6_MODULE) || defined(CONFIG_PACKET_MODULE)
