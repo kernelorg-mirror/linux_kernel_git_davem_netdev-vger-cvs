@@ -1,4 +1,4 @@
-/*  $Id: init.c,v 1.47 1997-08-08 08:31:16 davem Exp $
+/*  $Id: init.c,v 1.48 1997-08-09 04:36:31 davem Exp $
  *  arch/sparc64/mm/init.c
  *
  *  Copyright (C) 1996,1997 David S. Miller (davem@caip.rutgers.edu)
@@ -187,8 +187,11 @@ __initfunc(unsigned long iommu_init(int iommu_node, unsigned long memory_start,
 	printk("FlushFLAG[%p,%016lx] ... ",
 	       (iommu->sbuf_flushflag_va = (unsigned int *)memory_start),
 	       (iommu->sbuf_flushflag_pa = __pa(memory_start)));
+	*(iommu->sbuf_flushflag_va) = 0;
 	memory_start += sizeof(unsigned long); /* yes, unsigned long, for alignment */
+
 	sregs->sbuf_control = (control | SYSIO_SBUFCTRL_SB_EN);
+
 	printk("ENABLED\n");
 
 	return memory_start;
@@ -299,6 +302,7 @@ void mmu_release_scsi_one(u32 vaddr, unsigned long len, struct linux_sbus *sbus)
 	membar("#StoreLoad | #MemIssue");
 	while((*sync_word & 0x1) == 0)
 		membar("#LoadLoad");
+	*sync_word = 0;
 
 	spin_unlock_irqrestore(&iommu->iommu_lock, flags);
 }
@@ -343,6 +347,7 @@ void mmu_release_scsi_sgl(struct mmu_sglist *sg, int sz, struct linux_sbus *sbus
 	membar("#StoreLoad | #MemIssue");
 	while((*sync_word & 0x1) == 0)
 		membar("#LoadLoad");
+	*sync_word = 0;
 
 	spin_unlock_irqrestore(&iommu->iommu_lock, flags);
 }
