@@ -687,10 +687,13 @@ void chrp_progress(char *s, unsigned short hex)
 	int max_width, width;
 	struct device_node *root;
 	char *os = s;
+	unsigned long *p;
 
-	if ( (root = find_path_device("/rtas")) )
-		max_width = *(unsigned long *)get_property(root,
-				   "ibm,display-line-length", NULL);
+	if ( (root = find_path_device("/rtas")) &&
+	     (p = (unsigned long *)get_property(root,
+						"ibm,display-line-length",
+						NULL)) )
+		max_width = *p;
 	else
 		max_width = 0x10;
 
