@@ -542,3 +542,5 @@ void openpic_set_sense(u_int irq, int sense)
     			    OPENPIC_SENSE_LEVEL,
 			    (sense ? OPENPIC_SENSE_LEVEL : 0));
 }
+
+

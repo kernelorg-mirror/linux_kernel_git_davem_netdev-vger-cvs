@@ -54,26 +54,26 @@
 
 #define _MACH_Motorola 1 /* motorola prep */
 #define _MACH_IBM      2 /* ibm prep */
-#define _MACH_Pmac     4 /* pmac or pmac clone */
+#define _MACH_Pmac     4 /* pmac or pmac clone (non-chrp) */
 #define _MACH_chrp     8 /* chrp machine */
 
 #ifndef __ASSEMBLY__
 extern int _machine;
 
 /* if we're a prep machine */
-#define is_prep ((_machine == _MACH_Motorola)||(_machine == _MACH_IBM))
+#define is_prep (_machine & (_MACH_Motorola|_MACH_IBM))
 /*
  * if we have openfirmware - pmac/chrp have it implicitly
  * but we have to check residual data to know on prep
  */
-#define have_of() \
-({ \
-	if ( (_machine & (_MACH_Pmac|_MACH_chrp)) || \
-	     ( is_prep && (res.VitalProductData.FirmwareSupplier & OpenFirmware))) \
-		1; \
-	else \
-		0; \
-})\
+extern __inline__ int have_of(void)
+{
+	if ( (_machine & (_MACH_Pmac|_MACH_chrp)) /*||
+	     ( is_prep && (res.VitalProductData.FirmwareSupplier & OpenFirmware))*/)
+		return 1; 
+	else 
+		return 0;
+}
 
 struct task_struct;
 void start_thread(struct pt_regs *regs, unsigned long nip, unsigned long sp);

@@ -1,5 +1,5 @@
 /*
- * $Id: setup.c,v 1.14 1997/08/17 06:45:16 cort Exp $
+ * $Id: setup.c,v 1.15 1997/08/27 05:05:34 cort Exp $
  * Common prep/pmac boot and setup code.
  */
 
@@ -22,11 +22,11 @@ unsigned char aux_device_present;
 RESIDUAL res;
 int _machine;
 
-
 /*
  * Perhaps we can put the pmac screen_info[] here
- * as well so we don't need the ifdef's until
- * we get multiple-console support in here -- Cort
+ * on pmac as well so we don't need the ifdef's.
+ * Until we get multiple-console support in here
+ * that is.  -- Cort
  */ 
 #if defined(CONFIG_CHRP) || defined(CONFIG_PREP )
 struct screen_info screen_info = {
@@ -93,12 +93,14 @@ unsigned long identify_machine(unsigned long r3, unsigned long r4, unsigned long
 	case _MACH_Motorola:
 		io_base = 0x80000000;
 		pci_dram_offset = 0x80000000;
+#ifdef CONFIG_BLK_DEV_RAM
 		/* take care of initrd if we have one */
 		if ( r4 )
 		{
 			initrd_start = r4 + KERNELBASE;
 			initrd_end = r5 + KERNELBASE;
 		}
+#endif /* CONFIG_BLK_DEV_RAM */
 		/* take care of cmd line */
 		if ( r6 )
 		{
@@ -228,6 +230,8 @@ int get_cpuinfo(char *buffer)
 		return chrp_get_cpuinfo(buffer);
 		break;
 	}
+	printk("Unknown machine %d in get_cpuinfo()\n",_machine);
+	return 0;
 }
 
 
@@ -241,14 +245,24 @@ __initfunc(void setup_arch(char **cmdline_p,
 	unsigned long * memory_start_p, unsigned long * memory_end_p))
 {
 	extern void pmac_setup_arch(char **, unsigned long *, unsigned long *);
+	extern void chrp_setup_arch(char **, unsigned long *, unsigned long *);
 	extern void prep_setup_arch(char **, unsigned long *, unsigned long *);
 	
-	if ( _machine == _MACH_Pmac )
+	switch (_machine)
+	{
+	case _MACH_Pmac:
 		pmac_setup_arch(cmdline_p,memory_start_p,memory_end_p);
-#ifdef CONFIG_PREP
-	else /* prep */
+		break;
+	case _MACH_Motorola:
+	case _MACH_IBM:
 		prep_setup_arch(cmdline_p,memory_start_p,memory_end_p);
-#endif /* CONFIG_PREP */
+		break;
+	case _MACH_chrp:
+		return chrp_setup_arch(cmdline_p,memory_start_p,memory_end_p);
+		break;
+	}
+	printk("Unknown machine %d in setup_arch()\n",_machine);
 }
+
 
 

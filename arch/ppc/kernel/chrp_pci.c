@@ -12,6 +12,7 @@
 
 #include <asm/io.h>
 #include <asm/irq.h>
+#include <asm/hydra.h>
 
 /* LongTrail */
 #define pci_config_addr(bus, dev, offset) \
@@ -125,4 +126,31 @@ int chrp_pcibios_find_class(unsigned int class_code, unsigned short index,
 	}
     }
     return PCIBIOS_DEVICE_NOT_FOUND;
+}
+
+__initfunc(volatile struct Hydra *find_hydra(void))
+{
+    u_char bus, dev;
+    volatile struct Hydra *hydra = 0;
+    if (chrp_pcibios_find_device(PCI_VENDOR_ID_APPLE,
+				 PCI_DEVICE_ID_APPLE_HYDRA, 0, &bus, &dev)
+	== PCIBIOS_SUCCESSFUL)
+	chrp_pcibios_read_config_dword(bus, dev, PCI_BASE_ADDRESS_0,
+				       (unsigned int *)&hydra);
+    return hydra;
+}
+
+__initfunc(void hydra_post_openpic_init(void))
+{
+    openpic_set_sense(HYDRA_INT_SCSI_DMA, 0);
+    openpic_set_sense(HYDRA_INT_SCCA_TX_DMA, 0);
+    openpic_set_sense(HYDRA_INT_SCCA_RX_DMA, 0);
+    openpic_set_sense(HYDRA_INT_SCCB_TX_DMA, 0);
+    openpic_set_sense(HYDRA_INT_SCCB_RX_DMA, 0);
+    openpic_set_sense(HYDRA_INT_SCSI, 1);
+    openpic_set_sense(HYDRA_INT_SCCA, 1);
+    openpic_set_sense(HYDRA_INT_SCCB, 1);
+    openpic_set_sense(HYDRA_INT_VIA, 1);
+    openpic_set_sense(HYDRA_INT_ADB, 1);
+    openpic_set_sense(HYDRA_INT_ADB_NMI, 0);
 }
