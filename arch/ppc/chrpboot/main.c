@@ -42,10 +42,6 @@ chrpboot(int a1, int a2, void *prom)
     printf("chrpboot starting\n\r");
     setup_bats();
 
-#if 1
-    printk("initrd_data originally at %x (%d bytes)\n",
-	   initrd_data, initrd_len);
-    /* untested */
     if (initrd_len) {
 	initrd_size = initrd_len;
 	initrd_start = (RAM_END - initrd_size) & ~0xFFF;
@@ -56,7 +52,6 @@ chrpboot(int a1, int a2, void *prom)
 	memcpy((char *)initrd_start, initrd_data, initrd_size);
 	end_avail = (char *)initrd_start;
     } else
-#endif
 	end_avail = (char *) RAM_END;
     im = image_data;
     len = image_len;
