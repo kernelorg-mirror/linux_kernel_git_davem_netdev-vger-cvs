@@ -1,4 +1,4 @@
-/* $Id: resource.h,v 1.10 1999-12-02 09:57:44 davem Exp $
+/* $Id: resource.h,v 1.11 1999-12-15 17:51:59 jj Exp $
  * resource.h: Resource definitions.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -23,6 +23,13 @@
 #define RLIMIT_AS       9               /* address space limit */
 
 #define RLIM_NLIMITS	10
+
+/*
+ * SuS says limits have to be unsigned.
+ * We make this unsigned, but keep the
+ * old value.
+ */
+#define RLIM_INFINITY	0x7fffffff
 
 #ifdef __KERNEL__
 #define INIT_RLIMITS			\

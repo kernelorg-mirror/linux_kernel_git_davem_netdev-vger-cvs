@@ -1,4 +1,4 @@
-/* $Id: unistd.h,v 1.34 1999-12-15 15:33:52 davem Exp $ */
+/* $Id: unistd.h,v 1.35 1999-12-15 17:52:09 jj Exp $ */
 #ifndef _SPARC64_UNISTD_H
 #define _SPARC64_UNISTD_H
 
@@ -158,8 +158,8 @@
 /* #define __NR_adjtime         140    SunOS Specific                              */
 #define __NR_getpeername        141 /* Common                                      */
 /* #define __NR_gethostid       142    SunOS Specific                              */
-#define __NR_getrlimit          143    Linux Specific                              */
-#define __NR_old_getrlimit      144 /* Common                                      */
+/* #define __NR_ni_syscall      143    ENOSYS under SunOS                          */
+#define __NR_getrlimit		144 /* Common                                      */
 #define __NR_setrlimit          145 /* Common                                      */
 /* #define __NR_killpg          146    SunOS Specific                              */
 #define __NR_prctl		147 /* ENOSYS under SunOS                          */
