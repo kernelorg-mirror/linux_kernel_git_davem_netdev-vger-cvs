@@ -7,12 +7,33 @@
 /*
  * This code is loaded by the ROM loader at some arbitrary location.
  * Move it to high memory so that it can load the kernel at 0x0000.
+ *
+ * The MBX EPPC-Bug understands ELF, so it loads us into the location
+ * specified in the header.  This is a two step process.  First, EPPC-Bug
+ * loads the file into the intermediate buffer memory location specified
+ * by the environment parameters.  When it discovers this is an ELF
+ * binary, it relocates to the link address for us.  Unfortunately, the
+ * header does not move with the file, so we have to find the
+ * intermediate load location and read the header from there.  From
+ * information provided by Motorola (thank you), we know this intermediate
+ * location can be found from the NVRAM environment.
+ * All of these addresses must be somewhat carefully chosen to make sure
+ * we don't overlap the regions.  I chose to load the kernel at 0, the
+ * compressed image loads at 0x00100000, and the MBX intermediate buffer
+ * was set to 0x00200000.  Provided the loaded kernel image never grows
+ * over one megabyte (which I am going to ensure never happens :-), these
+ * will work fine.  When we get called from EPPC-Bug, registers are:
+ *              R1 - Stack pointer at a high memory address.
+ *              R3 - Pointer to Board Information Block.
+ *              R4 - Pointer to argument string.
+ *              Interrupts masked, cache and MMU disabled.
  */
 
 	.globl	start
 start:
 	bl	start_
 start_:
+#ifndef CONFIG_MBX
 	mr	r11,r3		/* Save pointer to residual data */
 	mfmsr	r3		/* Turn off interrupts */
 	li	r4,0
@@ -70,6 +91,15 @@ relocate:
 	mtlr	r3			/* Easiest way to do an absolute jump */
 	blr
 start_ldr:	
+#else /* CONFIG_MBX */
+
+        lis     r8, IDC_INVALL@h        /* Invalidate I-cache */
+        mtspr   IC_CST, r8
+        lis     r8, IDC_ENABLE@h        /* Enable I-cache */
+        mtspr   IC_CST, r8
+        mr      r21,r3                  /* Save pointer to Board Info */
+#endif /* CONFIG_MBX */
+	
 /* Clear all of BSS */
 	lis	r3,edata@h
 	ori	r3,r3,edata@l
@@ -89,6 +119,22 @@ start_ldr:
 	li	r2,0x000F		/* Mask pointer to 16-byte boundary */
 	andc	r1,r1,r2
 /* Run loader */
+#ifdef CONFIG_MBX
+        /* Find our intermediate load address wo the worker functions
+         * can get a handle on the ELF header.  This address is stored
+         * in NVRAM at the offset 0x20.  We have to add 64K to this
+         * address because decompress_kernel subtracts that much from
+         * the 'load point' to get to the header.
+         */
+        bl      serial_init             /* Init MBX serial port */
+
+#define ILAP_ADDRESS    0xfa000020
+
+        lis     r8, ILAP_ADDRESS@h
+        lwz     r8, ILAP_ADDRESS@l(r8)
+        addis   r8, r8, 1               /* Add 64K */
+        mr      r7, r21                 /* Board info pointer */
+#endif	
 	mr	r3,r8			/* Load point */
 	mr	r4,r7			/* Program length */
 	mr	r5,r6			/* Checksum */
@@ -217,6 +263,7 @@ cache_flush_buffer:
 _GLOBAL(flush_instruction_cache)
 	mflr	r5
 	bl	flush_data_cache
+#ifndef CONFIG_MBX
 	mfspr	r3,HID0	/* Caches are controlled by this register */
 	li	r4,0
 	ori	r4,r4,(HID0_ICE|HID0_ICFI)
@@ -225,6 +272,7 @@ _GLOBAL(flush_instruction_cache)
 	andc	r3,r3,r4
 	ori	r3,r3,HID0_ICE	/* Enable cache */
 	mtspr	HID0,r3
+#endif	
 	mtlr	r5
 	blr
 

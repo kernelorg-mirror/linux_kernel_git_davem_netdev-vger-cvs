@@ -10,6 +10,10 @@
 #include "../coffboot/zlib.h"
 #include "asm/residual.h"
 #include <elf.h>
+#include <linux/config.h>
+#ifdef CONFIG_MBX8xx
+#include <asm/mbx.h>
+#endif
 
 /* this is where the INITRD gets moved to for safe keeping */
 #define INITRD_DESTINATION /*0x00f00000*/ 0x01800000
@@ -47,6 +51,7 @@ void exit()
 	while(1); 
 }
 
+#ifndef CONFIG_MBX
 static void clear_screen()
 {
 	int i, j;
@@ -144,6 +149,39 @@ void puts(const char *s)
 	orig_x = x;
 	orig_y = y;
 }
+#else
+/* The MBX is just the serial port.
+*/
+tstc(void)
+{
+        return (serial_tstc());
+}
+
+getc(void)
+{
+        while (1) {
+                if (serial_tstc()) return (serial_getc());
+        }
+}
+
+void 
+putc(const char c)
+{
+        serial_putchar(c);
+}
+
+void puts(const char *s)
+{
+        char c;
+
+        while ( ( c = *s++ ) != '\0' ) {
+                serial_putchar(c);
+                if ( c == '\n' )
+                        serial_putchar('\r');
+        }
+}
+
+#endif /* CONFIG_MBX */
 
 void * memcpy(void * __dest, __const void * __src,
 			    int __n)
