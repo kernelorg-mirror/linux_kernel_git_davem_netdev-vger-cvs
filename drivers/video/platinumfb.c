@@ -178,10 +178,6 @@ static struct fb_ops platinumfb_ops = {
 	platinum_ioctl
 };
 
-
-__openfirmware
-
-
 static int platinum_open(struct fb_info *info, int user)
 {
 	MOD_INC_USE_COUNT;

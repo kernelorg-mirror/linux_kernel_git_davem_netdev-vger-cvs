@@ -168,10 +168,6 @@ static int valkyriefb_setcolreg(u_int regno, u_int red, u_int green, u_int blue,
 			     u_int transp, struct fb_info *info);
 static void do_install_cmap(int con, struct fb_info *info);
 
-
-__openfirmware
-
-
 static int valkyrie_open(struct fb_info *info, int user)
 {
 	MOD_INC_USE_COUNT;
