@@ -247,13 +247,13 @@ C_LABEL(sys_call_table):
 	.long C_LABEL(sys_ni_syscall)		/* Andrew Filesystem Syscall */
 	.long C_LABEL(sys_setfsuid)
 	.long C_LABEL(sys_setfsgid)
-	.long C_LABEL(sys_llseek)		/* 230 */
-	.long C_LABEL(sys_ni_syscall)		/* Should be newselect... */
+	.long C_LABEL(sys_llseek)		/* 230 Should be newselect... */
 	.long C_LABEL(sys_time)
-	.long C_LABEL(sys_newstat)		/* Should be oldstat... */
+	.long C_LABEL(sys_ni_syscall) 		/* Should be oldstat... */
 	.long C_LABEL(sys_stime)
-	.long C_LABEL(sys_newfstat)		/* 235 - should be oldfstat... */
-	.long C_LABEL(sys_phys)
+	.long C_LABEL(sys_ni_syscall)           /* Should be oldfstat */
+	.long C_LABEL(sys_ni_syscall)		/* 235 - sys_phys */
+	.long C_LABEL(sys_llseek)
 
 	/* "We are the Knights of the Forest of Ni!!" */
 	.long C_LABEL(sys_ni_syscall)
