@@ -172,7 +172,9 @@ int raven_pcibios_write_config_dword(unsigned char bus,
 
 #define python_config_address(bus) (unsigned *)((0xfef00000+0xf8000)-(bus*0x100000))
 #define python_config_data(bus) ((0xfef00000+0xf8010)-(bus*0x100000))
-
+#define PYTHON_CFA(b, d, o)	(0x80 | ((b) << 8) | ((d) << 16) \
+				 | (((o) & ~3) << 24))
+     
 int python_pcibios_read_config_byte(unsigned char bus, unsigned char dev_fn,
 				    unsigned char offset, unsigned char *val)
 {
@@ -180,9 +182,8 @@ int python_pcibios_read_config_byte(unsigned char bus, unsigned char dev_fn,
 		*val = 0xff;
 		return PCIBIOS_DEVICE_NOT_FOUND;
 	}
-	out_le32( python_config_address( bus ),
-		  0x80|(dev_fn<<16)|(offset<<24) );
-	*val = in_8( (unsigned char *)python_config_data(bus) );
+	out_be32( python_config_address( bus ), PYTHON_CFA(bus,dev_fn,offset) );
+	*val = in_8((unsigned char *)python_config_data(bus) + (offset&3));
 	return PCIBIOS_SUCCESSFUL;
 }
 
@@ -190,12 +191,11 @@ int python_pcibios_read_config_word(unsigned char bus, unsigned char dev_fn,
 				    unsigned char offset, unsigned short *val)
 {
 	if (bus > 2) {
-		*val = 0xff;
+		*val = 0xffff;
 		return PCIBIOS_DEVICE_NOT_FOUND;
 	}
-	out_le32( python_config_address( bus ),
-		  0x80|(dev_fn<<16)|(offset<<24) );
-	*val = in_le16((unsigned short *)python_config_data(bus));
+	out_be32( python_config_address( bus ), PYTHON_CFA(bus,dev_fn,offset) );
+	*val = in_le16((unsigned short *)(python_config_data(bus) + (offset&3)));
 	return PCIBIOS_SUCCESSFUL;
 }
 
@@ -204,11 +204,10 @@ int python_pcibios_read_config_dword(unsigned char bus, unsigned char dev_fn,
 				     unsigned char offset, unsigned int *val)
 {
 	if (bus > 2) {
-		*val = 0xff;
+		*val = 0xffffffff;
 		return PCIBIOS_DEVICE_NOT_FOUND;
 	}
-	out_le32( python_config_address( bus ),
-		  0x80|(dev_fn<<16)|(offset<<24) );
+	out_be32( python_config_address( bus ), PYTHON_CFA(bus,dev_fn,offset) );
 	*val = in_le32((unsigned *)python_config_data(bus));
 	return PCIBIOS_SUCCESSFUL;
 }
@@ -218,9 +217,8 @@ int python_pcibios_write_config_byte(unsigned char bus, unsigned char dev_fn,
 {
 	if (bus > 2)
 		return PCIBIOS_DEVICE_NOT_FOUND;
-	out_le32( python_config_address( bus ),
-		  0x80|(dev_fn<<16)|(offset<<24) );
-	out_8((volatile unsigned char *)python_config_data(bus), val);
+	out_be32( python_config_address( bus ), PYTHON_CFA(bus,dev_fn,offset) );
+	out_8((volatile unsigned char *)python_config_data(bus) + (offset&3), val);
 	return PCIBIOS_SUCCESSFUL;
 }
 
@@ -229,9 +227,9 @@ int python_pcibios_write_config_word(unsigned char bus, unsigned char dev_fn,
 {
 	if (bus > 2)
 		return PCIBIOS_DEVICE_NOT_FOUND;
-	out_le32( python_config_address( bus ),
-		  0x80|(dev_fn<<16)|(offset<<24) );
-	out_le16((volatile unsigned short *)python_config_data(bus), val);
+	out_be32( python_config_address( bus ), PYTHON_CFA(bus,dev_fn,offset) );
+	out_le16((volatile unsigned short *)python_config_data(bus) + (offset&3),
+		 val);
 	return PCIBIOS_SUCCESSFUL;
 }
 
@@ -240,9 +238,8 @@ int python_pcibios_write_config_dword(unsigned char bus, unsigned char dev_fn,
 {
 	if (bus > 2)
 		return PCIBIOS_DEVICE_NOT_FOUND;
-	out_le32( python_config_address( bus ),
-		  0x80|(dev_fn<<16)|(offset<<24) );
-	out_le32((unsigned *)python_config_data(bus), val);
+	out_be32( python_config_address( bus ), PYTHON_CFA(bus,dev_fn,offset) );
+	out_le32((unsigned *)python_config_data(bus) + (offset&3), val);
 	return PCIBIOS_SUCCESSFUL;
 }
 
