@@ -552,7 +552,7 @@ asmlinkage int irix_brk(unsigned long brk)
 	 */
 	if (brk <= current->mm->brk) {
 		mm->brk = brk;
-		do_munmap(newbrk, oldbrk-newbrk, DO_MUNMAP_CLEARPTE);
+		do_munmap(newbrk, oldbrk-newbrk);
 		ret = 0;
 		goto out;
 	}

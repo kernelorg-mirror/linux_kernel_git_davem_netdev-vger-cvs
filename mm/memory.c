@@ -71,6 +71,45 @@ void oom(struct task_struct * task)
 	force_sig(SIGKILL, task);
 }
 
+/*
+ * Note: this doesn't free the actual pages themselves. That
+ * has been handled earlier when unmapping all the memory regions.
+ */
+static inline void free_one_pmd(pmd_t * dir)
+{
+	pte_t * pte;
+
+	if (pmd_none(*dir))
+		return;
+	if (pmd_bad(*dir)) {
+		printk("free_one_pmd: bad directory entry %08lx\n", pmd_val(*dir));
+		pmd_clear(dir);
+		return;
+	}
+	pte = pte_offset(dir, 0);
+	pmd_clear(dir);
+	pte_free(pte);
+}
+
+static inline void free_one_pgd(pgd_t * dir)
+{
+	int j;
+	pmd_t * pmd;
+
+	if (pgd_none(*dir))
+		return;
+	if (pgd_bad(*dir)) {
+		printk("free_one_pgd: bad directory entry %08lx\n", pgd_val(*dir));
+		pgd_clear(dir);
+		return;
+	}
+	pmd = pmd_offset(dir, 0);
+	pgd_clear(dir);
+	for (j = 0; j < PTRS_PER_PMD ; j++)
+		free_one_pmd(pmd+j);
+	pmd_free(pmd);
+}
+
 /* Low and high watermarks for page table cache.
    The system should try to have pgt_water[0] <= cache elements <= pgt_water[1]
  */
@@ -80,6 +119,27 @@ int pgt_cache_water[2] = { 25, 50 };
 int check_pgt_cache(void)
 {
 	return do_check_pgt_cache(pgt_cache_water[0], pgt_cache_water[1]);
+}
+
+
+/*
+ * This function clears all user-level page tables of a process - this
+ * is needed by execve(), so that old pages aren't in the way.
+ */
+void clear_page_tables(struct mm_struct *mm, unsigned long first, int nr)
+{
+	pgd_t * page_dir = mm->pgd;
+
+	if (page_dir && page_dir != swapper_pg_dir) {
+		page_dir += first;
+		do {
+			free_one_pgd(page_dir);
+			page_dir++;
+		} while (--nr);
+
+		/* keep the page table cache within bounds */
+		check_pgt_cache();
+	}
 }
 
 /*
@@ -262,114 +322,81 @@ static inline void forget_pte(pte_t page)
 	}
 }
 
+static inline int zap_pte_range(pmd_t * pmd, unsigned long address, unsigned long size)
+{
+	pte_t * pte;
+	int freed;
+
+	if (pmd_none(*pmd))
+		return 0;
+	if (pmd_bad(*pmd)) {
+		printk("zap_pte_range: bad pmd (%08lx)\n", pmd_val(*pmd));
+		pmd_clear(pmd);
+		return 0;
+	}
+	pte = pte_offset(pmd, address);
+	address &= ~PMD_MASK;
+	if (address + size > PMD_SIZE)
+		size = PMD_SIZE - address;
+	size >>= PAGE_SHIFT;
+	freed = 0;
+	for (;;) {
+		pte_t page;
+		if (!size)
+			break;
+		page = *pte;
+		pte++;
+		size--;
+		if (pte_none(page))
+			continue;
+		pte_clear(pte-1);
+		freed += free_pte(page);
+	}
+	return freed;
+}
+
+static inline int zap_pmd_range(pgd_t * dir, unsigned long address, unsigned long size)
+{
+	pmd_t * pmd;
+	unsigned long end;
+	int freed;
+
+	if (pgd_none(*dir))
+		return 0;
+	if (pgd_bad(*dir)) {
+		printk("zap_pmd_range: bad pgd (%08lx)\n", pgd_val(*dir));
+		pgd_clear(dir);
+		return 0;
+	}
+	pmd = pmd_offset(dir, address);
+	address &= ~PGDIR_MASK;
+	end = address + size;
+	if (end > PGDIR_SIZE)
+		end = PGDIR_SIZE;
+	freed = 0;
+	do {
+		freed += zap_pte_range(pmd, address, end - address);
+		address = (address + PMD_SIZE) & PMD_MASK; 
+		pmd++;
+	} while (address < end);
+	return freed;
+}
+
 /*
  * remove user pages in a given range.
- *
- * 21Apr99 Merged into one routine from several inline routines to reduce
- *         variable count and make things faster.
- *         Implement early pgtable freeing. -jj
  */
-void zap_page_range(struct mm_struct *mm, unsigned long address, unsigned long size,
-		    unsigned long prevend, unsigned long nextstart, int flags)
+void zap_page_range(struct mm_struct *mm, unsigned long address, unsigned long size)
 {
-	pgd_t * pgd;
-	pmd_t * pmd;
-	pte_t * pte;
+	pgd_t * dir;
 	unsigned long end = address + size;
 	int freed = 0;
 
-	pgd = pgd_offset(mm, address)-1;
-	
-	for (;;) {
-		pgd++;
-
-		/* zap_pmd_range */
-		if (pgd_none(*pgd))
-			goto skip_zap_pmd_range;
-		if (pgd_bad(*pgd)) {
-			printk("zap_pmd_range: bad pgd (%08lx)\n", pgd_val(*pgd));
-			pgd_clear(pgd);
-skip_zap_pmd_range:	address = (address + PGDIR_SIZE) & PGDIR_MASK;
-			if (address >= end)
-				goto out2;
-			continue;
-		}
-
-		pmd = pmd_offset(pgd, address);
-		
-		do {
-			/* zap_pte_range */
-			if (pmd_none(*pmd))
-				goto skip_zap_pte_range;
-			if (pmd_bad(*pmd)) {
-				printk("zap_pte_range: bad pmd (%08lx)\n", pmd_val(*pmd));
-				pmd_clear(pmd);
-skip_zap_pte_range:		address = (address + PMD_SIZE) & PMD_MASK;
-				if (address >= end) {
-					if ((flags & ZAP_RANGE_CLEARPTE) &&
-					    ((address - 1) & PGDIR_MASK) >= prevend &&
-					    ((end + PGDIR_SIZE - 1) & PGDIR_MASK) <= nextstart) {
-						pgd_clear(pgd);
-						pmd_free((pmd_t *)((unsigned long)pmd & ~PMD_TABLE_MASK));
-					}
-					goto out2;
-				}
-				goto cont_zap_pmd_range;
-			}
-
-			pte = pte_offset(pmd, address);
-
-			do {
-				pte_t page = *pte;
-
-				if (pte_none(page))
-					goto cont_zap_pte_range;
-				pte_clear(pte);
-				freed += free_pte(page);
-
-cont_zap_pte_range:		address += PAGE_SIZE;
-				if (address >= end)
-					goto out;
-				pte++;
-			} while ((unsigned long)pte & PTE_TABLE_MASK);
-			if (address - PMD_SIZE >= prevend &&
-			    (flags & ZAP_RANGE_CLEARPTE)) {
-			    	pmd_clear(pmd);
-			    	pte_free((pte_t *)((unsigned long)pte - (PTRS_PER_PTE * sizeof(pte_t))));
-			}
-
-cont_zap_pmd_range:	pmd++;
-		} while ((unsigned long)pmd & PMD_TABLE_MASK);
-		if (address - PGDIR_SIZE >= prevend &&
-		    (flags & ZAP_RANGE_CLEARPTE)) {
-		    	pgd_clear(pgd);
-			pmd_free((pmd_t *)((unsigned long)pmd - (PTRS_PER_PMD * sizeof(pmd_t))));
-		}
+	dir = pgd_offset(mm, address);
+	while (address < end) {
+		freed += zap_pmd_range(dir, address, end - address);
+		address = (address + PGDIR_SIZE) & PGDIR_MASK;
+		dir++;
 	}
-
-out:	if (flags & ZAP_RANGE_CLEARPTE) {
-		if (((address - 1) & PMD_MASK) >= prevend &&
-		    ((end + PMD_SIZE - 1) & PMD_MASK) <= nextstart) {
-			pmd_clear(pmd);
-			pte_free((pte_t *)((unsigned long)pte & ~PTE_TABLE_MASK));
-		}
-		if (((address - 1) & PGDIR_MASK) >= prevend &&
-		    ((end + PGDIR_SIZE - 1) & PGDIR_MASK) <= nextstart) {
-			pgd_clear(pgd);
-			pmd_free((pmd_t *)((unsigned long)pmd & ~PMD_TABLE_MASK));
-		}
-	}
-out2:	if (flags & ZAP_RANGE_FLUSHTLB) {
-		address = (end - size) & PMD_MASK;
-		if (address < prevend)
-			address += PMD_SIZE;
-		end = (end + PMD_SIZE - 1) & PMD_MASK;
-		if (end > nextstart)
-			end -= PMD_SIZE;
-		if (address < end)
-			flush_tlb_pgtables(mm, address, end);
-	}
-
 	/*
 	 * Update rss for the mm_struct (not necessarily current->mm)
 	 */
@@ -724,8 +751,7 @@ void vmtruncate(struct inode * inode, unsigned long offset)
 		/* mapping wholly truncated? */
 		if (mpnt->vm_offset >= offset) {
 			flush_cache_range(mm, start, end);
-			zap_page_range(mm, start, len, 
-				       start, start + len, 0);
+			zap_page_range(mm, start, len);
 			flush_tlb_range(mm, start, end);
 			continue;
 		}
@@ -741,8 +767,7 @@ void vmtruncate(struct inode * inode, unsigned long offset)
 			start = (start + ~PAGE_MASK) & PAGE_MASK;
 		}
 		flush_cache_range(mm, start, end);
-		zap_page_range(mm, start, len,
-			       start, start + len, 0);
+		zap_page_range(mm, start, len);
 		flush_tlb_range(mm, start, end);
 	} while ((mpnt = mpnt->vm_next_share) != NULL);
 }

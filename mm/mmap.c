@@ -115,7 +115,7 @@ asmlinkage unsigned long sys_brk(unsigned long brk)
 
 	/* Always allow shrinking brk. */
 	if (brk <= mm->brk) {
-		if (!do_munmap(newbrk, oldbrk-newbrk, DO_MUNMAP_CLEARPTE))
+		if (!do_munmap(newbrk, oldbrk-newbrk))
 			goto set_brk;
 		goto out;
 	}
@@ -284,26 +284,26 @@ unsigned long do_mmap(struct file * file, unsigned long addr, unsigned long len,
 
 	/* Clear old maps */
 	error = -ENOMEM;
-	if (do_munmap(addr, len, 0))
+	if (do_munmap(addr, len))
 		goto free_vma;
 
 	/* Check against address space limit. */
 	if ((mm->total_vm << PAGE_SHIFT) + len
 	    > current->rlim[RLIMIT_AS].rlim_cur)
-		goto unmap_and_free_vma;
+		goto free_vma;
 
 	/* Private writable mapping? Check memory availability.. */
 	if ((vma->vm_flags & (VM_SHARED | VM_WRITE)) == VM_WRITE &&
 	    !(flags & MAP_NORESERVE)				 &&
 	    !vm_enough_memory(len >> PAGE_SHIFT))
-		goto unmap_and_free_vma;
+		goto free_vma;
 
 	if (file) {
 		int correct_wcount = 0;
 		if (vma->vm_flags & VM_DENYWRITE) {
 			if (file->f_dentry->d_inode->i_writecount > 0) {
 				error = -ETXTBSY;
-				goto unmap_and_free_vma;
+				goto free_vma;
 			}
 	        	/* f_op->mmap might possibly sleep
 			 * (generic_file_mmap doesn't, but other code
@@ -328,7 +328,7 @@ unsigned long do_mmap(struct file * file, unsigned long addr, unsigned long len,
 	 * after the call.  Save the values we need now ...
 	 */
 	flags = vma->vm_flags;
-	addr = vma->vm_start; /* can addr have changed?? Yes. -jj */
+	addr = vma->vm_start; /* can addr have changed?? */
 	insert_vm_struct(mm, vma);
 	merge_segments(mm, vma->vm_start, vma->vm_end);
 	
@@ -340,30 +340,10 @@ unsigned long do_mmap(struct file * file, unsigned long addr, unsigned long len,
 	return addr;
 
 unmap_and_free_vma:
-	/* Undo any partial mapping done by a device driver.
-	 * If we are past successfull do_munmap, then we have to
-	 * free the page tables associated with it, as for the
-	 * common case of remapping a new area over an old
-	 * area we don't clear the page tables. -jj */
-	{
-		struct vm_area_struct * prev, * next;
-		unsigned long prevend, nextstart;
-		unsigned long start, end;
-		
-		start = vma->vm_start;
-		if (addr < start) start = addr;
-		end = vma->vm_end;
-		if (addr + len < end) end = addr + len;
-
-		next = find_vma_prev(mm, vma->vm_start, &prev);
-		prevend = prev ? prev->vm_end : 0;
-		nextstart = next ? next->vm_start : USER_PTRS_PER_PGD * PGDIR_SIZE;
-
-		flush_cache_range(mm, start, end);
-		zap_page_range(mm, start, end - start, prevend, nextstart,
-			       ZAP_RANGE_CLEARPTE|ZAP_RANGE_FLUSHTLB);
-		flush_tlb_range(mm, start, end);
-	}
+	/* Undo any partial mapping done by a device driver. */
+	flush_cache_range(mm, vma->vm_start, vma->vm_end);
+	zap_page_range(mm, vma->vm_start, vma->vm_end - vma->vm_start);
+	flush_tlb_range(mm, vma->vm_start, vma->vm_end);
 free_vma:
 	kmem_cache_free(vm_area_cachep, vma);
 	return error;
@@ -487,25 +467,131 @@ struct vm_area_struct * find_vma_prev(struct mm_struct * mm, unsigned long addr,
 	return NULL;
 }
 
-static void unmap_hole_fixup(struct vm_area_struct *mpnt,
-			     struct vm_area_struct *extra,
-			     unsigned long addr, unsigned long end)
+/* Normal function to fix up a mapping
+ * This function is the default for when an area has no specific
+ * function.  This may be used as part of a more specific routine.
+ * This function works out what part of an area is affected and
+ * adjusts the mapping information.  Since the actual page
+ * manipulation is done in do_mmap(), none need be done here,
+ * though it would probably be more appropriate.
+ *
+ * By the time this function is called, the area struct has been
+ * removed from the process mapping list, so it needs to be
+ * reinserted if necessary.
+ *
+ * The 4 main cases are:
+ *    Unmapping the whole area
+ *    Unmapping from the start of the segment to a point in it
+ *    Unmapping from an intermediate point to the end
+ *    Unmapping between to intermediate points, making a hole.
+ *
+ * Case 4 involves the creation of 2 new areas, for each side of
+ * the hole.  If possible, we reuse the existing area rather than
+ * allocate a new one, and the return indicates whether the old
+ * area was reused.
+ */
+static struct vm_area_struct * unmap_fixup(struct vm_area_struct *area,
+	unsigned long addr, size_t len, struct vm_area_struct *extra)
 {
-	extra->vm_mm = mpnt->vm_mm;
-	extra->vm_start = end;
-	extra->vm_end = mpnt->vm_end;
-	extra->vm_page_prot = mpnt->vm_page_prot;
-	extra->vm_flags = mpnt->vm_flags;
-	extra->vm_ops = mpnt->vm_ops;
-	extra->vm_offset = mpnt->vm_offset + (end - mpnt->vm_start);
-	extra->vm_file = mpnt->vm_file;
-	extra->vm_pte = mpnt->vm_pte;
-	if (extra->vm_file)
-		extra->vm_file->f_count++;
-	if (extra->vm_ops && extra->vm_ops->open)
-		extra->vm_ops->open(extra);
-	mpnt->vm_end = addr;	/* Truncate area */
-	insert_vm_struct(current->mm, extra);
+	struct vm_area_struct *mpnt;
+	unsigned long end = addr + len;
+
+	area->vm_mm->total_vm -= len >> PAGE_SHIFT;
+	if (area->vm_flags & VM_LOCKED)
+		area->vm_mm->locked_vm -= len >> PAGE_SHIFT;
+
+	/* Unmapping the whole area. */
+	if (addr == area->vm_start && end == area->vm_end) {
+		if (area->vm_ops && area->vm_ops->close)
+			area->vm_ops->close(area);
+		if (area->vm_file)
+			fput(area->vm_file);
+		kmem_cache_free(vm_area_cachep, area);
+		return extra;
+	}
+
+	/* Work out to one of the ends. */
+	if (end == area->vm_end)
+		area->vm_end = addr;
+	else if (addr == area->vm_start) {
+		area->vm_offset += (end - area->vm_start);
+		area->vm_start = end;
+	} else {
+	/* Unmapping a hole: area->vm_start < addr <= end < area->vm_end */
+		/* Add end mapping -- leave beginning for below */
+		mpnt = extra;
+		extra = NULL;
+
+		mpnt->vm_mm = area->vm_mm;
+		mpnt->vm_start = end;
+		mpnt->vm_end = area->vm_end;
+		mpnt->vm_page_prot = area->vm_page_prot;
+		mpnt->vm_flags = area->vm_flags;
+		mpnt->vm_ops = area->vm_ops;
+		mpnt->vm_offset = area->vm_offset + (end - area->vm_start);
+		mpnt->vm_file = area->vm_file;
+		mpnt->vm_pte = area->vm_pte;
+		if (mpnt->vm_file)
+			mpnt->vm_file->f_count++;
+		if (mpnt->vm_ops && mpnt->vm_ops->open)
+			mpnt->vm_ops->open(mpnt);
+		area->vm_end = addr;	/* Truncate area */
+		insert_vm_struct(current->mm, mpnt);
+	}
+
+	insert_vm_struct(current->mm, area);
+	return extra;
+}
+
+/*
+ * Try to free as many page directory entries as we can,
+ * without having to work very hard at actually scanning
+ * the page tables themselves.
+ *
+ * Right now we try to free page tables if we have a nice
+ * PGDIR-aligned area that got free'd up. We could be more
+ * granular if we want to, but this is fast and simple,
+ * and covers the bad cases.
+ *
+ * "prev", if it exists, points to a vma before the one
+ * we just free'd - but there's no telling how much before.
+ */
+static void free_pgtables(struct mm_struct * mm, struct vm_area_struct *prev,
+	unsigned long start, unsigned long end)
+{
+	unsigned long first = start & PGDIR_MASK;
+	unsigned long last = (end + PGDIR_SIZE - 1) & PGDIR_MASK;
+
+	if (!prev) {
+		prev = mm->mmap;
+		if (!prev)
+			goto no_mmaps;
+		if (prev->vm_end > start) {
+			if (last > prev->vm_start)
+				last = prev->vm_start;
+			goto no_mmaps;
+		}
+	}
+	for (;;) {
+		struct vm_area_struct *next = prev->vm_next;
+
+		if (next) {
+			if (next->vm_start < start) {
+				prev = next;
+				continue;
+			}
+			if (last > next->vm_start)
+				last = next->vm_start;
+		}
+		if (prev->vm_end > first)
+			first = prev->vm_end + PGDIR_SIZE - 1;
+		break;
+	}
+no_mmaps:
+	first = first >> PGDIR_SHIFT;
+	last = last >> PGDIR_SHIFT;
+	if (last > first)
+		clear_page_tables(mm, first, last-first);
 }
 
 /* Munmap is split into 2 main parts -- this part which finds
@@ -513,11 +599,10 @@ static void unmap_hole_fixup(struct vm_area_struct *mpnt,
  * work.  This now handles partial unmappings.
  * Jeremy Fitzhardine <jeremy@sw.oz.au>
  */
-int do_munmap(unsigned long addr, size_t len, int flags)
+int do_munmap(unsigned long addr, size_t len)
 {
 	struct mm_struct * mm;
 	struct vm_area_struct *mpnt, *prev, **npp, *free, *extra;
-	unsigned long prevend, nextstart;
 
 	if ((addr & ~PAGE_MASK) || addr > TASK_SIZE || len > TASK_SIZE-addr)
 		return -EINVAL;
@@ -553,12 +638,6 @@ int do_munmap(unsigned long addr, size_t len, int flags)
 		return -ENOMEM;
 
 	npp = (prev ? &prev->vm_next : &mm->mmap);
-
-	if (mpnt->vm_start < addr)
-		prevend = addr;
-	else
-		prevend = prev ? prev->vm_end : 0;
-
 	free = NULL;
 	for ( ; mpnt && mpnt->vm_start < addr+len; mpnt = *npp) {
 		*npp = mpnt->vm_next;
@@ -567,8 +646,6 @@ int do_munmap(unsigned long addr, size_t len, int flags)
 		if (mm->mmap_avl)
 			avl_remove(mpnt, &mm->mmap_avl);
 	}
-	
-	nextstart = mpnt ? mpnt->vm_start : USER_PTRS_PER_PGD * PGDIR_SIZE;
 
 	/* Ok - we have the memory areas we should free on the 'free' list,
 	 * so release them, and unmap the page range..
@@ -577,7 +654,6 @@ int do_munmap(unsigned long addr, size_t len, int flags)
 	 */
 	while ((mpnt = free) != NULL) {
 		unsigned long st, end, size;
-		unsigned long nextst;
 
 		free = free->vm_next;
 
@@ -585,66 +661,28 @@ int do_munmap(unsigned long addr, size_t len, int flags)
 		end = addr+len;
 		end = end > mpnt->vm_end ? mpnt->vm_end : end;
 		size = end - st;
-		nextst = (free != NULL || end != mpnt->vm_end) ?
-			 end : nextstart;
 
 		if (mpnt->vm_ops && mpnt->vm_ops->unmap)
 			mpnt->vm_ops->unmap(mpnt, st, size);
 
 		remove_shared_vm_struct(mpnt);
 		mm->map_count--;
-		
+
 		flush_cache_range(mm, st, end);
-		zap_page_range(mm, st, size, prevend, nextst, flags);
+		zap_page_range(mm, st, size);
 		flush_tlb_range(mm, st, end);
 
 		/*
 		 * Fix the mapping, and free the old area if it wasn't reused.
-		 * The 4 main cases are:
-		 *    Unmapping the whole area
-		 *    Unmapping from the start of the segment to a point in it
-		 *    Unmapping from an intermediate point to the end
-		 *    Unmapping between to intermediate points, making a hole.
-		 *
-		 * Case 4 involves the creation of 2 new areas, for each side of
-		 * the hole.  If possible, we reuse the existing area rather than
-		 * allocate a new one.
-		 *
-		 * We handle the common cases in this routine and let the
-		 * case 4 be handled out of line.
 		 */
-		 
-		mpnt->vm_mm->total_vm -= size >> PAGE_SHIFT;
-		if (mpnt->vm_flags & VM_LOCKED)
-			mpnt->vm_mm->locked_vm -= size >> PAGE_SHIFT;
-
-		/* Unmapping the whole area. */
-		if (st == mpnt->vm_start && end == mpnt->vm_end) {
-			if (mpnt->vm_ops && mpnt->vm_ops->close)
-				mpnt->vm_ops->close(mpnt);
-			if (mpnt->vm_file)
-				fput(mpnt->vm_file);
-			kmem_cache_free(vm_area_cachep, mpnt);
-		} else {
-			/* Work out to one of the ends. */
-			if (end == mpnt->vm_end)
-				mpnt->vm_end = st;
-			else if (st == mpnt->vm_start) {
-				mpnt->vm_offset += (end - mpnt->vm_start);
-				mpnt->vm_start = end;
-			} else {
-				/* Unmapping a hole: mpnt->vm_start < st <= end < mpnt->vm_end */
-				/* Add end mapping -- leave beginning for below */
-				unmap_hole_fixup(mpnt, extra, st, end);
-				extra = NULL;
-			}
-			insert_vm_struct(current->mm, mpnt); 
-		}
+		extra = unmap_fixup(mpnt, st, size, extra);
 	}
 
 	/* Release the extra vma struct if it wasn't used */
 	if (extra)
 		kmem_cache_free(vm_area_cachep, extra);
+
+	free_pgtables(mm, prev, addr, addr+len);
 
 	mm->mmap_cache = NULL;	/* Kill the cache. */
 	return 0;
@@ -656,7 +694,7 @@ asmlinkage int sys_munmap(unsigned long addr, size_t len)
 
 	down(&current->mm->mmap_sem);
 	lock_kernel();
-	ret = do_munmap(addr, len, DO_MUNMAP_CLEARPTE);
+	ret = do_munmap(addr, len);
 	unlock_kernel();
 	up(&current->mm->mmap_sem);
 	return ret;
@@ -696,9 +734,7 @@ void exit_mmap(struct mm_struct * mm)
 		}
 		mm->map_count--;
 		remove_shared_vm_struct(mpnt);
-		zap_page_range(mm, start, size, 0, next ? next->vm_start :
-			       USER_PTRS_PER_PGD * PGDIR_SIZE,
-			       ZAP_RANGE_CLEARPTE);
+		zap_page_range(mm, start, size);
 		if (mpnt->vm_file)
 			fput(mpnt->vm_file);
 		kmem_cache_free(vm_area_cachep, mpnt);
@@ -708,6 +744,8 @@ void exit_mmap(struct mm_struct * mm)
 	/* This is just debugging */
 	if (mm->map_count)
 		printk("exit_mmap: map count is %d\n", mm->map_count);
+
+	clear_page_tables(mm, 0, USER_PTRS_PER_PGD);
 }
 
 /* Insert vm structure into process list sorted by address

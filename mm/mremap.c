@@ -88,8 +88,6 @@ static int move_page_tables(struct mm_struct * mm,
 	unsigned long new_addr, unsigned long old_addr, unsigned long len)
 {
 	unsigned long offset = len;
-	unsigned long prevend, nextstart;
-	struct vm_area_struct * vma, * prev;
 
 	flush_cache_range(mm, old_addr, old_addr + len);
 	flush_tlb_range(mm, old_addr, old_addr + len);
@@ -114,20 +112,15 @@ static int move_page_tables(struct mm_struct * mm,
 	 * the old page tables)
 	 */
 oops_we_failed:
-	vma = find_vma_prev(mm, new_addr, &prev);
-	prevend = prev ? prev->vm_end : 0;
-	nextstart = vma ? vma->vm_start : USER_PTRS_PER_PGD * PGDIR_SIZE;
-
 	flush_cache_range(mm, new_addr, new_addr + len);
 	while ((offset += PAGE_SIZE) < len)
 		move_one_page(mm, new_addr + offset, old_addr + offset);
-	zap_page_range(mm, new_addr, new_addr + len, prevend, nextstart,
-		       ZAP_RANGE_CLEARPTE|ZAP_RANGE_FLUSHTLB);
+	zap_page_range(mm, new_addr, new_addr + len);
 	flush_tlb_range(mm, new_addr, new_addr + len);
 	return -1;
 }
 
-static inline unsigned long move_vma(struct vm_area_struct * vma, 
+static inline unsigned long move_vma(struct vm_area_struct * vma,
 	unsigned long addr, unsigned long old_len, unsigned long new_len)
 {
 	struct vm_area_struct * new_vma;
@@ -147,7 +140,7 @@ static inline unsigned long move_vma(struct vm_area_struct * vma,
 				new_vma->vm_ops->open(new_vma);
 			insert_vm_struct(current->mm, new_vma);
 			merge_segments(current->mm, new_vma->vm_start, new_vma->vm_end);
-			do_munmap(addr, old_len, DO_MUNMAP_CLEARPTE);
+			do_munmap(addr, old_len);
 			current->mm->total_vm += new_len >> PAGE_SHIFT;
 			if (new_vma->vm_flags & VM_LOCKED) {
 				current->mm->locked_vm += new_len >> PAGE_SHIFT;
@@ -185,7 +178,7 @@ asmlinkage unsigned long sys_mremap(unsigned long addr,
 	 */
 	ret = addr;
 	if (old_len >= new_len) {
-		do_munmap(addr+new_len, old_len - new_len, DO_MUNMAP_CLEARPTE);
+		do_munmap(addr+new_len, old_len - new_len);
 		goto out;
 	}
 

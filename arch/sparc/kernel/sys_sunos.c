@@ -1,4 +1,4 @@
-/* $Id: sys_sunos.c,v 1.95 1999-05-13 07:14:55 jj Exp $
+/* $Id: sys_sunos.c,v 1.96 1999-05-21 16:42:15 jj Exp $
  * sys_sunos.c: SunOS specific syscall compatibility support.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -173,7 +173,7 @@ asmlinkage int sunos_brk(unsigned long brk)
 	 */
 	if (brk <= current->mm->brk) {
 		current->mm->brk = brk;
-		do_munmap(newbrk, oldbrk-newbrk, DO_MUNMAP_CLEARPTE);
+		do_munmap(newbrk, oldbrk-newbrk);
 		goto out;
 	}
 	/*
