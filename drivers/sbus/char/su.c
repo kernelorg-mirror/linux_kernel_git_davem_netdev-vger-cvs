@@ -1,4 +1,4 @@
-/* $Id: su.c,v 1.5 1998-01-19 19:39:09 jj Exp $
+/* $Id: su.c,v 1.6 1998-03-15 12:23:30 ecd Exp $
  * su.c: Small serial driver for keyboard/mouse interface on Ultra/AX
  *
  * Copyright (C) 1997  Eddie C. Dost  (ecd@skynet.be)
@@ -611,6 +611,15 @@ __initfunc(int su_probe (unsigned long *memory_start))
 	 */
         node = prom_getchild(prom_root_node);
 	node = prom_searchsiblings(node, "pci");
+
+	/*
+	 * Check for SUNW,sabre on Ultra 5/10/AXi.
+	 */
+	len = prom_getproperty(node, "model", prop, sizeof(prop));
+	if ((len > 0) && !strncmp(prop, "SUNW,sabre", len)) {
+        	node = prom_getchild(node);
+		node = prom_searchsiblings(node, "pci");
+	}
 
 	/*
 	 * For each PCI bus...

@@ -1,4 +1,4 @@
-/* $Id: pcikbd.c,v 1.14 1998-03-08 05:52:02 davem Exp $
+/* $Id: pcikbd.c,v 1.15 1998-03-15 12:23:25 ecd Exp $
  * pcikbd.c: Ultra/AX PC keyboard support.
  *
  * Copyright (C) 1997  Eddie C. Dost  (ecd@skynet.be)
@@ -969,6 +969,15 @@ __initfunc(int ps2kbd_probe(unsigned long *memory_start))
 	 */
         node = prom_getchild(prom_root_node);
 	pnode = prom_searchsiblings(node, "pci");
+
+	/*
+	 * Check for SUNW,sabre on Ultra5/10/AXi.
+	 */
+	len = prom_getproperty(pnode, "model", prop, sizeof(prop));
+	if ((len > 0) && !strncmp(prop, "SUNW,sabre", len)) {
+		pnode = prom_getchild(pnode);
+		pnode = prom_searchsiblings(pnode, "pci");
+	}
 
 	/*
 	 * For each PCI bus...
