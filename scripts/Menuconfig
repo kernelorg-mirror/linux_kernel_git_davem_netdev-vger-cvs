@@ -33,6 +33,13 @@
 #
 single_menu_mode=
 
+# Until the multi-menu mode is fixed, Alpha machines must use
+# single menu mode due to tests they do in  arch/alpha/config.in
+#
+if [ `uname -m` = alpha ]; then
+	single_menu_mode=TRUE
+fi
+
 #
 # Make sure we're really running bash.
 #
@@ -95,7 +102,7 @@ function comment () {
 # Don't need this yet, but we don't want to puke either.
 #
 function define_bool () {
-	:	
+	l_bool $1 $2
 }
 
 #
@@ -698,7 +705,6 @@ EOM
 		fi
 
 		. ./MCradiolists		#Source the menu's functions
-
 		. ./MCmenu 2>MCdialog.out	#Activate the lxdialog menu
 		ret=$?
 
