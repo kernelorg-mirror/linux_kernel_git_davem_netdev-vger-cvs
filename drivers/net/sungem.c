@@ -1,4 +1,4 @@
-/* $Id: sungem.c,v 1.7 2001-03-21 23:02:04 davem Exp $
+/* $Id: sungem.c,v 1.8 2001-03-22 22:48:51 davem Exp $
  * sungem.c: Sun GEM ethernet driver.
  *
  * Copyright (C) 2000, 2001 David S. Miller (davem@redhat.com)
@@ -173,6 +173,13 @@ static int gem_txmac_interrupt(struct net_device *dev, struct gem *gp, u32 gem_s
 {
 	u32 txmac_stat = readl(gp->regs + MAC_TXSTAT);
 
+	/* Defer timer expiration is quite normal,
+	 * don't even log the event.
+	 */
+	if ((txmac_stat & MAC_TXSTAT_DTE) &&
+	    !(txmac_stat & ~MAC_TXSTAT_DTE))
+		return 0;
+
 	if (txmac_stat & MAC_TXSTAT_URUN) {
 		printk("%s: TX MAC xmit underrun.\n",
 		       dev->name);
@@ -183,11 +190,6 @@ static int gem_txmac_interrupt(struct net_device *dev, struct gem *gp, u32 gem_s
 		printk("%s: TX MAC max packet size error.\n",
 		       dev->name);
 		gp->net_stats.tx_errors++;
-	}
-
-	if (txmac_stat & MAC_TXSTAT_DTE) {
-		printk("%s: TX MAC defer timer expired.\n",
-		       dev->name);
 	}
 
 	/* The rest are all cases of one of the 16-bit TX
