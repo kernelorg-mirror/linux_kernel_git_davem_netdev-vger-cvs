@@ -9,6 +9,7 @@
 #include <linux/config.h>
 #include <asm/io.h>
 #include <asm/spinlock.h>
+#include <asm/system.h>
 
 /*
  * Note: Adapted for PowerPC by Gary Thomas
