@@ -1,4 +1,4 @@
-/* $Id: pgtable.h,v 1.47 1996-05-11 20:18:46 davem Exp $ */
+/* $Id: pgtable.h,v 1.48 1996-07-24 20:09:13 ecd Exp $ */
 #ifndef _SPARC_PGTABLE_H
 #define _SPARC_PGTABLE_H
 
@@ -21,6 +21,10 @@ extern int io_remap_page_range(unsigned long from, unsigned long to,
 			       unsigned long size, pgprot_t prot, int space);
 
 extern void (*quick_kernel_fault)(unsigned long);
+
+/* Allocate a block of RAM which is aligned to its size.
+   This procedure can be used until the call to mem_init(). */
+extern void *sparc_init_alloc(unsigned long *kbrk, unsigned long size);
 
 /* mmu-specific process creation/cloning/etc hooks. */
 extern void (*mmu_exit_hook)(void);
