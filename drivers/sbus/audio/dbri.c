@@ -106,7 +106,7 @@ static char *cmds[] = {
 
 static struct sparcaudio_driver drivers[MAX_DRIVERS];
 static char drv_name[] = "DBRI/audio";
-static int num_drivers;
+static int num_drivers = 0;
 
 static void * output_callback_arg;
 
@@ -947,7 +947,7 @@ int dbri_get_irqnum(int dev)
 {
 	struct dbri *dbri;
 
-	if (dev > num_drivers) {
+	if (dev >= num_drivers) {
 		return(0);
 	}
 
@@ -961,7 +961,7 @@ int dbri_get_liu_state(int dev)
 {
 	struct dbri *dbri;
 
-	if (dev > num_drivers) {
+	if (dev >= num_drivers) {
 		return(0);
 	}
 
@@ -974,7 +974,7 @@ void dbri_liu_init(int dev, void (*callback)(void *), void *callback_arg)
 {
 	struct dbri *dbri;
 
-	if (dev > num_drivers) {
+	if (dev >= num_drivers) {
 		return;
 	}
 
@@ -992,7 +992,7 @@ void dbri_liu_activate(int dev, int priority)
 	struct dbri *dbri;
         int n, val;
 
-	if (dev > num_drivers) {
+	if (dev >= num_drivers) {
 		return;
 	}
 
@@ -1014,7 +1014,7 @@ void dbri_liu_deactivate(int dev)
 {
 	struct dbri *dbri;
 
-	if (dev > num_drivers) {
+	if (dev >= num_drivers) {
 		return;
 	}
 
@@ -1030,7 +1030,7 @@ void dbri_dxmit(int dev, __u8 *buffer, unsigned int count,
 	struct dbri *dbri;
         int n, val;
 
-	if (dev > num_drivers) {
+	if (dev >= num_drivers) {
 		return;
 	}
 
@@ -1068,7 +1068,7 @@ void dbri_drecv(int dev, __u8 *buffer, unsigned int size,
 	struct dbri *dbri;
         int n, val;
 
-	if (dev > num_drivers) {
+	if (dev >= num_drivers) {
 		return;
 	}
 
@@ -1108,7 +1108,7 @@ int dbri_bopen(int dev, unsigned int chan,
 	struct dbri *dbri;
         int n, val;
 
-	if (dev > num_drivers || chan > 1) {
+	if (dev >= num_drivers || chan > 1) {
 		return -1;
 	}
 
@@ -1158,7 +1158,7 @@ void dbri_bclose(int dev, unsigned int chan)
 {
 	struct dbri *dbri;
 
-	if (dev > num_drivers || chan > 1) {
+	if (dev >= num_drivers || chan > 1) {
 		return;
 	}
 
@@ -1176,7 +1176,7 @@ void dbri_bxmit(int dev, unsigned int chan,
 	struct dbri *dbri;
         int n, val;
 
-	if (dev > num_drivers || chan > 1) {
+	if (dev >= num_drivers || chan > 1) {
 		return;
 	}
 
@@ -1215,7 +1215,7 @@ void dbri_brecv(int dev, unsigned int chan,
 	struct dbri *dbri;
         int n, val;
 
-	if (dev > num_drivers || chan > 1) {
+	if (dev >= num_drivers || chan > 1) {
 		return;
 	}
 
