@@ -1,4 +1,4 @@
-/* $Id: system.h,v 1.64 2001-08-30 03:22:00 kanoj Exp $ */
+/* $Id: system.h,v 1.65 2001-11-15 15:49:25 davem Exp $ */
 #ifndef __SPARC64_SYSTEM_H
 #define __SPARC64_SYSTEM_H
 
@@ -145,6 +145,21 @@ extern void __flushw_user(void);
 #define flush_register_windows flushw_all
 #define prepare_to_switch flushw_all
 
+#ifndef SPIN_LOCK_DEBUG
+#define CHECK_LOCKS(PREV)	do { } while(0)
+#else /* SPIN_LOCK_DEBUG */
+#define CHECK_LOCKS(PREV)						\
+if ((PREV)->smp_lock_count) {						\
+	unsigned long rpc;						\
+	__asm__ __volatile__("mov %%i7, %0" : "=r" (rpc));		\
+	printk(KERN_CRIT "(%s)[%d]: Sleeping with %d locks held!\n",	\
+	       (PREV)->comm, (PREV)->pid, (PREV)->smp_lock_count);	\
+	printk(KERN_CRIT "(%s)[%d]: Last lock at %08x\n",		\
+	       (PREV)->smp_lock_pc);					\
+	printk(KERN_CRIT "(%s)[%d]: Sched caller %016lx\n", rpc);	\
+}
+#endif /* !(SPIN_LOCK_DEBUG) */
+
 	/* See what happens when you design the chip correctly?
 	 *
 	 * We tell gcc we clobber all non-fixed-usage registers except
@@ -155,7 +170,8 @@ extern void __flushw_user(void);
 	 * and 2 stores in this critical code path.  -DaveM
 	 */
 #define switch_to(prev, next, last)						\
-do {	if (current->thread.flags & SPARC_FLAG_PERFCTR) {			\
+do {	CHECK_LOCKS(prev);							\
+	if (current->thread.flags & SPARC_FLAG_PERFCTR) {			\
 		unsigned long __tmp;						\
 		read_pcr(__tmp);						\
 		current->thread.pcr_reg = __tmp;				\
