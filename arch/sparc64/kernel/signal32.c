@@ -1,4 +1,4 @@
-/*  $Id: signal32.c,v 1.38 1998-06-12 14:54:14 jj Exp $
+/*  $Id: signal32.c,v 1.39 1998-07-28 13:08:00 jj Exp $
  *  arch/sparc64/kernel/signal32.c
  *
  *  Copyright (C) 1991, 1992  Linus Torvalds
@@ -38,6 +38,7 @@ asmlinkage int do_signal32(sigset_t *oldset, struct pt_regs *regs,
 /* This turned off for production... */
 /* #define DEBUG_SIGNALS 1 */
 /* #define DEBUG_SIGNALS_TRACE 1 */
+/* #define DEBUG_SIGNALS_MAPS 1 */
 
 /* Signal frames: the original one (compatible with SunOS):
  *
@@ -1068,6 +1069,60 @@ static inline void syscall_restart32(unsigned long orig_i0, struct pt_regs *regs
 	}
 }
 
+#ifdef DEBUG_SIGNALS_MAPS
+
+#define MAPS_LINE_FORMAT	  "%016lx-%016lx %s %016lx %s %lu "
+
+static inline void read_maps (void)
+{
+	struct vm_area_struct * map, * next;
+	char * buffer;
+	ssize_t i;
+
+	buffer = (char*)__get_free_page(GFP_KERNEL);
+	if (!buffer)
+		return;
+
+	for (map = current->mm->mmap ; map ; map = next ) {
+		/* produce the next line */
+		char *line;
+		char str[5], *cp = str;
+		int flags;
+		kdev_t dev;
+		unsigned long ino;
+
+		/*
+		 * Get the next vma now (but it won't be used if we sleep).
+		 */
+		next = map->vm_next;
+		flags = map->vm_flags;
+
+		*cp++ = flags & VM_READ ? 'r' : '-';
+		*cp++ = flags & VM_WRITE ? 'w' : '-';
+		*cp++ = flags & VM_EXEC ? 'x' : '-';
+		*cp++ = flags & VM_MAYSHARE ? 's' : 'p';
+		*cp++ = 0;
+
+		dev = 0;
+		ino = 0;
+		if (map->vm_file != NULL) {
+			dev = map->vm_file->f_dentry->d_inode->i_dev;
+			ino = map->vm_file->f_dentry->d_inode->i_ino;
+			line = d_path(map->vm_file->f_dentry, buffer, PAGE_SIZE);
+		}
+		printk(MAPS_LINE_FORMAT, map->vm_start, map->vm_end, str, map->vm_offset,
+			      kdevname(dev), ino);
+		if (map->vm_file != NULL)
+			printk("%s\n", line);
+		else
+			printk("\n");
+	}
+	free_page((unsigned long)buffer);
+	return;
+}
+
+#endif
+
 /* Note that 'init' is a special process: it doesn't get signals it doesn't
  * want to handle. Thus you cannot kill init even with a SIGKILL even by
  * mistake.
@@ -1178,7 +1233,11 @@ asmlinkage int do_signal32(sigset_t *oldset, struct pt_regs * regs,
 						rw = (struct reg_window32 *)(unsigned long)ins[6];
 					}
 				}
-#endif				
+#endif			
+#ifdef DEBUG_SIGNALS_MAPS	
+				printk("Maps:\n");
+				read_maps();
+#endif
 #endif
 				/* fall through */
 			default:
@@ -1234,5 +1293,26 @@ asmlinkage int sys32_sigstack(u32 u_ssptr, u32 u_ossptr)
 	ret = 0;
 out:
 	unlock_kernel();
+	return ret;
+}
+
+asmlinkage int do_sys32_sigaltstack(u32 ussa, u32 uossa, unsigned long sp)
+{
+	stack_t uss, uoss;
+	int ret;
+	mm_segment_t old_fs;
+	
+	if (ussa && get_user(((unsigned long)uss.ss_sp), &((stack_t32 *)ussa)->ss_sp) ||
+		    __get_user(uss.ss_flags, &((stack_t32 *)ussa)->ss_flags) ||
+		    __get_user(uss.ss_size, &((stack_t32 *)ussa)->ss_size))
+		return -EFAULT;
+	old_fs = get_fs();
+	set_fs(KERNEL_DS);
+	ret = do_sigaltstack(ussa ? &uss : NULL, uossa ? &uoss : NULL, sp);
+	set_fs(old_fs);
+	if (!ret && uossa && put_user(((unsigned long)uoss.ss_sp), &((stack_t32 *)uossa)->ss_sp) ||
+		    __put_user(uoss.ss_flags, &((stack_t32 *)uossa)->ss_flags) ||
+		    __put_user(uoss.ss_size, &((stack_t32 *)uossa)->ss_size))
+		return -EFAULT;
 	return ret;
 }

@@ -36,6 +36,21 @@ struct fb_info_tcx {
 	struct tcx_tec *tec;
 	u32 *cplane;
 };
+struct fb_info_leo {
+	struct leo_lx_krn *lx_krn;
+	struct leo_lc_ss0_usr *lc_ss0_usr;
+	struct leo_ld_ss0 *ld_ss0;
+	struct leo_ld_ss1 *ld_ss1;
+	struct leo_cursor *cursor;
+	unsigned int extent;
+};
+struct fb_info_cgfourteen {
+	struct cg14_regs *regs;
+	struct cg14_cursor *cursor;
+	struct cg14_clut *clut;
+	int ramsize;
+	int mode;
+};
 
 struct cg_cursor {
 	short	enable;         /* cursor is enabled */
@@ -71,6 +86,8 @@ struct fb_info_sbusfb {
 		struct fb_info_bwtwo bw2;
 		struct fb_info_cgthree cg3;
 		struct fb_info_tcx tcx;
+		struct fb_info_leo leo;
+		struct fb_info_cgfourteen cg14;
 	} s;
 	unsigned char *color_map;
 	struct cg_cursor cursor;
@@ -99,6 +116,7 @@ struct fb_info_sbusfb {
 	void (*fill)(struct fb_info_sbusfb *, struct display *, int, int, unsigned short *);
 	void (*switch_from_graph)(struct fb_info_sbusfb *);
 	void (*restore_palette)(struct fb_info_sbusfb *);
+	int (*ioctl)(struct fb_info_sbusfb *, unsigned int, unsigned long);
 };
 
 extern char *creatorfb_init(struct fb_info_sbusfb *);

@@ -1,4 +1,4 @@
-/* $Id: signal.h,v 1.6 1998-07-26 01:53:06 shadow Exp $ */
+/* $Id: signal.h,v 1.7 1998-07-28 13:08:41 jj Exp $ */
 #ifndef _ASMSPARC64_SIGNAL_H
 #define _ASMSPARC64_SIGNAL_H
 
@@ -242,6 +242,12 @@ typedef struct sigaltstack {
        int 			ss_flags;
        __kernel_size_t 		ss_size;
 } stack_t;
+
+typedef struct sigaltstack32 {
+       u32			ss_sp;
+       int 			ss_flags;
+       __kernel_size_t32 	ss_size;
+} stack_t32;
 
 #endif /* !(__ASSEMBLY__) */
 
