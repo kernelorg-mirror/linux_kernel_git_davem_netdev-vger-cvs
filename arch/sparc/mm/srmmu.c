@@ -1,4 +1,4 @@
-/* $Id: srmmu.c,v 1.158 1998-01-28 09:52:25 ecd Exp $
+/* $Id: srmmu.c,v 1.159 1998-01-29 12:22:52 jj Exp $
  * srmmu.c:  SRMMU specific routines for memory management.
  *
  * Copyright (C) 1995 David S. Miller  (davem@caip.rutgers.edu)
@@ -1511,7 +1511,7 @@ static inline void srmmu_allocate_ptable_skeleton(unsigned long start, unsigned 
  * looking at the prom's page table directly which is what most
  * other OS's do.  Yuck... this is much better.
  */
-void srmmu_inherit_prom_mappings(unsigned long start,unsigned long end)
+__initfunc(void srmmu_inherit_prom_mappings(unsigned long start,unsigned long end))
 {
 	pgd_t *pgdp;
 	pmd_t *pmdp;
@@ -1751,7 +1751,7 @@ static inline void memprobe_error(char *msg)
  * is part of a full bank which is at least 4MB in size and begins at
  * 0xf0000000 (ie. KERNBASE).
  */
-static void map_kernel(void)
+__initfunc(static void map_kernel(void))
 {
 	unsigned long raw_pte, physpage;
 	unsigned long vaddr, tally, low_base;
@@ -2007,7 +2007,7 @@ extern int linux_num_cpus;
 
 void (*poke_srmmu)(void);
 
-unsigned long srmmu_paging_init(unsigned long start_mem, unsigned long end_mem)
+__initfunc(unsigned long srmmu_paging_init(unsigned long start_mem, unsigned long end_mem))
 {
 	unsigned long ptables_start;
 	int i, cpunode;
@@ -2273,7 +2273,7 @@ __initfunc(static void init_vac_layout(void))
 	       (int)vac_cache_size, (int)vac_line_size);
 }
 
-static void poke_hypersparc(void)
+__initfunc(static void poke_hypersparc(void))
 {
 	volatile unsigned long clear;
 	unsigned long mreg = srmmu_get_mmureg();
@@ -2330,7 +2330,7 @@ __initfunc(static void init_hypersparc(void))
 	hypersparc_setup_blockops();
 }
 
-static void poke_cypress(void)
+__initfunc(static void poke_cypress(void))
 {
 	unsigned long mreg = srmmu_get_mmureg();
 	unsigned long faddr, tagval;
@@ -2419,7 +2419,7 @@ __initfunc(static void init_cypress_605(unsigned long mrev))
 	init_cypress_common();
 }
 
-static void poke_swift(void)
+__initfunc(static void poke_swift(void))
 {
 	unsigned long mreg = srmmu_get_mmureg();
 
@@ -2516,7 +2516,7 @@ __initfunc(static void init_swift(void))
 extern void turbosparc_flush_cache_all(void);
 extern void turbosparc_flush_sig_insns(struct mm_struct *mm, unsigned long insn_addr);
 
-static void poke_turbosparc(void)
+__initfunc(static void poke_turbosparc(void))
 {
 	unsigned long mreg = srmmu_get_mmureg();
 	unsigned long ccreg;
@@ -2584,7 +2584,7 @@ __initfunc(static void init_turbosparc(void))
 	poke_srmmu = poke_turbosparc;
 }
 
-static void poke_tsunami(void)
+__initfunc(static void poke_tsunami(void))
 {
 	unsigned long mreg = srmmu_get_mmureg();
 
@@ -2624,7 +2624,7 @@ __initfunc(static void init_tsunami(void))
 	poke_srmmu = poke_tsunami;
 }
 
-static void poke_viking(void)
+__initfunc(static void poke_viking(void))
 {
 	unsigned long mreg = srmmu_get_mmureg();
 	static int smp_catch = 0;
