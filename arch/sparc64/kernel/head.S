@@ -1,4 +1,4 @@
-/* $Id: head.S,v 1.84 2001-11-30 06:46:13 davem Exp $
+/* $Id: head.S,v 1.85 2001-11-30 07:03:53 davem Exp $
  * head.S: Initial boot code for the Sparc64 port of Linux.
  *
  * Copyright (C) 1996,1997 David S. Miller (davem@caip.rutgers.edu)
@@ -218,7 +218,7 @@ cheetah_got_tlbentry:
 	sethi	%hi(_end), %g3			/* Check for bigkernel case */
 	or	%g3, %lo(_end), %g3
 	srl	%g3, 23, %g3			/* Check if _end > 8M */
-	brz,pt	%g3, 2f
+	brz,pt	%g3, 1f
 	 sethi	%hi(0x400000), %g3
 	or	%g3, %lo(0x400000), %g3
 	add	%g5, %g3, %g5			/* New tte data */
