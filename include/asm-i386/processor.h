@@ -142,7 +142,7 @@ struct thread_struct {
 	_LDT(0),0, \
 	0, 0x8000, \
 	{~0, }, /* ioperm */ \
-	_TSS(0), 0, 0, 0, __KERNEL_DS, \
+	_TSS(0), 0, 0, 0, KERNEL_DS, \
 	{ { 0, }, },  /* 387 state */ \
 	NULL, 0, 0, 0, 0, 0 /* vm86_info */, \
 }
