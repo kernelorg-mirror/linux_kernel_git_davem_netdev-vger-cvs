@@ -295,7 +295,7 @@
  * phase:                       Service/parameter/return code special command
  */
 
-#error I am non-portable, please convert me to Documentation/DMA-mapping.txt
+#error Please convert me to Documentation/DMA-mapping.txt
 
 #include <linux/module.h>
 

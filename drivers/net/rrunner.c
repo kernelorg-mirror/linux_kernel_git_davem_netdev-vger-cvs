@@ -21,7 +21,7 @@
  * ODS/Essential.
  */
 
-#error I am non-portable, please convert me to Documentation/DMA-mapping.txt
+#error Please convert me to Documentation/DMA-mapping.txt
 
 #define DEBUG 1
 #define RX_DMA_SKBUFF 1

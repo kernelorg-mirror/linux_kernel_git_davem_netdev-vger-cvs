@@ -62,7 +62,7 @@
  *  the fourth byte from 50 to 25.
  */
 
-#error I am non-portable, please convert me to Documentation/DMA-mapping.txt
+#error Please convert me to Documentation/DMA-mapping.txt
 
 #include <linux/config.h>
 

@@ -14,7 +14,7 @@
  *		   support atp880 chip lvd u160 2001/05/15 (7.1)
  */
 
-#error I am non-portable, please convert me to Documentation/DMA-mapping.txt
+#error Please convert me to Documentation/DMA-mapping.txt
 
 #include <linux/module.h>
 
