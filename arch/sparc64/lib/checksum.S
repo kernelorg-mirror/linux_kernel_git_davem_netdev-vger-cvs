@@ -503,7 +503,7 @@ cc_end_cruft:
 	or		%o5, %o4, %o4		! IEU0	Group
 	addcc		%o4, %g7, %g7		! IEU1
 	bcc,pt		%xcc, ccfold		! CTI
-	 sethi		%uhi(KERNBASE), %g4	! IEU0	Group
+	 sethi		%uhi(PAGE_OFFSET), %g4	! IEU0	Group
 	b,pt		%xcc, ccfold		! CTI
 	 add		%g7, 1, %g7		! IEU1
 

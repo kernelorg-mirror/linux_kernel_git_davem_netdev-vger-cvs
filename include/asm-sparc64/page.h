@@ -1,4 +1,4 @@
-/* $Id: page.h,v 1.13 1997-06-24 23:19:54 davem Exp $ */
+/* $Id: page.h,v 1.14 1997-06-26 22:32:03 davem Exp $ */
 
 #ifndef _SPARC64_PAGE_H
 #define _SPARC64_PAGE_H
@@ -22,7 +22,11 @@
 
 extern void copy_page(unsigned long to, unsigned long from);
 
-#define STRICT_MM_TYPECHECKS
+/* GROSS, defining this makes gcc pass these types as aggregates,
+ * and thus on the stack, turn this crap off... -DaveM
+ */
+
+/* #define STRICT_MM_TYPECHECKS */
 
 #ifdef STRICT_MM_TYPECHECKS
 /* These are used to make use of C type-checking.. */
