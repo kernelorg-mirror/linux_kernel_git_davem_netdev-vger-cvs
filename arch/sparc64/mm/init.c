@@ -1,4 +1,4 @@
-/*  $Id: init.c,v 1.182 2001-08-16 23:25:35 davem Exp $
+/*  $Id: init.c,v 1.183 2001-08-17 20:09:12 kanoj Exp $
  *  arch/sparc64/mm/init.c
  *
  *  Copyright (C) 1996-1999 David S. Miller (davem@caip.rutgers.edu)
@@ -204,7 +204,8 @@ void __init early_pgtable_allocfail(char *type)
  * pagesizes. Besides, this also ensures we do not drop in kvpte mappings while
  * servicing tlbmisses incurred by obp (see inherit_locked_prom_mappings rant).
  * Note that the entire translation table is saved, but the obp_addr miss code 
- * only satisfies misses for the 0xf0000000 - 0x100000000 range.
+ * only satisfies misses for the 0xf0000000 - 0x100000000 range. Also, obp range
+ * misses only use 8k translations.
  */
 static void inherit_prom_mappings(void)
 {
@@ -224,7 +225,7 @@ static void inherit_prom_mappings(void)
 	n += 5 * sizeof(struct linux_prom_translation);
 	for (tsz = 1; tsz < n; tsz <<= 1)
 		/* empty */;
-	prom_mappings = (struct linux_prom_translation *) __alloc_bootmem(tsz, SMP_CACHE_BYTES, 0UL);
+	prom_mappings = __alloc_bootmem(tsz, SMP_CACHE_BYTES, 0UL);
 	trans = __alloc_bootmem(tsz, SMP_CACHE_BYTES, 0UL);
 	if ((trans == NULL) || (prom_mappings == NULL)) {
 		prom_printf("inherit_prom_mappings: Cannot alloc translations.\n");
@@ -237,12 +238,13 @@ static void inherit_prom_mappings(void)
 		prom_printf("Couldn't get translation property\n");
 		prom_halt();
 	}
-	prom_mappings = (struct linux_prom_translation *) __pa(prom_mappings);
 	num_prom_mappings = n = n / sizeof(*prom_mappings);
 	for (i = 0; i < n; i++) {
-		trans[i].data &= ~0x0003fe0000000000UL;
-		trans[i].data |= _PAGE_MODIFIED;
+		prom_mappings[i].data &= ~(0x0003fe0000000000UL | _PAGE_SZ4MB | _PAGE_SZ512K \
+									| _PAGE_SZ64K);
+		prom_mappings[i].data |= _PAGE_MODIFIED;
 	}
+	prom_mappings = (struct linux_prom_translation *) __pa(prom_mappings);
 
 	/* Now fixup OBP's idea about where we really are mapped. */
 	prom_printf("Remapping the kernel... ");

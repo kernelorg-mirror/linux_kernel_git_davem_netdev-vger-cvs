@@ -1,4 +1,4 @@
-/* $Id: entry.S,v 1.130 2001-08-16 22:18:39 kanoj Exp $
+/* $Id: entry.S,v 1.131 2001-08-17 20:09:12 kanoj Exp $
  * arch/sparc64/kernel/entry.S:  Sparc64 trap low-level entry points.
  *
  * Copyright (C) 1995,1997 David S. Miller (davem@caip.rutgers.edu)
@@ -77,7 +77,8 @@ vmalloc_addr:						! vmalloc addr accessed
  * temp usage: %g1, %g2, %g3 which need to be restored for the tlb handlers to 
  *	satisfy more missed out of obp (note that prom_cif_interface saves all
  * 	registers on entry/exit from obp.
- * note: no faults taken in the following code.
+ * note: no faults taken in the following code, inherit_prom_mappings() guarantees
+ *	all entries use 8k pagesize.
  */
 
 #define KERN_HIGHBITS		((_PAGE_VALID|_PAGE_SZ4MB)^0xfffff80000000000)
@@ -105,13 +106,16 @@ again:
 	 add		%g5, 0x18, %g5				! update to next element pointer
 	add		%g5, 0x8, %g5
 	ldxa		[ %g5 ] ASI_PHYS_USE_EC, %g3		! read size field
-	add		%g6, %g3, %g6				! compute virt+size
-	cmp		%g6, %g4				! match against it
+	add		%g6, %g3, %g3				! compute virt+size
+	cmp		%g3, %g4				! match against it
 	bleu,a,pn	%xcc, next
 	 add		%g5, 0x10, %g5				! update to next element pointer
 found:
+	sub		%g4, %g6, %g4				! distance between faulting addr
+								! and matching addr in 8k pages
 	add		%g5, 0x8, %g5
 	ldxa		[ %g5 ] ASI_PHYS_USE_EC, %g5		! read the data field
+	add		%g5, %g4, %g5				! add in offset of faulting addr
 	stxa		%g5, [%g0] ASI_DTLB_DATA_IN		! Reload TLB
 
 	rdpr		%ver, %g5				! restore regs we used
