@@ -134,16 +134,14 @@ static inline int copy_mm(unsigned long clone_flags, struct task_struct * tsk)
 		tsk->cmin_flt = tsk->cmaj_flt = 0;
 		tsk->nswap = tsk->cnswap = 0;
 		if (new_page_tables(tsk))
-			goto npt_fail;
-		if (dup_mmap(mm))
-			goto dupmmap_fail;
+			goto free_mm;
+		if (dup_mmap(mm)) {
+			free_page_tables(mm);
+free_mm:
+			kfree(mm);
+			return -1;
+		}
 		return 0;
-
-	dupmmap_fail:
-		free_page_tables(mm);
-	npt_fail:
-		kfree(mm);
-		return -1;
 	}
 	current->mm->count++;
 	SET_PAGE_DIR(tsk, current->mm->pgd);

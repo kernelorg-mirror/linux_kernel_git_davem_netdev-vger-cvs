@@ -1,4 +1,4 @@
-/*  $Id: process.c,v 1.92 1997-04-03 08:44:54 davem Exp $
+/*  $Id: process.c,v 1.93 1997-04-11 08:55:40 davem Exp $
  *  linux/arch/sparc/kernel/process.c
  *
  *  Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -57,6 +57,7 @@ asmlinkage int sys_idle(void)
 		goto out;
 
 	/* endless idle loop with no priority at all */
+	current->priority = -100;
 	current->counter = -100;
 	for (;;) {
 		if (sparc_cpu_model == sun4c) {
@@ -102,6 +103,7 @@ out:
 /* This is being executed in task 0 'user space'. */
 int cpu_idle(void *unused)
 {
+	current->priority = -100;
 	while(1) {
 		/*
 		 * tq_scheduler currently assumes we're running in a process
@@ -112,6 +114,8 @@ int cpu_idle(void *unused)
 			run_task_queue(&tq_scheduler);
 			unlock_kernel();
 		}
+		/* endless idle loop with no priority at all */
+		current->counter = -100;
 		schedule();
 	}
 }

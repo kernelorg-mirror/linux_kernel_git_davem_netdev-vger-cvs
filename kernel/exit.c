@@ -579,10 +579,8 @@ static void exit_notify(void)
 NORET_TYPE void do_exit(long code)
 {
 	if (in_interrupt()) {
+		local_irq_count[smp_processor_id()] = 0;	/* Not really correct */
 		printk("Aiee, killing interrupt handler\n");
-
-		/* XXX This isn't entirely right... */
-		local_irq_count[smp_processor_id()] = 0;
 	}
 fake_volatile:
 	acct_process(code);
