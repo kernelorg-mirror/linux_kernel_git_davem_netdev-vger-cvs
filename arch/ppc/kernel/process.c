@@ -183,7 +183,7 @@ switch_to(struct task_struct *prev, struct task_struct *new)
 	 */
 	if ( prev->tss.regs->msr & MSR_FP )
 	{
-		printk("switch_to(): cpu %d giving up fpu %s/%d",
+		printk("switch_to(): cpu %d giving up fpu %s/%d\n",
 		       smp_processor_id(),prev->comm,prev->pid);
 		last_task_used_math = prev;
 		giveup_fpu();
@@ -191,9 +191,9 @@ switch_to(struct task_struct *prev, struct task_struct *new)
 	/* be noisy about processor changes for debugging -- Cort */
 	if ( (new->last_processor != NO_PROC_ID) &&
 	     (new->last_processor != new->processor) )
-		printk("switch_to(): changing cpu's %d -> %d %s/%d [%p]\n",
+		printk("switch_to(): changing cpu's %d -> %d %s/%d\n",
 		       new->last_processor,new->processor,
-		       new->comm,new->pid,new);
+		       new->comm,new->pid);
 	
 	prev->last_processor = prev->processor;
 	current_set[smp_processor_id()] = new;
@@ -279,8 +279,7 @@ copy_thread(int nr, unsigned long clone_flags, unsigned long usp,
 		childregs->gpr[2] = (unsigned long) p;	/* `current' in new task */
 	childregs->gpr[3] = 0;  /* Result from fork() */
 	p->tss.ksp = (unsigned long) childregs - STACK_FRAME_OVERHEAD;
-	p->tss.regs = childregs;
-/*printk("copy_thread(): nip %lx\n",p->tss.regs->nip);*/
+	p->tss.regs = childregs;	
 	if (usp >= (unsigned long) regs) {
 		/* Stack is in kernel space - must adjust */
 		childregs->gpr[1] = (unsigned long)(childregs + 1);
@@ -289,9 +288,6 @@ copy_thread(int nr, unsigned long clone_flags, unsigned long usp,
 		childregs->gpr[1] = usp;
 	}
 	p->tss.last_syscall = -1;
-#ifdef __SMP__
-	p->last_processor = NO_PROC_ID;
-#endif /* __SMP__ */
 	  
 	/*
 	 * copy fpu info - assume lazy fpu switch now always
@@ -304,6 +300,30 @@ copy_thread(int nr, unsigned long clone_flags, unsigned long usp,
 	p->tss.fpscr = current->tss.fpscr;
 	childregs->msr &= ~MSR_FP;
 
+#ifdef __SMP__
+	/*
+	 * On return from fork to user mode in SMP we return to ret_from_smpfork()
+	 * first, which gives up our scheduler_lock and returns normally
+	 * after that. -- Cort
+	 */
+	if ( user_mode(regs) )
+	{
+		extern unsigned long ret_from_smpfork[];
+		printk(" reg %x \n ksp %x\n",
+		       p->tss.ksp,p->tss.regs);
+		       
+		p->tss.regs = p->tss.ksp - sizeof(struct pt_regs);
+		p->tss.ksp = p->tss.regs - STACK_FRAME_OVERHEAD;
+
+		*p->tss.regs = *childregs;
+		p->tss.regs->nip = (ulong) ret_from_smpfork;
+		p->tss.regs->msr = MSR_KERNEL;
+		
+		printk("to reg %x\n   ksp %x\n",
+		       p->tss.ksp,p->tss.regs);
+		
+	}
+#endif /* __SMP__ */
 	return 0;
 }
 

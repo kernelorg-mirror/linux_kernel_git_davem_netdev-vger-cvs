@@ -1587,12 +1587,15 @@ int_return:
 #ifdef __SMP__
 	.globl	ret_from_smpfork
 ret_from_smpfork:
-	lis	r4,scheduler_lock@h
+	/* drop scheduler_lock since schedule() called us */
+	lis	r4,scheduler_lock@ha
 	li	r5,0
+	stw	r5,scheduler_lock@l+4(r4)	/* owner_pc */
+	stw	r5,scheduler_lock@l+8(r4)	/* owner_cpu */
 	stw	r5,scheduler_lock@l(r4)
 	sync
 	isync
-	b	syscall_ret_1
+	b	int_return
 #endif /* __SMP__ */
 	
 /*
