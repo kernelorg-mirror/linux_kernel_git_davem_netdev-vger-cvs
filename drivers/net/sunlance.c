@@ -60,6 +60,8 @@ static char *version =
 #define LE_CSR2 2
 #define LE_CSR3 3
 
+#define LE_MO_PROM      0x8000  /* Enable promiscuous mode */
+
 #define	LE_C0_ERR	0x8000	/* Error: set if BAB, SQE, MISS or ME is set */
 #define	LE_C0_BABL	0x4000	/* BAB:  Babble: tx timeout. */
 #define	LE_C0_CERR	0x2000	/* SQE:  Signal quality error */
@@ -309,8 +311,20 @@ lance_rx (struct device *dev)
     volatile struct lance_regs *ll = lp->ll;
     volatile struct lance_rx_desc *rd;
     int i;
+    int entry;
+    unsigned char bits;
 
-#define OLD_METHOD
+#ifdef TEST_HITS
+    printk ("[");
+    for (i = 0; i < RX_RING_SIZE; i++){
+	    if (i == lp->rx_new)
+		    printk ("%s", ib->brx_ring [i].rmd1_bits & LE_R1_OWN ? "_" : "X");
+	    else
+		    printk ("%s", ib->brx_ring [i].rmd1_bits & LE_R1_OWN ? "." : "1");
+    }
+    printk ("]");
+#endif
+    
 #ifdef OLD_METHOD
     ll->rdp = LE_C0_RINT|LE_C0_INEA;
     /* FIXME: Add slot prediction */
@@ -357,22 +371,11 @@ lance_rx (struct device *dev)
 	rd->rmd1_bits = LE_R1_OWN;
     }
 #else
-    int entry;
-    unsigned char bits;
-    
-#if 0
-    printk ("[");
-    for (i = 0; i < RX_RING_SIZE; i++){
-	printk ("%s", ib->brx_ring [i].rmd1_bits & LE_R1_OWN ? "1" : "0");
-    }
-    printk (":%d]", lp->rx_new);
-#endif
     ll->rdp = LE_C0_RINT|LE_C0_INEA;
-    for (rd = &ib->brx_ring [lp->rx_new], i = 0;
-	 !((bits = rd->rmd1_bits) & LE_R1_OWN) || i == 0;
+    for (rd = &ib->brx_ring [lp->rx_new];
+	 !((bits = rd->rmd1_bits) & LE_R1_OWN);
 	 rd = &ib->brx_ring [lp->rx_new]){
 
-	i = 1;
 	/* We got an incomplete frame? */
 	if ((bits & LE_R1_POK) != LE_R1_POK){
 	    printk ("Incomplete frame\n");
@@ -399,7 +402,7 @@ lance_rx (struct device *dev)
 	    skb->dev = dev;
 	    skb_reserve (skb, 2);               /* 16 byte align */
 	    buf = skb_put (skb, pkt_len);       /* make room */
-	    memcpy (buf, &(ib->rx_buf [lp->rx_new][0]), pkt_len);
+	    memcpy (buf, (char *) &(ib->rx_buf [lp->rx_new][0]), pkt_len);
 	    skb->protocol = eth_type_trans (skb,dev);
 	    netif_rx (skb);
 	    lp->stats.rx_packets++;
@@ -542,7 +545,6 @@ lance_open (struct device *dev)
     /* Stop the Lance */
     ll->rap = LE_CSR0;
     ll->rdp = LE_C0_STOP;
-    printk ("Stop the lance, csr0=%4.4x\n", ll->rdp);
 
     if (request_irq (dev->irq, &lance_interrupt, 0, "LANCE")){
 	printk ("Lance: Can't get irq %d\n", dev->irq);
@@ -563,7 +565,7 @@ lance_open (struct device *dev)
     printk ("Sizeof ARP packet = %d\n", sizeof (my_first_arp));
     ib->btx_ring [0].length = (-sizeof (my_first_arp)) | 0xf000;
     ib->btx_ring [0].misc = 0;
-    memcpy (&(ib->tx_buf [0][0]), my_first_arp, sizeof (my_first_arp));
+    memcpy ((char *) &(ib->tx_buf [0][0]), my_first_arp, sizeof (my_first_arp));
     ib->btx_ring [0].tmd1_bits = LE_T1_OWN | LE_T1_SOP | LE_T1_EOP;
     ll->rap = LE_CSR0;
     printk ("CSR0=%4.4x\n", ll->rdp);
@@ -678,7 +680,7 @@ static int lance_start_xmit (struct sk_buff *skb, struct device *dev)
     memcpy ((char *) &(ib->tx_buf [entry][0]), my_first_arp, sizeof (my_first_arp));
 #endif
     
-    memcpy ((char *) &ib->tx_buf [entry][0], skb->data, skblen);
+    memcpy ((char *)&ib->tx_buf [entry][0], skb->data, skblen);
 
     /* Clear the slack of the packet, do I need this? */
     if (len != skblen){
@@ -710,11 +712,27 @@ lance_get_stats (struct device *dev)
     return &lp->stats;
 }
 
-static int
+static void
 lance_set_multicast (struct device *dev, int num_addrs, void *addrs)
 {
-    printk ("Ignoring set_multicast\n");
-    return 0;
+#ifdef NOT_YET
+    struct lance_private *lp = (struct lance_private *) dev->priv;
+    volatile struct lance_init_block *ib = lp->init_block;
+    volatile struct lance_regs *ll = lp->ll;
+
+    ll->rdp = LE_CSR0;
+    ll->rap = LE_C0_STOP;
+    lance_init_ring (dev);
+    if (num_addrs >= 0){
+	printk ("Ignoring set_multicast\n");
+    } else {
+	ib->mode |= LE_MO_PROM;
+    }
+    lance_init_ring (dev);
+    load_csrs (lp);
+    init_restart_lance (lp);
+    dev->tbusy = 0;
+#endif
 }
 
 #if 0
@@ -813,11 +831,10 @@ int sparc_lance_probe (struct device *dev)
     dev->get_stats = &lance_get_stats;
     dev->set_multicast_list = &lance_set_multicast;
     
-    dev->irq = sdev->irqs [0].pri;
+    dev->irq = (unsigned char) sdev->irqs [0].pri;
     dev->dma = 0;
     ether_setup (dev);
 
-#define FAKE_INFORMATION_____
 
 #ifdef FAKE_INFORMATION
     /* We don't have ifconfig nor route, so fake some information */
@@ -840,11 +857,11 @@ int sparc_lance_probe (struct device *dev)
     /* a local route, so that icmp will be able to reply */
     ip_rt_add (RTF_UP,                /* flags */
 	       THE_NET, HOST_NETMASK,             /* dest/mask */
-	       0, dev, dev->mtu, 0, 0, 0);
+	       0, dev, dev->mtu, 0, 0);
 
     ip_rt_add (RTF_UP,
 	       0x0, 0, /* dest/mask */
-	       HOST_DEF_ROUTE, dev, 1500, 0, 1, 0);
+	       HOST_DEF_ROUTE, dev, 1500, 0, 1);
 #endif
     
     return 0;
@@ -856,3 +873,8 @@ int sparc_lance_probe (struct device *dev)
  *  kept-new-versions: 5
  * End:
  */
+
+
+
+
+
