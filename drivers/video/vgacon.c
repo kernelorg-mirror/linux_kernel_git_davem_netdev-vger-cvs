@@ -87,7 +87,7 @@ static int vgacon_set_palette(struct vc_data *c, unsigned char *table);
 static int vgacon_scrolldelta(struct vc_data *c, int lines);
 static int vgacon_set_origin(struct vc_data *c);
 static void vgacon_save_screen(struct vc_data *c);
-static int vgacon_vram_scroll(struct vc_data *c, int dir, int lines);
+static int vgacon_scroll(struct vc_data *c, int t, int b, int dir, int lines);
 
 
 /* Description of the hardware situation */
@@ -641,9 +641,12 @@ static void vgacon_save_screen(struct vc_data *c)
 	scr_memcpyw_from((u16 *) c->vc_screenbuf, (u16 *) c->vc_origin, c->vc_screenbuf_size);
 }
 
-static int vgacon_vram_scroll(struct vc_data *c, int dir, int lines)
+static int vgacon_scroll(struct vc_data *c, int t, int b, int dir, int lines)
 {
 	unsigned long oldo;
+	
+	if (t || b != c->vc_rows)
+		return 0;
 
 	if (c->vc_origin != c->vc_visible_origin)
 		vgacon_scrolldelta(c, 0);
@@ -689,7 +692,7 @@ struct consw vga_con = {
 	DUMMY,				/* con_putc */
 	DUMMY,				/* con_putcs */
 	vgacon_cursor,
-	DUMMY,				/* con_scroll */
+	vgacon_scroll,			/* con_scroll */
 	DUMMY,				/* con_bmove */
 	vgacon_switch,
 	vgacon_blank,
@@ -698,6 +701,5 @@ struct consw vga_con = {
 	vgacon_set_palette,
 	vgacon_scrolldelta,
 	vgacon_set_origin,
-	vgacon_save_screen,
-	vgacon_vram_scroll
+	vgacon_save_screen
 };

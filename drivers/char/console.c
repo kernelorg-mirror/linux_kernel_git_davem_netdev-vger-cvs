@@ -205,16 +205,12 @@ static void scrup(int currcons, unsigned int t, unsigned int b, int nr)
 		nr = b - t - 1;
 	if (b > video_num_lines || t >= b || nr < 1)
 		return;
-	if (!IS_FG ||
-	    t != 0 || b != video_num_lines ||
-	    !sw->con_vram_scroll(vc_cons[currcons].d, SM_UP, nr)) {
-		d = (unsigned short *) (origin+video_size_row*t);
-		s = (unsigned short *) (origin+video_size_row*(t+nr));
-		scr_memcpyw(d, s, (b-t-nr) * video_size_row);
-		scr_memsetw(d + (b-t-nr) * video_num_columns, video_erase_char, video_size_row*nr);
-		if (DO_UPDATE)
-			sw->con_scroll(vc_cons[currcons].d, t, b, SM_UP, nr);
-	}
+	if (IS_FG && sw->con_scroll(vc_cons[currcons].d, t, b, SM_UP, nr))
+		return;
+	d = (unsigned short *) (origin+video_size_row*t);
+	s = (unsigned short *) (origin+video_size_row*(t+nr));
+	scr_memcpyw(d, s, (b-t-nr) * video_size_row);
+	scr_memsetw(d + (b-t-nr) * video_num_columns, video_erase_char, video_size_row*nr);
 }
 
 static void
@@ -228,24 +224,20 @@ scrdown(int currcons, unsigned int t, unsigned int b, int nr)
 		nr = b - t - 1;
 	if (b > video_num_lines || t >= b || nr < 1)
 		return;
-	if (!IS_FG ||
-	    t != 0 || b != video_num_lines ||
-	    !sw->con_vram_scroll(vc_cons[currcons].d, SM_DOWN, nr)) {
-		s = (unsigned short *) (origin+video_size_row*(b-nr-1));
-		step = video_num_columns * nr;
-		count = b - t - nr;
-		while (count--) {
-			scr_memcpyw(s + step, s, video_size_row);
-			s -= video_num_columns;
-		}
-		count = nr;
-		while (count--) {
-			s += video_num_columns;
-			scr_memsetw(s, video_erase_char, video_size_row);
-		}
-		has_scrolled = 1;
-		if (DO_UPDATE)
-			sw->con_scroll(vc_cons[currcons].d, t, b, SM_DOWN, nr);
+	has_scrolled = 1;
+	if (IS_FG && sw->con_scroll(vc_cons[currcons].d, t, b, SM_DOWN, nr))
+		return;
+	s = (unsigned short *) (origin+video_size_row*(b-nr-1));
+	step = video_num_columns * nr;
+	count = b - t - nr;
+	while (count--) {
+		scr_memcpyw(s + step, s, video_size_row);
+		s -= video_num_columns;
+	}
+	count = nr;
+	while (count--) {
+		s += video_num_columns;
+		scr_memsetw(s, video_erase_char, video_size_row);
 	}
 }
 

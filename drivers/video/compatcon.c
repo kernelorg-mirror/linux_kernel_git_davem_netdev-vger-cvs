@@ -46,8 +46,8 @@ static void compatcon_putc(struct vc_data *conp, int c, int ypos, int xpos);
 static void compatcon_putcs(struct vc_data *conp, const unsigned short *s, int count,
 			    int ypos, int xpos);
 static void compatcon_cursor(struct vc_data *conp, int mode);
-static void compatcon_scroll(struct vc_data *conp, int t, int b, int dir,
-			     int count);
+static int compatcon_scroll(struct vc_data *conp, int t, int b, int dir,
+			    int count);
 static void compatcon_bmove(struct vc_data *conp, int sy, int sx, int dy,
 			    int dx, int height, int width);
 static int compatcon_switch(struct vc_data *conp);
@@ -178,11 +178,11 @@ static void compatcon_cursor(struct vc_data *conp, int mode)
 }
 
 
-static void compatcon_scroll(struct vc_data *conp, int t, int b, int dir,
-			     int count)
+static int compatcon_scroll(struct vc_data *conp, int t, int b, int dir,
+			    int count)
 {
     if (console_blanked)
-	return;
+	return 0;
 
     compatcon_cursor(conp, CM_ERASE);
 
@@ -217,6 +217,7 @@ static void compatcon_scroll(struct vc_data *conp, int t, int b, int dir,
 	    compatcon_clear(conp, 0, t, conp->vc_rows, count);
 	    break;
     }
+    return 0;
 }
 
 
@@ -318,13 +319,6 @@ static int compatcon_scrolldelta(struct vc_data *conp, int lines)
     return -ENOSYS;
 }
 
-int compat_con_dummy(struct vc_data *conp)
-{
-	return 0;
-}
-
-#define DUMMY (void *) compat_con_dummy
-
     /*
      *  The console `switch' structure for the console wrapper
      */
@@ -334,5 +328,5 @@ struct consw compat_con = {
     compatcon_putc, compatcon_putcs, compatcon_cursor, compatcon_scroll,
     compatcon_bmove, compatcon_switch, compatcon_blank, compatcon_get_font,
     compatcon_set_font, compatcon_set_palette, compatcon_scrolldelta,
-    NULL, NULL, DUMMY
+    NULL, NULL
 };

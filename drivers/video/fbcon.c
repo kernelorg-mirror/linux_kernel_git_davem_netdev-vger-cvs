@@ -162,7 +162,7 @@ static void fbcon_putc(struct vc_data *conp, int c, int ypos, int xpos);
 static void fbcon_putcs(struct vc_data *conp, const unsigned short *s, int count,
 			int ypos, int xpos);
 static void fbcon_cursor(struct vc_data *conp, int mode);
-static void fbcon_scroll(struct vc_data *conp, int t, int b, int dir,
+static int fbcon_scroll(struct vc_data *conp, int t, int b, int dir,
 			 int count);
 static void fbcon_bmove(struct vc_data *conp, int sy, int sx, int dy, int dx,
 			int height, int width);
@@ -724,65 +724,11 @@ static __inline__ void ypan_down(int unit, struct vc_data *conp,
 
 
 static void fbcon_redraw(struct vc_data *conp, struct display *p, 
-			 int line, int count)
-{
-    unsigned short *s = (unsigned short *)
-	(conp->vc_origin + conp->vc_size_row * line);
-    while (count--) {
-	unsigned short *start = s;
-	unsigned short *le = (unsigned short *)
-	    ((unsigned long)s + conp->vc_size_row);
-	unsigned short c;
-	int x = 0;
-	int spaces = 0;
-	unsigned short attr = 1;
-
-	do {
-	    c = scr_readw(s);
-	    if (attr != (c & 0xff00)) {
-		attr = c & 0xff00;
-		if (s > start) {
-		    if (spaces >= 4)
-			p->dispsw->clear(conp, p, line, x, 1, s - start);
-		    else
-			p->dispsw->putcs(conp, p, start, s - start, line, x);
-		    x += s - start;
-		    start = s;
-		}
-		spaces = 0;
-	    }
-	    if (c == conp->vc_video_erase_char) {
-	    	spaces++;
-	    	if (spaces == 4 && s > start + 3) {
-	    	    p->dispsw->putcs(conp, p, start, s - start - 3, line, x);
-	    	    x += s - start - 3;
-	    	    start = s - 3;
-	    	}
-	    } else {
-	    	if (spaces >= 4) {
-	    	    p->dispsw->clear(conp, p, line, x, 1, s - start);
-	    	    x += s - start;
-	    	    start = s;
-	    	}
-	    	spaces = 0;
-	    }
-	    s++;
-	} while (s < le);
-	if (spaces >= 4)
-	    p->dispsw->clear(conp, p, line, x, 1, s - start);
-	else
-	    p->dispsw->putcs(conp, p, start, s - start, line, x);
-	line++;
-    }
-}
-
-
-static void fbcon_redraw_check(struct vc_data *conp, struct display *p, 
 			       int line, int count, int offset)
 {
-    unsigned short *s = (unsigned short *)
+    unsigned short *d = (unsigned short *)
 	(conp->vc_origin + conp->vc_size_row * line);
-    unsigned short *sc = s + offset;
+    unsigned short *s = d + offset;
     while (count--) {
 	unsigned short *start = s;
 	unsigned short *le = (unsigned short *)
@@ -826,7 +772,7 @@ static void fbcon_redraw_check(struct vc_data *conp, struct display *p,
 	    	}
 	    	spaces = 0;
 	    }
-	    if (c == scr_readw(sc)) {
+	    if (c == scr_readw(d)) {
 	    	unchanged++;
 	    	if (unchanged == 4 && s > start + 3) {
 	    	    if (spaces >= 4)
@@ -843,8 +789,9 @@ static void fbcon_redraw_check(struct vc_data *conp, struct display *p,
 	    	}
 	    } else
 	    	unchanged = 0;
+	    scr_writew(c, d);
 	    s++;
-	    sc++;
+	    d++;
 	} while (s < le);
 	if (s > start) {
 	    if (spaces >= 4)
@@ -857,18 +804,18 @@ static void fbcon_redraw_check(struct vc_data *conp, struct display *p,
 }
 
 
-static void fbcon_scroll(struct vc_data *conp, int t, int b, int dir,
-			 int count)
+static int fbcon_scroll(struct vc_data *conp, int t, int b, int dir,
+			int count)
 {
     int unit = conp->vc_num;
     struct display *p = &fb_display[unit];
     int is_txt = (p->type == FB_TYPE_TEXT);
 
     if (!p->can_soft_blank && console_blanked)
-	return;
+	return 0;
 
     if (!count)
-	return;
+	return 0;
 
     fbcon_cursor(conp, CM_ERASE);
 
@@ -922,13 +869,14 @@ static void fbcon_scroll(struct vc_data *conp, int t, int b, int dir,
 					 conp->vc_cols);
 			break;
 		    case SCROLL_YREDRAW:
-		    	fbcon_redraw(conp, p, t, count);
-		    	if (b-t-2*count > 0)
-		    		fbcon_redraw_check(conp, p, t + count, b-t-2*count, 
-		    				   -count*conp->vc_cols);
+		    	fbcon_redraw(conp, p, t, b-t-count, count*conp->vc_cols);
 		    	p->dispsw->clear(conp, p, b-count, 0, count,
 		    			 conp->vc_cols);
-		    	break;
+		    	scr_memsetw((unsigned short *)(conp->vc_origin + 
+		    		    conp->vc_size_row * (b-count)), 
+		    		    conp->vc_video_erase_char,
+		    		    conp->vc_size_row * count);
+		    	return 1;
 		}
 	    else {
 		fbcon_bmove(conp, t+count, 0, t, 0, b-t-count, conp->vc_cols);
@@ -979,12 +927,13 @@ static void fbcon_scroll(struct vc_data *conp, int t, int b, int dir,
 			break;
 			
 		    case SCROLL_YREDRAW:
+			fbcon_redraw(conp, p, t + count, b-t-count, -count*conp->vc_cols);
 			p->dispsw->clear(conp, p, t, 0, count, conp->vc_cols);
-		    	if (b-t-2*count > 0)
-		    		fbcon_redraw_check(conp, p, t + count, b-t-2*count, 
-		    				   count*conp->vc_cols);
-		    	fbcon_redraw(conp, p, b-count, count);
-		    	break;
+		    	scr_memsetw((unsigned short *)(conp->vc_origin + 
+		    		    conp->vc_size_row * t), 
+		    		    conp->vc_video_erase_char,
+		    		    conp->vc_size_row * count);
+		    	return 1;
 		}
 	    else {
 		/*
@@ -1008,6 +957,7 @@ static void fbcon_scroll(struct vc_data *conp, int t, int b, int dir,
 	    fbcon_clear(conp, 0, t, conp->vc_rows, count);
 	    break;
     }
+    return 0;
 }
 
 
@@ -1688,7 +1638,6 @@ struct consw fb_con = {
     (void *)dummycon_dummy,	/* con_scrolldelta */
     NULL,			/* con_set_origin */
     NULL,			/* con_save_screen */
-    (void *)dummycon_dummy,	/* con_vram_scroll */
 };
 
 
