@@ -1,4 +1,4 @@
-/* $Id: promfb.c,v 1.2 1998-07-05 23:42:48 ecd Exp $
+/* $Id: promfb.c,v 1.3 1998-07-08 07:36:49 ecd Exp $
  *
  * Copyright (C) 1998  Eddie C. Dost  (ecd@skynet.be)
  */
@@ -353,12 +353,16 @@ struct promfb_size {
 
 __initfunc(void promfb_init(void))
 {
+	extern int con_is_present(void);
 	struct fb_info_promfb *fb;
 	struct fb_fix_screeninfo *fix;
 	struct fb_var_screeninfo *var;
 	struct display *disp;
 	struct promfb_size *size;
 	int i, w, h;
+
+	if (!con_is_present())
+		return;
 
 	fb = kmalloc(sizeof(struct fb_info_promfb), GFP_ATOMIC);
 	if (!fb) {
@@ -442,15 +446,15 @@ __initfunc(void promfb_init(void))
 	disp->can_soft_blank = 1;
 	disp->dispsw = &fbcon_promfb;
 
+	for (i = 0; i < fb->maxy * size->width + fb->maxx; i++)
+		fb->data[i] = ' ';
+	prom_printf("\033[H\033[J");
+
 	if (register_framebuffer(&fb->info) < 0) {
 		kfree(fb->data);
 		kfree(fb);
 		return;
 	}
-
-	for (i = 0; i < fb->maxy * size->width + fb->maxx; i++)
-		fb->data[i] = ' ';
-	prom_printf("\033[H\033[J");
 
 	printk("fb%d: %s frame buffer device\n", GET_FB_IDX(fb->info.node),
 	       fb->info.modename);

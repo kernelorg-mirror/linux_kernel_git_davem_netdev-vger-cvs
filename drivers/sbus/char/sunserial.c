@@ -1,4 +1,4 @@
-/* $Id: sunserial.c,v 1.58 1998-07-01 15:40:19 jj Exp $
+/* $Id: sunserial.c,v 1.59 1998-07-08 07:36:48 ecd Exp $
  * serial.c: Serial port driver infrastructure for the Sparc.
  *
  * Copyright (C) 1997  Eddie C. Dost  (ecd@skynet.be)
@@ -71,22 +71,8 @@ rs_kgdb_hook(int channel))
 	rs_ops.rs_kgdb_hook(channel);
 }
 
-__initfunc(static void sun_serial_finish_init(void))
-{
-        extern unsigned char *linux_serial_image;
-	extern int con_is_present(void);
-        char buffer[2048];
-
-	if (con_is_present())
-		return;
-
-        sprintf (buffer, linux_serial_image, UTS_RELEASE);
-	printk(buffer);
-}
-
 __initfunc(void serial_console_init(void))
 {
-	sun_serial_finish_init();
 }
 
 void rs_change_mouse_baud(int baud)

@@ -1,4 +1,4 @@
-/*  $Id: setup.c,v 1.24 1998-07-05 22:50:34 ecd Exp $
+/*  $Id: setup.c,v 1.25 1998-07-08 07:36:44 ecd Exp $
  *  linux/arch/sparc64/kernel/setup.c
  *
  *  Copyright (C) 1995,1996  David S. Miller (davem@caip.rutgers.edu)
@@ -41,6 +41,8 @@
 #ifdef CONFIG_IP_PNP
 #include <net/ipconfig.h>
 #endif
+
+#undef PROM_DEBUG_CONSOLE
 
 struct screen_info screen_info = {
 	0, 0,			/* orig-x, orig-y */
@@ -240,12 +242,40 @@ extern unsigned long phys_base;
 
 static struct pt_regs fake_swapper_regs = { { 0, }, 0, 0, 0, 0 };
 
+extern struct consw sun_serial_con;
+
+#ifdef PROM_DEBUG_CONSOLE
+static void
+prom_console_write(struct console *con, const char *s, unsigned n)
+{
+	prom_printf("%s", s);
+}
+
+static struct console prom_console = {
+	"prom",
+	prom_console_write,
+	NULL,
+	NULL,
+	NULL,
+	NULL,
+	NULL,
+	CON_PRINTBUFFER,
+	-1,
+	0,
+	NULL
+};
+#endif
+
 __initfunc(void setup_arch(char **cmdline_p,
 	unsigned long * memory_start_p, unsigned long * memory_end_p))
 {
 	extern int serial_console;  /* in console.c, of course */
 	unsigned long lowest_paddr;
 	int total, i;
+
+#ifdef PROM_DEBUG_CONSOLE
+	register_console(&prom_console);
+#endif
 
 	/* Initialize PROM console and command line. */
 	*cmdline_p = prom_getbootargs();
@@ -380,8 +410,11 @@ __initfunc(void setup_arch(char **cmdline_p,
 	serial_console = 0;
 #endif
 #ifdef CONFIG_FB
+	conswitchp = NULL;
+
 	/* Frame buffer device based console */
-	conswitchp = &fb_con;
+	if (!serial_console)
+		conswitchp = &fb_con;
 #endif
 }
 
