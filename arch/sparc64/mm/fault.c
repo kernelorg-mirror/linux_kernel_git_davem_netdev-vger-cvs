@@ -1,4 +1,4 @@
-/* $Id: fault.c,v 1.18 1997-07-17 02:20:56 davem Exp $
+/* $Id: fault.c,v 1.19 1997-08-04 14:15:48 davem Exp $
  * arch/sparc64/mm/fault.c: Page fault handlers for the 64-bit Sparc.
  *
  * Copyright (C) 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -221,6 +221,7 @@ out:
 void fixup_dcache_alias(struct vm_area_struct *vma, unsigned long address, pte_t pte)
 {
 	struct vm_area_struct *vmaring;
+	struct dentry *dentry;
 	struct inode *inode;
 	unsigned long vaddr, offset, start;
 	pgd_t *pgdp;
@@ -228,7 +229,11 @@ void fixup_dcache_alias(struct vm_area_struct *vma, unsigned long address, pte_t
 	pte_t *ptep;
 	int alias_found = 0;
 
-	inode = vma->vm_dentry->d_inode;
+	dentry = vma->vm_dentry;
+	if(!dentry)
+		return;
+
+	inode = dentry->d_inode;
 	if(!inode)
 		return;
 
