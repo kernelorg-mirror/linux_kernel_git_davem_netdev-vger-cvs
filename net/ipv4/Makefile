@@ -20,7 +20,7 @@ MOD_LIST_NAME := IPV4_MODULES
 M_OBJS :=
 
 ifeq ($(CONFIG_XTP),y)
-IPV4_OBJS += xtpmain.o xtp.o
+IPV4_OBJS += xtp.o xtp_output.o xtpmisc.o xtpmain.o 
 endif
 
 ifeq ($(CONFIG_IP_MROUTE),y)

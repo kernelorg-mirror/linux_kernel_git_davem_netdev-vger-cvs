@@ -290,8 +290,16 @@ int inet_listen(struct socket *sock, int backlog)
 {
 	struct sock *sk = sock->sk;
 
+#ifdef CONFIG_XTP
+	if (sk->protocol != IPPROTO_XTP)
+		{	
+		if (sock->state != SS_UNCONNECTED || sock->type != SOCK_STREAM)
+			return(-EINVAL);
+		}
+#else
 	if (sock->state != SS_UNCONNECTED || sock->type != SOCK_STREAM)
 		return(-EINVAL);
+#endif
 
 	if (inet_autobind(sk) != 0)
 		return -EAGAIN;
@@ -343,7 +351,7 @@ static int inet_create(struct socket *sock, int protocol)
 		else
 			sk->ip_pmtudisc = IP_PMTUDISC_WANT;
 		prot = &xtp_prot;
-		sock->ops = &inet_stream_ops;
+		sock->ops = &inet_xtp_ops;
 		}
 	else if(sock->type == SOCK_STREAM || sock->type == SOCK_SEQPACKET) {
 #else
@@ -1026,6 +1034,30 @@ struct net_proto_family inet_family_ops = {
 	inet_create
 };
 
+#ifdef CONFIG_XTP
+struct proto_ops inet_xtp_ops = {
+	AF_INET,
+
+	inet_dup,
+	inet_release,
+	inet_bind,
+	inet_dgram_connect,
+	NULL,
+	inet_accept,
+	inet_getname, 
+	inet_poll,
+	inet_ioctl,
+	inet_listen,
+	inet_shutdown,
+	inet_setsockopt,
+	inet_getsockopt,
+	sock_no_fcntl,
+	inet_sendmsg,
+	inet_recvmsg
+};
+#endif
+
+
 extern unsigned long seq_offset;
 
 #ifdef CONFIG_PROC_FS
@@ -1070,7 +1102,9 @@ static struct proc_dir_entry proc_net_udp = {
 #endif		/* CONFIG_PROC_FS */
 
 extern void tcp_init(void);
+#ifdef CONFIG_XTP
 extern void xtp_init(void);
+#endif
 
 /*
  *	Called by socket.c on kernel startup.  

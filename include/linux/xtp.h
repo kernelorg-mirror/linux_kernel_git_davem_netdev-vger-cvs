@@ -267,6 +267,8 @@ struct xtp_ctxt
 	int		eom;
 	__u16 		p_sync_cmdopt;
 	
+	int		hlisten;
+
 	/* Error Control Queue */
 	__u32		gobackSEQ;
 	int		ec_numspans;

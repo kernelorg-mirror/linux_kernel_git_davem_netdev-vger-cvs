@@ -3,6 +3,9 @@
 
 extern struct proto_ops		inet_stream_ops;
 extern struct proto_ops		inet_dgram_ops;
+#ifdef CONFIG_XTP
+extern struct proto_ops		inet_xtp_ops;
+#endif
 
 /*
  *	INET4 prototypes used by INET6
