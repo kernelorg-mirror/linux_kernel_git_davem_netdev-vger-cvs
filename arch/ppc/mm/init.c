@@ -1159,7 +1159,6 @@ __initfunc(void mem_init(unsigned long start_mem, unsigned long end_mem))
 	/* mark usable pages in the mem_map[] */
 	start_mem = PAGE_ALIGN(start_mem);
 
-#ifndef CONFIG_8xx
 	num_physpages = max_mapnr;	/* RAM is assumed contiguous */
 	remove_mem_piece(&phys_avail, __pa(avail_start),
 			 start_mem - avail_start, 1);
@@ -1185,49 +1184,6 @@ __initfunc(void mem_init(unsigned long start_mem, unsigned long end_mem))
 			clear_bit(PG_reserved, &mem_map[MAP_NR(a)].flags);
 	}
 	prom_trashed = 1;
-#else /* CONFIG_8xx */
-	/* When we get here, all of the page maps have been set up and
-         * Linux thinks we have contiguous memory.  Since the MBX can
-         * have memory holes, we need to compensate for that here.
-         * The memory holes are currently pages marked reserved (all
-         * pages right now are marked reserved).
-         * All of the memory allocated by the kernel up to this point
-         * had to come from region 0.
-         */
-	
-	/* ram may not be contiguous, so count pages  -- Cort*/
-	num_physpages = 0;
-        for (i = 0; i < phys_avail.n_regions; ++i)
-		num_physpages += phys_avail.regions[i].size/PAGE_SIZE;
-        /* First, unreserve all memory from the page following start_mem
-         * to the end of region 0.
-         */
-        for (addr = start_mem + PAGE_SIZE ;
-              addr < (ulong) __va(phys_mem.regions[0].size);
-                addr += PAGE_SIZE) {
-                        clear_bit(PG_reserved, &mem_map[MAP_NR(addr)].flags);
-        }
-
-        /* Now add any additional regions to the system.
-        */
-        for (i = 1; i < phys_avail.n_regions; ++i) {
-                a = (unsigned long) __va(phys_avail.regions[i].address);
-                lim = a + phys_avail.regions[i].size;
-                a = PAGE_ALIGN(a);
-                for (; a < lim; a += PAGE_SIZE)
-                        clear_bit(PG_reserved, &mem_map[MAP_NR(a)].flags);
-        }
-        phys_avail.n_regions = 0;       /* Nothing available, kernel owns */
-        /* Count up the size of the holes.  We look for the space
-         * between the end of one region and the start of the next.
-         */
-        lim = 0;
-        for (i = 0; i < phys_mem.n_regions-1; ++i) {
-                a = (unsigned long) phys_mem.regions[i].address;
-                a += phys_mem.regions[i].size;
-                lim += phys_mem.regions[i+1].address - a;
-        }
-#endif /* CONFIG_8xx */
 	
 	for (addr = PAGE_OFFSET; addr < end_mem; addr += PAGE_SIZE) {
 		if (PageReserved(mem_map + MAP_NR(addr))) {
