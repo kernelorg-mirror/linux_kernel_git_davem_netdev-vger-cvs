@@ -1,4 +1,4 @@
-/* $Id: entry.S,v 1.22 1997-05-19 05:58:50 davem Exp $
+/* $Id: entry.S,v 1.23 1997-05-21 12:02:48 jj Exp $
  * arch/sparc64/kernel/entry.S:  Sparc64 trap low-level entry points.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -161,6 +161,7 @@ breakpoint_trap:
 
 	.globl	sys_pipe, sys_execve, sys_sigpause, sys_nis_syscall
 	.globl	sys_sigsuspend, sys_sigreturn
+	.globl	sys32_execve
 
 sys_pipe:
 	sethi	%hi(sparc_pipe), %g1
@@ -178,6 +179,12 @@ sys_execve:
 	sethi	%hi(sparc_execve), %g1
 	add	%g1, %g4, %g1
 	jmpl	%g1 + %lo(sparc_execve), %g0
+	 add	%sp, STACK_BIAS + REGWIN_SZ, %o0
+
+sys32_execve:
+	sethi	%hi(sparc32_execve), %g1
+	add	%g1, %g4, %g1
+	jmpl	%g1 + %lo(sparc32_execve), %g0
 	 add	%sp, STACK_BIAS + REGWIN_SZ, %o0
 
 sys_sigpause:

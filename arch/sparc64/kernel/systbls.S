@@ -1,4 +1,4 @@
-/* $Id: systbls.S,v 1.8 1997-04-21 08:34:23 jj Exp $
+/* $Id: systbls.S,v 1.9 1997-05-21 12:02:47 jj Exp $
  * systbls.S: System call entry point tables for OS compatibility.
  *            The native Linux system call table lives here also.
  *
@@ -28,7 +28,7 @@ sys_call_table32:
 /*40*/	.xword sys32_newlstat, sys_dup, sys_pipe, sys32_times, sys_profil
 	.xword sys_nis_syscall, sys_setgid, sys_getgid, sys32_signal, sys_geteuid
 /*50*/	.xword sys_getegid, sys32_acct, sys_nis_syscall, sys_nis_syscall, sys32_ioctl
-	.xword sys32_reboot, sys_nis_syscall, sys32_symlink, sys32_readlink, sys_execve
+	.xword sys32_reboot, sys_nis_syscall, sys32_symlink, sys32_readlink, sys32_execve
 /*60*/	.xword sys_umask, sys32_chroot, sys32_newfstat, sys_nis_syscall, sys_getpagesize
 	.xword sys_nis_syscall, sys_vfork, sys_nis_syscall, sys_nis_syscall, sys_nis_syscall
 /*70*/	.xword sys_nis_syscall, sys32_mmap, sys_nis_syscall, sys32_munmap, sys32_mprotect
@@ -153,7 +153,7 @@ sunos_sys_table:
 /*50*/	.xword sunos_nosys, sys_acct, sunos_nosys
 	.xword sunos_mctl, sunos_ioctl, sys_reboot
 	.xword sunos_nosys, sys_symlink, sys_readlink
-	.xword sys_execve, sys_umask, sys_chroot
+	.xword sys32_execve, sys_umask, sys_chroot
 	.xword sys_newfstat, sunos_nosys, sys_getpagesize
 	.xword sys_msync, sys_vfork, sunos_nosys
 	.xword sunos_nosys, sunos_sbrk, sunos_sstk

@@ -1,4 +1,4 @@
-/* $Id: sys_sparc32.c,v 1.13 1997-05-18 04:16:44 davem Exp $
+/* $Id: sys_sparc32.c,v 1.14 1997-05-21 12:02:49 jj Exp $
  * sys_sparc32.c: Conversion between 32bit and 64bit native syscalls.
  *
  * Copyright (C) 1997 Jakub Jelinek (jj@sunsite.mff.cuni.cz)
@@ -1986,6 +1986,81 @@ asmlinkage int sys32_nfsservctl(int cmd, u32 argp, u32 resp)
 	/* XXX handle argp and resp args */
 	return sys_nfsservctl(cmd, (void *)A(argp), (void *)A(resp));
 }
+
+/*
+ * sparc32_execve() executes a new program after the asm stub has set
+ * things up for us.  This should basically do what I want it to.
+ */
+asmlinkage int sparc32_execve(struct pt_regs *regs)
+{
+        int error, base = 0;
+	int narg, nenv, n;
+	char *argb[10], *envb[10];
+        char *filename;
+	char **args, **envp;
+	u32 *x;
+
+        /* Check for indirect call. */
+        if((u32)regs->u_regs[UREG_G1] == 0)
+                base = 1;
+
+        error = getname((char *)(unsigned long)(u32)regs->u_regs[base + UREG_I0], &filename);
+        if(error)
+                return error;
+	for (narg = 0, x = (u32 *)(unsigned long)(u32)(regs->u_regs[base + UREG_I1]); narg < 10; narg++) {
+		get_user ((unsigned long)argb[narg], x++);
+		if (!argb[narg]) break;
+	}
+	if (narg == 10) {
+		u32 tmp;
+
+		for (;;) {
+			get_user (tmp, x++);
+			if (!tmp) break;
+			narg++;
+		}
+		lock_kernel ();
+		args = (char **)kmalloc ((narg + 1) * sizeof(char *), GFP_KERNEL);
+		if (!args) {
+			unlock_kernel ();
+			return -ENOMEM;
+		}
+		for (n = 0, x = (u32 *)(unsigned long)(u32)(regs->u_regs[base + UREG_I1]); n <= narg; n++)
+			get_user ((unsigned long)args[n], x++);
+	} else
+		args = argb;
+	for (nenv = 0, x = (u32 *)(unsigned long)(u32)(regs->u_regs[base + UREG_I2]); nenv < 10; nenv++) {
+		get_user ((unsigned long)envb[nenv], x++);
+		if (!envb[nenv]) break;
+	}
+	if (nenv == 10) {
+		u32 tmp;
+
+		for (;;) {
+			get_user (tmp, x++);
+			if (!tmp) break;
+			nenv++;
+		}
+		if (narg < 10) lock_kernel ();
+		envp = (char **)kmalloc ((nenv + 1) * sizeof(char *), GFP_KERNEL);
+		if (!envp) {
+			if (narg >= 10)
+				kfree (args);
+			unlock_kernel ();
+			return -ENOMEM;
+		}
+		for (n = 0, x = (u32 *)(unsigned long)(u32)(regs->u_regs[base + UREG_I2]); n <= nenv; n++)
+			get_user ((unsigned long)envp[n], x++);
+	} else
+		envp = envb;
+        error = do_execve(filename, args, envp, regs);
+	if (narg >= 10) kfree (args);
+	if (nenv >= 10) kfree (envp);
+	if (narg >= 10 || nenv >= 10) unlock_kernel ();
+        putname(filename);
+        return error;
+}
+
 
 struct ncp_mount_data32 {
         int version;
