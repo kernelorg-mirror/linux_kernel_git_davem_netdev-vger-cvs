@@ -115,7 +115,8 @@ input_keycode(int keycode, int repeat)
 
  	kbd = kbd_table + fg_console;
 	up_flag = (keycode & 0x80);
-        keycode &= 0x7f;
+	keycode &= 0x7f;
+
 	if (!repeat)
 		del_timer(&repeat_timer);
 
@@ -127,11 +128,23 @@ input_keycode(int keycode, int repeat)
 		}
 
 		/*
-		 * XXX fix caps-lock behaviour by turning the key-up
-		 * transition into a key-down transition.
+		 * adb kludge!! Imitate pc caps lock behaviour by
+		 * generating an up/down event for each time caps
+		 * is pressed/released. Also, makes sure that the
+		 * LED are handled.  atong@uiuc.edu
 		 */
-		if (keycode == 0x39 && up_flag && vc_kbd_led(kbd, VC_CAPSLOCK))
-			up_flag = 0;
+		 switch (keycode) {
+		 /*case 0xb9:*/
+		 case 0x39:
+			handle_scancode(0x39);
+			handle_scancode(0xb9);
+		 	mark_bh(KEYBOARD_BH);
+		 	return;
+		 case 0x47:
+		 /*case 0xc7:*/
+		 	mark_bh(KEYBOARD_BH);
+		 	break;
+		 }
 	}
 
 	handle_scancode(keycode + up_flag);

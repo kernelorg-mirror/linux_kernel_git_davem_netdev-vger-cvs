@@ -877,6 +877,8 @@ static int unknown_modes[] = {
 };
 
 static unsigned char *frame_buffer;
+static unsigned char *unknown_cmap_adr;
+static volatile unsigned char *unknown_cmap_data;
 
 static int map_unknown(struct device_node *dp)
 {
@@ -951,11 +953,14 @@ static int map_unknown(struct device_node *dp)
 	display_info.fb_address = (unsigned long) frame_buffer;
 	display_info.cmap_adr_address = 0;
 	display_info.cmap_data_address = 0;
+	unknown_cmap_adr = 0;
 	/* XXX kludge for ati */
 	if (strncmp(dp->name, "ATY,", 4) == 0) {
-		display_info.cmap_adr_address = (unsigned long) frame_buffer + 0x7ffcc0;
-		display_info.cmap_data_address = (unsigned long) frame_buffer + 0x7ffcc1;
-		display_info.disp_reg_address = (unsigned long) frame_buffer + 0x7ffc00;
+		display_info.disp_reg_address = address + 0x7ffc00;
+		display_info.cmap_adr_address = address + 0x7ffcc0;
+		display_info.cmap_data_address = address + 0x7ffcc1;
+		unknown_cmap_adr = ioremap(address + 0x7ff000, 0x1000) + 0xcc0;
+		unknown_cmap_data = unknown_cmap_adr + 1;
 	}
 
 	return 1;
@@ -983,10 +988,10 @@ unknown_set_palette(unsigned char red[], unsigned char green[],
 	volatile unsigned char *a, *d;
 	int i;
 
-	if (display_info.cmap_adr_address == 0)
+	if (unknown_cmap_adr == 0)
 		return;
-	a = (volatile unsigned char *) display_info.cmap_adr_address;
-	d = (volatile unsigned char *) display_info.cmap_data_address;
+	a = unknown_cmap_adr;
+	d = unknown_cmap_data;
 	for (i = 0; i < ncolors; ++i) {
 		*a = index + i;	eieio();
 		*d = red[i];	eieio();
