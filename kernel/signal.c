@@ -194,7 +194,7 @@ asmlinkage int sys_sigaction(int signum, const struct sigaction * action,
 				goto out;
 		}
 	}
-	ret = -EFAULT
+	ret = -EFAULT;
 	if (oldaction) {
 		if (copy_to_user(oldaction, p, sizeof(struct sigaction)))
 			goto out;	
