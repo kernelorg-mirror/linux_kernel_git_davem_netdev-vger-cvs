@@ -250,7 +250,7 @@ void __init gemini_pcibios_fixup(void)
 	orig_mem_base = pci_mem_base;
 	orig_io_base = pci_io_base;
 
-	for( bus = &pci_root; bus; bus = bus->children )
+	for( bus = pci_root; bus; bus = bus->children )
 		layout_bus( bus );
 
 	pci_mem_base = orig_mem_base;
