@@ -335,7 +335,7 @@ rio_open (struct net_device *dev)
 	writel (readl (ioaddr + DebugCtrl) | 0x0230, ioaddr + DebugCtrl);
 
 	/* Jumbo frame */
-	if (jumbo != 0)
+	if (np->jumbo != 0)
 		writew (9014, ioaddr + MaxFrameSize);
 
 	alloc_list (dev);
@@ -843,7 +843,8 @@ get_stats (struct net_device *dev)
 int
 change_mtu (struct net_device *dev, int new_mtu)
 {
-	int max = (jumbo) ? 9000 : 1536;
+	struct netdev_private *np = dev->priv;
+	int max = (np->jumbo) ? 9000 : 1536;
 
 	if ((new_mtu < 68) || (new_mtu > max)) {
 		return -EINVAL;
