@@ -43,6 +43,8 @@ struct screen_info screen_info = {
 	25			/* orig-video-lines */
 };
 
+char wp_works_ok = 0;
+
 /* At least I hide the sneaky floppy_track_buffer in my dirty assembly
  * code. ;-)
  */
@@ -89,6 +91,17 @@ void sparc_console_print_v3 (const char *p)
        return;
 }
 
+/* Typing sync at the prom promptcalls the function pointed to by
+ * romvec->pv_synchook which I set to the following function.
+ * This should sync all filesystems and return, for now it just
+ * prints out pretty messages and returns.
+ */
+void prom_sync_me(void)
+{
+	printk("PROM SYNC COMMAND...\n");
+	printk("Returning to prom\n");
+	return;
+}
 
 /* This routine will in the future do all the nasty prom stuff
  * to probe for the mmu type and its parameters, etc. This will
@@ -116,8 +129,10 @@ void setup_arch(char **cmdline_p,
 			cp += strlen(cp); *cp++=' ';
 		}
 		*cp=0;
+#ifdef DEBUG_CMDLINE
 		printk("cmdline_p = %08lx *cmdline_p = %08lx\n",
 		       (unsigned long) cmdline_p, (unsigned long) *cmdline_p);
+#endif
 		break;
 	case 2:
 		register_console(sparc_console_print);
@@ -127,8 +142,10 @@ void setup_arch(char **cmdline_p,
 			cp += strlen(cp); *cp++=' ';
 		}
 		*cp=0;
+#ifdef DEBUG_CMDLINE
 		printk("cmdline_p = %08lx *cmdline_p = %08lx\n",
 		       (unsigned long) cmdline_p, (unsigned long) *cmdline_p);
+#endif
 		break;
 	case 3:
 		register_console(sparc_console_print_v3);
@@ -138,8 +155,10 @@ void setup_arch(char **cmdline_p,
 			cp += strlen(cp); *cp++=' ';
 		}
 		*cp=0;
+#ifdef DEBUG_CMDLINE
 		printk("cmdline_p = %08lx *cmdline_p = %08lx\n",
 		       (unsigned long) cmdline_p, (unsigned long) *cmdline_p);
+#endif
 		break;
 	default:
 		printk("GRRR:  Bad romvec PROM version %d\n", romvec->pv_romvers);
@@ -176,9 +195,19 @@ void setup_arch(char **cmdline_p,
 	get_idprom();     /* probe_devices expects this to be done */
 	*memory_start_p = probe_devices(*memory_start_p);  /* cpu/fpu, mmu probes */
 
+	init_task.mm->start_code = TASK_SIZE;
+	init_task.mm->end_code = TASK_SIZE + (unsigned long) &etext;
+	init_task.mm->end_data = TASK_SIZE + (unsigned long) &edata;
+	init_task.mm->brk = TASK_SIZE + (unsigned long) &end;
+
+	/* Set prom sync hook pointer */
+	(*(romvec->pv_synchook)) = prom_sync_me;
+
+#ifdef DEBUG_REGWINDOW
 	printk("Testing reg-window handlers...");
 	flush_user_windows();
 	printk("done\n");
+#endif
 
 	*memory_end_p = (((unsigned long) end_of_phys_memory));
 }
