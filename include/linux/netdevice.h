@@ -547,14 +547,14 @@ extern __inline__ int netif_carrier_ok(struct net_device *dev)
 
 extern void __netdev_watchdog_up(struct net_device *dev);
 
-extern __inline__ int netif_carrier_on(struct net_device *dev)
+extern __inline__ void netif_carrier_on(struct net_device *dev)
 {
 	clear_bit(__LINK_STATE_NOCARRIER, &dev->state);
 	if (netif_running(dev))
 		__netdev_watchdog_up(dev);
 }
 
-extern __inline__ int netif_carrier_off(struct net_device *dev)
+extern __inline__ void netif_carrier_off(struct net_device *dev)
 {
 	set_bit(__LINK_STATE_NOCARRIER, &dev->state);
 }
