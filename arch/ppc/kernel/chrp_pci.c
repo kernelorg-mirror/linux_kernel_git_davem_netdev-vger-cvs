@@ -238,8 +238,6 @@ chrp_pcibios_fixup(void)
 		{
 			if ( dev->base_address[0] < isa_mem_base )
 				dev->base_address[0] += isa_mem_base;
-			if ( dev->base_address[1] < isa_io_base )
-				dev->base_address[1] += isa_io_base;
 		}
 	}
 }
