@@ -72,6 +72,7 @@ extern void uidcache_init(void);
 extern unsigned long pci_init(unsigned long, unsigned long);
 extern long mca_init(long, long);
 extern long sbus_init(long, long);
+extern long pmac_find_devices(unsigned long, unsigned long);
 extern void sysctl_init(void);
 extern void filescache_init(void);
 
@@ -211,6 +212,10 @@ extern void baycom_setup(char *str, int *ints);
 #endif
 #ifdef CONFIG_SOUNDMODEM
 extern void sm_setup(char *str, int *ints);
+#endif
+#ifdef CONFIG_PMAC_CONSOLE
+extern void pmac_cons_setup(char *str, int *ints);
+extern void pmac_vmode_setup(char *str, int *ints);
 #endif
 #ifdef CONFIG_WDT
 extern void wdt_setup(char *str, int *ints);
@@ -516,6 +521,10 @@ struct {
 #endif
 #ifdef CONFIG_PLIP
 	{ "plip=", plip_setup },
+#endif
+#ifdef CONFIG_PMAC_CONSOLE
+	{ "console=", pmac_cons_setup },
+	{ "vmode=", pmac_vmode_setup },
 #endif
 	{ 0, 0 }
 };
@@ -875,6 +884,9 @@ __initfunc(asmlinkage void start_kernel(void))
 	}
 #ifdef CONFIG_SBUS
 	memory_start = sbus_init(memory_start,memory_end);
+#endif
+#ifdef CONFIG_PMAC
+	memory_start = pmac_find_devices(memory_start, memory_end);
 #endif
 	memory_start = console_init(memory_start,memory_end);
 #ifdef CONFIG_PCI
