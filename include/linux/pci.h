@@ -1,5 +1,5 @@
 /*
- *	$Id: pci.h,v 1.51 1997/12/27 13:55:23 mj Exp $
+ *	$Id: pci.h,v 1.52 1998/01/01 15:53:24 philip Exp $
  *
  *	PCI defines and function prototypes
  *	Copyright 1994, Drew Eckhardt
@@ -577,6 +577,8 @@
 #define PCI_VENDOR_ID_CERN		0x10dc
 #define PCI_DEVICE_ID_CERN_SPSB_PMC	0x0001
 #define PCI_DEVICE_ID_CERN_SPSB_PCI	0x0002
+#define PCI_DEVICE_ID_CERN_HIPPI_DST	0x0021
+#define PCI_DEVICE_ID_CERN_HIPPI_SRC	0x0022
 
 #define PCI_VENDOR_ID_NVIDIA		0x10de
 

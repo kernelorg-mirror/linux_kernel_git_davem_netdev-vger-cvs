@@ -1,5 +1,5 @@
 /*
- *	$Id: oldproc.c,v 1.3 1997/12/27 13:55:12 mj Exp $
+ *	$Id: oldproc.c,v 1.4 1998/01/05 14:16:18 mj Exp $
  *
  *	Backward-compatible procfs interface for PCI.
  *
@@ -253,6 +253,8 @@ struct pci_dev_info dev_info[] = {
 	DEVICE( ASP,		ASP_ABP940U,	"ABP940U"),
 	DEVICE( CERN,		CERN_SPSB_PMC,	"STAR/RD24 SCI-PCI (PMC)"),
 	DEVICE( CERN,		CERN_SPSB_PCI,	"STAR/RD24 SCI-PCI (PMC)"),
+	DEVICE( CERN,		CERN_HIPPI_DST,	"HIPPI destination"),
+	DEVICE( CERN,		CERN_HIPPI_SRC,	"HIPPI source"),
 	DEVICE( IMS,		IMS_8849,	"8849"),
 	DEVICE( TEKRAM2,	TEKRAM2_690c,	"DC690c"),
 	DEVICE( TUNDRA,		TUNDRA_CA91C042,"CA91C042 Universe"),
