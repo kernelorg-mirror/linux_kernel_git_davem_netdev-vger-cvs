@@ -234,6 +234,17 @@ __start:
 	mtspr	IBAT0L,r8
 	isync
 
+#ifdef CONFIG_APUS
+	/* Unfortunately the APUS specific instructions bloat the
+	 * code so it cannot fit in the 0x100 bytes available. We have
+	 * to do it the crude way. */
+	lis	r3,KERNELBASE@h
+	tophys(r4,r3,r5)
+	lis	r3,0xfff0		/* Copy to 0xfff00000 on APUS */
+	li	r5,0x4000		/* # bytes of memory to copy */
+	li	r6,0
+	bl	copy_and_flush		/* copy the first 0x4000 bytes */
+#else /* CONFIG_APUS */
 /*
  * We need to run with _start at physical address 0.
  * On CHRP, we are loaded at 0x10000 since OF on CHRP uses
@@ -260,26 +271,15 @@ __start:
 	lwz	r25,klimit@l(r9)
 	addis	r25,r25,-KERNELBASE@h
 	li	r6,0			/* Destination */
-#ifdef CONFIG_APUS
-	lis	r9,0x6170
-	ori	r9,r9,0x7573
-	cmpw	0,r9,r31
-	bne	8f
-	lis	r6,0xfff0		/* Copy to 0xfff00000 on APUS */
-8:
-#endif
 	li	r5,0x4000		/* # bytes of memory to copy */
 	bl	copy_and_flush		/* copy the first 0x4000 bytes */
-#ifdef CONFIG_APUS
-	cmpw	0,r9,r31		/* That's all we need on APUS. */
-	beq	2f
-#endif
 	addi	r0,r3,4f@l		/* jump to the address of 4f */
 	mtctr	r0			/* in copy and do the rest. */
 	bctr				/* jump to the copy */
 4:	mr	r5,r25
 	bl	copy_and_flush		/* copy the rest */
 2:
+#endif /* CONFIG_APUS */
 /*
  * we now have the 1st 16M of ram mapped with the bats.
  * prep needs the mmu to be turned on here, but pmac already has it on.

@@ -1,4 +1,4 @@
-# $Id: config.in,v 1.55 1998/05/12 06:39:03 paulus Exp $
+# $Id: config.in,v 1.56 1998/05/12 08:10:38 geert Exp $
 # For a description of the syntax of this configuration file,
 # see the Configure script.
 #
@@ -111,6 +111,27 @@ bool 'Support for Open Firmware device tree in /proc' CONFIG_PROC_DEVICETREE
 bool 'Include kgdb kernel debugger' CONFIG_KGDB
 bool 'Include xmon kernel debugger' CONFIG_XMON
 
+if [ "$CONFIG_APUS" = "y" ]; then
+  define_bool CONFIG_FB_CONSOLE y
+  define_bool CONFIG_AMIGA y
+  define_bool CONFIG_ZORRO y
+  define_bool CONFIG_AMIGAMOUSE y
+  define_bool CONFIG_ABSTRACT_CONSOLE y
+  define_bool CONFIG_FB y
+  tristate 'Amiga floppy support' CONFIG_AMIGA_FLOPPY
+  bool 'Amiga Gayle IDE interface support' CONFIG_BLK_DEV_GAYLE
+  tristate 'Amiga builtin serial support' CONFIG_AMIGA_BUILTIN_SERIAL
+  tristate 'GVP IO-Extender support' CONFIG_GVPIOEXT
+  dep_tristate 'GVP IO-Extender parallel printer support' CONFIG_GVPIOEXT_LP $CONFIG_GVPIOEXT
+  dep_tristate 'GVP IO-Extender PLIP support' CONFIG_GVPIOEXT_PLIP $CONFIG_GVPIOEXT
+  tristate 'Multiface Card III serial support' CONFIG_MULTIFACE_III_TTY
+  if [ "$CONFIG_AMIGA_BUILTIN_SERIAL" = "y" -o "$CONFIG_GVPIOEXT" = "y" -o \
+       "$CONFIG_MULTIFACE_III_TTY" = "y" ]; then
+    bool 'Support for serial port console' CONFIG_SERIAL_CONSOLE
+  fi
+bool '/proc/hardware support' CONFIG_PROC_HARDWARE
+fi
+
 if [ "$CONFIG_FB" != "y" ]; then
   if [ "$CONFIG_PMAC_CONSOLE" = "y" ]; then
     bool 'Support for Apple "control" display' CONFIG_CONTROL_VIDEO
@@ -190,8 +211,8 @@ comment 'Sound'
 
 tristate 'Sound card support' CONFIG_SOUND
 if [ "$CONFIG_SOUND" != "n" ]; then
-  if [ "$CONFIG_PMAC" = "y" ]; then
-    tristate 'PowerMac DMA sound support' CONFIG_DMASOUND
+  if [ "$CONFIG_APUS" = "y" -o "$CONFIG_PMAC" = "y" ]; then
+    tristate 'Amiga or PowerMac DMA sound support' CONFIG_DMASOUND
   fi
   if [ "$CONFIG_PREP" = "y" -o "$CONFIG_CHRP" = "y" ]; then
     source drivers/sound/Config.in

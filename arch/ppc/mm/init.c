@@ -1,5 +1,5 @@
 /*
- *  $Id: init.c,v 1.101 1998/05/13 22:35:01 cort Exp $
+ *  $Id: init.c,v 1.102 1998/05/19 13:05:07 alan Exp $
  *
  *  PowerPC version 
  *    Copyright (C) 1995-1996 Gary Thomas (gdt@linuxppc.org)
@@ -50,6 +50,7 @@
 #ifdef CONFIG_APUS /* ifdef APUS specific stuff until the merge is completed. -jskov */
 #include <asm/setup.h>
 #include <asm/amigahw.h>
+unsigned long *apus_find_end_of_memory(void);
 #endif
 
 int prom_trashed;
@@ -945,13 +946,15 @@ __initfunc(void MMU_init(void))
 		break;
 #ifdef CONFIG_APUS
 	case _MACH_apus:
+		/* FIXME:APUS: Map PPC exception vectors. */
+		/*setbat(0, 0xfff00000, 0xfff00000, 0x00010000, RAM_PAGE);*/
 		/* Map Cyberstorm PPC registers. */
-		/* FIXME:APUS: Performance penalty here. Restrict it
-		 *             to the Cyberstorm registers.
-		 */
-		setbat(0, 0xfff00000, 0xfff00000, 0x00080000, IO_PAGE);
+		setbat(0, 0xfff00000, 0xfff00000, 0x00020000, IO_PAGE);
 		/* Map chip and ZorroII memory */
 		setbat(1, zTwoBase,   0x00000000, 0x01000000, IO_PAGE);
+		/* Note: a temporary hack in arch/ppc/amiga/setup.c
+		   (kernel_map) remaps individual IO regions to
+		   0x90000000. */
 		break;
 #endif
 	}
@@ -1262,8 +1265,12 @@ __initfunc(unsigned long *apus_find_end_of_memory(void))
 {
 	unsigned long kstart, ksize;
 
-	/* Add the chunk that ADOS does not see. Removed again below. */
-	m68k_memory[0].size += HARDWARE_MAPPED_SIZE;
+	/* Add the chunk that ADOS does not see.  This may also
+	 * include a ROM mapping which we reclaim. The top 512KB is
+	 * removed again below.  
+	 * Do it by aligning the size to the nearest 2MB limit upwards.
+	 */
+	m68k_memory[0].size = ((m68k_memory[0].size+0x001fffff) & 0xffe00000);
 
 	append_mem_piece(&phys_mem, m68k_memory[0].addr, m68k_memory[0].size);
 
@@ -1336,6 +1343,11 @@ __initfunc(static void hash_init(void))
 	       ramsize >> 20, Hash_size >> 10, Hash);
 	if ( Hash_size )
 	{
+#ifdef CONFIG_APUS
+#define b(x) ((unsigned int*)(((unsigned long)(x)) - KERNELBASE + 0xfff00000))
+#else
+#define b(x) (x)
+#endif
 		/*memset(Hash, 0, Hash_size);*/
 		__clear_user(Hash, Hash_size);
 		
@@ -1345,20 +1357,20 @@ __initfunc(static void hash_init(void))
 		 * Patch up the instructions in head.S:hash_page
 		 */
 		Hash_bits = ffz(~Hash_size) - 6;
-		hash_page_patch_A[0] = (hash_page_patch_A[0] & ~0xffff)
+		*b(hash_page_patch_A) = (*b(hash_page_patch_A) & ~0xffff)
 			| (__pa(Hash) >> 16);
-		hash_page_patch_A[1] = (hash_page_patch_A[1] & ~0x7c0)
+		*b(hash_page_patch_A + 1) = (*b(hash_page_patch_A + 1)& ~0x7c0)
 			| ((26 - Hash_bits) << 6);
 		if (Hash_bits > 16)
 			Hash_bits = 16;
-		hash_page_patch_A[2] = (hash_page_patch_A[2] & ~0x7c0)
+		*b(hash_page_patch_A + 2) = (*b(hash_page_patch_A + 2)& ~0x7c0)
 			| ((26 - Hash_bits) << 6);
-		hash_page_patch_B[0] = (hash_page_patch_B[0] & ~0xffff)
+		*b(hash_page_patch_B) = (*b(hash_page_patch_B) & ~0xffff)
 			| (Hash_mask >> 10);
-		hash_page_patch_C[0] = (hash_page_patch_C[0] & ~0xffff)
+		*b(hash_page_patch_C) = (*b(hash_page_patch_C) & ~0xffff)
 			| (Hash_mask >> 10);
 #if 0	/* see hash_page in head.S, note also patch_C ref below */
-		hash_page_patch_D[0] = (hash_page_patch_D[0] & ~0xffff)
+		*b(hash_page_patch_D) = (*b(hash_page_patch_D) & ~0xffff)
 			| (Hash_mask >> 10);
 #endif
 		/*
@@ -1366,8 +1378,8 @@ __initfunc(static void hash_init(void))
 		 * out from the data cache and invalidated in the instruction
 		 * cache, on those machines with split caches.
 		 */
-		flush_icache_range((unsigned long) hash_page_patch_A,
-				   (unsigned long) (hash_page_patch_C + 1));
+		flush_icache_range((unsigned long) b(hash_page_patch_A),
+				   (unsigned long) b(hash_page_patch_C + 1));
 	}
 	else
 		Hash_end = 0;

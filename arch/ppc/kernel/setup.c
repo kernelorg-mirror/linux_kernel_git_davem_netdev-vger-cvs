@@ -1,5 +1,5 @@
 /*
- * $Id: setup.c,v 1.77 1998/05/04 07:24:38 geert Exp $
+ * $Id: setup.c,v 1.78 1998/05/17 23:07:28 paulus Exp $
  * Common prep/pmac/chrp boot and setup code.
  */
 
@@ -28,7 +28,6 @@
 #include <asm/setup.h>
 #include <asm/amigappc.h>
 extern unsigned long m68k_machtype;
-extern void amiga_reset (void);
 extern struct mem_info m68k_ramdisk;
 extern int m68k_parse_bootinfo(const struct bi_record *);
 extern char _end[];
@@ -252,7 +251,7 @@ void machine_halt(void)
 #ifdef CONFIG_BLK_DEV_IDE
 void ide_init_hwif_ports (ide_ioreg_t *p, ide_ioreg_t base, int *irq)
 {
-#ifndef CONFIG_MBX
+#if !defined(CONFIG_MBX) && !defined(CONFIG_APUS)
 	switch (_machine) {
 	case _MACH_Pmac:
 		pmac_ide_init_hwif_ports(p,base,irq);
@@ -530,8 +529,6 @@ identify_machine(unsigned long r3, unsigned long r4, unsigned long r5,
                    the kernel bss */
 		m68k_parse_bootinfo((const struct bi_record *)&_end);
 
-		have_of = 0;
-		
 #ifdef CONFIG_BLK_DEV_INITRD
 		/* Take care of initrd if we have one. Use data from
 		   bootinfo to avoid the need to initialize PPC
