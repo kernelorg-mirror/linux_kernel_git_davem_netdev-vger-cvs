@@ -73,7 +73,7 @@ extern unsigned long *find_end_of_memory(void);
  * mapped with bats.
  * -- Cort
  */
-#define MAP_RAM_WITH_SEGREGS 1 
+#undef MAP_RAM_WITH_SEGREGS 1 
 
 /*
  * these are used to setup the initial page tables
