@@ -1,4 +1,4 @@
-/* $Id: pci_sabre.c,v 1.31 2001-05-15 08:54:30 davem Exp $
+/* $Id: pci_sabre.c,v 1.32 2001-05-15 11:10:01 davem Exp $
  * pci_sabre.c: Sabre specific PCI controller support.
  *
  * Copyright (C) 1997, 1998, 1999 David S. Miller (davem@caipfs.rutgers.edu)
@@ -1112,6 +1112,22 @@ static void __init apb_init(struct pci_controller_info *p, struct pci_bus *sabre
 	}
 }
 
+static struct pcidev_cookie *alloc_bridge_cookie(struct pci_pbm_info *pbm)
+{
+	struct pcidev_cookie *cookie = kmalloc(sizeof(*cookie), GFP_KERNEL);
+
+	if (!cookie) {
+		prom_printf("SABRE: Critical allocation failure.\n");
+		prom_halt();
+	}
+
+	/* All we care about is the PBM. */
+	memset(cookie, 0, sizeof(*cookie));
+	cookie->pbm = pbm;
+
+	return cookie;
+}
+
 static void __init sabre_scan_bus(struct pci_controller_info *p)
 {
 	static int once = 0;
@@ -1143,15 +1159,7 @@ static void __init sabre_scan_bus(struct pci_controller_info *p)
 	}
 	once++;
 
-	cookie = kmalloc(sizeof(*cookie), GFP_KERNEL);
-	if (!cookie) {
-		prom_printf("SABRE: Critical allocation failure.\n");
-		prom_halt();
-	}
-
-	/* All we care about is the PBM. */
-	memset(cookie, 0, sizeof(*cookie));
-	cookie->pbm = &p->pbm_A;
+	cookie = alloc_bridge_cookie(&p->pbm_A);
 
 	/* The pci_bus2pbm table has already been setup in sabre_init. */
 	sabre_bus = pci_scan_bus(p->pci_first_busno,
@@ -1174,6 +1182,9 @@ static void __init sabre_scan_bus(struct pci_controller_info *p)
 			pbm = &p->pbm_B;
 		} else
 			continue;
+
+		cookie = alloc_bridge_cookie(pbm);
+		pbus->self->sysdata = cookie;
 
 		sabres_scanned++;
 
