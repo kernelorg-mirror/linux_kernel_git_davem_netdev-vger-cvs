@@ -1,7 +1,7 @@
 /*
  *  arch/ppc/kernel/head.S
  *
- *  $Id: head.S,v 1.134 1999/06/30 05:05:52 paulus Exp $
+ *  $Id: head.S,v 1.135 1999/07/17 04:01:31 cort Exp $
  *
  *  PowerPC version 
  *    Copyright (C) 1995-1996 Gary Thomas (gdt@linuxppc.org)
@@ -2122,8 +2122,22 @@ _GLOBAL(_switch)
 	rfi
 
 /*
- * Trap exit.
+ * ret_from_int():
+ *
+ * Return from an interrupt (external interrupt and
+ * decrementer).  This checks the first argument so
+ * we know if rtl_intercept wants us to check for
+ * a bottom half, signals and so on (normal return) or
+ * we're returning from a real-time interrupt or have
+ * interrupts soft disabled so we cannot enter Linux.
+ *   -- Cort
  */
+	.globl	ret_from_int
+ret_from_int:
+	cmpi	0,r3,0
+	beq	10f
+	/* we're allowed to do signal/bh checks */
+	b	ret_from_syscall
 #ifdef __SMP__	
 	.globl	ret_from_smpfork
 ret_from_smpfork:
@@ -2133,7 +2147,14 @@ ret_from_smpfork:
 ret_from_syscall:
 	.globl	ret_from_except
 ret_from_except:
-0:	lwz	r5,_MSR(r1)
+0:	mfmsr	r30		/* Disable interrupts */
+	li	r3,0
+	ori	r3,r3,MSR_EE
+	andc	r30,r30,r3
+	SYNC			/* Some chip revs need this... */
+	mtmsr	r30
+	SYNC
+	lwz	r5,_MSR(r1)
 	and.	r5,r5,r4
 	beq	2f
 3:	lis	r4,ppc_n_lost_interrupts@ha
@@ -2154,7 +2175,10 @@ lost_irq_ret:
 	bl	do_bottom_half
 	.globl	do_bottom_half_ret
 do_bottom_half_ret:
-2:	lwz	r3,_MSR(r1)	/* Returning to user mode? */
+2:	SYNC
+	mtmsr	r30		/* disable interrupts again */
+	SYNC
+	lwz	r3,_MSR(r1)	/* Returning to user mode? */
 	andi.	r3,r3,MSR_PR
 	beq+	10f		/* if so, check need_resched and signals */
 	lwz	r3,NEED_RESCHED(r2)
@@ -2175,19 +2199,7 @@ do_signal_ret:
 	stw	r4,TSS+KSP(r2)	/* save kernel stack pointer */
 	tophys(r3,r1,r3)
 	mtspr	SPRG2,r3	/* phys exception stack pointer */
-10:
-/* disable interrupts to protect us while we make r2 invalid
- * and set SRR0/SRR1 -- Cort
- */
-	mfmsr	r0		/* Disable interrupts */
-	li	r3,0
-	ori	r3,r3,MSR_EE
-	andc	r0,r0,r3
-	SYNC			/* Some chip revs need this... */
-	mtmsr	r0
-	SYNC
-
-	lwz	r2,_CTR(r1)
+10:	lwz	r2,_CTR(r1)
 	lwz	r0,_LINK(r1)
 	mtctr	r2
 	mtlr	r0
