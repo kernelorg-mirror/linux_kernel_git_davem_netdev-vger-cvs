@@ -1,4 +1,4 @@
-/* $Id: processor.h,v 1.67 2000-12-19 02:58:18 davem Exp $
+/* $Id: processor.h,v 1.68 2000-12-31 10:05:43 davem Exp $
  * include/asm-sparc64/processor.h
  *
  * Copyright (C) 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -217,6 +217,9 @@ do { \
 #define release_thread(tsk)		do { } while(0)
 
 extern pid_t kernel_thread(int (*fn)(void *), void * arg, unsigned long flags);
+
+#define copy_segments(tsk, mm)		do { } while (0)
+#define release_segments(mm)		do { } while (0)
 
 #define get_wchan(__TSK) \
 ({	extern void scheduling_functions_start_here(void); \
