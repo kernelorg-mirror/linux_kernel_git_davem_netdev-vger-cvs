@@ -1,4 +1,4 @@
-/*  $Id: init.c,v 1.95 1998-09-17 11:14:56 davem Exp $
+/*  $Id: init.c,v 1.96 1998-09-23 02:05:28 davem Exp $
  *  arch/sparc64/mm/init.c
  *
  *  Copyright (C) 1996,1997 David S. Miller (davem@caip.rutgers.edu)
@@ -37,7 +37,8 @@ struct sparc_phys_banks sp_banks[SPARC_PHYS_BANKS];
 /* Ugly, but necessary... -DaveM */
 unsigned long phys_base;
 
-unsigned long tlb_context_cache = CTX_FIRST_VERSION;
+/* get_new_mmu_context() uses "cache + 1".  */
+unsigned long tlb_context_cache = CTX_FIRST_VERSION - 1;
 
 /* References to section boundaries */
 extern char __init_begin, __init_end, etext, __bss_start;
@@ -775,7 +776,11 @@ void __flush_tlb_all(void)
 }
 
 #define CTX_BMAP_SLOTS (1UL << (CTX_VERSION_SHIFT - 6))
-unsigned long mmu_context_bmap[CTX_BMAP_SLOTS];
+unsigned long mmu_context_bmap[CTX_BMAP_SLOTS]
+	= { 1, 0, 0, 0,
+	    0, 0, 0, 0,
+	    0, 0, 0, 0,
+	    0, 0, 0, 0, };
 
 /* We are always protected by scheduler_lock under SMP.
  * Caller does TLB context flushing on local CPU if necessary.
@@ -808,7 +813,7 @@ void get_new_mmu_context(struct mm_struct *mm)
 			/* Don't call memset, for 16 entries that's just
 			 * plain silly...
 			 */
-			mmu_context_bmap[0] = 3;
+			mmu_context_bmap[0] = 1;
 			mmu_context_bmap[1] = 0;
 			mmu_context_bmap[2] = 0;
 			mmu_context_bmap[3] = 0;

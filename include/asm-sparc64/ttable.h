@@ -1,4 +1,4 @@
-/* $Id: ttable.h,v 1.8 1998-06-12 14:54:32 jj Exp $ */
+/* $Id: ttable.h,v 1.9 1998-09-23 02:05:01 davem Exp $ */
 #ifndef _SPARC64_TTABLE_H
 #define _SPARC64_TTABLE_H
 
@@ -73,8 +73,8 @@
 	nop; nop; nop;
 	
 #define ACCESS_EXCEPTION_TRAP(routine)			\
-	rdpr	%pstate, %g1;				\
-	wrpr	%g1, PSTATE_MG|PSTATE_AG, %pstate;	\
+	rdpr	%pstate, %g4;				\
+	wrpr	%g4, PSTATE_MG|PSTATE_AG, %pstate;	\
 	ba,pt	%xcc, etrap;				\
 	 rd	%pc, %g7;				\
 	call	routine;				\
@@ -83,8 +83,8 @@
 	 clr	%l6;
 
 #define ACCESS_EXCEPTION_TRAPTL1(routine)		\
-	rdpr	%pstate, %g1;				\
-	wrpr	%g1, PSTATE_MG|PSTATE_AG, %pstate;	\
+	rdpr	%pstate, %g4;				\
+	wrpr	%g4, PSTATE_MG|PSTATE_AG, %pstate;	\
 	ba,pt	%xcc, etraptl1;				\
 	 rd	%pc, %g7;				\
 	call	routine;				\

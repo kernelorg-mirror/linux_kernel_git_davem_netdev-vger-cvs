@@ -1,4 +1,4 @@
-/* $Id: entry.S,v 1.88 1998-09-22 03:26:44 davem Exp $
+/* $Id: entry.S,v 1.89 1998-09-23 02:05:08 davem Exp $
  * arch/sparc64/kernel/entry.S:  Sparc64 trap low-level entry points.
  *
  * Copyright (C) 1995,1997 David S. Miller (davem@caip.rutgers.edu)
@@ -380,8 +380,8 @@ netbsd_syscall:
 	 */
 	.globl		__do_data_access_exception
 __do_data_access_exception:
-	rdpr		%pstate, %g1
-	wrpr		%g1, PSTATE_MG|PSTATE_AG, %pstate
+	rdpr		%pstate, %g4
+	wrpr		%g4, PSTATE_MG|PSTATE_AG, %pstate
 	mov		TLB_SFSR, %g3
 	stxa		%g0, [%g3] ASI_DMMU	! clear FaultValid bit
 	membar		#Sync
@@ -395,8 +395,8 @@ __do_data_access_exception:
 
 	.globl		__do_instruction_access_exception
 __do_instruction_access_exception:
-	rdpr		%pstate, %g1
-	wrpr		%g1, PSTATE_MG|PSTATE_AG, %pstate
+	rdpr		%pstate, %g4
+	wrpr		%g4, PSTATE_MG|PSTATE_AG, %pstate
 	mov		TLB_SFSR, %g3
 	stxa		%g0, [%g3] ASI_IMMU	! clear FaultValid bit
 	membar		#Sync
@@ -428,19 +428,19 @@ do_mna:
 	bleu,pt		%icc, 1f
 	 rdpr		%tpc, %g3
 
-	mov		TLB_SFSR, %g3
-	stxa		%g0, [%g3] ASI_DMMU	! clear FaultValid bit
-	membar		#Sync
-	ba,pt		%xcc, winfix_mna
-	 rdpr		%tpc, %g3
-
-1:	sethi		%hi(109f), %g7
+	/* Setup %g4/%g5 now as they are used in the
+	 * winfixup code.
+	 */
 	mov		TLB_SFSR, %g4
 	ldxa		[%g4] ASI_DMMU, %g5
 	stxa		%g0, [%g4] ASI_DMMU	! clear FaultValid bit
 	membar		#Sync
 	mov		DMMU_SFAR, %g4
 	ldxa		[%g4] ASI_DMMU, %g4
+	ba,pt		%xcc, winfix_mna
+	 rdpr		%tpc, %g3
+
+1:	sethi		%hi(109f), %g7
 	ba,pt		%xcc, etrap
 109:	 or		%g7, %lo(109b), %g7
 	mov		%l4, %o1

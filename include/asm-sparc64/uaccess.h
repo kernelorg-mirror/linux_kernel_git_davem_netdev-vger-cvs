@@ -1,4 +1,4 @@
-/* $Id: uaccess.h,v 1.26 1998-09-22 20:38:44 ecd Exp $ */
+/* $Id: uaccess.h,v 1.27 1998-09-23 02:04:57 davem Exp $ */
 #ifndef _ASM_UACCESS_H
 #define _ASM_UACCESS_H
 
@@ -57,8 +57,8 @@ do {										\
 			current->tss.ctx = (current->mm->context & 0x3ff);	\
 		}								\
 		spitfire_set_secondary_context(current->tss.ctx); 		\
-		__restore_flags(flags);						\
 		__asm__ __volatile__("flush %g6");				\
+		__restore_flags(flags);						\
 		spin_unlock(&scheduler_lock);					\
 	}									\
 } while(0)

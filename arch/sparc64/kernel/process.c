@@ -1,4 +1,4 @@
-/*  $Id: process.c,v 1.74 1998-09-20 18:31:29 davem Exp $
+/*  $Id: process.c,v 1.75 1998-09-23 02:05:15 davem Exp $
  *  arch/sparc64/kernel/process.c
  *
  *  Copyright (C) 1995, 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -390,8 +390,6 @@ void exit_thread(void)
 
 void flush_thread(void)
 {
-	int force_flush;
-
 	current->tss.w_saved = 0;
 
 	/* No new signal delivery by default. */
@@ -400,7 +398,6 @@ void flush_thread(void)
 	
 	/* Now, this task is no longer a kernel thread. */
 	current->tss.current_ds = USER_DS;
-	force_flush = 0;
 	if(current->tss.flags & SPARC_FLAG_KTHREAD) {
 		extern spinlock_t scheduler_lock;
 
@@ -410,29 +407,20 @@ void flush_thread(void)
 		 * where we grab a new one.
 		 */
 		spin_lock(&scheduler_lock);
-		__cli();
-		/* NOTE: flushw_user() is not needed... */
-		__get_mmu_context(current);
-		__sti();
+		current->mm->cpu_vm_mask = 0;
+		activate_context(current);
+		current->mm->cpu_vm_mask = (1UL<<smp_processor_id());
 		spin_unlock(&scheduler_lock);
-
-		/* exec_mmap() Set cpu_vm_mask, we just obtained a new
-		 * context and dangerously we have not flushed this context
-		 * out of the TLB.  So we must do it explicitly here.
-		 */
-		force_flush = 1;
 	}
 	if (current->tss.flags & SPARC_FLAG_32BIT)
-		__asm__ __volatile__("stxa %%g0, [%0] %1" : : "r"(TSB_REG), "i"(ASI_DMMU));
+		__asm__ __volatile__("stxa %%g0, [%0] %1"
+				     : /* no outputs */
+				     : "r"(TSB_REG), "i"(ASI_DMMU));
+	__cli();
 	current->tss.ctx = current->mm->context & 0x3ff;
 	spitfire_set_secondary_context (current->tss.ctx);
 	__asm__ __volatile__("flush %g6");
-
-	if (force_flush) {
-		spitfire_flush_dtlb_secondary_context();
-		spitfire_flush_itlb_secondary_context();
-		__asm__ __volatile__("flush %g6");
-	}
+	__sti();
 }
 
 /* It's a bit more tricky when 64-bit tasks are involved... */
