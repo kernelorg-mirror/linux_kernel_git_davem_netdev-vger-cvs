@@ -1834,9 +1834,16 @@ void __init buffer_init(unsigned long memory_size)
 	   for something that is really too small */
 
 	do {
+		unsigned long tmp;
+
 		nr_hash = (PAGE_SIZE << order) / sizeof(struct buffer_head *);
 		bh_hash_mask = (nr_hash - 1);
-		bh_hash_shift = (PAGE_SHIFT + order);
+
+		tmp = nr_hash;
+		bh_hash_shift = 0;
+		while((tmp >>= 1UL) != 0UL)
+			bh_hash_shift++;
+
 		hash_table = (struct buffer_head **)
 		    __get_free_pages(GFP_ATOMIC, order);
 	} while (hash_table == NULL && --order > 0);
