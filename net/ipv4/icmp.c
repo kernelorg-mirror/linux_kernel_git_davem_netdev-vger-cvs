@@ -3,7 +3,7 @@
  *	
  *		Alan Cox, <alan@cymru.net>
  *
- *	Version: $Id: icmp.c,v 1.34 1997-10-17 01:21:16 davem Exp $
+ *	Version: $Id: icmp.c,v 1.35 1997-10-19 18:17:13 freitag Exp $
  *
  *	This program is free software; you can redistribute it and/or
  *	modify it under the terms of the GNU General Public License
@@ -302,34 +302,6 @@ struct icmp_err icmp_err_convert[] = {
 /* Control parameters for ECHO relies. */
 int sysctl_icmp_echo_ignore_all = 0;
 int sysctl_icmp_echo_ignore_broadcasts = 0;
-
-/*
- *	ICMP transmit rate limit control structures. We use a relatively simple
- *	approach to the problem: For each type of ICMP message with rate limit
- *	we count the number of messages sent during some time quantum. If this
- *	count exceeds given maximal value, we ignore all messages not separated
- *	from the last message sent at least by specified time.
- */
-
-#define XRLIM_CACHE_SIZE 16		/* How many destination hosts do we cache */
-
-struct icmp_xrl_cache			/* One entry of the ICMP rate cache */
-{
-	__u32 daddr;			/* Destination address */
-	unsigned long counter;		/* Message counter */
-	unsigned long next_reset;	/* Time of next reset of the counter */
-	unsigned long last_access;	/* Time of last access to this entry (LRU) */
-	unsigned int restricted;	/* Set if we're in restricted mode */
-	unsigned long next_packet;	/* When we'll allow a next packet if restricted */
-};
-
-struct icmp_xrlim
-{
-	unsigned long timeout;		/* Time quantum for rate measuring */
-	unsigned long limit;		/* Maximal number of messages per time quantum allowed */
-	unsigned long delay;		/* How long we wait between packets when restricting */
-	struct icmp_xrl_cache cache[XRLIM_CACHE_SIZE];	/* Rate cache */
-};
 
 /*
  *	ICMP control array. This specifies what to do with each ICMP.
@@ -1004,17 +976,13 @@ int icmp_rcv(struct sk_buff *skb, unsigned short len)
 	if(len < sizeof(struct icmphdr) ||
 	   ip_compute_csum((unsigned char *) icmph, len) ||
 	   icmph->type > NR_ICMP_TYPES)
-	{
-		icmp_statistics.IcmpInErrors++;
-		kfree_skb(skb, FREE_READ);
-		return 0;
-	}
+		goto error;
 	 
 	/*
 	 *	Parse the ICMP message 
 	 */
 
-	if (rt->rt_flags&(RTCF_BROADCAST|RTCF_MULTICAST)) {
+ 	if (rt->rt_flags&(RTCF_BROADCAST|RTCF_MULTICAST)) {
 		/*
 		 *	RFC 1122: 3.2.2.6 An ICMP_ECHO to broadcast MAY be
 		 *	  silently ignored (we let user decide with a sysctl).
@@ -1023,25 +991,26 @@ int icmp_rcv(struct sk_buff *skb, unsigned short len)
 		 */
 		if (icmph->type == ICMP_ECHO &&
 		    sysctl_icmp_echo_ignore_broadcasts) {
-			/* what stat counter should be inc'ed? */
-			kfree_skb(skb, FREE_READ);
-			return 0;
+			goto error;
 		}
 		if (icmph->type != ICMP_ECHO &&
 		    icmph->type != ICMP_TIMESTAMP &&
 		    icmph->type != ICMP_ADDRESS &&
 		    icmph->type != ICMP_ADDRESSREPLY) {
-			icmp_statistics.IcmpInErrors++;
-			kfree_skb(skb, FREE_READ);
-			return(0);
+			goto error;
   		}
 	}
 
 	len -= sizeof(struct icmphdr);
 	(*icmp_pointers[icmph->type].input)++;
 	(icmp_pointers[icmph->type].handler)(icmph, skb, len);
+
+drop:
 	kfree_skb(skb, FREE_READ); 
 	return 0;
+error:
+	icmp_statistics.IcmpInErrors++;
+	goto drop;
 }
 
 /*
@@ -1120,4 +1089,3 @@ __initfunc(void icmp_init(struct net_proto_family *ops))
 	icmp_socket->sk->num = 256;		/* Don't receive any data */
 	icmp_socket->sk->ip_ttl = MAXTTL;
 }
-
