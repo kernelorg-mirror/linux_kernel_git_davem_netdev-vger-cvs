@@ -818,7 +818,9 @@ void net_bh(void)
 		/*
 		 *	We have a packet. Therefore the queue has shrunk
 		 */
-		skb_unlink(skb, &backlog);
+		cli();
+		__skb_unlink(skb, &backlog);
+		sti();
 
 #ifdef CONFIG_CPU_IS_SLOW
 		if (ave_busy > 128*16) {
