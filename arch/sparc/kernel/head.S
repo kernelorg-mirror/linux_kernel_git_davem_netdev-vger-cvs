@@ -61,9 +61,9 @@ C_LABEL(eintstack):
 
 
 /* 
-   The following are used with the prom_vector node-ops to figure out
-   the cpu-type 
-*/
+ * The following are used with the prom_vector node-ops to figure out
+ * the cpu-type 
+ */
 
         .globl  C_LABEL(cputyp)
 
@@ -192,34 +192,33 @@ IE_reg_addr = (PAGE_SIZE*2)		! this page not used; points to IEreg
 C_LABEL(clock_reg_addr) = (PAGE_SIZE*3)
 
 /* Ok, things start to get interesting. We get linked such that 'start'
-   is the entry symbol. However, it is real low in kernel address space
-   and as such a nifty place to place the trap table. We achieve this goal
-   by just jumping to 'gokernel' for the first trap's entry as the sparc
-   never receives the zero trap as it is real special (hw reset).
-
-   Each trap entry point is the size of 4 sparc instructions (or 4 bytes
-   * 4 insns = 16 bytes). There are 128 hardware traps (some undefined
-   or unimplemented) and 128 software traps (sys-calls, etc.).
-
-   One of the instructions must be a branch. More often than not this
-   will be to a trap handler entry point because it is completely
-   impossible to handle any trap in 4 insns. I welcome anyone to 
-   challenge this theory. :-)
-
-   On entry into this table the hardware has loaded the program counter
-   at which the trap occurred into register %l1 and the next program
-   counter into %l2, this way we can return from the trap with a simple
-
-           jmp %l1; rett %l2  ! poof...
-
-   after properly servicing the trap. It wouldn't be a bad idea to load
-   some more information into the local regs since we have technically
-   2 or 3 instructions to play with besides the jmp to the 'real' trap
-   handler (one can even go in the delay slot). For now I am going to put
-   the %psr (processor status register) and the trap-type value in %l0
-   and %l3 respectively. Also, for IRQ's I'll put the level in %l4.
-
-*/
+ * is the entry symbol. However, it is real low in kernel address space
+ * and as such a nifty place to place the trap table. We achieve this goal
+ * by just jumping to 'gokernel' for the first trap's entry as the sparc
+ * never receives the zero trap as it is real special (hw reset).
+ *
+ * Each trap entry point is the size of 4 sparc instructions (or 4 bytes
+ * * 4 insns = 16 bytes). There are 128 hardware traps (some undefined
+ * or unimplemented) and 128 software traps (sys-calls, etc.).
+ *
+ * One of the instructions must be a branch. More often than not this
+ * will be to a trap handler entry point because it is completely
+ * impossible to handle any trap in 4 insns. I welcome anyone to 
+ * challenge this theory. :-)
+ *
+ * On entry into this table the hardware has loaded the program counter
+ * at which the trap occurred into register %l1 and the next program
+ * counter into %l2, this way we can return from the trap with a simple
+ *
+ *         jmp %l1; rett %l2  ! poof...
+ *
+ * after properly servicing the trap. It wouldn't be a bad idea to load
+ * some more information into the local regs since we have technically
+ * 2 or 3 instructions to play with besides the jmp to the 'real' trap
+ * handler (one can even go in the delay slot). For now I am going to put
+ * the %psr (processor status register) and the trap-type value in %l0
+ * and %l3 respectively. Also, for IRQ's I'll put the level in %l4.
+ */
 
 	.globl	start
 	.globl 	_start  /* warning, solaris hack */
@@ -509,9 +508,9 @@ C_LABEL(empty_zero_page):		.skip 0x1000
 
 
 /* Cool, here we go. Pick up the romvec pointer in %o0 and stash it in
-   %g7 and at prom_vector_p. And also quickly check whether we are on
-   a v0, v2, or v3 prom.
-*/
+ * %g7 and at prom_vector_p. And also quickly check whether we are on
+ * a v0, v2, or v3 prom.
+ */
 
 gokernel:	or	%g0, %o0, %g7
 		sethi	%hi( C_LABEL(prom_vector_p) ), %g1
@@ -557,10 +556,10 @@ nosmp:		sethi	%hi( C_LABEL(boot_psr) ), %l1
 
 
 /* Old sun4's pass our load address into %o0 instead of the prom
-   pointer. On sun4's you have to hard code the romvec pointer into
-   your code. Sun probably still does that because they don't even
-   trust their own "OpenBoot" specifications.
-*/
+ * pointer. On sun4's you have to hard code the romvec pointer into
+ * your code. Sun probably still does that because they don't even
+ * trust their own "OpenBoot" specifications.
+ */
 
 		sethi	%hi(LOAD_ADDR), %g6
 		subcc	%o0, %g6, %g0		! an old sun4?
@@ -1013,8 +1012,8 @@ C_LABEL(kernel_data_len):	.word 0
 C_LABEL(kernel_bss_len):	.word 0
 
 /* These are for page alignment/offset information as they change from
-   machine to machine.
-*/
+ * machine to machine.
+ */
 
         .globl  C_LABEL(pgshift)
 	.globl 	C_LABEL(nbpg)
