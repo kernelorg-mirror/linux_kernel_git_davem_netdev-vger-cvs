@@ -46,6 +46,27 @@ unsigned char *linux_serial_image __initdata = "\n"
 
 #else
 
+/* The following created by Andrew Apted, May 1998 */
+unsigned char *linux_mda_image __initdata = "\n"
+"LINUX/IA32..........................\n"
+"::::::::::::::        ::::::::::::::\n"
+"::::::::::::             :::::::::::\n"
+"::::::::::::  ##   ##    :::::::::::\n"
+":::::::::::: # xxxx ##   :::::::::::\n"
+":::::::::::: xxxxxxxxx    ::::::::::\n"
+":::::::::::: ##xxx####     :::::::::\n"
+"::::::::::: ###########     ::::::::\n"
+":::::::::  #############      ::::::\n"
+"::::::::  ###############      :::::\n"
+"::::::   #################      ::::\n"
+"::::::  ##################      ::::\n"
+":::::xxx##################      ::::\n"
+":::xxxxxx  #############xxx   xxx:::\n"
+"xxxxxxxxxxx   ##########xxxxxxxxxx::\n"
+"xxxxxxxxxxxx ########## xxxxxxxxxxxx\n"
+"xxxxxxxxxxxxx#######    xxxxxxxxxxx:\n"
+":::::xxxxxxxx:::::::::::xxxxxx::::::\n\n";
+
 /* prototypes only */
 extern unsigned char linux_logo_red[];
 extern unsigned char linux_logo_green[];
