@@ -5,7 +5,7 @@
  *
  *		Implementation of the Transmission Control Protocol(TCP).
  *
- * Version:	$Id: tcp_input.c,v 1.95 1998-03-21 12:05:49 davem Exp $
+ * Version:	$Id: tcp_input.c,v 1.96 1998-03-22 15:15:17 davem Exp $
  *
  * Authors:	Ross Biro, <bir7@leland.Stanford.Edu>
  *		Fred N. van Kempen, <waltje@uWalt.NL.Mugnet.ORG>
@@ -178,7 +178,6 @@ static __inline__ void tcp_set_rto(struct tcp_opt *tp)
  * some modification to the RTO calculation that takes delayed
  * ack bais into account? This needs serious thought. -- erics
  */
-
 static __inline__ void tcp_bound_rto(struct tcp_opt *tp)
 {
 	if (tp->rto > 120*HZ)
@@ -188,7 +187,6 @@ static __inline__ void tcp_bound_rto(struct tcp_opt *tp)
 }
 
 /* WARNING: this must not be called if tp->saw_timestamp was false. */
-
 extern __inline__ void tcp_replace_ts_recent(struct tcp_opt *tp, __u32 end_seq)
 {
 	/* From draft-ietf-tcplw-high-performance: the correct
@@ -236,9 +234,7 @@ extern __inline__ int tcp_sequence(struct tcp_opt *tp, u32 seq, u32 end_seq)
 	return __tcp_sequence(tp, seq, end_seq);
 }
 
-/* When we get a reset we do this. This probably is a tcp_output routine
- * really.
- */
+/* When we get a reset we do this. */
 static void tcp_reset(struct sock *sk, struct sk_buff *skb)
 {
 	sk->zapped = 1;
@@ -281,7 +277,7 @@ static void tcp_sacktag_write_queue(struct sock *sk, struct tcp_sack_block *sp, 
 				TCP_SKB_CB(skb)->sacked = 1;
 			skb = skb->next;
 		}
-		sp++; /* Move on to next SACK block. */
+		sp++; /* Move on to the next SACK block. */
 	}
 }
 
@@ -372,7 +368,7 @@ void tcp_parse_options(struct sock *sk, struct tcphdr *th, struct tcp_opt *tp, i
  */
 static __inline__ int tcp_fast_parse_options(struct sock *sk, struct tcphdr *th, struct tcp_opt *tp)
 {
-	/* If we didn't send out any options ignore them all */
+	/* If we didn't send out any options ignore them all. */
 	if (tp->tcp_header_len == sizeof(struct tcphdr))
 		return 0;
 	if (th->doff == sizeof(struct tcphdr)>>2) {
@@ -623,9 +619,9 @@ static void tcp_cong_avoid_vanj(struct sock *sk, u32 seq, u32 ack, u32 seq_rtt)
         }       
 }
 
-
-static int tcp_clean_rtx_queue(struct sock *sk, __u32 ack, __u32 *seq,
-			       __u32 *seq_rtt)
+/* Remove acknowledged frames from the retransmission queue. */
+static int tcp_clean_rtx_queue(struct sock *sk, __u32 ack,
+			       __u32 *seq, __u32 *seq_rtt)
 {
 	struct tcp_opt *tp = &(sk->tp_pinfo.af_tcp);
 	struct sk_buff *skb;
@@ -634,11 +630,12 @@ static int tcp_clean_rtx_queue(struct sock *sk, __u32 ack, __u32 *seq,
 
 	while((skb=skb_peek(&sk->write_queue)) && (skb != tp->send_head)) {
 		/* If our packet is before the ack sequence we can
-		 * discard it as it's confirmed to have arrived the 
-		 * other end.
+		 * discard it as it's confirmed to have arrived at
+		 * the other end.
 		 */
 		if (after(skb->end_seq, ack))
 			break;
+
 		/* Initial outgoing SYN's get put onto the write_queue
 		 * just like anything else we transmit.  It is not
 		 * true data, and if we misinform our callers that
@@ -711,11 +708,8 @@ static void tcp_ack_saw_tstamp(struct sock *sk, struct tcp_opt *tp,
 
 static void tcp_ack_packets_out(struct sock *sk, struct tcp_opt *tp)
 {
-	struct sk_buff *skb;
-	long when;
-
-	skb = skb_peek(&sk->write_queue);
-	when = tp->rto - (jiffies - skb->when);
+	struct sk_buff *skb = skb_peek(&sk->write_queue);
+	long when = tp->rto - (jiffies - skb->when);
 
 	/* Some data was ACK'd, if still retransmitting, resend all
 	 * that remains.  The congestion window is handled properly.
@@ -729,10 +723,7 @@ static void tcp_ack_packets_out(struct sock *sk, struct tcp_opt *tp)
 	}
 }
 
-/*
- *	This routine deals with incoming acks, but not outgoing ones.
- */
-
+/* This routine deals with incoming acks, but not outgoing ones. */
 static int tcp_ack(struct sock *sk, struct tcphdr *th, 
 		   u32 ack_seq, u32 ack, int len)
 {
