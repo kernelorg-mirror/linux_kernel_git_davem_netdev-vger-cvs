@@ -72,31 +72,31 @@ extern void show_regs(struct pt_regs *);
 #define REGWIN_SZ         0x40
 #endif
 
-/* First generic task_struct offsets. */
+/* First generic task_struct offsets. sizeof(task_struct)=1392 */
 #define TASK_STATE        0x000
 #define TASK_PRIORITY     0x008
 #define TASK_SIGNAL       0x00c
 #define TASK_BLOCKED      0x010
 #define TASK_FLAGS        0x014
-#define TASK_SAVED_KSTACK 0x1d4
-#define TASK_KSTACK_PG    0x1d8
+#define TASK_SAVED_KSTACK 0x054
+#define TASK_KSTACK_PG    0x058
 
 /* Thread stuff. */
-#define THREAD_UMASK      0x354
-#define THREAD_SADDR      0x358
-#define THREAD_SDESC      0x35c
-#define THREAD_KSP        0x360
-#define THREAD_KPC        0x364
-#define THREAD_KPSR       0x368
-#define THREAD_KWIM       0x36c
-#define THREAD_REG_WINDOW 0x370
-#define THREAD_STACK_PTRS 0x570
-#define THREAD_W_SAVED    0x590
-#define THREAD_PGD_PTR    0x594
-#define THREAD_CONTEXT    0x598
-#define THREAD_FLOAT_REGS 0x59c
-#define THREAD_FSR        0x69c
-#define THREAD_SIGSTK     0x6a0
+#define THREAD_UMASK      0x200
+#define THREAD_SADDR      0x208
+#define THREAD_SDESC      0x20c
+#define THREAD_KSP        0x210
+#define THREAD_KPC        0x214
+#define THREAD_KPSR       0x218
+#define THREAD_KWIM       0x21c
+#define THREAD_REG_WINDOW 0x220
+#define THREAD_STACK_PTRS 0x420
+#define THREAD_W_SAVED    0x440
+#define THREAD_PGD_PTR    0x444
+#define THREAD_CONTEXT    0x448
+#define THREAD_FLOAT_REGS 0x450
+#define THREAD_FSR        0x550
+#define THREAD_SIGSTK     0x554
 
 /* These are for pt_regs. */
 #define PT_PSR    0x0
