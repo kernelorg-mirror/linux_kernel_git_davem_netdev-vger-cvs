@@ -4,8 +4,6 @@
 
 CFLAGS := $(CFLAGS) -ansi
 
-.c.s:
-	$(CC) $(CFLAGS) -S $<
 .s.o:
 	$(AS) -c -o $*.o $<
 .c.o:
@@ -39,10 +37,3 @@ ashrdi3.o: ashrdi3.S
 	$(CC) -c -o ashrdi3.o ashrdi3.S
 
 dep:
-
-#
-# include a dependency file if one exists
-#
-ifeq (.depend,$(wildcard .depend))
-include .depend
-endif
