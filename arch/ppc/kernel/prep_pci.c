@@ -1,5 +1,5 @@
 /*
- * $Id: prep_pci.c,v 1.16 1998/02/23 02:47:32 davem Exp $
+ * $Id: prep_pci.c,v 1.17 1998/05/14 07:22:34 cort Exp $
  * PReP pci functions.
  * Originally by Gary Thomas
  * rewritten and updated by Cort Dougan (cort@cs.nmt.edu)
@@ -272,7 +272,6 @@ static char Nobis_pci_IRQ_routes[] = {
 
 
 __prep
-
 int
 prep_pcibios_read_config_dword (unsigned char bus,
 			   unsigned char dev, unsigned char offset, unsigned int *val)
@@ -294,6 +293,7 @@ prep_pcibios_read_config_dword (unsigned char bus,
 	return PCIBIOS_SUCCESSFUL;
 }
 
+__prep
 int
 prep_pcibios_read_config_word (unsigned char bus,
 			  unsigned char dev, unsigned char offset, unsigned short *val)
@@ -334,6 +334,7 @@ prep_pcibios_read_config_byte (unsigned char bus,
 	return PCIBIOS_SUCCESSFUL;
 }
 
+__prep
 int
 prep_pcibios_write_config_dword (unsigned char bus,
 			    unsigned char dev, unsigned char offset, unsigned int val)
@@ -353,6 +354,7 @@ prep_pcibios_write_config_dword (unsigned char bus,
 	return PCIBIOS_SUCCESSFUL;
 }
 
+__prep
 int
 prep_pcibios_write_config_word (unsigned char bus,
 			   unsigned char dev, unsigned char offset, unsigned short val)
