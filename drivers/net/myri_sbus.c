@@ -24,7 +24,6 @@ static char *version =
 #include <asm/dma.h>
 #include <linux/errno.h>
 #include <asm/byteorder.h>
-#include <asm/checksum.h>
 
 #include <asm/idprom.h>
 #include <asm/sbus.h>
@@ -38,7 +37,17 @@ static char *version =
 #include <linux/etherdevice.h>
 #include <linux/skbuff.h>
 
+#include <net/dst.h>
 #include <net/arp.h>
+#include <net/sock.h>
+#include <net/ipv6.h>
+
+#if defined(CONFIG_IPV6) || defined (CONFIG_IPV6_MODULE)
+#include <linux/in6.h>
+#include <net/ndisc.h>
+#endif
+
+#include <asm/checksum.h>
 
 #include "myri_sbus.h"
 
@@ -663,9 +672,9 @@ static int myri_header(struct sk_buff *skb, struct device *dev, unsigned short t
 	 * in here instead. It is up to the 802.2 layer to carry protocol information.
 	 */
 	if(type != ETH_P_802_3) 
-		eth->h_proto = type;
+		eth->h_proto = htons(type);
 	else
-		eth->h_proto = len;
+		eth->h_proto = htons(len);
 
 	/* Set the source hardware address. */
 	if(saddr)
@@ -675,7 +684,9 @@ static int myri_header(struct sk_buff *skb, struct device *dev, unsigned short t
 
 	/* Anyway, the loopback-device should never use this function... */
 	if (dev->flags & IFF_LOOPBACK) {
-		memset(eth->h_dest, 0, dev->addr_len);
+		int i;
+		for(i = 0; i < dev->addr_len; i++)
+			eth->h_dest[i] = 0;
 		return(dev->hard_header_len);
 	}
 	
@@ -690,11 +701,11 @@ static int myri_header(struct sk_buff *skb, struct device *dev, unsigned short t
  * (or in future other address resolution) has completed on this
  * sk_buff. We now let ARP fill in the other fields.
  */
-static int myri_rebuild_header(void *buff, struct device *dev, unsigned long dst,
-			       struct sk_buff *skb)
+static int myri_rebuild_header(struct sk_buff *skb)
 {
-	unsigned char *pad = (unsigned char *)buff;
+	unsigned char *pad = (unsigned char *)skb->data;
 	struct ethhdr *eth = (struct ethhdr *)(pad + MYRI_PAD_LEN);
+	struct device *dev = skb->dev;
 
 #ifdef DEBUG_HEADER
 	DHDR(("myri_rebuild_header: pad[%02x,%02x] ", pad[0], pad[1]));
@@ -705,20 +716,43 @@ static int myri_rebuild_header(void *buff, struct device *dev, unsigned long dst
 	pad[0] = MYRI_PAD_LEN;
 	pad[1] = 0xab;
 
-	/* Only ARP/IP is currently supported. */
-	if(eth->h_proto != htons(ETH_P_IP)) {
-		printk(KERN_DEBUG "%s: unable to resolve type %X addresses.\n",
-		       dev->name,(int)eth->h_proto);
+	/*
+	 *	Only ARP/IP and NDISC/IPv6 are currently supported
+	 */
+	
+	switch (eth->h_proto)
+	{
+#ifdef CONFIG_INET
+	case __constant_htons(ETH_P_IP):
+
+		/*
+		 *	Try to get ARP to resolve the header.
+		 */
+
+		return arp_find(eth->h_dest, skb) ? 1 : 0;
+		break;
+#endif
+
+#if defined(CONFIG_IPV6) || defined (CONFIG_IPV6_MODULE)
+	case __constant_htons(ETH_P_IPV6):
+#ifdef CONFIG_IPV6
+		return (ndisc_eth_resolv(eth->h_dest, dev, skb));
+#else
+		if (ndisc_eth_hook)
+			return (ndisc_eth_hook(eth->h_dest, dev, skb));
+#endif
+#endif	
+	default:
+		printk(KERN_DEBUG 
+		       "%s: unable to resolve type %X addresses.\n", 
+		       dev->name, (int)eth->h_proto);
+		
 		memcpy(eth->h_source, dev->dev_addr, dev->addr_len);
 		return 0;
+		break;
 	}
 
-	/* Try to get ARP to resolve the header. */
-#ifdef CONFIG_INET	 
-	return arp_find(eth->h_dest, dst, dev, dev->pa_addr, skb)? 1 : 0;
-#else
 	return 0;	
-#endif	
 }
 
 int myri_header_cache(struct dst_entry *dst, struct dst_entry *neigh,
