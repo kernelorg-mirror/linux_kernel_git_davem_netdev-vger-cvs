@@ -7,6 +7,12 @@
 
 #define SUN4C_PAGE_TABLE_SIZE 0x100   /* 64 entries, 4 bytes a piece */
 
+/* NOTE:  Now we put the free page pool and the page structures
+ *        up in high memory above the kernel image which itself
+ *        starts at 0xf8000000.  Also note PAGE_OFFSET in page.h
+ *        This is just like what Linus does on the ALPHA.
+ */
+
 /* PMD_SHIFT determines the size of the area a second-level page table can map */
 #define SUN4C_PMD_SHIFT       18
 #define SUN4C_PMD_SIZE        (1UL << SUN4C_PMD_SHIFT)
