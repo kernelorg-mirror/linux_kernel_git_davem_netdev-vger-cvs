@@ -15,12 +15,8 @@
 
 void do_hw_interrupt(unsigned long type, unsigned long vector)
 {
-  if (vector == 14) {
-    jiffies++;
-    return;
-  }
 
-  /* Just print garbage for everything else for now. */
+  /* Just print diagnostic for now. */
 
   printk("Unimplemented Sparc TRAP, vector = %lx type = %lx\n", vector, type);
 
@@ -30,10 +26,12 @@ void do_hw_interrupt(unsigned long type, unsigned long vector)
 extern int sys_fork(struct pt_regs *);
 extern int sys_idle(void);
 
+/* #define DEBUG_SPARC_SYSCALLS */
+
 asmlinkage void do_sparc_syscall(struct pt_regs *regs)
 {
-  int i;
 
+#ifdef DEBUG_SPARC_SYSCALLS
   printk("System call: code %d\n", (int) regs->u_regs[8]);
   printk("Registers:  FP = %lx  PC = %lx NPC = %lx\n",
 	 regs->u_regs[17], regs->pc, regs->npc);
@@ -46,24 +44,14 @@ asmlinkage void do_sparc_syscall(struct pt_regs *regs)
 	 regs->u_regs[10], regs->u_regs[11]);
   printk("         %lx %lx %lx %lx\n", regs->u_regs[12], regs->u_regs[13],
 	 regs->u_regs[14], regs->u_regs[15]);
-
-  /* Update current struct with state information in regs.
-   * This is SLOW and INEFFICIENT, but works for now.
-   */
-  current->tss.pc = regs->pc;
-  current->tss.npc = regs->npc;
-  current->tss.psr = regs->psr;
-  current->tss.usp = regs->u_regs[14];  /* %i6 = %fp */
-  current->tss.yreg = regs->y;
-  /* Everything else is on the per-process stack, just need the current
-   * window saved at this point.
-   */
-  for(i = 0; i<16; i++) current->tss.reg_window[i] = regs->u_regs[i];
+#endif
 
   if(regs->u_regs[8] == 2) {
     regs->u_regs[8] = sys_fork(regs);
+#ifdef DEBUG_SPARC_SYSCALLS
     printk("Returning from fork: regs->u_regs[8] = 0x%x\n",
 	   (unsigned int) regs->u_regs[8]);
+#endif
     return;
   }
   if(regs->u_regs[8] == 112) {
