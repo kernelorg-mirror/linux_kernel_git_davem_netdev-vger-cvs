@@ -532,11 +532,16 @@ extern void probe_mbus(void);
 
 /* #define DEBUG_PROBE_DEVICES */
 
+/* Just for fun XXX */
+#define NUM_CPUS  12
+
 unsigned long
 probe_devices(unsigned long mem_start)
 {
   register int nd, i, eeprom_node, prom_node_cpu;
   register char* str;
+  int cpu_nds[NUM_CPUS];  /* One node for each cpu */
+  register cpu_ctr = 0;
 
 #ifdef DEBUG_PROBE_DEVICES
   printk("Mapping in auxiliary IO register.\n");
@@ -549,6 +554,7 @@ probe_devices(unsigned long mem_start)
 #ifdef DEBUG_PROBE_DEVICES
     printk("Found CPU root prom device tree node.\n");
 #endif
+    cpu_nds[0] = nd;
   } else {
     int scan;
     scan = prom_nextchild(nd);
@@ -556,25 +562,19 @@ probe_devices(unsigned long mem_start)
     while((scan = prom_nextnode(scan)) != 0) {
       str = prom_getstr(scan, "device_type");
       if(strcmp(str, "cpu") == 0) {
-        if(nd != 0) {
-          printk("Several CPUs, cannot continue.\n");
-          halt();
-        }
-        nd = scan;
+	      cpu_nds[cpu_ctr++] = scan;
       }
     };
-    if(nd == 0) {
+    if(cpu_ctr == 0) {
       printk("CPU not found, cannot continue.\n");
       halt();
     }
-#ifdef DEBUG_PROBE_DEVICES
-    printk("Found one CPU prom device tree node.\n");
-#endif
+    printk("Found %d CPU prom device tree node(s).\n", cpu_ctr);
   };
-  prom_node_cpu = nd;
+  prom_node_cpu = cpu_nds[0];
 
-  str = prom_getstr(nd, "name");
-  printk("Name: %s \n", str);
+  for(i=0; i<cpu_ctr; i++)
+	  printk("cpu%d: %s \n", i, prom_getstr(cpu_nds[i], "name"));
 
   first_descent = nd = prom_nextchild(prom_node_root);
 
