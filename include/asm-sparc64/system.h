@@ -1,4 +1,4 @@
-/* $Id: system.h,v 1.60 2000-05-29 05:34:02 davem Exp $ */
+/* $Id: system.h,v 1.61 2000-08-04 05:35:55 davem Exp $ */
 #ifndef __SPARC64_SYSTEM_H
 #define __SPARC64_SYSTEM_H
 
@@ -104,8 +104,6 @@ extern void __global_restore_flags(unsigned long flags);
 #define wmb()		membar("#StoreLoad | #StoreStore")
 #define set_mb(__var, __value) \
 	do { __var = __value; membar("#StoreLoad | #StoreStore"); } while(0)
-#define set_rmb(__var, __value) \
-	do { __var = __value; membar("#StoreLoad"); } while(0)
 #define set_wmb(__var, __value) \
 	do { __var = __value; membar("#StoreStore"); } while(0)
 
