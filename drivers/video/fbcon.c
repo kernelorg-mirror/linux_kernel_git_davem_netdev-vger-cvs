@@ -790,6 +790,7 @@ static void fbcon_scroll(struct vc_data *conp, int t, int b, int dir,
 {
     int unit = conp->vc_num;
     struct display *p = &fb_display[unit];
+    int is_txt = (p->type == FB_TYPE_TEXT);
 
     if (!p->can_soft_blank && console_blanked)
 	return;
@@ -801,6 +802,8 @@ static void fbcon_scroll(struct vc_data *conp, int t, int b, int dir,
 
     /*
      * ++Geert: Only use ywrap/ypan if the console is in text mode
+     * ++Andrew: Only use ypan on hardware text mode when scrolling the
+     *           whole screen (prevents flicker).
      */
 
     switch (dir) {
@@ -825,7 +828,8 @@ static void fbcon_scroll(struct vc_data *conp, int t, int b, int dir,
 			break;
 
 		    case SCROLL_YPAN:
-			if (b-t-count > 3*conp->vc_rows>>2) {
+			if (( is_txt && (b-t == conp->vc_rows)) ||
+			    (!is_txt && (b-t-count > 3*conp->vc_rows>>2))) {
 			    if (t > 0)
 				fbcon_bmove(conp, 0, 0, count, 0, t,
 					    conp->vc_cols);
@@ -881,7 +885,8 @@ static void fbcon_scroll(struct vc_data *conp, int t, int b, int dir,
 			break;
 
 		    case SCROLL_YPAN:
-			if (b-t-count > 3*conp->vc_rows>>2) {
+			if (( is_txt && (b-t == conp->vc_rows)) ||
+			    (!is_txt && (b-t-count > 3*conp->vc_rows>>2))) {
 			    if (conp->vc_rows-b > 0)
 				fbcon_bmove(conp, b, 0, b-count, 0,
 					    conp->vc_rows-b, conp->vc_cols);
@@ -1497,9 +1502,11 @@ __initfunc(static int fbcon_show_logo( void ))
 #endif
 #if defined(CONFIG_FBCON_MFB) || defined(CONFIG_FBCON_AFB) || \
     defined(CONFIG_FBCON_ILBM)
+
     if (depth == 1 && (p->type == FB_TYPE_PACKED_PIXELS ||
-		       p->type == FB_TYPE_PLANES ||
-		       p->type == FB_TYPE_INTERLEAVED_PLANES)) {
+                      p->type == FB_TYPE_PLANES ||
+                      p->type == FB_TYPE_INTERLEAVED_PLANES)) {
+
 	/* monochrome */
 	unsigned char inverse = p->inverse ? 0x00 : 0xff;
 
@@ -1515,7 +1522,7 @@ __initfunc(static int fbcon_show_logo( void ))
     }
 #endif
 #ifdef CONFIG_FBCON_VGA
-    if ((depth == 1) && p->type == FB_TYPE_VGA_TEXT) {
+    if (p->type == FB_TYPE_TEXT && p->type_aux == FB_AUX_TEXT_MDA) {
 
 	int x = 0, y = 0, attr = 0x07;
 	int width, height;

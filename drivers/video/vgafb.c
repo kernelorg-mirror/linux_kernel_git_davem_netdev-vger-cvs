@@ -103,6 +103,40 @@ static inline u16 vga_readw(u16 *addr)
 #endif /* !__powerpc__ */	
 }
 
+/*
+ * By replacing the four outb_p with two back to back outw, we can reduce
+ * the window of opportunity to see text mislocated to the RHS of the
+ * console during heavy scrolling activity. However there is the remote
+ * possibility that some pre-dinosaur hardware won't like the back to back
+ * I/O. Since the Xservers get away with it, we should be able to as well.
+ */
+static inline void write_vga(unsigned char reg, unsigned int val)
+{
+#ifndef SLOW_VGA
+    unsigned int v1, v2;
+
+    v1 = reg + (val & 0xff00);
+    v2 = reg + 1 + ((val << 8) & 0xff00);
+    outw(v1, vga_video_port_reg);
+    outw(v2, vga_video_port_reg);
+#else
+    outb_p(reg, vga_video_port_reg);
+    outb_p(val >> 8, vga_video_port_val);
+    outb_p(reg+1, vga_video_port_reg);
+    outb_p(val & 0xff, vga_video_port_val);
+#endif
+}
+
+static inline void vga_set_origin(unsigned short location)
+{
+	write_vga(12, location >> 1);
+}
+
+static inline void vga_set_cursor(int location)
+{
+    write_vga(14, location >> 1);
+}
+
 static void vga_set_split(unsigned short linenum)
 {
 	unsigned long flags;
@@ -136,34 +170,19 @@ static void vga_set_split(unsigned short linenum)
 	restore_flags(flags);
 }
 
-
-/*
- * By replacing the four outb_p with two back to back outw, we can reduce
- * the window of opportunity to see text mislocated to the RHS of the
- * console during heavy scrolling activity. However there is the remote
- * possibility that some pre-dinosaur hardware won't like the back to back
- * I/O. Since the Xservers get away with it, we should be able to as well.
- */
-static inline void write_vga(unsigned char reg, unsigned int val)
+static inline void vga_set_palreg(u_int regno, u_int red, 
+				  u_int green, u_int blue)
 {
-#ifndef SLOW_VGA
-    unsigned int v1, v2;
+	unsigned long flags;
 
-    v1 = reg + (val & 0xff00);
-    v2 = reg + 1 + ((val << 8) & 0xff00);
-    outw(v1, vga_video_port_reg);
-    outw(v2, vga_video_port_reg);
-#else
-    outb_p(reg, vga_video_port_reg);
-    outb_p(val >> 8, vga_video_port_val);
-    outb_p(reg+1, vga_video_port_reg);
-    outb_p(val & 0xff, vga_video_port_val);
-#endif
-}
-
-static inline void vga_set_origin(unsigned short offset)
-{
-	write_vga(12, offset);
+	save_flags(flags); cli();
+	
+	outb_p(regno, dac_reg);
+	outb_p(red,   dac_val);
+	outb_p(green, dac_val);
+	outb_p(blue,  dac_val);
+	
+	restore_flags(flags);
 }
 
 
@@ -297,8 +316,9 @@ static int vgafb_set_var(struct fb_var_screeninfo *var, int con,
     if ((var->activate & FB_ACTIVATE_MASK) == FB_ACTIVATE_NOW) {
 	oldbpp = display->var.bits_per_pixel;
 	display->var = *var;
-	vga_set_origin(var->yoffset/video_font_height*fb_fix.line_length/2);
+	vga_set_origin(var->yoffset/video_font_height*fb_fix.line_length);
     }
+
     if (oldbpp != var->bits_per_pixel) {
 	if ((err = fb_alloc_cmap(&display->cmap, 0, 0)))
 	    return err;
@@ -320,7 +340,7 @@ static int vgafb_pan_display(struct fb_var_screeninfo *var, int con,
     if (var->xoffset || var->yoffset+var->yres > var->yres_virtual)
 	return -EINVAL;
 
-    vga_set_origin(var->yoffset/video_font_height*fb_fix.line_length/2);
+    vga_set_origin(var->yoffset/video_font_height*fb_fix.line_length);
     return 0;
 }
 
@@ -379,21 +399,16 @@ static int vgafb_ioctl(struct inode *inode, struct file *file, u_int cmd,
      *  Move hardware vga cursor
      */
 
-static void vga_write_cursor(int location)
-{
-    write_vga(14, location >> 1);
-}
-
 static void fbcon_vgafb_cursor(struct display *p, int mode, int x, int y)
 {
     switch (mode) {
 	case CM_ERASE:
-	   vga_write_cursor(vga_video_mem_term - vga_video_mem_base - 1);
+	   vga_set_cursor(vga_video_mem_term - vga_video_mem_base - 1);
 	   break;
 
 	case CM_MOVE:
 	case CM_DRAW:
-	   vga_write_cursor(y*p->next_line + (x << 1));
+	   vga_set_cursor(y*p->next_line + (x << 1));
 	   break;
     }
 }
@@ -480,10 +495,8 @@ __initfunc(void vgafb_init(void))
 		 * default values */
 
 		for (i = 0; i < 16; i++) {
-		    outb_p(color_table[i], dac_reg);
-		    outb_p(default_red[i], dac_val);
-		    outb_p(default_grn[i], dac_val);
-		    outb_p(default_blu[i], dac_val);
+		    vga_set_palreg(color_table[i], default_red[i],
+		    		   default_grn[i], default_blu[i]);
 		}
 	    }
 	} else {
@@ -525,8 +538,8 @@ __initfunc(void vgafb_init(void))
 
     fb_fix.smem_start = (char *) vga_video_mem_base;
     fb_fix.smem_len = vga_video_mem_term - vga_video_mem_base;
-    fb_fix.type = FB_TYPE_VGA_TEXT;
-    fb_fix.type_aux = 0;
+    fb_fix.type = FB_TYPE_TEXT;
+    fb_fix.type_aux = vga_can_do_color ? FB_AUX_TEXT_CGA : FB_AUX_TEXT_MDA;
     fb_fix.visual = FB_VISUAL_PSEUDOCOLOR;
     fb_fix.xpanstep = 0;
     fb_fix.ypanstep = video_font_height;
@@ -633,7 +646,7 @@ static int vgafbcon_updatevar(int con, struct fb_info *info)
 		/* hardware scrolling */
 
 		vga_set_origin(var->yoffset / video_font_height *
-			fb_fix.line_length / 2);
+			fb_fix.line_length);
 
 		vga_set_split(var->yres - ((var->vmode & FB_VMODE_YWRAP) ?
 			var->yoffset+1 : 0));
@@ -664,18 +677,14 @@ static void vgafbcon_blank(int blank, struct fb_info *info)
 {
     int i;
 
-    outb_p(0, dac_reg);
     if (blank)
 	for (i = 0; i < 16; i++) {
-	    outb_p(0, dac_val);
-	    outb_p(0, dac_val);
-	    outb_p(0, dac_val);
+	    vga_set_palreg(i, 0, 0, 0);
 	}
     else
 	for (i = 0; i < 16; i++) {
-	    outb_p(palette[i].blue, dac_val);
-	    outb_p(palette[i].green, dac_val);
-	    outb_p(palette[i].blue, dac_val);
+	    vga_set_palreg(i, palette[i].red, palette[i].green,
+			      palette[i].blue);
 	}
 }
 
@@ -712,10 +721,7 @@ static int vgafb_setcolreg(u_int regno, u_int red, u_int green, u_int blue,
     palette[regno].green = green;
     palette[regno].blue = blue;
 
-    outb_p(regno, dac_reg);
-    outb_p(red, dac_val);
-    outb_p(green, dac_val);
-    outb_p(blue, dac_val);
+    vga_set_palreg(regno, red, green, blue);
 
     return 0;
 }
