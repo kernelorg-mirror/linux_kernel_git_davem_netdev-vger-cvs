@@ -1,4 +1,4 @@
-/* $Id: srmmu.c,v 1.90 1996-09-30 02:22:52 davem Exp $
+/* $Id: srmmu.c,v 1.91 1996-09-30 03:00:14 davem Exp $
  * srmmu.c:  SRMMU specific routines for memory management.
  *
  * Copyright (C) 1995 David S. Miller  (davem@caip.rutgers.edu)
@@ -2271,7 +2271,7 @@ static void srmmu_exit_hook(void)
 {
 	struct mm_struct *mm = current->mm;
 
-	if(mm->context != NO_CONTEXT) {
+	if(mm->context != NO_CONTEXT && mm->count == 1) {
 		flush_cache_mm(mm);
 		ctxd_set(&srmmu_context_table[mm->context], swapper_pg_dir);
 		flush_tlb_mm(mm);
@@ -2340,7 +2340,7 @@ static void hypersparc_exit_hook(void)
 {
 	struct mm_struct *mm = current->mm;
 
-	if(mm->context != NO_CONTEXT) {
+	if(mm->context != NO_CONTEXT && mm->count == 1) {
 		/* HyperSparc is copy-back, any data for this
 		 * process in a modified cache line is stale
 		 * and must be written back to main memory now

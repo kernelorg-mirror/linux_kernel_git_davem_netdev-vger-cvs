@@ -1,4 +1,4 @@
-/* $Id: sun4c.c,v 1.115 1996-09-30 02:23:01 davem Exp $
+/* $Id: sun4c.c,v 1.116 1996-09-30 03:00:07 davem Exp $
  * sun4c.c: Doing in software what should be done in hardware.
  *
  * Copyright (C) 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -1496,7 +1496,7 @@ static void sun4c_exit_hook(void)
 	struct ctx_list *ctx_old;
 	struct mm_struct *mm = current->mm;
 
-	if(mm->context != NO_CONTEXT) {
+	if(mm->context != NO_CONTEXT && mm->count == 1) {
 		sun4c_demap_context(&sun4c_context_ring[mm->context], mm->context);
 		ctx_old = ctx_list_pool + mm->context;
 		remove_from_ctx_list(ctx_old);
