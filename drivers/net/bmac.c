@@ -114,6 +114,7 @@ bmac_reg_entry_t reg_entries[N_REG_ENTRIES] = {
 };
 
 struct device *bmac_devs = NULL;
+static int is_bmac_plus;
 
 #if 0
 /*
@@ -242,6 +243,76 @@ bmac_reset_chip(struct device *dev)
 	udelay(10000);
 }
 
+#define MIFDELAY	udelay(500)
+
+static unsigned int
+bmac_mif_readbits(struct device *dev, int nb)
+{
+	unsigned int val = 0;
+
+	while (--nb >= 0) {
+		bmwrite(dev, MIFCSR, 0);
+		MIFDELAY;
+		if (bmread(dev, MIFCSR) & 8)
+			val |= 1 << nb;
+		bmwrite(dev, MIFCSR, 1);
+		MIFDELAY;
+	}
+	bmwrite(dev, MIFCSR, 0);
+	MIFDELAY;
+	bmwrite(dev, MIFCSR, 1);
+	MIFDELAY;
+	return val;
+}
+
+static void
+bmac_mif_writebits(struct device *dev, unsigned int val, int nb)
+{
+	int b;
+
+	while (--nb >= 0) {
+		b = (val & (1 << nb))? 6: 4;
+		bmwrite(dev, MIFCSR, b);
+		MIFDELAY;
+		bmwrite(dev, MIFCSR, b|1);
+		MIFDELAY;
+	}
+}
+
+static unsigned int
+bmac_mif_read(struct device *dev, unsigned int addr)
+{
+	unsigned int val;
+
+	bmwrite(dev, MIFCSR, 4);
+	MIFDELAY;
+	bmac_mif_writebits(dev, ~0U, 32);
+	bmac_mif_writebits(dev, 6, 4);
+	bmac_mif_writebits(dev, addr, 10);
+	bmwrite(dev, MIFCSR, 2);
+	MIFDELAY;
+	bmwrite(dev, MIFCSR, 1);
+	MIFDELAY;
+	val = bmac_mif_readbits(dev, 17);
+	bmwrite(dev, MIFCSR, 4);
+	MIFDELAY;
+	printk(KERN_DEBUG "bmac_mif_read(%x) -> %x\n", addr, val);
+	return val;
+}
+
+static void
+bmac_mif_write(struct device *dev, unsigned int addr, unsigned int val)
+{
+	bmwrite(dev, MIFCSR, 4);
+	MIFDELAY;
+	bmac_mif_writebits(dev, ~0U, 32);
+	bmac_mif_writebits(dev, 5, 4);
+	bmac_mif_writebits(dev, addr, 10);
+	bmac_mif_writebits(dev, 2, 2);
+	bmac_mif_writebits(dev, val, 16);
+	bmac_mif_writebits(dev, 3, 2);
+}
+
 static void
 bmac_init_registers(struct device *dev)
 {
@@ -252,17 +323,23 @@ bmac_init_registers(struct device *dev)
 
 	/* XXDEBUG(("bmac: enter init_registers\n")); */
 
+	bmwrite(dev, RXRST, RxResetValue);
 	bmwrite(dev, TXRST, TxResetBit);
 
-	i = 100000;
+	i = 100;
 	do {
 		--i;
-		udelay(10);
+		udelay(10000);
 		regValue = bmread(dev, TXRST); /* wait for reset to clear..acknowledge */
 	} while ((regValue & TxResetBit) && i > 0);
 
-	bmwrite(dev, RXRST, RxResetValue);
-	bmwrite(dev, XCVRIF, ClkBit | SerialMode | COLActiveLow);	
+	if (!is_bmac_plus) {
+		regValue = bmread(dev, XCVRIF);
+		regValue |= ClkBit | SerialMode | COLActiveLow;
+		bmwrite(dev, XCVRIF, regValue);
+		udelay(10000);
+	}
+
 	bmwrite(dev, RSEED, (unsigned short)0x1968);		
 
 	regValue = bmread(dev, XIFC);
@@ -341,18 +418,30 @@ bmac_start_chip(struct device *dev)
 
 	/* enable rx dma channel */
 	dbdma_continue(rd);
+ 
+	oldConfig = bmread(dev, TXCFG);		
+	bmwrite(dev, TXCFG, oldConfig | TxMACEnable );  
   
 	/* turn on rx plus any other bits already on (promiscuous possibly) */
 	oldConfig = bmread(dev, RXCFG);		
 	bmwrite(dev, RXCFG, oldConfig | RxMACEnable ); 
- 
-	oldConfig = bmread(dev, TXCFG);		
-	bmwrite(dev, TXCFG, oldConfig | TxMACEnable );  
+	udelay(20000);
 }
 
 static int
 bmac_init_chip(struct device *dev)
 {
+	if (is_bmac_plus && bmac_mif_read(dev, 2) == 0x7810) {
+		if (bmac_mif_read(dev, 4) == 0xa1) {
+			bmac_mif_write(dev, 0, 0x1000);
+		} else {
+			bmac_mif_write(dev, 4, 0xa1);
+			bmac_mif_write(dev, 0, 0x1200);
+		}
+		/* XXX debugging */
+		bmac_mif_read(dev, 0);
+		bmac_mif_read(dev, 4);
+	}
 	bmac_init_registers(dev);
 	return 1;
 }
@@ -1121,8 +1210,12 @@ bmac_probe(struct device *dev)
 
 	if (all_bmacs == NULL) {
 		all_bmacs = find_devices("bmac");
-		if (all_bmacs == NULL)
+		is_bmac_plus = 0;
+		if (all_bmacs == NULL) {
 			all_bmacs = find_compatible_devices("network", "bmac+");
+			if (all_bmacs)
+				is_bmac_plus = 1;
+		}
 		next_bmac = all_bmacs;
 	}
 	bmacs = next_bmac;
