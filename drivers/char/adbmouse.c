@@ -34,12 +34,17 @@
 #include <linux/init.h>
 
 #include <asm/adb_mouse.h>
-#include <asm/segment.h>
+#include <asm/uaccess.h>
+#ifdef __powerpc__
 #include <asm/processor.h>
+#endif
+#ifdef __mc68000__
+#include <asm/setup.h>
+#endif
 
 static struct mouse_status mouse;
 static int adb_mouse_x_threshold = 2, adb_mouse_y_threshold = 2;
-static int adb_mouse_buttons = 0;
+static unsigned char adb_mouse_buttons[16];
 
 extern void (*adb_mouse_interrupt_hook)(unsigned char *, int);
 
@@ -51,7 +56,7 @@ extern int console_loglevel;
  */
 static void adb_mouse_interrupt(unsigned char *buf, int nb)
 {
-    static int buttons = 7;
+    int buttons, id;
 
 /*
     Handler 1 -- 100cpi original Apple mouse protocol.
@@ -93,9 +98,11 @@ static void adb_mouse_interrupt(unsigned char *buf, int nb)
     if (console_loglevel >= 8)
 	printk("KERN_DEBUG adb_mouse: %s data; ", buf[0]? "real": "fake"); 
 
-    if (buf[0])			/* real packet : use button 1 */
-	/* button 1 (left, bit 2) */
-	buttons = (buttons&3) | (buf[1] & 0x80 ? 4 : 0); /* 1+2 unchanged */
+    id = (buf[0] >> 4) & 0xf;
+    buttons = adb_mouse_buttons[id];
+
+    /* button 1 (left, bit 2) */
+    buttons = (buttons&3) | (buf[1] & 0x80 ? 4 : 0); /* 1+2 unchanged */
 
     /* button 2 (middle) */
     buttons = (buttons&5) | (buf[2] & 0x80 ? 2 : 0); /* 2+3 unchanged */
@@ -108,6 +115,12 @@ static void adb_mouse_interrupt(unsigned char *buf, int nb)
 	buttons = (buttons&6) | (buf[3] & 0x80 ? 1 : 0); /* 1+3 unchanged */
 
     add_mouse_randomness(((~buttons&7) << 16) + ((buf[2]&0x7f) << 8) + (buf[1]&0x7f));
+
+    adb_mouse_buttons[id] = buttons;
+    /* a button is down if it is down on any mouse */
+    for (id = 0; id < 16; ++id)
+	buttons &= adb_mouse_buttons[id];
+
     mouse.buttons = buttons;
     mouse.dx += ((buf[2]&0x7f) < 64 ? (buf[2]&0x7f) : (buf[2]&0x7f)-128 );
     mouse.dy -= ((buf[1]&0x7f) < 64 ? (buf[1]&0x7f) : (buf[1]&0x7f)-128 );
@@ -145,13 +158,16 @@ static int release_mouse(struct inode *inode, struct file *file)
 
 static int open_mouse(struct inode *inode, struct file *file)
 {
+    int id;
+
     if (mouse.active++)
 	return 0;
 	
     mouse.ready = 0;
 
     mouse.dx = mouse.dy = 0;
-    adb_mouse_buttons = 0;
+    for (id = 0; id < 16; ++id)
+	adb_mouse_buttons[id] = 7;	/* all buttons up */
     MOD_INC_USE_COUNT;
     adb_mouse_interrupt_hook = adb_mouse_interrupt;
     return 0;
@@ -231,8 +247,14 @@ __initfunc(int adb_mouse_init(void))
     mouse.ready = 0;
     mouse.wait = NULL;
 
+#ifdef __powerpc__
     if ( (_machine != _MACH_chrp) && (_machine != _MACH_Pmac) )
 	    return -ENODEV;
+#endif
+#ifdef __mc68000__
+    if (!MACH_IS_MAC)
+	return -ENODEV;
+#endif
     printk(KERN_INFO "Macintosh ADB mouse installed.\n");
     misc_register(&adb_mouse);
     return 0;
