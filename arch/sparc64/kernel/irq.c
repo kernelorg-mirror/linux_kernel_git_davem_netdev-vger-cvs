@@ -1,4 +1,4 @@
-/* $Id: irq.c,v 1.31 1997-08-10 09:29:34 ecd Exp $
+/* $Id: irq.c,v 1.32 1997-08-11 03:42:56 davem Exp $
  * irq.c: UltraSparc IRQ handling/init/registry.
  *
  * Copyright (C) 1997 David S. Miller (davem@caip.rutgers.edu)
@@ -807,6 +807,7 @@ void handler_irq(int irq, struct pt_regs *regs)
 					(struct ino_bucket *)action->mask;
 
 				*(bucket->iclr) = SYSIO_ICLR_IDLE;
+				membar("#MemIssue");
 			}
 		} while((action = action->next) != NULL);
 	}
