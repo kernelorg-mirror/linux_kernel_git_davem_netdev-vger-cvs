@@ -1,5 +1,5 @@
 /*
- * $Id: setup.c,v 1.97 1998/08/10 08:52:21 geert Exp $
+ * $Id: setup.c,v 1.98 1998/08/20 06:04:10 cort Exp $
  * Common prep/pmac/chrp boot and setup code.
  */
 
@@ -335,7 +335,7 @@ int get_cpuinfo(char *buffer)
 	unsigned long len = 0;
 	unsigned long bogosum = 0;
 	unsigned long i;
-	unsigned long cr;
+	
 #ifdef __SMP__
 	extern unsigned long cpu_present_map;	
 	extern struct cpuinfo_PPC cpu_data[NR_CPUS];
