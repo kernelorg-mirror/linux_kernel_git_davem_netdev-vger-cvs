@@ -355,10 +355,12 @@ enum commands {
 /* Do atomically if possible. */
 #if defined(__i386__) || defined(__alpha__) || defined(__ia64__)
 #define clear_suspend(cmd)	clear_bit(30, &(cmd)->cmd_status)
-#elif defined(__powerpc__) || defined(__sparc__)
+#elif defined(__powerpc__)
 #define clear_suspend(cmd)	clear_bit(6, &(cmd)->cmd_status)
 #else
+#if 0
 # error You are probably in trouble: clear_suspend() MUST be atomic.
+#endif
 # define clear_suspend(cmd)	(cmd)->cmd_status &= cpu_to_le32(~CmdSuspend)
 #endif
 

@@ -232,7 +232,6 @@ void ipc64_perm_to_ipc_perm (struct ipc64_perm *in, struct ipc_perm *out)
 	out->seq	= in->seq;
 }
 
-#if (BITS_PER_LONG < 64) || !defined(__alpha__)
 int ipc_parse_version (int *cmd)
 {
 	if (*cmd & IPC_64) {
@@ -242,7 +241,6 @@ int ipc_parse_version (int *cmd)
 		return IPC_OLD;
 	}
 }
-#endif
 
 #else
 /*

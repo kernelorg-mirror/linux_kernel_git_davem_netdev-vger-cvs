@@ -1,4 +1,4 @@
-/* $Id: loadmmu.c,v 1.55 2000-02-06 22:55:46 zaitcev Exp $
+/* $Id: loadmmu.c,v 1.56 2000-02-08 20:24:21 davem Exp $
  * loadmmu.c:  This code loads up all the mm function pointers once the
  *             machine type has been determined.  It also sets the static
  *             mmu values such as PAGE_NONE, etc.
@@ -10,7 +10,6 @@
 #include <linux/kernel.h>
 #include <linux/mm.h>
 #include <linux/init.h>
-#include <linux/config.h>
 
 #include <asm/system.h>
 #include <asm/page.h>
