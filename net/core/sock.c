@@ -7,7 +7,7 @@
  *		handler for protocols to use and generic option handler.
  *
  *
- * Version:	$Id: sock.c,v 1.115 2001-11-07 05:56:19 davem Exp $
+ * Version:	$Id: sock.c,v 1.116 2001-11-08 04:20:06 davem Exp $
  *
  * Authors:	Ross Biro, <bir7@leland.Stanford.Edu>
  *		Fred N. van Kempen, <waltje@uWalt.NL.Mugnet.ORG>
@@ -121,6 +121,10 @@
 
 #ifdef CONFIG_FILTER
 #include <linux/filter.h>
+#endif
+
+#ifdef CONFIG_INET
+#include <net/tcp.h>
 #endif
 
 /* Run time adjustable parameters. */
