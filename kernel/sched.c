@@ -574,7 +574,7 @@ asmlinkage void schedule(void)
 	 * switched into it (from an even more "previous"
 	 * prev)
 	 */
-	current->need_resched = 0;
+	prev->need_resched = 0;
 	reacquire_kernel_lock(prev, smp_processor_id(), lock_depth);
 	return;
 

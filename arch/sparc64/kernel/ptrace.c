@@ -356,9 +356,11 @@ static inline void read_sunos_user(struct pt_regs *regs, unsigned long offset,
 	case 0:
 		v = t->ksp;
 		break;
+#if 0
 	case 4:
 		v = t->kpc;
 		break;
+#endif
 	case 8:
 		v = t->kpsr;
 		break;
