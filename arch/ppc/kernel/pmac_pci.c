@@ -43,7 +43,7 @@ static void add_bridges(struct device_node *dev, unsigned long *mem_ptr);
  * N.B. we can't use pcibios_*_config_* here because bridges[]
  * is not initialized yet.
  */
-static void init_bandit(struct bridge_data *bp)
+__initfunc(static void init_bandit(struct bridge_data *bp))
 {
 	unsigned int vendev, magic;
 	int rev;
@@ -78,7 +78,7 @@ static void init_bandit(struct bridge_data *bp)
 	       bp->io_base);
 }
 
-unsigned long pmac_find_bridges(unsigned long mem_start, unsigned long mem_end)
+__initfunc(unsigned long pmac_find_bridges(unsigned long mem_start, unsigned long mem_end))
 {
 	int bus;
 	struct bridge_data *bridge;
@@ -97,7 +97,7 @@ unsigned long pmac_find_bridges(unsigned long mem_start, unsigned long mem_end)
 	return mem_start;
 }
 
-static void add_bridges(struct device_node *dev, unsigned long *mem_ptr)
+__initfunc(static void add_bridges(struct device_node *dev, unsigned long *mem_ptr))
 {
 	int *bus_range;
 	int len;

@@ -13,6 +13,7 @@
 #include <linux/param.h>
 #include <linux/string.h>
 #include <linux/mm.h>
+#include <linux/init.h>
 #include <asm/adb.h>
 #include <asm/cuda.h>
 #include <asm/pmu.h>
@@ -51,7 +52,7 @@
  * Calibrate the decrementer register using VIA timer 1.
  * This is used both on powermacs and CHRP machines.
  */
-int via_calibrate_decr(void)
+__initfunc(int via_calibrate_decr(void))
 {
 	struct device_node *vias;
 	volatile unsigned char *via;
@@ -100,7 +101,7 @@ int via_calibrate_decr(void)
  * This was taken from the pmac time_init() when merging the prep/pmac
  * time functions.
  */
-void pmac_calibrate_decr(void)
+__initfunc(void pmac_calibrate_decr(void))
 {
 	struct device_node *cpu;
 	int freq, *fp, divisor;
