@@ -6,6 +6,9 @@
 #ifndef __ARCH_SPARC_ATOMIC__
 #define __ARCH_SPARC_ATOMIC__
 
+typedef int atomic_t;
+
+#ifdef __KERNEL__
 #include <asm/system.h>
 #include <asm/psr.h>
 
@@ -15,8 +18,6 @@
  * not some alias that contains the same information.
  */
 #define __atomic_fool_gcc(x) ((struct { int a[100]; } *)x)
-
-typedef int atomic_t;
 
 static __inline__ void atomic_add(atomic_t i, atomic_t *v)
 {
@@ -121,5 +122,5 @@ static __inline__ int atomic_dec_and_test(atomic_t *v)
 
 	return (i == 0);
 }
-
+#endif
 #endif /* !(__ARCH_SPARC_ATOMIC__) */
