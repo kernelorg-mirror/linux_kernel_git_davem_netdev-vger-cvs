@@ -1764,7 +1764,7 @@ ad1848_init(char *name, int io_base, int irq, int dma_playback, int dma_capture,
 					  devc->name,
 					  NULL) < 0)
 		    {
-			    printk("ad1848: IRQ in use\n");
+			    printk(KERN_WARNING "ad1848: IRQ in use\n");
 		    }
 		  if (devc->model != MD_1848 && devc->model != MD_C930)
 		    {
@@ -1781,7 +1781,7 @@ ad1848_init(char *name, int io_base, int irq, int dma_playback, int dma_capture,
 			    ad_write(devc, 16, tmp & ~0x40);	/* Disable timer */
 
 			    if (devc->timer_ticks == 0)
-				    printk("ad1848: Interrupt test failed (IRQ%d)\n", devc->irq);
+				    printk(KERN_WARNING "ad1848: Interrupt test failed (IRQ%d)\n", devc->irq);
 			    else
 			      {
 				      DDB(printk("Interrupt test OK\n"));
@@ -2388,10 +2388,13 @@ attach_ms_sound(struct address_info *hw_config)
 void
 unload_ms_sound(struct address_info *hw_config)
 {
+	int mixer = audio_devs[hw_config->slots[0]]->mixer_dev;
 	ad1848_unload(hw_config->io_base + 4,
 		      hw_config->irq,
 		      hw_config->dma,
 		      hw_config->dma, 0);
+	if(mixer>=0)
+		sound_unload_mixerdev(mixer);
 	sound_unload_audiodev(hw_config->slots[0]);
 	release_region(hw_config->io_base, 4);
 
