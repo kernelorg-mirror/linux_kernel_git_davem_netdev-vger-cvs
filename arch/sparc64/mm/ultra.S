@@ -1,4 +1,4 @@
-/* $Id: ultra.S,v 1.55 2001-08-29 18:53:48 kanoj Exp $
+/* $Id: ultra.S,v 1.56 2001-08-30 10:10:32 davem Exp $
  * ultra.S: Don't expand these all over the place...
  *
  * Copyright (C) 1997, 2000 David S. Miller (davem@redhat.com)
@@ -302,7 +302,7 @@ __flush_dcache_page:	/* %o0=kaddr, %o1=flush_icache */
 	 nop
 
 flush_dcpage_cheetah:
-	sethi		%hi(8192), %o4
+	sethi		%hi(PAGE_SIZE), %o4
 1:	subcc		%o4, (1 << 5), %o4
 	stxa		%g0, [%o0 + %o4] ASI_DCACHE_INVALIDATE
 	membar		#Sync
