@@ -1,4 +1,4 @@
-/* $Id: ioctl32.c,v 1.69 1999-10-13 11:47:56 jj Exp $
+/* $Id: ioctl32.c,v 1.70 1999-12-19 22:59:59 davem Exp $
  * ioctl32.c: Conversion between 32bit and 64bit native ioctls.
  *
  * Copyright (C) 1997  Jakub Jelinek  (jj@sunsite.mff.cuni.cz)
@@ -2181,6 +2181,9 @@ asmlinkage int sys32_ioctl(unsigned int fd, unsigned int cmd, unsigned long arg)
 	case PPPIOCSNPMODE:
 	case PPPIOCGDEBUG:
 	case PPPIOCSDEBUG:
+	case PPPIOCGIDLE:
+	case PPPIOCNEWUNIT:
+	case PPPIOCATTACH:
 
 	/* CDROM stuff */
 	case CDROMPAUSE:
