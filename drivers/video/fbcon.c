@@ -1393,7 +1393,6 @@ __initfunc(static int fbcon_show_logo( void ))
 	int first_col = use_256 ? 32 : depth > 4 ? 16 : 0;
 	int num_cols = use_256 ? LINUX_LOGO_COLORS : 16;
 	unsigned char *red, *green, *blue;
-	int old_cmap_len;
 	
 	if (use_256) {
 	    red   = linux_logo_red;
@@ -1406,11 +1405,6 @@ __initfunc(static int fbcon_show_logo( void ))
 	    blue  = linux_logo16_blue;
 	}
 
-	/* dirty trick to avoid setcmap calling kmalloc which isn't
-	 * initialized yet... */
-	old_cmap_len = fb_display[fg_console].cmap.len;
-	fb_display[fg_console].cmap.len = 1 << (depth/(is_truecolor ? 3 : 1));
-	
 	for( i = 0; i < num_cols; i += n ) {
 	    n = num_cols - i;
 	    if (n > 16)
@@ -1426,7 +1420,6 @@ __initfunc(static int fbcon_show_logo( void ))
 	    p->fb_info->fbops->fb_set_cmap(&palette_cmap, 1, fg_console,
 					   p->fb_info);
 	}
-	fb_display[fg_console].cmap.len = old_cmap_len;
     }
 	
     if (depth >= 8) {
