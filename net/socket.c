@@ -855,7 +855,7 @@ int sock_create(int family, int type, int protocol, struct socket **res)
 
 	net_family_read_lock();
 	if (net_families[family] == NULL) {
-		i = -EINVAL;
+		i = -EAFNOSUPPORT;
 		goto out;
 	}
 
