@@ -1,4 +1,4 @@
-/* $Id: timer.h,v 1.14 1997-11-19 15:12:19 jj Exp $
+/* $Id: timer.h,v 1.15 1997-12-18 14:21:43 jj Exp $
  * timer.h:  Definitions for the timer chips on the Sparc.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -82,9 +82,10 @@ extern struct sun4m_timer_regs *sun4m_timers;
 
 struct sun4d_timer_regs {
 	volatile unsigned int l10_timer_limit;
-	volatile unsigned int l10_cur_count;
+	volatile unsigned int l10_cur_countx;
 	volatile unsigned int l10_limit_noclear;
 	volatile unsigned int ctrl;
+	volatile unsigned int l10_cur_count;
 };
 
 extern struct sun4d_timer_regs *sun4d_timers;

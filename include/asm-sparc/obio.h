@@ -1,4 +1,4 @@
-/* $Id: obio.h,v 1.2 1997-11-19 15:12:15 jj Exp $
+/* $Id: obio.h,v 1.3 1997-12-18 14:21:41 jj Exp $
  * obio.h:  Some useful locations in 0xFXXXXXXXX PA obio space on sun4d.
  *
  * Copyright (C) 1997 Jakub Jelinek <jj@sunsite.mff.cuni.cz>
@@ -50,16 +50,18 @@
 #define BW_INTR_TABLE_CLEAR	0x00001080
 #define BW_PRESCALER		0x000010c0
 #define BW_PTIMER_LIMIT		0x00002000
-#define BW_PTIMER_COUNTER	0x00002004
+#define BW_PTIMER_COUNTER2	0x00002004
 #define BW_PTIMER_NDLIMIT	0x00002008
 #define BW_PTIMER_CTRL		0x0000200c
+#define BW_PTIMER_COUNTER	0x00002010
 #define BW_TIMER_LIMIT		0x00003000
-#define BW_TIMER_COUNTER	0x00003004
+#define BW_TIMER_COUNTER2	0x00003004
 #define BW_TIMER_NDLIMIT	0x00003008
 #define BW_TIMER_CTRL		0x0000300c
+#define BW_TIMER_COUNTER	0x00003010
 
 /* BW Control */
-#define BW_CTRL_USER_TIMER	0x00000004	/* Is User Timer enabled */
+#define BW_CTRL_USER_TIMER	0x00000004	/* Is User Timer Free run enabled */
 
 /* Boot Bus */
 #define BB_LOCAL_BASE		0xf0000000
@@ -110,7 +112,7 @@ extern __inline__ unsigned bw_get_prof_limit(int cpu)
 	
 	__asm__ __volatile__ ("lda [%1] %2, %0" :
 			      "=r" (limit) :
-			      "r" (CSR_BASE(cpu) + BW_TIMER_LIMIT),
+			      "r" (CSR_BASE(cpu) + BW_PTIMER_LIMIT),
 			      "i" (ASI_M_CTL));
 	return limit;
 }
@@ -119,7 +121,7 @@ extern __inline__ void bw_set_prof_limit(int cpu, unsigned limit)
 {
 	__asm__ __volatile__ ("sta %0, [%1] %2" : :
 			      "r" (limit),
-			      "r" (CSR_BASE(cpu) + BW_TIMER_LIMIT),
+			      "r" (CSR_BASE(cpu) + BW_PTIMER_LIMIT),
 			      "i" (ASI_M_CTL));
 }
 
@@ -154,7 +156,7 @@ extern __inline__ unsigned cc_get_ipen(void)
 {
 	unsigned pending;
 	
-	__asm__ __volatile__ ("lda [%1] %2, %0" :
+	__asm__ __volatile__ ("lduha [%1] %2, %0" :
 			      "=r" (pending) :
 			      "r" (CC_IPEN),
 			      "i" (ASI_M_MXCC));
@@ -163,9 +165,28 @@ extern __inline__ unsigned cc_get_ipen(void)
 
 extern __inline__ void cc_set_iclr(unsigned clear)
 {
-	__asm__ __volatile__ ("sta %0, [%1] %2" : :
+	__asm__ __volatile__ ("stha %0, [%1] %2" : :
 			      "r" (clear),
 			      "r" (CC_ICLR),
+			      "i" (ASI_M_MXCC));
+}
+
+extern __inline__ unsigned cc_get_imsk(void)
+{
+	unsigned mask;
+	
+	__asm__ __volatile__ ("lduha [%1] %2, %0" :
+			      "=r" (mask) :
+			      "r" (CC_IMSK),
+			      "i" (ASI_M_MXCC));
+	return mask;
+}
+
+extern __inline__ void cc_set_imsk(unsigned mask)
+{
+	__asm__ __volatile__ ("stha %0, [%1] %2" : :
+			      "r" (mask),
+			      "r" (CC_IMSK),
 			      "i" (ASI_M_MXCC));
 }
 

@@ -1,4 +1,4 @@
-/*  $Id: sun4d_irq.c,v 1.1 1997-11-19 15:11:55 jj Exp $
+/*  $Id: sun4d_irq.c,v 1.2 1997-12-18 14:21:17 jj Exp $
  *  arch/sparc/kernel/sun4d_irq.c: 
  *			SS1000/SC2000 interrupt handling.
  *
@@ -406,6 +406,8 @@ static void sun4d_load_profile_irq(int cpu, unsigned int limit)
 __initfunc(static void sun4d_init_timers(void (*counter_fn)(int, void *, struct pt_regs *)))
 {
 	int irq;
+	extern struct prom_cpuinfo linux_cpus[NCPUS];
+	int cpu;
 
 	/* Map the User Timer registers. */
 	sun4d_timers = sparc_alloc_io(BW_LOCAL_BASE+BW_TIMER_LIMIT, 0,
@@ -424,21 +426,11 @@ __initfunc(static void sun4d_init_timers(void (*counter_fn)(int, void *, struct 
 		prom_halt();
 	}
 	
-	/* Enable user timer for CPU 0 in BW */
-	bw_set_ctrl(0, bw_get_ctrl(0) | BW_CTRL_USER_TIMER);
+	/* Enable user timer free run for CPU 0 in BW */
+	/* bw_set_ctrl(0, bw_get_ctrl(0) | BW_CTRL_USER_TIMER); */
     
-	if(linux_num_cpus > 1) {
-		/* FIXME */
-#if 0		
-		int cpu;
-		for(cpu = 0; cpu < 4; cpu++)
-			sun4d_load_profile_irq(cpu, 0);
-#else
-		sun4d_load_profile_irq(0, 0);
-#endif			
-	} else {
-		sun4d_load_profile_irq(0, 0);
-	}
+	for(cpu = 0; cpu < NCPUS; cpu++)
+		sun4d_load_profile_irq(linux_cpus[cpu].mid, 0);
 }
 
 __initfunc(unsigned long sun4d_init_sbi_irq(unsigned long memory_start))
