@@ -43,7 +43,7 @@ ifeq ($(CONFIG_NET_IPIP),y)
 IPV4X_OBJS += ipip.o
 else
   ifeq ($(CONFIG_NET_IPIP),m)
-  M_OBJS += ipip.o
+  MX_OBJS += ipip.o
   endif
 endif
 

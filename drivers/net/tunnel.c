@@ -76,7 +76,7 @@ int init_module(void)
 	
 	if ((dev = dev_alloc("tunl%d", &err)) == NULL)
 		return err;
-	memset(dev, 0, size);
+	memset(dev, 0, sizeof(*dev));
 	dev->init = ipip_tunnel_init;
 	if (register_netdev(dev)) {
 		kfree(dev);
