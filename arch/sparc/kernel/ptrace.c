@@ -911,7 +911,11 @@ asmlinkage void syscall_trace(void)
 		current->pid, current->exit_code);
 #endif
 	if (current->exit_code) {
+		unsigned long flags;
+
+		spin_lock_irqsave(&current->sigmask_lock, flags);
 		current->signal |= (1 << (current->exit_code - 1));
+		spin_unlock_irqrestore(&current->sigmask_lock, flags);
 	}
 	current->exit_code = 0;
 out:

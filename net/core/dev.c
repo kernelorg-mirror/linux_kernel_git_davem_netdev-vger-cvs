@@ -122,7 +122,7 @@ struct packet_type *ptype_all = NULL;		/* Taps */
  *	Device list lock
  */
  
-atomic_t dev_lockct = ATOMIC_INIT;
+atomic_t dev_lockct = ATOMIC_INIT(0);
  
 /*
  *	Our notifier list

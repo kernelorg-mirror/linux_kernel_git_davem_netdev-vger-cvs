@@ -30,6 +30,8 @@ typedef struct { } spinlock_t;
 typedef unsigned char spinlock_t;
 #define SPIN_LOCK_UNLOCKED	0
 
+#define spin_lock_init(lock)	(*(lock) = 0)
+
 extern __inline__ void spin_lock(spinlock_t *lock)
 {
 	register spinlock_t *lp asm("g1");
