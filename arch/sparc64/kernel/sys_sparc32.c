@@ -1,4 +1,4 @@
-/* $Id: sys_sparc32.c,v 1.46 1997-08-02 02:31:02 davem Exp $
+/* $Id: sys_sparc32.c,v 1.47 1997-08-03 09:07:02 davem Exp $
  * sys_sparc32.c: Conversion between 32bit and 64bit native syscalls.
  *
  * Copyright (C) 1997 Jakub Jelinek (jj@sunsite.mff.cuni.cz)
@@ -87,10 +87,11 @@ static unsigned long name_page_cache32 = 0;
 
 void putname32(char * name)
 {
-	if (name_page_cache32 == 0)
-		name_page_cache32 = (unsigned long) name;
-	else
-		free_page((unsigned long) name);
+	unsigned long page;
+
+	page = xchg(&name_page_cache32, ((unsigned long)name));
+	if(page)
+		free_page(page);
 }
 
 int getname32(u32 filename, char **result)
@@ -98,8 +99,7 @@ int getname32(u32 filename, char **result)
 	unsigned long page;
 	int retval;
 
-	page = name_page_cache32;
-	name_page_cache32 = 0;
+	page = xchg(&name_page_cache32, NULL);
 	if (!page) {
 		page = __get_free_page(GFP_KERNEL);
 		if (!page)
