@@ -107,4 +107,3 @@ extern inline void enable_bh(int nr)
 }
 
 #endif
-

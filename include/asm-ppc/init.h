@@ -26,13 +26,13 @@
 #define __openfirmwarefunc(__argopenfirmware) \
 	__argopenfirmware __openfirmware; \
 	__argopenfirmware
-
-#define __cacheline_aligned __attribute__ \
-			 ((__section__ (".data.cacheline_aligned")))
 	
 #define __INIT		.section	".text.init",#alloc,#execinstr
 #define __FINIT	.previous
 #define __INITDATA	.section	".data.init",#alloc,#write
+
+#define __cacheline_aligned __attribute__ \
+			 ((__section__ (".data.cacheline_aligned")))
 
 #else /* not egcs */
 
@@ -56,7 +56,6 @@
 #define __openfirmwaredata
 #define __openfirmwarefunc(x) x
 
-#define __cacheline_aligned 
-
+#define __cacheline_aligned
 #endif /* egcs */
 #endif
