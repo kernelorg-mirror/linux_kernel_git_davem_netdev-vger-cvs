@@ -1,4 +1,4 @@
-/* $Id: bwtwofb.c,v 1.9 1999-09-21 14:38:45 davem Exp $
+/* $Id: bwtwofb.c,v 1.10 1999-10-10 03:54:45 anton Exp $
  * bwtwofb.c: BWtwo frame buffer driver
  *
  * Copyright (C) 1998 Jakub Jelinek   (jj@ultra.linux.cz)
@@ -236,12 +236,13 @@ char __init *bwtwofb_init(struct fb_info_sbusfb *fb)
 #ifndef CONFIG_SUN4
 	fb->blank = bw2_blank;
 	fb->unblank = bw2_unblank;
-#endif
-	fb->margins = bw2_margins;
-	
-	prom_getproperty(sbdp->prom_node, "address",
+
+	prom_getproperty(fb->sbdp->prom_node, "address",
 			 (char *)&vaddr, sizeof(vaddr));
 	fb->physbase = __get_phys((unsigned long)vaddr);
+
+#endif
+	fb->margins = bw2_margins;
 	fb->mmap_map = bw2_mmap_map;
 
 #ifdef __sparc_v9__
