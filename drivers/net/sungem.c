@@ -1,4 +1,4 @@
-/* $Id: sungem.c,v 1.27 2001-10-17 06:27:58 davem Exp $
+/* $Id: sungem.c,v 1.28 2001-10-17 06:33:32 davem Exp $
  * sungem.c: Sun GEM ethernet driver.
  *
  * Copyright (C) 2000, 2001 David S. Miller (davem@redhat.com)
@@ -1829,10 +1829,10 @@ static int __devinit gem_get_device_address(struct gem *gp)
 {
 #if defined(__sparc__) || defined(CONFIG_ALL_PPC)
 	struct net_device *dev = gp->dev;
-	struct pci_dev *pdev = gp->pdev;
 #endif
 
 #ifdef __sparc__
+	struct pci_dev *pdev = gp->pdev;
 	struct pcidev_cookie *pcp = pdev->sysdata;
 	int node = -1;
 
@@ -1848,11 +1848,9 @@ static int __devinit gem_get_device_address(struct gem *gp)
 		memcpy(dev->dev_addr, idprom->id_ethaddr, 6);
 #endif
 #ifdef CONFIG_ALL_PPC
-	struct device_node *gem_node;
 	unsigned char *addr;
 
-	gem_node = pci_device_to_OF_node(pdev);
-	addr = get_property(gem_node, "local-mac-address", NULL);
+	addr = get_property(gp->of_node, "local-mac-address", NULL);
 	if (addr == NULL) {
 		printk("\n");
 		printk(KERN_ERR "%s: can't get mac-address\n", dev->name);
@@ -1875,6 +1873,12 @@ static int __devinit gem_init_one(struct pci_dev *pdev,
 	if (gem_version_printed++ == 0)
 		printk(KERN_INFO "%s", version);
 
+	/* Apple gmac note: during probe, the chip is powered up by
+	 * the arch code to allow the code below to work (and to let
+	 * the chip be probed on the config space. It won't stay powered
+	 * up until the interface is brought up however, so we can't rely
+	 * on register configuration done at this point.
+	 */
 	err = pci_enable_device(pdev);
 	if (err) {
 		printk(KERN_ERR PFX "Cannot enable MMIO operation, "
@@ -1943,8 +1947,13 @@ static int __devinit gem_init_one(struct pci_dev *pdev,
 		goto err_out_free_mmio_res;
 	}
 
-	if (gem_check_invariants(gp))
-		goto err_out_iounmap;
+	/* On Apple's, we might not access the hardware at that point */
+	if (pdev->vendor != PCI_VENDOR_ID_APPLE) {
+		gem_stop(gp, gp->regs);
+		if (gem_check_invariants(gp))
+			goto err_out_iounmap;
+		gp->hw_running = 1;
+	}
 
 	/* It is guarenteed that the returned buffer will be at least
 	 * PAGE_SIZE aligned.
@@ -1963,6 +1972,9 @@ static int __devinit gem_init_one(struct pci_dev *pdev,
 	printk(KERN_INFO "%s: Sun GEM (PCI) 10/100/1000BaseT Ethernet ",
 	       dev->name);
 
+#ifdef CONFIG_ALL_PPC
+	gp->of_node = pci_device_to_OF_node(pdev);
+#endif	
 	if (gem_get_device_address(gp))
 		goto err_out_iounmap;
 
@@ -2024,6 +2036,9 @@ static void __devexit gem_remove_one(struct pci_dev *pdev)
 		iounmap((void *) gp->regs);
 		release_mem_region(pci_resource_start(pdev, 0),
 				   pci_resource_len(pdev, 0));
+#ifdef CONFIG_ALL_PPC
+		pmac_call_feature(PMAC_FTR_GMAC_ENABLE, gp->of_node, 0, 0);
+#endif		
 		kfree(dev);
 
 		pci_set_drvdata(pdev, NULL);
