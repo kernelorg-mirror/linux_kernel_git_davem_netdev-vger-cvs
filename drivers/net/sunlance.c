@@ -849,6 +849,7 @@ static void lance_set_multicast (struct device *dev)
 	        udelay (100);
 		if (!shown++)
 			printk ("Waiting for tx buffers to empty\n");
+		timeout -= 20;
 	}
 	ll->rap = LE_CSR0;
 	ll->rdp = LE_C0_STOP;
