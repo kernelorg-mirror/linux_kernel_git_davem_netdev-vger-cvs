@@ -116,20 +116,21 @@ fill_sbus_device(int nd, struct linux_sbus_device *sbus_dev, unsigned long mem_s
 unsigned long
 probe_sbus(int cpu_child_node, unsigned long mem_start)
 {
-  register int nd, espnd;
+  register int nd, espnd=0;
   register char* lbuf;
   unsigned int sbus_clock;
   struct linux_sbus_device *this_dev;
 
-  nd = cpu_child_node;
-
-  lbuf = (char *) 0;
-
-  while((nd = prom_nextnode(nd)) != 0) {
-    lbuf = prom_getstr(nd, "name");
-    if(strcmp(lbuf, "sbus") == 0)
-      break;
-  };
+  if((nd = find_node(cpu_child_node, "sbus")) == 0) {
+	  if((nd = find_node(cpu_child_node, "iommu")) == 0 ||
+	     (nd = prom_nextchild(nd)) == 0 ||
+	     (nd = find_node(nd, "sbus")) == 0)
+	  {
+		  /* No reason to run further - the data access trap will occur. */
+		  printk("sbus not found, halting\n");
+		  prom_halt();
+	  }
+  }
 
   sbus_clock = prom_getint_default(nd, "clock-frequency", 0xdeadbeef);
   if(sbus_clock==0xdeadbeef) sbus_clock = (25*1000*1000);
@@ -138,6 +139,7 @@ probe_sbus(int cpu_child_node, unsigned long mem_start)
 		(((sbus_clock/1000)%1000) + 1000) : 0));
 
   /* For now we only handle one SBus. */
+  lbuf = prom_getstr(nd, "name");
   Linux_SBus.prom_node = nd;
   Linux_SBus.prom_name = (char *) mem_start;
   mem_start += (unsigned long) strlen(lbuf)+1;
@@ -172,9 +174,11 @@ probe_sbus(int cpu_child_node, unsigned long mem_start)
       espnd = nd;
     };
   };
+#ifndef CONFIG_SUN4M
   mem_start = probe_dma(mem_start);
 
   mem_start = probe_esp(espnd, mem_start);
+#endif
   printk("\n");
 
   return STRUCT_ALIGN(mem_start);  /* I take no chances ;) */
