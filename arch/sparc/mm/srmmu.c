@@ -1,4 +1,4 @@
-/* $Id: srmmu.c,v 1.23 1995-12-02 20:04:55 davem Exp $
+/* $Id: srmmu.c,v 1.24 1995-12-26 02:23:57 davem Exp $
  * srmmu.c:  SRMMU specific routines for memory management.
  *
  * Copyright (C) 1995 David S. Miller  (davem@caip.rutgers.edu)
@@ -823,7 +823,7 @@ void srmmu_update_mmu_cache(struct vm_area_struct * vma,
 }
 
 void
-srmmu_fork_hook(void *vtask, unsigned long kthread_usp)
+srmmu_fork_hook(void *vtask)
 {
 	return; /* XXX */
 }
@@ -842,12 +842,6 @@ srmmu_release_hook(void *vtask)
 
 void
 srmmu_flush_hook(void *vtask)
-{
-	return; /* XXX */
-}
-
-void
-srmmu_task_cacheflush(void *vtask)
 {
 	return; /* XXX */
 }
@@ -955,7 +949,6 @@ ld_mmu_srmmu(void)
 	mmu_fork_hook = srmmu_fork_hook;
 	mmu_release_hook = srmmu_release_hook;
 	mmu_flush_hook = srmmu_flush_hook;
-	mmu_task_cacheflush = srmmu_task_cacheflush;
 	mmu_lockarea = srmmu_lockarea;
 	mmu_unlockarea = srmmu_unlockarea;
 	mmu_get_scsi_buffer = srmmu_get_scsi_buffer;

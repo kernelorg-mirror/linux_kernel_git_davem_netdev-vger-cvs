@@ -1,4 +1,4 @@
-/* $Id: sun4c.c,v 1.65 1995-12-25 23:31:33 davem Exp $
+/* $Id: sun4c.c,v 1.66 1995-12-26 02:24:02 davem Exp $
  * sun4c.c:  Sun4C specific mm routines.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -1252,14 +1252,14 @@ void sun4c_lock_entire_kernel(unsigned long start_mem)
 	}
 }
 
-static void sun4c_fork_hook(void *vtask, unsigned long kthread_usp)
+static void sun4c_fork_hook(void *vtask)
 {
 	struct task_struct *new_task = vtask;
 	unsigned long flags;
 
-	if(kthread_usp) {
+	if(new_task->tss.flags & SPARC_FLAG_KTHREAD) {
 		save_flags(flags); cli();
-		sun4c_lock_tlb_entry(kthread_usp);
+		sun4c_lock_tlb_entry(new_task->tss.kthr_stack);
 		restore_flags(flags);
 	}
 	sun4c_lockarea((char *) new_task, sizeof(*new_task));
@@ -1272,12 +1272,8 @@ static void sun4c_release_hook(void *vtask)
 
 	if(old_task == &init_task)
 		panic("AIEEE releasing swapper");
-	if(old_task->tss.flags & SPARC_FLAG_KTHREAD) {
-		struct pt_regs *regs;
-
-		regs = (struct pt_regs *) (old_task->saved_kernel_stack + REGWIN_SZ);
-		sun4c_unlock_tlb_entry(regs->u_regs[UREG_FP] & PAGE_MASK);
-	}
+	if(old_task->tss.flags & SPARC_FLAG_KTHREAD)
+		sun4c_unlock_tlb_entry(old_task->tss.kthr_stack);
 	sun4c_unlockarea((char *) old_task->kernel_stack_page, (PAGE_SIZE * 2));
 	sun4c_unlockarea((char *) old_task, sizeof(*old_task));
 }
@@ -1287,33 +1283,11 @@ static void sun4c_flush_hook(void *vtask)
 	struct task_struct *tsk = vtask;
 
 	if(tsk->tss.flags & SPARC_FLAG_KTHREAD) {
-		struct pt_regs *regs;
-
-		tsk->tss.flags &= ~SPARC_FLAG_KTHREAD;
-
 		/* Exec'ing out of a kernel thread, needs a context.
 		 * But first release the kernel thread user stack.
 		 */
-		regs = (struct pt_regs *) (tsk->saved_kernel_stack + REGWIN_SZ);
-		sun4c_unlock_tlb_entry(regs->u_regs[UREG_FP] & PAGE_MASK);
+		sun4c_unlock_tlb_entry(tsk->tss.kthr_stack);
 		sun4c_alloc_context(tsk->mm);
-	}
-}
-
-static void sun4c_task_cacheflush(void *vtask)
-{
-	struct task_struct *otsk = vtask;
-
-	flush_user_windows();
-	if(otsk->mm->context != -1) {
-		unsigned long flags;
-		int ctx = get_context();
-
-		save_flags(flags);
-		set_context(otsk->mm->context);
-		sun4c_flush_context();
-		set_context(ctx);
-		restore_flags(flags);
 	}
 }
 
@@ -1445,7 +1419,6 @@ void ld_mmu_sun4c(void)
 	mmu_fork_hook = sun4c_fork_hook;
 	mmu_release_hook = sun4c_release_hook;
 	mmu_flush_hook = sun4c_flush_hook;
-	mmu_task_cacheflush = sun4c_task_cacheflush;
 	mmu_lockarea = sun4c_lockarea;
 	mmu_unlockarea = sun4c_unlockarea;
 	mmu_get_scsi_buffer = sun4c_get_scsi_buffer;

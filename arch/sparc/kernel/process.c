@@ -1,4 +1,4 @@
-/*  $Id: process.c,v 1.33 1995-12-17 09:00:48 davem Exp $
+/*  $Id: process.c,v 1.34 1995-12-26 02:23:40 davem Exp $
  *  linux/arch/sparc/kernel/process.c
  *
  *  Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -101,6 +101,8 @@ void exit_thread(void)
 void release_thread(struct task_struct *dead_task)
 {
 	mmu_release_hook(dead_task);
+	if(dead_task->tss.flags & SPARC_FLAG_KTHREAD)
+		free_page(dead_task->tss.kthr_stack);
 }
 
 void flush_thread(void)
@@ -125,6 +127,8 @@ void flush_thread(void)
 	memset(&current->tss.rwbuf_stkptrs[0], 0,
 	       (sizeof(unsigned long) * NSWINS));
 	mmu_flush_hook(current);
+	if(current->tss.flags & SPARC_FLAG_KTHREAD)
+		free_page(current->tss.kthr_stack);
 	/* Now, this task is no longer a kernel thread. */
 	current->tss.flags &= ~SPARC_FLAG_KTHREAD;
 }
@@ -138,12 +142,11 @@ void flush_thread(void)
  * NOTE: We have a seperate fork kpsr/kwim because
  *       the parent could change these values between
  *       sys_fork invocation and when we reach here
- *       if the parent sleep while trying to allocate
- *       the task_struct and kernel stack in do_fork().
+ *       if the parent should sleep while trying to
+ *       allocate the task_struct and kernel stack in
+ *       do_fork().
  */
 extern void ret_sys_call(void);
-extern void breakpoint(void);
-extern unsigned long nwindows;
 
 void copy_thread(int nr, unsigned long clone_flags, unsigned long sp,
 		 struct task_struct *p, struct pt_regs *regs)
@@ -180,11 +183,10 @@ void copy_thread(int nr, unsigned long clone_flags, unsigned long sp,
 	 * successfully.
 	 */
 	if(regs->psr & PSR_PS) {
-		unsigned long n_stack = get_free_page(GFP_KERNEL);
-
-		childregs->u_regs[UREG_FP] = (n_stack | (sp & 0xfff));
-		memcpy((char *)n_stack,(char *)(sp & PAGE_MASK),PAGE_SIZE);
-		kthread_usp = n_stack;
+		p->tss.kthr_stack = get_free_page(GFP_KERNEL);
+		if(!p->tss.kthr_stack)
+			panic("Cannot allocate kernel thread stack space.");
+		childregs->u_regs[UREG_FP] = p->tss.kthr_stack + (PAGE_SIZE - REGWIN_SZ);
 		p->tss.flags |= SPARC_FLAG_KTHREAD;
 	} else
 		p->tss.flags &= ~SPARC_FLAG_KTHREAD;
@@ -196,7 +198,7 @@ void copy_thread(int nr, unsigned long clone_flags, unsigned long sp,
 	/* Set the return value for the parent. */
 	regs->u_regs[UREG_I1] = 0;
 
-	mmu_fork_hook(p, kthread_usp);
+	mmu_fork_hook(p);
 }
 
 /*

@@ -1,4 +1,4 @@
-/* $Id: loadmmu.c,v 1.14 1995-12-02 20:04:52 davem Exp $
+/* $Id: loadmmu.c,v 1.15 1995-12-26 02:23:54 davem Exp $
  * loadmmu.c:  This code loads up all the mm function pointers once the
  *             machine type has been determined.  It also sets the static
  *             mmu values such as PAGE_NONE, etc.
@@ -17,10 +17,9 @@ struct ctx_list ctx_free;
 struct ctx_list ctx_used;
 
 void (*mmu_exit_hook)(void *);
-void (*mmu_fork_hook)(void *, unsigned long);
+void (*mmu_fork_hook)(void *);
 void (*mmu_release_hook)(void *);
 void (*mmu_flush_hook)(void *);
-void (*mmu_task_cacheflush)(void *);
 
 char *(*mmu_lockarea)(char *, unsigned long);
 void  (*mmu_unlockarea)(char *, unsigned long);
