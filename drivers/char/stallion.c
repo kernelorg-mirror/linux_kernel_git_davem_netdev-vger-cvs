@@ -2798,8 +2798,8 @@ static inline int stl_initpcibrd(int brdtype, struct pci_dev *devp)
  */
 #if DEBUG
 	printk("%s(%d): BAR[]=%x,%x,%x,%x IRQ=%x\n", __FILE__, __LINE__,
-		devp->base_address[0], devp->base_address[1],
-		devp->base_address[2], devp->base_address[3], devp->irq);
+		devp->resource[0].start, devp->resource[1].start,
+		devp->resource[2].start, devp->resource[3].start, devp->irq);
 #endif
 
 /*
@@ -2808,22 +2808,16 @@ static inline int stl_initpcibrd(int brdtype, struct pci_dev *devp)
  */
 	switch (brdtype) {
 	case BRD_ECHPCI:
-		brdp->ioaddr2 = (devp->base_address[0] &
-			PCI_BASE_ADDRESS_IO_MASK);
-		brdp->ioaddr1 = (devp->base_address[1] &
-			PCI_BASE_ADDRESS_IO_MASK);
+		brdp->ioaddr2 = devp->resource[0].start;
+		brdp->ioaddr1 = devp->resource[1].start;
 		break;
 	case BRD_ECH64PCI:
-		brdp->ioaddr2 = (devp->base_address[2] &
-			PCI_BASE_ADDRESS_IO_MASK);
-		brdp->ioaddr1 = (devp->base_address[1] &
-			PCI_BASE_ADDRESS_IO_MASK);
+		brdp->ioaddr2 = devp->resource[2].start;
+		brdp->ioaddr1 = devp->resource[1].start;
 		break;
 	case BRD_EASYIOPCI:
-		brdp->ioaddr1 = (devp->base_address[2] &
-			PCI_BASE_ADDRESS_IO_MASK);
-		brdp->ioaddr2 = (devp->base_address[1] &
-			PCI_BASE_ADDRESS_IO_MASK);
+		brdp->ioaddr1 = devp->resource[2].start;
+		brdp->ioaddr2 = devp->resource[1].start;
 		break;
 	default:
 		printk("STALLION: unknown PCI board type=%d\n", brdtype);

@@ -1935,7 +1935,7 @@ imsttfb_init(void))
 			pci_write_config_word(pdev, PCI_COMMAND, cmd);
 		}
 
-		addr = pdev->base_address[0] & PCI_BASE_ADDRESS_MEM_MASK;
+		addr = pdev->resource[0].start;
 		if (!addr)
 			continue;
 

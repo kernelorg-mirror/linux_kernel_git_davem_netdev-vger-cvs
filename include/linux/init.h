@@ -57,8 +57,7 @@ typedef int (*initcall_t)(void);
 extern initcall_t __initcall_start, __initcall_end;
 
 #define __initcall(fn)								\
-	static __attribute__ ((unused,__section__ (".initcall.init")))		\
-		initcall_t __initcall_##fn = fn
+	static initcall_t __initcall_##fn __init_call = fn
 
 /*
  * Used for kernel command line parameter setup
@@ -70,20 +69,20 @@ struct kernel_param {
 
 extern struct kernel_param __setup_start, __setup_end;
 
-#define __setup(str, fn)							\
-	static __attribute__ ((__section__ (".data.init")))			\
-		char __setup_str_##fn[] = str;					\
-	static __attribute__ ((unused,__section__ (".setup.init")))		\
-		struct kernel_param __setup_##fn = { __setup_str_##fn, fn }
+#define __setup(str, fn)								\
+	static char __setup_str_##fn[] __initdata = str;				\
+	static struct kernel_param __setup_##fn __initsetup = { __setup_str_##fn, fn }
 
 /*
  * Mark functions and data as being only used at initialization
  * or exit time.
  */
-#define __init __attribute__ ((__section__ (".text.init")))
-#define __exit __attribute__ ((unused, __section__(".text.init")))
-#define __initdata __attribute__ ((__section__ (".data.init")))
-#define __exitdata __attribute__ ((unused, __section__ (".data.init")))
+#define __init		__attribute__ ((__section__ (".text.init")))
+#define __exit		__attribute__ ((unused, __section__(".text.init")))
+#define __initdata	__attribute__ ((__section__ (".data.init")))
+#define __exitdata	__attribute__ ((unused, __section__ (".data.init")))
+#define __initsetup	__attribute__ ((unused,__section__ (".setup.init")))
+#define __init_call	__attribute__ ((unused,__section__ (".initcall.init")))
 
 #define __initfunc(__arginit) \
 	__arginit __init; \
@@ -93,9 +92,6 @@ extern struct kernel_param __setup_start, __setup_end;
 #define __INIT		.section	".text.init","ax"
 #define __FINIT		.previous
 #define __INITDATA	.section	".data.init","aw"
-
-#define __cacheline_aligned __attribute__ \
-			 ((__section__ (".data.cacheline_aligned")))
 
 #define module_init(x)	__initcall(x);
 #define module_exit(x)	/* nothing */
@@ -113,12 +109,18 @@ extern struct kernel_param __setup_start, __setup_end;
 #define __FINIT
 #define __INITDATA
 
+/* Not sure what version aliases were introduced in, but certainly in 2.95.  */
+#if __GNUC__ > 2 || (__GNUC__ == 2 && __GNUC_MINOR__ >= 95)
+#define module_init(x)	int init_module(void) __attribute__((alias(#x)));
+#define module_exit(x)	void cleanup_module(void) __attribute__((alias(#x)));
+#else
 #define module_init(x)	int init_module(void) { return x(); }
 #define module_exit(x)	void cleanup_module(void) { x(); }
+#endif
 
 #endif
 
-#if __GNUC__ >= 2 && __GNUC_MINOR__ >= 8
+#if __GNUC__ > 2 || (__GNUC__ == 2 && __GNUC_MINOR__ >= 8)
 #define __initlocaldata  __initdata
 #else
 #define __initlocaldata

@@ -1147,7 +1147,7 @@ __initfunc(void cyber2000fb_init(void))
 	if (!dev)
 		return;
 
-	CyberRegs = bus_to_virt(dev->base_address[0]) + 0x00800000;/*FIXME*/
+	CyberRegs = bus_to_virt(dev->resource[0].start) + 0x00800000;/*FIXME*/
 
 	cyber2000_outb(0x18, 0x46e8);
 	cyber2000_outb(0x01, 0x102);
@@ -1156,10 +1156,10 @@ __initfunc(void cyber2000fb_init(void))
 	cyber2000fb_init_fbinfo();
 
 	current_par.currcon		= -1;
-	current_par.screen_base_p	= 0x80000000 + dev->base_address[0];
-	current_par.screen_base		= (u_int)bus_to_virt(dev->base_address[0]);
+	current_par.screen_base_p	= 0x80000000 + dev->resource[0].start;
+	current_par.screen_base		= (u_int)bus_to_virt(dev->resource[0].start);
 	current_par.screen_size		= 0x00200000;
-	current_par.regs_base_p		= 0x80800000 + dev->base_address[0];
+	current_par.regs_base_p		= 0x80800000 + dev->resource[0].start;
 
 	cyber2000fb_set_var(&init_var, -1, &fb_info);
 

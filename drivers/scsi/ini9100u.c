@@ -348,7 +348,7 @@ int tul_NewReturnNumberOfAdapters(void)
 				dRegValue = 0;
 			wBIOS = (wBIOS << 8) + ((UWORD) ((dRegValue & 0xFF00) >> 8));
 			if (Addi91u_into_Adapter_table(wBIOS,
-							(pDev->base_address[0] & 0xFFFE),
+							(pDev->resource[0].start & 0xFFFE),
 						       	pDev->irq,
 						       	pDev->bus->number,
 					       		(pDev->devfn >> 3)
@@ -433,7 +433,7 @@ int tul_ReturnNumberOfAdapters(void)
 #if LINUX_VERSION_CODE > CVT_LINUX_VERSION(2,1,92)
 					bPCIBusNum = pdev->bus->number;
 					bPCIDeviceNum = pdev->devfn;
-					dRegValue = pdev->base_address[0];
+					dRegValue = pdev->resource[0].start;
 					if (dRegValue == -1) {	/* Check return code            */
 						printk("\n\ri91u: tulip read configuration error.\n");
 						return (0);	/* Read configuration space error  */
@@ -467,8 +467,8 @@ int tul_ReturnNumberOfAdapters(void)
 					pcibios_read_config_word(pci_bus, pci_devfn, PCI_COMMAND, &command);
 					pcibios_write_config_word(pci_bus, pci_devfn, PCI_COMMAND,
 								  command | PCI_COMMAND_MASTER | PCI_COMMAND_IO);
-#endif
 					wBASE &= PCI_BASE_ADDRESS_IO_MASK;
+#endif
 					wBIOS = TUL_RDWORD(wBASE, 0x50);
 
 #ifdef MMAPIO

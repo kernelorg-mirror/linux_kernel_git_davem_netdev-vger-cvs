@@ -497,13 +497,13 @@ int tulip_probe(struct device *dev)
 			continue;
 		}
 #if LINUX_VERSION_CODE >= 0x20155
-		pci_ioaddr = pci_find_slot(pci_bus, pci_device_fn)->base_address[0];
+		pci_ioaddr = pci_find_slot(pci_bus, pci_device_fn)->resource[0].start;
 #else
 		pcibios_read_config_dword(pci_bus, pci_device_fn, PCI_BASE_ADDRESS_0,
 								  &pci_ioaddr);
-#endif
 		/* Remove I/O space marker in bit 0. */
 		pci_ioaddr &= ~3;
+#endif
 
 		if (tulip_debug > 2)
 			printk(KERN_DEBUG "Found %s at I/O %#lx.\n",
@@ -574,7 +574,7 @@ static struct device *tulip_probe1(int pci_bus, int pci_device_fn,
 
 #if LINUX_VERSION_CODE >= 0x20155
 	irq = pci_find_slot(pci_bus, pci_device_fn)->irq;
-	ioaddr = pci_find_slot(pci_bus, pci_device_fn)->base_address[0];
+	ioaddr = pci_find_slot(pci_bus, pci_device_fn)->resource[0].start;
 #else
 	{
 		u8 pci_irq_line;
@@ -585,10 +585,11 @@ static struct device *tulip_probe1(int pci_bus, int pci_device_fn,
 								  &pci_ioaddr);
 		irq = pci_irq_line;
 		ioaddr = pci_ioaddr;
+
+		/* Remove I/O space marker in bit 0. */
+		ioaddr &= ~3;
 	}
 #endif
-	/* Remove I/O space marker in bit 0. */
-	ioaddr &= ~3;
 
 	printk(KERN_INFO "%s: %s at %#3lx,",
 		   dev->name, tulip_tbl[chip_id].chip_name, ioaddr);

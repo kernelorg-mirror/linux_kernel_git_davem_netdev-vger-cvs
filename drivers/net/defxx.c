@@ -549,7 +549,7 @@ int __init dfx_probe(struct device *dev)
 
 				/* Get I/O base address from PCI Configuration Space */
 
-				port = pdev->base_address[1] & PCI_BASE_ADDRESS_IO_MASK;
+				port = pdev->resource[1].start;
 
 				/* Verify port address range is not already being used */
 

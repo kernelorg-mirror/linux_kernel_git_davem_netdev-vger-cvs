@@ -2607,14 +2607,12 @@ static int found_ohci(int irq, void* mem_base)
  */
 static int init_ohci(struct pci_dev *dev)
 {
-	unsigned long mem_base = dev->base_address[0];
+	struct resource *rp = &dev->base_address[0];
+	unsigned long mem_base = rp->start;
 	
 	/* If its OHCI, its memory */
-	if (mem_base & PCI_BASE_ADDRESS_SPACE_IO)
+	if (rp->flags & IORESOURCE_IOPORT)
 		return -ENODEV;
-
-	/* Get the memory address and map it for IO */
-	mem_base &= PCI_BASE_ADDRESS_MEM_MASK;
 
 	/* no interrupt won't work... */
 	if (dev->irq == 0) {

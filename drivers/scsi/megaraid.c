@@ -1274,18 +1274,22 @@ int findCard (Scsi_Host_Template * pHostTmpl,
     pcibios_read_config_byte (pciBus, pciDevFun,
 			      PCI_INTERRUPT_LINE,
 			      &megaIrq);
+    if (flag & BOARD_QUARTZ) {
+      megaBase &= PCI_BASE_ADDRESS_MEM_MASK;
+    }
+    else {
+      megaBase &= PCI_BASE_ADDRESS_IO_MASK;
+    }
 #else
-    megaBase = pdev->base_address[0];
+    megaBase = pdev->resource[0].start;
     megaIrq  = pdev->irq;
 #endif
     pciIdx++;
 
     if (flag & BOARD_QUARTZ) {
-      megaBase &= PCI_BASE_ADDRESS_MEM_MASK;
       megaBase = (long) ioremap (megaBase, 128);
     }
     else {
-      megaBase &= PCI_BASE_ADDRESS_IO_MASK;
       megaBase += 0x10;
     }
 

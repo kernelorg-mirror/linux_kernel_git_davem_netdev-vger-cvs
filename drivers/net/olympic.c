@@ -186,10 +186,10 @@ __initfunc(static int olympic_scan(struct device *dev))
 			printk("pci_device: %p, dev:%p, dev->priv: %p\n", pci_device, dev, dev->priv);
 #endif 
 			dev->irq=pci_device->irq;
-			dev->base_addr=pci_device->base_address[0] & (~3);
+			dev->base_addr=pci_device->resource[0].start;
 			dev->init=&olympic_init;
-			olympic_priv->olympic_mmio=ioremap(pci_device->base_address[1],256);
-			olympic_priv->olympic_lap=ioremap(pci_device->base_address[2],2048);
+			olympic_priv->olympic_mmio=ioremap(pci_device->resource[1].start,256);
+			olympic_priv->olympic_lap=ioremap(pci_device->resource[2].start,2048);
 			
 			if ((pkt_buf_sz[card_no] < 100) || (pkt_buf_sz[card_no] > 18000) )
 				olympic_priv->pkt_buf_sz = PKT_BUF_SZ ; 
@@ -1479,7 +1479,7 @@ static int olympic_proc_info(char *buffer, char **start, off_t offset, int lengt
 	
 		for (dev = dev_base; dev != NULL; dev = dev->next) 
 		{
-			if (dev->base_addr == (pci_device->base_address[0] & (~3)) ) { /* Yep, an Olympic device */	
+			if (dev->base_addr == (pci_device->resource[0].start) ) { /* Yep, an Olympic device */	
 				size = sprintf_info(buffer+len, dev);
 				len+=size;
 				pos=begin+len;

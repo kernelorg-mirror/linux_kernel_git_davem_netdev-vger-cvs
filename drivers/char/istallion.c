@@ -4671,16 +4671,16 @@ static inline int stli_initpcibrd(int brdtype, struct pci_dev *devp)
 
 #if DEBUG
 	printk("%s(%d): BAR[]=%x,%x,%x,%x\n", __FILE__, __LINE__,
-		devp->base_address[0], devp->base_address[1],
-		devp->base_address[2], devp->base_address[3]);
+		devp->resource[0].start, devp->resource[1].start,
+		devp->resource[2].start, devp->resource[3].start);
 #endif
 
 /*
  *	We have all resources from the board, so lets setup the actual
  *	board structure now.
  */
-	brdp->iobase = (devp->base_address[3] & PCI_BASE_ADDRESS_IO_MASK);
-	brdp->memaddr = (devp->base_address[2] & PCI_BASE_ADDRESS_MEM_MASK);
+	brdp->iobase = devp->resource[3].start;
+	brdp->memaddr = devp->resource[2].start;
 	stli_brdinit(brdp);
 
 	return(0);

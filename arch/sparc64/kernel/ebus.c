@@ -1,4 +1,4 @@
-/* $Id: ebus.c,v 1.36 1999-05-04 03:21:42 davem Exp $
+/* $Id: ebus.c,v 1.37 1999-08-06 01:42:46 davem Exp $
  * ebus.c: PCI to EBus bridge device.
  *
  * Copyright (C) 1997  Eddie C. Dost  (ecd@skynet.be)
@@ -172,7 +172,7 @@ __initfunc(void fill_ebus_device(int node, struct linux_ebus_device *dev))
 	for (i = 0; i < dev->num_addrs; i++) {
 		n = (regs[i].which_io - 0x10) >> 2;
 
-		dev->base_address[i] = dev->bus->self->base_address[n];
+		dev->base_address[i] = dev->bus->self->resource[n].start;
 		dev->base_address[i] += (unsigned long)regs[i].phys_addr;
 	}
 
@@ -317,7 +317,7 @@ __initfunc(void ebus_init(void))
 		}
 		nreg = len / sizeof(struct linux_prom_pci_registers);
 
-		base = &ebus->self->base_address[0];
+		base = &ebus->self->resource[0].start;
 		for (reg = 0; reg < nreg; reg++) {
 			if (!(regs[reg].phys_hi & 0x03000000))
 				continue;

@@ -1974,7 +1974,7 @@ __initfunc(int register_PCI(int i, unsigned int bus, unsigned int device_fn))
 		return 0;
 
 #if (LINUX_VERSION_CODE >= 0x020163) /* 2.1.99 */
-	rcktpt_io_addr[i] = dev->base_address[0] & PCI_BASE_ADDRESS_IO_MASK;
+	rcktpt_io_addr[i] = dev->resource[0].start;
 #else
 	ret = pcibios_read_config_dword(bus, device_fn, PCI_BASE_ADDRESS_0,
 		&port);

@@ -1188,7 +1188,7 @@ static int isp1020_init(struct Scsi_Host *sh)
 		printk("qlogicisp : error reading PCI configuration\n");
 		return 1;
 	}
-	io_base = pdev->base_address[0];
+	io_base = pdev->resource[0].start;
 	irq = pdev->irq;
 
 	if (pdev->vendor != PCI_VENDOR_ID_QLOGIC) {
@@ -1212,9 +1212,8 @@ static int isp1020_init(struct Scsi_Host *sh)
 	pci_write_config_byte(pdev, PCI_LATENCY_TIMER, 64);
 #endif
 
-	if (command & PCI_COMMAND_IO && (io_base & 3) == 1)
-		io_base &= PCI_BASE_ADDRESS_IO_MASK;
-	else {
+	if (!(command & PCI_COMMAND_IO) ||
+	    !(pdev->resource[0].flags & IORESOURCE_IOPORT)) {
 		printk("qlogicisp : i/o mapping is disabled\n");
 		return 1;
 	}

@@ -1823,7 +1823,7 @@ int Pci2220i_Detect (Scsi_Host_Template *tpnt)
 		memset (padapter, 0, sizeof (ADAPTER2220I));
 
 #if LINUX_VERSION_CODE > LINUXVERSION(2,1,92)
-		zs = pdev->base_address[1] & 0xFFFE;
+		zs = pdev->resource[1].start;
 #else
 		pcibios_read_config_word (pci_bus, pci_device_fn, PCI_BASE_ADDRESS_1, &zs);
 		zs &= 0xFFFE;
@@ -1836,7 +1836,7 @@ int Pci2220i_Detect (Scsi_Host_Template *tpnt)
 		padapter->regScratchPad	= zs + RTR_MAILBOX;	  				// 16 byte scratchpad I/O base address
 
 #if LINUX_VERSION_CODE > LINUXVERSION(2,1,92)
-		zs = pdev->base_address[2] & 0xFFFE;
+		zs = pdev->resource[2].start;
 #else
 		pcibios_read_config_word (pci_bus, pci_device_fn, PCI_BASE_ADDRESS_2, &zs);
 		zs &= 0xFFFE;

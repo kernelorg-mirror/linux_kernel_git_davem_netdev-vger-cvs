@@ -1828,7 +1828,7 @@ static int isp2100_init(struct Scsi_Host *sh)
 		printk("qlogicfc%d : error reading PCI configuration\n", hostdata->host_id);
 		return 1;
 	}
-	io_base = pdev->base_address[0];
+	io_base = pdev->resource[0].start;
 	irq = pdev->irq;
 
 
@@ -1843,9 +1843,8 @@ static int isp2100_init(struct Scsi_Host *sh)
 		       pdev->device);
 		return 1;
 	}
-	if (command & PCI_COMMAND_IO && (io_base & 3) == 1)
-		io_base &= PCI_BASE_ADDRESS_IO_MASK;
-	else {
+	if (!(command & PCI_COMMAND_IO) ||
+	    !(pdev->resource[0].flags & IOPORT_RESOURCE)) {
 		printk("qlogicfc%d : i/o mapping is disabled\n", hostdata->host_id);
 		return 1;
 	}

@@ -431,9 +431,9 @@ static int pci_etherdev_probe(struct device *dev, struct pci_id_info pci_tbl[])
 #if defined(PCI_SUPPORT_VER2)
 			struct pci_dev *pdev = pci_find_slot(pci_bus, pci_device_fn);
 #ifdef VIA_USE_IO
-			pciaddr = pdev->base_address[0];
+			pciaddr = pdev->resource[0].start;
 #else
-			pciaddr = pdev->base_address[1];
+			pciaddr = pdev->resource[1].start;
 #endif
 			irq = pdev->irq;
 #else
@@ -459,10 +459,10 @@ static int pci_etherdev_probe(struct device *dev, struct pci_id_info pci_tbl[])
 				   pci_tbl[chip_idx].name, pciaddr, irq);
 
 		if (pci_tbl[chip_idx].flags & PCI_USES_IO) {
-			ioaddr = pciaddr & ~3;
+			ioaddr = pciaddr;
 			if (check_region(ioaddr, pci_tbl[chip_idx].io_size))
 				continue;
-		} else if ((ioaddr = (long)ioremap(pciaddr & ~0xf,
+		} else if ((ioaddr = (long)ioremap(pciaddr,
 										 pci_tbl[chip_idx].io_size)) == 0) {
 			printk(KERN_INFO "Failed to map PCI address %#lx.\n",
 				   pciaddr);

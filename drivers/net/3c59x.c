@@ -657,7 +657,7 @@ static int vortex_scan(struct device *dev, struct pci_id_info pci_tbl[])
 			{
 #if LINUX_VERSION_CODE >= 0x20155
 				struct pci_dev *pdev = pci_find_slot(pci_bus, pci_device_fn);
-				ioaddr = pdev->base_address[0] & ~3;
+				ioaddr = pdev->resource[0].start;
 				irq = pdev->irq;
 #else
 				u32 pci_ioaddr;

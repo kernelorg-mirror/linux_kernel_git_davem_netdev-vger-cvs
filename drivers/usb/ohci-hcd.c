@@ -1449,14 +1449,12 @@ static int found_ohci(int irq, void* mem_base)
  
 static int start_ohci(struct pci_dev *dev)
 {
-	unsigned int mem_base = dev->base_address[0];
+	struct resource *rp = &dev->resource[0];
+	unsigned int mem_base = rp->start;
 
 	/* If its OHCI, its memory */
-	if (mem_base & PCI_BASE_ADDRESS_SPACE_IO)
+	if (rp->flags & IORESOURCE_IOPORT)
 		return -ENODEV;
-
-	/* Get the memory address and map it for IO */
-	mem_base &= PCI_BASE_ADDRESS_MEM_MASK;
 
 	/* 
 	 * FIXME ioremap_nocache isn't implemented on all CPUs (such
