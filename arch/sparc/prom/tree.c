@@ -1,4 +1,4 @@
-/* $Id: tree.c,v 1.21 1997-09-24 11:33:56 jj Exp $
+/* $Id: tree.c,v 1.22 1997-09-25 02:19:22 davem Exp $
  * tree.c: Basic device tree traversal/scanning for the Linux
  *         prom library.
  *
@@ -297,7 +297,7 @@ int prom_node_has_property(int node, char *prop)
 	char *current_property = "";
 
 	do {
-		current_property = prom_nextprop(node, current_property);
+		current_property = prom_nextprop(node, current_property, NULL);
 		if(!strcmp(current_property, prop))
 		   return 1;
 	} while (*current_property);
