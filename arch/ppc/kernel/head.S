@@ -1,7 +1,7 @@
 /*
  *  arch/ppc/kernel/head.S
  *
- *  $Id: head.S,v 1.105 1998/09/16 23:26:28 paulus Exp $
+ *  $Id: head.S,v 1.106 1998/09/25 04:32:26 cort Exp $
  *
  *  PowerPC version 
  *    Copyright (C) 1995-1996 Gary Thomas (gdt@linuxppc.org)
@@ -1427,7 +1427,7 @@ load_up_fpu:
  * by a switch_to() call to smp_giveup_fpu() in SMP so 
  * last_task_used_math is not used.
  *
- * We should never be herre on SMP anyway, sinc ethe fpu should
+ * We should never be here on SMP anyway, since the fpu should
  * always be on.
  * -- Cort
  */
@@ -1441,11 +1441,11 @@ load_up_fpu:
 	lwz	r5,PT_REGS(r4)
 	add	r5,r5,r6
 	lwz	r4,_MSR-STACK_FRAME_OVERHEAD(r5)
-	li	r20,MSR_FP
+	li	r20,MSR_FP|MSR_FE0|MSR_FE1
 	andc	r4,r4,r20		/* disable FP for previous task */
 	stw	r4,_MSR-STACK_FRAME_OVERHEAD(r5)
 
-1:	ori	r23,r23,MSR_FP		/* enable use of FP after return */
+1:	ori	r23,r23,MSR_FP|MSR_FE0|MSR_FE1	/* enable use of FP after return */
 	mfspr	r5,SPRG3		/* current task's TSS (phys) */
 	lfd	fr0,TSS_FPSCR-4(r5)
 	mtfsf	0xff,fr0
@@ -1523,7 +1523,7 @@ giveup_fpu:
 	stfd	fr0,TSS_FPSCR-4(r4)
 	lwz	r5,PT_REGS(r4)
 	lwz	r3,_MSR-STACK_FRAME_OVERHEAD(r5)
-	li	r4,MSR_FP
+	li	r4,MSR_FP|MSR_FE0|MSR_FE1
 	andc	r3,r3,r4		/* disable FP for previous task */
 	stw	r3,_MSR-STACK_FRAME_OVERHEAD(r5)
 #else  /* CONFIG_8xx */

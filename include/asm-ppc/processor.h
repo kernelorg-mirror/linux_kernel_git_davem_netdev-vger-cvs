@@ -25,9 +25,9 @@
 #define MSR_LE		(1<<0)		/* Little-Endian enable */
 
 #ifdef CONFIG_APUS
-#define MSR_		MSR_ME|MSR_FE0|MSR_FE1|MSR_IP|MSR_RI
+#define MSR_		MSR_ME|MSR_IP|MSR_RI
 #else
-#define MSR_		MSR_ME|MSR_FE0|MSR_FE1|MSR_RI
+#define MSR_		MSR_ME|MSR_RI
 #endif
 #define MSR_KERNEL      MSR_|MSR_IR|MSR_DR
 #define MSR_USER	MSR_KERNEL|MSR_PR|MSR_EE

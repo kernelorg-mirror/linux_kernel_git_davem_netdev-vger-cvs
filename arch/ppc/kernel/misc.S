@@ -379,10 +379,30 @@ _GLOBAL(_get_PVR)
 	mfspr	r3,PVR
 	blr
 
+/*
+ * These are used in the alignment trap handler when emulating
+ * single-precision loads and stores.
+ * We restore and save the fpscr so the task gets the same result
+ * and exceptions as if the cpu had performed the load or store.
+ */
 _GLOBAL(cvt_fd)
 cvt_fd:
+	lfd	0,-4(r5)	/* load up fpscr value */
+	mtfsf	0xff,0
 	lfs	0,0(r3)
 	stfd	0,0(r4)
+	mffs	0		/* save new fpscr value */
+	stfd	0,-4(r5)
+	blr
+
+_GLOBAL(cvt_df)
+cvt_df:
+	lfd	0,-4(r5)	/* load up fpscr value */
+	mtfsf	0xff,0
+	lfd	0,0(r3)
+	stfs	0,0(r4)
+	mffs	0		/* save new fpscr value */
+	stfd	0,-4(r5)
 	blr
 
 /*
@@ -392,12 +412,6 @@ cvt_fd:
 _GLOBAL(get_SR)
 	mfsrin	r4,r3
 	mr	r3,r4
-	blr
-
-_GLOBAL(cvt_df)
-cvt_df:
-	lfd	0,0(r3)
-	stfs	0,0(r4)
 	blr
 
 /*
