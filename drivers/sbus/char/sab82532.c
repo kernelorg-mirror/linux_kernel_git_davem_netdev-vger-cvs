@@ -1,4 +1,4 @@
-/* $Id: sab82532.c,v 1.16 1998-03-24 06:01:44 ecd Exp $
+/* $Id: sab82532.c,v 1.17 1998-04-01 06:55:12 ecd Exp $
  * sab82532.c: ASYNC Driver for the SIEMENS SAB82532 DUSCC.
  *
  * Copyright (C) 1997  Eddie C. Dost  (ecd@skynet.be)
@@ -2046,7 +2046,7 @@ int sab82532_read_proc(char *page, char **start, off_t off, int count,
 	int i, len = 0;
 	off_t	begin = 0;
 
-	len += sprintf(page, "serinfo:1.0 driver:%s\n", "$Revision: 1.16 $");
+	len += sprintf(page, "serinfo:1.0 driver:%s\n", "$Revision: 1.17 $");
 	for (i = 0; i < NR_PORTS && len < 4000; i++) {
 		len += line_info(page + len, sab82532_table[i]);
 		if (len+begin > off+count)
@@ -2137,7 +2137,7 @@ sab82532_kgdb_hook(int line))
 
 __initfunc(static inline void show_serial_version(void))
 {
-	char *revision = "$Revision: 1.16 $";
+	char *revision = "$Revision: 1.17 $";
 	char *version, *p;
 
 	version = strchr(revision, ' ');
@@ -2555,7 +2555,6 @@ __initfunc(int sab82532_console_init(void))
 	}
 
 	sab82532_console.index = serial_console - 1;
-prom_printf("register serial console (SAB)\n");
 	register_console(&sab82532_console);
 	return 0;
 }

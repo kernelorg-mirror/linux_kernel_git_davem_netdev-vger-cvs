@@ -2128,9 +2128,13 @@ __initfunc(unsigned long con_init(unsigned long kmem_start))
 	 * place before con_init() gets called. Trigger the real TGA hw
 	 * initialization and register_console() event from
 	 * within the bus probing code... :-(
+	 *
+	 * This is also true for SUN PCI based machines.
 	 */
 #ifdef CONFIG_VT_CONSOLE
-	if (video_type != VIDEO_TYPE_TGAC && con_is_present())
+	if (video_type != VIDEO_TYPE_TGAC
+	    && video_type != VIDEO_TYPE_SUNPCI
+	    && con_is_present())
 		register_console(&vt_console_driver);
 #endif
 
