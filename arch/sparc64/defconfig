@@ -96,7 +96,7 @@ CONFIG_FB_PM2_PCI=y
 # CONFIG_FB_E1355 is not set
 # CONFIG_FB_MATROX is not set
 CONFIG_FB_ATY=y
-CONFIG_FB_ATY128=y
+# CONFIG_FB_ATY128 is not set
 # CONFIG_FB_3DFX is not set
 # CONFIG_FB_SIS is not set
 CONFIG_FB_SBUS=y
