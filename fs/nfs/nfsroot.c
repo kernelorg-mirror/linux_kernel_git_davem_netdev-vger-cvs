@@ -1230,9 +1230,6 @@ static void root_nfs_addrs(char *addrs)
 			case 0:
 				if ((myaddr.sin_addr.s_addr = in_aton(ip)) == INADDR_ANY)
 					myaddr.sin_addr.s_addr = INADDR_NONE;
-#if CONFIG_AP1000
-				myaddr.sin_addr.s_addr += ap_getcid();
-#endif				
 				break;
 			case 1:
 				if ((server.sin_addr.s_addr = in_aton(ip)) == INADDR_ANY)
@@ -1275,6 +1272,9 @@ static void root_nfs_addrs(char *addrs)
 		num++;
 	}
 	rarp_serv = server;
+#if CONFIG_AP1000
+	ap_nfs_hook(server.sin_addr.s_addr);
+#endif
 }
 
 
