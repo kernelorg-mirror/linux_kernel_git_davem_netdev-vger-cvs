@@ -1,4 +1,4 @@
-/* $Id: sun4c.c,v 1.137 1996-12-30 06:16:36 davem Exp $
+/* $Id: sun4c.c,v 1.138 1997-01-27 22:43:17 ecd Exp $
  * sun4c.c: Doing in software what should be done in hardware.
  *
  * Copyright (C) 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -2007,7 +2007,7 @@ void sun4c_update_mmu_cache(struct vm_area_struct *vma, unsigned long address, p
 
 					if(pte_val(*ptep) & _SUN4C_PAGE_PRESENT) {
 #if 1
-						printk("Fixing USER/USER alias [%d:%08lx]\n",
+						printk("Fixing USER/USER alias [%ld:%08lx]\n",
 						       vmaring->vm_mm->context, start);
 #endif
 						sun4c_flush_cache_page(vmaring, start);
