@@ -1,4 +1,4 @@
-/* $Id: psycho.c,v 1.3 1997-08-12 07:05:23 davem Exp $
+/* $Id: psycho.c,v 1.4 1997-08-12 19:54:59 davem Exp $
  * psycho.c: Ultra/AX U2P PCI controller support.
  *
  * Copyright (C) 1997 David S. Miller (davem@caipfs.rutgers.edu)
@@ -49,6 +49,12 @@ asmlinkage int sys_pciconfig_write(unsigned long bus,
 
 struct linux_psycho *psycho_root = NULL;
 
+/* This is used to make the scan_bus in the generic PCI code be
+ * a nop, as we need to control the actual bus probing sequence.
+ * After that we leave it on of course.
+ */
+static int pci_probe_enable = 0;
+
 static inline unsigned long long_align(unsigned long addr)
 {
 	return ((addr + (sizeof(unsigned long) - 1)) &
@@ -73,7 +79,8 @@ unsigned long pcibios_init(unsigned long memory_start, unsigned long memory_end)
 		struct linux_psycho *psycho = (struct linux_psycho *)memory_start;
 		struct linux_psycho *search;
 		struct linux_pbm_info *pbm = NULL;
-		int err, is_pbm_a;
+		u32 busrange[2];
+		int err, is_pbm_a, num_busses_this_pbm;
 
 		portid = prom_getintdefault(node, "upa-portid", 0xff);
 		for(search = psycho_root; search; search = search->next) {
@@ -186,6 +193,24 @@ unsigned long pcibios_init(unsigned long memory_start, unsigned long memory_end)
 		/* Now the ranges. */
 		prom_pbm_ranges_init(node, pbm);
 
+		/* Finally grab the pci bus root array for this pbm after
+		 * having found the bus range existing under it.
+		 */
+		err = prom_getproperty(node, "bus-range",
+				       (char *)&busrange[0], sizeof(busrange));
+		if(err == 0 || err == -1) {
+			prom_printf("PSYCHO: Error, cannot get PCI bus range.\n");
+			prom_halt();
+		}
+		pbm->pci_first_busno = busrange[0];
+		pbm->pci_last_busno = busrange[1];
+		num_busses_this_pbm = ((busrange[1] - busrange[0]) + 1);
+		pbm->pci_bus_array = (struct pci_bus *)memory_start;
+		memory_start = long_align(memory_start +
+					  (sizeof(struct pci_bus)*num_busses_this_pbm));
+		memset(pbm->pci_bus_array, 0,
+		       sizeof(struct pci_bus) * num_busses_this_pbm);
+
 		node = prom_getsibling(node);
 		if(!node)
 			break;
@@ -239,9 +264,50 @@ int pcibios_find_class (unsigned int class_code, unsigned short index,
 
 unsigned long pcibios_fixup(unsigned long memory_start, unsigned long memory_end)
 {
-#if 0 /* XXX write this */
-	pci_add_psycho_ptrs(&pci_root);
-#endif
+	struct linux_psycho *psycho = psycho_root;
+	struct linux_pbm_info *pbm;
+	int bus;
+
+	pci_probe_enable = 1;
+
+	/* XXX Really this should be per-PSYCHO, but the config space
+	 * XXX reads and writes give us no way to know which PSYCHO
+	 * XXX in which the config space reads should occur.
+	 * XXX
+	 * XXX Further thought says that we cannot change this generic
+	 * XXX interface, else we'd break xfree86 and other parts of the
+	 * XXX kernel (but whats more important is breaking userland for
+	 * XXX the ix86/Alpha/etc. people).  So we should define our own
+	 * XXX internal extension initially, we can compile our own user
+	 * XXX apps that need to get at PCI configuration space.
+	 */
+
+	/* Probe busses under PBM A. */
+	pbm = &psycho->pbm_A;
+	for(bus = pbm->pci_first_busno;
+	    bus <= pbm->pci_last_busno; bus++) {
+		struct pci_bus *pbus;
+		int real_bus = (bus - pbm->pci_first_busno);
+
+		pbus = &pbm->pci_bus_array[real_bus];
+		pbus->number = bus;
+		pbus->sysdata = pbm;
+		pbus->subordinate = pci_scan_bus(pbus, &memory_start);
+	}
+
+	/* Probe busses under PBM B. */
+	pbm = &psycho->pbm_B;
+	for(bus = pbm->pci_first_busno;
+	    bus <= pbm->pci_last_busno; bus++) {
+		struct pci_bus *pbus;
+		int real_bus = (bus - pbm->pci_first_busno);
+
+		pbus = &pbm->pci_bus_array[real_bus];
+		pbus->number = bus;
+		pbus->sysdata = pbm;
+		pbus->subordinate = pci_scan_bus(pbus, &memory_start);
+	}
+
 	return ebus_init(memory_start, memory_end);
 }
 
@@ -268,7 +334,8 @@ static char *pci_mkaddr(unsigned char bus, unsigned char device_fn,
 static inline int out_of_range(unsigned char bus, unsigned char device_fn)
 {
 	return ((bus == 0 && PCI_SLOT(device_fn) > 4) ||
-		(bus == 1 && PCI_SLOT(device_fn) > 6));
+		(bus == 1 && PCI_SLOT(device_fn) > 6) ||
+		(pci_probe_enable == 0));
 }
 
 int pcibios_read_config_byte (unsigned char bus, unsigned char device_fn,

@@ -1,4 +1,4 @@
-/* $Id: pbm.h,v 1.2 1997-08-12 04:13:14 ecd Exp $
+/* $Id: pbm.h,v 1.3 1997-08-12 19:55:16 davem Exp $
  * pbm.h: U2P PCI bus module pseudo driver software state.
  *
  * Copyright (C) 1997 David S. Miller (davem@caip.rutgers.edu)
@@ -6,6 +6,9 @@
 
 #ifndef __SPARC64_PBM_H
 #define __SPARC64_PBM_H
+
+#include <linux/bios32.h>
+#include <linux/pci.h>
 
 #include <asm/psycho.h>
 #include <asm/oplib.h>
@@ -19,6 +22,11 @@ struct linux_pbm_info {
 	char				prom_name[64];
 	struct linux_prom_ranges	pbm_ranges[PROMREG_MAX];
 	int				num_pbm_ranges;
+
+	/* Now things for the actual PCI bus probes. */
+	unsigned int			pci_first_busno;
+	unsigned int			pci_last_busno;
+	struct pci_bus			*pci_bus_array;
 };
 
 struct linux_psycho {

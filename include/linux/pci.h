@@ -757,6 +757,8 @@ extern struct pci_dev	*pci_devices;	/* list of all devices */
 
 extern unsigned long pci_init (unsigned long mem_start, unsigned long mem_end);
 
+extern unsigned int pci_scan_bus(struct pci_bus *bus, unsigned long *mem_startp);
+
 extern struct pci_dev_info *pci_lookup_dev (unsigned int vendor,
 					    unsigned int dev);
 extern const char *pci_strclass (unsigned int class);
