@@ -77,6 +77,8 @@
 
 #include "ide.h"
 
+#ifndef __sparc__ /* FIXME: when IDE PCI probes work for Ultra/PCI, use this. */
+
 /*
  * good_dma_drives() lists the model names (from "hdparm -i")
  * of drives which do not support mode2 DMA but which are
@@ -402,3 +404,4 @@ unsigned long ide_get_or_set_dma_base (ide_hwif_t *hwif, int extra, const char *
 	return dma_base;
 }
 
+#endif /* !(__sparc__) */
