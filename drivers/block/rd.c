@@ -209,6 +209,7 @@ static int ramdisk_readpage(struct file *file, struct page * page)
  */
 static int ramdisk_writepage(struct page *page)
 {
+	activate_page(page);
 	SetPageDirty(page);
 	UnlockPage(page);
 	return 0;
