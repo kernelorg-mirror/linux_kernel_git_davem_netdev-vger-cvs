@@ -2087,6 +2087,8 @@ static inline int happy_meal_ether_init(struct device *dev, struct linux_sbus_de
 	printk("\n");
 
 	hp = (struct happy_meal *) dev->priv;
+	memset(hp, 0, sizeof(*hp));
+
 	hp->happy_sbus_dev = sdev;
 
 	if(sdev->num_registers != 5) {
