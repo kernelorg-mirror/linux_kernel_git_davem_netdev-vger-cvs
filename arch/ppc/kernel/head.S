@@ -1,7 +1,7 @@
 /*
  *  arch/ppc/kernel/head.S
  *
- *  $Id: head.S,v 1.125 1999/04/01 20:48:33 cort Exp $
+ *  $Id: head.S,v 1.126 1999/04/03 11:25:05 paulus Exp $
  *
  *  PowerPC version 
  *    Copyright (C) 1995-1996 Gary Thomas (gdt@linuxppc.org)
@@ -1581,13 +1581,13 @@ KernelFP:
  */
 	.globl	giveup_fpu
 giveup_fpu:
-	cmpi	0,r3,0
-	beqlr-				/* if no previous owner, done */
 	mfmsr	r5
 	ori	r5,r5,MSR_FP
 	SYNC
 	mtmsr	r5			/* enable use of fpu now */
 	SYNC
+	cmpi	0,r3,0
+	beqlr-				/* if no previous owner, done */
 	addi	r3,r3,TSS	        /* want TSS of task */
 	lwz	r5,PT_REGS(r3)
 	cmpi	0,r5,0

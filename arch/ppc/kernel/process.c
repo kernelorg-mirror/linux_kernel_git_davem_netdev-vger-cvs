@@ -1,5 +1,5 @@
 /*
- * $Id: process.c,v 1.76 1999/04/01 02:35:41 cort Exp $
+ * $Id: process.c,v 1.77 1999/04/03 11:25:12 paulus Exp $
  *
  *  linux/arch/ppc/kernel/process.c
  *
@@ -81,6 +81,19 @@ dump_fpu(struct pt_regs *regs, elf_fpregset_t *fpregs)
 		giveup_fpu(current);
 	memcpy(fpregs, &current->tss.fpr[0], sizeof(*fpregs));
 	return 1;
+}
+
+void
+enable_kernel_fp(void)
+{
+#ifdef __SMP__
+	if (current->tss.regs && (current->tss.regs->msr & MSR_FP))
+		giveup_fpu(current);
+	else
+		giveup_fpu(NULL);	/* just enables FP for kernel */
+#else
+	giveup_fpu(last_task_used_math);
+#endif /* __SMP__ */
 }
 
 /* check to make sure the kernel stack is healthy */

@@ -638,15 +638,6 @@ cvt_df:
 	stfd	0,-4(r5)
 	blr
 
-	.globl	enable_kernel_fp
-enable_kernel_fp:
-	mfmsr	r5
-	ori	r5,r5,MSR_FP
-	SYNC
-	mtmsr	r5			/* enable use of fpu now */
-	SYNC
-	blr
-
         .globl  __clear_msr_me
 __clear_msr_me:
         mfmsr   r0                      /* Get current interrupt state */
