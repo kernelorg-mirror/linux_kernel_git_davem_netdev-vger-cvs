@@ -5,7 +5,7 @@
  *
  *		Implementation of the Transmission Control Protocol(TCP).
  *
- * Version:	$Id: tcp_ipv4.c,v 1.56 1997-08-24 06:26:47 davem Exp $
+ * Version:	$Id: tcp_ipv4.c,v 1.57 1997-08-24 08:00:14 freitag Exp $
  *
  *		IPv4 specific functions
  *
@@ -33,7 +33,7 @@
  *		Andi Kleen :		Add support for syncookies and fixed
  *					some bugs: ip options weren't passed to
  *					the TCP layer, missed a check for an ACK bit.
- *		Andi Kleen :		Implemented fast path mtu recovery.
+ *		Andi Kleen :		Implemented fast path mtu discovery.
  *	     				Fixed many serious bugs in the
  *					open_request handling and moved
  *					most of it into the af independent code.
@@ -716,11 +716,12 @@ static struct open_request *tcp_v4_search_req(struct tcp_opt *tp,
 
 
 /* 
- * This routine does path mtu recovery as defined in RFC1197.
+ * This routine does path mtu discovery as defined in RFC1197.
  */
-static inline void do_pmtu_recovery(struct sock *sk,
+static inline void do_pmtu_discovery(struct sock *sk,
 				    struct iphdr *ip,
-				    struct tcphdr *th)
+				    struct tcphdr *th,
+				    struct sk_buff *skb)
 {
 	int new_mtu; 
 	struct tcp_opt *tp = &sk->tp_pinfo.af_tcp;
@@ -732,22 +733,22 @@ static inline void do_pmtu_recovery(struct sock *sk,
 	if (sk->state == TCP_LISTEN)
 		return; 
 
-	/* We don't check in the destentry if pmtu recovery is forbidden
+	/* We don't check in the destentry if pmtu discovery is forbidden
 	 * on this route. We just assume that no packet_to_big packets
-	 * are send back when pmtu recovery is not active.
+	 * are send back when pmtu discovery is not active.
          * I hope this won't allow any DOD attacks..
 	 * There is a small race when the user changes this flag in the
-	 * route, but I thinks that's acceptable.
+	 * route, but I think that's acceptable.
 	 */
 	if (sk->ip_pmtudisc != IP_PMTUDISC_DONT) {
-		new_mtu = sk->dst_cache->pmtu - 
+		new_mtu = ntohs(skb->h.icmph->un.frag.mtu) - 
 			(ip->ihl<<2) - tp->tcp_header_len; 
 		if (new_mtu < sk->mss && new_mtu > 0) {
 			sk->mss = new_mtu;
 			/* Resend the TCP packet because it's  
 			 * clear that the old packet has been
 			 * dropped. This is the new "fast" path mtu
-			 * recovery.
+			 * discovery.
 			 */
 			tcp_simple_retransmit(sk);
 		}
@@ -819,8 +820,8 @@ void tcp_v4_err(struct sk_buff *skb, unsigned char *dp)
 		sk->error_report(sk);
 		break; 
 	case ICMP_DEST_UNREACH:
-		if (code == ICMP_FRAG_NEEDED) { /* PMTU recovery (RFC1191) */
-			do_pmtu_recovery(sk, iph, th); 
+		if (code == ICMP_FRAG_NEEDED) { /* PMTU discovery (RFC1191) */
+			do_pmtu_discovery(sk, iph, th, skb); 
 			goto out; 
 		}
 		break; 
