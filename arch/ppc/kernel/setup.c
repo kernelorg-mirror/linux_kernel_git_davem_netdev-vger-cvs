@@ -1,5 +1,5 @@
 /*
- * $Id: setup.c,v 1.59 1998/03/07 04:56:17 cort Exp $
+ * $Id: setup.c,v 1.60 1998/03/11 21:57:33 cort Exp $
  * Common prep/pmac/chrp boot and setup code.
  */
 
@@ -498,8 +498,6 @@ identify_machine(unsigned long r3, unsigned long r4, unsigned long r5,
 	default:
 		printk("Unknown machine type in identify_machine!\n");
 	}
-ROOT_DEV = MKDEV(RAMDISK_MAJOR, 0);
-printk("initrd_start %x end %x\n", initrd_start, initrd_end);
 	return 0;
 }
 
