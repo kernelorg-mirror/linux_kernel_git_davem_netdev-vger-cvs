@@ -69,6 +69,16 @@ asmlinkage int sys_sigpause(unsigned int set)
 	}
 }
 
+void dump_sigcontext(struct sigcontext_struct *sctxt)
+{
+	printk("onstack: %08lx mask: %08lx sp: %08lx pc: %08lx npc: %08lx\n",
+	       sctxt->sigc_onstack, sctxt->sigc_mask, sctxt->sigc_sp,
+	       sctxt->sigc_pc, sctxt->sigc_npc);
+	printk("psr: %08lx g1: %08lx o0: %08lx oswins: %08lx\n",
+	       sctxt->sigc_psr, sctxt->sigc_g1, sctxt->sigc_o0,
+	       sctxt->sigc_oswins);
+}
+
 extern unsigned long nwindows;
 
 asmlinkage void do_sigreturn(struct pt_regs *regs)
@@ -99,6 +109,8 @@ asmlinkage void do_sigreturn(struct pt_regs *regs)
 	/* User can only change condition codes in %psr. */
 	regs->psr &= (~PSR_ICC);
 	regs->psr |= (scptr->sigc_psr & PSR_ICC);
+
+#if 0  /* I do not trust this as of yet. */
 	if((scptr->sigc_oswins + current->tss.w_saved) > nwindows)
 		/* No way... */
 		current->tss.w_saved = 0;
@@ -112,6 +124,7 @@ asmlinkage void do_sigreturn(struct pt_regs *regs)
 		       sizeof(struct reg_window) * scptr->sigc_oswins);
 		current->tss.w_saved = (wsvd + scptr->sigc_oswins);
 	}
+#endif
 }
 
 /* I love register windows... */
