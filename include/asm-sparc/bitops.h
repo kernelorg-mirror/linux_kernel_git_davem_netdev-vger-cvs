@@ -1,4 +1,4 @@
-/* $Id: bitops.h,v 1.35 1996-09-14 08:13:36 davem Exp $
+/* $Id: bitops.h,v 1.36 1996-09-29 22:57:21 davem Exp $
  * bitops.h: Bit string operations on the Sparc.
  *
  * Copyright 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -104,16 +104,17 @@ extern __inline__ unsigned long set_bit(unsigned long nr, __SMPVOL void *addr)
 	mask = 1 << (nr & 31);
 	__asm__ __volatile__("
 	rd	%%psr, %%g3
-	or	%%g3, %3, %%g2
-	wr	%%g2, 0x0, %%psr
-	ld	[%0], %%g4
+	andcc	%%g3, %3, %%g0
+	be,a	1f
+	 wr	%%g3, %3, %%psr
+1:	ld	[%0], %%g4
 	or	%%g4, %2, %%g2
+	andcc	%%g3, %3, %%g0
 	st	%%g2, [%0]
+	be,a	1f
+	 wr	%%g3, 0x0, %%psr
+1:	nop
 	and	%%g4, %2, %0
-	wr	%%g3, 0x0, %%psr
-        nop
-	nop
-	nop
 	"
 	: "=&r" (ADDR)
 	: "0" (ADDR), "r" (mask), "i" (PSR_PIL)
@@ -131,16 +132,17 @@ extern __inline__ unsigned long clear_bit(unsigned long nr, __SMPVOL void *addr)
 	mask = 1 << (nr & 31);
 	__asm__ __volatile__("
 	rd	%%psr, %%g3
-	or	%%g3, %3, %%g2
-	wr	%%g2, 0x0, %%psr
-	ld	[%0], %%g4
+	andcc	%%g3, %3, %%g0
+	be,a	1f
+	 wr	%%g3, %3, %%psr
+1:	ld	[%0], %%g4
 	andn	%%g4, %2, %%g2
+	andcc	%%g3, %3, %%g0
 	st	%%g2, [%0]
-	and	%%g4, %2, %0
+	be,a	1f
 	wr	%%g3, 0x0, %%psr
-        nop
-	nop
-	nop
+1:	nop
+	and	%%g4, %2, %0
 	"
 	: "=&r" (ADDR)
 	: "0" (ADDR), "r" (mask), "i" (PSR_PIL)
@@ -158,16 +160,17 @@ extern __inline__ unsigned long change_bit(unsigned long nr, __SMPVOL void *addr
 	mask = 1 << (nr & 31);
 	__asm__ __volatile__("
 	rd	%%psr, %%g3
-	or	%%g3, %3, %%g2
-	wr	%%g2, 0x0, %%psr
-	ld	[%0], %%g4
+	andcc	%%g3, %3, %%g0
+	be,a	1f
+	 wr	%%g3, %3, %%psr
+1:	ld	[%0], %%g4
 	xor	%%g4, %2, %%g2
+	andcc	%%g3, %3, %%g0
 	st	%%g2, [%0]
+	be,a	1f
+	 wr	%%g3, 0x0, %%psr
+1:	nop
 	and	%%g4, %2, %0
-	wr	%%g3, 0x0, %%psr
-        nop
-	nop
-	nop
 	"
 	: "=&r" (ADDR)
 	: "0" (ADDR), "r" (mask), "i" (PSR_PIL)
@@ -299,16 +302,17 @@ extern __inline__ int __ext2_set_bit(int nr,void * addr)
 	mask = 1 << (nr & 0x07);
 	__asm__ __volatile__("
 	rd	%%psr, %%g3
-	or	%%g3, %3, %%g2
-	wr	%%g2, 0x0, %%psr
-	ldub	[%0], %%g4
+	andcc	%%g3, %3, %%g0
+	be,a	1f
+	 wr	%%g3, %3, %%psr
+1:	ldub	[%0], %%g4
 	or	%%g4, %2, %%g2
+	andcc	%%g3, %3, %%g0
 	stb	%%g2, [%0]
+	be,a	1f
+	 wr	%%g3, 0x0, %%psr
+1:	nop
 	and	%%g4, %2, %0
-	wr	%%g3, 0x0, %%psr
-        nop
-	nop
-	nop
 	"
 	: "=&r" (ADDR)
 	: "0" (ADDR), "r" (mask), "i" (PSR_PIL)
@@ -326,16 +330,17 @@ extern __inline__ int __ext2_clear_bit(int nr, void * addr)
 	mask = 1 << (nr & 0x07);
 	__asm__ __volatile__("
 	rd	%%psr, %%g3
-	or	%%g3, %3, %%g2
-	wr	%%g2, 0x0, %%psr
-	ldub	[%0], %%g4
+	andcc	%%g3, %3, %%g0
+	be,a	1f
+	 wr	%%g3, %3, %%psr
+1:	ldub	[%0], %%g4
 	andn	%%g4, %2, %%g2
+	andcc	%%g3, %3, %%g0
 	stb	%%g2, [%0]
-	and	%%g4, %2, %0
+	be,a	1f
 	wr	%%g3, 0x0, %%psr
-	nop
-	nop
-	nop
+1:	nop
+	and	%%g4, %2, %0
 	"
 	: "=&r" (ADDR)
 	: "0" (ADDR), "r" (mask), "i" (PSR_PIL)

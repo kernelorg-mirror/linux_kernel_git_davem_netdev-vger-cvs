@@ -1,4 +1,4 @@
-/* $Id: system.h,v 1.40 1996-09-26 17:53:58 davem Exp $ */
+/* $Id: system.h,v 1.41 1996-09-29 22:57:24 davem Exp $ */
 #ifndef __SPARC_SYSTEM_H
 #define __SPARC_SYSTEM_H
 
@@ -70,6 +70,7 @@ extern void fpsave(unsigned long *fpregs, unsigned long *fsr,
 #define SWITCH_DO_LAZY_FPU if(last_task_used_math != next) next->tss.kregs->psr&=~PSR_EF;
 #endif
 
+	/* Much care has gone into this code, do not touch it. */
 #define switch_to(prev, next) do {							\
 	__label__ here;									\
 	register unsigned long task_pc asm("o7");					\
@@ -86,102 +87,118 @@ extern void fpsave(unsigned long *fpregs, unsigned long *fsr,
 		switch_to_context(next);						\
 	task_pc = ((unsigned long) &&here) - 0x8;					\
 	__asm__ __volatile__(								\
-	"rd %%psr, %%g4\n\t"								\
-	"rd %%wim, %%g5\n\t"								\
-	"std %%g4, [%%g6 + %2]\n\t"							\
-	"std %%sp, [%%g6 + %3]\n\t"							\
-	"wr %%g4, 0x20, %%psr\n\t"							\
-	"mov %1, %%g6\n\t"								\
-	"st %1, [%0]\n\t"								\
-	"ldd [%%g6 + %2], %%g4\n\t"							\
-	"wr %%g4, 0x20, %%psr\n\t"							\
-	"wr %%g5, 0x0, %%wim\n\t"							\
-	"ldd [%%g6 + %3], %%sp\n\t"							\
-	"ldd [%%sp + 0x00], %%l0\n\t"							\
-	"ldd [%%sp + 0x08], %%l2\n\t"							\
-	"ldd [%%sp + 0x10], %%l4\n\t"							\
-	"ldd [%%sp + 0x18], %%l6\n\t"							\
-	"ldd [%%sp + 0x20], %%i0\n\t"							\
-	"ldd [%%sp + 0x28], %%i2\n\t"							\
-	"ldd [%%sp + 0x30], %%i4\n\t"							\
-	"ldd [%%sp + 0x38], %%i6\n\t"							\
-	"wr %%g4, 0x0, %%psr\n\t"							\
+	"rd\t%%psr, %%g4\n\t"								\
+	"std\t%%sp, [%%g6 + %3]\n\t"							\
+	"rd\t%%wim, %%g5\n\t"								\
+	"wr\t%%g4, 0x20, %%psr\n\t"							\
+	"std\t%%g4, [%%g6 + %2]\n\t"							\
+	"mov\t%1, %%g6\n\t"								\
+	"ldd\t[%%g6 + %2], %%g4\n\t"							\
+	"st\t%1, [%0]\n\t"								\
+	"wr\t%%g4, 0x20, %%psr\n\t"							\
+	"ldd\t[%%g6 + %3], %%sp\n\t"							\
+	"wr\t%%g5, 0x0, %%wim\n\t"							\
+	"ldd\t[%%sp + 0x00], %%l0\n\t"							\
+	"ldd\t[%%sp + 0x08], %%l2\n\t"							\
+	"ldd\t[%%sp + 0x10], %%l4\n\t"							\
+	"ldd\t[%%sp + 0x18], %%l6\n\t"							\
+	"ldd\t[%%sp + 0x20], %%i0\n\t"							\
+	"ldd\t[%%sp + 0x28], %%i2\n\t"							\
+	"ldd\t[%%sp + 0x30], %%i4\n\t"							\
+	"ldd\t[%%sp + 0x38], %%i6\n\t"							\
+	"wr\t%%g4, 0x0, %%psr\n\t"							\
 	"nop\n\t"									\
-	"jmpl %%o7 + 0x8, %%g0\n\t"							\
-	" nop\n\t"									\
-	: :										\
-	"r" (&(current_set[smp_processor_id()])),					\
-	"r" (next),									\
+	"jmpl\t%%o7 + 0x8, %%g0\n\t"							\
+	" nop\n\t" : : "r" (&(current_set[smp_processor_id()])), "r" (next),		\
 	"i" ((const unsigned long)(&((struct task_struct *)0)->tss.kpsr)),		\
 	"i" ((const unsigned long)(&((struct task_struct *)0)->tss.ksp)),		\
 	"r" (task_pc) : "g4", "g5");							\
 here: SWITCH_EXIT } while(0)
 
-/* Changing the IRQ level on the Sparc. */
-extern __inline__ void setipl(int __new_ipl)
+/* Changing the IRQ level on the Sparc.   We now avoid writing the psr
+ * whenever possible.
+ */
+extern __inline__ void setipl(unsigned long __orig_psr)
 {
-	__asm__ __volatile__("\n\trd %%psr, %%g2\n\t"
-			     "andn %%g2, %1, %%g2\n\t"
-			     "or %%g2, %0, %%g2\n\t"
-			     "wr %%g2, 0x0, %%psr\n\t"
-			     "nop; nop; nop;\n\t" : :
-			     "r" (__new_ipl), "i" (PSR_PIL) :
-			     "g2", "memory");
+	__asm__ __volatile__("wr\t%0, 0x0, %%psr\n\t"
+			     "nop; nop; nop;\n\t" : : "r" (__orig_psr) : "memory");
 }
 
 extern __inline__ void cli(void)
 {
-	__asm__ __volatile__("\n\trd %%psr, %%g2\n\t"
-			     "or %%g2, %0, %%g2\n\t"
-			     "wr %%g2, 0x0, %%psr\n\t"
-			     "nop; nop; nop\n\t" : :
-			     "i" (PSR_PIL) :
-			     "g2", "memory");
+	unsigned long tmp;
+
+	__asm__ __volatile__("rd\t%%psr, %0\n\t"
+			     "andcc\t%0, %1, %%g0\n\t"
+			     "be,a\t1f\n\t"
+			     " wr\t%0, %1, %%psr\n"
+			     "1:\tnop; nop"
+			     : "=r" (tmp)
+			     : "i" (PSR_PIL)
+			     : "memory");
 }
 
 extern __inline__ void sti(void)
 {
-	__asm__ __volatile__("\n\trd %%psr, %%g2\n\t"
-			     "andn %%g2, %0, %%g2\n\t"
-			     "wr %%g2, 0x0, %%psr\n\t"
-			     "nop; nop; nop;\n\t": :
-			     "i" (PSR_PIL) :
-			     "g2", "memory");
+	unsigned long tmp;
+
+	__asm__ __volatile__("rd\t%%psr, %0\n\t"
+			     "andcc\t%0, %1, %%g0\n\t"
+			     "bne,a\t1f\n\t"
+			     " wr\t%0, %1, %%psr\n"
+			     "1:\tnop; nop"
+			     : "=r" (tmp)
+			     : "i" (PSR_PIL)
+			     : "memory");
 }
 
-extern __inline__ int getipl(void)
+extern __inline__ unsigned long getipl(void)
 {
-	int retval;
+	unsigned long retval;
 
-	__asm__ __volatile__("\n\trd %%psr, %0\n\t" :
-			     "=r" (retval));
-	return retval & PSR_PIL;
+	__asm__ __volatile__("rd\t%%psr, %0" : "=r" (retval));
+	return retval;
 }
 
-extern __inline__ int swpipl(int __new_ipl)
+extern __inline__ unsigned long swap_pil(unsigned long __new_psr)
 {
-	int retval;
+	unsigned long retval, tmp1, tmp2;
 
-	__asm__ __volatile__("rd %%psr, %%g2\n\t"
-			     "and %%g2, %2, %0\n\t"
-			     "andn %%g2, %2, %%g2\n\t"
-			     "or %%g2, %1, %%g2\n\t"
-			     "wr %1, 0x0, %%psr\n\t"
-			     "nop; nop; nop\n\t" :
-			     "=r" (retval) :
-			     "r" (__new_ipl), "i" (PSR_PIL) :
-			     "g2", "memory");
+	__asm__ __volatile__("rd\t%%psr, %0\n\t"
+			     "and\t%0, %4, %1\n\t"
+			     "and\t%3, %4, %2\n\t"
+			     "xorcc\t%1, %2, %%g0\n\t"
+			     "bne,a\t1f\n\t"
+			     " wr %0, %4, %%psr\n"
+			     "1:\tnop; nop"
+			     : "=r" (retval), "=r" (tmp1), "=r" (tmp2)
+			     : "r" (__new_psr), "i" (PSR_PIL)
+			     : "memory");
+	return retval;
+}
+
+extern __inline__ unsigned long read_psr_and_cli(void)
+{
+	unsigned long retval;
+
+	__asm__ __volatile__("rd\t%%psr, %0\n\t"
+			     "andcc\t%0, %1, %%g0\n\t"
+			     "be,a\t1f\n\t"
+			     " wr\t%0, %1, %%psr\n"
+			     "1:\tnop; nop"
+			     : "=r" (retval)
+			     : "i" (PSR_PIL)
+			     : "memory");
 	return retval;
 }
 
 extern char spdeb_buf[256];
 
-#define save_flags(flags)	do { flags = getipl(); } while (0)
-#define restore_flags(flags)	setipl(flags)
+#define save_flags(flags)	((flags) = getipl())
+#define save_and_cli(flags)	((flags) = read_psr_and_cli())
+#define restore_flags(flags)	setipl((flags))
 
-/* XXX
- * Change this if we every use a PSO mode kernel.
- */
+/* XXX Change this if we ever use a PSO mode kernel. */
 #define mb()  __asm__ __volatile__ ("" : : : "memory")
 
 #define nop() __asm__ __volatile__ ("nop");
@@ -190,15 +207,16 @@ extern __inline__ unsigned long xchg_u32(__volatile__ unsigned long *m, unsigned
 {
 	__asm__ __volatile__("
 	rd	%%psr, %%g3
-	or	%%g3, %3, %%g2
-	wr	%%g3, 0x0, %%psr
-	ld	[%1], %%g2
+	andcc	%%g3, %3, %%g0
+	be,a	1f
+	 wr	%%g3, %3, %%psr
+1:	ld	[%1], %%g2
+	andcc	%%g3, %3, %%g0
 	st	%2, [%1]
+	be,a	1f
+	 wr	%%g3, 0x0, %%psr
+1:	nop
 	mov	%%g2, %0
-	wr	%%g3, 0x0, %%psr
-	nop
-	nop
-	nop
 	"
         : "=&r" (val)
         : "r" (m), "0" (val), "i" (PSR_PIL)

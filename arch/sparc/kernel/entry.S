@@ -1,4 +1,4 @@
-/* $Id: entry.S,v 1.111 1996-09-26 17:53:42 davem Exp $
+/* $Id: entry.S,v 1.112 1996-09-29 22:56:52 davem Exp $
  * arch/sparc/kernel/entry.S:  Sparc trap low-level entry points.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -1134,22 +1134,17 @@ C_LABEL(sunos_indir):
 	mov	%o2, %o1
 	mov	%o3, %o2
 	mov	%o4, %o3
+	mov	%o5, %o4
 	call	%l6
-	 mov	%o5, %o4
-
-	jmp	%l4 + 0x8		/* so stupid... */
-	 nop
+	 mov	%l4, %o7
 
 	.align	4
 	.globl	C_LABEL(sys_nis_syscall)
 C_LABEL(sys_nis_syscall):
 	mov	%o7, %l5
-
+	add	%sp, REGWIN_SZ, %o0		! pt_regs *regs arg
 	call	C_LABEL(c_sys_nis_syscall)
-	 add	%sp, REGWIN_SZ, %o0		! pt_regs *regs arg
-
-	jmp	%l5 + 0x8
-	 nop
+	 mov	%l5, %o7
 
 	.align 4
 	.globl	C_LABEL(sys_ptrace)
@@ -1172,22 +1167,17 @@ C_LABEL(sys_ptrace):
 	.globl	C_LABEL(sys_execve)
 C_LABEL(sys_execve):
 	mov	%o7, %l5
+	add	%sp, REGWIN_SZ, %o0		! pt_regs *regs arg
 	call	C_LABEL(sparc_execve)
-	 add	%sp, REGWIN_SZ, %o0		! pt_regs *regs arg
-
-	jmp	%l5 + 0x8
-	 nop
+	 mov	%l5, %o7
 
 	.align	4
 	.globl	C_LABEL(sys_pipe)
 C_LABEL(sys_pipe):
 	mov	%o7, %l5
-
+	add	%sp, REGWIN_SZ, %o0		! pt_regs *regs arg
 	call	C_LABEL(sparc_pipe)
-	 add	%sp, REGWIN_SZ, %o0		! pt_regs *regs arg
-
-	jmp	%l5 + 0x8
-	 nop
+	 mov	%l5, %o7
 
 	.align	4
 	.globl	C_LABEL(sys_sigpause)
@@ -1255,44 +1245,35 @@ C_LABEL(sys_sigreturn):
 C_LABEL(sys_vfork):
 C_LABEL(sys_fork):
 	mov	%o7, %l5
-
-	/* Save the kernel state as of now. */
 flush_patch_two:
 	FLUSH_ALL_KERNEL_WINDOWS;
 	rd	%psr, %g4
-	rd	%wim, %g5
-	std	%g4, [%curptr + THREAD_FORK_KPSR]
-
 	mov	SIGCHLD, %o0			! arg0:	clone flags
+	rd	%wim, %g5
 	mov	%fp, %o1			! arg1:	usp
+	std	%g4, [%curptr + THREAD_FORK_KPSR]
+	add	%sp, REGWIN_SZ, %o2		! arg2:	pt_regs ptr
 	call	C_LABEL(do_fork)
-	 add	%sp, REGWIN_SZ, %o2		! arg2:	pt_regs ptr
-
-	jmp	%l5 + 0x8
-	 nop
+	 mov	%l5, %o7
 	
 	/* Whee, kernel threads! */
 	.globl	C_LABEL(sys_clone), flush_patch_three
 C_LABEL(sys_clone):
 	mov	%o7, %l5
-
-	/* Save the kernel state as of now. */
 flush_patch_three:
 	FLUSH_ALL_KERNEL_WINDOWS;
 	rd	%psr, %g4
-	rd	%wim, %g5
-	std	%g4, [%curptr + THREAD_FORK_KPSR]
 
 	/* arg0,1: flags,usp  -- loaded already */
 	cmp	%o1, 0x0			! Is new_usp NULL?
+	rd	%wim, %g5
 	be,a	1f
 	 mov	%fp, %o1			! yes, use callers usp
 1:
+	std	%g4, [%curptr + THREAD_FORK_KPSR]
+	add	%sp, REGWIN_SZ, %o2		! arg2:	pt_regs ptr
 	call	C_LABEL(do_fork)
-	 add	%sp, REGWIN_SZ, %o2		! arg2:	pt_regs ptr
-
-	jmp	%l5 + 0x8
-	 nop
+	 mov	%l5, %o7
 
 	/* Linux native and SunOS system calls enter here... */
 	.align	4
@@ -1668,13 +1649,6 @@ breakpoint_trap:
 	call	C_LABEL(sparc_breakpoint)
 	 add	%sp, REGWIN_SZ, %o0
 
-#if 0
-	/* Advance over the trap instruction. */
-	ld 	[%sp + REGWIN_SZ + PT_NPC], %l1
-	add	%l1, 0x4, %l2
-	st	%l1, [%sp + REGWIN_SZ + PT_PC]
-	st	%l2, [%sp + REGWIN_SZ + PT_NPC]
-#endif
 	RESTORE_ALL
 
 /* End of entry.S */
