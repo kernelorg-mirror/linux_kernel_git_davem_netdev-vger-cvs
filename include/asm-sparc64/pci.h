@@ -53,14 +53,14 @@ extern void pci_unmap_single(struct pci_dev *pdev, u32 dma_addr, long size);
  *
  * NOTE: An implementation may be able to use a smaller number of
  *       DMA address/length pairs than there are SG table elements.
- *       (for example via virtual mapping capabilities) Thus the SG
- *       after this call must be scanned for DMA addr/length pairs
- *       until either NENTS is hit _or_ sg_dma_length(SG) is zero.
+ *       (for example via virtual mapping capabilities)
+ *	 The routine returns the number of addr/length pairs actually
+ *	 used, at most nents.
  *
  * Device ownership issues as mentioned above for pci_map_single are
  * the same here.
  */
-extern void pci_map_sg(struct pci_dev *pdev, struct scatterlist *sg, int nents);
+extern int pci_map_sg(struct pci_dev *pdev, struct scatterlist *sg, int nents);
 
 /* Unmap a set of streaming mode DMA translations.
  * Again, cpu read rules concerning calls here are the same as for

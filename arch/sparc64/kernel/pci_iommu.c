@@ -1,4 +1,4 @@
-/* $Id: pci_iommu.c,v 1.6 1999-12-19 21:17:35 jj Exp $
+/* $Id: pci_iommu.c,v 1.7 1999-12-20 14:08:15 jj Exp $
  * pci_iommu.c: UltraSparc PCI controller IOM/STC support.
  *
  * Copyright (C) 1999 David S. Miller (davem@redhat.com)
@@ -327,10 +327,7 @@ void pci_unmap_single(struct pci_dev *pdev, u32 bus_addr, long sz)
 	spin_unlock_irqrestore(&iommu->lock, flags);
 }
 
-/* XXX I am having a devil of a time making this function simple enough
- * XXX such that it becomes a leaf procedure...
- */
-static inline void fill_sg(iopte_t *iopte, struct scatterlist *sg, int nents, unsigned long ctx, int streaming)
+static inline struct scatterlist *fill_sg(iopte_t *iopte, struct scatterlist *sg, int nents, unsigned long ctx, int streaming)
 {
 	struct scatterlist *dma_sg = sg;
 
@@ -400,12 +397,15 @@ static inline void fill_sg(iopte_t *iopte, struct scatterlist *sg, int nents, un
 		} while (dma_npages != 0);
 		dma_sg++;
 	} while (dma_sg->dvma_length != 0);
+	return dma_sg;
 }
 
 /* Map a set of buffers described by SGLIST with NELEMS array
  * elements in streaming mode for PCI DMA.
+ * When making changes here, inspect the assembly output. I was having
+ * hard time to kepp this routine out of using stack slots for holding variables.
  */
-void pci_map_sg(struct pci_dev *pdev, struct scatterlist *sglist, int nelems)
+int pci_map_sg(struct pci_dev *pdev, struct scatterlist *sglist, int nelems)
 {
 	struct pcidev_cookie *pcp;
 	struct pci_iommu *iommu;
@@ -413,12 +413,14 @@ void pci_map_sg(struct pci_dev *pdev, struct scatterlist *sglist, int nelems)
 	unsigned long flags, ctx, i, npages;
 	iopte_t *base;
 	u32 dma_base;
+	struct scatterlist *sgtmp;
+	int tmp;
 
 	/* Fast path single entry scatterlists. */
 	if (nelems == 1) {
 		sglist->dvma_address = pci_map_single(pdev, sglist->address, sglist->length);
 		sglist->dvma_length = sglist->length;
-		return;
+		return 1;
 	}
                                                                         
 	pcp = pdev->sysdata;
@@ -437,15 +439,12 @@ void pci_map_sg(struct pci_dev *pdev, struct scatterlist *sglist, int nelems)
 	dma_base = iommu->page_table_map_base + ((base - iommu->page_table) << PAGE_SHIFT);
 
 	/* Step 3: Normalize DMA addresses. */
+	tmp = nelems;
 
-	{
-		struct scatterlist *sgtmp = sglist;
-		int tmp = nelems;
-
-		while (tmp-- && sgtmp->dvma_length) {
-			sgtmp->dvma_address += dma_base;
-			sgtmp++;
-		}
+	sgtmp = sglist;
+	while (tmp-- && sgtmp->dvma_length) {
+		sgtmp->dvma_address += dma_base;
+		sgtmp++;
 	}
 
 	/* Step 4: Choose a context if necessary. */
@@ -454,7 +453,7 @@ void pci_map_sg(struct pci_dev *pdev, struct scatterlist *sglist, int nelems)
 		ctx = iommu->iommu_cur_ctx++;
 
 	/* Step 5: Create the mappings. */
-	fill_sg (base, sglist, nelems, ctx, strbuf->strbuf_enabled);
+	sgtmp = fill_sg (base, sglist, nelems, ctx, strbuf->strbuf_enabled);
 #ifdef VERIFY_SG
 	verify_sglist(sglist, nelems, base, npages);
 #endif
@@ -468,6 +467,8 @@ void pci_map_sg(struct pci_dev *pdev, struct scatterlist *sglist, int nelems)
 	}
 
 	spin_unlock_irqrestore(&iommu->lock, flags);
+
+	return sgtmp - sglist;
 }
 
 /* Unmap a set of streaming mode DMA translations. */

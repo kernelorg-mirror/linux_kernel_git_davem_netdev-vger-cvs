@@ -1,4 +1,4 @@
-/* $Id: sbus.c,v 1.5 1999-12-19 21:17:34 jj Exp $
+/* $Id: sbus.c,v 1.6 1999-12-20 14:08:17 jj Exp $
  * sbus.c: UltraSparc SBUS controller support.
  *
  * Copyright (C) 1999 David S. Miller (davem@redhat.com)
@@ -429,18 +429,20 @@ static inline void fill_sg(iopte_t *iopte, struct scatterlist *sg, int nents)
 	} while (dma_sg->dvma_length != 0);
 }
 
-void sbus_map_sg(struct sbus_dev *sdev, struct scatterlist *sg, int nents)
+int sbus_map_sg(struct sbus_dev *sdev, struct scatterlist *sg, int nents)
 {
 	struct sbus_iommu *iommu = sdev->bus->iommu;
 	unsigned long flags, npages;
 	iopte_t *iopte;
 	u32 dma_base;
+	struct scatterlist *sgtmp;
+	int unused;
 
 	/* Fast path single entry scatterlists. */
 	if (nents == 1) {
 		sg->dvma_address = sbus_map_single(sdev, sg->address, sg->length);
 		sg->dvma_length = sg->length;
-		return;
+		return 1;
 	}
 
 	npages = prepare_sg(sg, nents);
@@ -450,14 +452,13 @@ void sbus_map_sg(struct sbus_dev *sdev, struct scatterlist *sg, int nents)
 	dma_base = MAP_BASE + ((iopte - iommu->page_table) << PAGE_SHIFT);
 
 	/* Normalize DVMA addresses. */
-	{
-		struct scatterlist *sgtmp = sg;
-		int tmp = nents;
+	sgtmp = sg;
+	unused = nents;
 
-		while (tmp-- && sgtmp->dvma_length) {
-			sgtmp->dvma_address += dma_base;
-			sgtmp++;
-		}
+	while (unused && sgtmp->dvma_length) {
+		sgtmp->dvma_address += dma_base;
+		sgtmp++;
+		unused--;
 	}
 
 	fill_sg(iopte, sg, nents);
@@ -466,6 +467,8 @@ void sbus_map_sg(struct sbus_dev *sdev, struct scatterlist *sg, int nents)
 #endif
 	iommu_flush(iommu, dma_base, npages);
 	spin_unlock_irqrestore(&iommu->lock, flags);
+
+	return nents - unused;
 }
 
 void sbus_unmap_sg(struct sbus_dev *sdev, struct scatterlist *sg, int nents)

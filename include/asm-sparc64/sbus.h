@@ -1,4 +1,4 @@
-/* $Id: sbus.h,v 1.11 1999-09-21 14:39:46 davem Exp $
+/* $Id: sbus.h,v 1.12 1999-12-20 14:08:25 jj Exp $
  * sbus.h: Defines for the Sun SBus.
  *
  * Copyright (C) 1996, 1999 David S. Miller (davem@redhat.com)
@@ -101,7 +101,7 @@ extern void sbus_free_consistant(struct sbus_dev *, long, void *, u32);
 /* All the rest use streaming mode mappings. */
 extern u32 sbus_map_single(struct sbus_dev *, void *, long);
 extern void sbus_unmap_single(struct sbus_dev *, u32, long);
-extern void sbus_map_sg(struct sbus_dev *, struct scatterlist *, int);
+extern int sbus_map_sg(struct sbus_dev *, struct scatterlist *, int);
 extern void sbus_unmap_sg(struct sbus_dev *, struct scatterlist *, int);
 
 /* Finally, allow explicit synchronization of streamable mappings. */
