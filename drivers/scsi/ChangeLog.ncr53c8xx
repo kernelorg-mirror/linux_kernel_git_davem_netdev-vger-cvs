@@ -1,3 +1,13 @@
+Sun Feb 27  19:00 2000 Gerard Roudier (groudier@club-internet.fr)
+	* revision 3.2g
+	- Add file sym53c8xx_comm.h that collects code that will be 
+	  shared by sym53c8xx and ncr53c8xx driver. For now, it is an 
+	  included file, but things will be cleaned up later.
+	- Add support for the new dynamic dma mapping kernel interface.
+	  Requires Linux-2.3.47 (tested with pre-2.3.47-6).
+	- Get data transfer direction from the scsi command structure 
+	  (Scsi_Cmnd) with kernels that provide this information.
+
 Sat Jan 8  22:00 2000 Gerard Roudier (groudier@club-internet.fr)
 	* revision 3.2e
 	- Add year 2000 copyright.
