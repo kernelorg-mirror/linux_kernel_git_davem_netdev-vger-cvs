@@ -33,7 +33,7 @@ extern struct klock_info klock_info;
 #define KLOCK_HELD       0xff
 #define KLOCK_CLEAR      0x00
 
-#define PROC_CHANGE_PENALTY     20
+#define PROC_CHANGE_PENALTY     1000 /* don't change cpu's for now */
 
 extern __volatile__ int cpu_number_map[NR_CPUS];
 extern __volatile__ int cpu_logical_map[NR_CPUS];

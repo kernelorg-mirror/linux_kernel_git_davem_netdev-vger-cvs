@@ -25,20 +25,16 @@ extern void local_flush_tlb_range(struct mm_struct *mm, unsigned long start,
  * No cache flushing is required when address mappings are
  * changed, because the caches on PowerPCs are physically
  * addressed.
+ * Also, when SMP we use the coherency (M) bit of the
+ * BATs and PTEs.  -- Cort
  */
 #define flush_cache_all()		do { } while (0)
 #define flush_cache_mm(mm)		do { } while (0)
 #define flush_cache_range(mm, a, b)	do { } while (0)
 #define flush_cache_page(vma, p)	do { } while (0)
+
 extern void flush_icache_range(unsigned long, unsigned long);
-
-/*
- * For the page specified, write modified lines in the data cache
- * out to memory, and invalidate lines in the instruction cache.
- */
 extern void flush_page_to_ram(unsigned long);
-
-extern unsigned long va_to_phys(unsigned long address);
 
 /*
  * The PowerPC MMU uses a hash table containing PTEs, together with
