@@ -1330,9 +1330,6 @@ static int bmac_open(struct device *dev)
 
 	dev->flags |= IFF_UP | IFF_RUNNING;
 
-#ifdef MOD_INC_USE_COUNT
-	MOD_INC_USE_COUNT;
-#endif
 	return 0;
 }
 
@@ -1377,10 +1374,6 @@ static int bmac_close(struct device *dev)
 	}
 	bp->reset_and_enabled = 0;
 	XXDEBUG(("bmac: all bufs freed\n"));
-
-#ifdef MOD_DEC_USE_COUNT
-	MOD_DEC_USE_COUNT;
-#endif
 
 	return 0;
 }
