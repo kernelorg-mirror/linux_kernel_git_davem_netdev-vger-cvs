@@ -1,4 +1,4 @@
-/* $Id: sunlance.c,v 1.82 1998-11-22 05:25:36 davem Exp $
+/* $Id: sunlance.c,v 1.83 1998-11-30 11:38:30 davem Exp $
  * lance.c: Linux/Sparc/Lance driver
  *
  *	Written 1995, 1996 by Miguel de Icaza
@@ -252,6 +252,7 @@ struct lance_private {
 	struct device		 *dev;		  /* Backpointer	*/
 	struct lance_private	 *next_module;
 	struct linux_sbus        *sbus;
+	struct timer_list         multicast_timer;
 };
 
 #define TX_BUFFS_AVAIL ((lp->tx_old<=lp->tx_new)?\
@@ -920,8 +921,20 @@ static void lance_set_multicast (struct device *dev)
 	volatile struct lance_init_block *ib = lp->init_block;
 	volatile struct lance_regs *ll = lp->ll;
 
+	if (dev->tbusy) {
+		mod_timer(&lp->multicast_timer, jiffies + 2);
+		return;
+	}
+	set_bit (0, (void *) &dev->tbusy);
+
+	if (lp->tx_old != lp->tx_new) {
+		mod_timer(&lp->multicast_timer, jiffies + 4);
+		return;
+	}
+
 	ll->rap = LE_CSR0;
 	ll->rdp = LE_C0_STOP;
+	lance_init_ring (dev);
 
 	if (dev->flags & IFF_PROMISC) {
 		ib->mode |= LE_MO_PROM;
@@ -929,8 +942,9 @@ static void lance_set_multicast (struct device *dev)
 		ib->mode &= ~LE_MO_PROM;
 		lance_load_multicast (dev);
 	}
-
+	load_csrs (lp);
 	init_restart_lance (lp);
+	dev->tbusy = 0;
 }
 
 __initfunc(static int 
@@ -1089,6 +1103,16 @@ no_link_test:
 
 	dev->dma = 0;
 	ether_setup (dev);
+
+	/* We cannot sleep if the chip is busy during a
+	 * multicast list update event, because such events
+	 * can occur from interrupts (ex. IPv6).  So we
+	 * use a timer to try again later when necessary. -DaveM
+	 */
+	init_timer(&lp->multicast_timer);
+	lp->multicast_timer.data = (unsigned long) dev;
+	lp->multicast_timer.function =
+		(void (*)(unsigned long)) &lance_set_multicast;
 
 #ifdef MODULE
 	dev->ifindex = dev_new_index();
