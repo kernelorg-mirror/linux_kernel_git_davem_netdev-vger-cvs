@@ -1,4 +1,4 @@
-/* $Id: pci_common.c,v 1.8 2000-04-15 10:06:16 davem Exp $
+/* $Id: pci_common.c,v 1.9 2000-04-15 10:08:42 davem Exp $
  * pci_common.c: PCI controller common support.
  *
  * Copyright (C) 1999 David S. Miller (davem@redhat.com)
@@ -226,8 +226,8 @@ __init get_root_resource(struct linux_prom_pci_registers *ap,
 		return &pbm->mem_space;
 
 	default:
-		printk("PCI: 64-bit MEM assignment??? "
-		       "Tell davem@redhat.com about it!\n");
+		printk("PCI: What is resource space %x? "
+		       "Tell davem@redhat.com about it!\n", space);
 		return NULL;
 	};
 }
