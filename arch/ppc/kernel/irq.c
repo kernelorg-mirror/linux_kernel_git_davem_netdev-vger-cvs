@@ -322,10 +322,16 @@ int get_irq_list(char *buf)
 		len += sprintf(buf+len, "\n");
 	}
 #ifdef __SMP__
+	/* should this be per processor send/receive? */
 	len += sprintf(buf+len, "IPI: %10lu\n", ipi_count);
+	for ( i = 0 ; i <= smp_num_cpus-1; i++ )
+		len += sprintf(buf+len,"          ");
+	len += sprintf(buf+len, "    interprocessor messages received\n");
 #endif		
-	len += sprintf(buf+len, "BAD: %10u              spurious or short\n",
-		       spurious_interrupts);
+	len += sprintf(buf+len, "BAD: %10u",spurious_interrupts);
+	for ( i = 0 ; i <= smp_num_cpus-1; i++ )
+		len += sprintf(buf+len,"          ");
+	len += sprintf(buf+len, "    spurious or short\n");
 	return len;
 }
 
