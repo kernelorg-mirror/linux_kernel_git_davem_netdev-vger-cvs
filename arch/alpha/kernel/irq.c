@@ -565,11 +565,12 @@ get_irq_list(char *buf)
 
 
 /*
- * handle_irq handles all normal device IRQ's (the special SMP cross-CPU
- * interrupts have their own specific handlers).
+ * do_IRQ handles all normal device IRQ's (the special
+ * SMP cross-CPU interrupts have their own specific
+ * handlers).
  */
 void
-hard_handle_irq(int irq, struct pt_regs * regs)
+handle_irq(int irq, struct pt_regs * regs)
 {	
 	/* 
 	 * We ack quickly, we don't want the irq controller
@@ -627,7 +628,7 @@ hard_handle_irq(int irq, struct pt_regs * regs)
 	/*
 	 * Edge triggered interrupts need to remember pending events.
 	 * This applies to any hw interrupts that allow a second
-	 * instance of the same irq to arrive while we are in handle_irq
+	 * instance of the same irq to arrive while we are in do_IRQ
 	 * or in the handler. But the code here only handles the _second_
 	 * instance of the irq, not the third or fourth. So it is mostly
 	 * useful for irq hardware that does not mask cleanly in an

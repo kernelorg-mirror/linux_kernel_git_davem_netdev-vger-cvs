@@ -184,8 +184,6 @@ then
 	bool 'Symmetric multi-processing support' CONFIG_SMP
 fi
 
-bool 'RTLinux (Real-Time) support' CONFIG_RTLINUX
-
 source drivers/pci/Config.in
 
 bool 'Support for hot-pluggable devices' CONFIG_HOTPLUG

@@ -16,7 +16,6 @@
 #include <linux/pci.h>
 #include <linux/tty.h>
 #include <linux/mm.h>
-#include <linux/irq.h>
 
 #include <asm/io.h>
 #include <asm/hwrpb.h>
@@ -30,9 +29,6 @@
 #include <asm/machvec.h>
 #include <asm/pgalloc.h>
 #include <asm/semaphore.h>
-#include <asm/system.h>
-
-#include "irq_impl.h"
 
 #define __KERNEL_SYSCALLS__
 #include <asm/unistd.h>
@@ -60,7 +56,6 @@ EXPORT_SYMBOL(disable_irq_nosync);
 EXPORT_SYMBOL(probe_irq_mask);
 EXPORT_SYMBOL(screen_info);
 EXPORT_SYMBOL(perf_irq);
-EXPORT_SYMBOL(irq_desc);
 
 /* platform dependent support */
 EXPORT_SYMBOL(_inb);
@@ -155,14 +150,6 @@ EXPORT_SYMBOL(alpha_fp_emul);
 
 #ifdef CONFIG_ALPHA_BROKEN_IRQ_MASK
 EXPORT_SYMBOL(__min_ipl);
-#endif
-
-/* RTLinux hooks.  */
-
-#ifdef CONFIG_RTLINUX
-EXPORT_SYMBOL(soft_getipl);
-EXPORT_SYMBOL(soft_swpipl);
-EXPORT_SYMBOL(handle_irq);
 #endif
 
 /*
