@@ -1,7 +1,9 @@
-/* $Id: cgthree.c,v 1.11 1997-03-11 23:24:22 ecd Exp $
+/* $Id: cgthree.c,v 1.12 1997-03-11 23:44:24 ecd Exp $
  * cgtree.c: cg3 frame buffer driver
  *
  * Copyright (C) 1996 Miguel de Icaza (miguel@nuclecu.unam.mx)
+ * Copyright (C) 1996 Jakub Jelinek   (jj@sunsite.mff.cuni.cz)
+ * Copyright (C) 1997 Eddie C. Dost   (ecd@skynet.be)
  *
  * Support for cgRDI added, Nov/96, jj.
  */
