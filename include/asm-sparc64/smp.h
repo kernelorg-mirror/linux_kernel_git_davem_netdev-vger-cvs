@@ -108,7 +108,7 @@ extern __inline__ void smp_send_stop(void) { }
 
 #endif /* !(__ASSEMBLY__) */
 
-#define PROC_CHANGE_PENALTY	10
+#define PROC_CHANGE_PENALTY	15
 
 #endif /* !(__SMP__) */
 
