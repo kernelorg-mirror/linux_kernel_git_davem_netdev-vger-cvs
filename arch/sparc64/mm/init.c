@@ -1,4 +1,4 @@
-/*  $Id: init.c,v 1.106 1998-11-22 08:07:56 davem Exp $
+/*  $Id: init.c,v 1.107 1998-11-23 06:52:38 davem Exp $
  *  arch/sparc64/mm/init.c
  *
  *  Copyright (C) 1996,1997 David S. Miller (davem@caip.rutgers.edu)
@@ -217,10 +217,10 @@ __initfunc(void iommu_init(int iommu_node, struct linux_sbus *sbus))
 	
 	/* HW BUGS... I've seen enough problems with the streaming
 	 * buffer on Ex000 machines to determine that it simply
-	 * does not work.  So we disable it for all IMPL==0 SYSIO
+	 * does not work.  So we disable it for all VERS==0 SYSIO
 	 * chipsets.  -DaveM
 	 */
-	if (impl == 0)
+	if (vers == 0)
 		iommu->strbuf_enabled = 0;
 	else
 		iommu->strbuf_enabled = 1;
