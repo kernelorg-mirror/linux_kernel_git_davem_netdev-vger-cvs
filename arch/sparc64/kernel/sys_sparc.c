@@ -1,4 +1,4 @@
-/* $Id: sys_sparc.c,v 1.10 1998-01-14 17:14:49 jj Exp $
+/* $Id: sys_sparc.c,v 1.11 1998-03-28 08:29:31 davem Exp $
  * linux/arch/sparc64/kernel/sys_sparc.c
  *
  * This file contains various random system calls that
@@ -10,6 +10,7 @@
 #include <linux/types.h>
 #include <linux/sched.h>
 #include <linux/fs.h>
+#include <linux/file.h>
 #include <linux/mm.h>
 #include <linux/sem.h>
 #include <linux/msg.h>
@@ -172,36 +173,38 @@ asmlinkage unsigned long sys_mmap(unsigned long addr, unsigned long len,
 
 	lock_kernel();
 	if (!(flags & MAP_ANONYMOUS)) {
-		if (fd >= NR_OPEN || !(file = current->files->fd[fd])){
+		if(!addr)
 			goto out;
-	    }
 	}
 	retval = -ENOMEM;
 	len = PAGE_ALIGN(len);
 	if(!(flags & MAP_FIXED) && !addr) {
 		addr = get_unmapped_area(addr, len);
-		if(!addr){
-			goto out;
-		}
+		if(!addr)
+			goto out_putf;
 	}
 
 	retval = -EINVAL;
 	if (current->tss.flags & SPARC_FLAG_32BIT) {
 		if (len > 0xf0000000UL || addr > 0xf0000000UL - len)
-			goto out;
+			goto out_putf;
 	} else {
 		if (len >= 0x80000000000UL || 
 		    (addr < 0x80000000000UL &&
 		     addr > 0x80000000000UL-len))
-			goto out;
+			goto out_putf;
 		if (addr >= 0x80000000000ULL && addr < 0xfffff80000000000UL) {
 			/* VM hole */
 			retval = current->mm->brk;
-			goto out;
+			goto out_putf;
 		}
 	}
 
 	retval = do_mmap(file, addr, len, prot, flags, off);
+
+out_putf:
+	if (file)
+		fput(file);
 out:
 	unlock_kernel();
 	return retval;

@@ -1,4 +1,4 @@
-/* $Id: ioctl32.c,v 1.27 1998-02-06 12:49:43 jj Exp $
+/* $Id: ioctl32.c,v 1.28 1998-03-28 08:29:29 davem Exp $
  * ioctl32.c: Conversion between 32bit and 64bit native ioctls.
  *
  * Copyright (C) 1997 Jakub Jelinek (jj@sunsite.mff.cuni.cz)
@@ -23,6 +23,7 @@
 #include <linux/netlink.h>
 #include <linux/vt.h>
 #include <linux/fs.h>
+#include <linux/file.h>
 #include <linux/fd.h>
 #include <linux/if_ppp.h>
 #include <linux/mtio.h>
@@ -955,18 +956,15 @@ asmlinkage int sys32_ioctl(unsigned int fd, unsigned int cmd, u32 arg)
 	int error = -EBADF;
 
 	lock_kernel();
-	if(fd >= NR_OPEN)
-		goto out;
-
-	filp = current->files->fd[fd];
-	if(!filp)
+	filp = fcheck(fd);
+	if (!filp)
 		goto out;
 
 	if (!filp->f_op || !filp->f_op->ioctl) {
 		error = sys_ioctl (fd, cmd, (unsigned long)arg);
 		goto out;
 	}
-	error = -EFAULT;
+
 	switch (cmd) {
 	case SIOCGIFCONF:
 		error = dev_ifconf(fd, arg);
@@ -1066,8 +1064,8 @@ asmlinkage int sys32_ioctl(unsigned int fd, unsigned int cmd, u32 arg)
 		error = mt_ioctl_trans(fd, cmd, arg);
 		goto out;
 
-	/* List here exlicitly which ioctl's are known to have
-	 * compatable types passed or none at all...
+	/* List here explicitly which ioctl's are known to have
+	 * compatible types passed or none at all...
 	 */
 
 	/* Bit T */
@@ -1313,8 +1311,6 @@ asmlinkage int sys32_ioctl(unsigned int fd, unsigned int cmd, u32 arg)
 		printk("sys32_ioctl: Unknown cmd fd(%d) cmd(%08x) arg(%08x)\n",
 		       (int)fd, (unsigned int)cmd, (unsigned int)arg);
 		error = -EINVAL;
-		goto out;
-		break;
 	}
 out:
 	unlock_kernel();

@@ -75,7 +75,7 @@ struct sk_buff {
 
 	struct  dst_entry *dst;
 
-#if (defined(__alpha__) || defined(__sparc64__)) && (defined(CONFIG_IPV6) || defined(CONFIG_IPV6_MODULE))
+#if (defined(__alpha__) || defined(__sparc_v9__)) && (defined(CONFIG_IPV6) || defined(CONFIG_IPV6_MODULE))
 	char		cb[48];	   /* sorry. 64bit pointers have a price */
 #else
 	char    	cb[36];
