@@ -1,4 +1,4 @@
-/* $Id: sbus.c,v 1.98 2002-01-05 01:13:43 davem Exp $
+/* $Id: sbus.c,v 1.99 2002-01-24 14:07:52 davem Exp $
  * sbus.c:  SBus support routines.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -509,3 +509,5 @@ void __init sbus_init(void)
 	}
 #endif
 }
+
+subsys_initcall(sbus_init);
