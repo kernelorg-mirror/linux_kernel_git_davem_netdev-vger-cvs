@@ -1,4 +1,4 @@
-/* $Id: parport_sunbpp.c,v 1.4 1999-08-13 06:16:59 shadow Exp $
+/* $Id: parport_sunbpp.c,v 1.5 1999-08-15 05:58:42 shadow Exp $
  * Parallel-port routines for Sun architecture
  * 
  * Author: Derrick J. Brashear <shadow@dementia.org>
@@ -303,6 +303,8 @@ init_one_port(struct linux_sbus_device *sdev)
 	struct parport_operations *ops;
 	char *base;
 	int irq, dma, err, size;
+	struct bpp_regs *regs;
+	unsigned char value_tcr;
 
 	irq = sdev->irqs[0];
 	prom_apply_sbus_ranges(sdev->my_bus, sdev->reg_addrs, 1, sdev);
@@ -333,6 +335,12 @@ init_one_port(struct linux_sbus_device *sdev)
 	  return err;
 	} else
 	  parport_sunbpp_enable_irq(p);
+
+	regs = (struct bpp_regs *)p->base;
+	dprintk(("forward\n"));
+	value_tcr = regs->p_tcr;
+	value_tcr &= ~P_TCR_DIR;
+	regs->p_tcr = value_tcr;
 
 	printk(KERN_INFO "%s: sunbpp at 0x%lx\n", p->name, p->base);
 	parport_proc_register(p);
