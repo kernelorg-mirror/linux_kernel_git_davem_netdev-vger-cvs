@@ -1,8 +1,9 @@
-/* $Id: entry.S,v 1.106 1996-07-27 05:01:10 tridge Exp $
+/* $Id: entry.S,v 1.107 1996-07-29 20:50:36 miguel Exp $
  * arch/sparc/kernel/entry.S:  Sparc trap low-level entry points.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
  * Copyright (C) 1996 Eddie C. Dost   (ecd@skynet.be)
+ * Copyright (C) 1996 Miguel de Icaza (miguel@nuclecu.unam.mx)
  */
 
 #include <linux/config.h>
@@ -1640,15 +1641,16 @@ C_LABEL(ret_sys_call):
 	/*
 	 * Solaris system calls and indirect system calls enter here.
          *
-	 * I have named the solaris indirect syscalls to some syscalls 
-	 * that look like they are 
+	 * I have named the solaris indirect syscalls like that because
+	*  it seems like Solaris has some fast path syscalls that can
+	 * be handled as indirect system calls. - mig
 	 */
-	/* sethi done on the macro */
-        or %l7, %lo(C_LABEL(sys_call_table)), %l7;
 	
 	.align  4
 	.globl  solaris_indirect_syscall
 solaris_indirect_syscall:
+	/* sethi done on the macro */
+        /* or %l7, %lo(C_LABEL(sys_call_table)), %l7; -- really needed? */
 	
 	.align	4
 	.globl	solaris_syscall
@@ -1905,5 +1907,29 @@ C_LABEL(udelay):
 	
 	ret
 	restore
+
+	/* Handle a software breakpoint */
+	/* We have to inform parent that child has stopped */
+	.align 4
+	.globl breakpoint_trap
+breakpoint_trap:
+	rd	%wim,%l3
+	SAVE_ALL
+	ENTER_SYSCALL
+	wr 	%l0, PSR_ET, %psr
+	WRITE_PAUSE
+
+	st	%i0, [%sp + REGWIN_SZ + PT_G0] ! for restarting syscalls
+	call	C_LABEL(sparc_breakpoint)
+	 add	%sp, REGWIN_SZ, %o0
+
+#if 0
+	/* Advance over the trap instruction. */
+	ld 	[%sp + REGWIN_SZ + PT_NPC], %l1
+	add	%l1, 0x4, %l2
+	st	%l1, [%sp + REGWIN_SZ + PT_PC]
+	st	%l2, [%sp + REGWIN_SZ + PT_NPC]
+#endif
+	RESTORE_ALL
 
 /* End of entry.S */
