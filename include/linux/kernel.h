@@ -69,10 +69,10 @@ asmlinkage int printk(const char * fmt, ...)
  */
 
 #define NIPQUAD(addr) \
-	(int)(((addr) >> 0)  & 0xff), \
-	(int)(((addr) >> 8)  & 0xff), \
-	(int)(((addr) >> 16) & 0xff), \
-	(int)(((addr) >> 24) & 0xff)
+	(int)((htonl(addr) >> 24) & 0xff), \
+	(int)((htonl(addr) >> 16) & 0xff), \
+	(int)((htonl(addr) >> 8)  & 0xff), \
+	(int)((htonl(addr) >> 0)  & 0xff)
 
 #endif /* __KERNEL__ */
 
