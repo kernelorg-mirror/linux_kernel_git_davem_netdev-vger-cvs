@@ -92,33 +92,28 @@ extern unsigned short int	__ntohs(unsigned short int);
 extern unsigned long int	__constant_ntohl(unsigned long int);
 extern unsigned short int	__constant_ntohs(unsigned short int);
 
-/*
- * The constant and non-constant versions here are the same.
- * Maybe I'll come up with an alpha-optimized routine for the
- * non-constant ones (the constant ones don't need it: gcc
- * will optimize it to the correct constant)
- */
-
 extern __inline__ unsigned int
 __ntohl(unsigned int x)
 {
-	unsigned long int res, t1, t2;
+	unsigned int t1, t2, t3;
+
+	/* Break the final or's out of the block so that gcc can
+	   schedule them at will.  Further, use add not or so that
+	   we elide the sign extend gcc will put in because the
+	   return type is not a long.  */
 
 	__asm__(
-	"# bswap input: %0 (aabbccdd)\n\t"
-	"# output: %0, used %1 %2\n\t"
-	"extlh	%0,5,%1		# %1 = dd000000\n\t"
-	"zap	%0,0xfd,%2	# %2 = 0000cc00\n\t"
-	"sll	%2,5,%2		# %2 = 00198000\n\t"
-	"s8addq	%2,%1,%1	# %1 = ddcc0000\n\t"
-	"zap	%0,0xfb,%2	# %2 = 00bb0000\n\t"
-	"srl	%2,8,%2		# %2 = 0000bb00\n\t"
-	"extbl	%0,3,%0		# %0 = 000000aa\n\t"
-	"or	%1,%0,%0	# %0 = ddcc00aa\n\t"
-	"or	%2,%0,%0	# %0 = ddccbbaa\n"
-	: "r="(res), "r="(t1), "r="(t2)
-	: "0" (x & 0xffffffffUL));
-	return res;
+	"insbl	%3,3,%1		# %1 = dd000000\n\t"
+	"zapnot	%3,2,%2		# %2 = 0000cc00\n\t"
+	"sll	%2,8,%2		# %2 = 00cc0000\n\t"
+	"or	%2,%1,%1	# %1 = ddcc0000\n\t"
+	"zapnot	%3,4,%2		# %2 = 00bb0000\n\t"
+	"extbl	%3,3,%0		# %0 = 000000aa\n\t"
+	"srl	%2,8,%2		# %2 = 0000bb00"
+	: "=r"(t3), "=&r"(t1), "=&r"(t2)
+	: "r"(x));
+
+	return t3 + t2 + t1;
 }
 
 #define __constant_ntohl(x) \
@@ -130,15 +125,14 @@ __ntohl(unsigned int x)
 extern __inline__ unsigned short int
 __ntohs(unsigned short int x)
 {
-	unsigned long int res, t1;
+	unsigned short int t1, t2;
 	
 	__asm__(
-	"# %0 is result; 	begin  aabb\n\t"
-	"extwh	%2,7,%1		# %1 = bb00\n\t"
-	"extbl	%2,1,%0		# %0 = 00aa\n\t"
-	"bis	%0,%1,%0	# %0 = bbaa\n"
-	: "r="(res), "r="(t1) : "r"(x));
-	return res;
+	"insbl	%2,1,%1		# %1 = bb00\n\t"
+	"extbl	%2,1,%0		# %0 = 00aa"
+	: "=r"(t1), "=&r"(t2) : "r"(x));
+
+	return t1 | t2;
 }
 
 #define __constant_ntohs(x) \
