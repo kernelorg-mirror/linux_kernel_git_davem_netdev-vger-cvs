@@ -1,4 +1,4 @@
-/* $Id: tg3.c,v 1.28 2001-07-12 10:25:45 davem Exp $
+/* $Id: tg3.c,v 1.29 2001-07-16 00:47:18 davem Exp $
  * tg3.c: Broadcom Tigon3 ethernet driver.
  *
  * Copyright (C) 2001 David S. Miller (davem@redhat.com)
@@ -877,6 +877,9 @@ static int __devinit tg3_get_invariants(struct tg3 *tp)
 	/* Initialize MAC MI mode, polling disabled. */
 	tw32(MAC_MI_MODE, tp->mi_mode);
 
+	/* Initialize data/descriptor byte/word swapping. */
+	tw32(GRC_MODE, tp->grc_mode);
+
 	err  = tg3_readphy(tp, MII_PHYSID1, &phy_id_1);
 	err |= tg3_readphy(tp, MII_PHYSID2, &phy_id_2);
 
@@ -1032,11 +1035,27 @@ static int __devinit tg3_init_one(struct pci_dev *pdev,
 	tp->rx_mode = TG3_DEF_RX_MODE;
 	tp->tx_mode = TG3_DEF_TX_MODE;
 	tp->mi_mode = MAC_MI_MODE_BASE;
+
+	/* The word/byte swap controls here control register access byte
+	 * swapping.  DMA data byte swapping is controlled in the GRC_MODE
+	 * setting below.
+	 */
 	tp->misc_host_ctrl =
 		MISC_HOST_CTRL_MASK_PCI_INT |
 		MISC_HOST_CTRL_WORD_SWAP |
 		MISC_HOST_CTRL_INDIR_ACCESS |
 		MISC_HOST_CTRL_PCISTATE_RW;
+
+	/* The NONFRM (non-frame) byte/word swap controls take effect
+	 * on descriptor entries, anything which isn't packet data.
+	 *
+	 * The StrongARM chips on the board (one for tx, one for rx)
+	 * are running in big-endian mode.
+	 */
+	tp->grc_mode = GRC_MODE_BSWAP_DATA;
+#ifndef __BIG_ENDIAN
+	tp->grc_mode |= GRC_MODE_BSWAP_NONFRM_DATA;
+#endif
 
 	spin_lock_init(&tp->lock);
 	spin_lock_init(&tp->indirect_lock);
@@ -1070,14 +1089,14 @@ static int __devinit tg3_init_one(struct pci_dev *pdev,
 		goto err_out_free_cons;
 	}
 
-	tg3_get_device_address(tp);
-
 	err = tg3_get_invariants(tp);
 	if (err) {
 		printk(KERN_ERR PFX "Problem fetching invariants of chip, "
 		       "aborting.\n");
 		goto err_out_iounmap;
 	}
+
+	tg3_get_device_address(tp);
 
 #if 0
 	/* Tigon3 can do ipv4 only... and 5700 B0 chips are buggy. */
