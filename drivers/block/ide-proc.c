@@ -226,7 +226,7 @@ static int proc_ide_write_config
 						restore_flags(flags);
 						printk("proc_ide_write_config: error writing %s at bus %02x dev %02x reg 0x%x value 0x%x\n",
 							msg, dev->bus->number, dev->devfn, reg, val);
-						printk("proc_ide_write_config: error %d\n");
+						printk("proc_ide_write_config: error %d\n", rc);
 						return -EIO;
 					}
 #endif	/* CONFIG_BLK_DEV_IDEPCI */
