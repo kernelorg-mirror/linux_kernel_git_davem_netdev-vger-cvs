@@ -856,8 +856,12 @@ static void drain_cpu_caches(kmem_cache_t *cachep)
 
 	slab_drain_local_cache();
 
+	add_wait_queue(&cache_drain_wait, &wait);
+	current->state = TASK_UNINTERRUPTIBLE;
 	while (slab_cache_drain_mask != 0UL)
-		barrier();
+		schedule();
+	current->state = TASK_RUNNING;
+	remove_wait_queue(&cache_drain_wait, &wait);
 
 	cache_to_drain = NULL;
 
