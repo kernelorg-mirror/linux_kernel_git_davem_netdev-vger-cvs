@@ -1,4 +1,4 @@
-/*  $Id: setup.c,v 1.41 1999-01-04 20:12:25 davem Exp $
+/*  $Id: setup.c,v 1.42 1999-04-09 16:16:34 jj Exp $
  *  linux/arch/sparc64/kernel/setup.c
  *
  *  Copyright (C) 1995,1996  David S. Miller (davem@caip.rutgers.edu)
@@ -413,7 +413,6 @@ __initfunc(static void boot_flags_init(char *commands))
 extern int prom_probe_memory(void);
 extern unsigned long start, end;
 extern void panic_setup(char *, int *);
-extern unsigned long sun_serial_setup(unsigned long);
 
 extern unsigned short root_flags;
 extern unsigned short root_dev;
@@ -586,7 +585,6 @@ __initfunc(void setup_arch(char **cmdline_p,
 		serial_console = 2;
 		break;
 	}
-	*memory_start_p = sun_serial_setup(*memory_start_p); /* set this up ASAP */
 #else
 	serial_console = 0;
 #endif
