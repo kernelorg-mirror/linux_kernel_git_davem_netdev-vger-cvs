@@ -876,7 +876,7 @@ int sparc_lance_probe (struct device *dev)
 			if (strcmp (sdev->prom_name, "lebuffer") == 0){
 				struct linux_sbus_device *le = sdev->child;
 				cards++;
-				if ((v = sparc_lanc_init(dev, le, ledma,sdev)))
+				if ((v = sparc_lance_init(dev, le, ledma,sdev)))
 					return v;
 				break;
 			}
