@@ -366,7 +366,7 @@ struct sparcaudio_operations
         int (*get_input_rate)(struct sparcaudio_driver *);
 
 	/* Return driver number to caller. (SunOS /dev/audio specific) */
-	void (*sunaudio_getdev_sunos)(struct sparcaudio_driver *, int);
+	int (*sunaudio_getdev_sunos)(struct sparcaudio_driver *);
 
         /* Get available ports */
         int (*get_output_ports)(struct sparcaudio_driver *);

@@ -376,10 +376,8 @@ static int loop_set_status(struct loop_device *lo, struct loop_info *arg)
 		return -ENXIO;
 	if (!arg)
 		return -EINVAL;
-	err = verify_area(VERIFY_READ, arg, sizeof(info));
-	if (err)
-		return err;
-	copy_from_user(&info, arg, sizeof(info));
+	if (copy_from_user(&info, arg, sizeof(info)))
+		return -EFAULT;
 	if ((unsigned int) info.lo_encrypt_key_size > LO_KEY_SIZE)
 		return -EINVAL;
 	switch (info.lo_encrypt_type) {
@@ -436,9 +434,6 @@ static int loop_get_status(struct loop_device *lo, struct loop_info *arg)
 		return -ENXIO;
 	if (!arg)
 		return -EINVAL;
-	err = verify_area(VERIFY_WRITE, arg, sizeof(info));
-	if (err)
-		return err;
 	memset(&info, 0, sizeof(info));
 	info.lo_number = lo->lo_number;
 	info.lo_device = kdev_t_to_nr(lo->lo_inode->i_dev);
@@ -453,8 +448,7 @@ static int loop_get_status(struct loop_device *lo, struct loop_info *arg)
 		memcpy(info.lo_encrypt_key, lo->lo_encrypt_key,
 		       lo->lo_encrypt_key_size);
 	}
-	copy_to_user(arg, &info, sizeof(info));
-	return 0;
+	return copy_to_user(arg, &info, sizeof(info));
 }
 
 static int lo_ioctl(struct inode * inode, struct file * file,

@@ -327,126 +327,124 @@ static ssize_t sparcaudio_write(struct file * file, const char *buf,
 	return bytes_written;
 }
 
-#define COPY_IN(arg, get) verify_area(VERIFY_READ, (void *)arg, sizeof(long)); memcpy_fromfs(&get, (long *)arg, sizeof(get));
-#define COPY_OUT(arg, ret) verify_area(VERIFY_WRITE, (void *)arg, sizeof(long)); memcpy_tofs((long *)arg, &ret, sizeof(ret));
+#define COPY_IN(arg, get) get_user(get, (int *)arg)
+#define COPY_OUT(arg, ret) put_user(ret, (int *)arg)
 
 /* Add these in as new devices are supported. Belongs in audioio.h, actually */
 #define SUPPORTED_MIXER_DEVICES         (SOUND_MASK_VOLUME)
 #define MONO_DEVICES (SOUND_MASK_BASS | SOUND_MASK_TREBLE | SOUND_MASK_SPEAKER | SOUND_MASK_MIC)
 
-static int sparcaudio_mixer_ioctl(struct inode * inode, struct file * file,
-                            unsigned int cmd, unsigned long arg)
+static inline int sparcaudio_mixer_ioctl(struct inode * inode, struct file * file,
+					 unsigned int cmd, unsigned long arg)
 {
-    int i = 0, j = 0;
-    if (_IOC_DIR(cmd) & _IOC_WRITE)
-    {
-        /* For any missing routines, pretend we changed things anyhow for now */
-        switch (cmd & 0xff) {
-        case SOUND_MIXER_VOLUME:
-            if (driver->ops->get_output_channels)
-                j = driver->ops->get_output_channels(driver);
-            COPY_IN(arg, i);
-            if (j == 1) {
-                i = s_to_m(i);
-                if (driver->ops->set_output_volume)
-                    driver->ops->set_output_volume(driver, i * 255/100);
-                if (driver->ops->get_output_volume)
-                    i = driver->ops->get_output_volume(driver);
-                i = m_to_s(i);
-            } else {
-                /* there should be stuff here which calculates balance and 
-                   volume on a stereo device. will do it eventually */
-                i = s_to_g(i);
-                if (driver->ops->set_output_volume)
-                    driver->ops->set_output_volume(driver, i * 255/100);
-                if (driver->ops->get_output_volume)
-                    i = driver->ops->get_output_volume(driver);
-                j = s_to_b(i);
-                if (driver->ops->set_output_balance)
-                    driver->ops->set_output_balance(driver, j);
-                if (driver->ops->get_output_balance)
-                    j = driver->ops->get_output_balance(driver);
-                i = b_to_s(i,j);
-            }
-            return COPY_OUT(arg, i);
-            
-        default:
-            /* Play like we support other things */
-            return COPY_OUT(arg, i);
-        }
-    } else {
-        switch (cmd & 0xff) {
-        case SOUND_MIXER_RECSRC: 
-            if (driver->ops->get_input_port)
-                i = driver->ops->get_input_port(driver);
-            /* only one should ever be selected */
-            if (i & AUDIO_ANALOG_LOOPBACK) j = SOUND_MASK_IMIX; /* ? */
-            if (i & AUDIO_CD) j = SOUND_MASK_CD;
-            if (i & AUDIO_LINE_IN) j = SOUND_MASK_LINE;
-            if (i & AUDIO_MICROPHONE) j = SOUND_MASK_MIC;
-            
-            return COPY_OUT(arg, j);
-            
-        case SOUND_MIXER_RECMASK: 
-            if (driver->ops->get_input_ports)
-                i = driver->ops->get_input_ports(driver);
-            /* what do we support? */
-            if (i & AUDIO_MICROPHONE) j |= SOUND_MASK_MIC;
-            if (i & AUDIO_LINE_IN) j |= SOUND_MASK_LINE;
-            if (i & AUDIO_CD) j |= SOUND_MASK_CD;
-            if (i & AUDIO_ANALOG_LOOPBACK) j |= SOUND_MASK_IMIX; /* ? */
-            
-            return COPY_OUT(arg, j);
-            
-        case SOUND_MIXER_CAPS: /* mixer capabilities */
-            i = SOUND_CAP_EXCL_INPUT;
-            return COPY_OUT(arg, i);
-            
-        case SOUND_MIXER_DEVMASK: /* all supported devices */
-        case SOUND_MIXER_STEREODEVS: /* what supports stereo */
-            if (driver->ops->get_input_ports)
-                i = driver->ops->get_input_ports(driver);
-            /* what do we support? */
-            if (i & AUDIO_MICROPHONE) j |= SOUND_MASK_MIC;
-            if (i & AUDIO_LINE_IN) j |= SOUND_MASK_LINE;
-            if (i & AUDIO_CD) j |= SOUND_MASK_CD;
-            if (i & AUDIO_ANALOG_LOOPBACK) j |= SOUND_MASK_IMIX; /* ? */
-            
-            if (driver->ops->get_output_ports)
-                i = driver->ops->get_output_ports(driver);
-            if (i & AUDIO_SPEAKER) j |= SOUND_MASK_SPEAKER;
-            if (i & AUDIO_HEADPHONE) j |= SOUND_MASK_LINE; /* ? */
-            if (i & AUDIO_LINE_OUT) j |= SOUND_MASK_LINE;
-            
-            j |= SOUND_MASK_VOLUME;
-            
-            if ((cmd & 0xff) == SOUND_MIXER_STEREODEVS)
-                j &= ~(MONO_DEVICES);
-            return COPY_OUT(arg, j);
-            
-        case SOUND_MIXER_VOLUME:
-            if (driver->ops->get_output_channels)
-                j = driver->ops->get_output_channels(driver);
-            if (j == 1) {
-                if (driver->ops->get_output_volume)
-                    i = driver->ops->get_output_volume(driver);
-                i = m_to_s(i);
-            } else {
-                /* there should be stuff here which calculates balance and 
-                   volume on a stereo device. will do it eventually */
-                if (driver->ops->get_output_volume)
-                    i = driver->ops->get_output_volume(driver);
-                if (driver->ops->get_output_balance)
-                    j = driver->ops->get_output_balance(driver);
-                i = b_to_s(i,j);
-            }
-            return COPY_OUT(arg, i);
-            
-        default:
-            /* Play like we support other things */
-            return COPY_OUT(arg, i);
-        }
-    }
+	int i = 0, j = 0;
+	if (_IOC_DIR(cmd) & _IOC_WRITE) {
+		/* For any missing routines, pretend we changed things anyhow for now */
+		switch (cmd & 0xff) {
+		case SOUND_MIXER_VOLUME:
+			if (driver->ops->get_output_channels)
+				j = driver->ops->get_output_channels(driver);
+			COPY_IN(arg, i);
+			if (j == 1) {
+				i = s_to_m(i);
+				if (driver->ops->set_output_volume)
+					driver->ops->set_output_volume(driver, i * 255/100);
+				if (driver->ops->get_output_volume)
+					i = driver->ops->get_output_volume(driver);
+				i = m_to_s(i);
+			} else {
+				/* there should be stuff here which calculates balance and
+				   volume on a stereo device. will do it eventually */
+				i = s_to_g(i);
+				if (driver->ops->set_output_volume)
+					driver->ops->set_output_volume(driver, i * 255/100);
+				if (driver->ops->get_output_volume)
+					i = driver->ops->get_output_volume(driver);
+				j = s_to_b(i);
+				if (driver->ops->set_output_balance)
+					driver->ops->set_output_balance(driver, j);
+				if (driver->ops->get_output_balance)
+					j = driver->ops->get_output_balance(driver);
+				i = b_to_s(i,j);
+			}
+			return COPY_OUT(arg, i);
+		default:
+			/* Play like we support other things */
+			return COPY_OUT(arg, i);
+		}
+	} else {
+		switch (cmd & 0xff) {
+		case SOUND_MIXER_RECSRC:
+			if (driver->ops->get_input_port)
+				i = driver->ops->get_input_port(driver);
+			/* only one should ever be selected */
+			if (i & AUDIO_ANALOG_LOOPBACK) j = SOUND_MASK_IMIX; /* ? */
+			if (i & AUDIO_CD) j = SOUND_MASK_CD;
+			if (i & AUDIO_LINE_IN) j = SOUND_MASK_LINE;
+			if (i & AUDIO_MICROPHONE) j = SOUND_MASK_MIC;
+
+			return COPY_OUT(arg, j);
+
+		case SOUND_MIXER_RECMASK:
+			if (driver->ops->get_input_ports)
+				i = driver->ops->get_input_ports(driver);
+			/* what do we support? */
+			if (i & AUDIO_MICROPHONE) j |= SOUND_MASK_MIC;
+			if (i & AUDIO_LINE_IN) j |= SOUND_MASK_LINE;
+			if (i & AUDIO_CD) j |= SOUND_MASK_CD;
+			if (i & AUDIO_ANALOG_LOOPBACK) j |= SOUND_MASK_IMIX; /* ? */
+
+			return COPY_OUT(arg, j);
+
+		case SOUND_MIXER_CAPS: /* mixer capabilities */
+			i = SOUND_CAP_EXCL_INPUT;
+			return COPY_OUT(arg, i);
+
+		case SOUND_MIXER_DEVMASK: /* all supported devices */
+		case SOUND_MIXER_STEREODEVS: /* what supports stereo */
+			if (driver->ops->get_input_ports)
+				i = driver->ops->get_input_ports(driver);
+			/* what do we support? */
+			if (i & AUDIO_MICROPHONE) j |= SOUND_MASK_MIC;
+			if (i & AUDIO_LINE_IN) j |= SOUND_MASK_LINE;
+			if (i & AUDIO_CD) j |= SOUND_MASK_CD;
+			if (i & AUDIO_ANALOG_LOOPBACK) j |= SOUND_MASK_IMIX; /* ? */
+
+			if (driver->ops->get_output_ports)
+				i = driver->ops->get_output_ports(driver);
+			if (i & AUDIO_SPEAKER) j |= SOUND_MASK_SPEAKER;
+			if (i & AUDIO_HEADPHONE) j |= SOUND_MASK_LINE; /* ? */
+			if (i & AUDIO_LINE_OUT) j |= SOUND_MASK_LINE;
+			
+			j |= SOUND_MASK_VOLUME;
+
+			if ((cmd & 0xff) == SOUND_MIXER_STEREODEVS)
+			j &= ~(MONO_DEVICES);
+			return COPY_OUT(arg, j);
+
+		case SOUND_MIXER_VOLUME:
+			if (driver->ops->get_output_channels)
+				j = driver->ops->get_output_channels(driver);
+			if (j == 1) {
+				if (driver->ops->get_output_volume)
+					i = driver->ops->get_output_volume(driver);
+				i = m_to_s(i);
+			} else {
+				/* there should be stuff here which calculates balance and
+				   volume on a stereo device. will do it eventually */
+				if (driver->ops->get_output_volume)
+					i = driver->ops->get_output_volume(driver);
+				if (driver->ops->get_output_balance)
+					j = driver->ops->get_output_balance(driver);
+				i = b_to_s(i,j);
+			}
+			return COPY_OUT(arg, i);
+
+		default:
+			/* Play like we support other things */
+			return COPY_OUT(arg, i);
+		}
+	}
 }
 
 static int sparcaudio_ioctl(struct inode * inode, struct file * file,
@@ -852,14 +850,14 @@ static int sparcaudio_ioctl(struct inode * inode, struct file * file,
             /* Maybe this should be a routine instead of a macro */
 #define IF_SET_DO(x,y) if ((x) && Modify(y)) x(driver, y)
 #define IF_SETC_DO(x,y) if ((x) && Modifyc(y)) x(driver, y)
-            IF_SETC_DO(driver->ops->set_input_balance, (int)ainfo->record.balance);
-            IF_SETC_DO(driver->ops->set_output_balance, (int)ainfo->play.balance);
-            IF_SET_DO(driver->ops->set_input_volume, ainfo->record.gain);
-            IF_SET_DO(driver->ops->set_output_volume, ainfo->play.gain);
-            IF_SET_DO(driver->ops->set_input_port, ainfo->record.port);
-            IF_SET_DO(driver->ops->set_output_port, ainfo->play.port);
-            IF_SET_DO(driver->ops->set_monitor_volume, ainfo->monitor_gain);
-            IF_SET_DO(driver->ops->set_output_muted, ainfo->output_muted);
+            IF_SETC_DO(driver->ops->set_input_balance, (int)ainfo.record.balance);
+            IF_SETC_DO(driver->ops->set_output_balance, (int)ainfo.play.balance);
+            IF_SET_DO(driver->ops->set_input_volume, ainfo.record.gain);
+            IF_SET_DO(driver->ops->set_output_volume, ainfo.play.gain);
+            IF_SET_DO(driver->ops->set_input_port, ainfo.record.port);
+            IF_SET_DO(driver->ops->set_output_port, ainfo.play.port);
+            IF_SET_DO(driver->ops->set_monitor_volume, ainfo.monitor_gain);
+            IF_SET_DO(driver->ops->set_output_muted, ainfo.output_muted);
 #undef IF_SET_DO
 #undef IF_SETC_DO
 

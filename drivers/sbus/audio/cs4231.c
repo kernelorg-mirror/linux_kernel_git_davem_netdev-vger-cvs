@@ -22,12 +22,12 @@
 #include <linux/interrupt.h>
 #include <linux/malloc.h>
 #include <linux/init.h>
+#include <linux/delay.h>
 #include <asm/openprom.h>
 #include <asm/oplib.h>
 #include <asm/system.h>
 #include <asm/irq.h>
 #include <asm/io.h>
-#include <asm/delay.h>
 #include <asm/sbus.h>
 
 #include <asm/audioio.h>
@@ -1133,10 +1133,9 @@ static void cs4231_audio_getdev(struct sparcaudio_driver *drv,
 }
 
 
-static void cs4231_audio_getdev_sunos(struct sparcaudio_driver *drv,
-				 int device)
+static int cs4231_audio_getdev_sunos(struct sparcaudio_driver *drv)
 {
-        device = AUDIO_DEV_CS4231;
+        return AUDIO_DEV_CS4231;
 }
 
 static void cs4231_loopback(struct sparcaudio_driver *drv, unsigned int value)
@@ -1310,11 +1309,11 @@ static int cs4231_attach(struct sparcaudio_driver *drv,
 #ifndef __sparc_v9__
   request_irq(cs4231_chip->irq, cs4231_interrupt, SA_SHIRQ, "cs4231", drv);
 #else
-  dcookie.real_dev_id = s;
+  dcookie.real_dev_id = drv;
   dcookie.imap = dcookie.iclr = 0;
   dcookie.pil = -1;
   dcookie.bus_cookie = sdev->my_bus;
-  request_irq (cs4231_chip->irq, cs4231_interrupt, (SA_SHIRQ | SA_SBUS | SA_DCOOKIE), "cs4231", drv);
+  request_irq (cs4231_chip->irq, cs4231_interrupt, (SA_SHIRQ | SA_SBUS | SA_DCOOKIE), "cs4231", &dcookie);
   cs4231_chip->irq = dcookie.ret_ino;
 #endif
   enable_irq(cs4231_chip->irq);
