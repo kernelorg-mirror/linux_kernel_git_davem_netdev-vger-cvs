@@ -35,13 +35,13 @@ OBJCOPY_ARGS = -O elf32-powerpc
 all:	$(TOPDIR)/zImage
 
 mkprep : mkprep.c
-	$(HOSTCC) $(CFLAGSINC) -o mkprep mkprep.c
+	$(HOSTCC) -o mkprep mkprep.c
 
 piggyback : piggyback.c
-	$(HOSTCC) $(CFLAGSINC) -o piggyback piggyback.c
+	$(HOSTCC) -o piggyback piggyback.c
 
 find_name : find_name.c
-	$(HOSTCC) $(CFLAGSINC) -o find_name find_name.c
+	$(HOSTCC) -o find_name find_name.c
 
 floppy: $(TOPDIR)/vmlinux zImage 
 	dd if=$(TOPDIR)/zImage of=/dev/fd0H1440 bs=64b
