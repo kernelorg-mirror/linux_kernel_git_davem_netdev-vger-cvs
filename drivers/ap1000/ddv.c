@@ -872,7 +872,7 @@ static struct file_operations ddv_fops = {
         block_read,         /* read */
         block_write,        /* write */
         NULL,                   /* readdir - bad */
-        NULL,                   /* select */
+        NULL,                   /* poll */
         ddv_ioctl,               /* ioctl */
         NULL,                   /* mmap */
         ddv_open,                /* open */

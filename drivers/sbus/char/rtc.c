@@ -1,4 +1,4 @@
-/* $Id: rtc.c,v 1.8 1997-01-25 23:32:23 ecd Exp $
+/* $Id: rtc.c,v 1.9 1997-01-26 07:13:40 davem Exp $
  *
  * Linux/SPARC Real Time Clock Driver
  * Copyright (C) 1996 Thomas K. Dyas (tdyas@eden.rutgers.edu)
@@ -17,6 +17,7 @@
 #include <linux/miscdevice.h>
 #include <linux/malloc.h>
 #include <linux/fcntl.h>
+#include <linux/poll.h>
 #include <linux/init.h>
 #include <asm/mostek.h>
 #include <asm/system.h>
@@ -128,7 +129,7 @@ static struct file_operations rtc_fops = {
 	NULL,		/* rtc_read */
 	NULL,		/* rtc_write */
 	NULL,		/* rtc_readdir */
-	NULL,		/* rtc_select */
+	NULL,		/* rtc_poll */
 	rtc_ioctl,
 	NULL,		/* rtc_mmap */
 	rtc_open,

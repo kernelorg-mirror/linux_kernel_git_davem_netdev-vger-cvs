@@ -1,4 +1,4 @@
-/* $Id: unistd.h,v 1.27 1997-01-17 14:53:33 davem Exp $ */
+/* $Id: unistd.h,v 1.28 1997-01-26 07:12:06 davem Exp $ */
 #ifndef _SPARC_UNISTD_H
 #define _SPARC_UNISTD_H
 
@@ -169,7 +169,7 @@
 #define __NR_getsockname        150 /* SunOS Specific                              */
 #define __NR_getmsg             151 /* SunOS Specific                              */
 #define __NR_putmsg             152 /* SunOS Specific                              */
-#define __NR_poll               153 /* SunOS Specific                              */
+#define __NR_poll               153 /* Common                                      */
 /* #define __NR_ni_syscall      154    ENOSYS under SunOS                          */
 #define __NR_nfssvc             155 /* SunOS Specific                              */
 #define __NR_getdirentries      156 /* SunOS Specific                              */

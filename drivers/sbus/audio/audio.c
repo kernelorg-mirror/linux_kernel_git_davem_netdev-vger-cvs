@@ -239,7 +239,7 @@ static struct file_operations sparcaudio_fops = {
 	sparcaudio_read,
 	sparcaudio_write,
 	NULL,			/* sparcaudio_readdir */
-	NULL,			/* sparcaudio_select */
+	NULL,			/* sparcaudio_poll */
 	sparcaudio_ioctl,
 	NULL,			/* sparcaudio_mmap */
 	sparcaudio_open,

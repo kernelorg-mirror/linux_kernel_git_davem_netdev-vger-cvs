@@ -1184,7 +1184,7 @@ static struct file_operations proc_array_operations = {
 	array_read,
 	NULL,		/* array_write */
 	NULL,		/* array_readdir */
-	NULL,		/* array_select */
+	NULL,		/* array_poll */
 	NULL,		/* array_ioctl */
 	NULL,		/* mmap */
 	NULL,		/* no special open code */
@@ -1230,7 +1230,7 @@ static struct file_operations proc_arraylong_operations = {
 	arraylong_read,
 	NULL,		/* array_write */
 	NULL,		/* array_readdir */
-	NULL,		/* array_select */
+	NULL,		/* array_poll */
 	NULL,		/* array_ioctl */
 	NULL,		/* mmap */
 	NULL,		/* no special open code */

@@ -72,7 +72,7 @@ static struct file_operations ftape_cdev =
 	ftape_read,		/* read */
 	ftape_write,		/* write */
 	NULL,			/* readdir */
-	NULL,			/* select */
+	NULL,			/* poll */
 	ftape_ioctl,		/* ioctl */
 	NULL,			/* mmap */
 	ftape_open,		/* open */

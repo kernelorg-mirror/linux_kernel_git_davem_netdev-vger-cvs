@@ -17,6 +17,7 @@
 #include <linux/mtio.h>
 #include <linux/ioctl.h>
 #include <linux/fcntl.h>
+#include <linux/poll.h>
 #include <asm/io.h>
 #include <asm/uaccess.h>
 #include <asm/system.h>
@@ -484,31 +485,20 @@ static long sg_write(struct inode *inode,struct file *filp,const char *buf,unsig
     return count;
 }
 
-static int sg_select(struct inode *inode, struct file *file, int sel_type, select_table * wait)
+static unsigned int sg_poll(struct file *file, poll_table * wait)
 {
-    int dev=MINOR(inode->i_rdev);
-    int r = 0;
-    struct scsi_generic *device=&scsi_generics[dev];
+        int dev = MINOR(file->f_inode->i_rdev);
+        struct scsi_generic *device = &scsi_generics[dev];
+        unsigned int mask = 0;
 
-    if (sel_type == SEL_IN) {
+        poll_wait(&scsi_generics[dev].read_wait, wait);
+        poll_wait(&scsi_generics[dev].write_wait, wait);
         if(device->pending && device->complete)
-        {
-            r = 1;
-    	} else {
-	    select_wait(&scsi_generics[dev].read_wait, wait);
-    	}
-    }
-    if (sel_type == SEL_OUT) {
-        if(!device->pending){
-            r = 1;
-        }
-        else
-        {
-	    select_wait(&scsi_generics[dev].write_wait, wait);
-        }
-    }
+                mask |= POLLIN | POLLRDNORM;
+        if(!device->pending)
+                mask |= POLLOUT | POLLWRNORM;
 
-    return(r);
+        return mask;
 }
 
 static struct file_operations sg_fops = {
@@ -516,7 +506,7 @@ static struct file_operations sg_fops = {
     sg_read,         /* read */
     sg_write,        /* write */
     NULL,            /* readdir */
-    sg_select,       /* select */
+    sg_poll,         /* poll */
     sg_ioctl,        /* ioctl */
     NULL,            /* mmap */
     sg_open,         /* open */

@@ -558,7 +558,7 @@ static struct file_operations openprom_fops = {
 	NULL,			/* openprom_read */
 	NULL,			/* openprom_write */
 	NULL,			/* openprom_readdir */
-	NULL,			/* openprom_select */
+	NULL,			/* openprom_poll */
 	openprom_ioctl,
 	NULL,			/* openprom_mmap */
 	openprom_open,

@@ -1,4 +1,4 @@
-/* $Id: tpqic02.c,v 1.8 1997/01/03 01:35:52 davem Exp $
+/* $Id: tpqic02.c,v 1.9 1997/01/24 00:33:12 davem Exp $
  *
  * Driver for tape drive support for Linux-i386
  *
@@ -133,8 +133,8 @@ static volatile struct mtget ioctl_status;	/* current generic status */
 
 static volatile struct tpstatus tperror;	/* last drive status */
 
-static char rcs_revision[] = "$Revision: 1.8 $";
-static char rcs_date[] = "$Date: 1997/01/03 01:35:52 $";
+static char rcs_revision[] = "$Revision: 1.9 $";
+static char rcs_date[] = "$Date: 1997/01/24 00:33:12 $";
 
 /* Flag bits for status and outstanding requests.
  * (Could all be put in one bit-field-struct.)
@@ -2747,7 +2747,7 @@ static struct file_operations qic02_tape_fops = {
 	qic02_tape_read,		/* read */
 	qic02_tape_write,		/* write */
 	NULL,				/* readdir not allowed */
-	NULL,				/* select ??? */
+	NULL,				/* poll ??? */
 	qic02_tape_ioctl,		/* ioctl */
 	NULL,				/* mmap not allowed */
 	qic02_tape_open,		/* open */

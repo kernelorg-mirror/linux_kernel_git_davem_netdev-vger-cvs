@@ -298,7 +298,7 @@ static struct file_operations proc_ringbuf_operations = {
 	NULL,
 	NULL,
 	NULL,		/* readdir */
-	NULL,		/* select */
+	NULL,		/* poll */
 	ringbuf_ioctl,	/* ioctl */
 	NULL,           /* mmap */
 	NULL,		/* no special open code */

@@ -49,7 +49,7 @@
 
 #if RCS
 static const char *mcdx_c_version
-		= "$Id: mcdx.c,v 1.19 1996/11/10 21:26:39 davem Exp $";
+		= "$Id: mcdx.c,v 1.20 1996/12/29 20:46:34 davem Exp $";
 #endif
 
 #include <linux/version.h>
@@ -280,7 +280,7 @@ static struct file_operations mcdx_fops = {
 	block_read,		/* read - general block-dev read */
 	block_write,	/* write - general block-dev write */
 	NULL,			/* no readdir */
-	NULL,			/* no select */
+	NULL,			/* no poll */
 	mcdx_ioctl,		/* ioctl() */
 	NULL,			/* no mmap */
 	mcdx_open,		/* open() */
@@ -1170,7 +1170,7 @@ int mcdx_init(void)
 	xwarn("Version 2.14(hs) \n");
 #endif
 
-	xwarn("$Id: mcdx.c,v 1.19 1996/11/10 21:26:39 davem Exp $\n");
+	xwarn("$Id: mcdx.c,v 1.20 1996/12/29 20:46:34 davem Exp $\n");
 
 	/* zero the pointer array */
 	for (drive = 0; drive < MCDX_NDRIVES; drive++)

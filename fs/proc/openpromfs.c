@@ -1,4 +1,4 @@
-/* $Id: openpromfs.c,v 1.11 1997-01-16 15:44:38 davem Exp $
+/* $Id: openpromfs.c,v 1.12 1997-01-26 07:14:18 davem Exp $
  * openpromfs.c: /proc/openprom handling routines
  *
  * Copyright (C) 1996 Jakub Jelinek (jj@sunsite.mff.cuni.cz)
@@ -463,7 +463,7 @@ static struct file_operations openpromfs_prop_ops = {
 	property_read,		/* read */
 	property_write,		/* write - bad */
 	NULL,			/* readdir */
-	NULL,			/* select - default */
+	NULL,			/* poll - default */
 	NULL,			/* ioctl - default */
 	NULL,			/* mmap */
 	NULL,			/* no special open code */
@@ -496,7 +496,7 @@ static struct file_operations openpromfs_nodenum_ops = {
 	nodenum_read,		/* read */
 	NULL,			/* write - bad */
 	NULL,			/* readdir */
-	NULL,			/* select - default */
+	NULL,			/* poll - default */
 	NULL,			/* ioctl - default */
 	NULL,			/* mmap */
 	NULL,			/* no special open code */
@@ -529,7 +529,7 @@ static struct file_operations openprom_alias_operations = {
 	NULL,			/* read - bad */
 	NULL,			/* write - bad */
 	openpromfs_readdir,	/* readdir */
-	NULL,			/* select - default */
+	NULL,			/* poll - default */
 	NULL,			/* ioctl - default */
 	NULL,			/* mmap */
 	NULL,			/* no special open code */
