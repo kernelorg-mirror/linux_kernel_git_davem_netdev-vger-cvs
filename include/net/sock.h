@@ -219,6 +219,12 @@ struct tcp_opt
 	__u16	snd_cwnd_cnt;
 	__u16	max_window;
 
+	__u32	write_seq;
+	__u32	copied_seq;
+	__u32	syn_seq;
+	__u32	urg_seq;
+	__u32	urg_data;
+
 /*
  *      Options received (usually on last packet, some only on SYN packets).
  */
@@ -271,6 +277,8 @@ struct tcp_opt
 						 * write queue if we are doing
 						 * fast retransmit
 						 */
+	struct sk_buff_head	out_of_order_queue;
+
 /*
  *	Header prediction flags
  *	0x5?10 << 16 + snd_wnd in net byte order
@@ -346,16 +354,6 @@ struct sock
 	atomic_t		wmem_alloc;
 	atomic_t		rmem_alloc;
 	unsigned long		allocation;		/* Allocation mode */
-
-	/* The following stuff should probably move to the tcp private area */
-	__u32			write_seq;
-	__u32			copied_seq;
-	__u32			syn_seq;
-	__u32			urg_seq;
-	__u32			urg_data;
-	unsigned char		delayed_acks;
-	/* End of block to move */
-
 	int			sock_readers;		/* user count */
 
   /*
@@ -386,11 +384,9 @@ struct sock
 	int			hashent;
 	struct sock		*pair;
 
-	struct sk_buff_head	back_log;
-
-	struct sk_buff_head	write_queue,
+	struct sk_buff_head	back_log,
+				write_queue,
 				receive_queue,
-				out_of_order_queue,
 	                        error_queue;
 
 	unsigned short		family;

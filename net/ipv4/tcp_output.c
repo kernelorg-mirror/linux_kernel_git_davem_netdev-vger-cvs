@@ -5,7 +5,7 @@
  *
  *		Implementation of the Transmission Control Protocol(TCP).
  *
- * Version:	$Id: tcp_output.c,v 1.52 1998-02-12 07:43:33 davem Exp $
+ * Version:	$Id: tcp_output.c,v 1.53 1998-03-06 01:23:17 davem Exp $
  *
  * Authors:	Ross Biro, <bir7@leland.Stanford.Edu>
  *		Fred N. van Kempen, <waltje@uWalt.NL.Mugnet.ORG>
@@ -760,7 +760,7 @@ void tcp_send_fin(struct sock *sk)
                  * put a FIN into the queue, otherwise it never gets queued.
   		 */
 		kfree_skb(buff);
-		sk->write_seq++;
+		tp->write_seq++;
 		t = del_timer(&sk->timer);
 		if (t)
 			add_timer(&sk->timer);
@@ -777,9 +777,9 @@ void tcp_send_fin(struct sock *sk)
 	tcp_build_options((__u32 *)(t1+1),tp);
 
 	memcpy(t1, th, sizeof(*t1));
-	buff->seq = sk->write_seq;
-	sk->write_seq++;
-	buff->end_seq = sk->write_seq;
+	buff->seq = tp->write_seq;
+	tp->write_seq++;
+	buff->end_seq = tp->write_seq;
 	t1->seq = htonl(buff->seq);
 	t1->ack_seq = htonl(tp->rcv_nxt);
 	t1->window = htons(tcp_select_window(sk));
@@ -796,7 +796,7 @@ void tcp_send_fin(struct sock *sk)
 		struct sk_buff *skb1;
 
 		tp->packets_out++;
-		tp->snd_nxt = sk->write_seq;
+		tp->snd_nxt = tp->write_seq;
 		buff->when = jiffies;
 
 		skb1 = skb_clone(buff, GFP_KERNEL);

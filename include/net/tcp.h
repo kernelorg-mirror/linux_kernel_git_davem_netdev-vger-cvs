@@ -630,7 +630,7 @@ static inline void tcp_build_header_data(struct tcphdr *th, struct sock *sk, int
 	struct tcp_opt *tp = &(sk->tp_pinfo.af_tcp);
 
 	memcpy(th,(void *) &(sk->dummy_th), sizeof(*th));
-	th->seq = htonl(sk->write_seq);
+	th->seq = htonl(tp->write_seq);
 	if (!push)
 		th->psh = 1;
 	tcp_build_options((__u32*)(th+1), tp);
@@ -641,7 +641,7 @@ static inline void tcp_build_header(struct tcphdr *th, struct sock *sk)
      	struct tcp_opt *tp = &(sk->tp_pinfo.af_tcp);
 
 	memcpy(th,(void *) &(sk->dummy_th), sizeof(*th));
-	th->seq = htonl(sk->write_seq);
+	th->seq = htonl(tp->write_seq);
 	th->ack_seq = htonl(tp->last_ack_sent = tp->rcv_nxt);
 	th->window = htons(tcp_select_window(sk));
 	tcp_build_options((__u32 *)(th+1), tp);
