@@ -1,4 +1,4 @@
-/*  $Id: process.c,v 1.53 1996-04-30 00:40:07 davem Exp $
+/*  $Id: process.c,v 1.54 1996-05-01 03:54:14 davem Exp $
  *  linux/arch/sparc/kernel/process.c
  *
  *  Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -79,12 +79,20 @@ int cpu_idle(void *unused)
 	volatile int cval;
 
 	while(1) {
-                if(0==read_smp_counter(spap))
+		/* I used to do read_smp_counter()'s here, that
+		 * seems to flood the bus too much because of
+		 * the swap operations.
+		 */
+		cval = *spap;
+                if(cval == 0 || cval == -1)
                 	continue;
 		cli();
-		/* Acquire exclusive access. */
+		/* Acquire exclusive access.  Again, try not to
+		 * flood the bus too much.
+		 */
 		while((cval = smp_swap(spap, -1)) == -1)
-			;
+			while(*spap == -1)
+				barrier();
                 if (0==cval) {
 			/* ho hum, release it. */
 			smp_process_available = 0;
@@ -92,7 +100,7 @@ int cpu_idle(void *unused)
                         continue;
                 }
 		/* Something interesting happened, whee... */
-		smp_swap(spap, (cval - 1));
+		smp_process_available = (cval - 1);
 		sti();
 		idle();
 	}
@@ -179,8 +187,6 @@ void flush_thread(void)
 	flush_user_windows();
 	current->tss.w_saved = 0;
 	current->tss.uwinmask = 0;
-	current->tss.sig_address = 0;
-	current->tss.sig_desc = 0;
 	current->tss.sstk_info.cur_status = 0;
 	current->tss.sstk_info.the_stack = 0;
 
@@ -200,10 +206,6 @@ void flush_thread(void)
 #endif
 	}
 
-	memset(&current->tss.reg_window[0], 0,
-	       (sizeof(struct reg_window) * NSWINS));
-	memset(&current->tss.rwbuf_stkptrs[0], 0,
-	       (sizeof(unsigned long) * NSWINS));
 	mmu_flush_hook();
 	/* Now, this task is no longer a kernel thread. */
 	current->tss.flags &= ~SPARC_FLAG_KTHREAD;
@@ -329,7 +331,6 @@ asmlinkage int sparc_execve(struct pt_regs *regs)
 	int error;
 	char *filename;
 
-	flush_user_windows();
 	error = getname((char *) regs->u_regs[UREG_I0], &filename);
 	if(error)
 		return error;
