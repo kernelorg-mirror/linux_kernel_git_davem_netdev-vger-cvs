@@ -4,11 +4,17 @@
  */
 
 #include <linux/kernel.h>  /* for printk */
+#include <linux/sched.h>
 
+#include <asm/processor.h> /* for wp_works_ok */
 #include <asm/page.h>
 #include <asm/pgtable.h>
+#include <asm/vac-ops.h>
 
-void
+unsigned int sun4c_pmd_align(unsigned int addr) { return SUN4C_PMD_ALIGN(addr); }
+unsigned int sun4c_pgdir_align(unsigned int addr) { return SUN4C_PGDIR_ALIGN(addr); }
+
+unsigned long
 sun4c_vmalloc_start(void)
 {
 	return ((high_memory + SUN4C_VMALLOC_OFFSET) & ~(SUN4C_VMALLOC_OFFSET-1));
@@ -18,24 +24,30 @@ sun4c_vmalloc_start(void)
  * bits of shifting than normal.
  */
 
+unsigned long
+sun4c_pte_page(pte_t pte)
+{
+	return ((pte_val(pte) & _SUN4C_PFN_MASK) << (PAGE_SHIFT));
+}
+
 unsigned long 
 sun4c_pmd_page(pmd_t pmd)
 {
-	return ((pmd_val(pmd) & _PGD_PFN_MASK) << (_PGD_PAGE_SHIFT));
+	return ((pmd_val(pmd) & _SUN4C_PGD_PFN_MASK) << (_SUN4C_PGD_PAGE_SHIFT));
 }
 
 unsigned long
 sun4c_pgd_page(pgd_t pgd)
 {
-	return ((pgd_val(pgd) & _PGD_PFN_MASK) << (_PGD_PAGE_SHIFT));
+	return ((pgd_val(pgd) & _SUN4C_PGD_PFN_MASK) << (_SUN4C_PGD_PAGE_SHIFT));
 }
 
 /* This is a nop on the sun4c. */
 void
-sun4c_update_rootmmu_dir(struct task_struct *tsk, pgd_t pgdir) { return; }
+sun4c_update_rootmmu_dir(struct task_struct *tsk, pgd_t *pgdir) { return; }
 
 int sun4c_pte_none(pte_t pte)		{ return !pte_val(pte); }
-int sun4c_pte_present(pte_t pte)	{ return pte_val(pte) & _PAGE_VALID; }
+int sun4c_pte_present(pte_t pte)	{ return pte_val(pte) & _SUN4C_PAGE_VALID; }
 int sun4c_pte_inuse(pte_t *ptep)        { return mem_map[MAP_NR(ptep)] != 1; }
 void sun4c_pte_clear(pte_t *ptep)	{ pte_val(*ptep) = 0; }
 void sun4c_pte_reuse(pte_t *ptep)
@@ -47,11 +59,11 @@ void sun4c_pte_reuse(pte_t *ptep)
 int sun4c_pmd_none(pmd_t pmd)		{ return !pmd_val(pmd); }
 int sun4c_pmd_bad(pmd_t pmd)
 {
-	return (pmd_val(pmd) & _PGD_MMU_MASK) != _PAGE_TABLE || 
+	return (pmd_val(pmd) & _SUN4C_PGD_MMU_MASK) != _SUN4C_PAGE_TABLE || 
 		pmd_page(pmd) > high_memory;
 }
 
-int sun4c_pmd_present(pmd_t pmd)	{ return pmd_val(pmd) & _PAGE_VALID; }
+int sun4c_pmd_present(pmd_t pmd)	{ return pmd_val(pmd) & _SUN4C_PAGE_VALID; }
 int sun4c_pmd_inuse(pmd_t *pmdp)        { return 0; }
 void sun4c_pmd_clear(pmd_t *pmdp)	{ pmd_val(*pmdp) = 0; }
 void sun4c_pmd_reuse(pmd_t * pmdp)      { }
@@ -71,25 +83,25 @@ void sun4c_pgd_reuse(pgd_t *pgdp)
  * The following only work if pte_present() is true.
  * Undefined behaviour if not..
  */
-int sun4c_pte_read(pte_t pte)		{ return pte_val(pte) & _PAGE_VALID; }
-int sun4c_pte_write(pte_t pte)		{ return pte_val(pte) & _PAGE_WRITE; }
-int sun4c_pte_exec(pte_t pte)		{ return pte_val(pte) & _PAGE_VALID; }
-int sun4c_pte_dirty(pte_t pte)		{ return pte_val(pte) & _PAGE_DIRTY; }
-int sun4c_pte_young(pte_t pte)		{ return pte_val(pte) & _PAGE_REF; }
-int sun4c_pte_cow(pte_t pte)		{ return pte_val(pte) & _PAGE_COW; }
+int sun4c_pte_read(pte_t pte)		{ return pte_val(pte) & _SUN4C_PAGE_VALID; }
+int sun4c_pte_write(pte_t pte)		{ return pte_val(pte) & _SUN4C_PAGE_WRITE; }
+int sun4c_pte_exec(pte_t pte)		{ return pte_val(pte) & _SUN4C_PAGE_VALID; }
+int sun4c_pte_dirty(pte_t pte)		{ return pte_val(pte) & _SUN4C_PAGE_DIRTY; }
+int sun4c_pte_young(pte_t pte)		{ return pte_val(pte) & _SUN4C_PAGE_REF; }
+int sun4c_pte_cow(pte_t pte)		{ return pte_val(pte) & _SUN4C_PAGE_COW; }
 
-pte_t sun4c_pte_wrprotect(pte_t pte)	{ pte_val(pte) &= ~_PAGE_WRITE; return pte; }
-pte_t sun4c_pte_rdprotect(pte_t pte)	{ pte_val(pte) |= _PAGE_PRIV; return pte; }
-pte_t sun4c_pte_exprotect(pte_t pte)	{ pte_val(pte) |= _PAGE_PRIV; return pte; }
-pte_t sun4c_pte_mkclean(pte_t pte)	{ pte_val(pte) &= ~_PAGE_DIRTY; return pte; }
-pte_t sun4c_pte_mkold(pte_t pte)	{ pte_val(pte) &= ~_PAGE_REF; return pte; }
-pte_t sun4c_pte_uncow(pte_t pte)	{ pte_val(pte) &= ~_PAGE_COW; return pte; }
-pte_t sun4c_pte_mkwrite(pte_t pte)	{ pte_val(pte) |= _PAGE_WRITE; return pte; }
-pte_t sun4c_pte_mkread(pte_t pte)	{ pte_val(pte) &= ~_PAGE_PRIV; return pte; }
-pte_t sun4c_pte_mkexec(pte_t pte)	{ pte_val(pte) &= ~_PAGE_PRIV; return pte; }
-pte_t sun4c_pte_mkdirty(pte_t pte)	{ pte_val(pte) |= _PAGE_DIRTY; return pte; }
-pte_t sun4c_pte_mkyoung(pte_t pte)	{ pte_val(pte) |= _PAGE_REF; return pte; }
-pte_t sun4c_pte_mkcow(pte_t pte)	{ pte_val(pte) |= _PAGE_COW; return pte; }
+pte_t sun4c_pte_wrprotect(pte_t pte)	{ pte_val(pte) &= ~_SUN4C_PAGE_WRITE; return pte; }
+pte_t sun4c_pte_rdprotect(pte_t pte)	{ pte_val(pte) |= _SUN4C_PAGE_PRIV; return pte; }
+pte_t sun4c_pte_exprotect(pte_t pte)	{ pte_val(pte) |= _SUN4C_PAGE_PRIV; return pte; }
+pte_t sun4c_pte_mkclean(pte_t pte)	{ pte_val(pte) &= ~_SUN4C_PAGE_DIRTY; return pte; }
+pte_t sun4c_pte_mkold(pte_t pte)	{ pte_val(pte) &= ~_SUN4C_PAGE_REF; return pte; }
+pte_t sun4c_pte_uncow(pte_t pte)	{ pte_val(pte) &= ~_SUN4C_PAGE_COW; return pte; }
+pte_t sun4c_pte_mkwrite(pte_t pte)	{ pte_val(pte) |= _SUN4C_PAGE_WRITE; return pte; }
+pte_t sun4c_pte_mkread(pte_t pte)	{ pte_val(pte) &= ~_SUN4C_PAGE_PRIV; return pte; }
+pte_t sun4c_pte_mkexec(pte_t pte)	{ pte_val(pte) &= ~_SUN4C_PAGE_PRIV; return pte; }
+pte_t sun4c_pte_mkdirty(pte_t pte)	{ pte_val(pte) |= _SUN4C_PAGE_DIRTY; return pte; }
+pte_t sun4c_pte_mkyoung(pte_t pte)	{ pte_val(pte) |= _SUN4C_PAGE_REF; return pte; }
+pte_t sun4c_pte_mkcow(pte_t pte)	{ pte_val(pte) |= _SUN4C_PAGE_COW; return pte; }
 
 /*
  * Conversion functions: convert a page and protection to a page entry,
@@ -99,21 +111,23 @@ pte_t
 sun4c_mk_pte(unsigned long page, pgprot_t pgprot)
 {
 	pte_t pte;
-	pte_val(pte) = ((page>>PAGE_SHIFT)&_PFN_MASK) | pgprot_val(pgprot);
+	pte_val(pte) = ((page>>PAGE_SHIFT)&_SUN4C_PFN_MASK) |
+		(pgprot_val(pgprot) & _SUN4C_MMU_MASK);
 	return pte;
 }
 
 void
 sun4c_pgd_set(pgd_t * pgdp, pte_t * ptep)
 {
-	pgd_val(*pgdp) = _PAGE_TABLE | 
-		((((unsigned long) ptep) >> (_PGD_PAGE_SHIFT))&_PGD_PFN_MASK);
+	pgd_val(*pgdp) = (_SUN4C_PAGE_TABLE & _SUN4C_PGD_MMU_MASK) | 
+		((((unsigned long) ptep) >> (_SUN4C_PGD_PAGE_SHIFT)) &
+		 _SUN4C_PGD_PFN_MASK);
 }
 
 pte_t
 sun4c_pte_modify(pte_t pte, pgprot_t newprot)
 {
-	pte_val(pte) = (pte_val(pte) & _PAGE_CHG_MASK) | pgprot_val(newprot);
+	pte_val(pte) = (pte_val(pte) & _SUN4C_PAGE_CHG_MASK) | pgprot_val(newprot);
 	return pte;
 }
 
@@ -121,7 +135,7 @@ sun4c_pte_modify(pte_t pte, pgprot_t newprot)
 pgd_t *
 sun4c_pgd_offset(struct task_struct * tsk, unsigned long address)
 {
-	return (pgd_t *) (tsk)->tss.pgd_ptr + (address >> SUN4C_PGDIR_SHIFT);
+	return ((pgd_t *) (tsk)->tss.pgd_ptr + (address >> SUN4C_PGDIR_SHIFT));
 }
 
 /* Find an entry in the second-level page table.. */
@@ -135,7 +149,7 @@ sun4c_pmd_offset(pgd_t * dir, unsigned long address)
 pte_t *
 sun4c_pte_offset(pmd_t * dir, unsigned long address)
 {
-	return (pte_t *) pmd_page(*dir) +
+	return (pte_t *) sun4c_pmd_page(*dir) +
 		((address >> PAGE_SHIFT) & (SUN4C_PTRS_PER_PTE - 1));
 }
 
@@ -151,65 +165,153 @@ sun4c_pte_free_kernel(pte_t *pte)
 	free_page((unsigned long) pte);
 }
 
+/* #define DEBUG_PTE_ALLOC_KERNEL */
+
 pte_t *
 sun4c_pte_alloc_kernel(pmd_t *pmd, unsigned long address)
 {
 	pte_t *page;
 
-	address = (address >> PAGE_SHIFT) & (PTRS_PER_PTE - 1);
-	if (pmd_none(*pmd)) {
+#ifdef DEBUG_PTE_ALLOC_KERNEL
+	printk("sun4c_pte_alloc_kernel: (pmd = %p, address = %08lx)\n",
+	       pmd, address);
+#endif
+	address = (address >> PAGE_SHIFT) & (SUN4C_PTRS_PER_PTE - 1);
+#ifdef DEBUG_PTE_ALLOC_KERNEL
+	printk("address after offset calc = %08lx\n", address);
+#endif
+	if (sun4c_pmd_none(*pmd)) {
 		/* I hope this works like I intend it to */
+#ifdef DEBUG_PTE_ALLOC_KERNEL
+		printk("sun4c_pte_alloc_kernel: pmd_none is true pmd_val(*pmd) = %08lx\n",
+		       (unsigned long) pmd_val(*pmd));
+#endif
 		if((ptr_in_current_pgd&~PAGE_MASK) != 0) {
+#ifdef DEBUG_PTE_ALLOC_KERNEL
+			printk("sun4c_pte_alloc_kernel: Getting new pgd using existing page ");
+#endif
 			page = (pte_t *) ptr_in_current_pgd;
-			ptr_in_current_pgd += PAGE_TABLE_SIZE;
+			ptr_in_current_pgd += SUN4C_PAGE_TABLE_SIZE;
+#ifdef DEBUG_PTE_ALLOC_KERNEL
+			printk("= %08lx ptr_in_current_pgd = %08lx\n",
+			       (unsigned long) page,
+			       (unsigned long) ptr_in_current_pgd);
+#endif
 		} else {
+#ifdef DEBUG_PTE_ALLOC_KERNEL
+			printk("sun4c_pte_alloc_kernel: Getting new pgd using get_free_page() ");
+#endif
 			page = (pte_t *) get_free_page(GFP_KERNEL);
-			ptr_in_current_pgd = ((unsigned long) page) + PAGE_TABLE_SIZE;
+			ptr_in_current_pgd = ((unsigned long) page) + SUN4C_PAGE_TABLE_SIZE;
+#ifdef DEBUG_PTE_ALLOC_KERNEL
+			printk("page = %08lx ptr_in_current_pgd = %08lx\n",
+			       (unsigned long) page,
+			       (unsigned long) ptr_in_current_pgd);
+#endif
 		}
-		if (pmd_none(*pmd)) {
+		if (sun4c_pmd_none(*pmd)) {
+#ifdef DEBUG_PTE_ALLOC_KERNEL
+			printk("sun4c_pte_alloc_kernel: sun4c_pmd_none is true pmd_val(*pmd) = %08lx\n",
+			       (unsigned long) pmd_val(*pmd));
+#endif
 			if (page) {
-				pmd_val(*pmd) = _PAGE_TABLE |
-					(((((unsigned long) page) >> _PGD_PAGE_SHIFT) &
-					  _PGD_PFN_MASK));
+#ifdef DEBUG_PTE_ALLOC_KERNEL
+				printk("sun4c_pte_alloc_kernel: Page is ok, setting ");
+#endif
+				pmd_val(*pmd) = _SUN4C_PAGE_TABLE |
+					(((((unsigned long) page) >> _SUN4C_PGD_PAGE_SHIFT) &
+					  _SUN4C_PGD_PFN_MASK));
+#ifdef DEBUG_PTE_ALLOC_KERNEL
+				printk("pmd_val(*pmd) to %08lx\n",
+				       (unsigned long) pmd_val(*pmd));
+#endif
 				mem_map[MAP_NR(page)] = MAP_PAGE_RESERVED;
+#ifdef DEBUG_PTE_ALLOC_KERNEL
+				printk("sun4c_pte_alloc_kernel: Returning page(%08lx) + address(%08lx) = %08lx\n",
+				       (unsigned long) page,
+				       (unsigned long) address,
+				       (unsigned long) (page + address));
+#endif
 				return page + address;
 			}
-			pmd_val(*pmd) = _PAGE_TABLE | 
-				(((((unsigned long) BAD_PAGETABLE) >> _PGD_PAGE_SHIFT) &
-				  _PGD_PFN_MASK));
+#ifdef DEBUG_PTE_ALLOC_KERNEL
+			printk("sun4c_pte_alloc_kernel: Uh oh making page bad because \"page\" was NULL\n");
+#endif
+			pmd_val(*pmd) = _SUN4C_PAGE_TABLE | 
+				(((((unsigned long) BAD_PAGETABLE) >> _SUN4C_PGD_PAGE_SHIFT) &
+				  _SUN4C_PGD_PFN_MASK));
+#ifdef DEBUG_PTE_ALLOC_KERNEL
+			printk("sun4c_pte_alloc_kernel: pmd_val(*pmd) = %08lx  returning NULL\n",
+			       (unsigned long) pmd_val(*pmd));
+#endif
 			return NULL;
 		}
+#ifdef DEBUG_PTE_ALLOC_KERNEL
+		printk("sun4c_pte_alloc_kernel: Freeing page, aieee\n");
+#endif
 		free_page((unsigned long) page);
 	}
-	if (pmd_bad(*pmd)) {
+	if (sun4c_pmd_bad(*pmd)) {
 		printk("Bad pmd in pte_alloc_kernel: %08lx\n", pmd_val(*pmd));
-		pmd_val(*pmd) = _PAGE_TABLE |
-			(((((unsigned long) BAD_PAGETABLE) >> _PGD_PAGE_SHIFT) &
-			  _PGD_PFN_MASK));
+		pmd_val(*pmd) = _SUN4C_PAGE_TABLE |
+			(((((unsigned long) BAD_PAGETABLE) >> _SUN4C_PGD_PAGE_SHIFT) &
+			  _SUN4C_PGD_PFN_MASK));
+#ifdef DEBUG_PTE_ALLOC_KERNEL
+		printk("sun4c_pte_alloc_kernel: Returning NULL\n");
+#endif
 		return NULL;
 	}
-	return (pte_t *) pmd_page(*pmd) + address;
+#ifdef DEBUG_PTE_ALLOC_KERNEL
+	printk("sun4c_pte_alloc_kernel: Returning sun4c_pmd_page(*pmd<%08lx,%08lx>)<%08lx> + address<%08lx> = %08lx\n",
+	       (unsigned long) pmd,
+	       (unsigned long) pmd_val(*pmd),
+	       (unsigned long) sun4c_pmd_page(*pmd),
+	       (unsigned long) address,
+	       (unsigned long) (sun4c_pmd_page(*pmd) + address));
+#endif
+	return (pte_t *) sun4c_pmd_page(*pmd) + address;
 }
 
 /*
  * allocating and freeing a pmd is trivial: the 1-entry pmd is
  * inside the pgd, so has no extra memory associated with it.
  */
+/* #define DEBUG_PMD_FREE_KERNEL */
 void
 sun4c_pmd_free_kernel(pmd_t *pmd)
 {
+#ifdef DEBUG_PMD_FREE_KERNEL
+	printk("sun4c_pmd_free_kernel pmdp<%08lx>pmd_val<%08lx>\n", 
+	       (unsigned long) pmd,
+	       (unsigned long) pmd_val(*pmd));
+#endif
 	return;
 }
+
+/* #define DEBUG_PMD_ALLOC_KERNEL */
 
 pmd_t *
 sun4c_pmd_alloc_kernel(pgd_t *pgd, unsigned long address)
 {
+#ifdef DEBUG_PMD_ALLOC_KERNEL
+	printk("sun4c_pmd_alloc_kernel: pgdp<%08lx>pgd_val<%08lx> address<%08lx>\n",
+	       (unsigned long) pgd, 
+	       (unsigned long) pgd_val(*pgd),
+	       (unsigned long) address);
+#endif
 	return (pmd_t *) pgd;
 }
+
+/* #define DEBUG_PTE_FREE */
 
 void
 sun4c_pte_free(pte_t *pte)
 {
+#ifdef DEBUG_PTE_FREE
+	printk("sun4c_pte_free: ptep<%08lx>pte_val<%08lx>\n",
+	       (unsigned long) pte,
+	       (unsigned long) pte_val(*pte));
+#endif
 	free_page((unsigned long) pte);
 }
 
@@ -218,39 +320,39 @@ sun4c_pte_alloc(pmd_t * pmd, unsigned long address)
 {
 	pte_t *page;
 
-	address = (address >> PAGE_SHIFT) & (PTRS_PER_PTE - 1);
-	if (pmd_none(*pmd)) {
+	address = (address >> PAGE_SHIFT) & (SUN4C_PTRS_PER_PTE - 1);
+	if (sun4c_pmd_none(*pmd)) {
 		/* I hope this works like I intend it to */
 		if((ptr_in_current_pgd&~PAGE_MASK) != 0) {
 			page = (pte_t *) ptr_in_current_pgd;
-			ptr_in_current_pgd += PAGE_TABLE_SIZE;
+			ptr_in_current_pgd += SUN4C_PAGE_TABLE_SIZE;
 		} else {
 			page = (pte_t *) get_free_page(GFP_KERNEL);
-			ptr_in_current_pgd = ((unsigned long) page) + PAGE_TABLE_SIZE;
+			ptr_in_current_pgd = ((unsigned long) page) + SUN4C_PAGE_TABLE_SIZE;
 		}
-		if (pmd_none(*pmd)) {
+		if (sun4c_pmd_none(*pmd)) {
 			if (page) {
-				pmd_val(*pmd) = _PAGE_TABLE |
-					(((((unsigned long) page) >> _PGD_PAGE_SHIFT) &
-					  _PGD_PFN_MASK));
+				pmd_val(*pmd) = _SUN4C_PAGE_TABLE |
+					(((((unsigned long) page) >> _SUN4C_PGD_PAGE_SHIFT) &
+					  _SUN4C_PGD_PFN_MASK));
 				return page + address;
 			}
-			pmd_val(*pmd) = _PAGE_TABLE |
-				(((((unsigned long) BAD_PAGETABLE) >> _PGD_PAGE_SHIFT) &
-				  _PGD_PFN_MASK));
+			pmd_val(*pmd) = _SUN4C_PAGE_TABLE |
+				(((((unsigned long) BAD_PAGETABLE) >> _SUN4C_PGD_PAGE_SHIFT) &
+				  _SUN4C_PGD_PFN_MASK));
 			return NULL;
 		}
 		free_page((unsigned long) page);
 	}
-	if (pmd_bad(*pmd)) {
+	if (sun4c_pmd_bad(*pmd)) {
 		printk("Bad pmd in pte_alloc: %08lx\n", pmd_val(*pmd));
-		pmd_val(*pmd) = _PAGE_TABLE |
-			((((unsigned long) BAD_PAGETABLE) >> _PGD_PAGE_SHIFT) &
-			 _PGD_PFN_MASK);
+		pmd_val(*pmd) = _SUN4C_PAGE_TABLE |
+			((((unsigned long) BAD_PAGETABLE) >> _SUN4C_PGD_PAGE_SHIFT) &
+			 _SUN4C_PGD_PFN_MASK);
 		halt();
 		return NULL;
 	}
-	return (pte_t *) pmd_page(*pmd) + address;
+	return (pte_t *) sun4c_pmd_page(*pmd) + address;
 }
 
 /*
@@ -316,6 +418,280 @@ sun4c_get_context(void)
 	return ctx;
 }
 
+/* Low level IO area allocation on the Sun4c MMU. */
+void sun4c_mapioaddr(unsigned long physaddr, unsigned long virt_addr)
+{
+  unsigned long page_entry;
+
+  page_entry = physaddr >> PAGE_SHIFT;
+  page_entry |= (PTE_V | PTE_ACC | PTE_NC | PTE_IO);  /* kernel io addr */
+
+  put_pte(virt_addr, page_entry);
+  return;
+}
+
+/* Paging initialization on the Sun4c. */
+extern unsigned long free_area_init(unsigned long, unsigned long);
+extern int map_the_prom(int);
+extern struct sparc_phys_banks sp_banks[SPARC_PHYS_BANKS];
+
+/* #define DEBUG_PAGING */
+unsigned long
+sun4c_paging_init(unsigned long start_mem, unsigned long end_mem)
+{
+	unsigned long i, a, b, mask=0;
+	pgd_t *pg_dir;
+	pte_t *pg_table;
+	unsigned long curseg, curpte, num_inval;
+	unsigned long address, end_of_kern_static;
+	unsigned long ptpp_ctr;
+
+	register int num_segs, num_ctx;
+	register char * c;
+
+	num_segs = num_segmaps;
+	num_ctx = num_contexts;
+
+	num_segs -= 1;
+	invalid_segment = num_segs;
+
+	memset(swapper_pg_dir, 0, PAGE_SIZE);
+	memset(pg0, 0, PAGE_SIZE);
+	start_mem = PAGE_ALIGN(start_mem);
+	start_mem = free_area_init(start_mem, end_mem);
+
+	end_of_kern_static = PAGE_ALIGN((((unsigned long) &end) + 524288));
+
+	/* On the sparc we first need to allocate the segmaps for the
+	 * PROM's virtual space, and make those segmaps unusable. We
+	 * map the PROM in ALL contexts therefore the break key and the
+	 * sync command work no matter what state you took the machine
+	 * out of
+	 */
+
+	start_mem = PAGE_ALIGN(start_mem);
+	/* Mark all physical segments as free */
+	memset(phys_seg_map, PSEG_AVL, (sizeof(unsigned int[PSEG_ENTRIES])));
+
+#ifdef DEBUG_PAGING
+	printk("mapping the prom...\n");
+#endif
+	num_segs = map_the_prom(num_segs);
+
+	/* Set up static page tables in kernel space, this will be used
+	 * so that the low-level page fault handler can fill in missing
+	 * TLB entries since all mmu entries cannot be loaded at once
+	 * on the sun4c.
+	 */
+
+	pg_dir = swapper_pg_dir;
+	for(i=0; i<=767; i++) {
+		if(i<16) {
+			/* Identity map at both 0x00000000 and 0xC000000 */
+			pgd_val(pg_dir[i]) = _SUN4C_PAGE_TABLE |
+				((((unsigned long) (pg0+(64*i))) >> (_SUN4C_PGD_PAGE_SHIFT))
+				 &_SUN4C_PGD_PFN_MASK);
+			pgd_val(pg_dir[i+768]) = _SUN4C_PAGE_TABLE |
+				((((unsigned long) (pg0+(64*i))) >> (_SUN4C_PGD_PAGE_SHIFT))
+				 &_SUN4C_PGD_PFN_MASK);
+		} else {
+			pgd_val(pg_dir[i])=0;
+			pgd_val(pg_dir[i+768])=0;
+		}
+	}
+
+	/* First set up swapper_pg_dir for the first 4MB */
+
+	pg_table = (pte_t *) sun4c_pgd_page(*pgd_offset(&init_task,0));
+
+	for(i=0; i<(4*1024*1024); i+=PAGE_SIZE) {
+		if(i<end_of_kern_static)
+			pte_val(*pg_table++) = get_pte(i);
+		else
+			sun4c_pte_clear(pg_table++);
+	}
+
+	address = 0; /* ((unsigned long) &end) + 524288; */
+	curseg = curpte = num_inval = ptpp_ctr = 0;
+	pg_dir = swapper_pg_dir;	
+	while(address < end_mem) {
+		if (!pgd_val(pg_dir[768])) {
+			sun4c_pgd_set(&pg_dir[768], (pte_t *) start_mem);
+			start_mem += (SUN4C_PAGE_TABLE_SIZE);
+		}
+		pg_table = (pte_t *) sun4c_pgd_page(pg_dir[768]);
+		sun4c_pgd_set(&pg_dir[768], pg_table);
+		sun4c_pgd_set(&pg_dir[0], pg_table);
+		for(i = 0; i < PTRS_PER_PTE; i++,pg_table++) {
+			if(address >= (4*1024*1024))
+				sun4c_pte_clear(pg_table);
+
+			address += PAGE_SIZE;
+		}
+		pg_dir++;
+	}
+
+	ptr_in_current_pgd = start_mem;
+
+#ifdef DEBUG_PAGING
+	printk("priming mmu TLB...\n");
+#endif
+	address = 0;
+	while(address < end_mem) {
+		if(curpte == 0)
+		{
+			put_segmap((address&SUN4C_PGDIR_MASK), curseg);
+			put_segmap(((address+0xC0000000)&SUN4C_PGDIR_MASK), curseg);
+		}
+		for(i=0; sp_banks[i].num_bytes != 0; i++)
+			if((address >= sp_banks[i].base_addr) && 
+			   (address < (sp_banks[i].base_addr + sp_banks[i].num_bytes)))
+				goto good_address;
+		/* No physical memory here, so set the virtual segment to
+		 * the invalid one, and put an invalid pte in the static
+		 * kernel table.
+		 */
+		curpte++; num_inval++;
+		if(curpte > 63) {
+			if(curpte == num_inval) {
+				put_segmap((address&SUN4C_PGDIR_MASK), invalid_segment);
+				put_segmap(((address+0xC0000000)&SUN4C_PGDIR_MASK),
+					   invalid_segment);
+			} else {
+				/* Mark as used, in mem_init we'll mark it PSEG_KERNEL
+				 * if necessary.
+				 */
+				phys_seg_map[curseg] = PSEG_USED;
+				curseg++;
+			}
+			curpte = num_inval = 0;
+		}
+		address += PAGE_SIZE;
+		continue;
+
+	good_address:
+		/* Create pte entry. */
+		if(address >= end_of_kern_static) {
+			put_pte(address, pte_val(mk_pte(address, SUN4C_PAGE_KERNEL)));
+			pg_table = (pte_t *) sun4c_pgd_page(*sun4c_pgd_offset(&init_task, address));
+			pg_table += ((address >> PAGE_SHIFT) & (SUN4C_PTRS_PER_PTE-1));
+			*pg_table = sun4c_mk_pte(address, SUN4C_PAGE_KERNEL);
+		}
+
+		curpte++;
+		if(curpte > 63) {
+			curpte = num_inval = 0;
+
+			/* Mark as used, in mem_init we'll mark it PSEG_KERNEL
+			 * if necessary.
+			 */
+			phys_seg_map[curseg] = PSEG_USED;
+			curseg++;
+		}
+		address += PAGE_SIZE;
+	}
+
+
+	/* Unmap first page to catch NULL pointer dereferences */
+	put_pte((unsigned long) 0x0, 0x0);
+	pg_table = (pte_t *) sun4c_pgd_page(*pgd_offset(&init_task,0));
+	sun4c_pte_clear(pg_table);
+
+	/* Now make the rest of the virtual segmaps point to
+	 * the invalid physical segmap.
+	 */
+#ifdef DEBUG_PAGING
+	printk("Invalidating rest of segmap...");
+#endif
+	address=SUN4C_PGDIR_ALIGN(address);
+	while(address < (0xC000000)) {
+		put_segmap((address&SUN4C_PGDIR_MASK), invalid_segment);
+		put_segmap(((address+0xC000000)&SUN4C_PGDIR_MASK), invalid_segment);
+		address += SUN4C_PGDIR_SIZE;
+	}
+#ifdef DEBUG_PAGING
+	printk("done\n");
+#endif
+	start_mem = PAGE_ALIGN(start_mem);
+	/* ok, allocate the kernel pages, map them in all contexts
+	 * (with help from the prom), and lock them. Isn't the sparc
+	 * fun kiddies? TODO
+	 */
+
+	b=SUN4C_PGDIR_ALIGN(start_mem)>>18;
+	c= (char *)0x0;
+
+#ifdef DEBUG_PAGING
+	printk("mapping kernel in all contexts...\n");
+#endif
+	for(a=0; a<b; a++) {
+		for(i=0; i<num_contexts; i++) {
+			/* map the kernel virt_addrs */
+			(*(romvec->pv_setctxt))(i, (char *) c, a);
+		}
+		c += PMD_SIZE;
+	}
+
+	/* Make the kernel text unwritable and cacheable, the prom
+	 * loaded our text as writable, only sneaky sunos kernels need
+	 * self-modifying code.
+	 */
+
+	a= (unsigned long) &etext;
+	mask=~(PTE_NC|PTE_W);    /* make cacheable + not writable */
+
+	/* must do for every segment since kernel uses all contexts
+	 * and unlike some sun kernels I know of, we can't hard wire
+	 * context 0 just for the kernel, that is unnecessary.
+	 */
+
+	for(i=0; i<8; i++) {
+		b=(((unsigned long) &empty_zero_page)+PAGE_SIZE);
+
+		switch_to_context(i);
+		for(;b<a; b+=PAGE_SIZE) {
+			put_pte(b, (get_pte(b) & mask));
+		}
+	}
+
+	invalidate(); /* flush the virtual address cache */
+	switch_to_context(0);
+
+	/* Initialize every ctx_task to NULL which means unallocated. */
+	for(i=0; i<MAX_CTXS; i++) ctx_tasks[i] = NULL;
+	ctx_tasks_last_frd = 0;
+
+	return start_mem;
+}
+
+/* Test the WP bit on the sun4c. */
+unsigned long
+sun4c_test_wp(unsigned long start_mem)
+{
+	unsigned long addr, segmap;
+
+	wp_works_ok = -1;
+	pg0[0] = pte_val(sun4c_mk_pte(0, SUN4C_PAGE_READONLY));
+	put_pte((unsigned long) 0x0, pg0[0]);
+
+	/* Let it rip... */
+	__asm__ __volatile__("st %%g0, [0x0]\n\t": : :"memory");
+	pg0[0] = 0;
+	if (wp_works_ok < 0)
+		wp_works_ok = 0;
+
+	/* Make all kernet static segmaps PSEG_KERNEL. */
+	for(addr=0; addr<start_mem; addr+=SUN4C_PGDIR_SIZE)
+		phys_seg_map[get_segmap(addr)]=PSEG_KERNEL;
+
+	phys_seg_map[invalid_segment]=PSEG_KERNEL;
+
+	for(segmap=invalid_segment; segmap<PSEG_ENTRIES; segmap++)
+		phys_seg_map[segmap]=PSEG_RSV;
+
+	return start_mem;
+}
+
 /* Real work gets done here. */
 
 /* Load up routines and constants for sun4c mmu */
@@ -328,11 +704,9 @@ ld_mmu_sun4c(void)
 	pmd_shift = SUN4C_PMD_SHIFT;
 	pmd_size = SUN4C_PMD_SIZE;
 	pmd_mask = SUN4C_PMD_MASK;
-	pmd_align = SUN4C_PMD_ALIGN;
 	pgdir_shift = SUN4C_PGDIR_SHIFT;
 	pgdir_size = SUN4C_PGDIR_SIZE;
 	pgdir_mask = SUN4C_PGDIR_MASK;
-	pgdir_align = SUN4C_PGDIR_ALIGN;
 
 	ptrs_per_pte = SUN4C_PTRS_PER_PTE;
 	ptrs_per_pmd = SUN4C_PTRS_PER_PMD;
@@ -346,6 +720,10 @@ ld_mmu_sun4c(void)
 	page_invalid = SUN4C_PAGE_INVALID;
 	
 	/* Functions */
+	invalidate = sun4c_invalidate;
+	switch_to_context = sun4c_switch_to_context;
+	pmd_align = sun4c_pmd_align;
+	pgdir_align = sun4c_pgdir_align;
 	vmalloc_start = sun4c_vmalloc_start;
 
 	pte_page = sun4c_pte_page;
