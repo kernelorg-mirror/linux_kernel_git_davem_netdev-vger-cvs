@@ -1,4 +1,4 @@
-/* $Id: pgtable.h,v 1.107 2001-08-06 13:16:37 davem Exp $ */
+/* $Id: pgtable.h,v 1.108 2001-11-12 09:43:39 davem Exp $ */
 #ifndef _SPARC_PGTABLE_H
 #define _SPARC_PGTABLE_H
 
@@ -453,5 +453,10 @@ extern int io_remap_page_range(unsigned long from, unsigned long to,
 
 /* We provide our own get_unmapped_area to cope with VA holes for userland */
 #define HAVE_ARCH_UNMAPPED_AREA
+
+/*
+ * No page table caches to initialise
+ */
+#define pgtable_cache_init()	do { } while (0)
 
 #endif /* !(_SPARC_PGTABLE_H) */
