@@ -20,11 +20,10 @@
 #include <linux/user.h>
 #include <linux/a.out.h>
 
+#include <asm/oplib.h>
 #include <asm/segment.h>
 #include <asm/system.h>
 #include <asm/processor.h>
-
-struct magic_sparc_state sparc_mss;
 
 /*
  * The idle loop on a sparc... ;)
@@ -51,7 +50,7 @@ asmlinkage int sys_idle(void)
 
 void hard_reset_now(void)
 {
-	halt();
+	prom_reboot("boot vmlinux");
 }
 
 void show_regs(struct pt_regs * regs)
@@ -73,67 +72,6 @@ void flush_thread(void)
   halt();
 }
 
-/* This function dumps the tss struct onto the screen for
- * debugging purposes.
- */
-
-void dump_sparc_tss(struct task_struct *p)
-{
-  printk("TASK TSS DUMP:  pid = %d\n", (int) p->pid);
-  printk("uwindows=0x%x wim=0x%x w_saved=0x%x\n",
-	 (unsigned int) p->tss.uwindows,
-	 (unsigned int) p->tss.wim,
-	 (unsigned int) p->tss.w_saved);
-  printk("ksp=0x%x usp=0x%x psr=0x%x\n",
-	 (unsigned int) p->tss.ksp,
-	 (unsigned int) p->tss.usp,
-	 (unsigned int) p->tss.psr);
-  printk("pc=0x%x npc=0x%x yreg=0x%x\n",
-	 (unsigned int) p->tss.pc,
-	 (unsigned int) p->tss.npc,
-	 (unsigned int) p->tss.yreg);
-  printk("REGISTER WINDOW:\n");
-  printk("GLOBALS: 0x%x 0x%x 0x%x 0x%x\n", (unsigned int) p->tss.reg_window[0],
-	 (unsigned int) p->tss.reg_window[1],
-	 (unsigned int) p->tss.reg_window[2],
-	 (unsigned int) p->tss.reg_window[3]);
-  printk("         0x%x 0x%x 0x%x 0x%x\n", (unsigned int) p->tss.reg_window[4],
-	 (unsigned int) p->tss.reg_window[5],
-	 (unsigned int) p->tss.reg_window[6],
-	 (unsigned int) p->tss.reg_window[7]);
-  printk("    INS: 0x%x 0x%x 0x%x 0x%x\n", (unsigned int) p->tss.reg_window[8],
-	 (unsigned int) p->tss.reg_window[9],
-	 (unsigned int) p->tss.reg_window[10],
-	 (unsigned int) p->tss.reg_window[11]);
-  printk("         0x%x 0x%x 0x%x 0x%x\n", (unsigned int) p->tss.reg_window[12],
-	 (unsigned int) p->tss.reg_window[13],
-	 (unsigned int) p->tss.reg_window[14],
-	 (unsigned int) p->tss.reg_window[15]);
-  printk("pgd_ptr=0x%x\n", (unsigned int) p->tss.pgd_ptr);
-  return;
-}
-
-void dump_sparc_regs(struct pt_regs *regs)
-{
-  printk("PT_REG DUMP: psr=0x%x pc=0x%x npc=0x%x y=0x%x\n",
-	 (unsigned int) regs->psr, (unsigned int) regs->pc,
-	 (unsigned int) regs->npc, (unsigned int) regs->y);
-  printk("GLOBALS: 0x%x 0x%x 0x%x 0x%x\n",
-	 (unsigned int) regs->u_regs[0], (unsigned int) regs->u_regs[1],
-	 (unsigned int) regs->u_regs[2], (unsigned int) regs->u_regs[3]);
-  printk("         0x%x 0x%x 0x%x 0x%x\n",
-	 (unsigned int) regs->u_regs[4], (unsigned int) regs->u_regs[5],
-	 (unsigned int) regs->u_regs[6], (unsigned int) regs->u_regs[7]);
-  printk("    INS: 0x%x 0x%x 0x%x 0x%x\n",
-	 (unsigned int) regs->u_regs[8], (unsigned int) regs->u_regs[9],
-	 (unsigned int) regs->u_regs[10], (unsigned int) regs->u_regs[11]);
-  printk("         0x%x 0x%x 0x%x 0x%x\n",
-	 (unsigned int) regs->u_regs[12], (unsigned int) regs->u_regs[13],
-	 (unsigned int) regs->u_regs[14], (unsigned int) regs->u_regs[15]);
-  return;
-}
-
-extern void sparc_save_state(struct task_struct *this);
 extern void ret_sys_call(void);
 
 /*
@@ -185,15 +123,6 @@ void copy_thread(int nr, unsigned long clone_flags, unsigned long sp,
 	regs->u_regs[8] = p->pid;
 	childregs->u_regs[8] = 0;
 
-#if 0  /* debugging code */
-	printk("CURRENT\n");
-	dump_sparc_tss(current);
-	dump_sparc_regs(regs);
-	printk("NEW PROCESS\n");
-	dump_sparc_tss(p);
-	dump_sparc_regs(childregs);
-#endif /* debugging code */
-
 	return;
 }
 
@@ -205,17 +134,9 @@ void dump_thread(struct pt_regs * regs, struct user * dump)
   return; /* solaris does this enough */
 }
 
-/* #define DEBUG_SYS_FORK */
-
 asmlinkage int sys_fork(struct pt_regs *regs)
 {
-#ifdef DEBUG_SYS_FORK
-  printk("calling do_fork()\n");
-#endif
   return do_fork(COPYVM | SIGCHLD, regs->u_regs[14], regs);
-#ifdef DEBUG_SYS_FORK
-  printk("returning from do_fork()\n");
-#endif
 }
 
 /*
