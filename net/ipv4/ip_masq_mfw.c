@@ -3,7 +3,7 @@
  *
  *	Does (reverse-masq) forwarding based on skb->fwmark value
  *
- *	$Id: ip_masq_mfw.c,v 1.2 1998-12-12 02:40:42 davem Exp $
+ *	$Id: ip_masq_mfw.c,v 1.3 1999-01-26 05:33:47 davem Exp $
  *
  * Author:	Juan Jose Ciarlante   <jjciarla@raiz.uncu.edu.ar>
  *		  based on Steven Clarke's portfw
@@ -79,7 +79,7 @@ struct ip_masq_mfw {
 };
 
 
-static struct semaphore mfw_sema;
+static struct semaphore mfw_sema = MUTEX;
 #ifdef __SMP__
 static rwlock_t mfw_lock = RW_LOCK_UNLOCKED;
 #endif
@@ -748,7 +748,6 @@ static struct ip_masq_mod mfw_mod = {
 
 __initfunc(int ip_mfw_init(void))
 {
-	sema_init(&mfw_sema, 1);
 	return register_ip_masq_mod ((mmod_self=&mfw_mod));
 }
 

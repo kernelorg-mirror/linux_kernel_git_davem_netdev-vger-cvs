@@ -24,7 +24,6 @@
  *
  ********************************************************************/
 
-#include <linux/config.h>
 #include <linux/module.h> 
 
 #include <asm/segment.h>
@@ -114,7 +113,7 @@ int irlpt_common_debug = 4;  /* want to change this? please don't!
 static struct wait_queue *irlpt_wait;
 
 #if 0
-static char *rcsid = "$Id: irlpt_common.c,v 1.6 1998/11/10 22:50:58 dagb Exp $";
+static char *rcsid = "$Id: irlpt_common.c,v 1.1 1999/01/21 13:30:21 davem Exp $";
 #endif
 
 struct irlpt_cb *irlpt_find_handle(unsigned int minor)

@@ -5,7 +5,7 @@
  *
  *		IPv4 Forwarding Information Base: semantics.
  *
- * Version:	$Id: fib_semantics.c,v 1.11 1998-10-03 09:37:12 davem Exp $
+ * Version:	$Id: fib_semantics.c,v 1.12 1999-01-26 05:33:44 davem Exp $
  *
  * Authors:	Alexey Kuznetsov, <kuznet@ms2.inr.ac.ru>
  *
@@ -984,7 +984,7 @@ void fib_node_get_info(int type, int dead, struct fib_info *fi, u32 prefix, u32 
 			      flags, 0, 0, 0,
 			      mask, 0, 0, 0);
 	}
-	memset(buffer+len, 0, 127-len);
+	memset(buffer+len, ' ', 127-len);
 	buffer[127] = '\n';
 }
 
