@@ -608,6 +608,8 @@ static struct buffer_head *find_candidate(struct buffer_head *list,int *list_len
 			   of other sizes, this is necessary now that we
 			   no longer have the lav code. */
 			try_to_free_buffer(bh,&bh,1);
+			if (!bh)
+				break;
 			continue;
 		}
 
