@@ -48,5 +48,9 @@ else
 	define_bool SUN_FB_FAST_MONO y
 	define_bool SUN_FB_GENERIC y
 fi
+
+comment 'Misc Linux/Sparc drivers'
+tristate 'OpenPromIO device support' CONFIG_OPENPROMIO
+
 endmenu
 

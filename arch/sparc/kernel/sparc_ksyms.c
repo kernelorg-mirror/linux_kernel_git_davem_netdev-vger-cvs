@@ -1,4 +1,4 @@
-/* $Id: sparc_ksyms.c,v 1.5 1996-06-07 02:57:57 ecd Exp $
+/* $Id: sparc_ksyms.c,v 1.6 1996-06-15 12:46:47 ecd Exp $
  * arch/sparc/kernel/ksyms.c: Sparc specific ksyms support.
  *
  * Copyright (C) 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -60,9 +60,15 @@ static struct symbol_table arch_symbol_table = {
 	X(idprom),
 	X(prom_root_node),
 	X(prom_getchild),
+        X(prom_getsibling),
 	X(prom_searchsiblings),
-	X(prom_apply_obio_ranges),
+        X(prom_nextprop),
+	X(prom_getproplen),
 	X(prom_getproperty),
+        X(prom_setprop),
+        X(prom_nodeops),
+	X(prom_getbootargs),
+	X(prom_apply_obio_ranges),
 
 	/* sparc library symbols */
 	X(bcopy),

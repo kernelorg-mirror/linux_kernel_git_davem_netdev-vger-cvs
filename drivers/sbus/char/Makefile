@@ -45,5 +45,15 @@ endif
 O_TARGET := sunchar.o
 O_OBJ    := ${FB_OBJS} suncons.o  sunfb.o
 O_OBJS   := ${O_OBJ} sunkbd.o sunkeymap.o sunmouse.o sunserial.o
+M_OBJS   :=
+
+ifeq ($(CONFIG_OPENPROMIO),y)
+  O_OBJS += openprom.o
+else
+  ifeq ($(CONFIG_OPENPROMIO),m)
+    M_OBJS += openprom.o
+  endif
+endif
+
 include $(TOPDIR)/Rules.make
 

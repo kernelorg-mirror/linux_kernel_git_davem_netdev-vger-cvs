@@ -7,9 +7,9 @@
 #
 # Note 2! The CFLAGS definitions are now in the main makefile...
 
-SUB_DIRS     :=
+SUB_DIRS     := char
 MOD_SUB_DIRS := $(SUB_DIRS)
-ALL_SUB_DIRS := $(SUB_DIRS) char
+ALL_SUB_DIRS := $(SUB_DIRS)
 
 L_OBJS   := sbus.o dvma.o
 L_TARGET := sbus.a
