@@ -9,6 +9,8 @@
  * different or not exist at all on sun4m's.
  */
 
+#define AUXIO_IOADDR  0xf7400000  /* Physical address is IO space */
+
 /* This register is an unsigned char in IO space.  It does two things.
  * First, it is used to control the front panel LED light on machines
  * that have it (good for testing entry points to trap handlers and irq's)
