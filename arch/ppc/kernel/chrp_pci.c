@@ -270,10 +270,12 @@ chrp_setup_pci_ptrs(void)
         }
         else
         {
-                if ( !strncmp("F5",
-			      get_property(find_path_device("/"),
-					   "ibm,model-class", NULL),2) )
-                {
+		if ( find_compatible_devices( "pci", "IBM,python" ) )
+		{
+			/*
+			 * We assume these values but should someday get them
+			 * from the device tree instead -- Cort
+			 */
 			pci_dram_offset = 0x80000000;
 			isa_mem_base = 0xa0000000;
 			isa_io_base = 0x88000000;
@@ -281,25 +283,10 @@ chrp_setup_pci_ptrs(void)
                 }
                 else
                 {
-			if ( !strncmp("D5",
-			      get_property(find_path_device("/"),
-					   "ibm,model-class", NULL),2) )
-			{
-				pci_dram_offset = 0x80000000;
-				isa_mem_base = 0x80000000;
-				isa_io_base = 0xfd000000;
-				/* this is actually a grackle -- Cort */
-				pci_config_address = (unsigned *)0xfec00000;
-				pci_config_data = (char *)0xfee00000;
-				set_config_access_method(indirect);
-			}
-			else
-			{
-				pci_dram_offset = 0;
-				isa_mem_base = 0xf7000000;
-				isa_io_base = 0xf8000000;
-				set_config_access_method(gg2);
-			}
+			pci_dram_offset = 0;
+			isa_mem_base = 0xf7000000;
+			isa_io_base = 0xf8000000;
+			set_config_access_method(gg2);
                 }
         }
 	

@@ -1,5 +1,5 @@
 /*
- * $Id: prom.c,v 1.51 1999/03/18 04:16:25 cort Exp $
+ * $Id: prom.c,v 1.52 1999/03/30 00:54:04 cort Exp $
  *
  * Procedures for interfacing to the Open Firmware PROM on
  * Power Macintosh computers.
@@ -1144,7 +1144,7 @@ device_is_compatible(struct device_node *device, const char *compat)
 	if (cp == NULL)
 		return 0;
 	while (cplen > 0) {
-		if (strcasecmp(cp, compat) == 0)
+		if (strncasecmp(cp, compat, strlen(compat)) == 0)
 			return 1;
 		l = strlen(cp) + 1;
 		cp += l;
