@@ -1,4 +1,4 @@
-/* $Id: misc.c,v 1.3 1995-11-25 01:00:04 davem Exp $
+/* $Id: misc.c,v 1.4 1995-12-28 20:19:24 miguel Exp $
  * misc.c:  Miscellaneous prom functions that don't belong
  *          anywhere else.
  *
@@ -35,7 +35,9 @@ prom_feval(char *fstring)
 void
 prom_halt(void)
 {
+        console_restore_palette ();
 	(*(romvec->pv_abort))();
+	set_palette ();
 	return;
 }
 
