@@ -1,9 +1,6 @@
 #ifndef __ASM_SOFTIRQ_H
 #define __ASM_SOFTIRQ_H
 
-#include <linux/tasks.h>	/* For NR_CPUS */
-#include <linux/interrupt.h>
-#include <linux/smp.h>
 #include <asm/atomic.h>
 #include <asm/hardirq.h>
 

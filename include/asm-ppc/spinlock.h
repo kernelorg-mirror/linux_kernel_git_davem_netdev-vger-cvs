@@ -1,9 +1,6 @@
 #ifndef __ASM_SPINLOCK_H
 #define __ASM_SPINLOCK_H
 
-#include <linux/tasks.h>	/* For NR_CPUS */
-#include <asm/softirq.h>
-
 #ifndef __SMP__
 /*
  * Your basic spinlocks, allowing only a single CPU anywhere
