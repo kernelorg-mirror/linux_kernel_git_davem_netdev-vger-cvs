@@ -349,7 +349,7 @@ static inline void read_sunos_user(struct pt_regs *regs, unsigned long offset,
 
 		/* Rest of them are completely unsupported. */
 	default:
-		printk("%s [%d]: Wants to read user offset %d\n",
+		printk("%s [%d]: Wants to read user offset %ld\n",
 		       current->comm, current->pid, offset);
 		pt_error_return(regs, EIO);
 		return;
@@ -415,7 +415,7 @@ static inline void write_sunos_user(struct pt_regs *regs, unsigned long offset,
 
 		/* Rest of them are completely unsupported or "no-touch". */
 	default:
-		printk("%s [%d]: Wants to write user offset %d\n",
+		printk("%s [%d]: Wants to write user offset %ld\n",
 		       current->comm, current->pid, offset);
 		goto failure;
 	}
@@ -716,7 +716,6 @@ asmlinkage void do_ptrace(struct pt_regs *regs)
 	}
 
 	case PTRACE_SYSCALL: /* continue and stop at (return from) syscall */
-		data = 0;
 		addr = 1;
 
 	case PTRACE_CONT: { /* restart after signal. */
@@ -724,15 +723,25 @@ asmlinkage void do_ptrace(struct pt_regs *regs)
 			pt_error_return(regs, EIO);
 			return;
 		}
+		if (addr != 1) {
+			if (addr & 3) {
+				pt_error_return(regs, EINVAL);
+				return;
+			}
+			child->tss.kregs->pc = addr;
+			child->tss.kregs->npc = addr + 4;
+		}
+
 		if (request == PTRACE_SYSCALL)
 			child->flags |= PF_TRACESYS;
 		else
 			child->flags &= ~PF_TRACESYS;
+
 		child->exit_code = data;
-		if((addr != 1) & !(addr & 3)) {
-			child->tss.kregs->pc = addr;
-			child->tss.kregs->npc = addr + 4;
-		}
+#ifdef DEBUG_PTRACE
+		printk("%s [%d]: set exit_code = %x\n", child->comm,
+			child->pid, child->exit_code);
+#endif
 		wake_up_process(child);
 		pt_succ_return(regs, 0);
 		return;
@@ -795,7 +804,12 @@ asmlinkage void syscall_trace(void)
 	 * for normal use.  strace only continues with a signal if the
 	 * stopping signal is not SIGTRAP.  -brl
 	 */
-	if (current->exit_code)
+#ifdef DEBUG_PTRACE
+	printk("%s [%d]: syscall_trace exit= %x\n", current->comm,
+		current->pid, current->exit_code);
+#endif
+	if (current->exit_code) {
 		current->signal |= (1 << (current->exit_code - 1));
+	}
 	current->exit_code = 0;
 }

@@ -1,4 +1,4 @@
-/*  $Id: signal.c,v 1.33 1996-05-23 03:24:33 davem Exp $
+/*  $Id: signal.c,v 1.34 1996-05-31 02:47:48 ecd Exp $
  *  linux/arch/sparc/kernel/signal.c
  *
  *  Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -34,22 +34,26 @@ asmlinkage inline void _sigpause_common(unsigned int set, struct pt_regs *regs)
 
 	mask = current->blocked;
 	current->blocked = set & _BLOCKABLE;
-
-	/* Advance over the syscall instruction for when
-	 * we return.  We want setup_frame to save the proper
-	 * state, including the error return number & condition
-	 * codes.
-	 */
 	regs->pc = regs->npc;
 	regs->npc += 4;
-	regs->psr |= PSR_C;
-	regs->u_regs[UREG_I0] = EINTR;
-
+	/*
+	 * Condition codes and return value where set here for sigpause,
+	 * and so got used by setup_frame, which again caused sigreturn()
+	 * to return -EINTR.
+	 */
 	while (1) {
 		current->state = TASK_INTERRUPTIBLE;
 		schedule();
-		if (do_signal(mask, regs))
+		if (do_signal(mask, regs)) {
+			/*
+			 * Return -EINTR and set condition code here,
+			 * so the interrupted system call actually returns
+			 * these.
+			 */
+			regs->psr |= PSR_C;
+			regs->u_regs[UREG_I0] = EINTR;
 			return;
+		}
 	}
 }
 
@@ -60,23 +64,7 @@ asmlinkage void do_sigpause(unsigned int set, struct pt_regs *regs)
 
 asmlinkage void do_sigsuspend (struct pt_regs *regs)
 {
-	unsigned long mask;
-	unsigned long set;
-
-	set = regs->u_regs [UREG_I0];
-	mask = current->blocked;
-	current->blocked = set & _BLOCKABLE;
-	regs->pc = regs->npc;
-	regs->npc += 4;
-	while (1) {
-		current->state = TASK_INTERRUPTIBLE;
-		schedule();
-		if (do_signal(mask,regs)){
-			regs->psr |= PSR_C;
-			regs->u_regs [UREG_I0] = EINTR;
-			return;
-		}
-	}
+	_sigpause_common(regs->u_regs[UREG_I0], regs);
 }
 
 asmlinkage void do_sigreturn(struct pt_regs *regs)
@@ -106,7 +94,7 @@ asmlinkage void do_sigreturn(struct pt_regs *regs)
 	regs->u_regs[UREG_G1] = scptr->sigc_g1;
 
 	/* User can only change condition codes in %psr. */
-	regs->psr &= (~PSR_ICC);
+	regs->psr &= ~(PSR_ICC);
 	regs->psr |= (scptr->sigc_psr & PSR_ICC);
 }
 
@@ -260,6 +248,8 @@ asmlinkage int do_signal(unsigned long oldmask, struct pt_regs * regs)
 				continue;
 
 			case SIGSTOP: case SIGTSTP: case SIGTTIN: case SIGTTOU:
+				if (current->flags & PF_PTRACED)
+					continue;
 				current->state = TASK_STOPPED;
 				current->exit_code = signr;
 				if(!(current->p_pptr->sig->action[SIGCHLD-1].sa_flags &
@@ -283,7 +273,7 @@ asmlinkage int do_signal(unsigned long oldmask, struct pt_regs * regs)
 		}
 		/* OK, we're invoking a handler. */
 		if(regs->psr & PSR_C) {
-			if(regs->u_regs[UREG_I0] == ERESTARTNOHAND ||
+			if (regs->u_regs[UREG_I0] == ERESTARTNOHAND ||
 			   (regs->u_regs[UREG_I0] == ERESTARTSYS && !(sa->sa_flags & SA_RESTART)))
 				regs->u_regs[UREG_I0] = EINTR;
 		}
@@ -310,6 +300,8 @@ asmlinkage int do_signal(unsigned long oldmask, struct pt_regs * regs)
 		if(mask > handler_signal)
 			break;
 		if(!(mask & handler_signal))
+			continue;
+		if(!sa->sa_handler)
 			continue;
 		setup_frame(sa, &frame, pc, npc, regs, signr, oldmask);
 		pc = (unsigned long) sa->sa_handler;
