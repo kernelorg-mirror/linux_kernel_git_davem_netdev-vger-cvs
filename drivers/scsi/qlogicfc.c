@@ -1886,7 +1886,7 @@ static int isp2x00_init(struct Scsi_Host *sh)
 		return 1;
 	}
 	if (!(command & PCI_COMMAND_IO) ||
-	    !(pdev->resource[0].flags & IOPORT_RESOURCE)) {
+	    !(pdev->resource[0].flags & IORESOURCE_IO)) {
 		printk("qlogicfc%d : i/o mapping is disabled\n", hostdata->host_id);
 		return 1;
 	}
