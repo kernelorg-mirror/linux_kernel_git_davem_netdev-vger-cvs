@@ -111,10 +111,9 @@ History:
 #include <asm/prom.h>
 #include <asm/io.h>
 #include <asm/dbdma.h>
-#ifdef CONFIG_PMAC_PBOOK
 #include <asm/adb.h>
+#include <asm/cuda.h>
 #include <asm/pmu.h>
-#endif /* CONFIG_PMAC_PBOOK */
 #include "awacs_defs.h"
 #include <linux/nvram.h>
 #include <linux/vt_kern.h>
@@ -3227,7 +3226,7 @@ awacs_write(int val)
 {
 	while (in_le32(&awacs->codec_ctrl) & MASK_NEWECMD)
 		;	/* XXX should have timeout */
-	out_le32(&awacs->codec_ctrl, val);
+	out_le32(&awacs->codec_ctrl, val | (awacs_subframe << 22));
 }
 
 static void awacs_nosound(unsigned long xx)
@@ -4476,6 +4475,20 @@ __initfunc(void dmasound_init(void))
 		awacs_write(awacs_reg[1] + MASK_ADDR1);
 		awacs_write(awacs_reg[2] + MASK_ADDR2);
 		awacs_write(awacs_reg[4] + MASK_ADDR4);
+
+		/* Initialize recent versions of the awacs */
+		if ((in_le32(&awacs->codec_stat) & MASK_REVISION) >= 0x3000) {
+			awacs_write(0x6000);
+			if (adb_hardware == ADB_VIACUDA) {
+				/* needed on G3 desktop powermacs */
+				struct adb_request req;
+
+				cuda_request(&req, NULL, 5, CUDA_PACKET,
+					CUDA_GET_SET_IIC, 0x8a, 1, 0x29);
+				while (!req.complete)
+					cuda_poll();
+			}
+		}
 
 		/* Initialize beep stuff */
 		beep_dbdma_cmd = awacs_tx_cmds + (numBufs + 1);
