@@ -1,4 +1,4 @@
-/* $Id: parport_ax.c,v 1.1 1997-10-14 13:16:31 ecd Exp $
+/* $Id: parport_ax.c,v 1.2 1997-10-25 17:27:03 philip Exp $
  * Parallel-port routines for Sun Ultra/AX architecture
  * 
  * Author: Eddie C. Dost <ecd@skynet.be>
@@ -508,6 +508,10 @@ init_one_port(struct linux_ebus_device *dev)
 
 	ax_write_control(p, 0x0c);
 	ax_write_data(p, 0);
+
+	if (parport_probe_hook)
+		(*parport_probe_hook)(p);
+
 	return 1;
 }
 

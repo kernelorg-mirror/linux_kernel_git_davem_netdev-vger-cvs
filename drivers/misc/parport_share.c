@@ -1,4 +1,5 @@
-/* Parallel-port resource manager code.
+/* $Id$
+ * Parallel-port resource manager code.
  * 
  * Authors: David Campbell <campbell@tirian.che.curtin.edu.au>
  *          Tim Waugh <tim@cyberelk.demon.co.uk>
@@ -28,6 +29,8 @@
 
 static struct parport *portlist = NULL, *portlist_tail = NULL;
 static int portcount = 0;
+
+void (*parport_probe_hook)(struct parport *port) = NULL;
 
 /* Return a list of all the ports we know about. */
 struct parport *parport_enumerate(void)
