@@ -32,8 +32,8 @@
 #define glob_tmp2   g6
 
 	.text
-	.align 4
-	.globl spill_window_entry
+	.align	4
+	.globl	spill_window_entry 
 
 	/* The trap entry point has done the following:
 	 *
