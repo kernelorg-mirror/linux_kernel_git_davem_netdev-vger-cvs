@@ -65,7 +65,6 @@ asmlinkage int sys_fstatfs(unsigned int fd, struct statfs * buf)
 		error = -ENOSYS;
 	else
 		error = inode->i_sb->s_op->statfs(inode->i_sb, buf, sizeof(struct statfs));
-out:
 	unlock_kernel();
 	return error;
 }
