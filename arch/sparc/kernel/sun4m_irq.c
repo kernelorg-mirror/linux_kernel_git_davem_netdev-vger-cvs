@@ -111,13 +111,23 @@ static void sun4m_enable_irq(unsigned int irq_nr)
 	unsigned long mask, flags;
 	int cpu = smp_processor_id();
 
-	mask = sun4m_get_irqmask(irq_nr);
-	save_flags(flags); cli();
-	if (irq_nr > 15)
-		sun4m_interrupts->clear = mask;
-	else
-		sun4m_interrupts->cpu_intregs[cpu].clear = mask;
-	restore_flags(flags);    
+	/* Dreadful floppy hack. When we use 0x2b instead of
+         * 0x0b the system blows (it starts to whistle!).
+         * So we continue to use 0x0b. Fixme ASAP. --P3
+         */
+        if (irq_nr != 0x0b) {
+		mask = sun4m_get_irqmask(irq_nr);
+		save_flags(flags); cli();
+		if (irq_nr > 15)
+			sun4m_interrupts->clear = mask;
+		else
+			sun4m_interrupts->cpu_intregs[cpu].clear = mask;
+		restore_flags(flags);    
+	} else {
+		save_flags(flags); cli();
+		sun4m_interrupts->clear = SUN4M_INT_FLOPPY;
+		restore_flags(flags);
+	}
 }
 
 void sun4m_send_ipi(int cpu, int level)
