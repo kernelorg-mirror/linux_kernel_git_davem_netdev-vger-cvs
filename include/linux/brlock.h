@@ -117,6 +117,7 @@ again:
 	rmb();
 	if (spin_is_locked(lock)) {
 		(*ctr)--;
+		rmb();
 		while (spin_is_locked(lock))
 			barrier();
 		goto again;
@@ -131,6 +132,8 @@ extern inline void br_read_unlock (enum brlock_indices idx)
 		__br_lock_usage_bug();
 
 	ctr = &__brlock_array[smp_processor_id()][idx];
+
+	wmb();
 	(*ctr)--;
 }
 #endif /* __BRLOCK_USE_ATOMICS */
