@@ -1,5 +1,5 @@
 /*
- *	$Id: pci.h,v 1.71 1998/05/07 20:48:50 davem Exp $
+ *	$Id: pci.h,v 1.72 1998/05/12 07:35:54 mj Exp $
  *
  *	PCI defines and function prototypes
  *	Copyright 1994, Drew Eckhardt
@@ -595,6 +595,7 @@
 
 #define PCI_VENDOR_ID_MADGE		0x10b6
 #define PCI_DEVICE_ID_MADGE_MK2		0x0002
+#define PCI_DEVICE_ID_MADGE_C155S	0x1001
 
 #define PCI_VENDOR_ID_3COM		0x10b7
 #define PCI_DEVICE_ID_3COM_3C339	0x3390

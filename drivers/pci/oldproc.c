@@ -1,5 +1,5 @@
 /*
- *	$Id: oldproc.c,v 1.12 1998/05/01 10:58:21 mj Exp $
+ *	$Id: oldproc.c,v 1.13 1998/05/07 20:49:50 davem Exp $
  *
  *	Backward-compatible procfs interface for PCI.
  *
@@ -255,6 +255,7 @@ struct pci_dev_info dev_info[] = {
 	DEVICE( DATABOOK,      	DATABOOK_87144,	"DB87144"),
 	DEVICE( PLX,		PLX_9080,	"PCI9080 I2O"),
 	DEVICE( MADGE,		MADGE_MK2,	"Smart 16/4 BM Mk2 Ringnode"),
+	DEVICE( MADGE,		MADGE_C155S,	"Collage 155 Server"),
 	DEVICE( 3COM,		3COM_3C339,	"3C339 TokenRing"),
 	DEVICE( 3COM,		3COM_3C590,	"3C590 10bT"),
 	DEVICE( 3COM,		3COM_3C595TX,	"3C595 100bTX"),
