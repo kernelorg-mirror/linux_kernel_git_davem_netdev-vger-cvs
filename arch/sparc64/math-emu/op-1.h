@@ -144,9 +144,9 @@
 #define _FP_DIV_MEAT_1_imm(fs, R, X, Y, doit)		\
   do {							\
     _FP_W_TYPE _q, _r;					\
-    X##_f <<= (X##_f <= Y##_f				\
-	       ? R##_e--, _FP_WFRACBITS_##fs + 1	\
-	       : _FP_WFRACBITS_##fs);			\
+    X##_f <<= (X##_f < Y##_f				\
+	       ? R##_e--, _FP_WFRACBITS_##fs		\
+	       : _FP_WFRACBITS_##fs - 1);		\
     doit(_q, _r, X##_f, Y##_f);				\
     R##_f = _q | (_r != 0);				\
   } while (0)
@@ -161,7 +161,7 @@
     _FP_W_TYPE _nh, _nl, _q, _r;					\
 									\
     /* Normalize Y -- i.e. make the most significant bit set.  */	\
-    Y##_f <<= _FP_WFRACXBITS_##fs;					\
+    Y##_f <<= _FP_WFRACXBITS_##fs - 1;					\
 									\
     /* Shift X op correspondingly high, that is, up one full word.  */	\
     if (X##_f <= Y##_f)							\
@@ -183,16 +183,16 @@
 #define _FP_DIV_MEAT_1_udiv(fs, R, X, Y)		\
   do {							\
     _FP_W_TYPE _nh, _nl, _q, _r;			\
-    if (X##_f <= Y##_f)					\
+    if (X##_f < Y##_f)					\
       {							\
 	R##_e--;					\
-	_nl = X##_f << (_FP_WFRACBITS_##fs + 1);	\
-	_nh = X##_f >> (_FP_WFRACXBITS_##fs - 1);	\
+	_nl = X##_f << _FP_WFRACBITS_##fs;		\
+	_nh = X##_f >> _FP_WFRACXBITS_##fs;		\
       }							\
     else						\
       {							\
-	_nl = X##_f << _FP_WFRACBITS_##fs;		\
-	_nh = X##_f >> _FP_WFRACXBITS_##fs;		\
+	_nl = X##_f << (_FP_WFRACBITS_##fs - 1);	\
+	_nh = X##_f >> (_FP_WFRACXBITS_##fs + 1);	\
       }							\
     udiv_qrnnd(_q, _r, _nh, _nl, Y##_f);		\
     R##_f = _q | (_r != 0);				\

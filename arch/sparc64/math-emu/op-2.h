@@ -254,7 +254,7 @@
 									\
     /* Normalize, i.e. make the most significant bit of the 		\
        denominator set.  */						\
-    _FP_FRAC_SLL_2(Y, _FP_WFRACXBITS_##fs);				\
+    _FP_FRAC_SLL_2(Y, _FP_WFRACXBITS_##fs - 1);				\
 									\
     /* Do the 256/128 bit division given the 128-bit _fp_udivmodtf4 	\
        primitive snagged from libgcc2.c.  */				\
