@@ -43,7 +43,7 @@ if [ "$CONFIG_EXPERIMENTAL" = "y" ]; then
 fi
 tristate 'UFS filesystem support (read only)' CONFIG_UFS_FS
 if [ "$CONFIG_UFS_FS" != "n" ]; then
-  bool "BSD disklabel (FreeBSD partition tables) support" CONFIG_BSD_DISKLABEL
-  bool "SMD disklabel (Sun partition tables) support" CONFIG_SMD_DISKLABEL
+  bool 'BSD disklabel (FreeBSD partition tables) support' CONFIG_BSD_DISKLABEL
+  bool 'SMD disklabel (Sun partition tables) support' CONFIG_SMD_DISKLABEL
 fi
 endmenu

@@ -16,6 +16,7 @@
 #include <linux/smp.h>
 #include <linux/tty.h>
 #include <linux/malloc.h>
+#include <linux/interrupt.h>
 
 #include <asm/segment.h>
 #include <asm/pgtable.h>

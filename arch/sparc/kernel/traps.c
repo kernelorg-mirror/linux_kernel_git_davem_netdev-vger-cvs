@@ -1,4 +1,4 @@
-/* $Id: traps.c,v 1.44 1996-05-22 02:17:03 miguel Exp $
+/* $Id: traps.c,v 1.45 1996-06-07 00:38:45 ecd Exp $
  * arch/sparc/kernel/traps.c
  *
  * Copyright 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -99,10 +99,15 @@ void do_hw_interrupt(unsigned long type, unsigned long psr, unsigned long pc)
 		printk("Unimplemented Sparc TRAP, type = %02lx\n", type);
 		die_if_kernel("Whee... Hello Mr. Penguin", current->tss.kregs);
 	}	
+
 	if(type == SP_TRAP_SBPT) {
 		send_sig(SIGTRAP, current, 1);
 		return;
 	}
+
+	if(psr & PSR_PS)
+		die_if_kernel("Kernel bad trap", regs);
+
 	current->tss.sig_desc = SUBSIG_BADTRAP(type - 0x80);
 	current->tss.sig_address = pc;
 	send_sig(SIGILL, current, 1);
