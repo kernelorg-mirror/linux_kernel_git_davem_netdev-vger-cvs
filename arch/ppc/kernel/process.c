@@ -1,5 +1,5 @@
 /*
- * $Id: process.c,v 1.72 1999/01/15 20:51:25 cort Exp $
+ * $Id: process.c,v 1.73 1999/01/19 07:54:27 davem Exp $
  *
  *  linux/arch/ppc/kernel/process.c
  *
@@ -410,9 +410,6 @@ asmlinkage int sys_fork(int p1, int p2, int p3, int p4, int p5, int p6,
 	return res;
 }
 
-/* XXX I am not a PPC hacker and could not figure out why the "p[123456]" was
- * XXX originally left out here... -DaveM
- */
 asmlinkage int sys_vfork(int p1, int p2, int p3, int p4, int p5, int p6,
 			 struct pt_regs *regs)
 {
