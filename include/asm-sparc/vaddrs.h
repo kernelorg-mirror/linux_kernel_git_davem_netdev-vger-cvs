@@ -9,16 +9,16 @@
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
  */
 
+/* I can see only one reason why we should have statically defined
+ * mappings for devices and is the speedup improvements of not loading
+ * a pointer and then the value in the assembly code
+ */
+
 #define  TIMER_VADDR    0x3000   /* Next page after where the interrupt enable
 				  * register gets mapped at boot.
 				  */
 
-/* DMA allocations */
-#define  DMAREG_VADDR   0xfe000000  /* DMA control registers */
-#define  DMATRANS_BEG   0xfff00000  /* Beginning of DVMA transfer area */
-#define  DMATRANS_END   0xfffc0000  /* End of DVMA transfer area */
-
-/* ESP allocations */
-#define  ESPREG_VADDR   0xfe001000  /* ESP control registers */
+#define  IOBASE_VADDR   0xfe000000  /* Base for mapping pages */
+#define  IOBASE_LEN     0x01000000  /* Lenght of the IO area */
 
 #endif /* !(_SPARC_VADDRS_H) */
