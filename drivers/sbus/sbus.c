@@ -1,4 +1,4 @@
-/* $Id: sbus.c,v 1.73 1998-10-07 11:35:50 jj Exp $
+/* $Id: sbus.c,v 1.74 1998-11-29 15:49:26 davem Exp $
  * sbus.c:  SBus support routines.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -71,7 +71,7 @@ fill_sbus_device(int nd, struct linux_sbus_device *sbus_dev))
 	base = (unsigned long) sbus_dev->reg_addrs[0].phys_addr;
 	if(base>=SUN_SBUS_BVADDR ||
 	   (sparc_cpu_model != sun4c &&
-	   sparc_cpu_model != sun4)) {
+	    sparc_cpu_model != sun4)) {
 		/* Ahh, we can determine the slot and offset */
 		if(sparc_cpu_model == sun4u) {
 			/* A bit tricky on the SYSIO. */

@@ -1,4 +1,4 @@
-/*  $Id: init.c,v 1.109 1998-11-25 10:04:04 jj Exp $
+/*  $Id: init.c,v 1.110 1998-11-29 15:49:10 davem Exp $
  *  arch/sparc64/mm/init.c
  *
  *  Copyright (C) 1996,1997 David S. Miller (davem@caip.rutgers.edu)
@@ -549,6 +549,60 @@ void mmu_release_scsi_sgl(struct mmu_sglist *sg, int sz, struct linux_sbus *sbus
 
 		spin_unlock_irqrestore(&iommu->iommu_lock, flags);
 	}
+}
+
+void mmu_set_sbus64(struct linux_sbus_device *sdev, int bursts)
+{
+	struct linux_sbus *sbus = sdev->my_bus;
+	struct sysio_regs *sregs = sbus->iommu->sysio_regs;
+	int slot = sdev->slot;
+	u64 *cfg, tmp;
+
+	switch(slot) {
+	case 0:
+		cfg = &sregs->sbus_s0cfg;
+		break;
+	case 1:
+		cfg = &sregs->sbus_s1cfg;
+		break;
+	case 2:
+		cfg = &sregs->sbus_s2cfg;
+		break;
+	case 3:
+		cfg = &sregs->sbus_s3cfg;
+		break;
+
+	case 13:
+		cfg = &sregs->sbus_s4cfg;
+		break;
+	case 14:
+		cfg = &sregs->sbus_s5cfg;
+		break;
+	case 15:
+		cfg = &sregs->sbus_s6cfg;
+		break;
+
+	default:
+		return;
+	};
+
+	/* ETM already enabled?  If so, we're done. */
+	tmp = *cfg;
+	if ((tmp & SYSIO_SBSCFG_ETM) != 0)
+		return;
+
+	/* Set burst bits. */
+	if (bursts & DMA_BURST8)
+		tmp |= SYSIO_SBSCFG_BA8;
+	if (bursts & DMA_BURST16)
+		tmp |= SYSIO_SBSCFG_BA16;
+	if (bursts & DMA_BURST32)
+		tmp |= SYSIO_SBSCFG_BA32;
+	if (bursts & DMA_BURST64)
+		tmp |= SYSIO_SBSCFG_BA64;
+
+	/* Finally turn on ETM and set register. */
+	*cfg = (tmp | SYSIO_SBSCFG_ETM);
 }
 
 int mmu_info(char *buf)

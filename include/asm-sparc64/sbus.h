@@ -1,4 +1,4 @@
-/* $Id: sbus.h,v 1.7 1998-05-22 14:33:40 jj Exp $
+/* $Id: sbus.h,v 1.8 1998-11-29 15:49:52 davem Exp $
  * sbus.h:  Defines for the Sun SBus.
  *
  * Copyright (C) 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -87,6 +87,8 @@ extern struct linux_sbus *SBus_chain;
         
 #define for_all_sbusdev(device, bus) \
 	for((bus) = SBus_chain, ((device) = (bus) ? (bus)->devices : 0); (bus); (device)=((device)->next ? (device)->next : ((bus) = (bus)->next, (bus) ? (bus)->devices : 0)))
+
+extern void mmu_set_sbus64(struct linux_sbus_device *, int);
 
 /* Apply promlib probed SBUS ranges to registers. */
 extern void prom_apply_sbus_ranges(struct linux_sbus *sbus, 
