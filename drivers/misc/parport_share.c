@@ -1,4 +1,4 @@
-/* $Id: parport_share.c,v 1.10 1997/12/22 22:03:36 philip Exp $
+/* $Id: parport_share.c,v 1.11 1997/12/29 18:20:00 philip Exp $
  * Parallel-port resource manager code.
  * 
  * Authors: David Campbell <campbell@tirian.che.curtin.edu.au>
@@ -265,6 +265,11 @@ int parport_claim(struct pardevice *dev)
 		return 0;
 	}
 
+	if (set_bit(&dev->waiting, 1) == 0) {
+		atomic_inc(&dev->port->waiters);
+		dev->time = jiffies;
+	}
+
 	/* Preempt any current device */
 	if ((oldcad = port->cad)) {
 		if (oldcad->preempt) {
@@ -281,6 +286,11 @@ int parport_claim(struct pardevice *dev)
 			if (port->cad)
 				return -EAGAIN;
 		}
+	}
+
+	if (dev->waiting) {
+		dev->waiting = 0;
+		atomic_dec(&dev->port->waiters);
 	}
 
 	/* Now we do the change of devices */
@@ -350,7 +360,7 @@ void parport_release(struct pardevice *dev)
 	   then wake them up.  */
 	if (atomic_read(&port->waiters)) {
 		for (pd = port->devices; pd; pd = pd->next) {
-			if (waitqueue_active(&pd->wait_q)) {
+			if (pd->waiting) {
 				if ((jiffies - pd->time) >= oldest_time) {
 					oldest_time = jiffies - pd->time;
 					oldest = pd;
@@ -362,7 +372,9 @@ void parport_release(struct pardevice *dev)
 			       atomic_read(&port->waiters));
 			atomic_set(&port->waiters, 0);
 		} else {
-			wake_up(&oldest->wait_q);
+			oldest->waiting = 0;
+			if (waitqueue_active(&oldest->wait_q))
+				wake_up(&oldest->wait_q);
 			return;
 		}
 	}
