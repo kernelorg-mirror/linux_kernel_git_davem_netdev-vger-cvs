@@ -81,7 +81,10 @@ void chrp_ide_init_hwif_ports (ide_ioreg_t *p, ide_ioreg_t base, int *irq)
 int
 chrp_get_cpuinfo(char *buffer)
 {
-	return 0;
+	int len;
+	/* should find motherboard type here as well */
+	len = sprintf(buffer,"machine\t\t: CHRP\n");
+	return len;
 }
 
 __initfunc(void

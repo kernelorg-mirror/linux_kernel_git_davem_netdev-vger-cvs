@@ -86,7 +86,7 @@ prep_get_cpuinfo(char *buffer)
 #define CD(X) (X)
 #endif
   
-	len = sprintf(buffer,"pci map\t\t: %s\n",Motherboard_map_name);
+	len = sprintf(buffer,"machine\t\t: PReP %s\n",Motherboard_map_name);
 	
 	if ( res.ResidualLength == 0 )
 		return len;
