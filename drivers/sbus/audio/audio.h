@@ -268,6 +268,13 @@ struct sparcaudio_driver
 	int num_output_buffers, output_front, output_rear;
 	int output_count, output_active;
 	struct wait_queue *output_write_wait, *output_drain_wait;
+
+	/* Support for a circular queue of input buffers. */
+	__u8 **input_buffers;
+	int input_offset;
+	int num_input_buffers, input_front, input_rear;
+	int input_count, input_active;
+	struct wait_queue *input_read_wait;
 };
 
 struct sparcaudio_operations
