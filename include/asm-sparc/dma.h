@@ -1,4 +1,4 @@
-/* $Id: dma.h,v 1.26 1998-04-13 07:27:05 davem Exp $
+/* $Id: dma.h,v 1.27 1998-10-12 04:44:16 jj Exp $
  * include/asm-sparc/dma.h
  *
  * Copyright 1995 (C) David S. Miller (davem@caip.rutgers.edu)
@@ -15,6 +15,7 @@
 #include <asm/sbus.h>
 #include <asm/delay.h>
 #include <asm/oplib.h>
+#include <asm/spinlock.h>
 
 /* These are irrelevant for Sparc DMA, but we leave it in so that
  * things can compile.
