@@ -1,4 +1,4 @@
-/* $Id: entry.S,v 1.105 1996-07-26 21:51:33 ecd Exp $
+/* $Id: entry.S,v 1.106 1996-07-27 05:01:10 tridge Exp $
  * arch/sparc/kernel/entry.S:  Sparc trap low-level entry points.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -1386,6 +1386,17 @@ C_LABEL(sunos_indir):
 	 mov	%o5, %o4
 
 	jmp	%l4 + 0x8		/* so stupid... */
+	 nop
+
+	.align	4
+	.globl	C_LABEL(sys_nis_syscall)
+C_LABEL(sys_nis_syscall):
+	mov	%o7, %l5
+
+	call	C_LABEL(c_sys_nis_syscall)
+	 add	%sp, REGWIN_SZ, %o0		! pt_regs *regs arg
+
+	jmp	%l5 + 0x8
 	 nop
 
 	.align 4
