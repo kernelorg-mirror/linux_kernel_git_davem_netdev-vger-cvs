@@ -19,18 +19,22 @@
 #include <asm/asi.h>
 
 #define CSUM_BIGCHUNK(buf, offset, sum, t0, t1, t2, t3, t4, t5)	\
-	ldd	[buf + offset + 0x00], t0;			\
-	ldd	[buf + offset + 0x08], t2;			\
-	addccc	t0, sum, sum;					\
-	addccc	t1, sum, sum;					\
-	ldd	[buf + offset + 0x10], t4;			\
-	addccc	t2, sum, sum;					\
-	addccc	t3, sum, sum;					\
-	ldd	[buf + offset + 0x18], t0;			\
+	ldx	[buf + offset + 0x00], t0;			\
+	ldx	[buf + offset + 0x08], t1;			\
+	ldx	[buf + offset + 0x10], t2;			\
+	ldx	[buf + offset + 0x18], t3;			\
+	srlx	t0, 32, t4;					\
+	srlx	t1, 32, t5;					\
 	addccc	t4, sum, sum;					\
-	addccc	t5, sum, sum;					\
 	addccc	t0, sum, sum;					\
-	addccc	t1, sum, sum;
+	srlx	t2, 32, t0;					\
+	addccc	t5, sum, sum;					\
+	addccc	t1, sum, sum;					\
+	srlx	t3, 32, t1;					\
+	addccc	t0, sum, sum;					\
+	addccc	t2, sum, sum;					\
+	addccc	t1, sum, sum;					\
+	addccc	t3, sum, sum;
 
 #define CSUM_LASTCHUNK(buf, offset, sum, t0, t1, t2, t3)	\
 	ldd	[buf - offset - 0x08], t0;			\
@@ -81,27 +85,28 @@ csum_partial_fix_alignment:
 	/* The common case is to get called with a nicely aligned
 	 * buffer of size 0x20.  Follow the code path for that case.
 	 */
+	.align	32
 	.globl	csum_partial
 csum_partial:						/* %o0=buf, %o1=len, %o2=sum */
-	srl	%o1, 0, %o1				! doof scheiss
-	andcc	%o0, 0x7, %g0				! alignment problems?
-	srl	%o2, 0, %o2
-	be,pt	%icc, csum_partial_fix_aligned		! yep, handle it
-	 andn	%o1, 0x7f, %o3				! num loop iterations
-	cmp	%o1, 6
-	bl,pn	%icc, cpte - 0x4
-	 andcc	%o0, 0x2, %g0
-	be,pn	%icc, 1f
-	 and	%o0, 0x4, %g7
-	lduh	[%o0 + 0x00], %g2
+	andcc	%o0, 0x7, %g0				! IEU1	Group
+	srl	%o1, 0, %o1				! IEU0
+	andn	%o1, 0x7f, %o3				! IEU0	Group
+	be,pt	%icc, csum_partial_fix_aligned		! CTI
+	 srl	%o2, 0, %o2				! IEU1	Group
+	cmp	%o1, 6					! IEU0
+	bl,pn	%icc, cpte - 0x4			! CTI
+	 andcc	%o0, 0x2, %g0				! IEU1	Group
+	be,pn	%icc, 1f				! CTI
+	 and	%o0, 0x4, %g7				! IEU0
+	lduh	[%o0 + 0x00], %g2			! Load	Group
 	sub	%o1, 2, %o1
-	add	%o0, 2, %o0
+	addcc	%o0, 2, %o0
 	sll	%g2, 16, %g2
 	addcc	%g2, %o2, %o2
 	srl	%o2, 16, %g3
 	addc	%g0, %g3, %g2
 	sll	%o2, 16, %o2
-	and	%o0, 0x4, %g7
+	andcc	%o0, 0x4, %g7
 	sll	%g2, 16, %g3
 	srl	%o2, 16, %o2
 	or	%g3, %o2, %o2
@@ -109,9 +114,9 @@ csum_partial:						/* %o0=buf, %o1=len, %o2=sum */
 	 andn	%o1, 0x7f, %o3
 	ld	[%o0 + 0x00], %g2
 	sub	%o1, 4, %o1
-	addcc	%g2, %o2, %o2
 	add	%o0, 4, %o0
 	andn	%o1, 0x7f, %o3
+	addcc	%g2, %o2, %o2
 	addc	%g0, %o2, %o2
 csum_partial_fix_aligned:
 	brz,pt	%o3, 3f					! none to do
@@ -192,20 +197,24 @@ __csum_partial_copy_start:
 	 * please check the fixup code below as well.
 	 */
 #define CSUMCOPY_BIGCHUNK_ALIGNED(src, dst, sum, off, t0, t1, t2, t3, t4, t5, t6, t7)	\
-	ldda	[src + off + 0x00] %asi, t0;						\
-	ldda	[src + off + 0x08] %asi, t2;						\
+	ldxa	[src + off + 0x00] %asi, t0;						\
+	ldxa	[src + off + 0x08] %asi, t1;						\
+	ldxa	[src + off + 0x10] %asi, t2;						\
+	ldxa	[src + off + 0x18] %asi, t3;						\
+	srlx	t0, 32, t4;								\
+	stx	t0, [dst + off + 0x00];							\
+	srlx	t1, 32, t5;								\
+	stx	t1, [dst + off + 0x08];							\
+	srlx	t2, 32, t6;								\
+	stx	t2, [dst + off + 0x10];							\
+	srlx	t3, 32, t7;								\
+	stx	t3, [dst + off + 0x18];							\
 	addccc	t0, sum, sum;								\
-	ldda	[src + off + 0x10] %asi, t4;						\
 	addccc	t1, sum, sum;								\
-	ldda	[src + off + 0x18] %asi, t6;						\
 	addccc	t2, sum, sum;								\
-	std	t0, [dst + off + 0x00];							\
 	addccc	t3, sum, sum;								\
-	std	t2, [dst + off + 0x08];							\
 	addccc	t4, sum, sum;								\
-	std	t4, [dst + off + 0x10];							\
 	addccc	t5, sum, sum;								\
-	std	t6, [dst + off + 0x18];							\
 	addccc	t6, sum, sum;								\
 	addccc	t7, sum, sum;
 
@@ -214,39 +223,44 @@ __csum_partial_copy_start:
 	 * Viking MXCC into streaming mode.  Ho hum...
 	 */
 #define CSUMCOPY_BIGCHUNK(src, dst, sum, off, t0, t1, t2, t3, t4, t5, t6, t7)	\
-	ldda	[src + off + 0x00] %asi, t0;					\
-	ldda	[src + off + 0x08] %asi, t2;					\
-	ldda	[src + off + 0x10] %asi, t4;					\
-	ldda	[src + off + 0x18] %asi, t6;					\
-	st	t0, [dst + off + 0x00];						\
+	ldxa	[src + off + 0x00] %asi, t0;					\
+	ldxa	[src + off + 0x08] %asi, t1;					\
+	ldxa	[src + off + 0x10] %asi, t2;					\
+	ldxa	[src + off + 0x18] %asi, t3;					\
+	srlx	t0, 32, t4;							\
+	stw	t0, [dst + off + 0x04];						\
+	srlx	t1, 32, t5;							\
+	stw	t1, [dst + off + 0x0c];						\
+	srlx	t2, 32, t6;							\
+	stw	t2, [dst + off + 0x14];						\
+	srlx	t3, 32, t7;							\
+	stw	t3, [dst + off + 0x1c];						\
 	addccc	t0, sum, sum;							\
-	st	t1, [dst + off + 0x04];						\
+	stw	t4, [dst + off + 0x00];						\
 	addccc	t1, sum, sum;							\
-	st	t2, [dst + off + 0x08];						\
+	stw	t5, [dst + off + 0x08];						\
 	addccc	t2, sum, sum;							\
-	st	t3, [dst + off + 0x0c];						\
+	stw	t6, [dst + off + 0x10];						\
 	addccc	t3, sum, sum;							\
-	st	t4, [dst + off + 0x10];						\
+	stw	t7, [dst + off + 0x18];						\
 	addccc	t4, sum, sum;							\
-	st	t5, [dst + off + 0x14];						\
 	addccc	t5, sum, sum;							\
-	st	t6, [dst + off + 0x18];						\
 	addccc	t6, sum, sum;							\
-	st	t7, [dst + off + 0x1c];						\
 	addccc	t7, sum, sum;
 
-	/* Yuck, 6 superscalar cycles... */
 #define CSUMCOPY_LASTCHUNK(src, dst, sum, off, t0, t1, t2, t3)	\
-	ldda	[src - off - 0x08] %asi, t0;			\
-	ldda	[src - off - 0x00] %asi, t2;			\
+	ldxa	[src - off - 0x08] %asi, t0;			\
+	ldxa	[src - off - 0x00] %asi, t1;			\
+	srlx	t0, 32, t2;					\
+	stw	t0, [dst - off - 0x04];				\
+	srlx	t1, 32, t3;					\
+	stw	t1, [dst - off + 0x04];				\
 	addccc	t0, sum, sum;					\
-	st	t0, [dst - off - 0x08];				\
 	addccc	t1, sum, sum;					\
-	st	t1, [dst - off - 0x04];				\
+	stw	t2, [dst - off - 0x08];				\
 	addccc	t2, sum, sum;					\
-	st	t2, [dst - off - 0x00];				\
 	addccc	t3, sum, sum;					\
-	st	t3, [dst - off + 0x04];
+	stw	t3, [dst - off - 0x00];
 
 	/* Handle the end cruft code out of band for better cache patterns. */
 cc_end_cruft:
@@ -256,8 +270,8 @@ cc_end_cruft:
 	EX(ldda	[%o0 + 0x00] %asi, %g2, and %o3, 0xf,#)
 	add	%o1, 8, %o1
 	addcc	%g2, %g7, %g7
-	add	%o0, 8, %o0
 	addccc	%g3, %g7, %g7
+	add	%o0, 8, %o0
 	EX2(st	%g2, [%o1 - 0x08],#)
 	addc	%g0, %g7, %g7
 	EX2(st	%g3, [%o1 - 0x04],#)
@@ -295,14 +309,14 @@ cc_end_cruft:
 	 * give up.  I'm serious, I am going to kick the living shit
 	 * out of you, game over, lights out.
 	 */
-	.align	8
+	.align	32
 	.globl	__csum_partial_copy_sparc_generic
 __csum_partial_copy_sparc_generic:
 					/* %o0=src, %o1=dest, %g1=len, %g7=sum */
-	srl	%g7, 0, %g7		! you neve know...
-	xor	%o0, %o1, %o4		! get changing bits
-	srl	%g1, 0, %g1		! doof scheiss
+	xorcc	%o0, %o1, %o4		! get changing bits
+	srl	%g7, 0, %g7		! you never know...
 	andcc	%o4, 3, %g0		! check for mismatched alignment
+	srl	%g1, 0, %g1		! doof scheiss
 	bne,pn	%icc, ccslow		! better this than unaligned/fixups
 	 andcc	%o0, 7, %g0		! need to align things?
 	be,pt	%icc, cc_dword_aligned	! yes, we check for short lengths there
@@ -318,16 +332,16 @@ __csum_partial_copy_sparc_generic:
 	EX(lduha [%o0 + 0x00] %asi, %g4, add %g1, 0,#)
 	sub	%g1, 2, %g1
 	EX2(sth	%g4, [%o1 + 0x00],#)
-	add	%o0, 2, %o0
+	addcc	%o0, 2, %o0
 	sll	%g4, 16, %g4
 	addcc	%g4, %g7, %g7
 	add	%o1, 2, %o1
 	srl	%g7, 16, %g3
 	addc	%g0, %g3, %g4
+	andcc	%o0, 0x4, %g0
 	sll	%g7, 16, %g7
 	sll	%g4, 16, %g3
 	srl	%g7, 16, %g7
-	andcc	%o0, 0x4, %g0
 	or	%g3, %g7, %g7
 1:	be,pt	%icc, 3f
 	 andn	%g1, 0x7f, %g2
@@ -349,19 +363,18 @@ cc_dword_aligned:
 	CSUMCOPY_BIGCHUNK(%o0,%o1,%g7,0x60,%o4,%o5,%g2,%g3,%g4,%g5,%o2,%o3)
 10:	EXT(5b, 10b, 20f,#)		! note for exception handling
 	sub	%g1, 128, %g1		! detract from length
+	add	%o0, 128, %o0		! advance src ptr
 	addc	%g0, %g7, %g7		! add in last carry bit
 	andncc	%g1, 0x7f, %g0		! more to csum?
-	add	%o0, 128, %o0		! advance src ptr
 	bne,pt	%icc, 5b		! we did not go negative, continue looping
 	 add	%o1, 128, %o1		! advance dest ptr
 3:	andcc	%g1, 0x70, %o2		! can use table?
 ccmerge:be,pn	%icc, ccte		! nope, go and check for end cruft
 	 andcc	%g1, 0xf, %o3		! get low bits of length (clears carry btw)
-	srl	%o2, 1, %o4		! begin negative offset computation
+	sll	%o2, 1, %o4		! begin negative offset computation
 13:	rd	%pc, %o5		! set up table ptr end
+	add	%o4, %o2, %g2		! get jmp offset set
 	add	%o0, %o2, %o0		! advance src ptr
-	sub	%o5, %o4, %o5		! continue table calculation
-	sll	%o2, 1, %g2		! constant multiplies are fun...
 	sub	%o5, %g2, %o5		! some more adjustments
 	jmpl	%o5 + (12f-13b), %g0	! jump into it, duff style, wheee...
 	 add	%o1, %o2, %o1		! advance dest ptr (carry is clear btw)
@@ -386,10 +399,10 @@ ccdbl:	CSUMCOPY_BIGCHUNK_ALIGNED(%o0,%o1,%g7,0x00,%o4,%o5,%g2,%g3,%g4,%g5,%o2,%o
 	CSUMCOPY_BIGCHUNK_ALIGNED(%o0,%o1,%g7,0x40,%o4,%o5,%g2,%g3,%g4,%g5,%o2,%o3)
 	CSUMCOPY_BIGCHUNK_ALIGNED(%o0,%o1,%g7,0x60,%o4,%o5,%g2,%g3,%g4,%g5,%o2,%o3)
 11:	EXT(ccdbl, 11b, 21f,#)		! note for exception table handling
-	sub	%g1, 128, %g1		! detract from length
 	addc	%g0, %g7, %g7		! add in last carry bit
-	andncc	%g1, 0x7f, %g0		! more to csum?
+	sub	%g1, 128, %g1		! detract from length
 	add	%o0, 128, %o0		! advance src ptr
+	andncc	%g1, 0x7f, %g0		! more to csum?
 	bne,pt	%icc, ccdbl		! we did not go negative, continue looping
 	 add	%o1, 128, %o1		! advance dest ptr
 	ba,pt	%xcc, ccmerge		! finish it off, above
