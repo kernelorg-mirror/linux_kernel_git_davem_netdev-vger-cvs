@@ -9,5 +9,5 @@ int FSTOD(void *rd, void *rs2)
 	__FP_UNPACK_S(A, rs2);
 	FP_CONV(D,S,2,1,R,A);
 	__FP_PACK_D(rd, R);
-	return 1;
+	return 0;
 }

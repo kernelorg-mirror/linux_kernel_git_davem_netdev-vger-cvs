@@ -11,5 +11,5 @@ int FSUBQ(void *rd, void *rs2, void *rs1)
 		B_s ^= 1;
 	FP_ADD_Q(R, A, B);
 	__FP_PACK_Q(rd, R);
-	return 1;
+	return 0;
 }

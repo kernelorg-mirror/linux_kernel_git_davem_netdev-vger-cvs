@@ -11,5 +11,5 @@ int FSUBS(void *rd, void *rs2, void *rs1)
 		B_s ^= 1;
 	FP_ADD_S(R, A, B);
 	__FP_PACK_S(rd, R);
-	return 1;
+	return 0;
 }

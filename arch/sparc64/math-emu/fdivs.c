@@ -9,5 +9,5 @@ int FDIVS(void *rd, void *rs2, void *rs1)
 	__FP_UNPACK_S(B, rs2);
 	FP_DIV_S(R, A, B);
 	__FP_PACK_S(rd, R);
-	return 1;
+	return 0;
 }
