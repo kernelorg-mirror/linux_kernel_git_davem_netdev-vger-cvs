@@ -4,7 +4,7 @@
 /* openprom.h:  Prom structures and defines for access to the OPENBOOT
  *              prom routines and data areas.
  *
- * Copyright (C) 1994 David S. Miller (davem@caip.rutgers.edu)
+ * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
  */
 
 /* In the v0 interface of the openboot prom we could traverse a nice
