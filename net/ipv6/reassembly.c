@@ -5,7 +5,7 @@
  *	Authors:
  *	Pedro Roque		<roque@di.fc.ul.pt>	
  *
- *	$Id: reassembly.c,v 1.23 2000-12-13 18:31:50 davem Exp $
+ *	$Id: reassembly.c,v 1.24 2000-12-20 21:50:08 davem Exp $
  *
  *	Based on: net/ipv4/ip_fragment.c
  *
@@ -494,7 +494,8 @@ static void ip6_frag_queue(struct frag_queue *fq, struct sk_buff *skb,
 	else
 		fq->fragments = skb;
 
-	fq->iif = skb->dev->ifindex;
+	if (skb->dev)
+		fq->iif = skb->dev->ifindex;
 	skb->dev = NULL;
 	fq->stamp = skb->stamp;
 	fq->meat += skb->len;
