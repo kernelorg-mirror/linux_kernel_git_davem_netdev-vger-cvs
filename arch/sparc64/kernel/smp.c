@@ -513,22 +513,6 @@ retry:
 	}
 }
 
-/* Send cross call to all processors except self. */
-void smp_cross_call(unsigned long *func, u32 ctx, u64 data1, u64 data2)
-{
-	if (smp_processors_ready) {
-		unsigned long mask = (cpu_present_map & ~(1UL<<smp_processor_id()));
-		u64 data0 = (((u64)ctx)<<32 | (((u64)func) & 0xffffffff));
-
-		if (tlb_type == spitfire)
-			spitfire_xcall_deliver(data0, data1, data2, mask);
-		else
-			cheetah_xcall_deliver(data0, data1, data2, mask);
-
-		/* NOTE: Caller runs local copy on master. */
-	}
-}
-
 /* Send cross call to all processors mentioned in MASK
  * except self.
  */
@@ -547,6 +531,10 @@ void smp_cross_call_masked(unsigned long *func, u32 ctx, u64 data1, u64 data2, u
 		/* NOTE: Caller runs local copy on master. */
 	}
 }
+
+/* Send cross call to all processors except self. */
+#define smp_cross_call(func, ctx, data1, data2) \
+	smp_cross_call_masked(func, ctx, data1, data2, cpu_present_map)
 
 struct call_data_struct {
 	void (*func) (void *info);
@@ -687,7 +675,7 @@ void smp_flush_tlb_mm(struct mm_struct *mm)
          * have been (current->mm != mm).
          *                                              Kanoj Sarcar
          */
-        if (atomic_read(&mm->mm_users) == 0)
+        if (atomic_read(&mm->mm_users) != 1)
                 return;
 
 	{
