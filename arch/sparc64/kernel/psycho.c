@@ -1,4 +1,4 @@
-/* $Id: psycho.c,v 1.11 1997-08-19 05:44:25 davem Exp $
+/* $Id: psycho.c,v 1.12 1997-08-20 04:21:07 davem Exp $
  * psycho.c: Ultra/AX U2P PCI controller support.
  *
  * Copyright (C) 1997 David S. Miller (davem@caipfs.rutgers.edu)
@@ -451,6 +451,8 @@ static void fixup_regs(struct pci_dev *pdev,
 		       int numaa)
 {
 	int preg, rng;
+	int IO_seen = 0;
+	int MEM_seen = 0;
 
 	for(preg = 0; preg < nregs; preg++) {
 		struct linux_prom_pci_registers *ap = NULL;
@@ -526,8 +528,12 @@ static void fixup_regs(struct pci_dev *pdev,
 		pdev->base_address[brindex] = (unsigned long)__va(pci_addr);
 
 		/* Preserve I/O space bit. */
-		if(bustype == 0x1)
+		if(bustype == 0x1) {
 			pdev->base_address[brindex] |= 1;
+			IO_seen = 1;
+		} else {
+			MEM_seen = 1;
+		}
 	}
 
 	/* Now handle assignments PROM did not take care of. */
@@ -625,10 +631,42 @@ static void fixup_regs(struct pci_dev *pdev,
 				pdev->base_address[ridx] = (unsigned long)__va(pci_addr);
 
 				/* Preserve I/O space bit. */
-				if(io)
+				if(io) {
 					pdev->base_address[ridx] |= 1;
+					IO_seen = 1;
+				} else {
+					MEM_seen = 1;
+				}
 			}
 		}
+	}
+	if(IO_seen || MEM_seen) {
+		unsigned int l;
+
+		pcibios_read_config_dword(pdev->bus->number,
+					  pdev->devfn,
+					  PCI_COMMAND, &l);
+#ifdef FIXUP_REGS_DEBUG
+		prom_printf("[");
+#endif
+		if(IO_seen) {
+#ifdef FIXUP_REGS_DEBUG
+			prom_printf("IO ");
+#endif
+			l |= PCI_COMMAND_IO;
+		}
+		if(MEM_seen) {
+#ifdef FIXUP_REGS_DEBUG
+			prom_printf("MEM");
+#endif
+			l |= PCI_COMMAND_MEMORY;
+		}
+#ifdef FIXUP_REGS_DEBUG
+		prom_printf("]");
+#endif
+		pcibios_write_config_dword(pdev->bus->number,
+					   pdev->devfn,
+					   PCI_COMMAND, l);
 	}
 
 #ifdef FIXUP_REGS_DEBUG
