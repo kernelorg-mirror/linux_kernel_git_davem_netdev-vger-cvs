@@ -52,100 +52,75 @@ unsigned int anonpage_colour_counter = 0;
 
 /* The start of this MUST match the start of "struct page" */
 typedef struct free_area_s {
-	struct page *fa_first;
+	struct page *next;
+	struct page *prev;
 	unsigned int *fa_map;
 #if	defined(L2_CACHE_COLOURING)
 	struct page *fa_colour[L2_COLOUR_NUM];
 #endif	/* L2_CACHE_COLOURING */
 } free_area_t;
 
-static struct dummy_page_s {
-	struct page	*dummy_next;
-	struct page	*dummy_prev;
-#if	defined(L2_CACHE_COLOURING)
-	unsigned long	 dummy;
-	struct page	**dummy_pprev_hash;
-	struct page	*dummy_next_hash;
-#endif	/* L2_CACHE_COLOURING */
-} dummy_page;
-#define	memory_dummy	((struct page *)(&dummy_page))
+#define memory_head(x)	((struct page *)(x))
 
 static free_area_t free_area[NR_MEM_LISTS];
 
-static inline void
-init_dummy_page(void)
-{
-	dummy_page.dummy_next = memory_dummy;
-	dummy_page.dummy_prev = memory_dummy;
 #if	defined(L2_CACHE_COLOURING)
-	dummy_page.dummy_next_hash = memory_dummy;
-	dummy_page.dummy_pprev_hash = &dummy_page.dummy_next_hash;
-#endif	/* L2_CACHE_COLOURING */
-}
+static inline void
+add_colour_queue(free_area_t *head, struct page *entry, unsigned int order)
+{
+	unsigned long this_map_nr = entry->map_nr;
+	unsigned int last_map_nr = this_map_nr + (1 << order);
 
-static inline void
-init_mem_queue(free_area_t *head)
-{
-	head->fa_first = memory_dummy;
-#if	defined(L2_CACHE_COLOURING)
-	{
-		unsigned int	i = L2_COLOUR_NUM;
-		do {
-			i--;
-			head->fa_colour[i] = memory_dummy;
-		} while (i);
-	}
-#endif	/* L2_CACHE_COLOURING */
+	do {	struct page **prevp = &head->fa_colour[this_map_nr & (L2_COLOUR_NUM-1)];
+		if((entry->next_hash = *prevp) != NULL)
+			(*prevp)->pprev_hash = &entry->next_hash;
+		*prevp = entry;
+		entry->pprev_hash = prevp;
+		entry++;
+	} while (++this_map_nr < last_map_nr);
 }
+#endif
 
 static inline void
 add_mem_queue(free_area_t *head, unsigned int order, struct page *entry)
 {
-	struct page *next = head->fa_first;
+	struct page *next = head->next;
 
-	/* First, add to free list for order. */
-	entry->prev = memory_dummy;
+	entry->prev = memory_head(head);
 	entry->next = next;
 	next->prev = entry;
-	head->fa_first = entry;
+	head->next = entry;
 
 #if	defined(L2_CACHE_COLOURING)
 	/* Now link into colour lists for the order. */
-	order = (1<<order);
-	do {
-		struct page **p;
-		p = &head->fa_colour[entry->map_nr & (L2_COLOUR_NUM-1)];
-
-		entry->next_hash = *p;
-		(*p)->pprev_hash = &entry->next_hash;
-		*p = entry;
-		entry->pprev_hash = p;
-		entry++;
-	} while (--order);
+	add_colour_queue(head, entry, order);
 #endif	/* L2_CACHE_COLOURING */
 }
 
+#if	defined(L2_CACHE_COLOURING)
 static inline void
-remove_mem_queue(free_area_t *head, unsigned int order, struct page *entry)
+remove_colour_queue(struct page *entry, unsigned int order)
+{
+	struct page *last_entry = entry + (1 << order);
+	do {	if(entry->next_hash)
+			entry->next_hash->pprev_hash = entry->pprev_hash;
+		*entry->pprev_hash = entry->next_hash;
+		entry->pprev_hash = NULL;
+	} while (++entry < last_entry);
+}
+#endif
+
+static inline void
+remove_mem_queue(unsigned int order, struct page *entry)
 {
 	struct page *next = entry->next;
 	struct page *prev = entry->prev;
 
 	next->prev = prev;
 	prev->next = next;
-	if (head->fa_first == entry)	/* Wobble, wobble...ahhhh! -  XXXX */
-		head->fa_first = next;
 
 #if	defined(L2_CACHE_COLOURING)
-	order = (1<<order);
-	do {
-		struct page **pprev = entry->pprev_hash;
-
-		next = entry->next_hash;
-		next->pprev_hash = pprev;
-		*pprev = next;
-		entry++;
-	} while (--order);
+	remove_colour_queue(entry, order);
 #endif	/* L2_CACHE_COLOURING */
 }
 
@@ -187,7 +162,7 @@ free_pages_ok(unsigned long map_nr, unsigned long order)
 	while (mask + (1 << (NR_MEM_LISTS-1))) {
 		if (!test_and_change_bit(index, area->fa_map))
 			break;
-		remove_mem_queue(area, area-free_area, list(map_nr ^ -mask));
+		remove_mem_queue(area-free_area, list(map_nr ^ -mask));
 		mask <<= 1;
 		area++;
 		index >>= 1;
@@ -235,8 +210,8 @@ rmqueue(unsigned long order, int dma)
 	unsigned long	 new_order = order;
 
 	do {
-		ret = area->fa_first;
-		while (ret != memory_dummy) {
+		ret = area->next;
+		while (ret != memory_head(area)) {
 			if (!dma || PageDMA(ret))
 				goto found;
 			ret = ret->next;
@@ -250,7 +225,7 @@ found:
 		unsigned long map_nr = ret->map_nr;
 		unsigned long size = 1 << new_order;
 
-		remove_mem_queue(area, new_order, ret);
+		remove_mem_queue(new_order, ret);
 		change_bit(map_nr >> (1+new_order), area->fa_map);
 		nr_free_pages -= (1<<order);
 		while (new_order > order) {
@@ -278,7 +253,7 @@ rmqueue_colour(unsigned int required)
 
 	ret = NULL;
 	do {
-		if (area->fa_colour[required] != memory_dummy)
+		if (area->fa_colour[required] != NULL)
 			goto found;
 		new_order++; area++;
 	} while (new_order < NR_MEM_LISTS);
@@ -287,7 +262,7 @@ found:
 	ret = area->fa_colour[required];
 	first = mem_map + (ret->map_nr & ~((1<<new_order)-1));
 	change_bit(first->map_nr >> (1+new_order), area->fa_map);
-	remove_mem_queue(area, new_order, first);
+	remove_mem_queue(new_order, first);
 	nr_free_pages--;
 
 	if (!new_order) {
@@ -433,8 +408,8 @@ show_free_areas(void)
  	for (order=0 ; order < NR_MEM_LISTS; order++) {
 		struct page * tmp;
 		unsigned long nr = 0;
-		for (tmp = free_area[order].fa_first;
-		     tmp != memory_dummy;
+		for (tmp = free_area[order].next;
+		     tmp != memory_head(&free_area[order]);
 		     tmp = tmp->next)
 			nr++;
 		total += nr * ((PAGE_SIZE>>10) << order);
@@ -458,6 +433,14 @@ get_colourinfo(char *buf)
 }
 
 #define LONG_ALIGN(x) (((x)+(sizeof(long))-1)&~((sizeof(long))-1))
+
+static inline void
+init_mem_queue(free_area_t *head)
+{
+	memset(head, 0, sizeof(free_area_t));
+	head->next = memory_head(head);
+	head->prev = memory_head(head);
+}
 
 /*
  * set up the free-area data structures:
@@ -491,8 +474,6 @@ __initfunc(unsigned long free_area_init(unsigned long start_mem, unsigned long e
 		p->flags = (1 << PG_DMA) | (1 << PG_reserved);
 		p->map_nr = p - mem_map;
 	} while (p > mem_map);
-
-	init_dummy_page();
 
 	for (i = 0 ; i < NR_MEM_LISTS ; i++) {
 		unsigned long bitmap_size;
