@@ -1,4 +1,4 @@
-/*  $Id: atyfb.c,v 1.90 1998/11/20 12:27:03 geert Exp $
+/*  $Id: atyfb.c,v 1.93 1998/12/18 18:33:13 geert Exp $
  *  linux/drivers/video/atyfb.c -- Frame buffer device for ATI Mach64
  *
  *	Copyright (C) 1997-1998  Geert Uytterhoeven
@@ -2422,6 +2422,11 @@ __initfunc(static int aty_init(struct fb_info_aty *info, const char *name))
 
     info->aty_cmap_regs = (struct aty_cmap_regs *)(info->ati_regbase+0xc0);
     chip_id = aty_ld_le32(CONFIG_CHIP_ID, info);
+    if (Gx && (chip_id & CFG_CHIP_TYPE) != Gx) {
+	printk("atyfb: card not yet supported (Gx 0x%04x, chip_id 0x%08x)\n",
+	       Gx, chip_id);
+	return 0;
+    }
     Gx = chip_id & CFG_CHIP_TYPE;
     Rev = (chip_id & CFG_CHIP_REV)>>24;
     for (j = 0; j < (sizeof(aty_features)/sizeof(*aty_features)); j++)
@@ -2956,6 +2961,10 @@ __initfunc(void atyfb_init(void))
 	    info->frame_buffer = (unsigned long)ioremap(addr, 0x800000);
 
 #endif /* __sparc__ */
+	    /* Philipp Rumpf 981230: 
+	     * save the device id for safety check in aty_init */
+
+	    info->chip_type = pdev->device;
 
 	    if (!aty_init(info, "PCI")) {
 		if (info->mmap_map)
