@@ -1,15 +1,22 @@
-/* bitops.h: Bit twiddling, 101...
+/* bitops.h: Bit string operations on the Sparc.
  *
  * Copyright 1995, David S. Miller (davem@caip.rutgers.edu).
- *
- * Portions derived from Peter Zaitcev's contributions to the
- * ext2 filesystem utilities.
  */
 
 #ifndef _SPARC_BITOPS_H
 #define _SPARC_BITOPS_H
 
+#include <linux/kernel.h>
+
+#ifdef __KERNEL__
 #include <asm/system.h>
+#endif
+
+/* Set bit 'nr' in 32-bit quantity at address 'addr' where bit '0'
+ * is in the highest of the four bytes and bit '31' is the high bit
+ * within the first byte. Sparc is BIG-Endian. Unless noted otherwise
+ * all bit-ops return 0 if bit was previously clear and != 0 otherwise.
+ */
 
 extern __inline__ int set_bit(int nr, void *addr)
 {
@@ -19,7 +26,7 @@ extern __inline__ int set_bit(int nr, void *addr)
 	ADDR += nr >> 5;
 	mask = 1 << (nr & 31);
 	save_flags(flags); cli();
-	retval = ((mask & *ADDR) != 0);
+	retval = (mask & *ADDR) != 0;
 	*ADDR |= mask;
 	restore_flags(flags);
 	return retval;
@@ -33,7 +40,7 @@ extern __inline__ int clear_bit(int nr, void *addr)
 	ADDR += nr >> 5;
 	mask = 1 << (nr & 31);
 	save_flags(flags); cli();
-	retval = ((mask & *ADDR) != 0);
+	retval = (mask & *ADDR) != 0;
 	*ADDR &= ~mask;
 	restore_flags(flags);
 	return retval;
@@ -47,36 +54,32 @@ extern __inline__ int change_bit(int nr, void *addr)
 	ADDR += nr >> 5;
 	mask = 1 << (nr & 31);
 	save_flags(flags); cli();
-	retval = ((mask & *ADDR) != 0);
+	retval = (mask & *ADDR) != 0;
 	*ADDR ^= mask;
 	restore_flags(flags);
 	return retval;
 }
 
-/* The following need not be atomic. */
-extern __inline__ unsigned int test_bit(int nr, void *addr)
+/* The following routine need not be atomic. */
+extern __inline__ int test_bit(int nr, const void *addr)
 {
-	int			mask;
-	const unsigned long	*ADDR = (const unsigned long *) addr;
-
-	ADDR += nr >> 5;
-	mask = 1 << (nr & 31);
-	return ((mask & *ADDR) != 0);
+	return 1UL & (((unsigned long *) addr)[nr >> 5] >> (nr & 31));
 }
 
 extern __inline__ unsigned long ffz(unsigned long word)
 {
-	register unsigned long bnum = 0;
+	register unsigned long bnum;
 
-	__asm__ __volatile__("andcc %1, 1, %%g0\n\t"
+	__asm__ __volatile__("andcc %1, 0x1, %%g0\n\t"
 			     "be 2f\n\t"
-			     "1: srl %1, 1, %1\n\t"
-			     "andcc %1, 1, %%g0\n\t"
+			     "clr %0\n\t"
+			     "1: srl %1, 0x1, %1\n\t"
+			     "andcc %1, 0x1, %%g0\n\t"
 			     "bne 1b\n\t"
-			     "add %0, 1, %0\n\t"
+			     "add %0, 0x1, %0\n\t"
 			     "2: \n\t" :
-			     "=&r" (bnum), "=&r" (word) :
-			     "0" (bnum), "1" (word));
+			     "=r" (bnum), "=r" (word) :
+			     "1" (word));
 
 	return bnum;
 }
@@ -96,7 +99,8 @@ extern __inline__ int find_next_zero_bit(void *addr, int size, int offset)
 		return size;
 	size -= result;
 	offset &= 31UL;
-	if (offset) {
+	if (offset) 
+	{
 		tmp = *(p++);
 		tmp |= ~0UL >> (32-offset);
 		if (size < 32)
@@ -106,7 +110,8 @@ extern __inline__ int find_next_zero_bit(void *addr, int size, int offset)
 		size -= 32;
 		result += 32;
 	}
-	while (size & ~32UL) {
+	while (size & ~32UL) 
+	{
 		if (~(tmp = *(p++)))
 			goto found_middle;
 		result += 32;
@@ -122,7 +127,13 @@ found_middle:
 	return result + ffz(tmp);
 }
 
+/* Linus sez that gcc can optimize the following correctly, we'll see if this
+ * holds on the Sparc as it does for the ALPHA.
+ */
+
 #define find_first_zero_bit(addr, size) \
         find_next_zero_bit((addr), (size), 0)
 
+
 #endif /* defined(_SPARC_BITOPS_H) */
+
