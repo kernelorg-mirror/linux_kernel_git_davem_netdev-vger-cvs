@@ -10,7 +10,6 @@
 #include <asm/contregs.h>
 #include <asm/sysen.h>
 #include <asm/delay.h>
-#include <asm/idprom.h>
 #include <asm/machines.h>
 #include <asm/io.h>
 #include <asm/dma.h>
