@@ -3,7 +3,7 @@
  *	
  *		Alan Cox, <alan@cymru.net>
  *
- *	Version: $Id: icmp.c,v 1.32 1997-10-10 22:40:54 davem Exp $
+ *	Version: $Id: icmp.c,v 1.33 1997-10-17 00:11:26 freitag Exp $
  *
  *	This program is free software; you can redistribute it and/or
  *	modify it under the terms of the GNU General Public License
@@ -43,6 +43,10 @@
  *		Andi Kleen	:	Check all packet lengths properly
  *					and moved all kfree_skb() up to
  *					icmp_rcv.
+ *		Andi Kleen	:	Move the rate limit bookkeeping
+ *					into the dest entry and use a tocken
+ *					bucket filter (thanks to ANK). Make
+ *					the rates sysctl configurable.
  *
  * RFC1122 (Host Requirements -- Comm. Layer) Status:
  * (boy, are there a lot of rules for ICMP)
@@ -296,34 +300,6 @@ struct icmp_err icmp_err_convert[] = {
 };
 
 /*
- *	ICMP transmit rate limit control structures. We use a relatively simple
- *	approach to the problem: For each type of ICMP message with rate limit
- *	we count the number of messages sent during some time quantum. If this
- *	count exceeds given maximal value, we ignore all messages not separated
- *	from the last message sent at least by specified time.
- */
-
-#define XRLIM_CACHE_SIZE 16		/* How many destination hosts do we cache */
-
-struct icmp_xrl_cache			/* One entry of the ICMP rate cache */
-{
-	__u32 daddr;			/* Destination address */
-	unsigned long counter;		/* Message counter */
-	unsigned long next_reset;	/* Time of next reset of the counter */
-	unsigned long last_access;	/* Time of last access to this entry (LRU) */
-	unsigned int restricted;	/* Set if we're in restricted mode */
-	unsigned long next_packet;	/* When we'll allow a next packet if restricted */
-};
-
-struct icmp_xrlim
-{
-	unsigned long timeout;		/* Time quantum for rate measuring */
-	unsigned long limit;		/* Maximal number of messages per time quantum allowed */
-	unsigned long delay;		/* How long we wait between packets when restricting */
-	struct icmp_xrl_cache cache[XRLIM_CACHE_SIZE];	/* Rate cache */
-};
-
-/*
  *	ICMP control array. This specifies what to do with each ICMP.
  */
 
@@ -332,8 +308,8 @@ struct icmp_control
 	unsigned long *output;		/* Address to increment on output */
 	unsigned long *input;		/* Address to increment on input */
 	void (*handler)(struct icmphdr *icmph, struct sk_buff *skb, int len);
-	unsigned long error;		/* This ICMP is classed as an error message */
-	struct icmp_xrlim *xrlim;	/* Transmit rate limit control structure or NULL for no limits */
+	short	error;		/* This ICMP is classed as an error message */
+	int *timeout; /* Rate limit */
 };
 
 static struct icmp_control icmp_pointers[NR_ICMP_TYPES+1];
@@ -365,99 +341,46 @@ struct socket *icmp_socket=&icmp_inode.u.socket_i;
  *	Send an ICMP frame.
  */
 
-
-/*
- *	Initialize the transmit rate limitation mechanism.
- */
-
-#ifndef CONFIG_NO_ICMP_LIMIT
-
-__initfunc(static void xrlim_init(void))
-{
-	int type, entry;
-	struct icmp_xrlim *xr;
-
-	for (type=0; type<=NR_ICMP_TYPES; type++) {
-		xr = icmp_pointers[type].xrlim;
-		if (xr) {
-			for (entry=0; entry<XRLIM_CACHE_SIZE; entry++)
-				xr->cache[entry].daddr = INADDR_NONE;
-		}
-	}
-}
-
 /*
  *	Check transmit rate limitation for given message.
+ *	The rate information is held in the destination cache now.
+ *	This function is generic and could be used for other purposes
+ *	too. It uses a Token bucket filter as suggested by Alexey Kuznetsov.
  *
  *	RFC 1812: 4.3.2.8 SHOULD be able to limit error message rate
- *			  SHOULD allow setting of rate limits (we allow 
- *			  in the source)
+ *			  SHOULD allow setting of rate limits 
+ *
+ * 	Shared between ICMPv4 and ICMPv6.
  */
-
-static int xrlim_allow(int type, __u32 addr)
+#define XRLIM_BURST_FACTOR 6
+int xrlim_allow(struct dst_entry *dst, int timeout)
 {
-	struct icmp_xrlim *r;
-	struct icmp_xrl_cache *c;
 	unsigned long now;
 
-	if (type > NR_ICMP_TYPES)		/* No time limit present */
-		return 1;
-	r = icmp_pointers[type].xrlim;
-	if (!r)
-		return 1;
-
-	for (c = r->cache; c < &r->cache[XRLIM_CACHE_SIZE]; c++)	
-	  /* Cache lookup */
-		if (c->daddr == addr)
-			break;
-
-	now = jiffies;		/* Cache current time (saves accesses to volatile variable) */
-
-	if (c == &r->cache[XRLIM_CACHE_SIZE]) {		/* Cache miss */
-		unsigned long oldest = now;		/* Find the oldest entry to replace */
-		struct icmp_xrl_cache *d;
-		c = r->cache;
-		for (d = r->cache; d < &r->cache[XRLIM_CACHE_SIZE]; d++)
-			if (!d->daddr) {		/* Unused entry */
-				c = d;
-				break;
-			} else if (d->last_access < oldest) {
-				oldest = d->last_access;
-				c = d;
-			}
-		c->last_access = now;			/* Fill the entry with new data */
-		c->daddr = addr;
-		c->counter = 1;
-		c->next_reset = now + r->timeout;
-		c->restricted = 0;
+	now = jiffies;
+	dst->rate_tokens += now - dst->rate_last;
+	if (dst->rate_tokens > 6*timeout)
+		dst->rate_tokens = XRLIM_BURST_FACTOR*timeout;
+	if (dst->rate_tokens >= timeout) {
+		dst->rate_tokens -= timeout;
 		return 1;
 	}
-
-	c->last_access = now;
-	if (c->next_reset > now) {			/* Let's increment the counter */
-		c->counter++;
-		if (c->counter == r->limit) {		/* Limit exceeded, start restrictions */
-			c->restricted = 1;
-			c->next_packet = now + r->delay;
-			return 0;
-		}
-		if (c->restricted) {			/* Any restrictions pending? */
-			if (c->next_packet > now)
-				return 0;
-			c->next_packet = now + r->delay;
-			return 1;
-		}
-	} else {					/* Reset the counter */
-		if (c->counter < r->limit)		/* Switch off all restrictions */
-			c->restricted = 0;
-		c->next_reset = now + r->timeout;
-		c->counter = 0;
-	}
-
-	return 1;					/* Send the packet */
+	return 0; 
 }
 
-#endif /* CONFIG_NO_ICMP_LIMIT */
+static inline int icmpv4_xrlim_allow(struct rtable *rt, int type, int code)
+{
+	struct dst_entry *dst = &rt->u.dst; 
+
+	if (type > NR_ICMP_TYPES || !icmp_pointers[type].timeout)
+		return 1;
+
+	/* Don't limit PMTU discovery. */
+	if (type == ICMP_DEST_UNREACH && code == ICMP_FRAG_NEEDED)
+		return 1;
+
+	return xrlim_allow(dst, *(icmp_pointers[type].timeout));
+}
 
 /*
  *	Maintain the counters used in the SNMP statistics for outgoing ICMP
@@ -606,14 +529,6 @@ void icmp_send(struct sk_buff *skb_in, int type, int code, unsigned long info)
 		}
 	}
 
-	/*
-	 *	Check the rate limit
-	 */
-
-#ifndef CONFIG_NO_ICMP_LIMIT
-	if (!xrlim_allow(type, iph->saddr))
-		return;
-#endif
 
 	/*
 	 *	Construct source address and options.
@@ -627,13 +542,17 @@ void icmp_send(struct sk_buff *skb_in, int type, int code, unsigned long info)
 		((iph->tos & IPTOS_TOS_MASK) | IPTOS_PREC_INTERNETCONTROL) :
 			iph->tos;
 
+	/* XXX: use a more aggressive expire for routes created by 
+	 * this call (not longer than the rate limit timeout). 
+	 * It could be also worthwhile to not put them into ipv4
+	 * fast routing cache at first.
+	 */
 	if (ip_route_output(&rt, iph->saddr, saddr, RT_TOS(tos), 0))
 		return;
 	
-	if (ip_options_echo(&icmp_param.replyopts, skb_in)) {
-		ip_rt_put(rt);
-		return;
-	}
+	if (ip_options_echo(&icmp_param.replyopts, skb_in)) 
+		goto ende;
+
 
 	/*
 	 *	Prepare data for ICMP header.
@@ -655,6 +574,9 @@ void icmp_send(struct sk_buff *skb_in, int type, int code, unsigned long info)
 			return;
 	}
 
+	if (!icmpv4_xrlim_allow(rt, type, code))
+		goto ende;
+
 	/* RFC says return as much as we can without exceeding 576 bytes. */
 
 	room = rt->u.dst.pmtu;
@@ -670,6 +592,7 @@ void icmp_send(struct sk_buff *skb_in, int type, int code, unsigned long info)
 		icmp_param.data_len+sizeof(struct icmphdr),
 		&ipc, rt, MSG_DONTWAIT);
 
+ende:
 	ip_rt_put(rt);
 }
 
@@ -1088,13 +1011,16 @@ int icmp_rcv(struct sk_buff *skb, unsigned short len)
  
 static unsigned long dummy;
 
-/*
- *	This table defined limits of ICMP sending rate for various ICMP messages.
+/* 
+ * 	Configurable rate limits.
+ *	Send at most one packets per time.
+ *	Someone should check if these default values are correct.
  */
-
-static struct icmp_xrlim
-	xrl_unreach = { 4*HZ, 80, HZ/4 },		/* Host Unreachable */
-	xrl_generic = { 3*HZ, 30, HZ/4 };		/* All other errors */
+int sysctl_icmp_sourcequench_time = 1*HZ; 
+int sysctl_icmp_destunreach_time = 1*HZ;
+int sysctl_icmp_timeexceed_time = 1*HZ;
+int sysctl_icmp_paramprob_time = 1*HZ;
+int sysctl_icmp_echoreply_time = 0; /* don't limit it per default. */
 
 /*
  *	This table is the definition of how we handle ICMP.
@@ -1102,38 +1028,38 @@ static struct icmp_xrlim
  
 static struct icmp_control icmp_pointers[NR_ICMP_TYPES+1] = {
 /* ECHO REPLY (0) */
- { &icmp_statistics.IcmpOutEchoReps, &icmp_statistics.IcmpInEchoReps, icmp_discard, 0, NULL },
- { &dummy, &icmp_statistics.IcmpInErrors, icmp_discard, 1, NULL },
- { &dummy, &icmp_statistics.IcmpInErrors, icmp_discard, 1, NULL },
+ { &icmp_statistics.IcmpOutEchoReps, &icmp_statistics.IcmpInEchoReps, icmp_discard, 0, &sysctl_icmp_echoreply_time},
+ { &dummy, &icmp_statistics.IcmpInErrors, icmp_discard, 1, },
+ { &dummy, &icmp_statistics.IcmpInErrors, icmp_discard, 1, },
 /* DEST UNREACH (3) */
- { &icmp_statistics.IcmpOutDestUnreachs, &icmp_statistics.IcmpInDestUnreachs, icmp_unreach, 1, &xrl_unreach },
+ { &icmp_statistics.IcmpOutDestUnreachs, &icmp_statistics.IcmpInDestUnreachs, icmp_unreach, 1, &sysctl_icmp_destunreach_time },
 /* SOURCE QUENCH (4) */
- { &icmp_statistics.IcmpOutSrcQuenchs, &icmp_statistics.IcmpInSrcQuenchs, icmp_unreach, 1, NULL },
+ { &icmp_statistics.IcmpOutSrcQuenchs, &icmp_statistics.IcmpInSrcQuenchs, icmp_unreach, 1, &sysctl_icmp_sourcequench_time },
 /* REDIRECT (5) */
- { &icmp_statistics.IcmpOutRedirects, &icmp_statistics.IcmpInRedirects, icmp_redirect, 1, NULL },
- { &dummy, &icmp_statistics.IcmpInErrors, icmp_discard, 1, NULL },
- { &dummy, &icmp_statistics.IcmpInErrors, icmp_discard, 1, NULL },
+ { &icmp_statistics.IcmpOutRedirects, &icmp_statistics.IcmpInRedirects, icmp_redirect, 1, },
+ { &dummy, &icmp_statistics.IcmpInErrors, icmp_discard, 1, },
+ { &dummy, &icmp_statistics.IcmpInErrors, icmp_discard, 1, },
 /* ECHO (8) */
- { &icmp_statistics.IcmpOutEchos, &icmp_statistics.IcmpInEchos, icmp_echo, 0, NULL },
- { &dummy, &icmp_statistics.IcmpInErrors, icmp_discard, 1, NULL },
- { &dummy, &icmp_statistics.IcmpInErrors, icmp_discard, 1, NULL },
+ { &icmp_statistics.IcmpOutEchos, &icmp_statistics.IcmpInEchos, icmp_echo, 0, },
+ { &dummy, &icmp_statistics.IcmpInErrors, icmp_discard, 1, },
+ { &dummy, &icmp_statistics.IcmpInErrors, icmp_discard, 1, },
 /* TIME EXCEEDED (11) */
- { &icmp_statistics.IcmpOutTimeExcds, &icmp_statistics.IcmpInTimeExcds, icmp_unreach, 1, &xrl_generic },
+ { &icmp_statistics.IcmpOutTimeExcds, &icmp_statistics.IcmpInTimeExcds, icmp_unreach, 1, &sysctl_icmp_timeexceed_time },
 /* PARAMETER PROBLEM (12) */
 /* FIXME: RFC1122 3.2.2.5 - MUST pass PARAM_PROB messages to transport layer */
- { &icmp_statistics.IcmpOutParmProbs, &icmp_statistics.IcmpInParmProbs, icmp_discard, 1, &xrl_generic },
+ { &icmp_statistics.IcmpOutParmProbs, &icmp_statistics.IcmpInParmProbs, icmp_discard, 1, &sysctl_icmp_paramprob_time },
 /* TIMESTAMP (13) */
- { &icmp_statistics.IcmpOutTimestamps, &icmp_statistics.IcmpInTimestamps, icmp_timestamp, 0, NULL },
+ { &icmp_statistics.IcmpOutTimestamps, &icmp_statistics.IcmpInTimestamps, icmp_timestamp, 0,  },
 /* TIMESTAMP REPLY (14) */
- { &icmp_statistics.IcmpOutTimestampReps, &icmp_statistics.IcmpInTimestampReps, icmp_discard, 0, NULL },
+ { &icmp_statistics.IcmpOutTimestampReps, &icmp_statistics.IcmpInTimestampReps, icmp_discard, 0, },
 /* INFO (15) */
- { &dummy, &dummy, icmp_discard, 0, NULL },
+ { &dummy, &dummy, icmp_discard, 0, },
 /* INFO REPLY (16) */
- { &dummy, &dummy, icmp_discard, 0, NULL },
+ { &dummy, &dummy, icmp_discard, 0, },
 /* ADDR MASK (17) */
- { &icmp_statistics.IcmpOutAddrMasks, &icmp_statistics.IcmpInAddrMasks, icmp_address, 0, NULL },
+ { &icmp_statistics.IcmpOutAddrMasks, &icmp_statistics.IcmpInAddrMasks, icmp_address, 0,  },
 /* ADDR MASK REPLY (18) */
- { &icmp_statistics.IcmpOutAddrMaskReps, &icmp_statistics.IcmpInAddrMaskReps, icmp_address_reply, 0, NULL }
+ { &icmp_statistics.IcmpOutAddrMaskReps, &icmp_statistics.IcmpInAddrMaskReps, icmp_address_reply, 0, }
 };
 
 __initfunc(void icmp_init(struct net_proto_family *ops))
@@ -1154,8 +1080,5 @@ __initfunc(void icmp_init(struct net_proto_family *ops))
 	icmp_socket->sk->allocation=GFP_ATOMIC;
 	icmp_socket->sk->num = 256;		/* Don't receive any data */
 	icmp_socket->sk->ip_ttl = MAXTTL;
-#ifndef CONFIG_NO_ICMP_LIMIT
-	xrlim_init();
-#endif
 }
 
