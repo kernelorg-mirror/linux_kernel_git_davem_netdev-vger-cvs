@@ -899,6 +899,7 @@ esp_handle(struct Sparc_ESP *esp)
 
 		/* Fall through... */
 	case in_dataout:
+		dregs->cond_reg |= DMA_FIFO_INV;
 		/* Take a look at what happened. */
 		SCptr->SCp.ptr += (SCptr->SCp.this_residual - (eregs->esp_tclow | (eregs->esp_tcmed<<8)));
 		if(esp->ireg & ESP_INTR_DC) {
