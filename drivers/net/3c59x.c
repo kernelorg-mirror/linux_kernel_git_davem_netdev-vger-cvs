@@ -1137,10 +1137,10 @@ static int __devinit vortex_probe1(struct pci_dev *pdev,
 		dev->hard_start_xmit = boomerang_start_xmit;
 #ifndef CONFIG_HIGHMEM
 		/* Actually, it still should work with iommu. */
-		dev->features |= NETIF_F_SG | NETIF_F_IP_CSUM;
-#else
-		dev->features |= NETIF_F_IP_CSUM;
+		dev->features |= NETIF_F_SG;
 #endif
+		if (vp->drv_flags & (IS_CYCLONE|IS_TORNADO))
+			dev->features |= NETIF_F_IP_CSUM;
 	} else {
 		dev->hard_start_xmit = vortex_start_xmit;
 	}
