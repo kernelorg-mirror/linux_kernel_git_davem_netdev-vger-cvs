@@ -7,7 +7,7 @@
  *
  * Copyright (C) 1996, 1997 by Ralf Baechle
  *
- * $Id: uaccess.h,v 1.4 1997/07/01 08:23:56 ralf Exp $
+ * $Id: uaccess.h,v 1.5 1997/09/18 10:41:44 rth Exp $
  */
 #ifndef __ASM_MIPS_UACCESS_H
 #define __ASM_MIPS_UACCESS_H
@@ -26,22 +26,21 @@
  *
  * For historical reasons, these macros are grossly misnamed.
  */
-
-#define KERNEL_DS	((mm_segment_t) { 0 })
-#define USER_DS		((mm_segment_t) { 1 })
+#define KERNEL_DS 0
+#define USER_DS 1
 
 #define VERIFY_READ    0
 #define VERIFY_WRITE   1
 
-/* FIXME -- why isn't this part of the task_struct?  -- r~ */
 extern int active_ds;
 
-#define get_ds()	(KERNEL_DS)
-#define get_fs()        ((mm_segment_t) { active_ds })
-#define set_fs(x)       (active_ds = (x).seg)
+#define get_fs()        active_ds
+#define set_fs(x)       (active_ds=(x))
 
-#define segment_eq(a,b)	((a).seg == ((b).seg))
-
+static inline unsigned long get_ds(void)
+{
+	return KERNEL_DS;
+}
 
 /*
  * Is a address valid? This does a straighforward calculation rather
@@ -322,23 +321,23 @@ if (copy_from_user(to,from,n)) \
 	void *__cu_end; \
 	__asm__ __volatile__( \
 		".set\tnoreorder\n\t" \
-		"1:\tsb\t$0,(%0)\n\t" \
+		"1:\taddiu\t%0,1\n" \
 		"bne\t%0,%1,1b\n\t" \
-		"addiu\t%0,1\n" \
+		"sb\t$0,-1(%0)\n\t" \
 		"2:\t.set\treorder\n\t" \
 		".section\t.fixup,\"ax\"\n" \
 		"3:\t.set\tnoat\n\t" \
-		"la\t$1,2b\n\t" \
-		"jr\t$1\n\t" \
+		"subu\t%0,1\n\t" \
+		"j\t2b\n\t" \
 		".set\tat\n\t" \
 		".previous\n\t" \
 		".section\t__ex_table,\"a\"\n\t" \
 		STR(PTR)"\t1b,3b\n\t" \
 		".previous" \
 		:"=r" (addr), "=r" (__cu_end) \
-		:"0" (addr), "1" (addr + size - 1), "i" (-EFAULT) \
+		:"0" (addr), "1" (addr + size), "i" (-EFAULT) \
 		:"$1","memory"); \
-		size = __cu_end - (addr) - 1; \
+		size = __cu_end - (addr); \
 })
 
 #define clear_user(addr,n) ({ \

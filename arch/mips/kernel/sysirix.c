@@ -1,4 +1,4 @@
-/* $Id: sysirix.c,v 1.5 1997/09/18 07:31:04 ralf Exp $
+/* $Id: sysirix.c,v 1.6 1997/09/18 10:37:00 rth Exp $
  * sysirix.c: IRIX system call emulation.
  *
  * Copyright (C) 1996 David S. Miller
@@ -25,14 +25,11 @@
 #include <asm/page.h>
 #include <asm/pgtable.h>
 #include <asm/uaccess.h>
-#include <asm/sgialib.h>
 
-/* 2,300 lines of complete and utter shit coming up... */
+/* 2,358 lines of complete and utter shit coming up... */
 
 /* The sysmp commands supported thus far. */
-#define MP_NPROCS       	1 /* # processor in complex */
-#define MP_NAPROCS      	2 /* # active processors in complex */
-#define MP_PGSIZE           	14 /* Return system page size in v1. */
+#define MP_PGSIZE           14 /* Return system page size in v1. */
 
 asmlinkage int irix_sysmp(struct pt_regs *regs)
 {
@@ -48,12 +45,7 @@ asmlinkage int irix_sysmp(struct pt_regs *regs)
 	case MP_PGSIZE:
 		error = PAGE_SIZE;
 		break;
-	case MP_NPROCS:
-	  	error = NR_CPUS;
-		break;
-	case MP_NAPROCS:
-		error = NR_CPUS;
-		break;
+
 	default:
 		printk("SYSMP[%s:%d]: Unsupported opcode %d\n",
 		       current->comm, current->pid, (int)cmd);
@@ -236,17 +228,12 @@ extern asmlinkage int sys_getsid(pid_t pid);
 extern asmlinkage int sys_getgroups(int gidsetsize, gid_t *grouplist);
 extern asmlinkage int sys_setgroups(int gidsetsize, gid_t *grouplist);
 extern int getrusage(struct task_struct *p, int who, struct rusage *ru);
-extern char *prom_getenv(char *name);
-extern long prom_setenv(char *name, char *value);
 
 /* The syssgi commands supported thus far. */
 #define SGI_SYSID         1       /* Return unique per-machine identifier. */
 #define SGI_RDNAME        6       /* Return string name of a process. */
-#define SGI_SETNVRAM	  8	  /* Set PROM variable. */
-#define SGI_GETNVRAM	  9	  /* Get PROM variable. */
 #define SGI_SETPGID      21       /* Set process group id. */
 #define SGI_SYSCONF      22       /* POSIX sysconf garbage. */
-#define SGI_PATHCONF     24       /* POSIX sysconf garbage. */
 #define SGI_SETGROUPS    40       /* POSIX sysconf garbage. */
 #define SGI_GETGROUPS    41       /* POSIX sysconf garbage. */
 #define SGI_RUSAGE       56       /* BSD style rusage(). */
@@ -259,75 +246,40 @@ extern long prom_setenv(char *name, char *value);
 
 asmlinkage int irix_syssgi(struct pt_regs *regs)
 {
-        unsigned long cmd;
-        int retval, base = 0;
+	unsigned long cmd;
+	int retval, base = 0;
 
-        lock_kernel();
-        if(regs->regs[2] == 1000)
-                base = 1;
+	lock_kernel();
+	if(regs->regs[2] == 1000)
+		base = 1;
 
-        cmd = regs->regs[base + 4];
-        switch(cmd) {
-        case SGI_SYSID: {
-                char *buf = (char *) regs->regs[base + 5];
+	cmd = regs->regs[base + 4];
+	switch(cmd) {
+	case SGI_SYSID: {
+		char *buf = (char *) regs->regs[base + 5];
 
-                /* XXX Use ethernet addr.... */
-                retval = clear_user(buf, 64);
-                break;
-        }
+		/* XXX Use ethernet addr.... */
+		retval = clear_user(buf, 64);
+		break;
+	}
 
-        case SGI_RDNAME: {
-                int pid = (int) regs->regs[base + 5];
-                char *buf = (char *) regs->regs[base + 6];
-                struct task_struct *p;
+	case SGI_RDNAME: {
+		int pid = (int) regs->regs[base + 5];
+		char *buf = (char *) regs->regs[base + 6];
+		struct task_struct *p;
 
-                retval = verify_area(VERIFY_WRITE, buf, 16);
-                if(retval)
-                        break;
-                for_each_task(p) {
-                        if(p->pid == pid)
-                                goto found0;
-                }
-                retval = -ESRCH;
+		retval = verify_area(VERIFY_WRITE, buf, 16);
+		if(retval)
+			break;
+		for_each_task(p) {
+			if(p->pid == pid)
+				goto found0;
+		}
+		retval = -ESRCH;
 
-        found0:
-                /* XXX Need to check sizes. */
-                copy_to_user(buf, p->comm, 16);
-                retval = 0;
-                break;
-        }
-
-        case SGI_GETNVRAM: {
-                char *name = (char *) regs->regs[base+5];
-                char *buf = (char *) regs->regs[base+6];
-                char *value;
-		return -EINVAL;	/* til I fix it */
-                retval = verify_area(VERIFY_WRITE, buf, 128);
-                if (retval)
-                        break;
-                value = prom_getenv(name);
-                if (!value) {
-                        retval = -EINVAL;
-                        break;
-                }
-                /* Do I strlen() for the length? */
-                copy_to_user(buf, value, 128);
-                retval = 0;
-                break;
-        }
-
-        case SGI_SETNVRAM: {
-                char *name = (char *) regs->regs[base+5];
-                char *value = (char *) regs->regs[base+6];
-		return -EINVAL;	/* til I fix it */
-                retval = prom_setenv(name, value);
-		/* XXX make sure retval conforms to syssgi(2) */
-		printk("[%s:%d] setnvram(\"%s\", \"%s\"): retval %d",
-		       current->comm, current->pid,
-		       name, value, retval);
-		if (retval == PROM_ENOENT)
-		  	retval = -ENOENT;
-		break;				   
+	found0:
+		copy_to_user(buf, p->comm, 16);
+		retval = 0;
 	}
 
 	case SGI_SETPGID: {
@@ -703,8 +655,7 @@ asmlinkage int irix_statfs(const char *path, struct irix_statfs *buf,
 	struct dentry *dentry;
 	struct inode *inode;
 	struct statfs kbuf;
-	mm_segment_t old_fs;
-	int error, i;
+	int error, old_fs, i;
 
 	/* We don't support this feature yet. */
 	if(fs_type) {
@@ -753,8 +704,7 @@ asmlinkage int irix_fstatfs(unsigned int fd, struct irix_statfs *buf)
 	struct inode *inode;
 	struct statfs kbuf;
 	struct file *file;
-	mm_segment_t old_fs;
-	int error, i;
+	int error, old_fs, i;
 
 	lock_kernel();
 	error = verify_area(VERIFY_WRITE, buf, sizeof(struct irix_statfs));
@@ -801,8 +751,6 @@ asmlinkage int irix_fstatfs(unsigned int fd, struct irix_statfs *buf)
 	}
 	error = 0;
 
-dput_and_out:
-	dput(dentry);
 out:
 	unlock_kernel();
 	return error;
@@ -1036,8 +984,7 @@ extern asmlinkage int sys_llseek(unsigned int fd, unsigned long offset_high,
 asmlinkage int irix_lseek64(int fd, int _unused, int offhi, int offlow, int base)
 {
 	loff_t junk;
-	mm_segment_t old_fs;
-	int error;
+	int old_fs, error;
 
 	lock_kernel();
 	old_fs = get_fs(); set_fs(get_ds());
@@ -1267,7 +1214,7 @@ asmlinkage int irix_xstat(int version, char *filename, struct stat *statbuf)
 	switch(version) {
 	case 2: {
 		struct stat kb;
-		mm_segment_t old_fs;
+		int old_fs;
 
 		old_fs = get_fs(); set_fs(get_ds());
 		retval = sys_newstat(filename, &kb);
@@ -1318,7 +1265,7 @@ asmlinkage int irix_lxstat(int version, char *filename, struct stat *statbuf)
 	switch(version) {
 	case 2: {
 		struct stat kb;
-		mm_segment_t old_fs;
+		int old_fs;
 
 		old_fs = get_fs(); set_fs(get_ds());
 		error = sys_newlstat(filename, &kb);
@@ -1369,7 +1316,7 @@ asmlinkage int irix_fxstat(int version, int fd, struct stat *statbuf)
 	switch(version) {
 	case 2: {
 		struct stat kb;
-		mm_segment_t old_fs;
+		int old_fs;
 
 		old_fs = get_fs(); set_fs(get_ds());
 		error = sys_newfstat(fd, &kb);
@@ -1452,8 +1399,7 @@ asmlinkage int irix_statvfs(char *fname, struct irix_statvfs *buf)
 	struct dentry *dentry;
 	struct inode *inode;
 	struct statfs kbuf;
-	mm_segment_t old_fs;
-	int error, i;
+	int error, old_fs, i;
 
 	lock_kernel();
 	printk("[%s:%d] Wheee.. irix_statvfs(%s,%p)\n",
@@ -1513,8 +1459,7 @@ asmlinkage int irix_fstatvfs(int fd, struct irix_statvfs *buf)
 	struct inode *inode;
 	struct statfs kbuf;
 	struct file *file;
-	mm_segment_t old_fs;
-	int error, i;
+	int error, old_fs, i;
 
 	lock_kernel();
 	printk("[%s:%d] Wheee.. irix_fstatvfs(%d,%p)\n",
@@ -1569,8 +1514,6 @@ asmlinkage int irix_fstatvfs(int fd, struct irix_statvfs *buf)
 
 	error = 0;
 
-dput_and_out:
-	dput(dentry);
 out:
 	unlock_kernel();
 	return error;
@@ -1821,8 +1764,7 @@ asmlinkage int irix_statvfs64(char *fname, struct irix_statvfs64 *buf)
 	struct dentry *dentry;
 	struct inode *inode;
 	struct statfs kbuf;
-	mm_segment_t old_fs;
-	int error, i;
+	int error, old_fs, i;
 
 	printk("[%s:%d] Wheee.. irix_statvfs(%s,%p)\n",
 	       current->comm, current->pid, fname, buf);
@@ -1880,8 +1822,7 @@ asmlinkage int irix_fstatvfs64(int fd, struct irix_statvfs *buf)
 	struct inode *inode;
 	struct statfs kbuf;
 	struct file *file;
-	mm_segment_t old_fs;
-	int error, i;
+	int error, old_fs, i;
 
 	lock_kernel();
 	printk("[%s:%d] Wheee.. irix_fstatvfs(%d,%p)\n",
@@ -1936,8 +1877,6 @@ asmlinkage int irix_fstatvfs64(int fd, struct irix_statvfs *buf)
 
 	error = 0;
 
-dput_and_out:
-	dput(dentry);
 out:
 	unlock_kernel();
 	return error;

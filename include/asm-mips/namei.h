@@ -16,40 +16,31 @@ __mips_lookup_dentry(const char *name, int follow_link)
 {
 	struct dentry *base;
 
-	base = lookup_dentry (IRIX32_EMUL, 
-			      dget (current->fs->root), 1);
+	if (current->personality != PER_IRIX32)
+		return ERR_PTR(-ENOENT);
+
+	base = lookup_dentry (IRIX32_EMUL,
+			dget (current->fs->root), 1);
 			
-	if (IS_ERR (base)) return NULL;
+	if (IS_ERR (base)) return base;
 	
 	base = lookup_dentry (name, base, follow_link);
-	
-	if (IS_ERR (base)) return NULL;
-	
+
+	if (IS_ERR (base)) return base;
+
 	if (!base->d_inode) {
-		struct dentry *fromroot;
-		
-		fromroot = lookup_dentry (name, dget (current->fs->root), follow_link);
-		
-		if (IS_ERR (fromroot)) return base;
-		
-		if (fromroot->d_inode) {
-			dput(base);
-			return fromroot;
-		}
-		
-		dput(fromroot);
+		dput(base);
+		return ERR_PTR(-ENOENT);
 	}
-	
-	return base;
+        
+        return base;
 }
 
 #ifdef CONFIG_BINFMT_IRIX
 
 #define __prefix_lookup_dentry(name, follow_link)				\
-	if (current->personality == PER_IRIX32) {				\
-		dentry = __mips_lookup_dentry (name, follow_link);		\
-		if (dentry) return dentry;					\
-	}
+	dentry = __mips_lookup_dentry (name, follow_link);			\
+	if (!IS_ERR (dentry)) return dentry;
 
 #else /* !defined(CONFIG_BINFMT_IRIX) */
 

@@ -5,7 +5,7 @@
  *  Copyright (C) 1995, 1996  Ralf Baechle
  *  Copyright (C) 1996  Stoned Elipot
  *
- * $Id: setup.c,v 1.3 1997/09/12 01:30:24 ralf Exp $
+ * $Id: setup.c,v 1.5 1997/09/18 07:30:51 ralf Exp $
  */
 #include <linux/config.h>
 #include <linux/errno.h>
@@ -59,6 +59,11 @@ void (*fd_cacheflush)(const void *addr, size_t size);
  * pipeline and reduces the power consumption of the CPU very much.
  */
 char wait_available;
+
+/*
+ * Do we have a cyclecounter available?
+ */
+char cyclecounter_available;
 
 /*
  * There are several bus types available for MIPS machines.  "RISC PC"
@@ -120,6 +125,12 @@ static char command_line[CL_SIZE] = { 0, };
  * specific setup routine.
  */
 void (*irq_setup)(void);
+
+/*
+ * mips_io_port_base is the begin of the address space to which x86 style
+ * I/O ports are mapped.
+ */
+unsigned long mips_io_port_base;
 
 /*
  * isa_slot_offset is the address where E(ISA) busaddress 0 is is mapped

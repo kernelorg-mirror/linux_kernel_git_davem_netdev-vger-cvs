@@ -52,11 +52,6 @@ static struct linux_binfmt irix_format = {
 #endif
 };
 
-#ifndef elf_addr_t
-#define elf_addr_t unsigned long
-#define elf_caddr_t char *
-#endif
-
 #ifdef DEBUG_ELF
 /* Debugging routines. */
 static char *get_elf_p_type(Elf32_Word p_type)
@@ -157,73 +152,75 @@ unsigned long * create_irix_tables(char * p, int argc, int envc,
 				   unsigned int interp_load_addr,
 				   struct pt_regs *regs, struct elf_phdr *ephdr)
 {
-	elf_caddr_t *argv;
-	elf_caddr_t *envp;
-	elf_addr_t *sp, *csp;
-	
+	char **argv, **envp;
+	unsigned long *sp;
+	unsigned long *csp;
+
 #ifdef DEBUG_ELF
 	printk("create_irix_tables: p[%p] argc[%d] envc[%d] "
 	       "load_addr[%08x] interp_load_addr[%08x]\n",
 	       p, argc, envc, load_addr, interp_load_addr);
 #endif
-	sp = (elf_addr_t *) (~15UL & (unsigned long) p);
+	sp = (unsigned long *) (0xfffffffc & (unsigned long) p);
+
+	/* Make sure we will be aligned properly at the end of this. */
 	csp = sp;
 	csp -= exec ? DLINFO_ITEMS*2 : 2;
-	csp -= envc+1;
+	csp -= envc + 1;
 	csp -= argc+1;
-	csp -= 1;		/* argc itself */
-	if ((unsigned long)csp & 15UL) {
-		sp -= (16UL - ((unsigned long)csp & 15UL)) / sizeof(*sp);
-	}
+	if (!(((unsigned long) csp) & 4))
+	    sp--;
 
-	/*
-	 * Put the ELF interpreter info on the stack
-	 */
+	sp -= exec ? DLINFO_ITEMS*2 : 2;
+	sp -= envc+1;
+	envp = (char **) sp;
+	sp -= argc+1;
+	argv = (char **) sp;
+
+	__put_user((unsigned long)argc, --sp);
+
 #define NEW_AUX_ENT(nr, id, val) \
-	  __put_user ((id), sp+(nr*2)); \
-	  __put_user ((val), sp+(nr*2+1)); \
+	__put_user ((id), sp+(nr*2)); \
+	__put_user ((val), sp+(nr*2+1)); \
 
-	sp -= 2;
-	NEW_AUX_ENT(0, AT_NULL, 0);
+#define INTERP_ALIGN  (~((64 * 1024) - 1))
 
+	NEW_AUX_ENT (0, AT_NULL, 0);
 	if(exec) {
-		sp -= 11*2;
+		struct elf_phdr * eppnt;
+		eppnt = (struct elf_phdr *) exec->e_phoff;
 
-		NEW_AUX_ENT (0, AT_PHDR, load_addr + exec->e_phoff);
+		/* Put this here for an ELF program interpreter */
+		NEW_AUX_ENT (0, AT_PHDR, ephdr->p_vaddr);
 		NEW_AUX_ENT (1, AT_PHENT, sizeof (struct elf_phdr));
 		NEW_AUX_ENT (2, AT_PHNUM, exec->e_phnum);
-		NEW_AUX_ENT (3, AT_PAGESZ, ELF_EXEC_PAGESIZE);
-		NEW_AUX_ENT (4, AT_BASE, interp_load_addr);
+		NEW_AUX_ENT (3, AT_PAGESZ, PAGE_SIZE);
+		NEW_AUX_ENT (4, AT_BASE, (interp_load_addr & (INTERP_ALIGN)));
 		NEW_AUX_ENT (5, AT_FLAGS, 0);
-		NEW_AUX_ENT (6, AT_ENTRY, (elf_addr_t) exec->e_entry);
-		NEW_AUX_ENT (7, AT_UID, (elf_addr_t) current->uid);
-		NEW_AUX_ENT (8, AT_EUID, (elf_addr_t) current->euid);
-		NEW_AUX_ENT (9, AT_GID, (elf_addr_t) current->gid);
-		NEW_AUX_ENT (10, AT_EGID, (elf_addr_t) current->egid);
+		NEW_AUX_ENT (6, AT_ENTRY, (unsigned long) exec->e_entry);
+		NEW_AUX_ENT (7, AT_UID, (unsigned long) current->uid);
+		NEW_AUX_ENT (8, AT_EUID, (unsigned long) current->euid);
+		NEW_AUX_ENT (9, AT_GID, (unsigned long) current->gid);
+		NEW_AUX_ENT (10, AT_EGID, (unsigned long) current->egid);
 	}
 #undef NEW_AUX_ENT
 
-	sp -= envc+1;
-	envp = (elf_caddr_t *) sp;
-	sp -= argc+1;
-	argv = (elf_caddr_t *) sp;
-
-	__put_user((elf_addr_t)argc,--sp);
 	current->mm->arg_start = (unsigned long) p;
 	while (argc-->0) {
-		__put_user((elf_caddr_t)(unsigned long)p,argv++);
+		__put_user(p, argv++);
 		p += strlen_user(p);
 	}
 	__put_user(NULL, argv);
 	current->mm->arg_end = current->mm->env_start = (unsigned long) p;
 	while (envc-->0) {
-		__put_user((elf_caddr_t)(unsigned long)p,envp++);
+		__put_user(p, envp++);
 		p += strlen_user(p);
 	}
 	__put_user(NULL, envp);
 	current->mm->env_end = (unsigned long) p;
 	return sp;
 }
+
 
 /* This is much more generalized than the library routine read function,
  * so we keep this separate.  Technically the library read function
@@ -444,8 +441,7 @@ static inline int look_for_irix_interpreter(char **name,
 					    struct elf_phdr *epp,
 					    struct linux_binprm *bprm, int pnum)
 {
-	int i;
-	mm_segment_t old_fs;
+	int i, old_fs;
 	int retval = -EINVAL;
 	struct dentry *dentry = NULL;
 
@@ -477,8 +473,9 @@ static inline int look_for_irix_interpreter(char **name,
 			retval = PTR_ERR(dentry);
 			goto out;
 		}
+
 		retval = read_exec(dentry, 0, bprm->buf, 128, 1);
-		if(retval < 0)
+		if(retval)
 			goto dput_and_out;
 
 		*interp_elf_ex = *((struct elfhdr *) bprm->buf);
@@ -549,7 +546,7 @@ static inline void map_executable(struct file *fp, struct elf_phdr *epp, int pnu
 
 static inline int map_interpreter(struct elf_phdr *epp, struct elfhdr *ihp,
 				  struct dentry *identry, unsigned int *iladdr,
-				  int pnum, mm_segment_t old_fs,
+				  int pnum, int old_fs,
 				  unsigned int *eentry)
 {
 	int i;
@@ -588,8 +585,7 @@ static inline int do_load_irix_binary(struct linux_binprm * bprm,
 	unsigned int load_addr, elf_bss, elf_brk;
 	unsigned int elf_entry, interp_load_addr = 0;
 	unsigned int start_code, end_code, end_data, elf_stack;
-	int elf_exec_fileno, retval, has_interp, has_ephdr, i;
-	mm_segment_t old_fs;
+	int old_fs, elf_exec_fileno, retval, has_interp, has_ephdr, i;
 	char *elf_interpreter;
 	
 	load_addr = 0;
@@ -652,7 +648,7 @@ static inline int do_load_irix_binary(struct linux_binprm * bprm,
 	start_code = 0xffffffff;
 	end_code = 0;
 	end_data = 0;
-
+	
 	retval = look_for_irix_interpreter(&elf_interpreter,
 	                                   &interpreter_dentry,
 					   &interp_elf_ex, elf_phdata, bprm,
@@ -729,7 +725,6 @@ static inline int do_load_irix_binary(struct linux_binprm * bprm,
 			return 0;
 		}
 	}
-
 
 	set_fs(old_fs);
 	
@@ -831,13 +826,14 @@ static inline int do_load_irix_library(int fd)
 
 	/* Seek to the beginning of the file. */
 	if (file->f_op->llseek) {
-		if ((error = file->f_op->llseek(inode, file, 0, 0)) != 0)
+		if ((error = file->f_op->llseek(file, 0, 0)) != 0)
 			return -ENOEXEC;
 	} else
 		file->f_pos = 0;
 
 	set_fs(KERNEL_DS);
-	error = file->f_op->read(inode, file, (char *) &elf_ex, sizeof(elf_ex));
+	error = file->f_op->read(file, (char *) &elf_ex, sizeof(elf_ex),
+	                         &file->f_pos);
 	set_fs(USER_DS);
 	if (error != sizeof(elf_ex))
 		return -ENOEXEC;
@@ -992,13 +988,13 @@ unsigned long irix_mapelf(int fd, struct elf_phdr *user_phdrp, int cnt)
  */
 static int dump_write(struct file *file, const void *addr, int nr)
 {
-	return file->f_op->write(file->f_dentry->d_inode, file, addr, nr) == nr;
+	return file->f_op->write(file, addr, nr, &file->f_pos) == nr;
 }
 
 static int dump_seek(struct file *file, off_t off)
 {
 	if (file->f_op->llseek) {
-		if (file->f_op->llseek(file->f_dentry->d_inode, file, off, 0) != off)
+		if (file->f_op->llseek(file, off, 0) != off)
 			return 0;
 	} else
 		file->f_pos = off;
@@ -1091,7 +1087,7 @@ static int irix_core_dump(long signr, struct pt_regs * regs)
 	struct file file;
 	struct dentry *dentry;
 	struct inode *inode;
-	mm_segment_t fs;
+	unsigned short fs;
 	char corefile[6+sizeof(current->comm)];
 	int segs;
 	int i;
