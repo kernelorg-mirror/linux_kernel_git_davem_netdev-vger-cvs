@@ -18,8 +18,8 @@
  $Source: /vger/u4/cvs/linux/drivers/char/ftape/ftape-io.c,v $
  $Author: davem $
  *
- $Revision: 1.2 $
- $Date: 1996/03/16 05:25:19 $
+ $Revision: 1.3 $
+ $Date: 1996/04/16 08:05:11 $
  $State: Exp $
  *
  *      This file contains the general control functions
@@ -30,7 +30,7 @@
 #include <linux/sched.h>
 #include <linux/mm.h>
 #include <linux/ftape.h>
-#include <asm/segment.h>
+#include <asm/uaccess.h>
 #include <asm/system.h>
 #include <linux/ioctl.h>
 #include <linux/mtio.h>

@@ -1,4 +1,4 @@
-/* $Id: isdn_net.c,v 1.10 1996/10/27 08:40:42 davem Exp $
+/* $Id: isdn_net.c,v 1.11 1996/10/30 05:50:04 davem Exp $
  *
  * Linux ISDN subsystem, network interfaces and related functions (linklevel).
  *
@@ -21,6 +21,9 @@
  * Foundation, Inc., 675 Mass Ave, Cambridge, MA 02139, USA. 
  *
  * $Log: isdn_net.c,v $
+ * Revision 1.11  1996/10/30 05:50:04  davem
+ * Merge main trunk to 2.1.6
+ *
  * Revision 1.10  1996/10/27 08:40:42  davem
  * Merge main trunk to 2.1.5
  *
@@ -118,6 +121,7 @@
  *
  */
 
+#include <asm/uaccess.h>
 #include <linux/config.h>
 #define __NO_VERSION__
 #include <linux/module.h>
@@ -142,7 +146,7 @@ static int isdn_net_xmit(struct device *, isdn_net_local *, struct sk_buff *);
  
 extern void dev_purge_queues(struct device *dev);	/* move this to net/core/dev.c */
 
-char *isdn_net_revision = "$Revision: 1.10 $";
+char *isdn_net_revision = "$Revision: 1.11 $";
 
  /*
   * Code for raw-networking over ISDN

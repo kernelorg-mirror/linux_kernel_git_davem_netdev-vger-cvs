@@ -21,8 +21,8 @@
  $Source: /vger/u4/cvs/linux/drivers/char/ftape/ftape-write.c,v $
  $Author: davem $
  *
- $Revision: 1.2 $
- $Date: 1996/03/16 05:25:26 $
+ $Revision: 1.3 $
+ $Date: 1996/10/27 08:40:30 $
  $State: Exp $
  *
  *      This file contains the writing code
@@ -33,7 +33,7 @@
 #include <linux/errno.h>
 #include <linux/mm.h>
 #include <linux/ftape.h>
-#include <asm/segment.h>
+#include <asm/uaccess.h>
 
 #include "tracing.h"
 #include "ftape-write.h"

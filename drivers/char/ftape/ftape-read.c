@@ -18,8 +18,8 @@
  $Source: /vger/u4/cvs/linux/drivers/char/ftape/ftape-read.c,v $
  $Author: davem $
  *
- $Revision: 1.3 $
- $Date: 1996/05/10 19:44:43 $
+ $Revision: 1.4 $
+ $Date: 1996/10/27 08:40:28 $
  $State: Exp $
  *
  *      This file contains the reading code
@@ -30,7 +30,7 @@
 #include <linux/errno.h>
 #include <linux/mm.h>
 #include <linux/ftape.h>
-#include <asm/segment.h>
+#include <asm/uaccess.h>
 
 #include "tracing.h"
 #include "ftape-read.h"

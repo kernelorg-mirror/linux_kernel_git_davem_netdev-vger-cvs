@@ -1,6 +1,9 @@
-/* $Id: callc.c,v 1.6 1996/07/18 07:28:29 ecd Exp $
+/* $Id: callc.c,v 1.7 1996/10/30 05:50:20 davem Exp $
  *
  * $Log: callc.c,v $
+ * Revision 1.7  1996/10/30 05:50:20  davem
+ * Merge main trunk to 2.1.6
+ *
  * Revision 1.6  1996/07/18 07:28:29  ecd
  * merge to 2.0.7
  *
@@ -59,6 +62,7 @@
  */
 #define __NO_VERSION__
 #include "teles.h"
+#include <asm/uaccess.h>
 
 extern struct IsdnCard cards[];
 extern int      nrcards;

@@ -1,4 +1,4 @@
-/* $Id: isdn_tty.c,v 1.11 1996/10/27 08:40:52 davem Exp $
+/* $Id: isdn_tty.c,v 1.12 1996/10/30 05:50:14 davem Exp $
  *
  * Linux ISDN subsystem, tty functions and AT-command emulator (linklevel).
  *
@@ -20,6 +20,9 @@
  * Foundation, Inc., 675 Mass Ave, Cambridge, MA 02139, USA. 
  *
  * $Log: isdn_tty.c,v $
+ * Revision 1.12  1996/10/30 05:50:14  davem
+ * Merge main trunk to 2.1.6
+ *
  * Revision 1.11  1996/10/27 08:40:52  davem
  * Merge main trunk to 2.1.5
  *
@@ -127,6 +130,7 @@
  *
  */
 
+#include <asm/uaccess.h>
 #define __NO_VERSION__
 #include <linux/config.h>
 #include <linux/module.h>
@@ -157,7 +161,7 @@ static char *isdn_ttyname_cui  = "cui";
 static int bit2si[8] = {1,5,7,7,7,7,7,7};
 static int si2bit[8] = {4,1,4,4,4,4,4,4};
                                 
-char *isdn_tty_revision        = "$Revision: 1.11 $";
+char *isdn_tty_revision        = "$Revision: 1.12 $";
 
 #define DLE 0x10
 #define ETX 0x03
