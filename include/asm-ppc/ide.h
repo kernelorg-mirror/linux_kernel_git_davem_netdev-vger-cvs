@@ -83,8 +83,8 @@ static __inline__ int ide_default_irq(ide_ioreg_t base)
 	if ( _machine == _MACH_Pmac )
 		return 0;
 	else if ( _machine == _MACH_mbx )
-		/* hardcode IRQ 14 on the MBX */
-		return 14+16;		     
+		/* hardcode IRQ 9 on the MBX */
+		return 9+16;		     
         else if ( _machine == _MACH_chrp) {
                 if (chrp_ide_ports_known == 0) 
 			chrp_ide_probe();
