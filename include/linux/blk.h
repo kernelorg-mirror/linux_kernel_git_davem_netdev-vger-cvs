@@ -85,6 +85,12 @@ extern int loop_init(void);
 #ifdef CONFIG_BLK_DEV_MD
 extern int md_init(void);
 #endif CONFIG_BLK_DEV_MD
+#ifdef CONFIG_APBLOCK
+extern int ap_init(void);
+#endif
+#ifdef CONFIG_DDV
+extern int ddv_init(void);
+#endif
 
 extern void set_device_ro(kdev_t dev,int flag);
 void add_blkdev_randomness(int major);
@@ -306,6 +312,22 @@ static void floppy_off(unsigned int nr);
 #define DEVICE_REQUEST do_sjcd_request
 #define DEVICE_NR(device) (MINOR(device))
 #define DEVICE_ON(device)
+#define DEVICE_OFF(device)
+
+#elif (MAJOR_NR == APBLOCK_MAJOR)
+
+#define DEVICE_NAME "apblock"
+#define DEVICE_REQUEST ap_request
+#define DEVICE_NR(device) (MINOR(device))
+#define DEVICE_ON(device) 
+#define DEVICE_OFF(device)
+
+#elif (MAJOR_NR == DDV_MAJOR)
+
+#define DEVICE_NAME "ddv"
+#define DEVICE_REQUEST ddv_request
+#define DEVICE_NR(device) (MINOR(device))
+#define DEVICE_ON(device) 
 #define DEVICE_OFF(device)
 
 #endif /* MAJOR_NR == whatever */
