@@ -15,7 +15,7 @@
 OBJS  = entry.o wof.o wuf.o etrap.o rtrap.o switch.o traps.o irq.o \
 	process.o signal.o ioport.o setup.o idprom.o probe.o mp.o  \
 	c_mp.o sys_sparc.o sunos_asm.o sparc-stub.o systbls.o      \
-	sys_sunos.o
+	sys_sunos.o time.o
 
 all: kernel.o head.o
 
