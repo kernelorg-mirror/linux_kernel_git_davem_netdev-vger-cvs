@@ -1,11 +1,12 @@
 /*
- * $Id$
+ * $Id: setup.c,v 1.6 1997/08/11 03:46:43 cort Exp $
  * Common prep/pmac boot and setup code.
  */
 
 #include <linux/config.h>
 #include <linux/string.h>
 #include <linux/sched.h>
+#include <linux/init.h>
 
 #include <asm/residual.h>
 
