@@ -873,6 +873,7 @@ static int vgacon_font_op(struct vc_data *c, struct console_font_op *op)
 		op->width = 8;
 		op->height = vga_video_font_height;
 		op->charcount = vga_512_chars ? 512 : 256;
+		if (!op->data) return 0;
 		rc = vgacon_do_font_op(op->data, 0, 0);
 	} else
 		rc = -ENOSYS;
