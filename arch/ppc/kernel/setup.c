@@ -1,5 +1,5 @@
 /*
- * $Id: setup.c,v 1.112 1998/10/14 15:18:18 cort Exp $
+ * $Id: setup.c,v 1.113 1998/10/15 15:28:23 cort Exp $
  * Common prep/pmac/chrp boot and setup code.
  */
 
@@ -272,6 +272,7 @@ unsigned long cpu_temp(void)
 {
 	unsigned char thres = 0;
 	
+#if 0
 	/* disable thrm2 */
 	_set_THRM2( 0 );
 	/* threshold 0 C, tid: exceeding threshold, tie: don't generate interrupt */
@@ -284,15 +285,14 @@ unsigned long cpu_temp(void)
 	udelay(100);
 	/* wait for the compare to complete */
 	/*while ( !(_get_THRM1() & THRM1_TIV) ) ;*/
-
 	if ( !(_get_THRM1() & THRM1_TIV) )
 		printk("no tiv\n");
 	if ( _get_THRM1() & THRM1_TIN )
 		printk("crossed\n");
-
 	/* turn everything off */
 	_set_THRM3(0);
 	_set_THRM1(0);
+#endif
 		
 	return thres;
 }

@@ -603,7 +603,6 @@ void __global_restore_flags(unsigned long flags)
 
 #endif /* __SMP__ */
 
-
 asmlinkage void do_IRQ(struct pt_regs *regs)
 {
 	int irq;
@@ -738,7 +737,9 @@ apus_out:
 	}
 	
 	if (irq < 0) {
-		printk(KERN_DEBUG "Bogus interrupt from PC = %lx\n", regs->nip);
+		printk(KERN_DEBUG "Bogus interrupt %d from PC = %lx\n",
+		       irq, regs->nip);
+		spurious_interrupts++;
 		goto out;
 	}
 	
@@ -749,17 +750,21 @@ apus_out:
 	bits = ((immap_t *)MBX_IMAP_ADDR)->im_siu_conf.sc_sivec;
 	irq = bits >> 26;
 #endif /* CONFIG_8xx */
-
+asm volatile ("cort_before_ack:\n\t");
 	mask_and_ack_irq(irq);
+asm volatile ("cort_after_ack:\n\t");
 	status = 0;
 	action = irq_action[irq];
 	kstat.irqs[cpu][irq]++;
+prev_irq = irq;	
 	if (action && action->handler) {
 		if (!(action->flags & SA_INTERRUPT))
 			__sti();
 		do { 
 			status |= action->flags;
+asm volatile ("cort_before_handler:\n\t");
 			action->handler(irq, action->dev_id, regs);
+asm volatile ("cort_after_handler:\n\t");
 			/*if (status & SA_SAMPLE_RANDOM)
 				  add_interrupt_randomness(irq);*/
 			action = action->next;
