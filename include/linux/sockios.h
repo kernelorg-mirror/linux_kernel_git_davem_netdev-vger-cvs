@@ -77,7 +77,7 @@
 
 #define SIOCETHTOOL	0x8946		/* Ethtool interface		*/
 
-#define SIOCGMIIPHY	0X8947		/* Get address of MII PHY in use. */
+#define SIOCGMIIPHY	0x8947		/* Get address of MII PHY in use. */
 #define SIOCGMIIREG	0x8948		/* Read MII PHY register.	*/
 #define SIOCSMIIREG	0x8949		/* Write MII PHY register.	*/
 
