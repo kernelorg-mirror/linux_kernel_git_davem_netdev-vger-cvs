@@ -1,4 +1,4 @@
-/* $Id: ebus.c,v 1.40 1999-08-31 04:39:37 davem Exp $
+/* $Id: ebus.c,v 1.41 1999-08-31 06:18:25 ecd Exp $
  * ebus.c: PCI to EBus bridge device.
  *
  * Copyright (C) 1997  Eddie C. Dost  (ecd@skynet.be)
@@ -142,7 +142,7 @@ void __init fill_ebus_device(int node, struct linux_ebus_device *dev)
 
 	dev->prom_node = node;
 	prom_getstring(node, "name", dev->prom_name, sizeof(dev->prom_name));
-	printk("[%s", dev->prom_name);
+	printk(" [%s", dev->prom_name);
 
 	len = prom_getproperty(node, "reg", (void *)regs, sizeof(regs));
 	if (len % sizeof(struct linux_prom_registers)) {
@@ -181,7 +181,7 @@ void __init fill_ebus_device(int node, struct linux_ebus_device *dev)
 	}
 
 	if ((node = prom_getchild(node))) {
-		printk("->");
+		printk(" ->");
 		dev->children = ebus_alloc(sizeof(struct linux_ebus_child));
 
 		child = dev->children;
@@ -200,7 +200,7 @@ void __init fill_ebus_device(int node, struct linux_ebus_device *dev)
 			fill_ebus_child(node, &regs[0], child);
 		}
 	}
-	printk("] ");
+	printk("]");
 }
 
 extern void clock_probe(void);
