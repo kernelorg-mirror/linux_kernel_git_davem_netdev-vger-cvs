@@ -1,4 +1,4 @@
-/* $Id: system.h,v 1.3 1996-12-26 17:28:16 davem Exp $ */
+/* $Id: system.h,v 1.4 1996-12-28 18:39:56 davem Exp $ */
 #ifndef __SPARC64_SYSTEM_H
 #define __SPARC64_SYSTEM_H
 
@@ -49,6 +49,8 @@
 #define flushi(addr)	__asm__ __volatile__ ("flush %0" : : "r" (addr))
 
 #define flushw_all()	__asm__ __volatile__("flushw")
+
+#ifndef __ASSEMBLY__
 
 extern __inline__ void flushw_user(void)
 {
@@ -109,5 +111,7 @@ static __inline__ unsigned long __xchg(unsigned long x, __volatile__ void * ptr,
 	__xchg_called_with_bad_pointer();
 	return x;
 }
+
+#endif /* !(__ASSEMBLY__) */
 
 #endif /* !(__SPARC64_SYSTEM_H) */

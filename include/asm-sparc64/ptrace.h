@@ -1,4 +1,4 @@
-/* $Id: ptrace.h,v 1.3 1996-12-26 15:36:52 davem Exp $ */
+/* $Id: ptrace.h,v 1.4 1996-12-28 18:39:54 davem Exp $ */
 #ifndef _SPARC64_PTRACE_H
 #define _SPARC64_PTRACE_H
 
@@ -78,6 +78,13 @@ struct sparc_stackf32 {
 	unsigned int xargs[6];
 	unsigned int xxargs[1];
 };	
+
+struct sparc_trapf {
+	unsigned long locals[8];
+	unsigned long ins[8];
+	unsigned long _unused;
+	struct pt_regs *regs;
+};
 
 #define TRACEREG_SZ	sizeof(struct pt_regs)
 #define STACKFRAME_SZ	sizeof(struct sparc_stackf)

@@ -1,10 +1,12 @@
-/* $Id: head.h,v 1.1 1996-12-26 13:25:19 davem Exp $ */
+/* $Id: head.h,v 1.2 1996-12-28 18:39:49 davem Exp $ */
 #ifndef _SPARC64_HEAD_H
 #define _SPARC64_HEAD_H
 
 #define BOOT_KERNEL b sparc64_boot; nop; nop; nop; nop; nop; nop; nop;
 
-#define BAD_TRAP(lvl)
+#define BTRAP(lvl)
+
+#define BTRAPTL1(lvl)
 
 #define CLEAN_WINDOW							\
 	clr	%o0;	clr	%o1;	clr	%o2;	clr	%o3;	\

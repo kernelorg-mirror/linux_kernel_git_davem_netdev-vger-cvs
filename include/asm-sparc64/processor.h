@@ -1,4 +1,4 @@
-/* $Id: processor.h,v 1.3 1996-12-26 17:28:15 davem Exp $
+/* $Id: processor.h,v 1.4 1996-12-28 18:39:54 davem Exp $
  * include/asm-sparc64/processor.h
  *
  * Copyright (C) 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -7,8 +7,7 @@
 #ifndef __ASM_SPARC64_PROCESSOR_H
 #define __ASM_SPARC64_PROCESSOR_H
 
-#include <linux/a.out.h>
-
+#include <asm/a.out.h>
 #include <asm/pstate.h>
 #include <asm/ptrace.h>
 #include <asm/head.h>
@@ -30,6 +29,8 @@
  * we can make our access_ok test faster
  */
 #define TASK_SIZE	(0xFFFFF80000000000UL)
+
+#ifndef __ASSEMBLY__
 
 /* Ok this is hot.  Sparc exception save area. */
 struct exception_struct {
@@ -68,6 +69,8 @@ struct thread_struct {
 	int current_ds, new_signal;
 };
 
+#endif /* !(__ASSEMBLY__) */
+
 #define SPARC_FLAG_KTHREAD      0x1    /* task is a kernel thread */
 #define SPARC_FLAG_UNALIGNED    0x2    /* is allowed to do unaligned accesses */
 #define SPARC_FLAG_NEWSIGNALS   0x4    /* task wants new-style signals */
@@ -102,6 +105,8 @@ struct thread_struct {
 /* new_signal */ \
   0, \
 }
+
+#ifndef __ASSEMBLY__
 
 /* Return saved PC of a blocked thread. */
 extern __inline__ unsigned long thread_saved_pc(struct thread_struct *t)
@@ -149,4 +154,6 @@ extern __inline__ void start_thread(struct pt_regs *regs, unsigned long pc,
 #define free_task_struct(tsk)		kfree(tsk)
 #endif
 
-#endif /* __ASM_SPARC64_PROCESSOR_H */
+#endif /* !(__ASSEMBLY__) */
+
+#endif /* !(__ASM_SPARC64_PROCESSOR_H) */

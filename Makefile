@@ -2,7 +2,7 @@ VERSION = 2
 PATCHLEVEL = 1
 SUBLEVEL = 17
 
-ARCH = sparc
+ARCH = sparc64
 
 #
 # For SMP kernels, set this. We don't want to have this in the config file

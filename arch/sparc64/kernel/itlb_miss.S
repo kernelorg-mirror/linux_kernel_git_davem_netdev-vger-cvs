@@ -1,4 +1,4 @@
-/* $Id: itlb_miss.S,v 1.3 1996-12-26 19:30:43 davem Exp $
+/* $Id: itlb_miss.S,v 1.4 1996-12-28 18:39:42 davem Exp $
  * itlb_miss.S:	Instruction TLB miss code, this is included directly
  *              into the trap table.
  *
@@ -46,6 +46,7 @@
 	 */
 
 itlb_miss:
+	/* I-cache line 0 */
 	ldxa		[%g0] ASI_IMMU, %g1		! grab Tag Target
 	srlx		%g1, 8, %g3			! put high vaddr bits in place
 	and		%g3, %g2, %g3			! get offset
@@ -54,6 +55,7 @@ itlb_miss:
 	and		%g4, %g2, %g3			! and now mask it
 	ldxa		[%g5 + %g3] ASI_PHYS_USE_EC, %g4! load pmd
 	ldxa		[%g0] ASI_IMMU_TSB_8KB_PTR, %g1	! get 8KB pointer bits
+	/* I-cache line 1 */
 	srlx		%g1, 1, %g1			! shift right to get pte_offset
 	ldxa		[%g4 + %g1] ASI_PHYS_USE_EC, %g2! load pte
 	brlz,a,pt	%g2, 1f				! is valid bit clear?
@@ -63,5 +65,8 @@ itlb_miss:
 1:
 	retry						! return from trap
 
-	nop; nop; nop; nop; nop; nop; nop; nop; nop;	! lots of nops
-	nop; nop; nop; nop; nop; nop; nop; nop;		! to pad out rest of trap entry
+	nop; nop;
+	/* I-cache line 2 */
+	nop; nop; nop; nop; nop; nop; nop; nop;
+	/* I-cache line 3 */
+	nop; nop; nop; nop; nop; nop; nop; nop;

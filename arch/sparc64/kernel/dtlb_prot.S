@@ -1,4 +1,4 @@
-/* $Id: dtlb_prot.S,v 1.2 1996-12-26 19:30:41 davem Exp $
+/* $Id: dtlb_prot.S,v 1.3 1996-12-28 18:39:41 davem Exp $
  * dtlb_prot.S:	Fast TLB protection trap processing.
  *
  * Copyright (C) 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -36,6 +36,7 @@
 	 */
 
 dtlb_prot:
+	/* I-cache line 0 */
 	ldxa		[%g0] ASI_DMMU, %g1
 	srlx		%g1, 8, %g3
 	and		%g3, %g2, %g3
@@ -44,6 +45,7 @@ dtlb_prot:
 	and		%g4, %g2, %g3
 	ldxa		[%g5 + %g3] ASI_PHYS_USE_EC, %g4
 	ldxa		[%g0] ASI_DMMU_TSB_8KB_PTR, %g1
+	/* I-cache line 1 */
 	srlx		%g1, 1, %g1
 	ldxa		[%g4 + %g1] ASI_PHYS_USE_EC, %g3
 	andcc		%g3, _PAGE_WRITE, %g0
@@ -55,5 +57,7 @@ dtlb_prot:
 	stxa		%g3, [%g0] ASI_DTLB_DATA_IN
 	retry
 
-	nop; nop; nop; nop; nop; nop; nop; nop; nop; nop; nop; nop;
-	nop; nop; nop; nop;
+	/* I-cache line 2 */
+	nop; nop; nop; nop; nop; nop; nop; nop;
+	/* I-cache line 3 */
+	nop; nop; nop; nop; nop; nop; nop; nop;

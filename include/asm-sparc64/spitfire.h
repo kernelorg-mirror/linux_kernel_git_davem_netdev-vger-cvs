@@ -1,4 +1,4 @@
-/* $Id: spitfire.h,v 1.1 1996-12-26 17:28:13 davem Exp $
+/* $Id: spitfire.h,v 1.2 1996-12-28 18:39:55 davem Exp $
  * spitfire.h: SpitFire/BlackBird/Cheetah inline MMU operations.
  *
  * Copyright (C) 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -26,6 +26,8 @@
 #define DMMU_SFAR		0x0000000000000020
 #define VIRT_WATCHPOINT		0x0000000000000038
 #define PHYS_WATCHPOINT		0x0000000000000040
+
+#ifndef __ASSEMBLY__
 
 extern __inline__ unsigned long spitfire_get_primary_context(void)
 {
@@ -189,5 +191,7 @@ extern __inline__ void spitfire_flush_itlb_nucleus_page(unsigned long page)
 	__asm__ __volatile__("stxa	%%g0, [%0] %1"
 			     : : "r" (page | 0x20), "i" (ASI_IMMU_DEMAP));
 }
+
+#endif /* !(__ASSEMBLY__) */
 
 #endif /* !(_SPARC64_SPITFIRE_H) */

@@ -1,4 +1,4 @@
-/* $Id: pgtable.h,v 1.7 1996-12-26 17:49:44 davem Exp $
+/* $Id: pgtable.h,v 1.8 1996-12-28 18:39:52 davem Exp $
  * pgtable.h: SpitFire page table operations.
  *
  * Copyright 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -15,6 +15,8 @@
 #include <asm/asi.h>
 #include <asm/mmu_context.h>
 #include <asm/system.h>
+
+#ifndef __ASSEMBLY__
 
 /* Certain architectures need to do special things when pte's
  * within a page table are directly modified.  Thus, the following
@@ -42,6 +44,8 @@
 
 #define VMALLOC_START		0xFFFFFE0000000000UL
 #define VMALLOC_VMADDR(x)	((unsigned long)(x))
+
+#endif /* !(__ASSEMBLY__) */
 
 /* SpitFire TTE bits. */
 #define _PAGE_VALID	0x8000000000000000UL	/* Valid TTE                          */
@@ -106,13 +110,16 @@
 #define __S110	PAGE_SHARED
 #define __S111	PAGE_SHARED
 
+#ifndef __ASSEMBLY__
+
 extern pte_t __bad_page(void);
 extern pmd_t *__bad_pagetable(void);
 extern unsigned long __zero_page(void);
 
 #define BAD_PAGETABLE	__bad_pagetable()
 #define BAD_PAGE	__bad_page()
-#define ZERO_PAGE	__zero_page()
+
+#define ZERO_PAGE	PAGE_OFFSET
 
 /* Cache and TLB flush operations. */
 
@@ -570,4 +577,6 @@ extern inline pte_t mk_swap_pte(unsigned long type, unsigned long offset)
 #define SWP_OFFSET(entry)	((entry) >> 8)
 #define SWP_ENTRY(type,offset)	pte_val(mk_swap_pte((type),(offset)))
 
-#endif /* _SPARC64_PGTABLE_H */
+#endif /* !(__ASSEMBLY__) */
+
+#endif /* !(_SPARC64_PGTABLE_H) */

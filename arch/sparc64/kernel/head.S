@@ -1,10 +1,14 @@
-/* $Id: head.S,v 1.3 1996-12-26 18:13:38 davem Exp $
+/* $Id: head.S,v 1.4 1996-12-28 18:39:42 davem Exp $
  * head.S: Initial boot code for the Sparc64 port of Linux.
  *
  * Copyright (C) 1996 David S. Miller (davem@caip.rutgers.edu)
  */
 
 #include <asm/pstate.h>
+#include <asm/spitfire.h>
+#include <asm/pgtable.h>
+
+	.text
 
 #include "ttable.S"
 
@@ -18,8 +22,8 @@ sparc64_boot:
 	 * remap if necessary, jump onto kernel trap table, then kernel
 	 * stack, or else we die.
 	 */
-	flushw						/* Flush register file.      */
-	wrpr	%g0, 0xf, %pil				/* Interrupts off.           */
+	flushw					/* Flush register file.      */
+	wrpr	%g0, 0xf, %pil			/* Interrupts off.           */
 
 	/* Remap ourselves to upper 64-bit addresses if necessary.
 	 * SILO64 will have loaded us to the right location already.
@@ -48,7 +52,7 @@ current_pc:
 	membar	#Sync
 	flush	%g4
 
-	mov	0x30, %g6
+	mov	TLB_TAG_ACCESS, %g6
 	stxa	%g4, [%g6] ASI_IMMU
 	stxa	%g5, [%g0] ASI_ITLB_DATA_IN
 	membar	#Sync
@@ -100,3 +104,11 @@ execute_in_high_mem:
 	 nop
 
 	/* Not reached... */
+
+	.data
+	.align	4
+	.globl	nwindows, nwindowsm1, romvec, prom_sp
+nwindows:	.xword	0
+nwindowsm1:	.xword	0
+romvec:		.xword	0
+prom_sp:	.xword	0
