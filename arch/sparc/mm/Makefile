@@ -9,13 +9,18 @@
 
 # Also note that s4ctlb.o _must_ be the last object file
 
+#.S.s:
+#	$(CPP) -D__ASSEMBLY__ -ansi $< -o $*.s
+.S.o:
+	$(CC) -D__ASSEMBLY__ -ansi -c $< -o $*.o
+
 O_TARGET := mm.o
 O_OBJS   := fault.o vac-flush.o init.o sun4c.o srmmu.o loadmmu.o mbus.o \
             s4ctlb.o
 
-s4ctlb.o: s4ctlb.s
+#s4ctlb.o: s4ctlb.s
 
-s4ctlb.s: s4ctlb.S
-	$(CPP) -D__KERNEL__ -D__ASSEMBLY__ -ansi -o $*.s $<
+s4ctlb.o: s4ctlb.S
+	$(CC) -D__ASSEMBLY__ -ansi -c $*.S -o $*.o
 
 include $(TOPDIR)/Rules.make
