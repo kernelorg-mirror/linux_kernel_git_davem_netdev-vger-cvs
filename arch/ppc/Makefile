@@ -84,7 +84,7 @@ chrp_config:
 	ln -s chrp_defconfig arch/ppc/defconfig
 
 common_config:
-	rm -f .config arch/ppc/common_defconfig
+	rm -f .config arch/ppc/defconfig
 	ln -s common_defconfig arch/ppc/defconfig
 
 mbx_config:
@@ -94,7 +94,6 @@ mbx_config:
 apus_config:
 	rm -f .config arch/ppc/defconfig
 	ln -s apus_defconfig arch/ppc/defconfig
-
 
 tags:
 	etags */*.c include/{asm,linux}/*.h arch/ppc/kernel/*.{c,h}
