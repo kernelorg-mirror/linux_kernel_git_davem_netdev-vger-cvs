@@ -41,18 +41,18 @@
 
 	.text
 	.align	4
-	.globl	spill_window_entry 
-	.globl	spnwin_patch1, spnwin_patch2
-
 	/* BEGINNING OF PATCH INSTRUCTIONS */
 	/* On a 7-window Sparc the boot code patches spnwin_*
 	 * instructions with the following ones.
 	 */
-	.globl	spnwin_patch1_7win, spnwin_patch2_7win
+	.globl	spnwin_patch1_7win, spnwin_patch2_7win, spnwin_patch3_7win
 spnwin_patch1_7win:
 	sll	%t_wim, 6, %glob_tmp
 
 spnwin_patch2_7win:
+	and	%glob_tmp, 0x7f, %glob_tmp
+
+spnwin_patch3_7win:
 	and	%twin_tmp, 0x7f, %twin_tmp
 	/* END OF PATCH INSTRUCTIONS */
 
@@ -69,6 +69,8 @@ spnwin_patch2_7win:
 	 * be set in to mask.  If no user windows are active, the bitmask
 	 * will be all zeroes.
 	 */
+	.globl	spill_window_entry 
+	.globl	spnwin_patch1, spnwin_patch2, spnwin_patch3
 spill_window_entry:
 	/* LOCATION: Trap Window */
 
@@ -85,9 +87,9 @@ spill_window_entry:
 	 * Basically... newwim = ((%wim>>1) | (%wim<<(nwindows - 1)));
 	 */
 	srl	%t_wim, 0x1, %twin_tmp
-
 spnwin_patch1:
 	sll	%t_wim, 7, %glob_tmp	! patched on 7 window Sparcs
+	or	%glob_tmp, %twin_tmp, %glob_tmp		! new %wim in %glob_tmp
 
 	/* Get this out of the way. */
 	sethi	%hi(C_LABEL(current)), %curptr
@@ -100,7 +102,8 @@ spnwin_patch1:
 	 * new %wim will be in the delay slot.
 	 */
 	be	spwin_fromuser				! all user wins, branch
-	or	%glob_tmp, %twin_tmp, %glob_tmp		! new %wim in %glob_tmp
+spnwin_patch2:
+	and	%glob_tmp, 0xff, %glob_tmp		! patched on 7win Sparcs
 	
 	/* See if any user windows are active. */
 	ld	[%curptr + THREAD_UMASK], %twin_tmp	! grab currents win mask
@@ -133,7 +136,7 @@ spwin_no_userwins_from_kernel:
 	mov	%saved_g5, %g5		! restore %glob_tmp
 	mov	%saved_g6, %g6		! restore %curptr
 
-	jmpl	%t_pc, %g0		! Return from trap
+	jmp	%t_pc			! Return from trap
 	rett	%t_npc			! we are done
 
 spwin_exist_uwins:
@@ -243,13 +246,13 @@ spwin_finish_up:
 	or      %g0, %g0, %o4
 	or      %g0, %g0, %o5
 
-	jmpl	%o6, %g0	/* then we jump onto our stack which the */
+	jmp	%o6		/* then we jump onto our stack which the */
 	rett	%o7		/* Solaris kernel does all the time...   */
 
 spwin_noclean:
 	WRITE_PAUSE
 
-	jmpl	%t_pc, %g0
+	jmp	%t_pc
 	rett	%t_npc
 	/* We are done... */
 
@@ -293,7 +296,7 @@ spwin_user_stack_is_bolixed:
 	rd	%wim, %twin_tmp
 	or	%twin_tmp, %t_wim, %twin_tmp
 	not	%twin_tmp
-spnwin_patch2:
+spnwin_patch3:
 	and	%twin_tmp, 0xff, %twin_tmp	! patched on 7win Sparcs
 
 	st	%twin_tmp, [%curptr + THREAD_UMASK]
@@ -301,7 +304,6 @@ spnwin_patch2:
 	/* Jump onto kernel stack for this process... */
 	ld	[%curptr + TASK_KSTACK_PG], %sp
 	add	%sp, (PAGE_SIZE - TRACEREG_SZ - STACKFRAME_SZ), %sp
-	andn	%sp, 0x7, %sp
 
 	/* Restore the saved globals and build a pt_regs frame. */
 	mov	%saved_g5, %g5
@@ -403,7 +405,7 @@ spwin_bad_ustack_from_kernel:
 	wr	%t_psr, 0x0, %psr
 	WRITE_PAUSE
 
-	jmpl	%t_pc, %g0
+	jmp	%t_pc
 	rett	%t_npc
 	/* We are done... */
 
