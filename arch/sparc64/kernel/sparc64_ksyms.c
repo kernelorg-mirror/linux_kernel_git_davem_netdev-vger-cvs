@@ -1,4 +1,4 @@
-/* $Id: sparc64_ksyms.c,v 1.56 1999-02-23 08:08:43 davem Exp $
+/* $Id: sparc64_ksyms.c,v 1.57 1999-03-14 20:51:28 davem Exp $
  * arch/sparc64/kernel/sparc64_ksyms.c: Sparc64 specific ksyms support.
  *
  * Copyright (C) 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -53,7 +53,7 @@ struct poll {
 	short revents;
 };
 
-extern unsigned prom_cpu_nodes[NR_CPUS];
+extern unsigned prom_cpu_nodes[64];
 extern void die_if_kernel(char *str, struct pt_regs *regs);
 extern pid_t kernel_thread(int (*fn)(void *), void * arg, unsigned long flags);
 extern unsigned long sunos_mmap(unsigned long, unsigned long, unsigned long,
