@@ -17,6 +17,8 @@
 #include <linux/locks.h>
 #include <linux/config.h>
 
+#define LOCAL_END_REQUEST
+
 #include <linux/blk.h>
 
 #ifdef PARANOIA

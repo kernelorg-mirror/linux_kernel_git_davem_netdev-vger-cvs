@@ -2685,6 +2685,20 @@ static int default_cleanup (ide_drive_t *drive)
 	return ide_unregister_subdriver(drive);
 }
 
+void ide_end_request(byte uptodate, ide_hwgroup_t *hwgroup)
+{
+	struct request *req = hwgroup->rq;
+	if (end_that_request_first( req, uptodate, "ide" ))
+		return;
+
+	hwgroup->drive->queue = req->next;
+	blk_dev[MAJOR(req->rq_dev)].current_request = NULL;
+	hwgroup->rq = NULL;
+	add_blkdev_randomness(MAJOR(req->rq_dev));
+	
+	end_that_request_last( req );
+}
+
 static void default_do_request(ide_drive_t *drive, struct request *rq, unsigned long block)
 {
 	ide_end_request(0, HWGROUP(drive));

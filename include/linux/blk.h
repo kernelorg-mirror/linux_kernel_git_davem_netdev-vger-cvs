@@ -449,34 +449,17 @@ static void (DEVICE_REQUEST)(void);
 
 #endif /* !defined(IDE_DRIVER) */
 
-/* end_request() - SCSI devices have their own version
- *               - IDE drivers have their own copy too 
- * FIXME: Move all these `local versions' away.
- */
-
 int end_that_request_first( struct request *req, int uptodate, char *name );
 void end_that_request_last( struct request *req );
 
-#if ! SCSI_BLK_MAJOR(MAJOR_NR)
-#if defined(IDE_DRIVER) && !defined(_IDE_C) /* shared copy for IDE modules */
-void ide_end_request(byte uptodate, ide_hwgroup_t *hwgroup);
-#else
-
 #ifdef IDE_DRIVER
-void ide_end_request(byte uptodate, ide_hwgroup_t *hwgroup) {
-	struct request *req = hwgroup->rq;
-	if (end_that_request_first( req, uptodate, "ide" ))
-		return;
+void ide_end_request(byte uptodate, ide_hwgroup_t *hwgroup);
+#endif
 
-	hwgroup->drive->queue = req->next;
-	blk_dev[MAJOR(req->rq_dev)].current_request = NULL;
-	hwgroup->rq = NULL;
-	add_blkdev_randomness(MAJOR(req->rq_dev));
-	
-	end_that_request_last( req );
-}
-#else
-static void end_request(int uptodate) {
+#if ! SCSI_BLK_MAJOR(MAJOR_NR) && !defined(IDE_DRIVER) && !defined(LOCAL_END_REQUEST)
+
+static void end_request(int uptodate)
+{
 	struct request *req = CURRENT;
 
 	if (end_that_request_first( req, uptodate, DEVICE_NAME ))
@@ -488,10 +471,8 @@ static void end_request(int uptodate) {
 	CURRENT = req->next;
 	end_that_request_last( req );
 }
-#endif /* IDE_DRIVER */
 
-#endif /* defined(IDE_DRIVER) && !defined(_IDE_C) */
-#endif /* ! SCSI_BLK_MAJOR(MAJOR_NR) */
+#endif /* ! SCSI_BLK_MAJOR(MAJOR_NR) && !defined(IDE_DRIVER) && !defined(LOCAL_END_REQUEST) */
 #endif /* (MAJOR_NR != SCSI_TAPE_MAJOR) */
 #endif /* defined(MAJOR_NR) || defined(IDE_DRIVER) */
 
