@@ -193,13 +193,14 @@ setup_frame(struct sigaction *sa, struct sigcontext_struct **fp,
 	printk("%s[%d]: setup_frame <%p, %p, %08lx, %p, %d, %08lx>\n",
 	       current->comm, current->pid, sa, *fp, pc, regs, signr, oldmask);
 #endif
+#if 0 /* XXX No signal stacks yet... XXX */
 	if(!current->tss.sstk_info.cur_status &&
 	   current->sig->action[signr].sa_flags & SA_STACK) {
 		current->tss.sstk_info.cur_status = 1;
 		dtnp = (struct do_the_nasty *) current->tss.sstk_info.the_stack;
-	} else {
+	} else
+#endif
 		dtnp = (struct do_the_nasty *) *fp;
-	}
 	dtnp--;
 	sc = &dtnp->sig_context;
 	if(verify_area(VERIFY_WRITE, dtnp, sizeof(*dtnp)) ||
