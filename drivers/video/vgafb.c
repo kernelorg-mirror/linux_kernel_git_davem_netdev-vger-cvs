@@ -107,24 +107,6 @@ static inline u16 vga_readw(u16 *addr)
 #endif /* !__powerpc__ */	
 }
 
-static void vga_set_origin(unsigned short offset)
-{
-	unsigned long flags;
-	
-	if (vga_video_type != VIDEO_TYPE_VGAC) {
-		return;
-	}
-
-	save_flags(flags); cli();
-
-	outb_p(12, vga_video_port_reg);
-	outb_p(offset >> 8, vga_video_port_val);
-	outb_p(13, vga_video_port_reg);
-	outb_p(offset, vga_video_port_val);
-
-	restore_flags(flags);
-}
-
 static void vga_set_split(unsigned short linenum)
 {
 	unsigned long flags;
@@ -181,6 +163,11 @@ static inline void write_vga(unsigned char reg, unsigned int val)
     outb_p(reg+1, vga_video_port_reg);
     outb_p(val & 0xff, vga_video_port_val);
 #endif
+}
+
+static inline void vga_set_origin(unsigned short offset)
+{
+	write_vga(12, offset);
 }
 
 
@@ -314,7 +301,7 @@ static int vgafb_set_var(struct fb_var_screeninfo *var, int con,
     if ((var->activate & FB_ACTIVATE_MASK) == FB_ACTIVATE_NOW) {
 	oldbpp = display->var.bits_per_pixel;
 	display->var = *var;
-	write_vga(12, var->yoffset/video_font_height*fb_fix.line_length/2);
+	vga_set_origin(var->yoffset/video_font_height*fb_fix.line_length/2);
     }
     if (oldbpp != var->bits_per_pixel) {
 	if ((err = fb_alloc_cmap(&display->cmap, 0, 0)))
@@ -337,7 +324,7 @@ static int vgafb_pan_display(struct fb_var_screeninfo *var, int con,
     if (var->xoffset || var->yoffset+var->yres > var->yres_virtual)
 	return -EINVAL;
 
-    write_vga(12, var->yoffset/video_font_height*fb_fix.line_length/2);
+    vga_set_origin(var->yoffset/video_font_height*fb_fix.line_length/2);
     return 0;
 }
 
@@ -550,21 +537,13 @@ __initfunc(void vgafb_init(void))
     fb_fix.mmio_len = 0;
     fb_fix.accel = FB_ACCEL_NONE;
 
-    if (vga_video_type == VIDEO_TYPE_VGAC) {
-    	/* Enable YWRAP for fast scrolling */
-	fb_fix.ywrapstep = video_font_height;
-    }
-
     fb_var.xres = vga_video_num_columns*8;
     fb_var.yres = vga_video_num_lines*video_font_height;
     fb_var.xres_virtual = fb_var.xres;
-#if 1	/* virtual screen and panning doesn't seem to work yet */
-    fb_var.yres_virtual = fb_var.yres;
-#else
     /* the cursor is put at the end of the video memory, hence the -2 */
     fb_var.yres_virtual = ((fb_fix.smem_len-2)/fb_fix.line_length)*
 			  video_font_height;
-#endif
+
     fb_var.xoffset = fb_var.yoffset = 0;
     fb_var.bits_per_pixel = 4;
     fb_var.grayscale = !vga_can_do_color;
