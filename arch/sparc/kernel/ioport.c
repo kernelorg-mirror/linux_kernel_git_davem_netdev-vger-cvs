@@ -94,7 +94,7 @@ void *sparc_alloc_io (void *address, void *virtual, int len, char *name,
  */
 void *sparc_dvma_malloc (int len, char *name)
 {
-	unsigned long vaddr, base_address, phys_addr;
+	unsigned long vaddr, base_address;
 
 	printk("dvma_malloc: len<%d> name<%s> ", len, name);
 	vaddr = dvma_next_free;
