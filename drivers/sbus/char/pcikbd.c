@@ -1,4 +1,4 @@
-/* $Id: pcikbd.c,v 1.5 1997-09-07 15:40:10 ecd Exp $
+/* $Id: pcikbd.c,v 1.6 1997-09-20 20:47:25 davem Exp $
  * pcikbd.c: Ultra/AX PC keyboard support.
  *
  * Copyright (C) 1997  Eddie C. Dost  (ecd@skynet.be)
@@ -563,11 +563,11 @@ static inline int queue_empty(void)
 	return queue->head == queue->tail;
 }
 
-static int aux_fasync(struct inode *inode, struct file *filp, int on)
+static int aux_fasync(struct file *filp, int on)
 {
 	int retval;
 
-	retval = fasync_helper(inode, filp, on, &queue->fasync);
+	retval = fasync_helper(filp, on, &queue->fasync);
 	if (retval < 0)
 		return retval;
 	return 0;
@@ -697,7 +697,7 @@ void pcimouse_interrupt(int irq, void *dev_id, struct pt_regs *regs)
 
 static int aux_release(struct inode * inode, struct file * file)
 {
-	aux_fasync(inode, file, 0);
+	aux_fasync(file, 0);
 	if (--aux_count)
 		return 0;
 	aux_start_atomic();

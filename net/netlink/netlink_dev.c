@@ -93,8 +93,7 @@ static long netlink_read(struct inode * inode, struct file * file, char * buf,
 	return sock_recvmsg(sock, &msg, count, msg.msg_flags);
 }
 
-static loff_t netlink_lseek(struct inode * inode, struct file * file,
-			    loff_t offset, int origin)
+static loff_t netlink_lseek(struct file * file, loff_t offset, int origin)
 {
 	return -ESPIPE;
 }

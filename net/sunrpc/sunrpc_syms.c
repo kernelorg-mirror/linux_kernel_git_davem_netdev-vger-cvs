@@ -75,9 +75,9 @@ EXPORT_SYMBOL(svc_wake_up);
 #ifdef CONFIG_PROC_FS
 EXPORT_SYMBOL(rpc_proc_init);
 EXPORT_SYMBOL(rpc_proc_register);
+EXPORT_SYMBOL(rpc_register_sysctl);
 EXPORT_SYMBOL(rpc_proc_unregister);
 EXPORT_SYMBOL(rpc_proc_read);
-EXPORT_SYMBOL(rpc_register_sysctl);
 EXPORT_SYMBOL(svc_proc_register);
 EXPORT_SYMBOL(svc_proc_unregister);
 EXPORT_SYMBOL(svc_proc_read);
