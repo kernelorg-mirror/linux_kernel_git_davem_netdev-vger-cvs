@@ -220,7 +220,7 @@ extern void (*pgd_set)(pgd_t *, pmd_t *);
 extern pte_t (*pte_modify)(pte_t, pgprot_t);
 
 /* to find an entry in a page-table-directory */
-extern pgd_t * (*pgd_offset)(struct task_struct *, unsigned long);
+extern pgd_t * (*pgd_offset)(struct mm_struct *, unsigned long);
 
 /* Find an entry in the second-level page table.. */
 extern pmd_t * (*pmd_offset)(pgd_t *, unsigned long);
