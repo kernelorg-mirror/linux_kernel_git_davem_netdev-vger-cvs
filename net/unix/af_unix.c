@@ -162,8 +162,16 @@ static int unix_mkname(struct sockaddr_un * sunaddr, int len, unsigned *hashp)
 		return -EINVAL;
 	if (sunaddr->sun_path[0])
 	{
-		if (len >= sizeof(*sunaddr))
-			len = sizeof(*sunaddr)-1;
+		/*
+		 *	This may look like an off by one error but it is
+		 *	a bit more subtle. 108 is the longest valid AF_UNIX
+		 *	path for a binding. sun_path[108] doesnt as such
+		 *	exist. However in kernel space we are guaranteed that
+		 *	it is a valid memory location in our kernel
+		 *	address buffer.
+		 */
+		if (len > sizeof(*sunaddr))
+			len = sizeof(*sunaddr);
 		((char *)sunaddr)[len]=0;
 		len = strlen(sunaddr->sun_path)+1+sizeof(short);
 		return len;
@@ -459,7 +467,7 @@ static unix_socket *unix_find_other(struct sockaddr_un *sunname, int len,
 	{
 		old_fs=get_fs();
 		set_fs(get_ds());
-		err = open_namei(sunname->sun_path, 2, S_IFSOCK, &inode, NULL);
+		err = open_namei(sunname->sun_path, 3, S_IFSOCK, &inode, NULL);
 		set_fs(old_fs);
 		if(err<0)
 		{
@@ -550,7 +558,7 @@ static int unix_bind(struct socket *sock, struct sockaddr *uaddr, int addr_len)
 
 	err=do_mknod(sunaddr->sun_path, S_IFSOCK|S_IRWXUGO, 0);
 	if (!err)
-		err=open_namei(sunaddr->sun_path, 2, S_IFSOCK, &inode, NULL);
+		err=open_namei(sunaddr->sun_path, 3, S_IFSOCK, &inode, NULL);
 	
 	set_fs(old_fs);
 	

@@ -143,6 +143,14 @@ else
   endif
 endif
 
+ifeq ($(CONFIG_JOYSTICK),y)
+L_OBJS += joystick.o
+else
+  ifeq ($(CONFIG_JOYSTICK),m)
+  M_OBJS += joystick.o
+  endif
+endif
+
 ifeq ($(CONFIG_MS_BUSMOUSE),y)
 M = y
 L_OBJS += msbusmouse.o
