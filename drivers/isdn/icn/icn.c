@@ -1,4 +1,4 @@
-/* $Id: icn.c,v 1.28 1996/06/28 17:02:53 fritz Exp $
+/* $Id: icn.c,v 1.7 1996/07/18 07:28:00 ecd Exp $
  *
  * ISDN low-level module for the ICN active ISDN-Card.
  *
@@ -19,6 +19,9 @@
  * Foundation, Inc., 675 Mass Ave, Cambridge, MA 02139, USA. 
  *
  * $Log: icn.c,v $
+ * Revision 1.7  1996/07/18 07:28:00  ecd
+ * merge to 2.0.7
+ *
  * Revision 1.6  1996/06/09 14:12:53  ecd
  * merge to 2.0
  *
@@ -145,7 +148,7 @@
 #undef MAP_DEBUG
 
 static char
-*revision = "$Revision: 1.6 $";
+*revision = "$Revision: 1.7 $";
 
 static int icn_addcard(int, char *, char *);
 
@@ -696,6 +699,7 @@ static int icn_sendbuf(int channel, struct sk_buff *skb, icn_card * card)
 {
         int len = skb->len;
         unsigned long flags;
+        struct sk_buff *nskb;
 
         if (len > 4000) {
                 printk(KERN_WARNING
@@ -710,8 +714,14 @@ static int icn_sendbuf(int channel, struct sk_buff *skb, icn_card * card)
                 save_flags(flags);
                 cli();
                 card->sndcount[channel] += len;
-                skb_queue_tail(&card->spqueue[channel], skb);
+                nskb = skb_clone(skb, GFP_ATOMIC);
+                if (nskb) {
+                   skb_queue_tail(&card->spqueue[channel], nskb);
+                   dev_kfree_skb(skb, FREE_WRITE);
+                }
                 restore_flags(flags);
+                if (!nskb) 
+                   return 0;
         }
         return len;
 }
