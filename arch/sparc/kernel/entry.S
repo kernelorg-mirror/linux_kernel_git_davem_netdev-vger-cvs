@@ -1,10 +1,10 @@
-/* $Id: entry.S,v 1.154 1999-01-02 16:45:39 davem Exp $
+/* $Id: entry.S,v 1.155 1999-01-10 06:03:06 jj Exp $
  * arch/sparc/kernel/entry.S:  Sparc trap low-level entry points.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
  * Copyright (C) 1996 Eddie C. Dost   (ecd@skynet.be)
  * Copyright (C) 1996 Miguel de Icaza (miguel@nuclecu.unam.mx)
- * Copyright (C) 1996,1998 Jakub Jelinek   (jj@sunsite.mff.cuni.cz)
+ * Copyright (C) 1996-1999 Jakub Jelinek   (jj@sunsite.mff.cuni.cz)
  * Copyright (C) 1997 Anton Blanchard (anton@progsoc.uts.edu.au)
  */
 
@@ -1380,11 +1380,10 @@ C_LABEL(sys_rt_sigreturn):
 
 	/* Now that we have a real sys_clone, sys_fork() is
 	 * implemented in terms of it.  Our _real_ implementation
-	 * of SunOS vfork() will use sys_clone() instead.
+	 * of SunOS vfork() will use sys_vfork().
 	 */
 	.align	4
-	.globl	C_LABEL(sys_fork), C_LABEL(sys_vfork), flush_patch_two
-C_LABEL(sys_vfork):
+	.globl	C_LABEL(sys_fork), flush_patch_two
 C_LABEL(sys_fork):
 	mov	%o7, %l5
 flush_patch_two:
@@ -1421,6 +1420,29 @@ flush_patch_three:
 	add	%sp, REGWIN_SZ, %o2		! arg2:	pt_regs ptr
 	call	C_LABEL(do_fork)
 	 mov	%l5, %o7
+
+	/* Whee, real vfork! */
+	.globl	C_LABEL(sys_vfork), flush_patch_four
+C_LABEL(sys_vfork):
+	mov	%o7, %l5
+flush_patch_four:
+	FLUSH_ALL_KERNEL_WINDOWS;
+	rd	%psr, %g4
+	WRITE_PAUSE
+	mov	SIGCHLD|0x100, %o0		! 0x100 == CLONE_VM
+	rd	%wim, %g5
+	WRITE_PAUSE
+	mov	%fp, %o1			! yes, use callers usp
+	std	%g4, [%curptr + AOFF_task_tss + AOFF_thread_fork_kpsr]
+	call	C_LABEL(do_fork)
+	 add	%sp, REGWIN_SZ, %o2		! arg2:	pt_regs ptr
+	subcc	%o0, 0, %l6
+	ble	1f
+	 add	%g6, AOFF_task_vfork_sleep, %o0
+	call	C_LABEL(sleep_on)
+	 nop
+1:	jmpl	%l5 + 0x8, %g0
+	 mov	%l6, %o0
 
         .align  4
 linux_sparc_ni_syscall:
