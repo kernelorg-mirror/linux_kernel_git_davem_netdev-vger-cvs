@@ -2596,7 +2596,7 @@ void reset_palette (int currcons)
 int con_font_op(int currcons, struct console_font_op *op)
 {
 	int rc = -EINVAL;
-	int size, set;
+	int size = max_font_size, set;
 	u8 *temp = NULL;
 	struct console_font_op old_op;
 
@@ -2636,10 +2636,9 @@ int con_font_op(int currcons, struct console_font_op *op)
 		if (size > max_font_size)
 			return -ENOSPC;
 		set = 1;
-	} else if (op->op == KD_FONT_OP_GET) {
-		size = max_font_size;
+	} else if (op->op == KD_FONT_OP_GET)
 		set = 0;
-	} else
+	else
 		return sw->con_font_op(vc_cons[currcons].d, op);
 	if (op->data) {
 		temp = kmalloc(size, GFP_KERNEL);
