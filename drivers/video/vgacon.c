@@ -83,6 +83,7 @@
 
 static const char *vgacon_startup(void);
 static void vgacon_init(struct vc_data *c, int init);
+static void vgacon_deinit(struct vc_data *c);
 static void vgacon_cursor(struct vc_data *c, int mode);
 static int vgacon_switch(struct vc_data *c);
 static int vgacon_blank(struct vc_data *c, int blank);
@@ -295,6 +296,11 @@ static void vgacon_init(struct vc_data *c, int init)
 	c->vc_can_do_color = vga_can_do_color;
 	c->vc_cols = vga_video_num_columns;
 	c->vc_rows = vga_video_num_lines;
+}
+
+static void vgacon_deinit(struct vc_data *c)
+{
+	vgacon_set_origin(c);
 }
 
 static inline void vga_set_mem_top(struct vc_data *c)
@@ -854,7 +860,7 @@ static int vgacon_dummy(struct vc_data *c)
 struct consw vga_con = {
 	vgacon_startup,
 	vgacon_init,
-	DUMMY,				/* con_deinit */
+	vgacon_deinit,
 	DUMMY,				/* con_clear */
 	DUMMY,				/* con_putc */
 	DUMMY,				/* con_putcs */
