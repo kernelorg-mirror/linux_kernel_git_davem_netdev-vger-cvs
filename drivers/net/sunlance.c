@@ -32,10 +32,14 @@
         Stole multicast code from depca.c, fixed lance_tx.
 1.9:
         Fixed the multicast code (Pedro Roque)
-1.10:
+
 	8/28/96: Send fake packet in lance_open() if auto_select is true,
 		 so we can detect the carrier loss condition in time.
 		 Eddie C. Dost (ecd@skynet.be)
+
+	9/15/96: Align rx_buf so that eth_copy_and_sum() won't cause an
+		 MNA trap during chksum_partial_copy(). (ecd@skynet.be)
+
 */
 #undef DEBUG_DRIVER
 static char *version =
@@ -186,8 +190,9 @@ struct lance_init_block {
 	struct lance_rx_desc brx_ring[RX_RING_SIZE];
 	struct lance_tx_desc btx_ring[TX_RING_SIZE];
     
-	char   rx_buf [RX_RING_SIZE][RX_BUFF_SIZE];
 	char   tx_buf [TX_RING_SIZE][TX_BUFF_SIZE];
+	char   pad[2];			/* align rx_buf for copy_and_sum(). */
+	char   rx_buf [RX_RING_SIZE][RX_BUFF_SIZE];
 };
 
 struct lance_private {
@@ -430,7 +435,7 @@ static int lance_rx (struct device *dev)
 			if (bits & LE_R1_FRA) lp->stats.rx_frame_errors++;
 			if (bits & LE_R1_EOP) lp->stats.rx_errors++;
 		} else {
-			len = rd->mblength;
+			len = (rd->mblength & 0xfff) - 4;
 			skb = dev_alloc_skb (len+2);
 
 			if (skb == 0) {
