@@ -1,4 +1,4 @@
-/* $Id: sunos_ioctl.c,v 1.32 1999-07-23 01:56:17 davem Exp $
+/* $Id: sunos_ioctl.c,v 1.33 1999-07-28 12:59:03 anton Exp $
  * sunos_ioctl.c: The Linux Operating system: SunOS ioctl compatibility.
  * 
  * Copyright (C) 1995 Miguel de Icaza (miguel@nuclecu.unam.mx)
@@ -21,6 +21,7 @@
 #include <linux/mm.h>
 #include <linux/smp.h>
 #include <linux/smp_lock.h>
+#include <linux/file.h>
 #include <asm/kbio.h>
 
 #if 0
