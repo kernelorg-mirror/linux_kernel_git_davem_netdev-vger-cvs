@@ -939,10 +939,8 @@ int neigh_compat_output(struct sk_buff *skb)
 
 	if (dev->hard_header &&
 	    dev->hard_header(skb, dev, ntohs(skb->protocol), NULL, NULL, skb->len) < 0 &&
-	    dev->rebuild_header(skb)) { 
-		kfree_skb(skb); 
+	    dev->rebuild_header(skb))
 		return 0;
-	} 
 
 	return dev_queue_xmit(skb);
 }
