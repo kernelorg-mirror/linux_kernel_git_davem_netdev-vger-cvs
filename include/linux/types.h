@@ -1,7 +1,6 @@
 #ifndef _LINUX_TYPES_H
 #define _LINUX_TYPES_H
 
-#include <linux/config.h>
 #include <linux/posix_types.h>
 #include <asm/types.h>
 
