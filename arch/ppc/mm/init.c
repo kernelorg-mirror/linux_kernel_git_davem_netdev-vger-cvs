@@ -41,12 +41,20 @@
 #ifdef CONFIG_BLK_DEV_INITRD
 #include <linux/blk.h>		/* for initrd_* */
 #endif
+#ifdef CONFIG_8xx
+#include <asm/8xx_immap.h>
+#endif
+#ifdef CONFIG_8xx
+#include <asm/mbx.h>
+#endif
 
-int prom_trashed;
-int next_mmu_context;
+#ifndef CONFIG_8xx
 unsigned long _SDR1;
 PTE *Hash, *Hash_end;
 unsigned long Hash_size, Hash_mask;
+#endif /* CONFIG_8xx */
+int prom_trashed;
+int next_mmu_context;
 unsigned long *end_of_DRAM;
 int mem_init_done;
 extern pgd_t swapper_pg_dir[];
@@ -73,6 +81,38 @@ extern void show_net_buffers(void);
 extern unsigned long *find_end_of_memory(void);
 
 extern struct task_struct *current_set[NR_CPUS];
+
+#ifdef CONFIG_MBX
+/* This is a big hack that may not yet work correctly.
+ * The MBX8xx boards have a single DIMM socket for additional memory.
+ * Although it appears you can set magical locations in the serial
+ * EEPROM to get EPPC-Bug to configure this memory, there are no tools
+ * (i.e. commands) to make this easy.  If you screw up, you will most
+ * likely end up with a board that will not boot until you find a
+ * way to program the EEPROM correctly.  I decided to simply program
+ * the memory controller here to add the additional memory.
+ * The reason this may not work correctly is that depending upon the
+ * on-board and DIMM memory size, there may be holes in the physical
+ * address space.  This is the case for me, I have a 4 MB local memory
+ * and a 32 MB DIMM.
+ * The DIMM is 64 bits wide, and we see it as two banks of 32 bit
+ * memory.  The holes are caused by the requirement to map the
+ * memory on a natural alignment, that is a 16 MB bank must begin on
+ * a 16 MB boundary.  The DIMM_SIZE below represents the size of the
+ * bank, which is the total size divided by two.
+ * Although I may not have all of this working, the intention is to
+ * mark all of the page maps in the "hole" as reserved, and adjust
+ * num_physpages accordingly.  In the current implementation, this
+ * seems to work, but there are some assumptions about contiguous
+ * memory.  The correct solution is to modify the memory allocators
+ * to know about holes, but that will have to wait for another day.
+ *
+ * define DIMM_8xx to enable this feature.
+ * define DIMM_SIZE to reflect the bank size (DIMM size divided by two).
+ */
+/*#define DIMM_8xx      1 */
+#define DIMM_SIZE       (16 * 1024 * 1024)
+#endif /* CONFIG_MBX */
 
 /*
  * this tells the system to map all of ram with the segregs
@@ -313,6 +353,7 @@ find_mem_piece(unsigned size, unsigned align)
 /*
  * Read in a property describing some pieces of memory.
  */
+#ifndef CONFIG_8xx
 static void
 get_mem_prop(char *name, struct mem_pieces *mp)
 {
@@ -399,6 +440,7 @@ unsigned long *pmac_find_end_of_memory(void)
 
 	return __va(total);
 }
+#endif /* CONFIG_8xx */
 
 /*
  * Find some memory for setup_arch to return.
@@ -415,6 +457,16 @@ unsigned long find_available_memory(void)
 	unsigned long start, end;
 
 	free = 0;
+	if (_machine == _MACH_mbx) {
+		/* Return the first, not the last region, because we
+                 * may not yet have properly initialized the additonal
+                 * memory DIMM.
+                 */
+                a = PAGE_ALIGN(phys_avail.regions[0].address);
+                avail_start = (unsigned long) __va(a);
+                return avail_start;
+        }
+	
 	for (i = 0; i < phys_avail.n_regions - 1; ++i) {
 		start = phys_avail.regions[i].address;
 		end = start + phys_avail.regions[i].size;
@@ -535,6 +587,7 @@ void mem_init(unsigned long start_mem, unsigned long end_mem)
 	/* mark usable pages in the mem_map[] */
 	start_mem = PAGE_ALIGN(start_mem);
 
+#ifndef CONFIG_8xx
 	remove_mem_piece(&phys_avail, __pa(avail_start),
 			 start_mem - avail_start, 1);
 
@@ -559,7 +612,52 @@ void mem_init(unsigned long start_mem, unsigned long end_mem)
 			clear_bit(PG_reserved, &mem_map[MAP_NR(a)].flags);
 	}
 	prom_trashed = 1;
+#else /* CONFIG_8xx */
+	/* When we get here, all of the page maps have been set up and
+         * Linux thinks we have contiguous memory.  Since the MBX can
+         * have memory holes, we need to compensate for that here.
+         * The memory holes are currently pages marked reserved (all
+         * pages right now are marked reserved).
+         * All of the memory allocated by the kernel up to this point
+         * had to come from region 0.
+         */
 
+        /* First, unreserve all memory from the page following start_mem
+         * to the end of region 0.
+         */
+        for (addr = start_mem + PAGE_SIZE ;
+              addr < (ulong) __va(phys_mem.regions[0].size);
+                addr += PAGE_SIZE) {
+                        clear_bit(PG_reserved, &mem_map[MAP_NR(addr)].flags);
+        }
+
+        /* Now add any additional regions to the system.
+        */
+        for (i = 1; i < phys_avail.n_regions; ++i) {
+                a = (unsigned long) __va(phys_avail.regions[i].address);
+                lim = a + phys_avail.regions[i].size;
+                a = PAGE_ALIGN(a);
+                for (; a < lim; a += PAGE_SIZE)
+                        clear_bit(PG_reserved, &mem_map[MAP_NR(a)].flags);
+        }
+        phys_avail.n_regions = 0;       /* Nothing available, kernel owns */
+        /* Count up the size of the holes.  We look for the space
+         * between the end of one region and the start of the next.
+         */
+        lim = 0;
+        for (i = 0; i < phys_mem.n_regions-1; ++i) {
+                a = (unsigned long) phys_mem.regions[i].address;
+                a += phys_mem.regions[i].size;
+                lim += phys_mem.regions[i+1].address - a;
+        }
+
+        /* It appears that num_physpages is only used for quota checking,
+         * when pages are locked down.  We subtract the size of the holes
+         * from it now.
+         */
+        num_physpages -= lim/PAGE_SIZE;
+#endif /* CONFIG_8xx */
+	
 	for (addr = PAGE_OFFSET; addr < end_mem; addr += PAGE_SIZE) {
 		if (PageReserved(mem_map + MAP_NR(addr))) {
 			if (addr < (ulong) etext)
@@ -636,6 +734,7 @@ void si_meminfo(struct sysinfo *val)
 	return;
 }
 
+#ifndef CONFIG_8xx
 union ubat {			/* BAT register values to be loaded */
 	BAT	bat;
 	P601_BAT bat_601;
@@ -734,7 +833,7 @@ unsigned long *prep_find_end_of_memory(void)
 
 	return (__va(total));
 }
-
+#endif /* CONFIG_8xx */
 
 /*
  * Map in all of physical memory starting at KERNELBASE.
@@ -747,6 +846,7 @@ static void mapin_ram()
 	unsigned long tot, bl, done;
 	unsigned long v, p, s, f;
 
+#ifndef CONFIG_8xx
 #ifndef MAP_RAM_WITH_SEGREGS
 	/* Set up BAT2 and if necessary BAT3 to cover RAM. */
 	tot = (unsigned long)end_of_DRAM - KERNELBASE;
@@ -776,6 +876,27 @@ static void mapin_ram()
 				/* On the powerpc, no user access
 				   forces R/W kernel access */
 				f |= _PAGE_USER;
+#else	/* CONFIG_8xx */
+            for (i = 0; i < phys_mem.n_regions; ++i) {
+                    v = (ulong)__va(phys_mem.regions[i].address);
+                    p = phys_mem.regions[i].address;
+                    for (s = 0; s < phys_mem.regions[i].size; s += PAGE_SIZE) {
+                        /* On the MPC8xx, we want the page shared so we
+                         * don't get ASID compares on kernel space.
+                         */
+                            f = _PAGE_PRESENT | _PAGE_ACCESSED | _PAGE_SHARED;
+
+                        /* I don't really need the rest of this code, but
+                         * I grabbed it because I think the line:
+                         *      f |= _PAGE_USER
+                         * is incorrect.  It needs to be set to bits we
+                         * don't define to cause a kernel read-only.  On
+                         * the MPC8xx, the PAGE_DIRTY takes care of that
+                         * for us (along with the RW software state).
+                         */
+                            if ((char *) v < _stext || (char *) v >= etext)
+                                    f |= _PAGE_RW | _PAGE_DIRTY | _PAGE_HWWRITE;
+#endif /* CONFIG_8xx */
 			map_page(&init_task, v, p, f);
 			v += PAGE_SIZE;
 			p += PAGE_SIZE;
@@ -783,6 +904,7 @@ static void mapin_ram()
 	}	    
 }
 
+#ifndef CONFIG_8xx
 /*
  * Initialize the hash table and patch the instructions in head.S.
  */
@@ -862,7 +984,7 @@ static void hash_init(void)
 		Hash_end = 0;
 
 }
-
+#endif /* CONFIG_8xx */
 
 /*
  * Do very early mm setup such as finding the size of memory
@@ -874,6 +996,7 @@ static void hash_init(void)
 void
 MMU_init(void)
 {
+#ifndef CONFIG_8xx
 	if (have_of)
 		end_of_DRAM = pmac_find_end_of_memory();
 	else /* prep */
@@ -907,6 +1030,21 @@ MMU_init(void)
 		break;
 	}
 	ioremap_bot = ioremap_base;
+#else /* CONFIG_8xx */
+
+        /* Map in all of RAM starting at KERNELBASE */
+        mapin_ram();
+
+        /* Now map in some of the I/O space that is generically needed
+         * or shared with multiple devices.
+         * All of this fits into the same 4Mbyte region, so it only
+         * requires one page table page.
+         */
+        ioremap(NVRAM_ADDR, NVRAM_SIZE);
+        ioremap(MBX_CSR_ADDR, MBX_CSR_SIZE);
+        ioremap(MBX_IMAP_ADDR, MBX_IMAP_SIZE);
+        ioremap(PCI_CSR_ADDR, PCI_CSR_SIZE);
+#endif /* CONFIG_8xx */
 }
 
 static void *
@@ -1017,6 +1155,7 @@ map_page(struct task_struct *tsk, unsigned long va,
 	/* Use upper 10 bits of VA to index the first level map */
 	pd = (pmd_t *) (tsk->mm->pgd + (va >> PGDIR_SHIFT));
 	if (pmd_none(*pd)) {
+#ifndef CONFIG_8xx
 		/*
 		 * Need to allocate second-level table, but first
 		 * check whether this address is already mapped by
@@ -1029,13 +1168,16 @@ map_page(struct task_struct *tsk, unsigned long va,
 				return;
 			}
 		}
+#endif /* CONFIG_8xx */
 		pg = (pte_t *) MMU_get_page();
 		pmd_val(*pd) = (unsigned long) pg;
 	}
 	/* Use middle 10 bits of VA to index the second-level map */
 	pg = pte_offset(pd, va);
 	set_pte(pg, mk_pte_phys(pa & PAGE_MASK, __pgprot(flags)));
+#ifndef CONFIG_8xx
 	flush_hash_page(0, va);
+#endif	
 }
 
 /*
@@ -1058,8 +1200,12 @@ map_page(struct task_struct *tsk, unsigned long va,
 void
 local_flush_tlb_all(void)
 {
+#ifndef CONFIG_8xx
 	memset(Hash, 0, Hash_size);
 	_tlbia();
+#else
+	asm volatile ("tlbia" : : );
+#endif
 }
 
 /*
@@ -1070,21 +1216,29 @@ local_flush_tlb_all(void)
 void
 local_flush_tlb_mm(struct mm_struct *mm)
 {
+#ifndef CONFIG_8xx
 	mm->context = NO_CONTEXT;
 	if (mm == current->mm) {
 		get_mmu_context(current);
 		/* done by get_mmu_context() now -- Cort */
 		/*set_context(current->mm->context);*/
 	}
+#else
+	asm volatile ("tlbia" : : );
+#endif
 }
 
 void
 local_flush_tlb_page(struct vm_area_struct *vma, unsigned long vmaddr)
 {
+#ifndef CONFIG_8xx
 	if (vmaddr < TASK_SIZE)
 		flush_hash_page(vma->vm_mm->context, vmaddr);
 	else
 		flush_hash_page(0, vmaddr);
+#else
+	asm volatile ("tlbia" : : );
+#endif
 }
 
 
@@ -1098,6 +1252,7 @@ local_flush_tlb_page(struct vm_area_struct *vma, unsigned long vmaddr)
 void
 local_flush_tlb_range(struct mm_struct *mm, unsigned long start, unsigned long end)
 {
+#ifndef CONFIG_8xx
 	start &= PAGE_MASK;
 
 	if (end - start > 20 * PAGE_SIZE)
@@ -1110,6 +1265,9 @@ local_flush_tlb_range(struct mm_struct *mm, unsigned long start, unsigned long e
 	{
 		flush_hash_page(mm->context, start);
 	}
+#else
+	asm volatile ("tlbia" : : );
+#endif
 }
 
 /*
@@ -1121,6 +1279,7 @@ local_flush_tlb_range(struct mm_struct *mm, unsigned long start, unsigned long e
 void
 mmu_context_overflow(void)
 {
+#ifndef CONFIG_8xx
 	struct task_struct *tsk;
 
 	printk(KERN_DEBUG "mmu_context_overflow\n");
@@ -1135,6 +1294,12 @@ mmu_context_overflow(void)
 	/* make sure current always has a context */
 	current->mm->context = MUNGE_CONTEXT(++next_mmu_context);
 	set_context(current->mm->context);
+#else
+	/* We set the value to -1 because it is pre-incremented before
+	 * before use.
+	 */
+	next_mmu_context = -1;
+#endif
 }
 
 #if 0
@@ -1190,4 +1355,3 @@ void local_flush_cache_range(struct mm_struct *mm, unsigned long start,
 		asm volatile("dcbf %0,%1\n\ticbi %0,%1\n\t" :: "r" (i), "r" (0));
 }
 #endif
-
