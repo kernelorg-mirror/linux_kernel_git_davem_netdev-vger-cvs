@@ -77,9 +77,7 @@ struct file_operations ufs_file_operations = {
 	read:		generic_file_read,
 	write:		generic_file_write,
 	mmap:		generic_file_mmap,
-#if 0
 	open:           generic_file_open,
-#endif
 };
 
 struct inode_operations ufs_file_inode_operations = {
