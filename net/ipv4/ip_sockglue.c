@@ -5,7 +5,7 @@
  *
  *		The IP to API glue.
  *		
- * Version:	$Id: ip_sockglue.c,v 1.55 2000-12-13 18:31:48 davem Exp $
+ * Version:	$Id: ip_sockglue.c,v 1.56 2001-02-18 09:07:58 davem Exp $
  *
  * Authors:	see ip.c
  *
@@ -663,7 +663,9 @@ int ip_getsockopt(struct sock *sk, int level, int optname, char *optval, int *op
 
 	if(get_user(len,optlen))
 		return -EFAULT;
-
+	if(len < 0)
+		return -EINVAL;
+		
 	lock_sock(sk);
 
 	switch(optname)	{

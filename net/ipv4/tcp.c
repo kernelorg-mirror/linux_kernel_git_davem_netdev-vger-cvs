@@ -5,7 +5,7 @@
  *
  *		Implementation of the Transmission Control Protocol(TCP).
  *
- * Version:	$Id: tcp.c,v 1.188 2001-02-13 01:17:26 davem Exp $
+ * Version:	$Id: tcp.c,v 1.189 2001-02-18 09:07:58 davem Exp $
  *
  * Authors:	Ross Biro, <bir7@leland.Stanford.Edu>
  *		Fred N. van Kempen, <waltje@uWalt.NL.Mugnet.ORG>
@@ -2450,7 +2450,7 @@ int tcp_setsockopt(struct sock *sk, int level, int optname, char *optval,
 		tp->defer_accept = 0;
 		if (val > 0) {
 			/* Translate value in seconds to number of retransmits */
-			while (val > ((TCP_TIMEOUT_INIT/HZ)<<tp->defer_accept))
+			while (tp->defer_accept < 32 && val > ((TCP_TIMEOUT_INIT/HZ)<<tp->defer_accept))
 				tp->defer_accept++;
 			tp->defer_accept++;
 		}
@@ -2491,6 +2491,9 @@ int tcp_getsockopt(struct sock *sk, int level, int optname, char *optval,
 		return -EFAULT;
 
 	len = min(len, sizeof(int));
+	
+	if(len < 0)
+		return -EINVAL;
 
 	switch(optname) {
 	case TCP_MAXSEG:
