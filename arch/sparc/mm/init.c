@@ -1,4 +1,4 @@
-/*  $Id: init.c,v 1.74 2000-01-17 12:17:39 anton Exp $
+/*  $Id: init.c,v 1.75 2000-01-21 05:38:09 anton Exp $
  *  linux/arch/sparc/mm/init.c
  *
  *  Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -47,7 +47,7 @@ struct pgtable_cache_struct pgt_quicklists;
 /* References to section boundaries */
 extern char __init_begin, __init_end, _start, end, etext , edata;
 
-static unsigned long totalram_pages = 0;
+unsigned long totalram_pages = 0;
 
 /*
  * BAD_PAGE is the page that is used for page faults when linux
