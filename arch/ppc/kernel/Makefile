@@ -41,7 +41,7 @@ O_OBJS += prep_time.o pmac_time.o chrp_time.o \
 	  prep_pci.o pmac_pci.o chrp_pci.o \
 	  residual.o prom.o open_pic.o feature.o \
 	  prep_nvram.o i8259.o pmac_pic.o indirect_pci.o \
-	  # gemini_pci.o gemini_prom.o gemini_setup.o # mpic_pic.o
+	  gemini_pci.o gemini_prom.o gemini_setup.o
 OX_OBJS += chrp_setup.o prep_setup.o
 endif
 endif

@@ -1,5 +1,5 @@
 /*
- * $Id: prom.c,v 1.66 1999/08/04 18:39:29 cort Exp $
+ * $Id: prom.c,v 1.67 1999/08/12 19:51:33 cort Exp $
  *
  * Procedures for interfacing to the Open Firmware PROM on
  * Power Macintosh computers.
@@ -1331,6 +1331,7 @@ call_rtas(const char *service, int nargs, int nret,
 
 	save_flags(s);
 	cli();
+	
 	enter_rtas((void *)__pa(&u));
 	restore_flags(s);
 	if (nret > 1 && outputs != NULL)

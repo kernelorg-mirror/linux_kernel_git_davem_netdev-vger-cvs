@@ -1,5 +1,5 @@
 /*
- * $Id: setup.c,v 1.142 1999/08/12 19:51:39 cort Exp $
+ * $Id: setup.c,v 1.143 1999/08/22 12:31:00 paulus Exp $
  * Common prep/pmac/chrp boot and setup code.
  */
 
@@ -484,11 +484,9 @@ identify_machine(unsigned long r3, unsigned long r4, unsigned long r5,
                 mbx_init(r3, r4, r5, r6, r7);
                 break;
 #endif
-#ifdef CONFIG_GEMINI
 	case _MACH_gemini:
 		gemini_init(r3, r4, r5, r6, r7);
 		break;
-#endif
 	default:
 		printk("Unknown machine type in identify_machine!\n");
 	}
