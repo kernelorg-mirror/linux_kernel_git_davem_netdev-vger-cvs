@@ -26,6 +26,8 @@
 #include <asm/io.h>
 #include <asm/processor.h>
 #include <asm/openprom.h>   /* for console registration + cheese */
+#include <asm/page.h>
+#include <asm/pgtable.h>
 
 extern void get_idprom(void);
 extern unsigned long probe_devices(unsigned long);
@@ -110,9 +112,11 @@ void prom_sync_me(void)
  */
 
 extern void register_console(void (*proc)(const char *));
+extern void load_mmu(void);
 extern unsigned int prom_iface_vers, end_of_phys_memory;
 extern char cputypval;
 char sparc_command_line[256];  /* Should be enough */
+enum sparc_cpu sparc_cpu_model;
 
 void setup_arch(char **cmdline_p,
 	unsigned long * memory_start_p, unsigned long * memory_end_p)
@@ -205,6 +209,7 @@ void setup_arch(char **cmdline_p,
 	init_task.mm->end_code = TASK_SIZE + (unsigned long) &etext;
 	init_task.mm->end_data = TASK_SIZE + (unsigned long) &edata;
 	init_task.mm->brk = TASK_SIZE + (unsigned long) &end;
+	init_task.mm->mmap->vm_page_prot = PAGE_SHARED;
 
 	/* Set prom sync hook pointer */
 	(*(romvec->pv_synchook)) = prom_sync_me;
@@ -214,6 +219,9 @@ void setup_arch(char **cmdline_p,
 	flush_user_windows();
 	printk("done\n");
 #endif
+
+	/* Set pointers to memory management routines. */
+	load_mmu();
 
 	for(counter=1; counter<NR_TASKS; counter++) {
 		task[counter] = NULL;
