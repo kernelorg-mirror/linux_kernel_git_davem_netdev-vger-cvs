@@ -1,4 +1,4 @@
-# $Id: config.in,v 1.16 1996-07-08 11:40:08 ecd Exp $
+# $Id: config.in,v 1.17 1996-07-14 02:41:48 tridge Exp $
 # For a description of the syntax of this configuration file,
 # see the Configure script.
 #
@@ -18,7 +18,13 @@ comment 'General setup'
 
 bool 'Support for AP1000 multicomputer' CONFIG_AP1000
 
-if [ "$CONFIG_AP1000" = "n" ]; then
+if [ "$CONFIG_AP1000" = "y" ]; then
+	define_bool CONFIG_NO_KEYBOARD y
+	define_bool CONFIG_APFDDI y
+	define_bool CONFIG_APBLOCK y
+	define_bool CONFIG_APBIF y
+	define_bool CONFIG_DDV y
+else
 	# Global things across all Sun machines.
 	define_bool CONFIG_SBUS y
 	define_bool CONFIG_SBUSCHAR y
@@ -32,7 +38,6 @@ if [ "$CONFIG_AP1000" = "n" ]; then
 	source drivers/sbus/char/Config.in
 fi
 
-define_bool CONFIG_NET_ALIAS n
 define_bool CONFIG_BINFMT_AOUT y
 
 
