@@ -168,6 +168,7 @@ struct old_floppy_raw_cmd {
 #include <linux/blk.h>
 #include <linux/cdrom.h> /* for the compatibility eject ioctl */
 
+#undef TRACE_FLOPPY_HARDINT
 
 #ifndef FLOPPY_MOTOR_MASK
 #define FLOPPY_MOTOR_MASK 0xf0
@@ -1608,14 +1609,13 @@ static void recal_interrupt(void)
 static void unexpected_floppy_interrupt(void)
 {
 	int i;
-	if (initialising)
-		return;
 	if (print_unex){
 		DPRINT("unexpected interrupt\n");
 		if (inr >= 0)
 			for (i=0; i<inr; i++)
 				printk("%d %x\n", i, reply_buffer[i]);
 	}
+	FDCS->reset = 0;        /* Allow SENSEI to be sent. */
 	while(1){
 		output_byte(FD_SENSEI);
 		inr=result();
@@ -1728,8 +1728,6 @@ static void reset_fdc(void)
 
 #ifdef __sparc__
 	fd_outb(0x80, FD_STATUS);
-	udelay(10);
-	fd_outb(0x0, FD_STATUS);
 	udelay(10);
 #else
 
@@ -2072,11 +2070,7 @@ static void setup_format_params(int track)
 	raw_cmd->flags = FD_RAW_WRITE | FD_RAW_INTR | FD_RAW_SPIN |
 			/*FD_RAW_NEED_DISK |*/ FD_RAW_NEED_SEEK;
 	/* XXX  0x40 means perpendicular mode. Probably harmless. */
-#if 0
-	raw_cmd->rate = floppy->rate & 0x3;
-#else
 	raw_cmd->rate = floppy->rate & 0x43;
-#endif
 	raw_cmd->cmd_count = NR_F;
 	COMMAND = FM_MODE(floppy,FD_FORMAT);
 	DR_SELECT = UNIT(current_drive) + PH_HEAD(floppy,format_req.head);
@@ -2779,7 +2773,7 @@ static void do_fd_request(void)
 		is_alive("do fd request, old request running");
 		return;
 	}
-	lock_fdc(MAXTIMEOUT,0);
+	lock_fdc(-2,0);
 	process_fd_request();
 	is_alive("do fd request");
 }
@@ -2887,6 +2881,39 @@ static inline const char *drive_name(int type, int drive)
 		return "(null)";
 }
 
+static void floppy_eject_redo(void)
+{
+	set_dor(FDC(current_drive), ~0x90, 0);
+}
+
+static struct cont_t eject_cont={
+	success_and_wakeup,
+	floppy_eject_redo,
+	generic_failure,
+	generic_done };
+
+static int fd_eject(int drive)
+{
+
+	floppy_grab_irq_and_dma();  /* Do it before lock_fdc() or stack will blo
+w */
+
+	cont = &eject_cont;
+	LOCK_FDC(drive,1);    /* This triggers fd_timeout. */
+	set_dor(FDC(drive), ~0, 0x90);
+	unlock_fdc();         /* Disables fd_timeout */
+
+	udelay(1000);
+	cont = 0;
+	set_dor(FDC(drive), ~0x90, 0);
+
+	/* USETF(FD_DISK_CHANGED); */
+	/* USETF(FD_VERIFY); */
+
+	floppy_release_irq_and_dma();
+
+	return 0;
+}
 
 /* raw commands */
 static void raw_cmd_done(int flag)
@@ -3336,21 +3363,12 @@ static int fd_ioctl(struct inode *inode, struct file *filp, unsigned int cmd,
 			if(UDRS->fd_ref != 1)
 				/* somebody else has this drive open */
 				return -EBUSY;
-			LOCK_FDC(drive,1);
 			printk("ejecting the disk\n");
-#if 1
 			ret=fd_eject(); /* do the actual eject. Fails on
 					 * non-Sparc archtitectures */
-#else
-			/* xxx hinted that bit 0x80 of the DOR should be
-			 * used... */			   
-			set_dor(FDC(drive), ~0, 0x80);
-			udelay(1000);
-			set_dor(FDC(drive), ~0x80, 0);
-#endif
 			USETF(FD_DISK_CHANGED);
 			USETF(FD_VERIFY);
-			process_fd_request();
+			process_fd_request();	/* ??? */
 			return ret;			
 		case FDCLRPRM:
 			LOCK_FDC(drive,1);
@@ -4024,8 +4042,12 @@ int floppy_init(void)
 	if (have_no_fdc) {
 		DPRINT("no floppy controllers found\n");
 		unregister_blkdev(MAJOR_NR,"fd");
-	} else
+	} else {
 		virtual_dma_init();
+#ifdef __sparc__
+		fd_eject(0);
+#endif
+	}
 	return have_no_fdc;
 }
 

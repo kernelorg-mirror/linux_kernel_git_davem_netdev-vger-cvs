@@ -1,4 +1,4 @@
-/* $Id: entry.S,v 1.87 1996-04-08 08:33:43 davem Exp $
+/* $Id: entry.S,v 1.88 1996-04-16 09:46:36 zaitcev Exp $
  * arch/sparc/kernel/entry.S:  Sparc trap low-level entry points.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -214,18 +214,30 @@ floppy_tdone:
 	/* Flip terminal count pin */
 	set	C_LABEL(auxio_register), %l4
 	ld	[%l4], %l4
-	ldub	[%l4], %l5
-	or	%l5, 0xf4, %l5
-	stb	%l5, [%l4]
 
+	set	C_LABEL(sparc_cpu_model), %l5
+	ld	[%l5], %l5
+	subcc   %l5, 1, %g0		/* enum { sun4c = 1 }; */
+	be	1f
+	 ldub	[%l4], %l5
+
+	or	%l5, 0xc2, %l5
+	stb	%l5, [%l4]
+	andn    %l5, 0x02, %l5
+	b	2f
+	 nop
+
+1:
+	or      %l5, 0xf4, %l5
+	stb     %l5, [%l4]
+	andn    %l5, 0x04, %l5
+
+2:
 	/* Kill some time so the bits set */
 	WRITE_PAUSE
 	WRITE_PAUSE
 
-	ldub	[%l4], %l5
-	andn	%l5, 0x04, %l5
-	or	%l5, 0xf0, %l5
-	stb	%l5, [%l4]
+	stb     %l5, [%l4]
 
 	/* Prevent recursion */
 	sethi	%hi(C_LABEL(doing_pdma)), %l4
