@@ -819,6 +819,7 @@ static void fbcon_redraw(struct vc_data *conp, struct display *p,
     unsigned short *d = (unsigned short *)
 	(conp->vc_origin + conp->vc_size_row * line);
     unsigned short *s = d + offset;
+
     while (count--) {
 	unsigned short *start = s;
 	unsigned short *le = (unsigned short *)
@@ -832,14 +833,16 @@ static void fbcon_redraw(struct vc_data *conp, struct display *p,
 	    if (attr != (c & 0xff00)) {
 		attr = c & 0xff00;
 		if (s > start) {
-		    p->dispsw->putcs(conp, p, start, s - start, line, x);
+		    p->dispsw->putcs(conp, p, start, s - start,
+				     real_y(p, line), x);
 		    x += s - start;
 		    start = s;
 		}
 	    }
 	    if (c == scr_readw(d)) {
 	    	if (s > start) {
-	    	    p->dispsw->putcs(conp, p, start, s - start, line, x);
+	    	    p->dispsw->putcs(conp, p, start, s - start,
+				     real_y(p, line), x);
 		    x += s - start + 1;
 		    start = s + 1;
 	    	} else {
@@ -852,7 +855,7 @@ static void fbcon_redraw(struct vc_data *conp, struct display *p,
 	    d++;
 	} while (s < le);
 	if (s > start)
-	    p->dispsw->putcs(conp, p, start, s - start, line, x);
+	    p->dispsw->putcs(conp, p, start, s - start, real_y(p, line), x);
 	if (offset > 0)
 		line++;
 	else {
@@ -870,6 +873,7 @@ void fbcon_redraw_bmove(struct display *p, int sy, int sx, int dy, int dx, int h
     if (sy != dy)
     	panic("fbcon_redraw_bmove width sy != dy");
     /* h will be always 1, but it does not matter if we are more generic */
+
     while (h-- > 0) {
 	struct vc_data *conp = p->conp;
 	unsigned short *d = (unsigned short *)
@@ -983,8 +987,8 @@ static int fbcon_scroll(struct vc_data *conp, int t, int b, int dir,
 	    case __SCROLL_YREDRAW:
 	    redraw_up:
 		fbcon_redraw(conp, p, t, b-t-count, count*conp->vc_cols);
-		p->dispsw->clear(conp, p, b-count, 0, count,
-		    		 conp->vc_cols);
+		p->dispsw->clear(conp, p, real_y(p, b-count), 0,
+				 count, conp->vc_cols);
 		scr_memsetw((unsigned short *)(conp->vc_origin + 
 		    	    conp->vc_size_row * (b-count)), 
 		    	    conp->vc_video_erase_char,
@@ -1000,7 +1004,8 @@ static int fbcon_scroll(struct vc_data *conp, int t, int b, int dir,
 	    case __SCROLL_YMOVE:
 		p->dispsw->bmove(p, t, 0, t+count, 0, b-t-count,
 				 conp->vc_cols);
-		p->dispsw->clear(conp, p, t, 0, count, conp->vc_cols);
+		p->dispsw->clear(conp, p, t, 0,
+				 count, conp->vc_cols);
 		break;
 
 	    case __SCROLL_YWRAP:
@@ -1041,7 +1046,8 @@ static int fbcon_scroll(struct vc_data *conp, int t, int b, int dir,
 	    case __SCROLL_YREDRAW:
 	    redraw_down:
 		fbcon_redraw(conp, p, b - 1, b-t-count, -count*conp->vc_cols);
-		p->dispsw->clear(conp, p, t, 0, count, conp->vc_cols);
+		p->dispsw->clear(conp, p, real_y(p, t), 0,
+				 count, conp->vc_cols);
 	    	scr_memsetw((unsigned short *)(conp->vc_origin + 
 	    		    conp->vc_size_row * t), 
 	    		    conp->vc_video_erase_char,
