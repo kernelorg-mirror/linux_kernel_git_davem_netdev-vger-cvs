@@ -364,7 +364,6 @@ static void handle_stop_signal(int sig, struct task_struct *t)
 			recalc_sigpending(t);
 		break;
 	}
-	return 0;
 }
 
 static int deliver_signal(int sig, struct siginfo *info, struct task_struct *t)
