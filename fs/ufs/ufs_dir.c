@@ -6,7 +6,7 @@
  * Laboratory for Computer Science Research Computing Facility
  * Rutgers, The State University of New Jersey
  *
- * $Id: ufs_dir.c,v 1.3 1996-04-25 09:12:00 davem Exp $
+ * $Id: ufs_dir.c,v 1.4 1996-04-26 17:39:17 davem Exp $
  *
  */
 
@@ -16,13 +16,6 @@
 extern int ufs_lookup (struct inode *, const char *, int, struct inode **);
 extern int ufs_bmap (struct inode *, int);
 extern void ufs_print_inode (struct inode *);
-
-static int ufs_dir_read (struct inode * inode, struct file * filp,
-	                 char * buf, int count)
-{
-	/* XXX - probably allow this for root, EISDIR for normal users */
-	return -EISDIR;
-}
 
 /*
  * This is blatantly stolen from ext2fs
@@ -148,18 +141,17 @@ revalidate:
 	return 0;
 }
 
-
 static struct file_operations ufs_dir_operations = {
 	NULL,			/* lseek */
-	&ufs_dir_read,		/* read */
+	NULL,			/* read */
 	NULL,			/* write */
-	&ufs_readdir,		/* readdir */
+	ufs_readdir,		/* readdir */
 	NULL,			/* select */
 	NULL,			/* ioctl */
 	NULL,			/* mmap */
 	NULL,			/* open */
 	NULL,			/* release */
-	&file_fsync,		/* fsync */
+	file_fsync,		/* fsync */
 	NULL,			/* fasync */
 	NULL,			/* check_media_change */
 	NULL,			/* revalidate */
@@ -168,7 +160,7 @@ static struct file_operations ufs_dir_operations = {
 struct inode_operations ufs_dir_inode_operations = {
 	&ufs_dir_operations,	/* default directory file operations */
 	NULL,			/* create */
-	&ufs_lookup,		/* lookup */
+	ufs_lookup,		/* lookup */
 	NULL,			/* link */
 	NULL,			/* unlink */
 	NULL,			/* symlink */

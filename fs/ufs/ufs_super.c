@@ -6,7 +6,7 @@
  * Laboratory for Computer Science Research Computing Facility
  * Rutgers, The State University of New Jersey
  *
- * $Id: ufs_super.c,v 1.3 1996-04-25 09:12:09 davem Exp $
+ * $Id: ufs_super.c,v 1.4 1996-04-26 17:39:22 davem Exp $
  *
  */
 
@@ -26,18 +26,18 @@ extern void ufs_read_inode(struct inode * inode);
 extern void ufs_put_inode(struct inode * inode);
 
 static struct super_operations ufs_super_ops = {
-	&ufs_read_inode,
+	ufs_read_inode,
 	NULL,			/* notify_change() */
 	NULL,			/* XXX - ufs_write_inode() */
-	&ufs_put_inode,
-	&ufs_put_super,
+	ufs_put_inode,
+	ufs_put_super,
 	NULL,			/* XXX - ufs_write_super() */
-	&ufs_statfs,
+	ufs_statfs,
 	NULL,			/* XXX - ufs_remount() */
 };
 
 static struct file_system_type ufs_fs_type = {
-	&ufs_read_super, "ufs", 1, NULL
+	ufs_read_super, "ufs", 1, NULL
 };
 
 int

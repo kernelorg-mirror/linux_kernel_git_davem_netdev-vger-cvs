@@ -6,7 +6,7 @@
  * Laboratory for Computer Science Research Computing Facility
  * Rutgers, The State University of New Jersey
  *
- * $Id: ufs_file.c,v 1.3 1996-04-25 09:12:02 davem Exp $
+ * $Id: ufs_file.c,v 1.4 1996-04-26 17:39:20 davem Exp $
  *
  */
 
@@ -94,18 +94,17 @@ int ufs_bmap (struct inode * inode, int block)
 	return(0);
 }
 
-
 static struct file_operations ufs_file_operations = {
 	NULL,			/* lseek */
-	&generic_file_read,	/* read */
+	generic_file_read,	/* read */
 	NULL,			/* write */
 	NULL,			/* readdir */
 	NULL,			/* select */
 	NULL,			/* ioctl */
-	&generic_file_mmap,	/* mmap */
+	generic_file_mmap,	/* mmap */
 	NULL,			/* open */
 	NULL,			/* release */
-	&file_fsync,		/* fsync */  /* XXX - is this ok? */
+	file_fsync,		/* fsync */
 	NULL,			/* fasync */
 	NULL,			/* check_media_change */
 	NULL,			/* revalidate */
@@ -124,9 +123,9 @@ struct inode_operations ufs_file_inode_operations = {
 	NULL,			/* rename */
 	NULL,			/* readlink */
 	NULL,			/* follow_link */
-	&generic_readpage,	/* readpage */
+	generic_readpage,	/* readpage */
 	NULL,			/* writepage */
-	&ufs_bmap,		/* bmap */
+	ufs_bmap,		/* bmap */
 	NULL,			/* truncate */
 	NULL,			/* permission */
 	NULL,			/* smap */
