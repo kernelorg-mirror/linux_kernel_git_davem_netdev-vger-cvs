@@ -104,10 +104,10 @@ extern void (*set_pte)(pte_t *pteptr, pte_t pteval);
 #define MAP_NR(addr) ((((unsigned long) (addr)) - PAGE_OFFSET) >> PAGE_SHIFT)
 
 typedef struct {
-  unsigned count:24,
-           age:6,
-           dirty:1,
-           reserved:1,
+	unsigned count:24,
+                 age:6,
+                 dirty:1,
+                 reserved:1,
 } mem_map_t;
 #endif /* !(__ASSEMBLY__) */
 
