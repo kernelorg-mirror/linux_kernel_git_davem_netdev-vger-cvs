@@ -21,9 +21,7 @@
 #define __LINUX_BIO_H
 
 /* Platforms may set this to teach the BIO layer about IOMMU hardware. */
-#if 0
 #include <asm/io.h>
-#endif
 #ifndef BIO_VMERGE_BOUNDARY
 #define BIO_VMERGE_BOUNDARY	0
 #endif
