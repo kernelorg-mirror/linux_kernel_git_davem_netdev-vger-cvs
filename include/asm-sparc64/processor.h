@@ -1,4 +1,4 @@
-/* $Id: processor.h,v 1.8 1997-03-04 16:27:33 jj Exp $
+/* $Id: processor.h,v 1.9 1997-03-13 16:25:04 jj Exp $
  * include/asm-sparc64/processor.h
  *
  * Copyright (C) 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -90,7 +90,7 @@ struct thread_struct {
 /* FPU status, FPU qdepth, FPU queue */ 				\
    0,          0,          { { 0, 0, }, }, 				\
 /* user_globals */ 							\
-   { 0, 0, 0, 0, 0, 0, 0, 0, 0 }, 					\
+   { 0, 0, 0, 0, 0, 0, 0, 0 }, 						\
 /* ksp, kpc */ 								\
    0,   0, 								\
 /* reg_window */							\

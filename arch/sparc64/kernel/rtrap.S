@@ -1,4 +1,4 @@
-/* $Id: rtrap.S,v 1.3 1997-03-13 08:24:02 jj Exp $
+/* $Id: rtrap.S,v 1.4 1997-03-13 16:24:55 jj Exp $
  * rtrap.S: Preparing for return from trap on Sparc V9.
  *
  * Copyright (C) 1997 Jakub Jelinek (jj@sunsite.mff.cuni.cz)
@@ -17,10 +17,11 @@ rtrap:
 	sethi	%hi(bh_active), %l2
 	brz,pt	%l1, 2f
 	 or	%l2, %lo(bh_active), %l2
-	add	%l2, %g4, %l2
+	sethi	%hi(bh_mask), %l1
+	or	%l1, %lo(bh_mask), %l1
 1:
 	ldx	[%l2 + %g4], %l3
-	ldx	[%l2 + (bh_mask - bh_active)], %l4
+	ldx	[%l1 + %g4], %l4
 	andcc	%l3, %l4, %g0
 	be,pt	%xcc, 2f
 	 mov	1, %l7

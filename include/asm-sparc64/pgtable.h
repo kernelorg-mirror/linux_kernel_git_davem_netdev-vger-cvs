@@ -1,4 +1,4 @@
-/* $Id: pgtable.h,v 1.12 1997-03-11 17:37:22 jj Exp $
+/* $Id: pgtable.h,v 1.13 1997-03-13 16:25:05 jj Exp $
  * pgtable.h: SpitFire page table operations.
  *
  * Copyright 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -87,8 +87,9 @@
 #define PAGE_NONE	__pgprot (_PAGE_VALID | _PAGE_CACHE | _PAGE_P | _PAGE_G | __ACCESS_BITS)
 #define PAGE_SHARED	__pgprot (_PAGE_VALID | _PAGE_CACHE | _PAGE_G | __ACCESS_BITS | _PAGE_W | _PAGE_WRITE)
 #define PAGE_COPY	__pgprot (_PAGE_VALID | _PAGE_CACHE | __ACCESS_BITS)
-#define PAGE_RDONLY	__pgprot (_PAGE_VALID | _PAGE_CACHE | __ACCESS_BITS)
+#define PAGE_READONLY	__pgprot (_PAGE_VALID | _PAGE_CACHE | __ACCESS_BITS)
 #define PAGE_KERNEL	__pgprot (_PAGE_VALID | _PAGE_CACHE | _PAGE_P | __ACCESS_BITS | __DIRTY_BITS)
+#define PAGE_INVALID	__pgprot (0)
 
 #define _PFN_MASK	_PAGE_PADDR
 
@@ -375,13 +376,13 @@ extern inline void SET_PAGE_DIR(struct task_struct *tsk, pgd_t *pgdir)
 	paddr = ((unsigned long) pgdir) - PAGE_OFFSET;
 
 	if(tsk->mm == current->mm) {
-		__asm__ __volatile__("
-			rdpr		%%pstate, %%g1
-			wrpr		%%g1, %2, %%pstate
+		__asm__ __volatile__ ("
+			rdpr		%%pstate, %%o4
+			wrpr		%%o4, %1, %%pstate
 			mov		%0, %%g7
-			wrpr		%%g1, 0x0, %%pstate
+			wrpr		%%o4, 0x0, %%pstate
 		" : : "r" (paddr), "i" (PSTATE_MG|PSTATE_IE)
-		  : "g1", "g2");
+		  : "o4");
 	}
 }
 
