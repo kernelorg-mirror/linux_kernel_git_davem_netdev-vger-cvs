@@ -1,4 +1,4 @@
-/* $Id: head.S,v 1.14 1997-03-10 12:28:07 jj Exp $
+/* $Id: head.S,v 1.15 1997-03-11 17:37:03 jj Exp $
  * head.S: Initial boot code for the Sparc64 port of Linux.
  *
  * Copyright (C) 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -182,8 +182,6 @@ sun4u_init:
 
 	call	prom_init
 	 mov	%o4, %o0			! OpenPROM cif handler
-
-	t	1
 
 	/* Off we go.... */
 	call	start_kernel

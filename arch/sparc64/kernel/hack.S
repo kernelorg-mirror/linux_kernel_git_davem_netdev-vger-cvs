@@ -3,11 +3,9 @@
    Hopefully will disappear quickly, once we get everything
    to compile... */
 	.text
+	.align	8
 	.globl	ROOT_DEV
 ROOT_DEV:	retl;nop
-
-	.globl	__strncmp
-__strncmp:	retl;nop
 
 	.globl	_stext
 _stext:	retl;nop
@@ -210,9 +208,6 @@ ipc_init:	retl;nop
 	.globl	jiffies
 jiffies:	retl;nop
 
-	.globl	kernel_enter_debugger
-kernel_enter_debugger:	retl;nop
-
 	.globl	kmalloc_init
 kmalloc_init:	retl;nop
 
@@ -231,12 +226,6 @@ linux32_syscall:	retl;nop
 	.globl	linux64_syscall
 linux64_syscall:	retl;nop
 
-	.globl	lookup_fault
-lookup_fault:	retl;nop
-
-	.globl	mem_init
-mem_init:	retl;nop
-
 	.globl	memcmp
 memcmp:	retl;nop
 
@@ -251,9 +240,6 @@ netbsd_syscall:	retl;nop
 
 	.globl	no_scroll
 no_scroll:	retl;nop
-
-	.globl	paging_init
-paging_init:	retl;nop
 
 	.globl	panic
 panic:	retl;nop
@@ -318,9 +304,6 @@ set_palette:	retl;nop
 	.globl	setcc
 setcc:	retl;nop
 
-	.globl	setup_arch
-setup_arch:	retl;nop
-
 	.globl	sock_init
 sock_init:	retl;nop
 
@@ -338,9 +321,6 @@ sparc64_itlb_refbit_catch:	retl;nop
 
 	.globl	st_setup
 st_setup:	retl;nop
-
-	.globl	strlen
-strlen:	retl;nop
 
 	.globl	sunos_syscall
 sunos_syscall:	retl;nop
@@ -360,3 +340,138 @@ trap_init:	retl;nop
 	.globl	vma_init
 vma_init:	retl;nop
  
+	.globl	proc_root_init
+proc_root_init:	retl;nop
+ 
+	.globl	show_free_areas
+show_free_areas:	retl;nop
+
+	.globl	sys_sync
+sys_sync:	retl;nop
+
+	.globl	breakpoint
+breakpoint:	retl;nop
+
+	.globl	get_cpuid
+get_cpuid:	retl;nop
+
+	.globl	mmu_info
+mmu_info:	retl;nop
+
+	.globl	linux_num_cpus
+linux_num_cpus:	retl;nop
+
+	.globl	halt
+halt:	retl;nop
+
+	.globl	rs_kgdb_hook
+rs_kgdb_hook:	retl;nop
+
+	.globl	console_fb_path
+console_fb_path:	retl;nop
+
+	.globl	initrd_end
+initrd_end:	retl;nop
+
+	.globl	sun_serial_setup
+sun_serial_setup:	retl;nop
+
+	.globl	__down
+__down:	retl;nop
+
+	.globl	__get_free_pages
+__get_free_pages:	retl;nop
+
+	.globl	__up
+__up:	retl;nop
+
+	.globl	bh_active
+bh_active:	retl;nop
+
+	.globl	buffermem
+buffermem:	retl;nop
+
+	.globl	ctx_free
+ctx_free:	.skip	16
+
+	.globl	ctx_list_pool
+ctx_list_pool:	.skip	16
+
+	.globl	ctx_used
+ctx_used:	.skip	16
+
+	.globl	die_if_kernel
+die_if_kernel:	retl;nop
+
+	.globl	do_no_page
+do_no_page:	retl;nop
+
+	.globl	do_wp_page
+do_wp_page:	retl;nop
+
+	.globl	free_pages
+free_pages:	retl;nop
+
+	.globl	free_pages_high
+free_pages_high:	retl;nop
+
+	.globl	free_pages_low
+free_pages_low:	retl;nop
+
+	.globl	handle_mm_fault
+handle_mm_fault:	retl;nop
+
+	.globl	high_memory
+high_memory:	retl;nop
+
+	.globl	interruptible_sleep_on
+interruptible_sleep_on:	retl;nop
+
+	.globl	kfree
+kfree:	retl;nop
+
+	.globl	kmalloc
+kmalloc:	retl;nop
+
+	.globl	load_mmu
+load_mmu:	retl;nop
+
+	.globl	max_mapnr
+max_mapnr:	retl;nop
+
+	.globl	mem_map
+mem_map:	retl;nop
+
+	.globl	min_free_pages
+min_free_pages:	retl;nop
+
+	.globl	nr_free_pages
+nr_free_pages:	retl;nop
+
+	.globl	nr_swap_pages
+nr_swap_pages:	retl;nop
+
+	.globl	num_physpages
+num_physpages:	retl;nop
+
+	.globl	oom
+oom:	retl;nop
+
+	.globl	send_sig
+send_sig:	retl;nop
+
+	.globl	show_buffers
+show_buffers:	retl;nop
+
+	.globl	show_net_buffers
+show_net_buffers:	retl;nop
+
+	.globl	swap_free
+swap_free:	retl;nop
+
+	.globl	task
+task:	retl;nop
+
+	.globl	wake_up
+wake_up:	retl;nop
+
