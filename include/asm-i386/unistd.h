@@ -189,8 +189,10 @@
 #define __NR_pwrite		181
 #define __NR_chown		182
 #define __NR_getcwd		183
-#define __NR_xstat		184
-#define __NR_xmknod		185
+#define __NR_capget		184
+#define __NR_capset		185
+#define __NR_xstat		186
+#define __NR_xmknod		187
 
 /* user-visible error numbers are in the range -1 - -122: see <asm-i386/errno.h> */
 

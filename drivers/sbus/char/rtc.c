@@ -1,4 +1,4 @@
-/* $Id: rtc.c,v 1.11 1997-09-20 20:47:26 davem Exp $
+/* $Id: rtc.c,v 1.12 1998-05-08 21:04:35 davem Exp $
  *
  * Linux/SPARC Real Time Clock Driver
  * Copyright (C) 1996 Thomas K. Dyas (tdyas@eden.rutgers.edu)
@@ -91,7 +91,7 @@ static int rtc_ioctl(struct inode *inode, struct file *file, unsigned int cmd,
 
 
 	case RTCSET:
-		if (!suser())
+		if (!capable(CAP_SYS_TIME))
 			return -EPERM;
 
 		copy_from_user_ret(&rtc_tm, (struct rtc_time*)arg, sizeof(struct rtc_time), -EFAULT);

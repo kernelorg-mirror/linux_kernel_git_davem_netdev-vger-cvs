@@ -1,4 +1,4 @@
-/* $Id: traps.c,v 1.49 1998-04-06 16:09:38 jj Exp $
+/* $Id: traps.c,v 1.50 1998-05-08 21:01:50 davem Exp $
  * arch/sparc64/kernel/traps.c
  *
  * Copyright (C) 1995,1997 David S. Miller (davem@caip.rutgers.edu)
@@ -583,7 +583,7 @@ void cache_flush_trap(struct pt_regs *regs)
 
 	regs->tpc = regs->tnpc;
 	regs->tnpc = regs->tnpc + 4;
-	if (!suser()) return;
+	if (!capable(CAP_SYS_ADMIN)) return;
 	size >>= PAGE_SHIFT;
 	addr = PAGE_OFFSET - PAGE_SIZE;
 	page = mem_map - 1;

@@ -1,4 +1,4 @@
-/* $Id: fs.c,v 1.8 1998-03-29 10:11:02 davem Exp $
+/* $Id: fs.c,v 1.9 1998-05-08 21:01:53 davem Exp $
  * fs.c: fs related syscall emulation for Solaris
  *
  * Copyright (C) 1997 Jakub Jelinek (jj@sunsite.mff.cuni.cz)
@@ -464,7 +464,7 @@ asmlinkage int solaris_ulimit(int cmd, int val)
 		val <<= 9;
 		lock_kernel();
 		if (val > current->rlim[RLIMIT_FSIZE].rlim_max) {
-			if (!suser()) {
+			if (!capable(CAP_SYS_RESOURCE)) {
 				unlock_kernel();
 				return -EPERM;
 			}
