@@ -186,7 +186,7 @@
 #define AOFF_mm_mmap_sem	0x00000028
 #define ASIZ_mm_mmap_sem	0x00000038
 #define AOFF_mm_page_table_lock	0x00000060
-#define ASIZ_mm_page_table_lock	0x00000008
+#define ASIZ_mm_page_table_lock	0x00000004
 #define AOFF_mm_context	0x00000068
 #define ASIZ_mm_context	0x00000008
 #define AOFF_mm_min_flt	0x00000070
@@ -472,7 +472,7 @@
 #define AOFF_mm_mmap_sem	0x00000028
 #define ASIZ_mm_mmap_sem	0x00000038
 #define AOFF_mm_page_table_lock	0x00000060
-#define ASIZ_mm_page_table_lock	0x00000008
+#define ASIZ_mm_page_table_lock	0x00000004
 #define AOFF_mm_context	0x00000068
 #define ASIZ_mm_context	0x00000008
 #define AOFF_mm_min_flt	0x00000070
