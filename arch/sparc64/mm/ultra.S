@@ -1,4 +1,4 @@
-/* $Id: ultra.S,v 1.51 2001-03-15 02:06:38 davem Exp $
+/* $Id: ultra.S,v 1.52 2001-03-20 05:50:45 davem Exp $
  * ultra.S: Don't expand these all over the place...
  *
  * Copyright (C) 1997, 2000 David S. Miller (davem@redhat.com)
@@ -172,6 +172,9 @@ __spitfire_flush_tlb_range_constant_time: /* %o0=ctx, %o1=start, %o3=end */
 
 	.align		32
 __cheetah_flush_tlb_range:
+	cmp		%o5, %o4
+	bleu,pt		%xcc, __cheetah_flush_tlb_page
+	 nop
 /*IC17*/rdpr		%pstate, %g5
 	andn		%g5, PSTATE_IE, %g2
 	wrpr		%g2, 0x0, %pstate
