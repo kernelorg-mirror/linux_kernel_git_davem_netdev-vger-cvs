@@ -387,7 +387,7 @@ int ext2_create (struct inode * dir, struct dentry * dentry, int mode)
 	return 0;
 }
 
-int ext2_mknod (struct inode * dir, struct dentry *dentry, int mode, kdev_t rdev)
+int ext2_mknod (struct inode * dir, struct dentry *dentry, int mode, int rdev)
 {
 	struct inode * inode;
 	struct buffer_head * bh;
@@ -445,7 +445,7 @@ int ext2_mknod (struct inode * dir, struct dentry *dentry, int mode, kdev_t rdev
 			de->file_type = EXT2_FT_FIFO;
 	}
 	if (S_ISBLK(mode) || S_ISCHR(mode))
-		inode->i_rdev = rdev;
+		inode->i_rdev = to_kdev_t(rdev);
 	mark_inode_dirty(inode);
 	mark_buffer_dirty(bh, 1);
 	if (IS_SYNC(dir)) {

@@ -9,9 +9,8 @@
 #include <linux/config.h>
 #include <linux/module.h>
 
-#include <linux/kernel.h>
-#include <linux/string.h>
 #include <linux/sched.h>
+#include <linux/kernel.h>
 #include <linux/mm.h>
 #include <linux/string.h>
 #include <linux/stat.h>
@@ -341,8 +340,7 @@ smb_put_super(struct super_block *sb)
 }
 
 struct super_block *
-smb_read_super(struct super_block *sb, void *raw_data, int silent,
-	       struct dentry *dir_d)
+smb_read_super(struct super_block *sb, void *raw_data, int silent)
 {
 	struct smb_mount_data *mnt;
 	struct inode *root_inode;

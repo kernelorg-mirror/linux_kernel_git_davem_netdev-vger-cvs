@@ -139,7 +139,7 @@ extern struct inode_operations autofs_dir_inode_operations;
 
 /* Initializing function */
 
-struct super_block *autofs_read_super(struct super_block *, void *,int, struct dentry *);
+struct super_block *autofs_read_super(struct super_block *, void *,int);
 
 /* Queue management functions */
 

@@ -638,6 +638,4 @@ sys_call_table:
 	.long sys_pwrite		/* 180 */
 	.long sys_chown
 	.long sys_getcwd
-	.long sys_xstat
-	.long sys_xmknod
-	.space (NR_syscalls-185)*4
+	.space (NR_syscalls-183)*4

@@ -76,11 +76,6 @@
 #define EXT2_LINK_MAX		32000
 
 /*
- * Magic for large dev_t in chr or blk device inode
- */
-#define EXT2_LARGE_RDEV		0xDEF0FFFF
-
-/*
  * Macro-instructions used to manage several block sizes
  */
 #define EXT2_MIN_BLOCK_SIZE		1024
@@ -583,7 +578,7 @@ extern int ext2_rmdir (struct inode *,struct dentry *);
 extern int ext2_unlink (struct inode *,struct dentry *);
 extern int ext2_symlink (struct inode *,struct dentry *,const char *);
 extern int ext2_link (struct dentry *, struct inode *, struct dentry *);
-extern int ext2_mknod (struct inode *, struct dentry *, int, kdev_t);
+extern int ext2_mknod (struct inode *, struct dentry *, int, int);
 extern int ext2_rename (struct inode *, struct dentry *,
 			struct inode *, struct dentry *);
 
@@ -598,7 +593,7 @@ extern void ext2_warning (struct super_block *, const char *, const char *, ...)
 extern void ext2_put_super (struct super_block *);
 extern void ext2_write_super (struct super_block *);
 extern int ext2_remount (struct super_block *, int *, char *);
-extern struct super_block * ext2_read_super (struct super_block *,void *,int, struct dentry *);
+extern struct super_block * ext2_read_super (struct super_block *,void *,int);
 extern int init_ext2_fs(void);
 extern int ext2_statfs (struct super_block *, struct statfs *, int);
 

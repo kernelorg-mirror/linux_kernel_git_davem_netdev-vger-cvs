@@ -228,8 +228,7 @@ static struct dentry_operations msdos_dentry_operations = {
 	NULL		/* d_delete */
 };
 
-struct super_block *msdos_read_super(struct super_block *sb,void *data, int silent,
-				     struct dentry *dir_d)
+struct super_block *msdos_read_super(struct super_block *sb,void *data, int silent)
 {
 	struct super_block *res;
 
@@ -237,7 +236,7 @@ struct super_block *msdos_read_super(struct super_block *sb,void *data, int sile
 
 	MSDOS_SB(sb)->options.isvfat = 0;
 	sb->s_op = &msdos_sops;
-	res = fat_read_super(sb, data, silent, dir_d);
+	res = fat_read_super(sb, data, silent);
 	if (res == NULL)
 		goto out_fail;
 	sb->s_root->d_op = &msdos_dentry_operations;

@@ -300,7 +300,7 @@ static int vfat_cmp(struct dentry *dentry, struct qstr *a, struct qstr *b)
 }
 
 struct super_block *vfat_read_super(struct super_block *sb,void *data,
-				    int silent, struct dentry *dir_d)
+				    int silent)
 {
 	struct super_block *res;
   
@@ -309,7 +309,7 @@ struct super_block *vfat_read_super(struct super_block *sb,void *data,
 	MSDOS_SB(sb)->options.isvfat = 1;
 
 	sb->s_op = &vfat_sops;
-	res = fat_read_super(sb, data, silent, dir_d);
+	res = fat_read_super(sb, data, silent);
 	if (res == NULL) {
 		sb->s_dev = 0;
 		MOD_DEC_USE_COUNT;

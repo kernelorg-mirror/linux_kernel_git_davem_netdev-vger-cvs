@@ -1184,5 +1184,4 @@ sys_call_table:
 	.quad sys_getcwd
 	.quad sys_capget
 	.quad sys_capset
-	.quad sys_xstat				/* 370 */
-	.quad sys_xmknod
+	.quad sys_ni_syscall			/* 370 */

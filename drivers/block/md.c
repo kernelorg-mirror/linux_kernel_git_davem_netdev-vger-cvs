@@ -1,3 +1,4 @@
+
 /*
    md.c : Multiple Devices driver for Linux
           Copyright (C) 1994-96 Marc ZYNGIER
@@ -58,11 +59,9 @@
 #define MD_DRIVER
 
 #include <linux/blk.h>
-
 #include <asm/uaccess.h>
 #include <asm/bitops.h>
 #include <asm/atomic.h>
-#include <asm/xstat.h>
 
 #ifdef CONFIG_MD_BOOT
 extern kdev_t name_to_kdev_t(char *line) __init;
@@ -640,15 +639,6 @@ static int md_ioctl (struct inode *inode, struct file *file,
   {
     case REGISTER_DEV:
       return do_md_add (minor, to_kdev_t ((dev_t) arg));
-      
-    case REGISTER_DEV_NEW:
-      {
-        kdev_t dev;
-        
-        if (get_user_new_dev_t (&dev, (__new_dev_t *)arg))
-          return -EFAULT;
-      	return do_md_add (minor, dev);
-      }
 
     case START_MD:
       return do_md_run (minor, (int) arg);

@@ -4,7 +4,7 @@
  * Copyright (C) 1995-1997  Paul H. Hargrove
  * This file may be distributed under the terms of the GNU Public License.
  *
- * This file contains hfs_read_super() some of the super_ops and
+ * This file contains hfs_read_super(), some of the super_ops and
  * init_module() and cleanup_module().	The remaining super_ops are in
  * inode.c since they deal with inodes.
  *
@@ -391,7 +391,7 @@ done:
  * catalog B-trees and, finally, reading the root inode into memory.
  */
 struct super_block *hfs_read_super(struct super_block *s, void *data,
-				   int silent, struct dentry *dir_d)
+				   int silent)
 {
 	struct hfs_mdb *mdb;
 	struct hfs_cat_key key;

@@ -188,8 +188,6 @@
 #define __NR_pwrite            180
 #define __NR_chown             181
 #define __NR_getcwd            182
-#define __NR_xstat             183
-#define __NR_xmknod            184
 
 #define __NR(n)	#n
 #define __do_syscall(n) \

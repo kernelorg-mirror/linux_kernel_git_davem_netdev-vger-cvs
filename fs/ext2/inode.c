@@ -559,14 +559,9 @@ void ext2_read_inode (struct inode * inode)
 	if (inode->u.ext2_i.i_prealloc_count)
 		ext2_error (inode->i_sb, "ext2_read_inode",
 			    "New inode has non-zero prealloc count!");
-	if (S_ISCHR(inode->i_mode) || S_ISBLK(inode->i_mode)) {
-		u32 rdev = le32_to_cpu(raw_inode->i_block[0]);
-		
-		if (rdev == EXT2_LARGE_RDEV)
-			inode->i_rdev = MKDEV(le32_to_cpu(raw_inode->i_block[1]), le32_to_cpu(raw_inode->i_block[2]));
-		else
-			inode->i_rdev = to_kdev_t(rdev);
-	} else if (S_ISLNK(inode->i_mode) && !inode->i_blocks)
+	if (S_ISCHR(inode->i_mode) || S_ISBLK(inode->i_mode))
+		inode->i_rdev = to_kdev_t(le32_to_cpu(raw_inode->i_block[0]));
+	else if (S_ISLNK(inode->i_mode) && !inode->i_blocks)
 		for (block = 0; block < EXT2_N_BLOCKS; block++)
 			inode->u.ext2_i.i_data[block] = raw_inode->i_block[block];
 	else for (block = 0; block < EXT2_N_BLOCKS; block++)
@@ -688,15 +683,9 @@ static int ext2_update_inode(struct inode * inode, int do_sync)
 #endif
 	}
 	raw_inode->i_version = cpu_to_le32(inode->u.ext2_i.i_version);
-	if (S_ISCHR(inode->i_mode) || S_ISBLK(inode->i_mode)) {
-		int ma = MAJOR(inode->i_rdev), mi = MINOR(inode->i_rdev);
-		if (ma > 255 || mi > 255) {
-			raw_inode->i_block[0] = cpu_to_le32(EXT2_LARGE_RDEV);
-			raw_inode->i_block[1] = cpu_to_le32(ma);
-			raw_inode->i_block[2] = cpu_to_le32(mi);
-		} else
-			raw_inode->i_block[0] = cpu_to_le32((ma << 8) | mi);
-	} else if (S_ISLNK(inode->i_mode) && !inode->i_blocks)
+	if (S_ISCHR(inode->i_mode) || S_ISBLK(inode->i_mode))
+		raw_inode->i_block[0] = cpu_to_le32(kdev_t_to_nr(inode->i_rdev));
+	else if (S_ISLNK(inode->i_mode) && !inode->i_blocks)
 		for (block = 0; block < EXT2_N_BLOCKS; block++)
 			raw_inode->i_block[block] = inode->u.ext2_i.i_data[block];
 	else for (block = 0; block < EXT2_N_BLOCKS; block++)

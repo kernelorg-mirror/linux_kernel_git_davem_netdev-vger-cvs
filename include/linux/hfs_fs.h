@@ -225,7 +225,7 @@ extern hfs_rwret_t hfs_dir_read(struct file *, char *, hfs_rwarg_t,
 				loff_t *);
 extern int hfs_create(struct inode *, struct dentry *, int);
 extern int hfs_mkdir(struct inode *, struct dentry *, int);
-extern int hfs_mknod(struct inode *, struct dentry *, int, kdev_t);
+extern int hfs_mknod(struct inode *, struct dentry *, int, int);
 extern int hfs_unlink(struct inode *, struct dentry *);
 extern int hfs_rmdir(struct inode *, struct dentry *);
 extern int hfs_rename(struct inode *, struct dentry *,
@@ -286,7 +286,7 @@ extern void hfs_nat_ifill(struct inode *, ino_t);
 extern void hfs_sngl_ifill(struct inode *, ino_t);
 
 /* super.c */
-extern struct super_block *hfs_read_super(struct super_block *,void *,int, struct dentry *);
+extern struct super_block *hfs_read_super(struct super_block *,void *,int);
 extern int init_hfs_fs(void);
 
 /* trans.c */

@@ -528,8 +528,7 @@ static struct super_block *get_empty_super(void)
 }
 
 static struct super_block * read_super(kdev_t dev,const char *name,int flags,
-				       void *data, int silent, 
-				       struct dentry *dir_d)
+				       void *data, int silent)
 {
 	struct super_block * s;
 	struct file_system_type *type;
@@ -554,7 +553,7 @@ static struct super_block * read_super(kdev_t dev,const char *name,int flags,
 	s->s_flags = flags;
 	s->s_dirt = 0;
 	/* N.B. Should lock superblock now ... */
-	if (!type->read_super(s, data, silent, dir_d))
+	if (!type->read_super(s, data, silent))
 		goto out_fail;
 	s->s_dev = dev; /* N.B. why do this again?? */
 	s->s_rd_only = 0;
@@ -862,7 +861,7 @@ int do_mount(kdev_t dev, const char * dev_name, const char * dir_name, const cha
 	 * read_super just does a get_super().
 	 */
 	error = -EINVAL;
-	sb = read_super(dev, type, flags, data, 0, dir_d);
+	sb = read_super(dev, type, flags, data, 0);
 	if (!sb)
 		goto dput_and_out;
 
@@ -1175,7 +1174,7 @@ __initfunc(static void do_mount_root(void))
 	else for (fs_type = file_systems ; fs_type ; fs_type = fs_type->next) {
   		if (!(fs_type->fs_flags & FS_REQUIRES_DEV))
   			continue;
-  		sb = read_super(ROOT_DEV,fs_type->name,root_mountflags,NULL,1,NULL);
+  		sb = read_super(ROOT_DEV,fs_type->name,root_mountflags,NULL,1);
 		if (sb) {
 			sb->s_flags = root_mountflags;
 			current->fs->root = dget(sb->s_root);

@@ -16,7 +16,6 @@
 #include <linux/smp_lock.h>
 
 #include <asm/uaccess.h>
-#include <asm/xstat.h>
 
 /*
  * Revalidate the inode. This is required for proper NFS attribute caching.
@@ -100,7 +99,7 @@ static int cp_new_stat(struct inode * inode, struct stat * statbuf)
 #define I_B   (BLOCK_SIZE / sizeof(unsigned short))
 
 	if (!inode->i_blksize) {
-		blocks = (inode->i_size + BLOCK_SIZE - 1) / BLOCK_SIZE;
+		blocks = (tmp.st_size + BLOCK_SIZE - 1) / BLOCK_SIZE;
 		if (blocks > D_B) {
 			indirect = (blocks - D_B + I_B - 1) / I_B;
 			blocks += indirect;
@@ -120,31 +119,6 @@ static int cp_new_stat(struct inode * inode, struct stat * statbuf)
 	return copy_to_user(statbuf,&tmp,sizeof(tmp)) ? -EFAULT : 0;
 }
 
-static inline int cp_new_xstat(struct inode * inode, struct stat64 * statbuf)
-{
-	unsigned int indirect, blksize;
-	unsigned long blocks;
-
-	if (!inode->i_blksize) {
-		blocks = (inode->i_size + BLOCK_SIZE - 1) / BLOCK_SIZE;
-		if (blocks > D_B) {
-			indirect = (blocks - D_B + I_B - 1) / I_B;
-			blocks += indirect;
-			if (indirect > 1) {
-				indirect = (indirect - 1 + I_B - 1) / I_B;
-				blocks += indirect;
-				if (indirect > 1)
-					blocks++;
-				}
-			}
-		blocks *= (BLOCK_SIZE / 512);
-		blksize = BLOCK_SIZE;
-	} else {
-		blocks = inode->i_blocks;
-		blksize = inode->i_blksize;
-	}
-	return cp_xstat(inode, statbuf, blocks, blksize);
-}
 
 #if !defined(__alpha__) && !defined(__sparc__)
 /*
@@ -283,54 +257,6 @@ asmlinkage int sys_newfstat(unsigned int fd, struct stat * statbuf)
 		fput(f);
 	}
 	unlock_kernel();
-	return err;
-}
-
-asmlinkage int sys_xstat(int ver, char *filename, struct stat64 * statbuf)
-{
-	int err;
-	struct dentry *dentry;
-	
-	lock_kernel();
-	switch (ver & __XSTAT_VER_TYPEMASK) {
-	case __XSTAT_VER_XSTAT:
-	case __XSTAT_VER_LXSTAT:
-		dentry = (ver & __XSTAT_VER_LXSTAT) ? lnamei(filename) : namei(filename);
-		if (IS_ERR(dentry)) {
-			err = PTR_ERR(dentry);
-			goto out;
-		}
-		break;
-	case __XSTAT_VER_FXSTAT: {
-		unsigned int fd = (unsigned int)((unsigned long)filename);
-		struct file *f;
-		
-		if (fd >= NR_OPEN || (f = current->files->fd[fd]) == NULL) {
-			err = -EBADF;
-			goto out;
-		}
-		dentry = f->f_dentry;
-		break;
-		}
-	default:
-		err = -EBADF;
-		goto out;
-	}
-	err = do_revalidate(dentry);
-	if (!err)
-		switch (ver & __XSTAT_VER_MASK) {
-		case __XSTAT_VER_1:
-			err = cp_new_stat(dentry->d_inode, (struct stat *)statbuf);
-			break;
-		case __XSTAT_VER_2:
-			err = cp_new_xstat(dentry->d_inode, statbuf);
-			break;
-		default:
-			err = -EINVAL;
-			break;
-		}
-	if (!(ver & __XSTAT_VER_FXSTAT)) dput(dentry);
-out:	unlock_kernel();
 	return err;
 }
 

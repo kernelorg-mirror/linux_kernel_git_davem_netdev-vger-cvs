@@ -255,7 +255,7 @@ int hfs_mkdir(struct inode * parent, struct dentry *dentry, int mode)
  * using mknod() to create directories.  Thus we just check the arguments
  * and call hfs_create().
  */
-int hfs_mknod(struct inode *dir, struct dentry *dentry, int mode, kdev_t rdev)
+int hfs_mknod(struct inode *dir, struct dentry *dentry, int mode, int rdev)
 {
 	int error;
 

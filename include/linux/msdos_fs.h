@@ -230,8 +230,7 @@ extern void fat_put_inode(struct inode *inode);
 extern void fat_delete_inode(struct inode *inode);
 extern void fat_put_super(struct super_block *sb);
 extern void fat_read_inode(struct inode *inode, struct inode_operations *dir_ops);
-extern struct super_block *fat_read_super(struct super_block *s, void *data, 
-					  int silent, struct dentry *);
+extern struct super_block *fat_read_super(struct super_block *s, void *data, int silent);
 extern void msdos_put_super(struct super_block *sb);
 extern int fat_statfs(struct super_block *sb,struct statfs *buf, int);
 extern void fat_write_inode(struct inode *inode);
@@ -268,8 +267,7 @@ extern int init_msdos_fs(void);
 extern struct file_system_type msdos_fs_type;
 
 /* msdos.c */
-extern struct super_block *msdos_read_super(struct super_block *sb,void *data, 
-					    int silent, struct dentry *);
+extern struct super_block *msdos_read_super(struct super_block *sb,void *data, int silent);
 
 /* msdos.c - these are for Umsdos */
 extern void msdos_read_inode(struct inode *inode);
@@ -312,7 +310,7 @@ extern int vfat_rename(struct inode *old_dir,struct dentry *old_dentry,
 		       struct inode *new_dir,struct dentry *new_dentry);
 extern void vfat_put_super(struct super_block *sb);
 extern struct super_block *vfat_read_super(struct super_block *sb,void *data,
-					   int silent, struct dentry *);
+					   int silent);
 extern void vfat_read_inode(struct inode *inode);
 extern int vfat_lookup(struct inode *dir,struct dentry *);
 

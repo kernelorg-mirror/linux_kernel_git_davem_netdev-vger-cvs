@@ -69,7 +69,7 @@ char *disk_name (struct gendisk *hd, int minor, char *buf)
 {
 	unsigned int part;
 	const char *maj = hd->major_name;
-	unsigned int unit = (minor >> hd->minor_shift) + 'a';
+	char unit = (minor >> hd->minor_shift) + 'a';
 
 	/*
 	 * IDE devices use multiple major numbers, but the drives
@@ -87,12 +87,7 @@ char *disk_name (struct gendisk *hd, int minor, char *buf)
 			maj = "hd";
 	}
 	part = minor & ((1 << hd->minor_shift) - 1);
-	if (hd->major == SCSI_DISK_MAJOR && unit > 'z') {
-		unit -= 'a';
-		sprintf(buf, "sd%c%c", 'a' + unit / 26 - 1, 'a' + unit % 26);
-		if (part)
-			sprintf(buf + 4, "%d", part);
-	} else if (part)
+	if (part)
 		sprintf(buf, "%s%c%d", maj, unit, part);
 	else
 		sprintf(buf, "%s%c", maj, unit);

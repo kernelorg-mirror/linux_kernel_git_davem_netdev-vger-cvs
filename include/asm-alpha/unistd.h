@@ -307,8 +307,6 @@
 #define __NR_getcwd			367
 #define __NR_capget			368
 #define __NR_capset			369
-#define __NR_xstat			370
-#define __NR_xmknod			371
 
 
 #if defined(__LIBRARY__) && defined(__GNUC__)

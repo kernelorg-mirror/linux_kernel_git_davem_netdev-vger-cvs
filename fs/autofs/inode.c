@@ -136,7 +136,7 @@ static int parse_options(char *options, int *pipefd, uid_t *uid, gid_t *gid, pid
 }
 
 struct super_block *autofs_read_super(struct super_block *s, void *data,
-				      int silent, struct dentry *dir_d)
+				      int silent)
 {
 	struct inode * root_inode;
 	struct dentry * root;

@@ -135,8 +135,7 @@ void ufs_print_cylinder_stuff(struct ufs_cylinder_group *cg, unsigned swab)
 struct super_block * ufs_read_super (
 	struct super_block * sb,
 	void * data,
-	int silent,
-	struct dentry * dir_d)
+	int silent)
 {
 	struct ufs_sb_private_info * uspi;
 	struct ufs_super_block_first * usb1;
@@ -446,33 +445,6 @@ again:
 	}
 	sb->u.ufs_sb.s_cg_loaded = 0;
 
-	/*
-	 * set last mounted directory
-	 */
-	if (!(sb->s_flags & MS_RDONLY)) {
-		if (!dir_d)
-			strcpy (usb1->fs_fsmnt, "/");
-		else {
-			char *page = (char *) __get_free_page(GFP_KERNEL);
-			if (page) {
-				unsigned long len;
-				char * dir_name = d_path(dir_d, page, PAGE_SIZE);
-	
-				len = strlen(dir_name);
-				if (len >= UFS_MAXMNTLEN)
-					dir_name[UFS_MAXMNTLEN - 1] = '\0';
-				if ((struct ufs_super_block_first *)usb2 == usb1 + 1 ||
-				    len < (unsigned long)(usb1 + 1) - (unsigned long)usb1->fs_fsmnt)
-					strcpy (usb1->fs_fsmnt, dir_name);
-				else {
-					len = (unsigned long)(usb1 + 1) - (unsigned long)usb1->fs_fsmnt;
-					memcpy (usb1->fs_fsmnt, dir_name, len);
-					strcpy (usb2->fs_fsmnt, dir_name + len);
-				}
-				free_page((unsigned long) page);
-			}
-		}
-	}
 	unlock_super(sb);
 	UFSD(("EXIT\n"))
 	return(sb);

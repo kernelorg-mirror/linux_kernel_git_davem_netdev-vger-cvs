@@ -92,9 +92,12 @@ static void sd_detach(Scsi_Device *);
 
 static void sd_devname(unsigned int disknum, char * buffer)
 {
-    if( disknum < 26 )
+    if( disknum <= 26 )
+    {
         sprintf(buffer, "sd%c", 'a' + disknum);
-    else {
+    }
+    else
+    {
         unsigned int min1;
         unsigned int min2;
         /*
@@ -103,7 +106,7 @@ static void sd_devname(unsigned int disknum, char * buffer)
          */
         min1 = disknum / 26;
         min2 = disknum % 26;
-        sprintf(buffer, "sd%c%c", 'a' + min1 - 1, 'a' + min2);
+        sprintf(buffer, "sd%c%c", 'a' + min1, 'a' + min2);
     }
 }
 

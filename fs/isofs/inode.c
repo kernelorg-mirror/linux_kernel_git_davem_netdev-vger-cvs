@@ -257,7 +257,7 @@ static unsigned int isofs_get_last_session(kdev_t dev)
 }
 
 struct super_block *isofs_read_super(struct super_block *s, void *data,
-				     int silent, struct dentry *dir_d)
+				     int silent)
 {
 	struct buffer_head	      * bh = NULL, *pri_bh = NULL;
 	unsigned int			blocksize;

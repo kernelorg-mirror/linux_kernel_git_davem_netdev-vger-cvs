@@ -486,7 +486,7 @@ extern int ufs_rmdir (struct inode *, struct dentry *);
 extern int ufs_unlink (struct inode *, struct dentry *);
 extern int ufs_create (struct inode *, struct dentry *, int);
 extern int ufs_rename (struct inode *, struct dentry *, struct inode *, struct dentry *);
-extern int ufs_mknod (struct inode *, struct dentry *, int, kdev_t);
+extern int ufs_mknod (struct inode *, struct dentry *, int, int);
 extern int ufs_symlink (struct inode *, struct dentry *, const char *);
 extern int ufs_link (struct dentry *, struct inode *, struct dentry *);
         

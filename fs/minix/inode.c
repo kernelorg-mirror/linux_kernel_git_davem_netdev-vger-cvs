@@ -163,7 +163,7 @@ static const char * minix_checkroot(struct super_block *s, struct inode *dir)
 }
 
 struct super_block *minix_read_super(struct super_block *s, void *data,
-				     int silent, struct dentry *dir_d)
+				     int silent)
 {
 	struct buffer_head *bh;
 	struct buffer_head **map;

@@ -61,18 +61,17 @@ aeb - 950811
    the kernel is not quite ready yet for larger minors.
    However, everything runs fine with an arbitrary kdev_t type. */
 
-#define MINORBITS	22
+#define MINORBITS	8
 #define MINORMASK	((1U << MINORBITS) - 1)
-#define MAJORBITS	10
 
-typedef unsigned int kdev_t;
+typedef unsigned short kdev_t;
 
 #define MAJOR(dev)	((unsigned int) ((dev) >> MINORBITS))
 #define MINOR(dev)	((unsigned int) ((dev) & MINORMASK))
 #define HASHDEV(dev)	((unsigned int) (dev))
 #define NODEV		0
 #define MKDEV(ma,mi)	(((ma) << MINORBITS) | (mi))
-#define B_FREE		0x7fffffff		/* yuk */
+#define B_FREE		0xffff		/* yuk */
 
 extern char * kdevname(kdev_t);	/* note: returns pointer to static data! */
 
@@ -82,69 +81,23 @@ we use these conversions.
 */
 
 static inline unsigned int kdev_t_to_nr(kdev_t dev) {
-#if MINORBITS == 8 && MAJORBITS == 8
-	return dev;
-#else
 	return (MAJOR(dev)<<8) | MINOR(dev);
-#endif
-}
-
-static inline unsigned int kdev_t_to_1022nr(kdev_t dev) {
-	/* Try to optimize a bit. GCC is not clever enough. */
-#if MINORBITS == 22 && MAJORBITS == 10
-	if (dev & 0xc03fff00)
-		return dev;
-	return (MAJOR(dev)<<8) | MINOR(dev);
-#elif MINORBITS == 8 && MAJORBITS == 8
-	return dev;
-#else
-	if (MAJOR(dev) > 255 || MINOR(dev) > 255) {
-		return (MAJOR(dev)<<22) | MINOR(dev);
-	}
-	return (MAJOR(dev)<<8) | MINOR(dev);
-#endif
 }
 
 static inline kdev_t to_kdev_t(int dev)
 {
-#if MINORBITS == 8 && MAJORBITS == 8
-	return (kdev_t)dev;
-#else
 	int major, minor;
-	
-	if (sizeof(kdev_t) == 16)
-		return (kdev_t)dev;
-	major = (dev >> 8);
-	minor = (dev & 0xff);
-	return MKDEV(major, minor);
-#endif
-}
-
-/*
-Convert a 10/22 bit major/minor from userland to kdev_t.
-If such major is 0, then take it as formerly used 8/8 bit
-major/minor.
-*/
-
-static inline kdev_t dev1022_to_kdev_t(unsigned dev)
-{
-	int major, minor;
-
-	if (dev & 0xffff0000) {
-#if MINORBITS == 22 && MAJORBITS == 10
-		return (kdev_t)dev;
-#else
-		major = (dev >> 22);
-		minor = (dev & 0x3fffff);
-#endif
-	} else {
-#if MINORBITS == 8 && MAJORBITS == 8
-		return (kdev_t)dev;
-#else
+#if 0
+	major = (dev >> 16);
+	if (!major) {
 		major = (dev >> 8);
 		minor = (dev & 0xff);
+	} else
+		minor = (dev & 0xffff);
+#else
+	major = (dev >> 8);
+	minor = (dev & 0xff);
 #endif
-	}
 	return MKDEV(major, minor);
 }
 

@@ -27,7 +27,7 @@ static int dbl_lookup(struct inode *, struct dentry *);
 static int dbl_readdir(struct file *, void *, filldir_t);
 static int dbl_create(struct inode *, struct dentry *, int);
 static int dbl_mkdir(struct inode *, struct dentry *, int);
-static int dbl_mknod(struct inode *, struct dentry *, int, kdev_t);
+static int dbl_mknod(struct inode *, struct dentry *, int, int);
 static int dbl_unlink(struct inode *, struct dentry *);
 static int dbl_rmdir(struct inode *, struct dentry *);
 static int dbl_rename(struct inode *, struct dentry *,
@@ -345,7 +345,7 @@ static int dbl_mkdir(struct inode * parent, struct dentry *dentry,
  * number if the entry is to be a device special file).
  */
 static int dbl_mknod(struct inode *dir, struct dentry *dentry,
-		     int mode, kdev_t rdev)
+		     int mode, int rdev)
 {
 	int error;
 

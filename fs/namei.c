@@ -29,7 +29,6 @@
 #include <asm/semaphore.h>
 #include <asm/spinlock.h>
 #include <asm/namei.h>
-#include <asm/xstat.h>
 
 /* This can be removed after the beta phase. */
 #define CACHE_SUPERVISE	/* debug the correctness of dcache entries */
@@ -624,7 +623,7 @@ exit:
 	return ERR_PTR(error);
 }
 
-struct dentry * do_mknod(const char * filename, int mode, kdev_t dev)
+struct dentry * do_mknod(const char * filename, int mode, dev_t dev)
 {
 	int error;
 	struct dentry *dir;
@@ -692,52 +691,7 @@ asmlinkage int sys_mknod(const char * filename, int mode, dev_t dev)
 	tmp = getname(filename);
 	error = PTR_ERR(tmp);
 	if (!IS_ERR(tmp)) {
-		struct dentry * dentry = do_mknod(tmp,mode,to_kdev_t(dev));
-		putname(tmp);
-		error = PTR_ERR(dentry);
-		if (!IS_ERR(dentry)) {
-			dput(dentry);
-			error = 0;
-		}
-	}
-out:
-	unlock_kernel();
-	return error;
-}
-
-asmlinkage int sys_xmknod(int ver, const char * filename, int mode, __new_dev_t *dev)
-{
-	int error;
-	char * tmp;
-	kdev_t rdev;
-
-	switch (ver) {
-	case __XMKNOD_VER_1:
-		if (get_user_new_dev_t(&rdev, dev))
-			return -EFAULT;
-		break;
-	default:
-		return -EINVAL;
-	}
-			
-	lock_kernel();
-	error = -EPERM;
-	if (S_ISDIR(mode) || (!S_ISFIFO(mode) && !fsuser()))
-		goto out;
-	error = -EINVAL;
-	switch (mode & S_IFMT) {
-	case 0:
-		mode |= S_IFREG;
-		break;
-	case S_IFREG: case S_IFCHR: case S_IFBLK: case S_IFIFO: case S_IFSOCK:
-		break;
-	default:
-		goto out;
-	}
-	tmp = getname(filename);
-	error = PTR_ERR(tmp);
-	if (!IS_ERR(tmp)) {
-		struct dentry * dentry = do_mknod(tmp,mode,rdev);
+		struct dentry * dentry = do_mknod(tmp,mode,dev);
 		putname(tmp);
 		error = PTR_ERR(dentry);
 		if (!IS_ERR(dentry)) {

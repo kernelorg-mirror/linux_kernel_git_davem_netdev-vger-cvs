@@ -696,8 +696,7 @@ static struct super_operations umsdos_sops =
 struct super_block *UMSDOS_read_super (
 					      struct super_block *sb,
 					      void *data,
-					      int silent,
-					      struct dentry *dir_d)
+					      int silent)
 {
 	/* #Specification: mount / options
 	 * Umsdos run on top of msdos. Currently, it supports no
@@ -718,7 +717,7 @@ struct super_block *UMSDOS_read_super (
 	Printk ((KERN_DEBUG "UMSDOS /mn/: starting UMSDOS_read_super\n"));
 	MOD_INC_USE_COUNT;
 	PRINTK ((KERN_DEBUG "UMSDOS /mn/: sb = %p\n", sb));
-	res = msdos_read_super (sb, data, silent, dir_d);
+	res = msdos_read_super (sb, data, silent);
 	PRINTK ((KERN_DEBUG "UMSDOS /mn/: res = %p\n", res));
 	printk (KERN_INFO "UMSDOS dentry-WIP-Beta 0.82-4 (compatibility level %d.%d, fast msdos)\n", UMSDOS_VERSION, UMSDOS_RELEASE);
 

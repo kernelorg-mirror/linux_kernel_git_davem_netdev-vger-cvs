@@ -274,8 +274,7 @@ static int parse_options (char * options, unsigned long * sb_block,
 }
 
 static void ext2_setup_super (struct super_block * sb,
-			      struct ext2_super_block * es,
-			      struct dentry * dir_d)
+			      struct ext2_super_block * es)
 {
 	if (le32_to_cpu(es->s_rev_level) > EXT2_MAX_SUPP_REV) {
 			printk ("EXT2-fs warning: revision level too high, "
@@ -283,18 +282,6 @@ static void ext2_setup_super (struct super_block * sb,
 			sb->s_flags |= MS_RDONLY;
 	}
 	if (!(sb->s_flags & MS_RDONLY)) {
-		if (!dir_d)
-			strcpy (es->s_last_mounted, "/");
-		else {
-			char *page = (char *) __get_free_page(GFP_KERNEL);
-			if (page) {
-				char * dir_name = d_path(dir_d, page, PAGE_SIZE);
-
-				strncpy (es->s_last_mounted, dir_name, 63);
-				es->s_last_mounted[63] = '\0';
-				free_page((unsigned long) page);
-			}
-		}
 		if (!(sb->u.ext2_sb.s_mount_state & EXT2_VALID_FS))
 			printk ("EXT2-fs warning: mounting unchecked fs, "
 				"running e2fsck is recommended\n");
@@ -390,7 +377,7 @@ static int ext2_check_descriptors (struct super_block * sb)
 #define log2(n) ffz(~(n))
 
 struct super_block * ext2_read_super (struct super_block * sb, void * data,
-				      int silent, struct dentry * dir_d)
+				      int silent)
 {
 	struct buffer_head * bh;
 	struct ext2_super_block * es;
@@ -657,7 +644,7 @@ struct super_block * ext2_read_super (struct super_block * sb, void * data,
 		MOD_DEC_USE_COUNT;
 		return NULL;
 	}
-	ext2_setup_super (sb, es, dir_d);
+	ext2_setup_super (sb, es);
 	return sb;
 }
 
@@ -742,7 +729,7 @@ int ext2_remount (struct super_block * sb, int * flags, char * data)
 		 */
 		sb->u.ext2_sb.s_mount_state = le16_to_cpu(es->s_state);
 		sb->s_flags &= ~MS_RDONLY;
-		ext2_setup_super (sb, es, sb->s_root);
+		ext2_setup_super (sb, es);
 	}
 	return 0;
 }
@@ -750,13 +737,13 @@ int ext2_remount (struct super_block * sb, int * flags, char * data)
 static struct file_system_type ext2_fs_type = {
 	"ext2", 
 	FS_REQUIRES_DEV /* | FS_IBASKET */,	/* ibaskets have unresolved bugs */
-	ext2_read_super, 
+        ext2_read_super, 
 	NULL
 };
 
 __initfunc(int init_ext2_fs(void))
 {
-	return register_filesystem(&ext2_fs_type);
+        return register_filesystem(&ext2_fs_type);
 }
 
 #ifdef MODULE
@@ -769,7 +756,7 @@ int init_module(void)
 
 void cleanup_module(void)
 {
-	unregister_filesystem(&ext2_fs_type);
+        unregister_filesystem(&ext2_fs_type);
 }
 
 #endif

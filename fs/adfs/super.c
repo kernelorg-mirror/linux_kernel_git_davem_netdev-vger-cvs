@@ -106,8 +106,7 @@ static void adfs_put_super (struct super_block *sb)
 	MOD_DEC_USE_COUNT;
 }
 
-struct super_block *adfs_read_super (struct super_block *sb, void *data, int silent, 
-				     struct dentry *dir_d)
+struct super_block *adfs_read_super (struct super_block *sb, void *data, int silent)
 {
 	struct adfs_discrecord *dr;
 	struct buffer_head *bh;
