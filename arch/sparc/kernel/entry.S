@@ -333,42 +333,45 @@ C_LABEL(floppy_hardint):
 	 * %l7 -- floppy_softint
 	 */
 
+	/* Allow traps (for yuck transfer page faults)... */
+	or	%l0, PSR_PIL, %l4
+	wr	%l4, 0x0, %psr
+	wr	%l4, PSR_ET, %psr
+
+	/* Do we have work to do? */
 	sethi	%hi(C_LABEL(doing_pdma)), %l4
 	ld	[%l4 + %lo(C_LABEL(doing_pdma))], %l4
 	cmp	%l4, 0
 	be	floppy_dosoftint
-	sethi	%hi(C_LABEL(floppy_softint)), %l7
+	nop
 
 	/* Load fdc register base */
-	or	%l4, 0x0, %l7
-	sethi	%hi(C_LABEL(fdcreg_vaddr)), %l3
-	ld	[%l3 + %lo(C_LABEL(fdcreg_vaddr))], %l3
+	sethi	%hi(C_LABEL(fdc_status)), %l3
+	ld	[%l3 + %lo(C_LABEL(fdc_status))], %l3
 
 	/* Setup register addresses */
 	sethi	%hi(C_LABEL(pdma_vaddr)), %l5	! transfer buffer
-	sethi	%hi(C_LABEL(pdma_size)), %l6	! bytes to go
-
-	ld	[%l6 + %lo(C_LABEL(pdma_size))], %l6
 	ld	[%l5 + %lo(C_LABEL(pdma_vaddr))], %l4
+	sethi	%hi(C_LABEL(pdma_size)), %l5	! bytes to go
+	ld	[%l5 + %lo(C_LABEL(pdma_size))], %l6
 next_byte:
 	ldub	[%l3], %l7
-	andcc	%l7, 0x80, %g0		! fifo still has space...
-	bz	floppy_tdone		! nope
+	andcc	%l7, 0x80, %g0		! Does fifo still have data
+	bz	floppy_fifo_emptied	! fifo has been emptied...
 	andcc	%l7, 0x20, %g0		! in non-dma mode still?
-	bz,a	floppy_tdone		! nope, overrun
-	sethi	%hi(AUXIO_VADDR), %l4
-	andcc	%l7, 0x40, %g0
+	bz	floppy_overrun		! nope, overrun
+	andcc	%l7, 0x40, %g0		! 0=write 1=read
 	bz	floppy_write
-	nop
-floppy_read:	
+	sub	%l6, 0x1, %l6
+
 	/* Ok, actually read this byte */
 	ldub	[%l3 + 0x1], %l7
+	orcc	%g0, %l6, %g0
 	stb	%l7, [%l4]
-	subcc	%l6, 0x1, %l6
 	bne	next_byte
 	add	%l4, 0x1, %l4
 	b	floppy_tdone
-	sethi	%hi(AUXIO_VADDR), %l4
+	nop
 
 floppy_write:
 	/* Chuck writes for now... they shouldn't happen */
@@ -376,15 +379,19 @@ floppy_write:
 
 	/* Ok, actually write this byte */
 	ldub	[%l4], %l7
+	orcc	%g0, %l6, %g0
 	stb	%l7, [%l3 + 0x1]
-	subcc	%l6, 0x1, %l6
 	bne	next_byte
 	add	%l4, 0x1, %l4
 
-	sethi	%hi(AUXIO_VADDR), %l4
 	/* fall through... */
 floppy_tdone:
+	sethi	%hi(C_LABEL(pdma_vaddr)), %l5
+	st	%l4, [%l5 + %lo(C_LABEL(pdma_vaddr))]
+	sethi	%hi(C_LABEL(pdma_size)), %l5
+	st	%l6, [%l5 + %lo(C_LABEL(pdma_size))]
 	/* Flip terminal count pin */
+	sethi	%hi(AUXIO_VADDR), %l4
 	ldub	[%l4 + %lo(AUXIO_VADDR) + 0x3], %l5
 	or	%l5, 0xf4, %l5
 	stb	%l5, [%l4 + %lo(AUXIO_VADDR) + 0x3]
@@ -400,8 +407,34 @@ floppy_tdone:
 
 	/* Prevent recursion */
 	sethi	%hi(C_LABEL(doing_pdma)), %l4
+	b	floppy_dosoftint
 	st	%g0, [%l4 + %lo(C_LABEL(doing_pdma))]
 
+	/* We emptied the FIFO, but we haven't read everything
+	 * as of yet.  Store the current transfer address and
+	 * bytes left to read so we can continue when the next
+	 * fast IRQ comes in.
+	 */
+floppy_fifo_emptied:
+	sethi	%hi(C_LABEL(pdma_vaddr)), %l5
+	st	%l4, [%l5 + %lo(C_LABEL(pdma_vaddr))]
+	sethi	%hi(C_LABEL(pdma_size)), %l7
+	st	%l6, [%l7 + %lo(C_LABEL(pdma_size))]
+	wr	%l0, 0x0, %psr
+	nop
+	jmp	%l1
+	rett	%l2
+
+floppy_overrun:
+	sethi	%hi(C_LABEL(pdma_vaddr)), %l5
+	st	%l4, [%l5 + %lo(C_LABEL(pdma_vaddr))]
+	sethi	%hi(C_LABEL(pdma_size)), %l5
+	st	%l6, [%l5 + %lo(C_LABEL(pdma_size))]
+	/* Prevent recursion */
+	sethi	%hi(C_LABEL(doing_pdma)), %l4
+	st	%g0, [%l4 + %lo(C_LABEL(doing_pdma))]
+
+	/* fall through... */
 floppy_dosoftint:
 	ENTER_IRQ(floppy_hardint)
 
@@ -423,9 +456,9 @@ floppy_dosoftint:
 	wr	%l4, PSR_ET, %psr
 	WRITE_PAUSE
 
-	or	%g0, 11, %o0
+	or	%g0, 11, %o0		! int irq
 	call	C_LABEL(floppy_interrupt)
-	or	%g0, 0x0, %o1	
+	or	%g0, 0x0, %o1		! struct pt_regs *regs
 
 	or	%g0, %l7, %g1
 	wr	%l6, 0x0, %y
