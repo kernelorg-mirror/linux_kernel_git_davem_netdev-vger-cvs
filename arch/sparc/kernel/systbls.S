@@ -400,8 +400,8 @@ C_LABEL(sunos_sys_table):
 	.long C_LABEL(sys_getrusage)
 	.long C_LABEL(sys_getsockopt)
 	.long C_LABEL(sunos_nosys)
-	.long C_LABEL(sunos_readv)		/* 120 */
-	.long C_LABEL(sunos_writev)
+	.long C_LABEL(sys_readv)		/* 120 */
+	.long C_LABEL(sys_writev)
 	.long C_LABEL(sys_settimeofday)
 	.long C_LABEL(sys_fchown)
 	.long C_LABEL(sys_fchmod)
