@@ -47,16 +47,20 @@
 
 #define MAX_DIMEN 5
 
+#include <linux/config.h>
+#include <linux/string.h>
 #include <asm/atomic.h>
-/* please don't call these routines directly, they are here only
- * because they are used in inline code..*/
+
+/* Please don't call these routines directly, they are here only
+ * because they are used in inline code..
+ */
 extern void __optimized_busy_wait(atomic_t * mutex);
 extern void _lock_wait(struct wait_queue ** wait, atomic_t * mutex);
 extern void __get_all_mutex(va_list args);
 extern void __put_all_mutex(va_list args);
 extern void _lock_wait_all(struct wait_queue ** wait, atomic_t * mutex, va_list others);
-extern inline
-void __get_mutex(atomic_t * mutex)
+
+extern inline void __get_mutex(atomic_t * mutex)
 {
 	if(!atomic_dec_and_test(mutex))
 		__optimized_busy_wait(mutex);
@@ -80,7 +84,8 @@ extern void __remove_lock_task(struct generic_lock * lock, int level);
 /* I first implemented the table as a constant 2-dimensional array,
  * but I noticed that gcc does not recognize constant dereferences to
  * constant memory as a compile-time computable constant, resulting
- * in dead code. So I reimplemented it as bitvector. Sorry. */
+ * in dead code. So I reimplemented it as bitvector. Sorry.
+ */
 #define GET_TABLE(DIMEN,TABLE,X,Y) ((TABLE) & (1<<((X)+(Y)*(DIMEN))))
 #define INCLUDE_TABLE(DIMEN,TABLE,X,Y) ((TABLE)|(1<<((X)+(Y)*(DIMEN))))
 #define SINCL(DIMEN,TABLE,X,Y) INCLUDE_TABLE(DIMEN,INCLUDE_TABLE(DIMEN,TABLE,X,Y),Y,X)
@@ -129,7 +134,8 @@ DEFINE_PUT_LOCK_PROTOTYPE(extern,generic);
 
 /* This looks ugly, but all table lookup tests can be completely optimized
  * away when inlining and level is constant.
- * Look at the assembler output if you don't believe it. */
+ * Look at the assembler output if you don't believe it.
+ */
 #define UNROLLED_GET_LOOP(ival,DIMEN,TABLE) \
         ptr = &lock->status[ival];\
         if(ival<DIMEN && !GET_TABLE(DIMEN,TABLE,level,ival)\

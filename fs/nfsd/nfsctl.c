@@ -214,8 +214,6 @@ EXPORT_NO_SYMBOLS;
 MODULE_AUTHOR("Olaf Kirch <okir@monad.swb.de>");
 #endif
 
-static unsigned long	old_syscallvec;
-
 extern int (*do_nfsservctl)(int, void *, void *);
 
 /*

@@ -4,12 +4,12 @@
  * (C) 1997 Thomas Schoebel-Theuer
  */
 
-#include <linux/config.h>
 #include <linux/string.h>
 #include <linux/mm.h>
 #include <linux/fs.h>
 #include <linux/dalloc.h>
 #include <linux/omirr.h>
+#include <asm/uaccess.h>
 
 static int nr_omirr_open = 0;
 static int cleared_flag = 0;
@@ -96,14 +96,15 @@ static int omirr_open(struct inode * inode, struct file * file)
 	return 0;
 }
 
-static void omirr_release(struct inode * inode, struct file * file)
+static int omirr_release(struct inode * inode, struct file * file)
 {
 	nr_omirr_open--;
 	read_space(0);
+	return 0;
 }
 
-static int omirr_read(struct inode * inode, struct file * file,
-		      char * buf, int count)
+static long omirr_read(struct inode * inode, struct file * file,
+		       char * buf, unsigned long count)
 {
 	char * tmp;
 	int len;
@@ -287,7 +288,6 @@ struct inode_operations proc_omirr_inode_operations = {
     NULL, /* mknod */
     NULL, /* rename */
     NULL, /* readlink */
-    NULL, /* follow_link */
     NULL, /* readpage */
     NULL, /* writepage */
     NULL, /* bmap */

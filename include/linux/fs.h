@@ -305,77 +305,75 @@ struct iattr {
 #include <linux/quota.h>
 
 struct inode {
-	struct inode 	*i_hash_next;
-	struct inode	**i_hash_pprev;
-	struct inode	*i_next;
-	struct inode	**i_pprev;
+	struct inode 		*i_hash_next;
+	struct inode		*i_hash_prev;
+	struct inode		*i_next;
+	struct inode		*i_prev;
 
-	/* XXX Compatability, for now... FIXME soon -DaveM */
-	struct inode	*i_hash_prev;
-	struct inode	*i_prev;
+	unsigned long		i_ino;
+	kdev_t			i_dev;
+	atomic_t		i_count;
+	umode_t			i_mode;
+	nlink_t			i_nlink;
+	uid_t			i_uid;
+	gid_t			i_gid;
+	kdev_t			i_rdev;
+	off_t			i_size;
+	time_t			i_atime;
+	time_t			i_mtime;
+	time_t			i_ctime;
+	unsigned long		i_blksize;
+	unsigned long		i_blocks;
+	unsigned long		i_version;
+	unsigned long		i_nrpages;
+	struct semaphore	i_sem;
+	struct inode_operations	*i_op;
+	struct super_block	*i_sb;
+	struct wait_queue	*i_wait;
+	struct file_lock	*i_flock;
+	struct vm_area_struct	*i_mmap;
+	struct page		*i_pages;
+	struct dquot		*i_dquot[MAXQUOTAS];
 
-	unsigned long	i_ino;
-	kdev_t		i_dev;
-	atomic_t	i_count;
-	umode_t		i_mode;
-	nlink_t		i_nlink;
-	uid_t		i_uid;
-	gid_t		i_gid;
-	kdev_t		i_rdev;
-	off_t		i_size;
-	time_t		i_atime;
-	time_t		i_mtime;
-	time_t		i_ctime;
-	unsigned long	i_blksize;
-	unsigned long	i_blocks;
-	unsigned long	i_version;
-	unsigned long	i_nrpages;
-	struct semaphore i_sem;
-	struct inode_operations *i_op;
-	struct super_block *i_sb;
-	struct wait_queue *i_wait;
-	struct file_lock *i_flock;
-	struct vm_area_struct *i_mmap;
-	struct page *i_pages;
-	struct dquot *i_dquot[MAXQUOTAS];
+	struct inode		*i_lru_next;
+	struct inode		*i_lru_prev;
 
-	struct inode *i_lru_next, *i_lru_prev;
+	struct inode		*i_basket_next;
+	struct inode		*i_basket_prev;
+	struct dentry		*i_dentry;
 
-	struct inode *i_basket_next, *i_basket_prev;
-	struct dentry * i_dentry;
+	short			i_ddir_count;
+	short			i_dent_count;
+	unsigned short		i_status;
+	unsigned short		i_reuse_count;
 
-	short i_ddir_count;
-	short i_dent_count;
-	unsigned short i_status;
-	unsigned short i_reuse_count;
+	struct inode		*i_mount;
+	unsigned int		i_flags;
+	unsigned char		i_lock;
+	unsigned char		i_dirt;
+	unsigned char		i_pipe;
+	unsigned char		i_sock;
 
-	struct inode *i_mount;
-	unsigned int i_flags;
-	unsigned char i_lock;
-	unsigned char i_dirt;
-	unsigned char i_pipe;
-	unsigned char i_sock;
+	unsigned char		i_level;
+	unsigned short		i_fill;
 
-	unsigned char i_level;
-	unsigned short i_fill/*dummy*/;
-
-	int i_writecount;
-	unsigned int i_attr_flags;
+	int			i_writecount;
+	unsigned int		i_attr_flags;
 	union {
-		struct pipe_inode_info pipe_i;
-		struct minix_inode_info minix_i;
-		struct ext2_inode_info ext2_i;
-		struct hpfs_inode_info hpfs_i;
-		struct msdos_inode_info msdos_i;
-		struct umsdos_inode_info umsdos_i;
-		struct iso_inode_info isofs_i;
-		struct nfs_inode_info nfs_i;
-		struct sysv_inode_info sysv_i;
-		struct affs_inode_info affs_i;
-		struct ufs_inode_info ufs_i;
-		struct romfs_inode_info romfs_i;
-		struct socket socket_i;
-		void * generic_ip;
+		struct pipe_inode_info		pipe_i;
+		struct minix_inode_info		minix_i;
+		struct ext2_inode_info		ext2_i;
+		struct hpfs_inode_info		hpfs_i;
+		struct msdos_inode_info		msdos_i;
+		struct umsdos_inode_info	umsdos_i;
+		struct iso_inode_info		isofs_i;
+		struct nfs_inode_info		nfs_i;
+		struct sysv_inode_info		sysv_i;
+		struct affs_inode_info		affs_i;
+		struct ufs_inode_info		ufs_i;
+		struct romfs_inode_info		romfs_i;
+		struct socket			socket_i;
+		void				*generic_ip;
 	} u;
 };
 
@@ -493,38 +491,38 @@ extern int fasync_helper(struct inode *, struct file *, int, struct fasync_struc
 #include <linux/romfs_fs_sb.h>
 
 struct super_block {
-	kdev_t s_dev;
-	unsigned long s_blocksize;
-	unsigned char s_blocksize_bits;
-	unsigned char s_lock;
-	unsigned char s_rd_only;
-	unsigned char s_dirt;
-	struct file_system_type *s_type;
-	struct super_operations *s_op;
-	struct dquot_operations *dq_op;
-	unsigned long s_flags;
-	unsigned long s_magic;
-	unsigned long s_time;
-	struct inode * s_covered;
-	struct inode * s_mounted;
-	struct wait_queue * s_wait;
+	kdev_t			s_dev;
+	unsigned long		s_blocksize;
+	unsigned char		s_blocksize_bits;
+	unsigned char		s_lock;
+	unsigned char		s_rd_only;
+	unsigned char		s_dirt;
+	struct file_system_type	*s_type;
+	struct super_operations	*s_op;
+	struct dquot_operations	*dq_op;
+	unsigned long		s_flags;
+	unsigned long		s_magic;
+	unsigned long		s_time;
+	struct inode		*s_covered;
+	struct inode		*s_mounted;
+	struct wait_queue	*s_wait;
 
-	struct inode * s_ibasket;
-	short int s_ibasket_count;
-	short int s_ibasket_max;
+	struct inode		*s_ibasket;
+	short int		s_ibasket_count;
+	short int		s_ibasket_max;
 
 	union {
-		struct minix_sb_info minix_sb;
-		struct ext2_sb_info ext2_sb;
-		struct hpfs_sb_info hpfs_sb;
-		struct msdos_sb_info msdos_sb;
-		struct isofs_sb_info isofs_sb;
-		struct nfs_sb_info nfs_sb;
-		struct sysv_sb_info sysv_sb;
-		struct affs_sb_info affs_sb;
-		struct ufs_sb_info ufs_sb;
-		struct romfs_sb_info romfs_sb;
-		void *generic_sbp;
+		struct minix_sb_info	minix_sb;
+		struct ext2_sb_info	ext2_sb;
+		struct hpfs_sb_info	hpfs_sb;
+		struct msdos_sb_info	msdos_sb;
+		struct isofs_sb_info	isofs_sb;
+		struct nfs_sb_info	nfs_sb;
+		struct sysv_sb_info	sysv_sb;
+		struct affs_sb_info	affs_sb;
+		struct ufs_sb_info	ufs_sb;
+		struct romfs_sb_info	romfs_sb;
+		void			*generic_sbp;
 	} u;
 };
 
@@ -565,7 +563,6 @@ struct inode_operations {
 	int (*mknod) (struct inode *,const char *,int,int,int);
 	int (*rename) (struct inode *,const char *,int,struct inode *,const char *,int);
 	int (*readlink) (struct inode *,char *,int);
-	int (*follow_link) (struct inode *,struct inode *,int,int,struct inode **);
 	int (*readpage) (struct inode *, struct page *);
 	int (*writepage) (struct inode *, struct page *);
 	int (*bmap) (struct inode *,int);

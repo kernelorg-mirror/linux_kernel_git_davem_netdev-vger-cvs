@@ -187,7 +187,7 @@ static int filldir(void * __buf, const char * name, int namlen, off_t offset, in
 			((char *) dirent) += newreclen;
 			buf->count -= newreclen;
 			put_user(offset, &dirent->d_off);
-			memcpy_tofs(dirent->d_name, name, namlen);
+			copy_to_user(dirent->d_name, name, namlen);
 			put_user(0, dirent->d_name + namlen);
 		}
 	}

@@ -1,12 +1,11 @@
 /*
- * $Id: arbitrary.c,v 1.1 1997-06-04 08:26:45 davem Exp $
+ * $Id: arbitrary.c,v 1.2 1997-06-05 01:27:47 davem Exp $
  *
  * linux/fs/proc/arbitrary.c - lookup() for arbitrary inodes.
  * Copyright (C) 1997, Thomas Schoebel-Theuer,
  * <schoebel@informatik.uni-stuttgart.de>.
  */
 
-#include <linux/config.h>
 #include <linux/errno.h>
 #include <linux/kernel.h>
 #include <linux/kdev_t.h>

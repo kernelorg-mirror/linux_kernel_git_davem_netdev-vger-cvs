@@ -6,7 +6,7 @@
  * Laboratory for Computer Science Research Computing Facility
  * Rutgers, The State University of New Jersey
  *
- * $Id: ufs_dir.c,v 1.9 1997-06-04 23:47:17 davem Exp $
+ * $Id: ufs_dir.c,v 1.10 1997-06-05 01:29:06 davem Exp $
  *
  */
 
@@ -163,7 +163,6 @@ struct inode_operations ufs_dir_inode_operations = {
 	NULL,			/* mknod */
 	NULL,			/* rename */
 	NULL,			/* readlink */
-	NULL,			/* follow_link */
 	NULL,			/* readpage */
 	NULL,			/* writepage */
 	NULL,			/* bmap */
@@ -171,13 +170,3 @@ struct inode_operations ufs_dir_inode_operations = {
 	NULL,			/* permission */
 	NULL,			/* smap */
 };
-
-/*
- * Local Variables: ***
- * c-indent-level: 8 ***
- * c-continued-statement-offset: 8 ***
- * c-brace-offset: -8 ***
- * c-argdecl-indent: 0 ***
- * c-label-offset: -8 ***
- * End: ***
- */
