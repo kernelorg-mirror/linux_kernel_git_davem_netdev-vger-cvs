@@ -13,7 +13,6 @@ typedef unsigned long sigset_t;		/* at least 32 bits */
 #define SIGTRAP		 5
 #define SIGABRT		 6
 #define SIGIOT		 6
-#define SIGBUS		 7
 
 /* XXX investigate what exactly causes this one XXX */
 #define SIGEMT           7       /* XXX SunOS: EMT instruction XXX */
