@@ -124,7 +124,6 @@ asmlinkage ssize_t sys_read(unsigned int fd, char * buf, size_t count)
 	file = fget(fd);
 	if (!file)
 		goto bad_file;
-	ret = -EBADF;
 	if (!(file->f_mode & FMODE_READ))
 		goto out;
 	ret = locks_verify_area(FLOCK_VERIFY_READ, file->f_dentry->d_inode,
