@@ -1,5 +1,5 @@
 /*
- * $Id: config.c,v 1.1 1997-09-22 01:40:33 cort Exp $
+ * $Id: config.c,v 1.2 1997-09-22 18:08:09 cort Exp $
  *
  * Allow user to see the .config that this kernel was built with.
  *
@@ -66,7 +66,6 @@ static long config_read(struct inode * inode, struct file * file,
 			   char * buf, unsigned long nbytes)
 {
 	int n = 0;
-	struct task_struct *p;
 	
 	if (nbytes < 0)
 		return -EINVAL;
@@ -74,6 +73,10 @@ static long config_read(struct inode * inode, struct file * file,
 	if (file->f_pos >= strlen(config_string))
 		return 0;
 	n = strlen(config_string) - file->f_pos;
+	if (n > 4096)
+		n = 4096;
+	if (n > nbytes)
+		n = nbytes;
 	copy_to_user(buf, config_string + file->f_pos, n);
 	file->f_pos += n;
 	return n;

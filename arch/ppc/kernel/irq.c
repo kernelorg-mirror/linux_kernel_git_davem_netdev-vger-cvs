@@ -668,9 +668,10 @@ __initfunc(void init_IRQ(void))
 			 */
 			if ( _prep_type == _PREP_Motorola )
 			{
-				/*irq_mode2 &= ~0x04L;
+				irq_mode2 &= ~0x04L;
+				irq_mode2 = 0xca;
 				outb( irq_mode1 , 0x4d0 );
-				outb( irq_mode2 , 0x4d1 );*/
+				outb( irq_mode2 , 0x4d1 );
 			}
 
 		}
