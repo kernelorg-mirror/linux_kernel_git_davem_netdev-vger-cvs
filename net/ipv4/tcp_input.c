@@ -5,7 +5,7 @@
  *
  *		Implementation of the Transmission Control Protocol(TCP).
  *
- * Version:	$Id: tcp_input.c,v 1.211 2001-02-18 09:48:40 davem Exp $
+ * Version:	$Id: tcp_input.c,v 1.212 2001-02-22 00:30:01 davem Exp $
  *
  * Authors:	Ross Biro, <bir7@leland.Stanford.Edu>
  *		Fred N. van Kempen, <waltje@uWalt.NL.Mugnet.ORG>
@@ -2704,7 +2704,7 @@ add_sack:
 	}
 }
 
-/* Collapse contiguous sequence of skbs head...tail with
+/* Collapse contiguous sequence of skbs head..tail with
  * sequence numbers start...end.
  * Segments with FIN/SYN are not collapsed (only because this
  * simplifies code)
@@ -2717,7 +2717,16 @@ tcp_collapse(struct sock *sk, struct sk_buff *head,
 
 	/* First, check that queue is collapsable and find
 	 * the point where collapsing can be useful. */
-	for (skb = head; skb != tail; skb = skb->next) {
+	for (skb = head; skb != tail; ) {
+		/* No new bits? It is possible on ofo queue. */
+		if (!before(start, TCP_SKB_CB(skb)->seq)) {
+			struct sk_buff *next = skb->next;
+			__skb_unlink(skb, skb->list);
+			__kfree_skb(skb);
+			NET_INC_STATS_BH(TCPRcvCollapsed);
+			skb = next;
+		}
+
 		/* The first skb to collapse is:
 		 * - not SYN/FIN and
 		 * - bloated or contains data before "start" or
@@ -2731,8 +2740,8 @@ tcp_collapse(struct sock *sk, struct sk_buff *head,
 			break;
 
 		/* Decided to skip this, advance start seq. */
-		if (after(TCP_SKB_CB(skb)->end_seq, start))
-			start = TCP_SKB_CB(skb)->end_seq;
+		start = TCP_SKB_CB(skb)->end_seq;
+		skb = skb->next;
 	}
 	if (skb == tail || skb->h.th->syn || skb->h.th->fin)
 		return;
@@ -2740,8 +2749,7 @@ tcp_collapse(struct sock *sk, struct sk_buff *head,
 	while (before(start, end)) {
 		struct sk_buff *nskb;
 		int header = skb_headroom(skb);
-		int copy = (PAGE_SIZE - sizeof(struct sk_buff) -
-			    sizeof(struct skb_shared_info) - header - 31)&~15;
+		int copy = (PAGE_SIZE - sizeof(struct skb_shared_info) - header - 31)&~15;
 
 		/* Too big header? This can happen with IPv6. */
 		if (copy < 0)
@@ -2753,11 +2761,12 @@ tcp_collapse(struct sock *sk, struct sk_buff *head,
 			return;
 		skb_reserve(nskb, header);
 		memcpy(nskb->head, skb->head, header);
-		nskb->nh.raw = nskb->head + (skb->nh.raw-skb->head);
-		nskb->h.raw = nskb->head + (skb->h.raw-skb->head);
-		nskb->mac.raw = nskb->head + (skb->mac.raw-skb->head);
+		nskb->nh.raw = skb->nh.raw + (nskb->head-skb->head);
+		nskb->h.raw = skb->h.raw + (nskb->head-skb->head);
+		nskb->mac.raw = skb->mac.raw + (nskb->head-skb->head);
 		memcpy(nskb->cb, skb->cb, sizeof(skb->cb));
 		TCP_SKB_CB(nskb)->seq = TCP_SKB_CB(nskb)->end_seq = start;
+		nskb->used = 0;
 		__skb_insert(nskb, skb->prev, skb, skb->list);
 		tcp_set_owner_r(nskb, sk);
 
@@ -2788,7 +2797,7 @@ tcp_collapse(struct sock *sk, struct sk_buff *head,
 	}
 }
 
-/* Collapse ofo queue. Algorithm: select contiguous sequence of skbs
+/* Collapse ofo queue. Algorithm: select contiguous islands of skbs
  * and tcp_collapse() them until all the queue is collapsed.
  */
 static void tcp_collapse_ofo_queue(struct sock *sk)
@@ -2808,7 +2817,7 @@ static void tcp_collapse_ofo_queue(struct sock *sk)
 	for (;;) {
 		skb = skb->next;
 
-		/* Segment is terminated when we see gap or when
+		/* Island finishes when we see gap or when
 		 * we are at the end of all the queue. */
 		if (skb == (struct sk_buff *)&tp->out_of_order_queue ||
 		    after(TCP_SKB_CB(skb)->seq, end) ||
@@ -2817,7 +2826,7 @@ static void tcp_collapse_ofo_queue(struct sock *sk)
 			head = skb;
 			if (skb == (struct sk_buff *)&tp->out_of_order_queue)
 				break;
-			/* Start new segment */
+			/* Start new island */
 			start = TCP_SKB_CB(skb)->seq;
 			end = TCP_SKB_CB(skb)->end_seq;
 		} else {
