@@ -237,6 +237,271 @@ static inline void happy_meal_tcvr_write(struct happy_meal *hp,
 	/* Fifty-two cents is your change, have a nice day. */
 }
 
+/* Auto negotiation.  The scheme is very simple.  We have a timer routine
+ * that keeps watching the auto negotiation process as it progresses.
+ * The DP83840 is first told to start doing it's thing, we set up the time
+ * and place the timer state machine in it's initial state.
+ *
+ * Here the time peeks at the DP83840 status registers at each click to see
+ * if the auto negotiation has completed, we assume here that the DP83840 PHY
+ * will time out at some point and just tell us what (didn't) happen.  For
+ * complete coverage we only allow so many of the ticks at this level to run,
+ * when this has expired we print a warning message and try another strategy.
+ * This "other" strategy is to force the interface into various speed/duplex
+ * configurations and we stop when we see a link-up condition before the
+ * maximum number of "peek" ticks have occurred.
+ *
+ * Once a valid link status has been detected we configure the BigMAC and
+ * the rest of the Happy Meal to speak the most efficient protocol we could
+ * get a clean link for.  The priority for link configurations, highest first
+ * is:
+ *                 100 Base-T Full Duplex
+ *                 100 Base-T Half Duplex
+ *                 10 Base-T Full Duplex
+ *                 10 Base-T Half Duplex
+ *
+ * We start a new timer now, after a successful auto negotiation status has
+ * been detected.  This timer just waits for the link-up bit to get set in
+ * the BMCR of the DP83840.  When this occurs we print a kernel log message
+ * describing the link type in use and the fact that it is up.
+ *
+ * If a fatal error of some sort is signalled and detected in the interrupt
+ * service routine, and the chip is reset, or the link is ifconfig'd down
+ * and then back up, this entire process repeats itself all over again.
+ */
+static int try_next_permutation(struct happy_meal *hp, struct hmeal_tcvregs *tregs)
+{
+	hp->sw_bmcr = happy_meal_tcvr_read(hp, tregs, DP83840_BMCR);
+
+	/* Downgrade duplex if full. */
+	if(hp->sw_bmcr & BMCR_FULLDPLX) {
+		hp->sw_bmcr &= ~(BMCR_FULLDPLX);
+		happy_meal_tcvr_write(hp, tregs, DP83840_BMCR, hp->sw_bmcr);
+		return 0;
+	}
+
+	/* Downgrade from 100 to 10. */
+	if(hp->sw_bmcr & BMCR_SPEED100) {
+		hp->sw_bmcr &= ~(BMCR_SPEED100);
+		hp->sw_bmcr |= (BMCR_FULLDPLX);
+		happy_meal_tcvr_write(hp, tregs, DP83840_BMCR, hp->sw_bmcr);
+		return 0;
+	}
+
+	/* We've tried everything. */
+	return -1;
+}
+
+static void display_link_mode(struct happy_meal *hp, struct hmeal_tcvregs *tregs)
+{
+	printk("%s: Link is up using ", hp->dev->name);
+	if(hp->tcvr_type == external)
+		printk("external ");
+	else
+		printk("internal ");
+	printk("transceiver at ");
+	hp->sw_lpa = happy_meal_tcvr_read(hp, tregs, DP83840_LPA);
+	if(hp->sw_lpa & (LPA_100HALF | LPA_100FULL)) {
+		if(hp->sw_lpa & LPA_100FULL)
+			printk("100Mb/s, Full Duplex.\n");
+		else
+			printk("100Mb/s, Half Duplex.\n");
+	} else {
+		if(hp->sw_lpa & LPA_10FULL)
+			printk("10Mb/s, Full Duplex.\n");
+		else
+			printk("10Mb/s, Half Duplex.\n");
+	}
+}
+
+static void display_forced_link_mode(struct happy_meal *hp, struct hmeal_tcvregs *tregs)
+{
+	printk("%s: Link has been forced up using ", hp->dev->name);
+	if(hp->tcvr_type == external)
+		printk("external ");
+	else
+		printk("internal ");
+	printk("transceiver at ");
+	hp->sw_bmcr = happy_meal_tcvr_read(hp, tregs, DP83840_BMCR);
+	if(hp->sw_bmcr & BMCR_SPEED100)
+		printk("100Mb/s, ");
+	else
+		printk("10Mb/s, ");
+	if(hp->sw_bmcr & BMCR_FULLDPLX)
+		printk("Full Duplex.\n");
+	else
+		printk("Half Duplex.\n");
+}
+
+static int set_happy_link_modes(struct happy_meal *hp, struct hmeal_tcvregs *tregs)
+{
+	int full;
+
+	/* All we care about is making sure the bigmac tx_cfg has a
+	 * proper duplex setting.
+	 */
+	if(hp->timer_state == lupwait) {
+		hp->sw_lpa = happy_meal_tcvr_read(hp, tregs, DP83840_LPA);
+		if((hp->sw_lpa & LPA_100FULL) ||
+		   (!(hp->sw_lpa & LPA_100HALF) && (hp->sw_lpa & LPA_10FULL)))
+			full = 1;
+		else
+			full = 0;
+	} else {
+		hp->sw_bmcr = happy_meal_tcvr_read(hp, tregs, DP83840_BMCR);
+		if(hp->sw_bmcr & BMCR_FULLDPLX)
+			full = 1;
+		else
+			full = 0;
+	}
+
+	/* XXX This may not be enough, we may need to reinit the entire
+	 * XXX Happy Meal front end for this to work every time.
+	 */
+	if(full)
+		hp->bigmacregs->tx_cfg |= BIGMAC_TXCFG_FULLDPLX;
+	else
+		hp->bigmacregs->tx_cfg &= ~(BIGMAC_TXCFG_FULLDPLX);
+
+	return 0;
+}
+
+static int happy_meal_init(struct happy_meal *hp);
+
+static void happy_meal_timer(unsigned long data)
+{
+	struct happy_meal *hp = (struct happy_meal *) data;
+	struct hmeal_tcvregs *tregs = hp->tcvregs;
+	int restart_timer = 0;
+
+	hp->timer_ticks++;
+	switch(hp->timer_state) {
+	case arbwait:
+		/* Only allow for 5 ticks, thats 10 seconds and much too
+		 * long to wait for arbitration to complete.
+		 */
+		if(hp->timer_ticks >= 10) {
+			/* Enter force mode. */
+	do_force_mode:
+			hp->sw_bmcr = happy_meal_tcvr_read(hp, tregs, DP83840_BMCR);
+			printk("%s: Auto-Negotiation timeout, trying force link "
+			       "mode BMCR=0x%04x.\n", hp->dev->name, hp->sw_bmcr);
+			hp->sw_bmcr &= ~(BMCR_ANRESTART | BMCR_ANENABLE);
+			hp->sw_bmcr |= (BMCR_FULLDPLX | BMCR_ANENABLE);
+			happy_meal_tcvr_write(hp, tregs, DP83840_BMCR, hp->sw_bmcr);
+			hp->timer_state = ltrywait;
+			hp->timer_ticks = 0;
+			restart_timer = 1;
+		} else {
+			/* Anything interesting happen? */
+			hp->sw_bmsr = happy_meal_tcvr_read(hp, tregs, DP83840_BMSR);
+			if(hp->sw_bmsr & BMSR_ANEGCOMPLETE) {
+				int ret;
+
+				/* Just what we've been waiting for... */
+				ret = set_happy_link_modes(hp, tregs);
+				if(ret) {
+					/* Ooops, something bad happened, go to force
+					 * mode.
+					 */
+					goto do_force_mode;
+				}
+
+				/* Success, at least so far, advance our state engine. */
+				hp->timer_state = lupwait;
+				restart_timer = 1;
+			} else {
+				restart_timer = 1;
+			}
+		}
+		break;
+
+	case lupwait:
+		/* Auto negotiation was successful and we are awaiting a
+		 * link up status.  I have decided to let this timer run
+		 * forever until some sort of error is signalled, reporting
+		 * a message to the user at 10 second intervals.
+		 */
+		hp->sw_bmsr = happy_meal_tcvr_read(hp, tregs, DP83840_BMSR);
+		if(hp->sw_bmsr & BMSR_LSTATUS) {
+			/* Wheee, it's up, display the link mode in use and put
+			 * the timer to sleep.
+			 */
+			display_link_mode(hp, tregs);
+			hp->timer_state = asleep;
+			restart_timer = 0;
+		} else {
+			if(hp->timer_ticks >= 10) {
+				printk("%s: Auto negotiation successful, link still "
+				       "not completely up.\n", hp->dev->name);
+				hp->timer_ticks = 0;
+				restart_timer = 1;
+			} else {
+				restart_timer = 1;
+			}
+		}
+		break;
+
+	case ltrywait:
+		/* Making the timeout here too long can make it take
+		 * annoyingly long to attempt all of the link mode
+		 * permutations, but then again this is essentially
+		 * error recovery code for the most part.
+		 */
+		hp->sw_bmsr = happy_meal_tcvr_read(hp, tregs, DP83840_BMSR);
+		if(hp->sw_bmsr & BMSR_LSTATUS) {
+			/* Force mode selection success. */
+			display_forced_link_mode(hp, tregs);
+			set_happy_link_modes(hp, tregs); /* XXX error? then what? */
+			hp->timer_state = asleep;
+			restart_timer = 0;
+		} else {
+			if(hp->timer_ticks >= 3) { /* 6 seconds or so... */
+				int ret;
+
+				ret = try_next_permutation(hp, tregs);
+				if(ret == -1) {
+					/* Aieee, tried them all, reset the
+					 * chip and try all over again.
+					 */
+
+					/* Let the user know... */
+					printk("%s: Link down, cable problem?\n",
+					       hp->dev->name);
+
+					ret = happy_meal_init(hp);
+					if(ret) {
+						/* ho hum... */
+						printk("%s: Error, cannot re-init the "
+						       "Happy Meal.\n", hp->dev->name);
+					}
+					return;
+				}
+				hp->timer_ticks = 0;
+				restart_timer = 1;
+			} else {
+				restart_timer = 1;
+			}
+		}
+		break;
+
+	case asleep:
+	default:
+		/* Can't happens.... */
+		printk("%s: Aieee, link timer is asleep but we got one anyways!\n",
+		       hp->dev->name);
+		restart_timer = 0;
+		hp->timer_ticks = 0;
+		hp->timer_state = asleep; /* foo on you */
+		break;
+	};
+
+	if(restart_timer) {
+		hp->happy_timer.expires = jiffies + ((24 * HZ)/10); /* 2.4 sec. */
+		add_timer(&hp->happy_timer);
+	}
+}
+
 #define TX_RESET_TRIES     32
 #define RX_RESET_TRIES     32
 
@@ -467,6 +732,8 @@ static int happy_meal_tcvr_reset(struct happy_meal *hp,
 	hp->sw_physid2   = happy_meal_tcvr_read(hp, tregs, DP83840_PHYSID2);
 	hp->sw_advertise = happy_meal_tcvr_read(hp, tregs, DP83840_ADVERTISE);
 
+#if 0 /* Done differently now... */
+
 	ASD(("PHYDUMP: bmsr<%04x> physid1<%04x> physid2<%04x> advertise<%04x>\n", hp->sw_bmsr, hp->sw_physid1, hp->sw_physid2, hp->sw_advertise));
 
 	if(hp->tcvr_type == internal)
@@ -506,6 +773,8 @@ do {                                      \
 			hp->sw_bmcr &= ~(BMCR_ANENABLE);
 		}
 	}
+
+#endif
 
 	ASD(("UNISOLATE"));
 	hp->sw_bmcr &= ~(BMCR_ISOLATE);
@@ -693,46 +962,100 @@ static void happy_meal_init_rings(struct happy_meal *hp)
 	HMD(("done\n"));
 }
 
-static void happy_meal_attempt_speed(struct happy_meal *hp, struct hmeal_tcvregs *tregs)
+static void happy_meal_begin_auto_negotiation(struct happy_meal *hp,
+					      struct hmeal_tcvregs *tregs)
 {
-	enum happy_transceiver before = hp->tcvr_type;
-	enum happy_transceiver after;
-	int result;
+	int timeout;
 
-	happy_meal_transceiver_check(hp, tregs);
-	after = hp->tcvr_type;
+	/* Read all of the registers we are interested in now. */
+	hp->sw_bmsr      = happy_meal_tcvr_read(hp, tregs, DP83840_BMSR);
+	hp->sw_bmcr      = happy_meal_tcvr_read(hp, tregs, DP83840_BMCR);
+	hp->sw_physid1   = happy_meal_tcvr_read(hp, tregs, DP83840_PHYSID1);
+	hp->sw_physid2   = happy_meal_tcvr_read(hp, tregs, DP83840_PHYSID2);
+	hp->sw_advertise = happy_meal_tcvr_read(hp, tregs, DP83840_ADVERTISE);
 
-	if(before != after) {
-		if(after == internal) {
-			printk("happy_meal: Using internal transceiver.\n");
-		} else if(after == external) {
-			printk("happy_meal: Using external transceiver.\n");
-		} else {
-			/* EIEEEEE... */
-			printk("happy_meal: No transceiver found!\n");
-		}
-	} else {
-		if(hp->lnkdown == 1) {
-			hp->lnkdown = 2;
-			result = happy_meal_tcvr_read(hp, tregs, DP83840_CSCONFIG);
-			result |= CSCONFIG_TXDISAB;
-			happy_meal_tcvr_write(hp, tregs, DP83840_CSCONFIG, result);
-		} else {
-			if(hp->lnkdown == 2) {
-				result = happy_meal_tcvr_read(hp, tregs,
-							      DP83840_CSCONFIG);
-				result &= ~(CSCONFIG_TXDISAB);
-				happy_meal_tcvr_write(hp, tregs,
-						      DP83840_CSCONFIG, result);
-				hp->lnkdown = 3;
-			}
-		}
+	/* XXX Check BMSR_ANEGCAPABLE, should not be necessary though. */
+
+	/* Advertise everything we can support. */
+	if(hp->sw_bmsr & BMSR_10HALF)
+		hp->sw_advertise |= (ADVERTISE_10HALF);
+	else
+		hp->sw_advertise &= ~(ADVERTISE_10HALF);
+
+	if(hp->sw_bmsr & BMSR_10FULL)
+		hp->sw_advertise |= (ADVERTISE_10FULL);
+	else
+		hp->sw_advertise &= ~(ADVERTISE_10FULL);
+	if(hp->sw_bmsr & BMSR_100HALF)
+		hp->sw_advertise |= (ADVERTISE_100HALF);
+	else
+		hp->sw_advertise &= ~(ADVERTISE_100HALF);
+	if(hp->sw_bmsr & BMSR_100FULL)
+		hp->sw_advertise |= (ADVERTISE_100FULL);
+	else
+		hp->sw_advertise &= ~(ADVERTISE_100FULL);
+
+	/* XXX Currently no Happy Meal cards I know off support 100BaseT4,
+	 * XXX and this is because the DP83840 does not support it, changes
+	 * XXX would need to be made to the tx/rx logic in the driver as well
+	 * XXX so I completely skip checking for it in the BMSR for now.
+	 */
+
+#ifdef AUTO_SWITCH_DEBUG
+	ASD(("%s: Advertising [ ", hp->dev->name));
+	if(hp->sw_advertise & ADVERTISE_10HALF)
+		ASD(("10H "));
+	if(hp->sw_advertise & ADVERTISE_10FULL)
+		ASD(("10F "));
+	if(hp->sw_advertise & ADVERTISE_100HALF)
+		ASD(("100H "));
+	if(hp->sw_advertise & ADVERTISE_100FULL)
+		ASD(("100F "));
+#endif
+
+	happy_meal_tcvr_write(hp, tregs, DP83840_ADVERTISE, hp->sw_advertise);
+
+	/* Enable Auto-Negotiation, this is usually on already... */
+	hp->sw_bmcr |= BMCR_ANENABLE;
+	happy_meal_tcvr_write(hp, tregs, DP83840_BMCR, hp->sw_bmcr);
+
+	/* Restart it to make sure it is going. */
+	hp->sw_bmcr |= BMCR_ANRESTART;
+	happy_meal_tcvr_write(hp, tregs, DP83840_BMCR, hp->sw_bmcr);
+
+	/* BMCR_ANRESTART self clears when the process has begun. */
+
+	timeout = 64;  /* More than enough. */
+	while(--timeout) {
+		hp->sw_bmcr = happy_meal_tcvr_read(hp, tregs, DP83840_BMCR);
+		if(!(hp->sw_bmcr & BMCR_ANRESTART))
+			break; /* got it. */
+		udelay(10);
 	}
-}
+	if(!timeout) {
+		printk("%s: Happy Meal would not start auto negotiation BMCR=0x%04x\n",
+		       hp->dev->name, hp->sw_bmcr);
+		printk("%s: Performing force link detection.\n", hp->dev->name);
 
-static void happy_meal_force_speed(struct happy_meal *hp, struct hmeal_tcvregs *tregs)
-{
+		/* Disable auto-negotiation in BMCR, enable FULL duplex and 100mb/s,
+		 * setup the timer state machine, and fire it off.
+		 *
+		 * XXX Should probably reset the DP83840 first
+		 * XXX as this is a gross fatal error...
+		 */
+		hp->sw_bmcr &= ~(BMCR_ANRESTART | BMCR_ANENABLE);
+		hp->sw_bmcr |= (BMCR_FULLDPLX | BMCR_SPEED100);
+		happy_meal_tcvr_write(hp, tregs, DP83840_BMCR, hp->sw_bmcr);
+		hp->timer_state = ltrywait;
+	} else {
+		hp->timer_state = arbwait;
+	}
 
+	hp->timer_ticks = 0;
+	hp->happy_timer.expires = jiffies + (24 * HZ)/10;  /* 2.4 sec. */
+	hp->happy_timer.data = (unsigned long) hp;
+	hp->happy_timer.function = &happy_meal_timer;
+	add_timer(&hp->happy_timer);
 }
 
 static int happy_meal_init(struct happy_meal *hp)
@@ -768,7 +1091,7 @@ static int happy_meal_init(struct happy_meal *hp)
 	HMD(("happy_meal_init: Disable all MIF irqs, "));
 	tregs->int_mask = 0xffff;
 
-	/* See if we can enable the MIF frame on this card. */
+	/* See if we can enable the MIF frame on this card to speak to the DP83840. */
 	if(hp->happy_flags & HFLAG_FENABLE) {
 		HMD(("use frame, "));
 		tregs->cfg &= ~(TCV_CFG_BENABLE);
@@ -802,33 +1125,8 @@ static int happy_meal_init(struct happy_meal *hp)
 		break;
 	};
 
-	if(!hp->linkcheck) {
-		int ret;
-
-		ASD(("happy_meal_init: Resetting transceiver\n"));
-		ret = happy_meal_tcvr_reset(hp, tregs);
-		if(ret == -1) {
-			ASD(("happy_meal_init: Transceiver reset failed!"));
-			return -EAGAIN;
-		}
-		hp->lnkdown = 1;
-		hp->lnkcnt = 0;
-		hp->lnkup = 0;
-
-		/* We'll back down later if these fail on us... */
-		hp->auto_speed = 100;
-		hp->forced_speed = 100;
-
-		if(hp->happy_flags & HFLAG_AUTO)
-			happy_meal_attempt_speed(hp, tregs);
-		else
-			happy_meal_force_speed(hp, tregs);
-	} else {
-		if(hp->lnkup)
-			happy_meal_poll_start(hp, tregs);
-
-		/* XXX timer crap... */
-	}
+	if(happy_meal_tcvr_reset(hp, tregs))
+		return -EAGAIN;
 
 	/* Reset the Happy Meal Big Mac transceiver and the receiver. */
 	HMD(("tx/rx reset, "));
@@ -865,7 +1163,7 @@ static int happy_meal_init(struct happy_meal *hp)
 
 	/* Set the supported SBUS burst sizes. */
 	HMD(("happy_meal_init: bursts<"));
-#if 0
+#if 0 /* XXX take down huahaga and debug this... */
 	/* Grrr... */
 	if(hp->happy_bursts & DMA_BURST64) {
 		HMD(("64>"));
@@ -935,8 +1233,8 @@ static int happy_meal_init(struct happy_meal *hp)
 	/* Enable the output drivers no matter what. */
 	regtmp = BIGMAC_XCFG_ODENABLE;
 
-	/* If doing auto-negotiation and card can do lance mode, enable lance. */
-	if((hp->happy_flags & HFLAG_AUTO) && (hp->happy_flags & HFLAG_LANCE))
+	/* If card can do lance mode, enable it. */
+	if(hp->happy_flags & HFLAG_LANCE)
 		regtmp |= (DEFAULT_IPG0 << 5) | BIGMAC_XCFG_LANCE;
 
 	/* Disable the MII buffers if using external transceiver. */
@@ -950,6 +1248,9 @@ static int happy_meal_init(struct happy_meal *hp)
 	HMD(("tx and rx ON!\n"));
 	bregs->tx_cfg |= BIGMAC_TXCFG_ENABLE;
 	bregs->rx_cfg |= BIGMAC_RXCFG_ENABLE;
+
+	/* Get the autonegotiation started, and the watch timer ticking. */
+	happy_meal_begin_auto_negotiation(hp, tregs);
 
 #if 1 /* debugging */
 	hp->sw_bmsr      = happy_meal_tcvr_read(hp, tregs, DP83840_BMSR);
@@ -1002,14 +1303,175 @@ static int happy_meal_init(struct happy_meal *hp)
 	}
 #endif
 
+	/* Success. */
 	return 0;
 }
 
+/* Once status is latched (by happy_meal_interrupt) it is cleared by
+ * the hardware, so we cannot re-read it and get a correct value.
+ */
 static inline void happy_meal_is_not_so_happy(struct happy_meal *hp,
-					      struct hmeal_gregs *gregs)
+					      struct hmeal_gregs *gregs,
+					      unsigned long status)
 {
-	printk("%s: Error interrupt for happy meal, status = %08x\n",
-	       hp->dev->name, gregs->stat);
+	printk("%s: Error interrupt for happy meal, status = %08lx\n",
+	       hp->dev->name, status);
+
+	if(status & GREG_STAT_GOTFRAME) {
+		/* Happy Meal received a frame. */
+		printk("%s: Happy Meal received a frame.\n", hp->dev->name);
+	}
+
+	if(status &
+	   (GREG_STAT_RCNTEXP|GREG_STAT_ACNTEXP|GREG_STAT_CCNTEXP|GREG_STAT_LCNTEXP)) {
+		/* Some stupid counter expired, we should be not
+		 * have interrupts for this enabled, but we check
+		 * for it anyways.
+		 */
+
+		printk("%s: Happy Meal counters expired [ ", hp->dev->name);
+		if(status & GREG_STAT_RCNTEXP)
+			printk("ReceiveFrame ");
+		if(status & GREG_STAT_ACNTEXP)
+			printk("AlignError ");
+		if(status & GREG_STAT_CCNTEXP)
+			printk("CrcError ");
+		if(status & GREG_STAT_LCNTEXP)
+			printk("LengthError ");
+		printk("]\n");
+	}
+
+	if(status & GREG_STAT_RFIFOVF) {
+		/* The receive FIFO overflowwed, usually a DMA error. */
+		printk("%s: Happy Meal receive FIFO overflow.\n", hp->dev->name);
+	}
+
+	if(status & GREG_STAT_CVCNTEXP) {
+		/* See above about counter expiration... */
+		printk("%s: Code Violation error counter expired.\n", hp->dev->name);
+	}
+
+	if(status & GREG_STAT_STSTERR) {
+		/* BigMAC SQE link test failed. */
+		printk("%s: Happy Meal BigMAC SQE test failed.\n", hp->dev->name);
+	}
+
+	if(status & GREG_STAT_SENTFRAME) {
+		/* Happy Meal put a packet on the wire. */
+		printk("%s: Happy Meal sent a frame.\n", hp->dev->name);
+	}
+
+	if(status & GREG_STAT_TFIFO_UND) {
+		/* Transmit FIFO underrun, again DMA error likely. */
+		printk("%s: Happy Meal transmitter FIFO underrun, DMA error.\n",
+		       hp->dev->name);
+	}
+
+	if(status & GREG_STAT_MAXPKTERR) {
+		/* Driver error, tried to transmit something larger
+		 * than ethernet max mtu.
+		 */
+		printk("%s: Happy Meal MAX Packet size error.\n", hp->dev->name);
+	}
+
+	if(status & (GREG_STAT_NCNTEXP|GREG_STAT_ECNTEXP|GREG_STAT_LCCNTEXP|
+		     GREG_STAT_FCNTEXP)) {
+		/* More stupid error counters... */
+		printk("%s: Happy Meal counters expired [ ", hp->dev->name);
+		if(status & GREG_STAT_NCNTEXP)
+			printk("NormalCollision ");
+		if(status & GREG_STAT_ECNTEXP)
+			printk("ExcessCollision ");
+		if(status & GREG_STAT_LCCNTEXP)
+			printk("LateCollision ");
+		if(status & GREG_STAT_FCNTEXP)
+			printk("FirstCollision ");
+		printk("]\n");
+	}
+
+	if(status & GREG_STAT_DTIMEXP) {
+		/* Defer-timer expired.  Probably means the happy meal needed
+		 * to back off too much before it could transmit one frame.
+		 */
+		printk("%s: Transmit defer timer expired, subnet congested?\n",
+		       hp->dev->name);
+	}
+
+	if(status & GREG_STAT_RXTOHOST) {
+		/* DMA moved rx packet from FIFO to main memory. */
+		printk("%s: Happy Meal received a frame, DMA complete.\n",
+		       hp->dev->name);
+	}
+
+	if(status & GREG_STAT_NORXD) {
+		/* AIEEE, out of receive descriptors. */
+		printk("%s: Happy Meal out of receive descriptors, aieee!\n",
+		       hp->dev->name);
+	}
+
+	if(status & (GREG_STAT_RXERR|GREG_STAT_RXPERR|GREG_STAT_RXTERR)) {
+		/* All sorts of DMA receive errors. */
+		printk("%s: Happy Meal rx DMA errors [ ", hp->dev->name);
+		if(status & GREG_STAT_RXERR)
+			printk("GenericError ");
+		if(status & GREG_STAT_RXPERR)
+			printk("ParityError ");
+		if(status & GREG_STAT_RXTERR)
+			printk("RxTagBotch ");
+		printk("]\n");
+	}
+
+	if(status & GREG_STAT_EOPERR) {
+		/* Driver bug, didn't set EOP bit in tx descriptor given
+		 * to the happy meal.
+		 */
+		printk("%s: EOP not set in happy meal transmit descriptor!\n",
+		       hp->dev->name);
+	}
+
+	if(status & GREG_STAT_MIFIRQ) {
+		/* MIF signalled an interrupt, were we polling it? */
+		printk("%s: Happy Meal MIF interrupt.\n", hp->dev->name);
+	}
+
+	if(status & GREG_STAT_HOSTTOTX) {
+		/* DMA transferred from main memory into happy meal tx FIFO. */
+		printk("%s: Happy Meal DMA's transmit from memory to FIFO.\n",
+		       hp->dev->name);
+	}
+
+	if(status & GREG_STAT_TXALL) {
+		/* All live tx packets in the ring have been sent. */
+		printk("%s: Happy Meal transmitted all live packets.\n", hp->dev->name);
+	}
+
+	if(status &
+	   (GREG_STAT_TXEACK|GREG_STAT_TXLERR|GREG_STAT_TXPERR|GREG_STAT_TXTERR)) {
+		/* All sorts of transmit DMA errors. */
+		printk("%s: Happy Meal tx DMA errors [ ", hp->dev->name);
+		if(status & GREG_STAT_TXEACK)
+			printk("GenericError ");
+		if(status & GREG_STAT_TXLERR)
+			printk("LateError ");
+		if(status & GREG_STAT_TXPERR)
+			printk("ParityErro ");
+		if(status & GREG_STAT_TXTERR)
+			printk("TagBotch ");
+		printk("]\n");
+	}
+
+	if(status & (GREG_STAT_SLVERR|GREG_STAT_SLVPERR)) {
+		/* Bus or parity error when cpu accessed happy meal registers
+		 * or it's internal FIFO's.  Should never see this.
+		 */
+		printk("%s: Happy Meal register access SBUS slave (%s) error.\n",
+		       hp->dev->name,
+		       (status & GREG_STAT_SLVPERR) ? "parity" : "generic");
+	}
+
+	/* XXX here goes logic to determine whether to re-init the card
+	 * XXX or perform some other kind of recovery...
+	 */
 }
 
 static inline void happy_meal_mif_interrupt(struct happy_meal *hp,
@@ -1163,7 +1625,7 @@ static void happy_meal_interrupt(int irq, void *dev_id, struct pt_regs *regs)
 
 	if(happy_status & GREG_STAT_ERRORS) {
 		HMD(("ERRORS "));
-		happy_meal_is_not_so_happy(hp, gregs);
+		happy_meal_is_not_so_happy(hp, gregs, /* un- */ happy_status);
 	}
 
 	if(happy_status & GREG_STAT_MIFIRQ) {
@@ -1200,6 +1662,8 @@ static int happy_meal_open(struct device *dev)
 		printk("happy meal: Can't order irq %d to go.\n", dev->irq);
 		return -EAGAIN;
 	}
+	HMD(("Init happy timer\n"));
+	init_timer(&hp->happy_timer);
 	HMD(("to happy_meal_init\n"));
 	return happy_meal_init(hp);
 }
@@ -1399,6 +1863,10 @@ static int happy_meal_ether_init(struct device *dev, struct linux_sbus_device *s
 
 	/* Force check of the link first time we are brought up. */
 	hp->linkcheck = 0;
+
+	/* Force timer state to 'asleep' with count of zero. */
+	hp->timer_state = asleep;
+	hp->timer_ticks = 0;
 
 	hp->dev = dev;
 	dev->open = &happy_meal_open;

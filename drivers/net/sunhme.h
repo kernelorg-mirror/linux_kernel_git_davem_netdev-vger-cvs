@@ -475,6 +475,14 @@ enum happy_transceiver {
 	none     = 2,
 };
 
+/* Timer state engine. */
+enum happy_timer_state {
+	arbwait  = 0,  /* Waiting for auto negotiation to complete.          */
+	lupwait  = 1,  /* Auto-neg complete, awaiting link-up status.        */
+	ltrywait = 2,  /* Forcing try of all modes, from fastest to slowest. */
+	asleep   = 3,  /* Time inactive.                                     */
+};
+
 /* Happy happy, joy joy! */
 struct happy_meal {
 	struct hmeal_gregs       *gregs;          /* Happy meal global registers       */
@@ -510,6 +518,9 @@ struct happy_meal {
 	unsigned int              lnkup;          /* Is the link up as far as we know? */
 	unsigned int              lnkdown;        /* Trying to force the link down?    */
 	unsigned int              lnkcnt;         /* Counter for link-up attempts.     */
+	struct timer_list         happy_timer;    /* To watch the link when coming up. */
+	enum happy_timer_state    timer_state;    /* State of the auto-neg timer.      */
+	unsigned int              timer_ticks;    /* Number of clicks at each state.   */
 
 	struct enet_statistics    enet_stats;     /* Statistical counters              */
 	struct linux_sbus_device *happy_sbus_dev; /* ;-)                               */
