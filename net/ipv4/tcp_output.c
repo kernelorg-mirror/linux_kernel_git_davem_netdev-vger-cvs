@@ -5,7 +5,7 @@
  *
  *		Implementation of the Transmission Control Protocol(TCP).
  *
- * Version:	$Id: tcp_output.c,v 1.49 1997-09-20 01:57:21 davem Exp $
+ * Version:	$Id: tcp_output.c,v 1.50 1997-10-15 19:13:02 freitag Exp $
  *
  * Authors:	Ross Biro, <bir7@leland.Stanford.Edu>
  *		Fred N. van Kempen, <waltje@uWalt.NL.Mugnet.ORG>
@@ -74,9 +74,12 @@ static __inline__ int tcp_snd_test(struct sock *sk, struct sk_buff *skb)
 	 *	   (part of SWS is done on packetization)
 	 *	c) We are retransmiting [Nagle]
 	 *	d) We have too many packets 'in flight'
+	 *
+	 * 	Don't use the nagle rule for urgent data.
 	 */
 	len = skb->end_seq - skb->seq;
-	if (!sk->nonagle && len < (sk->mss >> 1) && tp->packets_out)
+	if (!sk->nonagle && len < (sk->mss >> 1) && tp->packets_out && 
+	    !skb->h.th->urg)
 		nagle_check = 0;
 
 	return (nagle_check && tp->packets_out < tp->snd_cwnd &&
@@ -1013,12 +1016,8 @@ void tcp_write_wakeup(struct sock *sk)
 	 *	following states.  If any other state is encountered, return.
 	 *	[listen/close will never occur here anyway]
 	 */
-	if ((1 << sk->state)		&
-	    ~((1 << TCP_ESTABLISHED)	|
-	      (1 << TCP_CLOSE_WAIT)	|
-	      (1 << TCP_FIN_WAIT1)	|
-	      (1 << TCP_LAST_ACK)	|
-	      (1 << TCP_CLOSING)))
+	if ((1 << sk->state) &
+	    ~(TCPF_ESTABLISHED|TCPF_CLOSE_WAIT|TCPF_FIN_WAIT1|TCPF_LAST_ACK|TCPF_CLOSING))
 		return;
 
 	if (before(tp->snd_nxt, tp->snd_una + tp->snd_wnd) && (skb=tp->send_head)) {

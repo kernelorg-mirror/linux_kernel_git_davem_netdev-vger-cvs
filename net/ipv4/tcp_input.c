@@ -5,7 +5,7 @@
  *
  *		Implementation of the Transmission Control Protocol(TCP).
  *
- * Version:	$Id: tcp_input.c,v 1.62 1997-10-13 22:28:42 davem Exp $
+ * Version:	$Id: tcp_input.c,v 1.63 1997-10-15 19:12:43 freitag Exp $
  *
  * Authors:	Ross Biro, <bir7@leland.Stanford.Edu>
  *		Fred N. van Kempen, <waltje@uWalt.NL.Mugnet.ORG>
@@ -345,15 +345,16 @@ void tcp_parse_options(struct tcphdr *th, struct tcp_opt *tp, int no_fancy)
 							/* Cheaper to set again then to
 							 * test syn. Optimize this?
 							 */
-							if (sysctl_tcp_timestamps && !no_fancy)
+							if (sysctl_tcp_timestamps && !no_fancy) {
 								tp->tstamp_ok = 1;
-							tp->saw_tstamp = 1;
-							tp->rcv_tsval = ntohl(*(__u32 *)ptr);
-							tp->rcv_tsecr = ntohl(*(__u32 *)(ptr+4));
+								tp->saw_tstamp = 1;
+								tp->rcv_tsval = ntohl(*(__u32 *)ptr);
+								tp->rcv_tsecr = ntohl(*(__u32 *)(ptr+4));
+							}
 						}
 						break;
 					case TCPOPT_SACK:
-						if (no_fancy) 
+						if (no_fancy || !sysctl_tcp_sack) 
 							break; 
 						tp->sacks = (opsize-2)>>3;
 						if (tp->sacks<<3 == opsize-2) {

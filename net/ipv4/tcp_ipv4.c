@@ -5,7 +5,7 @@
  *
  *		Implementation of the Transmission Control Protocol(TCP).
  *
- * Version:	$Id: tcp_ipv4.c,v 1.72 1997-10-07 22:09:39 davem Exp $
+ * Version:	$Id: tcp_ipv4.c,v 1.73 1997-10-15 19:12:56 freitag Exp $
  *
  *		IPv4 specific functions
  *
@@ -869,7 +869,8 @@ void tcp_v4_err(struct sk_buff *skb, unsigned char *dp, int len)
 	tp = &sk->tp_pinfo.af_tcp;
 #ifdef ICMP_PARANOIA
 	seq = ntohl(th->seq);
-	if (sk->state != TCP_LISTEN && !between(seq, tp->snd_una, tp->snd_nxt)) {
+	if (sk->state != TCP_LISTEN && 
+   	    !between(seq, tp->snd_una, max(tp->snd_una+32768,tp->snd_nxt))) {
 		if (net_ratelimit()) 
 			printk(KERN_DEBUG "icmp packet outside the tcp window:"
 					  " s:%d %u,%u,%u\n",
@@ -917,6 +918,8 @@ void tcp_v4_err(struct sk_buff *skb, unsigned char *dp, int len)
 			return;
 		}
 		
+		if (!th->syn && !th->ack)
+			return;
 		req = tcp_v4_search_req(tp, iph, th, &prev); 
 		if (!req)
 			return;
@@ -1059,7 +1062,7 @@ static void tcp_v4_send_synack(struct sock *sk, struct open_request *req)
 		kfree_skb(skb, FREE_WRITE);
 		return;
 	}
-
+	
 	mss = (skb->dst->pmtu - sizeof(struct iphdr) - sizeof(struct tcphdr));
 	if (sk->user_mss)
 		mss = min(mss, sk->user_mss);
