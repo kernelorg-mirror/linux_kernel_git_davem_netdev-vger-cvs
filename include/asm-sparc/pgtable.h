@@ -11,6 +11,7 @@
 #include <asm/asi.h>
 #include <asm/pgtsun4c.h>
 #include <asm/pgtsrmmu.h>
+#include <asm/vac-ops.h>
 
 extern void load_mmu(void);
 
@@ -336,14 +337,20 @@ extern inline void update_mmu_cache(struct vm_area_struct * vma,
 
   segmap = (int) get_segmap(address & SUN4C_REAL_PGDIR_MASK);
   if(segmap == invalid_segment) {
-    segmap = alloc_sun4c_pseg();
-    put_segmap((address & SUN4C_REAL_PGDIR_MASK), segmap);
-    phys_seg_map[segmap] = PSEG_USED;
+	  segmap = alloc_sun4c_pseg();
+	  /* Flush the cache for this segment */
+	  flush_vac_segment(pseg_maps[segmap].vaddr);
+	  /* Invalidate old TLB entry */
+	  put_segmap(pseg_maps[segmap].vaddr, invalid_segment);
+	  /* Put in newly allocated segmap */
+	  put_segmap((address & SUN4C_REAL_PGDIR_MASK), segmap);
+	  phys_seg_map[segmap] = PSEG_USED;
+	  pseg_maps[segmap].vaddr = (address & SUN4C_REAL_PGDIR_MASK);
 
-    /* We got a segmap, clear all the pte's in it. */
-    for(clr_addr=(address&SUN4C_REAL_PGDIR_MASK); clr_addr<((address&SUN4C_REAL_PGDIR_MASK) + SUN4C_REAL_PGDIR_SIZE); 
-	clr_addr+=PAGE_SIZE)
-	    put_pte(clr_addr, 0);
+	  /* We got a segmap, clear all the pte's in it. */
+	  for(clr_addr=(address&SUN4C_REAL_PGDIR_MASK); clr_addr<((address&SUN4C_REAL_PGDIR_MASK) + SUN4C_REAL_PGDIR_SIZE); 
+	      clr_addr+=PAGE_SIZE)
+		  put_pte(clr_addr, 0);
   }
 
   /* Do aging */
