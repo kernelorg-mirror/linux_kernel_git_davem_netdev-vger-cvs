@@ -307,10 +307,8 @@ static int fib_check_nh(const struct rtmsg *r, struct fib_info *fi, struct fib_n
 				return -EINVAL;
 			if ((dev = dev_get_by_index(nh->nh_oif)) == NULL)
 				return -ENODEV;
-#if 0 /* pppd wants to set the route, before the interface is up */
 			if (!(dev->flags&IFF_UP))
 				return -ENETDOWN;
-#endif
 			nh->nh_dev = dev;
 			nh->nh_scope = RT_SCOPE_LINK;
 			return 0;
@@ -338,10 +336,8 @@ static int fib_check_nh(const struct rtmsg *r, struct fib_info *fi, struct fib_n
 		in_dev = inetdev_by_index(nh->nh_oif);
 		if (in_dev == NULL)
 			return -ENODEV;
-#if 0 /* pppd wants to set the route before the interface is up */
 		if (!(in_dev->dev->flags&IFF_UP))
 			return -ENETDOWN;
-#endif
 		nh->nh_dev = in_dev->dev;
 		nh->nh_scope = RT_SCOPE_HOST;
 	}
@@ -386,9 +382,6 @@ fib_create_info(const struct rtmsg *r, struct kern_rta *rta,
 		memcpy(&fi->fib_prefsrc, rta->rta_prefsrc, 4);
 
 	if (r->rtm_nhs) {
-#ifdef CONFIG_IP_ROUTE_MULTIPATH
-		if ((err = fib_get_nhs(fi, nlh, r)) != 0)
-			goto failure;
 		if (rta->rta_oif && fi->fib_nh->nh_oif != *rta->rta_oif)
 			goto err_inval;
 		if (rta->rta_gw && memcmp(&fi->fib_nh->nh_gw, rta->rta_gw, 4))
