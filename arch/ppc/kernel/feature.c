@@ -13,10 +13,15 @@
 #include <linux/init.h>
 #include <linux/delay.h>
 #include <linux/kernel.h>
-#include <asm/feature.h>
+#include <linux/sched.h>
+#include <asm/errno.h>
 #include <asm/ohare.h>
 #include <asm/io.h>
 #include <asm/prom.h>
+#include <asm/feature.h>
+
+#define MAX_FEATURE_REGS		2
+#undef DEBUG_FEATURE
 
 static u32 feature_bits_pbook[] = {
 	0,			/* FEATURE_null */
@@ -36,6 +41,8 @@ static u32 feature_bits_pbook[] = {
 	OH_BAY_FLOPPY_ENABLE,	/* FEATURE_Mediabay_floppy_enable */
 	0,			/* FEATURE_BMac_reset */
 	0,			/* FEATURE_BMac_IO_enable */
+	0,			/* FEATURE_Modem_PowerOn -> guess...*/
+	0			/* FEATURE_Modem_Reset -> guess...*/
 };
 
 /* assume these are the same as the ohare until proven otherwise */
@@ -57,10 +64,29 @@ static u32 feature_bits_heathrow[] = {
 	OH_BAY_FLOPPY_ENABLE,	/* FEATURE_Mediabay_floppy_enable */
 	0x80000000,		/* FEATURE_BMac_reset */
 	0x60000000,		/* FEATURE_BMac_IO_enable */
+	0x02000000,		/* FEATURE_Modem_PowerOn -> guess...*/
+	0x07000000		/* FEATURE_Modem_Reset -> guess...*/
 };
 
-static u32 *feature_bits = NULL;
-static volatile u32 *feature_reg = NULL;
+/* definition of a feature controller object */
+struct feature_controller
+{
+	u32*			bits;
+	volatile u32*		reg;
+	struct device_node*	device;
+};
+
+/* static functions */
+static void
+feature_add_controller(struct device_node *controller_device, u32* bits);
+
+static int
+feature_lookup_controller(struct device_node *device);
+
+/* static varialbles */
+static struct feature_controller	controllers[MAX_FEATURE_REGS];
+static int				controller_count = 0;
+
 
 void
 feature_init(void)
@@ -68,62 +94,156 @@ feature_init(void)
 	struct device_node *np;
 
 	np = find_devices("mac-io");
-	if (np != NULL) {
-		feature_bits = feature_bits_heathrow;
-	} else {
+	while (np != NULL)
+	{
+		feature_add_controller(np, feature_bits_heathrow);
+		np = np->next;
+	}
+	if (controller_count == 0)
+	{
 		np = find_devices("ohare");
-		if (np == NULL)
-			return;
-		if (find_devices("via-pmu") != NULL) {
-			feature_bits = feature_bits_pbook;
+		if (np)
+		{
+			if (find_devices("via-pmu") != NULL)
+				feature_add_controller(np, feature_bits_pbook);
+			else
+				/* else not sure; maybe this is a Starmax? */
+				feature_add_controller(np, NULL);
 		}
-		/* else not sure; maybe this is a Starmax? */
 	}
 
-	if (np->n_addrs == 0) {
-		printk(KERN_ERR "No addresses for %s\n", np->full_name);
+	if (controller_count)
+		printk(KERN_INFO "Registered %d feature controller(s)\n", controller_count);
+}
+
+static void
+feature_add_controller(struct device_node *controller_device, u32* bits)
+{
+	struct feature_controller*	controller;
+	
+	if (controller_count >= MAX_FEATURE_REGS)
+	{
+		printk(KERN_INFO "Feature controller %s skipped(MAX:%d)\n",
+			controller_device->full_name, MAX_FEATURE_REGS);
+		return;
+	}
+	controller = &controllers[controller_count];
+
+	controller->bits	= bits;
+	controller->device	= controller_device;
+	if (controller_device->n_addrs == 0) {
+		printk(KERN_ERR "No addresses for %s\n",
+			controller_device->full_name);
 		return;
 	}
 
-	feature_reg = (volatile u32 *)
-		ioremap(np->addrs[0].address + OHARE_FEATURE_REG, 4);
+	controller->reg		= (volatile u32 *)ioremap(
+		controller_device->addrs[0].address + OHARE_FEATURE_REG, 4);
 
-	if (feature_bits == NULL) {
+	if (bits == NULL) {
 		printk(KERN_INFO "Twiddling the magic ohare bits\n");
-		out_le32(feature_reg, STARMAX_FEATURES);
+		out_le32(controller->reg, STARMAX_FEATURES);
 		return;
 	}
 
-	feature_clear(FEATURE_Serial_reset);
-	feature_set(FEATURE_Serial_enable);
-	feature_set(FEATURE_Serial_IO_A);
-	feature_set(FEATURE_Serial_IO_B);
-	feature_set(FEATURE_MESH_enable);
-	feature_set(FEATURE_IDE_enable);
+	controller_count++;
 }
 
-void
-feature_set(enum system_feature f)
+static int
+feature_lookup_controller(struct device_node *device)
 {
-	if (f >= FEATURE_last || feature_reg == NULL || feature_bits == NULL)
-		return;
-	st_le32(feature_reg, ld_le32(feature_reg) | feature_bits[f]);
-	udelay(10);
-}
+	int	i;
+	
+	if (device == NULL)
+		return -EINVAL;
+		
+	while(device)
+	{
+		for (i=0; i<controller_count; i++)
+			if (device == controllers[i].device)
+				return i;
+		device = device->parent;
+	}
 
-void
-feature_clear(enum system_feature f)
-{
-	if (f >= FEATURE_last || feature_reg == NULL || feature_bits == NULL)
-		return;
-	st_le32(feature_reg, ld_le32(feature_reg) & ~feature_bits[f]);
-	udelay(10);
+#ifdef DEBUG_FEATURE
+	printk("feature: <%s> not found on any controller\n",
+		device->name);
+#endif
+	
+	return -ENODEV;
 }
 
 int
-feature_test(enum system_feature f)
+feature_set(struct device_node* device, enum system_feature f)
 {
-	if (f >= FEATURE_last || feature_reg == NULL || feature_bits == NULL)
-		return 0;
-	return (ld_le32(feature_reg) & feature_bits[f]) != 0;
+	int		controller;
+	unsigned long	flags;
+
+	if (f >= FEATURE_last)
+		return -EINVAL;	
+
+	controller = feature_lookup_controller(device);
+	if (controller < 0)
+		return controller;
+	
+#ifdef DEBUG_FEATURE
+	printk("feature: <%s> setting feature %d in controller @0x%x\n",
+		device->name, (int)f, (unsigned int)controllers[controller].reg);
+#endif
+
+	save_flags(flags);
+	cli();
+	st_le32( controllers[controller].reg,
+		 ld_le32(controllers[controller].reg) |
+		 controllers[controller].bits[f]);
+	restore_flags(flags);
+	udelay(10);
+	
+	return 0;
 }
+
+int
+feature_clear(struct device_node* device, enum system_feature f)
+{
+	int		controller;
+	unsigned long	flags;
+
+	if (f >= FEATURE_last)
+		return -EINVAL;	
+
+	controller = feature_lookup_controller(device);
+	if (controller < 0)
+		return controller;
+	
+#ifdef DEBUG_FEATURE
+	printk("feature: <%s> clearing feature %d in controller @0x%x\n",
+		device->name, (int)f, (unsigned int)controllers[controller].reg);
+#endif
+
+	save_flags(flags);
+	cli();
+	st_le32( controllers[controller].reg,
+		 ld_le32(controllers[controller].reg) &
+		 ~(controllers[controller].bits[f]));
+	restore_flags(flags);
+	udelay(10);
+	
+	return 0;
+}
+
+int
+feature_test(struct device_node* device, enum system_feature f)
+{
+	int		controller;
+
+	if (f >= FEATURE_last)
+		return -EINVAL;	
+
+	controller = feature_lookup_controller(device);
+	if (controller < 0)
+		return controller;
+	
+	return (ld_le32(controllers[controller].reg) &
+		controllers[controller].bits[f]) != 0;
+}
+

@@ -1,5 +1,5 @@
 /*
- * $Id: setup.c,v 1.113 1998/10/15 15:28:23 cort Exp $
+ * $Id: setup.c,v 1.114 1998/10/27 00:33:03 cort Exp $
  * Common prep/pmac/chrp boot and setup code.
  */
 
@@ -132,9 +132,7 @@ void machine_restart(char *cmd)
 				cuda_poll();
 			break;
 		case ADB_VIAPMU:
-			pmu_request(&req, NULL, 1, PMU_RESET);
-			for (;;)
-				pmu_poll();
+			pmu_restart();
 			break;
 		default:
 		}
@@ -207,10 +205,7 @@ void machine_power_off(void)
 				cuda_poll();
 			break;
 		case ADB_VIAPMU:
-			pmu_request(&req, NULL, 5, PMU_SHUTDOWN,
-				    'M', 'A', 'T', 'T');
-			for (;;)
-				pmu_poll();
+			pmu_shutdown();
 			break;
 		default:
 		}

@@ -9,7 +9,7 @@
  *  Adapted for Power Macintosh by Paul Mackerras
  *    Copyright (C) 1996 Paul Mackerras (paulus@cs.anu.edu.au)
  *  Amiga/APUS changes by Jesper Skov (jskov@cygnus.co.uk).
- *
+ *  
  * This file contains the code used by various IRQ handling routines:
  * asking for different IRQ's should be done through these routines
  * instead of just grabbing them. Thus setups with different IRQ numbers
@@ -88,6 +88,7 @@ void (*unmask_irq)(unsigned int irq_nr);
 
 #define VEC_SPUR    (24)
 #undef SHOW_IRQ
+#undef SHOW_GATWICK_IRQS
 #define NR_MASK_WORDS	((NR_IRQS + 31) / 32)
 #define cached_21	(((char *)(cached_irq_mask))[3])
 #define cached_A1	(((char *)(cached_irq_mask))[2])
@@ -96,6 +97,7 @@ void (*unmask_irq)(unsigned int irq_nr);
 unsigned int local_bh_count[NR_CPUS];
 unsigned int local_irq_count[NR_CPUS];
 int max_irqs;
+int max_real_irqs;
 static struct irqaction *irq_action[NR_IRQS];
 static int spurious_interrupts = 0;
 static unsigned int cached_irq_mask[NR_MASK_WORDS];
@@ -111,10 +113,20 @@ struct pmac_irq_hw {
 };
 
 /* XXX these addresses should be obtained from the device tree */
-volatile struct pmac_irq_hw *pmac_irq_hw[2] = {
+volatile struct pmac_irq_hw *pmac_irq_hw[4] = {
 	(struct pmac_irq_hw *) 0xf3000020,
 	(struct pmac_irq_hw *) 0xf3000010,
+	(struct pmac_irq_hw *) 0xf4000020,
+	(struct pmac_irq_hw *) 0xf4000010,
 };
+
+/* This is the interrupt used on the main controller for the secondary
+   controller. Happens on PowerBooks G3 Series (a second mac-io)
+   -- BenH
+ */
+static int second_irq = -1;
+
+
 
 /* nasty hack for shared irq's since we need to do kmalloc calls but
  * can't very very early in the boot when we need to do a request irq.
@@ -324,7 +336,7 @@ int get_irq_list(char *buf)
 
 	for (i = 0 ; i < NR_IRQS ; i++) {
 		action = irq_action[i];
-		if (!action || !action->handler)
+		if ((!action || !action->handler) && (i != second_irq))
 			continue;
 		len += sprintf(buf+len, "%3d: ", i);		
 #ifdef __SMP__
@@ -340,7 +352,10 @@ int get_irq_list(char *buf)
 			len += sprintf(buf+len, "    82c59 ");
 			break;
 		case _MACH_Pmac:
-			len += sprintf(buf+len, " PMAC-PIC ");
+			if (i < 64)
+				len += sprintf(buf+len, " PMAC-PIC ");
+			else
+				len += sprintf(buf+len, "  GATWICK ");
 			break;
 		case _MACH_chrp:
 			if ( is_8259_irq(i) )
@@ -353,11 +368,14 @@ int get_irq_list(char *buf)
 			break;
 		}
 
-		len += sprintf(buf+len, "   %s",action->name);
-		for (action=action->next; action; action = action->next) {
-			len += sprintf(buf+len, ", %s", action->name);
-		}
-		len += sprintf(buf+len, "\n");
+		if (i != second_irq) {
+			len += sprintf(buf+len, "    %s",action->name);
+			for (action=action->next; action; action = action->next) {
+				len += sprintf(buf+len, ", %s", action->name);
+			}
+			len += sprintf(buf+len, "\n");
+		} else
+			len += sprintf(buf+len, "    Gatwick secondary IRQ controller\n");
 	}
 #ifdef __SMP__
 	/* should this be per processor send/receive? */
@@ -637,7 +655,7 @@ asmlinkage void do_IRQ(struct pt_regs *regs)
 	switch ( _machine )
 	{
 	case _MACH_Pmac:
-		for (irq = max_irqs - 1; irq > 0; irq -= 32) {
+		for (irq = max_real_irqs - 1; irq > 0; irq -= 32) {
 			int i = irq >> 5, lz;
 			bits = ld_le32(&pmac_irq_hw[i]->flag)
 				| lost_interrupts[i];
@@ -646,6 +664,37 @@ asmlinkage void do_IRQ(struct pt_regs *regs)
 			/* lz = number of 0 bits to left of most sig. 1 */
 			asm ("cntlzw %0,%1" : "=r" (lz) : "r" (bits));
 			irq -= lz;
+
+			/* Here, we handle interrupts coming from Gatwick, normal interrupt
+			   code will take care of acking and masking the irq on Gatwick itself
+			   but we ack&mask the Gatwick main interrupt on Heathrow now. It's
+			   unmasked later, after interrupt handling. -- BenH 
+			 */
+			if (irq == second_irq) {
+				mask_and_ack_irq(second_irq);
+				for (irq = max_irqs - 1; irq > max_real_irqs; irq -= 32) {
+					i = irq >> 5;
+					bits = ld_le32(&pmac_irq_hw[i]->flag)
+						| lost_interrupts[i];
+					if (bits == 0)
+						continue;
+					/* lz = number of 0 bits to left of most sig. 1 */
+					asm ("cntlzw %0,%1" : "=r" (lz) : "r" (bits));
+					irq -= lz;
+					break;
+				}
+				/* If not found, on exit, irq is 63 (128-1-32-32).
+				   We set it to -1 and revalidate second controller
+				 */
+				if (irq < max_real_irqs)
+				{
+					irq -= max_real_irqs;
+					unmask_irq(second_irq);
+				}
+#ifdef SHOW_GATWICK_IRQS
+				printk("Gatwick irq %d (i:%d, bits:0x%08lx\n", irq, i, bits);
+#endif
+			}
 			break;
 		}
 		break;
@@ -735,13 +784,14 @@ apus_out:
 	}
 #endif	
 	}
-	
-	if (irq < 0) {
+
+	/* we can get -1 interrupts from the Gatwick now. -- Cort */
+	if (irq < -1) {
 		printk(KERN_DEBUG "Bogus interrupt %d from PC = %lx\n",
 		       irq, regs->nip);
 		spurious_interrupts++;
 		goto out;
-	}
+	}					
 	
 #else /* CONFIG_8xx */
 	/* For MPC8xx, read the SIVEC register and shift the bits down
@@ -772,8 +822,13 @@ apus_out:
 		disable_irq( irq );
 	}
 	
+	/* This was a gatwick sub-interrupt, we re-enable them on Heathrow
+           now */
+	if (_machine == _MACH_Pmac && irq >= max_real_irqs)
+		unmask_irq(second_irq);
+
 	/* make sure we don't miss any cascade intrs due to eoi-ing irq 2 */
-#ifndef CONFIG_8xx	
+#ifndef CONFIG_8xx											
 	if ( is_prep && (irq > 7) )
 		goto retry_cascade;
 	/* do_bottom_half is called if necessary from int_return in head.S */
@@ -799,11 +854,15 @@ int request_irq(unsigned int irq, void (*handler)(int, void *, struct pt_regs *)
 
 #ifdef SHOW_IRQ
 	printk("request_irq(): irq %d handler %08x name %s dev_id %04x\n",
-	       irq,handler,devname,dev_id);
+	       irq,(int)handler,devname,(int)dev_id);
 #endif /* SHOW_IRQ */
 
 	if (irq >= NR_IRQS)
 		return -EINVAL;
+
+	/* Cannot allocate second controller IRQ */
+	if (irq == second_irq)
+		return -EBUSY;
 
 	if (!handler)
 	{
@@ -829,7 +888,7 @@ int request_irq(unsigned int irq, void (*handler)(int, void *, struct pt_regs *)
 	cli();
 	
 	action->handler = handler;
-	action->flags = irqflags;
+	action->flags = irqflags;					
 	action->mask = 0;
 	action->name = devname;
 	action->dev_id = dev_id;
@@ -912,22 +971,57 @@ __initfunc(void init_IRQ(void))
 		mask_irq = pmac_mask_irq;
 		unmask_irq = pmac_unmask_irq;
 
-		/* G3 powermacs have 64 interrupts, others have 32 */
-		max_irqs = 32;
+		/* G3 powermacs have 64 interrupts, G3 Series PowerBook have 128, 
+		   others have 32 */
+		max_irqs = max_real_irqs = 32;
 		irqctrler = find_devices("mac-io");
 		if (irqctrler)
-			max_irqs = 64;
-		if (irqctrler && irqctrler->n_addrs > 0) {
-			addr = (unsigned long) 
-				ioremap(irqctrler->addrs[0].address, 0x40);
-			for (i = 0; i < 2; ++i)
-				pmac_irq_hw[i] = (volatile struct pmac_irq_hw*)
-					(addr + (2 - i) * 0x10);
+		{
+			max_real_irqs = 64;
+			if (irqctrler->next)
+				max_irqs = 128;
+			else
+				max_irqs = 64;
 		}
-		printk("System has %d possible interrupts\n", max_irqs);
+		
+		/* get addresses of first controller */
+		if (irqctrler) {
+			if  (irqctrler->n_addrs > 0) {
+				addr = (unsigned long) 
+					ioremap(irqctrler->addrs[0].address, 0x40);
+				for (i = 0; i < 2; ++i)
+					pmac_irq_hw[i] = (volatile struct pmac_irq_hw*)
+						(addr + (2 - i) * 0x10);
+			}
+			
+			/* get addresses of second controller */
+			irqctrler = (irqctrler->next) ? irqctrler->next : NULL;
+			if (irqctrler && irqctrler->n_addrs > 0) {
+				addr = (unsigned long) 
+					ioremap(irqctrler->addrs[0].address, 0x40);
+				for (i = 2; i < 4; ++i)
+					pmac_irq_hw[i] = (volatile struct pmac_irq_hw*)
+						(addr + (4 - i) * 0x10);
+			}
+		}
 
+		/* disable all interrupts in all controllers */
 		for (i = 0; i * 32 < max_irqs; ++i)
 			out_le32(&pmac_irq_hw[i]->enable, 0);
+			
+		
+		/* get interrupt line of secondary interrupt controller */
+		if (irqctrler) {
+			second_irq = irqctrler->intrs[0].line;
+			printk(KERN_INFO "irq: secondary controller on irq: %d\n",
+				(int)second_irq);
+			enable_irq(second_irq);
+		}
+		printk("System has %d possible interrupts\n", max_irqs);
+		if (max_irqs != max_real_irqs)
+			printk(KERN_DEBUG "%d interrupts on main controller\n",
+				max_real_irqs);
+
 #ifdef CONFIG_XMON
 		request_irq(20, xmon_irq, 0, "NMI", 0);
 #endif	/* CONFIG_XMON */
@@ -1004,3 +1098,6 @@ __initfunc(void init_IRQ(void))
 	}
 #endif /* CONFIG_8xx */
 }
+
+
+
