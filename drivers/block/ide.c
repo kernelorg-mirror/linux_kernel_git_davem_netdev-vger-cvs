@@ -2423,7 +2423,10 @@ __initfunc(static void probe_for_hwifs (void))
 		}
 #endif
 #ifdef CONFIG_BLK_DEV_NS87415
-		ide_probe_pci (PCI_VENDOR_ID_NS, PCI_DEVICE_ID_NS_87415, &ide_init_ns87415, 0);
+		{
+			extern void ide_probe_for_ns87415(void);
+			ide_probe_for_ns87415();
+		}
 #endif
 	}
 #endif /* CONFIG_PCI */

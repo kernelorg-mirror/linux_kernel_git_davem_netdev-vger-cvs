@@ -1,4 +1,4 @@
-/* $Id: ns87415.c,v 1.7 1997-08-30 16:29:26 davem Exp $
+/* $Id: ns87415.c,v 1.8 1997-12-06 19:12:27 ecd Exp $
  * ns87415.c: National Semiconductor 87415 PCI EIDE controller support.
  *
  * Copyright (C) 1997 David S. Miller (davem@caip.rutgers.edu)
@@ -454,8 +454,8 @@ void sparc64_ide_probe(void)
 	}
 }
 
-/* Called from ide.c:probe_for_hwifs(). */
-void ide_init_ns87415(byte bus, byte fn)
+static void
+ide_init_ns87415(byte bus, byte fn)
 {
 	static unsigned long dma_table = 0;
 	struct pci_dev *pdev;
@@ -536,4 +536,13 @@ void ide_init_ns87415(byte bus, byte fn)
 	pcibios_write_config_byte(sparc64_ide_pcibus,
 				  sparc64_ide_pcidevfn,
 				  0x55, pfsz);
+}
+
+void
+ide_probe_for_ns87415(void)
+{
+	byte index, bus, fn;
+
+	for (index = 0; !pcibios_find_device(PCI_VENDOR_ID_NS, PCI_DEVICE_ID_NS_87415, index, &bus, &fn); ++index)
+		ide_init_ns87415(bus, fn);
 }
