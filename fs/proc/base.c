@@ -158,7 +158,9 @@ static struct proc_dir_entry proc_pid_ringbuf = {
 
 void proc_base_init(void)
 {
+#if CONFIG_AP1000
 	proc_register(&proc_pid, &proc_pid_ringbuf);
+#endif
 	proc_register(&proc_pid, &proc_pid_status);
 	proc_register(&proc_pid, &proc_pid_mem);
 	proc_register(&proc_pid, &proc_pid_cwd);
