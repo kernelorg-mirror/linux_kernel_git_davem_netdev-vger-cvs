@@ -2277,6 +2277,7 @@ __initfunc(int cs4231_init(void))
   }
   
 #if defined (LINUX_VERSION_CODE) && LINUX_VERSION_CODE > 0x200ff
+#if defined (CONFIG_PCI)
   for_each_ebus(ebus) {
     for_each_ebusdev(edev, ebus) {
       if (!strcmp(edev->prom_name, "SUNW,CS4231")) {
@@ -2289,6 +2290,7 @@ __initfunc(int cs4231_init(void))
       }
     }
   }
+#endif
 #endif
 
   /* Only return success if we found some cs4231 chips. */
