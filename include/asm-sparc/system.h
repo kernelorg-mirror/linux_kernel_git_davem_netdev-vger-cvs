@@ -99,6 +99,7 @@ __asm__ __volatile__( \
 retval = ((retval>>8)&15); \
 retval; })
 
+#define mb()  __asm__ __volatile__ (""   : : :"memory")
 #define cli()			swpipl(15)  /* 15 = no int's except nmi's */
 #define sti()			swpipl(0)   /* I'm scared */
 #define save_flags(flags)	do { flags = swpipl(15); } while (0)
@@ -107,9 +108,9 @@ retval; })
 #define iret() __asm__ __volatile__ ("jmp %%l1\n\t" \
 				     "rett %%l2\n\t": : :"memory")
 
-/* Must this be atomic? */
+#define nop() __asm__ __volatile__ ("nop");
 
-extern inline unsigned long xchg_u32(int *m, unsigned long val)
+extern inline unsigned long xchg_u32(volatile int *m, unsigned long val)
 {
 	unsigned long flags, retval;
 
@@ -122,17 +123,29 @@ extern inline unsigned long xchg_u32(int *m, unsigned long val)
 	return retval;
 }
 
+#define xchg(ptr,x) ((__typeof__(*(ptr)))__xchg((unsigned long)(x),(ptr),sizeof(*(ptr))))
+#define tas(ptr) (xchg((ptr),1))
 
-/* pointers are 32 bits on the sparc (at least the v8, and they'll work
- * on the V9 none the less). I don't need the xchg_u64 routine for now.
- */
-
-extern inline void *xchg_ptr(void *m, void *val)
+static inline unsigned long __xchg(unsigned long x, volatile void * ptr, int size)
 {
-	return (void *) xchg_u32(m, (unsigned long) val);
+	unsigned long flags, retval;
+
+	save_flags(flags);
+	cli();
+
+	switch (size) {
+	case 4:
+		retval=xchg_u32(ptr, x);
+		break;
+	default:
+		printk("Argh.. xchg() with unsupported size\n");
+		retval = x;
+		break;
+	};
+
+	restore_flags(flags);
+	return retval;
 }
-
-
 
 #endif /* __ASSEMBLY__ */
 
