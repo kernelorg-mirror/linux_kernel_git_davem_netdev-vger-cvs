@@ -1,4 +1,4 @@
-/*  $Id: init.c,v 1.165 2001-03-08 09:55:56 davem Exp $
+/*  $Id: init.c,v 1.166 2001-03-20 05:51:16 davem Exp $
  *  arch/sparc64/mm/init.c
  *
  *  Copyright (C) 1996-1999 David S. Miller (davem@caip.rutgers.edu)
@@ -121,10 +121,13 @@ extern void __flush_icache_page(unsigned long);
 
 void flush_icache_range(unsigned long start, unsigned long end)
 {
-	unsigned long kaddr;
+	/* Cheetah has coherent I-cache. */
+	if (tlb_type == spitfire) {
+		unsigned long kaddr;
 
-	for (kaddr = start; kaddr < end; kaddr += PAGE_SIZE)
-		__flush_icache_page(__get_phys(kaddr));
+		for (kaddr = start; kaddr < end; kaddr += PAGE_SIZE)
+			__flush_icache_page(__get_phys(kaddr));
+	}
 }
 
 /*
@@ -755,23 +758,31 @@ void prom_reload_locked(void)
 
 void __flush_dcache_range(unsigned long start, unsigned long end)
 {
-	unsigned long va;
-	int n = 0;
+	/* Cheetah's D-cache is coherent for these types of
+	 * flushes.
+	 */
+	if (tlb_type == spitfire) {
+		unsigned long va;
+		int n = 0;
 
-	for (va = start; va < end; va += 32) {
-		spitfire_put_dcache_tag(va & 0x3fe0, 0x0);
-		if (++n >= 512)
-			break;
+		for (va = start; va < end; va += 32) {
+			spitfire_put_dcache_tag(va & 0x3fe0, 0x0);
+			if (++n >= 512)
+				break;
+		}
 	}
 }
 
 void __flush_cache_all(void)
 {
-	unsigned long va;
+	/* Cheetah should be fine here too. */
+	if (tlb_type == spitfire) {
+		unsigned long va;
 
-	flushw_all();
-	for (va =  0; va < (PAGE_SIZE << 1); va += 32)
-		spitfire_put_icache_tag(va, 0x0);
+		flushw_all();
+		for (va =  0; va < (PAGE_SIZE << 1); va += 32)
+			spitfire_put_icache_tag(va, 0x0);
+	}
 }
 
 /* If not locked, zap it. */
