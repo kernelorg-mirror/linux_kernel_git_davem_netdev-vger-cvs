@@ -107,6 +107,17 @@ struct sigstack {
 #define SIG_UNBLOCK        0x40	/* for unblocking signals */
 #define SIG_SETMASK        0x80	/* for setting the signal mask */
 
+#ifdef __KERNEL__
+/*
+ * These values of sa_flags are used only by the kernel as part of the
+ * irq handling routines.
+ *
+ * SA_INTERRUPT is also used by the irq handling routines.
+ */
+#define SA_PROBE SA_ONESHOT
+#define SA_SAMPLE_RANDOM SA_RESTART
+#endif
+
 /* Type of a signal handler.  */
 typedef void (*__sighandler_t)(int, int, struct sigcontext_struct *, char *);
 
