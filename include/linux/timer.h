@@ -20,6 +20,7 @@
 #define GSCD_TIMER	9	/* Goldstar CDROM */
 #define COMTROL_TIMER	10	/* Comtrol serial */
 #define DIGI_TIMER	11	/* Digi serial */
+#define SCSI_TIMER	12	/* SCSI drivers -- OBSOLETE */
 
 #define COPRO_TIMER	31	/* 387 timeout for buggy hardware (boot only) */
 
