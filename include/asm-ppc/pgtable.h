@@ -370,15 +370,19 @@ extern inline pte_t * pte_offset(pmd_t * dir, unsigned long address)
  *
  * Note that the SMP/UP versions are the same since we don't need a
  * per cpu list of zero pages since we do the zero-ing with the cache
- * off!
+ * off and the access routines are lock-free but the pgt cache stuff
+ * _IS_ per-cpu since it isn't done with any lock-free access routines
+ * (although I think we need arch-specific routines so I can do lock-free).
  *
  * I need to generalize this so we can use it for other arch's as well.
  * -- Cort
  */
 extern struct pgtable_cache_struct {
+#ifndef __SMP__
 	unsigned long *pgd_cache;
 	unsigned long *pte_cache;
 	unsigned long pgtable_cache_sz;
+#endif /* ndef __SMP__ */
   
 	unsigned long *zero_cache;    /* head linked list of pre-zero'd pages */
   	unsigned long zero_sz;	      /* # currently pre-zero'd pages */
@@ -387,17 +391,21 @@ extern struct pgtable_cache_struct {
   	unsigned long zerototal;      /* # pages zero'd over time */
 } quicklists;
 
+#ifdef __SMP__
+#error Tell Cort to do the pgt cache for SMP
+#else /* __SMP__ */
 #define pgd_quicklist (quicklists.pgd_cache)
 #define pmd_quicklist ((unsigned long *)0)
 #define pte_quicklist (quicklists.pte_cache)
 #define pgtable_cache_size (quicklists.pgtable_cache_sz)
+#endif /* __SMP__ */
 
 #define zero_quicklist (quicklists.zero_cache)
 #define zero_cache_sz  (quicklists.zero_sz)
 #define PAGE_THRESHOLD 96       /* how many pages to keep pre-zero'd */
 
-/* return a pre-zero'd page from the list, return NULL if none avail able -- Cort */
-extern unsigned long get_prezerod_page(void);
+/* return a pre-zero'd page from the list, return NULL if none available -- Cort */
+extern unsigned long get_zero_page_fast(void);
 
 extern __inline__ pgd_t *get_pgd_slow(void)
 {
