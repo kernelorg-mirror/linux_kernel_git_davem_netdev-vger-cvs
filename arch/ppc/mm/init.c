@@ -1,5 +1,5 @@
 /*
- *  $Id: init.c,v 1.97 1998/05/07 17:46:54 cort Exp $
+ *  $Id: init.c,v 1.98 1998/05/07 18:01:37 cort Exp $
  *
  *  PowerPC version 
  *    Copyright (C) 1995-1996 Gary Thomas (gdt@linuxppc.org)
@@ -1125,18 +1125,10 @@ __initfunc(unsigned long *mbx_find_end_of_memory(void))
 {
 	unsigned long kstart, ksize;
 	bd_t	*binfo;
-	unsigned long dimm_bank_size;
 	volatile memctl8xx_t	*mcp;
 	unsigned long *ret;
 	
 	binfo = (bd_t *)&res;
-
-	/*
-	 * the mbx comes with 4M, 8M or 16M.  assume 4M here even though
-	 * we could be clever with the DRAM control regs and figure things out
-	 * -- Cort
-	 */
-	dimm_bank_size = (binfo->bi_memsize - 0x00400000)/2;
 
 	/*
 	 * The MBX does weird things with the mmaps for ram.
@@ -1146,39 +1138,15 @@ __initfunc(unsigned long *mbx_find_end_of_memory(void))
 	 *
 	 * In fact, it might be the best idea to just read the DRAM
 	 * config registers and set the mem areas accordingly.
-	 * -- Cort
 	 */
 	mcp = (memctl8xx_t *)(&(((immap_t *)MBX_IMAP_ADDR)->im_memctl));
-#if 0	
-	printk("orc1 %x br1 %x\n",
-	       mcp->memc_or1,mcp->memc_br1);
-	printk("orc2 %x br2 %x\n",
-	       mcp->memc_or2,mcp->memc_br2);
-	printk("orc3 %x br3 %x\n",
-	       mcp->memc_or3,mcp->memc_br3);
-#endif /* 0 */
-	/* found a DIMM */
-	if ( dimm_bank_size )
-	{
-		printk("DIMM detected: %ldk\n", (dimm_bank_size*2)>>10);
-		phys_mem.regions[phys_mem.n_regions].address = 0;
-		phys_mem.regions[phys_mem.n_regions++].size = dimm_bank_size;
-		phys_mem.regions[phys_mem.n_regions].address = dimm_bank_size;
-		phys_mem.regions[phys_mem.n_regions++].size = dimm_bank_size;
-		phys_mem.regions[phys_mem.n_regions].address = 2*dimm_bank_size;
-		phys_mem.regions[phys_mem.n_regions++].size = 0x00400000;
-
-		ret = __va(phys_mem.regions[phys_mem.n_regions-1].address+
-			phys_mem.regions[phys_mem.n_regions-1].size);
-	}
-	/* no DIMM */
-	else
-	{
-		phys_mem.n_regions = 1;
-		phys_mem.regions[0].address = 0;
-		phys_mem.regions[0].size = 0x00400000;
-		ret = __va(phys_mem.regions[0].size);
-	}
+	phys_mem.regions[0].address = 0;
+	phys_mem.regions[0].size = binfo->bi_memsize;
+	
+	phys_mem.n_regions = 1;
+	
+	ret = __va(phys_mem.regions[0].address+
+		   phys_mem.regions[0].size);
 
 	phys_avail = phys_mem;
 
