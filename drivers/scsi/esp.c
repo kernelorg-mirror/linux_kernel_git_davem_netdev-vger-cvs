@@ -466,7 +466,7 @@ esp_irq_acquired:
 
 			/* Probe the revision of this esp */
 			esp->config1 = (ESP_CONFIG1_PENABLE | (esp->scsi_id & 7));
-			esp->config2 = (ESP_CONFIG2_SCSI2ENAB | ESP_CONFIG2_MAGIC);
+			esp->config2 = (ESP_CONFIG2_SCSI2ENAB | ESP_CONFIG2_REGPARITY);
 			esp->config3[0] = ESP_CONFIG3_TENB;
 			eregs->esp_cfg2 = esp->config2;
 			if((eregs->esp_cfg2 & ~(ESP_CONFIG2_MAGIC)) !=
@@ -866,7 +866,8 @@ esp_handle(struct Sparc_ESP *esp)
 					eregs->esp_tcmed = (SCptr->SCp.this_residual>>8);
 					eregs->esp_cmd = (ESP_CMD_DMA | ESP_CMD_NULL);
 					dregs->st_addr = esp->dvma_hold;
-					dregs->cond_reg = (DMA_ENABLE | DMA_INT_ENAB);
+					dregs->cond_reg &= ~(DMA_ST_WRITE);
+					dregs->cond_reg |= (DMA_ENABLE | DMA_INT_ENAB);
 					eregs->esp_cmd = (ESP_CMD_DMA | ESP_CMD_TI);
 					ETRACE(("DATA_OUT\n"));
 					goto esp_handle_done;
@@ -877,7 +878,7 @@ esp_handle(struct Sparc_ESP *esp)
 					eregs->esp_tcmed = (SCptr->SCp.this_residual>>8);
 					eregs->esp_cmd = (ESP_CMD_DMA | ESP_CMD_NULL);
 					dregs->st_addr = esp->dvma_hold;
-					dregs->cond_reg = (DMA_ENABLE | DMA_ST_WRITE | DMA_INT_ENAB);
+					dregs->cond_reg |= (DMA_ENABLE | DMA_ST_WRITE | DMA_INT_ENAB);
 					eregs->esp_cmd = (ESP_CMD_DMA | ESP_CMD_TI);
 					ETRACE(("DATA_IN\n"));
 					goto esp_handle_done;
