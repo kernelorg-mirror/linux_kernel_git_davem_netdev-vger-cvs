@@ -1,4 +1,4 @@
-/* $Id: console.c,v 1.12 1997-05-01 01:41:30 davem Exp $
+/* $Id: console.c,v 1.13 1997-05-04 10:00:45 ecd Exp $
  * console.c: Routines that deal with sending and receiving IO
  *            to/from the current console device using the PROM.
  *
@@ -38,6 +38,7 @@ prom_nbgetchar(void)
 		}
 		break;
 	case PROM_AP1000:
+	default:
 		i = -1;
 		break;
 	};
@@ -80,6 +81,9 @@ prom_nbputchar(char c)
 		}
 #endif
 	
+		break;
+	default:
+		i = -1;
 		break;
 	};
 	__asm__ __volatile__("ld [%0], %%g6\n\t" : :
@@ -208,6 +212,7 @@ prom_query_output_device()
 		}
 		break;
 	case PROM_AP1000:
+	default:
 		return PROMDEV_I_UNK;
 	};
 	return PROMDEV_O_UNK;

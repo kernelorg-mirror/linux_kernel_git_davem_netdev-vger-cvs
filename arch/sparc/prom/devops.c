@@ -1,4 +1,4 @@
-/* $Id: devops.c,v 1.8 1997-05-01 01:41:31 davem Exp $
+/* $Id: devops.c,v 1.9 1997-05-04 10:00:44 ecd Exp $
  * devops.c:  Device operations using the PROM.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -57,6 +57,7 @@ prom_devclose(int dhandle)
 		(*(romvec->pv_v2devops.v2_dev_close))(dhandle);
 		break;
         case PROM_AP1000:
+	default:
 		break;
 	};
 	__asm__ __volatile__("ld [%0], %%g6\n\t" : :
@@ -83,6 +84,7 @@ prom_seek(int dhandle, unsigned int seekhi, unsigned int seeklo)
 		(*(romvec->pv_v2devops.v2_dev_seek))(dhandle, seekhi, seeklo);
 		break;
         case PROM_AP1000:
+	default:
 		break;
 	};
 	__asm__ __volatile__("ld [%0], %%g6\n\t" : :
