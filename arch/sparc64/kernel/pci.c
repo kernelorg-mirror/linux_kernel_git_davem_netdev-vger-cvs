@@ -1,4 +1,4 @@
-/* $Id: pci.c,v 1.28 2001-05-15 05:53:52 davem Exp $
+/* $Id: pci.c,v 1.29 2001-05-15 08:54:30 davem Exp $
  * pci.c: UltraSparc PCI controller support.
  *
  * Copyright (C) 1997, 1998, 1999 David S. Miller (davem@redhat.com)
@@ -365,9 +365,12 @@ int pci_controller_num(struct pci_dev *pdev)
 		if (pbm == NULL || pbm->parent == NULL) {
 			ret = -ENXIO;
 		} else {
-			ret = pbm->parent->index;
-			ret = ((ret << 1) +
-			       ((pbm == &pbm->parent->pbm_B) ? 1 : 0));
+			struct pci_controller_info *p = pbm->parent;
+
+			ret = p->index;
+			if (p->pbms_same_domain == 0)
+				ret = ((ret << 1) +
+				       ((pbm == &pbm->parent->pbm_B) ? 1 : 0));
 		}
 	} else {
 		ret = -ENXIO;

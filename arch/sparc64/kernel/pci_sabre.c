@@ -1,4 +1,4 @@
-/* $Id: pci_sabre.c,v 1.30 2001-05-05 06:14:26 davem Exp $
+/* $Id: pci_sabre.c,v 1.31 2001-05-15 08:54:30 davem Exp $
  * pci_sabre.c: Sabre specific PCI controller support.
  *
  * Copyright (C) 1997, 1998, 1999 David S. Miller (davem@caipfs.rutgers.edu)
@@ -1117,6 +1117,7 @@ static void __init sabre_scan_bus(struct pci_controller_info *p)
 	static int once = 0;
 	struct pci_bus *sabre_bus;
 	struct pci_pbm_info *pbm;
+	struct pcidev_cookie *cookie;
 	struct list_head *walk;
 	int sabres_scanned;
 
@@ -1142,10 +1143,23 @@ static void __init sabre_scan_bus(struct pci_controller_info *p)
 	}
 	once++;
 
+	cookie = kmalloc(sizeof(*cookie), GFP_KERNEL);
+	if (!cookie) {
+		prom_printf("SABRE: Critical allocation failure.\n");
+		prom_halt();
+	}
+
+	/* All we care about is the PBM. */
+	memset(cookie, 0, sizeof(*cookie));
+	cookie->pbm = &p->pbm_A;
+
 	/* The pci_bus2pbm table has already been setup in sabre_init. */
 	sabre_bus = pci_scan_bus(p->pci_first_busno,
 				 p->pci_ops,
 				 &p->pbm_A);
+	pci_fixup_host_bridge_self(sabre_bus);
+	sabre_bus->self->sysdata = cookie;
+
 	apb_init(p, sabre_bus);
 
 	sabres_scanned = 0;
@@ -1517,6 +1531,7 @@ void __init sabre_init(int pnode, char *model_name)
 
 	p->portid = upa_portid;
 	p->index = pci_num_controllers++;
+	p->pbms_same_domain = 1;
 	p->scan_bus = sabre_scan_bus;
 	p->irq_build = sabre_irq_build;
 	p->base_address_update = sabre_base_address_update;
