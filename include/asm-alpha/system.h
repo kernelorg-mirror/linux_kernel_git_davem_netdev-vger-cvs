@@ -121,11 +121,13 @@ do { \
 #define __cli()			setipl(7)
 #define __sti()			setipl(0)
 #define __save_flags(flags)	do { (flags) = getipl(); } while (0)
+#define __save_and_cli(flags)	do { (flags) = swpipl(7); } while (0)
 #define __restore_flags(flags)	setipl(flags)
 
 #define cli()			setipl(7)
 #define sti()			setipl(0)
 #define save_flags(flags)	do { (flags) = getipl(); } while (0)
+#define save_and_cli(flags)	do { (flags) = swpipl(7); } while (0)
 #define restore_flags(flags)	setipl(flags)
 
 /*
