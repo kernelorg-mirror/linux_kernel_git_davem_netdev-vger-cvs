@@ -104,7 +104,8 @@ struct linux_binfmt em86_format = {
 #endif
 };
 
-int init_em86_binfmt(void) {
+__initfunc(int init_em86_binfmt(void))
+{
 	return register_binfmt(&em86_format);
 }
 
