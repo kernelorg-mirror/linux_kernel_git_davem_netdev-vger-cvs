@@ -313,7 +313,7 @@ static inline void resched_task(task_t *p)
 	need_resched = p->need_resched;
 	wmb();
 	p->need_resched = 1;
-	if (!need_resched)
+	if (!need_resched && p->cpu != smp_processor_id())
 		smp_send_reschedule(p->cpu);
 }
 
