@@ -40,7 +40,7 @@ chrpboot(int a1, int a2, void *prom)
     unsigned initrd_start, initrd_size;
     
     printf("chrpboot starting\n\r");
-    setup_bats();
+    /* setup_bats(); */
 
     if (initrd_len) {
 	initrd_size = initrd_len;

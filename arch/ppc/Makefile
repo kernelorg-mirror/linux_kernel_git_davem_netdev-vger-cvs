@@ -12,12 +12,7 @@
 # Rewritten by Cort Dougan and Paul Mackerras
 #
 
-ifdef CONFIG_CHRP
-# XXX for now
-KERNELLOAD	=0xc0010000
-else
 KERNELLOAD	=0xc0000000
-endif
 
 # PowerPC (cross) tools
 ifneq ($(shell uname -m),ppc)
