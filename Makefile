@@ -67,7 +67,7 @@ ROOT_DEV = CURRENT
 # local system.
 #
 
-NFS_ROOT = -DNFS_ROOT="\"/caip/u119/davem/SparcLinux/machines/jenolan\""
+NFS_ROOT = -DNFS_ROOT="\"/tftpboot/%s\""
 
 #
 # INSTALL_PATH specifies where to place the updated kernel and system map

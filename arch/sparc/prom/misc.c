@@ -1,4 +1,4 @@
-/* $Id: misc.c,v 1.4 1995-12-28 20:19:24 miguel Exp $
+/* $Id: misc.c,v 1.5 1996-02-02 03:37:44 davem Exp $
  * misc.c:  Miscellaneous prom functions that don't belong
  *          anywhere else.
  *
@@ -28,6 +28,10 @@ prom_feval(char *fstring)
 		(*(romvec->pv_fortheval.v2_eval))(fstring);
 	return;
 }
+
+/* We want to do this more nicely some day. */
+extern void console_restore_palette(void);
+extern void set_palette(void);
 
 /* Drop into the prom, with the chance to continue with the 'go'
  * prom command.

@@ -541,6 +541,10 @@ static inline void alloc_kernel_segment(unsigned long address)
 	sun4c_kernel_map(entry);
 }
 
+/* XXX Just like kernel tlb replacement we'd like to have a low level
+ * XXX equivalent for user faults which need not go through the mm
+ * XXX subsystem just to load a mmu entry.
+ */
 static void sun4c_update_mmu_cache(struct vm_area_struct *vma, unsigned long address, pte_t pte)
 {
 	unsigned long flags;
@@ -559,6 +563,9 @@ static void sun4c_update_mmu_cache(struct vm_area_struct *vma, unsigned long add
  *             kernel tlb replacement must be guarenteed.  This is why we
  *             have seperate user and kernel allocation rings to alleviate
  *             as many bad interactions as possible.
+ *
+ * XXX Someday make this into a fast in-window trap handler to avoid
+ * XXX any and all races.  *High* priority, also for performance.
  */
 static void sun4c_quick_kernel_fault(unsigned long address)
 {
@@ -768,7 +775,7 @@ static unsigned long sun4c_init_lock_areas(unsigned long start_mem)
 	start_mem += bitmap_size;
 
 	sun4c_iobuffer_start = SUN4C_REAL_PGDIR_ALIGN(sun4c_taskstack_end);
-	sun4c_iobuffer_end = SUN4C_LOCK_END;
+	sun4c_iobuffer_end = sun4c_iobuffer_start + SUN4C_REAL_PGDIR_SIZE;
 	bitmap_size = (sun4c_iobuffer_end - sun4c_iobuffer_start) >> PAGE_SHIFT;
 	bitmap_size = (bitmap_size + 7) >> 3;
 	bitmap_size = LONG_ALIGN(bitmap_size);
@@ -778,7 +785,7 @@ static unsigned long sun4c_init_lock_areas(unsigned long start_mem)
 	start_mem += bitmap_size;
 
 	/* Now get us some mmu entries. */
-	sun4c_init_lock_area(SUN4C_LOCK_VADDR, SUN4C_LOCK_END);
+	sun4c_init_lock_area(SUN4C_LOCK_VADDR, sun4c_iobuffer_end);
 	sun4c_kstack_vma.vm_mm = init_task.mm;
 	sun4c_kstack_vma.vm_start = sun4c_taskstack_start;
 	sun4c_kstack_vma.vm_end = sun4c_taskstack_end;
@@ -858,7 +865,11 @@ static void sun4c_set_pte(pte_t *ptep, pte_t pte)
 
 	if((pte_val(pte) & (_SUN4C_PAGE_WRITE|_SUN4C_PAGE_DIRTY)) ==
 	   _SUN4C_PAGE_WRITE)
+#if 0
 		pte_val(pte) &= ~_SUN4C_PAGE_WRITE;
+#else
+		pte_val(pte) |= _SUN4C_PAGE_DIRTY;
+#endif
 
 	*ptep = pte;
 }
@@ -914,6 +925,8 @@ static inline void sun4c_alloc_context(struct mm_struct *mm)
 		return;
 	}
 	ctxp = ctx_used.next;
+	if(ctxp->ctx_mm == current->mm)
+		ctxp = ctxp->next;
 	if(ctxp == &ctx_used)
 		panic("out of mmu contexts");
 	remove_from_ctx_list(ctxp);
@@ -924,10 +937,10 @@ static inline void sun4c_alloc_context(struct mm_struct *mm)
 	sun4c_demap_context(&sun4c_context_ring[ctxp->ctx_number], ctxp->ctx_number);
 }
 
-#if 0 /* We need some tweaking to start using this */
+#if 1 /* We need some tweaking to start using this */
 extern void force_user_fault(unsigned long, int);
 
-static inline void sun4c_switch_heuristic(struct pt_regs *regs)
+void sun4c_switch_heuristic(struct pt_regs *regs)
 {
 	unsigned long sp = regs->u_regs[UREG_FP];
 	unsigned long sp2 = sp + REGWIN_SZ - 0x8;
@@ -951,6 +964,7 @@ static void sun4c_switch_to_context(struct task_struct *tsk)
 		return;
 	if(tsk->mm->context == NO_CONTEXT)
 		sun4c_alloc_context(tsk->mm);
+
 	sun4c_set_context(tsk->mm->context);
 }
 

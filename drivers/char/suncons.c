@@ -1033,9 +1033,9 @@ struct bwtwo_regs {
 };
 
 static int
-bwtwo_mmap (struct inode *inode, struct file *file, struct vm_area_struct *vma, long base, void *xx)
+bwtwo_mmap (struct inode *inode, struct file *file, struct vm_area_struct *vma, long base, void *_unused)
 {
-	unsigned int size, page, map_offset, r;
+	unsigned int size, map_offset, r;
 	int map_size;
 	
 	map_size = size = vma->vm_end - vma->vm_start;
@@ -1049,12 +1049,16 @@ bwtwo_mmap (struct inode *inode, struct file *file, struct vm_area_struct *vma, 
 					  | _SUN4C_PAGE_VALID | _SUN4C_PAGE_WRITE |
 					 _SUN4C_PAGE_DIRTY);
 	printk ("base=%8.8xl start=%8.8xl size=%x offset=%8.8x\n",
-		base, vma->vm_start, size, vma->vm_offset);
+		(unsigned int) base,
+		(unsigned int) vma->vm_start, size,
+		(unsigned int) vma->vm_offset);
 
 	/* This routine should also map the register if asked for, but we don't do that yet */
-	map_offset = sun4c_get_pte ((int) con_fb_base) << 12;
+	map_offset = sun4c_get_pte ((unsigned long) con_fb_base) << 12;
 	r = remap_page_range (vma->vm_start, map_offset, map_size, vma->vm_page_prot);
-	printk ("Veamos: %8.8x, %8.8x\n", sun4c_get_pte (vma->vm_start), sun4c_get_pte (con_fb_base));
+	printk ("Veamos: %8.8x, %8.8x\n",
+		(unsigned int) sun4c_get_pte (vma->vm_start),
+		(unsigned int) sun4c_get_pte ((unsigned long) con_fb_base));
 	if (r) return -EAGAIN;
 	vma->vm_inode = inode;
 	inode->i_count++;
@@ -1067,8 +1071,6 @@ bwtwo_ioctl  (struct inode *inode, struct file *file, unsigned cmd, unsigned lon
 	printk("bwtwo_ioctl: cmd=%d arg=%08lx\n", cmd, arg);
 	switch (cmd){
 	case FBIOSVIDEO: {
-		int enable = (*(int *)arg);
-
 		if (*(int *) arg)
 			fb->info.bwtwo.regs->control |= BWTWO_ENABLE_VIDEO;
 		else
@@ -1407,7 +1409,9 @@ sparc_console_probe(void)
 
 	have_fb_support = 1;
 
-	printk ("Frame buffer at %8.8x, pte=%8.8x\n", con_fb_base, sun4c_get_pte (con_fb_base));
+	printk ("Frame buffer at %8.8x, pte=%8.8x\n",
+		(unsigned int) con_fb_base,
+		(unsigned int) sun4c_get_pte ((unsigned long) con_fb_base));
 	/* Fill in common fb information */
 	fbinfo [0].type.fb_type   = con_type;
 	fbinfo [0].type.fb_height = con_height;
