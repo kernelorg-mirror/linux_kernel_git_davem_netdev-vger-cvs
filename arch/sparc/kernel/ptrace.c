@@ -460,7 +460,7 @@ failure:
 }
 
 /* #define ALLOW_INIT_TRACING */
-#define DEBUG_PTRACE /**/
+/* #define DEBUG_PTRACE /**/
 
 #ifdef DEBUG_PTRACE
 char *pt_rq [] = {
