@@ -28,8 +28,6 @@
 #define KEYB_LEDREG	2	/* register # for leds on ADB keyboard */
 #define MOUSE_DATAREG	0	/* reg# for movement/button codes from mouse */
 
-unsigned char kbd_read_mask = 0;	/* XXX */
-
 static void kbd_repeat(unsigned long);
 static struct timer_list repeat_timer = { NULL, NULL, 0, 0, kbd_repeat };
 static int last_keycode;
@@ -76,14 +74,11 @@ int mackbd_translate(unsigned char keycode, unsigned char *keycodep,
 	if (!raw_mode) {
 		/*
 		 * Convert R-shift/control/option to L version.
-		 * Remap keycode 0 (A) to the unused keycode 0x5a.
-		 * Other parts of the system assume 0 is not a valid keycode.
 		 */
 		switch (keycode) {
 		case 0x7b: keycode = 0x38; break; /* R-shift */
 		case 0x7c: keycode = 0x3a; break; /* R-option */
 		case 0x7d: keycode = 0x36; break; /* R-control */
-		case 0:	   keycode = 0x5a; break; /* A */
 		}
 	}
 	*keycodep = keycode;

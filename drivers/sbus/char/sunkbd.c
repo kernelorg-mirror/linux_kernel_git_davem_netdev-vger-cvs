@@ -79,8 +79,6 @@ extern void scrollback(int);
 extern void scrollfront(int);
 
 struct l1a_kbd_state l1a_state = { 0, 0 };
-unsigned char kbd_read_mask = 0x01;	  /* modified by psaux.c */
-unsigned char aux_device_present = 0x00;  /* To make kernel/ksyms.c happy */
 
 #ifndef CONFIG_PCI
 struct wait_queue * keypress_wait = NULL;
