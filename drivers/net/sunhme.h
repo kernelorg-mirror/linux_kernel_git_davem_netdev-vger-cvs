@@ -445,8 +445,13 @@ struct happy_meal_txd {
 #define TXFLAG_CSBUFBEGIN  0x000fc000 /* Where to begin checksum    */
 #define TXFLAG_SIZE        0x00003fff /* Size of the packet         */
 
+#ifdef __sparc_v9__	/* XXX Ask Gleb why is this necessary. */
 #define TX_RING_SIZE       32         /* Must be >16 and <255, multiple of 16  */
 #define RX_RING_SIZE       32         /* see ERX_CFG_SIZE* for possible values */
+#else
+#define TX_RING_SIZE       128         /* Must be >16 and <255, multiple of 16  */
+#define RX_RING_SIZE       128        /* see ERX_CFG_SIZE* for possible values */
+#endif
 
 #define TX_RING_MAXSIZE    256
 #define RX_RING_MAXSIZE    256
@@ -455,7 +460,11 @@ struct happy_meal_txd {
  * the skb->csum and skb->ip_summed fields and recompute the csum if IP options are
  * present in the header.  34 == (ethernet header len) + sizeof(struct iphdr)
  */
+#ifdef __sparc_v9__
 #define ERX_CFG_DEFAULT(off) (ERX_CFG_DMAENABLE|((off)<<3)|ERX_CFG_SIZE32|(0x22<<16))
+#else
+#define ERX_CFG_DEFAULT(off) (ERX_CFG_DMAENABLE|((off)<<3)|ERX_CFG_SIZE128|(0x22<<16))
+#endif
 
 #define NEXT_RX(num)       (((num) + 1) & (RX_RING_SIZE - 1))
 #define NEXT_TX(num)       (((num) + 1) & (TX_RING_SIZE - 1))
@@ -632,6 +641,7 @@ extern inline void hme_write32(struct happy_meal *hp,
 }
 
 #ifdef CONFIG_PCI
+#ifdef __sparc_v9__
 extern inline void pcihme_write_rxd(struct happy_meal_rxd *rp,
 				    unsigned int flags,
 				    unsigned int addr)
@@ -655,6 +665,27 @@ extern inline void pcihme_write_txd(struct happy_meal_txd *tp,
 	: "r" (&tp->tx_addr), "r" (&tp->tx_flags),
 	  "i" (ASI_PL), "r" (addr), "r" (flags));
 }
-#endif
+#else
+
+extern inline void pcihme_write_rxd(struct happy_meal_rxd *rp,
+				    unsigned int flags,
+				    unsigned int addr)
+{
+	rp->rx_addr = flip_dword(addr);
+	rp->rx_flags = flip_dword(flags);
+        flush_cache_all();
+}
+	
+extern inline void pcihme_write_txd(struct happy_meal_txd *tp,
+				    unsigned int flags,
+				    unsigned int addr)
+{
+	tp->tx_addr = flip_dword(addr);
+	tp->tx_flags = flip_dword(flags);
+        flush_cache_all();
+}
+	
+#endif  /* def __sparc_v9__ */
+#endif  /* def CONFIG_PCI */
 
 #endif /* !(_SUNHME_H) */

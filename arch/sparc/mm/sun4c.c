@@ -1,4 +1,4 @@
-/* $Id: sun4c.c,v 1.168 1998-08-28 19:14:24 zaitcev Exp $
+/* $Id: sun4c.c,v 1.169 1998-09-18 10:44:01 jj Exp $
  * sun4c.c: Doing in software what should be done in hardware.
  *
  * Copyright (C) 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -400,7 +400,9 @@ void sun4c_complete_all_stores(void)
 
 	_unused = sun4c_get_context();
 	sun4c_set_context(_unused);
+#ifdef CONFIG_SUN_AUXIO
 	_unused = *AUXREG;
+#endif
 }
 
 /* Bootup utility functions. */
