@@ -22,6 +22,6 @@ else
   define_bool CONFIG_FC4_SOC n
   define_bool CONFIG_FC4_SOCAL n
   define_bool CONFIG_SCSI_PLUTO n
-  define_bool
+  define_bool CONFIG_SCSI_FCAL n
 fi
 endmenu
