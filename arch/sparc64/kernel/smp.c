@@ -223,7 +223,6 @@ int start_secondary(void *unused)
 {
 	trap_init();
 	init_IRQ();
-	smp_callin();
 	return cpu_idle();
 }
 
