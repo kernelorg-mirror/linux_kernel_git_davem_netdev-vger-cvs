@@ -1,4 +1,5 @@
-/* cgsix.c: cgsix frame buffer driver
+/* $Id: cgsix.c,v 1.8 1996-07-31 13:25:22 ecd Exp $
+ * cgsix.c: cgsix frame buffer driver
  *
  * Copyright (C) 1996 Miguel de Icaza (miguel@nuclecu.unam.mx)
  * Copyright (C) 1996 Jakub Jelinek (jj@sunsite.mff.cuni.cz)
@@ -60,23 +61,36 @@ static int cg6_cursor_shown = 0;
 #define CG6_FHC_CPU_68020            (1 << 9)
 #define CG6_FHC_CPU_386              (2 << 9)
 
+/* THC definitions */
+#define CG6_THC_MISC_REV_SHIFT       16
+#define CG6_THC_MISC_REV_MASK        15
+#define CG6_THC_MISC_RESET           (1 << 12)
+#define CG6_THC_MISC_VIDEO           (1 << 10)
+#define CG6_THC_MISC_SYNC            (1 << 9)
+#define CG6_THC_MISC_VSYNC           (1 << 8)
+#define CG6_THC_MISC_SYNC_ENAB       (1 << 7)
+#define CG6_THC_MISC_CURS_RES        (1 << 6)
+#define CG6_THC_MISC_INT_ENAB        (1 << 5)
+#define CG6_THC_MISC_INT             (1 << 4)
+#define CG6_THC_MISC_INIT            0x9f
+
 /* The contents are unknown */
 struct cg6_tec {
-	int tec_matrix;
-	int tec_clip;
-	int tec_vdc;
+	volatile int tec_matrix;
+	volatile int tec_clip;
+	volatile int tec_vdc;
 };
 
 struct cg6_thc {
-        uint thc_xxx0[512];		/* ??? */
-	volatile uint thc_hsync1;	/* hsync timing */
-	volatile uint thc_hsync2;
-	volatile uint thc_hsync3;
-	volatile uint thc_vsync1;	/* vsync timing */
-	volatile uint thc_vsync2;
+        uint thc_pad0[512];
+	volatile uint thc_hs;		/* hsync timing */
+	volatile uint thc_hsdvs;
+	volatile uint thc_hd;
+	volatile uint thc_vs;		/* vsync timing */
+	volatile uint thc_vd;
 	volatile uint thc_refresh;
 	volatile uint thc_misc;
-	uint thc_xxx1[56];
+	uint thc_pad1[56];
 	volatile uint thc_cursxy;	/* cursor x,y position (16 bits each) */
 	volatile uint thc_cursmask[32];	/* cursor mask bits */
 	volatile uint thc_cursbits[32];	/* what to show where mask enabled */
@@ -421,6 +435,7 @@ cg6_setup (fbinfo_t *fb, int slot, uint cg6, int cg6_io)
 {
 	struct cg6_info *cg6info;
 	unsigned int rev, res, cpu, conf;
+	int tec_initialized = 0;
 
 	printk ("cgsix%d at 0x%8.8x ", slot, (uint) cg6);
 	
@@ -462,17 +477,84 @@ cg6_setup (fbinfo_t *fb, int slot, uint cg6, int cg6_io)
 	/* Initialize Brooktree DAC */
 	cg6info->bt->addr = 0x04 << 24;		/* color planes */
 	cg6info->bt->control = 0xff << 24;
-	cg6info->bt->addr = 0x05 << 24;		/* ??? */
+	cg6info->bt->addr = 0x05 << 24;
 	cg6info->bt->control = 0x00 << 24;
 	cg6info->bt->addr = 0x06 << 24;		/* overlay plane */
 	cg6info->bt->control = 0x73 << 24;
-	cg6info->bt->addr = 0x07 << 24;		/* ??? */
+	cg6info->bt->addr = 0x07 << 24;
 	cg6info->bt->control = 0x00 << 24;
+
+	/* Initialize THC
+	 *
+	 * XXX: don't know how to set timings for other than 1152x900.
+	 */
+	if (fb->type.fb_width == 1152) {
+		int hss;	/* horizontal sync start (shifted >> 4) */
+		int hse;	/* horizontal sync end (shifted >> 4) */
+		int hsd;	/* XXX horizontal sync ??? */
+		int hds;	/* horizontal display start (shifted >> 4) */
+		int hde;	/* horizontal display end (shifted >> 4) */
+		int vss;	/* vertical sync start */
+		int vse;	/* vertical sync end */
+		int vds;	/* vertical display start */
+		int vde;	/* vertical display end */
+		int clk;	/* XXX refresh counter ??? */
+		int video = cg6info->thc->thc_misc & CG6_THC_MISC_VIDEO;
+
+		cg6info->thc->thc_misc = CG6_THC_MISC_RESET | CG6_THC_MISC_INIT;
+		cg6info->thc->thc_misc = CG6_THC_MISC_INIT;
+
+		switch (fb->type.fb_width) {
+			case 1024:
+				/* XXX don't know how to set timings. */
+				hss = hse = hsd = hds = hde = 0;
+				vss = vse = vds = vde = clk = 0;
+				break;
+			case 1152:
+			default:
+				hss = 0x01; hse = 0x09;
+				hsd = 0x57;
+				hds = 0x15; hde = 0x5d;
+				vss = 0x01; vse = 0x05;
+				vds = 0x024; vde = 0x3a8;
+				clk = 0x16b;
+				break;
+			case 1280:
+				/* XXX don't know how to set timings. */
+				hss = hse = hsd = hds = hde = 0;
+				vss = vse = vds = vde = clk = 0;
+				break;
+			case 1600:
+				/* XXX don't know how to set timings. */
+				hss = hse = hsd = hds = hde = 0;
+				vss = vse = vds = vde = clk = 0;
+				break;
+		}
+
+		cg6info->thc->thc_hs =      (hss << 16) | hse;
+		cg6info->thc->thc_hsdvs =   (hsd << 16);
+		cg6info->thc->thc_hd =      (hds << 16) | hde;
+		cg6info->thc->thc_vs =      (vss << 16) | vse;
+		cg6info->thc->thc_vd =      (vds << 16) | vde;
+		cg6info->thc->thc_refresh = clk;
+
+		cg6info->thc->thc_misc = CG6_THC_MISC_RESET | CG6_THC_MISC_INIT;
+		cg6info->thc->thc_misc = CG6_THC_MISC_INIT;
+		cg6info->thc->thc_misc = (cg6info->thc->thc_misc &
+						~CG6_THC_MISC_VIDEO) |
+				 	 (video ? CG6_THC_MISC_VIDEO : 0);
+
+		tec_initialized++;
+	}
+
+	printk("TEC Rev %x%s ",
+		(cg6info->thc->thc_misc >> CG6_THC_MISC_REV_SHIFT) &
+		CG6_THC_MISC_REV_MASK,
+		tec_initialized ? "" : " (unknown display size)");
 
 	/* Initialize FHC */
 	conf = *(cg6info->fhc);
 
-	res = conf & CG6_FHC_RES_MASK;
 	cpu = conf & CG6_FHC_CPU_MASK;
 	printk("CPU ");
 	if (cpu == CG6_FHC_CPU_SPARC)
@@ -484,6 +566,15 @@ cg6_setup (fbinfo_t *fb, int slot, uint cg6, int cg6_io)
 
 	rev = conf >> CG6_FHC_REV_SHIFT & CG6_FHC_REV_MASK;
 	printk("Rev %x", rev);
+
+	if (fb->type.fb_width == 1024)
+		res = CG6_FHC_1024;
+	else if (fb->type.fb_width == 1280)
+		res = CG6_FHC_1280;
+	else if (fb->type.fb_width == 1600)
+		res = CG6_FHC_1600;
+	else
+		res = CG6_FHC_1152;
 
 	conf = cpu | res;
 	if (rev <= 1) {

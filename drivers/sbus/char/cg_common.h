@@ -14,10 +14,10 @@
 #define D4M4(x) ((x)&~0x3)                      /* (x/4)*4 */
 
 struct bt_regs {
-    unsigned int  addr;				  /* address register */
-    unsigned int  color_map;			  /* color map */
-    unsigned int  control;			  /* control register */
-    unsigned int  cursor;			  /* cursor map register */
+    volatile unsigned int addr;		  /* address register */
+    volatile unsigned int color_map;	  /* color map */
+    volatile unsigned int control;	  /* control register */
+    volatile unsigned int cursor;	  /* cursor map register */
 };
 
 /* The cg3 driver, obio space addresses for mapping the cg3 stuff */
