@@ -5,7 +5,7 @@
  *
  *		Implementation of the Transmission Control Protocol(TCP).
  *
- * Version:	$Id: tcp.c,v 1.93 1998-03-13 08:35:17 davem Exp $
+ * Version:	$Id: tcp.c,v 1.94 1998-03-13 14:15:52 davem Exp $
  *
  * Authors:	Ross Biro, <bir7@leland.Stanford.Edu>
  *		Fred N. van Kempen, <waltje@uWalt.NL.Mugnet.ORG>
@@ -1402,7 +1402,7 @@ void tcp_close(struct sock *sk, unsigned long timeout)
 	/*  Timeout is not the same thing - however the code likes
 	 *  to send both the same way (sigh).
 	 */
-	if (tcp_close_state(sk,1)==1)
+	if (tcp_close_state(sk,1))
 		tcp_send_fin(sk);
 
 	if (timeout) {
