@@ -1,4 +1,4 @@
-/*  $Id: init.c,v 1.99 1998-10-06 20:51:38 ecd Exp $
+/*  $Id: init.c,v 1.100 1998-10-10 03:24:03 davem Exp $
  *  arch/sparc64/mm/init.c
  *
  *  Copyright (C) 1996,1997 David S. Miller (davem@caip.rutgers.edu)
@@ -670,9 +670,11 @@ void inherit_locked_prom_mappings(int save_p)
 	 * systems to coordinate mmu mappings is also COMPLETELY
 	 * UNDOCUMENTED!!!!!! Thanks S(t)un!
 	 */
-	for(i = 0; i < 8; i++) {
-		prom_dtlb[i].tlb_ent = -1;
-		prom_itlb[i].tlb_ent = -1;
+	if (save_p) {
+		for(i = 0; i < 8; i++) {
+			prom_dtlb[i].tlb_ent = -1;
+			prom_itlb[i].tlb_ent = -1;
+		}
 	}
 	for(i = 0; i < 63; i++) {
 		unsigned long data;
