@@ -107,7 +107,6 @@
 #include <asm/system.h>
 #include <asm/uaccess.h>
 #include <asm/bitops.h>
-#include <asm/oplib.h>
 
 #include "kbd_kern.h"
 #include "vt_kern.h"
@@ -119,7 +118,9 @@
 #define MIN(a,b)	((a) < (b) ? (a) : (b))
 #endif
 
+#ifdef __sparc__
 int serial_console;
+#endif
 
 struct tty_driver console_driver;
 static int console_refcount;
@@ -2020,6 +2021,7 @@ unsigned long con_init(unsigned long kmem_start)
 	int orig_x = ORIG_X;
 	int orig_y = ORIG_Y;
 
+#ifdef __sparc__
 	if (serial_console) {
 		fg_console = 0;
 
@@ -2030,6 +2032,7 @@ unsigned long con_init(unsigned long kmem_start)
 
 		return kmem_start;
 	}
+#endif
 
 	memset(&console_driver, 0, sizeof(struct tty_driver));
 	console_driver.magic = TTY_DRIVER_MAGIC;
