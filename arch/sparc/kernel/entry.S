@@ -801,8 +801,12 @@ C_LABEL(sys_sigreturn):
  * called from linux_sparc_syscall we reside in the same window in which
  * the trap was taken, this is why %fp is the user stack ptr.
  */
+	/* For now vfork() just a normal fork(), I may work out the
+	 * proper semantics when I find the time...
+	 */
 	.align	4
-	.globl	C_LABEL(sys_fork)
+	.globl	C_LABEL(sys_fork), C_LABEL(sunos_vfork)
+C_LABEL(sunos_vfork):
 C_LABEL(sys_fork):
 	/* First, flush all user windows. */
 	save	%sp, -STACKFRAME_SZ, %sp
@@ -819,8 +823,6 @@ C_LABEL(sys_fork):
 	restore
 	restore
 	restore
-
-	/* Load up pt_regs arg to do_fork before we change %sp */
 
 	/* Build up fake switch stack... */
 	or	%g0, %g0, %g3	/* Catch nasty bugs... */
@@ -862,28 +864,28 @@ linux_sparc_syscall:
 	bleu,a	1f
 	sll	%g1, 0x2, %g1
 
-	set	-ENOSYS, %g1
-	b	C_LABEL(ret_sys_call)
-	st	%g1, [%sp + STACKFRAME_SZ + PT_I0]
+	b	2f
+	set	C_LABEL(sys_ni_syscall), %l6
 
 1:
+
 	/* Syscall table ptr is in %l7. */
 	ld	[%l7 + %g1], %l6	! load up ptr to syscall handler
 
 	/* Pt_regs is your friend... Make the syscall... */
+2:
 	ldd	[%sp + STACKFRAME_SZ + PT_I0], %o0
 	ldd	[%sp + STACKFRAME_SZ + PT_I2], %o2
 	ldd	[%sp + STACKFRAME_SZ + PT_I4], %o4
 	call	%l6
 	nop
 
-	/* Store return value(s). */
-	.globl	scall_store_args
+	/* Store return value. */
 scall_store_args:
-	std	%o0, [%sp + STACKFRAME_SZ + PT_I0]
+	st	%o0, [%sp + STACKFRAME_SZ + PT_I0]
 
-	.globl	C_LABEL(ret_sys_call)  /* exported for copy_process() */
-C_LABEL(ret_sys_call):	 /* Child of a fork returns here */
+	.globl	C_LABEL(ret_sys_call)
+C_LABEL(ret_sys_call):	 /* <<--- Child of a fork returns here */
 	ld	[%sp + STACKFRAME_SZ + PT_I0], %o0
 	set	PSR_C, %l6
 	tst	%o0
