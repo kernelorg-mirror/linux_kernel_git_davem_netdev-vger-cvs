@@ -60,6 +60,11 @@
 #include <asm/system.h>
 
 /*
+ * Skb list spinlock
+ */
+spinlock_t skb_queue_lock = SPIN_LOCK_UNLOCKED;
+
+/*
  *	Resource tracking variables
  */
 
