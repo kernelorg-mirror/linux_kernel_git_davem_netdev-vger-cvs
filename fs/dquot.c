@@ -387,7 +387,7 @@ static int check_idq(struct dquot *dquot, short type, u_long short inodes)
 	   (dquot->dq_curinodes + inodes) > dquot->dq_ihardlimit && !fsuser()) {
 		if ((dquot->dq_flags & DQ_INODES) == 0 &&
                      need_print_warning(type, dquot)) {
-			sprintf(quotamessage, "%s: write failed, %s file limit reached\r\n",
+			sprintf(quotamessage, "%s: write failed, %s file limit reached\n",
 			        dquot->dq_mnt->mnt_dirname, quotatypes[type]);
 			tty_write_message(current->tty, quotamessage);
 			dquot->dq_flags |= DQ_INODES;
@@ -398,7 +398,7 @@ static int check_idq(struct dquot *dquot, short type, u_long short inodes)
 	   (dquot->dq_curinodes + inodes) > dquot->dq_isoftlimit &&
 	    dquot->dq_itime && CURRENT_TIME >= dquot->dq_itime && !fsuser()) {
                 if (need_print_warning(type, dquot)) {
-			sprintf(quotamessage, "%s: warning, %s file quota exceeded too long.\r\n",
+			sprintf(quotamessage, "%s: warning, %s file quota exceeded too long.\n",
 		        	dquot->dq_mnt->mnt_dirname, quotatypes[type]);
 			tty_write_message(current->tty, quotamessage);
 		}
@@ -408,7 +408,7 @@ static int check_idq(struct dquot *dquot, short type, u_long short inodes)
 	   (dquot->dq_curinodes + inodes) > dquot->dq_isoftlimit &&
 	    dquot->dq_itime == 0 && !fsuser()) {
                 if (need_print_warning(type, dquot)) {
-			sprintf(quotamessage, "%s: warning, %s file quota exceeded\r\n",
+			sprintf(quotamessage, "%s: warning, %s file quota exceeded\n",
 		        	dquot->dq_mnt->mnt_dirname, quotatypes[type]);
 			tty_write_message(current->tty, quotamessage);
 		}
@@ -425,7 +425,7 @@ static int check_bdq(struct dquot *dquot, short type, u_long blocks)
 	   (dquot->dq_curblocks + blocks) > dquot->dq_bhardlimit && !fsuser()) {
 		if ((dquot->dq_flags & DQ_BLKS) == 0 &&
                      need_print_warning(type, dquot)) {
-			sprintf(quotamessage, "%s: write failed, %s disk limit reached.\r\n",
+			sprintf(quotamessage, "%s: write failed, %s disk limit reached.\n",
 			        dquot->dq_mnt->mnt_dirname, quotatypes[type]);
 			tty_write_message(current->tty, quotamessage);
 			dquot->dq_flags |= DQ_BLKS;
@@ -436,7 +436,7 @@ static int check_bdq(struct dquot *dquot, short type, u_long blocks)
 	   (dquot->dq_curblocks + blocks) > dquot->dq_bsoftlimit &&
 	    dquot->dq_btime && CURRENT_TIME >= dquot->dq_btime && !fsuser()) {
                 if (need_print_warning(type, dquot)) {
-			sprintf(quotamessage, "%s: write failed, %s disk quota exceeded too long.\r\n",
+			sprintf(quotamessage, "%s: write failed, %s disk quota exceeded too long.\n",
 		        	dquot->dq_mnt->mnt_dirname, quotatypes[type]);
 			tty_write_message(current->tty, quotamessage);
 		}
@@ -446,7 +446,7 @@ static int check_bdq(struct dquot *dquot, short type, u_long blocks)
 	   (dquot->dq_curblocks + blocks) > dquot->dq_bsoftlimit &&
 	    dquot->dq_btime == 0 && !fsuser()) {
                 if (need_print_warning(type, dquot)) {
-			sprintf(quotamessage, "%s: warning, %s disk quota exceeded\r\n",
+			sprintf(quotamessage, "%s: warning, %s disk quota exceeded\n",
 		        	dquot->dq_mnt->mnt_dirname, quotatypes[type]);
 			tty_write_message(current->tty, quotamessage);
 		}
@@ -904,7 +904,7 @@ int dquot_transfer(struct inode *inode, struct iattr *iattr, char direction)
 
 void dquot_init(void)
 {
-	printk(KERN_NOTICE "VFS: Diskquotas version %s initialized\r\n",
+	printk(KERN_NOTICE "VFS: Diskquotas version %s initialized\n",
 	       __DQUOT_VERSION__);
 	memset(hash_table, 0, sizeof(hash_table));
 	memset((caddr_t)&dqstats, 0, sizeof(dqstats));
