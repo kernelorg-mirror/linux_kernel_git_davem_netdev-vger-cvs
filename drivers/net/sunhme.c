@@ -6,7 +6,7 @@
  */
 
 static char *version =
-        "sunhme.c:v1.9 10/Oct/96 David S. Miller (davem@caipfs.rutgers.edu)\n";
+        "sunhme.c:v1.9 8/Dec/98 David S. Miller (davem@caipfs.rutgers.edu)\n";
 
 #include <linux/module.h>
 

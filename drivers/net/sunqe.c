@@ -909,6 +909,12 @@ static inline void qec_init_once(struct sunqec *qecp, struct linux_sbus_device *
 {
 	unsigned char bsizes = qecp->qec_bursts;
 
+#ifdef __sparc_v9__
+	/* XXX Can sun4d do these too? */
+	if(bsizes & DMA_BURST64)
+		qecp->gregs->ctrl = GLOB_CTRL_B64;
+	else
+#endif
 	if(bsizes & DMA_BURST32)
 		qecp->gregs->ctrl = GLOB_CTRL_B32;
 	else
