@@ -1,4 +1,4 @@
-/* $Id: iommu.c,v 1.6 1998-02-06 14:14:30 jj Exp $
+/* $Id: iommu.c,v 1.7 1998-02-22 10:32:26 ecd Exp $
  * iommu.c:  IOMMU specific routines for memory management.
  *
  * Copyright (C) 1995 David S. Miller  (davem@caip.rutgers.edu)
@@ -201,7 +201,7 @@ static void iommu_map_dma_area(unsigned long addr, int len)
 	pgprot_t dvma_prot;
 	struct iommu_struct *iommu = SBus_chain->iommu;
 	iopte_t *iopte = iommu->page_table;
-	iopte_t *iopte_first = iopte;
+	iopte_t *first;
 
 	if(viking_mxcc_present)
 		dvma_prot = __pgprot(SRMMU_CACHE | SRMMU_ET_PTE | SRMMU_PRIV);
@@ -209,6 +209,7 @@ static void iommu_map_dma_area(unsigned long addr, int len)
 		dvma_prot = __pgprot(SRMMU_ET_PTE | SRMMU_PRIV);
 
 	iopte += ((addr - iommu->start) >> PAGE_SHIFT);
+	first = iopte;
 	end = PAGE_ALIGN((addr + len));
 	while(addr < end) {
 		page = get_free_page(GFP_KERNEL);
@@ -225,21 +226,20 @@ static void iommu_map_dma_area(unsigned long addr, int len)
 			ptep = pte_offset(pmdp, addr);
 
 			set_pte(ptep, pte_val(mk_pte(page, dvma_prot)));
-
 			iopte_val(*iopte++) = MKIOPTE(mmu_v2p(page));
 		}
 		addr += PAGE_SIZE;
 	}
 	flush_cache_all();
 	if(viking_mxcc_present) {
-		unsigned long start = ((unsigned long) iopte_first) & PAGE_MASK;
+		unsigned long start = ((unsigned long) first) & PAGE_MASK;
 		unsigned long end = PAGE_ALIGN(((unsigned long) iopte));
 		while(start < end) {
 			viking_mxcc_flush_page(start);
 			start += PAGE_SIZE;
 		}
 	} else if(viking_flush) {
-		unsigned long start = ((unsigned long) iopte_first) & PAGE_MASK;
+		unsigned long start = ((unsigned long) first) & PAGE_MASK;
 		unsigned long end = PAGE_ALIGN(((unsigned long) iopte));
 		while(start < end) {
 			viking_flush_page(start);
