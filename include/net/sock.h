@@ -426,7 +426,10 @@ struct sock
 	unsigned short		type;
 	unsigned char		localroute;	/* Route locally only */
 	struct ucred		peercred;
-  
+	/* What the user has tried to set with the security API */
+	short			authentication;
+	short			encryption;  
+	short			encrypt_net;
 /*
  *	This is where all the private (optional) areas that don't
  *	overlap will eventually live. 
@@ -510,19 +513,6 @@ struct sock
   	int			(*backlog_rcv) (struct sock *sk,
 						struct sk_buff *skb);  
 };
-
-#if 0
-/*
- *	Inet protocol options
- */
-struct inet_options {
-	__u8				version;
-	union {
-		struct options		opt_v4;
-		struct ipv6_options	opt_v6;
-	} u;
-};
-#endif
 
 /*
  *	IP protocol blocks we attach to sockets.

@@ -5,7 +5,7 @@
  *
  *		Implementation of the Transmission Control Protocol(TCP).
  *
- * Version:	$Id: tcp_ipv4.c,v 1.22 1997-03-16 03:26:02 davem Exp $
+ * Version:	$Id: tcp_ipv4.c,v 1.23 1997-03-17 04:49:38 davem Exp $
  *
  *		IPv4 specific functions
  *
@@ -33,6 +33,7 @@
 #include <linux/types.h>
 #include <linux/fcntl.h>
 #include <linux/random.h>
+#include <linux/ipsec.h>
 
 #include <net/icmp.h>
 #include <net/tcp.h>
@@ -1303,6 +1304,8 @@ int tcp_v4_rcv(struct sk_buff *skb, unsigned short len)
 	sk = __tcp_v4_lookup(th, saddr, th->source, daddr, th->dest);
 	if (!sk)
 		goto no_tcp_socket;
+	if(!ipsec_sk_policy(sk,skb))
+		goto discard_it;
 
 	skb->seq = ntohl(th->seq);
 	skb->end_seq = skb->seq + th->syn + th->fin + len - th->doff*4;
