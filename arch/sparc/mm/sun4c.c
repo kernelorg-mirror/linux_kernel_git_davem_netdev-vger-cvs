@@ -534,7 +534,11 @@ static void sun4c_update_mmu_cache(struct vm_area_struct *vma, unsigned long add
 	address &= PAGE_MASK;
 	if(sun4c_get_segmap(address) == invalid_segment)
 		alloc_user_segment(address, sun4c_get_context());
-	sun4c_put_pte(address, pte_val(pte));
+	if((pte_val(pte) & _SUN4C_PAGE_WRITE) &&
+	   !(pte_val(pte) & _SUN4C_PAGE_DIRTY))
+		sun4c_put_pte(address, (pte_val(pte) & ~_SUN4C_PAGE_WRITE));
+	else
+		sun4c_put_pte(address, pte_val(pte));
 }
 
 /* READ THIS:  If you put any diagnostic printing code in any of the kernel
