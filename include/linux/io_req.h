@@ -86,7 +86,7 @@
  *
  * Before end_requests() is called with a set of requests, the work that
  * actually has been done must be indicated to each request by calling
- * io_done(). If compound_region.count goes to 0, the request is
+ * io_done(). If region.count goes to 0, the request is
  * called *completed*.
  *
  * end_requests() will automatically wake up any frontend process waiting
@@ -279,7 +279,7 @@ struct io_device {
 	unsigned long nr_blocks; /* size of fixed disk / partition in blocks; tapes etc either indicate 0 or the expected size of the medium */
 	unsigned long nr_kb; /* same, but in KB */
 	int default_blocksize;
-	int max_blockcount; /* Do not submit io_requests with region.count exceeding this number, if you do not want to limit concurrency unneccessarily; backends should be always programmed to handle arbitrary blockcounts by processing prefixes of the portions delivered by query_requests(), resulting in sequential operation on *large* request counts; so this is in reality just a performance hint to the frontend; a frontend doing sequential IO such as to tapes may safely ignore this */
+	int max_blockcount; /* Do not submit io_requests with req_region.count exceeding this number, if you do not want to limit concurrency unneccessarily; backends should be always programmed to handle arbitrary blockcounts by processing prefixes of the portions delivered by query_requests(), resulting in sequential operation on *large* request counts; so this is in reality just a performance hint to the frontend; a frontend doing sequential IO such as to tapes may safely ignore this */
 	int (*transferable)(struct mem_region * test_for_limits); /* if function pointer is non-NULL, call this to see whether a proposed request may cross a DMA or other limit; return the number of blocks that are guessed to be successfully processable; note that the backend should not rely on the frontends observing this always, it is meant as performance improvement, not as a restriction */
 
 	/* private [reserved for the io_request layer] */
@@ -288,6 +288,9 @@ struct io_device {
 	/* ... other space to be used by other kernel parts; idea is to get rid of the MAJOR(dev) / MINOR(dev) and indexing of tables everywhere in the kernel by directly using a pointer where possible; perhaps driver-specific data like struct scsi_device could be collected here as a union like in inodes */
 	/* ... */
 };
+
+/* initialize the module */
+extern void io_init(void);
 
 extern int register_io_device(struct io_device * new_dev); /* register it for retrieval with get_iodevice() */
 
@@ -300,7 +303,6 @@ extern int make_blocks(void * adr, int totalsize, struct io_device * iodev, stru
 struct io_source {
 	/* public read-only */
 	struct io_device * iodev;
-	/* ... */
 
 	/* private [reserved for the io_request layer] */
 	struct io_source_i _i;
@@ -315,10 +317,8 @@ extern void free_io_source(struct io_source * source);
 
 struct return_status {
 	int status;
-	struct wait_queue * waiting;
+	struct io_request ** to_clear; /* if non-NULL, clear it at completion */
 	task_queue todo_at_completion; /* directly called by end_requests() */
-	task_queue todo_as_bottomhalf; /* moved over to the bottomhalfs (tq_immediate) at completion time, thus other interrupts are enabled while running this */
-	/* ... */
 };
 
 /* this indicates the normal progress of handling */
@@ -335,12 +335,11 @@ struct io_request {
 	atomic_t front_count; /* use this if a request may be shared by multiple frontends */
 	atomic_t back_count; /* use this e.g. if many SCBs point to a multi-sector io_request */
 	/* public read-write for frontend, read-only for backend */
-	struct mem_region region;
-	unsigned long block_nr; /* on device; blocksize is region.blocksize */
+	struct mem_region req_region;
+	unsigned long block_nr; /* on device; blocksize is req_region.blocksize */
 	struct io_device * iodev; /* use get_iodevice() if you have only a kdev_t; the idea is to avoid device lookups where possible by using pointers */
 	int operation;
 	struct io_source * source;
-	unsigned int level; /* defines barrier with respect to equal source pointers */
 	io_prio_t prio;
 	/* read-write for backend, hidden to the frontend */
 	struct io_request * sub_requests; /* anchor of the list of sons */
@@ -349,7 +348,7 @@ struct io_request {
 	struct return_status status;
 	/* public read-only */
 	io_state state;
-	struct mem_region compound_region; /* automatically computed by query_requests(); adr and blocksize are normally taken over from region, but count may be larger or smaller than region.count, depending on existance of adjacent requests or query->max_count{_total,[dev]} */
+	struct mem_region region; /* automatically computed by query_requests(); adr and blocksize are normally taken over from region, but count may be larger or smaller than req_region.count, depending on existance of adjacent requests or query->max_count{_total,[dev]} */
 	/* this is initialized in query_requests(); a cluster is guaranteed to be consecutive on the disk side */
 	struct io_request * backend_next_cluster; /* points to the head of next cluster */
 	struct io_request * backend_cluster_next; /* next request within same cluster */
@@ -400,16 +399,31 @@ extern struct io_request * query_requests(struct io_query * query); /* result is
 /* tell what portion (prefix) of the request has been completed */
 extern inline void io_done(struct io_request * req, int count)
 {
-	if(count > req->compound_region.count)
-		count = req->compound_region.count;
-	req->compound_region.count -= count;
-	req->compound_region.adr += req->compound_region.blocksize * count;
+	if(count > req->region.count)
+		count = req->region.count;
+	req->req_region.count -= count;
+	req->req_region.adr += req->region.blocksize * count;
 	req->status.status = 0;
 }
 
 extern void end_requests(struct io_request * list[], int nr); /* signal completion and set state to iost_done of those requests where compound_region.count is 0 or status.status indicates an error; otherwise reenter the requests (with probably modified compound_region.count) into the internal queues, so they are deliverable by query_requests() again */
 
-/* initialize the module */
-extern void io_init(void);
+extern void end_requests_all(struct io_request * first); /* signal completion of *all* requests as got by query_requests, unconditionally. You need not call io_done() before. */
+
+/*************************************************************************/
+
+/* Pre-defined allocation routines for io_requests,
+ * added for convenience.
+ * Freeing is done automatically
+ */
+
+extern struct io_request * req_alloc(void);
+
+extern inline struct io_request * req_get(struct io_request * original)
+{
+	atomic_inc(&original->front_count);
+	return original;
+}
+
 
 #endif

@@ -21,6 +21,7 @@ struct io_request_i {
 	struct io_request * next_req;
 	struct io_request * prev_req;
 	struct wait_queue * delay;
+	int auto_dealloc;
 };
 
 struct io_queue {

@@ -9,6 +9,7 @@
 #include <linux/simp.h>
 #include <linux/sched.h>
 
+static struct simp * io_req_simp = NULL;
 static struct simp * io_source_simp = NULL;
 static struct simp * io_queue_simp = NULL;
 
@@ -59,7 +60,9 @@ void unregister_io_device(struct io_device * old_dev)
 	remove_dev_hash(&dev_table, old_dev);
 }
 
-int make_blocks(void * adr, int totalsize, struct io_device * iodev, struct mem_region * result)
+int make_blocks(void * adr, int totalsize,
+		struct io_device * iodev, 
+		struct mem_region * result)
 {
 	int blocks;
 	result->adr = adr;
@@ -147,7 +150,7 @@ void free_io_source(struct io_source * source)
 
 /*************************************************************************/
 
-static /*inline*/
+static
 void add_request(struct io_source * source, struct io_device * iodev, struct io_request * elem) {
 	struct io_queue * q = source->_i.latest_queue;
 	if(elem->prio > MAX_IO_PRIO-1)
@@ -272,55 +275,88 @@ static void remove_completely(struct io_request * elem)
 /* change this to allow short gaps in "adjacent" blocks */
 static int adjacent(struct io_request * req1, struct io_request * req2)
 {
-	return req1->block_nr + req1->region.count == req2->block_nr;
+	return req1->block_nr + req1->req_region.count == req2->block_nr;
 }
 
-static inline int fill(struct io_query * query, int dev,
-		       struct io_hash_table * base,
-		       struct io_constraint * status,
-		       struct io_request ** res,
-		       struct io_request ** ptr)
+struct query_state {
+	struct io_request * res;
+	struct io_request * ptr;
+	int done;
+	struct io_constraint status;
+};
+
+static void fill(struct io_query * query, int dev,
+		 struct io_hash_table * base,
+		 struct query_state * qstate)
 {
 	struct io_request * req;
 	int max_clusterlen;
 
-	if(--status->max_clusters_total <= 0)
-		return 1;
-	if(--status->max_clusters[dev] <= 0)
-		return 0;
+	if(--qstate->status.max_clusters_total <= 0) {
+		qstate->done = 1;
+		return;
+	}
+	if(--qstate->status.max_clusters[dev] <= 0)
+		return;
 
 	req = find_req_hash_fuzzy(&base->table, query->position_hint[dev]);
-	if(!req)
-		return 0;
-
+	if(!req) {
+		/* start over sawtooth... */
+		req = base->table.sorted_list;
+		if(!req)
+			return;
+	}
 	while(adjacent(req->_i.ptrs.prev_sorted, req))
 		req = req->_i.ptrs.prev_sorted;
 
-	if(!*res)
-		*res = req;
+	if(!qstate->res)
+		qstate->res = req;
 	else
-		(*ptr)->backend_next_cluster = req;
-	*ptr = req;
+		qstate->ptr->backend_next_cluster = req;
+	qstate->ptr = req;
 	req->backend_cluster_next = NULL;
 	req->backend_next_cluster = NULL;
 
-	max_clusterlen = status->max_cluster_len[dev];
-	while(--max_clusterlen >= 0 &&
-	      (status->max_count_total -= req->region.count) >= 0 &&
-	      (status->max_count[dev] -= req->region.count) >= 0 &&
-	      adjacent(req, req->_i.ptrs.next_sorted)) {
-		struct io_request * tmp = req;
-		req = req->_i.ptrs.next_sorted;
-		tmp->backend_cluster_next = req;
-		req->backend_cluster_next = NULL;
-		remove_completely(tmp);
+	memcpy(&req->region, &req->req_region, sizeof(struct mem_region));
+	max_clusterlen = qstate->status.max_cluster_len[dev];
+	/* Generate clusters ... */
+	for(;;) {
+		int count;
+		struct io_request * next;
+
+		count = qstate->status.max_count[dev];
+		if(count > qstate->status.max_count_total)
+			count = qstate->status.max_count_total;
+		if(count <= 0)
+			break;
+		if(count <= req->region.count) {
+			req->region.count = count;
+		}
+
+		qstate->status.max_count_total -= req->region.count;
+		qstate->status.max_count[dev] -= req->region.count;
+
+		if(--max_clusterlen < 0)
+			break;
+
+		next = req->_i.ptrs.next_sorted;
+		if(!adjacent(req, next))
+			break;
+		if(query->can_merge &&
+		   !query->can_merge(&req->req_region, &next->req_region))
+			break;
+		
+		req->backend_cluster_next = next;
+		next->backend_cluster_next = NULL;
+		next->backend_next_cluster = NULL;
+		remove_completely(req);
+		req = next;
 	}
 	query->position_hint[dev] = req->block_nr + 1;
 	remove_completely(req);
 	
-	if(status->max_count_total <= 0)
-		return 1;
-	return 0;
+	if(qstate->status.max_count_total <= 0)
+		qstate->done = 1;
 }
 
 static inline int next_device(struct io_query * query)
@@ -334,57 +370,121 @@ struct io_request * query_requests(struct io_query * query)
 {
 	int trydevice = next_device(query);
 	int prio;
-	struct io_request * res = NULL;
-	struct io_request * ptr = NULL;
-	struct io_constraint status;
+	struct query_state qstate;
 
-	memcpy(&status, &query->max, sizeof(status));
-	for(prio = query->min_prio; prio < MAX_IO_PRIO; prio++) {
+	qstate.ptr = qstate.res = NULL;
+	qstate.done = 0;
+	memcpy(&qstate.status, &query->max, sizeof(qstate.status));
+	for(prio = MAX_IO_PRIO; prio >= query->min_prio; prio--) {
 		int firsttry = trydevice;
 		do {
 			struct io_device * dev = query->devices[trydevice];
 			struct io_hash_table * base;
 			base = &dev->_i.priotable[prio];
 			if(base->table.nr_entries) {
-				int ok;
 				spin_lock(dev->lock);
-				ok = fill(query, trydevice, base, &status, &res, &ptr);
+				fill(query, trydevice, base, &qstate);
 				spin_unlock(dev->lock);
-				if(ok)
-					goto done;
 			}
+			if(qstate.done)
+				break;
+
 			trydevice = next_device(query);
 		} while(trydevice != firsttry);
 	}
- done:
-	return res;
+	return qstate.res;
 }
+
+static inline void end_request(struct io_request * elem)
+{
+	if(elem->state == iost_done)
+		return;
+	if(elem->state != iost_delivered) {
+		printk("io_req: end_requests() with bad state\n");
+	}
+	if(elem->req_region.count) {
+		/* request is only partially completed */
+		add_request(elem->source, elem->iodev, elem);
+		return;
+	}
+	
+	/* signal completion... */
+	elem->state = iost_done;
+	if(elem->status.to_clear) {
+		*elem->status.to_clear = NULL;
+		elem->status.to_clear = NULL;
+	}
+	run_task_queue(&elem->status.todo_at_completion);
+	wake_up(&elem->_i.delay);
+	if(elem->_i.auto_dealloc && 
+	   !atomic_dec_and_test(&elem->front_count)) {
+		simp_free(elem);
+	}
+}
+
 
 void end_requests(struct io_request * list[], int nr)
 {
 	int i;
 	for(i = 0; i < nr; i++) {
 		struct io_request * elem = list[i];
-		if(elem->state == iost_done)
-			continue;
-		if(elem->state != iost_delivered) {
-			printk("io_req: end_requests() with bad state\n");
-		}
-		elem->state = iost_done;
-		wake_up(&elem->_i.delay);
+		end_request(elem);
 	}
 }
 
+void end_requests_all(struct io_request * first)
+{
+	struct io_request * next_cluster = first->backend_next_cluster;
+	for(;;) {
+		struct io_request * cluster_next = first->backend_cluster_next;
+		first->req_region.count = 0;
+		end_request(first);
+		if(cluster_next) {
+			first = cluster_next;
+			continue;
+		}
+		if(!next_cluster)
+			break;
+		first = next_cluster;
+		next_cluster = first->backend_next_cluster;
+	}
+}
 
+/*************************************************************************/
+
+static void req_first_ctor(void * arg)
+{
+	struct io_request * req = arg;
+	memset(req, 0, sizeof(struct io_request));
+	atomic_set(&req->front_count, 1);
+	req->_i.auto_dealloc = 1;
+}
+
+static void req_again_ctor(void * arg)
+{
+	struct io_request * req = arg;
+	atomic_set(&req->front_count, 1);
+	req->state = iost_unused;
+}
+
+struct io_request * req_alloc(void)
+{
+	struct io_request * res = simp_alloc(io_req_simp);
+	return res;
+}
 
 /*************************************************************************/
 
 void io_init(void)
 {
+	io_req_simp = simp_create("io_req", sizeof(struct io_request),
+				  req_first_ctor, req_again_ctor, NULL);
 	io_source_simp = simp_create("io_source", sizeof(struct io_source),
 				     NULL, NULL, NULL);
 	io_queue_simp = simp_create("io_queue", sizeof(struct io_queue),
 				     NULL, NULL, NULL);
+	memset(&dev_table, 0, sizeof(dev_table));
 }
 
-/*************************************************************************/
+
+
