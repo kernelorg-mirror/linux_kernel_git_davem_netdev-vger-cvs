@@ -1,5 +1,5 @@
 /*
- * $Id: ppc_htab.c,v 1.5 1997/08/24 03:23:36 cort Exp $
+ * $Id: ppc_htab.c,v 1.6 1997/08/24 05:58:00 cort Exp $
  *
  * PowerPC hash table management proc entry.  Will show information
  * about the current hash table and will allow changes to it.
@@ -180,15 +180,23 @@ ppc_htab_write(struct inode * inode, struct file * file,
 	/* make sure it's a multiple of 64k */
 	if ( size % 64 )
 		return -EINVAL;
-#if 0	
+	
 	printk("Hash table resize to %luk\n", size);
+	/*
+	 * We need to rehash all kernel entries for the new htab size.
+	 * Kernel only since we do a flush_tlb_all().  Since it's kernel
+	 * we only need to bother with vsids 0-15.  To avoid problems of
+	 * clobbering un-rehashed values we put the htab at a new spot
+	 * and put everything there.
+	 * -- Cort
+	 */
 	Hash_size = size<<10;
 	Hash_mask = (Hash_size >> 6) - 1;
         _SDR1 = __pa(Hash) | (Hash_mask >> 10);
 	flush_tlb_all();
+
 	reset_SDR1();
 	printk("done\n");
-#endif	
 	return count;
 }
 
