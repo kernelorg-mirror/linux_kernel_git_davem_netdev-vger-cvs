@@ -1,4 +1,4 @@
-/* $Id: ultra.S,v 1.26 1998-09-24 03:21:47 davem Exp $
+/* $Id: ultra.S,v 1.27 1998-09-28 06:18:42 davem Exp $
  * ultra.S: Don't expand these all over the place...
  *
  * Copyright (C) 1997 David S. Miller (davem@caip.rutgers.edu)
@@ -128,13 +128,13 @@ __flush_tlb_range_pbp_slow:
 	/* Unfortunately, it is necessary. */
 	.globl		flush_page_to_ram
 flush_page_to_ram:	/* %o0 = page */
+	rdpr		%pstate, %g5
+	wrpr		%g5, PSTATE_IE, %pstate
 	sethi		%hi(dcache_aliases_found), %g1
 	ldx		[%g1 + %lo(dcache_aliases_found)], %g2
-	sethi		%hi(1<<13), %o1
 	sub		%o0, %g4, %o0		! Get phys_page
-	and		%o0, %o1, %o2		! Mask 8k bit
-	xor		%o2, %o1, %o2		! This is alias area begin
-	add		%o2, %o1, %o1		! This is alias area end
+	clr		%o2			! This dcache area begin
+	sethi		%hi(1<<14), %o1		! This dcache area end
 1:	ldxa		[%o2] ASI_DCACHE_TAG, %o3
 	andcc		%o3, 0x3, %g0		! Valid bits set?
 	be,pn		%xcc, 2f		! Nope, skip this one
@@ -150,8 +150,9 @@ flush_page_to_ram:	/* %o0 = page */
 	cmp		%o2, %o1
 	bne,pt		%xcc, 1b
 	 nop
+	stx		%g2, [%g1 + %lo(dcache_aliases_found)]
 	retl
-	 stx		%g2, [%g1 + %lo(dcache_aliases_found)]
+	 wrpr		%g5, 0x0, %pstate
 
 #ifdef __SMP__
 	/* These are all called by the slaves of a cross call, at
