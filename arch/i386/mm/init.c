@@ -359,6 +359,9 @@ __initfunc(void mem_init(unsigned long start_mem, unsigned long end_mem))
 		if (wp_works_ok < 0) {
 			wp_works_ok = 0;
 			printk("No.\n");
+#if CPU > 386
+			panic("Oh no! A ghost is flying around -- a 486 with broken WP bit!");
+#endif
 		} else
 			printk("Ok.\n");
 	}
@@ -375,7 +378,6 @@ void free_initmem(void)
 		atomic_set(&mem_map[MAP_NR(addr)].count, 1);
 		free_page(addr);
 	}
-	printk ("Freeing unused kernel memory: %dk freed\n", (&__init_end - &__init_begin) >> 10);
 }
 
 void si_meminfo(struct sysinfo *val)
