@@ -1002,15 +1002,15 @@ init_module(void)
 {
 	printk("Soundscape driver Copyright (C) by Hannu Savolainen 1993-1996\n");
 	if (dma == -1 || irq == -1 || io == -1)
-	  {
+	{
 		  printk("DMA, IRQ, and IO port must be specified.\n");
 		  return -EINVAL;
-	  }
+	}
 	if (mpu_irq == -1 && mpu_io != -1)
-	  {
+	{
 		  printk("MPU_IRQ must be specified if MPU_IO is set.\n");
 		  return -EINVAL;
-	  }
+	}
 	config.irq = irq;
 	config.dma = dma;
 	config.io_base = io;
@@ -1021,9 +1021,10 @@ init_module(void)
 	if (probe_sscape(&mpu_config) == 0)
 		return -ENODEV;
 
+	attach_sscape(&mpu_config);
+	
 	mss = probe_ss_ms_sound(&config);
 
-	attach_sscape(&mpu_config);
 	if (mss)
 		attach_ss_ms_sound(&config);
 	SOUND_LOCK;
