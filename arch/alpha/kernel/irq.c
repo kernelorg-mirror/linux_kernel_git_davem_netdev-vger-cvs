@@ -163,6 +163,11 @@ alcor_and_xlt_update_hw(unsigned long irq, unsigned long mask)
 {
 	switch (irq) {
 	default: /* 16 ... 47 */
+		/* On Alcor, at least, lines 20..30 are not connected and can
+		   generate spurrious interrupts if we turn them on while IRQ
+		   probing.  So explicitly mask them out. */
+		mask |= 0x7ff000000000UL;
+
 		/* Note inverted sense of mask bits: */
 		*(vuip)GRU_INT_MASK = ~(mask >> 16);
 		mb();
