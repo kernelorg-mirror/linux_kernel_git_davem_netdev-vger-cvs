@@ -8,6 +8,7 @@
  *
  * Dec/19/95 Added SunOS mouse ioctls - miguel.
  * Jan/5/96  Added VUID support, sigio supprot - miguel.
+ * Mar/5/96  Added proper mouse stream support - miguel.
  */
 
 /* The mouse is run off of one of the Zilog serial ports.  On
@@ -24,7 +25,15 @@
  * Byte 4) Delta-x again
  * Byte 5) Delta-y again
  *
- */
+ * One day this driver will have to support more than one mouse in the system.
+ *
+ * This driver has two modes of operation: the default VUID_NATIVE is
+ * set when the device is opened and allows the application to see the
+ * mouse character stream as we get it from the serial (for gpm for
+ * example).  The second method, VUID_FIRM_EVENT will provide cooked
+ * events in Firm_event records.
+ * */
+
 #include <linux/kernel.h>
 #include <linux/sched.h>
 #include <linux/fcntl.h>
@@ -106,6 +115,21 @@ get_from_queue (void)
 	return result;
 }
 
+static void
+push_char (char c)
+{
+	int next = (sunmouse.head + 1) % STREAM_SIZE;
+
+	if (next != sunmouse.tail){
+		sunmouse.queue.stream [sunmouse.head] = c;
+		sunmouse.head = next;
+	}
+	sunmouse.ready = 1;
+	if (sunmouse.fasync)
+		kill_fasync (sunmouse.fasync, SIGIO);
+	wake_up_interruptible (&sunmouse.proc_list);
+}
+
 /* The following is called from the zs driver when bytes are received on
  * the Mouse zs8530 channel.
  */
@@ -113,11 +137,17 @@ void
 sun_mouse_inbyte(unsigned char byte, unsigned char status)
 {
 	signed char mvalue;
+	int d;
+	Firm_event ev;
 
 	add_mouse_randomness (byte);
 	if(!sunmouse.active)
 		return;
 
+	if (!gen_events){
+		push_char (byte);
+		return;
+	}
 	/* Check for framing errors and parity errors */
 	/* XXX TODO XXX */
 
@@ -184,47 +214,40 @@ sun_mouse_inbyte(unsigned char byte, unsigned char status)
 		sunmouse.byte = 69;  /* What could cause this? */
 		return;
 	};
-	if (gen_events){
-		int d;
-		Firm_event ev;
-
-		d = bstate ^ pstate;
-		pstate = bstate;
-		if (d){
-			if (d & BUTTON_LEFT){
-				ev.id = MS_LEFT;
-				ev.value = bstate & BUTTON_LEFT;
-			}
-			if (d & BUTTON_RIGHT){
-				ev.id = MS_RIGHT;
-				ev.value = bstate & BUTTON_RIGHT;
-			}
-			if (d & BUTTON_MIDDLE){
-				ev.id = MS_MIDDLE;
-				ev.value = bstate & BUTTON_MIDDLE;
-			}
-			ev.time = xtime;
-			ev.value = ev.value ? VKEY_DOWN : VKEY_UP;
-			push_event (&ev);
+	d = bstate ^ pstate;
+	pstate = bstate;
+	if (d){
+		if (d & BUTTON_LEFT){
+			ev.id = MS_LEFT;
+			ev.value = bstate & BUTTON_LEFT;
 		}
-		if (sunmouse.delta_x){
-			ev.id = LOC_X_DELTA;
-			ev.time = xtime;
-			ev.value = sunmouse.delta_x;
-			push_event (&ev);
-			sunmouse.delta_x = 0;
+		if (d & BUTTON_RIGHT){
+			ev.id = MS_RIGHT;
+			ev.value = bstate & BUTTON_RIGHT;
 		}
-		if (sunmouse.delta_y){
-			ev.id = LOC_Y_DELTA;
-			ev.time = xtime;
-			ev.value = sunmouse.delta_y;
-			push_event (&ev);
+		if (d & BUTTON_MIDDLE){
+			ev.id = MS_MIDDLE;
+			ev.value = bstate & BUTTON_MIDDLE;
 		}
-			
-	} else {
-		printk ("[DAMn]");
+		ev.time = xtime;
+		ev.value = ev.value ? VKEY_DOWN : VKEY_UP;
+		push_event (&ev);
 	}
-	/* We just completed a transaction, wake up whoever is awaiting
+	if (sunmouse.delta_x){
+		ev.id = LOC_X_DELTA;
+		ev.time = xtime;
+		ev.value = sunmouse.delta_x;
+		push_event (&ev);
+		sunmouse.delta_x = 0;
+	}
+	if (sunmouse.delta_y){
+		ev.id = LOC_Y_DELTA;
+		ev.time = xtime;
+		ev.value = sunmouse.delta_y;
+		push_event (&ev);
+	}
+	
+        /* We just completed a transaction, wake up whoever is awaiting
 	 * this event.
 	 */
 	sunmouse.ready = 1;
@@ -270,33 +293,7 @@ static int
 sun_mouse_write(struct inode *inode, struct file *file, const char *buffer,
 		int count)
 {
-	/* Some SunOS programs probably want to try and do this. */
 	return -EINVAL;  /* foo on you */
-}
-
-static int
-oldsun_mouse_read(struct inode *inode, struct file *file, char *buffer,
-		  int count)
-{
-	int i, dx, dy;
-
-	if(count < 3)
-		return -EINVAL;
-	if(!sunmouse.ready)
-		return -EAGAIN;
-	put_user(sunmouse.button_state | 0x80, buffer);
-	dx = ((sunmouse.delta_x < -127) ? -127 :
-	      ((sunmouse.delta_x > 127) ? 127 : sunmouse.delta_x));
-	dy = ((sunmouse.delta_y < -127) ? 127 :
-	      ((sunmouse.delta_y > 127) ? -127 : -sunmouse.delta_y));
-	put_user((char)dx, buffer + 1);
-	put_user((char)dy, buffer + 2);
-	for(i = 3; i < count; i++)
-		put_user(0x00, buffer + i);
-	sunmouse.delta_x -= dx;
-	sunmouse.delta_y += dy;
-	sunmouse.ready = 0;
-	return i;
 }
 
 static int
@@ -326,6 +323,16 @@ sun_mouse_read(struct inode *inode, struct file *file, char *buffer,
 		sunmouse.ready = !queue_empty ();
 		inode->i_atime = CURRENT_TIME;
 		return p-buffer;
+	} else {
+		int c;
+		
+		for (c = count; !queue_empty () && c; c--){
+			*buffer++ = sunmouse.queue.stream [sunmouse.tail];
+			sunmouse.tail = (sunmouse.tail + 1) % STREAM_SIZE;
+		}
+		sunmouse.ready = !queue_empty ();
+		inode->i_atime = CURRENT_TIME;
+		return count-c;
 	}
 	/* Only called if nothing was sent */
 	if (current->signal & ~current->blocked)
