@@ -9463,37 +9463,6 @@ CONFIG_VIDC_SOUND
   Say 'Y' here for ARM systems with the VIDC video controller and 16-bit
   Linear sound DACs.  If unsure, say N.
 
-CPU Optimisation
-CONFIG_CPU_ARM2
-  This selects the processor type of your CPU.  This is only used to
-  determine C compiler optimisation options, and can affect the
-  compatability of the kernel on other processors.  If you specify
-  ARM6, the kernel should work on all 32-bit processors.  If you
-  specify ARM2, ARM250 or ARM3, it should work on all 26-bit
-  processors.  If you're not sure, set it to "None".
-
-ARM System type
-CONFIG_ARCH_ARC
-  This selects what ARM system you wish to build the kernel for.  It
-  also selects to some extent the CPU type.  If you are unsure what
-  to set this option to, please consult any information supplied with
-  your system.
-
-Build Tools Selection
-CONFIG_BINUTILS_NEW
-  Say Y here if you're using GCC 2.8.1/EGCS with a binutils version >= 2.8.1
-  to compile the kernel.  Otherwise, say N.
-
-Compile kernel with frame pointer
-CONFIG_FRAME_POINTER
-  In order to give useful debugging/error results, say Y here, otherwise
-  say N.
-
-VIDC Sound
-CONFIG_VIDC_SOUND
-  Say 'Y' here for ARM systems with the VIDC video controller and 16-bit
-  Linear sound DACs.  If unsure, say N.
-
 #
 # A couple of things I keep forgetting:
 #   capitalize: AppleTalk, Ethernet, DMA, FTP, Internet, Intel, IRQ, 

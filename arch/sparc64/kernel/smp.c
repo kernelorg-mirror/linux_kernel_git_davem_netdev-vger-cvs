@@ -494,10 +494,9 @@ void smp_penguin_jailcell(void)
 	atomic_dec(&smp_capture_registry);
 }
 
-#ifdef CONFIG_PROFILE
 static inline void sparc64_do_profile(unsigned long pc)
 {
-	if(prof_buffer && current->pid) {
+	if (prof_buffer && current->pid) {
 		extern int _stext;
 
 		pc -= (unsigned long) &_stext;
@@ -508,7 +507,6 @@ static inline void sparc64_do_profile(unsigned long pc)
 		atomic_inc((atomic_t *)&prof_buffer[pc]);
 	}
 }
-#endif
 
 static unsigned long current_tick_offset;
 
@@ -537,11 +535,9 @@ void smp_percpu_timer_interrupt(struct pt_regs *regs)
 
 	clear_softint((1UL << 0));
 	do {
-#ifdef CONFIG_PROFILE	
 		if(!user)
 			sparc64_do_profile(regs->tpc);
 		if(!--prof_counter(cpu))
-#endif		
 		{
 			if (cpu == boot_cpu_id) {
 				extern void irq_enter(int, int);
@@ -579,9 +575,7 @@ void smp_percpu_timer_interrupt(struct pt_regs *regs)
 				atomic_inc((atomic_t *)inc);
 				atomic_inc((atomic_t *)inc2);
 			}
-#ifdef CONFIG_PROFILE
 			prof_counter(cpu) = prof_multiplier(cpu);
-#endif
 		}
 
 		__asm__ __volatile__("rd	%%tick_cmpr, %0\n\t"
@@ -627,8 +621,7 @@ __initfunc(void smp_tick_init(void))
 	prof_counter(boot_cpu_id) = prof_multiplier(boot_cpu_id) = 1;
 }
 
-#ifdef CONFIG_PROFILE
-__initfunc(int setup_profiling_timer(unsigned int multiplier))
+int __init setup_profiling_timer(unsigned int multiplier)
 {
 	unsigned long flags;
 	int i;
@@ -646,4 +639,3 @@ __initfunc(int setup_profiling_timer(unsigned int multiplier))
 
 	return 0;
 }
-#endif
