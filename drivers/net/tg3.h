@@ -1,4 +1,4 @@
-/* $Id: tg3.h,v 1.31 2001-08-07 07:16:57 davem Exp $
+/* $Id: tg3.h,v 1.32 2001-08-07 07:54:15 davem Exp $
  * tg3.h: Definitions for Broadcom Tigon3 ethernet driver.
  *
  * Copyright (C) 2001 David S. Miller (davem@redhat.com)
@@ -6,6 +6,9 @@
 
 #ifndef _T3_H
 #define _T3_H
+
+#define TG3_64BIT_REG_HIGH		0x00UL
+#define TG3_64BIT_REG_LOW		0x04UL
 
 /* First 256 bytes are a mirror of PCI config space. */
 #define TG3PCI_VENDOR			0x00000000
@@ -62,6 +65,8 @@
 #define  MISC_HOST_CTRL_CLKREG_RW	0x00000020
 #define  MISC_HOST_CTRL_REGWORD_SWAP	0x00000040
 #define  MISC_HOST_CTRL_INDIR_ACCESS	0x00000080
+#define  MISC_HOST_CTRL_IRQ_MASK_MODE	0x00000100
+#define  MISC_HOST_CTRL_TAGGED_STATUS	0x00000200
 #define  MISC_HOST_CTRL_CHIPREV		0xffff0000
 #define  MISC_HOST_CTRL_CHIPREV_SHIFT	16
 #define  GET_CHIP_REV_ID(MISC_HOST_CTRL) \
@@ -1219,6 +1224,10 @@ struct tg3_jumbo_rx_buffer_desc {
 
 struct tg3_hw_status {
 	u32				status;
+#define SD_STATUS_UPDATED		0x00000001
+#define SD_STATUS_LINK_CHG		0x00000002
+#define SD_STATUS_ERROR			0x00000004
+
 	u32				reserved1;
 	u16				rx_jumbo_consumer;
 	u16				rx_consumer;
@@ -1368,6 +1377,7 @@ struct tg3 {
 #define TG3_FLAG_USE_PHY_IRQ		0x00000100UL
 #define TG3_FLAG_PHY_RESET_ON_INIT	0x00000200UL
 #define TG3_FLAG_PCIX_TARGET_HWBUG	0x00000400UL
+#define TG3_FLAG_TAGGED_IRQ_STATUS	0x00000800UL
 
 	struct timer_list		link_timer;
 	int				timer_ticks;
@@ -1428,6 +1438,7 @@ struct tg3 {
 	struct tg3_tx_buffer_desc	*tx_ring;
 	struct ring_info		*tx_buffers;
 	dma_addr_t			tx_desc_mapping;
+	unsigned long			tx_std_ptr;
 
 	struct tg3_hw_status		*hw_status;
 	dma_addr_t			status_mapping;

@@ -1,4 +1,4 @@
-/* $Id: tg3.c,v 1.34 2001-08-07 07:16:57 davem Exp $
+/* $Id: tg3.c,v 1.35 2001-08-07 07:54:15 davem Exp $
  * tg3.c: Broadcom Tigon3 ethernet driver.
  *
  * Copyright (C) 2001 David S. Miller (davem@redhat.com)
@@ -228,7 +228,7 @@ static int tg3_abnormal_irq(struct net_device *dev, struct tg3 *tp)
 	return 0;
 }
 
-static void tg3_tx(struct net_device *dev, struct tg3 *tp)
+static void tg3_tx(struct tg3 *tp)
 {
 	/* XXX Implement me XXX */
 }
@@ -347,16 +347,75 @@ next_pkt:
 	tw32(MAILBOX_RCVRET_CON_IDX_0, sw_idx);
 }
 
+static void tg3_interrupt_main_work(struct tg3 *tp)
+{
+	struct tg3_hw_status *sblk = tp->hw_status;
+
+	/* XXX Do link status stuff here XXX */
+
+	if (sblk->idx[0].rx_producer != tp->rx_std_ptr)
+		tg3_rx(tp);
+	if (sblk->idx[0].tx_consumer != tp->tx_std_ptr)
+		tg3_tx(tp);
+}
+
 static void tg3_interrupt(int irq, void *dev_id, struct pt_regs *regs)
 {
 	struct net_device *dev = dev_id;
 	struct tg3 *tp = dev->priv;
+	struct tg3_hw_status *sblk = tp->hw_status;
 
 	spin_lock(&tp->lock);
 
-	/* XXX Implement me XXX */
+	while (sblk->status & SD_STATUS_UPDATED) {
+		tw32_mailbox(MAILBOX_INTERRUPT_0 + TG3_64BIT_REG_LOW,
+			     0x00000001);
+		sblk->status &= ~SD_STATUS_UPDATED;
 
-out:
+		tg3_interrupt_main_work(tp);
+
+		tw32_mailbox(MAILBOX_INTERRUPT_0 + TG3_64BIT_REG_LOW,
+			     0x00000000);
+		tr32(MAILBOX_INTERRUPT_0 + TG3_64BIT_REG_LOW);
+	}
+
+	spin_unlock(&tp->lock);
+}
+
+static void tg3_interrupt_tagged(int irq, void *dev_id, struct pt_regs *regs)
+{
+	struct net_device *dev = dev_id;
+	struct tg3 *tp = dev->priv;
+	struct tg3_hw_status *sblk = tp->hw_status;
+
+	spin_lock(&tp->lock);
+
+	if (sblk->status & SD_STATUS_UPDATED) {
+		u32 oldtag;
+
+		tw32_mailbox(MAILBOX_INTERRUPT_0 + TG3_64BIT_REG_LOW,
+			     0x00000001);
+		oldtag = sblk->status;
+
+		while (1) {
+			u32 newtag;
+
+			sblk->status &= ~SD_STATUS_UPDATED;
+			barrier();
+
+			tg3_interrupt_main_work(tp);
+
+			newtag = sblk->status;
+			if (newtag == oldtag) {
+				tw32_mailbox(MAILBOX_INTERRUPT_0 +
+					     TG3_64BIT_REG_LOW,
+					     newtag << 24);
+				break;
+			}
+			oldtag = newtag;
+		}
+	}
+
 	spin_unlock(&tp->lock);
 }
 
@@ -663,7 +722,13 @@ static int tg3_open(struct net_device *dev)
 	struct tg3 *tp = dev->priv;
 	int err;
 
-	err = request_irq(dev->irq, tg3_interrupt, SA_SHIRQ, dev->name, dev);
+	if (tp->tg3_flags & TG3_FLAG_TAGGED_IRQ_STATUS)
+		err = request_irq(dev->irq, tg3_interrupt_tagged,
+				  SA_SHIRQ, dev->name, dev);
+	else
+		err = request_irq(dev->irq, tg3_interrupt,
+				  SA_SHIRQ, dev->name, dev);
+
 	if (err)
 		return err;
 
@@ -1173,6 +1238,12 @@ static int __devinit tg3_get_invariants(struct tg3 *tp)
 	 */
 	if (tp->pci_chip_rev_id == CHIPREV_ID_5700_B0)
 		tp->tg3_flags |= TG3_FLAG_BROKEN_CHECKSUMS;
+
+	/* Only 5701 and later support tagged irq status mode. */
+	if (GET_ASIC_REV(tp->pci_chip_rev_id) == ASIC_REV_5701) {
+		tp->tg3_flags |= TG3_FLAG_TAGGED_IRQ_STATUS;
+		misc_ctrl_reg |= MISC_HOST_CTRL_TAGGED_STATUS;
+	}
 
 	/* Initialize misc host control in PCI block. */
 	tp->misc_host_ctrl |= (misc_ctrl_reg &
