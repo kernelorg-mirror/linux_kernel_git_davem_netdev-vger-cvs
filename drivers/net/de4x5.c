@@ -1320,9 +1320,8 @@ de4x5_open(struct device *dev)
     
     lp->state = OPEN;
     de4x5_dbg_open(dev);
-    
     if (request_irq(dev->irq, (void *)de4x5_interrupt, SA_SHIRQ, 
-		                                     lp->adapter_name, dev)) {
+	    lp->adapter_name, dev)) {
 	printk("de4x5_open(): Requested IRQ%d is busy - attemping FAST/SHARE...", dev->irq);
 	if (request_irq(dev->irq, de4x5_interrupt, SA_INTERRUPT | SA_SHIRQ,
 			                             lp->adapter_name, dev)) {
@@ -2116,11 +2115,12 @@ pci_probe(struct device *dev, u_long ioaddr))
 	 index++) {
 	dev_num = PCI_SLOT(dev_fn);
 	if ((!pbus && !dnum) || ((pbus == pb) && (dnum == dev_num))) {
-#ifdef __sparc_v9__
+#if defined(__sparc_v9__) || defined(__powerpc__)
 	    struct pci_dev *pdev;
 	    for (pdev = pci_devices; pdev; pdev = pdev->next) {
 		if ((pdev->bus->number==pb) && (pdev->devfn==dev_fn)) break;
 	    }
+printk("found device %x\n", pdev);	    
 #endif
 	    device = 0;
 	    pcibios_read_config_word(pb, PCI_DEVICE, PCI_VENDOR_ID, &vendor);
@@ -2149,7 +2149,7 @@ pci_probe(struct device *dev, u_long ioaddr))
 	    lp->chipset = device;
 
 	    /* Get the board I/O address (64 bits on sparc64) */
-#ifndef __sparc_v9__
+#ifndef __sparc_v9__ 
 	    pcibios_read_config_dword(pb, PCI_DEVICE, PCI_BASE_ADDRESS_0, &tmp);
 	    iobase = tmp;
 #else
@@ -2158,7 +2158,7 @@ pci_probe(struct device *dev, u_long ioaddr))
 	    iobase &= CBIO_MASK;
 
 	    /* Fetch the IRQ to be used */
-#ifndef __sparc_v9__
+#if !defined(__sparc_v9__) && !defined(__powerpc__)
 	    pcibios_read_config_byte(pb, PCI_DEVICE, PCI_INTERRUPT_LINE, &tirq);
 	    irq = tirq;
 #else
