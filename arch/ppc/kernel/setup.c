@@ -1,5 +1,5 @@
 /*
- * $Id: setup.c,v 1.128 1999/03/01 16:54:13 cort Exp $
+ * $Id: setup.c,v 1.129 1999/03/03 15:09:57 cort Exp $
  * Common prep/pmac/chrp boot and setup code.
  */
 
@@ -126,8 +126,7 @@ struct screen_info screen_info = {
 void machine_restart(char *cmd)
 {
 #ifndef CONFIG_MBX
-	u32 jumpaddr=0xfff00100;
-	u32 defaultmsr=MSR_IP;
+	unsigned long flags;
 	struct adb_request req;
 
 	switch(_machine)
@@ -151,24 +150,29 @@ void machine_restart(char *cmd)
 #if 0		/* RTAS doesn't seem to work on Longtrail.
 		   For now, do it the same way as the PReP. */
 	        /*err = call_rtas("system-reboot", 0, 1, NULL);
-		printk("RTAS system-reboot returned %d\n", err);
-		for (;;);*/
+		  printk("RTAS system-reboot returned %d\n", err);
+		  for (;;);*/
 		
 		{
 			extern unsigned int rtas_entry, rtas_data, rtas_size;
 			unsigned long status, value;
-			printk("rtas_entry: %08x rtas_data: %08x rtas_size: %08x\n",
+			printk("rtas_ent`ry: %08x rtas_data: %08x rtas_size: %08x\n",
 			       rtas_entry,rtas_data,rtas_size);
-	}
+		}
 #endif
 	case _MACH_prep:
 		_disable_interrupts();
-		__asm__ __volatile__("\n\
-				mtspr	26, %1	/* SRR0 */
-				mtspr	27, %0	/* SRR1 */
-				rfi"
-				:
-				: "r" (defaultmsr), "r" (jumpaddr));
+                /* set exception prefix high - to the prom */
+                save_flags( flags );
+                restore_flags( flags|MSR_IP );
+                
+                /* make sure bit 0 (reset) is a 0 */
+                outb( inb(0x92) & ~1L , 0x92 );
+                /* signal a reset to system control port A - soft reset */
+                outb( inb(0x92) | 1 , 0x92 );
+                
+                while ( 1 ) ;
+                break;
 		/*
 		 * Not reached
 		 */
