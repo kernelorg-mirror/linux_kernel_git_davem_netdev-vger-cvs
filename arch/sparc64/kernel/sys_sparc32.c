@@ -1,4 +1,4 @@
-/* $Id: sys_sparc32.c,v 1.22 1997-05-31 05:02:58 davem Exp $
+/* $Id: sys_sparc32.c,v 1.23 1997-05-31 21:27:16 davem Exp $
  * sys_sparc32.c: Conversion between 32bit and 64bit native syscalls.
  *
  * Copyright (C) 1997 Jakub Jelinek (jj@sunsite.mff.cuni.cz)
@@ -1132,9 +1132,8 @@ asmlinkage int sys32_select(int n, u32 inp, u32 outp, u32 exp, u32 tvp)
 	struct timeval kern_tv, *ktvp;
 	unsigned long old_fs;
 	char *p;
-	u32 *q;
+	u32 *q, *Inp, *Outp, *Exp;
 	int i, ret = -EINVAL, nn;
-	u32 *Inp, *Outp, *Exp;
 	
 #ifdef DEBUG_SELECT
 	printk("sys32_select(%d,%08x,%08x,%08x,%08x): ",
@@ -1218,8 +1217,8 @@ asmlinkage int sys32_select(int n, u32 inp, u32 outp, u32 exp, u32 tvp)
 		goto out;
 
 	for (i = 0;
-	     i < ret;
-	     i += (8 * sizeof(unsigned long)), Inp += 2, Outp += 2, Exp += 2, q += 2) {
+	     i < nn;
+	     i++, Inp += 2, Outp += 2, Exp += 2, q += 2) {
 		if(inp && (__put_user (q[1], Inp) || __put_user (q[0], Inp+1))) {
 			ret = -EFAULT;
 			goto out;
@@ -1240,6 +1239,15 @@ out:
 	unlock_kernel();
 #ifdef DEBUG_SELECT
 	printk("ret=%d\n", ret);
+#endif
+#if 0	/* XXX For debugging telnet... -DaveM */
+	{
+		static int __count = 0;
+		if(__count++ == 10) {
+			while(1)
+				barrier();
+		}
+	}
 #endif
 	return ret;
 }
