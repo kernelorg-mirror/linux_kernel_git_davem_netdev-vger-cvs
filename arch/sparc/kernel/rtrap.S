@@ -1,4 +1,4 @@
-/* $Id: rtrap.S,v 1.33 1996-10-05 08:16:49 davem Exp $
+/* $Id: rtrap.S,v 1.34 1996-10-05 23:09:21 davem Exp $
  * rtrap.S: Return from Sparc trap low-level code.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -97,8 +97,8 @@ signal_p:
 
 	/* Fall through... */
 	ld	[%sp + REGWIN_SZ + PT_PSR], %t_psr
-	clr	%l5
 ret_trap_continue:
+	clr	%l6
 	wr	%t_psr, 0x0, %psr
 
 	ld	[%curptr + THREAD_W_SAVED], %twin_tmp1
@@ -113,7 +113,8 @@ ret_trap_continue:
 	call	C_LABEL(try_to_clear_window_buffer)
 	 add	%sp, REGWIN_SZ, %o0
 
-	b,a	signal_p
+	b	signal_p
+	 clr	%l6
 
 ret_trap_nobufwins:
 	/* Load up the user's out registers so we can pull
@@ -185,7 +186,8 @@ ret_trap_unaligned_pc:
 	call	C_LABEL(do_memaccess_unaligned)
 	 nop
 
-	b,a	signal_p
+	b	signal_p
+	 clr	%l6
 
 ret_trap_kernel:
 		/* Will the rett land us in the invalid window? */
@@ -234,7 +236,8 @@ ret_trap_user_stack_is_bolixed:
 	call	C_LABEL(window_ret_fault)
 	 add	%sp, REGWIN_SZ, %o0
 
-	b,a	signal_p
+	b	signal_p
+	 clr	%l6
 
 	.globl	C_LABEL(sun4c_rett_stackchk)
 C_LABEL(sun4c_rett_stackchk):

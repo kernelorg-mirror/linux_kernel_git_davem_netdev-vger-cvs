@@ -1,4 +1,4 @@
-/* $Id: wof.S,v 1.27 1996-09-27 17:38:10 davem Exp $
+/* $Id: wof.S,v 1.28 1996-10-05 23:09:28 davem Exp $
  * wof.S: Sparc window overflow handler.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -257,7 +257,8 @@ spnwin_patch3:	and	%twin_tmp, 0xff, %twin_tmp	! patched on 7win Sparcs
 	 * doesn't then we never get this far as the process will
 	 * be given the look of death from Commander Peanut.
 	 */
-	b,a	ret_trap_entry
+	b	ret_trap_entry
+	 clr	%l6
 
 spwin_bad_ustack_from_kernel:
 	/* LOCATION: Window to be saved */

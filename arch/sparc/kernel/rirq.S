@@ -61,7 +61,8 @@ ret_irq_user:
 	 add	%sp, REGWIN_SZ, %o0
 
 	/* We have klock, so we must return just like a normal trap. */
-	b,a	ret_trap_entry
+	b	ret_trap_entry
+	 clr	%l5
 
 ret_irq_nobufwins:
 	/* Load up the user's out registers so we can pull
@@ -133,7 +134,8 @@ ret_irq_unaligned_pc:
 	 nop
 
 	/* We have klock, so we must return just like a normal trap. */
-	b,a	ret_trap_entry
+	b	ret_trap_entry
+	 clr	%l5
 
 ret_irq_kernel:
 	wr	%t_psr, 0x0, %psr
@@ -188,7 +190,8 @@ ret_irq_user_stack_is_bolixed:
 	 add	%sp, REGWIN_SZ, %o0
 
 	/* We have klock, so we must return just like a normal trap. */
-	b,a	ret_trap_entry
+	b	ret_trap_entry
+	 clr	%l5
 
 	.globl	C_LABEL(sun4c_reti_stackchk)
 C_LABEL(sun4c_reti_stackchk):

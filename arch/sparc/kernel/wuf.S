@@ -1,4 +1,4 @@
-/* $Id: wuf.S,v 1.25 1996-09-19 20:27:13 davem Exp $
+/* $Id: wuf.S,v 1.26 1996-10-05 23:09:30 davem Exp $
  * wuf.S: Window underflow trap handler for the Sparc.
  *
  * Copyright (C) 1995 David S. Miller
@@ -189,7 +189,8 @@ fwin_user_stack_is_bolixed:
 	call	C_LABEL(window_underflow_fault)
 	 mov	%g4, %o0
 
-	b,a	ret_trap_entry
+	b	ret_trap_entry
+	 clr	%l6
 
 fwin_user_stack_is_ok:
 	/* LOCATION: Window 'W' */
