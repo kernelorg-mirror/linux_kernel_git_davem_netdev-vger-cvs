@@ -1,4 +1,4 @@
-/* $Id: sun4c.c,v 1.61 1995-12-10 06:25:17 davem Exp $
+/* $Id: sun4c.c,v 1.62 1995-12-10 10:48:47 davem Exp $
  * sun4c.c:  Sun4C specific mm routines.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -50,6 +50,31 @@ static struct pseg_list s4cpseg_per_context[16];
 static unsigned char pseg_count_per_context[16];
 
 /* Flushing the cache. */
+
+struct sun4c_vac_props sun4c_vacinfo;
+
+/* Invalidate the entire sun4c VAC, it must be off at this point.
+ * This is only called at boot time.
+ */
+void
+sun4c_flush_all(void)
+{
+	unsigned long begin, end;
+
+	if(sun4c_vacinfo.on)
+		panic("SUN4C: AIEEE, trying to invalidate vac while"
+                      " it is on.");
+
+	/* Clear 'valid' bit in all cache line tags */
+	begin = AC_CACHETAGS;
+	end = (AC_CACHETAGS + sun4c_vacinfo.num_bytes);
+	while(begin < end) {
+		__asm__ __volatile__("sta %%g0, [%0] %1\n\t" : :
+				     "r" (begin), "i" (ASI_CONTROL));
+		begin += sun4c_vacinfo.linesize;
+	}
+	return;
+}
 
 /* Blow the entire current context out of the virtual cache. */
 void sun4c_flush_context(void)
@@ -667,7 +692,6 @@ extern void check_kstacks(void);
  * critical kernel data structures here so at most we'll have
  * num_contexts tasks whose kernel data is locked into the mmu.
  */
-extern unsigned long end, start;
 void sun4c_switch_to_context(void *opaque)
 {
 	struct task_struct *tsk = (struct task_struct *) opaque;
