@@ -5,7 +5,7 @@
  *
  *		Implementation of the Transmission Control Protocol(TCP).
  *
- * Version:	$Id: tcp_output.c,v 1.66 1998-03-18 06:01:05 davem Exp $
+ * Version:	$Id: tcp_output.c,v 1.67 1998-03-18 07:52:08 davem Exp $
  *
  * Authors:	Ross Biro, <bir7@leland.Stanford.Edu>
  *		Fred N. van Kempen, <waltje@uWalt.NL.Mugnet.ORG>
@@ -89,8 +89,8 @@ void tcp_transmit_skb(struct sock *sk, struct sk_buff *skb)
 		skb_set_owner_w(skb, sk);
 
 		/* Build TCP header and checksum it. */
-		th->source		= sk->dummy_th.source;
-		th->dest		= sk->dummy_th.dest;
+		th->source		= sk->sport;
+		th->dest		= sk->dport;
 		th->seq			= htonl(skb->seq);
 		th->ack_seq		= htonl(tp->rcv_nxt);
 		th->doff		= (tcp_header_size >> 2);

@@ -5,7 +5,7 @@
  *	Authors:
  *	Pedro Roque		<roque@di.fc.ul.pt>	
  *
- *	$Id: tcp_ipv6.c,v 1.61 1998-03-18 06:01:07 davem Exp $
+ *	$Id: tcp_ipv6.c,v 1.62 1998-03-18 07:52:15 davem Exp $
  *
  *	Based on: 
  *	linux/net/ipv4/tcp.c
@@ -79,7 +79,7 @@ static __inline__ int tcp_v6_sk_hashfn(struct sock *sk)
 	struct in6_addr *laddr = &sk->net_pinfo.af_inet6.rcv_saddr;
 	struct in6_addr *faddr = &sk->net_pinfo.af_inet6.daddr;
 	__u16 lport = sk->num;
-	__u16 fport = sk->dummy_th.dest;
+	__u16 fport = sk->dport;
 	return tcp_v6_hashfn(laddr, lport, faddr, fport);
 }
 
@@ -240,7 +240,7 @@ static inline struct sock *__tcp_v6_lookup(struct tcphdr *th,
 	if(sk						&&
 	   sk->num		== hnum			&& /* local port     */
 	   sk->family		== AF_INET6		&& /* address family */
-	   sk->dummy_th.dest	== sport		&& /* remote port    */
+	   sk->dport		== sport		&& /* remote port    */
 	   !ipv6_addr_cmp(&sk->net_pinfo.af_inet6.daddr, saddr)	&&
 	   !ipv6_addr_cmp(&sk->net_pinfo.af_inet6.rcv_saddr, daddr))
 		goto hit;
@@ -253,7 +253,7 @@ static inline struct sock *__tcp_v6_lookup(struct tcphdr *th,
 		/* For IPV6 do the cheaper port and family tests first. */
 		if(sk->num		== hnum			&& /* local port     */
 		   sk->family		== AF_INET6		&& /* address family */
-		   sk->dummy_th.dest	== sport		&& /* remote port    */
+		   sk->dport		== sport		&& /* remote port    */
 		   !ipv6_addr_cmp(&sk->net_pinfo.af_inet6.daddr, saddr)	&&
 		   !ipv6_addr_cmp(&sk->net_pinfo.af_inet6.rcv_saddr, daddr)) {
 			if (sk->state == TCP_ESTABLISHED)
@@ -265,7 +265,7 @@ static inline struct sock *__tcp_v6_lookup(struct tcphdr *th,
 	for(sk = tcp_established_hash[hash+(TCP_HTABLE_SIZE/2)]; sk; sk = sk->next)
 		if(sk->num		== hnum			&& /* local port     */
 		   sk->family		== AF_INET6		&& /* address family */
-		   sk->dummy_th.dest	== sport) {		   /* remote port    */
+		   sk->dport		== sport) {		   /* remote port    */
 			struct tcp_tw_bucket *tw = (struct tcp_tw_bucket *)sk;
 			if(!ipv6_addr_cmp(&tw->v6_daddr, saddr)	&&
 			   !ipv6_addr_cmp(&tw->v6_rcv_saddr, daddr))
@@ -323,7 +323,7 @@ static int tcp_v6_unique_address(struct sock *sk)
 			 * use passive ftp, I just cover this case for completeness)
 			 */
 			sk = __tcp_v6_lookup(NULL, &sk->net_pinfo.af_inet6.daddr,
-					     sk->dummy_th.dest,
+					     sk->dport,
 					     &sk->net_pinfo.af_inet6.rcv_saddr, snum);
 			if((sk != NULL) && (sk->state != TCP_LISTEN))
 				retval = 0;
@@ -383,7 +383,7 @@ static int tcp_v6_connect(struct sock *sk, struct sockaddr *uaddr,
 	 */
 
 	if (ipv6_addr_cmp(&usin->sin6_addr, &np->saddr) == 0 &&
-	    usin->sin6_port == sk->dummy_th.source)
+	    usin->sin6_port == sk->sport)
 		return (-EINVAL);
 
 	memcpy(&np->daddr, &usin->sin6_addr, sizeof(struct in6_addr));
@@ -423,7 +423,7 @@ static int tcp_v6_connect(struct sock *sk, struct sockaddr *uaddr,
 	fl.nl_u.ip6_u.saddr = saddr;
 	fl.dev = NULL;
 	fl.uli_u.ports.dport = usin->sin6_port;
-	fl.uli_u.ports.sport = sk->dummy_th.source;
+	fl.uli_u.ports.sport = sk->sport;
 
 	dst = ip6_route_output(sk, &fl);
 	
@@ -449,7 +449,7 @@ static int tcp_v6_connect(struct sock *sk, struct sockaddr *uaddr,
 		ipv6_addr_copy(&np->saddr, saddr);
 	}
 
-	sk->dummy_th.dest = usin->sin6_port;
+	sk->dport = usin->sin6_port;
 	if (!tcp_v6_unique_address(sk))
 		return -EADDRNOTAVAIL;
 
@@ -461,8 +461,7 @@ static int tcp_v6_connect(struct sock *sk, struct sockaddr *uaddr,
 
 	tp->write_seq = secure_tcp_sequence_number(np->saddr.s6_addr32[3],
 						   np->daddr.s6_addr32[3],
-						   sk->dummy_th.source,
-						   sk->dummy_th.dest);
+						   sk->sport, sk->dport);
 
 	tp->snd_wnd = 0;
 	tp->snd_wl1 = 0;
@@ -492,8 +491,6 @@ static int tcp_v6_connect(struct sock *sk, struct sockaddr *uaddr,
 	/* build the tcp header */
 	th = (struct tcphdr *) skb_put(buff,sizeof(struct tcphdr));
 	buff->h.th = th;
-
-	memcpy(th, (void *) &(sk->dummy_th), sizeof(*th));
 	buff->seq = tp->write_seq++;
 	th->seq = htonl(buff->seq);
 	tp->snd_nxt = tp->write_seq;
@@ -587,7 +584,7 @@ static int tcp_v6_sendmsg(struct sock *sk, struct msghdr *msg, int len)
 		if(sk->state == TCP_CLOSE)
 			goto out;
 		retval = -EISCONN;
-		if (addr->sin6_port != sk->dummy_th.dest)
+		if (addr->sin6_port != sk->dport)
 			goto out;
 		if (ipv6_addr_cmp(&addr->sin6_addr, &np->daddr))
 			goto out;
@@ -657,8 +654,8 @@ void tcp_v6_err(int type, int code, unsigned char *header, __u32 info,
 			fl.nl_u.ip6_u.daddr = &np->daddr;
 			fl.nl_u.ip6_u.saddr = &np->saddr;
 			fl.dev = np->oif;
-			fl.uli_u.ports.dport = sk->dummy_th.dest;
-			fl.uli_u.ports.sport = sk->dummy_th.source;
+			fl.uli_u.ports.dport = sk->dport;
+			fl.uli_u.ports.sport = sk->sport;
 
 			dst = ip6_route_output(sk, &fl);
 
@@ -753,7 +750,7 @@ static void tcp_v6_send_synack(struct sock *sk, struct open_request *req)
 	fl.nl_u.ip6_u.saddr = &req->af.v6_req.loc_addr;
 	fl.dev = req->af.v6_req.dev;
 	fl.uli_u.ports.dport = req->rmt_port;
-	fl.uli_u.ports.sport = sk->dummy_th.source;
+	fl.uli_u.ports.sport = sk->sport;
 
 	dst = ip6_route_output(sk, &fl);
 	if (dst->error) {
@@ -772,7 +769,7 @@ static void tcp_v6_send_synack(struct sock *sk, struct open_request *req)
 	memset(th, 0, sizeof(struct tcphdr));
 	th->syn = 1;
 	th->ack = 1;
-	th->source = sk->dummy_th.source;
+	th->source = sk->sport;
 	th->dest = req->rmt_port;
 	skb->seq = req->snt_isn;
 	skb->end_seq = skb->seq + 1;
@@ -981,8 +978,8 @@ static struct sock * tcp_v6_syn_recv_sock(struct sock *sk, struct sk_buff *skb,
 	    fl.nl_u.ip6_u.daddr = &np->daddr;
 	    fl.nl_u.ip6_u.saddr = &np->saddr;
 	    fl.dev = np->oif;
-	    fl.uli_u.ports.dport = newsk->dummy_th.dest;
-	    fl.uli_u.ports.sport = newsk->dummy_th.source;
+	    fl.uli_u.ports.dport = newsk->dport;
+	    fl.uli_u.ports.sport = newsk->sport;
 	    
 	    dst = ip6_route_output(newsk, &fl);
 	}
@@ -1004,7 +1001,6 @@ static struct sock * tcp_v6_syn_recv_sock(struct sock *sk, struct sk_buff *skb,
 		newtp->ts_recent = req->ts_recent;
 		newtp->ts_recent_stamp = jiffies;
 		newtp->tcp_header_len = sizeof(struct tcphdr) + TCPOLEN_TSTAMP_ALIGNED;
-		newsk->dummy_th.doff += (TCPOLEN_TSTAMP_ALIGNED >> 2);
         } else {
                 newtp->tcp_header_len = sizeof(struct tcphdr);
         }
@@ -1283,8 +1279,8 @@ static int tcp_v6_rebuild_header(struct sock *sk, struct sk_buff *skb)
 		fl.nl_u.ip6_u.daddr = &np->daddr;
 		fl.nl_u.ip6_u.saddr = &np->saddr;
 		fl.dev = np->oif;
-		fl.uli_u.ports.dport = sk->dummy_th.dest;
-		fl.uli_u.ports.sport = sk->dummy_th.source;
+		fl.uli_u.ports.dport = sk->dport;
+		fl.uli_u.ports.sport = sk->sport;
 
 		dst = ip6_route_output(sk, &fl);
 		ip6_dst_store(sk, dst);
@@ -1347,8 +1343,8 @@ static void tcp_v6_xmit(struct sk_buff *skb)
 	fl.nl_u.ip6_u.daddr = &np->daddr;
 	fl.nl_u.ip6_u.saddr = &np->saddr;
 	fl.dev = np->oif;
-	fl.uli_u.ports.sport = sk->dummy_th.source;
-	fl.uli_u.ports.dport = sk->dummy_th.dest;
+	fl.uli_u.ports.sport = sk->sport;
+	fl.uli_u.ports.dport = sk->dport;
 
 	err = ip6_xmit(sk, skb, &fl, np->opt);
 
@@ -1366,7 +1362,7 @@ static void v6_addr2sockaddr(struct sock *sk, struct sockaddr * uaddr)
 
 	sin6->sin6_family = AF_INET6;
 	memcpy(&sin6->sin6_addr, &np->daddr, sizeof(struct in6_addr));
-	sin6->sin6_port	= sk->dummy_th.dest;
+	sin6->sin6_port	= sk->dport;
 }
 
 static struct tcp_func ipv6_specific = {
@@ -1426,11 +1422,6 @@ static int tcp_v6_init_sock(struct sock *sk)
 	sk->max_ack_backlog = SOMAXCONN;
 	sk->mtu = 576;
 	sk->mss = 536;
-	sk->dummy_th.doff = sizeof(sk->dummy_th)/4;
-
-	/* Speed up by setting some standard state for the dummy_th. */
-  	sk->dummy_th.ack=1;
-  	sk->dummy_th.doff=sizeof(struct tcphdr)>>2;
 
 	/* Init SYN queue. */
 	tcp_synq_init(tp);

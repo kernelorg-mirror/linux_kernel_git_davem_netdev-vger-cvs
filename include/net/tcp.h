@@ -97,7 +97,7 @@ extern struct sock *tcp_regs[TCP_NUM_REGS];
 #define TCP_RHASH_FN(__fport) \
 	((((__fport) >> 7) ^ (__fport)) & (TCP_NUM_REGS - 1))
 #define TCP_RHASH(__fport)	tcp_regs[TCP_RHASH_FN((__fport))]
-#define TCP_SK_RHASH_FN(__sock)	TCP_RHASH_FN((__sock)->dummy_th.dest)
+#define TCP_SK_RHASH_FN(__sock)	TCP_RHASH_FN((__sock)->dport)
 #define TCP_SK_RHASH(__sock)	tcp_regs[TCP_SK_RHASH_FN((__sock))]
 
 static __inline__ void tcp_reg_zap(struct sock *sk)
@@ -162,8 +162,8 @@ struct tcp_tw_bucket {
 	unsigned short		num;
 	unsigned char		state,
 				family;		/* sk->zapped */
-	__u16			source;		/* sk->dummy_th.source */
-	__u16			dest;		/* sk->dummy_th.dest */
+	__u16			sport;
+	__u16			dport;
 
 	/* And these are ours. */
 	__u32			rcv_nxt;
@@ -791,24 +791,6 @@ static __inline__ void tcp_build_and_update_options(__u32 *ptr, struct tcp_opt *
 		*ptr++ = htonl(jiffies);
 		*ptr   = htonl(tp->ts_recent);
 	}
-}
-
-/* 
- *	This routines builds a generic TCP header. 
- *	They also build the RFC1323 Timestamp, but don't fill the
- *	actual timestamp in (you need to call tcp_update_options for this).
- *	XXX: pass tp instead of sk here.
- */
- 
-static inline void tcp_build_header_data(struct tcphdr *th, struct sock *sk, int push)
-{
-	struct tcp_opt *tp = &(sk->tp_pinfo.af_tcp);
-
-	memcpy(th,(void *) &(sk->dummy_th), sizeof(*th));
-	th->seq = htonl(tp->write_seq);
-	if (!push)
-		th->psh = 1;
-	tcp_build_options((__u32*)(th+1), tp);
 }
 
 /* Construct a tcp options header for a SYN or SYN_ACK packet.

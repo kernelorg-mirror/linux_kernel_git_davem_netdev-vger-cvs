@@ -5,7 +5,7 @@
  *
  *		Implementation of the Transmission Control Protocol(TCP).
  *
- * Version:	$Id: tcp_input.c,v 1.85 1998-03-18 06:01:03 davem Exp $
+ * Version:	$Id: tcp_input.c,v 1.86 1998-03-18 07:52:05 davem Exp $
  *
  * Authors:	Ross Biro, <bir7@leland.Stanford.Edu>
  *		Fred N. van Kempen, <waltje@uWalt.NL.Mugnet.ORG>
@@ -959,8 +959,8 @@ void tcp_time_wait(struct sock *sk)
 		tw->num		= sk->num;
 		tw->state	= TCP_TIME_WAIT;
 		tw->family	= sk->family;
-		tw->source	= sk->dummy_th.source;
-		tw->dest	= sk->dummy_th.dest;
+		tw->sport	= sk->sport;
+		tw->dport	= sk->dport;
 		tw->rcv_nxt	= sk->tp_pinfo.af_tcp.rcv_nxt;
 		tw->af_specific	= sk->tp_pinfo.af_tcp.af_specific;
 
@@ -1691,7 +1691,6 @@ int tcp_rcv_state_process(struct sock *sk, struct sk_buff *skb,
 			if (tp->tstamp_ok) {
 				tp->tcp_header_len =
 					sizeof(struct tcphdr) + TCPOLEN_TSTAMP_ALIGNED;
-				sk->dummy_th.doff += (TCPOLEN_TSTAMP_ALIGNED >> 2);
 			} else
 				tp->tcp_header_len = sizeof(struct tcphdr);
 			if (tp->saw_tstamp) {
@@ -1724,7 +1723,7 @@ int tcp_rcv_state_process(struct sock *sk, struct sk_buff *skb,
 				sk->mss = min(sk->mss, real_mss);
 			}
 
-			sk->dummy_th.dest = th->source;
+			sk->dport = th->source;
 			tp->copied_seq = tp->rcv_nxt;
 
 			if(!sk->dead) {
@@ -1828,7 +1827,7 @@ int tcp_rcv_state_process(struct sock *sk, struct sk_buff *skb,
 		case TCP_SYN_RECV:
 			if (acceptable) {
 				tcp_set_state(sk, TCP_ESTABLISHED);
-				sk->dummy_th.dest=th->source;
+				sk->dport = th->source;
 				tp->copied_seq = tp->rcv_nxt;
 
 				if(!sk->dead)
