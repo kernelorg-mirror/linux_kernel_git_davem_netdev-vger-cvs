@@ -1,5 +1,5 @@
 /*
- * $Id: locks.c,v 1.14 1998/03/12 07:32:13 cort Exp $
+ * $Id: locks.c,v 1.15 1998/03/20 12:40:05 cort Exp $
  *
  * Locks for smp ppc 
  * 
@@ -49,13 +49,34 @@ void _spin_lock(spinlock_t *lock)
 	lock->owner_cpu = cpu;
 }
 
+int spin_trylock(spinlock_t *lock)
+{
+	unsigned long result;
+
+	result = (unsigned long )xchg_u32((void *)&lock->lock,0xffffffff);
+	if ( !result ) 
+	{ 
+		lock->owner_cpu = smp_processor_id(); 
+		lock->owner_pc = __builtin_return_address(0);
+	} 
+	return (result == 0);
+}
+
+
+
 void _spin_unlock(spinlock_t *lp)
 {
 #ifdef DEBUG_LOCKS
 	if ( !lp->lock )
-		printk("_spin_unlock(%p): no lock\n",lp);
+		panic("_spin_unlock(%p): no lock cpu %d %s/%d\n", lp,
+		       smp_processor_id(),current->comm,current->pid);
+	if ( lp->owner_cpu != smp_processor_id() )
+		panic("_spin_unlock(%p): cpu %d trying clear of cpu %d pc %x val %d\n",
+		       lp, smp_processor_id(), lp->owner_cpu,
+		       lp->owner_pc,lp->lock);
 #endif /* DEBUG_LOCKS */
 	lp->owner_pc = lp->owner_cpu = 0;
+	eieio();
 	lp->lock = 0;
 	eieio();
 }
