@@ -33,7 +33,7 @@ static int irq_write_proc(struct file *file, const char *buffer,
 	int newirq;
 	struct parport *pp = (struct parport *)data;
 	
-	if (count > 4 )  /* more than 4 digits for a irq 0x?? 0?? ??  */
+	if (count > 5 )  /* more than 4 digits + \n for a irq 0x?? 0?? ??  */
 		return -EOVERFLOW;
 
 	if (buffer[0] < 32 || !strncmp(buffer, "none", 4)) {

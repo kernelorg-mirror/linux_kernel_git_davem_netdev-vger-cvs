@@ -47,16 +47,7 @@
 #include <linux/malloc.h>
 
 #include <linux/parport.h>
-
-/* --- register definitions ------------------------------- */
-
-#define ECONTROL 0x402
-#define CONFIGB  0x401
-#define CONFIGA  0x400
-#define EPPREG   0x4
-#define CONTROL  0x2
-#define STATUS   0x1
-#define DATA     0
+#include <linux/parport_pc.h>
 
 /* Maximum number of ports to support.  It is useless to set this greater
    than PARPORT_MAX (in <linux/parport.h>).  */
@@ -909,6 +900,12 @@ int parport_pc_init(int *io, int *irq, int *dma)
 		count += probe_one_port(0x378, PARPORT_IRQ_AUTO, PARPORT_DMA_AUTO);
 		count += probe_one_port(0x278, PARPORT_IRQ_AUTO, PARPORT_DMA_AUTO);
 	}
+
+	/* Give any attached devices a chance to gather their thoughts */
+	current->state = TASK_INTERRUPTIBLE;
+	current->timeout = jiffies + 75;
+	schedule ();
+
 	return count;
 }
 

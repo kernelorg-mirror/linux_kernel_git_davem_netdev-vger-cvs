@@ -5,6 +5,7 @@
 
 #include <asm/system.h>
 #include <asm/ptrace.h>
+#include <asm/spinlock.h>
 #include <linux/proc_fs.h>
 #include <linux/config.h>
 
@@ -176,6 +177,9 @@ struct parport {
 
 	struct parport_operations *ops;
 	void *private_data;     /* for lowlevel driver */
+
+	  
+	spinlock_t lock;
 };
 
 /* parport_register_port registers a new parallel port at the given address (if
@@ -286,7 +290,7 @@ extern void parport_probe_one(struct parport *port);
 extern void (*parport_probe_hook)(struct parport *port);
 
 /* If PC hardware is the only type supported, we can optimise a bit.  */
-#if 0 && (defined(CONFIG_PARPORT_PC) || defined(CONFIG_PARPORT_PC_MODULE)) && !(defined(CONFIG_PARPORT_AX) || defined(CONFIG_PARPORT_AX_MODULE)) && !(defined(CONFIG_PARPORT_ARC) || defined(CONFIG_PARPORT_ARC_MODULE)) && !defined(CONFIG_PARPORT_OTHER)
+#if (defined(CONFIG_PARPORT_PC) || defined(CONFIG_PARPORT_PC_MODULE)) && !(defined(CONFIG_PARPORT_AX) || defined(CONFIG_PARPORT_AX_MODULE)) && !(defined(CONFIG_PARPORT_ARC) || defined(CONFIG_PARPORT_ARC_MODULE)) && !defined(CONFIG_PARPORT_OTHER)
 #undef PARPORT_NEED_GENERIC_OPS
 #include <linux/parport_pc.h>
 #define parport_write_data(p,x)            parport_pc_write_data(p,x)

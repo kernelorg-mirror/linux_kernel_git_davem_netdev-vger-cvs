@@ -1,4 +1,4 @@
-/* $Id: parport_share.c,v 1.14 1998/01/03 18:35:09 philip Exp $
+/* $Id: parport_share.c,v 1.15 1998/01/11 12:06:17 philip Exp $
  * Parallel-port resource manager code.
  * 
  * Authors: David Campbell <campbell@tirian.che.curtin.edu.au>
@@ -13,6 +13,8 @@
 
 #undef PARPORT_DEBUG_SHARING		/* undef for production */
 
+#include <linux/config.h>
+
 #include <linux/tasks.h>
 
 #include <linux/parport.h>
@@ -24,7 +26,7 @@
 #include <linux/malloc.h>
 #include <linux/sched.h>
 
-#include <linux/config.h>
+#include <asm/spinlock.h>
 
 #ifdef CONFIG_KERNELD
 #include <linux/kerneld.h>
@@ -87,7 +89,8 @@ struct parport *parport_register_port(unsigned long base, int irq, int dma,
  	tmp->next = NULL;
 	tmp->devices = tmp->cad = NULL;
 	tmp->flags = 0;
-	tmp->ops = ops; 
+	tmp->ops = ops;
+	spin_lock_init (&tmp->lock);
 
 	tmp->name = kmalloc(15, GFP_KERNEL);
 	if (!tmp->name) {
@@ -213,6 +216,7 @@ struct pardevice *parport_register_device(struct parport *port, const char *name
 void parport_unregister_device(struct pardevice *dev)
 {
 	struct parport *port;
+	unsigned long flags;
 
 #ifdef PARPORT_PARANOID
 	if (dev == NULL) {
@@ -229,12 +233,14 @@ void parport_unregister_device(struct pardevice *dev)
 		return;
 	}
 
+	spin_lock_irqsave (&port->lock, flags);
 	if (dev->next)
 		dev->next->prev = dev->prev;
 	if (dev->prev)
 		dev->prev->next = dev->next;
 	else
 		port->devices = dev->next;
+	spin_unlock_irqrestore (&port->lock, flags);
 
 	kfree(dev->state);
 	kfree(dev);
@@ -285,16 +291,16 @@ try_again:
 		dev->waiting = 0;
 
 		/* Take ourselves out of the wait list again.  */
-		save_and_cli(flags);
+		spin_lock_irqsave (&port->lock, flags);
 		if (dev->waitprev)
 			dev->waitprev->waitnext = dev->waitnext;
 		else
-			dev->port->waithead = dev->waitnext;
+			port->waithead = dev->waitnext;
 		if (dev->waitnext)
 			dev->waitnext->waitprev = dev->waitprev;
 		else
-			dev->port->waittail = dev->waitprev;
-		restore_flags(flags);
+			port->waittail = dev->waitprev;
+		spin_unlock_irqrestore (&port->lock, flags);
 		dev->waitprev = dev->waitnext = NULL;
 	}
 
@@ -325,23 +331,23 @@ blocked:
 	   interest.  This is only allowed for devices sleeping in
 	   parport_claim_or_block(), or those with a wakeup function.  */
 	if (dev->waiting & 2 || dev->wakeup) {
-		save_and_cli(flags);
-		if (dev->port->cad == NULL) {
+		spin_lock_irqsave (&port->lock, flags);
+		if (port->cad == NULL) {
 			/* The port got released in the meantime. */
-			restore_flags(flags);
+			spin_unlock_irqrestore (&port->lock, flags);
 			goto try_again;
 		}
 		if (test_and_set_bit(0, &dev->waiting) == 0) {
 			/* First add ourselves to the end of the wait list. */
 			dev->waitnext = NULL;
-			dev->waitprev = dev->port->waittail;
-			if (dev->port->waittail)
-				dev->port->waittail->waitnext = dev;
+			dev->waitprev = port->waittail;
+			if (port->waittail)
+				port->waittail->waitnext = dev;
 			else {
-				dev->port->waithead = dev->port->waittail = dev;
+				port->waithead = dev->port->waittail = dev;
 			}
 		}
-		restore_flags(flags);
+		spin_unlock_irqrestore (&port->lock, flags);
 	}
 	return -EAGAIN;
 }
@@ -361,8 +367,9 @@ int parport_claim_or_block(struct pardevice *dev)
 #ifdef PARPORT_DEBUG_SHARING
 		printk(KERN_DEBUG "%s: parport_claim() returned -EAGAIN\n", dev->name);
 #endif
-		save_and_cli(flags);
-		/* If dev->waiting is clear now, an interrupt routine
+		save_flags (flags);
+		cli();
+		/* If dev->waiting is clear now, an interrupt
 		   gave us the port and we would deadlock if we slept.  */
 		if (dev->waiting) {
 			sleep_on(&dev->wait_q);
@@ -408,7 +415,7 @@ void parport_release(struct pardevice *dev)
  	}
 
 	/* If anybody is waiting, find out who's been there longest and
-	   then wake them up.  */
+	   then wake them up. (Note: no locking required) */
 	for (pd = port->waithead; pd; pd = pd->waitnext) {
 		if (pd->waiting & 2) {
 			parport_claim(pd);

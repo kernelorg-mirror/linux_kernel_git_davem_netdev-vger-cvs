@@ -479,6 +479,17 @@ CONFIG_PARIDE_PF
   MicroSolutions backpack PD/CD drive and the Imation Superdisk
   LS-120 drive.
 
+Parallel port ATAPI tapes
+CONFIG_PARIDE_PT
+  This option enable the high-level driver for ATAPI tape devices
+  connected through a parallel port.  If you chose to build PARIDE
+  support into your kernel, you may answer Y here to build in the
+  parallel port ATAPI disk driver, otherwise you should answer M
+  to build it as a loadable module.  The module will be called pt.o.
+  You must also have at least one parallel port protocol driver in
+  your system.  Among the devices supported by this driver is the
+  parallel port version of the HP 5GB drive.
+
 ATEN EH-100 protocol
 CONFIG_PARIDE_ATEN 
   This option enables support for the ATEN EH-100 parallel port IDE
@@ -1163,29 +1174,34 @@ CONFIG_PARPORT
   If you want to use devices connected to your parallel port (the
   connector at the computers with 25 holes), e.g. printer, Zip drive,
   PLIP link etc., then you need to enable this option; please read
-  Documentation/parport.txt and drivers/misc/BUGS-parport.  It
-  is possible to share a single parallel port among several devices
-  and it is safe to compile all the corresponding drivers into the
-  kernel. If you want to compile parallel port support as a module ( =
-  code which can be inserted in and removed from the running kernel
-  whenever you want), say M here and read
-  Documentation/modules.txt. The module will be called parport.o.  If
-  you have more than one parallel port and want to specify which port
-  and IRQ to use by this driver at module load time, read
-  Documentation/networking/net-modules.txt.
+  Documentation/parport.txt and drivers/misc/BUGS-parport.  For
+  extensive information about drivers for many devices attaching to
+  the parallel port see http://www.torque.net/linux-pp.html on the WWW
+  (To browse the WWW, you need to have access to a machine on the
+  Internet that has a programs like lynx or netscape). It is possible
+  to share a single parallel port among several devices and it is safe
+  to compile all the corresponding drivers into the kernel. If you
+  want to compile parallel port support as a module ( = code which can
+  be inserted in and removed from the running kernel whenever you
+  want), say M here and read Documentation/modules.txt. The module
+  will be called parport.o.  If you have more than one parallel port
+  and want to specify which port and IRQ to use by this driver at
+  module load time, read Documentation/networking/net-modules.txt.
 
 PC-style hardware 
 CONFIG_PARPORT_PC
   You should enable this option if you have a PC-style parallel
   port. All IBM PC compatible computers and some Alphas have PC-style
-  parallel ports.  This driver is also available as a module which
-  will be called parport_pc.o.
+  parallel ports.  This code is also available as a module. If you
+  want to it as a module ( = code which can be inserted in and removed
+  from the running kernel whenever you want), say M here and read
+  Documentation/modules.txt. The module will be called parport_pc.o.
 
-Foreign parallel hardware
-CONFIG_PARPORT_OTHER
-  Say Y here if you want to be able to load driver modules to support
-  other types of parallel port.  This causes a performance loss, so most
-  people say N.
+Sun Ultra/AX-style hardware 
+CONFIG_PARPORT_AX
+  Say Y here if you need support for the parallel port hardware on Sun
+  Ultra/AX machines.  This code is also available as a module (say M),
+  called parport_ax.o.  If in doubt, saying N is the safe plan.
 
 Foreign parallel hardware
 CONFIG_PARPORT_OTHER

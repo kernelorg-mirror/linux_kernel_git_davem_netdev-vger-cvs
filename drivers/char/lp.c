@@ -64,6 +64,7 @@
  */
 
 #include <linux/module.h>
+#include <linux/init.h>
 
 #include <linux/config.h>
 #include <linux/errno.h>
@@ -482,7 +483,10 @@ static int lp_open(struct inode * inode, struct file * file)
 	   a non-standard manner.  This is strictly a Linux hack, and
 	   should most likely only ever be used by the tunelp application. */
 	if ((LP_F(minor) & LP_ABORTOPEN) && !(file->f_flags & O_NONBLOCK)) {
-		int status = r_str(minor);
+		int status;
+		lp_parport_claim (minor);
+		status = r_str(minor);
+		lp_parport_release (minor);
 		if (status & LP_POUTPA) {
 			printk(KERN_INFO "lp%d out of paper\n", minor);
 			MOD_DEC_USE_COUNT;
@@ -574,7 +578,10 @@ static int lp_ioctl(struct inode *inode, struct file *file,
 		    	if (retval)
 		    		return retval;
 			else {
-				int status = r_str(minor);
+				int status;
+				lp_parport_claim (minor);
+				status = r_str(minor);
+				lp_parport_release (minor);
 				copy_to_user((int *) arg, &status, sizeof(int));
 			}
 			break;
