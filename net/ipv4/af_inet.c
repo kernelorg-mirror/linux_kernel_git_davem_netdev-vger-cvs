@@ -5,7 +5,7 @@
  *
  *		AF_INET protocol family socket handler.
  *
- * Version:	$Id: af_inet.c,v 1.54 1997-09-17 17:08:34 davem Exp $
+ * Version:	$Id: af_inet.c,v 1.55 1997-09-20 23:00:03 rth Exp $
  *
  * Authors:	Ross Biro, <bir7@leland.Stanford.Edu>
  *		Fred N. van Kempen, <waltje@uWalt.NL.Mugnet.ORG>
@@ -614,7 +614,7 @@ int inet_stream_connect(struct socket *sock, struct sockaddr * uaddr,
 	cli();
 	while(sk->state == TCP_SYN_SENT || sk->state == TCP_SYN_RECV) {
 		interruptible_sleep_on(sk->sleep);
-		if (current->signal & ~current->blocked) {
+		if (signal_pending(current)) {
 			sti();
 			return(-ERESTARTSYS);
 		}
@@ -679,7 +679,7 @@ int inet_accept(struct socket *sock, struct socket *newsock, int flags)
 	cli();
 	while (sk2->state == TCP_SYN_RECV) {
 		interruptible_sleep_on(sk2->sleep);
-		if (current->signal & ~current->blocked)
+		if (signal_pending(current))
 			goto do_interrupted;
 	}
 	sti();

@@ -55,7 +55,7 @@ static inline void generate(unsigned long sig, struct task_struct * p)
 	spin_lock(&p->sigmask_lock);
 	p->signal |= mask;
 	spin_unlock(&p->sigmask_lock);
-	if (p->state == TASK_INTERRUPTIBLE && (p->signal & ~p->blocked))
+	if (p->state == TASK_INTERRUPTIBLE && signal_pending(p))
 		wake_up_process(p);
 out:
 	spin_unlock_irqrestore(&p->sig->siglock, flags);
@@ -663,7 +663,7 @@ repeat:
 		if (options & WNOHANG)
 			goto end_wait4;
 		retval = -ERESTARTSYS;
-		if (current->signal & ~current->blocked)
+		if (signal_pending(current))
 			goto end_wait4;
 		current->state=TASK_INTERRUPTIBLE;
 		schedule();

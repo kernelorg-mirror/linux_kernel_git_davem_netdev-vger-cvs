@@ -481,6 +481,11 @@ extern void force_sig(unsigned long sig,struct task_struct * p);
 extern int send_sig(unsigned long sig,struct task_struct * p,int priv);
 extern int in_group_p(gid_t grp);
 
+extern inline int signal_pending(struct task_struct *p)
+{
+	return (p->signal &~ p->blocked) != 0;
+}
+
 extern int request_irq(unsigned int irq,
 		       void (*handler)(int, void *, struct pt_regs *),
 		       unsigned long flags, 

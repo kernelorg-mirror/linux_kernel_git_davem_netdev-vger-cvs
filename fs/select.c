@@ -305,7 +305,7 @@ static int do_poll(unsigned int nfds, struct pollfd *fds, poll_table *wait)
 		}
 
 		wait = NULL;
-		if (count || !current->timeout || (current->signal & ~current->blocked))
+		if (count || !current->timeout || signal_pending(current))
 			break;
 		schedule();
 	}
@@ -360,7 +360,7 @@ asmlinkage int sys_poll(struct pollfd * ufds, unsigned int nfds, int timeout)
 		__put_user(fds->revents, &ufds->revents);
 	}
 	kfree(fds1);
-	if (!fdcount && (current->signal & ~current->blocked))
+	if (!fdcount && signal_pending(current))
 		err = -EINTR;
 	else
 		err = fdcount;
