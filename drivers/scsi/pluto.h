@@ -42,28 +42,18 @@ int pluto_detect(Scsi_Host_Template *);
 int pluto_release(struct Scsi_Host *);
 const char * pluto_info(struct Scsi_Host *);
 
-#define PLUTO {							   	   \
-	/* next */		NULL,					   \
-	/* module */		NULL,					   \
-	/* proc dir */		NULL,					   \
-	/* procfs info */	NULL,					   \
-	/* name */		NULL,					   \
-	/* detect */		pluto_detect,			   	   \
-	/* release */		pluto_release,			   	   \
-	/* info */		pluto_info,				   \
-	/* command */		NULL,					   \
-	/* queuecommand */	fcp_scsi_queuecommand,			   \
-	/* abort */		fcp_scsi_abort,			   	   \
-	/* reset */		fcp_scsi_reset,			   	   \
-	/* slave_attach */	NULL,					   \
-	/* bios_param */	NULL,			   		   \
-	/* can_queue */		PLUTO_CAN_QUEUE,		   	   \
-	/* this_id */		-1,					   \
-	/* sg_tablesize */	1, 					   \
-	/* cmd_per_lun */	1,					   \
-	/* present */		0,					   \
-	/* unchecked_isa_dma */	0,					   \
-	/* use_clustering */	ENABLE_CLUSTERING			   \
-}
+#define PLUTO {							\
+	detect:			pluto_detect,			\
+	release:		pluto_release,			\
+	info:			pluto_info,			\
+	queuecommand:		fcp_scsi_queuecommand,		\
+	abort:			fcp_scsi_abort,			\
+	reset:			fcp_scsi_reset,			\
+	can_queue:		PLUTO_CAN_QUEUE,		\
+	this_id:		-1,				\
+	sg_tablesize:		1,				\
+	cmd_per_lun:		1,				\
+	use_clustering:		ENABLE_CLUSTERING		\
+}	
 
 #endif /* !(_PLUTO_H) */
