@@ -252,6 +252,8 @@
 #define __NR_oldfstat           234 /* Linux Specific                              */
 #define __NR_phys               235 /* Linux Specific                              */
 
+#define __NR__llseek            236 /* Linux Specific                              */
+
 /* XXX - _foo needs to be __foo, while __NR_bar could be _NR_bar.
  * XXX These need to be fixed to check the condition codes to see
  * XXX the return value is an errorno or success.
