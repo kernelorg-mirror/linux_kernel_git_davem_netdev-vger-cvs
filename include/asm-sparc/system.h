@@ -126,4 +126,4 @@ static inline unsigned long __xchg(unsigned long x, volatile void * ptr, int siz
 
 #endif /* __ASSEMBLY__ */
 
-#endif
+#endif /* !(__SPARC_SYSTEM_H) */

@@ -14,7 +14,7 @@ struct statfs {
 	long f_files;
 	long f_ffree;
 	fsid_t f_fsid;
-	long f_namelen;
+	long f_namelen;  /* SunOS ignores this field. */
 	long f_spare[6];
 };
 
