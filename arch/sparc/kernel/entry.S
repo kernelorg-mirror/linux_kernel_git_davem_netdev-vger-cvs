@@ -753,6 +753,7 @@ C_LABEL(sunos_vfork):
 C_LABEL(sys_fork):
 	/* Save the kernel state as of now. */
 	FLUSH_ALL_KERNEL_WINDOWS;
+	STORE_WINDOW(sp)
 	sethi	%hi(C_LABEL(current)), %g6
 	rd	%psr, %g4
 	ld	[%g6 + %lo(C_LABEL(current))], %g6
