@@ -8,6 +8,7 @@ ifneq ($(shell uname -m),ppc)
 CROSS_COMPILE 	=powerpc-eabi-
 endif
 
+
 HOSTCC	= gcc
 HOSTCFLAGS = -O -I$(TOPDIR)/include
 
@@ -23,6 +24,7 @@ GZ = gzip -9
 OBJS = crt0.o start.o main.o misc.o string.o zlib.o
 LIBS = $(TOPDIR)/lib/lib.a
 
+ifeq ($(CONFIG_PMAC),y)
 hack-coff: hack-coff.c
 	$(HOSTCC) $(HOSTCFLAGS) -o hack-coff hack-coff.c
 
@@ -31,7 +33,6 @@ floppy: zImage
 #	cp vmlinux.coff /mnt
 #	umount /mnt
 
-ifeq ($(CONFIG_PMAC),y)
 znetboot: vmlinux.coff
 	cp vmlinux.coff /tftpboot/zImage.pmac
 
@@ -55,25 +56,26 @@ vmlinux.coff.initrd: coffboot hack-coff vmlinux.gz ramdisk.image.gz
 		coffboot $@
 	./hack-coff $@
 
+else
+znetboot: vmlinux.gz
+
+znetboot.initrd: vmlinux.gz
+
+coffboot: vmlinux.gz
+
+zImage: vmlinux.gz
+
+zImage.initrd: vmlinux.gz
+
+vmlinux.coff: vmlinux.gz
+
+floppy: vmlinux.gz
+
+endif
+
 vmlinux.gz: $(TOPDIR)/vmlinux
 	$(OBJCOPY) -S -O binary $(TOPDIR)/vmlinux vmlinux
 	gzip -vf9 vmlinux
-
-else
-znetboot:
-
-znetboot.initrd:
-
-coffboot:
-
-zImage:
-
-zImage.initrd:
-
-vmlinux.coff:
-
-vmlinux.gz:
-endif
 
 clean:
 	rm -f hack-coff coffboot zImage vmlinux.coff vmlinux.gz
