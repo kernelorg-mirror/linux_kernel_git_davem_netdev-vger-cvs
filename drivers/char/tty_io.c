@@ -66,6 +66,7 @@
 #include <asm/segment.h>
 #include <asm/system.h>
 #include <asm/bitops.h>
+#include <asm/oplib.h>
 
 #include <linux/scc.h>
 

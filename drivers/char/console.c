@@ -107,6 +107,7 @@
 #include <asm/system.h>
 #include <asm/segment.h>
 #include <asm/bitops.h>
+#include <asm/oplib.h>
 
 #include "kbd_kern.h"
 #include "vt_kern.h"

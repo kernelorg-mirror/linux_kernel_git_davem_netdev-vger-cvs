@@ -1,4 +1,4 @@
-/* $Id: mp.S,v 1.2 1995-11-25 00:58:11 davem Exp $
+/* $Id: mp.S,v 1.3 1996-03-12 17:47:38 davem Exp $
  * mp.S:  Multiprocessor low-level routines on the Sparc.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -27,6 +27,10 @@ C_LABEL(sparc_cpu_startup):
 	wr	%g1, 0x0, %psr		! traps off though
 	WRITE_PAUSE
 
+1:
+	b	1b
+	 nop
+
 	/* Our %wim is one behind CWP */
 	wr	%g0, 0x2, %wim
 
@@ -40,7 +44,7 @@ C_LABEL(sparc_cpu_startup):
 	add	%g1, %g4, %g1
 	set	PERCPU_KSTACK_OFFSET, %g5
 	add	%g1, %g5, %g1
-	set	0x1000, %g5
+	set	0x2000, %g5
 	add	%g1, %g5, %g1		! end of stack
 	sub	%g1, (96+96+80), %g1	! set up a frame
 	andn	%g1, 0x7, %g1

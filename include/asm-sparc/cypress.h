@@ -1,4 +1,4 @@
-/* $Id: cypress.h,v 1.3 1996-03-07 06:37:52 davem Exp $
+/* $Id: cypress.h,v 1.4 1996-03-12 17:48:12 davem Exp $
  * cypress.h: Cypress module specific definitions and defines.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -71,5 +71,9 @@ extern inline void cypress_flush_context(void)
 	__asm__ __volatile__("sta %%g0, [%%g0] %0\n\t" : :
 			     "i" (ASI_M_FLUSH_CTX));
 }
+
+/* XXX Displacement flushes for buggy chips and initial testing
+ * XXX go here.
+ */
 
 #endif /* !(_SPARC_CYPRESS_H) */

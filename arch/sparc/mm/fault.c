@@ -1,4 +1,4 @@
-/* $Id: fault.c,v 1.53 1996-03-01 07:16:17 davem Exp $
+/* $Id: fault.c,v 1.54 1996-03-12 17:47:49 davem Exp $
  * fault.c:  Page fault handlers for the Sparc.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -80,6 +80,12 @@ int prom_probe_memory (void)
 	i++;
 	sp_banks[i].base_addr = 0xdeadbeef;
 	sp_banks[i].num_bytes = 0;
+
+	/* Now mask all bank sizes on a page boundry, it is all we can
+	 * use anyways.
+	 */
+	for(i=0; sp_banks[i].num_bytes != 0; i++)
+		sp_banks[i].num_bytes &= PAGE_MASK;
 
 	return tally;
 }
@@ -165,6 +171,7 @@ good_area:
 	 */
 bad_area:
 	if(from_user) {
+		printk("USER faults at %08lx pc=%08lx\n", address, regs->pc);
 		current->tss.sig_address = address;
 		current->tss.sig_desc = SUBSIG_NOMAPPING;
 		send_sig(SIGSEGV, current, 1);

@@ -1,4 +1,4 @@
-/*  $Id: irq.c,v 1.35 1996-03-07 06:26:49 davem Exp $
+/*  $Id: irq.c,v 1.36 1996-03-12 17:47:36 davem Exp $
  *  arch/sparc/kernel/irq.c:  Interrupt request handling routines. On the
  *                            Sparc the IRQ's are basically 'cast in stone'
  *                            and you are supposed to probe the prom's device
@@ -426,15 +426,16 @@ void sun4c_init_IRQ(void)
 void sun4m_init_IRQ(void)
 {
 	int ie_node;
-
 	struct linux_prom_registers int_regs[PROMREG_MAX];
 	int num_regs;
 
 	cli();
 	if((ie_node = prom_searchsiblings(prom_getchild(prom_root_node), "obio")) == 0 ||
 	   (ie_node = prom_getchild (ie_node)) == 0 ||
-	   (ie_node = prom_searchsiblings (ie_node, "interrupt")) == 0)
-		panic("Cannot find /obio/interrupt node\n");
+	   (ie_node = prom_searchsiblings (ie_node, "interrupt")) == 0) {
+		prom_printf("Cannot find /obio/interrupt node\n");
+		prom_halt();
+	}
 	num_regs = prom_getproperty(ie_node, "reg", (char *) int_regs,
 				    sizeof(int_regs));
 	num_regs = (num_regs/sizeof(struct linux_prom_registers));
@@ -442,20 +443,34 @@ void sun4m_init_IRQ(void)
 	/* Apply the obio ranges to these registers. */
 	prom_apply_obio_ranges(int_regs, num_regs);
 
+	int_regs[4].phys_addr = int_regs[num_regs-1].phys_addr;
+	int_regs[4].reg_size = int_regs[num_regs-1].reg_size;
+	int_regs[4].which_io = int_regs[num_regs-1].which_io;
+	for(ie_node = 1; ie_node < 4; ie_node++) {
+		int_regs[ie_node].phys_addr = int_regs[ie_node-1].phys_addr + PAGE_SIZE;
+		int_regs[ie_node].reg_size = int_regs[ie_node-1].reg_size;
+		int_regs[ie_node].which_io = int_regs[ie_node-1].which_io;
+	}
+
 	/* Map the interrupt registers for all possible cpus. */
 	sun4m_interrupts = sparc_alloc_io(int_regs[0].phys_addr, 0,
 					  PAGE_SIZE*NCPUS, "interrupts_percpu",
 					  int_regs[0].which_io, 0x0);
 
 	/* Map the system interrupt control registers. */
-	sparc_alloc_io(int_regs[num_regs-1].phys_addr, 0,
-		       int_regs[num_regs-1].reg_size, "interrupts_system",
-		       int_regs[num_regs-1].which_io, 0x0);
+	sparc_alloc_io(int_regs[4].phys_addr, 0,
+		       int_regs[4].reg_size, "interrupts_system",
+		       int_regs[4].which_io, 0x0);
+	prom_printf("about to turn ints on...\n");
+	prom_getchar();
 	sti();
+	prom_printf("ints are on...\n");
+	prom_getchar();
 }
 
 void init_IRQ(void)
 {
+	prom_printf("INIT IRQ\n");
 	switch(sparc_cpu_model) {
 	case sun4c:
 		sun4c_init_IRQ();

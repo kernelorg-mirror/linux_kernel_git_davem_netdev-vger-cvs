@@ -1,4 +1,4 @@
-/* $Id: vaddrs.h,v 1.17 1996-01-10 21:00:16 davem Exp $ */
+/* $Id: vaddrs.h,v 1.18 1996-03-12 17:48:17 davem Exp $ */
 #ifndef _SPARC_VADDRS_H
 #define _SPARC_VADDRS_H
 
@@ -49,17 +49,17 @@
 #define  SUN4C_LOCK_END    0xffc00000
 
 /* On sun4m machines we need per-cpu virtual areas */
-#define  PERCPU_VADDR   0xff000000  /* Base for per-cpu virtual mappings */
+#define  PERCPU_VADDR   0xffc00000  /* Base for per-cpu virtual mappings */
 #define  PERCPU_ENTSIZE 0x00100000
 #define  PERCPU_LEN     ((PERCPU_ENTSIZE*NCPUS))
 
 /* per-cpu offsets */
 #define  PERCPU_TBR_OFFSET      0x00000      /* %tbr, mainly used for identification. */
 #define  PERCPU_KSTACK_OFFSET   0x01000      /* Beginning of kernel stack for this cpu */
-#define  PERCPU_MBOX_OFFSET     0x02000      /* Prom SMP Mailbox */
-#define  PERCPU_CPUID_OFFSET    0x03000      /* Per-cpu ID number. */
-#define  PERCPU_ISALIVE_OFFSET  0x03004      /* Has CPU been initted yet? */
-#define  PERCPU_ISIDLING_OFFSET 0x03008      /* Is CPU in idle loop spinning? */
+#define  PERCPU_MBOX_OFFSET     0x03000      /* Prom SMP Mailbox */
+#define  PERCPU_CPUID_OFFSET    0x04000      /* Per-cpu ID number. */
+#define  PERCPU_ISALIVE_OFFSET  0x04004      /* Has CPU been initted yet? */
+#define  PERCPU_ISIDLING_OFFSET 0x04008      /* Is CPU in idle loop spinning? */
 
 #endif /* !(_SPARC_VADDRS_H) */
 

@@ -1,4 +1,4 @@
-/* $Id: pgtsrmmu.h,v 1.13 1996-03-01 07:20:54 davem Exp $
+/* $Id: pgtsrmmu.h,v 1.14 1996-03-12 17:48:14 davem Exp $
  * pgtsrmmu.h:  SRMMU page table defines and code.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -210,6 +210,7 @@ extern inline unsigned long srmmu_hwprobe(unsigned long vaddr)
 {
 	unsigned long retval;
 
+	vaddr &= PAGE_MASK;
 	__asm__ __volatile__("lda [%1] %2, %0\n\t" :
 			     "=r" (retval) :
 			     "r" (vaddr | 0x400), "i" (ASI_M_FLUSH_PROBE));

@@ -32,6 +32,7 @@ device_scan(unsigned long mem_start)
 	} else {
 		int scan;
 		scan = prom_getchild(prom_root_node);
+		prom_printf("root child is %08lx\n", (unsigned long) scan);
 		nd = 0;
 		while((scan = prom_getsibling(scan)) != 0) {
 			prom_getstring(scan, "device_type", node_str, sizeof(node_str));
@@ -40,6 +41,9 @@ device_scan(unsigned long mem_start)
 				linux_cpus[cpu_ctr].prom_node = scan;
 				prom_getproperty(scan, "mid", (char *) &thismid, sizeof(thismid));
 				linux_cpus[cpu_ctr].mid = thismid;
+				prom_printf("Found CPU %d <node=%08lx,mid=%d>\n",
+					    cpu_ctr, (unsigned long) scan,
+					    thismid);
 				cpu_ctr++;
 			}
 		};
@@ -52,6 +56,8 @@ device_scan(unsigned long mem_start)
 	};
 	prom_node_cpu = cpu_nds[0];
 
+	prom_printf("setting linux_num_cpus to %d\n", cpu_ctr);
+	prom_getchar();
 	linux_num_cpus = cpu_ctr;
 
 	cpu_probe();

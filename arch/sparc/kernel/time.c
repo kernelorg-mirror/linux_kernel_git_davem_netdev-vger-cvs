@@ -1,4 +1,4 @@
-/* $Id: time.c,v 1.8 1996-03-07 06:27:05 davem Exp $
+/* $Id: time.c,v 1.9 1996-03-12 17:47:43 davem Exp $
  * linux/arch/sparc/kernel/time.c
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -100,7 +100,6 @@ static void clock_probe(void)
 	/* This will basically traverse the node-tree of the prom to see
 	 * which timer chip is on this machine.
 	 */
-
 	node = 0;
 	if(sparc_cpu_model == sun4) {
 		printk("clock_probe: No SUN4 Clock/Timer support yet...\n");
@@ -171,14 +170,9 @@ static void clock_probe(void)
 		master_l10_limit = &(sun4c_timers->timer_limit10);
 		master_l10_counter = &(sun4c_timers->cur_count10);
 	} else {
-		/* XXX FIx this SHIT... UP and MP sun4m configurations
-		 * XXX have completely different layouts for the counter
-		 * XXX registers. AIEEE!!!
-		 */
-
 		int reg_count;
 		struct linux_prom_registers cnt_regs[PROMREG_MAX];
-		volatile unsigned long *real_limit;
+		volatile unsigned int *real_limit;
 		int obio_node, cnt_node;
 
 		cnt_node = 0;
@@ -196,22 +190,28 @@ static void clock_probe(void)
 		/* Apply the obio ranges to the timer registers. */
 		prom_apply_obio_ranges(cnt_regs, reg_count);
 
+		cnt_regs[4].phys_addr = cnt_regs[reg_count-1].phys_addr;
+		cnt_regs[4].reg_size = cnt_regs[reg_count-1].reg_size;
+		cnt_regs[4].which_io = cnt_regs[reg_count-1].which_io;
+		for(obio_node = 1; obio_node < 4; obio_node++) {
+			cnt_regs[obio_node].phys_addr =
+				cnt_regs[obio_node-1].phys_addr + PAGE_SIZE;
+			cnt_regs[obio_node].reg_size = cnt_regs[obio_node-1].reg_size;
+			cnt_regs[obio_node].which_io = cnt_regs[obio_node-1].which_io;
+		}
+
 		/* Map the per-cpu Counter registers. */
-		sparc_alloc_io(cnt_regs[0].phys_addr, 0,
-			       PAGE_SIZE*NCPUS, "counters_percpu",
-			       cnt_regs[0].which_io, 0x0);
+		sun4m_timers = sparc_alloc_io(cnt_regs[0].phys_addr, 0,
+					      PAGE_SIZE*NCPUS, "counters_percpu",
+					      cnt_regs[0].which_io, 0x0);
 
 		/* Map the system Counter register. */
-		sun4m_timers = sparc_alloc_io(cnt_regs[reg_count-1].phys_addr, 0,
-					      cnt_regs[reg_count-1].reg_size,
-					      "counters_system",
-					      cnt_regs[reg_count-1].which_io, 0x0);
+		sparc_alloc_io(cnt_regs[4].phys_addr, 0,
+			       cnt_regs[4].reg_size,
+			       "counters_system",
+			       cnt_regs[4].which_io, 0x0);
 
 		real_limit = &sun4m_timers->l10_timer_limit;
-		if(reg_count < 4) {
-			/* Uniprocessor timers, ugh. */
-			real_limit = (volatile unsigned long *) sun4m_timers;
-		}
 
 		/* Avoid interrupt bombs... */
 		foo_limit = (volatile) *real_limit;
@@ -256,6 +256,7 @@ void time_init(void)
 	mregs->creg &= ~MSTK_CREG_READ;
 	return;
 }
+
 /* Nothing fancy on the Sparc yet. */
 void do_gettimeofday(struct timeval *tv)
 {

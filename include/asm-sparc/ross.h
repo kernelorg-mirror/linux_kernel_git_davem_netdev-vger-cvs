@@ -1,4 +1,4 @@
-/* $Id: ross.h,v 1.5 1996-03-07 06:37:59 davem Exp $
+/* $Id: ross.h,v 1.6 1996-03-12 17:48:16 davem Exp $
  * ross.h: Ross module specific definitions and defines.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -131,7 +131,8 @@ extern inline unsigned int get_ross_icr(void)
 {
 	unsigned int icreg;
 
-	__asm__ __volatile__(".word 0xbf402000\n\t" : /* rd %iccr, %g1 */
+	__asm__ __volatile__(".word 0xbf402000\n\t" /* rd %iccr, %g1 */
+			     "mov %%g1, %0\n\t" :
 			     "=r" (icreg) : :
 			     "g1", "memory");
 
@@ -160,10 +161,8 @@ extern inline void hyper_flush_all_combined(void)
 	unsigned long addr;
 
 	for(addr = 0; addr < hyper_cache_size; addr += 32)
-		__asm__ __volatile__("sta %%g0, [%0] 0xe\n\t" : :
+		__asm__ __volatile__("sta %%g0, [%0] 0x13\n\t" : :
 				     "r" (addr));
 }
-
-
 
 #endif /* !(_SPARC_ROSS_H) */

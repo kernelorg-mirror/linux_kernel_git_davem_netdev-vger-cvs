@@ -787,7 +787,7 @@ srmmu_get_pte (unsigned long addr)
 
 	__asm__ __volatile__("\n\tlda [%1] %2,%0\n\t" :
 			     "=r" (entry):
-			     "r" (addr & 0xfffff000), "i" (ASI_M_FLUSH_PROBE));
+			     "r" ((addr & 0xfffff000) | 0x400), "i" (ASI_M_FLUSH_PROBE));
 	return entry;
 }
 
@@ -1057,7 +1057,7 @@ cg6_ioctl (struct inode *inode, struct file *file, unsigned cmd, unsigned long a
 }
 
 static void
-cg6_setup (int slot, unsigned int cg6)
+cg6_setup (int slot, unsigned int cg6, int cg6_io)
 {
 	struct cg6_info *cg6info;
 
@@ -1075,17 +1075,17 @@ cg6_setup (int slot, unsigned int cg6)
 
 	/* Map the hardware registers */
 	cg6info->bt = sparc_alloc_io ((void *) cg6+CG6_BROOKTREE_OFFSET, 0,
-		 sizeof (struct bt_regs),"cgsix_dac", 0, 0);
+		 sizeof (struct bt_regs),"cgsix_dac", cg6_io, 0);
 	cg6info->fhc = sparc_alloc_io ((void *) cg6+CG6_FHC_OFFSET, 0,
-		 sizeof (int), "cgsix_fhc", 0, 0);
+		 sizeof (int), "cgsix_fhc", cg6_io, 0);
 	cg6info->thc = sparc_alloc_io ((void *) cg6+CG6_THC_OFFSET, 0,
-		 sizeof (struct cg6_thc), "cgsix_thc", 0, 0);
+		 sizeof (struct cg6_thc), "cgsix_thc", cg6_io, 0);
 	cg6info->tec = sparc_alloc_io ((void *) cg6+CG6_TEC_OFFSET, 0,
-		 sizeof (struct cg6_tec), "cgsix_tec", 0, 0);
+		 sizeof (struct cg6_tec), "cgsix_tec", cg6_io, 0);
 	cg6info->dhc = sparc_alloc_io ((void *) cg6+CG6_DHC_OFFSET, 0,
-		 0x40000, "cgsix_dhc", 0, 0);
+		 0x40000, "cgsix_dhc", cg6_io, 0);
 	cg6info->fbc = sparc_alloc_io ((void *) cg6+CG6_FBC_OFFSET, 0,
-		 0x1000, "cgsix_fbc", 0, 0);
+		 0x1000, "cgsix_fbc", cg6_io, 0);
 	if (!slot)
 		restore_palette = cg6_restore_palette;
 }
@@ -1157,7 +1157,7 @@ cg3_mmap (struct inode *inode, struct file *file, struct vm_area_struct *vma, lo
 }
 
 static void
-cg3_setup (int slot, unsigned int cg3)
+cg3_setup (int slot, unsigned int cg3, int cg3_io)
 {
 	struct cg3_info *cg3info;
 
@@ -1174,10 +1174,10 @@ cg3_setup (int slot, unsigned int cg3)
 	/* Map the card registers */
 #if 0
 	cg3info->video=sparc_alloc_io ((void*) cg3+CG3_RAM, 0,
-                 fbinfo [slot].type.fb_size, "cg3_ram", 0, 0);
+                 fbinfo [slot].type.fb_size, "cg3_ram", cg3_io, 0);
 #endif
 	cg3info->bt = sparc_alloc_io ((void *) cg3+CG3_REGS, 0,
-		 sizeof (struct bt_regs),"cg3_bt", 0, 0);
+		 sizeof (struct bt_regs),"cg3_bt", cg3_io, 0);
 #if 0
 	if (!slot)
 		restore_palette = cg3_restore_palette;
@@ -1237,7 +1237,7 @@ bwtwo_unblank (void *xx)
 }
 
 static void
-bwtwo_setup (int slot, unsigned int bwtwo)
+bwtwo_setup (int slot, unsigned int bwtwo, int bw2_io)
 {
 	printk ("bwtwo%d at 0x%8.8x\n", slot, bwtwo);
 	fbinfo [slot].type.fb_cmsize = 2;
@@ -1247,7 +1247,7 @@ bwtwo_setup (int slot, unsigned int bwtwo)
 	fbinfo [slot].blank = bwtwo_blank;
 	fbinfo [slot].unblank = bwtwo_unblank;
 	fbinfo [slot].info.bwtwo.regs = sparc_alloc_io ((void *) bwtwo+BWTWO_REGISTER_OFFSET,
-		0, sizeof (struct bwtwo_regs), "bwtwo_regs", 0, 0);
+		0, sizeof (struct bwtwo_regs), "bwtwo_regs", bw2_io, 0);
 }
 
 static int
@@ -1256,6 +1256,7 @@ sparc_console_probe(void)
 	int propl, con_node, i;
 	struct linux_sbus_device *sbdp;
 	unsigned int fbbase = 0xb001b001;
+	int fbiospace = 0;
 	
 	/* XXX The detection code needs to support multiple video cards in one system */
 	con_node = 0;
@@ -1275,14 +1276,17 @@ sparc_console_probe(void)
 				if(!strncmp(sbdp->prom_name, "cgsix", 5)) {
 					con_type = FBTYPE_SUNFAST_COLOR;
 					fbbase = (uint) sbdp->reg_addrs [0].phys_addr;
+					fbiospace = sbdp->reg_addrs[0].which_io;
 					break;
 				} else if(!strncmp(sbdp->prom_name, "cgthree", 7)) {
 					con_type = FBTYPE_SUN3COLOR;
 					fbbase = (uint) sbdp->reg_addrs [0].phys_addr;
+					fbiospace = sbdp->reg_addrs[0].which_io;
 					break;
 				} else if (!strncmp(sbdp->prom_name, "bwtwo", 5)) {
 					con_type = FBTYPE_SUN2BW;
 					fbbase = (uint) sbdp->reg_addrs [0].phys_addr;
+					fbiospace = sbdp->reg_addrs[0].which_io;
 					break;
 				}
 			}
@@ -1302,6 +1306,7 @@ sparc_console_probe(void)
 		}
 		prom_apply_sbus_ranges (&sbdp->reg_addrs [0], sbdp->num_registers);
 		fbbase = (long) sbdp->reg_addrs [0].phys_addr;
+		fbiospace = sbdp->reg_addrs[0].which_io;
 		con_node = (*romvec->pv_v2devops.v2_inst2pkg)
 			(*romvec->pv_v2bootargs.fd_stdout);
 		/*
@@ -1390,13 +1395,13 @@ sparc_console_probe(void)
 	/* Per card setup */
 	switch (con_type){
 	case FBTYPE_SUN3COLOR:
-		cg3_setup (0, fbbase);
+		cg3_setup (0, fbbase, fbiospace);
 		break;
 	case FBTYPE_SUNFAST_COLOR:
-		cg6_setup (0, fbbase);
+		cg6_setup (0, fbbase, fbiospace);
 		break;
 	case FBTYPE_SUN2BW:
-		bwtwo_setup (0, fbbase);
+		bwtwo_setup (0, fbbase, fbiospace);
 		break;
 	default:
 		break;

@@ -1,4 +1,4 @@
-/* $Id: srmmu.c,v 1.35 1996-03-07 06:27:17 davem Exp $
+/* $Id: srmmu.c,v 1.36 1996-03-12 17:47:55 davem Exp $
  * srmmu.c:  SRMMU specific routines for memory management.
  *
  * Copyright (C) 1995 David S. Miller  (davem@caip.rutgers.edu)
@@ -19,9 +19,11 @@
 #include <asm/oplib.h>
 #include <asm/sbus.h>
 #include <asm/iommu.h>
+#include <asm/asi.h>
 
 /* Now the cpu specific definitions. */
 #include <asm/viking.h>
+#include <asm/mxcc.h>
 #include <asm/ross.h>
 #include <asm/tsunami.h>
 #include <asm/swift.h>
@@ -30,34 +32,51 @@ enum mbus_module srmmu_modtype;
 unsigned int hwbug_bitmask;
 int hyper_cache_size;
 
-#if 0
-
 static struct srmmu_stats {
-	int whole_tlb_flushes;
-	int region_tlb_flushes;
-	int segment_tlb_flushes;
-	int page_tlb_flushes;
-	int ctx_tlb_flushes;
-	int user_tlb_flushes;
-
-	/* cache stuff... */
-	int dcache_flclears; /* tsunami and viking only */
-	int icache_flclears; /* tsunami and viking only */
-	int pgflushes_combined; /* swift/cypress only */
-	int segflushes_combined; /* swift/cypress only */
-	int regflushes_combined; /* swift/cypress only */
-	int ctxflushes_combined; /* swift/cypress only */
-	int hicache_flushes; /* hypersparc only */
+	int invall;
+	int invpg;
+	int invrnge;
+	int invmm;
 } module_stats;
 
-/* Ick, special case shit for the mxcc... */
-static struct mxcc_info {
-	/* soon */
-} mxcc_stats;
+static char *srmmu_name;
 
-#endif
-
+ctxd_t *srmmu_ctx_table_phys;
 ctxd_t *srmmu_context_table;
+
+static struct srmmu_trans {
+	unsigned long vbase;
+	unsigned long pbase;
+	int size;
+} srmmu_map[SPARC_PHYS_BANKS];
+
+/* Physical memory can be _very_ non-contiguous on the sun4m, especially
+ * the SS10/20 class machines and with the latest openprom revisions.
+ * So we have to crunch the free page pool.
+ */
+static inline unsigned long srmmu_v2p(unsigned long vaddr)
+{
+	int i;
+
+	for(i=0; i<SPARC_PHYS_BANKS; i++) {
+		if(srmmu_map[i].vbase <= vaddr &&
+		   (srmmu_map[i].vbase + srmmu_map[i].size > vaddr))
+			return (vaddr - srmmu_map[i].vbase) + srmmu_map[i].pbase;
+	}
+	return 0xffffffffUL;
+}
+
+static inline unsigned long srmmu_p2v(unsigned long paddr)
+{
+	int i;
+
+	for(i=0; i<SPARC_PHYS_BANKS; i++) {
+		if(srmmu_map[i].pbase <= paddr &&
+		   (srmmu_map[i].pbase + srmmu_map[i].size > paddr))
+			return (paddr - srmmu_map[i].pbase) + srmmu_map[i].vbase;
+	}
+	return 0xffffffffUL;
+}
 
 /* In general all page table modifications should use the V8 atomic
  * swap instruction.  This insures the mmu and the cpu are in sync
@@ -142,13 +161,13 @@ static unsigned long srmmu_vmalloc_start(void)
 }
 
 static unsigned long srmmu_pgd_page(pgd_t pgd)
-{ return PAGE_OFFSET + ((pgd_val(pgd) & SRMMU_PTD_PMASK) << 4); }
+{ return srmmu_p2v((pgd_val(pgd) & SRMMU_PTD_PMASK) << 4); }
 
 static unsigned long srmmu_pmd_page(pmd_t pmd)
-{ return PAGE_OFFSET + ((pmd_val(pmd) & SRMMU_PTD_PMASK) << 4); }
+{ return srmmu_p2v((pmd_val(pmd) & SRMMU_PTD_PMASK) << 4); }
 
 static unsigned long srmmu_pte_page(pte_t pte)
-{ return PAGE_OFFSET + ((pte_val(pte) & SRMMU_PTE_PMASK) << 4); }
+{ return srmmu_p2v((pte_val(pte) & SRMMU_PTE_PMASK) << 4); }
 
 static int srmmu_pte_none(pte_t pte)          { return !pte_val(pte); }
 static int srmmu_pte_present(pte_t pte)
@@ -212,19 +231,19 @@ static pte_t srmmu_pte_mkyoung(pte_t pte)     { pte_val(pte) |= SRMMU_REF; retur
  * and a page entry and page directory to the page they refer to.
  */
 static pte_t srmmu_mk_pte(unsigned long page, pgprot_t pgprot)
-{ pte_t pte; pte_val(pte) = ((page - PAGE_OFFSET) >> 4) | pgprot_val(pgprot); return pte; }
+{ pte_t pte; pte_val(pte) = ((srmmu_v2p(page)) >> 4) | pgprot_val(pgprot); return pte; }
 
 static pte_t srmmu_mk_pte_io(unsigned long page, pgprot_t pgprot)
 { pte_t pte; pte_val(pte) = ((page) >> 4) | pgprot_val(pgprot); return pte; }
 
 static void srmmu_ctxd_set(ctxd_t *ctxp, pgd_t *pgdp)
-{ srmmu_set_entry(ctxp, (SRMMU_ET_PTD | ((((unsigned long) pgdp) - PAGE_OFFSET) >> 4))); }
+{ srmmu_set_entry(ctxp, (SRMMU_ET_PTD | (srmmu_v2p((unsigned long) pgdp) >> 4))); }
 
 static void srmmu_pgd_set(pgd_t * pgdp, pmd_t * pmdp)
-{ srmmu_set_entry(pgdp, (SRMMU_ET_PTD | ((((unsigned long) pmdp) - PAGE_OFFSET) >> 4))); }
+{ srmmu_set_entry(pgdp, (SRMMU_ET_PTD | (srmmu_v2p((unsigned long) pmdp) >> 4))); }
 
 static void srmmu_pmd_set(pmd_t * pmdp, pte_t * ptep)
-{ srmmu_set_entry(pmdp, (SRMMU_ET_PTD | ((((unsigned long) ptep) - PAGE_OFFSET) >> 4))); }
+{ srmmu_set_entry(pmdp, (SRMMU_ET_PTD | (srmmu_v2p((unsigned long) ptep) >> 4))); }
 
 static pte_t srmmu_pte_modify(pte_t pte, pgprot_t newprot)
 { pte_val(pte) = (pte_val(pte) & ~0xff) | pgprot_val(newprot); return pte; }
@@ -238,13 +257,13 @@ static pgd_t *srmmu_pgd_offset(struct mm_struct * mm, unsigned long address)
 /* Find an entry in the second-level page table.. */
 static pmd_t *srmmu_pmd_offset(pgd_t * dir, unsigned long address)
 {
-	return (pmd_t *) pgd_page(*dir) + ((address >> SRMMU_PMD_SHIFT) & (SRMMU_PTRS_PER_PMD - 1));
+	return (pmd_t *) srmmu_pgd_page(*dir) + ((address >> SRMMU_PMD_SHIFT) & (SRMMU_PTRS_PER_PMD - 1));
 }
 
 /* Find an entry in the third-level page table.. */ 
 static pte_t *srmmu_pte_offset(pmd_t * dir, unsigned long address)
 {
-	return (pte_t *) pmd_page(*dir) + ((address >> PAGE_SHIFT) & (SRMMU_PTRS_PER_PTE - 1));
+	return (pte_t *) srmmu_pmd_page(*dir) + ((address >> PAGE_SHIFT) & (SRMMU_PTRS_PER_PTE - 1));
 }
 
 /* This must update the context table entry for this process. */
@@ -392,24 +411,34 @@ static pgd_t *srmmu_pgd_alloc(void)
  */
 /* static */ inline void tsunami_invalidate_all(void)
 {
+	module_stats.invall++;
 	tsunami_invalidate_icache();
 	tsunami_invalidate_dcache();
 	srmmu_flush_whole_tlb();
 }
 static void tsunami_invalidate_mm(struct mm_struct *mm)
 {
-	tsunami_invalidate_all();
+	module_stats.invmm++;
+	tsunami_invalidate_icache();
+	tsunami_invalidate_dcache();
+	srmmu_flush_whole_tlb();
 }
 
 static void tsunami_invalidate_range(struct mm_struct *mm, unsigned long start, unsigned long end)
 {
-	tsunami_invalidate_all();
+	module_stats.invrnge++;
+	tsunami_invalidate_icache();
+	tsunami_invalidate_dcache();
+	srmmu_flush_whole_tlb();
 }
 
 /* XXX do page level tlb flushes at some point XXX */
 static void tsunami_invalidate_page(struct vm_area_struct *vmp, unsigned long page)
 {
-	tsunami_invalidate_all();
+	module_stats.invpg++;
+	tsunami_invalidate_icache();
+	tsunami_invalidate_dcache();
+	srmmu_flush_whole_tlb();
 }
 
 /* Swift invalidates.  It has the recommended SRMMU specification flushing
@@ -418,24 +447,28 @@ static void tsunami_invalidate_page(struct vm_area_struct *vmp, unsigned long pa
  */
 static inline void swift_invalidate_all(void)
 {
+	module_stats.invall++;
 	swift_idflash_clear();
 	srmmu_flush_whole_tlb();
 }
 
 static void swift_invalidate_mm(struct mm_struct *mm)
 {
+	module_stats.invmm++;
 	swift_idflash_clear();
 	srmmu_flush_whole_tlb();
 }
 
 static void swift_invalidate_range(struct mm_struct *mm, unsigned long start, unsigned long end)
 {
+	module_stats.invrnge++;
 	swift_idflash_clear();
 	srmmu_flush_whole_tlb();
 }
 
 static void swift_invalidate_page(struct vm_area_struct *vmp, unsigned long page)
 {
+	module_stats.invpg++;
 	swift_idflash_clear();
 	srmmu_flush_whole_tlb();
 }
@@ -463,12 +496,14 @@ static void swift_anal_set_pte(pte_t *ptep, pte_t pteval)
  */
 static inline void viking_invalidate_all(void)
 {
+	module_stats.invall++;
 	viking_flush_icache();
 	viking_flush_dcache();
 	srmmu_flush_whole_tlb();
 }
 static void viking_invalidate_mm(struct mm_struct *mm)
 {
+	module_stats.invmm++;
 	viking_flush_icache();
 	viking_flush_dcache();
 	srmmu_flush_whole_tlb();
@@ -476,6 +511,7 @@ static void viking_invalidate_mm(struct mm_struct *mm)
 
 static void viking_invalidate_range(struct mm_struct *mm, unsigned long start, unsigned long end)
 {
+	module_stats.invrnge++;
 	viking_flush_icache();
 	viking_flush_dcache();
 	srmmu_flush_whole_tlb();
@@ -483,6 +519,7 @@ static void viking_invalidate_range(struct mm_struct *mm, unsigned long start, u
 
 static void viking_invalidate_page(struct vm_area_struct *vmp, unsigned long page)
 {
+	module_stats.invpg++;
 	viking_flush_icache();
 	viking_flush_dcache();
 	srmmu_flush_whole_tlb();
@@ -491,98 +528,56 @@ static void viking_invalidate_page(struct vm_area_struct *vmp, unsigned long pag
 /* Cypress invalidates. */
 static inline void cypress_invalidate_all(void)
 {
+	module_stats.invall++;
 	srmmu_flush_whole_tlb();
 }
 
 static void cypress_invalidate_mm(struct mm_struct *mm)
 {
-	unsigned long flags;
-	int cc, ncc = mm->context;
-
-	if(ncc == NO_CONTEXT)
-		return;
-
-	/* have context will travel... */
-	save_flags(flags); cli();
-	cc = srmmu_get_context();
-	if(cc != ncc)
-		srmmu_set_context(ncc);
-
-	cypress_flush_context(); /* POOF! */
-	srmmu_flush_whole_tlb(); /* POW! */
-
-	if(cc != ncc)
-		srmmu_set_context(cc);
-	restore_flags(flags);
+	module_stats.invmm++;
 }
+
 static void cypress_invalidate_range(struct mm_struct *mm, unsigned long start, unsigned long end)
 {
-	unsigned long flags, addr;
-	int cc, ncc = mm->context;
-
-	if(ncc == NO_CONTEXT)
-		return;
-
-	save_flags(flags); cli();
-	cc = srmmu_get_context();
-	if(cc != ncc)
-		srmmu_set_context(ncc);
-
-	/* XXX Inefficient, we don't do the best we can... XXX */
-	addr = start & SRMMU_PGDIR_MASK;
-	while(addr < end) {
-		cypress_flush_region(addr);
-		addr += SRMMU_PGDIR_SIZE;
-	}
-	srmmu_flush_whole_tlb();
-
-	if(cc != ncc)
-		srmmu_set_context(cc);
-	restore_flags(flags);
+	module_stats.invrnge++;
 }
 
 static void cypress_invalidate_page(struct vm_area_struct *vmp, unsigned long page)
 {
-	unsigned long flags;
-	int cc, ncc = vmp->vm_mm->context;
-
-	if(ncc == NO_CONTEXT)
-		return;
-
-	save_flags(flags); cli();
-	cc = srmmu_get_context();
-	if(cc != ncc)
-		srmmu_set_context(ncc);
-
-	cypress_flush_page(page);
-	srmmu_flush_whole_tlb();
-
-	if(cc != ncc)
-		srmmu_set_context(cc);
-	restore_flags(flags);
+	module_stats.invpg++;
 }
 
 /* Hypersparc invalidates. */
 static inline void hypersparc_invalidate_all(void)
 {
-
+	module_stats.invall++;
+	hyper_flush_all_combined();
 	hyper_flush_whole_icache();
 	srmmu_flush_whole_tlb();
 }
 
 static void hypersparc_invalidate_mm(struct mm_struct *mm)
 {
-
+	module_stats.invmm++;
+	hyper_flush_all_combined();
+	hyper_flush_whole_icache();
+	srmmu_flush_whole_tlb();
 }
 
 static void hypersparc_invalidate_range(struct mm_struct *mm, unsigned long start, unsigned long end)
 {
-
+	module_stats.invrnge++;
+	hyper_flush_all_combined();
+	hyper_flush_whole_icache();
+	srmmu_flush_whole_tlb();
 }
 
 static void hypersparc_invalidate_page(struct vm_area_struct *vmp, unsigned long page)
 {
-
+	module_stats.invpg++;
+	hyper_flush_all_combined();
+	hyper_flush_whole_icache();
+	srmmu_flush_whole_tlb();
 }
 
 static void srmmu_set_pte(pte_t *ptep, pte_t pteval)
@@ -687,7 +682,7 @@ static inline void srmmu_map_dvma_pages_for_iommu(struct iommu_struct *iommu)
 	iopte = iommu->page_table;
 	iopte += ((DVMA_VADDR - iommu->start) >> PAGE_SHIFT);
 	while(first <= last) {
-		iopte_val(*iopte++) = ((((first - PAGE_OFFSET) >> 4) & IOPTE_PAGE) |
+		iopte_val(*iopte++) = (((srmmu_v2p(first) >> 4) & IOPTE_PAGE) |
 				       (IOPTE_WRITE | IOPTE_VALID)) & ~(IOPTE_WAZ);
 		first += PAGE_SIZE;
 	}
@@ -749,7 +744,7 @@ unsigned long iommu_init(int iommund, unsigned long memory_start,
 	/* Initialize new table. */
 	memset(iommu->page_table, 0, ptsize);
 	srmmu_map_dvma_pages_for_iommu(iommu);
-	iommu->regs->base = (((unsigned long) iommu->page_table) - PAGE_OFFSET) >> 4;
+	iommu->regs->base = srmmu_v2p((unsigned long) iommu->page_table) >> 4;
 	srmmu_uncache_iommu_page_table((unsigned long) iommu->page_table, ptsize);
 	iommu_invalidate(iommu->regs);
 	invalidate_all();
@@ -786,7 +781,7 @@ static char *srmmu_get_scsi_buffer(char *vaddr, unsigned long len, struct linux_
 		panic("Could not find free iommu entry in get_scsi_buffer.");
 
 	vaddr = (char *) (start | offset);
-	iopte_val(*iopte) = ((((page - PAGE_OFFSET) >> 4) & IOPTE_PAGE) |
+	iopte_val(*iopte) = (((srmmu_v2p(page) >> 4) & IOPTE_PAGE) |
 		(IOPTE_WRITE | IOPTE_VALID)) & ~(IOPTE_WAZ);
 	iommu_invalidate(iommu->regs);
 	invalidate_all();
@@ -851,15 +846,60 @@ static void srmmu_free_kernel_stack(unsigned long stack)
 
 static unsigned long mempool;
 
+
+
+/* NOTE: All of this startup code assumes the low 16mb (approx.) of
+ *       kernel mappings are done with one single contiguous chunk of
+ *       ram.
+ */
+
+static unsigned long kbpage;
+
+static inline unsigned long srmmu_early_paddr(unsigned long vaddr)
+{
+	return ((vaddr - PAGE_OFFSET) + kbpage);
+}
+
+static inline void srmmu_early_pgd_set(pgd_t *pgdp, pmd_t *pmdp)
+{
+	srmmu_set_entry(pgdp, (SRMMU_ET_PTD | (srmmu_early_paddr((unsigned long) pmdp) >> 4)));
+}
+
+static inline void srmmu_early_pmd_set(pmd_t *pmdp, pte_t *ptep)
+{
+	srmmu_set_entry(pmdp, (SRMMU_ET_PTD | (srmmu_early_paddr((unsigned long) ptep) >> 4)));
+}
+
+static inline unsigned long srmmu_early_pgd_page(pgd_t pgd)
+{
+	return (((pgd_val(pgd) & SRMMU_PTD_PMASK) << 4) - kbpage) + PAGE_OFFSET;
+}
+
+static inline unsigned long srmmu_early_pmd_page(pmd_t pmd)
+{
+	return (((pmd_val(pmd) & SRMMU_PTD_PMASK) << 4) - kbpage) + PAGE_OFFSET;
+}
+
+static inline pmd_t *srmmu_early_pmd_offset(pgd_t *dir, unsigned long address)
+{
+	return (pmd_t *) srmmu_early_pgd_page(*dir) + ((address >> SRMMU_PMD_SHIFT) & (SRMMU_PTRS_PER_PMD - 1));
+}
+
+static inline pte_t *srmmu_early_pte_offset(pmd_t *dir, unsigned long address)
+{
+	return (pte_t *) srmmu_early_pmd_page(*dir) + ((address >> PAGE_SHIFT) & (SRMMU_PTRS_PER_PTE - 1));
+}
+
 /* Allocate a block of RAM which is aligned to its size.
  * This procedure can be used until the call to mem_init().
  */
-static void *srmmu_init_alloc(unsigned long *kbrk, unsigned size)
+static void *srmmu_init_alloc(unsigned long *kbrk, unsigned long size)
 {
-	register unsigned mask = size - 1;
-	register unsigned long ret;
+	unsigned long mask = size - 1;
+	unsigned long ret;
 
-	if(size==0) return 0x0;
+	if(!size)
+		return 0x0;
 	if(size & mask) {
 		prom_printf("panic: srmmu_init_alloc botch\n");
 		prom_halt();
@@ -880,12 +920,12 @@ static inline void srmmu_allocate_ptable_skeleton(unsigned long start, unsigned 
 		pgdp = srmmu_pgd_offset(init_task.mm, start);
 		if(srmmu_pgd_none(*pgdp)) {
 			pmdp = srmmu_init_alloc(&mempool, SRMMU_PMD_TABLE_SIZE);
-			srmmu_pgd_set(pgdp, pmdp);
+			srmmu_early_pgd_set(pgdp, pmdp);
 		}
-		pmdp = srmmu_pmd_offset(pgdp, start);
+		pmdp = srmmu_early_pmd_offset(pgdp, start);
 		if(srmmu_pmd_none(*pmdp)) {
 			ptep = srmmu_init_alloc(&mempool, SRMMU_PTE_TABLE_SIZE);
-			srmmu_pmd_set(pmdp, ptep);
+			srmmu_early_pmd_set(pmdp, ptep);
 		}
 		start = (start + SRMMU_PMD_SIZE) & SRMMU_PMD_MASK;
 	}
@@ -904,9 +944,11 @@ static inline void srmmu_inherit_prom_mappings(void)
 	unsigned long start, end;
 	unsigned long prompte;
 
-	start = KADB_DEBUGGER_BEGVM;
+	start = 0xfe400000; /* Fucking ss10/20's */
 	end = LINUX_OPPROM_ENDVM;
 	while(start < end) {
+		if(start == 0xfef00000)
+			start = KADB_DEBUGGER_BEGVM;
 		if(!(prompte = srmmu_hwprobe(start))) {
 			start += PAGE_SIZE;
 			continue;
@@ -937,9 +979,9 @@ static inline void srmmu_inherit_prom_mappings(void)
 		}
 		if(srmmu_pgd_none(*pgdp)) {
 			pmdp = srmmu_init_alloc(&mempool, SRMMU_PMD_TABLE_SIZE);
-			srmmu_pgd_set(pgdp, pmdp);
+			srmmu_early_pgd_set(pgdp, pmdp);
 		}
-		pmdp = srmmu_pmd_offset(pgdp, start);
+		pmdp = srmmu_early_pmd_offset(pgdp, start);
 		if(what == 2) {
 			prom_printf("Setting PMD level PTE, tell davem this code "
 				    "is actually being used addr=%08lx\n", start);
@@ -949,9 +991,9 @@ static inline void srmmu_inherit_prom_mappings(void)
 		}
 		if(srmmu_pmd_none(*pmdp)) {
 			ptep = srmmu_init_alloc(&mempool, SRMMU_PTE_TABLE_SIZE);
-			srmmu_pmd_set(pmdp, ptep);
+			srmmu_early_pmd_set(pmdp, ptep);
 		}
-		ptep = srmmu_pte_offset(pmdp, start);
+		ptep = srmmu_early_pte_offset(pmdp, start);
 		pte_val(*ptep) = prompte;
 		start += PAGE_SIZE;
 	}
@@ -982,36 +1024,125 @@ static inline void srmmu_map_dvma_pages_for_cpu(unsigned long first, unsigned lo
 
 static void srmmu_map_kernel(unsigned long start, unsigned long end)
 {
+	int srmmu_bank, phys_bank;
 	pgd_t *pgdp;
 	pmd_t *pmdp;
 	pte_t *ptep;
 
-	end = (PAGE_ALIGN(end) + PAGE_SIZE);
-	while(start < end) {
+	end = PAGE_ALIGN(end);
+
+	/* Copy over mappings prom already gave us. */
+	if(start == KERNBASE &&
+	   ((srmmu_hwprobe(start) & SRMMU_ET_MASK) != SRMMU_ET_PTE))
+		start += PAGE_SIZE;
+	while((srmmu_hwprobe(start) & SRMMU_ET_MASK) == SRMMU_ET_PTE) {
+		unsigned long tmp;
+
 		pgdp = srmmu_pgd_offset(init_task.mm, start);
-		if(srmmu_pgd_none(*pgdp)) {
-			pmdp = srmmu_init_alloc(&mempool, SRMMU_PMD_TABLE_SIZE);
-			srmmu_pgd_set(pgdp, pmdp);
-		}
-		pmdp = srmmu_pmd_offset(pgdp, start);
-		if(srmmu_pmd_none(*pmdp)) {
-			ptep = srmmu_init_alloc(&mempool, SRMMU_PTE_TABLE_SIZE);
-			srmmu_pmd_set(pmdp, ptep);
-		}
-		ptep = srmmu_pte_offset(pmdp, start);
-		*ptep = srmmu_mk_pte(start, SRMMU_PAGE_KERNEL);
+		pmdp = srmmu_early_pmd_offset(pgdp, start);
+		ptep = srmmu_early_pte_offset(pmdp, start);
+		tmp = srmmu_hwprobe(start);
+		tmp &= ~(0xff);
+		tmp |= (SRMMU_CACHE | SRMMU_PRIV | SRMMU_VALID);
+		pte_val(*ptep) = tmp;
 		start += PAGE_SIZE;
 	}
+
+	/* Ok, that was assumed to be one full bank, begin
+	 * construction of srmmu_map[].
+	 */
+	for(phys_bank = 0; sp_banks[phys_bank].num_bytes != 0; phys_bank++) {
+		if(kbpage >= sp_banks[phys_bank].base_addr &&
+		   (kbpage <
+		    (sp_banks[phys_bank].base_addr + sp_banks[phys_bank].num_bytes)))
+			break; /* found it */
+	}
+	srmmu_bank = 0;
+	srmmu_map[srmmu_bank].vbase = KERNBASE;
+	srmmu_map[srmmu_bank].pbase = sp_banks[phys_bank].base_addr;
+	srmmu_map[srmmu_bank].size = sp_banks[phys_bank].num_bytes;
+	if(kbpage != sp_banks[phys_bank].base_addr) {
+		srmmu_map[srmmu_bank].pbase +=
+			(kbpage - sp_banks[phys_bank].base_addr);
+		srmmu_map[srmmu_bank].size -=
+			(kbpage - sp_banks[phys_bank].base_addr);
+	}
+	/* Prom didn't map all of this first bank, fill
+	 * in the rest by hand.
+	 */
+	while(start < (srmmu_map[srmmu_bank].vbase + srmmu_map[srmmu_bank].size)) {
+		unsigned long pteval;
+
+		pgdp = srmmu_pgd_offset(init_task.mm, start);
+		pmdp = srmmu_early_pmd_offset(pgdp, start);
+		ptep = srmmu_early_pte_offset(pmdp, start);
+
+		pteval = (start - PAGE_OFFSET + srmmu_map[srmmu_bank].pbase) >> 4;
+		pteval |= (SRMMU_VALID | SRMMU_CACHE | SRMMU_PRIV);
+		pte_val(*ptep) = pteval;
+		start += PAGE_SIZE;
+	}
+
+	/* Mark this sp_bank invalid... */
+	sp_banks[phys_bank].base_addr |= 1;
+	srmmu_bank++;
+
+	/* Now, deal with what is left. */
+	while(start < end) {
+		unsigned long baddr;
+		int i, btg;
+
+		/* Find a usable cluster of physical ram. */
+		for(i=0; sp_banks[i].num_bytes != 0; i++)
+			if(!(sp_banks[i].base_addr & 1))
+				break;
+		if(sp_banks[i].num_bytes == 0)
+			break;
+
+		/* Add it to srmmu_map */
+		srmmu_map[srmmu_bank].vbase = start;
+		srmmu_map[srmmu_bank].pbase = sp_banks[i].base_addr;
+		srmmu_map[srmmu_bank].size = sp_banks[i].num_bytes;
+		srmmu_bank++;
+
+		btg = sp_banks[i].num_bytes;
+		baddr = sp_banks[i].base_addr;
+		while(btg) {
+			pgdp = srmmu_pgd_offset(init_task.mm, start);
+			pmdp = srmmu_early_pmd_offset(pgdp, start);
+			ptep = srmmu_early_pte_offset(pmdp, start);
+			pte_val(*ptep) = (SRMMU_VALID | SRMMU_CACHE | SRMMU_PRIV);
+			pte_val(*ptep) |= (baddr >> 4);
+
+			baddr += PAGE_SIZE;
+			start += PAGE_SIZE;
+			btg -= PAGE_SIZE;
+		}
+		sp_banks[i].base_addr |= 1;
+	}
+	if(start < end) {
+		prom_printf("weird, didn't use all of physical memory... ");
+		prom_halt();
+	}
+	for(phys_bank = 0; sp_banks[phys_bank].num_bytes != 0; phys_bank++)
+		sp_banks[phys_bank].base_addr &= ~1;
 }
 
 /* Paging initialization on the Sparc Reference MMU. */
 extern unsigned long free_area_init(unsigned long, unsigned long);
 extern unsigned long sparc_context_init(unsigned long, int);
 
+extern int physmem_mapped_contig;
+extern int linux_num_cpus;
+
+static void (*poke_srmmu)(void);
+
 unsigned long srmmu_paging_init(unsigned long start_mem, unsigned long end_mem)
 {
 	int i, cpunode;
 	char node_str[128];
+
+	physmem_mapped_contig = 0; /* for init.c:taint_real_pages() */
 
 	/* Find the number of contexts on the srmmu. */
 	cpunode = prom_getchild(prom_root_node);
@@ -1028,42 +1159,47 @@ unsigned long srmmu_paging_init(unsigned long start_mem, unsigned long end_mem)
 		prom_halt();
 	}
 		
-	prom_printf("Number of MMU contexts %d\n", num_contexts);
 	mempool = start_mem;
 	memset(swapper_pg_dir, 0, PAGE_SIZE);
-	srmmu_map_kernel(KERNBASE, end_mem);
+	kbpage = (srmmu_hwprobe(KERNBASE) & SRMMU_PTE_PMASK) << 4;
+	srmmu_allocate_ptable_skeleton(KERNBASE, end_mem);
 	srmmu_allocate_ptable_skeleton(IOBASE_VADDR, IOBASE_END);
 	srmmu_allocate_ptable_skeleton(DVMA_VADDR, DVMA_END);
+
+	/* Steal DVMA pages now, I still don't like how we waste all this. */
 	mempool = PAGE_ALIGN(mempool);
 	first_dvma_page = mempool;
 	last_dvma_page = (mempool + (DVMA_LEN) - PAGE_SIZE);
 	mempool = last_dvma_page + PAGE_SIZE;
-	srmmu_map_dvma_pages_for_cpu(first_dvma_page, last_dvma_page);
 
 	srmmu_inherit_prom_mappings();
+	srmmu_map_kernel(KERNBASE, end_mem);
+	srmmu_map_dvma_pages_for_cpu(first_dvma_page, last_dvma_page);
 	srmmu_context_table = srmmu_init_alloc(&mempool, num_contexts*sizeof(ctxd_t));
+	srmmu_ctx_table_phys = (ctxd_t *) srmmu_v2p((unsigned long) srmmu_context_table);
 	for(i = 0; i < num_contexts; i++)
 		srmmu_ctxd_set(&srmmu_context_table[i], swapper_pg_dir);
 
-	prom_printf("Taking over MMU from PROM.\n");
 	invalidate_all();
-	srmmu_set_ctable_ptr(((unsigned)srmmu_context_table) - PAGE_OFFSET);
+	srmmu_set_ctable_ptr((unsigned long) srmmu_ctx_table_phys);
 	nop(); nop(); nop(); nop(); nop(); nop(); nop(); nop();
 	nop(); nop(); nop(); nop(); nop(); nop(); nop(); nop();
 	nop(); nop(); nop(); nop(); nop(); nop(); nop(); nop();
 	invalidate_all();
+	poke_srmmu();
 
 	start_mem = PAGE_ALIGN(mempool);
 	start_mem = sparc_context_init(start_mem, num_contexts);
 	start_mem = free_area_init(start_mem, end_mem);
 
-	prom_printf("survived...\n");
 	return PAGE_ALIGN(start_mem);
 }
+
 
 /* Test the WP bit on the Sparc Reference MMU. */
 void srmmu_test_wp(void)
 {
+#if 0
 	pgd_t *pgdp;
 	
 	wp_works_ok = -1;
@@ -1079,11 +1215,28 @@ void srmmu_test_wp(void)
 
 	pgdp = srmmu_pgd_offset(init_task.mm, 0x0);
 	pgd_val(*pgdp) = 0x0;
+#else
+	wp_works_ok = 1;
+#endif
 }
+
+static char srmmuinfo[512];
 
 static char *srmmu_mmu_info(void)
 {
-	return "";
+	sprintf(srmmuinfo, "MMU type\t: %s\n"
+		"invall\t\t: %d\n"
+		"invmm\t\t: %d\n"
+		"invrnge\t\t: %d\n"
+		"invpg\t\t: %d\n"
+		"contexts\t: %d\n",
+		srmmu_name,
+		module_stats.invall,
+		module_stats.invmm,
+		module_stats.invrnge,
+		module_stats.invpg,
+		num_contexts);
+	return srmmuinfo;
 }
 
 static void srmmu_update_mmu_cache(struct vm_area_struct * vma, unsigned long address, pte_t pte)
@@ -1104,8 +1257,7 @@ static void srmmu_exit_hook(void)
 	}
 }
 
-static void
-srmmu_flush_hook(void)
+static void srmmu_flush_hook(void)
 {
 	if(current->tss.flags & SPARC_FLAG_KTHREAD) {
 		alloc_context(current->mm);
@@ -1121,56 +1273,76 @@ void srmmu_is_bad(void)
 	prom_halt();
 }
 
+void poke_hypersparc(void)
+{
+	unsigned long mreg = srmmu_get_mmureg();
+	unsigned long addr;
+
+	/* Invalidate combined cache tags. */
+	for(addr = 0; addr < hyper_cache_size; addr += 32)
+		__asm__ __volatile("sta %%g0, [%0] 0xe\n\t" : :
+				   "r" (addr));
+
+	/* Keep things sane for now, cache in write-through mode. */
+	mreg &= ~(HYPERSPARC_CWENABLE | HYPERSPARC_CMODE | HYPERSPARC_WBENABLE);
+	mreg |= (HYPERSPARC_CENABLE);
+	srmmu_set_mmureg(mreg);
+
+	/* Carefully... very carefully... enable the ICACHE. */
+	hyper_flush_whole_icache();
+	put_ross_icr(0x2);
+	hyper_flush_whole_icache();
+	put_ross_icr(0x3);
+}
+
+extern unsigned long hyper_lowflush;
+
 void init_hypersparc(void)
 {
 	unsigned long mreg = srmmu_get_mmureg();
 
-	prom_printf("HyperSparc MMU detected.\n");
+	srmmu_name = "ROSS HyperSparc";
 	if(mreg & HYPERSPARC_CSIZE)
 		hyper_cache_size = (256 * 1024);
 	else
 		hyper_cache_size = (128 * 1024);
 
-	srmmu_modtype = HyperSparc;
-	hwbug_bitmask |= HWBUG_VACFLUSH_BITROT;
-
-	hyper_flush_whole_icache();
-	hyper_flush_all_combined();
-
-	/* Keep things sane for now, cache in write-through mode. */
-	mreg &= ~(HYPERSPARC_CWENABLE | HYPERSPARC_CMODE | HYPERSPARC_WBENABLE);
-	mreg |= HYPERSPARC_CENABLE;
-	srmmu_set_mmureg(mreg);
-	put_ross_icr(get_ross_icr() | 0x3);
 	invalidate_all = hypersparc_invalidate_all;
 	invalidate_mm = hypersparc_invalidate_mm;
 	invalidate_page = hypersparc_invalidate_page;
 	invalidate_range = hypersparc_invalidate_range;
+	poke_srmmu = poke_hypersparc;
+	hyper_lowflush = 0xc0a00620; /* wheee... */
 }
 
-void init_cypress_common(void)
+void poke_cypress(void)
 {
 	unsigned long mreg = srmmu_get_mmureg();
 
 	mreg &= ~CYPRESS_CMODE;
 	mreg |= CYPRESS_CENABLE;
 	srmmu_set_mmureg(mreg);
+}
+
+void init_cypress_common(void)
+{
 	invalidate_all = cypress_invalidate_all;
 	invalidate_mm = cypress_invalidate_mm;
 	invalidate_page = cypress_invalidate_page;
 	invalidate_range = cypress_invalidate_range;
+	poke_srmmu = poke_cypress;
 }
 
 void init_cypress_604(void)
 {
-	prom_printf("Cypress 604(UP) MMU detected.\n");
+	srmmu_name = "ROSS Cypress-604(UP)";
 	srmmu_modtype = Cypress;
 	init_cypress_common();
 }
 
 void init_cypress_605(unsigned long mrev)
 {
-	prom_printf("Cypress 605(MP) MMU detected.\n");
+	srmmu_name = "ROSS Cypress-605(MP)";
 	if(mrev == 0xe) {
 		srmmu_modtype = Cypress_vE;
 		hwbug_bitmask |= HWBUG_COPYBACK_BROKEN;
@@ -1185,17 +1357,36 @@ void init_cypress_605(unsigned long mrev)
 	init_cypress_common();
 }
 
+void poke_swift(void)
+{
+	unsigned long mreg = srmmu_get_mmureg();
+
+	/* Clear any crap from the cache or else... */
+	swift_idflash_clear();
+	mreg |= (SWIFT_IE | SWIFT_DE); /* I & D caches on */
+
+	/* The Swift branch folding logic is completely broken.  At
+	 * trap time, if things are just right, if can mistakedly
+	 * thing that a trap is coming from kernel mode when in fact
+	 * it is coming from user mode (it misexecutes the branch in
+	 * the trap code).  So you see things like crashme completely
+	 * hosing your machine which is completely unacceptable.  Turn
+	 * this crap off... nice job Fujitsu.
+	 */
+	mreg &= ~(SWIFT_BF);
+	srmmu_set_mmureg(mreg);
+}
+
 #define SWIFT_MASKID_ADDR  0x10003018
 void init_swift(void)
 {
 	unsigned long swift_rev;
-	unsigned long mreg = srmmu_get_mmureg();
 
 	__asm__ __volatile__("lda [%1] %2, %0\n\t"
 			     "srl %0, 0x18, %0\n\t" :
 			     "=r" (swift_rev) :
 			     "r" (SWIFT_MASKID_ADDR), "i" (ASI_M_BYPASS));
-	prom_printf("Swift MMU detected revision %02x.\n", swift_rev);
+	srmmu_name = "Fujitsu Swift";
 	switch(swift_rev) {
 	case 0x11:
 	case 0x20:
@@ -1233,21 +1424,6 @@ void init_swift(void)
 		srmmu_modtype = Swift_ok;
 		break;
 	};
-	/* Clear any crap from the cache or else... */
-	swift_idflash_clear();
-	mreg |= (SWIFT_IE | SWIFT_DE); /* I & D caches on */
-
-	/* The Swift branch folding logic is completely broken.  At
-	 * trap time, if things are just right, if can mistakedly
-	 * thing that a trap is coming from kernel mode when in fact
-	 * it is coming from user mode (it misexecutes the branch in
-	 * the trap code).  So you see things like crashme completely
-	 * hosing your machine which is completely unacceptable.  Turn
-	 * this crap off... nice job Fujitsu.
-	 */
-	mreg &= ~(SWIFT_BF);
-	srmmu_set_mmureg(mreg);
-
 	invalidate_all = swift_invalidate_all;
 	invalidate_mm = swift_invalidate_mm;
 	invalidate_page = swift_invalidate_page;
@@ -1256,77 +1432,87 @@ void init_swift(void)
 	/* Are you now convinced that the Swift is one of the
 	 * biggest VLSI abortions of all time?  Bravo Fujitsu!
 	 */
+	poke_srmmu = poke_swift;
 }
 
-void init_tsunami(unsigned long mreg)
+void poke_tsunami(void)
+{
+	unsigned long mreg = srmmu_get_mmureg();
+
+	tsunami_invalidate_icache();
+	tsunami_invalidate_dcache();
+	mreg &= ~TSUNAMI_ITD;
+	mreg |= (TSUNAMI_IENAB | TSUNAMI_DENAB);
+	srmmu_set_mmureg(mreg);
+}
+
+void init_tsunami(void)
 {
 	/* Tsunami's pretty sane, Sun and TI actually got it
 	 * somewhat right this time.  Fujitsu should have
 	 * taken some lessons from them.
 	 */
 
-	prom_printf("Tsunami MMU detected.\n");
+	srmmu_name = "TI Tsunami";
 	srmmu_modtype = Tsunami;
-	tsunami_invalidate_icache();
-	tsunami_invalidate_dcache();
-	mreg &= ~TSUNAMI_ITD;
-	mreg |= (TSUNAMI_IENAB | TSUNAMI_DENAB);
-	srmmu_set_mmureg(mreg);
 	invalidate_all = tsunami_invalidate_all;
 	invalidate_mm = tsunami_invalidate_mm;
 	invalidate_page = tsunami_invalidate_page;
 	invalidate_range = tsunami_invalidate_range;
+	poke_srmmu = poke_tsunami;
 }
 
-void init_viking(unsigned long psr_vers, unsigned long mod_rev)
+static int viking_mxcc_present;
+
+void poke_viking(void)
+{
+	unsigned long mreg = srmmu_get_mmureg();
+
+	if(viking_mxcc_present) {
+		unsigned long mxcc_control;
+
+		__asm__ __volatile__("set -1, %%g2\n\t"
+				     "set -1, %%g3\n\t"
+				     "stda %%g2, [%1] %2\n\t"
+				     "lda [%3] %2, %0\n\t" :
+				     "=r" (mxcc_control) :
+				     "r" (MXCC_EREG), "i" (ASI_M_MXCC),
+				     "r" (MXCC_CREG));
+		mxcc_control |= MXCC_CTL_ECE;
+		mxcc_control &= ~(MXCC_CTL_PRE | MXCC_CTL_MCE);
+		__asm__ __volatile__("sta %0, [%1] %2\n\t" : :
+				     "r" (mxcc_control), "r" (MXCC_CREG),
+				     "i" (ASI_M_MXCC));
+		mreg |= VIKING_TCENABLE;
+	} else {
+		mreg &= ~(VIKING_TCENABLE);
+	}
+
+	/* prefetch is not safe, for now... */
+	mreg |= (VIKING_DCENABLE | VIKING_ICENABLE);
+	mreg |= (VIKING_SBENABLE);
+	mreg &= ~(VIKING_PSO | VIKING_ACENABLE);
+	srmmu_set_mmureg(mreg);
+}
+
+void init_viking(void)
 {
 	unsigned long mreg = srmmu_get_mmureg();
 
 	/* Ahhh, the viking.  SRMMU VLSI abortion number two... */
 
-	prom_printf("Viking MMU detected.\n");
-	if(!psr_vers && ! mod_rev) {
-		srmmu_modtype = Viking_12;
-		hwbug_bitmask |= (HWBUG_MODIFIED_BITROT | HWBUG_PC_BADFAULT_ADDR);
-
-		/* On a fault, the chip gets entirely confused.  It will
-		 * do one of two things.  Either it will set the modified
-		 * bit for a read-only page (!!!) or it will improperly
-		 * report a fault when a dcti/loadstore sequence is the
-		 * last two instructions on a page.  Oh baby...
-		 */
+	if(mreg & VIKING_MMODE) {
+		srmmu_name = "TI Viking";
+		viking_mxcc_present = 0;
 	} else {
-		if(psr_vers) {
-			srmmu_modtype = Viking_2x;
-			hwbug_bitmask |= HWBUG_PC_BADFAULT_ADDR; /* see above */
-		} else {
-			if(mod_rev == 1) {
-				srmmu_modtype = Viking_30;
-				hwbug_bitmask |= HWBUG_PACINIT_BITROT;
-
-				/* At boot time the physical cache
-				 * has cherry bombs in it, so you
-				 * have to scrape it by hand before
-				 * enabling it.  Nice CAD tools guys.
-				 */
-			} else {
-				if(mod_rev < 8)
-					srmmu_modtype = Viking_35;
-				else
-					srmmu_modtype = Viking_new;
-			}
-		}
+		srmmu_name = "TI Viking/MXCC";
+		viking_mxcc_present = 1;
 	}
-	/* XXX Dave, play with the MXCC you pinhead XXX */
-	viking_flush_icache();
-	viking_flush_dcache();
-	mreg |= (VIKING_DCENABLE | VIKING_ICENABLE | VIKING_SBENABLE |
-		 VIKING_TCENABLE | VIKING_DPENABLE);
-	srmmu_set_mmureg(mreg);
 	invalidate_all = viking_invalidate_all;
 	invalidate_mm = viking_invalidate_mm;
 	invalidate_page = viking_invalidate_page;
 	invalidate_range = viking_invalidate_range;
+	poke_srmmu = poke_viking;
 }
 
 /* Probe for the srmmu chip version. */
@@ -1378,13 +1564,13 @@ static void get_srmmu_type(void)
 	if(psr_typ == 4 &&
 	   ((psr_vers == 0) ||
 	    ((psr_vers == 1) && (mod_typ == 0) && (mod_rev == 0)))) {
-		init_viking(psr_vers, mod_rev);
+		init_viking();
 		return;
 	}
 
 	/* Finally the Tsunami. */
 	if(psr_typ == 4 && psr_vers == 1 && (mod_typ || mod_rev)) {
-		init_tsunami(mreg);
+		init_tsunami();
 		return;
 	}
 
@@ -1421,8 +1607,6 @@ static void patch_window_trap_handlers(void)
 /* Load up routines and constants for sun4m mmu */
 void ld_mmu_srmmu(void)
 {
-	prom_printf("Loading srmmu MMU routines\n");
-
 	/* First the constants */
 	pmd_shift = SRMMU_PMD_SHIFT;
 	pmd_size = SRMMU_PMD_SIZE;

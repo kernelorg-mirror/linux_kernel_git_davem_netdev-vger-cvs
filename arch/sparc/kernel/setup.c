@@ -1,4 +1,4 @@
-/*  $Id: setup.c,v 1.55 1996-03-07 06:26:54 davem Exp $
+/*  $Id: setup.c,v 1.56 1996-03-12 17:47:41 davem Exp $
  *  linux/arch/sparc/kernel/setup.c
  *
  *  Copyright (C) 1995  David S. Miller (davem@caip.rutgers.edu)
@@ -177,7 +177,7 @@ static struct pt_regs fake_swapper_regs = { 0, 0, 0, 0, { 0, } };
 void setup_arch(char **cmdline_p,
 	unsigned long * memory_start_p, unsigned long * memory_end_p)
 {
-	int total, i, panic_stuff[2];
+	int total, i, panic_stuff[2], packed;
 
 	/* Always reboot on panic, but give 5 seconds to hit L1-A
 	 * and look at debugging info if desired.
@@ -200,20 +200,25 @@ void setup_arch(char **cmdline_p,
 	if(!strcmp(&cputypval,"sun4e")) { sparc_cpu_model=sun4e; }
 	if(!strcmp(&cputypval,"sun4u")) { sparc_cpu_model=sun4u; }
 	printk("ARCH: ");
+	packed = 0;
 	switch(sparc_cpu_model)
 	  {
 	  case sun4c:
 		  printk("SUN4C\n");
 		  sun4c_probe_vac();
+		  packed = 0;
 		  break;
           case sun4m:
 		  printk("SUN4M\n");
+		  packed = 1;
 		  break;
 	  case sun4d:
 		  printk("SUN4D\n");
+		  packed = 1;
 		  break;
 	  case sun4e:
 		  printk("SUN4E\n");
+		  packed = 0;
 		  break;
 	  case sun4u:
 		  printk("SUN4U\n");
@@ -238,18 +243,18 @@ void setup_arch(char **cmdline_p,
 	load_mmu();
 	total = prom_probe_memory();
 	*memory_start_p = (((unsigned long) &end));
-#if 0
-	prom_printf("Physical Memory: %d bytes (in hex %08lx)\n", (int) total,
-		    (unsigned long) total);
-#endif
 
-	for(i=0; sp_banks[i].num_bytes != 0; i++) {
-#if 0
-		printk("Bank %d:  base 0x%x  bytes %d\n", i,
-			    (unsigned int) sp_banks[i].base_addr, 
-			    (int) sp_banks[i].num_bytes);
-#endif
-		end_of_phys_memory = sp_banks[i].base_addr + sp_banks[i].num_bytes;
+	if(!packed) {
+		for(i=0; sp_banks[i].num_bytes != 0; i++)
+			end_of_phys_memory = sp_banks[i].base_addr +
+				sp_banks[i].num_bytes;
+	} else {
+		unsigned int sum = 0;
+
+		for(i = 0; sp_banks[i].num_bytes != 0; i++)
+			sum += sp_banks[i].num_bytes;
+
+		end_of_phys_memory = sum;
 	}
 
 	prom_setsync(prom_sync_me);

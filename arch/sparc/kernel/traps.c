@@ -1,4 +1,4 @@
-/* $Id: traps.c,v 1.33 1996-03-07 06:27:07 davem Exp $
+/* $Id: traps.c,v 1.34 1996-03-12 17:47:45 davem Exp $
  * arch/sparc/kernel/traps.c
  *
  * Copyright 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -251,17 +251,18 @@ void handle_hw_divzero(struct pt_regs *regs, unsigned long pc, unsigned long npc
 extern void sparc_cpu_startup(void);
 
 extern int linux_num_cpus;
-extern pgd_t **srmmu_context_table;
+extern ctxd_t *srmmu_ctx_table_phys;
 
 int linux_smp_still_initting;
 unsigned int thiscpus_tbr;
 int thiscpus_mid;
+static struct linux_prom_registers ctx_reg;
 
 void trap_init(void)
 {
-	struct linux_prom_registers ctx_reg;
 	int i;
 
+	prom_printf("TRAP INIT\n");
 	if(linux_num_cpus == 1) {
 		printk("trap_init: Uniprocessor detected.\n");
 		return;
@@ -271,18 +272,22 @@ void trap_init(void)
 		prom_printf("trap_init: Cannot continue, bailing out.\n");
 		prom_halt();
 	}
+
 	/* Ok, we are on a sun4m with multiple cpu's */
+
+#if 0
 	prom_printf("trap_init: Multiprocessor detected, initiating CPU-startup. cpus=%d\n",
 	       linux_num_cpus);
 	linux_smp_still_initting = 1;
 	ctx_reg.which_io = 0x0;  /* real ram */
-	ctx_reg.phys_addr = (char *) (((unsigned long) srmmu_context_table) - PAGE_OFFSET);
+	ctx_reg.phys_addr = (char *) srmmu_ctx_table_phys;
 	ctx_reg.reg_size = 0x0;
 	/* This basically takes every cpu, loads up our Linux context table
 	 * into it's context table pointer register, inits it at the low level
 	 * and then makes it spin in an endless loop...
 	 */
 	for(i=0; i<linux_num_cpus; i++) {
+		prom_printf("trying to startup cpu %d\n", i);
 		if((linux_cpus[i].mid & (~8)) != 0x0) {
 			static int cpuid = 0;
 			cpuid = (linux_cpus[i].mid & (~8));
@@ -290,6 +295,10 @@ void trap_init(void)
 			thiscpus_mid = linux_cpus[i].mid;
 			thiscpus_tbr = (unsigned int)
 				percpu_table[cpuid].trap_table;
+			prom_printf("calling prom_startcpu <cnode=%08lx, &creg=%p>",
+				    (unsigned long) linux_cpus[i].prom_node,
+				    &ctx_reg);
+			prom_getchar();
 			prom_startcpu(linux_cpus[i].prom_node, &ctx_reg, 0x0,
 				      (char *) sparc_cpu_startup);
 			prom_printf("Waiting for cpu %d to start up...\n", i);
@@ -302,6 +311,9 @@ void trap_init(void)
 			}
 		}
 	}
+	prom_printf("Dont trying to start cpus...\n");
+	prom_getchar();
 
 	linux_smp_still_initting = 1;
+#endif
 }
