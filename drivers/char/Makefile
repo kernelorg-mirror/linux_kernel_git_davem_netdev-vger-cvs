@@ -393,14 +393,19 @@ else
   endif
 endif                                             
 
+ifeq ($(CONFIG_RADIO_SF16FMI),y)
+L_OBJS += radio-sf16fmi.o
+else
+  ifeq ($(CONFIG_RADIO_SF16FMI),m)
+  M_OBJS += radio-sf16fmi.o
+  endif
+endif                                             
+
 ifeq ($(CONFIG_MISC_RADIO),y)
 L_OBJS += radio.o
   ifeq ($(CONFIG_RADIO_RTRACK),y)
   L_OBJS += rtrack.o
   endif
-  ifeq ($(CONFIG_RADIO_AZTECH),y)
-  L_OBJS += aztech.o
-  endif                                             
 endif
 
 ifeq ($(CONFIG_QIC02_TAPE),y)
