@@ -1,4 +1,4 @@
-/*  $Id: init.c,v 1.66 1998-02-20 18:14:46 jj Exp $
+/*  $Id: init.c,v 1.67 1998-02-24 17:02:59 jj Exp $
  *  arch/sparc64/mm/init.c
  *
  *  Copyright (C) 1996,1997 David S. Miller (davem@caip.rutgers.edu)
@@ -425,14 +425,10 @@ void mmu_release_scsi_sgl(struct mmu_sglist *sg, int sz, struct linux_sbus *sbus
 	spin_unlock_irqrestore(&iommu->iommu_lock, flags);
 }
 
-static char sfmmuinfo[512];
-
-char *mmu_info(void)
+int mmu_info(char *buf)
 {
 	/* We'll do the rest later to make it nice... -DaveM */
-	sprintf(sfmmuinfo, "MMU Type\t: Spitfire\n");
-
-	return sfmmuinfo;
+	return sprintf(buf, "MMU Type\t: Spitfire\n");
 }
 
 static unsigned long mempool;
