@@ -404,8 +404,13 @@ extern __inline__ pgd_t *get_pgd_fast(void)
 
 extern __inline__ void free_pgd_fast(pgd_t *pgd)
 {
-	/* Is clearing of the self-mapping necessary?
-	   Need an Alpha to check it. -jj */
+        /* If we are going to use the same page table cache for both
+           pgd's and pte's we must do the following.  */
+#define USER_PGD_ENTRIES        (TASK_SIZE / PGDIR_SIZE)
+        memset(pgd + USER_PGD_ENTRIES, 0,
+               (PTRS_PER_PGD - USER_PGD_ENTRIES) * sizeof (pgd_t));
+#undef USER_PGD_ENTRIES
+
 	pgd_val(pgd[PTRS_PER_PGD]) = 0;
 	*(unsigned long *)pgd = (unsigned long) pte_quicklist;
 	pte_quicklist = (unsigned long *) pgd;
