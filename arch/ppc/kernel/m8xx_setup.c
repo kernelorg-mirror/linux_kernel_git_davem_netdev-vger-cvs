@@ -1,5 +1,5 @@
 /*
- * $Id: mbx_setup.c,v 1.8 1999/04/05 20:21:29 cort Exp $
+ * $Id: m8xx_setup.c,v 1.1 1999/09/14 05:30:23 dmalek Exp $
  *
  *  linux/arch/ppc/kernel/setup.c
  *
@@ -282,7 +282,7 @@ m8xx_init_IRQ(void)
 	cpm_interrupt_init();
         unmask_irq(CPM_INTERRUPT);
 
-#ifdef CONFIG_MBX
+#if defined(CONFIG_PCI)
         for ( i = NR_SIU_INTS ; i < (NR_SIU_INTS + NR_8259_INTS) ; i++ )
                 irq_desc[i].ctl = &i8259_pic;
         i8259_pic.irq_offset = NR_SIU_INTS;
