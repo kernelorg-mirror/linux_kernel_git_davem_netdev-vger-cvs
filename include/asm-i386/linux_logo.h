@@ -1,4 +1,4 @@
-/* $Id: linux_logo.h,v 1.1 1997/12/25 21:04:14 geert Exp $
+/* $Id: linux_logo.h,v 1.2 1998/05/04 14:20:51 jj Exp $
  * include/asm-i386/linux_logo.h: This is a linux logo
  *                                to be displayed on boot.
  *
@@ -50,6 +50,28 @@ unsigned char *linux_serial_image __initdata = "\n"
 " \"~^^~         ^~~^\n"
 "\n";
 
+/* The following created by Andrew Apted, May 1998 */
+
+unsigned char *linux_mda_image __initdata = "\n"
+"LINUX/IA32..........................\n"
+"::::::::::::::        ::::::::::::::\n"
+"::::::::::::             :::::::::::\n"
+"::::::::::::  ##   ##    :::::::::::\n"
+":::::::::::: # xxxx ##   :::::::::::\n"
+":::::::::::: xxxxxxxxx    ::::::::::\n"
+":::::::::::: ##xxx####     :::::::::\n"
+"::::::::::: ###########     ::::::::\n"
+":::::::::  #############      ::::::\n"
+"::::::::  ###############      :::::\n"
+"::::::   #################      ::::\n"
+"::::::  ##################      ::::\n"
+":::::xxx##################      ::::\n"
+":::xxxxxx  #############xxx   xxx:::\n"
+"xxxxxxxxxxx   ##########xxxxxxxxxx::\n"
+"xxxxxxxxxxxx ########## xxxxxxxxxxxx\n"
+"xxxxxxxxxxxxx#######    xxxxxxxxxxx:\n"
+":::::xxxxxxxx:::::::::::xxxxxx::::::\n\n";
+
 #else
 
 /* prototypes only */
@@ -63,6 +85,7 @@ extern unsigned char linux_logo16_green[];
 extern unsigned char linux_logo16_blue[];
 extern unsigned char linux_logo16[];
 extern unsigned char *linux_serial_image;
+extern unsigned char *linux_mda_image;
 
 extern int (*console_show_logo)(void);
 

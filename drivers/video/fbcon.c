@@ -528,16 +528,19 @@ static void fbcon_cursor(struct vc_data *conp, int mode)
     int unit = conp->vc_num;
     struct display *p = &fb_display[unit];
 
+    /* do we have a hardware cursor ? */
+    if (p->dispsw->cursor) {
+	p->cursor_x = conp->vc_x;
+	p->cursor_y = conp->vc_y;
+	p->dispsw->cursor(p, mode, p->cursor_x, real_y(p, p->cursor_y));
+	return;
+    }
+
     /* Avoid flickering if there's no real change. */
     if (p->cursor_x == conp->vc_x && p->cursor_y == conp->vc_y &&
 	(mode == CM_ERASE) == !cursor_on)
 	return;
 
-    if (p->dispsw->cursor) {
-	p->cursor_x = conp->vc_x;
-	p->cursor_y = conp->vc_y;
-	p->dispsw->cursor(p, mode, p->cursor_x, real_y(p, p->cursor_y));
-    } else {
 	if (CURSOR_UNDRAWN ())
 	    p->dispsw->revc(p, p->cursor_x, real_y(p, p->cursor_y));
 	p->cursor_x = conp->vc_x;
@@ -554,7 +557,6 @@ static void fbcon_cursor(struct vc_data *conp, int mode)
 		cursor_on = 1;
 		break;
 	}
-    }
 }
 
 
@@ -1337,7 +1339,9 @@ __initfunc(static int fbcon_show_logo( void ))
 #endif
 #if defined(CONFIG_FBCON_MFB) || defined(CONFIG_FBCON_AFB) || \
     defined(CONFIG_FBCON_ILBM)
-    if (depth == 1) {
+    if (depth == 1 && (p->type == FB_TYPE_PACKED_PIXELS ||
+		       p->type == FB_TYPE_PLANES ||
+		       p->type == FB_TYPE_INTERLEAVED_PLANES)) {
 	/* monochrome */
 	unsigned char inverse = p->inverse ? 0x00 : 0xff;
 
@@ -1350,6 +1354,21 @@ __initfunc(static int fbcon_show_logo( void ))
 	}
 
 	done = 1;
+    }
+#endif
+#ifdef CONFIG_FBCON_VGA
+    if (depth == 1 && p->type == FB_TYPE_VGA_TEXT) {
+
+        int height = 0;
+        char *p;
+    
+        printk(linux_mda_image);
+
+        for (p = linux_mda_image; *p; p++)
+            if (*p == '\n')
+                height++;
+
+        return height;
     }
 #endif
     /* Modes not yet supported: packed pixels with depth != 8 (does such a

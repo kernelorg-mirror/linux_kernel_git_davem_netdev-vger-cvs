@@ -592,7 +592,7 @@ __initfunc(void vgafb_init(void))
     disp.ypanstep = fb_fix.ypanstep;
     disp.ywrapstep = fb_fix.ywrapstep;
     disp.line_length = fb_fix.line_length;
-    disp.can_soft_blank = 1;
+    disp.can_soft_blank = vga_can_do_color;
     disp.inverse = 0;
     disp.dispsw = &fbcon_vgafb;
 
