@@ -1,4 +1,4 @@
-/* $Id: btfixup.c,v 1.1 1998-02-05 14:19:30 jj Exp $
+/* $Id: btfixup.c,v 1.2 1998-02-06 08:01:18 jj Exp $
  * btfixup.c: Boot time code fixup and relocator, so that
  * we can get rid of most indirect calls to achieve single
  * image sun4c and srmmu kernel.
@@ -111,8 +111,8 @@ __initfunc(void btfixup(void))
 							*addr = 0x40000000 | ((p[1] - (unsigned)addr) >> 2);
 						else if ((insn & 0xc1c00000) == 0x01000000) /* SETHI */
 							*addr = (insn & 0xffc00000) | (p[1] >> 10);
-						else if ((insn & 0xc1f82000) == 0x80102000) /* OR X, i, Y */
-							*addr = (insn & 0xffffe000) | (p[1] & 0x1fff);
+						else if ((insn & 0xc1f82000) == 0x80102000) /* OR X, %LO(i), Y */
+							*addr = (insn & 0xffffe000) | (p[1] & 0x3ff);
 						else {
 							prom_printf(insn_f, p, addr, insn);
 							prom_halt();
@@ -148,11 +148,11 @@ __initfunc(void btfixup(void))
 						*addr = (insn & 0x3e000000) | 0x01000000 | (p[1] >> 10);
 					break;
 				case 'i':	/* INT */
-					if ((insn & 0xc1c00000) == 0x01000000)
+					if ((insn & 0xc1c00000) == 0x01000000) /* %HI */
 						*addr = (insn & 0xffc00000) | (p[1] >> 10);
 					else if ((insn & 0x80002000) == 0x80002000 &&
-					         (insn & 0x18000000) != 0x18000000)
-						*addr = (insn & 0xffffe000) | (p[1] & 0x1fff);
+					         (insn & 0x18000000) != 0x18000000) /* %LO */
+						*addr = (insn & 0xffffe000) | (p[1] & 0x3ff);
 					else {
 						prom_printf(insn_i, p, addr, insn);
 						prom_halt();
