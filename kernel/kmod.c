@@ -108,7 +108,9 @@ int exec_usermodehelper(char *program_path, char *argv[], char *envp[])
 	}
 
 	/* Drop the "current user" thing */
-	free_uid(current);
+	free_uid(current->user);
+	current->user = INIT_USER;
+	atomic_inc(&current->user->__count);
 
 	/* Give kmod all effective privileges.. */
 	current->uid = current->euid = current->fsuid = 0;
