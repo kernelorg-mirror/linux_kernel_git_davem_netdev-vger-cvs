@@ -688,7 +688,15 @@ __initfunc(void
 void chrp_progress(char *s, unsigned short hex)
 {
 	extern unsigned int rtas_data;
+	unsigned long width;
+	struct device_node *root;
+	char *os = s;
 	
+	if ( (root = find_path_device("/rtas")) )
+		width = *(unsigned long *)get_property(root, "ibm,display-line-length", NULL);
+	else
+		width = 0x10;
+
 	if ( (_machine != _MACH_chrp) || !rtas_data )
 		return;
 	if ( call_rtas( "display-character", 1, 1, NULL, '\r' ) )
@@ -696,6 +704,11 @@ void chrp_progress(char *s, unsigned short hex)
 		/* assume no display-character RTAS method - use hex display */
 		return;
 	}
-	while ( *s )
-		call_rtas( "display-character", 1, 1, NULL, *s++ );
+	while ( *os )
+		call_rtas( "display-character", 1, 1, NULL, *os++ );
+	/* scan back for the last newline or carriage return */
+	for ( os-- ; (*os != '\n') && (*os != '\r') && (os > s) ; os--, width-- )
+		/* nothing */ ;
+	/*while ( width-- )*/
+	call_rtas( "display-character", 1, 1, NULL, ' ' );
 }
