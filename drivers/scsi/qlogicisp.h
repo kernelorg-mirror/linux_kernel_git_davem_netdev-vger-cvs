@@ -17,10 +17,13 @@
 /* Renamed and updated to 1.3.x by Michael Griffith <grif@cs.ucr.edu> */
 
 /*
- * $Date: 1995/09/22 02:32:56 $
- * $Revision: 0.5 $
+ * $Date: 1996/05/20 05:49:47 $
+ * $Revision: 1.1 $
  *
- * $Log: isp1020.h,v $
+ * $Log: qlogicisp.h,v $
+ * Revision 1.1  1996/05/20 05:49:47  davem
+ * Merge to pre206
+ *
  * Revision 0.5  1995/09/22  02:32:56  root
  * do auto request sense
  *
@@ -48,12 +51,14 @@ int isp1020_release(struct Scsi_Host *);
 const char * isp1020_info(struct Scsi_Host *);
 int isp1020_queuecommand(Scsi_Cmnd *, void (* done)(Scsi_Cmnd *));
 int isp1020_abort(Scsi_Cmnd *);
-int isp1020_reset(Scsi_Cmnd *);
-int isp1020_biosparam(Disk *, int, int[]);
+int isp1020_reset(Scsi_Cmnd *, unsigned int);
+int isp1020_biosparam(Disk *, kdev_t, int[]);
 
 #ifndef NULL
 #define NULL (0)
 #endif
+
+extern struct proc_dir_entry proc_scsi_isp1020;
 
 #define QLOGICISP {					\
 	/* next */		NULL,			\
