@@ -24,7 +24,7 @@ extern __inline__ void dcbf(void *line)
 	asm("dcbf %0,%1\n\t"
 	    "sync \n\t"
 	    "isync \n\t"
-	    : : "r" (line), "r" (0));
+	    :: "r" (line), "r" (0));
 }
 
 extern __inline__ void dcbi(void *line)
@@ -32,7 +32,7 @@ extern __inline__ void dcbi(void *line)
 	asm("dcbi %0,%1\n\t"
 	    "sync \n\t"
 	    "isync \n\t"
-	    : : "r" (line), "r" (0));
+	    :: "r" (line), "r" (0));
 }
      
 extern __inline__ void __restore_flags(unsigned long flags)

@@ -24,7 +24,7 @@ static inline unsigned long unlock_dcache(void)
 	asm("mfspr %0,1008 \n\t" : "=r" (hid0) );
 	if ( !(hid0 & HID0_DLOCK) )
 		return 0;
-	asm("mtspr 1008,%0 \n\t" : : "r" (hid0 & ~(HID0_DLOCK)));
+	asm("mtspr 1008,%0 \n\t" :: "r" (hid0 & ~(HID0_DLOCK)));
 	return (hid0 & HID0_DLOCK) ? 1 : 0;
 #else /* ndef CONFIG_8xx */
 	return 0;
