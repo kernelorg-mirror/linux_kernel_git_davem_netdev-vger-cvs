@@ -1,4 +1,4 @@
-/*  $Id: process.c,v 1.119 1998-08-18 15:01:58 davem Exp $
+/*  $Id: process.c,v 1.120 1998-08-21 07:36:47 jj Exp $
  *  linux/arch/sparc/kernel/process.c
  *
  *  Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -112,7 +112,7 @@ int cpu_idle(void *unused)
 
 	current->priority = -100;
 	while(1) {
-		srmmu_check_pgt_cache();
+		check_pgt_cache();
  		run_task_queue(&tq_scheduler);
 		/* endless idle loop with no priority at all */
 		current->counter = -100;
