@@ -1,0 +1,1334 @@
+/* sunhme.c: Sparc HME/BigMac 10/100baseT halt/full duplex auto switching,
+ *           auto carrier detecting ethernet driver.  Also known as the
+ *           "Happy Meal Ethernet" found on SunSwift SBUS cards.
+ *
+ * Copyright (C) 1996 David S. Miller (davem@caipfs.rutgers.edu)
+ */
+
+static char *version =
+        "sunhme.c:v1.0 10/Oct/96 David S. Miller (davem@caipfs.rutgers.edu)\n";
+
+#include <linux/kernel.h>
+#include <linux/sched.h>
+#include <linux/types.h>
+#include <linux/fcntl.h>
+#include <linux/interrupt.h>
+#include <linux/ptrace.h>
+#include <linux/ioport.h>
+#include <linux/in.h>
+#include <linux/malloc.h>
+#include <linux/string.h>
+#include <asm/system.h>
+#include <asm/bitops.h>
+#include <asm/io.h>
+#include <asm/dma.h>
+#include <linux/errno.h>
+#include <asm/byteorder.h>
+
+#include <asm/idprom.h>
+#include <asm/sbus.h>
+#include <asm/openprom.h>
+#include <asm/oplib.h>
+#include <asm/auxio.h>
+#include <asm/system.h>
+#include <asm/pgtable.h>
+
+#include <linux/netdevice.h>
+#include <linux/etherdevice.h>
+#include <linux/skbuff.h>
+
+#include "sunhme.h"
+
+/* #define HMEDEBUG */
+
+#ifdef HMEDEBUG
+#define HMD(x)  printk x
+#else
+#define HMD(x)
+#endif
+
+#define DEFAULT_IPG0      32 /* For lance-mode only */
+#define DEFAULT_IPG1       8 /* For all modes */
+#define DEFAULT_IPG2       4 /* For all modes */
+#define DEFAULT_JAMSIZE    4 /* Toe jam */
+
+/* Oh yes, the MIF BitBang is mighty fun to program.  BitBucket is more like it. */
+#define BB_PUT_BIT(tregs, bit) \
+do { (tregs)->bb_data = (bit); (tregs)->bb_clock = 0; (tregs)->bb_clock = 1; } while(0)
+
+#define BB_GET_BIT(tregs, internal)              \
+({                                               \
+	(tregs)->bb_clock = 0;                   \
+	(tregs)->bb_clock = 1;                   \
+	if(internal)                             \
+		((tregs)->cfg & TCV_CFG_MDIO0);  \
+	else                                     \
+		((tregs)->cfg & TCV_CFG_MDIO1);  \
+})
+
+#define BB_GET_BIT2(tregs, internal)                      \
+({                                                        \
+	int retval;                                       \
+	(tregs)->bb_clock = 0;                            \
+	udelay(1);                                        \
+	if(internal)                                      \
+		retval = ((tregs)->cfg & TCV_CFG_MDIO0);  \
+	else                                              \
+		retval = ((tregs)->cfg & TCV_CFG_MDIO1);  \
+	(tregs)->bb_clock = 1;                            \
+	retval;                                           \
+})
+
+#define TCVR_FAILURE      0x80000000     /* Impossible MIF read value */
+
+static inline int happy_meal_bb_read(struct happy_meal *hp,
+				     struct hmeal_tcvregs *tregs, int reg)
+{
+	volatile int unused;
+	unsigned long tmp;
+	int retval = 0;
+	int i;
+
+	HMD(("happy_meal_bb_read: reg=%d ", reg));
+
+	/* Enable the MIF BitBang outputs. */
+	tregs->bb_oenab = 1;
+
+	/* Force BitBang into the idle state. */
+	for(i = 0; i < 32; i++)
+		BB_PUT_BIT(tregs, 1);
+
+	/* Give it the read sequence. */
+	BB_PUT_BIT(tregs, 0);
+	BB_PUT_BIT(tregs, 1);
+	BB_PUT_BIT(tregs, 1);
+	BB_PUT_BIT(tregs, 0);
+
+	/* Give it the PHY address. */
+	tmp = hp->paddr & 0xff;
+	for(i = 4; i >= 0; i--)
+		BB_PUT_BIT(tregs, ((tmp >> i) & 1));
+
+	/* Tell it what register we want to read. */
+	tmp = (reg & 0xff);
+	for(i = 4; i >= 0; i--)
+		BB_PUT_BIT(tregs, ((tmp >> i) & 1));
+
+	/* Close down the MIF BitBang outputs. */
+	tregs->bb_oenab = 0;
+
+	/* Now read in the value. */
+	unused = BB_GET_BIT2(tregs, (hp->tcvr_type == internal));
+	for(i = 15; i >= 0; i--)
+		retval |= BB_GET_BIT2(tregs, (hp->tcvr_type == internal));
+	unused = BB_GET_BIT2(tregs, (hp->tcvr_type == internal));
+	unused = BB_GET_BIT2(tregs, (hp->tcvr_type == internal));
+	unused = BB_GET_BIT2(tregs, (hp->tcvr_type == internal));
+	HMD(("value=%x\n", retval));
+	return retval;
+}
+
+static inline void happy_meal_bb_write(struct happy_meal *hp,
+				       struct hmeal_tcvregs *tregs, int reg,
+				       unsigned short value)
+{
+	unsigned long tmp;
+	int i;
+
+	HMD(("happy_meal_bb_write: reg=%d value=%x\n", reg, value));
+
+	/* Enable the MIF BitBang outputs. */
+	tregs->bb_oenab = 1;
+
+	/* Force BitBang into the idle state. */
+	for(i = 0; i < 32; i++)
+		BB_PUT_BIT(tregs, 1);
+
+	/* Give it write sequence. */
+	BB_PUT_BIT(tregs, 0);
+	BB_PUT_BIT(tregs, 1);
+	BB_PUT_BIT(tregs, 0);
+	BB_PUT_BIT(tregs, 1);
+
+	/* Give it the PHY address. */
+	tmp = (hp->paddr & 0xff);
+	for(i = 4; i >= 0; i--)
+		BB_PUT_BIT(tregs, ((tmp >> i) & 1));
+
+	/* Tell it what register we will be writing. */
+	tmp = (reg & 0xff);
+	for(i = 4; i >= 0; i--)
+		BB_PUT_BIT(tregs, ((tmp >> i) & 1));
+
+	/* Tell it to become ready for the bits. */
+	BB_PUT_BIT(tregs, 1);
+	BB_PUT_BIT(tregs, 0);
+
+	for(i = 15; i >= 0; i--)
+		BB_PUT_BIT(tregs, ((value >> i) & 1));
+
+	/* Close down the MIF BitBang outputs. */
+	tregs->bb_oenab = 0;
+}
+
+#define TCVR_READ_TRIES   16
+
+static inline int happy_meal_tcvr_read(struct happy_meal *hp,
+				       struct hmeal_tcvregs *tregs, int reg)
+{
+	int tries = TCVR_READ_TRIES;
+	int retval;
+
+	HMD(("happy_meal_tcvr_write: reg=%x ", reg));
+	if(hp->tcvr_type == none) {
+		HMD(("no transceiver, value=TCVR_FAILURE\n"));
+		return TCVR_FAILURE;
+	}
+
+	if(!(hp->happy_flags & HFLAG_FENABLE)) {
+		HMD(("doing bit bang\n"));
+		return happy_meal_bb_read(hp, tregs, reg);
+	}
+
+	tregs->frame = (FRAME_READ | (hp->paddr << 23) | ((reg & 0xff) << 18));
+	while(!(tregs->frame & 0x10000) && --tries)
+		udelay(20);
+	if(!tries) {
+		printk("happy meal: Aieee, transceiver MIF read bolixed\n");
+		return TCVR_FAILURE;
+	}
+	retval = tregs->frame & 0xffff;
+	HMD(("value=%x\n", retval));
+	return retval;
+}
+
+#define TCVR_WRITE_TRIES  16
+
+static inline void happy_meal_tcvr_write(struct happy_meal *hp,
+					 struct hmeal_tcvregs *tregs, int reg,
+					 unsigned short value)
+{
+	int tries = TCVR_WRITE_TRIES;
+	
+	HMD(("happy_meal_tcvr_write: reg=%x value=%x\n", reg, value));
+
+	/* Welcome to Sun Microsystems, can I take your order please? */
+	if(!hp->happy_flags & HFLAG_FENABLE)
+		return happy_meal_bb_write(hp, tregs, reg, value);
+
+	/* Would you like fries with that? */
+	tregs->frame = (FRAME_WRITE | (hp->paddr << 23) |
+			((reg & 0xff) << 18) | (value & 0xffff));
+	while(!(tregs->frame & 0x10000) && --tries)
+		udelay(20);
+
+	/* Anything else? */
+	if(!tries)
+		printk("happy meal: Aieee, transceiver MIF write bolixed\n");
+
+	/* Fifty-two cents is your change, have a nice day. */
+}
+
+#define TX_RESET_TRIES     32
+#define RX_RESET_TRIES     32
+
+static inline void happy_meal_tx_reset(struct hmeal_bigmacregs *bregs)
+{
+	int tries = TX_RESET_TRIES;
+
+	HMD(("happy_meal_tx_reset: reset, "));
+
+	/* Would you like to try our SMCC Delux? */
+	bregs->tx_swreset = 0;
+	while((bregs->tx_swreset & 1) && --tries)
+		udelay(20);
+
+	/* Lettuce, tomato, buggy hardware (no extra charge)? */
+	if(!tries)
+		printk("happy meal: Transceiver BigMac ATTACK!");
+
+	/* Take care. */
+	HMD(("done\n"));
+}
+
+static inline void happy_meal_rx_reset(struct hmeal_bigmacregs *bregs)
+{
+	int tries = RX_RESET_TRIES;
+
+	HMD(("happy_meal_rx_reset: reset, "));
+
+	/* We have a special on GNU/Viking hardware bugs today. */
+	bregs->rx_swreset = 0;
+	while((bregs->rx_swreset & 1) && --tries)
+		udelay(20);
+
+	/* Will that be all? */
+	if(!tries)
+		printk("happy meal: Receiver BigMac ATTACK!");
+
+	/* Don't forget your vik_1137125_wa.  Have a nice day. */
+	HMD(("done\n"));
+}
+
+#define STOP_TRIES         16
+
+static inline void happy_meal_stop(struct hmeal_gregs *gregs)
+{
+	int tries = STOP_TRIES;
+
+	HMD(("happy_meal_stop: reset, "));
+
+	/* We're consolidating our SMCC products, it's your lucky day. */
+	gregs->sw_reset = GREG_RESET_ALL;
+	while(gregs->sw_reset && --tries)
+		udelay(20);
+
+	/* Come back next week when we are "Sun Microelectronics". */
+	if(!tries)
+		printk("happy meal: Fry guys.");
+
+	/* Remember: "Different name, same old buggy as shit hardware." */
+	HMD(("done\n"));
+}
+
+static void happy_meal_get_counters(struct happy_meal *hp,
+				    struct hmeal_bigmacregs *bregs)
+{
+	struct enet_statistics *stats = &hp->enet_stats;
+
+	stats->rx_crc_errors += bregs->rcrce_ctr;
+	bregs->rcrce_ctr = 0;
+
+	stats->rx_frame_errors += bregs->unale_ctr;
+	bregs->unale_ctr = 0;
+
+	stats->rx_length_errors += bregs->gle_ctr;
+	bregs->gle_ctr = 0;
+
+	stats->tx_aborted_errors += bregs->ex_ctr;
+
+	stats->collisions += (bregs->ex_ctr + bregs->lt_ctr);
+	bregs->ex_ctr = bregs->lt_ctr = 0;
+}
+
+static inline void happy_meal_poll_start(struct happy_meal *hp,
+					 struct hmeal_tcvregs *tregs)
+{
+	unsigned long tmp;
+	int speed;
+
+	HMD(("happy_meal_poll_start: "));
+	if(!(hp->happy_flags & HFLAG_POLLENABLE)) {
+		HMD(("polling disabled, return\n"));
+		return;
+	}
+
+	/* Start the MIF polling on the external transceiver. */
+	HMD(("polling on, "));
+	tmp = tregs->cfg;
+	tmp &= ~(TCV_CFG_PDADDR | TCV_CFG_PREGADDR);
+	tmp |= ((hp->paddr & 0x1f) << 10);
+	tmp |= (TCV_PADDR_ETX << 3);
+	tmp |= TCV_CFG_PENABLE;
+	tregs->cfg = tmp;
+
+	/* Let the bits set. */
+	udelay(200);
+
+	/* We are polling now. */
+	HMD(("now polling, "));
+	hp->happy_flags |= HFLAG_POLL;
+
+	/* Clear the poll flags, get the basic status as of now. */
+	hp->poll_flag = 0;
+	hp->poll_data = tregs->status >> 16;
+
+	if(hp->happy_flags & HFLAG_AUTO)
+		speed = hp->auto_speed;
+	else
+		speed = hp->forced_speed;
+
+	/* Listen only for the MIF interrupts we want to hear. */
+	HMD(("mif ints on, "));
+	if(speed == 100)
+		tregs->int_mask = 0xfffb;
+	else
+		tregs->int_mask = 0xfff9;
+	HMD(("done\n"));
+}
+
+static inline void happy_meal_poll_stop(struct happy_meal *hp,
+					struct hmeal_tcvregs *tregs)
+{
+	HMD(("happy_meal_poll_stop: "));
+
+	/* If polling disabled or not polling already, nothing to do. */
+	if((hp->happy_flags & (HFLAG_POLLENABLE | HFLAG_POLL)) !=
+	   (HFLAG_POLLENABLE | HFLAG_POLL)) {
+		HMD(("not polling, return\n"));
+		return;
+	}
+
+	/* Shut up the MIF. */
+	HMD(("were polling, mif ints off, "));
+	tregs->int_mask = 0xffff;
+
+	/* Turn off polling. */
+	HMD(("polling off, "));
+	tregs->cfg &= ~(TCV_CFG_PENABLE);
+
+	/* We are no longer polling. */
+	hp->happy_flags &= ~(HFLAG_POLL);
+
+	/* Let the bits set. */
+	udelay(200);
+	HMD(("done\n"));
+}
+
+static void happy_meal_do_link_defaults(struct happy_meal *hp,
+					struct hmeal_tcvregs *tregs)
+{
+	HMD(("happy_meal_do_link_defaults: \n"));
+}
+
+static void happy_meal_do_link_status(struct happy_meal *hp,
+				      struct hmeal_tcvregs *tregs)
+{
+	HMD(("happy_meal_do_link_status: \n"));
+}
+
+#if 0
+/* Only SMCC can take such nice parts and fuck up the programming interface
+ * like this.  Good job guys...
+ */
+#define TCVR_RESET_TRIES       16 /* It should reset quickly        */
+#define TCVR_UNISOLATE_TRIES   32 /* Dis-isolation can take longer. */
+
+static int happy_meal_tcvr_reset(struct happy_meal *hp,
+				 struct hmeal_tcvregs *tregs)
+{
+	unsigned long tconfig;
+	int result, tries = TCVR_RESET_TRIES;
+
+	tconfig = tregs->cfg;
+	if(hp->tcvr_type == external) {
+		tregs->cfg = tconfig & ~(TCV_CFG_PSELECT);
+		hp->tcvr_type = internal;
+		hp->paddr = TCV_PADDR_ITX;
+		happy_meal_tcvr_write(hp, tregs, DP83840_BMCR,
+				      (BMCR_LOOPBACK|BMCR_PDOWN|BMCR_ISOLATE));
+		result = happy_meal_tcvr_read(hp, tregs, DP83840_BMCR);
+		if(result == TCVR_FAILURE)
+			return -1;
+		tregs->cfg = tconfig | TCV_CFG_PSELECT;
+		hp->tcvr_type = external;
+		hp->paddr = TCV_PADDR_ETX;
+	} else {
+		if(tconfig & TCV_CFG_MDIO1) {
+			tregs->cfg = (tconfig | TCV_CFG_PSELECT);
+			happy_meal_tcvr_write(hp, tregs, DP83840_BMCR,
+					      (BMCR_LOOPBACK|BMCR_PDOWN|BMCR_ISOLATE));
+			result = happy_meal_tcvr_read(hp, tregs, DP83840_BMCR);
+			if(result == TCVR_FAILURE)
+				return -1;
+			tregs->cfg = (tconfig & ~(TCV_CFG_PSELECT));
+			hp->tcvr_type = internal;
+			hp->paddr = TCV_PADDR_ITX;
+		}
+	}
+
+	happy_meal_tcvr_write(hp, tregs, DP83840_BMCR, BMCR_RESET);
+
+	while(--tries) {
+		result = happy_meal_tcvr_read(hp, tregs, DP83840_BMCR);
+		if(result == TCVR_FAILURE)
+			return -1;
+		hp->sw_bmcr = result;
+		if(!(result & BMCR_RESET))
+			break;
+		udelay(20);
+	}
+	if(!tries)
+		return -1;
+
+	hp->sw_bmsr      = happy_meal_tcvr_read(hp, tregs, DP83840_BMSR);
+	hp->sw_physid1   = happy_meal_tcvr_read(hp, tregs, DP83840_PHYSID1);
+	hp->sw_physid2   = happy_meal_tcvr_read(hp, tregs, DP83840_PHYSID2);
+	hp->sw_advertise = happy_meal_tcvr_read(hp, tregs, DP83840_ADVERTISE);
+
+	if(hp->tcvr_type == internal)
+		hp->sw_advertise |= (ADVERTISE_100HALF |
+				     ADVERTISE_10HALF |
+				     ADVERTISE_CSMA);
+
+#define ADVER_TO_BMSR(hp, abit, bbit, c)  \
+do {                                      \
+	if((hp)->sw_advertise & (abit)) { \
+		(hp)->sw_bmsr |= (bbit);  \
+		(c)++;                    \
+	} else {                          \
+		(hp)->sw_bmsr &= ~(bbit); \
+	}                                 \
+} while(0)
+
+#define NSC_OUI_CODE 0x080017
+
+	if((hp->sw_physid1 == (NSC_OUI_CODE >> 6)) &&
+	   (hp->sw_physid2 == ((NSC_OUI_CODE & 0x3f) << 10))) {
+		int feature_count = 0;
+
+		ADVER_TO_BMSR(hp, ADVERTISE_100FULL, BMSR_100FULL, feature_count);
+		ADVER_TO_BMSR(hp, ADVERTISE_100HALF, BMSR_100HALF, feature_count);
+		ADVER_TO_BMSR(hp, ADVERTISE_10FULL, BMSR_10FULL, feature_count);
+		ADVER_TO_BMSR(hp, ADVERTISE_10HALF, BMSR_10HALF, feature_count);
+
+		if(feature_count == 1) {
+			/* If we only advertise one thing, don't bother
+			 * with auto negotiations.
+			 */
+			hp->sw_bmsr &= ~(BMSR_ANEGCAPABLE);
+			hp->sw_bmcr &= ~(BMCR_ANENABLE);
+		}
+	}
+
+	happy_meal_do_link_defaults(hp, tregs);
+	happy_meal_do_link_status(hp, tregs);
+	hp->sw_bmcr &= ~(BMCR_ISOLATE);
+	happy_meal_tcvr_write(hp, tregs, DP83840_BMCR, hp->sw_bmcr);
+
+	tries = TCVR_UNISOLATE_TRIES;
+	while(--tries) {
+		result = happy_meal_tcvr_read(hp, tregs, DP83840_BMCR);
+		if(result == TCVR_FAILURE)
+			return -1;
+		if(!(result & BMCR_ISOLATE))
+			break;
+		udelay(20);
+	}
+	if(!tries)
+		return -1;
+	result = happy_meal_tcvr_read(hp, tregs, DP83840_CSCONFIG);
+	happy_meal_tcvr_write(hp, tregs, DP83840_CSCONFIG, (result | CSCONFIG_DFBYPASS));
+	return 0;
+}
+#endif
+
+/* Figure out whether we have an internal or external transceiver. */
+static void happy_meal_transceiver_check(struct happy_meal *hp,
+					 struct hmeal_tcvregs *tregs)
+{
+	unsigned long tconfig = tregs->cfg;
+
+	HMD(("happy_meal_transceiver_check: tcfg=%08lx ", tconfig));
+	if(hp->happy_flags & HFLAG_POLL) {
+		/* If we are polling, we must stop to get the transceiver type. */
+		HMD(("<polling> "));
+		if(hp->tcvr_type == internal) {
+			if(tconfig & TCV_CFG_MDIO1) {
+				HMD(("<internal> <poll stop> "));
+				happy_meal_poll_stop(hp, tregs);
+				hp->paddr = TCV_PADDR_ETX;
+				hp->tcvr_type = external;
+				HMD(("<external>\n"));
+				tconfig &= ~(TCV_CFG_PENABLE);
+				tconfig |= TCV_CFG_PSELECT;
+				tregs->cfg = tconfig;
+			}
+		} else {
+			if(hp->tcvr_type == external) {
+				HMD(("<external> "));
+				if(!(tregs->status >> 16)) {
+					HMD(("<poll stop> "));
+					happy_meal_poll_stop(hp, tregs);
+					hp->paddr = TCV_PADDR_ITX;
+					hp->tcvr_type = internal;
+					HMD(("<internal>\n"));
+					tregs->cfg &= ~(TCV_CFG_PSELECT);
+				}
+				HMD(("\n"));
+			} else {
+				HMD(("<none>\n"));
+			}
+		}
+	} else {
+		unsigned long reread = tregs->cfg;
+
+		/* Else we can just work off of the MDIO bits. */
+		HMD(("<not polling> "));
+		if(reread & TCV_CFG_MDIO1) {
+			tregs->cfg = tconfig | TCV_CFG_PSELECT;
+			hp->paddr = TCV_PADDR_ETX;
+			hp->tcvr_type = external;
+			HMD(("<external>\n"));
+		} else {
+			if(reread & TCV_CFG_MDIO0) {
+				tregs->cfg = tconfig & ~(TCV_CFG_PSELECT);
+				hp->paddr = TCV_PADDR_ITX;
+				hp->tcvr_type = internal;
+				HMD(("<internal>\n"));
+			} else {
+				printk("happy meal: Transceiver and a coke please.");
+				hp->tcvr_type = none; /* Grrr... */
+				HMD(("<none>\n"));
+			}
+		}
+	}
+}
+
+/* The receive ring buffers are a bit tricky to get right.  Here goes...
+ *
+ * The buffers we dma into must be 64 byte aligned.  So we use a special
+ * alloc_skb() routine for the happy meal to allocate 64 bytes more than
+ * we really need.
+ *
+ * We use skb_reserve() to align the data block we get in the skb.  We
+ * also program the etxregs->cfg register to use an offset of 2.  This
+ * imperical constant plus the ethernet header size will always leave
+ * us with a nicely aligned ip header once we pass things up to the
+ * protocol layers.
+ *
+ * Then numbers work out to:
+ *
+ *         Max ethernet frame size         1518
+ *         Ethernet header size              14
+ *         Happy Meal base offset             2
+ *
+ * Say a skb data area is at 0xf001b010, and its size alloced is
+ * (ETH_FRAME_LEN + 64 + 2) = (1514 + 64 + 2) = 1580 bytes.
+ *
+ * First our alloc_skb() routine aligns the data base to a 64 byte
+ * boundry.  We now have 0xf001b040 as our skb data address.  We
+ * plug this into the receive descriptor address.
+ *
+ * Next, we skb_reserve() 2 bytes to account for the Happy Meal offset.
+ * So now the data we will end up looking at starts at 0xf001b042.  When
+ * the packet arrives, we will check out the size received and subtract
+ * this from the skb->length.  Then we just pass the packet up to the
+ * protocols as is, and allocate a new skb to replace this slot we have
+ * just received from.
+ *
+ * The ethernet layer will strip the ether header from the front of the
+ * skb we just sent to it, this leaves us with the ip header sitting
+ * nicely aligned at 0xf001b050.  Also, for tcp and udp packets the
+ * Happy Meal has even checksummed the tcp/udp data for us.  The 16
+ * bit checksum is obtained from the low bits of the receive descriptor
+ * flags, thus:
+ *
+ * 	skb->csum = rxd->rx_flags & 0xffff;
+ * 	skb->ip_summed = CHECKSUM_HW;
+ *
+ * before sending off the skb to the protocols, and we are good as gold.
+ */
+static inline void happy_meal_clean_rings(struct happy_meal *hp)
+{
+	int i;
+
+	for(i = 0; i < RX_RING_SIZE; i++) {
+		if(hp->rx_skbs[i] != NULL) {
+			dev_kfree_skb(hp->rx_skbs[i], FREE_READ);
+			hp->rx_skbs[i] = NULL;
+		}
+	}
+
+	for(i = 0; i < TX_RING_SIZE; i++) {
+		if(hp->tx_skbs[i] != NULL) {
+			dev_kfree_skb(hp->tx_skbs[i], FREE_WRITE);
+			hp->tx_skbs[i] = NULL;
+		}
+	}
+}
+
+static void happy_meal_init_rings(struct happy_meal *hp)
+{
+	struct hmeal_init_block *hb = hp->happy_block;
+	struct device *dev = hp->dev;
+	int i;
+
+	HMD(("happy_meal_init_rings: counters to zero, "));
+	hp->rx_new = hp->rx_old = hp->tx_new = hp->tx_old = 0;
+
+	/* Free any skippy bufs left around in the rings. */
+	HMD(("clean, "));
+	happy_meal_clean_rings(hp);
+
+	/* Now get new skippy bufs for the receive ring. */
+	HMD(("init rxring, "));
+	for(i = 0; i < RX_RING_SIZE; i++) {
+		struct sk_buff *skb;
+
+		skb = happy_meal_alloc_skb(RX_BUF_ALLOC_SIZE, GFP_KERNEL);
+		/* flush_page_to_ram(((unsigned long) skb->data) & PAGE_MASK); */
+		hp->rx_skbs[i] = skb;
+		skb->dev = dev;
+
+		/* Because we reserve afterwards. */
+		skb_put(skb, (ETH_FRAME_LEN + RX_OFFSET));
+
+		hb->happy_meal_rxd[i].rx_addr = (unsigned long) skb->data;
+		skb_reserve(skb, RX_OFFSET);
+		hb->happy_meal_rxd[i].rx_flags =
+			(RXFLAG_OWN | ((RX_BUF_ALLOC_SIZE - RX_OFFSET) << 16));
+	}
+
+	HMD(("init txring, "));
+	for(i = 0; i < TX_RING_SIZE; i++)
+		hb->happy_meal_txd[i].tx_flags = 0;
+	HMD(("done\n"));
+}
+
+static int happy_meal_init(struct happy_meal *hp)
+{
+	struct hmeal_gregs   *gregs        = hp->gregs;
+	struct hmeal_etxregs *etxregs      = hp->etxregs;
+	struct hmeal_erxregs *erxregs      = hp->erxregs;
+	struct hmeal_bigmacregs *bregs     = hp->bigmacregs;
+	struct hmeal_tcvregs *tregs        = hp->tcvregs;
+	unsigned long regtmp;
+	unsigned char *e = &hp->dev->dev_addr[0];
+
+	HMD(("happy_meal_init: "));
+	if(!(hp->happy_flags & HFLAG_INIT)) {
+		HMD(("set HFLAG_INIT, "));
+		hp->happy_flags |= HFLAG_INIT;
+		happy_meal_get_counters(hp, bregs);
+	}
+
+	/* Stop polling. */
+	HMD(("to happy_meal_poll_stop\n"));
+	happy_meal_poll_stop(hp, tregs);
+
+	/* Stop transmitter and receiver. */
+	HMD(("happy_meal_init: to happy_meal_stop\n"));
+	happy_meal_stop(gregs);
+
+	/* Alloc and reset the tx/rx descriptor chains. */
+	HMD(("happy_meal_init: to happy_meal_init_rings\n"));
+	happy_meal_init_rings(hp);
+
+	/* Shut up the MIF. */
+	HMD(("happy_meal_init: Disable all MIF irqs, "));
+	tregs->int_mask = 0xffff;
+
+	/* See if we can enable the MIF frame on this card. */
+	if(hp->happy_flags & HFLAG_FENABLE) {
+		HMD(("use frame, "));
+		tregs->cfg &= ~(TCV_CFG_BENABLE);
+	} else {
+		HMD(("use bitbang, "));
+		tregs->cfg |= TCV_CFG_BENABLE;
+	}
+
+	/* Check the state of the transceiver. */
+	HMD(("to happy_meal_transceiver_check\n"));
+	happy_meal_transceiver_check(hp, tregs);
+
+	/* Put the Big Mac into a sane state. */
+	HMD(("happy_meal_init: "));
+	switch(hp->tcvr_type) {
+	case none:
+		/* Cannot operate if we don't know the transceiver type! */
+		HMD(("AAIEEE no transceiver type, EAGAIN"));
+		return -EAGAIN;
+
+	case internal:
+		/* Using the MII buffers. */
+		HMD(("internal, using MII, "));
+		bregs->xif_cfg = 0;
+		break;
+
+	case external:
+		/* Not using the MII, disable it. */
+		HMD(("external, disable MII, "));
+		bregs->xif_cfg = BIGMAC_XCFG_MIIDISAB;
+		break;
+	};
+
+	/* XXX Fuck with the transceiver here... */
+	HMD(("XXX, "));
+
+	/* Reset the Happy Meal Big Mac transceiver and the receiver. */
+	HMD(("tx/rx reset, "));
+	happy_meal_tx_reset(bregs);
+	happy_meal_rx_reset(bregs);
+
+	/* Set jam size and inter-packet gaps to reasonable defaults. */
+	HMD(("jsize/ipg1/ipg2, "));
+	bregs->jsize     = DEFAULT_JAMSIZE;
+	bregs->ipkt_gap1 = DEFAULT_IPG1;
+	bregs->ipkt_gap2 = DEFAULT_IPG2;
+
+	/* Load up the MAC address and random seed. */
+	HMD(("rseed/macaddr, "));
+	bregs->rand_seed = 0xbd;
+	bregs->mac_addr2 = ((e[4] << 8) | e[5]);
+	bregs->mac_addr1 = ((e[2] << 8) | e[3]);
+	bregs->mac_addr0 = ((e[0] << 8) | e[1]);
+
+	/* Ick, figure out how to properly program the hash table later... */
+	HMD(("htable, "));
+	bregs->htable3 = 0;
+	bregs->htable2 = 0;
+	bregs->htable1 = 0;
+	bregs->htable0 = 0;
+
+	/* Set the RX and TX ring ptrs. */
+	HMD(("ring ptrs\n"));
+	erxregs->rx_ring = (unsigned long) &hp->happy_block->happy_meal_rxd[0];
+	etxregs->tx_ring = (unsigned long) &hp->happy_block->happy_meal_txd[0];
+
+	/* Set the supported SBUS burst sizes. */
+	HMD(("happy_meal_init: bursts<"));
+#if 0
+	/* Grrr... */
+	if(hp->happy_bursts & DMA_BURST64) {
+		HMD(("64>"));
+		gregs->cfg = GREG_CFG_BURST64;
+	} else
+#endif
+	if(hp->happy_bursts & DMA_BURST32) {
+		HMD(("32>"));
+		gregs->cfg = GREG_CFG_BURST32;
+	} else if(hp->happy_bursts & DMA_BURST16) {
+		HMD(("16>"));
+		gregs->cfg = GREG_CFG_BURST16;
+	} else {
+		HMD(("XXX>"));
+		gregs->cfg = 0;
+	}
+
+	/* Turn off interrupts we do not want to hear. */
+	HMD((", enable global interrupts, "));
+	gregs->imask = (GREG_IMASK_GOTFRAME | GREG_IMASK_RCNTEXP |
+			GREG_IMASK_SENTFRAME | GREG_IMASK_TXPERR);
+
+	/* Set the transmit ring buffer size. */
+	HMD(("tx rsize=15, "));
+	etxregs->tx_rsize = 15;
+
+	/* Enable transmitter DVMA. */
+	HMD(("tx dma enable, "));
+	etxregs->cfg |= ETX_CFG_DMAENABLE;
+
+	/* This chip really rots, for the receiver sometimes when you
+	 * write to it's control registers not all the bits get there
+	 * properly.  I cannot think of a sane way to provide complete
+	 * coverage for this hardware bug yet.
+	 */
+	HMD(("erx regs bug\n"));
+	erxregs->cfg = ERX_CFG_DEFAULT(RX_OFFSET);
+	regtmp = erxregs->cfg;
+	erxregs->cfg = ERX_CFG_DEFAULT(RX_OFFSET);
+	if(erxregs->cfg != ERX_CFG_DEFAULT(RX_OFFSET)) {
+		printk("happy meal: Eieee, rx config register gets greasy fries.\n");
+		printk("happy meal: Trying to set %08x, reread gives %08lx\n",
+		       ERX_CFG_DEFAULT(RX_OFFSET), regtmp);
+		/* XXX Should return failure here... */
+	}
+
+	/* Enable Big Mac hash table filter. */
+	HMD(("happy_meal_init: enable hash, "));
+	bregs->rx_cfg = BIGMAC_RXCFG_HENABLE;
+
+	/* Let the bits settle in the chip. */
+	udelay(10);
+
+	/* Ok, configure the Big Mac transmitter. */
+	HMD(("BIGMAC init, "));
+	regtmp = 0;
+	if(hp->happy_flags & HFLAG_FULL)
+		regtmp |= BIGMAC_TXCFG_FULLDPLX;
+	bregs->tx_cfg = regtmp | BIGMAC_TXCFG_DGIVEUP;
+
+	/* Make the both MAC and non-MAC full duplex flags match. */
+	if(hp->happy_flags & HFLAG_FULL)
+		hp->happy_flags |= HFLAG_MACFULL;
+	else
+		hp->happy_flags &= ~(HFLAG_MACFULL);
+
+	/* Enable the output drivers no matter what. */
+	regtmp = BIGMAC_XCFG_ODENABLE;
+
+	/* If doing auto-negotiation and card can do lance mode, enable lance. */
+	if((hp->happy_flags & HFLAG_AUTO) && (hp->happy_flags & HFLAG_LANCE))
+		regtmp |= (DEFAULT_IPG0 << 5) | BIGMAC_XCFG_LANCE;
+
+	/* Disable the MII buffers if using external transceiver. */
+	if(hp->tcvr_type == external)
+		regtmp |= BIGMAC_XCFG_MIIDISAB;
+
+	HMD(("XIF config, "));
+	bregs->xif_cfg = regtmp;
+
+	/* Start things up. */
+	HMD(("tx and rx ON!\n"));
+	bregs->tx_cfg |= BIGMAC_TXCFG_ENABLE;
+	bregs->rx_cfg |= BIGMAC_RXCFG_ENABLE;
+
+	hp->sw_advertise = happy_meal_tcvr_read(hp, hp->tcvregs, DP83840_ADVERTISE);
+	hp->sw_advertise |= (ADVERTISE_CSMA);
+
+	hp->sw_bmsr = happy_meal_tcvr_read(hp, hp->tcvregs, DP83840_BMSR);
+	if(hp->sw_bmsr & BMSR_ANEGCAPABLE) {
+		printk("%s: Doing auto negotiation.\n", hp->dev->name);
+		printk("%s: Advertising ", hp->dev->name);
+
+		if(hp->sw_bmsr & BMSR_100FULL) {
+			printk("100FULL ");
+			hp->sw_advertise |= ADVERTISE_100FULL;
+		}
+		if(hp->sw_bmsr & BMSR_100HALF) {
+			printk("100HALF ");
+			hp->sw_advertise |= ADVERTISE_100HALF;
+		}
+		if(hp->sw_bmsr & BMSR_10FULL) {
+			printk("10FULL ");
+			hp->sw_advertise |= ADVERTISE_10FULL;
+		}
+		if(hp->sw_bmsr & BMSR_10HALF) {
+			printk("10HALF ");
+			hp->sw_advertise |= ADVERTISE_10HALF;
+		}
+		printk("capabilities to link partner.\n");
+
+		/* Set the new advertise control register value. */
+		happy_meal_tcvr_write(hp, hp->tcvregs,
+				      DP83840_ADVERTISE, hp->sw_advertise);
+
+		/* Enable the auto negotiation in the DP83840. */
+		hp->sw_bmcr = happy_meal_tcvr_read(hp, hp->tcvregs, DP83840_BMCR);
+		hp->sw_bmcr |= (BMCR_ANENABLE);
+
+		/* Start polling so we can detect the link capability change. */
+		happy_meal_poll_start(hp, hp->tcvregs);
+		printk("%s: Polling for response from link partner.\n", hp->dev->name);
+	}
+
+	return 0;
+}
+
+static inline void happy_meal_is_not_so_happy(struct happy_meal *hp,
+					      struct hmeal_gregs *gregs)
+{
+	printk("%s: Error interrupt for happy meal, status = %08x\n",
+	       hp->dev->name, gregs->stat);
+}
+
+static inline void happy_meal_mif_interrupt(struct happy_meal *hp,
+					    struct hmeal_gregs *gregs,
+					    struct hmeal_tcvregs *tregs)
+{
+	printk("%s: Link status change.\n", hp->dev->name);
+	hp->sw_bmcr = happy_meal_tcvr_read(hp, tregs, DP83840_BMCR);
+	hp->sw_lpa = happy_meal_tcvr_read(hp, tregs, DP83840_LPA);
+
+	/* Use the fastest transmission protocol possible. */
+	if(hp->sw_lpa & LPA_100FULL) {
+		printk("%s: Switching to 100Mbps at full duplex.", hp->dev->name);
+		hp->sw_bmcr |= (BMCR_FULLDPLX | BMCR_SPEED100);
+	} else if(hp->sw_lpa & LPA_100HALF) {
+		printk("%s: Switching to 100MBps at half duplex.", hp->dev->name);
+		hp->sw_bmcr |= BMCR_SPEED100;
+	} else if(hp->sw_lpa & LPA_10FULL) {
+		printk("%s: Switching to 10MBps at full duplex.", hp->dev->name);
+		hp->sw_bmcr |= BMCR_FULLDPLX;
+	} else {
+		printk("%s: Using 10Mbps at half duplex.", hp->dev->name);
+	}
+	happy_meal_tcvr_write(hp, tregs, DP83840_BMCR, hp->sw_bmcr);
+
+	/* Finally stop polling and shut up the MIF. */
+	happy_meal_poll_stop(hp, tregs);
+}
+
+/* #define TXD(x) printk x */
+#define TXD(x)
+
+static inline void happy_meal_tx(struct happy_meal *hp, struct hmeal_etxregs *etxregs)
+{
+	struct happy_meal_txd *txbase = &hp->happy_block->happy_meal_txd[0];
+	struct happy_meal_txd *this;
+	int elem = hp->tx_old;
+
+	TXD(("TX<"));
+	while(elem != hp->tx_new) {
+		struct sk_buff *skb;
+
+		TXD(("[%d]", elem));
+		this = &txbase[elem];
+		if(this->tx_flags & TXFLAG_OWN)
+			break;
+		skb = hp->tx_skbs[elem];
+		hp->tx_skbs[elem] = NULL;
+		dev_kfree_skb(skb, FREE_WRITE);
+		hp->tx_skbs[elem] = 0;
+		this->tx_flags = 0;
+
+		hp->enet_stats.tx_packets++;
+		elem = NEXT_TX(elem);
+	}
+	hp->tx_old = elem;
+	TXD((">"));
+}
+
+/* #define RXD(x) printk x */
+#define RXD(x)
+
+static inline void happy_meal_rx(struct happy_meal *hp, struct device *dev,
+				 struct hmeal_gregs *gregs)
+{
+	struct happy_meal_rxd *rxbase = &hp->happy_block->happy_meal_rxd[0];
+	struct happy_meal_rxd *this;
+	int elem = hp->rx_new;
+
+	RXD(("RX<"));
+	this = &rxbase[elem];
+	while(!(this->rx_flags & RXFLAG_OWN)) {
+		struct sk_buff *skb;
+		unsigned long flags = this->rx_flags;
+		int len = flags >> 16;
+		u16 csum = flags & RXFLAG_CSUM;
+
+		RXD(("[%d ", elem));
+
+		/* Check for errors. */
+		if((len < ETH_ZLEN) || (flags & RXFLAG_OVERFLOW)) {
+			RXD(("ERR(%08lx)]", flags));
+			hp->enet_stats.rx_dropped++;
+			hp->enet_stats.rx_errors++;
+			if(len < ETH_ZLEN)
+				hp->enet_stats.rx_length_errors++;
+			if(len & (RXFLAG_OVERFLOW >> 16)) {
+				hp->enet_stats.rx_over_errors++;
+				hp->enet_stats.rx_fifo_errors++;
+			}
+
+			/* Return it to the Happy meal. */
+			this->rx_addr = (unsigned long) hp->rx_skbs[elem]->data;
+			this->rx_flags =
+				(RXFLAG_OWN | ((RX_BUF_ALLOC_SIZE - RX_OFFSET) << 16));
+			goto next;
+		}
+		skb = hp->rx_skbs[elem];
+		skb_trim(skb, len);
+
+		/* This card is _fucking_ hot... */
+		if(!~(csum))
+			skb->ip_summed = CHECKSUM_UNNECESSARY;
+		else
+			skb->ip_summed = CHECKSUM_NONE;
+
+		RXD(("len=%d csum=%4x]", len, csum));
+		skb->protocol = eth_type_trans(skb, dev);
+		netif_rx(skb);
+		hp->enet_stats.rx_packets++;
+
+		/* Now refill the entry. */
+		skb = happy_meal_alloc_skb(RX_BUF_ALLOC_SIZE, GFP_ATOMIC);
+		/* flush_page_to_ram(((unsigned long) skb->data) & PAGE_MASK); */
+		hp->rx_skbs[elem] = skb;
+		skb->dev = dev;
+		skb_put(skb, (ETH_FRAME_LEN + RX_OFFSET));
+		rxbase[elem].rx_addr = (unsigned long) skb->data;
+		skb_reserve(skb, RX_OFFSET);
+		rxbase[elem].rx_flags =
+			(RXFLAG_OWN | ((RX_BUF_ALLOC_SIZE - RX_OFFSET) << 16));
+
+	next:
+		elem = NEXT_RX(elem);
+		this = &rxbase[elem];
+	}
+	hp->rx_new = elem;
+	RXD((">"));
+}
+
+static void happy_meal_interrupt(int irq, void *dev_id, struct pt_regs *regs)
+{
+	struct device *dev            = (struct device *) dev_id;
+	struct happy_meal *hp         = (struct happy_meal *) dev->priv;
+	struct hmeal_gregs *gregs     = hp->gregs;
+	struct hmeal_tcvregs *tregs   = hp->tcvregs;
+	unsigned long happy_status    = gregs->stat;
+
+	HMD(("happy_meal_interrupt: status=%08lx ", happy_status));
+
+	dev->interrupt = 1;
+
+	if(happy_status & GREG_STAT_ERRORS) {
+		HMD(("ERRORS "));
+		happy_meal_is_not_so_happy(hp, gregs);
+	}
+
+	if(happy_status & GREG_STAT_MIFIRQ) {
+		HMD(("MIFIRQ "));
+		happy_meal_mif_interrupt(hp, gregs, tregs);
+	}
+
+	if(happy_status & GREG_STAT_TXALL) {
+		HMD(("TXALL "));
+		happy_meal_tx(hp, hp->etxregs);
+	}
+
+	if(happy_status & GREG_STAT_RXTOHOST) {
+		HMD(("RXTOHOST "));
+		happy_meal_rx(hp, dev, gregs);
+	}
+
+	if(dev->tbusy && (TX_BUFFS_AVAIL(hp) >= 0)) {
+		hp->dev->tbusy = 0;
+		mark_bh(NET_BH);
+	}
+
+	dev->interrupt = 0;
+	HMD(("done\n"));
+}
+
+static int happy_meal_open(struct device *dev)
+{
+	struct happy_meal *hp = (struct happy_meal *) dev->priv;
+
+	HMD(("happy_meal_open: "));
+	if(request_irq(dev->irq, &happy_meal_interrupt, 0, "HAPPY MEAL", (void *) dev)) {
+		HMD(("EAGAIN\n"));
+		printk("happy meal: Can't order irq %d to go.\n", dev->irq);
+		return -EAGAIN;
+	}
+	HMD(("to happy_meal_init\n"));
+	return happy_meal_init(hp);
+}
+
+static int happy_meal_close(struct device *dev)
+{
+	struct happy_meal *hp = (struct happy_meal *) dev->priv;
+
+	happy_meal_stop(hp->gregs);
+	happy_meal_clean_rings(hp);
+	free_irq(dev->irq, NULL);
+	return 0;
+}
+
+/* #define SXD(x) printk x */
+#define SXD(x)
+
+static int happy_meal_start_xmit(struct sk_buff *skb, struct device *dev)
+{
+	struct happy_meal *hp = (struct happy_meal *) dev->priv;
+	int len, entry;
+	int status = 0;
+
+	if(dev->tbusy) {
+		int tickssofar = jiffies - dev->trans_start;
+	    
+		if (tickssofar < 100) {
+			status = -1;
+		} else {
+			printk ("%s: transmit timed out, resetting\n", dev->name);
+			/* lance_reset (dev); */
+		}
+		return status;
+	}
+
+	if(skb == NULL) {
+		dev_tint(dev);
+		printk("%s: skb is NULL\n", dev->name);
+		return 0;
+	}
+
+	if(skb->len <= 0) {
+		printk("%s: skb len is %ld\n", dev->name, skb->len);
+		return 0;
+	}
+
+	if(set_bit(0, (void *) &dev->tbusy) != 0) {
+		printk("happy meal: Transmitter access conflict.\n");
+		return -1;
+	}
+
+	if(!TX_BUFFS_AVAIL(hp))
+		return -1;
+
+	len = skb->len;
+	entry = hp->tx_new;
+
+	SXD(("SX<l[%d]e[%d]>", len, entry));
+	/* flush_page_to_ram(((unsigned long) skb->data) & PAGE_MASK); */
+	hp->tx_skbs[entry] = skb;
+	hp->happy_block->happy_meal_txd[entry].tx_addr = (unsigned long) skb->data;
+	hp->happy_block->happy_meal_txd[entry].tx_flags =
+		(TXFLAG_OWN | TXFLAG_SOP | TXFLAG_EOP | (len & TXFLAG_SIZE));
+	hp->tx_new = NEXT_TX(entry);
+
+	/* Get it going. */
+	hp->etxregs->tx_pnding = ETX_TP_DMAWAKEUP;
+	dev->trans_start = jiffies;
+	if(TX_BUFFS_AVAIL(hp))
+		dev->tbusy = 0;
+
+	return 0;
+}
+
+static struct enet_statistics *happy_meal_get_stats(struct device *dev)
+{
+	struct happy_meal *hp = (struct happy_meal *) dev->priv;
+
+	happy_meal_get_counters(hp, hp->bigmacregs);
+	return &hp->enet_stats;
+}
+
+static void happy_meal_set_multicast(struct device *dev)
+{
+	struct happy_meal *hp = (struct happy_meal *) dev->priv;
+
+	/* Let the transmits drain. */
+	while(dev->tbusy)
+		schedule();
+
+	/* Lock out others. */
+	set_bit(0, (void *) &dev->tbusy);
+
+	/* XXX Dork with the hash tables here. */
+
+	/* Let us get going again. */
+	dev->tbusy = 0;
+}
+
+static int happy_meal_ether_init(struct device *dev, struct linux_sbus_device *sdev)
+{
+	static unsigned version_printed = 0;
+	struct happy_meal *hp;
+	int i;
+
+	if(dev == NULL) {
+		dev = init_etherdev(0, sizeof(struct happy_meal));
+	} else {
+		dev->priv = kmalloc(sizeof(struct happy_meal), GFP_KERNEL);
+		if(dev->priv == NULL)
+			return -ENOMEM;
+	}
+	if(version_printed++ == 0)
+		printk(version);
+
+	printk("%s: HAPPY MEAL 10/100baseT Ethernet ", dev->name);
+
+	dev->base_addr = (long) sdev;
+	for(i = 0; i < 6; i++)
+		printk("%2.2x%c",
+		       dev->dev_addr[i] = idprom->id_ethaddr[i],
+		       i == 5 ? ' ' : ':');
+	printk("\n");
+
+	hp = (struct happy_meal *) dev->priv;
+	hp->happy_sbus_dev = sdev;
+
+	if(sdev->num_registers != 5) {
+		printk("happymeal: Device does not have 5 regs, it has %d.\n",
+		       sdev->num_registers);
+		printk("happymeal: Would you like that for here or to go?\n");
+		return ENODEV;
+	}
+
+	prom_apply_sbus_ranges(&sdev->reg_addrs[0], sdev->num_registers);
+	hp->gregs = sparc_alloc_io(sdev->reg_addrs[0].phys_addr, 0,
+				   sizeof(struct hmeal_gregs),
+				   "Happy Meal Global Regs",
+				   sdev->reg_addrs[0].which_io, 0);
+	if(!hp->gregs) {
+		printk("happymeal: Cannot map Happy Meal global registers.\n");
+		return ENODEV;
+	}
+
+	hp->etxregs = sparc_alloc_io(sdev->reg_addrs[1].phys_addr, 0,
+				     sizeof(struct hmeal_etxregs),
+				     "Happy Meal MAC TX Regs",
+				     sdev->reg_addrs[1].which_io, 0);
+	if(!hp->etxregs) {
+		printk("happymeal: Cannot map Happy Meal MAC Transmit registers.\n");
+		return ENODEV;
+	}
+
+	hp->erxregs = sparc_alloc_io(sdev->reg_addrs[2].phys_addr, 0,
+				     sizeof(struct hmeal_erxregs),
+				     "Happy Meal MAC RX Regs",
+				     sdev->reg_addrs[2].which_io, 0);
+	if(!hp->erxregs) {
+		printk("happymeal: Cannot map Happy Meal MAC Receive registers.\n");
+		return ENODEV;
+	}
+
+	hp->bigmacregs = sparc_alloc_io(sdev->reg_addrs[3].phys_addr, 0,
+					sizeof(struct hmeal_bigmacregs),
+					"Happy Meal BIGMAC Regs",
+					sdev->reg_addrs[3].which_io, 0);
+	if(!hp->bigmacregs) {
+		printk("happymeal: Cannot map Happy Meal BIGMAC registers.\n");
+		return ENODEV;
+	}
+
+	hp->tcvregs = sparc_alloc_io(sdev->reg_addrs[4].phys_addr, 0,
+				     sizeof(struct hmeal_tcvregs),
+				     "Happy Meal Tranceiver Regs",
+				     sdev->reg_addrs[4].which_io, 0);
+	if(!hp->tcvregs) {
+		printk("happymeal: Cannot map Happy Meal Tranceiver registers.\n");
+		return ENODEV;
+	}
+
+	hp->hm_revision = prom_getintdefault(sdev->prom_node, "hm-rev", 0xff);
+	if(hp->hm_revision == 0xff)
+		hp->hm_revision = 0xa0;
+
+	/* Now enable the feature flags we can. */
+	if(hp->hm_revision == 0x20 || hp->hm_revision == 0x21)
+		hp->happy_flags = HFLAG_20_21;
+	else if(hp->hm_revision != 0xa0)
+		hp->happy_flags = HFLAG_NOT_A0;
+
+	/* Get the supported DVMA burst sizes from our Happy SBUS. */
+	hp->happy_bursts = prom_getintdefault(hp->happy_sbus_dev->my_bus->prom_node,
+					      "burst-sizes", 0x00);
+
+	hp->happy_block = (struct hmeal_init_block *)
+		sparc_dvma_malloc(PAGE_SIZE, "Happy Meal Init Block");
+
+	hp->dev = dev;
+	dev->open = &happy_meal_open;
+	dev->stop = &happy_meal_close;
+	dev->hard_start_xmit = &happy_meal_start_xmit;
+	dev->get_stats = &happy_meal_get_stats;
+	dev->set_multicast_list = &happy_meal_set_multicast;
+
+	dev->irq = (unsigned char) sdev->irqs[0].pri;
+	dev->dma = 0;
+	ether_setup(dev);
+	return 0;
+}
+
+int happy_meal_probe(struct device *dev)
+{
+	struct linux_sbus *bus;
+	struct linux_sbus_device *sdev = 0;
+	static int called = 0;
+	int cards = 0, v;
+
+	if(called)
+		return ENODEV;
+	called++;
+
+	if(sparc_cpu_model == sun4c) {
+		printk("%s: Happy Meal not supported on sun4c yet.", dev->name);
+		return ENODEV;
+	}
+
+	for_each_sbus(bus) {
+		for_each_sbusdev(sdev, bus) {
+			if(cards) dev = NULL;
+			if(!strcmp(sdev->prom_name, "SUNW,hme")) {
+				cards++;
+				if((v = happy_meal_ether_init(dev, sdev)))
+					return v;
+			}
+		}
+	}
+	if(!cards)
+		return ENODEV;
+	return 0;
+}
