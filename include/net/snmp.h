@@ -123,5 +123,14 @@ struct udp_mib
  	unsigned long	UdpOutDatagrams;
 };
  
+#ifdef CONFIG_XTP
+struct xtp_mib
+{
+ 	unsigned long	XtpInDatagrams;
+ 	unsigned long	XtpNoPorts;
+ 	unsigned long	XtpInErrors;
+ 	unsigned long	XtpOutDatagrams;
+};
+#endif
  	
 #endif

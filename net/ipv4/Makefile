@@ -19,6 +19,10 @@ IPV4X_OBJS :=
 MOD_LIST_NAME := IPV4_MODULES
 M_OBJS :=
 
+ifeq ($(CONFIG_XTP),y)
+IPV4_OBJS += xtpmain.o xtp.o
+endif
+
 ifeq ($(CONFIG_IP_MROUTE),y)
 IPV4_OBJS += ipmr.o
 endif

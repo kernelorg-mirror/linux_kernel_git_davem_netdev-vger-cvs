@@ -74,6 +74,10 @@
 #include <net/dn.h>
 #endif
 
+#ifdef CONFIG_XTP 
+#include <linux/xtp.h>
+#endif
+
 #include <linux/igmp.h>
 
 #include <asm/atomic.h>
@@ -421,6 +425,9 @@ struct sock
 		struct tcp_opt		af_tcp;
 #if defined(CONFIG_IPV6) || defined (CONFIG_IPV6_MODULE)
 		struct raw6_opt		tp_raw;
+#endif
+#ifdef CONFIG_XTP 
+		struct xtp_ctxt		af_xtp;
 #endif
 	} tp_pinfo;
 

@@ -45,6 +45,10 @@
 #include <net/ipip.h>
 #include <linux/igmp.h>
 
+#ifdef CONFIG_XTP
+#include <net/xtp.h>
+#endif
+
 
 #ifdef CONFIG_NET_IPIP
 
@@ -77,12 +81,28 @@ static struct inet_protocol tcp_protocol =
 	"TCP"			/* name			*/
 };
 
+#ifdef CONFIG_XTP
+static struct inet_protocol xtp_protocol = 
+{
+	xtp_rcv,		/* XTP handler		*/
+	xtp_err,		/* XTP error control	*/
+	&tcp_protocol,		/* next			*/
+	IPPROTO_XTP,		/* protocol ID		*/
+	0,			/* copy			*/
+	NULL,			/* data			*/
+	"XTP"			/* name			*/
+};
+#endif
 
 static struct inet_protocol udp_protocol = 
 {
 	udp_rcv,		/* UDP handler		*/
 	udp_err,		/* UDP error control	*/
+#ifdef CONFIG_XTP
+	&xtp_protocol,
+#else
 	&tcp_protocol,		/* next			*/
+#endif
 	IPPROTO_UDP,		/* protocol ID		*/
 	0,			/* copy			*/
 	NULL,			/* data			*/

@@ -111,6 +111,9 @@
 #ifdef CONFIG_NET_RADIO
 #include <linux/wireless.h>
 #endif	/* CONFIG_NET_RADIO */
+#ifdef CONFIG_XTP
+#include <net/xtp.h>
+#endif
 
 #define min(a,b)	((a)<(b)?(a):(b))
 
@@ -332,8 +335,27 @@ static int inet_create(struct socket *sock, int protocol)
 	if (sk == NULL) 
 		goto do_oom;
 
+#ifdef CONFIG_XTP
+	/* XTP can accept sock_stream and sock_dgram as well as 
+	   explicit sock_web					*/
+	if(sock->type == SOCK_WEB || protocol == IPPROTO_XTP) 
+		{
+		if (protocol && protocol != IPPROTO_XTP)
+			goto free_and_noproto;
+		protocol = IPPROTO_XTP;
+		sk->no_check = XTP_NO_CHECK;
+		if (ipv4_config.no_pmtu_disc)
+			sk->ip_pmtudisc = IP_PMTUDISC_DONT;
+		else
+			sk->ip_pmtudisc = IP_PMTUDISC_WANT;
+		prot = &xtp_prot;
+		sock->ops = &inet_stream_ops;
+		}
+	else if(sock->type == SOCK_STREAM || sock->type == SOCK_SEQPACKET) {
+#else
 	/* Note for tcp that also wiped the dummy_th block for us. */
 	if(sock->type == SOCK_STREAM || sock->type == SOCK_SEQPACKET) {
+#endif
 		if (protocol && protocol != IPPROTO_TCP)
 			goto free_and_noproto;
 		protocol = IPPROTO_TCP;
@@ -1063,6 +1085,7 @@ static struct proc_dir_entry proc_net_udp = {
 #endif		/* CONFIG_PROC_FS */
 
 extern void tcp_init(void);
+extern void xtp_init(void);
 
 /*
  *	Called by socket.c on kernel startup.  
@@ -1132,6 +1155,14 @@ __initfunc(void inet_proto_init(struct net_proto *pro))
 #ifdef CONFIG_IP_MASQUERADE
 	ip_masq_init();
 #endif
+
+	/*
+	 *	Initialise XTP Data Structures
+	 */
+#ifdef CONFIG_XTP
+	xtp_init();
+	printk(KERN_INFO "Initialised XTP for Linux ver 0.0.0alpha.\n");	
+#endif	 
 
 	/*
 	 *	Initialise the multicast router
