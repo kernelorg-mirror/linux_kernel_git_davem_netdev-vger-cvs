@@ -1,4 +1,4 @@
-/* $Id: sparc_ksyms.c,v 1.3 1996-06-01 15:19:42 ecd Exp $
+/* $Id: sparc_ksyms.c,v 1.4 1996-06-03 13:15:15 ecd Exp $
  * arch/sparc/kernel/ksyms.c: Sparc specific ksyms support.
  *
  * Copyright (C) 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -28,7 +28,6 @@ extern int __ashrdi3(int, int);
  */
 #define DD(sym) extern int __sparc_dot_ ## sym (int) __asm__("." ## #sym)
 #define XD(sym) { (void *) & __sparc_dot_ ## sym, "." ## #sym }
-#define XN(sym) { (void *) & sym, #sym }
 
 DD(rem);
 DD(urem);
@@ -40,12 +39,15 @@ DD(umul);
 static struct symbol_table arch_symbol_table = {
 #include <linux/symtab_begin.h>
 
-	/* used by the iso filesystem */
-	X(active_ds),
-
 	/* used by various drivers */
-	X(udelay),
 	X(sparc_cpu_model),
+	X(kernel_flag),
+	X(kernel_counter),
+	X(active_ds),
+	X(active_kernel_processor),
+	X(syscall_count),
+
+	X(udelay),
 	X(auxio_register),
 	X(request_fast_irq),
 	X(sparc_alloc_io),
@@ -63,10 +65,9 @@ static struct symbol_table arch_symbol_table = {
 	/* sparc library symbols */
 	X(bcopy),
 	X(memmove),
-	X(memcpy),
-	X(memset),
-	X(memcmp),
+	X(memscan),
 	X(strlen),
+	X(strnlen),
 	X(strcpy),
 	X(strncpy),
 	X(strcat),
@@ -74,10 +75,17 @@ static struct symbol_table arch_symbol_table = {
 	X(strcmp),
 	X(strncmp),
 	X(strchr),
+	X(strrchr),
+	X(strpbrk),
 	X(strtok),
+	X(strstr),
+	X(strspn),
 
-	/* no version information on these! */
-	XN(__ashrdi3),
+	/* No version information on these, as gcc produces such symbols. */
+	XNOVERS(memcmp),
+	XNOVERS(memcpy),
+	XNOVERS(memset),
+	XNOVERS(__ashrdi3),
 
 	XD(rem),
 	XD(urem),
