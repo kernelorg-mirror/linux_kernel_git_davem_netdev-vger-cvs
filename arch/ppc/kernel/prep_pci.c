@@ -1,5 +1,5 @@
 /*
- * $Id: prep_pci.c,v 1.33 1999/05/09 20:15:54 cort Exp $
+ * $Id: prep_pci.c,v 1.34 1999/05/10 22:15:41 cort Exp $
  * PReP pci functions.
  * Originally by Gary Thomas
  * rewritten and updated by Cort Dougan (cort@cs.nmt.edu)
@@ -37,6 +37,8 @@ unsigned char *Motherboard_routes;
 
 /* Used for Motorola to store system config register */
 static unsigned long	*ProcInfo;
+
+extern void chrp_do_IRQ(struct pt_regs *,int , int);
 
 /* Tables for known hardware */   
 
