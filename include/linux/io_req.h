@@ -613,10 +613,9 @@ extern void retract_requests(struct io_request * list[], int nr);
 extern void wait_completion(struct io_request * list[], int nr);
 /* afterwards state is iost_done */
 
-/* Note:  functions for processing all requests in the queue with an
-   indicated device are missing yet.
-   I hope this is sufficient for sync() et al. 
-   [not yet implemented] */
+extern void retract_requests_all(struct io_device * dev);
+
+extern void wait_completion_all(struct io_device * dev);
 
 
 #define MAX_TARGETS_PER_CONTROLLER 32

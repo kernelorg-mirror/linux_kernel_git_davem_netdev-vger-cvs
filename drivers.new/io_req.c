@@ -477,15 +477,85 @@ void retract_requests(struct io_request * list[], int nr)
 	wait_completion(list, nr);
 }
 
+/* Warning! A race condition may occur if the submitted pointers are
+   deallocated in the meantime (by interrupt or during sleep).
+   You can ensure correctness by calling this with interrupts disabled
+   and with nr==1, then it will be safe. */
 void wait_completion(struct io_request * list[], int nr)
 {
 	int i;
+	int flags;
+	save_flags(flags);
+	cli();
 	for(i = nr-1; i >= 0; i--) {
 		struct io_request * elem = list[i];
 		if(elem->state == iost_done)
 			continue;
+		if(elem->prio == prio_background) {
+			remove_completely(elem);
+			elem->prio++;
+			add_sortlist(elem->iodev->target, elem);
+		}
+		sti();
 		sleep_on(&elem->_i.delay);
+		cli();
 	}
+	restore_flags(flags);
+}
+
+void retract_requests_all(struct io_device * dev)
+{
+	struct io_target * targ = dev->target;
+	int prio;
+	int flags;
+	save_flags(flags);
+	cli();
+	for(prio = 0; prio < MAX_IO_PRIO; prio++) {
+		int j;
+		struct io_anchors * anchor;
+		anchor = &targ->_i.anchor[prio];
+		for(j = 0; j < MAX_IO_TIMOUTS; j++) {
+			struct priolist_link * first;
+			struct priolist_link * ptr;
+			struct priolist_link * next;
+			first = &anchor->prioanchor[j];
+			next = first->next;
+			while((ptr = next) != first) {
+				struct io_request * elem = priolist_base(ptr);
+				next = ptr->next;
+				if(elem->iodev != dev)
+					continue;
+				remove_completely(elem);
+				elem->state = iost_done;
+				req_put(elem);
+			}
+		}
+	}
+	restore_flags(flags);
+}
+
+void wait_completion_all(struct io_device * dev)
+{
+	struct io_target * targ = dev->target;
+	int prio;
+	int flags;
+	save_flags(flags);
+	cli();
+	for(prio = 0; prio < MAX_IO_PRIO; prio++) {
+		int j;
+		struct io_anchors * anchor;
+		anchor = &targ->_i.anchor[prio];
+		for(j = 0; j < MAX_IO_TIMOUTS; j++) {
+			struct priolist_link * first;
+			struct priolist_link * next;
+			first = &anchor->prioanchor[j];
+			while((next = first->next) != first) {
+				struct io_request * req = priolist_base(next);
+				wait_completion(&req, 1);
+			}
+		}
+	}
+	restore_flags(flags);
 }
 
 /*************************************************************************/
