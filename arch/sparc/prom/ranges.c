@@ -1,4 +1,4 @@
-/* $Id: ranges.c,v 1.13 1999-09-21 14:35:48 davem Exp $
+/* $Id: ranges.c,v 1.14 1999-10-06 19:28:54 zaitcev Exp $
  * ranges.c: Handle ranges in newer proms for obio/sbus.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -8,6 +8,7 @@
 #include <linux/init.h>
 #include <asm/openprom.h>
 #include <asm/oplib.h>
+#include <asm/types.h>
 #include <asm/sbus.h>
 #include <asm/system.h>
 
