@@ -19,7 +19,7 @@
 #include <asm/prom.h>
 #include <asm/pgtable.h>
 #include <asm/io.h>
-#include <asm/ohare.h>
+#include <asm/feature.h>
 #include <asm/mediabay.h>
 #include <asm/init.h>
 
@@ -28,15 +28,11 @@ struct media_bay_hw {
 	unsigned char	contents;
 	unsigned char	b2;
 	unsigned char	b3;
-	unsigned	feature;
 };
 
 static volatile struct media_bay_hw *mb_addr;
 
 #define MB_CONTENTS()	((in_8(&mb_addr->contents) >> 4) & 7)
-#define SET_FEATURES(set, clr) \
-	out_le32(&mb_addr->feature, \
-		 (in_le32(&mb_addr->feature) & ~(clr)) | (set));
 
 static int media_bay_id = -1;
 static int mb_ready;
@@ -113,7 +109,7 @@ media_bay_init(void)
 	media_bay_present = 1;
 	set_media_bay(MB_CONTENTS());
 	if (media_bay_id != MB_NO) {
-		SET_FEATURES(0, OH_BAY_RESET);
+		feature_clear(FEATURE_Mediabay_reset);
 		mb_ready = 1;
 	}
 }
@@ -167,7 +163,7 @@ media_bay_task(void *x)
 #endif
 		} else if (reset_timer) {
 			if (--reset_timer == 0) {
-				SET_FEATURES(0, OH_BAY_RESET);
+				feature_clear(FEATURE_Mediabay_reset);
 				mb_ready = 1;
 #ifdef CONFIG_BLK_DEV_IDE
 				if (media_bay_id == MB_CD && mb_cd_base != 0)
@@ -209,31 +205,34 @@ poll_media_bay(void)
 static void
 set_media_bay(int id)
 {
-	u32 clr, set;
-
 	media_bay_id = id;
 	mb_last_value = id;
-	clr = OH_FLOPPY_ENABLE | OH_IDECD_POWER;
-	set = 0;
 	switch (id) {
 	case MB_CD:
-		set = OH_BAY_ENABLE | OH_IDECD_POWER | OH_BAY_IDE_ENABLE;
+		feature_clear(FEATURE_Mediabay_floppy_enable);
+		feature_set(FEATURE_Mediabay_enable);
+		feature_set(FEATURE_CD_power);
+		feature_set(FEATURE_Mediabay_IDE_enable);
 		printk(KERN_INFO "media bay contains a CD-ROM drive\n");
 		break;
 	case MB_FD:
-		set = OH_BAY_ENABLE | OH_BAY_FLOPPY_ENABLE | OH_FLOPPY_ENABLE;
+		feature_clear(FEATURE_CD_power);
+		feature_set(FEATURE_Mediabay_enable);
+		feature_set(FEATURE_Mediabay_floppy_enable);
+		feature_set(FEATURE_SWIM3_enable);
 		printk(KERN_INFO "media bay contains a floppy disk drive\n");
 		break;
 	case MB_NO:
+		feature_clear(FEATURE_Mediabay_floppy_enable);
+		feature_clear(FEATURE_CD_power);
 		printk(KERN_INFO "media bay is empty\n");
 		break;
 	default:
-		set = OH_BAY_ENABLE;
+		feature_clear(FEATURE_Mediabay_floppy_enable);
+		feature_clear(FEATURE_CD_power);
+		feature_set(FEATURE_Mediabay_enable);
 		printk(KERN_INFO "media bay contains an unknown device (%d)\n",
 		       id);
 		break;
 	}
-
-	SET_FEATURES(set, clr);
-	printk(KERN_DEBUG "feature reg now %x\n", in_le32(&mb_addr->feature));
 }

@@ -17,6 +17,7 @@
 #include <asm/io.h>
 #include <asm/page.h>
 #include <asm/pgtable.h>
+#include <asm/feature.h>
 #include "bmac.h"
 
 #define trunc_page(x)	((void *)(((unsigned long)(x)) & ~((unsigned long)(PAGE_SIZE - 1))))
@@ -29,15 +30,6 @@
 
 /* switch to use multicast code lifted from sunhme driver */
 #define SUNHME_MULTICAST
-
-/* a bunch of constants for the "Heathrow" interrupt controller.
-   These really should be in an include file somewhere */
-#define IoBaseHeathrow ((unsigned *)0xf3000000)
-#define HeathrowFCR 0x0038	/* FCR offset from Heathrow Base Address */
-#define fcrEnetEnabledBits	0x60000000 /* mask to enable Enet Xcvr/Controller */
-#define fcrResetEnetCell	0x80000000 /* mask used to reset Enet cell */
-#define fcrClearResetEnetCell	0x7fffffff /* mask used to clear reset Enet cell */
-#define fcrDisableEnet		0x1fffffff /* mask to disable Enet Xcvr/Controller */
 
 #define N_RX_RING	64
 #define N_TX_RING	32
@@ -157,8 +149,6 @@ static void bmac_txdma_intr(int irq, void *dev_id, struct pt_regs *regs);
 static void bmac_rxdma_intr(int irq, void *dev_id, struct pt_regs *regs);
 static void bmac_set_timeout(struct device *dev);
 static void bmac_tx_timeout(unsigned long data);
-static void bmac_reset_chip(struct device *dev);
-static void bmac_init_registers(struct device *dev);
 static int bmac_proc_info ( char *buffer, char **start, off_t offset, int length, int dummy);
 static int bmac_output(struct sk_buff *skb, struct device *dev);
 static void bmac_start(struct device *dev);
@@ -240,34 +230,16 @@ bmac_reset_chip(struct device *dev)
 	struct bmac_data *bp = (struct bmac_data *) dev->priv;
 	volatile struct dbdma_regs *rd = bp->rx_dma;
 	volatile struct dbdma_regs *td = bp->tx_dma;
-	volatile unsigned *heathrowFCR;
-	unsigned int fcrValue;
 	 
 	dbdma_reset(rd);
 	dbdma_reset(td);
 
-	heathrowFCR = (unsigned *)((unsigned char *)IoBaseHeathrow + HeathrowFCR);
-
-	fcrValue = in_le32(heathrowFCR);
-
-	fcrValue &= fcrDisableEnet;	/* clear out Xvr and Controller Bit */
-	out_le32(heathrowFCR, fcrValue);
-	udelay(50000);
-
-	fcrValue |= fcrResetEnetCell;	/* set bit to reset them */
-	out_le32(heathrowFCR, fcrValue);
-	udelay(50000);
-	
-	fcrValue &= fcrDisableEnet;
-	out_le32(heathrowFCR, fcrValue);
-	udelay(50000);
-
-	fcrValue |= fcrEnetEnabledBits;
-	out_le32(heathrowFCR, fcrValue);
-	udelay(50000);
-	
-	out_le32(heathrowFCR, fcrValue);
-	udelay(50000);
+	feature_set(FEATURE_BMac_IO_enable);
+	udelay(10000);
+	feature_set(FEATURE_BMac_reset);
+	udelay(10000);
+	feature_clear(FEATURE_BMac_reset);
+	udelay(10000);
 }
 
 static void
@@ -282,9 +254,12 @@ bmac_init_registers(struct device *dev)
 
 	bmwrite(dev, TXRST, TxResetBit);
 
+	i = 100000;
 	do {
+		--i;
+		udelay(10);
 		regValue = bmread(dev, TXRST); /* wait for reset to clear..acknowledge */
-	} while (regValue & TxResetBit);
+	} while ((regValue & TxResetBit) && i > 0);
 
 	bmwrite(dev, RXRST, RxResetValue);
 	bmwrite(dev, XCVRIF, ClkBit | SerialMode | COLActiveLow);	
@@ -1144,8 +1119,12 @@ bmac_probe(struct device *dev)
 	unsigned char *addr;
 	static struct device_node *all_bmacs = NULL, *next_bmac;
 
-	if (all_bmacs == NULL)
-		all_bmacs = next_bmac = find_devices("bmac");
+	if (all_bmacs == NULL) {
+		all_bmacs = find_devices("bmac");
+		if (all_bmacs == NULL)
+			all_bmacs = find_compatible_devices("network", "bmac+");
+		next_bmac = all_bmacs;
+	}
 	bmacs = next_bmac;
 	if (bmacs == NULL) return -ENODEV;
 	next_bmac = bmacs->next;
@@ -1157,7 +1136,7 @@ bmac_probe(struct device *dev)
 		       bmacs->full_name);
 		return -EINVAL;
 	}
-    
+
 	if (dev == NULL) {
 		dev = init_etherdev(NULL, PRIV_BYTES);
 		bmac_devs = dev;  /*KLUDGE!!*/
