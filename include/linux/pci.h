@@ -1,5 +1,5 @@
 /*
- *	$Id: pci.h,v 1.91 1999/01/02 16:42:40 davem Exp $
+ *	$Id: pci.h,v 1.87 1998/10/11 15:13:12 mj Exp $
  *
  *	PCI defines and function prototypes
  *	Copyright 1994, Drew Eckhardt
