@@ -347,7 +347,7 @@ static int proc_read_status(char *page, char **start, off_t off,
 #ifndef VERBOSE_STATUS
 	if (data) {
 		read_lock(&entries_lock);
-		if (!(e = get_entry((int) data)))
+		if (!(e = get_entry((int) ((unsigned long)data))))
 			i = 0;
 		else
 			i = e->flags & ENTRY_ENABLED;
@@ -361,7 +361,7 @@ static int proc_read_status(char *page, char **start, off_t off,
 		sprintf(page, "%s\n", (enabled ? "enabled" : "disabled"));
 	else {
 		read_lock(&entries_lock);
-		if (!(e = get_entry((int) data))) {
+		if (!(e = get_entry((int) ((unsigned long)data)))) {
 			*page = '\0';
 			goto _out;
 		}
@@ -422,7 +422,7 @@ static int proc_write_status(struct file *file, const char *buffer,
 	    ((count == 1) || ((count == 2) && (buffer[1] == '\n')))) {
 		if (data) {
 			read_lock(&entries_lock);
-			if ((e = get_entry((int) data)))
+			if ((e = get_entry((int) ((unsigned long)data))))
 				e->flags = (e->flags & -2) | (int) (buffer[0] - '0');
 			read_unlock(&entries_lock);
 		} else {
@@ -431,7 +431,7 @@ static int proc_write_status(struct file *file, const char *buffer,
 	} else if ((buffer[0] == '-') && (buffer[1] == '1') &&
 	       ((count == 2) || ((count == 3) && (buffer[2] == '\n')))) {
 		if (data)
-			clear_entry((int) data);
+			clear_entry((int) ((unsigned long)data));
 		else
 			clear_entries();
 	} else {
@@ -458,7 +458,7 @@ static int entry_proc_setup(struct binfmt_entry *e)
 			 	S_IFREG | S_IRUGO | S_IWUSR, bm_dir)))
 		return -ENOMEM;
 
-	e->proc_dir->data = (void *) (e->id);
+	e->proc_dir->data = (void *) (((unsigned long)e->id));
 	e->proc_dir->read_proc = proc_read_status;
 	e->proc_dir->write_proc = proc_write_status;
 
