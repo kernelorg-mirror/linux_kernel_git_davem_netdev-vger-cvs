@@ -26,7 +26,6 @@
 #include <linux/locks.h>
 #include <linux/init.h>
 #include <linux/smp_lock.h>
-#include <linux/kernel.h>
 #include <asm/page.h>
 
 #ifndef NLS_MAX_CHARSET_SIZE
