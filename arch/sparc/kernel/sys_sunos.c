@@ -1,4 +1,4 @@
-/* $Id: sys_sunos.c,v 1.87 1998-03-29 03:48:16 shadow Exp $
+/* $Id: sys_sunos.c,v 1.88 1998-05-01 23:44:04 zaitcev Exp $
  * sys_sunos.c: SunOS specific syscall compatibility support.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -60,8 +60,6 @@
 /* NR_OPEN is now larger and dynamic in recent kernels. */
 #define SUNOS_NR_OPEN	256
 
-extern unsigned long get_unmapped_area(unsigned long addr, unsigned long len);
-
 /* We use the SunOS mmap() semantics. */
 asmlinkage unsigned long sunos_mmap(unsigned long addr, unsigned long len,
 				    unsigned long prot, unsigned long flags,
@@ -88,7 +86,7 @@ asmlinkage unsigned long sunos_mmap(unsigned long addr, unsigned long len,
 
 	retval = -ENOMEM;
 	if(!(flags & MAP_FIXED) && !addr) {
-		addr = get_unmapped_area(addr, len);
+		addr = get_unmapped_area(addr, len, !file ? 0 : off);
 		if(!addr)
 			goto out_putf;
 	}
