@@ -77,9 +77,9 @@ static inline void store4pixels(u32 d1, u32 d2, u32 d3, u32 d4, u32 *dest)
     *dest++ = (d2<<16) | (d3>>8);
     *dest++ = (d3<<24) | d4;
 #elif defined(__LITTLE_ENDIAN)
-    *dest++ = (d1<<8) | (d2>>16);
-    *dest++ = (d2<<16) | (d3>>8);
-    *dest++ = (d3<<24) | d4;
+    *dest++ = d1       | (d2<<24);
+    *dest++ = (d2>> 8) | (d3<<16);
+    *dest++ = (d3>>16) | (d4<< 8);
 #else
 #error FIXME: No endianness??
 #endif
