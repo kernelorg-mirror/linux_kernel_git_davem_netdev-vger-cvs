@@ -30,6 +30,9 @@
 #ifdef __mc68000__
 #include <asm/setup.h>
 #endif
+#ifdef __powerpc__
+#include <asm/io.h>
+#endif
 #include <asm/uaccess.h>
 #include <asm/page.h>
 #include <asm/pgtable.h>
@@ -354,7 +357,9 @@ fb_mmap(struct file *file, struct vm_area_struct * vma)
 	}
 	if ((vma->vm_end - vma->vm_start + vma->vm_offset) > len)
 		return -EINVAL;
-#ifndef __powerpc__
+#ifdef __powerpc__
+	start = (unsigned char *)iopa((unsigned long)start);
+#else
 	start = (unsigned char *)__pa(start);
 #endif
 	vma->vm_offset += (unsigned long)start;
