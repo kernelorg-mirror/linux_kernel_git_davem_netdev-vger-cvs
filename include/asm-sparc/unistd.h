@@ -135,8 +135,8 @@
 #define __NR_getrusage          117 /* Common                                      */
 #define __NR_getsockopt         118 /* SunOS Specific                              */
 /* #define __NR_ni_syscall      119    ENOSYS under SunOS                          */
-#define __NR_readv              120 /* SunOS Specific                              */
-#define __NR_writev             121 /* SunOS Specific                              */
+#define __NR_readv              120 /* Common                                      */
+#define __NR_writev             121 /* Common                                      */
 #define __NR_settimeofday       122 /* Common                                      */
 #define __NR_fchown             123 /* Common                                      */
 #define __NR_fchmod             124 /* Common                                      */
@@ -391,6 +391,7 @@ return -1; \
 #define __NR__exit __NR_exit
 /* static inline _syscall0(int,idle) */
 static inline _syscall0(int,fork)
+static inline _syscall2(int,clone,unsigned long,flags,char *,ksp)
 static inline _syscall0(int,pause)
 /* static inline _syscall0(int,setup) */
 static inline _syscall0(int,sync)
@@ -426,6 +427,31 @@ static inline pid_t wait(int * wait_stat)
 	return retval;
 }
 
-#endif
+/*
+ * This is the mechanism for creating a new kernel thread.
+ *
+ * NOTE! Only a kernel-only process(ie the swapper or direct descendants
+ * who haven't done an "execve()") should use this: it will work within
+ * a system call from a "real" process, but the process memory space will
+ * not be free'd until both the parent and the child have exited.
+ */
+static inline pid_t kernel_thread(int (*fn)(void *), void * arg, unsigned long flags)
+{
+	long retval;
+
+	__asm__ __volatile(
+			   "mov %0, %%g1\n\t"
+			   "t 0x10\n\t"       /* Linux/Sparc system call */
+			   "orcc %%g0, %%o0, %%g0\n\t"
+			   "be 1f\n\t"        /* The parent, just return. */
+			   " nop\n\t"
+			   "1:\n\t"
+
+			   
+	return retval;
+}
+
+
+#endif /* __KERNEL_SYSCALLS__ */
 
 #endif /* _SPARC_UNISTD_H */
