@@ -2448,11 +2448,15 @@ static void
 isdn_tty_getdial(char *p, char *q)
 {
 	int first = 1;
+	int limit=39;	/* MUST match the size in isdn_tty_parse to avoid
+				buffer overflow */
 
 	while (strchr("0123456789,#.*WPTS-", *p) && *p) {
 		if ((*p >= '0' && *p <= '9') || ((*p == 'S') && first))
 			*q++ = *p;
 		p++;
+		if(!--limit)
+			break;
 		first = 0;
 	}
 	*q = 0;
