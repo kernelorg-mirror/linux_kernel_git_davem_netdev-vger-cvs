@@ -1,4 +1,4 @@
-/* $Id: parport_share.c,v 1.8 1997/11/08 18:55:29 philip Exp $
+/* $Id: parport_share.c,v 1.9 1997/12/03 06:17:52 davem Exp $
  * Parallel-port resource manager code.
  * 
  * Authors: David Campbell <campbell@tirian.che.curtin.edu.au>
@@ -279,10 +279,16 @@ int parport_claim(struct pardevice *dev)
 
 	/* Swap the IRQ handlers. */
 	if (dev->port->irq != PARPORT_IRQ_NONE) {
-		free_irq(dev->port->irq, pd1?pd1->private:NULL);
-		request_irq(dev->port->irq, dev->irq_func ? dev->irq_func :
-			    parport_null_intr_func, SA_INTERRUPT, dev->name,
-			    dev->private);
+		if (pd1 && pd1->irq_func) {
+			free_irq(dev->port->irq,pd1->private);
+			request_irq(dev->port->irq, parport_null_intr_func,
+				    SA_INTERRUPT, dev->port->name, NULL);
+		}
+		if (dev->irq_func) {
+			free_irq(dev->port->irq, NULL);
+			request_irq(dev->port->irq, dev->irq_func,
+				    SA_INTERRUPT, dev->name, dev->private);
+		}
 	}
 
 	/* Restore control registers */
@@ -306,7 +312,7 @@ void parport_release(struct pardevice *dev)
 	dev->port->ops->save_state(dev->port, dev->state);
 
 	/* Point IRQs somewhere harmless. */
-	if (dev->port->irq != PARPORT_IRQ_NONE) {
+	if (dev->port->irq != PARPORT_IRQ_NONE && dev->irq_func) {
 		free_irq(dev->port->irq, dev->private);
 		request_irq(dev->port->irq, parport_null_intr_func,
 			    SA_INTERRUPT, dev->port->name, NULL);
