@@ -62,11 +62,10 @@ extern pgprot_t page_invalid;
 #define PAGE_INVALID   (page_invalid)
 
 /* Top-level page directory */
-extern pgd_t swapper_pg_dir[16384];
+extern pgd_t swapper_pg_dir[1024];
 
 /* Page table for 0-4MB for everybody, on the Sparc this
- * actually holds 16 page tables as there are 64 entries
- * per table.
+ * holds the same as on the i386.
  */
 extern unsigned long pg0[1024];
 
@@ -147,7 +146,7 @@ extern unsigned long __zero_page(void);
 #define ZERO_PAGE __zero_page()
 
 /* number of bits that fit into a memory pointer */
-#define BITS_PER_PTR      (8*sizeof(unsigned long))   /* better check this stuff */
+#define BITS_PER_PTR      (8*sizeof(unsigned long))
 
 /* to align the pointer to a pointer address */
 #define PTR_MASK          (~(sizeof(void*)-1))
@@ -175,8 +174,7 @@ extern unsigned long (*pgd_page)(pgd_t);
 extern void (*sparc_update_rootmmu_dir)(struct task_struct *, pgd_t *pgdir);
 
 #define SET_PAGE_DIR(tsk,pgdir) \
-do { (tsk)->tss.pgd_ptr = (unsigned long) (pgdir); \
-     sparc_update_rootmmu_dir(tsk, pgdir); } while (0)
+do { sparc_update_rootmmu_dir(tsk, pgdir); } while (0)
        
 /* to find an entry in a page-table */
 #define PAGE_PTR(address) \
@@ -331,7 +329,7 @@ extern inline void update_mmu_cache(struct vm_area_struct * vma,
   unsigned long clr_addr;
   int segmap;
 
-  segmap = (int) get_segmap(address & SUN4C_PGDIR_MASK);
+  segmap = (int) get_segmap(address & SUN4C_REAL_PGDIR_MASK);
 #ifdef DEBUG_UPDATE_CACHE
   printk("segmap = %d\n", (int) segmap);
 #endif
@@ -340,11 +338,11 @@ extern inline void update_mmu_cache(struct vm_area_struct * vma,
 #ifdef DEBUG_UPDATE_CACHE
     printk("found segmap %d\n", (int) segmap);
 #endif
-    put_segmap((address & SUN4C_PGDIR_MASK), segmap);
+    put_segmap((address & SUN4C_REAL_PGDIR_MASK), segmap);
     phys_seg_map[segmap] = PSEG_USED;
 
     /* We got a segmap, clear all the pte's in it. */
-    for(clr_addr=(address&SUN4C_PGDIR_MASK); clr_addr<((address&SUN4C_PGDIR_MASK) + SUN4C_PGDIR_SIZE); 
+    for(clr_addr=(address&SUN4C_REAL_PGDIR_MASK); clr_addr<((address&SUN4C_REAL_PGDIR_MASK) + SUN4C_REAL_PGDIR_SIZE); 
 	clr_addr+=PAGE_SIZE)
 	    put_pte(clr_addr, 0);
   }
