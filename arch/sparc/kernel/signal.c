@@ -1,4 +1,4 @@
-/*  $Id: signal.c,v 1.42 1996-08-03 04:09:37 davem Exp $
+/*  $Id: signal.c,v 1.43 1996-08-07 20:57:47 ecd Exp $
  *  linux/arch/sparc/kernel/signal.c
  *
  *  Copyright (C) 1991, 1992  Linus Torvalds
@@ -26,6 +26,12 @@
 
 asmlinkage int sys_waitpid(pid_t pid, unsigned long *stat_addr, int options);
 asmlinkage int do_signal(unsigned long oldmask, struct pt_regs * regs);
+
+#define DEBUG_FATAL_SIGNAL 1
+
+#ifdef DEBUG_FATAL_SIGNAL
+extern void instruction_dump (unsigned long *pc);
+#endif
 
 /*
  * atomically swap in the new signal mask, and wait for a signal.
@@ -470,14 +476,18 @@ asmlinkage int do_signal(unsigned long oldmask, struct pt_regs * regs)
 
 			case SIGQUIT: case SIGILL: case SIGTRAP:
 			case SIGABRT: case SIGFPE: case SIGSEGV: case SIGBUS:
-				printk("%s[%d] received signal %d\n",
+#ifdef DEBUG_FATAL_SIGNAL
+				printk("%s[%d] received signal %ld\n",
 				       current->comm, current->pid, signr);
+#endif
 				if(current->binfmt && current->binfmt->core_dump) {
 					if(current->binfmt->core_dump(signr, regs))
 						signr |= 0x80;
 				}
+#ifdef DEBUG_FATAL_SIGNAL
 				show_regs (regs);
 				instruction_dump ((unsigned long *) regs->pc);
+#endif
 				/* fall through */
 			default:
 				current->signal |= _S(signr & 0x7f);
