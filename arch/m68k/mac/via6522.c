@@ -6,6 +6,7 @@
  *	via them as are assorted bits and bobs - eg rtc, adb.
  */
 
+#include <linux/config.h>
 #include <linux/types.h>
 #include <linux/kernel.h>
 #include <linux/mm.h>
@@ -82,6 +83,14 @@ static struct via_irq_tab nubus_func_tab=
 
 extern void adb_interrupt(int slot, void *via, struct pt_regs *regs);
 
+/*
+ * hardware reset vector
+ */
+static void (*rom_reset)(void);
+
+/*
+ * Timer defs.
+ */
 #define MAC_CLOCK_TICK		(783300/HZ)	/* ticks per HZ */
 #define MAC_CLOCK_LOW		(MAC_CLOCK_TICK&0xFF)
 #define MAC_CLOCK_HIGH		(MAC_CLOCK_TICK>>8)
@@ -102,6 +111,8 @@ void via_init_clock(void (*func)(int, void *, struct pt_regs *))
 			via1=(void *)0x50F00000;
 			via2=(void *)0x50F26000;
 			rbv=1;
+			if (macintosh_config->ident == MAC_MODEL_IIFX)
+				via2=(void *)0x50F1A000;
 			break;
 		/*
 		 *      Quadra and early MacIIs agree on the VIA locations
@@ -401,8 +412,12 @@ void nubus_wtf(int slot, volatile void *via, struct pt_regs *regs)
  *	The power switch - yes its software!
  */
  
-void mac_reset(void)
+void mac_poweroff(void)
 {
+#if 0
+	/*
+	 * Powerdown, for the Macs that support it
+	 */
 	if(rbv)	{
 		via_write(via2, rBufB, via_read(via2, rBufB)&~0x04);
 	} else {
@@ -411,7 +426,38 @@ void mac_reset(void)
 		/* Send a value of 0 on that line */
 		via_write(via2,vBufB,via_read(via2,vBufB)&~0x04);
 	}
+#endif
+	/* We should never make it this far... */
+	/* XXX - delay do we need to spin here ? */
+	while(1);	/* Just in case .. */
+}
+
+/* 
+ * Not all Macs support software power down; for the rest, just 
+ * try the ROM reset vector ...
+ */
+void mac_reset(void)
+{
+	unsigned long flags;
+	unsigned long *reset_hook;
+
+	save_flags(flags);
+	cli();
+
+#if 0	/* need ROMBASE in booter */
+#if 0	/* works on some */
+	rom_reset = (boot_info.bi_mac.rombase + 0xa);
+#else	/* testing, doesn't work on SE/30 either */
+	reset_hook = (unsigned long *) (boot_info.bi_mac.rombase + 0x4);
+	printk("ROM reset hook: %p\n", *reset_hook);
+	rom_reset = *reset_hook;
+#endif
+	rom_reset();
+#endif
+	restore_flags(flags);
+
 	/* We never make it this far... */
+	printk(" reboot failed, reboot manually!\n");
 	/* XXX - delay do we need to spin here ? */
 	while(1);	/* Just in case .. */
 }

@@ -184,11 +184,20 @@ void mac_init_IRQ(void)
 
 	/* via2 or rbv?? */
 	if (macintosh_config->via_type == MAC_VIA_IIci) {
+		/*
+		 * A word of caution: the definitions here only affect interrupt
+		 * handling, see via6522.c for yet another file to change
+		 * base addresses and RBV flags
+		 */
+
 		/* VIA2 is part of the RBV: different base, other offsets */
 		via2_is_rbv = 1;
+
 		/* LC III weirdness: IFR seems to behave like VIA2 */
 		/* FIXME: maybe also for LC II ?? */ 
-		if (macintosh_config->ident == MAC_MODEL_LCIII) {
+		/* Apparently, it also applies to the IIfx ... */
+		if (macintosh_config->ident == MAC_MODEL_LCIII ||
+		    macintosh_config->ident == MAC_MODEL_IIFX) {
 			rbv_clear = 0x0;
 		} else {
 			rbv_clear = 0x80;
@@ -205,7 +214,7 @@ void mac_init_IRQ(void)
 	 *		Currently, one interrupt per channel is used, solely
 	 *		to pass the correct async_info as parameter!
 	 */
-#if 0	/* doesn't seem to work yet */
+#if 0	/* want to install debug/SCC shutup routine until SCC init */
 	sys_request_irq(4, mac_SCC_handler, IRQ_FLG_STD, "INT4", mac_SCC_handler);
 #else
 	sys_request_irq(4, mac_debug_handler, IRQ_FLG_STD, "INT4", mac_debug_handler);
@@ -255,7 +264,11 @@ void mac_init_IRQ(void)
 	param_table[0]   =  &via1_param[0];
 
 	if (via2_is_rbv) {
-		via_table[1]     =  rbv_regp;
+		/* IIfx has OSS, at a different base address than RBV */
+		if (macintosh_config->ident == MAC_MODEL_IIFX)
+			via_table[1] = ((volatile unsigned char *) 0x50f1a000);
+		else
+			via_table[1]     =  rbv_regp;
 		handler_table[1] =  &rbv_handler[0];
 		param_table[1]   =  &rbv_param[0];
 	} else {
@@ -322,6 +335,8 @@ int mac_request_irq (unsigned int irq, void (*handler)(int, void *, struct pt_re
 		/* and done! */
 		return 0;
 	} 
+
+	/* add similar hack for Nubus pseudo-irq here - hide nubus_request_irq */
 
 	via         = (volatile unsigned char *) via_table[srcidx];
 	if (!via) 
@@ -924,6 +939,16 @@ int nubus_free_irq(int slot)
 	return 0;
 }
 
+#ifdef CONFIG_BLK_DEV_MAC_IDE
+/*
+ * IDE interrupt hook
+ */
+extern void (*mac_ide_intr_hook)(int, void *, struct pt_regs *);
+#endif
+
+/*
+ * Nubus dispatch handler
+ */
 static void via_do_nubus(int slot, void *via, struct pt_regs *regs)
 {
 	unsigned char map;
@@ -938,6 +963,14 @@ static void via_do_nubus(int slot, void *via, struct pt_regs *regs)
 	else
 		via_write(via2_regp, vIFR, 0x82);
 	
+#ifdef CONFIG_BLK_DEV_MAC_IDE
+	/* IDE hack */
+	if (mac_ide_intr_hook)
+		/* 'slot' is lacking the machspec bit in 2.0 */
+		/* need to pass proper dev_id = hwgroup here */
+		mac_ide_intr_hook(IRQ_MAC_NUBUS, via, regs);
+#endif
+
 	while(1)
 	{
 		if (via2_is_rbv)
@@ -945,11 +978,16 @@ static void via_do_nubus(int slot, void *via, struct pt_regs *regs)
 		else
 			map = ~via_read(via2_regp, vBufA);
 		
-#ifdef DEBUG_VIA
+		if( (map = (map&nubus_active)) ==0 ) {
+#ifdef DEBUG_NUBUS_INT
+			printk("nubus_irq: nothing pending, map %x mask %x\n", 
+				map, nubus_active);
+#endif
+			break;
+		}
+#ifdef DEBUG_NUBUS_INT
 		printk("nubus_irq: map %x mask %x\n", map, nubus_active);
 #endif
-		if( (map = (map&nubus_active)) ==0 )
-			break;
 
 		if(ct++>2)
 		{

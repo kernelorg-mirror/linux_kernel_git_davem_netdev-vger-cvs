@@ -117,81 +117,75 @@ static __inline__ void ide_release_region (ide_ioreg_t from, unsigned int extent
 #define insl(data_reg, buffer, wcount) insw(data_reg, buffer, (wcount)<<1)
 #define outsl(data_reg, buffer, wcount) outsw(data_reg, buffer, (wcount)<<1)
 
-#define insw(port, buf, nr) \
-    if ((nr) % 16) \
-	__asm__ __volatile__ \
-	       ("movel %0,%/a0; \
-		 movel %1,%/a1; \
-		 movel %2,%/d6; \
-		 subql #1,%/d6; \
-	       1:movew %/a0@,%/a1@+; \
-		 dbra %/d6,1b" : \
-		: "g" (port), "g" (buf), "g" (nr) \
-		: "a0", "a1", "d6"); \
-    else \
-	__asm__ __volatile__ \
-	       ("movel %0,%/a0; \
-		 movel %1,%/a1; \
-		 movel %2,%/d6; \
-		 lsrl  #4,%/d6; \
-		 subql #1,%/d6; \
-	       1:movew %/a0@,%/a1@+; \
-		 movew %/a0@,%/a1@+; \
-		 movew %/a0@,%/a1@+; \
-		 movew %/a0@,%/a1@+; \
-		 movew %/a0@,%/a1@+; \
-		 movew %/a0@,%/a1@+; \
-		 movew %/a0@,%/a1@+; \
-		 movew %/a0@,%/a1@+; \
-		 movew %/a0@,%/a1@+; \
-		 movew %/a0@,%/a1@+; \
-		 movew %/a0@,%/a1@+; \
-		 movew %/a0@,%/a1@+; \
-		 movew %/a0@,%/a1@+; \
-		 movew %/a0@,%/a1@+; \
-		 movew %/a0@,%/a1@+; \
-		 movew %/a0@,%/a1@+; \
-		 dbra %/d6,1b" : \
-		: "g" (port), "g" (buf), "g" (nr) \
-		: "a0", "a1", "d6")
+#define insw(port, buf, nr) ({				\
+	unsigned char *_port = (unsigned char *)(port);	\
+	unsigned char *_buf = (buf);			\
+	int _nr = (nr);					\
+							\
+	if (_nr & 15)					\
+		asm volatile (				\
+			"1: movew %1@,%2@+; dbra %3,1b"	\
+			: "=a" (_buf)			\
+			: "a" (_port), "0" (_buf),	\
+			  "d" ((_nr & 15) - 1));	\
+	asm volatile (					\
+		"1: "					\
+		"movew %1@,%2@+; "			\
+		"movew %1@,%2@+; "			\
+		"movew %1@,%2@+; "			\
+		"movew %1@,%2@+; "			\
+		"movew %1@,%2@+; "			\
+		"movew %1@,%2@+; "			\
+		"movew %1@,%2@+; "			\
+		"movew %1@,%2@+; "			\
+		"movew %1@,%2@+; "			\
+		"movew %1@,%2@+; "			\
+		"movew %1@,%2@+; "			\
+		"movew %1@,%2@+; "			\
+		"movew %1@,%2@+; "			\
+		"movew %1@,%2@+; "			\
+		"movew %1@,%2@+; "			\
+		"movew %1@,%2@+; "			\
+		"dbra %3,1b"				\
+		: "=a" (_buf)				\
+		: "a" (_port), "0" (_buf),		\
+		  "d" ((_nr >> 4) - 1));		\
+})
 
-#define outsw(port, buf, nr) \
-    if ((nr) % 16) \
-	__asm__ __volatile__ \
-	       ("movel %0,%/a0; \
-		 movel %1,%/a1; \
-		 movel %2,%/d6; \
-		 subql #1,%/d6; \
-	       1:movew %/a1@+,%/a0@; \
-		 dbra %/d6,1b" : \
-		: "g" (port), "g" (buf), "g" (nr) \
-		: "a0", "a1", "d6"); \
-    else \
-	__asm__ __volatile__ \
-	       ("movel %0,%/a0; \
-		 movel %1,%/a1; \
-		 movel %2,%/d6; \
-		 lsrl  #4,%/d6; \
-		 subql #1,%/d6; \
-	       1:movew %/a1@+,%/a0@; \
-		 movew %/a1@+,%/a0@; \
-		 movew %/a1@+,%/a0@; \
-		 movew %/a1@+,%/a0@; \
-		 movew %/a1@+,%/a0@; \
-		 movew %/a1@+,%/a0@; \
-		 movew %/a1@+,%/a0@; \
-		 movew %/a1@+,%/a0@; \
-		 movew %/a1@+,%/a0@; \
-		 movew %/a1@+,%/a0@; \
-		 movew %/a1@+,%/a0@; \
-		 movew %/a1@+,%/a0@; \
-		 movew %/a1@+,%/a0@; \
-		 movew %/a1@+,%/a0@; \
-		 movew %/a1@+,%/a0@; \
-		 movew %/a1@+,%/a0@; \
-		 dbra %/d6,1b" : \
-		: "g" (port), "g" (buf), "g" (nr) \
-		: "a0", "a1", "d6")
+#define outsw(port, buf, nr) ({				\
+	unsigned char *_port = (unsigned char *)(port);	\
+	unsigned char *_buf = (buf);			\
+	int _nr = (nr);					\
+							\
+	if (_nr & 15)					\
+		asm volatile (				\
+			"1: movew %2@,%1@+; dbra %3,1b"	\
+			: "=a" (_buf)			\
+			: "a" (_port), "0" (_buf),	\
+			  "d" ((_nr & 15) - 1));	\
+	asm volatile (					\
+		"1: "					\
+		"movew %2@+,%1@; "			\
+		"movew %2@+,%1@; "			\
+		"movew %2@+,%1@; "			\
+		"movew %2@+,%1@; "			\
+		"movew %2@+,%1@; "			\
+		"movew %2@+,%1@; "			\
+		"movew %2@+,%1@; "			\
+		"movew %2@+,%1@; "			\
+		"movew %2@+,%1@; "			\
+		"movew %2@+,%1@; "			\
+		"movew %2@+,%1@; "			\
+		"movew %2@+,%1@; "			\
+		"movew %2@+,%1@; "			\
+		"movew %2@+,%1@; "			\
+		"movew %2@+,%1@; "			\
+		"movew %2@+,%1@; "			\
+		"dbra %3,1b"				\
+		: "=a" (_buf)				\
+		: "a" (_port), "0" (_buf),		\
+		  "d" ((_nr >> 4) - 1));		\
+})
 
 #ifdef CONFIG_ATARI
 #define insl_swapw(data_reg, buffer, wcount) \

@@ -28,7 +28,6 @@
 #include <asm/atariints.h>
 #include <asm/atarihw.h>
 #include <asm/atarikb.h>
-#include <asm/atari_mouse.h>
 #include <asm/atari_joystick.h>
 #include <asm/irq.h>
 
@@ -862,4 +861,9 @@ int atari_kbdrate( struct kbd_repeat *k )
 	k->rate  = key_repeat_rate  * 1000 / HZ;
 	
 	return( 0 );
+}
+
+/* for "kbd-reset" cmdline param */
+__initfunc(void kbd_reset_setup(char *str, int *ints))
+{
 }
