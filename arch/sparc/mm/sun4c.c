@@ -31,6 +31,40 @@ struct sun4c_segment_info *sun4c_kernel_next;
 #define SUN4C_KERNEL_BSIZE (sizeof(struct sun4c_segment_info) \
 			    * SUN4C_KERNEL_BUCKETS)
 
+
+#define KGPROF_PROFILING 0
+#if KGPROF_PROFILING
+#define KGPROF_DEPTH 2 /* this needs to match the code below */
+#define KGPROF_SIZE 100
+static struct {
+	unsigned addr[KGPROF_DEPTH];
+	unsigned count;
+} kgprof_counters[KGPROF_SIZE];
+
+/* just call this function from whatever function you think needs it then
+   look at /proc/cpuinfo to see where the function is being called from
+   and how often. This gives a type of "kernel gprof" */
+static inline void kgprof_profile(void)
+{
+	unsigned ret[KGPROF_DEPTH];
+	int i,j;
+	ret[0] = (unsigned)__builtin_return_address(0);
+	ret[1] = (unsigned)__builtin_return_address(1);
+
+	for (i=0;i<KGPROF_SIZE && kgprof_counters[i].addr[0];i++) {
+		for (j=0;j<KGPROF_DEPTH;j++) 
+			if (ret[j] != kgprof_counters[i].addr[j]) break;
+		if (j==KGPROF_DEPTH) break;
+	}
+	if (i<KGPROF_SIZE) {		
+		for (j=0;j<KGPROF_DEPTH;j++)
+			kgprof_counters[i].addr[j] = ret[j];
+		kgprof_counters[i].count++;
+	}
+}
+#endif
+
+
 /* Flushing the cache. */
 struct sun4c_vac_props sun4c_vacinfo;
 static int ctxflushes, segflushes, pageflushes;
@@ -515,7 +549,6 @@ static inline void sun4c_kernel_map(struct sun4c_mmu_entry *kentry)
 static inline void sun4c_user_unmap(struct sun4c_mmu_entry *uentry)
 {
 	/* PM: need flush_user_windows() ?? */
-	/* PM: ditto if tlb replacement */
 	sun4c_put_segmap(uentry->vaddr, invalid_segment);
 }
 
@@ -1061,18 +1094,23 @@ static void sun4c_flush_cache_mm(struct mm_struct *mm)
 
 static void sun4c_flush_cache_range(struct mm_struct *mm, unsigned long start, unsigned long end)
 {
-	unsigned long flags;
 	int size, octx;
+
+	/* don't flush kernel memory as its always valid in
+	   all contexts */
+	if (start >= PAGE_OFFSET)
+		return;
+
+#if KGPROF_PROFILING
+	kgprof_profile();
+#endif
 
 #ifndef __SMP__
 	if(mm->context != NO_CONTEXT) {
 #endif
 		size = end - start;
-		if(size >= sun4c_vacinfo.num_bytes)
-			goto flush_it_all;
 
 		octx = sun4c_get_context();
-		save_flags(flags); cli();
 		flush_user_windows();
 		sun4c_set_context(mm->context);
 
@@ -1082,25 +1120,20 @@ static void sun4c_flush_cache_range(struct mm_struct *mm, unsigned long start, u
 				sun4c_flush_page(start);
 				start += PAGE_SIZE;
 			}
-		} else {
+		} else if (size <= (SUN4C_REAL_PGDIR_SIZE<<1)) {
 			start &= SUN4C_REAL_PGDIR_MASK;
 			while(start < end) {
 				sun4c_flush_segment(start);
 				start += SUN4C_REAL_PGDIR_SIZE;
 			}
+		} else {
+			sun4c_flush_context();
 		}
 
 		sun4c_set_context(octx);
-		restore_flags(flags);
 #ifndef __SMP__
 	}
 #endif
-	return;
-
-flush_it_all:
-	/* Cache size bounded flushing, thank you. */
-	sun4c_flush_cache_all();
-#undef FLUSH_PAGES
 }
 
 static void sun4c_flush_cache_page(struct vm_area_struct *vma, unsigned long page)
@@ -1108,6 +1141,11 @@ static void sun4c_flush_cache_page(struct vm_area_struct *vma, unsigned long pag
 	unsigned long flags;
 	int octx;
 	struct mm_struct *mm = vma->vm_mm;
+
+	/* don't flush kernel memory as its always valid in
+	   all contexts */
+	if (page >= PAGE_OFFSET)
+		return;
 
 	/* Sun4c has no separate I/D caches so cannot optimize for non
 	 * text page flushes.
@@ -1194,6 +1232,10 @@ static void sun4c_flush_tlb_range(struct mm_struct *mm, unsigned long start, uns
 	struct sun4c_mmu_entry *this_entry;
 	unsigned char pseg, savectx;
 
+	/* use a context flush instead if we are going to flush lots of
+	   segments */
+	int context_flush = ((end - start) > (SUN4C_REAL_PGDIR_SIZE<<1));
+
 #ifndef __SMP__
 	if(mm->context == NO_CONTEXT)
 		return;
@@ -1201,12 +1243,15 @@ static void sun4c_flush_tlb_range(struct mm_struct *mm, unsigned long start, uns
 	savectx = sun4c_get_context();
 	sun4c_set_context(mm->context);
 	start &= SUN4C_REAL_PGDIR_MASK;
+	if (context_flush)
+		sun4c_flush_context();
 	while(start < end) {
 		pseg = sun4c_get_segmap(start);
 		if(pseg == invalid_segment)
 			goto next_one;
 		this_entry = &mmu_entry_pool[pseg];
-		sun4c_flush_segment(this_entry->vaddr);
+		if (!context_flush)
+			sun4c_flush_segment(this_entry->vaddr);
 		sun4c_user_unmap(this_entry);
 		free_user_entry(mm->context, this_entry);
 	next_one:
@@ -1350,7 +1395,11 @@ static void sun4c_exit_hook(void)
 	}
 }
 
+#if KGPROF_PROFILING
+static char s4cinfo[10240];
+#else
 static char s4cinfo[512];
+#endif
 
 static char *sun4c_mmu_info(void)
 {
@@ -1381,6 +1430,22 @@ static char *sun4c_mmu_info(void)
 		used_user_entries,
 		sun4c_ufree_ring.num_entries,
 		ctxflushes, segflushes, pageflushes);
+
+#if KGPROF_PROFILING
+	{
+		char *p = s4cinfo + strlen(s4cinfo);
+		int i,j;
+		sprintf(p,"kgprof profiling:\n"); p += strlen(p);
+		for (i=0;i<KGPROF_SIZE && kgprof_counters[i].addr[0];i++) {
+			sprintf(p,"%5d  ",kgprof_counters[i].count); p += strlen(p);
+			for (j=0;j<KGPROF_DEPTH;j++) {
+				sprintf(p,"%08x ",kgprof_counters[i].addr[j]);
+				p += strlen(p);
+			}
+			sprintf(p,"\n"); p += strlen(p);
+		}
+	}
+#endif
 
 	return s4cinfo;
 }
