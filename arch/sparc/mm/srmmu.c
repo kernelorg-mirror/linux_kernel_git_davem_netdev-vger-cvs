@@ -1,4 +1,4 @@
-/* $Id: srmmu.c,v 1.180 1999-01-22 08:29:43 davem Exp $
+/* $Id: srmmu.c,v 1.181 1999-01-25 14:07:43 anton Exp $
  * srmmu.c:  SRMMU specific routines for memory management.
  *
  * Copyright (C) 1995 David S. Miller  (davem@caip.rutgers.edu)
@@ -2063,7 +2063,7 @@ static void srmmu_vac_update_mmu_cache(struct vm_area_struct * vma,
 					if(!ptep) goto next;
 
 					if((pte_val(*ptep) & SRMMU_ET_MASK) == SRMMU_VALID) {
-#if 1
+#if 0
 						printk("Fixing USER/USER alias [%ld:%08lx]\n",
 						       vmaring->vm_mm->context, start);
 #endif
