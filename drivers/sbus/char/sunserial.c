@@ -545,12 +545,8 @@ static _INLINE_ void status_handle(struct sun_serial *info)
  */
 void rs_interrupt(int irq, void *dev_id, struct pt_regs * regs)
 {
-	struct sun_serial * info;
+	struct sun_serial * info = (struct sun_serial *)dev_id;
 	unsigned char zs_intreg;
-
-	info = zs_chain;
-	if (!info)
-		return;
 
 	zs_intreg = read_zsreg(info->zs_channel, 3);
 
@@ -2119,7 +2115,7 @@ int rs_init(void)
 	if (request_irq(zilog_irq,
 			rs_interrupt,
 			(SA_INTERRUPT | SA_STATIC_ALLOC),
-			"Zilog8530", NULL))
+			"Zilog8530", zs_chain))
 		panic("Unable to attach zs intr\n");
 	restore_flags(flags);
 
