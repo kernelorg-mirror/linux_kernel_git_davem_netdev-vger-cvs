@@ -1,5 +1,5 @@
 /*
- *  $Id: init.c,v 1.181 1999/09/04 21:02:24 cort Exp $
+ *  $Id: init.c,v 1.182 1999/09/05 11:56:37 paulus Exp $
  *
  *  PowerPC version 
  *    Copyright (C) 1995-1996 Gary Thomas (gdt@linuxppc.org)
@@ -961,11 +961,11 @@ void __init free_initmem(void)
 		FREESEC(__prep_begin,__prep_end,num_prep_pages);
 		break;
 	case _MACH_apus:
-		FREESEC(__apus_begin,__apus_end,num_apus_pages);
 		FREESEC(__pmac_begin,__pmac_end,num_pmac_pages);
 		FREESEC(__prep_begin,__prep_end,num_prep_pages);
 		break;
 	case _MACH_gemini:
+		FREESEC(__apus_begin,__apus_end,num_apus_pages);
 		FREESEC(__pmac_begin,__pmac_end,num_pmac_pages);
 		FREESEC(__prep_begin,__prep_end,num_prep_pages);
 		break;
