@@ -1,5 +1,5 @@
 /*
- *  $Id: init.c,v 1.157 1999/03/30 01:47:32 cort Exp $
+ *  $Id: init.c,v 1.158 1999/03/31 23:37:31 cort Exp $
  *
  *  PowerPC version 
  *    Copyright (C) 1995-1996 Gary Thomas (gdt@linuxppc.org)
@@ -361,15 +361,22 @@ __ioremap(unsigned long addr, unsigned long size, unsigned long flags)
 	if (size == 0)
 		return NULL;
 
-#ifndef CONFIG_8xx	
+#ifndef CONFIG_8xx
+#if 0	
 	/*
 	 * Is it already mapped?  Perhaps overlapped by a previous
 	 * BAT mapping.  If the whole area is mapped then we're done,
 	 * otherwise remap it since we want to keep the virt addrs for
-	 * each request contiguous. -- Cort
+	 * each request contiguous.
+	 *
+	 * We make the assumption here that if the bottom and top
+	 * of the range we want are mapped then it's mapped to the
+	 * same virt address (and this is contiguous).
+	 *  -- Cort
 	 */
-	if ( (v = p_mapped_by_bats(addr)) && !p_mapped_by_bats(addr+size) )
+	if ( (v = p_mapped_by_bats(addr)) /*&& p_mapped_by_bats(addr+(size-1))*/ )
 		goto out;
+#endif	
 #endif /* CONFIG_8xx */
 	
 	if (mem_init_done) {
@@ -402,12 +409,8 @@ __ioremap(unsigned long addr, unsigned long size, unsigned long flags)
 	 */
 #endif /* CONFIG_8xx */
 	
-	
 	for (i = 0; i < size; i += PAGE_SIZE)
 		map_page(&init_task, v+i, p+i, flags);
-#ifndef CONFIG_8xx	
-out:
-#endif /* CONFIG_8xx */
 	return (void *) (v + (addr & ~PAGE_MASK));
 }
 
@@ -1307,7 +1310,7 @@ __initfunc(unsigned long *pmac_find_end_of_memory(void))
 	int i;
 	
 	/* max amount of RAM we allow -- Cort */
-#define RAM_LIMIT (768<<20)	
+#define RAM_LIMIT (256<<20)
 
 	memory_node = find_devices("memory");
 	if (memory_node == NULL) {
