@@ -1,4 +1,4 @@
-/*  $Id: init.c,v 1.49 1997-08-09 09:03:30 davem Exp $
+/*  $Id: init.c,v 1.50 1997-08-09 18:08:59 jj Exp $
  *  arch/sparc64/mm/init.c
  *
  *  Copyright (C) 1996,1997 David S. Miller (davem@caip.rutgers.edu)
@@ -766,8 +766,8 @@ paging_init(unsigned long start_mem, unsigned long end_mem))
 	/* The funny offsets are to make page table operations much quicker and
 	 * requite less state, see pgtable.h for gory details.
 	 */
-	null_pmd_table=__pa(((unsigned long)&empty_null_pmd_table)+shift+PGD_NONE_MAGIC);
-	null_pte_table=__pa(((unsigned long)&empty_null_pte_table)+shift+PMD_NONE_MAGIC);
+	null_pmd_table=__pa(((unsigned long)&empty_null_pmd_table)+shift);
+	null_pte_table=__pa(((unsigned long)&empty_null_pte_table)+shift);
 
 	pmdp = (pmd_t *) &empty_null_pmd_table;
 	for(i = 0; i < 1024; i++)
