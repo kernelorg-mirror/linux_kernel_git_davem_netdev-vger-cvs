@@ -1,4 +1,4 @@
-/*  $Id: init.c,v 1.158 2000-10-31 01:27:40 davem Exp $
+/*  $Id: init.c,v 1.159 2000-11-06 06:59:04 davem Exp $
  *  arch/sparc64/mm/init.c
  *
  *  Copyright (C) 1996-1999 David S. Miller (davem@caip.rutgers.edu)
@@ -107,7 +107,7 @@ void update_mmu_cache(struct vm_area_struct *vma, unsigned long address, pte_t p
 
 	if (VALID_PAGE(page) && page->mapping &&
 	    test_bit(PG_dcache_dirty, &page->flags)) {
-		__flush_dcache_page(page->virtual);
+		__flush_dcache_page(page->virtual, 1);
 		clear_bit(PG_dcache_dirty, &page->flags);
 	}
 	__update_mmu_cache(vma, address, pte);
