@@ -8,6 +8,7 @@
 
 #include <asm/atomic.h>
 #include <asm/hardirq.h>
+#include <asm/system.h>		/* for membar() */
 
 #ifndef __SMP__
 extern unsigned int local_bh_count;

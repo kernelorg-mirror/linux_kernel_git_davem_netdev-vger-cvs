@@ -46,7 +46,7 @@ static __inline__ int waking_non_zero(struct semaphore *sem, struct task_struct 
 2:"	: "=r" (ret)
 	: "r" (&((sem)->waking))
 	: "g5", "g7", "cc", "memory");
-	if(ret || (depth != 0 && semaphore_owner(sem) == tsk)) {
+	if (ret || (depth != 0 && sem->owner == (int)(((long)tsk)>>13L))) {
 		sem->owner = (int)(((long)tsk)>>13L);
 		membar("#StoreLoad | #StoreStore");
 		sem->depth++;
@@ -74,13 +74,18 @@ extern __inline__ void down(struct semaphore * sem)
 		.subsection 2
 	3:	mov	%0, %%g5
 		save	%%sp, -160, %%sp
-		call	__down
+		mov	%%g1, %%l1
+		mov	%%g2, %%l2
+		mov	%%g3, %%l3
+		call	%1
 		 mov	%%g5, %%o0
+		mov	%%l1, %%g1
+		mov	%%l2, %%g2
 		ba,pt	%%xcc, 2b
-		 restore %%g0, %%g0, %%g0
-		.previous"
-	: : "r" (__atomic_fool_gcc(sem))
-	: "g1", "g2", "g3", "g5", "g7", "memory", "cc");
+		 restore %%l3, %%g0, %%g3
+		.previous\n"
+	: : "r" (__atomic_fool_gcc(sem)), "i" (__down)
+	: "g5", "g7", "memory", "cc");
 }
 
 extern __inline__ int down_interruptible(struct semaphore *sem)
@@ -104,14 +109,20 @@ extern __inline__ int down_interruptible(struct semaphore *sem)
 		.subsection 2
 	3:	mov	%2, %%g5
 		save	%%sp, -160, %%sp
-		call	__down_interruptible
+		mov	%%g1, %%l1
+		mov	%%g2, %%l2
+		mov	%%g3, %%l3
+		call	%3
 		 mov	%%g5, %%o0
+		mov	%%l1, %%g1
+		mov	%%l2, %%g2
+		mov	%%l3, %%g3
 		ba,pt	%%xcc, 2b
 		 restore %%o0, %%g0, %0
-		.previous"
+		.previous\n"
 	: "=r" (ret)
-	: "0" (ret), "r" (__atomic_fool_gcc(sem))
-	: "g1", "g2", "g3", "g5", "g7", "memory", "cc");
+	: "0" (ret), "r" (__atomic_fool_gcc(sem)), "i" (__down_interruptible)
+	: "g5", "g7", "memory", "cc");
 	return ret;
 }
 
@@ -129,15 +140,20 @@ extern __inline__ void up(struct semaphore * sem)
 		 nop
 	2:
 		.subsection 2
-	3:	brgz,pt %1, 2b
+	3:	brgz,pt	%1, 2b
 		 mov	%0, %%g5
 		save	%%sp, -160, %%sp
-		call	__up
+		mov	%%g1, %%l1
+		mov	%%g2, %%l2
+		mov	%%g3, %%l3
+		call	%2
 		 mov	%%g5, %%o0
+		mov	%%l1, %%g1
+		mov	%%l2, %%g2
 		ba,pt	%%xcc, 2b
-		 restore %%g0, %%g0, %%g0
-		.previous"
-	: : "r" (__atomic_fool_gcc(sem)), "r" (--sem->depth)
+		 restore %%l3, %%g0, %%g3
+		.previous\n"
+	: : "r" (__atomic_fool_gcc(sem)), "r" (--sem->depth), "i" (__up)
 	: "g1", "g2", "g3", "g5", "g7", "memory", "cc");
 }	
 
