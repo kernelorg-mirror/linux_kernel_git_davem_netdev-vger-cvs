@@ -3,7 +3,7 @@
 
 #include <linux/if_tunnel.h>
 
-extern void ipip_err(struct sk_buff *skb, unsigned char*);
+extern void ipip_err(struct sk_buff *skb, unsigned char*, int);
 extern int ipip_rcv(struct sk_buff *skb, unsigned short len);
 
 struct ipip_tunnel

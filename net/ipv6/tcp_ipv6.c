@@ -5,7 +5,7 @@
  *	Authors:
  *	Pedro Roque		<roque@di.fc.ul.pt>	
  *
- *	$Id: tcp_ipv6.c,v 1.39 1997-09-15 15:02:12 freitag Exp $
+ *	$Id: tcp_ipv6.c,v 1.40 1997-09-16 17:16:52 freitag Exp $
  *
  *	Based on: 
  *	linux/net/ipv4/tcp.c
@@ -42,6 +42,8 @@
 
 #include <asm/uaccess.h>
 
+#define ICMP_PARANOIA
+
 extern int sysctl_tcp_sack;
 extern int sysctl_tcp_timestamps;
 extern int sysctl_tcp_window_scaling;
@@ -53,6 +55,10 @@ static void	tcp_v6_send_check(struct sock *sk, struct tcphdr *th, int len,
 static int	tcp_v6_backlog_rcv(struct sock *sk, struct sk_buff *skb);
 static int	tcp_v6_build_header(struct sock *sk, struct sk_buff *skb);
 static void	tcp_v6_xmit(struct sk_buff *skb);
+static struct open_request *tcp_v6_search_req(struct tcp_opt *tp,
+					      struct ipv6hdr *ip6h,
+					      struct tcphdr *th,
+					      struct open_request **prevp);
 
 static struct tcp_func ipv6_mapped;
 static struct tcp_func ipv6_specific;
@@ -531,7 +537,6 @@ out:
 	return retval;
 }
 
-/* XXX: this functions needs to be updated like tcp_v4_err. */
 void tcp_v6_err(int type, int code, unsigned char *header, __u32 info,
 		struct in6_addr *saddr, struct in6_addr *daddr,
 		struct inet6_protocol *protocol)
@@ -541,14 +546,34 @@ void tcp_v6_err(int type, int code, unsigned char *header, __u32 info,
 	struct sock *sk;
 	int err;
 	int opening;
+	struct tcp_opt *tp; 
+#ifdef ICMP_PARANOIA
+	__u32 seq; 
+#endif
+
+	/* XXX: length check for tcphdr missing here */
 
 	sk = tcp_v6_lookup(daddr, th->dest, saddr, th->source);
 
-	if (sk == NULL)
+	if (sk == NULL) {
+		/* XXX: Update ICMP error count */
 		return;
+	}
+
+	tp = &sk->tp_pinfo.af_tcp;
+#ifdef ICMP_PARANOIA
+	seq = ntohl(th->seq); 
+	if (sk->state != TCP_LISTEN && !between(seq, tp->snd_una, tp->snd_nxt)) {
+		if (net_ratelimit()) 
+			printk(KERN_DEBUG "icmp packet outside the tcp window:"
+					  " s:%d %u,%u,%u\n",
+			       (int)sk->state, seq, tp->snd_una, tp->snd_nxt); 
+		return; 
+	}
+#endif
+
 
 	np = &sk->net_pinfo.af_inet6;
-
 	if (type == ICMPV6_PKT_TOOBIG && sk->state != TCP_LISTEN) {
 		/* icmp should have updated the destination cache entry */
 
@@ -575,12 +600,52 @@ void tcp_v6_err(int type, int code, unsigned char *header, __u32 info,
 		else
 			sk->mtu = np->dst->pmtu;
 
-		release_sock(sk);
+		if (sk->sock_readers) { /* remove later */
+			printk(KERN_DEBUG "tcp_v6_err: pmtu disc: socket locked.\n");
+			return;
+		}
+		tcp_simple_retransmit(sk);
 		return;
 	}
 
-	/* FIXME: This is wrong. Need to check for open_requests here. */
-	opening = (sk->state == TCP_SYN_SENT || sk->state == TCP_SYN_RECV);
+	opening = 0; 
+	/* Might be for an open_request */
+	switch (sk->state) {
+		struct open_request *req, *prev;
+		struct ipv6hdr hd;
+	case TCP_LISTEN:
+		if (sk->sock_readers)
+			return;
+
+		/* Grrrr - fix this later. */
+		ipv6_addr_copy(&hd.saddr, saddr);
+		ipv6_addr_copy(&hd.daddr, daddr); 
+		req = tcp_v6_search_req(tp, &hd,th, &prev);
+		if (!req)
+			return;
+#ifdef ICMP_PARANOIA
+		if (seq != req->snt_isn) {
+			if (net_ratelimit())
+				printk(KERN_DEBUG "icmp packet for openreq "
+				       "with wrong seq number:%d:%d\n",
+				       seq, req->snt_isn);
+			return;
+		}
+#endif		
+		if (req->sk) {
+			sk = req->sk; /* report error in accept */
+		} else {
+			tcp_synq_unlink(tp, req, prev);
+			req->class->destructor(req);
+			tcp_openreq_free(req);
+		}
+		/* FALL THROUGH */ 
+	case TCP_SYN_SENT:
+	case TCP_SYN_RECV: 
+		opening = 1;
+		break; 
+	}
+
 	if (icmpv6_err_convert(type, code, &err) || opening) {
 		sk->err = err;
 
@@ -1017,12 +1082,12 @@ static void tcp_v6_send_reset(struct sk_buff *skb)
 }
 
 static struct open_request *tcp_v6_search_req(struct tcp_opt *tp,
-					      struct sk_buff *skb,
+					      struct ipv6hdr *ip6h,
+					      struct tcphdr *th,
 					      struct open_request **prevp)
 {
-	struct ipv6hdr *ip6h = skb->nh.ipv6h; 
 	struct open_request *req, *prev; 
-	__u16 rport = skb->h.th->source;
+	__u16 rport = th->source;
 
 	/*	assumption: the socket is not in use.
 	 *	as we checked the user count on tcp_rcv and we're
@@ -1046,7 +1111,7 @@ static void tcp_v6_rst_req(struct sock *sk, struct sk_buff *skb)
 	struct tcp_opt *tp = &sk->tp_pinfo.af_tcp;
 	struct open_request *req, *prev;
 
-	req = tcp_v6_search_req(tp,skb,&prev);
+	req = tcp_v6_search_req(tp,skb->nh.ipv6h,skb->h.th,&prev);
 	if (!req)
 		return;
 	/* Sequence number check required by RFC793 */
@@ -1171,7 +1236,7 @@ int tcp_v6_rcv(struct sk_buff *skb, struct device *dev,
 			struct open_request *req, *prev;
 			struct tcp_opt *tp = &(sk->tp_pinfo.af_tcp);
 			
-			req = tcp_v6_search_req(tp, skb, &prev); 
+			req = tcp_v6_search_req(tp, skb->nh.ipv6h,th,&prev); 
 			if (req) {
 				sk = tcp_check_req(sk, skb, req); 
 			}

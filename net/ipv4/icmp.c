@@ -797,7 +797,7 @@ static void icmp_unreach(struct icmphdr *icmph, struct sk_buff *skb, int len)
 		/* appropriate protocol layer (MUST), as per 3.2.2. */
 
 		if (iph->protocol == ipprot->protocol && ipprot->err_handler)
- 			ipprot->err_handler(skb, dp);
+ 			ipprot->err_handler(skb, dp, len);
 
 		ipprot = nextip;
   	}

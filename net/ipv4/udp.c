@@ -434,7 +434,7 @@ static inline struct sock *udp_v4_mcast_next(struct sock *sk,
  * to find the appropriate port.
  */
 
-void udp_err(struct sk_buff *skb, unsigned char *dp)
+void udp_err(struct sk_buff *skb, unsigned char *dp, int len)
 {
 	struct iphdr *iph = (struct iphdr*)dp;
 	struct udphdr *uh = (struct udphdr*)(dp+(iph->ihl<<2));
@@ -442,9 +442,16 @@ void udp_err(struct sk_buff *skb, unsigned char *dp)
 	int code = skb->h.icmph->code;
 	struct sock *sk;
 
+	if (len < (iph->ihl<<2)+sizeof(struct udphdr)) {
+		icmp_statistics.IcmpInErrors++;
+		return;
+	}
+
 	sk = udp_v4_lookup(iph->daddr, uh->dest, iph->saddr, uh->source);
-	if (sk == NULL)
-	  	return;	/* No socket for error */
+	if (sk == NULL) {
+		icmp_statistics.IcmpInErrors++;
+    	  	return;	/* No socket for error */
+	}
 
 	if (sk->ip_recverr && !sk->sock_readers) {
 		struct sk_buff *skb2 = skb_clone(skb, GFP_ATOMIC);

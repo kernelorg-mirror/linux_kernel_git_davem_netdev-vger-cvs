@@ -5,7 +5,7 @@
  *
  *		Implementation of the Transmission Control Protocol(TCP).
  *
- * Version:	$Id: tcp_ipv4.c,v 1.65 1997-09-15 15:02:04 freitag Exp $
+ * Version:	$Id: tcp_ipv4.c,v 1.66 1997-09-16 17:16:28 freitag Exp $
  *
  *		IPv4 specific functions
  *
@@ -690,13 +690,13 @@ out:
  * Do a linear search in the socket open_request list. 
  * This should be replaced with a global hash table.
  */
-struct open_request *tcp_v4_search_req(struct tcp_opt *tp, 
-				       struct sk_buff *skb,
-				       struct open_request **prevp)
+static struct open_request *tcp_v4_search_req(struct tcp_opt *tp, 
+					      struct iphdr *iph,
+					      struct tcphdr *th,
+					      struct open_request **prevp)
 {
-	struct iphdr *iph = skb->nh.iph;
 	struct open_request *req, *prev;  
-	__u16 rport = skb->h.th->source; 
+	__u16 rport = th->source; 
 
 	/*	assumption: the socket is not in use.
 	 *	as we checked the user count on tcp_rcv and we're
@@ -749,7 +749,8 @@ static inline void do_pmtu_discovery(struct sock *sk,
 			 * dropped. This is the new "fast" path mtu
 			 * discovery.
 			 */
-			tcp_simple_retransmit(sk);
+			if (!sk->sock_readers)
+				tcp_simple_retransmit(sk);
 		}
 	}
 }
@@ -763,7 +764,7 @@ static inline void do_pmtu_discovery(struct sock *sk,
  * to find the appropriate port.
  */
 
-void tcp_v4_err(struct sk_buff *skb, unsigned char *dp)
+void tcp_v4_err(struct sk_buff *skb, unsigned char *dp, int len)
 {
 	struct iphdr *iph = (struct iphdr*)dp;
 	struct tcphdr *th; 
@@ -772,14 +773,12 @@ void tcp_v4_err(struct sk_buff *skb, unsigned char *dp)
 	int code = skb->h.icmph->code;
 	struct sock *sk;
 	__u32 seq; 
+	int opening;
 
-#if 0
-	/* check wrong - icmp.c should pass in len */
-	if (skb->len < 8+(iph->ihl << 2)+sizeof(struct tcphdr)) {
+	if (len < (iph->ihl << 2)+sizeof(struct tcphdr)) {
 		icmp_statistics.IcmpInErrors++;
 		return;
 	}
-#endif
 
 	th = (struct tcphdr*)(dp+(iph->ihl<<2));
 
@@ -796,6 +795,8 @@ void tcp_v4_err(struct sk_buff *skb, unsigned char *dp)
 
 	   tcp_v4_err is called only from bh, so that lock_sock is pointless,
 	   even in commented form :-) --ANK
+	   
+	   Note "for SMP" ;) -AK
 
 	   Couple of notes about backlogging:
 	   - error_queue could be used for it.
@@ -805,18 +806,22 @@ void tcp_v4_err(struct sk_buff *skb, unsigned char *dp)
 	     b) ICMP is not reliable by design, so that you can safely
 	        drop ICMP messages. Besides that, if ICMP really arrived
 		it is very unlikely, that socket is locked. 	--ANK
+
+            I don't think it's unlikely that sk is locked. With the 
+	    open_request stuff there is much more stress on the main
+	    LISTEN socket. I just want to make sure that all ICMP unreachables
+	    destroy unneeded open_requests as reliable as possible (for
+	    syn flood protection) -AK
 	*/
 	tp = &sk->tp_pinfo.af_tcp;
-
-	seq = ntohl(th->seq);
-
 #ifdef ICMP_PARANOIA
+	seq = ntohl(th->seq);
 	if (sk->state != TCP_LISTEN && !between(seq, tp->snd_una, tp->snd_nxt)) {
 		if (net_ratelimit()) 
 			printk(KERN_DEBUG "icmp packet outside the tcp window:"
 					  " s:%d %u,%u,%u\n",
 			       (int)sk->state, seq, tp->snd_una, tp->snd_nxt); 
-		goto out; 
+		return; 
 	}
 #endif
 
@@ -825,7 +830,7 @@ void tcp_v4_err(struct sk_buff *skb, unsigned char *dp)
 		tp->snd_ssthresh = max(tp->snd_cwnd >> 1, 2);
 		tp->snd_cwnd = tp->snd_ssthresh;
 		tp->high_seq = tp->snd_nxt;
-		goto out;
+		return;
 	case ICMP_PARAMETERPROB:
 		sk->err=EPROTO;
 		sk->error_report(sk);
@@ -833,7 +838,7 @@ void tcp_v4_err(struct sk_buff *skb, unsigned char *dp)
 	case ICMP_DEST_UNREACH:
 		if (code == ICMP_FRAG_NEEDED) { /* PMTU discovery (RFC1191) */
 			do_pmtu_discovery(sk, iph, th); 
-			goto out; 
+			return; 
 		}
 		break; 
 	}
@@ -841,63 +846,60 @@ void tcp_v4_err(struct sk_buff *skb, unsigned char *dp)
 	/* If we've already connected we will keep trying
 	 * until we time out, or the user gives up.
 	 */
-	if (code <= NR_ICMP_UNREACH) { 
-		int fatal = 0; 
-
-		if (sk->state == TCP_LISTEN) {
-			struct open_request *req, *prev;
-	
-			/* Prevent race conditions with accept()
-			 * icmp is unreliable. 
-			 * This is the easiest solution for now - for
-			 * very big servers it might prove inadequate.
+	if (code > NR_ICMP_UNREACH)
+		return;
+ 
+	opening = 0; 
+	switch (sk->state) {
+		struct open_request *req, *prev;
+	case TCP_LISTEN:
+		/* Prevent race conditions with accept() - 
+		 * ICMP is unreliable. 
+		 */
+		if (sk->sock_readers) {
+			/* XXX: add a counter here to profile this. 
+			 * If too many ICMPs get dropped on busy
+			 * servers this needs to be solved differently.
 			 */
-			if (sk->sock_readers) {
-				/* XXX: add a counter here to profile this. 
-				 * If too many ICMPs get dropped on busy
-				 * servers this needs to be solved differently.
-				 */
-				goto out;
-			}
-
-			skb->nh.iph = iph;
-			skb->h.th = th;
-			req = tcp_v4_search_req(tp, skb, &prev); 
-			if (!req)
-				goto out;
-#ifdef ICMP_PARANOIA
-			if (seq != req->snt_isn) {
-				if (net_ratelimit())
-					printk(KERN_DEBUG "icmp packet for openreq "
-					       "with wrong seq number:%d:%d\n",
-					       seq, req->snt_isn);
-				goto out;
-			}
-#endif
- 			if (req->sk) {	/* not yet accept()ed */
-				sk = req->sk;
-			} else {
-				tcp_synq_unlink(tp, req, prev);
-				tcp_openreq_free(req);
-				fatal = 1; 
-			}
-		} else if (sk->state == TCP_SYN_SENT 
-			   || sk->state == TCP_SYN_RECV)
-			fatal = 1; 
+			return;
+		}
 		
-		if(icmp_err_convert[code].fatal || fatal) {
-			sk->err = icmp_err_convert[code].errno;
-			if (fatal) {
-				tcp_statistics.TcpAttemptFails++;
-				if (sk->state != TCP_LISTEN)
-					tcp_set_state(sk,TCP_CLOSE);
-				sk->error_report(sk);		/* Wake people up to see the error (see connect in sock.c) */
-			}
-		} else	/* Only an error on timeout */
-			sk->err_soft = icmp_err_convert[code].errno;
+		req = tcp_v4_search_req(tp, iph, th, &prev); 
+		if (!req)
+			return;
+#ifdef ICMP_PARANOIA
+		if (seq != req->snt_isn) {
+			if (net_ratelimit())
+				printk(KERN_DEBUG "icmp packet for openreq "
+				       "with wrong seq number:%d:%d\n",
+				       seq, req->snt_isn);
+			return;
+		}
+#endif
+		if (req->sk) {	/* not yet accept()ed */
+			sk = req->sk; /* report error in accept */
+		} else {
+			tcp_synq_unlink(tp, req, prev);
+			req->class->destructor(req);
+			tcp_openreq_free(req);
+		}
+		/* FALL THOUGH */
+	case TCP_SYN_SENT:
+	case TCP_SYN_RECV: 
+		opening = 1; 
+		break;
 	}
-
-out:
+	
+	if(icmp_err_convert[code].fatal || opening) {
+		sk->err = icmp_err_convert[code].errno;
+		if (opening) {
+			tcp_statistics.TcpAttemptFails++;
+			if (sk->state != TCP_LISTEN)
+				tcp_set_state(sk,TCP_CLOSE);
+			sk->error_report(sk);		/* Wake people up to see the error (see connect in sock.c) */
+		}
+	} else	/* Only an error on timeout */
+		sk->err_soft = icmp_err_convert[code].errno;
 }
 
 /* This routine computes an IPv4 TCP checksum. */
@@ -1381,7 +1383,7 @@ static void tcp_v4_rst_req(struct sock *sk, struct sk_buff *skb)
 	struct tcp_opt *tp = &sk->tp_pinfo.af_tcp;
 	struct open_request *req, *prev;
 
-	req = tcp_v4_search_req(tp,skb,&prev);
+	req = tcp_v4_search_req(tp,skb->nh.iph, skb->h.th, &prev);
 	if (!req)
 		return;
 	/* Sequence number check required by RFC793 */
@@ -1397,9 +1399,10 @@ static void tcp_v4_rst_req(struct sock *sk, struct sk_buff *skb)
  * increases connection latency a bit, but is required to detect
  * retransmitted SYNs.  
  */
-static struct sock *tcp_v4_hnd_req(struct sock *sk,struct sk_buff *skb)
+static inline struct sock *tcp_v4_hnd_req(struct sock *sk,struct sk_buff *skb)
 {
-	u32 flg = ((u32 *)skb->h.th)[3]; 
+	struct tcphdr *th = skb->h.th; 
+	u32 flg = ((u32 *)th)[3]; 
 
 	/* Check for RST */
 	if (flg & __constant_htonl(0x00040000)) {
@@ -1413,7 +1416,7 @@ static struct sock *tcp_v4_hnd_req(struct sock *sk,struct sk_buff *skb)
 		struct tcp_opt *tp = &(sk->tp_pinfo.af_tcp);
 
 		/* Find possible connection requests. */
-		req = tcp_v4_search_req(tp, skb, &dummy); 
+		req = tcp_v4_search_req(tp, skb->nh.iph, th, &dummy); 
 		if (req) {
 			sk = tcp_check_req(sk, skb, req);
 		}
@@ -1433,36 +1436,44 @@ int tcp_v4_do_rcv(struct sock *sk, struct sk_buff *skb)
 	/*
 	 *	socket locking is here for SMP purposes as backlog rcv
 	 *	is currently called with bh processing disabled.
-	 *
-	 * Took out the socket locking, because the release_sock at the end
-	 * gets miscompiled on 2.7.2.1/x86. Hopefully gcc 2.8/egcs will
-	 * fix this when this gets multithreaded. -AK
 	 */
-	/* lock_sock(sk); */
+	lock_sock(sk); 
 
 	if (sk->state == TCP_ESTABLISHED) { /* Fast path */
 		if (tcp_rcv_established(sk, skb, skb->h.th, skb->len))
 			goto reset;
-	} else {
-		if (sk->state == TCP_LISTEN) {  
-		  	sk = tcp_v4_hnd_req(sk, skb);
-			if (!sk) 
-			 	goto discard;
-			/* no socket locking. see above. */
-		}
+		release_sock(sk);
+		return 0; 
+	} 
 
-		if (tcp_rcv_state_process(sk, skb, skb->h.th, 
-					  &(IPCB(skb)->opt), skb->len))
-			goto reset;
+
+	if (sk->state == TCP_LISTEN) { 
+		struct sock *nsk;
+		
+		nsk = tcp_v4_hnd_req(sk, skb);
+		if (!nsk) 
+			goto discard;
+		lock_sock(nsk);
+		release_sock(sk);
+		sk = nsk;
 	}
-	/* release_sock(sk); */
+	
+	if (tcp_rcv_state_process(sk, skb, skb->h.th, 
+				  &(IPCB(skb)->opt), skb->len))
+		goto reset;
+	release_sock(sk); 
 	return 0;
 
 reset:
 	tcp_v4_send_reset(skb);
 discard:
-	/* release_sock(sk); */ /* Grrr - gcc miscompiles this on x86 */
-	kfree_skb(skb, FREE_READ); 
+	kfree_skb(skb, FREE_READ);
+	/* Be careful here. If this function gets more complicated and
+	 * gcc suffers from register pressure on the x86, sk (in %ebx) 
+	 * might be destroyed here. This current version compiles correctly,
+	 * but you have been warned.
+	 */
+	release_sock(sk);  
 	return 0;
 }
 

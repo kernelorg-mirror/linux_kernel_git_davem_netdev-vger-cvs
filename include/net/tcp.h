@@ -358,7 +358,7 @@ extern struct tcp_mib tcp_statistics;
 extern unsigned short		tcp_good_socknum(void);
 
 extern void			tcp_v4_err(struct sk_buff *skb,
-					   unsigned char *);
+					   unsigned char *, int);
 
 extern void			tcp_shutdown (struct sock *sk, int how);
 

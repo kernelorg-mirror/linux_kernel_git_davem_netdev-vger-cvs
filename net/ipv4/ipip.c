@@ -44,7 +44,7 @@ static struct device *ipip_active_tunnels;
 static struct device *ipip_tunnels;
 static struct ipip_tunnel *ipip_fb_tunnel;
 
-void ipip_err(struct sk_buff *skb, unsigned char *dp)
+void ipip_err(struct sk_buff *skb, unsigned char *dp, int len)
 {
 	/* NI */
 	return;

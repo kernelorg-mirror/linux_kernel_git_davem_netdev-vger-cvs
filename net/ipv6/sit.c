@@ -5,7 +5,7 @@
  *	Authors:
  *	Pedro Roque		<roque@di.fc.ul.pt>	
  *
- *	$Id: sit.c,v 1.16 1997-09-16 13:19:17 davem Exp $
+ *	$Id: sit.c,v 1.17 1997-09-16 17:16:46 freitag Exp $
  *
  *	This program is free software; you can redistribute it and/or
  *      modify it under the terms of the GNU General Public License
@@ -59,8 +59,6 @@ static int			sit_open(struct device *dev);
 static int			sit_close(struct device *dev);
 
 static struct net_device_stats *sit_get_stats(struct device *dev);
-
-extern void	udp_err(struct sk_buff *, unsigned char *);
 
 static struct inet_protocol sit_protocol = {
 	sit_rcv,
