@@ -1408,8 +1408,6 @@ struct lcb {
 	struct link	jump_tag;
 	ncrcmd		p_jump_ccb;	/* Jump table bus address	*/
 
-	dma_addr_t	p_lcb;		/* BUS address of self		*/
-
 	/*----------------------------------------------------------------
 	**	Jump table used by the script processor to directly jump 
 	**	to the CCB corresponding to the reselected nexus.
@@ -1420,6 +1418,8 @@ struct lcb {
 	*/
 	u_int32		jump_ccb_0;	/* Default table if no tags	*/
 	u_int32		*jump_ccb;	/* Virtual address		*/
+
+	dma_addr_t	p_lcb;		/* BUS address of self		*/
 
 	/*----------------------------------------------------------------
 	**	CCB queue management.
@@ -4860,6 +4860,7 @@ static int ncr_queue_command (ncb_p np, Scsi_Cmnd *cmd)
 	tcb_p tp                      = &np->target[cmd->target];
 	lcb_p lp		      = tp->lp[cmd->lun];
 	ccb_p cp;
+	int i;
 
 	int	segments;
 	u_char	nego, idmsg, *msgptr;
@@ -5215,7 +5216,8 @@ static int ncr_queue_command (ncb_p np, Scsi_Cmnd *cmd)
 	/*
 	**	command
 	*/
-	memcpy(cp->cmnd, cmd->cmnd, cmd->cmd_len);
+	for (i = 0; i < cmd->cmd_len; i++)
+		cp->cmnd[i] = cmd->cmnd[i];
 	cp->phys.cmd.addr		= cpu_to_scr(CCB_PHYS(cp, cmnd));
 	cp->phys.cmd.size		= cpu_to_scr(cmd->cmd_len);
 
@@ -5855,6 +5857,13 @@ void ncr_complete (ncb_p np, ccb_p cp)
 		*/
 		if (cmd->cmnd[0] == 0x12 && !(cmd->cmnd[1] & 0x3) &&
 		    cmd->cmnd[4] >= 7 && !cmd->use_sg) {
+			/* Flush so we see accurate contents
+			 * of cmd->request_buffer.
+			 */
+			pci_dma_sync_single(np->pdev,
+					    cmd->SCp.have_data_in,
+					    cmd->request_bufflen);
+
 			ncr_setup_lcb (np, cmd->target, cmd->lun,
 				       (char *) cmd->request_buffer);
 		}
@@ -5880,7 +5889,7 @@ void ncr_complete (ncb_p np, ccb_p cp)
 		**   Check condition code
 		*/
 		cmd->result = ScsiResult(DID_OK, S_CHECK_COND);
-		memcpy(cmd->sense_buffer, cp->sense_buffer, sizeof(cmd->sense_buffer));
+		bcopy(cp->sense_buffer, cmd->sense_buffer, sizeof(cmd->sense_buffer));
 
 		if (DEBUG_FLAGS & (DEBUG_RESULT|DEBUG_TINY)) {
 			u_char * p = (u_char*) & cmd->sense_buffer;
@@ -7428,7 +7437,7 @@ static void ncr_int_ma (ncb_p np)
 	} else {
 		tblp = (u_int32 *) 0;
 		olen = scr_to_cpu(vdsp[0]) & 0xffffff;
-	};
+	}
 
 	if (DEBUG_FLAGS & DEBUG_PHASE) {
 		printk ("OCMD=%x\nTBLP=%p OLEN=%x OADR=%x\n",
@@ -7436,7 +7445,7 @@ static void ncr_int_ma (ncb_p np)
 			tblp,
 			(unsigned) olen,
 			(unsigned) oadr);
-	};
+	}
 
 	/*
 	**	check cmd against assumed interrupted script command.
@@ -7482,8 +7491,8 @@ static void ncr_int_ma (ncb_p np)
 	newcmd = cp->patch;
 	p_newcmd = CCB_PHYS(cp, patch[0]);
 	if (cp->phys.header.savep == cpu_to_scr(p_newcmd)) {
-		newcmd+=4;
-		p_newcmd+=4;
+		newcmd += 4;
+		p_newcmd += (4 * sizeof(u_int32));
 	}
 
 	/*

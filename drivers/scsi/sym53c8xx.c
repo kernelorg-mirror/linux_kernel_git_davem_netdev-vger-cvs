@@ -1249,7 +1249,7 @@ struct tcb {
 	**----------------------------------------------------------------
 	*/
 	u_int32		*luntbl;	/* lcbs bus address table	*/
-	u_int32		p_luntbl;	/* phys BUS address		*/
+	dma_addr_t	p_luntbl;	/* phys BUS address		*/
 	u_int32		b_luntbl;	/* bus address of this table	*/
 	u_int32		b_lun0;		/* bus address of lun0		*/
 	lcb_p		l0p;		/* lcb of LUN #0 (normal case)	*/
@@ -1335,13 +1335,13 @@ struct lcb {
 	*/
 	u_int32		tasktbl_0;	/* Used if TCQ not enabled	*/
 	u_int32		*tasktbl;
-	u_int32		p_tasktbl;
+	dma_addr_t	p_tasktbl;
 	u_int32		b_tasktbl;
 
 	/*
 	**	BUS address of self
 	*/
-	u_int32		p_lcb;
+	dma_addr_t	p_lcb;
 
 	/*----------------------------------------------------------------
 	**	CCB queue management.
@@ -1652,7 +1652,7 @@ struct ccb {
 	**	Other fields.
 	**----------------------------------------------------------------
 	*/
-	u_long		p_ccb;		/* BUS address of this CCB	*/
+	dma_addr_t	p_ccb;		/* BUS address of this CCB	*/
 	u_char		sensecmd[6];	/* Sense command		*/
 	u_char		to_abort;	/* This CCB is to be aborted	*/
 	u_short		tag;		/* Tag for this transfer	*/
@@ -1691,10 +1691,10 @@ struct ncb {
 	struct action	notask;
 	struct action	bad_i_t_l;
 	struct action	bad_i_t_l_q;
-	u_long		p_idletask;
-	u_long		p_notask;
-	u_long		p_bad_i_t_l;
-	u_long		p_bad_i_t_l_q;
+	dma_addr_t	p_idletask;
+	dma_addr_t	p_notask;
+	dma_addr_t	p_bad_i_t_l;
+	dma_addr_t	p_bad_i_t_l_q;
 
 	/*----------------------------------------------------------------
 	**	Dummy lun table to protect us against target returning bad  
@@ -1702,7 +1702,7 @@ struct ncb {
 	**----------------------------------------------------------------
 	*/
 	u_int32		*badluntbl;	/* Table physical address	*/
-	u_int32		p_badluntbl;	/* BUS address			*/
+	dma_addr_t	p_badluntbl;	/* BUS address			*/
 	u_int32		resel_badlun;	/* SCRIPT handler BUS address	*/
 
 	/*----------------------------------------------------------------
@@ -1759,7 +1759,7 @@ struct ncb {
 	*/
 	struct tcb	target[MAX_TARGET];
 	u_int32		*targtbl;
-	u_int32		p_targtbl;
+	dma_addr_t	p_targtbl;
 
 	/*----------------------------------------------------------------
 	**	Virtual and physical bus addresses of the chip.
@@ -1777,7 +1777,7 @@ struct ncb {
 	u_int		irq;		/* IRQ number			*/
 	volatile			/* Pointer to volatile for 	*/
 	struct ncr_reg	*reg;		/*  memory mapped IO.		*/
-	u_int32		p_np;		/* BUS address of this struct	*/
+	dma_addr_t	p_np;		/* BUS address of this struct	*/
 
 	/*----------------------------------------------------------------
 	**	SCRIPTS virtual and physical bus addresses.
@@ -1788,11 +1788,11 @@ struct ncb {
 	*/
 	struct script	*script0;	/* Copies of script and scripth	*/
 	struct scripth	*scripth0;	/*  relocated for this ncb.	*/
-	u_long		p_script;	/* Actual script and scripth	*/
-	u_long		p_scripth;	/*  bus addresses.		*/
-	u_long		p_scripth0;
-	u_int32		p_orig_script;
-	u_int32		p_orig_scripth;
+	dma_addr_t	p_script;	/* Actual script and scripth	*/
+	dma_addr_t	p_scripth;	/*  bus addresses.		*/
+	dma_addr_t	p_scripth0;
+	dma_addr_t	p_orig_script;
+	dma_addr_t	p_orig_scripth;
 
 	/*----------------------------------------------------------------
 	**	General controller parameters and configuration.
@@ -1831,7 +1831,7 @@ struct ncb {
 	**----------------------------------------------------------------
 	*/
 	u_int32		*squeue;	/* Start queue			*/
-	u_int32		p_squeue;	/* BUS address			*/
+	dma_addr_t	p_squeue;	/* BUS address			*/
 	u_short		squeueput;	/* Next free slot of the queue	*/
 	u_short		actccbs;	/* Number of allocated CCBs	*/
 	u_short		queuedepth;	/* Start queue depth		*/
@@ -1843,7 +1843,7 @@ struct ncb {
 	*/
 	u_short		dqueueget;	/* Next position to scan	*/
 	u_int32		*dqueue;	/* Completion (done) queue	*/
-	u_int32		p_dqueue;	/* BUS address			*/
+	dma_addr_t	p_dqueue;	/* BUS address			*/
 
 	/*----------------------------------------------------------------
 	**	Timeout handler.
@@ -5007,7 +5007,7 @@ ncr_attach (Scsi_Host_Template *tpnt, int unit, ncr_device *device)
 {
         struct host_data *host_data;
 	ncb_p np = 0;
-	uint32_t p_np = 0;
+	dma_addr_t p_np = 0;
         struct Scsi_Host *instance = 0;
 	u_long flags = 0;
 	ncr_nvram *nvram = device->nvram;
@@ -6607,6 +6607,13 @@ void ncr_complete (ncb_p np, ccb_p cp)
 		*/
 		if (cmd->cmnd[0] == 0x12 && !(cmd->cmnd[1] & 0x3) &&
 		    cmd->cmnd[4] >= 7 && !cmd->use_sg) {
+			/* Flush so we see accurate contents
+			 * of cmd->request_buffer.
+			 */
+			pci_dma_sync_single(np->pdev,
+					    cmd->SCp.have_data_in,
+					    cmd->request_bufflen);
+
 			ncr_setup_lcb (np, cp->target, cp->lun,
 				       (char *) cmd->request_buffer);
 		}
