@@ -1,4 +1,4 @@
-/* $Id: entry.S,v 1.74 1996-01-10 20:59:15 davem Exp $
+/* $Id: entry.S,v 1.75 1996-01-28 02:08:57 davem Exp $
  * arch/sparc/kernel/entry.S:  Sparc trap low-level entry points.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -679,14 +679,19 @@ linux_trap_nmi:
 sparc_fault:
 	SAVE_ALL
 
-	or	%l0, PSR_PIL, %l4
-	wr	%l4, 0x0, %psr
-	wr	%l4, PSR_ET, %psr
+	sethi	%hi(AC_SYNC_ERR), %l4
+	add	%l4, 0x4, %l5		! AC_SYNC_VA in %l5
+	lda	[%l5] ASI_CONTROL, %o3		/* Address */
+	lda	[%l4] ASI_CONTROL, %l6
+	srl	%l6, 15, %l6
+	and	%l6, 1, %o2	/* Write? */
+
+	wr	%l0, PSR_ET, %psr
 	WRITE_PAUSE
 
-	mov	%l7, %o1		/* stupid viking */
+	mov	%l7, %o1			/* Text fault? */
 	call	C_LABEL(do_sparc_fault)
-	 add	%sp, REGWIN_SZ, %o0
+	 add	%sp, REGWIN_SZ, %o0		/* pt_regs */
 
 	RESTORE_ALL
 
@@ -974,5 +979,24 @@ C_LABEL(fpload):
 	ld	[%o1], %fsr
 	retl
 	 nop
+
+	.globl	C_LABEL(udelay)
+C_LABEL(udelay):
+	save	%sp, -REGWIN_SZ, %sp
+	mov	%i0, %o0
+	sethi	%hi(0x10c6), %o1
+	call	.umul
+	 or	%o1, %lo(0x10c6), %o1
+	sethi	%hi(C_LABEL(loops_per_sec)), %o3
+	call	.umul
+	 ld	[%o3 + %lo(C_LABEL(loops_per_sec))], %o1
+
+	cmp	%o1, 0x0
+1:
+	bne	1b
+	 subcc	%o1, 1, %o1
+	
+	ret
+	restore
 
 /* End of entry.S */

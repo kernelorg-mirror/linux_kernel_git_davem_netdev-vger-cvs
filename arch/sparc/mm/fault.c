@@ -1,4 +1,4 @@
-/* $Id: fault.c,v 1.51 1996-01-10 22:38:09 davem Exp $
+/* $Id: fault.c,v 1.52 1996-01-28 02:09:09 davem Exp $
  * fault.c:  Page fault handlers for the Sparc.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -116,23 +116,14 @@ asmlinkage void sparc_lvl15_nmi(struct pt_regs *regs, unsigned long serr,
 	prom_halt();
 }
 
-asmlinkage void do_sparc_fault(struct pt_regs *regs, int text_fault)
+asmlinkage void do_sparc_fault(struct pt_regs *regs, int text_fault, int write,
+			       unsigned long address)
 {
 	struct vm_area_struct *vma;
-	unsigned long address, error_code;
-	unsigned long from_user = FAULT_CODE_USER;
+	int from_user = !(regs->psr & PSR_PS);
 
-	if(regs->psr & PSR_PS)
-		from_user = 0;
-
-	if(text_fault) {
-		/* Lazy Viking engineers don't update mfar for tfaults. */
+	if(text_fault)
 		address = regs->pc;
-		error_code = from_user;
-	} else {
-		if(get_fault_info(&address, &error_code, from_user))
-			goto bad_area;
-	}
 
 	/* Now actually handle the fault.  Do kernel faults special,
 	 * because on the sun4c we could have faulted trying to read
@@ -158,7 +149,7 @@ asmlinkage void do_sparc_fault(struct pt_regs *regs, int text_fault)
 	 * we can handle it..
 	 */
 good_area:
-	if(error_code & FAULT_CODE_WRITE) {
+	if(write) {
 		if(!(vma->vm_flags & VM_WRITE))
 			goto bad_area;
 	} else {
@@ -166,7 +157,7 @@ good_area:
 		if(!(vma->vm_flags & (VM_READ | VM_EXEC)))
 			goto bad_area;
 	}
-	handle_mm_fault(vma, address, error_code & FAULT_CODE_WRITE);
+	handle_mm_fault(vma, address, write);
 	return;
 	/*
 	 * Something tried to access memory that isn't in our memory map..
@@ -203,7 +194,7 @@ bad_area:
 }
 
 /* This always deals with user addresses. */
-static inline void force_user_fault(unsigned long address, int write)
+inline void force_user_fault(unsigned long address, int write)
 {
 	struct vm_area_struct *vma;
 

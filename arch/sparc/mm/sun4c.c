@@ -543,14 +543,14 @@ static inline void alloc_kernel_segment(unsigned long address)
 
 static void sun4c_update_mmu_cache(struct vm_area_struct *vma, unsigned long address, pte_t pte)
 {
+	unsigned long flags;
+
+	save_flags(flags); cli();
 	address &= PAGE_MASK;
 	if(sun4c_get_segmap(address) == invalid_segment)
 		alloc_user_segment(address, sun4c_get_context());
-	if((pte_val(pte) & _SUN4C_PAGE_WRITE) &&
-	   !(pte_val(pte) & _SUN4C_PAGE_DIRTY))
-		sun4c_put_pte(address, (pte_val(pte) & ~_SUN4C_PAGE_WRITE));
-	else
-		sun4c_put_pte(address, pte_val(pte));
+	sun4c_put_pte(address, pte_val(pte));
+	restore_flags(flags);
 }
 
 /* READ THIS:  If you put any diagnostic printing code in any of the kernel
@@ -562,8 +562,9 @@ static void sun4c_update_mmu_cache(struct vm_area_struct *vma, unsigned long add
  */
 static void sun4c_quick_kernel_fault(unsigned long address)
 {
-	unsigned long end;
+	unsigned long end, flags;
 
+	save_flags(flags); cli();
 	address &= SUN4C_REAL_PGDIR_MASK;
 	end = address + SUN4C_REAL_PGDIR_SIZE;
 	if(sun4c_get_segmap(address) == invalid_segment)
@@ -588,6 +589,7 @@ static void sun4c_quick_kernel_fault(unsigned long address)
 			address += PAGE_SIZE;
 		}
 	}
+	restore_flags(flags);
 }
 
 static unsigned long sun4c_taskstack_start;
@@ -848,21 +850,12 @@ static void sun4c_invalidate_page(struct vm_area_struct *vma, unsigned long page
 	sun4c_set_context(savectx);
 }
 
-/* Make sure the kernel doesn't see "old" data in the cache
- * later on during a copy operation.
- *
- * XXX This is poo poo...
+/* Sun4c mmu hardware doesn't update the dirty bit in the pte's
+ * for us, so we do it in software.
  */
 static void sun4c_set_pte(pte_t *ptep, pte_t pte)
 {
-	if(pte_val(pte) & _SUN4C_PAGE_VALID)
-		sun4c_flush_page(((pte_val(pte) & 0xffff) << PAGE_SHIFT) + PAGE_OFFSET);
-	if(pte_val(*ptep) & _SUN4C_PAGE_VALID)
-		sun4c_flush_page(((pte_val(*ptep) & 0xffff) << PAGE_SHIFT) + PAGE_OFFSET);
 
-	/* Sun4c mmu hardware doesn't update the dirty bit in the pte's
-	 * for us, so we do it in software.
-	 */
 	if((pte_val(pte) & (_SUN4C_PAGE_WRITE|_SUN4C_PAGE_DIRTY)) ==
 	   _SUN4C_PAGE_WRITE)
 		pte_val(pte) &= ~_SUN4C_PAGE_WRITE;
@@ -930,6 +923,21 @@ static inline void sun4c_alloc_context(struct mm_struct *mm)
 	mm->context = ctxp->ctx_number;
 	sun4c_demap_context(&sun4c_context_ring[ctxp->ctx_number], ctxp->ctx_number);
 }
+
+#if 0 /* We need some tweaking to start using this */
+extern void force_user_fault(unsigned long, int);
+
+static inline void sun4c_switch_heuristic(struct pt_regs *regs)
+{
+	unsigned long sp = regs->u_regs[UREG_FP];
+	unsigned long sp2 = sp + REGWIN_SZ - 0x8;
+
+	force_user_fault(regs->pc, 0);
+	force_user_fault(sp, 0);
+	if((sp&PAGE_MASK) != (sp2&PAGE_MASK))
+		force_user_fault(sp2, 0);
+}
+#endif
 
 static void sun4c_switch_to_context(struct task_struct *tsk)
 {

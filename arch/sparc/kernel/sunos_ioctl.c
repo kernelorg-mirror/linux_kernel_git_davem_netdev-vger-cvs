@@ -1,4 +1,4 @@
-/* $Id: sunos_ioctl.c,v 1.15 1996-01-24 02:32:55 davem Exp $
+/* $Id: sunos_ioctl.c,v 1.16 1996-01-28 02:09:03 davem Exp $
  * sunos_ioctl.c: The Linux Operating system: SunOS ioctl compatibility.
  * 
  * Copyright (C) 1995 Miguel de Icaza (miguel@nuclecu.unam.mx)
@@ -98,7 +98,7 @@ asmlinkage int sunos_ioctl (int fd, unsigned long cmd, unsigned long arg)
 	case _IOW('i', 46, struct ifreq): /* SIOCSSDSTATS */
 	case _IOW('i', 47, struct ifreq): /* SIOCSSESTATS */
 	case _IOW('i', 48, struct ifreq): /* SIOCSPROMISC */
-		return -EINVAL;
+		return -EOPNOTSUPP;
 
 	case _IOW('i', 49, struct ifreq):
 		return sys_ioctl(fd, SIOCADDMULTI, arg);
@@ -116,8 +116,8 @@ asmlinkage int sunos_ioctl (int fd, unsigned long cmd, unsigned long arg)
 	case _IOW('i', 57, struct ifreq): /* SIOCFDEXUSER */
 	case _IOW('i', 58, struct ifreq): /* SIOCFDGNETMAP */
 	case _IOW('i', 59, struct ifreq): /* SIOCFDGIOCTL */
-		printk("Returning EINVAL\n");
-		return -EINVAL;
+		printk("FDDI ioctl, returning EOPNOTSUPP\n");
+		return -EOPNOTSUPP;
 	case _IOW('t', 125, int):
 		/* More stupid tty sunos ioctls, just
 		 * say it worked.
@@ -143,7 +143,8 @@ asmlinkage int sunos_ioctl (int fd, unsigned long cmd, unsigned long arg)
 	   !strcmp(current->comm, "xterm"))
 		printk("returning %d %08lx\n", foo, foo);
 #endif
-	return foo;
+	/* so stupid... */
+	return (foo == -EINVAL ? -EOPNOTSUPP : foo);
 }
 
 
