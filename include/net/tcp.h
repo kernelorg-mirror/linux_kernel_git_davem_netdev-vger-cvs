@@ -131,7 +131,7 @@ static __inline__ void tcp_sk_bindify(struct sock *sk)
 			tb->flags = 0;
 	} else {
 		if((tb->flags & TCPB_FLAG_FASTREUSE) &&
-		   ((sk->reuse != 0) || (sk->state == TCP_LISTEN)))
+		   ((sk->reuse == 0) || (sk->state == TCP_LISTEN)))
 			tb->flags &= ~TCPB_FLAG_FASTREUSE;
 	}
 	if((sk->tp_pinfo.af_tcp.bind_next = tb->owners) != NULL)
