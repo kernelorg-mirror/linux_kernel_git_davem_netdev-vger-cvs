@@ -147,35 +147,32 @@ __initfunc(static inline u8 sio_read(u8 index))
     return inb(0x15d);
 }
 
+__initfunc(static void sio_fixup_irq(const char *name, u8 device, u8 level,
+				     u8 type))
+{
+    u8 level0, type0;
+
+    /* select logical device */
+    sio_write(device, 0x07);
+    level0 = sio_read(0x70);
+    type0 = sio_read(0x71);
+    printk("sio: %s irq level %d, type %d: ", name, level0, type0);
+    if (level0 == level && type0 == type)
+	printk("OK\n");
+    else {
+	printk("remapping to level %d, type %d\n", level, type);
+	sio_write(level, 0x70);
+	sio_write(type, 0x71);
+    }
+
+}
+
 __initfunc(static void sio_init(void))
 {
-    u8 irq, type;
-
-    /* select logical device 0 (KBC/Keyboard) */
-    sio_write(0, 0x07);
-    irq = sio_read(0x70);
-    type = sio_read(0x71);
-    printk("sio: Keyboard irq %d, type %d: ", irq, type);
-    if (irq == 1 && type == 3)
-	printk("OK\n");
-    else {
-	printk("remapping to irq 1, type 3\n");
-	sio_write(1, 0x70);
-	sio_write(3, 0x71);
-    }
-
+    /* logical device 0 (KBC/Keyboard) */
+    sio_fixup_irq("keyboard", 0, 1, 2);
     /* select logical device 1 (KBC/Mouse) */
-    sio_write(1, 0x07);
-    irq = sio_read(0x70);
-    type = sio_read(0x71);
-    printk("sio: Mouse irq %d, type %d: ", irq, type);
-    if (irq == 12 && type == 3)
-	printk("OK\n");
-    else {
-	printk("remapping to irq 12, type 3\n");
-	sio_write(12, 0x70);
-	sio_write(3, 0x71);
-    }
+    sio_fixup_irq("mouse", 1, 12, 2);
 }
 
 
