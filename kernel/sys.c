@@ -187,7 +187,8 @@ asmlinkage int sys_reboot(int magic, int magic_too, int flag)
 {
 	if (!suser())
 		return -EPERM;
-	if (magic != 0xfee1dead || magic_too != 672274793)
+	if (magic != 0xfee1dead || 
+	    (magic_too != 672274793 && magic_too != 85072278))
 		return -EINVAL;
 	if (flag == 0x01234567)
 		hard_reset_now();
