@@ -1,4 +1,4 @@
-/* $Id: pgtsun4c.h,v 1.27 1996-10-30 06:01:32 davem Exp $
+/* $Id: pgtsun4c.h,v 1.28 1996-11-21 11:55:38 ecd Exp $
  * pgtsun4c.h:  Sun4c specific pgtable.h defines and code.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -67,6 +67,8 @@
 #define SUN4C_PAGE_KERNEL   __pgprot(_SUN4C_PAGE_VALID | _SUN4C_PAGE_WRITE | \
 				     _SUN4C_PAGE_PRIV | _SUN4C_PAGE_DIRTY | \
 				     _SUN4C_PAGE_REF | _SUN4C_PAGE_NOCACHE)
+
+#ifndef __ASSEMBLY__
 
 extern __inline__ unsigned long sun4c_get_synchronous_error(void)
 {
@@ -147,5 +149,7 @@ extern __inline__ int sun4c_set_context(int ctx)
 
   return ctx;
 }
+
+#endif /* !(__ASSEMBLY__) */
 
 #endif /* !(_SPARC_PGTSUN4C_H) */
