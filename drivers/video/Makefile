@@ -94,6 +94,10 @@ endif
 
 ifeq ($(CONFIG_FB_TGA),y)
 L_OBJS += tgafb.o
+else
+  ifeq ($(CONFIG_FB_TGA),m)
+  M_OBJS += tgafb.o
+  endif
 endif
 
 ifeq ($(CONFIG_FB_VGA),y)
