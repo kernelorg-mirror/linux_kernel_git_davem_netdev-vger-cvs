@@ -120,27 +120,13 @@ mace_probe(struct device *dev)
 		if (dev->priv == 0)
 			return -ENOMEM;
 	}
+	memset(dev->priv, 0, PRIV_BYTES);
 
 	mp = (struct mace_data *) dev->priv;
 	dev->base_addr = mace->addrs[0].address;
 	mp->mace = (volatile struct mace *)
 		ioremap(mace->addrs[0].address, 0x1000);
 	dev->irq = mace->intrs[0].line;
-
-	if (request_irq(dev->irq, mace_interrupt, 0, "MACE", dev)) {
-		printk(KERN_ERR "MACE: can't get irq %d\n", dev->irq);
-		return -EAGAIN;
-	}
-	if (request_irq(mace->intrs[1].line, mace_txdma_intr, 0, "MACE-txdma",
-			dev)) {
-		printk(KERN_ERR "MACE: can't get irq %d\n", mace->intrs[1].line);
-		return -EAGAIN;
-	}
-	if (request_irq(mace->intrs[2].line, mace_rxdma_intr, 0, "MACE-rxdma",
-			dev)) {
-		printk(KERN_ERR "MACE: can't get irq %d\n", mace->intrs[2].line);
-		return -EAGAIN;
-	}
 
 	addr = get_property(mace, "mac-address", NULL);
 	if (addr == NULL) {
@@ -186,6 +172,23 @@ mace_probe(struct device *dev)
 	dev->set_mac_address = mace_set_address;
 
 	ether_setup(dev);
+
+	mace_reset(dev);
+
+	if (request_irq(dev->irq, mace_interrupt, 0, "MACE", dev)) {
+		printk(KERN_ERR "MACE: can't get irq %d\n", dev->irq);
+		return -EAGAIN;
+	}
+	if (request_irq(mace->intrs[1].line, mace_txdma_intr, 0, "MACE-txdma",
+			dev)) {
+		printk(KERN_ERR "MACE: can't get irq %d\n", mace->intrs[1].line);
+		return -EAGAIN;
+	}
+	if (request_irq(mace->intrs[2].line, mace_rxdma_intr, 0, "MACE-rxdma",
+			dev)) {
+		printk(KERN_ERR "MACE: can't get irq %d\n", mace->intrs[2].line);
+		return -EAGAIN;
+	}
 
 	return 0;
 }
