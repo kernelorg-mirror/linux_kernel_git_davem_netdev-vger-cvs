@@ -171,6 +171,7 @@
 #include <linux/etherdevice.h>
 #include <linux/delay.h>
 #include <linux/spinlock.h>
+#include <linux/mii.h>
 
 
 typedef u32 (TLanIntVectorFunc)( struct net_device *, u16 );
@@ -911,24 +912,27 @@ static int TLan_Open( struct net_device *dev )
 static int TLan_ioctl(struct net_device *dev, struct ifreq *rq, int cmd)
 {
 	TLanPrivateInfo *priv = dev->priv;
-	u16 *data = (u16 *)&rq->ifr_data;
+	struct mii_ioctl_data *data = (struct mii_ioctl_data *)&rq->ifr_data;
 	u32 phy   = priv->phy[priv->phyNum];
 	
 	if (!priv->phyOnline)
 		return -EAGAIN;
 
+	data->phy_id &= 0x1f;
+	data->reg_num &= 0x1f;
+
 	switch(cmd) {
 		case SIOCGMIIPHY:
-			data[0] = phy;
+			data->phy_id = phy;
 
 		case SIOCGMIIREG: /* Read MII register */
-			TLan_MiiReadReg(dev, data[0] & 0x1f, data[1] & 0x1f, &data[3]);
+			TLan_MiiReadReg(dev, data->phy_id, data->reg_num, &data->val_out);
 			return 0;
 		
 		case SIOCSMIIREG: /* Write MII register */
 			if (!capable(CAP_NET_ADMIN))
 				return -EPERM;
-			TLan_MiiWriteReg(dev, data[0] & 0x1f, data[1] & 0x1f, data[2]);
+			TLan_MiiWriteReg(dev, data->phy_id, data->reg_num, data->val_in);
 			return 0;
 		default:
 			return -EOPNOTSUPP;

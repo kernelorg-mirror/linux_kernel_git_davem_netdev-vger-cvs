@@ -50,6 +50,7 @@
 #include <linux/errno.h>
 #include <linux/module.h>
 #include <linux/pci.h>
+#include <linux/mii.h>
 
 #include <linux/netdevice.h>
 #include <linux/etherdevice.h>
@@ -1120,20 +1121,23 @@ ioc3_hash(const unsigned char *addr)
 static int ioc3_ioctl(struct net_device *dev, struct ifreq *rq, int cmd)
 {
 	struct ioc3_private *ip = dev->priv;
-	u16 *data = (u16 *)&rq->ifr_data;
+	struct mii_ioctl_data *data = (struct mii_ioctl_data *)&rq->ifr_data;
 	struct ioc3 *ioc3 = ip->regs;
 	int phy = ip->phy;
+
+	data->phy_id &= 0x1f;
+	data->reg_num &= 0x1f;
 
 	switch (cmd) {
 	case SIOCGMIIPHY:	/* Get the address of the PHY in use.  */
 		if (phy == -1)
 			return -ENODEV;
-		data[0] = phy;
+		data->phy_id = phy;
 		return 0;
 
 	case SIOCGMIIREG:	/* Read any PHY register.  */
 		spin_lock_irq(&ip->ioc3_lock);
-		data[3] = mii_read(ioc3, data[0], data[1]);
+		data->val_out = mii_read(ioc3, data->phy_id, data->reg_num);
 		spin_unlock_irq(&ip->ioc3_lock);
 		return 0;
 
@@ -1141,7 +1145,7 @@ static int ioc3_ioctl(struct net_device *dev, struct ifreq *rq, int cmd)
 		if (!capable(CAP_NET_ADMIN))
 			return -EPERM;
 		spin_lock_irq(&ip->ioc3_lock);
-		mii_write(ioc3, data[0], data[1], data[2]);
+		mii_write(ioc3, data->phy_id, data->reg_num, data->val_in);
 		spin_unlock_irq(&ip->ioc3_lock);
 		return 0;
 

@@ -52,14 +52,15 @@
 #include <linux/interrupt.h>
 #include <linux/pci.h>
 #include <linux/netdevice.h>
-#include <linux/init.h>
-
 #include <linux/etherdevice.h>
 #include <linux/skbuff.h>
+#include <linux/delay.h>
+#include <linux/init.h>
+#include <linux/mii.h>
+
 #include <asm/processor.h>      /* Processor type for cache alignment. */
 #include <asm/bitops.h>
 #include <asm/io.h>
-#include <linux/delay.h>
 
 #include "sis900.h"
 
@@ -1702,19 +1703,22 @@ sis900_close(struct net_device *net_dev)
 static int mii_ioctl(struct net_device *net_dev, struct ifreq *rq, int cmd)
 {
 	struct sis900_private *sis_priv = net_dev->priv;
-	u16 *data = (u16 *)&rq->ifr_data;
+	struct mii_ioctl_data *data = (struct mii_ioctl_data *)&rq->ifr_data;
+
+	data->phy_id &= 0x1f;
+	data->reg_num &= 0x1f;
 
 	switch(cmd) {
 	case SIOCGMIIPHY:            	/* Get the address of the PHY in use. */
-		data[0] = sis_priv->mii->phy_addr;
+		data->phy_id = sis_priv->mii->phy_addr;
 		/* Fall Through */
 	case SIOCGMIIREG:          	/* Read the specified MII register. */
-		data[3] = mdio_read(net_dev, data[0] & 0x1f, data[1] & 0x1f);
+		data->val_out = mdio_read(net_dev, data->phy_id, data->reg_num);
 		return 0;
 	case SIOCSMIIREG:          	/* Write the specified MII register */
 		if (!capable(CAP_NET_ADMIN))
 			return -EPERM;
-		mdio_write(net_dev, data[0] & 0x1f, data[1] & 0x1f, data[2]);
+		mdio_write(net_dev, data->phy_id, data->reg_num, data->val_in);
 		return 0;
 	default:
 		return -EOPNOTSUPP;

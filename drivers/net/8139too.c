@@ -144,6 +144,7 @@ an MMIO register read.
 #include <linux/ioport.h>
 #include <linux/netdevice.h>
 #include <linux/etherdevice.h>
+#include <linux/mii.h>
 #include <linux/rtnetlink.h>
 #include <linux/delay.h>
 #include <asm/io.h>
@@ -2187,18 +2188,22 @@ static int rtl8139_close (struct net_device *dev)
 static int mii_ioctl (struct net_device *dev, struct ifreq *rq, int cmd)
 {
 	struct rtl8139_private *tp = dev->priv;
-	u16 *data = (u16 *) & rq->ifr_data;
+	struct mii_ioctl_data *data = (struct mii_ioctl_data *)&rq->ifr_data;
 	int rc = 0;
+	int phy = tp->phys[0] & 0x3f;
 
 	DPRINTK ("ENTER\n");
 
+	data->phy_id &= 0x1f;
+	data->reg_num &= 0x1f;
+
 	switch (cmd) {
 	case SIOCGMIIPHY:	/* Get the address of the PHY in use. */
-		data[0] = tp->phys[0] & 0x3f;
+		data->phy_id = phy;
 		/* Fall Through */
 
 	case SIOCGMIIREG:	/* Read the specified MII register. */
-		data[3] = mdio_read (dev, data[0], data[1] & 0x1f);
+		data->val_out = mdio_read (dev, data->phy_id, data->reg_num);
 		break;
 
 	case SIOCSMIIREG:	/* Write the specified MII register */
@@ -2207,9 +2212,9 @@ static int mii_ioctl (struct net_device *dev, struct ifreq *rq, int cmd)
 			break;
 		}
 
-		if (data[0] == tp->phys[0]) {
-			u16 value = data[2];
-			switch (data[1]) {
+		if (data->phy_id == phy) {
+			u16 value = data->val_in;
+			switch (data->reg_num) {
 			case 0:
 				/* Check for autonegotiation on or reset. */
 				tp->medialock = (value & 0x9000) ? 0 : 1;
@@ -2219,7 +2224,7 @@ static int mii_ioctl (struct net_device *dev, struct ifreq *rq, int cmd)
 			case 4: tp->advertising = value; break;
 			}
 		}
-		mdio_write(dev, data[0], data[1] & 0x1f, data[2]);
+		mdio_write(dev, data->phy_id, data->reg_num, data->val_in);
 		break;
 
 	default:
