@@ -403,7 +403,7 @@ __initfunc(static int offb_init_driver(struct device_node *dp))
 	return 1;
 #endif /* CONFIG_FB_S3TRIO */
 #ifdef CONFIG_FB_IMSTT
-    if (!strncmp(dp->name, "IMS,tt128mb", 11)) {
+    if (!strncmp(dp->name, "IMS,tt", 6)) {
 	imsttfb_of_init(dp);
 	return 1;
     }
