@@ -92,6 +92,6 @@ void __init i8259_init(void)
         outb(cached_A1, 0xA1);
         outb(cached_21, 0x21);
         request_irq( i8259_pic.irq_offset + 2, no_action, SA_INTERRUPT,
-                     "8259 secondary cascade", NULL );
+                     "82c59 secondary cascade", NULL );
         enable_irq(i8259_pic.irq_offset + 2);  /* Enable cascade interrupt */
 }
