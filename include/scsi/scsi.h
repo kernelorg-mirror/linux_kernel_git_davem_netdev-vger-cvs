@@ -1,4 +1,3 @@
-
 #ifndef _LINUX_SCSI_H
 #define _LINUX_SCSI_H
 

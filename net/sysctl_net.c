@@ -1,3 +1,4 @@
+
 /* -*- linux-c -*-
  * sysctl_net.c: sysctl interface to net subsystem.
  *
@@ -5,18 +6,6 @@
  * Added /proc/sys/net directories for each protocol family. [MS]
  *
  * $Log: sysctl_net.c,v $
- * Revision 1.5  1996/11/13 02:32:18  davem
- * Merge to 2.1.9, something has become funny
- * with ipv6 route adding and I am investigating this.
- *
- * Revision 1.4  1996/11/10 21:30:12  davem
- * Merge to 2.1.8, IPV6 is here.  Also fix
- * a stupid bug in the kernel unaligned trap handler
- * where st %g0, [foo] would fail miserably.
- *
- * Revision 1.3  1996/06/07 00:42:08  ecd
- * merge to pre-2.0.12
- *
  * Revision 1.2  1996/05/08  20:24:40  shaver
  * Added bits for NET_BRIDGE and the NET_IPV4_ARP stuff and
  * NET_IPV4_IP_FORWARD.

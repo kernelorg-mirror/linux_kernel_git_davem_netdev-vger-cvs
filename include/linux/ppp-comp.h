@@ -1,4 +1,3 @@
-
 /*
  * ppp-comp.h - Definitions for doing PPP packet compression.
  *

@@ -1,4 +1,3 @@
-
 #ifndef _LINUX_APM_H
 #define _LINUX_APM_H
 

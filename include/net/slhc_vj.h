@@ -1,4 +1,3 @@
-
 #ifndef _SLHC_H
 #define _SLHC_H
 /*
