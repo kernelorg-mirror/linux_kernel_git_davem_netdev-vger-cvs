@@ -1,4 +1,4 @@
-/* $Id: srmmu.c,v 1.125 1997-01-02 05:17:02 davem Exp $
+/* $Id: srmmu.c,v 1.126 1997-01-02 06:32:30 davem Exp $
  * srmmu.c:  SRMMU specific routines for memory management.
  *
  * Copyright (C) 1995 David S. Miller  (davem@caip.rutgers.edu)
@@ -1817,6 +1817,7 @@ static void hypersparc_flush_cache_range(struct mm_struct *mm, unsigned long sta
 	sethi	%hi(vac_cache_size), %g2
 	ld	[%g2 + %lo(vac_cache_size)], %o3");
 #endif
+	/* Close your eyes... */
 	__asm__ __volatile__("
 	add	%%o2, (%0 - 1), %%o2
 	andn	%%o1, (%0 - 1), %%o1
@@ -1898,6 +1899,8 @@ static void hypersparc_flush_cache_page(struct vm_area_struct *vma, unsigned lon
 	bne	1f
 	 mov	0, %g5
 	retl");
+#else
+	__asm__ __volatile__("mov	0, %g5");	/* else we die a horrible death */
 #endif
 	__asm__ __volatile__("
 1:	 ld	[%%g6 + %0], %%g4	! flush user windows
