@@ -1,5 +1,5 @@
 # Things for Sparc specific character device compilation.
 #
-L_OBJS	:= sparc/console.o sparc/keyboard.o sparc/serial.o  \
+L_OBJS	+= sparc/console.o sparc/keyboard.o sparc/serial.o  \
 	sparc/defkeymap.o sparc/hconsole.o sparc/rconsole.o \
 	sparc/sunmouse.o mouse.o
