@@ -46,6 +46,9 @@ if [ "$CONFIG_FB" = "y" ]; then
   if [ "$CONFIG_MAC" = "y" ]; then
     define_bool CONFIG_FB_MAC y
   fi
+  if [ "$CONFIG_HP300" = "y" ]; then
+    define_bool CONFIG_FB_HP300 y
+  fi
   if [ "$CONFIG_TGA_CONSOLE" = "y" ]; then
     define_bool CONFIG_FB_TGA y
   fi

@@ -71,6 +71,8 @@ extern void s3triofb_init(void);
 extern void s3triofb_setup(char *options, int *ints);
 extern void vgafb_init(void);
 extern void vgafb_setup(char *options, int *ints);
+extern void hpfb_init(void);
+extern void hpfb_setup(char *options, int *ints);
 
 
 
@@ -120,6 +122,9 @@ static struct {
 #endif
 #ifdef CONFIG_FB_VGA
 	{ "vga", vgafb_init, vgafb_setup },
+#endif 
+#ifdef CONFIG_FB_HP300
+	{ "hpfb", hpfb_init, hpfb_setup },
 #endif 
 #ifdef CONFIG_GSP_RESOLVER
 	/* Not a real frame buffer device... */
