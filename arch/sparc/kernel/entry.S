@@ -292,16 +292,14 @@ sparc_timer:
 	sll	%l5, %l0, %l5
 	andcc	%l0, PSR_PS, %g0
 	bz	st1
-	sethi	%hi( C_LABEL(eintstack) ), %l7
 	andcc	%l4, %l5, %g0
-	bz	st0
-	or	%l7, %lo( C_LABEL(eintstack) ), %l7
+	bz,a	st0
+	sethi	%hi( C_LABEL(eintstack) ), %l7
 	TRAP_WIN_CLEAN
 	sethi	%hi( C_LABEL(eintstack) ), %l7
-	or	%l7, %lo( C_LABEL(eintstack) ), %l7
 st0:
 	subcc	%fp, %l7, %g0
-	bg,a	st3
+	bge,a	st3
 	sub	%l7, 0xb0, %sp
 	b	st3
 	sub	%fp, 0xb0, %sp
@@ -322,12 +320,10 @@ st4:
 	add	%l5, %l4, %l5
 st5:
 	st	%l5, [%l6 + THREAD_UWINDOWS]
-	sethi	%hi( C_LABEL(eintstack) ), %l7
 	bz,a	st2
-	or	%l7, %lo( C_LABEL(eintstack) ), %l7
+	sethi	%hi( C_LABEL(eintstack) ), %l7
 	TRAP_WIN_CLEAN
 	sethi	%hi( C_LABEL(eintstack) ), %l7
-	or	%l7, %lo( C_LABEL(eintstack) ), %l7
 st2:
 	sub	%l7, 0xb0, %sp
 st3:
@@ -343,6 +339,7 @@ st3:
 	wr	%l4, 0x0, %psr
 	wr	%l4, PSR_ET, %psr
 
+#if 0
 	/* This is do_sparc_timer() inlined */
 	/* First, update kstat.irq[TIMER] */
 	sethi	%hi(C_LABEL(kstat) + 44), %o2
@@ -359,6 +356,12 @@ st3:
 	or	%g0, 0xa, %o0
 	add	%sp, C_STACK, %o1
 	call	%o2, 0
+	nop
+#endif
+
+	or	%g0, 10, %o0
+	add	%sp, C_STACK, %o1
+	call	C_LABEL(do_sparc_timer)
 	nop
 
 	or	%g0, %l7, %g1
