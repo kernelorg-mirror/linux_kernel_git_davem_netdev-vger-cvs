@@ -275,6 +275,10 @@ else
   endif
 endif
 
+ifeq ($(CONFIG_SGISEEQ), y)
+L_OBJS += sgiseeq.o
+endif
+
 ifeq ($(CONFIG_HAPPYMEAL),y)
 L_OBJS += sunhme.o
 else
@@ -561,6 +565,12 @@ else
   ifeq ($(CONFIG_EQUALIZER),m)
   M_OBJS += eql.o
   endif
+endif
+
+ifdef CONFIG_MIPS_JAZZ_SONIC
+L_OBJS += sonic.o
+else
+M_OBJS += sonic.o
 endif
 
 ifeq ($(CONFIG_ATARILANCE),y)
