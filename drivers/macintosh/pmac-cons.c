@@ -519,10 +519,6 @@ pmac_find_display()
 	struct vmode_attr *ap;
 
 	current_display = NULL;
-#ifdef CONFIG_PMAC
-	if (serial_console) 
-		return;
-#endif
 	for (disp = displays; disp->name != NULL; ++disp) {
 		dp = find_devices(disp->name);
 		if (dp == 0)
@@ -551,11 +547,8 @@ pmac_find_display()
 
 	if (current_display == NULL
 	    || video_mode <= 0 || video_mode > VMODE_MAX) {
-		printk(KERN_INFO "No usable display device found"
-		       "- using serial console\n");
-#ifdef CONFIG_PMAC
-		serial_console = 1;	/* no screen - fall back to serial */
-#endif
+		printk(KERN_INFO "No usable display device found\n");
+		current_display = NULL;
 		return;
 	}
 	ap = &vmode_attrs[video_mode - 1];
@@ -613,17 +606,6 @@ console_powermode(int mode)
 }
 
 void
-pmac_cons_setup(char *str, int *ints)
-{
-#ifdef CONFIG_PMAC
-	if (strcmp(str, "ttya") == 0 || strcmp(str, "modem") == 0)
-		serial_console = 1;
-	else if (strcmp(str, "ttyb") == 0 || strcmp(str, "printer") == 0)
-		serial_console = 2;
-#endif
-}
-
-void
 pmac_vmode_setup(char *str, int *ints)
 {
 	if (ints[0] >= 1)
@@ -636,7 +618,7 @@ unsigned long
 con_type_init(unsigned long mem_start, const char **type_p)
 {
 	if (current_display == NULL)
-		panic("no display available");
+		return mem_start;
 	current_display->init_interface();
 	screen_initialized = 1;		/* inhibits prom_print */
 	can_do_color = 1;
@@ -647,6 +629,12 @@ con_type_init(unsigned long mem_start, const char **type_p)
 	video_mem_term = mem_start;
 	memset((char *) video_mem_base, 0, video_screen_size);
 	return mem_start;
+}
+
+int
+con_is_present(void)
+{
+	return current_display != NULL;
 }
 
 static __inline__ void
