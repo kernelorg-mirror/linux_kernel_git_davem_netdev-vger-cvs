@@ -112,8 +112,6 @@ if [ "$CONFIG_BLK_DEV_RAM" = "y" ]; then
 fi
 endmenu
 
-source drivers.new/Config.in
-
 if [ "$CONFIG_NET" = "y" ]; then
   source net/Config.in
 fi

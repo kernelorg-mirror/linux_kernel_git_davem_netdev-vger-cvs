@@ -35,14 +35,12 @@
 #include <linux/init.h>
 
 extern void device_setup(void);
-extern void hd_device_setup(void);
 extern void binfmt_setup(void);
 extern void free_initmem(void);
 
 __initfunc(static void do_sys_setup(void))
 {
 	device_setup();
-	hd_device_setup();
 
 	binfmt_setup();
 

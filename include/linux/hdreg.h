@@ -173,7 +173,7 @@ struct hd_driveid {
  */
 #include <linux/config.h>
 
-#if defined(CONFIG_BLK_DEV_HD) || defined(CONFIG_NEW_BLK_DEV_HD)
+#ifdef CONFIG_BLK_DEV_HD
 void hd_setup(char *, int *);
 #endif	/* CONFIG_BLK_DEV_HD */
 

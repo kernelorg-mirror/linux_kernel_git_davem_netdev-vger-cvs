@@ -1043,7 +1043,6 @@ __initfunc(void device_setup(void))
 	struct gendisk *p;
 	int nr=0;
 
-	io_init();
 #ifdef CONFIG_PARPORT
 	parport_init();
 #endif

@@ -17,7 +17,6 @@
 #include <linux/locks.h>
 #include <linux/mm.h>
 #include <linux/init.h>
-#include <linux/io_req.h>
 
 #include <asm/system.h>
 #include <asm/io.h>
@@ -471,7 +470,6 @@ void ll_rw_block(int rw, int nr, struct buffer_head * bh[])
 	unsigned int major;
 	int correct_size;
 	struct blk_dev_struct * dev;
-	struct io_device * newdev;
 	int i;
 
 	/* Make sure that the first block contains something reasonable */
@@ -479,13 +477,6 @@ void ll_rw_block(int rw, int nr, struct buffer_head * bh[])
 		bh++;
 		if (--nr <= 0)
 			return;
-	}
-	/* check whether new io_request layer is to be used */
-	newdev = lookup_io_device(bh[0]->b_dev);
-	if(newdev) {
-		for(i = 0; i < nr; i++)
-			new_ll_rw_block(newdev, rw, bh[i]);
-		return;
 	}
 
 	dev = NULL;
@@ -675,10 +666,10 @@ __initfunc(int blk_dev_init(void))
 #ifdef CONFIG_CDI_INIT
 	cdi_init();		/* this MUST precede ide_init */
 #endif CONFIG_CDI_INIT
-#if defined(CONFIG_BLK_DEV_IDE) || defined(CONFIG_NEW_BLK_DEV_IDE)
+#ifdef CONFIG_BLK_DEV_IDE
 	ide_init();		/* this MUST precede hd_init */
 #endif
-#if defined(CONFIG_BLK_DEV_HD) || defined(CONFIG_NEW_BLK_DEV_HD)
+#ifdef CONFIG_BLK_DEV_HD
 	hd_init();
 #endif
 #ifdef CONFIG_BLK_DEV_PS2

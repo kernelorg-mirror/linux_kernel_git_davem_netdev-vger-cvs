@@ -373,7 +373,7 @@ struct {
 #ifdef CONFIG_SCSI_ADVANSYS
 	{ "advansys=", advansys_setup },
 #endif
-#if defined(CONFIG_BLK_DEV_HD) || defined(CONFIG_NEW_BLK_DEV_HD)
+#if defined(CONFIG_BLK_DEV_HD)
 	{ "hd=", hd_setup },
 #endif
 #ifdef CONFIG_CHR_DEV_ST

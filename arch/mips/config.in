@@ -100,8 +100,6 @@ fi
 
 source drivers/block/Config.in
 
-source drivers.new/Config.in
-
 if [ "$CONFIG_NET" = "y" ]; then
   source net/Config.in
 fi
