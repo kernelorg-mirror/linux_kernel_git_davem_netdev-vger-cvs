@@ -1,4 +1,4 @@
-/* $Id: misc.c,v 1.10 1996-09-19 20:27:23 davem Exp $
+/* $Id: misc.c,v 1.11 1996-10-12 13:12:58 davem Exp $
  * misc.c:  Miscellaneous prom functions that don't belong
  *          anywhere else.
  *
@@ -25,7 +25,6 @@ prom_reboot(char *bcommand)
 			     "r" (&current_set[smp_processor_id()]) :
 			     "memory");
 	restore_flags(flags);
-	return;
 }
 
 /* Forth evaluate the expression contained in 'fstring'. */
@@ -44,11 +43,10 @@ prom_feval(char *fstring)
 			     "r" (&current_set[smp_processor_id()]) :
 			     "memory");
 	restore_flags(flags);
-	return;
 }
 
 /* We want to do this more nicely some day. */
-#if CONFIG_SUN_CONSOLE
+#ifdef CONFIG_SUN_CONSOLE
 extern void console_restore_palette(void);
 extern void set_palette(void);
 extern int serial_console;
@@ -58,7 +56,7 @@ extern int serial_console;
  * prom command.
  */
 void
-prom_halt(void)
+prom_cmdline(void)
 {
 	extern void kernel_enter_debugger(void);
 	extern void install_obp_ticker(void);
@@ -66,7 +64,7 @@ prom_halt(void)
 	unsigned long flags;
     
 	kernel_enter_debugger();
-#if CONFIG_SUN_CONSOLE
+#ifdef CONFIG_SUN_CONSOLE
 	if(!serial_console)
 		console_restore_palette ();
 #endif
@@ -78,21 +76,20 @@ prom_halt(void)
 			     "memory");
 	restore_flags(flags);
 	install_linux_ticker();
-#if CONFIG_SUN_AUXIO
+#ifdef CONFIG_SUN_AUXIO
 	TURN_ON_LED;
 #endif
-#if CONFIG_SUN_CONSOLE
+#ifdef CONFIG_SUN_CONSOLE
 	if(!serial_console)
 		set_palette ();
 #endif
-	return;
 }
 
 /* Drop into the prom, but completely terminate the program.
  * No chance of continuing.
  */
 void
-prom_die(void)
+prom_halt(void)
 {
 	unsigned long flags;
 	save_flags(flags); cli();
@@ -102,7 +99,6 @@ prom_die(void)
 			     "r" (&current_set[smp_processor_id()]) :
 			     "memory");
 	restore_flags(flags);
-	return;
 }
 
 typedef void (*sfunc_t)(void);
@@ -111,13 +107,12 @@ typedef void (*sfunc_t)(void);
 void
 prom_setsync(sfunc_t funcp)
 {
-#if CONFIG_AP1000
-  printk("not doing setsync\n");
-  return;
+#ifdef CONFIG_AP1000
+	printk("not doing setsync\n");
+	return;
 #endif
 	if(!funcp) return;
 	*romvec->pv_synchook = funcp;
-	return;
 }
 
 /* Get the idprom and stuff it into buffer 'idbuf'.  Returns the
@@ -125,7 +120,7 @@ prom_setsync(sfunc_t funcp)
  * has space for.  Returns 0xff on error.
  */
 unsigned char
-prom_getidp(char *idbuf, int num_bytes)
+prom_get_idprom(char *idbuf, int num_bytes)
 {
 	int len;
 

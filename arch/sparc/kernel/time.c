@@ -1,4 +1,4 @@
-/* $Id: time.c,v 1.17 1996-10-03 01:02:33 davem Exp $
+/* $Id: time.c,v 1.18 1996-10-12 13:12:50 davem Exp $
  * linux/arch/sparc/kernel/time.c
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -24,7 +24,7 @@
 #include <asm/irq.h>
 #include <asm/io.h>
 
-#if CONFIG_AP1000
+#ifdef CONFIG_AP1000
 #include <asm/ap1000/apservice.h>
 #endif
 
@@ -171,7 +171,7 @@ static void clock_probe(void)
 		break;
 	default:
 		prom_printf("CLOCK: Unsupported architecture!\n");
-		prom_die();
+		prom_halt();
 	}
 
 	/* Find the PROM node describing the real time clock. */
@@ -179,7 +179,7 @@ static void clock_probe(void)
 	node = prom_searchsiblings(node,"eeprom");
 	if (!node) {
 		prom_printf("CLOCK: No clock found!\n");
-		prom_die();
+		prom_halt();
 	}
 
 	/* Get the model name and setup everything up. */
@@ -189,7 +189,7 @@ static void clock_probe(void)
 		sp_clock_typ = MSTK48T02;
 		if (prom_getproperty(node, "reg", (char *) clk_reg, sizeof(clk_reg)) == -1) {
 			prom_printf("clock_probe: FAILED!\n");
-			prom_die();
+			prom_halt();
 		}
 		prom_apply_obio_ranges(clk_reg, 1);
 		/* Map the clock register io area read-only */
@@ -203,7 +203,7 @@ static void clock_probe(void)
 		if(prom_getproperty(node, "reg", (char *) clk_reg,
 				    sizeof(clk_reg)) == -1) {
 			prom_printf("clock_probe: FAILED!\n");
-			prom_die();
+			prom_halt();
 		}
 		prom_apply_obio_ranges(clk_reg, 1);
 		/* Map the clock register io area read-only */
@@ -215,7 +215,7 @@ static void clock_probe(void)
 		mstk48t02_regs = &mstk48t08_regs->regs;
 	} else {
 		prom_printf("CLOCK: Unknown model name '%s'\n",model);
-		prom_die();
+		prom_halt();
 	}
 
 	/* Report a low battery voltage condition. */

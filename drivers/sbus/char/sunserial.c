@@ -1,4 +1,4 @@
-/* $Id: sunserial.c,v 1.16 1996-09-25 07:08:38 davem Exp $
+/* $Id: sunserial.c,v 1.17 1996-10-12 13:13:03 davem Exp $
  * serial.c: Serial port driver for the Sparc.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -340,7 +340,7 @@ static void batten_down_hatches(void)
 	   (((unsigned long)linux_dbvec)<=DEBUG_LASTVADDR))
 		sp_enter_debugger();
 	else
-		prom_halt();
+		prom_cmdline();
 
 	/* XXX We want to notify the keyboard driver that all
 	 * XXX keys are in the up state or else weird things
@@ -1778,7 +1778,7 @@ int rs_open(struct tty_struct *tty, struct file * filp)
 
 static void show_serial_version(void)
 {
-	char *revision = "$Revision: 1.16 $";
+	char *revision = "$Revision: 1.17 $";
 	char *version, *p;
 
 	version = strchr(revision, ' ');

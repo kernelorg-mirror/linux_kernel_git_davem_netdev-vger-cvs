@@ -1,4 +1,4 @@
-/* $Id: oplib.h,v 1.10 1996-10-12 12:38:14 davem Exp $
+/* $Id: oplib.h,v 1.11 1996-10-12 13:13:10 davem Exp $
  * oplib.h:  Describes the interface and available routines in the
  *           Linux Prom library.
  *
@@ -103,12 +103,12 @@ extern void prom_feval(char *forth_string);
 /* Enter the prom, with possibility of continuation with the 'go'
  * command in newer proms.
  */
-extern void prom_halt(void);
+extern void prom_cmdline(void);
 
 /* Enter the prom, with no chance of continuation for the stand-alone
  * which calls this.
  */
-extern void prom_die(void);
+extern void prom_halt(void);
 
 /* Set the PROM 'sync' callback function to the passed function pointer.
  * When the user gives the 'sync' command at the prom prompt while the
@@ -123,7 +123,7 @@ extern void prom_setsync(sync_func_t func_ptr);
  * gets passed a buffer where you would like it stuffed.  The return value
  * is the format type of this idprom or 0xff on error.
  */
-extern unsigned char prom_getidp(char *idp_buffer, int idpbuf_size);
+extern unsigned char prom_get_idprom(char *idp_buffer, int idpbuf_size);
 
 /* Get the prom major version. */
 extern int prom_version(void);

@@ -1,4 +1,4 @@
-/* $Id: idprom.c,v 1.20 1996-08-04 10:48:21 ecd Exp $
+/* $Id: idprom.c,v 1.21 1996-10-12 13:12:48 davem Exp $
  * idprom.c: Routines to load the idprom into kernel addresses and
  *           interpret the data contained within.
  *
@@ -59,7 +59,7 @@ static void display_system_type(unsigned char machtype)
 	}
 
 	prom_printf("IDPROM: Bogus id_machtype value, 0x%x\n", machtype);
-	prom_die();
+	prom_halt();
 }
 
 /* Calculate the IDPROM checksum (xor of the data bytes). */
@@ -76,19 +76,19 @@ static unsigned char calc_idprom_cksum(struct idprom *idprom)
 /* Create a local IDPROM copy, verify integrity, and display information. */
 void idprom_init(void)
 {
-	prom_getidp((char *) &idprom_buffer, sizeof(idprom_buffer));
+	prom_get_idprom((char *) &idprom_buffer, sizeof(idprom_buffer));
 
 	idprom = &idprom_buffer;
 
 	if (idprom->id_format != 0x01)  {
 		prom_printf("IDPROM: Unknown format type!\n");
-		prom_die();
+		prom_halt();
 	}
 
 	if (idprom->id_cksum != calc_idprom_cksum(idprom)) {
 		prom_printf("IDPROM: Checksum failure (nvram=%x, calc=%x)!\n",
 			    idprom->id_cksum, calc_idprom_cksum(idprom));
-		prom_die();
+		prom_halt();
 	}
 
 	display_system_type(idprom->id_machtype);
