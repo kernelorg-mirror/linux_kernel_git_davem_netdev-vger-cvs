@@ -382,6 +382,9 @@ fib_create_info(const struct rtmsg *r, struct kern_rta *rta,
 		memcpy(&fi->fib_prefsrc, rta->rta_prefsrc, 4);
 
 	if (r->rtm_nhs) {
+#ifdef CONFIG_IP_ROUTE_MULTIPATH
+		if ((err = fib_get_nhs(fi, nlh, r)) != 0)
+			goto failure;
 		if (rta->rta_oif && fi->fib_nh->nh_oif != *rta->rta_oif)
 			goto err_inval;
 		if (rta->rta_gw && memcmp(&fi->fib_nh->nh_gw, rta->rta_gw, 4))
