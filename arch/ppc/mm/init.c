@@ -152,7 +152,7 @@ unsigned long empty_bad_page_table;
 pte_t * __bad_pagetable(void)
 {
 	/*memset((void *)empty_bad_page_table, 0, PAGE_SIZE);*/
-	__clear_user(empty_bad_page_table, PAGE_SIZE);
+	__clear_user((void *)empty_bad_page_table, PAGE_SIZE);
 	return (pte_t *) empty_bad_page_table;
 }
 
@@ -161,7 +161,7 @@ unsigned long empty_bad_page;
 pte_t __bad_page(void)
 {
 	/*memset((void *)empty_bad_page, 0, PAGE_SIZE);*/
-	__clear_user(empty_bad_page, PAGE_SIZE);
+	__clear_user((void *)empty_bad_page, PAGE_SIZE);
 	return pte_mkdirty(mk_pte(empty_bad_page, PAGE_SHARED));
 }
 
