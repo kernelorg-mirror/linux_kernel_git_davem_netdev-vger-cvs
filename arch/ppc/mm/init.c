@@ -1,5 +1,5 @@
 /*
- *  $Id: init.c,v 1.104 1998/05/25 22:00:25 geert Exp $
+ *  $Id: init.c,v 1.105 1998/05/31 04:54:15 cort Exp $
  *
  *  PowerPC version 
  *    Copyright (C) 1995-1996 Gary Thomas (gdt@linuxppc.org)
@@ -308,7 +308,8 @@ __ioremap(unsigned long addr, unsigned long size, unsigned long flags)
 			v = (ioremap_bot -= size);
 	}
 
-	flags |= pgprot_val(PAGE_KERNEL);
+	if ((flags & _PAGE_PRESENT) == 0)
+		flags |= pgprot_val(PAGE_KERNEL);
 	if (flags & (_PAGE_NO_CACHE | _PAGE_WRITETHRU))
 		flags |= _PAGE_GUARDED;
 	for (i = 0; i < size; i += PAGE_SIZE)
@@ -1303,9 +1304,7 @@ __initfunc(static void hash_init(void))
 
 	extern unsigned int hash_page_patch_A[], hash_page_patch_B[],
 		hash_page_patch_C[];
-#if 0
-	extern unsigned int hash_page_patch_D[];
-#endif
+
 	/*
 	 * Allow 64k of hash table for every 16MB of memory,
 	 * up to a maximum of 2MB.

@@ -107,6 +107,10 @@ History:
 #include <asm/prom.h>
 #include <asm/io.h>
 #include <asm/dbdma.h>
+#ifdef CONFIG_PMAC_PBOOK
+#include <asm/adb.h>
+#include <asm/pmu.h>
+#endif /* CONFIG_PMAC_PBOOK */
 #include "awacs_defs.h"
 #include <linux/nvram.h>
 #include <linux/vt_kern.h>
@@ -227,6 +231,16 @@ static int beep_playing = 0;
 static short *beep_buf;
 static volatile struct dbdma_cmd *beep_dbdma_cmd;
 static void (*orig_mksound)(unsigned int, unsigned int);
+
+#ifdef CONFIG_PMAC_PBOOK
+/*
+ * Stuff for restoring after a sleep.
+ */
+static int awacs_sleep_notify(struct notifier_block *, unsigned long, void *);
+struct notifier_block awacs_sleep_notifier = {
+	awacs_sleep_notify
+};
+#endif /* CONFIG_PMAC_PBOOK */
 
 #endif /* CONFIG_PMAC */
 
@@ -3253,6 +3267,32 @@ static void awacs_mksound(unsigned int hz, unsigned int ticks)
 	restore_flags(flags);
 }
 
+#ifdef CONFIG_PMAC_PBOOK
+/*
+ * Save state when going to sleep, restore it afterwards.
+ */
+static int awacs_sleep_notify(struct notifier_block *this,
+			      unsigned long code, void *x)
+{
+	switch (code) {
+	case PBOOK_SLEEP:
+		/* XXX we should stop any dma in progress when going to sleep
+		   and restart it when we wake. */
+		PMacSilence();
+		break;
+	case PBOOK_WAKE:
+		out_le32(&awacs->control, MASK_IEPC | MASK_IEE |
+			 (awacs_rate_index << 8) | 0x11);
+		awacs_write(awacs_reg[0] | MASK_ADDR0);
+		awacs_write(awacs_reg[1] | MASK_ADDR1);
+		awacs_write(awacs_reg[2] | MASK_ADDR2);
+		awacs_write(awacs_reg[4] | MASK_ADDR4);
+		out_le32(&awacs->byteswap, sound.hard.format != AFMT_S16_BE);
+	}
+	return NOTIFY_DONE;
+}
+#endif /* CONFIG_PMAC_PBOOK */
+
 #endif /* CONFIG_PMAC */
 
 /*** Machine definitions *****************************************************/
@@ -4447,7 +4487,12 @@ void soundcard_init(void)
 		kd_mksound = awacs_mksound;
 		beep_buf = (short *) kmalloc(BEEP_BUFLEN * 2, GFP_KERNEL);
 		if (beep_buf == NULL)
-			printk(KERN_WARNING "dmasound: no memory for beep buffer\n");
+			printk(KERN_WARNING "dmasound: no memory for "
+			       "beep buffer\n");
+#ifdef CONFIG_PMAC_PBOOK
+		notifier_chain_register(&sleep_notifier_list,
+					&awacs_sleep_notifier);
+#endif /* CONFIG_PMAC_PBOOK */
 	}
 #endif /* CONFIG_PMAC */
 

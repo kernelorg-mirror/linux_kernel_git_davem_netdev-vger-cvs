@@ -1,5 +1,5 @@
 /*
- * $Id: setup.c,v 1.80 1998/05/25 22:00:17 geert Exp $
+ * $Id: setup.c,v 1.81 1998/05/31 04:54:13 cort Exp $
  * Common prep/pmac/chrp boot and setup code.
  */
 
@@ -239,11 +239,7 @@ void machine_halt(void)
 {
 	if ( _machine == _MACH_Pmac )
 	{
-#if 0
-		prom_exit();		/* doesn't work because prom is trashed */
-#else
-		machine_power_off();	/* for now */
-#endif
+		machine_power_off();
 	}
 	else /* prep, chrp or apus */
 		machine_restart(NULL);

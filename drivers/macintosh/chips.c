@@ -15,6 +15,7 @@
 #include <linux/string.h>
 #include <linux/pci.h>
 #include <linux/selection.h>
+#include <linux/vmalloc.h>
 #include <asm/vc_ioctl.h>
 #include <asm/prom.h>
 #include <asm/io.h>
@@ -36,6 +37,13 @@ static unsigned char *blitter_regs;
 static unsigned char *io_space;
 static unsigned long chips_base_phys;
 static unsigned long chips_io_phys;
+
+#ifdef CONFIG_PMAC_PBOOK
+int chips_sleep_notify(struct notifier_block *, unsigned long, void *);
+static struct notifier_block chips_sleep_notifier = {
+	chips_sleep_notify, NULL, 0
+};
+#endif
 
 __openfirmware
 
@@ -66,6 +74,10 @@ map_chips_display(struct device_node *dp)
 
     video_mode = VMODE_800_600_60;
     color_mode = CMODE_8;
+
+#ifdef CONFIG_PMAC_PBOOK
+    notifier_chain_register(&sleep_notifier_list, &chips_sleep_notifier);
+#endif /* CONFIG_PMAC_PBOOK */
 }
 
 #define write_xr(num,val)	{ out_8(io_space + 0x3D6, num); out_8(io_space + 0x3D7, val); }
@@ -189,3 +201,28 @@ chips_set_blanking(int blank_mode)
 {
     pmu_enable_backlight(blank_mode == VESA_NO_BLANKING);
 }
+
+#ifdef CONFIG_PMAC_PBOOK
+static unsigned char *save_framebuffer;
+
+int
+chips_sleep_notify(struct notifier_block *this, unsigned long code, void *x)
+{
+    int nb = n_scanlines * line_pitch;
+
+    switch (code) {
+    case PBOOK_SLEEP:
+	save_framebuffer = vmalloc(nb);
+	if (save_framebuffer)
+	    memcpy(save_framebuffer, frame_buffer, nb);
+	break;
+    case PBOOK_WAKE:
+	if (save_framebuffer) {
+	    memcpy(frame_buffer, save_framebuffer, nb);
+	    vfree(save_framebuffer);
+	}
+	break;
+    }
+    return NOTIFY_DONE;
+}
+#endif /* CONFIG_PMAC_PBOOK */
