@@ -1,4 +1,4 @@
-/* $Id: psycho.c,v 1.2 1997-08-12 04:12:39 ecd Exp $
+/* $Id: psycho.c,v 1.3 1997-08-12 07:05:23 davem Exp $
  * psycho.c: Ultra/AX U2P PCI controller support.
  *
  * Copyright (C) 1997 David S. Miller (davem@caipfs.rutgers.edu)
@@ -64,7 +64,7 @@ unsigned long pcibios_init(unsigned long memory_start, unsigned long memory_end)
 	u32 portid;
 	int node;
 
-	prom_printf("PSYCHO: Probing for controllers.\n");
+	/* prom_printf("PSYCHO: Probing for controllers.\n"); */
 	printk("PSYCHO: Probing for controllers.\n");
 
 	memory_start = long_align(memory_start);
