@@ -1327,6 +1327,7 @@ int tcp_rcv_established(struct sock *sk, struct sk_buff *skb,
 
 	if(th->syn && skb->seq != sk->syn_seq)
 	{
+		printk(KERN_DEBUG "syn in established state\n");
 		tcp_reset(sk, skb);
 		kfree_skb(skb, FREE_READ);
 		return 1;
