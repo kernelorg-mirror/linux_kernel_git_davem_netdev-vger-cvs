@@ -66,8 +66,11 @@ static struct sbus_mmap_map p9100_mmap_map[] = {
 
 static void p9100_loadcmap (struct fb_info_sbusfb *fb, struct display *p, int index, int count)
 {
-	int i;
+	unsigned long flags;
 	u32 tmp;
+	int i;
+
+	spin_lock_irqsave(&fb->lock, flags);
 
 	_READCTL(pwrup_cfg, tmp);
 	WRITECTL(ramdac_cmap_wridx, (index << 16));
@@ -80,22 +83,32 @@ static void p9100_loadcmap (struct fb_info_sbusfb *fb, struct display *p, int in
 		_READCTL(pwrup_cfg, tmp);
 		WRITECTL(ramdac_palette_data, (fb->color_map CM(i,2) << 16));
 	}
+
+	spin_unlock_irqrestore(&fb->lock, flags);
 }
 
 static void p9100_blank (struct fb_info_sbusfb *fb)
 {
-  u32 val;
-  READCTL(vid_screenpaint_timectl1, val);
-  val &= ~ SCREENPAINT_TIMECTL1_ENABLE_VIDEO;
-  WRITECTL(vid_screenpaint_timectl1, val);
+	unsigned long flags;
+	u32 val;
+
+	spin_lock_irqsave(&fb->lock, flags);
+	READCTL(vid_screenpaint_timectl1, val);
+	val &= ~ SCREENPAINT_TIMECTL1_ENABLE_VIDEO;
+	WRITECTL(vid_screenpaint_timectl1, val);
+	spin_unlock_irqrestore(&fb->lock, flags);
 }
 
 static void p9100_unblank (struct fb_info_sbusfb *fb)
 {
-  u32 val;
-  READCTL(vid_screenpaint_timectl1, val);
-  val |= SCREENPAINT_TIMECTL1_ENABLE_VIDEO;
-  WRITECTL(vid_screenpaint_timectl1, val);
+	unsigned long flags;
+	u32 val;
+
+	spin_lock_irqsave(&fb->lock, flags);
+	READCTL(vid_screenpaint_timectl1, val);
+	val |= SCREENPAINT_TIMECTL1_ENABLE_VIDEO;
+	WRITECTL(vid_screenpaint_timectl1, val);
+	spin_unlock_irqrestore(&fb->lock, flags);
 }
 
 static void p9100_margins (struct fb_info_sbusfb *fb, struct display *p, int x_margin, int y_margin)
@@ -106,7 +119,7 @@ static void p9100_margins (struct fb_info_sbusfb *fb, struct display *p, int x_m
 
 static char idstring[60] __initdata = { 0 };
 
-char __init *p9100fb_init(struct fb_info_sbusfb *fb)
+char * __init p9100fb_init(struct fb_info_sbusfb *fb)
 {
 	struct fb_fix_screeninfo *fix = &fb->fix;
 	struct display *disp = &fb->disp;
