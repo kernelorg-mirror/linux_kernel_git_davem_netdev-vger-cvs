@@ -1,5 +1,5 @@
 /*
- * $Id: setup.c,v 1.66 1998/03/19 11:03:02 cort Exp $
+ * $Id: setup.c,v 1.67 1998/04/01 07:45:59 geert Exp $
  * Common prep/pmac/chrp boot and setup code.
  */
 
@@ -24,14 +24,14 @@
 #endif
 /* ifdef APUS specific stuff until the merge is completed. -jskov */
 #ifdef CONFIG_APUS
-+#include <asm/bootinfo.h>
-+#include <asm/setup.h>
-+#include <asm/amigappc.h>
-+extern unsigned long m68k_machtype;
-+extern void amiga_reset (void);
-+extern struct mem_info m68k_ramdisk;
-+extern int m68k_parse_bootinfo(const struct bi_record *);
-+extern char _end[];
+#include <asm/bootinfo.h>
+#include <asm/setup.h>
+#include <asm/amigappc.h>
+extern unsigned long m68k_machtype;
+extern void amiga_reset (void);
+extern struct mem_info m68k_ramdisk;
+extern int m68k_parse_bootinfo(const struct bi_record *);
+extern char _end[];
 #endif
 
 extern char cmd_line[512];
