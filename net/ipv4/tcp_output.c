@@ -5,7 +5,7 @@
  *
  *		Implementation of the Transmission Control Protocol(TCP).
  *
- * Version:	$Id: tcp_output.c,v 1.61 1998-03-12 06:24:15 davem Exp $
+ * Version:	$Id: tcp_output.c,v 1.62 1998-03-13 08:02:16 davem Exp $
  *
  * Authors:	Ross Biro, <bir7@leland.Stanford.Edu>
  *		Fred N. van Kempen, <waltje@uWalt.NL.Mugnet.ORG>
@@ -84,7 +84,7 @@ void tcp_send_skb(struct sock *sk, struct sk_buff *skb, int force_queue)
 	 * tcp stacks if ack is not set)
 	 */
 	if (size == tp->tcp_header_len) {
-		/* If it's got a syn or fin discard. */
+		/* If it's without a syn or a fin discard. */
 		if(!th->syn && !th->fin) {
 			printk("tcp_send_skb: attempt to queue a bogon.\n");
 			kfree_skb(skb);
@@ -615,7 +615,10 @@ void tcp_send_fin(struct sock *sk)
 	struct sk_buff *buff;
 	int tmp;
 	
-	buff = sock_wmalloc(sk, BASE_ACK_SIZE + tp->tcp_header_len, 1, GFP_KERNEL);
+	buff = sock_wmalloc(sk,
+			    (BASE_ACK_SIZE + tp->tcp_header_len +
+			     sizeof(struct sk_buff)),
+			    1, GFP_KERNEL);
 	if (buff == NULL) {
 		/* FIXME: This is a disaster if it occurs. */
 		printk(KERN_INFO "tcp_send_fin: Impossible malloc failure");
@@ -648,7 +651,6 @@ void tcp_send_fin(struct sock *sk)
 	 */
 	t1 =(struct tcphdr *)skb_put(buff,tp->tcp_header_len);
 	buff->h.th =  t1;
-	tcp_build_options((__u32 *)(t1 + 1), tp);
 
 	memcpy(t1, th, sizeof(*t1));
 	buff->seq = tp->write_seq;
@@ -658,8 +660,8 @@ void tcp_send_fin(struct sock *sk)
 	t1->ack_seq = htonl(tp->rcv_nxt);
 	t1->window = htons(tcp_select_window(sk));
 	t1->fin = 1;
+	tcp_build_and_update_options((__u32 *)(t1 + 1), tp);
 
-	tcp_update_options((__u32 *)(t1 + 1), tp);
 	tp->af_specific->send_check(sk, t1, tp->tcp_header_len, buff);
 
 	/* The fin can only be transmited after the data. */
@@ -698,7 +700,7 @@ int tcp_send_synack(struct sock *sk)
 	struct tcphdr *th;
 	int tmp;
 	
-	skb = sock_wmalloc(sk, MAX_SYN_SIZE, 1, GFP_ATOMIC);
+	skb = sock_wmalloc(sk, MAX_SYN_SIZE + sizeof(struct sk_buff), 1, GFP_ATOMIC);
 	if (skb == NULL) 
 		return -ENOMEM;
 
@@ -770,7 +772,8 @@ void tcp_send_delayed_ack(struct tcp_opt *tp, int max_timeout)
 	timeout += jiffies;
 
 	/* Use new timeout only if there wasn't a older one earlier. */
-	if (!del_timer(&tp->delack_timer) || timeout < tp->delack_timer.expires)
+	if ((!tp->delack_timer.prev || !del_timer(&tp->delack_timer)) ||
+	    (timeout < tp->delack_timer.expires))
 		tp->delack_timer.expires = timeout;
 
 	add_timer(&tp->delack_timer);
@@ -794,8 +797,6 @@ void tcp_send_ack(struct sock *sk)
 
 	/* We need to grab some memory, and put together an ack,
 	 * and then put it into the queue to be sent.
-	 * FIXME: is it better to waste memory here and use a
-	 * constant sized ACK?
 	 */
 	buff = sock_wmalloc(sk, BASE_ACK_SIZE + tp->tcp_header_len, 1, GFP_ATOMIC);
 	if (buff == NULL) {
@@ -822,14 +823,13 @@ void tcp_send_ack(struct sock *sk)
 
 	th = (struct tcphdr *)skb_put(buff,tp->tcp_header_len);
 	memcpy(th, &sk->dummy_th, sizeof(struct tcphdr));
-	tcp_build_options((__u32 *)(th + 1), tp);
 
 	/* Swap the send and the receive. */
 	th->window	= ntohs(tcp_select_window(sk));
 	th->seq		= ntohl(tp->snd_nxt);
 	tp->last_ack_sent = tp->rcv_nxt;
 	th->ack_seq	= htonl(tp->rcv_nxt);
-	tcp_update_options((__u32 *)(th + 1), tp);
+	tcp_build_and_update_options((__u32 *)(th + 1), tp);
 
   	/* Fill in the packet and send it. */
 	tp->af_specific->send_check(sk, th, tp->tcp_header_len, buff);
@@ -911,7 +911,6 @@ void tcp_write_wakeup(struct sock *sk)
 
 		t1 = (struct tcphdr *) skb_put(buff, tp->tcp_header_len);
 		memcpy(t1,(void *) &sk->dummy_th, sizeof(*t1));
-		tcp_build_options((__u32 *)(t1 + 1), tp);
 
 		/*	Use a previous sequence.
 		 *	This should cause the other end to send an ack.
@@ -920,7 +919,7 @@ void tcp_write_wakeup(struct sock *sk)
 		t1->seq = htonl(tp->snd_nxt-1);
 		t1->ack_seq = htonl(tp->rcv_nxt);
 		t1->window = htons(tcp_select_window(sk));
-		tcp_update_options((__u32 *)(t1 + 1), tp);
+		tcp_build_and_update_options((__u32 *)(t1 + 1), tp);
 
 		tp->af_specific->send_check(sk, t1, tp->tcp_header_len, buff);
 	}

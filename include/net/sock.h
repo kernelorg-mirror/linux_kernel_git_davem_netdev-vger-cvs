@@ -191,9 +191,6 @@ struct raw_opt {
 
 struct tcp_opt
 {
-	/* TCP bind bucket hash linkage. */
-	struct sock		*bind_next;
-	struct sock		**bind_pprev;
 	int	tcp_header_len;	/* Bytes of tcp header to send		*/
 
 /*
@@ -342,6 +339,10 @@ struct sock
 	/* This must be first. */
 	struct sock		*sklist_next;
 	struct sock		*sklist_prev;
+
+	/* Local port binding hash linkage. */
+	struct sock		*bind_next;
+	struct sock		**bind_pprev;
 
 	/* Main hash linkage for various protocol lookup tables. */
 	struct sock		*next;

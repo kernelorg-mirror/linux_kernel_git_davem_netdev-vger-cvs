@@ -134,13 +134,49 @@ static __inline__ void tcp_sk_bindify(struct sock *sk)
 		   ((sk->reuse == 0) || (sk->state == TCP_LISTEN)))
 			tb->flags &= ~TCPB_FLAG_FASTREUSE;
 	}
-	if((sk->tp_pinfo.af_tcp.bind_next = tb->owners) != NULL)
-		tb->owners->tp_pinfo.af_tcp.bind_pprev =
-			&sk->tp_pinfo.af_tcp.bind_next;
+	if((sk->bind_next = tb->owners) != NULL)
+		tb->owners->bind_pprev = &sk->bind_next;
 	tb->owners = sk;
-	sk->tp_pinfo.af_tcp.bind_pprev = &tb->owners;
+	sk->bind_pprev = &tb->owners;
 	sk->prev = (struct sock *) tb;
 }
+
+/* This is a TIME_WAIT bucket.  It works around the memory consumption
+ * problems of sockets in such a state on heavily loaded servers, but
+ * without violating the protocol specification.
+ */
+struct tcp_tw_bucket {
+	/* These _must_ match the beginning of struct sock precisely.
+	 * XXX Yes I know this is gross, but I'd have to edit every single
+	 * XXX networking file if I created a "struct sock_header". -DaveM
+	 */
+	struct sock		*sklist_next;
+	struct sock		*sklist_prev;
+	struct sock		*bind_next;
+	struct sock		**bind_pprev;
+	struct sock		*next;
+	struct sock		**pprev;
+	__u32			daddr;
+	__u32			rcv_saddr;
+	int			bound_dev_if;
+	unsigned short		num;
+	unsigned char		state,
+				family;		/* sk->zapped */
+	__u16			source;		/* sk->dummy_th.source */
+	__u16			dest;		/* sk->dummy_th.dest */
+
+	/* And these are ours. */
+	__u32			rcv_nxt;
+	struct tcp_func		*af_specific;
+	struct tcp_bind_bucket	*tb;
+	struct timer_list	timer;
+#if defined(CONFIG_IPV6) || defined(CONFIG_IPV6_MODULE)
+	struct in6_addr		v6_daddr;
+	struct in6_addr		v6_rcv_saddr;
+#endif
+};
+
+extern kmem_cache_t *tcp_timewait_cachep;
 
 /* tcp_ipv4.c: These sysctl variables need to be shared between v4 and v6
  * because the v6 tcp code to intialize a connection needs to interoperate
@@ -440,6 +476,11 @@ extern int			tcp_rcv_established(struct sock *sk,
 						    struct tcphdr *th, 
 						    __u16 len);
 
+extern int			tcp_timewait_state_process(struct tcp_tw_bucket *tw,
+							   struct sk_buff *skb,
+							   struct tcphdr *th,
+							   void *opt, __u16 len);
+
 extern void			tcp_close(struct sock *sk, 
 					  unsigned long timeout);
 extern struct sock *		tcp_accept(struct sock *sk, int flags);
@@ -718,6 +759,18 @@ static __inline__ void tcp_update_options(__u32 *ptr, struct tcp_opt *tp)
 	}
 }
 
+static __inline__ void tcp_build_and_update_options(__u32 *ptr, struct tcp_opt *tp)
+{
+	if (tp->tstamp_ok) {
+		*ptr++ = __constant_htonl((TCPOPT_NOP << 24) |
+					  (TCPOPT_NOP << 16) |
+					  (TCPOPT_TIMESTAMP << 8) |
+					  TCPOLEN_TIMESTAMP);
+		*ptr++ = htonl(jiffies);
+		*ptr   = htonl(tp->ts_recent);
+	}
+}
+
 /* 
  *	This routines builds a generic TCP header. 
  *	They also build the RFC1323 Timestamp, but don't fill the
@@ -868,10 +921,9 @@ extern __inline__ void tcp_dec_slow_timer(int timer)
 static __inline__ void tcp_sk_unbindify(struct sock *sk)
 {
 	struct tcp_bind_bucket *tb = (struct tcp_bind_bucket *) sk->prev;
-	if(sk->tp_pinfo.af_tcp.bind_next)
-		sk->tp_pinfo.af_tcp.bind_next->tp_pinfo.af_tcp.bind_pprev =
-			sk->tp_pinfo.af_tcp.bind_pprev;
-	*(sk->tp_pinfo.af_tcp.bind_pprev) = sk->tp_pinfo.af_tcp.bind_next;
+	if(sk->bind_next)
+		sk->bind_next->bind_pprev = sk->bind_pprev;
+	*sk->bind_pprev = sk->bind_next;
 	if(tb->owners == NULL)
 		tcp_inc_slow_timer(TCP_SLT_BUCKETGC);
 }
