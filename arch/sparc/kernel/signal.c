@@ -1,7 +1,8 @@
-/*  $Id: signal.c,v 1.35 1996-06-09 14:37:39 ecd Exp $
+/*  $Id: signal.c,v 1.36 1996-06-29 18:13:17 miguel Exp $
  *  linux/arch/sparc/kernel/signal.c
  *
  *  Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
+ *  Copyright (C) 1996 Miguel de Icaza (miguel@nuclecu.unam.mx)
  */
 
 #include <linux/sched.h>
@@ -16,6 +17,7 @@
 #include <asm/segment.h>
 #include <asm/bitops.h>
 #include <asm/ptrace.h>
+#include <asm/svr4.h>
 
 #define _S(nr) (1<<((nr)-1))
 
@@ -98,6 +100,19 @@ asmlinkage void do_sigreturn(struct pt_regs *regs)
 	regs->psr |= (scptr->sigc_psr & PSR_ICC);
 }
 
+/* Checks if the fp is valid */
+int invalid_frame_pointer (void *fp, int fplen)
+{
+	if (verify_area (VERIFY_WRITE, fp, fplen) ||
+	   (((unsigned long) fp) & 7) ||
+	   (((unsigned long) fp) >= KERNBASE) ||
+	   ((sparc_cpu_model == sun4 || sparc_cpu_model == sun4c) &&
+	    ((unsigned long) fp < 0xe0000000 && (unsigned long) fp >= 0x20000000)))
+		return 1;
+	
+	return 0;
+}
+
 /*
  * Set up a signal frame... Make the stack look the way SunOS
  * expects it to look which is basically:
@@ -135,11 +150,7 @@ setup_frame(struct sigaction *sa, struct sigcontext_struct **fp,
 	synchronize_user_stack();
 	sframep = (struct signal_sframe *) *fp;
 	sframep = (struct signal_sframe *) (((unsigned long) sframep)-SF_ALIGNEDSZ);
-	if(verify_area(VERIFY_WRITE, sframep, sizeof(*sframep)) ||
-	   (((unsigned long) sframep) & 7) ||
-	   (((unsigned long) sframep) >= KERNBASE) ||
-	   ((sparc_cpu_model == sun4 || sparc_cpu_model == sun4c) &&
-	    ((unsigned long) sframep < 0xe0000000 && (unsigned long) sframep >= 0x20000000))) {
+	if (invalid_frame_pointer (sframep, sizeof(*sframep))){
 #if 0 /* fills up the console logs... */
 		printk("%s [%d]: User has trashed signal stack\n",
 		       current->comm, current->pid);
@@ -195,6 +206,145 @@ setup_frame(struct sigaction *sa, struct sigcontext_struct **fp,
 	regs->u_regs[UREG_FP] = (unsigned long) *fp;
 }
 
+/* Setup a Solaris stack frame */
+static inline void
+setup_svr4_frame(struct sigaction *sa, struct sigcontext_struct **fp,
+	         unsigned long pc, unsigned long npc, struct pt_regs *regs,
+	         int signr, unsigned long oldmask)
+{
+	svr4_signal_frame_t *sfp;
+	svr4_gregset_t  *gr;
+	svr4_siginfo_t  *si;
+	svr4_ucontext_t *uc;
+	svr4_mcontext_t *mc;
+	svr4_gwindows_t *gw;
+	int window = 0;
+	
+	synchronize_user_stack();
+	sfp = (svr4_signal_frame_t *) *fp;
+	sfp = (svr4_signal_frame_t *) (((unsigned long) sfp)-SVR4_SF_ALIGNED);
+
+	if (invalid_frame_pointer (sfp, sizeof (*sfp))){
+		do_exit(SIGILL);
+		return;
+	}
+
+	/* Start with a clean frame pointer and fill it */
+	memset (sfp, 0, sizeof (*sfp));
+
+	/* Setup convenience variables */
+	si = &sfp->si;
+	uc = &sfp->uc;
+	gw = &sfp->gw;
+	mc = &uc->mcontext;
+	gr = &mc->greg;
+	
+	/* FIXME: where am I supposed to put this?
+	 * sc->sigc_onstack = old_status;
+	 * anyways, it does not look like it is used for anything at all.
+	 */
+	uc->sigmask.sigbits [0] = oldmask;
+
+	/* Store registers */
+	(*gr) [SVR4_PC]  = regs->pc;
+	(*gr) [SVR4_NPC] = regs->npc;
+	(*gr) [SVR4_PSR] = regs->psr;
+	(*gr) [SVR4_Y]   = regs->y;
+	
+	/* Copy g [1..7] and o [0..7] registers */
+	memcpy (&(*gr)[SVR4_G1], &regs->u_regs [UREG_G1], sizeof (uint) * 7);
+	memcpy (&(*gr)[SVR4_O0], &regs->u_regs [UREG_I0], sizeof (uint) * 8);
+
+	/* Setup sigaltstack, FIXME */
+	uc->stack.sp   = (void *) 0xdeadbeef;
+	uc->stack.size = 0;
+	uc->stack.flags = 0;	/* Possible: ONSTACK, DISABLE */
+
+	/* Save the currently window file: */
+
+	/* 1. Link sfp->uc->gwins to our windows */
+	mc->gwin = gw;
+	    
+	/* 2. Number of windows to restore at setcontext (): */
+	gw->count = current->tss.w_saved;
+
+	/* 3. Save each valid window
+	 *    Currently, it makes a copy of the windows from the kernel copy
+	 *    David's code for SunOS, makes the copy but keeps the pointer to
+	 *    the kernel.  My version makes the pointer point to a userland 
+	 *    copy of those.  Mhm, I wonder if I shouldn't just ignore those
+	 *    on setcontext and use those that are on the kernel, the signal
+	 *    handler should not be modyfing those, mhm.
+	 */
+	for(window = 0; window < current->tss.w_saved; window++) {
+		gw->winptr [window] = (int *) &(gw->win [window]);
+		memcpy (&gw->win [window], &current->tss.reg_window [window], sizeof (svr4_rwindow_t));
+	}
+
+	/* 4. We just pay attention to the gw->count field on setcontext */
+	current->tss.w_saved = 0; /* So process is allowed to execute. */
+
+	/* Setup the signal information.  Solaris expects a bunch of
+	 * information to be passed to the signal handler, we don't provide
+	 * that much currently, should use those that David already
+	 * is providing with tss.sig_desc
+	 */
+	si->siginfo.signo = signr;
+	si->siginfo.code  = SVR4_SINOINFO;
+
+	regs->u_regs[UREG_FP] = (unsigned long) *fp;
+
+	/* Arguments passed to signal handler */
+	regs->u_regs[UREG_I0] = signr;
+	regs->u_regs[UREG_I1] = (uint) si;
+	regs->u_regs[UREG_I2] = (uint) uc;
+}
+
+/* Set the context for a svr4 application, this is Solaris way to sigreturn */
+asmlinkage int svr4_setcontext (svr4_ucontext_t *c, struct pt_regs *regs)
+{
+	struct thread_struct *tp = &current->tss;
+	svr4_gregset_t  *gr;
+	
+	/* Fixme: restore windows, or is this already taken care of in
+	 * svr4_setup_frame when sync_user_windows is done?
+	 */
+	flush_user_windows ();
+	
+	if (tp->w_saved){
+		printk ("Uh oh, w_saved is: %d\n", tp->w_saved);
+		do_exit(SIGSEGV);
+	}
+	if (verify_area (VERIFY_READ, c, sizeof (svr4_ucontext_t))){
+		printk ("setcontext: invalid parameter passed\n");
+		do_exit (SIGSEGV);
+	}
+	if (((uint) c) & 3){
+		printk ("Unaligned structure passed\n");
+		do_exit (SIGSEGV);
+	}
+
+	/* Check for valid PC and nPC */
+	gr = &c->mcontext.greg;
+	if (((*gr)[SVR4_PC] | ((*gr)[SVR4_NPC])) & 3){
+	        printk ("setcontext, PC or nPC were bogus\n");
+		do_exit (SIGSEGV);
+	}
+	/* Retrieve information from passed ucontext */
+	current->blocked = c->sigmask.sigbits [0] & _BLOCKABLE;
+	regs->pc  = (*gr) [SVR4_PC];
+	regs->npc = (*gr) [SVR4_NPC];
+	regs->y   = (*gr) [SVR4_Y];
+	regs->psr &= ~(PSR_ICC);
+	regs->psr |= ((*gr) [SVR4_PSR] & PSR_ICC);
+
+	/* Restore g[1..7] and o[0..7] registers */
+	memcpy (&regs->u_regs [UREG_G1], &(*gr)[SVR4_G1], sizeof (uint) * 7);
+	memcpy (&regs->u_regs [UREG_I0], &(*gr)[SVR4_O0], sizeof (uint) * 8);
+
+	return -EINTR;
+}
+
 /*
  * Note that 'init' is a special process: it doesn't get signals it doesn't
  * want to handle. Thus you cannot kill init even with a SIGKILL even by
@@ -214,7 +364,8 @@ asmlinkage int do_signal(unsigned long oldmask, struct pt_regs * regs)
 	unsigned long npc = 0;
 	unsigned long signr;
 	struct sigaction *sa;
-
+	int svr4_signal = current->personality == PER_SVR4;
+	
 	while ((signr = current->signal & mask) != 0) {
 		signr = ffz(~signr);
 		clear_bit(signr, &current->signal);
@@ -266,6 +417,8 @@ asmlinkage int do_signal(unsigned long oldmask, struct pt_regs * regs)
 					if(current->binfmt->core_dump(signr, regs))
 						signr |= 0x80;
 				}
+				show_regs (regs);
+/*				instruction_dump ((unsigned long *) regs->pc); */
 				/* fall through */
 			default:
 				current->signal |= _S(signr & 0x7f);
@@ -305,7 +458,11 @@ asmlinkage int do_signal(unsigned long oldmask, struct pt_regs * regs)
 			continue;
 		if(!sa->sa_handler)
 			continue;
-		setup_frame(sa, &frame, pc, npc, regs, signr, oldmask);
+		if (svr4_signal){
+		    setup_svr4_frame (sa, &frame, pc, npc, regs, signr, oldmask);
+		} else {
+		    setup_frame(sa, &frame, pc, npc, regs, signr, oldmask);
+		}
 		pc = (unsigned long) sa->sa_handler;
 		npc = pc + 4;
 		if(sa->sa_flags & SA_ONESHOT)
