@@ -3725,7 +3725,7 @@ static void de4x5_setup_intr(struct device *dev)
 /*
 **
 */
-void reset_init_sia(struct device *dev, s32 csr13, s32 csr14, s32 csr15)
+static void reset_init_sia(struct device *dev, s32 csr13, s32 csr14, s32 csr15)
 {
 	struct de4x5_private *lp = (struct de4x5_private *) dev->priv;
 	u_long iobase = dev->base_addr;
