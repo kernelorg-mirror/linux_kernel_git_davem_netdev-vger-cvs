@@ -2,14 +2,13 @@
 #define __SPARC_HEAD_H
 
 #define KERNSIZE	134217728   /* this is how much of a mapping the prom promises */
-#define PAGESIZE	4096        /* luckily this is the same on sun4c's and sun4m's */
-#define PAGESHIFT       12
+#define KERNBASE        0xf0000000  /* First address the kernel will eventually be */
 #define PROM_BASE	-1568768    /* casa 'de PROM */
-#define LOAD_ADDR       0x4000      /* prom jumps to us here */
+#define LOAD_ADDR       0x4000      /* prom jumps to us here unless this is elf /boot */
 #define C_STACK         96
 #define SUN4C_SEGSZ     (1 << 18)
 #define USRSTACK        0x0         /* no joke, this is temporary, trust me */
-#define SRMMU_L1_KBASE_OFFSET 0x3e0 /* The kernel remapping routines use this. */
+#define SRMMU_L1_KBASE_OFFSET ((KERNBASE>>24)<<2)  /* Used in boot remapping. */
 #define INT_ENABLE_REG_PHYSADR      0xf5000000
 #define INTS_ENAB   0x01
 
@@ -20,39 +19,56 @@
 
 #define WRITE_PAUSE     nop; nop; nop;
 
-#define PAGE_SIZE       4096
-
 #define NOP_INSN        0x01000000        /* Used to patch sparc_save_state */
 
 /* Here are some trap goodies */
 
 
 /* Generic trap entry. */
-
 #define TRAP_ENTRY(type, label) \
 	mov (type), %l3; b label; rd %psr, %l0; nop;
+
+/* Software trap for Linux system calls. */
+#define LINUX_SYSCALL_TRAP \
+        b linux_sparc_syscall; mov %psr, %l0; nop; nop
+
+/* Software trap for SunOS4.1.x system calls. */
+#define SUNOS_SYSCALL_TRAP \
+        b sunos_syscall; mov %psr, %l0; nop; nop
+
+/* Software trap for Slowaris system calls. */
+#define SOLARIS_SYSCALL_TRAP \
+        b solaris_syscall; mov %psr, %l0; nop; nop
+
+/* Software trap for Sparc-netbsd system calls. */
+#define NETBSD_SYSCALL_TRAP \
+        b netbsd_syscall; mov %psr, %l0; nop; nop
+
+/* The Get Condition Codes software trap for userland. */
+#define GETCC_TRAP \
+        b getcc_trap_handler; mov %psr, %l0; nop; nop
+
+/* The Set Condition Codes software trap for userland. */
+#define SETCC_TRAP \
+        b setcc_trap_handler; mov %psr, %l0; nop; nop
 
 /* This is for hard interrupts from level 1-14, 15 is non-maskable (nmi) and
  * gets handled with another macro.
  */
-
 #define TRAP_ENTRY_INTERRUPT(int_level) \
         mov int_level, %l3; b real_irq_entry; rd %psr, %l0; nop;
+
+/* NMI's (Non Maskable Interrupts) are special, you can't keep them
+ * from coming in, and basically if you get one, the shows over. ;(
+ */
+#define NMI_TRAP \
+        b linux_trap_nmi; mov %psr, %l0; nop; nop
 
 /* The above two macros are for generic traps. The following is made
  * especially for timer interrupts at IRQ level 14.
  */
-
 #define TRAP_ENTRY_TIMER \
         rd %psr, %l0; b sparc_timer; nop; nop;
-
-/* Non-maskable interrupt entry macro. You have to turn off all interrupts
- * to not receive this. This is usually due to a asynchronous memory error.
- * All we can really do is stop the show. :-(
- */
-
-#define TRAP_ENTRY_INTERRUPT_NMI(t_type, jmp_to) \
-        mov t_type, %l3; b jmp_to; rd %psr, %l0; nop;
 
 /* Trap entry code in entry.S needs the offsets into task_struct
  * to get at the thread_struct goodies during window craziness.
