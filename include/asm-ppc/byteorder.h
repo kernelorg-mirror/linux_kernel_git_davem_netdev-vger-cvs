@@ -1,6 +1,10 @@
 #ifndef _PPC_BYTEORDER_H
 #define _PPC_BYTEORDER_H
 
+/*
+ *  $Id$
+ */
+
 #include <asm/types.h>
 
 #ifdef __GNUC__
@@ -76,7 +80,7 @@ static __inline__ __const__ __u32 ___arch__swab32(__u32 value)
 
 #endif /* __GNUC__ */
 
-#include <linux/byteorder/big_endian.h>
 #define __BYTEORDER_HAS_U64__
+#include <linux/byteorder/big_endian.h>
 
 #endif /* _PPC_BYTEORDER_H */
