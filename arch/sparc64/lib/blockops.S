@@ -1,4 +1,4 @@
-/* $Id: blockops.S,v 1.9 1997-06-21 19:49:38 davem Exp $
+/* $Id: blockops.S,v 1.10 1997-06-24 17:29:10 jj Exp $
  * arch/sparc64/lib/blockops.S: UltraSparc block zero optimized routines.
  *
  * Copyright (C) 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -57,14 +57,14 @@ __bzero_1page:
 	fmuld		%f0, %f2, %f14			! FPM
 	wr		%g0, ASI_BLK_P, %asi		! LSU	Group
 	membar		#StoreStore | #LoadStore	! LSU	Group
-1:	stda		%f0, [%g2 + 0x00] %asi		! Store	Group
-	stda		%f0, [%g2 + 0x40] %asi		! Store	Group
-	stda		%f0, [%g2 + 0x80] %asi		! Store	Group
-	stda		%f0, [%g2 + 0xc0] %asi		! Store	Group
+1:	stda		%f0, [%o0 + 0x00] %asi		! Store	Group
+	stda		%f0, [%o0 + 0x40] %asi		! Store	Group
+	stda		%f0, [%o0 + 0x80] %asi		! Store	Group
+	stda		%f0, [%o0 + 0xc0] %asi		! Store	Group
 
 	subcc		%g1, 1, %g1			! IEU1
 	bne,pt		%icc, 1b			! CTI
-	 add		%g2, 0x100, %g2			! IEU0	Group
+	 add		%o0, 0x100, %o0			! IEU0	Group
 	membar		#Sync				! LSU	Group
 	jmpl		%o7 + 0x8, %g0			! CTI	Group brk forced
 	 wr		%g0, 0, %fprs			! FPU	Group

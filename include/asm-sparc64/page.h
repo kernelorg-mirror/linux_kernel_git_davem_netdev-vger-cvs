@@ -1,4 +1,4 @@
-/* $Id: page.h,v 1.11 1997-06-22 00:56:29 davem Exp $ */
+/* $Id: page.h,v 1.12 1997-06-24 17:29:17 jj Exp $ */
 
 #ifndef _SPARC64_PAGE_H
 #define _SPARC64_PAGE_H
@@ -18,12 +18,7 @@
 
 #ifndef __ASSEMBLY__
 
-#define clear_page(page)					\
-	__asm__ __volatile__(	"call	__bzero_1page\n\t"	\
-				" mov	%0, %%g2\n\t"		\
-				: /* No outputs */		\
-				: "r" (page)			\
-				: "g1", "g2")
+#define clear_page(page) memset((void *)(page), 0, PAGE_SIZE)
 
 extern void copy_page(unsigned long to, unsigned long from);
 

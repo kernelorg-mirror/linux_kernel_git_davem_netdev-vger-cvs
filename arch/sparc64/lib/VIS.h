@@ -1,4 +1,4 @@
-/* $Id: VIS.h,v 1.1 1997-06-20 21:11:35 davem Exp $
+/* $Id: VIS.h,v 1.2 1997-06-24 17:29:08 jj Exp $
  * VIS.h: High speed copy/clear operations utilizing the UltraSparc
  *        Visual Instruction Set.
  *
@@ -15,6 +15,10 @@
 	 *
 	 * For userland, compiling this without __KERNEL__ defined makes
 	 * it work just fine as a generic libc bcopy and memcpy.
+	 * If for userland it is compiled with a 32bit gcc (but you need
+	 * -Wa,-Av9a), the code will just rely on lower 32bits of
+	 * IEU registers, if you compile it with 64bit gcc (ie. define
+	 * __sparc_v9__), the code will use full 64bit.
 	 */
 	 
 #ifdef __KERNEL__
@@ -36,18 +40,15 @@
 	 * cell exchange program...
 	 */
 #define ASI_BLK_XOR		(ASI_P ^ ASI_BLK_P)
-#define ASI_XOR_SPECIAL		(ASI_P ^ ASI_BLK_COMMIT_P)
 
-#define	asi_src			%g4
-#define asi_dest		%g5
-#define asi_destxor_reg		%o3	/* A hack is needed for copy_page. */
+#define	asi_src			%o3
+#define asi_dest		%o4
 
 #ifdef __KERNEL__
 #define ASI_SETSRC_BLK		wr	asi_src, 0, %asi;
 #define ASI_SETSRC_NOBLK	wr	asi_src, ASI_BLK_XOR, %asi;
 #define ASI_SETDST_BLK		wr	asi_dest, 0, %asi;
 #define ASI_SETDST_NOBLK	wr	asi_dest, ASI_BLK_XOR, %asi;
-#define ASI_SETDST_SPECIAL	wr	asi_dest, asi_destxor_reg, %asi;
 #define ASIBLK			%asi
 #define ASINORMAL		%asi
 #define LDUB			lduba
@@ -88,3 +89,20 @@
 #define STBLK			stda
 #endif
 
+#ifdef __KERNEL__
+
+#define REGS_64BIT
+
+#else
+
+#ifndef REGS_64BIT
+#ifdef __sparc_v9__
+#define REGS_64BIT
+#endif
+#endif
+
+#endif
+
+#ifndef REGS_64BIT
+#define	xcc	icc
+#endif
