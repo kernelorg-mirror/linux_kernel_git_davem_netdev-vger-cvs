@@ -753,18 +753,26 @@ sparc_console_probe(void)
 
 	/* Per card setup */
 	switch (con_type){
+#if defined(SUN_FB_CGTHREE) || defined(SUN_FB_TCX)
 	case FBTYPE_SUN3COLOR:
 		cg3_setup (&fbinfo [0], 0, fbbase, fbiospace);
 		break;
+#endif
+#ifdef SUN_FB_CGSIX
 	case FBTYPE_SUNFAST_COLOR:
 		cg6_setup (&fbinfo [0], 0, fbbase, fbiospace);
 		break;
+#endif
+#ifdef SUN_FB_BWTWO
 	case FBTYPE_SUN2BW:
 		bwtwo_setup (&fbinfo [0], 0, fbbase, fbiospace);
 		break;
+#endif
+#ifdef SUN_FB_CGFOURTEEN
 	case FBTYPE_MDICOLOR:
 		cg14_setup (&fbinfo [0], 0, fbbase, fbiospace, cg14regs);
 		break;
+#endif
 	default:
 		break;
 	}
