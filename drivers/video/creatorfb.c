@@ -1,4 +1,4 @@
-/* $Id: creatorfb.c,v 1.22 1999-03-03 08:44:25 jj Exp $
+/* $Id: creatorfb.c,v 1.23 1999-03-05 08:23:55 jj Exp $
  * creatorfb.c: Creator/Creator3D frame buffer driver
  *
  * Copyright (C) 1997,1998,1999 Jakub Jelinek (jj@ultra.linux.cz)
@@ -132,18 +132,10 @@
 
 struct ffb_fbc {
 	/* Next vertex registers */
-	u32		xxx1[3];
-	volatile u32	alpha;
-	volatile u32	red;
-	volatile u32	green;
-	volatile u32	blue;
-	volatile u32	depth;
-	volatile u32	y;
-	volatile u32	x;
-	u32		xxx2[2];
-	volatile u32	ryf;
-	volatile u32	rxf;
-	u32		xxx3[2];
+	u32		xxx1[3]; volatile u32 alpha; volatile u32 red;
+	volatile u32 green; volatile u32 blue; volatile u32 depth; volatile
+	u32 y; volatile u32 x; u32 xxx2[2]; volatile u32 ryf; volatile u32
+	rxf; u32 xxx3[2];
 	
 	volatile u32	dmyf;
 	volatile u32	dmxf;
@@ -309,20 +301,20 @@ struct ffb_dac {
 };
 
 static struct sbus_mmap_map ffb_mmap_map[] = {
-	{ FFB_SFB8R_VOFF,	FFB_SFB8R_POFF,		0x0400000 },
-	{ FFB_SFB8G_VOFF,	FFB_SFB8G_POFF,		0x0400000 },
-	{ FFB_SFB8B_VOFF,	FFB_SFB8B_POFF,		0x0400000 },
-	{ FFB_SFB8X_VOFF,	FFB_SFB8X_POFF,		0x0400000 },
-	{ FFB_SFB32_VOFF,	FFB_SFB32_POFF,		0x1000000 },
-	{ FFB_SFB64_VOFF,	FFB_SFB64_POFF,		0x2000000 },
+	{ FFB_SFB8R_VOFF,	FFB_SFB8R_POFF|1,	0x0400000 },
+	{ FFB_SFB8G_VOFF,	FFB_SFB8G_POFF|1,	0x0400000 },
+	{ FFB_SFB8B_VOFF,	FFB_SFB8B_POFF|1,	0x0400000 },
+	{ FFB_SFB8X_VOFF,	FFB_SFB8X_POFF|1,	0x0400000 },
+	{ FFB_SFB32_VOFF,	FFB_SFB32_POFF|1,	0x1000000 },
+	{ FFB_SFB64_VOFF,	FFB_SFB64_POFF|1,	0x2000000 },
 	{ FFB_FBC_REGS_VOFF,	FFB_FBC_REGS_POFF,	0x0002000 },
 	{ FFB_BM_FBC_REGS_VOFF,	FFB_BM_FBC_REGS_POFF|1,	0x0002000 },
-	{ FFB_DFB8R_VOFF,	FFB_DFB8R_POFF,		0x0400000 },
-	{ FFB_DFB8G_VOFF,	FFB_DFB8G_POFF,		0x0400000 },
-	{ FFB_DFB8B_VOFF,	FFB_DFB8B_POFF,		0x0400000 },
-	{ FFB_DFB8X_VOFF,	FFB_DFB8X_POFF,		0x0400000 },
-	{ FFB_DFB24_VOFF,	FFB_DFB24_POFF,		0x1000000 },
-	{ FFB_DFB32_VOFF,	FFB_DFB32_POFF,		0x1000000 },
+	{ FFB_DFB8R_VOFF,	FFB_DFB8R_POFF|1,	0x0400000 },
+	{ FFB_DFB8G_VOFF,	FFB_DFB8G_POFF|1,	0x0400000 },
+	{ FFB_DFB8B_VOFF,	FFB_DFB8B_POFF|1,	0x0400000 },
+	{ FFB_DFB8X_VOFF,	FFB_DFB8X_POFF|1,	0x0400000 },
+	{ FFB_DFB24_VOFF,	FFB_DFB24_POFF|1,	0x1000000 },
+	{ FFB_DFB32_VOFF,	FFB_DFB32_POFF|1,	0x1000000 },
 	{ FFB_FBC_KREGS_VOFF,	FFB_FBC_KREGS_POFF,	0x0002000 },
 	{ FFB_DAC_VOFF,		FFB_DAC_POFF,		0x0002000 },
 	{ FFB_PROM_VOFF,	FFB_PROM_POFF,		0x0010000 },
