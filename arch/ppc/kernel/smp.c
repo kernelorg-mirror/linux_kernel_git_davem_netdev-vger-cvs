@@ -1,5 +1,5 @@
 /*
- * $Id: smp.c,v 1.43 1999/01/29 06:21:56 cort Exp $
+ * $Id: smp.c,v 1.44 1999/02/04 01:21:29 cort Exp $
  *
  * Smp support for ppc.
  *
@@ -52,6 +52,9 @@ volatile unsigned long cpu_callin_map[NR_CPUS] = {0,};
 int start_secondary(void *);
 extern int cpu_idle(void *unused);
 u_int openpic_read(volatile u_int *addr);
+
+/* register for interrupting the secondary processor on the powersurge */
+#define PSURGE_INTR	((volatile unsigned *)0xf80000c0)
 
 void smp_local_timer_interrupt(struct pt_regs * regs)
 {
@@ -120,8 +123,7 @@ void smp_message_recv(void)
 	if ( _machine == _MACH_Pmac )
 	{
 		/* clear interrupt */
-		*(volatile unsigned long *)(0xf80000c0) = ~0L;
-		eieio();
+		out_be32(PSURGE_INTR, ~0);
 	}
 	
 	/* make sure msg is for us */
@@ -194,10 +196,8 @@ void smp_message_pass(int target, int msg, unsigned long data, int wait)
 	if ( _machine == _MACH_Pmac )
 	{
 		/* interrupt secondary processor */
-		*(volatile unsigned long *)(0xf80000c0) = ~0L;
-		eieio();
-		*(volatile unsigned long *)(0xf80000c0) = 0L;
-		eieio();
+		out_be32(PSURGE_INTR, ~0);
+		out_be32(PSURGE_INTR, 0);
 		/*
 		 * Assume for now that the secondary doesn't send
 		 * IPI's -- Cort
@@ -214,11 +214,12 @@ void smp_message_pass(int target, int msg, unsigned long data, int wait)
 			openpic_cause_IPI(target, OPENPIC_VEC_IPI, 0xffffffff );
 			break;
 		case MSG_ALL_BUT_SELF:
-			openpic_cause_IPI(i, OPENPIC_VEC_IPI, b );
+			openpic_cause_IPI(i, OPENPIC_VEC_IPI,
+					  0xffffffff & ~(1 << smp_processor_id()));
 			break;
 		default:
 			openpic_cause_IPI(target, OPENPIC_VEC_IPI,
-					  0xffffffff & ~(1 << smp_processor_id()));
+					  1U << target);
 			break;
 		}
 	}
@@ -313,10 +314,8 @@ void __init smp_boot_cpus(void)
 				(unsigned long)__secondary_start-KERNELBASE;
 			eieio();
 			/* interrupt secondary to begin executing code */
-			*(volatile unsigned long *)(0xf80000c0) = ~0L;
-			eieio();
-			*(volatile unsigned long *)(0xf80000c0) = 0L;
-			eieio();
+			out_be32(PSURGE_INTR, ~0);
+			out_be32(PSURGE_INTR, 0);
 			break;
 		case _MACH_chrp:
 			/* send openpic IPI */
@@ -329,7 +328,7 @@ void __init smp_boot_cpus(void)
 		 * calibrate_delay() so use this value that I found through
 		 * experimentation.  -- Cort
 		 */
-		for ( c = 1000; !cpu_callin_map[i] ; c-- )
+		for ( c = 1000; c && !cpu_callin_map[i] ; c-- )
 			udelay(100);
 		
 		if ( cpu_callin_map[i] )
