@@ -54,8 +54,6 @@ struct rt0_hdr {
 #define rt0_type		rt_hdr.type;
 };
 
-#ifdef __KERNEL__
-
 /*
  *	IPv6 fixed header
  */
@@ -79,6 +77,8 @@ struct ipv6hdr {
 	struct	in6_addr	saddr;
 	struct	in6_addr	daddr;
 };
+
+#ifdef __KERNEL__
 
 /*
  *	The length of this struct cannot be greater than the length of
