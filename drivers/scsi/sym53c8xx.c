@@ -5648,11 +5648,13 @@ static inline void ncr_flush_done_cmds(ncb_p np, Scsi_Cmnd *lcmd)
 		lcmd = (Scsi_Cmnd *) cmd->host_scribble;
 		if (cmd->use_sg)
 			pci_unmap_sg(np->pdev,
-				     cmd->buffer, cmd->use_sg);
+				     cmd->buffer, cmd->use_sg,
+				     scsi_to_pci_dma_dir(cmd->sc_data_direction));
 		else if (cmd->request_bufflen)
 			pci_unmap_single(np->pdev,
 					 cmd->SCp.have_data_in,
-					 cmd->request_bufflen);
+					 cmd->request_bufflen,
+					 scsi_to_pci_dma_dir(cmd->sc_data_direction));
 		cmd->scsi_done(cmd);
 	}
 }
@@ -6612,7 +6614,8 @@ void ncr_complete (ncb_p np, ccb_p cp)
 			 */
 			pci_dma_sync_single(np->pdev,
 					    cmd->SCp.have_data_in,
-					    cmd->request_bufflen);
+					    cmd->request_bufflen,
+					    scsi_to_pci_dma_dir(cmd->sc_data_direction));
 
 			ncr_setup_lcb (np, cp->target, cp->lun,
 				       (char *) cmd->request_buffer);
@@ -10668,7 +10671,8 @@ static	int ncr_scatter_no_sglist(ccb_p cp, Scsi_Cmnd *cmd)
 
 		baddr = pci_map_single(np->pdev,
 				       cmd->request_buffer,
-				       cmd->request_bufflen);
+				       cmd->request_bufflen,
+				       scsi_to_pci_dma_dir(cmd->sc_data_direction));
 
 		/*
 		**	Remember BUS address
@@ -10721,7 +10725,8 @@ static int ncr_scatter_896R1(ccb_p cp, Scsi_Cmnd *cmd)
 		struct scr_tblmove *data;
 		ncb_p np = ((struct host_data *)cmd->host->hostdata)->ncb;
 
-		use_sg = pci_map_sg(np->pdev, scatter, use_sg);
+		use_sg = pci_map_sg(np->pdev, scatter, use_sg,
+				    scsi_to_pci_dma_dir(cmd->sc_data_direction));
 
 		data = &cp->phys.data[MAX_SCATTER - use_sg];
 
@@ -10760,7 +10765,8 @@ static int ncr_scatter(ccb_p cp, Scsi_Cmnd *cmd)
 		struct scr_tblmove *data;
 		ncb_p np = ((struct host_data *)cmd->host->hostdata)->ncb;
 
-		use_sg = pci_map_sg(np->pdev, scatter, use_sg);
+		use_sg = pci_map_sg(np->pdev, scatter, use_sg,
+				    scsi_to_pci_dma_dir(cmd->sc_data_direction));
 
 		data = &cp->phys.data[MAX_SCATTER - use_sg];
 

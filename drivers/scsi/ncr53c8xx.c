@@ -4835,11 +4835,13 @@ static inline void ncr_flush_done_cmds(ncb_p np, Scsi_Cmnd *lcmd)
 		cmd = lcmd;
 		lcmd = (Scsi_Cmnd *) cmd->host_scribble;
 		if (cmd->use_sg)
-			pci_unmap_sg(np->pdev, cmd->buffer, cmd->use_sg);
+			pci_unmap_sg(np->pdev, cmd->buffer, cmd->use_sg,
+				     scsi_to_pci_dma_dir(cmd->sc_data_direction));
 		else if (cmd->request_bufflen)
 			pci_unmap_single(np->pdev,
 					 cmd->SCp.have_data_in,
-					 cmd->request_bufflen);
+					 cmd->request_bufflen,
+					 scsi_to_pci_dma_dir(cmd->sc_data_direction));
 		cmd->scsi_done(cmd);
 	}
 }
@@ -5862,7 +5864,8 @@ void ncr_complete (ncb_p np, ccb_p cp)
 			 */
 			pci_dma_sync_single(np->pdev,
 					    cmd->SCp.have_data_in,
-					    cmd->request_bufflen);
+					    cmd->request_bufflen,
+					    scsi_to_pci_dma_dir(cmd->sc_data_direction));
 
 			ncr_setup_lcb (np, cmd->target, cmd->lun,
 				       (char *) cmd->request_buffer);
@@ -8817,7 +8820,8 @@ static	int	ncr_scatter(ccb_p cp, Scsi_Cmnd *cmd)
 
 			mapping = pci_map_single(np->pdev,
 						 cmd->request_buffer,
-						 cmd->request_bufflen);
+						 cmd->request_bufflen,
+						 scsi_to_pci_dma_dir(cmd->sc_data_direction));
 
 			/* Save it for later unmap. */
 			cmd->SCp.have_data_in = mapping;
@@ -8832,7 +8836,8 @@ static	int	ncr_scatter(ccb_p cp, Scsi_Cmnd *cmd)
 	else if (use_sg <= MAX_SCATTER) {
 		struct scatterlist *scatter = (struct scatterlist *)cmd->buffer;
 
-		use_sg = pci_map_sg(np->pdev, scatter, use_sg);
+		use_sg = pci_map_sg(np->pdev, scatter, use_sg,
+				    scsi_to_pci_dma_dir(cmd->sc_data_direction));
 
 		data = &data[MAX_SCATTER - use_sg];
 		while (segment < use_sg) {
