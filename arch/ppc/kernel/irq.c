@@ -48,7 +48,7 @@ static struct irqaction irq_action[NR_IRQS];
 static int spurious_interrupts = 0;
 static unsigned int cached_irq_mask = 0xffffffff;
 static void no_action(int cpl, void *dev_id, struct pt_regs *regs) { }
-spinlock_t irq_controller_lock;
+spinlock_t irq_controller_lock = SPIN_LOCK_UNLOCKED;
 #ifdef __SMP__
 atomic_t __ppc_bh_counter = ATOMIC_INIT(0);
 #else
