@@ -1,4 +1,4 @@
-/* $Id: srmmu.c,v 1.217 2000-07-10 20:56:53 anton Exp $
+/* $Id: srmmu.c,v 1.218 2000-07-10 23:22:32 anton Exp $
  * srmmu.c:  SRMMU specific routines for memory management.
  *
  * Copyright (C) 1995 David S. Miller  (davem@caip.rutgers.edu)
@@ -2101,6 +2101,7 @@ static void __init patch_window_trap_handlers(void)
 static void smp_flush_page_for_dma(unsigned long page)
 {
 	xc1((smpfunc_t) BTFIXUP_CALL(local_flush_page_for_dma), page);
+	local_flush_page_for_dma(page);
 }
 
 #endif
