@@ -1,4 +1,4 @@
-/* $Id: psycho.c,v 1.7 1997-08-17 04:44:44 davem Exp $
+/* $Id: psycho.c,v 1.8 1997-08-17 06:38:48 davem Exp $
  * psycho.c: Ultra/AX U2P PCI controller support.
  *
  * Copyright (C) 1997 David S. Miller (davem@caipfs.rutgers.edu)
@@ -369,6 +369,86 @@ static void fixup_regs(struct pci_dev *pdev,
 #endif
 }
 
+/* #define FIXUP_IRQ_DEBUG */
+
+static void fixup_irq(struct pci_dev *pdev,
+		      struct linux_pbm_info *pbm,
+		      int node)
+{
+	unsigned int prom_irq, portid = pbm->parent->upa_portid;
+	unsigned char pci_irq_line = pdev->irq;
+	int err;
+
+#ifdef FIXUP_IRQ_DEBUG
+	prom_printf("fixup_irq[%s:%s]: ",
+		    pci_strvendor(pdev->vendor),
+		    pci_strdev(pdev->vendor, pdev->device));
+#endif
+	err = prom_getproperty(node, "interrupts", (void *)&prom_irq, sizeof(prom_irq));
+	if(err == 0 || err == -1) {
+		prom_printf("fixup_irq: No interrupts property for dev[%s:%s]\n",
+			    pci_strvendor(pdev->vendor),
+			    pci_strdev(pdev->vendor, pdev->device));
+		prom_halt();
+	}
+
+	/* See if fully specified already (ie. for onboard devices like hme) */
+	if(((prom_irq & PSYCHO_IMAP_IGN) >> 6) == pbm->parent->upa_portid) {
+		pdev->irq = (0x80000000 | prom_irq);
+#ifdef FIXUP_IRQ_DEBUG
+		prom_printf("fully specified prom_irq[%x] pdev->irq[%x]",
+			    prom_irq, pdev->irq);
+#endif
+	} else {
+		unsigned int bus, slot, line;
+
+#ifdef FIXUP_IRQ_DEBUG
+#endif
+		bus = (pbm == &pbm->parent->pbm_B) ? (1 << 4) : 0;
+#ifdef FIXUP_IRQ_DEBUG
+#endif
+		line = (pci_irq_line) & 3;
+
+		/* Slot determination is only slightly complex.  Handle
+		 * the easy case first.
+		 */
+		if(pdev->bus->number == pbm->pci_first_busno) {
+			slot = (pdev->devfn >> 3) - 1;
+		} else {
+			/* Underneath a bridge, use slot number of parent
+			 * bridge.
+			 */
+			slot = (pdev->bus->self->devfn >> 3) - 1;
+		}
+		slot = (slot << 2);
+
+		pdev->irq = (0x80000000 |
+			     ((portid << 6) & PSYCHO_IMAP_IGN) |
+			     (bus | slot | line));
+#ifdef FIXUP_IRQ_DEBUG
+		do {
+			unsigned char iline, ipin;
+
+			(void)pcibios_read_config_byte(pdev->bus->number,
+						       pdev->devfn,
+						       PCI_INTERRUPT_PIN,
+						       &ipin);
+			(void)pcibios_read_config_byte(pdev->bus->number,
+						       pdev->devfn,
+						       PCI_INTERRUPT_LINE,
+						       &iline);
+			prom_printf("FIXED portid[%x] bus[%x] slot[%x] line[%x] irq[%x] "
+				    "iline[%x] ipin[%x] prom_irq[%x]",
+				    portid, bus>>4, slot>>2, line, pdev->irq,
+				    iline, ipin, prom_irq);
+		} while(0);
+#endif
+	}
+#ifdef FIXUP_IRQ_DEBUG
+	prom_printf("\n");
+#endif
+}
+
 static void fixup_doit(struct pci_dev *pdev,
 		       struct linux_pbm_info *pbm,
 		       struct linux_prom_pci_registers *pregs,
@@ -390,7 +470,7 @@ static void fixup_doit(struct pci_dev *pdev,
 	fixup_regs(pdev, pbm, pregs, nregs, &assigned[0], numaa);
 
 	/* Next, fixup interrupt numbers. */
-
+	fixup_irq(pdev, pbm, node);
 }
 
 /* #define FIXUP_COMPARE_DEBUG */
