@@ -1,5 +1,5 @@
 /*
- * $Id: ppc_htab.c,v 1.13 1997/11/01 21:57:50 cort Exp $
+ * $Id: ppc_htab.c,v 1.14 1997/11/02 05:36:29 cort Exp $
  *
  * PowerPC hash table management proc entry.  Will show information
  * about the current hash table and will allow changes to it.
@@ -34,6 +34,9 @@ static long long ppc_htab_lseek(struct file * file, loff_t offset, int orig);
 extern PTE *Hash, *Hash_end;
 extern unsigned long Hash_size, Hash_mask;
 extern unsigned long _SDR1;
+extern unsigned long htab_reloads;
+extern unsigned long pte_misses;
+extern unsigned long pte_errors;
 
 static struct file_operations ppc_htab_operations = {
     ppc_htab_lseek,	/* lseek   */
@@ -79,6 +82,7 @@ struct inode_operations proc_ppc_htab_inode_operations = {
 #define MMCR0_PMC2_DCACHEMISS (0x6)
 #define MMCR0_PMC2_CYCLES (0x1)
 #define MMCR0_PMC2_ITLB (0x7)
+#define MMCR0_PMC2_LOADMISSTIME (0x5)
 
 #define PMC1 953
 #define PMC2 954
@@ -112,6 +116,8 @@ char *pmc2_lookup(unsigned long mmcr0)
 		return "dc miss";
 	case MMCR0_PMC2_ITLB:
 		return "itlb miss";
+	case MMCR0_PMC2_LOADMISSTIME:
+		return "load miss time";
 	default:
 		return "unknown";
 	}
@@ -131,7 +137,7 @@ static ssize_t ppc_htab_read(struct file * file, char * buf,
 	unsigned int kptes = 0, overflow = 0, uptes = 0;
 	PTE *ptr;
 	struct task_struct *p;
-	char buffer[256];
+	char buffer[512];
 
 	if (count < 0)
 		return -EINVAL;
@@ -221,6 +227,13 @@ static ssize_t ppc_htab_read(struct file * file, char * buf,
 		      overflow,
 		      ((kptes+uptes)*100) / (Hash_size/sizeof(PTE))
 		);
+
+	n += sprintf( buffer + n,
+		      "Reloads\t\t: %08lx\n"
+		      "Non-error misses: %08lx\n"
+		      "Error misses\t: %08lx\n",
+		      htab_reloads, pte_misses, pte_errors);
+	
 return_string:
 	if (*ppos >= strlen(buffer))
 		return 0;
@@ -279,6 +292,9 @@ static ssize_t ppc_htab_write(struct file * file, const char * buffer,
 		default:
 			break;
 		}
+		htab_reloads = 0;
+		pte_misses = 0;
+		pte_errors = 0;
 	}
 
 	if ( !strncmp( buffer, "user", 4) )
@@ -367,6 +383,26 @@ static ssize_t ppc_htab_write(struct file * file, const char * buffer,
 	}	
 
 	/* PMC2 values */
+	if ( !strncmp( buffer, "load miss time", 14) )
+	{
+		switch ( _get_PVR()>>16 )
+		{
+		case 4:  /* 604 */
+		case 9:  /* 604e */
+		case 10: /* 604ev5 */
+			/* setup mmcr0 and clear the correct pmc */
+		       asm volatile(
+			       "mfspr %0,%1\n\t"     /* get current mccr0 */
+			       "rlwinm %0,%0,0,0,31-6\n\t"  /* clear bits [26-31] */
+			       "ori   %0,%0,%2 \n\t" /* or in mmcr0 settings */
+			       "mtspr %1,%0 \n\t"    /* set new mccr0 */
+			       "mtspr %3,%4 \n\t"    /* reset the pmc */
+			       : "=r" (tmp)
+			       : "i" (MMCR0), "i" (MMCR0_PMC2_LOADMISSTIME),
+			       "i" (PMC2),  "r" (0) );
+		}
+	}
+	
 	if ( !strncmp( buffer, "itlb", 4) )
 	{
 		switch ( _get_PVR()>>16 )

@@ -751,8 +751,6 @@ static void hash_init(void)
 	case 3: /* 603 */
 	case 6: /* 603e */
 	case 7: /* 603ev */
-		Hash_size = HASH_TABLE_SIZE_64K;
-		Hash_mask = HASH_TABLE_MASK_64K;
 		Hash_size = 0;
 		Hash_mask = 0;
 		break;

@@ -24,7 +24,6 @@ about the PTE hash table.
     PMC2 - the value of the performance counters and a
            description of what events they are counting
            which are based on MMCR0 bit settings.
-
   Explanation of the PTE Hash Table fields:
 
     Size - hash table size in Kb.
@@ -34,6 +33,15 @@ about the PTE hash table.
     User/Kernel - how many pte's are in use by the kernel or user at that time.
     Overflows - How many of the entries are in their secondary hash location.
     Percent full - ratio of free pte entries to in use entries.
+    Reloads - Count of how many hash table misses have occurred
+              that were fixed with a reload from the linux tables.
+              Should always be 0 on 603 based machines.
+    Non-error Misses - Count of how many hash table misses have occurred
+              that were completed with the creation of a pte in the linux
+              tables with a call to do_page_fault().
+    Error Misses - Number of misses due to errors such as bad address
+              and permission violations.  This includes kernel access of
+              bad user addresses that are fixed up by the trap handler.
 
   Note that calculation of the data displayed from /proc/ppc_htab takes
   a long time and spends a great deal of time in the kernel.  It would
@@ -100,3 +108,14 @@ about the PTE hash table.
      ----
       'dc miss' - data cache misses
       'itlb' - instruction tlb misses (not hash table misses)
+      'load miss time' - cycles to complete a load miss
+
+3. Bugs
+
+  Doing a 'less' or 'more' on ppc_htab results in a segmentation violation.
+  I'm not sure of the cause but in the mean time 'cat' works adequately for
+  reading the file.
+
+  The PMC1 and PMC2 counters can overflow and give no indication of that
+  in /proc/ppc_htab.
+

@@ -757,7 +757,7 @@ load_up_fpu:
  * of Hash_base and Hash_bits below are just an example.
  */
 /*
- * Note that eventually the 603s won't come here, since the 603
+ * Note that the 603s won't come here, since the 603
  * loads tlb directly into the tlb from the linux tables, while
  * others (601, 604, etc.) call hash_page() to load entries from
  * the linux tables into the hash table.  -- Cort
@@ -878,6 +878,22 @@ found_empty:
 	stw	r5,0(r3)
 found_slot:
 	stw	r6,4(r3)
+/*
+ * Update the hash table miss count.  We only want misses here
+ * that _are_ valid addresses and have a pte otherwise we don't
+ * count it as a reload.  do_page_fault() takes care of bad addrs
+ * and entries that need linux-style pte's created.
+ *
+ * safe to use r2 here since we're not using it as current yet 
+ * update the htab misses count
+ *   -- Cort
+ */
+	lis	r2,htab_reloads@h
+	ori	r2,r2,htab_reloads@l
+	addis	r2,r2,-KERNELBASE@h
+	lwz	r3,0(r2)
+	addi	r3,r3,1
+	stw	r3,0(r2)
 #ifdef LOCK_CACHE
 	mfspr	r0,HID0
 	li	r2,/*HID0_ILOCK|*/HID0_DLOCK

@@ -42,6 +42,9 @@ extern int xmon_dabr_match(struct pt_regs *);
 int xmon_kernel_faults;
 #endif
 
+unsigned long htab_reloads = 0; /* updated by head.S:hash_page() */
+unsigned long pte_misses = 0; /* updated by do_page_fault() */
+unsigned long pte_errors = 0; /* updated by do_page_fault() */
 unsigned int probingmem = 0;
 
 extern void die_if_kernel(char *, struct pt_regs *, long);
@@ -127,11 +130,18 @@ good_area:
 	}
 	handle_mm_fault(current, vma, address, error_code & 0x02000000);
 	up(&mm->mmap_sem);
+	/*
+	 * keep track of tlb+htab misses that are good addrs but
+	 * just need pte's created via handle_mm_fault()
+	 * -- Cort
+	 */
+	pte_misses++;
 	return;
 
 bad_area:
 
 	up(&mm->mmap_sem);
+	pte_errors++;	
 	bad_page_fault(regs, address);
 }
 
