@@ -102,7 +102,10 @@ route_me_harder(struct sk_buff *skb)
 			      src:iph->saddr,
 			      oif:skb->sk ? skb->sk->bound_dev_if : 0,
 			      tos:RT_TOS(iph->tos)|RTO_CONN,
-			      fwmark:skb->nfmark };
+#ifdef CONFIG_IP_ROUTE_FWMARK
+			      fwmark:skb->nfmark
+#endif
+			    };
 
 	if (ip_route_output_key(&rt, &key) != 0) {
 		printk("route_me_harder: No more route.\n");
