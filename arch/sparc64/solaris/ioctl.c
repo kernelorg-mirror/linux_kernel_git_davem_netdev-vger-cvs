@@ -1,4 +1,4 @@
-/* $Id: ioctl.c,v 1.5 1998-01-14 17:15:31 jj Exp $
+/* $Id: ioctl.c,v 1.6 1998-01-15 12:58:18 jj Exp $
  * ioctl.c: Solaris ioctl emulation.
  *
  * Copyright (C) 1997 Jakub Jelinek (jj@sunsite.mff.cuni.cz)
@@ -294,11 +294,9 @@ static inline int solaris_sockmod(unsigned int fd, unsigned int cmd, u32 arg)
 	case 109: /* SI_SOCKPARAMS */
 	{
 		struct solaris_si_sockparams si;
-		copy_from_user_ret (&si,
-			(struct solaris_si_sockparams *) A(arg),
-                        sizeof(si),
-			(EFAULT << 8) | TSYSERR
-               );
+		if (copy_from_user (&si, (struct solaris_si_sockparams *) A(arg), sizeof(si)))
+			return (EFAULT << 8) | TSYSERR;
+
 		/* Should we modify socket ino->socket_i.ops and type? */
 		return 0;
 	}
@@ -430,18 +428,15 @@ static inline int solaris_S(unsigned int fd, unsigned int cmd, u32 arg)
         	const char *p;
                 if (sock->modcount <= 0) return -EINVAL;
                 p = module_table[(unsigned)sock->module[sock->modcount]].name;
-                copy_to_user_ret((char *)A(arg), p, strlen(p), -EFAULT);
+                if (copy_to_user ((char *)A(arg), p, strlen(p)))
+                	return -EFAULT;
                 return 0;
         }
 	case 5: /* I_FLUSH */
 		return 0;
 	case 8: /* I_STR */
-		copy_from_user_ret(
-                        &si,
-                        (struct strioctl *)A(arg),
-                        sizeof(struct strioctl),
-			-EFAULT
-               );
+		if (copy_from_user(&si, (struct strioctl *)A(arg), sizeof(struct strioctl)))
+			return -EFAULT;
                 /* We ignore what module is actually at the top of stack. */
 		switch ((si.cmd >> 8) & 0xff) {
 		case 'I':
@@ -477,8 +472,8 @@ static inline int solaris_S(unsigned int fd, unsigned int cmd, u32 arg)
 		putname32 (p);
 		return ret;
         }
-	case 23: /* I_SWROPT */
-	case 40: /* I_SETCLTIME */
+	case 19: /* I_SWROPT */
+	case 32: /* I_SETCLTIME */
 		return 0;	/* Lie */
 	}
 	return -ENOSYS;
@@ -492,7 +487,8 @@ static inline int solaris_s(unsigned int fd, unsigned int cmd, u32 arg)
 		return 0; /* We don't support them */
 	case 1: /* SIOCGHIWAT */
 	case 3: /* SIOCGLOWAT */
-		put_user_ret (0, (u32 *)A(arg), -EFAULT);
+		if (put_user (0, (u32 *)A(arg)))
+			return -EFAULT;
 		return 0; /* Lie */
 	case 7: /* SIOCATMARK */
 		return sys_ioctl(fd, SIOCATMARK, arg);
@@ -573,8 +569,10 @@ static inline int solaris_i(unsigned int fd, unsigned int cmd, u32 arg)
 			ret = sys_socketcall(((cmd & 0xff) == 52) ? SYS_GETSOCKNAME : SYS_GETPEERNAME,
 					args);
 			set_fs(old_fs);
-			if (ret >= 0)
-				copy_to_user_ret((char *)A(arg), &uaddr, uaddr_len, -EFAULT);
+			if (ret >= 0) {
+				if (copy_to_user((char *)A(arg), &uaddr, uaddr_len))
+					return -EFAULT;
+			}
 			return ret;
 		}
 #if 0		
@@ -587,7 +585,8 @@ static inline int solaris_i(unsigned int fd, unsigned int cmd, u32 arg)
 			int i = 0;
 			
 			for (d = dev_base; d; d = d->next) i++;
-			put_user_ret (i, (int *)A(arg), -EFAULT);
+			if (put_user (i, (int *)A(arg)))
+				return -EFAULT;
 			return 0;
 		}
 	}

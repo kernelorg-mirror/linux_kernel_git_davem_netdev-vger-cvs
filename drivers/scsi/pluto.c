@@ -304,7 +304,10 @@ static int pluto_encode_addr(Scsi_Cmnd *SCpnt, u16 *addr)
 }
 
 #ifdef MODULE
+
 Scsi_Host_Template driver_template = PLUTO;
 
 #include "scsi_module.c"
+
+EXPORT_NO_SYMBOLS;
 #endif /* MODULE */
