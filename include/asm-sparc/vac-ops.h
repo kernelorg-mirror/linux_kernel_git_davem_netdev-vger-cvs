@@ -95,9 +95,6 @@ struct sun4c_vac_props {
 
 extern struct sun4c_vac_props sun4c_vacinfo;
 
-extern void sun4c_flush_context(void);
-extern void sun4c_flush_segment(unsigned long segment);
-extern void sun4c_flush_page(unsigned long page);
 extern void sun4c_flush_all(void);
 
 /* sun4c_enable_vac() enables the sun4c virtual address cache. */
@@ -124,18 +121,50 @@ extern __inline__ void sun4c_disable_vac(void)
   sun4c_vacinfo.on = 0;
 }
 
-/* Various one-shot VAC entry flushes on the Sun4c */
-#define stg0a(addr, asi) __asm__ __volatile__("sta %%g0, [%0] %1\n\t" : : \
-                                              "r" ((addr)), "i" ((asi)));
+extern unsigned long sun4c_ctxflush;
+extern unsigned long sun4c_segflush;
+extern unsigned long sun4c_pgflush;
 
-/* Hardware assisted flushes */
-#define sun4c_hwflush_context(addr) stg0a((addr), ASI_HWFLUSHCONTEXT)
-#define sun4c_hwflush_segment(addr) stg0a((addr), ASI_HWFLUSHSEG)
-#define sun4c_hwflush_page(addr)    stg0a((addr), ASI_HWFLUSHPAGE)
+extern void sun4c_ctxflush_hw64KB16B(void);
+extern void sun4c_ctxflush_hw64KB32B(void);
+extern void sun4c_ctxflush_sw64KB16B(void);
+extern void sun4c_ctxflush_sw64KB32B(void);
 
-/* Software flushes */
-#define sun4c_swflush_context(addr) stg0a((addr), ASI_FLUSHCTX)
-#define sun4c_swflush_segment(addr) stg0a((addr), ASI_FLUSHSEG)
-#define sun4c_swflush_page(addr)    stg0a((addr), ASI_FLUSHPG)
+extern void sun4c_segflush_hw64KB16B(void);
+extern void sun4c_segflush_hw64KB32B(void);
+extern void sun4c_segflush_sw64KB16B(void);
+extern void sun4c_segflush_sw64KB32B(void);
+
+extern void sun4c_pgflush_hw64KB16B(void);
+extern void sun4c_pgflush_hw64KB32B(void);
+extern void sun4c_pgflush_sw64KB16B(void);
+extern void sun4c_pgflush_sw64KB32B(void);
+
+/* These do indirect calls to the in-line assembly routines
+ * in s4ctlb.S, see that file for more answers.
+ */
+extern inline void sun4c_flush_context(void)
+{
+	__asm__ __volatile__("jmpl %0, %%l4\n\t"
+			     "nop\n\t" : :
+			     "r" (sun4c_ctxflush) :
+			     "l4", "l6", "l7", "memory");
+}
+
+extern inline void sun4c_flush_segment(unsigned long segment)
+{
+	__asm__ __volatile__("jmpl %0, %%l4\n\t"
+			     "or %1, %%g0, %%l2\n\t" : :
+			     "r" (sun4c_segflush), "r" (segment) :
+			     "l2", "l4", "l6", "l7", "memory");
+}
+
+extern inline void sun4c_flush_page(unsigned long page)
+{
+	__asm__ __volatile__("jmpl %0, %%l4\n\t"
+			     "or %1, %%g0, %%l2\n\t" : :
+			     "r" (sun4c_pgflush), "r" (page) :
+			     "l2", "l4", "l6", "l7", "memory");
+}
 
 #endif /* !(_SPARC_VAC_OPS_H) */

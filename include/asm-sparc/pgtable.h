@@ -69,7 +69,7 @@ extern pgd_t swapper_pg_dir[1024];
 /* Page table for 0-4MB for everybody, on the Sparc this
  * holds the same as on the i386.
  */
-extern unsigned long pg0[1024];
+extern pte_t pg0[1024];
 
 extern unsigned long ptr_in_current_pgd;
 
@@ -99,39 +99,7 @@ extern unsigned long ptr_in_current_pgd;
 #define __S110	0
 #define __S111	0
 
-/* Contexts on the Sparc. */
-#define MAX_CTXS 256
-#define NO_CTX   0xffff     /* In tss.context means task has no context currently */
-extern struct task_struct * ctx_tasks[MAX_CTXS];
-extern int ctx_tasks_last_frd;
-
 extern int num_contexts;
-
-/* This routine allocates a new context.  And 'p' must not be 'current'! */
-extern inline int alloc_mmu_ctx(struct task_struct *p)
-{
-	int i;
-
-	for(i=0; i<num_contexts; i++)
-		if(ctx_tasks[i] == NULL) break;
-
-	if(i<num_contexts) {
-		p->tss.context = i;
-		ctx_tasks[i] = p;
-		return i;
-	}
-
-	/* Have to free one up */
-	ctx_tasks_last_frd++;
-	if(ctx_tasks_last_frd >= num_contexts) ctx_tasks_last_frd=0;
-	/* Right here is where we invalidate the user mappings that were
-	 * present.  TODO
-	 */
-        ctx_tasks[ctx_tasks_last_frd]->tss.context = NO_CTX;
-	ctx_tasks[ctx_tasks_last_frd] = p;
-	p->tss.context = ctx_tasks_last_frd;
-	return ctx_tasks_last_frd;
-}
 
 /*
  * BAD_PAGETABLE is used when we need a bogus page-table, while
@@ -145,7 +113,6 @@ extern pte_t * __bad_pagetable(void);
 
 extern unsigned long __zero_page(void);
 
-
 #define BAD_PAGETABLE __bad_pagetable()
 #define BAD_PAGE __bad_page()
 #define ZERO_PAGE __zero_page()
@@ -155,7 +122,6 @@ extern unsigned long __zero_page(void);
 
 /* to align the pointer to a pointer address */
 #define PTR_MASK          (~(sizeof(void*)-1))
-
 
 #define SIZEOF_PTR_LOG2   2
 
@@ -171,15 +137,12 @@ extern unsigned long (*pgd_page)(pgd_t);
  * all the pages since not all can be loaded at once in the mmu.
  *
  * Actually on the SRMMU things do work exactly like the i386, the
- * page tables live in real physical ram, no funky TLB buisness.  But
- * we have to do lots of flushing. And we have to update the root level
- * page table pointer for this process if it has a context.
+ * page tables live in real physical ram, no funky TLB buisness.
  */
 
 extern void (*sparc_update_rootmmu_dir)(struct task_struct *, pgd_t *pgdir);
 
-#define SET_PAGE_DIR(tsk,pgdir) \
-do { sparc_update_rootmmu_dir(tsk, pgdir); } while (0)
+#define SET_PAGE_DIR(tsk,pgdir) sparc_update_rootmmu_dir(tsk, pgdir)
        
 /* to find an entry in a page-table */
 #define PAGE_PTR(address) \
@@ -281,229 +244,53 @@ extern pmd_t * (*pmd_alloc)(pgd_t *, unsigned long);
 
 extern void (*pgd_free)(pgd_t *);
 
-/* A page directory on the sun4c needs 16k, thus we request an order of
- * two.
- *
- * I need 16k for a sun4c page table, so I use kmalloc since kmalloc_init()
- * is called before pgd_alloc ever is (I think).
- */
-
 extern pgd_t * (*pgd_alloc)(void);
 
-/* Provide translation from a virtual address to a physical address
- * and the other way around.
- */
-extern unsigned long (*sparc_virt_to_phys)(unsigned long virt_addr);
-extern unsigned long (*sparc_phys_to_virt)(unsigned long phys_addr);
+/* Fault handler stuff... */
+#define FAULT_CODE_PROT     0x1
+#define FAULT_CODE_WRITE    0x2
+#define FAULT_CODE_USER     0x4
+extern int (*get_fault_info)(unsigned long *, unsigned long *, unsigned long);
+extern void (*update_mmu_cache)(struct vm_area_struct *vma, unsigned long address, pte_t pte);
 
 extern int invalid_segment;
-
-/* pseg allocation helper routines */
-extern inline void sun4c_psegadd_free(unsigned char pseg)
-{
-	unsigned char entry = 0;
-
-	while((psegfree[entry]!=invalid_segment) && (entry < invalid_segment))
-		entry++;
-
-	if(entry == invalid_segment)
-		panic("sun4ctlb: Could not add to free list");
-
-	psegfree[entry] = pseg;
-}
-
-extern inline void sun4c_psegadd_locked(unsigned char pseg, unsigned long vaddr)
-{
-	unsigned char entry = 0;
-
-	for(entry=0; entry<invalid_segment; entry++) {
-		if(pseglock[entry] == pseg) {
-			pseglock_owners[entry]++;
-			return;
-		}
-	}
-
-	entry=0;
-	while((pseglock[entry]!=invalid_segment) && (entry < invalid_segment))
-		entry++;
-
-	if(entry == invalid_segment)
-		panic("sun4ctlb: Could not add to locked list");
-
-	pseglock[entry]=pseg;
-	pseglock_owners[entry]++;
-
-	/* Distribute to every context. */
-	for(entry=0; entry<num_contexts; entry++)
-		prom_putsegment(entry, vaddr, pseg);
-}
-
-extern inline unsigned char sun4c_psegdel_locked(unsigned char pseg, unsigned long vaddr)
-{
-	unsigned long addr, limit;
-	unsigned char entry = 0;
-	int this_context, citr;
-
-	while((pseglock[entry] != pseg) && (entry < invalid_segment))
-		entry++;
-
-	if(entry == invalid_segment)
-		panic("sun4ctlb: Count not delete from locked list");
-
-	pseglock_owners[entry]--;
-
-	if(pseglock_owners[entry]==0) {
-		unsigned char eitr;
-
-#if 0
-		printk("entry<%d>epseg<%d>", entry, pseglock[entry]);
-#endif
-		/* Update locked table */
-		pseglock[entry] = invalid_segment;
-		for(eitr=entry; pseglock[eitr+1] != invalid_segment; eitr++)
-			pseglock[eitr] = pseglock[eitr+1];
-
-		/* Unmap in every context. */
-		this_context = get_context();
-		for(citr=0; citr < num_contexts; citr++) {
-			sun4c_flush_context();
-			set_context(citr);
-
-#if 0
-			printk("c<%d>\n", citr);
-#endif
-			/* Avoid VAC flush bombings later on */
-			sun4c_flush_segment(vaddr);
-
-			addr = vaddr;
-			limit = vaddr + SUN4C_REAL_PGDIR_SIZE;
-			while(addr < limit) {
-				put_pte(addr, 0x0);
-				addr += PAGE_SIZE;
-			}
-			put_segmap(vaddr, invalid_segment);
-		}
-		sun4c_flush_context();
-		set_context(this_context);
-#if 0
-		printk("tc<%d>", this_context);
-#endif
-
-		/* Each hardware pseg has to be accounted
-		 * for _somewhere_, this is very important
-		 * since if this rule is not abided by,
-		 * pseg's will start to disappear and thus
-		 * confuse the pseg allocate/deallocate
-		 * routines to no end.  Add to free table.
-		 */
-		sun4c_psegadd_free(pseg);
-	}
-	return entry;
-}
-
-/* 1=locked 0=nope */
-extern inline int sun4c_pseglocked(unsigned char pseg)
-{
-	unsigned char entry;
-
-	for(entry=0; entry<invalid_segment; entry++) {
-		if(pseglock[entry]==pseg) {
-			return 1;
-		} else if(pseglock[entry]==invalid_segment) {
-			return 0;
-		}
-	}
-	return 0;
-}
-
-/* Sun4c specific routines.  They can stay inlined. */
-extern inline int alloc_sun4c_pseg(unsigned long address)
-{
-	unsigned char pitr, pseg, this_ctx, jmp_ctx;
-
-	this_ctx = get_context();
-	/* Check free pseg table first */
-	if(psegfree[0]!=invalid_segment) {
-		/* This is the easy case. */
-		pseg = psegfree[0];
-		pitr=0;
-		do {
-			psegfree[pitr] = psegfree[pitr+1];
-		} while(psegfree[pitr+1] != invalid_segment);
-		/* Add to used list */
-		pitr=0;
-		while(psegused[pitr]!=invalid_segment)
-			pitr++;
-		psegused[pitr]=pseg;
-		pseg_maps[pitr]= (address&PSMAP_VADDR_MASK) |
-			(this_ctx&PSMAP_CTX_MASK);
-		return pseg;
-	}
-
-	/* Oh well, have to take one out of used list */
-	pseg = psegused[psegu_oldest];
-	jmp_ctx = (pseg_maps[psegu_oldest] & PSMAP_CTX_MASK);
-
-	/* Go to where the pseg is mapped. */
-	sun4c_flush_context();
-	set_context(jmp_ctx);
-
-	/* Flush and take away mapping */
-	sun4c_flush_segment((pseg_maps[psegu_oldest]&PSMAP_VADDR_MASK));
-	put_segmap((pseg_maps[psegu_oldest]&PSMAP_VADDR_MASK),
-		   invalid_segment);
-
-	/* Return to origional context */
-	sun4c_flush_context();
-	set_context(this_ctx);
-
-	/* Make new pseg_map entry */
-	pseg_maps[psegu_oldest] = (address & PSMAP_VADDR_MASK) |
-		(this_ctx & PSMAP_CTX_MASK);
-	psegu_oldest=((psegu_oldest+1)&invalid_segment);
-	while(psegused[psegu_oldest]==invalid_segment)
-		psegu_oldest=((psegu_oldest+1)&invalid_segment);
-
-	return pseg;
-}
-
-/*
- * This is only ever called when the sun4c page fault routines run
- * so we can keep this here as the srmmu code will never get to it.
- */
-extern inline void update_mmu_cache(struct vm_area_struct * vma,
-	unsigned long address, pte_t pte)
-{
-  unsigned long clr_addr;
-  int segmap;
-
-  segmap = (int) get_segmap(address & SUN4C_REAL_PGDIR_MASK);
-  if(segmap == invalid_segment) {
-	  segmap = alloc_sun4c_pseg(address);
-	  /* We got a segmap, clear all the pte's in it. */
-	  clr_addr=(address&SUN4C_REAL_PGDIR_MASK);
-	  while(clr_addr<((address&SUN4C_REAL_PGDIR_MASK)+SUN4C_REAL_PGDIR_SIZE)) {
-		  put_pte(clr_addr, 0);
-		  clr_addr+=PAGE_SIZE;
-	  }
-  }
-
-  /* If this is the first time we are faulting for a vmmap area,
-   * update tlb_vmmap for the low-level tlb replacement routine.
-   */
-  if(address > SUN4C_VMALLOC_START) {
-	  tlb_vmmap[((address - SUN4C_VMALLOC_START) & 255)] =
-		  (pte_val(pte) & 0xffff);
-  }
-
-  /* Finally, load the pte */
-  put_pte((address & PAGE_MASK), pte_val(pte));
-  return;
-
-}
 
 #define SWP_TYPE(entry) (((entry) >> 1) & 0x7f)
 #define SWP_OFFSET(entry) ((entry) >> 8)
 #define SWP_ENTRY(type,offset) (((type) << 1) | ((offset) << 8))
+
+struct ctx_list {
+	struct ctx_list *next;
+	struct ctx_list *prev;
+	unsigned char ctx_number;
+	struct task_struct *ctx_task; /* Who has it now, if not free */
+};
+
+extern struct ctx_list *ctx_list_pool;  /* Dynamically allocated */
+extern struct ctx_list ctx_free;        /* Head of free list */
+extern struct ctx_list ctx_used;        /* Head of used contexts list */
+
+extern inline void remove_from_ctx_list(struct ctx_list *entry)
+{
+	entry->next->prev = entry->prev;
+	entry->prev->next = entry->next;
+}
+
+extern inline void add_to_ctx_list(struct ctx_list *head, struct ctx_list *entry)
+{
+	entry->next = head;
+	(entry->prev = head->prev)->next = entry;
+	head->prev = entry;
+}
+
+extern inline void add_to_free_ctxlist(struct ctx_list *entry)
+{
+	add_to_ctx_list(&ctx_free, entry);
+}
+
+extern inline void add_to_used_ctxlist(struct ctx_list *entry)
+{
+	add_to_ctx_list(&ctx_used, entry);
+}
 
 #endif /* !(_SPARC_PGTABLE_H) */

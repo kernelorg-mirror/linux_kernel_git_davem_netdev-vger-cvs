@@ -26,16 +26,14 @@ struct new_stat {
 	unsigned short st_rdev;
 	unsigned short __pad2;
 	unsigned long  st_size;
-	unsigned long  st_blksize;
-	unsigned long  st_blocks;
 	unsigned long  st_atime;
 	unsigned long  __unused1;
 	unsigned long  st_mtime;
 	unsigned long  __unused2;
 	unsigned long  st_ctime;
-	unsigned long  __unused3;
-	unsigned long  __unused4;
-	unsigned long  __unused5;
+	unsigned long  st_blksize;
+	unsigned long  st_blocks;
+	unsigned long  __unused5[2];
 };
 
 #endif

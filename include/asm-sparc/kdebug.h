@@ -53,7 +53,6 @@ extern struct kernel_debug *linux_dbvec;
 /* Use this macro in C-code to enter the debugger. */
 extern __inline__ void sp_enter_debugger(void)
 {
-	printk("Entering debugger in file %s line %d\n", __FILE__, __LINE__);
 	__asm__ __volatile__("jmpl %0, %%o7\n\t"
 			     "nop\n\t" : :
 			     "r" (linux_dbvec) : "o7", "memory");

@@ -24,13 +24,23 @@
 
 #define  IOBASE_VADDR   0xfe000000  /* Base for mapping pages */
 #define  IOBASE_LEN     0x00100000  /* Length of the IO area */
+#define  IOBASE_END     0xfe100000
 #define  DVMA_VADDR     0xfff00000  /* Base area of the DVMA on suns */
 #define  DVMA_LEN       0x00040000  /* Size of the DVMA address space */
+#define  DVMA_END       0xfff40000
 
 /* On sun4m machines we need per-cpu virtual areas */
 #define  PERCPU_VADDR   0xff000000  /* Base for per-cpu virtual mappings */
 #define  PERCPU_ENTSIZE 0x00100000
 #define  PERCPU_LEN     ((PERCPU_ENTSIZE*NCPUS))
+
+/* On the sun4c the PERCPU area is unused, thus we lock a segmap there
+ * for the purposes of locking down dma pages, thus providing a software
+ * IOMMU.
+ */
+#define SWIOMMU_VADDR   0xff000000  /* Base address */
+#define SWIOMMU_LEN     0x00040000  /* One virtual segment */
+#define SWIOMMU_END     0xff040000
 
 /* per-cpu offsets */
 #define  PERCPU_TBR_OFFSET      0x00000      /* %tbr, mainly used for identification. */
