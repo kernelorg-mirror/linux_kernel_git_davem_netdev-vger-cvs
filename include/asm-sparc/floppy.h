@@ -66,6 +66,8 @@ static struct sun_floppy_ops sun_fdops;
 #define fd_cacheflush(addr, size) /* nothing... */
 #define fd_request_irq()          sun_fd_request_irq()
 #define fd_free_irq()             /* nothing... */
+#define fd_dma_mem_alloc(size)    ((unsigned long) vmalloc(size))
+#define fd_dma_mem_free(addr,size) (vfree((void *)(addr)))
 
 #define FLOPPY_MOTOR_MASK         0x10
 
@@ -343,5 +345,16 @@ static int sun_floppy_init(void)
 no_sun_fdc:
 	return -1;
 }
+
+static int sparc_eject(void)
+{
+	set_dor(0, ~0, 0x90);
+	udelay(500);
+	set_dor(0, ~0x90, 0);
+	udelay(500);
+	return 0;
+}
+
+#define fd_eject(drive) sparc_eject()
 
 #endif /* !(__ASM_SPARC_FLOPPY_H) */
