@@ -925,7 +925,7 @@ static int unix_sendmsg(struct socket *sock, struct msghdr *msg, int len, int no
 			}
 			return err;
 		}
-		size=skb_tailroom(skb);		/* If we dropped back on a limit then our skb is smaller */
+		size = min(size, skb_tailroom(skb));	/* If we dropped back on a limit then our skb is smaller */
 
 		skb->sk=sk;
 		skb->free=1;
