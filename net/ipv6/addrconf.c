@@ -5,7 +5,7 @@
  *	Authors:
  *	Pedro Roque		<roque@di.fc.ul.pt>	
  *
- *	$Id: addrconf.c,v 1.29 1997-12-01 03:04:13 freitag Exp $
+ *	$Id: addrconf.c,v 1.30 1997-12-09 17:12:47 freitag Exp $
  *
  *	This program is free software; you can redistribute it and/or
  *      modify it under the terms of the GNU General Public License
@@ -1406,8 +1406,11 @@ void addrconf_cleanup(void)
 	 */
 
 	for (i=0; i < IN6_ADDR_HSIZE; i++) {
-		for (idev = inet6_dev_lst[i]; idev; idev = idev->next)
+		struct inet6_dev *next;
+		for (idev = inet6_dev_lst[i]; idev; idev = next) {
+			next = idev->next;
 			addrconf_ifdown(idev->dev);	
+		}
 	}
 
 	/*
