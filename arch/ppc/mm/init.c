@@ -1,5 +1,5 @@
 /*
- *  $Id: init.c,v 1.122 1998/09/18 09:15:06 paulus Exp $
+ *  $Id: init.c,v 1.123 1998/09/19 19:03:55 geert Exp $
  *
  *  PowerPC version 
  *    Copyright (C) 1995-1996 Gary Thomas (gdt@linuxppc.org)
@@ -244,19 +244,19 @@ void show_mem(void)
 			if ( (p->processor != NO_PROC_ID) &&
 			     (p == current_set[p->processor]) )
 			
+			if ( p == last_task_used_math )
+			{
+				iscur = 1;
+				printk("last math");
+			}			
 #else		
 			if ( p == current )
 #endif /* __SMP__ */
 			{
-				iscur = 1;
-				printk("current");
-			}
-			if ( p == last_task_used_math )
-			{
 				if ( iscur )
 					printk(",");
-				printk("last math");
-			}			
+				printk("current");
+			}
 			printk("\n");
 		}
 	}

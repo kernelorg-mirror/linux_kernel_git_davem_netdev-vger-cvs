@@ -1,5 +1,5 @@
 /*
- * $Id: locks.c,v 1.17 1998/03/26 22:19:38 cort Exp $
+ * $Id: locks.c,v 1.18 1998/07/28 03:50:27 cort Exp $
  *
  * Locks for smp ppc 
  * 
@@ -18,7 +18,7 @@
 #define DEBUG_LOCKS 1
 
 #undef INIT_STUCK
-#define INIT_STUCK 10000
+#define INIT_STUCK 50000
 
 void _spin_lock(spinlock_t *lock)
 {

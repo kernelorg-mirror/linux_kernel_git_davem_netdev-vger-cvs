@@ -1,7 +1,7 @@
 /*
  *  arch/ppc/kernel/head.S
  *
- *  $Id: head.S,v 1.107 1998/09/25 19:48:52 paulus Exp $
+ *  $Id: head.S,v 1.108 1998/10/06 03:12:30 cort Exp $
  *
  *  PowerPC version 
  *    Copyright (C) 1995-1996 Gary Thomas (gdt@linuxppc.org)
@@ -1643,20 +1643,13 @@ start_here:
 	ori	r2,r2,current_set@l
 	addi	r2,r2,4
 	lwz	r2,0(r2)
-	/* stack */
-	addi	r1,r2,TASK_UNION_SIZE
-	li	r0,0
-	stwu	r0,-STACK_FRAME_OVERHEAD(r1)
+	
 	b	10f
 99:	
 #endif /* __SMP__ */
 	/* ptr to current */
 	lis	r2,init_task_union@h
 	ori	r2,r2,init_task_union@l
-	/* stack */
-	addi	r1,r2,TASK_UNION_SIZE
-	li	r0,0
-	stwu	r0,-STACK_FRAME_OVERHEAD(r1)
 	/* Clear out the BSS */
 	lis	r11,_end@ha
 	addi	r11,r11,_end@l
@@ -1674,7 +1667,12 @@ start_here:
 2:
 #ifdef __SMP__	
 10:
-#endif /* __SMP__ */	
+#endif /* __SMP__ */
+	
+	/* stack */
+	addi	r1,r2,TASK_UNION_SIZE
+	li	r0,0
+	stwu	r0,-STACK_FRAME_OVERHEAD(r1)
 	
 /*
  * Decide what sort of machine this is and initialize the MMU.

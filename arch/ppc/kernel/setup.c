@@ -1,5 +1,5 @@
 /*
- * $Id: setup.c,v 1.103 1998/09/18 09:14:56 paulus Exp $
+ * $Id: setup.c,v 1.104 1998/10/06 03:13:02 cort Exp $
  * Common prep/pmac/chrp boot and setup code.
  */
 
@@ -345,12 +345,12 @@ int get_cpuinfo(char *buffer)
 	unsigned long i;
 	
 #ifdef __SMP__
-	extern unsigned long cpu_present_map;	
+	extern volatile unsigned long cpu_callin_map[NR_CPUS];
 	extern struct cpuinfo_PPC cpu_data[NR_CPUS];
 #define GET_PVR ((long int)(cpu_data[i].pvr))
 #define CD(x) (cpu_data[i].x)
 #else
-#define cpu_present_map 1L
+extern volatile unsigned long cpu_callin_map[NR_CPUS] = {1,0,};
 #define smp_num_cpus 1
 #define GET_PVR ((long int)_get_PVR())
 #define CD(x) (x)
@@ -358,7 +358,7 @@ int get_cpuinfo(char *buffer)
 
 	for ( i = 0; i < smp_num_cpus ; i++ )
 	{
-		if ( ! ( cpu_present_map & (1<<i) ) )
+		if ( ! ( cpu_callin_map[i] ) )
 			continue;
 		if ( i )
 			len += sprintf(len+buffer,"\n");
