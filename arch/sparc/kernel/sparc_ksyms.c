@@ -1,4 +1,4 @@
-/* $Id: sparc_ksyms.c,v 1.37 1997-01-17 21:36:14 davem Exp $
+/* $Id: sparc_ksyms.c,v 1.38 1997-01-23 05:22:16 mvachhar Exp $
  * arch/sparc/kernel/ksyms.c: Sparc specific ksyms support.
  *
  * Copyright (C) 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -95,6 +95,7 @@ EXPORT_SYMBOL(auxio_register);
 EXPORT_SYMBOL(request_fast_irq);
 EXPORT_SYMBOL(sparc_alloc_io);
 EXPORT_SYMBOL(sparc_free_io);
+EXPORT_SYMBOL(io_remap_page_range);
 EXPORT_SYMBOL(mmu_v2p);
 EXPORT_SYMBOL(mmu_unlockarea);
 EXPORT_SYMBOL(mmu_lockarea);
