@@ -1,4 +1,4 @@
-/* $Id: central.c,v 1.2 1997-08-09 03:29:06 davem Exp $
+/* $Id: central.c,v 1.3 1997-08-12 14:51:55 davem Exp $
  * central.c: Central FHC driver for Sunfire/Starfire/Wildfire.
  *
  * Copyright (C) 1997 David S. Miller (davem@caip.rutgers.edu)
@@ -51,7 +51,7 @@ unsigned long central_probe(unsigned long memory_start)
 	memory_start += sizeof(struct linux_fhc);
 	memory_start = long_align(memory_start);
 
-	prom_printf("fhc[%p] ");
+	prom_printf("fhc[%p] ", fhc);
 
 	/* First init central. */
 	central_bus->child = fhc;
@@ -75,7 +75,7 @@ unsigned long central_probe(unsigned long memory_start)
 	prom_getstring(fnode, "name", namebuf, sizeof(namebuf));
 	strcpy(fhc->prom_name, namebuf);
 
-	prom_printf("cnode[%x] fnode[%x] init_fhc_ranges\n");
+	prom_printf("cnode[%x] fnode[%x] init_fhc_ranges\n", cnode, fnode);
 	prom_fhc_ranges_init(fnode, fhc);
 
 	/* Finally, map in FHC register set.  (From the prtconf dumps
