@@ -1,4 +1,4 @@
-/* $Id: string.h,v 1.20 1996-09-07 06:15:46 davem Exp $
+/* $Id: string.h,v 1.21 1996-09-07 19:02:09 davem Exp $
  * string.h: External definitions for optimized assembly string
  *           routines for the Linux Kernel.
  *
@@ -65,6 +65,25 @@
 				retval = __strncmp(s, d, count);		\
 	retval;									\
 })		
+#endif
+
+#if 0 /* Planning stage, part 3. */
+#define __HAVE_ARCH_MEMSCAN
+
+#define memscan(addr, c, size)							\
+({										\
+	extern void *__memscan_zero(void *addr, size_t size);			\
+	extern void *__memscan_generic(void *addr, int c, size_t size);		\
+	void *retval;								\
+										\
+	if(__builtin_constant_p(c) && !c)					\
+		retval = __memscan_zero(addr, size);				\
+	else									\
+		retval = __memscan_generic(addr, c, size);			\
+										\
+	retval;									\
+})
+
 #endif
 
 #endif /* !(__SPARC_STRING_H__) */
