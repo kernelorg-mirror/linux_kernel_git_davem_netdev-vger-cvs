@@ -73,9 +73,6 @@ else
   ifeq ($(CONFIG_PARPORT_PC),m)
     M_OBJS += parport_pc.o
   endif
-  ifeq ($(CONFIG_PARPORT_AX),m)
-    M_OBJS += parport_ax.o
-  endif
   ifeq ($(CONFIG_PARPORT_AMIGA),m)
     M_OBJS += parport_amiga.o
   endif

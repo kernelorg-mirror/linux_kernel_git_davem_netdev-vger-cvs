@@ -1,4 +1,4 @@
-/* $Id: parport.h,v 1.1 1999-07-30 09:31:08 davem Exp $
+/* $Id: parport.h,v 1.2 1999-07-31 04:48:13 ecd Exp $
  * parport.h: sparc64 specific parport initialization and dma.
  *
  * Copyright (C) 1999  Eddie C. Dost  (ecd@skynet.be)
@@ -10,18 +10,21 @@
 #include <asm/ebus.h>
 #include <asm/ns87303.h>
 
-static struct linux_ebus_dma *sparc_ebus_dmas[PARPORT_MAX];
+#undef HAVE_SLOW_DEVICES
+
+#define PARPORT_PC_MAX_PORTS	PARPORT_MAX
+
+static struct linux_ebus_dma *sparc_ebus_dmas[PARPORT_PC_MAX_PORTS];
 
 static __inline__ void
 reset_dma(unsigned int dmanr)
 {
 	unsigned int dcsr;
 
-	dcsr = readl(&sparc_ebus_dmas[dmanr]->dcsr) & EBUS_DCSR_INT_EN;
 	writel(EBUS_DCSR_RESET, &sparc_ebus_dmas[dmanr]->dcsr);
-
-	dcsr |= EBUS_DCSR_BURST_SZ_16 | EBUS_DCSR_TCI_DIS |
-	        EBUS_DCSR_EN_CNT;
+	udelay(1);
+	dcsr = EBUS_DCSR_BURST_SZ_16 | EBUS_DCSR_TCI_DIS |
+	       EBUS_DCSR_EN_CNT;
 	writel(dcsr, &sparc_ebus_dmas[dmanr]->dcsr);
 }
 
@@ -41,14 +44,21 @@ disable_dma(unsigned int dmanr)
 	unsigned int dcsr;
 
 	dcsr = readl(&sparc_ebus_dmas[dmanr]->dcsr);
-	while (dcsr & EBUS_DCSR_DRAIN)
+	if (dcsr & EBUS_DCSR_EN_DMA) {
+		while (dcsr & EBUS_DCSR_DRAIN) {
+			udelay(1);
+			dcsr = readl(&sparc_ebus_dmas[dmanr]->dcsr);
+		}
+		dcsr &= ~(EBUS_DCSR_EN_DMA);
+		writel(dcsr, &sparc_ebus_dmas[dmanr]->dcsr);
+
 		dcsr = readl(&sparc_ebus_dmas[dmanr]->dcsr);
-	dcsr &= ~(EBUS_DCSR_EN_DMA);
-	if (dcsr & EBUS_DCSR_ERR_PEND) {
-		reset_dma(dmanr);
-		dcsr &= ~(EBUS_DCSR_ERR_PEND);
+		if (dcsr & EBUS_DCSR_ERR_PEND) {
+			reset_dma(dmanr);
+			dcsr &= ~(EBUS_DCSR_ERR_PEND);
+		}
+		writel(dcsr, &sparc_ebus_dmas[dmanr]->dcsr);
 	}
-	writel(dcsr, &sparc_ebus_dmas[dmanr]->dcsr);
 }
 
 static __inline__ void
@@ -86,13 +96,24 @@ set_dma_count(unsigned int dmanr, unsigned int count)
 static __inline__ int
 get_dma_residue(unsigned int dmanr)
 {
-	return readl(&sparc_ebus_dmas[dmanr]->dbcr);
+	unsigned int dcsr;
+	int res;
+
+	res = readl(&sparc_ebus_dmas[dmanr]->dbcr);
+	if (res != 0) {
+		dcsr = readl(&sparc_ebus_dmas[dmanr]->dcsr);
+		reset_dma(dmanr);
+		writel(dcsr, &sparc_ebus_dmas[dmanr]->dcsr);
+	}
+	return res;
 }
 
 static int __init probe_one_port(unsigned long int base,
 				 unsigned long int base_hi,
 				 int irq, int dma);
 static int __init parport_pc_init_pci(int irq, int dma);
+
+static int user_specified __initdata = 0;
 
 int __init
 parport_pc_init(int *io, int *io_hi, int *irq, int *dma)
@@ -114,6 +135,7 @@ parport_pc_init(int *io, int *io_hi, int *irq, int *dma)
 				sparc_ebus_dmas[count] =
 						(struct linux_ebus_dma *)
 							edev->base_address[2];
+				reset_dma(count);
 
 				/* Enable ECP, set bit 2 of the CTR first */
 				outb(0x04, base + 0x02);
