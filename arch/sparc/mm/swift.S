@@ -1,4 +1,4 @@
-/* $Id: swift.S,v 1.2 1999-10-09 05:32:16 zaitcev Exp $
+/* $Id: swift.S,v 1.3 1999-11-14 06:13:56 zaitcev Exp $
  * swift.S: MicroSparc-II mmu/cache operations.
  *
  * Copyright (C) 1999 David S. Miller (davem@redhat.com)
@@ -23,6 +23,31 @@
 
 	.text
 	.align	4
+
+#if 1	/* XXX screw this, I can't get the VAC flushes working
+	 * XXX reliably... -DaveM
+	 */
+	.globl	swift_flush_cache_all, swift_flush_cache_mm
+	.globl	swift_flush_cache_range, swift_flush_cache_page
+	.globl	swift_flush_page_for_dma, swift_flush_chunk
+	.globl	swift_flush_page_to_ram
+
+swift_flush_cache_all:
+swift_flush_cache_mm:
+swift_flush_cache_range:
+swift_flush_cache_page:
+swift_flush_page_for_dma:
+swift_flush_chunk:
+swift_flush_page_to_ram:
+	sethi	%hi(0x2000), %o0
+1:	subcc	%o0, 0x10, %o0
+	sta	%g0, [%o0] ASI_M_TXTC_TAG
+	sta	%g0, [%o0] ASI_M_DATAC_TAG
+	bne	1b
+	 nop
+	retl
+	 nop
+#else
 
 	.globl	swift_flush_cache_all
 swift_flush_cache_all:
@@ -54,12 +79,19 @@ swift_flush_cache_mm:
 	lda	[%g7] ASI_M_MMUREGS, %g5
 	sta	%g2, [%g7] ASI_M_MMUREGS
 
+#if 1
+	sethi	%hi(0x2000), %o0
+1:	subcc	%o0, 0x10, %o0
+	sta	%g0, [%o0] ASI_M_FLUSH_CTX
+	bne	1b
+	 nop
+#else
 	clr	%o0
 	or	%g0, 2048, %g7
 	or	%g0, 2048, %o1
 	add	%o1, 2048, %o2
 	add	%o2, 2048, %o3
-	add	%o3, 2048 + 16, %o4
+	mov	16, %o4
 	add	%o4, 2048, %o5
 	add	%o5, 2048, %g2
 	add	%g2, 2048, %g3
@@ -74,6 +106,7 @@ swift_flush_cache_mm:
 	subcc	%g7, 32, %g7
 	bne	1b
 	 add	%o0, 32, %o0
+#endif
 
 	mov	SRMMU_CTX_REG, %g7
 	sta	%g5, [%g7] ASI_M_MMUREGS
@@ -89,7 +122,7 @@ swift_flush_cache_range:
 	sub	%o2, %o1, %o2
 	sethi	%hi(4096), %o3
 	cmp	%o2, %o3
-	bg	swift_flush_cache_mm
+	bgu	swift_flush_cache_mm
 	 nop
 	b	70f
 	 nop
@@ -114,6 +147,13 @@ swift_flush_cache_page:
 	sta	%g2, [%g7] ASI_M_MMUREGS
 
 	andn	%o1, (PAGE_SIZE - 1), %o1
+#if 1
+	sethi	%hi(0x1000), %o0
+1:	subcc	%o0, 0x10, %o0
+	sta	%g0, [%o1 + %o0] ASI_M_FLUSH_PAGE
+	bne	1b
+	 nop
+#else
 	or	%g0, 512, %g7
 	or	%g0, 512, %o0
 	add	%o0, 512, %o2
@@ -133,6 +173,7 @@ swift_flush_cache_page:
 	subcc	%g7, 16, %g7
 	bne	1b
 	 add	%o1, 16, %o1
+#endif
 
 	mov	SRMMU_CTX_REG, %g7
 	sta	%g5, [%g7] ASI_M_MMUREGS
@@ -154,6 +195,13 @@ swift_flush_page_for_dma:
 swift_flush_chunk:
 swift_flush_page_to_ram:
 	andn	%o0, (PAGE_SIZE - 1), %o1
+#if 1
+	sethi	%hi(0x1000), %o0
+1:	subcc	%o0, 0x10, %o0
+	sta	%g0, [%o1 + %o0] ASI_M_FLUSH_PAGE
+	bne	1b
+	 nop
+#else
 	or	%g0, 512, %g7
 	or	%g0, 512, %o0
 	add	%o0, 512, %o2
@@ -173,8 +221,10 @@ swift_flush_page_to_ram:
 	subcc	%g7, 16, %g7
 	bne	1b
 	 add	%o1, 16, %o1
+#endif
 	retl
 	 nop
+#endif
 
 	.globl	swift_flush_sig_insns
 swift_flush_sig_insns:
@@ -208,10 +258,18 @@ swift_flush_tlb_page:
 #ifndef __SMP__
 	cmp	%o3, -1
 	be	swift_flush_tlb_page_out
+	 nop
 #endif
-	 lda	[%g1] ASI_M_MMUREGS, %g5
+#if 1
+	mov	0x400, %o1
+	sta	%g0, [%o1] ASI_M_FLUSH_PROBE	
+#else
+	lda	[%g1] ASI_M_MMUREGS, %g5
 	sta	%o3, [%g1] ASI_M_MMUREGS
+	sta	%g0, [%o1] ASI_M_FLUSH_PAGE	/* rem. virt. cache. prot. */
 	sta	%g0, [%o1] ASI_M_FLUSH_PROBE
+	sta	%g5, [%g1] ASI_M_MMUREGS
+#endif
 swift_flush_tlb_page_out:
 	retl
-	 sta	%g5, [%g1] ASI_M_MMUREGS
+	 nop
