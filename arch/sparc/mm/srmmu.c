@@ -1,4 +1,4 @@
-/* $Id: srmmu.c,v 1.179 1999-01-21 13:32:33 davem Exp $
+/* $Id: srmmu.c,v 1.180 1999-01-22 08:29:43 davem Exp $
  * srmmu.c:  SRMMU specific routines for memory management.
  *
  * Copyright (C) 1995 David S. Miller  (davem@caip.rutgers.edu)
@@ -12,6 +12,7 @@
 #include <linux/mm.h>
 #include <linux/malloc.h>
 #include <linux/vmalloc.h>
+#include <linux/pagemap.h>
 #include <linux/init.h>
 
 #include <asm/page.h>
