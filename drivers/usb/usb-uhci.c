@@ -3048,7 +3048,7 @@ uhci_pci_probe (struct pci_dev *dev, const struct pci_device_id *id)
 
 /*-------------------------------------------------------------------------*/
 
-static struct pci_device_id __devinitdata uhci_pci_ids [] = { {
+static const struct pci_device_id __devinitdata uhci_pci_ids [] = { {
 
 	/* handle any USB UHCI controller */
 	class: 		((PCI_CLASS_SERIAL_USB << 8) | 0x00),

@@ -2825,7 +2825,7 @@ ohci_pci_resume (struct pci_dev *dev)
 
 /*-------------------------------------------------------------------------*/
 
-static struct pci_device_id __devinitdata ohci_pci_ids [] = { {
+static const struct pci_device_id __devinitdata ohci_pci_ids [] = { {
 
 	/*
 	 * AMD-756 [Viper] USB has a serious erratum when used with
