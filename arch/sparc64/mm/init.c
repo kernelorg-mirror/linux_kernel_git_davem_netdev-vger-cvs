@@ -1,4 +1,4 @@
-/*  $Id: init.c,v 1.89 1998-07-02 05:24:11 ecd Exp $
+/*  $Id: init.c,v 1.90 1998-07-04 12:36:01 ecd Exp $
  *  arch/sparc64/mm/init.c
  *
  *  Copyright (C) 1996,1997 David S. Miller (davem@caip.rutgers.edu)
@@ -908,7 +908,6 @@ extern unsigned long free_area_init(unsigned long, unsigned long);
 __initfunc(unsigned long 
 paging_init(unsigned long start_mem, unsigned long end_mem))
 {
-	extern unsigned long phys_base;
 	extern void setup_tba(void);
 	extern pmd_t swapper_pmd_dir[1024];
 	extern unsigned long irq_init(unsigned long start_mem, unsigned long end_mem);

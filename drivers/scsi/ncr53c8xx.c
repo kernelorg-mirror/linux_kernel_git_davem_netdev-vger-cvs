@@ -318,7 +318,7 @@ typedef	int		vm_size_t;
 #include <asm/irq.h>
 #define remap_pci_mem(base, size)	((vm_offset_t) __va(base))
 #define unmap_pci_mem(vaddr, size)
-#define pcivtophys(p)			((p) & pci_dvma_mask)
+#define pcivtophys(p)			(virt_to_busmem(p))
 #else	/* __sparc__ */
 #define pcivtophys(p)			(p)
 #ifndef NCR_IOMAPPED

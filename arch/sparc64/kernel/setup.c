@@ -1,4 +1,4 @@
-/*  $Id: setup.c,v 1.22 1998-07-01 15:39:36 jj Exp $
+/*  $Id: setup.c,v 1.23 1998-07-04 12:35:58 ecd Exp $
  *  linux/arch/sparc64/kernel/setup.c
  *
  *  Copyright (C) 1995,1996  David S. Miller (davem@caip.rutgers.edu)
@@ -236,7 +236,7 @@ extern int root_mountflags;
 char saved_command_line[256];
 char reboot_command[256];
 
-unsigned long phys_base;
+extern unsigned long phys_base;
 
 static struct pt_regs fake_swapper_regs = { { 0, }, 0, 0, 0, 0 };
 
