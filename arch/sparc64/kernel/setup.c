@@ -1,4 +1,4 @@
-/*  $Id: setup.c,v 1.59 2001-02-13 01:16:44 davem Exp $
+/*  $Id: setup.c,v 1.60 2001-03-01 23:05:59 davem Exp $
  *  linux/arch/sparc64/kernel/setup.c
  *
  *  Copyright (C) 1995,1996  David S. Miller (davem@caip.rutgers.edu)
@@ -253,7 +253,7 @@ int prom_callback(long *args)
 		unsigned long tte;
 
 		tte = args[3];
-		prom_printf("%lx ", (tte & _PAGE_SOFT2) >> 50);
+		prom_printf("%lx ", (tte & 0x07FC000000000000) >> 50);
 
 		args[2] = 2;
 		args[args[1] + 3] = 0;
