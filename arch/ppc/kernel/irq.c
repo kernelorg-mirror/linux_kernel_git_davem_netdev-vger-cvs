@@ -97,7 +97,6 @@ void (*unmask_irq)(unsigned int irq_nr);
 
 /* prep */
 #define PREP_IRQ_MASK	(((unsigned int)cached_A1)<<8) | (unsigned int)cached_21
-extern unsigned long route_pci_interrupts(void);
 
 /* pmac */
 #define IRQ_FLAG	((unsigned *)0xf3000020)
@@ -803,7 +802,6 @@ __initfunc(void init_IRQ(void))
 		unmask_irq = i8259_unmask_irq;
 		
 		i8259_init();
-		route_pci_interrupts();
 		/*
 		 * According to the Carolina spec from ibm irqs 0,1,2, and 8
 		 * must be edge triggered.  Also, the pci intrs must be level
