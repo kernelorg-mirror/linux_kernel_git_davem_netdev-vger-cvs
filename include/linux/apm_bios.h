@@ -15,7 +15,7 @@
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
  * General Public License for more details.
  *
- * $Id: apm_bios.h,v 0.9 1995/03/09 13:50:05 sfr Exp $
+ * $Id: apm_bios.h,v 1.1 1996/01/03 03:08:49 davem Exp $
  */
 
 typedef unsigned short	apm_event_t;
@@ -80,8 +80,6 @@ extern void		apm_bios_init(void);
 
 extern int		apm_register_callback(int (*callback)(apm_event_t));
 extern void		apm_unregister_callback(int (*callback)(apm_event_t));
-
-extern int		apm_proc(char *);
 
 extern int		apm_display_blank(void);
 extern int		apm_display_unblank(void);

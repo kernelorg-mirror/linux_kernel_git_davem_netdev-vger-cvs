@@ -64,6 +64,8 @@ static struct symbol_table net_syms = {
 	X(memcpy_fromiovec),
 	X(sock_setsockopt),
 	X(sock_getsockopt),
+	X(sk_alloc),
+	X(sk_free),
 	X(sock_wake_async),
 	X(sock_alloc_send_skb),
 	X(skb_recv_datagram),
@@ -166,6 +168,7 @@ static struct symbol_table net_syms = {
 	X(n_tty_ioctl),
 	X(tty_register_ldisc),
 	X(kill_fasync),
+	X(arp_query),
 #ifdef CONFIG_FIREWALL
 	X(call_in_firewall),
 	X(call_out_firewall),

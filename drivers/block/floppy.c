@@ -1130,7 +1130,7 @@ static inline void perpendicular_mode(void)
 
 	if (FDCS->perp_mode == perp_mode)
 		return;
-	if (FDCS->version >= FDC_82077_ORIG && FDCS->has_fifo) {
+	if (FDCS->version >= FDC_82072A && FDCS->has_fifo) {
 		output_byte(FD_PERPENDICULAR);
 		output_byte(perp_mode);
 		FDCS->perp_mode = perp_mode;
@@ -1732,7 +1732,12 @@ static void reset_fdc(void)
 	fd_outb(0x0, FD_STATUS);
 	udelay(10);
 #else
-	if (FDCS->version >= FDC_82077)
+
+	/* Pseudo-DMA may intercept 'reset finished' interrupt.  */
+	/* Irrelevant for systems with true DMA (i386).          */
+	fd_disable_dma();
+
+	if (FDCS->version >= FDC_82072A)
 		fd_outb(0x80 | (FDCS->dtr &3), FD_STATUS);
 	else {
 		fd_outb(FDCS->dor & ~0x04, FD_DOR);
@@ -3765,8 +3770,10 @@ static char get_fdc_version(void)
 	output_byte(FD_VERSION);
 	r = result();
 	if ((r == 1) && (reply_buffer[0] == 0x80)){
-		printk("FDC %d is a 82072\n",fdc);
-		return FDC_82072;		/* 82072 doesn't know VERSION */
+		printk(KERN_INFO "FDC %d is a 82072A\n", fdc);
+		return FDC_82072A;	/* Pre-1991 82077 or 82072A as found
+					 * on Sparcs. These doesn't know 
+					 * LOCK/UNLOCK */
 	}
 	if ((r != 1) || (reply_buffer[0] != 0x90)) {
 		printk("FDC init: VERSION: unexpected return of %d bytes.\n", r);
@@ -3944,7 +3951,9 @@ int floppy_init(void)
 	blk_dev[MAJOR_NR].request_fn = DEVICE_REQUEST;
 	reschedule_timeout(MAXTIMEOUT, "floppy init", MAXTIMEOUT);
 
+#ifdef __sparc__
 	fdc_cfg = (0x40 | 0x10); /* ImplSeek+Polling+FIFO */
+#endif
 
 	config_types();
 
@@ -4004,12 +4013,7 @@ int floppy_init(void)
 		 * properly, so force a reset for the standard FDC clones,
 		 * to avoid interrupt garbage.
 		 */
-#ifdef __sparc__
-		/* Fact 1. SS-IPC with 82072 has fifo. */
-		FDCS->has_fifo = 1;
-#else
-		FDCS->has_fifo = FDCS->version >= FDC_82077_ORIG;
-#endif
+		FDCS->has_fifo = FDCS->version >= FDC_82072A;
 		user_reset_fdc(-1,FD_RESET_ALWAYS,0);
 	}
 	fdc=0;

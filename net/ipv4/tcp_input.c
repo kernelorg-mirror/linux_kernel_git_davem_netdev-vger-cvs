@@ -755,12 +755,14 @@ static int tcp_ack(struct sock *sk, struct tcphdr *th, u32 ack, int len)
 	/* 
 	 *	See if we can take anything off of the retransmit queue.
 	 */
-   
-	while(sk->send_head != NULL) 
-	{
+
+	for (;;) {
+		struct sk_buff * skb = sk->send_head;
+		if (!skb)
+			break;
+
 		/* Check for a bug. */
-		if (sk->send_head->link3 &&
-		    after(sk->send_head->end_seq, sk->send_head->link3->end_seq)) 
+		if (skb->link3 && after(skb->end_seq, skb->link3->end_seq)) 
 			printk("INET: tcp.c: *** bug send_list out of order.\n");
 			
 		/*
@@ -768,78 +770,57 @@ static int tcp_ack(struct sock *sk, struct tcphdr *th, u32 ack, int len)
 		 *	discard it as it's confirmed to have arrived the other end.
 		 */
 		 
-		if (before(sk->send_head->end_seq, ack+1)) 
-		{
-			struct sk_buff *oskb;	
-			if (sk->retransmits) 
-			{	
-				/*
-				 *	We were retransmitting.  don't count this in RTT est 
-				 */
-				flag |= 2;
+		if (after(skb->end_seq, ack))
+			break;
 
-				/*
-				 * even though we've gotten an ack, we're still
-				 * retransmitting as long as we're sending from
-				 * the retransmit queue.  Keeping retransmits non-zero
-				 * prevents us from getting new data interspersed with
-				 * retransmissions.
-				 */
-
-				if (sk->send_head->link3)	/* Any more queued retransmits? */
-					sk->retransmits = 1;
-				else
-					sk->retransmits = 0;
-			}
-  			/*
-			 * Note that we only reset backoff and rto in the
-			 * rtt recomputation code.  And that doesn't happen
-			 * if there were retransmissions in effect.  So the
-			 * first new packet after the retransmissions is
-			 * sent with the backoff still in effect.  Not until
-			 * we get an ack from a non-retransmitted packet do
-			 * we reset the backoff and rto.  This allows us to deal
-			 * with a situation where the network delay has increased
-			 * suddenly.  I.e. Karn's algorithm. (SIGCOMM '87, p5.)
-			 */
-
+		if (sk->retransmits) 
+		{	
 			/*
-			 *	We have one less packet out there. 
+			 *	We were retransmitting.  don't count this in RTT est 
 			 */
+			flag |= 2;
+		}
+
+		if ((sk->send_head = skb->link3) == NULL)
+		{
+			sk->send_tail = NULL;
+			sk->retransmits = 0;
+		}
+		/*
+		 * Note that we only reset backoff and rto in the
+		 * rtt recomputation code.  And that doesn't happen
+		 * if there were retransmissions in effect.  So the
+		 * first new packet after the retransmissions is
+		 * sent with the backoff still in effect.  Not until
+		 * we get an ack from a non-retransmitted packet do
+		 * we reset the backoff and rto.  This allows us to deal
+		 * with a situation where the network delay has increased
+		 * suddenly.  I.e. Karn's algorithm. (SIGCOMM '87, p5.)
+		 */
+
+		/*
+		 *	We have one less packet out there. 
+		 */
 			 
-			if (sk->packets_out > 0) 
-				sk->packets_out --;
+		if (sk->packets_out > 0) 
+			sk->packets_out --;
 
-			oskb = sk->send_head;
-
-			if (!(flag&2)) 	/* Not retransmitting */
-				tcp_rtt_estimator(sk,oskb);
-			flag |= (2|4);	/* 2 is really more like 'don't adjust the rtt 
-					   In this case as we just set it up */
-			cli();
-			oskb = sk->send_head;
-			IS_SKB(oskb);
-			sk->send_head = oskb->link3;
-			if (sk->send_head == NULL) 
-			{
-				sk->send_tail = NULL;
-			}
+		if (!(flag&2)) 	/* Not retransmitting */
+			tcp_rtt_estimator(sk,skb);
+		flag |= (2|4);	/* 2 is really more like 'don't adjust the rtt 
+				   In this case as we just set it up */
+		IS_SKB(skb);
 
 		/*
 		 *	We may need to remove this from the dev send list. 
 		 */
-
-			if (oskb->next)
-				skb_unlink(oskb);
-			sti();
-			kfree_skb(oskb, FREE_WRITE); /* write. */
-			if (!sk->dead)
-				sk->write_space(sk);
-		}
-		else
-		{
-			break;
-		}
+		cli();
+		if (skb->next)
+			skb_unlink(skb);
+		sti();
+		kfree_skb(skb, FREE_WRITE); /* write. */
+		if (!sk->dead)
+			sk->write_space(sk);
 	}
 
 	/*
@@ -1184,6 +1165,31 @@ static int tcp_fin(struct sk_buff *skb, struct sock *sk, struct tcphdr *th)
 }
 
 /*
+ * Add a sk_buff to the TCP receive queue, calculating
+ * the ACK sequence as we go..
+ */
+static inline void tcp_insert_skb(struct sk_buff * skb, struct sk_buff_head * list)
+{
+	struct sk_buff * prev, * next;
+	u32 seq;
+
+	/*
+	 * Find where the new skb goes.. (This goes backwards,
+	 * on the assumption that we get the packets in order)
+	 */
+	seq = skb->seq;
+	prev = list->prev;
+	next = (struct sk_buff *) list;
+	for (;;) {
+		if (prev == (struct sk_buff *) list || !after(prev->seq, seq))
+			break;
+		next = prev;
+		prev = prev->prev;
+	}
+	__skb_insert(skb, prev, next, list);
+}
+
+/*
  * Called for each packet when we find a new ACK endpoint sequence in it
  */
 static inline u32 tcp_queue_ack(struct sk_buff * skb, struct sock * sk)
@@ -1196,48 +1202,28 @@ static inline u32 tcp_queue_ack(struct sk_buff * skb, struct sock * sk)
 	if (skb->h.th->fin)
 		tcp_fin(skb,sk,skb->h.th);
 	return skb->end_seq;
-}
-	  
+}	
 
-/*
- * Add a sk_buff to the TCP receive queue, calculating
- * the ACK sequence as we go..
- */
 static void tcp_queue(struct sk_buff * skb, struct sock * sk,
 	struct tcphdr *th, unsigned long saddr)
 {
-	struct sk_buff_head * list = &sk->receive_queue;
-	struct sk_buff * next;
 	u32 ack_seq;
 
-	/*
-	 * Find where the new skb goes.. (This goes backwards,
-	 * on the assumption that we get the packets in order)
-	 */
-	next = list->prev;
-	while (next != (struct sk_buff *) list) {
-		if (!after(next->seq, skb->seq))
-			break;
-		next = next->prev;
-	}
-	/*
-	 * put it after the packet we found (which
-	 * may be the list-head, but that's fine).
-	 */
-	__skb_append(next, skb, list);
-	next = skb->next;
-
+	tcp_insert_skb(skb, &sk->receive_queue);
 	/*
 	 * Did we get anything new to ack?
 	 */
 	ack_seq = sk->acked_seq;
 	if (!after(skb->seq, ack_seq) && after(skb->end_seq, ack_seq)) {
+		struct sk_buff_head * list = &sk->receive_queue;
+		struct sk_buff * next;
 		ack_seq = tcp_queue_ack(skb, sk);
 
 		/*
 		 * Do we have any old packets to ack that the above
 		 * made visible? (Go forward from skb)
 		 */
+		next = skb->next;
 		while (next != (struct sk_buff *) list) {
 			if (after(next->seq, ack_seq))
 				break;
@@ -1472,11 +1458,42 @@ static inline void tcp_urg(struct sock *sk, struct tcphdr *th, unsigned long len
 }
 
 /*
+ * This should be a bit smarter and remove partially
+ * overlapping stuff too, but this should be good
+ * enough for any even remotely normal case (and the
+ * worst that can happen is that we have a few
+ * unnecessary packets in the receive queue).
+ *
+ * This function is never called with an empty list..
+ */
+static inline void tcp_remove_dups(struct sk_buff_head * list)
+{
+	struct sk_buff * next = list->next;
+
+	for (;;) {
+		struct sk_buff * skb = next;
+		next = next->next;
+		if (next == (struct sk_buff *) list)
+			break;
+		if (before(next->end_seq, skb->end_seq)) {
+			__skb_unlink(next, list);
+			kfree_skb(next, FREE_READ);
+			next = skb;
+			continue;
+		}
+		if (next->seq != skb->seq)
+			continue;
+		__skb_unlink(skb, list);
+		kfree_skb(skb, FREE_READ);
+	}
+}
+
+/*
  * Throw out all unnecessary packets: we've gone over the
  * receive queue limit. This shouldn't happen in a normal
  * TCP connection, but we might have gotten duplicates etc.
  */
-static inline void tcp_forget_unacked(struct sk_buff_head * list)
+static void prune_queue(struct sk_buff_head * list)
 {
 	for (;;) {
 		struct sk_buff * skb = list->prev;
@@ -1484,53 +1501,15 @@ static inline void tcp_forget_unacked(struct sk_buff_head * list)
 		/* gone through it all? */
 		if (skb == (struct sk_buff *) list)
 			break;
-		if (skb->acked)
-			break;
-		__skb_unlink(skb, list);
-	}
-}
-
-/*
- * This should be a bit smarter and remove partially
- * overlapping stuff too, but this should be good
- * enough for any even remotely normal case (and the
- * worst that can happen is that we have a few
- * unnecessary packets in the receive queue).
- */
-static inline void tcp_remove_dups(struct sk_buff_head * list)
-{
-	struct sk_buff * skb = list->next;
-
-	for (;;) {
-		struct sk_buff * next;
-
-		if (skb == (struct sk_buff *) list)
-			break;
-		next = skb->next;
-		if (next->seq == skb->seq) {
-			if (before(next->end_seq, skb->end_seq)) {
-				__skb_unlink(next, list);
-				continue;
-			}
+		if (!skb->acked) {
 			__skb_unlink(skb, list);
+			kfree_skb(skb, FREE_READ);
+			continue;
 		}
-		skb = next;
+		tcp_remove_dups(list);
+		break;
 	}
 }
-
-static void prune_queue(struct sk_buff_head * list)
-{
-	/*
-	 * Throw out things we haven't acked.
-	 */
-	tcp_forget_unacked(list);
-
-	/*
-	 * Throw out duplicates
-	 */
-	tcp_remove_dups(list);
-}
-
 
 /*
  *	A TCP packet has arrived.

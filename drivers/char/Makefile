@@ -145,6 +145,7 @@ endif
 
 ifdef CONFIG_APM
 LX_OBJS += apm_bios.o
+M = y
 endif
 
 ifdef M
