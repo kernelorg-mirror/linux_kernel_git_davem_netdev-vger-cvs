@@ -2,7 +2,7 @@
  * sound/awe_wave.c
  *
  * The low level driver for the AWE32/Sound Blaster 32 wave table synth.
- *   version 0.4.2b; Oct. 1, 1997
+ *   version 0.4.2c; Oct. 7, 1997
  *
  * Copyright (C) 1996,1997 Takashi Iwai
  *
@@ -280,6 +280,7 @@ static struct MiscModeDef {
 	{AWE_DEFAULT_PRESET, TRUE}, /* def_preset */
 	{AWE_DEFAULT_BANK, TRUE}, /* def_bank */
 	{AWE_DEFAULT_DRUM, TRUE}, /* def_drum */
+	{FALSE, TRUE}, /* toggle_drum_bank */
 };
 
 static int misc_modes[AWE_MD_END];
@@ -550,17 +551,17 @@ int attach_awe(void)
 	INIT_TABLE(samples, max_samples, AWE_MAX_SAMPLES, awe_sample_list);
 	INIT_TABLE(infos, max_infos, AWE_MAX_INFOS, awe_voice_list);
 
-	if (num_synths >= MAX_SYNTH_DEV)
-		printk("AWE32 Error: too many synthesizers\n");
+	if (my_dev=sound_alloc_synthdev())
+		printk(KERN_WARNING "AWE32 Error: too many synthesizers\n");
 	else {
 		voice_alloc = &awe_operations.alloc;
 		voice_alloc->max_voice = awe_max_voices;
-		synth_devs[my_dev=num_synths++] = &awe_operations;
+		synth_devs[my_dev] = &awe_operations;
 	}
 
 #ifdef CONFIG_AWE32_MIXER
-	if (num_mixers < MAX_MIXER_DEV) {
-		mixer_devs[my_mixerdev=num_mixers++] = &awe_mixer_operations;
+	if (my_mixerdev=sound_alloc_mixerdev()) {
+		mixer_devs[my_mixerdev] = &awe_mixer_operations;
 	}
 #endif
 
@@ -2480,6 +2481,9 @@ awe_controller(int dev, int voice, int ctrl_num, int value)
 	switch (ctrl_num) {
 	case CTL_BANK_SELECT: /* MIDI control #0 */
 		DEBUG(2,printk("AWE32: [bank(%d) %d]\n", voice, value));
+		if (MULTI_LAYER_MODE() && IS_DRUM_CHANNEL(voice) &&
+		    !misc_modes[AWE_MD_TOGGLE_DRUM_BANK])
+			break;
 		cinfo->bank = value;
 		if (cinfo->bank == AWE_DRUM_BANK)
 			DRUM_CHANNEL_ON(cinfo->channel);

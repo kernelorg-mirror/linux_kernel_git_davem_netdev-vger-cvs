@@ -1,3 +1,7 @@
+ver.0.4.2c
+	- Add a mode to enable drum channel toggle via bank number
+	  change.
+
 ver.0.4.2b
 	- Clear voice position after note on
 	- Change nrvoices according to the current playing mode
