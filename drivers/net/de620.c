@@ -1,4 +1,3 @@
-
 /*
  *	de620.c $Revision: 1.40 $ BETA
  *

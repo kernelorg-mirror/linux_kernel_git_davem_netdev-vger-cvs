@@ -1,4 +1,3 @@
-
 /*  PPP for Linux
  *
  *  Michael Callahan <callahan@maths.ox.ac.uk>

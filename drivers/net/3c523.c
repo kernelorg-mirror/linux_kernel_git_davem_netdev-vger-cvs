@@ -1,4 +1,3 @@
-
 /*
 net-3-driver for the 3c523 Etherlink/MC card (i82586 Ethernet chip)
 

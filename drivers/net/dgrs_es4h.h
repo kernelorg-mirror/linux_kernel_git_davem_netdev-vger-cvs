@@ -1,4 +1,3 @@
-
 /************************************************************************/
 /*									*/
 /*	es4h.h:	Hardware definition of the ES/4h Ethernet Switch, from	*/

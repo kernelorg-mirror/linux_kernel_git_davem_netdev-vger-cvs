@@ -1,4 +1,3 @@
-
 /*
  *	i82596 ethernet controller bits and structures (little endian)
  *

@@ -1,4 +1,3 @@
-
 /***    ltpc.c -- a driver for the LocalTalk PC card.
  *
  *      Copyright (c) 1995,1996 Bradford W. Johnson <johns393@maroon.tc.umn.edu>

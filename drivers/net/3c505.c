@@ -1,4 +1,3 @@
-
 /*
  * Linux ethernet device driver for the 3Com Etherlink Plus (3C505)
  *      By Craig Southeren, Juha Laiho and Philip Blundell

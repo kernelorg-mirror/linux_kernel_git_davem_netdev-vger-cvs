@@ -1,4 +1,3 @@
-
 /*
  * Equalizer Load-balancer for serial network interfaces.
  *

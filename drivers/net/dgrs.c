@@ -1,4 +1,3 @@
-
 /*
  *	Digi RightSwitch SE-X loadable device driver for Linux
  *

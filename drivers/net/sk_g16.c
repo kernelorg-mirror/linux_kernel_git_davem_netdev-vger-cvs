@@ -1,4 +1,3 @@
-
 /*-
  * Copyright (C) 1994 by PJD Weichmann & SWS Bern, Switzerland
  *
