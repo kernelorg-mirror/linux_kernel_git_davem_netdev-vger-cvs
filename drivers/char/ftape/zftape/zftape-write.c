@@ -16,20 +16,16 @@
  the Free Software Foundation, 675 Mass Ave, Cambridge, MA 02139, USA.
 
  *
- * $Source: /homes/cvs/ftape-stacked/ftape/zftape/zftape-write.c,v $
- * $Revision: 1.3 $
- * $Date: 1997/11/06 00:50:29 $
+ * $Source: /vger/u4/cvs/linux/drivers/char/ftape/zftape/zftape-write.c,v $
+ * $Revision: 1.1 $
+ * $Date: 1997/11/30 04:14:51 $
  *
  *      This file contains the writing code
  *      for the QIC-117 floppy-tape driver for Linux.
  */
 
-#include <linux/config.h>
 #include <linux/errno.h>
 #include <linux/mm.h>
-#ifdef CONFIG_KERNELD
-#include <linux/kerneld.h>
-#endif
 
 #include <linux/zftape.h>
 

@@ -30,8 +30,8 @@
 #include <linux/signal.h>
 #include <linux/major.h>
 #include <linux/malloc.h>
-#ifdef CONFIG_KERNELD
-#include <linux/kerneld.h>
+#ifdef CONFIG_KMOD
+#include <linux/kmod.h>
 #endif
 #include <linux/fcntl.h>
 #include <linux/wrapper.h>
@@ -52,8 +52,8 @@
 #include "../zftape/zftape_syms.h"
 
 char zft_src[] __initdata = "$Source: /vger/u4/cvs/linux/drivers/char/ftape/zftape/zftape-init.c,v $";
-char zft_rev[] __initdata = "$Revision: 1.2 $";
-char zft_dat[] __initdata = "$Date: 1998/02/08 07:59:44 $";
+char zft_rev[] __initdata = "$Revision: 1.3 $";
+char zft_dat[] __initdata = "$Date: 1998/03/08 05:51:12 $";
 
 #if LINUX_VERSION_CODE >= KERNEL_VER(2,1,18)
 MODULE_AUTHOR("(c) 1996, 1997 Claus-Justus Heine "
@@ -391,7 +391,7 @@ struct zft_cmpr_ops *zft_cmpr_unregister(void)
 int zft_cmpr_lock(int try_to_load)
 {
 	if (zft_cmpr_ops == NULL) {
-#ifdef CONFIG_KERNELD
+#ifdef CONFIG_KMOD
 		if (try_to_load) {
 			request_module("zft-compressor");
 			if (zft_cmpr_ops == NULL) {

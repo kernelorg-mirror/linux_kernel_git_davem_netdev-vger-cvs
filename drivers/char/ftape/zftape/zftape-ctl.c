@@ -16,9 +16,9 @@
  the Free Software Foundation, 675 Mass Ave, Cambridge, MA 02139, USA.
 
  *
- * $Source: /homes/cvs/ftape-stacked/ftape/zftape/zftape-ctl.c,v $
- * $Revision: 1.2.6.2 $
- * $Date: 1997/11/14 18:07:33 $
+ * $Source: /vger/u4/cvs/linux/drivers/char/ftape/zftape/zftape-ctl.c,v $
+ * $Revision: 1.1 $
+ * $Date: 1997/11/30 04:14:44 $
  *
  *      This file contains the non-read/write zftape functions
  *      for the QIC-40/80/3010/3020 floppy-tape driver for Linux.
@@ -29,9 +29,6 @@
 #include <linux/mm.h>
 #define __NO_VERSION__
 #include <linux/module.h>
-#ifdef CONFIG_KERNELD
-#include <linux/kerneld.h>
-#endif
 #include <linux/fcntl.h>
 
 #include <linux/zftape.h>

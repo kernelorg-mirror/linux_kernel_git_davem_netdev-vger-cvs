@@ -65,7 +65,9 @@ enum
 	KERN_PRINTK,            /* sturct: control printk logging parameters */
 	KERN_NAMETRANS,		/* Name translation */
 	KERN_PPC_HTABRECLAIM,	/* turn htab reclaimation on/off on PPC */
-	KERN_PPC_ZEROPAGED	/* turn idle page zeroing on/off on PPC */
+	KERN_PPC_ZEROPAGED,	/* turn idle page zeroing on/off on PPC */
+	KERN_MODPROBE,
+	KERN_KMOD_UNLOAD_DELAY
 };
 
 
@@ -77,7 +79,9 @@ enum
 	VM_FREEPG,		/* struct: Set free page thresholds */
 	VM_BDFLUSH,		/* struct: Control buffer cache flushing */
 	VM_OVERCOMMIT_MEMORY,	/* Turn off the virtual memory safety limit */
-	VM_PGT_CACHE,		/* struct: Set page table cache parameters */
+	VM_BUFFERMEM,		/* struct: Set cache memory thresholds */
+	VM_PAGECACHE,		/* struct: Set cache memory thresholds */
+	VM_PGT_CACHE		/* struct: Set page table cache parameters */
 };
 
 

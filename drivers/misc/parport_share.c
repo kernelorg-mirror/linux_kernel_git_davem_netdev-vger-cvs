@@ -1,4 +1,4 @@
-/* $Id: parport_share.c,v 1.17 1998/03/08 05:51:47 davem Exp $
+/* $Id: parport_share.c,v 1.18 1998/03/25 13:35:18 alan Exp $
  * Parallel-port resource manager code.
  * 
  * Authors: David Campbell <campbell@tirian.che.curtin.edu.au>
@@ -28,8 +28,8 @@
 
 #include <asm/spinlock.h>
 
-#ifdef CONFIG_KERNELD
-#include <linux/kerneld.h>
+#ifdef CONFIG_KMOD
+#include <linux/kmod.h>
 #endif
 
 #undef PARPORT_PARANOID
@@ -45,7 +45,7 @@ void (*parport_probe_hook)(struct parport *port) = NULL;
 /* Return a list of all the ports we know about. */
 struct parport *parport_enumerate(void)
 {
-#ifdef CONFIG_KERNELD
+#ifdef CONFIG_KMOD
 	if (portlist == NULL) {
 #ifdef CONFIG_PARPORT_LOWLEVEL_MODULE
 		request_module("parport_lowlevel");
@@ -59,7 +59,7 @@ struct parport *parport_enumerate(void)
 		}
 #endif /* CONFIG_PNP_PARPORT_MODULE */
 	}
-#endif /* CONFIG_KERNELD */
+#endif /* CONFIG_KMOD */
 	return portlist;
 }
 

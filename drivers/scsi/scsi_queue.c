@@ -10,7 +10,6 @@
  *  we attempt to remove commands from the queue and retry them.
  */
 
-#include <linux/config.h>
 #define __NO_VERSION__
 #include <linux/module.h>
 
@@ -38,10 +37,6 @@
 #include "hosts.h"
 #include "constants.h"
 
-#ifdef CONFIG_KERNELD
-#include <linux/kerneld.h>
-#endif
-
 /*
  * TODO:
  *	1) Prevent multiple traversals of list to look for commands to
@@ -59,7 +54,7 @@
  *	7) Don't send down any more commands if the host/device is busy.
  */
 
-static const char RCSid[] = "$Header: /disks/c7/repository/linux/drivers/scsi/scsi_queue.c,v 1.1 1998/01/01 14:37:05 phil Exp $";
+static const char RCSid[] = "$Header: /vger/u4/cvs/linux/drivers/scsi/scsi_queue.c,v 1.1 1998/01/04 12:53:10 philip Exp $";
 
 /*
  * Lock used to prevent more than one process from frobbing the list at the

@@ -8,7 +8,6 @@
  *
  */
 
-#include <linux/config.h>
 #define __NO_VERSION__
 #include <linux/module.h>
 
@@ -38,10 +37,6 @@
 
 #define SHUTDOWN_SIGS	(sigmask(SIGKILL)|sigmask(SIGINT)|sigmask(SIGTERM))
 
-#ifdef CONFIG_KERNELD
-#include <linux/kerneld.h>
-#endif
-
 #ifdef DEBUG
     #define SENSE_TIMEOUT SCSI_TIMEOUT
     #define ABORT_TIMEOUT SCSI_TIMEOUT
@@ -62,7 +57,7 @@
 #define HOST_RESET_SETTLE_TIME  10*HZ
 
 
-static const char RCSid[] = "$Header: /vger/u4/cvs/linux/drivers/scsi/scsi_error.c,v 1.4 1998/02/16 16:25:08 jj Exp $";
+static const char RCSid[] = "$Header: /vger/u4/cvs/linux/drivers/scsi/scsi_error.c,v 1.5 1998/02/18 12:13:13 jj Exp $";
 
 STATIC int         scsi_check_sense (Scsi_Cmnd * SCpnt);
 STATIC int         scsi_request_sense(Scsi_Cmnd *);

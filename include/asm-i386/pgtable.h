@@ -2,8 +2,6 @@
 #define _I386_PGTABLE_H
 
 #include <linux/config.h>
-#include <asm/processor.h>
-#include <linux/tasks.h>
 
 /*
  * The Linux memory management assumes a three-level page table setup. On
@@ -14,6 +12,9 @@
  * This file contains the functions and defines necessary to modify and use
  * the i386 page table tree.
  */
+#ifndef __ASSEMBLY__
+#include <asm/processor.h>
+#include <linux/tasks.h>
 
 /* Caches aren't brain-dead on the intel. */
 #define flush_cache_all()			do { } while (0)
@@ -157,6 +158,7 @@ static inline void flush_tlb_range(struct mm_struct *mm,
 }
 #endif
 #endif
+#endif /* !__ASSEMBLY__ */
 
 
 /* Certain architectures need to do special things when pte's
@@ -184,6 +186,16 @@ static inline void flush_tlb_range(struct mm_struct *mm,
 #define PTRS_PER_PGD	1024
 #define USER_PTRS_PER_PGD	(TASK_SIZE/PGDIR_SIZE)
 
+/*
+ * pgd entries used up by user/kernel:
+ */
+
+#define USER_PGD_PTRS (PAGE_OFFSET >> PGDIR_SHIFT)
+#define KERNEL_PGD_PTRS (PTRS_PER_PGD-USER_PGD_PTRS)
+#define __USER_PGD_PTRS ((__PAGE_OFFSET >> PGDIR_SHIFT) & 0x3ff)
+#define __KERNEL_PGD_PTRS (PTRS_PER_PGD-__USER_PGD_PTRS)
+
+#ifndef __ASSEMBLY__
 /* Just any arbitrary offset to the start of the vmalloc VM area: the
  * current 8MB value just means that there will be a 8MB "hole" after the
  * physical memory until the kernel virtual memory starts.  That means that
@@ -570,6 +582,8 @@ extern inline void update_mmu_cache(struct vm_area_struct * vma,
 
 #define module_map      vmalloc
 #define module_unmap    vfree
+
+#endif /* !__ASSEMBLY__ */
 #define module_shrink	vshrink
 
 /* Needs to be defined here and not in linux/mm.h, as it is arch dependent */
