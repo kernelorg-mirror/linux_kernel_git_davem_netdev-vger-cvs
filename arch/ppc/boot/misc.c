@@ -1,7 +1,7 @@
 /*
  * misc.c
  *
- * $Id: misc.c,v 1.59 1999/03/08 23:41:22 cort Exp $
+ * $Id: misc.c,v 1.60 1999/03/08 23:46:25 cort Exp $
  * 
  * Adapted for PowerPC by Gary Thomas
  *
@@ -350,7 +350,7 @@ decompress_kernel(unsigned long load_addr, int num_words, unsigned long cksum,
 		 * we don't try this on a PReP box without OF
 		 *     -- Cort
 		 */
-		while (OFW_interface && (OFW_interface < 0x10000000) )
+		while (OFW_interface && ((unsigned long)OFW_interface < 0x10000000) )
 		{
 			/* The MMU needs to be on when we call OFW */
 			_put_MSR(orig_MSR);
