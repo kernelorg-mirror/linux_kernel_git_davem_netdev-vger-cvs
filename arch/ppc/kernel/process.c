@@ -75,8 +75,13 @@ struct task_struct *current_set[NR_CPUS] = {&init_task, };
 int
 dump_fpu(struct pt_regs *regs, elf_fpregset_t *fpregs)
 {
+#ifdef __SMP__
+	if ( regs->msr & MSR_FP )
+		smp_giveup_fpu(current);
+#else
 	if (last_task_used_math == current)
 		giveup_fpu();
+#endif	
 	memcpy(fpregs, &current->tss.fpr[0], sizeof(*fpregs));
 	return 1;
 }
@@ -167,9 +172,6 @@ switch_to(struct task_struct *prev, struct task_struct *new)
 	if ( prev->tss.regs->msr & MSR_FP )
 		smp_giveup_fpu(prev);
 
-	if ( new->tss.smp_fork_ret )
-		printk("%s/%d will clear scheduler lock (now %d)\n",
-		       current->comm,current->pid,scheduler_lock.lock);
 	/* be noisy about processor changes for debugging -- Cort */
 	if ( (new->last_processor != NO_PROC_ID) &&
 	     (new->last_processor != new->processor) )
