@@ -18,6 +18,9 @@ asmlinkage void sys_sync(void);	/* it's really int */
 extern void hard_reset_now(void);
 extern void do_unblank_screen(void);
 extern int C_A_D;
+#ifdef __sparc__
+extern int graphics_on;
+#endif
 
 int panic_timeout = 0;
 
@@ -36,6 +39,9 @@ NORET_TYPE void panic(const char * fmt, ...)
 	va_start(args, fmt);
 	vsprintf(buf, fmt, args);
 	va_end(args);
+#ifdef __sparc__
+	graphics_on = 0;
+#endif
 	printk(KERN_EMERG "Kernel panic: %s\n",buf);
 	if (current == task[0])
 		printk(KERN_EMERG "In swapper task - not syncing\n");
