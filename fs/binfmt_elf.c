@@ -413,7 +413,6 @@ do_load_elf_binary(struct linux_binprm * bprm, struct pt_regs * regs)
 	ibcs2_interpreter = 0;
 	status = 0;
 	load_addr = 0;
-	load_bias = 0;
 	elf_ex = *((struct elfhdr *) bprm->buf);	  /* exec-header */
 
 	if (elf_ex.e_ident[0] != 0x7f ||
@@ -597,14 +596,8 @@ do_load_elf_binary(struct linux_binprm * bprm, struct pt_regs * regs)
 	/* Try and get dynamic programs out of the way of the default mmap
 	   base, as well as whatever program they might try to exec.  This
 	   is because the brk will follow the loader, and is not movable.  */
-	if (elf_ex.e_type == ET_DYN) {
-#ifdef __sparc__
-		/* Damned sun4c vma hole.  */
-		load_bias = TASK_UNMAPPED_BASE - 0x10000000;
-#else
-		load_bias = 2 * TASK_SIZE / 3;
-#endif
-	}
+
+	load_bias = (elf_ex.e_type == ET_DYN ? ELF_ET_DYN_BASE : 0);
 
 	/* Now we do a little grungy work by mmaping the ELF image into
 	   the correct location in memory.  At this point, we assume that
@@ -655,11 +648,7 @@ do_load_elf_binary(struct linux_binprm * bprm, struct pt_regs * regs)
 			if (k < start_code) start_code = k;
 			k = elf_ppnt->p_vaddr + elf_ppnt->p_filesz;
 			if (k > elf_bss) elf_bss = k;
-#if 1
 			if ((elf_ppnt->p_flags & PF_X) && end_code <  k)
-#else
-			if ( !(elf_ppnt->p_flags & PF_W) && end_code <  k)
-#endif
 				end_code = k;
 			if (end_data < k) end_data = k;
 			k = elf_ppnt->p_vaddr + elf_ppnt->p_memsz;
