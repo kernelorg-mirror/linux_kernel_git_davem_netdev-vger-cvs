@@ -73,7 +73,7 @@ extern void rs_kgdb_hook(int tty_num); /* sparc/serial.c */
 unsigned int boot_flags;
 #define BOOTME_DEBUG  0x1
 #define BOOTME_SINGLE 0x2
-#define BOOTME_KGDB   0x3
+#define BOOTME_KGDB   0x4
 
 /* This routine does no error checking, make sure your string is sane
  * before calling this!
