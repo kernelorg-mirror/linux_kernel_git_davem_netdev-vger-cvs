@@ -72,6 +72,12 @@ if [ "$CONFIG_FB" = "y" ]; then
       fi
       bool '  CGsix (GX,GXplus) support' CONFIG_FB_CGSIX
     fi
+    if [ "$CONFIG_PCI" != "n" ]; then
+      bool 'PCI framebuffers' CONFIG_FB_PCI
+      if [ "$CONFIG_FB_PCI" != "n" ]; then
+        bool '  ATI Mach64 display support' CONFIG_FB_ATY
+      fi
+    fi
   fi
   tristate 'Virtual Frame Buffer support (ONLY FOR TESTING!)' CONFIG_FB_VIRTUAL
 
