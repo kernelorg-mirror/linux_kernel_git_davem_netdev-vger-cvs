@@ -663,6 +663,7 @@ static int
 sparc_console_probe(void)
 {
 	int propl, con_node, i;
+	char prop[16];
 	struct linux_sbus_device *sbdp;
 	uint fbbase = 0xb001b001;
 	int fbiospace = 0;
@@ -710,8 +711,19 @@ sparc_console_probe(void)
 	case PROM_V2:
 	case PROM_V3:
 	case PROM_P1275:
+		con_node = (*romvec->pv_v2devops.v2_inst2pkg)
+				(*romvec->pv_v2bootargs.fd_stdout);
+		propl = prom_getproperty(con_node, "device_type",
+					 prop, sizeof (prop));
+		if (propl < 0 || propl != sizeof("display")
+		    || strncmp("display", prop, sizeof("display"))) {
+			prom_printf ("console_probe: output-device is %s"
+				     " (not \"display\")\n", prop);
+			prom_halt ();
+		}
 		for_each_sbusdev(sbdp, SBus_chain) {
-			if (known_card (sbdp->prom_name))
+			if ((sbdp->prom_node == con_node)
+			    && known_card (sbdp->prom_name))
 				break;
 		}
 		if (!sbdp){
@@ -724,8 +736,7 @@ sparc_console_probe(void)
 			prom_apply_sbus_ranges (&sbdp->reg_addrs [0], sbdp->num_registers);
 			fbbase = (long) sbdp->reg_addrs [0].phys_addr;
 			fbiospace = sbdp->reg_addrs[0].which_io;
-			con_node = (*romvec->pv_v2devops.v2_inst2pkg)
-				(*romvec->pv_v2bootargs.fd_stdout);
+
 			/*
 			 * Determine the type of hardware accelerator.
 			 */
@@ -775,9 +786,11 @@ sparc_console_probe(void)
 	};
 
 	/* Get the device geometry */
-	con_linebytes = prom_getintdefault(con_node, "linebytes", 1152);
 	con_width = prom_getintdefault(con_node, "width", 1152);
 	con_height = prom_getintdefault(con_node, "height", 900);
+	con_linebytes = prom_getint(con_node, "linebytes");
+	if (con_linebytes == -1)
+		con_linebytes = con_width;
 
 	/* Currently we just support 1-bit and 8-bit depth displays */
 	if (con_type == FBTYPE_SUN2BW) {
