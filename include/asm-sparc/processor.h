@@ -1,4 +1,4 @@
-/* $Id: processor.h,v 1.66 1998-07-29 16:32:37 jj Exp $
+/* $Id: processor.h,v 1.67 1998-07-31 20:03:23 zaitcev Exp $
  * include/asm-sparc/processor.h
  *
  * Copyright (C) 1994 David S. Miller (davem@caip.rutgers.edu)
@@ -105,8 +105,6 @@ struct thread_struct {
                    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, }, \
 /* FPU status, FPU qdepth, FPU queue */ \
    0,          0,  { { 0, 0, }, }, \
-/* sstk_info */ \
-{ 0, 0, }, \
 /* flags,              current_ds, */ \
    SPARC_FLAG_KTHREAD, KERNEL_DS, \
 /* core_exec */ \
