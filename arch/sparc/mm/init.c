@@ -28,8 +28,6 @@ extern void sound_mem_init(void);
 extern void die_if_kernel(char *,struct pt_regs *,long);
 extern void show_net_buffers(void);
 
-extern int map_the_prom(int);
-
 struct sparc_phys_banks sp_banks[SPARC_PHYS_BANKS];
 
 /* The following number keeps track of which page table is to
