@@ -1,4 +1,4 @@
-# $Id: config.in,v 1.95 2000-06-19 07:14:13 anton Exp $
+# $Id: config.in,v 1.96 2000-06-20 01:10:00 anton Exp $
 # For a description of the syntax of this configuration file,
 # see the Configure script.
 #
@@ -106,22 +106,27 @@ if [ "$CONFIG_NET" = "y" ]; then
    source net/Config.in
 fi
 
-define_bool CONFIG_IDE n
-define_bool CONFIG_BLK_DEV_IDE_MODES n
-define_bool CONFIG_BLK_DEV_HD n
+# Don't frighten a common SBus user
+if [ "$CONFIG_PCI" = "y" ]; then
 
-# mainmenu_option next_comment
-# comment 'ATA/IDE/MFM/RLL support'
-#
-# tristate 'ATA/IDE/MFM/RLL support' CONFIG_IDE
-#
-# if [ "$CONFIG_IDE" != "n" ]; then
-#   source drivers/ide/Config.in
-# else
-#   define_bool CONFIG_BLK_DEV_IDE_MODES n
-#   define_bool CONFIG_BLK_DEV_HD n
-# fi
-# endmenu
+  mainmenu_option next_comment
+  comment 'ATA/IDE/MFM/RLL support'
+
+  tristate 'ATA/IDE/MFM/RLL support' CONFIG_IDE
+
+  if [ "$CONFIG_IDE" != "n" ]; then
+    source drivers/ide/Config.in
+  else
+    define_bool CONFIG_BLK_DEV_IDE_MODES n
+    define_bool CONFIG_BLK_DEV_HD n
+  fi
+  endmenu
+else
+
+  define_bool CONFIG_IDE n
+  define_bool CONFIG_BLK_DEV_IDE_MODES n
+  define_bool CONFIG_BLK_DEV_HD n
+fi
 
 mainmenu_option next_comment
 comment 'ISDN subsystem'
@@ -212,6 +217,9 @@ if [ "$CONFIG_NET" = "y" ]; then
       fi
       tristate '  Sun QuadEthernet support' CONFIG_SUNQE
       tristate '  MyriCOM Gigabit Ethernet support' CONFIG_MYRI_SBUS
+      if [ "$CONFIG_PCI" = "y" ]; then
+         tristate '3c590/3c900 series (592/595/597) "Vortex/Boomerang" support' CONFIG_VORTEX
+      fi
 
 #      bool '  FDDI driver support' CONFIG_FDDI
 #      if [ "$CONFIG_FDDI" = "y" ]; then
