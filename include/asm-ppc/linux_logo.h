@@ -44,8 +44,6 @@ unsigned char *linux_serial_image __initdata = "\n"
 " \"~^^~         ^~~^\n"
 "\n";
 
-#else
-
 /* The following created by Andrew Apted, May 1998 */
 unsigned char *linux_mda_image __initdata = "\n"
 "LINUX/PPC..........................\n"
@@ -66,6 +64,8 @@ unsigned char *linux_mda_image __initdata = "\n"
 "xxxxxxxxxxxx ########## xxxxxxxxxxxx\n"
 "xxxxxxxxxxxxx#######    xxxxxxxxxxx:\n"
 ":::::xxxxxxxx:::::::::::xxxxxx::::::\n\n";
+
+#else
 
 /* prototypes only */
 extern unsigned char linux_logo_red[];
