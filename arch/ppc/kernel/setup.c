@@ -1,5 +1,5 @@
 /*
- * $Id: setup.c,v 1.108 1998/10/10 19:04:00 davem Exp $
+ * $Id: setup.c,v 1.109 1998/10/11 17:36:00 cort Exp $
  * Common prep/pmac/chrp boot and setup code.
  */
 
@@ -511,14 +511,14 @@ identify_machine(unsigned long r3, unsigned long r4, unsigned long r5,
 		 unsigned long r6, unsigned long r7))
 {
 	extern void setup_pci_ptrs(void);
-
+	char *model;
+	
 #ifdef __SMP__
 	if ( first_cpu_booted ) return 0;
 #endif /* __SMP__ */
 	
 #ifndef CONFIG_MBX
 #ifndef CONFIG_MACH_SPECIFIC
-	char *model;
 	/* boot loader will tell us if we're APUS */
 	if ( r3 == 0x61707573 )
 	{
@@ -534,7 +534,7 @@ identify_machine(unsigned long r3, unsigned long r4, unsigned long r5,
 		have_of = 1;
 		/* ask the OF info if we're a chrp or pmac */
 		model = get_property(find_path_device("/"), "type", NULL);
-		if ( !strncmp("chrp",model,4) )
+		if ( model && !strncmp("chrp",model,4) )
 			_machine = _MACH_chrp;
 		else 
 			_machine = _MACH_Pmac;
