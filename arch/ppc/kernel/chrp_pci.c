@@ -86,6 +86,11 @@ int chrp_pcibios_write_config_dword(unsigned char bus, unsigned char dev_fn,
     return PCIBIOS_SUCCESSFUL;
 }
 
+/*
+ * use the centralized search routines in pci.c
+ * -- Cort
+ */
+#if 0
 int chrp_pcibios_find_device(unsigned short vendor, unsigned short dev_id,
 			     unsigned short index, unsigned char *bus_ptr,
 			     unsigned char *dev_fn_ptr)
@@ -130,7 +135,7 @@ int chrp_pcibios_find_class(unsigned int class_code, unsigned short index,
     }
     return PCIBIOS_DEVICE_NOT_FOUND;
 }
-
+#endif /* 0 */
 
     /*
      *  Temporary fixes for PCI devices. These should be replaced by OF query
@@ -156,7 +161,7 @@ static u_char hydra_openpic_initsenses[] __initdata = {
 __initfunc(int hydra_init(void))
 {
     u_char bus, dev;
-    if (chrp_pcibios_find_device(PCI_VENDOR_ID_APPLE,
+    if (pcibios_find_device(PCI_VENDOR_ID_APPLE,
 				 PCI_DEVICE_ID_APPLE_HYDRA, 0, &bus, &dev)
 	== PCIBIOS_SUCCESSFUL) {
 	chrp_pcibios_read_config_dword(bus, dev, PCI_BASE_ADDRESS_0,
@@ -189,7 +194,7 @@ __initfunc(int w83c553f_init(void))
     unsigned char t8;
     unsigned short t16;
     unsigned int t32;
-    if (chrp_pcibios_find_device(PCI_VENDOR_ID_WINBOND,
+    if (pcibios_find_device(PCI_VENDOR_ID_WINBOND,
 				 PCI_DEVICE_ID_WINBOND_83C553, 0, &bus, &dev)
 	== PCIBIOS_SUCCESSFUL) {
 	dev++;

@@ -330,6 +330,11 @@ int pmac_pcibios_write_config_dword(unsigned char bus, unsigned char dev_fn,
 	return PCIBIOS_SUCCESSFUL;
 }
 
+/*
+ * use the centralized search routines in pci.c
+ * -- Cort
+ */
+#if 0
 int pmac_pcibios_find_device(unsigned short vendor, unsigned short dev_id,
 			unsigned short index, unsigned char *bus_ptr,
 			unsigned char *dev_fn_ptr)
@@ -421,3 +426,4 @@ int pmac_pcibios_find_class(unsigned int class_code, unsigned short index,
 	}
 	return PCIBIOS_DEVICE_NOT_FOUND;
 }
+#endif

@@ -1,5 +1,5 @@
 /*
- * $Id: prep_pci.c,v 1.10 1997/10/17 10:59:23 cort Exp $
+ * $Id: prep_pci.c,v 1.11 1997/10/21 01:13:53 cort Exp $
  * PReP pci functions.
  * Originally by Gary Thomas
  * rewritten and updated by Cort Dougan (cort@cs.nmt.edu)
@@ -398,52 +398,6 @@ prep_pcibios_write_config_byte (unsigned char bus,
 		*ptr = _val;
 	}
 	return PCIBIOS_SUCCESSFUL;
-}
-
-int prep_pcibios_find_device (unsigned short vendor, unsigned short device_id,
-			   unsigned short index, unsigned char *bus,
-			   unsigned char *devfn)
-{
-    unsigned int curr = 0;
-    struct pci_dev *dev;
-/*printk("pcibios_find_device(): vendor %04x devid %04x index %d\n",    
-       vendor,device_id,index);*/
-    for (dev = pci_devices; dev; dev = dev->next) {
-/*printk("   dev->vendor %04x dev->device %04x\n",
-       dev->vendor,dev->device);*/
-	if (dev->vendor == vendor && dev->device == device_id) {
-	    if (curr == index) {
-		*devfn = dev->devfn;
-		*bus = dev->bus->number;
-		return PCIBIOS_SUCCESSFUL;
-	    }
-	    ++curr;
-	}
-    }
-    return PCIBIOS_DEVICE_NOT_FOUND;
-}
-
-/*
- * Given the class, find the n'th instance of that device
- * in the system.
- */
-int prep_pcibios_find_class (unsigned int class_code, unsigned short index,
-			  unsigned char *bus, unsigned char *devfn)
-{
-    unsigned int curr = 0;
-    struct pci_dev *dev;
-
-    for (dev = pci_devices; dev; dev = dev->next) {
-	if (dev->class == class_code) {
-	    if (curr == index) {
-		*devfn = dev->devfn;
-		*bus = dev->bus->number;
-		return PCIBIOS_SUCCESSFUL;
-	    }
-	    ++curr;
-	}
-    }
-    return PCIBIOS_DEVICE_NOT_FOUND;
 }
 
 __initfunc(unsigned long route_pci_interrupts(void))
