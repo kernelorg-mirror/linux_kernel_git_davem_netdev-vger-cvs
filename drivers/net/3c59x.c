@@ -1000,7 +1000,7 @@ static int __devinit vortex_probe1(struct pci_dev *pdev,
 	/* if we are a PCI driver, we store info in pdev->driver_data
 	 * instead of a module list */	
 	if (pdev)
-		pdev->driver_data = dev;
+		pci_set_drvdata(pdev, dev);
 
 	/* The lower four bits are the media type. */
 	if (dev->mem_start) {
@@ -2741,7 +2741,7 @@ static void acpi_set_WOL(struct net_device *dev)
 
 static void __devexit vortex_remove_one (struct pci_dev *pdev)
 {
-	struct net_device *dev = pdev->driver_data;
+	struct net_device *dev = pci_get_drvdata(pdev);
 	struct vortex_private *vp;
 
 	if (!dev) {
@@ -2749,7 +2749,7 @@ static void __devexit vortex_remove_one (struct pci_dev *pdev)
 		BUG();
 	}
 
-	vp = (void *)(dev->priv);
+	vp = dev->priv;
 
 	/* AKPM: FIXME: we should have
 	 *	if (vp->cb_fn_base) iounmap(vp->cb_fn_base);
