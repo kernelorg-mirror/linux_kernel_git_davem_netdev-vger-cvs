@@ -1,4 +1,4 @@
-/*  $Id: init.c,v 1.65 1998-02-01 11:15:58 ecd Exp $
+/*  $Id: init.c,v 1.66 1998-02-20 18:14:46 jj Exp $
  *  arch/sparc64/mm/init.c
  *
  *  Copyright (C) 1996,1997 David S. Miller (davem@caip.rutgers.edu)
@@ -939,7 +939,7 @@ __initfunc(void mem_init(unsigned long start_mem, unsigned long end_mem))
 	high_memory = (void *) end_mem;
 
 	start_mem = PAGE_ALIGN(start_mem);
-	num_physpages = (start_mem - PAGE_OFFSET - phys_base) >> PAGE_SHIFT;
+	num_physpages = 0;
 	
 	if (phys_base) {
 		mem_map[0].flags |= (1<<PG_skip) | (1<<PG_reserved);
