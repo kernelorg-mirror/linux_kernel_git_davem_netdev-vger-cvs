@@ -1,5 +1,5 @@
 /*
- * $Id: setup.c,v 1.155 1999/09/14 05:42:47 dmalek Exp $
+ * $Id: setup.c,v 1.156 1999/09/14 19:34:35 cort Exp $
  * Common prep/pmac/chrp boot and setup code.
  */
 
@@ -492,7 +492,11 @@ identify_machine(unsigned long r3, unsigned long r4, unsigned long r5,
 		__map_without_bats = 1;
 	}
 #else /* CONFIG_8xx */
-        _machine = _MACH_8xx;
+	int_control.int_sti = __no_use_sti;
+	int_control.int_cli = __no_use_cli;
+	int_control.int_save_flags = __no_use_save_flags;
+	int_control.int_restore_flags = __no_use_restore_flags;
+
         m8xx_init(r3, r4, r5, r6, r7);
 #endif
 
