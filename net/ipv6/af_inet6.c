@@ -7,7 +7,7 @@
  *
  *	Adapted from linux/net/ipv4/af_inet.c
  *
- *	$Id: af_inet6.c,v 1.34 1998-05-15 17:00:58 davem Exp $
+ *	$Id: af_inet6.c,v 1.35 1998-06-04 18:35:20 alan Exp $
  *
  *	This program is free software; you can redistribute it and/or
  *      modify it under the terms of the GNU General Public License
@@ -515,7 +515,7 @@ icmp_fail:
 void cleanup_module(void)
 {
 	/* First of all disallow new sockets creation. */
-	sock_unregister(AF_INET6);
+	sock_unregister(PF_INET6);
 #ifdef CONFIG_PROC_FS
 	proc_net_unregister(proc_net_raw6.low_ino);
 	proc_net_unregister(proc_net_tcp6.low_ino);
