@@ -1,4 +1,4 @@
-# $Id: Makefile,v 1.57 2000-07-15 00:04:27 davem Exp $
+# $Id: Makefile,v 1.58 2000-07-16 02:29:25 anton Exp $
 # Makefile for the linux kernel.
 #
 # Note! Dependencies are done automagically by 'make dep', which also
@@ -68,6 +68,9 @@ else
 endif
 
 check_asm: dummy
+	@if [ ! -r $(HPATH)/asm/asm_offsets.h ] ; then \
+	  touch $(HPATH)/asm/asm_offsets.h ; \
+	fi
 	@echo "/* Automatically generated. Do not edit. */" > asm_offsets.h
 	@echo "#ifndef __ASM_OFFSETS_H__" >> asm_offsets.h
 	@echo -e "#define __ASM_OFFSETS_H__\n" >> asm_offsets.h
