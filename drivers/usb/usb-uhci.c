@@ -681,7 +681,6 @@ _static int init_skel (uhci_t *s)
 	insert_td_horizontal (s, s->int_chain[5], td);
 
 	mb();
-	//uhci_show_queue(s->control_chain);   
 	dbg("init_skel exit");
 	return 0;
 
@@ -793,7 +792,6 @@ _static int uhci_submit_control_urb (urb_t *urb)
 
 	qh->hw.qh.element &= cpu_to_le32(~UHCI_PTR_TERM);
 
-	//uhci_show_queue(qh);
 	/* Start it up... put low speed first */
 	if (urb->pipe & TD_CTRL_LS)
 		insert_qh (s, s->control_chain, qh, 0);
@@ -939,7 +937,6 @@ _static int uhci_submit_bulk_urb (urb_t *urb, urb_t *bulk_urb)
 			insert_qh (s, s->chain_end, qh, 0);
 	}
 	
-	//uhci_show_queue(s->bulk_chain);
 	//dbg("uhci_submit_bulk_urb: exit\n");
 	return 0;
 }

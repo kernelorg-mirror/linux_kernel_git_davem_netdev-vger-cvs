@@ -145,16 +145,15 @@ static char sense_buffer[128] =
 static void scsi_dump(Scsi_Cmnd * SCpnt, int flag)
 {
 	int i;
-#if 0
-	unsigned char *pnt;
-#endif
 	unsigned int *lpnt;
 	struct scatterlist *sgpnt = NULL;
 	printk("use_sg: %d", SCpnt->use_sg);
 	if (SCpnt->use_sg) {
 		sgpnt = (struct scatterlist *) SCpnt->buffer;
 		for (i = 0; i < SCpnt->use_sg; i++) {
-			printk(":%p %d\n", sgpnt[i].address, sgpnt[i].length);
+			printk(":%p %d\n",
+			       (page_address(sgpnt[i].page) + sgpnt[i].offset),
+			       sgpnt[i].length);
 		};
 	} else {
 		printk("nosg: %p %p %d\n", SCpnt->request.buffer, SCpnt->buffer,
@@ -172,16 +171,6 @@ static void scsi_dump(Scsi_Cmnd * SCpnt, int flag)
 	printk("\n");
 	if (flag == 0)
 		return;
-#if 0
-	printk("\n");
-	lpnt = (unsigned int *) sgpnt[0].address;
-	for (i = 0; i < sizeof(Scsi_Cmnd) / 4 + 1; i++) {
-		if ((i & 7) == 0)
-			printk("\n");
-		printk("%x ", *lpnt++);
-	};
-	printk("\n");
-#endif
 }
 
 int scsi_debug_queuecommand(Scsi_Cmnd * SCpnt, void (*done) (Scsi_Cmnd *))
@@ -341,7 +330,8 @@ int scsi_debug_queuecommand(Scsi_Cmnd * SCpnt, void (*done) (Scsi_Cmnd *))
 		if (SCpnt->use_sg) {
 			sgcount = 0;
 			sgpnt = (struct scatterlist *) buff;
-			buff = sgpnt[sgcount].address;
+			buff = (page_address(sgpnt[sgcount].page) +
+                                sgpnt[sgcount].offset);
 			bufflen = sgpnt[sgcount].length;
 			bh = SCpnt->request.bh;
 		};
@@ -432,7 +422,8 @@ int scsi_debug_queuecommand(Scsi_Cmnd * SCpnt, void (*done) (Scsi_Cmnd *))
 				if (nbytes) {
 					if (!bh)
 						panic("Too few blocks for linked request.");
-					buff = sgpnt[sgcount].address;
+					buff = (page_address(sgpnt[sgcount].page) +
+                                                sgpnt[sgcount].offset);
 					bufflen = sgpnt[sgcount].length;
 				};
 			}
@@ -461,7 +452,8 @@ int scsi_debug_queuecommand(Scsi_Cmnd * SCpnt, void (*done) (Scsi_Cmnd *))
 			if ((bufflen >> 9) != SCpnt->request.nr_sectors)
 				panic("Trying to write wrong number of blocks\n");
 			sgpnt = (struct scatterlist *) buff;
-			buff = sgpnt[sgcount].address;
+			buff = (page_address(sgpnt[sgcount].page) +
+                                sgpnt[sgcount].offset);
 		};
 #if 0
 		if (block != *((unsigned long *) (buff + 60))) {
