@@ -1,4 +1,4 @@
-/* $Id: fb.h,v 1.17 1996-10-27 22:35:08 ecd Exp $
+/* $Id: fb.h,v 1.18 1996-11-06 01:59:11 ecd Exp $
  * fb.h: contains the definitions of the structures that various sun
  *       frame buffer can use to do console driver stuff.
  *
@@ -43,7 +43,8 @@ struct cg6_info {
 	unsigned int   *fhc;
 	struct cg6_tec *tec;
 	struct cg6_thc *thc;
-	void *dhc;
+	void           *dhc;
+	unsigned char  *rom;
 };
 
 struct tcx_info {

@@ -1,4 +1,4 @@
-/* $Id: cgsix.c,v 1.16 1996-10-12 12:37:50 davem Exp $
+/* $Id: cgsix.c,v 1.17 1996-11-06 01:59:13 ecd Exp $
  * cgsix.c: cgsix frame buffer driver
  *
  * Copyright (C) 1996 Miguel de Icaza (miguel@nuclecu.unam.mx)
@@ -268,7 +268,8 @@ cg6_mmap (struct inode *inode, struct file *file, struct vm_area_struct *vma,
 			break;
 			
 		case CG6_ROM:
-			map_size = 0;
+			map_size = PAGE_SIZE * 16;
+			map_offset = get_phys ((uint)fb->info.cg6.rom);
 			break;
 
 		case CG6_RAM:
@@ -445,7 +446,7 @@ cg6_setup (fbinfo_t *fb, int slot, uint cg6, int cg6_io)
 
 	/* Map the hardware registers */
 	cg6info->bt = sparc_alloc_io ((void *) cg6+CG6_BROOKTREE_OFFSET, 0,
-		 sizeof (struct bt_regs),"cgsix_dac", cg6_io, 0);
+		 sizeof (struct bt_regs), "cgsix_dac", cg6_io, 0);
 	cg6info->fhc = sparc_alloc_io ((void *) cg6+CG6_FHC_OFFSET, 0,
 		 sizeof (int), "cgsix_fhc", cg6_io, 0);
 	cg6info->thc = sparc_alloc_io ((void *) cg6+CG6_THC_OFFSET, 0,
@@ -456,6 +457,8 @@ cg6_setup (fbinfo_t *fb, int slot, uint cg6, int cg6_io)
 		 0x40000, "cgsix_dhc", cg6_io, 0);
 	cg6info->fbc = sparc_alloc_io ((void *) cg6+CG6_FBC_OFFSET, 0,
 		 0x1000, "cgsix_fbc", cg6_io, 0);
+	cg6info->rom = sparc_alloc_io ((void *) cg6+CG6_ROM_OFFSET, 0,
+		 0x10000, "cgsix_rom", cg6_io, 0);
 	if (!fb->base){
 		fb->base = (uint) sparc_alloc_io ((void *) cg6+CG6_RAM_OFFSET, 0,
                     fb->type.fb_size, "cgsix_ram", cg6_io, 0);
