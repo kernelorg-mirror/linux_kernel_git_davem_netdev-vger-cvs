@@ -1,5 +1,5 @@
 /*
- *	$Id: pci.h,v 1.80 1998/07/21 10:06:40 mj Exp $
+ *	$Id: pci.h,v 1.81 1998/07/26 03:00:21 davem Exp $
  *
  *	PCI defines and function prototypes
  *	Copyright 1994, Drew Eckhardt
@@ -381,6 +381,7 @@
 #define PCI_DEVICE_ID_IBM_82351		0x0022
 #define PCI_DEVICE_ID_IBM_SERVERAID	0x002e
 #define PCI_DEVICE_ID_IBM_TR_WAKE	0x003e
+#define PCI_DEVICE_ID_IBM_POWERMP	0x0046
 #define PCI_DEVICE_ID_IBM_3780IDSP	0x007d
 
 #define PCI_VENDOR_ID_WD		0x101c
