@@ -26,10 +26,12 @@
 	5/29/96: override option 'tpe-link-test?', if it is 'false', as
 		 this disables auto carrier detection on sun4m. Eddie C. Dost
 	         (ecd@skynet.be)
+1.7:
+	6/26/96: Bug fix for multiple ledmas, miguel.
 */
 #undef DEBUG_DRIVER
 static char *version =
-	"sunlance.c:v1.6 19/Apr/96 Miguel de Icaza (miguel@nuclecu.unam.mx)\n";
+	"sunlance.c:v1.7 19/Apr/96 Miguel de Icaza (miguel@nuclecu.unam.mx)\n";
 
 static char *lancestr = "LANCE";
 static char *lancedma = "LANCE DMA";
@@ -70,6 +72,9 @@ static char *lancedma = "LANCE DMA";
 #define LANCE_LOG_TX_BUFFERS 4
 #define LANCE_LOG_RX_BUFFERS 4
 #endif
+
+#define CRC_POLYNOMIAL_BE 0x04c11db7UL  /* Ethernet CRC, big endian */
+#define CRC_POLYNOMIAL_LE 0xedb88320UL  /* Ethernet CRC, little endian */
 
 #define LE_CSR0 0
 #define LE_CSR1 1
@@ -782,22 +787,77 @@ static struct enet_statistics *lance_get_stats (struct device *dev)
 	return &lp->stats;
 }
 
-static void lance_set_multicast (struct device *dev)
+/* taken from the depca driver */
+static void lance_load_multicast (struct device *dev)
 {
-#ifdef NOT_YET
 	struct lance_private *lp = (struct lance_private *) dev->priv;
 	volatile struct lance_init_block *ib = lp->init_block;
 	volatile struct lance_regs *ll = lp->ll;
+	volatile u8 *mcast_table = &ib->filter;
+	struct dev_mc_list *dmi=dev->mc_list;
+	char *addrs;
+	u16 hashcode;
+	int i, j, bit, byte;
+	s32 crc, poly = CRC_POLYNOMIAL_BE;
+	
+	/* set all multicast bits */
+	if (dev->flags & IFF_ALLMULTI){ 
+		ib->filter [0] = 0xffffffff;
+		ib->filter [1] = 0xffffffff;
+		return;
+	}
+	/* clear the multicast filter */
+	ib->filter [0] = 0;
+	ib->filter [1] = 0;
 
+	/* Add addresses */
+	for (i = 0; i < dev->mc_count; i++){
+		addrs = dmi->dmi_addr;
+		dmi   = dmi->next;
+
+		/* multicast address? */
+		if (!(*addrs & 1))
+			continue;
+		
+		crc = 0xffffffff;
+		for (byte = 0; byte < 6; byte++)
+			for (bit = *addrs++, j = 0; j < 8; j++, bit>>=1)
+				crc = (crc << 1) ^ ((((crc<0?1:0) ^ bit) & 0x01) ? poly : 0);
+		hashcode = (crc & 1);
+		for (j = 0; j < 5; j++) 
+			hashcode = (hashcode << 1) | ((crc >>= 1) & 1);
+		byte = hashcode >> 3;
+		bit  = 1 << (hashcode & 0x07);
+		mcast_table [byte] |= bit;
+	}
+	return;
+}
+
+static void lance_set_multicast (struct device *dev)
+{
+	struct lance_private *lp = (struct lance_private *) dev->priv;
+	volatile struct lance_init_block *ib = lp->init_block;
+	volatile struct lance_regs *ll = lp->ll;
+		
+	while (dev->tbusy)
+		printk ("Waiting for tbusy to go down\n");
+	set_bit (0, (void *) &dev->tbusy);
+	while (lp->tx_old != lp->tx_new)
+		printk ("Waiting for tx buffers to empty\n");
+	
 	ll->rap = LE_CSR0;
 	ll->rdp = LE_C0_STOP;
 	lance_init_ring (dev);
-	ib->mode |= LE_MO_PROM;
-	lance_init_ring (dev);
+
+	if (dev->flags & IFF_PROMISC){
+		ib->mode |= LE_MO_PROM;
+	} else {
+		ib->mode &= LE_MO_PROM;
+		lance_load_multicast (dev);
+	}
 	load_csrs (lp);
 	init_restart_lance (lp);
 	dev->tbusy = 0;
-#endif
 }
 
 int sparc_lance_init (struct device *dev, struct linux_sbus_device *sdev,
