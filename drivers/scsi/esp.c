@@ -9,6 +9,7 @@
  *    targets.
  * 2) Add support for DMA2 pipelining.
  * 3) Add tagged queueing.
+ * 4) WIDE support on Happy Meal cards...
  */
 
 #include <linux/kernel.h>
@@ -35,6 +36,7 @@
 #include <asm/io.h>
 
 #define DEBUG_ESP
+/* #define DEBUG_ESP_HME */
 /* #define DEBUG_ESP_DATA */
 /* #define DEBUG_ESP_QUEUE */
 /* #define DEBUG_ESP_DISCONNECT */
@@ -58,6 +60,12 @@
 #else
 #define ESPLOG(foo)
 #endif /* (DEBUG_ESP) */
+
+#if defined(DEBUG_ESP_HME)
+#define ESPHME(foo)  printk foo
+#else
+#define ESPHME(foo)
+#endif
 
 #if defined(DEBUG_ESP_DATA)
 #define ESPDATA(foo)  printk foo
@@ -445,24 +453,40 @@ static inline Scsi_Cmnd *remove_SC(Scsi_Cmnd **SC, int target, int lun)
 static inline void esp_reset_dma(struct Sparc_ESP *esp)
 {
 	struct sparc_dma_registers *dregs = esp->dregs;
+	unsigned long tmp, flags;
 	int can_do_burst16, can_do_burst32;
 
 	can_do_burst16 = esp->bursts & DMA_BURST16;
 	can_do_burst32 = esp->bursts & DMA_BURST32;
 
-	/* Must punt the FAS first on HME cards. */
-	if(esp->dma->revision == dvmahme) {
-		dregs->cond_reg |= (0x08000000);  /* Reset the FAS */
-		dregs->cond_reg &= ~(0x0c000000); /* Turn off FAS-reset and FAS-pause bits. */
-	}
-
 	/* Punt the DVMA into a known state. */
-	dregs->cond_reg |= DMA_RST_SCSI;
-	dregs->cond_reg &= ~(DMA_RST_SCSI);
+	if(esp->dma->revision != dvmahme) {
+		dregs->cond_reg |= DMA_RST_SCSI;
+		dregs->cond_reg &= ~(DMA_RST_SCSI);
+	}
 	switch(esp->dma->revision) {
 	case dvmahme:
 		/* This is the HME DVMA gate array. */
-		dregs->cond_reg |= DMA_2CLKS;
+
+		save_flags(flags); cli(); /* I really hate this chip. */
+
+		dregs->cond_reg = 0x08000000;   /* Reset interface to FAS */
+		dregs->cond_reg = DMA_RST_SCSI; /* Reset DVMA itself */
+
+		tmp = (DMA_PARITY_OFF|DMA_2CLKS|DMA_SCSI_DISAB|DMA_INT_ENAB);
+		tmp &= ~(DMA_ENABLE|DMA_ST_WRITE|DMA_BRST_SZ);
+
+		if(can_do_burst32)
+			tmp |= DMA_BRST32;
+
+		/* This chip is horrible. */
+		while(dregs->cond_reg & DMA_PEND_READ)
+			udelay(1);
+
+		dregs->cond_reg = 0;
+
+		dregs->cond_reg = tmp;        /* bite me */
+		restore_flags(flags);         /* ugh...  */
 		break;
 	case dvmarev2:
 		/* This is the gate array found in the sun4m
@@ -551,17 +575,28 @@ static inline void esp_reset_esp(struct Sparc_ESP *esp, struct Sparc_ESP_regs *e
 		eregs->esp_cfg2 = esp->config2;
 		eregs->esp_cfg3 = esp->config3[0];
 		break;
-	case fas236:
 	case fashme:
+		esp->config2 |= (ESP_CONFIG2_HME32 | ESP_CONFIG2_HMEFENAB);
+		/* fallthrough... */
+	case fas236:
 		/* Fast 236 or HME */
 		eregs->esp_cfg2 = esp->config2;
-		for(i=0; i<8; i++)
-			esp->config3[i] |= ESP_CONFIG3_FCLK;
+		for(i=0; i<8; i++) {
+			if(esp->erev == fashme)
+				esp->config3[i] |=
+					(ESP_CONFIG3_FCLOCK | ESP_CONFIG3_OBPUSH);
+			else
+				esp->config3[i] |= ESP_CONFIG3_FCLK;
+		}
 		eregs->esp_cfg3 = esp->config3[0];
-		if(esp->diff)
-			esp->radelay = 0;
-		else
-			esp->radelay = 96;
+		if(esp->erev == fashme) {
+			esp->radelay = 80;
+		} else {
+			if(esp->diff)
+				esp->radelay = 0;
+			else
+				esp->radelay = 96;
+		}
 		break;
 	case fas100a:
 		/* Fast 100a */
@@ -578,6 +613,7 @@ static inline void esp_reset_esp(struct Sparc_ESP *esp, struct Sparc_ESP_regs *e
 
 	/* Eat any bitrot in the chip */
 	trash = eregs->esp_intrpt;
+	udelay(100);
 }
 
 /* This places the ESP into a known state at boot time. */
@@ -971,7 +1007,7 @@ const char *esp_info(struct Scsi_Host *host)
 	case fas236:
 		return "Sparc ESP236-FAST";
 	case fashme:
-		return "Sparc ESP336-HME";
+		return "Sparc ESP366-HME";
 	case fas100a:
 		return "Sparc ESP100A-FAST";
 	default:
@@ -1166,7 +1202,11 @@ static inline void esp_exec_cmd(struct Sparc_ESP *esp)
 		 *           thank you very much. ;-)
 		 */
 		if(((SDptr->scsi_level < 3) && (SDptr->type != TYPE_TAPE)) ||
+#if 1 /* Until I find out why HME barfs with disconnects enabled... */
+		   toshiba_cdrom_hwbug_wkaround || SDptr->borken || esp->erev == fashme) {
+#else
 		   toshiba_cdrom_hwbug_wkaround || SDptr->borken) {
+#endif
 			printk(KERN_INFO "esp%d: Disabling DISCONNECT for target %d "
 			       "lun %d\n", esp->esp_id, SCptr->target, SCptr->lun);
 			SDptr->disconnect = 0;
@@ -1190,7 +1230,12 @@ static inline void esp_exec_cmd(struct Sparc_ESP *esp)
 		for(i = 0; i < SCptr->cmd_len; i++)
 			*cmdp++ = SCptr->cmnd[i];
 
-	eregs->esp_busid = (target & 7);
+	/* HME sucks... */
+	if(esp->erev == fashme)
+		eregs->esp_busid = (target & 7) |
+			(ESP_BUSID_RESELID | ESP_BUSID_CTR32BIT);
+	else
+		eregs->esp_busid = (target & 7);
 	eregs->esp_soff = SDptr->sync_max_offset;
 	eregs->esp_stp  = SDptr->sync_min_period;
 	if(esp->erev > esp100a)
@@ -1198,21 +1243,39 @@ static inline void esp_exec_cmd(struct Sparc_ESP *esp)
 
 	i = (cmdp - esp->esp_command);
 
-	/* Set up the DMA and ESP counters */
-	eregs->esp_tclow = i;
-	eregs->esp_tcmed = 0;
-	dregs->cond_reg = ((dregs->cond_reg & ~(DMA_ST_WRITE)) | DMA_ENABLE);
-	if(esp->dma->revision == dvmaesc1) {
-		if(i) /* Workaround ESC gate array SBUS rerun bug. */
-			dregs->cnt = (PAGE_SIZE);
-	} else if(esp->dma->revision == dvmahme) {
-		/* HME does not have the SBUS rerun bug. */
-		dregs->cnt = i;
-	}
-	dregs->st_addr = esp->esp_command;
+	if(esp->erev == fashme) {
+		unsigned long tmp;
 
-	/* Tell ESP to "go". */
-	esp_cmd(esp, eregs, the_esp_command);
+		esp_cmd(esp, eregs, ESP_CMD_FLUSH); /* Grrr! */
+
+		/* Set up the DMA and HME counters */
+		eregs->esp_tclow = i;
+		eregs->esp_tcmed = 0;
+		eregs->fas_rlo = 0;
+		eregs->fas_rhi = 0;
+		esp_cmd(esp, eregs, the_esp_command);
+
+		/* Talk about touchy hardware... */
+		tmp = dregs->cond_reg;
+		tmp |= (DMA_SCSI_DISAB | DMA_ENABLE);
+		tmp &= ~(DMA_ST_WRITE);
+		dregs->cnt = 16;
+		dregs->st_addr = esp->esp_command;
+		dregs->cond_reg = tmp;
+	} else {
+		/* Set up the DMA and ESP counters */
+		eregs->esp_tclow = i;
+		eregs->esp_tcmed = 0;
+		dregs->cond_reg = ((dregs->cond_reg & ~(DMA_ST_WRITE)) | DMA_ENABLE);
+		if(esp->dma->revision == dvmaesc1) {
+			if(i) /* Workaround ESC gate array SBUS rerun bug. */
+				dregs->cnt = (PAGE_SIZE);
+		}
+		dregs->st_addr = esp->esp_command;
+
+		/* Tell ESP to "go". */
+		esp_cmd(esp, eregs, the_esp_command);
+	}
 }
 
 /* Queue a SCSI command delivered from the mid-level Linux SCSI code. */
@@ -1565,6 +1628,65 @@ static int esp_do_msgout(struct Sparc_ESP *esp, struct Sparc_ESP_regs *eregs,
 static int esp_do_cmdbegin(struct Sparc_ESP *esp, struct Sparc_ESP_regs *eregs,
 			   struct sparc_dma_registers *dregs);
 
+static inline int sreg_datainp(unchar sreg)
+{
+	return (sreg & ESP_STAT_PMASK) == ESP_DIP;
+}
+
+static inline int sreg_dataoutp(unchar sreg)
+{
+	return (sreg & ESP_STAT_PMASK) == ESP_DOP;
+}
+
+/* Did they drop these fabs on the floor or what?!?!! */
+static inline void hme_fifo_hwbug_workaround(struct Sparc_ESP *esp,
+					     struct Sparc_ESP_regs *eregs)
+{
+	unchar status = esp->sreg;
+
+	/* Cannot safely frob the fifo for these following cases. */
+	if(sreg_datainp(status) || sreg_dataoutp(status) ||
+	   (esp->current_SC && esp->current_SC->SCp.phase == in_data_done)) {
+		ESPHME(("<wkaround_skipped>"));
+		return;
+	} else {
+		unsigned long count = 0;
+		unsigned long fcnt = eregs->esp_fflags & ESP_FF_FBYTES;
+
+		/* The HME stores bytes in multiples of 2 in the fifo. */
+		ESPHME(("hme_fifo[fcnt=%d", (int)fcnt));
+		while(fcnt) {
+			esp->hme_fifo_workaround_buffer[count++] = eregs->esp_fdata;
+			esp->hme_fifo_workaround_buffer[count++] = eregs->esp_fdata;
+			ESPHME(("<%02x,%02x>", esp->hme_fifo_workaround_buffer[count-2], esp->hme_fifo_workaround_buffer[count-1]));
+			fcnt--;
+		}
+		if(eregs->esp_status2 & ESP_STAT2_F1BYTE) {
+			ESPHME(("<poke_byte>"));
+			eregs->esp_fdata = 0;
+			esp->hme_fifo_workaround_buffer[count++] = eregs->esp_fdata;
+			ESPHME(("<%02x,0x00>", esp->hme_fifo_workaround_buffer[count-1]));
+			ESPHME(("CMD_FLUSH"));
+			esp_cmd(esp, eregs, ESP_CMD_FLUSH);
+		} else {
+			ESPHME(("no_xtra_byte"));
+		}
+		esp->hme_fifo_workaround_count = count;
+		ESPHME(("wkarnd_cnt=%d]", (int)count));
+	}
+}
+
+static inline void hme_fifo_push(struct Sparc_ESP *esp, struct Sparc_ESP_regs *eregs,
+				 unchar *bytes, unchar count)
+{
+	esp_cmd(esp, eregs, ESP_CMD_FLUSH);
+	while(count) {
+		eregs->esp_fdata = *bytes++;
+		eregs->esp_fdata = 0;
+		count--;
+	}
+}
+
 /* We try to avoid some interrupts by jumping ahead and see if the ESP
  * has gotten far enough yet.  Hence the following.
  */
@@ -1577,6 +1699,17 @@ static inline int skipahead1(struct Sparc_ESP *esp, struct Sparc_ESP_regs *eregs
 	if(DMA_IRQ_P(dregs)) {
 		/* Yes, we are able to save an interrupt. */
 		esp->sreg = eregs->esp_status;
+		if(esp->erev == fashme) {
+			/* This chip is really losing. */
+			ESPHME(("HME["));
+			/* Must latch fifo before reading the interrupt
+			 * register else garbage ends up in the FIFO
+			 * which confuses the driver utterly.
+			 * Happy Meal indeed....
+			 */
+			ESPHME(("fifo_workaround]"));
+			hme_fifo_hwbug_workaround(esp, eregs);
+		}
 		esp->ireg = eregs->esp_intrpt;
 		esp->sreg &= ~(ESP_STAT_INTR);
 		if(!(esp->ireg & ESP_INTR_SR))
@@ -1600,6 +1733,18 @@ static inline int skipahead2(struct Sparc_ESP *esp, struct Sparc_ESP_regs *eregs
 	if(DMA_IRQ_P(dregs)) {
 		/* Yes, we are able to save an interrupt. */
 		esp->sreg = eregs->esp_status;
+		if(esp->erev == fashme) {
+			/* This chip is really losing. */
+			ESPHME(("HME["));
+
+			/* Must latch fifo before reading the interrupt
+			 * register else garbage ends up in the FIFO
+			 * which confuses the driver utterly.
+			 * Happy Meal indeed....
+			 */
+			ESPHME(("fifo_workaround]"));
+			hme_fifo_hwbug_workaround(esp, eregs);
+		}
 		esp->ireg = eregs->esp_intrpt;
 		esp->sreg &= ~(ESP_STAT_INTR);
 		if(!(esp->ireg & ESP_INTR_SR))
@@ -1624,15 +1769,12 @@ static inline void dma_setup(struct sparc_dma_registers *dregs, enum dvma_rev dr
 	nreg |= DMA_ENABLE;
 	dregs->cond_reg = nreg;
 	if(drev == dvmaesc1) {
-		/* This chip sucks! */
+		/* This ESC gate array sucks! */
 		unsigned long src = ((unsigned long) addr);
 		unsigned long dest = src + count;
 
 		if(dest & (PAGE_SIZE - 1))
 			count = PAGE_ALIGN(count);
-		dregs->cnt = count;
-	} else if(drev == dvmahme) {
-		/* HME is not as bad as the ESC gate array. */
 		dregs->cnt = count;
 	}
 	dregs->st_addr = addr;
@@ -1640,13 +1782,10 @@ static inline void dma_setup(struct sparc_dma_registers *dregs, enum dvma_rev dr
 
 static inline void dma_drain(struct sparc_dma_registers *dregs, enum dvma_rev drev)
 {
+	if(drev == dvmahme)
+		return;
 	if(dregs->cond_reg & DMA_FIFO_ISDRAIN) {
 		switch(drev) {
-		case dvmahme:
-			while(dregs->cond_reg & 0x4)
-				udelay(1);
-			break;
-
 		default:
 			dregs->cond_reg |= DMA_FIFO_STDRAIN;
 
@@ -1658,24 +1797,34 @@ static inline void dma_drain(struct sparc_dma_registers *dregs, enum dvma_rev dr
 	}
 }
 
-static inline void dma_invalidate(struct sparc_dma_registers *dregs)
+static inline void dma_invalidate(struct sparc_dma_registers *dregs, enum dvma_rev drev)
 {
 	unsigned long tmp;
 
-	while(dregs->cond_reg & DMA_PEND_READ)
-		udelay(1);
+	if(drev == dvmahme) {
+		/* SMCC can bite me. */
+		tmp = dregs->cond_reg;
+		dregs->cond_reg = DMA_RST_SCSI;
+		tmp |= (DMA_PARITY_OFF|DMA_2CLKS|DMA_SCSI_DISAB|DMA_INT_ENAB);
+		tmp &= ~(DMA_ENABLE|DMA_ST_WRITE);
+		dregs->cond_reg = 0;
+		dregs->cond_reg = tmp;
+	} else {
+		while(dregs->cond_reg & DMA_PEND_READ)
+			udelay(1);
 
-	tmp = dregs->cond_reg;
-	tmp &= ~(DMA_ENABLE | DMA_ST_WRITE | DMA_BCNT_ENAB);
-	tmp |= DMA_FIFO_INV;
-	dregs->cond_reg = tmp;
-	dregs->cond_reg = (tmp & ~(DMA_FIFO_INV));
+		tmp = dregs->cond_reg;
+		tmp &= ~(DMA_ENABLE | DMA_ST_WRITE | DMA_BCNT_ENAB);
+		tmp |= DMA_FIFO_INV;
+		dregs->cond_reg = tmp;
+		dregs->cond_reg = (tmp & ~(DMA_FIFO_INV));
+	}
 }
 
 static inline void dma_flashclear(struct sparc_dma_registers *dregs, enum dvma_rev drev)
 {
 	dma_drain(dregs, drev);
-	dma_invalidate(dregs);
+	dma_invalidate(dregs, drev);
 }
 
 static inline int dma_can_transfer(Scsi_Cmnd *sp, enum dvma_rev drev)
@@ -1698,10 +1847,14 @@ static inline int dma_can_transfer(Scsi_Cmnd *sp, enum dvma_rev drev)
 }
 
 /* Misc. esp helper routines. */
-static inline void esp_setcount(struct Sparc_ESP_regs *eregs, int cnt)
+static inline void esp_setcount(struct Sparc_ESP_regs *eregs, int cnt, int hme)
 {
 	eregs->esp_tclow = (cnt & 0xff);
 	eregs->esp_tcmed = ((cnt >> 8) & 0xff);
+	if(hme) {
+		eregs->fas_rlo = 0;
+		eregs->fas_rhi = 0;
+	}
 }
 
 static inline int esp_getcount(struct Sparc_ESP_regs *eregs)
@@ -1710,14 +1863,20 @@ static inline int esp_getcount(struct Sparc_ESP_regs *eregs)
 		(((eregs->esp_tcmed)&0xff) << 8));
 }
 
-static inline int fcount(struct Sparc_ESP_regs *eregs)
+static inline int fcount(struct Sparc_ESP *esp, struct Sparc_ESP_regs *eregs)
 {
-	return eregs->esp_fflags & ESP_FF_FBYTES;
+	if(esp->erev == fashme)
+		return esp->hme_fifo_workaround_count;
+	else
+		return eregs->esp_fflags & ESP_FF_FBYTES;
 }
 
-static inline int fnzero(struct Sparc_ESP_regs *eregs)
+static inline int fnzero(struct Sparc_ESP *esp, struct Sparc_ESP_regs *eregs)
 {
-	return eregs->esp_fflags & ESP_FF_ONOTZERO;
+	if(esp->erev == fashme)
+		return 0;
+	else
+		return eregs->esp_fflags & ESP_FF_ONOTZERO;
 }
 
 /* XXX speculative nops unnecessary when continuing amidst a data phase
@@ -1738,16 +1897,6 @@ static inline int sreg_to_dataphase(unchar sreg)
 		return in_datain;
 }
 
-static inline int sreg_datainp(unchar sreg)
-{
-	return (sreg & ESP_STAT_PMASK) == ESP_DIP;
-}
-
-static inline int sreg_dataoutp(unchar sreg)
-{
-	return (sreg & ESP_STAT_PMASK) == ESP_DOP;
-}
-
 /* The ESP100 when in synchronous data phase, can mistake a long final
  * REQ pulse from the target as an extra byte, it places whatever is on
  * the data lines into the fifo.  For now, we will assume when this
@@ -1756,13 +1905,13 @@ static inline int sreg_dataoutp(unchar sreg)
  * tell the ESP to eat the extraneous byte so that we can proceed
  * to the next phase.
  */
-static inline int esp100_sync_hwbug(struct Sparc_ESP *esp,
-				    struct Sparc_ESP_regs *eregs, Scsi_Cmnd *sp)
+static inline int esp100_sync_hwbug(struct Sparc_ESP *esp, struct Sparc_ESP_regs *eregs,
+				    Scsi_Cmnd *sp, int fifocnt)
 {
 	/* Do not touch this piece of code. */
 	if((!(esp->erev == esp100)) ||
-	   (!(sreg_datainp((esp->sreg = eregs->esp_status)) && !fcount(eregs)) &&
-	    !(sreg_dataoutp(esp->sreg) && !fnzero(eregs)))) {
+	   (!(sreg_datainp((esp->sreg = eregs->esp_status)) && !fifocnt) &&
+	    !(sreg_dataoutp(esp->sreg) && !fnzero(esp, eregs)))) {
 		if(sp->SCp.phase == in_dataout)
 			esp_cmd(esp, eregs, ESP_CMD_FLUSH);
 		return 0;
@@ -1773,9 +1922,6 @@ static inline int esp100_sync_hwbug(struct Sparc_ESP *esp,
 		/* Ack the bogus byte, but set ATN first. */
 		esp_cmd(esp, eregs, ESP_CMD_SATN);
 		esp_cmd(esp, eregs, ESP_CMD_MOK);
-
-		/* We may have to sit around for a bit. */
-		esp_advance_phase(sp, in_the_dark);
 		return 1;
 	}
 }
@@ -1805,16 +1951,26 @@ static inline int reconnect_target(struct Sparc_ESP *esp, struct Sparc_ESP_regs 
 {
 	int it, me = esp->scsi_id_mask, targ = 0;
 
-	if(2 != fcount(eregs))
+	if(2 != fcount(esp, eregs))
 		return -1;
-	it = eregs->esp_fdata;
-	if(!(it & me))
-		return -1;
-	it &= ~me;
-	if(it & (it - 1))
-		return -1;
-	while(!(it & 1))
-		targ++, it >>= 1;
+	if(esp->erev == fashme) {
+		/* HME does not latch it's own BUS ID bits during
+		 * a reselection.  Also the target number is given
+		 * as an unsigned char, not as a sole bit number
+		 * like the other ESP's do.
+		 * Happy Meal indeed....
+		 */
+		targ = esp->hme_fifo_workaround_buffer[0];
+	} else {
+		it = eregs->esp_fdata;
+		if(!(it & me))
+			return -1;
+		it &= ~me;
+		if(it & (it - 1))
+			return -1;
+		while(!(it & 1))
+			targ++, it >>= 1;
+	}
 	return targ;
 }
 
@@ -1827,7 +1983,10 @@ static inline int reconnect_lun(struct Sparc_ESP *esp, struct Sparc_ESP_regs *er
 
 	if((esp->sreg & ESP_STAT_PMASK) != ESP_MIP)
 		return -1;
-	lun = eregs->esp_fdata;
+	if(esp->erev == fashme)
+		lun = esp->hme_fifo_workaround_buffer[1];
+	else
+		lun = eregs->esp_fdata;
 	if(esp->sreg & ESP_STAT_PERR)
 		return 0;
 	if((lun & 0x40) || !(lun & 0x80))
@@ -1846,6 +2005,9 @@ static inline void esp_connect(struct Sparc_ESP *esp, struct Sparc_ESP_regs *ere
 	eregs->esp_stp  = dp->sync_min_period;
 	if(esp->erev > esp100a)
 		eregs->esp_cfg3 = esp->config3[sp->target];
+	if(esp->erev == fashme)
+		eregs->esp_busid = (sp->target & 7) |
+			(ESP_BUSID_RESELID | ESP_BUSID_CTR32BIT);
 	esp->current_SC = sp;
 }
 
@@ -1867,7 +2029,9 @@ static inline void esp_reconnect(struct Sparc_ESP *esp, Scsi_Cmnd *sp)
 static inline int esp_do_msgin(struct Sparc_ESP *esp, struct Sparc_ESP_regs *eregs,
 			       struct sparc_dma_registers *dregs)
 {
-	esp_cmd(esp, eregs, ESP_CMD_FLUSH);
+	/* Must be very careful with the fifo on the HME */
+	if((esp->erev != fashme) || !(eregs->esp_status2 & ESP_STAT2_FEMPTY))
+		esp_cmd(esp, eregs, ESP_CMD_FLUSH);
 	esp_maybe_nop(esp, eregs);
 	esp_cmd(esp, eregs, ESP_CMD_TI);
 	esp->msgin_len = 1;
@@ -1949,12 +2113,28 @@ static inline int esp_do_data(struct Sparc_ESP *esp, struct Sparc_ESP_regs *ereg
 	ESPDATA(("newphase<%s> ", (thisphase == in_datain) ? "DATAIN" : "DATAOUT"));
 	hmuch = dma_can_transfer(SCptr, esp->dma->revision);
 	ESPDATA(("hmuch<%d> ", hmuch));
-	esp_setcount(eregs, hmuch);
-	dma_setup(dregs, esp->dma->revision, SCptr->SCp.ptr,
-		  hmuch, (thisphase == in_datain));
 	esp->current_transfer_size = hmuch;
-	ESPDATA(("DMA|TI --> do_intr_end\n"));
-	esp_cmd(esp, eregs, ESP_CMD_DMA | ESP_CMD_TI);
+	if(esp->erev == fashme) {
+		unsigned long tmp = dregs->cond_reg;
+
+		/* Touchy chip, this stupid HME scsi adapter... */
+		esp_setcount(eregs, hmuch, 1);
+		esp_cmd(esp, eregs, ESP_CMD_DMA | ESP_CMD_TI);
+		dregs->cnt = hmuch;
+		tmp |= (DMA_SCSI_DISAB | DMA_ENABLE);
+		if(thisphase == in_datain)
+			tmp |= DMA_ST_WRITE;
+		else
+			tmp &= ~(DMA_ST_WRITE);
+		dregs->st_addr = SCptr->SCp.ptr;
+		dregs->cond_reg = tmp;
+	} else {
+		esp_setcount(eregs, hmuch, 0);
+		dma_setup(dregs, esp->dma->revision, SCptr->SCp.ptr,
+			  hmuch, (thisphase == in_datain));
+		ESPDATA(("DMA|TI --> do_intr_end\n"));
+		esp_cmd(esp, eregs, ESP_CMD_DMA | ESP_CMD_TI);
+	}
 	return do_intr_end;
 }
 
@@ -1964,7 +2144,7 @@ static inline int esp_do_data_finale(struct Sparc_ESP *esp,
 				     struct sparc_dma_registers *dregs)
 {
 	Scsi_Cmnd *SCptr = esp->current_SC;
-	int bogus_data = 0, bytes_sent = 0, fifocnt, ecount;
+	int bogus_data = 0, bytes_sent = 0, fifocnt, ecount = 0;
 
 	ESPDATA(("esp_do_data_finale: "));
 
@@ -1982,7 +2162,7 @@ static inline int esp_do_data_finale(struct Sparc_ESP *esp,
 		}
 		dma_drain(dregs, esp->dma->revision);
 	}
-	dma_invalidate(dregs);
+	dma_invalidate(dregs, esp->dma->revision);
 
 	/* This could happen for the above parity error case. */
 	if(!(esp->ireg == ESP_INTR_BSERV)) {
@@ -1992,22 +2172,66 @@ static inline int esp_do_data_finale(struct Sparc_ESP *esp,
 		return esp_do_phase_determine(esp, eregs, dregs);
 	}	
 
-	/* Check for partial transfers and other horrible events. */
-	fifocnt = fcount(eregs);
-	ecount = esp_getcount(eregs);
+	/* Check for partial transfers and other horrible events.
+	 * Note, here we read the real fifo flags register even
+	 * on HME broken adapters because we skip the HME fifo
+	 * workaround code in esp_handle() if we are doing data
+	 * phase things.  We don't want to fuck directly with
+	 * the fifo like that, especially if doing syncronous
+	 * transfers!  Also, will need to double the count on
+	 * HME if we are doing wide transfers, as the HME fifo
+	 * will move and count 16-bit quantities during wide data.
+	 * SMCC _and_ Qlogic can both bite me.
+	 */
+	fifocnt = eregs->esp_fflags & ESP_FF_FBYTES;
+	if(esp->erev != fashme)
+		ecount = esp_getcount(eregs);
 	bytes_sent = esp->current_transfer_size;
-	if(!(esp->sreg & ESP_STAT_TCNT))
-		bytes_sent -= ecount;
-	if(SCptr->SCp.phase == in_dataout)
-		bytes_sent -= fifocnt;
+
+	/* Uhhh, might not want both of these conditionals to run
+	 * at once on HME due to the fifo problems it has.  Consider
+	 * changing it to:
+	 *
+	 * 	if(!(esp->sreg & ESP_STAT_TCNT)) {
+	 * 		bytes_sent -= ecount;
+	 * 	} else if(SCptr->SCp.phase == in_dataout) {
+	 * 		bytes_sent -= fifocnt;
+	 *	}
+	 *
+	 * But only for the HME case, leave the current code alone
+	 * for all other ESP revisions as we know the existing code
+	 * works just fine for them.
+	 */
+	ESPDATA(("trans_sz=%d, ", bytes_sent));
+	if(esp->erev == fashme) {
+		if(!(esp->sreg & ESP_STAT_TCNT)) {
+			bytes_sent -= esp_getcount(eregs);
+		} else if(SCptr->SCp.phase == in_dataout) {
+			bytes_sent -= fifocnt;
+		}
+	} else {
+		if(!(esp->sreg & ESP_STAT_TCNT))
+			bytes_sent -= ecount;
+		if(SCptr->SCp.phase == in_dataout)
+			bytes_sent -= fifocnt;
+	}
 
 	ESPDATA(("bytes_sent=%d, ", bytes_sent));
 
 	/* If we were in synchronous mode, check for peculiarities. */
-	if(SCptr->device->sync_max_offset)
-		bogus_data = esp100_sync_hwbug(esp, eregs, SCptr);
-	else
-		esp_cmd(esp, eregs, ESP_CMD_FLUSH);
+	if(esp->erev == fashme) {
+		if(SCptr->device->sync_max_offset) {
+			if(SCptr->SCp.phase == in_dataout)
+				esp_cmd(esp, eregs, ESP_CMD_FLUSH);
+		} else {
+			esp_cmd(esp, eregs, ESP_CMD_FLUSH);
+		}
+	} else {
+		if(SCptr->device->sync_max_offset)
+			bogus_data = esp100_sync_hwbug(esp, eregs, SCptr, fifocnt);
+		else
+			esp_cmd(esp, eregs, ESP_CMD_FLUSH);
+	}
 
 	/* Until we are sure of what has happened, we are certainly
 	 * in the dark.
@@ -2086,10 +2310,10 @@ static inline int esp_do_freebus(struct Sparc_ESP *esp, struct Sparc_ESP_regs *e
 	esp->prevmsgout = NOP;
 	if(esp->prevmsgin == COMMAND_COMPLETE) {
 		/* Normal end of nexus. */
-		if(esp->disconnected_SC)
+		if(esp->disconnected_SC || (esp->erev == fashme))
 			esp_cmd(esp, eregs, ESP_CMD_ESEL);
 
-		if(SCptr->SCp.Status != GOOD &&
+		if(SCptr->SCp.Status != GOOD && SCptr->SCp.Status != CONDITION_GOOD &&
 		   ((1<<SCptr->target) & esp->targets_present) &&
 		   SCptr->device->sync && SCptr->device->sync_max_offset) {
 			/* SCSI standard says that the synchronous capabilities
@@ -2164,10 +2388,19 @@ static inline int esp_do_reconnect(struct Sparc_ESP *esp, struct Sparc_ESP_regs 
 
 	/* Things look ok... */
 	ESPDISC(("R<%02x,%02x>", target, lun));
-	esp_cmd(esp, eregs, ESP_CMD_FLUSH);
-	if(esp100_reconnect_hwbug(esp, eregs))
-		return do_reset_bus;
-	esp_cmd(esp, eregs, ESP_CMD_NULL);
+
+	/* Must flush both FIFO and the DVMA on HME. */
+	if(esp->erev == fashme) {
+		/* XXX this still doesn't fix the problem... */
+		esp_cmd(esp, eregs, ESP_CMD_FLUSH);
+		dma_invalidate(esp->dregs, dvmahme);
+	} else {
+		esp_cmd(esp, eregs, ESP_CMD_FLUSH);
+		if(esp100_reconnect_hwbug(esp, eregs))
+			return do_reset_bus;
+		esp_cmd(esp, eregs, ESP_CMD_NULL);
+	}
+
 	SCptr = remove_SC(&esp->disconnected_SC, (unchar) target, (unchar) lun);
 	if(!SCptr) {
 		Scsi_Cmnd *sp;
@@ -2227,11 +2460,17 @@ static int esp_do_status(struct Sparc_ESP *esp, struct Sparc_ESP_regs *eregs,
 		/* Ack the message. */
 		ESPSTAT(("ack msg, "));
 		esp_cmd(esp, eregs, ESP_CMD_MOK);
-		dma_flashclear(dregs, esp->dma->revision);
 
-		/* Wait till the first bits settle. */
-		while(esp->esp_command[0] == 0xff)
-			udelay(1);
+		if(esp->erev != fashme) {
+			dma_flashclear(dregs, esp->dma->revision);
+
+			/* Wait till the first bits settle. */
+			while(esp->esp_command[0] == 0xff)
+				udelay(1);
+		} else {
+			esp->esp_command[0] = esp->hme_fifo_workaround_buffer[0];
+			esp->esp_command[1] = esp->hme_fifo_workaround_buffer[1];
+		}
 
 		ESPSTAT(("got something, "));
 		/* ESP chimes in with one of
@@ -2345,19 +2584,25 @@ static int esp_do_phase_determine(struct Sparc_ESP *esp,
 		case ESP_STATP:
 			/* Whee, status phase, finish up the command. */
 			ESPPHASE(("to status phase\n"));
-			esp->esp_command[0] = 0xff;
-			esp->esp_command[1] = 0xff;
 			esp_cmd(esp, eregs, ESP_CMD_FLUSH);
-			eregs->esp_tclow = 2;
-			eregs->esp_tcmed = 0;
-			dregs->cond_reg |= (DMA_ST_WRITE | DMA_ENABLE);
-			if(esp->dma->revision == dvmaesc1)
-				dregs->cnt = 0x1000;
-			else if(esp->dma->revision == dvmahme)
-				dregs->cnt = 2;
-			dregs->st_addr = esp->esp_command;
+			if(esp->erev != fashme) {
+				esp->esp_command[0] = 0xff;
+				esp->esp_command[1] = 0xff;
+				eregs->esp_tclow = 2;
+				eregs->esp_tcmed = 0;
+				dregs->cond_reg |= (DMA_ST_WRITE | DMA_ENABLE);
+				if(esp->dma->revision == dvmaesc1)
+					dregs->cnt = 0x1000;
+				dregs->st_addr = esp->esp_command;
+				esp_cmd(esp, eregs, ESP_CMD_DMA | ESP_CMD_ICCSEQ);
+			} else {
+				/* Using DVMA for status/message bytes is
+				 * unreliable on HME, nice job QLogic.
+				 * Happy Meal indeed....
+				 */
+				esp_cmd(esp, eregs, ESP_CMD_ICCSEQ);
+			}
 			esp_advance_phase(SCptr, in_status);
-			esp_cmd(esp, eregs, ESP_CMD_DMA | ESP_CMD_ICCSEQ);
 			return esp_do_status(esp, eregs, dregs);
 
 		case ESP_MOP:
@@ -2389,7 +2634,7 @@ static int esp_do_phase_determine(struct Sparc_ESP *esp,
 		ESPLOG(("pphase<%s> cphase<%s>, ",
 			phase_string(SCptr->SCp.phase),
 			phase_string(SCptr->SCp.sent_command)));
-		if(esp->disconnected_SC)
+		if(esp->disconnected_SC || (esp->erev == fashme))
 			esp_cmd(esp, eregs, ESP_CMD_ESEL);
 
 		switch(esp->cur_msgout[0]) {
@@ -2433,10 +2678,14 @@ static int esp_select_complete(struct Sparc_ESP *esp, struct Sparc_ESP_regs *ere
 	Scsi_Device *SDptr = SCptr->device;
 	int cmd_bytes_sent, fcnt;
 
-	esp->seqreg = (eregs->esp_sstep & ESP_STEP_VBITS);
-	fcnt = (eregs->esp_fflags & ESP_FF_FBYTES);
+	if(esp->erev != fashme)
+		esp->seqreg = (eregs->esp_sstep & ESP_STEP_VBITS);
+	if(esp->erev == fashme)
+		fcnt = esp->hme_fifo_workaround_count;
+	else
+		fcnt = (eregs->esp_fflags & ESP_FF_FBYTES);
 	cmd_bytes_sent = esp_bytes_sent(esp, dregs, fcnt);
-	dma_invalidate(dregs);
+	dma_invalidate(dregs, esp->dma->revision);
 
 	/* Let's check to see if a reselect happened
 	 * while we we're trying to select.  This must
@@ -2541,12 +2790,14 @@ static int esp_select_complete(struct Sparc_ESP *esp, struct Sparc_ESP_regs *ere
 			if(SCptr->SCp.phase == in_slct_norm)
 				cmd_bytes_sent -= 1;
 		};
-		esp_cmd(esp, eregs, ESP_CMD_NULL);
+		if(esp->erev != fashme)
+			esp_cmd(esp, eregs, ESP_CMD_NULL);
 
 		/* Be careful, we could really get fucked during synchronous
 		 * data transfers if we try to flush the fifo now.
 		 */
-		if(!fcnt && /* Fifo is empty and... */
+		if((esp->erev != fashme) && /* not a Happy Meal and... */
+		   !fcnt && /* Fifo is empty and... */
 		   /* either we are not doing synchronous transfers or... */
 		   (!SDptr->sync_max_offset ||
 		    /* We are not going into data in phase. */
@@ -2885,7 +3136,7 @@ static inline int check_multibyte_msg(struct Sparc_ESP *esp,
 			SDptr->sync_min_period = (regval & 0x1f);
 			SDptr->sync_max_offset = (offset | esp->radelay);
 			if((esp->erev == fas100a || esp->erev == fas236 || esp->erev == fashme)) {
-				if(esp->erev == fas100a)
+				if((esp->erev == fas100a) || (esp->erev == fashme))
 					bit = ESP_CONFIG3_FAST;
 				else
 					bit = ESP_CONFIG3_FSCSI;
@@ -2914,7 +3165,7 @@ static inline int check_multibyte_msg(struct Sparc_ESP *esp,
 			eregs->esp_soff = 0;
 			eregs->esp_stp = 0;
 			if((esp->erev == fas100a || esp->erev == fas236 || esp->erev == fashme)) {
-				if(esp->erev == fas100a)
+				if((esp->erev == fas100a) || (esp->erev == fashme))
 					bit = ESP_CONFIG3_FAST;
 				else
 					bit = ESP_CONFIG3_FSCSI;
@@ -2961,16 +3212,25 @@ static int esp_do_msgindone(struct Sparc_ESP *esp, struct Sparc_ESP_regs *eregs,
 			if(esp->msgin_len && (esp->sreg & ESP_STAT_PERR)) {
 				message_out = MSG_PARITY_ERROR;
 				esp_cmd(esp, eregs, ESP_CMD_FLUSH);
-			} else if((it = (eregs->esp_fflags & ESP_FF_FBYTES))!=1) {
+			} else if(esp->erev != fashme &&
+				  (it = (eregs->esp_fflags & ESP_FF_FBYTES))!=1) {
 				/* We certainly dropped the ball somewhere. */
 				message_out = INITIATOR_ERROR;
 				esp_cmd(esp, eregs, ESP_CMD_FLUSH);
 			} else if(!esp->msgin_len) {
-				it = eregs->esp_fdata;
+				if(esp->erev == fashme)
+					it = esp->hme_fifo_workaround_buffer[0];
+				else
+					it = eregs->esp_fdata;
 				esp_advance_phase(SCptr, in_msgincont);
 			} else {
 				/* it is ok and we want it */
-				it = esp->cur_msgin[esp->msgin_ctr] = eregs->esp_fdata;
+				if(esp->erev == fashme)
+					it = esp->cur_msgin[esp->msgin_ctr] =
+						esp->hme_fifo_workaround_buffer[0];
+				else
+					it = esp->cur_msgin[esp->msgin_ctr] =
+						eregs->esp_fdata;
 				esp->msgin_ctr++;
 			}
 		} else {
@@ -3027,17 +3287,37 @@ static int esp_do_cmdbegin(struct Sparc_ESP *esp, struct Sparc_ESP_regs *eregs,
 	Scsi_Cmnd *SCptr = esp->current_SC;
 
 	esp_advance_phase(SCptr, in_cmdend);
-	esp_cmd(esp, eregs, ESP_CMD_FLUSH);
-	eregs->esp_fdata = *esp->esp_scmdp++;
-	esp->esp_scmdleft--;
-	esp_cmd(esp, eregs, ESP_CMD_TI);
+	if(esp->erev == fashme) {
+		unsigned long tmp = dregs->cond_reg;
+		int i;
+
+		for(i = 0; i < esp->esp_scmdleft; i++)
+			esp->esp_command[i] = *esp->esp_scmdp++;
+		esp->esp_scmdleft = 0;
+		esp_cmd(esp, eregs, ESP_CMD_FLUSH);
+		esp_setcount(eregs, i, 1);
+		esp_cmd(esp, eregs, (ESP_CMD_DMA | ESP_CMD_TI));
+		tmp |= (DMA_SCSI_DISAB | DMA_ENABLE);
+		tmp &= ~(DMA_ST_WRITE);
+		dregs->cnt = i;
+		dregs->st_addr = &esp->esp_command[0];
+		dregs->cond_reg = tmp;
+	} else {
+		esp_cmd(esp, eregs, ESP_CMD_FLUSH);
+		eregs->esp_fdata = *esp->esp_scmdp++;
+		esp->esp_scmdleft--;
+		esp_cmd(esp, eregs, ESP_CMD_TI);
+	}
 	return do_intr_end;
 }
 
 static inline int esp_do_cmddone(struct Sparc_ESP *esp, struct Sparc_ESP_regs *eregs,
 				 struct sparc_dma_registers *dregs)
 {
-	esp_cmd(esp, eregs, ESP_CMD_NULL);
+	if(esp->erev == fashme)
+		dma_invalidate(dregs, dvmahme);
+	else
+		esp_cmd(esp, eregs, ESP_CMD_NULL);
 	if(esp->ireg & ESP_INTR_BSERV) {
 		esp_advance_phase(esp->current_SC, in_the_dark);
 		return esp_do_phase_determine(esp, eregs, dregs);
@@ -3053,17 +3333,38 @@ static int esp_do_msgout(struct Sparc_ESP *esp, struct Sparc_ESP_regs *eregs,
 	esp_cmd(esp, eregs, ESP_CMD_FLUSH);
 	switch(esp->msgout_len) {
 	case 1:
-		eregs->esp_fdata = esp->cur_msgout[0];
+		if(esp->erev == fashme)
+			hme_fifo_push(esp, eregs, &esp->cur_msgout[0], 1);
+		else
+			eregs->esp_fdata = esp->cur_msgout[0];
 		esp_cmd(esp, eregs, ESP_CMD_TI);
 		break;
 
 	case 2:
 		esp->esp_command[0] = esp->cur_msgout[0];
 		esp->esp_command[1] = esp->cur_msgout[1];
-		dma_setup(dregs, esp->dma->revision,
-			  (char *) esp->esp_command, 2, 0);
-		esp_setcount(eregs, 2);
-		esp_cmd(esp, eregs, ESP_CMD_DMA | ESP_CMD_TI);
+		if(esp->erev == fashme) {
+			hme_fifo_push(esp, eregs, &esp->cur_msgout[0], 2);
+			esp_cmd(esp, eregs, ESP_CMD_TI);
+
+#if 0     /* HME blows up with this code enabled... */
+			unsigned long tmp = dregs->cond_reg;
+
+			/* Touchy chip, this stupid HME scsi adapter... */
+			esp_setcount(eregs, 2, 1);
+			esp_cmd(esp, eregs, ESP_CMD_DMA | ESP_CMD_TI);
+			dregs->cnt = 16;
+			tmp |= (DMA_SCSI_DISAB | DMA_ENABLE);
+			tmp &= ~(DMA_ST_WRITE);
+			dregs->st_addr = (char *) esp->esp_command;
+			dregs->cond_reg = tmp;
+#endif
+		} else {
+			dma_setup(dregs, esp->dma->revision,
+				  (char *) esp->esp_command, 2, 0);
+			esp_setcount(eregs, 2, 0);
+			esp_cmd(esp, eregs, ESP_CMD_DMA | ESP_CMD_TI);
+		}
 		break;
 
 	case 5:
@@ -3074,16 +3375,39 @@ static int esp_do_msgout(struct Sparc_ESP *esp, struct Sparc_ESP_regs *eregs,
 		esp->esp_command[4] = esp->cur_msgout[4];
 		esp->esp_command[5] = esp->cur_msgout[5];
 		esp->snip = 1;
-		dma_setup(dregs, esp->dma->revision,
-			  (char *) esp->esp_command, 5, 0);
-		esp_setcount(eregs, 5);
-		esp_cmd(esp, eregs, ESP_CMD_DMA | ESP_CMD_TI);
+		if(esp->erev == fashme) {
+			hme_fifo_push(esp, eregs, &esp->cur_msgout[0], 5);
+			esp_cmd(esp, eregs, ESP_CMD_TI);
+
+#if 0     /* HME blows up with this code enabled... */
+			unsigned long tmp = dregs->cond_reg;
+
+			/* Touchy chip, this stupid HME scsi adapter... */
+			esp_setcount(eregs, 5, 1);
+			esp_cmd(esp, eregs, ESP_CMD_DMA | ESP_CMD_TI);
+			dregs->cnt = 16;
+			tmp |= (DMA_SCSI_DISAB | DMA_ENABLE);
+			tmp &= ~(DMA_ST_WRITE);
+			dregs->st_addr = (char *) esp->esp_command;
+			dregs->cond_reg = tmp;
+#endif
+		} else {
+			dma_setup(dregs, esp->dma->revision,
+				  (char *) esp->esp_command, 5, 0);
+			esp_setcount(eregs, 5, 0);
+			esp_cmd(esp, eregs, ESP_CMD_DMA | ESP_CMD_TI);
+		}
 		break;
 
 	default:
 		/* whoops */
 		ESPMISC(("bogus msgout sending NOP\n"));
-		eregs->esp_fdata = NOP;
+		esp->cur_msgout[0] = NOP;
+		if(esp->erev == fashme) {
+			hme_fifo_push(esp, eregs, &esp->cur_msgout[0], 1);
+		} else {
+			eregs->esp_fdata = esp->cur_msgout[0];
+		}
 		esp->msgout_len = 1;
 		esp_cmd(esp, eregs, ESP_CMD_TI);
 		break;
@@ -3096,13 +3420,22 @@ static inline int esp_do_msgoutdone(struct Sparc_ESP *esp, struct Sparc_ESP_regs
 				    struct sparc_dma_registers *dregs)
 {
 	if(esp->msgout_len > 1) {
-		while(dregs->cond_reg & DMA_PEND_READ)
-			udelay(1);
-		dregs->cond_reg &= ~(DMA_ENABLE);
-		dma_invalidate(dregs);
+		/* XXX HME/FAS ATN deassert workaround required,
+		 * XXX no DMA flushing, only possible ESP_CMD_FLUSH
+		 * XXX to kill the fifo.
+		 */
+		if(esp->erev != fashme) {
+			while(dregs->cond_reg & DMA_PEND_READ)
+				udelay(1);
+			dregs->cond_reg &= ~(DMA_ENABLE);
+			dma_invalidate(dregs, esp->dma->revision);
+		} else {
+			esp_cmd(esp, eregs, ESP_CMD_FLUSH);
+		}
 	}
 	if(!(esp->ireg & ESP_INTR_DC)) {
-		esp_cmd(esp, eregs, ESP_CMD_NULL);
+		if(esp->erev != fashme)
+			esp_cmd(esp, eregs, ESP_CMD_NULL);
 		switch(esp->sreg & ESP_STAT_PMASK) {
 		case ESP_MOP:
 			/* whoops, parity error */
@@ -3117,7 +3450,9 @@ static inline int esp_do_msgoutdone(struct Sparc_ESP *esp, struct Sparc_ESP_regs
 			break;
 
 		default:
-			if(!fcount(eregs) &&
+			/* Happy Meal fifo is touchy... */
+			if((esp->erev != fashme) &&
+			   !fcount(esp, eregs) &&
 			   !(esp->current_SC->device->sync_max_offset))
 				esp_cmd(esp, eregs, ESP_CMD_FLUSH);
 			break;
@@ -3232,7 +3567,10 @@ static inline void esp_handle(struct Sparc_ESP *esp)
 	/* Check for errors. */
 	esp->sreg = eregs->esp_status;
 	esp->sreg &= (~ESP_STAT_INTR);
-
+	if(esp->erev == fashme) {
+		esp->sreg2 = eregs->esp_status2;
+		esp->seqreg = (eregs->esp_sstep & ESP_STEP_VBITS);
+	}
 	if(esp->sreg & (ESP_STAT_SPAM)) {
 		/* Gross error, could be due to one of:
 		 *
@@ -3242,7 +3580,7 @@ static inline void esp_handle(struct Sparc_ESP *esp)
 		 *
 		 * - top of command register overwritten
 		 *
-v		 * - DMA setup to go in one direction, SCSI
+		 * - DMA setup to go in one direction, SCSI
 		 *   bus points in the other, whoops
 		 *
 		 * - weird phase change during asynchronous
@@ -3282,6 +3620,24 @@ v		 * - DMA setup to go in one direction, SCSI
 
 		what_next = do_reset_bus;
 		goto again;
+	}
+
+	if(esp->erev == fashme) {
+		/* This chip is really losing. */
+		ESPHME(("HME["));
+
+		ESPHME(("sreg2=%02x,", esp->sreg2));
+		/* Must latch fifo before reading the interrupt
+		 * register else garbage ends up in the FIFO
+		 * which confuses the driver utterly.
+		 */
+		if(!(esp->sreg2 & ESP_STAT2_FEMPTY) ||
+		   (esp->sreg2 & ESP_STAT2_F1BYTE)) {
+			ESPHME(("fifo_workaround]"));
+			hme_fifo_hwbug_workaround(esp, eregs);
+		} else {
+			ESPHME(("no_fifo_workaround]"));
+		}
 	}
 
 	esp->ireg = eregs->esp_intrpt;   /* Unlatch intr and stat regs */

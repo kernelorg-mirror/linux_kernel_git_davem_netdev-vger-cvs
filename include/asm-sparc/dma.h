@@ -1,4 +1,4 @@
-/* $Id: dma.h,v 1.21 1996-10-10 02:01:16 davem Exp $
+/* $Id: dma.h,v 1.22 1996-10-17 05:29:01 davem Exp $
  * include/asm-sparc/dma.h
  *
  * Copyright 1995 (C) David S. Miller (davem@caip.rutgers.edu)
@@ -121,6 +121,7 @@ extern unsigned long dvma_init(struct linux_sbus *, unsigned long);
 #define DMA_CNTR_DISAB   0x00800000        /* No IRQ when DMA_TERM_CNTR set */
 #define DMA_AUTO_NADDR   0x01000000        /* Use "auto nxt addr" feature */
 #define DMA_SCSI_ON      0x02000000        /* Enable SCSI dma */
+#define DMA_PARITY_OFF   0x02000000        /* HME: disable parity checking */
 #define DMA_LOADED_ADDR  0x04000000        /* Address has been loaded */
 #define DMA_LOADED_NADDR 0x08000000        /* Next address has been loaded */
 
