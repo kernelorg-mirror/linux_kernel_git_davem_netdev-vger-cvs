@@ -1,4 +1,4 @@
-/* $Id: irq.c,v 1.37 1997-08-29 11:05:52 davem Exp $
+/* $Id: irq.c,v 1.38 1997-08-29 13:01:49 davem Exp $
  * irq.c: UltraSparc IRQ handling/init/registry.
  *
  * Copyright (C) 1997 David S. Miller (davem@caip.rutgers.edu)
@@ -216,24 +216,24 @@ unsigned char psycho_ino_to_pil[] = {
 	6, 4, 3, 1,			/* PCI B slot 1  Int A, B, C, D */
 	6, 4, 3, 1,			/* PCI B slot 2  Int A, B, C, D */
 	6, 4, 3, 1,			/* PCI B slot 3  Int A, B, C, D */
-	3, /* SCSI */
-	3, /* Ethernet */
-	2, /* Parallel Port */
-	8, /* Audio Record */
-	7, /* Audio Playback */
-	8, /* PowerFail */
-	7, /* Keyboard/Mouse/Serial */
-	8, /* Floppy */
-	2, /* Spare Hardware */
-	4, /* Keyboard */
-	4, /* Mouse */
-	7, /* Serial */
-	6, /* Timer 0 */
-	6, /* Timer 1 */
-	8, /* Uncorrectable ECC */
-	8, /* Correctable ECC */
-	8, /* PCI Bus A Error */
-	7, /* PCI Bus B Error */
+	3,  /* SCSI */
+	5,  /* Ethernet */
+	8,  /* Parallel Port */
+	13, /* Audio Record */
+	14, /* Audio Playback */
+	15, /* PowerFail */
+	12, /* Keyboard/Mouse/Serial */
+	11, /* Floppy */
+	2,  /* Spare Hardware */
+	12, /* Keyboard */
+	4,  /* Mouse */
+	12, /* Serial */
+	10, /* Timer 0 */
+	11, /* Timer 1 */
+	15, /* Uncorrectable ECC */
+	15, /* Correctable ECC */
+	15, /* PCI Bus A Error */
+	15, /* PCI Bus B Error */
 	1, /* Power Management */
 };
 

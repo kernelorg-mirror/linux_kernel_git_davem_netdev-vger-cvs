@@ -1,4 +1,4 @@
-/* $Id: psycho.c,v 1.18 1997-08-26 04:42:53 davem Exp $
+/* $Id: psycho.c,v 1.19 1997-08-29 13:01:51 davem Exp $
  * psycho.c: Ultra/AX U2P PCI controller support.
  *
  * Copyright (C) 1997 David S. Miller (davem@caipfs.rutgers.edu)
@@ -154,6 +154,11 @@ unsigned long pcibios_init(unsigned long memory_start, unsigned long memory_end)
 
 		printk("PSYCHO: Found controller, main regs at %p\n",
 		       psycho->psycho_regs);
+#if 0
+		printk("PSYCHO: Interrupt retry [%016lx]\n",
+		       psycho->psycho_regs->irq_retry);
+#endif
+		psycho->psycho_regs->irq_retry = 0xff;
 
 		/* Now map in PCI config space for entire PSYCHO. */
 		psycho->pci_config_space =

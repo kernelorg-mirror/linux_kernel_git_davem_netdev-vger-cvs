@@ -1617,6 +1617,7 @@ static inline void happy_meal_tx(struct happy_meal *hp)
 	TXD((">"));
 }
 
+#ifdef CONFIG_PCI
 static inline void pci_happy_meal_tx(struct happy_meal *hp)
 {
 	struct happy_meal_txd *txbase = &hp->happy_block->happy_meal_txd[0];
@@ -1647,6 +1648,7 @@ static inline void pci_happy_meal_tx(struct happy_meal *hp)
 	hp->tx_old = elem;
 	TXD((">"));
 }
+#endif
 
 static inline void sun4c_happy_meal_tx(struct happy_meal *hp)
 {
