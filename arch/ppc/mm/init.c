@@ -1,5 +1,5 @@
  /*
- *  $Id: init.c,v 1.147 1999/02/22 18:43:09 cort Exp $
+ *  $Id: init.c,v 1.148 1999/02/26 18:12:07 cort Exp $
  *
  *  PowerPC version 
  *    Copyright (C) 1995-1996 Gary Thomas (gdt@linuxppc.org)
@@ -886,7 +886,8 @@ __initfunc(static void mapin_ram(void))
 	}	    
 }
 
-__initfunc(static void *MMU_get_page(void))
+/* This can get called from ioremap, so don't make it an initfunc, OK? */
+static void *MMU_get_page(void)
 {
 	void *p;
 
