@@ -339,7 +339,7 @@ void smp_message_pass(int target, int msg, unsigned long data, int wait)
 	 */
 	if(message_cpu != NO_PROC_ID && msg != MSG_STOP_CPU && msg != MSG_RESCHEDULE) {
 		printk("CPU #%d: Message pass %d but pass in progress by %d of %d\n",
-		      smp_processor_id(),msg,message_cpu, smp_msg_id);
+		       smp_processor_id(),msg,message_cpu, smp_msg_id);
 
 		/* I don't know how to gracefully die so that debugging
 		 * this doesn't completely eat up my filesystems...
@@ -402,6 +402,12 @@ void smp_message_pass(int target, int msg, unsigned long data, int wait)
 		/* For cross calls we hold message_cpu and smp_cpu_in_msg[]
 		 * until all processors disperse.  Else we have _big_ problems.
 		 */
+		return;
+	case 4:
+		/* For captures we hold smp_cpu_in_msg[] until all processors
+		 * released.  Else we have _big_ problems.
+		 */
+		message_cpu = NO_PROC_ID;
 		return;
 	}
 	smp_cpu_in_msg[p]--;
@@ -582,57 +588,134 @@ void smp_reschedule_irq(void)
 	unlock_kernel();
 }
 
-/* XXX FIXME: this still doesn't work right... XXX */
+#undef DEBUG_CAPTURE
 
-/* #define DEBUG_CAPTURE */
+static struct capture_struct {
+	int capture_level;
+	volatile unsigned long processors_in[NR_CPUS];
+	volatile unsigned long processors_out[NR_CPUS];
+} cap_info = { 0, };
 
-static volatile unsigned long release = 1;
-static volatile int capture_level = 0;
+static unsigned char wrxl = 0;
 
 void smp_capture(void)
 {
 	unsigned long flags;
+	int me = smp_processor_id();
+	int cpu;
 
-	if(!smp_activated || !smp_commenced)
+	if(!smp_processors_ready)
 		return;
+
+	if (me != klock_info.akp)
+		panic("SMP Capture on CPU #%d, but #%d is active.\n",
+		      me, klock_info.akp);
+
 #ifdef DEBUG_CAPTURE
-	printk("C<%d>", smp_processor_id());
+	printk("C%d(%d)<", smp_processor_id(), cap_info.capture_level);
 #endif
 	save_and_cli(flags);
-	if(!capture_level) {
-		release = 0;
-		smp_message_pass(MSG_ALL_BUT_SELF, MSG_CAPTURE, 0, 1);
+
+	if (! cap_info.capture_level++) {
+		int timeout;
+
+		ldstub(&wrxl);
+
+		/* Initialize Capture Info. */
+		for (cpu = 0; cpu < smp_num_cpus; cpu++) {
+			cap_info.processors_in[cpu] = 0;
+			cap_info.processors_out[cpu] = 0;
+		}
+		cap_info.processors_in[me] = 1;
+		cap_info.processors_out[me] = 1;
+
+		smp_message_pass(MSG_ALL_BUT_SELF, MSG_CAPTURE, 0, 4);
+
+		timeout = CCALL_TIMEOUT;
+		for (cpu = 0; cpu < smp_num_cpus; cpu++) {
+			while (!cap_info.processors_in[cpu] && timeout-- > 0)
+				barrier();
+			if (!cap_info.processors_in[cpu])
+				goto procs_time_out;
+#ifdef DEBUG_CAPTURE
+			printk("%d", cpu);
+#endif
+		}
 	}
-	capture_level++;
+#ifdef DEBUG_CAPTURE
+	printk(">");
+#endif
+	restore_flags(flags);
+	return;
+
+procs_time_out:
+	printk("smp_capture (%d): Wheee, penguin drops off the bus\n",
+		smp_processor_id());
+	printk("smp_capture: map: %ld %ld %ld %ld\n",
+		cap_info.processors_in[0], cap_info.processors_in[1],
+		cap_info.processors_in[2], cap_info.processors_in[3]);
+	smp_cpu_in_msg[me]--;
+	message_cpu = NO_PROC_ID;
 	restore_flags(flags);
 }
 
 void smp_release(void)
 {
 	unsigned long flags;
-	int i;
+	int me = smp_processor_id();
+	int cpu;
 
-	if(!smp_activated || !smp_commenced)
+	if(!smp_processors_ready)
 		return;
 #ifdef DEBUG_CAPTURE
-	printk("R<%d>", smp_processor_id());
+	printk("R%d(%d)<", smp_processor_id(), cap_info.capture_level);
 #endif
-	save_and_cli(flags);
-	if(!(capture_level - 1)) {
-		release = 1;
-		for(i = 0; i < smp_num_cpus; i++)
-			while(cpu_callin_map[i])
-				barrier();
-	}
-	capture_level -= 1;
-	restore_flags(flags);
-}
 
-/* Park a processor, we must watch for more IPI's to invalidate
- * our cache's and TLB's. And also note we can only wait for
- * "lock-less" IPI's and process those, as a result of such IPI's
- * being non-maskable traps being on is enough to receive them.
- */
+	if (me != klock_info.akp)
+		panic("SMP Release on CPU #%d, but #%d is active.\n",
+		      me, klock_info.akp);
+
+	save_and_cli(flags);
+
+	if (! --cap_info.capture_level) {
+		int timeout;
+
+		for (cpu = 0; cpu < smp_num_cpus; cpu++)
+			cap_info.processors_in[cpu] = 0;
+
+		timeout = CCALL_TIMEOUT;
+		for (cpu = 0; cpu < smp_num_cpus; cpu++) {
+			while (!cap_info.processors_out[cpu] && timeout-- > 0)
+				barrier();
+			if (!cap_info.processors_out[cpu])
+				goto procs_time_out;
+#ifdef DEBUG_CAPTURE
+			printk("%d", cpu);
+#endif
+		}
+
+		/* See wait case 4 in smp_message_pass()... */
+		smp_cpu_in_msg[me]--;
+	}
+#ifdef DEBUG_CAPTURE
+	printk(">");
+#endif
+	restore_flags(flags);
+	return;
+
+procs_time_out:
+	printk("smp_release (%d): Wheee, penguin drops off the bus\n",
+		smp_processor_id());
+	printk("smp_release: map: %ld %ld %ld %ld\n",
+		cap_info.processors_out[0], cap_info.processors_out[1],
+		cap_info.processors_out[2], cap_info.processors_out[3]);
+	smp_cpu_in_msg[me]--;
+	restore_flags(flags);
+	wrxl = 0;
+	unlock_kernel();
+	while (1)
+		barrier();
+}
 
 /* Message call back. */
 void smp_message_irq(void)
@@ -646,6 +729,22 @@ void smp_message_irq(void)
 		ccall_info.func(ccall_info.arg1, ccall_info.arg2, ccall_info.arg3,
 				ccall_info.arg4, ccall_info.arg5);
 		ccall_info.processors_out[i] = 1;
+		break;
+
+	case MSG_CAPTURE:
+		flush_user_windows();
+		cap_info.processors_in[i] = 1;
+		while (cap_info.processors_in[i]) {
+			if (!ldstub(&wrxl)) {
+				lock_kernel();
+				printk("Hmmm. Did not see processors_in get 0\n");
+				sti();
+				while (1)
+					barrier();
+			}
+			barrier();
+		}
+		cap_info.processors_out[i] = 1;
 		break;
 
 		/*
