@@ -25,7 +25,7 @@
 #include <asm/irq.h>
 
 #define __KERNEL_SYSCALLS__
-#include <asm/unistd.h>
+#include <linux/unistd.h>
 
 extern void transfer_to_handler(void);
 extern void int_return(void);
@@ -40,7 +40,8 @@ extern atomic_t n_lost_interrupts;
 extern void do_lost_interrupts(unsigned long);
 extern int do_signal(sigset_t *, struct pt_regs *);
 
-asmlinkage long long __ashrdi3 (long long, int);
+asmlinkage long long __ashrdi3(long long, int);
+asmlinkage int abs(int);
 
 EXPORT_SYMBOL(do_signal);
 EXPORT_SYMBOL(syscall_trace);
@@ -178,6 +179,10 @@ EXPORT_SYMBOL(kd_mksound);
 EXPORT_SYMBOL(nvram_read_byte);
 EXPORT_SYMBOL(nvram_write_byte);
 #endif /* CONFIG_PMAC */
+
+#ifdef CONFIG_SOUND_MODULE
+EXPORT_SYMBOL(abs);
+#endif
 
 /* The following are special because they're not called
    explicitly (the C compiler generates them).  Fortunately,

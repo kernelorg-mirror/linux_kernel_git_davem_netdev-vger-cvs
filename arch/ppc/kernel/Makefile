@@ -31,9 +31,10 @@ ifeq ($(CONFIG_APUS),y)
 O_OBJS += apus_setup.o prom.o openpic.o
 else
 O_OBJS += prep_time.o pmac_time.o chrp_time.o \
-	  prep_setup.o pmac_setup.o pmac_support.o chrp_setup.o \
+	  pmac_setup.o pmac_support.o chrp_setup.o \
 	  prep_pci.o pmac_pci.o chrp_pci.o \
 	  residual.o prom.o openpic.o
+OX_OBJS += prep_setup.o
 endif
 endif
 
