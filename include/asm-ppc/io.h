@@ -122,8 +122,10 @@ extern inline void * bus_to_virt(unsigned long address)
  * Map in an area of physical address space, for accessing
  * I/O devices etc.
  */
-extern void *ioremap(unsigned long address, unsigned long size);
-extern void iounmap(unsigned long *addr);
+extern void *__ioremap(unsigned long address, unsigned long size,
+		       unsigned long flags);
+#define ioremap(addr, size)	__ioremap((addr), (size), _PAGE_NO_CACHE)
+extern void iounmap(void *addr);
 
 /*
  * Change virtual addresses to physical addresses and vv, for
