@@ -1,4 +1,4 @@
-/* $Id: uctrl.c,v 1.1 1999-09-02 05:32:19 shadow Exp $
+/* $Id: uctrl.c,v 1.2 1999-09-07 23:11:08 shadow Exp $
  * uctrl.c: TS102 Microcontroller interface on Tadpole Sparcbook 3
  *
  * Copyright 1999 Derrick J Brashear (shadow@dementia.org)
@@ -24,7 +24,7 @@
 #include <asm/pgtable.h>
 #include <asm/sbus.h>
 
-#define UCTRL_MINOR	163 /* XXX */
+#define UCTRL_MINOR	174
 
 struct uctrl_driver {
 	volatile u32 *regs;
