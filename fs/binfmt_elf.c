@@ -41,6 +41,9 @@ static int load_elf_binary(struct linux_binprm * bprm, struct pt_regs * regs);
 static int load_elf_library(int fd);
 static int elf_core_dump(long signr, struct pt_regs * regs);
 extern int dump_fpu (elf_fpregset_t *);
+#ifdef __sparc__
+extern unsigned long get_sparc_unmapped_area(unsigned long len);
+#endif
 
 static struct linux_binfmt elf_format = {
 #ifndef MODULE
