@@ -149,14 +149,6 @@ struct atyfb_par {
 static int default_vmode = VMODE_NVRAM;
 static int default_cmode = CMODE_NVRAM;
 
-#if defined(CONFIG_PMAC) || defined(CONFIG_CHRP)
-/*
- * Addresses in NVRAM where video mode and pixel size are stored.
- */
-#define NV_VMODE	0x140f
-#define NV_CMODE	0x1410
-#endif /* CONFIG_PMAC || CONFIG_CHRP */
-
 
 /*
  * Horizontal and vertical resolution for each mode.
