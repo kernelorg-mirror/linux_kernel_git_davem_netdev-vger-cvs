@@ -280,7 +280,7 @@ C_LABEL(sys_call_table):
 	.align 4
 	.globl C_LABEL(sunos_sys_table)
 C_LABEL(sunos_sys_table):
-	.long C_LABEL(sunos_nosys)
+	.long C_LABEL(sunos_indir)		/* so stupid... */
 	.long C_LABEL(sys_exit)
 	.long C_LABEL(sys_fork)
 	.long C_LABEL(sys_read)
