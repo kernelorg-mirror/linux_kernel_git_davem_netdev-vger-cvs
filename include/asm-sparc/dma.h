@@ -76,7 +76,7 @@ extern struct Linux_SBus_DMA *dma_chain;
 
 /* Main routines in dma.c */
 extern void dump_dma_regs(struct sparc_dma_registers *);
-extern void probe_dma(struct linux_sbus *sbus, sbus_malloc_funct sbus_malloc);
+extern unsigned long dvma_init(struct linux_sbus *, unsigned long);
 
 /* Fields in the cond_reg register */
 /* First, the version identification bits */
