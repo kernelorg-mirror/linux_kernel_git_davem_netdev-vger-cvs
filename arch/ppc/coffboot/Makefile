@@ -36,16 +36,16 @@ vmlinux.coff: coffboot hack-coff zImage
 	$(OBJCOPY) $(OBJCOPY_ARGS) coffboot $@
 	./hack-coff $@
 
-vmlinux.coff.initrd: coffboot hack-coff zImage ramdisk.image.gz
-	$(OBJCOPY) $(OBJCOPY_ARGS) --add-section=initrd=ramdisk.image.gz \
-		coffboot $@
-	./hack-coff $@
-
 coffboot: $(OBJS) ld.script
 	$(LD) -o coffboot $(LD_ARGS) $(OBJS) $(LIBS)
 
 zImage: $(TOPDIR)/vmlinux elfextract
 	./elfextract $(TOPDIR)/vmlinux | $(GZ) >zImage
+
+vmlinux.coff.initrd: coffboot hack-coff zImage ramdisk.image.gz
+	$(OBJCOPY) $(OBJCOPY_ARGS) --add-section=initrd=ramdisk.image.gz \
+		coffboot $@
+	./hack-coff $@
 
 hack-coff: hack-coff.c
 	$(HOSTCC) $(HOSTCFLAGS) -o hack-coff hack-coff.c

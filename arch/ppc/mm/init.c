@@ -790,9 +790,10 @@ static void mapin_ram()
 	    /* setup the bat2 mapping to cover physical ram */
 	    BAT2.batu.bl = 0x1; /* 256k mapping */
 	    for ( f = 256*1024 /* 256k */ ;
-		  (f <= res.TotalMemory) && (f <= 256*1024*1024);
+		  (f < res.TotalMemory) && (f < 256*1024*1024);
 		  f *= 2 )
 		    BAT2.batu.bl = (BAT2.batu.bl << 1) | BAT2.batu.bl;
+
 	    /*
 	     * let ibm get to the device mem from user mode since
 	     * the X for them needs it right now -- Cort
