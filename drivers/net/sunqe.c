@@ -40,7 +40,7 @@ static char *version =
 
 #include "sunqe.h"
 
-/* #define QEDEBUG */
+#define QEDEBUG
 
 #ifdef QEDEBUG
 #define QD(x)  printk x
@@ -48,7 +48,7 @@ static char *version =
 #define QD(x)
 #endif
 
-#define QEC_RESET_TRIES 32
+#define QEC_RESET_TRIES 200
 
 static inline int qec_global_reset(struct qe_globreg *gregs)
 {
@@ -57,7 +57,7 @@ static inline int qec_global_reset(struct qe_globreg *gregs)
 	gregs->ctrl = GLOB_CTRL_RESET;
 	while(--tries) {
 		if(gregs->ctrl & GLOB_CTRL_RESET) {
-			udelay(15);
+			udelay(20);
 			continue;
 		}
 		break;
@@ -68,8 +68,8 @@ static inline int qec_global_reset(struct qe_globreg *gregs)
 	return -1;
 }
 
-#define MACE_RESET_RETRIES 32
-#define QE_RESET_RETRIES 32
+#define MACE_RESET_RETRIES 200
+#define QE_RESET_RETRIES   200
 
 static inline int qe_stop(struct sunqe *qep)
 {
@@ -82,7 +82,7 @@ static inline int qe_stop(struct sunqe *qep)
 	tries = MACE_RESET_RETRIES;
 	while(--tries) {
 		if(mregs->bconfig & MREGS_BCONFIG_RESET) {
-			udelay(15);
+			udelay(20);
 			continue;
 		}
 		break;
@@ -96,7 +96,7 @@ static inline int qe_stop(struct sunqe *qep)
 	tries = QE_RESET_RETRIES;
 	while(--tries) {
 		if(cregs->ctrl & CREG_CTRL_RESET) {
-			udelay(15);
+			udelay(20);
 			continue;
 		}
 		break;
@@ -151,15 +151,15 @@ static void qe_init_rings(struct sunqe *qep, int from_irq)
 		skb->dev = dev;
 
 		skb_put(skb, ETH_FRAME_LEN);
+		skb_reserve(skb, 34);
 		qb->qe_rxd[i].rx_addr = (unsigned int) skb->data;
 		qb->qe_rxd[i].rx_flags =
-			(RXD_OWN | (RX_BUF_ALLOC_SIZE & RXD_LENGTH));
+			(RXD_OWN | ((RX_BUF_ALLOC_SIZE - 34) & RXD_LENGTH));
 	}
 
 	for(i = 0; i < TX_RING_SIZE; i++)
-		qb->qe_txd[i].tx_flags = 0;
+		qb->qe_txd[i].tx_flags = qb->qe_txd[i].tx_addr = 0;
 }
-
 
 static int qe_init(struct sunqe *qep, int from_irq)
 {
@@ -169,15 +169,27 @@ static int qe_init(struct sunqe *qep, int from_irq)
 	struct qe_globreg *gregs = qecp->gregs;
 	unsigned char *e = &qep->dev->dev_addr[0];
 	volatile unsigned char garbage;
+	volatile unsigned int garbage2;
+	int i;
+
+	/* Zero out event counters by reading them. */
+	garbage = mregs->rpcnt;
+	garbage = mregs->mpcnt;
+	garbage2 = cregs->ccnt;
+	garbage = mregs->rccnt;
 
 	/* Shut it up. */
 	if(qe_stop(qep))
 		return -EAGAIN;
 
-	qe_init_rings(qep, from_irq);
+	/* Setup initial rx/tx init block pointers. */
+	cregs->rxds = (unsigned int) &qep->qe_block->qe_rxd[0];
+	cregs->txds = (unsigned int) &qep->qe_block->qe_txd[0];
 
 	/* Enable the various irq's. */
+	cregs->rimask = 0;
 	cregs->timask = 0;
+	cregs->timask = 1;
 	cregs->qmask = 0;
 	cregs->mmask = CREG_MMASK_RXCOLL;
 
@@ -188,14 +200,14 @@ static int qe_init(struct sunqe *qep, int from_irq)
 	/* Clear the channel collision counter. */
 	cregs->ccnt = 0;
 
-	/* For 10baseT, not inter frame space nor throttle seems to be necessary. */
+	/* For 10baseT, inter frame space nor throttle seems to be necessary. */
 	cregs->pipg = 0;
 
 	/* Now dork with the AMD MACE. */
 	mregs->txfcntl = MREGS_TXFCNTL_AUTOPAD; /* Save us some tx work. */
 	mregs->rxfcntl = 0;
 
-	/* The QEC dma's the rx'd packets from local memory out to memory,
+	/* The QEC dma's the rx'd packets from local memory out to main memory,
 	 * and therefore it interrupts when the packet reception is "complete".
 	 * So don't listen for the MACE talking about it.
 	 */
@@ -205,22 +217,41 @@ static int qe_init(struct sunqe *qep, int from_irq)
 	mregs->fconfig = (MREGS_FCONFIG_TXF16 | MREGS_FCONFIG_RXF32 |
 			  MREGS_FCONFIG_RFWU | MREGS_FCONFIG_TFWU);
 
-	/* Only usable interface on QuadEther it twisted pair. */
+	/* Only usable interface on QuadEther is twisted pair. */
 	mregs->plsconfig = (MREGS_PLSCONFIG_TP);
+
+#if 0 /* XXX testing only pinhead... */
+	mregs->phyconfig = MREGS_PHYCONFIG_LTESTDIS;
+#endif
 
 	/* Tell MACE we are changing the ether address. */
 	mregs->iaconfig = (MREGS_IACONFIG_ACHNGE | MREGS_IACONFIG_PARESET);
-	mregs->ethaddr = *e++;
-	mregs->ethaddr = *e++;
-	mregs->ethaddr = *e++;
-	mregs->ethaddr = *e++;
-	mregs->ethaddr = *e++;
-	mregs->ethaddr = *e++;
+	mregs->ethaddr = e[0];
+	mregs->ethaddr = e[1];
+	mregs->ethaddr = e[2];
+	mregs->ethaddr = e[3];
+	mregs->ethaddr = e[4];
+	mregs->ethaddr = e[5];
 
-	/* We are done with setting the address. */
+	/* Clear out the address filter. */
+	mregs->iaconfig = (MREGS_IACONFIG_ACHNGE | MREGS_IACONFIG_LARESET);
+	for(i = 0; i < 8; i++) mregs->filter = 0;
+
+	/* Address changes are now complete. */
 	mregs->iaconfig = 0;
 
-	/* Missed packet counter is clear on read. */
+	qe_init_rings(qep, from_irq);
+
+#if 0
+	/* Wait a little bit for the link to come up... */
+	if(!(mregs->phyconfig & MREGS_PHYCONFIG_LSTAT)) {
+		udelay(5000);
+		if(!(mregs->phyconfig & MREGS_PHYCONFIG_LSTAT))
+			printk("%s: Warning, link state is down.\n", qep->dev->name);
+	}
+#endif
+
+	/* Missed packet counter is cleared on a read. */
 	garbage = mregs->mpcnt;
 
 	/* Turn on the MACE receiver and transmitter. */
@@ -419,13 +450,16 @@ static inline void qe_rx(struct sunqe *qep)
 {
 	struct qe_rxd *rxbase = &qep->qe_block->qe_rxd[0];
 	struct qe_rxd *this;
-	int elem = qep->tx_new, drops = 0;
+	int elem = qep->rx_new, drops = 0;
 
+	QD(("qeRX[ "));
 	this = &rxbase[elem];
 	while(!(this->rx_flags & RXD_OWN)) {
 		struct sk_buff *skb;
 		unsigned int flags = this->rx_flags;
-		int len = flags & RXD_LENGTH;
+		int len = (flags & RXD_LENGTH) - 4;  /* QE adds ether FCS size to len */
+
+		QD(("e(%d flags=%08x len=%d ", elem, flags, len));
 
 		/* Check for errors. */
 		if(len < ETH_ZLEN) {
@@ -434,6 +468,7 @@ static inline void qe_rx(struct sunqe *qep)
 
 	drop_it:
 			/* Return it to the QE. */
+			QD(("drop) "));
 			qep->enet_stats.rx_dropped++;
 			this->rx_addr = (unsigned int) qep->rx_skbs[elem]->data;
 			this->rx_flags =
@@ -443,6 +478,8 @@ static inline void qe_rx(struct sunqe *qep)
 		skb = qep->rx_skbs[elem];
 		if(len > RX_COPY_THRESHOLD) {
 			struct sk_buff *new_skb;
+
+			QD(("big "));
 
 			/* Now refill the entry, if we can. */
 			new_skb = qe_alloc_skb(RX_BUF_ALLOC_SIZE, GFP_ATOMIC);
@@ -454,15 +491,17 @@ static inline void qe_rx(struct sunqe *qep)
 			qep->rx_skbs[elem] = new_skb;
 			new_skb->dev = qep->dev;
 			skb_put(new_skb, ETH_FRAME_LEN);
+			skb_reserve(new_skb, 34);
 			rxbase[elem].rx_addr = (unsigned int) new_skb->data;
 			rxbase[elem].rx_flags =
-				(RXD_OWN | (RX_BUF_ALLOC_SIZE & RXD_LENGTH));
+				(RXD_OWN | ((RX_BUF_ALLOC_SIZE - 34) & RXD_LENGTH));
 
 			/* Trim the original skb for the netif. */
 			skb_trim(skb, len);
 		} else {
 			struct sk_buff *copy_skb = dev_alloc_skb(len + 2);
 
+			QD(("small "));
 			if(!copy_skb) {
 				drops++;
 				goto drop_it;
@@ -476,7 +515,7 @@ static inline void qe_rx(struct sunqe *qep)
 			/* Reuse original ring buffer. */
 			rxbase[elem].rx_addr = (unsigned int) skb->data;
 			rxbase[elem].rx_flags =
-				(RXD_OWN | (RX_BUF_ALLOC_SIZE & RXD_LENGTH));
+				(RXD_OWN | ((RX_BUF_ALLOC_SIZE - 34) & RXD_LENGTH));
 
 			skb = copy_skb;
 		}
@@ -485,11 +524,13 @@ static inline void qe_rx(struct sunqe *qep)
 		skb->protocol = eth_type_trans(skb, qep->dev);
 		netif_rx(skb);
 		qep->enet_stats.rx_packets++;
+		QD(("accept) "));
 	next:
 		elem = NEXT_RX(elem);
 		this = &rxbase[elem];
 	}
 	qep->rx_new = elem;
+	QD(("]"));
 	if(drops)
 		printk("%s: Memory squeeze, deferring packet.\n", qep->dev->name);
 }
@@ -519,11 +560,18 @@ static void qec_interrupt(int irq, void *dev_id, struct pt_regs *regs)
 				if(qe_is_bolixed(qep, qe_status))
 					goto next;
 
+			if(qe_status & CREG_STAT_RXIRQ)
+				qe_rx(qep);
+
 			if(qe_status & CREG_STAT_TXIRQ)
 				qe_tx(qep);
 
-			if(qe_status & CREG_STAT_RXIRQ)
-				qe_rx(qep);
+#if 0
+			if(dev->tbusy && (TX_BUFFS_AVAIL(qep) >= 0)) {
+				dev->tbusy = 0;
+				mark_bh(NET_BH);
+			}
+#endif
 
 	next:
 			dev->interrupt = 0;
@@ -531,7 +579,6 @@ static void qec_interrupt(int irq, void *dev_id, struct pt_regs *regs)
 		qec_status >>= 4;
 		channel++;
 	}
-
 }
 
 static int qe_open(struct device *dev)
@@ -570,11 +617,15 @@ static int qe_start_xmit(struct sk_buff *skb, struct device *dev)
 		return 1;
 	}
 
+	qe_tx(qep);
 	if(!TX_BUFFS_AVAIL(qep))
 		return 1;
 
 	len = skb->len;
 	entry = qep->tx_new;
+
+	/* Avoid a race... */
+	qep->qe_block->qe_txd[entry].tx_flags = TXD_UPDATE;
 
 	qep->tx_skbs[entry] = skb;
 	qep->qe_block->qe_txd[entry].tx_addr = (unsigned long) skb->data;
@@ -583,7 +634,6 @@ static int qe_start_xmit(struct sk_buff *skb, struct device *dev)
 	qep->tx_new = NEXT_TX(entry);
 
 	/* Get it going. */
-	dev->trans_start = jiffies;
 	qep->qcregs->ctrl = CREG_CTRL_TWAKEUP;
 
 	if(TX_BUFFS_AVAIL(qep))
@@ -671,17 +721,16 @@ static int qec_ether_init(struct device *dev, struct linux_sbus_device *sdev)
 	struct sunqe *qeps[4];
 	struct linux_sbus_device *qesdevs[4];
 	struct sunqec *qecp;
-	int i, retval = -ENOMEM;
+	struct linux_prom_ranges qranges[8];
+	unsigned char bsizes, bsizes_more, num_qranges;
+	int i, j, retval = -ENOMEM;
 
-	if(dev == NULL) {
-		dev = init_etherdev(0, sizeof(struct sunqe));
-	} else {
-		dev->priv = kmalloc(sizeof(struct sunqe), GFP_KERNEL);
-		if(dev->priv == NULL)
-			return -ENOMEM;
-	}
+	dev = init_etherdev(0, sizeof(struct sunqe));
 	qe_devs[0] = dev;
 	qeps[0] = (struct sunqe *) dev->priv;
+	qeps[0]->channel = 0;
+	for(j = 0; j < 6; j++)
+		qe_devs[0]->dev_addr[j] = idprom->id_ethaddr[j];
 
 	if(version_printed++ == 0)
 		printk(version);
@@ -692,6 +741,9 @@ static int qec_ether_init(struct device *dev, struct linux_sbus_device *sdev)
 		if(qe_devs[i] == NULL || qe_devs[i]->priv == NULL)
 			goto qec_free_devs;
 		qeps[i] = (struct sunqe *) qe_devs[i]->priv;
+		for(j = 0; j < 6; j++)
+			qe_devs[i]->dev_addr[j] = idprom->id_ethaddr[j];
+		qeps[i]->channel = i;
 	}
 	qecp = kmalloc(sizeof(struct sunqec), GFP_KERNEL);
 	if(qecp == NULL)
@@ -704,22 +756,52 @@ static int qec_ether_init(struct device *dev, struct linux_sbus_device *sdev)
 		qeps[i]->parent = qecp;
 	}
 
-	qesdevs[0] = sdev->child;
-	qesdevs[1] = sdev->child->next;
-	qesdevs[2] = sdev->child->next->next;
-	qesdevs[3] = sdev->child->next->next->next;
+	/* Link in channel 0. */
+	i = prom_getintdefault(sdev->child->prom_node, "channel#", -1);
+	if(i == -1) goto qec_free_devs;
+	qesdevs[i] = sdev->child;
+
+	/* Link in channel 1. */
+	i = prom_getintdefault(sdev->child->next->prom_node, "channel#", -1);
+	if(i == -1) goto qec_free_devs;
+	qesdevs[i] = sdev->child->next;
+
+	/* Link in channel 2. */
+	i = prom_getintdefault(sdev->child->next->next->prom_node, "channel#", -1);
+	if(i == -1) goto qec_free_devs;
+	qesdevs[i] = sdev->child->next->next;
+
+	/* Link in channel 3. */
+	i = prom_getintdefault(sdev->child->next->next->next->prom_node, "channel#", -1);
+	if(i == -1) goto qec_free_devs;
+	qesdevs[i] = sdev->child->next->next->next;
 
 	for(i = 0; i < 4; i++)
 		qeps[i]->qe_sbusdev = qesdevs[i];
 
-	/* First, apply all the ranges. */
-	prom_apply_sbus_ranges(sdev->my_bus, &sdev->reg_addrs[0], sdev->num_registers);
-	for(i = 0; i < 4; i++)
-		prom_apply_sbus_ranges(qesdevs[i]->my_bus,
-				       &qesdevs[i]->reg_addrs[0],
-				       qesdevs[i]->num_registers);
+	/* This is a bit of fun, get QEC ranges. */
+	i = prom_getproperty(sdev->prom_node, "ranges",
+			     (char *) &qranges[0], sizeof(qranges));
+	num_qranges = (i / sizeof(struct linux_prom_ranges));
+
+	/* Now, apply all the ranges, QEC ranges then the SBUS ones for each QE. */
+	for(i = 0; i < 4; i++) {
+		for(j = 0; j < 2; j++) {
+			int k;
+
+			for(k = 0; k < num_qranges; k++)
+				if(qesdevs[i]->reg_addrs[j].which_io ==
+				   qranges[k].ot_child_space)
+					break;
+			qesdevs[i]->reg_addrs[j].which_io = qranges[k].ot_parent_space;
+			qesdevs[i]->reg_addrs[j].phys_addr += qranges[k].ot_parent_base;
+		}
+
+		prom_apply_sbus_ranges(qesdevs[i]->my_bus, &qesdevs[i]->reg_addrs[0], 2);
+	}
 
 	/* Now map in the registers, QEC globals first. */
+	prom_apply_sbus_ranges(sdev->my_bus, &sdev->reg_addrs[0], sdev->num_registers);
 	qecp->gregs = sparc_alloc_io(sdev->reg_addrs[0].phys_addr, 0,
 				     sizeof(struct qe_globreg),
 				     "QEC Global Registers",
@@ -739,14 +821,44 @@ static int qec_ether_init(struct device *dev, struct linux_sbus_device *sdev)
 	if(qec_global_reset(qecp->gregs))
 		return ENODEV;
 
+	/* Find and set the burst sizes for the QEC, since it does
+	 * the actual dma for all 4 channels.
+	 */
+	bsizes = prom_getintdefault(sdev->prom_node, "burst-sizes", 0xff);
+	bsizes &= 0xff;
+	bsizes_more = prom_getintdefault(sdev->my_bus->prom_node, "burst-sizes", 0xff);
+
+	if(bsizes_more != 0xff)
+		bsizes &= bsizes_more;
+	if(bsizes == 0xff || (bsizes & DMA_BURST16) == 0 ||
+	   (bsizes & DMA_BURST32)==0)
+		bsizes = (DMA_BURST32 - 1);
+
+	qecp->qec_bursts = bsizes;
+
+#if 0
+	if(bsizes & DMA_BURST64)
+		qecp->gregs->ctrl = GLOB_CTRL_B64;
+	else
+#endif
+	if(bsizes & DMA_BURST32)
+		qecp->gregs->ctrl = GLOB_CTRL_B32;
+	else
+		qecp->gregs->ctrl = GLOB_CTRL_B16;
+
+	/* Packetsize only used in 100baseT BigMAC configurations,
+	 * set it to zero just to be on the safe side.
+	 */
+	qecp->gregs->psize = 0;
+
 	/* Set the local memsize register. */
-	qecp->gregs->msize = sdev->reg_addrs[1].reg_size;
+	qecp->gregs->msize = (sdev->reg_addrs[1].reg_size >> 2);
 
 	/* Divide up the local QEC memory amongst the 4 QE receivers and
 	 * transmitters.  Basically it is (total / 2 / num_channels).
 	 */
 	qecp->gregs->rsize = qecp->gregs->tsize =
-		(sdev->reg_addrs[1].reg_size >> 1) >> 2;
+		(sdev->reg_addrs[1].reg_size >> 2) >> 1;
 
 	for(i = 0; i < 4; i++) {
 		qeps[i]->qcregs = sparc_alloc_io(qesdevs[i]->reg_addrs[0].phys_addr, 0,
@@ -769,10 +881,10 @@ static int qec_ether_init(struct device *dev, struct linux_sbus_device *sdev)
 
 		qeps[i]->qe_block = (struct qe_init_block *)
 			sparc_dvma_malloc(PAGE_SIZE, "QE Init Block");
-	}
 
-	qecp->qec_bursts = prom_getintdefault(sdev->my_bus->prom_node,
-					      "burst-sizes", 0x00);
+		/* Stop this QE. */
+		qe_stop(qeps[i]);
+	}
 
 	for(i = 0; i < 4; i++) {
 		qe_devs[i]->open = qe_open;
@@ -794,6 +906,15 @@ static int qec_ether_init(struct device *dev, struct linux_sbus_device *sdev)
 		       0, "QuadEther", (void *) qecp)) {
 		printk("QuadEther: Can't register QEC master irq handler.\n");
 		return -EAGAIN;
+	}
+
+	for(i = 0; i < 4; i++) {
+		printk("%s: QuadEthernet channel[%d] ", qe_devs[i]->name, i);
+		for(j = 0; j < 6; j++)
+			printk ("%2.2x%c",
+				qe_devs[i]->dev_addr[j],
+				j == 5 ? ' ': ':');
+		printk("\n");
 	}
 
 	return 0;

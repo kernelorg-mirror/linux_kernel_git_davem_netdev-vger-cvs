@@ -163,7 +163,7 @@ struct qe_mregs {
 };
 
 #define MREGS_TXFCNTL_DRETRY        0x80 /* Retry disable                  */
-#define MREGS_TXFCNTL_DFCS          0x08 /* Disable RX FCS                 */
+#define MREGS_TXFCNTL_DFCS          0x08 /* Disable TX FCS                 */
 #define MREGS_TXFCNTL_AUTOPAD       0x01 /* TX auto pad                    */
 
 #define MREGS_TXFSTAT_VALID         0x80 /* TX valid                       */
@@ -244,7 +244,7 @@ struct qe_mregs {
 #define MREGS_PLSCONFIG_IOENAB      0x01 /* PLS I/O enable                 */
 
 #define MREGS_PHYCONFIG_LSTAT       0x80 /* Link status                    */
-#define MREGS_PHYCONFIG_LTESTENAB   0x40 /* Enable link test logic         */
+#define MREGS_PHYCONFIG_LTESTDIS    0x40 /* Disable link test logic        */
 #define MREGS_PHYCONFIG_RXPOLARITY  0x20 /* RX polarity                    */
 #define MREGS_PHYCONFIG_APCDISAB    0x10 /* AutoPolarityCorrect disab      */
 #define MREGS_PHYCONFIG_LTENAB      0x08 /* Select low threshold           */
@@ -273,7 +273,7 @@ struct qe_rxd {
 
 #define RXD_OWN      0x80000000 /* Ownership.      */
 #define RXD_UPDATE   0x10000000 /* Being Updated?  */
-#define RXD_LENGTH   0x00001fff /* Packet Length.  */
+#define RXD_LENGTH   0x000007ff /* Packet Length.  */
 
 struct qe_txd {
 	unsigned int tx_flags;
@@ -284,13 +284,13 @@ struct qe_txd {
 #define TXD_SOP      0x40000000 /* Start Of Packet */
 #define TXD_EOP      0x20000000 /* End Of Packet   */
 #define TXD_UPDATE   0x10000000 /* Being Updated?  */
-#define TXD_LENGTH   0x00001fff /* Packet Length.  */
+#define TXD_LENGTH   0x000007ff /* Packet Length.  */
 
 #define TX_RING_MAXSIZE   256
 #define RX_RING_MAXSIZE   256
 
-#define TX_RING_SIZE      32
-#define RX_RING_SIZE      32
+#define TX_RING_SIZE      256
+#define RX_RING_SIZE      256
 
 #define NEXT_RX(num)       (((num) + 1) & (RX_RING_SIZE - 1))
 #define NEXT_TX(num)       (((num) + 1) & (TX_RING_SIZE - 1))
