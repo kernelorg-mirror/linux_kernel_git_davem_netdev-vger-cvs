@@ -326,14 +326,17 @@ st2:
 st3:
 	sethi	%hi(TIMER_VADDR), %l4
 	or	%l4, %lo(TIMER_VADDR), %l4	! read the limit register
-	ld	[%l4 + 0x4], %l4		! to clear the interrupt
+	ld	[%l4 + 0x4], %l5		! to clear the interrupt
+	st	%g0, [%l4]
 
+#if 0 /* This eats up cpu. */
 	/* Flip the front panel light */
 	set	AUXIO_VADDR, %l4
 	ldub	[%l4], %l5
 	xor	%l5, 0x1, %l5			! flip the LED bit
 	or	%l5, 0xf0, %l5			! these must be set
 	stb	%l5, [%l4]			! store it back
+#endif
 
 	std	%g2, [%sp + C_STACK + PT_G2]
 	or	%g0, %g1, %l7
@@ -347,34 +350,11 @@ st3:
 	wr	%l4, 0x0, %psr
 	wr	%l4, PSR_ET, %psr
 
-#if 0
-	/* This is do_sparc_timer() inlined */
-	/* First, update kstat.irq[TIMER] */
-	sethi	%hi(C_LABEL(kstat) + 44), %o2
-	or	%o2, %lo(C_LABEL(kstat) + 44), %o2
-	ld	[%o2 + 0x28], %o1
-	add	%o1, 0x1, %o1
-	st	%o1, [%o2 + 0x28]
-	/* Calculate handler for timer and call it */
-	sethi	%hi(C_LABEL(irq_action)), %o1
-	or	%o1, %lo(C_LABEL(irq_action)), %o1
-	ld	[%o1 + 0xa0], %o2
-
-	/* Call the handler, first arg is irq, second is pt_regs */
-	or	%g0, 0xa, %o0
-	add	%sp, C_STACK, %o1
-	call	%o2, 0
-	nop
-#endif
-
 	or	%g0, 10, %o0
 	add	%sp, C_STACK, %o1
 	call	C_LABEL(do_sparc_timer)
 	nop
 
-	set	C_LABEL(tick_sp), %g1
-	st	%sp, [%g1]
-	
 	or	%g0, %l7, %g1
 	wr	%l6, 0x0, %y
 	ldd	[%sp + C_STACK + PT_G2], %g2
