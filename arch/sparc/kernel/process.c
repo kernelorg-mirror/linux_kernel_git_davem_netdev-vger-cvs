@@ -74,6 +74,8 @@ void show_regs(struct pt_regs * regs)
  */
 void exit_thread(void)
 {
+	if(last_task_used_math == current)
+		last_task_used_math = NULL;
 	mmu_exit_hook(current);
 }
 

@@ -64,6 +64,11 @@ struct thread_struct {
 	/* Floating point regs */
 	unsigned long   float_regs[64] __attribute__ ((aligned (8)));
 	unsigned long   fsr;
+	unsigned long   fpqdepth;
+	struct fpq {
+		unsigned long *insn_addr;
+		unsigned long insn;
+	} fpqueue[16];
 	struct sigstack sstk_info;
 };
 
@@ -83,8 +88,10 @@ struct thread_struct {
                    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, \
                    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, \
                    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, }, \
-/* FPU status,       sstk_info */ \
-   0,                { 0, 0, }, \
+/* FPU status, FPU qdepth, FPU queue */ \
+   0,          0,  { { 0, 0, }, }, \
+/* sstk_info */ \
+{ 0, 0, }, \
 }
 
 /* Return saved PC of a blocked thread. */

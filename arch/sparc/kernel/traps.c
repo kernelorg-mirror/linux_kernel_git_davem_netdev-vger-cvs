@@ -106,24 +106,120 @@ void
 do_fpd_trap(struct pt_regs *regs, unsigned long pc, unsigned long npc,
 		       unsigned long psr)
 {
-	printk("Floating Point Disabled trap at PC %08lx NPC %08lx PSR %08lx\n",
-	       pc, npc, psr);
+	/* Sanity check... */
 	if(psr & PSR_PS)
 		panic("FPE disabled trap from kernel, die die die...");
-	current->tss.sig_address = pc;
-	current->tss.sig_desc = SUBSIG_FPDISABLED;
-	send_sig(SIGFPE, current, 1);
-	return;
+
+	put_psr(get_psr() | PSR_EF);    /* Allow FPU ops. */
+	if(last_task_used_math == current) {
+		/* No state save necessary */
+		regs->psr |= PSR_EF;
+		return;
+	}
+	if(last_task_used_math) {
+		/* Other processes fpu state, save away */
+		__asm__ __volatile__("st %%fsr, [%0]\n\t" : :
+				     "r" (&current->tss.fsr) : "memory");
+
+		/* Save away the floating point queue if necessary. */
+		if(current->tss.fsr & 0x2000)
+			__asm__ __volatile__("mov 0x0, %%g2\n\t"
+					     "1: std %%fq, [%2 + %%g2]\n\t"
+					     "st %%fsr, [%0]\n\t"
+					     "ld [%0], %%g3\n\t"
+					     "andcc %%g3, %1, %%g0\n\t"
+					     "bne 1b\n\t"
+					     "add %%g2, 0x8, %%g2\n\t"
+					     "srl %%g2, 0x3, %%g2\n\t"
+					     "st %%g2, [%3]\n\t" : :
+					     "r" (&current->tss.fsr), "r" (0x2000),
+					     "r" (&current->tss.fpqueue[0]),
+					     "r" (&current->tss.fpqdepth) :
+					     "g2", "g3", "memory");
+		else
+			current->tss.fpqdepth = 0;
+
+		__asm__ __volatile__("std %%f0, [%0 + 0x00]\n\t"
+				     "std %%f2, [%0 + 0x08]\n\t"
+				     "std %%f4, [%0 + 0x10]\n\t"
+				     "std %%f6, [%0 + 0x18]\n\t"
+				     "std %%f8, [%0 + 0x20]\n\t"
+				     "std %%f10, [%0 + 0x28]\n\t"
+				     "std %%f12, [%0 + 0x30]\n\t"
+				     "std %%f14, [%0 + 0x38]\n\t"
+				     "std %%f16, [%0 + 0x40]\n\t"
+				     "std %%f18, [%0 + 0x48]\n\t"
+				     "std %%f20, [%0 + 0x50]\n\t"
+				     "std %%f22, [%0 + 0x58]\n\t"
+				     "std %%f24, [%0 + 0x60]\n\t"
+				     "std %%f26, [%0 + 0x68]\n\t"
+				     "std %%f28, [%0 + 0x70]\n\t"
+				     "std %%f30, [%0 + 0x78]\n\t" : :
+				     "r" (&current->tss.float_regs[0]) :
+				     "memory");
+	}
+	last_task_used_math = current;
+	if(current->used_math) {
+		/* Restore the old state. */
+		__asm__ __volatile__("ldd [%0 + 0x00], %%f0\n\t"
+				     "ldd [%0 + 0x08], %%f2\n\t"
+				     "ldd [%0 + 0x10], %%f4\n\t"
+				     "ldd [%0 + 0x18], %%f6\n\t"
+				     "ldd [%0 + 0x20], %%f8\n\t"
+				     "ldd [%0 + 0x28], %%f10\n\t"
+				     "ldd [%0 + 0x30], %%f12\n\t"
+				     "ldd [%0 + 0x38], %%f14\n\t"
+				     "ldd [%0 + 0x40], %%f16\n\t"
+				     "ldd [%0 + 0x48], %%f18\n\t"
+				     "ldd [%0 + 0x50], %%f20\n\t"
+				     "ldd [%0 + 0x58], %%f22\n\t"
+				     "ldd [%0 + 0x60], %%f24\n\t"
+				     "ldd [%0 + 0x68], %%f26\n\t"
+				     "ldd [%0 + 0x70], %%f28\n\t"
+				     "ldd [%0 + 0x78], %%f30\n\t"
+				     "ld  [%1], %%fsr\n\t" : :
+				     "r" (&current->tss.float_regs[0]),
+				     "r" (&current->tss.fsr));
+	} else {
+		/* Set initial sane state. */
+		auto unsigned long init_fsr = 0x0UL;
+		auto unsigned long init_fregs[32] __attribute__ ((aligned (8))) =
+		{ ~0UL, ~0UL, ~0UL, ~0UL, ~0UL, ~0UL, ~0UL, ~0UL,
+		  ~0UL, ~0UL, ~0UL, ~0UL, ~0UL, ~0UL, ~0UL, ~0UL,
+		  ~0UL, ~0UL, ~0UL, ~0UL, ~0UL, ~0UL, ~0UL, ~0UL,
+		  ~0UL, ~0UL, ~0UL, ~0UL, ~0UL, ~0UL, ~0UL, ~0UL };
+		__asm__ __volatile__("ldd [%0 + 0x00], %%f0\n\t"
+				     "ldd [%0 + 0x08], %%f2\n\t"
+				     "ldd [%0 + 0x10], %%f4\n\t"
+				     "ldd [%0 + 0x18], %%f6\n\t"
+				     "ldd [%0 + 0x20], %%f8\n\t"
+				     "ldd [%0 + 0x28], %%f10\n\t"
+				     "ldd [%0 + 0x30], %%f12\n\t"
+				     "ldd [%0 + 0x38], %%f14\n\t"
+				     "ldd [%0 + 0x40], %%f16\n\t"
+				     "ldd [%0 + 0x48], %%f18\n\t"
+				     "ldd [%0 + 0x50], %%f20\n\t"
+				     "ldd [%0 + 0x58], %%f22\n\t"
+				     "ldd [%0 + 0x60], %%f24\n\t"
+				     "ldd [%0 + 0x68], %%f26\n\t"
+				     "ldd [%0 + 0x70], %%f28\n\t"
+				     "ldd [%0 + 0x78], %%f30\n\t"
+				     "ld  [%1], %%fsr\n\t" : :
+				     "r" (&init_fregs[0]),
+				     "r" (&init_fsr) : "memory");
+		current->used_math = 1;
+	}
 }
 
 void
 do_fpe_trap(struct pt_regs *regs, unsigned long pc, unsigned long npc,
 		       unsigned long psr)
 {
-	printk("Floating Point Exception at PC %08lx NPC %08lx PSR %08lx\n",
-	       pc, npc, psr);
 	if(psr & PSR_PS)
 		panic("FPE exception trap from kernel, die die die...");
+	/* XXX Do something real... XXX */
+	regs->psr &= ~PSR_EF;
+	last_task_used_math = (struct task_struct *) 0;
 	current->tss.sig_address = pc;
 	current->tss.sig_desc = SUBSIG_FPERROR; /* as good as any */
 	send_sig(SIGFPE, current, 1);

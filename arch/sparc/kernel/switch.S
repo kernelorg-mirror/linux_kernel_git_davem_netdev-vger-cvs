@@ -32,8 +32,10 @@ C_LABEL(sparc_switch_to):
 	/* Save kernel state. */
 	FLUSH_ALL_KERNEL_WINDOWS; 
 	STORE_WINDOW(sp)
-	LOAD_CURRENT(sw_tmp)
 	rd	%psr, %sw_psr
+	sethi	%hi(PSR_EF), %sw_tmp
+	andn	%sw_psr, %sw_tmp, %sw_psr
+	LOAD_CURRENT(sw_tmp)
 	rd	%wim, %sw_wim
 	std	%sw_psr, [%sw_tmp + THREAD_KPSR]
 	std	%sp, [%sw_tmp + THREAD_KSP]

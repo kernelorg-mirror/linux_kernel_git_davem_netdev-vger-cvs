@@ -101,16 +101,6 @@ asmlinkage int sys_sigpause(unsigned int set)
 	}
 }
 
-void dump_sigcontext(struct sigcontext_struct *sctxt)
-{
-	printk("onstack: %08lx mask: %08lx sp: %08lx pc: %08lx npc: %08lx\n",
-	       sctxt->sigc_onstack, sctxt->sigc_mask, sctxt->sigc_sp,
-	       sctxt->sigc_pc, sctxt->sigc_npc);
-	printk("psr: %08lx g1: %08lx o0: %08lx oswins: %08lx\n",
-	       sctxt->sigc_psr, sctxt->sigc_g1, sctxt->sigc_o0,
-	       sctxt->sigc_oswins);
-}
-
 extern unsigned long nwindows;
 
 /* #define SIGRETURN_TRACE */
@@ -132,10 +122,6 @@ asmlinkage void do_sigreturn(struct pt_regs *regs)
 	if(verify_area(VERIFY_READ, scptr, sizeof(struct sigcontext_struct)) ||
 	   ((((unsigned long) scptr)) & 0x3))
 		do_exit(SIGSEGV);
-
-#ifdef SIGRETURN_TRACE
-	dump_sigcontext(scptr);
-#endif
 
 	if((scptr->sigc_pc | scptr->sigc_npc) & 3)
 		return; /* Nice try. */
@@ -310,9 +296,6 @@ setup_frame(struct sigaction *sa, struct sigcontext_struct **fp,
 		dtnp->sig_address = 0;
 	}
 	dtnp->sig_scptr = sc;
-#ifdef SPARCSIG_TRACE
-	dump_sigcontext(sc);
-#endif
 }
 
 /*
