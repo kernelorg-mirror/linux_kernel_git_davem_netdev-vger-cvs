@@ -28,6 +28,7 @@ extern void fbcon_cfb16_putc(struct vc_data *conp, struct display *p, int c,
 extern void fbcon_cfb16_putcs(struct vc_data *conp, struct display *p,
 			      const unsigned short *s, int count, int yy, int xx);
 extern void fbcon_cfb16_revc(struct display *p, int xx, int yy);
-extern void fbcon_cfb16_clear_margins(struct vc_data *conp, struct display *p);
+extern void fbcon_cfb16_clear_margins(struct vc_data *conp, struct display *p,
+				      int bottom_only);
 
 #endif /* _VIDEO_FBCON_CFB16_H */

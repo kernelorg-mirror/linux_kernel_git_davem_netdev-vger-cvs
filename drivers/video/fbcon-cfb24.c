@@ -70,26 +70,52 @@ void fbcon_cfb24_bmove(struct display *p, int sy, int sx, int dy, int dx,
     }
 }
 
-static inline void store4pixels(u32 d1, u32 d2, u32 d3, u32 d4, u32 *dest)
-{
 #if defined(__BIG_ENDIAN)
-    *dest++ = (d1<<8) | (d2>>16);
-    *dest++ = (d2<<16) | (d3>>8);
-    *dest++ = (d3<<24) | d4;
+#define convert4to3(in1, in2, in3, in4, out1, out2, out3) \
+    do { \
+	out1 = (in1<<8)  | (in2>>16); \
+	out2 = (in2<<16) | (in3>>8); \
+	out3 = (in3<<24) | in4; \
+    } while (0);
 #elif defined(__LITTLE_ENDIAN)
-    *dest++ = d1       | (d2<<24);
-    *dest++ = (d2>> 8) | (d3<<16);
-    *dest++ = (d3>>16) | (d4<< 8);
+#define convert4to3(in1, in2, in3, in4, out1, out2, out3) \
+    do { \
+	out1 = in1       | (in2<<24); \
+	out2 = (in2>> 8) | (in3<<16); \
+	out3 = (in3>>16) | (in4<< 8); \
+    } while (0);
 #else
 #error FIXME: No endianness??
 #endif
+
+static inline void store4pixels(u32 d1, u32 d2, u32 d3, u32 d4, u32 *dest)
+{
+    convert4to3(d1, d2, d3, d4, *dest++, *dest++, *dest++);
+}
+
+static inline void rectfill(u8 *dest, int width, int height, u32 data,
+			    int linesize)
+{
+    u32 d1, d2, d3;
+    int i;
+
+    convert4to3(data, data, data, data, d1, d2, d3);
+    while (height-- > 0) {
+	u32 *p = (u32 *)dest;
+	for (i = 0; i < width/4; i++) {
+	    *p++ = d1;
+	    *p++ = d2;
+	    *p++ = d3;
+	}
+	dest += linesize;
+    }
 }
 
 void fbcon_cfb24_clear(struct vc_data *conp, struct display *p, int sy, int sx,
 		       int height, int width)
 {
-    u8 *dest0, *dest;
-    int bytes = p->next_line, lines = height * fontheight(p), rows, i;
+    u8 *dest;
+    int bytes = p->next_line, lines = height * fontheight(p);
     u32 bgx;
 
     dest = p->screen_base + sy * fontheight(p) * bytes + sx * fontwidth(p) * 3;
@@ -97,21 +123,10 @@ void fbcon_cfb24_clear(struct vc_data *conp, struct display *p, int sy, int sx,
     bgx = ((u32 *)p->dispsw_data)[attr_bgcol_ec(p, conp)];
 
     width *= fontwidth(p)/4;
-    if (sx == 0 && width * 12 == bytes)
-	for (i = 0; i < lines * width; i++) {
-	    store4pixels(bgx, bgx, bgx, bgx, (u32 *)dest);
-	    dest += 12;
-	}
-    else {
-	dest0 = dest;
-	for (rows = lines; rows--; dest0 += bytes) {
-	    dest = dest0;
-	    for (i = 0; i < width; i++) {
-		store4pixels(bgx, bgx, bgx, bgx, (u32 *)dest);
-		dest += 12;
-	    }
-	}
-    }
+    if (width * 12 == bytes)
+	rectfill(dest, lines * width * 4, 1, bgx, bytes);
+    else
+	rectfill(dest, width * 4, lines, bgx, bytes);
 }
 
 void fbcon_cfb24_putc(struct vc_data *conp, struct display *p, int c, int yy,
@@ -240,35 +255,24 @@ void fbcon_cfb24_revc(struct display *p, int xx, int yy)
     }
 }
 
-void fbcon_cfb24_clear_margins(struct vc_data *conp, struct display *p)
+void fbcon_cfb24_clear_margins(struct vc_data *conp, struct display *p,
+			       int bottom_only)
 {
-    u8 *dest0, *dest;
     int bytes = p->next_line;
     u32 bgx;
-    int i, j;
 
     unsigned int right_start = conp->vc_cols*fontwidth(p);
-    unsigned int right_width = p->var.xres_virtual-right_start;
     unsigned int bottom_start = conp->vc_rows*fontheight(p);
-    unsigned int bottom_width = p->var.yres_virtual-bottom_start;
+    unsigned int right_width, bottom_width;
 
     bgx = ((u32 *)p->dispsw_data)[attr_bgcol_ec(p, conp)];
 
-    if (right_width) {
-	dest0 = p->screen_base+right_start*3;
-	for (i = 0; i < bottom_start; i++, dest0 += bytes)
-	    for (j = 0, dest = dest0; j < right_width/4; j++) {
-		store4pixels(bgx, bgx, bgx, bgx, (u32 *)dest);
-		dest += 12;
-	    }
-    }
-    if (bottom_width) {
-	dest = p->screen_base+bottom_start*bytes;
-	for (i = 0; i < bytes*bottom_width/12; i++) {
-	    store4pixels(bgx, bgx, bgx, bgx, (u32 *)dest);
-	    dest += 12;
-	}
-    }
+    if (!bottom_only && (right_width = p->var.xres-right_start))
+	rectfill(p->screen_base+right_start*3, right_width,
+		 p->var.yres_virtual, bgx, bytes);
+    if ((bottom_width = p->var.yres-bottom_start))
+	rectfill(p->screen_base+(p->var.yoffset+bottom_start)*bytes,
+		 right_start, bottom_width, bgx, bytes);
 }
 
 

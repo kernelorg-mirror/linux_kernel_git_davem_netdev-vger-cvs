@@ -69,11 +69,34 @@ void fbcon_cfb32_bmove(struct display *p, int sy, int sx, int dy, int dx,
     }
 }
 
+static inline void rectfill(u8 *dest, int width, int height, u32 data,
+			    int linesize)
+{
+    int i;
+
+    while (height-- > 0) {
+	u32 *p = (u32 *)dest;
+	for (i = 0; i < width/4; i++) {
+	    *p++ = data;
+	    *p++ = data;
+	    *p++ = data;
+	    *p++ = data;
+	}
+	if (width & 2) {
+	    *p++ = data;
+	    *p++ = data;
+	}
+	if (width & 1)
+	    *p++ = data;
+	dest += linesize;
+    }
+}
+
 void fbcon_cfb32_clear(struct vc_data *conp, struct display *p, int sy, int sx,
 		       int height, int width)
 {
-    u8 *dest0, *dest;
-    int bytes = p->next_line, lines = height * fontheight(p), rows, i;
+    u8 *dest;
+    int bytes = p->next_line, lines = height * fontheight(p);
     u32 bgx;
 
     dest = p->screen_base + sy * fontheight(p) * bytes + sx * fontwidth(p) * 4;
@@ -81,27 +104,10 @@ void fbcon_cfb32_clear(struct vc_data *conp, struct display *p, int sy, int sx,
     bgx = ((u32 *)p->dispsw_data)[attr_bgcol_ec(p, conp)];
 
     width *= fontwidth(p)/4;
-    if (sx == 0 && width * 16 == bytes)
-	for (i = 0; i < lines * width; i++) {
-	    ((u32 *)dest)[0] = bgx;
-	    ((u32 *)dest)[1] = bgx;
-	    ((u32 *)dest)[2] = bgx;
-	    ((u32 *)dest)[3] = bgx;
-	    dest += 16;
-	}
-    else {
-	dest0 = dest;
-	for (rows = lines; rows--; dest0 += bytes) {
-	    dest = dest0;
-	    for (i = 0; i < width; i++) {
-		((u32 *)dest)[0] = bgx;
-		((u32 *)dest)[1] = bgx;
-		((u32 *)dest)[2] = bgx;
-		((u32 *)dest)[3] = bgx;
-		dest += 16;
-	    }
-	}
-    }
+    if (width * 16 == bytes)
+	rectfill(dest, lines * width * 4, 1, bgx, bytes);
+    else
+	rectfill(dest, width * 4, lines, bgx, bytes);
 }
 
 void fbcon_cfb32_putc(struct vc_data *conp, struct display *p, int c, int yy,
@@ -224,32 +230,24 @@ void fbcon_cfb32_revc(struct display *p, int xx, int yy)
     }
 }
 
-void fbcon_cfb32_clear_margins(struct vc_data *conp, struct display *p)
+void fbcon_cfb32_clear_margins(struct vc_data *conp, struct display *p,
+			       int bottom_only)
 {
-    u8 *dest0;
-    u32 *dest;
     int bytes = p->next_line;
     u32 bgx;
-    int i, j;
 
     unsigned int right_start = conp->vc_cols*fontwidth(p);
-    unsigned int right_width = p->var.xres_virtual-right_start;
     unsigned int bottom_start = conp->vc_rows*fontheight(p);
-    unsigned int bottom_width = p->var.yres_virtual-bottom_start;
+    unsigned int right_width, bottom_width;
 
     bgx = ((u32 *)p->dispsw_data)[attr_bgcol_ec(p, conp)];
 
-    if (right_width) {
-	dest0 = p->screen_base+right_start*4;
-	for (i = 0; i < bottom_start; i++, dest0 += bytes)
-	    for (j = 0, dest = (u32 *)dest0; j < right_width; j++)
-		*dest++ = bgx;
-    }
-    if (bottom_width) {
-	dest = (u32 *)(p->screen_base+bottom_start*bytes);
-	for (i = 0; i < bytes*bottom_width/4; i++)
-	    *dest++ = bgx;
-    }
+    if (!bottom_only && (right_width = p->var.xres-right_start))
+	rectfill(p->screen_base+right_start*4, right_width,
+		 p->var.yres_virtual, bgx, bytes);
+    if ((bottom_width = p->var.yres-bottom_start))
+	rectfill(p->screen_base+(p->var.yoffset+bottom_start)*bytes,
+		 right_start, bottom_width, bgx, bytes);
 }
 
 

@@ -81,24 +81,31 @@ void fbcon_cfb8_bmove(struct display *p, int sy, int sx, int dy, int dx,
     }
 }
 
+static inline void rectfill(u8 *dest, int width, int height, u8 data,
+			    int linesize)
+{
+    while (height-- > 0) {
+	memset(dest, data, width);
+	dest += linesize;
+    }
+}
+
 void fbcon_cfb8_clear(struct vc_data *conp, struct display *p, int sy, int sx,
 		      int height, int width)
 {
     u8 *dest;
-    int bytes=p->next_line,lines=height * fontheight(p), rows;
+    int bytes=p->next_line,lines=height * fontheight(p);
     u8 bgx;
 
     dest = p->screen_base + sy * fontheight(p) * bytes + sx * fontwidth(p);
 
     bgx=attr_bgcol_ec(p,conp);
 
-    if (sx == 0 && fontwidth(p) == 8 && width * 8 == bytes)
-        memset(dest, bgx, lines * width * fontwidth(p));
-    else {
-    	width *= fontwidth(p);
-	for (rows = lines; rows-- ; dest += bytes)
-	    memset(dest, bgx, width);
-    }
+    width *= fontwidth(p);
+    if (width == bytes)
+	rectfill(dest, lines * width, 1, bgx, bytes);
+    else
+	rectfill(dest, width, lines, bgx, bytes);
 }
 
 void fbcon_cfb8_putc(struct vc_data *conp, struct display *p, int c, int yy,
@@ -223,27 +230,24 @@ void fbcon_cfb8_revc(struct display *p, int xx, int yy)
     }
 }
 
-void fbcon_cfb8_clear_margins(struct vc_data *conp, struct display *p)
+void fbcon_cfb8_clear_margins(struct vc_data *conp, struct display *p,
+			      int bottom_only)
 {
-    u8 *dest;
     int bytes=p->next_line;
     u8 bgx;
-    int i;
 
     unsigned int right_start = conp->vc_cols*fontwidth(p);
-    unsigned int right_width = p->var.xres_virtual-right_start;
     unsigned int bottom_start = conp->vc_rows*fontheight(p);
-    unsigned int bottom_width = p->var.yres_virtual-bottom_start;
+    unsigned int right_width, bottom_width;
 
     bgx=attr_bgcol_ec(p,conp);
 
-    if (right_width) {
-	dest = p->screen_base+right_start;
-	for (i = 0; i < bottom_start; i++, dest += bytes)
-	    memset(dest, bgx, right_width);
-    }
-    if (bottom_width)
-	memset(p->screen_base+bottom_start*bytes, bgx, bytes*bottom_width);
+    if (!bottom_only && (right_width = p->var.xres-right_start))
+	rectfill(p->screen_base+right_start, right_width, p->var.yres_virtual,
+		 bgx, bytes);
+    if ((bottom_width = p->var.yres-bottom_start))
+	rectfill(p->screen_base+(p->var.yoffset+bottom_start)*bytes,
+		 right_start, bottom_width, bgx, bytes);
 }
 
 

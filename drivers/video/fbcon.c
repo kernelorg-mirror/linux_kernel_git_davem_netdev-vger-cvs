@@ -547,7 +547,13 @@ static void fbcon_setup(int con, int init, int logo)
     p->bgcol = 0;
 
     if (!init) {
-	vc_resize_con(nr_rows, nr_cols, con);
+	if (conp->vc_cols != nr_cols || conp->vc_rows != nr_rows)
+	    vc_resize_con(nr_rows, nr_cols, con);
+	else if (CON_IS_VISIBLE(conp)) {
+	    if (p->dispsw->clear_margins)
+		p->dispsw->clear_margins(conp, p, 0);
+	    update_screen(con);
+	}
 	if (save) {
     	    q = (unsigned short *)(conp->vc_origin + conp->vc_size_row * old_rows);
 	    scr_memcpyw_from(q, save, logo_lines * nr_cols * 2);
@@ -788,6 +794,8 @@ static __inline__ void ypan_up(int unit, struct vc_data *conp,
     p->var.yoffset = p->yscroll*fontheight(p);
     p->var.vmode &= ~FB_VMODE_YWRAP;
     p->fb_info->updatevar(unit, p->fb_info);
+    if (p->dispsw->clear_margins)
+	p->dispsw->clear_margins(conp, p, 1);
     scrollback_max += count;
     if (scrollback_max > scrollback_phys_max)
 	scrollback_max = scrollback_phys_max;
@@ -808,6 +816,8 @@ static __inline__ void ypan_down(int unit, struct vc_data *conp,
     p->var.yoffset = p->yscroll*fontheight(p);
     p->var.vmode &= ~FB_VMODE_YWRAP;
     p->fb_info->updatevar(unit, p->fb_info);
+    if (p->dispsw->clear_margins)
+	p->dispsw->clear_margins(conp, p, 1);
     scrollback_max -= count;
     if (scrollback_max < 0)
 	scrollback_max = 0;
@@ -1134,7 +1144,7 @@ static int fbcon_switch(struct vc_data *conp)
     		conp2->vc_top = 0;
     	logo_shown = -1;
     }
-    p->var.yoffset = p->yscroll*fontheight(p);
+    p->var.yoffset = p->yscroll = 0;
     switch (p->scrollmode & __SCROLL_YMASK) {
 	case __SCROLL_YWRAP:
 	    scrollback_phys_max = p->vrows-conp->vc_rows;
@@ -1154,7 +1164,7 @@ static int fbcon_switch(struct vc_data *conp)
     if (info && info->switch_con)
 	(*info->switch_con)(unit, info);
     if (p->dispsw->clear_margins)
-	p->dispsw->clear_margins(conp, p);
+	p->dispsw->clear_margins(conp, p, 0);
     if (logo_shown == -2) {
 	logo_shown = fg_console;
 	fbcon_show_logo(); /* This is protected above by initmem_freed */
@@ -1324,8 +1334,11 @@ static int fbcon_do_set_font(int unit, struct console_font_op *op, u8 *data, int
 	p->vrows = p->var.yres_virtual/h;
 	updatescrollmode(p);
 	vc_resize_con( p->var.yres/h, p->var.xres/w, unit );
-    } else if (CON_IS_VISIBLE(p->conp))
-	update_screen( unit );
+    } else if (CON_IS_VISIBLE(p->conp)) {
+	if (p->dispsw->clear_margins)
+	    p->dispsw->clear_margins(p->conp, p, 0);
+	update_screen(unit);
+    }
 
     if (old_data && (--REFCOUNT(old_data) == 0))
 	kfree(old_data - FONT_EXTRA_WORDS*sizeof(int));
@@ -1882,3 +1895,4 @@ struct display_switch fbcon_dummy = {
 
 EXPORT_SYMBOL(fb_display);
 EXPORT_SYMBOL(fbcon_redraw_bmove);
+EXPORT_SYMBOL(fbcon_dummy);
