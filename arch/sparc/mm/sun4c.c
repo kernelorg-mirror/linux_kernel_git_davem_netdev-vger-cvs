@@ -1,4 +1,4 @@
-/* $Id: sun4c.c,v 1.109 1996-08-29 06:20:08 ecd Exp $
+/* $Id: sun4c.c,v 1.110 1996-09-12 02:54:32 davem Exp $
  * sun4c.c: Doing in software what should be done in hardware.
  *
  * Copyright (C) 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -903,15 +903,15 @@ static unsigned long sun4c_alloc_kernel_stack(struct task_struct *tsk)
 
 	if(!saddr)
 		return 0;
-	page[0] = get_free_page(GFP_KERNEL);
+	page[0] = __get_free_page(GFP_KERNEL);
 	if(!page[0])
 		return 0;
-	page[1] = get_free_page(GFP_KERNEL);
+	page[1] = __get_free_page(GFP_KERNEL);
 	if(!page[1]) {
 		free_page(page[0]);
 		return 0;
 	}
-	page[2] = get_free_page(GFP_KERNEL);
+	page[2] = __get_free_page(GFP_KERNEL);
 	if(!page[2]) {
 		free_page(page[0]);
 		free_page(page[1]);

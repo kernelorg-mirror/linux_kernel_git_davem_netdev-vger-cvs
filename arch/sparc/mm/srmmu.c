@@ -1,4 +1,4 @@
-/* $Id: srmmu.c,v 1.84 1996-08-22 00:07:37 ecd Exp $
+/* $Id: srmmu.c,v 1.85 1996-09-12 02:54:37 davem Exp $
  * srmmu.c:  SRMMU specific routines for memory management.
  *
  * Copyright (C) 1995 David S. Miller  (davem@caip.rutgers.edu)
@@ -697,13 +697,7 @@ struct task_struct *srmmu_alloc_task_struct(void)
 
 unsigned long srmmu_alloc_kernel_stack(struct task_struct *tsk)
 {
-	unsigned long pages;
-
-	pages = __get_free_pages(GFP_KERNEL, 1, 0);
-	if(!pages)
-		return 0;
-	memset((void *) pages, 0, (PAGE_SIZE << 1));
-	return pages;
+	return __get_free_pages(GFP_KERNEL, 1, 0);
 }
 
 static void srmmu_free_task_struct(struct task_struct *tsk)
