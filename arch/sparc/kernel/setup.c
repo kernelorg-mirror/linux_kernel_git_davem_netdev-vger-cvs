@@ -24,6 +24,7 @@
 #include <asm/segment.h>
 #include <asm/system.h>
 #include <asm/io.h>
+#include <asm/kgdb.h>
 #include <asm/processor.h>
 #include <asm/oplib.h>    /* The PROM is your friend... */
 #include <asm/page.h>
@@ -67,6 +68,8 @@ void prom_sync_me(void)
 	return;
 }
 
+extern void rs_kgdb_hook(int tty_num); /* sparc/serial.c */
+
 unsigned int boot_flags;
 #define BOOTME_DEBUG  0x1
 #define BOOTME_SINGLE 0x2
@@ -80,8 +83,8 @@ void
 boot_flags_init(char *commands)
 {
 	int i;
-	for(i=0; i<strlen(commands); i++)
-		if(commands[i]=='-')
+	for(i=0; i<strlen(commands); i++) {
+		if(commands[i]=='-') {
 			switch(commands[i+1]) {
 			case 'd':
 				boot_flags |= BOOTME_DEBUG;
@@ -93,16 +96,31 @@ boot_flags_init(char *commands)
 				printk("boot_flags_init: Found halt flag, doing so now...\n");
 				halt();
 				break;
-			case 'k':
-				printk("Found KGDB boot flag...\n");
-				boot_flags |= BOOTME_KGDB;
-				break;
 			default:
 				printk("boot_flags_init: Unknown boot arg (-%c)\n",
 				       commands[i+1]);
 				break;
 			};
-
+		} else {
+			if(commands[i]=='k' && commands[i+1]=='g' &&
+			   commands[i+2]=='d' && commands[i+3]=='b' &&
+			   commands[i+4]=='=' && commands[i+5]=='t' &&
+			   commands[i+6]=='t' && commands[i+7]=='y') {
+				printk("KGDB: Using serial line /dev/tty%c for "
+				       "session\n", commands[i+8]);
+				boot_flags |= BOOTME_KGDB;
+				if(commands[i+8]=='a')
+					rs_kgdb_hook(0);
+				else if(commands[i+8]=='b')
+					rs_kgdb_hook(1);
+				else {
+					printk("KGDB: whoops bogon tty line "
+					       "requested, disabling session\n");
+					boot_flags &= (~BOOTME_KGDB);
+				}
+			}
+		}
+	}
 	return;
 }
 
@@ -116,6 +134,7 @@ extern void register_console(void (*proc)(const char *));
 extern void load_mmu(void);
 extern int prom_probe_memory(void);
 extern void probe_mmu(int node);
+extern void probe_vac(void);
 extern void get_idprom(void);
 extern void srmmu_patch_fhandlers(void);
 extern unsigned int prom_iface_vers, end_of_phys_memory, phys_bytes_of_ram;
@@ -141,19 +160,6 @@ void setup_arch(char **cmdline_p,
 
 	/* Initialize PROM console and command line. */
 	*cmdline_p = prom_getbootargs();
-	boot_flags_init(*cmdline_p);
-
-	/* Synchronize with debugger if necessary.  Grrr, have to check
-	 * the boot flags too. ;(
-	 */
-	if((boot_flags&BOOTME_DEBUG) && (linux_dbvec!=0) && 
-	   ((*(short *)linux_dbvec) != -1)) {
-		printk("Booted under debugger. Syncing up trap table.\n");
-		/* Sync us up... */
-		(*(linux_dbvec->teach_debugger))();
-
-		SP_ENTER_DEBUGGER;
-	}
 
 	/* Set sparc_cpu_model */
 	sparc_cpu_model = sun_unknown;
@@ -167,6 +173,7 @@ void setup_arch(char **cmdline_p,
 	  {
 	  case sun4c:
 		  printk("SUN4C\n");
+		  probe_vac();
 		  break;
           case sun4m:
 		  node = prom_getchild(prom_root_node);
@@ -193,6 +200,29 @@ void setup_arch(char **cmdline_p,
 		  printk("UNKNOWN!\n");
 		  break;
 	  };
+
+	/* sparc_cpu_model needs to be set properly before the call
+	 * to boot_flags_init().
+	 */
+	boot_flags_init(*cmdline_p);
+
+	/* Synchronize with debugger if necessary.  Grrr, have to check
+	 * the boot flags too. ;(
+	 */
+	if((boot_flags&BOOTME_DEBUG) && (linux_dbvec!=0) && 
+	   ((*(short *)linux_dbvec) != -1)) {
+		printk("Booted under debugger. Syncing up trap table.\n");
+		/* Sync us up... */
+		(*(linux_dbvec->teach_debugger))();
+
+		SP_ENTER_DEBUGGER;
+	}
+
+	if((boot_flags & BOOTME_KGDB)) {
+		prom_printf("Entering KGDB debugger session...");
+		set_debug_traps();
+		breakpoint();
+	}
 
 	/* probe_devices() expects this to be done. */
 	get_idprom();
