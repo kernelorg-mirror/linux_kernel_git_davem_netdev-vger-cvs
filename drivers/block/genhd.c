@@ -48,8 +48,14 @@
 				 | (((__u32)(x) & 0xFF000000) >> 24) \
 				 : (__u32)(x))
 
-#define NR_SECTS(p)	(SWAP32(get_unaligned(&p->nr_sects)))
-#define START_SECT(p)	(SWAP32(get_unaligned(&p->start_sect)))
+#define NR_SECTS(p)	({ __typeof__(p->nr_sects) __a = \
+				get_unaligned(&p->nr_sects); \
+				SWAP32(__a); \
+			})
+#define START_SECT(p)	({ __typeof__(p->start_sect) __a = \
+				get_unaligned(&p->start_sect); \
+				SWAP32(__a); \
+			})
 
 struct gendisk *gendisk_head = NULL;
 
