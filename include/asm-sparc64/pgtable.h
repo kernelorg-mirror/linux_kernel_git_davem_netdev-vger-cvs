@@ -1,4 +1,4 @@
-/* $Id: pgtable.h,v 1.1 1996-12-02 00:01:17 davem Exp $
+/* $Id: pgtable.h,v 1.2 1996-12-24 07:05:33 davem Exp $
  * pgtable.h: SpitFire page table operations.
  *
  * Copyright 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -488,8 +488,6 @@ extern inline void pgd_free(pgd_t * pgd)
 
 extern inline pgd_t * pgd_alloc(void)
 { return (pgd_t *) get_free_page(GFP_KERNEL); }
-
-#define pgd_flush(pgd)	do { } while (0)
 
 extern pgd_t swapper_pg_dir[1024];	/* XXX */
 

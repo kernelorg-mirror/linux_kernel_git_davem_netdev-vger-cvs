@@ -347,8 +347,6 @@ extern inline pgd_t * pgd_alloc(void)
 	return (pgd_t *) get_free_page(GFP_KERNEL);
 }
 
-#define pgd_flush(pgd)	do { } while (0)
-
 extern pgd_t swapper_pg_dir[1024];
 
 /*

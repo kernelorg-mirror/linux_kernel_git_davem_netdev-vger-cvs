@@ -565,8 +565,6 @@ extern inline pgd_t * pgd_alloc(void)
 	return (pgd_t *)get_pointer_table ();
 }
 
-#define pgd_flush(pgd)	do { } while (0)
-
 #define flush_icache()					\
 do {							\
 	if (CPU_IS_040_OR_060)				\

@@ -1,4 +1,4 @@
-/* $Id: loadmmu.c,v 1.43 1996-12-18 06:43:24 tridge Exp $
+/* $Id: loadmmu.c,v 1.44 1996-12-24 07:05:14 davem Exp $
  * loadmmu.c:  This code loads up all the mm function pointers once the
  *             machine type has been determined.  It also sets the static
  *             mmu values such as PAGE_NONE, etc.
@@ -135,7 +135,6 @@ pmd_t * (*pmd_alloc)(pgd_t *, unsigned long);
 void (*pgd_free)(pgd_t *);
 
 pgd_t * (*pgd_alloc)(void);
-void (*pgd_flush)(pgd_t *);
 
 int (*pte_write)(pte_t);
 int (*pte_dirty)(pte_t);
