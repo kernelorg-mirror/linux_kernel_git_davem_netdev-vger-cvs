@@ -46,4 +46,4 @@ static inline unsigned short ip_fast_csum(unsigned char * buff, int wlen)
         return 0;
 }
 
-#endif /* !(__SPARC_IPSUM_H) */
+#endif /* !(__SPARC_CHECKSUM_H) */
