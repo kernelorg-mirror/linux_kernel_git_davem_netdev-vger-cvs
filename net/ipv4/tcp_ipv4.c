@@ -5,7 +5,7 @@
  *
  *		Implementation of the Transmission Control Protocol(TCP).
  *
- * Version:	$Id: tcp_ipv4.c,v 1.85 1998-02-23 02:50:23 davem Exp $
+ * Version:	$Id: tcp_ipv4.c,v 1.86 1998-03-02 00:53:41 davem Exp $
  *
  *		IPv4 specific functions
  *
@@ -74,6 +74,7 @@ extern int sysctl_ip_dynaddr;
 #define ICMP_MIN_LENGTH 8
 #endif
 
+static struct sock * tcp_v4_get_sock(struct sk_buff *skb, struct tcphdr *th);
 static void tcp_v4_send_reset(struct sk_buff *skb);
 
 void tcp_v4_send_check(struct sock *sk, struct tcphdr *th, int len, 
@@ -373,24 +374,23 @@ static struct sock *tcp_v4_lookup_listener(u32 daddr, unsigned short hnum, int d
 	return result;
 }
 
-/* This still needs more verification before it is enabled for good. -DaveM */
-/* #define USE_QUICKSYNS */
-
 /* Sockets in TCP_CLOSE state are _always_ taken out of the hash, so
  * we need not check it for TCP lookups anymore, thanks Alexey. -DaveM
  */
 static inline struct sock *__tcp_v4_lookup(struct tcphdr *th,
-					   u32 saddr, u16 sport, u32 daddr, u16 dport, int dif)
+					   u32 saddr, u16 sport,
+					   u32 daddr, u16 dport, int dif)
 {
 	unsigned short hnum = ntohs(dport);
 	struct sock *sk;
 	int hash;
 
-#ifdef USE_QUICKSYNS
-	/* Incomming connection short-cut. */
+	/* Incomming connection short-cut. If you are concerned about
+	 * the validity of this, see what happens below in tcp_v4_rcv()
+	 * when we get a false positive quicksyn situation.
+	 */
 	if (th && th->syn == 1 && th->ack == 0)
 		goto listener_shortcut;
-#endif
 
 	/* Check TCP register quick cache first. */
 	sk = TCP4_RHASH(sport);
@@ -427,9 +427,7 @@ static inline struct sock *__tcp_v4_lookup(struct tcphdr *th,
 		   (!sk->bound_dev_if || sk->bound_dev_if == dif))
 			goto hit;
 	}
-#ifdef USE_QUICKSYNS
 listener_shortcut:
-#endif
 	sk = tcp_v4_lookup_listener(daddr, hnum, dif);
 hit:
 	return sk;
@@ -1654,6 +1652,7 @@ int tcp_v4_rcv(struct sk_buff *skb, unsigned short len)
 			     skb->nh.iph->daddr, th->dest, skb->dev->ifindex);
 	if (!sk)
 		goto no_tcp_socket;
+have_sk:
 	if(!ipsec_sk_policy(sk,skb))
 		goto discard_it;
 
@@ -1670,6 +1669,13 @@ int tcp_v4_rcv(struct sk_buff *skb, unsigned short len)
 	return 0;
 
 no_tcp_socket:
+	/* You ask "Why this?"  See above about our quicksyn TCP
+	 * hash optimization.  This catches the case where an
+	 * ack'less SYN comes our way for a non-listening socket.
+	 */
+	sk = tcp_v4_get_sock(skb, th);
+	if (sk != NULL)
+		goto have_sk;
 	tcp_v4_send_reset(skb);
 
 discard_it:
