@@ -1,4 +1,4 @@
-/* $Id: cmd646.c,v 1.6 1998-05-01 16:00:33 jj Exp $
+/* $Id: cmd646.c,v 1.7 1998-05-03 16:45:15 davem Exp $
  * cmd646.c: Enable interrupts at initialization time on Ultra/PCI machines.
  *           Note, this driver is not used at all on other systems because
  *           there the "BIOS" has done all of the following already.
@@ -66,7 +66,7 @@ static __inline__ unsigned char udma2_bits_to_command(unsigned char bits)
 
 static __inline__ int wait_for_ready(ide_drive_t *drive)
 {
-	int timeout = 10;
+	int timeout = 100;
 	byte stat;
 
 	while(--timeout) {
