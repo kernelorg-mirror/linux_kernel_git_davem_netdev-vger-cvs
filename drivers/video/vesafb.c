@@ -101,16 +101,6 @@ struct vesafb_par current_par;
 static vesafb_scroll = USE_REDRAW;
 static struct display_switch vesafb_sw;
 
-void vesafb_bmove(struct display *p, int sy, int sx, int dy, int dx,
-		  int height, int width)
-{
-	/*
-	 * this is really faster than memmove (at least with my box)
-	 *    read access to video memory is slow...
-	 */
-	update_screen(currcon);
-}
-
 /* --------------------------------------------------------------------- */
 
 	/*
@@ -209,6 +199,7 @@ static void vesafb_set_disp(int con)
 
 	vesafb_get_fix(&fix, con, 0);
 
+	memset(display, 0, sizeof(struct display));
 	display->screen_base = video_vbase;
 	display->visual = fix.visual;
 	display->type = fix.type;
@@ -242,8 +233,9 @@ static void vesafb_set_disp(int con)
 		break;
 	}
 	if (vesafb_scroll == USE_REDRAW) {
+		display->scrollmode = SCROLL_YREDRAW;
 		memcpy(&vesafb_sw,display->dispsw,sizeof(vesafb_sw));
-		vesafb_sw.bmove = vesafb_bmove;
+		vesafb_sw.bmove = fbcon_redraw_bmove;
 		display->dispsw = &vesafb_sw;
 	}
 }

@@ -1,4 +1,4 @@
-/*  $Id: setup.c,v 1.94 1998-07-08 10:21:10 jj Exp $
+/*  $Id: setup.c,v 1.95 1998-07-13 12:46:57 jj Exp $
  *  linux/arch/sparc/kernel/setup.c
  *
  *  Copyright (C) 1995  David S. Miller (davem@caip.rutgers.edu)
@@ -217,6 +217,10 @@ __initfunc(static void boot_flags_init(char *commands))
 				} else if (!strncmp (commands, "ttyb", 4)) {
 					console_fb = 3;
 					prom_printf ("Using /dev/ttyb as console.\n");
+#if defined(CONFIG_PROM_CONSOLE) && defined(CONFIG_DUMMY_CONSOLE)					
+				} else if (!strncmp (commands, "noprom", 6)) {
+					conswitchp = &dummy_con;
+#endif
 				} else {
 					console_fb = 1;
 				}
@@ -352,6 +356,11 @@ __initfunc(void setup_arch(char **cmdline_p,
 		break;
 	};
 
+#ifdef CONFIG_PROM_CONSOLE
+	conswitchp = &prom_con;
+#elif defined(CONFIG_DUMMY_CONSOLE)
+	conswitchp = &dummy_con;
+#endif
 	boot_flags_init(*cmdline_p);
 
 	idprom_init();
@@ -464,13 +473,8 @@ __initfunc(void setup_arch(char **cmdline_p,
 	init_task.mm->context = (unsigned long) NO_CONTEXT;
 	init_task.tss.kregs = &fake_swapper_regs;
 
-	if (!serial_console) {
-#ifdef CONFIG_PROM_CONSOLE
-		conswitchp = &prom_con;
-#elif defined(CONFIG_DUMMY_CONSOLE)
-		conswitchp = &dummy_con;
-#endif
-	}
+	if (serial_console)
+		conswitchp = NULL;
 }
 
 asmlinkage int sys_ioperm(unsigned long from, unsigned long num, int on)

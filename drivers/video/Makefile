@@ -34,7 +34,7 @@ ifeq ($(CONFIG_PROM_CONSOLE),y)
 endif
 
 ifeq ($(CONFIG_FB),y)
-  L_OBJS += fonts.o font_8x8.o font_8x16.o pearl_8x8.o font_6x11.o font_sun8x16.o
+  L_OBJS += fonts.o font_8x8.o font_8x16.o pearl_8x8.o font_6x11.o font_sun8x16.o font_sun12x22.o
   OX_OBJS += fbcon.o fbcmap.o fbgen.o
 endif
 

@@ -473,9 +473,11 @@ static inline void take_over_console(struct consw *sw)
 {
     int i;
     extern void set_palette(void);
+    const char *desc;
 
     conswitchp = sw;
-    conswitchp->con_startup();
+    desc = conswitchp->con_startup();
+    if (!desc) return;
 
     for (i = 0; i < MAX_NR_CONSOLES; i++) {
 	if (!vc_cons[i].d || !vc_cons[i].d->vc_sw)
@@ -487,6 +489,9 @@ static inline void take_over_console(struct consw *sw)
 	vc_cons[i].d->vc_sw = conswitchp;
 	vc_cons[i].d->vc_sw->con_init(vc_cons[i].d, 0);
     }
+    printk("Console: switching to %s %s %dx%d\n",
+    	vc_cons[fg_console].d->vc_can_do_color ? "colour" : "mono",
+    	desc, vc_cons[fg_console].d->vc_cols, vc_cons[fg_console].d->vc_rows);
     set_palette();
 }
 
