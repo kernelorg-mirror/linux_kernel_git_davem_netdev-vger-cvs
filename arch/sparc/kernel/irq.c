@@ -38,6 +38,7 @@
 #include <asm/openprom.h>
 #include <asm/oplib.h>
 #include <asm/irq.h>
+#include <asm/io.h>
 
 /* Pointer to the interrupt enable byte */
 /* XXX Ugh, this is so sun4c specific it's driving me nuts. XXX */
@@ -50,6 +51,8 @@ disable_irq(unsigned int irq_nr)
 {
 	unsigned long flags;
 	unsigned char current_mask, new_mask;
+
+	if(sparc_cpu_model != sun4c) return;
 
 	save_flags(flags);
 	cli();
@@ -92,6 +95,8 @@ enable_irq(unsigned int irq_nr)
 {
 	unsigned long flags;
 	unsigned char current_mask, new_mask;
+
+	if(sparc_cpu_model != sun4c) return;
 
 	save_flags(flags);
 	cli();
@@ -269,7 +274,6 @@ request_irq(unsigned int irq, void (*handler)(int, struct pt_regs *),
 	/* sched_init() requesting the timer IRQ */
 	if(irq == 0) {
 		irq = 10;
-		probe_clock();
 	}
 
 	action = irq + irq_action;
@@ -290,6 +294,9 @@ request_irq(unsigned int irq, void (*handler)(int, struct pt_regs *),
 	action->name = devname;
 
 	enable_irq(irq);
+
+	/* Init the timer/clocks if necessary. */
+	if(irq == 10) probe_clock();
 
 	restore_flags(flags);
 
@@ -321,7 +328,7 @@ sun4m_init_IRQ(void)
 {
 	int ie_node;
 
-	struct linux_prom_registers int_regs[5];
+	struct linux_prom_registers int_regs[PROMREG_MAX];
 	int num_regs;
 
 	if((ie_node = prom_searchsiblings(prom_getchild(prom_root_node), "obio")) == 0 ||
@@ -331,56 +338,26 @@ sun4m_init_IRQ(void)
 		printk("Cannot find /obio/interrupt node\n");
 		prom_halt();
 	}
-
 	num_regs = prom_getproperty(ie_node, "reg", (char *) int_regs,
 				    sizeof(int_regs));
 	num_regs = (num_regs/sizeof(struct linux_prom_registers));
+
+	/* Apply the obio ranges to these registers. */
 	prom_apply_obio_ranges(int_regs, num_regs);
 
-	/* Here is how it works on the sun4m as far as I can tell.
-	 * The interrupts are of two classes, per-cpu and master.  Per-cpu
-	 * interrupt registers control the interrupts that will only hit
-	 * one processor.  The master interrupt register controls what
-	 * interrupts all cpu's will see and receive.  The idea is that
-	 * you can send software interrupts to other processors on MP
-	 * based systems.  On a UP only two interrupt registers will
-	 * be seen, the one per-cpu and the master one.
-	 */
-
-	/* XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX
-	 * But I don't completely understand the bits in the registers
-	 * nor the relationship between the different master registers
-	 * so I bypass all this crap until I can figure it out by poking
-	 * around a bit with them.
-	 * XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX
-	 */
-
-#if 0  /* XXX */
+	/* Map the interrupt registers for all possible cpus. */
 	sparc_alloc_io(int_regs[0].phys_addr, (void *) INTREG_VADDR,
-		       (PAGE_SIZE*5), "interrupt0", int_regs[0].which_io);
+		       PAGE_SIZE*NCPUS, "interrupts_percpu", int_regs[0].which_io);
 
-	for(ie_node = 0; ie_node < NCPUS; ie_node++)
-		printk("cpu%d: tbt %08lx tbt_clear %08lx tbt_set %08lx\n",
-		       ie_node,
-		       (unsigned long) sun4m_interrupts->cpu_intregs[ie_node].tbt,
-		       (unsigned long) sun4m_interrupts->cpu_intregs[ie_node].tbt_clear,
-		       (unsigned long) sun4m_interrupts->cpu_intregs[ie_node].tbt_set);
+	/* Map the system interrupt control registers. */
+	sparc_alloc_io(int_regs[num_regs-1].phys_addr,
+		       (void *) INTREG_VADDR+(NCPUS*PAGE_SIZE),
+		       int_regs[num_regs-1].reg_size,
+		       "interrupts_system", int_regs[num_regs-1].which_io);
 
-	halt();
+	sun4m_interrupts = (struct sun4m_intregs *) INTREG_VADDR;
 
-	printk("System: master_tbt %08lx huh %08lx master_tbt_clear %08lx master_tbt_set %08lx huh2 %08lx\n",
-	       (unsigned long) sun4m_interrupts->master_tbt,
-	       (unsigned long) sun4m_interrupts->huh,
-	       (unsigned long) sun4m_interrupts->master_tbt_clear,
-	       (unsigned long) sun4m_interrupts->master_tbt_set,
-	       (unsigned long) sun4m_interrupts->huh2);
-
-	/* Enable level10/level14 timers. */
-	sun4m_interrupts->master_tbt_set =
-		(0x80000000 | 0x80000 | 0x80);
-
-	printk("ie register initialized...\n");
-#endif /* XXX */
+	sti();  /* L1-A works as of NOW! GO LINUX GO! */
 
 	return;
 }
@@ -393,9 +370,8 @@ init_IRQ(void)
 		sun4c_init_IRQ();
 		break;
 	case sun4m:
-		printk("No Sun4m IRQ support yet, halting...\n");
-		prom_halt();
 		sun4m_init_IRQ();
+		break;
 	default:
 		printk("Cannot initialize IRQ's on this Sun machine...\n");
 		halt();
