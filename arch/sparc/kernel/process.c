@@ -1,4 +1,4 @@
-/*  $Id: process.c,v 1.87 1996-12-30 06:16:21 davem Exp $
+/*  $Id: process.c,v 1.88 1997-01-01 04:31:11 davem Exp $
  *  linux/arch/sparc/kernel/process.c
  *
  *  Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -280,7 +280,6 @@ void show_thread(struct thread_struct *tss)
  */
 void exit_thread(void)
 {
-	kill_user_windows();
 #ifndef __SMP__
 	if(last_task_used_math == current) {
 #else
@@ -300,9 +299,7 @@ void exit_thread(void)
 
 void flush_thread(void)
 {
-	/* Make sure old user windows don't get in the way. */
-	kill_user_windows();
-
+	current->tss.w_saved = 0;
 	current->tss.sstk_info.cur_status = 0;
 	current->tss.sstk_info.the_stack = 0;
 

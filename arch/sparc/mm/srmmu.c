@@ -1,4 +1,4 @@
-/* $Id: srmmu.c,v 1.123 1996-12-31 09:53:00 davem Exp $
+/* $Id: srmmu.c,v 1.124 1997-01-01 04:31:15 davem Exp $
  * srmmu.c:  SRMMU specific routines for memory management.
  *
  * Copyright (C) 1995 David S. Miller  (davem@caip.rutgers.edu)
@@ -1711,7 +1711,6 @@ static void hypersparc_flush_cache_all(void)
 static void hypersparc_flush_cache_mm(struct mm_struct *mm)
 {
 	register int ctr asm("g5");
-	unsigned long tmp1;
 
 	FLUSH_BEGIN(mm)
 	ctr = 0;
@@ -1728,14 +1727,41 @@ static void hypersparc_flush_cache_mm(struct mm_struct *mm)
 	: "0" (ctr), "i" (UWINMASK_OFFSET)
 	: "g4");
 
+	/* Gcc can bite me... */
+#if !defined(__svr4__) && !defined(__ELF__)
 	__asm__ __volatile__("
-	1:	subcc	%0, %2, %0		! hyper_flush_cache_user
+	sethi	%hi(_vac_line_size), %g1
+	ld	[%g1 + %lo(_vac_line_size)], %o1
+	sethi	%hi(_vac_cache_size), %g2
+	ld	[%g2 + %lo(_vac_cache_size)], %o0");
+#else
+	__asm__ __volatile__("
+	sethi	%hi(vac_line_size), %g1
+	ld	[%g1 + %lo(vac_line_size)], %o1
+	sethi	%hi(vac_cache_size), %g2
+	ld	[%g2 + %lo(vac_cache_size)], %o0");
+#endif
+
+	__asm__ __volatile__("
+		add	%%o1, %%o1, %%g1
+		add	%%o1, %%g1, %%g2
+		add	%%o1, %%g2, %%g3
+		add	%%o1, %%g3, %%g4
+		add	%%o1, %%g4, %%g5
+		add	%%o1, %%g5, %%o4
+		add	%%o1, %%o4, %%o5
+	1:	subcc	%%o0, %%o5, %%o0		! hyper_flush_cache_user
+		sta	%%g0, [%%o0 + %%g0] %0
+		sta	%%g0, [%%o0 + %%o1] %0
+		sta	%%g0, [%%o0 + %%g1] %0
+		sta	%%g0, [%%o0 + %%g2] %0
+		sta	%%g0, [%%o0 + %%g3] %0
+		sta	%%g0, [%%o0 + %%g4] %0
+		sta	%%g0, [%%o0 + %%g5] %0
 		bne	1b
-		 sta	%%g0, [%0] %3
-		sta	%%g0, [%%g0] %4		! hyper_flush_whole_icache"
-	: "=&r" (tmp1)
-	: "0" (vac_cache_size), "r" (vac_line_size), "i" (ASI_M_FLUSH_USER),
-	  "i" (ASI_M_FLUSH_IWHOLE));
+		 sta	%%g0, [%%o0 + %%o4] %0
+		sta	%%g0, [%%g0 + %%g0] %1		! hyper_flush_whole_icache"
+	: : "i" (ASI_M_FLUSH_USER), "i" (ASI_M_FLUSH_IWHOLE));
 	FLUSH_END
 }
 
