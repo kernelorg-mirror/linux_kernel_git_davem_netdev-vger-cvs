@@ -10,6 +10,7 @@
 #include <linux/smp.h>
 #include <linux/init.h>
 #include <linux/delay.h>
+#include <linux/ioport.h>
 
 #include <asm/oplib.h>
 #include <asm/io.h>
@@ -39,15 +40,25 @@ __initfunc(void auxio_probe(void))
 #ifdef CONFIG_PCI
 		struct linux_ebus *ebus;
 		struct linux_ebus_device *edev = 0;
-		volatile unsigned int *led_auxio;
+		unsigned long led_auxio;
 
 		for_all_ebusdev(edev, ebus)
 			if (!strcmp(edev->prom_name, "auxio"))
 				break;
 
 		if (edev) {
-			led_auxio = (unsigned int *)edev->base_address[0];
-			*led_auxio = 0x01000000;
+			if (check_region(edev->base_address[0],
+					 sizeof(unsigned int))) {
+				prom_printf("%s: Can't get region %lx, %d\n",
+					    __FUNCTION__, edev->base_address[0],
+					    sizeof(unsigned int));
+				prom_halt();
+			}
+			request_region(edev->base_address[0],
+				       sizeof(unsigned int), "LED auxio");
+
+			led_auxio = edev->base_address[0];
+			outl(0x01, led_auxio);
 			return;
 		}
 #endif

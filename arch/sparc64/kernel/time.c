@@ -1,4 +1,4 @@
-/* $Id: time.c,v 1.10 1997-08-17 22:39:38 ecd Exp $
+/* $Id: time.c,v 1.11 1997-08-18 00:07:46 ecd Exp $
  * time.c: UltraSparc timer and TOD clock support.
  *
  * Copyright (C) 1997 David S. Miller (davem@caip.rutgers.edu)
@@ -18,6 +18,7 @@
 #include <linux/interrupt.h>
 #include <linux/timex.h>
 #include <linux/init.h>
+#include <linux/ioport.h>
 
 #include <asm/oplib.h>
 #include <asm/mostek.h>
@@ -242,9 +243,20 @@ __initfunc(void clock_probe(void))
 				if (edev->prom_node == node)
 					break;
 			if (!edev) {
-				prom_printf("%s: Mostek not probed by EBUS\n");
+				prom_printf("%s: Mostek not probed by EBUS\n",
+					    __FUNCTION__);
 				prom_halt();
 			}
+
+			if (check_region(edev->base_address[0],
+					 sizeof(struct mostek48t59))) {
+				prom_printf("%s: Can't get region %lx, %d\n",
+					    __FUNCTION__, edev->base_address[0],
+					    sizeof(struct mostek48t59));
+				prom_halt();
+			}
+			request_region(edev->base_address[0],
+				       sizeof(struct mostek48t59), "clock");
 
 			mstk48t59_regs = (struct mostek48t59 *)
 						edev->base_address[0];
