@@ -15,6 +15,12 @@
 	__argprep __prep; \
 	__argprep
 
+#define __apus __attribute__ ((__section__ (".text.apus")))
+#define __apusdata __attribute__ ((__section__ (".data.apus")))
+#define __apusfunc(__argapus) \
+	__argapus __apus; \
+	__argapus
+
 /* this is actually just common chrp/pmac code, not OF code -- Cort */
 #define __openfirmware __attribute__ ((__section__ (".text.openfirmware")))
 #define __openfirmwaredata __attribute__ ((__section__ (".data.openfirmware")))
@@ -31,6 +37,10 @@
 #define __prep
 #define __prepdata
 #define __prepfunc(x) x
+
+#define __apus
+#define __apusdata
+#define __apusfunc(x) x
 
 #define __openfirmware
 #define __openfirmwaredata
