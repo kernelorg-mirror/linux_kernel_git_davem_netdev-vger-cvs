@@ -35,6 +35,9 @@ void isdn_init(void);
 #ifdef CONFIG_PCWATCHDOG
 void pcwatchdog_init(void);
 #endif
+#ifdef CONFIG_PMAC
+extern void adbdev_init(void);
+#endif
 
 static long do_write_mem(struct file * file,
 	void *p, unsigned long realp, 					 
@@ -480,9 +483,11 @@ static int memory_open(struct inode * inode, struct file * filp)
 		case 3:
 			filp->f_op = &null_fops;
 			break;
+#ifndef CONFIG_PMAC
 		case 4:
 			filp->f_op = &port_fops;
 			break;
+#endif
 		case 5:
 			filp->f_op = &zero_fops;
 			break;
@@ -530,7 +535,8 @@ __initfunc(int chr_dev_init(void))
     defined (CONFIG_ATIXL_BUSMOUSE) || defined(CONFIG_SOFT_WATCHDOG) || \
     defined (CONFIG_AMIGAMOUSE) || defined (CONFIG_ATARIMOUSE) || \
     defined (CONFIG_PCWATCHDOG) || \
-    defined (CONFIG_APM) || defined (CONFIG_RTC) || defined (CONFIG_SUN_MOUSE)
+    defined (CONFIG_APM) || defined (CONFIG_RTC) || \
+    defined (CONFIG_SUN_MOUSE) || defined(CONFIG_NVRAM)
 	misc_init();
 #endif
 #ifdef CONFIG_SOUND
@@ -551,6 +557,9 @@ __initfunc(int chr_dev_init(void))
 #endif
 #ifdef CONFIG_FTAPE
 	ftape_init();
+#endif
+#ifdef CONFIG_PMAC
+	adbdev_init();
 #endif
 	return 0;
 }
