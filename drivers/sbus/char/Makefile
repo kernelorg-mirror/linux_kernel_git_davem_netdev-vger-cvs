@@ -9,7 +9,7 @@
 
 O_TARGET := sunchar.o
 
-export-objs := su.o
+export-objs := su.o bbc_i2c.o
 obj-y := sunkbd.o sunkbdmap.o sunmouse.o sunserial.o zs.o
 
 vfc-objs := vfc_dev.o vfc_i2c.o
@@ -29,6 +29,7 @@ obj-$(CONFIG_SUN_VIDEOPIX)		+= vfc.o
 obj-$(CONFIG_SUN_AURORA)		+= aurora.o
 obj-$(CONFIG_TADPOLE_TS102_UCTRL)	+= uctrl.o
 obj-$(CONFIG_SUN_JSFLASH)		+= jsflash.o
+obj-$(CONFIG_BBC_I2C)			+= bbc_i2c.o
 
 include $(TOPDIR)/Rules.make
 
