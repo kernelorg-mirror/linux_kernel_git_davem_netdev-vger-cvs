@@ -98,6 +98,10 @@ ifeq ($(CONFIG_FB_CONTROL),y)
 L_OBJS += controlfb.o
 endif
 
+ifeq ($(CONFIG_FB_PLATINUM),y)
+L_OBJS += platinumfb.o
+endif
+
 ifeq ($(CONFIG_FB_CT65550),y)
 L_OBJS += chipsfb.o
 endif
