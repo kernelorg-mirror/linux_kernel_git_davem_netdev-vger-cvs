@@ -11,6 +11,12 @@
 #include <asm/cprefix.h>
 #include <asm/ptrace.h>
 
+	/* Note that for dual value returning system calls we
+	 * need to store the second one ourselves in the pt_regs
+	 * trap-frame.  linux_sparc_syscall does %o0 for us
+	 * however.
+	 */
+
 	.text
 	.align 4
 
@@ -21,12 +27,12 @@ C_LABEL(sunos_getpid):
 	call	C_LABEL(sys_getpid)
 	nop
 
-	mov	%o0, i0
+	mov	%o0, %i0
 
 	call	C_LABEL(sys_getppid)
 	nop	
 
-	mov	%o0, %i1
+	st	%o0, [%fp + STACKFRAME_SZ + PT_I1]
 
 	ret
 	restore
@@ -43,7 +49,7 @@ C_LABEL(sunos_getuid):
 	call	C_LABEL(sys_geteuid)
 	nop
 
-	mov	%o0, %i1
+	st	%o0, [%fp + STACKFRAME_SZ + PT_I1]
 
 	ret
 	restore
@@ -60,7 +66,7 @@ C_LABEL(sunos_getgid):
 	call	C_LABEL(sys_getegid)
 	nop
 
-	mov	%o0, %i1
+	st	%o0, [%fp + STACKFRAME_SZ + PT_I1]
 
 	ret
 	restore
@@ -76,7 +82,8 @@ C_LABEL(sunos_execv):
 	call	C_LABEL(sparc_execve)
 	add	%fp, STACKFRAME_SZ, %o0
 
-	mov	%o0, %i0
+	st	%o0, [%fp + STACKFRAME_SZ + PT_I1]
 
 	ret
 	restore
+
