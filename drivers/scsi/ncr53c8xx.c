@@ -275,8 +275,12 @@ typedef u32 u_int32;
 typedef	u_long		vm_offset_t;
 typedef	int		vm_size_t;
 
+#ifndef bcopy
 #define bcopy(s, d, n)	memcpy((d), (s), (n))
+#endif
+#ifndef bzero
 #define bzero(d, n)	memset((d), 0, (n))
+#endif
 
 #ifndef offsetof
 #define offsetof(t, m)	((size_t) (&((t *)0)->m))
@@ -309,6 +313,10 @@ typedef	int		vm_size_t;
 **	architecture.
 */
 
+#ifdef __sparc__
+#define remap_pci_mem(base, size) ((vm_offset_t) (base))
+#define unmap_pci_mem(vaddr, size)
+#else	/* __sparc__ */
 #ifndef NCR_IOMAPPED
 __initfunc(
 static vm_offset_t remap_pci_mem(u_long base, u_long size)
@@ -337,6 +345,7 @@ static void unmap_pci_mem(vm_offset_t vaddr, u_long size)
 #endif
 }
 #endif	/* !NCR_IOMAPPED */
+#endif	/* __sparc__ */
 
 #else /* linux-1.2.13 */
 
@@ -662,14 +671,16 @@ static u_char Tekram_sync[12] __initdata = {25,31,37,43,50,62,75,125,12,15,18,21
 **	transmit device configuration to the ncr_attach() function.
 */
 typedef struct {
+/* back pointer to pci device */
+	struct pci_dev *dev;
 	int	bus;
 	u_char	device_fn;
-	u_int	base;
-	u_int	base_2;
-	u_int	io_port;
+	u_long	base;
+	u_long	base_2;
+	u_long	io_port;
 	int	irq;
 /* port and reg fields to use INB, OUTB macros */
-	u_int	port;
+	u_long	port;
 	volatile struct	ncr_reg	*reg;
 } ncr_slot;
 
@@ -1837,7 +1848,7 @@ struct ncb {
 	/*
 	**	irq level
 	*/
-	u_short		irq;
+	u_int		irq;
 };
 
 #define NCB_SCRIPT_PHYS(np,lbl)	 (np->p_script  + offsetof (struct script, lbl))
@@ -4372,9 +4383,15 @@ static int ncr_attach (Scsi_Host_Template *tpnt, int unit, ncr_device *device)
 	u_long flags = 0;
 	ncr_nvram *nvram = device->nvram;
 
-printf(KERN_INFO "ncr53c%s-%d: rev=0x%02x, base=0x%x, io_port=0x%x, irq=%d\n",
+#ifdef __sparc__
+printf(KERN_INFO "ncr53c%s-%d: rev=0x%02x, base=0x%lx, io_port=0x%lx, irq=0x%x\n",
 	device->chip.name, unit, device->chip.revision_id, device->slot.base,
 	device->slot.io_port, device->slot.irq);
+#else
+printf(KERN_INFO "ncr53c%s-%d: rev=0x%02x, base=0x%lx, io_port=0x%lx, irq=%d\n",
+	device->chip.name, unit, device->chip.revision_id, device->slot.base,
+	device->slot.io_port, device->slot.irq);
+#endif
 
 	/*
 	**	Allocate host_data structure
@@ -5431,7 +5448,11 @@ static int ncr_detach(ncb_p np)
 */
 
 #ifdef DEBUG_NCR53C8XX
+#ifdef __sparc__
+	printf("%s: freeing irq 0x%x\n", ncr_name(np), np->irq);
+#else
 	printf("%s: freeing irq %d\n", ncr_name(np), np->irq);
+#endif
 #endif
 #if LINUX_VERSION_CODE >= LinuxVersionCode(1,3,70)
 	free_irq(np->irq, np);
@@ -8995,7 +9016,7 @@ ncr_attach_using_nvram(Scsi_Host_Template *tpnt, int nvram_index, int count, ncr
 	int i, j;
 	int attach_count = 0;
 	ncr_nvram  *nvram;
-	ncr_device *devp;
+	ncr_device *devp = 0;	/* to shut up gcc */
 
 	if (!nvram_index)
 		return 0;
@@ -9205,13 +9226,20 @@ static int ncr53c8xx_pci_init(Scsi_Host_Template *tpnt,
 			      uchar bus, uchar device_fn, ncr_device *device)
 )
 {
+	struct pci_dev *dev;
 	ushort vendor_id, device_id, command;
 	uchar cache_line_size, latency_timer;
-	uchar irq, revision;
+	uchar revision;
+#ifdef __sparc__
+	ulong base, base_2, io_port; 
+	uint irq;
+#else
+	uchar irq;
 #if LINUX_VERSION_CODE >= LinuxVersionCode(1,3,0)
 	uint base, base_2, io_port; 
 #else
-	ulong base, base_2; 
+	ulong base, base_2, io_port; 
+#endif
 #endif
 	int i;
 
@@ -9235,6 +9263,7 @@ static int ncr53c8xx_pci_init(Scsi_Host_Template *tpnt,
 					PCI_DEVICE_ID, &device_id);
 	(void) pcibios_read_config_word(bus, device_fn,
 					PCI_COMMAND, &command);
+#ifndef __sparc__
 	(void) pcibios_read_config_dword(bus, device_fn,
 					PCI_BASE_ADDRESS_0, &io_port);	
 	(void) pcibios_read_config_dword(bus, device_fn,
@@ -9242,9 +9271,10 @@ static int ncr53c8xx_pci_init(Scsi_Host_Template *tpnt,
 	(void) pcibios_read_config_dword(bus, device_fn,
 					PCI_BASE_ADDRESS_2, &base_2);
 	(void) pcibios_read_config_byte(bus, device_fn,
-					PCI_CLASS_REVISION,&revision);	
-	(void) pcibios_read_config_byte(bus, device_fn,
 					PCI_INTERRUPT_LINE, &irq);
+#endif
+	(void) pcibios_read_config_byte(bus, device_fn,
+					PCI_CLASS_REVISION,&revision);	
 	(void) pcibios_read_config_byte(bus, device_fn,
 					PCI_CACHE_LINE_SIZE, &cache_line_size);
 	(void) pcibios_read_config_byte(bus, device_fn,
@@ -9288,6 +9318,56 @@ static int ncr53c8xx_pci_init(Scsi_Host_Template *tpnt,
 	if (base >= 0x10000000) {
 		base = (base & 0x00FFFFFF) | 0x01000000;
 		pcibios_write_config_dword(bus, device_fn, PCI_BASE_ADDRESS_1, base);
+	}
+#endif
+#ifdef __sparc__
+	/*
+	 *	Severall fix-up for sparc.
+	 *	Should not be performed by the driver.
+	 */
+	for (dev = pci_devices; dev; dev = dev->next)
+		if (dev->bus->number == bus && dev->devfn == device_fn)
+			break;
+	if (!dev) {
+		printk("ncr52x8xxx: can't find pci_dev struct\n");
+		return -ENODEV;
+	}
+
+	io_port = dev->base_address[0];
+	base = dev->base_address[1];
+	base_2 = dev->base_address[2];
+	irq = dev->irq;
+
+	if (!(command & PCI_COMMAND_MASTER)) {
+		printk("ncr53c8xx: setting PCI_COMMAND_MASTER bit (fixup)\n");
+		command |= PCI_COMMAND_MASTER;
+		pcibios_write_config_word(bus, device_fn, PCI_COMMAND, command);
+		pcibios_read_config_word(bus, device_fn, PCI_COMMAND, &command);
+	}
+
+	if ((chip->features & FE_WRIE) && !(command & PCI_COMMAND_INVALIDATE)) {
+		printk("ncr53c8xx: setting PCI_COMMAND_INVALIDATE bit (fixup)\n");
+		command |= PCI_COMMAND_INVALIDATE;
+		pcibios_write_config_word(bus, device_fn, PCI_COMMAND, command);
+		pcibios_read_config_word(bus, device_fn, PCI_COMMAND, &command);
+	}
+
+	if ((chip->features & FE_CLSE) && !cache_line_size) {
+		cache_line_size = 64;
+		printk("ncr53c8xx: setting PCI_CACHE_LINE_SIZE to %d (fixup)\n", cache_line_size);
+		pcibios_write_config_byte(bus, device_fn,
+					  PCI_CACHE_LINE_SIZE, cache_line_size);
+		pcibios_read_config_byte(bus, device_fn,
+					 PCI_CACHE_LINE_SIZE, &cache_line_size);
+	}
+
+	if (!latency_timer) {
+		latency_timer = (1 << chip->burst_max) + 6 + 10;
+		printk("ncr53c8xx: setting PCI_LATENCY_TIMER to %d bus clocks (fixup)\n", latency_timer);
+		pcibios_write_config_byte(bus, device_fn,
+					  PCI_LATENCY_TIMER, latency_timer);
+		pcibios_read_config_byte(bus, device_fn,
+					 PCI_LATENCY_TIMER, &latency_timer);
 	}
 #endif
 
@@ -9447,7 +9527,9 @@ static int ncr53c8xx_pci_init(Scsi_Host_Template *tpnt,
 	device->slot.base_2	= base_2;
 	device->slot.io_port	= io_port;
 	device->slot.irq	= irq;
+	device->slot.dev	= dev;
 	device->attached	= 0;
+
 #ifdef SCSI_NCR_NVRAM_SUPPORT
 	if (!nvram)
 		goto out;
