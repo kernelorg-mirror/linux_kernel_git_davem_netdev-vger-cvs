@@ -452,12 +452,13 @@ out_err:
 
 struct file_system_type presto_fs_type = {
 #ifdef PRESTO_DEVEL
-	name: "izofs",
+        "izofs",
 #else 
-	name: "intermezzo",
+        "intermezzo",
 #endif
-	fs_flags: FS_REQUIRES_DEV, /* can use Ibaskets when ext2 does */
-	read_super: presto_read_super
+        FS_REQUIRES_DEV, /* can use Ibaskets when ext2 does */
+        presto_read_super,
+        NULL
 };
 
 
