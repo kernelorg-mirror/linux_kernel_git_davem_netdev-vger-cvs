@@ -1,5 +1,5 @@
 /*
- *	$Id: pci.c,v 1.82 1998/05/01 11:02:56 mj Exp $
+ *	$Id: pci.c,v 1.83 1998/05/02 12:06:51 davem Exp $
  *
  *	PCI Bus Services
  *
@@ -175,7 +175,7 @@ __initfunc(unsigned int pci_scan_bus(struct pci_bus *bus))
 
 		pcibios_read_config_dword(bus->number, devfn, PCI_VENDOR_ID, &l);
 		/* some broken boards return 0 if a slot is empty: */
-		if (l == 0xffffffff || l == 0x00000000) {
+		if (l == 0xffffffff || l == 0x00000000 || l == 0x0000ffff || l == 0xffff0000) {
 			is_multi = 0;
 			continue;
 		}
