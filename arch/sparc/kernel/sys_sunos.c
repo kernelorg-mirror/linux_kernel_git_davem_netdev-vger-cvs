@@ -1,4 +1,4 @@
-/* $Id: sys_sunos.c,v 1.75 1997-01-26 07:12:31 davem Exp $
+/* $Id: sys_sunos.c,v 1.76 1997-02-04 07:16:43 miguel Exp $
  * sys_sunos.c: SunOS specific syscall compatibility support.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -927,6 +927,16 @@ extern asmlinkage unsigned long sunos_gethostid(void)
 	unlock_kernel();
 	return ret;
 }
+
+/* sysconf options, for SunOS compatibility */
+#define   _SC_ARG_MAX             1
+#define   _SC_CHILD_MAX           2
+#define   _SC_CLK_TCK             3
+#define   _SC_NGROUPS_MAX         4
+#define   _SC_OPEN_MAX            5
+#define   _SC_JOB_CONTROL         6
+#define   _SC_SAVED_IDS           7
+#define   _SC_VERSION             8
 
 extern asmlinkage long sunos_sysconf (int name)
 {
