@@ -1,4 +1,4 @@
-/* $Id: sys_sparc32.c,v 1.5 1997-04-16 10:27:16 jj Exp $
+/* $Id: sys_sparc32.c,v 1.6 1997-04-16 14:52:29 jj Exp $
  * sys_sparc32.c: Conversion between 32bit and 64bit native syscalls.
  *
  * Copyright (C) 1997 Jakub Jelinek (jj@sunsite.mff.cuni.cz)
@@ -35,9 +35,6 @@
  * produce warnings */
 #define A(x) ((unsigned long)x)
  
-/* FIXME: All struct * etc. stuff should be examined and proper structure conversions
- * added ASAP -JJ */
-
 extern asmlinkage int sys_ioperm(unsigned long from, unsigned long num, int on);
 extern asmlinkage unsigned long sys_brk(unsigned long brk);
 extern asmlinkage unsigned long sys_mmap(unsigned long addr, unsigned long len, unsigned long prot, unsigned long flags, unsigned long fd, unsigned long off);
@@ -146,6 +143,48 @@ asmlinkage int sys32_ioperm(u32 from, u32 num, int on)
 
 struct msgbuf32 { s32 mtype; char mtext[1]; };
 
+struct ipc_perm32
+{
+	key_t    	  key;
+        __kernel_uid_t32  uid;
+        __kernel_gid_t32  gid;
+        __kernel_uid_t32  cuid;
+        __kernel_gid_t32  cgid;
+        __kernel_mode_t32 mode;
+        unsigned short  seq;
+};
+
+struct msqid_ds32
+{
+        struct ipc_perm32 msg_perm;
+        u32 msg_first;
+        u32 msg_last;
+        __kernel_time_t32 msg_stime;
+        __kernel_time_t32 msg_rtime;
+        __kernel_time_t32 msg_ctime;
+        u32 wwait;
+        u32 rwait;
+        unsigned short msg_cbytes;
+        unsigned short msg_qnum;  
+        unsigned short msg_qbytes;
+        __kernel_ipc_pid_t32 msg_lspid;
+        __kernel_ipc_pid_t32 msg_lrpid;
+};
+
+struct shmid_ds32 {
+        struct ipc_perm32       shm_perm;
+        int                     shm_segsz;
+        __kernel_time_t32       shm_atime;
+        __kernel_time_t32       shm_dtime;
+        __kernel_time_t32       shm_ctime;
+        __kernel_ipc_pid_t32    shm_cpid; 
+        __kernel_ipc_pid_t32    shm_lpid; 
+        unsigned short          shm_nattch;
+        unsigned short          shm_npages;
+        u32			shm_pages;
+        u32			attaches; 
+};
+                                                        
 /*
  * sys32_ipc() is the de-multiplexer for the SysV IPC calls in 32bit emulation..
  *
@@ -241,7 +280,58 @@ asmlinkage int sys32_ipc (u32 call, int first, int second, int third, u32 ptr, u
 			err = sys_msgget ((key_t) first, second);
 			goto out;
 		case MSGCTL:
-			err = sys_msgctl (first, second, (struct msqid_ds *) ptr);
+			{
+				struct msqid_ds m;
+				unsigned long old_fs;
+				
+				switch (second) {
+					case IPC_INFO:
+					case MSG_INFO:
+						/* struct msginfo is the same */
+					case IPC_RMID:
+						/* and this doesn't care about ptr */
+						err = sys_msgctl (first, second, (struct msqid_ds *)A(ptr));
+						goto out;
+						
+					case IPC_SET:
+						if (get_user (m.msg_perm.uid, &(((struct msqid_ds32 *)A(ptr))->msg_perm.uid)) ||
+						    __get_user (m.msg_perm.gid, &(((struct msqid_ds32 *)A(ptr))->msg_perm.gid)) ||
+						    __get_user (m.msg_perm.mode, &(((struct msqid_ds32 *)A(ptr))->msg_perm.mode)) ||
+						    __get_user (m.msg_qbytes, &(((struct msqid_ds32 *)A(ptr))->msg_qbytes))) {
+							err = -EFAULT;  
+							goto out;
+						}
+					default:
+						break;
+				}
+				old_fs = get_fs();
+				set_fs (KERNEL_DS);
+				err = sys_msgctl (first, second, &m);
+				set_fs (old_fs);
+				switch (second) {
+					case MSG_STAT:
+					case IPC_STAT:
+						if (put_user (m.msg_perm.key, &(((struct msqid_ds32 *)A(ptr))->msg_perm.key)) ||
+						    __put_user (m.msg_perm.uid, &(((struct msqid_ds32 *)A(ptr))->msg_perm.uid)) ||
+						    __put_user (m.msg_perm.gid, &(((struct msqid_ds32 *)A(ptr))->msg_perm.gid)) ||
+						    __put_user (m.msg_perm.cuid, &(((struct msqid_ds32 *)A(ptr))->msg_perm.cuid)) ||
+						    __put_user (m.msg_perm.cgid, &(((struct msqid_ds32 *)A(ptr))->msg_perm.cgid)) ||
+						    __put_user (m.msg_perm.mode, &(((struct msqid_ds32 *)A(ptr))->msg_perm.mode)) ||
+						    __put_user (m.msg_perm.seq, &(((struct msqid_ds32 *)A(ptr))->msg_perm.seq)) ||
+						    __put_user (m.msg_stime, &(((struct msqid_ds32 *)A(ptr))->msg_stime)) ||
+						    __put_user (m.msg_rtime, &(((struct msqid_ds32 *)A(ptr))->msg_rtime)) ||
+						    __put_user (m.msg_ctime, &(((struct msqid_ds32 *)A(ptr))->msg_ctime)) ||
+						    __put_user (m.msg_cbytes, &(((struct msqid_ds32 *)A(ptr))->msg_cbytes)) ||
+						    __put_user (m.msg_qnum, &(((struct msqid_ds32 *)A(ptr))->msg_qnum)) ||
+						    __put_user (m.msg_qbytes, &(((struct msqid_ds32 *)A(ptr))->msg_qbytes)) ||
+						    __put_user (m.msg_lspid, &(((struct msqid_ds32 *)A(ptr))->msg_lspid)) ||
+						    __put_user (m.msg_lrpid, &(((struct msqid_ds32 *)A(ptr))->msg_lrpid)))
+							err = -EFAULT;
+						break;
+					default:
+						break;
+				}
+			}
 			goto out;
 		default:
 			err = -EINVAL;
@@ -252,28 +342,92 @@ asmlinkage int sys32_ipc (u32 call, int first, int second, int third, u32 ptr, u
 		case SHMAT:
 			switch (version) {
 			case 0: default: {
-				ulong raddr;
-				err = sys_shmat (first, (char *) ptr, second, &raddr);
+				unsigned long raddr;
+				err = sys_shmat (first, (char *)A(ptr), second, &raddr);
 				if (err)
 					goto out;
 				err = -EFAULT;
-				if(put_user (raddr, (ulong *) third))
+				if(put_user (raddr, ((u32 *)A(third))))
 					goto out;
 				err = 0;
 				goto out;
 				}
-			case 1:	/* iBCS2 emulator entry point */
-				err = sys_shmat (first, (char *) ptr, second, (ulong *) third);
+			case 1: /* If iBCS2 should ever run, then for sure in 64bit mode, not 32bit... */
+				err = -EINVAL;
 				goto out;
 			}
 		case SHMDT: 
-			err = sys_shmdt ((char *)ptr);
+			err = sys_shmdt ((char *)A(ptr));
 			goto out;
 		case SHMGET:
 			err = sys_shmget (first, second, third);
 			goto out;
 		case SHMCTL:
-			err = sys_shmctl (first, second, (struct shmid_ds *) ptr);
+			{
+				struct shmid_ds s;
+				unsigned long old_fs;
+				
+				switch (second) {
+					case IPC_INFO:
+						/* struct shminfo is the same */
+					case SHM_LOCK:
+					case SHM_UNLOCK:
+					case IPC_RMID:
+						/* and these three aren't using ptr at all */
+						err = sys_shmctl (first, second, (struct shmid_ds *)A(ptr));
+						goto out;
+						
+					case IPC_SET:
+						if (get_user (s.shm_perm.uid, &(((struct shmid_ds32 *)A(ptr))->shm_perm.uid)) ||
+						    __get_user (s.shm_perm.gid, &(((struct shmid_ds32 *)A(ptr))->shm_perm.gid)) ||
+						    __get_user (s.shm_perm.mode, &(((struct shmid_ds32 *)A(ptr))->shm_perm.mode))) {
+							err = -EFAULT; 
+							goto out;
+						}
+					default:
+						break;
+				}
+				old_fs = get_fs();
+				set_fs (KERNEL_DS);
+				err = sys_shmctl (first, second, &s);
+				set_fs (old_fs);
+				switch (second) {
+					case SHM_INFO:
+						{
+							struct shm_info32 { int used_ids; u32 shm_tot; u32 shm_rss; u32 shm_swp; u32 swap_attempts; u32 swap_successes; };
+							struct shm_info *si = (struct shm_info *)&s;
+
+							if (put_user (si->used_ids, &(((struct shm_info32 *)A(ptr))->used_ids)) ||
+							    __put_user (si->shm_tot, &(((struct shm_info32 *)A(ptr))->shm_tot)) ||
+							    __put_user (si->shm_rss, &(((struct shm_info32 *)A(ptr))->shm_rss)) ||
+							    __put_user (si->shm_swp, &(((struct shm_info32 *)A(ptr))->shm_swp)) ||
+							    __put_user (si->swap_attempts, &(((struct shm_info32 *)A(ptr))->swap_attempts)) ||
+							    __put_user (si->swap_successes, &(((struct shm_info32 *)A(ptr))->swap_successes)))
+								err = -EFAULT;
+						}
+						break;
+					case SHM_STAT:
+					case IPC_STAT:
+						if (put_user (s.shm_perm.key, &(((struct shmid_ds32 *)A(ptr))->shm_perm.key)) ||
+						    __put_user (s.shm_perm.uid, &(((struct shmid_ds32 *)A(ptr))->shm_perm.uid)) ||
+						    __put_user (s.shm_perm.gid, &(((struct shmid_ds32 *)A(ptr))->shm_perm.gid)) ||
+						    __put_user (s.shm_perm.cuid, &(((struct shmid_ds32 *)A(ptr))->shm_perm.cuid)) ||
+						    __put_user (s.shm_perm.cgid, &(((struct shmid_ds32 *)A(ptr))->shm_perm.cgid)) ||
+						    __put_user (s.shm_perm.mode, &(((struct shmid_ds32 *)A(ptr))->shm_perm.mode)) ||
+						    __put_user (s.shm_perm.seq, &(((struct shmid_ds32 *)A(ptr))->shm_perm.seq)) ||
+						    __put_user (s.shm_atime, &(((struct shmid_ds32 *)A(ptr))->shm_atime)) ||
+						    __put_user (s.shm_dtime, &(((struct shmid_ds32 *)A(ptr))->shm_dtime)) ||
+						    __put_user (s.shm_ctime, &(((struct shmid_ds32 *)A(ptr))->shm_ctime)) ||
+						    __put_user (s.shm_segsz, &(((struct shmid_ds32 *)A(ptr))->shm_segsz)) ||
+						    __put_user (s.shm_nattch, &(((struct shmid_ds32 *)A(ptr))->shm_nattch)) ||
+						    __put_user (s.shm_lpid, &(((struct shmid_ds32 *)A(ptr))->shm_cpid)) ||
+						    __put_user (s.shm_cpid, &(((struct shmid_ds32 *)A(ptr))->shm_lpid)))
+							err = -EFAULT;
+						break;
+					default:
+						break;
+				}
+			}
 			goto out;
 		default:
 			err = -EINVAL;
@@ -610,7 +764,7 @@ asmlinkage int old32_readdir(unsigned int fd, u32 dirent, unsigned int count)
 	error = -ENOTDIR;
 	if (!file->f_op || !file->f_op->readdir)
 		goto out;
-	error = verify_area(VERIFY_WRITE, A(dirent), sizeof(struct old_linux_dirent32));
+	error = verify_area(VERIFY_WRITE, (void *)A(dirent), sizeof(struct old_linux_dirent32));
 	if (error)
 		goto out;
 	buf.count = 0;
@@ -675,7 +829,7 @@ asmlinkage int sys32_getdents(unsigned int fd, u32 dirent, unsigned int count)
 	error = -ENOTDIR;
 	if (!file->f_op || !file->f_op->readdir)
 		goto out;
-	error = verify_area(VERIFY_WRITE, A(dirent), count);
+	error = verify_area(VERIFY_WRITE, (void *)A(dirent), count);
 	if (error)
 		goto out;
 	buf.current_dir = (struct linux_dirent32 *) A(dirent);
@@ -709,7 +863,7 @@ asmlinkage int sys32_select(int n, u32 inp, u32 outp, u32 exp, u32 tvp)
 	
 	if (n < 0 || n > PAGE_SIZE*2) return -EINVAL;
 	lock_kernel ();
-	p = __get_free_page (GFP_KERNEL);
+	p = (char *)__get_free_page (GFP_KERNEL);
 	if (!p) goto out;
 	q = (u32 *)p;
 	nn = (n + 8 * sizeof(unsigned long) - 1) / (8 * sizeof (unsigned long));
@@ -751,20 +905,62 @@ asmlinkage int sys32_poll(u32 ufds, unsigned int nfds, int timeout)
 	return sys_poll((struct pollfd *)A(ufds), nfds, timeout);
 }
 
-/* Continue here */
+static inline int putstat(u32 statbuf, struct stat *s)
+{
+	if (put_user (s->st_dev, &(((struct stat32 *)A(statbuf))->st_dev)) ||
+	    __put_user (s->st_ino, &(((struct stat32 *)A(statbuf))->st_ino)) ||
+	    __put_user (s->st_mode, &(((struct stat32 *)A(statbuf))->st_mode)) ||
+	    __put_user (s->st_nlink, &(((struct stat32 *)A(statbuf))->st_nlink)) ||
+	    __put_user (s->st_uid, &(((struct stat32 *)A(statbuf))->st_uid)) ||
+	    __put_user (s->st_gid, &(((struct stat32 *)A(statbuf))->st_gid)) ||
+	    __put_user (s->st_rdev, &(((struct stat32 *)A(statbuf))->st_rdev)) ||
+	    __put_user (s->st_size, &(((struct stat32 *)A(statbuf))->st_size)) ||
+	    __put_user (s->st_atime, &(((struct stat32 *)A(statbuf))->st_atime)) ||
+	    __put_user (s->st_mtime, &(((struct stat32 *)A(statbuf))->st_mtime)) ||
+	    __put_user (s->st_ctime, &(((struct stat32 *)A(statbuf))->st_ctime)) ||
+	    __put_user (s->st_blksize, &(((struct stat32 *)A(statbuf))->st_blksize)) ||
+	    __put_user (s->st_blocks, &(((struct stat32 *)A(statbuf))->st_blocks)))
+		return -EFAULT;
+	return 0;
+}
+
 asmlinkage int sys32_newstat(u32 filename, u32 statbuf)
 {
-	return sys_newstat((char *)A(filename), (struct stat *)A(statbuf));
+	int ret;
+	struct stat s;
+	unsigned long old_fs = get_fs();
+	
+	set_fs (KERNEL_DS);
+	ret = sys_newstat((char *)A(filename), &s);
+	set_fs (old_fs);
+	if (putstat (statbuf, &s)) return -EFAULT;
+	return ret;
 }
 
 asmlinkage int sys32_newlstat(u32 filename, u32 statbuf)
 {
-	return sys_newlstat((char *)A(filename), (struct stat *)A(statbuf));
+	int ret;
+	struct stat s;
+	unsigned long old_fs = get_fs();
+	
+	set_fs (KERNEL_DS);
+	ret = sys_newlstat((char *)A(filename), &s);
+	set_fs (old_fs);
+	if (putstat (statbuf, &s)) return -EFAULT;
+	return ret;
 }
 
 asmlinkage int sys32_newfstat(unsigned int fd, u32 statbuf)
 {
-	return sys_newfstat(fd, (struct stat *)A(statbuf));
+	int ret;
+	struct stat s;
+	unsigned long old_fs = get_fs();
+	
+	set_fs (KERNEL_DS);
+	ret = sys_newfstat(fd, &s);
+	set_fs (old_fs);
+	if (putstat (statbuf, &s)) return -EFAULT;
+	return ret;
 }
 
 asmlinkage int sys32_readlink(u32 path, u32 buf, int bufsiz)
@@ -795,6 +991,7 @@ asmlinkage int sys32_sysfs(int option, ...)
 	return ret;
 }
 
+/* Continue here */
 asmlinkage int sys32_ustat(dev_t dev, u32 ubuf)
 {
 	return sys_ustat(dev, (struct ustat *)A(ubuf));
