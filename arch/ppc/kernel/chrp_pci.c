@@ -22,12 +22,12 @@
 
 volatile struct Hydra *Hydra = NULL;
 
+#if 1
 /*
- * FIXME: Why do we restrict PCI bus to 3 bits? Is it a real hardware limit?
- *	  If there are many bridges, PCI bus numbers may grow higher. [mj]
+ * The VLSI Golden Gate II has only 512K of PCI configuration space, so we
+ * limit the bus number to 3 bits
  */
 
-#if 1
 int chrp_pcibios_read_config_byte(unsigned char bus, unsigned char dev_fn,
 				  unsigned char offset, unsigned char *val)
 {
