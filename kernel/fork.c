@@ -108,9 +108,6 @@ static inline int dup_mmap(struct mm_struct * mm)
 		*p = tmp;
 		p = &tmp->vm_next;
 	}
-	/* Flush parent and child. */
-	invalidate_mm(current->mm);
-	invalidate_mm(mm);
 	build_mmap_avl(mm);
 	return 0;
 }

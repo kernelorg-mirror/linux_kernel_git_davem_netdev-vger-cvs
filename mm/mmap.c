@@ -742,13 +742,11 @@ int do_munmap(unsigned long addr, size_t len)
 		if (mpnt->vm_ops && mpnt->vm_ops->unmap)
 			mpnt->vm_ops->unmap(mpnt, st, end-st);
 		zap_page_range(current->mm, st, end-st);
-		invalidate_range(current->mm, st, end);
 		unmap_fixup(mpnt, st, end-st);
 		kfree(mpnt);
 	}
 
 	zap_page_range(current->mm, addr, len);
-	invalidate_range(current->mm, addr, addr + len);
 	return 0;
 }
 

@@ -184,6 +184,7 @@ int new_page_tables(struct task_struct * tsk)
 	page_dir = pgd_offset(&init_mm, 0);
 	memcpy(new_pg + USER_PTRS_PER_PGD, page_dir + USER_PTRS_PER_PGD,
 	       (PTRS_PER_PGD - USER_PTRS_PER_PGD) * sizeof (pgd_t));
+	invalidate_mm(tsk->mm);
 	SET_PAGE_DIR(tsk, new_pg);
 	tsk->mm->pgd = new_pg;
 	return 0;
@@ -299,6 +300,9 @@ int copy_page_range(struct mm_struct *dst, struct mm_struct *src,
 			break;
 		address = (address + PGDIR_SIZE) & PGDIR_MASK;
 	}
+	/* Note that the src ptes get c-o-w treatment, so they change too. */
+	invalidate_range(src, vma->vm_start, vma->vm_end);
+	invalidate_range(dst, vma->vm_start, vma->vm_end);
 	return error;
 }
 
@@ -884,7 +888,6 @@ void vmtruncate(struct inode * inode, unsigned long offset)
 		/* mapping wholly truncated? */
 		if (mpnt->vm_offset >= offset) {
 			zap_page_range(mpnt->vm_mm, start, len);
-			invalidate_range(mpnt->vm_mm, start, mpnt->vm_end);
 			continue;
 		}
 		/* mapping wholly unaffected? */
@@ -899,7 +902,6 @@ void vmtruncate(struct inode * inode, unsigned long offset)
 			start = (start + ~PAGE_MASK) & PAGE_MASK;
 		}
 		zap_page_range(mpnt->vm_mm, start, len);
-		invalidate_range(mpnt->vm_mm, start, mpnt->vm_end);
 	} while ((mpnt = mpnt->vm_next_share) != inode->i_mmap);
 }
 
