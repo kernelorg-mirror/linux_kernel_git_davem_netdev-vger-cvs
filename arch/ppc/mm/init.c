@@ -1,5 +1,5 @@
 /*
- *  $Id: init.c,v 1.128 1998/10/14 19:17:04 cort Exp $
+ *  $Id: init.c,v 1.129 1998/11/09 19:56:02 geert Exp $
  *
  *  PowerPC version 
  *    Copyright (C) 1995-1996 Gary Thomas (gdt@linuxppc.org)
@@ -812,23 +812,18 @@ __initfunc(static void mapin_ram(void))
 	if (!__map_without_bats) {
 		unsigned long tot, mem_base, bl, done;
 		unsigned long max_size = (256<<20);
+		unsigned long align;
 
 		/* Set up BAT2 and if necessary BAT3 to cover RAM. */
 		mem_base = __pa(KERNELBASE);
 
 		/* Make sure we don't map a block larger than the
 		   smallest alignment of the physical address. */
-		{
-			unsigned long align;
-			
-			/* alignment of mem_base */
-			align = ~(mem_base-1) & mem_base;
-			/* if not 4GB aligned, set BAT block size to
-			   MIN(max_size, align) */
-			if (align) 
-				max_size = 
-					(max_size < align) ? max_size : align;
-		}
+		/* alignment of mem_base */
+		align = ~(mem_base-1) & mem_base;
+		/* set BAT block size to MIN(max_size, align) */
+		if (align && align < max_size)
+			max_size = align;
 
 		tot = (unsigned long)end_of_DRAM - KERNELBASE;
 		for (bl = 128<<10; bl < max_size; bl <<= 1) {
