@@ -1,4 +1,4 @@
-/* $Id: sparc64_ksyms.c,v 1.8 1997-07-07 04:58:14 davem Exp $
+/* $Id: sparc64_ksyms.c,v 1.9 1997-07-07 08:34:35 davem Exp $
  * arch/sparc64/kernel/sparc64_ksyms.c: Sparc64 specific ksyms support.
  *
  * Copyright (C) 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -18,6 +18,7 @@
 #include <asm/pgtable.h>
 #include <asm/io.h>
 #include <asm/irq.h>
+#include <asm/hardirq.h>
 #include <asm/idprom.h>
 #include <asm/svr4.h>
 #include <asm/head.h>
@@ -79,6 +80,7 @@ EXPORT_SYMBOL(mstk48t02_regs);
 EXPORT_SYMBOL(request_fast_irq);
 EXPORT_SYMBOL(sparc_alloc_io);
 EXPORT_SYMBOL(sparc_free_io);
+EXPORT_SYMBOL(local_irq_count);
 #if 0
 EXPORT_SYMBOL(io_remap_page_range);
 EXPORT_SYMBOL(mmu_unlockarea);
