@@ -1,5 +1,5 @@
 /*
- * $Id: setup.c,v 1.74 1998/04/24 09:16:41 cort Exp $
+ * $Id: setup.c,v 1.75 1998/04/26 06:38:59 cort Exp $
  * Common prep/pmac/chrp boot and setup code.
  */
 
@@ -736,7 +736,7 @@ __initfunc(void setup_arch(char **cmdline_p,
 #endif /* CONFIG_XMON */
 
 	/* reboot on panic */	
-	panic_timeout = 10;
+	panic_timeout = 180;
 	
 	init_task.mm->start_code = PAGE_OFFSET;
 	init_task.mm->end_code = (unsigned long) _etext;
