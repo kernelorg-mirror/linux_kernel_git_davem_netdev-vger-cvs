@@ -1,4 +1,4 @@
-/* $Id: p1275.c,v 1.4 1997-03-04 16:27:12 jj Exp $
+/* $Id: p1275.c,v 1.5 1997-03-10 12:28:15 jj Exp $
  * p1275.c: Sun IEEE 1275 PROM low level interface routines
  *
  * Copyright (C) 1996,1997 Jakub Jelinek (jj@sunsite.mff.cuni.cz)
@@ -40,8 +40,7 @@ void prom_cif_interface (void)
 	call	%l2
 	 or	%i0, 0x050, %o0		! prom_args
 	mov	%l0, %g4
-	mov	%l1, %g6
-	restore
+	restore %l1, 0, %g6
 	");
 }
 
@@ -64,10 +63,10 @@ long p1275_cmd (char *service, long fmt, ...)
 	}
 	low->prom_args[0] = (unsigned long)p;			/* service */
 	strcpy (p, service);
-	p = strchr (p, 0) + 1;
+	p = (char *)(((long)(strchr (p, 0) + 8)) & ~7);
 	low->prom_args[1] = nargs = (fmt & 0x0f);		/* nargs */
 	low->prom_args[2] = nrets = ((fmt & 0xf0) >> 4); 	/* nrets */
-	attrs = (fmt & (~0xff));
+	attrs = fmt >> 8;
 	va_start(list, fmt);
 	for (i = 0; i < nargs; i++, attrs >>= 3) {
 		switch (attrs & 0x7) {
@@ -76,14 +75,14 @@ long p1275_cmd (char *service, long fmt, ...)
 		case P1275_ARG_IN_STRING:
 			strcpy (p, va_arg(list, char *));
 			low->prom_args[i + 3] = (unsigned long)p;
-			p = strchr (p, 0) + 1;
+			p = (char *)(((long)(strchr (p, 0) + 8)) & ~7);
 			break;
 		case P1275_ARG_OUT_BUF:
 			(void) va_arg(list, char *);
 			low->prom_args[i + 3] = (unsigned long)p;
 			x = va_arg(list, long);
 			i++; attrs >>= 3;
-			p += (int)x;
+			p = (char *)(((long)(p + (int)x + 7)) & ~7);
 			low->prom_args[i + 3] = x;
 			break;
 		case P1275_ARG_IN_BUF:
@@ -91,8 +90,8 @@ long p1275_cmd (char *service, long fmt, ...)
 			low->prom_args[i + 3] = (unsigned long)p;
 			x = va_arg(list, long);
 			i++; attrs >>= 3;
-			p += (int)x;
 			memcpy (p, q, (int)x);
+			p = (char *)(((long)(p + (int)x + 7)) & ~7);
 			low->prom_args[i + 3] = x;
 			break;
 		case P1275_ARG_OUT_32B:
@@ -109,15 +108,23 @@ long p1275_cmd (char *service, long fmt, ...)
 		}
 	}
 	va_end(list);
+	
 	(*prom_do_it)();
-	attrs = fmt & (~0xff);
+
+	attrs = fmt >> 8;
 	va_start(list, fmt);
 	for (i = 0; i < nargs; i++, attrs >>= 3) {
 		switch (attrs & 0x7) {
 		case P1275_ARG_NUMBER:
+			(void) va_arg(list, long); break;
 		case P1275_ARG_IN_STRING:
+			(void) va_arg(list, char *); break;
 		case P1275_ARG_IN_FUNCTION:
+			(void) va_arg(list, long); break;
 		case P1275_ARG_IN_BUF:
+			(void) va_arg(list, char *);
+			(void) va_arg(list, long);
+			i++; attrs >>= 3;
 			break;
 		case P1275_ARG_OUT_BUF:
 			p = va_arg(list, char *);
@@ -133,6 +140,7 @@ long p1275_cmd (char *service, long fmt, ...)
 	}
 	va_end(list);
 	x = low->prom_args [nargs + 3];
+	
 	if (ctx)
 		spitfire_set_primary_context (ctx);
 	restore_flags(flags);
@@ -142,7 +150,8 @@ long p1275_cmd (char *service, long fmt, ...)
 void prom_cif_init(void *cif_handler, void *cif_stack)
 {
 	at0x8000 *low = (at0x8000 *)(0x8000);
-	
+
+	low->prom_doit_code[15] = 0;
 	low->prom_cif_handler = (void (*)(long *))cif_handler;
 	low->prom_cif_stack = (unsigned long)cif_stack;
         prom_do_it = (void (*)(void))(0x8000);

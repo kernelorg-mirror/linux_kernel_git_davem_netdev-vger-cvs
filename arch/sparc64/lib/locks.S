@@ -1,11 +1,10 @@
-/* $Id: locks.S,v 1.1 1997-03-10 05:20:37 davem Exp $
+/* $Id: locks.S,v 1.2 1997-03-10 12:28:02 jj Exp $
  * locks.S: SMP low-level lock primitives on Sparc64.
  *
  * Copyright (C) 1996 David S. Miller (davem@caip.rutgers.edu)
  */
 
 #include <asm/ptrace.h>
-#include <asm/psr.h>
 
 	.text
 	.align	4
@@ -17,14 +16,14 @@ __spinlock_waitfor:
 	 ldub	[%g1], %g2
 	ldstub	[%g1], %g2
 	jmpl	%o7 - 12, %g0
-	 mov	%g4, %o7
+	 mov	%g5, %o7
 
 	.globl	___become_idt
 ___become_idt:
 #if 0 /* Don't know how to do this on the Ultra yet... */
 #endif
 	jmpl	%o7 + 8, %g0
-	 mov	%g4, %o7
+	 mov	%g5, %o7
 
 ___lk_busy_spin:
 	orcc	%g2, 0, %g0
@@ -56,7 +55,7 @@ ___lock_kernel:
 	st	%g2, [%g6 + AOFF_task_lock_depth]
 	wrpr	%g3, %pil
 9:	jmpl	%o7 + 0x8, %g0
-	 mov	%g4, %o7
+	 mov	%g5, %o7
 
 #undef NO_PROC_ID
 #define NO_PROC_ID	0xff
@@ -74,5 +73,5 @@ ___unlock_kernel:
 	st	%g0, [%g6 + AOFF_task_lock_depth]
 	wrpr	%g3, %pil
 1:	jmpl	%o7 + 0x8, %g0
-	 mov	%g4, %o7
+	 mov	%g5, %o7
 	
