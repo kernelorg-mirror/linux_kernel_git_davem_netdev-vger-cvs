@@ -1,4 +1,4 @@
-/* $Id: dtlb_base.S,v 1.1 1998-05-11 06:23:18 davem Exp $
+/* $Id: dtlb_base.S,v 1.2 1998-06-09 18:56:45 davem Exp $
  * dtlb_base.S:	Front end to DTLB miss replacement strategy.
  *              This is included directly into the trap table.
  *
@@ -8,7 +8,6 @@
 
 #define TAG_CONTEXT_BITS	0x3ff
 #define VPTE_SHIFT		(PAGE_SHIFT - 3)
-#define REF_BITS		(_PAGE_PRESENT | _PAGE_READ)
 #define KERN_HIGHBITS		((_PAGE_VALID | _PAGE_SZ4MB) ^ 0xfffff80000000000)
 #define KERN_LOWBITS		(_PAGE_CP | _PAGE_CV | _PAGE_P | _PAGE_W)
 #define KERN_LOWBITS_IO		(_PAGE_E | _PAGE_P | _PAGE_W)
@@ -58,10 +57,11 @@
 	 srax		%g4, VPTE_SHIFT, %g6		! Create VPTE offset
 	ldxa		[%g3 + %g6] ASI_S, %g5		! Load VPTE
 1:	brgez,pn	%g5, 4f				! Not valid, branch out
-2:	 stxa		%g5, [%g0] ASI_DTLB_DATA_IN	! Load PTE into TLB
-	retry						! Trap return
+	 andcc		%g5, _PAGE_PRESENT, %g0		! Present page?
+2:	stxa		%g5, [%g0] ASI_DTLB_DATA_IN	! Load PTE into TLB
 
 /* DTLB ** ICACHE line 2: Quick kernel TLB misses	*/
+	retry						! Trap return
 3:	brgez,pn	%g4, kernel_vmap_dmiss		! Kernel virtual map?
 	 srlx		%g4, 40, %g5			! Else compute phys-kpte
 	andcc		%g5, 1, %g0			! I/O area?
@@ -69,31 +69,29 @@
 	 xor		%g2, %g4, %g5			! Finish bit twiddles
 	ba,pt		%xcc, 2b			! Yes, I/O space, back back
 	 xor		%g5, (KERN_IOBITS), %g5		! After set E, clear CP/CV
-4:	and		%g5, (REF_BITS), %g4		! V is known to be clear
 
-/* DTLB ** ICACHE line 3: User ref bit updates		*/
-	cmp		%g4, (REF_BITS)			! Present and readable?
-	bne,pn		%xcc, 5f			! Nope, real missing page
-	 sllx		%g1, 60, %g4			! Sliiickkk...
-	or		%g5, _PAGE_ACCESSED, %g5	! Mark as touched
-	or		%g5, %g4, %g5			! And allow user to see it
-	ba,pt		%xcc, 2b			! Branch to load TLB
-	 stxa		%g5, [%g3 + %g6] ASI_S		! Update PTE table (never traps)
-5:	rdpr		%pstate, %g5			! Move into alternate globals
-
-/* DTLB ** ICACHE line 4: User win-fixups & real faults	*/
+/* DTLB ** ICACHE line 3: winfixups+real_faults		*/
+4:	bne,pn		%xcc, 5f			! Yep, refbit update
+	 sllx		%g1, 60, %g4			! Get valid bit
+	rdpr		%pstate, %g5			! Move into alternate globals
 	wrpr		%g5, PSTATE_AG|PSTATE_MG, %pstate
 	rdpr		%tl, %g4			! See where we came from.
 	cmp		%g4, 1				! Is etrap/rtrap window fault?
 	mov		TLB_TAG_ACCESS, %g4		! Prepare for fault processing
 	be,pt		%xcc, sparc64_realfault_common	! Jump to normal fault handling
+
+/* DTLB ** ICACHE line 4: padding		*/
 	 ldxa		[%g4] ASI_DMMU, %g5		! And load faulting VA page
-	ba,pt		%xcc, winfix_trampoline		! Call window fixup code
+	ba,a,pt		%xcc, winfix_trampoline		! Call window fixup code
+5:	or		%g5, _PAGE_ACCESSED, %g5	! Indicate reference
+	or		%g5, %g4, %g5			! Set valid
+	stxa		%g5, [%g3 + %g6] ASI_S		! Update PTE table (cant trap)
+	ba,pt		%xcc, 2b			! And reload TLB
 	 nop
+	nop
 
 #undef TAG_CONTEXT_BITS
 #undef VPTE_SHIFT
-#undef REF_BITS
 #undef KERN_HIGHBITS
 #undef KERN_LOWBITS
 #undef KERN_LOWBITS_IO

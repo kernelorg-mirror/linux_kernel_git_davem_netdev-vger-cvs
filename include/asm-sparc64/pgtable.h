@@ -1,4 +1,4 @@
-/* $Id: pgtable.h,v 1.76 1998-05-25 16:59:30 davem Exp $
+/* $Id: pgtable.h,v 1.77 1998-06-09 18:56:47 davem Exp $
  * pgtable.h: SpitFire page table operations.
  *
  * Copyright 1996,1997 David S. Miller (davem@caip.rutgers.edu)
@@ -238,8 +238,8 @@ extern __inline__ void flush_tlb_page(struct vm_area_struct *vma, unsigned long 
 
 #define mk_pte(page, pgprot)		(__pte(__pa(page) | pgprot_val(pgprot)))
 #define mk_pte_phys(physpage, pgprot)	(__pte((physpage) | pgprot_val(pgprot)))
-#define pte_modify(__pte, newprot) \
-	(pte_val(__pte) = ((pte_val(__pte) & _PAGE_CHG_MASK) | pgprot_val(newprot)))
+#define pte_modify(_pte, newprot) \
+	(pte_val(_pte) = ((pte_val(_pte) & _PAGE_CHG_MASK) | pgprot_val(newprot)))
 #define pmd_set(pmdp, ptep)		(pmd_val(*(pmdp)) = __pa((unsigned long) (ptep)))
 #define pgd_set(pgdp, pmdp)		(pgd_val(*(pgdp)) = __pa((unsigned long) (pmdp)))
 #define pte_page(pte)	((unsigned long) __va((((pte_val(pte)<<23UL)>>23UL)&~(0xfffUL))))
@@ -267,30 +267,28 @@ extern __inline__ void flush_tlb_page(struct vm_area_struct *vma, unsigned long 
 #define pte_wrprotect(pte)	(__pte(pte_val(pte) & ~(_PAGE_WRITE|_PAGE_W)))
 #define pte_rdprotect(pte)	(__pte(((pte_val(pte)<<1UL)>>1UL) & ~_PAGE_READ))
 #define pte_mkclean(pte)	(__pte(pte_val(pte) & ~(_PAGE_MODIFIED|_PAGE_W)))
-#define pte_mkold(pte)		(__pte(((pte_val(pte)<<1UL)>>1UL)&~_PAGE_ACCESSED))
-static __inline__ pte_t pte_mkyoung(pte_t __pte)
-{	pte_t __ret;
-	if(pte_val(__pte) & _PAGE_READ)
-		__ret = __pte(pte_val(__pte)|(_PAGE_ACCESSED|_PAGE_R));
+#define pte_mkold(pte)		(__pte(((pte_val(pte)<<1UL)>>1UL) & ~_PAGE_ACCESSED))
+
+/* Be very careful when you change these three, they are delicate. */
+static __inline__ pte_t pte_mkyoung(pte_t _pte)
+{	if(pte_val(_pte) & _PAGE_READ)
+		return __pte(pte_val(_pte)|(_PAGE_ACCESSED|_PAGE_R));
 	else
-		__ret = __pte(pte_val(__pte)|(_PAGE_ACCESSED));
-	return __ret;
+		return __pte(pte_val(_pte)|(_PAGE_ACCESSED));
 }
-static __inline__ pte_t pte_mkwrite(pte_t __pte)
-{	pte_t __ret;
-	if(pte_val(__pte) & _PAGE_MODIFIED)
-		__ret = __pte(pte_val(__pte)|(_PAGE_WRITE|_PAGE_W));
+
+static __inline__ pte_t pte_mkwrite(pte_t _pte)
+{	if(pte_val(_pte) & _PAGE_MODIFIED)
+		return __pte(pte_val(_pte)|(_PAGE_WRITE|_PAGE_W));
 	else
-		__ret = __pte(pte_val(__pte)|(_PAGE_WRITE));
-	return __ret;
+		return __pte(pte_val(_pte)|(_PAGE_WRITE));
 }
-static __inline__ pte_t pte_mkdirty(pte_t __pte)
-{	pte_t __ret;
-	if(pte_val(__pte) & _PAGE_WRITE)
-		__ret = __pte(pte_val(__pte)|(_PAGE_MODIFIED|_PAGE_W));
+
+static __inline__ pte_t pte_mkdirty(pte_t _pte)
+{	if(pte_val(_pte) & _PAGE_WRITE)
+		return __pte(pte_val(_pte)|(_PAGE_MODIFIED|_PAGE_W));
 	else
-		__ret = __pte(pte_val(__pte)|(_PAGE_MODIFIED));
-	return __ret;
+		return __pte(pte_val(_pte)|(_PAGE_MODIFIED));
 }
 
 /* to find an entry in a page-table-directory. */
@@ -546,7 +544,7 @@ extern void mmu_release_scsi_sgl(struct mmu_sglist *sg, int sz, struct linux_sbu
 #define mmu_lockarea(vaddr, len)		(vaddr)
 #define mmu_unlockarea(vaddr, len)		do { } while(0)
 
-#define update_mmu_cache(__vma, __address, __pte) \
+#define update_mmu_cache(__vma, __address, _pte) \
 __asm__ __volatile__( \
 	"rdpr	%%pstate, %%g1\n\t" \
 	"wrpr	%%g1, %0, %%pstate\n\t" \
@@ -563,7 +561,7 @@ __asm__ __volatile__( \
           "r" (((__vma)->vm_flags&(VM_READ|VM_WRITE|VM_EXEC))==(VM_READ|VM_EXEC)), \
 	  "i" (TLB_TAG_ACCESS), \
 	  "r" ((__address) | ((__vma)->vm_mm->context & 0x3ff)), \
-	  "r" (pte_val(__pte)), "i" (ASI_IMMU), "i" (ASI_ITLB_DATA_IN), \
+	  "r" (pte_val(_pte)), "i" (ASI_IMMU), "i" (ASI_ITLB_DATA_IN), \
 	  "i" (ASI_DMMU), "i" (ASI_DTLB_DATA_IN) \
 	: "g1", "g2")
 
