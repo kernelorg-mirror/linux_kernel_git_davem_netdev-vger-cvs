@@ -3655,9 +3655,9 @@ static int __init aty_init(struct fb_info_aty *info, const char *name)
 	    info->dispsw.set_font = atyfb_set_font;
 	}
     }
-#if 0
+
     atyfb_set_var(&var, -1, &info->fb_info);
-#endif
+
     if (register_framebuffer(&info->fb_info) < 0)
 	return 0;
 
