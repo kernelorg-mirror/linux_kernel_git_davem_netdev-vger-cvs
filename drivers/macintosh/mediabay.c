@@ -8,6 +8,7 @@
  *  as published by the Free Software Foundation; either version
  *  2 of the License, or (at your option) any later version.
  */
+#include <linux/config.h>
 #include <linux/types.h>
 #include <linux/errno.h>
 #include <linux/kernel.h>
@@ -42,9 +43,12 @@ static int mb_last_value;
 static int mb_value_count;
 
 int media_bay_present;
+
+#ifdef CONFIG_BLK_DEV_IDE
 unsigned long mb_cd_base;
 int mb_cd_index = -1;
 int mb_cd_irq;
+#endif
 
 /*
  * Consider the media-bay ID value stable if it is the same for
@@ -133,7 +137,10 @@ int
 media_bay_task(unsigned long x)
 {
 	int prev = media_bay_id;
-	int cd_timer = 0, reset_timer = 0;
+	int reset_timer = 0;
+#ifdef CONFIG_BLK_DEV_IDE
+	int cd_timer = 0;
+#endif
 
 	strcpy(current->comm, "media-bay");
 	for (;;) {
@@ -141,21 +148,27 @@ media_bay_task(unsigned long x)
 		if (media_bay_id != prev) {
 			reset_timer = (media_bay_id != MB_NO)?
 				MB_RESET_COUNT: 0;
-			cd_timer = 0;
 			mb_ready = 0;
+#ifdef CONFIG_BLK_DEV_IDE
+			cd_timer = 0;
 			if (media_bay_id != MB_CD && mb_cd_index >= 0) {
 				ide_unregister(mb_cd_index);
 				mb_cd_index = -1;
 			}
+#endif
 		} else if (reset_timer) {
 			if (--reset_timer == 0) {
 				SET_FEATURES(0, OH_BAY_RESET);
 				mb_ready = 1;
+#ifdef CONFIG_BLK_DEV_IDE
 				if (media_bay_id == MB_CD && mb_cd_base != 0)
 					cd_timer = MB_IDE_WAIT;
+#endif
 			}
+#ifdef CONFIG_BLK_DEV_IDE
 		} else if (cd_timer && --cd_timer == 0 && mb_cd_index < 0) {
 			mb_cd_index = ide_register(mb_cd_base, 0, mb_cd_irq);
+#endif
 		}
 
 		prev = media_bay_id;
