@@ -1,4 +1,4 @@
-/*  $Id: init.c,v 1.76 1998-04-26 00:30:08 davem Exp $
+/*  $Id: init.c,v 1.77 1998-04-28 15:36:48 jj Exp $
  *  arch/sparc64/mm/init.c
  *
  *  Copyright (C) 1996,1997 David S. Miller (davem@caip.rutgers.edu)
@@ -667,22 +667,33 @@ void __flush_tlb_all(void)
 			     : : "r" (pstate));
 }
 
+unsigned long mmu_context_bmap[1UL << (CTX_VERSION_SHIFT - 6)];
+
 /* We are always protected by scheduler_lock under SMP.
  * Caller does TLB context flushing on local CPU if necessary.
  */
-void get_new_mmu_context(struct mm_struct *mm, unsigned long *ctx)
+void get_new_mmu_context(struct mm_struct *mm)
 {
-	unsigned int new_ctx = *ctx;
-
-	if((new_ctx & ~(CTX_VERSION_MASK)) == 0) {
-		new_ctx += CTX_FIRST_VERSION;
-		if(new_ctx == 1)
-			new_ctx = CTX_FIRST_VERSION;
-		*ctx = new_ctx;
+	unsigned long ctx = (tlb_context_cache + 1) & ~(CTX_VERSION_MASK);
+	unsigned long new_ctx;
+	
+	if (mm->context != NO_CONTEXT && !((mm->context ^ tlb_context_cache) & CTX_VERSION_MASK))
+		clear_bit(mm->context & ~(CTX_VERSION_MASK), mmu_context_bmap);
+	new_ctx = find_next_zero_bit(mmu_context_bmap, 1UL << CTX_VERSION_SHIFT, ctx);
+	if (new_ctx >= (1UL << CTX_VERSION_SHIFT)) {
+		new_ctx = find_next_zero_bit(mmu_context_bmap, ctx, 1);
+		if (new_ctx >= ctx) {
+			new_ctx = (tlb_context_cache & CTX_VERSION_MASK) + CTX_FIRST_VERSION;
+			mmu_context_bmap[0] = 3;
+			memset(mmu_context_bmap + sizeof(long), 0, sizeof(mmu_context_bmap) - sizeof(long));
+			goto out;
+		}
 	}
+	set_bit(new_ctx, mmu_context_bmap);
+	new_ctx |= (tlb_context_cache & CTX_VERSION_MASK);
+out:	tlb_context_cache = new_ctx;
 	mm->context = new_ctx;
 	mm->cpu_vm_mask = 0;
-	(*ctx)++;
 }
 
 #ifndef __SMP__
@@ -777,7 +788,7 @@ void sparc_ultra_unmapioaddr(unsigned long virt_addr)
 	pte_clear(ptep);
 }
 
-#if NOTUSED
+#ifdef NOTUSED
 void sparc_ultra_dump_itlb(void)
 {
         int slot;
@@ -826,6 +837,7 @@ paging_init(unsigned long start_mem, unsigned long end_mem))
 	unsigned long flags;
 	unsigned long shift = alias_base - ((unsigned long)&empty_zero_page);
 	
+	set_bit(0, mmu_context_bmap);
 	/* We assume physical memory starts at some 4mb multiple,
 	 * if this were not true we wouldn't boot up to this point
 	 * anyways.
