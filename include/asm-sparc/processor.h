@@ -72,7 +72,7 @@ struct thread_struct {
 	unsigned long float_regs[64]; /* V8 and below have 32, V9 has 64 */
 };
 
-#define INIT_MMAP { &init_task, (0x00000000UL), (0x40000000UL), \
+#define INIT_MMAP { &init_task, (PAGE_OFFSET), (0xff000000UL), \
 		    0x0 , VM_READ | VM_WRITE | VM_EXEC }
 
 #define INIT_TSS  { \
