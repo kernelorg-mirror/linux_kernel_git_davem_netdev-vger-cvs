@@ -1,5 +1,5 @@
 /*
- *	$Id: oldproc.c,v 1.19 1998/08/18 18:30:56 cort Exp $
+ *	$Id: oldproc.c,v 1.20 1998/08/23 12:12:01 mj Exp $
  *
  *	Backward-compatible procfs interface for PCI.
  *
@@ -200,6 +200,7 @@ struct pci_dev_info dev_info[] = {
 	DEVICE( PROMISE,	PROMISE_5300,	"DC5030"),
 	DEVICE( N9,		N9_I128,	"Imagine 128"),
 	DEVICE( N9,		N9_I128_2,	"Imagine 128v2"),
+	DEVICE( N9,		N9_I128_T2R,	"Revolution 3D"),
 	DEVICE( UMC,		UMC_UM8673F,	"UM8673F"),
 	DEVICE( UMC,		UMC_UM8891A,	"UM8891A"),
 	DEVICE( UMC,		UMC_UM8886BF,	"UM8886BF"),
