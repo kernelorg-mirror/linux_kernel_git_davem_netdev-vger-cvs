@@ -497,6 +497,7 @@ do {									\
         _FP_FRAC_SET_##wc(S, _FP_ZEROFRAC_##wc);			\
         _FP_FRAC_SET_##wc(R, _FP_ZEROFRAC_##wc);			\
         q = _FP_OVERFLOW_##fs;						\
+        _FP_FRAC_SLL_##wc(X, 1);					\
         _FP_SQRT_MEAT_##wc(R, S, T, X, q);				\
         _FP_FRAC_SRL_##wc(R, 1);					\
     }									\

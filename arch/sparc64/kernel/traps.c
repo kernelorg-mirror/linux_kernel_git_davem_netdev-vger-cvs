@@ -1,4 +1,4 @@
-/* $Id: traps.c,v 1.35 1997-09-19 07:30:50 jj Exp $
+/* $Id: traps.c,v 1.36 1997-09-24 16:20:17 jj Exp $
  * arch/sparc64/kernel/traps.c
  *
  * Copyright (C) 1995,1997 David S. Miller (davem@caip.rutgers.edu)
@@ -29,6 +29,7 @@
 
 /* #define SYSCALL_TRACING */
 /* #define VERBOSE_SYSCALL_TRACING */
+/* #define DEBUG_FPU */
 
 #ifdef SYSCALL_TRACING
 #ifdef VERBOSE_SYSCALL_TRACING
@@ -266,14 +267,18 @@ void do_fpe_common(struct pt_regs *regs)
 		current->tss.sig_address = regs->tpc;
 		current->tss.sig_desc = SUBSIG_FPERROR;
 		send_sig(SIGFPE, current, 1);
+		regs->tpc = regs->tnpc;
+		regs->tnpc += 4;
 	}
 }
 
 void do_fpieee(struct pt_regs *regs)
 {
 	struct fpustate *f = FPUSTATE;
-	
+
+#ifdef DEBUG_FPU	
 	printk("fpieee %016lx\n", f->fsr);
+#endif
 	do_fpe_common(regs);
 }
 
@@ -300,7 +305,9 @@ void do_fpother(struct pt_regs *regs)
 #endif
 		if (ret) return;
 	}
+#ifdef DEBUG_FPU	
 	printk("fpother %016lx\n", f->fsr);
+#endif
 	do_fpe_common(regs);
 }
 

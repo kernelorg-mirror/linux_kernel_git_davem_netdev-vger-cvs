@@ -1,4 +1,4 @@
-/* $Id: quad.c,v 1.1 1997-09-19 07:31:53 jj Exp $
+/* $Id: quad.c,v 1.2 1997-09-24 16:20:24 jj Exp $
  * arch/sparc64/math-emu/quad.c
  *
  * Copyright (C) 1997 Jakub Jelinek (jj@sunsite.mff.cuni.cz)
@@ -142,6 +142,8 @@ int do_quad(struct pt_regs *regs)
 			break;
 		}
 		func(rd, rs2, rs1);
+		regs->tpc = regs->tnpc;
+		regs->tnpc += 4;
 		return 1;
 	}
 	return 0;
