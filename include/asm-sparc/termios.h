@@ -3,17 +3,17 @@
 
 /* 0x54 is just a magic number to make these relatively unique ('T') */
 
-#define TCGETS		0x5401
-#define TCSETS		0x5402
-#define TCSETSW		0x5403
-#define TCSETSF		0x5404
-#define TCGETA		0x5405
-#define TCSETA		0x5406
-#define TCSETAW		0x5407
-#define TCSETAF		0x5408
-#define TCSBRK		0x5409
-#define TCXONC		0x540A
-#define TCFLSH		0x540B
+#define TCGETA		0x40125401
+#define TCSETA		0x5402
+#define TCSETAW		0x5403
+#define TCSETAF		0x5404
+#define TCSBRK		0x5405
+#define TCXONC		0x5406
+#define TCFLSH		0x5407
+#define TCGETS		0x5408
+#define TCSETS		0x5409
+#define TCSETSW		0x540A
+#define TCSETSF		0x540B
 #define TIOCEXCL	0x540C
 #define TIOCNXCL	0x540D
 #define TIOCSCTTY	0x540E
@@ -81,7 +81,7 @@ struct termio {
 	unsigned char c_cc[NCC];	/* control characters */
 };
 
-#define NCCS 19
+#define NCCS 17
 struct termios {
 	tcflag_t c_iflag;		/* input mode flags */
 	tcflag_t c_oflag;		/* output mode flags */
