@@ -1,4 +1,4 @@
-/*	$Id: arcnet.c,v 1.32 1997/10/28 00:59:44 davem Exp $
+/*	$Id: arcnet.c,v 1.33 1997/11/06 21:29:31 mj Exp $
 
 	Written 1994-1996 by Avery Pennarun,
 	derived from skeleton.c by Donald Becker.
@@ -18,18 +18,21 @@
 
 	**********************
 
-	v2.93 ALPHA (97/06/11)
+	v3.00 (97/11/09)
+	  - Minor cleanup of debugging messages. [mj]
+
+	v2.93 ALPHA (97/11/06)
 	  - irq2dev mapping removed.
 	  - Interrupt handler now checks whether dev->priv is non-null in order
 	    to avoid crashes in interrupts which come during card init. [mj]
 
-	v2.92 ALPHA (97/02/09)
+	v2.92 ALPHA (97/09/02)
 	  - Code cleanup [Martin Mares <mj@atrey.karlin.mff.cuni.cz>]
 	  - Better probing for the COM90xx chipset, although only as
 	    a temporary solution until we implement adding of all found
 	    devices at once. [mj]
 
-	v2.91 ALPHA (97/19/08)
+	v2.91 ALPHA (97/08/19)
 	  - Add counting of octets in/out.
 
 	v2.90 ALPHA (97/08/08)
@@ -167,7 +170,7 @@
 */
 
 static const char *version =
- "arcnet.c: v2.93 97/11/06 Avery Pennarun <apenwarr@bond.net> et al.\n";
+ "arcnet.c: v3.00 97/11/09 Avery Pennarun <apenwarr@bond.net> et al.\n";
 
 #include <linux/module.h>
 #include <linux/config.h>
@@ -922,8 +925,7 @@ arcnet_interrupt(int irq,void *dev_id,struct pt_regs *regs)
 
 	if (dev==NULL)
 	  {
-	    BUGLVL(D_DURING)
-	      printk(KERN_DEBUG "arcnet: irq %d for unknown device.\n", irq);
+	    BUGMSG(D_DURING, "arcnet: irq %d for unknown device.\n", irq);
 	    return;
 	  }
 
@@ -932,8 +934,7 @@ arcnet_interrupt(int irq,void *dev_id,struct pt_regs *regs)
 	lp=(struct arcnet_local *)dev->priv;
 	if (!lp)
 	  {
-	    BUGLVL(D_DURING)
-	      printk(KERN_DEBUG "arcnet: irq ignored.\n");
+	    BUGMSG(D_DURING, "arcnet: irq ignored.\n");
 	    return;
 	  }
 

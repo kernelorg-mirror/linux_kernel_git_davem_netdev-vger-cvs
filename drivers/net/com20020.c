@@ -1,4 +1,4 @@
-/*	$Id: com20020.c,v 1.4 1997/10/28 00:59:47 davem Exp $
+/*	$Id: com20020.c,v 1.5 1997/11/04 23:22:44 davem Exp $
 
         Written 1997 by David Woodhouse <dwmw2@cam.ac.uk>
 
@@ -215,7 +215,7 @@ void put_whole_buffer (struct device *dev, unsigned offset, unsigned length, cha
 
 
 static const char *version =
- "com20020.c: v2.92a 97/09/18 Avery Pennarun <apenwarr@bond.net> et al.\n";
+ "com20020.c: v3.00 97/11/09 Avery Pennarun <apenwarr@bond.net> et al.\n";
 
 /****************************************************************************
  *                                                                          *
