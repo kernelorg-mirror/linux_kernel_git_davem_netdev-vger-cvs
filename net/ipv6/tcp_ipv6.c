@@ -5,7 +5,7 @@
  *	Authors:
  *	Pedro Roque		<roque@di.fc.ul.pt>	
  *
- *	$Id: tcp_ipv6.c,v 1.75 1998-04-04 14:17:07 freitag Exp $
+ *	$Id: tcp_ipv6.c,v 1.76 1998-04-06 08:42:34 davem Exp $
  *
  *	Based on: 
  *	linux/net/ipv4/tcp.c
@@ -227,9 +227,6 @@ static struct sock *tcp_v6_lookup_listener(struct in6_addr *daddr, unsigned shor
 	return result;
 }
 
-/* Until this is verified... -DaveM */
-/* #define USE_QUICKSYNS */
-
 /* Sockets in TCP_CLOSE state are _always_ taken out of the hash, so
  * we need not check it for TCP lookups anymore, thanks Alexey. -DaveM
  * It is assumed that this code only gets called from within NET_BH.
@@ -243,12 +240,6 @@ static inline struct sock *__tcp_v6_lookup(struct tcphdr *th,
 	__u16 hnum = ntohs(dport);
 	__u32 ports = TCP_COMBINED_PORTS(sport, hnum);
 	int hash;
-
-#ifdef USE_QUICKSYNS
-	/* Incomming connection short-cut. */
-	if (th && th->syn == 1 && th->ack == 0)
-		goto listener_shortcut;
-#endif
 
 	/* Check TCP register quick cache first. */
 	sk = TCP_RHASH(sport);
@@ -278,9 +269,6 @@ static inline struct sock *__tcp_v6_lookup(struct tcphdr *th,
 				goto hit;
 		}
 	}
-#ifdef USE_QUICKSYNS
-listener_shortcut:
-#endif
 	sk = tcp_v6_lookup_listener(daddr, hnum, dif);
 hit:
 	return sk;
@@ -640,11 +628,7 @@ void tcp_v6_err(struct sk_buff *skb, int type, int code, unsigned char *header, 
 		if (req->sk) {
 			sk = req->sk; /* report error in accept */
 		} else {
-#ifdef TCP_NEW_LISTEN
 			tp->syn_backlog--;
-#else
-			sk->ack_backlog--;
-#endif			
 			tcp_synq_unlink(tp, req, prev);
 			req->class->destructor(req);
 			tcp_openreq_free(req);
@@ -724,13 +708,8 @@ static struct or_calltable or_ipv6 = {
 	tcp_v6_send_reset
 };
 
-#ifdef TCP_NEW_LISTEN
 #define BACKLOG(sk) ((sk)->tp_pinfo.af_tcp.syn_backlog) /* lvalue! */
 #define BACKLOGMAX(sk) sysctl_max_syn_backlog
-#else
-#define BACKLOG(sk) ((sk)->ack_backlog)
-#define BACKLOGMAX(sk) ((sk)->max_ack_backlog)
-#endif
 
 /* FIXME: this is substantially similar to the ipv4 code.
  * Can some kind of merge be done? -- erics
@@ -863,10 +842,8 @@ static struct sock * tcp_v6_syn_recv_sock(struct sock *sk, struct sk_buff *skb,
 	}
 
 
-#ifdef TCP_NEW_LISTEN
 	if (sk->ack_backlog > sk->max_ack_backlog)
 		return NULL; 
-#endif
 
 	if (dst == NULL) {
 		/*
@@ -886,10 +863,8 @@ static struct sock * tcp_v6_syn_recv_sock(struct sock *sk, struct sk_buff *skb,
 	if (dst->error || dst->pmtu < 576)
 		goto out;
 	
-#ifdef TCP_NEW_LISTEN
 	sk->tp_pinfo.af_tcp.syn_backlog--;
 	sk->ack_backlog++;
-#endif
 
 	mss = dst->pmtu - sizeof(struct ipv6hdr);
 #if 0
@@ -1029,11 +1004,10 @@ static void tcp_v6_rst_req(struct sock *sk, struct sk_buff *skb)
 	if (before(TCP_SKB_CB(skb)->seq, req->snt_isn) ||
 	    after(TCP_SKB_CB(skb)->seq, req->snt_isn+1))
 		return;
-#ifdef NEW_LISTEN
-	(req->sk ? sk->ack_backlog : tp->syn_backlog)--;
-#else
-	sk->ack_backlog--;
-#endif
+	if(req->sk)
+		sk->ack_backlog--;
+	else
+		tp->syn_backlog--;
 	tcp_synq_unlink(tp, req, prev);
 	req->class->destructor(req);
 	tcp_openreq_free(req); 
