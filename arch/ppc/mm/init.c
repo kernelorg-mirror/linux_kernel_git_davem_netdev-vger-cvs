@@ -1,5 +1,5 @@
 /*
- *  $Id: init.c,v 1.105 1998/05/31 04:54:15 cort Exp $
+ *  $Id: init.c,v 1.106 1998/06/01 01:57:50 paulus Exp $
  *
  *  PowerPC version 
  *    Copyright (C) 1995-1996 Gary Thomas (gdt@linuxppc.org)
@@ -788,12 +788,18 @@ __initfunc(static void mapin_ram(void))
 
 #ifndef MAP_RAM_WITH_SEGREGS
 	/* Set up BAT2 and if necessary BAT3 to cover RAM. */
+	mem_base = __pa(KERNELBASE);
 	tot = (unsigned long)end_of_DRAM - KERNELBASE;
-	for (bl = 128<<10; bl < 256<<20; bl <<= 1)
+	for (bl = 128<<10; bl < 256<<20; bl <<= 1) {
 		if (bl * 2 > tot)
 			break;
+		/* On some APUS systems, memory grows downwards, i.e.,
+		   24MB will be 8MB aligned. Handle that properly by
+		   mapping first 8MB, then 16MB. */
+		if (((bl * 2) - 1) & mem_base)
+			break;
+	}
 
-	mem_base = __pa(KERNELBASE);
 	setbat(2, KERNELBASE, mem_base, bl, RAM_PAGE);
 	done = (unsigned long)bat_addrs[2].limit - KERNELBASE + 1;
 	if (done < tot) {
@@ -946,10 +952,8 @@ __initfunc(void MMU_init(void))
 		ioremap_base = 0xf0000000;
 		break;
 	case _MACH_apus:
-		/* FIXME:APUS: Map PPC exception vectors. */
-		/*setbat(0, 0xfff00000, 0xfff00000, 0x00010000, RAM_PAGE);*/
-		/* Map Cyberstorm PPC registers. */
-		setbat(0, 0xfff00000, 0xfff00000, 0x00020000, IO_PAGE);
+		/* Map PPC exception vectors. */
+		setbat(0, 0xfff00000, 0xfff00000, 0x00010000, RAM_PAGE);
 		/* Map chip and ZorroII memory */
 		setbat(1, zTwoBase,   0x00000000, 0x01000000, IO_PAGE);
 		/* Note: a temporary hack in arch/ppc/amiga/setup.c

@@ -1,5 +1,5 @@
 /*
- * $Id: setup.c,v 1.81 1998/05/31 04:54:13 cort Exp $
+ * $Id: setup.c,v 1.82 1998/06/01 01:57:49 paulus Exp $
  * Common prep/pmac/chrp boot and setup code.
  */
 
@@ -164,19 +164,15 @@ void machine_restart(char *cmd)
 		break;
 	case _MACH_apus:
 		cli();
-		/* APUS:FIXME: Reset the system. Apparently there's
-		 * more magic to it than this!?!?
-		 */
-#if 0
+
+		APUS_WRITE(APUS_REG_LOCK, 
+			   REGLOCK_BLACKMAGICK1|REGLOCK_BLACKMAGICK2);
+		APUS_WRITE(APUS_REG_LOCK, 
+			   REGLOCK_BLACKMAGICK1|REGLOCK_BLACKMAGICK3);
+		APUS_WRITE(APUS_REG_LOCK, 
+			   REGLOCK_BLACKMAGICK2|REGLOCK_BLACKMAGICK3);
 		APUS_WRITE(APUS_REG_SHADOW, REGSHADOW_SELFRESET);
-		APUS_WRITE(APUS_REG_RESET, 
-			   REGRESET_PPCRESET|REGRESET_M68KRESET|
-			   REGRESET_AMIGARESET|REGRESET_AUXRESET|
-			   REGRESET_SCSIRESET);
-#endif
-		printk("\n**************************************\n");
-		printk("*** You can make a hard reset now! ***\n");
-		printk("**************************************\n");
+		APUS_WRITE(APUS_REG_RESET, REGRESET_AMIGARESET);
 		for(;;);
 		break;
 	}

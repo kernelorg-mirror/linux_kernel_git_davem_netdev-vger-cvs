@@ -1,7 +1,7 @@
 /*
  *  arch/ppc/kernel/head.S
  *
- *  $Id: head.S,v 1.92 1998/05/31 06:45:11 cort Exp $
+ *  $Id: head.S,v 1.93 1998/06/01 01:46:55 paulus Exp $
  *
  *  PowerPC version 
  *    Copyright (C) 1995-1996 Gary Thomas (gdt@linuxppc.org)
@@ -203,7 +203,7 @@ __start:
 	bl	prom_init
 
 /*
- * Use the first pair of BAT registers to map the 1st 16MB
+ * Use the first pair of BAT registers to map the 1st 64MB
  * of RAM to KERNELBASE.  From this point on we can't safely
  * call OF any more.
  */
@@ -219,10 +219,12 @@ __start:
 	mtspr	IBAT1U,r9
 	mtspr	IBAT1L,r10
 	b	5f
-4:	ori	r11,r11,0x1ff		/* set up BAT registers for 604 */
+4:
 #ifndef CONFIG_APUS
+	ori	r11,r11,0x1ff		/* set up BAT registers for 604 */
 	li	r8,2
 #else
+	ori	r11,r11,0x3f		/* set up an 8MB mapping */
 	lis	r8,CYBERBASEp@h
 	lwz	r8,0(r8)
 	addis	r8,r8,KERNELBASE@h
