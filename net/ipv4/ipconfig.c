@@ -1,5 +1,5 @@
 /*
- *  $Id: ipconfig.c,v 1.4 1997-10-17 15:55:38 mj Exp $
+ *  $Id: ipconfig.c,v 1.5 1997-10-27 16:08:02 mj Exp $
  *
  *  Automatic Configuration of IP -- use BOOTP or RARP or user-supplied
  *  information to configure own IP address and routes.
@@ -345,7 +345,7 @@ ic_rarp_recv(struct sk_buff *skb, struct device *dev, struct packet_type *pt))
 		ic_dev = dev;
 		if (ic_myaddr == INADDR_NONE)
 			ic_myaddr = tip;
-		ic_servaddr = INADDR_NONE;
+		ic_servaddr = sip;
 	}
 
 	/* And throw the packet out... */
