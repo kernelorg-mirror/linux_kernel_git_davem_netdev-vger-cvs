@@ -1,7 +1,7 @@
 /*
  * bios32.c - Low-Level PCI Access
  *
- * $Id: bios32.c,v 1.24 1998/02/13 14:41:55 mj Exp $
+ * $Id: bios32.c,v 1.25 1998/02/14 23:40:54 davem Exp $
  *
  * Sponsored by
  *	iX Multiuser Multitasking Magazine
@@ -125,15 +125,6 @@ int pcibios_present(void)
 int pcibios_read_config_byte (unsigned char bus,
 	unsigned char device_fn, unsigned char where, unsigned char *value)
 {
-	if (where == PCI_INTERRUPT_LINE) {
-		struct pci_dev *dev = pci_find_slot(bus, device_fn);
-
-		if (dev) {
-			*value = dev->irq;
-			return 0;
-		}
-	}
-
 	return access_pci->read_config_byte(bus, device_fn, where, value);
 }
 
@@ -518,7 +509,7 @@ static unsigned long bios32_service(unsigned long service)
 			printk("bios32_service(0x%lx): not present\n", service);
 			return 0;
 		default: /* Shouldn't happen */
-			printk("bios32_service(0x%lx): returned 0x%x, mail mj@ucw.cz.\n",
+			printk("bios32_service(0x%lx): returned 0x%x, report to <mj@ucw.cz>.\n",
 				service, return_code);
 			return 0;
 	}
@@ -561,7 +552,7 @@ __initfunc(static int check_pcibios(void))
 		if (present_status || (signature != PCI_SIGNATURE)) {
 			printk ("PCI: %s: BIOS32 Service Directory says PCI BIOS is present,\n"
 				"	but PCI_BIOS_PRESENT subfunction fails with present status of 0x%x\n"
-				"	and signature of 0x%08lx (%c%c%c%c).  Mail mj@ucw.cz.\n",
+				"	and signature of 0x%08lx (%c%c%c%c).  Report to <mj@ucw.cz>.\n",
 				(signature == PCI_SIGNATURE) ?  "WARNING" : "ERROR",
 				present_status, signature,
 				(char) (signature >>  0), (char) (signature >>  8),
@@ -808,7 +799,7 @@ __initfunc(static struct pci_access *pci_find_bios(void))
 		if (sum != 0)
 			continue;
 		if (check->fields.revision != 0) {
-			printk("PCI: unsupported BIOS32 revision %d at 0x%p, mail mj@ucw.cz\n",
+			printk("PCI: unsupported BIOS32 revision %d at 0x%p, report to <mj@ucw.cz>\n",
 				check->fields.revision, check);
 			continue;
 		}
@@ -837,29 +828,67 @@ __initfunc(static struct pci_access *pci_find_bios(void))
 #endif
 
 /*
- * Recalculate IRQ's of all PCI devices in the system in case we use the IO APIC.
+ * Arch-dependent fixups.
  */
 
 __initfunc(unsigned long pcibios_fixup(unsigned long mem_start, unsigned long mem_end))
 {
-#ifdef __SMP__
 	struct pci_dev *dev;
-	unsigned char pin;
-	int irq;
+	int i, has_io;
 
 	for(dev = pci_devices; dev; dev=dev->next) {
+		/*
+		 * There are probably some buggy BIOSes that forget to assign I/O port
+		 * addresses to several devices. We probably should assign new addresses
+		 * to such devices, but we need to gather some information first. [mj]
+		 */
+		has_io = 0;
+		for(i=0; i<6; i++) {
+			unsigned long a = dev->base_address[i];
+			if (a & PCI_BASE_ADDRESS_SPACE_IO) {
+				has_io = 1;
+				a &= PCI_BASE_ADDRESS_IO_MASK;
+				if (!a || a == PCI_BASE_ADDRESS_IO_MASK)
+					printk(KERN_WARNING "PCI: BIOS forgot to assign address #%d to device %02x:%02x,"
+						" please report to <mj@ucw.cz>\n", i, dev->bus->number, dev->devfn);
+			}
+		}
+		/*
+		 * Check if the I/O space access is allowed. If not, moan loudly. [mj]
+		 */
+		if (has_io) {
+			unsigned short cmd;
+			pci_read_config_word(dev, PCI_COMMAND, &cmd);
+			if (!(cmd & PCI_COMMAND_IO))
+				printk(KERN_WARNING "PCI: BIOS forgot to enable I/O for device %02x:%02x,"
+					" please report to <mj@ucw.cz>\n", dev->bus->number, dev->devfn);
+		}
+#ifdef __SMP__
+		/*
+		 * Recalculate IRQ numbers if we use the I/O APIC
+		 */
+		{
+		unsigned char pin;
+		int irq;
+
 		pci_read_config_byte(dev, PCI_INTERRUPT_PIN, &pin);
-		if (!pin)
-			continue;
-		pin--;		/* interrupt pins are numbered starting from 1 */
-		irq = IO_APIC_get_PCI_irq_vector (dev->bus->number, PCI_SLOT(dev->devfn), pin);
-		if (irq == -1)
-			continue;
-		printk("PCI->APIC IRQ transform: (B%d,I%d,P%d) -> %d\n",
-			dev->bus, PCI_SLOT(dev->devfn), pin, irq);
-		dev->irq = irq;
-	}
+		if (pin) {
+			pin--;		/* interrupt pins are numbered starting from 1 */
+			irq = IO_APIC_get_PCI_irq_vector (dev->bus->number, PCI_SLOT(dev->devfn), pin);
+			if (irq >= 0) {
+				printk("PCI->APIC IRQ transform: (B%d,I%d,P%d) -> %d\n",
+					dev->bus, PCI_SLOT(dev->devfn), pin, irq);
+				dev->irq = irq;
+				}
+		}
+		}
 #endif
+		/*
+		 * Fix out-of-range IRQ numbers.
+		 */
+		if (dev->irq >= NR_IRQS)
+			dev->irq = 0;
+	}
 
 	return mem_start;
 }
