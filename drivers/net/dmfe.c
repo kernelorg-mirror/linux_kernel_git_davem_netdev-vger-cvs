@@ -52,10 +52,6 @@
 
 #define DMFE_VERSION "1.36p1 (May 12, 2001)"
 
-#if BITS_PER_LONG == 64
-#error FIXME: driver does not support 64-bit platforms
-#endif
-
 #include <linux/module.h>
 
 #include <linux/kernel.h>
@@ -80,6 +76,10 @@
 #include <asm/bitops.h>
 #include <asm/io.h>
 #include <asm/dma.h>
+
+#if BITS_PER_LONG == 64
+#error FIXME: driver does not support 64-bit platforms
+#endif
 
 
 /* Board/System/Debug information/definition ---------------- */
