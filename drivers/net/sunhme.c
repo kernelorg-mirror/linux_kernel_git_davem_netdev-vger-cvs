@@ -1,4 +1,4 @@
-/* $Id: sunhme.c,v 1.107 2001-01-29 21:56:03 davem Exp $
+/* $Id: sunhme.c,v 1.108 2001-02-09 21:23:05 davem Exp $
  * sunhme.c: Sparc HME/BigMac 10/100baseT half/full duplex auto switching,
  *           auto carrier detecting ethernet driver.  Also known as the
  *           "Happy Meal Ethernet" found on SunSwift SBUS cards.
@@ -2118,6 +2118,7 @@ static void happy_meal_rx(struct happy_meal *hp, struct net_device *dev)
 		skb->protocol = eth_type_trans(skb, dev);
 		netif_rx(skb);
 
+		dev->last_rx = jiffies;
 		hp->net_stats.rx_packets++;
 		hp->net_stats.rx_bytes += len;
 	next:
@@ -2209,7 +2210,6 @@ static void quattro_sbus_interrupt(int irq, void *cookie, struct pt_regs *ptregs
 static int happy_meal_open(struct net_device *dev)
 {
 	struct happy_meal *hp = (struct happy_meal *) dev->priv;
-	int res;
 
 	HMD(("happy_meal_open: "));
 
@@ -2233,11 +2233,7 @@ static int happy_meal_open(struct net_device *dev)
 	}
 
 	HMD(("to happy_meal_init\n"));
-	res = happy_meal_init(hp, 0);
-	if (!res) {
-		MOD_INC_USE_COUNT;
-	}
-	return res;
+	return happy_meal_init(hp, 0);
 }
 
 static int happy_meal_close(struct net_device *dev)
@@ -2257,7 +2253,6 @@ static int happy_meal_close(struct net_device *dev)
 	if ((hp->happy_flags & (HFLAG_QUATTRO|HFLAG_PCI)) != HFLAG_QUATTRO)
 		free_irq(dev->irq, (void *)dev);
 
-	MOD_DEC_USE_COUNT;
 	return 0;
 }
 
@@ -2689,6 +2684,8 @@ static int __init happy_meal_sbus_init(struct net_device *dev,
 		if (dev->priv == NULL)
 			return -ENOMEM;
 	}
+	SET_MODULE_OWNER(dev);
+
 	if (hme_version_printed++ == 0)
 		printk(KERN_INFO "%s", version);
 
