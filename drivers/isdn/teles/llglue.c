@@ -1,8 +1,14 @@
-/* $Id: llglue.c,v 1.4 1996/05/21 19:00:49 davem Exp $
+/* $Id: llglue.c,v 1.5 1996/06/01 23:24:16 ecd Exp $
  *
  * $Log: llglue.c,v $
+ * Revision 1.5  1996/06/01 23:24:16  ecd
+ * merge to pre2.0.10
+ *
  * Revision 1.4  1996/05/21 19:00:49  davem
  * Merge to pre207
+ *
+ * Revision 1.6  1996/06/03 20:03:39  fritz
+ * Fixed typos.
  *
  * Revision 1.5  1996/05/31 00:58:47  fritz
  * Errata: Reverted change from rev 1.4.
