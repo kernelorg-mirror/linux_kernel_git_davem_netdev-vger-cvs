@@ -294,16 +294,16 @@ extern int net_profile_unregister(struct net_profile_slot *);
 
 #else
 
-#define NET_PROFILE_ENTER(slot) do /* nothing */ while(0)
-#define NET_PROFILE_LEAVE(slot) do /* nothing */ while(0)
-#define NET_PROFILE_LEAVE_IRQ(slot) do /* nothing */ while(0)
-#define NET_PROFILE_SKB_CLEAR(skb) do /* nothing */ while(0)
-#define NET_PROFILE_SKB_INIT(skb) do /* nothing */ while(0)
-#define NET_PROFILE_SKB_PASSED(skb, slot) do /* nothing */ while(0)
+#define NET_PROFILE_ENTER(slot) do { /* nothing */ } while(0)
+#define NET_PROFILE_LEAVE(slot) do { /* nothing */ } while(0)
+#define NET_PROFILE_LEAVE_IRQ(slot) do { /* nothing */ } while(0)
+#define NET_PROFILE_SKB_CLEAR(skb) do { /* nothing */ } while(0)
+#define NET_PROFILE_SKB_INIT(skb) do { /* nothing */ } while(0)
+#define NET_PROFILE_SKB_PASSED(skb, slot) do { /* nothing */ } while(0)
 #define NET_PROFILE_DECL(slot)
 #define NET_PROFILE_DEFINE(slot)
-#define NET_PROFILE_REGISTER(slot) do /* nothing */ while(0)
-#define NET_PROFILE_UNREGISTER(slot) do /* nothing */ while(0)
+#define NET_PROFILE_REGISTER(slot) do { /* nothing */ } while(0)
+#define NET_PROFILE_UNREGISTER(slot) do { /* nothing */ } while(0)
 
 #endif
 
