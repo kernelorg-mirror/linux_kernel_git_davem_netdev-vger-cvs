@@ -17,6 +17,7 @@
 #include <asm/page.h>
 #include <asm/pgtable.h>
 #include <asm/oplib.h>
+#include <asm/atops.h>
 
 extern ctxd_t *srmmu_ctx_table_phys;
 extern int linux_num_cpus;

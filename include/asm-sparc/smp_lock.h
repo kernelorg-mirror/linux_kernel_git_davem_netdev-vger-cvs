@@ -7,16 +7,16 @@
 #define __SPARC_SMPLOCK_H
 
 #include <asm/smp.h>
-#include <asm/bitops.h>
-#include <asm/atops.h>
-#include <asm/pgtable.h>
+#include <asm/ptrace.h>
 
 #ifndef __SMP__
 #define lock_kernel()		do { } while(0)
 #define unlock_kernel()		do { } while(0)
 
-typedef struct { } smplock_t;
+typedef struct { } spinlock_t;
+#define SPIN_LOCK_UNLOCKED
 
+#define spin_lock_init(lock)	do { } while(0)
 #define spin_lock(lock)		do { } while(0)
 #define spin_trylock(lock)	do { } while(0)
 #define spin_unlock(lock)	do { } while(0)
@@ -46,8 +46,7 @@ extern __inline__ void lock_kernel(void)
 	mov	%%o7, %%g4
 	call	___lock_kernel
 	 ld	[%%g6 + %0], %%g2
-"	: : "i" ((const unsigned long)(&((struct task_struct *)0)->lock_depth)),
-	    "r" (klip), "r" (proc)
+"	: : "i" (TASK_LOCK_DEPTH), "r" (klip), "r" (proc)
 	: "g2", "g3", "g4", "g7", "memory");
 }
 
@@ -60,16 +59,22 @@ extern __inline__ void unlock_kernel(void)
 	mov	%%o7, %%g4
 	call	___unlock_kernel
 	 ld	[%%g6 + %0], %%g2
-"	: : "i" ((const unsigned long)(&((struct task_struct *)0)->lock_depth)),
-	    "r" (klip)
+"	: : "i" (TASK_LOCK_DEPTH), "r" (klip)
 	: "g2", "g3", "g4", "memory");
 }
-
-typedef unsigned char spinlock_t;
 
 /* Simple spin lock operations.  There are two variants, one clears IRQ's
  * on the local processor, one does not.
  */
+
+typedef unsigned char spinlock_t;
+#define SPIN_LOCK_UNLOCKED	0
+
+extern __inline__ void spin_lock_init(spinlock_t *lock)
+{
+	*lock = 0;
+}
+
 extern __inline__ void spin_lock(spinlock_t *lock)
 {
 	register spinlock_t *lp asm("g1");
@@ -109,7 +114,7 @@ extern __inline__ void spin_unlock(spinlock_t *lock)
  */
 extern __inline__ unsigned long spin_lock_cli(spinlock_t *lock)
 {
-	spinlock_t *lp asm("g1");
+	register spinlock_t *lp asm("g1");
 	register unsigned long flags asm("g3");
 	lp = lock;
 	__asm__ __volatile__("
@@ -121,7 +126,7 @@ extern __inline__ unsigned long spin_lock_cli(spinlock_t *lock)
 	orcc	%%g2, 0x0, %%g0
 	be	1f
 	 mov	%%o7, %%g4
-	call	__spinlock_waitfor
+	call	___spinlock_waitfor
 	 ldub	[%%g1], %%g2
 1:"	: "=r" (flags)
 	: "i" (PSR_PIL), "r" (lp)
@@ -132,9 +137,9 @@ extern __inline__ unsigned long spin_lock_cli(spinlock_t *lock)
 extern __inline__ void spin_unlock_restore(spinlock_t *lock, unsigned long flags)
 {
 	__asm__ __volatile__("
-	wr	%1, 0, %%psr
 	stb	%%g0, [%0]
-	nop; nop;
+	wr	%1, 0, %%psr
+	nop; nop; nop;
 "	: /* no outputs */
 	: "r" (lock), "r" (flags)
 	: "memory");
