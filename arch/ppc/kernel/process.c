@@ -1,5 +1,5 @@
 /*
- * $Id: process.c,v 1.74 1999/01/19 08:04:47 cort Exp $
+ * $Id: process.c,v 1.75 1999/02/12 07:06:29 cort Exp $
  *
  *  linux/arch/ppc/kernel/process.c
  *
@@ -237,7 +237,12 @@ void instruction_dump (unsigned long *pc)
 
 	printk("Instruction DUMP:");
 	for(i = -3; i < 6; i++)
-		printk("%c%08lx%c",i?' ':'<',pc[i],i?' ':'>');
+	{
+		unsigned long p;
+		if (__get_user( p, &pc[i] ))
+			break;
+		printk("%c%08lx%c",i?' ':'<',p,i?' ':'>');
+	}
 	printk("\n");
 }
 
