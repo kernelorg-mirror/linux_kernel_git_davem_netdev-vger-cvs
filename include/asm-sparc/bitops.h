@@ -1,4 +1,4 @@
-/* $Id: bitops.h,v 1.29 1996-06-01 19:41:57 miguel Exp $
+/* $Id: bitops.h,v 1.30 1996-06-02 00:02:08 ecd Exp $
  * bitops.h: Bit string operations on the Sparc.
  *
  * Copyright 1995, David S. Miller (davem@caip.rutgers.edu).
@@ -10,21 +10,19 @@
 #include <linux/kernel.h>
 
 #ifndef __KERNEL__
+
 #define __SMPVOL
+
 #else /* __KERNEL__ */
+
 #include <asm/system.h>
 
 #ifdef __SMP__
-
 #define __SMPVOL volatile
-
 #else
-
 #define __SMPVOL
-
 #endif
 
-#define SMPVOL __SMPVOL
 /* Set bit 'nr' in 32-bit quantity at address 'addr' where bit '0'
  * is in the highest of the four bytes and bit '31' is the high bit
  * within the first byte. Sparc is BIG-Endian. Unless noted otherwise
@@ -111,6 +109,7 @@ extern __inline__ unsigned long change_bit(unsigned long nr, __SMPVOL void *addr
 
 	return (unsigned long) ADDR;
 }
+
 #endif /* __KERNEL__ */
 
 /* The following routine need not be atomic. */
@@ -285,6 +284,8 @@ found_middle:
 	tmp = ((tmp>>24) | ((tmp>>8)&0xff00) | ((tmp<<8)&0xff0000) | (tmp<<24));
 	return result + ffz(tmp);
 }
+
 #endif /* __KERNEL__ */
+
 #endif /* defined(_SPARC_BITOPS_H) */
 
