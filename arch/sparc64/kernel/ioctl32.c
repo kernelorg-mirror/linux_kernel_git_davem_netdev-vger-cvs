@@ -1,4 +1,4 @@
-/* $Id: ioctl32.c,v 1.100 2000-11-03 00:37:40 davem Exp $
+/* $Id: ioctl32.c,v 1.101 2000-11-08 04:49:18 davem Exp $
  * ioctl32.c: Conversion between 32bit and 64bit native ioctls.
  *
  * Copyright (C) 1997-2000  Jakub Jelinek  (jakub@redhat.com)
@@ -73,6 +73,7 @@
 #include <asm/audioio.h>
 #include <asm/ethtool.h>
 #include <asm/display7seg.h>
+#include <asm/module.h>
 #include <linux/soundcard.h>
 
 #include <linux/atm.h>
