@@ -343,8 +343,9 @@ asmlinkage void schedule(void)
 	next = &init_task;
 	while (p != &init_task) {
 		int weight = goodness(p, prev, this_cpu);
-		if (weight > c)
+		if (weight > c) {
 			c = weight, next = p;
+		}
 		p = p->next_run;
 	}
 
@@ -378,6 +379,7 @@ asmlinkage void schedule(void)
 	if (prev != next) {
 		struct timer_list timer;
 
+		/* printk("<S%d[%d,%d]>",this_cpu, prev->pid, next->pid); */
 		kstat.context_swtch++;
 		if (timeout) {
 			init_timer(&timer);
@@ -391,6 +393,7 @@ asmlinkage void schedule(void)
 		if (timeout)
 			del_timer(&timer);
 	}
+		/* else printk("<s%d[%d]>",this_cpu, prev->pid); */
 	return;
 
 scheduling_in_interrupt:
@@ -983,10 +986,11 @@ static void update_process_times(unsigned long ticks, unsigned long system)
 		}
 		/* Ok, we should reschedule, do the magic */
 		cli();
-		if (i==cpu)
+		if (i==cpu) {
 			need_resched = 1;
-		else
+		} else {
 			smp_message_pass(i, MSG_RESCHEDULE, 0L, 0);
+		}
 		sti();
 	}
 #endif

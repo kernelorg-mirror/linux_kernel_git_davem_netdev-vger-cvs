@@ -25,7 +25,11 @@ L_OBJS   := tty_io.o n_tty.o console.o $(ARCH)/keyboard.o \
 	$(ARCH)/defkeymap.o consolemap.o selection.o
 
 ifeq ($(CONFIG_SERIAL),y)
-L_OBJS += $(ARCH)/serial.o
+LX_OBJS += $(ARCH)/serial.o
+else
+  ifeq ($(CONFIG_SERIAL),m)
+  MX_OBJS += $(ARCH)/serial.o
+  endif
 endif
 
 ifeq ($(CONFIG_DIGI),y)

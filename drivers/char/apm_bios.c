@@ -13,7 +13,7 @@
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
  * General Public License for more details.
  *
- * $Id: apm_bios.c,v 1.5 1996/03/18 12:21:46 davem Exp $
+ * $Id: apm_bios.c,v 1.6 1996/04/08 19:10:19 davem Exp $
  *
  * October 1995, Rik Faith (faith@cs.unc.edu):
  *    Minor enhancements and updates (to the patch set) for 1.3.x
@@ -319,7 +319,6 @@ static int			apm_enabled = 0;
 #ifdef CONFIG_APM_CPU_IDLE
 static int			clock_slowed = 0;
 #endif
-static int			apm_major;
 static int			suspends_pending = 0;
 static int			standbys_pending = 0;
 

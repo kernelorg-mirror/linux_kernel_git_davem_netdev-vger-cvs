@@ -110,7 +110,7 @@ extern inline int smp_swap(volatile int *addr, int value)
 
 extern inline volatile void inc_smp_counter(volatile int *ctr)
 {
-	int tmp = -1;
+	int tmp;
 
 	while((tmp = smp_swap(ctr, -1)) == -1)
 		;
@@ -119,7 +119,7 @@ extern inline volatile void inc_smp_counter(volatile int *ctr)
 
 extern inline volatile void dec_smp_counter(volatile int *ctr)
 {
-	int tmp = -1;
+	int tmp;
 
 	while((tmp = smp_swap(ctr, -1)) == -1)
 		;
@@ -155,7 +155,7 @@ extern inline volatile int read_smp_counter(volatile int *ctr)
 
 #define NO_PROC_ID            0xFF
 
-#define PROC_CHANGE_PENALTY   80
+#define PROC_CHANGE_PENALTY     20
 
 #define SMP_FROM_INT		1
 #define SMP_FROM_SYSCALL	2

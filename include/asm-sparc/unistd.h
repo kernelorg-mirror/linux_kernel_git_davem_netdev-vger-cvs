@@ -1,4 +1,4 @@
-/* $Id: unistd.h,v 1.19 1996-04-20 00:46:42 miguel Exp $ */
+/* $Id: unistd.h,v 1.20 1996-04-20 07:54:39 davem Exp $ */
 #ifndef _SPARC_UNISTD_H
 #define _SPARC_UNISTD_H
 
@@ -283,7 +283,7 @@ __asm__ volatile ("or %%g0, %0, %%g1\n\t" \
 		  "1:\n\t" \
 		  : "=r" (__res)\
 		  : "0" (__NR_##name) \
-		  : "g1"); \
+		  : "g1", "o0"); \
 if (__res >= 0) \
     return (type) __res; \
 errno = -__res; \

@@ -12,7 +12,6 @@
 
 #include <asm/delay.h>
 #include <asm/irq.h>
-#include <asm/bitops.h>
 #include <asm/page.h>
 #include <asm/pgtable.h>
 #include <asm/oplib.h>
@@ -59,8 +58,6 @@ volatile int cpu_logical_map[NR_CPUS];
  * instruction which is much better...
  */
 klock_t kernel_flag = KLOCK_CLEAR;
-volatile unsigned char bitop_flag = KLOCK_CLEAR;
-volatile unsigned char atom_flag = KLOCK_CLEAR;
 volatile unsigned char active_kernel_processor = NO_PROC_ID;
 volatile unsigned long kernel_counter = 0;
 volatile unsigned long syscall_count = 0;
@@ -96,18 +93,16 @@ char *smp_info(void)
 	sprintf(smp_buf,
 "\n        CPU0\t\tCPU1\t\tCPU2\t\tCPU3\n"
 "State: %s\t\t%s\t\t%s\t\t%s\n"
-"Lock:  %08lx\t\t%08lx\t\t%08lx\t\t%08lx\n"
+"Lock:  %08lx\t\t%08lx\t%08lx\t\t%08lx\n"
 "\n"
-"klock: %x\n"
-"block: %x\n"
-"alock: %x\n",
+"klock: %x\n",
 		(cpu_present_map & 1) ? ((active_kernel_processor == 0) ? "akp" : "online") : "offline",
 		(cpu_present_map & 2) ? ((active_kernel_processor == 1) ? "akp" : "online") : "offline",
 		(cpu_present_map & 4) ? ((active_kernel_processor == 2) ? "akp" : "online") : "offline",
 		(cpu_present_map & 8) ? ((active_kernel_processor == 3) ? "akp" : "online") : "offline",
 		smp_proc_in_lock[0], smp_proc_in_lock[1], smp_proc_in_lock[2],
 		smp_proc_in_lock[3], 
-		kernel_flag, bitop_flag, atom_flag);
+		kernel_flag);
 	return smp_buf;
 }
 
@@ -344,10 +339,22 @@ void smp_message_pass(int target, int msg, unsigned long data, int wait)
 	 * I got to notice this bug...
 	 */
 	if(message_cpu != NO_PROC_ID && msg != MSG_STOP_CPU && msg != MSG_RESCHEDULE) {
-		panic("CPU #%d: Message pass %d but pass in progress by %d of %d\n",
+		printk("CPU #%d: Message pass %d but pass in progress by %d of %d\n",
 		      smp_processor_id(),msg,message_cpu, smp_msg_id);
+
+		/* I don't know how to gracefully die so that debugging
+		 * this doesn't completely eat up my filesystems...
+		 * let's try this...
+		 */
+		smp_cpu_in_msg[p] = 0; /* In case we come back here... */
+		intr_count = 0;        /* and so panic don't barf... */
+		smp_swap(&message_cpu, NO_PROC_ID); /* push the store buffer */
+		sti();
+		printk("spinning, please L1-A, type ctrace and send output to davem\n");
+		while(1)
+			barrier();
 	}
-	message_cpu = smp_processor_id();
+	smp_swap(&message_cpu, smp_processor_id()); /* store buffers... */
 
 	/* We are busy. */
 	smp_cpu_in_msg[p]++;
@@ -399,7 +406,7 @@ void smp_message_pass(int target, int msg, unsigned long data, int wait)
 		return;
 	}
 	smp_cpu_in_msg[p]--;
-	message_cpu = NO_PROC_ID;
+	smp_swap(&message_cpu, NO_PROC_ID);
 }
 
 struct smp_funcall {
@@ -492,12 +499,14 @@ void smp_cross_call(smpfunc_t func, unsigned long arg1, unsigned long arg2,
 #endif
 		/* See wait case 3 in smp_message_pass()... */
 		smp_cpu_in_msg[me]--;
-		message_cpu = NO_PROC_ID;
+		smp_swap(&message_cpu, NO_PROC_ID); /* store buffers... */
 		restore_flags(flags);
 		return; /* made it... */
 
 procs_time_out:
 		printk("smp: Wheee, penguin drops off the bus\n");
+		smp_cpu_in_msg[me]--;
+		message_cpu = NO_PROC_ID;
 		restore_flags(flags);
 		return; /* why me... why me... */
 	}
