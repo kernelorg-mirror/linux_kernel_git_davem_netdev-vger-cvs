@@ -18,6 +18,7 @@
 
 #include <asm/keyboard.h>
 #include <asm/bitops.h>
+#include <asm/adb.h>
 #include <asm/cuda.h>
 
 #include <linux/kbd_kern.h>
@@ -33,9 +34,9 @@ static void kbd_repeat(unsigned long);
 static struct timer_list repeat_timer = { NULL, NULL, 0, 0, kbd_repeat };
 static int last_keycode;
 
-static void keyboard_input(unsigned char *, int, struct pt_regs *);
+static void keyboard_input(unsigned char *, int, struct pt_regs *, int);
 static void input_keycode(int, int);
-static void leds_done(struct cuda_request *);
+static void leds_done(struct adb_request *);
 
 extern struct kbd_struct kbd_table[];
 
@@ -95,15 +96,15 @@ int mackbd_unexpected_up(unsigned char keycode)
 }
 
 static void
-keyboard_input(unsigned char *data, int nb, struct pt_regs *regs)
+keyboard_input(unsigned char *data, int nb, struct pt_regs *regs, int apoll)
 {
 	/* first check this is from register 0 */
-	if (nb != 5 || (data[2] & 3) != KEYB_KEYREG)
+	if (nb != 3 || (data[0] & 3) != KEYB_KEYREG)
 		return;		/* ignore it */
 	kbd_pt_regs = regs;
-	input_keycode(data[3], 0);
-	if (!(data[4] == 0xff || (data[4] == 0x7f && data[3] == 0x7f)))
-		input_keycode(data[4], 0);
+	input_keycode(data[1], 0);
+	if (!(data[2] == 0xff || (data[2] == 0x7f && data[1] == 0x7f)))
+		input_keycode(data[2], 0);
 }
 
 static void
@@ -148,7 +149,7 @@ kbd_repeat(unsigned long xxx)
 }
 
 static void
-mouse_input(unsigned char *data, int nb, struct pt_regs *regs)
+mouse_input(unsigned char *data, int nb, struct pt_regs *regs, int autopoll)
 {
   /* [ACA:23-Mar-97] Three button mouse support.  This is designed to
      function with MkLinux DR-2.1 style X servers.  It only works with
@@ -239,13 +240,13 @@ mouse_input(unsigned char *data, int nb, struct pt_regs *regs)
 
 		/* Send first button, second button and movement. */
 		put_queue( 0x7e );
-		put_queue( data[3] );
-		put_queue( data[4] );
+		put_queue( data[1] );
+		put_queue( data[2] );
 
 		/* [ACA: Are there any two-button ADB mice that use handler 1 or 2?] */
 
 		/* Store the button state. */
-		uchButtonSecond = (data[4] & 0x80);
+		uchButtonSecond = (data[2] & 0x80);
 
 		/* Send second button. */
 		if (uchButtonSecond != uch_ButtonStateSecond) {
@@ -254,12 +255,12 @@ mouse_input(unsigned char *data, int nb, struct pt_regs *regs)
 		}
 
 		/* Macintosh 3-button mouse (handler 4). */
-		if ((nb == 6) && (data[1] & 0x40)) {
+		if ((nb == 6) && autopoll /*?*/) {
 			static unsigned char uch_ButtonStateThird = 0;
 			unsigned char uchButtonThird;
 
 			/* Store the button state for speed. */
-			uchButtonThird = (data[5] & 0x80);
+			uchButtonThird = (data[3] & 0x80);
 
 			/* Send third button. */
 			if (uchButtonThird != uch_ButtonStateThird) {
@@ -282,20 +283,20 @@ static unsigned char mac_ledmap[8] = {
     7,		/* caps + num + scroll lock */
 };
 
-static struct cuda_request led_request;
+static struct adb_request led_request;
 static int leds_pending;
 
 void mackbd_leds(unsigned char leds)
 {
-	if (led_request.got_reply) {
-		cuda_request(&led_request, leds_done, 4, ADB_PACKET,
+	if (led_request.complete) {
+		adb_request(&led_request, leds_done, 0, 3,
 			     ADB_WRITEREG(ADB_KEYBOARD, KEYB_LEDREG),
 			     0xff, ~mac_ledmap[leds]);
 	} else
 		leds_pending = leds | 0x100;
 }
 
-static void leds_done(struct cuda_request *req)
+static void leds_done(struct adb_request *req)
 {
 	int leds;
 
@@ -308,36 +309,25 @@ static void leds_done(struct cuda_request *req)
 
 void mackbd_init_hw(void)
 {
-	struct cuda_request req;
+	struct adb_request req;
 
 	adb_register(ADB_KEYBOARD, keyboard_input);
 	adb_register(ADB_MOUSE, mouse_input);
 
-	/* turn on ADB auto-polling in the CUDA */
-	cuda_request(&req, NULL, 3, CUDA_PACKET, CUDA_AUTOPOLL, 1);
-	while (!req.got_reply)
-	    cuda_poll();
-
 	/* turn off all leds */
-	cuda_request(&req, NULL, 4, ADB_PACKET,
-		     ADB_WRITEREG(ADB_KEYBOARD, KEYB_LEDREG), 0xff, 0xff);
-	while (!req.got_reply)
-	    cuda_poll();
+	adb_request(&req, NULL, ADBREQ_SYNC, 3,
+		    ADB_WRITEREG(ADB_KEYBOARD, KEYB_LEDREG), 0xff, 0xff);
 
 	/* get the keyboard to send separate codes for
 	   left and right shift, control, option keys. */
-	cuda_request(&req, NULL, 4, ADB_PACKET,
-		     ADB_WRITEREG(ADB_KEYBOARD, 3), 0, 3);
-	while (!req.got_reply)
-	    cuda_poll();
+	adb_request(&req, NULL, ADBREQ_SYNC, 3,
+		    ADB_WRITEREG(ADB_KEYBOARD, 3), 0, 3);
 
-	led_request.got_reply = 1;
+	led_request.complete = 1;
 
 	/* Try to switch the mouse (id 3) to handler 4, for three-button
 	   mode. (0x20 is Service Request Enable, 0x03 is Device ID). */
-	cuda_request(&req, NULL, 4, ADB_PACKET,
-		     ADB_WRITEREG(ADB_MOUSE, 3), 0x23, 4 );
-	while (!req.got_reply)
-		cuda_poll();
+	adb_request(&req, NULL, ADBREQ_SYNC, 3,
+		    ADB_WRITEREG(ADB_MOUSE, 3), 0x23, 4 );
 }
 

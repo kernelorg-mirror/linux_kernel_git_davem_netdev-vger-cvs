@@ -19,6 +19,7 @@
 #include <asm/pgtable.h>
 #include <asm/io.h>
 #include <asm/uaccess.h>
+#include <asm/adb.h>
 #include <asm/cuda.h>
 #include <asm/linux_logo.h>
 #include <linux/selection.h>
@@ -135,6 +136,8 @@ struct vmode_attr vmode_attrs[VMODE_MAX] = {
 static void invert_cursor(int);
 static int map_unknown(struct device_node *);
 static void unknown_init(void);
+static void unknown_set_palette(unsigned char red[], unsigned char green[],
+				unsigned char blue[], int index, int ncolors);
 
 struct display_interface {
 	char *name;
@@ -175,7 +178,7 @@ struct display_interface {
 };
 
 struct display_interface unknown_display = {
-	"unknown", NULL, unknown_init, NULL, NULL
+	"unknown", NULL, unknown_init, NULL, unknown_set_palette, NULL
 };
 
 static struct display_interface *current_display;
@@ -500,8 +503,10 @@ pmac_find_display()
 	struct vmode_attr *ap;
 
 	current_display = NULL;
+#ifdef CONFIG_PMAC
 	if (serial_console) 
 		return;
+#endif
 	for (disp = displays; disp->name != NULL; ++disp) {
 		dp = find_devices(disp->name);
 		if (dp == 0)
@@ -532,7 +537,9 @@ pmac_find_display()
 	    || video_mode <= 0 || video_mode > VMODE_MAX) {
 		printk(KERN_INFO "No usable display device found"
 		       "- using serial console\n");
+#ifdef CONFIG_PMAC
 		serial_console = 1;	/* no screen - fall back to serial */
+#endif
 		return;
 	}
 	ap = &vmode_attrs[video_mode - 1];
@@ -592,10 +599,12 @@ console_powermode(int mode)
 void
 pmac_cons_setup(char *str, int *ints)
 {
+#ifdef CONFIG_PMAC
 	if (strcmp(str, "ttya") == 0 || strcmp(str, "modem") == 0)
 		serial_console = 1;
 	else if (strcmp(str, "ttyb") == 0 || strcmp(str, "printer") == 0)
 		serial_console = 2;
+#endif
 }
 
 void
@@ -914,9 +923,6 @@ static int map_unknown(struct device_node *dp)
 			return 0;
 		}
 		address = dp->addrs[i].address;
-		/* temporary kludge for valkyrie */
-		if (strcmp(dp->name, "valkyrie") == 0)
-			address += 0x1000;
 	}
 	printk(KERN_INFO "%s: using address %x\n", dp->full_name, address);
 	frame_buffer = ioremap(address, len);
@@ -945,7 +951,12 @@ static int map_unknown(struct device_node *dp)
 	display_info.fb_address = (unsigned long) frame_buffer;
 	display_info.cmap_adr_address = 0;
 	display_info.cmap_data_address = 0;
-	display_info.disp_reg_address = 0;
+	/* XXX kludge for ati */
+	if (strncmp(dp->name, "ATY,", 4) == 0) {
+		display_info.cmap_adr_address = (unsigned long) frame_buffer + 0x7ffcc0;
+		display_info.cmap_data_address = (unsigned long) frame_buffer + 0x7ffcc1;
+		display_info.disp_reg_address = (unsigned long) frame_buffer + 0x7ffc00;
+	}
 
 	return 1;
 }
@@ -963,6 +974,25 @@ unknown_init()
 	p = (unsigned *) frame_buffer;
 	for (i = n_scanlines * line_pitch / sizeof(unsigned); i != 0; --i)
 		*p++ = 0;
+}
+
+static void
+unknown_set_palette(unsigned char red[], unsigned char green[],
+		    unsigned char blue[], int index, int ncolors)
+{
+	volatile unsigned char *a, *d;
+	int i;
+
+	if (display_info.cmap_adr_address == 0)
+		return;
+	a = (volatile unsigned char *) display_info.cmap_adr_address;
+	d = (volatile unsigned char *) display_info.cmap_data_address;
+	for (i = 0; i < ncolors; ++i) {
+		*a = index + i;	eieio();
+		*d = red[i];	eieio();
+		*d = green[i];	eieio();
+		*d = blue[i];	eieio();
+	}
 }
 
 
