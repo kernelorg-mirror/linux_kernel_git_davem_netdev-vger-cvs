@@ -213,7 +213,7 @@ __initfunc(static const char *vgacon_startup(void))
 				display_desc = "VGA+";
 				request_region(0x3c0,32,"vga+");
 
-#ifdef CONFIG_VGA_GET_64KB
+#ifdef VGA_CAN_DO_64KB
 				/*
 				 * get 64K rather than 32K of video RAM.
 				 * This doesn't actually work on all "VGA"
@@ -682,7 +682,7 @@ vgacon_do_font_op(char *arg, int set, int ch512)
 	if (vga_video_type != VIDEO_TYPE_EGAM) {
 		charmap = (char *)VGA_MAP_MEM(colourmap);
 		beg = 0x0e;
-#ifdef CONFIG_VGA_GET_64KB
+#ifdef VGA_CAN_DO_64KB
 		if (vga_video_type == VIDEO_TYPE_VGAC)
 			beg = 0x06;
 #endif

@@ -127,9 +127,6 @@ if [ "$CONFIG_VT" = "y" ]; then
   bool 'VGA text console' CONFIG_VGA_CONSOLE
   bool 'Video mode selection support' CONFIG_VIDEO_SELECT
   if [ "$CONFIG_EXPERIMENTAL" = "y" ]; then
-    if [ "$CONFIG_VGA_CONSOLE" = "y" ] ; then
-      bool 'Use 64KB of VGA video RAM' CONFIG_VGA_GET_64KB
-    fi
     tristate 'MDA text console (dual-headed) (EXPERIMENTAL)' CONFIG_MDA_CONSOLE
     bool 'Support for frame buffer devices (EXPERIMENTAL)' CONFIG_FB
   fi
