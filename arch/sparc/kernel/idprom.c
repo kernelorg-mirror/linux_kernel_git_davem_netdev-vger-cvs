@@ -12,6 +12,7 @@
 #include <asm/asi.h>       /* ldb_sun4m_bypass() */
 
 struct idp_struct *idprom;
+static struct idp_struct idprom_buff;
 
 /* The address of the EEPROM */
 int    eeprom_address;
@@ -23,30 +24,18 @@ void get_idprom(void)
   int eeprom_node;
   
   eeprom_node = find_node (prom_nextchild (prom_node_root), "eeprom");
-  printk ("EEPROM node: 0x%x\n", eeprom_node);
-  
-  eeprom_address = prom_getint (eeprom_node, "address");
-  idprom = (struct idp_struct *) (eeprom_address + IDPROM_OFFSET);
+  if(eeprom_node != 0) {
+	  printk("EEPROM node: 0x%x\n", eeprom_node);
+	  eeprom_address = prom_getint (eeprom_node, "address");
+	  idprom = (struct idp_struct *) (eeprom_address + IDPROM_OFFSET);
+  } else if(prom_getprop(prom_node_root,"idprom", &idprom_buff, 
+			 sizeof(struct idp_struct)) >= 0) {
+	  /* P3: idprom is usually short. Aurora - 16 bytes. */
+	  idprom = &idprom_buff;
+  } else {
+	  printk("cannot find IDPROM.\n");
+  }
 
-#ifdef SUN4M
-  /* Do we need this code now? */
-  if (idprom->id_eaddr[0] != 0x08 ||
-      idprom->id_eaddr[1] != 0x00 ||
-      idprom->id_eaddr[2] != 0x20)
-    {
-      /* This can't be the idprom, next try is sun4m */
-      unsigned idp_addr;
-      char* knl_idp_addr;
-      int i;
-
-      idp_addr = IDPROM_ADDR_M;
-      knl_idp_addr = (char *) &idprom;
-
-      for(i = 0; i<IDPROM_SIZE; i++)
-	*knl_idp_addr++ = ldb_sun4m_bypass(idp_addr++);
-    }
-#endif
- 
 /* Enable the following while we are still debugging this stuff. */
 #if 1
   printk("Ethernet address: %x:%x:%x:%x:%x:%x\n",
