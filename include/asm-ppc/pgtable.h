@@ -313,7 +313,7 @@ extern inline pte_t * pte_offset(pmd_t * dir, unsigned long address)
 extern struct pgtable_cache_struct {
 	unsigned long *pgd_cache;
 	unsigned long *pte_cache;
-	unsigned long *pgtable_cache_sz;
+	unsigned long pgtable_cache_sz;
 } quicklists;
 #define pgd_quicklist (quicklists.pgd_cache)
 #define pmd_quicklist ((unsigned long *)0)
