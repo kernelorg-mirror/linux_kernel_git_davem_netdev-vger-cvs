@@ -1,4 +1,4 @@
-/* $Id: pgtable.h,v 1.26 1997-04-10 05:13:30 davem Exp $
+/* $Id: pgtable.h,v 1.27 1997-04-10 23:32:46 davem Exp $
  * pgtable.h: SpitFire page table operations.
  *
  * Copyright 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -195,7 +195,8 @@ extern __inline__ void spitfire_flush_icache_page(unsigned long page)
 	bge,pt		%%icc, 1b
 	 add		%2, %1, %0
 "	: "=&r" (page), "=&r" (temp)
-	: "r" (page), "0" (page + PAGE_SIZE - 0x40), "1" (PAGE_SIZE - 0x40));
+	: "r" (page), "0" (page + PAGE_SIZE - 0x40), "1" (PAGE_SIZE - 0x40)
+	: "cc");
 }
 
 extern __inline__ void flush_cache_all(void)

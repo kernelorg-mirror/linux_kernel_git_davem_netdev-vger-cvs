@@ -123,7 +123,8 @@ extern __inline__ __volatile__ void inc_smp_counter(volatile int *ctr)
 2:
 	membar		#StoreStore | #StoreLoad
 " 	: "=&r" (temp0), "=&r" (temp1), "=r" (ctr)
-	: "ir" (i), "r" (ctr));
+	: "ir" (i), "r" (ctr)
+	: "cc");
 }
 
 extern __inline__ __volatile__ void dec_smp_counter(volatile int *ctr)
@@ -141,7 +142,8 @@ extern __inline__ __volatile__ void dec_smp_counter(volatile int *ctr)
 2:
 	membar		#StoreStore | #StoreLoad
 " 	: "=&r" (temp0), "=&r" (temp1), "=r" (ctr)
-	: "ir" (i), "r" (ctr));
+	: "ir" (i), "r" (ctr)
+	: "cc");
 }
 
 extern __inline__ __volatile__ int read_smp_counter(volatile int *ctr)

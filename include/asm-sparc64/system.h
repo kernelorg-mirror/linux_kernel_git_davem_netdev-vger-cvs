@@ -1,4 +1,4 @@
-/* $Id: system.h,v 1.14 1997-04-08 11:03:15 davem Exp $ */
+/* $Id: system.h,v 1.15 1997-04-10 23:32:49 davem Exp $ */
 #ifndef __SPARC64_SYSTEM_H
 #define __SPARC64_SYSTEM_H
 
@@ -102,7 +102,7 @@ extern __inline__ void flushw_user(void)
 		bne,pn		%%xcc, 1b
 		 restore	%%g0, %%g0, %%g0
 	" : : "i" (-REGWIN_SZ)
-	  : "g1", "g2");
+	  : "g1", "g2", "cc");
 }
 
 #define flush_user_windows flushw_user
@@ -165,7 +165,7 @@ do {											\
 	  "r" (task_pc), "i" (255),							\
 	  "i" ((const unsigned long)(&((struct task_struct *)0)->processor)),		\
 	  "i" ((const unsigned long)(&((struct task_struct *)0)->tss.cwp))		\
-	: "g1", "g2", "g3", "g5", "g7",							\
+	: "cc", "g1", "g2", "g3", "g5", "g7",						\
 	  "l2", "l3", "l4", "l5", "l6", "l7",						\
 	  "i0", "i1", "i2", "i3", "i4", "i5",						\
 	  "o0", "o1", "o2", "o3", "o4", "o5");						\
@@ -193,7 +193,8 @@ extern __inline__ unsigned long xchg_u64(__volatile__ unsigned long *m,
 	bne,a,pn	%%xcc, 1b
 	 ldx		[%3], %1
 "	: "=&r" (val), "=&r" (temp)
-	: "0" (val), "r" (m));
+	: "0" (val), "r" (m)
+	: "cc");
 	return val;
 }
 

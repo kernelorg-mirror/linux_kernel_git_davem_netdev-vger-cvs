@@ -1,4 +1,4 @@
-/* $Id: uaccess.h,v 1.11 1997-04-07 18:57:16 jj Exp $ */
+/* $Id: uaccess.h,v 1.12 1997-04-10 23:32:50 davem Exp $ */
 #ifndef _ASM_UACCESS_H
 #define _ASM_UACCESS_H
 
@@ -301,7 +301,7 @@ extern __inline__ __kernel_size_t __clear_user(void *addr, __kernel_size_t size)
 	 mov %1, %%o0
 	mov %%o0, %0
 	" : "=r" (ret) : "r" (addr), "r" (size), "i" (ASI_S) :
-	"o0", "o1", "o2", "o3", "o4", "o5", "o7", "g1", "g2", "g3", "g5", "g7");
+	"cc", "o0", "o1", "o2", "o3", "o4", "o5", "o7", "g1", "g2", "g3", "g5", "g7");
   return ret;
 }
 

@@ -1,4 +1,4 @@
-/* $Id: atomic.h,v 1.10 1997-04-08 11:03:11 davem Exp $
+/* $Id: atomic.h,v 1.11 1997-04-10 23:32:41 davem Exp $
  * atomic.h: Thankfully the V9 is at least reasonable for this
  *           stuff.
  *
@@ -29,7 +29,8 @@ extern __inline__ void atomic_add(atomic_t i, atomic_t *v)
 	 lduw		[%3], %0
 2:
 " 	: "=&r" (temp0), "=&r" (temp1)
-	: "HIr" (i), "r" (__atomic_fool_gcc(v)));
+	: "HIr" (i), "r" (__atomic_fool_gcc(v))
+	: "cc");
 }
 
 extern __inline__ void atomic_sub(atomic_t i, atomic_t *v)
@@ -45,7 +46,8 @@ extern __inline__ void atomic_sub(atomic_t i, atomic_t *v)
 	 lduw		[%3], %0
 2:
 "	: "=&r" (temp0), "=&r" (temp1)
-	: "HIr" (i), "r" (__atomic_fool_gcc(v)));
+	: "HIr" (i), "r" (__atomic_fool_gcc(v))
+	: "cc");
 }
 
 /* Same as above, but return the result value. */
@@ -62,7 +64,8 @@ extern __inline__ int atomic_add_return(atomic_t i, atomic_t *v)
 	 lduw		[%3], %0
 2:
 "	: "=&r" (temp0), "=&r" (oldval)
-	: "HIr" (i), "r" (__atomic_fool_gcc(v)));
+	: "HIr" (i), "r" (__atomic_fool_gcc(v))
+	: "cc");
 	return (((int)oldval) + 1);
 }
 
@@ -79,7 +82,8 @@ extern __inline__ int atomic_sub_return(atomic_t i, atomic_t *v)
 	 lduw		[%3], %0
 2:
 "	: "=&r" (temp0), "=&r" (oldval)
-	: "HIr" (i), "r" (__atomic_fool_gcc(v)));
+	: "HIr" (i), "r" (__atomic_fool_gcc(v))
+	: "cc");
 	return (((int)oldval) - 1);
 }
 
