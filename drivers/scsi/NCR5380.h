@@ -23,6 +23,9 @@
 
 /*
  * $Log: NCR5380.h,v $
+ * Revision 1.3  1996/03/08 01:25:24  davem
+ * Missed some things during the last merge...
+ *
  */
 
 #ifndef NCR5380_H
@@ -264,6 +267,15 @@ struct NCR5380_hostdata {
 #ifdef USLEEP
     unsigned long time_expires;			/* in jiffies, set prior to sleeping */
     struct Scsi_Host *next_timer;
+#endif
+#ifdef NCR5380_STATS
+    unsigned timebase;				/* Base for time calcs */
+    long time_read[8];				/* time to do reads */
+    long time_write[8];				/* time to do writes */
+    unsigned long bytes_read[8];		/* bytes read */
+    unsigned long bytes_write[8];		/* byytes written */
+    unsigned pendingr;
+    unsigned pendingw;
 #endif
 };
 
