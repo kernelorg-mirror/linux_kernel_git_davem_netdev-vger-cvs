@@ -1,4 +1,4 @@
-/* $Id: io.h,v 1.28 1999-12-17 12:32:12 jj Exp $ */
+/* $Id: io.h,v 1.29 1999-12-20 04:58:42 davem Exp $ */
 #ifndef __SPARC64_IO_H
 #define __SPARC64_IO_H
 
@@ -184,6 +184,11 @@ extern __inline__ void _writel(unsigned int l, unsigned long addr)
 #define writeb(__b, __addr)	(_writeb((__b), (unsigned long)(__addr)))
 #define writew(__w, __addr)	(_writew((__w), (unsigned long)(__addr)))
 #define writel(__l, __addr)	(_writel((__l), (unsigned long)(__addr)))
+
+/* Valid I/O Space regions are anywhere, because each PCI bus supported
+ * can live in an arbitrary area of the physical address range.
+ */
+#define IO_SPACE_LIMIT 0xffffffffffffffffUL
 
 /* Now, SBUS variants, only difference from PCI is that we do
  * not use little-endian ASIs.

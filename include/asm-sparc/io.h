@@ -1,5 +1,5 @@
 /*
- * $Id: io.h,v 1.23 1999-11-17 07:35:12 zaitcev Exp $
+ * $Id: io.h,v 1.24 1999-12-20 04:58:40 davem Exp $
  */
 #ifndef __SPARC_IO_H
 #define __SPARC_IO_H
@@ -77,6 +77,8 @@ extern __inline__ void writel(unsigned int b, unsigned long addr) {
 #define outw(b, addr)		writew(b, addr)
 #define outl(b, addr)		writel(b, addr)
 #define outb_p(b, addr)		writeb(b, addr)
+
+#define IO_SPACE_LIMIT 0xffffffff
 
 /*
  * SBus accessors.

@@ -1,4 +1,4 @@
-/* $Id: math.c,v 1.10 1999-08-13 16:02:06 jj Exp $
+/* $Id: math.c,v 1.11 1999-12-20 05:02:25 davem Exp $
  * arch/sparc64/math-emu/math.c
  *
  * Copyright (C) 1997,1999 Jakub Jelinek (jj@ultra.linux.cz)
@@ -16,10 +16,10 @@
 #include <asm/uaccess.h>
 
 #include "sfp-util.h"
-#include "soft-fp.h"
-#include "single.h"
-#include "double.h"
-#include "quad.h"
+#include <math-emu/soft-fp.h>
+#include <math-emu/single.h>
+#include <math-emu/double.h>
+#include <math-emu/quad.h>
 
 /* QUAD - ftt == 3 */
 #define FMOVQ	0x003
