@@ -152,29 +152,43 @@ extern inline unsigned int srmmu_get_mmureg(void)
  * the significant bits in the context register.
  */
 #define SRMMU_CTP_ADDR_MASK          0xfffffffc
+#define SRMMU_CTP_ADDR_PADDR_SHIFT   0x4
 #define SRMMU_CTP_RESV_MASK          0x00000003
 
 #define SRMMU_SIGBITS_TO_ALIGNMENT(numbits)  ((1 << (numbits + 2)))
 
 
-/* Set the address of the context table */
-extern inline void srmmu_set_ctable_ptr(unsigned long address)
+/* Set the address of the context table.  You pass this routine
+ * the physical address, we do the magic shifting for you.
+ */
+extern inline void srmmu_set_ctable_ptr(unsigned long paddr)
 {
+	unsigned long ctp;
+
+	ctp = (paddr >> SRMMU_CTP_ADDR_PADDR_SHIFT);
+	ctp &= SRMMU_CTP_ADDR_MASK;
+
 	__asm__ __volatile__("sta %0, [%1] %2\n\t" : :
-			     "r" (address), "r" (SRMMU_CTXTBL_PTR),
+			     "r" (ctp), "r" (SRMMU_CTXTBL_PTR),
 			     "i" (ASI_M_MMUREGS));
 	return;
 }
 
 
-/* Get the address of the context table */
-extern inline unsigned int srmmu_get_ctable_ptr(void)
+/* Get the address of the context table.  We return the physical
+ * address of the table, again we do the shifting here.
+ */
+extern inline unsigned long srmmu_get_ctable_ptr(void)
 {
 	register unsigned int retval;
+
 	__asm__ __volatile__("lda [%1] %2, %0\n\t" :
 			     "=r" (retval) :
 			     "r" (SRMMU_CTXTBL_PTR),
 			     "i" (ASI_M_MMUREGS));
+
+	retval &= SRMMU_CTP_ADDR_MASK;
+	retval = (retval << SRMMU_CTP_ADDR_PADDR_SHIFT);
 	return retval;
 }
 
