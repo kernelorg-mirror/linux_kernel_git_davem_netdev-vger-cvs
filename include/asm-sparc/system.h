@@ -3,20 +3,10 @@
 
 #include <asm/segment.h>
 
-/*
- * I wish the boot time image was as beautiful as the Alpha's
- * but no such luck. The icky PROM loads us at 0x0, and jumps
- * to magic address 0x4000 to start things going.
- *
- * Sorry, I can't impress people with cool looking 64-bit values
- * yet. Wait till V9 ;-)
- */
-
 #include <asm/page.h>
 #include <asm/openprom.h>
 #include <asm/psr.h>
 
-#define START_ADDR	(0x00004000)
 #define EMPTY_PGT       (&empty_bad_page)
 #define EMPTY_PGE	(&empty_bad_page_table)
 #define ZERO_PGE	(&empty_zero_page)
@@ -42,17 +32,8 @@ extern unsigned long empty_bad_page;
 extern unsigned long empty_bad_page_table;
 extern unsigned long empty_zero_page;
 
-extern void wrent(void *, unsigned long);
-extern void wrkgp(unsigned long);
 extern struct linux_romvec *romvec;
-
 #define halt() romvec->pv_halt()
-
-#define move_to_user_mode() romvec->pv_halt()
-
-#ifndef stbar  /* store barrier Sparc insn to synchronize stores in PSO */
-#define stbar() __asm__ __volatile__("stbar": : :"memory")
-#endif
 
 /* When a context switch happens we must flush all user windows so that
  * the windows of the current process are flushed onto it's stack. This
@@ -115,7 +96,6 @@ extern inline int swpipl(int __new_ipl)
 #define sti()			setipl(0)   /* I'm scared */
 #define save_flags(flags)	do { flags = getipl(); } while (0)
 #define restore_flags(flags)	setipl(flags)
-#define mb()  __asm__ __volatile__ (""   : : :"memory")
 #define nop() __asm__ __volatile__ ("nop");
 
 extern inline unsigned long xchg_u32(volatile int *m, unsigned long val)
