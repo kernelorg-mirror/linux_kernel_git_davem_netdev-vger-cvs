@@ -10204,16 +10204,19 @@ USB ADMtek Pegasus-based ethernet device support
 CONFIG_USB_PEGASUS
   Say Y if you want to use your USB ethernet device. Supported
   cards until now are:
+    ADMtek AN986 (eval. board)
     Accton 10/100
     Billington USB-100
     Corega FEter USB-TX
     MELCO/BUFFALO LUA-TX
-    D-Link DSB-650TX, DSB-650TX-PNA
-    Linksys USB100TX
-    SNC 202
+    D-Link DSB-650TX, DSB-650TX-PNA, DSB-650, DU-E10, DU-E100
+    Linksys USB100TX, USB10TX
+    LANEED Ethernet LD-USB/TX
+    SMC 202
+    SOHOware NUB Ethernet
   If you have devices with vendor IDs other than noted above
   you should add them in the driver code and send a message
-  to me (petkan@spct.net) for update.
+  to me (petkan@dce.bg) for update.
 
   This code is also available as a module ( = code which can be
   inserted in and removed from the running kernel whenever you want).
@@ -14069,6 +14072,12 @@ Creative EMU10K1 based PCI sound cards
 CONFIG_SOUND_EMU10K1
   Say Y or M if you have a PCI sound card using the EMU10K1
   chipset, such as the Creative SBLive!,  SB PCI512 or Emu-APS.
+
+Crystal SoundFusion (CS4280/461x)
+CONFIG_SOUND_FUSION
+  This module drives the Crystal SoundFusion devices (CS4280/46xx series)
+  when wired as native sound drivers with AC97 codecs. If this driver
+  does not work try the CS4232 driver.
 
 Ensoniq ES1370 based PCI sound cards
 CONFIG_SOUND_ES1370
