@@ -1571,12 +1571,10 @@ start_here:
 	 * init's TSS like the context switch code does, but this is
 	 * easier......until someone changes init's static structures.
 	 */
-#if 0	
 	lis	r6, swapper_pg_dir@h
 	tophys(r6,r6,0)
 	ori	r6, r6, swapper_pg_dir@l
 	mtspr	M_TWB, r6
-#endif	
 #endif
 	lis	r4,2f@h
 	ori	r4,r4,2f@l
