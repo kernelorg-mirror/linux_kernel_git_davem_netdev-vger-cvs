@@ -1,5 +1,5 @@
 /*
- * $Id: setup.c,v 1.118 1998/11/15 19:49:26 geert Exp $
+ * $Id: setup.c,v 1.119 1998/11/15 20:16:29 cort Exp $
  * Common prep/pmac/chrp boot and setup code.
  */
 
@@ -693,7 +693,20 @@ identify_machine(unsigned long r3, unsigned long r4, unsigned long r5,
 		extern int __map_without_bats;
 		__map_without_bats = 1;
 	}
+	
 	return 0;
+}
+
+/* Checks "l2cr=xxxx" command-line option */
+void ppc_setup_l2cr(char *str, int *ints)
+{
+	if ( (_get_PVR() >> 16) == 8)
+	{
+		unsigned long val = simple_strtoul(str, NULL, 0);
+		printk(KERN_INFO "l2cr set to %lx\n", val);
+		_set_L2CR(0);
+		_set_L2CR(val);
+	}
 }
 
 __initfunc(void setup_arch(char **cmdline_p,
