@@ -1884,7 +1884,6 @@ edit_buf:	.space	6	! Line editor buffer
 card_name:	.word	0	! Pointer to adapter name
 scanning:	.byte	0	! Performing mode scan
 do_restore:	.byte	0	! Screen contents altered during mode change
-graphic_mode:	.byte	0	! graphic mode with a linear frame buffer
 svga_prefix:	.byte	VIDEO_FIRST_BIOS>>8	! Default prefix for BIOS modes
 
 !
@@ -1928,3 +1927,4 @@ name_bann:	.ascii	"Video adapter: "
 adapter:	.byte	0	! Video adapter: 0=CGA/MDA/HGA,1=EGA,2=VGA
 video_segment:	.word	0xb800	! Video memory segment
 force_size:	.word	0	! Use this size instead of the one in BIOS vars
+graphic_mode:	.byte	0	! graphic mode with a linear frame buffer
