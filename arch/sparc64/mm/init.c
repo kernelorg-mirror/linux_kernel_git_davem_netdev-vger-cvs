@@ -1,4 +1,4 @@
-/*  $Id: init.c,v 1.206 2001-11-30 06:40:24 davem Exp $
+/*  $Id: init.c,v 1.207 2001-11-30 06:55:39 davem Exp $
  *  arch/sparc64/mm/init.c
  *
  *  Copyright (C) 1996-1999 David S. Miller (davem@caip.rutgers.edu)
@@ -1299,7 +1299,7 @@ void __init paging_init(void)
 	set_bit(0, mmu_context_bmap);
 
 	real_end = (unsigned long)&_end;
-	if ((real_end > ((unsigned long)KERNBASE + 0x400000)) && (tlb_type == spitfire))
+	if ((real_end > ((unsigned long)KERNBASE + 0x400000)))
 		bigkernel = 1;
 #ifdef CONFIG_BLK_DEV_INITRD
 	if (sparc_ramdisk_image)
