@@ -265,8 +265,6 @@ extern int fbcon_init_retz3(void);
 extern int fbcon_init_mach64(void);
 #endif
 
-extern int num_registered_fb;
-
 __initfunc(static unsigned long fbcon_startup(unsigned long kmem_start,
 					      const char **display_desc))
 {
@@ -1078,7 +1076,8 @@ static int fbcon_set_palette(struct vc_data *conp, unsigned char *table)
     palette_cmap.len = 1<<p->var.bits_per_pixel;
     if (palette_cmap.len > 16)
 	palette_cmap.len = 16;
-    return(p->fb_info->setcmap(&palette_cmap, unit));
+    return(p->fb_info->fbops->fb_set_cmap(&palette_cmap, 1, unit,
+					  con2fb_map[unit]));
 }
 
 static int fbcon_scrolldelta(int lines)
@@ -1166,7 +1165,8 @@ __initfunc(static int fbcon_show_logo( void ))
 		palette_cmap.green[j] = (green[i+j] << 8) | green[i+j];
 		palette_cmap.blue[j]  = (blue[i+j] << 8) | blue[i+j];
 	    }
-	    p->fb_info->setcmap( &palette_cmap, fg_console );
+	    p->fb_info->fbops->fb_set_cmap(&palette_cmap, 1, fg_console,
+					   con2fb_map[fg_console]);
 	}
 	fb_display[fg_console].cmap.len = old_cmap_len;
     }

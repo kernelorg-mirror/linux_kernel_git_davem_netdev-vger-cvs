@@ -7,9 +7,10 @@
 
 #define FB_MAJOR	29
 
-#define FB_MODES_SHIFT	5	/* 32 modes per framebuffer */
-#define FB_NUM_MINORS	256	/* 256 Minors               */
-#define FB_MAX		(FB_NUM_MINORS / (1 << FB_MODES_SHIFT))
+#define FB_MODES_SHIFT		5	/* 32 modes per framebuffer */
+#define FB_NUM_MINORS		256	/* 256 Minors               */
+#define FB_MAX			(FB_NUM_MINORS / (1 << FB_MODES_SHIFT))
+#define GET_FB_IDX(node)	(MINOR(node) >> FB_MODES_SHIFT)
 
 /* ioctls
    0x46 is 'F'								*/
@@ -76,6 +77,7 @@ struct fb_bitfield {
 #define FB_ACCEL_AMIGABLITT	2	/* Amiga Blitter                */
 #define FB_ACCEL_CYBERVISION	3	/* Cybervision64 (S3 Trio64)    */
 #define FB_ACCEL_RETINAZ3	4	/* RetinaZ3 (NCR77C32BLT)       */
+#define FB_ACCEL_CYBERVISION3D	5	/* Cybervision64/3D (S3 ViRGE)	*/
 #define FB_ACCEL_MACH64		6	/* ATI Mach 64			*/
 #define FB_ACCEL_TGA		7	/* DEC 21030 TGA		*/
 
@@ -157,20 +159,20 @@ struct fb_ops {
 	int (*fb_open) (int);
 	int (*fb_release) (int);
 	/* get non settable parameters	*/
-	int (*fb_get_fix) (struct fb_fix_screeninfo *, int); 
+	int (*fb_get_fix) (struct fb_fix_screeninfo *, int, int); 
 	/* get settable parameters	*/
-	int (*fb_get_var) (struct fb_var_screeninfo *, int);		
+	int (*fb_get_var) (struct fb_var_screeninfo *, int, int);		
 	/* set settable parameters	*/
-	int (*fb_set_var) (struct fb_var_screeninfo *, int);		
+	int (*fb_set_var) (struct fb_var_screeninfo *, int, int);		
 	/* get colormap			*/
-	int (*fb_get_cmap) (struct fb_cmap *, int, int);
+	int (*fb_get_cmap) (struct fb_cmap *, int, int, int);
 	/* set colormap			*/
-	int (*fb_set_cmap) (struct fb_cmap *, int, int);
+	int (*fb_set_cmap) (struct fb_cmap *, int, int, int);
 	/* pan display                   */
-	int (*fb_pan_display) (struct fb_var_screeninfo *, int);
+	int (*fb_pan_display) (struct fb_var_screeninfo *, int, int);
 	/* perform fb specific ioctl	*/
 	int (*fb_ioctl)(struct inode *, struct file *, unsigned int,
-			unsigned long, int);
+			unsigned long, int, int);
 };
 
 
@@ -223,19 +225,23 @@ struct display {
 
 
 struct fb_info {
-   char modename[40];               /* at boottime detected video mode */
+   char modename[40];               /* default video mode */
    int node;
    struct fb_ops *fbops;
-   int fbvar_num;
-   struct fb_var_screeninfo *fbvar;
    struct display *disp;            /* initial display variable */
    char fontname[40];               /* default font name */
    int (*changevar)(int);           /* tell console var has changed */
    int (*switch_con)(int);          /* tell fb to switch consoles */
    int (*updatevar)(int);           /* tell fb to update the vars */
    void (*blank)(int);              /* tell fb to (un)blank the screen */
-   int (*setcmap)(struct fb_cmap *, int); /* tell fb to set the colormap */
 };
+
+
+struct fb_videomode {
+    const char *name;
+    struct fb_var_screeninfo var;
+};
+
 
 /* prototypes */
 typedef unsigned long fb_init_func(unsigned long);
@@ -245,6 +251,7 @@ extern int register_framebuffer(struct fb_info *fb_info);
 extern int unregister_framebuffer(const struct fb_info *fb_info);
 extern unsigned long probe_framebuffers(unsigned long kmem_start);
 
+extern int num_registered_fb;
 extern struct fb_info *registered_fb[FB_MAX];
 extern char con2fb_map[MAX_NR_CONSOLES];
 
@@ -331,10 +338,10 @@ struct fb_line {
 };
 
 struct fb_move {
-	__u32 src_x;
-	__u32 src_y;
-	__u32 dest_x;
-	__u32 dest_y;
+	__s32 src_x;
+	__s32 src_y;
+	__s32 dest_x;
+	__s32 dest_y;
 	__u32 height;
 	__u32 width;
 };

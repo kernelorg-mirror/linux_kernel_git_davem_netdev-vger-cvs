@@ -23,42 +23,49 @@
 #include <linux/delay.h>
 #include <linux/interrupt.h>
 #include <linux/fb.h>
+#include <linux/selection.h>
 #include <linux/init.h>
 #include <asm/io.h>
 #include <asm/prom.h>
 
-
-#define arraysize(x)	(sizeof(x)/sizeof(*(x)))
+/*
+ * FIXME: for now the colormap stuff supports only one board
+ */
 
 static int currcon = 0;
-static struct display disp;
-static struct fb_info fb_info;
-static struct { u_char red, green, blue, pad; } palette[256];
-static char offb_name[16] = "OFfb ";
+static struct display fb_disp[FB_MAX];
+static struct fb_info fb_info[FB_MAX];
+static struct { u_char red, green, blue, pad; } palette[FB_MAX][256];
 
 static volatile unsigned char *unknown_cmap_adr = NULL;
 static volatile unsigned char *unknown_cmap_data = NULL;
 
-static struct fb_fix_screeninfo fb_fix = { 0, };
-static struct fb_var_screeninfo fb_var = { 0, };
+static struct fb_fix_screeninfo fb_fix[FB_MAX] = { { "OFfb ", } };
+static struct fb_var_screeninfo fb_var[FB_MAX] = { { 0, } };
+
+static unsigned int fbidx2dpy[FB_MAX];
+
+#ifdef __powerpc__
+#define mach_eieio()	eieio()
+#else
+#define mach_eieio()	do {} while (0)
+#endif
 
 
     /*
      *  Interface used by the world
      */
 
-void offb_video_setup(char *options, int *ints);
-
 static int offb_open(int fbidx);
 static int offb_release(int fbidx);
-static int offb_get_fix(struct fb_fix_screeninfo *fix, int con);
-static int offb_get_var(struct fb_var_screeninfo *var, int con);
-static int offb_set_var(struct fb_var_screeninfo *var, int con);
-static int offb_pan_display(struct fb_var_screeninfo *var, int con);
-static int offb_get_cmap(struct fb_cmap *cmap, int kspc, int con);
-static int offb_set_cmap(struct fb_cmap *cmap, int kspc, int con);
+static int offb_get_fix(struct fb_fix_screeninfo *fix, int con, int fbidx);
+static int offb_get_var(struct fb_var_screeninfo *var, int con, int fbidx);
+static int offb_set_var(struct fb_var_screeninfo *var, int con, int fbidx);
+static int offb_pan_display(struct fb_var_screeninfo *var, int con, int fbidx);
+static int offb_get_cmap(struct fb_cmap *cmap, int kspc, int con, int fbidx);
+static int offb_set_cmap(struct fb_cmap *cmap, int kspc, int con, int fbidx);
 static int offb_ioctl(struct inode *inode, struct file *file, u_int cmd,
-			    u_long arg, int con);
+			    u_long arg, int con, int fbidx);
 
 
     /*
@@ -69,7 +76,6 @@ unsigned long offb_init(unsigned long mem_start);
 static int offbcon_switch(int con);
 static int offbcon_updatevar(int con);
 static void offbcon_blank(int blank);
-static int offbcon_setcmap(struct fb_cmap *cmap, int con);
 
 
     /*
@@ -114,9 +120,9 @@ static int offb_release(int fbidx)
      *  Get the Fixed Part of the Display
      */
 
-static int offb_get_fix(struct fb_fix_screeninfo *fix, int con)
+static int offb_get_fix(struct fb_fix_screeninfo *fix, int con, int fbidx)
 {
-    memcpy(fix, &fb_fix, sizeof(fb_fix));
+    memcpy(fix, &fb_fix[fbidx2dpy[fbidx]], sizeof(fb_fix[0]));
     return 0;
 }
 
@@ -125,9 +131,9 @@ static int offb_get_fix(struct fb_fix_screeninfo *fix, int con)
      *  Get the User Defined Part of the Display
      */
 
-static int offb_get_var(struct fb_var_screeninfo *var, int con)
+static int offb_get_var(struct fb_var_screeninfo *var, int con, int fbidx)
 {
-    memcpy(var, &fb_var, sizeof(fb_var));
+    memcpy(var, &fb_var[fbidx2dpy[fbidx]], sizeof(fb_var[0]));
     return 0;
 }
 
@@ -136,24 +142,25 @@ static int offb_get_var(struct fb_var_screeninfo *var, int con)
      *  Set the User Defined Part of the Display
      */
 
-static int offb_set_var(struct fb_var_screeninfo *var, int con)
+static int offb_set_var(struct fb_var_screeninfo *var, int con, int fbidx)
 {
     struct display *display;
     int oldbpp = -1, err;
+    int dpy = fbidx2dpy[fbidx];
 
     if (con >= 0)
 	display = &fb_display[con];
     else
-	display = &disp;	/* used during initialization */
+	display = &fb_disp[dpy];	/* used during initialization */
 
-    if (var->xres > fb_var.xres || var->yres > fb_var.yres ||
-	var->xres_virtual > fb_var.xres_virtual ||
-	var->yres_virtual > fb_var.yres_virtual ||
-	var->bits_per_pixel > fb_var.bits_per_pixel ||
+    if (var->xres > fb_var[dpy].xres || var->yres > fb_var[dpy].yres ||
+	var->xres_virtual > fb_var[dpy].xres_virtual ||
+	var->yres_virtual > fb_var[dpy].yres_virtual ||
+	var->bits_per_pixel > fb_var[dpy].bits_per_pixel ||
 	var->nonstd ||
 	(var->vmode & FB_VMODE_MASK) != FB_VMODE_NONINTERLACED)
 	return -EINVAL;
-    memcpy(var, &fb_var, sizeof(fb_var));
+    memcpy(var, &fb_var[dpy], sizeof(fb_var[dpy]));
 
     if ((var->activate & FB_ACTIVATE_MASK) == FB_ACTIVATE_NOW) {
 	oldbpp = display->var.bits_per_pixel;
@@ -174,7 +181,7 @@ static int offb_set_var(struct fb_var_screeninfo *var, int con)
      *  This call looks only at xoffset, yoffset and the FB_VMODE_YWRAP flag
      */
 
-static int offb_pan_display(struct fb_var_screeninfo *var, int con)
+static int offb_pan_display(struct fb_var_screeninfo *var, int con, int fbidx)
 {
     if (var->xoffset || var->yoffset)
 	return -EINVAL;
@@ -186,7 +193,7 @@ static int offb_pan_display(struct fb_var_screeninfo *var, int con)
      *  Get the Colormap
      */
 
-static int offb_get_cmap(struct fb_cmap *cmap, int kspc, int con)
+static int offb_get_cmap(struct fb_cmap *cmap, int kspc, int con, int fbidx)
 {
     if (con == currcon) /* current console? */
 	return fb_get_cmap(cmap, &fb_display[con].var, kspc, offb_getcolreg);
@@ -202,7 +209,7 @@ static int offb_get_cmap(struct fb_cmap *cmap, int kspc, int con)
      *  Set the Colormap
      */
 
-static int offb_set_cmap(struct fb_cmap *cmap, int kspc, int con)
+static int offb_set_cmap(struct fb_cmap *cmap, int kspc, int con, int fbidx)
 {
     int err;
 
@@ -223,10 +230,18 @@ static int offb_set_cmap(struct fb_cmap *cmap, int kspc, int con)
 
 
 static int offb_ioctl(struct inode *inode, struct file *file, u_int cmd,
-		      u_long arg, int con)
+		      u_long arg, int con, int fbidx)
 {
     return -EINVAL;
 }
+
+
+#ifdef CONFIG_FB_ATY
+static const char *aty_names[] = {
+        "ATY,mach64", "ATY,XCLAIM", "ATY,264VT", "ATY,mach64ii", "ATY,264GT-B", 
+        "ATY,mach64_3D_pcc", "ATY,XCLAIM3D", "ATY,XCLAIMVR", "ATY,RAGEII_M"
+}
+#endif /* CONFIG_FB_ATY */
 
 
     /*
@@ -236,114 +251,138 @@ static int offb_ioctl(struct inode *inode, struct file *file, u_int cmd,
 __initfunc(unsigned long offb_init(unsigned long mem_start))
 {
     struct device_node *dp;
-    int i, err, *pp, len;
+    int dpy, i, err, *pp, len;
     unsigned *up, address;
+    struct fb_fix_screeninfo *fix;
+    struct fb_var_screeninfo *var;
+    struct display *disp;
+    struct fb_info *info;
 
-    if (!prom_display_path[0])
-	return mem_start;
-    if (!(dp = find_path_device(prom_display_path)))
-	return mem_start;
+    for (dpy = 0; dpy < prom_num_displays; dpy++) {
+	if (!(dp = find_path_device(prom_display_paths[dpy])))
+	    continue;
 
-    strncat(offb_name, dp->name, sizeof(offb_name));
-    offb_name[sizeof(offb_name)-1] = '\0';
-    strcpy(fb_fix.id, offb_name);
+	fix = &fb_fix[dpy];
+	var = &fb_var[dpy];
+	disp = &fb_disp[dpy];
+	info = &fb_info[dpy];
 
-    if ((pp = (int *)get_property(dp, "depth", &len)) != NULL
-	&& len == sizeof(int) && *pp != 8) {
-	printk("%s: can't use depth = %d\n", dp->full_name, *pp);
-	return mem_start;
-    }
-    if ((pp = (int *)get_property(dp, "width", &len)) != NULL
-	&& len == sizeof(int))
-	fb_var.xres = fb_var.xres_virtual = *pp;
-    if ((pp = (int *)get_property(dp, "height", &len)) != NULL
-	&& len == sizeof(int))
-	fb_var.yres = fb_var.yres_virtual = *pp;
-    if ((pp = (int *)get_property(dp, "linebytes", &len)) != NULL
-	&& len == sizeof(int))
-	fb_fix.line_length = *pp;
-    else
-	fb_fix.line_length = fb_var.xres_virtual;
-    fb_fix.smem_len = fb_fix.line_length*fb_var.yres;
-    if ((up = (unsigned *)get_property(dp, "address", &len)) != NULL
-	&& len == sizeof(unsigned))
-	address = (u_long)*up;
-    else {
-	for (i = 0; i < dp->n_addrs; ++i)
-	    if (dp->addrs[i].size >= len)
-		break;
-	if (i >= dp->n_addrs) {
-	    printk("no framebuffer address found for %s\n", dp->full_name);
-	    return mem_start;
+#ifdef CONFIG_FB_ATY
+	printk("offb: dp->name = %s\n", dp->name);
+	for (i = 0; i < sizeof(aty_names)/sizeof(*aty_names); i++)
+	    if (!strcmp(dp->name, aty_names[i])) {
+		printk("offb: calling atyfb\n");
+		mem_start = atyfb_of_init(mem_start, dp);
+		goto skip_offb;
+	    }
+	printk("offb: no better driver available\n");
+#endif /* CONFIG_FB_ATY */
+
+	strncat(fix->id, dp->name, sizeof(fix->id));
+	fix->id[sizeof(fix->id)-1] = '\0';
+
+	if ((pp = (int *)get_property(dp, "depth", &len)) != NULL
+	    && len == sizeof(int) && *pp != 8) {
+	    printk("%s: can't use depth = %d\n", dp->full_name, *pp);
+	    continue;
 	}
-	address = (u_long)dp->addrs[i].address;
+	if ((pp = (int *)get_property(dp, "width", &len)) != NULL
+	    && len == sizeof(int))
+	    var->xres = var->xres_virtual = *pp;
+	if ((pp = (int *)get_property(dp, "height", &len)) != NULL
+	    && len == sizeof(int))
+	    var->yres = var->yres_virtual = *pp;
+	if ((pp = (int *)get_property(dp, "linebytes", &len)) != NULL
+	    && len == sizeof(int))
+	    fix->line_length = *pp;
+	else
+	    fix->line_length = var->xres_virtual;
+	fix->smem_len = fix->line_length*var->yres;
+	if ((up = (unsigned *)get_property(dp, "address", &len)) != NULL
+	    && len == sizeof(unsigned))
+	    address = (u_long)*up;
+	else {
+	    for (i = 0; i < dp->n_addrs; ++i)
+		if (dp->addrs[i].size >= len)
+		    break;
+	    if (i >= dp->n_addrs) {
+		printk("no framebuffer address found for %s\n", dp->full_name);
+		continue;
+	    }
+	    address = (u_long)dp->addrs[i].address;
+	}
+	fix->smem_start = ioremap(address, fix->smem_len);
+	fix->type = FB_TYPE_PACKED_PIXELS;
+	fix->type_aux = 0;
+
+	/* XXX kludge for ati */
+	if (strncmp(dp->name, "ATY,", 4) == 0) {
+	    unknown_cmap_adr = ioremap(address + 0x7ff000, 0x1000) + 0xcc0;
+	    unknown_cmap_data = unknown_cmap_adr + 1;
+	}
+
+	fix->visual = unknown_cmap_adr ? FB_VISUAL_PSEUDOCOLOR :
+					   FB_VISUAL_STATIC_PSEUDOCOLOR;
+
+	var->xoffset = var->yoffset = 0;
+	var->bits_per_pixel = 8;
+	var->grayscale = 0;
+	var->red.offset = var->green.offset = var->blue.offset = 0;
+	var->red.length = var->green.length = var->blue.length = 8;
+	var->red.msb_right = var->green.msb_right = var->blue.msb_right = 0;
+	var->transp.offset = var->transp.length = var->transp.msb_right = 0;
+	var->nonstd = 0;
+	var->activate = 0;
+	var->height = var->width = -1;
+	var->accel = FB_ACCEL_NONE;
+	var->pixclock = 10000;
+	var->left_margin = var->right_margin = 16;
+	var->upper_margin = var->lower_margin = 16;
+	var->hsync_len = var->vsync_len = 8;
+	var->sync = 0;
+	var->vmode = FB_VMODE_NONINTERLACED;
+
+	disp->var = *var;
+	disp->cmap.start = 0;
+	disp->cmap.len = 0;
+	disp->cmap.red = disp->cmap.green = disp->cmap.blue = disp->cmap.transp = NULL;
+	disp->screen_base = fix->smem_start;
+	disp->visual = fix->visual;
+	disp->type = fix->type;
+	disp->type_aux = fix->type_aux;
+	disp->ypanstep = 0;
+	disp->ywrapstep = 0;
+	disp->line_length = fix->line_length;
+	disp->can_soft_blank = unknown_cmap_adr ? 1 : 0;
+	disp->inverse = 0;
+
+	strcpy(info->modename, "OFfb ");
+	strncat(info->modename, dp->full_name, sizeof(info->modename));
+	info->node = -1;
+	info->fbops = &offb_ops;
+	info->disp = disp;
+	info->fontname[0] = '\0';
+	info->changevar = NULL;
+	info->switch_con = &offbcon_switch;
+	info->updatevar = &offbcon_updatevar;
+	info->blank = &offbcon_blank;
+
+	err = register_framebuffer(info);
+	if (err < 0)
+	    continue;
+
+	for (i = 0; i < 16; i++) {
+	    int j = color_table[i];
+	    palette[dpy][i].red = default_red[j];
+	    palette[dpy][i].green = default_grn[j];
+	    palette[dpy][i].blue = default_blu[j];
+	}
+	offb_set_var(var, -1, GET_FB_IDX(info->node));
+	fbidx2dpy[GET_FB_IDX(info->node)] = dpy;
+
+	printk("Open Firmware frame buffer device on %s\n", dp->full_name);
+skip_offb:
     }
-    fb_fix.smem_start = ioremap(address, fb_fix.smem_len);
-    fb_fix.type = FB_TYPE_PACKED_PIXELS;
-    fb_fix.type_aux = 0;
-
-    /* XXX kludge for ati */
-    if (strncmp(dp->name, "ATY,", 4) == 0) {
-	unknown_cmap_adr = ioremap(address + 0x7ff000, 0x1000) + 0xcc0;
-	unknown_cmap_data = unknown_cmap_adr + 1;
-    }
-
-    fb_fix.visual = unknown_cmap_adr ? FB_VISUAL_PSEUDOCOLOR :
-				       FB_VISUAL_STATIC_PSEUDOCOLOR;
-
-    fb_var.xoffset = fb_var.yoffset = 0;
-    fb_var.bits_per_pixel = 8;
-    fb_var.grayscale = 0;
-    fb_var.red.offset = fb_var.green.offset = fb_var.blue.offset = 0;
-    fb_var.red.length = fb_var.green.length = fb_var.blue.length = 8;
-    fb_var.red.msb_right = fb_var.green.msb_right = fb_var.blue.msb_right = 0;
-    fb_var.transp.offset = fb_var.transp.length = fb_var.transp.msb_right = 0;
-    fb_var.nonstd = 0;
-    fb_var.activate = 0;
-    fb_var.height = fb_var.width = -1;
-    fb_var.accel = FB_ACCEL_NONE;
-    fb_var.pixclock = 10000;
-    fb_var.left_margin = fb_var.right_margin = 16;
-    fb_var.upper_margin = fb_var.lower_margin = 16;
-    fb_var.hsync_len = fb_var.vsync_len = 8;
-    fb_var.sync = 0;
-    fb_var.vmode = FB_VMODE_NONINTERLACED;
-
-    disp.var = fb_var;
-    disp.cmap.start = 0;
-    disp.cmap.len = 0;
-    disp.cmap.red = disp.cmap.green = disp.cmap.blue = disp.cmap.transp = NULL;
-    disp.screen_base = fb_fix.smem_start;
-    disp.visual = fb_fix.visual;
-    disp.type = fb_fix.type;
-    disp.type_aux = fb_fix.type_aux;
-    disp.ypanstep = 0;
-    disp.ywrapstep = 0;
-    disp.line_length = fb_fix.line_length;
-    disp.can_soft_blank = 1;
-    disp.inverse = 0;
-
-    strcpy(fb_info.modename, "OFfb ");
-    strncat(fb_info.modename, dp->full_name, sizeof(fb_info.modename));
-    fb_info.node = -1;
-    fb_info.fbops = &offb_ops;
-    fb_info.fbvar_num = 1;
-    fb_info.fbvar = &fb_var;
-    fb_info.disp = &disp;
-    fb_info.fontname[0] = '\0';
-    fb_info.changevar = NULL;
-    fb_info.switch_con = &offbcon_switch;
-    fb_info.updatevar = &offbcon_updatevar;
-    fb_info.blank = &offbcon_blank;
-    fb_info.setcmap = &offbcon_setcmap;
-
-    err = register_framebuffer(&fb_info);
-    if (err < 0)
-	return mem_start;
-
-    offb_set_var(&fb_var, -1);
-
-    printk("Open Firmware frame buffer device on %s\n", dp->full_name);
     return mem_start;
 }
 
@@ -377,18 +416,23 @@ static int offbcon_updatevar(int con)
 
 static void offbcon_blank(int blank)
 {
-    /* Nothing */
+    int i, j;
+
+    if (!unknown_cmap_adr)
+	return;
+
+    if (blank)
+	for (i = 0; i < 256; i++) {
+	    *unknown_cmap_adr = i;
+	    mach_eieio();
+	    for (j = 0; j < 3; j++) {
+		*unknown_cmap_data = 0;
+		mach_eieio();
+	    }
+	}
+    else
+	do_install_cmap(currcon);
 }
-
-    /*
-     *  Set the colormap
-     */
-
-static int offbcon_setcmap(struct fb_cmap *cmap, int con)
-{
-    return(offb_set_cmap(cmap, 1, con));
-}
-
 
     /*
      *  Read a single color register and split it into
@@ -398,11 +442,13 @@ static int offbcon_setcmap(struct fb_cmap *cmap, int con)
 static int offb_getcolreg(u_int regno, u_int *red, u_int *green, u_int *blue,
                          u_int *transp)
 {
+    unsigned int dpy = fbidx2dpy[0];
+
     if (!unknown_cmap_adr || regno > 255)
 	return 1;
-    *red = palette[regno].red;
-    *green = palette[regno].green;
-    *blue = palette[regno].blue;
+    *red = palette[dpy][regno].red;
+    *green = palette[dpy][regno].green;
+    *blue = palette[dpy][regno].blue;
     return 0;
 }
 
@@ -416,27 +462,21 @@ static int offb_getcolreg(u_int regno, u_int *red, u_int *green, u_int *blue,
 static int offb_setcolreg(u_int regno, u_int red, u_int green, u_int blue,
                          u_int transp)
 {
+    unsigned int dpy = fbidx2dpy[0];
+
     if (!unknown_cmap_adr || regno > 255)
 	return 1;
-    palette[regno].red = red;
-    palette[regno].green = green;
-    palette[regno].blue = blue;
+    palette[dpy][regno].red = red;
+    palette[dpy][regno].green = green;
+    palette[dpy][regno].blue = blue;
     *unknown_cmap_adr = regno;
-#ifdef __powerpc__
-    eieio();
-#endif
+    mach_eieio();
     *unknown_cmap_data = red;
-#ifdef __powerpc__
-    eieio();
-#endif
+    mach_eieio();
     *unknown_cmap_data = green;
-#ifdef __powerpc__
-    eieio();
-#endif
+    mach_eieio();
     *unknown_cmap_data = blue;
-#ifdef __powerpc__
-    eieio();
-#endif
+    mach_eieio();
     return 0;
 }
 

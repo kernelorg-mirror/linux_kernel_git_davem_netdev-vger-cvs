@@ -99,6 +99,7 @@ static struct fb_cmap default_16_colors = {
 int fb_alloc_cmap(struct fb_cmap *cmap, int len, int transp)
 {
     int size = len*sizeof(u_short);
+    int bpp = 0;
 		    
     if (cmap->len != len) {
 	if (cmap->red)                                         
@@ -127,7 +128,11 @@ int fb_alloc_cmap(struct fb_cmap *cmap, int len, int transp)
     }
     cmap->start = 0;
     cmap->len = len;
-    fb_copy_cmap(fb_default_cmap(len), cmap, 0);
+    while (len > 1) {
+	bpp++;
+	len >>= 1;
+    }
+    fb_copy_cmap(fb_default_cmap(bpp), cmap, 0);
     return 0;
 }
 

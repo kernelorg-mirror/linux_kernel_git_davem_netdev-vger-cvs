@@ -29,7 +29,7 @@ endif
 # Frame buffer devices
 
 ifeq ($(CONFIG_APOLLO),y)
-L_OBJS += dn_fb.o
+L_OBJS += dnfb.o
 endif
 
 ifeq ($(CONFIG_FB_AMIGA),y)
