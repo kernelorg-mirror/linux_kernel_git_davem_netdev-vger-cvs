@@ -239,7 +239,7 @@ int get_irq_list(char *buf)
 #ifdef __SMP__
 	len += sprintf(buf+len, "IPI: %10lu\n", ipi_count);
 #endif		
-	len += sprintf(buf+len, " 99: %10u    spurious or short\n",
+	len += sprintf(buf+len, "BAD: %10u    spurious or short\n",
 		       spurious_interrupts);
 	return len;
 }
@@ -408,7 +408,6 @@ asmlinkage void do_IRQ(struct pt_regs *regs)
 	int cpu = smp_processor_id();
 	int status;
 	int openpic_eoi_done = 0;
-	unsigned long saved_hid0;
 
 	/* save the HID0 in case dcache was off - see idle.c
 	 * this hack should leave for a better solution -- Cort */
