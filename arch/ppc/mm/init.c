@@ -70,7 +70,7 @@ extern unsigned long *find_end_of_memory(void);
  * this tells the system to map all of ram with the segregs
  * (i.e. page tables) instead of the bats.
  */
-#define MAP_RAM_WITH_SEGREGS 1
+#undef MAP_RAM_WITH_SEGREGS 1
 
 /* optimization for 603 to load the tlb directly from the linux table */
 #define NO_RELOAD_HTAB 1 /* change in kernel/head.S too! */
