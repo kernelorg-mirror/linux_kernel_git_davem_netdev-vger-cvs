@@ -1,4 +1,4 @@
-/*  $Id: init.c,v 1.19 1997-04-04 00:49:58 davem Exp $
+/*  $Id: init.c,v 1.20 1997-04-10 03:07:19 davem Exp $
  *  arch/sparc64/mm/init.c
  *
  *  Copyright (C) 1996,1997 David S. Miller (davem@caip.rutgers.edu)
@@ -118,7 +118,7 @@ __initfunc(unsigned long iommu_init(int iommu_node, unsigned long memory_start,
 		prom_printf("iommu_init: Cannot map SYSIO control registers.\n");
 		prom_halt();
 	}
-	sregs = (struct sysio_regs *) sparc_alloc_io((void *)rprop[0].phys_addr,
+	sregs = (struct sysio_regs *) sparc_alloc_io(rprop[0].phys_addr,
 						     (void *)0,
 						     sizeof(struct sysio_regs),
 						     "SYSIO Regs",
@@ -134,7 +134,7 @@ __initfunc(unsigned long iommu_init(int iommu_node, unsigned long memory_start,
 	impl = (control & IOMMU_CTRL_IMPL) >> 60;
 	vers = (control & IOMMU_CTRL_VERS) >> 56;
 	printk("IOMMU: IMPL[%x] VERS[%x] SYSIO mapped at %016lx\n",
-	       impl, vers, (unsigned long) sregs);
+	       (unsigned int) impl, (unsigned int)vers, (unsigned long) sregs);
 	
 	control &= ~(IOMMU_CTRL_TSBSZ);
 	control |= (IOMMU_TSBSZ_64K | IOMMU_CTRL_TBWSZ | IOMMU_CTRL_ENAB);
