@@ -1,4 +1,4 @@
-/* $Id: entry.S,v 1.95 1996-05-01 03:06:18 davem Exp $
+/* $Id: entry.S,v 1.96 1996-05-02 09:02:27 zaitcev Exp $
  * arch/sparc/kernel/entry.S:  Sparc trap low-level entry points.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -112,18 +112,20 @@ C_LABEL(trap_low):
 	.align	4
 	.globl	C_LABEL(floppy_hardint)
 C_LABEL(floppy_hardint):
-	/* Can only use regs %l3->%l7:
+	/*
+	 * This code cannot touch registers %l0 %l1 and %l2
+	 * because SAVE_ALL depends on their values. Others are:
 	 * %l3 -- base address of fdc registers
 	 * %l4 -- pdma_vaddr
 	 * %l5 -- scratch for ld/st address
 	 * %l6 -- pdma_size
-	 * %l7 -- floppy_softint
+	 * %l7 -- scratch [floppy byte, ld/st address, aux. data]
 	 */
 
 	/* Do we have work to do? */
-	sethi	%hi(C_LABEL(doing_pdma)), %l4
-	ld	[%l4 + %lo(C_LABEL(doing_pdma))], %l4
-	cmp	%l4, 0
+	sethi	%hi(C_LABEL(doing_pdma)), %l7
+	ld	[%l7 + %lo(C_LABEL(doing_pdma))], %l7
+	cmp	%l7, 0
 	be	floppy_dosoftint
 	 nop
 
@@ -172,24 +174,24 @@ floppy_tdone:
 	sethi	%hi(C_LABEL(pdma_size)), %l5
 	st	%l6, [%l5 + %lo(C_LABEL(pdma_size))]
 	/* Flip terminal count pin */
-	set	C_LABEL(auxio_register), %l4
-	ld	[%l4], %l4
+	set	C_LABEL(auxio_register), %l7
+	ld	[%l7], %l7
 
 	set	C_LABEL(sparc_cpu_model), %l5
 	ld	[%l5], %l5
 	subcc   %l5, 1, %g0		/* enum { sun4c = 1 }; */
 	be	1f
-	 ldub	[%l4], %l5
+	 ldub	[%l7], %l5
 
 	or	%l5, 0xc2, %l5
-	stb	%l5, [%l4]
+	stb	%l5, [%l7]
 	andn    %l5, 0x02, %l5
 	b	2f
 	 nop
 
 1:
 	or      %l5, 0xf4, %l5
-	stb     %l5, [%l4]
+	stb     %l5, [%l7]
 	andn    %l5, 0x04, %l5
 
 2:
@@ -197,12 +199,12 @@ floppy_tdone:
 	WRITE_PAUSE
 	WRITE_PAUSE
 
-	stb     %l5, [%l4]
+	stb     %l5, [%l7]
 
 	/* Prevent recursion */
-	sethi	%hi(C_LABEL(doing_pdma)), %l4
+	sethi	%hi(C_LABEL(doing_pdma)), %l7
 	b	floppy_dosoftint
-	 st	%g0, [%l4 + %lo(C_LABEL(doing_pdma))]
+	 st	%g0, [%l7 + %lo(C_LABEL(doing_pdma))]
 
 	/* We emptied the FIFO, but we haven't read everything
 	 * as of yet.  Store the current transfer address and
@@ -228,8 +230,8 @@ floppy_overrun:
 	sethi	%hi(C_LABEL(pdma_size)), %l5
 	st	%l6, [%l5 + %lo(C_LABEL(pdma_size))]
 	/* Prevent recursion */
-	sethi	%hi(C_LABEL(doing_pdma)), %l4
-	st	%g0, [%l4 + %lo(C_LABEL(doing_pdma))]
+	sethi	%hi(C_LABEL(doing_pdma)), %l7
+	st	%g0, [%l7 + %lo(C_LABEL(doing_pdma))]
 
 	/* fall through... */
 floppy_dosoftint:
