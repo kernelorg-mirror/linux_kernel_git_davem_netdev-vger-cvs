@@ -10,7 +10,7 @@
 
 typedef unsigned char byte;
 
-void *memset(void *dstpp, char c, size_t len)
+void *memset(void *dstpp, int c, size_t len)
 {
 	long int dstp = (long int) dstpp;
 
@@ -25,7 +25,7 @@ void *memset(void *dstpp, char c, size_t len)
 			/* There are at least some bytes to set.
 			   No need to test for LEN == 0 in this alignment loop.  */
 			while (dstp % OPSIZ != 0) {
-				((byte *) dstp)[0] = c;
+				((byte *) dstp)[0] = (unsigned char) c;
 				dstp += 1;
 				len -= 1;
 			}
@@ -62,7 +62,7 @@ void *memset(void *dstpp, char c, size_t len)
 
 	/* Write the last few bytes.  */
 	while (len > 0) {
-		((byte *) dstp)[0] = c;
+		((byte *) dstp)[0] = (unsigned char) c;
 		dstp += 1;
 		len -= 1;
 	}
