@@ -1,5 +1,5 @@
 /*
- * $Id: prep_pci.c,v 1.37 1999/08/06 14:28:55 geert Exp $
+ * $Id: prep_pci.c,v 1.38 1999/08/31 06:54:04 davem Exp $
  * PReP pci functions.
  * Originally by Gary Thomas
  * rewritten and updated by Cort Dougan (cort@cs.nmt.edu)
@@ -1054,7 +1054,7 @@ prep_setup_pci_ptrs(void)
         {
 		pci_config_address = (unsigned *)0x80000cf8;
 		pci_config_data = (char *)0x80000cfc;
-                set_config_access_method(indirect);		
+		set_config_access_method(indirect);		
         }
         else
         {
