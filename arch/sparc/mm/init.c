@@ -1,4 +1,4 @@
-/*  $Id: init.c,v 1.30 1996-01-10 20:59:31 davem Exp $
+/*  $Id: init.c,v 1.31 1996-01-14 06:57:56 davem Exp $
  *  linux/arch/sparc/mm/init.c
  *
  *  Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -15,6 +15,7 @@
 #include <linux/ptrace.h>
 #include <linux/mman.h>
 #include <linux/mm.h>
+#include <linux/swap.h>
 
 #include <asm/system.h>
 #include <asm/segment.h>

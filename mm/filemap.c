@@ -21,6 +21,7 @@
 #include <linux/fs.h>
 #include <linux/locks.h>
 #include <linux/pagemap.h>
+#include <linux/swap.h>
 
 #include <asm/segment.h>
 #include <asm/system.h>
@@ -73,6 +74,7 @@ int shrink_mmap(int priority, unsigned long limit)
 {
 	static int clock = 0;
 	struct page * page;
+	struct buffer_head *tmp, *bh;
 
 	if (limit > high_memory)
 		limit = high_memory;
@@ -82,18 +84,40 @@ int shrink_mmap(int priority, unsigned long limit)
 	priority = (limit<<2) >> priority;
 	page = mem_map + clock;
 	while (priority-- > 0) {
-		if (page->inode) {
-			unsigned age = page->age;
-			/* if the page is shared, we juvenate it slightly */
-			if (page->count != 1)
-				age |= PAGE_AGE_VALUE;
-			page->age = age >> 1;
-			if (age <= PAGE_AGE_VALUE/2) {
+		/* First of all, regenerate the page's referenced bit
+                   from any buffers in the page */
+		bh = buffer_pages[MAP_NR(page_address(page))];
+		if (bh) {
+			tmp = bh;
+			do {
+				if (buffer_touched(tmp)) {
+					clear_bit(BH_Touched, &tmp->b_state);
+					page->referenced = 1;
+				}
+				tmp = tmp->b_this_page;
+			} while (tmp != bh);
+		}
+
+		/* We can't throw away shared pages, but we do mark
+		   them as referenced.  This relies on the fact that
+		   no page is currently in both the page cache and the
+		   buffer cache; we'd have to modify the following
+		   test to allow for that case. */
+		if (page->count > 1)
+			page->referenced = 1;
+		else if (page->referenced)
+			page->referenced = 0;
+		else if (page->count) {
+			/* The page is an old, unshared page --- try
+                           to discard it. */
+			if (page->inode) {
 				remove_page_from_hash_queue(page);
 				remove_page_from_inode_queue(page);
 				free_page(page_address(page));
 				return 1;
 			}
+			if (bh && try_to_free_buffer(bh, &bh, 6))
+				return 1;
 		}
 		page++;
 		clock++;
@@ -127,25 +151,202 @@ unsigned long page_unuse(unsigned long page)
 }
 
 /*
- * This should be a low-level fs-specific function (ie
- * inode->i_op->readpage).
+ * Update a page cache copy, when we're doing a "write()" system call
+ * See also "update_vm_cache()".
  */
-static int readpage(struct inode * inode, unsigned long offset, char * page)
+void update_vm_cache(struct inode * inode, unsigned long pos, const char * buf, int count)
 {
-	int *p, nr[PAGE_SIZE/512];
-	int i;
+	struct page * page;
 
-	i = PAGE_SIZE >> inode->i_sb->s_blocksize_bits;
-	offset >>= inode->i_sb->s_blocksize_bits;
-	p = nr;
-	do {
-		*p = inode->i_op->bmap(inode, offset);
-		i--;
-		offset++;
-		p++;
-	} while (i > 0);
-	bread_page((unsigned long) page, inode->i_dev, nr, inode->i_sb->s_blocksize);
+	page = find_page(inode, pos & PAGE_MASK);
+	if (page) {
+		unsigned long addr;
+
+		if (!page->uptodate)
+			sleep_on(&page->wait);
+		addr = page_address(page);
+		memcpy((void *) ((pos & ~PAGE_MASK) + addr), buf, count);
+		free_page(addr);
+	}
+}
+
+/*
+ * Try to read ahead in the file. "page_cache" is a potentially free page
+ * that we could use for the cache (if it is 0 we can try to create one,
+ * this is all overlapped with the IO on the previous page finishing anyway)
+ */
+static unsigned long try_to_read_ahead(struct inode * inode, unsigned long offset, unsigned long page_cache)
+{
+	struct page * page;
+
+	if (!page_cache) {
+		page_cache = __get_free_page(GFP_KERNEL);
+		if (!page_cache)
+			return 0;
+	}
+#ifdef readahead_makes_sense_due_to_asynchronous_reads
+	offset = (offset + PAGE_SIZE) & PAGE_MASK;
+	page = find_page(inode, offset);
+	if (page) {
+		page->count--;
+		return page_cache;
+	}
+	/*
+	 * Ok, add the new page to the hash-queues...
+	 */
+	page = mem_map + MAP_NR(page_cache);
+	page->count++;
+	page->uptodate = 0;
+	page->error = 0;
+	page->offset = offset;
+	add_page_to_inode_queue(inode, page);
+	add_page_to_hash_queue(inode, page);
+
+	/* 
+	 * And start IO on it..
+	 * (this should be asynchronous, but currently isn't)
+	 */
+	inode->i_op->readpage(inode, page);
+	free_page(page_cache);
 	return 0;
+#else
+	return page_cache;
+#endif
+}
+
+/*
+ * This is a generic file read routine, and uses the
+ * inode->i_op->readpage() function for the actual low-level
+ * stuff.
+ */
+int generic_file_read(struct inode * inode, struct file * filp, char * buf, int count)
+{
+	int read = 0;
+	unsigned long pos;
+	unsigned long page_cache = 0;
+
+	if (count <= 0)
+		return 0;
+
+	pos = filp->f_pos;
+	do {
+		struct page *page;
+		unsigned long offset, addr, nr;
+
+		if (pos >= inode->i_size)
+			break;
+		offset = pos & ~PAGE_MASK;
+		nr = PAGE_SIZE - offset;
+		/*
+		 * Try to find the data in the page cache..
+		 */
+		page = find_page(inode, pos & PAGE_MASK);
+		if (page)
+			goto found_page;
+
+		/*
+		 * Ok, it wasn't cached, so we need to create a new
+		 * page..
+		 */
+		if (!page_cache) {
+			page_cache = __get_free_page(GFP_KERNEL);
+			if (!page_cache) {
+				if (!read)
+					read = -ENOMEM;
+				break;
+			}
+		}
+
+		/*
+		 * That could have slept, so we need to check again..
+		 */
+		if (pos >= inode->i_size)
+			break;
+		page = find_page(inode, pos & PAGE_MASK);
+		if (page)
+			goto found_page;
+
+		/*
+		 * Ok, add the new page to the hash-queues...
+		 */
+		page = mem_map + MAP_NR(page_cache);
+		page_cache = 0;
+		page->count++;
+		page->uptodate = 0;
+		page->error = 0;
+		page->offset = pos & PAGE_MASK;
+		add_page_to_inode_queue(inode, page);
+		add_page_to_hash_queue(inode, page);
+
+		/* 
+		 * And start IO on it..
+		 * (this should be asynchronous, but currently isn't)
+		 */
+		inode->i_op->readpage(inode, page);
+
+found_page:
+		addr = page_address(page);
+		if (nr > count)
+			nr = count;
+		if (!page->uptodate) {
+			page_cache = try_to_read_ahead(inode, offset, page_cache);
+			if (!page->uptodate)
+				sleep_on(&page->wait);
+		}
+		if (nr > inode->i_size - pos)
+			nr = inode->i_size - pos;
+		memcpy_tofs(buf, (void *) (addr + offset), nr);
+		free_page(addr);
+		buf += nr;
+		pos += nr;
+		read += nr;
+		count -= nr;
+	} while (count);
+
+	filp->f_pos = pos;
+	if (page_cache)
+		free_page(page_cache);
+	if (!IS_RDONLY(inode)) {
+		inode->i_atime = CURRENT_TIME;
+		inode->i_dirt = 1;
+	}
+	return read;
+}
+
+/*
+ * Find a cached page and wait for it to become up-to-date, return
+ * the page address.
+ */
+static inline unsigned long fill_page(struct inode * inode, unsigned long offset)
+{
+	struct page * page;
+	unsigned long new_page;
+
+	page = find_page(inode, offset);
+	if (page)
+		goto found_page;
+	new_page = __get_free_page(GFP_KERNEL);
+	page = find_page(inode, offset);
+	if (page) {
+		if (new_page)
+			free_page(new_page);
+		goto found_page;
+	}
+	if (!new_page)
+		return 0;
+	page = mem_map + MAP_NR(new_page);
+	new_page = 0;
+	page->count++;
+	page->uptodate = 0;
+	page->error = 0;
+	page->offset = offset;
+	add_page_to_inode_queue(inode, page);
+	add_page_to_hash_queue(inode, page);
+	inode->i_op->readpage(inode, page);
+found_page:
+	if (!page->uptodate)
+		sleep_on(&page->wait);
+	return page_address(page);
 }
 
 /*
@@ -153,54 +354,25 @@ static int readpage(struct inode * inode, unsigned long offset, char * page)
  * of the file. A shared mapping past the last page of the file is an error
  * and results in a SIBGUS, while a private mapping just maps in a zero page.
  */
-static unsigned long filemap_nopage(struct vm_area_struct * area, unsigned long address,
-	unsigned long page, int no_share)
+static unsigned long filemap_nopage(struct vm_area_struct * area, unsigned long address, int no_share)
 {
+	unsigned long offset;
 	struct inode * inode = area->vm_inode;
-	unsigned long new_page, old_page;
-	struct page *p;
+	unsigned long page;
 
-	address = (address & PAGE_MASK) - area->vm_start + area->vm_offset;
-	if (address >= inode->i_size && (area->vm_flags & VM_SHARED) && area->vm_mm == current->mm)
-		send_sig(SIGBUS, current, 1);
-	p = find_page(inode, address);
-	if (p)
-		goto old_page_exists;
-	new_page = 0;
-	if (no_share) {
-		new_page = __get_free_page(GFP_USER);
-		if (!new_page) {
-			oom(current);
-			return page;
-		}
-	}
-	/* inode->i_op-> */ readpage(inode, address, (char *) page);
-	p = find_page(inode, address);
-	if (p)
-		goto old_and_new_page_exists;
-	p = mem_map + MAP_NR(page);
-	p->offset = address;
-	add_page_to_inode_queue(inode, p);
-	add_page_to_hash_queue(inode, p);
-	if (new_page) {
-		memcpy((void *) new_page, (void *) page, PAGE_SIZE);
+	offset = (address & PAGE_MASK) - area->vm_start + area->vm_offset;
+	if (offset >= inode->i_size && (area->vm_flags & VM_SHARED) && area->vm_mm == current->mm)
+		return 0;
+
+	page = fill_page(inode, offset);
+	if (page && no_share) {
+		unsigned long new_page = __get_free_page(GFP_KERNEL);
+		if (new_page)
+			memcpy((void *) new_page, (void *) page, PAGE_SIZE);
+		free_page(page);
 		return new_page;
 	}
-	p->count++;
 	return page;
-
-old_and_new_page_exists:
-	if (new_page)
-		free_page(new_page);
-old_page_exists:
-	old_page = page_address(p);
-	if (no_share) {
-		memcpy((void *) page, (void *) old_page, PAGE_SIZE);
-		return page;
-	}
-	p->count++;
-	free_page(page);
-	return old_page;
 }
 
 /*
@@ -275,11 +447,10 @@ int filemap_swapout(struct vm_area_struct * vma,
 	int error;
 	unsigned long page = pte_page(*page_table);
 	unsigned long entry = SWP_ENTRY(SHM_SWP_TYPE, MAP_NR(page));
-	unsigned long vpage = offset + vma->vm_start - vma->vm_offset;
 
 	set_pte(page_table, __pte(entry));
 	/* Yuck, perhaps a slightly modified swapout parameter set? */
-	invalidate_page(vma, vpage);
+	invalidate_page(vma, (offset + vma->vm_start - vma->vm_offset));
 	error = filemap_write_page(vma, offset, page);
 	if (pte_val(*page_table) == entry)
 		pte_clear(page_table);
@@ -480,7 +651,7 @@ int generic_mmap(struct inode * inode, struct file * file, struct vm_area_struct
 	}
 	if (!inode->i_sb || !S_ISREG(inode->i_mode))
 		return -EACCES;
-	if (!inode->i_op || !inode->i_op->bmap)
+	if (!inode->i_op || !inode->i_op->readpage)
 		return -ENOEXEC;
 	if (!IS_RDONLY(inode)) {
 		inode->i_atime = CURRENT_TIME;

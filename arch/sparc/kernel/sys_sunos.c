@@ -1,4 +1,4 @@
-/* $Id: sys_sunos.c,v 1.29 1996-01-10 20:59:25 davem Exp $
+/* $Id: sys_sunos.c,v 1.30 1996-01-14 06:57:45 davem Exp $
  * sys_sunos.c: SunOS specific syscall compatability support.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -15,6 +15,7 @@
 #include <linux/mman.h>
 #include <linux/errno.h>
 #include <linux/mm.h>
+#include <linux/swap.h>
 #include <linux/fs.h>
 #include <linux/resource.h>
 #include <linux/signal.h>

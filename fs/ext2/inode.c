@@ -43,7 +43,7 @@ void ext2_put_inode (struct inode * inode)
 
 #define inode_bmap(inode, nr) ((inode)->u.ext2_i.i_data[(nr)])
 
-static int block_bmap (struct buffer_head * bh, int nr)
+static inline int block_bmap (struct buffer_head * bh, int nr)
 {
 	int tmp;
 
@@ -535,7 +535,7 @@ void ext2_read_inode (struct inode * inode)
 	inode->i_ctime = swab32(raw_inode->i_ctime);
 	inode->i_mtime = swab32(raw_inode->i_mtime);
 	inode->u.ext2_i.i_dtime = swab32(raw_inode->i_dtime);
-	inode->i_blksize = inode->i_sb->s_blocksize;
+	inode->i_blksize = PAGE_SIZE;	/* This is the optimal IO size (for stat), not the fs block size */
 	inode->i_blocks = swab32(raw_inode->i_blocks);
 	inode->i_version = ++event;
 	inode->u.ext2_i.i_flags = swab32(raw_inode->i_flags);

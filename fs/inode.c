@@ -19,7 +19,9 @@ static struct inode_hash_entry {
 
 static struct inode * first_inode;
 static struct wait_queue * inode_wait = NULL;
-static int nr_inodes = 0, nr_free_inodes = 0;
+/* Keep these next two contiguous in memory for sysctl.c */
+int nr_inodes = 0, nr_free_inodes = 0;
+int max_inodes = NR_INODE;
 
 static inline int const hashfn(kdev_t dev, unsigned int i)
 {
@@ -306,13 +308,21 @@ void inode_setattr(struct inode *inode, struct iattr *attr)
  * notify_change is called for inode-changing operations such as
  * chown, chmod, utime, and truncate.  It is guaranteed (unlike
  * write_inode) to be called from the context of the user requesting
- * the change.  It is not called for ordinary access-time updates.
- * NFS uses this to get the authentication correct.  -- jrs
+ * the change.
  */
 
 int notify_change(struct inode * inode, struct iattr *attr)
 {
 	int retval;
+
+	if (attr->ia_valid & (ATTR_ATIME | ATTR_MTIME | ATTR_CTIME)) {
+		unsigned long now = CURRENT_TIME;
+		if (!(attr->ia_valid & ATTR_ATIME_SET))
+			attr->ia_atime = now;
+		if (!(attr->ia_valid & ATTR_MTIME_SET))
+			attr->ia_mtime = now;
+		attr->ia_ctime = now;
+	}
 
 	if (inode->i_sb && inode->i_sb->s_op  &&
 	    inode->i_sb->s_op->notify_change) 
@@ -447,7 +457,7 @@ struct inode * get_empty_inode(void)
 	unsigned long badness = 1000;
 	int i;
 
-	if (nr_inodes < NR_INODE && nr_free_inodes < (nr_inodes >> 1))
+	if (nr_inodes < max_inodes && nr_free_inodes < (nr_inodes >> 1))
 		grow_inodes();
 repeat:
 	inode = first_inode;
@@ -463,7 +473,7 @@ repeat:
 		}
 	}
 	if (badness)
-		if (nr_inodes < NR_INODE) {
+		if (nr_inodes < max_inodes) {
 			if (grow_inodes() == 0)
 				goto repeat;
 		}
