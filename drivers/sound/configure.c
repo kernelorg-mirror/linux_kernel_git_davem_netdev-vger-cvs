@@ -1270,24 +1270,30 @@ dump_fixed_local(void)
 void
 dump_fixed_defines(void)
 {
-	int             i = 0;
+	int i = 0;
 
 	printf("# Computer generated file. Please don't edit\n\n");
 
 	while (extra_options[i].name != NULL)
-	  {
-		  int             j;
+	{
+		int j;
 
-		  for (j = 0; j < OPT_LAST; j++)
-			  if (!(DISABLED_OPTIONS & B(j)))
-				  if (extra_options[i].mask & B(j))
-				    {
-					    printf("ifdef CONFIG_%s\n", hw_table[j].macro);
-					    printf("CONFIG_%s=y\n", extra_options[i].name);
-					    printf("endif\n\n");
-				    }
-		  i++;
-	  }
+		for (j = 0; j < OPT_LAST; j++)
+		{
+			if (!(DISABLED_OPTIONS & B(j)))
+			{
+				if (extra_options[i].mask & B(j))
+				{
+					printf("ifdef CONFIG_%s\n", hw_table[j].macro);
+					printf ("ifneq ($(CONFIG_%s),Y)\n", extra_options[i].name);
+					printf("CONFIG_%s=y\n", extra_options[i].name);
+					printf("endif\n");
+					printf("endif\n\n");
+				}
+			}
+		}
+		i++;
+	}
 }
 
 int

@@ -1811,6 +1811,9 @@ EXPORT_SYMBOL(mpuintr);
 
 #ifdef MODULE
 
+MODULE_PARM(irq, "i");
+MODULE_PARM(io, "i");
+
 int             io = -1;
 int             irq = -1;
 struct address_info hw;

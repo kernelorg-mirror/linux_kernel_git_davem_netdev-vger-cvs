@@ -2528,10 +2528,43 @@ EXPORT_SYMBOL(unload_ms_sound);
 
 #ifdef MODULE
 
-int
-init_module(void)
+MODULE_PARM(io, "i");
+MODULE_PARM(irq, "i");
+MODULE_PARM(dma, "i");
+MODULE_PARM(dma2, "i");
+MODULE_PARM(type, "i");
+
+int io = -1;
+int irq = -1;
+int dma = -1;
+int dma2 = -1;
+int type = 0;
+
+static int loaded = 0;
+
+struct address_info hw_config;
+
+
+int init_module(void)
 {
 	printk("ad1848/cs4248 codec driver Copyright (C) by Hannu Savolainen 1993-1996\n");
+	if(io!=-1)
+	{
+		if(irq == -1 || dma == -1)
+		{
+			printk(KERN_WARNING "ad1848: must give I/O , IRQ and DMA.\n");
+			return -EINVAL;
+		}
+		hw_config.irq = irq;
+		hw_config.io_base = io;
+		hw_config.dma = dma;
+		hw_config.dma2 = dma2;
+		hw_config.card_subtype = type;
+		if(!probe_ms_sound(&hw_config))
+			return -ENODEV;
+		attach_ms_sound(&hw_config);
+		loaded=1;
+	}
 	SOUND_LOCK;
 	return 0;
 }
@@ -2540,6 +2573,8 @@ void
 cleanup_module(void)
 {
 	SOUND_LOCK_END;
+	if(loaded)
+		unload_ms_sound(&hw_config);
 /*      unregister_symtab(&ad1848_syms); */
 }
 
