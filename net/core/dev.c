@@ -87,6 +87,8 @@
 extern int plip_init(void);
 #endif
 
+#include <net/profile.h>
+
 NET_PROFILE_DEFINE(dev_queue_xmit)
 NET_PROFILE_DEFINE(net_bh)
 NET_PROFILE_DEFINE(net_bh_skb)
