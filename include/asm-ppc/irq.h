@@ -3,6 +3,8 @@
 #ifndef _ASM_IRQ_H
 #define _ASM_IRQ_H
 
+#include <asm/processor.h>		/* for is_prep() */
+
 #ifndef CONFIG_8xx
 /*
  * this is the # irq's for all ppc arch's (pmac/chrp/prep)
@@ -22,12 +24,12 @@ extern void disable_irq(unsigned int);
 extern void enable_irq(unsigned int);
 
 /*
- * This isn't used on the pmac/chrp's - only prep so
- * this doesn't have to check which we are. -- Cort
+ * This gets called from serial.c, which is now used on
+ * powermacs as well as prep boxes.
  */
 static __inline__ int irq_cannonicalize(int irq)
 {
-	return ((irq == 2) ? 9 : irq);
+	return ((is_prep && irq == 2) ? 9 : irq);
 }
 
 
