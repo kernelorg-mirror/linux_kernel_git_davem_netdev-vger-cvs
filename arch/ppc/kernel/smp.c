@@ -1,5 +1,5 @@
 /*
- * $Id: smp.c,v 1.18 1998/03/20 21:20:35 cort Exp $
+ * $Id: smp.c,v 1.19 1998/03/20 21:49:12 cort Exp $
  *
  * Smp support for ppc.
  *
@@ -47,9 +47,11 @@ volatile unsigned char active_kernel_processor = NO_PROC_ID;	/* Processor holdin
 volatile unsigned long ipi_count;
 volatile unsigned long hash_table_lock;
 
+unsigned int prof_multiplier[NR_CPUS];
+unsigned int prof_counter[NR_CPUS];
+
 int start_secondary(void *);
 
-extern void init_IRQ(void);
 extern int cpu_idle(void *unused);
 
 void smp_boot_cpus(void)
@@ -60,10 +62,14 @@ void smp_boot_cpus(void)
 	struct task_struct *p;
 	
         printk("Entering SMP Mode...\n");
+
+	for (i = 0; i < NR_CPUS; i++) {
+		cpu_number_map[i] = -1;
+		prof_counter[i] = 1;
+		prof_multiplier[i] = 1;
+	}
 	
 	cpu_present_map = 0;
-	for(i=0; i < NR_CPUS; i++)
-		cpu_number_map[i] = -1;
 	for(i=0; i < NR_CPUS; i++)
 		__cpu_logical_map[i] = -1;
 
@@ -148,6 +154,7 @@ void smp_callin(void)
 	printk("SMP %d: smp_callin()\n",current->processor);
 	/*calibrate_delay();*/
         smp_store_cpu_info(1);
+	time_init();
 	
 	/* assume we're just the secondary processor for now */
 	cpu_callin_map[1] = 1;
@@ -216,7 +223,7 @@ void smp_message_pass(int target, int msg, unsigned long data, int wait)
 	switch( target )
 	{
 	case MSG_ALL:
-		smp_message[cpu] = msg;
+		smp_message[smp_processor_id()] = msg;
 		/* fall through */
 	case MSG_ALL_BUT_SELF:
 		smp_message[OTHER] = msg;

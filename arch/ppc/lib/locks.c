@@ -1,5 +1,5 @@
 /*
- * $Id: locks.c,v 1.15 1998/03/20 12:40:05 cort Exp $
+ * $Id: locks.c,v 1.16 1998/03/23 08:04:16 cort Exp $
  *
  * Locks for smp ppc 
  * 
@@ -57,7 +57,7 @@ int spin_trylock(spinlock_t *lock)
 	if ( !result ) 
 	{ 
 		lock->owner_cpu = smp_processor_id(); 
-		lock->owner_pc = __builtin_return_address(0);
+		lock->owner_pc = (unsigned long)__builtin_return_address(0);
 	} 
 	return (result == 0);
 }
@@ -71,8 +71,8 @@ void _spin_unlock(spinlock_t *lp)
 		panic("_spin_unlock(%p): no lock cpu %d %s/%d\n", lp,
 		       smp_processor_id(),current->comm,current->pid);
 	if ( lp->owner_cpu != smp_processor_id() )
-		panic("_spin_unlock(%p): cpu %d trying clear of cpu %d pc %x val %d\n",
-		       lp, smp_processor_id(), lp->owner_cpu,
+		panic("_spin_unlock(%p): cpu %d trying clear of cpu %d pc %lx val %lx\n",
+		       lp, smp_processor_id(), (int)lp->owner_cpu,
 		       lp->owner_pc,lp->lock);
 #endif /* DEBUG_LOCKS */
 	lp->owner_pc = lp->owner_cpu = 0;

@@ -1,5 +1,5 @@
 /*
- * $Id: time.c,v 1.23 1998/03/05 07:54:19 cort Exp $
+ * $Id: time.c,v 1.24 1998/03/14 07:52:51 cort Exp $
  * Common time routines among all ppc machines.
  *
  * Written by Cort Dougan (cort@cs.nmt.edu) to merge
@@ -72,6 +72,8 @@ void timer_interrupt(struct pt_regs * regs)
 	/* save the HID0 in case dcache was off - see idle.c
 	 * this hack should leave for a better solution -- Cort */
 	unsigned dcache_locked = unlock_dcache();
+	extern unsigned int prof_multiplier[NR_CPUS];
+	extern unsigned int prof_counter[NR_CPUS];
 	
 	hardirq_enter(cpu);
 	
@@ -84,20 +86,53 @@ void timer_interrupt(struct pt_regs * regs)
 		while ((d = get_dec()) == dval)
 			;
 		set_dec(d + decrementer_count);
+		if ( !smp_processor_id() )
+		{
+			do_timer(regs);
+			/*
+			 * update the rtc when needed
+			 */
+			if ( xtime.tv_sec > last_rtc_update + 660 )
+				if (set_rtc_time(xtime.tv_sec) == 0)
+					last_rtc_update = xtime.tv_sec;
+				else
+					last_rtc_update = xtime.tv_sec - 600; /* do it again in 60 s */
+		}
 #ifdef __SMP__
-		/* only call do_timer() on main cpu -- Cort */
-		if ( !smp_processor_id() ) 
+		if (!--prof_counter[cpu]) {
+			int user=0,system=0;
+			struct task_struct * p = current;
 
-#endif /* __SMP__ */
-		do_timer(regs);
-		/*
-		 * update the rtc when needed
-		 */
-		if ( xtime.tv_sec > last_rtc_update + 660 )
-			if (set_rtc_time(xtime.tv_sec) == 0)
-				last_rtc_update = xtime.tv_sec;
+			if (user_mode(regs))
+				user=1;
 			else
-				last_rtc_update = xtime.tv_sec - 600; /* do it again in 60 s */
+				system=1;
+			
+			if (p->pid) {
+				update_one_process(p, 1, user, system, cpu);
+				
+				p->counter -= 1;
+				if (p->counter < 0) {
+					p->counter = 0;
+					need_resched = 1;
+				}
+				if (p->priority < DEF_PRIORITY) {
+					kstat.cpu_nice += user;
+					kstat.per_cpu_nice[cpu] += user;
+				} else {
+					kstat.cpu_user += user;
+					kstat.per_cpu_user[cpu] += user;
+				}
+				
+				kstat.cpu_system += system;
+				kstat.per_cpu_system[cpu] += system;
+				
+			}
+			prof_counter[cpu]=prof_multiplier[cpu];
+		}
+		
+#endif /* __SMP__ */
+		
 	}
 	hardirq_exit(cpu);
 	/* restore the HID0 in case dcache was off - see idle.c
@@ -177,9 +212,10 @@ time_init(void)
 	case _MACH_Pmac:
 		/* can't call pmac_get_rtc_time() yet,
 		   because via-cuda isn't initialized yet. */
-		if ((_get_PVR() >> 16) != 1)
+		if ( (_get_PVR() >> 16) != 1 && (!smp_processor_id()) )
 			pmac_calibrate_decr();
-		set_rtc_time = pmac_set_rtc_time;
+		if ( !smp_processor_id() )
+			set_rtc_time = pmac_set_rtc_time;
 		break;
 	case _MACH_chrp:
 		chrp_time_init();

@@ -277,15 +277,15 @@ print_8xx_pte(struct mm_struct *mm, unsigned long addr)
         pmd_t * pmd;
         pte_t * pte;
 
-        printk(" pte @ 0x%8x: ", addr);
+        printk(" pte @ 0x%8lx: ", addr);
         pgd = pgd_offset(mm, addr & PAGE_MASK);
         if (pgd) {
                 pmd = pmd_offset(pgd, addr & PAGE_MASK);
                 if (pmd && pmd_present(*pmd)) {
                         pte = pte_offset(pmd, addr & PAGE_MASK);
                         if (pte) {
-                                printk(" (0x%08x)->(0x%08x)->0x%08x\n",
-                                        pgd, pte, pte_val(*pte));
+                                printk(" (0x%08lx)->(0x%08lx)->0x%08lx\n",
+                                        (long)pgd, (long)pte, (long)pte_val(*pte));
                         }
                         else {
                                 printk("no pte\n");

@@ -1,5 +1,5 @@
 /*
- * $Id: idle.c,v 1.30 1998/03/18 22:48:55 paulus Exp $
+ * $Id: idle.c,v 1.31 1998/03/19 07:15:38 cort Exp $
  *
  * Idle daemon for PowerPC.  Idle daemon will handle any action
  * that needs to be taken when the system becomes idle.
@@ -38,7 +38,7 @@
 
 void zero_paged(void);
 void power_save(void);
-void htab_reclaim(void);
+void inline htab_reclaim(void);
 
 unsigned long htab_reclaim_on = 0;
 unsigned long zero_paged_on = 0;
@@ -65,9 +65,11 @@ int idled(void *unused)
 		 * never wake up.  Need to add timer code for processor 2
 		 * then it can sleep. -- Cort
 		 */
-		if (!smp_processor_id())
-			power_save();
-		schedule();
+#ifndef __SMP__
+		if ( !need_resched ) power_save();
+#endif /* __SMP__ */
+		if ( !smp_processor_id() )
+			schedule();
 	}
 	ret = 0;
 	return ret;
@@ -333,4 +335,3 @@ void power_save(void)
 	}
 	restore_flags(msr);
 }
-

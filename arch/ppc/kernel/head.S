@@ -1173,9 +1173,9 @@ load_up_fpu:
 	ori	r5,r5,MSR_FP
 	SYNC
 	mtmsr	r5			/* enable use of fpu now */
+#ifndef __SMP__
 	SYNC
 	cmpi	0,r4,0
-#ifndef __SMP__
 	beq	1f
 #else
 /*
@@ -1682,8 +1682,8 @@ giveup_fpu:
 	cmpi	0,r4,0
 	beqlr-				/* if no previous owner, done */
 	addi	r4,r4,TSS	        /* want TSS of last_task_used_math */
-	li	r5,0
 #ifndef __SMP__
+	li	r5,0
 	stw	r5,last_task_used_math@l(r3)
 #endif /* __SMP__ */	
 	SAVE_32FPRS(0, r4)
@@ -1915,15 +1915,15 @@ _GLOBAL(_switch)
 /* FALL THROUGH into int_return */
 #ifdef __SMP__
 	/* drop scheduler_lock since we weren't called by schedule() */
-	lwz	r30,TSS_SMP_FORK_RET(r4)
-	cmpi	0,r30,0
+	lwz	r5,TSS_SMP_FORK_RET(r4)
+	cmpi	0,r5,0
 	beq+	int_return
-	li	r31,0
-	lis	r30,scheduler_lock@ha
-	stw	r31,TSS_SMP_FORK_RET(r4)
-	stw	r31,scheduler_lock@l+4(r30)	/* owner_pc */
-	stw	r31,scheduler_lock@l+8(r30)	/* owner_cpu */
-	stw	r31,scheduler_lock@l(r30)	/* lock */
+	li	r3,0
+	lis	r5,scheduler_lock@ha
+	stw	r3,TSS_SMP_FORK_RET(r4)
+	stw	r3,scheduler_lock@l+4(r5)	/* owner_pc */
+	stw	r3,scheduler_lock@l+8(r5)	/* owner_cpu */
+	stw	r3,scheduler_lock@l(r5)		/* lock */
 #endif /* __SMP__ */
 
 /*
