@@ -65,6 +65,11 @@
 #endif
 #endif
 
+#if defined(CONFIG_PPPOE) || defined(CONFIG_PPPOE_MODULE)
+#include <linux/if_pppoe.h>
+#include <linux/ppp_channel.h>   /* struct ppp_channel */
+#endif
+
 #if defined(CONFIG_IPX) || defined(CONFIG_IPX_MODULE)
 #if defined(CONFIG_SPX) || defined(CONFIG_SPX_MODULE)
 #include <net/spx.h>
@@ -203,6 +208,25 @@ struct inet_opt
 };
 #endif
 
+#if defined(CONFIG_PPPOE) || defined (CONFIG_PPPOE_MODULE)
+struct pppoe_item;
+struct pppoe_opt
+{
+	struct net_device*	dev;	      /*device associated with socket*/
+	struct sockaddr_pppoe	sp;	      /* what this socket is bound to*/
+	struct sockaddr_pppoe	rsp;		/* Parms of remote end */
+	char			remote[ETH_ALEN]; /* eth addr of peer */
+	int			connected;      /* connected to ppp driver? */
+
+	/* Process incoming packet with this fn */
+	void	(*rcv_action)(struct sock* sk,struct sk_buff* skb); 
+	struct ppp_channel	chan;
+	struct pppoe_item	*pi;
+	/* Function to send to when connected to ppp_channel */
+	/* Usually will be ppp_input */
+	void (*fwd_fn)(struct ppp_channel *, struct sk_buff *);
+};
+#endif
 
 /* This defines a selective acknowledgement block. */
 struct tcp_sack_block {
@@ -578,6 +602,9 @@ struct sock {
 #endif
 #if defined(CONFIG_ROSE) || defined(CONFIG_ROSE_MODULE)
 		rose_cb			*rose;
+#endif
+#if defined(CONFIG_PPPOE) || defined(CONFIG_PPPOE_MODULE)
+		struct pppoe_opt	*af_pppoe;
 #endif
 #ifdef CONFIG_NETLINK
 		struct netlink_opt	*af_netlink;
