@@ -359,6 +359,7 @@ inside:
 		if (page->offset == offset)
 			break;
 	}
+	set_bit(PG_referenced, &page->flags);
 not_found:
 	return page;
 }
