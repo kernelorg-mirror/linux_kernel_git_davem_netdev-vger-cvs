@@ -1,5 +1,5 @@
 /*
- * $Id: prom.c,v 1.40 1998/10/06 03:12:55 cort Exp $
+ * $Id: prom.c,v 1.41 1998/10/11 06:09:04 paulus Exp $
  *
  * Procedures for interfacing to the Open Firmware PROM on
  * Power Macintosh computers.
@@ -133,7 +133,7 @@ boot_infos_t *boot_infos = 0;	/* init it so it's in data segment not bss */
 
 #define ALIGN(x) (((x) + sizeof(unsigned long)-1) & -sizeof(unsigned long))
 
-__openfirmware
+__init
 static void
 prom_exit()
 {
@@ -148,7 +148,7 @@ prom_exit()
 		;
 }
 
-__openfirmware
+__init
 void
 prom_enter(void)
 {
@@ -161,7 +161,7 @@ prom_enter(void)
 	RELOC(prom)(&args);
 }
 
-__openfirmware
+__init
 static void *
 call_prom(const char *service, int nargs, int nret, ...)
 {
@@ -183,7 +183,7 @@ call_prom(const char *service, int nargs, int nret, ...)
 	return prom_args.args[nargs];
 }
 
-__openfirmware
+__init
 void
 prom_print(const char *msg)
 {
@@ -208,7 +208,7 @@ prom_print(const char *msg)
  * We enter here early on, when the Open Firmware prom is still
  * handling exceptions and the MMU hash table for us.
  */
-__openfirmware
+__init
 void
 prom_init(int r3, int r4, prom_entry pp)
 {
@@ -338,7 +338,7 @@ prom_init(int r3, int r4, prom_entry pp)
  * So we check whether we will need to open the display,
  * and if so, open it now.
  */
-__openfirmware
+__init
 static unsigned long
 check_display(unsigned long mem)
 {
@@ -388,7 +388,7 @@ check_display(unsigned long mem)
 	return ALIGN(mem);
 }
 
-__openfirmware
+__init
 static int
 prom_next_node(phandle *nodep)
 {
@@ -411,7 +411,7 @@ prom_next_node(phandle *nodep)
 /*
  * Make a copy of the device tree from the PROM.
  */
-__openfirmware
+__init
 static unsigned long
 copy_device_tree(unsigned long mem_start, unsigned long mem_end)
 {
@@ -432,7 +432,7 @@ copy_device_tree(unsigned long mem_start, unsigned long mem_end)
 	return new_start;
 }
 
-__openfirmware
+__init
 static unsigned long
 inspect_node(phandle node, struct device_node *dad,
 	     unsigned long mem_start, unsigned long mem_end,
@@ -517,7 +517,7 @@ inspect_node(phandle node, struct device_node *dad,
  * It traverses the device tree and fills in the name, type,
  * {n_}addrs and {n_}intrs fields of each node.
  */
-__openfirmware
+__init
 void
 finish_device_tree(void)
 {
@@ -531,7 +531,7 @@ finish_device_tree(void)
 	klimit = (char *) mem;
 }
 
-__openfirmware
+__init
 static unsigned long
 finish_node(struct device_node *np, unsigned long mem_start,
 	    interpret_func *ifunc)
@@ -591,7 +591,7 @@ finish_node(struct device_node *np, unsigned long mem_start,
  * are offsets from the start of the tree.
  * This procedure updates the pointers.
  */
-__openfirmware
+__init
 static void relocate_nodes(void)
 {
 	unsigned long base;
@@ -617,7 +617,7 @@ static void relocate_nodes(void)
 	}
 }
 
-__openfirmware
+__init
 static unsigned long
 interpret_pci_props(struct device_node *np, unsigned long mem_start)
 {
@@ -658,7 +658,7 @@ interpret_pci_props(struct device_node *np, unsigned long mem_start)
 	return mem_start;
 }
 
-__openfirmware
+__init
 static unsigned long
 interpret_dbdma_props(struct device_node *np, unsigned long mem_start)
 {
@@ -707,7 +707,7 @@ interpret_dbdma_props(struct device_node *np, unsigned long mem_start)
 	return mem_start;
 }
 
-__openfirmware
+__init
 static unsigned long
 interpret_macio_props(struct device_node *np, unsigned long mem_start)
 {
@@ -766,7 +766,7 @@ interpret_macio_props(struct device_node *np, unsigned long mem_start)
 	return mem_start;
 }
 
-__openfirmware
+__init
 static unsigned long
 interpret_isa_props(struct device_node *np, unsigned long mem_start)
 {
@@ -804,7 +804,7 @@ interpret_isa_props(struct device_node *np, unsigned long mem_start)
 	return mem_start;
 }
 
-__openfirmware
+__init
 static unsigned long
 interpret_root_props(struct device_node *np, unsigned long mem_start)
 {
@@ -846,7 +846,7 @@ interpret_root_props(struct device_node *np, unsigned long mem_start)
 /*
  * Construct and return a list of the device_nodes with a given name.
  */
-__openfirmware
+__init
 struct device_node *
 find_devices(const char *name)
 {
@@ -866,7 +866,7 @@ find_devices(const char *name)
 /*
  * Construct and return a list of the device_nodes with a given type.
  */
-__openfirmware
+__init
 struct device_node *
 find_type_devices(const char *type)
 {
@@ -887,7 +887,7 @@ find_type_devices(const char *type)
  * Construct and return a list of the device_nodes with a given type
  * and compatible property.
  */
-__openfirmware
+__init
 struct device_node *
 find_compatible_devices(const char *type, const char *compat)
 {
@@ -922,7 +922,7 @@ find_compatible_devices(const char *type, const char *compat)
 /*
  * Find the device_node with a given full_name.
  */
-__openfirmware
+__init
 struct device_node *
 find_path_device(const char *path)
 {
@@ -937,7 +937,7 @@ find_path_device(const char *path)
 /*
  * Find the device_node with a given phandle.
  */
-__openfirmware
+__init
 struct device_node *
 find_phandle(phandle ph)
 {
@@ -953,7 +953,7 @@ find_phandle(phandle ph)
  * Find a property with a given name for a given node
  * and return the value.
  */
-__openfirmware
+__init
 unsigned char *
 get_property(struct device_node *np, const char *name, int *lenp)
 {
@@ -968,7 +968,7 @@ get_property(struct device_node *np, const char *name, int *lenp)
 	return 0;
 }
 
-__openfirmware
+__init
 void
 print_properties(struct device_node *np)
 {
@@ -1019,6 +1019,7 @@ print_properties(struct device_node *np)
 	}
 }
 
+/* this can be called after setup -- Cort */
 __openfirmware
 int
 call_rtas(const char *service, int nargs, int nret,
@@ -1055,7 +1056,7 @@ call_rtas(const char *service, int nargs, int nret,
 	return u.words[nargs+3];
 }
 
-__openfirmware
+__init
 void
 abort()
 {
