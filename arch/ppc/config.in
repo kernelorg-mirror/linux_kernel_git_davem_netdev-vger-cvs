@@ -1,4 +1,4 @@
-# $Id: config.in,v 1.79 1998/11/09 19:55:46 geert Exp $
+# $Id: config.in,v 1.80 1998/11/11 03:54:56 paulus Exp $
 # For a description of the syntax of this configuration file,
 # see the Configure script.
 #
@@ -22,6 +22,9 @@ choice 'Machine Type' \
 if [ "$CONFIG_ALL_PPC" != "y" ];then
   define_bool CONFIG_MACH_SPECIFIC y
 fi
+
+bool 'Symmetric multi-processing support' CONFIG_SMP
+
 endmenu
 
 if [ "$CONFIG_MBX" = "y" ];then
