@@ -10,25 +10,24 @@
 .c.s:
 	$(CC) $(CFLAGS) -S $<
 .s.o:
-	$(AS) -o $*.o $<
+	$(AS) -c -o $*.o $<
 .c.o:
 	$(CC) $(CFLAGS) -c $<
-.S.s:
-	$(CPP) -D__ASSEMBLY__ -ansi $< -o $*.s
-.S.o:
-	$(CC) -D__ASSEMBLY__ -ansi -c $< -o $*.o
 
-OBJS  = sbus.o dvma.o
+OBJS := sbus.o dvma.o
+SRCS := sbus.c dvma.c
 
-all: bus.o
+all: sbus.a
 
-bus.o: $(OBJS)
-	$(LD) -r -o bus.o $(OBJS)
+sbus.a: $(OBJS)
+	rm -f sbus.a
+	$(AR) rcs sbus.a $(OBJS)
 	sync
 
 dep:
 	$(CPP) -M *.c > .depend
 
+modules:
 dummy:
 
 #
