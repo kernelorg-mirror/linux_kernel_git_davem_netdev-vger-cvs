@@ -1,4 +1,4 @@
-/* $Id: tg3.c,v 1.27 2001-07-12 10:20:07 davem Exp $
+/* $Id: tg3.c,v 1.28 2001-07-12 10:25:45 davem Exp $
  * tg3.c: Broadcom Tigon3 ethernet driver.
  *
  * Copyright (C) 2001 David S. Miller (davem@redhat.com)
@@ -1062,11 +1062,6 @@ static int __devinit tg3_init_one(struct pci_dev *pdev,
 	dev->change_mtu = tg3_change_mtu;
 	dev->irq = pdev->irq;
 
-#if 0
-	/* Tigon3 can do ipv4 only... */
-	dev->features |= NET_F_SG | NETIF_F_IP_CSUM;
-#endif
-
 	tp->regs = (unsigned long) ioremap(tg3reg_base, tg3reg_len);
 	if (tp->regs == 0UL) {
 		printk(KERN_ERR PFX "Cannot map device registers, "
@@ -1083,6 +1078,12 @@ static int __devinit tg3_init_one(struct pci_dev *pdev,
 		       "aborting.\n");
 		goto err_out_iounmap;
 	}
+
+#if 0
+	/* Tigon3 can do ipv4 only... and 5700 B0 chips are buggy. */
+	if (tp->pci_chip_rev_id != CHIPREV_ID_5700_B0)
+		dev->features |= NET_F_SG | NETIF_F_IP_CSUM;
+#endif
 
 	err = register_netdev(dev);
 	if (err) {
