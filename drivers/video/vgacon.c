@@ -153,10 +153,16 @@ __initfunc(static const char *vgacon_startup(void))
 	u16 saved;
 	u16 *p;
 
-#if 0	/* Switch to dummycon if failed? */
-	if (ORIG_VIDEO_ISVGA == VIDEO_TYPE_VLFB)
+	if (ORIG_VIDEO_ISVGA == VIDEO_TYPE_VLFB) {
+	no_vga:
+#ifdef CONFIG_DUMMY_CONSOLE
+		conswitchp = &dummy_con;
+		return conswitchp->con_startup();
+#else
 		return NULL;
 #endif
+	}
+
 
 	vga_video_num_lines = ORIG_VIDEO_LINES;
 	vga_video_num_columns = ORIG_VIDEO_COLS;
@@ -190,7 +196,7 @@ __initfunc(static const char *vgacon_startup(void))
 		vga_video_port_val = 0x3d5;
 		if ((ORIG_VIDEO_EGA_BX & 0xff) != 0x10)
 		{
-			int i ;
+			int i;
 
 			vga_vram_end = 0xc0000;
 
@@ -260,12 +266,12 @@ __initfunc(static const char *vgacon_startup(void))
 	scr_writew(0xAA55, p);
 	if (scr_readw(p) != 0xAA55) {
 		scr_writew(saved, p);
-		return NULL;
+		goto no_vga;
 	}
 	scr_writew(0x55AA, p);
 	if (scr_readw(p) != 0x55AA) {
 		scr_writew(saved, p);
-		return NULL;
+		goto no_vga;
 	}
 	scr_writew(saved, p);
 
