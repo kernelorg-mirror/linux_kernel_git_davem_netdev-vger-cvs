@@ -381,9 +381,10 @@ srmmu_invalidate(void)
 
 /* XXX Needs to be written */
 void
-srmmu_switch_to_context(int context)
+srmmu_switch_to_context(void *vtask)
 {
-	printk("switching to context %d\n", context);
+	struct task_struct *tsk = vtask;
+	printk("switching to context %d\n", tsk->tss.context);
 
 	return;
 }
@@ -658,8 +659,8 @@ srmmu_paging_init(unsigned long start_mem, unsigned long end_mem)
 
 	/* Map in the PERCPU areas in virtual address space. */
 #if 0
-	printk("PERCPU_VADDR + PERCPU_LEN = %08lx\n",
-	       (PERCPU_VADDR + PERCPU_LEN));
+	prom_printf("PERCPU_VADDR + PERCPU_LEN = %08lx\n",
+		    (PERCPU_VADDR + PERCPU_LEN));
 #endif
 	for(vaddr = PERCPU_VADDR; vaddr < (PERCPU_VADDR + PERCPU_LEN);
 	    vaddr += PERCPU_ENTSIZE) {
@@ -746,7 +747,7 @@ srmmu_paging_init(unsigned long start_mem, unsigned long end_mem)
 	/* We probably do, and should do it just to be safe... -Davem */
 
 	/* Take the MMU over from the PROM */
-	printk("Taking over MMU from PROM.\n");
+	prom_printf("Taking over MMU from PROM.\n");
 
 	srmmu_set_ctable_ptr(((unsigned)lnx_root) - PAGE_OFFSET);
 
@@ -758,14 +759,14 @@ srmmu_paging_init(unsigned long start_mem, unsigned long end_mem)
 	start_mem = PAGE_ALIGN(start_mem);
 
 #if 0
-	printk("Testing context switches...\n");
+	prom_printf("Testing context switches...\n");
 	for(i=0; i<num_contexts; i++)
 		srmmu_set_context(i);
-	printk("done...\n");
+	prom_printf("done...\n");
 	srmmu_set_context(0);
 #endif
 
-	printk("survived...\n");
+	prom_printf("survived...\n");
 	return start_mem;
 }
 
@@ -792,11 +793,18 @@ srmmu_test_wp(void)
 	return;
 }
 
+void srmmu_update_mmu_cache(struct vm_area_struct * vma,
+			    unsigned long address, pte_t pte)
+{
+	printk("WHOOPS, update_mmu_cache called on a SRMMU!\n");
+	panic("SRMMU bolixed...");
+}
+
 /* Load up routines and constants for sun4m mmu */
 void
 ld_mmu_srmmu(void)
 {
-	printk("Loading srmmu MMU routines\n");
+	prom_printf("Loading srmmu MMU routines\n");
 
 	/* First the constants */
 	pmd_shift = SRMMU_PMD_SHIFT;
@@ -851,7 +859,7 @@ ld_mmu_srmmu(void)
 	pgd_reuse = srmmu_pgd_reuse;
 
 	mk_pte = srmmu_mk_pte;
-	pgd_set = srmmu_pgd_set;  /* XXX needs a cast */
+	pgd_set = srmmu_pgd_set;
 	pte_modify = srmmu_pte_modify;
 	pgd_offset = srmmu_pgd_offset;
 	pmd_offset = srmmu_pmd_offset;
@@ -885,6 +893,7 @@ ld_mmu_srmmu(void)
 	pte_mkdirty = srmmu_pte_mkdirty;
 	pte_mkyoung = srmmu_pte_mkyoung;
 	pte_mkcow = srmmu_pte_mkcow;
+	update_mmu_cache = srmmu_update_mmu_cache;
 
 	return;
 }
