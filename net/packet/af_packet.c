@@ -53,7 +53,6 @@
 #include <linux/inet.h>
 #include <linux/netdevice.h>
 #include <linux/if_packet.h>
-#include <linux/if_frad.h>
 #include <linux/wireless.h>
 #include <linux/kerneld.h>
 #include <net/ip.h>
@@ -66,6 +65,10 @@
 #include <asm/uaccess.h>
 #include <linux/module.h>
 #include <linux/init.h>
+
+#ifdef CONFIG_DLCI
+#include <linux/if_frad.h>
+#endif
 
 /*
    Old SOCK_PACKET. Do exist programs, which use it?
