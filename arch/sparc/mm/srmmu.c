@@ -1,4 +1,4 @@
-/* $Id: srmmu.c,v 1.46 1996-03-27 02:42:53 davem Exp $
+/* $Id: srmmu.c,v 1.47 1996-04-03 02:15:31 davem Exp $
  * srmmu.c:  SRMMU specific routines for memory management.
  *
  * Copyright (C) 1995 David S. Miller  (davem@caip.rutgers.edu)
@@ -39,6 +39,13 @@ extern unsigned long hyper_invalidate_low;
 extern unsigned long viking_invalidate_low;
 
 typedef void (*opaque_func)(void);
+
+extern void smp_capture(void);
+extern void smp_release(void);
+
+#else
+#define smp_capture
+#define smp_release
 #endif /* !(__SMP__) */
 
 static void (*ctxd_set)(ctxd_t *ctxp, pgd_t *pgdp);
@@ -178,13 +185,20 @@ static pte_t srmmu_mk_pte_io(unsigned long page, pgprot_t pgprot, int space)
 }
 
 static void srmmu_ctxd_set(ctxd_t *ctxp, pgd_t *pgdp)
-{ srmmu_set_entry(ctxp, (SRMMU_ET_PTD | (srmmu_v2p((unsigned long) pgdp) >> 4))); }
+{ 
+	invalidate_all();
+	srmmu_set_entry(ctxp, (SRMMU_ET_PTD | (srmmu_v2p((unsigned long) pgdp) >> 4)));
+}
 
 static void srmmu_pgd_set(pgd_t * pgdp, pmd_t * pmdp)
-{ srmmu_set_entry(pgdp, (SRMMU_ET_PTD | (srmmu_v2p((unsigned long) pmdp) >> 4))); }
+{
+	srmmu_set_entry(pgdp, (SRMMU_ET_PTD | (srmmu_v2p((unsigned long) pmdp) >> 4)));
+}
 
 static void srmmu_pmd_set(pmd_t * pmdp, pte_t * ptep)
-{ srmmu_set_entry(pmdp, (SRMMU_ET_PTD | (srmmu_v2p((unsigned long) ptep) >> 4))); }
+{
+	srmmu_set_entry(pmdp, (SRMMU_ET_PTD | (srmmu_v2p((unsigned long) ptep) >> 4)));
+}
 
 static pte_t srmmu_pte_modify(pte_t pte, pgprot_t newprot)
 { pte_val(pte) = (pte_val(pte) & ~0xff) | pgprot_val(newprot); return pte; }
@@ -217,7 +231,11 @@ static void srmmu_update_rootmmu_dir(struct task_struct *tsk, pgd_t *pgdp)
 static void hypersparc_update_rootmmu_dir(struct task_struct *tsk, pgd_t *pgdp) 
 {
 	if(tsk->mm->context != NO_CONTEXT) {
+#ifdef __SMP__
+		invalidate_all();
+#else
 		hyper_flush_whole_icache();
+#endif
 		ctxd_set(&srmmu_context_table[tsk->mm->context], pgdp);
 	}
 }
@@ -228,8 +246,8 @@ static inline void srmmu_uncache_page(unsigned long addr)
 	pmd_t *pmdp = srmmu_pmd_offset(pgdp, addr);
 	pte_t *ptep = srmmu_pte_offset(pmdp, addr);
 
-	pte_val(*ptep) &= ~SRMMU_CACHE;
 	invalidate_all();
+	set_pte(ptep, __pte((pte_val(*ptep) & ~SRMMU_CACHE)));
 }
 
 static inline void srmmu_recache_page(unsigned long addr)
@@ -238,8 +256,8 @@ static inline void srmmu_recache_page(unsigned long addr)
 	pmd_t *pmdp = srmmu_pmd_offset(pgdp, addr);
 	pte_t *ptep = srmmu_pte_offset(pmdp, addr);
 
-	pte_val(*ptep) |= SRMMU_CACHE;
 	invalidate_all();
+	set_pte(ptep, __pte((pte_val(*ptep) | SRMMU_CACHE)));
 }
 
 #if 0 /* XXX There are some 'leaks' in this stuff. XXX */
@@ -643,15 +661,6 @@ static void swift_invalidate_page(struct vm_area_struct *vmp, unsigned long page
 	srmmu_flush_whole_tlb();
 }
 
-#if 0
-/* To work around hardware bugs some day... */
-static void swift_anal_set_pte(pte_t *ptep, pte_t pteval)
-{
-	swift_invalidate_all();
-	srmmu_set_entry(ptep, pte_val(pteval));
-}
-#endif
-
 /* The following are all MBUS based SRMMU modules, and therefore could
  * be found in a multiprocessor configuration.  On the whole, these
  * chips seems to be much more touchy about DVMA and page tables
@@ -761,6 +770,17 @@ static void hypersparc_ctxd_set(ctxd_t *ctxp, pgd_t *pgdp)
 static void srmmu_set_pte(pte_t *ptep, pte_t pteval)
 {
 	srmmu_set_entry(ptep, pte_val(pteval));
+}
+
+static void srmmu_mp_set_pte(pte_t *ptep, pte_t pteval)
+{
+	unsigned long flags;
+
+	save_flags(flags); cli();
+	invalidate_all();
+	srmmu_set_entry(ptep, pte_val(pteval));
+	invalidate_all();
+	restore_flags(flags);
 }
 
 static void srmmu_quick_kernel_fault(unsigned long address)
@@ -1547,17 +1567,21 @@ void srmmu_is_bad(void)
 
 void poke_hypersparc(void)
 {
+	volatile unsigned long clear;
 	unsigned long mreg = srmmu_get_mmureg();
 
 	hyper_flush_unconditional_combined();
 
-	mreg &= ~(HYPERSPARC_CWENABLE | HYPERSPARC_CMODE);
+	mreg &= ~(HYPERSPARC_CWENABLE);
 	mreg |= (HYPERSPARC_CENABLE | HYPERSPARC_WBENABLE);
+	mreg |= (HYPERSPARC_CMODE);
 	srmmu_set_mmureg(mreg);
 	hyper_clear_all_tags();
 
-	hyper_flush_whole_icache();
 	put_ross_icr(HYPERSPARC_ICCR_FTD | HYPERSPARC_ICCR_ICE);
+	hyper_flush_whole_icache();
+	clear = srmmu_get_faddr();
+	clear = srmmu_get_fstatus();
 }
 
 void init_hypersparc(void)
@@ -1577,6 +1601,7 @@ void init_hypersparc(void)
 	invalidate_mm = (opaque_func) smp_invalidate;
 	invalidate_page = (opaque_func) smp_invalidate;
 	invalidate_range = (opaque_func) smp_invalidate;
+	set_pte = srmmu_mp_set_pte;
 #else
 	invalidate_all = hypersparc_invalidate_all;
 	invalidate_mm = hypersparc_invalidate_mm;
@@ -1876,6 +1901,10 @@ extern unsigned long spwin_mmu_patchme, fwin_mmu_patchme,
 extern unsigned long spwin_srmmu_stackchk, srmmu_fwin_stackchk,
 	tsetup_srmmu_stackchk, srmmu_rett_stackchk;
 
+#ifdef __SMP__
+extern unsigned long rirq_mmu_patchme, srmmu_reti_stackchk;
+#endif
+
 extern unsigned long srmmu_fault;
 
 #define PATCH_BRANCH(insn, dest) do { \
@@ -1892,6 +1921,9 @@ static void patch_window_trap_handlers(void)
 	PATCH_BRANCH(fwin_mmu_patchme, srmmu_fwin_stackchk);
 	PATCH_BRANCH(tsetup_mmu_patchme, tsetup_srmmu_stackchk);
 	PATCH_BRANCH(rtrap_mmu_patchme, srmmu_rett_stackchk);
+#ifdef __SMP__
+	PATCH_BRANCH(rirq_mmu_patchme, srmmu_reti_stackchk);
+#endif
 	PATCH_BRANCH(sparc_ttable[SP_TRAP_TFLT].inst_three, srmmu_fault);
 	PATCH_BRANCH(sparc_ttable[SP_TRAP_DFLT].inst_three, srmmu_fault);
 	PATCH_BRANCH(sparc_ttable[SP_TRAP_DACC].inst_three, srmmu_fault);

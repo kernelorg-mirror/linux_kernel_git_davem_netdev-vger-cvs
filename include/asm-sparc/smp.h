@@ -46,11 +46,10 @@ extern klock_t kernel_flag;
  */
  
 extern int smp_found_cpus;
-extern void smp_scan_prom_for_cpus(unsigned long, unsigned long);
 extern unsigned char boot_cpu_id;
 extern unsigned long cpu_present_map;
-extern volatile unsigned long smp_invalidate_needed;
-extern unsigned long kernel_counter;
+extern volatile unsigned long smp_invalidate_needed[NR_CPUS];
+extern volatile unsigned long kernel_counter;
 extern volatile unsigned char active_kernel_processor;
 extern void smp_message_irq(void);
 extern unsigned long ipi_count;
@@ -58,6 +57,8 @@ extern void smp_invalidate_rcv(void);
 extern volatile unsigned long kernel_counter;
 extern volatile unsigned long syscall_count;
 extern void smp_invalidate(void);
+
+extern void print_lock_state(void);
 
 /*
  *	General functions that each host system must provide.
@@ -86,6 +87,9 @@ extern volatile unsigned long smp_process_available;
 
 #endif /* !(__ASSEMBLY__) */
 
+/* Sparc speciffic messages. */
+#define MSG_CAPTURE        0x0004       /* Park a processor. */
+
 /* Imperical PROM processor mailbox constants.  If the per-cpu mailbox
  * contains something other than one of these then the ipi is from
  * Linux's active_kernel_processor.  This facility exists so that
@@ -100,7 +104,7 @@ extern volatile unsigned long smp_process_available;
 
 #define NO_PROC_ID            0xFF
 
-#define PROC_CHANGE_PENALTY   0x23
+#define PROC_CHANGE_PENALTY   20
 
 #define SMP_FROM_INT		1
 #define SMP_FROM_SYSCALL	2

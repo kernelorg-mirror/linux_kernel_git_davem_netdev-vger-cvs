@@ -41,6 +41,8 @@
 
 #include <asm/bugs.h>
 
+#include <asm/oplib.h>
+
 extern char _stext, _etext;
 extern char *linux_banner;
 
@@ -595,7 +597,6 @@ static void smp_init(void)
 	/*
 	 *	Create the slave init tasks as sharing pid 0.
 	 */
-
 	for (i=0; i<NR_CPUS; i++)
 	{
 		/*
@@ -801,6 +802,7 @@ static int init(void * unused)
 	kernel_thread(bdflush, NULL, 0);
 	/* Start the background pageout daemon. */
 	kernel_thread(kswapd, NULL, 0);
+
 
 #ifdef CONFIG_BLK_DEV_INITRD
 	real_root_dev = ROOT_DEV;

@@ -1,4 +1,4 @@
-/*  $Id: irq.c,v 1.40 1996-03-27 02:42:28 davem Exp $
+/*  $Id: irq.c,v 1.41 1996-04-03 02:14:31 davem Exp $
  *  arch/sparc/kernel/irq.c:  Interrupt request handling routines. On the
  *                            Sparc the IRQ's are basically 'cast in stone'
  *                            and you are supposed to probe the prom's device
@@ -23,6 +23,7 @@
 #include <asm/processor.h>
 #include <asm/system.h>
 #include <asm/psr.h>
+#include <asm/smp.h>
 #include <asm/vaddrs.h>
 #include <asm/timer.h>
 #include <asm/openprom.h>
@@ -199,6 +200,9 @@ void handler_irq(int irq, struct pt_regs * regs)
 	cpu_irq = irq & NR_IRQS;
 	action = *(cpu_irq + irq_action);
 	kstat.interrupts[cpu_irq]++;
+#if 0
+	printk("I<%d,%d,%d>", smp_processor_id(), irq, smp_proc_in_lock[smp_processor_id()]);
+#endif
 	while (action) {
 		if (!action->handler)
 			unexpected_irq(irq, action->dev_id, regs);
@@ -396,19 +400,9 @@ int probe_irq_off(unsigned long mask)
  */
 void init_IRQ(void)
 {
-#ifdef __SMP__
-	static int once = 0;
-#endif
 	extern void sun4c_init_IRQ( void );
 	extern void sun4m_init_IRQ( void );
     
-#ifdef __SMP__
-	if(!once)
-		once = 1;
-	else
-		return;
-#endif
-
 	switch(sparc_cpu_model) {
 	case sun4c:
 		sun4c_init_IRQ();

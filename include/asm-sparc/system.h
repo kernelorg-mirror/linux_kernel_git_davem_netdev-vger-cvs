@@ -1,4 +1,4 @@
-/* $Id: system.h,v 1.28 1996-03-27 02:43:16 davem Exp $ */
+/* $Id: system.h,v 1.29 1996-04-03 02:17:52 davem Exp $ */
 #ifndef __SPARC_SYSTEM_H
 #define __SPARC_SYSTEM_H
 
@@ -58,9 +58,18 @@ extern void sparc_switch_to(void *new_task);
                           sparc_switch_to(next); \
                      } while(0)
 #else
+
+extern void fpsave(unsigned long *fpregs, unsigned long *fsr,
+		   void *fpqueue, unsigned long *fpqdepth);
+
 #define switch_to(prev, next) do { \
 			  cli(); \
-			  /* XXX Do FPU save here. */ \
+			  if(prev->flags & PF_USEDFPU) { \
+                          	fpsave(&prev->tss.float_regs[0], &prev->tss.fsr, \
+                          	       &prev->tss.fpqueue[0], &prev->tss.fpqdepth); \
+                          	prev->flags &= ~PF_USEDFPU; \
+                          	prev->tss.kregs->psr &= ~PSR_EF; \
+                          } \
 			  prev->lock_depth = syscall_count; \
 			  kernel_counter += (next->lock_depth - prev->lock_depth); \
 			  syscall_count = next->lock_depth; \
@@ -69,6 +78,7 @@ extern void sparc_switch_to(void *new_task);
 			  prev->tss.current_ds = active_ds; \
                           active_ds = next->tss.current_ds; \
                           sparc_switch_to(next); \
+			  sti(); \
                      } while(0)
 #endif
 

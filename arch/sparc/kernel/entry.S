@@ -1,4 +1,4 @@
-/* $Id: entry.S,v 1.84 1996-03-27 02:42:19 davem Exp $
+/* $Id: entry.S,v 1.85 1996-04-03 02:14:20 davem Exp $
  * arch/sparc/kernel/entry.S:  Sparc trap low-level entry points.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -21,135 +21,9 @@
 #include <asm/winmacro.h>
 #include <asm/signal.h>
 
+#include <asm/asmmacro.h>
+
 #define NR_SYSCALLS 255      /* Each OS is different... */
-
-/* All trap entry points _must_ begin with this macro or else you
- * lose.  It makes sure the kernel has a proper window so that
- * c-code can be called.  Some day for SMP we'll grab klock here.
- */
-#define SAVE_ALL \
-	sethi	%hi(trap_setup), %l4; \
-	jmpl	%l4 + %lo(trap_setup), %l6; \
-	 nop;
-
-/* All traps low-level code here must end with this macro.
- * For SMP configurations the ret_trap_entry routine will
- * have to appropriate code to actually release the kernel
- * entry lock.
- */
-#define RESTORE_ALL \
-	b	ret_trap_entry; \
-	 nop;
-
-#ifndef __SMP__
-
-#define ENTER_SYSCALL
-#define LEAVE_SYSCALL
-#define ENTER_IRQ
-#define LEAVE_IRQ
-
-#else
-
-#define ENTER_MASK(mask) \
-	rd	%tbr, %l4; \
-	srl	%l4, 10, %l4; \
-	and	%l4, 0xc, %l4; \
-	set	C_LABEL(smp_proc_in_lock), %l5; \
-	ld	[%l5 + %l4], %l6; \
-	or	%l6, SMP_FROM_SYSCALL, %l6; \
-	st	%l6, [%l5 + %l4]; \
-1: \
-	set	C_LABEL(kernel_flag), %l5; \
-	ldstub	[%l5], %l6; \
-	cmp	%l6, 0; \
-	be	3f; \
-	 nop; \
-	set	C_LABEL(active_kernel_processor), %l5; \
-	srl	%l4, 2, %l4; \
-	ldub	[%l5], %l6; \
-	cmp	%l6, %l4; \
-	be	4f; \
-	 nop; \
-2: \
-	set	C_LABEL(smp_invalidate_needed), %l5; \
-	ld	[%l5], %l6; \
-	mov	1, %l5; \
-	sll	%l5, %l4, %l5; \
-	andcc	%l5, %l6, %l5; \
-	be	5f; \
-	 nop; \
-	set	C_LABEL(bitop_flag), %l6; \
-	ldstub	[%l6], %l5; \
-6: \
-	cmp	%l5, 0; \
-	bne,a	6b; \
-	 ldstub	[%l6], %l5; \
-	set	C_LABEL(invalidate_low), %l5; \
-	ld	[%l5], %l5; \
-	jmpl	%l5, %l6; \
-	 nop; \
-	mov	1, %l5; \
-	rd	%tbr, %l4; \
-	srl	%l4, 12, %l4; \
-	and	%l4, 3, %l4; \
-	sll	%l5, %l4, %l5; \
-	set	C_LABEL(smp_invalidate_needed), %l6; \
-	ld	[%l6], %l4; \
-	andn	%l4, %l5, %l4; \
-	st	%l4, [%l6]; \
-	set	C_LABEL(bitop_flag), %l6; \
-	st	%g0, [%l6]; \
-	rd	%tbr, %l4; \
-	srl	%l4, 10, %l4; \
-	and	%l4, 0xc, %l4; \
-5: \
-	set	C_LABEL(kernel_flag), %l5; \
-	ld	[%l5], %l6; \
-	cmp	%l6, 0; \
-	bne,a	2b; \
-	 srl	%l4, 2, %l2; \
-	b	1b; \
-	 nop; \
-3: \
-	srl	%l4, 2, %l4; \
-	set	C_LABEL(active_kernel_processor), %l5; \
-	stb	%l4, [%l5]; \
-4: \
-	set	C_LABEL(kernel_counter), %l6; \
-	ld	[%l6], %l5; \
-	add	%l5, 1, %l5; \
-	st	%l5, [%l6]; \
-	set	C_LABEL(syscall_count), %l6; \
-	ld	[%l6], %l5; \
-	add	%l5, 1, %l5; \
-	st	%l5, [%l6];
-
-#define ENTER_SYSCALL   ENTER_MASK(SMP_FROM_SYSCALL)
-#define ENTER_IRQ       ENTER_MASK(SMP_FROM_INT)
-
-#define LEAVE_SYSCALL \
-	rd	%tbr, %l4; \
-	srl	%l4, 10, %l4; \
-	and	%l4, 0xc, %l4; \
-	set	C_LABEL(smp_proc_in_lock), %l5; \
-	ld	[%l5 + %l4], %l6; \
-	andn	%l6, SMP_FROM_SYSCALL, %l6; \
-	st	%l6, [%l5 + %l4]; \
-	set	C_LABEL(syscall_count), %l5; \
-	ld	[%l5], %l6; \
-	sub	%l6, 1, %l6; \
-	st	%l6, [%l5];
-
-#define LEAVE_IRQ \
-	rd	%tbr, %l4; \
-	srl	%l4, 10, %l4; \
-	and	%l4, 0xc, %l4; \
-	set	C_LABEL(smp_proc_in_lock), %l5; \
-	ld	[%l5 + %l4], %l6; \
-	andn	%l6, SMP_FROM_INT, %l6; \
-	st	%l6, [%l5 + %l4];
-
-#endif /* __SMP__ */
 
 /* First, KGDB low level things.  This is a rewrite
  * of the routines found in the sparc-stub.c asm() statement
@@ -230,7 +104,6 @@ C_LABEL(trap_low):
 	STORE_PT_YREG(sp, g2)
 	STORE_PT_PRIV(sp, l1, l2, l3)
 
-	LEAVE_SYSCALL
 	RESTORE_ALL
 
 
@@ -421,7 +294,6 @@ bad_trap_handler:
 	call	C_LABEL(do_hw_interrupt)
 	 mov	%l1, %o2		! pc
 
-	LEAVE_SYSCALL
 	RESTORE_ALL
 	
 /* For now all IRQ's not registered get sent here. handler_irq() will
@@ -433,7 +305,52 @@ bad_trap_handler:
 	.globl	real_irq_entry
 real_irq_entry:
 	SAVE_ALL
+#ifdef __SMP__
+	cmp	%l7, 9
+	bne	1f
+	 nop
+
+	GET_PROCESSOR_MID(l4, l5)
+	set	C_LABEL(sun4m_interrupts), %l5
+	ld	[%l5], %l5
+	sethi	%hi(0x02000000), %l6
+	sll	%l4, 12, %l4
+	add	%l5, %l4, %l5
+	ld	[%l5], %l4
+	andcc	%l4, %l6, %g0
+	be	1f
+	 nop
+
+	b	linux_trap_ipi9_sun4m
+	 nop
+
+1:
+#endif
 	ENTER_IRQ
+
+#ifdef __SMP__
+	cmp	%l7, 13
+	bne	1f
+	 nop
+
+	/* This is where we catch the level 13 reschedule soft-IRQ. */
+	GET_PROCESSOR_MID(o3, o2)
+	set	C_LABEL(sun4m_interrupts), %l5
+	ld	[%l5], %o5
+	sethi	%hi(0x20000000), %o4
+	sll	%o3, 12, %o3
+	add	%o5, %o3, %o5
+	ld	[%o5], %o1		! read processor irq pending reg
+	andcc	%o1, %o4, %g0
+	be	1f
+	 nop
+
+	b	linux_trap_ipi13_sun4m
+	 nop
+
+1:	
+
+#endif
 
 	/* start atomic operation with respect to software interrupts */
 	sethi	%hi(C_LABEL(intr_count)), %l4
@@ -446,7 +363,9 @@ real_irq_entry:
 	 * to work around a MicroSPARC bug of sorts.
 	 */
 	or	%l0, PSR_PIL, %l4
+
 	wr	%l4, 0x0, %psr
+	WRITE_PAUSE
 	wr	%l4, PSR_ET, %psr
 	WRITE_PAUSE
 
@@ -469,13 +388,6 @@ rie_checkbh:
 	be	2f
 	 nop
 
-	/* do_bottom_half must run at normal kernel priority, ie. all
-	 * IRQ's on.
-	 */
-	rd	%psr, %g4
-	andn	%g4, PSR_PIL, %g4
-	wr	%g4, 0x0, %psr
-	WRITE_PAUSE
 	call	C_LABEL(do_bottom_half)	
 	 nop
 
@@ -507,7 +419,6 @@ bad_instruction:
 	call	C_LABEL(do_illegal_instruction)
 	 mov	%l0, %o3
 
-	LEAVE_SYSCALL
 	RESTORE_ALL
 
 	.align	4
@@ -525,7 +436,6 @@ priv_instruction:
 	call	C_LABEL(do_priv_instruction)
 	 mov	%l0, %o3
 
-	LEAVE_SYSCALL
 	RESTORE_ALL
 
 	/* This routine handles unaligned data accesses.
@@ -545,7 +455,6 @@ mna_handler:
 	call	C_LABEL(do_memaccess_unaligned)
 	 mov	%l0, %o3
 
-	LEAVE_SYSCALL
 	RESTORE_ALL
 
 	/* This routine handles floating point disabled traps. */
@@ -564,7 +473,6 @@ fpd_trap_handler:
 	call	C_LABEL(do_fpd_trap)
 	 mov	%l0, %o3
 
-	LEAVE_SYSCALL
 	RESTORE_ALL
 
 	/* This routine handles Floating Point Exceptions. */
@@ -594,7 +502,6 @@ fpe_trap_handler:
 	call	C_LABEL(do_fpe_trap)
 	 mov	%l0, %o3
 
-	LEAVE_SYSCALL
 	RESTORE_ALL
 
 	/* This routine handles Tag Overflow Exceptions. */
@@ -613,7 +520,6 @@ do_tag_overflow:
 	call	C_LABEL(handle_tag_overflow)
 	 mov	%l0, %o3
 
-	LEAVE_SYSCALL
 	RESTORE_ALL
 
 	/* This routine handles Watchpoint Exceptions. */
@@ -632,7 +538,6 @@ do_watchpoint:
 	call	C_LABEL(handle_watchpoint)
 	 mov	%l0, %o3
 
-	LEAVE_SYSCALL
 	RESTORE_ALL
 
 	/* This routine handles Register Access Exceptions. */
@@ -651,7 +556,6 @@ do_reg_access:
 	call	C_LABEL(handle_reg_access)
 	 mov	%l0, %o3
 
-	LEAVE_SYSCALL
 	RESTORE_ALL
 
 	/* This routine handles Co-Processor Disabled Exceptions. */
@@ -670,7 +574,6 @@ do_cp_disabled:
 	call	C_LABEL(handle_cp_disabled)
 	 mov	%l0, %o3
 
-	LEAVE_SYSCALL
 	RESTORE_ALL
 
 	/* This routine handles Unimplemented FLUSH Exceptions. */
@@ -689,7 +592,6 @@ do_bad_flush:
 	call	C_LABEL(handle_bad_flush)
 	 mov	%l0, %o3
 
-	LEAVE_SYSCALL
 	RESTORE_ALL
 
 	/* This routine handles Co-Processor Exceptions. */
@@ -708,7 +610,6 @@ do_cp_exception:
 	call	C_LABEL(handle_cp_exception)
 	 mov	%l0, %o3
 
-	LEAVE_SYSCALL
 	RESTORE_ALL
 
 	/* This routine handles Hardware Divide By Zero Exceptions. */
@@ -727,13 +628,13 @@ do_hw_divzero:
 	call	C_LABEL(handle_hw_divzero)
 	 mov	%l0, %o3
 
-	LEAVE_SYSCALL
 	RESTORE_ALL
 
 	.align	4
 	.globl	do_flush_windows
 do_flush_windows:
 	SAVE_ALL
+	ENTER_SYSCALL
 
 	wr	%l0, PSR_ET, %psr
 	WRITE_PAUSE
@@ -741,8 +642,6 @@ do_flush_windows:
 	andcc	%l0, PSR_PS, %g0
 	bne	dfw_kernel
 	 nop
-
-	ENTER_SYSCALL
 
 	call	C_LABEL(flush_user_windows)
 	 nop
@@ -753,13 +652,18 @@ do_flush_windows:
 	st	%l1, [%sp + REGWIN_SZ + PT_PC]
 	st	%l2, [%sp + REGWIN_SZ + PT_NPC]
 
-	LEAVE_SYSCALL
 	RESTORE_ALL
 
 	/* We get these for debugging routines using __builtin_return_address() */
 dfw_kernel:
 	FLUSH_ALL_KERNEL_WINDOWS
-	LEAVE_SYSCALL
+
+	/* Advance over the trap instruction. */
+	ld	[%sp + REGWIN_SZ + PT_NPC], %l1
+	add	%l1, 0x4, %l2
+	st	%l1, [%sp + REGWIN_SZ + PT_PC]
+	st	%l2, [%sp + REGWIN_SZ + PT_NPC]
+
 	RESTORE_ALL
 
 	/* The getcc software trap.  The user wants the condition codes from
@@ -830,25 +734,24 @@ linux_trap_nmi_sun4c:
 	call	C_LABEL(sparc_lvl15_nmi)
 	 add	%sp, REGWIN_SZ, %o0
 
-	LEAVE_SYSCALL
 	RESTORE_ALL
 
 #ifdef __SMP__
 
 	.align	4
-	.globl	linux_trap_ipi15_sun4m
-linux_trap_ipi15_sun4m:
-	SAVE_ALL
-
-	sethi	%hi(0x80000000), %o2
-	rd	%tbr, %o0
-	srl	%o0, 12, %o0
-	and	%o0, 3, %o0
-	set	C_LABEL(sun4m_interrupts), %o6
-	ld	[%o6], %o5
+	.globl	linux_trap_ipi9_sun4m
+linux_trap_ipi9_sun4m:
+	sethi	%hi(0x02000000), %o2
+	GET_PROCESSOR_MID(o0, o1)
+	set	C_LABEL(sun4m_interrupts), %l5
+	ld	[%l5], %o5
 	sll	%o0, 12, %o0
 	add	%o5, %o0, %o5
 	st	%o2, [%o5 + 4]
+	WRITE_PAUSE
+
+	ld	[%o5], %g0
+	WRITE_PAUSE
 
 	/* IRQ's off else we deadlock. */
 	or	%l0, PSR_PIL, %l4
@@ -861,7 +764,79 @@ linux_trap_ipi15_sun4m:
 	call	C_LABEL(smp_message_irq)
 	 nop
 
+	RESTORE_ALL_FASTIRQ
+
+	.align	4
+	.globl	linux_trap_ipi13_sun4m
+linux_trap_ipi13_sun4m:
+	/* NOTE: real_irq_entry saved state and grabbed klock already. */
+
+	/* start atomic operation with respect to software interrupts */
+	sethi	%hi(C_LABEL(intr_count)), %l4
+	ld	[%l4 + %lo(C_LABEL(intr_count))], %l5
+	add	%l5, 0x1, %l5
+	st	%l5, [%l4 + %lo(C_LABEL(intr_count))]
+
+	sethi	%hi(0x20000000), %o2
+	GET_PROCESSOR_MID(o0, o1)
+	set	C_LABEL(sun4m_interrupts), %l5
+	ld	[%l5], %o5
+	sll	%o0, 12, %o0
+	add	%o5, %o0, %o5
+	st	%o2, [%o5 + 4]
+	WRITE_PAUSE
+
+	ld	[%o5], %g0
+	WRITE_PAUSE
+
+	/* IRQ's off else we deadlock. */
+	or	%l0, PSR_PIL, %l4
+	wr	%l4, 0x0, %psr
+	WRITE_PAUSE
+
+	wr	%l4, PSR_ET, %psr
+	WRITE_PAUSE
+
+	call	C_LABEL(smp_reschedule_irq)
+	 nop
+
+	sethi	%hi(C_LABEL(intr_count)), %l4
+	ld	[%l4 + %lo(C_LABEL(intr_count))], %l5
+	sub	%l5, 0x1, %l5
+	st	%l5, [%l4 + %lo(C_LABEL(intr_count))]
+
+	LEAVE_IRQ
 	RESTORE_ALL
+
+	.align	4
+	.globl	linux_trap_ipi15_sun4m
+linux_trap_ipi15_sun4m:
+	SAVE_ALL
+
+	sethi	%hi(0x80000000), %o2
+	GET_PROCESSOR_MID(o0, o1)
+	set	C_LABEL(sun4m_interrupts), %l5
+	ld	[%l5], %o5
+	sll	%o0, 12, %o0
+	add	%o5, %o0, %o5
+	st	%o2, [%o5 + 4]
+	WRITE_PAUSE
+
+	ld	[%o5], %g0
+	WRITE_PAUSE
+
+	/* IRQ's off else we deadlock. */
+	or	%l0, PSR_PIL, %l4
+	wr	%l4, 0x0, %psr
+	WRITE_PAUSE
+
+	wr	%l4, PSR_ET, %psr
+	WRITE_PAUSE
+
+	call	C_LABEL(smp_message_irq)
+	 nop
+
+	RESTORE_ALL_FASTIRQ
 
 #endif
 
@@ -886,7 +861,6 @@ sun4c_fault:
 	call	C_LABEL(do_sparc_fault)
 	 add	%sp, REGWIN_SZ, %o0		/* pt_regs */
 
-	LEAVE_SYSCALL
 	RESTORE_ALL
 
 	.align	4
@@ -922,7 +896,6 @@ C_LABEL(srmmu_fault):
 	call	C_LABEL(do_sparc_fault)
 	 add	%sp, REGWIN_SZ, %o0	! arg1 = pt_regs ptr
 
-	LEAVE_SYSCALL
 	RESTORE_ALL
 
 	/* SunOS uses syscall zero as the 'indirect syscall' it looks
@@ -963,7 +936,6 @@ C_LABEL(sys_ptrace):
 	call	C_LABEL(do_ptrace)
 	 add	%sp, REGWIN_SZ, %o0
 
-	LEAVE_SYSCALL
 	RESTORE_ALL
 #endif
 
@@ -996,8 +968,6 @@ C_LABEL(sys_sigpause):
 	 add	%sp, REGWIN_SZ, %o1
 
 	/* We are returning to a signal handler. */
-
-	LEAVE_SYSCALL
 	RESTORE_ALL
 
 	.align	4
@@ -1008,8 +978,6 @@ C_LABEL(sys_sigsuspend):
 	 add	%sp, REGWIN_SZ, %o1
 
 	/* We are returning to a signal handler. */
-
-	LEAVE_SYSCALL
 	RESTORE_ALL
 
 	.align	4
@@ -1021,7 +989,6 @@ C_LABEL(sys_sigreturn):
 	/* We don't want to muck with user registers like a
 	 * normal syscall, just return.
 	 */
-	LEAVE_SYSCALL
 	RESTORE_ALL
 
 	/* Now that we have a real sys_clone, sys_fork() is
@@ -1099,8 +1066,9 @@ linux_sparc_syscall:
 	blu,a	1f
 	 sll	%g1, 2, %l4
 
+	set	C_LABEL(sys_ni_syscall), %l7
 	b	syscall_is_too_hard
-	 set	C_LABEL(sys_ni_syscall), %l7
+	 nop
 
 1:
 	ld	[%l7 + %l4], %l7
@@ -1163,7 +1131,6 @@ C_LABEL(ret_sys_call):
 	st	%l1, [%sp + REGWIN_SZ + PT_PC]
 	st	%l2, [%sp + REGWIN_SZ + PT_NPC]
 
-	LEAVE_SYSCALL
 	RESTORE_ALL
 
 	/* Solaris system calls enter here... */
@@ -1255,7 +1222,6 @@ solaris_is_too_hard:
 	st	%l1, [%sp + REGWIN_SZ + PT_PC]
 	st	%l2, [%sp + REGWIN_SZ + PT_NPC]
 
-	LEAVE_SYSCALL
 	RESTORE_ALL
 
 	/* {net, open}bsd system calls enter here... */
@@ -1349,7 +1315,6 @@ bsd_is_too_hard:
 	st	%l1, [%sp + REGWIN_SZ + PT_PC]
 	st	%l2, [%sp + REGWIN_SZ + PT_NPC]
 
-	LEAVE_SYSCALL
 	RESTORE_ALL
 
 /* Saving and restoring the FPU state is best done from lowlevel code.
@@ -1444,12 +1409,10 @@ C_LABEL(udelay):
 	call	.umul
 	 ld	[%o3 + %lo(C_LABEL(loops_per_sec))], %o1
 #else
-	rd	%tbr, %o1
-	srl	%o1, 10, %o1
-	and	%o1, 0xc, %o1
+	GET_PROCESSOR_OFFSET(o4)
 	set	C_LABEL(cpu_data), %o3
 	call	.umul
-	 ld	[%o3 + %o1], %o1
+	 ld	[%o3 + %o4], %o1
 #endif
 
 	cmp	%o1, 0x0

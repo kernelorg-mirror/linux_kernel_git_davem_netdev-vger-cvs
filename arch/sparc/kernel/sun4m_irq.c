@@ -28,11 +28,15 @@
 #include <asm/openprom.h>
 #include <asm/oplib.h>
 #include <asm/traps.h>
+#include <asm/smp.h>
 #include <asm/irq.h>
 #include <asm/io.h>
 
+static unsigned long dummy;
+
 extern int linux_num_cpus;
 struct sun4m_intregs *sun4m_interrupts;
+unsigned long *irq_rcvreg = &dummy;
 
 /* These tables only apply for interrupts greater than 15..
  * 
@@ -166,6 +170,7 @@ static void sun4m_lvl14_handler(int irq, void *dev_id, struct pt_regs * regs)
 {
 	volatile unsigned int clear;
     
+	printk("CPU[%d]: TOOK A LEVEL14!\n", smp_processor_id());
 	/* we do nothing with this at present
 	 * this is purely to prevent OBP getting its mucky paws
 	 * in linux.
@@ -241,6 +246,7 @@ static void sun4m_init_timers(void (*counter_fn)(int, void *, struct pt_regs *))
 	if(linux_num_cpus > 1) {
 		for(cpu = 0; cpu < 4; cpu++)
 			sun4m_timers->cpu_timers[cpu].l14_timer_limit = 0;
+		sun4m_interrupts->set = SUN4M_INT_E14;
 	} else {
 		sun4m_timers->cpu_timers[0].l14_timer_limit = 0;
 	}
@@ -297,8 +303,11 @@ void sun4m_init_IRQ(void)
 		 * Not sure, but writing here on SLAVIO systems may puke
 		 * so I don't do it unless there is more than 1 cpu.
 		 */
+#if 0
 		printk("Warning:"
 		       "sun4m multiple CPU interrupt code requires work\n");
+#endif
+		irq_rcvreg = &sun4m_interrupts->undirected_target;
 		sun4m_interrupts->undirected_target = 0;
 	}
 	enable_irq = sun4m_enable_irq;

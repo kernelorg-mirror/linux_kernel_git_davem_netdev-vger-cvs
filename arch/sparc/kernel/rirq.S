@@ -32,18 +32,6 @@ rirq_7win_patch4:	srl	%g2, 6, %g2
 rirq_7win_patch5:	and	%g1, 0x7f, %g1
 	/* END OF PATCH INSTRUCTIONS */
 
-	/* We need to check for a few things which are:
-	 * 1) The need to call schedule() because this
-	 *    processes quantum is up.
-	 * 2) Pending signals for this process, if any
-	 *    exist we need to call do_signal() to do
-	 *    the needy.
-	 *
-	 * Else we just check if the rett would land us
-	 * in an invalid window, if so we need to grab
-	 * it off the user/kernel stack first.
-	 */
-
 	.globl	ret_irq_entry, rirq_patch1, rirq_patch2
 	.globl	rirq_patch3, rirq_patch4, rirq_patch5
 ret_irq_entry:
@@ -53,7 +41,6 @@ ret_irq_entry:
 	 nop
 
 ret_irq_user:
-	ld	[%sp + REGWIN_SZ + PT_PSR], %t_psr
 	wr	%t_psr, 0x0, %psr
 	WRITE_PAUSE
 
@@ -151,7 +138,6 @@ ret_irq_unaligned_pc:
 	 nop
 
 ret_irq_kernel:
-	ld	[%sp + REGWIN_SZ + PT_PSR], %t_psr
 	wr	%t_psr, 0x0, %psr
 	WRITE_PAUSE
 

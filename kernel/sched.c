@@ -272,6 +272,34 @@ static inline int goodness(struct task_struct * p, struct task_struct * prev, in
 	return weight;
 }
 
+#if 0 /* XXX Davem SMP debugging hack XXX */
+static void sched_panic(void)
+{
+	struct task_struct *fw, *bw;
+	int ctr = 0;
+
+	printk("Run queues are fucked\n");
+	fw = &init_task;
+	printk("forward: ");
+	while(fw->next_run && fw->next_run != &init_task) {
+		printk("<%d>[%d,%s,%p] ", ctr++,
+		       fw->pid, fw->comm, fw->next_run);
+		fw = fw->next_run;
+	}
+	printk("\nbackward: ");
+	ctr=0;
+	bw = &init_task;
+	while(bw->prev_run && bw->prev_run != &init_task) {
+		printk("<%d>[%d,%s,%p] ", ctr++,
+		       bw->pid, bw->comm, bw->prev_run);
+		bw = bw->prev_run;
+		ctr++;
+	}
+	printk("\n");
+	panic("Run queues are in the prom...");
+}
+#endif
+
 /*
  *  'schedule()' is the scheduler function. It's a very simple and nice
  * scheduler: it's not perfect, but certainly works for most things.
@@ -291,9 +319,31 @@ asmlinkage void schedule(void)
 	int this_cpu=smp_processor_id();
 
 /* check alarm, wake up any interruptible tasks that have got a signal */
-
 	if (intr_count) {
-		printk("Aiee: scheduling in interrupt\n");
+		printk("AIEEE caller %p\n", __builtin_return_address(0));
+		printk("CPU [%d]: Aiee: scheduling in interrupt intr_count=%d\n",
+		       this_cpu, (int) intr_count);
+		printk("Active kernel processor = %d\n", active_kernel_processor);
+		for(c = 0; c < 4; c++) {
+			char *in;
+
+			if(smp_proc_in_lock == 0)
+				in = "NONE";
+			else if (smp_proc_in_lock[c] == 1)
+				in = "INTERRUPT";
+			else if (smp_proc_in_lock[c] == 2)
+				in = "SYSCALL";
+			else if (smp_proc_in_lock[c] == 3)
+				in = "INTERRUPT & SYSCALL";
+			else
+				in = "UNKNOWN!";
+
+			printk("CPU[%d]: cpu_number_map=%d proc_in_lock=%d[%s]",
+			       c, cpu_number_map[c], smp_proc_in_lock[c], in);
+			printk(" udelay_val=%d\n", cpu_data[c].udelay_val);
+		}
+		printk("loops_per_sec=%d kernel_flag=%x\n", loops_per_sec, kernel_flag);
+		panic("game over");
 		return;
 	}
 	if (bh_active & bh_mask) {
@@ -391,6 +441,18 @@ asmlinkage void schedule(void)
 			add_timer(&timer);
 		}
 		get_mmu_context(next);
+#if 0
+		cli();
+		printk("CPU[%d]: switch %s[%d] --> %s[%d] ", smp_processor_id(),
+		       prev->comm, prev->pid,
+		       next->comm, next->pid);
+		printk("scount=%d kcount=%d nld=%d pld=%d --> "
+		       "kcount=%d scount=%d\n",
+		       syscall_count, kernel_counter,
+		       next->lock_depth, syscall_count,
+		       (kernel_counter + (next->lock_depth - syscall_count)),
+		       next->lock_depth);
+#endif
 		switch_to(prev,next);
 		if (timeout)
 			del_timer(&timer);
@@ -942,6 +1004,8 @@ static void update_process_times(unsigned long ticks, unsigned long system)
 			smp_idle_count[i]++;
 #endif
 		p = current_set[i];
+		if(!p)
+			continue;
 		/*
 		 * Do we have a real process?
 		 */

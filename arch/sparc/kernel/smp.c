@@ -12,6 +12,7 @@
 
 #include <asm/delay.h>
 #include <asm/irq.h>
+#include <asm/bitops.h>
 #include <asm/page.h>
 #include <asm/pgtable.h>
 #include <asm/oplib.h>
@@ -30,15 +31,26 @@ extern __inline int max(int a,int b)
 extern ctxd_t *srmmu_ctx_table_phys;
 extern int linux_num_cpus;
 
+struct tlog {
+	unsigned long pc;
+	unsigned long psr;
+};
+
+struct tlog trap_log[4][256];
+unsigned long trap_log_ent[4] = { 0, 0, 0, 0, };
+
 extern void calibrate_delay(void);
+
+volatile unsigned long stuck_pc = 0;
 
 int smp_found_config = 0;
 unsigned long cpu_present_map = 0;
 int smp_num_cpus;
 int smp_threads_ready=0;
-unsigned char mid_xlate[NR_CPUS] = { 0, };
+unsigned char mid_xlate[NR_CPUS] = { 0, 0, 0, 0, };
 volatile unsigned long cpu_callin_map[NR_CPUS] = {0,};
-volatile unsigned long smp_invalidate_needed;
+volatile unsigned long smp_invalidate_needed[NR_CPUS] = { 0, };
+volatile unsigned long smp_spinning[NR_CPUS] = { 0, };
 struct cpuinfo_sparc cpu_data[NR_CPUS];
 int smp_top_cpu = 0;
 unsigned char boot_cpu_id = 0;
@@ -47,7 +59,7 @@ static volatile unsigned char smp_cpu_in_msg[NR_CPUS];
 static volatile unsigned long smp_msg_data;
 static volatile int smp_src_cpu;
 static volatile int smp_msg_id;
-volatile int cpu_number_map[NR_CPUS] = { 0, 1, 2, 3, };
+volatile int cpu_number_map[NR_CPUS];
 
 /* The only guarenteed locking primitive available on all Sparc
  * processors is 'ldstub [%reg + immediate], %dest_reg' which atomicly
@@ -57,8 +69,8 @@ volatile int cpu_number_map[NR_CPUS] = { 0, 1, 2, 3, };
  * instruction which is much better...
  */
 klock_t kernel_flag = KLOCK_CLEAR;
-unsigned char bitop_flag = KLOCK_CLEAR;
-unsigned char atom_flag = KLOCK_CLEAR;
+volatile unsigned char bitop_flag = KLOCK_CLEAR;
+volatile unsigned char atom_flag = KLOCK_CLEAR;
 volatile unsigned char active_kernel_processor = NO_PROC_ID;
 volatile unsigned long kernel_counter = 0;
 volatile unsigned long syscall_count = 0;
@@ -85,9 +97,37 @@ volatile unsigned long smp_process_available=0;
 #define SMP_PRINTK(x)
 #endif
 
-volatile int new_cpu_is_up = 0;
-
 static volatile int smp_commenced = 0;
+
+static char smp_buf[512];
+
+char *smp_info(void)
+{
+	sprintf(smp_buf,
+"        CPU0\t\tCPU1\t\tCPU2\t\tCPU3\n"
+"State: %s\t\t%s\t\t%s\t\t%s\n"
+"Lock:  %x\t\t%x\t\t%x\t\t%x\n"
+"\n"
+"klock: %x\n"
+"block: %x\n"
+"alock: %x\n",
+		(cpu_present_map & 1) ? ((active_kernel_processor == 0) ? "akp" : "online") : "offline",
+		(cpu_present_map & 2) ? ((active_kernel_processor == 1) ? "akp" : "online") : "offline",
+		(cpu_present_map & 4) ? ((active_kernel_processor == 2) ? "akp" : "online") : "offline",
+		(cpu_present_map & 8) ? ((active_kernel_processor == 3) ? "akp" : "online") : "offline",
+		smp_proc_in_lock[0], smp_proc_in_lock[1], smp_proc_in_lock[2],
+		smp_proc_in_lock[3], 
+		kernel_flag, bitop_flag, atom_flag);
+	return smp_buf;
+}
+
+static inline unsigned long swap(volatile unsigned long *ptr, unsigned long val)
+{
+	__asm__ __volatile__("swap [%1], %0\n\t" :
+			     "=&r" (val), "=&r" (ptr) :
+			     "0" (val), "1" (ptr));
+	return val;
+}
 
 /*
  *	The bootstrap kernel entry code has set these up. Save them for
@@ -96,9 +136,7 @@ static volatile int smp_commenced = 0;
 
 void smp_store_cpu_info(int id)
 {
-	struct cpuinfo_sparc *c=&cpu_data[id];
-
-	c->udelay_val = loops_per_sec; /* this is it on sparc. */
+	cpu_data[id].udelay_val = loops_per_sec; /* this is it on sparc. */
 }
 
 /*
@@ -124,15 +162,26 @@ void smp_callin(void)
 	int cpuid = smp_processor_id();
 
 	sti();
+	local_invalidate();
 	calibrate_delay();
 	smp_store_cpu_info(cpuid);
-	set_bit(cpuid, (unsigned long *)&cpu_callin_map[0]);
-	local_invalidate();
-	while(!smp_commenced)
-		barrier();
 	local_invalidate();
 
-	/* Return to start idling.  It's show time. */
+	/* Allow master to continue. */
+	set_bit(cpuid, (unsigned long *)&cpu_callin_map[0]);
+	while(!smp_commenced)
+		barrier();
+
+	/* Fix idle thread fields. */
+	current->mm->mmap->vm_page_prot = PAGE_SHARED;
+	current->mm->mmap->vm_start = KERNBASE;
+	current->mm->mmap->vm_end = init_task.mm->mmap->vm_end;
+}
+
+void cpu_panic(void)
+{
+	printk("CPU[%d]: Returns from cpu_idle!\n", smp_processor_id());
+	panic("SMP bolixed\n");
 }
 
 /*
@@ -144,27 +193,32 @@ static struct linux_prom_registers penguin_ctable;
 
 void smp_boot_cpus(void)
 {
-	unsigned long flags;
 	int cpucount = 0;
 	int i = 0;
+	int topper = 0;
 
 	printk("Entering SparclinuxMultiPenguin(SMP) Mode...\n");
 
 	penguin_ctable.which_io = 0;
 	penguin_ctable.phys_addr = (char *) srmmu_ctx_table_phys;
-	penguin_ctable.reg_size = 4;
+	penguin_ctable.reg_size = 0;
 
+	sti();
 	cpu_present_map |= (1 << smp_processor_id());
+	cpu_present_map = 0;
 	for(i=0; i < linux_num_cpus; i++)
 		cpu_present_map |= (1<<i);
-	mid_xlate[boot_cpu_id] = (linux_cpus[i].mid & ~8);
+	for(i=0; i < NR_CPUS; i++)
+		cpu_number_map[i] = -1;
+	mid_xlate[boot_cpu_id] = (linux_cpus[boot_cpu_id].mid & ~8);
 	active_kernel_processor = boot_cpu_id;
 	smp_store_cpu_info(boot_cpu_id);
+	local_invalidate();
 	if(linux_num_cpus == 1)
 		return;  /* Not an MP box. */
-	for(i = 0; i < 4; i++) {
+	for(i = 0; i < NR_CPUS; i++) {
 		if(i == boot_cpu_id) {
-			smp_top_cpu = max(smp_top_cpu, i);
+			topper = max(topper, i);
 			continue;
 		}
 		if(cpu_present_map & (1 << i)) {
@@ -172,10 +226,13 @@ void smp_boot_cpus(void)
 			unsigned long *entry = &sparc_cpu_startup;
 			int timeout;
 
+			/* See trampoline.S for details... */
 			entry += ((i-1) * 6);
 
 			/* whirrr, whirrr, whirrrrrrrrr... */
+			printk("Starting CPU %d at %p\n", i, entry);
 			mid_xlate[i] = (linux_cpus[i].mid & ~8);
+			local_invalidate();
 			prom_startcpu(linux_cpus[i].prom_node,
 				      &penguin_ctable, 0, (char *)entry);
 
@@ -188,7 +245,8 @@ void smp_boot_cpus(void)
 			if(cpu_callin_map[0]&(1<<i)) {
 				/* Another "Red Snapper". */
 				cpucount++;
-				smp_top_cpu = max(smp_top_cpu,i);
+				cpu_number_map[i] = i;
+				topper = max(topper,i);
 			} else {
 				printk("Penguin %d is stuck in the bottle.\n", i);
 			}
@@ -198,12 +256,13 @@ void smp_boot_cpus(void)
 			cpu_number_map[i] = -1;
 		}
 	}
+	local_invalidate();
 	if(cpucount == 0) {
 		printk("Error: only one Penguin found.\n");
 		cpu_present_map = (1 << smp_processor_id());
 	} else {
 		unsigned long bogosum = 0;
-		for(i = 0; i < 4; i++) {
+		for(i = 0; i < NR_CPUS; i++) {
 			if(cpu_present_map & (1 << i))
 				bogosum += cpu_data[i].udelay_val;
 		}
@@ -214,6 +273,7 @@ void smp_boot_cpus(void)
 		smp_activated = 1;
 		smp_num_cpus = cpucount + 1;
 	}
+	smp_top_cpu = topper;
 }
 
 static inline void send_ipi(unsigned long target_map, int irq)
@@ -245,6 +305,9 @@ void smp_message_pass(int target, int msg, unsigned long data, int wait)
 {
 	unsigned long target_map;
 	int p = smp_processor_id();
+	int irq = 15;
+	int stuck = 0;
+	int map, i, timeout;
 	static volatile int message_cpu = NO_PROC_ID;
 
 	/* During boot up send no messages. */
@@ -256,6 +319,7 @@ void smp_message_pass(int target, int msg, unsigned long data, int wait)
 	 * but is not critical.
 	 */
 	if(msg == MSG_RESCHEDULE) {
+		irq = 13;
 		if(smp_cpu_in_msg[p])
 			return;
 	}
@@ -280,21 +344,21 @@ void smp_message_pass(int target, int msg, unsigned long data, int wait)
 		smp_msg_data = data;
 	}
 
-#if 1
-	printk("SMP message pass #%d to %d of %d\n", p, msg, target);
+#if 0
+	printk("SMP message pass from cpu %d to cpu %d msg %d\n", p, target, msg);
 #endif
 
 	/* Set the target requirement. */
 	cpu_callin_map[0] = 0;
-	if(target == MSG_ALL_BUT_SELF)
-		target_map = (cpu_present_map & ~(1<<smp_src_cpu));
-	else if(target == MSG_ALL)
+	if(target == MSG_ALL_BUT_SELF) {
+		target_map = (cpu_present_map & ~(1<<p));
+	} else if(target == MSG_ALL)
 		target_map = cpu_present_map;
 	else
 		target_map = (1<<target);
 
 	/* Fire it off. */
-	send_ipi(target_map, 15);
+	send_ipi(target_map, irq);
 
 	switch(wait) {
 	case 1:
@@ -302,12 +366,78 @@ void smp_message_pass(int target, int msg, unsigned long data, int wait)
 			barrier();
 		break;
 	case 2:
+#ifdef _OLD_CRUFTY_WAY
 		while(smp_invalidate_needed)
 			barrier();
+#endif
+		stuck = 0;
+again:
+		map = 1;
+		timeout = 0;
+		while(map) {
+			map = 0;
+			for(i = 0; i <= smp_top_cpu; i++)
+				map |= smp_invalidate_needed[i];
+			timeout++;
+			if(timeout > 500000)
+				break;
+		}
+		/* XXX Must fix this bug... XXX */
+		if(map) {
+			printk("STUCK<%d>: tmap=%08lx irq=%d top=%d "
+			       "s0=%x s1=%x s2=%x s3=%x\n", smp_processor_id(),
+			       target_map, irq, smp_top_cpu,
+			       smp_invalidate_needed[0], smp_invalidate_needed[1],
+			       smp_invalidate_needed[2], smp_invalidate_needed[3]);
+			printk("STUCK<%d>: cpm = %08lx\n", smp_processor_id(),
+			       cpu_present_map);
+			printk("STUCK<%d>: sipr=%08lx pi0=%08lx pi1=%08lx pi2=%08lx "
+			       "pi3=%08lx\n", smp_processor_id(),
+			       sun4m_interrupts->tbt,
+			       sun4m_interrupts->cpu_intregs[0].tbt,
+			       sun4m_interrupts->cpu_intregs[1].tbt,
+			       sun4m_interrupts->cpu_intregs[2].tbt,
+			       sun4m_interrupts->cpu_intregs[3].tbt);
+			printk("STUCK<%d>: spinning %d %d %d %d\n",
+			       (int) smp_spinning[0],
+			       (int) smp_spinning[0],
+			       (int) smp_spinning[0],
+			       (int) smp_spinning[0]);
+			panic("CPU's are sick\n");
+			printk("Processors not responding, resending IPI\n");
+			stuck = 1;
+			send_ipi(target_map, irq);
+			goto again;
+		}
+		if(stuck)
+			printk("Got processors to respond this time\n");
 		break;
 	}
 	smp_cpu_in_msg[p]--;
 	message_cpu = NO_PROC_ID;
+}
+
+static volatile unsigned long release = 1;
+
+void smp_capture(void)
+{
+	unsigned long flags;
+
+	save_flags(flags); cli();
+	release = 0;
+	smp_message_pass(MSG_ALL_BUT_SELF, MSG_CAPTURE, 0, 1);
+	restore_flags(flags);
+}
+
+void smp_release(void)
+{
+	unsigned long flags;
+
+	save_flags(flags); cli();
+	release = 1;
+	while(cpu_callin_map[0])
+		barrier();
+	restore_flags(flags);
 }
 
 /*
@@ -319,18 +449,27 @@ void smp_message_pass(int target, int msg, unsigned long data, int wait)
 inline void smp_invalidate(void)
 {
 	unsigned long flags;
+	int i, me = smp_processor_id();
 
-	if(smp_activated &&
-	   smp_processor_id()!=active_kernel_processor)
-		panic("CPU #%d:Attempted invalidate IPI when not AKP(=%d)\n",
-		      smp_processor_id(),active_kernel_processor);
-
-#if 1
-	printk("SMI-");
+#if 0
+	printk("(%d", me);
 #endif
+	if(smp_activated &&
+	   me!=active_kernel_processor)
+		panic("CPU #%d:Attempted invalidate IPI when not AKP(=%d)\n",
+		      me, active_kernel_processor);
 
+#ifdef _OLD_CRUFTY_WAY
 	smp_invalidate_needed=cpu_present_map&~(1<<smp_processor_id());
+#endif
 	
+	for(i = 0; i <= smp_top_cpu; i++) {
+		if((i != me) && ((1<<i) & cpu_present_map))
+			smp_invalidate_needed[i] = 1;
+		else
+			smp_invalidate_needed[i] = 0;
+	}
+
 	save_flags(flags);
 	cli();
 	smp_message_pass(MSG_ALL_BUT_SELF, MSG_INVALIDATE_TLB, 0L, 2);
@@ -338,23 +477,14 @@ inline void smp_invalidate(void)
 	/* Flush the local TLB. */
 	local_invalidate();
 	restore_flags(flags);
-	
-	/* Completed. */
-	printk("SMID<%d> ", smp_processor_id());
+#if 0
+	printk(")");
+#endif
 }
 
 /* Reschedule call back. */
-static void smp_reschedule_irq(void)
+void smp_reschedule_irq(void)
 {
-#if 1
-	static int ct=0;
-	if(ct==0)
-	{
-		printk("Beginning scheduling on CPU#%d\n",smp_processor_id());
-		ct=1;
-	}
-#endif	
-
 	if(smp_processor_id() != active_kernel_processor)
 		panic("SMP Reschedule on CPU #%d, but #%d is active.\n",
 		      smp_processor_id(), active_kernel_processor);
@@ -362,37 +492,49 @@ static void smp_reschedule_irq(void)
 	need_resched=1;
 }
 
+/* Park a processor, we must watch for more IPI's to invalidate
+ * our cache's and TLB's.  We have to directly watch our interrupt
+ * registers becuase if we allowed interrupts to come in we'd lock.
+ * And also note we can only wait for "lock-less" IPI's and process
+ * those.
+ */
+static void park_processor(void)
+{
+	while(!release)
+		barrier();
+}
+
 /* Message call back. */
 void smp_message_irq(void)
 {
 	int i=smp_processor_id();
 
-#if 1
-	static int n=0;
-	if(n++<NR_CPUS)
-		printk("IPI %d->%d(%d,%ld)\n",smp_src_cpu,i,smp_msg_id,smp_msg_data);
-#endif
-
 	switch(smp_msg_id) {
-		/* A reschedule request. */
-	case MSG_RESCHEDULE:
-		smp_reschedule_irq();
-		break;
-
 		/* A TLB flush is needed. */
 	case MSG_INVALIDATE_TLB:
+#ifdef _OLD_CRUFTY_WAY
 		if(clear_bit(i,(unsigned long *)&smp_invalidate_needed))
 			local_invalidate();
 		set_bit(i, (unsigned long *)&cpu_callin_map[0]);
-		cpu_callin_map[0]|=1<<smp_processor_id();
+#endif
+		if(swap(&smp_invalidate_needed[i], 0))
+			local_invalidate();
 		break;
 			
 		/*
 		 *	Halt other CPU's for a panic or reboot
 		 */
 	case MSG_STOP_CPU:
+		sti();
 		while(1)
 			barrier();
+
+	case 4:
+		set_bit(i, (unsigned long *)&cpu_callin_map[0]);
+		park_processor();
+		clear_bit(i, (unsigned long *)&cpu_callin_map[0]);
+		break;
+
 	default:
 		printk("CPU #%d sent invalid cross CPU message to CPU #%d: %X(%lX).\n",
 		       smp_src_cpu,smp_processor_id(),smp_msg_id,smp_msg_data);

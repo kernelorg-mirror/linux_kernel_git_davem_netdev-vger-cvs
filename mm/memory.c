@@ -599,6 +599,9 @@ static void put_page(pte_t * page_table, pte_t pte)
 		return;
 	}
 /* no need for invalidate */
+#if 1 /* XXX bullshit XXX */
+	invalidate_all();
+#endif
 	set_pte(page_table, pte);
 }
 
@@ -634,6 +637,10 @@ unsigned long put_dirty_page(struct task_struct * tsk, unsigned long page, unsig
 		free_page(page);
 		return 0;
 	}
+#if 1
+	/* XXX bullshit XXX */
+	invalidate_all();
+#endif
 	set_pte(pte, pte_mkwrite(pte_mkdirty(mk_pte(page, PAGE_COPY))));
 /* no need for invalidate */
 	return page;
@@ -692,8 +699,9 @@ void do_wp_page(struct task_struct * tsk, struct vm_area_struct * vma,
 		if (new_page) {
 			if (mem_map[MAP_NR(old_page)].reserved)
 				++vma->vm_mm->rss;
-			invalidate_page(vma, address);
+			/* XXX switched these next two statements XXX */
 			copy_page(old_page,new_page);
+			invalidate_page(vma, address);
 			set_pte(page_table, pte_mkwrite(pte_mkdirty(mk_pte(new_page, vma->vm_page_prot))));
 			free_page(old_page);
 			return;
@@ -939,6 +947,9 @@ static inline void do_swap_page(struct task_struct * tsk,
 		page = pte_wrprotect(page);
 	++vma->vm_mm->rss;
 	++tsk->maj_flt;
+#if 1
+	invalidate_all();
+#endif
 	set_pte(page_table, page);
 	return;
 }

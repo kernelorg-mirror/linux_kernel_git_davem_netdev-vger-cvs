@@ -13,6 +13,7 @@
 #include <linux/kernel.h>
 #include <linux/resource.h>
 #include <linux/mm.h>
+#include <linux/smp.h>
 #include <linux/tty.h>
 #include <linux/malloc.h>
 

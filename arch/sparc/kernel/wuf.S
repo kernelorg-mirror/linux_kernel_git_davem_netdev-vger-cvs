@@ -1,4 +1,4 @@
-/* $Id: wuf.S,v 1.21 1996-03-07 06:27:12 davem Exp $
+/* $Id: wuf.S,v 1.22 1996-04-03 02:15:13 davem Exp $
  * wuf.S: Window underflow trap handler for the Sparc.
  *
  * Copyright (C) 1995 David S. Miller
@@ -9,8 +9,10 @@
 #include <asm/page.h>
 #include <asm/ptrace.h>
 #include <asm/psr.h>
+#include <asm/smp.h>
 #include <asm/asi.h>
 #include <asm/winmacro.h>
+#include <asm/asmmacro.h>
 
 /* Just like the overflow handler we define macros for registers
  * with fixed meanings in this routine.
@@ -177,6 +179,8 @@ fwin_user_stack_is_bolixed:
 	LOAD_CURRENT(twin_tmp1, g1)
 	st	%g5, [%twin_tmp1 + THREAD_UMASK]	! one live user window still
 	st	%g0, [%twin_tmp1 + THREAD_W_SAVED]	! no windows in the buffer
+
+	ENTER_SYSCALL
 
 	wr	%t_psr, PSR_ET, %psr			! enable traps
 	WRITE_PAUSE

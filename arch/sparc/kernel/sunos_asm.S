@@ -1,4 +1,4 @@
-/* $Id: sunos_asm.S,v 1.11 1996-03-23 02:39:16 davem Exp $
+/* $Id: sunos_asm.S,v 1.12 1996-04-03 02:14:57 davem Exp $
  * sunos_asm.S: SunOS system calls which must have a low-level
  *              entry point to operate correctly.
  *
@@ -18,7 +18,6 @@
 	/* SunOS getpid() returns pid in %o0 and ppid in %o1 */
 	.globl	C_LABEL(sunos_getpid)
 C_LABEL(sunos_getpid):
-	mov	%o7, %l5
 	call	C_LABEL(sys_getpid)
 	 nop
 
@@ -29,13 +28,12 @@ C_LABEL(sunos_getpid):
 
 	st	%o0, [%sp + REGWIN_SZ + PT_I1]
 
-	jmp	%l5 + 0x8
+	b	C_LABEL(ret_sys_call)
 	 nop
 
 	/* SunOS getuid() returns uid in %o0 and euid in %o1 */
 	.globl	C_LABEL(sunos_getuid)
 C_LABEL(sunos_getuid):
-	mov	%o7, %l5
 	call	C_LABEL(sys_getuid)
 	 nop
 
@@ -46,13 +44,12 @@ C_LABEL(sunos_getuid):
 
 	st	%o0, [%sp + REGWIN_SZ + PT_I1]
 
-	jmp	%l5 + 0x8
+	b	C_LABEL(ret_sys_call)
 	 nop
 
 	/* SunOS getgid() returns gid in %o0 and egid in %o1 */
 	.globl	C_LABEL(sunos_getgid)
 C_LABEL(sunos_getgid):
-	mov	%o7, %l5
 	call	C_LABEL(sys_getgid)
 	 nop
 
@@ -63,7 +60,7 @@ C_LABEL(sunos_getgid):
 
 	st	%o0, [%sp + REGWIN_SZ + PT_I1]
 
-	jmp	%l5 + 0x8
+	b	C_LABEL(ret_sys_call)
 	 nop
 
 	/* SunOS's execv() call only specifies the argv argument, the
@@ -71,13 +68,12 @@ C_LABEL(sunos_getgid):
 	 */
 	.globl	C_LABEL(sunos_execv)
 C_LABEL(sunos_execv):
-	mov	%o7, %l5
 	st	%g0, [%sp + REGWIN_SZ + PT_I2]
 
 	call	C_LABEL(sparc_execve)
 	 add	%sp, REGWIN_SZ, %o0
 
-	jmp	%l5 + 0x8
+	b	C_LABEL(ret_sys_call)
 	 nop
 
 	 

@@ -13,6 +13,7 @@
 #include <linux/kernel.h>
 #include <linux/sched.h>
 #include <linux/delay.h>
+#include <linux/smp.h>
 
 asmlinkage void sys_sync(void);	/* it's really int */
 extern void hard_reset_now(void);
@@ -50,6 +51,9 @@ NORET_TYPE void panic(const char * fmt, ...)
 
 	do_unblank_screen();
 
+#ifdef __SMP__
+	smp_message_pass(MSG_ALL_BUT_SELF, MSG_STOP_CPU, 0, 0);
+#endif
 	if (panic_timeout > 0)
 	{
 		/*
@@ -61,6 +65,7 @@ NORET_TYPE void panic(const char * fmt, ...)
 			udelay(1000);
 		hard_reset_now();
 	}
+	sti();
 	for(;;);
 }
 

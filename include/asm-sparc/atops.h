@@ -7,12 +7,12 @@
 
 #ifdef __SMP__
 
-extern __inline unsigned char ldstub(volatile unsigned char *lock)
+extern __inline volatile unsigned char ldstub(volatile unsigned char *lock)
 {
-	unsigned char retval;
+	volatile unsigned char retval;
 
 	__asm__ __volatile__("ldstub [%1], %0\n\t" :
-			     "=r" (retval) :
+			     "=&r" (retval) :
 			     "r" (lock));
 	return retval;
 }

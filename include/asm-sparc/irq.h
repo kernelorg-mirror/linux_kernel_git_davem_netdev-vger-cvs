@@ -1,4 +1,4 @@
-/* $Id: irq.h,v 1.11 1996-03-27 02:43:09 davem Exp $
+/* $Id: irq.h,v 1.12 1996-04-03 02:17:34 davem Exp $
  * irq.h: IRQ registers on the Sparc.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -122,7 +122,5 @@ extern struct sun4m_intregs *sun4m_interrupts;
 #define	SUN4M_INT_SBUSBITS	0x00003F80	  /* sbus int bits */
 
 #define SUN4M_INT_SBUS(x)	(1 << (x+7))
-
-/* XXX add cross-cpu ipi functions XXX */
 
 #endif

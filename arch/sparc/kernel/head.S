@@ -1,4 +1,4 @@
-/* $Id: head.S,v 1.54 1996-03-27 02:42:25 davem Exp $
+/* $Id: head.S,v 1.55 1996-04-03 02:14:26 davem Exp $
  * head.S: The initial boot code for the Sparc port of Linux.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -870,11 +870,6 @@ sun4c_continue_boot:
 		set	C_LABEL(init_task), %g4
 		set	C_LABEL(current_set), %g2
 		st	%g4, [%g2]
-#ifdef __SMP__
-		st	%g4, [%g2 + 0x4]
-		st	%g4, [%g2 + 0x8]
-		st	%g4, [%g2 + 0xc]
-#endif
 
 		set	C_LABEL(bootup_kernel_stack), %g3
 		st	%g3, [%g4 + TASK_KSTACK_PG]
@@ -939,6 +934,17 @@ sun4c_continue_boot:
 		PATCH_INSN(rtrap_7win_patch4, rtrap_patch4)
 		PATCH_INSN(rtrap_7win_patch5, rtrap_patch5)
 
+#ifdef __SMP__
+
+		/* Patch for returning from an ipi... */
+		PATCH_INSN(rirq_7win_patch1, rirq_patch1)
+		PATCH_INSN(rirq_7win_patch2, rirq_patch2)
+		PATCH_INSN(rirq_7win_patch3, rirq_patch3)
+		PATCH_INSN(rirq_7win_patch4, rirq_patch4)
+		PATCH_INSN(rirq_7win_patch5, rirq_patch5)
+
+#endif
+
 2:		
 		sethi	%hi( C_LABEL(nwindows) ), %g4
 		st	%g3, [%g4 + %lo( C_LABEL(nwindows) )]	! store final value
@@ -954,6 +960,8 @@ sun4c_continue_boot:
 		/* Finally, turn on traps so that we can call c-code. */
 		rd	%psr, %g3
 		wr	%g3, 0x0, %psr
+		WRITE_PAUSE
+
 		wr	%g3, PSR_ET, %psr
 		WRITE_PAUSE
 

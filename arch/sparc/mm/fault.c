@@ -1,13 +1,17 @@
-/* $Id: fault.c,v 1.58 1996-03-27 02:42:47 davem Exp $
+/* $Id: fault.c,v 1.59 1996-04-03 02:15:20 davem Exp $
  * fault.c:  Page fault handlers for the Sparc.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
  */
 
+#include <asm/head.h>
+
 #include <linux/string.h>
 #include <linux/types.h>
 #include <linux/ptrace.h>
 #include <linux/mman.h>
+#include <linux/tasks.h>
+#include <linux/smp.h>
 #include <linux/signal.h>
 #include <linux/mm.h>
 
@@ -20,12 +24,9 @@
 #include <asm/memreg.h>
 #include <asm/openprom.h>
 #include <asm/oplib.h>
+#include <asm/smp.h>
 #include <asm/traps.h>
 #include <asm/kdebug.h>
-
-#ifdef __SMP__
-#include <asm/smp_lock.h>
-#endif
 
 #define ELEMENTS(arr) (sizeof (arr)/sizeof (arr[0]))
 
@@ -133,8 +134,9 @@ asmlinkage void do_sparc_fault(struct pt_regs *regs, int text_fault, int write,
 	int from_user = !(regs->psr & PSR_PS);
 
 #if 0
-	printk("f<pid=%d,tf=%d,wr=%d,addr=%08lx",
-	       current->pid, text_fault, write, address);
+	printk("CPU[%d]: f<pid=%d,tf=%d,wr=%d,addr=%08lx",
+	       smp_processor_id(), current->pid, text_fault,
+	       write, address);
 	printk(",pc=%08lx>\n", regs->pc);
 #endif
 
@@ -147,8 +149,15 @@ asmlinkage void do_sparc_fault(struct pt_regs *regs, int text_fault, int write,
 	 * we'd fault recursively until all our stack is gone. ;-(
 	 */
 	if(!from_user && address >= KERNBASE) {
+#ifdef __SMP__
+		printk("CPU[%d]: Kernel faults at addr=%08lx\n",
+		       smp_processor_id(), address);
+		while(1)
+			;
+#else
 		quick_kernel_fault(address);
 		return;
+#endif
 	}
 
 	vma = find_vma(current, address);
@@ -236,41 +245,23 @@ void window_overflow_fault(void)
 {
 	unsigned long sp = current->tss.rwbuf_stkptrs[0];
 
-#ifdef __SMP__
-	lock_kernel();
-#endif
 	if(((sp + 0x38) & PAGE_MASK) != (sp & PAGE_MASK))
 		force_user_fault(sp + 0x38, 1);
 	force_user_fault(sp, 1);
-#ifdef __SMP__
-	unlock_kernel();
-#endif
 }
 
 void window_underflow_fault(unsigned long sp)
 {
-#ifdef __SMP__
-	lock_kernel();
-#endif
 	if(((sp + 0x38) & PAGE_MASK) != (sp & PAGE_MASK))
 		force_user_fault(sp + 0x38, 0);
 	force_user_fault(sp, 0);
-#ifdef __SMP__
-	unlock_kernel();
-#endif
 }
 
 void window_ret_fault(struct pt_regs *regs)
 {
 	unsigned long sp = regs->u_regs[UREG_FP];
 
-#ifdef __SMP__
-	lock_kernel();
-#endif
 	if(((sp + 0x38) & PAGE_MASK) != (sp & PAGE_MASK))
 		force_user_fault(sp + 0x38, 0);
 	force_user_fault(sp, 0);
-#ifdef __SMP__
-	unlock_kernel();
-#endif
 }

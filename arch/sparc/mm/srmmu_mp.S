@@ -26,11 +26,12 @@ C_LABEL(hyper_invalidate_low):
 	/* Now the on-chip ICACHE. */
 	sta	%g0, [%g0] ASI_M_FLUSH_IWHOLE
 
-	mov	0x400, %l4
-
 	/* Flush the TLB and return. */
-	jmpl	%l6, %g0
-	 sta	%g0, [%l4] ASI_M_FLUSH_PROBE
+	mov	0x400, %l4
+	sta	%g0, [%l4] ASI_M_FLUSH_PROBE
+
+	jmpl	%l6 + 0x8, %g0
+	 nop
 
 	.globl	C_LABEL(viking_invalidate_low)
 C_LABEL(viking_invalidate_low):
@@ -40,8 +41,10 @@ C_LABEL(viking_invalidate_low):
 
 	/* Flush the TLB and return. */
 	mov	0x400, %l4
-	jmpl	%l6, %g0
-	 sta	%g0, [%l4] ASI_M_FLUSH_PROBE
+	sta	%g0, [%l4] ASI_M_FLUSH_PROBE
+
+	jmpl	%l6 + 0x8, %g0
+	 nop
 
 	/* XXX Write the Cypress when I get access to
 	 * XXX some modules, poke mossip real hard until

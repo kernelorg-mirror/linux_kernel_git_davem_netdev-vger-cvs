@@ -1,4 +1,4 @@
-/* $Id: unistd.h,v 1.16 1995-12-29 23:14:26 miguel Exp $ */
+/* $Id: unistd.h,v 1.17 1996-04-03 02:17:58 davem Exp $ */
 #ifndef _SPARC_UNISTD_H
 #define _SPARC_UNISTD_H
 
@@ -405,11 +405,11 @@ return -1; \
  * some others too.
  */
 #define __NR__exit __NR_exit
-/* static inline _syscall0(int,idle) */
+static inline _syscall0(int,idle)
 static inline _syscall0(int,fork)
 static inline _syscall2(int,clone,unsigned long,flags,char *,ksp)
 static inline _syscall0(int,pause)
-/* static inline _syscall0(int,setup) */
+static inline _syscall0(int,setup)
 static inline _syscall0(int,sync)
 static inline _syscall0(pid_t,setsid)
 static inline _syscall3(int,write,int,fd,const char *,buf,off_t,count)
@@ -420,24 +420,9 @@ static inline _syscall1(int,close,int,fd)
 static inline _syscall1(int,_exit,int,exitcode)
 static inline _syscall3(pid_t,waitpid,pid_t,pid,int *,wait_stat,int,options)
 
-extern void sys_idle(void);
-static inline void idle(void)
-{
-	sys_idle();
-}
-
-extern int sys_setup(void);
-static inline int setup(void)
-{
-	return sys_setup();
-}
-
-extern int sys_waitpid(int, int *, int);
 static inline pid_t wait(int * wait_stat)
 {
-	long retval;
-	retval = waitpid(-1,wait_stat,0);
-	return retval;
+	return waitpid(-1,wait_stat,0);
 }
 
 /*

@@ -13,7 +13,7 @@
 
 #ifdef __SMP__
 
-extern unsigned char atom_flag;
+extern volatile unsigned char atom_flag;
 
 extern __inline__ void ALOCK_ACQUIRE(void)
 {
@@ -23,7 +23,7 @@ extern __inline__ void ALOCK_ACQUIRE(void)
 #ifdef __SMP_PROF__		
 			smp_spins[smp_processor_id()]++;
 #endif			
-		} while(atom_flag == 0xff);
+		} while(atom_flag);
 	}
 	/* XXX STBAR needed here? XXX */
 	/* Got it. */

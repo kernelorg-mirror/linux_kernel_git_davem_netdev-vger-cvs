@@ -1,4 +1,4 @@
-/*  $Id: process.c,v 1.44 1996-03-27 02:42:30 davem Exp $
+/*  $Id: process.c,v 1.45 1996-04-03 02:14:35 davem Exp $
  *  linux/arch/sparc/kernel/process.c
  *
  *  Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -38,10 +38,12 @@ extern void fpsave(unsigned long *, unsigned long *, void *, unsigned long *);
 
 int active_ds = USER_DS;
 
+#ifndef __SMP__
+
 /*
  * the idle loop on a Sparc... ;)
  */
-asmlinkage void sys_idle(void)
+asmlinkage int sys_idle(void)
 {
 	if (current->pid != 0)
 		return -EPERM;
@@ -51,9 +53,24 @@ asmlinkage void sys_idle(void)
 	for (;;) {
 		schedule();
 	}
+	return 0;
 }
 
-#ifdef __SMP__
+#else
+
+/*
+ * the idle loop on a SparcMultiPenguin...
+ */
+asmlinkage int sys_idle(void)
+{
+	if (current->pid != 0)
+		return -EPERM;
+
+	/* endless idle loop with no priority at all */
+	current->counter = -100;
+	schedule();
+	return 0;
+}
 
 /* This is being executed in task 0 'user space'. */
 int cpu_idle(void *unused)
@@ -63,21 +80,26 @@ int cpu_idle(void *unused)
                 	continue;
                 while(0x80000000 & smp_process_available)
 			barrier();
-	        cli();
+		cli();
+#ifdef _OLD_CRUFTY_WAY
                 while(set_bit(31,&smp_process_available))
                 	while(test_bit(31,&smp_process_available)) {
                 	/* Oops.. This is kind of important in some cases... */
                 	if(clear_bit(smp_processor_id(), &smp_invalidate_needed))
                 		local_invalidate();
+
                 }
+#endif
+                while(set_bit(31,&smp_process_available))
+			barrier();
                 if (0==(0x7fffffff & smp_process_available)) {
                         clear_bit(31,&smp_process_available);
-                        sti();
+			sti();
                         continue;
                 }
                 smp_process_available--;
                 clear_bit(31,&smp_process_available);
-                sti();
+		sti();
 		idle();
 	}
 }

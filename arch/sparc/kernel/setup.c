@@ -1,4 +1,4 @@
-/*  $Id: setup.c,v 1.58 1996-03-24 20:20:53 davem Exp $
+/*  $Id: setup.c,v 1.59 1996-04-03 02:14:46 davem Exp $
  *  linux/arch/sparc/kernel/setup.c
  *
  *  Copyright (C) 1995  David S. Miller (davem@caip.rutgers.edu)
@@ -13,6 +13,7 @@
 #include <linux/ptrace.h>
 #include <linux/malloc.h>
 #include <linux/ldt.h>
+#include <linux/smp.h>
 #include <linux/user.h>
 #include <linux/a.out.h>
 #include <linux/tty.h>
@@ -80,7 +81,7 @@ void prom_sync_me(void)
         console_restore_palette ();
 	prom_printf("PROM SYNC COMMAND...\n");
 	show_free_areas();
-	if(current != task[0]) {
+	if(current->pid != 0) {
 		sti();
 		sys_sync();
 		cli();
@@ -201,12 +202,14 @@ void setup_arch(char **cmdline_p,
 {
 	int total, i, panic_stuff[2], packed;
 
+#if 0
 	/* Always reboot on panic, but give 5 seconds to hit L1-A
 	 * and look at debugging info if desired.
 	 */
 	panic_stuff[0] = 1;
 	panic_stuff[1] = 5;
 	panic_setup(0, panic_stuff);
+#endif
 
 	sparc_ttable = (struct tt_entry *) &start;
 
@@ -328,6 +331,8 @@ asmlinkage int sys_ioperm(unsigned long from, unsigned long num, int on)
 extern char *sparc_cpu_type[];
 extern char *sparc_fpu_type[];
 
+extern char *smp_info(void);
+
 int get_cpuinfo(char *buffer)
 {
 	int cpuid=get_cpuid();
@@ -337,8 +342,19 @@ int get_cpuinfo(char *buffer)
             "promlib\t\t: Version %d Revision %d\n"
             "type\t\t: %s\n"
             "Elf Support\t: %s\n"   /* I can't remember when I do --ralp */
+#ifndef __SMP__
             "BogoMips\t: %lu.%02lu\n"
-	    "%s",
+#else
+	    "Cpu0Bogo\t: %lu.%02lu\n"
+	    "Cpu1Bogo\t: %lu.%02lu\n"
+	    "Cpu2Bogo\t: %lu.%02lu\n"
+	    "Cpu3Bogo\t: %lu.%02lu\n"
+#endif
+	    "%s"
+#ifdef __SMP__
+	    "%s"
+#endif
+	    ,
             sparc_cpu_type[cpuid],
             sparc_fpu_type[cpuid],
             romvec->pv_romvers, prom_rev,
@@ -348,8 +364,18 @@ int get_cpuinfo(char *buffer)
 #else
             "no",
 #endif
+#ifndef __SMP__
             loops_per_sec/500000, (loops_per_sec/5000) % 100,
+#else
+	    cpu_data[0].udelay_val/500000, (cpu_data[0].udelay_val/5000)%100,
+	    cpu_data[1].udelay_val/500000, (cpu_data[1].udelay_val/5000)%100,
+	    cpu_data[2].udelay_val/500000, (cpu_data[2].udelay_val/5000)%100,
+	    cpu_data[3].udelay_val/500000, (cpu_data[3].udelay_val/5000)%100,
+#endif
 	    mmu_info()
+#ifdef __SMP__
+	    , smp_info()
+#endif
             );
 
 }

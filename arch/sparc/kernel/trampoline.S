@@ -1,4 +1,4 @@
-/* $Id: trampoline.S,v 1.2 1996-03-27 02:42:39 davem Exp $
+/* $Id: trampoline.S,v 1.3 1996-04-03 02:15:05 davem Exp $
  * mp.S:  Multiprocessor low-level routines on the Sparc.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -8,6 +8,7 @@
 #include <asm/head.h>
 #include <asm/psr.h>
 #include <asm/asi.h>
+#include <asm/ptrace.h>
 #include <asm/vaddrs.h>
 #include <asm/contregs.h>
 
@@ -39,21 +40,22 @@ cpu2_startup:
 	 nop	
 
 cpu3_startup:
-	set	%hi(C_LABEL(trapbase_cpu3)), %g7
+	sethi	%hi(C_LABEL(trapbase_cpu3)), %g7
 	or	%g7, %lo(C_LABEL(trapbase_cpu3)), %g7
 	sethi	%hi(C_LABEL(cpu3_stack)), %g6
 	or	%g6, %lo(C_LABEL(cpu3_stack)), %g6
 	b	1f
 	 nop	
 
-	/* Set up a sane %psr -- PIL<0xf> S<0x1> PS<0x1> CWP<0x0> */
 1:
+	/* Set up a sane %psr -- PIL<0xf> S<0x1> PS<0x1> CWP<0x0> */
 	set	(PSR_PIL | PSR_S | PSR_PS), %g1
 	wr	%g1, 0x0, %psr		! traps off though
 	WRITE_PAUSE
 
 	/* Our %wim is one behind CWP */
-	wr	%g0, 0x2, %wim
+	mov	2, %g1
+	wr	%g1, 0x0, %wim
 	WRITE_PAUSE
 
 	/* This identifies "this cpu". */
@@ -63,9 +65,7 @@ cpu3_startup:
 	/* Give ourselves a stack. */
 	set	0x2000, %g5
 	add	%g6, %g5, %g6		! end of stack
-	sub	%g6, (96+80), %g6	! set up a frame
-	andn	%g6, 0x7, %g6
-	or	%g6, 0x0, %sp
+	sub	%g6, REGWIN_SZ, %sp
 	mov	0, %fp
 
 	/* Turn on traps (PSR_ET). */
@@ -80,13 +80,11 @@ cpu3_startup:
 	 nop
 
 	/* Start this processor. */
-	call	C_LABEL(start_secondary)
+	call	C_LABEL(smp_callin)
 	 nop
 
-	/* Done... This cpu should me spinning in a test loop.
-	 * If execution gets here, something really bad happened.
-	 */
-1:
-	b	1b
-	 nop
+	call	C_LABEL(cpu_idle)
+	 mov	0, %o0
 
+	call	C_LABEL(cpu_panic)
+	 nop

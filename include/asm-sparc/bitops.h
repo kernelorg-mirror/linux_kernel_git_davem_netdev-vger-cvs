@@ -1,4 +1,4 @@
-/* $Id: bitops.h,v 1.20 1996-03-27 02:43:07 davem Exp $
+/* $Id: bitops.h,v 1.21 1996-04-03 02:17:28 davem Exp $
  * bitops.h: Bit string operations on the Sparc.
  *
  * Copyright 1995, David S. Miller (davem@caip.rutgers.edu).
@@ -19,7 +19,7 @@
 
 #define SMPVOL volatile
 
-extern unsigned char bitop_flag;
+extern volatile unsigned char bitop_flag;
 
 extern __inline__ void BLOCK_ACQUIRE(void)
 {
@@ -29,7 +29,7 @@ extern __inline__ void BLOCK_ACQUIRE(void)
 #ifdef __SMP_PROF__		
 			smp_spins[smp_processor_id()]++;
 #endif			
-		} while(bitop_flag == 0xff);
+		} while(bitop_flag);
 	}
 	/* XXX STBAR needed here? XXX */
 	/* Got it. */

@@ -34,7 +34,7 @@ extern __inline void lock_kernel(void)
 			if(test_bit(proc, (unsigned long *)&smp_invalidate_needed))
 				if(clear_bit(proc, (unsigned long *)&smp_invalidate_needed))
 					local_invalidate();
-		} while(kernel_flag == KLOCK_HELD); /* Don't lock the bus more than we have to. */
+		} while(kernel_flag); /* Don't lock the bus more than we have to. */
 	}
 	active_kernel_processor = proc;
 	kernel_counter++;
