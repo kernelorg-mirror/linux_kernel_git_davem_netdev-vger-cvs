@@ -1,5 +1,5 @@
 /*
- *  $Id: init.c,v 1.106 1998/06/01 01:57:50 paulus Exp $
+ *  $Id: init.c,v 1.107 1998/06/07 21:41:57 geert Exp $
  *
  *  PowerPC version 
  *    Copyright (C) 1995-1996 Gary Thomas (gdt@linuxppc.org)
@@ -127,19 +127,20 @@ void __bad_pte(pmd_t *pmd)
 
 pte_t *get_pte_slow(pmd_t *pmd, unsigned long offset)
 {
-        pte_t *pte;
+        pte_t *pte/* = (pte_t *) __get_free_page(GFP_KERNEL)*/;
 
-        pte = (pte_t *) __get_free_page(GFP_KERNEL);
         if (pmd_none(*pmd)) {
+		if ( (pte = (pte_t *) get_zero_page_fast()) == NULL  )
+			if ((pte = (pte_t *) __get_free_page(GFP_KERNEL)))
+				clear_page((unsigned long)pte);
                 if (pte) {
-                        clear_page((unsigned long)pte);
                         pmd_val(*pmd) = (unsigned long)pte;
                         return pte + offset;
                 }
 		pmd_val(*pmd) = (unsigned long)BAD_PAGETABLE;
                 return NULL;
         }
-        free_page((unsigned long)pte);
+        /*free_page((unsigned long)pte);*/
         if (pmd_bad(*pmd)) {
                 __bad_pte(pmd);
                 return NULL;
