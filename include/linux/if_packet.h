@@ -27,6 +27,7 @@ struct sockaddr_ll
 #define PACKET_OTHERHOST	3		/* To someone else 	*/
 #define PACKET_OUTGOING		4		/* Originated by us	*/
 #define PACKET_LOOPBACK		5
+#define PACKET_FASTROUTE	6
 
 /* Packet socket options */
 

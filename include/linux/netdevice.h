@@ -126,6 +126,15 @@ struct net_device_stats
 	
 };
 
+#ifdef CONFIG_NET_FASTROUTE
+struct net_fastroute_stats
+{
+	int		hits;
+	int		succeed;
+	int		deferred;
+};
+#endif
+
 /* Media selection options. */
 enum {
         IF_PORT_UNKNOWN = 0,
@@ -279,6 +288,13 @@ struct device
 	int			(*hard_header_parse)(struct sk_buff *skb,
 						     unsigned char *haddr);
 	int			(*neigh_setup)(struct neighbour *n);
+	int			(*accept_fastpath)(struct device *, struct dst_entry*);
+
+#ifdef CONFIG_NET_FASTROUTE
+#define NETDEV_FASTROUTE_HMASK 0xF
+	/* Semi-private data. Keep it at the end of device struct. */
+	struct dst_entry	*fastpath[NETDEV_FASTROUTE_HMASK+1];
+#endif
 };
 
 
@@ -405,6 +421,12 @@ extern int		netdev_dropping;
 extern int		netdev_max_backlog;
 extern atomic_t		netdev_rx_dropped;
 extern unsigned long	netdev_fc_xoff;
+#ifdef CONFIG_NET_FASTROUTE
+extern int		netdev_fastroute;
+extern int		netdev_fastroute_obstacles;
+extern void		dev_clear_fastroute(struct device *dev);
+extern struct net_fastroute_stats dev_fastroute_stat;
+#endif
 
 
 #endif /* __KERNEL__ */

@@ -5,7 +5,7 @@
  *
  *		The IP forwarding functionality.
  *		
- * Version:	$Id: ip_forward.c,v 1.34 1997-12-13 21:52:51 kuznet Exp $
+ * Version:	$Id: ip_forward.c,v 1.35 1997-12-17 20:14:13 kuznet Exp $
  *
  * Authors:	see ip.c
  *
@@ -150,6 +150,8 @@ int ip_forward(struct sk_buff *skb)
 			struct sk_buff *skb2;
 			skb2 = skb_realloc_headroom(skb, (dev2->hard_header_len + 15)&~15);
 			kfree_skb(skb, FREE_WRITE);
+			if (skb2 == NULL)
+				return -1;
 			skb = skb2;
 		}
 		if (ip_do_nat(skb)) {
@@ -273,6 +275,13 @@ skip_call_fw_firewall:
 	ip_statistics.IpForwDatagrams++;
 
 	if (opt->optlen == 0) {
+#ifdef CONFIG_NET_FASTROUTE
+		if (rt->rt_flags&RTCF_FAST && !netdev_fastroute_obstacles) {
+			unsigned h = ((*(u8*)&rt->key.dst)^(*(u8*)&rt->key.src))&NETDEV_FASTROUTE_HMASK;
+			/* Time to switch to functional programming :-) */
+			dst_release(xchg(&skb->dev->fastpath[h], dst_clone(&rt->u.dst)));
+		}
+#endif
 		ip_send(skb);
 		return 0;
 	}

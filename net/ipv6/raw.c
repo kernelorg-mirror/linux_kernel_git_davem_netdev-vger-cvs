@@ -7,7 +7,7 @@
  *
  *	Adapted from linux/net/ipv4/raw.c
  *
- *	$Id: raw.c,v 1.14 1997-12-13 21:53:15 kuznet Exp $
+ *	$Id: raw.c,v 1.15 1997-12-17 20:14:27 kuznet Exp $
  *
  *	This program is free software; you can redistribute it and/or
  *      modify it under the terms of the GNU General Public License
@@ -596,11 +596,8 @@ static int rawv6_getsockopt(struct sock *sk, int level, int optname,
 static void rawv6_close(struct sock *sk, unsigned long timeout)
 {
 	sk->state = TCP_CLOSE;
-
-	dst_release(sk->dst_cache);
-	sk->dst_cache = NULL;
-
 	ipv6_sock_mc_close(sk);
+	sk->dead = 1;
 	destroy_sock(sk);
 }
 

@@ -57,7 +57,7 @@ static void dst_run_gc(unsigned long dummy)
 		dst_gc_timer_expires = DST_GC_MAX;
 	dst_gc_timer_inc += DST_GC_INC;
 	dst_gc_timer.expires = jiffies + dst_gc_timer_expires;
-#if RT_CACHE_DEBUG >= 1
+#if RT_CACHE_DEBUG >= 2
 	printk("dst_total: %d/%d %ld\n",
 	       atomic_read(&dst_total), delayed,  dst_gc_timer_expires);
 #endif

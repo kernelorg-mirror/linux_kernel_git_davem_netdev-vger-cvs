@@ -110,6 +110,7 @@ enum
 	NET_CORE_RMEM_DEFAULT,
 	NET_CORE_DESTROY_DELAY,
 	NET_CORE_MAX_BACKLOG,
+	NET_CORE_FASTROUTE,
 };
 
 /* /proc/sys/net/ethernet */

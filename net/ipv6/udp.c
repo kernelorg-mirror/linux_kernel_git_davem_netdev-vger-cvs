@@ -7,7 +7,7 @@
  *
  *	Based on linux/ipv4/udp.c
  *
- *	$Id: udp.c,v 1.19 1997-12-13 21:53:19 kuznet Exp $
+ *	$Id: udp.c,v 1.20 1997-12-17 20:14:29 kuznet Exp $
  *
  *	This program is free software; you can redistribute it and/or
  *      modify it under the terms of the GNU General Public License
@@ -284,12 +284,9 @@ static void udpv6_close(struct sock *sk, unsigned long timeout)
 {
 	lock_sock(sk);
 	sk->state = TCP_CLOSE;
-
-	dst_release(sk->dst_cache);
-	sk->dst_cache = NULL;
-
 	ipv6_sock_mc_close(sk);
 	udp_v6_unhash(sk);
+	sk->dead = 1;
 	release_sock(sk);
 	destroy_sock(sk);
 }

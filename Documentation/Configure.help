@@ -570,6 +570,26 @@ CONFIG_NETLINK_DEV
   It is backward compatibility option, choose Y for now.
   This option will be removed soon.
 
+Fast switching (read help!)
+CONFIG_NET_FASTROUTE
+  Enable direct NIC-to-NIC data transfers.
+  *** This option is NOT COMPATIBLE with several important ***
+  *** networking options: especially CONFIG*FIREWALL.      ***
+  However, it will work with all options in CONFIG_IP_ADVANCED_ROUTER
+  section (except for CONFIG_IP_ROUTE_TOS).
+  At the moment few of devices supports it (tulip is one of them).
+  Remember, short cuts make long delays :-), say N.
+
+Forwarding between high speed interfaces
+CONFIG_NET_HW_FLOWCONTROL
+  This option enables NIC hardware throttling during periods of
+  extremal congestion. At the moment only couple of device drivers
+  support it (really, one --- tulip). Really, this option is applicable
+  to any machine attached to enough fast network, and even 10Mb NIC
+  is able to kill not very slow box, sort of 120MHz Pentium.
+  However, do not enable this option, if you did not experienced
+  any serious problems.
+
 Network aliasing
 CONFIG_NET_ALIAS
   This will allow you to set multiple network addresses on the same
