@@ -1,4 +1,4 @@
-/* $Id: page.h,v 1.36 1997-09-08 13:38:12 tdyas Exp $
+/* $Id: page.h,v 1.37 1997-11-28 15:59:21 jj Exp $
  * page.h:  Various defines and such for MMU operations on the Sparc for
  *          the Linux kernel.
  *
@@ -8,14 +8,15 @@
 #ifndef _SPARC_PAGE_H
 #define _SPARC_PAGE_H
 
-#include <linux/config.h>
-#include <asm/head.h>       /* for KERNBASE */
-
 #define PAGE_SHIFT   12
 #define PAGE_SIZE    (1 << PAGE_SHIFT)
 #define PAGE_MASK    (~(PAGE_SIZE-1))
 
 #ifdef __KERNEL__
+
+#include <linux/config.h>
+#include <asm/head.h>       /* for KERNBASE */
+
 #ifndef __ASSEMBLY__
 
 #define clear_page(page)	memset((void *)(page), 0, PAGE_SIZE)
