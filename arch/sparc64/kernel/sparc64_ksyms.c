@@ -1,10 +1,12 @@
-/* $Id: sparc64_ksyms.c,v 1.26 1997-11-06 08:43:05 ecd Exp $
+/* $Id: sparc64_ksyms.c,v 1.27 1997-11-19 07:57:46 jj Exp $
  * arch/sparc64/kernel/sparc64_ksyms.c: Sparc64 specific ksyms support.
  *
  * Copyright (C) 1996 David S. Miller (davem@caip.rutgers.edu)
  * Copyright (C) 1996 Eddie C. Dost (ecd@skynet.be)
  */
 
+/* Tell string.h we don't want memcpy etc. as cpp defines */
+#define EXPORT_SYMTAB_STROPS
 #define PROMLIB_INTERNAL
 
 #include <linux/config.h>
