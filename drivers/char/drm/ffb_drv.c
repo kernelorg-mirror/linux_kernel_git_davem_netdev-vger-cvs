@@ -1,4 +1,4 @@
-/* $Id: ffb_drv.c,v 1.11 2001-03-27 02:36:37 davem Exp $
+/* $Id: ffb_drv.c,v 1.12 2001-04-14 01:12:03 davem Exp $
  * ffb_drv.c: Creator/Creator3D direct rendering driver.
  *
  * Copyright (C) 2000 David S. Miller (davem@redhat.com)
@@ -900,23 +900,23 @@ static drm_map_t *ffb_find_map(struct file *filp, unsigned long off)
 static unsigned long ffb_get_unmapped_area(struct file *filp, unsigned long hint, unsigned long len, unsigned long pgoff, unsigned long flags)
 {
 	drm_map_t *map = ffb_find_map(filp, pgoff << PAGE_SHIFT);
-	unsigned long addr = 0;
+	unsigned long addr = -ENOMEM;
 
 	if (!map)
-		return get_unmapped_area(filp, hint, len, pgoff, flags);
+		return get_unmapped_area(NULL, hint, len, pgoff, flags);
 
 	if (map->type == _DRM_FRAME_BUFFER ||
 	    map->type == _DRM_REGISTERS) {
 #ifdef HAVE_ARCH_FB_UNMAPPED_AREA
 		addr = get_fb_unmapped_area(filp, hint, len, pgoff, flags);
 #else
-		addr = get_unmapped_area(filp, hint, len, pgoff, flags);
+		addr = get_unmapped_area(NULL, hint, len, pgoff, flags);
 #endif
 	} else if (map->type == _DRM_SHM && SHMLBA > PAGE_SIZE) {
 		unsigned long slack = SHMLBA - PAGE_SIZE;
 
-		addr = get_unmapped_area(filp, hint, len + slack, pgoff, flags);
-		if (addr) {
+		addr = get_unmapped_area(NULL, hint, len + slack, pgoff, flags);
+		if (!(addr & ~PAGE_MASK)) {
 			unsigned long kvirt = (unsigned long) map->handle;
 
 			if ((kvirt & (SHMLBA - 1)) != (addr & (SHMLBA - 1))) {
@@ -931,7 +931,7 @@ static unsigned long ffb_get_unmapped_area(struct file *filp, unsigned long hint
 			}
 		}
 	} else {
-		addr = get_unmapped_area(filp, hint, len, pgoff, flags);
+		addr = get_unmapped_area(NULL, hint, len, pgoff, flags);
 	}
 
 	return addr;

@@ -1,4 +1,4 @@
-/* $Id: sys_sparc.c,v 1.69 2001-03-27 02:36:37 davem Exp $
+/* $Id: sys_sparc.c,v 1.70 2001-04-14 01:12:02 davem Exp $
  * linux/arch/sparc/kernel/sys_sparc.c
  *
  * This file contains various random system calls that
@@ -36,7 +36,7 @@ asmlinkage unsigned long sys_getpagesize(void)
 
 #define COLOUR_ALIGN(addr)      (((addr)+SHMLBA-1)&~(SHMLBA-1))
 
-unsigned long get_unmapped_area(struct file *filp, unsigned long addr, unsigned long len, unsigned long pgoff, unsigned long flags)
+unsigned long arch_get_unmapped_area(struct file *filp, unsigned long addr, unsigned long len, unsigned long pgoff, unsigned long flags)
 {
 	struct vm_area_struct * vmm;
 
@@ -45,15 +45,15 @@ unsigned long get_unmapped_area(struct file *filp, unsigned long addr, unsigned 
 		 * cache aliasing constraints.
 		 */
 		if ((flags & MAP_SHARED) && (addr & (SHMLBA - 1)))
-			return 0;
+			return -EINVAL;
 		return addr;
 	}
 
 	/* See asm-sparc/uaccess.h */
 	if (len > TASK_SIZE - PAGE_SIZE)
-		return 0;
+		return -ENOMEM;
 	if (ARCH_SUN4C_SUN4 && len > 0x20000000)
-		return 0;
+		return -ENOMEM;
 	if (!addr)
 		addr = TASK_UNMAPPED_BASE;
 
@@ -69,7 +69,7 @@ unsigned long get_unmapped_area(struct file *filp, unsigned long addr, unsigned 
 			vmm = find_vma(current->mm, PAGE_OFFSET);
 		}
 		if (TASK_SIZE - PAGE_SIZE - len < addr)
-			return 0;
+			return -ENOMEM;
 		if (!vmm || addr + len <= vmm->vm_start)
 			return addr;
 		addr = vmm->vm_end;
@@ -299,7 +299,6 @@ asmlinkage unsigned long sparc_mremap(unsigned long addr,
 	} else if ((ARCH_SUN4C_SUN4 && addr < 0xe0000000 &&
 		    addr + new_len > 0x20000000) ||
 		   addr + new_len > TASK_SIZE - PAGE_SIZE) {
-		unsigned long (*get_addr)(struct file *, unsigned long, unsigned long, unsigned long, unsigned long);
 		unsigned long map_flags = 0;
 		struct file *file = NULL;
 
@@ -314,15 +313,11 @@ asmlinkage unsigned long sparc_mremap(unsigned long addr,
 			file = vma->vm_file;
 		}
 
-		get_addr = get_unmapped_area;
-		if (file && file->f_op && file->f_op->get_unmapped_area)
-			get_addr = file->f_op->get_unmapped_area;
-
-		/* MREMAP_FIXED checked above. */
-		new_addr = get_addr (file, addr, new_len,
+		new_addr = get_unmapped_area(file, addr, new_len,
 				     vma ? vma->vm_pgoff : 0,
 				     map_flags);
-		if (!new_addr)
+		ret = new_addr;
+		if (new_addr & ~PAGE_MASK)
 			goto out_sem;
 		flags |= MREMAP_FIXED;
 	}

@@ -1,4 +1,4 @@
-/* $Id: sys_sparc.c,v 1.51 2001-03-27 02:36:37 davem Exp $
+/* $Id: sys_sparc.c,v 1.52 2001-04-14 01:12:02 davem Exp $
  * linux/arch/sparc64/kernel/sys_sparc.c
  *
  * This file contains various random system calls that
@@ -42,7 +42,7 @@ asmlinkage unsigned long sys_getpagesize(void)
 
 #define COLOUR_ALIGN(addr)	(((addr)+SHMLBA-1)&~(SHMLBA-1))
 
-unsigned long get_unmapped_area(struct file *filp, unsigned long addr, unsigned long len, unsigned long pgoff, unsigned long flags)
+unsigned long arch_get_unmapped_area(struct file *filp, unsigned long addr, unsigned long len, unsigned long pgoff, unsigned long flags)
 {
 	struct vm_area_struct * vmm;
 	unsigned long task_size = TASK_SIZE;
@@ -52,14 +52,14 @@ unsigned long get_unmapped_area(struct file *filp, unsigned long addr, unsigned 
 		 * cache aliasing constraints.
 		 */
 		if ((flags & MAP_SHARED) && (addr & (SHMLBA - 1)))
-			return 0;
+			return -EINVAL;
 		return addr;
 	}
 
 	if (current->thread.flags & SPARC_FLAG_32BIT)
 		task_size = 0xf0000000UL;
 	if (len > task_size || len > -PAGE_OFFSET)
-		return 0;
+		return -ENOMEM;
 	if (!addr)
 		addr = TASK_UNMAPPED_BASE;
 
@@ -77,7 +77,7 @@ unsigned long get_unmapped_area(struct file *filp, unsigned long addr, unsigned 
 			vmm = find_vma(current->mm, PAGE_OFFSET);
 		}
 		if (task_size < addr)
-			return 0;
+			return -ENOMEM;
 		if (!vmm || addr + len <= vmm->vm_start)
 			return addr;
 		addr = vmm->vm_end;
@@ -89,11 +89,11 @@ unsigned long get_unmapped_area(struct file *filp, unsigned long addr, unsigned 
 /* Try to align mapping such that we align it as much as possible. */
 unsigned long get_fb_unmapped_area(struct file *filp, unsigned long orig_addr, unsigned long len, unsigned long pgoff, unsigned long flags)
 {
-	unsigned long align_goal, addr = 0UL;
+	unsigned long align_goal, addr = -ENOMEM;
 
 	if (flags & MAP_FIXED) {
 		/* Ok, don't mess with it. */
-		return get_unmapped_area(filp, addr, len, pgoff, flags);
+		return get_unmapped_area(NULL, addr, len, pgoff, flags);
 	}
 	flags &= ~MAP_SHARED;
 
@@ -106,8 +106,8 @@ unsigned long get_fb_unmapped_area(struct file *filp, unsigned long orig_addr, u
 		align_goal = (64UL * 1024);
 
 	do {
-		addr = get_unmapped_area(filp, orig_addr, len + (align_goal - PAGE_SIZE), pgoff, flags);
-		if (addr) {
+		addr = get_unmapped_area(NULL, orig_addr, len + (align_goal - PAGE_SIZE), pgoff, flags);
+		if (!(addr & ~PAGE_MASK)) {
 			addr = (addr + (align_goal - 1UL)) & ~(align_goal - 1UL);
 			break;
 		}
@@ -118,13 +118,13 @@ unsigned long get_fb_unmapped_area(struct file *filp, unsigned long orig_addr, u
 			align_goal = (64UL * 1024);
 		else
 			align_goal = PAGE_SIZE;
-	} while (addr == 0UL && align_goal > PAGE_SIZE);
+	} while ((addr & ~PAGE_MASK) && align_goal > PAGE_SIZE);
 
 	/* Mapping is smaller than 64K or larger areas could not
 	 * be obtained.
 	 */
-	if (addr == 0UL)
-		addr = get_unmapped_area(filp, orig_addr, len, pgoff, flags);
+	if (addr & ~PAGE_MASK)
+		addr = get_unmapped_area(NULL, orig_addr, len, pgoff, flags);
 
 	return addr;
 }
@@ -338,7 +338,6 @@ asmlinkage unsigned long sys64_mremap(unsigned long addr,
 		    new_addr + new_len > -PAGE_OFFSET)
 			goto out_sem;
 	} else if (addr < PAGE_OFFSET && addr + new_len > -PAGE_OFFSET) {
-		unsigned long (*get_addr)(struct file *, unsigned long, unsigned long, unsigned long, unsigned long);
 		unsigned long map_flags = 0;
 		struct file *file = NULL;
 
@@ -353,15 +352,12 @@ asmlinkage unsigned long sys64_mremap(unsigned long addr,
 			file = vma->vm_file;
 		}
 
-		get_addr = get_unmapped_area;
-		if (file && file->f_op && file->f_op->get_unmapped_area)
-			get_addr = file->f_op->get_unmapped_area;
-
 		/* MREMAP_FIXED checked above. */
-		new_addr = get_addr(file, addr, new_len,
+		new_addr = get_unmapped_area(file, addr, new_len,
 				    vma ? vma->vm_pgoff : 0,
 				    map_flags);
-		if (!new_addr)
+		ret = new_addr;
+		if (new_addr & ~PAGE_MASK)
 			goto out_sem;
 		flags |= MREMAP_FIXED;
 	}

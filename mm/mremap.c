@@ -276,19 +276,13 @@ unsigned long do_mremap(unsigned long addr,
 	ret = -ENOMEM;
 	if (flags & MREMAP_MAYMOVE) {
 		if (!(flags & MREMAP_FIXED)) {
-			unsigned long (*get_addr)(struct file *, unsigned long, unsigned long, unsigned long, unsigned long);
 			unsigned long map_flags = 0;
-			struct file *file = vma->vm_file;
-
-			get_addr = get_unmapped_area;
-			if (file && file->f_op && file->f_op->get_unmapped_area)
-				get_addr = file->f_op->get_unmapped_area;
-
 			if (vma->vm_flags & VM_SHARED)
 				map_flags |= MAP_SHARED;
 
-			new_addr = get_addr(file, 0, new_len, vma->vm_pgoff, map_flags);
-			if (!new_addr)
+			new_addr = get_unmapped_area(vma->vm_file, 0, new_len, vma->vm_pgoff, map_flags);
+			ret = new_addr;
+			if (new_addr & ~PAGE_MASK)
 				goto out;
 		}
 		ret = move_vma(vma, addr, old_len, new_len, new_addr);
