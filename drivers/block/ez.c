@@ -394,7 +394,7 @@ static int ez_release (struct inode *inode, struct file *file)
 	devp = inode->i_rdev;
 	if (DEVICE_NR(devp) == 0)  {
 		fsync_dev(devp);
-		invalidate_inodes(devp);
+		invalidate_inodes(inode->i_sb);
 		invalidate_buffers(devp);
 		ez_access--;
 		if (!ez_access) ez_doorlock(IDE_DOORUNLOCK);
@@ -430,6 +430,7 @@ static int ez_revalidate(kdev_t dev)
 	for (p=(EZ_PARTNS-1);p>=0;p--) {
 		devp = MKDEV(MAJOR_NR, p);
 		fsync_dev(devp);
+#warning FIX ME to make this device work
 		invalidate_inodes(devp);
 		invalidate_buffers(devp);
 		ez[p].start_sect = 0;
