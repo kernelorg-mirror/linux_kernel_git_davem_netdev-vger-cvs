@@ -1,4 +1,4 @@
-/* $Id: creatorfb.c,v 1.20 1999-02-23 22:32:49 davem Exp $
+/* $Id: creatorfb.c,v 1.21 1999-02-23 23:03:38 davem Exp $
  * creatorfb.c: Creator/Creator3D frame buffer driver
  *
  * Copyright (C) 1997,1998,1999 Jakub Jelinek (jj@ultra.linux.cz)
@@ -316,7 +316,7 @@ static struct sbus_mmap_map ffb_mmap_map[] = {
 	{ FFB_SFB32_VOFF,	FFB_SFB32_POFF,		0x1000000 },
 	{ FFB_SFB64_VOFF,	FFB_SFB64_POFF,		0x2000000 },
 	{ FFB_FBC_REGS_VOFF,	FFB_FBC_REGS_POFF,	0x0002000 },
-	{ FFB_BM_FBC_REGS_VOFF,	FFB_BM_FBC_REGS_POFF,	0x0002000 },
+	{ FFB_BM_FBC_REGS_VOFF,	FFB_BM_FBC_REGS_POFF|1,	0x0002000 },
 	{ FFB_DFB8R_VOFF,	FFB_DFB8R_POFF,		0x0400000 },
 	{ FFB_DFB8G_VOFF,	FFB_DFB8G_POFF,		0x0400000 },
 	{ FFB_DFB8B_VOFF,	FFB_DFB8B_POFF,		0x0400000 },

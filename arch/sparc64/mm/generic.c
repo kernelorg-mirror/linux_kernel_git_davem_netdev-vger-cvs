@@ -1,4 +1,4 @@
-/* $Id: generic.c,v 1.3 1998-10-27 23:28:07 davem Exp $
+/* $Id: generic.c,v 1.4 1999-02-23 23:03:34 davem Exp $
  * generic.c: Generic Sparc mm routines that are not dependent upon
  *            MMU type but are Sparc specific.
  *
@@ -56,6 +56,10 @@ static inline void forget_pte(pte_t page)
  *
  * They use a pgprot that sets PAGE_IO and does not check the
  * mem_map table as this is independent of normal memory.
+ *
+ * As a special hack if the lowest bit of offset is set the
+ * side-effect bit will be turned off.  This is used as a
+ * performance improvement on FFB/AFB. -DaveM
  */
 static inline void io_remap_pte_range(pte_t * pte, unsigned long address, unsigned long size,
 	unsigned long offset, pgprot_t prot, int space)
@@ -72,6 +76,8 @@ static inline void io_remap_pte_range(pte_t * pte, unsigned long address, unsign
 		unsigned long curend = address + PAGE_SIZE;
 		
 		entry = mk_pte_io(offset, prot, space);
+		if(offset & 0x1)
+			pte_val(entry) &= ~(_PAGE_E);
 		offset += PAGE_SIZE;
 		if (!(address & 0xffff)) {
 			if (!(address & 0x3fffff) && !(offset & 0x3fffff) && end >= address + 0x400000) {
