@@ -1815,8 +1815,8 @@ C_LABEL(sys_call_table):
 	.long C_LABEL(sys_uselib)
 	.long C_LABEL(sys_swapon)
 	.long C_LABEL(sys_reboot)
-	.long C_LABEL(sys_readdir)
-	.long C_LABEL(sys_mmap)			/* 90 */
+	.long C_LABEL(old_readdir)
+	.long C_LABEL(old_mmap)			/* 90 */
 	.long C_LABEL(sys_munmap)
 	.long C_LABEL(sys_truncate)
 	.long C_LABEL(sys_ftruncate)
