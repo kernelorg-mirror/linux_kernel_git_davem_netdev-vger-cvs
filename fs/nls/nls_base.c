@@ -205,8 +205,6 @@ struct nls_table *find_nls(char *charset)
 struct nls_table *load_nls(char *charset)
 {
 	struct nls_table *nls;
-	char buf[40];
-	int ret;
 
 	nls = find_nls(charset);
 	if (nls) {
