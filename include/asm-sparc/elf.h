@@ -1,4 +1,4 @@
-/* $Id: elf.h,v 1.3 1996-04-22 15:48:48 miguel Exp $ */
+/* $Id: elf.h,v 1.4 1996-05-29 13:42:46 ecd Exp $ */
 #ifndef __ASMSPARC_ELF_H
 #define __ASMSPARC_ELF_H
 
@@ -17,4 +17,5 @@ typedef unsigned long elf_fpregset_t;
 
 #define elf_check_arch(x) ((x) == EM_SPARC)
 #define ELF_ARCH EM_SPARC
-#endif
+
+#endif /* !(__ASMSPARC_ELF_H) */
