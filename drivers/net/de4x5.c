@@ -2154,8 +2154,13 @@ pci_probe(struct device *dev, u_long ioaddr))
 
 	    /* Fetch the IRQ to be used */
 #ifndef __sparc_v9__
-	    pcibios_read_config_byte(pb, PCI_DEVICE, PCI_INTERRUPT_LINE, 
-				                                 (char *)&irq);
+	    {
+		u_char tmp;
+
+		pcibios_read_config_byte(pb, PCI_DEVICE, PCI_INTERRUPT_LINE, 
+				         &tmp);
+		irq = tmp;
+	    }
 #else
 	    irq = pdev->irq;
 #endif
@@ -2267,8 +2272,13 @@ srom_search(int index))
 
 	/* Fetch the IRQ to be used */
 #ifndef __sparc_v9__
-	pcibios_read_config_byte(pb, PCI_DEVICE, PCI_INTERRUPT_LINE, 
-				                                 (char *)&irq);
+	{
+	    u_char tmp;
+
+	    pcibios_read_config_byte(pb, PCI_DEVICE, PCI_INTERRUPT_LINE,
+				     &tmp);
+	    irq = tmp;
+	}
 #else
 	irq = pdev->irq;
 #endif
