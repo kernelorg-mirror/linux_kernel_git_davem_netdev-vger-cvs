@@ -832,7 +832,6 @@ static int srom_autoconf(struct device *dev);
 static int de4x5_suspect_state(struct device *dev, int timeout, int prev_state, int (*fn) (struct device *, int), int (*asfn) (struct device *));
 static int dc21040_state(struct device *dev, int csr13, int csr14, int csr15, int timeout, int next_state, int suspect_state, int (*fn) (struct device *, int));
 static int test_media(struct device *dev, s32 irqs, s32 irq_mask, s32 csr13, s32 csr14, s32 csr15, s32 msec);
-static int test_sym_link(struct device *dev, int msec);
 static int test_for_100Mb(struct device *dev, int msec);
 static int wait_for_link(struct device *dev);
 static int test_mii_reg(struct device *dev, int reg, int mask, int pol, long msec);
