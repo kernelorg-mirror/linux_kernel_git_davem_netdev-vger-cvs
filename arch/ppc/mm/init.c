@@ -518,7 +518,7 @@ void mem_init(unsigned long start_mem, unsigned long end_mem)
 		atomic_set(&mem_map[MAP_NR(addr)].count, 1);
 #ifdef CONFIG_BLK_DEV_INITRD
 		if (!initrd_start ||
-		    (addr < PAGE_ALIGN(initrd_start) || addr >= PAGE_ALIGN(initrd_end+PAGE_SIZE-1)))
+		    addr < (initrd_start & PAGE_MASK) || addr >= initrd_end)
 #endif /* CONFIG_BLK_DEV_INITRD */
 			free_page(addr);
 	}
@@ -638,7 +638,7 @@ setbat(int index, unsigned long virt, unsigned long phys,
 	bat_addrs[index].phys = phys;
 }
 
-#define IO_PAGE	(_PAGE_WRITETHRU | _PAGE_NO_CACHE | _PAGE_GUARDED | _PAGE_RW)
+#define IO_PAGE	(_PAGE_NO_CACHE | _PAGE_GUARDED | _PAGE_RW)
 #ifdef __SMP__
 #define RAM_PAGE (_PAGE_COHERENT | _PAGE_RW)
 #else
