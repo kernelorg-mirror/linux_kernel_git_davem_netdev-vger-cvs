@@ -1,4 +1,4 @@
-/* $Id: srmmu.c,v 1.203 2000-01-15 00:51:28 anton Exp $
+/* $Id: srmmu.c,v 1.204 2000-01-21 06:12:57 anton Exp $
  * srmmu.c:  SRMMU specific routines for memory management.
  *
  * Copyright (C) 1995 David S. Miller  (davem@caip.rutgers.edu)
@@ -1203,6 +1203,10 @@ static inline void memprobe_error(char *msg)
 static inline void map_kernel(void)
 {
 	int i;
+
+	if (phys_base > 0) {
+		do_large_mapping(PAGE_OFFSET, phys_base);
+	}
 
 	for (i = 0; sp_banks[i].num_bytes != 0; i++) {
 		map_spbank(__va(sp_banks[i].base_addr), i);
