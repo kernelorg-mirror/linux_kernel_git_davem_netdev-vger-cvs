@@ -5,7 +5,7 @@
  *
  *		Implementation of the Transmission Control Protocol(TCP).
  *
- * Version:	$Id: tcp_ipv4.c,v 1.34 1997-04-19 06:52:51 davem Exp $
+ * Version:	$Id: tcp_ipv4.c,v 1.35 1997-04-20 09:08:17 davem Exp $
  *
  *		IPv4 specific functions
  *
@@ -563,7 +563,7 @@ int tcp_v4_connect(struct sock *sk, struct sockaddr *uaddr, int addr_len)
 
 	/* use 512 or whatever user asked for */
 
-	sk->window_clamp=rt->u.dst.window;
+	tp->window_clamp = rt->u.dst.window;
 
 	sk->mtu = rt->u.dst.pmtu;
 	if ((sk->ip_pmtudisc == IP_PMTUDISC_DONT ||
@@ -606,11 +606,11 @@ int tcp_v4_connect(struct sock *sk, struct sockaddr *uaddr, int addr_len)
 	tcp_init_xmit_timers(sk);
 
 	/* Now works the right way instead of a hacked initial setting */
-	atomic_set(&sk->retransmits, 0);
+	tp->retransmits = 0;
 
 	skb_queue_tail(&sk->write_queue, buff);
 
-	sk->packets_out++;
+	tp->packets_out++;
 	buff->when = jiffies;
 
 	skb1 = skb_clone(buff, GFP_KERNEL);
@@ -688,8 +688,8 @@ void tcp_v4_err(struct sk_buff *skb, unsigned char *dp)
 	{
 		struct tcp_opt *tp = &sk->tp_pinfo.af_tcp;
 
-		sk->ssthresh = max(tp->snd_cwnd >> 1, 2);
-		tp->snd_cwnd = sk->ssthresh + 3;
+		tp->snd_ssthresh = max(tp->snd_cwnd >> 1, 2);
+		tp->snd_cwnd = tp->snd_ssthresh + 3;
 		tp->high_seq = tp->snd_nxt;
 
 		return;
@@ -1009,9 +1009,9 @@ struct sock * tcp_v4_syn_recv_sock(struct sock *sk, struct sk_buff *skb,
 
 	newsk->prot->init(newsk);
 
-	newsk->cong_count = 0;
+	newtp->snd_cwnd_cnt = 0;
 #if 0 /* Don't mess up the initialization we did in the init routine! */
-	newsk->ssthresh = 0;
+	newtp->snd_ssthresh = 0;
 #endif
 	newtp->backoff = 0;
 	newsk->intr = 0;
@@ -1029,7 +1029,7 @@ struct sock * tcp_v4_syn_recv_sock(struct sock *sk, struct sk_buff *skb,
 	newsk->shutdown = 0;
 	newsk->ack_backlog = 0;
 
-	newsk->fin_seq = req->rcv_isn;
+	newtp->fin_seq = req->rcv_isn;
 	newsk->syn_seq = req->rcv_isn;
 	newsk->state = TCP_SYN_RECV;
 	newsk->timeout = 0;
@@ -1045,8 +1045,8 @@ struct sock * tcp_v4_syn_recv_sock(struct sock *sk, struct sk_buff *skb,
 	newtp->snd_nxt = newsk->write_seq;
 
 	newsk->urg_data = 0;
-	newsk->packets_out = 0;
-	atomic_set(&newsk->retransmits, 0);
+	newtp->packets_out = 0;
+	newtp->retransmits = 0;
 	newsk->linger=0;
 	newsk->destroy = 0;
 	init_timer(&newsk->timer);
@@ -1082,7 +1082,7 @@ struct sock * tcp_v4_syn_recv_sock(struct sock *sk, struct sk_buff *skb,
 
 	newsk->dst_cache = &rt->u.dst;
 
-	newsk->window_clamp = rt->u.dst.window;
+	newtp->window_clamp = rt->u.dst.window;
 	snd_mss = rt->u.dst.pmtu;
 
 	newsk->mtu = snd_mss;
@@ -1380,7 +1380,7 @@ static int tcp_v4_init_sock(struct sock *sk)
 	 * initialization of these values.
 	 */
 	tp->snd_cwnd = 1;
-	sk->ssthresh = 0x7fffffff;	/* Infinity */
+	tp->snd_ssthresh = 0x7fffffff;	/* Infinity */
 
 	sk->priority = 1;
 	sk->state = TCP_CLOSE;

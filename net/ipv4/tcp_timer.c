@@ -162,17 +162,18 @@ void tcp_clear_xmit_timers(struct sock *sk)
 
 static int tcp_write_timeout(struct sock *sk)
 {
+	struct tcp_opt *tp = &(sk->tp_pinfo.af_tcp);
+
 	/*
 	 *	Look for a 'soft' timeout.
 	 */
 	if ((sk->state == TCP_ESTABLISHED &&
-	     atomic_read(&sk->retransmits) &&
-	     !(atomic_read(&sk->retransmits) & 7)) ||
-	    (sk->state != TCP_ESTABLISHED &&
-	     atomic_read(&sk->retransmits) > TCP_RETR1)) 
-	{
-		/*
-		 *	Attempt to recover if arp has changed (unlikely!) or
+
+	     /* Eric, what the heck is this doing?!?! */
+	     tp->retransmits && !(tp->retransmits & 7)) ||
+
+	    (sk->state != TCP_ESTABLISHED && tp->retransmits > TCP_RETR1)) {
+		/*	Attempt to recover if arp has changed (unlikely!) or
 		 *	a route has shifted (not supported prior to 1.3).
 		 */
 		ip_rt_advice((struct rtable**)&sk->dst_cache, 0);
@@ -182,7 +183,7 @@ static int tcp_write_timeout(struct sock *sk)
 	 *	Have we tried to SYN too many times (repent repent 8))
 	 */
 	 
-	if(atomic_read(&sk->retransmits) > TCP_SYN_RETRIES && sk->state==TCP_SYN_SENT)
+	if(tp->retransmits > TCP_SYN_RETRIES && sk->state==TCP_SYN_SENT)
 	{
 		if(sk->err_soft)
 			sk->err=sk->err_soft;
@@ -202,7 +203,7 @@ static int tcp_write_timeout(struct sock *sk)
 	/*
 	 *	Has it gone just too far ?
 	 */
-	if (atomic_read(&sk->retransmits) > TCP_RETR2) 
+	if (tp->retransmits > TCP_RETR2) 
 	{
 		if(sk->err_soft)
 			sk->err = sk->err_soft;
@@ -240,7 +241,7 @@ void tcp_delack_timer(unsigned long data) {
 	if(sk->zapped)
 		return;
 	
-	if (sk->delayed_acks)
+	if (sk->tp_pinfo.af_tcp.delayed_acks)
 		tcp_read_wakeup(sk); 		
 }
 
@@ -250,9 +251,7 @@ void tcp_probe_timer(unsigned long data) {
 	struct tcp_opt *tp = &sk->tp_pinfo.af_tcp;
 
 	if(sk->zapped) 
-	{		
 		return;
-	}
 	
 	if (sk->sock_readers) 
 	{
@@ -425,19 +424,19 @@ void tcp_retransmit_timer(unsigned long data)
 
 	tp->retrans_head = NULL;
 
-	if (atomic_read(&sk->retransmits) == 0)
+	if (tp->retransmits == 0)
 	{
 		/*
 		 * remember window where we lost
 		 * "one half of the current window but at least 2 segments"
 		 */
 
-		sk->ssthresh = max(tp->snd_cwnd >> 1, 2);
-		sk->cong_count = 0;
+		tp->snd_ssthresh = max(tp->snd_cwnd >> 1, 2);
+		tp->snd_cwnd_cnt = 0;
 		tp->snd_cwnd = 1;
 	}
 
-	atomic_inc(&sk->retransmits);
+	tp->retransmits++;
 
 	tcp_do_retransmit(sk, 0);
 

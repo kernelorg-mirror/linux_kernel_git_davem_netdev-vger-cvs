@@ -197,6 +197,7 @@ struct tcp_opt
 
 	__u32	rcv_wup;	/* rcv_nxt on last window update sent	*/
 
+	__u32	fin_seq;	/* XXX This one should go, we don't need it. -DaveM */
 
 	__u32	srtt;		/* smothed round trip time << 3		*/
 	__u32	mdev;		/* medium deviation			*/
@@ -207,6 +208,11 @@ struct tcp_opt
  */
  	__u32	snd_cwnd;	/* Sending congestion window		*/
  	__u32	snd_ssthresh;	/* Slow start size threshold		*/
+	__u16	snd_cwnd_cnt;
+
+	/* Bytes of received data we still have not acked */
+	__u16	bytes_rcv;
+
 /*
  *	Timers used by the TCP protocol layer
  */
@@ -217,9 +223,13 @@ struct tcp_opt
  	struct timer_list	retransmit_timer;	/* Resend (no ack) */
 
 	__u32	basertt;	/* Vegas baseRTT */
+	__u32	packets_out;	/* Packets which are "in flight" */
+	__u32	window_clamp;	/* XXX Document this... -DaveM */
 
+	__u8	pending;	/* pending events */
 	__u8	delayed_acks;
-	__u8	dup_acks;
+	__u8	dup_acks;	/* Consequetive duplicate acks seen from other end */
+	__u8	retransmits;
 
 	__u32	lrcvtime;	/* timestamp of last received data packet  */
 	__u32	rcv_tstamp;	/* timestamp of last received packet  */
@@ -237,11 +247,6 @@ struct tcp_opt
 						 * write queue if we are doing
 						 * fast retransmit
 						 */
-/*
- * pending events
- */
-	__u8	pending;
-
 /*
  *	Header prediction flags
  *	0x5?10 << 16 + snd_wnd in net byte order
@@ -313,14 +318,11 @@ struct sock
 	unsigned long		allocation;		/* Allocation mode */
 	__u32			write_seq;
 	__u32			copied_seq;
-	__u32			fin_seq;
 	__u32			syn_seq;
 	__u32			urg_seq;
 	__u32			urg_data;
 	int			sock_readers;		/* user count */
 
-	unsigned char		delayed_acks,
-				dup_acks;
   /*
    *	Not all are volatile, but some are, so we
    * 	might as well say they all are.
@@ -355,7 +357,6 @@ struct sock
 	struct sk_buff_head	back_log;
 	struct sk_buff		*partial;
 	struct timer_list	partial_timer;
-	atomic_t		retransmits;
 
 	struct sk_buff_head	write_queue,
 				receive_queue,
@@ -374,8 +375,6 @@ struct sock
 
 	unsigned short		max_unacked;
 
-
-	unsigned short		bytes_rcv;
 /*
  *	mss is min(mtu, max_window) 
  */
@@ -383,13 +382,8 @@ struct sock
 	unsigned short		mss;       /* current eff. mss - can change */
 	unsigned short		user_mss;  /* mss requested by user in ioctl */
 	unsigned short		max_window;
-	unsigned long 		window_clamp;
-	unsigned int		ssthresh;
 	unsigned short		num;
 
-	unsigned short		cong_window;
-	unsigned short		cong_count;
-	int			packets_out;
 	unsigned short		shutdown;
 
 #if defined(CONFIG_IPV6) || defined (CONFIG_IPV6_MODULE)
@@ -426,6 +420,7 @@ struct sock
 	unsigned short		type;
 	unsigned char		localroute;	/* Route locally only */
 	struct ucred		peercred;
+
 	/* What the user has tried to set with the security API */
 	short			authentication;
 	short			encryption;  
@@ -491,8 +486,8 @@ struct sock
  
 	int			timeout;	/* What are we waiting for? */
 	struct timer_list	timer;		/* This is the TIME_WAIT/receive timer
-					 * when we are doing IP
-					 */
+						 * when we are doing IP
+						 */
 	struct timeval		stamp;
 
  /*

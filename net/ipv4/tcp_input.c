@@ -5,7 +5,7 @@
  *
  *		Implementation of the Transmission Control Protocol(TCP).
  *
- * Version:	$Id: tcp_input.c,v 1.43 1997-04-16 09:18:47 davem Exp $
+ * Version:	$Id: tcp_input.c,v 1.44 1997-04-20 09:08:15 davem Exp $
  *
  * Authors:	Ross Biro, <bir7@leland.Stanford.Edu>
  *		Fred N. van Kempen, <waltje@uWalt.NL.Mugnet.ORG>
@@ -87,8 +87,7 @@ static void tcp_delack_estimator(struct tcp_opt *tp)
 	 * if the mesured value is bigger than
 	 * twice the round trip time ignore it.
 	 */
-	if ((m << 2) <= tp->srtt) 
-	{
+	if ((m << 2) <= tp->srtt) {
 		m -= (tp->iat >> 3);
 		tp->iat += m;
 
@@ -102,8 +101,7 @@ static void tcp_delack_estimator(struct tcp_opt *tp)
 
 		if (tp->ato < HZ/50)
 			tp->ato = HZ/50;
-	}
-	else
+	} else
 		tp->ato = 0;
 }
 
@@ -123,6 +121,7 @@ extern __inline__ void tcp_rtt_estimator(struct tcp_opt *tp, __u32 mrtt)
 	 *	This is designed to be as fast as possible 
 	 *	m stands for "measurement".
 	 */
+
 	/*
 	 *	On a 1990 paper the rto value is changed to:
 	 *	RTO = rtt + 4 * mdev
@@ -140,19 +139,14 @@ extern __inline__ void tcp_rtt_estimator(struct tcp_opt *tp, __u32 mrtt)
 		m -= (tp->mdev >> 2);   /* similar update on mdev */
 		tp->mdev += m;	    	/* mdev = 3/4 mdev + 1/4 new */
 	} else {
-					/* no previous measure. */
+		/* no previous measure. */
 		tp->srtt = m<<3;	/* take the measured time to be rtt */
 		tp->mdev = m<<2;	/* make sure rto = 3*rtt */
 	}
 
-
-	/*
-	 *	Now update timeout.  Note that this removes any backoff.
-	 */
-			 
+	/* Now update timeout.  Note that this removes any backoff. */
 	tp->rto = (tp->srtt >> 3) + tp->mdev;
 	tp->rto += (tp->rto >> 2) + (tp->rto >> (tp->snd_cwnd-1));
-
 
 	if (tp->rto > 120*HZ)
 		tp->rto = 120*HZ;
@@ -176,8 +170,7 @@ static int __tcp_sequence(struct tcp_opt *tp, u32 seq, u32 end_seq)
 
 	end_window = tp->rcv_wup + tp->rcv_wnd;
 
-	if (tp->rcv_wnd)
-	{
+	if (tp->rcv_wnd) {
 		if (!before(seq, tp->rcv_nxt) && before(seq, end_window))
 			return 1;
 
@@ -248,7 +241,6 @@ static int tcp_reset(struct sock *sk, struct sk_buff *skb)
 
 	return(0);
 }
-
 
 /*
  *	Look for tcp options. Parses everything but only knows about MSS.
@@ -332,7 +324,7 @@ static void tcp_fast_retrans(struct sock *sk, u32 ack, int not_dup)
 	 *     The packet acked data after high_seq;
 	 */
 
-	if (ack == tp->snd_una && sk->packets_out && (not_dup == 0))
+	if (ack == tp->snd_una && tp->packets_out && (not_dup == 0))
 	{
 		/*
 		 * 1. When the third duplicate ack is received, set ssthresh 
@@ -342,12 +334,12 @@ static void tcp_fast_retrans(struct sock *sk, u32 ack, int not_dup)
 
 		if (tp->high_seq == 0 || after(ack, tp->high_seq))
 		{
-			sk->dup_acks++;
+			tp->dup_acks++;
 
-			if (sk->dup_acks == 3)
+			if (tp->dup_acks == 3)
 			{
-				sk->ssthresh = max(tp->snd_cwnd >> 1, 2);
-				tp->snd_cwnd = sk->ssthresh + 3;
+				tp->snd_ssthresh = max(tp->snd_cwnd >> 1, 2);
+				tp->snd_cwnd = tp->snd_ssthresh + 3;
 				tcp_do_retransmit(sk, 0);
 				/* careful not to timeout just after fast
 				 * retransmit!
@@ -365,9 +357,9 @@ static void tcp_fast_retrans(struct sock *sk, u32 ack, int not_dup)
 		 * since we're not in "retransmit mode"
 		 */
 
-		if (sk->dup_acks >= 3)
+		if (tp->dup_acks >= 3)
 		{
-			sk->dup_acks++;
+			tp->dup_acks++;
 			tp->snd_cwnd++;
 		}
 	}
@@ -378,13 +370,13 @@ static void tcp_fast_retrans(struct sock *sk, u32 ack, int not_dup)
 		 *    set cwnd to ssthresh
 		 */
 
-		if (sk->dup_acks >= 3)
+		if (tp->dup_acks >= 3)
 		{
 			tp->retrans_head = NULL;
-			tp->snd_cwnd = max(sk->ssthresh, 1);
-			atomic_set(&sk->retransmits, 0);
+			tp->snd_cwnd = max(tp->snd_ssthresh, 1);
+			tp->retransmits = 0;
 		}
-		sk->dup_acks = 0;
+		tp->dup_acks = 0;
 		tp->high_seq = 0;
 	}
 }
@@ -401,7 +393,7 @@ static void tcp_fast_retrans(struct sock *sk, u32 ack, int not_dup)
 static void tcp_cong_avoid_vegas(struct sock *sk, u32 seq, u32 ack,
 				 u32 seq_rtt)
 {
-	struct tcp_opt * tp;
+	struct tcp_opt *tp = &(sk->tp_pinfo.af_tcp);
 	unsigned int actual, expected;
 	unsigned int inv_rtt, inv_basertt, inv_basebd;
 	u32 snt_bytes;
@@ -416,8 +408,6 @@ static void tcp_cong_avoid_vegas(struct sock *sk, u32 seq, u32 ack,
 	 *	from the paper only. The code they distribute seams
 	 *	to have improved several things over the initial spec.
 	 */
-
-	tp = &(sk->tp_pinfo.af_tcp);
 
 	if (!seq_rtt)
 		seq_rtt = 1;
@@ -443,13 +433,14 @@ static void tcp_cong_avoid_vegas(struct sock *sk, u32 seq, u32 ack,
 
 	expected = (tp->snd_nxt - tp->snd_una) * inv_basertt;
 
+	/* XXX sk->mss should move into tcp_opt as well -DaveM */
 	inv_basebd = sk->mss * inv_basertt;
 
 	/*
 	 *      Slow Start
 	 */
 	
-	if (tp->snd_cwnd < sk->ssthresh &&
+	if (tp->snd_cwnd < tp->snd_ssthresh &&
 	    (seq == tp->snd_nxt ||
 	     (expected - actual <= TCP_VEGAS_GAMMA * inv_basebd)))
 	{
@@ -458,10 +449,10 @@ static void tcp_cong_avoid_vegas(struct sock *sk, u32 seq, u32 ack,
 		 *  RTT"
 		 */
 			
-		if (sk->cong_count++)
+		if (tp->snd_cwnd_cnt++)
 		{
 			tp->snd_cwnd++;
-			sk->cong_count = 0;
+			tp->snd_cwnd_cnt = 0;
 		}
 	}
 	else 
@@ -474,10 +465,10 @@ static void tcp_cong_avoid_vegas(struct sock *sk, u32 seq, u32 ack,
 		{
 			/* Increase Linearly */
 				
-			if (sk->cong_count++ >= tp->snd_cwnd)
+			if (tp->snd_cwnd_cnt++ >= tp->snd_cwnd)
 			{
 				tp->snd_cwnd++;
-				sk->cong_count = 0;
+				tp->snd_cwnd_cnt = 0;
 			}
 		}
 
@@ -485,10 +476,10 @@ static void tcp_cong_avoid_vegas(struct sock *sk, u32 seq, u32 ack,
 		{
 			/* Decrease Linearly */
 
-			if (sk->cong_count++ >= tp->snd_cwnd)
+			if (tp->snd_cwnd_cnt++ >= tp->snd_cwnd)
 			{
 				tp->snd_cwnd--;
-				sk->cong_count = 0;
+				tp->snd_cwnd_cnt = 0;
 			}
 
 			/* Never less than 2 segments */
@@ -510,7 +501,7 @@ static void tcp_cong_avoid_vanj(struct sock *sk, u32 seq, u32 ack, u32 seq_rtt)
          * cwnd times.  
 	 * FIXME: Check to be sure the mathematics works out right
 	 * on this trick when we have to reduce the congestion window.
-	 * The cong_count has to be reset properly when reduction events
+	 * The snd_cwnd_cnt has to be reset properly when reduction events
 	 * happen.
 	 * FIXME: What happens when the congestion window gets larger
 	 * than the maximum receiver window by some large factor
@@ -521,7 +512,7 @@ static void tcp_cong_avoid_vanj(struct sock *sk, u32 seq, u32 ack, u32 seq_rtt)
 	 * still be larger than the maximum sending rate we ever achieved.
          */
 
-        if (tp->snd_cwnd <= sk->ssthresh)  
+        if (tp->snd_cwnd <= tp->snd_ssthresh)  
 	{
                 /* 
                  *	In "safe" area, increase
@@ -537,13 +528,13 @@ static void tcp_cong_avoid_vanj(struct sock *sk, u32 seq, u32 ack, u32 seq_rtt)
                  *  	tp->snd_cwnd += 1 / tp->snd_cwnd
                  */
 
-                if (sk->cong_count >= tp->snd_cwnd) {
+                if (tp->snd_cwnd_cnt >= tp->snd_cwnd) {
 			
                         tp->snd_cwnd++;
-                        sk->cong_count = 0;
+                        tp->snd_cwnd_cnt = 0;
                 }
                 else 
-                        sk->cong_count++;
+                        tp->snd_cwnd_cnt++;
         }       
 }
 
@@ -591,7 +582,7 @@ static int tcp_clean_rtx_queue(struct sock *sk, __u32 ack, __u32 *seq,
 		 * do packet "repackaging" for stacks that don't
 		 * like overlapping packets.
 		 */
-		sk->packets_out--;
+		tp->packets_out--;
 
 		*seq = skb->seq;
 		*seq_rtt = now - skb->when;
@@ -648,20 +639,17 @@ static void tcp_ack_probe(struct sock *sk, __u32 ack)
 static int tcp_ack(struct sock *sk, struct tcphdr *th, 
 		   u32 ack_seq, u32 ack, int len)
 {
+	struct tcp_opt *tp = &(sk->tp_pinfo.af_tcp);
 	int flag = 0;
 	u32 seq = 0;
 	u32 seq_rtt = 0;
 	struct sk_buff *skb;
-	struct tcp_opt *tp = &(sk->tp_pinfo.af_tcp);
-
 
 	if(sk->zapped)
 		return(1);	/* Dead, can't ack any more so why bother */
 
 	if (tp->pending == TIME_KEEPOPEN)
-	{
 	  	tp->probes_out = 0;
-	}
 
 	tp->rcv_tstamp = jiffies;
 
@@ -677,8 +665,7 @@ static int tcp_ack(struct sock *sk, struct tcphdr *th,
 	 *	If there is data set flag 1
 	 */
 	 
-	if (len != th->doff*4) 
-	{
+	if (len != th->doff*4) {
 		flag |= FLAG_DATA;
 		tcp_delack_estimator(tp);
 	}
@@ -707,6 +694,7 @@ static int tcp_ack(struct sock *sk, struct tcphdr *th,
 			tp->snd_wl1 = ack_seq;
 			tp->snd_wl2 = ack;
 
+			/* XXX sk->max_window should also move into tcp_opt -DaveM */
 			if (nwin > sk->max_window)
 				sk->max_window = nwin;
 		}
@@ -726,9 +714,7 @@ static int tcp_ack(struct sock *sk, struct tcphdr *th,
 	 */
 
 	if (tp->pending == TIME_PROBE0)
-	{
 		tcp_ack_probe(sk, ack);
-	}
 
 	/* 
 	 *	See if we can take anything off of the retransmit queue.
@@ -742,13 +728,10 @@ static int tcp_ack(struct sock *sk, struct tcphdr *th,
 	 *	if we where retransmiting don't count rtt estimate
 	 */
 
-	if (atomic_read(&sk->retransmits))
-	{
-		if (sk->packets_out == 0)
-			atomic_set(&sk->retransmits, 0);
-	}
-	else
-	{
+	if (tp->retransmits) {
+		if (tp->packets_out == 0)
+			tp->retransmits = 0;
+	} else {
 		/*
 		 * Note that we only reset backoff and rto in the
 		 * rtt recomputation code.  And that doesn't happen
@@ -761,18 +744,14 @@ static int tcp_ack(struct sock *sk, struct tcphdr *th,
 		 * suddenly.  I.e. Karn's algorithm. (SIGCOMM '87, p5.)
 		 */
 
-		if (flag & FLAG_DATA_ACKED)
-		{
+		if (flag & FLAG_DATA_ACKED) {
 			tcp_rtt_estimator(tp, seq_rtt);
-
 			(*tcp_sys_cong_ctl_f)(sk, seq, ack, seq_rtt);
 		}
 	}
 
-	if (sk->packets_out)
-	{
-		if (flag & FLAG_DATA_ACKED)
-		{
+	if (tp->packets_out) {
+		if (flag & FLAG_DATA_ACKED) {
 			long when;
 
 			skb = skb_peek(&sk->write_queue);
@@ -792,24 +771,19 @@ static int tcp_ack(struct sock *sk, struct tcphdr *th,
 			 * updates so that it works during retransmission.
 			 */
 
-			if (atomic_read(&sk->retransmits))
-			{
+			if (tp->retransmits) {
 				tp->retrans_head = NULL;
-				/* 
-				 * This is tricky. We are retransmiting a 
+
+				/* This is tricky. We are retransmiting a 
 				 * segment of a window when congestion occured.
 				 */
 				tcp_do_retransmit(sk, 0);
-				tcp_reset_xmit_timer(sk, TIME_RETRANS,
-						     tp->rto);
-			}
-			else
+				tcp_reset_xmit_timer(sk, TIME_RETRANS, tp->rto);
+			} else
 				tcp_reset_xmit_timer(sk, TIME_RETRANS, when);
 		}
-	}
-	else
+	} else
 		tcp_clear_xmit_timer(sk, TIME_RETRANS);
-
 
 	/* FIXME: danger, if we just did a timeout and got the third
 	 * ack on this packet, then this is going to send it again!
@@ -851,41 +825,36 @@ uninteresting_ack:
  
 static int tcp_fin(struct sk_buff *skb, struct sock *sk, struct tcphdr *th)
 {
-	sk->fin_seq = skb->end_seq;
+	struct tcp_opt *tp = &(sk->tp_pinfo.af_tcp);
+
+	/* XXX This fin_seq thing should disappear... -DaveM */
+	tp->fin_seq = skb->end_seq;
 
 	tcp_send_ack(sk);
 
-	if (!sk->dead) 
-	{
+	if (!sk->dead) {
 		sk->state_change(sk);
 		sock_wake_async(sk->socket, 1);
 	}
 
-	switch(sk->state) 
-	{
+	switch(sk->state) {
 		case TCP_SYN_RECV:
 		case TCP_SYN_SENT:
 		case TCP_ESTABLISHED:
-			/*
-			 * move to CLOSE_WAIT
-			 */
-
+			/* Move to CLOSE_WAIT */
 			tcp_set_state(sk, TCP_CLOSE_WAIT);
-			
 			if (th->rst)
 				sk->shutdown = SHUTDOWN_MASK;
 			break;
 
 		case TCP_CLOSE_WAIT:
 		case TCP_CLOSING:
-			/*
-			 * received a retransmission of the FIN, do
+			/* Received a retransmission of the FIN, do
 			 * nothing.
 			 */
 			break;
 		case TCP_TIME_WAIT:
-			/*
-			 * received a retransmission of the FIN,
+			/* Received a retransmission of the FIN,
 			 * restart the TIME_WAIT timer.
 			 */
 			tcp_reset_msl_timer(sk, TIME_CLOSE, TCP_TIMEWAIT_LEN);
@@ -902,23 +871,19 @@ static int tcp_fin(struct sk_buff *skb, struct sock *sk, struct tcphdr *th)
 			 * FIN lost hang). The TIME_WRITE code is already 
 			 * correct for handling this timeout.
 			 */
-
 			tcp_set_state(sk, TCP_CLOSING);
 			break;
 		case TCP_FIN_WAIT2:
-			/*
-			 * received a FIN -- send ACK and enter TIME_WAIT
-			 */
+			/* Received a FIN -- send ACK and enter TIME_WAIT. */
 			tcp_reset_msl_timer(sk, TIME_CLOSE, TCP_TIMEWAIT_LEN);
-			sk->shutdown|=SHUTDOWN_MASK;
+			sk->shutdown |= SHUTDOWN_MASK;
 			tcp_set_state(sk,TCP_TIME_WAIT);
 			break;
 		case TCP_CLOSE:
-			/*
-			 * already in CLOSE
-			 */
+			/* Already in CLOSE. */
 			break;
 		default:
+			/* FIXME: Document whats happening in this case. -DaveM */
 			tcp_set_state(sk,TCP_LAST_ACK);
 	
 			/* Start the timers. */
@@ -929,20 +894,16 @@ static int tcp_fin(struct sk_buff *skb, struct sock *sk, struct tcphdr *th)
 	return(0);
 }
 
-
-
-	/*
-	 * This one checks to see if we can put data from the
-	 * out_of_order queue into the receive_queue
-	 */
-
-static void  tcp_ofo_queue(struct sock *sk)
+/* This one checks to see if we can put data from the
+ * out_of_order queue into the receive_queue
+ */
+static void tcp_ofo_queue(struct sock *sk)
 {
-	struct sk_buff * skb;
-	struct tcp_opt *tp=&(sk->tp_pinfo.af_tcp);
+	struct sk_buff *skb;
+	struct tcp_opt *tp = &(sk->tp_pinfo.af_tcp);
 
+	/* FIXME: out_of_order_queue is a strong tcp_opt candidate... -DaveM */
 	while ((skb = skb_peek(&sk->out_of_order_queue))) {
-		
 		if (after(skb->seq, tp->rcv_nxt))
 			break;
 
@@ -966,90 +927,53 @@ static void  tcp_ofo_queue(struct sock *sk)
 
 static void tcp_data_queue(struct sock *sk, struct sk_buff *skb)
 {
-	struct sk_buff * skb1;
-	struct tcp_opt *tp=&(sk->tp_pinfo.af_tcp);
+	struct sk_buff *skb1;
+	struct tcp_opt *tp = &(sk->tp_pinfo.af_tcp);
 
-	/*
-	 *  Queue data for delivery to the user
+	/*  Queue data for delivery to the user
 	 *  Packets in sequence go to the receive queue
 	 *  Out of sequence packets to out_of_order_queue
 	 */
-
-
 	if (skb->seq == tp->rcv_nxt) {
-
-		/*
-		 * Ok. In sequence.
-		 */
-		
- 
+		/* Ok. In sequence. */
 		skb_queue_tail(&sk->receive_queue, skb);
-
-
 		tp->rcv_nxt = skb->end_seq;
-
 		tcp_ofo_queue(sk);
-		
 		if (skb_queue_len(&sk->out_of_order_queue) == 0)
 			tp->pred_flags = htonl((0x5010 << 16) | tp->snd_wnd);
-
 		return;
 	}
 	
-	/*
-	 *  Not in sequence
-	 *  either a retransmit or some packet got lost
-	 */
-
+	/* Not in sequence, either a retransmit or some packet got lost. */
 	if (!after(skb->end_seq, tp->rcv_nxt)) {
-		
-		/* 
-		 * A retransmit.
-		 * 2nd most common case.
-		 * force an imediate ack
-		 */
+		/* A retransmit, 2nd most common case.  Force an imediate ack. */
 		SOCK_DEBUG(sk, "retransmit received: seq %X\n", skb->seq);
 
-		sk->delayed_acks = MAX_DELAY_ACK;
+		tp->delayed_acks = MAX_DELAY_ACK;
 		kfree_skb(skb, FREE_READ);
-
 		return;
 	}
 
 
 	if (before(skb->seq, tp->rcv_nxt)) {
-
-		/*
-		 * Partial packet
+		/* Partial packet
 		 * seq < rcv_next < end_seq
 		 */
 		SOCK_DEBUG(sk, "partial packet: rcv_next %X seq %X - %X\n",
 			   tp->rcv_nxt, skb->seq, skb->end_seq);
 
 		skb_queue_tail(&sk->receive_queue, skb);
-
 		tp->rcv_nxt = skb->end_seq;
-
 		tcp_ofo_queue(sk);
-
 		if (skb_queue_len(&sk->out_of_order_queue) == 0)
 			tp->pred_flags = htonl((0x5010 << 16) | tp->snd_wnd);
-
 		return;
 	}
 
-	/*
-	 *	Ok. This is an out_of_order segment
-	 */
+	/* Ok. This is an out_of_order segment, force an ack. */
+	tp->delayed_acks = MAX_DELAY_ACK;
 
-	/* Force an ack */
-
-	sk->delayed_acks = MAX_DELAY_ACK;
-
-	/*
-	 *	disable header predition
-	 */
-
+	/* Disable header predition. */
 	tp->pred_flags = 0;
 
 	SOCK_DEBUG(sk, "out of order segment: rcv_next %X seq %X - %X\n",
@@ -1060,25 +984,20 @@ static void tcp_data_queue(struct sock *sk, struct sk_buff *skb)
 	}
 	else 
 		for(skb1=sk->out_of_order_queue.prev; ; skb1 = skb1->prev) {
-
-			/* allready there */
-			if (skb->seq==skb1->seq && skb->len>=skb1->len)
-			{
- 				skb_append(skb1,skb);
+			/* Already there. */
+			if (skb->seq == skb1->seq && skb->len >= skb1->len) {
+ 				skb_append(skb1, skb);
  				skb_unlink(skb1);
- 				kfree_skb(skb1,FREE_READ);
+ 				kfree_skb(skb1, FREE_READ);
 				break;
 			}
 			
-			if (after(skb->seq, skb1->seq))
-			{
+			if (after(skb->seq, skb1->seq)) {
 				skb_append(skb1,skb);
 				break;
 			}
 
-                        /*
-			 *	See if we've hit the start. If so insert.
-			 */
+                        /* See if we've hit the start. If so insert. */
 			if (skb1 == skb_peek(&sk->out_of_order_queue)) {
 				skb_queue_head(&sk->out_of_order_queue,skb);
 				break;
@@ -1096,16 +1015,14 @@ static void tcp_data_queue(struct sock *sk, struct sk_buff *skb)
 static int tcp_data(struct sk_buff *skb, struct sock *sk, unsigned int len)
 {
 	struct tcphdr *th;
-	struct tcp_opt *tp=&(sk->tp_pinfo.af_tcp);
+	struct tcp_opt *tp = &(sk->tp_pinfo.af_tcp);
 
 	th = skb->h.th;
-	skb_pull(skb,th->doff*4);
-	skb_trim(skb,len-(th->doff*4));
+	skb_pull(skb, th->doff*4);
+	skb_trim(skb, len - (th->doff*4));
 
         if (skb->len == 0 && !th->fin)
-        {
 		return(0);
-        }
 
 	/*
 	 *	FIXME: don't accept data after the receved fin
@@ -1116,7 +1033,7 @@ static int tcp_data(struct sk_buff *skb, struct sock *sk, unsigned int len)
 	 *	Needed for the low memory discard algorithm 
 	 */
 
-	sk->bytes_rcv += skb->len;
+	tp->bytes_rcv += skb->len;
 
 	/*
 	 *	We no longer have anyone receiving data on this connection.
@@ -1124,20 +1041,18 @@ static int tcp_data(struct sk_buff *skb, struct sock *sk, unsigned int len)
 
 	tcp_data_queue(sk, skb);
 
-	if (before(tp->rcv_nxt, sk->copied_seq)) 
-	{
+	if (before(tp->rcv_nxt, sk->copied_seq)) {
 		printk(KERN_DEBUG "*** tcp.c:tcp_data bug acked < copied\n");
 		tp->rcv_nxt = sk->copied_seq;
 	}
 
-	sk->delayed_acks++;
+	tp->delayed_acks++;
 
 	/*
 	 *	Now tell the user we may have some data. 
 	 */
 
-	if (!sk->dead)
-	{
+	if (!sk->dead) {
 		SOCK_DEBUG(sk, "Data wakeup.\n");
 		sk->data_ready(sk,0);
 	}
@@ -1149,27 +1064,20 @@ static void tcp_data_snd_check(struct sock *sk)
 	struct sk_buff *skb;
 	struct tcp_opt *tp=&(sk->tp_pinfo.af_tcp);
 
-	if ((skb = tp->send_head))
-	{
+	if ((skb = tp->send_head)) {
 		if (!after(skb->end_seq, tp->snd_una + tp->snd_wnd) &&
-		    sk->packets_out < tp->snd_cwnd )
-		{
-			/*
-			 *	Add more data to the send queue.
-			 */
+		    tp->packets_out < tp->snd_cwnd ) {
+			/* Add more data to the send queue. */
+
 			/* FIXME: the congestion window is checked
 			 * again in tcp_write_xmit anyway?!
 			 */
-
 			tcp_write_xmit(sk);
 			if(!sk->dead)
 				sk->write_space(sk);
-		}
-		else if (sk->packets_out == 0 && !tp->pending)
- 		{
- 			/*
- 			 *	Data to queue but no room.
- 			 */
+		} else if (tp->packets_out == 0 && !tp->pending) {
+ 			/* Data to queue but no room. */
+
 			/* FIXME: Is it right to do a zero window probe into
 			 * a congestion window limited window???
 			 */
@@ -1180,6 +1088,8 @@ static void tcp_data_snd_check(struct sock *sk)
 
 static __inline__ void tcp_ack_snd_check(struct sock *sk)
 {
+	struct tcp_opt *tp = &(sk->tp_pinfo.af_tcp);
+
 	/*
 	 *	This also takes care of updating the window.
 	 *	This if statement needs to be simplified.
@@ -1190,22 +1100,17 @@ static __inline__ void tcp_ack_snd_check(struct sock *sk)
 	 *      - must send at least every 2 full sized packets
 	 */
 
-	if (sk->delayed_acks == 0)
-	{
+	if (tp->delayed_acks == 0) {
 		/*
 		 *	We sent a data segment already
 		 */
 		return;
 	}
 
-	if (sk->delayed_acks >= MAX_DELAY_ACK || tcp_raise_window(sk))
-	{
+	if (tp->delayed_acks >= MAX_DELAY_ACK || tcp_raise_window(sk))
 		tcp_send_ack(sk);
-	}
 	else
-	{
 		tcp_send_delayed_ack(sk, HZ/2);
-	}
 }
 
 /*
@@ -1265,23 +1170,15 @@ static void tcp_check_urg(struct sock * sk, struct tcphdr * th)
  
 static inline void tcp_urg(struct sock *sk, struct tcphdr *th, unsigned long len)
 {
-	/*
-	 *	Check if we get a new urgent pointer - normally not 
-	 */
-	 
+	/* Check if we get a new urgent pointer - normally not. */
 	if (th->urg)
 		tcp_check_urg(sk,th);
 
-	/*
-	 *	Do we wait for any urgent data? - normally not
-	 */
-	 
+	/* Do we wait for any urgent data? - normally not... */
 	if (sk->urg_data == URG_NOTYET) {
 		u32 ptr;
 
-		/*
-		 *	Is the urgent pointer pointing into this packet? 
-		 */	 
+		/* Is the urgent pointer pointing into this packet? */	 
 		ptr = sk->urg_seq - ntohl(th->seq) + th->doff*4;
 		if (ptr < len) {
 			sk->urg_data = URG_VALID | *(ptr + (unsigned char *) th);
@@ -1291,26 +1188,20 @@ static inline void tcp_urg(struct sock *sk, struct tcphdr *th, unsigned long len
 	}
 }
 
-
 static void prune_queue(struct sock *sk)
 {
 	struct sk_buff * skb;
 
-	/*
-	 *	clean the out_of_order queue
-	 */
-
+	/* Clean the out_of_order queue. */
 	while ((skb = skb_dequeue(&sk->out_of_order_queue))) 
-	{
 		kfree_skb(skb, FREE_READ);
-	}
 }
 
 
 int tcp_rcv_established(struct sock *sk, struct sk_buff *skb,
 			struct tcphdr *th, __u16 len)
 {
-	struct tcp_opt *tp;
+	struct tcp_opt *tp = &(sk->tp_pinfo.af_tcp);
 	int queued = 0;
 	u32 flg;
 	
@@ -1329,7 +1220,6 @@ int tcp_rcv_established(struct sock *sk, struct sk_buff *skb,
 	 *	We do checksum and copy also but from device to kernel.
 	 */
 
-	tp = &(sk->tp_pinfo.af_tcp); 
 	flg = *(((u32 *)th) + 3);
 		
 	/*
@@ -1340,53 +1230,39 @@ int tcp_rcv_established(struct sock *sk, struct sk_buff *skb,
 	 *	 space for instance)
 	 */
 
-	if (flg == tp->pred_flags && skb->seq == tp->rcv_nxt)
-	{
-		if (len <= sizeof(struct tcphdr))
-		{
-			if (len == sizeof(struct tcphdr))
-			{
+	if (flg == tp->pred_flags && skb->seq == tp->rcv_nxt) {
+		if (len <= sizeof(struct tcphdr)) {
+			if (len == sizeof(struct tcphdr)) {
 				tcp_ack(sk, th, skb->seq, skb->ack_seq, len);
 				tcp_data_snd_check(sk);
 			}
 
 			kfree_skb(skb, FREE_READ);
 			return 0;
-		}
-		else if (skb->ack_seq == tp->snd_una)
-		{
-			/* 
-			 * Bulk data transfer: receiver 
-			 */
+		} else if (skb->ack_seq == tp->snd_una) {
+			/* Bulk data transfer: receiver */
 			
 			skb_pull(skb,sizeof(struct tcphdr));
 			
 			skb_queue_tail(&sk->receive_queue, skb);
 			tp->rcv_nxt = skb->end_seq;
-			sk->bytes_rcv += len - sizeof(struct tcphdr);
+			tp->bytes_rcv += len - sizeof(struct tcphdr);
 			
 			sk->data_ready(sk, 0);
 			tcp_delack_estimator(tp);
 
-			if (sk->delayed_acks++ == 0)
-			{
+			if (tp->delayed_acks++ == 0)
 				tcp_send_delayed_ack(sk, HZ/2);
-			}
 			else
-			{
 				tcp_send_ack(sk);
-			}
 
 			return 0;
 		}
 	}
 
-	if (!tcp_sequence(tp, skb->seq, skb->end_seq))
-	{
-		if (!th->rst)
-		{
-			if (after(skb->seq, tp->rcv_nxt))
-			{
+	if (!tcp_sequence(tp, skb->seq, skb->end_seq)) {
+		if (!th->rst) {
+			if (after(skb->seq, tp->rcv_nxt)) {
 				SOCK_DEBUG(sk, "seq:%d end:%d wup:%d wnd:%d\n",
 					   skb->seq, skb->end_seq,
 					   tp->rcv_wup, tp->rcv_wnd);
@@ -1397,68 +1273,46 @@ int tcp_rcv_established(struct sock *sk, struct sk_buff *skb,
 		}
 	}
 
-	if(th->syn && skb->seq != sk->syn_seq)
-	{
+	if(th->syn && skb->seq != sk->syn_seq) {
 		printk(KERN_DEBUG "syn in established state\n");
 		tcp_reset(sk, skb);
 		kfree_skb(skb, FREE_READ);
 		return 1;
 	}
 	
-	if(th->rst)
-	{
+	if(th->rst) {
 		tcp_reset(sk,skb);
 		kfree_skb(skb, FREE_READ);
 		return 0;
 	}
 	
 	if(th->ack)
-	{
 		tcp_ack(sk, th, skb->seq, skb->ack_seq, len);
-	}
-
 	
-	/*
-	 *	Process urgent data
-	 */
-
+	/* Process urgent data. */
 	tcp_urg(sk, th, len);
 
-	/*
-	 *	step 7: process the segment text
-	 */
-
-
+	/* step 7: process the segment text */
 	queued = tcp_data(skb, sk, len);
 
-	/*
-	 *	step 8: check the FIN bit
-	 */
-
+	/* step 8: check the FIN bit */
 	if (th->fin)
-	{
 		tcp_fin(skb, sk, th);
-	}
 
 	tcp_data_snd_check(sk);
 	tcp_ack_snd_check(sk);
 
-	/*
-	 *	If our receive queue has grown past its limits,
-	 *	try to prune away duplicates etc..
+	/* If our receive queue has grown past its limits,
+	 * try to prune away duplicates etc..
 	 */
 	if (atomic_read(&sk->rmem_alloc) > sk->rcvbuf)
 		prune_queue(sk);
 
-	/*
-	 *	And done
-	 */	
-	
+	/* And done */	
 	if (!queued)
 		kfree_skb(skb, FREE_READ);
 	return 0;
 }
-		
 
 /*
  *	This function implements the receiving procedure of RFC 793.
@@ -1479,37 +1333,20 @@ int tcp_rcv_state_process(struct sock *sk, struct sk_buff *skb,
 	 */
 
 	switch (sk->state) {
-
-
 	case TCP_LISTEN:
-		
 		if (th->rst)			
 			goto discard;
 
-		/* 
-		 * These use the socket TOS.. 
+		/* These use the socket TOS.. 
 		 * might want to be the received TOS 
 		 */
-
 		if(th->ack)
-		{	
-			/*
-			 *  send reset
-			 */
-
-			return 1;
-		}
+			return 1; /* send reset */
 		
-		
-		if(th->syn)
-		{
-			int err;
-			__u32 isn;
+		if(th->syn) {
+			__u32 isn = tp->af_specific->init_sequence(sk, skb);
 
-			isn = tp->af_specific->init_sequence(sk, skb);
-			err = tp->af_specific->conn_request(sk, skb, opt, isn);
-
-			if (err < 0)
+			if(tp->af_specific->conn_request(sk, skb, opt, isn) < 0)
 				return 1;
 
 			/*
@@ -1540,29 +1377,24 @@ int tcp_rcv_state_process(struct sock *sk, struct sk_buff *skb,
 		 *	The SYN_SENT case is unusual and should
 		 *	not be in line code. [AC]
 		 */
-	   
-		if(th->ack)
-		{
+
+		if(th->ack) {
 			tp->snd_wl1 = skb->seq;
 
 			/* We got an ack, but it's not a good ack */
-			if(!tcp_ack(sk,th, skb->seq, skb->ack_seq, len))
-			{
+			if(!tcp_ack(sk,th, skb->seq, skb->ack_seq, len)) {
 				tcp_statistics.TcpAttemptFails++;
 				return 1;
 			}
 
-			if(th->rst)
-			{
+			if(th->rst) {
 				tcp_reset(sk,skb);
 				goto discard;
 			}
 
-			if(!th->syn)
-			{
-				/* 
-				 *  A valid ack from a different connection
-				 *  start. Shouldn't happen but cover it 
+			if(!th->syn) {
+				/*  A valid ack from a different connection
+				 *  start.  Shouldn't happen but cover it.
 				 */
 				tcp_statistics.TcpAttemptFails++;
 				return 1;
@@ -1582,7 +1414,7 @@ int tcp_rcv_state_process(struct sock *sk, struct sk_buff *skb,
 			tp->snd_wl1 = skb->seq;
 			tp->snd_wl2 = skb->ack_seq;
 
-			sk->fin_seq = skb->seq;
+			tp->fin_seq = skb->seq;
 			tcp_send_ack(sk);
 
 			tcp_set_state(sk, TCP_ESTABLISHED);
@@ -1594,26 +1426,20 @@ int tcp_rcv_state_process(struct sock *sk, struct sk_buff *skb,
 			sk->dummy_th.dest = th->source;
 			sk->copied_seq = tp->rcv_nxt;
 
-			if(!sk->dead)
-			{
+			if(!sk->dead) {
 				sk->state_change(sk);
 				sock_wake_async(sk->socket, 0);
 			}
 
 			/* Drop through step 6 */
 			goto step6;
-		}
-		else
-		{
-			if(th->syn && !th->rst)
-			{
-				/* 
-				 * the previous version of the code
+		} else {
+			if(th->syn && !th->rst) {
+				/* The previous version of the code
 				 * checked for "connecting to self"
 				 * here. that check is done now in
 				 * tcp_connect
 				 */
-
 				tcp_set_state(sk, TCP_SYN_RECV);
 				
 				tp->rcv_nxt = skb->seq + 1;
@@ -1645,10 +1471,8 @@ int tcp_rcv_state_process(struct sock *sk, struct sk_buff *skb,
 		 *	to be an old duplicate".
 		 */
 
-		if (th->syn && !th->rst && after(skb->seq, tp->rcv_nxt))
-		{
+		if (th->syn && !th->rst && after(skb->seq, tp->rcv_nxt)) {
 			__u32 isn;
-			int err;
 
 			skb_orphan(skb);
                         sk->err = ECONNRESET;
@@ -1664,47 +1488,30 @@ int tcp_rcv_state_process(struct sock *sk, struct sk_buff *skb,
 
 			skb_set_owner_r(skb, sk);
 			tp = &sk->tp_pinfo.af_tcp;
-			
-			err = tp->af_specific->conn_request(sk, skb, opt, isn);
 
-			if (err < 0)
+			if(tp->af_specific->conn_request(sk, skb, opt, isn) < 0)
 				return 1;
-
 			return 0;
 		}
 
 		break;
-
 	}
 
-	/*
-	 *	step 1: check sequence number
-	 */
-
-	if (!tcp_sequence(tp, skb->seq, skb->end_seq))
-	{
-		if (!th->rst)
-		{
+	/* step 1: check sequence number */
+	if (!tcp_sequence(tp, skb->seq, skb->end_seq)) {
+		if (!th->rst) {
 			tcp_send_ack(sk);
 			goto discard;
 		}
 	}
 
-
-	/*
-	 *	step 2: check RST bit
-	 */
-
-	if(th->rst)
-	{
+	/* step 2: check RST bit */
+	if(th->rst) {
 		tcp_reset(sk,skb);
 		goto discard;
 	}
 
-	/*
-	 *	step 3: check security and precedence 
-	 *	[ignored]
-	 */
+	/* step 3: check security and precedence [ignored] */
 
 	/*
 	 *	step 4:
@@ -1723,24 +1530,18 @@ int tcp_rcv_state_process(struct sock *sk, struct sk_buff *skb,
 	 *	original syn. 
 	 */
 
-	if (th->syn && skb->seq!=sk->syn_seq)
-	{
+	if (th->syn && skb->seq!=sk->syn_seq) {
 		tcp_reset(sk, skb);
 		return 1;
 	}
 
-	/*
-	 *	step 5: check the ACK field
-	 */
-
-	if (th->ack) 
-	{
+	/* step 5: check the ACK field */
+	if (th->ack) {
 		int acceptable = tcp_ack(sk,th,skb->seq, skb->ack_seq,len);
 		
 		switch(sk->state) {
 		case TCP_SYN_RECV:
-			if (acceptable)
-			{
+			if (acceptable) {
 				tcp_set_state(sk, TCP_ESTABLISHED);
 				sk->dummy_th.dest=th->source;
 				sk->copied_seq = tp->rcv_nxt;
@@ -1753,15 +1554,12 @@ int tcp_rcv_state_process(struct sock *sk, struct sk_buff *skb,
 				tp->snd_wl1 = skb->seq;
 				tp->snd_wl2 = skb->ack_seq;
 
-			}
-			else
+			} else
 				return 1;
 			break;
 
 		case TCP_FIN_WAIT1:
-
-			if (tp->snd_una == sk->write_seq) 
-			{
+			if (tp->snd_una == sk->write_seq) {
 				sk->shutdown |= SEND_SHUTDOWN;
 				tcp_set_state(sk, TCP_FIN_WAIT2);
 				if (!sk->dead)
@@ -1770,17 +1568,12 @@ int tcp_rcv_state_process(struct sock *sk, struct sk_buff *skb,
 			break;
 
 		case TCP_CLOSING:	
-
 			if (tp->snd_una == sk->write_seq)
-			{
 				tcp_time_wait(sk);
-			}
 			break;
 
 		case TCP_LAST_ACK:
-
-			if (tp->snd_una == sk->write_seq)
-			{
+			if (tp->snd_una == sk->write_seq) {
 				sk->shutdown = SHUTDOWN_MASK;
 				tcp_set_state(sk,TCP_CLOSE);
 				if (!sk->dead)
@@ -1790,34 +1583,25 @@ int tcp_rcv_state_process(struct sock *sk, struct sk_buff *skb,
 			break;
 
 		case TCP_TIME_WAIT:
-			/*
-			 * keep us in TIME_WAIT until we stop getting 
+			/* Keep us in TIME_WAIT until we stop getting 
 			 * packets, reset the timeout.
 			 */
 			tcp_reset_msl_timer(sk, TIME_CLOSE, TCP_TIMEWAIT_LEN);
 			break;
-
 		}
-	}
-	else
+	} else
 		goto discard;
 
   step6:
 
-	/*
-	 *	step 6: check the URG bit
-	 */
-
+	/* step 6: check the URG bit */
 	tcp_urg(sk, th, len);
 
-	/*
-	 *	step 7: process the segment text
-	 */
-
+	/* step 7: process the segment text */
 	switch (sk->state) {
 	case TCP_CLOSE_WAIT:
 	case TCP_CLOSING:
-		if (!before(skb->seq, sk->fin_seq))
+		if (!before(skb->seq, tp->fin_seq))
 			break;
 	
 	case TCP_FIN_WAIT1:
@@ -1828,11 +1612,8 @@ int tcp_rcv_state_process(struct sock *sk, struct sk_buff *skb,
 		 *	RFC 1122 says we MUST send a reset. 
 		 *	BSD 4.4 also does reset.
 		 */
-
-		if ((sk->shutdown & RCV_SHUTDOWN) && sk->dead)
-		{
-			if (after(skb->end_seq - th->fin, tp->rcv_nxt))
-			{
+		if ((sk->shutdown & RCV_SHUTDOWN) && sk->dead) {
+			if (after(skb->end_seq - th->fin, tp->rcv_nxt)) {
 				tcp_reset(sk, skb);
 				return 1;
 			}
@@ -1843,14 +1624,9 @@ int tcp_rcv_state_process(struct sock *sk, struct sk_buff *skb,
 		break;
 	}
 
-	/*
-	 *	step 8: check the FIN bit
-	 */
-
+	/* step 8: check the FIN bit */
 	if (th->fin)
-	{
 		tcp_fin(skb, sk, th);
-	}
 
 	tcp_data_snd_check(sk);
 	tcp_ack_snd_check(sk);
@@ -1871,19 +1647,18 @@ int tcp_sysctl_congavoid(ctl_table *ctl, int write, struct file * filp,
 
 	retv = proc_dointvec(ctl, write, filp, buffer, lenp);
 
-	if (write)
-	{
+	if (write) {
 		switch (sysctl_tcp_cong_avoidance) {
-			case 0:
-				tcp_sys_cong_ctl_f = &tcp_cong_avoid_vanj;
-				break;
-			case 1:
-				tcp_sys_cong_ctl_f = &tcp_cong_avoid_vegas;
-				break;
-			default:
-				retv = -EINVAL;
-				sysctl_tcp_cong_avoidance = val;
-		}
+		case 0:
+			tcp_sys_cong_ctl_f = &tcp_cong_avoid_vanj;
+			break;
+		case 1:
+			tcp_sys_cong_ctl_f = &tcp_cong_avoid_vegas;
+			break;
+		default:
+			retv = -EINVAL;
+			sysctl_tcp_cong_avoidance = val;
+		};
 	}
 
 	return retv;

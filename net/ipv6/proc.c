@@ -7,7 +7,7 @@
  *		PROC file system.  This is very similar to the IPv4 version,
  *		except it reports the sockets in the INET6 address family.
  *
- * Version:	$Id: proc.c,v 1.2 1997-04-12 04:32:55 davem Exp $
+ * Version:	$Id: proc.c,v 1.3 1997-04-20 09:08:26 davem Exp $
  *
  * Authors:	David S. Miller (davem@caip.rutgers.edu)
  *
@@ -86,7 +86,7 @@ static int get__netinfo6(struct proto *pro, char *buffer, int format, char **sta
 			format==0?sp->write_seq-tp->snd_una:atomic_read(&sp->wmem_alloc),
 			format==0?tp->rcv_nxt-sp->copied_seq:atomic_read(&sp->rmem_alloc),
 			timer_active, timer_expires-jiffies,
-			(unsigned) atomic_read(&sp->retransmits),
+			tp->retransmits,
 			sp->socket ? sp->socket->inode->i_uid:0,
 			timer_active?sp->timeout:0,
 			sp->socket ? sp->socket->inode->i_ino:0);

@@ -5,7 +5,7 @@
  *
  *		Implementation of the Transmission Control Protocol(TCP).
  *
- * Version:	$Id: tcp.c,v 1.56 1997-04-16 09:18:42 davem Exp $
+ * Version:	$Id: tcp.c,v 1.57 1997-04-20 09:08:11 davem Exp $
  *
  * Authors:	Ross Biro, <bir7@leland.Stanford.Edu>
  *		Fred N. van Kempen, <waltje@uWalt.NL.Mugnet.ORG>
@@ -686,13 +686,12 @@ int tcp_ioctl(struct sock *sk, int cmd, unsigned long arg)
  
 extern __inline int tcp_build_header(struct tcphdr *th, struct sock *sk, int push)
 {
-	struct tcp_opt *tp=&(sk->tp_pinfo.af_tcp);
+	struct tcp_opt *tp = &(sk->tp_pinfo.af_tcp);
+
 	memcpy(th,(void *) &(sk->dummy_th), sizeof(*th));
 	th->seq = htonl(sk->write_seq);
-
 	th->psh =(push == 0) ? 1 : 0;
-
-	sk->bytes_rcv = 0;
+	tp->bytes_rcv = 0;
 	sk->ack_timed = 0;
 	th->ack_seq = htonl(tp->rcv_nxt);
 	th->window = htons(tcp_select_window(sk));
@@ -942,14 +941,14 @@ int tcp_do_sendmsg(struct sock *sk, int iovlen, struct iovec *iov, int flags)
 			}
 
 			/*
-			 *  If sk->packets_out > 0 segment will be nagled
+			 *  If tp->packets_out > 0 segment will be nagled
 			 *  else we kick it right away
 			 */
 
 			tmp = MAX_HEADER + sk->prot->max_header + 
 				sizeof(struct sk_buff) + 15;
 			if (copy < min(sk->mss, sk->max_window >> 1) && 
-			    !(flags & MSG_OOB) && sk->packets_out)
+			    !(flags & MSG_OOB) && tp->packets_out)
 			{
 				tmp += min(sk->mss, sk->max_window);
 			}
@@ -1148,7 +1147,7 @@ static int tcp_recv_urg(struct sock * sk, int nonblock,
 
 static inline void tcp_eat_skb(struct sock *sk, struct sk_buff * skb)
 {
-	sk->delayed_acks++;
+	sk->tp_pinfo.af_tcp.delayed_acks++;
 
 	__skb_unlink(skb, &sk->receive_queue);
 	kfree_skb(skb, FREE_READ);
@@ -1177,7 +1176,7 @@ static void cleanup_rbuf(struct sock *sk)
   	 *	else let tcp_data deal with the acking policy.
   	 */
 
-	if (sk->delayed_acks)
+	if (sk->tp_pinfo.af_tcp.delayed_acks)
 	{
 		struct tcp_opt *tp = &(sk->tp_pinfo.af_tcp);
 		__u32 rcv_wnd;
