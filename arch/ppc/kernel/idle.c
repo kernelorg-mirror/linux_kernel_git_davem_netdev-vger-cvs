@@ -1,5 +1,5 @@
 /*
- * $Id: idle.c,v 1.22 1998/02/23 02:47:32 davem Exp $
+ * $Id: idle.c,v 1.23 1998/02/27 21:46:02 cort Exp $
  *
  * Idle daemon for PowerPC.  Idle daemon will handle any action
  * that needs to be taken when the system becomes idle.
@@ -68,7 +68,7 @@ int idled(void *unused)
 		 * argument lowpower. -- Cort
 		 */
 		/* if ( !need_resched ) zero_paged(); */
-		if ( !need_resched ) htab_reclaim();
+		/* if ( !need_resched ) htab_reclaim(); */
 		/*
 		 * Only processor 1 may sleep now since processor 2 would
 		 * never wake up.  Need to add timer code for processor 2
