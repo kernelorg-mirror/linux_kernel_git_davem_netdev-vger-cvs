@@ -1,4 +1,4 @@
-/* $Id: psycho.c,v 1.46 1998-04-05 19:46:13 ecd Exp $
+/* $Id: psycho.c,v 1.47 1998-04-05 21:59:07 ecd Exp $
  * psycho.c: Ultra/AX U2P PCI controller support.
  *
  * Copyright (C) 1997 David S. Miller (davem@caipfs.rutgers.edu)
@@ -892,6 +892,9 @@ __initfunc(static int gimme_ebus_assignments(int node, struct linux_prom_pci_reg
 		ap->phys_hi = ep->parent_phys_hi;
 		ap->phys_mid = ep->parent_phys_mid;
 		ap->phys_lo = ep->parent_phys_lo;
+
+		ap->size_hi = 0;
+		ap->size_lo = ep->size;
 	}
 	return err;
 }
