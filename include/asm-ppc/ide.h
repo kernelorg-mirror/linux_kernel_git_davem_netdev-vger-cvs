@@ -36,6 +36,11 @@ void chrp_ide_init_hwif_ports(ide_ioreg_t *p, ide_ioreg_t base, int *irq);
 void ide_insw(ide_ioreg_t port, void *buf, int ns);
 void ide_outsw(ide_ioreg_t port, void *buf, int ns);
 
+extern int pmac_ide_ports_known;
+extern ide_ioreg_t pmac_ide_regbase[MAX_HWIFS];
+extern int pmac_ide_irq[MAX_HWIFS];
+extern void pmac_ide_probe(void);
+
 extern int chrp_ide_ports_known;
 extern ide_ioreg_t chrp_ide_regbase[MAX_HWIFS];
 extern ide_ioreg_t chrp_idedma_regbase; /* one for both channels */
@@ -63,9 +68,12 @@ static __inline__ int ide_default_irq(ide_ioreg_t base)
 
 static __inline__ ide_ioreg_t ide_default_io_base(int index)
 {
-	if ( _machine == _MACH_Pmac )
-		return index;
-        else if ( _machine == _MACH_chrp ) {
+	if ( _machine == _MACH_Pmac ) {
+		if (!pmac_ide_ports_known)
+			pmac_ide_probe();
+		return pmac_ide_regbase[index];
+	}
+        if ( _machine == _MACH_chrp ) {
                 if (chrp_ide_ports_known == 0)
                         chrp_ide_probe();
                 return chrp_ide_regbase[index];
@@ -133,6 +141,18 @@ static __inline__ void ide_release_region (ide_ioreg_t from, unsigned int extent
 		/* this must be the same as outsw in io.h!! */	\
 		_outsw((unsigned short *)((port)+_IO_BASE), (buf), (ns)); \
 } while (0)
+
+#undef inb
+#define inb(port)	\
+	in_8((unsigned char *)((port) + ((_machine==_MACH_Pmac)? 0: _IO_BASE)))
+#undef inb_p
+#define inb_p(port)	inb(port)
+
+#undef outb
+#define outb(val, port)	\
+	out_8((unsigned char *)((port) + ((_machine==_MACH_Pmac)? 0: _IO_BASE)), (val))
+#undef outb_p
+#define outb_p(val, port)	outb(val, port)
 
 typedef union {
 	unsigned all			: 8;	/* all of the bits together */

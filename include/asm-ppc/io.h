@@ -20,7 +20,6 @@
 
 #define SLOW_DOWN_IO
 
-#define PMAC_ISA_IO_BASE 	0
 #define PMAC_ISA_MEM_BASE 	0
 #define PMAC_PCI_DRAM_OFFSET 	0
 #define CHRP_ISA_IO_BASE 	0xf8000000
@@ -45,7 +44,8 @@
 #endif /* CONFIG_CHRP */
 
 #ifdef CONFIG_PMAC
-#define _IO_BASE	PMAC_ISA_IO_BASE
+extern unsigned long isa_io_base;
+#define _IO_BASE 	isa_io_base	/* well, PCI i/o base really */
 #define _ISA_MEM_BASE	PMAC_ISA_MEM_BASE
 #define PCI_DRAM_OFFSET PMAC_PCI_DRAM_OFFSET
 #endif /* CONFIG_PMAC */
