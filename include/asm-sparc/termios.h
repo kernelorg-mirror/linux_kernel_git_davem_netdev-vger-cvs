@@ -1,50 +1,96 @@
 #ifndef _SPARC_TERMIOS_H
 #define _SPARC_TERMIOS_H
 
-/* 0x54 is just a magic number to make these relatively unique ('T') */
+#include <linux/types.h>
 
-#define TCGETA		0x40125401
-#define TCSETA		0x5402
-#define TCSETAW		0x5403
-#define TCSETAF		0x5404
-#define TCSBRK		0x5405
-#define TCXONC		0x5406
-#define TCFLSH		0x5407
-#define TCGETS		0x5408
-#define TCSETS		0x5409
-#define TCSETSW		0x540A
-#define TCSETSF		0x540B
-#define TIOCEXCL	0x540C
-#define TIOCNXCL	0x540D
-#define TIOCSCTTY	0x540E
-#define TIOCGPGRP	0x540F
-#define TIOCSPGRP	0x5410
-#define TIOCOUTQ	0x5411
-#define TIOCSTI		0x5412
-#define TIOCGWINSZ	0x5413
-#define TIOCSWINSZ	0x5414
-#define TIOCMGET	0x5415
-#define TIOCMBIS	0x5416
-#define TIOCMBIC	0x5417
-#define TIOCMSET	0x5418
-#define TIOCGSOFTCAR	0x5419
-#define TIOCSSOFTCAR	0x541A
-#define FIONREAD	0x541B
+#include <asm/ioctl.h>
+
+/* Big T */
+#define TCGETA		_IOR('T', 1, struct termio)
+#define TCSETA		_IOW('T', 2, struct termio)
+#define TCSETAW		_IOW('T', 3, struct termio)
+#define TCSETAF		_IOW('T', 4, struct termio)
+#define TCSBRK		_IO('T', 5)
+#define TCXONC		_IO('T', 6)
+#define TCFLSH		_IO('T', 7)
+#define TCGETS		_IOR('T', 8, struct termios)
+#define TCSETS		_IOW('T', 9, struct termios)
+#define TCSETSW		_IOW('T', 10, struct termios)
+#define TCSETSF		_IOW('T', 11, struct termios)
+
+/* SCARY Rutgers local SunOS kernel hackery, perhaps I will support it
+ * someday.  This is completely bogus, I know...
+ */
+#define TCGETSTAT       _IO('T', 200) /* Rutgers specific */
+#define TCSETSTAT       _IO('T', 201) /* Rutgers specific */
+
+/* Little t */
+#define TIOCGETD	_IOR('t', 0, int)
+#define TIOCSETD	_IOW('t', 1, int)
+#define TIOCHPCL        _IO('t', 2) /* SunOS Specific */
+#define TIOCMODG        _IOR('t', 3, int) /* SunOS Specific */
+#define TIOCMODG        _IOW('t', 4, int) /* SunOS Specific */
+#define TIOCGETP        _IOR('t', 8, struct sunos_sgttyp) /* SunOS Specific */
+#define TIOCSETP        _IOW('t', 9, struct sunos_sgttyp) /* SunOS Specific */
+#define TIOCSETN        _IOW('t', 10, struct sunos_sgttyb) /* SunOS Specific */
+#define TIOCEXCL	_IO('t', 13)
+#define TIOCNXCL	_IO('t', 14)
+#define TIOCFLUSH       _IOW('t', 16, int) /* SunOS Specific */
+#define TIOCSETC        _IOW('t', 17, struct sunos_tchars) /* SunOS Specific */
+#define TIOCGETC        _IOR('t', 18, struct sunos_tchars) /* SunOS Specific */
+#define TIOCTCNTL       _IOW('t', 32, int) /* SunOS Specific */
+#define TIOCSIGNAL      _IOW('t', 33, int) /* SunOS Specific */
+#define TIOCSETX        _IOW('t', 34, int) /* SunOS Specific */
+#define TIOCGETX        _IOR('t', 35, int) /* SunOS Specific */
+#define TIOCCONS	_IO('t', 36)
+#define TIOCSSIZE       _IOW('t', 37, struct sunos_ttysize) /* SunOS Specific */
+#define TIOCSSIZE       _IOR('t', 38, struct sunos_ttysize) /* SunOS Specific */
+#define TIOCGSOFTCAR	_IOR('t', 100, int)
+#define TIOCSSOFTCAR	_IOW('t', 101, int)
+#define TIOCUCNTL       _IOW('t', 102, int) /* SunOS Specific */
+#define TIOCSWINSZ	_IOW('t', 103, struct winsize)
+#define TIOCGWINSZ	_IOR('t', 104, struct winsize)
+#define TIOCREMOTE      _IOW('t', 105, int) /* SunOS Specific */
+#define TIOCMGET	_IOR('t', 106, int)
+#define TIOCMBIC	_IOW('t', 107, int)
+#define TIOCMBIS	_IOW('t', 108, int)
+#define TIOCMSET	_IOW('t', 109, int)
+#define TIOCSTART       _IO('t', 110) /* SunOS Specific */
+#define TIOCSTOP        _IO('t', 111) /* SunOS Specific */
+#define TIOCPKT		_IOW('t', 112, int)
+#define TIOCNOTTY	_IO('t', 113)
+#define TIOCSTI		_IOW('t', 114, char)
+#define TIOCOUTQ	_IOR('t', 115, int)
+#define TIOCGLTC        _IOR('t', 116, struct sunos_ltchars) /* SunOS Specific */
+#define TIOCSLTC        _IOW('t', 117, struct sunos_ltchars) /* SunOS Specific */
+#define TIOCSPGRP	_IOW('t', 118, int)
+#define TIOCGPGRP	_IOR('t', 119, int)
+#define TIOCCDTR        _IO('t', 120) /* SunOS Specific */
+#define TIOCSDTR        _IO('t', 121) /* SunOS Specific */
+#define TIOCCBRK        _IO('t', 122) /* SunOS Specific */
+#define TIOCSBRK        _IO('t', 123) /* SunOS Specific */
+#define TIOCLGET        _IOW('t', 124, int) /* SunOS Specific */
+#define TIOCLSET        _IOW('t', 125, int) /* SunOS Specific */
+#define TIOCLBIC        _IOW('t', 126, int) /* SunOS Specific */
+#define TIOCLBIS        _IOW('t', 127, int) /* SunOS Specific */
+#define TIOCISPACE      _IOR('t', 128, int) /* SunOS Specific */
+#define TIOCISIZE       _IOR('t', 129, int) /* SunOS Specific */
+#define TIOCSCTTY	_IO('t', 132)
+
+/* Little f */
+#define FIOCLEX		_IO('f', 1)
+#define FIONCLEX	_IO('f', 2)
+#define FIOASYNC	_IOW('f', 125, int)
+#define FIONBIO		_IOW('f', 126, int)
+#define FIONREAD	_IOR('f', 127, int)
 #define TIOCINQ		FIONREAD
+
+/* Linux specific, no SunOS equivalent. */
 #define TIOCLINUX	0x541C
-#define TIOCCONS	0x541D
 #define TIOCGSERIAL	0x541E
 #define TIOCSSERIAL	0x541F
-#define TIOCPKT		0x5420
-#define FIONBIO		0x5421
-#define TIOCNOTTY	0x5422
-#define TIOCSETD	0x5423
-#define TIOCGETD	0x5424
-#define TCSBRKP		0x5425	/* Needed for POSIX tcsendbreak() */
-#define TIOCTTYGSTRUCT	0x5426  /* For debugging only */
-#define FIONCLEX	0x5450  /* these numbers need to be adjusted. */
-#define FIOCLEX		0x5451
-#define FIOASYNC	0x5452
+#define TCSBRKP		0x5425
+#define TIOCTTYGSTRUCT	0x5426
 #define TIOCSERCONFIG	0x5453
 #define TIOCSERGWILD	0x5454
 #define TIOCSERSWILD	0x5455
@@ -69,6 +115,39 @@ struct winsize {
 	unsigned short ws_col;
 	unsigned short ws_xpixel;
 	unsigned short ws_ypixel;
+};
+
+/* ICk! */
+struct sunos_ttysize {
+	int st_lines;   /* Lines on the terminal */
+	int st_columns; /* Columns on the terminal */
+};
+
+/* Double ICK! */
+struct sunos_tchars {
+	char st_intrc;
+	char st_quitc;
+	char st_startc;
+	char st_stopc;
+	char st_eofc;
+	char st_brkc;
+};
+
+struct sunos_ltchars {
+	char sl_suspc;
+	char sl_dsuspc;
+	char sl_rprntc;
+	char sl_flushc;
+	char sl_werasc;
+	char sl_lnextc;
+};
+
+struct sunos_sgttyb {
+	char ss_ispeed;
+	char ss_ospeed;
+	char ss_erase;
+	char ss_kill;
+	char ss_flags;
 };
 
 #define NCC 8
