@@ -6,9 +6,9 @@
  *
  * Added font loading Nov/21, Miguel de Icaza (miguel@nuclecu.unam.mx)
  * Added render_screen and faster scrolling Nov/27, miguel
- * Added console palette code for cg6 Dec/13, miguel
- * Added generic frame buffer support Dec/14, miguel
- * Need to write ioremap_page_range, in the meantime nothing here works
+ * Added console palette code for cg6 Dec/13/95, miguel
+ * Added generic frame buffer support Dec/14/95, miguel
+ * Added cgsix and bwtwo drivers Jan/96, miguel
  */
 
 /* Much of this driver is derived from the DEC TGA driver by
@@ -21,18 +21,14 @@
  * since not all Sparcs have the hardware to do it.
  */
 
-/* Define this one if you are making a new frame buffer driver */
-/* it will not block the keyboard */
-/* #define CODING_NEW_DRIVER */
 
 /* Define thie one if you are debugging something in X, it will not disable the console output */
 /* #define DEBUGGING_X */
+/* See also: sparc/keyboard.c: CODING_NEW_DRIVER */
 
 /* Temptative, should register it properly, but the scrdrv project uses this */
 #define GRAPHDEV_MAJOR 8
 
-/* KBD device number Temporal */
-#define KBD_MAJOR      11
 #define FRAME_BUFFERS 1
 
 #include <linux/sched.h>
@@ -483,6 +479,35 @@ set_get_cmap(unsigned char * arg, int set)
 	return 0;
 }
 
+
+void
+sun_clear_screen(void)
+{
+	register int i, j;
+
+	if(con_depth == 1) { /* 1-plane at 1152 X 900 */
+		register unsigned char *dst;
+		dst = (unsigned char *) con_fb_base;
+		for (i = 0; i < SCREEN_HEIGHT; i++, dst += CHARS_PER_LINE)
+			for (j = 0; j < CHARS_PER_LINE; j++)
+				*(dst+j) = ~(0);
+	} else if(con_depth == 8) { /* 8-plane at 1152 X 900 */
+		register unsigned long *dst;
+		dst = (unsigned long *) con_fb_base;
+		for(i=0; i < COLOR_SCREEN_HEIGHT; i++, dst+=COLOR_INTS_PER_LINE)
+			for(j=0; j < COLOR_INTS_PER_LINE; j++)
+				*(dst+j) = (0UL);
+	} else { /* 8-plane at 1152 X 900 */
+		register unsigned long *dst;
+		dst = (unsigned long *) con_fb_base;
+		for(i=0; i < BIGCOLOR_SCREEN_HEIGHT; i++, dst+=BIGCOLOR_INTS_PER_LINE)
+			for(j=0; j < BIGCOLOR_INTS_PER_LINE; j++)
+				*(dst+j) = (0UL);
+	}
+	/* also clear out the "shadow" screen memory */
+	memset((char *)video_mem_base, 0, (video_mem_term - video_mem_base));
+}
+
 /*
  * dummy routines for the VESA blanking code, which is VGA only,
  * so we don't have to carry that stuff around for the Sparc...
@@ -562,19 +587,6 @@ fb_open (struct inode * inode, struct file * file)
 	return 0;
 }
 
-static void
-fb_close (struct inode * inode, struct file *filp)
-{
-	int minor = MINOR(inode->i_rdev);
-	
-	if (minor >= FRAME_BUFFERS)
-		return;
-	if (fb_opened [minor])
-		fb_opened [minor] = 0;
-	vt_cons [fbinfo [minor].vtconsole]->vc_mode = KD_TEXT;
-	return;
-}
-
 static int
 fb_ioctl (struct inode *inode, struct file *file, unsigned int cmd, unsigned long arg)
 {
@@ -646,6 +658,29 @@ fb_ioctl (struct inode *inode, struct file *file, unsigned int cmd, unsigned lon
 		return i;
 	}
 	return 0;
+}
+
+static void
+fb_close (struct inode * inode, struct file *filp)
+{
+	int minor = MINOR(inode->i_rdev);
+	struct fbcursor cursor;
+	
+	if (minor >= FRAME_BUFFERS)
+		return;
+	if (fb_opened [minor])
+		fb_opened [minor] = 0;
+	vt_cons [fbinfo [minor].vtconsole]->vc_mode = KD_TEXT;
+
+	/* Leaving graphics mode, turn off the cursor */
+	graphics_on = 0;
+	sun_clear_screen ();
+	cursor.set    = FB_CUR_SETCUR;
+	cursor.enable = 0;
+	fb_ioctl (inode, filp, FBIOSCURPOS, (unsigned long) &cursor);
+	set_palette ();
+	render_screen ();
+	return;
 }
 
 static int
@@ -796,10 +831,8 @@ cg6_mmap (struct inode *inode, struct file *file, struct vm_area_struct *vma, lo
                 return -ENXIO;
 
 	/* To stop the swapper from even considering these pages */
-	vma->vm_flags |= VM_SHM;
-	pgprot_val(vma->vm_page_prot) = (_SUN4C_PAGE_NOCACHE | _SUN4C_PAGE_IO
-					  | _SUN4C_PAGE_VALID | _SUN4C_PAGE_WRITE |
-					 _SUN4C_PAGE_DIRTY);
+	vma->vm_flags |= VM_SHM /*| VM_LOCKED*/ ;
+	
 	/* Each page, see which map applies */
 	for (page = 0; page < size; ){
 		switch (vma->vm_offset+page){
@@ -847,9 +880,9 @@ cg6_mmap (struct inode *inode, struct file *file, struct vm_area_struct *vma, lo
 			page += PAGE_SIZE;
 			continue;
 		}
-		r = remap_page_range (vma->vm_start+page,
-				      map_offset,
-				      map_size, vma->vm_page_prot);
+		r = io_remap_page_range (vma->vm_start+page,
+					 map_offset,
+					 map_size, vma->vm_page_prot);
 		if (r) return -EAGAIN;
 		page += map_size;
 	}
@@ -1044,10 +1077,7 @@ bwtwo_mmap (struct inode *inode, struct file *file, struct vm_area_struct *vma, 
 		return -ENXIO;
 
 	/* To stop the swapper from even considering these pages */
-	vma->vm_flags |= VM_SHM;
-	pgprot_val(vma->vm_page_prot) = (_SUN4C_PAGE_NOCACHE | _SUN4C_PAGE_IO
-					  | _SUN4C_PAGE_VALID | _SUN4C_PAGE_WRITE |
-					 _SUN4C_PAGE_DIRTY);
+	vma->vm_flags |= VM_SHM | VM_LOCKED;
 	printk ("base=%8.8xl start=%8.8xl size=%x offset=%8.8x\n",
 		(unsigned int) base,
 		(unsigned int) vma->vm_start, size,
@@ -1055,7 +1085,7 @@ bwtwo_mmap (struct inode *inode, struct file *file, struct vm_area_struct *vma, 
 
 	/* This routine should also map the register if asked for, but we don't do that yet */
 	map_offset = sun4c_get_pte ((unsigned long) con_fb_base) << 12;
-	r = remap_page_range (vma->vm_start, map_offset, map_size, vma->vm_page_prot);
+	r = io_remap_page_range (vma->vm_start, map_offset, map_size, vma->vm_page_prot);
 	printk ("Veamos: %8.8x, %8.8x\n",
 		(unsigned int) sun4c_get_pte (vma->vm_start),
 		(unsigned int) sun4c_get_pte ((unsigned long) con_fb_base));
@@ -1070,13 +1100,12 @@ bwtwo_ioctl  (struct inode *inode, struct file *file, unsigned cmd, unsigned lon
 {
 	printk("bwtwo_ioctl: cmd=%d arg=%08lx\n", cmd, arg);
 	switch (cmd){
-	case FBIOSVIDEO: {
+	case FBIOSVIDEO: 
 		if (*(int *) arg)
 			fb->info.bwtwo.regs->control |= BWTWO_ENABLE_VIDEO;
 		else
 			fb->info.bwtwo.regs->control &= ~BWTWO_ENABLE_VIDEO;
 		return 0;
-	}
 	}
 	return -EINVAL;
 }
@@ -1111,189 +1140,6 @@ bwtwo_setup (int slot)
 	fbinfo [slot].info.bwtwo.regs = sparc_alloc_io ((void *) bwtwo+BWTWO_REGISTER_OFFSET,
 		0, sizeof (struct bwtwo_regs), "bwtwo_regs", 0, 0);
 }
-
-/* ------------------------------ kbd intrerface ---------------------- */
-/* The /dev/kbd interface is only used to provide Sun X11 compatibility */
-/* It only provides the vuid interface */
-
-#include <linux/fcntl.h>
-#include <asm/kbio.h>
-#include <asm/vuid_event.h>
-#include "kbd_kern.h"
-#define KBD_QSIZE 32
-int kbd_redirected = 0;
-static Firm_event kbd_queue [KBD_QSIZE];
-static int kbd_head, kbd_tail;
-char kbd_opened;
-static struct wait_queue *kbd_wait;
-static struct fasync_struct *kb_fasync;
-extern char sunkbd_type;
-extern char sunkbd_layout;
-
-void
-push_kbd (int scan)
-{
-	int next = (kbd_head + 1) % KBD_QSIZE;
-
-	if (scan == KBD_IDLE)
-		return;
-	if (next != kbd_tail){
-		kbd_queue [kbd_head].id = scan & KBD_KEYMASK;
-		kbd_queue [kbd_head].value=scan & KBD_UP ? VKEY_UP : VKEY_DOWN;
-		kbd_queue [kbd_head].time = xtime;
-		kbd_head = next;
-	}
-	if (kb_fasync)
-		kill_fasync (kb_fasync, SIGIO);
-	wake_up_interruptible (&kbd_wait);
-}
-
-static int
-kbd_read (struct inode *inode, struct file *f, char *buffer, int count)
-{
-	struct wait_queue wait = { current, NULL };
-	char *end, *p;
-
-	/* Return EWOULDBLOCK, because this is what the X server expects */
-	if (kbd_head == kbd_tail){
-		if (f->f_flags & O_NONBLOCK)
-			return -EWOULDBLOCK;
-		add_wait_queue (&kbd_wait, &wait);
-		while (kbd_head == kbd_tail && !(current->signal & ~current->blocked)){
-			current->state = TASK_INTERRUPTIBLE;
-			schedule ();
-		}
-		current->state = TASK_RUNNING;
-		remove_wait_queue (&kbd_wait, &wait);
-	}
-	/* There is data in the keyboard, fill the user buffer */
-	end = buffer+count;
-	p = buffer;
-	for (; p < end && kbd_head != kbd_tail; p += sizeof (Firm_event)){
-		*(Firm_event *)p = kbd_queue [kbd_tail];
-#ifdef KBD_DEBUG
-		printk ("[%s]", kbd_queue [kbd_tail].value == VKEY_UP ? "UP" : "DOWN");
-#endif
-		kbd_tail++;
-		kbd_tail %= KBD_QSIZE;
-	}
-	return p-buffer;
-}
-
-/* Needed by X */
-static int
-kbd_fasync (struct inode *inode, struct file *filp, int on)
-{
-	int retval;
-
-	retval = fasync_helper (inode, filp, on, &kb_fasync);
-	if (retval < 0)
-		return retval;
-	return 0;
-}
-
-static int
-kbd_select (struct inode *i, struct file *f, int sel_type, select_table *wait)
-{
-	if (sel_type != SEL_IN)
-		return 0;
-	if (kbd_head != kbd_tail)
-		return 1;
-	select_wait (&kbd_wait, wait);
-	return 0;
-}
-
-static int
-kbd_ioctl (struct inode *i, struct file *f, unsigned int cmd, unsigned long arg)
-{
-	switch (cmd){
-	case KIOCTYPE:	          /* return keyboard type */
-		if (verify_area (VERIFY_WRITE, (void *)arg, sizeof (int)))
-			return -EFAULT;
-	        *(int *) arg = sunkbd_type;
-		break;
-	case KIOCGTRANS:
-		if (verify_area (VERIFY_WRITE, (void *) arg, sizeof (int)))
-			return -EFAULT;
-	        *(int *) arg = TR_UNTRANS_EVENT;
-		break;
-	case KIOCTRANS:
-		if (verify_area (VERIFY_READ, (void *) arg, sizeof (int)))
-			return -EFAULT;
-	        if (*(int *) arg != TR_UNTRANS_EVENT)
-			return -EINVAL;
-		break;
-	case KIOCLAYOUT:
-		if (verify_area (VERIFY_WRITE, (void *) arg, sizeof (int)))
-			return -EFAULT;
-	        *(int *) arg = sunkbd_layout;
-		break;
-	case KIOCSDIRECT:
-		if (verify_area (VERIFY_WRITE, (void *) arg, sizeof (int)))
-			return -EFAULT;
-#ifndef CODING_NEW_DRIVER
-		if (*(int *) arg)
-			kbd_redirected = fg_console + 1;
-		else
-			kbd_redirected = 0;
-		kbd_table [fg_console].kbdmode = kbd_redirected ? VC_RAW : VC_XLATE;
-#endif
-		break;
-	case KIOCCMD:
-		/* Need to support beep on/off, keyclick on/off */
-		return 0;
-	case FIONREAD:		/* return number of bytes in kbd queue */
-	{
-		int count;
-		
-		if (verify_area (VERIFY_WRITE, (void *) arg, sizeof (int)))
-			return -EFAULT;
-		count = kbd_head - kbd_tail;
-		* (int *)arg = (count < 0) ? KBD_QSIZE - count : count;
-		return 0;
-	}
-	default:
-		printk ("Unknown Keyboard ioctl: %8.8x\n", cmd);
-		return -EINVAL;
-	}
-	return 0;
-}
-
-static int
-kbd_open (struct inode *i, struct file *f)
-{
-	if (kbd_opened)
-		return 0;
-	kbd_opened = fg_console + 1;
-	kbd_head = kbd_tail = 0;
-	return 0;
-}
-
-static void
-kbd_close (struct inode *i, struct file *f)
-{
-	kbd_redirected = 0;
-	kbd_opened = 0;
-	kbd_fasync (i, f, 0);
-}
-
-static struct
-file_operations kbd_fops =
-{
-	NULL,			/* seek */
-	kbd_read,		/* read */
-	NULL,			/* write */
-	NULL,			/* readdir */
-	kbd_select,		/* select */
-	kbd_ioctl,		/* ioctl */
-	NULL,			/* mmap */
-	kbd_open,		/* open */
-	kbd_close,		/* close */
-	NULL,			/* fsync */
-	kbd_fasync,		/* fasync */
-	NULL,			/* check_media_change */
-	NULL,			/* revalidate */
-};
 
 static int
 sparc_console_probe(void)
@@ -1438,40 +1284,7 @@ sparc_console_probe(void)
 		printk ("Could not register graphics device\n");
 		return -EIO;
 	}
-	/* Register the /dev/kbd device */
-	if (register_chrdev (KBD_MAJOR, "kbd", &kbd_fops)){
-		printk ("Could not register kbd device\n");
-		return -EIO;
-	}
 	return 0; /* success */
-}
-
-void
-sun_clear_screen(void)
-{
-	register int i, j;
-
-	if(con_depth == 1) { /* 1-plane at 1152 X 900 */
-		register unsigned char *dst;
-		dst = (unsigned char *) con_fb_base;
-		for (i = 0; i < SCREEN_HEIGHT; i++, dst += CHARS_PER_LINE)
-			for (j = 0; j < CHARS_PER_LINE; j++)
-				*(dst+j) = ~(0);
-	} else if(con_depth == 8) { /* 8-plane at 1152 X 900 */
-		register unsigned long *dst;
-		dst = (unsigned long *) con_fb_base;
-		for(i=0; i < COLOR_SCREEN_HEIGHT; i++, dst+=COLOR_INTS_PER_LINE)
-			for(j=0; j < COLOR_INTS_PER_LINE; j++)
-				*(dst+j) = (0UL);
-	} else { /* 8-plane at 1152 X 900 */
-		register unsigned long *dst;
-		dst = (unsigned long *) con_fb_base;
-		for(i=0; i < BIGCOLOR_SCREEN_HEIGHT; i++, dst+=BIGCOLOR_INTS_PER_LINE)
-			for(j=0; j < BIGCOLOR_INTS_PER_LINE; j++)
-				*(dst+j) = (0UL);
-	}
-	/* also clear out the "shadow" screen memory */
-	memset((char *)video_mem_base, 0, (video_mem_term - video_mem_base));
 }
 
 /* video init code, called from withing the SBUS bus scanner at
