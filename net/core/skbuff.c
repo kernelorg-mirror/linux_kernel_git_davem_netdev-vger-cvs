@@ -4,7 +4,7 @@
  *	Authors:	Alan Cox <iiitac@pyr.swan.ac.uk>
  *			Florian La Roche <rzsfl@rz.uni-sb.de>
  *
- *	Version:	$Id: skbuff.c,v 1.84 2001-02-13 01:17:26 davem Exp $
+ *	Version:	$Id: skbuff.c,v 1.85 2001-02-22 05:40:06 davem Exp $
  *
  *	Fixes:	
  *		Alan Cox	:	Fixed the worst of the load balancer bugs.
@@ -48,7 +48,6 @@
 #include <linux/netdevice.h>
 #include <linux/string.h>
 #include <linux/skbuff.h>
-#include <linux/slab.h>
 #include <linux/cache.h>
 #include <linux/init.h>
 #include <linux/highmem.h>
