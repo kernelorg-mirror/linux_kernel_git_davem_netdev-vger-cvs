@@ -16,9 +16,11 @@
 #include <linux/resource.h>
 #include <linux/signal.h>
 #include <linux/uio.h>
+#include <linux/utsname.h>
 
 #include <asm/page.h>
 #include <asm/pgtable.h>
+#include <asm/pconf.h>
 
 /* We use the SunOS mmap() semantics. */
 asmlinkage unsigned long sunos_mmap(unsigned long addr, unsigned long len,
@@ -97,10 +99,13 @@ asmlinkage int sunos_brk(unsigned long brk)
 
 	if (brk < current->mm->end_code)
 		return -ENOMEM;
+
 	newbrk = PAGE_ALIGN(brk);
 	oldbrk = PAGE_ALIGN(current->mm->brk);
-	if (oldbrk == newbrk)
+	if (oldbrk == newbrk) {
+		current->mm->brk = brk;
 		return 0;
+	}
 
 	/*
 	 * Always allow shrinking brk
@@ -118,11 +123,13 @@ asmlinkage int sunos_brk(unsigned long brk)
 		rlim = ~0;
 	if (brk - current->mm->end_code > rlim)
 		return -ENOMEM;
+
 	/*
 	 * Check against existing mmap mappings.
 	 */
 	if (find_vma_intersection(current, oldbrk, newbrk+PAGE_SIZE))
 		return -ENOMEM;
+
 	/*
 	 * stupid algorithm to decide if we have enough memory: while
 	 * simple, it hopefully works in most obvious cases.. Easy to
@@ -151,7 +158,7 @@ asmlinkage unsigned long sunos_sbrk(int increment)
 
 	/* This should do it hopefully... */
 	error = sunos_brk(((int) current->mm->brk) + increment);
-	if(error >= 0)
+	if(error == 0)
 		return current->mm->brk;
 	else
 		return error;
@@ -293,7 +300,7 @@ struct sunos_dirent {
     unsigned long  d_ino;
     unsigned short d_reclen;
     unsigned short d_namlen;
-    char           *d_name;
+    char           d_name[1];
 };
 
 struct sunos_dirent_callback {
@@ -306,28 +313,26 @@ struct sunos_dirent_callback {
 #define NAME_OFFSET(de) ((int) ((de)->d_name - (char *) (de)))
 #define ROUND_UP(x) (((x)+sizeof(long)-1) & ~(sizeof(long)-1))
 
-static int sunos_filldir(void * __buf, const char * name, int namlen, off_t offset, ino_t ino)
+static int sunos_filldir(void * __buf, const char * name, int namlen,
+			 off_t offset, ino_t ino)
 {
-	struct sunos_dirent_callback * buf = (struct sunos_dirent_callback *)__buf;
-	struct sunos_dirent * dirent = buf->previous;
-	int reclen = ROUND_UP(NAME_OFFSET(dirent) + ((namlen + 1) & ~3));
+	struct sunos_dirent * dirent;
+	struct sunos_dirent_callback * buf = (struct sunos_dirent_callback *) __buf;
+	int reclen = ROUND_UP(NAME_OFFSET(dirent) + namlen + 1);
 
 	buf->error = -EINVAL;	/* only used if we fail.. */
 	if (reclen > buf->count)
 		return -EINVAL;
+	dirent = buf->previous;
 	if (dirent)
 		put_user(offset, &dirent->d_off);
 	dirent = buf->current;
 	buf->previous = dirent;
 	put_user(ino, &dirent->d_ino);
-	put_user(strlen (name), &dirent->d_namlen);
+	put_user((strlen(name)), &dirent->d_namlen);
 	put_user(reclen, &dirent->d_reclen);
 	memcpy_tofs(dirent->d_name, name, namlen);
-	/* As per SunOS manpage, we must pad to 4 byte boundry. */
-	do {
-		put_user(0, dirent->d_name + namlen++);
-	} while(namlen & 3);
-
+	put_user(0, dirent->d_name + namlen);
 	((char *) dirent) += reclen;
 	buf->current = dirent;
 	buf->count -= reclen;
@@ -339,57 +344,118 @@ asmlinkage int sunos_getdents(unsigned int fd, void * dirent, int cnt)
 	struct file * file;
 	struct sunos_dirent * lastdirent;
 	struct sunos_dirent_callback buf;
-	int error, tmp;
+	int error;
 
-#if 1 /* XXX Debugging only XXX */
-	printk("sunos_getdents: fd<%d> dirent<%p> cnt<%d>...",
-	       fd, dirent, cnt);
-#endif
-	if (fd >= NR_OPEN || !(file = current->files->fd[fd])) {
-#if 1
-		printk("EBADF\n");
-#endif
+	if (fd >= NR_OPEN || !(file = current->files->fd[fd]))
 		return -EBADF;
-	}
-	if (!file->f_op || !file->f_op->readdir) {
-#if 1
-		printk("ENOTDIR\n");
-#endif
+	if (!file->f_op || !file->f_op->readdir)
 		return -ENOTDIR;
-	}
-	if((tmp = verify_area(VERIFY_WRITE, dirent, cnt))) {
-#if 1
-		printk("verify_area(%d) EFAULT\n", tmp);
-#endif
+	if(verify_area(VERIFY_WRITE, dirent, cnt))
 		return -EFAULT;
-	}
-	if(cnt < (sizeof(struct sunos_dirent) + 255)) {
-#if 1
-		printk("cnt < sizeof(struct sunos_diretc)\n");
-#endif
+	if(cnt < (sizeof(struct sunos_dirent) + 255))
 		return -EINVAL;
-	}
 
 	buf.current = (struct sunos_dirent *) dirent;
 	buf.previous = NULL;
 	buf.count = cnt;
 	buf.error = 0;
 	error = file->f_op->readdir(file->f_inode, file, &buf, sunos_filldir);
-#if 1
-	printk("file->fop->readdir()<%d>\n", error);
-#endif
 	if (error < 0)
 		return error;
 	lastdirent = buf.previous;
-	if (!lastdirent) {
-#if 1
-		printk("!lastdirent, buf.error<%d>\n", buf.error);
-#endif
+	if (!lastdirent)
 		return buf.error;
-	}
 	put_user(file->f_pos, &lastdirent->d_off);
-#if 1
-	printk("success<%d>\n", cnt - buf.count);
-#endif
 	return cnt - buf.count;
+}
+
+asmlinkage int sunos_getdomainname(char *name, int len)
+{
+	int error;
+
+	if(len > __NEW_UTS_LEN)
+		return -EFAULT;
+	error = verify_area(VERIFY_WRITE, name, len);
+	if(error)
+		return -EFAULT;
+	memcpy_tofs(name, system_utsname.domainname, len);
+	return 0;
+}
+
+struct sunos_utsname {
+	char sname[9];
+	char nname[9];
+	char nnext[56];
+	char rel[9];
+	char ver[9];
+	char mach[9];
+};
+
+asmlinkage int sunos_uname(struct sunos_utsname *name)
+{
+	int error;
+	if(!name)
+		return -EFAULT;
+	error = verify_area(VERIFY_WRITE, name, sizeof *name);
+	if(error)
+		return error;
+	memcpy_tofs(&name->sname, &system_utsname.sysname,
+		    sizeof(system_utsname.sysname));
+	memcpy_tofs(&name->nname, &system_utsname.nodename,
+		    sizeof(system_utsname.nodename));
+	memcpy_tofs(&name->rel, &system_utsname.release,
+		    sizeof(system_utsname.release));
+	memcpy_tofs(&name->ver, &system_utsname.version,
+		    sizeof(system_utsname.version));
+	memcpy_tofs(&name->mach, &system_utsname.machine,
+		    sizeof(system_utsname.machine));
+	return 0;
+}
+
+asmlinkage int sunos_nosys(void)
+{
+	struct pt_regs *regs;
+
+	regs = (struct pt_regs *) (((current->tss.ksp) & PAGE_MASK) +
+				   (PAGE_SIZE - TRACEREG_SZ));
+	current->tss.sig_address = regs->pc;
+	current->tss.sig_desc = regs->u_regs[UREG_G1];
+	send_sig(SIGSYS, current, 1);
+	return -ENOSYS;
+}
+
+/* This is not a real and complete implementation yet, just to keep
+ * easy SunOS binaries happy.
+ */
+asmlinkage int sunos_fpathconf(int fd, int name)
+{
+	if(fd >= NR_OPEN)
+		return -EBADF;
+	switch(name) {
+	case _PCONF_LINK:
+		return LINK_MAX;
+	case _PCONF_CANON:
+		return MAX_CANON;
+	case _PCONF_INPUT:
+		return MAX_INPUT;
+	case _PCONF_NAME:
+		return NAME_MAX;
+	case _PCONF_PATH:
+		return PATH_MAX;
+	case _PCONF_PIPE:
+		return PIPE_BUF;
+	case _PCONF_CHRESTRICT:
+		return 1; /* XXX Investigate XXX */
+	case _PCONF_NOTRUNC:
+		return 0; /* XXX Investigate XXX */
+	case _PCONF_VDISABLE:
+		return 30; /* XXX Investigate XXX */
+	default:
+		return -EINVAL;
+	}
+}
+
+asmlinkage int sunos_pathconf(char *path, int name)
+{
+	return sunos_fpathconf(0, name); /* XXX cheese XXX */
 }
