@@ -1,4 +1,4 @@
-/* $Id: sunos_ioctl.c,v 1.8 1995-11-26 04:07:39 davem Exp $
+/* $Id: sunos_ioctl.c,v 1.9 1995-11-28 05:32:43 miguel Exp $
  * sunos_ioctl.c: The Linux Operating system: SunOS ioctl compatibility.
  * 
  * Copyright (C) 1995 Miguel de Icaza (miguel@nuclecu.unam.mx)
@@ -100,6 +100,9 @@ asmlinkage int sunos_ioctl (int fd, unsigned long cmd, unsigned long arg)
 	case _IOW('i', 57, struct ifreq): /* SIOCFDEXUSER */
 	case _IOW('i', 58, struct ifreq): /* SIOCFDGNETMAP */
 	case _IOW('i', 59, struct ifreq): /* SIOCFDGIOCTL */
+		return -EINVAL;
+	/* Non posix grp */
+	case _IOR('t', 119, int):
 		return -EINVAL;
 	}
 
