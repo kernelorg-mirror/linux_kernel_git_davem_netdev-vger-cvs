@@ -212,12 +212,14 @@ void enable_irq(unsigned int irq_nr)
 
 int get_irq_list(char *buf)
 {
-	int i, len = 0;
-#ifdef __SMP__
-	int j;
-#endif /* __SMP__ */	
+	int i, len = 0, j;
 	struct irqaction * action;
 
+	len += sprintf(buf+len, "           ");
+	for (j=0; j<smp_num_cpus; j++)
+		len += sprintf(buf+len, "CPU%d       ",j);
+	*(char *)(buf+len++) = '\n';
+	
 	for (i = 0 ; i < NR_IRQS ; i++) {
 		action = irq_action + i;
 		if (!action || !action->handler)
