@@ -1,4 +1,4 @@
-/* $Id: tree.c,v 1.9 1997-11-04 20:34:43 ecd Exp $
+/* $Id: tree.c,v 1.10 1998-01-10 22:39:00 ecd Exp $
  * tree.c: Basic device tree traversal/scanning for the Linux
  *         prom library.
  *
@@ -195,7 +195,7 @@ int
 prom_getname (int node, char *buffer, int len)
 {
 	int i, sbus = 0;
-	int pci = 0, ide = 0;
+	int pci = 0, ebus = 0, ide = 0;
 	struct linux_prom_registers *reg;
 	struct linux_prom64_registers reg64[PROMREG_MAX];
 	
@@ -215,6 +215,15 @@ prom_getname (int node, char *buffer, int len)
 				goto getit;
 		}
 		pci = 0;
+	}
+	if ((ebus = prom_getparent (node))) {
+		i = prom_getproperty (ebus, "name", buffer, len);
+		if (i > 0) {
+			buffer[i] = 0;
+			if (!strcmp (buffer, "ebus"))
+				goto getit;
+		}
+		ebus = 0;
 	}
 	if ((ide = prom_getparent (node))) {
 		i = prom_getproperty (ide, "name", buffer, len);
@@ -249,6 +258,9 @@ getit:
 			sprintf (buffer, "@%x,%x", dev, fn);
 		else
 			sprintf (buffer, "@%x", dev);
+	} else if (ebus) {
+		reg = (struct linux_prom_registers *)reg64;
+		sprintf (buffer, "@%x,%x", reg[0].which_io, reg[0].phys_addr);
 	} else if (ide) {
 		reg = (struct linux_prom_registers *)reg64;
 		sprintf (buffer, "@%x,%x", reg[0].which_io, reg[0].phys_addr);
@@ -256,7 +268,9 @@ getit:
 		reg = (struct linux_prom_registers *)reg64;
 		sprintf (buffer, "@%x", reg[0].which_io);
 	} else {
-		sprintf (buffer, "@%x,%x", (unsigned int)(reg64[0].phys_addr >> 36), (unsigned int)(reg64[0].phys_addr));
+		sprintf (buffer, "@%x,%x",
+			 (unsigned int)(reg64[0].phys_addr >> 36),
+			 (unsigned int)(reg64[0].phys_addr));
 	}
 	return 0;
 }
