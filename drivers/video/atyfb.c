@@ -1,4 +1,4 @@
-/*  $Id: atyfb.c,v 1.115 1999/08/20 01:42:33 davem Exp $
+/*  $Id: atyfb.c,v 1.116 1999/08/20 08:52:30 geert Exp $
  *  linux/drivers/video/atyfb.c -- Frame buffer device for ATI Mach64
  *
  *	Copyright (C) 1997-1998  Geert Uytterhoeven
@@ -2881,7 +2881,7 @@ int __init atyfb_init(void)
 	    memset(info, 0, sizeof(struct fb_info_aty));
 
 	    rp = &pdev->resource[0];
-	    if (rp->flags & IORESOURCE_IOPORT)
+	    if (rp->flags & IORESOURCE_IO)
 		    rp = &pdev->resource[1];
 	    addr = rp->start;
 	    if (!addr)
@@ -2924,7 +2924,7 @@ int __init atyfb_init(void)
 
 		base = rp->start;
 
-		io = (rp->flags & IORESOURCE_IOPORT);
+		io = (rp->flags & IORESOURCE_IO);
 
 		size = rp->end - base + 1;
 		

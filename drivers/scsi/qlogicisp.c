@@ -1213,7 +1213,7 @@ static int isp1020_init(struct Scsi_Host *sh)
 #endif
 
 	if (!(command & PCI_COMMAND_IO) ||
-	    !(pdev->resource[0].flags & IORESOURCE_IOPORT)) {
+	    !(pdev->resource[0].flags & IORESOURCE_IO)) {
 		printk("qlogicisp : i/o mapping is disabled\n");
 		return 1;
 	}
