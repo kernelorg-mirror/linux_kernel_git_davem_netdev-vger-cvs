@@ -40,7 +40,6 @@
 #include <linux/vt_kern.h>
 
 #include <asm/uaccess.h>
-#include <asm/pgtable.h>	/* io_remap_page_range() */
 
 #include <video/sbusfb.h>
 
@@ -92,6 +91,8 @@ static int sbusfb_ioctl(struct inode *inode, struct file *file, u_int cmd,
 			    u_long arg, int con, struct fb_info *info);
 static void sbusfb_cursor(struct display *p, int mode, int x, int y);
 static void sbusfb_clear_margin(struct display *p, int s);
+extern int io_remap_page_range(unsigned long from, unsigned long offset, 
+			unsigned long size, pgprot_t prot, int space);
 			    
 
     /*

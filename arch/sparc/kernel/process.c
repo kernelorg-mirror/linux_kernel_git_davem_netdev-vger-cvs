@@ -1,4 +1,4 @@
-/*  $Id: process.c,v 1.124 1998-09-18 10:43:26 jj Exp $
+/*  $Id: process.c,v 1.125 1998-09-18 17:58:35 davem Exp $
  *  linux/arch/sparc/kernel/process.c
  *
  *  Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -173,10 +173,8 @@ void machine_restart(char * cmd)
 
 void machine_power_off(void)
 {
-#ifdef CONFIG_SUN_AUXIO
 	if (auxio_power_register)
 		*auxio_power_register |= AUXIO_POWER_OFF;
-#endif
 	machine_halt();
 }
 
