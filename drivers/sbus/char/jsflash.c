@@ -407,8 +407,8 @@ void cleanup_module(void)
 	/* for (all probed units) {  } */
 	if (jsf0.busy)
 		printk("jsf0: cleaning busy unit\n");
-	js0.base = 0;
-	js0.busy = 0;
+	jsf0.base = 0;
+	jsf0.busy = 0;
 
 	misc_deregister(&jsf_dev);
 }
