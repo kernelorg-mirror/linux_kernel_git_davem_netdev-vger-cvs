@@ -674,7 +674,7 @@ sun4c_continue_boot:
 		/* So now this should work. */
 		LOAD_CURRENT(g2)
 		set	C_LABEL(bootup_kernel_stack), %g4
-		st	%g4, [%g2 + THREAD_KSTACK_PG]
+		st	%g4, [%g2 + TASK_KSTACK_PG]
 		st	%g0, [%g2 + THREAD_UMASK]
 
 /* Compute NWINDOWS and stash it away. Now uses %wim trick explained
