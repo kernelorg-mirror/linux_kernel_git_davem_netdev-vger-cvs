@@ -3,7 +3,7 @@
  *
  *  This source is covered by the GNU GPL, the same as all kernel sources.
  *
- *  Version:	$Id: inetpeer.c,v 1.4 2001-06-19 17:31:13 davem Exp $
+ *  Version:	$Id: inetpeer.c,v 1.5 2001-06-19 22:45:04 davem Exp $
  *
  *  Authors:	Andrey V. Savochkin <saw@msu.ru>
  */
@@ -334,7 +334,7 @@ static int cleanup_once(unsigned long ttl)
 	spin_lock_bh(&inet_peer_unused_lock);
 	p = inet_peer_unused_head;
 	if (p != NULL) {
-		if (ttl && time_after(p->dtime + ttl, jiffies)) {
+		if (time_after(p->dtime + ttl, jiffies)) {
 			/* Do not prune fresh entries. */
 			spin_unlock_bh(&inet_peer_unused_lock);
 			return -1;
