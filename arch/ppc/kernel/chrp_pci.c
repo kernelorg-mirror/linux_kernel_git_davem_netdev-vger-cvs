@@ -170,11 +170,9 @@ int raven_pcibios_write_config_dword(unsigned char bus,
         return PCIBIOS_SUCCESSFUL;
 }
 
-#define python_config_address(bus) \
-	(unsigned *)(0xfeff8010 + (bus*0x01000000))
+#define python_config_address(bus) (unsigned *)(0xfed00000+0xf8000)
 
-#define python_config_data(bus) \
-	(0xfeff8000 + (bus*0x01000000))
+#define python_config_data(bus) (0xfed00000+0xf8010)
 
 int python_pcibios_read_config_byte(unsigned char bus, unsigned char dev_fn,
 				    unsigned char offset, unsigned char *val)
