@@ -1,4 +1,3 @@
-
 /* $Id: parport_share.c,v 1.3.2.5 1997/04/16 21:20:44 phil Exp $
  * Parallel-port resource manager code.
  * 
@@ -221,6 +220,7 @@ struct ppd *parport_register_device(struct parport *port, const char *name,
 	tmp->preempt = pf;
 	tmp->wakeup = kf;
 	tmp->private = handle;
+	tmp->flags = flags;
 	tmp->irq_func = irq_func;
 	tmp->ctr = port->ctr;
 	tmp->ecr = port->ecr;

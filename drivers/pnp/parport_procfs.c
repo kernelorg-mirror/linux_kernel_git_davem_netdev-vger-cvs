@@ -1,4 +1,3 @@
-
 /* $Id: parport_procfs.c,v 1.3.2.6 1997/04/16 21:30:38 phil Exp $
  * Parallel port /proc interface code.
  * 
@@ -17,10 +16,10 @@
 #include <linux/config.h>
 #include <linux/delay.h>
 #include <linux/errno.h>
-#include <linux/interrupt.h>
 #include <linux/ioport.h>
 #include <linux/kernel.h>
 #include <linux/malloc.h>
+#include <linux/interrupt.h>
 
 #include <linux/proc_fs.h>
 
