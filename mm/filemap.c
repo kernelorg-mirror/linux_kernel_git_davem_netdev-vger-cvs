@@ -755,7 +755,6 @@ static unsigned long filemap_nopage(struct vm_area_struct * area, unsigned long 
 			memcpy((void *) new_page, (void *) page, PAGE_SIZE);
 			flush_page_to_ram(new_page);
 		}
-		flush_page_to_ram(page);
 		free_page(page);
 		return new_page;
 	}
