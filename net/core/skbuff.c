@@ -141,6 +141,7 @@ struct sk_buff *alloc_skb(unsigned int size,int gfp_mask)
 
 	/* Set up other state */
 	skb->len = 0;
+	skb->is_clone = 0;
 	skb->cloned = 0;
 
 	atomic_set(&skb->users, 1); 
@@ -229,7 +230,7 @@ struct sk_buff *skb_clone(struct sk_buff *skb, int gfp_mask)
 	n->next = n->prev = NULL;
 	n->list = NULL;
 	n->sk = NULL;
-	n->tries = 0;
+	n->is_clone = 1;
 	atomic_set(&n->users, 1);
 	n->destructor = NULL;
 	return n;
@@ -280,7 +281,7 @@ struct sk_buff *skb_copy(struct sk_buff *skb, int gfp_mask)
 	n->ack_seq=skb->ack_seq;
 	memcpy(n->cb, skb->cb, sizeof(skb->cb));
 	n->used=skb->used;
-	n->tries=0;
+	n->is_clone=0;
 	atomic_set(&n->users, 1);
 	n->pkt_type=skb->pkt_type;
 	n->stamp=skb->stamp;
@@ -330,7 +331,7 @@ struct sk_buff *skb_realloc_headroom(struct sk_buff *skb, int newheadroom)
  	n->end_seq=skb->end_seq;
 	n->ack_seq=skb->ack_seq;
 	n->used=skb->used;
-	n->tries=0;
+	n->is_clone=0;
 	atomic_set(&n->users, 1);
 	n->pkt_type=skb->pkt_type;
 	n->stamp=skb->stamp;
