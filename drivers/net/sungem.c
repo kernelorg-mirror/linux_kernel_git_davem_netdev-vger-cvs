@@ -1,4 +1,4 @@
-/* $Id: sungem.c,v 1.32 2001-11-27 21:59:05 davem Exp $
+/* $Id: sungem.c,v 1.33 2001-11-28 08:50:03 davem Exp $
  * sungem.c: Sun GEM ethernet driver.
  *
  * Copyright (C) 2000, 2001 David S. Miller (davem@redhat.com)
@@ -1583,11 +1583,7 @@ gem_init_pause_thresholds(struct gem* gp)
 	}
 
 	{
-		u32 cfg = readl(gp->regs + GREG_BIFCFG);
-
-		/* XXX Why do I do this? -DaveM XXX */
-		cfg |= GREG_BIFCFG_B64DIS;
-		writel(cfg, gp->regs + GREG_BIFCFG);
+		u32 cfg;
 
 		cfg  = GREG_CFG_IBURST;
 		cfg |= ((31 << 1) & GREG_CFG_TXDMALIM);
