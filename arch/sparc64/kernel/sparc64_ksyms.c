@@ -1,4 +1,4 @@
-/* $Id: sparc64_ksyms.c,v 1.36 1998-04-16 07:07:19 ecd Exp $
+/* $Id: sparc64_ksyms.c,v 1.37 1998-05-25 03:59:28 davem Exp $
  * arch/sparc64/kernel/sparc64_ksyms.c: Sparc64 specific ksyms support.
  *
  * Copyright (C) 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -218,7 +218,7 @@ EXPORT_SYMBOL(sys32_ioctl);
 /* Special internal versions of library functions. */
 EXPORT_SYMBOL(__memcpy);
 EXPORT_SYMBOL(__memset);
-EXPORT_SYMBOL(__bzero_1page);
+EXPORT_SYMBOL_PRIVATE(bzero_1page);
 EXPORT_SYMBOL(__bzero);
 EXPORT_SYMBOL(__memscan_zero);
 EXPORT_SYMBOL(__memscan_generic);
