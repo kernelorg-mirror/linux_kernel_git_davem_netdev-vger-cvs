@@ -1,4 +1,4 @@
-/* $Id: io.h,v 1.17 1998-07-04 12:36:06 ecd Exp $ */
+/* $Id: io.h,v 1.18 1998-07-12 12:07:43 ecd Exp $ */
 #ifndef __SPARC64_IO_H
 #define __SPARC64_IO_H
 
@@ -39,16 +39,17 @@ extern __inline__ unsigned long virt_to_phys(volatile void *addr)
 
 extern __inline__ void *phys_to_virt(unsigned long addr)
 {
+	unsigned long paddr = addr & 0xffffffffUL;
 	unsigned long off;
 
-	off = pci_dvma_p2v_hash[pci_dvma_ahashfn(addr)];
-	return (void *)(addr + off);
+	off = pci_dvma_p2v_hash[pci_dvma_ahashfn(paddr)];
+	return (void *)(paddr + off);
 }
 
 #define virt_to_bus virt_to_phys
 #define bus_to_virt phys_to_virt
 
-extern __inline__ unsigned long virt_to_busmem(unsigned long vaddr)
+extern __inline__ unsigned long bus_dvma_to_mem(unsigned long vaddr)
 {
 	return vaddr & pci_dvma_mask;
 }
