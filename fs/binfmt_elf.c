@@ -273,13 +273,18 @@ static unsigned long load_elf_interp(struct elfhdr * interp_elf_ex,
 	    if (eppnt->p_flags & PF_R) elf_prot =  PROT_READ;
 	    if (eppnt->p_flags & PF_W) elf_prot |= PROT_WRITE;
 	    if (eppnt->p_flags & PF_X) elf_prot |= PROT_EXEC;
+#ifdef __mips__
 	    vaddr = eppnt->p_vaddr;
+#endif
 	    if (interp_elf_ex->e_type == ET_EXEC || load_addr_set) {
 	    	elf_type |= MAP_FIXED;
+#ifndef __mips__
+		vaddr = eppnt->p_vaddr;
+#endif
 #ifdef __sparc__
 	    } else {
 		load_addr = get_unmapped_area(0, eppnt->p_filesz +
-					ELF_PAGEOFFSET(vaddr));
+					ELF_PAGEOFFSET(eppnt->p_vaddr));
 #endif
 	    }
 
@@ -293,7 +298,11 @@ static unsigned long load_elf_interp(struct elfhdr * interp_elf_ex,
 		goto out_close;
 
 	    if (!load_addr_set && interp_elf_ex->e_type == ET_DYN) {
+#ifdef __mips__
 		load_addr = map_addr - ELF_PAGESTART(vaddr);
+#else
+		load_addr = map_addr;
+#endif
 		load_addr_set = 1;
 	    }
 
@@ -620,7 +629,7 @@ do_load_elf_binary(struct linux_binprm * bprm, struct pt_regs * regs)
 	for(i = 0, elf_ppnt = elf_phdata; i < elf_ex.e_phnum; i++, elf_ppnt++) {
 		if (elf_ppnt->p_type == PT_LOAD) {
 			int elf_prot = 0, elf_flags;
-			unsigned long vaddr;
+			unsigned long vaddr = 0;
 
 			if (elf_ppnt->p_flags & PF_R) elf_prot |= PROT_READ;
 			if (elf_ppnt->p_flags & PF_W) elf_prot |= PROT_WRITE;
@@ -628,8 +637,13 @@ do_load_elf_binary(struct linux_binprm * bprm, struct pt_regs * regs)
 
 			elf_flags = MAP_PRIVATE|MAP_DENYWRITE|MAP_EXECUTABLE;
 
+#ifdef __mips__
 			vaddr = elf_ppnt->p_vaddr;
+#endif
 			if (elf_ex.e_type == ET_EXEC || load_addr_set) {
+#ifndef __mips__
+				vaddr = elf_ppnt->p_vaddr;
+#endif
 				elf_flags |= MAP_FIXED;
 			}
 
@@ -646,7 +660,11 @@ do_load_elf_binary(struct linux_binprm * bprm, struct pt_regs * regs)
 				load_addr = (elf_ppnt->p_vaddr -
 					     elf_ppnt->p_offset);
 				if (elf_ex.e_type == ET_DYN) {
+#ifdef __mips__
 					load_bias = error - ELF_PAGESTART(load_bias + vaddr);
+#else
+					load_bias = error;
+#endif
 					load_addr += error;
 				}
 			}

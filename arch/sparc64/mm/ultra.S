@@ -1,4 +1,4 @@
-/* $Id: ultra.S,v 1.29 1998-10-22 03:05:51 davem Exp $
+/* $Id: ultra.S,v 1.30 1998-10-28 03:32:07 davem Exp $
  * ultra.S: Don't expand these all over the place...
  *
  * Copyright (C) 1997 David S. Miller (davem@caip.rutgers.edu)
@@ -128,20 +128,25 @@ __flush_tlb_range_pbp_slow:
 	.align		32
 	.globl		flush_icache_page
 flush_icache_page:	/* %o0 = phys_page */
-	sethi		%hi(1 << 13), %o2	! I-cache valid/set bit
+	sethi		%hi(1 << 13), %o2	! IC_set bit
+	mov		1, %g1
 	srlx		%o0, 5, %o0		! phys-addr comparitor
-	clr		%o1			! I-cache address
+	clr		%o1			! IC_addr
+	sllx		%g1, 36, %g1		! IC_valid bit
+	sub		%g1, 1, %g2
+	andn		%g2, 0xff, %g2		! IC_tag mask
 1:	ldda		[%o1] ASI_IC_TAG, %o4
-	andcc		%o5, %o2, %g0
+	andcc		%o5, %g1, %g0
 	be,pn		%xcc, 2f
-	 andn		%o5, %o2, %o5
+	 and		%o5, %g2, %o5
 	cmp		%o5, %o0
 
 	be,pn		%xcc, iflush1
-2:	 ldda		[%o1 + %o2] ASI_IC_TAG, %o4
-4:	andcc		%o5, %o2, %g0
+	 nop
+2:	ldda		[%o1 + %o2] ASI_IC_TAG, %o4
+	andcc		%o5, %g1, %g0
 	be,pn		%xcc, 3f
-	 andn		%o5, %o2, %o5
+	 and		%o5, %g2, %o5
 	cmp		%o5, %o0
 	be,pn		%xcc, iflush2
 	 nop
@@ -151,10 +156,10 @@ flush_icache_page:	/* %o0 = phys_page */
 	bne,pt		%xcc, 1b
 	 nop
 	retl
-	 nop
+	 flush		%g6
 iflush1:stxa		%g0, [%o1] ASI_IC_TAG
 	membar		#Sync
-	ba,a,pt		%xcc, 4b
+	ba,a,pt		%xcc, 2b
 iflush2:stxa		%g0, [%o1 + %o2] ASI_IC_TAG
 	membar		#Sync
 	ba,a,pt		%xcc, 3b
