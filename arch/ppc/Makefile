@@ -68,8 +68,8 @@ BOOT_TARGETS = netboot znetboot zImage floppy install \
 	vmlinux.coff znetboot.initrd zImage.initrd vmlinux.coff.initrd
 
 $(BOOT_TARGETS): $(CHECKS) vmlinux
-	@$(MAKEBOOT) $@
 	@$(MAKECOFFBOOT) $@
+	@$(MAKEBOOT) $@
 	@$(MAKECHRPBOOT) $@
 
 tags:
@@ -78,8 +78,8 @@ tags:
 archclean:
 	rm -f arch/ppc/kernel/mk_defs arch/ppc/kernel/ppc_defs.h
 	rm -f arch/ppc/kernel/checks
-	@$(MAKEBOOT) clean
 	@$(MAKECOFFBOOT) clean
+	@$(MAKEBOOT) clean
 	@$(MAKECHRPBOOT) clean
 
 archdep:
