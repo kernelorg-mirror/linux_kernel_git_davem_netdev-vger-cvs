@@ -5,7 +5,7 @@
  *
  *		Implementation of the Transmission Control Protocol(TCP).
  *
- * Version:	$Id: tcp_ipv4.c,v 1.139 1998-04-22 12:57:14 davem Exp $
+ * Version:	$Id: tcp_ipv4.c,v 1.140 1998-04-23 10:29:19 davem Exp $
  *
  *		IPv4 specific functions
  *
@@ -1477,11 +1477,11 @@ int tcp_v4_rcv(struct sk_buff *skb, unsigned short len)
 		skb->csum = csum_partial((char *)th, len, 0);
 	case CHECKSUM_HW:
 		if (tcp_v4_check(th,len,skb->nh.iph->saddr,skb->nh.iph->daddr,skb->csum)) {
-			printk(KERN_DEBUG "TCPv4 bad checksum from %ld.%ld.%ld.%ld:%04x to %ld.%ld.%ld.%ld:%04x, "
+			printk(KERN_DEBUG "TCPv4 bad checksum from %d.%d.%d.%d:%04x to %d.%d.%d.%d:%04x, "
 			       "len=%d/%d/%d\n",
- 			       NIPQUAD(ntohl(skb->nh.iph->saddr)),
+ 			       NIPQUAD(skb->nh.iph->saddr),
 			       ntohs(th->source), 
-			       NIPQUAD(ntohl(skb->nh.iph->daddr)),
+			       NIPQUAD(skb->nh.iph->daddr),
 			       ntohs(th->dest),
 			       len, skb->len,
 			       ntohs(skb->nh.iph->tot_len));
