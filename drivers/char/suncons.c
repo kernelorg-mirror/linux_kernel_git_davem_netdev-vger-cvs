@@ -83,6 +83,7 @@ extern void register_console(void (*proc)(const char *));
 extern void console_print(const char *);
 extern unsigned char vga_font[];
 extern int graphics_on;
+extern int serial_console;
 
 /* Based upon what the PROM tells us, we can figure out where
  * the console is currently located.  The situation can be either
@@ -308,26 +309,24 @@ render_screen(void)
 unsigned long
 con_type_init(unsigned long kmem_start, const char **display_desc)
 {
-	extern int serial_console;
-
         can_do_color = (con_type != FBTYPE_SUN2BW);
-
-	if (!serial_console) {
-		/* If we fall back to PROM than our output have to remain readable. */
-		prom_putchar('\033');  prom_putchar('[');  prom_putchar('H');
-	}
-
-        /*
-	 * fake the screen memory with some CPU memory
-	 */
-        video_mem_base = kmem_start;
-        kmem_start += video_screen_size;
-        video_mem_term = kmem_start;
 
         video_type = VIDEO_TYPE_SUN;
         *display_desc = "SUN";
 
-	render_screen();
+	if (!serial_console) {
+		/* If we fall back to PROM than our output have to remain readable. */
+		prom_putchar('\033');  prom_putchar('[');  prom_putchar('H');
+
+		/*
+		 * fake the screen memory with some CPU memory
+		 */
+		video_mem_base = kmem_start;
+		kmem_start += video_screen_size;
+		video_mem_term = kmem_start;
+
+		render_screen();
+	}
 	return kmem_start;
 }
 
@@ -1435,6 +1434,9 @@ sparc_console_probe(void)
 void
 sun_console_init(void)
 {
+	if(serial_console)
+		return;
+
 	if(sparc_console_probe()) {
 		prom_printf("Could not probe console, bailing out...\n");
 		prom_halt();

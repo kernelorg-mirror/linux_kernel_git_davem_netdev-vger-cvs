@@ -2006,6 +2006,16 @@ unsigned long con_init(unsigned long kmem_start)
 	int orig_x = ORIG_X;
 	int orig_y = ORIG_Y;
 
+	if (serial_console) {
+		fg_console = 0;
+
+		/* Channel A is hardwired. */
+		rs_cons_hook(0, 0, 0);
+		rs_cons_hook(0, 1, 0);
+
+		return kmem_start;
+	}
+
 	memset(&console_driver, 0, sizeof(struct tty_driver));
 	console_driver.magic = TTY_DRIVER_MAGIC;
 	console_driver.name = "tty";
@@ -2112,20 +2122,14 @@ unsigned long con_init(unsigned long kmem_start)
 		MIN_NR_CONSOLES, (MIN_NR_CONSOLES == 1) ? "" : "s",
 	        MAX_NR_CONSOLES);
 
-	if (serial_console) {
-		/* Channel A s hardwired. */
-		rs_cons_hook(0, 0, 0);
-		rs_cons_hook(0, 1, 0);
-	} else {
-		/*
-		 * can't register TGA yet, because PCI bus probe has *not* taken
-		 * place before con_init() gets called. Trigger the real TGA hw
-		 * initialization and register_console() event from
-		 * within the bus probing code... :-(
-		 */
-		if (video_type != VIDEO_TYPE_TGAC)
-			register_console(console_print);
-	}
+	/*
+	 * can't register TGA yet, because PCI bus probe has *not* taken
+	 * place before con_init() gets called. Trigger the real TGA hw
+	 * initialization and register_console() event from
+	 * within the bus probing code... :-(
+	 */
+	if (video_type != VIDEO_TYPE_TGAC)
+		register_console(console_print);
 
 	init_bh(CONSOLE_BH, console_bh);
 	return kmem_start;

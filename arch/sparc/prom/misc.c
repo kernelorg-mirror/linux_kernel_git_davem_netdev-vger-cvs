@@ -1,4 +1,4 @@
-/* $Id: misc.c,v 1.7 1996-04-04 16:31:04 tridge Exp $
+/* $Id: misc.c,v 1.8 1996-04-17 23:03:23 davem Exp $
  * misc.c:  Miscellaneous prom functions that don't belong
  *          anywhere else.
  *
@@ -34,6 +34,7 @@ prom_feval(char *fstring)
 #if CONFIG_SUN_CONSOLE
 extern void console_restore_palette(void);
 extern void set_palette(void);
+extern int serial_console;
 #endif
 
 /* Drop into the prom, with the chance to continue with the 'go'
@@ -48,13 +49,15 @@ prom_halt(void)
     
 	kernel_enter_debugger();
 #if CONFIG_SUN_CONSOLE
-	console_restore_palette ();
+	if(!serial_console)
+		console_restore_palette ();
 #endif
 	install_obp_ticker();
 	(*(romvec->pv_abort))();
 	install_linux_ticker();
 #if CONFIG_SUN_CONSOLE
-	set_palette ();
+	if(!serial_console)
+		set_palette ();
 #endif
 	return;
 }
