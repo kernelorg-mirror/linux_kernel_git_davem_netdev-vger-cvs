@@ -36,7 +36,7 @@
 #include <net/arp.h>
 #include <net/checksum.h>
 
-#if defined(CONFIG_IPV6) || defined (CONFIG_IPV6_MODULE)
+#ifdef CONFIG_IPV6
 #include <net/ipv6.h>
 #include <net/ip6_fib.h>
 #include <net/ip6_route.h>
@@ -617,7 +617,7 @@ static int ipgre_tunnel_xmit(struct sk_buff *skb, struct device *dev)
 			if ((dst = rt->rt_gateway) == 0)
 				goto tx_error_icmp;
 		}
-#if defined(CONFIG_IPV6) || defined (CONFIG_IPV6_MODULE)
+#ifdef CONFIG_IPV6
 		else if (skb->protocol == __constant_htons(ETH_P_IPV6)) {
 			struct in6_addr *addr6;
 			int addr_type;
@@ -679,7 +679,7 @@ static int ipgre_tunnel_xmit(struct sk_buff *skb, struct device *dev)
 			goto tx_error;
 		}
 	}
-#if defined(CONFIG_IPV6) || defined (CONFIG_IPV6_MODULE)
+#ifdef CONFIG_IPV6
 	else if (skb->protocol == __constant_htons(ETH_P_IPV6)) {
 		struct rt6_info *rt6 = (struct rt6_info*)skb->dst;
 
@@ -705,7 +705,7 @@ static int ipgre_tunnel_xmit(struct sk_buff *skb, struct device *dev)
 
 			if (skb->protocol == __constant_htons(ETH_P_IP))
 				icmp_send(skb, ICMP_DEST_UNREACH, ICMP_HOST_UNREACH, 0);
-#if defined(CONFIG_IPV6) || defined (CONFIG_IPV6_MODULE)
+#ifdef CONFIG_IPV6
 			else if (skb->protocol == __constant_htons(ETH_P_IPV6))
 				icmpv6_send(skb, ICMPV6_DEST_UNREACH, ICMPV6_ADDR_UNREACH, 0, dev);
 #endif
@@ -751,7 +751,7 @@ static int ipgre_tunnel_xmit(struct sk_buff *skb, struct device *dev)
 	if ((iph->ttl = tiph->ttl) == 0) {
 		if (skb->protocol == __constant_htons(ETH_P_IP))
 			iph->ttl = old_iph->ttl;
-#if defined(CONFIG_IPV6) || defined (CONFIG_IPV6_MODULE)
+#ifdef CONFIG_IPV6
 		else if (skb->protocol == __constant_htons(ETH_P_IPV6))
 			iph->ttl = ((struct ipv6hdr*)old_iph)->hop_limit;
 #endif
@@ -793,7 +793,7 @@ static int ipgre_tunnel_xmit(struct sk_buff *skb, struct device *dev)
 tx_error_icmp:
 	if (skb->protocol == __constant_htons(ETH_P_IP))
 		icmp_send(skb, ICMP_DEST_UNREACH, ICMP_HOST_UNREACH, 0);
-#if defined(CONFIG_IPV6) || defined (CONFIG_IPV6_MODULE)
+#ifdef CONFIG_IPV6
 	else if (skb->protocol == __constant_htons(ETH_P_IPV6))
 		icmpv6_send(skb, ICMPV6_DEST_UNREACH, ICMPV6_ADDR_UNREACH, 0, dev);
 #endif
