@@ -1,4 +1,4 @@
-/* $Id: envctrl.c,v 1.1 1998-03-29 16:27:31 ecd Exp $
+/* $Id: envctrl.c,v 1.2 1998-04-01 06:56:13 ecd Exp $
  * envctrl.c: Temperature and Fan monitoring on Machines providing it.
  *
  * Copyright (C) 1998  Eddie C. Dost  (ecd@skynet.be)
@@ -75,6 +75,64 @@ static struct i2c_addr_map devmap[] = {
 #define NR_DEVMAP (sizeof(devmap) / sizeof(devmap[0]))
 
 static int
+envctrl_read(unsigned char dev, char *buffer, int len)
+{
+	unsigned char dummy;
+	unsigned char stat;
+	int error = -ENODEV;
+	int count = -1;
+
+	if (len == 0)
+		return 0;
+
+	i2c->data = (dev << 1) | I2C_READ;
+
+	while (!(i2c->csr & STATUS_BB))
+		udelay(1);
+
+	i2c->csr = CONTROL_PIN | CONTROL_ES0 | CONTROL_STA | CONTROL_ACK;
+
+	do {
+		udelay(1);
+		while ((stat = i2c->csr) & STATUS_PIN)
+			udelay(1);
+
+		if (stat & STATUS_LRB)
+			goto stop;
+		error = 0;
+		if (count == (len - 2))
+			goto final;
+
+		if (++count > 0)
+			*buffer++ = i2c->data;
+		else
+			dummy = i2c->data;
+	} while (1);
+
+final:
+	i2c->csr = CONTROL_ES0;
+	if (++count > 0)
+		*buffer++ = i2c->data;
+	else
+		dummy = i2c->data;
+
+	udelay(1);
+	while ((stat = i2c->csr) & STATUS_PIN)
+		udelay(1);
+
+stop:
+	i2c->csr = CONTROL_PIN | CONTROL_ES0 | CONTROL_STO | CONTROL_ACK;
+	if (++count > 0)
+		*buffer++ = i2c->data;
+	else
+		dummy = i2c->data;
+
+	if (error)
+		return error;
+	return count;
+}
+
+static int
 envctrl_write(unsigned char dev, char *buffer, int len)
 {
 	int error = -ENODEV;
@@ -122,6 +180,12 @@ __initfunc(static int scan_bus(void))
 					break;
 			printk("envctrl: i2c device at %02x: %s\n", dev,
 			       i < NR_DEVMAP ? devmap[i].name : "unknown");
+{
+			unsigned char buf[4];
+			if (envctrl_read(dev, buf, 4) == 4)
+				printk("envctrl: read %02x %02x %02x %02x\n",
+			               buf[0], buf[1], buf[2], buf[3]);
+}
 			count++;
 		}
 	return count ? 0 : -ENODEV;
