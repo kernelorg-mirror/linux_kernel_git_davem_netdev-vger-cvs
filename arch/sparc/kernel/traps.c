@@ -1,4 +1,4 @@
-/* $Id: traps.c,v 1.54 1998-03-09 14:03:46 jj Exp $
+/* $Id: traps.c,v 1.55 1998-03-18 09:15:37 jj Exp $
  * arch/sparc/kernel/traps.c
  *
  * Copyright 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -335,19 +335,6 @@ void handle_cp_disabled(struct pt_regs *regs, unsigned long pc, unsigned long np
 			unsigned long psr)
 {
 	lock_kernel();
-	send_sig(SIGILL, current, 1);
-	unlock_kernel();
-}
-
-void handle_bad_flush(struct pt_regs *regs, unsigned long pc, unsigned long npc,
-		      unsigned long psr)
-{
-	lock_kernel();
-#ifdef TRAP_DEBUG
-	printk("Unimplemented FLUSH Exception at PC %08lx NPC %08lx PSR %08lx\n",
-	       pc, npc, psr);
-#endif
-	printk("INSTRUCTION=%08lx\n", *((unsigned long *) regs->pc));
 	send_sig(SIGILL, current, 1);
 	unlock_kernel();
 }

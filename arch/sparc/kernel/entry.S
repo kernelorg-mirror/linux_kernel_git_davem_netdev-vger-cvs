@@ -1,4 +1,4 @@
-/* $Id: entry.S,v 1.147 1998-03-09 14:03:43 jj Exp $
+/* $Id: entry.S,v 1.148 1998-03-18 09:15:36 jj Exp $
  * arch/sparc/kernel/entry.S:  Sparc trap low-level entry points.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -505,6 +505,12 @@ linux_trap_ipi15_sun4d:
 	.align	4
 	.globl	bad_instruction
 bad_instruction:
+	sethi	%hi(0xc1f80000), %l4
+	ld	[%l1], %l5
+	sethi	%hi(0x81d80000), %l7
+	and	%l5, %l4, %l5
+	cmp	%l5, %l7
+	be	1f
 	SAVE_ALL
 
 	wr	%l0, PSR_ET, %psr		! re-enable traps
@@ -517,6 +523,10 @@ bad_instruction:
 	 mov	%l0, %o3
 
 	RESTORE_ALL
+
+1:	/* unimplemented flush - just skip */
+	jmpl	%l2, %g0
+	 rett	%l2 + 4
 
 	.align	4
 	.globl	priv_instruction
@@ -685,23 +695,6 @@ do_cp_disabled:
 	mov	%l1, %o1
 	mov	%l2, %o2
 	call	C_LABEL(handle_cp_disabled)
-	 mov	%l0, %o3
-
-	RESTORE_ALL
-
-	/* This routine handles Unimplemented FLUSH Exceptions. */
-	.align	4
-	.globl	do_bad_flush
-do_bad_flush:
-	SAVE_ALL
-
-	wr	%l0, PSR_ET, %psr		! re-enable traps
-	WRITE_PAUSE
-
-	add	%sp, REGWIN_SZ, %o0
-	mov	%l1, %o1
-	mov	%l2, %o2
-	call	C_LABEL(handle_bad_flush)
 	 mov	%l0, %o3
 
 	RESTORE_ALL
