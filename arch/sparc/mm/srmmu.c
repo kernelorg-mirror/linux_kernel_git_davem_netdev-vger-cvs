@@ -1,4 +1,4 @@
-/* $Id: srmmu.c,v 1.96 1996-10-11 01:00:19 davem Exp $
+/* $Id: srmmu.c,v 1.97 1996-10-12 05:47:45 davem Exp $
  * srmmu.c:  SRMMU specific routines for memory management.
  *
  * Copyright (C) 1995 David S. Miller  (davem@caip.rutgers.edu)
@@ -47,7 +47,7 @@ extern void smp_release(void);
 #define smp_release()
 #endif /* !(__SMP__) */
 
-#define USE_CHUNK_ALLOC 1
+/* #define USE_CHUNK_ALLOC 1 */
 
 static void (*ctxd_set)(ctxd_t *ctxp, pgd_t *pgdp);
 static void (*pmd_set)(pmd_t *pmdp, pte_t *ptep);
@@ -84,7 +84,12 @@ static int viking_mxcc_present = 0;
 void srmmu_frob_mem_map(unsigned long start_mem)
 {
 	unsigned long bank_start, bank_end;
+	unsigned long addr;
 	int i;
+
+	/* First, mark all pages as invalid. */
+	for(addr = PAGE_OFFSET; addr < high_memory; addr += PAGE_SIZE)
+		mem_map[MAP_NR(addr)].flags |= (1<<PG_reserved);
 
 	start_mem = PAGE_ALIGN(start_mem);
 	for(i = 0; srmmu_map[i].size; i++) {
@@ -93,7 +98,7 @@ void srmmu_frob_mem_map(unsigned long start_mem)
 		while(bank_start < bank_end) {
 			if((bank_start >= KERNBASE) &&
 			   (bank_start < start_mem)) {
-				bank_start = start_mem;
+				bank_start += PAGE_SIZE;
 				continue;
 			}
 			mem_map[MAP_NR(bank_start)].flags &= ~(1<<PG_reserved);
@@ -112,8 +117,9 @@ static inline unsigned long srmmu_v2p(unsigned long vaddr)
 
 	for(i=0; srmmu_map[i].size != 0; i++) {
 		if(srmmu_map[i].vbase <= vaddr &&
-		   (srmmu_map[i].vbase + srmmu_map[i].size > vaddr))
+		   (srmmu_map[i].vbase + srmmu_map[i].size > vaddr)) {
 			return (vaddr - srmmu_map[i].vbase) + srmmu_map[i].pbase;
+		}
 	}
 	return 0xffffffffUL;
 }
@@ -169,7 +175,9 @@ static unsigned long srmmu_pmd_page(pmd_t pmd)
 { return srmmu_p2v((pmd_val(pmd) & SRMMU_PTD_PMASK) << 4); }
 
 static inline int srmmu_device_memory(pte_t pte) 
-{ return (pte_val(pte)>>28) != MEM_BUS_SPACE; }
+{
+	return (pte_val(pte)>>28) != MEM_BUS_SPACE;
+}
 
 static unsigned long srmmu_pte_page(pte_t pte)
 { return srmmu_device_memory(pte)?~0:srmmu_p2v((pte_val(pte) & SRMMU_PTE_PMASK) << 4); }
@@ -623,7 +631,8 @@ static pmd_t *srmmu_pmd_alloc_kernel(pgd_t *pgd, unsigned long address)
 {
 	address = (address >> SRMMU_PMD_SHIFT) & (SRMMU_PTRS_PER_PMD - 1);
 	if(srmmu_pgd_none(*pgd)) {
-		pmd_t *page = NEW_PMD();
+		pmd_t *page;
+		page = NEW_PMD();
 		if(srmmu_pgd_none(*pgd)) {
 			if(page) {
 				pgd_set(pgd, page);
@@ -720,7 +729,12 @@ static void srmmu_set_pte_nocache_hyper(pte_t *ptep, pte_t pteval)
 
 	save_and_cli(flags);
 	srmmu_set_entry(ptep, pte_val(pteval));
-	hyper_flush_cache_page(((unsigned long) ptep) & PAGE_MASK);
+#if 0 /* XXX doesnt work */
+	__asm__ __volatile__("sta %%g0, [%0] %1\n\t" : :
+			     "r" (((unsigned long)(ptep)) & ~(vac_line_size - 1)),
+			     "i" (ASI_M_FLUSH_PAGE));
+#endif
+	hyper_flush_cache_page(((unsigned long)ptep) & PAGE_MASK);
 	restore_flags(flags);
 }
 
@@ -757,7 +771,7 @@ static void srmmu_quick_kernel_fault(unsigned long address)
 #else
 	printk("Kernel faults at addr=0x%08lx\n", address);
 	printk("PTE=%08lx\n", srmmu_hwprobe((address & PAGE_MASK)));
-	panic("Srmmu bolixed...");
+	die_if_kernel("SRMMU bolixed...", current->tss.kregs);
 #endif
 }
 
@@ -1863,7 +1877,7 @@ static inline void srmmu_map_dvma_pages_for_iommu(struct iommu_struct *iommu,
 unsigned long iommu_init(int iommund, unsigned long memory_start,
 			 unsigned long memory_end, struct linux_sbus *sbus)
 {
-	int impl, vers, ptsize;
+	unsigned int impl, vers, ptsize;
 	unsigned long tmp;
 	struct iommu_struct *iommu;
 	struct linux_prom_registers iommu_promregs[PROMREG_MAX];
@@ -2453,7 +2467,7 @@ check_and_return:
 		}
 	}
 	MKTRACE(("success\n"));
-	page_offset = low_base;
+	init_task.mm->mmap->vm_start = page_offset = low_base;
 	return; /* SUCCESS! */
 }
 

@@ -1,4 +1,4 @@
-/* $Id: fault.c,v 1.74 1996-10-11 01:00:12 davem Exp $
+/* $Id: fault.c,v 1.75 1996-10-12 05:47:40 davem Exp $
  * fault.c:  Page fault handlers for the Sparc.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -140,7 +140,7 @@ asmlinkage void do_sparc_fault(struct pt_regs *regs, int text_fault, int write,
 	if(text_fault)
 		address = regs->pc;
 
-#if 1
+#if 0
 	printk(KERN_DEBUG "f<pid=%d,tf=%d,wr=%d,addr=%08lx,pc=%08lx>\n",
 	       tsk->pid, text_fault, write, address, regs->pc);
 #endif
