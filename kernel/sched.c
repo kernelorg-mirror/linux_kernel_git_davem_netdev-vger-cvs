@@ -641,7 +641,7 @@ scheduling_in_interrupt:
 	return;
 }
 
-static inline void __wake_up_common(wait_queue_head_t *q, unsigned int mode, const int sync)
+static inline void __wake_up_common(wait_queue_head_t *q, unsigned int mode, const int sync, const int all)
 {
 	struct list_head *tmp, *head;
 	struct task_struct *p;
@@ -681,7 +681,7 @@ static inline void __wake_up_common(wait_queue_head_t *q, unsigned int mode, con
 				wake_up_process_synchronous(p);
 			else
 				wake_up_process(p);
-			if (state & TASK_EXCLUSIVE)
+			if (!all && (state & TASK_EXCLUSIVE))
 				break;
 		}
 	}
@@ -692,12 +692,17 @@ out:
 
 void __wake_up(wait_queue_head_t *q, unsigned int mode)
 {
-	__wake_up_common(q, mode, 0);
+	__wake_up_common(q, mode, 0, 0);
+}
+
+void __wake_up_all(wait_queue_head_t *q, unsigned int mode)
+{
+	__wake_up_common(q, mode, 0, 1);
 }
 
 void __wake_up_sync(wait_queue_head_t *q, unsigned int mode)
 {
-	__wake_up_common(q, mode, 1);
+	__wake_up_common(q, mode, 1, 0);
 }
 
 #define	SLEEP_ON_VAR				\
