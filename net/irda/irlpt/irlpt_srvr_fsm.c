@@ -37,7 +37,7 @@ static int irlpt_server_state_conn  ( struct irlpt_cb *self,
 				      struct irlpt_info *info);
 
 #if 0
-static char *rcsid = "$Id: irlpt_srvr_fsm.c,v 1.2 1999/01/26 05:34:01 davem Exp $";
+static char *rcsid = "$Id: irlpt_server_fsm.c,v 1.4 1998/10/05 05:46:45 ratbert Exp $";
 #endif
 
 int irlpt_server_fsm_debug = 4; /* don't change this! */

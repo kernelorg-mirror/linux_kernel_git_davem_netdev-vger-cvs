@@ -73,7 +73,7 @@ int irlpt_server_lsap = LSAP_IRLPT;
 int irlpt_server_debug = 4;
 
 #if 0
-static char *rcsid = "$Id: irlpt_srvr.c,v 1.1 1999/01/21 13:30:25 davem Exp $";
+static char *rcsid = "$Id: irlpt_server.c,v 1.9 1998/10/22 12:02:22 dagb Exp $";
 #endif
 
 static char *version = "IrLPT server, v2 (Thomas Davis)";

@@ -32,7 +32,7 @@
 #include <net/irda/irda.h>
 
 #if 0
-static char *rcsid = "$Id: irlpt_cli_fsm.c,v 1.1 1999/01/21 13:30:18 davem Exp $";
+static char *rcsid = "$Id: irlpt_client_fsm.c,v 1.3 1998/10/05 05:46:44 ratbert Exp $";
 #endif
 
 static int irlpt_client_state_idle  ( struct irlpt_cb *self, 

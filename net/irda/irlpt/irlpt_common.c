@@ -111,7 +111,7 @@ int irlpt_common_debug = 4;  /* want to change this? please don't!
 				command line! */
 
 #if 0
-static char *rcsid = "$Id: irlpt_common.c,v 1.2 1999/01/26 05:33:59 davem Exp $";
+static char *rcsid = "$Id: irlpt_common.c,v 1.6 1998/11/10 22:50:58 dagb Exp $";
 #endif
 
 struct irlpt_cb *irlpt_find_handle(unsigned int minor)

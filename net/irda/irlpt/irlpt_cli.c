@@ -61,7 +61,7 @@ static void irlpt_client_disconnect_indication( void *instance,
 static void irlpt_client_expired(unsigned long data);
 
 #if 0
-static char *rcsid = "$Id: irlpt_cli.c,v 1.1 1999/01/21 13:30:14 davem Exp $";
+static char *rcsid = "$Id: irlpt_client.c,v 1.10 1998/11/10 22:50:57 dagb Exp $";
 #endif
 static char *version = "IrLPT client, v2 (Thomas Davis)";
 
