@@ -767,7 +767,8 @@ struct super_operations ntfs_super_operations = {
  * (= calls schedule() in kernel/sched.c).
  */
 struct super_block * ntfs_read_super(struct super_block *sb, 
-				     void *options, int silent)
+				     void *options, int silent,
+				     struct dentry *dir_d)
 {
 	ntfs_volume *vol;
 	struct buffer_head *bh;

@@ -341,7 +341,8 @@ smb_put_super(struct super_block *sb)
 }
 
 struct super_block *
-smb_read_super(struct super_block *sb, void *raw_data, int silent)
+smb_read_super(struct super_block *sb, void *raw_data, int silent,
+	       struct dentry *dir_d)
 {
 	struct smb_mount_data *mnt;
 	struct inode *root_inode;

@@ -333,7 +333,8 @@ static inline time_t local_to_gmt(time_t t)
  */
 
 struct super_block *hpfs_read_super(struct super_block *s,
-				    void *options, int silent)
+				    void *options, int silent,
+				    struct dentry *dir_d)
 {
 	struct hpfs_boot_block *bootblock;
 	struct hpfs_super_block *superblock;

@@ -38,7 +38,8 @@
 
 
 /* VFS super_block ops */
-static struct super_block *coda_read_super(struct super_block *, void *, int);
+static struct super_block *coda_read_super(struct super_block *, void *, int, 
+					   struct dentry *);
 static void coda_read_inode(struct inode *);
 static int  coda_notify_change(struct dentry *dentry, struct iattr *attr);
 static void coda_put_inode(struct inode *);
@@ -73,7 +74,8 @@ struct coda_sb_info coda_super_info[MAX_CODADEVS];
 
 
 static struct super_block * coda_read_super(struct super_block *sb, 
-					    void *data, int silent)
+					    void *data, int silent,
+					    struct dentry *dir_d)
 {
         struct inode *psdev = 0, *root = 0; 
 	struct coda_sb_info *sbi = NULL;

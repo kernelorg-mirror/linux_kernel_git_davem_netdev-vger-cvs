@@ -81,7 +81,8 @@ romfs_checksum(void *data, int size)
 static struct super_operations romfs_ops;
 
 static struct super_block *
-romfs_read_super(struct super_block *s, void *data, int silent)
+romfs_read_super(struct super_block *s, void *data, int silent,
+		 struct dentry *dir_d)
 {
 	struct buffer_head *bh;
 	kdev_t dev = s->s_dev;

@@ -176,7 +176,7 @@ nfs_block_size(unsigned int bsize, unsigned char *nrbitsp)
  * daemon. We stash these away in the private superblock fields.
  */
 struct super_block *
-nfs_read_super(struct super_block *sb, void *raw_data, int silent)
+nfs_read_super(struct super_block *sb, void *raw_data, int silent, struct dentry *dir_d)
 {
 	struct nfs_mount_data	*data = (struct nfs_mount_data *) raw_data;
 	struct nfs_server	*server;

@@ -1,5 +1,5 @@
 /*
- *  $Id: nfsroot.c,v 1.44 1998/01/09 17:21:33 mj Exp $
+ *  $Id: nfsroot.c,v 1.45 1998/03/07 10:44:46 mj Exp $
  *
  *  Copyright (C) 1995, 1996  Gero Kuhlmann <gero@gkminix.han.de>
  *
@@ -427,7 +427,7 @@ __initfunc(static int root_nfs_do_mount(struct super_block *sb))
 	set_sockaddr((struct sockaddr_in *) &nfs_data.addr, servaddr, nfs_port);
 
 	/* Now (finally ;-)) read the super block for mounting */
-	if (nfs_read_super(sb, &nfs_data, 1) == NULL)
+	if (nfs_read_super(sb, &nfs_data, 1, NULL) == NULL)
 		return -1;
 	return 0;
 }

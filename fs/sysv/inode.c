@@ -327,7 +327,7 @@ static struct super_block * detected_coherent (struct super_block *sb, struct bu
 }
 
 struct super_block *sysv_read_super(struct super_block *sb,void *data,
-				     int silent)
+				     int silent, struct dentry *dir_d)
 {
 	struct buffer_head *bh;
 	const char *found;

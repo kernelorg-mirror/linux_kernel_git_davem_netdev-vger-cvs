@@ -286,7 +286,7 @@ extern void hfs_nat_ifill(struct inode *, ino_t);
 extern void hfs_sngl_ifill(struct inode *, ino_t);
 
 /* super.c */
-extern struct super_block *hfs_read_super(struct super_block *,void *,int);
+extern struct super_block *hfs_read_super(struct super_block *,void *,int, struct dentry *);
 extern int init_hfs_fs(void);
 
 /* trans.c */

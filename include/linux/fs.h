@@ -648,7 +648,7 @@ struct dquot_operations {
 struct file_system_type {
 	const char *name;
 	int fs_flags;
-	struct super_block *(*read_super) (struct super_block *, void *, int);
+	struct super_block *(*read_super) (struct super_block *, void *, int, struct dentry *);
 	struct file_system_type * next;
 };
 

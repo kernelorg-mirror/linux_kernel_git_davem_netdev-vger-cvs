@@ -43,7 +43,8 @@
 
 #include "ufs_swab.h"
 
-struct super_block * ufs_read_super(struct super_block * sb, void * data, int silent);
+struct super_block * ufs_read_super(struct super_block * sb, void * data, int silent,
+				    struct dentry *dir_d);
 void ufs_put_super (struct super_block * sb);
 int ufs_statfs(struct super_block * sb, struct statfs * buf, int bufsize);
 
@@ -125,7 +126,7 @@ ufs_print_super_stuff(struct super_block * sb, struct ufs_superblock * usb)
 #endif
 
 struct super_block *
-ufs_read_super(struct super_block * sb, void * data, int silent)
+ufs_read_super(struct super_block * sb, void * data, int silent, struct dentry *dir_d)
 {
 	struct ufs_superblock * usb;	/* normalized to local byteorder */
 	struct buffer_head * bh1, *bh2;

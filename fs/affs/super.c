@@ -239,7 +239,7 @@ out_inv_arg:
  */
 
 static struct super_block *
-affs_read_super(struct super_block *s, void *data, int silent)
+affs_read_super(struct super_block *s, void *data, int silent, struct dentry *dir_d)
 {
 	struct buffer_head	*bh = NULL;
 	struct buffer_head	*bb;

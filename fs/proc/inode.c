@@ -302,7 +302,7 @@ out_fail:
 }			
 
 struct super_block *proc_read_super(struct super_block *s,void *data, 
-				    int silent)
+				    int silent, struct dentry *dir_d)
 {
 	struct inode * root_inode;
 

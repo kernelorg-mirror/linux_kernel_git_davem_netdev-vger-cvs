@@ -178,7 +178,8 @@ extern int nfs_proc_statfs(struct nfs_server *server, struct nfs_fh *fhandle,
 /*
  * linux/fs/nfs/inode.c
  */
-extern struct super_block *nfs_read_super(struct super_block *, void *, int);
+extern struct super_block *nfs_read_super(struct super_block *, void *, 
+					  int, struct dentry *);
 extern int init_nfs_fs(void);
 extern struct inode *nfs_fhget(struct dentry *, struct nfs_fh *,
 				struct nfs_fattr *);

@@ -391,7 +391,7 @@ done:
  * catalog B-trees and, finally, reading the root inode into memory.
  */
 struct super_block *hfs_read_super(struct super_block *s, void *data,
-				   int silent)
+				   int silent, struct dentry *dir_d)
 {
 	struct hfs_mdb *mdb;
 	struct hfs_cat_key key;

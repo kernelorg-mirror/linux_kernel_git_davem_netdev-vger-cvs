@@ -129,7 +129,7 @@ static int devpts_parse_options(char *options, struct devpts_sb_info *sbi)
 }
 
 struct super_block *devpts_read_super(struct super_block *s, void *data,
-				      int silent)
+				      int silent, struct dentry *dir_d)
 {
 	struct inode * root_inode;
 	struct dentry * root;

@@ -270,7 +270,7 @@ out:
  * with some fields already initialized.
  */
 struct super_block *
-fat_read_super(struct super_block *sb, void *data, int silent)
+fat_read_super(struct super_block *sb, void *data, int silent, struct dentry *dir_d)
 {
 	struct inode *root_inode;
 	struct buffer_head *bh;

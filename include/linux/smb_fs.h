@@ -92,7 +92,8 @@ void smb_renew_times(struct dentry *);
 int smb_ioctl (struct inode *, struct file *, unsigned int, unsigned long);
 
 /* linux/fs/smbfs/inode.c */
-struct super_block *smb_read_super(struct super_block *, void *, int);
+struct super_block *smb_read_super(struct super_block *, void *, 
+				   int, struct dentry *);
 void smb_get_inode_attr(struct inode *, struct smb_fattr *);
 void smb_invalidate_inodes(struct smb_sb_info *);
 int  smb_revalidate_inode(struct dentry *);
