@@ -21,10 +21,10 @@ LX_OBJS  := adb.o
 endif
 
 ifeq ($(CONFIG_MAC_SERIAL),y)
-  LX_OBJS += macserial.o
+  L_OBJS += macserial.o
 else
   ifeq ($(CONFIG_MAC_SERIAL),m)
-    MX_OBJS += macserial.o
+    M_OBJS += macserial.o
   endif
 endif
 
