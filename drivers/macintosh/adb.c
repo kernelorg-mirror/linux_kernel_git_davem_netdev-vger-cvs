@@ -20,16 +20,100 @@
 enum adb_hw adb_hardware;
 int (*adb_send_request)(struct adb_request *req, int sync);
 int (*adb_autopoll)(int on);
+static void adb_scan_bus(void);
 
 static struct adb_handler {
 	void (*handler)(unsigned char *, int, struct pt_regs *, int);
+	int original_adress;
+	int handler_id;
 } adb_handler[16];
+
+static int adbDevices[16];
 
 static int adb_nodev(void)
 {
 	return -1;
 }
 
+static void printADBreply(struct adb_request *req) {
+
+        int i;
+
+        printk("adb reply(%d) ",req->reply_len);
+        for(i=0;i<req->reply_len;i++)
+                printk("%x ",req->reply[i]);
+        printk("\n");
+
+}
+
+
+static void adb_scan_bus(void) {
+
+	int i,adbDeviceCount=0,highFree=0,noMovement;
+	int device;
+	struct adb_request req;
+	
+	/* reset ADB bus */
+	adb_request(&req, NULL, ADBREQ_SYNC,1,0);
+
+	for(i=1;i<16;i++) {
+		memset(&req,sizeof(req),0);
+		adb_request(&req, NULL,ADBREQ_SYNC | ADBREQ_REPLY,1,
+                            (i <<4) | 0xf);
+		if(req.reply_len) {
+			printk("(present) ");
+			adb_handler[i].original_adress=i;
+			adbDevices[adbDeviceCount++]=i;
+		}
+		else if(i>highFree)
+			highFree=i;
+	}
+
+
+	/* Note we cheat here, we reset noMovement to 0 each time we move
+	   a device */
+
+	for(noMovement=0;noMovement<11;noMovement++) { /* was 11 */
+		for(i=0;i<adbDeviceCount;i++) {
+			device=adbDevices[i];
+			adb_request(&req, NULL, ADBREQ_SYNC | ADBREQ_REPLY,1,
+								(device << 4) | 0xf);
+
+			printADBreply(&req);
+			adb_request(&req, NULL, ADBREQ_SYNC ,3,
+							(device << 4) | 0xb, (highFree | 0x60),0xfe);
+
+			adb_request(&req, NULL, ADBREQ_SYNC | ADBREQ_REPLY,1,
+								(device << 4) | 0xf);
+			if(req.reply_len) {
+				adbDevices[adbDeviceCount++]=highFree;
+				adb_handler[highFree].original_adress=device;
+				while(adb_handler[highFree].original_adress)
+					highFree--;
+
+				noMovement=0;
+			}
+			else {
+				adb_request(&req, NULL, ADBREQ_SYNC,3,
+							(highFree << 4) | 0xb, (device | 0x60),0xfe);
+			}
+		}	
+	}
+			
+	for(i=0;i<16;i++) 
+		printk("[%d]: %d ",i, adb_handler[i].original_adress);
+	printk("\n");
+
+	for(i=0;i<adbDeviceCount;i++) {
+		adb_request(&req, NULL, ADBREQ_SYNC | ADBREQ_REPLY,1, 
+			        (adbDevices[i] << 4) | 0xf);
+		adb_handler[adbDevices[i]].handler_id=(req.reply[2]);
+		printk("[%d]:%d %x\n",i,adbDevices[i],
+	           adb_handler[adbDevices[i]].handler_id);
+	}
+	printk("\n");
+
+}
 void adb_init(void)
 {
 	adb_hardware = ADB_NONE;
@@ -42,8 +126,10 @@ void adb_init(void)
 	macio_adb_init();
 	if (adb_hardware == ADB_NONE)
 		printk(KERN_WARNING "Warning: no ADB interface detected\n");
-	else
+	else {
+		adb_scan_bus();
 		adb_autopoll(1);
+	}
 }
 
 int
@@ -71,13 +157,23 @@ adb_request(struct adb_request *req, void (*done)(struct adb_request *),
 /* Ultimately this should return the number of devices with
    the given default id. */
 int
-adb_register(int default_id,
+adb_register(int default_id,int handler_id,struct adb_ids *ids,
 	     void (*handler)(unsigned char *, int, struct pt_regs *, int))
 {
-	if (adb_handler[default_id].handler != 0)
-		panic("Two handlers for ADB device %d\n", default_id);
-	adb_handler[default_id].handler = handler;
-	return 1;
+
+    int i;
+
+    ids->nids=0;
+    for(i=1;i<16;i++) {
+        if((adb_handler[i].original_adress == default_id) ||
+           (adb_handler[i].handler_id == handler_id)) {
+            if (adb_handler[i].handler != 0)
+                panic("Two handlers for ADB device %d\n", default_id);
+            adb_handler[i].handler = handler;
+            ids->id[ids->nids++]=i;
+        }
+    }
+    return 1;
 }
 
 void
@@ -85,7 +181,6 @@ adb_input(unsigned char *buf, int nb, struct pt_regs *regs, int autopoll)
 {
 	int i, id;
 	static int dump_adb_input = 0;
-
 	id = buf[0] >> 4;
 	if (dump_adb_input) {
 		printk(KERN_INFO "adb packet: ");

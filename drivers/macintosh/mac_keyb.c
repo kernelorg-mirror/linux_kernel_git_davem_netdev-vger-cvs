@@ -181,6 +181,9 @@ extern struct kbd_struct kbd_table[];
 extern void handle_scancode(unsigned char);
 extern void put_queue(int);
 
+static struct adb_ids keyboard_ids;
+static struct adb_ids mouse_ids;
+
 /* this map indicates which keys shouldn't autorepeat. */
 static unsigned char dont_repeat[128] = {
 	0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
@@ -504,35 +507,58 @@ static unsigned char mac_ledmap[8] = {
 };
 
 static struct adb_request led_request;
-static int leds_pending;
+static int leds_pending[16];
+static int pending_devs[16];
+static int pending_led_start=0;
+static int pending_led_end=0;
+
+static void real_mackbd_leds(unsigned char leds, int device)
+{
+
+    if (led_request.complete) {
+	adb_request(&led_request, leds_done, 0, 3,
+		    ADB_WRITEREG(device, KEYB_LEDREG), 0xff,
+		    ~mac_ledmap[leds]);
+    } else {
+	if (!(leds_pending[device] & 0x100)) {
+	    pending_devs[pending_led_end] = device;
+	    pending_led_end++;
+	    pending_led_end = (pending_led_end < 16) ? pending_led_end : 0;
+	}
+	leds_pending[device] = leds | 0x100;
+    }
+}
 
 void mackbd_leds(unsigned char leds)
 {
-	if (led_request.complete) {
-		adb_request(&led_request, leds_done, 0, 3,
-			     ADB_WRITEREG(ADB_KEYBOARD, KEYB_LEDREG),
-			     0xff, ~mac_ledmap[leds]);
-	} else
-		leds_pending = leds | 0x100;
+    int i;
+
+    for(i = 0; i < keyboard_ids.nids; i++)
+	real_mackbd_leds(leds,keyboard_ids.id[i]);
 }
 
 static void leds_done(struct adb_request *req)
 {
-	int leds;
+    int leds,device;
 
-	if (leds_pending) {
-		leds = leds_pending & 0xff;
-		leds_pending = 0;
-		mackbd_leds(leds);
-	}
+    if (pending_led_start != pending_led_end) {
+	device = pending_devs[pending_led_start];
+	leds = leds_pending[device] & 0xff;
+	leds_pending[device] = 0;
+	pending_led_start++;
+	pending_led_start = (pending_led_start < 16) ? pending_led_start : 0;
+	real_mackbd_leds(leds,device);
+    }
+
 }
 
 __initfunc(void mackbd_init_hw(void))
 {
 	struct adb_request req;
+	int i;
 
 	if ( (_machine != _MACH_chrp) && (_machine != _MACH_Pmac) )
-		return;
+	    return;
 
 	/* setup key map */
 	memcpy(plain_map, macplain_map, sizeof(plain_map));
@@ -546,28 +572,69 @@ __initfunc(void mackbd_init_hw(void))
 	/* initialize mouse interrupt hook */
 	adb_mouse_interrupt_hook = NULL;
 
-	adb_register(ADB_KEYBOARD, keyboard_input);
-	adb_register(ADB_MOUSE, mouse_input);
+	adb_register(ADB_KEYBOARD, 5, &keyboard_ids, keyboard_input);
+	adb_register(ADB_MOUSE, 1, &mouse_ids, mouse_input);
 
-	/* turn off all leds */
-	adb_request(&req, NULL, ADBREQ_SYNC, 3,
-		    ADB_WRITEREG(ADB_KEYBOARD, KEYB_LEDREG), 0xff, 0xff);
+	for(i = 0; i < keyboard_ids.nids; i++) {
+	    /* turn off all leds */
+	    adb_request(&req, NULL, ADBREQ_SYNC, 3,
+	    ADB_WRITEREG(keyboard_ids.id[i], KEYB_LEDREG), 0xff, 0xff);
+	}
 
 	/* get the keyboard to send separate codes for
 	   left and right shift, control, option keys. */
-	adb_request(&req, NULL, ADBREQ_SYNC, 3,
-		    ADB_WRITEREG(ADB_KEYBOARD, 3), 0, 3);
+	for(i = 0;i < keyboard_ids.nids; i++) {
+	    /* get the keyboard to send separate codes for
+	    left and right shift, control, option keys. */
+	    adb_request(&req, NULL, ADBREQ_SYNC, 3,
+	    ADB_WRITEREG(keyboard_ids.id[i], 3), 0, 3);
+	}
 
 	led_request.complete = 1;
 
 	/* Try to switch the mouse (id 3) to handler 4, for three-button
 	   mode. (0x20 is Service Request Enable, 0x03 is Device ID). */
-	adb_request(&req, NULL, ADBREQ_SYNC, 3,
-		    ADB_WRITEREG(ADB_MOUSE, 3), 0x23, 4 );
+	for(i = 0; i < mouse_ids.nids; i++) {
+	    adb_request(&req, NULL, ADBREQ_SYNC | ADBREQ_REPLY, 1,
+			ADB_READREG(mouse_ids.id[i], 1));
+
+	    if ((req.reply_len) &&
+		(req.reply[1] == 0x9a) && (req.reply[2] == 0x21)) {
+
+		printk("aha, trackball found at %d\n", mouse_ids.id[i]);
+
+		adb_request(&req, NULL, ADBREQ_SYNC, 3,
+		ADB_WRITEREG(mouse_ids.id[i], 3), 0x63, 4 );
+
+		adb_request(&req, NULL, ADBREQ_SYNC, 3,
+		ADB_WRITEREG(mouse_ids.id[i],1), 00,0x81);
+
+		adb_request(&req, NULL, ADBREQ_SYNC, 3,
+		ADB_WRITEREG(mouse_ids.id[i],1), 01,0x81);
+
+		adb_request(&req, NULL, ADBREQ_SYNC, 3,
+		ADB_WRITEREG(mouse_ids.id[i],1), 02,0x81);
+
+		adb_request(&req, NULL, ADBREQ_SYNC, 3,
+		ADB_WRITEREG(mouse_ids.id[i],1), 03,0x38);
+
+		adb_request(&req, NULL, ADBREQ_SYNC, 3,
+		ADB_WRITEREG(mouse_ids.id[i],1), 00,0x81);
+
+		adb_request(&req, NULL, ADBREQ_SYNC, 3,
+		ADB_WRITEREG(mouse_ids.id[i],1), 01,0x81);
+
+		adb_request(&req, NULL, ADBREQ_SYNC, 3,
+		ADB_WRITEREG(mouse_ids.id[i],1), 02,0x81);
+
+		adb_request(&req, NULL, ADBREQ_SYNC, 3,
+		ADB_WRITEREG(mouse_ids.id[i],1), 03,0x38);
+	    }
+	}
 }
 
 void adb_setup_mouse( char *s, int *ints )
 {
        if (ints[0] >= 1)
-               adb_emulate_buttons = ints[1];
+	       adb_emulate_buttons = ints[1];
 }

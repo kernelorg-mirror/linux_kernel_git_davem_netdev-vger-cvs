@@ -36,6 +36,11 @@ struct adb_request {
     struct adb_request *next;
 };
 
+struct adb_ids {
+    int nids;
+    unsigned char id[16];
+};
+
 extern enum adb_hw {
 	ADB_NONE, ADB_VIACUDA, ADB_VIAPMU, ADB_MACIO
 } adb_hardware;
@@ -50,7 +55,7 @@ extern int (*adb_autopoll)(int on);
 void adb_init(void);
 int adb_request(struct adb_request *req, void (*done)(struct adb_request *),
 		int flags, int nbytes, ...);
-int adb_register(int default_id,
+int adb_register(int default_id,int handler_id,struct adb_ids *ids,
 		 void (*handler)(unsigned char *, int, struct pt_regs *, int));
 void adb_input(unsigned char *, int, struct pt_regs *, int);
 
