@@ -15,8 +15,8 @@
 
 struct affs_bm_info {
 	struct buffer_head *bm_bh;	/* Buffer head if loaded (bm_count > 0) */
-	__s32 bm_firstblk;		/* Block number of first bit in this map */
-	__s32 bm_key;			/* Disk block number */
+	s32 bm_firstblk;		/* Block number of first bit in this map */
+	s32 bm_key;			/* Disk block number */
 	int bm_count;			/* Usage counter */
 };
 
@@ -37,11 +37,11 @@ struct affs_zone {
 
 struct affs_sb_info {
 	int s_partition_size;		/* Partition size in blocks. */
-	__s32 s_root_block;		/* FFS root block number. */
+	s32 s_root_block;		/* FFS root block number. */
 	int s_hashsize;			/* Size of hash table. */
 	unsigned long s_flags;		/* See below. */
-	__s16 s_uid;			/* uid to override */
-	__s16 s_gid;			/* gid to override */
+	s16 s_uid;			/* uid to override */
+	s16 s_gid;			/* gid to override */
 	umode_t s_mode;			/* mode to override */
 	int s_reserved;			/* Number of reserved blocks. */
 	struct buffer_head *s_root_bh;	/* Cached root block. */

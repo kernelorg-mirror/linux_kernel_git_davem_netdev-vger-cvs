@@ -27,9 +27,6 @@
 #include <linux/major.h>
 #include <linux/blkdev.h>
 #include <linux/init.h>
-#ifdef CONFIG_IO_REQUEST
-#include <linux/io_req.h>
-#endif
 #include <asm/system.h>
 #include <asm/uaccess.h>
 
@@ -48,8 +45,9 @@ extern struct timezone sys_tz;
 
 static int affs_notify_change(struct inode *inode, struct iattr *attr);
 static void affs_put_inode(struct inode *inode);
+static void affs_delete_inode(struct inode *inode);
 static void affs_read_inode(struct inode *inode);
-static void affs_statfs(struct super_block *sb, struct statfs *buf, int bufsiz);
+static int affs_statfs(struct super_block *sb, struct statfs *buf, int bufsiz);
 static void affs_write_inode(struct inode *inode);
 
 static void
@@ -118,9 +116,10 @@ affs_write_super(struct super_block *sb)
 
 static struct super_operations affs_sops = {
 	affs_read_inode,
-	affs_notify_change,
 	affs_write_inode,
 	affs_put_inode,
+	affs_delete_inode,
+	affs_notify_change,
 	affs_put_super,
 	affs_write_super,
 	affs_statfs,
@@ -132,7 +131,7 @@ affs_parent_ino(struct inode *dir)
 {
 	int root_ino = (dir->i_sb->u.affs_sb.s_root_block);
 
-	if (!S_ISDIR (dir->i_mode)) {
+	if (!S_ISDIR(dir->i_mode)) {
 		affs_error(dir->i_sb,"parent_ino","Trying to get parent of non-directory");
 		return root_ino;
 	}
@@ -292,6 +291,7 @@ affs_read_super(struct super_block *s,void *data, int silent)
 {
 	struct buffer_head	*bh = NULL;
 	struct buffer_head	*bb;
+	struct inode		*root_inode;
 	kdev_t			 dev = s->s_dev;
 	s32			 root_block;
 	int			 size;
@@ -307,11 +307,9 @@ affs_read_super(struct super_block *s,void *data, int silent)
 	gid_t			 gid;
 	int			 reserved;
 	int			 az_no;
+	int			 bmalt = 0;
 	unsigned long		 mount_flags;
 	unsigned long		 offset;
-#ifdef CONFIG_IO_REQUEST
-	struct io_device        *iodev;
-#endif
 
 	pr_debug("affs_read_super(%s)\n",data ? (const char *)data : "no options");
 
@@ -331,19 +329,8 @@ affs_read_super(struct super_block *s,void *data, int silent)
 	 * blocks, we will have to change it.
 	 */
 
-#ifdef CONFIG_IO_REQUEST
-	/* Non-permanent hack for io_request interface [T.S.-T.] */
-	iodev =  lookup_io_device(dev);
-	if(iodev) {
-		size = iodev->hd->max_size >> 9;
-	} else {
-		size = blksize_size[MAJOR(dev)][MINOR(dev)];
-		size = (size ? size : BLOCK_SIZE) / 512 * blk_size[MAJOR(dev)][MINOR(dev)];
-	}
-#else
 	size = blksize_size[MAJOR(dev)][MINOR(dev)];
 	size = (size ? size : BLOCK_SIZE) / 512 * blk_size[MAJOR(dev)][MINOR(dev)];
-#endif
 
 	s->u.affs_sb.s_bitmap  = NULL;
 	s->u.affs_sb.s_root_bh = NULL;
@@ -557,11 +544,12 @@ affs_read_super(struct super_block *s,void *data, int silent)
 				if (size <= s->s_blocksize * 8 - 32) {	/* last bitmap */
 					ptype = size / 32 + 1;		/* word number */
 					key   = size & 0x1F;		/* used bits */
-					if (key) {
+					if (key && !(s->s_flags & MS_RDONLY)) {
 						chksum = ntohl(0x7FFFFFFF >> (31 - key));
 						((u32 *)bb->b_data)[ptype] &= chksum;
 						affs_fix_checksum(s->s_blocksize,bb->b_data,0);
 						mark_buffer_dirty(bb,1);
+						bmalt = 1;
 					}
 					ptype = (size + 31) & ~0x1F;
 					size  = 0;
@@ -606,31 +594,36 @@ affs_read_super(struct super_block *s,void *data, int silent)
 		goto out;
 	}
 nobitmap:
-	s->u.affs_sb.s_bm_count  = mapidx;
+	s->u.affs_sb.s_bm_count = mapidx;
 
 	/* set up enough so that it can read an inode */
 
-	s->s_dev       = dev;
-	s->s_op        = &affs_sops;
-	s->s_root      = d_alloc_root(iget(s,root_block),NULL);
-	s->s_dirt      = 1;
+	s->s_dev   = dev;
+	s->s_op    = &affs_sops;
+	s->s_dirt  = 1;
+	root_inode = iget(s,root_block);
+	s->s_root  = d_alloc_root(root_inode,NULL);
 	unlock_super(s);
 
 	if (!(s->s_root)) {
 		s->s_dev = 0;
+		affs_brelse(s->u.affs_sb.s_root_bh);
 		printk(KERN_ERR "AFFS: get root inode failed\n");
 		MOD_DEC_USE_COUNT;
 		return NULL;
 	}
 
-	/* create data zones if the fs is mounted r/w */
+	/* Record date of last change if the bitmap was truncated and
+	 * create data zones if the volume is writable.
+	 */
 
 	if (!(s->s_flags & MS_RDONLY)) {
-		ROOT_END(s->u.affs_sb.s_root_bh->b_data,s->s_root->d_inode)->bm_flag = 0;
-		secs_to_datestamp(CURRENT_TIME,&ROOT_END(s->u.affs_sb.s_root_bh->b_data,
-				  s->s_root->d_inode)->disk_altered);
-		affs_fix_checksum(s->s_blocksize,s->u.affs_sb.s_root_bh->b_data,5);
-		mark_buffer_dirty(s->u.affs_sb.s_root_bh,1);
+		if (bmalt) {
+			secs_to_datestamp(CURRENT_TIME,&ROOT_END(
+				s->u.affs_sb.s_root_bh->b_data,root_inode)->disk_altered);
+			affs_fix_checksum(s->s_blocksize,s->u.affs_sb.s_root_bh->b_data,5);
+			mark_buffer_dirty(s->u.affs_sb.s_root_bh,1);
+		}
 		affs_make_zones(s);
 	}
 
@@ -649,7 +642,7 @@ nobitmap:
 	return NULL;
 }
 
-static void
+static int
 affs_statfs(struct super_block *sb, struct statfs *buf, int bufsiz)
 {
 	int		 free;
@@ -666,7 +659,7 @@ affs_statfs(struct super_block *sb, struct statfs *buf, int bufsiz)
 	tmp.f_bavail  = free;
 	tmp.f_files   = 0;
 	tmp.f_ffree   = 0;
-	copy_to_user(buf,&tmp,bufsiz);
+	return copy_to_user(buf,&tmp,bufsiz) ? -EFAULT : 0;
 }
 
 static void
@@ -773,6 +766,7 @@ affs_read_inode(struct inode *inode)
 				return;
 			}
 			file_end = GET_END_PTR(struct file_end,lbh->b_data,AFFS_I2BSIZE(inode));
+			/* Fall thru */
 		case ST_FILE:
 			inode->i_mode |= S_IFREG;
 			inode->i_size  = htonl(file_end->byte_size);
@@ -887,13 +881,17 @@ affs_put_inode(struct inode *inode)
 	pr_debug("AFFS: put_inode(ino=%lu, nlink=%u)\n",inode->i_ino,inode->i_nlink);
 	lock_super(inode->i_sb);
 	if (inode->u.affs_i.i_ec) {
+		pr_debug("AFFS: freeing ext cache\n");
 		free_page((unsigned long)inode->u.affs_i.i_ec);
 		inode->u.affs_i.i_ec = NULL;
 	}
 	unlock_super(inode->i_sb);
-	if (inode->i_nlink) {
-		return;
-	}
+}
+
+static void
+affs_delete_inode(struct inode *inode)
+{
+	pr_debug("AFFS: delete_inode(ino=%lu, nlink=%u)\n",inode->i_ino,inode->i_nlink);
 	inode->i_size = 0;
 	if (S_ISREG(inode->i_mode) && !inode->u.affs_i.i_hlink)
 		affs_truncate(inode);
@@ -933,15 +931,15 @@ affs_new_inode(const struct inode *dir)
 	inode->i_blksize = 0;
 	inode->i_mtime   = inode->i_atime = inode->i_ctime = CURRENT_TIME;
 
-	inode->u.affs_i.i_original     = 0;
-	inode->u.affs_i.i_parent       = dir->i_ino;
-	inode->u.affs_i.i_zone         = 0;
-	inode->u.affs_i.i_hlink        = 0;
-	inode->u.affs_i.i_pa_cnt       = 0;
-	inode->u.affs_i.i_pa_next      = 0;
-	inode->u.affs_i.i_pa_last      = 0;
-	inode->u.affs_i.i_ec           = NULL;
-	inode->u.affs_i.i_lastblock    = -1;
+	inode->u.affs_i.i_original  = 0;
+	inode->u.affs_i.i_parent    = dir->i_ino;
+	inode->u.affs_i.i_zone      = 0;
+	inode->u.affs_i.i_hlink     = 0;
+	inode->u.affs_i.i_pa_cnt    = 0;
+	inode->u.affs_i.i_pa_next   = 0;
+	inode->u.affs_i.i_pa_last   = 0;
+	inode->u.affs_i.i_ec        = NULL;
+	inode->u.affs_i.i_lastblock = -1;
 
 	insert_inode_hash(inode);
 	mark_inode_dirty(inode);
@@ -961,7 +959,7 @@ affs_add_entry(struct inode *dir, struct inode *link, struct inode *inode,
 	int			 i;
 	s32			 next;
 
-	pr_debug("AFFS: add_entry(dir=%lu,inode=%lu,\"%*s\",type=%d\n",dir->i_ino,inode->i_ino,
+	pr_debug("AFFS: add_entry(dir=%lu,inode=%lu,\"%*s\",type=%d)\n",dir->i_ino,inode->i_ino,
 		 len,name,type);
 
 	dir_bh      = affs_bread(dir->i_dev,dir->i_ino,AFFS_I2BSIZE(dir));
@@ -1015,7 +1013,7 @@ affs_add_entry(struct inode *dir, struct inode *link, struct inode *inode,
 		affs_brelse(ibh);
 	}
 
-	DIR_END(inode_bh->b_data,inode)->hash_chain = next;
+	DIR_END(inode_bh->b_data,inode)->hash_chain = ntohl(next);
 	((s32 *)ibh->b_data)[i]                     = ntohl(inode->i_ino);
 	affs_fix_checksum(AFFS_I2BSIZE(dir),ibh->b_data,5);
 	mark_buffer_dirty(ibh,1);

@@ -56,7 +56,11 @@ static struct file_operations affs_file_operations = {
 	generic_file_mmap,	/* mmap */
 	NULL,			/* no special open */
 	affs_release_file,	/* release */
-	file_fsync		/* brute force, but works */
+	file_fsync,		/* brute force, but works */
+	NULL,			/* fasync */
+	NULL,			/* check_media_change */
+	NULL,			/* revalidate */
+	NULL			/* lock */
 };
 
 struct inode_operations affs_file_inode_operations = {
@@ -71,12 +75,15 @@ struct inode_operations affs_file_inode_operations = {
 	NULL,			/* mknod */
 	NULL,			/* rename */
 	NULL,			/* readlink */
+	NULL,			/* follow_link */
 	generic_readpage,	/* readpage */
 	NULL,			/* writepage */
 	affs_bmap,		/* bmap */
 	affs_truncate,		/* truncate */
 	NULL,			/* permission */
-	NULL			/* smap */
+	NULL,			/* smap */
+	NULL,			/* updatepage */
+	NULL			/* revalidate */
 };
 
 static struct file_operations affs_file_operations_ofs = {
@@ -89,7 +96,11 @@ static struct file_operations affs_file_operations_ofs = {
 	NULL,			/* mmap */
 	NULL,			/* no special open */
 	affs_release_file,	/* release */
-	file_fsync		/* brute force, but works */
+	file_fsync,		/* brute force, but works */
+	NULL,			/* fasync */
+	NULL,			/* check_media_change */
+	NULL,			/* revalidate */
+	NULL			/* lock */
 };
 
 struct inode_operations affs_file_inode_operations_ofs = {
@@ -104,12 +115,15 @@ struct inode_operations affs_file_inode_operations_ofs = {
 	NULL,			/* mknod */
 	NULL,			/* rename */
 	NULL,			/* readlink */
+	NULL,			/* follow_link */
 	NULL,			/* readpage */
 	NULL,			/* writepage */
 	NULL,			/* bmap */
 	affs_truncate,		/* truncate */
 	NULL,			/* permission */
-	NULL			/* smap */
+	NULL,			/* smap */
+	NULL,			/* updatepage */
+	NULL			/* revalidate */
 };
 
 #define AFFS_ISINDEX(x)	((x < 129) ||				\
@@ -255,7 +269,7 @@ affs_bmap(struct inode *inode, int block)
 
 	/* Try to find the requested key in the cache.
 	 * In order to speed this up as much as possible,
-	 * the cache line lookup is done in a seperate
+	 * the cache line lookup is done in a separate
 	 * step.
 	 */
 
@@ -336,6 +350,15 @@ affs_bmap(struct inode *inode, int block)
 	return key;
 }
 
+/* With the affs, getting a random block from a file is not
+ * a simple bussiness. Since this fs does not allow holes,
+ * it may be neccessary to allocate all the missing blocks
+ * inbetween, as well as some new extension blocks. The OFS
+ * is even worse: All data blocks contain pointers to the
+ * next ones, so you have to fix [n-1] after allocating [n].
+ * What a mess.
+ */
+
 static struct buffer_head *
 affs_getblock(struct inode *inode, s32 block)
 {
@@ -368,7 +391,7 @@ affs_getblock(struct inode *inode, s32 block)
 	pt     = ext ? T_LIST : T_SHORT;
 	pbh    = NULL;
 
-	for (;;) {
+	for (;;) {	/* Loop over header block and extension blocks */
 		bh = affs_bread(inode->i_dev,key,AFFS_I2BSIZE(inode));
 		if (!bh)
 			return NULL;
@@ -554,12 +577,14 @@ affs_file_write(struct inode *inode, struct file *filp, const char *buf, unsigne
 	struct inode		*ino;
 	char			*p;
 
-	/* Not that I wanted to be POSIX compliant ... */
 	if (!count)
 		return 0;
 	pr_debug("AFFS: file_write(ino=%lu,pos=%lu,count=%d)\n",inode->i_ino,
 		(unsigned long)filp->f_pos,count);
 
+#if 0
+	return -EPERM;
+#else
 	ino = NULL;
 	if (!inode) {
 		affs_error(inode->i_sb,"file_write","Inode = NULL");
@@ -579,11 +604,15 @@ affs_file_write(struct inode *inode, struct file *filp, const char *buf, unsigne
 		affs_error(inode->i_sb,"file_write",
 			   "Trying to write to non-regular file (mode=%07o)",
 			   inode->i_mode);
+		if (inode != ino)
+			iput(ino);
 		iput(inode);
 		return -EINVAL;
 	}
 	if (!inode->u.affs_i.i_ec) {
 		if (alloc_ext_cache(inode)) {
+			if (inode != ino)
+				iput(ino);
 			iput(inode);
 			return -ENOMEM;
 		}
@@ -615,8 +644,14 @@ affs_file_write(struct inode *inode, struct file *filp, const char *buf, unsigne
 				break;
 			}
 		}
-		p = (pos % blocksize) + bh->b_data;
-		copy_from_user(p,buf,c);
+		p  = (pos % blocksize) + bh->b_data;
+		c -= copy_from_user(p,buf,c);
+		if (!c) {
+			affs_brelse(bh);
+			if (!written)
+				written = -EFAULT;
+			break;
+		}
 		update_vm_cache(inode,pos,p,c);
 		mark_buffer_uptodate(bh,1);
 		mark_buffer_dirty(bh,0);
@@ -632,6 +667,7 @@ affs_file_write(struct inode *inode, struct file *filp, const char *buf, unsigne
 	mark_inode_dirty(inode);
 	iput(ino);
 	return written;
+#endif
 }
 
 static long
@@ -654,6 +690,9 @@ affs_file_write_ofs(struct inode *inode, struct file *filp, const char *buf, uns
 		affs_error(inode->i_sb,"file_write_ofs","Inode = NULL");
 		return -EINVAL;
 	}
+#if 0
+	return -EINVAL;
+#else
 	ino = NULL;
 	if (inode->u.affs_i.i_original) {
 		ino = iget(inode->i_sb,inode->u.affs_i.i_original);
@@ -669,8 +708,18 @@ affs_file_write_ofs(struct inode *inode, struct file *filp, const char *buf, uns
 		affs_error(inode->i_sb,"file_write_ofs",
 			   "Trying to write to non-regular file (mode=%07o)",
 			   inode->i_mode);
+		if (inode != ino)
+			iput(ino);
 		iput(inode);
 		return -EINVAL;
+	}
+	if (!inode->u.affs_i.i_ec) {
+		if (alloc_ext_cache(inode)) {
+			if (inode != ino)
+				iput(ino);
+			iput(inode);
+			return -ENOMEM;
+		}
 	}
 	if (filp->f_flags & O_APPEND)
 		pos = inode->i_size;
@@ -700,8 +749,14 @@ affs_file_write_ofs(struct inode *inode, struct file *filp, const char *buf, uns
 				break;
 			}
 		}
-		p = (pos % blocksize) + bh->b_data + 24;
-		copy_from_user(p,buf,c);
+		p  = (pos % blocksize) + bh->b_data + 24;
+		c -= copy_from_user(p,buf,c);
+		if (!c) {
+			affs_brelse(bh);
+			if (!written)
+				written = -EFAULT;
+			break;
+		}
 		update_vm_cache(inode,pos,p,c);
 
 		pos     += c;
@@ -720,6 +775,7 @@ affs_file_write_ofs(struct inode *inode, struct file *filp, const char *buf, uns
 	mark_inode_dirty(inode);
 	iput(ino);
 	return written;
+#endif
 }
 
 void
@@ -896,6 +952,8 @@ alloc_ext_cache(struct inode *inode)
 {
 	s32	 key;
 	int	 i;
+
+	pr_debug("AFFS: alloc_ext_cache(ino=%lu)\n",inode->i_ino);
 
 	lock_super(inode->i_sb);
 	if (!inode->u.affs_i.i_ec) {

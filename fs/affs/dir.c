@@ -76,15 +76,14 @@ affs_readdir(struct file *filp, void *dirent, filldir_t filldir)
 	int			 hash_pos;
 	int			 chain_pos;
 	unsigned long		 ino;
-	unsigned long		 old;
 	int			 stored;
-	char			 *name;
-	struct buffer_head	 *dir_bh;
-	struct buffer_head	 *fh_bh;
-	struct inode		 *dir;
-	struct inode 		 *inode = filp->f_dentry->d_inode;
+	char			*name;
+	struct buffer_head	*dir_bh;
+	struct buffer_head	*fh_bh;
+	struct inode		*dir;
+	struct inode		*inode = filp->f_dentry->d_inode;
 
-	pr_debug("AFFS: readdir(ino=%ld,f_pos=%lu)\n",inode->i_ino,filp->f_pos);
+	pr_debug("AFFS: readdir(ino=%lu,f_pos=%lu)\n",inode->i_ino,(unsigned long)filp->f_pos);
 
 	if (!inode || !S_ISDIR(inode->i_mode))
 		return -EBADF;
@@ -93,8 +92,6 @@ affs_readdir(struct file *filp, void *dirent, filldir_t filldir)
 	dir_bh = NULL;
 	fh_bh  = NULL;
 	dir    = NULL;
-	old    = filp->f_pos & 0x80000000;
-	filp->f_pos &= 0x7FFFFFFF;
 
 	if (filp->f_pos == 0) {
 		filp->private_data = (void *)0;
@@ -106,7 +103,6 @@ affs_readdir(struct file *filp, void *dirent, filldir_t filldir)
 	}
 	if (filp->f_pos == 1) {
 		if (filldir(dirent,"..",2,filp->f_pos,affs_parent_ino(inode)) < 0) {
-			filp->f_pos |= 0x80000000;
 			return stored;
 		}
 		filp->f_pos = 2;
@@ -129,15 +125,16 @@ affs_readdir(struct file *filp, void *dirent, filldir_t filldir)
 	if (!(dir_bh = affs_bread(inode->i_dev,ino,AFFS_I2BSIZE(inode))))
 		goto readdir_done;
 
-	while (!stored || !old) {
+	while (1) {
 		while (hash_pos < AFFS_I2HSIZE(inode) &&
 		     !((struct dir_front *)dir_bh->b_data)->hashtable[hash_pos])
 			hash_pos++;
 		if (hash_pos >= AFFS_I2HSIZE(inode))
-			goto readdir_done;
+			break;
 		
 		i = htonl(((struct dir_front *)dir_bh->b_data)->hashtable[hash_pos]);
 		j = chain_pos;
+
 		/* If the directory hasn't changed since the last call to readdir(),
 		 * we can jump directly to where we left off.
 		 */
@@ -182,7 +179,6 @@ affs_readdir(struct file *filp, void *dirent, filldir_t filldir)
 	}
 
 readdir_done:
-	filp->f_pos |= old;
 	affs_brelse(dir_bh);
 	affs_brelse(fh_bh);
 	iput(dir);

@@ -14,13 +14,48 @@ Known bugs:
   Alas, I've got no alpha to debug. :-(
 - If an affs mounted filesystem is exported via
   nfs, it cannot be written to. 
-  As soon as I have my network up and running, I'll
+  As soon as I have enough spare time, I'll
   try to fix this.
 - The partition checker (drivers/block/genhd.c)
   doesn't work with devices which have 256 byte
   blocks (some very old SCSI drives). 
+- Handling of hard links is clumsy; deleting
+  a file with several hardlinks might be sensitive
+  to races.
+- The feature to automatically make the fs clean
+  might leave a trashed file system with the
+  bitmap flag set valid.
 
 Please direct bug reports to: hjw@zvw.de
+
+Version 3.6 (beta) (Thanks to Jes Sorensen for his help)
+-------------====---------------------------------------
+
+- dentry changes.
+
+- Fixed bug in balloc(): Superblock was not set dirty after
+  the bitmap was changed, so the bitmap wasn't sync'd.
+
+- Fixed nasty bug in find_new_zone(): If the current
+  zone number was zero, the loop didn't terminate,
+  causing a solid lock-up.
+
+- Removed support for old-style directory reads.
+
+- Fixed bug in add_entry(): When doing a sorted insert,
+  the pointer to the next entry in the hash chain wasn't
+  correctly byte-swapped. Since most of the users of the
+  affs use it on a 68k, they didn't notice. But why did
+  I not find this during my tests?
+
+- Fixed some oversights (version wasn't updated on some
+  directory changes).
+
+- When a hard link is made, the new inode is now
+  properly initialized.
+
+- Removed lock_super() in fixup(), as this caused
+  a deadlock.
 
 Version 3.5
 -----------
