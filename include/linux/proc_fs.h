@@ -184,6 +184,7 @@ enum scsi_directory_inos {
 	PROC_SCSI_IDESCSI,
 	PROC_SCSI_MESH,
 	PROC_SCSI_53C94,
+	PROC_SCSI_PLUTO,
 	PROC_SCSI_SCSI_DEBUG,	
 	PROC_SCSI_NOT_PRESENT,
 	PROC_SCSI_FILE,                        /* I'm assuming here that we */

@@ -9,7 +9,7 @@
 
 SUB_DIRS     := block char net misc #streams
 MOD_SUB_DIRS := $(SUB_DIRS) sbus
-ALL_SUB_DIRS := $(SUB_DIRS) pci scsi sbus sound cdrom isdn pnp macintosh video
+ALL_SUB_DIRS := $(SUB_DIRS) pci scsi sbus sound cdrom isdn pnp macintosh video fc4
 
 ifdef CONFIG_PCI
 SUB_DIRS += pci
@@ -74,6 +74,15 @@ endif
 ifeq ($(CONFIG_AP1000),y)
 SUB_DIRS += ap1000
 ALL_SUB_DIRS += ap1000
+endif
+
+ifeq ($(CONFIG_FC4),y)
+SUB_DIRS += fc4
+MOD_SUB_DIRS += fc4
+else
+  ifeq ($(CONFIG_FC4),m)
+  MOD_SUB_DIRS += fc4
+  endif
 endif
 
 include $(TOPDIR)/Rules.make

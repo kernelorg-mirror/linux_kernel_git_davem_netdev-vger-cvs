@@ -1,4 +1,4 @@
-# $Id: config.in,v 1.31 1997-12-03 06:17:27 davem Exp $
+# $Id: config.in,v 1.32 1997-12-15 15:23:55 jj Exp $
 # For a description of the syntax of this configuration file,
 # see the Configure script.
 #
@@ -179,6 +179,8 @@ if [ "$CONFIG_SCSI" != "n" ]; then
 	endmenu
 fi
 endmenu
+
+source drivers/fc4/Config.in
 
 if [ "$CONFIG_NET" = "y" ]; then
 	mainmenu_option next_comment
