@@ -1,4 +1,4 @@
-/* $Id: ebus.c,v 1.26 1998-04-21 06:34:02 ecd Exp $
+/* $Id: ebus.c,v 1.27 1998-05-06 21:17:28 ecd Exp $
  * ebus.c: PCI to EBus bridge device.
  *
  * Copyright (C) 1997  Eddie C. Dost  (ecd@skynet.be)
@@ -51,7 +51,13 @@ extern int envctrl_init(void);
 
 static inline unsigned long ebus_alloc(size_t size)
 {
-	return (unsigned long)kmalloc(size, GFP_ATOMIC);
+	unsigned long mem;
+
+	mem = (unsigned long)kmalloc(size, GFP_ATOMIC);
+	if (!mem)
+		panic(__FUNCTION__ ": out of memory");
+	memset((char *)mem, 0, size);
+	return mem;
 }
 
 __initfunc(void ebus_intmap_match(struct linux_ebus *ebus,
