@@ -1282,10 +1282,6 @@ static int aty_crtc_to_var(const struct crtc *crtc,
 	default:
 	    FAIL("Invalid pixel width");
     }
-    var->red.msb_right = 0;
-    var->green.msb_right = 0;
-    var->blue.msb_right = 0;
-    var->transp.msb_right = 0;
 
     /* output */
     var->xres = xres;
@@ -2918,8 +2914,20 @@ __initfunc(void atyfb_setup(char *options, int *ints))
 		default_vmode = vmode;
 	} else if (!strncmp(this_opt, "cmode:", 6)) {
 	    unsigned int cmode = simple_strtoul(this_opt+6, NULL, 0);
-	    if (cmode <= CMODE_32)
-		default_cmode = cmode;
+	    switch (cmode) {
+		case 0:
+		case 8:
+		    default_cmode = CMODE_8;
+		    break;
+		case 15:
+		case 16:
+		    default_cmode = CMODE_16;
+		    break;
+		case 24:
+		case 32:
+		    default_cmode = CMODE_32;
+		    break;
+	    }
 	}
 #endif
 #ifdef CONFIG_ATARI
