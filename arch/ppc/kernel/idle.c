@@ -1,5 +1,5 @@
 /*
- * $Id: idle.c,v 1.28 1998/03/14 03:14:15 cort Exp $
+ * $Id: idle.c,v 1.29 1998/03/14 07:52:45 cort Exp $
  *
  * Idle daemon for PowerPC.  Idle daemon will handle any action
  * that needs to be taken when the system becomes idle.
@@ -37,10 +37,8 @@
 #endif
 
 void zero_paged(void);
-void inline power_save(void);
-#ifndef CONFIG_8xx		
-void inline htab_reclaim(void);
-#endif /* CONFIG_8xx */
+void power_save(void);
+void htab_reclaim(void);
 
 unsigned long htab_reclaim_on = 0;
 unsigned long zero_paged_on = 0;
@@ -60,17 +58,17 @@ int idled(void *unused)
 		check_pgt_cache();
 
 		if ( !need_resched && zero_paged_on ) zero_paged();
-#ifndef CONFIG_8xx		
 		if ( !need_resched && htab_reclaim_on ) htab_reclaim();
-#endif /* CONFIG_8xx */
+
 		/*
 		 * Only processor 1 may sleep now since processor 2 would
 		 * never wake up.  Need to add timer code for processor 2
 		 * then it can sleep. -- Cort
 		 */
-		/*if ( !need_resched && !smp_processor_id() ) power_save();*/
-		/*if ( !smp_processor_id() )*/
-			schedule();
+		if (!smp_processor_id())
+			power_save();
+
+		schedule();
 	}
 	ret = 0;
 	return ret;
@@ -83,10 +81,10 @@ int idled(void *unused)
  * a bit since we don't consider unused pages as valid.
  *  -- Cort
  */
-#ifndef CONFIG_8xx		
 PTE *reclaim_ptr = 0;
 void inline htab_reclaim(void)
 {
+#ifndef CONFIG_8xx		
 #if 0	
 	PTE *ptr, *start;
 	static int dir = 1;
@@ -139,8 +137,8 @@ void inline htab_reclaim(void)
 out:
 	if ( need_resched ) printk("need_resched: %x\n", need_resched);
 	unlock_dcache();
-}
 #endif /* CONFIG_8xx */
+}
 	
 /*
  * Syscall entry into the idle task. -- Cort
@@ -308,29 +306,31 @@ void zero_paged(void)
 	}
 }
 
-void inline power_save(void)
+int powersave_mode = HID0_DOZE;
+
+void power_save(void)
 {
 	unsigned long msr, hid0;
 
-	/* no powersaving modes on the 601 */
-	if(  (_get_PVR()>>16) == 1 )
+	/* only sleep on the 603-family processors */
+	/* XXX prolly should include the 740/750 as well */
+	switch (_get_PVR() >> 16) {
+	case 3:			/* 603 */
+	case 6:			/* 603e */
+	case 7:			/* 603ev */
+		break;
+	default:
 		return;
+	}
 	
-	asm volatile(
-		/* clear powersaving modes and set nap mode */
-		"mfspr %3,1008 \n\t"
-		"andc  %3,%3,%4 \n\t"
-		"or    %3,%3,%5 \n\t"
-		"mtspr 1008,%3 \n\t"
-		/* enter the mode */
-		"mfmsr %0 \n\t"
-		"oris  %0,%0,%2 \n\t"
-		"sync \n\t"
-		"mtmsr %0 \n\t"
-		"isync \n\t"
-		: "=&r" (msr)
-		: "0" (msr), "i" (MSR_POW>>16),
-		"r" (hid0),
-		"r" (HID0_DOZE|HID0_NAP|HID0_SLEEP),
-		"r" (HID0_NAP));
+	save_flags(msr);
+	cli();
+	if (!need_resched) {
+		asm("mfspr %0,1008" : "=r" (hid0) :);
+		hid0 &= ~(HID0_NAP | HID0_SLEEP | HID0_DOZE);
+		hid0 |= powersave_mode | HID0_DPM;
+		asm("mtspr 1008,%0" : : "r" (hid0));
+		msr |= MSR_POW;
+	}
+	restore_flags(msr);
 }
