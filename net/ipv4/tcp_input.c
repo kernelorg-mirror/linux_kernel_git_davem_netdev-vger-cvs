@@ -5,7 +5,7 @@
  *
  *		Implementation of the Transmission Control Protocol(TCP).
  *
- * Version:	$Id: tcp_input.c,v 1.90 1998-03-19 07:48:34 davem Exp $
+ * Version:	$Id: tcp_input.c,v 1.91 1998-03-19 08:34:09 davem Exp $
  *
  * Authors:	Ross Biro, <bir7@leland.Stanford.Edu>
  *		Fred N. van Kempen, <waltje@uWalt.NL.Mugnet.ORG>
@@ -935,9 +935,7 @@ int tcp_timewait_state_process(struct tcp_tw_bucket *tw, struct sk_buff *skb,
 	} else {
 		if(th->ack) {
 			/* In this case we must reset the TIMEWAIT timer. */
-			del_timer(&tw->timer);
-			tw->timer.expires = jiffies + TCP_TIMEWAIT_LEN;
-			add_timer(&tw->timer);
+			mod_timer(&tw->timer, jiffies + TCP_TIMEWAIT_LEN);
 		}
 	}
 	return 0; /* Discard the frame. */
