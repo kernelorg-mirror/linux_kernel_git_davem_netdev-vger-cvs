@@ -1,5 +1,5 @@
 /*
- * $Id: totalmp.c,v 1.4 1998-08-18 18:31:17 cort Exp $
+ * $Id: totalmp.c,v 1.5 1998-08-26 13:58:50 cort Exp $
  *
  * Support for Total Impact's TotalMP PowerPC accelerator board.
  *
@@ -69,13 +69,12 @@ __initfunc(void totalmp_init(void))
 	openpic_writefield(&OpenPIC->Global._IPI_Vector_Priority[0].Reg, 0, 0x000f0000);
 
 	/* allocate and remap the control area to be no-cache */
-	ctl_area = __get_free_pages(GFP_ATOMIC, 1);
+	ctl_area = __get_free_pages(GFP_ATOMIC, 3);
 	ctl_area_phys = (unsigned long) virt_to_phys((void *)ctl_area);
-	ctl_area = (unsigned long)ioremap(ctl_area, 0x2000);
+	ctl_area = (unsigned long)ioremap(ctl_area, 0x8000);
 	
 	/* soft reset cpu 0 */
 	pci_read_config_dword(dev, PCI_BASE_ADDRESS_0, &val);
-printk("val: %lx\n", val);	
 	openpic_writefield(&OpenPIC->Global._Processor_Initialization.Reg, 0, 0x1);
 
 	/* wait for base address reg to change, signaling that cpu 0 is done */
@@ -90,7 +89,6 @@ printk("val: %lx\n", val);
 	} }
 	
 	/* tell cpu0 where the control area is */
-printk("writing %x\n", (~val)>>16);
 	pci_write_config_dword(dev, PCI_BASE_ADDRESS_0,(~val) >> 16);
 	wait_for(0);
 	pci_write_config_dword(dev, PCI_BASE_ADDRESS_0,
