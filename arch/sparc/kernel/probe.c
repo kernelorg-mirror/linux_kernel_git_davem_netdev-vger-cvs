@@ -325,8 +325,9 @@ probe_esp(register int esp_node)
 void
 probe_sbus(register int cpu_child_node)
 {
-  register int nd, savend;
+  register int nd, espnd;
   register char* lbuf;
+  unsigned int sbus_clock;
 
   nd = cpu_child_node;
 
@@ -338,13 +339,19 @@ probe_sbus(register int cpu_child_node)
       break;
   };
 
+  sbus_clock = get_int_from_prom(nd, "clock-frequency");
+  if(sbus_clock==0xdeadbeef) sbus_clock = (25*1000*1000);
+  printk("SBUS Clock %d.%d MHz\n", (int) ((sbus_clock/1000)/1000),
+	 (int) (((sbus_clock/1000)%1000 != 0) ? 
+		(((sbus_clock/1000)%1000) + 1000) : 0));
+
   nd = node_get_child(nd);
 
   printk("Node: 0x%x Name: %s\n", nd,
 	 get_str_from_prom(nd, "name"));
 
   if(strcmp(lbuf, "esp") == 0) {
-    probe_esp(nd);
+    espnd = nd;
   };
 
   while((nd = node_get_sibling(nd)) != 0) {
@@ -352,12 +359,10 @@ probe_sbus(register int cpu_child_node)
 	   lbuf = get_str_from_prom(nd, "name"));
     
     if(strcmp(lbuf, "esp") == 0) {
-      savend = nd;
-      probe_esp(nd);
-      nd = savend;
+      espnd = nd;
     };
   };
-
+  probe_esp(espnd);
   printk("\n");
   return;
 }
@@ -369,7 +374,7 @@ unsigned int phys_bytes_of_ram, end_of_phys_memory;
 void
 probe_devices(void)
 {
-  register int nd, i;
+  register int nd, i, eeprom_node;
   register char* str;
 
   printk("PROBING DEVICES:\n");
@@ -437,8 +442,17 @@ probe_devices(void)
 	 get_str_from_prom(nd, "name"));
 
   while((nd = node_get_sibling(nd)) != 0) {
-    printk("Node: 0x%x Name: %s", nd,
-	   get_str_from_prom(nd, "name"));
+    char *name = get_str_from_prom (nd, "name");
+    unsigned int obio_addr;
+
+    printk("Node: 0x%x Name: %s ", nd, name);
+    obio_addr = get_int_from_prom(nd, "address");
+    if(obio_addr != 0xdeadbeef)
+      printk("Address: 0x%x", obio_addr);
+	     
+    if (strcmp(name, "eeprom") == 0) {
+      eeprom_node=nd;
+    }
     printk("\n");
   };
 
