@@ -1,4 +1,4 @@
-/* $Id: sun4c.c,v 1.202 2000-12-01 03:17:31 anton Exp $
+/* $Id: sun4c.c,v 1.203 2001-02-22 05:51:05 davem Exp $
  * sun4c.c: Doing in software what should be done in hardware.
  *
  * Copyright (C) 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -353,7 +353,7 @@ void __init sun4c_probe_vac(void)
 			break;
 
 		default:
-			prom_printf("Cannot initialize VAC - wierd sun4 model idprom->id_machtype = %d", idprom->id_machtype);
+			prom_printf("Cannot initialize VAC - weird sun4 model idprom->id_machtype = %d", idprom->id_machtype);
 			prom_halt();
 		};
 	} else {
