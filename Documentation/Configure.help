@@ -2487,12 +2487,12 @@ CONFIG_IP_MASQUERADE_IPPORTFW
   it as a module, say M here and read Documentation/modules.txt.
 
 IP: ipmarkfw masquerade support
-CONFIG_IP_MASQUERADE_IPMARKFW
-  This provides functionality equivalent to port forwarding, the
-  difference is that Mark Forwarding uses "firewalling mark" to select
-  which packets must forward (see ipchains(8), "-m" argument).
+CONFIG_IP_MASQUERADE_MFW
+  This provides functionality similar to port forwarding, the
+  difference is that Firewall Mark Forwarding uses "firewalling mark" 
+  to select which packets must forward (see ipchains(8), "-m" argument).
 
-  The markfw code is still under development and so is currently
+  The ip_masq_mfw code is still under development and so is currently
   marked EXPERIMENTAL. If you want to try it, say Y.
 
   This code is also available as a module ( = code which can be
