@@ -1,9 +1,9 @@
-/*  $Id: process.c,v 1.49 1998-01-05 17:00:15 jj Exp $
+/*  $Id: process.c,v 1.50 1998-01-09 16:39:33 jj Exp $
  *  arch/sparc64/kernel/process.c
  *
  *  Copyright (C) 1995, 1996 David S. Miller (davem@caip.rutgers.edu)
  *  Copyright (C) 1996 Eddie C. Dost   (ecd@skynet.be)
- *  Copyright (C) 1997 Jakub Jelinek (jj@sunsite.mff.cuni.cz)
+ *  Copyright (C) 1997, 1998 Jakub Jelinek (jj@sunsite.mff.cuni.cz)
  */
 
 /*
@@ -38,6 +38,8 @@
 #include <asm/pstate.h>
 #include <asm/elf.h>
 #include <asm/fpumacro.h>
+
+/* #define VERBOSE_SHOWREGS */
 
 #define PGTCACHE_HIGH_WATER		50
 #define PGTCACHE_LOW_WATER		25
@@ -311,7 +313,7 @@ void __show_regs(struct pt_regs * regs)
 #endif
 }
 
-#ifdef NOTUSED
+#ifdef VERBOSE_SHOWREGS
 static void idump_from_user (unsigned int *pc)
 {
         int i;
@@ -332,7 +334,9 @@ static void idump_from_user (unsigned int *pc)
                                                                 		
 void show_regs(struct pt_regs *regs)
 {
+#ifdef VERBOSE_SHOWREGS
 	extern long etrap, etraptl1;
+#endif
 	__show_regs(regs);
 #ifdef __SMP__
 	{
@@ -342,7 +346,7 @@ void show_regs(struct pt_regs *regs)
 	}
 #endif
 
-#ifdef NOTUSED	
+#ifdef VERBOSE_SHOWREGS	
 	if (regs->tpc >= &etrap && regs->tpc < &etraptl1 &&
 	    regs->u_regs[14] >= (long)current - PAGE_SIZE &&
 	    regs->u_regs[14] < (long)current + 6 * PAGE_SIZE) {
