@@ -5,7 +5,7 @@
  *
  *		PF_INET protocol family socket handler.
  *
- * Version:	$Id: af_inet.c,v 1.77 1998-10-03 09:37:03 davem Exp $
+ * Version:	$Id: af_inet.c,v 1.78 1998-10-04 04:03:28 davem Exp $
  *
  * Authors:	Ross Biro, <bir7@leland.Stanford.Edu>
  *		Fred N. van Kempen, <waltje@uWalt.NL.Mugnet.ORG>
@@ -701,13 +701,6 @@ int inet_accept(struct socket *sock, struct socket *newsock, int flags)
 	if (flags & O_NONBLOCK)
 		goto do_half_success;
 
-	cli();
-	while (sk2->state == TCP_SYN_RECV) {
-		interruptible_sleep_on(sk2->sleep);
-		if (signal_pending(current))
-			goto do_interrupted;
-	}
-	sti();
 	if(sk2->state == TCP_ESTABLISHED)
 		goto do_full_success;
 	if(sk2->err > 0)
@@ -735,7 +728,6 @@ do_bad_connection:
 	return err;
 
 do_interrupted:
-	sti();
 	sk1->pair = sk2;
 	sk2->sleep = NULL;
 	sk2->socket = NULL;
