@@ -54,11 +54,11 @@ static unix_socket * unix_socket_list=NULL;
 /*
  * Make sure the unix name is null-terminated.
  */
-static inline void unix_mkname(struct sockaddr_un * sun, unsigned long len)
+static inline void unix_mkname(struct sockaddr_un * sunaddr, unsigned long len)
 {
-	if (len >= sizeof(*sun))
-		len = sizeof(*sun)-1;
-	((char *)sun)[len]=0;
+	if (len >= sizeof(*sunaddr))
+		len = sizeof(*sunaddr)-1;
+	((char *)sunaddr)[len]=0;
 }
 
 /*
@@ -370,14 +370,14 @@ static unix_socket *unix_find_other(char *path, int *error)
 
 static int unix_bind(struct socket *sock, struct sockaddr *uaddr, int addr_len)
 {
-	struct sockaddr_un *sun=(struct sockaddr_un *)uaddr;
+	struct sockaddr_un *sunaddr=(struct sockaddr_un *)uaddr;
 	unix_socket *sk=sock->data;
 	int old_fs;
 	int err;
 	
-	if(addr_len>sizeof(struct sockaddr_un) || addr_len<3 || sun->sun_family!=AF_UNIX)
+	if(addr_len>sizeof(struct sockaddr_un) || addr_len<3 || sunaddr->sun_family!=AF_UNIX)
 		return -EINVAL;
-	unix_mkname(sun, addr_len);
+	unix_mkname(sunaddr, addr_len);
 	/*
 	 *	Put ourselves in the filesystem
 	 */
@@ -387,7 +387,7 @@ static int unix_bind(struct socket *sock, struct sockaddr *uaddr, int addr_len)
 	sk->protinfo.af_unix.name=kmalloc(addr_len+1, GFP_KERNEL);
 	if(sk->protinfo.af_unix.name==NULL)
 		return -ENOMEM;
-	memcpy(sk->protinfo.af_unix.name, sun->sun_path, addr_len+1);
+	memcpy(sk->protinfo.af_unix.name, sunaddr->sun_path, addr_len+1);
 	
 	old_fs=get_fs();
 	set_fs(get_ds());
@@ -415,7 +415,7 @@ static int unix_bind(struct socket *sock, struct sockaddr *uaddr, int addr_len)
 static int unix_connect(struct socket *sock, struct sockaddr *uaddr, int addr_len, int flags)
 {
 	unix_socket *sk=sock->data;
-	struct sockaddr_un *sun=(struct sockaddr_un *)uaddr;
+	struct sockaddr_un *sunaddr=(struct sockaddr_un *)uaddr;
 	unix_socket *other;
 	struct sk_buff *skb;
 	int err;
@@ -437,10 +437,10 @@ static int unix_connect(struct socket *sock, struct sockaddr *uaddr, int addr_le
 		return -EISCONN;
 	}
 	
-	if(addr_len < sizeof(sun->sun_family)+1 || sun->sun_family!=AF_UNIX)
+	if(addr_len < sizeof(sunaddr->sun_family)+1 || sunaddr->sun_family!=AF_UNIX)
 		return -EINVAL;
 		
-	unix_mkname(sun, addr_len);
+	unix_mkname(sunaddr, addr_len);
 		
 	if(sk->type==SOCK_DGRAM && sk->protinfo.af_unix.other)
 	{
@@ -451,7 +451,7 @@ static int unix_connect(struct socket *sock, struct sockaddr *uaddr, int addr_le
 
 	if(sock->type==SOCK_DGRAM)
 	{
-		other=unix_find_other(sun->sun_path, &err);
+		other=unix_find_other(sunaddr->sun_path, &err);
 		if(other==NULL)
 			return err;
 		other->protinfo.af_unix.locks++;
@@ -474,8 +474,8 @@ static int unix_connect(struct socket *sock, struct sockaddr *uaddr, int addr_le
 		skb->sk=sk;				/* So they know it is us */
 		skb->free=1;
 		sk->state=TCP_CLOSE;
-		unix_mkname(sun, addr_len);
-		other=unix_find_other(sun->sun_path, &err);
+		unix_mkname(sunaddr, addr_len);
+		other=unix_find_other(sunaddr->sun_path, &err);
 		if(other==NULL)
 		{
 			kfree_skb(skb, FREE_WRITE);
@@ -614,7 +614,7 @@ static int unix_accept(struct socket *sock, struct socket *newsock, int flags)
 static int unix_getname(struct socket *sock, struct sockaddr *uaddr, int *uaddr_len, int peer)
 {
 	unix_socket *sk=sock->data;
-	struct sockaddr_un *sun=(struct sockaddr_un *)uaddr;
+	struct sockaddr_un *sunaddr=(struct sockaddr_un *)uaddr;
 	
 	if(peer)
 	{
@@ -622,15 +622,15 @@ static int unix_getname(struct socket *sock, struct sockaddr *uaddr, int *uaddr_
 			return -ENOTCONN;
 		sk=sk->protinfo.af_unix.other;
 	}
-	sun->sun_family=AF_UNIX;
+	sunaddr->sun_family=AF_UNIX;
 	if(sk->protinfo.af_unix.name==NULL)
 	{
-		*sun->sun_path=0;
-		*uaddr_len=sizeof(sun->sun_family)+1;
+		*sunaddr->sun_path=0;
+		*uaddr_len=sizeof(sunaddr->sun_family)+1;
 		return 0;		/* Not bound */
 	}
-	*uaddr_len=sizeof(sun->sun_family)+strlen(sk->protinfo.af_unix.name)+1;
-	strcpy(sun->sun_path,sk->protinfo.af_unix.name);		/* 108 byte limited */
+	*uaddr_len=sizeof(sunaddr->sun_family)+strlen(sk->protinfo.af_unix.name)+1;
+	strcpy(sunaddr->sun_path,sk->protinfo.af_unix.name);		/* 108 byte limited */
 	return 0;
 }
 
@@ -638,7 +638,7 @@ static int unix_sendmsg(struct socket *sock, struct msghdr *msg, int len, int no
 {
 	unix_socket *sk=sock->data;
 	unix_socket *other;
-	struct sockaddr_un *sun=msg->msg_name;
+	struct sockaddr_un *sunaddr=msg->msg_name;
 	int err,size;
 	struct sk_buff *skb;
 	int limit=0;
@@ -656,7 +656,7 @@ static int unix_sendmsg(struct socket *sock, struct msghdr *msg, int len, int no
 	if(flags || msg->msg_accrights)	/* For now */
 		return -EINVAL;
 		
-	if(sun!=NULL)
+	if(sunaddr!=NULL)
 	{
 		if(sock->type==SOCK_STREAM)
 		{
@@ -666,7 +666,7 @@ static int unix_sendmsg(struct socket *sock, struct msghdr *msg, int len, int no
 				return -EOPNOTSUPP;
 		}
 	}
-	if(sun==NULL)
+	if(sunaddr==NULL)
 	{
 		if(sk->protinfo.af_unix.other==NULL)
 			return -ENOTCONN;
@@ -722,7 +722,7 @@ static int unix_sendmsg(struct socket *sock, struct msghdr *msg, int len, int no
 		memcpy_fromiovec(skb_put(skb,size),msg->msg_iov, size);
 
 		cli();
-		if(sun==NULL)
+		if(sunaddr==NULL)
 		{
 			other=sk->protinfo.af_unix.other;
 			if(sock->type==SOCK_DGRAM && other->dead)
@@ -739,8 +739,8 @@ static int unix_sendmsg(struct socket *sock, struct msghdr *msg, int len, int no
 		}
 		else
 		{
-			unix_mkname(sun, msg->msg_namelen);
-			other=unix_find_other(sun->sun_path, &err);
+			unix_mkname(sunaddr, msg->msg_namelen);
+			other=unix_find_other(sunaddr->sun_path, &err);
 			if(other==NULL)
 			{
 				kfree_skb(skb, FREE_WRITE);
@@ -762,7 +762,7 @@ static int unix_sendmsg(struct socket *sock, struct msghdr *msg, int len, int no
 static int unix_recvmsg(struct socket *sock, struct msghdr *msg, int size, int noblock, int flags, int *addr_len)
 {
 	unix_socket *sk=sock->data;
-	struct sockaddr_un *sun=msg->msg_name;
+	struct sockaddr_un *sunaddr=msg->msg_name;
 	int err;
 	struct sk_buff *skb;
 	int copied=0;
@@ -838,12 +838,12 @@ static int unix_recvmsg(struct socket *sock, struct msghdr *msg, int size, int n
 			}
 			if(msg->msg_name!=NULL)
 			{
-				sun->sun_family=AF_UNIX;
+				sunaddr->sun_family=AF_UNIX;
 				if(skb->sk->protinfo.af_unix.name)
 				{
-					memcpy(sun->sun_path, skb->sk->protinfo.af_unix.name, 108);
+					memcpy(sunaddr->sun_path, skb->sk->protinfo.af_unix.name, 108);
 					if(addr_len)
-						*addr_len=strlen(sun->sun_path)+sizeof(short);
+						*addr_len=strlen(sunaddr->sun_path)+sizeof(short);
 				}
 				else
 					if(addr_len)
