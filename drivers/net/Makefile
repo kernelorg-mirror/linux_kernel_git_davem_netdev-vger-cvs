@@ -1128,6 +1128,14 @@ else
   endif
 endif
 
+ifeq ($(CONFIG_NCR885E),y)
+L_OBJS += ncr885e.o
+else
+  ifeq ($(CONFIG_NCR885E),m)
+  M_OBJS += ncr885e.o
+  endif
+endif
+
 ifeq ($(CONFIG_ADAPTEC_STARFIRE),y)
 L_OBJS += starfire.o
 else
