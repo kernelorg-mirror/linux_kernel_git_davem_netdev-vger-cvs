@@ -34,14 +34,6 @@
 #define  PERCPU_ENTSIZE 0x00100000
 #define  PERCPU_LEN     ((PERCPU_ENTSIZE*NCPUS))
 
-/* On the sun4c the PERCPU area is unused, thus we lock a segmap there
- * for the purposes of locking down dma pages, thus providing a software
- * IOMMU.
- */
-#define SWIOMMU_VADDR   0xff000000  /* Base address */
-#define SWIOMMU_LEN     0x00040000  /* One virtual segment */
-#define SWIOMMU_END     0xff040000
-
 /* per-cpu offsets */
 #define  PERCPU_TBR_OFFSET      0x00000      /* %tbr, mainly used for identification. */
 #define  PERCPU_KSTACK_OFFSET   0x01000      /* Beginning of kernel stack for this cpu */
