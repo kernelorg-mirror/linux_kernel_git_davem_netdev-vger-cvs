@@ -1,4 +1,4 @@
-/* $Id: psycho.c,v 1.42 1998-04-05 09:41:31 ecd Exp $
+/* $Id: psycho.c,v 1.43 1998-04-05 10:12:55 ecd Exp $
  * psycho.c: Ultra/AX U2P PCI controller support.
  *
  * Copyright (C) 1997 David S. Miller (davem@caipfs.rutgers.edu)
@@ -526,7 +526,7 @@ static inline struct pci_vma *pci_find_vma(struct linux_pbm_info *pbm,
 	struct pci_vma *vp = (io ? pbm->IO_assignments : pbm->MEM_assignments);
 
 	while(vp) {
-		if(vp->end > start)
+		if(vp->base_reg && (vp->end > start))
 			break;
 		vp = vp->next;
 	}
@@ -1147,7 +1147,7 @@ __initfunc(static void fixup_regs(struct pci_dev *pdev,
 				   PCI_BASE_ADDRESS_IO_MASK :
 				   PCI_BASE_ADDRESS_MEM_MASK));
 			vp = pci_find_vma(pbm, base, io);
-			if(!vp || !vp->base_reg || vp->start > base) {
+			if(!vp || vp->start > base) {
 				unsigned int size, new_base;
 
 				pci_read_config_dword(pdev, breg, &rtmp);
