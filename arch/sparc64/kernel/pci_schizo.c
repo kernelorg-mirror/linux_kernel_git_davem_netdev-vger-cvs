@@ -1,4 +1,4 @@
-/* $Id: pci_schizo.c,v 1.10 2001-03-14 08:42:38 davem Exp $
+/* $Id: pci_schizo.c,v 1.11 2001-03-14 09:45:07 davem Exp $
  * pci_schizo.c: SCHIZO specific PCI controller support.
  *
  * Copyright (C) 2001 David S. Miller (davem@redhat.com)
@@ -282,17 +282,20 @@ static unsigned long schizo_iclr_offset(unsigned long ino)
  * EBUS devices and PCI controller internal error interrupts.
  */
 static unsigned char schizo_pil_table[] = {
-/*0x00*/0, 0, 0, 0,	/* PCI slot 0  Int A, B, C, D */
-/*0x04*/0, 0, 0, 0,	/* PCI slot 1  Int A, B, C, D */
-/*0x08*/0, 0, 0, 0,	/* PCI slot 2  Int A, B, C, D */
-/*0x0c*/0, 0, 0, 0,	/* PCI slot 3  Int A, B, C, D */
-/*0x10*/0, 0, 0, 0,	/* PCI slot 4  Int A, B, C, D */
-/*0x14*/0, 0, 0, 0,	/* PCI slot 5  Int A, B, C, D */
-/*0x18*/0, 0, 0, 0,	/* PCI slot 6  Int A, B, C, D */
+/*0x00*/0, 0, 0, 0,	/* PCI slot 0  Int A, B, C, D	*/
+/*0x04*/0, 0, 0, 0,	/* PCI slot 1  Int A, B, C, D	*/
+/*0x08*/0, 0, 0, 0,	/* PCI slot 2  Int A, B, C, D	*/
+/*0x0c*/0, 0, 0, 0,	/* PCI slot 3  Int A, B, C, D	*/
+/*0x10*/0, 0, 0, 0,	/* PCI slot 4  Int A, B, C, D	*/
+/*0x14*/0, 0, 0, 0,	/* PCI slot 5  Int A, B, C, D	*/
+/*0x18*/3,		/* SCSI				*/
+/*0x19*/3,		/* second SCSI			*/
+/*0x1a*/0,		/* UNKNOWN			*/
+/*0x1b*/0,		/* UNKNOWN			*/
 /*0x1c*/8,		/* Parallel			*/
-/*0x1d*/0,		/* UNKNOWN			*/
-/*0x1e*/0,		/* UNKNOWN			*/
-/*0x1f*/0,		/* UNKNOWN			*/
+/*0x1d*/5,		/* Ethernet			*/
+/*0x1e*/8,		/* Firewire-1394		*/
+/*0x1f*/9,		/* USB				*/
 /*0x20*/13,		/* Audio Record			*/
 /*0x21*/14,		/* Audio Playback		*/
 /*0x22*/12,		/* Serial			*/
@@ -385,7 +388,7 @@ static unsigned int __init schizo_irq_build(struct pci_pbm_info *pbm,
 	iclr = p->controller_regs + pbm_off + iclr_off;
 	iclr += 4;
 
-	if ((ino & 0x20) == 0)
+	if ((ino & 0x30) == 0)
 		inofixup = ino & 0x03;
 
 	bucket = __bucket(build_irq(pil, inofixup, iclr, imap));
