@@ -1,4 +1,4 @@
-/* $Id: zs.c,v 1.46 1999-09-21 14:38:13 davem Exp $
+/* $Id: zs.c,v 1.47 1999-09-21 15:49:40 davem Exp $
  * zs.c: Zilog serial port driver for the Sparc.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -488,7 +488,7 @@ static _INLINE_ void receive_chars(struct sun_serial *info, struct pt_regs *regs
 {
 	struct tty_struct *tty = info->tty;
 	unsigned char ch, stat;
-	int do_queue_task = 0;
+	int do_queue_task = 1;
 
 	do {
 		ch = sbus_readb(&info->zs_channel->data);
@@ -1921,7 +1921,7 @@ int zs_open(struct tty_struct *tty, struct file * filp)
 
 static void show_serial_version(void)
 {
-	char *revision = "$Revision: 1.46 $";
+	char *revision = "$Revision: 1.47 $";
 	char *version, *p;
 
 	version = strchr(revision, ' ');
