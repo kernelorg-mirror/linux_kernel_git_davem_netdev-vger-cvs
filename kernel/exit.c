@@ -6,6 +6,7 @@
 
 #undef DEBUG_PROC_TREE
 
+#include <linux/config.h>
 #include <linux/wait.h>
 #include <linux/errno.h>
 #include <linux/signal.h>
@@ -556,7 +557,13 @@ fake_volatile:
 	sem_exit();
 	kerneld_exit();
 	exit_thread();
+#if CONFIG_AP1000
+	exit_msc(current);
+#endif
 	__exit_mm(current);
+#if CONFIG_AP1000
+	exit_ringbuf(current);
+#endif
 	__exit_files(current);
 	__exit_fs(current);
 	__exit_sighand(current);
