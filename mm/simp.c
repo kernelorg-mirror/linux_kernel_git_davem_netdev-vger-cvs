@@ -14,10 +14,6 @@
  * giving clearer code ... ;-)
  */
 /*#define DEBUG*/
-/*#define GLOBAL*/
-/*#define C_DEC*/
-#define LAZY
-/*#define HANDBUILD*/
 
 #ifdef __SMP__
 #define NR_PROCESSORS  NR_CPUS
@@ -33,72 +29,61 @@
 #define ALIGN_CACHE(adr) ((((((unsigned long)adr) - 1) / COLOR_INCREMENT) + 1) * COLOR_INCREMENT)
 #define HEADER_SIZE ALIGN_CACHE(sizeof(struct header))
 #define ELEM_SIZE ALIGN_CACHE(sizeof(struct elem))
+#define FILL_TYPE(name,wrongsize) char name[ALIGN_CACHE(wrongsize)-(wrongsize)]
 
 #define MAX_SIMPS ((PAGE_SIZE / sizeof(struct simp)) - 1)
 
-struct header { /* this is at the beginning of each memory region */
-	/* 1st cache line */
-	struct elem * usablelist;
-#ifdef LAZY
-	char * next_elem;
-#else
-	struct elem * emptylist;
-#endif
-	int free;
-	int limitfree;
-	/* 2nd */
-	struct header * next;
-	struct header * prev;
-	struct simp * father;
-	struct anchors * anchor;
-#ifdef GLOBAL
-	struct header * global_next;
-	struct header * global_prev;
-#endif
+struct elem { /* for administration of each object */
+	struct elem * next;
+	struct elem * prev;
+	structor ctor;
+	void * fill;
 };
 
-/* don't change the order of this */
-#define AN_FREE    0
-#define AN_PARTIAL 1
-#define AN_FULL    2
-
-struct anchors {
-	struct header * type[3];
-	void * fill; /* align to next cache line */
+struct header { /* this is at the beginning of each memory region */
+	/* 1st cache line */
+	struct elem * mylist;
+	long free;
+	long elem_offset;
+	structor again_ctor;
+	struct elem ** anchor;
+	struct simp * father;
+	struct header * next;
+	struct header * prev;
 };
 
 struct simp {
 	/* 1st cache line */
+	long elem_offset;
 	structor again_ctor;
-	structor first_ctor;
-	int elem_offset;
-	int create_offset;
+	struct header * empty_headers;
+	struct elem * anchor[NR_PROCESSORS];
+	void * fill[8-3-NR_PROCESSORS];
 	/* 2nd cache line */
-	int size;
-	int real_size;
+	long create_offset;
+	long color;
+	long max_color;
+	structor first_ctor;
+	long real_size;
+	long size;
 	structor dtor;
-	short color, max_color;
-	/* rest */
-	struct anchors anchor[NR_PROCESSORS];
-	char name[16];
+	long limitfree;
+	/* 3rd */
+	char name[32];
 };
 
 DEF_APPEND(header,struct header,next,prev)
 DEF_REMOVE(header,struct header,next,prev)
 
-struct elem { /* for administration of each object */
-	struct elem * next;
-	struct elem * prev;
-};
-
 DEF_INSERT(elem,struct elem,next,prev)
+DEF_APPEND(elem,struct elem,next,prev)
 DEF_REMFIRST(elem,struct elem,next,prev)
 
 struct global_data {
 	/* 1st cache line */
-	struct header * global_free;
-	int nr_free;
-	int nr_simps;
+	struct header * global_headers;
+	long changed_flag;
+	long nr_simps;
 	void * fill[5];
 	/* rest */
 	struct simp simps[MAX_SIMPS];
@@ -106,16 +91,55 @@ struct global_data {
 
 static struct global_data * global = NULL;
 
-#ifdef GLOBAL
-DEF_APPEND(global,struct header,global_next,global_prev)
-DEF_REMOVE(global,struct header,global_next,global_prev)
+/* Do *not* inline this, it clobbers too many registers... */
+static void alloc_header(struct simp * simp, struct elem ** anchor)
+{
+	struct header * hdr = (struct header*)__get_free_pages(GFP_KERNEL, ORDER, 0);
+	char * ptr;
+	long rest;
+
+	if(!hdr)
+		return;
+#ifdef DEBUG
+	if(SIMP_BASE(hdr) != hdr)
+		panic("simp: bad kernel page alignment");
 #endif
 
-struct simp * simp_create(char * name, int size, int clearable_offset,
+	memset(hdr, 0, HEADER_SIZE);
+	hdr->father = simp;
+	hdr->anchor = anchor;
+	hdr->elem_offset = simp->elem_offset;
+	hdr->again_ctor = simp->again_ctor;
+	
+	ptr = ((char*)hdr) + HEADER_SIZE + simp->color + simp->create_offset;
+	simp->color += COLOR_INCREMENT;
+	if(simp->color >= simp->max_color)
+		simp->color = 0;
+	rest = SIMP_SIZE - HEADER_SIZE - simp->real_size;
+	while(rest >= 0) {
+		struct elem * elem = (struct elem*)ptr;
+		append_elem(anchor, elem);
+		elem->ctor = simp->first_ctor;
+		hdr->free++;
+		ptr += simp->real_size;
+		rest -= simp->real_size;
+		/* note: constructors are not called here in bunch but
+		 * instead at each single simp_alloc(), in order
+		 * to maximize chances that the cache will be
+		 * polluted after a simp_alloc() anyway,
+		 * and not here. */
+	}
+	append_header(&global->global_headers, hdr);
+	global->changed_flag = 1;
+}
+
+struct simp * simp_create(char * name, long size, long clearable_offset,
 			  structor first_ctor, structor again_ctor, structor dtor)
 {
 	struct simp * simp;
-	int fraction;
+	long fraction;
+	int cpu;
+
 	if(!global)
 		global = (struct global_data*)get_free_page(GFP_KERNEL);
 	simp = &global->simps[global->nr_simps++];
@@ -135,7 +159,7 @@ struct simp * simp_create(char * name, int size, int clearable_offset,
 	}
 	if(clearable_offset < 0) {
 		simp->create_offset = 0;
-		simp->elem_offset = -((int)ELEM_SIZE);
+		simp->elem_offset = -((long)ELEM_SIZE);
 		simp->real_size = ALIGN_CACHE(size + ELEM_SIZE);
 	} else {
 		simp->create_offset = simp->elem_offset = clearable_offset;
@@ -143,261 +167,115 @@ struct simp * simp_create(char * name, int size, int clearable_offset,
 	simp->first_ctor = first_ctor;
 	simp->again_ctor = again_ctor;
 	simp->dtor = dtor;
+	simp->limitfree = (SIMP_SIZE - HEADER_SIZE) / simp->real_size;
 	simp->max_color = (SIMP_SIZE - HEADER_SIZE) % simp->real_size;
-	return simp;
-}
-
-/* Do *not* inline this, it clobbers too many registers... */
-static struct header * alloc_header(struct simp * simp, struct anchors * anchor)
-{
-	struct header * res = (struct header*)__get_free_pages(GFP_KERNEL, ORDER, 0);
-	if(res) {
-		char * ptr;
-#ifndef LAZY
-		int rest;
-#endif
-#ifdef HANDBUILD
-		struct elem * oldelem;
-#endif
-#ifdef DEBUG
-		if(SIMP_BASE(res) != res)
-			panic("simp: bad kernel page alignment");
-#endif
-
-#if 1
-		/* You can't believe it, this is faster!!!
-		 * My theory is that Intel architecture need not
-		 * prefetch the cachelines, but directy can write to it
-		 * without prior fetching. Interesting is also that
-		 * using HEADER_SIZE (aligned to cachelines) is better
-		 * than using unaligned sizeof(struct header).
-		 */
-		memset(res, 0, HEADER_SIZE);
-#else
-		res->emptylist = res->usablelist = NULL;
-		res->free = 0;
-#endif
-		res->father = simp;
-		res->anchor = anchor;
-
-		ptr = ((char*)res) + HEADER_SIZE + simp->color
-#ifndef LAZY
-			+ simp->create_offset
-#endif
-			;
-		simp->color += COLOR_INCREMENT;
-		if(simp->color >= simp->max_color)
-			simp->color = 0;
-#ifdef LAZY
-		res->next_elem = ptr;
-		res->free = res->limitfree = (SIMP_SIZE - HEADER_SIZE) / simp->real_size - 1;
-#else
-#ifdef HANDBUILD
-		res->emptylist = oldelem = (struct elem*)ptr;
-		ptr += simp->real_size;
-		rest = SIMP_SIZE - HEADER_SIZE - (simp->real_size * 2);
-#else
-		res->free--;
-		rest = SIMP_SIZE - HEADER_SIZE - simp->real_size;
-#endif
-		while(rest >= 0) {
-			struct elem * elem = (struct elem*)ptr;
-#ifdef HANDBUILD
-			oldelem->next = elem;
-			elem->prev = oldelem;
-			oldelem = elem;
-#else
-			insert_elem(&res->emptylist, elem);
-#endif
-			res->free++;
-			ptr += simp->real_size;
-			rest -= simp->real_size;
-			/* note: constructors are not called here in bunch but
-			 * instead at each single simp_alloc(), in order
-			 * to maximize chances that the cache will be
-			 * polluted after a simp_alloc() anyway,
-			 * and not here. */
-		}
-		res->limitfree = res->free;
-#ifdef HANDBUILD
-		/* close cycle by hand ... */
-		oldelem->next = res->emptylist;
-		res->emptylist->prev = oldelem;
-#endif
-#endif
+	for(cpu = 0; cpu < NR_PROCESSORS; cpu++) {
+		alloc_header(simp, &simp->anchor[cpu]);
 	}
-	return res;
+	return simp;
 }
 
 void * simp_alloc(struct simp * simp)
 {
 #ifdef __SMP__
-	const int cpu = smp_processor_id();
+	const long cpu = smp_processor_id();
 #else
-	const int cpu = 0;
+	const long cpu = 0;
 #endif
-	struct anchors * anchor = &simp->anchor[cpu];
-	struct header ** phdr = &anchor->type[AN_PARTIAL];
-	struct header * hdr = *phdr;
+	struct elem ** anchor;
+	struct elem * elem;
+	struct elem * next;
+	struct elem * prev;
+	struct header * hdr;
+	char * res;
 
-	if(!hdr) 
-		goto get_free_hdr;
-#ifdef C_DEC
-	if(!--hdr->free)
-		goto do_move;
-#else
-	{       /* assist compiler in used variable analysis */
-		register int free = hdr->free - 1;
-		if(!free)
-			goto do_move;
-		hdr->free = free;
-	}
-#endif
- resume:
-	{
-		register struct elem ** base;
-		register struct elem * elem;
-		register structor todo;
-		register char * res;
+	anchor = &simp->anchor[cpu];
+	elem = *anchor;
 
-		base = &hdr->usablelist;
-#ifndef LAZY
-		todo = simp->again_ctor;
-#endif
-		if(!*base) {
-#ifdef LAZY
-			goto null;
-#else
-			/* ... this is not the streamlined default case ... */
-			base = &hdr->emptylist;
-			todo = simp->first_ctor;
-#endif
-		}
-		elem = remfirst_elem(base);
-		res = ((char*)elem) - simp->elem_offset;
-#ifdef LAZY
-		todo = simp->again_ctor;
-	doit:
-#endif
-		if(todo)
-			todo(res);
-		return res;
-#ifdef LAZY
-	null:
-		res = hdr->next_elem;
-		hdr->next_elem = res + simp->real_size;
-#if 1
-		todo = simp->first_ctor;
-		goto doit;
-#else
-		if(simp->first_ctor)
-			simp->first_ctor(res);
-		return res;
-#endif
-#endif
-	}
-
- get_free_hdr:
-	/* note this branch is executed very seldom */
-	phdr--; /* = &anchor->type[AN_FREE]; */
-	hdr = *phdr;
-	if(!hdr) {
-		hdr = alloc_header(simp, anchor);
-		goto do_append;
-	}
-#ifdef GLOBAL
-	remove_global(&global->global_free, hdr);
-#else
-	global->nr_free--;
-#endif
-#ifndef C_DEC
- do_move:	/* This should not occur very often ... */
-#endif
+	hdr = SIMP_BASE(elem);
 	hdr->free--;
-#ifdef C_DEC
- do_move:
-#endif
-	remove_header(phdr, hdr);
- do_append:
-	phdr++;
-	append_header(phdr, hdr);
+
+	next = elem->next;
+	if(next == elem) {
+		alloc_header(simp, anchor);
+		next = elem->next;
+	}
+	prev = elem->prev;
+	hdr->mylist = *anchor = next;
+	next->prev = prev;
+	prev->next = next;
+
+	res = ((char*)elem) - hdr->elem_offset;
+	if(elem->ctor)
+		elem->ctor(res);
+	return res;
+}
+
+void simp_free(void * objp)
+{
+	struct header * hdr;
+	struct elem ** anchor;
+	struct elem * elem;
+	struct elem * prev;
+	struct elem * myoldelem;
+	structor tmp;
+	long free;
+
+	hdr = SIMP_BASE(objp);
+	elem = (void*)(((char*)objp) + hdr->elem_offset);
+	
+	tmp = hdr->again_ctor;
+	anchor = hdr->anchor;
+	elem->ctor = tmp;
+	free = hdr->free;
+	if(!free)
+		goto use_anchor;
+	free++;
+	myoldelem = hdr->mylist;
+	hdr->free = free;
+	if(*anchor == myoldelem) {
+		*anchor = elem;
+	}
+ resume:
+	hdr->mylist = elem;
+	prev = myoldelem->prev;
+	elem->next = myoldelem;
+	myoldelem->prev = elem;
+	elem->prev = prev;
+	prev->next = elem;
+	return;
+
+ use_anchor:
+	hdr->free = 1;
+	myoldelem = *anchor;
 	goto resume;
 }
 
-void simp_free(struct simp * simp, void * objp)
+long simp_garbage(void)
 {
-	struct header * hdr = SIMP_BASE(objp);
-	struct elem * elem = (void*)(((char*)objp) + simp->elem_offset);
-	insert_elem(&hdr->usablelist, elem);
-	if(!hdr->free || hdr->free >= hdr->limitfree) {
-		/* note this branch is executed very seldom */
-#ifdef __SMP__
-		const int cpu = smp_processor_id();
-#else
-		const int cpu = 0;
-#endif
-		struct anchors * anchor = &simp->anchor[cpu];
-		struct header ** phdr = &anchor->type[AN_FULL];
-		if(hdr->free) {
-#ifdef GLOBAL
-			append_global(&global->global_free, hdr);
-#else
-			global->nr_free++;
-#endif
-			phdr--;
-		}
-		remove_header(phdr, hdr);
-		phdr--;
-		append_header(phdr, hdr);
-	}
-	hdr->free++;
-}
-
-int simp_garbage(void)
-{
-	struct simp * simp;
-	struct anchors * anchor;
 	struct header * delinquish;
-#ifdef GLOBAL
-	delinquish = global->global_free;
-	if(!delinquish)
-		return 0;
-	anchor = delinquish->anchor;
-	remove_global(&global->global_free, delinquish);
-	remove_header(&anchor->type[AN_FREE], delinquish);
-	simp = delinquish->father;
-	if(simp->dtor) {
-		struct elem * ptr = delinquish->usablelist;
-		if(ptr) do {
-			simp->dtor(((char*)ptr) - simp->elem_offset);
-			ptr = ptr->next;
-		} while(ptr != delinquish->usablelist);
-	}
-	return 1;
-#else
-	int i;
-	if(!global->nr_free)
+
+	if(!global->changed_flag)
 		return 0; /* shortcut */
-	for(i = 0; i < global->nr_simps; i++) {
-		int j;
-		simp = &global->simps[i];
-		for(j = 0; j < NR_CPUS; j++) {
-			anchor = &simp->anchor[j];
-			delinquish = anchor->type[AN_FREE];
-			if(!delinquish)
-				continue;
-			remove_header(&anchor->type[AN_FREE], delinquish);
-			global->nr_free--;
+	delinquish = global->global_headers;
+	if(delinquish) do {
+		struct simp * simp = delinquish->father;
+		if(delinquish->free == simp->limitfree) {
+			remove_header(&global->global_headers, delinquish);
 			if(simp->dtor) {
-				struct elem * ptr = delinquish->usablelist;
-				if(ptr) do {
+				struct elem * ptr = delinquish->mylist;
+				while(SIMP_BASE(ptr) == delinquish) {
 					simp->dtor(((char*)ptr) - simp->elem_offset);
 					ptr = ptr->next;
-				} while(ptr != delinquish->usablelist);
+					if(ptr == delinquish->mylist)
+						break;
+				}
 			}
 			return 1;
 		}
-	}
+		delinquish = delinquish->next;
+	} while(delinquish != global->global_headers);
+	global->changed_flag = 0;
 	return 0;
-#endif
 }
+

@@ -24,16 +24,16 @@ typedef void (*structor)(void *);
  * Note for big-sized objects in the range of whole pages, use
  * the fast Linux page allocator instead, directly.
  */
-extern struct simp * simp_create(char * name, int size, int clearable_offset,
+extern struct simp * simp_create(char * name, long size, long clearable_offset,
 				 structor first_ctor, 
 				 structor again_ctor, 
 				 structor dtor);
 
 /* alloc / dealloc routines */
 extern void * simp_alloc(struct simp * simp);
-extern void simp_free(struct simp * simp, void * objp);
+extern void simp_free(void * objp);
 
 /* garbage collection */
-extern int simp_garbage(void);
+extern long simp_garbage(void);
 
 #endif

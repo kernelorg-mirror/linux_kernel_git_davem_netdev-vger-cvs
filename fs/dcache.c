@@ -374,7 +374,7 @@ struct dentry * d_alloc(struct dentry * parent, int len, int isdir)
 		kmem_cache_free(cache, res);
 #endif
 #if ALLOCATOR == SIMP
-		simp_free(cache, res);
+		simp_free(res);
 #endif
 		return NULL;
 	}
@@ -602,8 +602,8 @@ static /*inline*/ blocking void _d_del(struct dentry * entry,
 
 #endif
 #if ALLOCATOR == SIMP
-		simp_free(str_pool[size_index(entry->d_name.len)], entry->d_name.name);
-		simp_free((entry->d_flag & D_DIR) ? dir_pool : normal_pool, entry);
+		simp_free(entry->d_name.name);
+		simp_free(entry);
 
 #endif
 #ifdef DEBUG
@@ -850,7 +850,7 @@ static inline void alloc_new_name(struct dentry * entry, int len)
 	kmem_cache_free(str_pool[size_index(entry->d_name.len)], entry->d_name.name);
 #endif
 #if ALLOCATOR == SIMP
-	simp_free(str_pool[size_index(entry->d_name.len)], entry->d_name.name);
+	simp_free(entry->d_name.name);
 #endif
 	entry->d_name.name = name;
 }

@@ -25,29 +25,40 @@
  * anchor->{something}_prev.
  */
 
-#define DEF_GENERIC_INSERT(CHANGE,PREFIX,NAME,TYPE,NEXT,PREV) \
+#define DEF_GENERIC_INSERT(CHANGE,TEST,PREFIX,NAME,TYPE,NEXT,PREV) \
 static inline void PREFIX##NAME(TYPE ** anchor, TYPE * elem)\
 {\
 	TYPE * oldfirst = *anchor;\
-	if(!oldfirst) {\
+	if(TEST && !oldfirst) {\
 		elem->NEXT = elem->PREV = *anchor = elem;\
 	} else {\
-		elem->NEXT = oldfirst;\
-		elem->PREV = oldfirst->PREV;\
-		oldfirst->PREV->NEXT = elem;\
-		oldfirst->PREV = elem;\
+		TYPE * prev;\
 		if(CHANGE)\
 			*anchor = elem;\
+		prev = oldfirst->PREV;\
+		elem->NEXT = oldfirst;\
+		oldfirst->PREV = elem;\
+		elem->PREV = prev;\
+		prev->NEXT = elem;\
 	}\
 }
 
 /* insert_* is always at the first position */
 #define DEF_INSERT(NAME,TYPE,NEXT,PREV) \
-                   DEF_GENERIC_INSERT(1,insert_,NAME,TYPE,NEXT,PREV)
+                   DEF_GENERIC_INSERT(1,1,insert_,NAME,TYPE,NEXT,PREV)
 
 /* append_* is always at the tail  */
 #define DEF_APPEND(NAME,TYPE,NEXT,PREV) \
-                   DEF_GENERIC_INSERT(0,append_,NAME,TYPE,NEXT,PREV)
+                   DEF_GENERIC_INSERT(0,1,append_,NAME,TYPE,NEXT,PREV)
+
+
+/* same, but always with non-empty lists */
+#define DEF_NONEMPTY_INSERT(NAME,TYPE,NEXT,PREV) \
+                   DEF_GENERIC_INSERT(1,0,insert_nonempty_,NAME,TYPE,NEXT,PREV)
+
+#define DEF_NONEMPTY_APPEND(NAME,TYPE,NEXT,PREV) \
+                   DEF_GENERIC_INSERT(0,0,append_nonempty_,NAME,TYPE,NEXT,PREV)
+
 
 /* use this to insert _before_ oldelem somewhere in the middle of the list.
  * the list must not be empty, and oldelem must be already a member.*/
@@ -92,6 +103,20 @@ static inline TYPE * remfirst_##NAME(TYPE ** anchor)\
 		next->PREV = prev;\
 		__OPTIONAL(elem->NEXT = elem->PREV = NULL);/*leave this during debugging*/\
 	}\
+        return elem;\
+}
+
+/* same, but assume the _result list_ will we always nonempty */
+#define DEF_NONEMPTY_REMFIRST(NAME,TYPE,NEXT,PREV) \
+static inline TYPE * remfirst_nonempty_##NAME(TYPE ** anchor)\
+{\
+	TYPE * elem = *anchor;\
+	TYPE * next = elem->NEXT;\
+        TYPE * prev = elem->PREV;\
+	*anchor = next;\
+	prev->NEXT = next;\
+	next->PREV = prev;\
+	__OPTIONAL(elem->NEXT = elem->PREV = NULL);/*leave this during debugging*/\
         return elem;\
 }
 
