@@ -1,4 +1,4 @@
-/* $Id: ioctl32.c,v 1.57 1998-12-19 15:09:27 davem Exp $
+/* $Id: ioctl32.c,v 1.58 1999-02-09 07:47:19 davem Exp $
  * ioctl32.c: Conversion between 32bit and 64bit native ioctls.
  *
  * Copyright (C) 1997  Jakub Jelinek  (jj@sunsite.mff.cuni.cz)
@@ -1605,7 +1605,7 @@ asmlinkage int sys32_ioctl(unsigned int fd, unsigned int cmd, unsigned long arg)
 	 * compatable types passed or none at all...
 	 */
 
-	/* Bit T */
+	/* Big T */
 	case TCGETA:
 	case TCSETA:
 	case TCSETAW:
