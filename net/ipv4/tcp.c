@@ -5,7 +5,7 @@
  *
  *		Implementation of the Transmission Control Protocol(TCP).
  *
- * Version:	$Id: tcp.c,v 1.200 2001-03-06 22:19:17 davem Exp $
+ * Version:	$Id: tcp.c,v 1.201 2001-03-06 22:42:56 davem Exp $
  *
  * Authors:	Ross Biro, <bir7@leland.Stanford.Edu>
  *		Fred N. van Kempen, <waltje@uWalt.NL.Mugnet.ORG>
@@ -520,6 +520,7 @@ int tcp_listen_start(struct sock *sk)
 	sk->ack_backlog = 0;
 	tp->accept_queue = tp->accept_queue_tail = NULL;
 	tp->syn_wait_lock = RW_LOCK_UNLOCKED;
+	tcp_delack_init(tp);
 
 	lopt = kmalloc(sizeof(struct tcp_listen_opt), GFP_KERNEL);
 	if (!lopt)
@@ -688,12 +689,17 @@ static int wait_for_tcp_memory(struct sock * sk, long *timeo)
 
 		set_current_state(TASK_INTERRUPTIBLE);
 
+		if (sk->err || (sk->shutdown & SEND_SHUTDOWN))
+			goto do_error;
 		if (!*timeo)
 			goto do_nonblock;
 		if (signal_pending(current))
 			goto do_interrupted;
-
 		clear_bit(SOCK_ASYNC_NOSPACE, &sk->socket->flags);
+		if (tcp_memory_free(sk) && !vm_wait)
+			break;
+
+		set_bit(SOCK_NOSPACE, &sk->socket->flags);
 		sk->tp_pinfo.af_tcp.write_pending++;
 		release_sock(sk);
 		if (!tcp_memory_free(sk) || vm_wait)
@@ -701,20 +707,15 @@ static int wait_for_tcp_memory(struct sock * sk, long *timeo)
 		lock_sock(sk);
 		sk->tp_pinfo.af_tcp.write_pending--;
 
-		if (sk->err || (sk->shutdown & SEND_SHUTDOWN))
-			goto do_error;
 		if (vm_wait) {
-			if (*timeo != MAX_SCHEDULE_TIMEOUT &&
-			    (*timeo -= vm_wait-current_timeo) < 0)
-				*timeo = 0;
-			break;
-		} else {
-			*timeo = current_timeo;
+			vm_wait -= current_timeo;
+			current_timeo = *timeo;
+			if (current_timeo != MAX_SCHEDULE_TIMEOUT &&
+			    (current_timeo -= vm_wait) < 0)
+				current_timeo = 0;
+			vm_wait = 0;
 		}
-
-		if (tcp_memory_free(sk))
-			break;
-		set_bit(SOCK_NOSPACE, &sk->socket->flags);
+		*timeo = current_timeo;
 	}
 out:
 	current->state = TASK_RUNNING;
@@ -786,20 +787,20 @@ tcp_mark_urg(struct tcp_opt *tp, int flags, struct sk_buff *skb)
 	if (flags & MSG_OOB) {
 		tp->urg_mode = 1;
 		tp->snd_up = tp->write_seq;
-		if (skb)
-			TCP_SKB_CB(skb)->sacked |= TCPCB_URG;
+		TCP_SKB_CB(skb)->sacked |= TCPCB_URG;
 	}
 }
 
 static inline void
 tcp_push(struct sock *sk, struct tcp_opt *tp, int flags, int mss_now, int nonagle)
 {
-	if (tp->send_head &&
-	    (!(flags&MSG_MORE) ||
-	     after(tp->write_seq, tp->pushed_seq+(tp->max_window>>1))))
-		tcp_mark_push(tp, sk->write_queue.prev);
-	tcp_mark_urg(tp, flags, tp->send_head ? sk->write_queue.prev : NULL);
-	__tcp_push_pending_frames(sk, tp, mss_now, (flags&MSG_MORE) ? 2 : nonagle);
+	if (tp->send_head) {
+		struct sk_buff *skb = sk->write_queue.prev;
+		if (!(flags&MSG_MORE) || forced_push(tp))
+			tcp_mark_push(tp, skb);
+		tcp_mark_urg(tp, flags, skb);
+		__tcp_push_pending_frames(sk, tp, mss_now, (flags&MSG_MORE) ? 2 : nonagle);
+	}
 }
 
 static int tcp_error(struct sock *sk, int flags, int err)
@@ -886,10 +887,11 @@ new_segment:
 		if (skb->len != mss_now || (flags&MSG_OOB))
 			continue;
 
-		if (forced_push(tp))
+		if (forced_push(tp)) {
 			tcp_mark_push(tp, skb);
-
-		__tcp_push_pending_frames(sk, tp, mss_now, 1);
+			__tcp_push_pending_frames(sk, tp, mss_now, 1);
+		} else if (skb == tp->send_head)
+			tcp_push_one(sk, mss_now);
 		continue;
 
 wait_for_sndbuf:
@@ -984,7 +986,7 @@ static inline int select_size(struct sock *sk, struct tcp_opt *tp)
 	int tmp = tp->mss_cache;
 
 	if (sk->route_caps&NETIF_F_SG) {
-		int pgbreak = PAGE_SIZE-MAX_TCP_HEADER-(sizeof(struct skb_shared_info)&~15);
+		int pgbreak = SKB_MAX_HEAD(MAX_TCP_HEADER);
 
 		if (tmp >= pgbreak && tmp <= pgbreak + (MAX_SKB_FRAGS-1)*PAGE_SIZE)
 			tmp = pgbreak;
@@ -1141,10 +1143,11 @@ new_segment:
 			if (skb->len != mss_now || (flags&MSG_OOB))
 				continue;
 
-			if (forced_push(tp) && copied != size) {
+			if (forced_push(tp)) {
 				tcp_mark_push(tp, skb);
 				__tcp_push_pending_frames(sk, tp, mss_now, 1);
-			}
+			} else if (skb == tp->send_head)
+				tcp_push_one(sk, mss_now);
 			continue;
 
 wait_for_sndbuf:
@@ -1580,13 +1583,14 @@ do_prequeue:
 						++*seq;
 						offset++;
 						used--;
+						if (!used)
+							goto skip_copy;
 					}
 				} else
 					used = urg_offset;
 			}
 		}
 
-		err = 0;
 		if (!(flags&MSG_TRUNC)) {
 			err = skb_copy_datagram_iovec(skb, offset, msg->msg_iov, used);
 			if (err) {
@@ -1601,7 +1605,8 @@ do_prequeue:
 		copied += used;
 		len -= used;
 
-		if (after(tp->copied_seq,tp->urg_seq)) {
+skip_copy:
+		if (tp->urg_data && after(tp->copied_seq,tp->urg_seq)) {
 			tp->urg_data = 0;
 			tcp_fast_path_check(sk, tp);
 		}
