@@ -99,7 +99,6 @@ affs_follow_link(struct inode *inode, struct dentry *base)
 	struct buffer_head	*bh;
 	struct slink_front	*lf;
 	char			*buffer;
-	int			 error;
 	int			 i, j;
 	char			 c;
 	char			 lc;
