@@ -366,7 +366,7 @@ do_more:
 		}
 #endif
 		BUFFER_TRACE(bitmap_bh, "clear bit");
-		if (!ext3_clear_bit (bit + i, bitmap_bh->b_data)) {
+		if (!ext3_test_and_clear_bit (bit + i, bitmap_bh->b_data)) {
 			ext3_error (sb, __FUNCTION__,
 				      "bit already cleared for block %lu", 
 				      block + i);
@@ -399,7 +399,7 @@ do_more:
 		BUFFER_TRACE(bitmap_bh, "clear in b_committed_data");
 		J_ASSERT_BH(bitmap_bh,
 				bh2jh(bitmap_bh)->b_committed_data != NULL);
-		(void) ext3_set_bit(bit + i, bh2jh(bitmap_bh)->b_committed_data);
+		ext3_set_bit(bit + i, bh2jh(bitmap_bh)->b_committed_data);
 	}
 
 	/* We dirtied the bitmap block */
@@ -695,7 +695,7 @@ got_block:
 	 * us to this point! */
 	J_ASSERT_BH(bh, !ext3_test_bit(j, bh->b_data));
 	BUFFER_TRACE(bh, "setting bitmap bit");
-	(void) ext3_set_bit(j, bh->b_data);
+	ext3_set_bit(j, bh->b_data);
 
 #ifdef CONFIG_JBD_DEBUG
 	{
@@ -742,7 +742,7 @@ got_block:
 				break;
 			/* Writer: ->i_prealloc* */
 			if (*prealloc_block + *prealloc_count != next_block ||
-			    ext3_set_bit (j + k, bh->b_data)) {
+			    ext3_test_and_set_bit (j + k, bh->b_data)) {
 				/* Writer: end */
 				DQUOT_FREE_BLOCK(inode, 1);
  				break;

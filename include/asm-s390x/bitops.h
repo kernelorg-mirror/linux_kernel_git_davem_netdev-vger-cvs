@@ -786,9 +786,10 @@ extern int __inline__ ffs (int x)
  *    23 22 21 20 19 18 17 16 31 30 29 28 27 26 25 24
  */
 
-#define ext2_set_bit(nr, addr)       test_and_set_bit((nr)^56, addr)
-#define ext2_clear_bit(nr, addr)     test_and_clear_bit((nr)^56, addr)
-#define ext2_test_bit(nr, addr)      test_bit((nr)^56, addr)
+#define ext2_test_and_set_bit(nr, addr)   test_and_set_bit((nr)^56, addr)
+#define ext2_set_bit(nr, addr)            set_bit((nr)^56, addr)
+#define ext2_test_and_clear_bit(nr, addr) test_and_clear_bit((nr)^56, addr)
+#define ext2_test_bit(nr, addr)           test_bit((nr)^56, addr)
 static __inline__ unsigned long
 ext2_find_first_zero_bit(void *vaddr, unsigned long size)
 {

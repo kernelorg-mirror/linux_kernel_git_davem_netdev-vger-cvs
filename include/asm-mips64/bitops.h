@@ -502,7 +502,7 @@ found_middle:
 #ifdef __MIPSEB__
 
 extern inline int
-ext2_set_bit(int nr,void * addr)
+ext2_test_and_set_bit(int nr,void * addr)
 {
 	int		mask, retval, flags;
 	unsigned char	*ADDR = (unsigned char *) addr;
@@ -516,8 +516,10 @@ ext2_set_bit(int nr,void * addr)
 	return retval;
 }
 
+#define ext2_set_bit(NR,VADDR)	((void) ext2_test_and_set_bit(NR,VADDR))
+
 extern inline int
-ext2_clear_bit(int nr, void * addr)
+ext2_test_and_clear_bit(int nr, void * addr)
 {
 	int		mask, retval, flags;
 	unsigned char	*ADDR = (unsigned char *) addr;

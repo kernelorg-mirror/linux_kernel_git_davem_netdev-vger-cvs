@@ -182,8 +182,9 @@ found_middle:
  * test_and_{set,clear}_bit guarantee atomicity without
  * disabling interrupts.
  */
-#define ext2_set_bit(nr, addr)		test_and_set_bit((nr) ^ 0x18, addr)
-#define ext2_clear_bit(nr, addr)	test_and_clear_bit((nr) ^ 0x18, addr)
+#define ext2_test_and_set_bit(nr, addr)	test_and_set_bit((nr) ^ 0x18, addr)
+#define ext2_set_bit(nr, addr)		set_bit((nr) ^ 0x18, addr)
+#define ext2_test_and_clear_bit(nr, addr) test_and_clear_bit((nr) ^ 0x18, addr)
 
 #endif	/* __KERNEL__ */
 
@@ -239,7 +240,9 @@ found_middle:
 }
 
 /* Bitmap functions for the minix filesystem.  */
+#define minix_test_and_set_bit(nr,addr) ext2_test_and_set_bit(nr,addr)
 #define minix_set_bit(nr,addr) ext2_set_bit(nr,addr)
+#define minix_test_and_clear_bit(nr,addr) ext2_test_and_clear_bit(nr,addr)
 #define minix_clear_bit(nr,addr) ext2_clear_bit(nr,addr)
 #define minix_test_bit(nr,addr) ext2_test_bit(nr,addr)
 #define minix_find_first_zero_bit(addr,size) ext2_find_first_zero_bit(addr,size)

@@ -314,7 +314,7 @@ do_more:
 			    block, count);
 
 	for (i = 0; i < count; i++) {
-		if (!ext2_clear_bit (bit + i, bh->b_data))
+		if (!ext2_test_and_clear_bit (bit + i, bh->b_data))
 			ext2_error (sb, "ext2_free_blocks",
 				      "bit already cleared for block %lu",
 				      block + i);
@@ -525,7 +525,7 @@ got_block:
 			    "Allocating block in system zone - "
 			    "block = %u", tmp);
 
-	if (ext2_set_bit (j, bh->b_data)) {
+	if (ext2_test_and_set_bit (j, bh->b_data)) {
 		ext2_warning (sb, "ext2_new_block",
 			      "bit already set for block %d", j);
 		DQUOT_FREE_BLOCK(inode, 1);
@@ -555,7 +555,7 @@ got_block:
 				break;
 			/* Writer: ->i_prealloc* */
 			if (*prealloc_block + *prealloc_count != next_block ||
-			    ext2_set_bit (j + k, bh->b_data)) {
+			    ext2_test_and_set_bit (j + k, bh->b_data)) {
 				/* Writer: end */
 				DQUOT_FREE_BLOCK(inode, 1);
  				break;

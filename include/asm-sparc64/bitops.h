@@ -1,4 +1,4 @@
-/* $Id: bitops.h,v 1.36 2001-06-14 12:34:49 davem Exp $
+/* $Id: bitops.h,v 1.37 2001-11-12 10:16:36 davem Exp $
  * bitops.h: Bit string operations on the V9.
  *
  * Copyright 1996, 1997 David S. Miller (davem@caip.rutgers.edu)
@@ -271,8 +271,9 @@ found_middle:
 
 #ifdef __KERNEL__
 
-#define ext2_set_bit			test_and_set_le_bit
-#define ext2_clear_bit			test_and_clear_le_bit
+#define ext2_test_and_set_bit		test_and_set_le_bit
+#define ext2_set_bit			set_le_bit
+#define ext2_test_and_clear_bit		test_and_clear_le_bit
 #define ext2_test_bit  			test_le_bit
 #define ext2_find_first_zero_bit	find_first_zero_le_bit
 #define ext2_find_next_zero_bit		find_next_zero_le_bit

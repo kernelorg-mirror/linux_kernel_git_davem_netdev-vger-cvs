@@ -2095,8 +2095,8 @@ const char *reiserfs_get_version_string(void) CONSTF;
 ** appropriate for the arch, so in our laziness we use them rather
 ** than using the bit routines they call more directly.  These
 ** routines must be used when changing on disk bitmaps.  */
-#define reiserfs_test_and_set_le_bit   ext2_set_bit
-#define reiserfs_test_and_clear_le_bit ext2_clear_bit
+#define reiserfs_test_and_set_le_bit   ext2_test_and_set_bit
+#define reiserfs_test_and_clear_le_bit ext2_test_and_clear_bit
 #define reiserfs_test_le_bit           ext2_test_bit
 #define reiserfs_find_next_zero_le_bit ext2_find_next_zero_bit
 
