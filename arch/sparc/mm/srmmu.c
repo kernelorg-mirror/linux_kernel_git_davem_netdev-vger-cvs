@@ -1,4 +1,4 @@
-/* $Id: srmmu.c,v 1.88 1996-09-22 08:32:29 davem Exp $
+/* $Id: srmmu.c,v 1.89 1996-09-23 03:11:14 davem Exp $
  * srmmu.c:  SRMMU specific routines for memory management.
  *
  * Copyright (C) 1995 David S. Miller  (davem@caip.rutgers.edu)
@@ -1188,14 +1188,29 @@ static void cypress_flush_cache_mm(struct mm_struct *mm)
 #ifndef __SMP__
 	if(mm->context != NO_CONTEXT) {
 #endif
+		register unsigned long a, b, c, d, e, f, g;
 		flush_user_windows();
 		save_flags(flags); cli();
 		octx = srmmu_get_context();
 		srmmu_set_context(mm->context);
-		for(faddr = 0; faddr < 0x10000; faddr += 20) {
-			__asm__ __volatile__("sta %%g0, [%0] %1\n\t" : :
-					     "r" (faddr), "i" (ASI_M_FLUSH_CTX));
-		}
+		a = 0x20; b = 0x40; c = 0x60; d = 0x80; e = 0xa0; f = 0xc0; g = 0xe0;
+		faddr = (0x10000 - 0x100);
+		goto inside;
+		do {
+			faddr -= 0x100;
+		inside:
+			__asm__ __volatile__("sta %%g0, [%0] %1\n\t"
+					     "sta %%g0, [%0 + %2] %1\n\t"
+					     "sta %%g0, [%0 + %3] %1\n\t"
+					     "sta %%g0, [%0 + %4] %1\n\t"
+					     "sta %%g0, [%0 + %5] %1\n\t"
+					     "sta %%g0, [%0 + %6] %1\n\t"
+					     "sta %%g0, [%0 + %7] %1\n\t"
+					     "sta %%g0, [%0 + %8] %1\n\t" : :
+					     "r" (faddr), "i" (ASI_M_FLUSH_CTX),
+					     "r" (a), "r" (b), "r" (c), "r" (d),
+					     "r" (e), "r" (f), "r" (g));
+		} while(faddr);
 		srmmu_set_context(octx);
 		restore_flags(flags);
 #ifndef __SMP__
@@ -1211,13 +1226,33 @@ static void cypress_flush_cache_range(struct mm_struct *mm, unsigned long start,
 #ifndef __SMP__
 	if(mm->context != NO_CONTEXT) {
 #endif
+		register unsigned long a, b, c, d, e, f, g;
 		flush_user_windows();
 		save_flags(flags); cli();
 		octx = srmmu_get_context();
 		srmmu_set_context(mm->context);
-		for(faddr = 0; faddr < 0x10000; faddr += 20) {
-			__asm__ __volatile__("sta %%g0, [%0] %1\n\t" : :
-					     "r" (faddr), "i" (ASI_M_FLUSH_CTX));
+		a = 0x20; b = 0x40; c = 0x60; d = 0x80; e = 0xa0; f = 0xc0; g = 0xe0;
+		start &= SRMMU_PMD_MASK;
+		while(start < end) {
+			faddr = (start + (0x10000 - 0x100));
+			goto inside;
+			do {
+				faddr -= 0x100;
+			inside:
+				__asm__ __volatile__("sta %%g0, [%0] %1\n\t"
+						     "sta %%g0, [%0 + %2] %1\n\t"
+						     "sta %%g0, [%0 + %3] %1\n\t"
+						     "sta %%g0, [%0 + %4] %1\n\t"
+						     "sta %%g0, [%0 + %5] %1\n\t"
+						     "sta %%g0, [%0 + %6] %1\n\t"
+						     "sta %%g0, [%0 + %7] %1\n\t"
+						     "sta %%g0, [%0 + %8] %1\n\t" : :
+						     "r" (faddr),
+						     "i" (ASI_M_FLUSH_SEG),
+						     "r" (a), "r" (b), "r" (c), "r" (d),
+						     "r" (e), "r" (f), "r" (g));
+			} while (faddr != start);
+			start += SRMMU_PMD_SIZE;
 		}
 		srmmu_set_context(octx);
 		restore_flags(flags);
@@ -1235,14 +1270,31 @@ static void cypress_flush_cache_page(struct vm_area_struct *vma, unsigned long p
 #ifndef __SMP__
 	if(mm->context != NO_CONTEXT) {
 #endif
+		register unsigned long a, b, c, d, e, f, g;
 		flush_user_windows();
 		save_flags(flags); cli();
 		octx = srmmu_get_context();
 		srmmu_set_context(mm->context);
-		for(line = page; line < (page + PAGE_SIZE); line += 0x20) {
-			__asm__ __volatile__("sta %%g0, [%0] %1\n\t" : :
-					     "r" (line), "i" (ASI_M_FLUSH_PAGE));
-		}
+		a = 0x20; b = 0x40; c = 0x60; d = 0x80; e = 0xa0; f = 0xc0; g = 0xe0;
+		page &= PAGE_MASK;
+		line = (page + PAGE_SIZE) - 0x100;
+		goto inside;
+		do {
+			line -= 0x100;
+		inside:
+				__asm__ __volatile__("sta %%g0, [%0] %1\n\t"
+						     "sta %%g0, [%0 + %2] %1\n\t"
+						     "sta %%g0, [%0 + %3] %1\n\t"
+						     "sta %%g0, [%0 + %4] %1\n\t"
+						     "sta %%g0, [%0 + %5] %1\n\t"
+						     "sta %%g0, [%0 + %6] %1\n\t"
+						     "sta %%g0, [%0 + %7] %1\n\t"
+						     "sta %%g0, [%0 + %8] %1\n\t" : :
+						     "r" (line),
+						     "i" (ASI_M_FLUSH_PAGE),
+						     "r" (a), "r" (b), "r" (c), "r" (d),
+						     "r" (e), "r" (f), "r" (g));
+		} while(line != page);
 		srmmu_set_context(octx);
 		restore_flags(flags);
 #ifndef __SMP__
@@ -1253,13 +1305,29 @@ static void cypress_flush_cache_page(struct vm_area_struct *vma, unsigned long p
 /* Cypress is copy-back, at least that is how we configure it. */
 static void cypress_flush_page_to_ram(unsigned long page)
 {
-	unsigned long line = page;
+	register unsigned long a, b, c, d, e, f, g;
+	unsigned long line;
 
-	while(line < (page + PAGE_SIZE)) {
-		__asm__ __volatile__("sta %%g0, [%0] %1\n\t" : :
-				     "r" (line), "i" (ASI_M_FLUSH_PAGE));
-		line += 0x20;
-	}
+	a = 0x20; b = 0x40; c = 0x60; d = 0x80; e = 0xa0; f = 0xc0; g = 0xe0;
+	page &= PAGE_MASK;
+	line = (page + PAGE_SIZE) - 0x100;
+	goto inside;
+	do {
+		line -= 0x100;
+	inside:
+		__asm__ __volatile__("sta %%g0, [%0] %1\n\t"
+				     "sta %%g0, [%0 + %2] %1\n\t"
+				     "sta %%g0, [%0 + %3] %1\n\t"
+				     "sta %%g0, [%0 + %4] %1\n\t"
+				     "sta %%g0, [%0 + %5] %1\n\t"
+				     "sta %%g0, [%0 + %6] %1\n\t"
+				     "sta %%g0, [%0 + %7] %1\n\t"
+				     "sta %%g0, [%0 + %8] %1\n\t" : :
+				     "r" (line),
+				     "i" (ASI_M_FLUSH_PAGE),
+				     "r" (a), "r" (b), "r" (c), "r" (d),
+				     "r" (e), "r" (f), "r" (g));
+	} while(line != page);
 }
 
 /* Cypress is also IO cache coherent. */
@@ -1269,13 +1337,29 @@ static void cypress_flush_page_for_dma(unsigned long page)
 
 static void cypress_flush_page_to_uncache(unsigned long page)
 {
-	unsigned long line = page;
+	register unsigned long a, b, c, d, e, f, g;
+	unsigned long line;
 
-	while(line < (page + PAGE_SIZE)) {
-		__asm__ __volatile__("sta %%g0, [%0] %1\n\t" : :
-				     "r" (line), "i" (ASI_M_FLUSH_PAGE));
-		line += 0x20;
-	}
+	a = 0x20; b = 0x40; c = 0x60; d = 0x80; e = 0xa0; f = 0xc0; g = 0xe0;
+	page &= PAGE_MASK;
+	line = (page + PAGE_SIZE) - 0x100;
+	goto inside;
+	do {
+		line -= 0x100;
+	inside:
+		__asm__ __volatile__("sta %%g0, [%0] %1\n\t"
+				     "sta %%g0, [%0 + %2] %1\n\t"
+				     "sta %%g0, [%0 + %3] %1\n\t"
+				     "sta %%g0, [%0 + %4] %1\n\t"
+				     "sta %%g0, [%0 + %5] %1\n\t"
+				     "sta %%g0, [%0 + %6] %1\n\t"
+				     "sta %%g0, [%0 + %7] %1\n\t"
+				     "sta %%g0, [%0 + %8] %1\n\t" : :
+				     "r" (line),
+				     "i" (ASI_M_FLUSH_PAGE),
+				     "r" (a), "r" (b), "r" (c), "r" (d),
+				     "r" (e), "r" (f), "r" (g));
+	} while(line != page);
 }
 
 static void cypress_flush_tlb_all(void)
@@ -1304,17 +1388,32 @@ static void cypress_flush_tlb_mm(struct mm_struct *mm)
 static void cypress_flush_tlb_range(struct mm_struct *mm, unsigned long start, unsigned long end)
 {
 	int octx;
-
 	module_stats.invrnge++;
+
 #ifndef __SMP__
 	if(mm->context != NO_CONTEXT) {
 #endif
+		flush_user_windows();
 		octx = srmmu_get_context();
 		srmmu_set_context(mm->context);
-		start &= SRMMU_PMD_MASK;
-		while(start < end) {
-			srmmu_flush_tlb_segment(start);
-			start += SRMMU_PMD_SIZE;
+		if((start - end) < SRMMU_PMD_SIZE) {
+			start &= PAGE_MASK;
+			while(start < end) {
+				srmmu_flush_tlb_page(start);
+				start += PAGE_SIZE;
+			}
+		} else if((start - end) < SRMMU_PGDIR_SIZE) {
+			start &= SRMMU_PMD_MASK;
+			while(start < end) {
+				srmmu_flush_tlb_segment(start);
+				start += SRMMU_PMD_SIZE;
+			}
+		} else {
+			start &= SRMMU_PGDIR_MASK;
+			while(start < end) {
+				srmmu_flush_tlb_region(start);
+				start += SRMMU_PGDIR_SIZE;
+			}
 		}
 		srmmu_set_context(octx);
 #ifndef __SMP__
@@ -1331,6 +1430,7 @@ static void cypress_flush_tlb_page(struct vm_area_struct *vma, unsigned long pag
 #ifndef __SMP__
 	if(mm->context != NO_CONTEXT) {
 #endif
+		flush_user_windows();
 		octx = srmmu_get_context();
 		srmmu_set_context(mm->context);
 		srmmu_flush_tlb_page(page);
