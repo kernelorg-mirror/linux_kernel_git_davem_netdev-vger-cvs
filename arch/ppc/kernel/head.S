@@ -146,10 +146,14 @@ __start:
 	mr	r29,r5
 	mr	r28,r6
 	mr	r29,r7
+#ifndef CONFIG_PREP	
+#if 0
 	mfspr	r0,SDR1			/* assume we have OF if */
 	cmpwi	0,r0,0			/* SDR1 != 0  */
 	beq	1f
+#endif /* 0 */
 	bl	prom_init
+#endif /* ndef CONFIG_PREP */
 1:
 
 /*
