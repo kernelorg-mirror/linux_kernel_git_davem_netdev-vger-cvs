@@ -12,6 +12,7 @@
 #include <asm/pgtsun4c.h>
 #include <asm/pgtsrmmu.h>
 #include <asm/vac-ops.h>
+#include <asm/oplib.h>
 
 extern void load_mmu(void);
 
@@ -297,38 +298,173 @@ extern unsigned long (*sparc_phys_to_virt)(unsigned long phys_addr);
 
 extern int invalid_segment;
 
-/* Sun4c specific routines.  They can stay inlined. */
-extern inline int alloc_sun4c_pseg(void)
+/* pseg allocation helper routines */
+extern inline void sun4c_psegadd_free(unsigned char pseg)
 {
-	int oldseg, i;
-	/* First see if any are free already */
-	for(i=0; i<PSEG_ENTRIES; i++)
-		if(phys_seg_map[i]==PSEG_AVL) return i;
+	unsigned char entry = 0;
 
-	/* Uh-oh, gotta unallocate a TLB pseg */
-	oldseg=0;
-	for(i=0; i<PSEG_ENTRIES; i++) {
-		/* Can not touch PSEG_KERNEL and PSEG_RSV segmaps */
-		if(phys_seg_map[i]!=PSEG_USED) continue;
-		/* Ok, take a look at it's lifespan */
-		oldseg = (phys_seg_life[i]>phys_seg_life[oldseg]) ? phys_seg_life[i] : oldseg;
-	}
-	/* PSEG zero is always a kernel segmap, panic if no other one found */
-	if(oldseg==0)
-		panic("Trying to use PSEG zero!");
-	phys_seg_life[oldseg]=PSEG_BORN;
-	return oldseg;
+	while((psegfree[entry]!=invalid_segment) && (entry < invalid_segment))
+		entry++;
+
+	if(entry == invalid_segment)
+		panic("sun4ctlb: Could not add to free list");
+
+	psegfree[entry] = pseg;
 }
 
-/* Age all psegs except pseg_skip */
-extern inline void age_sun4c_psegs(int pseg_skip)
+extern inline void sun4c_psegadd_locked(unsigned char pseg, unsigned long vaddr)
 {
-	int i;
+	unsigned char entry = 0;
 
-	for(i=0; i<pseg_skip; i++) phys_seg_life[i]++;
-	i++;
-	while(i<PSEG_ENTRIES) phys_seg_life[i++]++;
-	return;
+	for(entry=0; entry<invalid_segment; entry++) {
+		if(pseglock[entry] == pseg) {
+			pseglock_owners[entry]++;
+			return;
+		}
+	}
+
+	entry=0;
+	while((pseglock[entry]!=invalid_segment) && (entry < invalid_segment))
+		entry++;
+
+	if(entry == invalid_segment)
+		panic("sun4ctlb: Could not add to locked list");
+
+	pseglock[entry]=pseg;
+	pseglock_owners[entry]++;
+
+	/* Distribute to every context. */
+	for(entry=0; entry<num_contexts; entry++)
+		prom_putsegment(entry, vaddr, pseg);
+}
+
+extern inline unsigned char sun4c_psegdel_locked(unsigned char pseg, unsigned long vaddr)
+{
+	unsigned long addr, limit;
+	unsigned char entry = 0;
+	int this_context, citr;
+
+	while((pseglock[entry] != pseg) && (entry < invalid_segment))
+		entry++;
+
+	if(entry == invalid_segment)
+		panic("sun4ctlb: Count not delete from locked list");
+
+	pseglock_owners[entry]--;
+
+	if(pseglock_owners[entry]==0) {
+		unsigned char eitr;
+
+#if 0
+		printk("entry<%d>epseg<%d>", entry, pseglock[entry]);
+#endif
+		/* Update locked table */
+		pseglock[entry] = invalid_segment;
+		for(eitr=entry; pseglock[eitr+1] != invalid_segment; eitr++)
+			pseglock[eitr] = pseglock[eitr+1];
+
+		/* Unmap in every context. */
+		this_context = get_context();
+		for(citr=0; citr < num_contexts; citr++) {
+			sun4c_flush_context();
+			set_context(citr);
+
+#if 0
+			printk("c<%d>\n", citr);
+#endif
+			/* Avoid VAC flush bombings later on */
+			sun4c_flush_segment(vaddr);
+
+			addr = vaddr;
+			limit = vaddr + SUN4C_REAL_PGDIR_SIZE;
+			while(addr < limit) {
+				put_pte(addr, 0x0);
+				addr += PAGE_SIZE;
+			}
+			put_segmap(vaddr, invalid_segment);
+		}
+		sun4c_flush_context();
+		set_context(this_context);
+#if 0
+		printk("tc<%d>", this_context);
+#endif
+
+		/* Each hardware pseg has to be accounted
+		 * for _somewhere_, this is very important
+		 * since if this rule is not abided by,
+		 * pseg's will start to disappear and thus
+		 * confuse the pseg allocate/deallocate
+		 * routines to no end.  Add to free table.
+		 */
+		sun4c_psegadd_free(pseg);
+	}
+	return entry;
+}
+
+/* 1=locked 0=nope */
+extern inline int sun4c_pseglocked(unsigned char pseg)
+{
+	unsigned char entry;
+
+	for(entry=0; entry<invalid_segment; entry++) {
+		if(pseglock[entry]==pseg) {
+			return 1;
+		} else if(pseglock[entry]==invalid_segment) {
+			return 0;
+		}
+	}
+	return 0;
+}
+
+/* Sun4c specific routines.  They can stay inlined. */
+extern inline int alloc_sun4c_pseg(unsigned long address)
+{
+	unsigned char pitr, pseg, this_ctx, jmp_ctx;
+
+	this_ctx = get_context();
+	/* Check free pseg table first */
+	if(psegfree[0]!=invalid_segment) {
+		/* This is the easy case. */
+		pseg = psegfree[0];
+		pitr=0;
+		do {
+			psegfree[pitr] = psegfree[pitr+1];
+		} while(psegfree[pitr+1] != invalid_segment);
+		/* Add to used list */
+		pitr=0;
+		while(psegused[pitr]!=invalid_segment)
+			pitr++;
+		psegused[pitr]=pseg;
+		pseg_maps[pitr]= (address&PSMAP_VADDR_MASK) |
+			(this_ctx&PSMAP_CTX_MASK);
+		return pseg;
+	}
+
+	/* Oh well, have to take one out of used list */
+	pseg = psegused[psegu_oldest];
+	jmp_ctx = (pseg_maps[psegu_oldest] & PSMAP_CTX_MASK);
+
+	/* Go to where the pseg is mapped. */
+	sun4c_flush_context();
+	set_context(jmp_ctx);
+
+	/* Flush and take away mapping */
+	sun4c_flush_segment((pseg_maps[psegu_oldest]&PSMAP_VADDR_MASK));
+	put_segmap((pseg_maps[psegu_oldest]&PSMAP_VADDR_MASK),
+		   invalid_segment);
+
+	/* Return to origional context */
+	sun4c_flush_context();
+	set_context(this_ctx);
+
+	/* Make new pseg_map entry */
+	pseg_maps[psegu_oldest] = (address & PSMAP_VADDR_MASK) |
+		(this_ctx & PSMAP_CTX_MASK);
+	psegu_oldest=((psegu_oldest+1)&invalid_segment);
+	while(psegused[psegu_oldest]==invalid_segment)
+		psegu_oldest=((psegu_oldest+1)&invalid_segment);
+
+	return pseg;
 }
 
 /*
@@ -343,24 +479,24 @@ extern inline void update_mmu_cache(struct vm_area_struct * vma,
 
   segmap = (int) get_segmap(address & SUN4C_REAL_PGDIR_MASK);
   if(segmap == invalid_segment) {
-	  segmap = alloc_sun4c_pseg();
-	  /* Flush the cache for this segment */
-	  flush_vac_segment(pseg_maps[segmap].vaddr);
-	  /* Invalidate old TLB entry */
-	  put_segmap(pseg_maps[segmap].vaddr, invalid_segment);
-	  /* Put in newly allocated segmap */
-	  put_segmap((address & SUN4C_REAL_PGDIR_MASK), segmap);
-	  phys_seg_map[segmap] = PSEG_USED;
-	  pseg_maps[segmap].vaddr = (address & SUN4C_REAL_PGDIR_MASK);
-
+	  segmap = alloc_sun4c_pseg(address);
 	  /* We got a segmap, clear all the pte's in it. */
-	  for(clr_addr=(address&SUN4C_REAL_PGDIR_MASK); clr_addr<((address&SUN4C_REAL_PGDIR_MASK) + SUN4C_REAL_PGDIR_SIZE); 
-	      clr_addr+=PAGE_SIZE)
+	  clr_addr=(address&SUN4C_REAL_PGDIR_MASK);
+	  while(clr_addr<((address&SUN4C_REAL_PGDIR_MASK)+SUN4C_REAL_PGDIR_SIZE)) {
 		  put_pte(clr_addr, 0);
+		  clr_addr+=PAGE_SIZE;
+	  }
   }
 
-  /* Do aging */
-  age_sun4c_psegs(segmap);
+  /* If this is the first time we are faulting for a vmmap area,
+   * update tlb_vmmap for the low-level tlb replacement routine.
+   */
+  if(address > SUN4C_VMALLOC_START) {
+	  tlb_vmmap[((address - SUN4C_VMALLOC_START) & 255)] =
+		  (pte_val(pte) & 0xffff);
+  }
+
+  /* Finally, load the pte */
   put_pte((address & PAGE_MASK), pte_val(pte));
   return;
 
