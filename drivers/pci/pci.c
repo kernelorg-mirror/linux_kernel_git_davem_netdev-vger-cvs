@@ -1,5 +1,5 @@
 /*
- *	$Id: pci.c,v 1.59 1998/02/06 19:51:37 mj Exp $
+ *	$Id: pci.c,v 1.60 1998/02/08 10:28:20 mj Exp $
  *
  *	PCI Bus Services
  *
@@ -114,7 +114,7 @@ pcibios_find_class(unsigned int class, unsigned short index, unsigned char *bus,
 	int cnt = 0;
 
 	while ((dev = pci_find_class(class, dev)))
-		if (index++ == cnt) {
+		if (index == cnt++) {
 			*bus = dev->bus->number;
 			*devfn = dev->devfn;
 			return PCIBIOS_SUCCESSFUL;
