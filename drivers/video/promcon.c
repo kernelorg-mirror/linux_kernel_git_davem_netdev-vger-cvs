@@ -1,4 +1,4 @@
-/* $Id: promcon.c,v 1.6 1998/07/19 12:49:26 mj Exp $
+/* $Id: promcon.c,v 1.7 1998/07/23 14:22:00 jj Exp $
  * Console driver utilizing PROM sun terminal emulation
  *
  * Copyright (C) 1998  Eddie C. Dost  (ecd@skynet.be)
@@ -25,11 +25,12 @@
 #include <asm/oplib.h>
 #include <asm/uaccess.h>
 
-#include "promcon_tbl.h"
-
 static short pw = 80 - 1, ph = 34 - 1;
 static short px, py;
 static unsigned long promcon_uni_pagedir[2];
+
+extern u8 promfont_unicount[];
+extern u16 promfont_unitable[];
 
 #define PROMCON_COLOR 1
 

@@ -30,7 +30,7 @@ ifeq ($(CONFIG_DUMMY_CONSOLE),y)
 endif
 
 ifeq ($(CONFIG_PROM_CONSOLE),y)
-  L_OBJS += promcon.o
+  L_OBJS += promcon.o promcon_tbl.o
 endif
 
 ifeq ($(CONFIG_FB),y)
@@ -410,7 +410,9 @@ gspcore.c: gspcore.gsp
 	$(GSPA) $< > $*.hex
 	$(GSPH2C) $*.hex > gspcore.c
 
-promcon.c: promcon_tbl.h
+promcon_tbl.c: prom.uni
+	../char/conmakehash prom.uni | \
+	sed -e '/#include <[^>]*>/p' -e 's/types/init/' \
+	    -e 's/dfont\(_uni.*\]\)/promfont\1 __initdata/' > promcon_tbl.c
 
-promcon_tbl.h: prom.uni
-	../char/conmakehash prom.uni | sed 's/dfont\(_uni.*\]\)/promfont\1 __initdata/' > promcon_tbl.h
+promcon_tbl.o: promcon_tbl.c $(TOPDIR)/include/linux/types.h
