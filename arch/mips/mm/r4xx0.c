@@ -1,9 +1,13 @@
-/*
+/* $Id: r4xx0.c,v 1.30 1998/10/16 19:22:43 ralf Exp $
+ *
+ * This file is subject to the terms and conditions of the GNU General Public
+ * License.  See the file "COPYING" in the main directory of this archive
+ * for more details.
+ *
  * r4xx0.c: R4000 processor variant specific MMU/Cache routines.
  *
  * Copyright (C) 1996 David S. Miller (dm@engr.sgi.com)
- *
- * $Id: r4xx0.c,v 1.13 1998/05/21 07:34:35 davem Exp $
+ * Copyright (C) 1997, 1998 Ralf Baechle ralf@gnu.org
  *
  * To do:
  *
@@ -37,7 +41,7 @@ static int icache_size, dcache_size; /* Size in bytes */
 static int ic_lsize, dc_lsize;       /* LineSize in bytes */
 
 /* Secondary cache (if present) parameters. */
-static unsigned int scache_size, sc_lsize;        /* Again, in bytes */
+static unsigned int scache_size, sc_lsize;	/* Again, in bytes */
 
 #include <asm/cacheops.h>
 #include <asm/r4kcache.h>
@@ -2353,7 +2357,7 @@ static void r4k_pgd_init(unsigned long page)
 	unsigned long *p = (unsigned long *) page;
 	int i;
 
-	for(i = 0; i < 1024; i+=8) {
+	for(i = 0; i < USER_PTRS_PER_PGD; i+=8) {
 		p[i + 0] = (unsigned long) invalid_pte_table;
 		p[i + 1] = (unsigned long) invalid_pte_table;
 		p[i + 2] = (unsigned long) invalid_pte_table;
@@ -2410,32 +2414,9 @@ static void r4k_update_mmu_cache(struct vm_area_struct * vma,
 	BARRIER;
 	if(idx < 0) {
 		tlb_write_random();
-#if 0
-		BARRIER;
-		printk("[MISS]");
-#endif
 	} else {
 		tlb_write_indexed();
-#if 0
-		BARRIER;
-		printk("[HIT]");
-#endif
 	}
-#if 0
-	if(!strcmp(current->comm, "args")) {
-		printk("<");
-		for(idx = 0; idx < NTLB_ENTRIES; idx++) {
-			BARRIER;
-			set_index(idx);	BARRIER;
-			tlb_read(); BARRIER;
-			address = get_entryhi(); BARRIER;
-			if((address & 0xff) != 0)
-				printk("[%08lx]", address);
-		}
-		printk(">");
-	}
-	BARRIER;
-#endif
 	BARRIER;
 	set_entryhi(pid);
 	BARRIER;
@@ -2531,8 +2512,8 @@ static void r4k_add_wired_entry(unsigned long entrylo0, unsigned long entrylo1,
 /* Detect and size the various r4k caches. */
 __initfunc(static void probe_icache(unsigned long config))
 {
-	icache_size = 1 << (12 + ((config >> 6) & 7));
-	ic_lsize = 16 << ((config >> 4) & 1);
+	icache_size = 1 << (12 + ((config >> 9) & 7));
+	ic_lsize = 16 << ((config >> 5) & 1);
 
 	printk("Primary instruction cache %dkb, linesize %d bytes)\n",
 	       icache_size >> 10, ic_lsize);
@@ -2781,14 +2762,13 @@ static int r4k_user_mode(struct pt_regs *regs)
 	return (regs->cp0_status & ST0_KSU) == KSU_USER;
 }
 
-
 __initfunc(void ld_mmu_r4xx0(void))
 {
 	unsigned long config = read_32bit_cp0_register(CP0_CONFIG);
 
 	printk("CPU revision is: %08x\n", read_32bit_cp0_register(CP0_PRID));
 
-	set_cp0_config(CONF_REG_CM_CMASK, CONF_REG_CM_CACHABLE_NONCOHERENT);
+	set_cp0_config(CONF_CM_CMASK, CONF_CM_CACHABLE_NONCOHERENT);
 
 	probe_icache(config);
 	probe_dcache(config);
@@ -2811,6 +2791,7 @@ __initfunc(void ld_mmu_r4xx0(void))
 	flush_tlb_mm = r4k_flush_tlb_mm;
 	flush_tlb_range = r4k_flush_tlb_range;
 	flush_tlb_page = r4k_flush_tlb_page;
+	r4xx0_asid_setup();
 
 	load_pgd = r4k_load_pgd;
 	pgd_init = r4k_pgd_init;

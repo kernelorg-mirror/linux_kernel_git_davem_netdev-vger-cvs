@@ -1,4 +1,4 @@
-/* $Id: sys_sparc32.c,v 1.97 1998-10-21 05:04:12 davem Exp $
+/* $Id: sys_sparc32.c,v 1.98 1998-10-26 20:01:11 davem Exp $
  * sys_sparc32.c: Conversion between 32bit and 64bit native syscalls.
  *
  * Copyright (C) 1997,1998 Jakub Jelinek (jj@sunsite.mff.cuni.cz)
@@ -224,9 +224,6 @@ struct shmid_ds32 {
         __kernel_ipc_pid_t32    shm_cpid; 
         __kernel_ipc_pid_t32    shm_lpid; 
         unsigned short          shm_nattch;
-        unsigned short          shm_npages;
-        u32			shm_pages;
-        u32			attaches; 
 };
                                                         
 /*

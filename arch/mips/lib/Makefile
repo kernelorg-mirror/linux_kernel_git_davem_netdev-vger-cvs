@@ -1,4 +1,4 @@
-# $Id: Makefile,v 1.7 1998/05/04 09:18:03 ralf Exp $
+# $Id: Makefile,v 1.12 1998/05/28 03:17:57 ralf Exp $
 #
 # Makefile for MIPS-specific library files..
 #
@@ -9,12 +9,8 @@
 	$(CC) $(CFLAGS) -c $< -o $*.o
 
 L_TARGET = lib.a
-L_OBJS	= csum_partial.o csum_partial_copy.o dump_tlb.o ide-std.o ide-no.o \
-	  memset.o memcpy.o strlen_user.o strncpy_user.o tags.o watch.o
-
-#
-# Debug console, works without other support from the kernel
-#
-L_OBJS += tinycon.o
+L_OBJS	= csum_partial.o csum_partial_copy.o dump_tlb.o floppy-std.o \
+	  floppy-no.o ide-std.o ide-no.o rtc-std.o rtc-no.o memset.o memcpy.o \
+	  strlen_user.o strncpy_user.o tags.o watch.o
 
 include $(TOPDIR)/Rules.make

@@ -7,7 +7,7 @@
  *
  * Copyright (C) 1995, 1996, 1997 by Ralf Baechle
  *
- * $Id: sysmips.c,v 1.7 1998/05/01 01:34:38 ralf Exp $
+ * $Id: sysmips.c,v 1.4 1998/05/07 15:20:05 ralf Exp $
  */
 #include <linux/errno.h>
 #include <linux/linkage.h>

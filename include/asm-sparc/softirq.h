@@ -8,6 +8,7 @@
 #define __SPARC_SOFTIRQ_H
 
 #include <asm/atomic.h>
+#include <asm/smp.h>
 #include <asm/hardirq.h>
 
 extern unsigned int local_bh_count[NR_CPUS];
@@ -157,14 +158,14 @@ extern inline void remove_bh(int nr)
 
 extern inline void start_bh_atomic(void)
 {
-	local_bh_count[smp_processor_id()]++;
+	local_bh_count[0]++;
 	barrier();
 }
 
 extern inline void end_bh_atomic(void)
 {
 	barrier();
-	local_bh_count[smp_processor_id()]--;
+	local_bh_count[0]--;
 }
 
 #endif	/* SMP */

@@ -1,4 +1,4 @@
-/* $Id: sys_sunos32.c,v 1.21 1998-10-13 08:21:40 jj Exp $
+/* $Id: sys_sunos32.c,v 1.22 1998-10-26 20:01:13 davem Exp $
  * sys_sunos32.c: SunOS binary compatability layer on sparc64.
  *
  * Copyright (C) 1995, 1996, 1997 David S. Miller (davem@caip.rutgers.edu)
@@ -1207,9 +1207,6 @@ struct shmid_ds32 {
         __kernel_ipc_pid_t32    shm_cpid; 
         __kernel_ipc_pid_t32    shm_lpid; 
         unsigned short          shm_nattch;
-        unsigned short          shm_npages;
-        u32			shm_pages;
-        u32			attaches; 
 };
                                                         
 static inline int sunos_shmid_get(struct shmid_ds32 *user,
@@ -1226,8 +1223,7 @@ static inline int sunos_shmid_get(struct shmid_ds32 *user,
 	   __get_user(kern->shm_ctime, &user->shm_ctime)		||
 	   __get_user(kern->shm_cpid, &user->shm_cpid)			||
 	   __get_user(kern->shm_lpid, &user->shm_lpid)			||
-	   __get_user(kern->shm_nattch, &user->shm_nattch)		||
-	   __get_user(kern->shm_npages, &user->shm_npages))
+	   __get_user(kern->shm_nattch, &user->shm_nattch))
 		return -EFAULT;
 	return 0;
 }
@@ -1246,8 +1242,7 @@ static inline int sunos_shmid_put(struct shmid_ds32 *user,
 	   __put_user(kern->shm_ctime, &user->shm_ctime)		||
 	   __put_user(kern->shm_cpid, &user->shm_cpid)			||
 	   __put_user(kern->shm_lpid, &user->shm_lpid)			||
-	   __put_user(kern->shm_nattch, &user->shm_nattch)		||
-	   __put_user(kern->shm_npages, &user->shm_npages))
+	   __put_user(kern->shm_nattch, &user->shm_nattch))
 		return -EFAULT;
 	return 0;
 }
