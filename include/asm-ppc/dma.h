@@ -23,7 +23,9 @@
 #ifndef _ASM_DMA_H
 #define _ASM_DMA_H
 
+#ifndef MAX_DMA_CHANNELS
 #define MAX_DMA_CHANNELS	8
+#endif
 
 /* The maximum address that we can perform a DMA transfer to on this platform */
 /* Doesn't really apply... */

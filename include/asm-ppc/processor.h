@@ -2,6 +2,7 @@
 #define __ASM_PPC_PROCESSOR_H
 
 #include <asm/ptrace.h>
+#include <asm/residual.h>
 
 /* Bit encodings for Machine State Register (MSR) */
 #define MSR_POW		(1<<18)		/* Enable Power Management */
@@ -51,6 +52,10 @@
 #define FPSCR_FX        (1<<31)
 #define FPSCR_FEX       (1<<30)
 
+#define _MACH_Motorola 1 /* motorola prep */
+#define _MACH_IBM      2 /* ibm prep */
+#define _MACH_Pmac     4 /* pmac or pmac clone */
+#define _MACH_chrp     8 /* chrp machine */
 
 #ifndef __ASSEMBLY__
 /*
@@ -130,16 +135,33 @@ int ll_printk(const char *, ...);
 void ll_puts(const char *);
 
 extern int _machine;
-#endif /* ndef ASSEMBLY*/
 
-#define _MACH_Motorola 1 /* motorola prep */
-#define _MACH_IBM      2 /* ibm prep */
-#define _MACH_Pmac     4 /* pmac or pmac clone */
-#define _MACH_chrp     8 /* chrp machine */
-
+/* if we're a prep machine */
 #define is_prep ((_machine == _MACH_Motorola)||(_machine == _MACH_IBM))
+/*
+ * if we have openfirmware - pmac/chrp have it implicitly
+ * but we have to check residual data to know on prep
+ */
+#define have_of() \
+({ \
+	if ( (_machine & (_MACH_Pmac|_MACH_chrp)) || \
+	     ( is_prep && (res.VitalProductData.FirmwareSupplier & OpenFirmware))) \
+		1; \
+	else \
+		0; \
+})\
 
 #define init_task	(init_task_union.task)
 #define init_stack	(init_task_union.stack)
+
+#endif /* ndef ASSEMBLY*/
+
   
 #endif /* __ASM_PPC_PROCESSOR_H */
+
+
+
+
+
+
+
