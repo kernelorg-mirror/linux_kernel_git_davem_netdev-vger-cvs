@@ -128,11 +128,13 @@ int shrink_mmap(int priority, int gfp_mask)
 	count = limit >> priority;
 
 	page = mem_map + clock;
-	goto inside;
 	do {
+		/* This works even in the presence of PageSkip because
+		 * the first two entries at the beginning of a hole will
+		 * be marked, not just the first.
+		 */
 		page++;
 		clock++;
-inside:
 		if (clock >= max_mapnr) {
 			clock = 0;
 			page = mem_map;

@@ -1,4 +1,4 @@
-/*  $Id: init.c,v 1.116 1998-12-17 11:11:13 davem Exp $
+/*  $Id: init.c,v 1.117 1999-01-05 01:17:49 davem Exp $
  *  arch/sparc64/mm/init.c
  *
  *  Copyright (C) 1996,1997 David S. Miller (davem@caip.rutgers.edu)
@@ -1224,10 +1224,6 @@ paging_init(unsigned long start_mem, unsigned long end_mem))
 	return device_scan (PAGE_ALIGN (start_mem));
 }
 
-/* XXX Add also PG_Hole flag, set it in the page structs here,
- * XXX remove FREE_UNUSED_MEM_MAP code, and the nfsd file handle
- * problems will all be gone.  -DaveM
- */
 __initfunc(static void taint_real_pages(unsigned long start_mem, unsigned long end_mem))
 {
 	unsigned long tmp = 0, paddr, endaddr;
@@ -1241,14 +1237,24 @@ __initfunc(static void taint_real_pages(unsigned long start_mem, unsigned long e
 		if (!sp_banks[tmp].num_bytes) {
 			mem_map[paddr>>PAGE_SHIFT].flags |= (1<<PG_skip);
 			mem_map[paddr>>PAGE_SHIFT].next_hash = mem_map + (phys_base >> PAGE_SHIFT);
+			mem_map[(paddr>>PAGE_SHIFT)+1UL].flags |= (1<<PG_skip);
+			mem_map[(paddr>>PAGE_SHIFT)+1UL].next_hash = mem_map + (phys_base >> PAGE_SHIFT);
 			return;
 		}
 		
 		if (sp_banks[tmp].base_addr > paddr) {
-			/* Making a one or two pages PG_skip holes is not necessary */
-			if (sp_banks[tmp].base_addr - paddr > 2 * PAGE_SIZE) {
+			/* Making a one or two pages PG_skip holes
+			 * is not necessary.  We add one more because
+			 * we must set the PG_skip flag on the first
+			 * two mem_map[] entries for the hole.  Go and
+			 * see the mm/filemap.c:shrink_mmap() loop for
+			 * details. -DaveM
+			 */
+			if (sp_banks[tmp].base_addr - paddr > 3 * PAGE_SIZE) {
 				mem_map[paddr>>PAGE_SHIFT].flags |= (1<<PG_skip);
 				mem_map[paddr>>PAGE_SHIFT].next_hash = mem_map + (sp_banks[tmp].base_addr >> PAGE_SHIFT);
+				mem_map[(paddr>>PAGE_SHIFT)+1UL].flags |= (1<<PG_skip);
+				mem_map[(paddr>>PAGE_SHIFT)+1UL].next_hash = mem_map + (sp_banks[tmp].base_addr >> PAGE_SHIFT);
 			}
 			paddr = sp_banks[tmp].base_addr;
 		}
@@ -1304,6 +1310,9 @@ __initfunc(void mem_init(unsigned long start_mem, unsigned long end_mem))
 		if (PageSkip(page)) {
 			unsigned long low, high;
 			
+			/* See taint_real_pages() for why this is done.  -DaveM */
+			page++;
+
 			low = PAGE_ALIGN((unsigned long)(page+1));
 			if (page->next_hash < page)
 				high = ((unsigned long)end) & PAGE_MASK;

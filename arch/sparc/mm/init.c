@@ -1,4 +1,4 @@
-/*  $Id: init.c,v 1.60 1998-09-13 04:30:31 davem Exp $
+/*  $Id: init.c,v 1.61 1999-01-05 01:17:27 davem Exp $
  *  linux/arch/sparc/mm/init.c
  *
  *  Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -265,6 +265,9 @@ __initfunc(void mem_init(unsigned long start_mem, unsigned long end_mem))
 	for (page = mem_map; page < end; page++) {
 		if (PageSkip(page)) {
 			unsigned long low, high;
+
+			/* See srmmu_frob_mem_map() for why this is done.  -DaveM */
+			page++;
 
 			low = PAGE_ALIGN((unsigned long)(page+1));
 			if (page->next_hash < page)
