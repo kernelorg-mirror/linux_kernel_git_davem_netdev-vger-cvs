@@ -108,18 +108,21 @@ static inline void put_user_long(unsigned long val,int * addr)
 
 #define memcpy_tofs(to, from, n) memcpy((to),(from),(n))
 
+extern int current_user_segment;
+
 static inline unsigned long get_fs(void)
 {
-	return 1;
+	return current_user_segment;
 }
 
 static inline unsigned long get_ds(void)
 {
-	return 0;
+	return KERNEL_DS;
 }
 
 static inline void set_fs(unsigned long val)
 {
+	current_user_segment = val;
 }
 
 #endif  /* __ASSEMBLY__ */
