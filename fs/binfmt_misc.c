@@ -69,9 +69,9 @@ static struct proc_dir_entry *bm_dir = NULL;
 static struct binfmt_entry *entries = NULL;
 static int free_id = 1;
 static int enabled = 1;
-#ifdef __SMP__
+
 static rwlock_t entries_lock = RW_LOCK_UNLOCKED;
-#endif
+
 
 /*
  * Unregister one entry
@@ -229,7 +229,7 @@ _ret:
 static char *copyarg(char **dp, const char **sp, int *count,
 		     char del, int special, int *err)
 {
-	char c = 0, *res = *dp;
+	char c, *res = *dp;
 
 	while (!*err && ((c = *((*sp)++)), (*count)--) && (c != del)) {
 		switch (c) {
@@ -348,7 +348,7 @@ static int proc_read_status(char *page, char **start, off_t off,
 #ifndef VERBOSE_STATUS
 	if (data) {
 		read_lock(&entries_lock);
-		if (!(e = get_entry((int) ((unsigned long)data))))
+		if (!(e = get_entry((int) data)))
 			i = 0;
 		else
 			i = e->flags & ENTRY_ENABLED;
@@ -362,7 +362,7 @@ static int proc_read_status(char *page, char **start, off_t off,
 		sprintf(page, "%s\n", (enabled ? "enabled" : "disabled"));
 	else {
 		read_lock(&entries_lock);
-		if (!(e = get_entry((int) ((unsigned long)data)))) {
+		if (!(e = get_entry((int) data))) {
 			*page = '\0';
 			goto _out;
 		}
@@ -423,7 +423,7 @@ static int proc_write_status(struct file *file, const char *buffer,
 	    ((count == 1) || ((count == 2) && (buffer[1] == '\n')))) {
 		if (data) {
 			read_lock(&entries_lock);
-			if ((e = get_entry((int) ((unsigned long)data))))
+			if ((e = get_entry((int) data)))
 				e->flags = (e->flags & -2) | (int) (buffer[0] - '0');
 			read_unlock(&entries_lock);
 		} else {
@@ -432,7 +432,7 @@ static int proc_write_status(struct file *file, const char *buffer,
 	} else if ((buffer[0] == '-') && (buffer[1] == '1') &&
 	       ((count == 2) || ((count == 3) && (buffer[2] == '\n')))) {
 		if (data)
-			clear_entry((int) ((unsigned long)data));
+			clear_entry((int) data);
 		else
 			clear_entries();
 	} else {
@@ -459,7 +459,7 @@ static int entry_proc_setup(struct binfmt_entry *e)
 			 	S_IFREG | S_IRUGO | S_IWUSR, bm_dir)))
 		return -ENOMEM;
 
-	e->proc_dir->data = (void *) (((unsigned long)e->id));
+	e->proc_dir->data = (void *) (e->id);
 	e->proc_dir->read_proc = proc_read_status;
 	e->proc_dir->write_proc = proc_write_status;
 

@@ -8,7 +8,6 @@
 #define __NO_VERSION__
 #include <linux/module.h>
 
-#include <linux/config.h>
 #include <linux/msdos_fs.h>
 #include <linux/kernel.h>
 #include <linux/sched.h>
@@ -107,14 +106,6 @@ static int parse_options(char *options,int *fat, int *blksize, int *debug,
 	opts->fs_gid = current->gid;
 	opts->fs_umask = current->fs->umask;
 	opts->quiet = opts->sys_immutable = opts->dotsOK = opts->showexec = opts->isvfat = 0;
-#ifdef CONFIG_ATARI
-	if(MACH_IS_ATARI)
-	/* make Atari GEMDOS format the default if machine is an Atari */
-		opts->atari = MACH_IS_ATARI;
-	else
-#endif
-		opts->atari = 0;
-
 	*debug = *fat = 0;
 
 	if (!options) return 1;
@@ -147,7 +138,7 @@ static int parse_options(char *options,int *fat, int *blksize, int *debug,
 			opts->showexec = 1;
 		}
 		else if (!strcmp(this_char,"dotsOK") && value) {
-			if (!value || !strcmp(value,"yes")) opts->dotsOK = 1;
+			if (!strcmp(value,"yes")) opts->dotsOK = 1;
 			else if (!strcmp(value,"no")) opts->dotsOK = 0;
 			else return 0;
 		}
@@ -199,11 +190,6 @@ static int parse_options(char *options,int *fat, int *blksize, int *debug,
 			if (value)
 				return 0;
 			opts->sys_immutable = 1;
-		}
-		else if (!strcmp(this_char,"atari")) {
-			if (!value || !strcmp(value,"yes")) opts->atari = 1;
-			else if (!strcmp(value,"no")) opts->atari = 0;
-			else return 0;
 		}
 	}
 	return 1;
@@ -302,39 +288,14 @@ struct super_block *fat_read_super(struct super_block *sb,void *data, int silent
 	if (!error) {
 		MSDOS_SB(sb)->clusters = b->cluster_size ? data_sectors/
 		    b->cluster_size/sector_mult : 0;
-		if (!opts.atari)
-			MSDOS_SB(sb)->fat_bits = fat ? fat : MSDOS_SB(sb)->clusters >
-									 MSDOS_FAT12 ? 16 : 12;
-		else {
-			int sectors;
-			/* Atari GEMDOS partitions always have 16-bit fat */
-			MSDOS_SB(sb)->fat_bits = fat ? fat : 16;
-			/* If more clusters than fat entries in 16-bit fat, we assume
-			 * it's a real MSDOS partition with 12-bit fat.
-			 */
-			if (MSDOS_SB(sb)->clusters+2 > MSDOS_SB(sb)->
-				fat_length*SECTOR_SIZE*8/MSDOS_SB(sb)->fat_bits)
-				MSDOS_SB(sb)->fat_bits = 12;
-			/* if it's a floppy disk --> 12bit fat */
-			if (MAJOR(sb->s_dev) == FLOPPY_MAJOR)
-				MSDOS_SB(sb)->fat_bits = 12;
-			/* if it's a ramdisk or loopback device and has one of the usual
-			 * floppy sizes -> 12bit FAT  */
-			sectors = data_sectors + MSDOS_SB(sb)->data_start;
-			if ((MAJOR(sb->s_dev) == RAMDISK_MAJOR ||
-				 MAJOR(sb->s_dev) == LOOP_MAJOR) &&
-				(sectors == 720 || sectors == 1440 || sectors == 2880))
-				MSDOS_SB(sb)->fat_bits = 12;
-		}
+		MSDOS_SB(sb)->fat_bits = fat ? fat : MSDOS_SB(sb)->clusters >
+		    MSDOS_FAT12 ? 16 : 12;
 		fat_clusters = MSDOS_SB(sb)->fat_length*SECTOR_SIZE*8/
 		    MSDOS_SB(sb)->fat_bits;
 		error = !MSDOS_SB(sb)->fats || (MSDOS_SB(sb)->dir_entries &
 		    (MSDOS_DPS-1)) || MSDOS_SB(sb)->clusters+2 > fat_clusters+
 		    MSDOS_MAX_EXTRA || (logical_sector_size & (SECTOR_SIZE-1))
-		    /* secs_track and heads may be arbitrary on GEMDOS
-		       partitions, it depends on partitioning software
-		       used.  */
-		    || (!opts.atari && (!b->secs_track || !b->heads));
+		    || !b->secs_track || !b->heads;
 	}
 	fat_brelse(sb, bh);
 	/*
@@ -348,10 +309,10 @@ struct super_block *fat_read_super(struct super_block *sb,void *data, int silent
 	sb->s_blocksize_bits = blksize == 512 ? 9 : (blksize == 1024 ? 10 : 11);
 	if (error || debug) {
 		/* The MSDOS_CAN_BMAP is obsolete, but left just to remember */
-		printk("[MS-DOS FS Rel. 12,FAT %d,check=%c,conv=%c,atari=%c,"
+		printk("[MS-DOS FS Rel. 12,FAT %d,check=%c,conv=%c,"
 		       "uid=%d,gid=%d,umask=%03o%s]\n",
-		       MSDOS_SB(sb)->fat_bits,opts.name_check,opts.conversion,
-		       opts.atari?'y':'n',opts.fs_uid,opts.fs_gid,opts.fs_umask,
+		       MSDOS_SB(sb)->fat_bits,opts.name_check,
+		       opts.conversion,opts.fs_uid,opts.fs_gid,opts.fs_umask,
 		       MSDOS_CAN_BMAP(MSDOS_SB(sb)) ? ",bmap" : "");
 		printk("[me=0x%x,cs=%d,#f=%d,fs=%d,fl=%d,ds=%d,de=%d,data=%d,"
 		       "se=%d,ts=%d,ls=%d]\n",b->media,MSDOS_SB(sb)->cluster_size,

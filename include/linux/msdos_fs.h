@@ -7,7 +7,6 @@
 #include <linux/fs.h>
 #include <linux/stat.h>
 #include <linux/fd.h>
-#include <linux/config.h>
 
 #include <asm/byteorder.h>
 
@@ -74,8 +73,7 @@
 
 #define EOF_FAT12 0xFF8		/* standard EOF */
 #define EOF_FAT16 0xFFF8
-#define EOF_FAT(s) ((MSDOS_SB(s)->options.atari ? 0xFFF : 0xFF8) | \
-				    (MSDOS_SB(s)->fat_bits == 16 ? 0xF000 : 0))
+#define EOF_FAT(s) (MSDOS_SB(s)->fat_bits == 16 ? 0xFFF8 : 0xFF8)
 
 /*
  * Inode flags

@@ -1,4 +1,4 @@
-/*  $Id: signal32.c,v 1.27 1997-07-29 09:35:04 davem Exp $
+/*  $Id: signal32.c,v 1.28 1997-08-05 19:19:40 davem Exp $
  *  arch/sparc64/kernel/signal32.c
  *
  *  Copyright (C) 1991, 1992  Linus Torvalds
@@ -719,7 +719,7 @@ asmlinkage int do_signal32(unsigned long oldmask, struct pt_regs * regs,
 		if ((current->flags & PF_PTRACED) && signr != SIGKILL) {
 			current->exit_code = signr;
 			current->state = TASK_STOPPED;
-			notify_parent(current);
+			notify_parent(current, SIGCHLD);
 			schedule();
 			if (!(signr = current->exit_code))
 				continue;
@@ -765,7 +765,7 @@ asmlinkage int do_signal32(unsigned long oldmask, struct pt_regs * regs,
 				current->exit_code = signr;
 				if(!(current->p_pptr->sig->action[SIGCHLD-1].sa_flags &
 				     SA_NOCLDSTOP))
-					notify_parent(current);
+					notify_parent(current, SIGCHLD);
 				schedule();
 				continue;
 
