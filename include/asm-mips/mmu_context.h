@@ -1,4 +1,4 @@
-/* $Id$
+/* $Id: mmu_context.h,v 1.3 1998/05/06 05:43:15 ralf Exp $
  *
  * Switch a MMU context.
  *
@@ -67,7 +67,7 @@ extern inline void destroy_context(struct mm_struct *mm)
  * After we have set current->mm to a new value, this activates
  * the context for the new mm so we see the new mappings.
  */
-extern inline activate_context(struct task_struct *tsk)
+extern inline void activate_context(struct task_struct *tsk)
 {
 	get_mmu_context(tsk);
 	set_entryhi(tsk->mm->context);
