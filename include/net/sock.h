@@ -854,10 +854,8 @@ extern __inline__ int sk_filter(struct sk_buff *skb, struct sock_filter *filter,
 extern __inline__ void skb_set_owner_w(struct sk_buff *skb, struct sock *sk)
 {
 	skb->sk = sk;
-	if(!skb->is_clone) {
-		skb->destructor = sock_wfree;
-		atomic_add(skb->truesize, &sk->wmem_alloc);
-	}
+	skb->destructor = sock_wfree;
+	atomic_add(skb->truesize, &sk->wmem_alloc);
 }
 
 extern __inline__ void skb_set_owner_r(struct sk_buff *skb, struct sock *sk)
