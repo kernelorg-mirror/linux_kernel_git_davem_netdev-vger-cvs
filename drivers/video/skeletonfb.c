@@ -163,6 +163,7 @@ static int xxx_getcolreg(unsigned regno, unsigned *red, unsigned *green,
 {
     /*
      *  Read a single color register and split it into colors/transparent.
+     *  The return values must have a 16 bit magnitude.
      *  Return != 0 for invalid regno.
      */
 
@@ -175,9 +176,9 @@ static int xxx_setcolreg(unsigned regno, unsigned red, unsigned green,
 			 const struct fb_info *fb_info)
 {
     /*
-     *  Set a single color register. The values supplied are already rounded
-     *  down to the hardware's capabilities (according to the entries in the
-     *  `var' structure). Return != 0 for invalid regno.
+     *  Set a single color register. The values supplied have a 16 bit
+     *  magnitude.
+     *  Return != 0 for invalid regno.
      */
 
     if (regno < 16) {
@@ -185,17 +186,22 @@ static int xxx_setcolreg(unsigned regno, unsigned red, unsigned green,
 	 *  Make the first 16 colors of the palette available to fbcon
 	 */
 	if (is_cfb15)		/* RGB 555 */
-	    fbcon_cfb15_cmap[regno] = be16_to_cpu((red << 10) | (green << 5) |
-						  blue);
+	    fbcon_cfb16_cmap[regno] = ((red & 0xf800) >> 1) |
+				      ((green & 0xf800) >> 6) |
+				      ((blue & 0xf800) >> 11);
 	if (is_cfb16)		/* RGB 565 */
-	    fbcon_cfb16_cmap[regno] = be16_to_cpu((red << 11) | (green << 5) |
-						  blue);
+	    fbcon_cfb16_cmap[regno] = (red & 0xf800) |
+				      ((green & 0xfc00) >> 5) |
+				      ((blue & 0xf800) >> 11);
 	if (is_cfb24)		/* RGB 888 */
-	    fbcon_cfb24_cmap[regno] = be32_to_cpu((red << 16) | (green << 8) |
-						  blue);
+	    fbcon_cfb24_cmap[regno] = ((red & 0xff00) << 8) |
+				      (green & 0xff00) |
+				      ((blue & 0xff00) >> 8);
 	if (is_cfb32)		/* RGBA 8888 */
-	    fbcon_cfb32_cmap[regno] = be32_to_cpu((red << 24) | (green << 16) |
-						  (blue << 8) | transp);
+	    fbcon_cfb32_cmap[regno] = ((red & 0xff00) << 16) |
+				      ((green & 0xff00) << 8) |
+				      (blue & 0xff00) |
+				      ((transp & 0xff00) >> 8);
     }
     /* ... */
     return 0;

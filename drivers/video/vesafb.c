@@ -242,12 +242,18 @@ static int vesa_getcolreg(unsigned regno, unsigned *red, unsigned *green,
 	 *  Return != 0 for invalid regno.
 	 */
 
+	int t;
+
 	if (regno >= video_cmap_len)
 		return 1;
 
-	*red   = palette[regno].red;
-	*green = palette[regno].green;
-	*blue  = palette[regno].blue;
+	t = palette[regno].red;
+	*red = (t<<10) | (t<<4) | (t>>2);
+	t = palette[regno].green;
+	*green = (t<<10) | (t<<4) | (t>>2);
+	t = palette[regno].blue;
+	*blue = (t<<10) | (t<<4) | (t>>2);
+	*transp = 0;
 	return 0;
 }
 
@@ -264,7 +270,11 @@ static int vesa_setcolreg(unsigned regno, unsigned red, unsigned green,
 	
 	if (regno >= video_cmap_len)
 		return 1;
-	
+
+	red >>= 10;
+        green >>= 10;
+        blue >>= 10;
+
 	palette[regno].red   = red;
 	palette[regno].green = green;
 	palette[regno].blue  = blue;
@@ -308,11 +318,9 @@ static void do_install_cmap(int con, struct fb_info *info)
 	if (con != currcon)
 		return;
 	if (fb_display[con].cmap.len)
-		fb_set_cmap(&fb_display[con].cmap, &fb_display[con].var, 1,
-			    vesa_setcolreg, info);
+		fb_set_cmap(&fb_display[con].cmap, 1, vesa_setcolreg, info);
 	else
-		fb_set_cmap(fb_default_cmap(video_cmap_len),
-			    &fb_display[con].var, 1, vesa_setcolreg,
+		fb_set_cmap(fb_default_cmap(video_cmap_len), 1, vesa_setcolreg,
 			    info);
 }
 
@@ -320,7 +328,7 @@ static int vesafb_get_cmap(struct fb_cmap *cmap, int kspc, int con,
 			   struct fb_info *info)
 {
 	if (con == currcon) /* current console? */
-		return fb_get_cmap(cmap, &fb_display[con].var, kspc, vesa_getcolreg, info);
+		return fb_get_cmap(cmap, kspc, vesa_getcolreg, info);
 	else if (fb_display[con].cmap.len) /* non default colormap? */
 		fb_copy_cmap(&fb_display[con].cmap, cmap, kspc ? 0 : 2);
 	else
@@ -340,7 +348,7 @@ static int vesafb_set_cmap(struct fb_cmap *cmap, int kspc, int con,
 			return err;
 	}
 	if (con == currcon)			/* current console? */
-		return fb_set_cmap(cmap, &fb_display[con].var, kspc, vesa_setcolreg, info);
+		return fb_set_cmap(cmap, kspc, vesa_setcolreg, info);
 	else
 		fb_copy_cmap(cmap, &fb_display[con].cmap, kspc ? 0 : 1);
 	return 0;
@@ -396,8 +404,8 @@ static int vesafb_switch(int con, struct fb_info *info)
 {
 	/* Do we have to save the colormap? */
 	if (fb_display[currcon].cmap.len)
-		fb_get_cmap(&fb_display[currcon].cmap, &fb_display[currcon].var, 1,
-			    vesa_getcolreg, info);
+		fb_get_cmap(&fb_display[currcon].cmap, 1, vesa_getcolreg,
+			    info);
 	
 	currcon = con;
 	/* Install new colormap */

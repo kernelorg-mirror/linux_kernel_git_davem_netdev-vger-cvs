@@ -321,8 +321,7 @@ static int platinum_get_cmap(struct fb_cmap *cmap, int kspc, int con,
 			     struct fb_info *info)
 {
 	if (con == currcon)		/* current console? */
-		return fb_get_cmap(cmap, &fb_display[con].var, kspc,
-				   platinum_getcolreg, info);
+		return fb_get_cmap(cmap, kspc, platinum_getcolreg, info);
 	if (fb_display[con].cmap.len)	/* non default colormap? */
 		fb_copy_cmap(&fb_display[con].cmap, cmap, kspc ? 0 : 2);
 	else {
@@ -345,8 +344,7 @@ static int platinum_set_cmap(struct fb_cmap *cmap, int kspc, int con,
 	}
 
 	if (con == currcon)
-		return fb_set_cmap(cmap, &fb_display[con].var, kspc, platinum_setcolreg,
-				   info);
+		return fb_set_cmap(cmap, kspc, platinum_setcolreg, info);
 	fb_copy_cmap(cmap, &fb_display[con].cmap, kspc ? 0 : 1);
 	return 0;
 }
@@ -364,8 +362,7 @@ static int platinum_switch(int con, struct fb_info *fb)
 	struct fb_par_platinum par;
 
 	if (fb_display[currcon].cmap.len)
-		fb_get_cmap(&fb_display[currcon].cmap,
-			    &fb_display[currcon].var, 1, platinum_getcolreg,
+		fb_get_cmap(&fb_display[currcon].cmap, 1, platinum_getcolreg,
 			    fb);
 	currcon = con;
 
@@ -420,9 +417,10 @@ static int platinum_getcolreg(u_int regno, u_int *red, u_int *green,
 	if (regno > 255)
 		return 1;
 
-	*red = info->palette[regno].red;
-	*green = info->palette[regno].green;
-	*blue = info->palette[regno].blue;
+	*red = (info->palette[regno].red<<8) | info->palette[regno].red;
+	*green = (info->palette[regno].green<<8) | info->palette[regno].green;
+	*blue = (info->palette[regno].blue<<8) | info->palette[regno].blue;
+	*transp = 0;
 	return 0;
 }
 
@@ -435,6 +433,10 @@ static int platinum_setcolreg(u_int regno, u_int red, u_int green, u_int blue,
 
 	if (regno > 255)
 		return 1;
+
+	red >>= 8;
+	green >>= 8;
+	blue >>= 8;
 
 	info->palette[regno].red = red;
 	info->palette[regno].green = green;
@@ -463,12 +465,12 @@ static void do_install_cmap(int con, struct fb_info *info)
 	if (con != currcon)
 		return;
 	if (fb_display[con].cmap.len)
-		fb_set_cmap(&fb_display[con].cmap, &fb_display[con].var, 1,
-			    platinum_setcolreg, info);
+		fb_set_cmap(&fb_display[con].cmap, 1, platinum_setcolreg,
+			    info);
 	else {
 		int size = fb_display[con].var.bits_per_pixel == 16 ? 32 : 256;
-		fb_set_cmap(fb_default_cmap(size), &fb_display[con].var, 1,
-			    platinum_setcolreg, info);
+		fb_set_cmap(fb_default_cmap(size), 1, platinum_setcolreg,
+			    info);
 	}
 }
 

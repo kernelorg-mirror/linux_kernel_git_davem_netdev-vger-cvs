@@ -338,10 +338,10 @@ imsttfb_getcolreg (u_int regno, u_int *red, u_int *green,
 
 	if (regno > 255)
 		return 1;
-	*red = p->palette[regno].red;
-	*green = p->palette[regno].green;
-	*blue = p->palette[regno].blue;
-
+	*red = (p->palette[regno].red<<8) | p->palette[regno].red;
+	*green = (p->palette[regno].green<<8) | p->palette[regno].green;
+	*blue = (p->palette[regno].blue<<8) | p->palette[regno].blue;
+	*transp = 0;
 	return 0;
 }
 
@@ -350,18 +350,24 @@ imsttfb_setcolreg (u_int regno, u_int red, u_int green, u_int blue,
 		   u_int transp, struct fb_info *info)
 {
 	struct fb_info_imstt *p = (struct fb_info_imstt *)info;
+	int i;
 
 	if (regno > 255)
 		return 1;
+
+	red >>= 8;
+	green >>= 8;
+	blue >>= 8;
+
 	p->palette[regno].red = red;
 	p->palette[regno].green = green;
 	p->palette[regno].blue = blue;
 
 	if (fb_display[currcon].var.bits_per_pixel == 16) {
 		p->cmap_regs[PADDRW] = regno << 3;	eieio();
-		p->cmap_regs[PDATA] = red << 3;		eieio();
-		p->cmap_regs[PDATA] = green << 3;	eieio();
-		p->cmap_regs[PDATA] = blue << 3;	eieio();
+		p->cmap_regs[PDATA] = red;		eieio();
+		p->cmap_regs[PDATA] = green;		eieio();
+		p->cmap_regs[PDATA] = blue;		eieio();
 	} else {
 		p->cmap_regs[PADDRW] = regno;	eieio();
 		p->cmap_regs[PDATA] = red;	eieio();
@@ -369,17 +375,25 @@ imsttfb_setcolreg (u_int regno, u_int red, u_int green, u_int blue,
 		p->cmap_regs[PDATA] = blue;	eieio();
 	}
 
-	if (regno < 16) {
+	if (regno < 16)
+		switch (fb_display[currcon].var.bits_per_pixel) {
 #ifdef FBCON_HAS_CFB16
-		fbcon_cfb16_cmap[regno] = (regno << 10) | (regno << 5) | regno;
+			case 16:
+				fbcon_cfb16_cmap[regno] = (regno << 10) | (regno << 5) | regno;
+				break;
 #endif
 #ifdef FBCON_HAS_CFB24
-		fbcon_cfb24_cmap[regno] = (regno << 16) | (regno << 8) | regno;
+			case 24:
+				fbcon_cfb24_cmap[regno] = (regno << 16) | (regno << 8) | regno;
+				break;
 #endif
 #ifdef FBCON_HAS_CFB32
-		fbcon_cfb32_cmap[regno] = (regno << 24) | (regno << 16) | (regno << 8) | regno;
+			case 32:
+				i = (regno << 8) | regno;
+				fbcon_cfb32_cmap[regno] = (i << 16) | i;
+				break;
 #endif
-	}
+		}
 
 	return 0;
 }
@@ -390,12 +404,10 @@ do_install_cmap (int con, struct fb_info *info)
 	if (con != currcon)
 		return;
 	if (fb_display[con].cmap.len)
-		fb_set_cmap(&fb_display[con].cmap, &fb_display[con].var, 1,
-			    imsttfb_setcolreg, info);
+		fb_set_cmap(&fb_display[con].cmap, 1, imsttfb_setcolreg, info);
 	else {
 		int size = fb_display[con].var.bits_per_pixel == 16 ? 32 : 256;
-		fb_set_cmap(fb_default_cmap(size), &fb_display[con].var, 1,
-			    imsttfb_setcolreg, info);
+		fb_set_cmap(fb_default_cmap(size), 1, imsttfb_setcolreg, info);
 	}
 }
 
@@ -566,7 +578,7 @@ imsttfb_set_var (struct fb_var_screeninfo *var, int con, struct fb_info *info)
 
 	if (oldbpp != disp->var.bits_per_pixel) {
 		fb_alloc_cmap(&disp->cmap, 0, 0);
-		fb_set_cmap(&disp->cmap, &disp->var, 1, imsttfb_setcolreg, info);
+		fb_set_cmap(&disp->cmap, 1, imsttfb_setcolreg, info);
 	}
 
 	return 0;
@@ -585,7 +597,7 @@ static int
 imsttfb_get_cmap (struct fb_cmap *cmap, int kspc, int con, struct fb_info *info)
 {
 	if (con == currcon)	/* current console? */
-		return fb_get_cmap(cmap, &fb_display[con].var, kspc, imsttfb_getcolreg, info);
+		return fb_get_cmap(cmap, kspc, imsttfb_getcolreg, info);
 	else if (fb_display[con].cmap.len)	/* non default colormap? */
 		fb_copy_cmap(&fb_display[con].cmap, cmap, kspc ? 0 : 2);
 	else {
@@ -607,7 +619,7 @@ imsttfb_set_cmap (struct fb_cmap *cmap, int kspc, int con, struct fb_info *info)
 			return err;
 	}
 	if (con == currcon)			/* current console? */
-		return fb_set_cmap(cmap, &fb_display[con].var, kspc, imsttfb_setcolreg, info);
+		return fb_set_cmap(cmap, kspc, imsttfb_setcolreg, info);
 	else
 		fb_copy_cmap(cmap, &fb_display[con].cmap, kspc ? 0 : 1);
 
@@ -661,7 +673,7 @@ imsttfb_switch (int con, struct fb_info *info)
 	struct display *old = &fb_display[currcon], *new = &fb_display[con];
 
 	if (old->cmap.len)
-		fb_get_cmap(&old->cmap, &old->var, 1, imsttfb_getcolreg, info);
+		fb_get_cmap(&old->cmap, 1, imsttfb_getcolreg, info);
 	currcon = con;
 	if (old->var.xres != new->var.xres
 	    || old->var.yres != new->var.yres
