@@ -1,4 +1,4 @@
-/* $Id: sunfb.c,v 1.11 1996-09-25 07:08:35 davem Exp $
+/* $Id: sunfb.c,v 1.12 1996-09-28 22:22:43 davem Exp $
  * sunfb.c: Sun generic frame buffer support.
  *
  * Copyright (C) 1995, 1996 Miguel de Icaza (miguel@nuclecu.unam.mx)
@@ -103,6 +103,8 @@ fb_ioctl (struct inode *inode, struct file *file, uint cmd, unsigned long arg)
 		i = verify_area(VERIFY_READ, (void *)arg, sizeof(int));
 		if (i) return i;
 		
+ 		if (fb == fbinfo && vt_cons[fg_console]->vc_mode == KD_TEXT)
+ 			break;
 		if (*(int *)arg){
 			if (!fb->blanked || !fb->unblank)
 				break;
