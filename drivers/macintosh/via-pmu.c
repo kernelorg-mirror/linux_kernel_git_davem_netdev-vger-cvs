@@ -113,7 +113,7 @@ static s8 pmu_data_len[256][2] = {
 /*30*/	{ 4, 0},{20, 0},{ 2, 0},{ 3, 0},{-1, 0},{-1, 0},{-1, 0},{-1, 0},
 /*38*/	{ 0, 4},{ 0,20},{ 1, 1},{ 2, 1},{-1,-1},{-1,-1},{-1,-1},{-1,-1},
 /*40*/	{ 1, 0},{ 1, 0},{-1, 0},{-1, 0},{-1, 0},{-1, 0},{-1, 0},{-1, 0},
-/*48*/	{ 0, 1},{ 0, 1},{-1,-1},{-1,-1},{-1, 0},{-1,-1},{-1,-1},{-1,-1},
+/*48*/	{ 0, 1},{ 0, 1},{-1,-1},{-1,-1},{ 1, 0},{-1,-1},{-1,-1},{-1,-1},
 /*50*/	{ 1, 0},{ 0, 0},{ 2, 0},{ 2, 0},{-1, 0},{ 1, 0},{ 3, 0},{ 1, 0},
 /*58*/	{ 0, 1},{ 1, 0},{ 0, 2},{ 0, 2},{ 0,-1},{-1,-1},{-1,-1},{-1,-1},
 /*60*/	{ 2, 0},{-1, 0},{ 2, 0},{ 0, 0},{-1, 0},{-1, 0},{-1, 0},{-1, 0},
@@ -415,11 +415,11 @@ pmu_start()
 
 	/* assert pmu_state == idle */
 	/* get the packet to send */
+	save_flags(flags); cli();
 	req = current_req;
 	if (req == 0 || pmu_state != idle
 	    || (req->reply_expected && req_awaiting_reply))
-		return;
-	save_flags(flags); cli();
+		goto out;
 
 	pmu_state = sending;
 	data_index = 1;
@@ -427,6 +427,8 @@ pmu_start()
 
 	/* set the shift register to shift out and send a byte */
 	send_byte(req->data[0]);
+
+out:
 	restore_flags(flags);
 }
 
@@ -436,7 +438,7 @@ pmu_poll()
 	int ie;
 
 	ie = _disable_interrupts();
-	if (via[IFR] & SR_INT)
+	if (via[IFR] & (SR_INT | CB1_INT))
 		via_pmu_interrupt(0, 0, 0);
 	_enable_interrupts(ie);
 }
@@ -593,9 +595,12 @@ pmu_handle_data(unsigned char *data, int len, struct pt_regs *regs)
 				return;
 			}
 			req_awaiting_reply = 0;
-			req->reply[0] = (len > 2)? ADB_RET_OK: ADB_RET_TIMEOUT;
-			memcpy(&req->reply[1], data, len);
-			req->reply_len = len + 1;
+			if (len <= 2)
+				req->reply_len = 0;
+			else {
+				memcpy(req->reply, data + 1, len - 1);
+				req->reply_len = len - 1;
+			}
 			pmu_done(req);
 		} else {
 			adb_input(data+1, len-1, regs, 1);
