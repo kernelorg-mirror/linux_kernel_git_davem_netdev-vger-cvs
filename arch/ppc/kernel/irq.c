@@ -498,44 +498,29 @@ asmlinkage void do_IRQ(struct pt_regs *regs)
 	 * this hack should leave for a better solution -- Cort */
 	unsigned dcache_locked;
 	
+	dcache_locked = unlock_dcache();	
+	hardirq_enter(cpu);
+#ifndef CONFIG_8xx		  
 #ifdef __SMP__	
 	if ( cpu != 0 )
 	{
-		/* here due to a do_fake_interrupt call but we don't
-		   mess with the controller from the second cpu -- Cort */
-		/*printk("SMP %d: do_IRQ() entered\n",cpu);*/
-		return;		
-	}
-
-#endif /* __SMP__ */
-
-	dcache_locked = unlock_dcache();	
-	hardirq_enter(cpu);
-	/*
-	 * I'll put this ugly mess of code into a function
-	 * such as get_pending_irq() or some such clear thing
-	 * so we don't have a switch in the irq code and
-	 * the chrp code is merged a bit with the prep.
-	 * -- Cort
-	 */
-#ifndef CONFIG_8xx		  
-	switch ( _machine )
-	{
-	case _MACH_Pmac:
-		bits = ld_le32(IRQ_FLAG) | lost_interrupts;
-#if 0/*def __SMP__*/
-		/*
-		 * If no interrupt is pending in the intr controller
-		 * then we've received a smp message. -- Cort
-		 */
-		if ( !bits )
+		if ( !lost_interrupts )
 		{
 			extern smp_message_recv(void);
 			ipi_count++;
 			smp_message_recv();
 			goto out;
 		}
+		/* could be here due to a do_fake_interrupt call but we don't
+		   mess with the controller from the second cpu -- Cort */
+		goto out;
+	}
 #endif /* __SMP__ */			
+
+	switch ( _machine )
+	{
+	case _MACH_Pmac:
+		bits = ld_le32(IRQ_FLAG) | lost_interrupts;
 		for (irq = NR_IRQS - 1; irq >= 0; --irq)
 			if (bits & (1U << irq))
 				break;

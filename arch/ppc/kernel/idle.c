@@ -1,5 +1,5 @@
 /*
- * $Id: idle.c,v 1.31 1998/03/19 07:15:38 cort Exp $
+ * $Id: idle.c,v 1.32 1998/03/26 22:19:05 cort Exp $
  *
  * Idle daemon for PowerPC.  Idle daemon will handle any action
  * that needs to be taken when the system becomes idle.
@@ -63,13 +63,15 @@ int idled(void *unused)
 		/*
 		 * Only processor 1 may sleep now since processor 2 would
 		 * never wake up.  Need to add timer code for processor 2
-		 * then it can sleep. -- Cort
+		 * then it can sleep.
+		 *
+		 * Actually, this is even worse than that if we want to do this
+		 * efficiently so don't save power for now. -- Cort
 		 */
 #ifndef __SMP__
 		if ( !need_resched ) power_save();
 #endif /* __SMP__ */
-		if ( !smp_processor_id() )
-			schedule();
+		schedule();
 	}
 	ret = 0;
 	return ret;

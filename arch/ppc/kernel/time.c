@@ -1,5 +1,5 @@
 /*
- * $Id: time.c,v 1.25 1998/03/26 22:19:26 cort Exp $
+ * $Id: time.c,v 1.26 1998/04/01 07:46:01 geert Exp $
  * Common time routines among all ppc machines.
  *
  * Written by Cort Dougan (cort@cs.nmt.edu) to merge
@@ -72,8 +72,6 @@ void timer_interrupt(struct pt_regs * regs)
 	/* save the HID0 in case dcache was off - see idle.c
 	 * this hack should leave for a better solution -- Cort */
 	unsigned dcache_locked = unlock_dcache();
-	extern unsigned int prof_multiplier[NR_CPUS];
-	extern unsigned int prof_counter[NR_CPUS];
 	
 	hardirq_enter(cpu);
 	
@@ -98,41 +96,6 @@ void timer_interrupt(struct pt_regs * regs)
 				else
 					last_rtc_update = xtime.tv_sec - 600; /* do it again in 60 s */
 		}
-#ifdef __SMP__
-		if (!--prof_counter[cpu]) {
-			int user=0,system=0;
-			struct task_struct * p = current;
-
-			if (user_mode(regs))
-				user=1;
-			else
-				system=1;
-			
-			if (p->pid) {
-				update_one_process(p, 1, user, system, cpu);
-				
-				p->counter -= 1;
-				if (p->counter < 0) {
-					p->counter = 0;
-					need_resched = 1;
-				}
-				if (p->priority < DEF_PRIORITY) {
-					kstat.cpu_nice += user;
-					kstat.per_cpu_nice[cpu] += user;
-				} else {
-					kstat.cpu_user += user;
-					kstat.per_cpu_user[cpu] += user;
-				}
-				
-				kstat.cpu_system += system;
-				kstat.per_cpu_system[cpu] += system;
-				
-			}
-			prof_counter[cpu]=prof_multiplier[cpu];
-		}
-		
-#endif /* __SMP__ */
-		
 	}
 	hardirq_exit(cpu);
 	/* restore the HID0 in case dcache was off - see idle.c
