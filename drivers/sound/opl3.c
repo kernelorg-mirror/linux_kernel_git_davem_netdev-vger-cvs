@@ -175,8 +175,8 @@ opl3_detect(int ioaddr, int *osp)
 
 	if (devc == NULL)
 	  {
-		  printk("OPL3: Can't allocate memory for the device control
-			 structure \ n "); return 0;
+		  printk("OPL3: Can't allocate memory for the device control "
+			 "structure \n "); return 0;
 			 }
 			 devc->osp = osp;
 			 devc->base = ioaddr;

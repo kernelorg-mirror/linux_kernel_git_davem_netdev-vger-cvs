@@ -53,7 +53,7 @@ M_OBJS   :=
 L_OBJS   :=
 
 ifeq ($(CONFIG_SOUND),y)
-  L_OBJS += soundcard.o dev_table.o sound_switch.o sequencer.o sys_timer.o sound_timer.o lowlevel.o midi_synth.o midibuf.o sound_firmware.o
+  L_OBJS += soundcard.o dev_table.o sound_switch.o sequencer.o sys_timer.o sound_timer.o lowlevel/lowlevel.o midi_synth.o midibuf.o sound_firmware.o audio.o dmabuf.o
 else
   ifeq ($(CONFIG_SOUND),m)
      M_OBJS += sound.o
@@ -100,8 +100,8 @@ else
 endif
 
 ifeq ($(CONFIG_SB),y)
-L_OBJS += sb_audio.c sb_common.c sb_midi.c sb_mixer.c
-LX_OBJS += sb_card.o
+L_OBJS += sb_audio.o sb_common.o sb_midi.o sb_mixer.o
+LX_OBJS += sb_card.o uart401.o
 else
   ifeq ($(CONFIG_SB),m)
   M_OBJS += sb.o
@@ -216,9 +216,9 @@ pas2.o:       pas2_card.o pas2_midi.o pas2_mixer.o pas2_pcm.o
 sb.o: sb_audio.o sb_card.o sb_common.o sb_midi.o sb_mixer.o
 	ld -r -o sb.o sb_audio.o sb_card.o sb_common.o sb_midi.o sb_mixer.o
 
-sound.o: soundcard.o dev_table.o sound_switch.o audio.o dmabuf.o sequencer.o sys_timer.o sound_timer.o lowlevel.o midi_synth.o midibuf.o sound_firmware.o
+sound.o: soundcard.o dev_table.o sound_switch.o audio.o dmabuf.o sequencer.o sys_timer.o sound_timer.o lowlevel/lowlevel.o midi_synth.o midibuf.o sound_firmware.o
 	ld -r -o sound.o soundcard.o dev_table.o sound_switch.o audio.o dmabuf.o \
-	       sequencer.o sys_timer.o sound_timer.o lowlevel.o \
+	       sequencer.o sys_timer.o sound_timer.o lowlevel/lowlevel.o \
 	       midi_synth.o midibuf.o sound_firmware.o
 	rm sound_syms.o
 
