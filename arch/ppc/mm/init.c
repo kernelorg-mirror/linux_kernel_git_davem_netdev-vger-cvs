@@ -969,6 +969,35 @@ void iounmap(void *addr)
 	/* XXX todo */
 }
 
+unsigned long iopa(unsigned long addr)
+{
+	unsigned long idx;
+	int b;
+	pmd_t *pd;
+	pte_t *pg;
+
+	idx = addr & ~PAGE_MASK;
+	addr = addr & PAGE_MASK;
+
+	/* Check the BATs */
+	for (b = 0; b < 4; ++b)
+		if (addr >= bat_addrs[b].start && addr <= bat_addrs[b].limit)
+			return bat_addrs[b].phys | idx;
+
+	/* Do we have a page table? */
+	if (init_task.mm->pgd == NULL)
+		return 0;
+
+	/* Use upper 10 bits of addr to index the first level map */
+	pd = (pmd_t *) (init_task.mm->pgd + (addr >> PGDIR_SHIFT));
+	if (pmd_none(*pd))
+		return 0;
+
+	/* Use middle 10 bits of addr to index the second-level map */
+	pg = pte_offset(pd, addr);
+	return (pte_val(*pg) & PAGE_MASK) | idx;
+}
+
 void
 map_page(struct task_struct *tsk, unsigned long va,
 	 unsigned long pa, int flags)

@@ -227,7 +227,7 @@ struct rage_regvals {
 static int aty_vram_reqd(const struct atyfb_par *par);
 static struct aty_regvals *get_aty_struct(int vmode);
 
-static unsigned char *frame_buffer;
+static unsigned long frame_buffer;
 
 static int total_vram;		/* total amount of video memory, bytes */
 static int chip_type;		/* what chip type was detected */
@@ -723,12 +723,12 @@ static void atyfb_set_par(struct atyfb_par *par)
     display_info.pitch = par->vxres<<par->cmode;
     display_info.mode = par->vmode;
     strcpy(display_info.name, atyfb_name);
-    display_info.fb_address = ((chip_type != MACH64_GT_ID) ?
-	(unsigned long) frame_buffer + init->offset[par->cmode] :
-	(unsigned long) frame_buffer);
-    display_info.cmap_adr_address = (unsigned long) &aty_cmap_regs->windex;
-    display_info.cmap_data_address = (unsigned long) &aty_cmap_regs->lut;
-    display_info.disp_reg_address = ati_regbase;
+    display_info.fb_address =
+	iopa(((chip_type != MACH64_GT_ID) ?
+	     frame_buffer + init->offset[par->cmode] : frame_buffer));
+    display_info.cmap_adr_address = iopa((unsigned long)&aty_cmap_regs->windex);
+    display_info.cmap_data_address = iopa((unsigned long)&aty_cmap_regs->lut);
+    display_info.disp_reg_address = iopa(ati_regbase);
 #endif /* CONFIG_FB_COMPAT_XPMAC) */
 }
 
@@ -769,8 +769,7 @@ static int encode_fix(struct fb_fix_screeninfo *fix,
      *  buffer must be aligned to a page
      */
     fix->smem_start = (char *)((chip_type != MACH64_GT_ID)
-	    ? (unsigned long) frame_buffer + init->offset[par->cmode]
-	    : (unsigned long) frame_buffer);
+	    ? frame_buffer + init->offset[par->cmode] : frame_buffer);
     fix->smem_len = (u32)total_vram;
     if (fix->smem_len > 0x7ff000)
 	fix->smem_len = 0x7ff000;	/* last page is MMIO */
@@ -1241,7 +1240,7 @@ unsigned long atyfb_of_init(unsigned long mem_start, struct device_node *dp)
 
     /* use the big-endian aperture (??) */
     addr += 0x800000;
-    frame_buffer = ioremap(addr, 0x800000);
+    frame_buffer = (unsigned long)__ioremap(addr, 0x800000, _PAGE_WRITETHRU);
 
     if (default_video_mode != -1) {
 	sense = read_aty_sense();

@@ -128,6 +128,7 @@ extern void *__ioremap(unsigned long address, unsigned long size,
 		       unsigned long flags);
 #define ioremap(addr, size)	__ioremap((addr), (size), _PAGE_NO_CACHE)
 extern void iounmap(void *addr);
+extern unsigned long iopa(unsigned long addr);
 
 /*
  * Change virtual addresses to physical addresses and vv, for
