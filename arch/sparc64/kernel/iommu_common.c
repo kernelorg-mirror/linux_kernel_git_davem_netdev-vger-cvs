@@ -1,4 +1,4 @@
-/* $Id: iommu_common.c,v 1.7 2001-12-11 04:55:51 davem Exp $
+/* $Id: iommu_common.c,v 1.8 2001-12-11 11:13:06 davem Exp $
  * iommu_common.c: UltraSparc SBUS/PCI common iommu code.
  *
  * Copyright (C) 1999 David S. Miller (davem@redhat.com)
@@ -205,7 +205,10 @@ unsigned long prepare_sg(struct scatterlist *sg, int nents)
 				 sg->address :
 				 page_address(sg->page) + sg->offset);
 	prev += (unsigned long) (dent_len = sg->length);
-	dent_addr = (u32) (prev & (IO_PAGE_SIZE - 1UL));
+	dent_addr = (u32) ((unsigned long)(sg->address ?
+					   sg->address :
+					   page_address(sg->page) + sg->offset)
+			   & (IO_PAGE_SIZE - 1UL));
 	while (--nents) {
 		unsigned long addr;
 
