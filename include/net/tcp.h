@@ -705,17 +705,18 @@ extern __inline__ void tcp_synq_init(struct tcp_opt *tp)
 	tp->syn_wait_last = &tp->syn_wait_queue;
 }
 
-extern __inline__ void tcp_synq_unlink_tail(struct tcp_opt *tp)
+extern __inline__ struct open_request *tcp_synq_unlink_tail(struct tcp_opt *tp)
 {
 	struct open_request *head = tp->syn_wait_queue;
-	if (!head)
-		return;
-	
-	printk(KERN_DEBUG "synq tail drop with expire=%ld\n", 
-	       head->expires-jiffies);
-	if (head->dl_next == NULL)
-		tp->syn_wait_last = &tp->syn_wait_queue;
-	tp->syn_wait_queue = head->dl_next;
+
+	if (head) {
+		printk(KERN_DEBUG "synq tail drop with expire=%ld\n", 
+		       head->expires-jiffies);
+		if (head->dl_next == NULL)
+			tp->syn_wait_last = &tp->syn_wait_queue;
+		tp->syn_wait_queue = head->dl_next;
+	}
+	return head;
 }
 
 extern void __tcp_inc_slow_timer(struct tcp_sl_timer *slt);

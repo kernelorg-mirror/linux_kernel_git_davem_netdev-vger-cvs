@@ -5,7 +5,7 @@
  *
  *		Implementation of the Transmission Control Protocol(TCP).
  *
- * Version:	$Id: tcp_ipv4.c,v 1.55 1997-08-22 19:15:24 freitag Exp $
+ * Version:	$Id: tcp_ipv4.c,v 1.56 1997-08-24 06:26:47 davem Exp $
  *
  *		IPv4 specific functions
  *
@@ -854,7 +854,9 @@ void tcp_v4_err(struct sk_buff *skb, unsigned char *dp)
 #ifdef ICMP_PARANOIA
 			if (seq != req->snt_isn) {
 				if (net_ratelimit())
-					printk(KERN_DEBUG "icmp packet for openreq with wrong seq number:%d:%d\n",seq,req->snt_isn);
+					printk(KERN_DEBUG "icmp packet for openreq "
+					       "with wrong seq number:%d:%d\n",
+					       seq, req->snt_isn);
 				goto out;
 			}
 #endif
@@ -862,6 +864,7 @@ void tcp_v4_err(struct sk_buff *skb, unsigned char *dp)
 				sk = req->sk;
 			} else {
 				tcp_synq_unlink(tp, req, prev);
+				tcp_openreq_free(req);
 				fatal = 1; 
 			}
 		} else if (sk->state == TCP_SYN_SENT 
@@ -1112,7 +1115,7 @@ int tcp_v4_conn_request(struct sock *sk, struct sk_buff *skb, void *ptr,
 		} else 
 #endif
 		if (sysctl_tcp_syn_taildrop) {
-			tcp_synq_unlink_tail(&sk->tp_pinfo.af_tcp);
+			tcp_openreq_free(tcp_synq_unlink_tail(&sk->tp_pinfo.af_tcp));
 			tcp_statistics.TcpAttemptFails++;
 		} else {
 			goto error;
