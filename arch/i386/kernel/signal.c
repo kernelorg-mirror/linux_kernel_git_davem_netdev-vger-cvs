@@ -188,7 +188,7 @@ static void setup_frame(struct sigaction * sa,
 	unsigned long * frame;
 
 	frame = (unsigned long *) regs->esp;
-	if ((regs->xss & 0xffff) != USER_DS && sa->sa_restorer)
+	if ((regs->xss & 0xffff) != __USER_DS && sa->sa_restorer)
 		frame = (unsigned long *) sa->sa_restorer;
 	frame -= 64;
 	if (!access_ok(VERIFY_WRITE,frame,64*4))
@@ -248,13 +248,13 @@ __asm__("mov %%" #seg",%w0":"=r" (tmp):"0" (tmp)); __put_user(tmp,mem);
 	regs->esp = (unsigned long) frame;
 	regs->eip = (unsigned long) sa->sa_handler;
 	{
-		unsigned long seg = USER_DS;
+		unsigned long seg = __USER_DS;
 		__asm__("mov %w0,%%fs ; mov %w0,%%gs":"=r" (seg) :"0" (seg));
-		set_fs(seg);
+		set_fs(MAKE_MM_SEG(seg));
 		regs->xds = seg;
 		regs->xes = seg;
 		regs->xss = seg;
-		regs->xcs = USER_CS;
+		regs->xcs = __USER_CS;
 	}
 	regs->eflags &= ~TF_MASK;
 	return;

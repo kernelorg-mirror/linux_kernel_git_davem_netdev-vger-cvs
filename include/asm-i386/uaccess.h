@@ -18,8 +18,9 @@
  * For historical reasons, these macros are grossly misnamed.
  */
 
-#define KERNEL_DS	((mm_segment_t) { __KERNEL_DS })
-#define USER_DS		((mm_segment_t) { __USER_DS })
+#define MAKE_MM_SEG(s)	((mm_segment_t) { (s) })
+#define KERNEL_DS	MAKE_MM_SEG(__KERNEL_DS)
+#define USER_DS		MAKE_MM_SEG(__USER_DS)
 
 #define get_ds()	(KERNEL_DS)
 #define get_fs()	(current->tss.segment)
@@ -40,12 +41,12 @@
  * address	11	1			0
  */
 #define __addr_ok(x) \
-	((((unsigned long)(x)>>30)&get_fs()) != 3)
+	((((unsigned long)(x)>>30)&get_fs().seg) != 3)
 
 #define __user_ok(addr,size) \
 	((size <= 0xC0000000UL) && (addr <= 0xC0000000UL - size))
 #define __kernel_ok \
-	(!(get_fs() & 3))
+	(!(get_fs().seg & 3))
 
 extern int __verify_write(const void *, unsigned long);
 

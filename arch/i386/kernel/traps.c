@@ -125,7 +125,7 @@ static void show_registers(struct pt_regs *regs)
 	extern char _stext, _etext;
 
 	esp = (unsigned long) &regs->esp;
-	ss = KERNEL_DS;
+	ss = __KERNEL_DS;
 	if (regs->xcs & 3) {
 		esp = regs->esp;
 		ss = regs->xss & 0xffff;
