@@ -78,9 +78,9 @@ struct atalk_sock
 struct ddpehdr
 {
 #ifdef __LITTLE_ENDIAN_BITFIELD
-	__u16	dehx_len:10, dehx_hops:4, dehx_pad:2;
+	__u16	deh_len:10, deh_hops:4, deh_pad:2;
 #else
-	__u16	dehx_pad:2, dehx_hops:4, dehx_len:10;
+	__u16	deh_pad:2, deh_hops:4, deh_len:10;
 #endif
 	__u16	deh_sum;
 	__u16	deh_dnet;

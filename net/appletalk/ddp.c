@@ -1511,8 +1511,8 @@ static int ltalk_rcv(struct sk_buff *skb, struct device *dev, struct packet_type
 		/*
 		 * Not sure about this bit...
 		 */
-		ddp->dehx_len   = skb->len;
-		ddp->dehx_hops  = DDP_MAXHOPS;	/* Non routable, so force a drop
+		ddp->deh_len   = skb->len;
+		ddp->deh_hops  = DDP_MAXHOPS;	/* Non routable, so force a drop
 						   if we slip up later */
 
 		/* Mend the byte order */
@@ -1619,9 +1619,9 @@ static int atalk_sendmsg(struct socket *sock, struct msghdr *msg, int len,
 	SOCK_DEBUG(sk, "SK %p: Begin build.\n", sk);
 
 	ddp = (struct ddpehdr *)skb_put(skb,sizeof(struct ddpehdr));
-	ddp->dehx_pad  = 0;
-	ddp->dehx_hops = 0;
-	ddp->dehx_len  = len + sizeof(*ddp);
+	ddp->deh_pad  = 0;
+	ddp->deh_hops = 0;
+	ddp->deh_len  = len + sizeof(*ddp);
 	/*
 	 * Fix up the length field [Ok this is horrible but otherwise
 	 * I end up with unions of bit fields and messy bit field order
