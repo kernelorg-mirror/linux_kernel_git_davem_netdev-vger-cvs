@@ -304,6 +304,8 @@ asmlinkage void sparc_txtmem_error(int type, unsigned long sync_err_reg,
   halt();
 }
 
+/* #define DEBUG_SPARC_TEXT_ACCESS_FAULT */
+
 asmlinkage void sparc_text_access_fault(int type, unsigned long sync_err_reg,
 					unsigned long sync_vaddr,
 					unsigned long pc, unsigned long psr,
@@ -311,9 +313,8 @@ asmlinkage void sparc_text_access_fault(int type, unsigned long sync_err_reg,
 {
   struct vm_area_struct *vma;
   unsigned long address;
-  unsigned long page;
 
-#if 0
+#ifdef DEBUG_SPARC_TEXT_ACCESS_FAULT
   printk("Text FAULT: address = %08lx  code = %08lx\n",
 	 (unsigned long) address, (unsigned long) sync_err_reg);
   printk("PC = %08lx\n", (unsigned long) regs->pc);
@@ -347,11 +348,6 @@ bad_area:
   printk(" at virtual address %08lx\n",address);
   printk(KERN_ALERT "current->tss.pgd_ptr = %08lx\n",
 	 (unsigned long) current->tss.pgd_ptr);
-#if 0
-  page = current->tss.pgd_ptr;
-  page = ((unsigned long *) page)[address >> PGDIR_SHIFT];
-  printk(KERN_ALERT "*pde = %08lx\n", page);
-#endif
 }
 
 asmlinkage void sparc_datamem_error(int type, unsigned long sync_err_reg,
@@ -369,6 +365,8 @@ asmlinkage void sparc_datamem_error(int type, unsigned long sync_err_reg,
   halt();
 }
 
+/* #define DEBUG_SPARC_DATA_ACCESS_FAULT */
+
 asmlinkage void sparc_data_access_fault(int type, unsigned long sync_err_reg,
 					unsigned long sync_vaddr,
 					unsigned long pc, unsigned long psr,
@@ -376,18 +374,17 @@ asmlinkage void sparc_data_access_fault(int type, unsigned long sync_err_reg,
 {
   struct vm_area_struct *vma;
   unsigned long address;
-  unsigned long page;
   int error_code;
 
   address = sync_vaddr;
-#if 0
+#ifdef DEBUG_SPARC_DATA_ACCESS_FAULT 
   printk("Data FAULT: address = %08lx  code = %08lx\n",
 	 (unsigned long) address, (unsigned long) sync_err_reg);
   printk("PC = %08lx\n", (unsigned long) regs->pc);
 #endif
   vma = find_vma(current, address);
   if(!vma) {
-#if 0
+#ifdef DEBUG_SPARC_DATA_ACCESS_FAULT 
     printk("NULL VMA\n");
 #endif
     goto bad_area;
@@ -410,26 +407,26 @@ asmlinkage void sparc_data_access_fault(int type, unsigned long sync_err_reg,
  * we can handle it..
  */
 good_area:
-#if 0
+#ifdef DEBUG_SPARC_DATA_ACCESS_FAULT 
   printk("Found good_area\n");
 #endif
   if((sync_err_reg & SUN4C_SYNC_BADWRITE) &&
      (sync_err_reg & SUN4C_SYNC_NPRESENT)) {
     if(!(vma->vm_flags & VM_WRITE)) {
-#if 0
+#ifdef DEBUG_SPARC_DATA_ACCESS_FAULT 
       printk("oops, vma not writable\n");
 #endif
       goto bad_area;
     }
   } else {
     if(sync_err_reg & SUN4C_SYNC_PROT) {
-#if 0
+#ifdef DEBUG_SPARC_DATA_ACCESS_FAULT 
       printk("PROT violation\n");
 #endif
       goto bad_area;
     }
     if(!(vma->vm_flags & (VM_READ | VM_EXEC))) {
-#if 0
+#ifdef DEBUG_SPARC_DATA_ACCESS_FAULT 
       printk("vma not readable nor executable\n");
 #endif
       goto bad_area;
@@ -441,7 +438,7 @@ good_area:
   else
     error_code = 0x0;
 
-#if 0
+#ifdef DEBUG_SPARC_DATA_ACCESS_FAULT 
   printk("calling handle_mm_fault vma=%08lx addr=%08lx code=%d\n",
 	 (unsigned long) vma, (unsigned long) address,
 	 (int) error_code);
@@ -469,12 +466,6 @@ bad_area:
   printk(" at virtual address %08lx\n",address);
   printk(KERN_ALERT "current->tss.pgd_ptr = %08lx\n",
 	 (unsigned long) current->tss.pgd_ptr);
-#if 0
-  page = current->tss.pgd_ptr;
-  page = ((unsigned long *) page)[address >> PGDIR_SHIFT];
-  printk(KERN_ALERT "*pde = %08lx\n", page);
-#endif
-
   halt();
 
 }
