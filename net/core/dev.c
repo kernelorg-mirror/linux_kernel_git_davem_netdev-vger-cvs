@@ -614,6 +614,34 @@ void netif_rx(struct sk_buff *skb)
 	return;
 }
 
+#ifdef CONFIG_BRIDGE
+static inline void handle_bridge(struct skbuff *skb, unsigned short type)
+{
+	if (br_stats.flags & BR_UP && br_protocol_ok(ntohs(type)))
+	{
+		/*
+		 *	We pass the bridge a complete frame. This means
+		 *	recovering the MAC header first.
+		 */
+		
+		int offset=skb->data-skb->mac.raw;
+		cli();
+		skb_push(skb,offset);	/* Put header back on for bridge */
+		if(br_receive_frame(skb))
+		{
+			sti();
+			continue;
+		}
+		/*
+		 *	Pull the MAC header off for the copy going to
+		 *	the upper layers.
+		 */
+		skb_pull(skb,offset);
+		sti();
+	}
+}
+#endif
+
 #ifdef CONFIG_CPU_IS_SLOW
 int net_cpu_congestion;
 #endif
@@ -684,43 +712,27 @@ void net_bh(void)
 #ifdef CONFIG_CPU_IS_SLOW
 		if (ave_busy > 128*16) {
 			kfree_skb(skb, FREE_WRITE);
-			printk(KERN_DEBUG "[!!!%lu: %d]", ave_busy, backlog.qlen+1);
 			while ((skb = skb_dequeue(&backlog)) != NULL)
 				kfree_skb(skb, FREE_WRITE);
 			break;
 		}
 #endif
+
+		
+		/*
+		 * 	Fetch the packet protocol ID. 
+		 */
+		
+		type = skb->protocol;
+
 		
 #ifdef CONFIG_BRIDGE
-
 		/*
 		 *	If we are bridging then pass the frame up to the
 		 *	bridging code (if this protocol is to be bridged).
 		 *      If it is bridged then move on
 		 */
-		 
-		if (br_stats.flags & BR_UP && br_protocol_ok(ntohs(skb->protocol)))
-		{
-			/*
-			 *	We pass the bridge a complete frame. This means
-			 *	recovering the MAC header first.
-			 */
-			 
-			int offset=skb->data-skb->mac.raw;
-			cli();
-			skb_push(skb,offset);	/* Put header back on for bridge */
-			if(br_receive_frame(skb))
-			{
-				sti();
-				continue;
-			}
-			/*
-			 *	Pull the MAC header off for the copy going to
-			 *	the upper layers.
-			 */
-			skb_pull(skb,offset);
-			sti();
-		}
+		handle_bridge(skb, type); 
 #endif
 		
 		/*
@@ -732,12 +744,6 @@ void net_bh(void)
 
 		/* XXX until we figure out every place to modify.. */
 		skb->h.raw = skb->nh.raw = skb->data;
-
-		/*
-		 * 	Fetch the packet protocol ID. 
-		 */
-		
-		type = skb->protocol;
 
 		/*
 		 *	We got a packet ID.  Now loop over the "known protocols"
@@ -796,16 +802,9 @@ void net_bh(void)
 		 * 	Has an unknown packet has been received ?
 		 */
 	 
-		else
+		else {
 			kfree_skb(skb, FREE_WRITE);
-		/*
-		 *	Again, see if we can transmit anything now. 
-		 *	[Ought to take this out judging by tests it slows
-		 *	 us down not speeds us up]
-		 */
-#ifdef XMIT_EVERY
-		dev_transmit();
-#endif		
+		}
   	}	/* End of queue loop */
   	
   	/*
@@ -865,16 +864,12 @@ int register_gifconf(int family, int (*func)(struct device *dev, char *bufptr, i
 static int dev_ifcount(unsigned int *arg)
 {
 	struct device *dev;
-	int err;
 	unsigned int count = 0;
 
 	for (dev = dev_base; dev != NULL; dev = dev->next) 
 		count++;
 
-	err = copy_to_user(arg, &count, sizeof(unsigned int));
-	if (err)
-		return -EFAULT; 
-	return 0;
+	return put_user(count, arg); 
 }
 
 /*
@@ -1199,9 +1194,9 @@ int dev_change_flags(struct device *dev, unsigned flags)
 		else				/* Come up */
 			ret=dev_open(dev);
 
-		if (ret == 0)
+		if (ret == 0) 
 			dev_mc_upload(dev);
-	}
+	}       
 
 	if (dev->flags&IFF_UP &&
 	    ((old_flags^dev->flags)&~(IFF_UP|IFF_RUNNING|IFF_PROMISC|IFF_VOLATILE))) {
