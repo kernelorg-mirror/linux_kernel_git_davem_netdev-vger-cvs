@@ -4,6 +4,9 @@
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
  */
 
+#ifndef _SPARC_STRING_H
+#define _SPARC_STRING_H
+
 extern __inline__ size_t strlen(const char * str)
 {
   register size_t retval = 0;
@@ -120,7 +123,7 @@ extern __inline__ char *strncpy(char *dest, const char *source, size_t cpylen)
 		       "add %1, 0x1, %1\n\t"
 		       "stb %3, [%2]\n\t"
 		       "sub %4, 0x1, %4\n\t"
-		       "ba 1\n\t"
+		       "ba 1b\n\t"
 		       "add %2, 0x1, %2\n\t" :
 		       "=r" (retval), "=r" (dest), "=r" (source), 
 		       "=r"(tmp), "=r" (cpylen) :
@@ -380,3 +383,4 @@ extern __inline__ int memcmp(const void *cs, const void *ct, size_t count)
   return retval;
 }
 
+#endif /* !(_SPARC_STRING_H) */
