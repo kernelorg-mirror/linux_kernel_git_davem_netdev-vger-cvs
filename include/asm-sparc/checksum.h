@@ -1,5 +1,6 @@
 #ifndef __SPARC_CHECKSUM_H
 #define __SPARC_CHECKSUM_H
+
 /*  checksum.h:  IP/UDP/TCP checksum routines on the Sparc.
  *
  *  Copyright(C) 1995 Linus Torvalds
@@ -144,8 +145,8 @@ extern inline unsigned short int csum_tcpudp_magic(unsigned long saddr,
 					   unsigned int sum)
 {
 	return ~from32to16 (((saddr >> 16) + (saddr & 0xffff) + (daddr >> 16)
-			     + (daddr & 0xffff) + (sum >> 16) + (sum & 0xffff) +
-			     proto + len));
+			     + (daddr & 0xffff) + (sum >> 16) +
+			     (sum & 0xffff) + proto + len));
 }
 
 
