@@ -717,7 +717,7 @@ int tcp_ioctl(struct sock *sk, int cmd, unsigned long arg)
  *	This routine builds a generic TCP header. 
  */
  
-static __inline void tcp_build_header(struct tcphdr *th, struct sock *sk, int push)
+extern __inline int tcp_build_header(struct tcphdr *th, struct sock *sk, int push)
 {
 	struct tcp_opt *tp=&(sk->tp_pinfo.af_tcp);
 	memcpy(th,(void *) &(sk->dummy_th), sizeof(*th));
@@ -729,6 +729,8 @@ static __inline void tcp_build_header(struct tcphdr *th, struct sock *sk, int pu
 	sk->ack_timed = 0;
 	th->ack_seq = htonl(tp->rcv_nxt);
 	th->window = htons(tcp_select_window(sk));
+
+	return(sizeof(*th));
 }
 
 /*
@@ -821,7 +823,7 @@ static int tcp_append_tail(struct sock *sk, struct sk_buff *skb, u8 *from,
 int tcp_do_sendmsg(struct sock *sk, int iovlen, struct iovec *iov,
 		   int len, int flags)
 {
-	int copied = 0;
+	int copied  = 0;
 	struct tcp_opt *tp=&(sk->tp_pinfo.af_tcp);
 
 	/* 
@@ -829,6 +831,10 @@ int tcp_do_sendmsg(struct sock *sk, int iovlen, struct iovec *iov,
 	 */
 	while (sk->state != TCP_ESTABLISHED && sk->state != TCP_CLOSE_WAIT)
 	{
+		
+		if (copied)
+			return copied;
+		
 		if (sk->err) 
 			return sock_error(sk);
 		
@@ -1032,7 +1038,15 @@ int tcp_do_sendmsg(struct sock *sk, int iovlen, struct iovec *iov,
 			  skb_put(skb,sizeof(struct tcphdr));
 
 			seglen -= copy;
-			tcp_build_header(skb->h.th, sk, seglen || iovlen);
+			tmp = tcp_build_header(skb->h.th, sk, seglen || iovlen);
+
+                        if (tmp < 0) 
+                        {
+                                kfree_skb(skb, FREE_WRITE);
+                                if (copied) 
+                                        return(copied);
+                                return(tmp);
+                        }
 
 			if (flags & MSG_OOB)
 			{
@@ -1559,18 +1573,41 @@ void tcp_shutdown(struct sock *sk, int how)
 	if (!(how & SEND_SHUTDOWN))
 		return;
 
-	/* If we haven't sent a FIN, and not a closed state. */
-	if((sk->state < TCP_FIN_WAIT1) || (sk->state == TCP_CLOSE_WAIT)) {
-		lock_sock(sk);
+	/*
+	 *	If we've already sent a FIN, or it's a closed state
+	 */
 
-		/* Flag that the sender has shutdown. */
-		sk->shutdown |= SEND_SHUTDOWN;
-
-		/* Clear out any half completed packets and FIN if needed. */
-		if (tcp_close_state(sk,0))
-			tcp_send_fin(sk);
-		release_sock(sk);
+	if (sk->state == TCP_FIN_WAIT1 ||
+	    sk->state == TCP_FIN_WAIT2 ||
+	    sk->state == TCP_CLOSING ||
+	    sk->state == TCP_LAST_ACK ||
+	    sk->state == TCP_TIME_WAIT ||
+	    sk->state == TCP_CLOSE ||
+	    sk->state == TCP_LISTEN
+	  )
+	{
+		return;
 	}
+	lock_sock(sk);
+
+	/*
+	 * flag that the sender has shutdown
+	 */
+
+	sk->shutdown |= SEND_SHUTDOWN;
+
+	/*
+	 *  Clear out any half completed packets. 
+	 */
+
+	/*
+	 *	FIN if needed
+	 */
+	 
+	if (tcp_close_state(sk,0))
+		tcp_send_fin(sk);
+		
+	release_sock(sk);
 }
 
 

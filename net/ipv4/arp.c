@@ -1392,9 +1392,10 @@ int arp_rcv(struct sk_buff *skb, struct device *dev, struct packet_type *pt)
 		 * types of either 1 (Ethernet) or 6 (IEEE 802.2).
 		 */
 		if (arp->ar_hln != dev->addr_len    || 
-			((ntohs(arp->ar_hrd) != ARPHRD_ETHER) && (ntohs(arp->ar_hrd) != ARPHRD_IEEE802)) ||
-			dev->flags & IFF_NOARP          ||
-			arp->ar_pln != 4)
+		    ((ntohs(arp->ar_hrd) != ARPHRD_ETHER) && (ntohs(arp->ar_hrd) != ARPHRD_IEEE802)) ||
+		    dev->flags & IFF_NOARP          ||
+		    skb->pkt_type == PACKET_OTHERHOST ||
+		    arp->ar_pln != 4)
 		{
 			kfree_skb(skb, FREE_READ);
 			return 0;
@@ -1403,9 +1404,10 @@ int arp_rcv(struct sk_buff *skb, struct device *dev, struct packet_type *pt)
 	else
 	{
 		if (arp->ar_hln != dev->addr_len    || 
-			dev->type != ntohs(arp->ar_hrd) ||
-			dev->flags & IFF_NOARP          ||
-			arp->ar_pln != 4)
+		    dev->type != ntohs(arp->ar_hrd) ||
+		    dev->flags & IFF_NOARP          ||
+		    skb->pkt_type == PACKET_OTHERHOST ||
+		    arp->ar_pln != 4)
 		{
 			kfree_skb(skb, FREE_READ);
 			return 0;
@@ -1423,12 +1425,11 @@ int arp_rcv(struct sk_buff *skb, struct device *dev, struct packet_type *pt)
 	    (strcmp(dev->name,"fddi") != 0 &&
 	     dev->type != ntohs(arp->ar_hrd)) ||
 #else
-     		dev->type != ntohs(arp->ar_hrd) || 
+	    dev->type != ntohs(arp->ar_hrd) || 
 #endif
 		dev->flags & IFF_NOARP          ||
 	        skb->pkt_type == PACKET_OTHERHOST ||
-		arp->ar_pln != 4)
-	{
+		arp->ar_pln != 4) {
 		kfree_skb(skb, FREE_READ);
 		return 0;
 	}
