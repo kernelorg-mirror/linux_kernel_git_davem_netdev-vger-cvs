@@ -1,4 +1,4 @@
-/* $Id: ultra.S,v 1.11 1997-07-29 09:35:45 davem Exp $
+/* $Id: ultra.S,v 1.12 1997-07-29 21:11:17 davem Exp $
  * ultra.S: Don't expand these all over the place...
  *
  * Copyright (C) 1997 David S. Miller (davem@caip.rutgers.edu)
@@ -222,14 +222,14 @@ xcall_tlbcachesync:
 	 sethi		%hi(scheduler_lock), %g7
 
 	/* Wait until scheduler lock is released by master. */
-	ldub		[%g7 + %lo(scheduler_lock)], %g2
-1:	brnz,a,pt	%g2, 1b
-	 ldub		[%g7 + %lo(scheduler_lock)], %g2
+1:	ldub		[%g7 + %lo(scheduler_lock)], %g2
+	brnz,pt		%g2, 1b
+	 membar		#LoadLoad
 
 	/* Now try to get it for ourselves. */
 	ldstub		[%g7 + %lo(scheduler_lock)], %g2	
 	brnz,pn		%g2, 1b
-	 membar		#LoadLoad | #LoadStore
+	 membar		#StoreLoad | #StoreStore
 
 	/* We got it, get a new context. */
 	sethi		%hi(tlb_context_cache), %g3
@@ -241,7 +241,7 @@ xcall_tlbcachesync:
 	bne,pn		%icc, 1b
 	 nop
 
-	ldx		[%g6 + AOFF_task_processor], %g5
+	lduw		[%g6 + AOFF_task_processor], %g5
 	mov		1, %g2
 	stx		%g4, [%g1 + AOFF_mm_context]
 	sllx		%g2, %g5, %g2

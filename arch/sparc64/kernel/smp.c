@@ -10,12 +10,12 @@
 #include <linux/smp_lock.h>
 #include <linux/interrupt.h>
 #include <linux/kernel_stat.h>
+#include <linux/delay.h>
 
 #include <asm/head.h>
 #include <asm/ptrace.h>
 #include <asm/atomic.h>
 
-#include <asm/delay.h>
 #include <asm/irq.h>
 #include <asm/page.h>
 #include <asm/pgtable.h>
@@ -34,7 +34,6 @@ volatile int smp_processors_ready = 0;
 unsigned long cpu_present_map = 0;
 int smp_num_cpus = 1;
 int smp_threads_ready = 0;
-volatile unsigned long cpu_callin_map[NR_CPUS] = {0,};
 
 struct cpuinfo_sparc cpu_data[NR_CPUS];
 static unsigned char boot_cpu_id = 0;
@@ -152,17 +151,11 @@ extern struct prom_cpuinfo linux_cpus[NR_CPUS];
 
 extern unsigned long smp_trampoline;
 
-/* #define SMP_DEBUG */
-
 void smp_boot_cpus(void)
 {
 	int cpucount = 0, i;
 
 	printk("Entering UltraSMPenguin Mode...\n");
-#ifdef SMP_DEBUG
-	printk("BOOT_CPU[%d]: smp_processor_id[%d] hard_smp_processor_id[%d]\n",
-	       boot_cpu_id, smp_processor_id(), hard_smp_processor_id());
-#endif
 	smp_tickoffset_init();
 	__sti();
 	cpu_present_map = 0;
@@ -182,13 +175,6 @@ void smp_boot_cpus(void)
 	if(linux_num_cpus == 1)
 		return;
 
-#ifdef SMP_DEBUG
-	for(i = 0; i < linux_num_cpus; i++) {
-		printk("LINUX_CPU[%d]: prom_node[%d] mid[%d]\n", i,
-		       linux_cpus[i].prom_node, linux_cpus[i].mid);
-	}
-#endif
-
 	for(i = 0; i < NR_CPUS; i++) {
 		if(i == boot_cpu_id)
 			continue;
@@ -199,10 +185,6 @@ void smp_boot_cpus(void)
 			int timeout;
 
 			entry -= KERNBASE;
-#ifdef SMP_DEBUG
-			printk("LAUNCH: cpu[%d] node[%d] mid[%d] insn[%016lx]...",
-			       i, linux_cpus[i].prom_node, linux_cpus[i].mid, (entry));
-#endif
 			kernel_thread(start_secondary, NULL, CLONE_PID);
 			p = task[++cpucount];
 			p->processor = i;
@@ -215,7 +197,6 @@ void smp_boot_cpus(void)
 				udelay(100);
 			}
 			if(callin_flag) {
-				/* XXX fix this */
 				cpu_number_map[i] = i;
 				cpu_logical_map[i] = i;
 			} else {
@@ -248,13 +229,15 @@ void smp_boot_cpus(void)
 	smp_processors_ready = 1;
 }
 
-/* XXX deprecated interface... */
+/* We don't even need to do anything, the only generic message pass done
+ * anymore is to stop all cpus during a panic().  When the user drops to
+ * the PROM prompt, the firmware will send the other cpu's it's MONDO
+ * vector anyways, so doing anything special here is pointless.
+ *
+ * This whole thing should go away anyways...
+ */
 void smp_message_pass(int target, int msg, unsigned long data, int wait)
 {
-	printk("smp_message_pass() called, this is bad, spinning.\n");
-	__sti();
-	while(1)
-		barrier();
 }
 
 /* #define XCALL_DEBUG */
@@ -379,30 +362,32 @@ static void smp_cross_call_avoidance(struct mm_struct *mm)
 void smp_flush_tlb_mm(struct mm_struct *mm)
 {
 	u32 ctx = mm->context & 0x1fff;
-	if(mm->cpu_vm_mask == (1UL << smp_processor_id())) {
-		goto local_flush_and_out;
-	} else if(mm == current->mm && mm->count == 1) {
-		smp_cross_call_avoidance(mm);
-	} else {
-		smp_cross_call(&xcall_flush_tlb_mm, ctx, 0, 0);
-	local_flush_and_out:
-		__flush_tlb_mm(ctx);
+
+	if(mm == current->mm) {
+		if(mm->cpu_vm_mask == (1UL << smp_processor_id()))
+			goto local_flush_and_out;
+		if(mm->count == 1)
+			return smp_cross_call_avoidance(mm);
 	}
+	smp_cross_call(&xcall_flush_tlb_mm, ctx, 0, 0);
+local_flush_and_out:
+	__flush_tlb_mm(ctx);
 }
 
 void smp_flush_tlb_range(struct mm_struct *mm, unsigned long start,
 			 unsigned long end)
 {
 	u32 ctx = mm->context & 0x1fff;
-	if(mm->cpu_vm_mask == (1UL << smp_processor_id())) {
-		goto local_flush_and_out;
-	} else if(mm == current->mm && mm->count == 1) {
-		smp_cross_call_avoidance(mm);
-	} else {
-		smp_cross_call(&xcall_flush_tlb_range, ctx, start, end);
-	local_flush_and_out:
-		__flush_tlb_range(ctx, start, end);
+
+	if(mm == current->mm) {
+		if(mm->cpu_vm_mask == (1UL << smp_processor_id()))
+			goto local_flush_and_out;
+		if(mm->count == 1)
+			return smp_cross_call_avoidance(mm);
 	}
+	smp_cross_call(&xcall_flush_tlb_range, ctx, start, end);
+local_flush_and_out:
+	__flush_tlb_range(ctx, start, end);
 }
 
 void smp_flush_tlb_page(struct vm_area_struct *vma, unsigned long page)
@@ -410,15 +395,15 @@ void smp_flush_tlb_page(struct vm_area_struct *vma, unsigned long page)
 	struct mm_struct *mm = vma->vm_mm;
 	u32 ctx = mm->context & 0x1fff;
 
-	if(mm->cpu_vm_mask == (1UL << smp_processor_id())) {
-		goto local_flush_and_out;
-	} else if(mm == current->mm && mm->count == 1) {
-		smp_cross_call_avoidance(mm);
-	} else {
-		smp_cross_call(&xcall_flush_tlb_page, ctx, page, 0);
-	local_flush_and_out:
-		__flush_tlb_page(ctx, page);
+	if(mm == current->mm) {
+		if(mm->cpu_vm_mask == (1UL << smp_processor_id()))
+			goto local_flush_and_out;
+		if(mm->count == 1)
+			return smp_cross_call_avoidance(mm);
 	}
+	smp_cross_call(&xcall_flush_tlb_page, ctx, page, 0);
+local_flush_and_out:
+	__flush_tlb_page(ctx, page);
 }
 
 static spinlock_t ticker_lock = SPIN_LOCK_UNLOCKED;

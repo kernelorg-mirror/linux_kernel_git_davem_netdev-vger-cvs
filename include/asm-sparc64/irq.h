@@ -1,4 +1,4 @@
-/* $Id: irq.h,v 1.4 1997-04-04 00:50:20 davem Exp $
+/* $Id: irq.h,v 1.5 1997-07-29 21:11:24 davem Exp $
  * irq.h: IRQ registers on the 64-bit Sparc.
  *
  * Copyright (C) 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -8,8 +8,6 @@
 #define _SPARC64_IRQ_H
 
 #include <linux/linkage.h>
-
-#include <asm/system.h>     /* For NCPUS */
 
 #define NR_IRQS    15
 
