@@ -11,7 +11,7 @@
 #define _FP_WFRACBITS_S		(_FP_WORKBITS + _FP_FRACBITS_S)
 #define _FP_WFRACXBITS_S	(_FP_W_TYPE_SIZE - _FP_WFRACBITS_S)
 #define _FP_EXPBITS_S		8
-#define _FP_EXPBIAS_S		126
+#define _FP_EXPBIAS_S		127
 #define _FP_EXPMAX_S		255
 #define _FP_QNANBIT_S		((_FP_W_TYPE)1 << (_FP_FRACBITS_S-2))
 #define _FP_IMPLBIT_S		((_FP_W_TYPE)1 << (_FP_FRACBITS_S-1))
