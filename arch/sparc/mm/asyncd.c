@@ -50,7 +50,10 @@ static void add_to_async_queue(int taskid,
 			       void (*callback)())
 {
   struct async_job *a = kmalloc(sizeof(*a),GFP_ATOMIC);
+
+#if CONFIG_AP1000
   if (!a) ap_panic("out of memory in asyncd\n");
+#endif
 
   a->next = NULL;
   a->taskid = taskid;
