@@ -1,4 +1,4 @@
-# $Id: Makefile,v 1.15 1996-02-25 06:49:11 davem Exp $
+# $Id: Makefile,v 1.16 1996-03-25 07:28:34 zaitcev Exp $
 # sparc/Makefile
 #
 # Makefile for the architecture dependent flags and dependencies on the
@@ -29,9 +29,6 @@ ARCHIVES := arch/sparc/kernel/kernel.o arch/sparc/mm/mm.o $(ARCHIVES)
 
 LIBS := $(TOPDIR)/lib/lib.a $(LIBS) $(TOPDIR)/arch/sparc/prom/promlib.a \
 	$(TOPDIR)/arch/sparc/lib/lib.a
-
-aoutimage: vmlinux
-	elftoaout -o aoutimage vmlinux
 
 archclean:
 	rm -f $(TOPDIR)/arch/sparc/boot/boot
