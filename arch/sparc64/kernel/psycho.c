@@ -1,4 +1,4 @@
-/* $Id: psycho.c,v 1.40 1998-04-04 16:38:54 ecd Exp $
+/* $Id: psycho.c,v 1.41 1998-04-05 09:25:04 ecd Exp $
  * psycho.c: Ultra/AX U2P PCI controller support.
  *
  * Copyright (C) 1997 David S. Miller (davem@caipfs.rutgers.edu)
@@ -16,6 +16,7 @@
 #undef PROM_DEBUG
 #undef FIXUP_REGS_DEBUG
 #undef FIXUP_IRQ_DEBUG
+#undef FIXUP_VMA_DEBUG
 
 #ifdef PROM_DEBUG
 #define dprintf	prom_printf
@@ -216,11 +217,9 @@ __initfunc(unsigned long sabre_init(int pnode, unsigned long memory_start))
 	dprintf("PCI: Found SABRE, main regs at %p\n", sabre->psycho_regs);
 #endif
 
-prom_printf("SABRE: cntl %016lx\n", sabre->psycho_regs->pci_a_control);
 	ctrl = sabre->psycho_regs->pci_a_control;
 	ctrl = (1UL << 36) | (1UL << 34) | (1UL << 21) | (1UL << 8) | 0x0fUL;
 	sabre->psycho_regs->pci_a_control = ctrl;
-prom_printf("SABRE: cntl %016lx\n", sabre->psycho_regs->pci_a_control);
 
 	/* Now map in PCI config space for entire SABRE. */
 	sabre->pci_config_space =
@@ -856,6 +855,18 @@ __initfunc(static void fill_in_pbm_cookies(struct pci_bus *pbus,
 		fill_in_pbm_cookies(pbus, pbm);
 }
 
+__initfunc(static void sabre_cookie_fillin(struct linux_psycho *sabre))
+{
+	struct pci_bus *pbus = sabre->pci_bus;
+
+	for(pbus = pbus->children; pbus; pbus = pbus->next) {
+		if (pbus->number == sabre->pbm_A.pci_first_busno)
+			pdev_cookie_fillin(&sabre->pbm_A, pbus->self);
+		else if (pbus->number == sabre->pbm_B.pci_first_busno)
+			pdev_cookie_fillin(&sabre->pbm_B, pbus->self);
+	}
+}
+
 /* Walk PROM device tree under PBM, looking for 'assigned-address'
  * properties, and recording them in pci_vma's linked in via
  * PBM->assignments.
@@ -945,6 +956,68 @@ __initfunc(static void assignment_walk_siblings(struct linux_pbm_info *pbm, int 
 
 static inline void record_assignments(struct linux_pbm_info *pbm)
 {
+	if (pbm->parent->pci_bus) {
+		/*
+		 * Disallow anything that is not in our IO/MEM map on SIMBA.
+		 */
+		struct pci_bus *pbus = pbm->parent->pci_bus;
+		struct pci_dev *pdev;
+		struct pci_vma *vp;
+		unsigned char map;
+		int bit;
+
+		for (pdev = pbus->devices; pdev; pdev = pdev->sibling) {
+			struct pcidev_cookie *pcp = pdev->sysdata;
+			if (!pcp) {
+				prom_printf("record_assignments: "
+					"no pcidev_cookie for pdev %02x\n",
+					pdev->devfn);
+				prom_halt();
+			}
+			if (pcp->pbm == pbm)
+				break;
+		}
+
+		if (!pdev) {
+			prom_printf("record_assignments: no pdev for PBM\n");
+			prom_halt();
+		}
+
+		pci_read_config_byte(pdev, APB_IO_ADDRESS_MAP, &map);
+#ifdef FIXUP_VMA_DEBUG
+		dprintf("%s: IO   %02x\n", __FUNCTION__, map);
+#endif
+		for (bit = 0; bit < 8; bit++) {
+			if (!(map & (1 << bit))) {
+				vp = pci_vma_alloc();
+				vp->start = (bit << 21);
+				vp->end = vp->start + (1 << 21);
+				vp->base_reg = APB_IO_ADDRESS_MAP;
+				pci_add_vma(pbm, vp, 1);
+#ifdef FIXUP_VMA_DEBUG
+				dprintf("%s: IO   prealloc vma [%08x,%08x]\n",
+					__FUNCTION__, vp->start, vp->end);
+#endif
+			}
+		}
+		pci_read_config_byte(pdev, APB_MEM_ADDRESS_MAP, &map);
+#ifdef FIXUP_VMA_DEBUG
+		dprintf("%s: MEM  %02x\n", __FUNCTION__, map);
+#endif
+		for (bit = 0; bit < 8; bit++) {
+			if (!(map & (1 << bit))) {
+				vp = pci_vma_alloc();
+				vp->start = (bit << 29);
+				vp->end = vp->start + (1 << 29);
+				vp->base_reg = APB_MEM_ADDRESS_MAP;
+				pci_add_vma(pbm, vp, 0);
+#ifdef FIXUP_VMA_DEBUG
+				dprintf("%s: MEM  prealloc vma [%08x,%08x]\n",
+					__FUNCTION__, vp->start, vp->end);
+#endif
+			}
+		}
+	}
 	assignment_walk_siblings(pbm, prom_getchild(pbm->prom_node));
 }
 
@@ -1623,6 +1696,9 @@ __initfunc(unsigned long pcibios_fixup(unsigned long memory_start, unsigned long
 	 * a pci_dev cookie (PBM+PROM_NODE, for pci_dev's).
 	 */
 	for (psycho = psycho_root; psycho; psycho = psycho->next) {
+		if (psycho->pci_bus)
+			sabre_cookie_fillin(psycho);
+
 		fill_in_pbm_cookies(&psycho->pbm_A.pci_bus,
 				    &psycho->pbm_A);
 		fill_in_pbm_cookies(&psycho->pbm_B.pci_bus,
