@@ -5,7 +5,7 @@
  *
  *		Implementation of the Transmission Control Protocol(TCP).
  *
- * Version:	$Id: tcp.c,v 1.147 1999-08-20 11:06:03 davem Exp $
+ * Version:	$Id: tcp.c,v 1.148 1999-08-23 05:16:11 davem Exp $
  *
  * Authors:	Ross Biro, <bir7@leland.Stanford.Edu>
  *		Fred N. van Kempen, <waltje@uWalt.NL.Mugnet.ORG>
@@ -1068,7 +1068,7 @@ static int tcp_recv_urg(struct sock * sk, int nonblock,
 static inline void tcp_eat_skb(struct sock *sk, struct sk_buff * skb)
 {
 	__skb_unlink(skb, &sk->receive_queue);
-	kfree_skb(skb);
+	__kfree_skb(skb);
 }
 
 /* Clean up the receive buffer for full frames taken by the user,

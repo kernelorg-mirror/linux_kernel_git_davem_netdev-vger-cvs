@@ -245,14 +245,6 @@ static int sock_map_fd(struct socket *sock)
 {
 	int fd;
 
-	/* 
-	   The functions called from here are not SMP safe.
-
-	   Lock kernel, think later...
-	 */
-
-	lock_kernel();
-
 	/*
 	 *	Find a file descriptor suitable for return to the user. 
 	 */
@@ -267,8 +259,10 @@ static int sock_map_fd(struct socket *sock)
 			goto out;
 		}
 
+		lock_kernel();
 		file->f_dentry = d_alloc_root(sock->inode);
 		if (!file->f_dentry) {
+			unlock_kernel();
 			put_filp(file);
 			put_unused_fd(fd);
 			fd = -ENOMEM;
@@ -280,6 +274,7 @@ static int sock_map_fd(struct socket *sock)
 		 * have to increment the count.
 		 */
 		sock->inode->i_count++;
+		unlock_kernel();
 
 		file->f_op = &socket_file_ops;
 		file->f_mode = 3;
@@ -290,7 +285,6 @@ static int sock_map_fd(struct socket *sock)
 	}
 
 out:
-	unlock_kernel();
 	return fd;
 }
 
