@@ -419,7 +419,7 @@ C_LABEL(sunos_sys_table):
 	.long C_LABEL(sys_mkdir)
 	.long C_LABEL(sys_rmdir)
 	.long C_LABEL(sys_ni_syscall)		/* utimes */
-	.long C_LABEL(sys_ni_syscall)
+	.long C_LABEL(sys_sigreturn)
 	.long C_LABEL(sys_ni_syscall)		/* adjtime -- 140 */
 	.long C_LABEL(sys_ni_syscall)		/* getpeername */
 	.long C_LABEL(sys_ni_syscall)		/* gethostid */
@@ -454,7 +454,7 @@ C_LABEL(sunos_sys_table):
 	.long C_LABEL(sys_ni_syscall)		/* shmsys */
 	.long C_LABEL(sys_ni_syscall)		/* auditsys */
 	.long C_LABEL(sys_ni_syscall)		/* rfssys */
-	.long C_LABEL(sys_getdents)
+	.long C_LABEL(sunos_getdents)
 	.long C_LABEL(sys_setsid)		/* 175 */
 	.long C_LABEL(sys_fchdir)
 	.long C_LABEL(sys_ni_syscall)		/* fchroot */

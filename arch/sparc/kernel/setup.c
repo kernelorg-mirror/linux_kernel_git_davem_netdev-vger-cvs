@@ -1,5 +1,5 @@
 /*
- *  linux/arch/alpha/kernel/setup.c
+ *  linux/arch/sparc/kernel/setup.c
  *
  *  Copyright (C) 1995  David S. Miller (davem@caip.rutgers.edu)
  */
@@ -32,8 +32,6 @@
 #include <asm/traps.h>
 #include <asm/vaddrs.h>
 #include <asm/kdebug.h>
-
-extern unsigned long probe_devices(unsigned long);
 
 /*
  * Gcc is hard to keep happy ;-)
@@ -116,7 +114,7 @@ boot_flags_init(char *commands)
 				halt();
 				break;
 			default:
-				prom_printf("boot_flags_init: Unknown boot arg (-%c)\n",
+				printk("boot_flags_init: Unknown boot arg (-%c)\n",
 				       commands[i+1]);
 				break;
 			};
@@ -125,16 +123,16 @@ boot_flags_init(char *commands)
 			   commands[i+2]=='d' && commands[i+3]=='b' &&
 			   commands[i+4]=='=' && commands[i+5]=='t' &&
 			   commands[i+6]=='t' && commands[i+7]=='y') {
-				prom_printf("KGDB: Using serial line /dev/tty%c for "
-					    "session\n", commands[i+8]);
+				printk("KGDB: Using serial line /dev/tty%c for "
+				       "session\n", commands[i+8]);
 				boot_flags |= BOOTME_KGDB;
 				if(commands[i+8]=='a')
 					rs_kgdb_hook(0);
 				else if(commands[i+8]=='b')
 					rs_kgdb_hook(1);
 				else {
-					prom_printf("KGDB: whoops bogon tty line "
-						    "requested, disabling session\n");
+					printk("KGDB: whoops bogon tty line "
+					       "requested, disabling session\n");
 					boot_flags &= (~BOOTME_KGDB);
 				}
 			}
@@ -149,24 +147,19 @@ boot_flags_init(char *commands)
  * physical memory probe as on the alpha.
  */
 
-extern void register_console(void (*proc)(const char *));
 extern void load_mmu(void);
 extern int prom_probe_memory(void);
-extern void probe_mmu(int node);
 extern void probe_vac(void);
 extern void get_idprom(void);
-extern void srmmu_patch_fhandlers(void);
-extern unsigned int prom_iface_vers, end_of_phys_memory, phys_bytes_of_ram;
+extern unsigned int end_of_phys_memory;
 extern char cputypval;
-extern unsigned long start, end, etext, edata;
+extern unsigned long start, end, bootup_kstack;
 
 
 char sparc_command_line[256];  /* Should be enough */
 enum sparc_cpu sparc_cpu_model;
 
 struct tt_entry *sparc_ttable;
-
-/* #define DEBUG_CMDLINE */
 
 void setup_arch(char **cmdline_p,
 	unsigned long * memory_start_p, unsigned long * memory_end_p)
@@ -185,27 +178,27 @@ void setup_arch(char **cmdline_p,
 	if(!strcmp(&cputypval,"sun4d")) { sparc_cpu_model=sun4d; }
 	if(!strcmp(&cputypval,"sun4e")) { sparc_cpu_model=sun4e; }
 	if(!strcmp(&cputypval,"sun4u")) { sparc_cpu_model=sun4u; }
-	prom_printf("ARCH: ");
+	printk("ARCH: ");
 	switch(sparc_cpu_model)
 	  {
 	  case sun4c:
-		  prom_printf("SUN4C\n");
+		  printk("SUN4C\n");
 		  probe_vac();
 		  break;
           case sun4m:
-		  prom_printf("SUN4M\n");
+		  printk("SUN4M\n");
 		  break;
 	  case sun4d:
-		  prom_printf("SUN4D\n");
+		  printk("SUN4D\n");
 		  break;
 	  case sun4e:
-		  prom_printf("SUN4E\n");
+		  printk("SUN4E\n");
 		  break;
 	  case sun4u:
-		  prom_printf("SUN4U\n");
+		  printk("SUN4U\n");
 		  break;
 	  default:
-		  prom_printf("UNKNOWN!\n");
+		  printk("UNKNOWN!\n");
 		  break;
 	  };
 
@@ -219,12 +212,11 @@ void setup_arch(char **cmdline_p,
 	 */
 	if((boot_flags&BOOTME_DEBUG) && (linux_dbvec!=0) && 
 	   ((*(short *)linux_dbvec) != -1)) {
-		prom_printf("Booted under KADB. Syncing trap table.\n");
+		printk("Booted under KADB. Syncing trap table.\n");
 		(*(linux_dbvec->teach_debugger))();
 	}
 
 	if((boot_flags & BOOTME_KGDB)) {
-		prom_printf("Entering KGDB debugger session...\n");
 		set_debug_traps();
 		breakpoint();
 	}
@@ -239,12 +231,12 @@ void setup_arch(char **cmdline_p,
 	total = prom_probe_memory();
 	*memory_start_p = (((unsigned long) &end));
 
-	prom_printf("Physical Memory: %d bytes (in hex %08lx)\n", (int) total,
+	printk("Physical Memory: %d bytes (in hex %08lx)\n", (int) total,
 		    (unsigned long) total);
 
 	for(i=0; sp_banks[i].num_bytes != 0; i++) {
 #if 0
-		prom_printf("Bank %d:  base 0x%x  bytes %d\n", i,
+		printk("Bank %d:  base 0x%x  bytes %d\n", i,
 			    (unsigned int) sp_banks[i].base_addr, 
 			    (int) sp_banks[i].num_bytes);
 #endif
@@ -254,11 +246,8 @@ void setup_arch(char **cmdline_p,
 	/* Set prom sync hook pointer */
 	prom_setsync(prom_sync_me);
 
-	init_task.mm->start_code = PAGE_OFFSET;
-	init_task.mm->end_code = PAGE_OFFSET + (unsigned long) &etext;
-	init_task.mm->end_data = PAGE_OFFSET + (unsigned long) &edata;
-	init_task.mm->brk = PAGE_OFFSET + (unsigned long) &end;
-	init_task.mm->mmap->vm_page_prot = PAGE_SHARED;
+	/* Due to stack alignment restrictions and assumptions... */
+	init_task.kernel_stack_page = (unsigned long) &bootup_kstack;
 
 	*memory_end_p = (end_of_phys_memory + PAGE_OFFSET);
 

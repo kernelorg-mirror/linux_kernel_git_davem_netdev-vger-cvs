@@ -11,8 +11,6 @@
 #include <asm/contregs.h>
 #include <asm/winmacro.h>
 
-	/* AIEEE, this code is scary! */
-
 #define t_psr     l0
 #define t_pc      l1
 #define t_npc     l2
@@ -20,25 +18,15 @@
 #define twin_tmp1 l4
 #define twin_tmp2 l5
 #define twin_tmp3 l6
-#define nwinm1    l7
 
 	/* 7 WINDOW SPARC PATCH INSTRUCTIONS */
 	.globl	rtrap_7win_patch1, rtrap_7win_patch2, rtrap_7win_patch3
 	.globl	rtrap_7win_patch4, rtrap_7win_patch5
-rtrap_7win_patch1:
-	srl	%t_wim, 0x6, %l5
-
-rtrap_7win_patch2:
-	and	%l5, 0x7f, %l5
-
-rtrap_7win_patch3:
-	srl	%g1, 7, %g2
-
-rtrap_7win_patch4:
-	srl	%g2, 6, %g2
-
-rtrap_7win_patch5:
-	and	%g1, 0x7f, %g1
+rtrap_7win_patch1:	srl	%t_wim, 0x6, %twin_tmp2
+rtrap_7win_patch2:	and	%twin_tmp2, 0x7f, %twin_tmp2
+rtrap_7win_patch3:	srl	%g1, 7, %g2
+rtrap_7win_patch4:	srl	%g2, 6, %g2
+rtrap_7win_patch5:	and	%g1, 0x7f, %g1
 	/* END OF PATCH INSTRUCTIONS */
 
 	/* We need to check for a few things which are:
@@ -56,201 +44,117 @@ rtrap_7win_patch5:
 	.globl	ret_trap_entry, rtrap_patch1, rtrap_patch2
 	.globl	rtrap_patch3, rtrap_patch4, rtrap_patch5
 ret_trap_entry:
-	/* If we trapped from kernel, skip all these tests. */
-	/* Caller has executed 'andcc %t_psr, PSR_PS, %g0' */
-	bne	ret_trap_kernel
-	mov	2, %g1
-
-resched_p:
 	sethi	%hi(C_LABEL(need_resched)), %twin_tmp1
 	ld	[%twin_tmp1 + %lo(C_LABEL(need_resched))], %twin_tmp2
-
-	sethi	%hi(C_LABEL(current)), %twin_tmp1
-	ld	[%twin_tmp1 + %lo(C_LABEL(current))], %twin_tmp1
+	LOAD_CURRENT(twin_tmp1)
 
 	cmp	%twin_tmp2, 0x0
 	be	signal_p
-	sethi	%hi(C_LABEL(init_task)), %twin_tmp3
+	nop
 
 	call	C_LABEL(schedule)
 	nop
 
-	/* Try to return again... */
+	/* Try to return again... We are a different process,
+	 * most likely so load and then check if going back
+	 * to user or kernel this time.
+	 */
 	b	ret_trap_entry
 	nop
 
 signal_p:
 	/* No signals for swapper. */
+	sethi	%hi(C_LABEL(init_task)), %twin_tmp3
 	or	%twin_tmp3, %lo(C_LABEL(init_task)), %twin_tmp3
 	cmp	%twin_tmp3, %twin_tmp1
-	ld	[%twin_tmp1 + TASK_SIGNAL], %twin_tmp2
-	be	ret_trap_user
-	ld	[%twin_tmp1 + TASK_BLOCKED], %twin_tmp3
-
-	andncc	%twin_tmp2, %twin_tmp3, %twin_tmp2
-	be	ret_trap_user
-	add	%sp, STACKFRAME_SZ, %o1	! pt_regs ptr
-
-	call	C_LABEL(do_signal)
-	mov	%twin_tmp2, %o0		! oldmask
-
-ret_trap_user:
-	/* Check if the user wants an AST trap. */
-	sethi	%hi(C_LABEL(current)), %twin_tmp1
-	ld	[%twin_tmp1 + %lo(C_LABEL(current))], %twin_tmp2
-	ld	[%twin_tmp2 + THREAD_TSS_FLAGS], %twin_tmp1
-	srl	%twin_tmp1, 31, %twin_tmp1
-	andcc	%twin_tmp1, 0x1, %twin_tmp1
-	be,a	ret_trap_noast
-	ld	[%twin_tmp2 + THREAD_W_SAVED], %twin_tmp1
-
-	/* Do the AST thing... */
-	wr	%l0, 0x0, %psr		/* I HATE SPARC */
-	wr	%l0, PSR_ET, %psr	/* ENGINEERS    */
-	WRITE_PAUSE
-
-	call	C_LABEL(do_ast)
-	add	%sp, STACKFRAME_SZ, %o0	
-
-	b	ret_trap_entry		! try things again
+	be	ret_trap_continue
 	nop
 
-ret_trap_noast:
-	orcc	%g0, %twin_tmp1, %g0
-	be,a	ret_trap_nobufwins
-	ld	[%twin_tmp2 + THREAD_UMASK], %twin_tmp1
+	ld	[%twin_tmp1 + TASK_SIGNAL], %twin_tmp2
+	ld	[%twin_tmp1 + TASK_BLOCKED], %twin_tmp3
+	andncc	%twin_tmp2, %twin_tmp3, %twin_tmp2
+	be	ret_trap_continue
+	nop
 
-	wr	%l0, 0x0, %psr
-	wr	%l0, PSR_ET, %psr
+	mov	%twin_tmp2, %o0		! oldmask
+	add	%sp, STACKFRAME_SZ, %o1	! pt_regs ptr
+	call	C_LABEL(do_signal)
+	nop
+
+	/* Fall through... */
+ret_trap_continue:
+	ld	[%sp + STACKFRAME_SZ + PT_PSR], %t_psr
+	andcc	%t_psr, PSR_PS, %g0
+	bne	ret_trap_kernel
+	nop
+
+ret_trap_user:
+	LOAD_CURRENT(twin_tmp2)
+	ld	[%twin_tmp2 + THREAD_W_SAVED], %twin_tmp1
+	orcc	%g0, %twin_tmp1, %g0
+	be	ret_trap_nobufwins
+	nop
+
+	wr	%t_psr, 0x0, %psr
+	wr	%t_psr, PSR_ET, %psr
 	WRITE_PAUSE
 
-	call	C_LABEL(do_bad_user_rett)
+	call	C_LABEL(do_bad_user_save_from_rtt)
 	add	%sp, STACKFRAME_SZ, %o0
 
 	b	ret_trap_entry
 	nop
 
 ret_trap_nobufwins:
-	/* Load up the user's out registers */
-	ldd	[%sp + STACKFRAME_SZ + PT_I0], %i0
-	ldd	[%sp + STACKFRAME_SZ + PT_I2], %i2
-	ldd	[%sp + STACKFRAME_SZ + PT_I4], %i4
-	ldd	[%sp + STACKFRAME_SZ + PT_I6], %i6
+		/* Load up the user's out registers so we can pull
+		 * a window from the stack, if necessary.
+		 */
+		LOAD_PT_INS(sp)
 
-	/* If there are already live user windows in the
-	 * set we can return from trap safely.
-	 */
-	orcc	%g0, %twin_tmp1, %g0
-	bne	ret_trap_userwins_ok
-	ld	[%sp + STACKFRAME_SZ + PT_PC], %t_pc
+		/* If there are already live user windows in the
+		 * set we can return from trap safely.
+		 */
+		ld	[%twin_tmp2 + THREAD_UMASK], %twin_tmp1
+		orcc	%g0, %twin_tmp1, %g0
+		bne	ret_trap_userwins_ok
+		nop
 	
-	/* Calculate new %wim, we have to pull a register
-	 * window from the users stack.
-	 */
-	rd	%wim, %t_wim
-	sll	%t_wim, 0x1, %l4
-rtrap_patch1:
-	srl	%t_wim, 0x7, %l5		! patched on 7win Sparcs
-	or	%l5, %l4, %l5
-rtrap_patch2:
-	and	%l5, 0xff, %l5			! patched on 7win Sparcs
+		/* Calculate new %wim, we have to pull a register
+		 * window from the users stack.
+		 */
+		rd	%wim, %t_wim
+		sll	%t_wim, 0x1, %twin_tmp1
+rtrap_patch1:	srl	%t_wim, 0x7, %twin_tmp2
+		or	%twin_tmp2, %twin_tmp1, %twin_tmp2
+rtrap_patch2:	and	%twin_tmp2, 0xff, %twin_tmp2
 
-	wr	%l5, 0x0, %wim
-	WRITE_PAUSE
+		wr	%twin_tmp2, 0x0, %wim
+		WRITE_PAUSE
 
-	/* Here comes the architecture specific branch to the
-	 * user stack checking routine for return from traps.
-	 */
-	b	C_LABEL(sun4c_rett_stackchk)
-	andcc	%fp, 0x7, %g0	
+				/* Here comes the architecture specific 
+				 * branch to the user stack checking routine
+				 * for return from traps.
+				 */
+				.globl	C_LABEL(rtrap_mmu_patchme)
+C_LABEL(rtrap_mmu_patchme):	b	C_LABEL(sun4c_rett_stackchk)
+				andcc	%fp, 0x7, %g0	
 
 ret_trap_userwins_ok:
-	sethi	%hi(C_LABEL(current)), %twin_tmp1
-	ld	[%twin_tmp1 + %lo(C_LABEL(current))], %twin_tmp1
+	LOAD_CURRENT(twin_tmp1)
 	ld	[%twin_tmp1 + THREAD_TSS_FLAGS], %twin_tmp2
+	ld	[%sp + STACKFRAME_SZ + PT_PC], %t_pc
 	ld	[%sp + STACKFRAME_SZ + PT_NPC], %t_npc
 	or	%t_pc, %t_npc, %g2
 	andcc	%g2, 0x3, %g0
 	bne	ret_trap_unaligned_pc
 	nop
 
-	andcc	%twin_tmp2, TSS_FLAGS_CLEANWINS, %g0
-	be,a	ret_trap_user_noclean
+	LOAD_PT_YREG(sp, g1)
+	LOAD_PT_GLOBALS(sp)
+
 	wr	%t_psr, 0x0, %psr
-
-	rd	%wim, %g2
-	wr	%g0, 0x0, %wim		! round and round we go...
 	WRITE_PAUSE
 
-	mov	%l0, %g3
-	ba	ret_trap_doclean_loop
-	save	%g0, %g0, %g0
-
-ret_trap_doclean:
-	or	%g0, %g0, %l1
-	or	%g0, %g0, %l2
-	or	%g0, %g0, %l3
-	or	%g0, %g0, %l4
-	or	%g0, %g0, %l5
-	or	%g0, %g0, %l6
-	or	%g0, %g0, %l7
-	or	%g0, %g0, %o0
-	or	%g0, %g0, %o1
-	or	%g0, %g0, %o2
-	or	%g0, %g0, %o3
-	or	%g0, %g0, %o4
-	or	%g0, %g0, %o5
-	or	%g0, %g0, %o6
-	or	%g0, %g0, %o7
-
-	save	%g0, %g0, %g0
-
-ret_trap_doclean_loop:
-	rd	%psr, %g1
-	srl	%g2, %g1, %g1
-	andcc	%g1, 0x1, %g0
-	be,a	ret_trap_doclean
-	or	%g0, %g0, %l0
-
-	wr	%g3, 0x0, %psr
-	WRITE_PAUSE
-
-	wr	%g2, 0x0, %wim
-	WRITE_PAUSE
-
-	ld	[%sp + STACKFRAME_SZ + PT_Y], %g1
-	wr	%g1, 0x0, %y
-	ld	[%sp + STACKFRAME_SZ + PT_G1], %g1
-	ldd	[%sp + STACKFRAME_SZ + PT_G2], %g2
-	ldd	[%sp + STACKFRAME_SZ + PT_G4], %g4
-	ldd	[%sp + STACKFRAME_SZ + PT_G6], %g6
-	mov	%t_pc, %o6
-	mov	%t_npc, %o7
-	or	%g0, %g0, %l0
-	or	%g0, %g0, %l1
-	or	%g0, %g0, %l2
-	or	%g0, %g0, %l3
-	or	%g0, %g0, %l4
-	or	%g0, %g0, %l5
-	or	%g0, %g0, %l6
-	or	%g0, %g0, %l7
-	or	%g0, %g0, %o0
-	or	%g0, %g0, %o1
-	or	%g0, %g0, %o2
-	or	%g0, %g0, %o3
-	or	%g0, %g0, %o4
-	or	%g0, %g0, %o5
-	jmp	%o6
-	rett	%o7
-
-ret_trap_user_noclean:
-	WRITE_PAUSE
-	ld	[%sp + STACKFRAME_SZ + PT_Y], %g1
-	wr	%g1, 0x0, %y
-	ld	[%sp + STACKFRAME_SZ + PT_G1], %g1
-	ldd	[%sp + STACKFRAME_SZ + PT_G2], %g2
-	ldd	[%sp + STACKFRAME_SZ + PT_G4], %g4
-	ldd	[%sp + STACKFRAME_SZ + PT_G6], %g6
 	jmp	%t_pc
 	rett	%t_npc
 	
@@ -258,63 +162,58 @@ ret_trap_unaligned_pc:
 	add	%sp, STACKFRAME_SZ, %o0
 	ld	[%sp + STACKFRAME_SZ + PT_PC], %o1
 	ld	[%sp + STACKFRAME_SZ + PT_NPC], %o2
-	call	C_LABEL(do_memaccess_unaligned)
 	ld	[%sp + STACKFRAME_SZ + PT_PSR], %o3
 
+	wr	%t_psr, 0x0, %psr
+	wr	%t_psr, PSR_ET, %psr
+	WRITE_PAUSE
+
+	call	C_LABEL(do_memaccess_unaligned)
+	nop
+
+	b	ret_trap_entry
+	nop
+
 ret_trap_kernel:
-	wr	%t_psr, 0x0, %psr
-	WRITE_PAUSE
+		wr	%t_psr, 0x0, %psr
+		WRITE_PAUSE
 
-	/* Will the rett land us in the invalid window? */
-	/* Done by caller: mov 0x2, %g1 */
-	sll	%g1, %t_psr, %g1
-rtrap_patch3:
-	srl	%g1, 8, %g2	! patched on 7win Sparcs
-	or	%g1, %g2, %g1
-	rd	%wim, %g2
-	andcc	%g2, %g1, %g0
-	be	1f		! Nope, just return from the trap
-	wr	%t_psr, 0x0, %psr
+		/* Will the rett land us in the invalid window? */
+		mov	2, %g1
+		sll	%g1, %t_psr, %g1
+rtrap_patch3:	srl	%g1, 8, %g2
+		or	%g1, %g2, %g1
+		rd	%wim, %g2
+		andcc	%g2, %g1, %g0
+		be	1f		! Nope, just return from the trap
+		nop
 
-	/* We have to grab a window before returning. */
-	sll	%g2, 0x1, %g1
-rtrap_patch4:
-	srl	%g2, 7,  %g2	! patched on 7win Sparcs
-	or	%g1, %g2, %g1
-rtrap_patch5:
-	and	%g1, 0xff, %g1	! patched on 7win Sparcs
+		/* We have to grab a window before returning. */
+		sll	%g2, 0x1, %g1
+rtrap_patch4:	srl	%g2, 7,  %g2
+		or	%g1, %g2, %g1
+rtrap_patch5:	and	%g1, 0xff, %g1
 
-	wr	%g1, 0x0, %wim
-	WRITE_PAUSE
+		wr	%g1, 0x0, %wim
+		WRITE_PAUSE
 
-	restore	%g0, %g0, %g0
+		restore	%g0, %g0, %g0
 
-	LOAD_WINDOW(sp)
+		LOAD_WINDOW(sp)
 
-	b	2f
-	save	%g0, %g0, %g0
+		save	%g0, %g0, %g0
 
+		/* Reload the entire frame in case this is from a
+		 * kernel system call or whatever...
+		 */
 1:
-	WRITE_PAUSE
-2:
-	/* Reload the entire frame in case this is from a
-	 * kernel system call or whatever...
-	 */
-	ld	[%sp + STACKFRAME_SZ + PT_Y], %g1
-	wr	%g1, 0x0, %y
-	ldd	[%sp + STACKFRAME_SZ + PT_I0], %i0
-	ldd	[%sp + STACKFRAME_SZ + PT_I2], %i2
-	ldd	[%sp + STACKFRAME_SZ + PT_I4], %i4
-	ldd	[%sp + STACKFRAME_SZ + PT_I6], %i6
-	ld	[%sp + STACKFRAME_SZ + PT_G1], %g1
-	ldd	[%sp + STACKFRAME_SZ + PT_G2], %g2
-	ldd	[%sp + STACKFRAME_SZ + PT_G4], %g4
-	ldd	[%sp + STACKFRAME_SZ + PT_G6], %g6
-	ld	[%sp + STACKFRAME_SZ + PT_PC], %t_pc
-	ld	[%sp + STACKFRAME_SZ + PT_NPC], %t_npc
+		LOAD_PT_ALL(sp, t_psr, t_pc, t_npc, g1)
 
-	jmp	%t_pc
-	rett	%t_npc
+		wr	%t_psr, 0x0, %psr
+		WRITE_PAUSE
+
+		jmp	%t_pc
+		rett	%t_npc
 
 ret_trap_user_stack_is_bolixed:
 	wr	%t_wim, 0x0, %wim
@@ -336,11 +235,12 @@ C_LABEL(sun4c_rett_stackchk):
 	be	1f
 	and	%fp, 0xfff, %g1		! delay slot
 
-	b,a	ret_trap_user_stack_is_bolixed
+	b	ret_trap_user_stack_is_bolixed
+	nop
 
 	/* See if we have to check the sanity of one page or two */
 1:
-	add	%g1, 0x38, %g1
+	add	%g1, 38, %g1
 	sra	%fp, 29, %g2
 	add	%g2, 0x1, %g2
 	andncc	%g2, 0x1, %g2
@@ -348,12 +248,15 @@ C_LABEL(sun4c_rett_stackchk):
 	andncc	%g1, 0xff8, %g0
 
 	/* %sp is in vma hole, yuck */
-	b,a	ret_trap_user_stack_is_bolixed
+	b	ret_trap_user_stack_is_bolixed
+	nop
 
 1:
 	be	sun4c_rett_onepage	/* Only one page to check */
 	lda	[%fp] ASI_PTE, %g2
+
 sun4c_rett_twopages:
+	add	%fp, 0x38, %g1
 	sra	%g1, 29, %g2
 	add	%g2, 0x1, %g2
 	andncc	%g2, 0x1, %g2
@@ -361,7 +264,8 @@ sun4c_rett_twopages:
 	lda	[%g1] ASI_PTE, %g2
 
 	/* Second page is in vma hole */
-	b,a	ret_trap_user_stack_is_bolixed
+	b	ret_trap_user_stack_is_bolixed
+	nop
 
 1:
 	srl	%g2, 29, %g2
@@ -370,22 +274,28 @@ sun4c_rett_twopages:
 	lda	[%fp] ASI_PTE, %g2
 
 	/* Second page has bad perms */
-	b,a	ret_trap_user_stack_is_bolixed
+	b	ret_trap_user_stack_is_bolixed
+	nop
 
 sun4c_rett_onepage:
 	srl	%g2, 29, %g2
 	andcc	%g2, 0x4, %g0
-	bne,a	1f
-	restore	%g0, %g0, %g0
+	bne	1f
+	nop
 
 	/* A page had bad page permissions, losing... */
-	b,a	ret_trap_user_stack_is_bolixed
+	b	ret_trap_user_stack_is_bolixed
+	nop
 
 	/* Whee, things are ok, load the window and continue. */
 1:
+	restore	%g0, %g0, %g0
+
 	LOAD_WINDOW(sp)
-	b	ret_trap_userwins_ok
+
 	save	%g0, %g0, %g0
+	b	ret_trap_userwins_ok
+	nop
 
 	.globl	C_LABEL(sun4c_rett_stackchk)
 C_LABEL(srmmu_rett_stackchk):

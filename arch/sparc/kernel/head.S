@@ -274,12 +274,14 @@ C_LABEL(clock_reg_addr):	.skip	(PAGE_SIZE*5)
 C_LABEL(int_reg_addr):		.skip	(PAGE_SIZE*5)
 
 	.globl C_LABEL(bootup_stack)
+	.globl C_LABEL(bootup_kstack)
 	.globl C_LABEL(pg0)
 	.globl C_LABEL(empty_bad_page)
 	.globl C_LABEL(empty_bad_page_table)
 	.globl C_LABEL(empty_zero_page)
 	.globl C_LABEL(swapper_pg_dir)
 C_LABEL(bootup_stack):			.skip 0x1000
+C_LABEL(bootup_kstack):			.skip 0x1000
 C_LABEL(swapper_pg_dir):		.skip 0x1000
 C_LABEL(pg0):				.skip 0x1000
 C_LABEL(empty_bad_page):		.skip 0x1000
@@ -701,10 +703,6 @@ got_prop:
 		nop
 
 sun4m_init:
-/* P3: I just do not know what to do here. But I do know that ASI_CONTROL
- * will not serve on sun4m. Also I do not want to smash the current MMU
- * setup until we call paging_init().
- */
 
 /* Ok, the PROM could have done funny things and apple cider could still
  * be sitting in the fault status/address registers.  Read them all to
@@ -712,17 +710,23 @@ sun4m_init:
  */
 /* This sucks, aparently this makes Vikings call prom panic, will fix later */
 
-		set	(0x40000000), %o1
-		rd	%psr, %o0
-		andcc	%o0, %o1, %g0
-		bne	sun4c_continue_boot	! quick hack
+		rd	%psr, %o1
+		srl	%o1, 28, %o1		! Get a type of the CPU
+
+		subcc	%o1, 4, %g0		! TI: Viking or MicroSPARC
+		be	sun4c_continue_boot
 		nop
 
-clr_srmmu_fregs:
 		set	AC_M_SFSR, %o0
 		lda	[%o0] ASI_M_MMUREGS, %g0
 		set	AC_M_SFAR, %o0
 		lda	[%o0] ASI_M_MMUREGS, %g0
+
+		/* Fujitsu MicroSPARC-II has no asynchronous flavors of FARs */
+		subcc	%o1, 0, %g0
+		be	sun4c_continue_boot
+		nop
+
 		set	AC_M_AFSR, %o0
 		lda	[%o0] ASI_M_MMUREGS, %g0
 		set	AC_M_AFAR, %o0
@@ -804,14 +808,10 @@ sun4c_continue_boot:
 
 
 		/* Nop out one save and one restore in the save state code
-		 * and system call entry if this is a seven window Sparc.
+		 * if this is a seven window Sparc.
 		 */
 		set	NOP_INSN, %g6
 		/* patch 1 */
-		set	nop7, %g5
-		st	%g6, [%g5]
-		st	%g6, [%g5 + 0x4]
-		/* patch 2 */
 		set	rnop7, %g5
 		st	%g6, [%g5]
 		st	%g6, [%g5 + 0x4]
@@ -849,6 +849,10 @@ sun4c_continue_boot:
 		PATCH_INSN(rtrap_7win_patch3, rtrap_patch3)
 		PATCH_INSN(rtrap_7win_patch4, rtrap_patch4)
 		PATCH_INSN(rtrap_7win_patch5, rtrap_patch5)
+
+		/* Patch for context switches... */
+		PATCH_INSN(switch_7win_patch1, switch_patch1)
+		PATCH_INSN(switch_7win_patch2, switch_patch2)
 
 2:		
 		sethi	%hi( C_LABEL(nwindows) ), %g4

@@ -69,11 +69,11 @@
  */
 
 #define _SUN4C_PFN_MASK       0x0000ffff    /* just the page frame number */
-#define _SUN4C_MMU_MASK       0xffff0000    /* just the non-page pte bits */
+#define _SUN4C_MMU_MASK       0xf3800000    /* just the non-page pte bits */
 
 /* The following are for pgd/pmd's */
 #define _SUN4C_PGD_PFN_MASK   0x00ffffff    /* bits to hold page tables address */
-#define _SUN4C_PGD_MMU_MASK   0xff000000    /* pgd/pfn protection bits          */
+#define _SUN4C_PGD_MMU_MASK   0xf3000000    /* pgd/pfn protection bits          */
 #define _SUN4C_PGD_PAGE_SHIFT 8             /* bits to shift to obtain address  */
 
 /* We want the swapper not to swap out page tables, thus dirty and writable

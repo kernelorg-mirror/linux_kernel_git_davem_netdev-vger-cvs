@@ -220,3 +220,85 @@ asmlinkage int sunos_sigblock(int blk_mask)
 	current->blocked |= blk_mask & _BLOCKABLE;
 	return old;
 }
+
+/* SunOS getdents is very similar to the newer Linux (iBCS2 compliant)    */
+/* getdents system call, the format of the structure just has a different */
+/* layout (d_off+d_ino instead of d_ino+d_off) */
+struct sunos_dirent {
+    long           d_off;
+    unsigned long  d_ino;
+    unsigned short d_reclen;
+    unsigned short d_namlen;
+    char           *d_name;
+};
+
+struct sunos_dirent_callback {
+    struct sunos_dirent *current;
+    struct sunos_dirent *previous;
+    int count;
+    int error;
+};
+
+#define NAME_OFFSET(de) ((int) ((de)->d_name - (char *) (de)))
+#define ROUND_UP(x) (((x)+sizeof(long)-1) & ~(sizeof(long)-1))
+
+static int sunos_filldir(void * __buf, const char * name, int namlen, off_t offset, ino_t ino)
+{
+	struct sunos_dirent_callback * buf = (struct sunos_dirent_callback *)__buf;
+	struct sunos_dirent * dirent = buf->previous;
+	int reclen = ROUND_UP(NAME_OFFSET(dirent) + ((namlen + 1) & ~3));
+
+	buf->error = -EINVAL;	/* only used if we fail.. */
+	/* XXX Is this the right thing to return?  Possibly SunOS binaries
+	 * XXX expect EFAULT instead?  Investigate...
+	 */
+	if (reclen > buf->count)
+		return -EINVAL;
+	if (dirent)
+		put_user(offset, &dirent->d_off);
+	dirent = buf->current;
+	buf->previous = dirent;
+	put_user(ino, &dirent->d_ino);
+	put_user(strlen (name), &dirent->d_namlen);
+	put_user(reclen, &dirent->d_reclen);
+	memcpy_tofs(dirent->d_name, name, namlen);
+	/* As per SunOS manpage, we must pad to 4 byte boundry. */
+	do {
+		put_user(0, dirent->d_name + namlen++);
+	} while(namlen & 3);
+
+	((char *) dirent) += reclen;
+	buf->current = dirent;
+	buf->count -= reclen;
+	return 0;
+}
+
+asmlinkage int sunos_getdents(unsigned int fd, void * dirent, int count)
+{
+	struct file * file;
+	struct sunos_dirent * lastdirent;
+	struct sunos_dirent_callback buf;
+	int error;
+
+	if (fd >= NR_OPEN || !(file = current->files->fd[fd]))
+		return -EBADF;
+	if (!file->f_op || !file->f_op->readdir)
+		return -ENOTDIR;
+	if(verify_area(VERIFY_WRITE, dirent, count))
+		return -EFAULT;
+	if(count < (sizeof(struct sunos_dirent) + 255))
+		return -EINVAL;
+
+	buf.current = (struct sunos_dirent *) dirent;
+	buf.previous = NULL;
+	buf.count = count;
+	buf.error = 0;
+	error = file->f_op->readdir(file->f_inode, file, &buf, sunos_filldir);
+	if (error < 0)
+		return error;
+	lastdirent = buf.previous;
+	if (!lastdirent)
+		return buf.error;
+	put_user(file->f_pos, &lastdirent->d_off);
+	return count - buf.count;
+}

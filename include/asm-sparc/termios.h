@@ -5,6 +5,37 @@
 
 #include <asm/ioctl.h>
 
+struct sgttyb {
+	char	sg_ispeed;
+	char	sg_ospeed;
+	char	sg_erase;
+	char	sg_kill;
+	short	sg_flags;
+};
+
+struct tchars {
+	char	t_intrc;
+	char	t_quitc;
+	char	t_startc;
+	char	t_stopc;
+	char	t_eofc;
+	char	t_brkc;
+};
+
+struct ltchars {
+	char	t_suspc;
+	char	t_dsuspc;
+	char	t_rprntc;
+	char	t_flushc;
+	char	t_werasc;
+	char	t_lnextc;
+};
+
+struct sunos_ttysize {
+	int st_lines;   /* Lines on the terminal */
+	int st_columns; /* Columns on the terminal */
+};
+
 /* Big T */
 #define TCGETA		_IOR('T', 1, struct termio)
 #define TCSETA		_IOW('T', 2, struct termio)
@@ -29,22 +60,22 @@
 #define TIOCSETD	_IOW('t', 1, int)
 #define TIOCHPCL        _IO('t', 2) /* SunOS Specific */
 #define TIOCMODG        _IOR('t', 3, int) /* SunOS Specific */
-#define TIOCMODG        _IOW('t', 4, int) /* SunOS Specific */
-#define TIOCGETP        _IOR('t', 8, struct sunos_sgttyp) /* SunOS Specific */
-#define TIOCSETP        _IOW('t', 9, struct sunos_sgttyp) /* SunOS Specific */
-#define TIOCSETN        _IOW('t', 10, struct sunos_sgttyb) /* SunOS Specific */
+#define TIOCMODS        _IOW('t', 4, int) /* SunOS Specific */
+#define TIOCGETP        _IOR('t', 8, struct sgttyb) /* SunOS Specific */
+#define TIOCSETP        _IOW('t', 9, struct sgttyb) /* SunOS Specific */
+#define TIOCSETN        _IOW('t', 10, struct sgttyb) /* SunOS Specific */
 #define TIOCEXCL	_IO('t', 13)
 #define TIOCNXCL	_IO('t', 14)
 #define TIOCFLUSH       _IOW('t', 16, int) /* SunOS Specific */
-#define TIOCSETC        _IOW('t', 17, struct sunos_tchars) /* SunOS Specific */
-#define TIOCGETC        _IOR('t', 18, struct sunos_tchars) /* SunOS Specific */
+#define TIOCSETC        _IOW('t', 17, struct tchars) /* SunOS Specific */
+#define TIOCGETC        _IOR('t', 18, struct tchars) /* SunOS Specific */
 #define TIOCTCNTL       _IOW('t', 32, int) /* SunOS Specific */
 #define TIOCSIGNAL      _IOW('t', 33, int) /* SunOS Specific */
 #define TIOCSETX        _IOW('t', 34, int) /* SunOS Specific */
 #define TIOCGETX        _IOR('t', 35, int) /* SunOS Specific */
 #define TIOCCONS	_IO('t', 36)
 #define TIOCSSIZE       _IOW('t', 37, struct sunos_ttysize) /* SunOS Specific */
-#define TIOCSSIZE       _IOR('t', 38, struct sunos_ttysize) /* SunOS Specific */
+#define TIOCGSIZE       _IOR('t', 38, struct sunos_ttysize) /* SunOS Specific */
 #define TIOCGSOFTCAR	_IOR('t', 100, int)
 #define TIOCSSOFTCAR	_IOW('t', 101, int)
 #define TIOCUCNTL       _IOW('t', 102, int) /* SunOS Specific */
@@ -61,8 +92,8 @@
 #define TIOCNOTTY	_IO('t', 113)
 #define TIOCSTI		_IOW('t', 114, char)
 #define TIOCOUTQ	_IOR('t', 115, int)
-#define TIOCGLTC        _IOR('t', 116, struct sunos_ltchars) /* SunOS Specific */
-#define TIOCSLTC        _IOW('t', 117, struct sunos_ltchars) /* SunOS Specific */
+#define TIOCGLTC        _IOR('t', 116, struct ltchars) /* SunOS Specific */
+#define TIOCSLTC        _IOW('t', 117, struct ltchars) /* SunOS Specific */
 #define TIOCSPGRP	_IOW('t', 118, int)
 #define TIOCGPGRP	_IOR('t', 119, int)
 #define TIOCCDTR        _IO('t', 120) /* SunOS Specific */
@@ -115,39 +146,6 @@ struct winsize {
 	unsigned short ws_col;
 	unsigned short ws_xpixel;
 	unsigned short ws_ypixel;
-};
-
-/* ICk! */
-struct sunos_ttysize {
-	int st_lines;   /* Lines on the terminal */
-	int st_columns; /* Columns on the terminal */
-};
-
-/* Double ICK! */
-struct sunos_tchars {
-	char st_intrc;
-	char st_quitc;
-	char st_startc;
-	char st_stopc;
-	char st_eofc;
-	char st_brkc;
-};
-
-struct sunos_ltchars {
-	char sl_suspc;
-	char sl_dsuspc;
-	char sl_rprntc;
-	char sl_flushc;
-	char sl_werasc;
-	char sl_lnextc;
-};
-
-struct sunos_sgttyb {
-	char ss_ispeed;
-	char ss_ospeed;
-	char ss_erase;
-	char ss_kill;
-	char ss_flags;
 };
 
 #define NCC 8

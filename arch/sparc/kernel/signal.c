@@ -11,15 +11,18 @@
 #include <linux/wait.h>
 #include <linux/ptrace.h>
 #include <linux/unistd.h>
+#include <linux/mm.h>
 
 #include <asm/segment.h>
+#include <asm/bitops.h>
+#include <asm/ptrace.h>
 
 #define _S(nr) (1<<((nr)-1))
 
 #define _BLOCKABLE (~(_S(SIGKILL) | _S(SIGSTOP)))
 
 asmlinkage int sys_waitpid(pid_t pid, unsigned long *stat_addr, int options);
-asmlinkage int do_signal(unsigned long oldmask, struct pt_regs * regs, struct switch_stack *ssptr);
+asmlinkage int do_signal(unsigned long oldmask, struct pt_regs * regs);
 
 /*
  * atomically swap in the new signal mask, and wait for a signal.
@@ -35,44 +38,167 @@ asmlinkage int sys_sigsuspend(int restart, unsigned long oldmask, unsigned long 
 	while (1) {
 		current->state = TASK_INTERRUPTIBLE;
 		schedule();
-		if (do_signal(mask, regs, 0x0))
+		if (do_signal(mask, regs))
 			return -EINTR;
 	}
 }
 
-asmlinkage int sys_sigreturn(unsigned long __unused)
+extern unsigned long nwindows;
+
+asmlinkage void do_sigreturn(struct pt_regs *regs)
 {
-	printk("sys_sigreturn: duh I don't know what to do\n");
-	halt();
-	return 0;
+	int wsvd;
+	struct sigcontext_struct *scptr =
+		(struct sigcontext_struct *) regs->u_regs[UREG_I0];
+
+	/* Check sanity of the user arg. */
+	if(verify_area(VERIFY_READ, scptr, sizeof(struct sigcontext_struct)) ||
+	   (((unsigned long) scptr)) & 0x3 ||
+	   ((scptr->sigc_pc | scptr->sigc_npc) & 3))
+		do_exit(SIGSEGV);
+	flush_user_windows();
+	/* XXX Sig stack stuff goes here... XXX */
+	current->blocked = scptr->sigc_mask & _BLOCKABLE;
+	regs->pc = scptr->sigc_pc;
+	regs->npc = scptr->sigc_npc;
+	regs->u_regs[UREG_FP] = scptr->sigc_sp;
+	regs->u_regs[UREG_I0] = scptr->sigc_o0;
+	regs->u_regs[UREG_G1] = scptr->sigc_g1;
+	regs->psr &= PSR_ICC;
+	regs->psr = (scptr->sigc_psr & PSR_ICC);
+	/* Make sure user is not trying to fool us. */
+	if((scptr->sigc_oswins + current->tss.w_saved) > nwindows)
+		/* No way... */
+		current->tss.w_saved = 0;
+	else {
+		/* Ok, copy them back over. */
+		wsvd = current->tss.w_saved;
+		memcpy(&current->tss.rwbuf_stkptrs[wsvd],
+		       &scptr->sigc_spbuf[0],
+		       sizeof(unsigned long) * scptr->sigc_oswins);
+		memcpy(&current->tss.reg_window[wsvd],
+		       &scptr->sigc_wbuf[0],
+		       sizeof(struct reg_window) & scptr->sigc_oswins);
+		current->tss.w_saved = (wsvd + scptr->sigc_oswins);
+	}
+	return;
+}
+
+/* I love register windows... */
+static inline void
+do_magic_sparc_stuff(void)
+{
+	unsigned long sp, window;
+	int this_win;
+
+	flush_user_windows();
+	if((this_win = current->tss.w_saved)!=0)
+		while(--this_win >= 0) {
+			sp = current->tss.rwbuf_stkptrs[this_win];
+			window = (unsigned long)
+				&current->tss.reg_window[this_win];
+			if((sp & 7) ||
+			   verify_area(VERIFY_WRITE, (char *)sp,
+				       sizeof(struct reg_window)))
+				continue;
+
+			memcpy((char *)sp, (char *)window, sizeof(struct reg_window));
+			current->tss.w_saved--;
+			if((current->tss.w_saved - this_win) != 0)
+				memcpy(&current->tss.reg_window[this_win],
+				       &current->tss.reg_window[this_win+1],
+				       ((current->tss.w_saved - this_win) *
+					sizeof(struct reg_window)));
+		}
+	return;
 }
 
 /*
- * Set up a signal frame... Make the stack look the way SunOS/NetBSD
- * expects it to look.
+ * Set up a signal frame... Make the stack look the way SunOS
+ * expects it to look which is basically:
+ *
+ * ---------------------------------- <-- %sp at signal time
+ * Struct sigcontext
+ * Signal address
+ * Ptr to sigcontext area above
+ * Signal code
+ * The signal number itself
+ * One register window
+ * ---------------------------------- <-- New %sp
  */
+struct do_the_nasty {
+	struct reg_window sig_window;
+	int sig_num;
+	int sig_code;
+	struct sigcontext_struct *sig_scptr;
+	int sig_address;
+	struct sigcontext_struct sig_context;
+};
+
 static inline void
 setup_frame(struct sigaction * sa, struct sigcontext_struct ** fp, unsigned long pc,
-	    struct pt_regs * regs, struct switch_stack *ssptr, int signr,
-	    unsigned long oldmask)
+	    struct pt_regs * regs, int signr, unsigned long oldmask)
 {
-#if 0
-	int i;
-#endif
+	struct do_the_nasty *dtnp;
 	struct sigcontext_struct *sc;
+	int window = 0;
 
-	printk("setup_frame: duh I don't know what to do\n");
-	halt();
-
-	sc = *fp;
-	sc--;
-
-#if 0
-	/* Verify the switch stack area of the user... */
-	if(verify_area(VERIFY_WRITE, sc, sizeof(*sc)))
-		do_exit(SIGSEGV);
-#endif
-
+	dtnp = (struct do_the_nasty *) *fp;
+	dtnp--;
+	sc = &dtnp->sig_context;
+	if(verify_area(VERIFY_WRITE, dtnp, sizeof(*dtnp)) ||
+	   (((unsigned long) dtnp) & 7) ||
+	   (((unsigned long) dtnp) >= KERNBASE)) {
+		printk("%s [%d]: User has trashed signal stack\n",
+		       current->comm, current->pid);
+		printk("sigstack ptr %p handler at pc<%08lx> for sig<%d>\n",
+		       dtnp, pc, signr);
+		show_regs(regs);
+		/* Don't change signal code and address, so that
+		 * post mortem debuggers can have a look.
+		 */
+		current->sigaction[SIGILL-1].sa_handler = NULL;
+		current->blocked &= ~(1<<(SIGILL-1));
+		send_sig(SIGILL,current,1);
+		return;
+	}
+	*fp = (struct sigcontext_struct *) dtnp;
+	do_magic_sparc_stuff();
+	/* XXX Ack, should support this some day. XXX */
+	sc->sigc_onstack = 0; /* XXX */
+	sc->sigc_mask = oldmask;
+	sc->sigc_sp = regs->u_regs[UREG_FP];
+	sc->sigc_pc = regs->pc;
+	sc->sigc_npc = regs->npc;
+	sc->sigc_psr = regs->psr;
+	sc->sigc_g1 = regs->u_regs[UREG_G1];
+	sc->sigc_o0 = regs->u_regs[UREG_I0];
+	sc->sigc_oswins = current->tss.w_saved;
+	if(current->tss.w_saved)
+		for(window = 0; window < current->tss.w_saved; window++) {
+			sc->sigc_spbuf[window] =
+				(char *)current->tss.rwbuf_stkptrs[window];
+			memcpy(&sc->sigc_wbuf[window],
+			       &current->tss.reg_window[window],
+			       sizeof(struct reg_window));
+		}
+	else
+		memcpy((char *)regs->u_regs[UREG_FP], dtnp, sizeof(struct reg_window));
+	current->tss.w_saved = 0; /* So process is allowed to execute. */
+	dtnp->sig_num = signr;
+	if(signr == SIGSEGV ||
+	   signr == SIGILL ||
+	   signr == SIGFPE ||
+	   signr == SIGBUS ||
+	   signr == SIGEMT) {
+		dtnp->sig_code = current->tss.sig_desc;
+		dtnp->sig_address = current->tss.sig_address;
+	} else {
+		dtnp->sig_code = 0;
+		dtnp->sig_address = 0;
+	}
+	dtnp->sig_scptr = sc;
+	
 	return;
 }
 
@@ -85,10 +211,97 @@ setup_frame(struct sigaction * sa, struct sigcontext_struct ** fp, unsigned long
  * the kernel can handle, and then we build all the user-level signal handling
  * stack-frames in one go after that.
  */
-asmlinkage int do_signal(unsigned long oldmask, struct pt_regs * regs,
-			 struct switch_stack *ssptr)
+asmlinkage int do_signal(unsigned long oldmask, struct pt_regs * regs)
 {
-	printk("do_signal: Don't know how to do this yet...\n");
-	halt();
+	unsigned long mask = ~current->blocked;
+	unsigned long handler_signal = 0;
+	struct sigcontext_struct *frame = NULL;
+	unsigned long pc = 0;
+	unsigned long signr;
+	struct sigaction *sa;
+
+	while ((signr = current->signal & mask) != 0) {
+		signr = ffz(~signr);
+		clear_bit(signr, &current->signal);
+		sa = current->sigaction + signr;
+		signr++;
+		if((current->flags & PF_PTRACED) && signr != SIGKILL) {
+			current->exit_code = signr;
+			current->state = TASK_STOPPED;
+			notify_parent(current);
+			schedule();
+			if(!(signr = current->exit_code))
+				continue;
+			current->exit_code = 0;
+			if(signr == SIGSTOP)
+				continue;
+			if(_S(signr) & current->blocked) {
+				current->signal |= _S(signr);
+				continue;
+			}
+			sa = current->sigaction + signr - 1;
+		}
+		if(sa->sa_handler == SIG_IGN) {
+			if(signr != SIGCHLD)
+				continue;
+			while(sys_waitpid(-1,NULL,WNOHANG) > 0);
+			continue;
+		}
+		if(sa->sa_handler == SIG_DFL) {
+			if(current->pid == 1)
+				continue;
+			switch(signr) {
+			case SIGCONT: case SIGCHLD: case SIGWINCH:
+				continue;
+
+			case SIGSTOP: case SIGTSTP: case SIGTTIN: case SIGTTOU:
+				if(current->flags & PF_PTRACED)
+					continue;
+				current->state = TASK_STOPPED;
+				current->exit_code = signr;
+				if(!(current->p_pptr->sigaction[SIGCHLD-1].sa_flags &
+				     SA_NOCLDSTOP))
+					notify_parent(current);
+				schedule();
+				continue;
+
+			case SIGQUIT: case SIGILL: case SIGTRAP:
+			case SIGABRT: case SIGFPE: case SIGSEGV:
+				if(current->binfmt && current->binfmt->core_dump) {
+					if(current->binfmt->core_dump(signr, regs))
+						signr |= 0x80;
+				}
+				/* fall through */
+			default:
+				current->signal |= _S(signr & 0x7f);
+				do_exit(signr);
+			}
+		}
+		/* OK, we're invoking a handler. */
+		handler_signal |= 1 << (signr - 1);
+		mask &= ~sa->sa_mask;
+	}
+	if(!handler_signal)
+		return 0;
+	pc = regs->pc;
+	frame = (struct sigcontext_struct *) regs->u_regs[UREG_FP];
+	signr = 1;
+	sa = current->sigaction;
+	for(mask = 1; mask; sa++, signr++, mask += mask) {
+		if(mask > handler_signal)
+			break;
+		if(!(mask & handler_signal))
+			continue;
+		setup_frame(sa, &frame, pc, regs, signr, oldmask);
+		pc = (unsigned long) sa->sa_handler;
+		if(sa->sa_flags & SA_ONESHOT)
+			sa->sa_handler = NULL;
+		current->blocked |= sa->sa_mask;
+		oldmask |= sa->sa_mask;
+	}
+	regs->u_regs[UREG_FP] = (unsigned long) frame;
+	regs->pc = pc;
+	regs->npc = pc + 4;
+
 	return 1;
 }

@@ -68,34 +68,26 @@
 	 * with the following instruction.
 	 */
 	.globl	fnwin_patch1_7win, fnwin_patch2_7win
-fnwin_patch1_7win:
-	srl	%t_wim, 6, %twin_tmp2
-
-fnwin_patch2_7win:
-	and	%twin_tmp1, 0x7f, %twin_tmp1
+fnwin_patch1_7win:	srl	%t_wim, 6, %twin_tmp2
+fnwin_patch2_7win:	and	%twin_tmp1, 0x7f, %twin_tmp1
 	/* END OF PATCH INSTRUCTIONS */
 
 	.globl	fill_window_entry, fnwin_patch1, fnwin_patch2
 fill_window_entry:
-
 	/* LOCATION: Window 'T' */
 
 	/* Compute what the new %wim is going to be if we retrieve
 	 * the proper window off of the stack.
 	 */
-fnwin_patch1:
-	srl	%t_wim, 7, %twin_tmp2	! patched on 7win Sparcs
-	sll	%t_wim, 1, %twin_tmp1
-	or	%twin_tmp1, %twin_tmp2, %twin_tmp1
-fnwin_patch2:
-	and	%twin_tmp1, 0xff, %twin_tmp1	! patched on 7win Sparcs
+fnwin_patch1:	srl	%t_wim, 7, %twin_tmp2
+		sll	%t_wim, 1, %twin_tmp1
+		or	%twin_tmp1, %twin_tmp2, %twin_tmp1
+fnwin_patch2:	and	%twin_tmp1, 0xff, %twin_tmp1
 
-	/* Now store it and branch conditionally based upon where
-	 * we have trapped from (ie. user or kernel).
-	 */
-	wr	%twin_tmp1, 0x0, %wim	/* Make window 'I' invalid */
-	WRITE_PAUSE
+		wr	%twin_tmp1, 0x0, %wim	/* Make window 'I' invalid */
+		WRITE_PAUSE
 
+	andcc	%t_psr, PSR_PS, %g0
 	be	fwin_from_user
 	restore	%g0, %g0, %g0		/* Restore to window 'O' */
 
@@ -127,22 +119,20 @@ fwin_from_kernel:
 
 	jmp	%t_pc
 	rett	%t_npc
-	/* We are done... */
 
 fwin_from_user:
 	/* LOCATION: Window 'O' */
 
 	restore	%g0, %g0, %g0		/* Restore to window 'W' */
 
-	.globl	C_LABEL(fwin_mmu_patchme)
-C_LABEL(fwin_mmu_patchme):
 	/* LOCATION: Window 'W' */
 
 	/* Branch to the architecture specific stack validation
 	 * routine.  They can be found below...
 	 */
-	b	C_LABEL(sun4c_fwin_stackchk)
-	andcc	%sp, 0x7, %g0
+				.globl	C_LABEL(fwin_mmu_patchme)
+C_LABEL(fwin_mmu_patchme):	b	C_LABEL(sun4c_fwin_stackchk)
+				andcc	%sp, 0x7, %g0
 
 fwin_user_stack_is_bolixed:
 	/* LOCATION: Window 'W' */
@@ -156,12 +146,8 @@ fwin_user_stack_is_bolixed:
 	add	%l5, (PAGE_SIZE - TRACEREG_SZ - STACKFRAME_SZ), %l5
 
 	/* Store globals into pt_regs frame. */
-	st	%g1, [%l5 + STACKFRAME_SZ + PT_G1]
-	std	%g2, [%l5 + STACKFRAME_SZ + PT_G2]
-	std	%g4, [%l5 + STACKFRAME_SZ + PT_G4]
-	std	%g6, [%l5 + STACKFRAME_SZ + PT_G6]
-	rd	%y, %g3
-	st	%g3, [%l5 + STACKFRAME_SZ + PT_Y]
+	STORE_PT_GLOBALS(l5)
+	STORE_PT_YREG(l5, g3)
 
 	/* Save kernel %sp in global while we change windows */
 	mov	%l5, %g2
@@ -178,26 +164,19 @@ fwin_user_stack_is_bolixed:
 
 	mov	%g2, %sp		/* Jump onto kernel %sp being held */
 
-	std	%i0, [%sp + STACKFRAME_SZ + PT_I0]
-	std	%i2, [%sp + STACKFRAME_SZ + PT_I2]
-	std	%i4, [%sp + STACKFRAME_SZ + PT_I4]
-	std	%i6, [%sp + STACKFRAME_SZ + PT_I6]
-	std	%t_psr, [%sp + STACKFRAME_SZ + PT_PSR]
-	st	%t_npc, [%sp + STACKFRAME_SZ + PT_NPC]
+	/* Build rest of pt_regs. */
+	STORE_PT_INS(sp)
+	STORE_PT_PRIV(sp, t_psr, t_pc, t_npc, t_wim)
 
 	/* re-set trap time %wim value */
 	wr	%t_wim, 0x0, %wim
 
-	/* Sneak it into pt_regs stack frame */
-	st	%t_wim, [%sp + STACKFRAME_SZ + PT_WIM]
-
 	/* Fix users window mask and buffer save count. */
 	mov	0x1, %g5
 	sll	%g5, %g3, %g5
-	sethi	%hi(C_LABEL(current)), %twin_tmp1
-	ld	[%twin_tmp1 + %lo(C_LABEL(current))], %twin_tmp1
+	LOAD_CURRENT(twin_tmp1)
 	st	%g5, [%twin_tmp1 + THREAD_UMASK]	! one live user window still
-	st	%g0, [%twin_tmp1 + THREAD_W_SAVED]	! no uwins in the buffer
+	st	%g0, [%twin_tmp1 + THREAD_W_SAVED]	! no windows in the buffer
 
 	wr	%t_psr, PSR_ET, %psr			! enable traps
 	WRITE_PAUSE
@@ -218,14 +197,7 @@ fwin_user_stack_is_ok:
 	/* The users stack area is kosher and mapped, load the
 	 * window and fall through to the finish up routine.
 	 */
-	/* Done by caller: ldd	[%sp + RW_L0], %l0 */
-	ldd	[%sp + RW_L2], %l2
-	ldd	[%sp + RW_L4], %l4
-	ldd	[%sp + RW_L6], %l6
-	ldd	[%sp + RW_I0], %i0
-	ldd	[%sp + RW_I2], %i2
-	ldd	[%sp + RW_I4], %i4
-	ldd	[%sp + RW_I6], %i6
+	LOAD_WINDOW(sp)
 
 	/* Round and round she goes... */
 	save	%g0, %g0, %g0		/* Save to window 'O' */
@@ -237,48 +209,11 @@ fwin_user_stack_is_ok:
 fwin_user_finish_up:
 	/* LOCATION: Window 'T' */
 
-	/* Check if the user wants it's windows to be clean for it.
-	 * We check this in the tss for this process, we are in the
-	 * trap window (the next window the process will 'save' to)
-	 * and thus take the opportunity to clean the local registers
-	 * in there.  We cannot touch any of the registers we have
-	 * just loaded, the user expects them to be as they were
-	 * beforehand.
-	 */
-	sethi	%hi(C_LABEL(current)), %twin_tmp1
-fwin_user_finish_up_entry2:		! fill the delay slots
-	ld	[%twin_tmp1 + %lo(C_LABEL(current))], %twin_tmp1
-	ld	[%twin_tmp1 + THREAD_TSS_FLAGS], %twin_tmp1
-	andcc	%twin_tmp1, TSS_FLAGS_CLEANWINS, %g0
-	be	fwin_noclean
 	wr	%t_psr, 0x0, %psr
-
-
-	/* Place the return pc and npc into a safe place and
-	 * zero out the locals.
-	 */
-	WRITE_PAUSE
-
-	mov	%t_pc, %o6
-	mov	%t_npc, %o7
-
-	or	%g0, %g0, %l0
-	or	%g0, %g0, %l1
-	or	%g0, %g0, %l2
-	or	%g0, %g0, %l3
-	or	%g0, %g0, %l4
-	or	%g0, %g0, %l5
-
-	jmp	%o6
-	rett	%o7
-	/* We are done... */
-
-fwin_noclean:
 	WRITE_PAUSE	
 
 	jmp	%t_pc
 	rett	%t_npc
-	/* We are done... */
 
 	/* Here come the architecture specific checks for stack.
 	 * mappings.  Note that unlike the window overflow handler
@@ -312,7 +247,8 @@ C_LABEL(sun4c_fwin_stackchk):
 	be	1f
 	and	%sp, 0xfff, %l0		! delay slot
 
-	b,a	fwin_user_stack_is_bolixed
+	b	fwin_user_stack_is_bolixed
+	nop
 
 	/* See if we have to check the sanity of one page or two */
 1:
@@ -323,19 +259,22 @@ C_LABEL(sun4c_fwin_stackchk):
 	be	1f
 	andncc	%l0, 0xff8, %g0
 
-	b,a	fwin_user_stack_is_bolixed	/* %sp is in vma hole, yuck */
+	b	fwin_user_stack_is_bolixed	/* %sp is in vma hole, yuck */
+	nop
 
 1:
 	be	sun4c_fwin_onepage	/* Only one page to check */
 	lda	[%sp] ASI_PTE, %l1
 sun4c_fwin_twopages:
+	add	%sp, 38, %l0
 	sra	%l0, 29, %l5
 	add	%l5, 0x1, %l5
 	andncc	%l5, 0x1, %l5
 	be	1f
 	lda	[%l0] ASI_PTE, %l1
 
-	b,a	fwin_user_stack_is_bolixed	/* Second page is in vma hole */
+	b	fwin_user_stack_is_bolixed	/* Second page is in vma hole */
+	nop
 
 1:
 	srl	%l1, 29, %l1
@@ -343,16 +282,18 @@ sun4c_fwin_twopages:
 	bne	sun4c_fwin_onepage
 	lda	[%sp] ASI_PTE, %l1	
 
-	b,a	fwin_user_stack_is_bolixed	/* Second page has bad perms */
+	b	fwin_user_stack_is_bolixed	/* Second page has bad perms */
+	nop
 
 sun4c_fwin_onepage:
 	srl	%l1, 29, %l1
 	andcc	%l1, 0x4, %g0
-	bne,a	fwin_user_stack_is_ok
-	ldd	[%sp + RW_L0], %l0		! fill them slots
+	bne	fwin_user_stack_is_ok
+	nop
 
 	/* A page had bad page permissions, losing... */
-	b,a	fwin_user_stack_is_bolixed
+	b	fwin_user_stack_is_bolixed
+	nop
 
 	.globl	C_LABEL(srmmu_fwin_stackchk)
 C_LABEL(srmmu_fwin_stackchk):
@@ -401,6 +342,7 @@ C_LABEL(srmmu_fwin_stackchk):
 	lda	[%twin_tmp2] ASI_M_MMUREGS, %twin_tmp2	! read fault status
 	andcc	%twin_tmp2, 0x2, %g0			! did fault occur?
 	be	fwin_user_finish_up_entry2
-	sethi	%hi(C_LABEL(current)), %twin_tmp1	! fill the slot
+	nop
 
-	b,a	fwin_user_stack_is_bolixed	! oh well
+	b	fwin_user_stack_is_bolixed	! oh well
+	nop

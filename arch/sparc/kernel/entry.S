@@ -340,6 +340,9 @@ floppy_dosoftint:
 	.globl bad_trap_handler
 bad_trap_handler:
 	SAVE_ALL
+	wr	%l0, PSR_ET, %psr
+	WRITE_PAUSE
+
 	mov	%l7, %o0		! trap number
 	mov	%l0, %o1		! psr
 	call	C_LABEL(do_hw_interrupt)
@@ -507,6 +510,8 @@ soft_irq_entry:
 bad_instruction:
 	SAVE_ALL
 	wr	%l0, PSR_ET, %psr		! re-enable traps
+	WRITE_PAUSE
+
 	add	%sp, STACKFRAME_SZ, %o0
 	mov	%l1, %o1
 	mov	%l2, %o2
@@ -519,6 +524,8 @@ bad_instruction:
 priv_instruction:
 	SAVE_ALL
 	wr	%l0, PSR_ET, %psr
+	WRITE_PAUSE
+
 	add	%sp, STACKFRAME_SZ, %o0
 	mov	%l1, %o1
 	mov	%l2, %o2
@@ -533,6 +540,8 @@ priv_instruction:
 mna_handler:
 	SAVE_ALL
 	wr	%l0, PSR_ET, %psr		! re-enable traps
+	WRITE_PAUSE
+
 	add	%sp, STACKFRAME_SZ, %o0
 	mov	%l1, %o1
 	mov	%l2, %o2
@@ -547,6 +556,8 @@ mna_handler:
 fpd_trap_handler:
 	SAVE_ALL
 	wr	%l0, PSR_ET, %psr		! re-enable traps
+	WRITE_PAUSE
+
 	add	%sp, STACKFRAME_SZ, %o0
 	mov	%l1, %o1
 	mov	%l2, %o2
@@ -561,6 +572,8 @@ fpd_trap_handler:
 fpe_trap_handler:
 	SAVE_ALL
 	wr	%l0, PSR_ET, %psr		! re-enable traps
+	WRITE_PAUSE
+
 	add	%sp, STACKFRAME_SZ, %o0
 	mov	%l1, %o1
 	mov	%l2, %o2
@@ -575,6 +588,8 @@ fpe_trap_handler:
 do_tag_overflow:
 	SAVE_ALL
 	wr	%l0, PSR_ET, %psr		! re-enable traps
+	WRITE_PAUSE
+
 	add	%sp, STACKFRAME_SZ, %o0
 	mov	%l1, %o1
 	mov	%l2, %o2
@@ -589,6 +604,8 @@ do_tag_overflow:
 do_watchpoint:
 	SAVE_ALL
 	wr	%l0, PSR_ET, %psr		! re-enable traps
+	WRITE_PAUSE
+
 	add	%sp, STACKFRAME_SZ, %o0
 	mov	%l1, %o1
 	mov	%l2, %o2
@@ -603,6 +620,8 @@ do_watchpoint:
 do_reg_access:
 	SAVE_ALL
 	wr	%l0, PSR_ET, %psr		! re-enable traps
+	WRITE_PAUSE
+
 	add	%sp, STACKFRAME_SZ, %o0
 	mov	%l1, %o1
 	mov	%l2, %o2
@@ -617,6 +636,8 @@ do_reg_access:
 do_cp_disabled:
 	SAVE_ALL
 	wr	%l0, PSR_ET, %psr		! re-enable traps
+	WRITE_PAUSE
+
 	add	%sp, STACKFRAME_SZ, %o0
 	mov	%l1, %o1
 	mov	%l2, %o2
@@ -631,6 +652,8 @@ do_cp_disabled:
 do_bad_flush:
 	SAVE_ALL
 	wr	%l0, PSR_ET, %psr		! re-enable traps
+	WRITE_PAUSE
+
 	add	%sp, STACKFRAME_SZ, %o0
 	mov	%l1, %o1
 	mov	%l2, %o2
@@ -645,6 +668,8 @@ do_bad_flush:
 do_cp_exception:
 	SAVE_ALL
 	wr	%l0, PSR_ET, %psr		! re-enable traps
+	WRITE_PAUSE
+
 	add	%sp, STACKFRAME_SZ, %o0
 	mov	%l1, %o1
 	mov	%l2, %o2
@@ -659,6 +684,8 @@ do_cp_exception:
 do_hw_divzero:
 	SAVE_ALL
 	wr	%l0, PSR_ET, %psr		! re-enable traps
+	WRITE_PAUSE
+
 	add	%sp, STACKFRAME_SZ, %o0
 	mov	%l1, %o1
 	mov	%l2, %o2
@@ -694,6 +721,7 @@ setcc_trap_handler:
 	or	%l4, %l0, %l4	! or them in... mix mix mix
 	wr	%l4, 0x0, %psr	! set new %psr
 	WRITE_PAUSE		! TI scumbags...
+
 	jmp	%l2		! advance over trap instruction
 	rett	%l2 + 0x4	! like this...
 
@@ -708,6 +736,7 @@ linux_trap_nmi:
 	ldub	[%l5 + %lo(C_LABEL(interrupt_enable))], %l6
 	andn	%l6, INTS_ENAB, %l6
 	stb	%l6, [%l5 + %lo(C_LABEL(interrupt_enable))]
+
 	/* Now it is safe to re-enable traps without recursion. */
 	wr	%l0, PSR_ET, %psr
 	WRITE_PAUSE
@@ -740,6 +769,7 @@ sparc_fault:
 	rd	%tbr, %o1
 	wr	%l0, PSR_ET, %psr
 	WRITE_PAUSE
+
 	call	C_LABEL(do_sparc_fault)
 	add	%sp, STACKFRAME_SZ, %o0
 	RESTORE_ALL
@@ -761,14 +791,7 @@ do_switch_stack:
 	sub	%sp, SWSTACK_SZ, %sp
 
 	/* First load up the stack frame locals and ins */
-	std	%l0, [%sp + RW_L0]	/* locals... */
-	std	%l2, [%sp + RW_L2]
-	std	%l4, [%sp + RW_L4]
-	std	%l6, [%sp + RW_L6]
-	std	%i0, [%sp + RW_I0]	/* ins... */
-	std	%i2, [%sp + RW_I2]
-	std	%i4, [%sp + RW_I4]
-	std	%i6, [%sp + RW_I6]
+	STORE_WINDOW(sp)
 
 	/* Now, switch_stack */
 	std	%g2, [%sp + STACKFRAME_SZ + SS_PSR]	! save %psr, %pc
@@ -790,14 +813,7 @@ do_switch_stack:
 	.globl	undo_switch_stack
 undo_switch_stack:
 	/* First unload the ins and locals */
-	ldd	[%sp + RW_L0], %l0	/* locals... */
-	ldd	[%sp + RW_L2], %l2
-	ldd	[%sp + RW_L4], %l4
-	ldd	[%sp + RW_L6], %l6
-	ldd	[%sp + RW_I0], %i0	/* ins... */
-	ldd	[%sp + RW_I2], %i2
-	ldd	[%sp + RW_I4], %i4
-	ldd	[%sp + RW_I6], %i6
+	LOAD_WINDOW(sp)
 
 	/* Now the switch_stack stuff */
 	ldd	[%sp + STACKFRAME_SZ + SS_PSR], %g2	! load %psr, %pc
@@ -833,6 +849,22 @@ C_LABEL(sys_sigreturn):
 	.align 4
 	.globl C_LABEL(sys_fork)
 C_LABEL(sys_fork):
+	/* First, flush all user windows. */
+	save	%sp, -STACKFRAME_SZ, %sp
+	save	%sp, -STACKFRAME_SZ, %sp
+	save	%sp, -STACKFRAME_SZ, %sp
+	save	%sp, -STACKFRAME_SZ, %sp
+	save	%sp, -STACKFRAME_SZ, %sp
+	save	%sp, -STACKFRAME_SZ, %sp
+	save	%sp, -STACKFRAME_SZ, %sp
+	restore
+	restore
+	restore
+	restore
+	restore
+	restore
+	restore
+
 	/* Load up pt_regs arg to do_fork before we change %sp */
 	add	%sp, STACKFRAME_SZ, %o2	/* arg3: pt_regs ptr */
 
@@ -845,7 +877,7 @@ C_LABEL(sys_fork):
 	rd	%wim, %g5
 	
 	/* Ugh, magic numbers go away ;-( */
-	mov	0x111, %o0	/* arg1: (COPYVM | SIGCHLD) */
+	mov	0x114, %o0	/* arg1: (COPYVM | SIGCHLD) */
 	call	C_LABEL(do_fork)
 	mov	%fp, %o1	/* arg2: User Stack Ptr */
 
@@ -870,45 +902,9 @@ linux_sparc_syscall:
 	rd	%wim, %l3
 	SAVE_ALL
 
-	/* Turn on traps, turn interrupts off. */
-	or	%l0, PSR_PIL, %l5
-	wr	%l5, 0x0, %psr
-	wr	%l5, PSR_ET, %psr
-	WRITE_PAUSE
-	
-	.globl nop7
-	/* Flush windows */
-	save	%sp, -STACKFRAME_SZ, %sp
-	save	%sp, -STACKFRAME_SZ, %sp
-	save	%sp, -STACKFRAME_SZ, %sp
-	save	%sp, -STACKFRAME_SZ, %sp
-	save	%sp, -STACKFRAME_SZ, %sp
-nop7:	save	%sp, -STACKFRAME_SZ, %sp
-	restore
-	restore
-	restore
-	restore
-	restore
-	restore
-
-	/* XXX The following is really bogus, the above sequence
-	 * XXX when finished should leave us in the same window
-	 * XXX we entered in.  This code below should go away.
-	 *     -- davem@caip.rutgers.edu 7/6/95
-	 */
-	rd	%psr, %l6
-	and	%l6, PSR_CWP, %l6		! only care about CWP
-	andn	%l0, PSR_CWP, %l0
-	or	%l0, %l6, %l0			! %l0 is now the new %psr
-	std	%l0, [%sp + STACKFRAME_SZ + PT_PSR]	! save it away
-	rd	%wim, %l4
-	st	%l4, [%sp + STACKFRAME_SZ + PT_G0]
-
-	wr	%l0, PSR_ET, %psr	/* Turn on traps + interrupts */
-	WRITE_PAUSE
-
 	/* SAVE_ALL may have blown away %g1, reload it. */
 	ld	[%sp + STACKFRAME_SZ + PT_G1], %g1
+
 	/* The system call code may have special flags or'd into
 	 * it to indicate returning from the system call to a
 	 * different address, check for this.
@@ -922,24 +918,22 @@ nop7:	save	%sp, -STACKFRAME_SZ, %sp
 	bleu,a	1f
 	sll	%g1, 0x2, %o0
 
-	set	-90, %g1		/* ENOSYS */
+	set	-ENOSYS, %g1		/* ENOSYS */
 	b	C_LABEL(ret_sys_call)
 	st	%g1, [%sp + STACKFRAME_SZ + PT_I0]
 
-	/* Remember, trap table entry loaded the syscall table
-	 * ptr in %l7.
-	 */
 1:
-	add	%l7, %o0, %l7
-	ld	[%l7], %o5		! load up ptr to syscall handler
+	/* Syscall table ptr is in %l7. */
+	ld	[%l7 + %o0], %l6	! load up ptr to syscall handler
 
-	/* SAVE_ALL did not modify the user IN registers. */
-	mov	%i0, %o0		! load up arguments
-	mov	%i1, %o1
-	mov	%i2, %o2
-	mov	%i3, %o3
-	jmpl	%o5, %o7		! Make syscall
-	mov	%i4, %o4
+	wr	%l0, PSR_ET, %psr	/* Turn on traps + interrupts */
+	WRITE_PAUSE
+
+	/* Pt_regs is your friend... Make the syscall... */
+	ldd	[%sp + STACKFRAME_SZ + PT_I0], %o0
+	ldd	[%sp + STACKFRAME_SZ + PT_I2], %o2
+	call	%l6
+	ldd	[%sp + STACKFRAME_SZ + PT_I4], %o4
 
 	/* Store return value(s). */
 	.globl	scall_store_args
@@ -1004,8 +998,10 @@ C_LABEL(ret_sys_call):	 /* Child of a fork returns here */
 	.globl	do_flush_windows
 do_flush_windows:
 	SAVE_ALL
+
 	wr	%l0, PSR_ET, %psr
 	WRITE_PAUSE
+
 	save	%sp, -REGWIN_SZ, %sp
 	save	%sp, -REGWIN_SZ, %sp
 	save	%sp, -REGWIN_SZ, %sp
@@ -1020,54 +1016,13 @@ do_flush_windows:
 	restore	%g0, %g0, %g0
 	restore	%g0, %g0, %g0
 	restore	%g0, %g0, %g0
+
+	/* Advance over the trap instruction. */
 	ld	[%sp + STACKFRAME_SZ + PT_NPC], %l2
 	st	%l2, [%sp + STACKFRAME_SZ + PT_PC]
 	add	%l2, 0x4, %l2
 	st	%l2, [%sp + STACKFRAME_SZ + PT_NPC]
+
 	RESTORE_ALL
-
-	/* When we copy out a user window to it's corresponding
-	 * stack, we have to do things carefully.  We set a magic
-	 * address within the tss which is an address to jump
-	 * to if a fault occurs during the copy.  The fault
-	 * c-code knows how to handle this properly.
-	 */
-
-	.globl	C_LABEL(copy_user_window)
-C_LABEL(copy_user_window):
-	sethi	%hi(C_LABEL(current)), %o4
-	ld	[%o4 + %lo(C_LABEL(current))], %o4
-	set	copy_fault_jmp, %o5
-	st	%o5, [%o4 + THREAD_FJMP]
-	
-#define COPY_2REGS(offset) \
-	ldd	[%o0 + offset], %o2; \
-	std	%o2, [%o1 + offset];
-
-	/* The code in wintrap.c guarentees proper alignment. */
-window_copy:
-	COPY_2REGS(RW_L0)
-	COPY_2REGS(RW_L2)
-	COPY_2REGS(RW_L4)
-	COPY_2REGS(RW_L6)
-	COPY_2REGS(RW_I0)
-	COPY_2REGS(RW_I2)
-	COPY_2REGS(RW_I4)
-	COPY_2REGS(RW_I6)
-
-	/* We didn't fault, wheee... return success */
-	st	%g0, [%o4 + THREAD_FJMP]
-	retl
-	mov	0x0, %o0
-
-	/* To get here, we faulted, clean up and return failure */
-copy_fault_jmp:
-	sethi	%hi(C_LABEL(current)), %o4
-	ld	[%o4 + %lo(C_LABEL(current))], %o4
-	st	%g0, [%o4 + THREAD_FJMP]
-	retl
-	mov	1, %o0
-
-#undef COPY_2REGS
 
 /* End of entry.S */

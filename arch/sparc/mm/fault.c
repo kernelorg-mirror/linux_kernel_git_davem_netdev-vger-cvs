@@ -146,10 +146,10 @@ asmlinkage void do_sparc_fault(struct pt_regs *regs, unsigned long tbr)
 	 * the vma area of the task and without the following code
 	 * we'd fault recursively until all out stack is gone. ;-(
 	 */
-	if(from_user || address < KERNBASE)
-		vma = find_vma(current, address);
-	else
+	if(!from_user && address > KERNBASE)
 		vma = find_vma(&init_task, address);
+	else
+		vma = find_vma(current, address);
 	if(!vma)
 		goto bad_area;
 	if(vma->vm_start <= address)
@@ -196,14 +196,11 @@ bad_area:
 		regs->npc += 4;
 		return;
 	}
-	/* We could be attempting to stash away the users windows into his stack,
-	 * possibly causing a grow() of sorts.  If we are doing so we end up
-	 * with current->tss.fault_jmp having a non-zero value.  Test for this.
-	 */
-	if(current->tss.fault_jmp) {
-		regs->pc = current->tss.fault_jmp;
-		regs->npc = regs->pc + 4;
-		/* The person who set fault_jmp will clear it. */
+	/* Also check for window testing... */
+	if(current->testing_windows) {
+		regs->pc = regs->npc;
+		regs->npc += 4;
+		current->window_test_success = 0;
 		return;
 	}
 	if((unsigned long) address < PAGE_SIZE) {
@@ -216,5 +213,5 @@ bad_area:
 	printk(KERN_ALERT "current->tss.pgd_ptr = %08lx\n",
 	       (unsigned long) current->tss.pgd_ptr);
 	show_regs(regs);
-	halt();
+	panic("KERNAL FAULT");
 }

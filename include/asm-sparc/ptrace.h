@@ -165,7 +165,7 @@ extern void show_regs(struct pt_regs *);
 #define THREAD_UMASK      0x354
 #define THREAD_W_SAVED    0x358
 #define THREAD_KSP        0x35c
-#define THREAD_FJMP       0x360
+#define THREAD_WTEST      0x360
 #define THREAD_SADDR      0x364
 #define THREAD_SDESC      0x368
 #define THREAD_TSS_FLAGS  0x36c
@@ -176,9 +176,9 @@ extern void show_regs(struct pt_regs *);
 #define THREAD_FLOAT_REGS 0x598
 #define THREAD_FSR        0x698
 
-/* UGH, these really doesn't belong here. */
-#define TSS_FLAGS_CLEANWINS  0x00000001 /* Clean all windows given to this process */
-#define TSS_FLAGS_AST        0x80000000
+/* UGH, these really do not belong here. */
+#define TSS_FLAGS_CLEANWINS  0x00000001 /* Clean all windows given to this process. */
+#define TSS_FLAGS_AST        0x80000000 /* More VAX compatability crap. */
 
 /* More fun offset macros. These are for pt_regs. */
 #define PT_PSR    0x0
@@ -186,7 +186,7 @@ extern void show_regs(struct pt_regs *);
 #define PT_NPC    0x8
 #define PT_Y      0xc
 #define PT_G0     0x10   /* For consistancy... */
-#define PT_WIM    0x10   /* Real usage */
+#define PT_WIM    PT_G0  /* Real usage */
 #define PT_G1     0x14
 #define PT_G2     0x18
 #define PT_G3     0x1c
@@ -201,6 +201,7 @@ extern void show_regs(struct pt_regs *);
 #define PT_I4     0x40
 #define PT_I5     0x44
 #define PT_I6     0x48
+#define PT_FP     PT_I6
 #define PT_I7     0x4c
 
 /* Switch_stack offsets */
@@ -244,7 +245,7 @@ extern void show_regs(struct pt_regs *);
 #define SF_I5     0x34
 #define SF_FP     0x38    /* Frame Pointer */
 #define SF_PC     0x3c    /* Return Program Counter */
-#define SF_RETP   0x40    /* XXX magic SunOS thing XXX */
+#define SF_RETP   0x40    /* XXX magic Sparc ABI thing XXX */
 #define SF_XARG0  0x44    /* Extra Argument Dump Area */
 #define SF_XARG1  0x48
 #define SF_XARG2  0x4c

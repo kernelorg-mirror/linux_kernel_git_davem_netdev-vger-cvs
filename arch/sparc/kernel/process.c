@@ -23,6 +23,8 @@
 #include <asm/oplib.h>
 #include <asm/segment.h>
 #include <asm/system.h>
+#include <asm/page.h>
+#include <asm/pgtable.h>
 #include <asm/processor.h>
 #include <asm/psr.h>
 
@@ -69,28 +71,37 @@ void show_regs(struct pt_regs * regs)
  */
 void exit_thread(void)
 {
-	extern sun4c_exit_hook(struct task_struct *);
+	mmu_exit_hook(current);
+}
 
-	if(sparc_cpu_model == sun4c)
-		sun4c_exit_hook(current);
+/*
+ * Free old dead task when we know it can never be on the cpu again.
+ */
+void release_thread(struct task_struct *dead_task)
+{
+	mmu_release_hook(dead_task);
 }
 
 void flush_thread(void)
 {
+	/* Initialize thread state for this new task. */
+	current->tss.w_saved = 0;
+	current->tss.uwinmask = 0;
+	current->tss.sig_address = 0;
+	current->tss.sig_desc = 0;
+	current->tss.tss_flags = 0;
+	return;
 }
-
-extern void ret_sys_call(void);
 
 /*
  * Copy a Sparc thread.
  *
  */
+extern void ret_sys_call(void);
 
 void copy_thread(int nr, unsigned long clone_flags, unsigned long sp,
 		 struct task_struct *p, struct pt_regs *regs)
 {
-	extern void sun4c_fork_hook(struct task_struct *);
-
 	struct pt_regs *childregs;
 	struct sparc_stackf *old_stack;
 	struct sparc_stackf *new_stack;
@@ -98,43 +109,35 @@ void copy_thread(int nr, unsigned long clone_flags, unsigned long sp,
 	struct switch_stack *new_swstack;
 	unsigned long stack_offset;
 
-	/* This process has no context yet. */
-	p->tss.context = -1;
+	/* The user windows have been flushed to the stack
+	 * by the fork system call low level entry point, so
+	 * only a flush is necessary at this point.
+	 */
+	mmu_task_cacheflush(current); /* OR ELSE! */
+	mmu_fork_hook(p);
+	p->tss.context = -1;  /* This process has no context yet. */
 
 	/* Calculate offset to stack_frame & pt_regs */
 	stack_offset = (PAGE_SIZE - TRACEREG_SZ);
-
-	/* Grrr, Sparc stack alignment restrictions make things difficult. */
 	childregs = ((struct pt_regs *) (p->kernel_stack_page + stack_offset));
-
 	*childregs = *regs;
-
-	/* See entry.S */
 
 	/* Allocate new processes kernel stack right under pt_regs.
 	 * Hopefully this should align things the right way.
 	 */
 	new_stack = (((struct sparc_stackf *) childregs) - 1);
 	old_stack = (((struct sparc_stackf *) regs) - 1);
-
-	/* Copy c-stack. */
 	*new_stack = *old_stack;
-
-	/* Finally, the switch stack.  Then set tss.ksp */
 	new_swstack = (((struct switch_stack *) new_stack) - 1);
 	old_swstack = (((struct switch_stack *) old_stack) - 1);
 	*new_swstack = *old_swstack;
-
 	p->tss.ksp = (unsigned long) new_swstack;
+
 	/* These pc values are only used when we switch to the child for
 	 * the first time, it jumps the child to ret_sys_call in entry.S
 	 * so that the child returns from the sys_call just like parent.
 	 */
 	new_swstack->pc = (((unsigned long) ret_sys_call) - 0x8);
-
-	/* Set the return values for both the parent and the child */
-	regs->u_regs[UREG_I0] = p->pid;
-	childregs->u_regs[UREG_I0] = 0;
 
 	/* As a special case, if this is a kernel fork we need
 	 * to give the child a new fresh stack for when it returns
@@ -149,8 +152,10 @@ void copy_thread(int nr, unsigned long clone_flags, unsigned long sp,
 		 memcpy((char *) childregs->u_regs[UREG_FP], (char *) sp,
 			(PAGE_SIZE - (sp & (~PAGE_MASK))));
 	}
-	if(sparc_cpu_model == sun4c)
-		sun4c_fork_hook(p);
+
+	/* Set the return values for both the parent and the child. */
+	regs->u_regs[UREG_I0] = p->pid;
+	childregs->u_regs[UREG_I0] = 0;
 
 	return;
 }
@@ -171,18 +176,54 @@ asmlinkage int sparc_execve(struct pt_regs *regs)
 	int error;
 	char *filename;
 
+	flush_user_windows();
+	mmu_flush_hook(current);
+
 	error = getname((char *) regs->u_regs[UREG_I0], &filename);
 	if(error)
 		return error;
 	error = do_execve(filename, (char **) regs->u_regs[UREG_I1],
 			  (char **) regs->u_regs[UREG_I2], regs);
 	putname(filename);
-	/* If successful then there are no live user windows
-	 * in the set, thus update current.
-	 */
-	if(!error)
-		current->tss.uwinmask = 0;
 
 	return error;
 }
 
+void start_thread(struct pt_regs * regs, unsigned long pc, unsigned long sp)
+{
+	unsigned long saved_psr = (regs->psr & (PSR_CWP)) | PSR_S;
+
+	/* Zero out the regs */
+	memset(regs, 0x0, sizeof(struct pt_regs));
+
+	/* Set both program counters but recall that the return from
+	 * system call will advance the pc one instruction, account
+	 * for this here.
+	 */
+	regs->pc = ((pc & (~3)) - 4); /* whee borken a.out header fields... */
+	regs->npc = regs->pc + 4;
+	regs->psr = saved_psr;
+
+	/* Wheee.  Some binaries want the nPC value in %g2 and
+	 * %g7.  Also, they want a pointer to the arg and environment
+	 * data in %g1 in a certain format.
+	 */
+	regs->u_regs[UREG_G1] = sp; /* Base of arg/env stack area */
+
+	/* XXX More mysterious netbsd garbage... XXX */
+	regs->u_regs[UREG_G2] = regs->u_regs[UREG_G7] = regs->npc;
+
+	/* Allocate one reg window because the first jump into
+	 * user mode will restore one register window by definition
+	 * of the 'rett' instruction.  Also, SunOS crt.o code
+	 * depends upon the arg/envp area being _exactly_ one
+	 * register window above %sp when the process begins
+	 * execution.
+	 */
+	sp -= REGWIN_SZ;
+	regs->u_regs[UREG_FP] = sp;
+
+	/* XXX Someday we will need to deal with the FPU state XXX */
+
+	return;
+}

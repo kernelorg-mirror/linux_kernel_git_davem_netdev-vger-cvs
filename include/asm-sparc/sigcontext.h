@@ -3,7 +3,7 @@
 
 #include <asm/ptrace.h>
 
-/* SunOS system call sigsyack() uses this arg. */
+/* SunOS system call sigstack() uses this arg. */
 struct sunos_sigstack {
 	unsigned long sig_sp;
 	int onstack_flag;

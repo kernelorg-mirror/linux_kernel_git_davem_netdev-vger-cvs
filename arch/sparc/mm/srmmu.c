@@ -785,6 +785,36 @@ void srmmu_update_mmu_cache(struct vm_area_struct * vma,
 	panic("SRMMU bolixed...");
 }
 
+void
+srmmu_fork_hook(void *vtask)
+{
+	return; /* XXX */
+}
+
+void
+srmmu_exit_hook(void *vtask)
+{
+	return; /* XXX */
+}
+
+void
+srmmu_release_hook(void *vtask)
+{
+	return; /* XXX */
+}
+
+void
+srmmu_flush_hook(void *vtask)
+{
+	return; /* XXX */
+}
+
+void
+srmmu_task_cacheflush(void *vtask)
+{
+	return; /* XXX */
+}
+
 /* Load up routines and constants for sun4m mmu */
 void
 ld_mmu_srmmu(void)
@@ -880,6 +910,11 @@ ld_mmu_srmmu(void)
 	pte_mkcow = srmmu_pte_mkcow;
 	get_fault_info = srmmu_get_fault_info;
 	update_mmu_cache = srmmu_update_mmu_cache;
+	mmu_exit_hook = srmmu_exit_hook;
+	mmu_fork_hook = srmmu_fork_hook;
+	mmu_release_hook = srmmu_release_hook;
+	mmu_flush_hook = srmmu_flush_hook;
+	mmu_task_cacheflush = srmmu_task_cacheflush;
 
 	return;
 }

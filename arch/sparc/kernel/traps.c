@@ -205,7 +205,7 @@ trap_init(void)
 	int i;
 
 	if(linux_num_cpus == 1) {
-		prom_printf("trap_init: Uniprocessor detected.\n");
+		printk("trap_init: Uniprocessor detected.\n");
 		return;
 	}
 	if(sparc_cpu_model != sun4m) {

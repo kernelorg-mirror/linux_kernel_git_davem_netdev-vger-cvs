@@ -9,24 +9,25 @@
 #include <asm/ptrace.h>
 
 /* Context switch code.  I don't feel like playing around with
- * inline gcc-assembly to do this right, so here it is.  The new
- * process's task_struct ptr is passed in %o0.
+ * inline gcc-assembly to do this right (this may change some day),
+ * so here it is.  The new process's task_struct ptr is passed in
+ * %o0.
  *
- * This is still work in progress.
- * ONLY MAKE PROM CALLS FOR DIAGNOSTICS WHEN TRAPS ARE ON!!!!!
+ * XXX This is still (very much still...) work in progress. XXX
+ * XXX I still think this can be done more cleanly.         XXX
  *
  * First successful task switch 05/13/95 21:52:37
  *
  */
-
-/* XXX Lots of problems fixed, but my my my very complicated and
- * XXX contorted, fix dave fix, go linux go
- *
- * XXX ALSO, This completely assumes that schedule() allocate a register
- * XXX window... UGH!
- */
+	/* 7 WINDOW SPARC PATCH INSTRUCTIONS */
 	.align 4
-	.globl C_LABEL(sparc_switch_to)
+	.globl	switch_7win_patch1, switch_7win_patch2
+switch_7win_patch1:	srl	%g3, 0x7, %g5
+switch_7win_patch2:	and	%g3, 0x7f, %g3
+	/* END OF PATCH INSTRUCTIONS */
+
+	.align 4
+	.globl	C_LABEL(sparc_switch_to), switch_patch1, switch_patch2
 C_LABEL(sparc_switch_to):
 	/* Globals are volatile across function calls, use them only
 	 * until we save the locals etc.
@@ -34,34 +35,40 @@ C_LABEL(sparc_switch_to):
 	mov	%o0, %g1		/* Save away new proc, used below */
 	rd	%psr, %g2
 
-	andn	%g2, PSR_PIL, %g2	/* turn off IRQ levels, leave PSR_ET on */
-	wr	%g2, PSR_PIL, %psr	/* NO interrupts please... */
+	or	%g2, PSR_PIL, %g2
+	wr	%g2, 0x0, %psr		/* NO interrupts please... */
 	WRITE_PAUSE
 
-	/* Save state of old process */
+	/* Make sure all user windows are on the stack. */
 	.globl rnop7
 	save	%sp, -STACKFRAME_SZ, %sp
 	save	%sp, -STACKFRAME_SZ, %sp
 	save	%sp, -STACKFRAME_SZ, %sp
 	save	%sp, -STACKFRAME_SZ, %sp
 	save	%sp, -STACKFRAME_SZ, %sp
-rnop7:	save	%sp, -STACKFRAME_SZ, %sp
-	restore
-	restore
-	restore
-	restore
-	restore
-	restore
+	save	%sp, -STACKFRAME_SZ, %sp
+rnop7:
+	/* These two instructions get nop'd out on 7window Sparcs. */
+	save	%sp, -STACKFRAME_SZ, %sp
+	restore	%g0, %g0, %g0
+	restore	%g0, %g0, %g0
+	restore	%g0, %g0, %g0
+	restore	%g0, %g0, %g0
+	restore	%g0, %g0, %g0
+	restore	%g0, %g0, %g0
+	restore	%g0, %g0, %g0
 
-	/* BOGUS: CWP should not change at all... tsk tsk tsk */
-	rd	%psr, %g3
-	andn	%g2, PSR_CWP, %g2		! integrate with old %psr
-	and	%g3, PSR_CWP, %g3		! only care about CWP bits now
-	or	%g3, %g2, %g2			! switch saved %psr
+	/* Build switch stack.  But first turn off both traps
+	 * and interrupts so we can catch weird traps happening
+	 * in this fragile code.
+	 */
+	rd	%psr, %g2
+	andn	%g2, (PSR_PIL | PSR_ET), %g3
+	wr	%g3, 0x0, %psr
+	WRITE_PAUSE
+
 	mov	%o7, %g3			! switch saved %pc
 	rd	%y, %g4				! switch saved %y
-	
-	/* Build switch stack */
 	sethi	%hi(do_switch_stack), %g6
 	jmpl	%g6 + %lo(do_switch_stack), %g7
 	rd	%wim, %g5			! switch saved %wim
@@ -71,51 +78,56 @@ rnop7:	save	%sp, -STACKFRAME_SZ, %sp
 	ld	[%g3 + %lo(C_LABEL(current))], %g3
 	st	%sp, [%g3 + THREAD_KSP]		! save the ksp
 
-	wr	%g2, (PSR_PIL | PSR_ET), %psr	! no traps, no intrs
-	WRITE_PAUSE
-
-	/* Load up the new 'current' */
+	/* Now it is safe to load up the new 'current'. */
 	sethi	%hi(C_LABEL(current)), %g6
 	st	%g1, [%g6 + %lo(C_LABEL(current))]
 	
-	/* Load up new processes stack, we always switch to the kernel stack */
-
-	/* Be CAREFUL, use globals for temporaries, because after we change the
-	 * %psr the window could change and you will most likely be accessing
-	 * different outs, ins, and locals than you origionally were.
-	 */
-	ld	[%g1 + THREAD_KSP], %g3
-
-	/* New procs %psr */
-	ld	[%g3 + STACKFRAME_SZ + SS_PSR], %g2
-	andn	%g2, (PSR_PIL | PSR_ET), %g2
-	wr	%g2, PSR_PIL, %psr	/* No ints, no traps */
-	WRITE_PAUSE
-
-	/* We could be in a different window NOW. Assume nothing about the
-	 * current set of in, out and local registers.
-	 */
-
-	/* New procs %wim */
-	ld	[%g3 + STACKFRAME_SZ + SS_WIM], %l4
-	wr	%l4, 0x0, %wim               /* Use it */
-
 	/* We are now sane, we have a good stack and our state is reflected
 	 * properly in 'current'.  Let it rip. Do the rest of the switch
 	 * stack stuff.
 	 */
-	sethi	%hi(undo_switch_stack), %g6
-	jmpl	%g6 + %lo(undo_switch_stack), %g7
-	mov	%g3, %sp		! new procs switch stack
+	ld	[%g1 + THREAD_KSP], %g4
+	mov	0x2, %g3
+	ld	[%g4 + STACKFRAME_SZ + SS_PSR], %g2
 
-	andn	%g2, (PSR_PIL | PSR_ET), %g2
-	wr	%g2, PSR_PIL, %psr	! Traps on, no interrupts.
-	wr	%g2, (PSR_PIL | PSR_ET), %psr
+		/* Calculate new %wim such that the first restore
+		 * causes a window underflow to occur.  This
+		 * guarentees that the kernel sees a consistent set
+		 * of registers and that return to user mode happens
+		 * in the proper window.
+		 */
+		sll	%g3, %g2, %g3
+switch_patch1:	srl	%g3, 0x8, %g5
+		or	%g3, %g5, %g3
+switch_patch2:	and	%g3, 0xff, %g3
+
+		/* New kernel %wim */
+		wr	%g3, 0x0, %wim
+		WRITE_PAUSE
+
+	/* Just to put us in the right window for
+	 * reloading the switch stack.
+	 */
+	rd	%psr, %g3
+	and	%g2, PSR_CWP, %g2
+	andn	%g3, PSR_CWP, %g3
+	or	%g3, %g2, %g3
+	wr	%g3, 0x0, %psr
 	WRITE_PAUSE
 
-	mov	%g3, %o7		! return %pc
-	
-	/* cross fingers, return %pc is in %o7 from switch stack unload */
-	retl
+	sethi	%hi(undo_switch_stack), %g6
+	jmpl	%g6 + %lo(undo_switch_stack), %g7
+	mov	%g4, %sp
+
+	/* Load in the final kernel %psr with traps
+	 * enabled.
+	 */
+	wr	%g2, 0x0, %psr
+	WRITE_PAUSE
+
+	/* cross fingers, return %pc is in %g3 from
+	 * the switch stack unload.
+	 */
+	jmpl	%g3 + 0x8, %g0		! return %pc
 	wr	%g4, 0x0, %y		! restore saved %y reg
 

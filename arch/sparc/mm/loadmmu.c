@@ -13,6 +13,12 @@ struct ctx_list *ctx_list_pool;  /* Dynamically allocated */
 struct ctx_list ctx_free;       /* Free list */
 struct ctx_list ctx_used;       /* Used list of contexts */
 
+void (*mmu_exit_hook)(void *);
+void (*mmu_fork_hook)(void *);
+void (*mmu_release_hook)(void *);
+void (*mmu_flush_hook)(void *);
+void (*mmu_task_cacheflush)(void *);
+
 int (*get_fault_info)(unsigned long *, unsigned long *, unsigned long);
 void (*update_mmu_cache)(struct vm_area_struct *vma, unsigned long address, pte_t pte);
 
@@ -119,9 +125,9 @@ load_mmu(void)
 		ld_mmu_srmmu();
 		break;
 	default:
-		printk("load_mmu:  MMU support not available for this architecture\n");
-		printk("load_mmu:  sparc_cpu_model = %d\n", (int) sparc_cpu_model);
-		printk("load_mmu:  Halting...\n");
+		prom_printf("load_mmu:MMU support not available for this architecture\n");
+		prom_printf("load_mmu:sparc_cpu_model = %d\n", (int) sparc_cpu_model);
+		prom_printf("load_mmu:Halting...\n");
 		halt();
 	};
 	return;

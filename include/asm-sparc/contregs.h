@@ -25,25 +25,25 @@
 #define AC_VME_VECTOR 0xE0000000    /* 4  For non-Autovector VME, byte                        */
 #define AC_BOOT_SCC   0xF0000000    /* 4  To bypass MMU and access Zilog 8530 on boot. byte.  */
 
-/* SPARCstation-5. I changed Paul's names to the hardware guy's ones. --P3 */
-#define AC_M_PCR      0x0000        /* 5  Processor Control Register */
-#define AC_M_CTPR     0x0100        /* 5  Context Table Pointer Register  */
-#define AC_M_CXR      0x0200        /* 5  Context Register */
-#define AC_M_SFSR     0x0300        /* 5  Synchronous Fault Status Register */
-#define AC_M_SFAR     0x0400        /* 5  Synchronous Fault Address Register */
-#define AC_M_AFSR     0x0500        /* 5  Asynchronous Fault Status Register */
-#define AC_M_AFAR     0x0600        /* 5  Asynchronous Fault Address Register */
-#define AC_M_RESET    0x0700        /* 5  Reset Register  Aieee! */
-#define AC_M_RPR      0x1000        /* 5  Root Pointer Register */
-#define AC_M_TSUTRCR  0x1000        /* 5  TLB Replacement Control Reg on Tsunami */
-#define AC_M_IAPTP    0x1100        /* 5  Instruction Access PTP */
-#define AC_M_DAPTP    0x1200        /* 5  Data Access PTP */
-#define AC_M_ITR      0x1300        /* 5  Index Tag Register */
-#define AC_M_TRCR     0x1400        /* 5  TLB Replacement Control Register */
-
-/* The following are Ross HyperSparc only. */
-#define AC_M_RPR1     0x1500        /* 5  Root Pointer Register (entry 2) */
-#define AC_M_IAPTP1   0x1600        /* 5  Instruction Access PTP (entry 2) */
-#define AC_M_DAPTP1   0x1700        /* 5  Data Access PTP (entry 2) */
+/* s = presents on Swift, h = HyperSPARC, v = Viking */
+#define AC_M_PCR      0x0000        /* shv Processor Control Register */
+#define AC_M_CTPR     0x0100        /* shv Context Table Pointer Register  */
+#define AC_M_CXR      0x0200        /* shv Context Register */
+#define AC_M_SFSR     0x0300        /* shv Synchronous Fault Status Register */
+#define AC_M_SFAR     0x0400        /* shv Synchronous Fault Address Register */
+#define AC_M_AFSR     0x0500        /*  hv Asynchronous Fault Status Register */
+#define AC_M_AFAR     0x0600        /*  hv Asynchronous Fault Address Register */
+#define AC_M_RESET    0x0700        /*  hv Reset Register  Aieee! */
+#define AC_M_RPR      0x1000        /*  hv Root Pointer Register */
+#define AC_M_TSUTRCR  0x1000        /* s   TLB Replacement Control Reg on Tsunami */
+#define AC_M_IAPTP    0x1100        /*  hv Instruction Access PTP */
+#define AC_M_DAPTP    0x1200        /*  hv Data Access PTP */
+#define AC_M_ITR      0x1300        /*  hv Index Tag Register */
+#define AC_M_TRCR     0x1400        /*  hv TLB Replacement Control Register */
+#define AC_M_SFSRX    0x1300        /* s   Synchronous Fault Status Register prim */
+#define AC_M_SFARX    0x1400        /* s   Synchronous Fault Address Register prim */
+#define AC_M_RPR1     0x1500        /*  h  Root Pointer Register (entry 2) */
+#define AC_M_IAPTP1   0x1600        /*  h  Instruction Access PTP (entry 2) */
+#define AC_M_DAPTP1   0x1700        /*  h  Data Access PTP (entry 2) */
 
 #endif /* _SPARC_CONTREGS_H */
