@@ -451,8 +451,12 @@ esp_irq_acquired:
 			esp->ctick = ((7682 * esp->cfact * esp->ccycle)/1000);
 			esp->sync_defp = ((7682 + esp->ctick - 1) / esp->ctick);
 
-			printk("SCSI ID %d  Clock %d MHz ", esp->scsi_id,
-			       (fmhz / 1000));
+			/* XXX HACK HACK HACK XXX */
+			if (esp->sync_defp < 153)
+				esp->sync_defp = 153;
+
+			printk("SCSI ID %d  Clock %d MHz Period %2x ", esp->scsi_id,
+			       (fmhz / 1000), esp->sync_defp);
 
 			/* Find the burst sizes this dma supports. */
 			bsizes = prom_getintdefault(esp->prom_node, "burst-sizes", 0xff);
@@ -763,6 +767,8 @@ esp_updatesoft(struct Sparc_ESP *esp, struct Sparc_ESP_regs *eregs)
 #define ETRACE(foo)
 #endif
 
+static char last_fflags, last_status, last_msg;
+
 /* Main interrupt handler for an esp adapter. */
 static inline void
 esp_handle(struct Sparc_ESP *esp)
@@ -827,6 +833,7 @@ esp_handle(struct Sparc_ESP *esp)
 			 * lives at this target or it didn't respond.
 			 */
 			ETRACE(("DISCONNECT\n"));
+			ESPLOG(("ESPIRQ: <%2x,%2x,%2x> lf=%2x,ls=%2x,lm=%2x Expect I/O error...\n", esp->ireg, esp->sreg, esp->seqreg, last_fflags, last_status, last_msg));
 			esp_done(esp, (DID_NO_CONNECT << 16));
 			goto esp_handle_done;
 		} else if((esp->ireg & (ESP_INTR_FDONE | ESP_INTR_BSERV)) ==
@@ -861,6 +868,9 @@ esp_handle(struct Sparc_ESP *esp)
 					break;
 				case ESP_DOP:
 					/* Data out phase. */
+					dregs->cond_reg |= DMA_FIFO_INV;
+					while(dregs->cond_reg & DMA_FIFO_ISDRAIN)
+						barrier();
 					SCptr->SCp.phase = in_dataout;
 					eregs->esp_tclow = SCptr->SCp.this_residual;
 					eregs->esp_tcmed = (SCptr->SCp.this_residual>>8);
@@ -873,6 +883,9 @@ esp_handle(struct Sparc_ESP *esp)
 					goto esp_handle_done;
 				case ESP_DIP:
 					/* Data in phase. */
+					dregs->cond_reg |= DMA_FIFO_INV;
+					while(dregs->cond_reg & DMA_FIFO_ISDRAIN)
+						barrier();
 					SCptr->SCp.phase = in_datain;
 					eregs->esp_tclow = SCptr->SCp.this_residual;
 					eregs->esp_tcmed = (SCptr->SCp.this_residual>>8);
@@ -911,6 +924,7 @@ esp_handle(struct Sparc_ESP *esp)
 
 			/* Fall through. */
 		case dvmarevplus:
+		case dvmarev2:
 			/* Wait for the fifo to drain completely. */
 			while(dregs->cond_reg & DMA_FIFO_ISDRAIN)
 				barrier();
@@ -919,9 +933,9 @@ esp_handle(struct Sparc_ESP *esp)
 			break;
 		};
 
-		/* Fall through... */
 	case in_dataout:
-		dregs->cond_reg |= DMA_FIFO_INV;
+		dregs->cond_reg &= ~DMA_ENABLE;
+
 		/* Take a look at what happened. */
 		SCptr->SCp.ptr += (SCptr->SCp.this_residual - (eregs->esp_tclow | (eregs->esp_tcmed<<8)));
 		if(esp->ireg & ESP_INTR_DC) {
@@ -949,9 +963,10 @@ esp_handle(struct Sparc_ESP *esp)
 			goto esp_handle_done;
 		} else if (esp->ireg & ESP_INTR_FDONE) {
 			/* Status and Message now sit in the fifo for us. */
+			last_fflags = eregs->esp_fflags;
 			SCptr->SCp.phase   = in_finale;
-			SCptr->SCp.Status  = eregs->esp_fdata;
-			SCptr->SCp.Message = eregs->esp_fdata;
+			last_status = SCptr->SCp.Status  = eregs->esp_fdata;
+			last_msg = SCptr->SCp.Message = eregs->esp_fdata;
 			eregs->esp_cmd = ESP_CMD_MOK;
 			ETRACE(("FINALE\n"));
 			goto esp_handle_done;

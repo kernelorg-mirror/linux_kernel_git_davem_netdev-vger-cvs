@@ -1,4 +1,4 @@
-/* $Id: srmmu.c,v 1.32 1996-02-21 17:56:39 miguel Exp $
+/* $Id: srmmu.c,v 1.33 1996-02-24 04:17:43 davem Exp $
  * srmmu.c:  SRMMU specific routines for memory management.
  *
  * Copyright (C) 1995 David S. Miller  (davem@caip.rutgers.edu)
@@ -30,9 +30,9 @@ unsigned int hwbug_bitmask;
 
 ctxd_t *srmmu_context_table;
 
-/* In general all page table modifications should use the V8 swap
- * instruction.  This insures the mmu and the cpu are in sync with
- * respect to ref/mod bits in the ptes.
+/* In general all page table modifications should use the V8 atomic
+ * swap instruction.  This insures the mmu and the cpu are in sync
+ * with respect to ref/mod bits in the page tables.
  */
 static inline unsigned long srmmu_swap(unsigned long *addr, unsigned long value)
 {
@@ -41,9 +41,14 @@ static inline unsigned long srmmu_swap(unsigned long *addr, unsigned long value)
 			     "0" (value), "1" (addr));
 	return value;
 }
+
+/* Functions really use this, not srmmu_swap directly. */
 #define srmmu_set_entry(ptr, newentry) \
         srmmu_swap((unsigned long *) (ptr), (newentry))
 
+/* We still don't use these at all, perhaps we don't need them
+ * at all.
+ */
 unsigned long (*srmmu_read_physical)(unsigned long paddr);
 void (*srmmu_write_physical)(unsigned long paddr, unsigned long word);
 
@@ -356,7 +361,7 @@ static pgd_t *srmmu_pgd_alloc(void)
  * useful at all, you must be in the context that page exists in to
  * get a match.  It might be worthwhile to try someday though...
  */
-/* static */ void inline tsunami_invalidate_all(void)
+/* static */ inline void tsunami_invalidate_all(void)
 {
 	tsunami_invalidate_icache();
 	tsunami_invalidate_dcache();
