@@ -1,4 +1,4 @@
-/* $Id: itlb_miss.S,v 1.1 1996-12-26 10:48:22 davem Exp $
+/* $Id: itlb_miss.S,v 1.2 1996-12-26 11:09:20 davem Exp $
  * itlb_miss.S:	Instruction TLB miss code, this is included directly
  *              into the trap table.
  *
@@ -20,7 +20,7 @@ itlb_miss:
 	sllx		%g1, 2, %g4
 	and		%g4, %g2, %g3
 	ldxa		[%g5 + %g3] %asi, %g4
-	ldxa		[%g0] ASI_ITLB_TSB_8KB_PTR, %g1
+	ldxa		[%g0] ASI_IMMU_TSB_8KB_PTR, %g1
 	srlx		%g1, 1, %g1
 	and		%g1, %g2, %g3
 	ldxa		[%g4 + %g3] %asi, %g2
