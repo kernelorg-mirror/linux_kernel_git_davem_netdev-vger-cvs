@@ -50,7 +50,7 @@
 
 /* 1992/9/20
  * Modifications for ``Sector Shifting'' by Rob Hooft (hooft@chem.ruu.nl)
- * modelled after the freeware MS/DOS program fdformat/88 V1.8 by
+ * modeled after the freeware MS-DOS program fdformat/88 V1.8 by
  * Christoph H. Hochst\"atter.
  * I have fixed the shift values to the ones I always use. Maybe a new
  * ioctl() should be created to be able to modify them.
@@ -132,7 +132,7 @@ static int allowed_drive_mask = 0x33;
 #include <linux/fd.h>
 
 
-#define OLDFDRAWCMD 0x020d /* send a raw command to the fdc */
+#define OLDFDRAWCMD 0x020d /* send a raw command to the FDC */
 
 struct old_floppy_raw_cmd {
   void *data;
@@ -169,12 +169,12 @@ static int set_dor(int fdc, char mask, char data);
 static inline int __get_order(unsigned long size);
 #include <asm/floppy.h>
 
+
 #define MAJOR_NR FLOPPY_MAJOR
 
 #include <linux/blk.h>
 #include <linux/cdrom.h> /* for the compatibility eject ioctl */
 
-#undef TRACE_FLOPPY_HARDINT
 
 #ifndef FLOPPY_MOTOR_MASK
 #define FLOPPY_MOTOR_MASK 0xf0
@@ -530,11 +530,22 @@ static unsigned char current_drive = 0;
 static long current_count_sectors = 0;
 static unsigned char sector_t; /* sector in track */
 
-#ifndef fd_eject		/* No macro presented by <asm/floppy.h> */
-#if !defined(__sparc__)		/* SPARC, ... use a common fd_eject(). */
-#define fd_eject(x) -EINVAL	/* i386, ... have no software ejection. */
+
+#ifndef fd_eject
+#ifdef __sparc__
+static int fd_eject(int drive)
+{
+	set_dor(0, ~0, 0x90);
+	udelay(500);
+	set_dor(0, ~0x80, 0);
+	udelay(500);
+	return 0;
+}
+#else
+#define fd_eject(x) -EINVAL
 #endif
 #endif
+
 
 #ifdef DEBUGT
 static long unsigned debugtimer;
@@ -1167,7 +1178,8 @@ static inline void perpendicular_mode(void)
 	}
 } /* perpendicular_mode */
 
-static int fifo = 0xf;
+static int fifo_depth = 0xa;
+static int no_fifo = 0;
 
 static int fdc_configure(void)
 {
@@ -1180,10 +1192,9 @@ static int fdc_configure(void)
 	if(need_more_output() != MORE_OUTPUT)
 		return 0;
 	output_byte(0);
-	output_byte(0x10 | (fifo & 0xf)); /* FIFO on, polling off,
-					     10 byte threshold */
+	output_byte(0x10 | (no_fifo & 0x20) | (fifo_depth & 0xf));
 #endif
-	output_byte(0);	/* precompensation from track 
+	output_byte(0);	/* pre-compensation from track 
 			   0 upwards */
 	return 1;
 }	
@@ -1218,7 +1229,7 @@ static void fdc_specify(void)
 	int hlt_max_code = 0x7f;
 	int hut_max_code = 0xf;
 
-	if (FDCS->need_configure && FDCS->has_fifo) {
+	if (FDCS->need_configure && FDCS->version >= FDC_82072A) {
 		fdc_configure();
 		FDCS->need_configure = 0;
 		/*DPRINT("FIFO enabled\n");*/
@@ -1317,7 +1328,7 @@ static void tell_sector(void)
 
 
 /*
- * Ok, this error interpreting routine is called after a
+ * OK, this error interpreting routine is called after a
  * DMA read/write has succeeded
  * or failed, so we check the results, and copy any buffers.
  * hhb: Added better error reporting.
@@ -1396,7 +1407,7 @@ static int interpret_errors(void)
 
 /*
  * This routine is called when everything should be correctly set up
- * for the transfer (ie floppy motor is on, the correct floppy is
+ * for the transfer (i.e. floppy motor is on, the correct floppy is
  * selected, and the head is sitting on the right track).
  */
 static void setup_rw_floppy(void)
@@ -1431,17 +1442,6 @@ static void setup_rw_floppy(void)
 
 	if (flags & FD_RAW_INTR)
 		SET_INTR(main_command_interrupt);
-#if 1
-	printk("rwcommand at 0x%x: cmd=%s dr=%x track=%d head=%d\n",
-		fd_inb(FD_STATUS),
-		(COMMAND==FD_READ ? "READ" :
-		 (COMMAND==FD_WRITE ? "WRITE" : "Unknown")), 
-		DR_SELECT, TRACK, HEAD);
-	printk("           sec=%d scode=%x spt=%d gap=%x scode2=%x\n",
-	       SECTOR, SIZECODE, SECT_PER_TRACK, GAP, SIZECODE2);
-	printk("           pdma_vaddr<%p> pdma_size<%d>\n", pdma_vaddr,
-	       pdma_size);
-#endif
 
 	r=0;
 	for (i=0; i< raw_cmd->cmd_count; i++)
@@ -1655,6 +1655,8 @@ static void recal_interrupt(void)
 static void unexpected_floppy_interrupt(void)
 {
 	int i;
+	if (initialising)
+		return;
 	if (print_unex){
 		DPRINT("unexpected interrupt\n");
 		if (inr >= 0)
@@ -1680,7 +1682,6 @@ static struct tq_struct floppy_tq =
 { 0, 0, (void *) (void *) unexpected_floppy_interrupt, 0 };
 
 /* interrupt handler */
-/* This function is refered from arch/sparc/kernel/entry.S (pseudo-dma code). */
 void floppy_interrupt(int irq, void *dev_id, struct pt_regs * regs)
 {
 	void (*handler)(void) = DEVICE_INTR;
@@ -1699,22 +1700,6 @@ void floppy_interrupt(int irq, void *dev_id, struct pt_regs * regs)
 		is_alive("bizarre fdc");
 		return;
 	}
-#ifdef TRACE_FLOPPY_HARDINT
-	{
-		int x;
-		extern unsigned char floppy_hardint_trace[32];
-		extern unsigned floppy_hardint_index;
-		static unsigned lastx = 0;
-
-		if (lastx != floppy_hardint_index) {
-			for (x = 32; --x >= 0; ) {
-				printk(" %x", floppy_hardint_trace[(floppy_hardint_index + x) % 32]);
-			}
-			lastx = floppy_hardint_index;
-			printk(" (%d)\n", floppy_hardint_index);
-		}
-	}
-#endif
 	inr = result();
 	if (!handler){
 		unexpected_floppy_interrupt();
@@ -1750,9 +1735,6 @@ static void reset_interrupt(void)
 #ifdef DEBUGT
 	debugt("reset interrupt:");
 #endif
-#ifdef __sparc__
-	fdc_specify();  /* P3 + */
-#endif
 	result();		/* get the status ready for set_fdc */
 	if (FDCS->reset) {
 		printk("reset set in interrupt, calling %p\n", cont->error);
@@ -1762,8 +1744,8 @@ static void reset_interrupt(void)
 }
 
 /*
- * reset is done by pulling bit 2 of DOR low for a while (old FDC's),
- * or by setting the self clearing bit 7 of STATUS (newer FDC's)
+ * reset is done by pulling bit 2 of DOR low for a while (old FDCs),
+ * or by setting the self clearing bit 7 of STATUS (newer FDCs)
  */
 static void reset_fdc(void)
 {
@@ -1775,10 +1757,6 @@ static void reset_fdc(void)
 	/* Irrelevant for systems with true DMA (i386).          */
 	fd_disable_dma();
 
-#ifdef __sparc__
-	fd_outb(0x80, FD_STATUS);
-	udelay(10);
-#else
 	if (FDCS->version >= FDC_82072A)
 		fd_outb(0x80 | (FDCS->dtr &3), FD_STATUS);
 	else {
@@ -1786,7 +1764,6 @@ static void reset_fdc(void)
 		udelay(FD_RESET_DELAY);
 		fd_outb(FDCS->dor, FD_DOR);
 	}
-#endif
 }
 
 static void empty(void)
@@ -1841,19 +1818,8 @@ void show_floppy(void)
 
 static void floppy_shutdown(unsigned long mode)
 {
-#if 1
-	{
-		int i;
-		printk("floppy_shutdown 0x%x, result", fd_inb(FD_STATUS));
-		for (i=0; i<resultsize; i++){
-			printk(" %x", reply_buffer[i]);
-		}
-		printk("\n");
-	}
-#else
 	if (!initialising && !mode)
 		show_floppy();
-#endif
 	CLEAR_INTR;
 	floppy_tq.routine = (void *)(void *) empty;
 	del_timer(&fd_timer);
@@ -1951,7 +1917,7 @@ static void floppy_start(void)
  * here ends the bottom half. Exported routines are:
  * floppy_start, floppy_off, floppy_ready, lock_fdc, unlock_fdc, set_fdc,
  * start_motor, reset_fdc, reset_fdc_info, interpret_errors.
- * Initialisation also uses output_byte, result, set_dor, floppy_interrupt
+ * Initialization also uses output_byte, result, set_dor, floppy_interrupt
  * and set_dor.
  * ========================================================================
  */
@@ -2113,7 +2079,6 @@ static void setup_format_params(int track)
 
 	raw_cmd->flags = FD_RAW_WRITE | FD_RAW_INTR | FD_RAW_SPIN |
 			/*FD_RAW_NEED_DISK |*/ FD_RAW_NEED_SEEK;
-	/* 0x40 means perpendicular mode. */
 	raw_cmd->rate = _floppy->rate & 0x43;
 	raw_cmd->cmd_count = NR_F;
 	COMMAND = FM_MODE(_floppy,FD_FORMAT);
@@ -2931,43 +2896,6 @@ static inline const char *drive_name(int type, int drive)
 		return "(null)";
 }
 
-#ifndef fd_eject		/* Unless the common fd_eject() is overridden. */
-
-static void floppy_eject_redo(void)
-{
-	set_dor(FDC(current_drive), ~0x90, 0);
-}
-
-static struct cont_t eject_cont={
-	success_and_wakeup,
-	floppy_eject_redo,
-	generic_failure,
-	generic_done };
-
-static int fd_eject(int drive)
-{
-
-	floppy_grab_irq_and_dma();  /* Do it before lock_fdc() or stack will blo
-w */
-
-	cont = &eject_cont;
-	LOCK_FDC(drive,1);    /* This triggers fd_timeout. */
-	set_dor(FDC(drive), ~0, 0x90);
-	unlock_fdc();         /* Disables fd_timeout */
-
-	udelay(1000);
-	cont = 0;
-	set_dor(FDC(drive), ~0x90, 0);
-
-	/* USETF(FD_DISK_CHANGED); */
-	/* USETF(FD_VERIFY); */
-
-	floppy_release_irq_and_dma();
-
-	return 0;
-}
-
-#endif /* fd_eject */
 
 /* raw commands */
 static void raw_cmd_done(int flag)
@@ -3380,7 +3308,7 @@ static int fd_ioctl(struct inode *inode, struct file *filp, unsigned int cmd,
 	/* convert compatibility eject ioctls into floppy eject ioctl.
 	 * We do this in order to provide a means to eject floppy disks before
 	 * installing the new fdutils package */
-	if(cmd == CDROMEJECT || /* CD-Rom eject */
+	if(cmd == CDROMEJECT || /* CD-ROM eject */
 	   cmd == 0x6470 /* SunOS floppy eject */) {
 		DPRINT("obsolete eject ioctl\n");
 		DPRINT("please use floppycontrol --eject\n");
@@ -3414,13 +3342,16 @@ static int fd_ioctl(struct inode *inode, struct file *filp, unsigned int cmd,
 			if(UDRS->fd_ref != 1)
 				/* somebody else has this drive open */
 				return -EBUSY;
-			printk("ejecting the disk\n");
-			ret=fd_eject(0); /* do the actual eject. Fails on
-				 	  * non-Sparc archtitectures */
+			LOCK_FDC(drive,1);
+
+			/* do the actual eject. Fails on
+			 * non-Sparc architectures */
+			ret=fd_eject(UNIT(drive));
+
 			USETF(FD_DISK_CHANGED);
 			USETF(FD_VERIFY);
-			process_fd_request();	/* ???  P3: conflicts with new fd_eject() */
-			return ret;			
+			process_fd_request();
+			return ret;	
 		case FDCLRPRM:
 			LOCK_FDC(drive,1);
 			current_type[drive] = NULL;
@@ -3532,7 +3463,7 @@ static void config_types(void)
 	int first=1;
 	int drive;
 
-	/* read drive info out of physical cmos */
+	/* read drive info out of physical CMOS */
 	drive=0;
 	if (!UDP->cmos)
 		UDP->cmos= FLOPPY0_TYPE;
@@ -3544,6 +3475,8 @@ static void config_types(void)
 	/* additional physical CMOS drive detection should go here */
 
 	for (drive=0; drive < N_DRIVE; drive++){
+		if (UDP->cmos >= 16)
+			UDP->cmos = 0;
 		if (UDP->cmos >= 0 && UDP->cmos <= NUMBER(default_drive_params))
 			memcpy((char *) UDP,
 			       (char *) (&default_drive_params[(int)UDP->cmos].params),
@@ -3821,7 +3754,7 @@ static struct file_operations floppy_fops = {
 };
 
 /*
- * Floppy Driver initialisation
+ * Floppy Driver initialization
  * =============================
  */
 
@@ -3831,17 +3764,6 @@ static char get_fdc_version(void)
 {
 	int r;
 
-#ifdef __sparc__
-	/*
-	 * P3: My IPC has 82072A, but ignores 'version' and is recognuzed
-	 * as 82072. Thus it misses fdc_configure() and is left unconfigured
-	 * in Alain's stock driver. We add '1' here and fdc_specify() on
-	 * reset which in turn calls fdc_configure().
-	 */
-	FDCS->has_fifo = 1;
-#else
-	FDCS->has_fifo = 0;
-#endif
 	output_byte(FD_DUMPREGS);	/* 82072 and better know DUMPREGS */
 	if (FDCS->reset)
 		return FDC_NONE;
@@ -3856,18 +3778,12 @@ static char get_fdc_version(void)
 		       fdc, r);
 		return FDC_UNKNOWN;
 	}
-	output_byte(FD_VERSION);
-	r = result();
-	if ((r == 1) && (reply_buffer[0] == 0x80)){
+
+	if(!fdc_configure()) {
 		printk(KERN_INFO "FDC %d is an 82072\n",fdc);
-		return FDC_82072;		/* 82072 doesn't know VERSION */
+		return FDC_82072;      	/* 82072 doesn't know CONFIGURE */
 	}
-	if ((r != 1) || (reply_buffer[0] != 0x90)) {
-		printk("FDC %d init: VERSION: unexpected return of %d bytes.\n",
-		       fdc, r);
-		return FDC_UNKNOWN;
-	}
-	FDCS->has_fifo = fdc_configure();
+
 	output_byte(FD_PERPENDICULAR);
 	if(need_more_output() == MORE_OUTPUT) {
 		output_byte(0);
@@ -3880,12 +3796,8 @@ static char get_fdc_version(void)
 	r = result();
 	if ((r == 1) && (reply_buffer[0] == 0x80)){
 		printk(KERN_INFO "FDC %d is a pre-1991 82077\n", fdc);
-/* #ifndef __sparc__ */
-#if 1
-		return FDC_82077_ORIG;	/* Pre-1991 82077 doesn't know LOCK/UNLOCK */
-#else
-		return FDC_82072;       /* On an SS2 it really is an 82072. */
-#endif
+		return FDC_82077_ORIG;	/* Pre-1991 82077, doesn't know
+					 * LOCK/UNLOCK */
 	}
 	if ((r != 1) || (reply_buffer[0] != 0x00)) {
 		printk("FDC %d init: UNLOCK: unexpected return of %d bytes.\n",
@@ -3983,7 +3895,8 @@ static void set_cmos(int *ints, int dummy)
 	}
 	if (current_drive >= 4 && !FDC2)
 		FDC2 = 0x370;
-	if (ints[2] <= 0 || ints[2] >= NUMBER(default_drive_params)){
+	if (ints[2] <= 0 || 
+	    (ints[2] >= NUMBER(default_drive_params) && ints[2] != 16)){
 		DPRINT1("bad cmos code %d\n", ints[2]);
 		return;
 	}
@@ -4012,7 +3925,9 @@ static struct param_table {
 	{ "omnibook", 0, &use_virtual_dma, 1 },
 	{ "dma", 0, &use_virtual_dma, 0 },
 
-	{ "fifo", 0, &fifo, 0xa },
+	{ "fifo_depth", 0, &fifo_depth, 0xa },
+	{ "nofifo", 0, &no_fifo, 0x20 },
+	{ "usefifo", 0, &no_fifo, 0 },
 
 	{ "cmos", set_cmos, 0, 0 },
 
@@ -4087,6 +4002,10 @@ int floppy_init(void)
 		CLEARSTRUCT(FDCS);
 		FDCS->dtr = -1;
 		FDCS->dor = 0x4;
+#ifdef __sparc__
+		/*sparcs don't have a DOR reset which we can fall back on to*/
+		FDCS->version = FDC_82072A;
+#endif
 	}
 
 	fdc_state[0].address = FDC1;
@@ -4119,6 +4038,7 @@ int floppy_init(void)
 		FDCS->rawcmd = 2;
 		if (user_reset_fdc(-1,FD_RESET_ALWAYS,0)){
 			FDCS->address = -1;
+			FDCS->version = FDC_NONE;
 			continue;
 		}
 		/* Try to determine the floppy controller type */
@@ -4148,8 +4068,7 @@ int floppy_init(void)
 	if (have_no_fdc) {
 		DPRINT("no floppy controllers found\n");
 		unregister_blkdev(MAJOR_NR,"fd");
-	} else
-		virtual_dma_init();	/* XXX Sparc only? Alain doesn't have this. */
+	}
 	return have_no_fdc;
 }
 
@@ -4349,6 +4268,10 @@ void cleanup_module(void)
 void floppy_eject(void)
 {
 	int dummy;
+	floppy_grab_irq_and_dma();
+	lock_fdc(MAXTIMEOUT,0);
 	dummy=fd_eject(0);
+	process_fd_request();
+	floppy_release_irq_and_dma();
 }
 #endif
