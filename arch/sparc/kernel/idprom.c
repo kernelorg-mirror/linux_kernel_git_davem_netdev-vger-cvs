@@ -11,26 +11,28 @@
 #include <asm/idprom.h>
 #include <asm/asi.h>       /* ldb_sun4m_bypass() */
 
-struct idp_struct idprom;
+struct idp_struct *idprom;
+
+/* The address of the EEPROM */
+int    eeprom_address;
+
 extern int num_segmaps, num_contexts;
 
 void get_idprom(void)
 {
-  {
-    char* idp_addr;
-    char* knl_idp_addr;
-    int i;
+  int eeprom_node;
+  
+  eeprom_node = find_node (prom_nextchild (prom_node_root), "eeprom");
+  printk ("EEPROM node: 0x%x\n", eeprom_node);
+  
+  eeprom_address = prom_getint (eeprom_node, "address");
+  idprom = (struct idp_struct *) (eeprom_address + IDPROM_OFFSET);
 
-    idp_addr = (char *)IDPROM_ADDR;
-    knl_idp_addr = (char *) &idprom;
-
-    for(i = 0; i<IDPROM_SIZE; i++)
-      *knl_idp_addr++ = *idp_addr++;
-  }
-
-  if (idprom.id_eaddr[0] != 0x08 ||
-      idprom.id_eaddr[1] != 0x00 ||
-      idprom.id_eaddr[2] != 0x20)
+#ifdef SUN4M
+  /* Do we need this code now? */
+  if (idprom->id_eaddr[0] != 0x08 ||
+      idprom->id_eaddr[1] != 0x00 ||
+      idprom->id_eaddr[2] != 0x20)
     {
       /* This can't be the idprom, next try is sun4m */
       unsigned idp_addr;
@@ -41,14 +43,15 @@ void get_idprom(void)
       knl_idp_addr = (char *) &idprom;
 
       for(i = 0; i<IDPROM_SIZE; i++)
-        *knl_idp_addr++ = ldb_sun4m_bypass(idp_addr++);
+	*knl_idp_addr++ = ldb_sun4m_bypass(idp_addr++);
     }
-
+#endif
+ 
 /* Enable the following while we are still debugging this stuff. */
 #if 1
   printk("Ethernet address: %x:%x:%x:%x:%x:%x\n",
-    idprom.id_eaddr[0], idprom.id_eaddr[1], idprom.id_eaddr[2],
-    idprom.id_eaddr[3], idprom.id_eaddr[4], idprom.id_eaddr[5]);
+	 idprom->id_eaddr[0], idprom->id_eaddr[1], idprom->id_eaddr[2],
+	 idprom->id_eaddr[3], idprom->id_eaddr[4], idprom->id_eaddr[5]);
 #endif
 
   return;
@@ -68,10 +71,10 @@ find_vac_size(void)
   node_root = prom_nextnode(0);
   vac_prop_len = prom_proplen(node_root, "vac-size");
   if(vac_prop_len != -1) {
-    vacsize = (node_root, "vac-size");
+    vacsize = prom_getint(node_root, "vac-size");
     return vacsize;
   } else {
-    switch(idprom.id_machtype) {
+    switch(idprom->id_machtype) {
     case 0x51:
     case 0x52:
     case 0x53:
@@ -100,7 +103,7 @@ find_vac_linesize(void)
   if(vac_prop_len != -1)
     return prom_getint(node_root, "vac-linesize");
   else {
-    switch(idprom.id_machtype) {
+    switch(idprom->id_machtype) {
     case 0x51:
     case 0x52:
     case 0x53:
@@ -160,7 +163,7 @@ find_mmu_num_segmaps(void)
 void
 find_mmu_num_contexts(void)
 {
-  register int root_node, len;
+  register int root_node;
 
   root_node = prom_nextnode(0);
   num_contexts = prom_getint_default(root_node, "mmu-nctx", 8);
