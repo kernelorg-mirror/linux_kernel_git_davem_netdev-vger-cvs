@@ -23,15 +23,14 @@
 #include <asm/openprom.h>
 #include <asm/psr.h>
 
-#define INIT_PCB	0x00011fe0
-#define INIT_STACK	0x00013fe0
-#define START_ADDR	0x00004000
+#define INIT_PCB	(0x00011fe0)
+#define INIT_STACK	(0x00013fe0)
+#define START_ADDR	(0x00004000)
 #define START_SIZE	(32*1024)
-#define EMPTY_PGT       (empty_bad_page)
-#define EMPTY_PGE	(empty_bad_page_table)
-#define ZERO_PGE	(empty_zero_page)
-
-#define IRQ_ENA_ADR     0x2000        /* This is a bitmap of all activated IRQ's
+#define EMPTY_PGT       (&empty_bad_page)
+#define EMPTY_PGE	(&empty_bad_page_table)
+#define ZERO_PGE	(&empty_zero_page)
+#define IRQ_ENA_ADR     (0x2000)      /* This is a bitmap of all activated IRQ's
 				       * which is mapped in head.S during boot.
 				       */
 
@@ -145,7 +144,7 @@ extern inline void *xchg_u32(int * m, unsigned long val)
 	unsigned long dummy;
 
 	__asm__ __volatile__(
-		"ld %1,%2   ! xchg_u32() is here\n\t"
+		"ld %1,%2\n\t"
 		"st %0, %1\n\t"
 		"or %%g0, %2, %0"
 		: "=r" (val), "=m" (*m), "=r" (dummy)
