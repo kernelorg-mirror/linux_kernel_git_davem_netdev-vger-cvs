@@ -115,9 +115,12 @@ extern pgprot_t protection_map[16];
  */
 extern unsigned long sun4c_paging_init(unsigned long, unsigned long);
 extern unsigned long srmmu_paging_init(unsigned long, unsigned long);
+extern unsigned long probe_devices(unsigned long);
 
 unsigned long paging_init(unsigned long start_mem, unsigned long end_mem)
 {
+	int i;
+
 	switch(sparc_cpu_model) {
 	case sun4c:
 		start_mem = sun4c_paging_init(start_mem, end_mem);
@@ -133,6 +136,9 @@ unsigned long paging_init(unsigned long start_mem, unsigned long end_mem)
 		printk("paging_init: Halting...\n");
 		halt();
 	};
+
+	/* Initialize context map. */
+	for(i=0; i<MAX_CTXS; i++) ctx_tasks[i] = NULL;
 
 	/* Initialize the protection map */
 	protection_map[0] = __P000;
@@ -152,6 +158,8 @@ unsigned long paging_init(unsigned long start_mem, unsigned long end_mem)
 	protection_map[14] = __S110;
 	protection_map[15] = __S111;
 
+	start_mem = probe_devices(start_mem);
+
 	return start_mem;
 }
 
@@ -170,6 +178,12 @@ void mem_init(unsigned long start_mem, unsigned long end_mem)
 	high_memory = end_mem;
 
 	start_mem = PAGE_ALIGN(start_mem);
+
+	addr = PAGE_OFFSET;
+	while(addr < start_mem) {
+		mem_map[MAP_NR(addr)] = MAP_PAGE_RESERVED;
+		addr += PAGE_SIZE;
+	}
 
 	for(addr = start_mem; addr < end_mem; addr += PAGE_SIZE)
 			mem_map[MAP_NR(addr)] = 0;
