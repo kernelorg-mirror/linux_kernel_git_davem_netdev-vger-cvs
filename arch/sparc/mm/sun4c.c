@@ -591,12 +591,10 @@ sun4c_paging_init(unsigned long start_mem, unsigned long end_mem)
 		pte_val(*pg_table++) = get_pte(addr);
 		if(((unsigned long) pg_table) == start_mem)
 			start_mem += SUN4C_PAGE_TABLE_SIZE;
-#if 0
 		/* Make text pages not writable */
 		if((addr > (unsigned long) (&empty_zero_page)) &&
 		   (addr < (unsigned long) (&etext)))
-			put_pte(addr, (get_pte(addr) & (~PTE_W)));
-#endif
+			put_pte(addr, (get_pte(addr) & (~(PTE_W | PTE_NC))));
 	}
 
 	/* Finally map the prom's address space.  Any segments that
