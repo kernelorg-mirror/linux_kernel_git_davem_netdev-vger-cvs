@@ -113,7 +113,12 @@ fi
 #
 if [ "$CONFIG_EXPERIMENTAL" = "y" ]; then
   if [ "$CONFIG_ATALK" != "n" ]; then
-    tristate 'LocalTalk PC support' CONFIG_LTPC
+    tristate 'Apple/Farallon LocalTalk PC support' CONFIG_LTPC
+    tristate 'COPS LocalTalk PC support' CONFIG_COPS
+    if [ "$CONFIG_COPS" != "n" ]; then
+	bool 'Dayna firmware support' CONFIG_COPS_DAYNA
+	bool 'Tangent firmware support' CONFIG_COPS_TANGENT
+    fi
   fi
 fi
 
