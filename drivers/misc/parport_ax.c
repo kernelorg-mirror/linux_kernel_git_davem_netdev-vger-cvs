@@ -1,4 +1,4 @@
-/* $Id: parport_ax.c,v 1.7 1998-03-08 05:51:43 davem Exp $
+/* $Id: parport_ax.c,v 1.8 1998-05-07 20:59:39 ecd Exp $
  * Parallel-port routines for Sun Ultra/AX architecture
  * 
  * Author: Eddie C. Dost <ecd@skynet.be>
@@ -542,9 +542,12 @@ __initfunc(int parport_ax_init(void))
 	struct linux_ebus_device *edev;
 	int count = 0;
 
-	for_all_ebusdev(edev, ebus)
-		if (!strcmp(edev->prom_name, "ecpp"))
-			count += init_one_port(edev);
+	for_each_ebus(ebus) {
+		for_each_ebusdev(edev, ebus) {
+			if (!strcmp(edev->prom_name, "ecpp"))
+				count += init_one_port(edev);
+		}
+	}
 	return count ? 0 : -ENODEV;
 }
 
