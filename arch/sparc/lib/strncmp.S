@@ -1,4 +1,4 @@
-/* $Id: strncmp.S,v 1.1 1996-09-07 06:38:41 davem Exp $
+/* $Id: strncmp.S,v 1.2 1996-09-09 02:47:20 davem Exp $
  * strncmp.S: Hand optimized Sparc assembly of GCC output from GNU libc
  *            generic strncmp routine.
  */
@@ -7,8 +7,9 @@
 
 	.text
 	.align 4
-	.global C_LABEL(__strncmp)
+	.global C_LABEL(__strncmp), C_LABEL(strncmp)
 C_LABEL(__strncmp):
+C_LABEL(strncmp):
 	mov	%o0, %g3
 	mov	0, %o3
 
