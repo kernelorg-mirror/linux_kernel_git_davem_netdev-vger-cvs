@@ -1,4 +1,4 @@
-/* $Id: trampoline.S,v 1.4 1998-05-11 06:23:39 davem Exp $
+/* $Id: trampoline.S,v 1.5 1998-05-25 05:31:45 davem Exp $
  * trampoline.S: Jump start slave processors on sparc64.
  *
  * Copyright (C) 1997 David S. Miller (davem@caip.rutgers.edu)
@@ -180,6 +180,9 @@ bounce:
 #else /* Spitfire/Blackbird */
 #define VPTE_BASE		0xfffffffe00000000
 #endif
+	mov	TSB_REG, %g1
+	stxa	%g0, [%g1] ASI_DMMU
+	membar	#Sync
 	mov	TLB_SFSR, %g1
 	sethi	%uhi(KERN_HIGHBITS), %g2
 	or	%g2, %ulo(KERN_HIGHBITS), %g2
