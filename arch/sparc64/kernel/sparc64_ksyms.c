@@ -1,4 +1,4 @@
-/* $Id: sparc64_ksyms.c,v 1.31 1998-03-15 10:05:13 ecd Exp $
+/* $Id: sparc64_ksyms.c,v 1.32 1998-03-15 13:24:31 ecd Exp $
  * arch/sparc64/kernel/sparc64_ksyms.c: Sparc64 specific ksyms support.
  *
  * Copyright (C) 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -137,6 +137,9 @@ EXPORT_SYMBOL(dma_chain);
 #endif
 #if CONFIG_PCI
 EXPORT_SYMBOL(ebus_chain);
+EXPORT_SYMBOL(pci_dvma_offset);
+EXPORT_SYMBOL(pci_dvma_mask);
+EXPORT_SYMBOL(empty_zero_page);
 #endif
 
 /* Solaris/SunOS binary compatibility */

@@ -1,4 +1,4 @@
-/* $Id: psycho.c,v 1.35 1998-02-12 22:28:41 ecd Exp $
+/* $Id: psycho.c,v 1.36 1998-03-15 13:24:29 ecd Exp $
  * psycho.c: Ultra/AX U2P PCI controller support.
  *
  * Copyright (C) 1997 David S. Miller (davem@caipfs.rutgers.edu)
@@ -22,6 +22,9 @@
 #else
 #define dprintf printk
 #endif
+
+unsigned long pci_dvma_offset = 0x00000000UL;
+unsigned long pci_dvma_mask   = 0xffffffffUL;
 
 #ifndef CONFIG_PCI
 
@@ -96,6 +99,7 @@ static inline unsigned long long_align(unsigned long addr)
 }
 
 __initfunc(static unsigned long psycho_iommu_init(struct linux_psycho *psycho,
+						  int tsbsize,
 						  unsigned long memory_start))
 {
 	unsigned long tsbbase = PAGE_ALIGN(memory_start);
@@ -114,10 +118,10 @@ __initfunc(static unsigned long psycho_iommu_init(struct linux_psycho *psycho,
 	control &= ~(IOMMU_CTRL_DENAB);
 	psycho->psycho_regs->iommu_control = control;
 
-	memory_start = (tsbbase + ((32 * 1024) * 8));
+	memory_start = (tsbbase + ((tsbsize * 1024) * 8));
 	iopte = (unsigned long *)tsbbase;
 
-	for(i = 0; i < (32 * 1024); i++) {
+	for(i = 0; i < (tsbsize * 1024); i++) {
 		*iopte = (IOPTE_VALID | IOPTE_64K |
 			  IOPTE_CACHE | IOPTE_WRITE);
 		*iopte |= (i << 16);
@@ -128,13 +132,32 @@ __initfunc(static unsigned long psycho_iommu_init(struct linux_psycho *psycho,
 
 	control = psycho->psycho_regs->iommu_control;
 	control &= ~(IOMMU_CTRL_TSBSZ);
-	control |= (IOMMU_TSBSZ_32K | IOMMU_CTRL_TBWSZ | IOMMU_CTRL_ENAB);
+	control |= (IOMMU_CTRL_TBWSZ | IOMMU_CTRL_ENAB);
+	switch(tsbsize) {
+	case 8:
+		pci_dvma_mask   = 0x1fffffffUL;
+		control |= IOMMU_TSBSZ_8K;
+		break;
+	case 16:
+		pci_dvma_mask   = 0x3fffffffUL;
+		control |= IOMMU_TSBSZ_16K;
+		break;
+	case 32:
+		pci_dvma_mask   = 0x7fffffffUL;
+		control |= IOMMU_TSBSZ_32K;
+		break;
+	default:
+		prom_printf("iommu_init: Illegal TSB size %d\n", tsbsize);
+		prom_halt();
+		break;
+	}
 	psycho->psycho_regs->iommu_control = control;
 
 	return memory_start;
 }
 
 extern void prom_pbm_ranges_init(int node, struct linux_pbm_info *pbm);
+extern void prom_pbm_intmap_init(int node, struct linux_pbm_info *pbm);
 
 __initfunc(unsigned long pcibios_init(unsigned long memory_start, unsigned long memory_end))
 {
@@ -200,10 +223,11 @@ __initfunc(unsigned long pcibios_init(unsigned long memory_start, unsigned long 
 		 * Third REG in property is base of entire PSYCHO
 		 * register space.
 		 */
-		psycho->psycho_regs = sparc_alloc_io((pr_regs[2].phys_addr & 0xffffffff),
-						     NULL, sizeof(struct psycho_regs),
-						     "PSYCHO Registers",
-						     (pr_regs[2].phys_addr >> 32), 0);
+		psycho->psycho_regs =
+			sparc_alloc_io((pr_regs[2].phys_addr & 0xffffffff),
+				       NULL, sizeof(struct psycho_regs),
+				       "PSYCHO Registers",
+				       (pr_regs[2].phys_addr >> 32), 0);
 		if(psycho->psycho_regs == NULL) {
 			prom_printf("PSYCHO: Error, cannot map PSYCHO "
 				    "main registers.\n");
@@ -219,15 +243,10 @@ __initfunc(unsigned long pcibios_init(unsigned long memory_start, unsigned long 
 
 		psycho->psycho_regs->irq_retry = 0xff;
 
-#if 0
-		psycho->psycho_regs->ecc_control |= 1;
-		psycho->psycho_regs->sbuf_a_control = 0;
-		psycho->psycho_regs->sbuf_b_control = 0;
-#endif
-
 		/* Now map in PCI config space for entire PSYCHO. */
 		psycho->pci_config_space =
-			sparc_alloc_io(((pr_regs[2].phys_addr & 0xffffffff)+0x01000000),
+			sparc_alloc_io(((pr_regs[2].phys_addr & 0xffffffff)
+								+ 0x01000000),
 				       NULL, 0x01000000,
 				       "PCI Config Space",
 				       (pr_regs[2].phys_addr >> 32), 0);
@@ -244,7 +263,8 @@ __initfunc(unsigned long pcibios_init(unsigned long memory_start, unsigned long 
 			psycho->pci_config_space);
 #endif
 
-		memory_start = psycho_iommu_init(psycho, memory_start);
+		memory_start = psycho_iommu_init(psycho, 32, memory_start);
+		pci_dvma_offset = 0x80000000UL;
 
 		is_pbm_a = ((pr_regs[0].phys_addr & 0x6000) == 0x2000);
 
@@ -268,6 +288,7 @@ __initfunc(unsigned long pcibios_init(unsigned long memory_start, unsigned long 
 
 		/* Now the ranges. */
 		prom_pbm_ranges_init(node, pbm);
+		prom_pbm_intmap_init(node, pbm);
 
 		/* Finally grab the pci bus root array for this pbm after
 		 * having found the bus range existing under it.
@@ -641,13 +662,6 @@ __initfunc(static void assignment_process(struct linux_pbm_info *pbm, int node))
 		vp->end = vp->start + ap->size_lo;
 		vp->base_reg = breg;
 
-		/* Sanity */
-		if(io && (vp->end & ~(0xffff))) {
-			prom_printf("assignment_process: Out of range PCI I/O "
-				    "[%08lx:%08lx]\n", vp->start, vp->end);
-			prom_halt();
-		}
-
 		pci_add_vma(pbm, vp, io);
 	}
 }
@@ -690,14 +704,20 @@ __initfunc(static void fixup_regs(struct pci_dev *pdev,
 		if(bustype == 0) {
 			/* Config space cookie, nothing to do. */
 			if(preg != 0)
-				printk("%s: strange, config space not 0\n",
-				       __FUNCTION__);
+				printk("%s %02x.%02x [%04x,%04x]: "
+				       "strange, config space not 0\n",
+				       __FUNCTION__,
+				       pdev->bus->number, pdev->devfn,
+				       pdev->vendor, pdev->device);
 			continue;
 		} else if(bustype == 3) {
 			/* XXX add support for this... */
-			printk("%s: Warning, ignoring 64-bit PCI memory space, "
+			printk("%s %02x.%02x [%04x,%04x]: "
+			       "Warning, ignoring 64-bit PCI memory space, "
 			       "tell Eddie C. Dost (ecd@skynet.be).\n",
-			       __FUNCTION__);
+			       __FUNCTION__,
+			       pdev->bus->number, pdev->devfn,
+			       pdev->vendor, pdev->device);
 			continue;
 		}
 		bsreg = (pregs[preg].phys_hi & 0xff);
@@ -710,9 +730,10 @@ __initfunc(static void fixup_regs(struct pci_dev *pdev,
 		if((bsreg < PCI_BASE_ADDRESS_0) ||
 		   (bsreg > (PCI_BASE_ADDRESS_5 + 4)) ||
 		   (bsreg & 3)) {
-			printk("%s: [%04x:%04x]: "
+			printk("%s %02x.%02x [%04x:%04x]: "
 			       "Warning, ignoring bogus basereg [%x]\n",
-			       __FUNCTION__, pdev->vendor, pdev->device, bsreg);
+			       __FUNCTION__, pdev->bus->number, pdev->devfn,
+			       pdev->vendor, pdev->device, bsreg);
 			printk("  PROM reg: %08x.%08x.%08x %08x.%08x\n",
 			       pregs[preg].phys_hi, pregs[preg].phys_mid,
 			       pregs[preg].phys_lo, pregs[preg].size_hi,
@@ -792,15 +813,9 @@ __initfunc(static void fixup_regs(struct pci_dev *pdev,
 			if(!vp || vp->start > base) {
 				unsigned int size, new_base;
 
-				pcibios_read_config_dword(pdev->bus->number,
-							  pdev->devfn,
-							  breg, &rtmp);
-				pcibios_write_config_dword(pdev->bus->number,
-							   pdev->devfn,
-							   breg, 0xffffffff);
-				pcibios_read_config_dword(pdev->bus->number,
-							  pdev->devfn,
-							  breg, &size);
+				pci_read_config_dword(pdev, breg, &rtmp);
+				pci_write_config_dword(pdev, breg, 0xffffffff);
+				pci_read_config_dword(pdev, breg, &size);
 				if(io)
 					size &= ~1;
 				size = (~(size) + 1);
@@ -823,13 +838,6 @@ __initfunc(static void fixup_regs(struct pci_dev *pdev,
 				vp->end = vp->start + size;
 				vp->base_reg = breg;
 
-				/* Sanity */
-				if(io && vp->end & ~(0xffff)) {
-					prom_printf("PCI: Out of range PCI I/O "
-						    "[%08lx:%08lx] during fixup\n",
-						    vp->start, vp->end);
-					prom_halt();
-				}
 				pci_add_vma(pbm, vp, io);
 
 				rtmp = new_base;
@@ -837,9 +845,7 @@ __initfunc(static void fixup_regs(struct pci_dev *pdev,
 					rtmp |= (rtmp & PCI_BASE_ADDRESS_IO_MASK);
 				else
 					rtmp |= (rtmp & PCI_BASE_ADDRESS_MEM_MASK);
-				pcibios_write_config_dword(pdev->bus->number,
-							   pdev->devfn,
-							   breg, rtmp);
+				pci_write_config_dword(pdev, breg, rtmp);
 
 				/* Apply PBM ranges and update pci_dev. */
 				pci_addr = new_base;
@@ -877,9 +883,7 @@ __initfunc(static void fixup_regs(struct pci_dev *pdev,
 	if(IO_seen || MEM_seen) {
 		unsigned int l;
 
-		pcibios_read_config_dword(pdev->bus->number,
-					  pdev->devfn,
-					  PCI_COMMAND, &l);
+		pci_read_config_dword(pdev, PCI_COMMAND, &l);
 #ifdef FIXUP_REGS_DEBUG
 		dprintf("[");
 #endif
@@ -898,9 +902,7 @@ __initfunc(static void fixup_regs(struct pci_dev *pdev,
 #ifdef FIXUP_REGS_DEBUG
 		dprintf("]");
 #endif
-		pcibios_write_config_dword(pdev->bus->number,
-					   pdev->devfn,
-					   PCI_COMMAND, l);
+		pci_write_config_dword(pdev, PCI_COMMAND, l);
 	}
 
 #ifdef FIXUP_REGS_DEBUG
@@ -924,17 +926,20 @@ __initfunc(static unsigned long psycho_pcislot_imap_offset(unsigned long ino))
 	slot = (ino & 0x0c) >> 2;
 
 	if(bus == 0) {
-		/* Perform a sanity check, we might as well.
-		 * PBM A only has 2 PCI slots.
-		 */
-		if(slot > 1) {
-			prom_printf("pcislot_imap: Bogus slot on PBM A (%ld)\n", slot);
+		switch(slot) {
+		case 0:
+			return imap_offset(imap_a_slot0);
+		case 1:
+			return imap_offset(imap_a_slot1);
+		case 2:
+			return imap_offset(imap_a_slot2);
+		case 3:
+			return imap_offset(imap_a_slot3);
+		default:
+			prom_printf("pcislot_imap: IMPOSSIBLE [%d:%d]\n",
+				    bus, slot);
 			prom_halt();
 		}
-		if(slot == 0)
-			return imap_offset(imap_a_slot0);
-		else
-			return imap_offset(imap_a_slot1);
 	} else {
 		switch(slot) {
 		case 0:
@@ -949,8 +954,7 @@ __initfunc(static unsigned long psycho_pcislot_imap_offset(unsigned long ino))
 			prom_printf("pcislot_imap: IMPOSSIBLE [%d:%d]\n",
 				    bus, slot);
 			prom_halt();
-			return 0; /* Make gcc happy */
-		};
+		}
 	}
 }
 
@@ -1050,8 +1054,39 @@ __initfunc(unsigned int psycho_irq_build(struct linux_pbm_info *pbm, unsigned in
 	return pci_irq_encode(imap_off, pbm->parent->index, ign, ino);
 }
 
+__initfunc(static int pbm_intmap_match(struct linux_pbm_info *pbm,
+				       struct linux_prom_pci_registers *preg,
+				       unsigned int *interrupt))
+{
+	unsigned int hi, mid, lo, irq;
+	int i;
+
+	if (!pbm->num_pbm_intmap)
+		return 0;
+
+	hi = preg->phys_hi & pbm->pbm_intmask.phys_hi;
+	mid = preg->phys_mid & pbm->pbm_intmask.phys_mid;
+	lo = preg->phys_lo & pbm->pbm_intmask.phys_lo;
+	irq = *interrupt & pbm->pbm_intmask.interrupt;
+	for (i = 0; i < pbm->num_pbm_intmap; i++) {
+		if ((pbm->pbm_intmap[i].phys_hi == hi) &&
+		    (pbm->pbm_intmap[i].phys_mid == mid) &&
+		    (pbm->pbm_intmap[i].phys_lo == lo) &&
+		    (pbm->pbm_intmap[i].interrupt == irq)) {
+			*interrupt = pbm->pbm_intmap[i].cinterrupt;
+			return *interrupt;
+		}
+	}
+
+	prom_printf("pbm_intmap_match: IRQ [%08x.%08x.%08x.%08x] "
+		    "not found in interrupt-map\n", preg->phys_hi,
+		    preg->phys_mid, preg->phys_lo, *interrupt);
+	prom_halt();
+}
+
 __initfunc(static void fixup_irq(struct pci_dev *pdev,
 				 struct linux_pbm_info *pbm,
+				 struct linux_prom_pci_registers *preg,
 				 int node))
 {
 	unsigned int prom_irq, portid = pbm->parent->upa_portid;
@@ -1063,13 +1098,24 @@ __initfunc(static void fixup_irq(struct pci_dev *pdev,
 #endif
 	err = prom_getproperty(node, "interrupts", (void *)&prom_irq, sizeof(prom_irq));
 	if(err == 0 || err == -1) {
-		prom_printf("fixup_irq: No interrupts property for dev[%04x:%04x]\n",
-			    pdev->vendor, pdev->device);
-		prom_halt();
+#ifdef FIXUP_IRQ_DEBUG
+		dprintf("No interrupts property.\n");
+#endif
+		pdev->irq = 0;
+		return;
 	}
 
+	/* See if we find a matching interrupt-map entry. */
+	if (pbm_intmap_match(pbm, preg, &prom_irq)) {
+		pdev->irq = psycho_irq_build(pbm,
+					     (pbm->parent->upa_portid << 6)
+					     | prom_irq);
+#ifdef FIXUP_IRQ_DEBUG
+		dprintf("interrupt-map specified prom_irq[%x] pdev->irq[%x]",
+		        prom_irq, pdev->irq);
+#endif
 	/* See if fully specified already (ie. for onboard devices like hme) */
-	if(((prom_irq & PSYCHO_IMAP_IGN) >> 6) == pbm->parent->upa_portid) {
+	} else if(((prom_irq & PSYCHO_IMAP_IGN) >> 6) == pbm->parent->upa_portid) {
 		pdev->irq = psycho_irq_build(pbm, prom_irq);
 #ifdef FIXUP_IRQ_DEBUG
 		dprintf("fully specified prom_irq[%x] pdev->irq[%x]",
@@ -1108,7 +1154,7 @@ __initfunc(static void fixup_irq(struct pci_dev *pdev,
 				slot = (pdev->bus->self->devfn >> 3) - 2;
 
 			/* Use low slot number bits of child as IRQ line. */
-			line = (line + ((pdev->devfn >> 3) - 4)) % 4;
+			line = (pdev->devfn >> 3) & 0x03;
 		}
 		slot = (slot << 2);
 
@@ -1120,16 +1166,10 @@ __initfunc(static void fixup_irq(struct pci_dev *pdev,
 		do {
 			unsigned char iline, ipin;
 
-			(void)pcibios_read_config_byte(pdev->bus->number,
-						       pdev->devfn,
-						       PCI_INTERRUPT_PIN,
-						       &ipin);
-			(void)pcibios_read_config_byte(pdev->bus->number,
-						       pdev->devfn,
-						       PCI_INTERRUPT_LINE,
-						       &iline);
-			dprintf("FIXED portid[%x] bus[%x] slot[%x] line[%x] irq[%x] "
-			        "iline[%x] ipin[%x] prom_irq[%x]",
+			pci_read_config_byte(pdev, PCI_INTERRUPT_PIN, &ipin);
+			pci_read_config_byte(pdev, PCI_INTERRUPT_LINE, &iline);
+			dprintf("FIXED portid[%x] bus[%x] slot[%x] line[%x] "
+				"irq[%x] iline[%x] ipin[%x] prom_irq[%x]",
 			        portid, bus>>4, slot>>2, line, pdev->irq,
 			        iline, ipin, prom_irq);
 		} while(0);
@@ -1139,10 +1179,8 @@ __initfunc(static void fixup_irq(struct pci_dev *pdev,
 	/*
 	 * Write the INO to config space PCI_INTERRUPT_LINE.
 	 */
-	(void)pcibios_write_config_byte(pdev->bus->number,
-					pdev->devfn,
-					PCI_INTERRUPT_LINE,
-					pdev->irq & PCI_IRQ_INO);
+	pci_write_config_byte(pdev, PCI_INTERRUPT_LINE,
+			      pdev->irq & PCI_IRQ_INO);
 
 #ifdef FIXUP_IRQ_DEBUG
 	dprintf("\n");
@@ -1170,7 +1208,7 @@ __initfunc(static void fixup_doit(struct pci_dev *pdev,
 	fixup_regs(pdev, pbm, pregs, nregs, &assigned[0], numaa);
 
 	/* Next, fixup interrupt numbers. */
-	fixup_irq(pdev, pbm, node);
+	fixup_irq(pdev, pbm, &pregs[0], node);
 }
 
 __initfunc(static void fixup_pci_dev(struct pci_dev *pdev,
@@ -1186,18 +1224,12 @@ __initfunc(static void fixup_pci_dev(struct pci_dev *pdev,
 		unsigned short cmd;
 
 		/* First, enable bus mastering. */
-		pcibios_read_config_word(pdev->bus->number,
-					 pdev->devfn,
-					 PCI_COMMAND, &cmd);
+		pci_read_config_word(pdev, PCI_COMMAND, &cmd);
 		cmd |= PCI_COMMAND_MASTER;
-		pcibios_write_config_word(pdev->bus->number,
-					  pdev->devfn,
-					  PCI_COMMAND, cmd);
+		pci_write_config_word(pdev, PCI_COMMAND, cmd);
 
 		/* Now, set cache line size to 64-bytes. */
-		pcibios_write_config_byte(pdev->bus->number,
-					  pdev->devfn,
-					  PCI_CACHE_LINE_SIZE, 64);
+		pci_write_config_byte(pdev, PCI_CACHE_LINE_SIZE, 64);
 	}
 
 	/* Ignore if this is one of the PBM's, EBUS, or a
@@ -1221,6 +1253,16 @@ __initfunc(static void fixup_pci_dev(struct pci_dev *pdev,
 	nregs = (err / sizeof(pregs[0]));
 
 	fixup_doit(pdev, pbm, &pregs[0], nregs, node);
+
+	/* Enable bus mastering on IDE interfaces. */
+	if ((pdev->class >> 8 == PCI_CLASS_STORAGE_IDE)
+	    && (pdev->class & 0x80)) {
+		unsigned short cmd;
+
+		pci_read_config_word(pdev, PCI_COMMAND, &cmd);
+		cmd |= PCI_COMMAND_MASTER;
+		pci_write_config_word(pdev, PCI_COMMAND, cmd);
+	}
 }
 
 __initfunc(static void fixup_pci_bus(struct pci_bus *pbus, struct linux_pbm_info *pbm))
@@ -1250,8 +1292,10 @@ __initfunc(static void fixup_addr_irq(struct linux_pbm_info *pbm))
 __initfunc(static void psycho_final_fixup(struct linux_psycho *psycho))
 {
 	/* Second, fixup base address registers and IRQ lines... */
-	fixup_addr_irq(&psycho->pbm_A);
-	fixup_addr_irq(&psycho->pbm_B);
+	if (psycho->pbm_A.parent)
+		fixup_addr_irq(&psycho->pbm_A);
+	if (psycho->pbm_B.parent)
+		fixup_addr_irq(&psycho->pbm_B);
 }
 
 __initfunc(unsigned long pcibios_fixup(unsigned long memory_start, unsigned long memory_end))
@@ -1274,10 +1318,12 @@ __initfunc(unsigned long pcibios_fixup(unsigned long memory_start, unsigned long
 
 	for (psycho = psycho_root; psycho; psycho = psycho->next) {
 		/* Probe busses under PBM B. */
-		pbm_probe(&psycho->pbm_B, &memory_start);
+		if (psycho->pbm_B.parent)
+			pbm_probe(&psycho->pbm_B, &memory_start);
 
 		/* Probe busses under PBM A. */
-		pbm_probe(&psycho->pbm_A, &memory_start);
+		if (psycho->pbm_A.parent)
+			pbm_probe(&psycho->pbm_A, &memory_start);
 	}
 
 	pci_init_alloc_init(&memory_start);
@@ -1288,12 +1334,16 @@ __initfunc(unsigned long pcibios_fixup(unsigned long memory_start, unsigned long
 	 * a pci_dev cookie (PBM+PROM_NODE, for pci_dev's).
 	 */
 	for (psycho = psycho_root; psycho; psycho = psycho->next) {
-		fill_in_pbm_cookies(&psycho->pbm_A);
-		fill_in_pbm_cookies(&psycho->pbm_B);
+		if (psycho->pbm_A.parent)
+			fill_in_pbm_cookies(&psycho->pbm_A);
+		if (psycho->pbm_B.parent)
+			fill_in_pbm_cookies(&psycho->pbm_B);
 
 		/* See what OBP has taken care of already. */
-		record_assignments(&psycho->pbm_A);
-		record_assignments(&psycho->pbm_B);
+		if (psycho->pbm_A.parent)
+			record_assignments(&psycho->pbm_A);
+		if (psycho->pbm_B.parent)
+			record_assignments(&psycho->pbm_B);
 
 		/* Now, fix it all up. */
 		psycho_final_fixup(psycho);
@@ -1334,8 +1384,9 @@ pci_mkaddr(struct linux_pbm_info *pbm, unsigned char bus,
 static inline int
 out_of_range(struct linux_pbm_info *pbm, unsigned char bus, unsigned char devfn)
 {
-	return (((pbm == &pbm->parent->pbm_B) && PCI_SLOT(devfn) > 4) ||
-		((pbm == &pbm->parent->pbm_A) && PCI_SLOT(devfn) > 6) ||
+	return ((pbm->parent == 0) ||
+		((pbm == &pbm->parent->pbm_B) && (bus == pbm->pci_first_busno) && PCI_SLOT(devfn) > 4) ||
+		((pbm == &pbm->parent->pbm_A) && (bus == pbm->pci_first_busno) && PCI_SLOT(devfn) > 6) ||
 		(pci_probe_enable == 0));
 }
 

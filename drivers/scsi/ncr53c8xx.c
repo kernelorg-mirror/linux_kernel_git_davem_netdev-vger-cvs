@@ -316,7 +316,7 @@ typedef	int		vm_size_t;
 #ifdef __sparc__
 #define remap_pci_mem(base, size)	((vm_offset_t) __va(base))
 #define unmap_pci_mem(vaddr, size)
-#define pcivtophys(p)			((p) & 0x7fffffff)
+#define pcivtophys(p)			((p) & pci_dvma_mask)
 #else	/* __sparc__ */
 #define pcivtophys(p)			(p)
 #ifndef NCR_IOMAPPED
@@ -1806,8 +1806,8 @@ struct ncb {
 	**	Profiling data
 	*/
 	struct profile	profile;
-	u_long		disc_phys;
-	u_long		disc_ref;
+	u_int		disc_phys;
+	u_int		disc_ref;
 
 	/*
 	**	The global control block.
@@ -8663,8 +8663,8 @@ static int ncr_snooptest (struct ncb* np)
 #define PROFILE  cp->phys.header.stamp
 static	void ncb_profile (ncb_p np, ccb_p cp)
 {
-	int co, st, en, di, se, post,work,disc;
-	u_long diff;
+	long co, st, en, di, se, post, work, disc;
+	u_int diff;
 
 	PROFILE.end = jiffies;
 
@@ -8687,7 +8687,7 @@ static	void ncb_profile (ncb_p np, ccb_p cp)
 
 	work = (st - co) - disc;
 
-	diff = (np->disc_phys - np->disc_ref) & 0xff;
+	diff = (scr_to_cpu(np->disc_phys) - np->disc_ref) & 0xff;
 	np->disc_ref += diff;
 
 	np->profile.num_trans	+= 1;
