@@ -1,5 +1,5 @@
 /*
- * $Id: locks.c,v 1.10 1998/02/02 02:11:03 cort Exp $
+ * $Id: locks.c,v 1.11 1998/02/04 11:47:58 cort Exp $
  *
  * Locks for smp ppc 
  * 
@@ -177,7 +177,7 @@ void __lock_kernel(struct task_struct *task)
 	if ( atomic_inc_return((atomic_t *) &task->lock_depth) != 1 )
 		return;
 	/* mine! */
-	while ( /*xchg_u32( (void *)&*/klock_info.kernel_flag/*, 0xff)*/ )
+	while ( xchg_u32( (void *)&klock_info.kernel_flag, KLOCK_HELD) )
 	{
 		/* try cheap load until it's free */
 		while(klock_info.kernel_flag) {
@@ -194,7 +194,6 @@ void __lock_kernel(struct task_struct *task)
 		}
 	}
 	
-	klock_info.kernel_flag = 0xff;
 	klock_info.akp = smp_processor_id();
 	/* my kernel mode! mine!!! */
 }
@@ -202,11 +201,12 @@ void __lock_kernel(struct task_struct *task)
 void __unlock_kernel(struct task_struct *task)
 {
 #ifdef DEBUG_LOCKS
- 	if ( task->lock_depth == 0 )
+ 	if ( (task->lock_depth == 0) || (klock_info.kernel_flag != KLOCK_HELD) )
 	{
-		printk("__unlock_kernel(): %s/%d (nip %08lX) lock depth %x\n",
-		      task->comm,task->pid,task->tss.regs->nip,
-		      task->lock_depth);
+		printk("__unlock_kernel(): %s/%d (nip %08lX) "
+		       "lock depth %x flags %lx\n",
+		       task->comm,task->pid,task->tss.regs->nip,
+		       task->lock_depth, klock_info.kernel_flag);
 		klock_info.akp = NO_PROC_ID;		
 		klock_info.kernel_flag = 0;
 		return;
@@ -214,8 +214,7 @@ void __unlock_kernel(struct task_struct *task)
 #endif /* DEBUG_LOCKS */
 	if ( atomic_dec_and_test((atomic_t *) &task->lock_depth) )
 	{
-		printk("unlock_kernel(): releasing kernel lock\n");
-		klock_info.akp = NO_PROC_ID;		
+		klock_info.akp = NO_PROC_ID;
 		klock_info.kernel_flag = KLOCK_CLEAR;
 	}
 }	

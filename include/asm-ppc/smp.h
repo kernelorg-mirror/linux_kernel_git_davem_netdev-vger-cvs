@@ -27,14 +27,14 @@ struct cpuinfo_PPC {
 extern struct cpuinfo_PPC cpu_data[NR_CPUS];
 
 struct klock_info_struct {
-	unsigned char kernel_flag;
+	unsigned long kernel_flag;
 	unsigned char akp;
 };
 
 extern struct klock_info_struct klock_info;
 
-#define KLOCK_HELD       0xff
-#define KLOCK_CLEAR      0x00
+#define KLOCK_HELD       0xffffffff
+#define KLOCK_CLEAR      0x0
 
 #define PROC_CHANGE_PENALTY     1000 /* don't change cpu's for now */
 
