@@ -1,4 +1,4 @@
-/* $Id: bwtwo.c,v 1.3 1996-08-04 11:36:38 ecd Exp $
+/* $Id: bwtwo.c,v 1.4 1996-09-25 07:08:18 davem Exp $
  * bwtwo.c: bwtwo console driver
  *
  * Copyright (C) 1996 Miguel de Icaza (miguel@nuclecu.unam.mx)
@@ -42,10 +42,6 @@ bwtwo_mmap (struct inode *inode, struct file *file, struct vm_area_struct *vma,
 
 	/* To stop the swapper from even considering these pages */
 	vma->vm_flags |= FB_MMAP_VM_FLAGS;
-	printk ("base=%8.8xl start=%8.8xl size=%x offset=%8.8x\n",
-		(uint) base,
-		(uint) vma->vm_start, size,
-		(uint) vma->vm_offset);
 
 	/* This routine should also map the register if asked for, but we don't do that yet */
 	map_offset = get_phys ((uint) fb->base);
@@ -82,5 +78,7 @@ bwtwo_setup (fbinfo_t *fb, int slot, uint bwtwo, int bw2_io)
 	fb->unblank = bwtwo_unblank;
 	fb->info.bwtwo.regs = sparc_alloc_io ((void *) bwtwo+BWTWO_REGISTER_OFFSET,
 		0, sizeof (struct bwtwo_regs), "bwtwo_regs", bw2_io, 0);
+	if (slot)
+		bwtwo_blank (fb);
 }
 

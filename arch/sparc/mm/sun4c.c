@@ -1,4 +1,4 @@
-/* $Id: sun4c.c,v 1.113 1996-09-21 04:07:48 davem Exp $
+/* $Id: sun4c.c,v 1.114 1996-09-25 07:08:08 davem Exp $
  * sun4c.c: Doing in software what should be done in hardware.
  *
  * Copyright (C) 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -408,7 +408,8 @@ static inline void sun4c_init_ss2_cache_bug(void)
 {
 	extern unsigned long start;
 
-	if(idprom->id_machtype == (SM_SUN4C | SM_4C_SS2)) {
+	if((idprom->id_machtype == (SM_SUN4C | SM_4C_SS2)) ||
+	   (idprom->id_machtype == (SM_SUN4C | SM_4C_IPX))) {
 		/* Whee.. */
 		printk("SS2 cache bug detected, uncaching trap table page\n");
 		sun4c_flush_page((unsigned int) &start);

@@ -119,6 +119,33 @@ struct fbcursor {
  
 /* get max cursor size */
 #define FBIOGCURMAX     _IOR('F', 28, struct fbcurpos)
+
+/* wid manipulation */
+struct fb_wid_alloc {
+#define FB_WID_SHARED_8		0
+#define FB_WID_SHARED_24	1
+#define FB_WID_DBL_8		2
+#define FB_WID_DBL_24		3
+	__u32	wa_type;
+	__s32	wa_index;
+	__u32	wa_count;	
+};
+struct fb_wid_item {
+	__u32	wi_type;
+	__s32	wi_index;
+	__u32	wi_attrs;
+	__u32	wi_values[32];
+};
+struct fb_wid_list {
+	__u32	wl_flags;
+	__u32	wl_count;
+	struct fb_wid_item	*wl_list;
+};
+
+#define FBIO_WID_ALLOC	_IO('F', 30)
+#define FBIO_WID_FREE	_IO('F', 31)
+#define FBIO_WID_PUT	_IO('F', 32)
+#define FBIO_WID_GET	_IO('F', 33)
  
 #ifdef __KERNEL__
 /* Addresses on the fd of a cgsix that are mappable */
@@ -159,39 +186,7 @@ struct fbcursor {
 #define CG14_CLUT1       0x4000  /* Color Look Up Table */
 #define CG14_CLUT2       0x5000  /* Color Look Up Table */
 #define CG14_CLUT3       0x6000  /* Color Look Up Table */
-
-struct cg14_regs{
-	char unknown;
-};
-
-struct cg14_cursor {
-	char unknown;		/* still don't know how to use this one */
-} ;
-
-struct cg14_dac {
-	char unknown;		/* still don't know how to use */
-};
-
-struct cg14_xlut{
-	char unknown;		/* still don't know how to use */
-};
-
-/* Color look up table (clut) */
-/* Each one of these arrays hold the color lookup table (for 256
- * colors) for each MDI page (I assume then there should be 4 MDI
- * pages, I still wonder what they are.  I have seen NeXTStep split
- * the screen in four parts, while operating in 24 bits mode.  Each
- * integer holds 4 values: alpha value (transparency channel, thanks
- * go to John Stone (johns@umr.edu) from OpenBSD), red, green and blue
- *
- * I currently use the clut instead of the Xlut
- */
-struct cg14_clut {
-	unsigned int c_clut [256];
-	unsigned int c_clutd [256];    /* i wonder what the 'd' is for */
-	unsigned int c_clut_inc [256];
-	unsigned int c_clutd_inc [256];
-};
+#define CG14_AUTO	 0xf000
 
 #endif /* KERNEL */
 

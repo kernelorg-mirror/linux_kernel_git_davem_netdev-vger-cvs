@@ -1,4 +1,4 @@
-/* $Id: fb.h,v 1.13 1996-08-29 07:38:02 ecd Exp $
+/* $Id: fb.h,v 1.14 1996-09-25 07:08:26 davem Exp $
  * fb.h: contains the definitions of the structures that various sun
  *       frame buffer can use to do console driver stuff.
  *
@@ -14,7 +14,7 @@
 
 #include <linux/config.h>
 
-#define FRAME_BUFFERS    1
+#define FRAME_BUFFERS    8
 #define CHAR_WIDTH	 8
 #define CHAR_HEIGHT	 16
 
@@ -25,12 +25,13 @@
 
 #undef color
 
-/* cg6 cursor status, kernel tracked copy */
-struct cg6_cursor {
+/* cursor status, kernel tracked copy */
+struct cg_cursor {
         short   enable;	        /* cursor is enabled */
         struct  fbcurpos cpos;	/* position */
         struct  fbcurpos chot;	/* hot-spot */
         struct  fbcurpos size;	/* size of mask & image fields */
+        struct	fbcurpos hwsize; /* hw max size */
         int     bits[2][32];	/* space for mask & image bits */
 	char    color [6];	/* cursor colors */
 };
@@ -41,7 +42,6 @@ struct cg6_info {
 	unsigned int   *fhc;
 	struct cg6_tec *tec;
 	struct cg6_thc *thc;
-	struct cg6_cursor cursor; /* cursor control */
 	void *dhc;
 };
 
@@ -49,12 +49,22 @@ struct tcx_info {
 	struct bt_regs *bt;	/* color control */
 	struct tcx_tec *tec;
 	struct tcx_thc *thc;
-	struct cg6_cursor cursor; /* cursor control */
 	void *tcx_cplane;
 	int tcx_sizes[13];
 	long tcx_offsets[13];
 	int lowdepth;
-	int hw_cursor;
+};
+
+struct leo_info {
+	struct leo_cursor *cursor;
+	struct leo_lc_ss0_krn *lc_ss0_krn;
+	struct leo_lc_ss0_usr *lc_ss0_usr;
+	struct leo_lc_ss1_krn *lc_ss1_krn;
+	struct leo_lc_ss1_usr *lc_ss1_usr;
+	struct leo_ld_ss0 *ld_ss0;
+	struct leo_ld_ss1 *ld_ss1;
+	struct leo_ld_gbl *ld_gbl;
+	struct leo_lx_krn *lx_krn;
 };
 
 struct bwtwo_info {
@@ -95,6 +105,7 @@ typedef struct fbinfo {
 		struct cg6_info   cg6;
 		struct cg14_info  cg14;
 		struct tcx_info   tcx;
+		struct leo_info	  leo;
 	} info;		        /* per frame information */
 	int    space;           /* I/O space this card resides in */
 	int    blanked;		/* true if video blanked */
@@ -105,6 +116,8 @@ typedef struct fbinfo {
 	struct fbtype type;	/* frame buffer type    */
 	int    real_type;	/* real frame buffer FBTYPE* */
 	int    emulations[4];   /* possible emulations (-1 N/A) */
+	int    prom_node;	/* node of the device in prom tree */
+	struct cg_cursor cursor;	/* kernel state of hw cursor */
 	int    (*mmap)(struct inode *, struct file *, struct vm_area_struct *,
 		       long fb_base, struct fbinfo *);
 	void   (*loadcmap)(struct fbinfo *fb, int index, int count);
@@ -114,9 +127,15 @@ typedef struct fbinfo {
 			struct fbinfo *);
 	void   (*reset)(struct fbinfo *fb);
 	void   (*switch_from_graph)(void);
+	void   (*setcursor)(struct fbinfo *);
+	void   (*setcurshape)(struct fbinfo *);
+	void   (*setcursormap)(struct fbinfo *, unsigned char *, 
+			unsigned char *, unsigned char *);
+	unsigned char color_map[256][3];
 } fbinfo_t;
 
-extern fbinfo_t fbinfo [];
+extern fbinfo_t *fbinfo;
+extern int fbinfos;
 
 struct {
 	char *name;		/* prom name */
@@ -143,18 +162,13 @@ extern int ints_per_line;
 
 /* used in the mmap routines */
 extern unsigned int get_phys (unsigned int addr);
+extern int get_iospace (unsigned int addr);
 extern void render_screen(void);
 
-union fb_cmap
-{
-	unsigned char   map[256][3];    /* reasonable way to access */
-	unsigned int    raw[256*3/4];   /* hardware wants it like this */
-};
-    
-extern union fb_cmap color_map;
-
-extern void (*hw_hide_cursor_func)(void);
-extern void (*hw_set_cursor_func)(int, int);
+extern void sun_hw_hide_cursor(void);
+extern void sun_hw_set_cursor(int, int);
+extern int sun_hw_scursor(struct fbcursor *,fbinfo_t *);
+extern int sun_hw_cursor_shown;
 
 #define FB_DEV(x) (MINOR(x) / 32)
 

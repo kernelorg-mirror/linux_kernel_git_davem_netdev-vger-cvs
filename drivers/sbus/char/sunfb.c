@@ -1,10 +1,11 @@
-/* $Id: sunfb.c,v 1.10 1996-08-29 07:38:08 ecd Exp $
+/* $Id: sunfb.c,v 1.11 1996-09-25 07:08:35 davem Exp $
  * sunfb.c: Sun generic frame buffer support.
  *
  * Copyright (C) 1995, 1996 Miguel de Icaza (miguel@nuclecu.unam.mx)
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
  * 
  * Added getcmap ioctl, may, 96
+ * Support for multiple fbs, sep, 96
  */
 
 #include <linux/sched.h>
@@ -40,33 +41,36 @@
 
 #include "fb.h"
 
-extern void set_palette (void);
-extern void sun_clear_screen(void);
+extern void set_other_palette (int);
+extern void sun_clear_fb(int);
+extern void set_cursor (int);
+
+#define FB_SETUP(err) \
+	int minor = FB_DEV (inode->i_rdev); \
+\
+	if (minor >= fbinfos || \
+	    fbinfo [minor].type.fb_type == FBTYPE_NOTYPE) \
+		return -(err);
 
 static int
 fb_open (struct inode * inode, struct file * file)
 {
-	int minor = FB_DEV (inode->i_rdev);
-
-	if (minor >= FRAME_BUFFERS)
-		return -EBADF;
+	FB_SETUP(EBADF)
 	if (fbinfo [minor].open)
 		return -EBUSY;
-	fbinfo [minor].open = 1;
 	fbinfo [minor].mmaped = 0;
+	fbinfo [minor].open = 1;
 	return 0;
 }
 
 static int
 fb_ioctl (struct inode *inode, struct file *file, uint cmd, unsigned long arg)
 {
-	int minor = FB_DEV (inode->i_rdev);
 	fbinfo_t *fb;
 	struct fbcmap *cmap;
 	int i;
+	FB_SETUP(EBADF)
 	
-	if (minor >= FRAME_BUFFERS)
-		return -EBADF;
 	fb = &fbinfo [minor];
 	
 	switch (cmd){
@@ -102,7 +106,8 @@ fb_ioctl (struct inode *inode, struct file *file, uint cmd, unsigned long arg)
 		if (*(int *)arg){
 			if (!fb->blanked || !fb->unblank)
 				break;
-			(*fb->unblank)(fb);
+			if (!minor || (fb->open && fb->mmaped))
+				(*fb->unblank)(fb);
 			fb->blanked = 0;
 		} else {
 			if (fb->blanked || !fb->blank)
@@ -118,7 +123,7 @@ fb_ioctl (struct inode *inode, struct file *file, uint cmd, unsigned long arg)
 		break;
 	case FBIOGETCMAP: {
 		char *rp, *gp, *bp;
-		int end, count;;
+		int end, count;
 
 		if (!fb->loadcmap)
 			return -EINVAL;
@@ -138,9 +143,9 @@ fb_ioctl (struct inode *inode, struct file *file, uint cmd, unsigned long arg)
 		if (i) return i;
 		end = cmap->index + count;
 		for (i = cmap->index; i < end; i++){
-			*rp++ = color_map.map [i][0];
-			*gp++ = color_map.map [i][1];
-			*bp++ = color_map.map [i][2];
+			*rp++ = fb->color_map [i][0];
+			*gp++ = fb->color_map [i][1];
+			*bp++ = fb->color_map [i][2];
 		}
 		(*fb->loadcmap)(fb, cmap->index, count);
                 break;			
@@ -148,7 +153,7 @@ fb_ioctl (struct inode *inode, struct file *file, uint cmd, unsigned long arg)
 	}
 	case FBIOPUTCMAP: {	/* load color map entries */
 		char *rp, *gp, *bp;
-		int end, count;;
+		int end, count;
 		
 		if (!fb->loadcmap)
 			return -EINVAL;
@@ -169,14 +174,44 @@ fb_ioctl (struct inode *inode, struct file *file, uint cmd, unsigned long arg)
 
 		end = cmap->index + count;
 		for (i = cmap->index; i < end; i++){
-			color_map.map [i][0] = *rp++;
-			color_map.map [i][1] = *gp++;
-			color_map.map [i][2] = *bp++;
+			fb->color_map [i][0] = *rp++;
+			fb->color_map [i][1] = *gp++;
+			fb->color_map [i][2] = *bp++;
 		}
 		(*fb->loadcmap)(fb, cmap->index, count);
                 break;			
 	}
 
+	case FBIOGCURMAX:
+		if (!fb->setcursor) return -EINVAL;
+		i = verify_area (VERIFY_WRITE, (void *) arg, sizeof (struct fbcurpos));
+		if (i) return i;
+		((struct fbcurpos *) arg)->fbx = fb->cursor.hwsize.fbx;
+		((struct fbcurpos *) arg)->fby = fb->cursor.hwsize.fby;
+		break;
+
+	case FBIOSCURSOR:
+		if (!fb->setcursor) return -EINVAL;
+ 		if (fb == fbinfo) {
+ 			if (vt_cons[fg_console]->vc_mode == KD_TEXT)
+ 				return -EINVAL; /* Don't let graphics programs hide our nice text cursor */
+ 			sun_hw_cursor_shown = 0; /* Forget state of our text cursor */
+		}
+		return sun_hw_scursor ((struct fbcursor *) arg, fb);
+
+	case FBIOSCURPOS:
+		if (!fb->setcursor) return -EINVAL;
+                /* Don't let graphics programs move our nice text cursor */
+ 		if (fb == fbinfo) {
+ 			if (vt_cons[fg_console]->vc_mode == KD_TEXT)
+ 				return -EINVAL; /* Don't let graphics programs move our nice text cursor */
+ 		}
+		i= verify_area (VERIFY_READ, (void *) arg, sizeof (struct fbcurpos));
+		if (i) return i;
+		fb->cursor.cpos = *(struct fbcurpos *)arg;
+		(*fb->setcursor) (fb);
+		break;
+		
 	default:
 		if (fb->ioctl){
 			i = fb->ioctl (inode, file, cmd, arg, fb);
@@ -192,24 +227,21 @@ fb_ioctl (struct inode *inode, struct file *file, uint cmd, unsigned long arg)
 	return 0;
 }
 
-static void
+static int
 fb_close (struct inode * inode, struct file *filp)
 {
-	int minor = FB_DEV (inode->i_rdev);
 	fbinfo_t *fb;
 	struct fbcursor cursor;
-	
-	if (minor >= FRAME_BUFFERS)
-		return;
+	FB_SETUP(EBADF)	
 
 	fb = &fbinfo[minor];
-	if (fb->open)
-		fb->open = 0;
-	vt_cons [fb->vtconsole]->vc_mode = KD_TEXT;
+	
+	if (!minor)
+		vt_cons [fb->vtconsole]->vc_mode = KD_TEXT;
 
 	/* Leaving graphics mode, turn off the cursor */
 	if (fb->mmaped)
-		sun_clear_screen ();
+		sun_clear_fb (minor);
 	cursor.set    = FB_CUR_SETCUR;
 	cursor.enable = 0;
 	
@@ -217,20 +249,23 @@ fb_close (struct inode * inode, struct file *filp)
 	if (fb->reset)
 		fb->reset(fb);
 
+	if (fb->open)
+		fb->open = 0;
 	fb_ioctl (inode, filp, FBIOSCURPOS, (unsigned long) &cursor);
-	set_palette ();
-	render_screen ();
-	return;
+	set_other_palette (minor);
+	if (!minor) {
+		render_screen ();
+		set_cursor (fg_console);
+	} else if (fb->blank)
+		(*fb->blank)(fb);
+	return 0;
 }
 
 static int
 fb_mmap (struct inode *inode, struct file *file, struct vm_area_struct *vma)
 {
-	int minor = FB_DEV (inode->i_rdev);
 	fbinfo_t *fb;
-
-	if (minor >= FRAME_BUFFERS)
-		return -ENXIO;
+	FB_SETUP(ENXIO)
 
 	fb = &fbinfo [minor];
 
@@ -241,8 +276,13 @@ fb_mmap (struct inode *inode, struct file *file, struct vm_area_struct *vma)
 		if (v) return v;
 		if (!fb->mmaped) {
 			fb->mmaped = 1;
-			fb->vtconsole = fg_console;
-			vt_cons [fg_console]->vc_mode = KD_GRAPHICS;
+			if (!minor) {
+				fb->vtconsole = fg_console;
+				vt_cons [fg_console]->vc_mode = KD_GRAPHICS;
+			} else {
+				if (fb->unblank && !fb->blanked)
+					(*fb->unblank)(fb);
+			}
 		}
 		return 0;
 	} else
@@ -259,6 +299,7 @@ static struct file_operations graphdev_fops =
 	fb_ioctl,
 	fb_mmap,
 	fb_open,		/* open */
+	(void(*)(struct inode *, struct file *))
 	fb_close,		/* close */
 };
 

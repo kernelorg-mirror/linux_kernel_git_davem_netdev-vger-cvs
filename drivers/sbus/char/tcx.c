@@ -1,4 +1,4 @@
-/* $Id: tcx.c,v 1.2 1996-08-29 07:38:10 ecd Exp $
+/* $Id: tcx.c,v 1.3 1996-09-25 07:08:43 davem Exp $
  * tcx.c: SUNW,tcx 24/8bit frame buffer driver
  *
  * Copyright (C) 1996 Jakub Jelinek (jj@sunsite.mff.cuni.cz)
@@ -20,8 +20,6 @@
 #include "../../char/console_struct.h"
 #include "fb.h"
 #include "cg_common.h"
-
-static int tcx_cursor_shown = 0;
 
 /* Offset of interesting structures in the tcx registers */
 #define TCX_RAM8BIT_OFFSET	0
@@ -83,12 +81,37 @@ tcx_restore_palette (fbinfo_t *fbinfo)
 }
 
 static void
-tcx_set_control_plane (fbinfo_t *fb, void *ptr)
+tcx_set_control_plane (fbinfo_t *fb)
 {
-	register uint *p = (uint *)ptr, *pend;
+	register uint *p, *q, *pend;
+	int i, j, k;
 	
-	for (pend = p + fb->type.fb_width * fb->type.fb_height; p < pend; p++)
-		*p &= 0xffffff;
+	p = fb->info.tcx.tcx_cplane;
+	if (!p) return;
+	i = get_iospace ((unsigned int)p);
+	if ((i != -1 && fb->space != i) || 
+	    get_phys ((unsigned int)p) != 
+	    fb->info.tcx.tcx_offsets [TCX_CONTROLPLANE_OFFSET]) {
+	    	/* Seems that control plane is no longer mmaped in user process.
+	    	 * Ok, we'll map and reset it in short chunks, so that fb is sane.
+	    	 */
+#define SET_CPLANE_CHUNK 0x40000	    
+		k = fb->info.tcx.tcx_sizes [TCX_CONTROLPLANE_OFFSET];
+		for (i = 0; i < k; 
+		     i += SET_CPLANE_CHUNK) {
+			j = k - i;
+			if (j > SET_CPLANE_CHUNK) j = SET_CPLANE_CHUNK;
+			q = sparc_alloc_io ((void *) fb->info.tcx.tcx_offsets [TCX_CONTROLPLANE_OFFSET] + i, 0,
+					    j, "tcx_cplane", fb->space, 0);
+			for (p = q, pend = p + (j >> 2); p < pend; p++)
+				*p &= 0xffffff;
+			sparc_free_io (q, j);
+		}
+	} else {
+		for (pend = p + (fb->info.tcx.tcx_sizes [TCX_CONTROLPLANE_OFFSET] >> 2); 
+		     p < pend; p++)
+			*p &= 0xffffff;
+	}
 }
 
 static void
@@ -97,8 +120,8 @@ tcx_switch_from_graph (void)
 	fbinfo_t *fb = &(fbinfo [0]);
 
 	/* Reset control plane to 8bit mode if necessary */
-	if (fb->info.tcx.tcx_cplane)
-		tcx_set_control_plane (fb, (void *)fb->info.tcx.tcx_cplane);
+	if (fb->open && fb->mmaped)
+		tcx_set_control_plane (fb);
 }
 
 /* Ugh: X wants to mmap a bunch of cute stuff at the same time :-( */
@@ -112,6 +135,9 @@ tcx_mmap (struct inode *inode, struct file *file, struct vm_area_struct *vma,
 	long offsets[13] = { -1, TCX_RAM24BIT, TCX_UNK3, TCX_UNK4,
 			     TCX_CONTROLPLANE, TCX_UNK6, TCX_UNK7,
 			     -1, -1, -1, TCX_UNK2, TCX_DHC, TCX_ALT };
+			     
+	if (!fb->mmaped)
+		fb->info.tcx.tcx_cplane = 0;
 	
 	size = vma->vm_end - vma->vm_start;
         if (vma->vm_offset & ~PAGE_MASK)
@@ -175,15 +201,15 @@ tcx_loadcmap (fbinfo_t *fb, int index, int count)
 	
 	bt->addr = index << 24;
 	for (i = index; count--; i++){
-		bt->color_map = color_map.map [i][0] << 24;
-		bt->color_map = color_map.map [i][1] << 24;
-		bt->color_map = color_map.map [i][2] << 24;
+		bt->color_map = fb->color_map [i][0] << 24;
+		bt->color_map = fb->color_map [i][1] << 24;
+		bt->color_map = fb->color_map [i][2] << 24;
 	}
 	bt->addr = 0;
 }
 
 static void
-tcx_loadcursormap (fbinfo_t *fb, unsigned char *red,
+tcx_setcursormap (fbinfo_t *fb, unsigned char *red,
 				 unsigned char *green,
 				 unsigned char *blue)
 {
@@ -203,10 +229,10 @@ tcx_loadcursormap (fbinfo_t *fb, unsigned char *red,
 
 /* Load cursor information */
 static void
-tcx_setcursor (struct tcx_info *info)
+tcx_setcursor (fbinfo_t *fb)
 {
 	uint v;
-	struct cg6_cursor *c = &info->cursor;
+	struct cg_cursor *c = &fb->cursor;
 
 	if (c->enable){
 		v = ((c->cpos.fbx - c->chot.fbx) << 16)
@@ -215,147 +241,20 @@ tcx_setcursor (struct tcx_info *info)
 		/* Magic constant to turn off the cursor */
 		v = ((65536-32) << 16) | (65536-32);
 	}
-	info->thc->thc_cursxy = v;
+	fb->info.tcx.thc->thc_cursxy = v;
 }
 
-#undef pos
-static int
-tcx_scursor (struct fbcursor *cursor, fbinfo_t *fb)
+/* Set cursor shape */
+static void
+tcx_setcurshape (fbinfo_t *fb)
 {
-	int op = cursor->set;
 	struct tcx_thc *thc = fb->info.tcx.thc;
-	struct cg6_cursor *cursor_info = &fb->info.tcx.cursor;
-	int i, bytes = 0;
-	
-	if (op & FB_CUR_SETSHAPE){
-		if ((uint) cursor->size.fbx > 32)
-			return -EINVAL;
-		if ((uint) cursor->size.fby > 32)
-			return -EINVAL;
-		bytes = (cursor->size.fby * 32)/8;
-		i = verify_area (VERIFY_READ, cursor->image, bytes);
-		if (i) return i;
-		i = verify_area (VERIFY_READ, cursor->mask, bytes);
-		if (i) return i;
-	}
-	if (op & FB_CUR_SETCMAP){
-		if (cursor->cmap.index && cursor->cmap.count != 2)
-			return -EINVAL;
-		i = verify_area (VERIFY_READ, cursor->cmap.red, 2);
-		if (i) return i;
-		i = verify_area (VERIFY_READ, cursor->cmap.green, 2);
-		if (i) return i;
-		i = verify_area (VERIFY_READ, cursor->cmap.blue, 2);
-		if (i) return i;
-	}
-	if (op & (FB_CUR_SETCUR | FB_CUR_SETPOS | FB_CUR_SETHOT)){
-		if (op & FB_CUR_SETCUR)
-			cursor_info->enable = cursor->enable;
-		if (op & FB_CUR_SETPOS)
-			cursor_info->cpos = cursor->pos;
-		if (op & FB_CUR_SETHOT)
-			cursor_info->chot = cursor->hot;
-		tcx_setcursor (&fb->info.tcx);
-	}
-	if (op & FB_CUR_SETCMAP){
-		tcx_loadcursormap (fb, cursor->cmap.red, cursor->cmap.green, cursor->cmap.blue);
-	}
-	if (op & FB_CUR_SETSHAPE){
-		uint u;
-		
-		cursor_info->size = cursor->size;
-		memset ((void *)&cursor_info->bits, 0, sizeof (cursor_info->bits));
-		memcpy (cursor_info->bits [0], cursor->mask, bytes);
-		memcpy (cursor_info->bits [1], cursor->image, bytes);
-		u = ~0;
-		if (cursor_info->size.fbx < 32)
-			u = ~(u  >> cursor_info->size.fbx);
-		for (i = 0; i < 32; i++){
-			int m = cursor_info->bits [0][i] & u;
-			thc->thc_cursmask [i] = m;
-			thc->thc_cursbits [i] = m & cursor_info->bits [1][i];
-		}
-	}
-	return 0;
-}
-
-/* Handle tcx-specific ioctls */
-static int
-tcx_ioctl (struct inode *inode, struct file *file, unsigned cmd,
-	   unsigned long arg, fbinfo_t *fb)
-{
 	int i;
-
-	switch (cmd){
-	case FBIOGCURMAX:
-		if (!fb->info.tcx.hw_cursor) return -EINVAL;
-		i = verify_area (VERIFY_WRITE, (void *) arg, sizeof (struct fbcurpos));
-		if (i) return i;
-		((struct fbcurpos *) arg)->fbx = 32;
-		((struct fbcurpos *) arg)->fby = 32;
-		break;
-
-	case FBIOSCURSOR:
-		if (!fb->info.tcx.hw_cursor) return -EINVAL;
- 		if (fb == fbinfo) {
- 			if (vt_cons[fg_console]->vc_mode == KD_TEXT)
- 				return -EINVAL; /* Don't let graphics programs hide our nice text cursor */
- 			tcx_cursor_shown = 0; /* Forget state of our text cursor */
-		}
-		return tcx_scursor ((struct fbcursor *) arg, fb);
-
-	case FBIOSCURPOS:
-		if (!fb->info.tcx.hw_cursor) return -EINVAL;
-                /* Don't let graphics programs move our nice text cursor */
- 		if (fb == fbinfo) {
- 			if (vt_cons[fg_console]->vc_mode == KD_TEXT)
- 				return -EINVAL; /* Don't let graphics programs move our nice text cursor */
- 		}
-		i= verify_area (VERIFY_READ, (void *) arg, sizeof (struct fbcurpos));
-		if (i) return i;
-		fb->info.tcx.cursor.cpos = *(struct fbcurpos *)arg;
-		tcx_setcursor (&fb->info.tcx);
-		break;
-	default:
-		return -ENOSYS;
+	
+	for (i = 0; i < 32; i++){
+		thc->thc_cursmask [i] = fb->cursor.bits[0][i];
+		thc->thc_cursbits [i] = fb->cursor.bits[1][i];
 	}
-	return 0;
-}
-
-#define CHAR_HEIGHT 16
-
-static unsigned char tcx_cursor_cmap[2] = { 0, 0xff };
-
-void
-tcx_hide_cursor (void)
-{
-	(fbinfo[0].info.tcx.thc)->thc_cursxy = ((65536-32) << 16) | (65536-32);
-	tcx_cursor_shown = 0;
-}
-
-void
-tcx_set_cursor (int xoff, int yoff)
-{
-	register struct tcx_thc * thc = fbinfo[0].info.tcx.thc;
-	register int i;
-
-	if (!tcx_cursor_shown) {
-		for (i = 0; i < CHAR_HEIGHT - 2; i++) {
-			thc->thc_cursmask[i] = 0;
-			thc->thc_cursbits[i] = 0;
-		}
-		thc->thc_cursmask[i] = 0xff000000;
-		thc->thc_cursbits[i++] = 0xff000000;
-		thc->thc_cursmask[i] = 0xff000000;
-		thc->thc_cursbits[i++] = 0xff000000;
-		for (; i < 32; i++) {
-			thc->thc_cursmask[i] = 0;
-			thc->thc_cursbits[i] = 0;
-		}
-		tcx_loadcursormap(&fbinfo[0], tcx_cursor_cmap, tcx_cursor_cmap, tcx_cursor_cmap);
-		tcx_cursor_shown = 1;
-	}
-	thc->thc_cursxy = (xoff << 16) | (yoff & 0xffff);
 }
 
 static void
@@ -375,13 +274,11 @@ tcx_reset (fbinfo_t *fb)
 {
 	struct tcx_info *tcx = &(fb->info.tcx);
 
-	/* Hide the cursor. */
-	tcx->thc->thc_cursxy = ((65536-32) << 16) | (65536-32);
-	tcx_cursor_shown = 0;
-	
+	if (fb->setcursor)
+		sun_hw_hide_cursor ();
 	/* Reset control plane to 8bit mode if necessary */
-	if (fb->info.tcx.tcx_cplane)
-		tcx_set_control_plane (fb, (void *)fb->info.tcx.tcx_cplane);
+	if (fb->open && fb->mmaped)
+		tcx_set_control_plane (fb);
 
 	/* Turn off stuff in the Transform Engine. */
 	tcx->tec->tec_matrix = 0;
@@ -405,7 +302,6 @@ tcx_setup (fbinfo_t *fb, int slot, int node, uint tcx, struct linux_sbus_device 
 	fb->type.fb_cmsize = 256;
 	fb->mmap = tcx_mmap;
 	fb->loadcmap = tcx_loadcmap;
-	fb->ioctl = tcx_ioctl;
 	fb->reset = tcx_reset;
 	fb->blank = tcx_blank;
 	fb->unblank = tcx_unblank;
@@ -432,15 +328,14 @@ tcx_setup (fbinfo_t *fb, int slot, int node, uint tcx, struct linux_sbus_device 
                     fb->type.fb_size, "tcx_ram", fb->space, 0);
 	}
 	
-	if (prom_getbool (node, "hw-cursor"))
-		tcxinfo->hw_cursor = 1;
+	if (prom_getbool (node, "hw-cursor")) {
+		fb->setcursor = tcx_setcursor;
+		fb->setcursormap = tcx_setcursormap;
+		fb->setcurshape = tcx_setcurshape;
+	}
 		
 	if (!slot) {
 		fb_restore_palette = tcx_restore_palette;
-		if (tcxinfo->hw_cursor) {
-			hw_hide_cursor_func = tcx_hide_cursor;
-			hw_set_cursor_func = tcx_set_cursor;
-		}
 	}
 	
 	i = fb->type.fb_size;
@@ -451,7 +346,7 @@ tcx_setup (fbinfo_t *fb, int slot, int node, uint tcx, struct linux_sbus_device 
 	tcxinfo->tcx_sizes[12] = PAGE_SIZE;
 	
 	if (prom_getbool (node, "tcx-8-bit"))
-		tcxinfo->lowdepth =  1;
+		tcxinfo->lowdepth = 1;
 		
 	if (!tcxinfo->lowdepth) {
 		tcxinfo->tcx_sizes[1] = i << 2;
@@ -478,7 +373,10 @@ tcx_setup (fbinfo_t *fb, int slot, int node, uint tcx, struct linux_sbus_device 
 	
 	/* Reset the tcx */
 	tcx_reset(fb);
-	
+
+	if (!slot)	
 	/* Enable Video */
-	tcxinfo->thc->thc_misc |= TCX_THC_MISC_VIDEO;
+		tcx_unblank (fb);
+	else
+		tcx_blank (fb);
 }

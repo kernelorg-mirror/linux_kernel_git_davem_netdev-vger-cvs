@@ -1,4 +1,4 @@
-/* $Id: cgthree.c,v 1.5 1996-08-08 00:03:52 ecd Exp $
+/* $Id: cgthree.c,v 1.6 1996-09-25 07:08:25 davem Exp $
  * cgtree.c: cg3 frame buffer driver
  *
  * Copyright (C) 1996 Miguel de Icaza (miguel@nuclecu.unam.mx)
@@ -27,7 +27,7 @@ cg3_loadcmap (fbinfo_t *fb, int index, int count)
 	struct bt_regs *bt = fb->info.cg3.bt;
 	int *i, steps;
 
-	i = &color_map.raw [D4M3(index)];
+	i = (((int *)fb->color_map) + D4M3(index));
 	steps = D4M3(index+count-1) - D4M3(index)+3;
 	bt->addr = D4M4(index);
 	while (steps--)

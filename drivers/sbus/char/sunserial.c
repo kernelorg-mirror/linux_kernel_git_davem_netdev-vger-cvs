@@ -1,4 +1,4 @@
-/* $Id: sunserial.c,v 1.15 1996-09-13 23:00:10 davem Exp $
+/* $Id: sunserial.c,v 1.16 1996-09-25 07:08:38 davem Exp $
  * serial.c: Serial port driver for the Sparc.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -1778,7 +1778,7 @@ int rs_open(struct tty_struct *tty, struct file * filp)
 
 static void show_serial_version(void)
 {
-	char *revision = "$Revision: 1.15 $";
+	char *revision = "$Revision: 1.16 $";
 	char *version, *p;
 
 	version = strchr(revision, ' ');
@@ -2076,6 +2076,9 @@ rs_cons_check(struct sun_serial *ss, int channel)
 		o = 1;
 		/* double whee.. */
 		if(!consout_registered) {
+			extern void serial_finish_init (void (*)(const char *));
+			
+			serial_finish_init (zs_console_print);
 			register_console(zs_console_print);
 			consout_registered = 1;
 		}

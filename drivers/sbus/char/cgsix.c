@@ -1,4 +1,4 @@
-/* $Id: cgsix.c,v 1.12 1996-08-08 00:03:50 ecd Exp $
+/* $Id: cgsix.c,v 1.13 1996-09-25 07:08:22 davem Exp $
  * cgsix.c: cgsix frame buffer driver
  *
  * Copyright (C) 1996 Miguel de Icaza (miguel@nuclecu.unam.mx)
@@ -20,8 +20,6 @@
 #include "../../char/console_struct.h"
 #include "fb.h"
 #include "cg_common.h"
-
-static int cg6_cursor_shown = 0;
 
 /* Offset of interesting structures in the OBIO space */
 /*
@@ -302,14 +300,14 @@ cg6_loadcmap (fbinfo_t *fb, int index, int count)
 	
 	bt->addr = index << 24;
 	for (i = index; count--; i++){
-		bt->color_map = color_map.map [i][0] << 24;
-		bt->color_map = color_map.map [i][1] << 24;
-		bt->color_map = color_map.map [i][2] << 24;
+		bt->color_map = fb->color_map [i][0] << 24;
+		bt->color_map = fb->color_map [i][1] << 24;
+		bt->color_map = fb->color_map [i][2] << 24;
 	}
 }
 
 static void
-cg6_loadcursormap (fbinfo_t *fb, unsigned char *red,
+cg6_setcursormap (fbinfo_t *fb, unsigned char *red,
 				 unsigned char *green,
 				 unsigned char *blue)
 {
@@ -327,10 +325,10 @@ cg6_loadcursormap (fbinfo_t *fb, unsigned char *red,
 
 /* Load cursor information */
 static void
-cg6_setcursor (struct cg6_info *info)
+cg6_setcursor (fbinfo_t *fb)
 {
 	uint v;
-	struct cg6_cursor *c = &info->cursor;
+	struct cg_cursor *c = &fb->cursor;
 
 	if (c->enable){
 		v = ((c->cpos.fbx - c->chot.fbx) << 16)
@@ -339,147 +337,21 @@ cg6_setcursor (struct cg6_info *info)
 		/* Magic constant to turn off the cursor */
 		v = ((65536-32) << 16) | (65536-32);
 	}
-	info->thc->thc_cursxy = v;
+	fb->info.cg6.thc->thc_cursxy = v;
 }
 
-#undef pos
-static int
-cg6_scursor (struct fbcursor *cursor, fbinfo_t *fb)
+/* Set cursor shape */
+static void
+cg6_setcurshape (fbinfo_t *fb)
 {
-	int op = cursor->set;
 	struct cg6_thc *thc = fb->info.cg6.thc;
-	struct cg6_cursor *cursor_info = &fb->info.cg6.cursor;
-	int i, bytes = 0;
-	
-	if (op & FB_CUR_SETSHAPE){
-		if ((uint) cursor->size.fbx > 32)
-			return -EINVAL;
-		if ((uint) cursor->size.fby > 32)
-			return -EINVAL;
-		bytes = (cursor->size.fby * 32)/8;
-		i = verify_area (VERIFY_READ, cursor->image, bytes);
-		if (i) return i;
-		i = verify_area (VERIFY_READ, cursor->mask, bytes);
-		if (i) return i;
-	}
-	if (op & FB_CUR_SETCMAP){
-		if (cursor->cmap.index && cursor->cmap.count != 2)
-			return -EINVAL;
-		i = verify_area (VERIFY_READ, cursor->cmap.red, 2);
-		if (i) return i;
-		i = verify_area (VERIFY_READ, cursor->cmap.green, 2);
-		if (i) return i;
-		i = verify_area (VERIFY_READ, cursor->cmap.blue, 2);
-		if (i) return i;
-	}
-	if (op & (FB_CUR_SETCUR | FB_CUR_SETPOS | FB_CUR_SETHOT)){
-		if (op & FB_CUR_SETCUR)
-			cursor_info->enable = cursor->enable;
-		if (op & FB_CUR_SETPOS)
-			cursor_info->cpos = cursor->pos;
-		if (op & FB_CUR_SETHOT)
-			cursor_info->chot = cursor->hot;
-		cg6_setcursor (&fb->info.cg6);
-	}
-	if (op & FB_CUR_SETCMAP){
-		cg6_loadcursormap (fb, cursor->cmap.red, cursor->cmap.green, cursor->cmap.blue);
-	}
-	if (op & FB_CUR_SETSHAPE){
-		uint u;
-		
-		cursor_info->size = cursor->size;
-		memset ((void *)&cursor_info->bits, 0, sizeof (cursor_info->bits));
-		memcpy (cursor_info->bits [0], cursor->mask, bytes);
-		memcpy (cursor_info->bits [1], cursor->image, bytes);
-		u = ~0;
-		if (cursor_info->size.fbx < 32)
-			u = ~(u  >> cursor_info->size.fbx);
-		for (i = 0; i < 32; i++){
-			int m = cursor_info->bits [0][i] & u;
-			thc->thc_cursmask [i] = m;
-			thc->thc_cursbits [i] = m & cursor_info->bits [1][i];
-		}
-	}
-	return 0;
-}
-
-/* Handle cg6-specific ioctls */
-static int
-cg6_ioctl (struct inode *inode, struct file *file, unsigned cmd,
-	   unsigned long arg, fbinfo_t *fb)
-{
 	int i;
 
-	switch (cmd){
-	case FBIOGCURMAX:
-		i = verify_area (VERIFY_WRITE, (void *) arg, sizeof (struct fbcurpos));
-		if (i) return i;
-		((struct fbcurpos *) arg)->fbx = 32;
-		((struct fbcurpos *) arg)->fby = 32;
-		break;
-
-	case FBIOSCURSOR:
- 		if (fb == fbinfo) {
- 			if (vt_cons[fg_console]->vc_mode == KD_TEXT)
- 				return -EINVAL; /* Don't let graphics programs hide our nice text cursor */
- 			cg6_cursor_shown = 0; /* Forget state of our text cursor */
-		}
-		return cg6_scursor ((struct fbcursor *) arg, fb);
-
-	case FBIOSCURPOS:
-                /* Don't let graphics programs move our nice text cursor */
- 		if (fb == fbinfo) {
- 			if (vt_cons[fg_console]->vc_mode == KD_TEXT)
- 				return -EINVAL; /* Don't let graphics programs move our nice text cursor */
- 		}
-		i= verify_area (VERIFY_READ, (void *) arg, sizeof (struct fbcurpos));
-		if (i) return i;
-		fb->info.cg6.cursor.cpos = *(struct fbcurpos *)arg;
-		cg6_setcursor (&fb->info.cg6);
-		break;
-	default:
-		return -ENOSYS;
-	}
-	return 0;
+        for (i = 0; i < 32; i++){
+                thc->thc_cursmask [i] = fb->cursor.bits[0][i];
+                thc->thc_cursbits [i] = fb->cursor.bits[1][i];
+        }
 }
-
-#ifdef CONFIG_SUN_FB_GX_ACCEL
-#define CHAR_HEIGHT 16
-
-static unsigned char cg6_cursor_cmap[2] = { 0, 0xff };
-
-void
-cg6_hide_cursor (void)
-{
-	(fbinfo[0].info.cg6.thc)->thc_cursxy = ((65536-32) << 16) | (65536-32);
-	cg6_cursor_shown = 0;
-}
-
-void
-cg6_set_cursor (int xoff, int yoff)
-{
-	register struct cg6_thc * thc = fbinfo[0].info.cg6.thc;
-	register int i;
-
-	if (!cg6_cursor_shown) {
-		for (i = 0; i < CHAR_HEIGHT - 2; i++) {
-			thc->thc_cursmask[i] = 0;
-			thc->thc_cursbits[i] = 0;
-		}
-		thc->thc_cursmask[i] = 0xff000000;
-		thc->thc_cursbits[i++] = 0xff000000;
-		thc->thc_cursmask[i] = 0xff000000;
-		thc->thc_cursbits[i++] = 0xff000000;
-		for (; i < 32; i++) {
-			thc->thc_cursmask[i] = 0;
-			thc->thc_cursbits[i] = 0;
-		}
-		cg6_loadcursormap(&fbinfo[0], cg6_cursor_cmap, cg6_cursor_cmap, cg6_cursor_cmap);
-		cg6_cursor_shown = 1;
-	}
-	thc->thc_cursxy = (xoff << 16) | (yoff & 0xffff);
-}
-#endif
 
 static void
 cg6_blank (fbinfo_t *fb)
@@ -499,10 +371,8 @@ cg6_reset (fbinfo_t *fb)
 	struct cg6_info *cg6 = &(fb->info.cg6);
 	unsigned int rev, conf;
 
-	/* Hide the cursor. */
-	cg6->thc->thc_cursxy = ((65536-32) << 16) | (65536-32);
-	cg6_cursor_shown = 0;
-
+	if (fb->setcursor)
+		sun_hw_hide_cursor ();
 	/* Turn off stuff in the Transform Engine. */
 	cg6->tec->tec_matrix = 0;
 	cg6->tec->tec_clip = 0;
@@ -554,10 +424,12 @@ cg6_setup (fbinfo_t *fb, int slot, uint cg6, int cg6_io)
 	fb->type.fb_cmsize = 256;
 	fb->mmap = cg6_mmap;
 	fb->loadcmap = cg6_loadcmap;
-	fb->ioctl = cg6_ioctl;
 	fb->reset = cg6_reset;
 	fb->blank = cg6_blank;
 	fb->unblank = cg6_unblank;
+	fb->setcursor = cg6_setcursor;
+	fb->setcursormap = cg6_setcursormap;
+	fb->setcurshape = cg6_setcurshape;
 	
 	cg6info = (struct cg6_info *) &fb->info.cg6;
 
@@ -578,13 +450,8 @@ cg6_setup (fbinfo_t *fb, int slot, uint cg6, int cg6_io)
 		fb->base = (uint) sparc_alloc_io ((void *) cg6+CG6_RAM_OFFSET, 0,
                     fb->type.fb_size, "cgsix_ram", cg6_io, 0);
 	}
-	if (!slot) {
+	if (!slot)
 		fb_restore_palette = cg6_restore_palette;
-#ifdef CONFIG_SUN_FB_GX_ACCEL		
-		hw_hide_cursor_func = cg6_hide_cursor;
-		hw_set_cursor_func = cg6_set_cursor;
-#endif
-	}
 
 	/* Initialize Brooktree DAC */
 	cg6info->bt->addr = 0x04 << 24;		/* color planes */
@@ -618,8 +485,11 @@ cg6_setup (fbinfo_t *fb, int slot, uint cg6, int cg6_io)
 	/* Reset the cg6 */
 	cg6_reset(fb);
 
+	if (!slot)
 	/* Enable Video */
-	cg6info->thc->thc_misc |= CG6_THC_MISC_VIDEO;
+		cg6_unblank(fb);
+	else
+		cg6_blank(fb);
 }
 
 #ifdef CONFIG_SUN_FB_GX_ACCEL

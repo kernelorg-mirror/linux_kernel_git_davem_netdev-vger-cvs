@@ -1,4 +1,4 @@
-/*  $Id: setup.c,v 1.70 1996-09-25 03:52:52 davem Exp $
+/*  $Id: setup.c,v 1.71 1996-09-25 07:07:58 davem Exp $
  *  linux/arch/sparc/kernel/setup.c
  *
  *  Copyright (C) 1995  David S. Miller (davem@caip.rutgers.edu)
@@ -334,17 +334,18 @@ void setup_arch(char **cmdline_p,
 		 */
 		extern unsigned long sparc_iobase_vaddr;
 		
-#if 0	/* Kills sun4c ... */
+/* Kills sun4c ... Ok, lets do a quick hack for sun4m only */
 		i = IOBASE_VADDR - *memory_end_p;
-		if (i >= 0xe00000)
-		    sparc_iobase_vaddr = IOBASE_VADDR - 0xe00000;
+		if (sparc_cpu_model != sun4m)
+			sparc_iobase_vaddr = IOBASE_VADDR;
+		else if (i >= 0xe00000)
+			sparc_iobase_vaddr = IOBASE_VADDR - 0xe00000;
 		else if (i >= 0x600000)
-		    sparc_iobase_vaddr = IOBASE_VADDR - 0x600000;
+			sparc_iobase_vaddr = IOBASE_VADDR - 0x600000;
 		else if (i >= 0x200000)
-		    sparc_iobase_vaddr = IOBASE_VADDR - 0x200000;
+			sparc_iobase_vaddr = IOBASE_VADDR - 0x200000;
 		else
-#endif
-		    sparc_iobase_vaddr = IOBASE_VADDR;
+			sparc_iobase_vaddr = IOBASE_VADDR;
 	}
 		
 	if (!root_flags)
