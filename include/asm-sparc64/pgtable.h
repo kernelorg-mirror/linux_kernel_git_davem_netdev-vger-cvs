@@ -1,4 +1,4 @@
-/* $Id: pgtable.h,v 1.93 1998-10-19 21:52:30 davem Exp $
+/* $Id: pgtable.h,v 1.94 1998-10-20 03:09:19 jj Exp $
  * pgtable.h: SpitFire page table operations.
  *
  * Copyright 1996,1997 David S. Miller (davem@caip.rutgers.edu)
@@ -378,7 +378,7 @@ extern __inline__ pgd_t *get_pgd_fast(void)
 		if(ret) {
 			struct page *page = mem_map + MAP_NR(ret);
 			
-			clear_page(ret);
+			memset(ret, 0, PAGE_SIZE);
 			(unsigned long)page->pprev_hash = 2;
 			(unsigned long *)page->next_hash = pgd_quicklist;
 			pgd_quicklist = (unsigned long *)page;
@@ -408,7 +408,7 @@ extern __inline__ pgd_t *get_pgd_fast(void)
 	} else {
 		ret = (unsigned long *) __get_free_page(GFP_KERNEL);
 		if(ret)
-			clear_page(ret);
+			memset(ret, 0, PAGE_SIZE);
 	}
 	return (pgd_t *)ret;
 }

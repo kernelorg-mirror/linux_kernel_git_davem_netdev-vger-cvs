@@ -1,4 +1,4 @@
-/* $Id: blockops.S,v 1.15 1998-10-19 21:52:17 davem Exp $
+/* $Id: blockops.S,v 1.16 1998-10-20 03:09:04 jj Exp $
  * blockops.S: UltraSparc block zero optimized routines.
  *
  * Copyright (C) 1996,1998 David S. Miller (davem@caip.rutgers.edu)
@@ -103,9 +103,9 @@ copy_page: /* %o0=dest, %o1=src */
 	 wrpr		%g3, 0x0, %pstate
 
 	.align		32
-	.globl		__bzero_1page
-	.type		__bzero_1page,@function
-__bzero_1page:	/* %o0=dest */
+	.globl		clear_page
+	.type		clear_page,@function
+clear_page:		/* %o0=dest */
 	VISEntryHalf
 	ldx		[%g6 + AOFF_task_mm], %o2
 	sub		%o0, %g4, %g1

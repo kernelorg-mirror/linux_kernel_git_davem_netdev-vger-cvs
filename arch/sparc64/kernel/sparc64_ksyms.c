@@ -1,4 +1,4 @@
-/* $Id: sparc64_ksyms.c,v 1.47 1998-10-13 14:03:39 davem Exp $
+/* $Id: sparc64_ksyms.c,v 1.48 1998-10-20 03:09:08 jj Exp $
  * arch/sparc64/kernel/sparc64_ksyms.c: Sparc64 specific ksyms support.
  *
  * Copyright (C) 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -57,7 +57,6 @@ extern void die_if_kernel(char *str, struct pt_regs *regs);
 extern unsigned long sunos_mmap(unsigned long, unsigned long, unsigned long,
 				unsigned long, unsigned long, unsigned long);
 void _sigpause_common (unsigned int set, struct pt_regs *);
-extern void *__bzero_1page(void *);
 extern void *__bzero(void *, size_t);
 extern void *__bzero_noasi(void *, size_t);
 extern void *__memscan_zero(void *, size_t);
@@ -263,7 +262,7 @@ EXPORT_SYMBOL(sys32_ioctl);
 /* Special internal versions of library functions. */
 EXPORT_SYMBOL(__memcpy);
 EXPORT_SYMBOL(__memset);
-EXPORT_SYMBOL(__bzero_1page);
+EXPORT_SYMBOL(clear_page);
 EXPORT_SYMBOL(__bzero);
 EXPORT_SYMBOL(__memscan_zero);
 EXPORT_SYMBOL(__memscan_generic);
