@@ -5,7 +5,7 @@
  *
  *		Implementation of the Transmission Control Protocol(TCP).
  *
- * Version:	$Id: tcp_input.c,v 1.152 1999-01-20 06:31:02 davem Exp $
+ * Version:	$Id: tcp_input.c,v 1.153 1999-01-20 07:20:03 davem Exp $
  *
  * Authors:	Ross Biro, <bir7@leland.Stanford.Edu>
  *		Fred N. van Kempen, <waltje@uWalt.NL.Mugnet.ORG>
@@ -100,9 +100,10 @@ static void tcp_delack_estimator(struct tcp_opt *tp)
 		tp->lrcvtime = jiffies;
 
 		/* Help sender leave slow start quickly,
-		 * this also sets our initial ato value.
+		 * and also makes sure we do not take this
+		 * branch ever again for this connection.
 		 */
-		tp->ato = HZ/3;
+		tp->ato = 1;
 		tcp_enter_quickack_mode(tp);
 	} else {
 		int m = jiffies - tp->lrcvtime;
