@@ -23,6 +23,9 @@ typedef u32	dma_handle;
 #error Need to port FC layer to your architecture
 #endif
 
+/* 0 or 1 */
+#define	FCP_SCSI_USE_NEW_EH_CODE	0
+
 #define FC_CLASS_OUTBOUND	0x01
 #define FC_CLASS_INBOUND	0x02
 #define FC_CLASS_SIMPLE		0x03
@@ -139,6 +142,7 @@ void fcp_state_change(fc_channel *, int);
 		if (fc->state == FC_STATE_ONLINE)
 
 int fcp_scsi_queuecommand(Scsi_Cmnd *, void (* done)(Scsi_Cmnd *));
+int fcp_old_abort(Scsi_Cmnd *);
 int fcp_scsi_abort(Scsi_Cmnd *);
 int fcp_scsi_dev_reset(Scsi_Cmnd *);
 int fcp_scsi_bus_reset(Scsi_Cmnd *);

@@ -695,6 +695,9 @@ int fcp_scsi_queuecommand(Scsi_Cmnd *SCpnt, void (* done)(Scsi_Cmnd *))
 		fcmd->proto = TYPE_SCSI_FCP;
 		if (!fc->scsi_free) {
 			FCD(("FC: !scsi_free, putting cmd on ML queue\n"))
+#if (FCP_SCSI_USE_NEW_EH_CODE == 0)
+			printk("fcp_scsi_queue_command: queue full, losing cmd, bad\n");
+#endif
 			return 1;
 		}
 		return fcp_scsi_queue_it(fc, SCpnt, fcmd, 1);
@@ -712,6 +715,12 @@ void fcp_queue_empty(fc_channel *fc)
 			return;
 		fcp_scsi_remove_queue (fc, fcmd);
 	}
+}
+
+int fcp_old_abort(Scsi_Cmnd *SCpnt)
+{
+	printk("FC: Abort not implemented\n");
+	return 1;
 }
 
 int fcp_scsi_abort(Scsi_Cmnd *SCpnt)
