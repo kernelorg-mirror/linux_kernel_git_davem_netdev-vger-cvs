@@ -1,4 +1,4 @@
-/* $Id: kgdb.h,v 1.1 1998/04/10 10:19:14 geert Exp $
+/* $Id: kgdb.h,v 1.2 1998/04/11 17:29:07 geert Exp $
  * kgdb.h: Defines and declarations for serial line source level
  *         remote debugging of the Linux kernel using gdb.
  *
@@ -6,6 +6,7 @@
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
  */
+#ifdef __KERNEL__
 #ifndef _PPC_KGDB_H
 #define _PPC_KGDB_H
 
@@ -46,3 +47,4 @@ extern char getDebugChar(void);   /* read and return a single char */
 
 #endif /* !(__ASSEMBLY__) */
 #endif /* !(_PPC_KGDB_H) */
+#endif /* __KERNEL__ */
