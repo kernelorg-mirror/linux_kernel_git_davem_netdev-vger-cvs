@@ -369,8 +369,8 @@ C_LABEL(sun4c_segflush_hw64KB32B):
 	sethi	%hi(PAGE_SIZE), %l6	/* Increment */
 	sethi	%hi(0xfffc0000), %l7
 	and	%l2, %l7, %l7		/* Base register */
+
 	/* Now flush 16 pages starting at virtual address in %l7 */
-	or	%g0, %g0, %l7	
 	sta	%g0, [%l7] ASI_HWFLUSHSEG   /* One */
 	add	%l7, %l6, %l7
 	sta	%g0, [%l7] ASI_HWFLUSHSEG   /* Two */
