@@ -1,4 +1,4 @@
-/* $Id: sunlance.c,v 1.85 1999-03-21 05:22:05 davem Exp $
+/* $Id: sunlance.c,v 1.86 1999-07-23 01:52:58 davem Exp $
  * lance.c: Linux/Sparc/Lance driver
  *
  *	Written 1995, 1996 by Miguel de Icaza
@@ -108,7 +108,6 @@ static char *lancedma = "LANCE DMA";
 #include <linux/etherdevice.h>
 #include <linux/skbuff.h>
 
-#include <asm/idprom.h>
 #include <asm/machines.h>
 
 /* Define: 2^4 Tx buffers and 2^4 Rx buffers */

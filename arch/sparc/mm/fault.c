@@ -1,4 +1,4 @@
-/* $Id: fault.c,v 1.104 1999-07-13 09:56:32 jj Exp $
+/* $Id: fault.c,v 1.105 1999-07-23 01:56:25 davem Exp $
  * fault.c:  Page fault handlers for the Sparc.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -14,7 +14,6 @@
 #include <linux/mman.h>
 #include <linux/tasks.h>
 #include <linux/kernel.h>
-#include <linux/smp.h>
 #include <linux/signal.h>
 #include <linux/mm.h>
 #include <linux/smp.h>

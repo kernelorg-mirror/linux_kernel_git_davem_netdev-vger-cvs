@@ -1,4 +1,4 @@
-/* $Id: socksys.c,v 1.8 1998-08-26 10:28:28 davem Exp $
+/* $Id: socksys.c,v 1.9 1999-07-23 01:57:07 davem Exp $
  * socksys.c: /dev/inet/ stuff for Solaris emulation.
  *
  * Copyright (C) 1997 Jakub Jelinek (jj@sunsite.mff.cuni.cz)
@@ -16,7 +16,6 @@
 #include <linux/file.h>
 #include <linux/init.h>
 #include <linux/poll.h>
-#include <linux/file.h>
 #include <linux/malloc.h>
 
 #include <asm/uaccess.h>

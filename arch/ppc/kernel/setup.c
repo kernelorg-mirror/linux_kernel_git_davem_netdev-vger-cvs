@@ -1,5 +1,5 @@
 /*
- * $Id: setup.c,v 1.138 1999/07/11 16:32:21 cort Exp $
+ * $Id: setup.c,v 1.139 1999/07/13 23:19:30 cort Exp $
  * Common prep/pmac/chrp boot and setup code.
  */
 
@@ -32,7 +32,6 @@
 #endif
 #include <asm/bootx.h>
 #include <asm/machdep.h>
-#include <asm/ide.h>
 
 extern void pmac_init(unsigned long r3,
                       unsigned long r4,

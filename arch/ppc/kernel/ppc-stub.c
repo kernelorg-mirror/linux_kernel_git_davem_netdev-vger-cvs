@@ -1,4 +1,4 @@
-/* $Id: ppc-stub.c,v 1.3 1998/06/10 07:21:38 davem Exp $
+/* $Id: ppc-stub.c,v 1.4 1998/07/28 08:25:01 paulus Exp $
  * ppc-stub.c:  KGDB support for the Linux kernel.
  *
  * adapted from arch/sparc/kernel/sparc-stub.c for the PowerPC
@@ -107,7 +107,6 @@
 
 #include <asm/system.h>
 #include <asm/signal.h>
-#include <asm/system.h>
 #include <asm/kgdb.h>
 #include <asm/pgtable.h>
 #include <asm/ptrace.h>

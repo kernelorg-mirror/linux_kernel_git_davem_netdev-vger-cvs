@@ -1,4 +1,4 @@
-/* $Id: foreign.c,v 1.2 1998/02/12 23:07:10 keil Exp $
+/* $Id: foreign.c,v 1.1 1998/11/09 07:48:48 baccala Exp $
  *
  * HiSax ISDN driver - foreign chipset interface
  *
@@ -7,6 +7,10 @@
  *
  *
  * $Log: foreign.c,v $
+ * Revision 1.1  1998/11/09 07:48:48  baccala
+ * Initial DBRI ISDN code.  Sometimes works (brings up the link and you
+ * can telnet through it), sometimes doesn't (crashes the machine)
+ *
  * Revision 1.2  1998/02/12 23:07:10  keil
  * change for 2.1.86 (removing FREE_READ/FREE_WRITE from [dev]_kfree_skb()
  *
@@ -38,7 +42,7 @@
 #include "rawhdlc.h"
 #include <linux/interrupt.h>
 
-static const char *foreign_revision = "$Revision: 1.2 $";
+static const char *foreign_revision = "$Revision: 1.1 $";
 
 #define RCV_BUFSIZE	1024	/* Size of raw receive buffer in bytes */
 #define RCV_BUFBLKS	4	/* Number of blocks to divide buffer into
@@ -740,8 +744,8 @@ extern struct foreign_interface amd7930_foreign_interface;
 extern struct foreign_interface dbri_foreign_interface;
 #endif
 
-__initfunc(int
-setup_foreign(struct IsdnCard *card))
+int __init 
+setup_foreign(struct IsdnCard *card)
 {
 	struct IsdnCardState *cs = card->cs;
 	char tmp[64];

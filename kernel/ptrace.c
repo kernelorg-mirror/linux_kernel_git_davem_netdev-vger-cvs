@@ -116,9 +116,7 @@ int ptrace_readdata(struct task_struct *tsk, unsigned long src, char *dst, int l
 {
 	int copied = 0;
 
-	if (len < 0)
-		return -EIO;
-	while (len) {
+	while (len > 0) {
 		char buf[128];
 		int this_len, retval;
 
@@ -143,9 +141,7 @@ int ptrace_writedata(struct task_struct *tsk, char * src, unsigned long dst, int
 {
 	int copied = 0;
 
-	if (len < 0)
-		return -EIO;
-	while (len) {
+	while (len > 0) {
 		char buf[128];
 		int this_len, retval;
 

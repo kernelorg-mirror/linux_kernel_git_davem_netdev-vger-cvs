@@ -7,7 +7,7 @@
  *
  *	Adapted from linux/net/ipv4/raw.c
  *
- *	$Id: raw.c,v 1.27 1999-07-02 11:26:40 davem Exp $
+ *	$Id: raw.c,v 1.28 1999-07-23 02:05:50 davem Exp $
  *
  *	This program is free software; you can redistribute it and/or
  *      modify it under the terms of the GNU General Public License
@@ -38,8 +38,6 @@
 #include <net/transp_v6.h>
 
 #include <net/rawv6.h>
-
-#include <asm/uaccess.h>
 
 struct sock *raw_v6_htable[RAWV6_HTABLE_SIZE];
 
