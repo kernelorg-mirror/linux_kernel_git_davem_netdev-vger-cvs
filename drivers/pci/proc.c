@@ -1,5 +1,5 @@
 /*
- *	$Id: proc.c,v 1.4 1998/02/02 14:18:42 mj Exp $
+ *	$Id: proc.c,v 1.5 1998/02/06 19:51:39 mj Exp $
  *
  *	Procfs interface for the PCI bus.
  *
@@ -53,7 +53,7 @@ proc_bus_pci_read(struct file *file, char *buf, size_t nbytes, loff_t *ppos)
 	/*
 	 * Normal users can read only the standardized portion of the
 	 * configuration space as several chips lock up when trying to read
-	 * undefined locations * (think of Intel PIIX4 as a typical example).
+	 * undefined locations (think of Intel PIIX4 as a typical example).
 	 */
 
 	if (fsuser())
