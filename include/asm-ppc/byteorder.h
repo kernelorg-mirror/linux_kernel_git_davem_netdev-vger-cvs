@@ -2,7 +2,7 @@
 #define _PPC_BYTEORDER_H
 
 /*
- *  $Id: byteorder.h,v 1.11 1998/06/16 20:00:08 cort Exp $
+ *  $Id: byteorder.h,v 1.12 1998/07/28 01:49:46 cort Exp $
  */
 
 #include <asm/types.h>
@@ -13,26 +13,26 @@ extern __inline__ unsigned ld_le16(volatile unsigned short *addr)
 {
 	unsigned val;
 
-	__asm__ volatile("lhbrx %0,0,%1" : "=r" (val) : "r" (addr));
+	__asm__ __volatile__ ("lhbrx %0,0,%1" : "=r" (val) : "r" (addr));
 	return val;
 }
 
 extern __inline__ void st_le16(volatile unsigned short *addr, unsigned val)
 {
-	__asm__ volatile("sthbrx %0,0,%1" : : "r" (val), "r" (addr) : "memory");
+	__asm__ __volatile__ ("sthbrx %1,0,%2" : "=m" (*addr) : "r" (val), "r" (addr));
 }
 
 extern __inline__ unsigned ld_le32(volatile unsigned *addr)
 {
 	unsigned val;
 
-	__asm__ volatile("lwbrx %0,0,%1" : "=r" (val) : "r" (addr));
+	__asm__ __volatile__ ("lwbrx %0,0,%1" : "=r" (val) : "r" (addr));
 	return val;
 }
 
 extern __inline__ void st_le32(volatile unsigned *addr, unsigned val)
 {
-	__asm__ volatile("stwbrx %0,0,%1" : : "r" (val), "r" (addr) : "memory");
+	__asm__ __volatile__ ("stwbrx %1,0,%2" : "=m" (*addr) : "r" (val), "r" (addr));
 }
 
 /* alas, egcs sounds like it has a bug in this code that doesn't use the
