@@ -44,7 +44,6 @@
 #include <linux/sched.h>
 #include <linux/rtnetlink.h>
 #include <asm/io.h>
-#include <asm/irq.h>
 #include <asm/uaccess.h>
 
 /* These identify the driver base version and may not be removed. */
@@ -2043,6 +2042,7 @@ err_out_free:
 static void __exit de_remove_one (struct pci_dev *pdev)
 {
 	struct net_device *dev = pci_get_drvdata(pdev);
+	struct de_private *de = dev->priv;
 
 	if (!dev)
 		BUG();
