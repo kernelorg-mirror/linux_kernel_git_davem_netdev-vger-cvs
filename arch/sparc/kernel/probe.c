@@ -1,4 +1,4 @@
-/* $Id: probe.c,v 1.41 1995-12-20 21:23:56 davem Exp $
+/* $Id: probe.c,v 1.42 1995-12-26 01:38:08 davem Exp $
  * probe.c: Preliminary device tree probing routines...
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -187,10 +187,6 @@ probe_cpu(void)
 			    fpu_vers);
 		sparc_fpu_type[cpuid] = linux_sparc_fpu[31].fp_name;
 	}
-#if 0
-	printk("cpu%d CPU: %s \n", cpuid, sparc_cpu_type[cpuid]);
-	printk("cpu%d FPU: %s \n", cpuid, sparc_fpu_type[cpuid]);
-#endif
 }
 
 void
@@ -224,11 +220,6 @@ probe_vac(void)
 							 "vac-hwflush", 0) :
 				      propval);
 
-#if 0 
-	printk("SUN4C: VAC size %d line size %d using %s flushes ",
-	       sun4c_vacinfo.num_bytes, sun4c_vacinfo.linesize,
-	       (sun4c_vacinfo.do_hwflushes ? "hardware" : "software"));
-#endif
 	if(sun4c_vacinfo.num_bytes != 65536) {
 		prom_printf("WEIRD Sun4C VAC cache size, tell davem");
 		prom_halt();
@@ -236,9 +227,6 @@ probe_vac(void)
 
 	sun4c_flush_all();
 	sun4c_enable_vac();
-#if 0
-	printk("enabled\n");
-#endif
 }
 
 extern int num_segmaps, num_contexts;
@@ -258,10 +246,6 @@ probe_mmu(void)
 		/* A sun4, sun4c or sun4e. */
 		num_segmaps = prom_getintdefault(prom_root_node, "mmu-npmg", 128);
 		num_contexts = find_mmu_num_contexts(prom_root_node);
-#if 0
-		printk("cpu%d MMU segmaps: %d     MMU contexts: %d\n", cpuid,
-			    num_segmaps, num_contexts);
-#endif
 		break;
 	default:
 		printk("cpu%d probe_mmu: sparc_cpu_model botch\n", cpuid);
@@ -419,11 +403,6 @@ probe_auxio(void)
 	/* Map the register both read and write */
 	sparc_alloc_io(auxregs[0].phys_addr, (void *) AUXIO_VADDR,
 		       auxregs[0].reg_size, "auxilliaryIO", auxregs[0].which_io, 0x0);
-#if 0
-	printk("Mapped AUXIO at paddr %08lx vaddr %08lx\n",
-		    (unsigned long) auxregs[0].phys_addr,
-		    (unsigned long) AUXIO_VADDR);
-#endif
 }
 
 extern unsigned long probe_memory(void);
