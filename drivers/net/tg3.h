@@ -1,4 +1,4 @@
-/* $Id: tg3.h,v 1.19 2001-06-19 11:36:44 davem Exp $
+/* $Id: tg3.h,v 1.20 2001-06-19 12:07:17 davem Exp $
  * tg3.h: Definitions for Broadcom Tigon3 ethernet driver.
  *
  * Copyright (C) 2001 David S. Miller (davem@redhat.com)
@@ -1141,104 +1141,103 @@ struct tg3_hw_status {
 	}				idx[16];
 };
 
-/* XXX clean me XXX */
 struct tg3_hw_stats {
-	u8				Reserved0[0x400-0x300];
+	u8				__reserved0[0x400-0x300];
 
 	/* Statistics maintained by Receive MAC. */
-	u64				ifHCInOctets;
-	u64				Reserved1;
-	u64				etherStatsFragments;
-	u64				ifHCInUcastPkts;
-	u64				ifHCInMulticastPkts;
-	u64				ifHCInBroadcastPkts;
-	u64				dot3StatsFCSErrors;
-	u64				dot3StatsAlignmentErrors;
-	u64				xonPauseFramesReceived;
-	u64				xoffPauseFramesReceived;
-	u64				macControlFramesReceived;
-	u64				xoffStateEntered;
-	u64				dot3StatsFramesTooLong;
-	u64				etherStatsJabbers;
-	u64				etherStatsUndersizePkts;
-	u64				inRangeLengthError;
-	u64				outRangeLengthError;
-	u64				etherStatsPkts64Octets;
-	u64				etherStatsPkts65Octetsto127Octets;
-	u64				etherStatsPkts128Octetsto255Octets;
-	u64				etherStatsPkts256Octetsto511Octets;
-	u64				etherStatsPkts512Octetsto1023Octets;
-	u64				etherStatsPkts1024Octetsto1522Octets;
-	u64				etherStatsPkts1523Octetsto2047Octets;
-	u64				etherStatsPkts2048Octetsto4095Octets;
-	u64				etherStatsPkts4096Octetsto8191Octets;
-	u64				etherStatsPkts8192Octetsto9022Octets;
+	u64				rx_octets;
+	u64				__reserved1;
+	u64				rx_fragments;
+	u64				rx_ucast_packets;
+	u64				rx_mcast_packets;
+	u64				rx_bcast_packets;
+	u64				rx_fcs_errors;
+	u64				rx_align_errors;
+	u64				rx_xon_pause_rcvd;
+	u64				rx_xoff_pause_rcvd;
+	u64				rx_mac_ctrl_rcvd;
+	u64				rx_xoff_entered;
+	u64				rx_frame_too_long_errors;
+	u64				rx_jabbers;
+	u64				rx_undersize_packets;
+	u64				rx_in_length_errors;
+	u64				rx_out_length_errors;
+	u64				rx_64_or_less_octet_packets;
+	u64				rx_65_to_127_octet_packets;
+	u64				rx_128_to_255_octet_packets;
+	u64				rx_256_to_511_octet_packets;
+	u64				rx_512_to_1023_octet_packets;
+	u64				rx_1024_to_1522_octet_packets;
+	u64				rx_1523_to_2047_octet_packets;
+	u64				rx_2048_to_4095_octet_packets;
+	u64				rx_4096_to_8191_octet_packets;
+	u64				rx_8192_to_9022_octet_packets;
 
-	u64				Unused1[37];
+	u64				__unused0[37];
 
 	/* Statistics maintained by Transmit MAC. */
-	u64				ifHCOutOctets;
-	u64				Reserved2;
-	u64				etherStatsCollisions;
-	u64				outXonSent;
-	u64				outXoffSent;
-	u64				flowControlDone;
-	u64				dot3StatsInternalMacTransmitErrors;
-	u64				dot3StatsSingleCollisionFrames;
-	u64				dot3StatsMultipleCollisionFrames;
-	u64				dot3StatsDeferredTransmissions;
-	u64				Reserved3;
-	u64				dot3StatsExcessiveCollisions;
-	u64				dot3StatsLateCollisions;
-	u64				dot3Collided2Times;
-	u64				dot3Collided3Times;
-	u64				dot3Collided4Times;
-	u64				dot3Collided5Times;
-	u64				dot3Collided6Times;
-	u64				dot3Collided7Times;
-	u64				dot3Collided8Times;
-	u64				dot3Collided9Times;
-	u64				dot3Collided10Times;
-	u64				dot3Collided11Times;
-	u64				dot3Collided12Times;
-	u64				dot3Collided13Times;
-	u64				dot3Collided14Times;
-	u64				dot3Collided15Times;
-	u64				ifHCOutUcastPkts;
-	u64				ifHCOutMulticastPkts;
-	u64				ifHCOutBroadcastPkts;
-	u64				dot3StatsCarrierSenseErrors;
-	u64				ifOutDiscards;
-	u64				ifOutErrors;
+	u64				tx_out_octets;
+	u64				__reserved2;
+	u64				tx_collisions;
+	u64				tx_xon_sent;
+	u64				tx_xoff_sent;
+	u64				tx_flow_control;
+	u64				tx_mac_errors;
+	u64				tx_single_collisions;
+	u64				tx_mult_collisions;
+	u64				tx_deferred;
+	u64				__reserved3;
+	u64				tx_excessive_collisions;
+	u64				tx_late_collisions;
+	u64				tx_collide_2times;
+	u64				tx_collide_3times;
+	u64				tx_collide_4times;
+	u64				tx_collide_5times;
+	u64				tx_collide_6times;
+	u64				tx_collide_7times;
+	u64				tx_collide_8times;
+	u64				tx_collide_9times;
+	u64				tx_collide_10times;
+	u64				tx_collide_11times;
+	u64				tx_collide_12times;
+	u64				tx_collide_13times;
+	u64				tx_collide_14times;
+	u64				tx_collide_15times;
+	u64				tx_ucast_packets;
+	u64				tx_mcast_packets;
+	u64				tx_bcast_packets;
+	u64				tx_carrier_sense_errors;
+	u64				tx_discards;
+	u64				tx_errors;
 
-	u64				Unused2[31];
+	u64				__unused1[31];
 
 	/* Statistics maintained by Receive List Placement. */
-	u64				COSIfHCInPkts[16];
-	u64				COSFramesDroppedDueToFilters;
-	u64				nicDmaWriteQueueFull;
-	u64				nicDmaWriteHighPriQueueFull;
-	u64				nicNoMoreRxBDs;
-	u64				ifInDiscards;
-	u64				ifInErrors;
-	u64				nicRecvThresholdHit;
+	u64				COS_rx_packets[16];
+	u64				COS_rx_filter_dropped;
+	u64				dma_writeq_full;
+	u64				dma_write_high_prioq_full;
+	u64				rxbds_empty;
+	u64				rx_discards;
+	u64				rx_errors;
+	u64				rx_threshold_hit;
 
-	u64				Unused3[9];
+	u64				__unused2[9];
 
 	/* Statistics maintained by Send Data Initiator. */
-	u64				COSIfHCOutPkts[16];
-	u64				nicDmaReadQueueFull;
-	u64				nicDmaReadHighPriQueueFull;
-	u64				nicSendDataCompQueueFull;
+	u64				COS_out_packets[16];
+	u64				dma_readq_full;
+	u64				dma_read_high_prioq_full;
+	u64				tx_comp_queue_full;
 
 	/* Statistics maintained by Host Coalescing. */
-	u64				nicRingSetSendProdIndex;
-	u64				nicRingStatusUpdate;
-	u64				nicInterrupts;
-	u64				nicAvoidedInterrupts;
-	u64				nicSendThresholdHit;
+	u64				ring_set_send_prod_index;
+	u64				ring_status_update;
+	u64				nic_irqs;
+	u64				nic_avoided_irqs;
+	u64				nic_tx_threshold_hit;
 
-	u8				Reserved4[0xb00-0x9c0];
+	u8				__reserved4[0xb00-0x9c0];
 };
 
 enum link_state {
