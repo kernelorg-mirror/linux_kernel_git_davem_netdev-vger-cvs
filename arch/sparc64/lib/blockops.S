@@ -1,4 +1,4 @@
-/* $Id: blockops.S,v 1.32 2001-08-30 23:35:38 kanoj Exp $
+/* $Id: blockops.S,v 1.33 2001-08-31 03:26:01 kanoj Exp $
  * blockops.S: UltraSparc block zero optimized routines.
  *
  * Copyright (C) 1996, 1998, 1999, 2000 David S. Miller (davem@redhat.com)
@@ -18,7 +18,7 @@
 	fmovd	%reg6, %f60; 	fmovd	%reg7, %f62;
 
 #define	TLBTEMP_BASE	(8 * 1024 * 1024)
-#define	DCACHE_SIZE	(1UL << 14)
+#define	DCACHE_SIZE	(1 << 14)
 #define TLBTEMP_ENT1	(61 << 3)
 #define TLBTEMP_ENT2	(62 << 3)
 #define TLBTEMP_ENTSZ	(1 << 3)
