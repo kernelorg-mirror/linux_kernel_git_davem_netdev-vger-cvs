@@ -1244,7 +1244,7 @@ static int fbcon_do_set_font(int unit, struct console_font_op *op, u8 *data, int
 
     if (!fontwidthvalid(p,w)) {
         if (userfont && op->op != KD_FONT_OP_COPY)
-	    kfree(data - 2*sizeof(int));
+	    kfree(data - 4*sizeof(int));
 	return -ENXIO;
     }
 
