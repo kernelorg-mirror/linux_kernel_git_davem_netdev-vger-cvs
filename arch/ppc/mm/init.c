@@ -73,6 +73,7 @@ struct pgtable_cache_struct quicklists;
 #endif
 
 void MMU_init(void);
+static void *MMU_get_page(void);
 unsigned long *prep_find_end_of_memory(void);
 unsigned long *pmac_find_end_of_memory(void);
 extern unsigned long *find_end_of_memory(void);
@@ -464,31 +465,6 @@ void show_mem(void)
 	}
 }
 
-extern unsigned long free_area_init(unsigned long, unsigned long);
-
-/*
- * Unfortunately, we can't put initialization functions in their
- * own section and free that at this point, because gas gets some
- * relocations wrong if we do. :-(  But this code is here for when
- * gas gets fixed.
- */
-void free_initmem(void)
-{
-	unsigned long a;
-	unsigned long num_freed_pages = 0;
-
-	a = (unsigned long)(&__init_begin);
-	for (; a < (unsigned long)(&__init_end); a += PAGE_SIZE) {
-		clear_bit(PG_reserved, &mem_map[MAP_NR(a)].flags);
-		atomic_set(&mem_map[MAP_NR(a)].count, 1);
-		free_page(a);
-		num_freed_pages++;
-	}
-
-	printk ("Freeing unused kernel memory: %ldk freed\n",
-		(num_freed_pages * PAGE_SIZE) >> 10);
-}
-
 void si_meminfo(struct sysinfo *val)
 {
 	int i;
@@ -650,22 +626,6 @@ static void mapin_ram()
 			p += PAGE_SIZE;
 		}
 	}	    
-}
-
-static void *
-MMU_get_page()
-{
-	void *p;
-
-	if (mem_init_done) {
-		p = (void *) __get_free_page(GFP_KERNEL);
-		if (p == 0)
-			panic("couldn't get a page in MMU_get_page");
-	} else {
-		p = find_mem_piece(PAGE_SIZE, PAGE_SIZE);
-	}
-	memset(p, 0, PAGE_SIZE);
-	return p;
 }
 
 void *
@@ -976,6 +936,38 @@ void local_flush_cache_range(struct mm_struct *mm, unsigned long start,
 }
 #endif
 
+__initfunc(static void *MMU_get_page())
+{
+	void *p;
+
+	if (mem_init_done) {
+		p = (void *) __get_free_page(GFP_KERNEL);
+		if (p == 0)
+			panic("couldn't get a page in MMU_get_page");
+	} else {
+		p = find_mem_piece(PAGE_SIZE, PAGE_SIZE);
+	}
+	memset(p, 0, PAGE_SIZE);
+	return p;
+}
+
+__initfunc(void free_initmem(void))
+{
+	unsigned long a;
+	unsigned long num_freed_pages = 0;
+
+	a = (unsigned long)(&__init_begin);
+	for (; a < (unsigned long)(&__init_end); a += PAGE_SIZE) {
+		clear_bit(PG_reserved, &mem_map[MAP_NR(a)].flags);
+		atomic_set(&mem_map[MAP_NR(a)].count, 1);
+		free_page(a);
+		num_freed_pages++;
+	}
+
+	printk ("Freeing unused kernel memory: %ldk freed\n",
+		(num_freed_pages * PAGE_SIZE) >> 10);
+}
+
 /*
  * Do very early mm setup such as finding the size of memory
  * and setting up the hash table.
@@ -1158,6 +1150,7 @@ __initfunc(unsigned long find_available_memory(void))
  */
 __initfunc(unsigned long paging_init(unsigned long start_mem, unsigned long end_mem))
 {
+	extern unsigned long free_area_init(unsigned long, unsigned long);
 	/*
 	 * Grab some memory for bad_page and bad_pagetable to use.
 	 */

@@ -64,8 +64,8 @@ unsigned char drive_info;
 extern void zs_kgdb_hook(int tty_num);
 static void ohare_init(void);
 
-void
-pmac_setup_arch(unsigned long *memory_start_p, unsigned long *memory_end_p)
+__initfunc(void
+pmac_setup_arch(unsigned long *memory_start_p, unsigned long *memory_end_p))
 {
 	struct device_node *cpu;
 	int *fp;
@@ -113,7 +113,7 @@ pmac_setup_arch(unsigned long *memory_start_p, unsigned long *memory_end_p)
 
 static volatile u32 *feature_addr;
 
-static void ohare_init(void)
+__initfunc(static void ohare_init(void))
 {
 	struct device_node *np;
 
@@ -157,8 +157,8 @@ __initfunc(void powermac_init(void))
 #endif
 }
 
-void
-note_scsi_host(struct device_node *node, void *host)
+__initfunc(void
+note_scsi_host(struct device_node *node, void *host))
 {
 	int l;
 	char *p;
@@ -208,7 +208,7 @@ kdev_t sd_find_target(void *host, int tgt)
 }
 #endif
 
-void find_boot_device(void)
+__initfunc(void find_boot_device(void))
 {
 	kdev_t dev;
 
@@ -226,7 +226,7 @@ void find_boot_device(void)
 	/* XXX should cope with booting from IDE also */
 }
 
-void note_bootable_part(kdev_t dev, int part)
+__initfunc(void note_bootable_part(kdev_t dev, int part))
 {
 	static int found_boot = 0;
 
@@ -246,7 +246,7 @@ int pmac_ide_ports_known;
 ide_ioreg_t pmac_ide_regbase[MAX_HWIFS];
 int pmac_ide_irq[MAX_HWIFS];
 
-void pmac_ide_init_hwif_ports(ide_ioreg_t *p, ide_ioreg_t base, int *irq)
+__initfunc(void pmac_ide_init_hwif_ports(ide_ioreg_t *p, ide_ioreg_t base, int *irq))
 {
 	int i;
 
@@ -271,7 +271,7 @@ void pmac_ide_init_hwif_ports(ide_ioreg_t *p, ide_ioreg_t base, int *irq)
 	}
 }
 
-void pmac_ide_probe(void)
+__initfunc(void pmac_ide_probe(void))
 {
 	struct device_node *np;
 	int i;
