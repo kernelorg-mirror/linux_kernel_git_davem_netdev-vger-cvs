@@ -6,6 +6,10 @@
 #ifndef __ASM_SPARC_PROCESSOR_H
 #define __ASM_SPARC_PROCESSOR_H
 
+#include <linux/sched.h>  /* For intr_count */
+
+#include <asm/ptrace.h>   /* For pt_regs declaration */
+
 /*
  * Bus types
  */
@@ -13,20 +17,6 @@
 #define EISA_bus__is_a_macro /* for versions in ksyms.c */
 #define MCA_bus 0
 #define MCA_bus__is_a_macro /* for versions in ksyms.c */
-
-/*
- * Sparc (general) CPU types
- */
-enum sparc_cpu {
-  sun4        = 0x00,
-  sun4c       = 0x01,
-  sun4m       = 0x02,
-  sun4d       = 0x03,
-  sun4e       = 0x04,
-  sun_unknown = 0x05,
-};
-
-enum sparc_cpu sparc_cpu_model;
 
 /*
  * Write Protection works right in supervisor mode on the Sparc
@@ -44,6 +34,8 @@ extern char wp_works_ok;
  *
  * With the way identity mapping works on the sun4c, this is the best
  * value to use.
+ *
+ * This has to be looked into for a unified sun4c/sun4m task size.
  */
 #define TASK_SIZE	(0xC000000UL)
 
@@ -81,7 +73,7 @@ struct thread_struct {
 };
 
 #define INIT_MMAP { &init_task, (0x00000000UL), (0x40000000UL), \
-		    PAGE_SHARED , VM_READ | VM_WRITE | VM_EXEC }
+		    0x0 , VM_READ | VM_WRITE | VM_EXEC }
 
 #define INIT_TSS  { \
 	0, 0, 0, 0, 0, 0, 0, 0, 0, 0, \
