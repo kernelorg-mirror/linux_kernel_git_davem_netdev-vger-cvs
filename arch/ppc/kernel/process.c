@@ -162,12 +162,18 @@ switch_to(struct task_struct *prev, struct task_struct *new)
 	       new->comm,new->pid,new->processor);
 #endif
 #ifdef __SMP__
-	prev->last_processor = prev->processor;
-	current_set[smp_processor_id()] = new;
+	/* bad news if last_task_used_math changes processors right now -- Cort */
+	if ( (last_task_used_math == new) &&
+	     (new->processor != new->last_processor) )
+		panic("last_task_used_math switched processors");
+	/* be noisy about processor changes for debugging -- Cort */
 	if ( new->last_processor != new->processor )
 		printk("switch_to(): changing cpu's %d -> %d %s/%d\n",
 		       new->last_processor,new->processor,
 		       new->comm,new->pid);
+	
+	prev->last_processor = prev->processor;
+	current_set[smp_processor_id()] = new;
 #endif /* __SMP__ */
 	new_tss = &new->tss;
 	old_tss = &current->tss;

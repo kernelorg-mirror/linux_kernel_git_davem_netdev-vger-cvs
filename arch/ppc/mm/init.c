@@ -66,6 +66,8 @@ extern void die_if_kernel(char *,struct pt_regs *,long);
 extern void show_net_buffers(void);
 extern unsigned long *find_end_of_memory(void);
 
+extern struct task_struct *current_set[NR_CPUS];
+
 /*
  * this tells the system to map all of ram with the segregs
  * (i.e. page tables) instead of the bats.
@@ -421,7 +423,7 @@ void show_mem(void)
 	printk("%-8s %3s %3s %8s %8s %8s %9s %8s", "Process", "Pid", "Cnt",
 	       "Ctx", "Ctx<<4", "Last Sys", "pc", "task");
 #ifdef __SMP__
-	printk(" %5s", "Proc#");
+	printk(" %3s", "CPU");
 #endif /* __SMP__ */
 	printk("\n");
 	for_each_task(p)
@@ -432,19 +434,28 @@ void show_mem(void)
 		       p->mm->context<<4, p->tss.last_syscall,
 		       user_mode(p->tss.regs) ? 'u' : 'k', p->tss.regs->nip,
 		       (ulong)p);
-#ifdef __SMP__
-	printk("%5d ", p->processor);
-#endif /* __SMP__ */
-		if ( p == current )
-			printk("current");
-		if ( p == last_task_used_math )
 		{
+			int iscur = 0;
+#ifdef __SMP__
+			printk("%3d ", p->processor);
+			if ( (p->processor != NO_PROC_ID) &&
+			     (p == current_set[p->processor]) )
+			
+#else		
 			if ( p == current )
-				printk(",");
-			printk("last math");
+#endif /* __SMP__ */
+			{
+				iscur = 1;
+				printk("current");
+			}
+			if ( p == last_task_used_math )
+			{
+				if ( iscur )
+					printk(",");
+				printk("last math");
+			}			
+			printk("\n");
 		}
-
-		printk("\n");
 	}
 }
 
