@@ -107,6 +107,14 @@
 extern unsigned int phys_seg_map[PSEG_ENTRIES];
 extern unsigned int phys_seg_life[PSEG_ENTRIES];
 
+struct pseg_mapping {
+	struct pseg_mapping *next;  /* next vaddr if any */
+	unsigned long vaddr;        /* base vaddr this pseg maps */
+	int context;                /* Context this is mapped in */
+};
+
+extern struct pseg_mapping pseg_maps[PSEG_ENTRIES];
+
 /* for phys_seg_map entries */
 #define PSEG_AVL      0x0     /* Physical segment is available/free */
 #define PSEG_USED     0x1     /* A segmap currently being used */
