@@ -26,6 +26,7 @@ prom_nbgetchar(void)
 		return -1;
 		break;
 	};
+	return 0; /* Ugh, we could spin forever on unsupported proms ;( */
 }
 
 /* Non blocking put character to console device, returns -1 if
@@ -48,6 +49,7 @@ prom_nbputchar(char c)
 		return -1;
 		break;
 	};
+	return 0; /* Ugh, we could spin forever on unsupported proms ;( */
 }
 
 /* Blocking version of get character routine above. */
