@@ -645,7 +645,7 @@ __initfunc(void video_setup(char *options, int *ints))
     /*
      * If we get here no fb was specified and we default to pass the
      * options to the first frame buffer that has an init and a setup
-     * fuction.
+     * function.
      */
     for (i = 0; i < NUM_FB_DRIVERS; i++) {
 	    if (fb_drivers[i].init && fb_drivers[i].setup) {
