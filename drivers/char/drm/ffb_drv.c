@@ -1,4 +1,4 @@
-/* $Id: ffb_drv.c,v 1.2 2000-05-26 22:48:04 davem Exp $
+/* $Id: ffb_drv.c,v 1.3 2000-06-01 04:24:39 davem Exp $
  * ffb_drv.c: Creator/Creator3D direct rendering driver.
  *
  * Copyright (C) 2000 David S. Miller (davem@redhat.com)
@@ -7,6 +7,9 @@
 #include "drmP.h"
 
 #include <asm/oplib.h>
+#include <asm/upa.h>
+
+#include "ffb_drv.h"
 
 #define FFB_NAME	"ffb"
 #define FFB_DESC	"Creator/Creator3D"
@@ -38,6 +41,7 @@ extern int ffb_getctx(struct inode *, struct file *, unsigned int, unsigned long
 extern int ffb_switchctx(struct inode *, struct file *, unsigned int, unsigned long);
 extern int ffb_newctx(struct inode *, struct file *, unsigned int, unsigned long);
 extern int ffb_rmctx(struct inode *, struct file *, unsigned int, unsigned long);
+extern int ffb_context_switch(drm_device_t *, int, int);
 
 static struct file_operations ffb_fops = {
 	open:		ffb_open,
@@ -178,47 +182,92 @@ static int ffb_takedown(drm_device_t *dev)
 	return 0;
 }
 
-typedef struct ffb_dev_priv {
-	int prom_node;
-	u64 card_phys_base;
-	struct miscdevice miscdev;
-} ffb_dev_priv_t;
-
-static drm_device_t **ffb_dev_table;
-static ffb_dev_priv_t **ffb_dev_priv_table;
+drm_device_t **ffb_dev_table;
 static int ffb_dev_table_size;
+
+static void get_ffb_type(ffb_dev_priv_t *ffb_priv, int instance)
+{
+	volatile unsigned char *strap_bits;
+	unsigned char val;
+
+	strap_bits = (volatile unsigned char *)
+		(ffb_priv->card_phys_base + 0x00200000UL);
+
+	/* Don't ask, you have to read the value twice for whatever
+	 * reason to get correct contents.
+	 */
+	val = upa_readb(strap_bits);
+	val = upa_readb(strap_bits);
+	switch (val & 0x78) {
+	case (0x0 << 5) | (0x0 << 3):
+		ffb_priv->ffb_type = ffb1_prototype;
+		printk("ffb%d: Detected FFB1 pre-FCS prototype\n", instance);
+		break;
+	case (0x0 << 5) | (0x1 << 3):
+		ffb_priv->ffb_type = ffb1_standard;
+		printk("ffb%d: Detected FFB1\n", instance);
+		break;
+	case (0x0 << 5) | (0x3 << 3):
+		ffb_priv->ffb_type = ffb1_speedsort;
+		printk("ffb%d: Detected FFB1-SpeedSort\n", instance);
+		break;
+	case (0x1 << 5) | (0x0 << 3):
+		ffb_priv->ffb_type = ffb2_prototype;
+		printk("ffb%d: Detected FFB2/vertical pre-FCS prototype\n", instance);
+		break;
+	case (0x1 << 5) | (0x1 << 3):
+		ffb_priv->ffb_type = ffb2_vertical;
+		printk("ffb%d: Detected FFB2/vertical\n", instance);
+		break;
+	case (0x1 << 5) | (0x2 << 3):
+		ffb_priv->ffb_type = ffb2_vertical_plus;
+		printk("ffb%d: Detected FFB2+/vertical\n", instance);
+		break;
+	case (0x2 << 5) | (0x0 << 3):
+		ffb_priv->ffb_type = ffb2_horizontal;
+		printk("ffb%d: Detected FFB2/horizontal\n", instance);
+		break;
+	case (0x2 << 5) | (0x2 << 3):
+		ffb_priv->ffb_type = ffb2_horizontal;
+		printk("ffb%d: Detected FFB2+/horizontal\n", instance);
+		break;
+	default:
+		ffb_priv->ffb_type = ffb2_vertical;
+		printk("ffb%d: Unknown boardID[%08x], assuming FFB2\n", instance, val);
+		break;
+	};
+}
 
 static int ffb_init_one(int prom_node, int instance)
 {
 	struct linux_prom64_registers regs[2*PROMREG_MAX];
-	drm_device_t *dev = kmalloc(sizeof(drm_device_t), GFP_KERNEL);
+	drm_device_t *dev;
 	ffb_dev_priv_t *ffb_priv;
-	int ret;
+	int ret, i;
 
+	dev = kmalloc(sizeof(drm_device_t) + sizeof(ffb_dev_priv_t), GFP_KERNEL);
 	if (!dev)
 		return -ENOMEM;
-
-	ffb_priv = kmalloc(sizeof(ffb_dev_priv_t), GFP_KERNEL);
-	if (!ffb_priv) {
-		kfree(dev);
-		return -ENOMEM;
-	}
 
 	memset(dev, 0, sizeof(*dev));
 	spin_lock_init(&dev->count_lock);
 	sema_init(&dev->struct_sem, 1);
 
+	ffb_priv = (ffb_dev_priv_t *) (dev + 1);
 	ffb_priv->prom_node = prom_node;
 	if (prom_getproperty(ffb_priv->prom_node, "reg",
 			     (void *)regs, sizeof(regs)) <= 0) {
 		kfree(dev);
-		kfree(ffb_priv);
 		return -EINVAL;
 	}
 	ffb_priv->card_phys_base = regs[0].phys_addr;
+	ffb_priv->regs = (ffb_fbcPtr)
+		(regs[0].phys_addr + 0x00600000UL);
+	get_ffb_type(ffb_priv, instance);
+	for (i = 0; i < FFB_MAX_CTXS; i++)
+		ffb_priv->hw_state[i] = NULL;
 
 	ffb_dev_table[instance] = dev;
-	ffb_dev_priv_table[instance] = ffb_priv;
 
 #ifdef MODULE
 	drm_parse_options(ffb);
@@ -228,9 +277,7 @@ static int ffb_init_one(int prom_node, int instance)
 	ret = misc_register(&ffb_priv->miscdev);
 	if (ret) {
 		ffb_dev_table[instance] = NULL;
-		ffb_dev_priv_table[instance] = NULL;
 		kfree(dev);
-		kfree(ffb_priv);
 		return ret;
 	}
 
@@ -265,13 +312,6 @@ static int ffb_init_dev_table(void)
 	ffb_dev_table = kmalloc(sizeof(drm_device_t *) * total, GFP_KERNEL);
 	if (!ffb_dev_table)
 		return -ENOMEM;
-
-	ffb_dev_priv_table = kmalloc(sizeof(ffb_dev_priv_t *) * total, GFP_KERNEL);
-	if (!ffb_dev_priv_table) {
-		kfree(ffb_dev_table);
-		ffb_dev_table = NULL;
-		return -ENOMEM;
-	}
 
 	ffb_dev_table_size = total;
 
@@ -313,7 +353,7 @@ void ffb_cleanup(void)
 		if (!dev)
 			continue;
 
-		ffb_priv = ffb_dev_priv_table[instance];
+		ffb_priv = (ffb_dev_priv_t *) (dev + 1);
 		if (misc_deregister(&ffb_priv->miscdev)) {
 			DRM_ERROR("Cannot unload module\n");
 		} else {
@@ -321,14 +361,10 @@ void ffb_cleanup(void)
 		}
 		ffb_takedown(dev);
 		kfree(dev);
-		kfree(ffb_priv);
 		ffb_dev_table[instance] = NULL;
-		ffb_dev_priv_table[instance] = NULL;
 	}
 	kfree(ffb_dev_table);
-	kfree(ffb_dev_priv_table);
 	ffb_dev_table = NULL;
-	ffb_dev_priv_table = NULL;
 	ffb_dev_table_size = 0;
 }
 
@@ -446,9 +482,14 @@ static int ffb_open(struct inode *inode, struct file *filp)
 	int ret = 0;
 
 	minor = MINOR(inode->i_rdev);
-	for (i = 0; i < ffb_dev_table_size; i++)
-		if (ffb_dev_priv_table[i]->miscdev.minor == minor)
+	for (i = 0; i < ffb_dev_table_size; i++) {
+		ffb_dev_priv_t *ffb_priv;
+
+		ffb_priv = (ffb_dev_priv_t *) (ffb_dev_table[i] + 1);
+
+		if (ffb_priv->miscdev.minor == minor)
 			break;
+	}
 
 	if (i >= ffb_dev_table_size)
 		return -EINVAL;
@@ -480,7 +521,25 @@ static int ffb_release(struct inode *inode, struct file *filp)
 	int ret = 0;
 
 	DRM_DEBUG("open_count = %d\n", dev->open_count);
+	if (dev->lock.hw_lock != NULL
+	    && _DRM_LOCK_IS_HELD(dev->lock.hw_lock->lock)
+	    && dev->lock.pid == current->pid) {
+		ffb_dev_priv_t *fpriv = (ffb_dev_priv_t *) (dev + 1);
+		int context = _DRM_LOCKING_CONTEXT(dev->lock.hw_lock->lock);
+		int idx;
+
+		/* We have to free up the rogue hw context state
+		 * holding error or else we will leak it.
+		 */
+		idx = context - 1;
+		if (fpriv->hw_state[idx] != NULL) {
+			kfree(fpriv->hw_state[idx]);
+			fpriv->hw_state[idx] = NULL;
+		}
+	}
+
 	ret = drm_release(inode, filp);
+
 	if (!ret) {
 		MOD_DEC_USE_COUNT;
 		atomic_inc(&dev->total_close);
@@ -590,14 +649,9 @@ static int ffb_lock(struct inode *inode, struct file *filp, unsigned int cmd, un
 	current->state = TASK_RUNNING;
 	remove_wait_queue(&dev->lock.lock_queue, &entry);
 
-        if (!ret) {
-                if (lock.flags & _DRM_LOCK_READY) {
-				/* Wait for space in DMA/FIFO */
-		}
-                if (lock.flags & _DRM_LOCK_QUIESCENT) {
-				/* Make hardware quiescent */
-		}
-        }
+        if (!ret &&
+	    (dev->last_context != lock.context))
+		ffb_context_switch(dev, dev->last_context, lock.context);
 
         DRM_DEBUG("%d %s\n", lock.context, ret ? "interrupted" : "has lock");
 
@@ -609,13 +663,14 @@ int ffb_unlock(struct inode *inode, struct file *filp, unsigned int cmd, unsigne
 	drm_file_t	  *priv	  = filp->private_data;
 	drm_device_t	  *dev	  = priv->dev;
 	drm_lock_t	  lock;
+	unsigned int old, new, prev, ctx;
 	int ret;
 
 	ret = copy_from_user(&lock, (drm_lock_t *)arg, sizeof(lock));
 	if (ret)
 		return -EFAULT;
 	
-	if (lock.context == DRM_KERNEL_CONTEXT) {
+	if ((ctx = lock.context) == DRM_KERNEL_CONTEXT) {
 		DRM_ERROR("Process %d using kernel context %d\n",
 			  current->pid, lock.context);
 		return -EINVAL;
@@ -627,16 +682,64 @@ int ffb_unlock(struct inode *inode, struct file *filp, unsigned int cmd, unsigne
 	atomic_inc(&dev->total_unlocks);
 	if (_DRM_LOCK_IS_CONT(dev->lock.hw_lock->lock))
 		atomic_inc(&dev->total_contends);
-	drm_lock_transfer(dev, &dev->lock.hw_lock->lock, DRM_KERNEL_CONTEXT);
 
-	if (!dev->context_flag) {
-		if (drm_lock_free(dev, &dev->lock.hw_lock->lock,
-				  DRM_KERNEL_CONTEXT)) {
-			DRM_ERROR("\n");
-		}
+	/* We no longer really hold it, but if we are the next
+	 * agent to request it then we should just be able to
+	 * take it immediately and not eat the ioctl.
+	 */
+	dev->lock.pid = 0;
+	{
+		__volatile__ unsigned int *plock = &dev->lock.hw_lock->lock;
+
+		do {
+			old  = *plock;
+			new  = ctx;
+			prev = cmpxchg(plock, old, new);
+		} while (prev != old);
 	}
+
+	wake_up_interruptible(&dev->lock.lock_queue);
 	
 	return 0;
+}
+
+static void align_fb_mapping(struct vm_area_struct *vma)
+{
+	unsigned long j, alignment;
+
+	j = vma->vm_end - vma->vm_start;
+	for (alignment = (4 * 1024 * 1024); alignment > PAGE_SIZE; alignment >>= 3)
+		if (j >= alignment)
+			break;
+	if (alignment > PAGE_SIZE) {
+		j = alignment;
+		alignment = j - (vma->vm_start & (j - 1));
+		if (alignment != j) {
+			struct vm_area_struct *vmm = find_vma(current->mm,vma->vm_start);
+
+			if (!vmm || vmm->vm_start >= vma->vm_end + alignment) {
+				vma->vm_start += alignment;
+				vma->vm_end += alignment;
+			}
+		}
+	}
+}
+
+/* The problem here is, due to virtual cache aliasing,
+ * we must make sure the shared memory area lands in the
+ * same dcache line for both the kernel and all drm clients.
+ */
+static void align_shm_mapping(struct vm_area_struct *vma, unsigned long kvirt)
+{
+	kvirt &= PAGE_SIZE;
+	if ((vma->vm_start & PAGE_SIZE) != kvirt) {
+		struct vm_area_struct *vmm = find_vma(current->mm, vma->vm_start);
+
+		if (!vmm || vmm->vm_start >= vma->vm_end + PAGE_SIZE) {
+			vma->vm_start += PAGE_SIZE;
+			vma->vm_end += PAGE_SIZE;
+		}
+	}
 }
 
 extern struct vm_operations_struct drm_vm_ops;
@@ -654,14 +757,13 @@ static int ffb_mmap(struct file *filp, struct vm_area_struct *vma)
 		  vma->vm_start, vma->vm_end, VM_OFFSET(vma));
 
 	minor = MINOR(filp->f_dentry->d_inode->i_rdev);
-	for (i = 0; i < ffb_dev_table_size; i++)
-		if (ffb_dev_priv_table[i]->miscdev.minor == minor)
+	ffb_priv = NULL;
+	for (i = 0; i < ffb_dev_table_size; i++) {
+		ffb_priv = (ffb_dev_priv_t *) (ffb_dev_table[i] + 1);
+		if (ffb_priv->miscdev.minor == minor)
 			break;
+	}
 	if (i >= ffb_dev_table_size)
-		return -EINVAL;
-
-	ffb_priv = ffb_dev_priv_table[i];
-	if (!ffb_priv)
 		return -EINVAL;
 
 	/* We don't support/need dma mappings, so... */
@@ -698,6 +800,9 @@ static int ffb_mmap(struct file *filp, struct vm_area_struct *vma)
 
 	switch (map->type) {
 	case _DRM_FRAME_BUFFER:
+		align_fb_mapping(vma);
+		/* FALLTHROUGH */
+
 	case _DRM_REGISTERS:
 		/* In order to handle 32-bit drm apps/xserver we
 		 * play a trick.  The mappings only really specify
@@ -714,6 +819,7 @@ static int ffb_mmap(struct file *filp, struct vm_area_struct *vma)
 		vma->vm_ops = &drm_vm_ops;
 		break;
 	case _DRM_SHM:
+		align_shm_mapping(vma, (unsigned long)dev->lock.hw_lock);
 		vma->vm_ops = &drm_vm_shm_ops;
 
 		/* Don't let this area swap.  Change when
