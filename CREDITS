@@ -608,9 +608,12 @@ S: 34131 Kassel
 S: Germany
 
 N: Richard Henderson
-E: richard@gnu.ai.mit.edu
 E: rth@cygnus.com
+E: richard@gnu.org
 D: Alpha/ELF, gcc, binutils, and glibc
+S: 5450 Mayme #25
+S: San Jose, California 95129
+S: USA
 
 N: Sebastian Hetze
 E: she@lunetix.de
