@@ -5,7 +5,7 @@
  *
  *		PACKET - implements raw packet sockets.
  *
- * Version:	$Id: af_packet.c,v 1.40 2000-08-09 11:59:05 davem Exp $
+ * Version:	$Id: af_packet.c,v 1.41 2000-08-10 01:21:14 davem Exp $
  *
  * Authors:	Ross Biro, <bir7@leland.Stanford.Edu>
  *		Fred N. van Kempen, <waltje@uWalt.NL.Mugnet.ORG>
@@ -1831,8 +1831,8 @@ static int packet_read_proc(char *buffer, char **start, off_t offset,
 			     s->protinfo.af_packet->ifindex,
 			     s->protinfo.af_packet->running,
 			     atomic_read(&s->rmem_alloc),
-			     s->socket->inode->i_uid,
-			     s->socket->inode->i_ino
+			     sock_i_uid(s),
+			     sock_i_ino(s)
 			     );
 
 		buffer[len++]='\n';

@@ -5,7 +5,7 @@
  *
  *		Implementation of the Transmission Control Protocol(TCP).
  *
- * Version:	$Id: tcp_input.c,v 1.194 2000-08-09 11:59:04 davem Exp $
+ * Version:	$Id: tcp_input.c,v 1.195 2000-08-10 01:21:14 davem Exp $
  *
  * Authors:	Ross Biro, <bir7@leland.Stanford.Edu>
  *		Fred N. van Kempen, <waltje@uWalt.NL.Mugnet.ORG>
@@ -1019,6 +1019,11 @@ static int tcp_check_sack_reneging(struct sock *sk, struct tcp_opt *tp)
 	return 0;
 }
 
+static inline int tcp_fackets_out(struct tcp_opt *tp)
+{
+	return IsReno(tp) ? tp->sacked_out+1 : tp->fackets_out;
+}
+
 
 /* Linux NewReno/SACK/FACK/ECN state machine.
  * --------------------------------------
@@ -1116,22 +1121,19 @@ static int tcp_check_sack_reneging(struct sock *sk, struct tcp_opt *tp)
 static int
 tcp_time_to_recover(struct sock *sk, struct tcp_opt *tp)
 {
-	u32 fackets;
-
 	/* Trick#1: The loss is proven. */
 	if (tp->lost_out)
 		return 1;
 
-	fackets = IsReno(tp) ? tp->sacked_out+1 : tp->fackets_out;
-
 	/* Not-A-Trick#2 : Classic rule... */
-	if (fackets > tp->reordering)
+	if (tcp_fackets_out(tp) > tp->reordering)
 		return 1;
 
 	/* Trick#3: It is still not OK... But will it be useful to delay
 	 * recovery more?
 	 */
-	if (tp->sacked_out >= max(tp->packets_out/2, sysctl_tcp_reordering) &&
+	if (tp->packets_out <= tp->reordering &&
+	    tp->sacked_out >= max(tp->packets_out/2, sysctl_tcp_reordering) &&
 	    !tcp_may_send_now(sk, tp)) {
 		/* We have nothing to send. This connection is limited
 		 * either by receiver window or by application.
@@ -1326,35 +1328,23 @@ static void tcp_try_undo_dsack(struct sock *sk, struct tcp_opt *tp)
 		tp->undo_marker = 0;
 		NET_INC_STATS_BH(TCPDSACKUndo);
 	}
-	if (IsReno(tp) ||
-	    tp->snd_una != tp->high_seq ||
-	    !tp->undo_marker) {
-		tp->undo_marker = 0;
-		tp->ca_state = TCP_CA_Open;
-	}
 }
 
 /* Undo during fast recovery after partial ACK. */
 
-static int tcp_try_undo_partial(struct sock *sk, struct tcp_opt *tp, int prior_packets)
+static int tcp_try_undo_partial(struct sock *sk, struct tcp_opt *tp, int acked)
 {
 	/* Partial ACK arrived. Force Hoe's retransmit. */
 	int failed = IsReno(tp) || tp->fackets_out>tp->reordering;
 
 	if (tcp_may_undo(tp)) {
-		int reord = tp->sacked_out+1;
-
 		/* Plain luck! Hole if filled with delayed
 		 * packet, rather than with a retransmit.
 		 */
 		if (tp->retrans_out == 0)
 			tp->retrans_stamp = 0;
 
-		if (!IsReno(tp)) {
-			reord = tp->fackets_out;
-			reord += (prior_packets-tp->packets_out);
-		}
-		tcp_update_reordering(tp, reord, 1);
+		tcp_update_reordering(tp, tcp_fackets_out(tp)+acked, 1);
 
 		DBGUNDO(sk, tp, "Hoe");
 		tcp_undo_cwr(tp, 0);
@@ -1496,6 +1486,10 @@ tcp_fastretrans_alert(struct sock *sk, u32 prior_snd_una,
 
 		case TCP_CA_Disorder:
 			tcp_try_undo_dsack(sk, tp);
+			if (IsReno(tp) || !tp->undo_marker) {
+				tp->undo_marker = 0;
+				tp->ca_state = TCP_CA_Open;
+			}
 			break;
 
 		case TCP_CA_Recovery:
@@ -1515,23 +1509,23 @@ tcp_fastretrans_alert(struct sock *sk, u32 prior_snd_una,
 			if (IsReno(tp) && is_dupack)
 				tcp_add_reno_sack(tp);
 		} else {
-			is_dupack = tcp_try_undo_partial(sk, tp, prior_packets);
-
+			int acked = prior_packets - tp->packets_out;
 			if (IsReno(tp))
-				tcp_remove_reno_sacks(sk, tp, prior_packets - tp->packets_out);
+				tcp_remove_reno_sacks(sk, tp, acked);
+			is_dupack = tcp_try_undo_partial(sk, tp, acked);
 		}
 		break;
 	case TCP_CA_Loss:
 		if (flag & FLAG_ACKED)
 			tcp_reset_xmit_timer(sk, TCP_TIME_RETRANS, tp->rto);
-		if (tcp_try_undo_loss(sk, tp)) {
-			if (tp->ca_state == TCP_CA_Open)
-				break;
-		} else {
+		if (!tcp_try_undo_loss(sk, tp)) {
 			tcp_moderate_cwnd(tp);
 			tcp_xmit_retransmit_queue(sk);
+			return;
 		}
-		return;
+		if (tp->ca_state != TCP_CA_Open)
+			return;
+		/* Loss is undone; fall through to processing in Open state. */
 	default:
 		if (IsReno(tp)) {
 			if (tp->snd_una != prior_snd_una)
@@ -1539,6 +1533,9 @@ tcp_fastretrans_alert(struct sock *sk, u32 prior_snd_una,
 			if (is_dupack)
 				tcp_add_reno_sack(tp);
 		}
+
+		if (tp->ca_state == TCP_CA_Disorder)
+			tcp_try_undo_dsack(sk, tp);
 
 		if (!tcp_time_to_recover(sk, tp)) {
 			tcp_try_to_open(sk, tp, flag);
@@ -1571,8 +1568,7 @@ tcp_fastretrans_alert(struct sock *sk, u32 prior_snd_una,
 	if (is_dupack)
 		tcp_update_scoreboard(sk, tp);
 	tcp_cwnd_down(tp);
-	if (!(flag&FLAG_DATA))
-		tcp_xmit_retransmit_queue(sk);
+	tcp_xmit_retransmit_queue(sk);
 }
 
 /* Read draft-ietf-tcplw-high-performance before mucking

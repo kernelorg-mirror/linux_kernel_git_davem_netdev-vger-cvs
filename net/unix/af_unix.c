@@ -8,7 +8,7 @@
  *		as published by the Free Software Foundation; either version
  *		2 of the License, or (at your option) any later version.
  *
- * Version:	$Id: af_unix.c,v 1.103 2000-08-09 11:59:05 davem Exp $
+ * Version:	$Id: af_unix.c,v 1.104 2000-08-10 01:21:14 davem Exp $
  *
  * Fixes:
  *		Linus Torvalds	:	Assorted bug cures.
@@ -1760,7 +1760,7 @@ static int unix_read_proc(char *buffer, char **start, off_t offset,
 			s->socket ?
 			(s->state == TCP_ESTABLISHED ? SS_CONNECTED : SS_UNCONNECTED) :
 			(s->state == TCP_ESTABLISHED ? SS_CONNECTING : SS_DISCONNECTING),
-			s->socket ? s->socket->inode->i_ino : 0);
+			sock_i_ino(s));
 
 		if (s->protinfo.af_unix.addr)
 		{
