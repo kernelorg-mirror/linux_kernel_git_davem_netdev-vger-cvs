@@ -202,6 +202,8 @@ probe_vac(void)
 						     "vac-size", 65536);
 	sun4c_vacinfo.linesize = prom_getintdefault(prom_root_node,
 						    "vac-linesize", 16);
+	sun4c_vacinfo.num_lines =
+		(sun4c_vacinfo.num_bytes / sun4c_vacinfo.linesize);
 	switch(sun4c_vacinfo.linesize) {
 	case 16:
 		sun4c_vacinfo.log2lsize = 4;
