@@ -1,6 +1,6 @@
 /* linux/net/inet/arp.c
  *
- * Version:	$Id: arp.c,v 1.93 2000-12-21 23:58:01 davem Exp $
+ * Version:	$Id: arp.c,v 1.94 2001-01-01 23:08:26 davem Exp $
  *
  * Copyright (C) 1994 by Florian  La Roche
  *
@@ -281,7 +281,7 @@ static int arp_constructor(struct neighbour *neigh)
 			neigh->output = neigh->ops->output;
 			return 0;
 #endif
-		}
+		;}
 #endif
 		if (neigh->type == RTN_MULTICAST) {
 			neigh->nud_state = NUD_NOARP;
