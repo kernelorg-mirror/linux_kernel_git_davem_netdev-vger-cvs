@@ -57,7 +57,6 @@ SECTIONS
    . += 0x40;
    empty_null_pmd_table = .;
    . += 8192;
-   . += 0x40;
    empty_null_pte_table = .;
    . += 8192;
   }

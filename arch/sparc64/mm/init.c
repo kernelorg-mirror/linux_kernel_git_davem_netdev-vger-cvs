@@ -1,4 +1,4 @@
-/*  $Id: init.c,v 1.60 1998-01-10 18:19:51 ecd Exp $
+/*  $Id: init.c,v 1.61 1998-01-14 17:15:01 jj Exp $
  *  arch/sparc64/mm/init.c
  *
  *  Copyright (C) 1996,1997 David S. Miller (davem@caip.rutgers.edu)
@@ -27,7 +27,9 @@ extern unsigned long device_scan(unsigned long);
 struct sparc_phys_banks sp_banks[SPARC_PHYS_BANKS];
 
 /* Ugly, but necessary... -DaveM */
-unsigned long phys_base, null_pmd_table, null_pte_table;
+unsigned long phys_base;
+unsigned int null_pte_table;
+unsigned long two_null_pmd_table, two_null_pte_table;
 
 extern unsigned long empty_null_pmd_table;
 extern unsigned long empty_null_pte_table;
@@ -41,12 +43,12 @@ extern void __bfill64(void *, unsigned long *);
 
 static __inline__ void __init_pmd(pmd_t *pmdp)
 {
-	__bfill64((void *)pmdp, &null_pte_table);
+	__bfill64((void *)pmdp, &two_null_pte_table);
 }
 
 static __inline__ void __init_pgd(pgd_t *pgdp)
 {
-	__bfill64((void *)pgdp, &null_pmd_table);
+	__bfill64((void *)pgdp, &two_null_pmd_table);
 }
 
 /*
@@ -632,10 +634,7 @@ void get_new_mmu_context(struct mm_struct *mm, unsigned long *ctx)
 }
 
 #ifndef __SMP__
-unsigned long *pgd_quicklist = NULL;
-unsigned long *pmd_quicklist = NULL;
-unsigned long *pte_quicklist = NULL;
-unsigned long pgtable_cache_size = 0;
+unsigned long quicklists[4];
 #endif
 
 pgd_t *get_pgd_slow(void)
@@ -652,7 +651,7 @@ pmd_t *get_pmd_slow(pgd_t *pgd, unsigned long offset)
 {
 	pmd_t *pmd;
 
-	pmd = (pmd_t *) __get_free_page(GFP_KERNEL);
+	pmd = (pmd_t *) __get_free_page(GFP_DMA);
 	if(pmd) {
 		__init_pmd(pmd);
 		pgd_set(pgd, pmd);
@@ -665,9 +664,9 @@ pte_t *get_pte_slow(pmd_t *pmd, unsigned long offset)
 {
 	pte_t *pte;
 
-	pte = (pte_t *) __get_free_page(GFP_KERNEL);
+	pte = (pte_t *) __get_free_page(GFP_DMA);
 	if(pte) {
-		clear_page((unsigned long)pte);
+		memset((void *)pte, 0, PTE_TABLE_SIZE);
 		pmd_set(pmd, pte);
 		return pte + offset;
 	}
@@ -736,6 +735,7 @@ void sparc_ultra_unmapioaddr(unsigned long virt_addr)
 	pte_clear(ptep);
 }
 
+#if NOTUSED
 void sparc_ultra_dump_itlb(void)
 {
         int slot;
@@ -765,6 +765,7 @@ void sparc_ultra_dump_dtlb(void)
         		slot+2, spitfire_get_dtlb_tag(slot+2), spitfire_get_dtlb_data(slot+2));
         }
 }
+#endif
 
 /* paging_init() sets up the page tables */
 
@@ -807,23 +808,30 @@ paging_init(unsigned long start_mem, unsigned long end_mem))
 	/* Now set kernel pgd to upper alias so physical page computations
 	 * work.
 	 */
-	init_mm.pgd += ((shift) / (sizeof(pgd_t *)));
+	init_mm.pgd += ((shift) / (sizeof(pgd_t)));
 
 	/* The funny offsets are to make page table operations much quicker and
 	 * requite less state, see pgtable.h for gory details.
+	 * pgtable.h assumes null_pmd_table is null_pte_table - PAGE_SIZE, lets
+	 * check it now.
 	 */
-	null_pmd_table=__pa(((unsigned long)&empty_null_pmd_table)+shift);
 	null_pte_table=__pa(((unsigned long)&empty_null_pte_table)+shift);
+	if (null_pmd_table != __pa(((unsigned long)&empty_null_pmd_table)+shift)) {
+		prom_printf("null_p{md|te}_table broken.\n");
+		prom_halt();
+	}
+	two_null_pmd_table = (((unsigned long)null_pmd_table) << 32) | null_pmd_table;
+	two_null_pte_table = (((unsigned long)null_pte_table) << 32) | null_pte_table;
 
 	pmdp = (pmd_t *) &empty_null_pmd_table;
-	for(i = 0; i < 1024; i++)
+	for(i = 0; i < PTRS_PER_PMD; i++)
 		pmd_val(pmdp[i]) = null_pte_table;
 
-	memset((void *) &empty_null_pte_table, 0, PAGE_SIZE);
+	memset((void *) &empty_null_pte_table, 0, PTE_TABLE_SIZE);
 
 	/* Now can init the kernel/bad page tables. */
-	__bfill64((void *)swapper_pg_dir, &null_pmd_table);
-	__bfill64((void *)&empty_bad_pmd_table, &null_pte_table);
+	__bfill64((void *)swapper_pg_dir, &two_null_pmd_table);
+	__bfill64((void *)&empty_bad_pmd_table, &two_null_pte_table);
 
 	/* We use mempool to create page tables, therefore adjust it up
 	 * such that __pa() macros etc. work.

@@ -68,7 +68,9 @@ static inline void copy_cow_page(unsigned long from, unsigned long to)
 	copy_page(to, from);
 }
 
+#ifndef USER_PTRS_PER_PGD
 #define USER_PTRS_PER_PGD (TASK_SIZE / PGDIR_SIZE)
+#endif
 
 mem_map_t * mem_map = NULL;
 

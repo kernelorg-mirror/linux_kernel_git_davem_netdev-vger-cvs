@@ -1,7 +1,8 @@
-/* $Id: socksys.c,v 1.2 1997-09-08 11:29:38 jj Exp $
+/* $Id: socksys.c,v 1.3 1998-01-14 17:15:50 jj Exp $
  * socksys.c: /dev/inet/ stuff for Solaris emulation.
  *
  * Copyright (C) 1997 Jakub Jelinek (jj@sunsite.mff.cuni.cz)
+ * Copyright (C) 1997, 1998 Patrik Rak (prak3264@ss1000.ms.mff.cuni.cz)
  * Copyright (C) 1995, 1996 Mike Jagdis (jaggy@purplet.demon.co.uk)
  */
 
@@ -15,11 +16,13 @@
 #include <linux/init.h>
 #include <linux/poll.h>
 #include <linux/file.h>
+#include <linux/malloc.h>
 
 #include <asm/uaccess.h>
 #include <asm/termios.h>
 
 #include "conv.h"
+#include "socksys.h"
 
 extern asmlinkage int sys_ioctl(unsigned int fd, unsigned int cmd, 
 	unsigned long arg);
@@ -48,6 +51,7 @@ static int socksys_open(struct inode * inode, struct file * filp)
 	struct dentry *dentry;
 	int (*sys_socket)(int,int,int) =
 		(int (*)(int,int,int))SUNOS(97);
+        struct sol_socket_struct * sock;
 	
 	family = ((MINOR(inode->i_rdev) >> 4) & 0xf);
 	switch (family) {
@@ -76,6 +80,12 @@ static int socksys_open(struct inode * inode, struct file * filp)
 	filp->f_dentry->d_inode->i_flock = inode->i_flock;
 	filp->f_dentry->d_inode->u.socket_i.file = filp;
 	filp->f_op = &socksys_file_ops;
+        sock = (struct sol_socket_struct*) 
+        	kmalloc(sizeof(struct sol_socket_struct), GFP_KERNEL);
+        if (!sock) return -ENOMEM;
+        sock->magic = SOLARIS_SOCKET_MAGIC;
+        sock->modcount = 0;
+        filp->private_data = sock;
 	dput(dentry);
 	FD_CLR(fd, &current->files->close_on_exec);
 	FD_CLR(fd, &current->files->open_fds);
@@ -86,6 +96,10 @@ static int socksys_open(struct inode * inode, struct file * filp)
 
 static int socksys_release(struct inode * inode, struct file * filp)
 {
+	/* XXX: check this */
+	char *p = filp->private_data;
+	filp->private_data = NULL;
+	kfree(p);
 	return 0;
 }
 

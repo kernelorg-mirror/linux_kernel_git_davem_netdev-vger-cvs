@@ -1,9 +1,9 @@
-/* $Id: head.S,v 1.46 1997-08-08 08:33:30 jj Exp $
+/* $Id: head.S,v 1.47 1998-01-14 17:14:41 jj Exp $
  * head.S: Initial boot code for the Sparc64 port of Linux.
  *
  * Copyright (C) 1996,1997 David S. Miller (davem@caip.rutgers.edu)
  * Copyright (C) 1996 David Sitsky (David.Sitsky@anu.edu.au)
- * Copyright (C) 1997 Jakub Jelinek (jj@sunsite.mff.cuni.cz)
+ * Copyright (C) 1997,1998 Jakub Jelinek (jj@sunsite.mff.cuni.cz)
  * Copyright (C) 1997 Miguel de Icaza (miguel@nuclecu.unam.mx)
  */
 
@@ -346,9 +346,11 @@ setup_tba:
 	/* Set up MMU globals */
 	wrpr	%o1, (PSTATE_MG|PSTATE_IE), %pstate
 
-	/* PGD/PMD offset mask, used by TLB miss handlers. */
-	sethi	%hi(0x1ff8), %g2
-	or	%g2, %lo(0x1ff8), %g2
+	/* Set KERN_HIGHBITS used by dTLB miss handler. */
+#define KERN_HIGHBITS ((_PAGE_VALID | _PAGE_SZ4MB) ^ 0xfffff80000000000)
+	sethi	%uhi(KERN_HIGHBITS), %g2
+	sllx	%g2, 32, %g2
+#undef KERN_HIGHBITS
 
 	/* Kernel PGDIR used by TLB miss handlers. */
 	mov	%i0, %g6
