@@ -52,12 +52,39 @@
 #define FPSCR_FX        (1<<31)
 #define FPSCR_FEX       (1<<30)
 
+
 #define _MACH_Motorola 1 /* motorola prep */
 #define _MACH_IBM      2 /* ibm prep */
 #define _MACH_Pmac     4 /* pmac or pmac clone (non-chrp) */
 #define _MACH_chrp     8 /* chrp machine */
 
 #ifndef __ASSEMBLY__
+/*
+ * If we've configured for a specific machine set things
+ * up so the compiler can optimize away the other parts.
+ * -- Cort
+ */
+#ifdef CONFIG_MACH_SPECIFIC
+#ifdef CONFIG_PREP
+extern int _machine; /* we still need to know if we're ibm or motorola */
+#define is_prep (1)
+#define have_of (0)
+#endif /* CONFIG_PREP */
+
+#ifdef CONFIG_CHRP
+#define _machine (_MACH_chrp)
+#define is_prep (0)
+#define have_of (1)
+#endif /* CONFIG_CHRP */
+
+#ifdef CONFIG_PMAC
+#define _machine (_MACH_Pmac)
+#define is_prep (0)
+#define have_of (1)
+#endif /* CONFIG_PMAC */
+
+#else /* CONFIG_MACH_SPECIFIC */
+
 extern int _machine;
 
 /* if we're a prep machine */
@@ -74,6 +101,8 @@ extern __inline__ int have_of(void)
 	else 
 		return 0;
 }
+
+#endif /* CONFIG_MACH_SPECIFIC */
 
 struct task_struct;
 void start_thread(struct pt_regs *regs, unsigned long nip, unsigned long sp);

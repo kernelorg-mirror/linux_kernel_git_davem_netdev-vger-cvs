@@ -8,21 +8,7 @@
 #define PAGE_SIZE	(1UL << PAGE_SHIFT)
 #define PAGE_MASK	(~(PAGE_SIZE-1))
 
-/* This handles the memory map.. */
-
-/*
- * these virtual mappings for prep and pmac
- * on the prep machine the io areas are at different physical locations
- * than their virtual address.  On the pmac and chrp the io areas
- * are mapped 1-1 virtual/physical.
- * -- Cort
- */
-#if defined(CONFIG_PREP) || defined(CONFIG_CHRP)
-#define KERNELBASE	0x90000000
-#endif
-#ifdef CONFIG_PMAC
-#define KERNELBASE	0xc0000000
-#endif
+/* KERNELBASE comes from arch/ppc/Makefile */
 #define PAGE_OFFSET	KERNELBASE
 
 

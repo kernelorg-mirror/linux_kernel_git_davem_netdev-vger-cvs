@@ -1,6 +1,6 @@
 /*
- * $Id: setup.c,v 1.19 1997/09/10 20:23:38 cort Exp $
- * Common prep/pmac boot and setup code.
+ * $Id: setup.c,v 1.20 1997/09/11 02:27:29 cort Exp $
+ * Common prep/pmac/chrp boot and setup code.
  */
 
 #include <linux/config.h>
@@ -17,6 +17,10 @@
 
 char saved_command_line[256];
 unsigned char aux_device_present;
+#if !defined(CONFIG_MACH_SPECIFIC)
+unsigned long ISA_DMA_THRESHOLD;
+unsigned long DMA_MODE_READ, DMA_MODE_WRITE;
+#endif /* ! CONFIG_MACH_SPECIFIC */
 
 /* copy of the residual data */
 RESIDUAL res;
@@ -193,14 +197,24 @@ identify_machine(unsigned long r3, unsigned long r4, unsigned long r5,
 	switch (_machine)
 	{
 	case _MACH_Pmac:
+#if !defined(CONFIG_MACH_SPECIFIC)
 		io_base = 0;
 		pci_dram_offset = 0;
+		ISA_DMA_THRESHOLD = ~0L;
+		DMA_MODE_READ = 1;
+		DMA_MODE_WRITE = 2;
+#endif /* ! CONFIG_MACH_SPECIFIC */
 		prom_init(r3,r4,r5);
 		break;
 	case _MACH_IBM:
 	case _MACH_Motorola:
+#if !defined(CONFIG_MACH_SPECIFIC)
 		io_base = 0x80000000;
 		pci_dram_offset = 0x80000000;
+		ISA_DMA_THRESHOLD = 0x00ffffff;
+		DMA_MODE_READ = 0x44;
+		DMA_MODE_WRITE = 0x48;
+#endif /* ! CONFIG_MACH_SPECIFIC */
 #ifdef CONFIG_BLK_DEV_RAM
 		/* take care of initrd if we have one */
 		if ( r4 )
@@ -218,10 +232,14 @@ identify_machine(unsigned long r3, unsigned long r4, unsigned long r5,
 		}
 		break;
 	case _MACH_chrp:
+#if !defined(CONFIG_MACH_SPECIFIC)
 		/* LongTrail */
 		io_base = 0xf8000000;
 		pci_dram_offset = 0;
-		/* take care of initrd if we have one */
+		ISA_DMA_THRESHOLD = ~0L;
+		DMA_MODE_READ = 0x44;
+		DMA_MODE_WRITE = 0x48;
+#endif /* ! CONFIG_MACH_SPECIFIC */
 #ifdef CONFIG_BLK_DEV_RAM
 		/* take care of initrd if we have one */
 		if ( r4 )

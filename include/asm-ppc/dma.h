@@ -31,7 +31,9 @@
 /* Doesn't really apply... */
 #define MAX_DMA_ADDRESS      0xFFFFFFFF
 
-#if defined(CONFIG_PREP) || defined(CONFIG_CHRP)
+/* in arch/ppc/kernel/setup.c -- Cort */
+extern unsigned long DMA_MODE_WRITE, DMA_MODE_READ;
+
 #include <asm/io.h>		/* need byte IO */
 
 
@@ -159,8 +161,6 @@
 #define DMA1_EXT_REG               0x40B
 #define DMA2_EXT_REG               0x4D6
 
-#define DMA_MODE_READ	0x44	/* I/O to memory, no autoinit, increment, single mode */
-#define DMA_MODE_WRITE	0x48	/* memory to I/O, no autoinit, increment, single mode */
 #define DMA_MODE_CASCADE 0xC0   /* pass thru DREQ->HRQ, DACK<-HLDA only */
 
 /* enable/disable a specific DMA channel */
@@ -327,15 +327,6 @@ static __inline__ int get_dma_residue(unsigned int dmanr)
 	
 	return (dmanr<=3)? count : (count<<1);
 }
-
-#endif /* CONFIG_PREP || CONFIG_CHRP */
-
-#ifdef CONFIG_PMAC
-
-#define DMA_MODE_READ	1
-#define DMA_MODE_WRITE	2
-
-#endif /* CONFIG_PMAC */
 
 /* These are in kernel/dma.c: */
 extern void free_dma(unsigned int dmanr);	/* release it again */

@@ -15,7 +15,7 @@
 .s.o:
 	$(AS) -o $*.o $<
 .c.o:
-	$(CC) $(CFLAGS) -c -o $*.o $<
+	$(CC) $(CFLAGS) -DKERNELBASE=$(KERNELBASE) -c -o $*.o $<
 .S.s:
 	$(CC) -D__ASSEMBLY__ -traditional -E -o $*.o $<
 .S.o:
@@ -35,19 +35,19 @@ OBJCOPY_ARGS = -O elf32-powerpc
 all:	$(TOPDIR)/zImage
 
 mkprep : mkprep.c
-	$(HOSTCC) -o mkprep mkprep.c
+	$(HOSTCC) -DKERNELBASE=$(KERNELBASE) -o mkprep mkprep.c
 
 piggyback : piggyback.c
-	$(HOSTCC) -o piggyback piggyback.c
+	$(HOSTCC) -DKERNELBASE=$(KERNELBASE) -o piggyback piggyback.c
 
 find_name : find_name.c
-	$(HOSTCC) -o find_name find_name.c
+	$(HOSTCC) -DKERNELBASE=$(KERNELBASE) -o find_name find_name.c
 
 floppy: $(TOPDIR)/vmlinux zImage 
-	dd if=$(TOPDIR)/zImage of=/dev/fd0H1440 bs=64b
+	dd if=zImage of=/dev/fd0H1440 bs=64b
 
 floppy.initrd: $(TOPDIR)/vmlinux zImage 
-	dd if=$(TOPDIR)/zImage.initrd of=/dev/fd0H1440 bs=64b
+	dd if=zImage.initrd of=/dev/fd0H1440 bs=64b
 
 znetboot : zImage mkprep
 	cp zImage /usr/local/tftpboot/vmlinux
@@ -65,11 +65,11 @@ zvmlinux: $(OBJECTS) $(SYSTEM) mkprep  find_name vmlinux.gz piggyback
 	rm -f piggy.o
 
 zImage: zvmlinux mkprep
-	mkprep -pbp zvmlinux zImage
+	./mkprep -pbp zvmlinux zImage
 	cp zvmlinux.chrp zImage.chrp
 
 zImage.initrd: zvmlinux.initrd mkprep
-	mkprep -pbp zvmlinux.initrd zImage.initrd
+	./mkprep -pbp zvmlinux.initrd zImage.initrd
 	cp zvmlinux.initrd.chrp zImage.initrd.chrp
 
 vmlinux.gz: $(TOPDIR)/vmlinux

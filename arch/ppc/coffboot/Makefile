@@ -30,6 +30,9 @@ vmlinux.coff: coffboot hack-coff zImage
 	$(OBJCOPY) $(OBJCOPY_ARGS) coffboot $@
 	./hack-coff $@
 
+floppy: vmlinux.coff
+	# Should probably mount the floppy and copy the image to it
+
 vmlinux.coff.initrd: coffboot hack-coff zImage ramdisk.image.gz
 	$(OBJCOPY) $(OBJCOPY_ARGS) --add-section=initrd=ramdisk.image.gz \
 		coffboot $@
