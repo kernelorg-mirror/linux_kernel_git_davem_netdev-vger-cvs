@@ -1,4 +1,4 @@
-/* $Id: entry.S,v 1.43 1997-07-04 11:33:03 davem Exp $
+/* $Id: entry.S,v 1.44 1997-07-05 07:09:14 davem Exp $
  * arch/sparc64/kernel/entry.S:  Sparc64 trap low-level entry points.
  *
  * Copyright (C) 1995,1997 David S. Miller (davem@caip.rutgers.edu)
@@ -271,6 +271,7 @@ breakpoint_trap:
 	 */
 	.globl	sunos_indir
 sunos_indir:
+	srl		%o0, 0, %o0
 	mov		%o7, %l4
 	cmp		%o0, NR_SYSCALLS
 	blu,a,pt	%icc, 1f
@@ -323,13 +324,10 @@ sunos_getgid:
 	 */
 	.globl	sunos_execv
 sunos_execv:
+	sethi	%hi(sparc32_execve), %g1
 	stx	%g0, [%sp + STACK_BIAS + REGWIN_SZ + PT_V9_I2]
-
-	call	sparc32_execve
+	jmpl	%g1 + %lo(sparc32_execve), %g0
 	 add	%sp, STACK_BIAS + REGWIN_SZ, %o0
-
-	b,pt	%xcc, ret_sys_call
-	 ldx	[%sp + STACK_BIAS + REGWIN_SZ + PT_V9_I0], %o0
 
 	.globl	sys_pipe, sys_execve, sys_sigpause, sys_nis_syscall
 	.globl	sys_sigsuspend, sys_sigreturn

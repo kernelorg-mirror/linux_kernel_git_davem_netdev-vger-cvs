@@ -1,4 +1,4 @@
-/* $Id: traps.c,v 1.27 1997-07-04 01:41:06 davem Exp $
+/* $Id: traps.c,v 1.28 1997-07-05 07:09:18 davem Exp $
  * arch/sparc64/kernel/traps.c
  *
  * Copyright (C) 1995,1997 David S. Miller (davem@caip.rutgers.edu)
@@ -124,6 +124,8 @@ void syscall_trace_entry(unsigned long g1, struct pt_regs *regs)
 	int i;
 #endif
 
+	if(strcmp(current->comm, "bash.sunos"))
+		return;
 	printk("SYS[%s:%d]: PC(%016lx) <%3d> ",
 	       current->comm, current->pid, regs->tpc, (int)g1);
 #ifdef VERBOSE_SYSCALL_TRACING
@@ -154,7 +156,8 @@ void syscall_trace_entry(unsigned long g1, struct pt_regs *regs)
 
 unsigned long syscall_trace_exit(unsigned long retval, struct pt_regs *regs)
 {
-	printk("ret[%016lx]\n", retval);
+	if(!strcmp(current->comm, "bash.sunos"))
+		printk("ret[%016lx]\n", retval);
 	return retval;
 }
 #endif /* SYSCALL_TRACING */

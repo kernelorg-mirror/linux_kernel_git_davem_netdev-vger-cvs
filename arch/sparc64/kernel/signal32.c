@@ -1,4 +1,4 @@
-/*  $Id: signal32.c,v 1.22 1997-07-04 01:41:05 davem Exp $
+/*  $Id: signal32.c,v 1.23 1997-07-05 07:09:15 davem Exp $
  *  arch/sparc64/kernel/signal32.c
  *
  *  Copyright (C) 1991, 1992  Linus Torvalds
@@ -220,8 +220,6 @@ asmlinkage void do_sigreturn32(struct pt_regs *regs)
 	__get_user(psr, &scptr->sigc_psr);
 	regs->tstate &= ~(TSTATE_ICC);
 	regs->tstate |= psr_to_tstate_icc(psr);
-	if(psr & PSR_EF)
-		regs->fprs = FPRS_FEF;
 	return;
 segv:
 	lock_kernel ();
@@ -804,9 +802,10 @@ struct sigstack32 {
 	int cur_status;
 };
 
-asmlinkage int
-sys32_sigstack(struct sigstack32 *ssptr, struct sigstack32 *ossptr)
+asmlinkage int sys32_sigstack(u32 u_ssptr, u32 u_ossptr)
 {
+	struct sigstack32 *ssptr = (struct sigstack32 *)((unsigned long)(u_ssptr));
+	struct sigstack32 *ossptr = (struct sigstack32 *)((unsigned long)(u_ossptr));
 	int ret = -EFAULT;
 
 	lock_kernel();

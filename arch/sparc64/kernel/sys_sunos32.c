@@ -1,4 +1,4 @@
-/* $Id: sys_sunos32.c,v 1.1 1997-07-04 07:44:17 davem Exp $
+/* $Id: sys_sunos32.c,v 1.2 1997-07-05 07:09:16 davem Exp $
  * sys_sunos32.c: SunOS binary compatability layer on sparc64.
  *
  * Copyright (C) 1995, 1996, 1997 David S. Miller (davem@caip.rutgers.edu)
@@ -518,8 +518,9 @@ struct sunos_utsname {
 	char mach[9];
 };
 
-asmlinkage int sunos_uname(struct sunos_utsname *name)
+asmlinkage int sunos_uname(u32 u_name)
 {
+	struct sunos_utsname *name = (struct sunos_utsname *)A(u_name);
 	int ret = -EFAULT;
 
 	lock_kernel();
@@ -890,8 +891,7 @@ extern asmlinkage u32 sunos_gethostid(void)
 	u32 ret;
 
 	lock_kernel();
-	ret = ((unsigned long)idprom->id_machtype << 24) |
-		(unsigned long)idprom->id_sernum;
+	ret = (((u32)idprom->id_machtype << 24) | ((u32)idprom->id_sernum));
 	unlock_kernel();
 	return ret;
 }
@@ -1278,7 +1278,7 @@ asmlinkage int sunos_open(u32 filename, int flags, int mode)
    file descriptors that have been set non-blocking 
    using 4.2BSD style calls. (tridge) */
 
-static inline int check_nonblock(int ret,int fd)
+static inline int check_nonblock(int ret, int fd)
 {
 	if (ret == -EAGAIN && (current->files->fd[fd]->f_flags & O_NDELAY))
 		return -SUNOS_EWOULDBLOCK;
@@ -1298,7 +1298,7 @@ asmlinkage int sunos_read(unsigned int fd, u32 buf, int count)
 	int ret;
 
 	lock_kernel();
-	ret = check_nonblock(sys32_read(fd,buf,count),fd);
+	ret = check_nonblock(sys32_read(fd, buf, count), fd);
 	unlock_kernel();
 	return ret;
 }
@@ -1308,7 +1308,7 @@ asmlinkage int sunos_readv(u32 fd, u32 vector, s32 count)
 	int ret;
 
 	lock_kernel();
-	ret = check_nonblock(sys32_readv(fd,vector,count),fd);
+	ret = check_nonblock(sys32_readv(fd, vector, count), fd);
 	lock_kernel();
 	return ret;
 }
@@ -1318,7 +1318,7 @@ asmlinkage int sunos_write(unsigned int fd, u32 buf, int count)
 	int ret;
 
 	lock_kernel();
-	ret = check_nonblock(sys32_write(fd,buf,count),fd);
+	ret = check_nonblock(sys32_write(fd, buf, count), fd);
 	unlock_kernel();
 	return ret;
 }
@@ -1328,7 +1328,7 @@ asmlinkage int sunos_writev(u32 fd, u32 vector, s32 count)
 	int ret;
 
 	lock_kernel();
-	ret = check_nonblock(sys32_writev(fd,vector,count),fd);
+	ret = check_nonblock(sys32_writev(fd, vector, count), fd);
 	unlock_kernel();
 	return ret;
 }
@@ -1338,7 +1338,7 @@ asmlinkage int sunos_recv(int fd, u32 ubuf, int size, unsigned flags)
 	int ret;
 
 	lock_kernel();
-	ret = check_nonblock(sys32_recv(fd,ubuf,size,flags),fd);
+	ret = check_nonblock(sys32_recv(fd, ubuf, size, flags), fd);
 	unlock_kernel();
 	return ret;
 }
@@ -1348,7 +1348,7 @@ asmlinkage int sunos_send(int fd, u32 buff, int len, unsigned flags)
 	int ret;
 
 	lock_kernel();
-	ret = check_nonblock(sys32_send(fd,buff,len,flags),fd);
+	ret = check_nonblock(sys32_send(fd, buff, len, flags), fd);
 	unlock_kernel();
 	return ret;
 }
@@ -1358,7 +1358,7 @@ asmlinkage int sunos_accept(int fd, u32 sa, u32 addrlen)
 	int ret;
 
 	lock_kernel();
-	ret = check_nonblock(sys32_accept(fd,sa,addrlen),fd);	
+	ret = check_nonblock(sys32_accept(fd, sa, addrlen), fd);
 	unlock_kernel();
 	return ret;
 }
@@ -1371,7 +1371,7 @@ asmlinkage int sunos_sigaction(int signum, u32 action, u32 oldaction)
 {
 	struct sigaction32 new_sa, old_sa;
 	struct sigaction *p;
-	const int sigaction_size = sizeof (struct sigaction32) - sizeof (void *);
+	const int sigaction_size = sizeof (struct sigaction32) - sizeof (u32);
 
 	current->personality |= PER_BSD;
 	if(signum < 1 || signum > 32)

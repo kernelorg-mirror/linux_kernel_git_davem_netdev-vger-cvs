@@ -1,4 +1,4 @@
-/* $Id: systbls.S,v 1.20 1997-07-04 11:33:03 davem Exp $
+/* $Id: systbls.S,v 1.21 1997-07-05 07:09:17 davem Exp $
  * systbls.S: System call entry point tables for OS compatibility.
  *            The native Linux system call table lives here also.
  *
@@ -171,13 +171,13 @@ sunos_sys_table:
 	.xword sunos_nosys, sys32_bind, sunos_setsockopt
 	.xword sys_listen, sunos_nosys, sunos_sigaction
 	.xword sunos_sigblock, sunos_sigsetmask, sys_sigpause
-	.xword sys_sigstack, sys32_recvmsg, sys32_sendmsg
+	.xword sys32_sigstack, sys32_recvmsg, sys32_sendmsg
 	.xword sunos_nosys, sys_gettimeofday, sys32_getrusage
 	.xword sunos_getsockopt, sunos_nosys, sunos_readv
 	.xword sunos_writev, sys_settimeofday, sys_fchown
 	.xword sys_fchmod, sys32_recvfrom, sys32_setreuid
 	.xword sys_setregid, sys32_rename, sys32_truncate
-	.xword sys_ftruncate, sys_flock, sunos_nosys
+	.xword sys32_ftruncate, sys_flock, sunos_nosys
 	.xword sys32_sendto, sys_shutdown, sys_socketpair
 	.xword sys32_mkdir, sys32_rmdir, sys32_utimes
 	.xword sys_sigreturn, sunos_nosys, sys32_getpeername
