@@ -1,4 +1,4 @@
-/* $Id: system.h,v 1.29 1996-04-03 02:17:52 davem Exp $ */
+/* $Id: system.h,v 1.30 1996-05-02 00:44:08 davem Exp $ */
 #ifndef __SPARC_SYSTEM_H
 #define __SPARC_SYSTEM_H
 
@@ -93,7 +93,7 @@ extern inline void setipl(int __new_ipl)
 			     "wr %%g1, 0x0, %%psr\n\t"
 			     "nop; nop; nop\n\t" : :
 			     "r" (__new_ipl), "i" (PSR_PIL) :
-			     "g1", "g2");
+			     "g1", "g2", "memory");
 }
 
 extern inline int getipl(void)
@@ -123,7 +123,7 @@ extern inline int swpipl(int __new_ipl)
 			     "nop; nop; nop\n\t" :
 			     "=r" (retval) :
 			     "r" (__new_ipl), "i" (PSR_PIL) :
-			     "g1", "g2");
+			     "g1", "g2", "memory");
 	return retval;
 }
 

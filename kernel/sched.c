@@ -545,19 +545,20 @@ void add_timer(struct timer_list * timer)
 
 int del_timer(struct timer_list * timer)
 {
-	unsigned long flags;
-	struct timer_list * next;
-
-	save_flags(flags);
-	cli();
-	if ((next = timer->next) != NULL) {
-		(next->prev = timer->prev)->next = next;
-		timer->next = timer->prev = NULL;
-		restore_flags(flags);
-		return 1;
-	}
-	restore_flags(flags);
-	return 0;
+        int ret = 0;
+        if (timer->next) {
+                unsigned long flags;
+                struct timer_list * next;
+                save_flags(flags);
+                cli();
+                if ((next = timer->next) != NULL) {
+                        (next->prev = timer->prev)->next = next;
+                        timer->next = timer->prev = NULL;
+                        ret = 1;
+                }
+                restore_flags(flags);
+        }
+        return ret;
 }
 
 static inline void run_timer_list(void)
