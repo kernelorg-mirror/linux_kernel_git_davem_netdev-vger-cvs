@@ -1,8 +1,10 @@
-/* $Id: strncmp.S,v 1.1 1997-03-11 17:37:01 jj Exp $
+/* $Id: strncmp.S,v 1.2 1997-03-11 17:51:44 jj Exp $
  * Sparc64 optimized strncmp code.
  *
  * Copyright (C) 1997 Jakub Jelinek (jj@sunsite.mff.cuni.cz)
  */
+
+#include <asm/asi.h>
 
 	.text
 	.align 4
@@ -10,8 +12,7 @@
 __strncmp:
 strncmp:
 	brlez,pn %o2, 3f
-	 nop
-	ldub	[%o0], %o3
+	 lduba	[%o0] (ASI_PNF), %o3
 1:
 	add	%o0, 1, %o0
 	ldub	[%o1], %o4
