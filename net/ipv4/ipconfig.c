@@ -1,5 +1,5 @@
 /*
- *  $Id: ipconfig.c,v 1.3 1997-10-17 12:41:21 mj Exp $
+ *  $Id: ipconfig.c,v 1.4 1997-10-17 15:55:38 mj Exp $
  *
  *  Automatic Configuration of IP -- use BOOTP or RARP or user-supplied
  *  information to configure own IP address and routes.
@@ -8,8 +8,6 @@
  *
  *  Derived from network configuration code in fs/nfs/nfsroot.c,
  *  originally Copyright (C) 1995, 1996 Gero Kuhlmann and me.
- *
- *  FIXME:	- Is there any reason for AX25 support?
  */
 
 #include <linux/config.h>
@@ -26,9 +24,6 @@
 #include <linux/net.h>
 #include <linux/netdevice.h>
 #include <linux/if_arp.h>
-#ifdef CONFIG_AX25
-#include <net/ax25.h>	/* For AX25_P_IP */
-#endif
 #include <linux/skbuff.h>
 #include <linux/ip.h>
 #include <linux/socket.h>
@@ -323,12 +318,8 @@ ic_rarp_recv(struct sk_buff *skb, struct device *dev, struct packet_type *pt))
 	if (rarp->ar_op != htons(ARPOP_RREPLY))
 		goto drop;
 
-	/* If it's not ethernet or AX25, delete it. */
-	if ((rarp->ar_pro != htons(ETH_P_IP) && dev->type != ARPHRD_AX25) ||
-#ifdef CONFIG_AX25
-	   (rarp->ar_pro != htons(AX25_P_IP) && dev->type == ARPHRD_AX25) ||
-#endif
-	    rarp->ar_pln != 4)
+	/* If it's not ethernet, delete it. */
+	if (rarp->ar_pro != htons(ETH_P_IP))
 		goto drop;
 
 	/* Extract variable-width fields */
