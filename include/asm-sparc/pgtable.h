@@ -1,4 +1,4 @@
-/* $Id: pgtable.h,v 1.31 1996-01-24 02:33:43 davem Exp $ */
+/* $Id: pgtable.h,v 1.32 1996-02-10 20:33:00 miguel Exp $ */
 #ifndef _SPARC_PGTABLE_H
 #define _SPARC_PGTABLE_H
 
@@ -245,6 +245,9 @@ extern void (*invalidate_all)(void);
 extern void (*invalidate_mm)(struct mm_struct *);
 extern void (*invalidate_range)(struct mm_struct *, unsigned long start, unsigned long end);
 extern void (*invalidate_page)(struct vm_area_struct *, unsigned long address);
+
+/* The permissions for pgprot_val to make a page mapped on the obio space */
+extern unsigned int pg_iobits;
 
 /* MMU context switching. */
 extern void (*switch_to_context)(struct task_struct *tsk);
