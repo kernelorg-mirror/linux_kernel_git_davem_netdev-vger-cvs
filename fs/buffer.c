@@ -1033,28 +1033,17 @@ static void get_more_buffer_heads(void)
  * fields after the final unlock.  So, the device driver puts them on
  * the reuse_list instead once IO completes, and we recover these to
  * the unused_list here.
- *
- * The reuse_list receives buffers from interrupt routines, so we need
- * to be IRQ-safe here (but note that interrupts only _add_ to the
- * reuse_list, never take away. So we don't need to worry about the
- * reuse_list magically emptying).
  */
 static inline void recover_reusable_buffer_heads(void)
 {
-	if (reuse_list) {
-		struct buffer_head *head;
-		unsigned long flags;
+	struct buffer_head *head;
 
-		save_flags(flags);
-		cli();
-		head = xchg(&reuse_list, NULL);
+	head = xchg(&reuse_list, NULL);
 	
-		do {
-			struct buffer_head *bh = head;
-			head = head->b_next_free;
-			put_unused_buffer_head(bh);
-		} while (head);
-		restore_flags(flags);
+	while (head) {
+		struct buffer_head *bh = head;
+		head = head->b_next_free;
+		put_unused_buffer_head(bh);
 	}
 }
 
@@ -1142,7 +1131,7 @@ static inline void free_async_buffers (struct buffer_head * bh)
 				"async IO mismatch on page.\n");
 			return;
 		}
-		tmp->b_next_free = reuse_list;
+		tmp->b_next_free = xchg(&reuse_list, NULL);
 		reuse_list = tmp;
 		clear_bit(BH_FreeOnIO, &tmp->b_state);
 		tmp = tmp->b_this_page;
