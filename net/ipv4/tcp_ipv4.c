@@ -5,7 +5,7 @@
  *
  *		Implementation of the Transmission Control Protocol(TCP).
  *
- * Version:	$Id: tcp_ipv4.c,v 1.115 1998-03-21 07:28:00 davem Exp $
+ * Version:	$Id: tcp_ipv4.c,v 1.116 1998-03-21 11:20:38 freitag Exp $
  *
  *		IPv4 specific functions
  *
@@ -44,6 +44,7 @@
  *	Juan Jose Ciarlante:		ip_dynaddr bits
  *		Andi Kleen:		various fixes.
  *	Vitaly E. Lavrov	:	Transparent proxy revived after year coma.
+ *		Andi Kleen	:	Make NEW_LISTEN the default.
  */
 
 #include <linux/config.h>
@@ -73,6 +74,9 @@ extern int sysctl_ip_dynaddr;
 #else
 #define ICMP_MIN_LENGTH 8
 #endif
+
+/* Now default because it interacts better with syncookies. */
+#define NEW_LISTEN	1
 
 static void tcp_v4_send_reset(struct sk_buff *skb);
 
@@ -991,7 +995,6 @@ static void tcp_v4_send_synack(struct sock *sk, struct open_request *req)
 	skb = tcp_make_synack(sk, &rt->u.dst, req, mss);
 	if (skb) {
 		struct tcphdr *th = skb->h.th;
-
 #ifdef CONFIG_IP_TRANSPARENT_PROXY
 		th->source = req->lcl_port; /* LVE */
 #endif
@@ -1405,9 +1408,9 @@ static inline struct sock *tcp_v4_hnd_req(struct sock *sk,struct sk_buff *skb)
 			sk = tcp_check_req(sk, skb, req);
 		}
 #ifdef CONFIG_SYN_COOKIES
-		 else {
+		else {
 			sk = cookie_v4_check(sk, skb, &(IPCB(skb)->opt));
-		 }
+		}
 #endif
 	}
 	return sk; 
