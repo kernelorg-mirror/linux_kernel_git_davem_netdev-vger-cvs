@@ -1,4 +1,4 @@
-/*  $Id: signal32.c,v 1.42 1998-09-07 09:20:09 davem Exp $
+/*  $Id: signal32.c,v 1.43 1998-09-17 11:14:36 davem Exp $
  *  arch/sparc64/kernel/signal32.c
  *
  *  Copyright (C) 1991, 1992  Linus Torvalds
@@ -39,6 +39,7 @@ asmlinkage int do_signal32(sigset_t *oldset, struct pt_regs *regs,
 /* #define DEBUG_SIGNALS 1 */
 /* #define DEBUG_SIGNALS_TRACE 1 */
 /* #define DEBUG_SIGNALS_MAPS 1 */
+/* #define DEBUG_SIGNALS_TLB 1 */
 
 /* Signal frames: the original one (compatible with SunOS):
  *
@@ -1257,6 +1258,14 @@ asmlinkage int do_signal32(sigset_t *oldset, struct pt_regs * regs,
 				/* Very useful to debug dynamic linker problems */
 				printk ("Sig %ld going for %s[%d]...\n", signr, current->comm, current->pid);
 				show_regs (regs);
+#ifdef DEBUG_SIGNALS_TLB
+				do {
+					extern void sparc_ultra_dump_itlb(void);
+					extern void sparc_ultra_dump_dtlb(void);
+					sparc_ultra_dump_dtlb();
+					sparc_ultra_dump_itlb();
+				} while(0);
+#endif
 #ifdef DEBUG_SIGNALS_TRACE
 				{
 					struct reg_window32 *rw = (struct reg_window32 *)(regs->u_regs[UREG_FP] & 0xffffffff);
