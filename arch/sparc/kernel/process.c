@@ -1,4 +1,4 @@
-/*  $Id: process.c,v 1.62 1996-08-08 00:01:58 ecd Exp $
+/*  $Id: process.c,v 1.63 1996-09-19 20:26:58 davem Exp $
  *  linux/arch/sparc/kernel/process.c
  *
  *  Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -299,6 +299,7 @@ void copy_thread(int nr, unsigned long clone_flags, unsigned long sp,
 	p->tss.kwim = current->tss.fork_kwim;
 	p->tss.kregs = childregs;
 	childregs->u_regs[UREG_FP] = sp;
+	childregs->u_regs[UREG_G6] = (unsigned long) p;
 
 	if(regs->psr & PSR_PS) {
 		childregs->u_regs[UREG_FP] = p->tss.ksp;

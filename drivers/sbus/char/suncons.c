@@ -722,8 +722,17 @@ sparc_console_probe(void)
 	case PROM_V2:
 	case PROM_V3:
 	case PROM_P1275:
-		con_node = (*romvec->pv_v2devops.v2_inst2pkg)
+		{
+			unsigned long flags;
+
+			save_flags(flags); cli();
+			con_node = (*romvec->pv_v2devops.v2_inst2pkg)
 				(*romvec->pv_v2bootargs.fd_stdout);
+			__asm__ __volatile__("ld [%0], %%g6\n\t" : :
+					     "r" (&current_set[smp_processor_id()]) :
+					     "memory");
+			restore_flags(flags);
+		}
 		propl = prom_getproperty(con_node, "device_type",
 					 prop, sizeof (prop));
 		if (propl < 0 || propl != sizeof("display")

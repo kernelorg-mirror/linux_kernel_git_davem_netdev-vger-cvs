@@ -1,4 +1,4 @@
-/* $Id: entry.S,v 1.109 1996-09-15 02:34:36 davem Exp $
+/* $Id: entry.S,v 1.110 1996-09-19 20:26:44 davem Exp $
  * arch/sparc/kernel/entry.S:  Sparc trap low-level entry points.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -24,6 +24,8 @@
 #include <asm/signal.h>
 
 #include <asm/asmmacro.h>
+
+#define curptr      g6
 
 #define NR_SYSCALLS 255      /* Each OS is different... */
 
@@ -300,8 +302,7 @@ real_irq_entry:
 	be	1f
 	 nop
 
-	b	linux_trap_ipi9_sun4m
-	 nop
+	b,a	linux_trap_ipi9_sun4m
 
 1:
 #endif
@@ -324,8 +325,7 @@ real_irq_entry:
 	be	1f
 	 nop
 
-	b	linux_trap_ipi13_sun4m
-	 nop
+	b,a	linux_trap_ipi13_sun4m
 
 1:	
 
@@ -371,8 +371,7 @@ rie_checkbh:
 	 nop
 
 	/* Try again... */
-	b	rie_checkbh
-	 nop
+	b,a	rie_checkbh
 	
 2:
 	st	%l5, [%l4 + %lo(C_LABEL(intr_count))]
@@ -692,7 +691,7 @@ getcc_trap_handler:
 setcc_trap_handler:
 	sll	%g1, 0x14, %l4
 	set	PSR_ICC, %l5
-	andn	%l0, %l5, %l0	! clear ICC bits in current %psr
+	andn	%l0, %l5, %l0	! clear ICC bits in %psr
 	and	%l4, %l5, %l4	! clear non-ICC bits in user value
 	or	%l4, %l0, %l4	! or them in... mix mix mix
 
@@ -1155,8 +1154,7 @@ C_LABEL(sys_ptrace):
 	call	C_LABEL(do_ptrace)
 	 add	%sp, REGWIN_SZ, %o0
 
-	LOAD_CURRENT(l4, l5)
-	ld	[%l4 + 0x14], %l5
+	ld	[%curptr + 0x14], %l5
 	andcc	%l5, 0x20, %g0
 	be	1f
 	 nop
@@ -1195,8 +1193,7 @@ C_LABEL(sys_sigpause):
 	call	C_LABEL(do_sigpause)
 	 add	%sp, REGWIN_SZ, %o1
 
-	LOAD_CURRENT(l4, l5)
-	ld	[%l4 + 0x14], %l5
+	ld	[%curptr + 0x14], %l5
 	andcc	%l5, 0x20, %g0
 	be	1f
 	 nop
@@ -1214,8 +1211,7 @@ C_LABEL(sys_sigsuspend):
 	call	C_LABEL(do_sigsuspend)
 	 add	%sp, REGWIN_SZ, %o0
 
-	LOAD_CURRENT(l4, l5)
-	ld	[%l4 + 0x14], %l5
+	ld	[%curptr + 0x14], %l5
 	andcc	%l5, 0x20, %g0
 	be	1f
 	 nop
@@ -1233,8 +1229,7 @@ C_LABEL(sys_sigreturn):
 	call	C_LABEL(do_sigreturn)
 	 add	%sp, REGWIN_SZ, %o0
 
-	LOAD_CURRENT(l4, l5)
-	ld	[%l4 + 0x14], %l5
+	ld	[%curptr + 0x14], %l5
 	andcc	%l5, 0x20, %g0
 	be	1f
 	 nop
@@ -1260,10 +1255,9 @@ C_LABEL(sys_fork):
 
 	/* Save the kernel state as of now. */
 	FLUSH_ALL_KERNEL_WINDOWS;
-	LOAD_CURRENT(g6, g5)
 	rd	%psr, %g4
 	rd	%wim, %g5
-	std	%g4, [%g6 + THREAD_FORK_KPSR]
+	std	%g4, [%curptr + THREAD_FORK_KPSR]
 
 	mov	SIGCHLD, %o0			! arg0:	clone flags
 	mov	%fp, %o1			! arg1:	usp
@@ -1280,15 +1274,14 @@ C_LABEL(sys_clone):
 
 	/* Save the kernel state as of now. */
 	FLUSH_ALL_KERNEL_WINDOWS;
-	LOAD_CURRENT(g6, g5)
 	rd	%psr, %g4
 	rd	%wim, %g5
-	std	%g4, [%g6 + THREAD_FORK_KPSR]
+	std	%g4, [%curptr + THREAD_FORK_KPSR]
 
 	/* arg0,1: flags,usp  -- loaded already */
 	cmp	%o1, 0x0			! Is new_usp NULL?
 	be,a	1f
-	 mov	%fp, %o1			! yes, use current usp
+	 mov	%fp, %o1			! yes, use callers usp
 1:
 	call	C_LABEL(do_fork)
 	 add	%sp, REGWIN_SZ, %o2		! arg2:	pt_regs ptr
@@ -1325,17 +1318,16 @@ syscall_is_too_hard:
 	wr	%l0, PSR_ET, %psr
 	WRITE_PAUSE
 
-	LOAD_CURRENT(l4, l5)
-	ld	[%l4 + 0x14], %l5
+	ld	[%curptr + 0x14], %l5
 	andcc	%l5, 0x20, %g0
-	be	2f
-	 nop
+	be,a	2f
+	 mov	%i0, %o0
 
 	call	C_LABEL(syscall_trace)
 	 nop
 
-2:
 	mov	%i0, %o0
+2:
 	mov	%i1, %o1
 	mov	%i2, %o2
 	st	%i0, [%sp + REGWIN_SZ + PT_G0]	! for restarting syscalls
@@ -1369,18 +1361,17 @@ C_LABEL(ret_sys_call):
 	st	%l5, [%sp + REGWIN_SZ + PT_PSR]
 
 2:
-	LOAD_CURRENT(l4, l5)
-	ld	[%l4 + 0x14], %l5
+	ld	[%curptr + 0x14], %l5
 	andcc	%l5, 0x20, %g0
-	be	3f
-	 nop
+	be,a	3f
+	 ld	[%sp + REGWIN_SZ + PT_NPC], %l1	/* pc  = npc   */
 
 	call	C_LABEL(syscall_trace)
 	 nop
 
 	/* Advance the pc and npc over the trap instruction. */
-3:
 	ld	[%sp + REGWIN_SZ + PT_NPC], %l1	/* pc  = npc   */
+3:
 	add	%l1, 0x4, %l2			/* npc = npc+4 */
 	st	%l1, [%sp + REGWIN_SZ + PT_PC]
 	st	%l2, [%sp + REGWIN_SZ + PT_NPC]

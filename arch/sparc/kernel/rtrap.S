@@ -1,4 +1,4 @@
-/* $Id: rtrap.S,v 1.29 1996-05-01 23:55:15 davem Exp $
+/* $Id: rtrap.S,v 1.30 1996-09-19 20:27:02 davem Exp $
  * rtrap.S: Return from Sparc trap low-level code.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -21,6 +21,7 @@
 #define twin_tmp1 l4
 #define twin_tmp2 l5
 #define twin_tmp3 l6
+#define curptr    g6
 
 	/* 7 WINDOW SPARC PATCH INSTRUCTIONS */
 	.globl	rtrap_7win_patch1, rtrap_7win_patch2, rtrap_7win_patch3
@@ -66,9 +67,8 @@ ret_trap_entry:
 	 nop
 
 signal_p:
-	LOAD_CURRENT(twin_tmp1, twin_tmp3)
-	ld	[%twin_tmp1 + TASK_SIGNAL], %twin_tmp2
-	ld	[%twin_tmp1 + TASK_BLOCKED], %o0
+	ld	[%curptr + TASK_SIGNAL], %twin_tmp2
+	ld	[%curptr + TASK_BLOCKED], %o0
 	andncc	%twin_tmp2, %o0, %g0
 	be,a	ret_trap_continue
 	 ld	[%sp + REGWIN_SZ + PT_PSR], %t_psr
@@ -81,8 +81,7 @@ signal_p:
 ret_trap_continue:
 	wr	%t_psr, 0x0, %psr
 
-	LOAD_CURRENT(twin_tmp2, twin_tmp1)
-	ld	[%twin_tmp2 + THREAD_W_SAVED], %twin_tmp1
+	ld	[%curptr + THREAD_W_SAVED], %twin_tmp1
 	orcc	%g0, %twin_tmp1, %g0
 	be	ret_trap_nobufwins
 	 nop
@@ -94,8 +93,7 @@ ret_trap_continue:
 	call	C_LABEL(try_to_clear_window_buffer)
 	 add	%sp, REGWIN_SZ, %o0
 
-	b	signal_p
-	 nop
+	b,a	signal_p
 
 ret_trap_nobufwins:
 	/* Load up the user's out registers so we can pull
@@ -106,7 +104,7 @@ ret_trap_nobufwins:
 	/* If there are already live user windows in the
 	 * set we can return from trap safely.
 	 */
-	ld	[%twin_tmp2 + THREAD_UMASK], %twin_tmp1
+	ld	[%curptr + THREAD_UMASK], %twin_tmp1
 	orcc	%g0, %twin_tmp1, %g0
 	bne	ret_trap_userwins_ok
 	 nop
@@ -167,8 +165,7 @@ ret_trap_unaligned_pc:
 	call	C_LABEL(do_memaccess_unaligned)
 	 nop
 
-	b	signal_p
-	 nop
+	b,a	signal_p
 
 ret_trap_kernel:
 		/* Will the rett land us in the invalid window? */
@@ -217,8 +214,7 @@ ret_trap_user_stack_is_bolixed:
 	call	C_LABEL(window_ret_fault)
 	 add	%sp, REGWIN_SZ, %o0
 
-	b	signal_p
-	 nop
+	b,a	signal_p
 
 	.globl	C_LABEL(sun4c_rett_stackchk)
 C_LABEL(sun4c_rett_stackchk):
@@ -281,9 +277,8 @@ sun4c_rett_onepage:
 1:
 	LOAD_WINDOW(sp)
 
-	save	%g0, %g0, %g0
 	b	ret_trap_userwins_ok
-	 nop
+	 save	%g0, %g0, %g0
 
 	.globl	C_LABEL(srmmu_rett_stackchk)
 C_LABEL(srmmu_rett_stackchk):
@@ -316,5 +311,4 @@ C_LABEL(srmmu_rett_stackchk):
 	be	ret_trap_userwins_ok
 	 nop
 
-	b	ret_trap_user_stack_is_bolixed
-	 nop
+	b,a	ret_trap_user_stack_is_bolixed

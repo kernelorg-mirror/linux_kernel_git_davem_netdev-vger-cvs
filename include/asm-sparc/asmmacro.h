@@ -68,9 +68,7 @@
  * have to appropriate code to actually release the kernel
  * entry lock.
  */
-#define RESTORE_ALL \
-	b	ret_trap_entry; \
-	 nop;
+#define RESTORE_ALL b,a	ret_trap_entry;
 
 #ifndef __SMP__
 
@@ -191,9 +189,7 @@
 	INCREMENT_COUNTER(syscall_count, l6, l5)
 
 
-#define RESTORE_ALL_FASTIRQ \
-	b	ret_irq_entry; \
-	 nop;
+#define RESTORE_ALL_FASTIRQ b,a	ret_irq_entry;
 
 #endif /* !(__SMP__) */
 

@@ -1,4 +1,4 @@
-/* $Id: wuf.S,v 1.24 1996-05-01 03:06:27 davem Exp $
+/* $Id: wuf.S,v 1.25 1996-09-19 20:27:13 davem Exp $
  * wuf.S: Window underflow trap handler for the Sparc.
  *
  * Copyright (C) 1995 David S. Miller
@@ -26,6 +26,8 @@
 /* Now macros for the available scratch registers in this routine. */
 #define twin_tmp1    l4
 #define twin_tmp2    l5
+
+#define curptr       g6
 
 	.text
 	.align	4
@@ -134,7 +136,7 @@ fwin_from_user:
 	 */
 				.globl	C_LABEL(fwin_mmu_patchme)
 C_LABEL(fwin_mmu_patchme):	b	C_LABEL(sun4c_fwin_stackchk)
-				andcc	%sp, 0x7, %g0
+				 andcc	%sp, 0x7, %g0
 
 fwin_user_stack_is_bolixed:
 	/* LOCATION: Window 'W' */
@@ -151,13 +153,14 @@ fwin_user_stack_is_bolixed:
 
 	/* Save kernel %sp in global while we change windows. */
 	mov	%l5, %g2
+	mov	%l4, %curptr
 
 	save	%g0, %g0, %g0
 
 	/* LOCATION: Window 'O' */
 
 	rd	%psr, %g3		/* Read %psr in live user window */
-	mov	%fp, %g6		/* Save bogus frame pointer. */
+	mov	%fp, %g4		/* Save bogus frame pointer. */
 
 	save	%g0, %g0, %g0
 
@@ -175,9 +178,8 @@ fwin_user_stack_is_bolixed:
 	/* Fix users window mask and buffer save count. */
 	mov	0x1, %g5
 	sll	%g5, %g3, %g5
-	LOAD_CURRENT(twin_tmp1, g1)
-	st	%g5, [%twin_tmp1 + THREAD_UMASK]	! one live user window still
-	st	%g0, [%twin_tmp1 + THREAD_W_SAVED]	! no windows in the buffer
+	st	%g5, [%curptr + THREAD_UMASK]		! one live user window still
+	st	%g0, [%curptr + THREAD_W_SAVED]		! no windows in the buffer
 
 	ENTER_SYSCALL
 
@@ -185,10 +187,9 @@ fwin_user_stack_is_bolixed:
 	WRITE_PAUSE
 
 	call	C_LABEL(window_underflow_fault)
-	 mov	%g6, %o0
+	 mov	%g4, %o0
 
-	b	ret_trap_entry
-	 nop
+	b,a	ret_trap_entry
 
 fwin_user_stack_is_ok:
 	/* LOCATION: Window 'W' */
@@ -246,8 +247,7 @@ C_LABEL(sun4c_fwin_stackchk):
 	be	1f
 	 and	%sp, 0xfff, %l0		! delay slot
 
-	b	fwin_user_stack_is_bolixed
-	 nop
+	b,a	fwin_user_stack_is_bolixed
 
 	/* See if we have to check the sanity of one page or two */
 1:
@@ -258,8 +258,7 @@ C_LABEL(sun4c_fwin_stackchk):
 	be	1f
 	 andncc	%l0, 0xff8, %g0
 
-	b	fwin_user_stack_is_bolixed	/* %sp is in vma hole, yuck */
-	 nop
+	b,a	fwin_user_stack_is_bolixed	/* %sp is in vma hole, yuck */
 
 1:
 	be	sun4c_fwin_onepage	/* Only one page to check */
@@ -272,8 +271,7 @@ sun4c_fwin_twopages:
 	be	1f
 	 lda	[%l0] ASI_PTE, %l1
 
-	b	fwin_user_stack_is_bolixed	/* Second page in vma hole */
-	 nop
+	b,a	fwin_user_stack_is_bolixed	/* Second page in vma hole */
 
 1:
 	srl	%l1, 29, %l1
@@ -281,8 +279,7 @@ sun4c_fwin_twopages:
 	bne	sun4c_fwin_onepage
 	 lda	[%sp] ASI_PTE, %l1	
 
-	b	fwin_user_stack_is_bolixed	/* Second page has bad perms */
-	 nop
+	b,a	fwin_user_stack_is_bolixed	/* Second page has bad perms */
 
 sun4c_fwin_onepage:
 	srl	%l1, 29, %l1
@@ -291,8 +288,7 @@ sun4c_fwin_onepage:
 	 nop
 
 	/* A page had bad page permissions, losing... */
-	b	fwin_user_stack_is_bolixed
-	 nop
+	b,a	fwin_user_stack_is_bolixed
 
 	.globl	C_LABEL(srmmu_fwin_stackchk)
 C_LABEL(srmmu_fwin_stackchk):

@@ -320,7 +320,12 @@ extern struct task_struct *current_set[NR_CPUS];
  *	On a single processor system this comes out as current_set[0] when cpp
  *	has finished with it, which gcc will optimise away.
  */
+#ifndef __sparc__
 #define current (0+current_set[smp_processor_id()])	/* Current on this processor */
+#else
+/* Sparc rules... */
+register struct task_struct *current asm("g6");
+#endif
 extern unsigned long volatile jiffies;
 extern unsigned long itimer_ticks;
 extern unsigned long itimer_next;

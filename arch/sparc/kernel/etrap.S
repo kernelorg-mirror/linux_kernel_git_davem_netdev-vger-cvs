@@ -1,4 +1,4 @@
-/* $Id: etrap.S,v 1.19 1996-05-01 03:06:29 davem Exp $
+/* $Id: etrap.S,v 1.20 1996-09-19 20:26:49 davem Exp $
  * etrap.S: Sparc trap window preparation for entry into the
  *          Linux kernel.
  *
@@ -23,7 +23,7 @@
 #define t_kstack     l5 /* Set right before pt_regs frame is built */
 #define t_retpc      l6 /* If you change this, change winmacro.h header file */
 #define t_systable   l7 /* Never touch this, could be the syscall table ptr. */
-#define curptr       g4 /* Set after pt_regs frame is built */
+#define curptr       g6 /* Set after pt_regs frame is built */
 
 	.text
 	.align 4
@@ -93,8 +93,7 @@ trap_setup:
 	be	1f
 	 nop
 
-	b	trap_setup_kernel_spill		! in trap window, clean up
-	 nop
+	b,a	trap_setup_kernel_spill		! in trap window, clean up
 
 	/* Trap from kernel with a window available.
 	 * Just do it...
@@ -104,7 +103,6 @@ trap_setup:
 	 mov	%t_kstack, %sp		! jump onto new stack
 
 trap_setup_kernel_spill:
-	LOAD_CURRENT(curptr, g1)
 	ld	[%curptr + THREAD_UMASK], %g1
 	orcc	%g0, %g1, %g0
 	bne	trap_setup_user_spill	! there are some user windows, yuck
@@ -236,8 +234,7 @@ C_LABEL(tsetup_sun4c_stackchk):
 	be	1f
 	 sra	%sp, 29, %glob_tmp
 
-	b	trap_setup_user_stack_is_bolixed
-	 nop
+	b,a	trap_setup_user_stack_is_bolixed
 
 1:
 	add	%glob_tmp, 0x1, %glob_tmp
@@ -245,8 +242,7 @@ C_LABEL(tsetup_sun4c_stackchk):
 	be	1f
 	 and	%sp, 0xfff, %glob_tmp		! delay slot
 
-	b	trap_setup_user_stack_is_bolixed
-	 nop
+	b,a	trap_setup_user_stack_is_bolixed
 
 	/* See if our dump area will be on more than one
 	 * page.
@@ -264,8 +260,7 @@ tsetup_sun4c_twopages:
 	be	1f
 	 add	%sp, 0x38, %glob_tmp		/* Is second page in vma hole? */
 
-	b	trap_setup_user_stack_is_bolixed
-	 nop
+	b,a	trap_setup_user_stack_is_bolixed
 
 1:
 	sra	%glob_tmp, 29, %glob_tmp
@@ -274,8 +269,7 @@ tsetup_sun4c_twopages:
 	be	1f
 	 add	%sp, 0x38, %glob_tmp
 
-	b	trap_setup_user_stack_is_bolixed
-	 nop
+	b,a	trap_setup_user_stack_is_bolixed
 
 1:
 	lda	[%glob_tmp] ASI_PTE, %glob_tmp
@@ -286,8 +280,7 @@ tsetup_sun4c_onepage:
 	be	trap_setup_good_ustack			! success
 	 nop
 
-	b	trap_setup_user_stack_is_bolixed
-	 nop
+	b,a	trap_setup_user_stack_is_bolixed
 
 	.globl	C_LABEL(tsetup_srmmu_stackchk)
 C_LABEL(tsetup_srmmu_stackchk):
@@ -295,15 +288,13 @@ C_LABEL(tsetup_srmmu_stackchk):
 	be	1f
 	 sethi	%hi(KERNBASE), %glob_tmp
 
-	b	trap_setup_user_stack_is_bolixed
-	 nop
+	b,a	trap_setup_user_stack_is_bolixed
 1:
 	cmp	%glob_tmp, %sp
 	bgu,a	1f
 	 lda	[%g0] ASI_M_MMUREGS, %glob_tmp		! read MMU control
 
-	b	trap_setup_user_stack_is_bolixed
-	 nop
+	b,a	trap_setup_user_stack_is_bolixed
 
 1:
 	/* Clear the fault status and turn on the no_fault bit. */
@@ -324,6 +315,4 @@ C_LABEL(tsetup_srmmu_stackchk):
 	be,a	trap_setup_finish_up + 0x4		! cool beans, success
 	 restore %g0, %g0, %g0
 
-	b	trap_setup_user_stack_is_bolixed	! we faulted, ugh
-	 nop
-
+	b,a	trap_setup_user_stack_is_bolixed	! we faulted, ugh

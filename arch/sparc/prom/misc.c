@@ -1,4 +1,4 @@
-/* $Id: misc.c,v 1.9 1996-08-04 08:45:44 ecd Exp $
+/* $Id: misc.c,v 1.10 1996-09-19 20:27:23 davem Exp $
  * misc.c:  Miscellaneous prom functions that don't belong
  *          anywhere else.
  *
@@ -6,6 +6,9 @@
  */
 
 #include <linux/config.h>
+#include <linux/types.h>
+#include <linux/kernel.h>
+#include <linux/sched.h>
 #include <asm/openprom.h>
 #include <asm/oplib.h>
 #include <asm/auxio.h>
@@ -14,8 +17,14 @@
 void
 prom_reboot(char *bcommand)
 {
+	unsigned long flags;
+	save_flags(flags); cli();
 	(*(romvec->pv_reboot))(bcommand);
 	/* Never get here. */
+	__asm__ __volatile__("ld [%0], %%g6\n\t" : :
+			     "r" (&current_set[smp_processor_id()]) :
+			     "memory");
+	restore_flags(flags);
 	return;
 }
 
@@ -23,11 +32,18 @@ prom_reboot(char *bcommand)
 void
 prom_feval(char *fstring)
 {
-	if(!fstring || fstring[0] == 0) return;
+	unsigned long flags;
+	if(!fstring || fstring[0] == 0)
+		return;
+	save_flags(flags); cli();
 	if(prom_vers == PROM_V0)
 		(*(romvec->pv_fortheval.v0_eval))(strlen(fstring), fstring);
 	else
 		(*(romvec->pv_fortheval.v2_eval))(fstring);
+	__asm__ __volatile__("ld [%0], %%g6\n\t" : :
+			     "r" (&current_set[smp_processor_id()]) :
+			     "memory");
+	restore_flags(flags);
 	return;
 }
 
@@ -47,6 +63,7 @@ prom_halt(void)
 	extern void kernel_enter_debugger(void);
 	extern void install_obp_ticker(void);
 	extern void install_linux_ticker(void);
+	unsigned long flags;
     
 	kernel_enter_debugger();
 #if CONFIG_SUN_CONSOLE
@@ -54,7 +71,12 @@ prom_halt(void)
 		console_restore_palette ();
 #endif
 	install_obp_ticker();
+	save_flags(flags); cli();
 	(*(romvec->pv_abort))();
+	__asm__ __volatile__("ld [%0], %%g6\n\t" : :
+			     "r" (&current_set[smp_processor_id()]) :
+			     "memory");
+	restore_flags(flags);
 	install_linux_ticker();
 #if CONFIG_SUN_AUXIO
 	TURN_ON_LED;
@@ -72,8 +94,14 @@ prom_halt(void)
 void
 prom_die(void)
 {
+	unsigned long flags;
+	save_flags(flags); cli();
 	(*(romvec->pv_halt))();
 	/* Never get here. */
+	__asm__ __volatile__("ld [%0], %%g6\n\t" : :
+			     "r" (&current_set[smp_processor_id()]) :
+			     "memory");
+	restore_flags(flags);
 	return;
 }
 

@@ -164,6 +164,9 @@ void smp_callin(void)
 	local_flush_tlb_all();
 
 	/* Fix idle thread fields. */
+	__asm__ __volatile__("ld [%0], %%g6\n\t"
+			     : : "r" (&current_set[smp_processor_id()])
+			     : "memory" /* paranoid */);
 	current->mm->mmap->vm_page_prot = PAGE_SHARED;
 	current->mm->mmap->vm_start = KERNBASE;
 	current->mm->mmap->vm_end = init_task.mm->mmap->vm_end;

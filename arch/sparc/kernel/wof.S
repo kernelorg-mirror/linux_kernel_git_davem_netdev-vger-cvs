@@ -1,4 +1,4 @@
-/* $Id: wof.S,v 1.25 1996-05-10 19:40:26 davem Exp $
+/* $Id: wof.S,v 1.26 1996-09-19 20:27:11 davem Exp $
  * wof.S: Sparc window overflow handler.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -117,7 +117,7 @@ spwin_no_userwins_from_kernel:
 
 	/* LOCATION: Trap window */
 	mov	%saved_g5, %g5		! restore %glob_tmp
-	mov	%saved_g6, %g6		! restore %curptr
+	/* mov	%saved_g6, %g6 */	! restore %curptr (not necessary)
 	wr	%t_psr, 0x0, %psr	! restore condition codes in %psr
 	WRITE_PAUSE			! waste some time
 	jmp	%t_pc			! Return from trap
@@ -239,8 +239,10 @@ spnwin_patch3:	and	%twin_tmp, 0xff, %twin_tmp	! patched on 7win Sparcs
 
 	/* Restore the saved globals and build a pt_regs frame. */
 	mov	%saved_g5, %g5
+	mov	%g6, %l4
 	mov	%saved_g6, %g6
 	STORE_PT_ALL(sp, t_psr, t_pc, t_npc, g1)
+	mov	%l4, %g6
 
 	ENTER_SYSCALL
 
@@ -255,8 +257,7 @@ spnwin_patch3:	and	%twin_tmp, 0xff, %twin_tmp	! patched on 7win Sparcs
 	 * doesn't then we never get this far as the process will
 	 * be given the look of death from Commander Peanut.
 	 */
-	b	ret_trap_entry
-	 nop
+	b,a	ret_trap_entry
 
 spwin_bad_ustack_from_kernel:
 	/* LOCATION: Window to be saved */
@@ -273,10 +274,11 @@ spwin_bad_ustack_from_kernel:
 	/* LOCATION: Trap window */
 
 	/* Restore globals, condition codes in the %psr and
-	 * return from trap.
+	 * return from trap.  Note, restoring %g6 when returning
+	 * to kernel mode is not necessarily these days. ;-)
 	 */
 	mov	%saved_g5, %g5
-	mov	%saved_g6, %g6
+	/* mov	%saved_g6, %g6 */
 
 	wr	%t_psr, 0x0, %psr
 	WRITE_PAUSE
