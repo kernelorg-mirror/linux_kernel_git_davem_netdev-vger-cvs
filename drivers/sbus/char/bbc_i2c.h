@@ -1,4 +1,4 @@
-/* $Id: bbc_i2c.h,v 1.1 2001-03-30 06:50:02 davem Exp $ */
+/* $Id: bbc_i2c.h,v 1.2 2001-04-02 09:59:25 davem Exp $ */
 #ifndef _BBC_I2C_H
 #define _BBC_I2C_H
 
@@ -6,6 +6,8 @@
 
 struct bbc_i2c_client;
 
+/* Probing and attachment. */
+extern struct linux_ebus_child *bbc_i2c_getdev(int);
 extern struct bbc_i2c_client *bbc_i2c_attach(struct linux_ebus_child *);
 extern void bbc_i2c_detach(struct bbc_i2c_client *);
 
