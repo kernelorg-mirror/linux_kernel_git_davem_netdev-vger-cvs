@@ -1,4 +1,4 @@
-/*  $Id: setup.c,v 1.18 1997-12-18 02:43:00 ecd Exp $
+/*  $Id: setup.c,v 1.19 1998-02-18 15:23:28 mj Exp $
  *  linux/arch/sparc64/kernel/setup.c
  *
  *  Copyright (C) 1995,1996  David S. Miller (davem@caip.rutgers.edu)
@@ -54,11 +54,6 @@ struct screen_info screen_info = {
 };
 
 unsigned int phys_bytes_of_ram, end_of_phys_memory;
-
-unsigned long bios32_init(unsigned long memory_start, unsigned long memory_end)
-{
-	return memory_start;
-}
 
 /* Typing sync at the prom prompt calls the function pointed to by
  * the sync callback which I set to the following function.

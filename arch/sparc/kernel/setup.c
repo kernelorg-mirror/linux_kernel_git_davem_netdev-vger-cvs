@@ -1,4 +1,4 @@
-/*  $Id: setup.c,v 1.89 1998-02-09 13:26:14 jj Exp $
+/*  $Id: setup.c,v 1.90 1998-02-18 15:23:23 mj Exp $
  *  linux/arch/sparc/kernel/setup.c
  *
  *  Copyright (C) 1995  David S. Miller (davem@caip.rutgers.edu)
@@ -58,11 +58,6 @@ struct screen_info screen_info = {
 };
 
 unsigned int phys_bytes_of_ram, end_of_phys_memory;
-
-unsigned long bios32_init(unsigned long memory_start, unsigned long memory_end)
-{
-	return memory_start;
-}
 
 /* Typing sync at the prom prompt calls the function pointed to by
  * romvec->pv_synchook which I set to the following function.
