@@ -3,6 +3,8 @@
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
  */
 
+#include <linux/autoconf.h>
+
 #include <asm/head.h>
 #include <asm/asi.h>
 #include <asm/kgdb.h>
@@ -117,7 +119,8 @@ C_LABEL(trap_low):
 	/* Cross your fingers... */
 	RESTORE_ALL
 
-	/* Low level floppy interrupt handler. */
+
+#ifdef CONFIG_BLK_DEV_SUNFD
 	.align	4
 	.globl	C_LABEL(floppy_hardint)
 C_LABEL(floppy_hardint):
@@ -244,6 +247,7 @@ floppy_dosoftint:
 
 	RESTORE_ALL
 	
+#endif /* (CONFIG_BLK_DEV_SUNFD) */
 
 	/* Bad trap handler */
 	.globl	bad_trap_handler
