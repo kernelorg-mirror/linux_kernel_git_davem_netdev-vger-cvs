@@ -295,7 +295,7 @@ static int numReadBufs = 4, readbufSize = 32;
 MODULE_PARM(catchRadius, "i");
 MODULE_PARM(numBufs, "i");
 MODULE_PARM(bufSize, "i");
-MODULE_PARM(numreadBufs, "i");
+MODULE_PARM(numReadBufs, "i");
 MODULE_PARM(readbufSize, "i");
 
 #define arraysize(x)	(sizeof(x)/sizeof(*(x)))
@@ -3667,7 +3667,7 @@ static unsigned
 awacs_burgundy_rcw(unsigned addr)
 {
 	unsigned val = 0;
-	int flags;
+	unsigned long flags;
 
 	/* should have timeouts here */
 	save_flags(flags); cli();
@@ -3709,7 +3709,7 @@ static unsigned
 awacs_burgundy_rcb(unsigned addr)
 {
 	unsigned val = 0;
-	int flags;
+	unsigned long flags;
 
 	/* should have timeouts here */
 	save_flags(flags); cli();
