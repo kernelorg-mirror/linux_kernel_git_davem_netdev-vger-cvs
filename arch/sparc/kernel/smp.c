@@ -92,7 +92,7 @@ char *smp_info(void)
 {
 	sprintf(smp_buf,
 "        CPU0\t\tCPU1\t\tCPU2\t\tCPU3\n"
-"State: %s\t\t%s\t\t%s\t\t%s\n",
+"State:  %s\t\t%s\t\t%s\t\t%s\n",
 (cpu_present_map & 1) ? ((active_kernel_processor == 0) ? "akp" : "online") : "offline",
 (cpu_present_map & 2) ? ((active_kernel_processor == 1) ? "akp" : "online") : "offline",
 (cpu_present_map & 4) ? ((active_kernel_processor == 2) ? "akp" : "online") : "offline",
