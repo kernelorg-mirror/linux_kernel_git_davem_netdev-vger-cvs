@@ -1,4 +1,4 @@
-/*  $Id: process.c,v 1.67 1998-08-01 11:11:31 jj Exp $
+/*  $Id: process.c,v 1.68 1998-08-01 17:58:46 jj Exp $
  *  arch/sparc64/kernel/process.c
  *
  *  Copyright (C) 1995, 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -42,6 +42,8 @@
 /* #define VERBOSE_SHOWREGS */
 
 #ifndef __SMP__
+
+extern int pgt_cache_water[];
 
 void ultra_check_pgt_cache(void)
 {
