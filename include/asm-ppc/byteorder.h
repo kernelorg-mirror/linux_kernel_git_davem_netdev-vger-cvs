@@ -77,5 +77,6 @@ static __inline__ __const__ __u32 ___arch__swab32(__u32 value)
 #endif /* __GNUC__ */
 
 #include <linux/byteorder/big_endian.h>
+#define __BYTEORDER_HAS_U64__
 
 #endif /* _PPC_BYTEORDER_H */
