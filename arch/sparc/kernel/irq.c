@@ -34,6 +34,7 @@
 #include <asm/vaddrs.h>
 #include <asm/clock.h>
 #include <asm/openprom.h>
+#include <asm/irq.h>
 
 #define DEBUG_IRQ
 
@@ -42,101 +43,99 @@ unsigned char *interrupt_enable = 0;
 
 void disable_irq(unsigned int irq_nr)
 {
-  unsigned long flags;
-  unsigned char current_mask, new_mask;
-  
-  save_flags(flags);
-  cli();
+	unsigned long flags;
+	unsigned char current_mask, new_mask;
 
-  current_mask = *interrupt_enable;
+	save_flags(flags);
+	cli();
 
-  switch(irq_nr)
-    {
-    case 1:
-      new_mask = ((current_mask) & (~(0x02)));
-      break;
-    case 4:
-      new_mask = ((current_mask) & (~(0x04)));
-      break;
-    case 6:
-      new_mask = ((current_mask) & (~(0x08)));
-      break;      
-    case 8:
-      new_mask = ((current_mask) & (~(0x10)));
-      break;      
-    case 10:
-      new_mask = ((current_mask) & (~(0x20)));
-      break;      
-    case 14:
-      new_mask = ((current_mask) & (~(0x80)));
-      break;      
-    default:
-      printk("AIEEE, Illegal interrupt disable requested irq=%d\n", 
-	     (int) irq_nr);
-      prom_halt();
-      break;
-    };
+	current_mask = *interrupt_enable;
+
+	switch(irq_nr) {
+	case 1:
+		new_mask = ((current_mask) & (~(0x02)));
+		break;
+	case 4:
+		new_mask = ((current_mask) & (~(0x04)));
+		break;
+	case 6:
+		new_mask = ((current_mask) & (~(0x08)));
+		break;
+	case 8:
+		new_mask = ((current_mask) & (~(0x10)));
+		break;
+	case 10:
+		new_mask = ((current_mask) & (~(0x20)));
+		break;
+	case 14:
+		new_mask = ((current_mask) & (~(0x80)));
+		break;
+	default:
+		printk("AIEEE, Illegal interrupt disable requested irq=%d\n", 
+		       (int) irq_nr);
+		prom_halt();
+		return;
+	};
   
-  restore_flags(flags);
-  return;
+	restore_flags(flags);
+	return;
 }
 
 void enable_irq(unsigned int irq_nr)
 {
-  unsigned long flags;
-  unsigned char current_mask, new_mask;
-  
-  save_flags(flags);
-  cli();
+	unsigned long flags;
+	unsigned char current_mask, new_mask;
 
-  current_mask = *interrupt_enable;
+	save_flags(flags);
+	cli();
+
+	current_mask = *interrupt_enable;
 
 #ifdef DEBUG_IRQ
-  printk(" --- Enabling IRQ level %d ---\n", irq_nr);
+	printk(" --- Enabling IRQ level %d ---\n", irq_nr);
 #endif
 
-  switch(irq_nr)
-    {
-    case 1:
-      new_mask = ((current_mask) | 0x02);
-      break;
-    case 4:
-      new_mask = ((current_mask) | 0x04);
-      break;
-    case 6:
-      new_mask = ((current_mask) | 0x08);
-      break;      
-    case 8:
-      new_mask = ((current_mask) | 0x10);
-      break;      
-    case 10:
-      new_mask = ((current_mask) | 0x20);
-      break;      
-    case 14:
-      new_mask = ((current_mask) | 0x80);
-      break;      
-    default:
-      printk("AIEEE, Illegal interrupt enable requested irq=%d\n", 
-	     (int) irq_nr);
-      prom_halt();
-      break;
-    };
+	switch(irq_nr) {
+	case 1:
+		new_mask = ((current_mask) | 0x02);
+		break;
+	case 4:
+		new_mask = ((current_mask) | 0x04);
+		break;
+	case 6:
+		new_mask = ((current_mask) | 0x08);
+		break;
+	case 8:
+		new_mask = ((current_mask) | 0x10);
+		break;
+	case 10:
+		new_mask = ((current_mask) | 0x20);
+		break;
+	case 14:
+		new_mask = ((current_mask) | 0x80);
+		break;
+	default:
+		printk("AIEEE, Illegal interrupt enable requested irq=%d\n", 
+		       (int) irq_nr);
+		prom_halt();
+		return;
+	};
 
-  *interrupt_enable = new_mask;
+	*interrupt_enable = new_mask;
 
-  restore_flags(flags);
+	restore_flags(flags);
 
-  return;
+	return;
 }
 
 /*
  * Initial irq handlers.
  */
 struct irqaction {
-  void (*handler)(int, struct pt_regs *);
-  unsigned long flags;
-  unsigned long mask;
-  const char *name;
+	void (*handler)(int, struct pt_regs *);
+	unsigned long flags;
+	unsigned long mask;
+	const char *name;
 };
 
 static struct irqaction irq_action[16] = {
@@ -153,18 +152,18 @@ static struct irqaction irq_action[16] = {
 
 int get_irq_list(char *buf)
 {
-  int i, len = 0;
-  struct irqaction * action = irq_action;
-  
-  for (i = 0 ; i < 16 ; i++, action++) {
-    if (!action->handler)
-      continue;
-    len += sprintf(buf+len, "%2d: %8d %c %s\n",
-		   i, kstat.interrupts[i],
-		   (action->flags & SA_INTERRUPT) ? '+' : ' ',
-		   action->name);
-  }
-  return len;
+	int i, len = 0;
+	struct irqaction * action = irq_action;
+
+	for (i = 0 ; i < 16 ; i++, action++) {
+		if (!action->handler)
+			continue;
+		len += sprintf(buf+len, "%2d: %8d %c %s\n",
+			       i, kstat.interrupts[i],
+			       (action->flags & SA_INTERRUPT) ? '+' : ' ',
+			       action->name);
+	}
+	return len;
 }
 
 void free_irq(unsigned int irq)
@@ -193,13 +192,13 @@ void free_irq(unsigned int irq)
 #if 0
 void handle_nmi(struct pt_regs * regs)
 {
-  printk("NMI, probably due to bus-parity error.\n");
-  printk("PC=%08lx, NPC=%08lx\n", regs->pc, regs->npc);
-  printk("PSR=%08lx, regs at %08lx\n", regs->psr,
-	 (unsigned long) regs);
+	printk("NMI, probably due to bus-parity error.\n");
+	printk("PC=%08lx, NPC=%08lx\n", regs->pc, regs->npc);
+	printk("PSR=%08lx, regs at %08lx\n", regs->psr,
+	       (unsigned long) regs);
 
-  printk("halting\n");
-  halt();
+	printk("halting\n");
+	halt();
 }
 #endif
 
@@ -219,13 +218,13 @@ void unexpected_irq(int irq, struct pt_regs * regs)
 
 static inline void handler_irq(int irq, struct pt_regs * regs)
 {
-  struct irqaction * action = irq + irq_action;
+	struct irqaction * action = irq + irq_action;
 
-  if (!action->handler) {
-    unexpected_irq(irq, regs);
-    return;
-  }
-  action->handler(irq, regs);
+	if (!action->handler) {
+		unexpected_irq(irq, regs);
+		return;
+	}
+	action->handler(irq, regs);
 }
 
 /*
@@ -237,11 +236,11 @@ static inline void handler_irq(int irq, struct pt_regs * regs)
  */
 asmlinkage void do_IRQ(int irq, struct pt_regs * regs)
 {
-  struct irqaction *action = irq + irq_action;
+	struct irqaction *action = irq + irq_action;
 
-  kstat.interrupts[irq]++;
-  action->handler(irq, regs);
-  return;
+	kstat.interrupts[irq]++;
+	action->handler(irq, regs);
+	return;
 }
 
 /*
@@ -252,25 +251,25 @@ asmlinkage void do_IRQ(int irq, struct pt_regs * regs)
 
 asmlinkage void do_sparc_timer(int irq, struct pt_regs * regs)
 {
-  struct irqaction *action = irq + irq_action;
-  register volatile int clear;
+	struct irqaction *action = irq + irq_action;
+	register volatile int clear;
 
-  kstat.interrupts[irq]++;
+	kstat.interrupts[irq]++;
 
-  /* Update the task_struct */
-  current->tss.pc = regs->pc;
-  current->tss.npc = regs->npc;
-  current->tss.psr = regs->psr;
-  current->tss.usp = regs->u_regs[14];
-  current->tss.yreg = regs->y;
+	/* Update the task_struct */
+	current->tss.pc = regs->pc;
+	current->tss.npc = regs->npc;
+	current->tss.psr = regs->psr;
+	current->tss.usp = regs->u_regs[14];
+	current->tss.yreg = regs->y;
 
-  /* I do the following already in the entry code, better safe than
-   * sorry for now. Reading the limit register clears the interrupt.
-   */
-  clear = TIMER_STRUCT->timer_limit14;
+	/* I do the following already in the entry code, better safe than
+	 * sorry for now. Reading the limit register clears the interrupt.
+	 */
+	clear = TIMER_STRUCT->timer_limit14;
 
-  action->handler(irq, regs);
-  return;
+	action->handler(irq, regs);
+	return;
 }
 
 /*
@@ -280,9 +279,9 @@ asmlinkage void do_sparc_timer(int irq, struct pt_regs * regs)
  */
 asmlinkage void do_fast_IRQ(int irq)
 {
-  kstat.interrupts[irq]++;
-  printk("Got FAST_IRQ number %04lx\n", (long unsigned int) irq);
-  return;
+	kstat.interrupts[irq]++;
+	printk("Got FAST_IRQ number %04lx\n", (long unsigned int) irq);
+	return;
 }
 
 extern int first_descent;
@@ -291,64 +290,67 @@ extern void probe_clock(int);
 int request_irq(unsigned int irq, void (*handler)(int, struct pt_regs *),
 	unsigned long irqflags, const char * devname)
 {
-  struct irqaction *action;
-  unsigned long flags;
+	struct irqaction *action;
+	unsigned long flags;
 
-  if(irq > 14)  /* Only levels 1-14 are valid on the Sparc. */
-    return -EINVAL;
+	if(irq > 14)  /* Only levels 1-14 are valid on the Sparc. */
+		return -EINVAL;
 
-  if(irq == 0)  /* sched_init() requesting the timer IRQ */
-    {
-      irq = 14;
-      probe_clock(first_descent);
-    }
+	/* sched_init() requesting the timer IRQ */
+	if(irq == 0) {
+		irq = 14;
+		probe_clock(first_descent);
+	}
 
-  action = irq + irq_action;
+	action = irq + irq_action;
 
-  if(action->handler)
-    return -EBUSY;
+	if(action->handler)
+		return -EBUSY;
 
-  if(!handler)
-    return -EINVAL;
+	if(!handler)
+		return -EINVAL;
 
-  save_flags(flags);
+	save_flags(flags);
 
-  cli();
+	cli();
 
-  action->handler = handler;
-  action->flags = irqflags;
-  action->mask = 0;
-  action->name = devname;
+	action->handler = handler;
+	action->flags = irqflags;
+	action->mask = 0;
+	action->name = devname;
 
-  enable_irq(irq);
+	enable_irq(irq);
 
-  restore_flags(flags);
+	restore_flags(flags);
 
-  return 0;
+	return 0;
 }
 
 unsigned int probe_irq_on (void)
 {
-  unsigned int irqs = 0;
+	unsigned int irqs = 0;
 
-  return irqs;
+	return irqs;
 }
 
 int probe_irq_off (unsigned int irqs)
 {
-  unsigned int i = 0;
+	unsigned int i = 0;
 
-  return i;
+	return i;
 }
 
 void init_IRQ(void)
 {
-  int ie_node;		/* Interrupt enable node */
+	int ie_node;		/* Interrupt enable node */
 
-  ie_node = find_node (prom_nextchild (prom_node_root), "interrupt-enable");
-  printk ("Interrupt enable node: 0x%x\n", ie_node);
+	ie_node = find_node (prom_nextchild (prom_node_root), "interrupt-enable");
+	printk ("Interrupt enable node: 0x%x\n", ie_node);
 
-  interrupt_enable = (char *) prom_getint (ie_node, "address");
+	interrupt_enable = (char *) prom_getint (ie_node, "address");
 
-  return;
+	/* Default value, accept interrupts, but no one is actually active */
+	*interrupt_enable = SPARC_INTERRUPT_ENABLE;
+
+	return;
 }
