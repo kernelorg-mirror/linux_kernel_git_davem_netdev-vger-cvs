@@ -34,9 +34,13 @@ probe_mbus(void)
 	mod_typ = impl; mod_rev = vers;
 	switch(mod_typ) {
 	case MBUS_VIKING:
-		printk("This is a VIKING Module %s\n",
-		       (mod_rev == VIKING_REV_12 ? "V1.2" : (mod_rev == VIKING_REV_2 ?
-							     "V2.x" : "V3.0")));
+		if(mod_rev == VIKING_REV_12) {
+			/* SPARCclassic's STP1010 may be produced under other name */
+			printk("This is a VIKING Module V1.2 or a STP1010\n");
+		} else {
+			printk("This is a VIKING Module %s\n",
+			       (mod_rev == VIKING_REV_2 ? "V2.x" : "V3.0"));
+		}
 		break;
 	case MBUS_ROSS:
 		printk("This is a ROSS Module %s\n",
@@ -44,6 +48,20 @@ probe_mbus(void)
 			(mod_rev == ROSS_604_REV_F ? "604 Rev f" :
 			 (mod_rev == ROSS_605 ? "605 Rev a, a.1, or a.2" :
 			  "605 Rev b"))));
+		break;
+	case MBUS_LSI:
+		if(mod_rev == LSI_L64815) {
+			printk("This is an L64815\n");
+		} else {
+			printk("This is an LSI Logics module\n");
+		}
+		break;
+	case MBUS_FMI:
+		if(mod_rev == FMI_AURORA) {
+			printk("This is an MB86904 or higher\n");  /* MB86905 etc. */
+		} else {
+			printk("This is a Fujitsu module\n");
+		}
 		break;
 	default:
 		printk("I don't know about module impl %d vers %d\n",
