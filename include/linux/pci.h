@@ -1,5 +1,5 @@
 /*
- *	$Id: pci.h,v 1.52 1998/01/01 15:53:24 philip Exp $
+ *	$Id: pci.h,v 1.53 1998/01/09 15:03:37 jes Exp $
  *
  *	PCI defines and function prototypes
  *	Copyright 1994, Drew Eckhardt
@@ -743,6 +743,9 @@
 #define PCI_DEVICE_ID_CYCLOM_Y_Hi	0x0101
 #define PCI_DEVICE_ID_CYCLOM_Z_Lo	0x0200
 #define PCI_DEVICE_ID_CYCLOM_Z_Hi	0x0201
+
+#define PCI_VENDOR_ID_ESSENTIAL		0x120f
+#define PCI_DEVICE_ID_ROADRUNNER	0x0001
 
 #define PCI_VENDOR_ID_3DFX		0x121a
 #define PCI_DEVICE_ID_3DFX_VOODOO	0x0001

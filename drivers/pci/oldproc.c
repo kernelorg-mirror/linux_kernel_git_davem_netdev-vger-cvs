@@ -1,5 +1,5 @@
 /*
- *	$Id: oldproc.c,v 1.4 1998/01/05 14:16:18 mj Exp $
+ *	$Id: oldproc.c,v 1.5 1998/01/09 15:03:09 jes Exp $
  *
  *	Backward-compatible procfs interface for PCI.
  *
@@ -347,6 +347,7 @@ struct pci_dev_info dev_info[] = {
 	DEVICE( RP,             RP8INTF,        "RocketPort 8 Intf"),
 	DEVICE( RP,             RP16INTF,       "RocketPort 16 Intf"),
 	DEVICE( RP,             RP32INTF,       "RocketPort 32 Intf"),
+	DEVICE( ESSENTIAL,      ROADRUNNER,     "RoadRunner serial HIPPI"),
 	DEVICE( CYCLADES,	CYCLOM_Y_Lo,	"Cyclom-Y below 1Mbyte"),
 	DEVICE( CYCLADES,	CYCLOM_Y_Hi,	"Cyclom-Y above 1Mbyte"),
 	DEVICE( CYCLADES,	CYCLOM_Z_Lo,	"Cyclom-Z below 1Mbyte"),
