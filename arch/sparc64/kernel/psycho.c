@@ -1,4 +1,4 @@
-/* $Id: psycho.c,v 1.24 1997-10-04 08:57:20 ecd Exp $
+/* $Id: psycho.c,v 1.25 1997-10-07 01:28:46 davem Exp $
  * psycho.c: Ultra/AX U2P PCI controller support.
  *
  * Copyright (C) 1997 David S. Miller (davem@caipfs.rutgers.edu)
@@ -960,7 +960,7 @@ static void fixup_irq(struct pci_dev *pdev,
 			slot = (pdev->bus->self->devfn >> 3) - 1;
 
 			/* Use low slot number bits of child as IRQ line. */
-			line = ((pdev->devfn >> 3) & 3);
+			line = (line + ((pdev->devfn >> 3) - 4)) % 4;
 		}
 		slot = (slot << 2);
 
