@@ -1,4 +1,4 @@
-/* $Id: sparc_ksyms.c,v 1.65 1998-06-04 09:54:50 jj Exp $
+/* $Id: sparc_ksyms.c,v 1.66 1998-08-06 22:46:21 davem Exp $
  * arch/sparc/kernel/ksyms.c: Sparc specific ksyms support.
  *
  * Copyright (C) 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -86,10 +86,8 @@ __attribute__((section("__ksymtab"))) =				\
 /* used by various drivers */
 EXPORT_SYMBOL(sparc_cpu_model);
 #ifdef __SMP__
-EXPORT_SYMBOL(klock_info);
+EXPORT_SYMBOL(kernel_flag);
 #endif
-EXPORT_SYMBOL_PRIVATE(_lock_kernel);
-EXPORT_SYMBOL_PRIVATE(_unlock_kernel);
 EXPORT_SYMBOL_PRIVATE(_spinlock_waitfor);
 #ifdef SPIN_LOCK_DEBUG
 EXPORT_SYMBOL(_spin_lock);
