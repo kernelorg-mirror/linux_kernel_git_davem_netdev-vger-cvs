@@ -4191,7 +4191,7 @@ aic7xxx_select_queue_depth(struct Scsi_Host *host,
   }
 }
 
-#ifndef __sparc_v9__
+#if !defined(__sparc_v9__) && !defined(__powerpc__)
 /*+F*************************************************************************
  * Function:
  *   aic7xxx_probe
@@ -4269,7 +4269,7 @@ aic7xxx_probe(int slot, int base, aha_status_type *bios)
 
   return (AIC_NONE);
 }
-#endif /* __sparc_v9__ */
+#endif /* __sparc_v9__ or __powerpc__ */
 
 /*+F*************************************************************************
  * Function:
@@ -5796,7 +5796,7 @@ int
 aic7xxx_detect(Scsi_Host_Template *template)
 {
   int found = 0;
-#ifndef __sparc_v9__
+#if !defined(__sparc_v9__) && !defined(__powerpc__)
   aha_status_type adapter_bios;
   unsigned char hcntrl, hostconf, irq = 0;
   int slot, base;
@@ -5829,7 +5829,7 @@ aic7xxx_detect(Scsi_Host_Template *template)
    */
   aic7xxx_spurious_count = 0;
 
-#ifndef __sparc_v9__
+#if !defined(__sparc_v9__) && !defined(__powerpc__)
   /*
    * EISA/VL-bus card signature probe.
    */
@@ -6022,7 +6022,7 @@ aic7xxx_detect(Scsi_Host_Template *template)
       aic7xxx_spurious_count = 0;
     }
   }
-#endif /* __sparc_v9__ */
+#endif /* __sparc_v9__ or __powerpc__ */
 
 #ifdef CONFIG_PCI
   /*
@@ -6067,6 +6067,9 @@ aic7xxx_detect(Scsi_Host_Template *template)
     unsigned int irq32;
 #else
     unsigned int iobase, mbase;
+#ifdef __powerpc__
+    unsigned char irq = 0;
+#endif
 #endif
 
     for (i = 0; i < NUMBER(aic7xxx_pci_devices); i++)
@@ -6167,17 +6170,6 @@ aic7xxx_detect(Scsi_Host_Template *template)
                                       PCI_COMMAND, pci_command);
           }
 #else
-          iobase &= PCI_BASE_ADDRESS_IO_MASK;
-          p = aic7xxx_alloc(template, iobase, mbase, chip_type, flags,
-                            shared_scb_data);
-#endif
-
-          if (p == NULL)
-          {
-            printk(KERN_WARNING "aic7xxx: Unable to allocate device space.\n");
-            continue;
-          }
-
 #if defined(__powerpc__)
           /* Enable bus mastering, I/O access and memory access */
           {
@@ -6191,6 +6183,16 @@ aic7xxx_detect(Scsi_Host_Template *template)
                                       PCI_COMMAND, pci_command);
           }
 #endif
+          iobase &= PCI_BASE_ADDRESS_IO_MASK;
+          p = aic7xxx_alloc(template, iobase, mbase, chip_type, flags,
+                            shared_scb_data);
+#endif
+
+          if (p == NULL)
+          {
+            printk(KERN_WARNING "aic7xxx: Unable to allocate device space.\n");
+            continue;
+          }
 
           /* Remember to set the channel number, irq, and chip class. */
           p->chan_num = chan_num;
