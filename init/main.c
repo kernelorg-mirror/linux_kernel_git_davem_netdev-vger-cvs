@@ -974,7 +974,7 @@ static int init(void * unused)
 	if (initrd_start && mount_initrd) root_mountflags &= ~MS_RDONLY;
 	else mount_initrd =0;
 #endif
-	setup();
+	setup(0);
 
 #ifdef __SMP__
 	/*
@@ -1018,6 +1018,8 @@ static int init(void * unused)
 	}
 #endif
 
+	setup(1);
+	
 	if (open("/dev/console",O_RDWR,0) < 0)
 		printk("Unable to open an initial console.\n");
 
