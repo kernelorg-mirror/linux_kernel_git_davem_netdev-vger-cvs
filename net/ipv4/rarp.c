@@ -3,7 +3,7 @@
  * Copyright (C) 1994 by Ross Martin
  * Based on linux/net/inet/arp.c, Copyright (C) 1994 by Florian La Roche
  *
- * $Id: rarp.c,v 1.23 1998-02-12 07:43:20 davem Exp $
+ * $Id: rarp.c,v 1.24 1998-03-08 05:56:30 davem Exp $
  *
  * This module implements the Reverse Address Resolution Protocol 
  * (RARP, RFC 903), which is used to convert low level addresses such
@@ -30,6 +30,7 @@
  * Fixes
  *	Alan Cox	:	Rarp delete on device down needed as
  *				reported by Walter Wolfgang.
+ *	Mike McLagan	:	Routing by source
  *
  */
 

@@ -1,4 +1,4 @@
-/* $Id: flash.c,v 1.5 1997-11-01 10:22:13 ecd Exp $
+/* $Id: flash.c,v 1.6 1998-03-08 05:52:00 davem Exp $
  * flash.c: Allow mmap access to the OBP Flash, for OBP updates.
  *
  * Copyright (C) 1997  Eddie C. Dost  (ecd@skynet.be)
@@ -134,7 +134,7 @@ static struct file_operations flash_fops = {
 	flash_llseek,
 	flash_read,
 	NULL,		/* no write to the Flash, use mmap
-			 * and play flash dependant tricks.
+			 * and play flash dependent tricks.
 			 */
 	NULL,		/* readdir */
 	NULL,		/* poll */

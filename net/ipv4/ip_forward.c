@@ -5,7 +5,7 @@
  *
  *		The IP forwarding functionality.
  *		
- * Version:	$Id: ip_forward.c,v 1.39 1998-02-12 07:43:04 davem Exp $
+ * Version:	$Id: ip_forward.c,v 1.40 1998-03-08 05:56:20 davem Exp $
  *
  * Authors:	see ip.c
  *
@@ -18,6 +18,7 @@
  *					use output device for accounting.
  *		Jos Vos		:	Call forward firewall after routing
  *					(always use output device).
+ *		Mike McLagan	:	Routing by source
  */
 
 #include <linux/config.h>

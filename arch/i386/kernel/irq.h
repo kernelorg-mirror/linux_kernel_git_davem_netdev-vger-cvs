@@ -22,13 +22,7 @@ void init_IO_APIC_traps(void);
 int IO_APIC_get_PCI_irq_vector (int bus, int slot, int fn);
 void make_8259A_irq (unsigned int irq);
 
-#ifdef __SMP__
- extern unsigned int io_apic_irqs;
-#else
- extern const unsigned int io_apic_irqs;
-#endif
-
-#define IO_APIC_IRQ(x) ((1<<x) & io_apic_irqs)
+extern unsigned int io_apic_irqs;
 
 #define MAX_IRQ_SOURCES 128
 #define MAX_MP_BUSSES 32
@@ -64,10 +58,18 @@ static inline void irq_exit(int cpu, unsigned int irq)
 	release_irqlock(cpu);
 }
 
+#define IO_APIC_IRQ(x) ((1<<x) & io_apic_irqs)
+
 #else
 
 #define irq_enter(cpu, irq)	(++local_irq_count[cpu])
 #define irq_exit(cpu, irq)	(--local_irq_count[cpu])
+
+/* Make these no-ops when not using SMP */
+#define enable_IO_APIC_irq(x)	do { } while (0)
+#define disable_IO_APIC_irq(x)	do { } while (0)
+
+#define IO_APIC_IRQ(x)	(0)
 
 #endif
 

@@ -1,4 +1,4 @@
-/* $Id: pcikbd.c,v 1.13 1998-01-19 19:39:10 jj Exp $
+/* $Id: pcikbd.c,v 1.14 1998-03-08 05:52:02 davem Exp $
  * pcikbd.c: Ultra/AX PC keyboard support.
  *
  * Copyright (C) 1997  Eddie C. Dost  (ecd@skynet.be)
@@ -846,7 +846,7 @@ repeat:
 
 static unsigned int aux_poll(struct file *file, poll_table * wait)
 {
-	poll_wait(&queue->proc_list, wait);
+	poll_wait(file, &queue->proc_list, wait);
 	if (aux_ready)
 		return POLLIN | POLLRDNORM;
 	return 0;

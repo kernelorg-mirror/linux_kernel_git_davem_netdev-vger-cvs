@@ -33,9 +33,11 @@
 
 /*
  * $Log: oak.c,v $
+ * Revision 1.1  1998/02/23 02:45:27  davem
+ * Merge to 2.1.88
+ *
  */
 
-#include <linux/config.h>
 #include <linux/module.h>
 #include <linux/signal.h>
 #include <linux/sched.h>

@@ -1,5 +1,5 @@
 /*
- *	$Id: pci.h,v 1.59 1998/02/16 10:35:40 mj Exp $
+ *	$Id: pci.h,v 1.60 1998/02/23 02:49:48 davem Exp $
  *
  *	PCI defines and function prototypes
  *	Copyright 1994, Drew Eckhardt
@@ -538,6 +538,7 @@
 
 #define PCI_VENDOR_ID_CONTAQ		0x1080
 #define PCI_DEVICE_ID_CONTAQ_82C599	0x0600
+/* ??? Alpha SX164 has reference to device nr 0xc693 as a CYPRESS bridge.  */
 
 #define PCI_VENDOR_ID_FOREX		0x1083
 
@@ -827,6 +828,7 @@
 
 #define PCI_VENDOR_ID_3DFX		0x121a
 #define PCI_DEVICE_ID_3DFX_VOODOO	0x0001
+#define PCI_DEVICE_ID_3DFX_VOODOO2	0x0002
 
 #define PCI_VENDOR_ID_SIGMADES		0x1236
 #define PCI_DEVICE_ID_SIGMADES_6425	0x6401

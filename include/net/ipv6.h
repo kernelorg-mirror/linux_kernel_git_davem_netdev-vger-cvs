@@ -4,7 +4,7 @@
  *	Authors:
  *	Pedro Roque		<roque@di.fc.ul.pt>
  *
- *	$Id: ipv6.h,v 1.8 1997-12-29 19:52:09 kuznet Exp $
+ *	$Id: ipv6.h,v 1.9 1998-03-08 05:55:20 davem Exp $
  *
  *	This program is free software; you can redistribute it and/or
  *      modify it under the terms of the GNU General Public License
@@ -87,24 +87,6 @@ struct frag_hdr {
 #include <net/sock.h>
 
 extern struct ipv6_mib	ipv6_statistics;
-
-struct ipv6_config {
-	int		forwarding;
-	int		hop_limit;
-	int		accept_ra;
-	int		accept_redirects;
-	
-	int		autoconf;
-	int		dad_transmits;
-	int		rtr_solicits;
-	int		rtr_solicit_interval;
-	int		rtr_solicit_delay;
-
-	int		rt_cache_timeout;
-	int		rt_gc_period;
-};
-
-extern struct ipv6_config ipv6_config;
 
 struct ipv6_frag {
 	__u16			offset;

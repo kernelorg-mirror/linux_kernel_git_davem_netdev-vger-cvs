@@ -52,8 +52,8 @@
 #include "../zftape/zftape_syms.h"
 
 char zft_src[] __initdata = "$Source: /vger/u4/cvs/linux/drivers/char/ftape/zftape/zftape-init.c,v $";
-char zft_rev[] __initdata = "$Revision: 1.1 $";
-char zft_dat[] __initdata = "$Date: 1997/11/30 04:14:46 $";
+char zft_rev[] __initdata = "$Revision: 1.2 $";
+char zft_dat[] __initdata = "$Date: 1998/02/08 07:59:44 $";
 
 #if LINUX_VERSION_CODE >= KERNEL_VER(2,1,18)
 MODULE_AUTHOR("(c) 1996, 1997 Claus-Justus Heine "
@@ -279,12 +279,8 @@ static int zft_mmap(struct inode *ino,
 		static struct vm_operations_struct dummy = { NULL, };
 		vma->vm_ops = &dummy;
 #endif
-#if LINUX_VERSION_CODE >= KERNEL_VER(2,1,45)
-		vma->vm_dentry = dget(filep->f_dentry);
-#else
-		vma_set_inode (vma, ino);
-		inode_inc_count (ino);
-#endif
+		vma->vm_file = filep;
+		filep->f_count++;
 	}
 	current->blocked = old_sigmask; /* restore mask */
 	TRACE_EXIT result;

@@ -1,5 +1,5 @@
 /*
- * $Id: residual.c,v 1.5 1997/10/30 21:25:19 cort Exp $
+ * $Id: residual.c,v 1.6 1998/02/23 02:47:34 davem Exp $
  *
  * Code to deal with the PReP residual data.
  *
@@ -300,10 +300,10 @@ static void printsmallpacket(PnP_TAG_PACKET * pkt, int size) {
 #undef p
 	  break;
 	case StartDepFunc:
-	  printk("Start dependant function:\n");
+	  printk("Start dependent function:\n");
 	  break;
 	case EndDepFunc:
-	  printk("End dependant function\n");
+	  printk("End dependent function\n");
 	  break;
 	case IOPort:
 #define p pkt->S8_Pack

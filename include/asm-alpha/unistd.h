@@ -303,8 +303,9 @@
 #define __NR_utimes			363
 #define __NR_getrusage			364
 #define __NR_wait4			365
-#define __NR_xstat			366
-#define __NR_xmknod			367
+#define __NR_adjtimex			366
+#define __NR_xstat			367
+#define __NR_xmknod			368
 
 
 #if defined(__LIBRARY__) && defined(__GNUC__)

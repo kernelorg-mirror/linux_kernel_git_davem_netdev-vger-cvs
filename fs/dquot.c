@@ -16,7 +16,7 @@
  * 
  * Author:	Marco van Wieringen <mvw@planets.elm.net>
  *
- * Fixes:	Dmitry Gorodchanin <begemot@bgm.rosprint.net>
+ * Fixes:   Dmitry Gorodchanin <pgmdsg@ibi.com>, 11 Feb 96
  *
  * (C) Copyright 1994 - 1997 Marco van Wieringen 
  */
@@ -1124,7 +1124,7 @@ int quota_off(kdev_t dev, short type)
 		reset_dquot_ptrs(dev, cnt);
 		invalidate_dquots(dev, cnt);
 
-		close_fp(vfsmnt->mnt_dquot.files[cnt]);
+		fput(vfsmnt->mnt_dquot.files[cnt]);
 
 		reset_enable_flags(vfsmnt, cnt);
 		vfsmnt->mnt_dquot.files[cnt] = (struct file *)NULL;
