@@ -8,7 +8,6 @@
 #define _LINUX_MODULE_H
 
 #include <linux/config.h>
-#include <linux/init.h>
 
 #ifdef __GENKSYMS__
 #  define _set_ver(sym) sym
@@ -77,7 +76,6 @@ struct module
 	const struct module_persist *persist_start;
 	const struct module_persist *persist_end;
 	int (*can_unload)(void);
-	unsigned long runsize;
 };
 
 struct module_info

@@ -171,7 +171,7 @@ sys_init_module(const char *name_user, struct module *mod_user)
 	struct module mod_tmp, *mod;
 	char *name, *n_name;
 	long namelen, n_namelen, i, error = -EPERM;
-	unsigned long mod_user_size, modsize;
+	unsigned long mod_user_size;
 	struct module_ref *dep;
 
 	lock_kernel();
@@ -218,21 +218,10 @@ sys_init_module(const char *name_user, struct module *mod_user)
 				"exceeds size of created module.\n");
 		goto err2;
 	}
-	
-	modsize = mod->size;
-	if (mod_member_present(mod, runsize) && mod->runsize) {
-		mod->runsize = PAGE_ALIGN(mod->runsize);
-		if (mod->runsize >= modsize)
-			mod->runsize = 0;
-		else
-			modsize = mod->runsize;
-	}
 
 	/* Make sure all interesting pointers are sane.  */
 
 #define bound(p, n, m)  ((unsigned long)(p) >= (unsigned long)(m+1) &&  \
-	         (unsigned long)((p)+(n)) <= (unsigned long)(m) + modsize)
-#define boundi(p, n, m)  ((unsigned long)(p) >= (unsigned long)(m+1) &&  \
 	         (unsigned long)((p)+(n)) <= (unsigned long)(m) + (m)->size)
 
 	if (!bound(mod->name, namelen, mod)) {
@@ -247,7 +236,7 @@ sys_init_module(const char *name_user, struct module *mod_user)
 		printk(KERN_ERR "init_module: mod->deps out of bounds.\n");
 		goto err2;
 	}
-	if (mod->init && !boundi(mod->init, 0, mod)) {
+	if (mod->init && !bound(mod->init, 0, mod)) {
 		printk(KERN_ERR "init_module: mod->init out of bounds.\n");
 		goto err2;
 	}
@@ -259,7 +248,7 @@ sys_init_module(const char *name_user, struct module *mod_user)
 	    || (mod->ex_table_start &&
 		!((unsigned long)mod->ex_table_start >= (unsigned long)(mod+1)
 		  && ((unsigned long)mod->ex_table_end
-		      < (unsigned long)mod + modsize)))
+		      < (unsigned long)mod + mod->size)))
 	    || (((unsigned long)mod->ex_table_start
 		 - (unsigned long)mod->ex_table_end)
 		% sizeof(struct exception_table_entry))) {
@@ -283,7 +272,6 @@ sys_init_module(const char *name_user, struct module *mod_user)
 	}
 
 #undef bound
-#undef boundi 
 
 	/* Check that the user isn't doing something silly with the name.  */
 
@@ -350,11 +338,6 @@ sys_init_module(const char *name_user, struct module *mod_user)
 		mod->usecount = 0;
 		error = -EBUSY;
 		goto err0;
-	}
-	if (modsize != mod->size) {
-		/* Ok, lets free __init part now */
-		module_shrink(mod, modsize);
-		mod->size = mod->runsize;
 	}
 	mod->usecount--;
 

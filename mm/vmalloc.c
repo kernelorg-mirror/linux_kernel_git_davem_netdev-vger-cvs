@@ -194,32 +194,6 @@ void vfree(void * addr)
 	printk("Trying to vfree() nonexistent vm area (%p)\n", addr);
 }
 
-void vshrink(void * addr, unsigned long size)
-{
-	struct vm_struct *tmp;
-
-	if (!addr)
-		return;
-	if ((PAGE_SIZE-1) & (unsigned long) addr) {
-		printk("Trying to vshrink() bad address (%p)\n", addr);
-		return;
-	}
-	size = PAGE_ALIGN(size);
-	if (!size)
-		vfree(addr);
-	for (tmp = vmlist; tmp; tmp = tmp->next) {
-		if (tmp->addr == addr) {
-			if (size > tmp->size - PAGE_SIZE) {
-				printk("Trying to expand area with vshrink()\n");
-				return;
-			}
-			vmfree_area_pages(VMALLOC_VMADDR(tmp->addr)+size, tmp->size-size);
-			return;
-		}
-	}
-	printk("Trying to vshrink() nonexistent vm area (%p)\n", addr);
-}
-
 void * vmalloc(unsigned long size)
 {
 	void * addr;

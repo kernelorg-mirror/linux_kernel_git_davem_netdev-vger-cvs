@@ -1,4 +1,4 @@
-/* $Id: pgtable.h,v 1.75 1998-07-26 03:05:39 davem Exp $ */
+/* $Id: pgtable.h,v 1.76 1998-07-26 06:29:30 davem Exp $ */
 #ifndef _SPARC_PGTABLE_H
 #define _SPARC_PGTABLE_H
 
@@ -572,7 +572,6 @@ __get_iospace (unsigned long addr)
 
 #define module_map      vmalloc
 #define module_unmap    vfree
-#define module_shrink	vshrink
 
 /* Needs to be defined here and not in linux/mm.h, as it is arch dependent */
 #define PageSkip(page)		(test_bit(PG_skip, &(page)->flags))

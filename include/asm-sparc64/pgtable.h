@@ -1,4 +1,4 @@
-/* $Id: pgtable.h,v 1.79 1998-07-26 03:05:54 davem Exp $
+/* $Id: pgtable.h,v 1.80 1998-07-26 06:29:34 davem Exp $
  * pgtable.h: SpitFire page table operations.
  *
  * Copyright 1996,1997 David S. Miller (davem@caip.rutgers.edu)
@@ -606,7 +606,6 @@ __get_iospace (unsigned long addr)
 
 extern void * module_map (unsigned long size);
 extern void module_unmap (void *addr);
-extern void module_shrink (void *addr, unsigned long size);
 
 /* Needs to be defined here and not in linux/mm.h, as it is arch dependent */
 #define PageSkip(page)		(test_bit(PG_skip, &(page)->flags))
