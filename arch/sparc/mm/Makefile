@@ -12,7 +12,10 @@
 .s.o:
 	$(AS) -o $*.o $<
 
-OBJS	= fault.o vac-flush.o init.o sun4c.o srmmu.o loadmmu.o mbus.o
+# Note that s4ctlb.o _must_ be the last object file
+
+OBJS	= fault.o vac-flush.o init.o sun4c.o srmmu.o loadmmu.o mbus.o \
+	  s4ctlb.o
 
 mm.o: $(OBJS)
 	$(LD) -r -o mm.o $(OBJS)
