@@ -594,6 +594,7 @@ static void visual_init(int currcons, int init)
     sw->con_init(vc_cons[currcons].d, init);
     if (!complement_mask)
         complement_mask = can_do_color ? 0x7700 : 0x0800;
+    s_complement_mask = complement_mask;
     video_size_row = video_num_columns<<1;
     screenbuf_size = video_num_lines*video_size_row;
     if (!*vc_cons[currcons].d->vc_uni_pagedir_loc)
@@ -1362,6 +1363,7 @@ static void reset_terminal(int currcons, int do_clear)
 	set_leds();
 
 	cursor_type = CUR_DEFAULT;
+	complement_mask = s_complement_mask;
 
 	default_attr(currcons);
 	update_attr(currcons);
@@ -1557,6 +1559,16 @@ static void do_con_trol(struct tty_struct *tty, unsigned int currcons, int c)
 					cursor_type = par[0] | (par[1]<<8) | (par[2]<<16);
 				else
 					cursor_type = CUR_DEFAULT;
+				return;
+			}
+			break;
+		case 'm':
+			if (ques) {
+				clear_selection();
+				if (par[0])
+					complement_mask = par[0]<<8 | par[1];
+				else
+					complement_mask = s_complement_mask;
 				return;
 			}
 			break;
