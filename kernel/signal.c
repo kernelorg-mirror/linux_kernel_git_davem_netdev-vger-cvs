@@ -149,10 +149,15 @@ asmlinkage unsigned long sys_signal(int signum, __sighandler_t handler)
 }
 #endif
 
+#ifndef SIGACTION_SIZE
+#define SIGACTION_SIZE(personality) sizeof(struct sigaction)
+#endif
+
 asmlinkage int sys_sigaction(int signum, const struct sigaction * action,
 	struct sigaction * oldaction)
 {
 	struct sigaction new_sa, *p;
+	int sigaction_size = SIGACTION_SIZE(current->personality);
 
 	if (signum<1 || signum>32)
 		return -EINVAL;
@@ -160,10 +165,11 @@ asmlinkage int sys_sigaction(int signum, const struct sigaction * action,
 		return -EINVAL;
 	p = signum - 1 + current->sig->action;
 	if (action) {
-		int err = verify_area(VERIFY_READ, action, sizeof(*action));
+		int err = verify_area(VERIFY_READ,action,sigaction_size);
 		if (err)
 			return err;
-		memcpy_fromfs(&new_sa, action, sizeof(struct sigaction));
+		memset((char *)&new_sa,0,sizeof(new_sa));
+		memcpy_fromfs(&new_sa,action,sigaction_size);
 		new_sa.sa_mask |= _S(signum);
 		if (new_sa.sa_flags & SA_NOMASK)
 			new_sa.sa_mask &= ~_S(signum);
@@ -175,10 +181,10 @@ asmlinkage int sys_sigaction(int signum, const struct sigaction * action,
 		}
 	}
 	if (oldaction) {
-		int err = verify_area(VERIFY_WRITE, oldaction, sizeof(*oldaction));
+		int err = verify_area(VERIFY_WRITE,oldaction,sigaction_size);
 		if (err)
 			return err;
-		memcpy_tofs(oldaction, p, sizeof(struct sigaction));
+		memcpy_tofs(oldaction,p,sigaction_size);
 	}
 	if (action) {
 		*p = new_sa;
