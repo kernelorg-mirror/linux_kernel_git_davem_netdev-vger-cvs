@@ -1,5 +1,5 @@
 /*
- * $Id: smp.c,v 1.70 1999/12/20 06:07:49 davem Exp $
+ * $Id: smp.c,v 1.71 1999/12/21 04:02:08 davem Exp $
  *
  * Smp support for ppc.
  *
@@ -446,6 +446,8 @@ void __init smp_callin(void)
 	 */
 	if ( _machine & (_MACH_gemini|_MACH_chrp|_MACH_prep) )
 		do_openpic_setup_cpu();
+	if ( _machine == _MACH_gemini )
+		gemini_init_l2();
 	while(!smp_commenced)
 		barrier();
 	__sti();

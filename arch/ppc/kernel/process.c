@@ -1,5 +1,5 @@
 /*
- * $Id: process.c,v 1.101 1999/12/21 04:02:07 davem Exp $
+ * $Id: process.c,v 1.102 2000/01/11 10:02:07 davem Exp $
  *
  *  linux/arch/ppc/kernel/process.c
  *
@@ -292,7 +292,7 @@ copy_thread(int nr, unsigned long clone_flags, unsigned long usp,
 #ifdef __SMP__
 	extern void ret_from_smpfork(void);
 #else
-	extern void ret_from_syscall(void);
+	extern void ret_from_except(void);
 #endif
 	/* Copy registers */
 	childregs = ((struct pt_regs *)
@@ -309,7 +309,7 @@ copy_thread(int nr, unsigned long clone_flags, unsigned long usp,
 #ifdef __SMP__
 	kregs->nip = (unsigned long)ret_from_smpfork;
 #else	
-	kregs->nip = (unsigned long)ret_from_syscall;
+	kregs->nip = (unsigned long)ret_from_except;
 #endif	
 	asm volatile("mfmsr %0" : "=r" (msr):);
 	kregs->msr = msr;
