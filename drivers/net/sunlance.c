@@ -1,4 +1,4 @@
-/* $Id: sunlance.c,v 1.53 1997-02-03 00:32:43 davem Exp $
+/* $Id: sunlance.c,v 1.54 1997-02-04 07:28:43 davem Exp $
  * lance.c: Linux/Sparc/Lance driver
  *
  *	Written 1995, 1996 by Miguel de Icaza
@@ -958,7 +958,7 @@ int sparc_lance_init (struct device *dev, struct linux_sbus_device *sdev,
 
 	/* Get the IO region */
 	prom_apply_sbus_ranges (sdev->my_bus, &sdev->reg_addrs [0],
-				sdev->num_registers);
+				sdev->num_registers, sdev);
 	ll = sparc_alloc_io (sdev->reg_addrs [0].phys_addr, 0,
 			     sizeof (struct lance_regs), lancestr,
 			     sdev->reg_addrs[0].which_io, 0x0);
@@ -970,7 +970,8 @@ int sparc_lance_init (struct device *dev, struct linux_sbus_device *sdev,
 	if (lebuffer){
 		prom_apply_sbus_ranges (lebuffer->my_bus,
 					&lebuffer->reg_addrs [0],
-					lebuffer->num_registers);
+					lebuffer->num_registers,
+					lebuffer);
 		lp->init_block = (void *)
 			sparc_alloc_io (lebuffer->reg_addrs [0].phys_addr, 0,
 				sizeof (struct lance_init_block), "lebuffer", 

@@ -60,6 +60,7 @@ fill_sbus_device(int nd, struct linux_sbus_device *sbus_dev))
 		panic("fill_sbus_device");
 	}
 	sbus_dev->num_registers = (len/sizeof(struct linux_prom_registers));
+	sbus_dev->ranges_applied = 0;
 
 	base = (unsigned long) sbus_dev->reg_addrs[0].phys_addr;
 	if(base>=SUN_SBUS_BVADDR || sparc_cpu_model == sun4m) {
@@ -158,6 +159,7 @@ sbus_do_child_siblings(unsigned long memory_start, int start_node,
 	int this_node = start_node;
 
 	/* Child already filled in, just need to traverse siblings. */
+	child->child = 0;
 	while((this_node = prom_getsibling(this_node)) != 0) {
 		this_dev->next = (struct linux_sbus_device *) memory_start;
 		memory_start += sizeof(struct linux_sbus_device);

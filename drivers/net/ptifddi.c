@@ -1,4 +1,4 @@
-/* $Id: ptifddi.c,v 1.2 1996-12-16 06:15:14 davem Exp $
+/* $Id: ptifddi.c,v 1.3 1997-02-04 07:28:37 davem Exp $
  * ptifddi.c: Network driver for Performance Technologies single-attach
  *            and dual-attach FDDI sbus cards.
  *
@@ -157,7 +157,8 @@ static int pti_fddi_init(struct device *dev, struct linux_sbus_device *sdev, int
 	if(version_printed++ == 0)
 		printk(version);
 
-	prom_apply_sbus_ranges(sdev->my_bus, &sdev->reg_addrs[0], sdev->num_registers);
+	prom_apply_sbus_ranges(sdev->my_bus, &sdev->reg_addrs[0],
+			       sdev->num_registers, sdev);
 
 	/* Register 0 mapping contains DPRAM. */
 	pp->dpram = sparc_alloc_io(sdev->reg_addrs[0].phys_addr, 0,

@@ -1,4 +1,4 @@
-/* $Id: suncons.c,v 1.46 1997-02-02 21:07:11 ecd Exp $
+/* $Id: suncons.c,v 1.47 1997-02-04 07:29:01 davem Exp $
  *
  * suncons.c: Sun SparcStation console support.
  *
@@ -1100,7 +1100,8 @@ __initfunc(static int sparc_console_probe(void))
 		for_all_sbusdev(sbdp, sbus) {
 			if (!known_card (sbdp->prom_name, known_cards)) continue;
 			con_node = sbdp->prom_node;
-			prom_apply_sbus_ranges (sbdp->my_bus, &sbdp->reg_addrs [0], sbdp->num_registers);
+			prom_apply_sbus_ranges (sbdp->my_bus, &sbdp->reg_addrs [0],
+						sbdp->num_registers, sbdp);
 
 			propl = prom_getproperty(con_node, "address", (char *) &con_base, 4);
 			if (propl != 4) con_base = 0;
