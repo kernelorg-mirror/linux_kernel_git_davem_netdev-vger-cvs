@@ -37,9 +37,6 @@ all:	$(TOPDIR)/zImage
 mkprep : mkprep.c
 	$(HOSTCC) -DKERNELBASE=$(KERNELBASE) -o mkprep mkprep.c
 
-piggyback : piggyback.c
-	$(HOSTCC) -DKERNELBASE=$(KERNELBASE) -o piggyback piggyback.c
-
 find_name : find_name.c
 	$(HOSTCC) -DKERNELBASE=$(KERNELBASE) -o find_name find_name.c
 
@@ -55,22 +52,17 @@ znetboot : zImage mkprep
 znetboot.initrd : zImage.initrd mkprep
 	cp zImage.initrd /tftpboot/vmlinux
 
-zvmlinux: $(OBJECTS) $(SYSTEM) mkprep  find_name vmlinux.gz piggyback
+zvmlinux: $(OBJECTS) $(SYSTEM) mkprep  find_name vmlinux.gz
 	$(LD) $(ZLINKFLAGS) -o zvmlinux.tmp $(OBJECTS)
 	$(OBJCOPY) $(OBJCOPY_ARGS) --add-section=image=vmlinux.gz \
 		zvmlinux.tmp $@
 	rm zvmlinux.tmp
-	./piggyback < vmlinux.gz | $(AS) -o piggy.o
-	$(LD) $(ZLINKFLAGS) -o $@.chrp $(OBJECTS) piggy.o
-	rm -f piggy.o
 
 zImage: zvmlinux mkprep
 	./mkprep -pbp zvmlinux zImage
-	cp zvmlinux.chrp zImage.chrp
 
 zImage.initrd: zvmlinux.initrd mkprep
 	./mkprep -pbp zvmlinux.initrd zImage.initrd
-#	cp zvmlinux.initrd.chrp zImage.initrd.chrp
 
 vmlinux.gz: $(TOPDIR)/vmlinux
 	dd bs=64k skip=1 if=$(TOPDIR)/vmlinux | gzip -vf9 - > vmlinux.gz

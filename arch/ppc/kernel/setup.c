@@ -1,5 +1,5 @@
 /*
- * $Id: setup.c,v 1.23 1997/09/17 08:04:53 cort Exp $
+ * $Id: setup.c,v 1.24 1997/09/18 00:36:09 cort Exp $
  * Common prep/pmac/chrp boot and setup code.
  */
 
@@ -8,7 +8,6 @@
 #include <linux/sched.h>
 #include <linux/init.h>
 #include <linux/reboot.h>
-#include <linux/openpic.h>
 
 #include <asm/cuda.h>
 #include <asm/residual.h>
@@ -74,6 +73,7 @@ void machine_restart(char *cmd)
 			cuda_poll();
 		break;
 	case _MACH_prep:
+	case _MACH_chrp:
 		_disable_interrupts();
 		
 		/* set exception prefix high - to the prom */
@@ -87,10 +87,6 @@ void machine_restart(char *cmd)
 		
 		while ( i != 0 ) i++;
 		panic("restart failed\n");
-		break;
-
-	case _MACH_chrp:
-		openpic_init_processor(1<<0);
 		break;
 	}
 }
@@ -207,7 +203,8 @@ identify_machine(unsigned long r3, unsigned long r4, unsigned long r5,
 	{
 	case _MACH_Pmac:
 #if !defined(CONFIG_MACH_SPECIFIC)
-		io_base = PMAC_IO_BASE;
+		isa_io_base = PMAC_ISA_IO_BASE;
+		isa_mem_base = PMAC_ISA_MEM_BASE;
 		pci_dram_offset = PMAC_PCI_DRAM_OFFSET;
 		ISA_DMA_THRESHOLD = ~0L;
 		DMA_MODE_READ = 1;
@@ -217,7 +214,8 @@ identify_machine(unsigned long r3, unsigned long r4, unsigned long r5,
 		break;
 	case _MACH_prep:
 #if !defined(CONFIG_MACH_SPECIFIC)
-		io_base = PREP_IO_BASE;
+		isa_io_base = PREP_ISA_IO_BASE;
+		isa_mem_base = PREP_ISA_MEM_BASE;
 		pci_dram_offset = PREP_PCI_DRAM_OFFSET;
 		ISA_DMA_THRESHOLD = 0x00ffffff;
 		DMA_MODE_READ = 0x44;
@@ -242,7 +240,8 @@ identify_machine(unsigned long r3, unsigned long r4, unsigned long r5,
 	case _MACH_chrp:
 		/* LongTrail */
 #if !defined(CONFIG_MACH_SPECIFIC)
-		io_base = CHRP_IO_BASE;
+		isa_io_base = CHRP_ISA_IO_BASE;
+		isa_mem_base = CHRP_ISA_MEM_BASE;
 		pci_dram_offset = CHRP_PCI_DRAM_OFFSET;
 		ISA_DMA_THRESHOLD = ~0L;
 		DMA_MODE_READ = 0x44;
@@ -261,7 +260,9 @@ identify_machine(unsigned long r3, unsigned long r4, unsigned long r5,
 			*(char *)(r7+KERNELBASE) = 0;
 			strcpy(cmd_line, (char *)(r6+KERNELBASE));
 		}
+#if 0
 		prom_init(r3,r4,r5);
+#endif
 		break;
 	default:
 		printk("Unknown machine type in identify_machine!\n");
@@ -292,7 +293,7 @@ __initfunc(void setup_arch(char **cmdline_p,
 		prep_setup_arch(cmdline_p,memory_start_p,memory_end_p);
 		break;
 	case _MACH_chrp:
-		return chrp_setup_arch(cmdline_p,memory_start_p,memory_end_p);
+		chrp_setup_arch(cmdline_p,memory_start_p,memory_end_p);
 		break;
 	default:
 		printk("Unknown machine %d in setup_arch()\n",_machine);

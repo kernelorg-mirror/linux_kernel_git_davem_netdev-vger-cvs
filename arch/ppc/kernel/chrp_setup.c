@@ -33,6 +33,7 @@
 #include <asm/processor.h>
 #include <asm/io.h>
 #include <asm/pgtable.h>
+#include <asm/ide.h>
 
 /*
  * this should go away: we need it for res.TotalMemory, for which the value is
@@ -40,6 +41,9 @@
  * -- Geert
  */
 #include <asm/residual.h>
+
+extern void hydra_init(void);
+extern void w83c553f_init(void);
 
 /* for the mac fs */
 kdev_t boot_dev;
@@ -60,6 +64,20 @@ extern int rd_image_start;	/* starting block # of image */
 
 
 extern char saved_command_line[256];
+
+int chrp_ide_irq = 0;
+
+void chrp_ide_init_hwif_ports (ide_ioreg_t *p, ide_ioreg_t base, int *irq)
+{
+	ide_ioreg_t port = base;
+	int i = 8;
+
+	while (i--)
+		*p++ = port++;
+	*p++ = base + 0x206;
+	if (irq != NULL)
+		*irq = chrp_ide_irq;
+}
 
 int
 chrp_get_cpuinfo(char *buffer)
@@ -100,7 +118,6 @@ chrp_get_cpuinfo(char *buffer)
 		       (loops_per_sec+2500)/500000,
 		       ((loops_per_sec+2500)/5000) % 100);
 
-#if 0
 	/*
 	 * Ooh's and aah's info about zero'd pages in idle task
 	 */
@@ -115,7 +132,6 @@ chrp_get_cpuinfo(char *buffer)
 			       (zeropage_hits*100) /
 				    ((zeropage_calls)?zeropage_calls:1));
 	}
-#endif
 	return len;
 }
 
@@ -146,16 +162,10 @@ chrp_setup_arch(char **cmdline_p, unsigned long * memory_start_p,
 	init_task.mm->brk = (unsigned long) _end;	
 	
 	aux_device_present = 0xaa;
-	
-	ROOT_DEV = to_kdev_t(0x0801); /* sda1 */
+
+	ROOT_DEV = to_kdev_t(0x0802); /* sda2 (sda1 is for the kernel) */
 	
 #ifdef CONFIG_BLK_DEV_RAM
-#if 0
-	ROOT_DEV = to_kdev_t(0x0200); /* floppy */
-	rd_prompt = 1;
-	rd_doload = 1;
-	rd_image_start = 0;
-#endif
 	/* initrd_start and size are setup by boot/head.S and kernel/head.S */
 	if ( initrd_start )
 	{
@@ -177,4 +187,11 @@ chrp_setup_arch(char **cmdline_p, unsigned long * memory_start_p,
 	request_region(0x40,0x20,"timer");
 	request_region(0x80,0x10,"dma page reg");
 	request_region(0xc0,0x20,"dma2");
+
+	/*
+	 *  Temporary fixes for PCI devices.
+	 *  -- Geert
+	 */
+	hydra_init();		/* Mac I/O */
+	w83c553f_init();	/* PCI-ISA bridge and IDE */
 }

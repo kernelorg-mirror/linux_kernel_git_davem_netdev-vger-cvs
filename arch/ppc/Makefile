@@ -59,6 +59,7 @@ endif
 
 MAKEBOOT = $(MAKE) -C arch/$(ARCH)/boot
 MAKECOFFBOOT = $(MAKE) -C arch/$(ARCH)/coffboot
+MAKECHRPBOOT = $(MAKE) -C arch/$(ARCH)/chrpboot
 
 checks:
 	@$(MAKE) -C arch/$(ARCH)/kernel checks
@@ -69,6 +70,7 @@ BOOT_TARGETS = netboot znetboot zImage floppy install \
 $(BOOT_TARGETS): $(CHECKS) vmlinux
 	@$(MAKEBOOT) $@
 	@$(MAKECOFFBOOT) $@
+	@$(MAKECHRPBOOT) $@
 
 tags:
 	etags */*.c include/{asm,linux}/*.h arch/ppc/kernel/*.{c,h}
@@ -78,7 +80,9 @@ archclean:
 	rm -f arch/ppc/kernel/checks
 	@$(MAKEBOOT) clean
 	@$(MAKECOFFBOOT) clean
+	@$(MAKECHRPBOOT) clean
 
 archdep:
 	$(MAKEBOOT) fastdep
+	$(MAKECHRPBOOT) fastdep
 

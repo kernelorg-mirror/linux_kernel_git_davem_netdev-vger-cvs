@@ -49,7 +49,7 @@ EXPORT_SYMBOL(do_lost_interrupts);
 EXPORT_SYMBOL(__ppc_bh_counter);
 
 #if !defined(CONFIG_MACH_SPECIFIC)
-EXPORT_SYMBOL(io_base);
+EXPORT_SYMBOL(isa_io_base);
 EXPORT_SYMBOL(pci_dram_offset);
 #endif
 

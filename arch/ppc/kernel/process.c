@@ -401,6 +401,7 @@ void ll_puts(const char *s)
 	int x,y;
 	char *vidmem = (char *)0xC00B8000;
 	char c;
+	extern int mem_init_done;
 
 	if ( mem_init_done ) /* assume this means we can printk */
 	{
