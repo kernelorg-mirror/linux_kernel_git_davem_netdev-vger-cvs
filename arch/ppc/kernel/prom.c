@@ -1,5 +1,5 @@
 /*
- * $Id: prom.c,v 1.47 1999/02/27 04:20:07 cort Exp $
+ * $Id: prom.c,v 1.48 1999/02/28 22:40:32 paulus Exp $
  *
  * Procedures for interfacing to the Open Firmware PROM on
  * Power Macintosh computers.
@@ -680,6 +680,12 @@ finish_node(struct device_node *np, unsigned long mem_start,
 	if (ifunc != NULL) {
 		mem_start = ifunc(np, mem_start);
 	}
+
+	/* the f50 sets the name to 'display' and 'compatible' to what we
+	 * expect for the name -- Cort
+	 */
+	if (!strcmp(np->name, "display"))
+		np->name = get_property(np, "compatible", 0);
 
 	if (!strcmp(np->name, "device-tree"))
 		ifunc = interpret_root_props;
