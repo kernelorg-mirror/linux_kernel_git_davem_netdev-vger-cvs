@@ -418,7 +418,7 @@ C_LABEL(sunos_sys_table):
 	.long C_LABEL(sunos_nosys)		/* socketpair -- 135 */
 	.long C_LABEL(sys_mkdir)
 	.long C_LABEL(sys_rmdir)
-	.long C_LABEL(sunos_nosys)		/* utimes */
+	.long C_LABEL(sys_utimes)		/* utimes */
 	.long C_LABEL(sys_sigreturn)
 	.long C_LABEL(sunos_nosys)		/* adjtime -- 140 */
 	.long C_LABEL(sys_getpeername)		/* getpeername */
