@@ -66,7 +66,7 @@
 #include <linux/module.h>
 #include <linux/init.h>
 
-#ifdef CONFIG_DLCI
+#if defined(CONFIG_DLCI) || defined(CONFIG_DLCI_MODULE)
 #include <linux/if_frad.h>
 #endif
 
