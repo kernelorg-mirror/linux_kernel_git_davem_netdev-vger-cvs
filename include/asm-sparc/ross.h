@@ -1,4 +1,4 @@
-/* $Id: ross.h,v 1.9 1996-04-08 08:34:21 davem Exp $
+/* $Id: ross.h,v 1.10 1996-07-08 15:12:28 ecd Exp $
  * ross.h: Ross module specific definitions and defines.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -128,14 +128,14 @@ extern inline void hyper_flush_whole_icache(void)
 	return;
 }
 
-extern int hyper_cache_size;
-extern int hyper_line_size;
+extern int vac_cache_size;
+extern int vac_line_size;
 
 extern inline void hyper_clear_all_tags(void)
 {
 	unsigned long addr;
 
-	for(addr = 0; addr < hyper_cache_size; addr += hyper_line_size)
+	for(addr = 0; addr < vac_cache_size; addr += vac_line_size)
 		__asm__ __volatile__("sta %%g0, [%0] %1\n\t" : :
 				     "r" (addr), "i" (ASI_M_DATAC_TAG));
 }
@@ -144,7 +144,7 @@ extern inline void hyper_flush_unconditional_combined(void)
 {
 	unsigned long addr;
 
-	for(addr = 0; addr < hyper_cache_size; addr += hyper_line_size)
+	for(addr = 0; addr < vac_cache_size; addr += vac_line_size)
 		__asm__ __volatile__("sta %%g0, [%0] %1\n\t" : :
 				     "r" (addr), "i" (ASI_M_FLUSH_CTX));
 }
@@ -153,7 +153,7 @@ extern inline void hyper_flush_cache_user(void)
 {
 	unsigned long addr;
 
-	for(addr = 0; addr < hyper_cache_size; addr += hyper_line_size)
+	for(addr = 0; addr < vac_cache_size; addr += vac_line_size)
 		__asm__ __volatile__("sta %%g0, [%0] %1\n\t" : :
 				     "r" (addr), "i" (ASI_M_FLUSH_USER));
 }
@@ -167,7 +167,7 @@ extern inline void hyper_flush_cache_page(unsigned long page)
 	while(page < end) {
 		__asm__ __volatile__("sta %%g0, [%0] %1\n\t" : :
 				     "r" (page), "i" (ASI_M_FLUSH_PAGE));
-		page += hyper_line_size;
+		page += vac_line_size;
 	}
 }
 
