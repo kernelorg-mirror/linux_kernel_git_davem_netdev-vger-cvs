@@ -8,33 +8,39 @@
  * which is
  *   Copyright 1992, 1993 Rickard E. Faith (faith@cs.unc.edu)
  *
-
+ *
  * This program is free software; you can redistribute it and/or modify it
  * under the terms of the GNU General Public License as published by the
  * Free Software Foundation; either version 2, or (at your option) any
  * later version.
-
+ *
  * This program is distributed in the hope that it will be useful, but
  * WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
  * General Public License for more details.
- 
  *
- * $Id: aha152x.c,v 1.4 1996/01/14 07:01:18 davem Exp $
  *
-
+ * $Id: aha152x.c,v 1.14 1996/01/17 15:11:20 fischer Exp fischer $
+ *
  * $Log: aha152x.c,v $
- * Revision 1.4  1996/01/14 07:01:18  davem
- * Merge to 1.3.57
+ * Revision 1.14  1996/01/17  15:11:20  fischer
+ * - fixed lockup in MESSAGE IN phase after reconnection
  *
- * Revision 1.3  1996/01/03 03:42:50  davem
- * merge to 1.3.53
+ * Revision 1.13  1996/01/09  02:15:53  fischer
+ * - some cleanups
+ * - moved request_irq behind controller initialization
+ *   (to avoid spurious interrupts)
  *
- * Revision 1.2  1995/11/10 20:01:21  davem
- * Merge to 1.3.38
+ * Revision 1.12  1995/12/16  12:26:07  fischer
+ * - barrier()'s added
+ * - configurable RESET delay added
  *
- * Revision 1.1.1.1  1995/10/27 00:46:32  davem
- * Linux 1.3.36 src without Sparc files
+ * Revision 1.11  1995/12/06  21:18:35  fischer
+ * - some minor updates
+ *
+ * Revision 1.10  1995/07/22  19:18:45  fischer
+ * - support for 2 controllers
+ * - started synchronous data transfers (not working yet)
  *
  * Revision 1.9  1995/03/18  09:20:24  root
  * - patches for PCMCIA and modules
@@ -375,7 +381,7 @@ struct aha152x_hostdata {
 #endif
 };
 
-void aha152x_intr(int irq, struct pt_regs *);
+void aha152x_intr(int irq, void *dev_id, struct pt_regs *);
 void aha152x_done(struct Scsi_Host *shpnt, int error);
 void aha152x_setup(char *str, int *ints);
 int aha152x_checksetup(struct aha152x_setup *setup);
@@ -829,7 +835,7 @@ int aha152x_detect(Scsi_Host_Template * tpnt)
 
       SETBITS(DMACNTRL0, INTEN);
 
-      ok = request_irq(setup[i].irq, aha152x_intr, SA_INTERRUPT, "aha152x");
+      ok = request_irq(setup[i].irq, aha152x_intr, SA_INTERRUPT, "aha152x", NULL);
       
       if(ok<0)
         {
@@ -1301,7 +1307,7 @@ void aha152x_done(struct Scsi_Host *shpnt, int error)
 /*
  * Interrupts handler (main routine of the driver)
  */
-void aha152x_intr(int irqno, struct pt_regs * regs)
+void aha152x_intr(int irqno, void *dev_id, struct pt_regs * regs)
 {
   struct Scsi_Host *shpnt = aha152x_host[irqno-IRQ_MIN];
   unsigned int flags;

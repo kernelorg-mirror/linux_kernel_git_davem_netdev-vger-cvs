@@ -104,12 +104,6 @@
  
 /*
  * $Log: t128.c,v $
- * Revision 1.2  1996/01/03 03:44:31  davem
- * merge to 1.3.53
- *
- * Revision 1.1.1.1  1995/10/27 00:46:33  davem
- * Linux 1.3.36 src without Sparc files
- *
  */
 
 #include <asm/system.h>
@@ -251,7 +245,7 @@ int t128_detect(Scsi_Host_Template * tpnt) {
 	    instance->irq = NCR5380_probe_irq(instance, T128_IRQS);
 
 	if (instance->irq != IRQ_NONE) 
-	    if (request_irq(instance->irq, t128_intr, SA_INTERRUPT, "t128")) {
+	    if (request_irq(instance->irq, t128_intr, SA_INTERRUPT, "t128", NULL)) {
 		printk("scsi%d : IRQ%d not free, interrupts disabled\n", 
 		    instance->host_no, instance->irq);
 		instance->irq = IRQ_NONE;

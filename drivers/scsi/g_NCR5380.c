@@ -53,13 +53,7 @@
  */
  
 /*
- * $Log: g_NCR5380.c,v $
- * Revision 1.2  1996/01/03 03:43:42  davem
- * merge to 1.3.53
- *
- * Revision 1.1.1.1  1995/10/27 00:46:33  davem
- * Linux 1.3.36 src without Sparc files
- *
+ * $Log: generic_NCR5380.c,v $
  */
 
 #define AUTOPROBE_IRQ
@@ -217,7 +211,7 @@ int generic_NCR5380_detect(Scsi_Host_Template * tpnt) {
 	    instance->irq = NCR5380_probe_irq(instance, 0xffff);
 
 	if (instance->irq != IRQ_NONE) 
-	    if (request_irq(instance->irq, generic_NCR5380_intr, SA_INTERRUPT, "NCR5380")) {
+	    if (request_irq(instance->irq, generic_NCR5380_intr, SA_INTERRUPT, "NCR5380", NULL)) {
 		printk("scsi%d : IRQ%d not free, interrupts disabled\n", 
 		    instance->host_no, instance->irq);
 		instance->irq = IRQ_NONE;
@@ -255,7 +249,7 @@ int generic_NCR5380_release_resources(struct Scsi_Host * instance)
 
     NCR5380_setup(instance);
 
-    free_irq(instance->irq);
+    free_irq(instance->irq, NULL);
 
 	return 0;
 }
