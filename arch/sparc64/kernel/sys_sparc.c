@@ -1,4 +1,4 @@
-/* $Id: sys_sparc.c,v 1.17 1998-06-16 04:37:06 davem Exp $
+/* $Id: sys_sparc.c,v 1.18 1998-07-15 03:46:13 davem Exp $
  * linux/arch/sparc64/kernel/sys_sparc.c
  *
  * This file contains various random system calls that
@@ -40,15 +40,9 @@ asmlinkage unsigned long sparc_brk(unsigned long brk)
 {
 	unsigned long ret;
 
-	lock_kernel();
-	if(brk >= 0x80000000000UL) {	/* VM hole */
-		ret = current->mm->brk;
-		goto out;
-	}
-	ret = sys_brk(brk);
-out:
-	unlock_kernel();
-	return ret;
+	if(brk >= 0x80000000000UL)	/* VM hole */
+		return current->mm->brk;
+	return sys_brk(brk);
 }
 
 /*
