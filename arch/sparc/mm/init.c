@@ -23,8 +23,6 @@
 #include <asm/pgtable.h>
 #include <asm/vaddrs.h>
 
-extern void scsi_mem_init(unsigned long);
-extern void sound_mem_init(void);
 extern void die_if_kernel(char *,struct pt_regs *,long);
 extern void show_net_buffers(void);
 
@@ -166,7 +164,6 @@ extern void srmmu_test_wp(void);
 void mem_init(unsigned long start_mem, unsigned long end_mem)
 {
 	int codepages = 0;
-	int reservedpages = 0;
 	int datapages = 0;
 	unsigned long tmp2, addr;
 	int flags;
@@ -188,6 +185,7 @@ void mem_init(unsigned long start_mem, unsigned long end_mem)
 			unsigned long phys_addr = (addr - PAGE_OFFSET);
 			unsigned long base = sp_banks[tmp2].base_addr;
 			unsigned long limit = base + sp_banks[tmp2].num_bytes;
+
 			if((phys_addr >= base) && (phys_addr < limit) &&
 			   ((phys_addr + PAGE_SIZE) < limit))
 				mem_map[MAP_NR(addr)] = 0;
@@ -199,8 +197,6 @@ void mem_init(unsigned long start_mem, unsigned long end_mem)
 				codepages++;
 			else if(addr < start_mem)
 				datapages++;
-			else
-				reservedpages++;
 			continue;
 		}
 		mem_map[MAP_NR(addr)] = 1;
@@ -212,11 +208,9 @@ void mem_init(unsigned long start_mem, unsigned long end_mem)
 
 	tmp2 = nr_free_pages << PAGE_SHIFT;
 
-	printk("Memory: %luk/%luk available (%dk kernel code, %dk reserved, %dk data)\n",
+	printk("Memory: %luk available (%dk kernel code, %dk data)\n",
 	       tmp2 >> 10,
-	       (high_memory - PAGE_OFFSET) >> 10,
 	       codepages << (PAGE_SHIFT-10),
-	       reservedpages << (PAGE_SHIFT-10),
 	       datapages << (PAGE_SHIFT-10));
 
 /* Heh, test write protection just like the i386, this is bogus but it is
