@@ -1,8 +1,8 @@
 /* string.h: External definitions for optimized assembly string
-             routines for the Linux Kernel.
-
-   Copyright (C) 1994 David S. Miller (davem@caip.rutgers.edu)
-*/
+ *           routines for the Linux Kernel.
+ *
+ * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
+ */
 
 extern __inline__ size_t strlen(const char * str)
 {
