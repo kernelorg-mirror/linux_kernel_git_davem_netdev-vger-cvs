@@ -2,9 +2,12 @@
  *
  * Copyright (C) 1995 Peter Zaitcev (zaitcev@lab.ipmce.su)
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
+ * Copyright (C) 1995 Miguel de Icaza (miguel@nuclecu.unam.mx)
  *
  * Added font loading Nov/21, Miguel de Icaza (miguel@nuclecu.unam.mx)
- * Added render_screen and faster scrolling Nov/27, Miguel de Icaza
+ * Added render_screen and faster scrolling Nov/27, miguel
+ * Added console palette code for cg6 Dec/13, miguel
+ * Added generic frame buffer support Dec/14, miguel
  */
 
 /* Much of this driver is derived from the DEC TGA driver by
@@ -16,6 +19,10 @@
  * remainer routines end up calling software library routines
  * since not all Sparcs have the hardware to do it.
  */
+
+/* Temptative, should register it properly, but the scrdrv project uses this */
+#define GRAPHDEV_MAJOR 8
+#define FRAME_BUFFERS 1
 
 #include <linux/sched.h>
 #include <linux/timer.h>
@@ -33,9 +40,14 @@
 
 #include <asm/system.h>
 #include <asm/segment.h>
+#include <asm/page.h>
+#include <asm/pgtable.h>
 #include <asm/bitops.h>
 #include <asm/oplib.h>
 #include <asm/sbus.h>
+#include <asm/fbio.h>
+#include <asm/io.h>
+#include <asm/pgtsun4c.h>	/* for the sun4c_nocache */
 
 #include "kbd_kern.h"
 #include "vt_kern.h"
@@ -60,13 +72,28 @@ extern unsigned char vga_font[];
  */
 
 /* The following variables describe a Sparc console. */
-char con_name[40];                    /* From the PROM */
-int con_depth, con_width, con_height; /* Screen dimensions and color depth. */
-int con_linebytes;
-int con_bstride, con_istride;         /* Bytes/Ints per character line. */
-unsigned char *con_fb_base;           /* Base address of first line. */
 
-enum sparc_cons { BWTWO, CGTHREE, CGSIX, CGFOURTEEN, NO_CONS } con_type;
+/* From the PROM */
+static char con_name[40];
+
+/* Screen dimensions and color depth. */
+static int con_depth, con_width, con_height, con_type;
+
+static int con_linebytes;
+
+/* Base address of first line. */
+static unsigned char *con_fb_base;
+static long con_phys;
+
+/* Do we have a frame buffer installed? */
+static have_fb_support;
+
+/* Functions used by the SPARC dependant console code
+ * to perform the set_palette and restore_palette functions
+ */
+static void (*set_palette_fn)(void);
+static void (*restore_palette)(void);
+
 
 /* Our screen looks like at 1152 X 900:
  *
@@ -134,10 +161,23 @@ enum sparc_cons { BWTWO, CGTHREE, CGSIX, CGFOURTEEN, NO_CONS } con_type;
         (((BIGCOLOR_FBUF_TOP_SKIP) + (((cindex)>>7) * BIGCOLOR_ONE_ROW)) + \
 	 ((BIGCOLOR_NICE_X_MARGIN) + (((cindex)&127) << 3)))
 
-/* Getting there... */
+
+/* Call the frame buffer routine for setting the palette */
 void
 set_palette (void)
 {
+	if (console_blanked || vt_cons [fg_console]->vc_mode == KD_GRAPHICS)
+		return;
+	if (set_palette_fn)
+		(*set_palette_fn)();
+}
+
+/* Called when returning to prom */
+void
+console_restore_palette (void)
+{
+        if (restore_palette)
+	        (*restore_palette) ();
 }
 
 void
@@ -297,7 +337,7 @@ con_type_init(unsigned long kmem_start, const char **display_desc)
 {
 	extern int serial_console;
 
-        can_do_color = (con_type != BWTWO);
+        can_do_color = (con_type != FBTYPE_SUN2BW);
 
 	if (!serial_console) {
 		/* If we fall back to PROM than our output have to remain readable. */
@@ -354,7 +394,7 @@ int
 set_get_font(char * arg, int set, int ch512)
 {
 	int error, i, line;
-	
+
 	if (!arg)
 		return -EINVAL;
 	error = verify_area (set ? VERIFY_READ : VERIFY_WRITE, (void *) arg,
@@ -373,8 +413,11 @@ set_get_font(char * arg, int set, int ch512)
 
 	/* set the font */
 	for (i = 0; i < 256; i++)
-		for (line = 0; line < CHAR_HEIGHT; line++)
-			vga_font [i*CHAR_HEIGHT + line] = ~(get_user (arg + (i * 32 + line)));
+		for (line = 0; line < CHAR_HEIGHT; line++){
+			vga_font [i*CHAR_HEIGHT + line] = (get_user (arg + (i * 32 + line)));
+			if (con_depth == 1)
+				vga_font [i*CHAR_HEIGHT + line] = vga_font [i*CHAR_HEIGHT + line];
+		}
 	return 0;
 }
 
@@ -447,17 +490,304 @@ void vesa_powerdown(void)
 {
 }
 
+/* Array holding the information for the frame buffers */
+typedef struct {
+	void   *fbcolor;	/* per frame color data */
+	long   base;		/* frame buffer base    */
+	struct fbtype type;	/* frame buffer type    */
+	long   (*mmap)(struct inode *, struct file *, struct vm_area_struct *, long fb_base, void *);
+	void   (*loadcmap)(void *this, int index, int count);
+} fbinfo_t;
+
+static int fb_opened [FRAME_BUFFERS];
+static fbinfo_t fbinfo [FRAME_BUFFERS];
+
+/* We need to keep a copy of the color map to answer ioctl requests */
+static union {
+	unsigned char   map[256][3];    /* reasonable way to access */
+        unsigned int    raw[256*3/4];   /* hardware wants it like this */
+} color_map;
+
+static int
+fb_open (struct inode * inode, struct file * file)
+{
+	int minor = MINOR (inode->i_rdev);
+
+	if (minor >= FRAME_BUFFERS)
+		return -EBADF;
+	if (fb_opened [minor])
+		return -EBUSY;
+	fb_opened [minor]++;
+	return 0;
+}
+
+static void
+fb_close (struct inode * inode, struct file *filp)
+{
+	int minor = MINOR(inode->i_rdev);
+	
+	if (minor >= FRAME_BUFFERS)
+		return;
+	if (fb_opened [minor])
+		fb_opened [minor] = 0;
+	return;
+}
+
+static int
+fb_ioctl (struct inode *inode, struct file *file, unsigned int cmd, unsigned long arg)
+{
+	int minor = MINOR (inode->i_rdev);
+	fbinfo_t *fb;
+	struct fbcmap *cmap;
+	int i;
+	
+	if (minor >= FRAME_BUFFERS)
+		return -EBADF;
+	fb = &fbinfo [minor];
+	
+	switch (cmd){
+	case FBIOGTYPE:		/* return frame buffer type */
+		i = verify_area (VERIFY_WRITE, (void *) arg, sizeof (struct fbtype));
+		if (i) return i;
+		*(struct fbtype *)arg = (fb->type);
+		break;
+
+	case FBIOPUTCMAP: {	/* load color map entries */
+		char *rp, *gp, *bp;
+
+		if (!fb->loadcmap)
+			return -EINVAL;
+		i = verify_area (VERIFY_READ, (void *) arg, sizeof (struct fbcmap));
+		if (i) return i;
+		cmap = (struct fbcmap *) arg;
+		i = verify_area (VERIFY_READ, rp = cmap->red, cmap->count);
+		if (i) return i;
+		i = verify_area (VERIFY_READ, gp = cmap->green, cmap->count);
+		if (i) return i;
+		i = verify_area (VERIFY_READ, bp = cmap->blue, cmap->count);
+		if (i) return i;
+
+		for (i = 0; i < cmap->count; i++){
+			color_map.map [i][0] = *rp++;
+			color_map.map [i][1] = *gp++;
+			color_map.map [i][2] = *bp++;
+		}
+		(*fb->loadcmap)(fb, cmap->index, cmap->count);
+                break;			
+	}
+
+	default:
+		printk ("[[FBIO: %8.8x]]\n", cmd);
+		return -1;
+	}
+	return 0;
+}
+
+static int
+fb_mmap (struct inode *inode, struct file *file, struct vm_area_struct *vma)
+{
+	int minor = MINOR (inode->i_rdev);
+	fbinfo_t *fb;
+
+	if (minor >= FRAME_BUFFERS)
+		return -ENXIO;
+	fb = &fbinfo [minor];
+
+	if (fb->mmap)
+		return (*fb->mmap)(inode, file, vma, fb->base, fb);
+	else
+		return -ENXIO;
+}
+
+static struct file_operations graphdev_fops =
+{
+	NULL,			/* lseek */
+	NULL,			/* read */
+	NULL,			/* write */
+	NULL,			/* readdir */
+	NULL,			/* select */
+	fb_ioctl,
+	fb_mmap,
+	fb_open,		/* open */
+	fb_close,		/* close */
+};
+
+/* CG6 support code */
+
+/* Offset of interesting structures in the OBIO space */
+#define CG6_BROOKTREE_OFFSET 0x200000
+
+struct bt_regs {
+	unsigned int  addr;	/* address register */
+	unsigned int  color_map; /* color map */
+	unsigned int  control;	/* control register */
+	unsigned int  cursor;	/* cursor map register */
+};
+
+static void
+cg6_restore_palette (void)
+{
+	volatile struct bt_regs *bt;
+
+	bt = (struct bt_regs *) fbinfo [0].fbcolor;
+	bt->addr = 0;
+	bt->color_map = 0xffffffff;
+	bt->color_map = 0xffffffff;
+	bt->color_map = 0xffffffff;
+}
+
+static void
+cg6_set_palette (void)
+{
+	int i, j;
+	int *k;
+	volatile struct bt_regs *bt;
+
+	bt = (struct bt_regs *) fbinfo [0].fbcolor;
+
+	/* First keep color_map with the palette colors */
+	for (i = 0; i < 16; i++){
+		j = color_table [i];
+		color_map.map [i][0] = default_red [j];
+		color_map.map [i][1] = default_grn [j];
+		color_map.map [i][2] = default_blu [j];
+	}
+	/* Now, load the palette into the cg6 */
+	k = (int *) &color_map.raw [0];
+
+	bt->addr = 0;
+	/* Load our 16 colors */
+	for (i = 0; i < (16*3)/4; i++, k++){
+		j = *k;
+		bt->color_map = j;
+		bt->color_map = j << 8;
+		bt->color_map = j << 16;
+		bt->color_map = j << 24;
+	}
+}
+
+/* Ugh: X wants to mmap a bunch of cute stuff at the same time :-( */
+/* So, we just mmap the things that are being asked for */
+
+static long
+cg6_mmap (struct inode *inode, struct file *file, struct vm_area_struct *vma, long base, void *xx)
+{
+	unsigned int size, page, r, map_size, inc;
+	fbinfo_t *fb = (fbinfo_t *) xx;
+	pgprot_t old;
+	
+	size = vma->vm_end - vma->vm_start;
+	printk ("MMAP: cg6, [%8.8x, %8.8x] -> %d\n", vma->vm_start,
+		vma->vm_offset, size);
+
+        if (vma->vm_offset & ~PAGE_MASK)
+                return -ENXIO;
+	
+	printk ("BASE=0x%8.8x\n", (long ) base);
+
+	old = vma->vm_page_prot;
+
+	pgprot_val(vma->vm_page_prot) = (_SUN4C_PAGE_NOCACHE | _SUN4C_PAGE_IO
+					  | _SUN4C_PAGE_VALID | _SUN4C_PAGE_WRITE) | VM_SHM;
+	
+	/* Each page, see which map applies */
+	for (page = 0; page < size; ){
+		switch (vma->vm_offset+page){
+		case CG6_TEC:
+		case CG6_FBC:
+		case CG6_FHC:
+		case CG6_THC:
+		case CG6_ROM:
+		case CG6_BTREGS:
+		case CG6_DHC:
+			page += PAGE_SIZE;
+			break;
+
+		case CG6_RAM:
+			map_size = size-page;
+			inc = ((long)con_fb_base) - CG6_RAM;
+			if (map_size > fb->type.fb_size){
+				map_size = fb->type.fb_size;
+				printk ("CG6_RAM: Had to shrink the mmap\n");
+			}
+			r = remap_page_range (vma->vm_start+page,
+					      vma->vm_offset+page-CG6_RAM+(long) 0xc800000,
+					      map_size, vma->vm_page_prot);
+			if (r) return -EAGAIN;
+			r = sys_mlock (vma->vm_start+page, map_size);
+			printk ("MLOCK->%d\n", r);
+			printk ("         CG6_RAM: %8.8x, inc=%d\n", con_fb_base, inc);
+			printk ("         CG6_RAM: Mapping OBIO:%8.8x->%8.8x for %d\n",
+				vma->vm_start+page, vma->vm_offset+page+inc, map_size);
+			printk ("         CG6_RAM: Mapped %d bytes, page = %d\n", map_size, page);
+			page += map_size;
+			break;
+		default:
+			page += PAGE_SIZE;
+		}
+	}
+        vma->vm_inode = inode;
+        inode->i_count++;
+        return 0;
+}
+
+void cg6_loadcmap (void *fbinfo, int index, int count)
+{
+	fbinfo_t *fb = (fbinfo_t *) fbinfo;
+	struct bt_regs *bt = (struct bt_regs *) fb->fbcolor;
+	int i;
+	
+	bt->addr = index << 24;
+	for (i = 0; i < count; i++){
+		bt->color_map = color_map.map [i+index][0] << 24;
+		bt->color_map = color_map.map [i+index][1] << 24;
+		bt->color_map = color_map.map [i+index][2] << 24;
+	}
+}
+
+static void
+cg6_setup (int slot)
+{
+	struct linux_sbus *bus;
+	struct linux_sbus_device *sdev = 0;
+	long cg6;
+
+	/* Should be moved to the probe routine for multiple adapters */
+	for_each_sbus (bus){
+		for_each_sbusdev (sdev, bus){
+			if (!strcmp (sdev->prom_name, "cgsix"))
+				break;
+		}
+	}
+	cg6 = (long) sdev->reg_addrs [0].phys_addr;
+
+	/* Fill in parameters we left out */
+	fbinfo [slot].type.fb_cmsize = 256;
+	fbinfo [slot].mmap = cg6_mmap;
+	fbinfo [slot].loadcmap = cg6_loadcmap;
+	
+	/* Map the Brooktree registers */
+	fbinfo [slot].fbcolor = sparc_alloc_io ((void *) cg6+CG6_BROOKTREE_OFFSET, 0,
+	    sizeof (struct bt_regs),"cgsix_dac", 0, 0);
+
+	if (!slot){
+		set_palette_fn  = cg6_set_palette;
+		restore_palette = cg6_restore_palette;
+	}
+}
+
 static int
 sparc_console_probe(void)
 {
 	int propl, con_node, i;
 	struct linux_sbus_device *sbdp;
 
+	/* XXX The detection code needs to support multiple video cards in one system */
 	con_node = 0;
 	switch(prom_vers) {
 	case PROM_V0:
 		/* V0 proms are at sun4c only. Can skip many checks. */
-		con_type = NO_CONS;
+		con_type = FBTYPE_NOTYPE;
 		if(SBus_chain == 0) {
 			prom_printf("SBUS chain is NULL, bailing out...\n");
 			prom_halt();
@@ -468,46 +798,54 @@ sparc_console_probe(void)
 			/* If no "address" than it is not the PROM console. */
 			if(sbdp->num_vaddrs) {
 				if(!strncmp(sbdp->prom_name, "cgsix", 5)) {
-					con_type = CGSIX;
+					con_type = FBTYPE_SUNFAST_COLOR;
 					break;
 				} else if(!strncmp(sbdp->prom_name, "cgthree", 7)) {
-					con_type = CGTHREE;
+					con_type = FBTYPE_SUN3COLOR;
 					break;
 				} else if (!strncmp(sbdp->prom_name, "bwtwo", 5)) {
-					con_type = BWTWO;
+					con_type = FBTYPE_SUN2BW;
 					break;
 				}
 			}
 		}
-		if(con_type == NO_CONS) return -1;
+		if(con_type == FBTYPE_NOTYPE) return -1;
 		con_fb_base = (unsigned char *) sbdp->sbus_vaddrs[0];
-		strncpy(con_name, sbdp->prom_name, 40);
+		printk ("console physically at: %8.8ux\n", sbdp->reg_addrs [0].phys_addr);
+		strncpy(con_name, sbdp->prom_name, sizeof (con_name));
 		break;
 	case PROM_V2:
 	case PROM_V3:
 	case PROM_P1275:
+		for_each_sbusdev(sbdp, SBus_chain) {
+			if (!sbdp->num_vaddrs)
+				continue;
+			printk ("Got: %s\n", sbdp->prom_name);
+			printk ("V2: console physically at: %8.8x\n", con_phys = sbdp->reg_addrs [0].phys_addr);
+			break;
+		}
 		con_node = (*romvec->pv_v2devops.v2_inst2pkg)
 			(*romvec->pv_v2bootargs.fd_stdout);
 		/*
 		 * Determine the type of hardware accelerator.
 		 */
-		propl = prom_getproperty(con_node, "emulation", con_name, 40);
-		if (propl < 0 || propl >= 40) {
+		propl = prom_getproperty(con_node, "emulation", con_name, sizeof (con_name));
+		if (propl < 0 || propl >= sizeof (con_name)) {
 			/* Early cg3s had no "emulation". */
-			propl = prom_getproperty(con_node, "name", con_name, 40);
+			propl = prom_getproperty(con_node, "name", con_name, sizeof (con_name));
 			if (propl < 0) {
 				prom_printf("console: no device name!!\n");
 				return -1;
 			}
 		}
-		if(!strncmp(con_name, "cgsix", 40)) {
-			con_type = CGSIX;
-		} else if(!strncmp(con_name, "cgthree", 40)) {
-			con_type = CGTHREE;
-		} else if(!strncmp(con_name, "cgfourteen", 40)) {
-			con_type = CGFOURTEEN;
-		} else if(!strncmp(con_name, "bwtwo", 40)) {
-			con_type = BWTWO;
+		if(!strncmp(con_name, "cgsix", sizeof (con_name))) {
+			con_type = FBTYPE_SUNFAST_COLOR;
+		} else if(!strncmp(con_name, "cgthree", sizeof (con_name))) {
+			con_type = FBTYPE_SUN3COLOR;
+		} else if(!strncmp(con_name, "cgfourteen", sizeof (con_name))) {
+			con_type = FBTYPE_MDICOLOR;
+		} else if(!strncmp(con_name, "bwtwo", sizeof (con_name))) {
+			con_type = FBTYPE_SUN2BW;
 		} else {
 			prom_printf("console: \"%s\" is unsupported\n", con_name);
 			return -1;
@@ -515,6 +853,7 @@ sparc_console_probe(void)
 
 		propl = prom_getproperty(con_node, "address",
 					 (char *) &con_fb_base, 4);
+		printk ("Virtually at: %8.8x\n", con_fb_base);
 		if (propl != 4) {
 			prom_printf("console: \"address\" is missing\n");
 			return -1;
@@ -526,7 +865,7 @@ sparc_console_probe(void)
 
 	con_linebytes = prom_getintdefault(con_node, "linebytes", 1152);
 	con_width = prom_getintdefault(con_node, "width", 1152);
-	if (con_type == BWTWO) {
+	if (con_type == FBTYPE_SUN2BW) {
 		con_depth = 1;
 	} else {
 		con_depth = 8;
@@ -548,10 +887,36 @@ sparc_console_probe(void)
 			prom_printf("Tell davem@caip.rutgers.edu, bailing out...\n");
 			prom_halt();
 		}
-	/* Negate the font table so we have white on black */
-	for(i=0; i<(16 * 256); i++)
-		vga_font[i] = ~vga_font[i];
+	/* Negate the font table on 1 bit depth cards so we have white on black */
+	if (con_depth == 1)
+		for(i=0; i<(16 * 256); i++)
+			vga_font[i] = ~vga_font[i];
 
+	have_fb_support = 1;
+
+	/* Fill in common fb information */
+	fbinfo [0].type.fb_type   = FBTYPE_SUNFAST_COLOR;
+	fbinfo [0].type.fb_height = con_height - 100;
+	fbinfo [0].type.fb_width  = con_width - 100;
+	fbinfo [0].type.fb_depth  = con_depth;
+	fbinfo [0].type.fb_size   = (con_linebytes  - 100) * (con_height - 100);
+	fbinfo [0].base = (long) con_fb_base;
+
+	/* Per card setup */
+	switch (con_type){
+	case FBTYPE_SUNFAST_COLOR:
+		cg6_setup (0);
+		break;
+	default:
+		have_fb_support = 0;
+		break;
+	}
+
+	/* Register the frame buffer device */
+	if (register_chrdev (GRAPHDEV_MAJOR, "graphics", &graphdev_fops)){
+		printk ("Could not register graphics device\n");
+		return -EIO;
+	}
 	return 0; /* success */
 }
 
@@ -559,7 +924,6 @@ void
 sun_clear_screen(void)
 {
 	register int i, j;
-
 
 	if(con_depth == 1) { /* 1-plane at 1152 X 900 */
 		register unsigned char *dst;
@@ -572,13 +936,13 @@ sun_clear_screen(void)
 		dst = (unsigned long *) con_fb_base;
 		for(i=0; i < COLOR_SCREEN_HEIGHT; i++, dst+=COLOR_INTS_PER_LINE)
 			for(j=0; j < COLOR_INTS_PER_LINE; j++)
-				*(dst+j) = ~(0UL);
+				*(dst+j) = (0UL);
 	} else { /* 8-plane at 1152 X 900 */
 		register unsigned long *dst;
 		dst = (unsigned long *) con_fb_base;
 		for(i=0; i < BIGCOLOR_SCREEN_HEIGHT; i++, dst+=BIGCOLOR_INTS_PER_LINE)
 			for(j=0; j < BIGCOLOR_INTS_PER_LINE; j++)
-				*(dst+j) = ~(0UL);
+				*(dst+j) = (0UL);
 	}
 	/* also clear out the "shadow" screen memory */
 	memset((char *)video_mem_base, 0, (video_mem_term - video_mem_base));
@@ -669,6 +1033,7 @@ sun_blitc(unsigned int charattr, unsigned long addr)
 	} else { /* 8-plane at 1280x1024 */
 		register unsigned long *dst;
 		unsigned long fgmask, bgmask, data, rowbits, attrib;
+		
 		dst = (unsigned long *)(((unsigned long)con_fb_base) +
 					BIGCOLOR_FBUF_OFFSET(idx));
 		attrib = (charattr >> 8) & 0x0ff;
