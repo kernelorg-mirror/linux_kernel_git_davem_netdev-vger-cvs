@@ -17,7 +17,11 @@ struct vc_mode {
 #define VC_GETMODE	0x7667
 #define VC_SETMODE	0x7668
 #define VC_INQMODE	0x7669
-#define VC_POWERMODE	0x766a
+
+#define VC_SETCMAP      0x766a
+#define VC_GETCMAP      0x766b
+
+#define VC_POWERMODE	0x766c
 
 /* Values for the argument to the VC_POWERMODE ioctl */
 #define VC_POWERMODE_INQUIRY	(-1)
