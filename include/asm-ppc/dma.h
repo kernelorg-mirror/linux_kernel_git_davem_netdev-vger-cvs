@@ -42,13 +42,13 @@
 #if defined(CONFIG_CHRP)
 #define DMA_MODE_READ 0x44
 #define DMA_MODE_WRITE 0x48
-#defined ISA_DMA_THRESHOLD ~0L
+#define ISA_DMA_THRESHOLD ~0L
 #endif /* CONFIG_CHRP */
 
 #ifdef CONFIG_PMAC
 #define DMA_MODE_READ 1
 #define DMA_MODE_WRITE 2
-#defined ISA_DMA_THRESHOLD ~0L
+#define ISA_DMA_THRESHOLD ~0L
 #endif /* CONFIG_PMAC */
 
 #else
