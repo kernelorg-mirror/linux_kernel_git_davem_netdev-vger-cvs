@@ -253,7 +253,7 @@ static void dev_do_watchdog(unsigned long dummy)
 		struct device *dev = q->dev;
 		if (dev->tbusy && jiffies - q->tx_last > q->tx_timeo) {
 			printk(KERN_DEBUG "dev_watchdog: transmit on %s timed out, kicking...\n", dev->name);
-			qdisc_restart(q);
+			qdisc_restart(dev);
 		}
 	}
 	dev_watchdog.expires = jiffies + 5*HZ;
@@ -369,9 +369,9 @@ void dev_set_scheduler(struct device *dev, struct Qdisc *qdisc)
 */
 
 
-int qdisc_restart(struct Qdisc *q)
+int qdisc_restart(struct device *dev)
 {
-	struct device *dev = q->dev;
+	struct Qdisc *q = dev->qdisc;
 	struct sk_buff *skb;
 
 	skb = skb_dequeue(&q->failure_q);
@@ -403,7 +403,7 @@ void qdisc_run_queues(void)
 		struct Qdisc *q = (struct Qdisc*)h;
 		struct device *dev = q->dev;
 
-		while (!dev->tbusy && (res = qdisc_restart(q)) < 0)
+		while (!dev->tbusy && (res = qdisc_restart(dev)) < 0)
 			/* NOTHING */;
 
 		/* The explanation is necessary here.

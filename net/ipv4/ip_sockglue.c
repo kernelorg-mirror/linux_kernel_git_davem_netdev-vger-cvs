@@ -5,7 +5,7 @@
  *
  *		The IP to API glue.
  *		
- * Version:	$Id: ip_sockglue.c,v 1.27 1997-10-24 17:15:54 kuznet Exp $
+ * Version:	$Id: ip_sockglue.c,v 1.28 1997-11-17 17:36:08 kuznet Exp $
  *
  * Authors:	see ip.c
  *
@@ -420,7 +420,7 @@ int ip_setsockopt(struct sock *sk, int level, int optname, char *optval, int opt
 					return -EFAULT;
 			} else {
 				memset(&mreq, 0, sizeof(mreq));
-				if (copy_from_user(&mreq,optval,sizeof(mreq)))
+				if (copy_from_user(&mreq,optval,sizeof(struct ip_mreq)))
 					return -EFAULT; 
 			}
 

@@ -314,7 +314,7 @@ static void cbq_watchdog(unsigned long arg)
 
 	q->wd_timer.expires = 0;
 	q->wd_timer.function = NULL;
-	qdisc_wakeup(sch);
+	qdisc_wakeup(sch->dev);
 }
 
 static __inline__ void

@@ -129,7 +129,7 @@ static void tbf_watchdog(unsigned long arg)
 
 	q->wd_timer.function = NULL;
 
-	qdisc_wakeup(sch);
+	qdisc_wakeup(sch->dev);
 }
 
 

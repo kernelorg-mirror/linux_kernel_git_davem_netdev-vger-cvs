@@ -516,7 +516,7 @@ int dev_queue_xmit(struct sk_buff *skb)
 	if (q->enqueue) {
 		start_bh_atomic();
 		q->enqueue(skb, q);
-		qdisc_wakeup(q);
+		qdisc_wakeup(dev);
 		end_bh_atomic();
 		return 0;
 	}

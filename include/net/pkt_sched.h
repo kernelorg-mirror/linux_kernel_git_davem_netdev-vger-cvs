@@ -148,15 +148,17 @@ void qdisc_destroy(struct Qdisc *qdisc);
 int pktsched_init(void);
 
 void qdisc_run_queues(void);
-int qdisc_restart(struct Qdisc *q);
+int qdisc_restart(struct device *dev);
 
-extern __inline__ void qdisc_wakeup(struct Qdisc *q)
+extern __inline__ void qdisc_wakeup(struct device *dev)
 {
-	if (!q->dev->tbusy && qdisc_restart(q) && q->h.forw == NULL) {
-		q->h.forw = qdisc_head.forw;
-		qdisc_head.forw = &q->h;
+	if (!dev->tbusy) {
+		struct Qdisc *q = dev->qdisc;
+		if (qdisc_restart(dev) && q->h.forw == NULL) {
+			q->h.forw = qdisc_head.forw;
+			qdisc_head.forw = &q->h;
+		}
 	}
 }
-
 
 #endif
