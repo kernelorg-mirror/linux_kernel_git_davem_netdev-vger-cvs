@@ -1,4 +1,4 @@
-/* $Id: fault.c,v 1.33 1999-03-15 23:49:10 davem Exp $
+/* $Id: fault.c,v 1.34 1999-03-16 12:12:28 jj Exp $
  * arch/sparc64/mm/fault.c: Page fault handlers for the 64-bit Sparc.
  *
  * Copyright (C) 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -94,10 +94,12 @@ void unhandled_fault(unsigned long address, struct task_struct *tsk,
 /* #define DEBUG_EXCEPTIONS */
 /* #define DEBUG_LOCKUPS */
 
+/* #define INSN_VPTE_LOOKUP */
+
 static inline u32 get_user_insn(unsigned long tpc)
 {
 	u32 insn;
-#if 1
+#ifndef INSN_VPTE_LOOKUP
 	pgd_t *pgdp = pgd_offset(current->mm, tpc);
 	pmd_t *pmdp;
 	pte_t *ptep;
@@ -173,6 +175,9 @@ asmlinkage void do_sparc64_fault(struct pt_regs *regs, unsigned long address, in
 	vma = find_vma(mm, address);
 	if(!vma)
 		goto bad_area;
+#ifndef INSN_VPTE_LOOKUP
+	write &= 0xf;
+#else
 	if (write & 0x10) {
 		write = 0;
 		if((vma->vm_flags & VM_WRITE)) {
@@ -184,6 +189,7 @@ asmlinkage void do_sparc64_fault(struct pt_regs *regs, unsigned long address, in
 				write = 1;
 		}
 	}
+#endif
 	if(vma->vm_start <= address)
 		goto good_area;
 	if(!(vma->vm_flags & VM_GROWSDOWN))
