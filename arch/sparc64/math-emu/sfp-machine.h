@@ -124,10 +124,10 @@
 #include <asm/byteorder.h>
 
 #define add_ssaaaa(sh, sl, ah, al, bh, bl) 						\
-  __asm__ ("addxcc %4,%5,%1
-  	    addx %2,%3,%0
+  __asm__ ("addcc %4,%5,%1
+  	    add %2,%3,%0
   	    bcs,a,pn %%xcc, 1f
-  	    addx %0, 1, %0
+  	    add %0, 1, %0
   	    1:"										\
 	   : "=r" ((UDItype)(sh)),				      			\
 	     "=&r" ((UDItype)(sl))				      			\
@@ -138,10 +138,10 @@
 	   : "cc")
 	   
 #define sub_ddmmss(sh, sl, ah, al, bh, bl) 						\
-  __asm__ ("subxcc %4,%5,%1
-  	    subx %2,%3,%0
+  __asm__ ("subcc %4,%5,%1
+  	    sub %2,%3,%0
   	    bcs,a,pn %%xcc, 1f
-  	    subx %0, 1, %0
+  	    sub %0, 1, %0
   	    1:"										\
 	   : "=r" ((UDItype)(sh)),				      			\
 	     "=&r" ((UDItype)(sl))				      			\
@@ -162,11 +162,11 @@
   		    srl %2,0,%5
   		    mulx %4,%5,%5
   		    srlx %2,32,%4
-  		    addx %5,%6,%6
+  		    add %5,%6,%6
   		    srlx %3,32,%5
   		    mulx %4,%5,%4
   		    srlx %6,32,%5
-  		    addx %4,%5,%0"							\
+  		    add %4,%5,%0"							\
 	   : "=r" ((UDItype)(wh)),				      			\
 	     "=&r" ((UDItype)(wl))				      			\
 	   : "r" ((UDItype)(u)),				     			\
