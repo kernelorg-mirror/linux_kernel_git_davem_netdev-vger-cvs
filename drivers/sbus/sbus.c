@@ -1,4 +1,4 @@
-/* $Id: sbus.c,v 1.70 1998-08-10 09:08:28 jj Exp $
+/* $Id: sbus.c,v 1.71 1998-09-01 07:24:30 jj Exp $
  * sbus.c:  SBus support routines.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -9,6 +9,7 @@
 #include <linux/config.h>
 #include <linux/init.h>
 #include <linux/malloc.h>
+#include <linux/pci.h>
 
 #include <asm/system.h>
 #include <asm/sbus.h>
@@ -257,7 +258,10 @@ __initfunc(void sbus_init(void))
 		nd = prom_searchsiblings(topnd, "sbus");
 		if(nd == 0) {
 #ifdef CONFIG_PCI
-			/* printk("SBUS: No SBUS's found.\n"); */
+			if (!pcibios_present()) {	
+				prom_printf("Neither SBUS nor PCI found.\n");
+				prom_halt();
+			}
 			return;
 #else
 			prom_printf("YEEE, UltraSparc sbus not found\n");
