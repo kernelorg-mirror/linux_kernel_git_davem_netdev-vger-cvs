@@ -5,7 +5,7 @@
  *
  *		PACKET - implements raw packet sockets.
  *
- * Version:	$Id: af_packet.c,v 1.41 2000-08-10 01:21:14 davem Exp $
+ * Version:	$Id: af_packet.c,v 1.42 2000-08-29 03:44:56 davem Exp $
  *
  * Authors:	Ross Biro, <bir7@leland.Stanford.Edu>
  *		Fred N. van Kempen, <waltje@uWalt.NL.Mugnet.ORG>
@@ -1585,7 +1585,7 @@ static void free_pg_vec(unsigned long *pg_vec, unsigned order, unsigned len)
 
 			pend = virt_to_page(pg_vec[i] + (PAGE_SIZE << order) - 1);
 			for (page = virt_to_page(pg_vec[i]); page <= pend; page++)
-				clear_bit(PG_reserved, &page->flags);
+				ClearPageReserved(page);
 			free_pages(pg_vec[i], order);
 		}
 	}
@@ -1640,7 +1640,7 @@ static int packet_set_ring(struct sock *sk, struct tpacket_req *req, int closing
 
 			pend = virt_to_page(pg_vec[i] + (PAGE_SIZE << order) - 1);
 			for (page = virt_to_page(pg_vec[i]); page <= pend; page++)
-				set_bit(PG_reserved, &page->flags);
+				SetPageReserved(page);
 		}
 		/* Page vector is allocated */
 
