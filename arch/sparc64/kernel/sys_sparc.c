@@ -1,4 +1,4 @@
-/* $Id: sys_sparc.c,v 1.5 1997-09-03 12:29:05 jj Exp $
+/* $Id: sys_sparc.c,v 1.6 1997-09-09 06:35:46 davem Exp $
  * linux/arch/sparc64/kernel/sys_sparc.c
  *
  * This file contains various random system calls that
@@ -16,6 +16,7 @@
 #include <linux/shm.h>
 #include <linux/stat.h>
 #include <linux/mman.h>
+#include <linux/utsname.h>
 #include <linux/smp.h>
 #include <linux/smp_lock.h>
 
@@ -252,6 +253,19 @@ sparc_sigaction (int signum, const struct sigaction *action, struct sigaction *o
 		check_pending(signum);
 		spin_unlock_irq(&current->sig->siglock);
 	}
+	return 0;
+}
+
+asmlinkage int sys_getdomainname(char *name, int len)
+{
+        int nlen = strlen(system_utsname.domainname);
+
+        if (nlen < len)
+                len = nlen;
+	if(len > __NEW_UTS_LEN)
+		return -EFAULT;
+	if(copy_to_user(name, system_utsname.domainname, len))
+		return -EFAULT;
 	return 0;
 }
 
