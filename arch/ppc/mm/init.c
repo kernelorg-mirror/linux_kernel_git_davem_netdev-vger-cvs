@@ -400,9 +400,6 @@ void show_mem(void)
 
 		printk("\n");
 	}
-#ifdef MAP_RAM_WITH_SEGREGS
-printk("ram mapped with segregs\n");	
-#endif	
 }
 
 extern unsigned long free_area_init(unsigned long, unsigned long);
@@ -761,6 +758,35 @@ static void mapin_ram()
 
     if ( _machine == _MACH_Pmac )
     {
+#ifndef MAP_RAM_WITH_SEGREGS     /* don't need to do it twice */
+	    /* map in ram not covered by bats with seg regs by skipping*/
+	    if ( _get_PVR() == 1 )
+	    {
+		    /* map ram > 16M here*/
+	    }
+	    /*
+	     * should only map io areas here, or setup bats 0,1 to map io
+	     * areas in MMU_init() instead which would be even better -- Cort
+	     */
+	    v = KERNELBASE;
+	    for (i = 0; i < phys_mem.n_regions; ++i) {
+		    p = phys_mem.regions[i].address;
+		    for (s = 0; s < phys_mem.regions[i].size; s += PAGE_SIZE) {
+			    f = _PAGE_PRESENT | _PAGE_ACCESSED;
+			    if ((char *) v < _stext || (char *) v >= etext)
+				    f |= _PAGE_RW | _PAGE_DIRTY | _PAGE_HWWRITE;
+			    else
+				    /* On the powerpc, no user access forces R/W kernel access */
+				    f |= _PAGE_USER;
+			    map_page(&init_task, v, p, f);
+			    v += PAGE_SIZE;
+			    p += PAGE_SIZE;
+		    }
+	    }	    
+#else
+	    /*
+	     * Map all of ram with the segregs -- Cort
+	     */
 	    v = KERNELBASE;
 	    for (i = 0; i < phys_mem.n_regions; ++i) {
 		    p = phys_mem.regions[i].address;
@@ -776,6 +802,7 @@ static void mapin_ram()
 			    p += PAGE_SIZE;
 		    }
 	    }
+#endif	    
     }
     else /* prep or chrp */
     {
