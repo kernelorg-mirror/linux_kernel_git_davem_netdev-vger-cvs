@@ -1,4 +1,4 @@
-/*  $Id: atyfb.c,v 1.81 1998/10/14 16:45:38 ecd Exp $
+/*  $Id: atyfb.c,v 1.82 1998/10/15 14:46:10 geert Exp $
  *  linux/drivers/video/atyfb.c -- Frame buffer device for ATI Mach64
  *
  *	Copyright (C) 1997-1998  Geert Uytterhoeven
@@ -2873,8 +2873,7 @@ __initfunc(void atyfb_init(void))
 		T = 2 * Q * 14318 / M;
 		/* printk("atyfb: T: %d\n", T); */
 
-		default_var.pixclock =
-			((1000000000000ULL / v_total) * 1000) / (T * h_total);
+		default_var.pixclock = 1000000000 / T;
 		/* printk("atyfb: pixclock: %d\n", default_var.pixclock); */
 	    }
 
