@@ -1,4 +1,4 @@
-/* $Id: checksum.h,v 1.12 1996-03-18 12:22:48 davem Exp $ */
+/* $Id: checksum.h,v 1.13 1996-04-18 03:30:19 davem Exp $ */
 #ifndef __SPARC_CHECKSUM_H
 #define __SPARC_CHECKSUM_H
 
@@ -25,10 +25,10 @@ extern inline unsigned short csum_tcpudp_magic(unsigned long saddr,
 					       unsigned int sum)
 {
 	__asm__ __volatile__("
-		addcc	%0, %1, %0		 ! daddr = daddr + saddr (set cc)
-		addxcc	%0, %4, %0		 ! daddr = daddr + plen + C (set cc)
-		addxcc	%0, %5, %0		 ! daddr = daddr + orig_sum + C (set cc)
-		addx	%0, %%g0, %0		 ! daddr = daddr + C (don not set cc)
+		addcc	%0, %1, %0
+		addxcc	%0, %4, %0
+		addxcc	%0, %5, %0
+		addx	%0, %%g0, %0
 
 		! We need the carry from the addition of 16-bit
 		! significant addition, so we zap out the low bits
@@ -115,16 +115,17 @@ out:
 	return result;
 }
 
+/* ihl is always 5 or greater, almost always is 5, iph is always word
+ * aligned but can fail to be dword aligned very often.
+ */
 extern inline unsigned short ip_fast_csum(const unsigned char *iph, unsigned int ihl)
 {
 	unsigned int sum;
 
 	__asm__ __volatile__("
 		ld	[%1], %0
-		subcc	%2, 0x4, %2
-		ble	2f
-		 ld	[%1 + 0x4], %%g1
-
+		sub	%2, 4, %2
+		ld	[%1 + 0x4], %%g1
 		ld	[%1 + 0x8], %%g2
 		addcc	%%g1, %0, %0
 		addxcc	%%g2, %0, %0
