@@ -46,6 +46,8 @@
 #include <linux/brlock.h>
 #include <linux/fs.h>
 #include <linux/tty.h>
+#include <linux/in6.h>
+#include <asm/checksum.h>
 
 #if defined(CONFIG_PROC_FS)
 #include <linux/proc_fs.h>
