@@ -109,17 +109,17 @@ retval; })
 
 /* Must this be atomic? */
 
-extern inline void *xchg_u32(int * m, unsigned long val)
+extern inline unsigned long xchg_u32(int *m, unsigned long val)
 {
-	unsigned long dummy;
+	unsigned long flags, retval;
 
-	__asm__ __volatile__(
-		"ld %1,%2\n\t"
-		"st %0, %1\n\t"
-		"or %%g0, %2, %0"
-		: "=r" (val), "=m" (*m), "=r" (dummy)
-		: "0" (val));
-	return (void *) val;
+	save_flags(flags);
+	cli();
+	retval = *m;
+	*m = val;
+	restore_flags(flags);
+
+	return retval;
 }
 
 
@@ -129,7 +129,7 @@ extern inline void *xchg_u32(int * m, unsigned long val)
 
 extern inline void *xchg_ptr(void *m, void *val)
 {
-	return (void *) xchg_u32((int *) m, (unsigned long) val);
+	return (void *) xchg_u32(m, (unsigned long) val);
 }
 
 
