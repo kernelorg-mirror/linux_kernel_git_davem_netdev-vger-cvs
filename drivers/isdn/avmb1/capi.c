@@ -46,7 +46,7 @@
 #include <linux/wait.h>
 #include <linux/skbuff.h>
 #if (LINUX_VERSION_CODE >= 0x020117)
-#include <asm/poll.h>
+#include <linux/poll.h>
 #endif
 #include <linux/capi.h>
 #include <linux/kernelcapi.h>

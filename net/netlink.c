@@ -24,10 +24,10 @@
 #include <linux/interrupt.h>
 #include <linux/skbuff.h>
 #include <linux/init.h>
+#include <linux/poll.h>
 
 #include <net/netlink.h>
 
-#include <asm/poll.h>
 #include <asm/io.h>
 #include <asm/uaccess.h>
 #include <asm/system.h>

@@ -28,6 +28,7 @@
 #include <linux/stat.h>
 #include <linux/mman.h>
 #include <linux/shm.h>
+#include <linux/poll.h>
 
 #include <asm/fpu.h>
 #include <asm/io.h>
@@ -984,8 +985,6 @@ extern int do_sys_settimeofday(struct timeval *tv, struct timezone *tz);
 extern int do_getitimer(int which, struct itimerval *value);
 extern int do_setitimer(int which, struct itimerval *, struct itimerval *);
 asmlinkage int sys_utimes(char *, struct timeval *);
-extern int do_sys_select(int n, fd_set *inp, fd_set *outp, fd_set *exp,
-			 unsigned long timeout, unsigned long *rtimeout);
 extern int sys_wait4(pid_t, int *, int, struct rusage *);
 
 
@@ -1126,36 +1125,64 @@ asmlinkage int osf_utimes(const char *filename, struct timeval32 *tvs)
 	return ret;
 }
 
-asmlinkage int osf_select(int n, fd_set *inp, fd_set *outp, fd_set *exp,
-			  struct timeval32 *tvp)
+asmlinkage int
+osf_select(int n, fd_set *inp, fd_set *outp, fd_set *exp,
+	   struct timeval32 *tvp)
 {
-	unsigned long timeout, rtimeout, tmp;
+	fd_set_buffer *fds;
+	unsigned long timeout;
 	int ret;
 
 	timeout = ~0UL;
 	if (tvp) {
-		ret = verify_area(VERIFY_WRITE, tvp, sizeof(*tvp));
-		if (ret)
-			goto out;
-		__get_user(timeout, &tvp->tv_usec);
-		timeout = (timeout+1000000/HZ-1)/(1000000/HZ);
-		__get_user(tmp, &tvp->tv_sec);
-		timeout += tmp * HZ;
+		time_t sec, usec;
+
+		if ((ret = verify_area(VERIFY_READ, tvp, sizeof(*tvp)))
+		    || (ret = __get_user(sec, &tvp->tv_sec))
+		    || (ret = __get_user(usec, &tvp->tv_usec)))
+			goto out_nofds;
+
+		timeout = (usec + 1000000/HZ - 1) / (1000000/HZ);
+		timeout += sec * HZ;
 		if (timeout)
 			timeout += jiffies + 1;
 	}
-	rtimeout = timeout;
 
-	ret = do_sys_select(n, inp, outp, exp, timeout, &rtimeout);
+	ret = -ENOMEM;
+	fds = (fd_set_buffer *) __get_free_page(GFP_KERNEL);
+	if (!fds)
+		goto out_nofds;
+	ret = -EINVAL;
+	if (n < 0)
+		goto out;
+	if (n > KFDS_NR)
+		n = KFDS_NR;
+	if ((ret = get_fd_set(n, inp->fds_bits, fds->in)) ||
+	    (ret = get_fd_set(n, outp->fds_bits, fds->out)) ||
+	    (ret = get_fd_set(n, exp->fds_bits, fds->ex)))
+		goto out;
+	zero_fd_set(n, fds->res_in);
+	zero_fd_set(n, fds->res_out);
+	zero_fd_set(n, fds->res_ex);
 
-	if (tvp && rtimeout != timeout) {
-		__put_user(rtimeout/HZ, &tvp->tv_sec);
-		rtimeout %= HZ;
-		rtimeout *= (1000000/HZ);
-		__put_user(rtimeout, &tvp->tv_usec);
+	ret = do_select(n, fds, timeout);
+
+	if (ret < 0)
+		goto out;
+	if (!ret) {
+		ret = -ERESTARTNOHAND;
+		if (current->signal & ~current->blocked)
+			goto out;
+		ret = 0;
 	}
 
+	set_fd_set(n, inp->fds_bits, fds->res_in);
+	set_fd_set(n, outp->fds_bits, fds->res_out);
+	set_fd_set(n, exp->fds_bits, fds->res_ex);
+
 out:
+	free_page((unsigned long) fds);
+out_nofds:
 	return ret;
 }
 

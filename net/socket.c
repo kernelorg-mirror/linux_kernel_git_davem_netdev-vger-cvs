@@ -74,6 +74,7 @@
 #include <linux/firewall.h>
 #include <linux/wanrouter.h>
 #include <linux/init.h>
+#include <linux/poll.h>
 
 #if defined(CONFIG_KERNELD) && defined(CONFIG_NET)
 #include <linux/kerneld.h>
@@ -104,7 +105,8 @@ static long sock_write(struct inode *inode, struct file *file,
 		       const char *buf, unsigned long size);
 
 static int sock_close(struct inode *inode, struct file *file);
-static unsigned int sock_poll(struct file *file, poll_table *wait);
+static unsigned int sock_poll(struct file *file,
+			      struct poll_table_struct *wait);
 static int sock_ioctl(struct inode *inode, struct file *file,
 		      unsigned int cmd, unsigned long arg);
 static int sock_fasync(struct inode *inode, struct file *filp, int on);
