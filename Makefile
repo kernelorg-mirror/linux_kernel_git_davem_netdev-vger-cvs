@@ -156,12 +156,12 @@ ifdef CONFIG_ATM
 DRIVERS := $(DRIVERS) drivers/atm/atm.a
 endif
 
-ifeq ($(CONFIG_SCSI),y)
-DRIVERS := $(DRIVERS) drivers/scsi/scsi.a
-endif
-
 ifeq ($(CONFIG_IDE),y)
 DRIVERS := $(DRIVERS) drivers/ide/ide.a
+endif
+
+ifeq ($(CONFIG_SCSI),y)
+DRIVERS := $(DRIVERS) drivers/scsi/scsi.a
 endif
 
 ifeq ($(CONFIG_IEEE1394),y)
