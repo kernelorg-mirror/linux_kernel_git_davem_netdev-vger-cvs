@@ -1,5 +1,5 @@
 /*
- * $Id: prom.c,v 1.35 1998/08/30 19:05:22 cort Exp $
+ * $Id: prom.c,v 1.36 1998/09/02 17:31:52 geert Exp $
  *
  * Procedures for interfacing to the Open Firmware PROM on
  * Power Macintosh computers.
@@ -87,7 +87,6 @@ unsigned int old_rtas = 0;
 static struct device_node *allnodes = 0;
 
 static void *call_prom(const char *service, int nargs, int nret, ...);
- void prom_print(const char *msg);
 static void prom_exit(void);
 static unsigned long copy_device_tree(unsigned long, unsigned long);
 static unsigned long inspect_node(phandle, struct device_node *, unsigned long,
