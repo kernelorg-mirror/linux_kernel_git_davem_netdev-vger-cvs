@@ -818,6 +818,14 @@ C_LABEL(sys_execve):
 	b	C_LABEL(ret_sys_call)
 	nop
 
+	/* Easiest to do this here also. */
+	.globl	C_LABEL(sys_sigreturn)
+C_LABEL(sys_sigreturn):
+	call	C_LABEL(do_sigreturn)
+	add	%sp, STACKFRAME_SZ, %o0
+	b	C_LABEL(ret_sys_call)
+	nop
+
 /* Better to do sys_fork here for simplicity.  Take note that when we are
  * called from linux_sparc_syscall we reside in the same window in which
  * the trap was taken, this is why %fp is the user stack ptr.
