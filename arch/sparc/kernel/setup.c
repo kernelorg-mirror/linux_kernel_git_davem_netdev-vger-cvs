@@ -28,6 +28,7 @@
 #include <asm/oplib.h>    /* The PROM is your friend... */
 #include <asm/page.h>
 #include <asm/pgtable.h>
+#include <asm/traps.h>
 #include <asm/vaddrs.h>
 #include <asm/kdebug.h>
 
@@ -89,6 +90,7 @@ void prom_sync_me(void)
 unsigned int boot_flags;
 #define BOOTME_DEBUG  0x1
 #define BOOTME_SINGLE 0x2
+#define BOOTME_KGDB   0x3
 
 /* This routine does no error checking, make sure your string is sane
  * before calling this!
@@ -111,6 +113,10 @@ boot_flags_init(char *commands)
 				printk("boot_flags_init: Found halt flag, doing so now...\n");
 				halt();
 				break;
+			case 'k':
+				printk("Found KGDB boot flag...\n");
+				boot_flags |= BOOTME_KGDB;
+				break;
 			default:
 				printk("boot_flags_init: Unknown boot arg (-%c)\n",
 				       commands[i+1]);
@@ -128,19 +134,27 @@ boot_flags_init(char *commands)
 
 extern void register_console(void (*proc)(const char *));
 extern void load_mmu(void);
+extern int prom_probe_memory(void);
+extern void probe_mmu(int node);
 extern void get_idprom(void);
+extern void srmmu_patch_fhandlers(void);
 extern unsigned int prom_iface_vers, end_of_phys_memory, phys_bytes_of_ram;
 extern char cputypval;
+extern unsigned long start;
 char sparc_command_line[256];  /* Should be enough */
 enum sparc_cpu sparc_cpu_model;
+
+struct tt_entry *sparc_ttable;
 
 /* #define DEBUG_CMDLINE */
 
 void setup_arch(char **cmdline_p,
 	unsigned long * memory_start_p, unsigned long * memory_end_p)
 {
-	int counter, segmap;
-	unsigned int vaddr, pte;
+	int counter, total, i, node;
+	char devtype[64];
+
+	sparc_ttable = (struct tt_entry *) &start;
 
 	register_console(sparc_console_print);
 
@@ -166,36 +180,28 @@ void setup_arch(char **cmdline_p,
 	if(!strcmp(&cputypval,"sun4m")) { sparc_cpu_model=sun4m; }
 	if(!strcmp(&cputypval,"sun4d")) { sparc_cpu_model=sun4d; }
 	if(!strcmp(&cputypval,"sun4e")) { sparc_cpu_model=sun4e; }
+	if(!strcmp(&cputypval,"sun4u")) { sparc_cpu_model=sun4u; }
 	printk("ARCH: ");
 	switch(sparc_cpu_model)
 	  {
 	  case sun4c:
-
 		  memset(phys_seg_map, 0x0, sizeof(phys_seg_map[PSEG_ENTRIES]));
-
-		  /* For a sun4c we may have to map extra pages past
-		   * _end if the bootloader did not do this for us.
-		   * This hassle is mainly due to the Sun elf bootloader.
-		   */
-		  for(vaddr = (unsigned long) &end;
-		      vaddr < (((unsigned long) &end) + (512*1024));
-		      vaddr += PAGE_SIZE) {
-			  segmap = get_segmap(vaddr);
-			  if(segmap == 127 || segmap == 255)
-				  put_segmap(vaddr, get_segmap(vaddr - PAGE_SIZE) + 1);
-			  pte = (vaddr-PAGE_OFFSET);
-			  pte >>= PAGE_SHIFT;
-			  pte |= (PTE_V | PTE_W | PTE_P);
-			  put_pte(vaddr, pte);
-		  }
-
 		  put_segmap(IOBASE_VADDR, IOBASE_SUN4C_SEGMAP);
 		  phys_seg_map[IOBASE_SUN4C_SEGMAP] = PSEG_RSV;
+		  node = prom_root_node;
 
 		  printk("SUN4C\n");
 		  break;
           case sun4m:
-		  /* XXX Need extra-mapping routine just like sun4c above. XXX */
+		  node = prom_getchild(prom_root_node);
+		  prom_getproperty(node, "device_type", devtype, sizeof(devtype));
+		  while(strcmp(devtype, "cpu") != 0) {
+			  node = prom_getsibling(node);
+			  prom_getproperty(node, "device_type", devtype,
+					   sizeof(devtype));
+		  }
+		  /* Patch trap table. */
+		  srmmu_patch_fhandlers();
 		  printk("SUN4M\n");
 		  break;
 	  case sun4d:
@@ -203,6 +209,9 @@ void setup_arch(char **cmdline_p,
 		  break;
 	  case sun4e:
 		  printk("SUN4E\n");
+		  break;
+	  case sun4u:
+		  printk("SUN4U\n");
 		  break;
 	  default:
 		  printk("UNKNOWN!\n");
@@ -212,13 +221,27 @@ void setup_arch(char **cmdline_p,
 	/* probe_devices() expects this to be done. */
 	get_idprom();
 
+	/* Probe the mmu constants. */
+	probe_mmu(node);
+
 	/* Set pointers to memory management routines. */
 	load_mmu();
 
+	/* Probe for memory. */
+	total = prom_probe_memory();
 	*memory_start_p = (((unsigned long) &end));
 
-	/* XXX move to trap_init() XXX */
-	*memory_start_p = probe_devices(*memory_start_p);  /* cpu/fpu, mmu probes */
+	printk("Physical Memory: %d bytes (in hex %08lx)\n", (int) total,
+	       (unsigned long) total);
+
+	for(i=0; sp_banks[i].num_bytes != 0; i++) {
+#if 0
+		printk("Bank %d:  base 0x%x  bytes %d\n", i,
+		       (unsigned int) sp_banks[i].base_addr, 
+		       (int) sp_banks[i].num_bytes);
+#endif
+		end_of_phys_memory = sp_banks[i].base_addr + sp_banks[i].num_bytes;
+	}
 
 	/* Set prom sync hook pointer */
 	prom_setsync(prom_sync_me);
@@ -234,7 +257,9 @@ void setup_arch(char **cmdline_p,
 		task[counter] = NULL;
 	}
 
-	*memory_end_p = (((unsigned long) (phys_bytes_of_ram) + PAGE_OFFSET));
+	*memory_end_p = (((unsigned long) (total) + PAGE_OFFSET));
+
+	return;
 }
 
 asmlinkage int sys_ioperm(unsigned long from, unsigned long num, int on)
