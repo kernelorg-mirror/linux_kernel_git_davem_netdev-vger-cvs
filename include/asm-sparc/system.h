@@ -1,4 +1,4 @@
-/* $Id: system.h,v 1.85 2001-10-30 04:08:26 davem Exp $ */
+/* $Id: system.h,v 1.86 2001-10-30 04:57:10 davem Exp $ */
 #include <linux/config.h>
 
 #ifndef __SPARC_SYSTEM_H
@@ -149,7 +149,7 @@ extern void fpsave(unsigned long *fpregs, unsigned long *fsr,
 	: "g1", "g2", "g3", "g4", "g5", "g7", "l0", "l1",				\
 	"l4", "l5", "l6", "l7", "i0", "i1", "i2", "i3", "i4", "i5", "o0", "o1", "o2",	\
 	"o3");										\
-here:  } while(0)
+here:;  } while(0)
 
 /*
  * Changing the IRQ level on the Sparc.
