@@ -19,7 +19,7 @@
 */
 #undef DEBUG_DRIVER
 static char *version =
-	"sunlance.c:v1.5 21/Mar/96 Miguel de Icaza (miguel@nuclecu.unam.mx)\n";
+	"sunlance.c:v1.6 19/Apr/96 Miguel de Icaza (miguel@nuclecu.unam.mx)\n";
 
 static char *lancestr = "LANCE";
 static char *lancedma = "LANCE DMA";
@@ -518,7 +518,7 @@ static void lance_interrupt (int irq, void *dev_id, struct pt_regs *regs)
 		dev->tbusy = 0;
 		mark_bh (NET_BH);
 	}
-	ll->rap = 0;
+	ll->rap = LE_CSR0;
 	ll->rdp = 0x7940;
 
 	dev->interrupt = 0;
@@ -732,7 +732,8 @@ static void lance_set_multicast (struct device *dev)
 }
 
 int sparc_lance_init (struct device *dev, struct linux_sbus_device *sdev,
-		      struct Linux_SBus_DMA *ledma)
+		      struct Linux_SBus_DMA *ledma,
+		      struct linux_sbus_device *lebuffer)
 {
 	static unsigned version_printed = 0;
 	int    i;
@@ -772,9 +773,18 @@ int sparc_lance_init (struct device *dev, struct linux_sbus_device *sdev,
 	dev->priv = (void *)(((int)dev->priv + 7) & ~7);
 	lp = (struct lance_private *) dev->priv;
 	memset ((char *)dev->priv, 0, sizeof (struct lance_private));
-    
-	lp->init_block = (void *)
-		sparc_dvma_malloc (sizeof (struct lance_init_block), lancedma);
+
+	if (lebuffer){
+		prom_apply_sbus_ranges (&sdev->reg_addrs [0], sdev->num_registers);
+		lp->init_block = (void *)
+			sparc_alloc_io (lebuffer->reg_addrs [0].phys_addr, 0,
+				sizeof (struct lance_init_block), "lebuffer", 
+				lebuffer->reg_addrs [0].which_io, 0);
+	} else {
+		lp->init_block = (void *)
+			sparc_dvma_malloc (sizeof (struct lance_init_block),
+				   lancedma);
+	}
     
 	lp->ll = ll;
 	lp->name = lancestr;
@@ -828,7 +838,8 @@ int sparc_lance_init (struct device *dev, struct linux_sbus_device *sdev,
 }
 
 /* On 4m, find the associated dma for the lance chip */
-static struct Linux_SBus_DMA *find_ledma (struct linux_sbus_device *dev)
+static struct Linux_SBus_DMA *
+find_ledma (struct linux_sbus_device *dev)
 {
 	struct Linux_SBus_DMA *p;
 
@@ -851,14 +862,21 @@ int sparc_lance_probe (struct device *dev)
 			if (cards) dev = NULL;
 			if (strcmp (sdev->prom_name, "le") == 0) {
 				cards++;
-				if ((v = sparc_lance_init (dev, sdev, ledma)))
+				if ((v = sparc_lance_init(dev, sdev, ledma,0)))
 					return v;
 			}
 			if (strcmp (sdev->prom_name, "ledma") == 0) {
 				cards++;
 				ledma = find_ledma (sdev);
 				sdev = sdev->child;
-				if ((v = sparc_lance_init (dev, sdev, ledma)))
+				if ((v = sparc_lance_init(dev, sdev, ledma,0)))
+					return v;
+				break;
+			}
+			if (strcmp (sdev->prom_name, "lebuffer") == 0){
+				struct linux_sbus_device *le = sdev->child;
+				cards++;
+				if ((v = sparc_lanc_init(dev, le, ledma,sdev)))
 					return v;
 				break;
 			}
