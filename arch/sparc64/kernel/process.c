@@ -1,4 +1,4 @@
-/*  $Id: process.c,v 1.64 1998-07-31 08:55:41 davem Exp $
+/*  $Id: process.c,v 1.65 1998-07-31 09:27:23 davem Exp $
  *  arch/sparc64/kernel/process.c
  *
  *  Copyright (C) 1995, 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -423,12 +423,21 @@ void flush_thread(void)
 	 * It is the one case where clear_page_tables will
 	 * happen and the MM of current will persist, thus
 	 * leaving a potentially corrupt pgd cache entry.
+	 * But don't let this degrade performance.
 	 */
 	if (current->tss.flags & SPARC_FLAG_32BIT) {
-		unsigned long tmp = TSB_REG;
-		__asm__ __volatile__("stxa	%%g0, [%0] %1"
-				     : /* no outputs */
-				     : "r" (tmp), "i" (ASI_DMMU));
+		pgd_t *pgd = pgd_offset(current->mm, 0);
+		if (pgd_none(*pgd)) {
+			unsigned long tmp = TSB_REG;
+			unsigned long pgd_cache;
+
+			pmd_alloc(pgd, 0);
+			pgd_cache = pgd_val(*pgd);
+			__asm__ __volatile__("stxa	%0, [%1] %2"
+					     : /* no outputs */
+					     : "r" (pgd_cache), "r" (tmp),
+					       "i" (ASI_DMMU));
+		}
 	}
 }
 
