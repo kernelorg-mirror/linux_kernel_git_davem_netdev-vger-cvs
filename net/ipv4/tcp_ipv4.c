@@ -5,7 +5,7 @@
  *
  *		Implementation of the Transmission Control Protocol(TCP).
  *
- * Version:	$Id: tcp_ipv4.c,v 1.167 1999-03-10 05:50:30 davem Exp $
+ * Version:	$Id: tcp_ipv4.c,v 1.168 1999-03-10 08:56:38 davem Exp $
  *
  *		IPv4 specific functions
  *
@@ -657,7 +657,6 @@ int tcp_v4_connect(struct sock *sk, struct sockaddr *uaddr, int addr_len)
 
 static int tcp_v4_sendmsg(struct sock *sk, struct msghdr *msg, int len)
 {
-	struct tcp_opt *tp;
 	int retval = -EINVAL;
 
 	/* Do sanity checking for sendmsg/sendto/send. */
@@ -679,22 +678,9 @@ static int tcp_v4_sendmsg(struct sock *sk, struct msghdr *msg, int len)
 		if (addr->sin_addr.s_addr != sk->daddr)
 			goto out;
 	}
-
-	lock_sock(sk);
-	retval = tcp_do_sendmsg(sk, msg->msg_iovlen, msg->msg_iov,
+	retval = tcp_do_sendmsg(sk,
+				msg->msg_iovlen, msg->msg_iov,
 				msg->msg_flags);
-	/* Push out partial tail frames if needed. */
-	tp = &(sk->tp_pinfo.af_tcp);
-	if(tp->send_head) {
-		if(tcp_snd_test(sk, tp->send_head))
-			tcp_write_xmit(sk);
-		else if (tp->packets_out == 0 && !tp->pending) {
-			/* We held off on this in tcp_send_skb() */
-			tp->pending = TIME_PROBE0;
-			tcp_reset_xmit_timer(sk, TIME_PROBE0, tp->rto);
-		}
-	}
-	release_sock(sk);
 
 out:
 	return retval;
