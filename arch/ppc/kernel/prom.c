@@ -1,5 +1,5 @@
 /*
- * $Id: prom.c,v 1.55 1999/05/19 23:15:18 cort Exp $
+ * $Id: prom.c,v 1.56 1999/05/20 04:32:50 cort Exp $
  *
  * Procedures for interfacing to the Open Firmware PROM on
  * Power Macintosh computers.
@@ -1318,7 +1318,7 @@ call_rtas(const char *service, int nargs, int nret,
 		printk(KERN_ERR "No RTAS service called %s\n", service);
 		return -1;
 	}
-	u.words[0] = __pa(*tokp);
+	u.words[0] = *tokp;
 	u.words[1] = nargs;
 	u.words[2] = nret;
 	va_start(list, outputs);
