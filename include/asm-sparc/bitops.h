@@ -1,4 +1,4 @@
-/* $Id: bitops.h,v 1.27 1996-05-26 11:42:32 zaitcev Exp $
+/* $Id: bitops.h,v 1.28 1996-05-27 17:36:15 ecd Exp $
  * bitops.h: Bit string operations on the Sparc.
  *
  * Copyright 1995, David S. Miller (davem@caip.rutgers.edu).
@@ -11,7 +11,6 @@
 
 #ifdef __KERNEL__
 #include <asm/system.h>
-#endif
 
 #ifdef __SMP__
 
@@ -28,13 +27,6 @@
  * within the first byte. Sparc is BIG-Endian. Unless noted otherwise
  * all bit-ops return 0 if bit was previously clear and != 0 otherwise.
  */
-
-/* This hack is required to avoid polluting the user level name space */
-#ifdef __KERNEL__
-#  define __X_PSR_PIL PSR_PIL
-#else
-#  define __X_PSR_PIL 0x00000f00   /* processor interrupt level */
-#endif
 
 extern __inline__ unsigned long set_bit(unsigned long nr, SMPVOL void *addr)
 {
@@ -57,7 +49,7 @@ extern __inline__ unsigned long set_bit(unsigned long nr, SMPVOL void *addr)
 	nop
 	"
 	: "=&r" (ADDR)
-	: "0" (ADDR), "r" (mask), "i" (__X_PSR_PIL)
+	: "0" (ADDR), "r" (mask), "i" (PSR_PIL)
 	: "g5", "g6", "g7");
 
 	return (unsigned long) ADDR;
@@ -84,7 +76,7 @@ extern __inline__ unsigned long clear_bit(unsigned long nr, SMPVOL void *addr)
 	nop
 	"
 	: "=&r" (ADDR)
-	: "0" (ADDR), "r" (mask), "i" (__X_PSR_PIL)
+	: "0" (ADDR), "r" (mask), "i" (PSR_PIL)
 	: "g5", "g6", "g7");
 
 	return (unsigned long) ADDR;
@@ -111,11 +103,12 @@ extern __inline__ unsigned long change_bit(unsigned long nr, SMPVOL void *addr)
 	nop
 	"
 	: "=&r" (ADDR)
-	: "0" (ADDR), "r" (mask), "i" (__X_PSR_PIL)
+	: "0" (ADDR), "r" (mask), "i" (PSR_PIL)
 	: "g5", "g6", "g7");
 
 	return (unsigned long) ADDR;
 }
+#endif /* __KERNEL__ */
 
 /* The following routine need not be atomic. */
 extern __inline__ unsigned long test_bit(int nr, const SMPVOL void *addr)
@@ -207,7 +200,7 @@ extern __inline__ int ext2_set_bit(int nr,void * addr)
 	nop
 	"
 	: "=&r" (ADDR)
-	: "0" (ADDR), "r" (mask), "i" (__X_PSR_PIL)
+	: "0" (ADDR), "r" (mask), "i" (PSR_PIL)
 	: "g5", "g6", "g7");
 
 	return (int) ADDR;
@@ -234,7 +227,7 @@ extern __inline__ int ext2_clear_bit(int nr, void * addr)
 	nop
 	"
 	: "=&r" (ADDR)
-	: "0" (ADDR), "r" (mask), "i" (__X_PSR_PIL)
+	: "0" (ADDR), "r" (mask), "i" (PSR_PIL)
 	: "g5", "g6", "g7");
 
 	return (int) ADDR;
