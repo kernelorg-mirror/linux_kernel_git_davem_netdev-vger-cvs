@@ -212,13 +212,13 @@ n:
 #define SR15	15
 
 #ifndef __ASSEMBLY__
+#ifndef CONFIG_MACH_SPECIFIC
 extern int _machine;
-
-/* Temporary hacks until we can clean things up better - Corey */
 extern int have_of;
 extern int is_prep;
 extern int is_chrp;
 extern int is_powerplus;
+#endif /* CONFIG_MACH_SPECIFIC */
 
 /* what kind of prep workstation we are */
 extern int _prep_type;
@@ -331,5 +331,36 @@ void _nmask_and_or_msr(unsigned long nmask, unsigned long or_val);
 
 #endif /* ndef ASSEMBLY*/
 
+#if defined(CONFIG_PREP)
+#define _machine _MACH_prep
+#define is_prep 1
+#define have_of 0
+#elif defined(CONFIG_CHRP)
+#define _machine _MACH_chrp
+#define is_prep 0
+#define have_of 1
+#elif defined(CONFIG_PMAC)
+#define _machine _MACH_Pmac
+#define is_prep 0
+#define have_of 1
+#elif defined(CONFIG_MBX)
+#define _machine _MACH_mbx
+#define is_prep 1
+#define have_of 0
+#elif defined(CONFIG_FADS)
+#define _machine _MACH_fads
+#define is_prep 0
+#define have_of 0
+#elif defined(CONFIG_APUS)
+#define _machine _MACH_apus
+#define is_prep 0
+#define have_of 0
+#elif defined(CONFIG_GEMINI)
+#define _machine _MACH_gemini
+#define is_prep 0
+#define have_of 0
+#else
+#error "Machine not defined correctly"
+#endif /* CONFIG_MACH_SPECIFIC */
   
 #endif /* __ASM_PPC_PROCESSOR_H */

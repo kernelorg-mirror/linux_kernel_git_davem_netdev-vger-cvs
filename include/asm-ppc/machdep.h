@@ -74,6 +74,8 @@ struct machdep_calls {
 		unsigned char dev_fn, unsigned char offset, unsigned int val);
 	void (*pcibios_fixup)(void);
 	void (*pcibios_fixup_bus)(struct pci_bus *);
+	/* this is for modules, since _machine can be a define -- Cort */
+	int ppc_machine;
 };
 
 extern struct machdep_calls ppc_md;
@@ -89,7 +91,7 @@ struct boot_info
 	unsigned long magic_start;
 	char cmd_line[256];
 	char boot_loader[128];
-	int _machine;
+	int _machine_type;
 	unsigned long initrd_start, initrd_size;
 	unsigned long systemmap_start, systemmap_size;
 	unsigned long prom_entry;

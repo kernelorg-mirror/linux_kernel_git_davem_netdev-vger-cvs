@@ -1,5 +1,5 @@
 /*
- * $Id: setup.c,v 1.149 1999/09/10 05:05:55 paulus Exp $
+ * $Id: setup.c,v 1.150 1999/09/10 23:25:19 paulus Exp $
  * Common prep/pmac/chrp boot and setup code.
  */
 
@@ -77,12 +77,12 @@ struct ide_machdep_calls ppc_ide_md;
 unsigned long ISA_DMA_THRESHOLD;
 unsigned long DMA_MODE_READ, DMA_MODE_WRITE;
 
-/* Temporary hacks until machdep.h is fully done. */
+#ifndef CONFIG_MACH_SPECIFIC
 int _machine = 0;
-/* do we have OF? */
 int have_of = 0;
 int is_prep = 0;
-int is_chrp = 0;
+#endif /* CONFIG_MACH_SPECIFIC */
+
 #ifdef CONFIG_MAGIC_SYSRQ
 unsigned long SYSRQ_KEY;
 #endif /* CONFIG_MAGIC_SYSRQ */
@@ -355,10 +355,12 @@ identify_machine(unsigned long r3, unsigned long r4, unsigned long r5,
 		r3 = 0;
 	}
 	/* prep boot loader tells us if we're prep or not */
-	else if ( *(unsigned long *)(KERNELBASE) == (0xdeadc0de) ) {
+	else if ( *(unsigned long *)(KERNELBASE) == (0xdeadc0de) )
+	{
 		_machine = _MACH_prep;
 		is_prep = 1;
-	} else {
+	} else
+	{
 		char *model;
 		struct device_node *root;
 
@@ -372,42 +374,20 @@ identify_machine(unsigned long r3, unsigned long r4, unsigned long r5,
 		/* we need to set _machine before calling finish_device_tree */
 		root = find_path_device("/");
 		if (root != 0) {
+			/* assume pmac unless proven to be chrp -- Cort */
+			_machine = _MACH_Pmac;
 			model = get_property(root, "device_type", NULL);
 			if (model && !strncmp("chrp", model, 4))
-				is_chrp = 1;
+				_machine = _MACH_chrp;
 			else {
 				model = get_property(root, "model", NULL);
 				if (model && !strncmp(model, "IBM", 3))
-					is_chrp = 1;
+					_machine = _MACH_chrp;
 			}
 		}
-		_machine = is_chrp? _MACH_chrp: _MACH_Pmac;
 
 		finish_device_tree();
 	}
-#else /* CONFIG_MACH_SPECIFIC */
-
-#ifdef CONFIG_PREP
-	_machine = _MACH_prep;
-	is_prep  = 1;
-#elif defined(CONFIG_CHRP)
-	_machine = _MACH_chrp;
-	is_chrp  = 1;
-	have_of  = 1;
-#elif defined(CONFIG_PMAC)
-	_machine = _MACH_Pmac;
-	have_of  = 1;
-#elif defined(CONFIG_MBX)
-	_machine = _MACH_mbx;
-#elif defined(CONFIG_FADS)
-	_machine = _MACH_fads;
-#elif defined(CONFIG_APUS)
-	_machine = _MACH_apus;
-#elif defined(CONFIG_GEMINI)
-	_machine = _MACH_gemini;
-#else
-#error "Machine not defined correctly"
-#endif /* CONFIG_APUS */
 #endif /* CONFIG_MACH_SPECIFIC */
 
 	if ( have_of )
@@ -490,9 +470,11 @@ identify_machine(unsigned long r3, unsigned long r4, unsigned long r5,
                 mbx_init(r3, r4, r5, r6, r7);
                 break;
 #endif
+#ifdef CONFIG_GEMINI
 	case _MACH_gemini:
 		gemini_init(r3, r4, r5, r6, r7);
 		break;
+#endif		
 	default:
 		printk("Unknown machine type in identify_machine!\n");
 	}
@@ -501,6 +483,9 @@ identify_machine(unsigned long r3, unsigned long r4, unsigned long r5,
 		extern int __map_without_bats;
 		__map_without_bats = 1;
 	}
+
+	/* this is for modules since _machine can be a define -- Cort */
+	ppc_md.ppc_machine = _machine;
 
 	if ( ppc_md.progress ) ppc_md.progress("id mach(): done", 0x200);
 	return 0;
