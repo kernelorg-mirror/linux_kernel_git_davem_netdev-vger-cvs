@@ -341,11 +341,8 @@ void _nmask_and_or_msr(unsigned long nmask, unsigned long or_val);
 #elif defined(CONFIG_PMAC)
 #define _machine _MACH_Pmac
 #define have_of 1
-#elif defined(CONFIG_MBX)
-#define _machine _MACH_mbx
-#define have_of 0
-#elif defined(CONFIG_FADS)
-#define _machine _MACH_fads
+#elif defined(CONFIG_8xx)
+#define _machine _MACH_8xx
 #define have_of 0
 #elif defined(CONFIG_APUS)
 #define _machine _MACH_apus
