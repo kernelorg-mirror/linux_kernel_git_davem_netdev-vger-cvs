@@ -1,4 +1,4 @@
-/* $Id: srmmu.c,v 1.31 1996-02-20 07:45:30 davem Exp $
+/* $Id: srmmu.c,v 1.32 1996-02-21 17:56:39 miguel Exp $
  * srmmu.c:  SRMMU specific routines for memory management.
  *
  * Copyright (C) 1995 David S. Miller  (davem@caip.rutgers.edu)
@@ -179,6 +179,9 @@ static pte_t srmmu_pte_mkyoung(pte_t pte)     { pte_val(pte) |= SRMMU_REF; retur
  */
 static pte_t srmmu_mk_pte(unsigned long page, pgprot_t pgprot)
 { pte_t pte; pte_val(pte) = ((page - PAGE_OFFSET) >> 4) | pgprot_val(pgprot); return pte; }
+
+static pte_t srmmu_mk_pte_io(unsigned long page, pgprot_t pgprot)
+{ pte_t pte; pte_val(pte) = ((page) >> 4) | pgprot_val(pgprot); return pte; }
 
 static void srmmu_ctxd_set(ctxd_t *ctxp, pgd_t *pgdp)
 { srmmu_set_entry(ctxp, (SRMMU_ET_PTD | ((((unsigned long) pgdp) - PAGE_OFFSET) >> 4))); }
@@ -1139,7 +1142,8 @@ void ld_mmu_srmmu(void)
 	page_copy = SRMMU_PAGE_COPY;
 	page_readonly = SRMMU_PAGE_RDONLY;
 	page_kernel = SRMMU_PAGE_KERNEL;
-	
+	pg_iobits = SRMMU_VALID | SRMMU_WRITE | SRMMU_REF;
+	    
 	/* Functions */
 	set_pte = srmmu_set_pte;
 	switch_to_context = srmmu_switch_to_context;
@@ -1175,6 +1179,7 @@ void ld_mmu_srmmu(void)
 
 	mk_pte = srmmu_mk_pte;
 	pgd_set = srmmu_pgd_set;
+	mk_pte_io = srmmu_mk_pte_io;
 	pte_modify = srmmu_pte_modify;
 	pgd_offset = srmmu_pgd_offset;
 	pmd_offset = srmmu_pmd_offset;
