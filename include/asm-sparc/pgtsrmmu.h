@@ -289,6 +289,7 @@ extern inline unsigned int srmmu_get_fstatus(void)
 	return retval;
 }
 
+/* Read the Fault Address Register on the SRMMU */
 extern inline unsigned int srmmu_get_faddr(void)
 {
 	register unsigned int retval;
