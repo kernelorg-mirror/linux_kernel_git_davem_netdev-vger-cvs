@@ -1,5 +1,5 @@
 /*
- * $Id: setup.c,v 1.57 1998/03/01 00:09:10 cort Exp $
+ * $Id: setup.c,v 1.58 1998/03/06 00:08:49 cort Exp $
  * Common prep/pmac/chrp boot and setup code.
  */
 
@@ -365,10 +365,23 @@ identify_machine(unsigned long r3, unsigned long r4, unsigned long r5,
 		have_of = 0;
 	} else
 	{
-		have_of = 1;
 		/* need to ask OF if we're chrp or pmac */
+		extern unsigned char OF_type[16], OF_model[16];
+		prom_print(OF_type);
+		prom_print(OF_model);
+		if ( !strncmp("chrp", OF_type,4) )
+		{
+			_machine = _MACH_chrp;
+		}
+		else 
+		{
+		        /*if ( !strncmp("Power Macintosh", type,15) )*/
+			_machine = _MACH_Pmac;
+                }
+		_machine = _MACH_Pmac;
+
 	}
-#endif /* CONFIG_MACH_SPECIFIC */
+#endif /* CONFIG_MACH_SPECIFIC */		
 
 	if ( have_of )
 	{
@@ -526,24 +539,3 @@ __initfunc(void setup_arch(char **cmdline_p,
 		printk("Unknown machine %d in setup_arch()\n", _machine);
 	}
 }
-
-#if 0
-	ihandle prom_root;
-	unsigned char type[16], model[16];
-
-		prom_root = call_prom("finddevice", 1, 1, "/");		
-		call_prom("getprop", 4, 1, prom_root, "device_type", &type,
-			  (void *) sizeof(type));
-		call_prom("getprop", 4, 1, prom_root, "model", &type,
-			  (void *) sizeof(model));
-		if ( !strncmp("chrp", type,4) )
-		{
-			_machine = _MACH_chrp;
-		}
-		else 
-		{
-		        /*if ( !strncmp("Power Macintosh", type,15) )*/
-			_machine = _MACH_Pmac;
-                }
-
-#endif
