@@ -1,5 +1,5 @@
 /*
- * $Id: setup.c,v 1.58 1998/03/06 00:08:49 cort Exp $
+ * $Id: setup.c,v 1.59 1998/03/07 04:56:17 cort Exp $
  * Common prep/pmac/chrp boot and setup code.
  */
 
@@ -73,7 +73,7 @@ void machine_restart(char *cmd)
 	struct adb_request req;
 	unsigned long flags;
 	unsigned long i = 10000;
-#if 0	
+#if 0
 	int err;
 #endif	
 
@@ -99,14 +99,15 @@ void machine_restart(char *cmd)
 	case _MACH_chrp:
 #if 0		/* RTAS doesn't seem to work on Longtrail.
 		   For now, do it the same way as the PReP. */
-		err = call_rtas("system-reboot", 0, 1, NULL);
+	        /*err = call_rtas("system-reboot", 0, 1, NULL);
 		printk("RTAS system-reboot returned %d\n", err);
-		for (;;);
+		for (;;);*/
+		
 		{
-    extern unsigned int rtas_entry, rtas_data, rtas_size;
-    unsigned long status, value;
-    printk("rtas_entry: %08x rtas_data: %08x rtas_size: %08x\n",
-	   rtas_entry,rtas_data,rtas_size);
+			extern unsigned int rtas_entry, rtas_data, rtas_size;
+			unsigned long status, value;
+			printk("rtas_entry: %08x rtas_data: %08x rtas_size: %08x\n",
+			       rtas_entry,rtas_data,rtas_size);
 	}
 #endif
 	case _MACH_prep:
@@ -477,7 +478,14 @@ identify_machine(unsigned long r3, unsigned long r4, unsigned long r5,
 		}
 		break;
 	case _MACH_chrp:
-		/* LongTrail */
+#ifdef CONFIG_BLK_DEV_RAM
+		/* take care of initrd if we have one */
+		if ( r3 )
+		{
+			initrd_start = r3 + KERNELBASE;
+			initrd_end = r3+ r4 + KERNELBASE;
+		}
+#endif /* CONFIG_BLK_DEV_RAM */
 #if !defined(CONFIG_MACH_SPECIFIC)
 		isa_io_base = CHRP_ISA_IO_BASE;
 		isa_mem_base = CHRP_ISA_MEM_BASE;
@@ -490,6 +498,8 @@ identify_machine(unsigned long r3, unsigned long r4, unsigned long r5,
 	default:
 		printk("Unknown machine type in identify_machine!\n");
 	}
+ROOT_DEV = MKDEV(RAMDISK_MAJOR, 0);
+printk("initrd_start %x end %x\n", initrd_start, initrd_end);
 	return 0;
 }
 
