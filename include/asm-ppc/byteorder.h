@@ -2,7 +2,7 @@
 #define _PPC_BYTEORDER_H
 
 /*
- *  $Id$
+ *  $Id: byteorder.h,v 1.11 1998/06/16 20:00:08 cort Exp $
  */
 
 #include <asm/types.h>
@@ -80,7 +80,9 @@ static __inline__ __const__ __u32 ___arch__swab32(__u32 value)
 
 #endif /* __GNUC__ */
 
+#if defined(__GNUC__) && !defined(__STRICT_ANSI__)
 #define __BYTEORDER_HAS_U64__
+#endif
 #include <linux/byteorder/big_endian.h>
 
 #endif /* _PPC_BYTEORDER_H */
