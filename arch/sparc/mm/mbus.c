@@ -10,6 +10,7 @@
 #include <asm/pgtable.h>
 #include <asm/asi.h>
 #include <asm/mbus.h>
+#include <asm/viking.h>  /* Viking specific defines. */
 
 /* #define DEBUG_MBUS */
 
@@ -46,6 +47,10 @@ probe_mbus(void)
 			printk("VIKING Module %s\n",
 			       (mod_rev == VIKING_REV_2 ? "V2.x" : "V3.0"));
 		}
+		printk("Enabling Viking features...\n");
+		mreg |= (VIKING_DCENABLE | VIKING_ICENABLE | VIKING_SBENABLE |
+			 VIKING_TCENABLE | VIKING_DPENABLE);
+		srmmu_set_mmureg(mreg);
 		break;
 	case MBUS_ROSS:
 		printk("ROSS Module %s\n",
@@ -53,6 +58,7 @@ probe_mbus(void)
 			(mod_rev == ROSS_604_REV_F ? "604 Rev f" :
 			 (mod_rev == ROSS_605 ? "605 Rev a, a.1, or a.2" :
 			  "605 Rev b"))));
+		/* Enable ROSS specific features here... */
 		break;
 	case MBUS_LSI:
 		if(mod_rev == LSI_L64815) {
@@ -60,6 +66,7 @@ probe_mbus(void)
 		} else {
 			printk("LSI Logics module\n");
 		}
+		/* Enable LSI specific features here... */
 		break;
 	case MBUS_FMI:
 		if(mod_rev == FMI_AURORA) {
@@ -67,6 +74,7 @@ probe_mbus(void)
 		} else {
 			printk("Fujitsu module\n");      /* TI,TMS390Z55 */
 		}
+		/* Enable Fujitsu specific features here... */
 		break;
 	default:
 		printk("I don't know about module impl %d vers %d\n",
