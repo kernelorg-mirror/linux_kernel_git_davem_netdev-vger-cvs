@@ -155,6 +155,7 @@ struct mesh_state {
 	Scsi_Cmnd *completed_qtail;
 	struct mesh_target tgts[8];
 	struct tq_struct tqueue;
+	spinlock_t lock;
 #ifdef MESH_DBG
 	int	log_ix;
 	int	n_log;
@@ -331,8 +332,7 @@ mesh_queue(Scsi_Cmnd *cmd, void (*done)(Scsi_Cmnd *))
 
 	ms = (struct mesh_state *) cmd->host->hostdata;
 
-	save_flags(flags);
-	cli();
+	spin_lock_irqsave(&ms->lock, flags);
 	if (ms->request_q == NULL)
 		ms->request_q = cmd;
 	else
@@ -342,7 +342,7 @@ mesh_queue(Scsi_Cmnd *cmd, void (*done)(Scsi_Cmnd *))
 	if (ms->phase == idle)
 		mesh_start(ms);
 
-	restore_flags(flags);
+	spin_unlock_irqrestore(&ms->lock, flags);
 	return 0;
 }
 
@@ -402,8 +402,7 @@ mesh_reset(Scsi_Cmnd *cmd, unsigned how)
 
 	printk(KERN_DEBUG "mesh_reset %x\n", how);
 	ret = SCSI_RESET_BUS_RESET;
-	save_flags(flags);
-	cli();
+	spin_lock_irqsave(&ms->lock, flags);
 	out_le32(&md->control, (RUN|PAUSE|FLUSH|WAKE) << 16);	/* stop dma */
 	out_8(&mr->exception, 0xff);	/* clear all exception bits */
 	out_8(&mr->error, 0xff);	/* clear all error bits */
@@ -421,13 +420,13 @@ mesh_reset(Scsi_Cmnd *cmd, unsigned how)
 	out_8(&mr->bus_status1, 0);	/* negate RST */
 #ifdef DO_ASYNC_RESET
 	if (how & SCSI_RESET_ASYNCHRONOUS) {
-		restore_flags(flags);
+		spin_unlock_irqrestore(&ms->lock, flags);
 		ret |= SCSI_RESET_PENDING;
 	} else
 #endif
 	{
 		handle_reset(ms);
-		restore_flags(flags);
+		spin_unlock_irqrestore(&ms->lock, flags);
 		finish_cmds(ms);
 		ret |= SCSI_RESET_SUCCESS;
 	}
@@ -685,16 +684,17 @@ finish_cmds(void *data)
 	unsigned long flags;
 
 	for (;;) {
-		save_flags(flags);
-		cli();
+		spin_lock_irqsave(&ms->lock, flags);
 		cmd = ms->completed_q;
 		if (cmd == NULL) {
-			restore_flags(flags);
+			spin_unlock_irqrestore(&ms->lock, flags);
 			break;
 		}
 		ms->completed_q = (Scsi_Cmnd *) cmd->host_scribble;
-		restore_flags(flags);
+		spin_unlock_irqrestore(&ms->lock, flags);
+		spin_lock_irqsave(&io_request_lock, flags);
 		(*cmd->scsi_done)(cmd);
+		spin_unlock_irqrestore(&io_request_lock, flags);
 	}
 }
 
@@ -1346,10 +1346,13 @@ handle_reset(struct mesh_state *ms)
 static void
 do_mesh_interrupt(int irq, void *dev_id, struct pt_regs *ptregs)
 {
+	struct mesh_state *ms = (struct mesh_state *) dev_id;
 	/*unsigned long flags;*/
 
 	/*spin_lock_irqsave(&io_request_lock, flags);*/
+	spin_lock(&ms->lock);
 	mesh_interrupt(irq, dev_id, ptregs);
+	spin_unlock(&ms->lock);
 	/*spin_unlock_irqrestore(&io_request_lock, flags);*/
 }
 
