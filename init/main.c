@@ -85,6 +85,9 @@ extern void msmouse_setup(char *str, int *ints);
 extern void lp_setup(char *str, int *ints);
 #endif
 extern void eth_setup(char *str, int *ints);
+#ifdef CONFIG_DECNET
+extern void decnet_setup(char *str, int *ints);
+#endif
 extern void xd_setup(char *str, int *ints);
 #ifdef CONFIG_BLK_DEV_EZ
 extern void ez_setup(char *str, int *ints);
@@ -324,6 +327,9 @@ struct {
 #endif
 #ifdef CONFIG_INET
 	{ "ether=", eth_setup },
+#endif
+#ifdef CONFIG_DECNET
+	{ "decnet=", decnet_setup },
 #endif
 #ifdef CONFIG_PRINTER
         { "lp=", lp_setup },

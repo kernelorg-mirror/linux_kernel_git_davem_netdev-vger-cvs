@@ -99,6 +99,7 @@ enum
 	NET_ROSE,
 	NET_X25,
 	NET_TR,
+	NET_DECNET
 };
 
 
@@ -266,6 +267,16 @@ enum {
 enum
 {
 	NET_TR_RIF_TIMEOUT=1
+};
+
+/* /proc/sys/net/decnet */
+enum {
+	NET_DECNET_DEF_T3_BROADCAST = 1,
+	NET_DECNET_DEF_T3_POINTTOPOINT,
+	NET_DECNET_DEF_T1,
+	NET_DECNET_DEF_BCT1,
+	NET_DECNET_CACHETIMEOUT,
+	NET_DECNET_DEBUG_LEVEL
 };
 
 /* CTL_PROC names: */

@@ -1557,6 +1557,11 @@ S: 820 4th St. N.
 S: Fargo, North Dakota  58122
 S: USA
 
+N: Steven Whitehouse
+E: SteveW@ACM.org
+D: Linux DECnet project: http://eeshack3.swan.ac.uk/~gw7rrm/DECnet/index.html
+D: Minor debugging of other networking protocols.
+
 N: Hans-Joachim Widmaier
 E: hjw@zvw.de
 D: AFFS rewrite
