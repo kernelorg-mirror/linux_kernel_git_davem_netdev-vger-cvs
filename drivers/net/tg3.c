@@ -1,4 +1,4 @@
-/* $Id: tg3.c,v 1.33 2001-07-31 06:14:34 davem Exp $
+/* $Id: tg3.c,v 1.34 2001-08-07 07:16:57 davem Exp $
  * tg3.c: Broadcom Tigon3 ethernet driver.
  *
  * Copyright (C) 2001 David S. Miller (davem@redhat.com)
@@ -39,11 +39,6 @@
 #define TG3_RING_SIZE		512
 #define TG3_RX_RING_BYTES	(sizeof(struct tg3_rx_buffer_desc) * TG3_RING_SIZE)
 #define TG3_TX_RING_BYTES	(sizeof(struct tg3_tx_buffer_desc) * TG3_RING_SIZE)
-
-/* XXX stuff that should be in tg3.h XXX */
-#define RCV_BD_FLAG_END		0x0004
-#define SND_BD_FLAG_END		0x0004
-#define RCV_BD_ERR_ODD_NIBBLED_RCVD_MII             0x0010
 
 #define PKT_BUF_SZ		1536    /* Size of each temporary Rx buffer. */
 
@@ -265,7 +260,6 @@ static void tg3_rx(struct tg3 *tp)
 	u16 hw_idx, sw_idx;
 	int work = 100;
 
-	wmb(); /* XXX needed? XXX */
 	hw_idx = tp->hw_status->idx[0].rx_producer;
 	sw_idx = tp->rx_std_ptr % TG3_RING_SIZE;
 
@@ -276,7 +270,7 @@ static void tg3_rx(struct tg3 *tp)
 		dma_addr_t dma_addr = tp->rx_std_buffers[sw_idx].mapping;
 
 		if (desc->err_flag &&
-		    (desc->err_flag != RCV_BD_ERR_ODD_NIBBLED_RCVD_MII)) {
+		    (desc->err_flag != RXD_ERR_ODD_NIBBLE_RCVD_MII)) {
 			/* XXX finish me XXX */
 			tp->net_stats.rx_errors++;
 			goto next_pkt;
@@ -321,7 +315,6 @@ static void tg3_rx(struct tg3 *tp)
 
 next_pkt:
 		rx_std_ptr++;
-		wmb(); /* XXX needed? XXX */
 		hw_idx = tp->hw_status->idx[0].rx_producer;
 		sw_idx = rx_std_ptr % TG3_RING_SIZE;
 
@@ -629,7 +622,7 @@ static void tg3_init_rings(struct tg3 *tp)
 	for (i = 0; i < TG3_RING_SIZE; i++) {
 		struct tg3_rx_buffer_desc *desc = &tp->rx_std[i];
 		desc->idx = i;
-		desc->flags = RCV_BD_FLAG_END;
+		desc->flags = RXD_FLAG_END;
 	}
 
 	for (i = 0; i < TG3_RING_SIZE; i++)
@@ -638,7 +631,7 @@ static void tg3_init_rings(struct tg3 *tp)
 
 	for (i = 0; i < TG3_RING_SIZE; i++) {
 		struct tg3_tx_buffer_desc *desc = &tp->tx_ring[i];
-		desc->u1.s1.flags = SND_BD_FLAG_END;
+		desc->u1.s1.flags = TXD_FLAG_END;
 	}
 }
 

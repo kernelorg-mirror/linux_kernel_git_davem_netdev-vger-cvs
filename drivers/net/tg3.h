@@ -1,4 +1,4 @@
-/* $Id: tg3.h,v 1.30 2001-07-31 06:14:34 davem Exp $
+/* $Id: tg3.h,v 1.31 2001-08-07 07:16:57 davem Exp $
  * tg3.h: Definitions for Broadcom Tigon3 ethernet driver.
  *
  * Copyright (C) 2001 David S. Miller (davem@redhat.com)
@@ -1143,6 +1143,19 @@ struct tg3_tx_buffer_desc {
 	union {
 		struct {
 			u16		flags;
+#define TXD_FLAG_TCPUDP_CSUM		0x0001
+#define TXD_FLAG_IP_CSUM		0x0002
+#define TXD_FLAG_END			0x0004
+#define TXD_FLAG_IP_FRAG		0x0008
+#define TXD_FLAG_IP_FRAG_END		0x0010
+#define TXD_FLAG_VLAN			0x0040
+#define TXD_FLAG_COAL_NOW		0x0080
+#define TXD_FLAG_CPU_PRE_DMA		0x0100
+#define TXD_FLAG_CPU_POST_DMA		0x0200
+#define TXD_FLAG_ADD_SRC_ADDR		0x1000
+#define TXD_FLAG_CHOOSE_SRC_ADDR	0x6000
+#define TXD_FLAG_NO_CRC			0x8000
+
 			u16		len;
 		} s1;
 		u32			len_flags;
@@ -1162,12 +1175,32 @@ struct tg3_rx_buffer_desc {
 	u32				addr_lo;
 	u16				len;
 	u16				idx;
+
 	u16				flags;
+#define RXD_FLAG_END			0x0004
+#define RXD_FLAG_JUMBO			0x0020
+#define RXD_FLAG_VLAN			0x0040
+#define RXD_FLAG_ERROR			0x0400
+#define RXD_FLAG_IP_CSUM		0x1000
+#define RXD_FLAG_TCPUDP_CSUM		0x2000
+#define RXD_FLAG_IS_TCP			0x4000
+
 	u16				type;
 	u16				tcp_udp_csum;
 	u16				ip_csum;
 	u16				vlan_tag;
+
 	u16				err_flag;
+#define RXD_ERR_BAD_CRC			0x0001
+#define RXD_ERR_COLLISION		0x0002
+#define RXD_ERR_LINK_LOST		0x0004
+#define RXD_ERR_PHY_DECODE		0x0008
+#define RXD_ERR_ODD_NIBBLE_RCVD_MII	0x0010
+#define RXD_ERR_MAC_ABRT		0x0020
+#define RXD_ERR_TOO_SMALL		0x0040
+#define RXD_ERR_NO_RESOURCES		0x0080
+#define RXD_ERR_HUGE_FRAME		0x0100
+
 	u32				reserved;
 	u32				opaque;
 };
