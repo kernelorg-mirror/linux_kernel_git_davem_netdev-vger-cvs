@@ -19,7 +19,7 @@
  *
  */
 
-static char *version = "$Id: dgrs_driver.c,v 1.1 1996-04-21 07:49:13 davem Exp $";
+static char *version = "$Id: dgrs_driver.c,v 1.2 1996-04-21 16:44:19 davem Exp $";
 
 #include <linux/module.h>
 
@@ -1259,7 +1259,7 @@ dgrs_scan(struct device *dev)
 #ifdef MODULE
 
 /*
- *	Variables that can be overriden from command line
+ *	Variables that can be overridden from command line
  */
 static int	debug = -1;
 static int	dma = -1;

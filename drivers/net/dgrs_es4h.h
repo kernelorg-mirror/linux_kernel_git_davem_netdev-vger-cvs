@@ -6,7 +6,7 @@
 /*		board.  Everything that says "es4h" should really be	*/
 /*		"se4".  But we'll keep the old name for now.		*/
 /*									*/
-/*	$Id: es4h.h,v 1.9 1996/04/18 02:58:25 rick Exp $		*/
+/*	$Id: dgrs_es4h.h,v 1.1 1996/04/21 07:49:16 davem Exp $		*/
 /*									*/
 /************************************************************************/
 
@@ -170,7 +170,7 @@
 /*
  *	Because there are differences between the SE-4 and the SE-6,
  *	we assume that the following globals will be set up at init
- *	time in main.c to containt the appropriate constants from above
+ *	time in main.c to contain the appropriate constants from above
  */
 extern ushort	Gpp;		/* Softcopy of GPP register */
 extern ushort	EEck;		/* Clock bit */

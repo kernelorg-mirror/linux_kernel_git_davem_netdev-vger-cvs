@@ -393,9 +393,9 @@ static void profile_readahead(int async, struct file *filp)
  *
  * Synchronous read-ahead benefits:
  * --------------------------------
- * Using reasonnable IO xfer length from peripheral devices increase system 
+ * Using reasonable IO xfer length from peripheral devices increase system 
  * performances.
- * Reasonnable means, in this context, not too large but not too small.
+ * Reasonable means, in this context, not too large but not too small.
  * The actual maximum value is MAX_READAHEAD + PAGE_SIZE = 32k
  *
  * Asynchronous read-ahead benefits:
@@ -417,9 +417,9 @@ static void profile_readahead(int async, struct file *filp)
  * ------------------------------
  * In order to maximize overlapping, we must start some asynchronous read 
  * request from the device, as soon as possible.
- * We must be very carefull about:
+ * We must be very careful about:
  * - The number of effective pending IO read requests.
- *   ONE seems to be the only reasonnable value.
+ *   ONE seems to be the only reasonable value.
  * - The total memory pool usage for the file access stream.
  *   We try to have a limit of MAX_READWINDOW = 48K.
  */
@@ -438,16 +438,20 @@ static inline unsigned long generic_file_readahead(struct file * filp, struct in
 	ppos = pos & PAGE_MASK;
 	rapos = filp->f_rapos & PAGE_MASK;
 	max_ahead = 0;
+
 /*
- * If the current page is locked, try some synchronous read-ahead in order
+ * If the current page is locked, and if the current position is outside the
+ * previous read IO request, try some synchronous read-ahead in order
  * to avoid too small IO requests.
  */
 	if (PageLocked(page)) {
-		rapos = ppos;
-		if (rapos < inode->i_size)
-			max_ahead = filp->f_ramax;
-		filp->f_rawin = 0;
-		filp->f_ralen = PAGE_SIZE;
+	        if (!rapos || ppos >= rapos || ppos + filp->f_ralen < rapos) {
+			rapos = ppos;
+			if (rapos < inode->i_size)
+				max_ahead = filp->f_ramax;
+			filp->f_rawin = 0;
+			filp->f_ralen = PAGE_SIZE;
+		}
 	}
 /*
  * The current page is not locked
