@@ -588,8 +588,8 @@ struct netdev_private {
 	unsigned int chip_id;	/* PCI table chip id */
 	unsigned int jumbo;
 	struct netdev_desc *last_tx;	/* Last Tx descriptor used. */
-	u64 cur_rx, old_rx;	/* Producer/consumer ring indices */
-	u64 cur_tx, old_tx;
+	unsigned long cur_rx, old_rx;	/* Producer/consumer ring indices */
+	unsigned long cur_tx, old_tx;
 	int wake_polarity;
 	char name[256];		/* net device description */
 	u8 duplex_polarity;

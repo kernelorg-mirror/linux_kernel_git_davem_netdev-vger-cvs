@@ -997,9 +997,9 @@ rio_ioctl (struct net_device *dev, struct ifreq *rq, int cmd)
 		netif_wake_queue (dev);
 		break;
 	case SIOCDEVPRIVATE + 7:
-		printk ("tx_full=%x cur_tx=%x old_tx=%x cur_rx=%x old_rx=%x\n",
-			(u32) np->tx_full, (u32) np->cur_tx, (u32) np->old_tx,
-			(u32) np->cur_rx, (u32) np->old_rx);
+		printk ("tx_full=%x cur_tx=%lx old_tx=%lx cur_rx=%lx old_rx=%lx\n",
+			np->tx_full, np->cur_tx, np->old_tx,
+			np->cur_rx, np->old_rx);
 		break;
 	case SIOCDEVPRIVATE + 8:
 		for (i = 0; i < TX_RING_SIZE; i++) {
