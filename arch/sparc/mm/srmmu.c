@@ -1,4 +1,4 @@
-/* $Id: srmmu.c,v 1.82 1996-08-13 13:41:51 zaitcev Exp $
+/* $Id: srmmu.c,v 1.83 1996-08-14 07:46:32 zaitcev Exp $
  * srmmu.c:  SRMMU specific routines for memory management.
  *
  * Copyright (C) 1995 David S. Miller  (davem@caip.rutgers.edu)
@@ -686,6 +686,21 @@ void srmmu_mapioaddr_priv(struct task_struct *tsk,
 	flush_tlb_all();
 }
 #endif
+
+void srmmu_unmapioaddr(unsigned long virt_addr)
+{
+	pgd_t *pgdp;
+	pmd_t *pmdp;
+	pte_t *ptep;
+
+	pgdp = srmmu_pgd_offset(init_task.mm, virt_addr);
+	pmdp = srmmu_pmd_offset(pgdp, virt_addr);
+	ptep = srmmu_pte_offset(pmdp, virt_addr);
+
+	/* No need to flush uncacheable page. */
+	srmmu_set_entry(ptep, pte_val(srmmu_mk_pte((unsigned long) EMPTY_PGE, PAGE_SHARED)));
+	flush_tlb_all();
+}
 
 static char *srmmu_lockarea(char *vaddr, unsigned long len)
 {

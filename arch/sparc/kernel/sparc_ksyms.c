@@ -1,4 +1,4 @@
-/* $Id: sparc_ksyms.c,v 1.11 1996-08-08 00:02:06 ecd Exp $
+/* $Id: sparc_ksyms.c,v 1.12 1996-08-14 07:46:07 zaitcev Exp $
  * arch/sparc/kernel/ksyms.c: Sparc specific ksyms support.
  *
  * Copyright (C) 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -22,6 +22,9 @@
 #include <asm/head.h>
 #include <asm/smp.h>
 #include <asm/mostek.h>
+#ifdef CONFIG_SBUS
+#include <asm/sbus.h>
+#endif
 
 extern int active_ds; /* from process.c */
 
@@ -66,8 +69,10 @@ static struct symbol_table arch_symbol_table = {
 #endif
 	X(request_fast_irq),
 	X(sparc_alloc_io),
+	X(sparc_free_io),
 	X(mmu_unlockarea),
 	X(mmu_lockarea),
+	X(SBus_chain),
 
 	/* Solaris/SunOS binary compatibility */
 	X(svr4_setcontext),

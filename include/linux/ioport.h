@@ -20,6 +20,8 @@ extern void reserve_setup(char *str, int *ints);
 extern int check_region(unsigned int from, unsigned int extent);
 extern void request_region(unsigned int from, unsigned int extent,const char *name);
 extern void release_region(unsigned int from, unsigned int extent);
+extern unsigned int occupy_region(unsigned int base, unsigned int size,
+			unsigned int num, unsigned int align, const char *name);
 extern int get_ioport_list(char *);
 
 

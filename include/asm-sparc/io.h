@@ -1,4 +1,4 @@
-/* $Id: io.h,v 1.8 1995-11-25 02:31:50 davem Exp $ */
+/* $Id: io.h,v 1.9 1996-08-14 07:46:58 zaitcev Exp $ */
 #ifndef __SPARC_IO_H
 #define __SPARC_IO_H
 
@@ -114,7 +114,29 @@ extern inline void mapioaddr(unsigned long physaddr, unsigned long virt_addr,
 	return;
 }
 
+extern void srmmu_unmapioaddr(unsigned long virt);
+extern void sun4c_unmapioaddr(unsigned long virt);
+
+extern inline void unmapioaddr(unsigned long virt_addr)
+{
+	switch(sparc_cpu_model) {
+	case sun4c:
+		sun4c_unmapioaddr(virt_addr);
+		break;
+	case sun4m:
+	case sun4d:
+	case sun4e:
+		srmmu_unmapioaddr(virt_addr);
+		break;
+	default:
+		printk("unmapioaddr: sparc_cpu_model = %d, halt...\n", sparc_cpu_model);
+		halt();
+	};
+	return;
+}
+
 extern void *sparc_alloc_io (void *, void *, int, char *, int, int);
+extern void sparc_free_io (void *, int);
 extern void *sparc_dvma_malloc (int, char *);
 
 #endif /* !(__SPARC_IO_H) */

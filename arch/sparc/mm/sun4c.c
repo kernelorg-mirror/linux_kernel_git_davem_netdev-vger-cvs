@@ -1,4 +1,4 @@
-/* $Id: sun4c.c,v 1.106 1996-08-08 00:02:14 ecd Exp $
+/* $Id: sun4c.c,v 1.107 1996-08-14 07:46:37 zaitcev Exp $
  * sun4c.c: Doing in software what should be done in hardware.
  *
  * Copyright (C) 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -1394,6 +1394,12 @@ void sun4c_mapioaddr(unsigned long physaddr, unsigned long virt_addr,
 		page_entry &= (~_SUN4C_PAGE_WRITE);
 	sun4c_flush_page(virt_addr);
 	sun4c_put_pte(virt_addr, page_entry);
+}
+
+void sun4c_unmapioaddr(unsigned long virt_addr)
+{
+	sun4c_flush_page(virt_addr); /* XXX P3: Is it necessary for I/O page? */
+	sun4c_put_pte(virt_addr, 0);
 }
 
 static inline void sun4c_alloc_context(struct mm_struct *mm)
