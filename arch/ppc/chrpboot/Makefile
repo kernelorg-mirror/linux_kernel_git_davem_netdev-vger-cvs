@@ -41,8 +41,8 @@ floppy.initrd:
 piggyback: piggyback.c
 	$(HOSTCC) -DKERNELBASE=$(KERNELBASE) -o piggyback piggyback.c
 
-vmlinux.gz: $(SYSTEM) ../chrpboot/elfextract
-	../chrpboot/elfextract $(SYSTEM) | gzip -vf9 > vmlinux.gz
+vmlinux.gz: $(SYSTEM) ../coffboot/elfextract
+	../coffboot/elfextract $(SYSTEM) | gzip -vf9 > vmlinux.gz
 
 image.o: vmlinux.gz piggyback
 	./piggyback image < vmlinux.gz | $(AS) -o image.o
