@@ -33,7 +33,8 @@ auxio_probe(void)
 							  auxregs[0].reg_size,
 							  "auxilliaryIO",
 							  auxregs[0].which_io, 0x0);
-	/* Fix the address on sun4m. */
-	if((((unsigned long) auxregs[0].phys_addr) & 3) == 3)
-		auxio_register += 3;
+	/* Fix the address on sun4m and sun4c. */
+	if((((unsigned long) auxregs[0].phys_addr) & 3) == 3 ||
+	   sparc_cpu_model == sun4c)
+		auxio_register = (unsigned char *) ((int)auxio_register | 3);
 }
