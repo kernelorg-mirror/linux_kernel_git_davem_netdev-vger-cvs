@@ -5,7 +5,7 @@
  *
  *		Implementation of the Transmission Control Protocol(TCP).
  *
- * Version:	$Id: tcp.c,v 1.157 2000-01-18 08:24:15 davem Exp $
+ * Version:	$Id: tcp.c,v 1.158 2000-01-21 23:45:57 davem Exp $
  *
  * Authors:	Ross Biro, <bir7@leland.Stanford.Edu>
  *		Fred N. van Kempen, <waltje@uWalt.NL.Mugnet.ORG>
@@ -1485,7 +1485,7 @@ int tcp_recvmsg(struct sock *sk, struct msghdr *msg,
 
 			tcp_prequeue_process(sk);
 
-			if (len > 0 && (chunk = len - tp->ucopy.len) != 0) {
+			if (copied > 0 && (chunk = len - tp->ucopy.len) != 0) {
 				net_statistics[smp_processor_id()*2+1].TCPDirectCopyFromPrequeue += chunk;
 				len -= chunk;
 				copied += chunk;

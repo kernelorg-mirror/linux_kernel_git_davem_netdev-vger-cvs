@@ -7,7 +7,7 @@
  *		PROC file system.  It is mainly used for debugging and
  *		statistics.
  *
- * Version:	$Id: proc.c,v 1.40 2000-01-18 08:24:15 davem Exp $
+ * Version:	$Id: proc.c,v 1.41 2000-01-21 23:45:57 davem Exp $
  *
  * Authors:	Fred N. van Kempen, <waltje@uWalt.NL.Mugnet.ORG>
  *		Gerald J. Heim, <heim@peanuts.informatik.uni-tuebingen.de>
@@ -170,7 +170,7 @@ int netstat_get_info(char *buffer, char **start, off_t offset, int length)
 		      " DelayedACKs DelayedACKLocked DelayedACKLost"
 		      " ListenOverflows ListenDrops"
 		      " TCPPrequeued TCPDirectCopyFromBacklog"
-		      " TCPDirectCopyFromPrequeue TCPPrequeueDropped\n"
+		      " TCPDirectCopyFromPrequeue TCPPrequeueDropped"
 		      " TCPHPHits TCPHPHitsToUser\n"
 		      "TcpExt:");
 	for (i=0; i<offsetof(struct linux_mib, __pad)/sizeof(unsigned long); i++)
