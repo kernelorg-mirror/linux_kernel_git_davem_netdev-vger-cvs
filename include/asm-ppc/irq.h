@@ -54,11 +54,9 @@ static __inline__ int irq_cannonicalize(int irq)
  * There are eight external interrupts (IRQs) that can be configured
  * as either level or edge sensitive. 
  * On the MBX implementation, there is also the possibility of an 8259
- * through the PCI and PCI-ISA bridges.  All 8259 interrupts appear
- * on the 8xx as IRQ3, but I may eventually add some of the 8259 code
- * back into this port to handle that controller.
+ * through the PCI and PCI-ISA bridges.
  */
-#define NR_IRQS	16
+#define NR_IRQS	(16+16) /* 8259 has 16, too -- Cort */
 
 #define	SIU_IRQ0	0	/* Highest priority */
 #define	SIU_LEVEL0	1
