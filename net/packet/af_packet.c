@@ -5,7 +5,7 @@
  *
  *		PACKET - implements raw packet sockets.
  *
- * Version:	$Id: af_packet.c,v 1.48 2000-12-13 18:31:51 davem Exp $
+ * Version:	$Id: af_packet.c,v 1.49 2001-01-01 02:38:31 davem Exp $
  *
  * Authors:	Ross Biro, <bir7@leland.Stanford.Edu>
  *		Fred N. van Kempen, <waltje@uWalt.NL.Mugnet.ORG>
@@ -1144,7 +1144,7 @@ static void packet_dev_mc(struct net_device *dev, struct packet_mclist *i, int w
 	case PACKET_MR_ALLMULTI:
 		dev_set_allmulti(dev, what);
 		break;
-	default:
+	default:;
 	}
 }
 

@@ -5,7 +5,7 @@
  *
  *		Implementation of the Transmission Control Protocol(TCP).
  *
- * Version:	$Id: tcp_ipv4.c,v 1.223 2000-12-13 18:31:49 davem Exp $
+ * Version:	$Id: tcp_ipv4.c,v 1.224 2001-01-01 02:38:30 davem Exp $
  *
  *		IPv4 specific functions
  *
@@ -1698,7 +1698,7 @@ do_time_wait:
 		break;
 	case TCP_TW_RST:
 		goto no_tcp_socket;
-	case TCP_TW_SUCCESS:
+	case TCP_TW_SUCCESS:;
 	}
 	goto discard_it;
 }

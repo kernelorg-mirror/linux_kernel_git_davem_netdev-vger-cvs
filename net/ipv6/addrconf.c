@@ -6,7 +6,7 @@
  *	Pedro Roque		<roque@di.fc.ul.pt>	
  *	Alexey Kuznetsov	<kuznet@ms2.inr.ac.ru>
  *
- *	$Id: addrconf.c,v 1.59 2000-11-28 11:39:43 davem Exp $
+ *	$Id: addrconf.c,v 1.60 2001-01-01 02:38:30 davem Exp $
  *
  *	This program is free software; you can redistribute it and/or
  *      modify it under the terms of the GNU General Public License
@@ -206,7 +206,7 @@ static void addrconf_mod_timer(struct inet6_ifaddr *ifp,
 	case AC_RS:
 		ifp->timer.function = addrconf_rs_timer;
 		break;
-	default:
+	default:;
 	}
 	ifp->timer.expires = jiffies + when;
 	add_timer(&ifp->timer);
@@ -2015,7 +2015,7 @@ void __init addrconf_init(void)
 		case ARPHRD_IEEE802_TR:	
 			addrconf_dev_config(dev);
 			break;
-		default:
+		default:;
 			/* Ignore all other */
 		}
 	}
