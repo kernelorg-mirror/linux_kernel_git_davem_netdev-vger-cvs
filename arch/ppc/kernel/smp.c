@@ -1,5 +1,5 @@
 /*
- * $Id: smp.c,v 1.14 1998/02/04 23:46:55 cort Exp $
+ * $Id: smp.c,v 1.15 1998/02/08 07:58:35 ecd Exp $
  *
  * Smp support for ppc.
  *
@@ -44,6 +44,7 @@ struct cpuinfo_PPC cpu_data[NR_CPUS];
 struct klock_info_struct klock_info = { KLOCK_CLEAR, 0 };
 volatile unsigned char active_kernel_processor = NO_PROC_ID;	/* Processor holding kernel spinlock		*/
 
+volatile unsigned long ipi_count;
 volatile unsigned long hash_table_lock;
 
 int start_secondary(void *);

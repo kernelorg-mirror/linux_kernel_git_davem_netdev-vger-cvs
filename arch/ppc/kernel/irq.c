@@ -236,6 +236,9 @@ int get_irq_list(char *buf)
 		}
 		len += sprintf(buf+len, "\n");
 	}
+#ifdef __SMP__
+	len += sprintf(buf+len, "IPI: %10lu\n", ipi_count);
+#endif		
 	len += sprintf(buf+len, " 99: %10u    spurious or short\n",
 		       spurious_interrupts);
 	return len;
@@ -431,6 +434,7 @@ asmlinkage void do_IRQ(struct pt_regs *regs)
 		 */
 		if ( !bits )
 		{
+			ipi_count++;
 			extern smp_message_recv(void);
 			smp_message_recv();
 			goto out;
