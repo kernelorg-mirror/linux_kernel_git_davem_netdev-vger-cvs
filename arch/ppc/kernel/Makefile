@@ -15,7 +15,7 @@ OX_OBJS := ppc_ksyms.o setup.o
 
 
 O_OBJS := entry.o traps.o irq.o idle.o time.o process.o signal.o syscalls.o \
-	  misc.o bitops.o ptrace.o align.o ppc_htab.o
+	  misc.o bitops.o ptrace.o align.o ppc_htab.o semaphore.o
 ifndef CONFIG_8xx
 O_OBJS += hashtable.o
 endif
