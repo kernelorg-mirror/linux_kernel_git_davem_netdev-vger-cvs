@@ -23,6 +23,13 @@
 	.text;					\
 	.align	4
 
+#define EXT(start,end,handler,z) 		\
+	.section __ex_table,z##alloc;		\
+	.align	4;				\
+	.word	start, 0, end, handler;		\
+	.text;					\
+	.align	4
+
 /* Please don't change these macros, unless you change the login
  * in the .fixup section below as well */
 /* Store 64 bytes at (BASE + OFFSET) using value SOURCE. */
@@ -89,6 +96,7 @@ C_LABEL(__clear_user):
 	subcc	%o3, 128, %o3
 	ZERO_BIG_BLOCK(%o0, 0x40, %g0)
 11:
+	EXT(10b, 11b, 20f,#)
 	bne	10b
 	 add	%o0, 128, %o0
 
@@ -107,6 +115,7 @@ C_LABEL(__clear_user):
 	ZERO_LAST_BLOCKS(%o0, 0x48, %g0)
 	ZERO_LAST_BLOCKS(%o0, 0x08, %g0)
 13:
+	EXT(12b, 13b, 21f,#)
 	be	8f
 	 andcc	%o1, 4, %g0
 
@@ -174,8 +183,3 @@ C_LABEL(__clear_user):
 	sll	%o0, 3, %o0
 	retl
 	 add	%o0, %o1, %o0
-
-	.section __ex_table,#alloc
-	.align	4
-	.word	10b, 0, 11b, 20b
-	.word	12b, 0, 13b, 21b

@@ -47,6 +47,13 @@
 	.text;					\
 	.align	4
 
+#define EXT(start,end,handler,z) 		\
+	.section __ex_table,z##alloc;		\
+	.align	4;				\
+	.word	start, 0, end, handler;		\
+	.text;					\
+	.align	4
+
 /* Please do not change following macros unless you change logic used
  * in .fixup at the end of this file as well
  */
@@ -165,6 +172,7 @@ C_LABEL(__copy_user):	/* %o0=dst %o1=src %o2=len */
 	MOVE_BIGCHUNK(o1, o0, 0x40, o2, o3, o4, o5, g2, g3, g4, g5)
 	MOVE_BIGCHUNK(o1, o0, 0x60, o2, o3, o4, o5, g2, g3, g4, g5)
 80:
+	EXT(5b, 80b, 50f,#)
 	subcc	%g7, 128, %g7
 	add	%o1, 128, %o1
 	bne	5b
@@ -190,8 +198,8 @@ copy_user_table:
 	MOVE_LASTCHUNK(o1, o0, 0x20, g2, g3, g4, g5)
 	MOVE_LASTCHUNK(o1, o0, 0x10, g2, g3, g4, g5)
 	MOVE_LASTCHUNK(o1, o0, 0x00, g2, g3, g4, g5)
-
 copy_user_table_end:
+	EXT(copy_user_table, copy_user_table_end, 51f,#)
 	be	copy_user_last7
 	 andcc	%g1, 4, %g0
 
@@ -232,6 +240,7 @@ ldd_std:
 	MOVE_BIGALIGNCHUNK(o1, o0, 0x40, o2, o3, o4, o5, g2, g3, g4, g5)
 	MOVE_BIGALIGNCHUNK(o1, o0, 0x60, o2, o3, o4, o5, g2, g3, g4, g5)
 81:
+	EXT(ldd_std, 81b, 52f,#)
 	subcc	%g7, 128, %g7
 	add	%o1, 128, %o1
 	bne	ldd_std
@@ -271,6 +280,7 @@ cannot_optimize:
 	MOVE_HALFCHUNK(o1, o0, 0x00, g2, g3, g4, g5)
 	MOVE_HALFCHUNK(o1, o0, 0x08, g2, g3, g4, g5)
 82:
+	EXT(10b, 82b, 53f,#)
 	subcc	%o3, 0x10, %o3
 	add	%o1, 0x10, %o1
 	bne	10b
@@ -288,6 +298,7 @@ byte_chunk:
 	MOVE_SHORTCHUNK(o1, o0, -0x0e, g2, g3)
 	MOVE_SHORTCHUNK(o1, o0, -0x10, g2, g3)
 83:
+	EXT(byte_chunk, 83b, 54f,#)
 	subcc	%o3, 0x10, %o3
 	add	%o1, 0x10, %o1
 	bne	byte_chunk
@@ -312,6 +323,7 @@ short_end:
 	MOVE_SHORTCHUNK(o1, o0, 0x02, g2, g3)
 	MOVE_SHORTCHUNK(o1, o0, 0x00, g2, g3)
 short_table_end:
+	EXT(84b, short_table_end, 55f,#)
 	be	1f
 	 nop
 	EX(ldub	[%o1], %g2, add %g0, 1,#)
@@ -439,12 +451,3 @@ short_aligned_end:
 	add	%o2, %g2, %o0
 	retl
 	 add	%o0, %o1, %o0
-
-	.section __ex_table,#alloc
-	.align	4
-	.word	5b, 0, 80b, 50b
-	.word	copy_user_table, 0, copy_user_table_end, 51b
-	.word	ldd_std, 0, 81b, 52b
-	.word	10b, 0, 82b, 53b
-	.word	byte_chunk, 0, 83b, 54b
-	.word	84b, 0, short_table_end, 55b
