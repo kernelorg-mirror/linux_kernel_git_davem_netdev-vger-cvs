@@ -23,6 +23,12 @@
 #ifndef _ASM_DMA_H
 #define _ASM_DMA_H
 
+#define MAX_DMA_CHANNELS	8
+
+/* The maximum address that we can perform a DMA transfer to on this platform */
+/* Doesn't really apply... */
+#define MAX_DMA_ADDRESS      0xFFFFFFFF
+
 #ifdef CONFIG_PREP
 #include <asm/io.h>		/* need byte IO */
 
@@ -85,13 +91,6 @@
 
 #define POWERSTACK_SND_DMA 6
 #define POWERSTACK_SND_DMA2 7
-
-
-#define MAX_DMA_CHANNELS	8
-
-/* The maximum address that we can perform a DMA transfer to on this platform */
-/* Doesn't really apply... */
-#define MAX_DMA_ADDRESS      0xFFFFFFFF
 
 /* 8237 DMA controllers */
 #define IO_DMA1_BASE	0x00	/* 8 bit slave DMA, channels 0..3 */
@@ -326,10 +325,14 @@ static __inline__ int get_dma_residue(unsigned int dmanr)
 	return (dmanr<=3)? count : (count<<1);
 }
 
+#else /* CONFIG_PREP */
+
+#define DMA_MODE_READ	1
+#define DMA_MODE_WRITE	2
+
+#endif /* CONFIG_PREP */
 
 /* These are in kernel/dma.c: */
 extern void free_dma(unsigned int dmanr);	/* release it again */
-
-#endif /* CONFIG_PREP */
 
 #endif /* _ASM_DMA_H */

@@ -23,6 +23,8 @@
 #define PCI_DRAM_OFFSET  0x80000000
 #endif
 
+#define _IO_BASE ((unsigned long)0x80000000)
+
 #define readb(addr) (*(volatile unsigned char *) (addr))
 #define readw(addr) (*(volatile unsigned short *) (addr))
 #define readl(addr) (*(volatile unsigned int *) (addr))
@@ -49,11 +51,14 @@ __inline__ unsigned long inl(int port);
 #endif /* CONFIG_PREP */
 
 #ifdef CONFIG_PMAC
+
+#ifdef __KERNEL__
 /*
  * Read and write the non-volatile RAM.
  */
 extern int nvram_readb(int addr);
 extern void nvram_writeb(int addr, int val);
+#endif /* __KERNEL */
 
 #ifndef PCI_DRAM_OFFSET
 #define PCI_DRAM_OFFSET  0
@@ -73,11 +78,23 @@ extern void nvram_writeb(int addr, int val);
 #define inl_p(port)		in_le32(((unsigned long *)port))
 #define outl_p(val, port)	out_le32((unsigned long *)(port), (val))
 
+#define insb(port, buf, ns)	_insb((unsigned char *)(port), (buf), (ns))
+#define outsb(port, buf, ns)	_outsb((unsigned char *)(port), (buf), (ns))
 #define insw(port, buf, ns)	_insw((unsigned short *)(port), (buf), (ns))
 #define outsw(port, buf, ns)	_outsw((unsigned short *)(port), (buf), (ns))
 #define insl(port, buf, nl)	_insl((unsigned long *)(port), (buf), (nl))
 #define outsl(port, buf, nl)	_outsl((unsigned long *)(port), (buf), (nl))
+
+extern void _insb(volatile unsigned char *port, void *buf, int ns);
+extern void _outsb(volatile unsigned char *port, const void *buf, int ns);
+extern void _insw(volatile unsigned short *port, void *buf, int ns);
+extern void _outsw(volatile unsigned short *port, const void *buf, int ns);
+extern void _insl(volatile unsigned long *port, void *buf, int nl);
+extern void _outsl(volatile unsigned long *port, const void *buf, int nl);
+
 #endif /* CONFIG_PMAC */
+
+#ifdef __KERNEL__
 
 /*
  * The PCI bus is inherently Little-Endian.  The PowerPC is being
@@ -88,14 +105,16 @@ extern void nvram_writeb(int addr, int val);
  */
 extern inline unsigned long virt_to_bus(volatile void * address)
 {
-        if (address == (void *)0) return 0;
-        return ((unsigned long)((long)address - KERNELBASE + PCI_DRAM_OFFSET));
+        if (address == (void *)0)
+		return 0;
+        return (unsigned long)address - KERNELBASE + PCI_DRAM_OFFSET;
 }
 
 extern inline void * bus_to_virt(unsigned long address)
 {
-        if (address == 0) return 0;
-        return ((void *)(address - PCI_DRAM_OFFSET + KERNELBASE));
+        if (address == 0)
+		return 0;
+        return (void *)(address - PCI_DRAM_OFFSET + KERNELBASE);
 }
 
 /*
@@ -105,22 +124,20 @@ extern inline void * bus_to_virt(unsigned long address)
 extern void *ioremap(unsigned long address, unsigned long size);
 
 /*
- * Change virtual addresses to physical addresses and vv.
- * These are trivial on the 1:1 Linux/i386 mapping (but if we ever
- * make the kernel segment mapped at 0, we need to do translation
- * on the i386 as well)
+ * Change virtual addresses to physical addresses and vv, for
+ * addresses in the area where the kernel has the RAM mapped.
  */
 extern inline unsigned long virt_to_phys(volatile void * address)
 {
-	return (unsigned long) address;
+	return (unsigned long) address - KERNELBASE;
 }
 
 extern inline void * phys_to_virt(unsigned long address)
 {
-	return (void *) address;
+	return (void *) (address + KERNELBASE);
 }
 
-#define _IO_BASE ((unsigned long)0x80000000)
+#endif /* __KERNEL__ */
 
 /*
  * These are much more useful le/be io functions from Paul
