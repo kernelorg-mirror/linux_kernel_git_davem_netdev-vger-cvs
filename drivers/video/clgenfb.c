@@ -1670,7 +1670,7 @@ __initfunc(void clgenfb_setup(char *options, int *ints))
 int init_module(void)
 {
     printk("init_module()\n");
-    clgenfb_init(0);
+    clgenfb_init();
     return 0;
 }
 
