@@ -1,4 +1,4 @@
-/* $Id: fb.h,v 1.10 1996-08-07 00:04:10 miguel Exp $
+/* $Id: fb.h,v 1.11 1996-08-07 19:38:09 miguel Exp $
  * fb.h: contains the definitions of the structures that various sun
  *       frame buffer can use to do console driver stuff.
  *
@@ -140,7 +140,7 @@ extern union fb_cmap color_map;
 extern void (*hw_hide_cursor_func)(void);
 extern void (*hw_set_cursor_func)(int, int);
 
-#define FBDEV(x) (MINOR(x) / 32)
+#define FB_DEV(x) (MINOR(x) / 32)
 
 #ifdef CONFIG_SUN_FB_GX_ACCEL
 extern int gx_blitc(unsigned short charattr, int xoff, int yoff);
