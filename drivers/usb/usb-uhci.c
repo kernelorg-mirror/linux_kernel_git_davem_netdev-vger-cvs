@@ -1096,6 +1096,38 @@ _static void uhci_release_bandwidth(urb_t *urb)
 		}
 	}	
 }
+
+_static void uhci_urb_dma_sync(uhci_t *s, urb_t *urb, urb_priv_t *urb_priv)
+{
+	if (urb_priv->setup_packet_dma)
+		pci_dma_sync_single(s->uhci_pci, urb_priv->setup_packet_dma,
+				    sizeof(devrequest), PCI_DMA_TODEVICE);
+
+	if (urb_priv->transfer_buffer_dma)
+		pci_dma_sync_single(s->uhci_pci, urb_priv->transfer_buffer_dma,
+				    urb->transfer_buffer_length,
+				    usb_pipein(urb->pipe) ?
+				    PCI_DMA_FROMDEVICE :
+				    PCI_DMA_TODEVICE);
+}
+
+_static void uhci_urb_dma_unmap(uhci_t *s, urb_t *urb, urb_priv_t *urb_priv)
+{
+	if (urb_priv->setup_packet_dma) {
+		pci_unmap_single(s->uhci_pci, urb_priv->setup_packet_dma,
+				 sizeof(devrequest), PCI_DMA_TODEVICE);
+		urb_priv->setup_packet_dma = 0;
+	}
+	if (urb_priv->transfer_buffer_dma) {
+		pci_unmap_single(s->uhci_pci, urb_priv->transfer_buffer_dma,
+				 urb->transfer_buffer_length,
+				 usb_pipein(urb->pipe) ?
+				 PCI_DMA_FROMDEVICE :
+				 PCI_DMA_TODEVICE);
+		urb_priv->transfer_buffer_dma = 0;
+	}
+}
+
 /*-------------------------------------------------------------------*/
 // unlinks an urb by dequeuing its qh, waits some frames and forgets it
 _static int uhci_unlink_urb_sync (uhci_t *s, urb_t *urb)
@@ -1146,6 +1178,8 @@ _static int uhci_unlink_urb_sync (uhci_t *s, urb_t *urb)
 			uhci_wait_ms(1);
 		}
 		
+		uhci_urb_dma_unmap(s, urb, urb->hcpriv);
+
 #ifdef DEBUG_SLAB
 		kmem_cache_free (urb_priv_kmem, urb->hcpriv);
 #else
@@ -1223,6 +1257,7 @@ _static void uhci_cleanup_unlink(uhci_t *s, int force)
 			urb_priv = urb->hcpriv;
 			list_del (&urb->urb_list);
 			
+			uhci_urb_dma_sync(s, urb, urb_priv);
 			if (urb->complete) {
 				spin_unlock(&s->urb_list_lock);
 				urb->dev = NULL;
@@ -1239,6 +1274,8 @@ _static void uhci_cleanup_unlink(uhci_t *s, int force)
 				break;
 			}
 	
+			uhci_urb_dma_unmap(s, urb, urb_priv);
+
 			usb_dec_dev_use (dev);
 #ifdef DEBUG_SLAB
 			kmem_cache_free (urb_priv_kmem, urb_priv);
@@ -1753,19 +1790,7 @@ _static int uhci_submit_urb (urb_t *urb)
 	dbg("submit_urb: scheduled with ret: %d", ret);
 	
 	if (ret != 0) {
-		if (urb_priv->setup_packet_dma) {
-			pci_unmap_single(s->uhci_pci, urb_priv->setup_packet_dma,
-					 sizeof(devrequest), PCI_DMA_TODEVICE);
-			urb_priv->setup_packet_dma = 0;
-		}
-		if (urb_priv->transfer_buffer_dma) {
-			pci_unmap_single(s->uhci_pci, urb_priv->transfer_buffer_dma,
-					 urb->transfer_buffer_length,
-					 usb_pipein(urb->pipe) ?
-					 PCI_DMA_FROMDEVICE :
-					 PCI_DMA_TODEVICE);
-			urb_priv->transfer_buffer_dma = 0;
-		}
+		uhci_urb_dma_unmap(s, urb, urb_priv);
 		usb_dec_dev_use (urb->dev);
 #ifdef DEBUG_SLAB
 		kmem_cache_free(urb_priv_kmem, urb_priv);
@@ -2448,6 +2473,7 @@ _static int process_interrupt (uhci_t *s, urb_t *urb)
 			urb->actual_length = actual_length;
 
 	recycle:
+		uhci_urb_dma_sync(s, urb, urb->hcpriv);
 		if (urb->complete) {
 			//dbg("process_interrupt: calling completion, status %i",status);
 			urb->status = status;
@@ -2605,19 +2631,7 @@ _static int process_urb (uhci_t *s, struct list_head *p)
 
 		urb_priv = urb->hcpriv;
 
-		if (urb_priv->setup_packet_dma) {
-			pci_unmap_single(s->uhci_pci, urb_priv->setup_packet_dma,
-					 sizeof(devrequest), PCI_DMA_TODEVICE);
-			urb_priv->setup_packet_dma = 0;
-		}
-		if (urb_priv->transfer_buffer_dma) {
-			pci_unmap_single(s->uhci_pci, urb_priv->transfer_buffer_dma,
-					 urb->transfer_buffer_length,
-					 usb_pipein(urb->pipe) ?
-					 PCI_DMA_FROMDEVICE :
-					 PCI_DMA_TODEVICE);
-			urb_priv->transfer_buffer_dma = 0;
-		}
+		uhci_urb_dma_unmap(s, urb, urb_priv);
 
 #ifdef DEBUG_SLAB
 		kmem_cache_free(urb_priv_kmem, urb_priv);
