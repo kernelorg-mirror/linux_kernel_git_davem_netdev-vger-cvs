@@ -7113,6 +7113,12 @@ CONFIG_AP1000
   WWW, you need to have access to a machine on the Internet that has a
   program like lynx or netscape) or mail to hackers@cafe.anu.edu.au
 
+Support for Sun4 architecture
+CONFIG_SUN4
+  Use this option if, and only if, your machine is sun4. Note that
+  kernel compiled with this option will run on sun4 only.
+  (And in current version, it will probably work on sun4/330, only.)
+
 Sparc ESP SCSI support
 CONFIG_SCSI_SUNESP
   This is the driver for the Sun ESP SCSI host adapter. The ESP

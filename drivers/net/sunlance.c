@@ -1,4 +1,4 @@
-/* $Id: sunlance.c,v 1.72 1998-02-01 07:31:27 ecd Exp $
+/* $Id: sunlance.c,v 1.73 1998-02-09 13:26:25 jj Exp $
  * lance.c: Linux/Sparc/Lance driver
  *
  *	Written 1995, 1996 by Miguel de Icaza
@@ -103,9 +103,6 @@ static char *lancedma = "LANCE DMA";
 #include <linux/etherdevice.h>
 #include <linux/skbuff.h>
 
-#ifndef __sparc_v9__
-#include <asm/sun4paddr.h>
-#endif
 #include <asm/idprom.h>
 #include <asm/machines.h>
 
@@ -1151,6 +1148,31 @@ find_ledma (struct linux_sbus_device *dev)
 	return 0;
 }
 
+#ifdef CONFIG_SUN4
+
+#include <asm/sun4paddr.h>
+
+/* Find all the lance cards on the system and initialize them */
+__initfunc(int sparc_lance_probe (struct device *dev))
+{
+	static struct linux_sbus_device sdev;
+	static int called = 0;
+
+	if(called)
+		return ENODEV;
+	called++;
+
+	if (idprom->id_machtype == (SM_SUN4|SM_4_330)) {
+		memset (&sdev, 0, sizeof(sdev));
+		sdev.reg_addrs[0].phys_addr = SUN4_300_ETH_PHYSADDR;
+		sdev.irqs[0].pri = 6;
+		return sparc_lance_init(dev, &sdev, 0, 0);
+	}
+	return ENODEV;
+}
+
+#else /* !CONFIG_SUN4 */
+
 /* Find all the lance cards on the system and initialize them */
 __initfunc(int sparc_lance_probe (struct device *dev))
 {
@@ -1163,22 +1185,6 @@ __initfunc(int sparc_lance_probe (struct device *dev))
 	if(called)
 		return ENODEV;
 	called++;
-
-#ifndef __sparc_v9__
-	if (ARCH_SUN4) {
-		if (idprom->id_machtype == (SM_SUN4|SM_4_330)) {
-			struct linux_sbus_device *sdev;
-			
-			sdev = kmalloc(sizeof(struct linux_sbus_device), GFP_KERNEL);
-			if (!sdev) return ENODEV;
-			memset (sdev, 0, sizeof(*sdev));
-			sdev->reg_addrs[0].phys_addr = SUN4_300_ETH_PHYSADDR;
-			sdev->irqs[0].pri = 6;
-			return sparc_lance_init(dev, sdev, 0, 0);
-		}
-		return ENODEV;
-	}
-#endif
 
 	for_each_sbus (bus) {
 		for_each_sbusdev (sdev, bus) {
@@ -1210,6 +1216,7 @@ __initfunc(int sparc_lance_probe (struct device *dev))
 		return ENODEV;
 	return 0;
 }
+#endif /* !CONFIG_SUN4 */
 
 #ifdef MODULE
 

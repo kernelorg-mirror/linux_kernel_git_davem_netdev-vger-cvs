@@ -20,7 +20,7 @@ typedef struct {
 	char		*initSP;		/* Initial system stack ptr */
 	void		(*startmon)(void);	/* Initial PC for hardware */
 	int		*diagberr;		/* Bus err handler for diags */
-	void **bootParam;			/* Info for bootstrapped pgm */
+	struct linux_arguments_v0 **bootParam; /* Info for bootstrapped pgm */
  	unsigned int	*memorysize;		/* Usable memory in bytes */
 	unsigned char	(*getchar)(void);	/* Get char from input device */ 
 	void		(*putchar)(char);	/* Put char to output device */

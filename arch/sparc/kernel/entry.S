@@ -1,4 +1,4 @@
-/* $Id: entry.S,v 1.143 1998-01-30 10:58:17 jj Exp $
+/* $Id: entry.S,v 1.144 1998-02-09 13:26:12 jj Exp $
  * arch/sparc/kernel/entry.S:  Sparc trap low-level entry points.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -789,8 +789,8 @@ C_LABEL(vac_linesize_patch_32):		subcc	%l7, 32, %l7
 	.globl	C_LABEL(vac_hwflush_patch1_on), C_LABEL(vac_hwflush_patch2_on)
 
 /*
- * Ugly, but we cant use hardware flushing on the sun4 and we'd require a
- * set (Anton)
+ * Ugly, but we cant use hardware flushing on the sun4 and we'd require
+ * two instructions (Anton)
  */
 #ifdef CONFIG_SUN4
 C_LABEL(vac_hwflush_patch1_on):		nop

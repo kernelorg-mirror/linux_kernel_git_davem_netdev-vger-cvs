@@ -506,12 +506,17 @@ sbus_init(unsigned long memory_start, unsigned long memory_end))
 }
 
 #ifdef CONFIG_SUN4
+
+extern unsigned long sun4_dvma_init(unsigned long);
+
 __initfunc(unsigned long
 sun4_init(unsigned long memory_start, unsigned long memory_end))
 {
 	memory_start = ((memory_start + 7) & (~7));
 	
 	memory_start = sun_console_init(memory_start);
+	
+	memory_start = sun4_dvma_init(memory_start);
 	
 	return memory_start;
 }

@@ -129,6 +129,8 @@ __initfunc(struct linux_romvec *sun4_prom_init(void))
 
 	memset(&sun4romvec,0,sizeof(sun4romvec));
 
+	sun4_romvec = (linux_sun4_romvec *) SUN4_PROM_VECTOR;
+
 	sun4romvec.pv_romvers = 40;
 	sun4romvec.pv_nodeops = &sun4_nodeops;
 	sun4romvec.pv_reboot = sun4_romvec->reboot;
@@ -136,8 +138,7 @@ __initfunc(struct linux_romvec *sun4_prom_init(void))
 	sun4romvec.pv_halt = sun4_romvec->exittomon;
 	sun4romvec.pv_synchook = (void (**)(void))&synch_hook;
 	sun4romvec.pv_setctxt = sun4_romvec->setcxsegmap;
-	
-	sun4_romvec = (linux_sun4_romvec *) SUN4_PROM_VECTOR;
+	sun4romvec.pv_v0bootargs = sun4_romvec->bootParam;
 	
 	/*
 	 * We turn on the LEDs to let folks without monitors or

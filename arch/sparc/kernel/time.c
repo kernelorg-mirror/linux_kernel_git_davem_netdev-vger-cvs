@@ -1,4 +1,4 @@
-/* $Id: time.c,v 1.30 1998-01-30 10:58:37 jj Exp $
+/* $Id: time.c,v 1.31 1998-02-09 13:26:16 jj Exp $
  * linux/arch/sparc/kernel/time.c
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -154,7 +154,7 @@ static int has_low_battery(void)
 	return (data1 == data2);	/* Was the write blocked? */
 }
 
-/* Probe for the real time clock chip. */
+/* Probe for the real time clock chip on Sun4/300. */
 static __inline__ void sun4_clock_probe(void)
 {
 	sp_clock_typ = MSTK48T02;
@@ -165,10 +165,7 @@ static __inline__ void sun4_clock_probe(void)
 	mstk48t08_regs = 0;  /* To catch weirdness */
 	/* Kick start the clock if it is completely stopped. */
 	if (mstk48t02_regs->sec & MSTK_STOP) {
-		prom_printf("Should kickstart clock\n");
-#if 0
 		kick_start_clock();
-#endif
 	}
 
 }

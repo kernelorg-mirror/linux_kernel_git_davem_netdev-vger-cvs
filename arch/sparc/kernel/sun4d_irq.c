@@ -1,4 +1,4 @@
-/*  $Id: sun4d_irq.c,v 1.6 1998-02-08 07:58:46 ecd Exp $
+/*  $Id: sun4d_irq.c,v 1.7 1998-02-09 13:26:17 jj Exp $
  *  arch/sparc/kernel/sun4d_irq.c: 
  *			SS1000/SC2000 interrupt handling.
  *
@@ -82,7 +82,7 @@ int sun4d_get_irq_list(char *buf)
 		}
 found_it:	len += sprintf(buf+len, "%3d: ", i);
 #ifndef __SMP__
-		len += sprintf(buf+len, "%10u ", kstat.irqs(i));
+		len += sprintf(buf+len, "%10u ", kstat_irqs(i));
 #else
 		for (x = 0; x < smp_num_cpus; x++)
 			len += sprintf(buf+len, "%10u ",
