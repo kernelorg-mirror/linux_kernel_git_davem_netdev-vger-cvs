@@ -1,4 +1,4 @@
-/* $Id: entry.S,v 1.47 1997-07-13 18:23:27 davem Exp $
+/* $Id: entry.S,v 1.48 1997-07-13 20:02:40 davem Exp $
  * arch/sparc64/kernel/entry.S:  Sparc64 trap low-level entry points.
  *
  * Copyright (C) 1995,1997 David S. Miller (davem@caip.rutgers.edu)
@@ -245,7 +245,7 @@ do_ivec_spurious:
 	 add		%sp, STACK_BIAS + REGWIN_SZ, %o0
 	ba,pt		%xcc, rtrap
 	 clr		%l6
-#endif
+#endif /* __SMP__ */
 
 	.globl		getcc, setcc
 getcc:
