@@ -1,4 +1,4 @@
-/*  $Id: init.c,v 1.75 1998-04-24 15:45:22 jj Exp $
+/*  $Id: init.c,v 1.76 1998-04-26 00:30:08 davem Exp $
  *  arch/sparc64/mm/init.c
  *
  *  Copyright (C) 1996,1997 David S. Miller (davem@caip.rutgers.edu)
@@ -667,7 +667,9 @@ void __flush_tlb_all(void)
 			     : : "r" (pstate));
 }
 
-/* We are always protected by scheduler_lock under SMP. */
+/* We are always protected by scheduler_lock under SMP.
+ * Caller does TLB context flushing on local CPU if necessary.
+ */
 void get_new_mmu_context(struct mm_struct *mm, unsigned long *ctx)
 {
 	unsigned int new_ctx = *ctx;
@@ -677,10 +679,9 @@ void get_new_mmu_context(struct mm_struct *mm, unsigned long *ctx)
 		if(new_ctx == 1)
 			new_ctx = CTX_FIRST_VERSION;
 		*ctx = new_ctx;
-		DO_LOCAL_FLUSH(smp_processor_id());
 	}
 	mm->context = new_ctx;
-	mm->cpu_vm_mask = 0;	/* Callers sets it properly. */
+	mm->cpu_vm_mask = 0;
 	(*ctx)++;
 }
 
