@@ -2810,8 +2810,7 @@ __initfunc(void atafb_init(void))
 		if (!screen_base)
 			panic("Cannot allocate screen memory");
 		memset(screen_base, 0, mem_req);
-		pad = (unsigned long)screen_base & (PAGE_SIZE-1);
-		if (pad) pad ^= PAGE_SIZE-1;
+		pad = -(unsigned long)screen_base & (PAGE_SIZE-1);
 		screen_base+=pad;
 		real_screen_base=screen_base+ovsc_offset;
 		screen_len = (mem_req - pad - ovsc_offset) & PAGE_MASK;
