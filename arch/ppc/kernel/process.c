@@ -7,7 +7,7 @@
  *  Derived from "arch/i386/kernel/process.c"
  *    Copyright (C) 1995  Linus Torvalds
  *
- *  Modified by Cort Dougan (cort@cs.nmt.edu) and
+ *  Updated and modified by Cort Dougan (cort@cs.nmt.edu) and
  *  Paul Mackerras (paulus@cs.anu.edu.au)
  *
  *  This program is free software; you can redistribute it and/or
@@ -166,11 +166,6 @@ switch_to(struct task_struct *prev, struct task_struct *new)
 
 asmlinkage int sys_debug(long a, long b, long c, long d, long e, long f,struct pt_regs *regs)
 {
-#if 1
-	printk("last %p r3 %lx r4 %lx r5 %lx r6 %lx\n", last_task_used_math,
-	       a,b,c,d);
-	return a;
-#endif	
 #if 0
 	/* set the time in the cmos clock */
 	unsigned long hwtime, nowtime;

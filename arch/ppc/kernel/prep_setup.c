@@ -361,6 +361,8 @@ setup_arch(char **cmdline_p, unsigned long * memory_start_p,
 #endif
 #endif
 	
+	printk("Boot arguments: %s\n", cmd_line);
+	
 	request_region(0x20,0x20,"pic1");
 	request_region(0xa0,0x20,"pic2");
 	request_region(0x00,0x20,"dma1");

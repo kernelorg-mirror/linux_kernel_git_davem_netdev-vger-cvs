@@ -432,8 +432,7 @@ decompress_kernel(unsigned long load_addr, int num_words, unsigned long cksum, R
 	  }
 	  udelay(1000);  /* 1 msec */
   }
-  puts("\nArgs: "); puts(cmd_line); puts("\n");
-  puts("Uncompressing Linux...");
+  puts("\nUncompressing Linux...");
 
   method = get_method(0);
 

@@ -939,10 +939,9 @@ start_here:
  * This is jumped to on prep systems right after the kernel is relocated
  * to its proper place in memory by the boot loader.  The expected layout
  * of the regs is:	
- *   R3: End of image
- *   R4: Start of image - 0x400
- *   R11: Start of command line string
- *   R12: End of command line string
+ *   r3: ptr to residual data
+ *   r11: Start of command line string
+ *   r12: End of command line string
  *
  * This just gets a minimal mmu environment setup so we can call
  * start_here() to do the real work.
