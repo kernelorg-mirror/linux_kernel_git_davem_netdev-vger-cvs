@@ -16,7 +16,7 @@
 #ifdef __KERNEL__
 
 #include <linux/config.h>
-#include <asm/adb.h>
+#include <linux/adb.h>
 #include <asm/machdep.h>
 #ifdef CONFIG_APUS
 #include <asm-m68k/keyboard.h>

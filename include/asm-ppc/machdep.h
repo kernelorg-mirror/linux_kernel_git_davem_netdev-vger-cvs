@@ -9,6 +9,7 @@
 #endif
 
 struct pt_regs;
+struct pci_bus;	
 
 struct machdep_calls {
 	void		(*setup_arch)(unsigned long * memory_start_p,
@@ -72,7 +73,6 @@ struct machdep_calls {
 	int (*pcibios_write_config_dword)(unsigned char bus,
 		unsigned char dev_fn, unsigned char offset, unsigned int val);
 	void (*pcibios_fixup)(void);
-struct pci_bus;	
 	void (*pcibios_fixup_bus)(struct pci_bus *);
 };
 
@@ -97,4 +97,14 @@ struct boot_info
 	unsigned long magic_end;
 };
 struct boot_info *binfo;
+
+/*
+ * Power macintoshes have either a CUDA or a PMU controlling
+ * system reset, power, NVRAM, RTC.
+ */
+enum sys_ctrler_kind {
+	SYS_CTRLER_CUDA = 1,
+	SYS_CTRLER_PMU = 2,
+} sys_ctrler;
+
 #endif /* _PPC_MACHDEP_H */

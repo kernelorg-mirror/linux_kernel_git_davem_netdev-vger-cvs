@@ -1,4 +1,4 @@
-# $Id: config.in,v 1.102 1999/08/30 10:06:53 davem Exp $
+# $Id: config.in,v 1.103 1999/09/01 19:04:44 cort Exp $
 # For a description of the syntax of this configuration file,
 # see the Configure script.
 #
@@ -73,12 +73,18 @@ if [ "$CONFIG_FB" = "y" ]; then
   bool 'Backward compatibility mode for Xpmac' CONFIG_FB_COMPAT_XPMAC
 fi
 
-bool 'Power management support for PowerBook 3400/2400' CONFIG_PMAC_PBOOK
-bool 'Support for PowerMac keyboard' CONFIG_MAC_KEYBOARD
+bool 'Power management support for PowerBooks' CONFIG_PMAC_PBOOK
 bool 'Support for PowerMac floppy' CONFIG_MAC_FLOPPY
 tristate 'Support for PowerMac serial ports' CONFIG_MAC_SERIAL
 if [ "$CONFIG_MAC_SERIAL" = "y" ]; then
    bool '   Support for console on serial port' CONFIG_SERIAL_CONSOLE
+fi
+bool 'Apple Desktop Bus (ADB) support' CONFIG_ADB
+if [ "$CONFIG_ADB" = "y" ]; then
+   bool '   Include CUDA ADB driver' CONFIG_ADB_CUDA
+   bool '   Include MacIO ADB driver' CONFIG_ADB_MACIO
+   bool '   Include PMU (Powerbook) ADB driver' CONFIG_ADB_PMU
+   bool 'Support for ADB keyboard' CONFIG_ADB_KEYBOARD 
 fi
 bool 'Support for Open Firmware device tree in /proc' CONFIG_PROC_DEVICETREE
 bool 'Support for TotalImpact TotalMP' CONFIG_TOTALMP

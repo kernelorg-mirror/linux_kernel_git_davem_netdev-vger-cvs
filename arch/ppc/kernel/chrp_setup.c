@@ -33,6 +33,7 @@
 #include <linux/pci.h>
 #include <linux/openpic.h>
 #include <linux/version.h>
+#include <linux/adb.h>
 
 #include <asm/mmu.h>
 #include <asm/processor.h>
@@ -46,7 +47,6 @@
 #include <asm/dma.h>
 #include <asm/machdep.h>
 #include <asm/irq.h>
-#include <asm/adb.h>
 #include <asm/hydra.h>
 #include <asm/keyboard.h>
 
@@ -467,8 +467,6 @@ void __init
 void __init
 	   chrp_init2(void)
 {
-	adb_init();
-
 	/* Should this be here? - Corey */
 	pmac_nvram_init();
 }
@@ -616,7 +614,7 @@ void __init
 
 #ifdef CONFIG_VT
 #ifdef CONFIG_MAC_KEYBOAD
-	if ( adb_hardware == ADB_NONE )
+	if (adb_driver == NULL)
 	{
 		ppc_md.kbd_setkeycode    = pckbd_setkeycode;
 		ppc_md.kbd_getkeycode    = pckbd_getkeycode;

@@ -16,7 +16,7 @@ struct mouse_status {
 	short		dy;
 	int		ready;
 	int		active;
-	wait_queue_head_t wait;
+	struct wait_queue *wait;
 	struct fasync_struct *fasyncptr;
 };
 
