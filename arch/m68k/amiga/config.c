@@ -346,12 +346,10 @@ __initfunc(void config_amiga(void))
   kbd_reset_setup      = amiga_kbd_reset_setup;
   mach_init_IRQ        = amiga_init_IRQ;
   mach_default_handler = &amiga_default_handler;
-#ifndef CONFIG_APUS
   mach_request_irq     = amiga_request_irq;
   mach_free_irq        = amiga_free_irq;
   enable_irq           = amiga_enable_irq;
   disable_irq          = amiga_disable_irq;
-#endif
   mach_get_model       = amiga_get_model;
   mach_get_hardware_list = amiga_get_hardware_list;
   mach_get_irq_list    = amiga_get_irq_list;
@@ -690,7 +688,6 @@ static NORET_TYPE void amiga_reset( void )
 
 static void amiga_reset (void)
 {
-#ifdef __mc68000__
   unsigned long jmp_addr040 = virt_to_phys(&&jmp_addr_label040);
   unsigned long jmp_addr = virt_to_phys(&&jmp_addr_label);
 
@@ -748,9 +745,9 @@ static void amiga_reset (void)
      "1:\n\t"
      "reset\n\t"
      "jmp   %/a0@" : /* Just that gcc scans it for % escapes */ );
-#endif  
   
   for (;;);
+
 }
 
 
@@ -793,17 +790,9 @@ static void amiga_savekmsg_init(void)
 
 static void amiga_serial_putc(char c)
 {
-	custom.serdat = (unsigned char)c | 0x100;
-
-#ifdef CONFIG_APUS
-	/* I'm sure this should not be necessary since the address is
-	   marked non-cachable and coherent. Still, without it the
-	   serial output is not usable. -jskov */
-	eieio ();
-#endif
-
-	while (!(custom.serdatr & 0x2000))
-		;
+    custom.serdat = (unsigned char)c | 0x100;
+    while (!(custom.serdatr & 0x2000))
+	;
 }
 
 void amiga_serial_console_write(struct console *co, const char *s,
