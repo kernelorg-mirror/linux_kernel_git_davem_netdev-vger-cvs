@@ -1,5 +1,5 @@
 /*
- *  $Id: init.c,v 1.188 1999/09/18 18:40:44 dmalek Exp $
+ *  $Id: init.c,v 1.189 1999/09/27 18:40:14 cort Exp $
  *
  *  PowerPC version 
  *    Copyright (C) 1995-1996 Gary Thomas (gdt@linuxppc.org)
@@ -113,7 +113,9 @@ struct mem_pieces prom_mem;
 static void remove_mem_piece(struct mem_pieces *, unsigned, unsigned, int);
 void *find_mem_piece(unsigned, unsigned);
 static void print_mem_pieces(struct mem_pieces *);
+#if defined(CONFIG_PREP) || defined(CONFIG_APUS) || defined(CONFIG_PPC_ALL)
 static void append_mem_piece(struct mem_pieces *, unsigned, unsigned);
+#endif
 
 extern struct task_struct *current_set[NR_CPUS];
 
@@ -738,6 +740,7 @@ static void __init coalesce_mem_pieces(struct mem_pieces *mp)
 	mp->n_regions = d;
 }
 
+#if defined(CONFIG_PMAC) || defined(CONFIG_CHRP) || defined(CONFIG_PPC_ALL)
 /*
  * Read in a property describing some pieces of memory.
  */
@@ -760,6 +763,7 @@ static void __init get_mem_prop(char *name, struct mem_pieces *mp)
 	sort_mem_pieces(mp);
 	coalesce_mem_pieces(mp);
 }
+#endif /* CONFIG_PMAC || CONFIG_CHRP || CONFIG_PPC_ALL */
 
 /*
  * Set up one of the I/D BAT (block address translation) register pairs.
@@ -1240,7 +1244,7 @@ void __init mem_init(unsigned long start_mem, unsigned long end_mem)
 }
 
 #ifndef CONFIG_8xx
-#if defined(CONFIG_PMAC) || defined(CONFIG_ALL_PPC)
+#if defined(CONFIG_PMAC) || defined(CONFIG_CHRP) || defined(CONFIG_PPC_ALL)
 /*
  * On systems with Open Firmware, collect information about
  * physical RAM and which pieces are already in use.
@@ -1333,7 +1337,7 @@ unsigned long __init *pmac_find_end_of_memory(void)
 #undef RAM_LIMIT
 	return __va(total);
 }
-#endif /* defined(CONFIG_PMAC) || defined(CONFIG_ALL_PPC) */
+#endif /* CONFIG_PMAC || CONFIG_CHRP || CONFIG_PPC_ALL */
 
 #if defined(CONFIG_PREP) || defined(CONFIG_ALL_PPC)
 /*
