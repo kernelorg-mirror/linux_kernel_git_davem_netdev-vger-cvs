@@ -1230,7 +1230,7 @@ unsigned long atyfb_of_init(unsigned long mem_start, struct device_node *dp)
     printk(" %x(%x)", dp->addrs[0].address, dp->addrs[0].size);
     printk(", intrs =");
     for (i = 0; i < dp->n_intrs; ++i)
-    printk(" %x", dp->intrs[i]);
+    printk(" %x", dp->intrs[i].line);
     printk("\nregbase: %x pci loc: %x:%x total_vram: %x cregs: %p\n",
 	   (int)ati_regbase, bus, devfn, total_vram, aty_cmap_regs);
 #endif
