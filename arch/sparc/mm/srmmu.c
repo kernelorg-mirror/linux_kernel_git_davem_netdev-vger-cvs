@@ -9,6 +9,10 @@
 #include <asm/page.h>
 #include <asm/pgtable.h>
 #include <asm/kdebug.h>
+#include <asm/vaddrs.h>
+#include <asm/traps.h>
+#include <asm/mp.h>
+#include <asm/cache.h>
 #include <asm/oplib.h>
 
 extern unsigned long free_area_init(unsigned long, unsigned long);
@@ -93,6 +97,7 @@ srmmu_pte_page(pte_t pte)
 	unsigned long page;
 
 	page = (pte_val(pte) & (SRMMU_PTE_PPN_MASK)) << SRMMU_PTE_PPN_PADDR_SHIFT;
+	printk("srmmu_pte_page: page = %08lx\n", page);
 	return srmmu_phys_to_virt(page);
 }
 
@@ -109,7 +114,8 @@ void srmmu_pte_reuse(pte_t *ptep)
 int srmmu_pmd_none(pmd_t pmd)		{ return !pmd_val(pmd); }
 int srmmu_pmd_bad(pmd_t pmd)
 {
-	return (pmd_val(pmd)&SRMMU_ET_PTDBAD) || srmmu_pmd_page(pmd) > high_memory;
+	return ((pmd_val(pmd)&SRMMU_ET_PTDBAD)==SRMMU_ET_PTDBAD) ||
+		(srmmu_pmd_page(pmd) > high_memory);
 }
 
 int srmmu_pmd_present(pmd_t pmd)	{ return pmd_val(pmd) & SRMMU_ET_PTD; }
@@ -124,7 +130,8 @@ void srmmu_pmd_reuse(pmd_t * pmdp)
 int srmmu_pgd_none(pgd_t pgd)		{ return !pgd_val(pgd); }
 int srmmu_pgd_bad(pgd_t pgd)
 {
-	return (pgd_val(pgd)&SRMMU_ET_PTDBAD) || srmmu_pgd_page(pgd) > high_memory;
+	return ((pgd_val(pgd)&SRMMU_ET_PTDBAD)==SRMMU_ET_PTDBAD) ||
+		(srmmu_pgd_page(pgd) > high_memory);
 }
 int srmmu_pgd_present(pgd_t pgd)	{ return pgd_val(pgd) & SRMMU_ET_PTD; }
 int srmmu_pgd_inuse(pgd_t *pgdp)        { return mem_map[MAP_NR(pgdp)] != 1; }
@@ -233,13 +240,14 @@ srmmu_pte_offset(pmd_t * dir, unsigned long address)
 void
 srmmu_update_rootmmu_dir(struct task_struct *tsk, pgd_t *pgdir) 
 {
-	/* See if this process has a context entry already */
+	/* See if this process has a context entry already, like after execve() */
 	if(tsk->tss.context != -1) {
 		pgd_t *ctable_ptr = 0;
 		ctable_ptr = (pgd_t *) srmmu_phys_to_virt(srmmu_get_ctable_ptr());
 		ctable_ptr += tsk->tss.context;
 		srmmu_pgd_set(ctable_ptr, (pmd_t *) pgdir);
-		/* Should flush caches here... */
+		/* Should flush caches here too... */
+		srmmu_flush_whole_tlb();
 	}
 
 	tsk->tss.pgd_ptr = (unsigned long) pgdir;
@@ -407,10 +415,15 @@ srmmu_pgd_alloc(void)
 	return (pgd_t *) get_free_page(GFP_KERNEL);
 }
 
-/* This needs to be written. XXX */
+/* Just flush the whole thing for now. We will need module
+ * specific invalidate routines in certain circumstances,
+ * because of different flushing facilities and hardware
+ * bugs.
+ */
 void
 srmmu_invalidate(void)
 {
+	srmmu_flush_whole_tlb();
 	return;
 }
 
@@ -423,21 +436,6 @@ srmmu_switch_to_context(int context)
 	return;
 }
 
-#if 0  /* Duh, already in pgtsrmmu.h */
-/* XXX Needs to be written. */
-int 
-srmmu_get_context(void)
-{
-	register int ctx;
-
-	ctx = 1;
-
-	printk("I need to get a context\n");
-
-	return ctx;
-}
-#endif
-
 /* Low level IO area allocation on the SRMMU.
  *
  * I think we can get away with just using a regular page translation,
@@ -448,7 +446,8 @@ srmmu_get_context(void)
  * We'll see...
  */
 void
-srmmu_mapioaddr(unsigned long physaddr, unsigned long virt_addr, int bus_type)
+srmmu_mapioaddr(unsigned long physaddr, unsigned long virt_addr,
+		int bus_type, int rdonly)
 {
   pgd_t *pgdp;
   pmd_t *pmdp;
@@ -458,15 +457,114 @@ srmmu_mapioaddr(unsigned long physaddr, unsigned long virt_addr, int bus_type)
   pmdp = srmmu_pmd_offset(pgdp, virt_addr);
   ptep = srmmu_pte_offset(pmdp, virt_addr);
   pte_val(*ptep) = (physaddr >> SRMMU_PTE_PPN_PADDR_SHIFT) & SRMMU_PTE_PPN_MASK;
-  pte_val(*ptep) |= (SRMMU_ACC_S_RDWREXEC | SRMMU_ET_PTE);
+
+  if(!rdonly)
+	  pte_val(*ptep) |= (SRMMU_ACC_S_RDWREXEC | SRMMU_ET_PTE);
+  else
+	  pte_val(*ptep) |= (SRMMU_ACC_S_RDEXEC | SRMMU_ET_PTE);
+
   pte_val(*ptep) |= (bus_type << 28);
   pte_val(*ptep) &= ~(SRMMU_PTE_C_MASK); /* Make sure cacheable bit is off. */
+  srmmu_flush_whole_tlb();
+  flush_ei_ctx(0x0);
 
   return;
 }
 
+/* Perfom a some soft of MMU tablewalk.
+ * Long contiguous mappings are not supported (yet ?).
+ *
+ * Origionally written by Peter Zaitcev, modified by David S.
+ * Miller.  This is only used to copy over the PROM/KADB mappings
+ * in srmmu_paging_init().
+ *
+ * The return value encodes at what level the entry was found,
+ * basically this is found in the lower 2 bits of the return
+ * value.  If the return value is zero, there was no valid mapping
+ * found at all, the low bits for a non-zero return value
+ * are:
+ *         0 -- Level 1 PTE
+ *         1 -- Level 2 PTE
+ *         2 -- Normal level 3 PTE
+ *         3 -- Context Table PTE (unlikely, but still)
+ * 
+ * Also note that this is called before the context table pointer
+ * register is changed, so the PROMs entry is still in there.  Also,
+ * it is safe to assume that the context 0 contains the mappings.
+ */
+/* TODO chop out 'trace' when stable */
+unsigned int
+srmmu_init_twalk(unsigned virt, int trace)
+{
+	unsigned int wh, root;
+
+	root = (unsigned int) srmmu_get_ctable_ptr();
+	if(trace) printk(":0x%x >> ", virt);
+
+	if(trace) printk(" 0x%x :", root);
+	wh = ldw_sun4m_bypass(root);
+	if ((wh & SRMMU_PTE_ET_MASK) == SRMMU_ET_INVALID) {
+		if(trace) printk("\n");
+		return 0;
+	}
+	if((wh & SRMMU_PTE_ET_MASK) == SRMMU_ET_PTE) {
+		wh &= ~SRMMU_PTE_ET_MASK;
+		wh |= 0x3;
+		if(trace) printk("\n");
+		printk("AIEEE context table level pte prom mapping!\n");
+		prom_halt();
+		return 0;
+	}
+		
+	if(trace) printk(" 0x%x .", wh);
+	wh = ldw_sun4m_bypass(
+			      ((wh & SRMMU_PTD_PTP_MASK) << 4)
+			      + ((virt & SRMMU_IDX1_MASK) >> SRMMU_IDX1_SHIFT)*sizeof(pte_t));
+
+	if ((wh & SRMMU_PTE_ET_MASK) == SRMMU_ET_INVALID) {
+		if(trace) printk("\n");
+		return 0;
+	}
+	if((wh & SRMMU_PTE_ET_MASK) == SRMMU_ET_PTE) {
+		wh &= ~SRMMU_PTE_ET_MASK;
+		if(trace) printk("\n");
+		return wh;
+	}
+
+	if(trace) printk(" 0x%x .", wh);
+	wh = ldw_sun4m_bypass(
+			      ((wh & SRMMU_PTD_PTP_MASK) << 4)
+			      + ((virt & SRMMU_IDX2_MASK) >> SRMMU_IDX2_SHIFT)*sizeof(pte_t));
+	if ((wh & SRMMU_PTE_ET_MASK) == SRMMU_ET_INVALID) {
+		if(trace) printk("\n");
+		return 0;
+	}
+	if((wh & SRMMU_PTE_ET_MASK) == SRMMU_ET_PTE) {
+		wh &= ~SRMMU_PTE_ET_MASK;
+		wh |= 0x1;
+		if(trace) printk("\n");
+		return wh;
+	}
+
+	if(trace) printk(" 0x%x .", wh);
+	wh = ldw_sun4m_bypass(
+			      ((wh & SRMMU_PTD_PTP_MASK) << 4)
+			      + ((virt & SRMMU_IDX3_MASK) >> SRMMU_IDX3_SHIFT)*sizeof(pte_t));
+	if ((wh & SRMMU_PTE_ET_MASK) == SRMMU_ET_INVALID) {
+		if(trace) printk("\n");
+		return 0;
+	}
+	if(trace) printk(" 0x%x\n", wh);
+	return wh;
+}
+
+
 /* Allocate a block of RAM which is aligned to its size.
  * This procedure can be used until the call to mem_init().
+ *
+ * To get around the elf bootloader nastyness we have a
+ * early-on page table pool allocation area starting at
+ * C_LABEL(pg0) which is 256k, this should be enough for now.
  */
 static void *
 srmmu_init_alloc(unsigned long *kbrk, unsigned size)
@@ -474,6 +572,7 @@ srmmu_init_alloc(unsigned long *kbrk, unsigned size)
 	register unsigned mask = size - 1;
 	register unsigned long ret;
 
+	if(size==0) return 0x0;
 	if(size & mask) {
 		printk("panic: srmmu_init_alloc botch\n");
 		prom_halt();
@@ -484,8 +583,45 @@ srmmu_init_alloc(unsigned long *kbrk, unsigned size)
 	return (void*) ret;
 }
 
+extern unsigned long srmmu_data_fault, srmmu_text_fault;
+
+/* Patch in the SRMMU fault handlers for the trap table. */
+void
+srmmu_patch_fhandlers(void)
+{
+	/* Say the following ten times fast... */
+	sparc_ttable[SP_TRAP_TFLT].inst_one = SPARC_MOV_CONST_L3(0x1);
+	sparc_ttable[SP_TRAP_TFLT].inst_two =
+		SPARC_BRANCH((unsigned long) &srmmu_text_fault, 
+			     (unsigned long) &sparc_ttable[SP_TRAP_TFLT].inst_two);
+	sparc_ttable[SP_TRAP_TFLT].inst_three = SPARC_RD_PSR_L0;
+	sparc_ttable[SP_TRAP_TFLT].inst_four = SPARC_NOP;
+
+	sparc_ttable[SP_TRAP_DFLT].inst_one = SPARC_MOV_CONST_L3(0x9);
+	sparc_ttable[SP_TRAP_DFLT].inst_two =
+		SPARC_BRANCH((unsigned long) &srmmu_data_fault,
+			     (unsigned long) &sparc_ttable[SP_TRAP_DFLT].inst_two);
+	sparc_ttable[SP_TRAP_DFLT].inst_three = SPARC_RD_PSR_L0;
+	sparc_ttable[SP_TRAP_DFLT].inst_four = SPARC_NOP;
+
+	return;
+}
+
 /* Paging initialization on the Sparc Reference MMU. */
-/* #define DEBUG_PAGING */
+
+/* This is all poorly designed, we cannot assume any pages are valid
+ * past _end until *after* this routine runs, thus we can't use the
+ * start_mem mechanism during initialization...
+ */
+static unsigned long mempool;
+
+/* The following is global because trap_init needs it to fire up
+ * the other cpu's on multiprocessors.
+ */
+pgd_t *lnx_root;      /* Pointer to the new root table */
+
+extern char start[];
+
 unsigned long
 srmmu_paging_init(unsigned long start_mem, unsigned long end_mem)
 {
@@ -495,12 +631,10 @@ srmmu_paging_init(unsigned long start_mem, unsigned long end_mem)
 	pte_t *ptep = 0;
 	pmd_t *pmdp = 0;
 	pgd_t *pgdp = 0;
-	pgd_t *lnx_root;      /* Pointer to the new root table */
 
-	lnx_root = srmmu_init_alloc(&start_mem, num_contexts*sizeof(pgd_t));
+	mempool = start_mem;
+	lnx_root = srmmu_init_alloc(&mempool, num_contexts*sizeof(pgd_t));
 
-	start_mem = PAGE_ALIGN(start_mem);
-	start_mem = free_area_init(start_mem, end_mem);
 	memset(swapper_pg_dir, 0, PAGE_SIZE);
 
 	/* For every entry in the new Linux context table, put in
@@ -514,14 +648,14 @@ srmmu_paging_init(unsigned long start_mem, unsigned long end_mem)
 	for(vaddr = KERNBASE; vaddr < end_mem; vaddr+=PAGE_SIZE) {
 		pgdp = srmmu_pgd_offset(&init_task, vaddr);
 		if(srmmu_pgd_none(*pgdp)) {
-			pmdp = srmmu_init_alloc(&start_mem,
+			pmdp = srmmu_init_alloc(&mempool,
 						SRMMU_PTRS_PER_PMD*sizeof(pmd_t));
 			srmmu_pgd_set(pgdp, pmdp);
 		}
 
 		pmdp = srmmu_pmd_offset(pgdp, vaddr);
 		if(srmmu_pmd_none(*pmdp)) {
-			ptep = srmmu_init_alloc(&start_mem,
+			ptep = srmmu_init_alloc(&mempool,
 						SRMMU_PTRS_PER_PTE*sizeof(pte_t));
 			srmmu_pmd_set(pmdp, ptep);
 		}
@@ -530,49 +664,127 @@ srmmu_paging_init(unsigned long start_mem, unsigned long end_mem)
 		*ptep = srmmu_mk_pte(vaddr, SRMMU_PAGE_KERNEL);
 	}
 
-	for(vaddr = KADB_DEBUGGER_BEGVM; vaddr < LINUX_OPPROM_ENDVM;
-	    vaddr += PAGE_SIZE) {
-		pte_t prom_pte;
+	/* Map IO areas. */
+	for(vaddr = IOBASE_VADDR; vaddr < (IOBASE_VADDR+IOBASE_LEN);
+	    vaddr += SRMMU_PMD_SIZE) {
+		pgdp = srmmu_pgd_offset(&init_task, vaddr);
+		if(srmmu_pgd_none(*pgdp)) {
+			pmdp = srmmu_init_alloc(&mempool,
+						SRMMU_PTRS_PER_PMD*sizeof(pmd_t));
+			srmmu_pgd_set(pgdp, pmdp);
+		}
+		pmdp = srmmu_pmd_offset(pgdp, vaddr);
+		if(srmmu_pmd_none(*pmdp)) {
+			ptep = srmmu_init_alloc(&mempool,
+						SRMMU_PTRS_PER_PTE*sizeof(pte_t));
+			srmmu_pmd_set(pmdp, ptep);
+		}
+	}
 
-		__asm__ __volatile__("lda [%1] %2, %0\n\t" :
-				     "=r" (prom_pte) :
-				     "r" (vaddr | 0x400), "i" (ASI_M_FLUSH_PROBE));
+	/* Map in the PERCPU areas in virtual address space. */
+	printk("PERCPU_VADDR + PERCPU_LEN = %08lx\n",
+	       (PERCPU_VADDR + PERCPU_LEN));
+	for(vaddr = PERCPU_VADDR; vaddr < (PERCPU_VADDR + PERCPU_LEN);
+	    vaddr += PERCPU_ENTSIZE) {
+		pgdp = srmmu_pgd_offset(&init_task, vaddr);
+		if(srmmu_pgd_none(*pgdp)) {
+			pmdp = srmmu_init_alloc(&mempool,
+						SRMMU_PTRS_PER_PMD*sizeof(pmd_t));
+			srmmu_pgd_set(pgdp, pmdp);
+		}
+		pmdp = srmmu_pmd_offset(pgdp, vaddr);
+		if(srmmu_pmd_none(*pmdp)) {
+			ptep = srmmu_init_alloc(&mempool,
+						SRMMU_PTRS_PER_PTE*sizeof(pte_t));
+			srmmu_pmd_set(pmdp, ptep);
+		}
+		ptep = srmmu_pte_offset(pmdp, vaddr);
+		/* Per-cpu trap table page. */
+		*ptep++ = srmmu_mk_pte((unsigned int) start, SRMMU_PAGE_KERNEL);
+		/* Per-cpu kernel stack page. */
+		*ptep++ = srmmu_mk_pte((unsigned int) srmmu_init_alloc(&mempool, PAGE_SIZE),
+				       SRMMU_PAGE_KERNEL);
+		/* Per-cpu Prom MBox. */
+		*ptep++ = srmmu_mk_pte((unsigned int) srmmu_init_alloc(&mempool, PAGE_SIZE),
+				       SRMMU_PAGE_KERNEL);
+		/* Per-cpu state variables. */
+		*ptep = srmmu_mk_pte((unsigned int) srmmu_init_alloc(&mempool, PAGE_SIZE),
+				     SRMMU_PAGE_KERNEL);
+	}
+	percpu_table = (struct sparc_percpu *) PERCPU_VADDR;
 
-		if((pte_val(prom_pte) & SRMMU_PTE_ET_MASK) != SRMMU_ET_INVALID) {
+	/* Ugh, have to map DVMA that the prom has mapped too or else
+	 * you will lose with video cards when we take over the ctx table.
+	 * Also, must take into consideration that prom might be using level
+	 * two or one PTE's. TODO
+	 */
+	for(vaddr = KADB_DEBUGGER_BEGVM; vaddr != 0x0;) {
+		unsigned int prom_pte;
+
+		prom_pte = srmmu_init_twalk(vaddr, 0);
+
+		if(prom_pte) {
 			pgdp = srmmu_pgd_offset(&init_task, vaddr);
+			if((prom_pte&0x3) == 0x0) {
+				prom_pte &= ~0x3;
+				prom_pte |= SRMMU_ET_PTE;
+				pgd_val(*pgdp) = prom_pte;
+				vaddr = SRMMU_PGDIR_ALIGN(vaddr+1);
+				continue;
+			}
 			if(srmmu_pgd_none(*pgdp)) {
-				pmdp = srmmu_init_alloc(&start_mem,
+				pmdp = srmmu_init_alloc(&mempool,
 							SRMMU_PTRS_PER_PMD*sizeof(pmd_t));
 				srmmu_pgd_set(pgdp, pmdp);
 			}
 
 			pmdp = srmmu_pmd_offset(pgdp, vaddr);
+			if((prom_pte&0x3) == 0x1) {
+				prom_pte &= ~0x3;
+				prom_pte |= SRMMU_ET_PTE;
+				pgd_val(*pgdp) = prom_pte;
+				vaddr = SRMMU_PMD_ALIGN(vaddr+1);
+				continue;
+			}
 			if(srmmu_pmd_none(*pmdp)) {
-				ptep = srmmu_init_alloc(&start_mem,
+				ptep = srmmu_init_alloc(&mempool,
 							SRMMU_PTRS_PER_PTE*sizeof(pte_t));
 				srmmu_pmd_set(pmdp, ptep);
 			}
-
+			/* A normal 3rd level PTE, no need to change ET bits. */
 			ptep = srmmu_pte_offset(pmdp, vaddr);
-			pte_val(*ptep) = pte_val(prom_pte);
+			pte_val(*ptep) = prom_pte;
 
 		}
-
+		vaddr += PAGE_SIZE;
 	}
 
 	/* I believe I do not need to flush VAC here since my stores  */
         /* probably already reached the physical RAM.             --P3 */
+
+	/* We probably do, and should do it just to be safe... -Davem */
 
 	/* Take the MMU over from the PROM */
 	printk("Taking over MMU from PROM.\n");
 
 	srmmu_set_ctable_ptr(srmmu_virt_to_phys((unsigned)lnx_root));
 
-	__asm__ __volatile__("sta %%g0, [%0] %1\n\t": :
-			     "r" (0x400),        /* Flush entire TLB!! */
-			     "i" (ASI_M_FLUSH_PROBE));
+	srmmu_flush_whole_tlb();
 
+	/* Now it is ok to use memory at start_mem. */
+	start_mem = PAGE_ALIGN(mempool);
+	start_mem = free_area_init(start_mem, end_mem);
+	start_mem = PAGE_ALIGN(start_mem);
 
+#if 0
+	printk("Testing context switches...\n");
+	for(i=0; i<num_contexts; i++)
+		srmmu_set_context(i);
+	printk("done...\n");
+	srmmu_set_context(0);
+#endif
+
+	printk("survived...\n");
 	return start_mem;
 }
 
@@ -580,17 +792,24 @@ srmmu_paging_init(unsigned long start_mem, unsigned long end_mem)
 void
 srmmu_test_wp(void)
 {
+	pgd_t *pgdp;
+	
 	wp_works_ok = -1;
-	pg0[0] = pte_val(mk_pte(0, SRMMU_PAGE_READONLY));
+	/* We mapped page zero as a read-only page in paging_init()
+	 * So fire up the test, then invalidate the pgd for page zero.
+	 * It is no longer needed.
+	 */
 
 	/* Let it rip... */
 	__asm__ __volatile__("st %%g0, [0x0]\n\t": : :"memory");
-	pg0[0] = 0;
 	if (wp_works_ok < 0)
 		wp_works_ok = 0;
+
+	pgdp = srmmu_pgd_offset(&init_task, 0x0);
+	pgd_val(*pgdp) = 0x0;
+
 	return;
 }
-
 
 /* Load up routines and constants for sun4m mmu */
 void
