@@ -37,7 +37,11 @@ do_illegal_instruction(struct pt_regs *regs, unsigned long pc, unsigned long npc
 {
 	printk("Illegal instruction at PC %08lx NPC %08lx PSR %08lx\n",
 	       pc, npc, psr);
-	halt();
+	if(psr & PSR_PS)
+		panic("Kernel illegal instruction, how are ya!");
+	current->tss.sig_address = pc;
+	current->tss.sig_desc = SUBSIG_ILLINST;
+	send_sig(SIGILL, current, 1);
 	return;
 }
 
@@ -47,9 +51,13 @@ do_priv_instruction(struct pt_regs *regs, unsigned long pc, unsigned long npc,
 {
 	printk("Privileged instruction at PC %08lx NPC %08lx PSR %08lx\n",
 	       pc, npc, psr);
-	halt();
+	current->tss.sig_address = pc;
+	current->tss.sig_desc = SUBSIG_PRIVINST;
+	send_sig(SIGILL, current, 1);
 	return;
 }
+
+/* XXX User may want to be allowed to do this. XXX */
 
 void
 do_memaccess_unaligned(struct pt_regs *regs, unsigned long pc, unsigned long npc,
@@ -57,7 +65,11 @@ do_memaccess_unaligned(struct pt_regs *regs, unsigned long pc, unsigned long npc
 {
 	printk("Unaligned memory access at PC %08lx NPC %08lx PSR %08lx\n",
 	       pc, npc, psr);
-	halt();
+	if(psr & PSR_PS)
+		panic("Kernel does unaligned memory access, yuck!");
+	current->tss.sig_address = pc;
+	current->tss.sig_desc = SUBSIG_PRIVINST;
+	send_sig(SIGBUS, current, 1);
 	return;
 }
 
@@ -67,7 +79,11 @@ do_fpd_trap(struct pt_regs *regs, unsigned long pc, unsigned long npc,
 {
 	printk("Floating Point Disabled trap at PC %08lx NPC %08lx PSR %08lx\n",
 	       pc, npc, psr);
-	halt();
+	if(psr & PSR_PS)
+		panic("FPE disabled trap from kernel, die die die...");
+	current->tss.sig_address = pc;
+	current->tss.sig_desc = SUBSIG_FPDISABLED;
+	send_sig(SIGFPE, current, 1);
 	return;
 }
 
@@ -77,7 +93,11 @@ do_fpe_trap(struct pt_regs *regs, unsigned long pc, unsigned long npc,
 {
 	printk("Floating Point Exception at PC %08lx NPC %08lx PSR %08lx\n",
 	       pc, npc, psr);
-	halt();
+	if(psr & PSR_PS)
+		panic("FPE exception trap from kernel, die die die...");
+	current->tss.sig_address = pc;
+	current->tss.sig_desc = SUBSIG_FPERROR; /* as good as any */
+	send_sig(SIGFPE, current, 1);
 	return;
 }
 
@@ -87,7 +107,11 @@ handle_tag_overflow(struct pt_regs *regs, unsigned long pc, unsigned long npc,
 {
 	printk("Tag overflow trap at PC %08lx NPC %08lx PSR %08lx\n",
 	       pc, npc, psr);
-	halt();
+	if(psr & PSR_PS)
+		panic("KERNEL tag overflow trap, wowza!");
+	current->tss.sig_address = pc;
+	current->tss.sig_desc = SUBSIG_TAG; /* as good as any */
+	send_sig(SIGEMT, current, 1);
 	return;
 }
 
@@ -97,7 +121,9 @@ handle_watchpoint(struct pt_regs *regs, unsigned long pc, unsigned long npc,
 {
 	printk("Watchpoint detected at PC %08lx NPC %08lx PSR %08lx\n",
 	       pc, npc, psr);
-	halt();
+	if(psr & PSR_PS)
+		panic("Tell me what a watchpoint trap is, and I'll then deal "
+		      "with such a beast...");
 	return;
 }
 
@@ -151,6 +177,12 @@ handle_hw_divzero(struct pt_regs *regs, unsigned long pc, unsigned long npc,
 	return;
 }
 
+void do_ast(struct pt_regs *regs)
+{
+	panic("Don't know how to handle AST traps yet ;-(\n");
+	return;
+}
+
 /* Since we have our mappings set up, on multiprocessors we can spin them
  * up here so that timer interrupts work during initialization.
  */
@@ -173,16 +205,16 @@ trap_init(void)
 	int i;
 
 	if(linux_num_cpus == 1) {
-		printk("trap_init: Uniprocessor detected.\n");
+		prom_printf("trap_init: Uniprocessor detected.\n");
 		return;
 	}
 	if(sparc_cpu_model != sun4m) {
-		printk("trap_init: Multiprocessor on a non-sun4m! Aieee...\n");
-		printk("trap_init: Cannot continue, bailing out.\n");
+		prom_printf("trap_init: Multiprocessor on a non-sun4m! Aieee...\n");
+		prom_printf("trap_init: Cannot continue, bailing out.\n");
 		prom_halt();
 	}
 	/* Ok, we are on a sun4m with multiple cpu's */
-	printk("trap_init: Multiprocessor detected, initiating CPU-startup. cpus=%d\n",
+	prom_printf("trap_init: Multiprocessor detected, initiating CPU-startup. cpus=%d\n",
 	       linux_num_cpus);
 	linux_smp_still_initting = 1;
 	ctx_reg.which_io = 0x0;  /* real ram */
@@ -201,19 +233,19 @@ trap_init(void)
 			thiscpus_tbr = (unsigned int)
 				percpu_table[cpuid].trap_table;
 #ifdef SMP_TESTING
-			printk("thiscpus_tbr = %08x\n", thiscpus_tbr);
-			printk("About to fire up cpu %d mid %d cpuid %d\n", i,
+			prom_printf("thiscpus_tbr = %08x\n", thiscpus_tbr);
+			prom_printf("About to fire up cpu %d mid %d cpuid %d\n", i,
 			       linux_cpus[i].mid, cpuid);
 #endif
 			prom_startcpu(linux_cpus[i].prom_node, &ctx_reg, 0x0,
 				      (char *) sparc_cpu_startup);
-			printk("Waiting for cpu %d to start up...\n", i);
+			prom_printf("Waiting for cpu %d to start up...\n", i);
 			while(percpu_table[cpuid].cpu_is_alive == 0) {
 				static int counter = 0;
 				counter++;
 				if(counter>200) {
 #ifdef SMP_TESTING
-					printk("UGH, CPU would not start up ;-( \n");
+					prom_printf("UGH, CPU would not start up ;-( \n");
 #endif
 					break;
 				}
