@@ -107,8 +107,13 @@ static inline int mprotect_fixup_start(struct vm_area_struct * vma,
 	n->vm_flags = newflags;
 	n->vm_raend = 0;
 	n->vm_page_prot = prot;
-	if (n->vm_file)
-		get_file(n->vm_file);
+	if (n->vm_file) {
+		struct file *filp = n->vm_file;
+
+		if ((n->vm_flags & (VM_SHARED | VM_WRITE)) == (VM_SHARED | VM_WRITE))
+			atomic_inc(&filp->f_dentry->d_inode->i_data.shwrmaps);
+		get_file(filp);
+	}
 	if (n->vm_ops && n->vm_ops->open)
 		n->vm_ops->open(n);
 	vmlist_modify_lock(vma->vm_mm);
@@ -134,8 +139,13 @@ static inline int mprotect_fixup_end(struct vm_area_struct * vma,
 	n->vm_flags = newflags;
 	n->vm_raend = 0;
 	n->vm_page_prot = prot;
-	if (n->vm_file)
-		get_file(n->vm_file);
+	if (n->vm_file) {
+		struct file *filp = n->vm_file;
+
+		if ((n->vm_flags & (VM_SHARED | VM_WRITE)) == (VM_SHARED | VM_WRITE))
+			atomic_inc(&filp->f_dentry->d_inode->i_data.shwrmaps);
+		get_file(filp);
+	}
 	if (n->vm_ops && n->vm_ops->open)
 		n->vm_ops->open(n);
 	vmlist_modify_lock(vma->vm_mm);

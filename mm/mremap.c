@@ -137,8 +137,14 @@ static inline unsigned long move_vma(struct vm_area_struct * vma,
 			new_vma->vm_end = new_addr+new_len;
 			new_vma->vm_pgoff += (addr - vma->vm_start) >> PAGE_SHIFT;
 			new_vma->vm_raend = 0;
-			if (new_vma->vm_file)
-				get_file(new_vma->vm_file);
+			if (new_vma->vm_file) {
+				struct file *filp = new_vma->vm_file;
+
+				if ((new_vma->vm_flags & (VM_SHARED | VM_WRITE)) ==
+				    (VM_SHARED | VM_WRITE))
+					atomic_inc(&filp->f_dentry->d_inode->i_data.shwrmaps);
+				get_file(filp);
+			}
 			if (new_vma->vm_ops && new_vma->vm_ops->open)
 				new_vma->vm_ops->open(new_vma);
 			vmlist_modify_lock(current->mm);

@@ -1852,6 +1852,8 @@ static long madvise_fixup_start(struct vm_area_struct * vma,
 	setup_read_behavior(n, behavior);
 	n->vm_raend = 0;
 	get_file(n->vm_file);
+	if ((n->vm_flags & (VM_SHARED | VM_WRITE)) == (VM_SHARED | VM_WRITE))
+		atomic_inc(&n->vm_file->f_dentry->d_inode->i_data.shwrmaps);
 	if (n->vm_ops && n->vm_ops->open)
 		n->vm_ops->open(n);
 	vmlist_modify_lock(vma->vm_mm);
@@ -1876,6 +1878,8 @@ static long madvise_fixup_end(struct vm_area_struct * vma,
 	setup_read_behavior(n, behavior);
 	n->vm_raend = 0;
 	get_file(n->vm_file);
+	if ((n->vm_flags & (VM_SHARED | VM_WRITE)) == (VM_SHARED | VM_WRITE))
+		atomic_inc(&n->vm_file->f_dentry->d_inode->i_data.shwrmaps);
 	if (n->vm_ops && n->vm_ops->open)
 		n->vm_ops->open(n);
 	vmlist_modify_lock(vma->vm_mm);
