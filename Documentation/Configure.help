@@ -7676,27 +7676,23 @@ CONFIG_MSDOS_PARTITION
   Say Y if you need this feature; users who are only using their
   system-native partitioning scheme can say N here.
 
-Build PowerMac Kernel (not PReP)
+Board Type
 CONFIG_PMAC
-  There are currently two different kinds of PowerPC-based machines
+  There are currently several different kinds of PowerPC-based machines
   available: Apple Power Macintoshes and clones (such as the Motorola
-  Starmax series, and PReP (PowerPC Reference Platform) machines such
-  as the Motorola PowerStack range.  Currently, a single kernel binary
-  only supports one type or the other.  Say Y here to compile a kernel
-  which will run on Power Macintoshes and clones.
+  Starmax series, PReP (PowerPC Reference Platform) machines such
+  as the Motorola PowerStack, Amiga Power-Up systems (APUS), CHRP and the
+  embedded MBX boards from Motorola.  Currently, a single kernel binary
+  only supports one type or the other.  However, there is very early work
+  on support CHRP, PReP and PowerMac's from a single binary.
 
-Build PReP Kernel (not PowerMac)
-CONFIG_PREP
-  Say Y here to compile a kernel which will run on PReP (PowerPC
-  Reference Platform) machines such as the Motorola PowerStack range.
-  For Power Macintosh clones, including the Motorola Starmaxes, you
-  should say N (and Y to the previous question).
 
-Processor type
-CONFIG_MCOMMON
-  If you are compiling a kernel to run on a specific machine, you can
-  indicate which type of PowerPC processor it has.  Currently this
-  option does very little.
+Processor Type
+CONFIG_6xx
+  There are two types of PowerPC chips supported.  The more common
+  types (601,603,604,740,750) and the embedded versions (821 and 860).
+  Unless you are building a kernel for one of the embedded boards using
+  the 821 or 860 choose 6xx.
 
 Support for Open Firmware device tree in /proc
 CONFIG_PROC_DEVICETREE
