@@ -449,7 +449,7 @@ void sunkbd_inchar(unsigned char ch, unsigned char status, struct pt_regs *regs)
 	if(up_flag) {
 		rep = 0;
 		clear_bit(keycode, key_down);
-	} else {
+	} else if (!raw_mode) {
 		auto_repeat_timer.expires = jiffies+HZ/5;
 		add_timer (&auto_repeat_timer);
 		rep = set_bit(keycode, key_down);
