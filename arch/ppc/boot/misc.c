@@ -1,7 +1,7 @@
 /*
  * misc.c
  *
- * $Id: misc.c,v 1.45 1998/06/10 14:29:57 cort Exp $
+ * $Id: misc.c,v 1.46 1998/07/10 05:44:31 cort Exp $
  * 
  * Adapted for PowerPC by Gary Thomas
  *
@@ -385,21 +385,31 @@ decompress_kernel(unsigned long load_addr, int num_words, unsigned long cksum, R
 	 * by the uncompress code. -- Cort
 	 */
 	avail_ram = (char *)PAGE_ALIGN((unsigned long)zimage_start+zimage_size);
-	if ( (load_addr+(num_words*4)) > (unsigned long) avail_ram )
+	if ( ((load_addr+(num_words*4)) > (unsigned long) avail_ram)
+		&& (load_addr <= 0x01000000) )
 		avail_ram = (char *)(load_addr+(num_words*4));
-	if ( ((unsigned long)&start+(num_words*4)) > (unsigned long) avail_ram )
+	if ( (((unsigned long)&start+(num_words*4)) > (unsigned long) avail_ram)
+		&& (load_addr <= 0x01000000) )
 		avail_ram = (char *)((unsigned long)&start+(num_words*4));
 	
 	/* relocate zimage */
 	puts("zimage at:     "); puthex((unsigned long)zimage_start);
 	puts(" "); puthex((unsigned long)(zimage_size+zimage_start)); puts("\n");
-	memcpy ((void *)PAGE_ALIGN(-PAGE_SIZE+(unsigned long)end_avail-zimage_size),
-		(void *)zimage_start, zimage_size );	
-	zimage_start = (char *)PAGE_ALIGN(-PAGE_SIZE+(unsigned long)end_avail-zimage_size);
-	end_avail = (char *)zimage_start;
-	puts("relocated to:  "); puthex((unsigned long)zimage_start);
-	puts(" "); puthex((unsigned long)zimage_size+(unsigned long)zimage_start);
-	puts("\n");
+	/*
+	 * don't relocate the zimage if it was loaded above 16M since
+	 * things get weird if we try to relocate -- Cort
+	 */
+	if ( zimage_start <= 0x01000000 )
+	{
+		memcpy ((void *)PAGE_ALIGN(-PAGE_SIZE+(unsigned long)end_avail-zimage_size),
+			(void *)zimage_start, zimage_size );	
+		zimage_start = (char *)PAGE_ALIGN(-PAGE_SIZE+(unsigned long)end_avail-zimage_size);
+		end_avail = (char *)zimage_start;
+		puts("relocated to:  "); puthex((unsigned long)zimage_start);
+		puts(" ");
+		puthex((unsigned long)zimage_size+(unsigned long)zimage_start);
+		puts("\n");
+	}
 
 	/* relocate initrd */
 	if ( initrd_start )
@@ -425,8 +435,13 @@ decompress_kernel(unsigned long load_addr, int num_words, unsigned long cksum, R
 		puts("relocated to:  "); puthex(initrd_start);
 		puts(" "); puthex(initrd_end); puts("\n");
 	}
+
+	/* this is safe, just us it */
+	avail_ram = (char *)0x00400000;
+	end_avail = (char *)0x00600000;
 	puts("avail ram:     "); puthex((unsigned long)avail_ram); puts(" ");
 	puthex((unsigned long)end_avail); puts("\n");
+
 	
 #ifndef CONFIG_MBX
 	CRT_tstc();  /* Forces keyboard to be initialized */
