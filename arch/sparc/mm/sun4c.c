@@ -1,4 +1,4 @@
-/* $Id: sun4c.c,v 1.58 1995-11-27 04:40:27 davem Exp $
+/* $Id: sun4c.c,v 1.59 1995-11-27 04:57:02 davem Exp $
  * sun4c.c:  Sun4C specific mm routines.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -954,7 +954,7 @@ void sun4c_test_wp(void)
 	wp_works_ok = -1;
 
 	/* Let it rip... */
-	put_pte((unsigned long) 0x0, (_SUN4C_PAGE_VALIE | _SUN4C_PAGE_PRIV));
+	put_pte((unsigned long) 0x0, (_SUN4C_PAGE_VALID | _SUN4C_PAGE_PRIV));
 	__asm__ __volatile__("st %%g0, [0x0]\n\t": : :"memory");
 	put_pte((unsigned long) 0x0, 0x0);
 	if (wp_works_ok < 0)
