@@ -253,6 +253,7 @@ void setup_arch(char **cmdline_p,
 	init_task.mm->mmap->vm_page_prot = PAGE_SHARED;
 
 	/* Grrr, wish I knew why I have to do this ;-( */
+	/* XXX Track down this bug NOW! XXX */
 	for(counter=1; counter<NR_TASKS; counter++) {
 		task[counter] = NULL;
 	}
