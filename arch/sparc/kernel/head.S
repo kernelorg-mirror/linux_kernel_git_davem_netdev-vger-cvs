@@ -71,6 +71,7 @@ C_LABEL(cputyp):
         .word   1
 
 	.align 4
+	.globl C_LABEL(cputypval)
 C_LABEL(cputypval):
 	.asciz "sun4c"
 	.ascii "     "
