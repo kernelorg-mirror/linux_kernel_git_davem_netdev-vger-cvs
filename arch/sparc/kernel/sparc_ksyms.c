@@ -1,4 +1,4 @@
-/* $Id: sparc_ksyms.c,v 1.27 1996-11-22 13:41:48 ecd Exp $
+/* $Id: sparc_ksyms.c,v 1.28 1996-11-23 18:31:47 davem Exp $
  * arch/sparc/kernel/ksyms.c: Sparc specific ksyms support.
  *
  * Copyright (C) 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -98,6 +98,13 @@ static struct symbol_table arch_symbol_table = {
 	X(sparc_free_io),
 	X(mmu_unlockarea),
 	X(mmu_lockarea),
+	X(mmu_get_scsi_sgl),
+	X(mmu_get_scsi_one),
+	X(mmu_release_scsi_sgl),
+	X(mmu_release_scsi_one),
+	X(sparc_dvma_malloc),
+	X(sun4c_unmapioaddr),
+	X(srmmu_unmapioaddr),
 	X(SBus_chain),
 
 	/* Solaris/SunOS binary compatibility */
@@ -126,6 +133,9 @@ static struct symbol_table arch_symbol_table = {
 	X(prom_apply_obio_ranges),
 	X(prom_getname),
 	X(prom_feval),
+	X(prom_getstring),
+	X(prom_apply_sbus_ranges),
+	X(prom_getintdefault),
 	X(romvec),
 
 	/* sparc library symbols */
