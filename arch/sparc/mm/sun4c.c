@@ -1,4 +1,4 @@
-/* newsun4c.c: Doing in software what should be done in hardware.
+/* sun4c.c: Doing in software what should be done in hardware.
  *
  * Copyright (C) 1996 David S. Miller (davem@caip.rutgers.edu)
  */
@@ -39,7 +39,7 @@ void sun4c_flush_all(void)
 }
 
 /* Blow the entire current context out of the virtual cache. */
-/* static */ _INLINE void sun4c_flush_context(void)
+/* static */ inline void sun4c_flush_context(void)
 {
 	unsigned long vaddr;
 
@@ -56,7 +56,7 @@ void sun4c_flush_all(void)
 }
 
 /* Scrape the segment starting at ADDR from the virtual cache. */
-static _INLINE void sun4c_flush_segment(unsigned long addr)
+static inline void sun4c_flush_segment(unsigned long addr)
 {
 	unsigned long end;
 
@@ -75,7 +75,7 @@ static _INLINE void sun4c_flush_segment(unsigned long addr)
 }
 
 /* Bolix one page from the virtual cache. */
-static _INLINE void sun4c_flush_page(unsigned long addr)
+static inline void sun4c_flush_page(unsigned long addr)
 {
 	addr &= PAGE_MASK;
 
@@ -111,7 +111,7 @@ void sun4c_complete_all_stores(void)
 }
 
 /* Bootup utility functions. */
-static _INLINE void sun4c_init_clean_segmap(unsigned char pseg)
+static inline void sun4c_init_clean_segmap(unsigned char pseg)
 {
 	unsigned long vaddr;
 
@@ -121,7 +121,7 @@ static _INLINE void sun4c_init_clean_segmap(unsigned char pseg)
 	sun4c_put_segmap(0, invalid_segment);
 }
 
-static _INLINE void sun4c_init_clean_mmu(unsigned long kernel_end)
+static inline void sun4c_init_clean_mmu(unsigned long kernel_end)
 {
 	unsigned long vaddr;
 	unsigned char savectx, ctx;
@@ -187,7 +187,7 @@ static void sun4c_probe_mmu(void)
 	num_contexts = prom_getintdefault(prom_root_node, "mmu-nctx", 0x8);
 }
 
-static _INLINE void sun4c_init_ss2_cache_bug(void)
+static inline void sun4c_init_ss2_cache_bug(void)
 {
 	extern unsigned long start;
 
@@ -200,7 +200,7 @@ static _INLINE void sun4c_init_ss2_cache_bug(void)
 	}
 }
 
-static _INLINE unsigned long sun4c_init_alloc_dvma_pages(unsigned long start_mem)
+static inline unsigned long sun4c_init_alloc_dvma_pages(unsigned long start_mem)
 {
 	unsigned long addr, pte;
 
@@ -237,7 +237,7 @@ static void sun4c_init_mmu_entry_pool(void)
 	mmu_entry_pool[invalid_segment].locked = 1;
 }
 
-static _INLINE void fix_permissions(unsigned long vaddr, unsigned long bits_on,
+static inline void fix_permissions(unsigned long vaddr, unsigned long bits_on,
 				   unsigned long bits_off)
 {
 	unsigned long start, end;
@@ -249,7 +249,7 @@ static _INLINE void fix_permissions(unsigned long vaddr, unsigned long bits_on,
 				      ~bits_off);
 }
 
-static _INLINE void sun4c_init_map_kernelprom(unsigned long kernel_end)
+static inline void sun4c_init_map_kernelprom(unsigned long kernel_end)
 {
 	unsigned long vaddr;
 	unsigned char pseg, ctx;
@@ -299,7 +299,7 @@ static struct sun4c_mmu_ring sun4c_ufree_ring;       /* free user entries */
 static struct sun4c_mmu_ring sun4c_kernel_ring;      /* used kernel entries */
 static struct sun4c_mmu_ring sun4c_kfree_ring;       /* free kernel entries */
 
-static _INLINE void sun4c_init_rings(void)
+static inline void sun4c_init_rings(void)
 {
 	int i;
 	for(i=0; i<16; i++) {
@@ -318,7 +318,7 @@ static _INLINE void sun4c_init_rings(void)
 		sun4c_kfree_ring.num_entries = 0;
 }
 
-static _INLINE void add_ring(struct sun4c_mmu_ring *ring, struct sun4c_mmu_entry *entry)
+static inline void add_ring(struct sun4c_mmu_ring *ring, struct sun4c_mmu_entry *entry)
 {
 	struct sun4c_mmu_entry *head = &ring->ringhd;
 
@@ -328,7 +328,7 @@ static _INLINE void add_ring(struct sun4c_mmu_ring *ring, struct sun4c_mmu_entry
 	ring->num_entries++;
 }
 
-static _INLINE void remove_ring(struct sun4c_mmu_ring *ring, struct sun4c_mmu_entry *entry)
+static inline void remove_ring(struct sun4c_mmu_ring *ring, struct sun4c_mmu_entry *entry)
 {
 	struct sun4c_mmu_entry *next = entry->next;
 
@@ -336,7 +336,7 @@ static _INLINE void remove_ring(struct sun4c_mmu_ring *ring, struct sun4c_mmu_en
 	ring->num_entries--;
 }
 
-static _INLINE void recycle_ring(struct sun4c_mmu_ring *ring, struct sun4c_mmu_entry *entry)
+static inline void recycle_ring(struct sun4c_mmu_ring *ring, struct sun4c_mmu_entry *entry)
 {
 	struct sun4c_mmu_entry *head = &ring->ringhd;
 	struct sun4c_mmu_entry *next = entry->next;
@@ -347,31 +347,31 @@ static _INLINE void recycle_ring(struct sun4c_mmu_ring *ring, struct sun4c_mmu_e
 	/* num_entries stays the same */
 }
 
-static _INLINE void free_user_entry(int ctx, struct sun4c_mmu_entry *entry)
+static inline void free_user_entry(int ctx, struct sun4c_mmu_entry *entry)
 {
         remove_ring(sun4c_context_ring+ctx, entry);
         add_ring(&sun4c_ufree_ring, entry);
 }
 
-static _INLINE void assign_user_entry(int ctx, struct sun4c_mmu_entry *entry) 
+static inline void assign_user_entry(int ctx, struct sun4c_mmu_entry *entry) 
 {
         remove_ring(&sun4c_ufree_ring, entry);
         add_ring(sun4c_context_ring+ctx, entry);
 }
 
-static _INLINE void free_kernel_entry(struct sun4c_mmu_entry *entry, struct sun4c_mmu_ring *ring)
+static inline void free_kernel_entry(struct sun4c_mmu_entry *entry, struct sun4c_mmu_ring *ring)
 {
         remove_ring(ring, entry);
         add_ring(&sun4c_kfree_ring, entry);
 }
 
-static _INLINE void assign_kernel_entry(struct sun4c_mmu_entry *entry, struct sun4c_mmu_ring *ring) 
+static inline void assign_kernel_entry(struct sun4c_mmu_entry *entry, struct sun4c_mmu_ring *ring) 
 {
         remove_ring(ring, entry);
         add_ring(&sun4c_kernel_ring, entry);
 }
 
-static _INLINE void reassign_kernel_entry(struct sun4c_mmu_entry *entry)
+static inline void reassign_kernel_entry(struct sun4c_mmu_entry *entry)
 {
 	recycle_ring(&sun4c_kernel_ring, entry);
 }
@@ -403,7 +403,7 @@ static void sun4c_init_fill_user_ring(void)
 	}
 }
 
-static _INLINE void sun4c_kernel_unmap(struct sun4c_mmu_entry *kentry)
+static inline void sun4c_kernel_unmap(struct sun4c_mmu_entry *kentry)
 {
 	int savectx, ctx;
 
@@ -417,7 +417,7 @@ static _INLINE void sun4c_kernel_unmap(struct sun4c_mmu_entry *kentry)
 	sun4c_set_context(savectx);
 }
 
-static _INLINE void sun4c_kernel_map(struct sun4c_mmu_entry *kentry)
+static inline void sun4c_kernel_map(struct sun4c_mmu_entry *kentry)
 {
 	int savectx, ctx;
 
@@ -430,13 +430,13 @@ static _INLINE void sun4c_kernel_map(struct sun4c_mmu_entry *kentry)
 	sun4c_set_context(savectx);
 }
 
-static _INLINE void sun4c_user_unmap(struct sun4c_mmu_entry *uentry)
+static inline void sun4c_user_unmap(struct sun4c_mmu_entry *uentry)
 {
 	sun4c_flush_segment(uentry->vaddr);
 	sun4c_put_segmap(uentry->vaddr, invalid_segment);
 }
 
-static _INLINE void sun4c_user_map(struct sun4c_mmu_entry *uentry)
+static inline void sun4c_user_map(struct sun4c_mmu_entry *uentry)
 {
 	unsigned long start = uentry->vaddr;
 	unsigned long end = start + SUN4C_REAL_PGDIR_SIZE;
@@ -448,7 +448,7 @@ static _INLINE void sun4c_user_map(struct sun4c_mmu_entry *uentry)
 	}
 }
 
-static _INLINE void sun4c_demap_context(struct sun4c_mmu_ring *crp, unsigned char ctx)
+static inline void sun4c_demap_context(struct sun4c_mmu_ring *crp, unsigned char ctx)
 {
 	struct sun4c_mmu_entry *this_entry, *next_entry;
 	int savectx = sun4c_get_context();
@@ -469,7 +469,7 @@ static _INLINE void sun4c_demap_context(struct sun4c_mmu_ring *crp, unsigned cha
  * potention races since we have a kernel that incurs tlb
  * replacement faults.  There may be performance penalties.
  */
-static _INLINE struct sun4c_mmu_entry *sun4c_user_strategy(void)
+static inline struct sun4c_mmu_entry *sun4c_user_strategy(void)
 {
 	struct sun4c_mmu_ring *rp = 0;
 	unsigned char mmuhog, i, ctx = 0;
@@ -491,7 +491,7 @@ static _INLINE struct sun4c_mmu_entry *sun4c_user_strategy(void)
 	return sun4c_ufree_ring.ringhd.next;
 }
 
-static _INLINE struct sun4c_mmu_entry *sun4c_kernel_strategy(void)
+static inline struct sun4c_mmu_entry *sun4c_kernel_strategy(void)
 {
 	struct sun4c_mmu_entry *this_entry;
 
@@ -506,7 +506,7 @@ static _INLINE struct sun4c_mmu_entry *sun4c_kernel_strategy(void)
 	return sun4c_kfree_ring.ringhd.next;
 }
 
-static _INLINE void alloc_user_segment(unsigned long address, unsigned char ctx)
+static inline void alloc_user_segment(unsigned long address, unsigned char ctx)
 {
 	struct sun4c_mmu_entry *entry;
 
@@ -517,7 +517,7 @@ static _INLINE void alloc_user_segment(unsigned long address, unsigned char ctx)
 	sun4c_user_map(entry);
 }
 
-static _INLINE void alloc_kernel_segment(unsigned long address)
+static inline void alloc_kernel_segment(unsigned long address)
 {
 	struct sun4c_mmu_entry *entry;
 
@@ -785,8 +785,6 @@ static void sun4c_invalidate_all(void)
 
 static void sun4c_invalidate_mm(struct mm_struct *mm)
 {
-	unsigned char savectx;
-
 	if(mm->context == NO_CONTEXT)
 		return;
 	sun4c_demap_context(&sun4c_context_ring[mm->context], mm->context);
@@ -884,7 +882,7 @@ static int sun4c_get_fault_info(unsigned long *address, unsigned long *error_cod
 	sun4c_put_pte(virt_addr, page_entry);
 }
 
-static _INLINE void sun4c_alloc_context(struct mm_struct *mm)
+static inline void sun4c_alloc_context(struct mm_struct *mm)
 {
 	struct ctx_list *ctxp;
 

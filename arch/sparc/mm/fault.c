@@ -1,4 +1,4 @@
-/* $Id: fault.c,v 1.50 1996-01-10 20:59:29 davem Exp $
+/* $Id: fault.c,v 1.51 1996-01-10 22:38:09 davem Exp $
  * fault.c:  Page fault handlers for the Sparc.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -202,7 +202,8 @@ bad_area:
 	panic("KERNAL FAULT");
 }
 
-void force_user_fault(unsigned long address, int write)
+/* This always deals with user addresses. */
+static inline void force_user_fault(unsigned long address, int write)
 {
 	struct vm_area_struct *vma;
 
