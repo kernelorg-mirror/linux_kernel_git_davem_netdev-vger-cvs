@@ -16,18 +16,17 @@
  along with this program; see the file COPYING.  If not, write to
  the Free Software Foundation, 675 Mass Ave, Cambridge, MA 02139, USA.
 
- $Source: /home/bas/distr/ftape-2.03b/RCS/ftape-eof.c,v $
- $Author: bas $
+ $Source: /vger/u4/cvs/linux/drivers/char/ftape/ftape-eof.c,v $
+ $Author: davem $
  *
- $Revision: 1.21 $
- $Date: 1995/05/27 08:54:21 $
- $State: Beta $
+ $Revision: 1.1 $
+ $Date: 1996/03/14 08:35:07 $
+ $State: Exp $
  *
  *      This file contains the eof mark handling code
  *      for the QIC-40/80 floppy-tape driver for Linux.
  */
 
-#include <linux/module.h>
 #include <linux/ftape.h>
 #include <linux/string.h>
 #include <linux/errno.h>

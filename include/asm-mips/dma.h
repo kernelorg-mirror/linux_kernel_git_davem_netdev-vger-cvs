@@ -1,4 +1,4 @@
-/* $Id: dma.h,v 1.1.1.1 1995/10/27 00:45:04 davem Exp $
+/* $Id: dma.h,v 1.2 1996/01/03 03:52:06 davem Exp $
  * linux/include/asm/dma.h: Defines for using and allocating dma channels.
  * Written by Hennus Bergman, 1992.
  * High DMA channel support & info by Hannu Savolainen
@@ -279,7 +279,6 @@ extern void free_dma(unsigned int dmanr);	/* release it again */
 /*
  * DMA memory allocation - formerly in include/linux/mm.h
  */
-#define __get_dma_pages(priority, order) __get_free_pages((priority),(order), \
-                                             0x80000000 + MAX_DMA_ADDRESS)
+#define __get_dma_pages(priority, order) __get_free_pages((priority),(order), 1)
 
 #endif /* __ASM_MIPS_DMA_H */

@@ -1,4 +1,4 @@
-/*  $Id: process.c,v 1.42 1996-02-20 07:45:08 davem Exp $
+/*  $Id: process.c,v 1.43 1996-03-16 05:24:15 davem Exp $
  *  linux/arch/sparc/kernel/process.c
  *
  *  Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -29,6 +29,7 @@
 #include <asm/delay.h>
 #include <asm/processor.h>
 #include <asm/psr.h>
+#include <asm/system.h>
 
 extern void fpsave(unsigned long *, unsigned long *, void *, unsigned long *);
 
@@ -167,7 +168,11 @@ void copy_thread(int nr, unsigned long clone_flags, unsigned long sp,
 	}
 
 	/* Calculate offset to stack_frame & pt_regs */
-	stack_offset = ((PAGE_SIZE*2) - TRACEREG_SZ);
+	if(sparc_cpu_model == sun4c)
+		stack_offset = ((PAGE_SIZE*3) - TRACEREG_SZ);
+	else
+		stack_offset = ((PAGE_SIZE<<2) - TRACEREG_SZ);
+
 	if(regs->psr & PSR_PS)
 		stack_offset -= REGWIN_SZ;
 	childregs = ((struct pt_regs *) (p->kernel_stack_page + stack_offset));

@@ -102,6 +102,10 @@ unsigned long * create_elf_tables(char * p,int argc,int envc,struct elfhdr * exe
 	envp = sp;
 	sp -= argc+1;
 	argv = sp;
+#ifdef __sparc__
+	if(!(((unsigned long) sp) & 4))
+		sp--;
+#endif
 	if (!ibcs) {
 		put_user(envp,--sp);
 		put_user(argv,--sp);

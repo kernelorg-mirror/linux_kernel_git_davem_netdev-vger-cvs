@@ -18,18 +18,17 @@
  along with this program; see the file COPYING.  If not, write to
  the Free Software Foundation, 675 Mass Ave, Cambridge, MA 02139, USA.
 
- $Source: /home/bas/distr/ftape-2.03b/RCS/ftape-write.c,v $
- $Author: bas $
+ $Source: /vger/u4/cvs/linux/drivers/char/ftape/ftape-write.c,v $
+ $Author: davem $
  *
- $Revision: 1.26 $
- $Date: 1995/05/27 08:55:27 $
- $State: Beta $
+ $Revision: 1.1 $
+ $Date: 1996/03/14 08:35:18 $
+ $State: Exp $
  *
  *      This file contains the writing code
  *      for the QIC-117 floppy-tape driver for Linux.
  */
 
-#include <linux/module.h>
 #include <linux/string.h>
 #include <linux/errno.h>
 #include <linux/mm.h>

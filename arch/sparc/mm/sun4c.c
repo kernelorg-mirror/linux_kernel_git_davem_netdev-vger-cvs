@@ -626,8 +626,7 @@ static void sun4c_quick_kernel_fault(unsigned long address)
 struct task_bucket {
 	struct task_struct task;
 	char _unused1[PAGE_SIZE - sizeof(struct task_struct)];
-	char _unused2[PAGE_SIZE];
-	char kstack[(PAGE_SIZE<<1)];
+	char kstack[(PAGE_SIZE*3)];
 };
 
 struct task_bucket *sun4c_bucket[NR_TASKS];
@@ -717,7 +716,7 @@ static struct task_struct *sun4c_alloc_task_struct(void)
 static unsigned long sun4c_alloc_kernel_stack(struct task_struct *tsk)
 {
 	unsigned long saddr = (unsigned long) tsk;
-	unsigned long page[2];
+	unsigned long page[3];
 
 	if(!saddr)
 		return 0;
@@ -729,24 +728,33 @@ static unsigned long sun4c_alloc_kernel_stack(struct task_struct *tsk)
 		free_page(page[0]);
 		return 0;
 	}
-	saddr += (PAGE_SIZE << 1);
-	sun4c_put_pte(saddr - PAGE_SIZE, 0);
+	page[2] = get_free_page(GFP_KERNEL);
+	if(!page[2]) {
+		free_page(page[0]);
+		free_page(page[1]);
+		return 0;
+	}
+	saddr += PAGE_SIZE;
 	sun4c_put_pte(saddr, BUCKET_PTE(page[0]));
 	sun4c_put_pte(saddr + PAGE_SIZE, BUCKET_PTE(page[1]));
+	sun4c_put_pte(saddr + (PAGE_SIZE<<1), BUCKET_PTE(page[2]));
 	return saddr;
 }
 
 static void sun4c_free_kernel_stack(unsigned long stack)
 {
-	unsigned long page[2];
+	unsigned long page[3];
 
 	page[0] = BUCKET_PTE_PAGE(sun4c_get_pte(stack));
 	page[1] = BUCKET_PTE_PAGE(sun4c_get_pte(stack+PAGE_SIZE));
+	page[2] = BUCKET_PTE_PAGE(sun4c_get_pte(stack+(PAGE_SIZE<<1)));
 	sun4c_flush_segment(stack & SUN4C_REAL_PGDIR_MASK);
 	sun4c_put_pte(stack, 0);
 	sun4c_put_pte(stack + PAGE_SIZE, 0);
+	sun4c_put_pte(stack + (PAGE_SIZE<<1), 0);
 	free_page(page[0]);
 	free_page(page[1]);
+	free_page(page[2]);
 }
 
 static void sun4c_free_task_struct(struct task_struct *tsk)

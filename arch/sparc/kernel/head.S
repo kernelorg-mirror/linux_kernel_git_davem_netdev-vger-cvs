@@ -1,4 +1,4 @@
-/* $Id: head.S,v 1.48 1996-03-07 06:26:45 davem Exp $
+/* $Id: head.S,v 1.49 1996-03-16 05:24:13 davem Exp $
  * head.S: The initial boot code for the Sparc port of Linux.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -711,6 +711,9 @@ sun4c_continue_boot:
 		PATCH_INSN(rtrap_7win_patch3, rtrap_patch3)
 		PATCH_INSN(rtrap_7win_patch4, rtrap_patch4)
 		PATCH_INSN(rtrap_7win_patch5, rtrap_patch5)
+
+		/* Switch */
+		PATCH_INSN(switch_7win_patch, switch_patch)
 
 2:		
 		sethi	%hi( C_LABEL(nwindows) ), %g4

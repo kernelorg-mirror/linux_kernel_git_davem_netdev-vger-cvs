@@ -129,6 +129,10 @@
 #include "AM53C974.h"
 #endif
 
+#ifdef CONFIG_SCSI_PPA
+#include "ppa.h"
+#endif
+
 #ifdef CONFIG_SCSI_SUNESP
 #include "esp.h"
 #endif
@@ -138,7 +142,7 @@
 #endif
 
 /*
-static const char RCSid[] = "$Header: /vger/u4/cvs/linux/drivers/scsi/hosts.c,v 1.7 1996/01/14 07:01:23 davem Exp $";
+static const char RCSid[] = "$Header: /vger/u4/cvs/linux/drivers/scsi/hosts.c,v 1.8 1996/02/25 06:54:37 davem Exp $";
 */
 
 /*
@@ -236,6 +240,9 @@ static Scsi_Host_Template builtin_scsi_hosts[] =
 #endif
 #ifdef CONFIG_SCSI_AM53C974
     AM53C974,
+#endif
+#ifdef CONFIG_SCSI_PPA
+    PPA,
 #endif
 #ifdef CONFIG_SCSI_SUNESP
     SCSI_SPARC_ESP,

@@ -1,4 +1,4 @@
-/* $Id: srmmu.c,v 1.37 1996-03-14 08:42:13 davem Exp $
+/* $Id: srmmu.c,v 1.38 1996-03-16 05:24:23 davem Exp $
  * srmmu.c:  SRMMU specific routines for memory management.
  *
  * Copyright (C) 1995 David S. Miller  (davem@caip.rutgers.edu)
@@ -49,6 +49,122 @@ static struct srmmu_trans {
 	unsigned long pbase;
 	int size;
 } srmmu_map[SPARC_PHYS_BANKS];
+
+/* We avoid using complete pages for ptp/pte tables with this. */
+struct ptable_list {
+	struct ptable_list *next;
+};
+
+static struct ptable_list *little_chunks = 0; /* 256 bytes/morsel  */
+static struct ptable_list *big_chunks = 0;    /* 1024 bytes/morsel */
+
+static inline void *alloc_little_chunk(void)
+{
+	struct ptable_list *retval;
+	unsigned long addr, flags;
+
+	save_flags(flags); cli();
+	if(!little_chunks) {
+		struct ptable_list *follow;
+
+		retval = (struct ptable_list *) get_free_page(GFP_KERNEL);
+		if(!retval) {
+			restore_flags(flags);
+			return 0;
+		}
+		little_chunks = (struct ptable_list *)
+			(((unsigned long)retval) + SRMMU_PTE_TABLE_SIZE);
+
+		follow = little_chunks;
+		for(addr = (((unsigned long)little_chunks)+SRMMU_PTE_TABLE_SIZE);
+		    addr < (((unsigned long)retval) + PAGE_SIZE);
+		    addr += SRMMU_PTE_TABLE_SIZE) {
+			follow->next = (struct ptable_list *) addr;
+			follow = follow->next;
+		}
+		follow->next = 0;
+
+		restore_flags(flags);
+		return retval;
+	}
+	retval = little_chunks;
+	little_chunks = little_chunks->next;
+	for(addr = (unsigned long) retval;
+	    addr < ((unsigned long) retval) + SRMMU_PTE_TABLE_SIZE;
+	    addr += 4)
+		(*(unsigned long *)addr) = 0;
+	restore_flags(flags);
+	return retval;
+}
+
+static inline void *alloc_big_chunk(void)
+{
+	struct ptable_list *retval;
+	unsigned long addr, flags;
+
+	save_flags(flags); cli();
+	if(!big_chunks) {
+		struct ptable_list *follow;
+
+		retval = (struct ptable_list *) get_free_page(GFP_KERNEL);
+		if(!retval) {
+			restore_flags(flags);
+			return 0;
+		}
+		big_chunks = (struct ptable_list *)
+			(((unsigned long)retval) + SRMMU_PGD_TABLE_SIZE);
+
+		follow = big_chunks;
+		for(addr = (((unsigned long)big_chunks)+SRMMU_PGD_TABLE_SIZE);
+		    addr < (((unsigned long)retval) + PAGE_SIZE);
+		    addr += SRMMU_PGD_TABLE_SIZE) {
+			follow->next = (struct ptable_list *) addr;
+			follow = follow->next;
+		}
+		follow->next = 0;
+
+		restore_flags(flags);
+		return retval;
+	}
+	retval = big_chunks;
+	big_chunks = big_chunks->next;
+	for(addr = (unsigned long) retval;
+	    addr < ((unsigned long) retval) + SRMMU_PGD_TABLE_SIZE;
+	    addr += 4)
+		(*(unsigned long *)addr) = 0;
+	restore_flags(flags);
+	return retval;
+}
+
+#define NEW_PGD   (pgd_t *) alloc_big_chunk
+#define NEW_PMD   (pmd_t *) alloc_little_chunk
+#define NEW_PTE   (pte_t *) alloc_little_chunk
+
+static inline void free_little_chunk(void *morsel)
+{
+	struct ptable_list *real = morsel;
+	unsigned long flags;
+
+	save_flags(flags); cli();
+	real->next = little_chunks;
+	little_chunks = real;
+	restore_flags(flags);
+}
+
+static inline void free_big_chunk(void *morsel)
+{
+	struct ptable_list *real = morsel;
+	unsigned long flags;
+
+	save_flags(flags); cli();
+	real->next = big_chunks;
+	big_chunks = real;
+	restore_flags(flags);
+}
+
+#define FREE_PGD(chunk)  free_big_chunk((void *)(chunk))
+#define FREE_PMD(chunk)  free_little_chunk((void *)(chunk))
+#define FREE_PTE(chunk)  free_little_chunk((void *)(chunk))
 
 /* Physical memory can be _very_ non-contiguous on the sun4m, especially
  * the SS10/20 class machines and with the latest openprom revisions.
@@ -191,7 +307,7 @@ static int srmmu_pmd_present(pmd_t pmd)
 { return ((pmd_val(pmd) & SRMMU_ET_MASK) == SRMMU_ET_PTD); }
 
 static int srmmu_pmd_inuse(pmd_t *pmdp)
-{ return mem_map[MAP_NR(pmdp)].reserved || mem_map[MAP_NR(pmdp)].count != 1; }
+{ return mem_map[MAP_NR(pmdp)].reserved; }
 
 static void srmmu_pmd_clear(pmd_t *pmdp)      { pmd_val(*pmdp) = 0; }
 static void srmmu_pmd_reuse(pmd_t * pmdp)
@@ -280,25 +396,23 @@ static void srmmu_update_rootmmu_dir(struct task_struct *tsk, pgd_t *pgdp)
  */
 static void srmmu_pte_free_kernel(pte_t *pte)
 {
-	mem_map[MAP_NR(pte)].reserved = 0;
-	free_page((unsigned long) pte);
+	FREE_PTE(pte);
 }
 
 static pte_t *srmmu_pte_alloc_kernel(pmd_t *pmd, unsigned long address)
 {
 	address = (address >> PAGE_SHIFT) & (SRMMU_PTRS_PER_PTE - 1);
 	if(srmmu_pmd_none(*pmd)) {
-		pte_t *page = (pte_t *) get_free_page(GFP_KERNEL);
+		pte_t *page = NEW_PTE();
 		if(srmmu_pmd_none(*pmd)) {
 			if(page) {
 				srmmu_pmd_set(pmd, page);
-				mem_map[MAP_NR(page)].reserved = 1;
 				return page + address;
 			}
 			srmmu_pmd_set(pmd, (pte_t *) BAD_PAGETABLE);
 			return NULL;
 		}
-		free_page((unsigned long) page);
+		FREE_PTE(page);
 	}
 	if(srmmu_pmd_bad(*pmd)) {
 		printk("Bad pmd in pte_alloc: %08lx\n", pmd_val(*pmd));
@@ -311,14 +425,14 @@ static pte_t *srmmu_pte_alloc_kernel(pmd_t *pmd, unsigned long address)
 static void srmmu_pmd_free_kernel(pmd_t *pmd)
 {
 	mem_map[MAP_NR(pmd)].reserved = 0;
-	free_page((unsigned long) pmd);
+	FREE_PMD(pmd);
 }
 
 static pmd_t *srmmu_pmd_alloc_kernel(pgd_t *pgd, unsigned long address)
 {
 	address = (address >> SRMMU_PMD_SHIFT) & (SRMMU_PTRS_PER_PMD - 1);
 	if(srmmu_pgd_none(*pgd)) {
-		pmd_t *page = (pmd_t *) get_free_page(GFP_KERNEL);
+		pmd_t *page = NEW_PMD();
 		if(srmmu_pgd_none(*pgd)) {
 			if(page) {
 				srmmu_pgd_set(pgd, page);
@@ -328,7 +442,7 @@ static pmd_t *srmmu_pmd_alloc_kernel(pgd_t *pgd, unsigned long address)
 			srmmu_pgd_set(pgd, (pmd_t *) BAD_PAGETABLE);
 			return NULL;
 		}
-		free_page((unsigned long) page);
+		FREE_PMD(page);
 	}
 	if(srmmu_pgd_bad(*pgd)) {
 		printk("Bad pgd in pmd_alloc: %08lx\n", pgd_val(*pgd));
@@ -340,14 +454,14 @@ static pmd_t *srmmu_pmd_alloc_kernel(pgd_t *pgd, unsigned long address)
 
 static void srmmu_pte_free(pte_t *pte)
 {
-	free_page((unsigned long) pte);
+	FREE_PTE(pte);
 }
 
 static pte_t *srmmu_pte_alloc(pmd_t * pmd, unsigned long address)
 {
 	address = (address >> PAGE_SHIFT) & (SRMMU_PTRS_PER_PTE - 1);
 	if(srmmu_pmd_none(*pmd)) {
-		pte_t *page = (pte_t *) get_free_page(GFP_KERNEL);
+		pte_t *page = NEW_PTE();
 		if(srmmu_pmd_none(*pmd)) {
 			if(page) {
 				srmmu_pmd_set(pmd, page);
@@ -356,7 +470,7 @@ static pte_t *srmmu_pte_alloc(pmd_t * pmd, unsigned long address)
 			srmmu_pmd_set(pmd, (pte_t *) BAD_PAGETABLE);
 			return NULL;
 		}
-		free_page((unsigned long) page);
+		FREE_PTE(page);
 	}
 	if(srmmu_pmd_bad(*pmd)) {
 		printk("Bad pmd in pte_alloc: %08lx\n", pmd_val(*pmd));
@@ -369,14 +483,14 @@ static pte_t *srmmu_pte_alloc(pmd_t * pmd, unsigned long address)
 /* Real three-level page tables on SRMMU. */
 static void srmmu_pmd_free(pmd_t * pmd)
 {
-	free_page((unsigned long) pmd);
+	FREE_PMD(pmd);
 }
 
 static pmd_t *srmmu_pmd_alloc(pgd_t * pgd, unsigned long address)
 {
 	address = (address >> SRMMU_PMD_SHIFT) & (SRMMU_PTRS_PER_PMD - 1);
 	if(srmmu_pgd_none(*pgd)) {
-		pmd_t *page = (pmd_t *) get_free_page(GFP_KERNEL);
+		pmd_t *page = NEW_PMD();
 		if(srmmu_pgd_none(*pgd)) {
 			if(page) {
 				srmmu_pgd_set(pgd, page);
@@ -385,7 +499,7 @@ static pmd_t *srmmu_pmd_alloc(pgd_t * pgd, unsigned long address)
 			srmmu_pgd_set(pgd, (pmd_t *) BAD_PAGETABLE);
 			return NULL;
 		}
-		free_page((unsigned long) page);
+		FREE_PMD(page);
 	}
 	if(srmmu_pgd_bad(*pgd)) {
 		printk("Bad pgd in pmd_alloc: %08lx\n", pgd_val(*pgd));
@@ -397,12 +511,12 @@ static pmd_t *srmmu_pmd_alloc(pgd_t * pgd, unsigned long address)
 
 static void srmmu_pgd_free(pgd_t *pgd)
 {
-	free_page((unsigned long) pgd);
+	FREE_PGD(pgd);
 }
 
 static pgd_t *srmmu_pgd_alloc(void)
 {
-	return (pgd_t *) get_free_page(GFP_KERNEL);
+	return NEW_PGD();
 }
 
 /* Tsunami invalidates.  It's page level tlb invalidation is not very
@@ -807,11 +921,10 @@ static void srmmu_release_scsi_buffer(char *vaddr, unsigned long len, struct lin
 /* On the SRMMU we do not have the problems with limited tlb entries
  * for mapping kernel pages, so we just take things from the free page
  * pool.  As a side effect we are putting a little too much pressure
- * on the gfp() subsystem and we don't catch stack overflow like we
- * did on the sun4c with virtual kstack mappings.  This setup also
- * makes the logic of the iommu mapping code a lot easier as we can
- * transparently handle mappings on the kernel stack without any
- * special code as we did need on the sun4c.
+ * on the gfp() subsystem.  This setup also makes the logic of the
+ * iommu mapping code a lot easier as we can transparently handle
+ * mappings on the kernel stack without any special code as we did
+ * need on the sun4c.
  */
 struct task_struct *srmmu_alloc_task_struct(void)
 {
@@ -827,10 +940,10 @@ unsigned long srmmu_alloc_kernel_stack(struct task_struct *tsk)
 {
 	unsigned long pages;
 
-	pages = __get_free_pages(GFP_KERNEL, 1, ~0UL);
+	pages = __get_free_pages(GFP_KERNEL, 2, 0);
 	if(!pages)
 		return 0;
-	memset((void *) pages, 0, (PAGE_SIZE << 1));
+	memset((void *) pages, 0, (PAGE_SIZE << 2));
 	return pages;
 }
 
@@ -841,7 +954,7 @@ static void srmmu_free_task_struct(struct task_struct *tsk)
 
 static void srmmu_free_kernel_stack(unsigned long stack)
 {
-	free_pages(stack, 1);
+	free_pages(stack, 2);
 }
 
 static unsigned long mempool;
