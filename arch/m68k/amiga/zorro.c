@@ -519,6 +519,10 @@ BEGIN_PROD(ARMAX)
     PROD("OmniBus", GFX, ARMAX_OMNIBUS)
 END
 
+BEGIN_PROD(ZEUS)
+    PROD("Spider", VIDEO, ZEUS_SPIDER)
+END
+
 BEGIN_PROD(NEWTEK)
     PROD("VideoToaster", VIDEO, NEWTEK_VIDEOTOASTER)
 END
@@ -784,6 +788,7 @@ BEGIN_MANUF
     MANUF("Utilities Unlimited", UTILITIES_UNLIMITED)
     MANUF("Amitrix", AMITRIX)
     MANUF("ArMax", ARMAX)
+    MANUF("ZEUS Electronic Development", ZEUS)
     MANUF("NewTek", NEWTEK)
     MANUF("M-Tech Germany", M_TECH_GERMANY)
     MANUF("Great Valley Products", GREAT_VALLEY_PRODUCTS_4)
