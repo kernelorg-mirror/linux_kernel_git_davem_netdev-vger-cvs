@@ -450,6 +450,7 @@ void set_vesa_blanking(const unsigned long arg)
  */
 __initfunc(int con_is_present())
 {
+	unsigned char pci_bus, pci_devfn;
 	int status;
 
 	status = pcibios_find_device (PCI_VENDOR_ID_DEC, PCI_DEVICE_ID_DEC_TGA,
