@@ -23,7 +23,7 @@ extern unsigned long probe_dma(unsigned long);
  * things can compile.
  */
 #define MAX_DMA_CHANNELS 8
-#define MAX_DMA_ADDRESS  0x0
+#define MAX_DMA_ADDRESS  (~0UL)
 
 /* Structure to describe the current status of DMA registers on the Sparc */
 struct sparc_dma_registers {
