@@ -281,7 +281,7 @@
  * 0.4.7  11/28/2001
  *    - Fixed typo in Documentation/scanner.txt.  Thanks to
  *      Karel <karel.vervaeke@pandora.be> for pointing it out.
- *    - Added ID's for a Memorex 6136u. Thanks to Álvaro Gaspar de
+ *    - Added ID's for a Memorex 6136u. Thanks to =C1lvaro Gaspar de
  *      Valenzuela" <agaspard@utsi.edu>.
  *    - Added ID's for Agfa e25.  Thanks to Heinrich 
  *      Rust <Heinrich.Rust@gmx.de>.  Also reported to work with
@@ -628,7 +628,7 @@ read_scanner(struct file * file, char * buffer,
 			}
 			ret = result;
 			break;
-		} else if ((result < 0) && (result != USB_ST_DATAUNDERRUN)) {
+		} else if ((result < 0) && (result != -EREMOTEIO)) {
 			warn("read_scanner(%d): funky result:%d. Consult Documentation/usb/scanner.txt.", scn_minor, (int)result);
 			ret = -EIO;
 			break;

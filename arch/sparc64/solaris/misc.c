@@ -1,4 +1,4 @@
-/* $Id: misc.c,v 1.33 2001-09-18 22:29:06 davem Exp $
+/* $Id: misc.c,v 1.34 2001-12-11 04:55:51 davem Exp $
  * misc.c: Miscelaneous syscall emulation for Solaris
  *
  * Copyright (C) 1997,1998 Jakub Jelinek (jj@sunsite.mff.cuni.cz)
@@ -15,6 +15,7 @@
 #include <linux/mman.h>
 #include <linux/file.h>
 #include <linux/timex.h>
+#include <linux/major.h>
 
 #include <asm/uaccess.h>
 #include <asm/string.h>

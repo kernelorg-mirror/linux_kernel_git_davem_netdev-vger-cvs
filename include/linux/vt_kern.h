@@ -7,6 +7,7 @@
  */
 
 #include <linux/config.h>
+#include <linux/tty.h>
 #include <linux/vt.h>
 #include <linux/kd.h>
 
