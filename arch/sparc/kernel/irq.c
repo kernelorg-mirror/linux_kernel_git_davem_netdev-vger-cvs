@@ -348,7 +348,7 @@ void init_IRQ(void)
   ie_node = find_node (prom_nextchild (prom_node_root), "interrupt-enable");
   printk ("Interrupt enable node: 0x%x\n", ie_node);
 
-  interrupt_enable = prom_getint (ie_node, "address");
+  interrupt_enable = (char *) prom_getint (ie_node, "address");
 
   return;
 }
