@@ -1,4 +1,4 @@
-/* $Id: sys_sunos.c,v 1.86 1998-03-28 08:29:27 davem Exp $
+/* $Id: sys_sunos.c,v 1.87 1998-03-29 03:48:16 shadow Exp $
  * sys_sunos.c: SunOS specific syscall compatibility support.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -775,7 +775,6 @@ sunos_nfs_get_server_fd (int fd, struct sockaddr_in *addr)
 		goto out;
 	if (!file->f_dentry || !(inode = file->f_dentry->d_inode))
 		goto out_putf;
-		return 0;
 
 	socket = &inode->u.socket_i;
 	local.sin_family = AF_INET;
