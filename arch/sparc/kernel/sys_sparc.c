@@ -1,4 +1,4 @@
-/* $Id: sys_sparc.c,v 1.11 1996-04-25 06:09:10 davem Exp $
+/* $Id: sys_sparc.c,v 1.12 1996-06-09 16:18:33 miguel Exp $
  * linux/arch/sparc/kernel/sys_sparc.c
  *
  * This file contains various random system calls that
@@ -170,7 +170,7 @@ unsigned long get_sparc_unmapped_area(unsigned long len)
 {
 	unsigned long addr = 0xE8000000UL;
 	struct vm_area_struct * vmm;
-
+	
 	if (len > TASK_SIZE)
 		return 0;
 	for (vmm = find_vma(current, addr); ; vmm = vmm->vm_next) {
@@ -204,4 +204,30 @@ asmlinkage unsigned long sys_mmap(unsigned long addr, unsigned long len,
 	}
 	retval = do_mmap(file, addr, len, prot, flags, off);
 	return retval;
+}
+
+extern int do_open_namei(const char * pathname, int flag, int mode,
+               struct inode ** res_inode, struct inode * base);
+
+#define BSD_EMUL "/usr/gnemul/sunos/"
+
+int
+open_namei(const char * pathname, int flag, int mode,
+               struct inode ** res_inode, struct inode * base)
+{
+	if (!base && (current->personality & PER_BSD)){
+		char *nname;
+		int v;
+
+		nname = kmalloc (strlen (pathname) + strlen (BSD_EMUL) + 1, GFP_KERNEL);
+		if (!nname)
+			return -ENOMEM;
+		strcpy (nname, BSD_EMUL);
+		strcpy (nname+strlen (BSD_EMUL), pathname);
+		v = do_open_namei (nname, flag, mode, res_inode, base);
+		kfree (nname);
+		if (v >= 0)
+			return v;
+	}
+	return do_open_namei (pathname, flag, mode, res_inode, base);
 }
