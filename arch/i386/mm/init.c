@@ -171,6 +171,67 @@ __initfunc(unsigned long paging_init(unsigned long start_mem, unsigned long end_
 	unsigned long tmp;
 	unsigned long address;
 
+#if defined(CONFIG_CYRIX) && defined(CONFIG_CYRIX_6X86_VSPM) && !defined(__SMP__)
+	unsigned long vspm_max = (unsigned long)__va(0);
+
+	/* If this is a Cyrix 6x86 we use the variable size paging
+	 * mechanism (VSPM) to map physical memory at 0xc0000000.
+	 * Note that VSPM pages are stored on the CPU only so this
+	 * needs to be done for each processor in a multi-processor
+	 * system. If we have a mixture of processors we would also
+	 * need to set up the traditional page tables for them.
+	 * Note also that VSPM pages will be global to all memory
+	 * spaces since they are not stored in the normal page
+	 * directories.
+	 */
+	if (boot_cpu_data.x86_vendor == X86_VENDOR_CYRIX &&
+	    (boot_cpu_data.x86_model & 0xf0) == 0x30) {
+		int max_vspm_slots = 1;
+		int vspm_index = 0;
+
+		/* Step 1 rev 6 and lower are confused by more than
+		 * one VSPM entry.
+		 */
+		if (boot_cpu_data.x86_mask > 0x10 || (boot_cpu_data.x86_mask & 0x0f) > 6)
+			max_vspm_slots = 4;
+
+		do {
+			unsigned long mem_size;
+
+			mem_size = 4096;
+			while (vspm_max+mem_size < end_mem)
+				mem_size <<= 1;
+			if (vspm_max+mem_size > end_mem)
+				if ((mem_size >>= 1) < 4096)
+					break;
+
+			asm(	"movl %0,%%eax\n"
+				"movl %%eax,%%tr7\n"
+				"movl $0x00000004,%%eax\n"
+				"movl %%eax,%%tr6\n"
+				"movl %1,%%eax\n"
+				"movl %%eax,%%tr7\n"
+				"movl %2,%%eax\n"
+				"movl %%eax,%%tr6\n"
+			: /* no outputs */
+			: "g" ((((mem_size-1) & 0xfffff000)) | (vspm_index<<7)),
+			  "g" ((__pa(vspm_max) & 0xfffff000) | (vspm_index<<7)),
+			  "g" ((vspm_max & 0xfffff000) | 0x00000cd6)
+			: "eax", "cc"
+			);
+
+			vspm_max += mem_size;
+		} while (vspm_max < end_mem && vspm_index++ < max_vspm_slots);
+
+		/* Write protect does work correctly but the test
+		 * will fail because we can't map just page 0 read
+		 * only from under the VSPM big page. If we didn't
+		 * know before we do now.
+		 */
+		boot_cpu_data.wp_works_ok = 1;
+	}
+#endif
+
 /*
  * Physical page 0 is special; it's not touched by Linux since BIOS
  * and SMM (for laptops with [34]86/SL chips) may need it.  It is read
@@ -178,9 +239,6 @@ __initfunc(unsigned long paging_init(unsigned long start_mem, unsigned long end_
  * kernel.
  * It may also hold the MP configuration table when we are booting SMP.
  */
-#if 0
-	memset((void *) 0, 0, PAGE_SIZE);
-#endif
 #ifdef __SMP__
 	if (!smp_scan_config(0x0,0x400))	/* Scan the bottom 1K for a signature */
 	{
@@ -199,9 +257,6 @@ __initfunc(unsigned long paging_init(unsigned long start_mem, unsigned long end_
 	 */
 /*	smp_alloc_memory(8192); */
 #endif
-#ifdef TEST_VERIFY_AREA
-	wp_works_ok = 0;
-#endif
 	start_mem = PAGE_ALIGN(start_mem);
 	address = PAGE_OFFSET;
 	pg_dir = swapper_pg_dir;
@@ -219,14 +274,14 @@ __initfunc(unsigned long paging_init(unsigned long start_mem, unsigned long end_
 		 * virtual memory boundary, but that's OK as we won't
 		 * use that memory anyway.
 		 */
-		if (x86_capability & X86_FEATURE_PSE) {
+		if (boot_cpu_data.x86_capability & X86_FEATURE_PSE) {
 			unsigned long __pe;
 
 			set_in_cr4(X86_CR4_PSE);
-			wp_works_ok = 1;
+			boot_cpu_data.wp_works_ok = 1;
 			__pe = _KERNPG_TABLE + _PAGE_4M + __pa(address);
 			/* Make it "global" too if supported */
-			if (x86_capability & X86_FEATURE_PGE) {
+			if (boot_cpu_data.x86_capability & X86_FEATURE_PGE) {
 				set_in_cr4(X86_CR4_PGE);
 				__pe += _PAGE_GLOBAL;
 			}
@@ -235,6 +290,15 @@ __initfunc(unsigned long paging_init(unsigned long start_mem, unsigned long end_
 			address += 4*1024*1024;
 			continue;
 		}
+
+#if defined(CONFIG_CYRIX) && defined(CONFIG_CYRIX_6X86_VSPM) && !defined(__SMP__)
+		if (address + PAGE_SIZE*PTRS_PER_PTE < vspm_max) { /* within VSPM mappings */
+			pg_dir++;
+			address += PAGE_SIZE * PTRS_PER_PTE;
+			continue;
+		}
+#endif
+
 		/*
 		 * We're on a [34]86, use normal page tables.
 		 * pg_table is physical at this point
@@ -247,12 +311,18 @@ __initfunc(unsigned long paging_init(unsigned long start_mem, unsigned long end_
 
 		pgd_val(*pg_dir) = _PAGE_TABLE | (unsigned long) pg_table;
 		pg_dir++;
+
 		/* now change pg_table to kernel virtual addresses */
 		pg_table = (pte_t *) __va(pg_table);
 		for (tmp = 0 ; tmp < PTRS_PER_PTE ; tmp++,pg_table++) {
 			pte_t pte = mk_pte(address, PAGE_KERNEL);
+#if defined(CONFIG_CYRIX) && defined(CONFIG_CYRIX_6X86_VSPM) && !defined(__SMP__)
+			if (address < vspm_max || address >= end_mem)
+				pte_val(pte) = 0;
+#else
 			if (address >= end_mem)
 				pte_val(pte) = 0;
+#endif
 			set_pte(pg_table, pte);
 			address += PAGE_SIZE;
 		}
@@ -288,8 +358,8 @@ __initfunc(void test_wp_bit(void))
 	pg0[0] = old;
 	local_flush_tlb();
 	current->mm->mmap->vm_start -= PAGE_SIZE;
-	if (wp_works_ok < 0) {
-		wp_works_ok = 0;
+	if (boot_cpu_data.wp_works_ok < 0) {
+		boot_cpu_data.wp_works_ok = 0;
 		printk("No.\n");
 #ifndef CONFIG_M386
 		panic("This kernel doesn't support CPU's with broken WP. Recompile it for a 386!");
@@ -377,7 +447,7 @@ __initfunc(void mem_init(unsigned long start_mem, unsigned long end_mem))
 		datapages << (PAGE_SHIFT-10),
 		initpages << (PAGE_SHIFT-10));
 
-	if (wp_works_ok < 0)
+	if (boot_cpu_data.wp_works_ok < 0)
 		test_wp_bit();
 }
 

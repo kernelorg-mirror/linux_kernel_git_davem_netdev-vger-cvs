@@ -202,7 +202,7 @@ static void no_action(int cpl, void *dev_id, struct pt_regs *regs) { }
 static void math_error_irq(int cpl, void *dev_id, struct pt_regs *regs)
 {
 	outb(0,0xF0);
-	if (ignore_irq13 || !hard_math)
+	if (ignore_irq13 || !boot_cpu_data.hard_math)
 		return;
 	math_error();
 }

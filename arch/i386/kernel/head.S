@@ -1,11 +1,10 @@
 /*
- *  linux/arch/i386/head.S
+ *  linux/arch/i386/head.S -- the 32-bit startup code.
  *
  *  Copyright (C) 1991, 1992  Linus Torvalds
- */
-
-/*
- *  head.S contains the 32-bit startup code.
+ *
+ *  Enhanced CPU detection and feature setting code by Mike Jagdis
+ *  and Martin Mares, November 1997.
  */
 
 .text
@@ -18,6 +17,22 @@
 #define CL_MAGIC	0xA33F
 #define CL_BASE_ADDR	0x90000
 #define CL_OFFSET	0x90022
+
+#define CPUID		.byte 0x0f,0xa2
+
+/*
+ * References to members of the boot_cpu_data structure.
+ */
+
+#define CPU_PARAMS	SYMBOL_NAME(boot_cpu_data)
+#define X86		CPU_PARAMS+0
+#define X86_VENDOR	CPU_PARAMS+1
+#define X86_MODEL	CPU_PARAMS+2
+#define X86_MASK	CPU_PARAMS+3
+#define X86_HARD_MATH	CPU_PARAMS+6
+#define X86_CPUID	CPU_PARAMS+8
+#define X86_CAPABILITY	CPU_PARAMS+12
+#define X86_VENDOR_ID	CPU_PARAMS+16
 
 /*
  * swapper_pg_dir is the main page directory, address 0x00101000
@@ -135,13 +150,79 @@ startup_32:
 checkCPUtype:
 #endif
 
+	movl $-1,X86_CPUID		#  -1 for no CPUID initially
+
 /* check if it is 486 or 386. */
 /*
  * XXX - this does a lot of unnecessary setup.  Alignment checks don't
  * apply at our cpl of 0 and the stack ought to be aligned already, and
  * we don't need to preserve eflags.
  */
-	movl $3, SYMBOL_NAME(x86)
+
+#ifdef CONFIG_CYRIX
+	/*
+	 * A Cyrix preserves flags in cases where other CPUs change
+	 * them in undefined ways. We need to know this since we may
+	 * need to enable the CPUID instruction at least. (Cyrix chips
+	 * prior to M2 have CPUID disabled by default, the Cx486s
+	 * didn't have it at all.)
+	 */
+	xor %ax,%ax
+	sahf
+	movb $5,%al
+	movb $2,%bl
+	div %bl
+	lahf
+	cmpb $2,%ah
+	jne ncyrix
+
+	/*
+	 * It behaves like a Cyrix so put "Cyrix" in the vendor id
+	 * field. It may be overwritten later with the real thing
+	 * if CPUID works.
+	 */
+	movl $0x69727943,X86_VENDOR_ID			# low 4 chars
+	movl $0x00000078,X86_VENDOR_ID			# next 4 chars
+
+	/*
+	 * N.B. The pattern of accesses to 0x22 and 0x23 is *important*
+	 *      so do not try and "optimise" it! For the same reason we
+	 *	do all this with interrupts off just to be sure.
+	 */
+#define setCx86(reg, val) \
+	movb reg,%al;	\
+	outb %al,$0x22;	\
+	movb val,%al;	\
+	outb %al,$0x23
+
+#define getCx86(reg) \
+	movb reg,%al;	\
+	outb %al,$0x22;	\
+	inb $0x23,%al
+
+	getCx86($0xc3)		# get CCR3
+	movb %al,%cl		# Save old value
+	movb %al,%bl
+	andb $0x0f,%bl		# Enable all config registers (for CCR4 access)
+	orb $0x10,%bl
+	setCx86($0xc3,%bl)
+
+#ifdef CONFIG_CYRIX_SUSP_HLT
+	getCx86($0xc2)		# CCR2 |= SUSP_HLT
+	orb $8,%al
+	movb %al,%bl
+	setCx86($0xc2,%bl)
+#endif
+
+	getCx86($0xe8)		# CCR4 |= CPUID | DTE_EN
+	orb $0x90,%al
+	movb %al,%bl
+	setCx86($0xe8,%bl)
+
+	setCx86($0xc3,%cl)	# Restore old CCR3
+#endif /* CONFIG_CYRIX */
+
+ncyrix:	movl $3,X86		# at least 386
 	pushfl			# push EFLAGS
 	popl %eax		# get EFLAGS
 	movl %eax,%ecx		# save original EFLAGS
@@ -153,7 +234,8 @@ checkCPUtype:
 	xorl %ecx,%eax		# change in flags
 	andl $0x40000,%eax	# check if AC bit changed
 	je is386
-	movl $4,SYMBOL_NAME(x86)
+
+	movl $4,X86		# at least 486
 	movl %ecx,%eax
 	xorl $0x200000,%eax	# check ID flag
 	pushl %eax
@@ -161,42 +243,234 @@ checkCPUtype:
 	pushfl			# 487SX we can't change it
 	popl %eax
 	xorl %ecx,%eax
-	andl $0x200000,%eax
-	je is486
-isnew:	pushl %ecx		# restore original EFLAGS
+	pushl %ecx		# restore original EFLAGS
 	popfl
-	incl SYMBOL_NAME(have_cpuid)	# we have CPUID
-	/* get processor type */
-				# LINUS WE HAVE A BUG HERE - MUST CHECK WITH
-				# CPUID#0 THAT CPUID#1 IS SUPPORTED...
-	movl $1, %eax		# Use the CPUID instruction to 
-	.byte 0x0f, 0xa2	# check the processor type
-	movb %al, %cl		# save reg for future use
-	andb $0x0f,%ah		# mask processor family
-	movb %ah,SYMBOL_NAME(x86)
-	andb $0xf0, %eax	# mask model
-	shrb $4, %al
-	movb %al,SYMBOL_NAME(x86_model)
-	andb $0x0f, %cl		# mask mask revision
-	movb %cl,SYMBOL_NAME(x86_mask)
-	movl %edx,SYMBOL_NAME(x86_capability)
+	andl $0x200000,%eax
+	je nocpuid
+
 	/* get vendor info */
 	xorl %eax, %eax			# call CPUID with 0 -> return vendor ID
-	.byte 0x0f, 0xa2		# CPUID
-	movl %ebx,SYMBOL_NAME(x86_vendor_id)	# lo 4 chars
-	movl %edx,SYMBOL_NAME(x86_vendor_id)+4	# next 4 chars
-	movl %ecx,SYMBOL_NAME(x86_vendor_id)+8	# last 4 chars
+	CPUID
+	movl %eax,X86_CPUID		# save CPUID level
+	movl %ebx,X86_VENDOR_ID		# lo 4 chars
+	movl %edx,X86_VENDOR_ID+4	# next 4 chars
+	movl %ecx,X86_VENDOR_ID+8	# last 4 chars
 
-	movl %cr0,%eax		# 486+
+	orl %eax,%eax			# do we have processor info as well?
+	je nocpuid
+
+	/* get processor type */
+	movl $1,%eax		# Use the CPUID instruction to 
+	CPUID
+	movb %al,%cl		# save reg for future use
+	andb $0x0f,%ah		# mask processor family
+	movb %ah,X86
+	andb $0xf0,%al		# mask model
+	shrb $4,%al
+	movb %al,X86_MODEL
+	andb $0x0f,%cl		# mask mask revision
+	movb %cl,X86_MASK
+	movl %edx,X86_CAPABILITY
+
+	cmpl $0x444d4163,X86_VENDOR_ID+8	# "[Authenti]cAMD"?
+	jne nocpuid
+
+	movb $2,X86_VENDOR			# Flag as AMD
+	movl $0x80000000,%eax
+	CPUID
+	testl %eax,%eax
+	jne notK5m0
+
+	cmpb $5,X86				# K5 model 0 has swapped
+	jne is486				# feature flags
+	andl $0x00000200,%edx			# move bit 9 to bit 13
+	roll $4,%edx				# and clear bit 9
+	orl %edx,X86_CAPABILITY
+	andl $0xfffffdff,X86_CAPABILITY
+	jmp is486				# that's all for K5 model 0
+
+notK5m0:
+	cmpb $5,X86				# is it K5?
+	jne notK5
+#ifdef CONFIG_AMD_K5_WTALLOC
+	cmpb $4,X86_MASK			# need stepping 4 or greater
+	jb is486
+	xorl %ebx,%ebx				# get top of memory
+	movw empty_zero_page+2,%bx
+	roll $10,%ebx
+	addl $0x100000,%ebx
+	rorl $16,%ebx
+	movl $0x85,%ecx
+	.byte 0x0f,0x32				# rdmsr WATMCR
+	movw %bx,%ax				# set top of mem
+	orl $0x00050000,%eax			# |= TME|FRE
+	.byte 0x0f,0x30				# wrmsr WATMCR
+	movb $0x83,%ecx
+	.byte 0x0f,0x32				# rdmsr HWCR
+	orb $0x10,%eax				# |= WA
+	.byte 0x0f,0x30				# wrmsr HWCR
+#endif
+	jmp is486
+
+notK5:
+	cmpb $6,X86				# is it K6?
+	jne is486
+#ifdef CONFIG_AMD_K6_WTALLOC
+	movl $0xc0000082,%ecx
+	.byte 0x0f,0x32				# rdmsr WHCR
+#ifdef CONFIG_AMD_K6_WTALLOC_WCDE
+	orw $0x0100,%eax			# |= WCDE
+#else
+	xorl %ebx,%ebx				# get top of memory
+	movw empty_zero_page+2,%bx
+	roll $10,%ebx
+	addl $0x100000,%ebx
+	rorl $21,%ebx
+	andl $0x000000fe,%ebx
+	andl $0xffffff01,%eax			# WCDE and WAE15M unchanged
+	orl %ebx,%eax
+#endif /* CONFIG_AMD_K6_WTALLOC_WCDE */
+#ifdef CONFIG_AMD_K6_WTALLOC_WAE15M
+	orb $1,%eax				# |= WAE15M
+#endif
+	.byte 0x0f,0x30				# wrmsr WHCR
+#endif /* CONFIG_AMD_K6_WTALLOC */
+	jmp is486
+
+nocpuid:
+#ifdef CONFIG_CYRIX
+	/*
+	 * Even if we had CPUID Cyrix tries to look compatible with
+	 * Intel so we have to go elsewhere for the nitty gritty.
+	 */
+	cmpl $0x69727943,X86_VENDOR_ID		# "Cyri[x.*]"?
+	jne is486				# maybe ...
+
+	movb $1,X86_VENDOR			# Flag as Cyrix
+	movb $0xfe,X86_MODEL			# Generic Cx486?
+	movb $0,X86_MASK
+
+	getCx86($0xc3)		# Test for DEVID by writing CCR3
+	movb %al,%cl
+	movb %al,%bl
+	orb $0x80,%bl
+	setCx86($0xc3,%bl)
+	getCx86($0xc0)		# dummy to change bus
+	getCx86($0xc3)
+	cmpb %al,%cl
+	je is486		# not writable == no DEVID
+
+	setCx86($0xc3,%cl)	# restore CCR3
+
+	getCx86($0xff)		# get DEVID in preference to any CPUID
+	movb %al,X86_MASK
+	getCx86($0xfe)
+	movb %al,X86_MODEL
+
+#if defined(CONFIG_CYRIX_5X86) || defined(CONFIG_CYRIX_6X86)
+	andb $0xf0,%al
+#  ifdef CONFIG_CYRIX_6X86
+	cmpb $0x30,%al
+	je is6x86
+#  endif
+#  ifdef CONFIG_CYRIX_5X86
+	cmpb $0x20,%al
+	je is5x86
+#  endif
+	/* Cx486 or something beyond a 6x86 (6x86MX or better). Note
+	 * that the Cx486 also have performance features we could tweak
+	 * but given the problems with [56]x86, the number of Cx486
+	 * variants, the fact that the Cx486 is pretty well dead
+	 * now and the fact that I have no Cx486 myself I haven't
+	 * risked it. Nor have I looked at the 6x86MX in any detail yet.
+	 */
+	jmp is486
+#endif
+
+#if defined(CONFIG_CYRIX_5X86) || defined(CONFIG_CYRIX_FAST_IO)
+is5x86:				# Special set up for 5x86
+	movb %cl,%bl
+	andb $0x0f,%bl		# Enable all config registers
+	orb $0x10,%bl
+	setCx86($0xc3,%bl)
+
+	getCx86($0x20)		# PCR0 |= LSSER | BTB_EN
+	orb $0x82,%al		# LOOP_EN is broken, RSTK_EN shows no benefit
+	movb %al,%bl		# and LSSER=0 could break memory mapped
+	setCx86($0x20,%bl)	# devices - we have no way of knowing)
+
+#ifdef CONFIG_CYRIX_FAST_IO
+	getCx86($0xe8)		# CCR4: IORT=0 (nodelay)
+	andb $0xf1,%al
+	movb %al,%bl
+	setCx86($0xe8,%bl)
+#endif
+
+	setCx86($0xc3,%cl)	# restore CCR3
+	jmp is486
+#endif
+
+#if defined(CONFIG_CYRIX_6X86) || defined(CONFIG_CYRIX_FAST_IO)
+is6x86:				# Special set up for 6x86
+	movb %cl,%bl
+	andb $0x0f,%bl		# Enable all config registers
+	orb $0x10,%bl
+	setCx86($0xc3,%bl)
+
+#if !defined(__SMP__) && defined(CONFIG_CYRIX_6X86_NOLOCK)
+	getCx86($0xc1)		# CCR1 |= NO_LOCK
+	orb $0x10,%al
+	movb %al,%bl
+	setCx86($0xe8,%bl)
+#endif
+
+#ifdef CONFIG_CYRIX_FAST_IO
+	getCx86($0xe8)		# CCR4: IORT=7 (nodelay)
+	orb $0x97,%al
+	movb %al,%bl
+	setCx86($0xe8,%bl)
+#endif
+
+	getCx86($0xe9)		# CCR5 &= ~SLOP
+	andb $0xfd,%al
+#ifdef CONFIG_CYRIX_6X86_WTALLOC
+	orb $0x01,%al		# CCR5 |= WT_ALLOC
+#endif
+	movb %al,%bl
+	setCx86($0xe9,%bl)
+
+#ifdef CONFIG_CYRIX_6X86_BTB	# IBM documentation, no Cyrix docs
+	getCx86($0x30)		# Enable test register opcodes
+	movb %al,%dl
+	orb $0x40,%al
+	movb %al,%bl
+	setCx86($0x30,%bl)
+
+	movl $0x28,%ebx		# Enable FAR COFs in BTB
+	.byte 0x0f,0x26,0xcb	# mov %ebx,%tr1
+	.byte 0x0f,0x24,0xd0	# mov %tr2,%eax
+#if 0
+	and $0xfffffffd,%eax	# according to Cyrix/IBM documentation
+#elif 0
+	and $0xfffffff8,%eax	# according to 6x86opt
+	or  $0x00000070,%eax	# (but bit 4 can cause lock ups?)
+#else
+	and $0xffffffe0,%eax	# me (+2 for no FAR COFFs)
+#endif
+	.byte 0x0f,0x26,0xd0	# mov %eax,%tr2
+
+	setCx86($0x30,%dl)	# Disable test register opcodes
+#endif /* CONFIG_CYRIX_6X86_BTB */
+
+	setCx86($0xc3,%cl)	# restore CCR3
+#endif /* CONFIG_CYRIX_6X86 or CONFIG_CYRIX_FAST_IO */
+#endif /* CONFIG_CYRIX */
+
+is486:	movl %cr0,%eax		# 486 or better
 	andl $0x80000011,%eax	# Save PG,PE,ET
 	orl $0x50022,%eax	# set AM, WP, NE and MP
 	jmp 2f
-is486:	pushl %ecx		# restore original EFLAGS
-	popfl
-	movl %cr0,%eax		# 486
-	andl $0x80000011,%eax	# Save PG,PE,ET
-	orl $0x50022,%eax	# set AM, WP, NE and MP
-	jmp 2f
+
 is386:	pushl %ecx		# restore original EFLAGS
 	popfl
 	movl %cr0,%eax		# 386
@@ -258,7 +532,7 @@ ready:	.byte 0
  * We depend on ET to be correct. This checks for 287/387.
  */
 check_x87:
-	movb $0,SYMBOL_NAME(hard_math)
+	movb $0,X86_HARD_MATH
 	clts
 	fninit
 	fstsw %ax
@@ -269,7 +543,7 @@ check_x87:
 	movl %eax,%cr0
 	ret
 	ALIGN
-1:	movb $1,SYMBOL_NAME(hard_math)
+1:	movb $1,X86_HARD_MATH
 	.byte 0xDB,0xE4		/* fsetpm for 287, ignored by 387 */
 	ret
 

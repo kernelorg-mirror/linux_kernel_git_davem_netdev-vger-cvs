@@ -8,6 +8,29 @@
 CONFIG_EXPERIMENTAL=y
 
 #
+# Processor options
+#
+# CONFIG_M386 is not set
+# CONFIG_M486 is not set
+CONFIG_M586=y
+# CONFIG_M686 is not set
+# CONFIG_CYRIX is not set
+# CONFIG_CYRIX_SUSP_HLT is not set
+# CONFIG_CYRIX_FAST_IO is not set
+# CONFIG_CYRIX_5X86 is not set
+# CONFIG_CYRIX_6X86 is not set
+# CONFIG_CYRIX_6X86_NOLOCK is not set
+# CONFIG_CYRIX_6X86_WTALLOC is not set
+# CONFIG_CYRIX_6X86_BTB is not set
+# CONFIG_CYRIX_6X86_VSPM is not set
+# CONFIG_AMD_K5 is not set
+# CONFIG_AMD_K5_WTALLOC is not set
+# CONFIG_AMD_K6 is not set
+# CONFIG_AMD_K6_WTALLOC is not set
+# CONFIG_AMD_K6_WTALLOC_WCDE is not set
+# CONFIG_AMD_K6_WTALLOC_WAE15M is not set
+
+#
 # Loadable module support
 #
 # CONFIG_MODULES is not set
@@ -29,10 +52,6 @@ CONFIG_BINFMT_AOUT=y
 CONFIG_BINFMT_ELF=y
 CONFIG_BINFMT_MISC=y
 # CONFIG_BINFMT_JAVA is not set
-# CONFIG_M386 is not set
-# CONFIG_M486 is not set
-CONFIG_M586=y
-# CONFIG_M686 is not set
 # CONFIG_VIDEO_SELECT is not set
 # CONFIG_PARPORT is not set
 

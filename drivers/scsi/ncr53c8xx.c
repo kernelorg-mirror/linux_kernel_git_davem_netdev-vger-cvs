@@ -1744,7 +1744,7 @@ struct ncb {
 	/*
 	**	timing parameters
 	*/
-	u_char		minsync;	/* Minimum sync period factor	*/
+	u_char		minsync;	/* Minimum sync period factor	*
 	u_char		maxsync;	/* Maximum sync period factor	*/
 	u_char		maxoffs;	/* Max scsi offset		*/
 	u_char		multiplier;	/* Clock multiplier (1,2,4)	*/
@@ -9439,8 +9439,7 @@ static int ncr53c8xx_pci_init(Scsi_Host_Template *tpnt,
 #if defined(__i386) && !defined(MODULE)
 	if ((driver_setup.pci_fix_up & 1) &&
 	    (chip->features & FE_CLSE) && cache_line_size == 0) {
-		extern char x86;
-		switch(x86) {
+		switch (boot_cpu_data.x86) {
 		case 4:	cache_line_size = 4; break;
 		case 5:	cache_line_size = 8; break;
 		}

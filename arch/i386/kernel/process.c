@@ -71,7 +71,7 @@ void enable_hlt(void)
 static void hard_idle(void)
 {
 	while (!resched_needed()) {
-		if (hlt_works_ok && !hlt_counter) {
+		if (boot_cpu_data.hlt_works_ok && !hlt_counter) {
 #ifdef CONFIG_APM
 				/* If the APM BIOS is not enabled, or there
 				 is an error calling the idle routine, we
@@ -121,7 +121,7 @@ asmlinkage int sys_idle(void)
 		if (jiffies - start_idle > HARD_IDLE_TIMEOUT) 
 			hard_idle();
 		else  {
-			if (hlt_works_ok && !hlt_counter && !resched_needed())
+			if (boot_cpu_data.hlt_works_ok && !hlt_counter && !resched_needed())
 		        	__asm__("hlt");
 		}
 		run_task_queue(&tq_scheduler);
@@ -146,7 +146,7 @@ int cpu_idle(void *unused)
 	current->priority = -100;
 	while(1)
 	{
-		if(cpu_data[smp_processor_id()].hlt_works_ok &&
+		if(current_cpu_data.hlt_works_ok &&
 		 		!hlt_counter && !resched_needed())
 			__asm("hlt");
 		/*
@@ -521,7 +521,7 @@ int dump_fpu (struct pt_regs * regs, struct user_i387_struct* fpu)
 
 /* Flag indicating the math stuff is valid. We don't support this for the
    soft-float routines yet */
-	if (hard_math) {
+	if (boot_cpu_data.hard_math) {
 		if ((fpvalid = current->used_math) != 0) {
 			if (last_task_used_math == current)
 				__asm__("clts ; fnsave %0": :"m" (*fpu));

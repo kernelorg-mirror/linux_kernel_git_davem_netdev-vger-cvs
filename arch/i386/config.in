@@ -10,6 +10,40 @@ bool 'Prompt for development and/or incomplete code/drivers' CONFIG_EXPERIMENTAL
 endmenu
 
 mainmenu_option next_comment
+comment 'Processor type and features'
+choice 'Processor family' \
+	"386			CONFIG_M386	\
+	 486/Cx486		CONFIG_M486	\
+	 Pentium/K5/5x86/6x86	CONFIG_M586	\
+	 PPro/K6/6x86MX		CONFIG_M686" Pentium
+bool 'Cyrix processor recognition' CONFIG_CYRIX
+if [ "$CONFIG_CYRIX" = "y" ]; then
+  bool '   Enable suspend on halt power saving' CONFIG_CYRIX_SUSP_HLT
+  bool '   No I/O recovery delays' CONFIG_CYRIX_FAST_IO
+  bool '   5x86 performance features' CONFIG_CYRIX_5X86
+  bool '   6x86 performance features' CONFIG_CYRIX_6X86
+  if [ "$CONFIG_CYRIX_6X86" = "y" ]; then
+    bool '      Avoid unnecessary locked cycles' CONFIG_CYRIX_6X86_NOLOCK
+    bool '      Allocate L1 cache lines on write misses' CONFIG_CYRIX_6X86_WTALLOC
+    bool '      Branch Target Buffer features' CONFIG_CYRIX_6X86_BTB
+    bool '      Variable sized paging mechanism (VSPM)' CONFIG_CYRIX_6X86_VSPM
+  fi
+fi
+bool 'AMD K5 processor features' CONFIG_AMD_K5
+if [ "$CONFIG_AMD_K5" = "y" ]; then
+  bool '   Allocate L1 cache lines on write misses' CONFIG_AMD_K5_WTALLOC
+fi
+bool 'AMD K6 processor features' CONFIG_AMD_K6
+if [ "$CONFIG_AMD_K6" = "y" ]; then
+  bool '   Allocate L1 cache lines on write misses' CONFIG_AMD_K6_WTALLOC
+  if [ "$CONFIG_AMD_K6_WTALLOC" = "y" ]; then
+    bool '      Use write cacheability detection' CONFIG_AMD_K6_WTALLOC_WCDE
+    bool '      No write allocate between 15MB-16MB' CONFIG_AMD_K6_WTALLOC_WAE15M
+  fi
+fi
+endmenu
+
+mainmenu_option next_comment
 comment 'Loadable module support'
 bool 'Enable loadable module support' CONFIG_MODULES
 if [ "$CONFIG_MODULES" = "y" ]; then
@@ -42,16 +76,11 @@ if [ "$CONFIG_EXPERIMENTAL" = "y" ]; then
   tristate 'Kernel support for JAVA binaries (obsolete)' CONFIG_BINFMT_JAVA
 fi
 
-choice 'Processor type' \
-	"386		CONFIG_M386	\
-	 486		CONFIG_M486	\
-	 Pentium	CONFIG_M586	\
-	 PPro		CONFIG_M686" Pentium
 bool 'Video mode selection support' CONFIG_VIDEO_SELECT
 
 tristate 'Parallel port support' CONFIG_PARPORT
 if [ "$CONFIG_PARPORT" != "n" ]; then
-  dep_tristate '  PC-style hardware' CONFIG_PARPORT_PC $CONFIG_PARPORT
+  dep_tristate '   PC-style hardware' CONFIG_PARPORT_PC $CONFIG_PARPORT
 fi
 
 endmenu

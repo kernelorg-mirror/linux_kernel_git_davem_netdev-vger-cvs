@@ -18,12 +18,12 @@
 
 __initfunc(static void no_halt(char *s, int *ints))
 {
-	hlt_works_ok = 0;
+	boot_cpu_data.hlt_works_ok = 0;
 }
 
 __initfunc(static void no_387(char *s, int *ints))
 {
-	hard_math = 0;
+	boot_cpu_data.hard_math = 0;
 	__asm__("movl %%cr0,%%eax\n\t"
 		"orl $0xE,%%eax\n\t"
 		"movl %%eax,%%cr0\n\t" : : : "ax");
@@ -49,7 +49,7 @@ __initfunc(static void check_fpu(void))
 {
 	unsigned short control_word;
 
-	if (!hard_math) {
+	if (!boot_cpu_data.hard_math) {
 #ifndef CONFIG_MATH_EMULATION
 		printk(KERN_EMERG "No coprocessor found and no math emulation present.\n");
 		printk(KERN_EMERG "Giving up.\n");
@@ -91,9 +91,9 @@ __initfunc(static void check_fpu(void))
 		"fistpl %0\n\t"
 		"fwait\n\t"
 		"fninit"
-		: "=m" (*&fdiv_bug)
+		: "=m" (*&boot_cpu_data.fdiv_bug)
 		: "m" (*&x), "m" (*&y));
-	if (!fdiv_bug)
+	if (!boot_cpu_data.fdiv_bug)
 		printk("Ok, fpu using exception 16 error reporting.\n");
 	else
 		printk("Hmm, fpu using exception 16 error reporting with FDIV bug.\n");
@@ -102,7 +102,7 @@ __initfunc(static void check_fpu(void))
 __initfunc(static void check_hlt(void))
 {
 	printk(KERN_INFO "Checking 'hlt' instruction... ");
-	if (!hlt_works_ok) {
+	if (!boot_cpu_data.hlt_works_ok) {
 		printk("disabled\n");
 		return;
 	}
@@ -117,7 +117,7 @@ __initfunc(static void check_tlb(void))
 	 * The 386 chips don't support TLB finegrained invalidation.
 	 * They will fault when they hit an invlpg instruction.
 	 */
-	if (x86 == 3) {
+	if (boot_cpu_data.x86 == 3) {
 		printk(KERN_EMERG "CPU is a 386 and this kernel was compiled for 486 or better.\n");
 		printk("Giving up.\n");
 		for (;;) ;
@@ -152,17 +152,18 @@ __initfunc(static void check_popad(void))
  *	misexecution of code under Linux. Owners of such processors should
  *	contact AMD for precise details and a CPU swap.
  *
- *	See	http://www.creaweb.fr/bpc/k6bug_faq.html
+ *	See	http://www.chorus.com/~poulot/k6bug.html
  *		http://www.amd.com/K6/k6docs/revgd.html
  */
  
 __initfunc(static void check_amd_k6(void))
 {
-	/* B Step AMD K6 */
-	if(x86_model==6 && x86_mask==1 && memcmp(x86_vendor_id, "AuthenticAMD", 12)==0)
+	if (boot_cpu_data.x86_vendor == X86_VENDOR_AMD &&
+	    boot_cpu_data.x86_model == 6 &&
+	    boot_cpu_data.x86_mask == 1)
 	{
-		printk(KERN_INFO "AMD K6 stepping B detected - system stability may be impaired. Please see.\n");
-		printk(KERN_INFO "http://www.creaweb.fr/bpc/k6bug_faq.html");
+		printk(KERN_INFO "AMD K6 stepping B detected - system stability may be impaired. Please see\n");
+		printk(KERN_INFO "http://www.chorus.com/~poulot/k6bug.html");
 	}
 }
 
@@ -173,5 +174,10 @@ __initfunc(static void check_bugs(void))
 	check_hlt();
 	check_popad();
 	check_amd_k6();
-	system_utsname.machine[1] = '0' + x86;
+	system_utsname.machine[1] = '0' + boot_cpu_data.x86;
+#ifndef __SMP__
+	identify_cpu(&boot_cpu_data);
+	printk("CPU: ");
+	print_cpu_info(&boot_cpu_data);
+#endif
 }

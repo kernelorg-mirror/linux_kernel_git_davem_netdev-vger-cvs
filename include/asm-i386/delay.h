@@ -41,13 +41,7 @@ extern __inline__ void __udelay(unsigned long usecs, unsigned long lps)
 	__delay(usecs);
 }
 
-#ifdef __SMP__
-#define __udelay_val cpu_data[smp_processor_id()].udelay_val
-#else
-#define __udelay_val loops_per_sec
-#endif
-
-#define udelay(usecs) __udelay((usecs),__udelay_val)
+#define udelay(usecs) __udelay((usecs),current_cpu_data.loops_per_sec)
 
 
 extern __inline__ unsigned long muldiv(unsigned long a, unsigned long b, unsigned long c)

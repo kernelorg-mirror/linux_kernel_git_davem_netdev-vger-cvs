@@ -83,6 +83,8 @@ processor	= 960
 
 ENOSYS = 38
 
+#ifdef CONFIG_M386
+
 #define SAVE_ALL \
 	cld; \
 	push %es; \
@@ -110,6 +112,40 @@ ENOSYS = 38
 	pop %es; \
 	addl $4,%esp; \
 	iret
+
+#else
+
+#define SAVE_ALL \
+	cld; \
+	push %es; \
+	push %ds; \
+	subl $28,%esp; \
+	movl %eax,24(%esp); \
+	movl %ebp,20(%esp); \
+	movl %edi,16(%esp); \
+	movl %esi,12(%esp); \
+	movl %edx,8(%esp); \
+	movl %ecx,4(%esp); \
+	movl $(__KERNEL_DS),%edx; \
+	movl %ebx,0(%esp); \
+	mov %dx,%ds; \
+	mov %dx,%es;
+
+#define RESTORE_ALL \
+	movl 0(%esp),%ebx; \
+	movl 4(%esp),%ecx; \
+	movl 8(%esp),%edx; \
+	movl 12(%esp),%esi; \
+	movl 16(%esp),%edi; \
+	movl 20(%esp),%ebp; \
+	movl 24(%esp),%eax; \
+	addl $28,%esp; \
+	pop %ds; \
+	pop %es; \
+	addl $4,%esp; \
+	iret
+
+#endif
 
 #define GET_CURRENT(reg) \
 	movl %esp, reg; \

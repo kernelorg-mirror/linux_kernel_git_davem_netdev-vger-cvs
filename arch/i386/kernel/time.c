@@ -528,22 +528,20 @@ __initfunc(void time_init(void))
 				/* Don't use them if a suspend/resume could
                                    corrupt the timer value.  This problem
                                    needs more debugging. */
-	if (x86_capability & 16) {
+	if (boot_cpu_data.x86_capability & 16) {
 		do_gettimeoffset = do_fast_gettimeoffset;
 		do_get_fast_time = do_x86_get_fast_time;
 
-		if( strcmp( x86_vendor_id, "AuthenticAMD" ) == 0 ) {
-			if( x86 == 5 ) {
-				if( x86_model == 0 ) {
-					/* turn on cycle counters during power down */
-					__asm__ __volatile__ (" movl $0x83, %%ecx \n \
-								.byte 0x0f,0x32 \n \
-								orl $1,%%eax \n \
-								.byte 0x0f,0x30 \n " 
-                                                                : : : "ax", "cx", "dx" );
-					udelay(500);
-				}
-			}
+		if (boot_cpu_data.x86_vendor == X86_VENDOR_AMD &&
+		    boot_cpu_data.x86 == 5 &&
+		    boot_cpu_data.x86_model == 0) {
+			/* turn on cycle counters during power down */
+			__asm__ __volatile__ (" movl $0x83, %%ecx \n \
+				.byte 0x0f,0x32 \n \
+				orl $1,%%eax \n \
+				.byte 0x0f,0x30 \n " 
+                                      : : : "ax", "cx", "dx" );
+				udelay(500);
 		}
 
 		/* read Pentium cycle counter */
