@@ -165,6 +165,7 @@ struct cops_local
         int board;			/* Holds what board type is. */
 	int nodeid;			/* Set to 1 once have nodeid. */
         unsigned char node_acquire;	/* Node ID when acquired. */
+        struct at_addr node_addr;	/* Full node addres */
 };
 
 /* Allocate a new device with the form of lt0, lt1, lt2, etc. */
@@ -918,7 +919,7 @@ static int cops_ioctl(struct device *dev, struct ifreq *ifr, int cmd)
 {
         struct cops_local *lp = (struct cops_local *)dev->priv;
         struct sockaddr_at *sa=(struct sockaddr_at *)&ifr->ifr_addr;
-        struct at_addr *aa=(struct at_addr *)&dev->pa_addr;
+        struct at_addr *aa=(struct at_addr *)&lp->node_addr;
 
         switch(cmd)
         {
