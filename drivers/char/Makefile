@@ -25,9 +25,7 @@ L_OBJS   := tty_io.o n_tty.o console.o \
 	consolemap.o selection.o
 
 ifeq ($(CONFIG_SERIAL),y)
-  ifdef CONFIG_SUN_SERIAL
-  LX_OBJS += sunserial.o
-  else
+  ifndef CONFIG_SUN_SERIAL
   LX_OBJS += serial.o
   endif
 else
@@ -36,9 +34,7 @@ else
   endif
 endif
 
-ifdef CONFIG_SUN_KEYBOARD
-L_OBJS += sunkbd.o sunkeymap.o
-else
+ifndef CONFIG_SUN_KEYBOARD
 L_OBJS += keyboard.o defkeymap.o
 endif
 
@@ -139,7 +135,6 @@ endif
 
 ifdef CONFIG_SUN_MOUSE
 M = y
-L_OBJS += sunmouse.o
 endif
 
 ifeq ($(CONFIG_WDT),y)
@@ -194,9 +189,7 @@ endif
 ifdef CONFIG_TGA_CONSOLE
 L_OBJS += tga.o
 else
- ifdef CONFIG_SUN_CONSOLE
- L_OBJS += suncons.o
- else
+ ifndef CONFIG_SUN_CONSOLE
  L_OBJS += vga.o vesa_blank.o
  endif
 endif
