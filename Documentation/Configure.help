@@ -6254,14 +6254,6 @@ CONFIG_SUN_OPENPROMIO
   removed from the running kernel whenever you want), say M and read
   Documentation/modules.txt. If unsure, say Y.
 
-Disable INVLPG (AMD K5 bug work-around)
-CONFIG_X86_NO_INVLPG
-  Most AMD K5 processors have a bug which causes incorrect behaviour
-  of the INVLPG instruction. If your system runs on a K5 and is unstable,
-  try using this option to tell the kernel not to use the buggy
-  instruction. Such work-around has a small negative impact on system
-  performance, so don't turn it on unless needed.
-
 # m68k-specific kernel options
 # Documented by Chris Lawrence <quango@themall.net> et al.
 
