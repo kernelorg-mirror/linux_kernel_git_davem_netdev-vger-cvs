@@ -1,5 +1,5 @@
 /*
- * $Id: setup.c,v 1.30 1997/09/25 05:26:07 cort Exp $
+ * $Id: setup.c,v 1.31 1997/09/25 05:28:28 cort Exp $
  * Common prep/pmac/chrp boot and setup code.
  */
 
@@ -141,12 +141,13 @@ int get_cpuinfo(char *buffer)
 	unsigned long len = 0;
 	unsigned long bogosum = 0;
 	unsigned long i;
-	extern unsigned long cpu_present_map;	
 #ifdef __SMP__
+	extern unsigned long cpu_present_map;	
 	extern struct cpuinfo_PPC cpu_data[NR_CPUS];
 #define PVR (cpu_data[i].pvr)
 #define CD(x) (cpu_data[i].(x))	
 #else
+#define cpu_present_map 1L
 #define smp_num_cpus 1
 #define PVR (_get_PVR())
 #define CD(x) (x)
@@ -212,9 +213,9 @@ int get_cpuinfo(char *buffer)
 		bogosum += CD(loops_per_sec);
 	}
 
-	printk("\n");
+	len += sprintf(buffer+len,"\n");
 #ifdef __SMP__
-	printk("total bogomips\t: %lu.%02lu\n"
+	len += sprintf(buffer+len,"total bogomips\t: %lu.%02lu\n"
 	       (bogosum+2500)/500000,
 	       (bogosum+2500)/5000 % 100);
 #endif /* __SMP__ */
