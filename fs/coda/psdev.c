@@ -17,6 +17,7 @@
  *              Copyright (c) 1997 Carnegie-Mellon University
  */
 
+#include <linux/config.h>
 #include <linux/module.h>
 #include <linux/errno.h>
 #include <linux/kernel.h>

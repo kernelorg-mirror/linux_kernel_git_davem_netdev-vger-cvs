@@ -1,12 +1,11 @@
 /*
- *	$Id: proc.c,v 1.1 1997/12/22 17:22:31 mj Exp $
+ *	$Id: proc.c,v 1.2 1997/12/28 12:49:21 mj Exp $
  *
  *	Procfs interface for the PCI bus.
  *
  *	Copyright (c) 1997 Martin Mares <mj@atrey.karlin.mff.cuni.cz>
  */
 
-#include <linux/config.h>
 #include <linux/types.h>
 #include <linux/kernel.h>
 #include <linux/bios32.h>
