@@ -5,6 +5,8 @@
  *
  *		The IP forwarding functionality.
  *		
+ * Version:	$Id: ip_forward.c,v 1.31 1997-10-10 22:40:59 davem Exp $
+ *
  * Authors:	see ip.c
  *
  * Fixes:

@@ -5,6 +5,8 @@
  *
  *		The Internet Protocol (IP) output module.
  *
+ * Version:	$Id: ip_output.c,v 1.39 1997-10-10 22:41:10 davem Exp $
+ *
  * Authors:	Ross Biro, <bir7@leland.Stanford.Edu>
  *		Fred N. van Kempen, <waltje@uWalt.NL.Mugnet.ORG>
  *		Donald Becker, <becker@super.org>

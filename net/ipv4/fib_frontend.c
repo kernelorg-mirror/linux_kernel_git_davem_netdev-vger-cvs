@@ -5,6 +5,8 @@
  *
  *		IPv4 Forwarding Information Base: FIB frontend.
  *
+ * Version:	$Id: fib_frontend.c,v 1.3 1997-10-10 22:40:47 davem Exp $
+ *
  * Authors:	Alexey Kuznetsov, <kuznet@ms2.inr.ac.ru>
  *
  *		This program is free software; you can redistribute it and/or

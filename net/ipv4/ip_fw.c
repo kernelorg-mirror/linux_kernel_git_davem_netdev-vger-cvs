@@ -6,6 +6,8 @@
  *	license in recognition of the original copyright. 
  *				-- Alan Cox.
  *
+ *	$Id: ip_fw.c,v 1.29 1997-10-10 22:41:01 davem Exp $
+ *
  *	Ported from BSD to Linux,
  *		Alan Cox 22/Nov/1994.
  *	Zeroing /proc and other additions

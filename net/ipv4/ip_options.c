@@ -5,6 +5,8 @@
  *
  *		The options processing module for ip.c
  *
+ * Version:	$Id: ip_options.c,v 1.12 1997-10-10 22:41:08 davem Exp $
+ *
  * Authors:	A.N.Kuznetsov
  *		
  */

@@ -1,5 +1,7 @@
 /* linux/net/inet/arp.c
  *
+ * Version:	$Id: arp.c,v 1.51 1997-10-10 22:40:41 davem Exp $
+ *
  * Copyright (C) 1994 by Florian  La Roche
  *
  * This module implements the Address Resolution Protocol ARP (RFC 826),

@@ -5,6 +5,8 @@
  *
  *		IPv4 FIB: lookup engine and maintenance routines.
  *
+ * Version:	$Id: fib_trie.c,v 1.2 1997-10-10 22:40:53 davem Exp $
+ *
  * Authors:	Alexey Kuznetsov, <kuznet@ms2.inr.ac.ru>
  *
  *		This program is free software; you can redistribute it and/or

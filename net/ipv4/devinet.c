@@ -1,6 +1,8 @@
 /*
  *	NET3	IP device support routines.
  *
+ *	Version: $Id: devinet.c,v 1.14 1997-10-10 22:40:44 davem Exp $
+ *
  *		This program is free software; you can redistribute it and/or
  *		modify it under the terms of the GNU General Public License
  *		as published by the Free Software Foundation; either version

@@ -5,6 +5,8 @@
  *
  *		The IP to API glue.
  *		
+ * Version:	$Id: ip_sockglue.c,v 1.26 1997-10-10 22:41:12 davem Exp $
+ *
  * Authors:	see ip.c
  *
  * Fixes:

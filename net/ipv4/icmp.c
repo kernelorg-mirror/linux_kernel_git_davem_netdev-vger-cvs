@@ -3,6 +3,8 @@
  *	
  *		Alan Cox, <alan@cymru.net>
  *
+ *	Version: $Id: icmp.c,v 1.32 1997-10-10 22:40:54 davem Exp $
+ *
  *	This program is free software; you can redistribute it and/or
  *	modify it under the terms of the GNU General Public License
  *	as published by the Free Software Foundation; either version

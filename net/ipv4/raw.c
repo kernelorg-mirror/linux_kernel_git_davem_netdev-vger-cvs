@@ -5,6 +5,8 @@
  *
  *		RAW - implementation of IP "raw" sockets.
  *
+ * Version:	$Id: raw.c,v 1.31 1997-10-10 22:41:22 davem Exp $
+ *
  * Authors:	Ross Biro, <bir7@leland.Stanford.Edu>
  *		Fred N. van Kempen, <waltje@uWalt.NL.Mugnet.ORG>
  *
