@@ -1,4 +1,4 @@
-/* $Id: io.h,v 1.25 1999-09-21 14:39:37 davem Exp $ */
+/* $Id: io.h,v 1.26 1999-11-23 05:46:11 davem Exp $ */
 #ifndef __SPARC64_IO_H
 #define __SPARC64_IO_H
 
@@ -255,14 +255,6 @@ static inline void *sbus_memset_io(void *__dst, int c, __kernel_size_t n)
 	return (void *) dst;
 }
 
-/*
- * Memcpy to/from I/O space is just a regular memory operation on
- * Ultra as well.
- */
-
-/*
- * FIXME: Write faster routines using ASL_*L for this.
- */
 static inline void *
 memset_io(void *dst, int c, __kernel_size_t n)
 {
@@ -277,34 +269,32 @@ memset_io(void *dst, int c, __kernel_size_t n)
 }
 
 static inline void *
-memcpy_fromio(void *dst, const void *src, __kernel_size_t n)
+memcpy_fromio(void *dst, unsigned long src, __kernel_size_t n)
 {
-	const char *s = src;
 	char *d = dst;
 
-	while (n--)
-		*d++ = *s++;
+	while (n--) {
+		char tmp = readb(src);
+		*d++ = tmp;
+		src++;
+	}
 
 	return dst;
 }
 
 static inline void *
-memcpy_toio(void *dst, const void *src, __kernel_size_t n)
+memcpy_toio(unsigned long dst, const void *src, __kernel_size_t n)
 {
 	const char *s = src;
-	char *d = dst;
+	unsigned long d = dst;
 
-	while (n--)
-		*d++ = *s++;
-
-	return dst;
+	while (n--) {
+		char tmp = *s++;
+		writeb(tmp, d);
+		d++;
+	}
+	return (void *)dst;
 }
-
-#if 0 /* XXX Not exactly, we need to use ASI_*L from/to the I/O end,
-       * XXX so these are disabled until we code that stuff.
-       */
-#define eth_io_copy_and_sum(a,b,c,d) eth_copy_and_sum((a),((char *)(b)),(c),(d))
-#endif
 
 static inline int check_signature(unsigned long io_addr,
 				  const unsigned char *signature,

@@ -9,6 +9,8 @@
  */
 #define pcibios_assign_all_busses()	0
 
+struct pci_dev;
+
 /* Map kernel buffer using consistant mode DMA for PCI device.
  * Returns a 32-bit PCI DMA address.
  */

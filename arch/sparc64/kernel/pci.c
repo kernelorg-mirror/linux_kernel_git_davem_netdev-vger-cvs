@@ -1,4 +1,4 @@
-/* $Id: pci.c,v 1.6 1999-09-08 03:40:41 davem Exp $
+/* $Id: pci.c,v 1.7 1999-11-23 05:45:07 davem Exp $
  * pci.c: UltraSparc PCI controller support.
  *
  * Copyright (C) 1997, 1998, 1999 David S. Miller (davem@redhat.com)
@@ -200,11 +200,6 @@ struct pci_fixup pcibios_fixups[] = {
 
 void pcibios_fixup_bus(struct pci_bus *pbus)
 {
-}
-
-int pcibios_assign_resource(struct pci_dev *pdev, int resource)
-{
-	return 0;
 }
 
 char * __init pcibios_setup(char *str)
