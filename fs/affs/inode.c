@@ -234,9 +234,8 @@ affs_notify_change(struct dentry *dentry, struct iattr *attr)
 	}
 
 	inode_setattr(inode, attr);
-	if (attr->ia_valid & ATTR_MODE)
+	if (!error && (attr->ia_valid & ATTR_MODE))
 		mode_to_prot(inode);
-	error = 0;
 out:
 	return error;
 }
