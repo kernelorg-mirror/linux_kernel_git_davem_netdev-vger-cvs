@@ -43,6 +43,7 @@ extern struct linux_romvec *romvec;
 extern void flush_user_windows(void);
 extern void sparc_switch_to(void *new_task);
 #define switch_to(p) do { \
+			  flush_user_windows(); \
 		          switch_to_context(p); \
                           sparc_switch_to(p); \
                      } while(0)
