@@ -19,6 +19,16 @@
 extern void disable_irq(unsigned int);
 extern void enable_irq(unsigned int);
 
+/*
+ * This isn't used on the pmac/chrp's - only prep so
+ * this doesn't have to check which we are. -- Cort
+ */
+static __inline__ int irq_cannonicalize(int irq)
+{
+	return ((irq == 2) ? 9 : irq);
+}
+
+
 #else /* CONFIG_8xx */
 
 /* The MPC8xx cores have 16 possible interrupts.  There are eight
@@ -72,6 +82,12 @@ extern void enable_irq(unsigned int);
 #define COMM_L_INT	SIU_IRQ6	/* MBX Comm expansion connector pin */
 #define STOP_ABRT_INT	SIU_IRQ7	/* Stop/Abort header pin */
 #endif /* CONFIG_MBX */
+
+/* always the same on MBX -- Cort */
+static __inline__ int irq_cannonicalize(int irq)
+{
+	return irq;
+}
 
 #endif /* CONFIG_8xx */
 
