@@ -1,4 +1,4 @@
-/* $Id: wof.S,v 1.26 1996-09-19 20:27:11 davem Exp $
+/* $Id: wof.S,v 1.27 1996-09-27 17:38:10 davem Exp $
  * wof.S: Sparc window overflow handler.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -117,7 +117,7 @@ spwin_no_userwins_from_kernel:
 
 	/* LOCATION: Trap window */
 	mov	%saved_g5, %g5		! restore %glob_tmp
-	/* mov	%saved_g6, %g6 */	! restore %curptr (not necessary)
+	mov	%saved_g6, %g6		! restore %curptr
 	wr	%t_psr, 0x0, %psr	! restore condition codes in %psr
 	WRITE_PAUSE			! waste some time
 	jmp	%t_pc			! Return from trap
@@ -278,7 +278,7 @@ spwin_bad_ustack_from_kernel:
 	 * to kernel mode is not necessarily these days. ;-)
 	 */
 	mov	%saved_g5, %g5
-	/* mov	%saved_g6, %g6 */
+	mov	%saved_g6, %g6
 
 	wr	%t_psr, 0x0, %psr
 	WRITE_PAUSE
