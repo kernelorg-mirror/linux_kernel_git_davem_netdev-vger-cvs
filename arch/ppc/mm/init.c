@@ -1,5 +1,5 @@
 /*
- *  $Id: init.c,v 1.136 1998/11/22 09:50:00 paulus Exp $
+ *  $Id: init.c,v 1.137 1998/12/02 05:52:12 cort Exp $
  *
  *  PowerPC version 
  *    Copyright (C) 1995-1996 Gary Thomas (gdt@linuxppc.org)
@@ -559,7 +559,7 @@ mmu_context_overflow(void)
 	/* We set the value to -1 because it is pre-incremented before
 	 * before use.
 	 */
-	next_mmu_context = -1;
+	atomic_set(&next_mmu_context, -1);
 #endif
 }
 
