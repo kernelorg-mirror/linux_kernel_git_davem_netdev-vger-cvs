@@ -1,4 +1,4 @@
-/* $Id: misc.c,v 1.9 1998-04-01 03:49:09 davem Exp $
+/* $Id: misc.c,v 1.10 1998-04-01 05:16:06 davem Exp $
  * misc.c: Miscelaneous syscall emulation for Solaris
  *
  * Copyright (C) 1997 Jakub Jelinek (jj@sunsite.mff.cuni.cz)
@@ -106,7 +106,7 @@ static char *machine(void)
 
 static char *platform(char *buffer)
 {
-	int i;
+	int i, len;
 	struct {
 		char *platform;
 		int id_machtype;
@@ -128,7 +128,9 @@ static char *platform(char *buffer)
 	};
 
 	*buffer = 0;
-	prom_getproperty(prom_root_node, "name", buffer, 256);
+	len = prom_getproperty(prom_root_node, "name", buffer, 256);
+	if(len > 0)
+		buffer[len] = 0;
 	if (*buffer) {
 		char *p;
 
@@ -145,10 +147,13 @@ static char *platform(char *buffer)
 static char *serial(char *buffer)
 {
 	int node = prom_getchild(prom_root_node);
+	int len;
 
 	node = prom_searchsiblings(node, "options");
 	*buffer = 0;
-	prom_getproperty(node, "system-board-serial#", buffer, 256);
+	len = prom_getproperty(node, "system-board-serial#", buffer, 256);
+	if(len > 0)
+		buffer[len] = 0;
 	if (!*buffer)
 		return "4512348717234";
 	else
