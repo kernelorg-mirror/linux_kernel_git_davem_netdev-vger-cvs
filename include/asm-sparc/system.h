@@ -1,4 +1,4 @@
-/* $Id: system.h,v 1.30 1996-05-02 00:44:08 davem Exp $ */
+/* $Id: system.h,v 1.31 1996-05-03 04:02:18 davem Exp $ */
 #ifndef __SPARC_SYSTEM_H
 #define __SPARC_SYSTEM_H
 
@@ -85,52 +85,62 @@ extern void fpsave(unsigned long *fpregs, unsigned long *fsr,
 /* Changing the IRQ level on the Sparc. */
 extern inline void setipl(int __new_ipl)
 {
-	__asm__ __volatile__("rd %%psr, %%g1\n\t"
-			     "andn %%g1, %1, %%g1\n\t"
-			     "sll %0, 8, %%g2\n\t"
-			     "and %%g2, %1, %%g2\n\t"
-			     "or %%g1, %%g2, %%g1\n\t"
-			     "wr %%g1, 0x0, %%psr\n\t"
-			     "nop; nop; nop\n\t" : :
+	__asm__ __volatile__("\n\trd %%psr, %%g6\n\t"
+			     "andn %%g6, %1, %%g6\n\t"
+			     "or %%g6, %0, %%g6\n\t"
+			     "wr %%g6, 0x0, %%psr\n\t"
+			     "nop; nop; nop;\n\t" : :
 			     "r" (__new_ipl), "i" (PSR_PIL) :
-			     "g1", "g2", "memory");
+			     "g6", "memory");
+}
+
+extern inline void cli(void)
+{
+	__asm__ __volatile__("\n\trd %%psr, %%g6\n\t"
+			     "or %%g6, %0, %%g6\n\t"
+			     "wr %%g6, 0x0, %%psr\n\t"
+			     "nop; nop; nop\n\t" : :
+			     "i" (PSR_PIL) :
+			     "g6", "memory");
+}
+
+extern inline void sti(void)
+{
+	__asm__ __volatile__("\n\trd %%psr, %%g6\n\t"
+			     "andn %%g6, %0, %%g6\n\t"
+			     "wr %%g6, 0x0, %%psr\n\t"
+			     "nop; nop; nop;\n\t": :
+			     "i" (PSR_PIL) :
+			     "g6", "memory");
 }
 
 extern inline int getipl(void)
 {
 	int retval;
 
-	__asm__ __volatile__("rd %%psr, %0\n\t"
-			     "and %0, %1, %0\n\t"
-			     "srl %0, 8, %0\n\t" :
-			     "=r" (retval) :
-			     "i" (PSR_PIL));
-	return retval;
+	__asm__ __volatile__("\n\trd %%psr, %0\n\t" :
+			     "=r" (retval));
+	return retval & PSR_PIL;
 }
 
 extern inline int swpipl(int __new_ipl)
 {
 	int retval;
 
-	__asm__ __volatile__("rd %%psr, %%g1\n\t"
-			     "srl %%g1, 8, %0\n\t"
-			     "and %0, 15, %0\n\t"
-			     "andn %%g1, %2, %%g1\n\t"
-			     "and %1, 15, %%g2\n\t"
-			     "sll %%g2, 8, %%g2\n\t"
-			     "or %%g1, %%g2, %%g1\n\t"
-			     "wr %%g1, 0x0, %%psr\n\t"
+	__asm__ __volatile__("rd %%psr, %%g6\n\t"
+			     "and %%g6, %2, %0\n\t"
+			     "andn %%g6, %2, %%g6\n\t"
+			     "or %%g6, %1, %%g6\n\t"
+			     "wr %1, 0x0, %%psr\n\t"
 			     "nop; nop; nop\n\t" :
 			     "=r" (retval) :
 			     "r" (__new_ipl), "i" (PSR_PIL) :
-			     "g1", "g2", "memory");
+			     "g6", "memory");
 	return retval;
 }
 
 extern char spdeb_buf[256];
 
-#define cli()			setipl(15)  /* 15 = no int's except nmi's */
-#define sti()			setipl(0)   /* I'm scared */
 #define save_flags(flags)	do { flags = getipl(); } while (0)
 #define restore_flags(flags)	setipl(flags)
 
@@ -138,13 +148,22 @@ extern char spdeb_buf[256];
 
 extern inline unsigned long xchg_u32(volatile unsigned long *m, unsigned long val)
 {
-	unsigned long flags, retval;
+	__asm__ __volatile__("
+	rd	%%psr, %%g7
+	wr	%%g7, %3, %%psr
+	ld	[%1], %%g6
+	st	%2, [%1]
+	mov	%%g6, %0
+	wr	%%g7, 0x0, %%psr
+	nop
+	nop
+	nop
+	"
+        : "=&r" (val)
+        : "r" (m), "0" (val), "i" (PSR_ET)
+        : "g6", "g7");
 
-	save_flags(flags); cli();
-	retval = *m;
-	*m = val;
-	restore_flags(flags);
-	return retval;
+	return val;
 }
 
 #define xchg(ptr,x) ((__typeof__(*(ptr)))__xchg((unsigned long)(x),(ptr),sizeof(*(ptr))))

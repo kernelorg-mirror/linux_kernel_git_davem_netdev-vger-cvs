@@ -1,4 +1,4 @@
-/* $Id: srmmu.c,v 1.67 1996-04-30 08:00:37 davem Exp $
+/* $Id: srmmu.c,v 1.68 1996-05-03 04:01:46 davem Exp $
  * srmmu.c:  SRMMU specific routines for memory management.
  *
  * Copyright (C) 1995 David S. Miller  (davem@caip.rutgers.edu)
@@ -942,45 +942,18 @@ static void viking_flush_cache_all(void)
 
 static void viking_flush_cache_mm(struct mm_struct *mm)
 {
-#ifndef __SMP__
-	if(mm->context != NO_CONTEXT) {
-#endif
-		flush_user_windows();
-#ifndef __SMP__
-	}
-#endif
 }
 
 static void viking_flush_cache_range(struct mm_struct *mm, unsigned long start, unsigned long end)
 {
-#ifndef __SMP__
-	if(mm->context != NO_CONTEXT) {
-#endif
-		flush_user_windows();
-#ifndef __SMP__
-	}
-#endif
 }
 
 static void viking_flush_cache_page(struct vm_area_struct *vma, unsigned long page)
 {
-#ifndef __SMP__
-	struct mm_struct *mm = vma->vm_mm;
-	if(mm->context != NO_CONTEXT) {
-#endif
-		flush_user_windows();
-#ifndef __SMP__
-	}
-#endif
 }
 
 /* Non-mxcc vikings are copy-back but are pure-physical so no flushing. */
 static void viking_flush_page_to_ram(unsigned long page)
-{
-}
-
-/* Viking is IO cache coherent. */
-static void viking_flush_page_for_dma(unsigned long page)
 {
 }
 
@@ -1067,9 +1040,15 @@ static void viking_no_mxcc_flush_page(unsigned long page)
 	}
 }
 
+/* Viking is IO cache coherent, but really only on MXCC. */
+static void viking_flush_page_for_dma(unsigned long page)
+{
+}
+
 static void viking_flush_tlb_all(void)
 {
 	module_stats.invall++;
+	flush_user_windows();
 	srmmu_flush_whole_tlb();
 }
 
@@ -1081,6 +1060,7 @@ static void viking_flush_tlb_mm(struct mm_struct *mm)
 #ifndef __SMP__
 	if(mm->context != NO_CONTEXT) {
 #endif
+		flush_user_windows();
 		octx = srmmu_get_context();
 		srmmu_set_context(mm->context);
 		srmmu_flush_tlb_ctx();
@@ -1098,12 +1078,27 @@ static void viking_flush_tlb_range(struct mm_struct *mm, unsigned long start, un
 #ifndef __SMP__
 	if(mm->context != NO_CONTEXT) {
 #endif
+		flush_user_windows();
 		octx = srmmu_get_context();
 		srmmu_set_context(mm->context);
-		start &= SRMMU_PMD_MASK;
-		while(start < end) {
-			srmmu_flush_tlb_segment(start);
-			start += SRMMU_PMD_SIZE;
+		if((start - end) < SRMMU_PMD_SIZE) {
+			start &= PAGE_MASK;
+			while(start < end) {
+				srmmu_flush_tlb_page(start);
+				start += PAGE_SIZE;
+			}
+		} else if((start - end) < SRMMU_PGDIR_SIZE) {
+			start &= SRMMU_PMD_MASK;
+			while(start < end) {
+				srmmu_flush_tlb_segment(start);
+				start += SRMMU_PMD_SIZE;
+			}
+		} else {
+			start &= SRMMU_PGDIR_MASK;
+			while(start < end) {
+				srmmu_flush_tlb_region(start);
+				start += SRMMU_PGDIR_SIZE;
+			}
 		}
 		srmmu_set_context(octx);
 #ifndef __SMP__
@@ -1120,6 +1115,7 @@ static void viking_flush_tlb_page(struct vm_area_struct *vma, unsigned long page
 #ifndef __SMP__
 	if(mm->context != NO_CONTEXT) {
 #endif
+		flush_user_windows();
 		octx = srmmu_get_context();
 		srmmu_set_context(mm->context);
 		srmmu_flush_tlb_page(page);
@@ -1212,20 +1208,33 @@ static void hypersparc_flush_cache_mm(struct mm_struct *mm)
 	if(mm->context != NO_CONTEXT) {
 #endif
 		flush_user_windows();
-		hyper_flush_unconditional_combined();
+		hyper_flush_cache_user();
 		hyper_flush_whole_icache();
 #ifndef __SMP__
 	}
 #endif
 }
 
+/* Boy was my older implementation inefficient... */
 static void hypersparc_flush_cache_range(struct mm_struct *mm, unsigned long start, unsigned long end)
 {
+	volatile unsigned long clear;
+	int octx;
+
 #ifndef __SMP__
 	if(mm->context != NO_CONTEXT) {
 #endif
 		flush_user_windows();
-		hyper_flush_unconditional_combined();
+		octx = srmmu_get_context();
+		start &= PAGE_MASK;
+		srmmu_set_context(mm->context);
+		while(start < end) {
+			if(srmmu_hwprobe(start))
+				hyper_flush_cache_page(start);
+			start += PAGE_SIZE;
+		}
+		clear = srmmu_get_fstatus();
+		srmmu_set_context(octx);
 		hyper_flush_whole_icache();
 #ifndef __SMP__
 	}
@@ -1272,11 +1281,6 @@ static void hypersparc_flush_page_to_ram(unsigned long page)
 /* HyperSparc is IO cache coherent. */
 static void hypersparc_flush_page_for_dma(unsigned long page)
 {
-	volatile unsigned long clear;
-
-	if(srmmu_hwprobe(page))
-		hyper_flush_cache_page(page);
-	clear = srmmu_get_fstatus();
 }
 
 static void hypersparc_flush_cache_page_to_uncache(unsigned long page)
@@ -1324,10 +1328,24 @@ static void hypersparc_flush_tlb_range(struct mm_struct *mm, unsigned long start
 
 		octx = srmmu_get_context();
 		srmmu_set_context(mm->context);
-		start &= SRMMU_PMD_MASK;
-		while(start < end) {
-			srmmu_flush_tlb_segment(start);
-			start += SRMMU_PMD_SIZE;
+		if((start - end) < SRMMU_PMD_SIZE) {
+			start &= PAGE_MASK;
+			while(start < end) {
+				srmmu_flush_tlb_page(start);
+				start += PAGE_SIZE;
+			}
+		} else if((start - end) < SRMMU_PGDIR_SIZE) {
+			start &= SRMMU_PMD_MASK;
+			while(start < end) {
+				srmmu_flush_tlb_segment(start);
+				start += SRMMU_PMD_SIZE;
+			}
+		} else {
+			start &= SRMMU_PGDIR_MASK;
+			while(start < end) {
+				srmmu_flush_tlb_region(start);
+				start += SRMMU_PGDIR_SIZE;
+			}
 		}
 		srmmu_set_context(octx);
 
@@ -1418,7 +1436,8 @@ static unsigned long first_dvma_page, last_dvma_page;
 #define IOPERM        (IOPTE_CACHE | IOPTE_WRITE | IOPTE_VALID)
 #define MKIOPTE(phys) (((((phys)>>4) & IOPTE_PAGE) | IOPERM) & ~IOPTE_WAZ)
 
-static inline void srmmu_map_dvma_pages_for_iommu(struct iommu_struct *iommu)
+static inline void srmmu_map_dvma_pages_for_iommu(struct iommu_struct *iommu,
+						  unsigned long kern_end)
 {
 	unsigned long first = first_dvma_page;
 	unsigned long last = last_dvma_page;
@@ -1426,6 +1445,13 @@ static inline void srmmu_map_dvma_pages_for_iommu(struct iommu_struct *iommu)
 
 	iopte = iommu->page_table;
 	iopte += ((DVMA_VADDR - iommu->start) >> PAGE_SHIFT);
+	while(first <= last) {
+		iopte_val(*iopte++) = MKIOPTE(srmmu_v2p(first));
+		first += PAGE_SIZE;
+	}
+	first = KERNBASE;
+	last = kern_end;
+	iopte = iommu->page_table;
 	while(first <= last) {
 		iopte_val(*iopte++) = MKIOPTE(srmmu_v2p(first));
 		first += PAGE_SIZE;
@@ -1469,10 +1495,10 @@ unsigned long iommu_init(int iommund, unsigned long memory_start,
 	vers = (iommu->regs->control & IOMMU_CTRL_VERS) >> 24;
 	tmp = iommu->regs->control;
 	tmp &= ~(IOMMU_CTRL_RNGE);
-	tmp |= (IOMMU_RNGE_64MB | IOMMU_CTRL_ENAB);
+	tmp |= (IOMMU_RNGE_256MB | IOMMU_CTRL_ENAB);
 	iommu->regs->control = tmp;
 	iommu_invalidate(iommu->regs);
-	iommu->plow = iommu->start = 0xfc000000;
+	iommu->plow = iommu->start = 0xf0000000;
 	iommu->end = 0xffffffff;
 
 	/* Allocate IOMMU page table */
@@ -1490,7 +1516,7 @@ unsigned long iommu_init(int iommund, unsigned long memory_start,
 	srmmu_uncache_iommu_page_table((unsigned long) iommu->page_table, ptsize);
 	flush_tlb_all();
 	memset(iommu->page_table, 0, ptsize);
-	srmmu_map_dvma_pages_for_iommu(iommu);
+	srmmu_map_dvma_pages_for_iommu(iommu, memory_end);
 	iommu->regs->base = srmmu_v2p((unsigned long) iommu->page_table) >> 4;
 	iommu_invalidate(iommu->regs);
 
@@ -1502,98 +1528,37 @@ unsigned long iommu_init(int iommund, unsigned long memory_start,
 
 static char *srmmu_get_scsi_one(char *vaddr, unsigned long len, struct linux_sbus *sbus)
 {
-	struct iommu_struct *iommu = sbus->iommu;
-	unsigned long page = (unsigned long) vaddr;
-	unsigned long start, end, offset;
-	iopte_t *iopte;
+	unsigned long page = ((unsigned long) vaddr) & PAGE_MASK;
 
-	offset = page & ~PAGE_MASK;
-	page &= PAGE_MASK;
-
-	start = iommu->plow;
-	end = KADB_DEBUGGER_BEGVM; /* Don't step on kadb/prom. */
-	iopte = iommu->lowest;
-	while(start < end) {
-		if(!(iopte_val(*iopte) & IOPTE_VALID))
-			break;
-		iopte++;
-		start += PAGE_SIZE;
+	while(page < ((unsigned long)(vaddr + len))) {
+		flush_page_for_dma(page);
+		page += PAGE_SIZE;
 	}
-
-	flush_page_for_dma(page);
-	vaddr = (char *) (start | offset);
-	iopte_val(*iopte) = MKIOPTE(srmmu_v2p(page));
-	iommu_invalidate_page(iommu->regs, start);
-	iommu->lowest = iopte + 1;
-	iommu->plow = start + PAGE_SIZE;
-
 	return vaddr;
 }
 
 static void srmmu_get_scsi_sgl(struct mmu_sglist *sg, int sz, struct linux_sbus *sbus)
 {
-	struct iommu_struct *iommu = sbus->iommu;
-        unsigned long page, start, end, offset;
-	iopte_t *iopte = iommu->lowest;
+        unsigned long page;
 
-	start = iommu->plow;
-	end = KADB_DEBUGGER_BEGVM;
 	while(sz >= 0) {
 		page = ((unsigned long) sg[sz].addr) & PAGE_MASK;
-		offset = ((unsigned long) sg[sz].addr) & ~PAGE_MASK;
-		while(start < end) {
-			if(!(iopte_val(*iopte) & IOPTE_VALID))
-				break;
-			iopte++;
-			start += PAGE_SIZE;
+		while(page < (unsigned long)(sg[sz].addr + sg[sz].len)) {
+			flush_page_for_dma(page);
+			page += PAGE_SIZE;
 		}
-		if(start == KADB_DEBUGGER_BEGVM)
-			panic("Wheee, iomapping overflow.");
-		flush_page_for_dma(page);
-		sg[sz].alt_addr = (char *) (start | offset);
-		iopte_val(*iopte) = MKIOPTE(srmmu_v2p(page));
-		iommu_invalidate_page(iommu->regs, start);
-		iopte++;
-		start += PAGE_SIZE;
+		sg[sz].alt_addr = (char *) (sg[sz].addr);
 		sz--;
 	}
-	iommu->lowest = iopte;
-	iommu->plow = start;
 }
 
 static void srmmu_release_scsi_one(char *vaddr, unsigned long len, struct linux_sbus *sbus)
 {
-	struct iommu_struct *iommu = sbus->iommu;
-	unsigned long page = (unsigned long) vaddr;
-	iopte_t *iopte;
-
-	if(len > PAGE_SIZE)
-		panic("Can only handle page sized IOMMU mappings.");
-	page &= PAGE_MASK;
-	iopte = iommu->page_table + ((page - iommu->start) >> PAGE_SHIFT);
-	iopte_val(*iopte) = 0;
-	iommu_invalidate_page(iommu->regs, page);
-	if(iopte < iommu->lowest) {
-		iommu->lowest = iopte;
-		iommu->plow = page;
-	}
 }
 
 static void srmmu_release_scsi_sgl(struct mmu_sglist *sg, int sz, struct linux_sbus *sbus)
 {
-	struct iommu_struct *iommu = sbus->iommu;
-	unsigned long page;
-	iopte_t *iopte;
-
 	while(sz >= 0) {
-		page = ((unsigned long)sg[sz].alt_addr) & PAGE_MASK;
-		iopte = iommu->page_table + ((page - iommu->start) >> PAGE_SHIFT);
-		iopte_val(*iopte) = 0;
-		iommu_invalidate_page(iommu->regs, page);
-		if(iopte < iommu->lowest) {
-			iommu->lowest = iopte;
-			iommu->plow = page;
-		}
 		sg[sz].alt_addr = 0;
 		sz--;
 	}
@@ -2410,23 +2375,32 @@ void poke_viking(void)
 		}
 	}
 
+#if 0
 	viking_unlock_icache();
 	viking_flush_icache();
-#if 0
 	viking_unlock_dcache();
 	viking_flush_dcache();
 #endif
 	mreg |= VIKING_SPENABLE;
 	mreg |= (VIKING_ICENABLE | VIKING_DCENABLE);
 	mreg |= VIKING_SBENABLE;
+	mreg |= VIKING_DPENABLE;
 	mreg &= ~(VIKING_ACENABLE);
 #if CONFIG_AP1000
         mreg &= ~(VIKING_SBENABLE);
 #endif
-#ifdef __SMP__
-	mreg &= ~(VIKING_SBENABLE);
-#endif
 	srmmu_set_mmureg(mreg);
+
+
+#ifdef __SMP__
+	/* Avoid unnecessary cross calls. */
+	flush_cache_all = local_flush_cache_all;
+	flush_page_to_ram = local_flush_page_to_ram;
+	flush_page_for_dma = local_flush_page_for_dma;
+	if (viking_mxcc_present) {
+		flush_cache_page_to_uncache = local_flush_cache_page_to_uncache;
+	}
+#endif
 }
 
 void init_viking(void)
@@ -2449,11 +2423,22 @@ void init_viking(void)
 		msi_set_sync();
 
 		flush_cache_page_to_uncache = viking_no_mxcc_flush_page;
+
+		/* We need this to make sure old viking takes no hits
+		 * on it's cache for dma snoops to workaround the
+		 * "load from non-cacheable memory" interrupt bug.
+		 * This is only necessary because of the new way in
+		 * which we use the IOMMU.
+		 */
+		flush_page_for_dma = viking_no_mxcc_flush_page;
 	} else {
 		srmmu_name = "TI Viking/MXCC";
 		viking_mxcc_present = 1;
 		can_cache_ptables = 1;
 		flush_cache_page_to_uncache = viking_mxcc_flush_page;
+
+		/* MXCC vikings lack the DMA snooping bug. */
+		flush_page_for_dma = viking_flush_page_for_dma;
 	}
 
 	flush_cache_all = viking_flush_cache_all;
@@ -2467,7 +2452,6 @@ void init_viking(void)
 	flush_tlb_range = viking_flush_tlb_range;
 
 	flush_page_to_ram = viking_flush_page_to_ram;
-	flush_page_for_dma = viking_flush_page_for_dma;
 	flush_tlb_page_for_cbit = viking_flush_tlb_page_for_cbit;
 
 	poke_srmmu = poke_viking;

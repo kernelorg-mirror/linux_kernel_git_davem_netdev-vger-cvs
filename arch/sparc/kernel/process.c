@@ -1,4 +1,4 @@
-/*  $Id: process.c,v 1.55 1996-05-01 23:55:13 davem Exp $
+/*  $Id: process.c,v 1.56 1996-05-03 04:01:40 davem Exp $
  *  linux/arch/sparc/kernel/process.c
  *
  *  Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -79,20 +79,21 @@ int cpu_idle(void *unused)
 	volatile int cval;
 
 	while(1) {
-		if(0==read_smp_counter(spap))
+		if(0==*spap)
 			continue;
 		cli();
 		/* Acquire exclusive access. */
 		while((cval = smp_swap(spap, -1)) == -1)
-			;
+			while(*spap == -1)
+				;
                 if (0==cval) {
 			/* ho hum, release it. */
-			smp_process_available = 0;
+			*spap = 0;
 			sti();
                         continue;
                 }
 		/* Something interesting happened, whee... */
-		smp_swap(spap, (cval - 1));
+		*spap = (cval - 1);
 		sti();
 		idle();
 	}

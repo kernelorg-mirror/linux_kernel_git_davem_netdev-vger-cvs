@@ -6,13 +6,12 @@
  * Laboratory for Computer Science Research Computing Facility
  * Rutgers, The State University of New Jersey
  *
- * $Id: ufs_namei.c,v 1.3 1996-04-25 09:12:07 davem Exp $
+ * $Id: ufs_namei.c,v 1.4 1996-05-03 04:02:03 davem Exp $
  *
  */
 
 #include <linux/fs.h>
-
-extern unsigned int ufs_bmap(struct inode * inode, int block); /* XXX */
+#include <linux/ufs_fs.h>
 
 /*
  * NOTE! unlike strncmp, ext2_match returns 1 for success, 0 for failure.
@@ -143,12 +142,3 @@ int ufs_lookup (struct inode * dir, const char * name, int len,
 	return(-ENOENT);
 }
 
-/*
- * Local Variables: ***
- * c-indent-level: 8 ***
- * c-continued-statement-offset: 8 ***
- * c-brace-offset: -8 ***
- * c-argdecl-indent: 0 ***
- * c-label-offset: -8 ***
- * End: ***
- */

@@ -1,4 +1,4 @@
-/* $Id: viking.h,v 1.13 1996-04-25 06:13:43 davem Exp $
+/* $Id: viking.h,v 1.14 1996-05-03 04:02:20 davem Exp $
  * viking.h:  Defines specific to the GNU/Viking MBUS module.
  *            This is SRMMU stuff.
  *
@@ -92,6 +92,7 @@
 #define VIKING_SPENABLE     0x00004000   /* Enable bus cache snooping */
 #define VIKING_ACENABLE     0x00008000   /* Enable alternate caching */
 #define VIKING_TCENABLE     0x00010000   /* Enable table-walks to be cached */
+#define VIKING_DPENABLE     0x00040000   /* Enable the data prefetcher */
 
 /*
  * GNU/Viking Breakpoint Action Register fields.

@@ -249,15 +249,13 @@ static inline void esp_bootup_reset(struct Sparc_ESP *esp, struct Sparc_ESP_regs
 	/* Punt the DVMA into a known state. */
 	dregs->cond_reg |= DMA_RST_SCSI;
 	dregs->cond_reg &= ~(DMA_RST_SCSI);
-	if(esp->dma->revision == dvmarev2)
+	if(esp->dma->revision == dvmarev2) {
 		if(esp->erev != esp100)
 			dregs->cond_reg |= DMA_3CLKS;
-	else if(esp->dma->revision == dvmarev3)
-		if(esp->erev == fas236 || esp->erev == fas100a) {
-			dregs->cond_reg &= ~(DMA_3CLKS);
-			dregs->cond_reg |= DMA_2CLKS;
-		}
-	else if(esp->dma->revision == dvmaesc1)
+	} else if(esp->dma->revision == dvmarev3) {
+		dregs->cond_reg &= ~(DMA_3CLKS);
+		dregs->cond_reg |= DMA_2CLKS;
+	} else if(esp->dma->revision == dvmaesc1)
 		dregs->cond_reg |= DMA_ADD_ENABLE;
 	DMA_INTSON(dregs);
 
@@ -583,7 +581,7 @@ static inline void esp_exec_cmd(struct Sparc_ESP *esp)
 	 * due to flaky implementations of the 53C9x which don't
 	 * get the idea the first time around.
 	 */
-	dregs->cond_reg = (DMA_INT_ENAB | DMA_FIFO_INV);
+	dregs->cond_reg |= DMA_FIFO_INV;
 
 	eregs->esp_tclow = 0;
 	eregs->esp_tcmed = 0;
@@ -604,7 +602,7 @@ static inline void esp_exec_cmd(struct Sparc_ESP *esp)
 		eregs->esp_fdata = SCptr->cmnd[i];
 
 	/* Make sure the dvma forwards the ESP interrupt. */
-	dregs->cond_reg = DMA_INT_ENAB;
+	dregs->cond_reg |= DMA_INT_ENAB;
 
 	/* Tell ESP to SELECT without asserting ATN. */
 	eregs->esp_cmd = ESP_CMD_SEL;
@@ -865,6 +863,8 @@ static inline void esp_handle(struct Sparc_ESP *esp)
 			 * lives at this target or it didn't respond.
 			 */
 			ETRACE(("DISCONNECT\n"));
+			printk("esp: Target %d disconnects.\n",
+			       esp->current_SC->target);
 #ifdef THREADED_ESP_DRIVER
 			append_SC(esp->eatme_SC, esp->current_SC);
 			esp->current_SC = 0;

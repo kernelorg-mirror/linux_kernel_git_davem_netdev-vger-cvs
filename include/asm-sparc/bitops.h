@@ -1,4 +1,4 @@
-/* $Id: bitops.h,v 1.23 1996-04-20 07:54:35 davem Exp $
+/* $Id: bitops.h,v 1.24 1996-05-03 04:02:14 davem Exp $
  * bitops.h: Bit string operations on the Sparc.
  *
  * Copyright 1995, David S. Miller (davem@caip.rutgers.edu).
@@ -31,47 +31,80 @@
 
 extern __inline__ unsigned long set_bit(unsigned long nr, SMPVOL void *addr)
 {
-	int mask, flags;
+	int mask;
 	unsigned long *ADDR = (unsigned long *) addr;
-	unsigned long oldbit;
 
 	ADDR += nr >> 5;
 	mask = 1 << (nr & 31);
-	save_flags(flags); cli();
-	oldbit = (mask & *ADDR);
-	*ADDR |= mask;
-	restore_flags(flags);
-	return oldbit != 0;
+	__asm__ __volatile__("
+	rd	%%psr, %%g6
+	wr	%%g6, %3, %%psr
+	ld	[%0], %%g7
+	or	%%g7, %2, %%g5
+	st	%%g5, [%0]
+	and	%%g7, %2, %0
+	wr	%%g6, 0x0, %%psr
+        nop
+	nop
+	nop
+	"
+	: "=&r" (ADDR)
+	: "0" (ADDR), "r" (mask), "i" (PSR_ET)
+	: "g5", "g6", "g7");
+
+	return (unsigned long) ADDR;
 }
 
 extern __inline__ unsigned long clear_bit(unsigned long nr, SMPVOL void *addr)
 {
-	int mask, flags;
+	int mask;
 	unsigned long *ADDR = (unsigned long *) addr;
-	unsigned long oldbit;
 
 	ADDR += nr >> 5;
 	mask = 1 << (nr & 31);
-	save_flags(flags); cli();
-	oldbit = (mask & *ADDR);
-	*ADDR &= ~mask;
-	restore_flags(flags);
-	return oldbit != 0;
+	__asm__ __volatile__("
+	rd	%%psr, %%g6
+	wr	%%g6, %3, %%psr
+	ld	[%0], %%g7
+	andn	%%g7, %2, %%g5
+	st	%%g5, [%0]
+	and	%%g7, %2, %0
+	wr	%%g6, 0x0, %%psr
+        nop
+	nop
+	nop
+	"
+	: "=&r" (ADDR)
+	: "0" (ADDR), "r" (mask), "i" (PSR_ET)
+	: "g5", "g6", "g7");
+
+	return (unsigned long) ADDR;
 }
 
 extern __inline__ unsigned long change_bit(unsigned long nr, SMPVOL void *addr)
 {
-	int mask, flags;
+	int mask;
 	unsigned long *ADDR = (unsigned long *) addr;
-	unsigned long oldbit;
 
 	ADDR += nr >> 5;
 	mask = 1 << (nr & 31);
-	save_flags(flags); cli();
-	oldbit = (mask & *ADDR);
-	*ADDR ^= mask;
-	restore_flags(flags);
-	return oldbit != 0;
+	__asm__ __volatile__("
+	rd	%%psr, %%g6
+	wr	%%g6, %3, %%psr
+	ld	[%0], %%g7
+	xor	%%g7, %2, %%g5
+	st	%%g5, [%0]
+	and	%%g7, %2, %0
+	wr	%%g6, 0x0, %%psr
+        nop
+	nop
+	nop
+	"
+	: "=&r" (ADDR)
+	: "0" (ADDR), "r" (mask), "i" (PSR_ET)
+	: "g5", "g6", "g7");
+
+	return (unsigned long) ADDR;
 }
 
 /* The following routine need not be atomic. */
@@ -144,30 +177,54 @@ found_middle:
 
 extern __inline__ int ext2_set_bit(int nr,void * addr)
 {
-	int		mask, retval, flags;
+	int		mask;
 	unsigned char	*ADDR = (unsigned char *) addr;
 
 	ADDR += nr >> 3;
 	mask = 1 << (nr & 0x07);
-	save_flags(flags); cli();
-	retval = (mask & *ADDR) != 0;
-	*ADDR |= mask;
-	restore_flags(flags);
-	return retval;
+	__asm__ __volatile__("
+	rd	%%psr, %%g6
+	wr	%%g6, %3, %%psr
+	ldub	[%0], %%g7
+	or	%%g7, %2, %%g5
+	stb	%%g5, [%0]
+	and	%%g7, %2, %0
+	wr	%%g6, 0x0, %%psr
+        nop
+	nop
+	nop
+	"
+	: "=&r" (ADDR)
+	: "0" (ADDR), "r" (mask), "i" (PSR_ET)
+	: "g5", "g6", "g7");
+
+	return (int) ADDR;
 }
 
 extern __inline__ int ext2_clear_bit(int nr, void * addr)
 {
-	int		mask, retval, flags;
+	int		mask;
 	unsigned char	*ADDR = (unsigned char *) addr;
 
 	ADDR += nr >> 3;
 	mask = 1 << (nr & 0x07);
-	save_flags(flags); cli();
-	retval = (mask & *ADDR) != 0;
-	*ADDR &= ~mask;
-	restore_flags(flags);
-	return retval;
+	__asm__ __volatile__("
+	rd	%%psr, %%g6
+	wr	%%g6, %3, %%psr
+	ldub	[%0], %%g7
+	andn	%%g7, %2, %%g5
+	stb	%%g5, [%0]
+	and	%%g7, %2, %0
+	wr	%%g6, 0x0, %%psr
+	nop
+	nop
+	nop
+	"
+	: "=&r" (ADDR)
+	: "0" (ADDR), "r" (mask), "i" (PSR_ET)
+	: "g5", "g6", "g7");
+
+	return (int) ADDR;
 }
 
 extern __inline__ int ext2_test_bit(int nr, const void * addr)

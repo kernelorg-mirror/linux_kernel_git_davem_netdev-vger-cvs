@@ -6,7 +6,7 @@
  * Laboratory for Computer Science Research Computing Facility
  * Rutgers, The State University of New Jersey
  *
- * $Id: ufs_super.c,v 1.7 1996-04-30 22:57:59 davem Exp $
+ * $Id: ufs_super.c,v 1.8 1996-05-03 04:02:06 davem Exp $
  *
  */
 
@@ -28,9 +28,6 @@
 struct super_block * ufs_read_super(struct super_block * sb, void * data, int silent);
 void ufs_put_super (struct super_block * sb);
 void ufs_statfs(struct super_block * sb, struct statfs * buf, int bufsize);
-
-extern void ufs_read_inode(struct inode * inode);
-extern void ufs_put_inode(struct inode * inode);
 
 static struct super_operations ufs_super_ops = {
 	ufs_read_inode,
@@ -68,6 +65,20 @@ void cleanup_module(void)
 	unregister_filesystem(&ufs_fs_type);
 }
 #endif
+
+static char error_buf[1024];
+
+void ufs_warning (struct super_block * sb, const char * function,
+		  const char * fmt, ...)
+{
+	va_list args;
+
+	va_start (args, fmt);
+	vsprintf (error_buf, fmt, args);
+	va_end (args);
+	printk (KERN_WARNING "UFS warning (device %s): %s: %s\n",
+		kdevname(sb->s_dev), function, error_buf);
+}
 
 #if 0 /* unused */
 static void
@@ -169,12 +180,6 @@ ufs_read_super(struct super_block * sb, void * data, int silent)
 	        goto ufs_read_super_lose;
 	}
 
-	if (usb->fs_nindir != UFS_NINDIR) {
-	        printk("ufs_read_super: fs_nindir %d != %d\n", usb->fs_nindir,
-	               UFS_NINDIR);
-	        printk("ufs_read_super: fucking Sun blows me\n");
-	}
-
 	printk("ufs_read_super: fs last mounted on \"%s\"\n", usb->fs_fsmnt);
 
 	if (usb->fs_state == UFS_FSOK - usb->fs_time) {
@@ -208,7 +213,7 @@ ufs_read_super(struct super_block * sb, void * data, int silent)
 	/* XXX - sanity check sb fields */
 
 	sb->s_blocksize = usb->fs_fsize;
-	sb->s_blocksize_bits = 10;  /* XXX */
+	sb->s_blocksize_bits = usb->fs_fshift;
 	/* XXX - sb->s_lock */
 	sb->s_op = &ufs_super_ops;
 	sb->dq_op = 0; /* XXX */
@@ -222,12 +227,19 @@ ufs_read_super(struct super_block * sb, void * data, int silent)
 	sb->u.ufs_sb.s_ipg = usb->fs_ipg;
 	sb->u.ufs_sb.s_fpg = usb->fs_fpg;
 	sb->u.ufs_sb.s_fsize = usb->fs_fsize;
+	sb->u.ufs_sb.s_fmask = usb->fs_fmask;
+	sb->u.ufs_sb.s_fshift = usb->fs_fshift;
 	sb->u.ufs_sb.s_bsize = usb->fs_bsize;
+	sb->u.ufs_sb.s_bmask = usb->fs_bmask;
+	sb->u.ufs_sb.s_bshift = usb->fs_bshift;
 	sb->u.ufs_sb.s_iblkno = usb->fs_iblkno;
 	sb->u.ufs_sb.s_dblkno = usb->fs_dblkno;
 	sb->u.ufs_sb.s_cgoffset = usb->fs_cgoffset;
 	sb->u.ufs_sb.s_cgmask = usb->fs_cgmask;
 	sb->u.ufs_sb.s_inopb = usb->fs_inopb;
+	sb->u.ufs_sb.s_lshift = usb->fs_bshift - usb->fs_fshift;
+	sb->u.ufs_sb.s_lmask = ~((usb->fs_fmask - usb->fs_bmask)
+					>> usb->fs_fshift);
 	sb->u.ufs_sb.s_fsfrag = usb->fs_frag; /* XXX - rename this later */
 	sb->s_mounted = iget(sb, UFS_ROOTINO);
 
@@ -268,7 +280,7 @@ void ufs_statfs(struct super_block * sb, struct statfs * buf, int bufsiz)
 
 	printk("ufs_statfs\n"); /* XXX */
 	tmp.f_type = sb->s_magic;
-	tmp.f_bsize = PAGE_SIZE;
+	tmp.f_bsize = sb->s_blocksize;
 	tmp.f_blocks = sb->u.ufs_sb.s_raw_sb->fs_dsize;
 	tmp.f_bfree = sb->u.ufs_sb.s_raw_sb->fs_cstotal.cs_nbfree;
 	tmp.f_bavail =  sb->u.ufs_sb.s_raw_sb->fs_cstotal.cs_nbfree; /* XXX */
@@ -284,13 +296,3 @@ void ufs_statfs(struct super_block * sb, struct statfs * buf, int bufsiz)
 	return;
 }
 
-
-/*
- * Local Variables: ***
- * c-indent-level: 8 ***
- * c-continued-statement-offset: 8 ***
- * c-brace-offset: -8 ***
- * c-argdecl-indent: 0 ***
- * c-label-offset: -8 ***
- * End: ***
- */

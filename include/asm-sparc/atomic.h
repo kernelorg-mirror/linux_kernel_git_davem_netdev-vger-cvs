@@ -7,51 +7,113 @@
 #define __ARCH_SPARC_ATOMIC__
 
 #include <asm/system.h>
+#include <asm/psr.h>
+
+/*
+ * Make sure gcc doesn't try to be clever and move things around
+ * on us. We need to use _exactly_ the address the user gave us,
+ * not some alias that contains the same information.
+ */
+#define __atomic_fool_gcc(x) ((struct { int a[100]; } *)x)
 
 typedef int atomic_t;
 
 static __inline__ void atomic_add(atomic_t i, atomic_t *v)
 {
-	unsigned long flags;
-
-	save_flags(flags); cli();
-	*v += i;
-	restore_flags(flags);
+	__asm__ __volatile__("
+	rd	%%psr, %%g6
+	wr	%%g6, %2, %%psr
+	ld	[%0], %%g7
+	add	%%g7, %1, %%g7
+	st	%%g7, [%0]
+	wr	%%g6, 0x0, %%psr
+        nop; nop; nop;
+        "
+        : : "r" (__atomic_fool_gcc(v)), "r" (i), "i" (PSR_ET)
+        : "g6", "g7");
 }
 
 static __inline__ void atomic_sub(atomic_t i, atomic_t *v)
 {
-	unsigned long flags;
-
-	save_flags(flags); cli();
-	*v -= i;
-	restore_flags(flags);
+	__asm__ __volatile__("
+	rd	%%psr, %%g6
+	wr	%%g6, %2, %%psr
+	ld	[%0], %%g7
+	sub	%%g7, %1, %%g7
+	st	%%g7, [%0]
+	wr	%%g6, 0x0, %%psr
+        nop; nop; nop;
+        "
+        : : "r" (__atomic_fool_gcc(v)), "r" (i), "i" (PSR_ET)
+        : "g6", "g7");
 }
 
 static __inline__ int atomic_sub_and_test(atomic_t i, atomic_t *v)
 {
-	unsigned long flags, result;
+	__asm__ __volatile__("
+	rd	%%psr, %%g6
+	wr	%%g6, %3, %%psr
+	ld	[%1], %%g7
+	sub	%%g7, %2, %0
+	st	%0, [%1]
+	wr	%%g6, 0x0, %%psr
+        nop; nop; nop;
+        "
+        : "=&r" (i)
+        : "r" (__atomic_fool_gcc(v)), "0" (i), "i" (PSR_ET)
+        : "g6", "g7");
 
-	save_flags(flags); cli();
-	*v -= i;
-	result = (*v == 0);
-	restore_flags(flags);
-	return result;
+	return (i == 0);
 }
 
 static __inline__ void atomic_inc(atomic_t *v)
 {
-	atomic_add(1, v);
+	__asm__ __volatile__("
+	rd	%%psr, %%g6
+	wr	%%g6, %1, %%psr
+	ld	[%0], %%g7
+	add	%%g7, 1, %%g7
+	st	%%g7, [%0]
+	wr	%%g6, 0x0, %%psr
+        nop; nop; nop;
+        "
+        : : "r" (__atomic_fool_gcc(v)), "i" (PSR_ET)
+        : "g6", "g7");
 }
 
 static __inline__ void atomic_dec(atomic_t *v)
 {
-	atomic_sub(1, v);
+	__asm__ __volatile__("
+	rd	%%psr, %%g6
+	wr	%%g6, %1, %%psr
+	ld	[%0], %%g7
+	sub	%%g7, 1, %%g7
+	st	%%g7, [%0]
+	wr	%%g6, 0x0, %%psr
+        nop; nop; nop;
+        "
+        : : "r" (__atomic_fool_gcc(v)), "i" (PSR_ET)
+        : "g6", "g7");
 }
 
 static __inline__ int atomic_dec_and_test(atomic_t *v)
 {
-	return atomic_sub_and_test(1, v);
+	int i;
+
+	__asm__ __volatile__("
+	rd	%%psr, %%g6
+	wr	%%g6, %2, %%psr
+	ld	[%1], %%g7
+	sub	%%g7, 1, %0
+	st	%0, [%1]
+	wr	%%g6, 0x0, %%psr
+        nop; nop; nop;
+        "
+        : "=&r" (i)
+        : "r" (__atomic_fool_gcc(v)), "i" (PSR_ET)
+        : "g6", "g7");
+
+	return (i == 0);
 }
 
 #endif /* !(__ARCH_SPARC_ATOMIC__) */

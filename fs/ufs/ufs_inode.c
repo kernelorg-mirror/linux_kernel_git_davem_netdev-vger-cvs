@@ -6,7 +6,7 @@
  * Laboratory for Computer Science Research Computing Facility
  * Rutgers, The State University of New Jersey
  *
- * $Id: ufs_inode.c,v 1.3 1996-04-25 09:12:05 davem Exp $
+ * $Id: ufs_inode.c,v 1.4 1996-05-03 04:02:00 davem Exp $
  *
  */
 
@@ -14,27 +14,97 @@
 #include <linux/ufs_fs.h>
 #include <linux/sched.h>
 
-extern struct inode_operations ufs_file_inode_operations;
-extern struct inode_operations ufs_dir_inode_operations;
-extern struct inode_operations ufs_symlink_inode_operations;
-extern struct file_operations ufs_file_operations;
-extern struct file_operations ufs_dir_operations;
-extern struct file_operations ufs_symlink_operations;
-
 void ufs_print_inode(struct inode * inode)
 {
-	printk("ino %lu  mode 0%6.6o  lk %d  uid %d  gid %d  sz %lu  blks %lu  cnt %u\n",
-	       inode->i_ino, inode->i_mode, inode->i_nlink, inode->i_uid, inode->i_gid, inode->i_size, inode->i_blocks, inode->i_count);
-	printk("  db <0x%x 0x%x 0x%x 0x%x 0x%x 0x%x 0x%x 0x%x 0x%x 0x%x 0x%x 0x%x>\n",
-	       inode->u.ufs_i.ui_db[0], inode->u.ufs_i.ui_db[1],
-	       inode->u.ufs_i.ui_db[2], inode->u.ufs_i.ui_db[3],
-	       inode->u.ufs_i.ui_db[4], inode->u.ufs_i.ui_db[5],
-	       inode->u.ufs_i.ui_db[6], inode->u.ufs_i.ui_db[7],
-	       inode->u.ufs_i.ui_db[8], inode->u.ufs_i.ui_db[9],
-	       inode->u.ufs_i.ui_db[10], inode->u.ufs_i.ui_db[11]);
+	printk("ino %lu  mode 0%6.6o  lk %d  uid %d  gid %d"
+	       "  sz %lu  blks %lu  cnt %u\n",
+		inode->i_ino, inode->i_mode, inode->i_nlink, inode->i_uid,
+		inode->i_gid, inode->i_size, inode->i_blocks, inode->i_count);
+	printk("  db <0x%x 0x%x 0x%x 0x%x 0x%x 0x%x 0x%x 0x%x"
+	       " 0x%x 0x%x 0x%x 0x%x>\n",
+		inode->u.ufs_i.i_data[0], inode->u.ufs_i.i_data[1],
+		inode->u.ufs_i.i_data[2], inode->u.ufs_i.i_data[3],
+		inode->u.ufs_i.i_data[4], inode->u.ufs_i.i_data[5],
+		inode->u.ufs_i.i_data[6], inode->u.ufs_i.i_data[7],
+		inode->u.ufs_i.i_data[8], inode->u.ufs_i.i_data[9],
+		inode->u.ufs_i.i_data[10], inode->u.ufs_i.i_data[11]);
 	printk("  gen 0x%8.8x ib <0x%x 0x%x 0x%x>\n",
-	       inode->u.ufs_i.ui_gen, inode->u.ufs_i.ui_ib[0],
-	       inode->u.ufs_i.ui_ib[1], inode->u.ufs_i.ui_ib[2]);
+		inode->u.ufs_i.i_gen,
+		inode->u.ufs_i.i_data[UFS_IND_BLOCK],
+		inode->u.ufs_i.i_data[UFS_DIND_BLOCK],
+		inode->u.ufs_i.i_data[UFS_TIND_BLOCK]);
+}
+
+#define inode_bmap(inode, nr) ((inode)->u.ufs_i.i_data[(nr)])
+
+static inline int block_bmap (struct inode *inode, int block, int nr)
+{
+	struct buffer_head *bh;
+	int tmp;
+
+	/* XXX Split in fsize big blocks (Can't bread 8Kb). */ 
+	tmp = nr >> (inode->i_sb->u.ufs_sb.s_fshift - 2);
+	bh = bread (inode->i_dev, block + tmp, inode->i_sb->u.ufs_sb.s_fsize);
+	if (!bh)
+		return 0;
+	nr &= ~(inode->i_sb->u.ufs_sb.s_fmask) >> 2;
+	tmp = ((__u32 *)bh->b_data)[nr];
+	brelse (bh);
+	return tmp;
+}
+
+int ufs_bmap (struct inode * inode, int block)
+{
+	int i;
+	int addr_per_block = UFS_ADDR_PER_BLOCK(inode->i_sb);
+	int addr_per_block_bits = UFS_ADDR_PER_BLOCK_BITS(inode->i_sb);
+	int lbn = ufs_lbn (inode->i_sb, block);
+	int boff = ufs_boff (inode->i_sb, block);
+
+	if (lbn < 0) {
+		ufs_warning (inode->i_sb, "ufs_bmap", "block < 0");
+		return 0;
+	}
+	if (lbn >= UFS_NDADDR + addr_per_block +
+		(1 << (addr_per_block_bits * 2)) +
+		((1 << (addr_per_block_bits * 2)) << addr_per_block_bits)) {
+		ufs_warning (inode->i_sb, "ufs_bmap", "block > big");
+		return 0;
+	}
+	if (lbn < UFS_NDADDR)
+		return ufs_dbn (inode->i_sb, inode_bmap (inode, lbn), boff);
+	lbn -= UFS_NDADDR;
+	if (lbn < addr_per_block) {
+		i = inode_bmap (inode, UFS_IND_BLOCK);
+		if (!i)
+			return 0;
+		return ufs_dbn (inode->i_sb, block_bmap (inode, i, lbn), boff);
+	}
+	lbn -= addr_per_block;
+	if (lbn < (1 << (addr_per_block_bits * 2))) {
+		i = inode_bmap (inode, UFS_DIND_BLOCK);
+		if (!i)
+			return 0;
+		i = block_bmap (inode, i, lbn >> addr_per_block_bits);
+		if (!i)
+			return 0;
+		return ufs_dbn (inode->i_sb,
+				block_bmap (inode, i, lbn & (addr_per_block-1)),
+				boff);
+	}
+	lbn -= (1 << (addr_per_block_bits * 2));
+	i = inode_bmap (inode, UFS_TIND_BLOCK);
+	if (!i)
+		return 0;
+	i = block_bmap (inode, i, lbn >> (addr_per_block_bits * 2));
+	if (!i)
+		return 0;
+	i = block_bmap (inode, i,
+			(lbn >> addr_per_block_bits) & (addr_per_block - 1));
+	if (!i)
+		return 0;
+	return ufs_dbn (inode->i_sb,
+			block_bmap (inode, i, lbn & (addr_per_block-1)), boff);
 }
 
 /* XXX - ufs_read_inode is a mess */
@@ -111,9 +181,9 @@ void ufs_read_inode(struct inode * inode)
 	} else {
 	        inode->i_uid = ufsip->ui_suid;
 	}
-	if (ufsip->ui_suid == UFS_USEEFT) {
+	if (ufsip->ui_sgid == UFS_USEEFT) {
 	        /* EFT */
-	        inode->i_uid = 0;
+	        inode->i_gid = 0;
 	        printk("ufs_read_inode: EFT gid %u ino %lu dev %u/%u, using %u\n",
 	               ufsip->ui_gid, inode->i_ino, MAJOR(inode->i_dev), MINOR(inode->i_dev),
 	               inode->i_gid);
@@ -127,7 +197,8 @@ void ufs_read_inode(struct inode * inode)
 	 * for the rw code, we may want to mark these inodes as read-only.
 	 * XXX - bug Linus to make i_size a __u64 instead of a __u32.
 	 */
-	inode->u.ufs_i.ui_size = ((__u64)(ufsip->ui_size.val[0])<<32) | (__u64)(ufsip->ui_size.val[1]);
+	inode->u.ufs_i.i_size = ((__u64)(ufsip->ui_size.val[0])<<32) |
+				 (__u64)(ufsip->ui_size.val[1]);
 	inode->i_size = ufsip->ui_size.val[1]; /* XXX - endianity */
 	if (ufsip->ui_size.val[0] != 0) {
 	        inode->i_size = 0xffffffff;
@@ -176,10 +247,11 @@ void ufs_read_inode(struct inode * inode)
 	        int i;
 
 	        for (i = 0; i < UFS_NDADDR; i++) {
-	                inode->u.ufs_i.ui_db[i] = ufsip->ui_db[i];
+	                inode->u.ufs_i.i_data[i] = ufsip->ui_db[i];
 	        }
 	        for (i = 0; i < UFS_NINDIR; i++) {
-	                inode->u.ufs_i.ui_ib[i] = ufsip->ui_ib[i];
+	                inode->u.ufs_i.i_data[UFS_IND_BLOCK + i] =
+							ufsip->ui_ib[i];
 	        }
 	}
 
@@ -190,12 +262,12 @@ void ufs_read_inode(struct inode * inode)
 
 	/* XXX - implement fast and slow symlinks */
 
-	inode->u.ufs_i.ui_flags = ufsip->ui_flags;
-	inode->u.ufs_i.ui_gen = ufsip->ui_gen; /* XXX - is this i_version? */
-	inode->u.ufs_i.ui_shadow = ufsip->ui_shadow; /* XXX */
-	inode->u.ufs_i.ui_uid = ufsip->ui_uid;
-	inode->u.ufs_i.ui_gid = ufsip->ui_gid;
-	inode->u.ufs_i.ui_oeftflag = ufsip->ui_oeftflag;
+	inode->u.ufs_i.i_flags = ufsip->ui_flags;
+	inode->u.ufs_i.i_gen = ufsip->ui_gen; /* XXX - is this i_version? */
+	inode->u.ufs_i.i_shadow = ufsip->ui_shadow; /* XXX */
+	inode->u.ufs_i.i_uid = ufsip->ui_uid;
+	inode->u.ufs_i.i_gid = ufsip->ui_gid;
+	inode->u.ufs_i.i_oeftflag = ufsip->ui_oeftflag;
 
 	brelse(bh);
 
@@ -226,12 +298,3 @@ void ufs_put_inode (struct inode * inode)
 	return;
 }
 
-/*
- * Local Variables: ***
- * c-indent-level: 8 ***
- * c-continued-statement-offset: 8 ***
- * c-brace-offset: -8 ***
- * c-argdecl-indent: 0 ***
- * c-label-offset: -8 ***
- * End: ***
- */

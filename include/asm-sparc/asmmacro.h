@@ -96,10 +96,6 @@
 	/* This is so complicated I suggest you don't look at it. */
 #define ENTER_MASK(mask) \
 	GET_PROCESSOR_OFFSET(l4) \
-	set	C_LABEL(smp_spinning), %l6; \
-	add	%l6, %l4, %l6; \
-	mov	1, %l5; \
-	st	%l5, [%l6]; \
 	set	C_LABEL(smp_proc_in_lock), %l5; \
 	ld	[%l5 + %l4], %l6; \
 	or	%l6, mask, %l6; \
@@ -157,9 +153,6 @@
 	ld	[%l5], %l5; \
 	st	%l4, [%l5]; \
 4: \
-	GET_PROCESSOR_OFFSET(l4) \
-	set	C_LABEL(smp_spinning), %l6; \
-	st	%g0, [%l6 + %l4];
 
 #define ENTER_SYSCALL \
 	ENTER_MASK(SMP_FROM_SYSCALL) \
