@@ -209,7 +209,6 @@ symlinks:
 	fi
 
 oldconfig: symlinks
-	$(MAKE) -C drivers/sound mkscript
 	$(CONFIG_SHELL) scripts/Configure -d arch/$(ARCH)/config.in
 
 xconfig: symlinks
