@@ -5,7 +5,7 @@
  *
  *		Implementation of the Transmission Control Protocol(TCP).
  *
- * Version:	$Id: tcp_input.c,v 1.224 2001-03-06 22:42:56 davem Exp $
+ * Version:	$Id: tcp_input.c,v 1.225 2001-03-07 04:27:20 davem Exp $
  *
  * Authors:	Ross Biro, <bir7@leland.Stanford.Edu>
  *		Fred N. van Kempen, <waltje@uWalt.NL.Mugnet.ORG>
@@ -3075,19 +3075,6 @@ static void tcp_check_urg(struct sock * sk, struct tcphdr * th)
 
 	/* Ignore urgent data that we've already seen and read. */
 	if (after(tp->copied_seq, ptr))
-		return;
-
-	/* Do not replay urg ptr.
-	 *
-	 * NOTE: interesting situation not covered by specs.
-	 * Misbehaving sender may send urg ptr, pointing to segment,
-	 * which we already have in ofo queue. We are not able to fetch
-	 * such data and will stay in TCP_URG_NOTYET until it will be eaten
-	 * by recvmsg(). Seems, we are not obliged to handle such wicked
-	 * situations. But it is worth to think about possibility of some
-	 * DoSes using some hypothetical application level deadlock.
-	 */
-	if (before(ptr, tp->rcv_nxt))
 		return;
 
 	/* Do not replay urg ptr.
