@@ -1,4 +1,4 @@
-/* $Id: sunos_ioctl32.c,v 1.7 1998-03-28 08:29:32 davem Exp $
+/* $Id: sunos_ioctl32.c,v 1.8 1998-03-28 16:40:20 ecd Exp $
  * sunos_ioctl32.c: SunOS ioctl compatability on sparc64.
  *
  * Copyright (C) 1995 Miguel de Icaza (miguel@nuclecu.unam.mx)
@@ -88,6 +88,7 @@ extern asmlinkage int sys_setsid(void);
 
 asmlinkage int sunos_ioctl (int fd, u32 cmd, u32 arg)
 {
+	struct file *filp;
 	int ret = -EBADF;
 
 	lock_kernel();
@@ -95,7 +96,7 @@ asmlinkage int sunos_ioctl (int fd, u32 cmd, u32 arg)
 		goto out;
 
 	filp = current->files->fd[fd];
-	if(!filp)
+	if (!filp)
 		goto out;
 
 	if(cmd == TIOCSETD) {
