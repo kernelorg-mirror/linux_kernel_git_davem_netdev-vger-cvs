@@ -1,4 +1,4 @@
-/* $Id: sunserial.c,v 1.52 1997-09-10 07:52:48 ecd Exp $
+/* $Id: sunserial.c,v 1.53 1997-11-01 10:07:00 ecd Exp $
  * serial.c: Serial port driver infrastructure for the Sparc.
  *
  * Copyright (C) 1997  Eddie C. Dost  (ecd@skynet.be)
@@ -363,19 +363,38 @@ extern int su_probe(unsigned long *);
 unsigned long
 sun_serial_setup(unsigned long memory_start)
 {
+	extern int serial_console;	/* from console.c */
+	int ret = -ENODEV;
+
 	/* Probe for controllers. */
-	if (zs_probe(&memory_start) == 0)
+	ret = zs_probe(&memory_start);
+	if (!ret)
 		return memory_start;
 
 #ifdef CONFIG_SAB82532
-	sab82532_probe(&memory_start);
+	ret = sab82532_probe(&memory_start);
 #endif
 #ifdef __sparc_v9__
-	if (ps2kbd_probe(&memory_start) == 0)
-		return memory_start;
-	if (su_probe(&memory_start) == 0)
-		return memory_start;
+	/*
+	 * Keyboard serial devices.
+	 *
+	 * Well done, Sun, prom_devopen("/pci@1f,4000/ebus@1/su@14,3083f8")
+	 * hangs the machine if no keyboard is connected to the device...
+	 * All PCI PROMs seem to do this, I have seen this on the Ultra 450
+	 * with version 3.5 PROM, and on the Ultra/AX with 3.1.5 PROM.
+	 *
+	 * So be very careful not to probe for keyboards if we are on a
+	 * serial console.
+	 */
+	if (!serial_console) {
+		if (ps2kbd_probe(&memory_start) == 0)
+			return memory_start;
+		if (su_probe(&memory_start) == 0)
+			return memory_start;
+	}
 #endif
+	if (!ret)
+		return memory_start;
 
 	prom_printf("No serial devices found, bailing out.\n");
 	prom_halt();
