@@ -1,4 +1,4 @@
-/*  $Id: signal32.c,v 1.30 1997-08-29 15:51:33 jj Exp $
+/*  $Id: signal32.c,v 1.31 1997-10-04 17:31:03 davem Exp $
  *  arch/sparc64/kernel/signal32.c
  *
  *  Copyright (C) 1991, 1992  Linus Torvalds
@@ -176,11 +176,6 @@ void do_new_sigreturn32(struct pt_regs *regs)
 	/* User can only change condition codes in %tstate. */
 	regs->tstate &= ~(TSTATE_ICC);
 	regs->tstate |= psr_to_tstate_icc(psr);
-
-#if 0
-	if (psr & PSR_EF)
-		regs->tstate |= TSTATE_PEF;
-#endif		
 
 	__get_user(fpu_save, &sf->fpu_save);
 	if (fpu_save)
