@@ -2582,5 +2582,6 @@ struct fbcon_font_desc font_pearl_8x8 = {
 	"PEARL8x8",
 	8,
 	8,
-	fontdata_pearl8x8
+	fontdata_pearl8x8,
+	2
 };

@@ -18,6 +18,7 @@ struct fbcon_font_desc {
     char *name;
     int width, height;
     void *data;
+    int pref;
 };
 
 #define VGA8x8_IDX	0

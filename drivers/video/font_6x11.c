@@ -3346,5 +3346,6 @@ struct fbcon_font_desc font_vga_6x11 = {
 	"ProFont6x11",
 	6,
 	11,
-	fontdata_6x11
+	fontdata_6x11,
+	-2000	/* Try avoiding this font if possible unless on MAC */
 };

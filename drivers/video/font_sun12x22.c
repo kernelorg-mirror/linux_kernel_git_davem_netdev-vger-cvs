@@ -6211,5 +6211,10 @@ struct fbcon_font_desc font_sun_12x22 = {
 	"SUN12x22",
 	12,
 	22,
-	fontdata_sun12x22
+	fontdata_sun12x22,
+#ifdef __sparc__
+	5
+#else
+	-1
+#endif
 };

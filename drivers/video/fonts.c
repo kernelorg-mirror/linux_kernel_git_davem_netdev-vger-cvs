@@ -18,31 +18,44 @@
 #endif
 #include "font.h"
 
+#define NO_FONTS
+
 static struct fbcon_font_desc *fbcon_fonts[] = {
 #ifdef CONFIG_FONT_8x8
+#undef NO_FONTS
     &font_vga_8x8,
 #endif
 #ifdef CONFIG_FONT_8x16
+#undef NO_FONTS
     &font_vga_8x16,
 #endif
 #ifdef CONFIG_FONT_6x11
+#undef NO_FONTS
     &font_vga_6x11,
 #endif
 #ifdef CONFIG_FONT_SUN8x16
+#undef NO_FONTS
     &font_sun_8x16,
 #endif
 #ifdef CONFIG_FONT_SUN12x22    
+#undef NO_FONTS
     &font_sun_12x22,
 #endif
 #ifdef CONFIG_FONT_ACORN_8x8
+#undef NO_FONTS
     &font_acorn_8x8,
 #endif
 #ifdef CONFIG_FONT_PEARL_8x8
+#undef NO_FONTS
     &font_pearl_8x8,
 #endif
 };
 
 #define num_fonts (sizeof(fbcon_fonts)/sizeof(*fbcon_fonts))
+
+#ifdef NO_FONTS
+#error No fonts configured.
+#endif
 
    /*
     *    Find a font with a specific name
@@ -65,62 +78,30 @@ struct fbcon_font_desc *fbcon_find_font(char *name)
 
 struct fbcon_font_desc *fbcon_get_default_font(int xres, int yres)
 {
-    int i, j;
+    int i, j, c, cc;
+    struct fbcon_font_desc *f, *g;
 
-/* Try to catch misconfigured fonts at link time */
-#if defined(__sparc__) && defined(CONFIG_FONT_SUN12x22) && !defined(CONFIG_FONT_SUN8x16)
-    i = SUN12x22_IDX;
-#else
-#if defined(CONFIG_FONT_8x8) || defined(CONFIG_FONT_PEARL_8x8) || defined(CONFIG_FONT_ACORN_8x8)
-#if defined(CONFIG_FONT_8x16) || defined(CONFIG_FONT_SUN8x16)
-    if (yres < 400)
-#if defined(CONFIG_FONT_PEARL_8x8)
-#if defined(CONFIG_FONT_8x8)
-	if (MACH_IS_AMIGA)
-		i = PEARL8x8_IDX;
-	else
-		i = VGA8x8_IDX;
-#else
-	i = PEARL8x8_IDX;
+    g = NULL;
+    cc = -10000;
+    for(i=0; i<num_fonts; i++) {
+	f = fbcon_fonts[i];
+	c = f->pref;
+#ifdef __mc68000__
+#ifdef CONFIG_FONT_PEARL_8x8
+	if (MACH_IS_AMIGA && f->idx == PEARL8x8_IDX)
+	    c = 100;
 #endif
-#elif defined(CONFIG_FONT_ACORN_8x8)
-        i = ACORN8x8_IDX;
-#else
-	i = VGA8x8_IDX;
-#endif
-    else
-#if defined(CONFIG_SUN8x16)
-	i = SUN8x16_IDX;
-#else
-        i = VGA8x16_IDX;
+#ifdef CONFIG_FONT_6x11
+	if (MACH_IS_MAC && xres < 640 && f->idx == VGA6x11_IDX)
+	    c = 100;
 #endif
 #endif
-#if defined(CONFIG_FONT_PEARL_8x8)
-    i = PEARL8x8_IDX;
-#elif defined(CONFIG_FONT_ACORN_8x8)
-    i = ACORN8x8_IDX;
-#else
-    i = VGA8x8_IDX;
-#endif
-#elif defined(CONFIG_FONT_SUN8x16)
-    i = SUN8x16_IDX;
-#elif defined(CONFIG_FONT_8x16)
-    i = VGA8x16_IDX;
-#elif defined(CONFIG_MAC) && defined(CONFIG_FONT_6x11)
-    i = VGA6x11_IDX;
-#else
-#error Default font not configured in
-#endif
-#endif
-#if defined(CONFIG_MAC) && defined(CONFIG_FONT_6x11)
-    if (MACH_IS_MAC) {
-       if (xres < 640)
-           i = VGA6x11_IDX;
+	if ((yres < 400) == (f->height <= 8))
+	    c += 1000;
+	if (c > cc) {
+	    cc = c;
+	    g = f;
+	}
     }
-#endif
-
-    for (j = 0; j < num_fonts; j++)
-        if (fbcon_fonts[j]->idx == i)
-            break;
-    return fbcon_fonts[j];
+    return g;
 }

@@ -266,5 +266,10 @@ struct fbcon_font_desc font_acorn_8x8 = {
 	"Acorn8x8",
 	8,
 	8,
-	acorndata_8x8
+	acorndata_8x8,
+#ifdef CONFIG_ARCH_ACORN
+	20
+#else
+	0
+#endif
 };
