@@ -5,7 +5,7 @@
  *
  *		Implementation of the Transmission Control Protocol(TCP).
  *
- * Version:	$Id: tcp_ipv4.c,v 1.185 1999-08-20 11:06:07 davem Exp $
+ * Version:	$Id: tcp_ipv4.c,v 1.186 1999-08-21 21:46:29 davem Exp $
  *
  *		IPv4 specific functions
  *
@@ -523,7 +523,7 @@ static struct sock *__tcp_v4_lookup_listener(struct sock *sk, u32 daddr, unsigne
 }
 
 /* Optimize the common listener case. */
-static __inline__ struct sock *tcp_v4_lookup_listener(u32 daddr, unsigned short hnum, int dif)
+__inline__ struct sock *tcp_v4_lookup_listener(u32 daddr, unsigned short hnum, int dif)
 {
 	struct sock *sk;
 
@@ -534,7 +534,10 @@ static __inline__ struct sock *tcp_v4_lookup_listener(u32 daddr, unsigned short 
 			goto sherry_cache;
 		sk = __tcp_v4_lookup_listener(sk, daddr, hnum, dif);
 	}
+	if (sk) {
 sherry_cache:
+		sock_hold(sk);
+	}
 	read_unlock(&tcp_lhash_lock);
 	return sk;
 }
@@ -568,10 +571,12 @@ static inline struct sock *__tcp_v4_lookup(u32 saddr, u16 sport,
 	for(sk = (head + tcp_ehash_size)->chain; sk; sk = sk->next)
 		if(TCP_IPV4_MATCH(sk, acookie, saddr, daddr, ports, dif))
 			goto hit;
-	sk = tcp_v4_lookup_listener(daddr, hnum, dif);
+	read_unlock(&head->lock);
+
+	return tcp_v4_lookup_listener(daddr, hnum, dif);
+
 hit:
-	if (sk)
-		sock_hold(sk);
+	sock_hold(sk);
 	read_unlock(&head->lock);
 	return sk;
 }

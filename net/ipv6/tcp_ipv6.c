@@ -5,7 +5,7 @@
  *	Authors:
  *	Pedro Roque		<roque@di.fc.ul.pt>	
  *
- *	$Id: tcp_ipv6.c,v 1.110 1999-08-20 11:06:30 davem Exp $
+ *	$Id: tcp_ipv6.c,v 1.111 1999-08-21 21:46:35 davem Exp $
  *
  *	Based on: 
  *	linux/net/ipv4/tcp.c
@@ -273,6 +273,8 @@ static struct sock *tcp_v6_lookup_listener(struct in6_addr *daddr, unsigned shor
 			}
 		}
 	}
+	if (sk)
+		sock_hold(sk);
 	read_unlock(&tcp_lhash_lock);
 	return result;
 }
@@ -313,10 +315,12 @@ static inline struct sock *__tcp_v6_lookup(struct in6_addr *saddr, u16 sport,
 				goto hit;
 		}
 	}
-	sk = tcp_v6_lookup_listener(daddr, hnum, dif);
+	read_unlock(&head->lock);
+
+	return tcp_v6_lookup_listener(daddr, hnum, dif);
+
 hit:
-	if (sk)
-		sock_hold(sk);
+	sock_hold(sk);
 	read_unlock(&head->lock);
 	return sk;
 }

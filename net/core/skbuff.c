@@ -4,7 +4,7 @@
  *	Authors:	Alan Cox <iiitac@pyr.swan.ac.uk>
  *			Florian La Roche <rzsfl@rz.uni-sb.de>
  *
- *	Version:	$Id: skbuff.c,v 1.57 1999-08-20 11:02:07 davem Exp $
+ *	Version:	$Id: skbuff.c,v 1.58 1999-08-21 21:46:24 davem Exp $
  *
  *	Fixes:	
  *		Alan Cox	:	Fixed the worst of the load balancer bugs.
@@ -126,7 +126,7 @@ struct sk_buff *alloc_skb(unsigned int size,int gfp_mask)
 		static int count = 0;
 		if (++count < 5) {
 			printk(KERN_ERR "alloc_skb called nonatomically "
-			       "from interrupt %p\n", __builtin_return_address(0));
+			       "from interrupt %p\n", NET_CALLER(size));
 		}
 		gfp_mask &= ~__GFP_WAIT;
 	}
