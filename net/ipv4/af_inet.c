@@ -5,7 +5,7 @@
  *
  *		PF_INET protocol family socket handler.
  *
- * Version:	$Id: af_inet.c,v 1.81 1998-11-21 06:49:42 davem Exp $
+ * Version:	$Id: af_inet.c,v 1.82 1999-01-04 20:36:44 davem Exp $
  *
  * Authors:	Ross Biro, <bir7@leland.Stanford.Edu>
  *		Fred N. van Kempen, <waltje@uWalt.NL.Mugnet.ORG>
@@ -190,8 +190,9 @@ static __inline__ void kill_sk_later(struct sock *sk)
 	 * [PR]
 	 */
 		  
-	printk(KERN_DEBUG "Socket destroy delayed (r=%d w=%d)\n",
-	       atomic_read(&sk->rmem_alloc), atomic_read(&sk->wmem_alloc));
+	NETDEBUG(printk(KERN_DEBUG "Socket destroy delayed (r=%d w=%d)\n",
+			atomic_read(&sk->rmem_alloc),
+			atomic_read(&sk->wmem_alloc)));
 
 	sk->destroy = 1;
 	sk->ack_backlog = 0;
