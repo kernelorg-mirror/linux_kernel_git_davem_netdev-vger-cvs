@@ -1,4 +1,4 @@
-# $Id: Makefile,v 1.56 2000-07-06 01:41:29 davem Exp $
+# $Id: Makefile,v 1.57 2000-07-15 00:04:27 davem Exp $
 # Makefile for the linux kernel.
 #
 # Note! Dependencies are done automagically by 'make dep', which also
@@ -72,13 +72,6 @@ check_asm: dummy
 	@echo "#ifndef __ASM_OFFSETS_H__" >> asm_offsets.h
 	@echo -e "#define __ASM_OFFSETS_H__\n" >> asm_offsets.h
 	@echo -e "#include <linux/config.h>\n" >> asm_offsets.h
-	@echo '#if defined(__KERNEL__) && !defined(__ASSEMBLY__)' >> asm_offsets.h
-	@if $(CC) -c -m64 -mcmodel=medlow -o /dev/null /dev/null >/dev/null 2>&1; then \
-		echo '# if !((__GNUC__ > 2) || (__GNUC__ == 2 && __GNUC_MINOR__ >= 8))' >> asm_offsets.h; \
-	 else \
-		echo '# if (__GNUC__ > 2) || (__GNUC__ == 2 && __GNUC_MINOR__ >= 8)' >> asm_offsets.h; \
-	 fi
-	@echo -e "#  error Please issue 'make check_asm' in linux top-level directory first\n# endif\n#endif\n" >> asm_offsets.h
 	@echo -e "#ifndef CONFIG_SMP\n" >> asm_offsets.h
 	@echo "#include <linux/config.h>" > tmp.c
 	@echo "#undef CONFIG_SMP" >> tmp.c
