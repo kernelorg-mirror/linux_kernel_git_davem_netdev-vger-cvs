@@ -1,4 +1,4 @@
-/* $Id: oplib.h,v 1.17 1997-09-24 01:21:43 tdyas Exp $
+/* $Id: oplib.h,v 1.18 1997-09-24 11:34:18 jj Exp $
  * oplib.h:  Describes the interface and available routines in the
  *           Linux Prom library.
  *
@@ -222,9 +222,6 @@ extern int __prom_getchild(int parent_node);
 /* Internal version of prom_getsibling. */
 extern int __prom_getsibling(int node);
 
-/* Internal version of prom_nextprop. */
-extern char * __prom_nextprop(int node, char * oprop);
-
 #endif
 
 
@@ -275,12 +272,12 @@ extern int prom_searchsiblings(int node_start, char *name);
 /* Return the first property type, as a string, for the given node.
  * Returns a null string on error.
  */
-extern char *prom_firstprop(int node);
+extern char *prom_firstprop(int node, char *buffer);
 
 /* Returns the next property after the passed property for the given
  * node.  Returns null string on failure.
  */
-extern char *prom_nextprop(int node, char *prev_property);
+extern char *prom_nextprop(int node, char *prev_property, char *buffer);
 
 /* Returns 1 if the specified node has given property. */
 extern int prom_node_has_property(int node, char *property);

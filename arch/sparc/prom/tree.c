@@ -1,4 +1,4 @@
-/* $Id: tree.c,v 1.20 1997-09-24 01:21:29 tdyas Exp $
+/* $Id: tree.c,v 1.21 1997-09-24 11:33:56 jj Exp $
  * tree.c: Basic device tree traversal/scanning for the Linux
  *         prom library.
  *
@@ -244,7 +244,8 @@ char * __prom_nextprop(int node, char * oprop)
 }
 
 /* Return the first property name for node 'node'. */
-char * prom_firstprop(int node)
+/* buffer is unused argument, but as v9 uses it, we need to have the same interface */
+char * prom_firstprop(int node, char *bufer)
 {
 	if (node == 0 || node == -1)
 		return "";
@@ -256,7 +257,7 @@ char * prom_firstprop(int node)
  * at node 'node' .  Returns empty string if no more
  * property types for this node.
  */
-char * prom_nextprop(int node, char *oprop)
+char * prom_nextprop(int node, char *oprop, char *buffer)
 {
 	if (node == 0 || node == -1)
 		return "";
