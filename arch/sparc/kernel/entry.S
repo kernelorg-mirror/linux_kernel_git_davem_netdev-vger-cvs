@@ -755,9 +755,8 @@ C_LABEL(sys_fork):
 	/* Save the kernel state as of now. */
 	FLUSH_ALL_KERNEL_WINDOWS;
 	STORE_WINDOW(sp)
-	sethi	%hi(C_LABEL(current)), %g6
+	LOAD_CURRENT(g6)
 	rd	%psr, %g4
-	ld	[%g6 + %lo(C_LABEL(current))], %g6
 	rd	%wim, %g5
 	std	%g4, [%g6 + THREAD_KPSR]
 	std	%sp, [%g6 + THREAD_KSP]
@@ -858,16 +857,14 @@ C_LABEL(ret_sys_call):
 
 	.globl	C_LABEL(flush_user_windows)
 C_LABEL(flush_user_windows):
-	sethi	%hi(C_LABEL(current)), %g1
-	ld	[%g1 + %lo(C_LABEL(current))], %g2
+	LOAD_CURRENT(g2)
 	ld	[%g2 + THREAD_UMASK], %g1
 	orcc	%g0, %g1, %g0
 	be	3f
 	 clr	%g3
 1:
 	_SV
-	sethi	%hi(C_LABEL(current)), %g1
-	ld	[%g1 + %lo(C_LABEL(current))], %g2
+	LOAD_CURRENT(g2)
 	ld	[%g2 + THREAD_UMASK], %g1
 	orcc	%g0, %g1, %g0
 	bne	1b
