@@ -2137,26 +2137,6 @@ static int eb4231_attach(struct sparcaudio_driver *drv,
 
   nregs = len / sizeof(regs[0]);
 
-  /* Make sure we can map the registers first */
-  if (check_region(edev->base_address[0],
-                   sizeof(struct cs4231_regs))) {
-    printk("eb4231_attach: can't get main reg region at %016lx\n",
-           edev->base_address[0]);
-    goto cleanup;
-  }
-  if (check_region(edev->base_address[1],
-                   sizeof(struct linux_ebus_dma))) {
-    printk("eb4231_attach: can't get ebus play dma region at %016lx\n",
-           edev->base_address[1]);
-    goto cleanup;
-  }
-  if (check_region(edev->base_address[2],
-                   sizeof(struct linux_ebus_dma))) {
-    printk("eb4231_attach: can't get ebus record dma region at %016lx\n",
-           edev->base_address[2]);
-    goto cleanup;
-  }
-
   cs4231_chip->regs = (struct cs4231_regs *)edev->base_address[0];
   cs4231_chip->eb2p = (struct linux_ebus_dma *)edev->base_address[1];
   cs4231_chip->eb2c = (struct linux_ebus_dma *)edev->base_address[2];
