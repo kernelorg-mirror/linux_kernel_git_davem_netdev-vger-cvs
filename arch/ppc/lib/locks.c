@@ -1,5 +1,5 @@
 /*
- * $Id: locks.c,v 1.8 1998/01/31 19:44:58 cort Exp $
+ * $Id: locks.c,v 1.9 1998/01/31 23:19:42 cort Exp $
  *
  * Locks for smp ppc 
  * 
@@ -9,6 +9,7 @@
 
 #include <linux/kernel.h>
 #include <linux/sched.h>
+#include <linux/delay.h>
 #include <asm/processor.h>
 #include <asm/system.h>
 #include <asm/spinlock.h>
@@ -21,23 +22,13 @@
 
 void _spin_lock(spinlock_t *lock)
 {
-	unsigned long val;
 	int cpu = smp_processor_id();
 #ifdef DEBUG_LOCKS
 	int stuck = INIT_STUCK;
 #endif /* DEBUG_LOCKS */
 	
-again:	
 	/* try expensive atomic load/store to get lock */
-	__asm__ __volatile__(
-		"10: \n\t"
-		"lwarx %0,0,%1 \n\t"
-		"stwcx. %2,0,%1 \n\t"
-		"bne- 10b \n\t"
-		: "=r" (val)
-		: "r" (&(lock->lock)), "r" (0xffffffff));
-		
-	if(val) {
+	while((unsigned long )xchg_u32((void *)&lock->lock,0xffffffff)) {
 		/* try cheap load until it's free */
 		while(lock->lock) {
 #ifdef DEBUG_LOCKS
@@ -52,7 +43,6 @@ again:
 #endif /* DEBUG_LOCKS */
 			barrier();
 		}
-		goto again;
 	}
 	lock->owner_pc = (unsigned long)__builtin_return_address(0);
 	lock->owner_cpu = cpu;
@@ -174,6 +164,8 @@ void _write_unlock(rwlock_t *rw)
 void __lock_kernel(struct task_struct *task)
 {
 #ifdef DEBUG_LOCKS
+	unsigned long stuck = INIT_STUCK;
+	
 	if ( (signed long)(task->lock_depth) < 0 )
 	{
 		printk("__lock_kernel(): %s/%d (nip %08lX) lock depth %x\n",
@@ -181,12 +173,32 @@ void __lock_kernel(struct task_struct *task)
 		      task->lock_depth);
 	}
 #endif /* DEBUG_LOCKS */
+
+	if ( atomic_inc_return((atomic_t *) &task->lock_depth) != 1 )
+		return;
 	/* mine! */
-	if ( atomic_inc_return((atomic_t *) &task->lock_depth) == 1 )
-		klock_info.akp = smp_processor_id();
+	while ( /*xchg_u32( (void *)&*/klock_info.kernel_flag/*, 0xff)*/ )
+	{
+		/* try cheap load until it's free */
+		while(klock_info.kernel_flag) {
+#ifdef DEBUG_LOCKS
+			if(!--stuck)
+			{
+				printk("_lock_kernel() CPU#%d NIP %p\n",
+				       smp_processor_id(),
+				       __builtin_return_address(0));
+				stuck = INIT_STUCK;
+			}
+#endif /* DEBUG_LOCKS */
+			barrier();
+		}
+	}
+	
+	klock_info.kernel_flag = 0xffffffff;
+	klock_info.akp = smp_processor_id();
 	/* my kernel mode! mine!!! */
 }
- 
+
 void __unlock_kernel(struct task_struct *task)
 {
 #ifdef DEBUG_LOCKS
@@ -202,8 +214,9 @@ void __unlock_kernel(struct task_struct *task)
 #endif /* DEBUG_LOCKS */
 	if ( atomic_dec_and_test((atomic_t *) &task->lock_depth) )
 	{
+		printk("unlock_kernel(): releasing kernel lock\n");
 		klock_info.akp = NO_PROC_ID;		
-		klock_info.kernel_flag = 0;
+		klock_info.kernel_flag = KLOCK_CLEAR;
 	}
 }	
 
