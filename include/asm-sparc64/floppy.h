@@ -1,4 +1,4 @@
-/* $Id: floppy.h,v 1.14 1998-09-13 15:47:40 ecd Exp $
+/* $Id: floppy.h,v 1.15 1998-09-14 18:28:37 ecd Exp $
  * asm-sparc64/floppy.h: Sparc specific parts of the Floppy driver.
  *
  * Copyright (C) 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -21,6 +21,14 @@
 #include <asm/auxio.h>
 #include <asm/sbus.h>
 #include <asm/irq.h>
+
+
+/*
+ * Define this to enable exchanging drive 0 and 1 if only drive 1 is
+ * probed on PCI machines.
+ */
+#undef PCI_FDC_SWAP_DRIVES
+
 
 /* References:
  * 1) Netbsd Sun floppy driver.
@@ -291,6 +299,7 @@ static void sun_pci_fd_broken_outb(unsigned char val, unsigned long port)
 	outb(val, port);
 }
 
+#ifdef PCI_FDC_SWAP_DRIVES
 static void sun_pci_fd_lde_broken_outb(unsigned char val, unsigned long port)
 {
 	/*
@@ -308,6 +317,7 @@ static void sun_pci_fd_lde_broken_outb(unsigned char val, unsigned long port)
 	}
 	outb(val, port);
 }
+#endif /* PCI_FDC_SWAP_DRIVES */
 
 static void sun_pci_fd_reset_dma(void)
 {
@@ -603,6 +613,7 @@ __initfunc(static unsigned long sun_floppy_init(void))
 		if (sun_pci_fd_test_drive((unsigned long)sun_fdc, 1))
 			sun_floppy_types[1] = 4;
 
+#ifdef PCI_FDC_SWAP_DRIVES
 		/*
 		 * If only Floppy 1 is present, swap drives.
 		 */
@@ -658,6 +669,7 @@ __initfunc(static unsigned long sun_floppy_init(void))
 				sun_fdops.fd_outb = sun_pci_fd_lde_broken_outb;
 			}
 		}
+#endif /* PCI_FDC_SWAP_DRIVES */
 
 		return sun_floppy_types[0];
 #else
