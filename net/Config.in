@@ -36,11 +36,6 @@ fi
 if [ "$CONFIG_EXPERIMENTAL" = "y" ]; then
   bool 'Asynchronous Transfer Mode (ATM, EXPERIMENTAL)' CONFIG_ATM y
   if [ "$CONFIG_ATM" = "y" ]; then
-     bool '  Use "new" skb structure' CONFIG_ATM_SKB n
-#    bool '  Enable single-copy' CONFIG_MMU_HACKS n
-#    if [ "$CONFIG_MMU_HACKS" = "y" ]; then
-#      bool '    Extended debugging for single-copy' CONFIG_MMU_HACKS_DEBUG y
-#    fi
     if [ "$CONFIG_INET" = "y" ]; then
       bool '  Classical IP over ATM' CONFIG_ATM_CLIP y
       if [ "$CONFIG_ATM_CLIP" = "y" ]; then

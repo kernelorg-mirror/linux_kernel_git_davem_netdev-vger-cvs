@@ -4,7 +4,7 @@
  *	Authors:	Alan Cox <iiitac@pyr.swan.ac.uk>
  *			Florian La Roche <rzsfl@rz.uni-sb.de>
  *
- *	Version:	$Id: skbuff.c,v 1.59 1999-08-23 06:30:32 davem Exp $
+ *	Version:	$Id: skbuff.c,v 1.60 1999-08-23 07:02:01 davem Exp $
  *
  *	Fixes:	
  *		Alan Cox	:	Fixed the worst of the load balancer bugs.
@@ -61,7 +61,7 @@
 #include <asm/uaccess.h>
 #include <asm/system.h>
 
-#if defined(CONFIG_ATM) && defined(CONFIG_ATM_SKB)
+#ifdef CONFIG_ATM
 #include <linux/atmdev.h>
 #endif
 
@@ -166,11 +166,7 @@ struct sk_buff *alloc_skb(unsigned int size,int gfp_mask)
 	skb->cloned = 0;
 
 #ifdef CONFIG_ATM
-#ifdef CONFIG_ATM_SKB
 	ATM_SKB(skb)->iovcnt = 0;
-#else
-	skb->atm.iovcnt = 0;
-#endif
 #endif
 
 	atomic_set(&skb->users, 1); 

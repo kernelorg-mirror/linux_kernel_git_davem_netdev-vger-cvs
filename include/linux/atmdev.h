@@ -309,9 +309,6 @@ struct atmphy_ops {
 	void (*interrupt)(struct atm_dev *dev);
 };
 
-
-#ifdef CONFIG_ATM_SKB
-
 struct atm_skb_data {
 	struct atm_vcc	*vcc;		/* ATM VCC */
 	int		iovcnt;		/* 0 for "normal" operation */
@@ -319,9 +316,6 @@ struct atm_skb_data {
 };
 
 #define ATM_SKB(skb) (((struct atm_skb_data *) (skb)->cb))
-
-#endif
-
 
 struct atm_dev *atm_dev_register(const char *type,const struct atmdev_ops *ops,
     int number,unsigned long flags); /* number == -1: pick first available */

@@ -3591,25 +3591,6 @@ CONFIG_ATM
   to actually make use of ATM. See http://lrcwww.epfl.ch/linux-atm/ for
   further details.
 
-Use "new" skb structure
-CONFIG_ATM_SKB
-  Store ATM-specific data in a "more compatible" way in socket buffers.
-  Use this options only with updated drivers.
-
-Enable single-copy
-CONFIG_MMU_HACKS
-  Single-copy avoids intermediate buffering of AAL5 PDUs when using the
-  native ATM API. Enabling single-copy may lead to some throughput
-  improvements. Note that single-copy probably still has bugs, so
-  enabling it may seriously de-stabilize the system.
-
-Extended debugging for single-copy
-CONFIG_MMU_HACKS_DEBUG
-  Extended debugging records various events and displays that list when
-  an inconsistency is detected. This mechanism is faster than generally
-  using printks, but still has some impact on performance. Enable this
-  if you suspect problems with single-copy.
-
 Classical IP over ATM
 CONFIG_ATM_CLIP
   Classical IP over ATM for PVCs and SVCs, supporting InARP and ATMARP.

@@ -133,25 +133,6 @@ struct sk_buff {
 		__u32	ifield;
 	} private;
 #endif
-#if defined(CONFIG_ATM) && !defined(CONFIG_ATM_SKB)
-
-/* ----- For updated drivers ----------------------------------------------- */
-
-#define ATM_SKB(skb) (&(skb)->atm)
-
-	struct atm_skb_data {
-	};
-
-/* ----- For not yet updated drivers --------------------------------------- */
-
-	struct {
-		struct atm_vcc	*vcc;		/* ATM VCC */
-		int		iovcnt;		/* 0 for "normal" operation */
-		unsigned long	atm_options;	/* ATM layer options */
-	} atm;
-
-#endif
-
 };
 
 /* These are just the default values. This is run time configurable.

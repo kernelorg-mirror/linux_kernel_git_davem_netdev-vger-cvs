@@ -7,8 +7,6 @@
 #
 # Note 2! The CFLAGS definition is now in the main makefile...
 
-CFLAGS += -g	# while hacking ATM ...
-
 O_TARGET := sched.o
 
 O_OBJS	:= sch_generic.o

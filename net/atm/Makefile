@@ -9,8 +9,6 @@
 
 include ../../.config
 
-CFLAGS += -g
-
 O_TARGET= atm.o
 
 ifeq ($(CONFIG_ATM),y)
