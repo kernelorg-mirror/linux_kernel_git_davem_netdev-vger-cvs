@@ -1,4 +1,4 @@
-/* $Id: checksum.h,v 1.2 1996-12-02 00:01:05 davem Exp $ */
+/* $Id: checksum.h,v 1.3 1996-12-12 15:39:13 davem Exp $ */
 #ifndef __SPARC64_CHECKSUM_H
 #define __SPARC64_CHECKSUM_H
 
@@ -53,13 +53,13 @@ extern __inline__ unsigned short ip_fast_csum(__const__ unsigned char *iph,
 	 */
 	__asm__ __volatile__("
 	sub		%2, 4, %%g4
-	ld		[%1 + 0x00], %0
-	ld		[%1 + 0x04], %%g2
-	ld		[%1 + 0x08], %%g3
+	lduw		[%1 + 0x00], %0
+	lduw		[%1 + 0x04], %%g2
+	lduw		[%1 + 0x08], %%g3
 	addcc		%%g2, %0, %0
 	addccc		%%g3, %0, %0
-	ld		[%1 + 0x0c], %%g2
-	ld		[%1 + 0x10], %%g3
+	lduw		[%1 + 0x0c], %%g2
+	lduw		[%1 + 0x10], %%g3
 	addccc		%%g2, %0, %0
 	addc		%0, %%g0, %0
 1:
@@ -68,9 +68,9 @@ extern __inline__ unsigned short ip_fast_csum(__const__ unsigned char *iph,
 	addccc		%0, %%g0, %0
 	subcc		%%g4, 1, %%g4
 	be,a,pt		%%icc, 2f
-	sll		%0, 16, %%g2
+	 sll		%0, 16, %%g2
 	ba,pt		1b
-	ld		[%1 + 0x10], %%g3
+	 lduw		[%1 + 0x10], %%g3
 2:
 	addcc		%0, %%g2, %%g2
 	srl		%%g2, 16, %0
@@ -132,20 +132,20 @@ static __inline__ unsigned short int csum_ipv6_magic(struct in6_addr *saddr,
 	__asm__ __volatile__ ("
 	addcc		%3, %4, %%g4
 	addccc		%5, %%g4, %%g4
-	ld		[%2 + 0x0c], %%g2
-	ld		[%2 + 0x08], %%g3
+	lduw		[%2 + 0x0c], %%g2
+	lduw		[%2 + 0x08], %%g3
 	addccc		%%g2, %%g4, %%g4
-	ld		[%2 + 0x04], %%g2
+	lduw		[%2 + 0x04], %%g2
 	addccc		%%g3, %%g4, %%g4
-	ld		[%2 + 0x00], %%g3
+	lduw		[%2 + 0x00], %%g3
 	addccc		%%g2, %%g4, %%g4
-	ld		[%1 + 0x0c], %%g2
+	lduw		[%1 + 0x0c], %%g2
 	addccc		%%g3, %%g4, %%g4
-	ld		[%1 + 0x08], %%g3
+	lduw		[%1 + 0x08], %%g3
 	addccc		%%g2, %%g4, %%g4
-	ld		[%1 + 0x04], %%g2
+	lduw		[%1 + 0x04], %%g2
 	addccc		%%g3, %%g4, %%g4
-	ld		[%1 + 0x00], %%g3
+	lduw		[%1 + 0x00], %%g3
 	addccc		%%g2, %%g4, %%g4
 	addccc		%%g3, %%g4, %0
 	addc		0, %0, %0
