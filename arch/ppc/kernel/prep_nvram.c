@@ -63,14 +63,14 @@ __initfunc(void init_prep_nvram(void))
 	int  nvramSize;
 
 	/*
-	 * I'm making the assumption that 0x10000 will always cover the
+	 * I'm making the assumption that 32k will always cover the
 	 * nvramsize.  If this isn't the case please let me know and we can
 	 * map the header, then get the size from the header, then map
 	 * the whole size. -- Cort
 	 */
 	if ( _prep_type == _PREP_Radstone )
 		rs_pcNvRAM = (unsigned char *)ioremap(_ISA_MEM_BASE+0x00800000,
-						      0x10000);
+						      32<<10);
 	request_region(PREP_NVRAM_AS0, 0x8, "PReP NVRAM");
 	/*
 	 * The following could fail if the NvRAM were corrupt but
