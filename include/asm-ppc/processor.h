@@ -331,6 +331,7 @@ void _nmask_and_or_msr(unsigned long nmask, unsigned long or_val);
 
 #endif /* ndef ASSEMBLY*/
 
+#ifdef CONFIG_MACH_SPECIFIC
 #if defined(CONFIG_PREP)
 #define _machine _MACH_prep
 #define is_prep 1
@@ -361,6 +362,7 @@ void _nmask_and_or_msr(unsigned long nmask, unsigned long or_val);
 #define have_of 0
 #else
 #error "Machine not defined correctly"
+#endif
 #endif /* CONFIG_MACH_SPECIFIC */
-  
+
 #endif /* __ASM_PPC_PROCESSOR_H */
