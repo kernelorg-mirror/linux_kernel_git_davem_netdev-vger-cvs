@@ -6,7 +6,7 @@
  * Laboratory for Computer Science Research Computing Facility
  * Rutgers, The State University of New Jersey
  *
- * $Id: ufs_inode.c,v 1.6 1996-05-19 03:55:49 krioles Exp $
+ * $Id: ufs_inode.c,v 1.7 1996-06-01 14:56:46 ecd Exp $
  *
  */
 
@@ -285,6 +285,11 @@ void ufs_read_inode(struct inode * inode)
 
 void ufs_put_inode (struct inode * inode)
 {
+	if (inode->i_sb->u.ufs_sb.s_flags & (UFS_DEBUG|UFS_DEBUG_INODE)) {
+		printk("ufs_put_inode:\n");
+	        ufs_print_inode(inode);
+	}
+
 	if (inode->i_nlink)
 	        return;
 
