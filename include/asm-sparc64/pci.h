@@ -77,7 +77,7 @@ extern void pci_unmap_sg(struct pci_dev *pdev, struct scatterlist *sg, int nents
  * next point you give the PCI dma address back to the card, the
  * device again owns the buffer.
  */
-extern void pci_dma_sync_single(struct pci_dev *, u32, int);
+extern void pci_dma_sync_single(struct pci_dev *, u32, long);
 
 /* Make physical memory consistant for a set of streaming
  * mode DMA translations after a transfer.
