@@ -1,4 +1,4 @@
-/*  $Id: signal.c,v 1.77 1997-12-22 03:06:32 ecd Exp $
+/*  $Id: signal.c,v 1.78 1998-04-01 08:38:00 davem Exp $
  *  linux/arch/sparc/kernel/signal.c
  *
  *  Copyright (C) 1991, 1992  Linus Torvalds
@@ -783,6 +783,7 @@ handle_signal(unsigned long signr, struct k_sigaction *ka,
 		spin_lock_irq(&current->sigmask_lock);
 		sigorsets(&current->blocked,&current->blocked,&ka->sa.sa_mask);
 		sigaddset(&current->blocked, signr);
+		recalc_sigpending(current);
 		spin_unlock_irq(&current->sigmask_lock);
 	}
 }
