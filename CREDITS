@@ -358,6 +358,11 @@ S: Grevenbroicher Str. 17
 S: 47807 Krefeld
 S: Germany
 
+N: Tom Dyas
+E: tdyas@eden.rutgers.edu
+D: minor hacks and some sparc port stuff
+S: New Jersey, USA
+
 N: Drew Eckhardt
 E: drew@PoohSticks.ORG
 D: SCSI code
