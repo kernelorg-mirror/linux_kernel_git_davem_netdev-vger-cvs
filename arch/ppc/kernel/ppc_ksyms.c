@@ -44,7 +44,6 @@ extern int do_signal(sigset_t *, struct pt_regs *);
 asmlinkage long long __ashrdi3(long long, int);
 asmlinkage int abs(int);
 
-EXPORT_SYMBOL(checksignals);
 EXPORT_SYMBOL(do_signal);
 EXPORT_SYMBOL(syscall_trace);
 EXPORT_SYMBOL(transfer_to_handler);
