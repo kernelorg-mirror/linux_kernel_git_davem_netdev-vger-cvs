@@ -107,19 +107,4 @@
         sethi    %hi(C_LABEL(current)), %dest_reg; \
         ld       [%dest_reg + %lo(C_LABEL(current))], %dest_reg;
 
-/* XXX Window CWP trap debugging macro. XXX */
-#define ASSERT_CWP(new_psr, scratch1, scratch2, failure_routine) \
-	rd	%psr, %scratch1;		\
-	and	%scratch1, PSR_CWP, %scratch1;	\
-	and	%new_psr, PSR_CWP, %scratch2;	\
-	cmp	%scratch1, %scratch2;		\
-	be	1f;				\
-        rd      %psr, %scratch1;                \
-        wr      %scratch1, PSR_ET, %psr;        \
-        nop; nop; nop;                          \
-        mov     %scratch1, %o1;                 \
-	call    failure_routine;                \
-        add     %sp, STACKFRAME_SZ, %o0;        \
-1:						\
-
 #endif /* !(_SPARC_WINMACRO_H) */
