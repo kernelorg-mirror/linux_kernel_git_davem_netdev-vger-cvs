@@ -142,16 +142,6 @@ pstring2:
 	.asciz "Interface Version v%d\n"
 	.align 4
 
-pstring3:
-	.asciz "Prom Revision V%d\n\n"
-	.align 4
-
-pstring4:
-	.ascii "Total Physical Memory %d bytes\nVM mapped by Prom %d bytes\n"
-	.asciz "Available Physical Memory %d bytes\n"
-	.align 4
-
-
 	.text
 
 	.globl C_LABEL(auxio_reg_addr)
@@ -195,269 +185,265 @@ C_LABEL(clock_reg_addr) = (KERNBASE + (PAGE_SIZE*3))
 _start:   /* danger danger */
 start:
 C_LABEL(trapbase):
-	/* Grrr, this table is basically sun4c specific XXX */
-	b gokernel; nop; nop; nop;	! we never get trap #0 it is special 
+/* XXX Grrr, this table is basically sun4c specific, sort of... XXX */
+/* We get control passed to us here at t_zero. */
+t_zero:	b gokernel; nop; nop; nop;
 
-	TRAP_ENTRY(0x1, sparc_text_fault)/* Instruction Access Exception */
-	TRAP_ENTRY(0x2, bad_instruction) /* Illegal Instruction */
-	TRAP_ENTRY(0x3, bad_instruction) /* Privileged Instruction */
-	TRAP_ENTRY(0x4, my_trap_handler) /* Floating Point Disabled */
-	TRAP_ENTRY(0x5, spill_window_entry) /* Window Overflow */
-	TRAP_ENTRY(0x6, fill_window_entry)  /* Window Underflow */
-	TRAP_ENTRY(0x7, mna_handler)     /* Memory Address Not Aligned */
-	TRAP_ENTRY(0x8, my_trap_handler) /* Floating Point Exception */
-	TRAP_ENTRY(0x9, sparc_data_fault)/* Data Miss Exception */
-	TRAP_ENTRY(0xa, my_trap_handler) /* Tagged Instruction Overflow */
-	TRAP_ENTRY(0xb, my_trap_handler) /* Watchpoint Detected */
-	TRAP_ENTRY(0xc, my_trap_handler) /* Undefined... */
-	TRAP_ENTRY(0xd, my_trap_handler) /* Undefined... */
-	TRAP_ENTRY(0xe, my_trap_handler) /* Undefined... */
-	TRAP_ENTRY(0xf, my_trap_handler) /* Undefined... */
-	TRAP_ENTRY(0x10, my_trap_handler) /* Undefined... */
-
-/* Level'd interrupt entry points, see macro defs above */
-
-        TRAP_ENTRY_INTERRUPT(1)	            /* IRQ Software/SBUS Level 1  */
-        TRAP_ENTRY_INTERRUPT(2)             /* IRQ SBUS Level 2           */
-        TRAP_ENTRY_INTERRUPT(3)             /* IRQ SCSI/DMA/SBUS Level 3  */
-        TRAP_ENTRY_INTERRUPT(4)             /* IRQ Software Level 4       */
-        TRAP_ENTRY_INTERRUPT(5)             /* IRQ SBUS/Ethernet Level 5  */
-        TRAP_ENTRY_INTERRUPT(6)             /* IRQ Software Level 6       */
-        TRAP_ENTRY_INTERRUPT(7)             /* IRQ Video/SBUS Level 5     */
-        TRAP_ENTRY_INTERRUPT(8)             /* IRQ SBUS Level 6           */
-        TRAP_ENTRY_INTERRUPT(9)             /* IRQ SBUS Level 7           */
-        TRAP_ENTRY_TIMER                    /* IRQ Timer #1 (one we use)  */
-        TRAP_ENTRY_INTERRUPT(11)            /* IRQ Floppy Intr.           */
-        TRAP_ENTRY_INTERRUPT(12)            /* IRQ Zilog serial chip      */
-        TRAP_ENTRY_INTERRUPT(13)            /* IRQ Audio Intr.            */
-prmclk:	TRAP_ENTRY_INTERRUPT(14)            /* IRQ Timer #2               */
-        TRAP_ENTRY_INTERRUPT_NMI(15, linux_trap_nmi) /* Level 15 (nmi) */
-
-	TRAP_ENTRY(0x20, my_trap_handler)   /* General Register Access Error */
-	TRAP_ENTRY(0x21, my_trap_handler)   /* Instruction Access Error      */
-	TRAP_ENTRY(0x22, my_trap_handler)   /* Undefined...                  */
-	TRAP_ENTRY(0x23, my_trap_handler)   /* Undefined...                  */
-	TRAP_ENTRY(0x24, my_trap_handler)   /* Co-Processor Disabled         */
-	TRAP_ENTRY(0x25, my_trap_handler)   /* Unimplemented FLUSH inst.     */
-	TRAP_ENTRY(0x26, my_trap_handler)   /* Undefined...                  */
-	TRAP_ENTRY(0x27, my_trap_handler)   /* Undefined...                  */
-	TRAP_ENTRY(0x28, my_trap_handler)   /* Co-Processor Exception        */
-	TRAP_ENTRY(0x29, my_trap_handler)   /* Data Access Error             */
-	TRAP_ENTRY(0x2a, my_trap_handler)   /* Division by zero, you lose... */
-	TRAP_ENTRY(0x2b, my_trap_handler)   /* Data Store Error              */
-	TRAP_ENTRY(0x2c, my_trap_handler)   /* Data Access MMU-Miss          */
-	TRAP_ENTRY(0x2d, my_trap_handler)   /* Undefined...                  */
-	TRAP_ENTRY(0x2e, my_trap_handler)   /* Undefined...                  */
-	TRAP_ENTRY(0x2f, my_trap_handler)   /* Undefined...                  */
-	TRAP_ENTRY(0x30, my_trap_handler)   /* Undefined...                  */
-	TRAP_ENTRY(0x31, my_trap_handler)   /* Undefined...                  */
-	TRAP_ENTRY(0x32, my_trap_handler)   /* Undefined...                  */
-	TRAP_ENTRY(0x33, my_trap_handler)   /* Undefined...                  */
-	TRAP_ENTRY(0x34, my_trap_handler)   /* Undefined...                  */
-	TRAP_ENTRY(0x35, my_trap_handler)   /* Undefined...                  */
-	TRAP_ENTRY(0x36, my_trap_handler)   /* Undefined...                  */
-	TRAP_ENTRY(0x37, my_trap_handler)   /* Undefined...                  */
-	TRAP_ENTRY(0x38, my_trap_handler)   /* Undefined...                  */
-	TRAP_ENTRY(0x39, my_trap_handler)   /* Undefined...                  */
-	TRAP_ENTRY(0x3a, my_trap_handler)   /* Undefined...                  */
-	TRAP_ENTRY(0x3b, my_trap_handler)   /* Undefined...                  */
-	TRAP_ENTRY(0x3c, my_trap_handler)   /* Instruction Access MMU-Miss   */
-	TRAP_ENTRY(0x3d, my_trap_handler)   /* Undefined...                  */
-	TRAP_ENTRY(0x3e, my_trap_handler)   /* Undefined...                  */
-	TRAP_ENTRY(0x3f, my_trap_handler)   /* Undefined...                  */
-	TRAP_ENTRY(0x40, my_trap_handler)   /* Undefined...                  */
-	TRAP_ENTRY(0x41, my_trap_handler)   /* Undefined...                  */
-	TRAP_ENTRY(0x42, my_trap_handler)   /* Undefined...                  */
-	TRAP_ENTRY(0x43, my_trap_handler)   /* Undefined...                  */
-	TRAP_ENTRY(0x44, my_trap_handler)   /* Undefined...                  */
-	TRAP_ENTRY(0x45, my_trap_handler)   /* Undefined...                  */
-	TRAP_ENTRY(0x46, my_trap_handler)   /* Undefined...                  */
-	TRAP_ENTRY(0x47, my_trap_handler)   /* Undefined...                  */
-	TRAP_ENTRY(0x48, my_trap_handler)   /* Undefined...                  */
-	TRAP_ENTRY(0x49, my_trap_handler)   /* Undefined...                  */
-	TRAP_ENTRY(0x4a, my_trap_handler)   /* Undefined...                  */
-	TRAP_ENTRY(0x4b, my_trap_handler)   /* Undefined...                  */
-	TRAP_ENTRY(0x4c, my_trap_handler)   /* Undefined...                  */
-	TRAP_ENTRY(0x4d, my_trap_handler)   /* Undefined...                  */
-	TRAP_ENTRY(0x4e, my_trap_handler)   /* Undefined...                  */
-	TRAP_ENTRY(0x4f, my_trap_handler)   /* Undefined...                  */
-	TRAP_ENTRY(0x50, my_trap_handler)   /* Undefined...                  */
-	TRAP_ENTRY(0x51, my_trap_handler)   /* Undefined...                  */
-	TRAP_ENTRY(0x52, my_trap_handler)   /* Undefined...                  */
-	TRAP_ENTRY(0x53, my_trap_handler)   /* Undefined...                  */
-	TRAP_ENTRY(0x54, my_trap_handler)   /* Undefined...                  */
-	TRAP_ENTRY(0x55, my_trap_handler)   /* Undefined...                  */
-	TRAP_ENTRY(0x56, my_trap_handler)   /* Undefined...                  */
-	TRAP_ENTRY(0x57, my_trap_handler)   /* Undefined...                  */
-	TRAP_ENTRY(0x58, my_trap_handler)   /* Undefined...                  */
-	TRAP_ENTRY(0x59, my_trap_handler)   /* Undefined...                  */
-	TRAP_ENTRY(0x5a, my_trap_handler)   /* Undefined...                  */
-	TRAP_ENTRY(0x5b, my_trap_handler)   /* Undefined...                  */
-	TRAP_ENTRY(0x5c, my_trap_handler)   /* Undefined...                  */
-	TRAP_ENTRY(0x5d, my_trap_handler)   /* Undefined...                  */
-	TRAP_ENTRY(0x5e, my_trap_handler)   /* Undefined...                  */
-	TRAP_ENTRY(0x5f, my_trap_handler)   /* Undefined...                  */
-	TRAP_ENTRY(0x60, my_trap_handler)   /* Impl-Dep Exception            */
-	TRAP_ENTRY(0x61, my_trap_handler)   /* Impl-Dep Exception            */
-	TRAP_ENTRY(0x62, my_trap_handler)   /* Impl-Dep Exception            */
-	TRAP_ENTRY(0x63, my_trap_handler)   /* Impl-Dep Exception            */
-	TRAP_ENTRY(0x64, my_trap_handler)   /* Impl-Dep Exception            */
-	TRAP_ENTRY(0x65, my_trap_handler)   /* Impl-Dep Exception            */
-	TRAP_ENTRY(0x66, my_trap_handler)   /* Impl-Dep Exception            */
-	TRAP_ENTRY(0x67, my_trap_handler)   /* Impl-Dep Exception            */
-	TRAP_ENTRY(0x68, my_trap_handler)   /* Impl-Dep Exception            */
-	TRAP_ENTRY(0x69, my_trap_handler)   /* Impl-Dep Exception            */
-	TRAP_ENTRY(0x6a, my_trap_handler)   /* Impl-Dep Exception            */
-	TRAP_ENTRY(0x6b, my_trap_handler)   /* Impl-Dep Exception            */
-	TRAP_ENTRY(0x6c, my_trap_handler)   /* Impl-Dep Exception            */
-	TRAP_ENTRY(0x6d, my_trap_handler)   /* Impl-Dep Exception            */
-	TRAP_ENTRY(0x6e, my_trap_handler)   /* Impl-Dep Exception            */
-	TRAP_ENTRY(0x6f, my_trap_handler)   /* Impl-Dep Exception            */
-	TRAP_ENTRY(0x70, my_trap_handler)   /* Impl-Dep Exception            */
-	TRAP_ENTRY(0x71, my_trap_handler)   /* Impl-Dep Exception            */
-	TRAP_ENTRY(0x72, my_trap_handler)   /* Impl-Dep Exception            */
-	TRAP_ENTRY(0x73, my_trap_handler)   /* Impl-Dep Exception            */
-	TRAP_ENTRY(0x74, my_trap_handler)   /* Impl-Dep Exception            */
-	TRAP_ENTRY(0x75, my_trap_handler)   /* Impl-Dep Exception            */
-	TRAP_ENTRY(0x76, my_trap_handler)   /* Impl-Dep Exception            */
-	TRAP_ENTRY(0x77, my_trap_handler)   /* Impl-Dep Exception            */
-	TRAP_ENTRY(0x78, my_trap_handler)   /* Impl-Dep Exception            */
-	TRAP_ENTRY(0x79, my_trap_handler)   /* Impl-Dep Exception            */
-	TRAP_ENTRY(0x7a, my_trap_handler)   /* Impl-Dep Exception            */
-	TRAP_ENTRY(0x7b, my_trap_handler)   /* Impl-Dep Exception            */
-	TRAP_ENTRY(0x7c, my_trap_handler)   /* Impl-Dep Exception            */
-	TRAP_ENTRY(0x7d, my_trap_handler)   /* Impl-Dep Exception            */
-	TRAP_ENTRY(0x7e, my_trap_handler)   /* Impl-Dep Exception            */
-	TRAP_ENTRY(0x7f, my_trap_handler)   /* Impl-Dep Exception            */
-	TRAP_ENTRY(0x80, my_trap_handler)   /* SunOS System Call             */
-	TRAP_ENTRY(0x81, my_trap_handler)   /* Software Trap                 */
-	TRAP_ENTRY(0x82, my_trap_handler)   /* Divide by zero trap XXX       */
-	TRAP_ENTRY(0x83, my_trap_handler)   /* Flush Windows Trap XXX        */
-	TRAP_ENTRY(0x84, my_trap_handler)   /* Clean Windows Trap XXX        */
-	TRAP_ENTRY(0x85, my_trap_handler)   /* Software Trap                 */
-	TRAP_ENTRY(0x86, my_trap_handler)   /* Fix Unaligned Access Trap XXX */
-	TRAP_ENTRY(0x87, my_trap_handler)   /* Integer Overflow Trap XXX     */
-	TRAP_ENTRY(0x88, my_trap_handler)   /* Slowaris System Call          */
-	TRAP_ENTRY(0x89, my_trap_handler)   /* NetBSD System Call            */
-	TRAP_ENTRY(0x8a, my_trap_handler)   /* Software Trap                 */
-	TRAP_ENTRY(0x8b, my_trap_handler)   /* Software Trap                 */
-	TRAP_ENTRY(0x8c, my_trap_handler)   /* Software Trap                 */
-	TRAP_ENTRY(0x8d, my_trap_handler)   /* Software Trap                 */
-	TRAP_ENTRY(0x8e, my_trap_handler)   /* Software Trap                 */
-	TRAP_ENTRY(0x8f, my_trap_handler)   /* Software Trap                 */
-	/* SparcLinux System Call        */
-	b linux_sparc_syscall; mov %psr, %l0; nop; nop
-	TRAP_ENTRY(0x91, my_trap_handler)   /* Software Trap                 */
-	TRAP_ENTRY(0x92, my_trap_handler)   /* Software Trap                 */
-	TRAP_ENTRY(0x93, my_trap_handler)   /* Software Trap                 */
-	TRAP_ENTRY(0x94, my_trap_handler)   /* Software Trap                 */
-	TRAP_ENTRY(0x95, my_trap_handler)   /* Software Trap                 */
-	TRAP_ENTRY(0x96, my_trap_handler)   /* Software Trap                 */
-	TRAP_ENTRY(0x97, my_trap_handler)   /* Software Trap                 */
-	TRAP_ENTRY(0x98, my_trap_handler)   /* Software Trap                 */
-	TRAP_ENTRY(0x99, my_trap_handler)   /* Software Trap                 */
-	TRAP_ENTRY(0x9a, my_trap_handler)   /* Software Trap                 */
-	TRAP_ENTRY(0x9b, my_trap_handler)   /* Software Trap                 */
-	TRAP_ENTRY(0x9c, my_trap_handler)   /* Software Trap                 */
-	TRAP_ENTRY(0x9d, my_trap_handler)   /* Software Trap                 */
-	TRAP_ENTRY(0x9e, my_trap_handler)   /* Software Trap                 */
-	TRAP_ENTRY(0x9f, my_trap_handler)   /* Software Trap                 */
-	TRAP_ENTRY(0xa0, my_trap_handler)   /* Software Trap                 */
-	TRAP_ENTRY(0xa1, my_trap_handler)   /* Software Trap                 */
-	TRAP_ENTRY(0xa2, my_trap_handler)   /* Software Trap                 */
-	TRAP_ENTRY(0xa3, my_trap_handler)   /* Software Trap                 */
-	TRAP_ENTRY(0xa4, my_trap_handler)   /* Software Trap                 */
-	TRAP_ENTRY(0xa5, my_trap_handler)   /* Software Trap                 */
-	TRAP_ENTRY(0xa6, my_trap_handler)   /* Software Trap                 */
-	TRAP_ENTRY(0xa7, my_trap_handler)   /* Software Trap                 */
-	TRAP_ENTRY(0xa8, my_trap_handler)   /* Software Trap                 */
-	TRAP_ENTRY(0xa9, my_trap_handler)   /* Software Trap                 */
-	TRAP_ENTRY(0xaa, my_trap_handler)   /* Software Trap                 */
-	TRAP_ENTRY(0xab, my_trap_handler)   /* Software Trap                 */
-	TRAP_ENTRY(0xac, my_trap_handler)   /* Software Trap                 */
-	TRAP_ENTRY(0xad, my_trap_handler)   /* Software Trap                 */
-	TRAP_ENTRY(0xae, my_trap_handler)   /* Software Trap                 */
-	TRAP_ENTRY(0xaf, my_trap_handler)   /* Software Trap                 */
-	TRAP_ENTRY(0xb0, my_trap_handler)   /* Software Trap                 */
-	TRAP_ENTRY(0xb1, my_trap_handler)   /* Software Trap                 */
-	TRAP_ENTRY(0xb2, my_trap_handler)   /* Software Trap                 */
-	TRAP_ENTRY(0xb3, my_trap_handler)   /* Software Trap                 */
-	TRAP_ENTRY(0xb4, my_trap_handler)   /* Software Trap                 */
-	TRAP_ENTRY(0xb5, my_trap_handler)   /* Software Trap                 */
-	TRAP_ENTRY(0xb6, my_trap_handler)   /* Software Trap                 */
-	TRAP_ENTRY(0xb7, my_trap_handler)   /* Software Trap                 */
-	TRAP_ENTRY(0xb8, my_trap_handler)   /* Software Trap                 */
-	TRAP_ENTRY(0xb9, my_trap_handler)   /* Software Trap                 */
-	TRAP_ENTRY(0xba, my_trap_handler)   /* Software Trap                 */
-	TRAP_ENTRY(0xbb, my_trap_handler)   /* Software Trap                 */
-	TRAP_ENTRY(0xbc, my_trap_handler)   /* Software Trap                 */
-	TRAP_ENTRY(0xbd, my_trap_handler)   /* Software Trap                 */
-	TRAP_ENTRY(0xbe, my_trap_handler)   /* Software Trap                 */
-	TRAP_ENTRY(0xbf, my_trap_handler)   /* Software Trap                 */
-	TRAP_ENTRY(0xc0, my_trap_handler)   /* Software Trap                 */
-	TRAP_ENTRY(0xc1, my_trap_handler)   /* Software Trap                 */
-	TRAP_ENTRY(0xc2, my_trap_handler)   /* Software Trap                 */
-	TRAP_ENTRY(0xc3, my_trap_handler)   /* Software Trap                 */
-	TRAP_ENTRY(0xc4, my_trap_handler)   /* Software Trap                 */
-	TRAP_ENTRY(0xc5, my_trap_handler)   /* Software Trap                 */
-	TRAP_ENTRY(0xc6, my_trap_handler)   /* Software Trap                 */
-	TRAP_ENTRY(0xc7, my_trap_handler)   /* Software Trap                 */
-	TRAP_ENTRY(0xc8, my_trap_handler)   /* Software Trap                 */
-	TRAP_ENTRY(0xc9, my_trap_handler)   /* Software Trap                 */
-	TRAP_ENTRY(0xca, my_trap_handler)   /* Software Trap                 */
-	TRAP_ENTRY(0xcb, my_trap_handler)   /* Software Trap                 */
-	TRAP_ENTRY(0xcc, my_trap_handler)   /* Software Trap                 */
-	TRAP_ENTRY(0xcd, my_trap_handler)   /* Software Trap                 */
-	TRAP_ENTRY(0xce, my_trap_handler)   /* Software Trap                 */
-	TRAP_ENTRY(0xcf, my_trap_handler)   /* Software Trap                 */
-	TRAP_ENTRY(0xd0, my_trap_handler)   /* Software Trap                 */
-	TRAP_ENTRY(0xd1, my_trap_handler)   /* Software Trap                 */
-	TRAP_ENTRY(0xd2, my_trap_handler)   /* Software Trap                 */
-	TRAP_ENTRY(0xd3, my_trap_handler)   /* Software Trap                 */
-	TRAP_ENTRY(0xd4, my_trap_handler)   /* Software Trap                 */
-	TRAP_ENTRY(0xd5, my_trap_handler)   /* Software Trap                 */
-	TRAP_ENTRY(0xd6, my_trap_handler)   /* Software Trap                 */
-	TRAP_ENTRY(0xd7, my_trap_handler)   /* Software Trap                 */
-	TRAP_ENTRY(0xd8, my_trap_handler)   /* Software Trap                 */
-	TRAP_ENTRY(0xd9, my_trap_handler)   /* Software Trap                 */
-	TRAP_ENTRY(0xda, my_trap_handler)   /* Software Trap                 */
-	TRAP_ENTRY(0xdb, my_trap_handler)   /* Software Trap                 */
-	TRAP_ENTRY(0xdc, my_trap_handler)   /* Software Trap                 */
-	TRAP_ENTRY(0xdd, my_trap_handler)   /* Software Trap                 */
-	TRAP_ENTRY(0xde, my_trap_handler)   /* Software Trap                 */
-	TRAP_ENTRY(0xdf, my_trap_handler)   /* Software Trap                 */
-	TRAP_ENTRY(0xe0, my_trap_handler)   /* Software Trap                 */
-	TRAP_ENTRY(0xe1, my_trap_handler)   /* Software Trap                 */
-	TRAP_ENTRY(0xe2, my_trap_handler)   /* Software Trap                 */
-	TRAP_ENTRY(0xe3, my_trap_handler)   /* Software Trap                 */
-	TRAP_ENTRY(0xe4, my_trap_handler)   /* Software Trap                 */
-	TRAP_ENTRY(0xe5, my_trap_handler)   /* Software Trap                 */
-	TRAP_ENTRY(0xe6, my_trap_handler)   /* Software Trap                 */
-	TRAP_ENTRY(0xe7, my_trap_handler)   /* Software Trap                 */
-	TRAP_ENTRY(0xe8, my_trap_handler)   /* Software Trap                 */
-	TRAP_ENTRY(0xe9, my_trap_handler)   /* Software Trap                 */
-	TRAP_ENTRY(0xea, my_trap_handler)   /* Software Trap                 */
-	TRAP_ENTRY(0xeb, my_trap_handler)   /* Software Trap                 */
-	TRAP_ENTRY(0xec, my_trap_handler)   /* Software Trap                 */
-	TRAP_ENTRY(0xed, my_trap_handler)   /* Software Trap                 */
-	TRAP_ENTRY(0xee, my_trap_handler)   /* Software Trap                 */
-	TRAP_ENTRY(0xef, my_trap_handler)   /* Software Trap                 */
-	TRAP_ENTRY(0xf0, my_trap_handler)   /* Software Trap                 */
-	TRAP_ENTRY(0xf1, my_trap_handler)   /* Software Trap                 */
-	TRAP_ENTRY(0xf2, my_trap_handler)   /* Software Trap                 */
-	TRAP_ENTRY(0xf3, my_trap_handler)   /* Software Trap                 */
-	TRAP_ENTRY(0xf4, my_trap_handler)   /* Software Trap                 */
-	TRAP_ENTRY(0xf5, my_trap_handler)   /* Software Trap                 */
-	TRAP_ENTRY(0xf6, my_trap_handler)   /* Software Trap                 */
-	TRAP_ENTRY(0xf7, my_trap_handler)   /* Software Trap                 */
-	TRAP_ENTRY(0xf8, my_trap_handler)   /* Software Trap                 */
-	TRAP_ENTRY(0xf9, my_trap_handler)   /* Software Trap                 */
-	TRAP_ENTRY(0xfa, my_trap_handler)   /* Software Trap                 */
-	TRAP_ENTRY(0xfb, my_trap_handler)   /* Software Trap                 */
-	TRAP_ENTRY(0xfc, my_trap_handler)   /* Software Trap                 */
-	TRAP_ENTRY(0xfd, my_trap_handler)   /* Software Trap                 */
-dbtrap:	TRAP_ENTRY(0xfe, my_trap_handler)   /* Debugger/PROM breakpoint #1   */
-	TRAP_ENTRY(0xff, my_trap_handler)   /* Debugger/PROM breakpoint #2   */	
+t_tflt:	TRAP_ENTRY(0x1, sparc_text_fault)    /* Inst. Access Exception        */
+t_bins:	TRAP_ENTRY(0x2, bad_instruction)     /* Illegal Instruction           */
+t_pins:	TRAP_ENTRY(0x3, bad_instruction)     /* Privileged Instruction        */
+t_fpd:	TRAP_ENTRY(0x4, fpd_trap_handler)    /* Floating Point Disabled       */
+t_wovf:	TRAP_ENTRY(0x5, spill_window_entry)  /* Window Overflow               */
+t_tunf:	TRAP_ENTRY(0x6, fill_window_entry)   /* Window Underflow              */
+t_mna:	TRAP_ENTRY(0x7, mna_handler)         /* Memory Address Not Aligned    */
+t_fpe:	TRAP_ENTRY(0x8, fpe_trap_handler)    /* Floating Point Exception      */
+t_dflt:	TRAP_ENTRY(0x9, sparc_data_fault)    /* Data Miss Exception           */
+t_tio:	TRAP_ENTRY(0xa, do_tag_overflow)     /* Tagged Instruction Ovrflw     */
+t_wdog:	TRAP_ENTRY(0xb, do_watchpoint)       /* Watchpoint Detected           */
+t_badc:	TRAP_ENTRY(0xc, bad_trap_handler)    /* Undefined...                  */
+t_badd:	TRAP_ENTRY(0xd, bad_trap_handler)    /* Undefined...                  */
+t_bade:	TRAP_ENTRY(0xe, bad_trap_handler)    /* Undefined...                  */
+t_badf:	TRAP_ENTRY(0xf, bad_trap_handler)    /* Undefined...                  */
+t_bad10:TRAP_ENTRY(0x10, bad_trap_handler)   /* Undefined...                  */
+t_irq1:	TRAP_ENTRY_INTERRUPT(1)	             /* IRQ Software/SBUS Level 1     */
+t_irq2:	TRAP_ENTRY_INTERRUPT(2)              /* IRQ SBUS Level 2              */
+t_irq3:	TRAP_ENTRY_INTERRUPT(3)              /* IRQ SCSI/DMA/SBUS Level 3     */
+t_irq4:	TRAP_ENTRY_INTERRUPT(4)              /* IRQ Software Level 4          */
+t_irq5:	TRAP_ENTRY_INTERRUPT(5)              /* IRQ SBUS/Ethernet Level 5     */
+t_irq6:	TRAP_ENTRY_INTERRUPT(6)              /* IRQ Software Level 6          */
+t_irq7:	TRAP_ENTRY_INTERRUPT(7)              /* IRQ Video/SBUS Level 5        */
+t_irq8:	TRAP_ENTRY_INTERRUPT(8)              /* IRQ SBUS Level 6              */
+t_irq9:	TRAP_ENTRY_INTERRUPT(9)              /* IRQ SBUS Level 7              */
+t_irq10:TRAP_ENTRY_TIMER                     /* IRQ Timer #1 (one we use)     */
+t_irq11:TRAP_ENTRY_INTERRUPT(11)             /* IRQ Floppy Intr.              */
+t_irq12:TRAP_ENTRY_INTERRUPT(12)             /* IRQ Zilog serial chip         */
+t_irq13:TRAP_ENTRY_INTERRUPT(13)             /* IRQ Audio Intr.               */
+t_irq14:TRAP_ENTRY_INTERRUPT(14)             /* IRQ Timer #2                  */
+t_nmi:	NMI_TRAP                             /* Level 15 (NMI)                */
+t_bad20:TRAP_ENTRY(0x20, do_reg_access)      /* General Register Access Error */
+t_bad21:TRAP_ENTRY(0x21, do_iacc_error)      /* Instruction Access Error      */
+t_bad22:TRAP_ENTRY(0x22, bad_trap_handler)   /* Undefined...                  */
+t_bad23:TRAP_ENTRY(0x23, bad_trap_handler)   /* Undefined...                  */
+t_bad24:TRAP_ENTRY(0x24, do_cp_disabled)     /* Co-Processor Disabled         */
+t_bad25:TRAP_ENTRY(0x25, do_bad_flush)       /* Unimplemented FLUSH inst.     */
+t_bad26:TRAP_ENTRY(0x26, bad_trap_handler)   /* Undefined...                  */
+t_bad27:TRAP_ENTRY(0x27, bad_trap_handler)   /* Undefined...                  */
+t_bad28:TRAP_ENTRY(0x28, do_cp_exception)    /* Co-Processor Exception        */
+t_bad29:TRAP_ENTRY(0x29, do_dacc_error)      /* Data Access Error             */
+t_bad2a:TRAP_ENTRY(0x2a, do_hw_divzero)      /* Division by zero, you lose... */
+t_bad2b:TRAP_ENTRY(0x2b, do_dstore_err)      /* Data Store Error              */
+t_bad2c:TRAP_ENTRY(0x2c, do_dacc_mmu_miss)   /* Data Access MMU-Miss          */
+t_bad2d:TRAP_ENTRY(0x2d, bad_trap_handler)   /* Undefined...                  */
+t_bad2e:TRAP_ENTRY(0x2e, bad_trap_handler)   /* Undefined...                  */
+t_bad2f:TRAP_ENTRY(0x2f, bad_trap_handler)   /* Undefined...                  */
+t_bad30:TRAP_ENTRY(0x30, bad_trap_handler)   /* Undefined...                  */
+t_bad31:TRAP_ENTRY(0x31, bad_trap_handler)   /* Undefined...                  */
+t_bad32:TRAP_ENTRY(0x32, bad_trap_handler)   /* Undefined...                  */
+t_bad33:TRAP_ENTRY(0x33, bad_trap_handler)   /* Undefined...                  */
+t_bad34:TRAP_ENTRY(0x34, bad_trap_handler)   /* Undefined...                  */
+t_bad35:TRAP_ENTRY(0x35, bad_trap_handler)   /* Undefined...                  */
+t_bad36:TRAP_ENTRY(0x36, bad_trap_handler)   /* Undefined...                  */
+t_bad37:TRAP_ENTRY(0x37, bad_trap_handler)   /* Undefined...                  */
+t_bad38:TRAP_ENTRY(0x38, bad_trap_handler)   /* Undefined...                  */
+t_bad39:TRAP_ENTRY(0x39, bad_trap_handler)   /* Undefined...                  */
+t_bad3a:TRAP_ENTRY(0x3a, bad_trap_handler)   /* Undefined...                  */
+t_bad3b:TRAP_ENTRY(0x3b, bad_trap_handler)   /* Undefined...                  */
+t_bad3c:TRAP_ENTRY(0x3c, do_iacc_mmu_miss)   /* Instruction Access MMU-Miss   */
+t_bad3d:TRAP_ENTRY(0x3d, bad_trap_handler)   /* Undefined...                  */
+t_bad3e:TRAP_ENTRY(0x3e, bad_trap_handler)   /* Undefined...                  */
+t_bad3f:TRAP_ENTRY(0x3f, bad_trap_handler)   /* Undefined...                  */
+t_bad40:TRAP_ENTRY(0x40, bad_trap_handler)   /* Undefined...                  */
+t_bad41:TRAP_ENTRY(0x41, bad_trap_handler)   /* Undefined...                  */
+t_bad42:TRAP_ENTRY(0x42, bad_trap_handler)   /* Undefined...                  */
+t_bad43:TRAP_ENTRY(0x43, bad_trap_handler)   /* Undefined...                  */
+t_bad44:TRAP_ENTRY(0x44, bad_trap_handler)   /* Undefined...                  */
+t_bad45:TRAP_ENTRY(0x45, bad_trap_handler)   /* Undefined...                  */
+t_bad46:TRAP_ENTRY(0x46, bad_trap_handler)   /* Undefined...                  */
+t_bad47:TRAP_ENTRY(0x47, bad_trap_handler)   /* Undefined...                  */
+t_bad48:TRAP_ENTRY(0x48, bad_trap_handler)   /* Undefined...                  */
+t_bad49:TRAP_ENTRY(0x49, bad_trap_handler)   /* Undefined...                  */
+t_bad4a:TRAP_ENTRY(0x4a, bad_trap_handler)   /* Undefined...                  */
+t_bad4b:TRAP_ENTRY(0x4b, bad_trap_handler)   /* Undefined...                  */
+t_bad4c:TRAP_ENTRY(0x4c, bad_trap_handler)   /* Undefined...                  */
+t_bad4d:TRAP_ENTRY(0x4d, bad_trap_handler)   /* Undefined...                  */
+t_bad4e:TRAP_ENTRY(0x4e, bad_trap_handler)   /* Undefined...                  */
+t_bad4f:TRAP_ENTRY(0x4f, bad_trap_handler)   /* Undefined...                  */
+t_bad50:TRAP_ENTRY(0x50, bad_trap_handler)   /* Undefined...                  */
+t_bad51:TRAP_ENTRY(0x51, bad_trap_handler)   /* Undefined...                  */
+t_bad52:TRAP_ENTRY(0x52, bad_trap_handler)   /* Undefined...                  */
+t_bad53:TRAP_ENTRY(0x53, bad_trap_handler)   /* Undefined...                  */
+t_bad54:TRAP_ENTRY(0x54, bad_trap_handler)   /* Undefined...                  */
+t_bad55:TRAP_ENTRY(0x55, bad_trap_handler)   /* Undefined...                  */
+t_bad56:TRAP_ENTRY(0x56, bad_trap_handler)   /* Undefined...                  */
+t_bad57:TRAP_ENTRY(0x57, bad_trap_handler)   /* Undefined...                  */
+t_bad58:TRAP_ENTRY(0x58, bad_trap_handler)   /* Undefined...                  */
+t_bad59:TRAP_ENTRY(0x59, bad_trap_handler)   /* Undefined...                  */
+t_bad5a:TRAP_ENTRY(0x5a, bad_trap_handler)   /* Undefined...                  */
+t_bad5b:TRAP_ENTRY(0x5b, bad_trap_handler)   /* Undefined...                  */
+t_bad5c:TRAP_ENTRY(0x5c, bad_trap_handler)   /* Undefined...                  */
+t_bad5d:TRAP_ENTRY(0x5d, bad_trap_handler)   /* Undefined...                  */
+t_bad5e:TRAP_ENTRY(0x5e, bad_trap_handler)   /* Undefined...                  */
+t_bad5f:TRAP_ENTRY(0x5f, bad_trap_handler)   /* Undefined...                  */
+t_bad60:TRAP_ENTRY(0x60, bad_trap_handler)   /* Impl-Dep Exception            */
+t_bad61:TRAP_ENTRY(0x61, bad_trap_handler)   /* Impl-Dep Exception            */
+t_bad62:TRAP_ENTRY(0x62, bad_trap_handler)   /* Impl-Dep Exception            */
+t_bad63:TRAP_ENTRY(0x63, bad_trap_handler)   /* Impl-Dep Exception            */
+t_bad64:TRAP_ENTRY(0x64, bad_trap_handler)   /* Impl-Dep Exception            */
+t_bad65:TRAP_ENTRY(0x65, bad_trap_handler)   /* Impl-Dep Exception            */
+t_bad66:TRAP_ENTRY(0x66, bad_trap_handler)   /* Impl-Dep Exception            */
+t_bad67:TRAP_ENTRY(0x67, bad_trap_handler)   /* Impl-Dep Exception            */
+t_bad68:TRAP_ENTRY(0x68, bad_trap_handler)   /* Impl-Dep Exception            */
+t_bad69:TRAP_ENTRY(0x69, bad_trap_handler)   /* Impl-Dep Exception            */
+t_bad6a:TRAP_ENTRY(0x6a, bad_trap_handler)   /* Impl-Dep Exception            */
+t_bad6b:TRAP_ENTRY(0x6b, bad_trap_handler)   /* Impl-Dep Exception            */
+t_bad6c:TRAP_ENTRY(0x6c, bad_trap_handler)   /* Impl-Dep Exception            */
+t_bad6d:TRAP_ENTRY(0x6d, bad_trap_handler)   /* Impl-Dep Exception            */
+t_bad6e:TRAP_ENTRY(0x6e, bad_trap_handler)   /* Impl-Dep Exception            */
+t_bad6f:TRAP_ENTRY(0x6f, bad_trap_handler)   /* Impl-Dep Exception            */
+t_bad70:TRAP_ENTRY(0x70, bad_trap_handler)   /* Impl-Dep Exception            */
+t_bad71:TRAP_ENTRY(0x71, bad_trap_handler)   /* Impl-Dep Exception            */
+t_bad72:TRAP_ENTRY(0x72, bad_trap_handler)   /* Impl-Dep Exception            */
+t_bad73:TRAP_ENTRY(0x73, bad_trap_handler)   /* Impl-Dep Exception            */
+t_bad74:TRAP_ENTRY(0x74, bad_trap_handler)   /* Impl-Dep Exception            */
+t_bad75:TRAP_ENTRY(0x75, bad_trap_handler)   /* Impl-Dep Exception            */
+t_bad76:TRAP_ENTRY(0x76, bad_trap_handler)   /* Impl-Dep Exception            */
+t_bad77:TRAP_ENTRY(0x77, bad_trap_handler)   /* Impl-Dep Exception            */
+t_bad78:TRAP_ENTRY(0x78, bad_trap_handler)   /* Impl-Dep Exception            */
+t_bad79:TRAP_ENTRY(0x79, bad_trap_handler)   /* Impl-Dep Exception            */
+t_bad7a:TRAP_ENTRY(0x7a, bad_trap_handler)   /* Impl-Dep Exception            */
+t_bad7b:TRAP_ENTRY(0x7b, bad_trap_handler)   /* Impl-Dep Exception            */
+t_bad7c:TRAP_ENTRY(0x7c, bad_trap_handler)   /* Impl-Dep Exception            */
+t_bad7d:TRAP_ENTRY(0x7d, bad_trap_handler)   /* Impl-Dep Exception            */
+t_bad7e:TRAP_ENTRY(0x7e, bad_trap_handler)   /* Impl-Dep Exception            */
+t_bad7f:TRAP_ENTRY(0x7f, bad_trap_handler)   /* Impl-Dep Exception            */
+t_sunos:SUNOS_SYSCALL_TRAP                   /* SunOS System Call             */
+t_bad81:TRAP_ENTRY(0x81, bad_trap_handler)   /* Software Breakpoint           */
+t_bad82:TRAP_ENTRY(0x82, bad_trap_handler)   /* Divide by zero trap           */
+t_bad83:TRAP_ENTRY(0x83, bad_trap_handler)   /* Flush Windows Trap            */
+t_bad84:TRAP_ENTRY(0x84, bad_trap_handler)   /* Clean Windows Trap            */
+t_bad85:TRAP_ENTRY(0x85, bad_trap_handler)   /* Range Check                   */
+t_bad86:TRAP_ENTRY(0x86, bad_trap_handler)   /* Fix Unaligned Access Trap     */
+t_bad87:TRAP_ENTRY(0x87, bad_trap_handler)   /* Integer Overflow Trap         */
+t_bad88:SOLARIS_SYSCALL_TRAP                 /* Slowaris System Call          */
+t_bad89:NETBSD_SYSCALL_TRAP                  /* NetBSD System Call            */
+t_bad8a:TRAP_ENTRY(0x8a, bad_trap_handler)   /* Software Trap                 */
+t_bad8b:TRAP_ENTRY(0x8b, bad_trap_handler)   /* Software Trap                 */
+t_bad8c:TRAP_ENTRY(0x8c, bad_trap_handler)   /* Software Trap                 */
+t_bad8d:TRAP_ENTRY(0x8d, bad_trap_handler)   /* Software Trap                 */
+t_bad8e:TRAP_ENTRY(0x8e, bad_trap_handler)   /* Software Trap                 */
+t_bad8f:TRAP_ENTRY(0x8f, bad_trap_handler)   /* Software Trap                 */
+t_lsys:	LINUX_SYSCALL_TRAP                   /* Linux System Call             */
+t_bad91:TRAP_ENTRY(0x91, bad_trap_handler)   /* Software Trap                 */
+t_bad92:TRAP_ENTRY(0x92, bad_trap_handler)   /* Software Trap                 */
+t_bad93:TRAP_ENTRY(0x93, bad_trap_handler)   /* Software Trap                 */
+t_bad94:TRAP_ENTRY(0x94, bad_trap_handler)   /* Software Trap                 */
+t_bad95:TRAP_ENTRY(0x95, bad_trap_handler)   /* Software Trap                 */
+t_bad96:TRAP_ENTRY(0x96, bad_trap_handler)   /* Software Trap                 */
+t_bad97:TRAP_ENTRY(0x97, bad_trap_handler)   /* Software Trap                 */
+t_bad98:TRAP_ENTRY(0x98, bad_trap_handler)   /* Software Trap                 */
+t_bad99:TRAP_ENTRY(0x99, bad_trap_handler)   /* Software Trap                 */
+t_bad9a:TRAP_ENTRY(0x9a, bad_trap_handler)   /* Software Trap                 */
+t_bad9b:TRAP_ENTRY(0x9b, bad_trap_handler)   /* Software Trap                 */
+t_bad9c:TRAP_ENTRY(0x9c, bad_trap_handler)   /* Software Trap                 */
+t_bad9d:TRAP_ENTRY(0x9d, bad_trap_handler)   /* Software Trap                 */
+t_bad9e:TRAP_ENTRY(0x9e, bad_trap_handler)   /* Software Trap                 */
+t_bad9f:TRAP_ENTRY(0x9f, bad_trap_handler)   /* Software Trap                 */
+t_getcc:GETCC_TRAP                           /* Get Condition Codes           */
+t_setcc:SETCC_TRAP                           /* Set Condition Codes           */
+t_bada2:TRAP_ENTRY(0xa2, bad_trap_handler)   /* Software Trap                 */
+t_bada3:TRAP_ENTRY(0xa3, bad_trap_handler)   /* Software Trap                 */
+t_bada4:TRAP_ENTRY(0xa4, bad_trap_handler)   /* Software Trap                 */
+t_bada5:TRAP_ENTRY(0xa5, bad_trap_handler)   /* Software Trap                 */
+t_bada6:TRAP_ENTRY(0xa6, bad_trap_handler)   /* Software Trap                 */
+t_bada7:TRAP_ENTRY(0xa7, bad_trap_handler)   /* Software Trap                 */
+t_bada8:TRAP_ENTRY(0xa8, bad_trap_handler)   /* Software Trap                 */
+t_bada9:TRAP_ENTRY(0xa9, bad_trap_handler)   /* Software Trap                 */
+t_badaa:TRAP_ENTRY(0xaa, bad_trap_handler)   /* Software Trap                 */
+t_badab:TRAP_ENTRY(0xab, bad_trap_handler)   /* Software Trap                 */
+t_badac:TRAP_ENTRY(0xac, bad_trap_handler)   /* Software Trap                 */
+t_badad:TRAP_ENTRY(0xad, bad_trap_handler)   /* Software Trap                 */
+t_badae:TRAP_ENTRY(0xae, bad_trap_handler)   /* Software Trap                 */
+t_badaf:TRAP_ENTRY(0xaf, bad_trap_handler)   /* Software Trap                 */
+t_badb0:TRAP_ENTRY(0xb0, bad_trap_handler)   /* Software Trap                 */
+t_badb1:TRAP_ENTRY(0xb1, bad_trap_handler)   /* Software Trap                 */
+t_badb2:TRAP_ENTRY(0xb2, bad_trap_handler)   /* Software Trap                 */
+t_badb3:TRAP_ENTRY(0xb3, bad_trap_handler)   /* Software Trap                 */
+t_badb4:TRAP_ENTRY(0xb4, bad_trap_handler)   /* Software Trap                 */
+t_badb5:TRAP_ENTRY(0xb5, bad_trap_handler)   /* Software Trap                 */
+t_badb6:TRAP_ENTRY(0xb6, bad_trap_handler)   /* Software Trap                 */
+t_badb7:TRAP_ENTRY(0xb7, bad_trap_handler)   /* Software Trap                 */
+t_badb8:TRAP_ENTRY(0xb8, bad_trap_handler)   /* Software Trap                 */
+t_badb9:TRAP_ENTRY(0xb9, bad_trap_handler)   /* Software Trap                 */
+t_badba:TRAP_ENTRY(0xba, bad_trap_handler)   /* Software Trap                 */
+t_badbb:TRAP_ENTRY(0xbb, bad_trap_handler)   /* Software Trap                 */
+t_badbc:TRAP_ENTRY(0xbc, bad_trap_handler)   /* Software Trap                 */
+t_badbd:TRAP_ENTRY(0xbd, bad_trap_handler)   /* Software Trap                 */
+t_badbe:TRAP_ENTRY(0xbe, bad_trap_handler)   /* Software Trap                 */
+t_badbf:TRAP_ENTRY(0xbf, bad_trap_handler)   /* Software Trap                 */
+t_badc0:TRAP_ENTRY(0xc0, bad_trap_handler)   /* Software Trap                 */
+t_badc1:TRAP_ENTRY(0xc1, bad_trap_handler)   /* Software Trap                 */
+t_badc2:TRAP_ENTRY(0xc2, bad_trap_handler)   /* Software Trap                 */
+t_badc3:TRAP_ENTRY(0xc3, bad_trap_handler)   /* Software Trap                 */
+t_badc4:TRAP_ENTRY(0xc4, bad_trap_handler)   /* Software Trap                 */
+t_badc5:TRAP_ENTRY(0xc5, bad_trap_handler)   /* Software Trap                 */
+t_badc6:TRAP_ENTRY(0xc6, bad_trap_handler)   /* Software Trap                 */
+t_badc7:TRAP_ENTRY(0xc7, bad_trap_handler)   /* Software Trap                 */
+t_badc8:TRAP_ENTRY(0xc8, bad_trap_handler)   /* Software Trap                 */
+t_badc9:TRAP_ENTRY(0xc9, bad_trap_handler)   /* Software Trap                 */
+t_badca:TRAP_ENTRY(0xca, bad_trap_handler)   /* Software Trap                 */
+t_badcb:TRAP_ENTRY(0xcb, bad_trap_handler)   /* Software Trap                 */
+t_badcc:TRAP_ENTRY(0xcc, bad_trap_handler)   /* Software Trap                 */
+t_badcd:TRAP_ENTRY(0xcd, bad_trap_handler)   /* Software Trap                 */
+t_badce:TRAP_ENTRY(0xce, bad_trap_handler)   /* Software Trap                 */
+t_badcf:TRAP_ENTRY(0xcf, bad_trap_handler)   /* Software Trap                 */
+t_badd0:TRAP_ENTRY(0xd0, bad_trap_handler)   /* Software Trap                 */
+t_badd1:TRAP_ENTRY(0xd1, bad_trap_handler)   /* Software Trap                 */
+t_badd2:TRAP_ENTRY(0xd2, bad_trap_handler)   /* Software Trap                 */
+t_badd3:TRAP_ENTRY(0xd3, bad_trap_handler)   /* Software Trap                 */
+t_badd4:TRAP_ENTRY(0xd4, bad_trap_handler)   /* Software Trap                 */
+t_badd5:TRAP_ENTRY(0xd5, bad_trap_handler)   /* Software Trap                 */
+t_badd6:TRAP_ENTRY(0xd6, bad_trap_handler)   /* Software Trap                 */
+t_badd7:TRAP_ENTRY(0xd7, bad_trap_handler)   /* Software Trap                 */
+t_badd8:TRAP_ENTRY(0xd8, bad_trap_handler)   /* Software Trap                 */
+t_badd9:TRAP_ENTRY(0xd9, bad_trap_handler)   /* Software Trap                 */
+t_badda:TRAP_ENTRY(0xda, bad_trap_handler)   /* Software Trap                 */
+t_baddb:TRAP_ENTRY(0xdb, bad_trap_handler)   /* Software Trap                 */
+t_baddc:TRAP_ENTRY(0xdc, bad_trap_handler)   /* Software Trap                 */
+t_baddd:TRAP_ENTRY(0xdd, bad_trap_handler)   /* Software Trap                 */
+t_badde:TRAP_ENTRY(0xde, bad_trap_handler)   /* Software Trap                 */
+t_baddf:TRAP_ENTRY(0xdf, bad_trap_handler)   /* Software Trap                 */
+t_bade0:TRAP_ENTRY(0xe0, bad_trap_handler)   /* Software Trap                 */
+t_bade1:TRAP_ENTRY(0xe1, bad_trap_handler)   /* Software Trap                 */
+t_bade2:TRAP_ENTRY(0xe2, bad_trap_handler)   /* Software Trap                 */
+t_bade3:TRAP_ENTRY(0xe3, bad_trap_handler)   /* Software Trap                 */
+t_bade4:TRAP_ENTRY(0xe4, bad_trap_handler)   /* Software Trap                 */
+t_bade5:TRAP_ENTRY(0xe5, bad_trap_handler)   /* Software Trap                 */
+t_bade6:TRAP_ENTRY(0xe6, bad_trap_handler)   /* Software Trap                 */
+t_bade7:TRAP_ENTRY(0xe7, bad_trap_handler)   /* Software Trap                 */
+t_bade8:TRAP_ENTRY(0xe8, bad_trap_handler)   /* Software Trap                 */
+t_bade9:TRAP_ENTRY(0xe9, bad_trap_handler)   /* Software Trap                 */
+t_badea:TRAP_ENTRY(0xea, bad_trap_handler)   /* Software Trap                 */
+t_badeb:TRAP_ENTRY(0xeb, bad_trap_handler)   /* Software Trap                 */
+t_badec:TRAP_ENTRY(0xec, bad_trap_handler)   /* Software Trap                 */
+t_baded:TRAP_ENTRY(0xed, bad_trap_handler)   /* Software Trap                 */
+t_badee:TRAP_ENTRY(0xee, bad_trap_handler)   /* Software Trap                 */
+t_badef:TRAP_ENTRY(0xef, bad_trap_handler)   /* Software Trap                 */
+t_badf0:TRAP_ENTRY(0xf0, bad_trap_handler)   /* Software Trap                 */
+t_badf1:TRAP_ENTRY(0xf1, bad_trap_handler)   /* Software Trap                 */
+t_badf2:TRAP_ENTRY(0xf2, bad_trap_handler)   /* Software Trap                 */
+t_badf3:TRAP_ENTRY(0xf3, bad_trap_handler)   /* Software Trap                 */
+t_badf4:TRAP_ENTRY(0xf4, bad_trap_handler)   /* Software Trap                 */
+t_badf5:TRAP_ENTRY(0xf5, bad_trap_handler)   /* Software Trap                 */
+t_badf6:TRAP_ENTRY(0xf6, bad_trap_handler)   /* Software Trap                 */
+t_badf7:TRAP_ENTRY(0xf7, bad_trap_handler)   /* Software Trap                 */
+t_badf8:TRAP_ENTRY(0xf8, bad_trap_handler)   /* Software Trap                 */
+t_badf9:TRAP_ENTRY(0xf9, bad_trap_handler)   /* Software Trap                 */
+t_badfa:TRAP_ENTRY(0xfa, bad_trap_handler)   /* Software Trap                 */
+t_badfb:TRAP_ENTRY(0xfb, bad_trap_handler)   /* Software Trap                 */
+t_badfc:TRAP_ENTRY(0xfc, bad_trap_handler)   /* Software Trap                 */
+t_badfd:TRAP_ENTRY(0xfd, bad_trap_handler)   /* Software Trap                 */
+dbtrap:	TRAP_ENTRY(0xfe, bad_trap_handler)   /* Debugger/PROM breakpoint #1   */
+dbtrap2:TRAP_ENTRY(0xff, bad_trap_handler)   /* Debugger/PROM breakpoint #2   */	
 
 	.skip 4096
 
@@ -495,6 +481,64 @@ C_LABEL(empty_zero_page):		.skip 0x1000
  * promises to set up for us.
  */
 gokernel:
+		/* Ok, it's nice to know, as early as possible, if we
+		 * are already mapped where we expect to be in virtual
+		 * memory.  The Solaris /boot elf format bootloader
+		 * will peek into our elf header and load us where
+		 * we want to be, otherwise we have to re-map.
+		 *
+		 * Interesting problem, we don't know what address we
+		 * are executing at.  We can't determine the PC right
+		 * now without trying to jump to address we can't
+		 * guarentee is even there.  There is only one thing
+		 * which knows for certain where we are, and that is
+		 * whoever called us ;).  
+		 *
+		 * So, we pull a little Sparc assembly trick.  The
+		 * 'jmpl' instruction jumps to the address which is
+		 * the first argument, it places the address of itself
+		 * into the second argument.  If we jump to '%o7' we will
+		 * jump to the 'call' or 'jmp' that called us.  We keep
+		 * a state variable in a global register so we can catch
+		 * the second time control passes back to us.  Watch...
+		 */
+
+		/* %g4 will be our "state" holder, see if it is the magic
+		 * value already.
+		 */
+		set	0xaddbeef, %g6
+		cmp	%g4, %g6
+		be	got_pc
+		nop
+
+		/* This is the first time around, place imperical constant
+		 * in %g4.  And we need to save %o0, %o1, and %o2 because
+		 * our caller may modify these values in the jmpl delay
+		 * slot.
+		 */
+		or	%g0, %g6, %g4	/* Imperical test constant. */
+
+		or	%g0, %o0, %l0	/* Prom vector. */
+		or	%g0, %o1, %l1	/* Possibly debug struct ptr. */
+		or	%g0, %o2, %l2   /* Possible callback routine ptr. */
+
+		/* Save the current caller return address in a global. */
+		or	%g0, %o7, %g5		! safety
+		
+		/* Jump to it, and pray... */
+current_pc:	jmpl	%g5, %g3
+		nop
+
+got_pc:
+		/* Ok, if we are lucky the PC at the time the jmpl was executed
+		 * should be in %g3 right now.  But first do the nitty gritty
+		 * and restore the PROM/bootloader/debugger return addresses.
+		 */
+		or	%g0, %g5, %o7	/* Previous %o7. */
+		or	%g0, %l0, %o0	/* Prom vector. */
+		or	%g0, %l1, %o1	/* Possible debug struct ptr. */
+		or	%g0, %l2, %o2	/* Possible callback routine ptr. */
+	
 		or	%g0, %o0, %l0		! stash away romvec
 		or	%g0, %o0, %g7		! put it here too
 		or	%g0, %o1, %l1		! stash away debug_vec too
@@ -503,68 +547,39 @@ gokernel:
 		rd	%tbr, %l4		! tbr
 		or	%g0, %o2, %l5		! and the possible magic func
 
-		/* Ok, it's nice to know, as early as possible, if we
-		 * are already mapped where we expect to be in virtual
-		 * memory.  The Solaris /boot elf format bootloader
-		 * will peek into our elf header and load us where
-		 * we want to be, otherwise we have to relocate.
-		 *
-		 * Interesting problem, we don't know what address we
-		 * are executing at.  We can't determine the PC right
-		 * now without trying to jump to address we can't
-		 * guarentee is even there.  There is only one thing
-		 * which knows for certain where we are, and that is
-		 * whoever called us ;).  So we take a look at %o7
-		 * which contains the address of the instruction that
-		 * transfered control over to us.  If the address
-		 * encoded in the jmp instruction does not match
-		 * the base of our trap table, we have to relocate.
-		 * If it does match, we can skip all that hairy code.
-		 *
-		 * Ahh, turns out that out address sits in %i0 from
-		 * the tests I have done...
-		 */
-		set	C_LABEL(trapbase), %g1
-		subcc	%g1, %i0, %g0
-		bz	already_mapped
-		nop
+		/* Ok, let's check things out our run time program counter. */
+		set	current_pc, %g5
+		cmp	%g3, %g5
+		be	already_mapped
 
 		/* %l6 will hold the offset we have to subtract
 		 * from absolute symbols in order to access areas
 		 * in our own image.  If already mapped this is
-		 * just plain zero.
+		 * just plain zero, else it is PAGE_OFFSET which is
+		 * also KERNBASE.
 		 */
 		set	PAGE_OFFSET, %l6
-		b	copy_vectors
+		b	copy_prom_lvl14
 		nop
 
 already_mapped:
 		or	%g0, %g0, %l6
 
 		/* Copy over the Prom's level 14 clock handler. */
-copy_vectors:
+copy_prom_lvl14:
 		rd	%tbr, %g1
 		andn	%g1, 0xfff, %g1		! proms trap table base
 		or	%g0, (0x1e<<4), %g2	! offset to lvl14 intr
 		or	%g1, %g2, %g2
-		set	prmclk, %g3
+		set	t_irq14, %g3
 		sub	%g3, %l6, %g3
 		ldd	[%g2], %g4
 		std	%g4, [%g3]
 		ldd	[%g2 + 0x8], %g4
 		std	%g4, [%g3 + 0x8]	! Copy proms handler
 
-		/* Copy over the Prom/debugger's breakpoint trap entry. But
-		 * we only do this if the debug vector is valid.
-		 */
-		subcc	%l1, 0x0, %g0
-		bz	no_debug
-		nop
-		ldsh	[%l1], %g2
-		subcc	%g2, -1, %g0
-		be	no_debug
-		nop
-		/* Ok, we can safely copy things over. */
+		/* Copy over the Prom/debugger's trap entry points. */
+copy_prom_bpoint:
 		or	%g0, (0xfe<<4), %g2
 		or	%g1, %g2, %g2
 		set	dbtrap, %g3
@@ -578,51 +593,67 @@ copy_vectors:
 		ldd	[%g2 + 0x18], %g4
 		std	%g4, [%g3 + 0x18]
 
-no_debug:
+copy_prom_done:
 		ld	[%o0 + 0x4], %g1
 		and	%g1, 0x3, %g1
 		subcc	%g1, 0x0, %g0
-		be	1f			! Not on v0 proms
+		be	set_sane_psr		! Not on v0 proms
 		nop
 
 		subcc	%o2, 0x0, %g0		! check for boot routine pointer
-		be	1f
+		bz	set_sane_psr
 		nop
 		jmpl    %o2, %o7		! call boot setup func
 		add	%o7, 0x8, %o0
 
-		/* We need traps on to do debugging, but must preserve CWP. */
+set_sane_psr:
+		/* Traps are on, kadb can be tracing through here.  But
+		 * we have no clue what the PIL is. So we set up a sane
+		 * %psr, but preserve CWP or our locals could disappear!
+		 */
 		rd	%psr, %g2
-		and	%g2, 0x1f, %g2
-		set	(PSR_S|PSR_PIL), %g1
-		or	%g1, %g2, %g1
-		wr	%g1, 0x0, %psr
-		wr	%g1, PSR_ET, %psr		
+		and	%g2, 0x1f, %g2			! %g2 has CWP now
+		set	(PSR_S|PSR_PIL), %g1		! Supervisor + PIL high
+		or	%g1, %g2, %g1			! mix mix mix
+		wr	%g1, 0x0, %psr			! let PIL set in
+		wr	%g1, PSR_ET, %psr		! now turn on traps
 
+		/* A note about the last two instructions...
+		 * If you are going to increase PIL and turn on
+		 * traps at the same time you are asking for trouble.
+		 * You MUST set a %psr with traps off containing
+		 * your new PIL, then turn on the ET bit with the
+		 * next write.  On certain buggy Sparc chips if you
+		 * set both at the same time you can get a Watchdog
+		 * Reset under certain conditions.  This is no fun.
+		 */
+
+		/* Insane asylum... */
+		WRITE_PAUSE
+
+/* Must determine whether we are on a sun4c MMU, SRMMU, or SUN4/400 MUTANT
+ * MMU so we can remap ourselves properly.  DONT TOUCH %l0 thru %l5 in these
+ * remapping routines, we need their values afterwards!
+ */
 		/* Now check whether we are already mapped, if we
 		 * are we can skip all this garbage coming up.
 		 */
 		subcc	%l6, 0x0, %g0
 		bz	go_to_highmem		! this will be a nop then
 		nop
-1:
-/* Must determine whether we are on a sun4c MMU, SRMMU, or SUN4/400 MUTANT
- * MMU so we can remap ourselves properly.  DONT TOUCH %l0 thru %l5 in these
- * remapping routines, we need their values afterwards!
- */
 
 		sethi	%hi(LOAD_ADDR), %g6
 		subcc	%g7, %g6, %g0
-		bne	no_sun4_remap		! Not a SUN4
+		bne	remap_not_a_sun4	! This is not a Sun4
 		nop
 
 		or	%g0, 0x1, %g1
-		lduba	[%g1] ASI_CONTROL, %g1	! Only safe to try on Sun4
-		subcc	%g1, 0x24, %g0		! A mutant sun4/400???
-		be	sun4_mutant_remap
+		lduba	[%g1] ASI_CONTROL, %g1	! Only safe to try on Sun4.
+		subcc	%g1, 0x24, %g0		! Is this a mutant Sun4/400???
+		be	sun4_mutant_remap	! Ugh, it is...
 		nop
 
-no_sun4_remap:
+remap_not_a_sun4:
 		lda	[%g0] ASI_M_MMUREGS, %g1 ! same as ASI_PTE on sun4c
 		and	%g1, 0x1, %g1		! Test SRMMU Enable bit ;-)
 		subcc	%g1, 0x0, %g0
@@ -637,33 +668,12 @@ srmmu_remap:
 		bz	srmmu_nviking
 		nop
 
-		/* The PROM gives (guarentees) us a 16MB virtual
-		 * linear mapping of ram starting at 0x0 using
-		 * a level 1 pte.  We want to be up in
-		 * the KERNBASE area, so we take the 0x0 slot
-		 * in the level 1 table and poke it into the
-		 * upper slot (using magic imperical shift constant
-		 * in head.h) so we have a dual mapping.  paging_init()
-		 * will set up a real Linux page table later on.
-		 */
-
-#if 0		/* MMU CREG on TI,TMS390Z55 module 0x03015701 */
-		/* Grrr, is this a V3 viking module just that they fucked up
-		 * the impl field to throw us off?  Looks like a fujitsu,
-		 * has bugs like a TI chip.
-		 */
-		lda	[%g0] ASI_M_MMUREGS, %g5
-
-		ld	[%g7 + 0x74], %o1
-		call	%o1
-		nop
-#endif
-
 		/* Figure out what kind of viking we are on.
 		 * We need to know if we have to play with the
 		 * AC bit and disable traps or not.
 		 */
-		/* I've only seen microSparc's on SparcClassics with this
+
+		/* I've only seen MicroSparc's on SparcClassics with this
 		 * bit set.
 		 */
 		set	0x800, %g2
@@ -688,8 +698,8 @@ srmmu_remap:
 
 		/* Set the AC bit in the Viking's MMU control reg. */
 		lda	[%g0] ASI_M_MMUREGS, %g5	! DONT TOUCH %g5
-		set	0x8000, %g6			! We reset mmu creg with it
-		or	%g5, %g6, %g6			! Turn on the AC bit
+		set	0x8000, %g6			! AC bit mask
+		or	%g5, %g6, %g6			! Or it in...
 		sta	%g6, [%g0] ASI_M_MMUREGS	! Close your eyes...
 
 		/* Grrr, why does it seem like every other load/store
@@ -702,30 +712,37 @@ srmmu_remap:
 		sll	%o1, 0x8, %o1			! Make physical
 		
 		/* Ok, pull in the PTD. */
-		lda	[%o1] ASI_M_BYPASS, %o2		! This is the 0x0 16MB pte
+		lda	[%o1] ASI_M_BYPASS, %o2		! This is the 0x0 16MB pgd
 
-		/* Calculate to KERNBASE entry.  XXX */
+		/* Calculate to KERNBASE entry.
+		 *
+		 * XXX Should not use imperical constant, but Gas gets an  XXX
+		 * XXX upset stomach with the bitshift I would have to use XXX
+		 */
 		add	%o1, 0x3c0, %o3		
 
 		/* Poke the entry into the calculated address. */
 		sta	%o2, [%o3] ASI_M_BYPASS
 
 		/* I don't get it Sun, if you engineered all these
-		 * PROM's (thank you for the debugging features btw)
-		 * why did you not have it load kernel images up in high
-		 * address space, since this is necessary for ABI
-		 * compliance anyways?  Does this low-mapping provide
+		 * boot loaders and the PROM (thank you for the debugging
+		 * features btw) why did you not have them load kernel
+		 * images up in high address space, since this is necessary
+		 * for ABI compliance anyways?  Does this low-mapping provide
 		 * enhanced interoperability?
 		 *
 		 * "The PROM is the computer."
 		 */
+
 		/* Ok, restore the MMU control register we saved in %g5 */
 		sta	%g5, [%g0] ASI_M_MMUREGS	! POW... ouch
 
 		/* Turn traps back on.  We saved it in %g3 earlier. */
 		wr	%g3, 0x0, %psr			! tick tock, tick tock
+
 		/* Now we burn precious CPU cycles due to bad engineering. */
 		WRITE_PAUSE
+
 		/* Wow, all that just to move a 32-bit value from one
 		 * place to another...  Jump to high memory.
 		 */
@@ -746,7 +763,7 @@ srmmu_nviking:
 		sll	%g1, 0x8, %g1			! make phys addr for l1 tbl
 
 		lda	[%g1] ASI_M_BYPASS, %g2		! get level1 entry for 0x0
-		add	%g1, 0x3c0, %g3			! XXX
+		add	%g1, 0x3c0, %g3			! XXX AWAY WITH IMPERICALS
 		sta	%g2, [%g3] ASI_M_BYPASS		! place at KERNBASE entry
 		b	go_to_highmem
 		nop					! wheee....
@@ -754,7 +771,7 @@ srmmu_nviking:
 		/* This remaps the kernel on Sun4/4xx machines
 		 * that have the Sun Mutant Three Level MMU.
 		 * It's like a platypus, Sun didn't have the
-		 * SRMMU in conception so they kludged a three
+		 * SRMMU in conception so they kludged the three
 		 * level logic in the regular Sun4 MMU probably.
 		 *
 		 * Basically, you take each entry in the top level
@@ -769,9 +786,9 @@ sun4_mutant_remap:
 		sethi	%hi(0x300000), %g5
 		or	%g5, %lo(0x300000), %g5	! upper bound 3MB
 		or	%g0, 0x1, %l6
-		sll	%l6, 24, %l6
-		add	%g3, 0x2, %g3
-		add	%g4, 0x2, %g4
+		sll	%l6, 24, %l6		! Regmap mapping size
+		add	%g3, 0x2, %g3		! Base magic
+		add	%g4, 0x2, %g4		! Base magic
 
 		/* Main remapping loop on Sun4-Mutant-MMU.
 		 * "I am not an animal..." -Famous Mutant Person
@@ -821,17 +838,6 @@ execute_in_high_mem:
 
 		sethi	%hi( C_LABEL(linux_dbvec) ), %g1
 		st	%o1, [%g1 + %lo( C_LABEL(linux_dbvec) )]
-
-		sethi	%hi( C_LABEL(boot_psr) ), %l1
-		st	%l2, [%l1 + %lo( C_LABEL(boot_psr) )]
-
-		sethi	%hi( C_LABEL(boot_wim) ), %l1
-		st	%l3, [%l1 + %lo( C_LABEL(boot_wim) )]
-
-		sethi	%hi( C_LABEL(boot_tbr) ), %l1
-		st	%l4, [%l1 + %lo( C_LABEL(boot_tbr) )]
-		sethi	%hi( C_LABEL(boot_smp_ptr) ), %l1
-		st	%l5, [%l1 + %lo( C_LABEL(boot_smp_ptr) )]
 
 		ld	[%o0 + 0x4], %o3
 		and	%o3, 0x3, %o5			! store the version
@@ -936,8 +942,8 @@ got_prop:
 
 /* That was easy, now lets try to print some message on the screen.
  * We don't have to worry about bad address translations when the prom
- * addresses our pointers because our pointers are at 0x0-kern_size
- * as the prom expects.
+ * addresses our pointers because we are now mapped in high memory
+ * correctly.
  */
 
 /* paul@sfe.com.au */
@@ -995,6 +1001,7 @@ v3_bootmsg:
 		nop
 
 
+		/* XXX Fix this... XXX */
 no_sun4_here:
 		sethi	%hi(SUN4_PROM_VECTOR+SUN4_PRINTF), %o1
 		ld	[%o1 + %lo(SUN4_PROM_VECTOR+SUN4_PRINTF)], %o1
@@ -1020,12 +1027,6 @@ rest_of_boot:
 						! until we call paging_init()
 		stba	%g0, [%g1] ASI_CONTROL
 
-
-/* I make the kernel image sit in memory relative to 0x0 with the text 
- * starting at 0x4000. Now it looks like the way memory is set in Linux
- * on an ix86.
- */
-
 		b	sun4c_continue_boot
 		nop
 
@@ -1039,45 +1040,17 @@ sun4m_init:
 sun4c_continue_boot:
 
 
-
 /* Aieee, now set PC and nPC, enable traps, give ourselves a stack and it's
  * show-time!
  */
 
-/* I think this song and dance is only necessary on Sparc V8's and above. */
-
-		sethi	%hi(1f), %g1
-		or	%g1, %lo(1f), %g1
-		jmp	%g1
-		nop
-
-		.align 4
-1:
 		sethi	%hi( C_LABEL(cputyp) ), %o0
 		st	%g4, [%o0 + %lo( C_LABEL(cputyp) )]
 
-		sethi	%hi( C_LABEL(pgshift) ), %o0
-		st	%g5, [%o0 + %lo( C_LABEL(pgshift) )]
-
-		mov	1, %o0
-		sll	%o0, %g5, %g5
-		sethi	%hi( C_LABEL(nbpg) ), %o0
-		st	%g5, [%o0 + %lo( C_LABEL(nbpg) )]
-
-		sub	%g5, 1, %g5
-		sethi	%hi( C_LABEL(pgofset) ), %o0
-		st	%g5, [%o0 + %lo( C_LABEL(pgofset) )]
-
-		rd	%psr, %g3
-		andn	%g3, PSR_ET, %g3
-		wr	%g3, 0x0, %psr		! Make sure traps are off
-						! before we play around.
-		WRITE_PAUSE			! No guarantees until 3 insns.
-
-
-		wr	%g0, 0x0, %wim		! magical invalid window reg
-		WRITE_PAUSE			! see above
-
+		/* Turn on PreviousSupervisor, Supervisor, EnableFloating,
+		 * and all the PIL bits.  Also puts us in register window
+		 * zero.
+		 */
 		sethi	%hi(PSR_PS | PSR_S | PSR_PIL | PSR_EF), %g2
 		or	%g2, %lo(PSR_PS | PSR_S | PSR_PIL | PSR_EF), %g2
 		wr	%g2, 0x0, %psr
@@ -1086,6 +1059,7 @@ sun4c_continue_boot:
 		wr	%g0, 0x2, %wim		! Make window 1 invalid.
 		WRITE_PAUSE
 
+		/* Initialize the WIM value for init_task. */
 		or	%g0, 0x1, %g1
 		sethi	%hi( C_LABEL(current) + THREAD_WIM), %g2
 		st	%g1, [%g2 + %lo( C_LABEL(current) + THREAD_WIM)]
@@ -1098,8 +1072,7 @@ sun4c_continue_boot:
 		or	%g1, 0x0, %fp
 		add	%fp, (96+80), %sp
 
-/* Now our stack is set up similarly to the way it is on the i386. */
-
+		/* Enable traps. */
 		rd	%psr, %l0
 		wr	%l0, PSR_ET, %psr
 		WRITE_PAUSE
@@ -1109,33 +1082,11 @@ sun4c_continue_boot:
  * don't know, do you?
  */
 
-		set	C_LABEL(edata) , %o0
-		set	C_LABEL(end) , %o1
-		sub	%o1, %o0, %g2
-		sethi	%hi( C_LABEL(kernel_bss_len) ), %g3
-		st	%g2, [%g3 + %lo( C_LABEL(kernel_bss_len) )]
-		sethi	%hi( C_LABEL(trapbase) ), %g3
-		or	%g3, %lo( C_LABEL(trapbase) ), %g3
-		sethi	%hi( C_LABEL(etext) ), %g4
-		or	%g4, %lo( C_LABEL(etext) ), %g4			
-		sub	%g4, %g3, %g2
-		sethi	%hi( C_LABEL(kernel_text_len) ), %g3
-		st	%g2, [%g3 + %lo( C_LABEL(kernel_text_len) )]
-		sethi	%hi( C_LABEL(etext) ), %g4
-		or	%g4, %lo( C_LABEL(etext) ), %g4
-		sethi	%hi( C_LABEL(edata) ), %g3
-		or	%g3, %lo( C_LABEL(edata) ), %g3
-		sub	%g3, %g4, %g2
-		sethi	%hi( C_LABEL(kernel_data_len) ), %g3
-		st	%g2, [%g3 + %lo( C_LABEL(kernel_data_len) )]
-		or	%g0, %g0, %g1
+		set	C_LABEL(edata) , %o0	! First address of BSS
+		set	C_LABEL(end) , %o1	! Last address of BSS
 
 /* Friggin' bzero() kludge. */
 
-		sethi	%hi(524288), %g1
-		or	%g1, %lo(524288), %g1
-		add	%o1, %g1, %o1
-		or	%g0, %g0, %g1
 1:	
 		st	%g0, [%o0]
 		add	%o0, 0x4, %o0
@@ -1182,6 +1133,7 @@ sun4c_continue_boot:
 		st	%g6, [%g5 + 0x4]
 
 		sethi	%hi( C_LABEL(nwindows) ), %g4
+
 2:		st	%g3, [%g4 + %lo( C_LABEL(nwindows) )]	! store final value
 		sub	%g3, 0x1, %g3
 		sethi	%hi( C_LABEL(nwindowsm1) ), %g4
@@ -1196,7 +1148,7 @@ sun4c_continue_boot:
 
 
 /* First we call init_prom() to set up romvec, then off to start_kernel() */
-/* XXX put this in arch_init() */
+/* XXX put this in setup_arch() */
 
 		sethi	%hi( C_LABEL(prom_vector_p) ), %g5
 		call	C_LABEL(init_prom)
@@ -1260,52 +1212,15 @@ C_LABEL(nwindows):	.skip 4
 C_LABEL(nwindowsm1):	.skip 4
 
 	.align 4
-/* Boot time privileged register values, plus magic %o2 value and
- * debug vector.
- */
 
-	.globl C_LABEL(boot_wim)
-	.globl C_LABEL(boot_psr)
-	.globl C_LABEL(boot_tbr)
-	.globl C_LABEL(boot_smp_ptr)
+/* Boot time debugger vector value.  We need this later on. */
+
 	.globl C_LABEL(linux_dbvec)
-C_LABEL(boot_wim):		.skip 4
-C_LABEL(boot_psr):		.skip 4
-C_LABEL(boot_tbr):		.skip 4
-C_LABEL(boot_smp_ptr):		.skip 4
 C_LABEL(linux_dbvec):		.skip 4
 
 	.align 4
-/* Miscellaneous pieces of information saved at kernel startup. */
-	.globl C_LABEL(kernel_text_len)
-	.globl C_LABEL(kernel_data_len)
-	.globl C_LABEL(kernel_bss_len)
-C_LABEL(kernel_text_len):	.word 0
-C_LABEL(kernel_data_len):	.word 0
-C_LABEL(kernel_bss_len):	.word 0
-
-/* These are for page alignment/offset information as they change from
- * machine to machine.
- */
-
-        .globl  C_LABEL(pgshift)
-	.globl 	C_LABEL(nbpg)
-	.globl	C_LABEL(pgofset)
-
-	.align 4
-C_LABEL(pgshift):
-        .word   1
-C_LABEL(nbpg):
-        .word   1
-C_LABEL(pgofset):
-        .word   1
 
 /* Just to get the kernel through the compiler for now */
 	.globl C_LABEL(floppy_track_buffer)
 C_LABEL(floppy_track_buffer):
 	.fill 512*2*36,1,0
-
-		.align 4
-diagstr:	
-		.asciz	"DIAG\n"
-		.align 4
