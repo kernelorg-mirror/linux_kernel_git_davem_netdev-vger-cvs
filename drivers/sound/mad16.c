@@ -860,6 +860,7 @@ MODULE_PARM(cddma,"i");
 MODULE_PARM(opl4,"i");
 MODULE_PARM(joystick,"i");
 
+EXPORT_NO_SYMBOLS;
 
 static int found_mpu;
 
