@@ -43,7 +43,7 @@ extern struct net_proto_family inet_family_ops;
 #endif
 
 #ifdef CONFIG_NETLINK
-#include <net/netlink.h>
+#include <linux/netlink.h>
 #endif
 
 #include <linux/rtnetlink.h>
@@ -69,10 +69,6 @@ extern void destroy_8023_client(struct datalink_proto *);
 
 #ifdef CONFIG_ATALK_MODULE
 #include <net/sock.h>
-#endif
-
-#ifdef CONFIG_NET_IPIP
-#include <net/ipip.h>
 #endif
 
 /* Skbuff symbols. */
@@ -257,11 +253,6 @@ EXPORT_SYMBOL(tcp_openreq_cachep);
 EXPORT_SYMBOL(ipv4_specific);
 #endif
 
-#ifdef CONFIG_NET_IPIP
-EXPORT_SYMBOL(ipip_tunnel_init);
-#endif
-
-
 #if	defined(CONFIG_ULTRA)	||	defined(CONFIG_WD80x3)		|| \
 	defined(CONFIG_EL2)	||	defined(CONFIG_NE2000)		|| \
 	defined(CONFIG_E2100)	||	defined(CONFIG_HPLAN_PLUS)	|| \
@@ -288,9 +279,6 @@ EXPORT_SYMBOL(tr_reformat);
                   
 /* Used by at least ipip.c.  */
 EXPORT_SYMBOL(ipv4_config);
-#ifdef CONFIG_IP_MROUTE
-EXPORT_SYMBOL(ipip_tunnel_init_hook);
-#endif
 
 #endif  /* CONFIG_INET */
 

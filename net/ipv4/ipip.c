@@ -19,8 +19,8 @@
  *
  */
  
-#include <linux/module.h>
 #include <linux/config.h>
+#include <linux/module.h>
 #include <linux/types.h>
 #include <linux/sched.h>
 #include <linux/kernel.h>
@@ -366,9 +366,6 @@ static struct inet_protocol ipip_protocol = {
 int init_module( void) 
 {
 	inet_add_protocol(&ipip_protocol);
-#ifdef CONFIG_IP_MROUTE
-	ipip_tunnel_init_hook = ipip_tunnel_init;
-#endif
 	return 0;
 }
 
